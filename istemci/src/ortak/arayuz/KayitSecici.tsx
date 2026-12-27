@@ -5,6 +5,7 @@ import { api, hataIletisi } from '../veri/api.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { Simge } from './Simge.tsx';
 import { useAcilirKonum } from './acilir-konum.ts';
+import { useEtkinSecenek } from './etkin-secenek.ts';
 import { useMalzemeLogoSecimi } from './malzeme-logo-yuvasi.tsx';
 import './kayit-secici.css';
 
@@ -51,7 +52,6 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
   const [ara, araYaz] = useState('');
   const [aranan, arananYaz] = useState('');
   const [sayfa, sayfaYaz] = useState(1);
-  const [etkin, etkinYaz] = useState(0);
   const kok = useRef<HTMLDivElement>(null);
   const { capa, katman } = useAcilirKonum<HTMLButtonElement, HTMLDivElement>(acik);
   const kimlik = useId();
@@ -79,8 +79,14 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
     placeholderData: keepPreviousData,
   });
   const liste = sonuc.data?.sonuclar ?? [];
+  // Cevap gelene kadar önceki aramanın satırları durur; Enter onlardan birini yazmasın.
+  const etkin = useEtkinSecenek(liste.map((k) => String(k.id)), acik && ara.trim() === aranan && !sonuc.isPlaceholderData);
+  // Ok tuşuyla gezilen satır listenin görünen yerinde kalır.
+  useEffect(() => {
+    if (acik) document.getElementById(`${kimlik}-${etkin.sira}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [acik, etkin.sira, kimlik]);
 
-  const kapat = () => { acikYaz(false); araYaz(''); arananYaz(''); sayfaYaz(1); etkinYaz(0); };
+  const kapat = () => { acikYaz(false); araYaz(''); arananYaz(''); sayfaYaz(1); etkin.sifirla(); };
   const sonucSec = (k: SecimKaydi | null) => {
     kapat();
     if ((k?.id ?? null) !== (deger?.id ?? null)) sec(k);
@@ -103,12 +109,12 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
         <div ref={katman} className="tc-ksecici-acilir tc-acilir-katman">
           <input
             className="tc-alan-kutu" type="search" role="combobox" aria-label={`${etiket} ara`} aria-controls={kimlik} aria-expanded="true"
-            aria-activedescendant={liste[etkin] ? `${kimlik}-${etkin}` : undefined} placeholder="Kod ya da ad yazın" value={ara} autoFocus
-            onChange={(o) => { araYaz(o.target.value); etkinYaz(0); }}
+            aria-activedescendant={etkin.sira >= 0 ? `${kimlik}-${etkin.sira}` : undefined} placeholder="Kod ya da ad yazın" value={ara} autoFocus
+            onChange={(o) => { araYaz(o.target.value); etkin.sifirla(); }}
             onKeyDown={(o) => {
-              if (o.key === 'ArrowDown') { o.preventDefault(); etkinYaz((e) => Math.min(e + 1, liste.length - 1)); }
-              if (o.key === 'ArrowUp') { o.preventDefault(); etkinYaz((e) => Math.max(e - 1, 0)); }
-              if (o.key === 'Enter') { o.preventDefault(); const k = liste[etkin]; if (k) sonucSec(k); }
+              if (o.key === 'ArrowDown') { o.preventDefault(); etkin.gez(1); }
+              if (o.key === 'ArrowUp') { o.preventDefault(); etkin.gez(-1); }
+              if (o.key === 'Enter') { o.preventDefault(); const k = liste[etkin.sira]; if (k) sonucSec(k); }
               if (o.key === 'Escape') { o.stopPropagation(); kapat(); }
               // Liste sayfanın sonundadır; Tab odağı düğmeden sıradaki alana taşısın.
               if (o.key === 'Tab') { capa.current?.focus(); kapat(); }
@@ -126,8 +132,8 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
                 grupBasi && k.ust && <li key={`g${sira}`} role="presentation" className="tc-ksecici-grup">{k.ust.kod} {k.ust.ad}</li>,
                 <li
                   key={k.id} id={`${kimlik}-${sira}`} role="option" aria-selected={k.id === deger?.id}
-                  className="tc-ksecici-secenek" data-etkin={sira === etkin}
-                  onMouseDown={(o) => o.preventDefault()} onClick={() => sonucSec(k)} onMouseEnter={() => etkinYaz(sira)}
+                  className="tc-ksecici-secenek" data-etkin={sira === etkin.sira}
+                  onMouseDown={(o) => o.preventDefault()} onClick={() => sonucSec(k)} onMouseMove={() => etkin.isaretle(String(k.id))}
                 >
                   <span><span className="tc-ksecici-kod">{k.kod}</span> {k.ad}</span>
                   {!k.aktif && <small className="tc-ksecici-ipucu">pasif</small>}
@@ -139,11 +145,11 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
           {sonuc.isSuccess && liste.length === 0 && <p className="tc-ksecici-ipucu">Aramaya uyan yok.</p>}
           {(sayfa > 1 || sonuc.data?.dahaVar) && (
             <div className="tc-ksecici-sayfa">
-              <button type="button" aria-label="Önceki sayfa" disabled={sayfa === 1 || sonuc.isFetching} onClick={() => { sayfaYaz(sayfa - 1); etkinYaz(0); }}>
+              <button type="button" aria-label="Önceki sayfa" disabled={sayfa === 1 || sonuc.isFetching} onClick={() => { sayfaYaz(sayfa - 1); etkin.sifirla(); }}>
                 <Simge ad="back" boyut="k" />
               </button>
               <small className="tc-ksecici-ipucu">Sayfa {sayfa}; aramayı daraltın.</small>
-              <button type="button" aria-label="Sonraki sayfa" disabled={!sonuc.data?.dahaVar || sonuc.isFetching} onClick={() => { sayfaYaz(sayfa + 1); etkinYaz(0); }}>
+              <button type="button" aria-label="Sonraki sayfa" disabled={!sonuc.data?.dahaVar || sonuc.isFetching} onClick={() => { sayfaYaz(sayfa + 1); etkin.sifirla(); }}>
                 <Simge ad="next" boyut="k" />
               </button>
             </div>

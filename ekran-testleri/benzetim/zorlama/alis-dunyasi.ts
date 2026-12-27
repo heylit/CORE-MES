@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { Hesap } from '../../hesaplar.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { kararKur, kayitGovdesi, onayEkle, talepBul, talepOku, teklifKur } from '../senaryolar/tedarik.ts';
@@ -56,7 +57,9 @@ async function siparisVer(c: Cagir, a: { hammaddeNo: number; tedarikciler: reado
   const t3 = talepOku(await c(MUDUR, 'POST', `${yol}/kaydet`, onayEkle(t2, 'onay', '')));
   const kalemId = alan(t3, 'kalemler', 0, 'id');
   const verilen = talepOku(await c(SATIN_ALMA, 'POST', `${yol}/siparis-ver`, {
-    siparisler: teklifler.map((t, i) => ({ teklifId: t.id, yeniFirma: null, siparisNo: `${a.no}-${String(i + 1)}`, siparisTarihi: a.bugun, beklenenTeslim: a.bugun, vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '' })),
+    siparisler: teklifler.map((t, i) => ({ teklifId: t.id, yeniFirma: null, siparisNo: `${a.no}-${String(i + 1)}`, siparisTarihi: a.bugun, beklenenTeslim: a.bugun, vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '',
+      // Koşunun açtığı tedarikçinin değerlendirmesi yoktur; onaylı olmayan tedarikçi gerekçe ister.
+      tedarikciGerekcesi: 'ORN zorlama koşusu' })),
     paylar: teklifler.map((t, i) => ({ kalemId, teklifId: t.id, miktar: kg(a.paylar[i] ?? 0), birimFiyat: alan(liste(t, 'fiyatlar')[0], 'birimFiyat'), beklenenTeslim: null, notlar: '' })),
     gerekce: 'ORN zorlama koşusu', surum: t3.surum,
   }));
@@ -69,7 +72,7 @@ export async function alisDunyasiAc(s: Sinanan, kopya: KopyaVt): Promise<Sinanan
   let tamam = false;
   try {
     const c = cagirici(o);
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(Date.now());
     const tedarikciler = await tedarikcileriAc(c);
     const { hammaddeNo } = await durumOku(o.vt);
     for (const [i, paylar] of TALEPLER.entries()) await siparisVer(c, { hammaddeNo, tedarikciler, paylar, bugun, no: `BNZ-Z-SA-${String(i + 1)}` });

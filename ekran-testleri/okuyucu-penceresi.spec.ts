@@ -48,7 +48,7 @@ test('depo araması ve yeni klasör: pencere açılınca yazılan kod alana gide
   await expect(ara).toBeVisible();
   await page.keyboard.type('ORN-YOK-4675');
   await page.keyboard.press('Enter');
-  await expect(ara.getByRole('textbox')).toHaveValue('ORN-YOK-4675');
+  await expect(ara.getByRole('searchbox')).toHaveValue('ORN-YOK-4675');
   await expect(ara).toBeVisible();
 
   await ac('/ortak-dosyalar');

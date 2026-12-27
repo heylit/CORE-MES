@@ -24,8 +24,8 @@ function alYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
   if (m.hal !== 'okundu') return OKUNMAYAN[m.hal];
   const o = m.ozet;
   if (o.gelen.satir > 0) return [adetli(o.gelen, 'geldi', 'Geldi'), 'bekler'];
-  // Biten adım malzeme listesinden düşer: girdisi varken "Gerekmez" denmez.
-  if (o.girdi === 0) return bitti ? ['Bitti', 'sonra'] : ['Gerekmez', 'bitti'];
+  // Biten adım malzeme listesinden düşer: girdisi varken "Gerekmez" denmez. Liste bu iş için okunmadan da denmez.
+  if (o.girdi === 0) return bitti ? ['Bitti', 'sonra'] : m.liste === 'okundu' ? ['Gerekmez', 'bitti'] : OKUNMAYAN[m.liste];
   if (o.elde === null || o.eksik === null) return ['Elde ?', 'sonra'];
   if (o.eksik > 0) return o.bekleyen === null ? [`${sayi(o.eksik)} eksik`, 'uyari'] : [`${sayi(o.eksik)} ${o.bekleyen}`, 'sonra'];
   return [`Elde ${sayi(o.elde)}`, 'bitti'];

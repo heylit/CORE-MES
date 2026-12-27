@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { HizSatiri, PerformansCevabi, PerformansTuru } from '#paylasilan/sozlesme/performans.ts';
 import { Bant, DurumKutusu, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { FARK_TONU, HIZ_ACIKLAMASI, farkMetni, satirAdi, satirKimligi, sureYaz, surumYaz } from './hiz-yorumu.ts';
 import { usePerformans } from './hiz-sorgusu.ts';
 import { HizPenceresi } from './HizPenceresi.tsx';
@@ -40,7 +41,7 @@ function Karsilastirma({ v, simdi }: { v: PerformansCevabi; simdi: number }) {
 }
 
 function Liste({ tur, v, simdi }: { tur: PerformansTuru; v: PerformansCevabi; simdi: number }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   const [sayfa, sayfaYaz] = useState(1);
   const [secili, seciliYaz] = useState<HizSatiri | null>(null);

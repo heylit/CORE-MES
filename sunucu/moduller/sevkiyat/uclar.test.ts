@@ -27,7 +27,8 @@ const TARIH = '2026-10-08';
 // Uç başına istenen işlem; ON-PAKET 3. bölümdeki tablo bununla aynıdır.
 const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/noktalar': 'sevkiyat.oku',
-  'GET /sevkiyat/firmalar': 'sevkiyat.tanim-yaz',
+  // Noktayı tanımlayan ve yeni iş açan arar (5276); yalnız okuyan aramaz.
+  'GET /sevkiyat/firmalar': { biri: ['sevkiyat.tanim-yaz', 'sevkiyat.is-yaz'] },
   'GET /sevkiyat/noktalar/konum-onerisi': 'sevkiyat.tanim-yaz',
   'GET /sevkiyat/ozet': 'sevkiyat.oku',
   'POST /sevkiyat/noktalar/ekle': 'sevkiyat.tanim-yaz',
@@ -55,6 +56,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/hafta': 'sevkiyat.oku',
   'POST /sevkiyat/tum-isler/plana-al': 'sevkiyat.is-yaz',
   'POST /sevkiyat/tum-isler/elle': 'sevkiyat.is-yaz',
+  'POST /sevkiyat/kalemler/:id/yer': 'sevkiyat.tanim-yaz',
   'GET /sevkiyat/fazla': { biri: ['sevkiyat.oku', 'siparisler.oku'] },
   'POST /sevkiyat/fazla/dogru': 'sevkiyat.is-yaz',
   'POST /sevkiyat/kalemler/:id/tasima': 'sevkiyat.is-yaz',
@@ -78,6 +80,15 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /sevkiyat/planlar/:tarih/kaydet': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/onayla': 'sevkiyat.onayla',
   'POST /sevkiyat/planlar/:tarih/onayi-kaldir': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/onayla': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/onayi-kaldir': 'sevkiyat.onayla',
+  'GET /sevkiyat/soforler': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
+  // Taslakta plan-yaz, onaylı araçta onayla; hangisinin arandığı serviste.
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/sofor': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikti': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikisi-geri-al': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yeni-sefer': 'sevkiyat.plan-yaz',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yeni-seferi-kaldir': 'sevkiyat.plan-yaz',
   'GET /sevkiyat/tek-rota': 'sevkiyat.oku',
   'GET /sevkiyat/harita': 'sevkiyat.oku',
   'GET /sevkiyat/trafik': 'sevkiyat.oku',
@@ -173,15 +184,26 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await y('POST', '/sevkiyat/isler/ekle', isGovdesi)).statusCode, 200);
     assert.equal((await y('POST', '/sevkiyat/isler/ekle', { ...isGovdesi, tarih: '2026-02-30' })).statusCode, 400);
 
-    const dagit = await y('POST', `/sevkiyat/planlar/${TARIH}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    const soforsuz = await y('POST', `/sevkiyat/planlar/${TARIH}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    assert.match(soforsuz.json().mesaj, /şoför seçilmemiş/);
+    const soforler = (await y('GET', `/sevkiyat/soforler?tarih=${TARIH}`)).json().soforler as Record<string, unknown>[];
+    assert.ok(soforler.length > 0 && soforler.every((k) => Object.keys(k).sort().join() === 'ad,id,yok'), 'şoför listesi yalnız kimlik, ad ve o gün yok bilgisini taşır');
+    const sofor = await y('POST', `/sevkiyat/planlar/${TARIH}/araclar/${arac.json().arac.id}/sofor`, { surum: null, soforKisiId: kisi, cikisSaati: null });
+    assert.equal(sofor.statusCode, 200, sofor.body.slice(0, 400));
+    const dagit = await y('POST', `/sevkiyat/planlar/${TARIH}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: sofor.json().surum });
     assert.equal(dagit.statusCode, 200, dagit.body.slice(0, 400));
     assert.equal(dagit.json().rotalar[0].hesap.seferler[0].google.startsWith('https://www.google.com/maps/dir/'), true);
     const okunan = (await y('GET', `/sevkiyat/planlar/${TARIH}`)).json();
     const onay = await y('POST', `/sevkiyat/planlar/${TARIH}/onayla`, { surum: okunan.surum });
     assert.equal(onay.statusCode, 200, onay.body.slice(0, 400));
-    assert.equal((await y('POST', `/sevkiyat/planlar/${TARIH}/kaydet`, { amac: 'sure', rotalar: [], surum: onay.json().surum })).statusCode, 422);
+    assert.equal((await y('POST', `/sevkiyat/planlar/${TARIH}/kaydet`, { amac: 'sure', rotalar: [{ aracId: arac.json().arac.id, kilitli: false, ogeler: [] }], surum: onay.json().surum })).statusCode, 422);
     // Eski sürümle gelen komut çakışmadır.
     assert.equal((await y('POST', `/sevkiyat/planlar/${TARIH}/onayi-kaldir`, { surum: okunan.surum })).statusCode, 409);
+    const aracYolu = `/sevkiyat/planlar/${TARIH}/araclar/${arac.json().arac.id}`;
+    const taslak = await y('POST', `${aracYolu}/onayi-kaldir`, { surum: onay.json().surum });
+    assert.deepEqual([taslak.statusCode, taslak.json().rotalar[0].onaylandi], [200, null], taslak.body.slice(0, 400));
+    const yeniden = await y('POST', `${aracYolu}/onayla`, { surum: taslak.json().surum });
+    assert.deepEqual([yeniden.statusCode, typeof yeniden.json().rotalar[0].onaylandi], [200, 'string'], yeniden.body.slice(0, 400));
 
     const tek = await y('GET', `/sevkiyat/tek-rota?tarih=${TARIH}&cikis=08:30&arac=kamyon&amac=maliyet&fabrikayaDon=1&siraKorunur=0&duraklar=${a.id}s20b1,${b.id}a1`);
     assert.equal(tek.statusCode, 200, tek.body.slice(0, 400));
@@ -197,7 +219,7 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
   // İşi iki işlem tutar (önceki ve rakip); istek sırayla bekler, önce öncekini. Rakip planı o sırada ister, denetimi döngü yokken geçer.
   // Önceki ancak bundan sonra bırakır: istek rakibi beklemeye başlar, döngü kapanır ve onu yalnız isteğin denetimi bulur.
   // Beklemeler saatle kesilmez: yol hesabı yüklü makinede uzun sürer; istek beklemeden biterse durum kurulamamıştır, test düşer.
-  test('5169: plan onayı ve onayı kaldırma, başka işlemle kilitlenince kendiliğinden yeniden denenir', async () => {
+  test('5169: plan ve araç onayı ile onayı kaldırma, başka işlemle kilitlenince kendiliğinden yeniden denenir', async () => {
     const y = (method: 'GET' | 'POST', url: string, payload?: unknown) => iste(hedef, method, url, yonetici, payload);
     const gun = '2026-11-05';
     const nokta = async (ad: string, enlem: number): Promise<number> => (await y('POST', '/sevkiyat/noktalar/ekle', { ad, tur: 'diger', enlem, boylam: 32.76, adres: null, durakSuresiDakika: 10 })).json().nokta.id;
@@ -206,11 +228,13 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
       alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null,
     });
     assert.equal(is.statusCode, 200, is.body);
-    const dagit = await y('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    const aracId = (await y('GET', '/sevkiyat/araclar')).json().araclar[0].id as number, soforKisiId = (await y('GET', `/sevkiyat/soforler?tarih=${gun}`)).json().soforler[0].id as number;
+    const sofor = await y('POST', `/sevkiyat/planlar/${gun}/araclar/${String(aracId)}/sofor`, { surum: null, soforKisiId, cikisSaati: null });
+    const dagit = await y('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: sofor.json().surum });
     assert.equal(dagit.statusCode, 200, dagit.body.slice(0, 400));
     const isDurumu = async () => (await ortam.vt.tek<{ durum: string }>('SELECT durum FROM sevkiyat_isi WHERE tarih = $1', [gun]))!.durum;
     let surum: number = (await y('GET', `/sevkiyat/planlar/${gun}`)).json().surum;
-    for (const [komut, durum] of [['onayla', 'yolda'], ['onayi-kaldir', 'planlandi']] as const) {
+    for (const [komut, durum] of [['onayla', 'yolda'], ['onayi-kaldir', 'planlandi'], [`araclar/${String(aracId)}/onayla`, 'yolda'], [`araclar/${String(aracId)}/onayi-kaldir`, 'planlandi']] as const) {
       const isiTut = async (db: Db): Promise<number> => {
         await db.sorgu('SET LOCAL idle_in_transaction_session_timeout = 0');
         await db.sorgu('SELECT id FROM sevkiyat_isi WHERE tarih = $1 FOR SHARE', [gun]);
@@ -244,6 +268,23 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
       assert.equal(await isDurumu(), durum, komut);
       surum = c.json().surum;
     }
+  });
+
+  test('5276: iş açan, firma aramasında nokta tanımlayanla aynı cevabı alır; alanlar kimlik ve adrestir, finans ve iletişim bilgisi yoktur', async () => {
+    const olusturan = (await ortam.vt.tek<{ id: number }>("INSERT INTO kisi (ad) VALUES ('ORN Firma Açan') RETURNING id"))!.id;
+    const firma = (ad: string, aktif: boolean) => ortam.vt.sorgu("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, aktif, telefon, e_posta) VALUES ($1, 'musteri', $2, $3, '0000', 'orn@ornek.invalid')", [ad, olusturan, aktif]);
+    await firma('ORN Aranan Firma', true); await firma('ORN Aranan Pasif', false);
+    const ara = async (ad: string, islem: string) => { const c = await iste(hedef, 'GET', '/sevkiyat/firmalar?metin=ORN%20Aranan', await rolluKisi(ad, ['sevkiyat.oku', islem])); assert.equal(c.statusCode, 200, c.body); return c.json().firmalar as Record<string, unknown>[]; };
+    const planlama = await ara('firma_is', 'sevkiyat.is-yaz');
+    assert.deepEqual(planlama.map((f) => f.ad), ['ORN Aranan Firma']);
+    assert.deepEqual(Object.keys(planlama[0]!).sort(), ['ad', 'adres', 'fason', 'id', 'il', 'ilce', 'kod', 'konumlar', 'noktaId', 'tur']);
+    assert.deepEqual(planlama, await ara('firma_tanim', 'sevkiyat.tanim-yaz'));
+  });
+
+  test('5104 D6: İdari İşler araç listesi yalnız araç tanımlayabilene gelir; İdari İşler yetkisi gerekmez', async () => {
+    const liste = async (kim: string) => (await iste(hedef, 'GET', '/sevkiyat/araclar', kim)).json().idariAraclar as unknown;
+    assert.equal(await liste(await rolluKisi('aracgorur', ['sevkiyat.oku', 'sevkiyat.plan-yaz'])), null);
+    assert.deepEqual(await liste(await rolluKisi('aractanimlar', ['sevkiyat.oku', 'sevkiyat.tanim-yaz'])), []);
   });
 
   test('180, 200 a: araç oranı ve rota maliyeti yalnız finans.maliyet-oku olana döner; öteki oranı silemez, göndermesi yazılmaz', async () => {
@@ -288,7 +329,10 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
       alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null,
     });
     assert.equal(is.statusCode, 200, is.body);
-    const dagit = await p('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    const surucu = (await p('GET', `/sevkiyat/soforler?tarih=${gun}`)).json().soforler[0].id as number;
+    const soforlu = await p('POST', `/sevkiyat/planlar/${gun}/araclar/${eklenen.id}/sofor`, { surum: null, soforKisiId: surucu, cikisSaati: null });
+    assert.equal(soforlu.statusCode, 200, soforlu.body.slice(0, 400));
+    const dagit = await p('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: soforlu.json().surum });
     assert.equal(dagit.statusCode, 200, dagit.body.slice(0, 400));
     const gizliPlan = dagit.json();
     const hesaplar = gizliPlan.rotalar.filter((r: { hesap: unknown }) => r.hesap !== null);
@@ -335,6 +379,24 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(sayi?.n, 1);
     const kimliksiz = await hedef.inject({ method: 'POST', url: '/api/sevkiyat/noktalar/ekle', headers: { cookie: yonetici }, payload: { ...govde, ad: 'Kimliksiz' } });
     assert.equal(kimliksiz.statusCode, 400, kimliksiz.body);
+  });
+
+  test('K14, K15: yeni iş formuna çift basış tek iş açar; adres ucu konumu sözleşmeyle denetler ve satırı döner', async () => {
+    const govde = { tur: 'evrak', yon: 'gidis', firmaId: null, yerMetni: 'ORN Çift Basış', malzemeNo: null, adet: null, aciklama: 'ORN evrak', istenenTarih: '2026-12-10', tasima: 'biz', donusTarihi: null };
+    const kimlik = randomUUID();
+    const [ilk, ikinci] = await Promise.all([1, 2].map(() => iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, govde, kimlik)));
+    const idler = (await ortam.vt.sorgu<{ id: number }>("SELECT id FROM sevkiyat_bekleyen WHERE yer_metni = 'ORN Çift Basış'")).map((x) => x.id);
+    assert.equal(idler.length, 1);
+    assert.ok([ilk!, ikinci!].some((c) => c.statusCode === 200 && c.json().kalemIdleri[0] === idler[0]));
+    const yer = (g: object) => iste(hedef, 'POST', `/sevkiyat/kalemler/${String(idler[0])}/yer`, yonetici, g);
+    assert.equal((await yer({ enlem: 95, boylam: 32.7 })).statusCode, 400);
+    const c = await yer({ enlem: 39.95, boylam: 32.75 });
+    assert.deepEqual([c.statusCode, typeof c.json().satir.noktaId], [200, 'number'], c.body);
+    assert.equal((await iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, { ...govde, yerMetni: '  ' })).json().alan, 'firmaId');
+    // Firmanın aldığı elle iş Depo işleri'ne düşer; firması yoksa adresi yazar.
+    const numune = await iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, { ...govde, tur: 'numune', tasima: 'firma', yerMetni: 'ORN Depo Adresi' });
+    const depo = (await iste(app, 'GET', '/stok/depo-sevk', yonetici)).json().satirlar as { kalemId: number; firmaId: number | null; firmaAd: string | null }[];
+    assert.deepEqual(depo.filter((d) => d.kalemId === numune.json().kalemIdleri[0]).map((d) => [d.firmaId, d.firmaAd]), [[null, 'ORN Depo Adresi']]);
   });
 });
 

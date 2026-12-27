@@ -9,6 +9,7 @@ import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { OneriliGirdi } from '../../../ortak/arayuz/OneriliGirdi.tsx';
 import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../ortak/veri/miktar.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
+import { useAyrilmaUyarisi } from '../../../ortak/rota/kaydedilmemis-is.ts';
 import { CizimSecici, TalepCizimleri, cizimBagla, secimAnahtari, useCizimOnerileri, type OneriBaglari, type SecilenCizim } from './Cizimler.tsx';
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
@@ -672,6 +673,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const dokunuldu = () => { ilkIcerikYaz((x) => x ?? icerik); };
   const kirli = ilkIcerik !== null && ilkIcerik !== icerik;
   useLayoutEffect(() => { kirliBildir?.(kirli); }, [kirli, kirliBildir]);
+  useAyrilmaUyarisi('Satın alma talebi', kirli);
   const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); kategoriYaz(''); emirIdYaz(''); projeIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
   // 3442-2: talep açılınca seçilen çizimler bağlanır; bağlanamayan çizim talebi geri almaz, kişiye söylenir.
   const cizimleriBagla = async (talepId: string, no: string) => {

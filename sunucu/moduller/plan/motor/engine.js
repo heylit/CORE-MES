@@ -690,11 +690,11 @@ function ikSec(cx,o,M){if(!o||!o.ik||!cx.IKK)return null;const c=o.ikc||(o.ikc={
 /** @param {Derleme} [cx] @param {any} [u] @param {any} [M] @param {any} [r] @param {any} [o] */
 function ikCheck(cx,u,M,r,o){const l=ikSec(cx,o,M);if(!l)return null;
   for(const [id,n,isl] of l){const K=cx.IK[id];if(K.kisit!=='sert')continue;const U=u.ik[id];
-    for(let k=k0(isl?r.Su:r.S);k<k1(r.C);k++)if(U[k]+n>K.cap[k]+1e-6)return {k,t:'ikincil',r:id,n,kalici:K.cap[k]<n-1e-6,off:isl?r.Su-r.S:0};}
+    for(let k=k0(isl?r.Su:r.S),son=k1(r.C);k<son;k++)if(U[k]+n>K.cap[k]+1e-6)return {k,t:'ikincil',r:id,n,kalici:K.cap[k]<n-1e-6,off:isl?r.Su-r.S:0};}
   return null;}
 /** @param {Derleme} [cx] @param {any} [u] @param {any} [M] @param {any} [r] @param {any} [sign] */
 function ikAdd(cx,u,M,r,sign){const l=ikSec(cx,cx.byId[r.id],M);if(!l)return;
-  for(const [id,n,isl] of l){const U=u.ik[id];for(let k=k0(isl?r.Su:r.S);k<k1(r.C);k++)U[k]+=n*sign;}}
+  for(const [id,n,isl] of l){const U=u.ik[id];for(let k=k0(isl?r.Su:r.S),son=k1(r.C);k<son;k++)U[k]+=n*sign;}}
 /* 3199 (D): özel takımın ömrü plan sırasında taşınır (ctx.omur, kaynak başına kalan; başlangıç CNC Kurulum'daki kalan payı, yoksa tam ömür,
    V13). İşleme ömrü dakika (verim ve pay düşülmüş işleme süresi) ya da adet olarak tüketir. Kalan yetmezse ömrün bittiği anda değişim
    süresi kadar duruş eklenir ve takım yenilenir (V14: değişim iş içinde, ömür bittiği an); iş bu yüzden yer değiştirmez, yalnız uzar. */
@@ -709,26 +709,26 @@ function takimIhtiyaci(cx,ctx,o,M,c,run){const l=ikSec(cx,o,M);if(!l)return null
 /** @param {Derleme} [cx] @param {any} [u] @param {any} [M] @param {any} [r] @param {any} [apId] @param {any} [o] */
 function checkUse(cx,u,M,r,apId,o){
   // dönüş: -1 uygun; yoksa sorunlu slot ve tür
-  if(ayarciIster(cx,r)){const z=ayarciBitis(cx,M,r);for(let k=k0(r.S);k<k1(z);k++)if(M.smask[k]&&u.ayar[k]+1>cx.capAyar[k]+1e-6)return {k,t:'ayarci',kalici:cx.capAyar[k]<1};}
+  if(ayarciIster(cx,r)){const z=ayarciBitis(cx,M,r);for(let k=k0(r.S),son=k1(z);k<son;k++)if(M.smask[k]&&u.ayar[k]+1>cx.capAyar[k]+1e-6)return {k,t:'ayarci',kalici:cx.capAyar[k]<1};}
   const d=M.opOran;
   if(d>0&&M.kisiler){
-    for(let k=k0(r.Su);k<k1(r.C);k++){if(!M.rmask[k])continue;if(M.isiksiz&&!M.smask[k])continue;
+    for(let k=k0(r.Su),son=k1(r.C);k<son;k++){if(!M.rmask[k])continue;if(M.isiksiz&&!M.smask[k])continue;
       if(!kisiDagit(cx,u,M,k))return {k,t:'yetkin',kalici:!M.kav[k],kisi:1};}}
   else if(d>0){const G=u.g[M.grup],cG=cx.capG[M.grup];
-    for(let k=k0(r.Su);k<k1(r.C);k++){if(!M.rmask[k])continue;if(M.isiksiz&&!M.smask[k])continue;
+    for(let k=k0(r.Su),son=k1(r.C);k<son;k++){if(!M.rmask[k])continue;if(M.isiksiz&&!M.smask[k])continue;
       if(u.tot[k]+d>cx.capTot[k]+1e-6)return {k,t:'personel',kalici:cx.capTot[k]<d};
       if(G&&G[k]+d>cG[k]+1e-6)return {k,t:'yetkin',kalici:cG[k]<d};}}
-  if(apId&&u.ap[apId]){const cap=+cx.AP[apId].adet||1;for(let k=k0(r.S);k<k1(r.C);k++)if(u.ap[apId][k]+1>cap+1e-6)return {k,t:'aparat',kalici:false};}
+  if(apId&&u.ap[apId]){const cap=+cx.AP[apId].adet||1;for(let k=k0(r.S),son=k1(r.C);k<son;k++)if(u.ap[apId][k]+1>cap+1e-6)return {k,t:'aparat',kalici:false};}
   return ikCheck(cx,u,M,r,o);
 }
 /** @param {Derleme} [cx] @param {any} [u] @param {any} [M] @param {any} [r] @param {any} [apId] @param {any} [sign] */
 function addUse(cx,u,M,r,apId,sign=1){
-  if(ayarciIster(cx,r)){const z=ayarciBitis(cx,M,r);for(let k=k0(r.S);k<k1(z);k++)if(M.smask[k])u.ayar[k]+=sign;}
+  if(ayarciIster(cx,r)){const z=ayarciBitis(cx,M,r);for(let k=k0(r.S),son=k1(z);k<son;k++)if(M.smask[k])u.ayar[k]+=sign;}
   const d=M.opOran;if(d>0){const G=u.g[M.grup];const pa=M.kisiler&&sign>0?(u.pa[r.id]=[]):null;
-    for(let k=k0(r.Su);k<k1(r.C);k++){if(!M.rmask[k])continue;if(M.isiksiz&&!M.smask[k])continue;u.tot[k]+=d*sign;if(G)G[k]+=d*sign;
+    for(let k=k0(r.Su),son=k1(r.C);k<son;k++){if(!M.rmask[k])continue;if(M.isiksiz&&!M.smask[k])continue;u.tot[k]+=d*sign;if(G)G[k]+=d*sign;
       if(pa){const sec=kisiDagit(cx,u,M,k);if(sec)for(const [i,al] of sec){u.pl[i][k]+=al;u.pn[i][k]++;pa.push(k,i,al);}}}
     if(M.kisiler&&sign<0&&u.pa[r.id]){const a=u.pa[r.id];for(let j=0;j<a.length;j+=3){u.pl[a[j+1]][a[j]]-=a[j+2];u.pn[a[j+1]][a[j]]--;}delete u.pa[r.id];}}
-  if(apId&&u.ap[apId])for(let k=k0(r.S);k<k1(r.C);k++)u.ap[apId][k]+=sign;
+  if(apId&&u.ap[apId])for(let k=k0(r.S),son=k1(r.C);k<son;k++)u.ap[apId][k]+=sign;
   if(u.ik)ikAdd(cx,u,M,r,sign);
 }
 
@@ -1511,7 +1511,7 @@ function evaluate(plan,st,ref,fast){
   /* 3199: ikincil kaynağın aşımı (İzle kaynakta plan sınırlamaz; Sert kaynakta kilitli ya da başlamış iş aşabilir) ve takım değişimi uyarıdır */
   if(!fast&&cx.IK&&Object.keys(cx.IK).length){const use={};
     for(const r of Object.values(plan.ops)){if(r.fas||r.done)continue;const M=cx.M[r.m],o=cx.byId[r.id];if(!M||!o)continue;const l=ikSec(cx,o,M);if(!l)continue;
-      for(const [id,n,isl] of l){const U=use[id]||(use[id]=new Float32Array(NS));for(let k=k0(isl?r.Su:r.S);k<k1(r.C);k++)U[k]+=n;}}
+      for(const [id,n,isl] of l){const U=use[id]||(use[id]=new Float32Array(NS));for(let k=k0(isl?r.Su:r.S),son=k1(r.C);k<son;k++)U[k]+=n;}}
     for(const id in use){const K=cx.IK[id],U=use[id];let k=-1;for(let i=0;i<NS;i++)if(U[i]>K.cap[i]+1e-6){k=i;break;}
       if(k>=0)warn.push({t:'ikincil',kaynak:id,txt:`${K.kod||K.kart}: ${fmtDT(cx.D,k*SL)} kapasite aşılıyor (${U[k]} / ${K.cap[k]})${K.kisit==='izle'?'; İzle: plan sınırlamadı':''}`});}
     for(const r of Object.values(plan.ops))for(const t of r.takim||[])if(t.n>0){const K=cx.IK[t.id];if(!K)continue;

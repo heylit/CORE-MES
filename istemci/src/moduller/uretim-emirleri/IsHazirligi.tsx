@@ -8,6 +8,7 @@ import { CokSatir, Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, useT
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { saatMetni, tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { GEREKCE_EN_AZ } from './adim-tablosu.ts';
 import { gerekceIsteyenSayisi, gerekceYeterli, maddeDugmeleri, tekHucre, type MaddeEylemi, type MatrisMaddesi } from './adim-matrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -78,7 +79,7 @@ export function IsHazirligi({ sablonAc }: { sablonAc: () => void }) {
   const istemci = useQueryClient();
   const veri = useQuery({ queryKey: anahtarlar.adimMatrisi(false), queryFn: () => api.get<AdimMatrisiCevabi>('/adimli-emirler/adim-matrisi') });
   const [kutu, kutuYaz] = useState<Kutu | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [makine, makineYaz] = useState('');
   const [seciliEmir, seciliEmirYaz] = useState<number | null>(null);
   const simdi = veri.dataUpdatedAt;

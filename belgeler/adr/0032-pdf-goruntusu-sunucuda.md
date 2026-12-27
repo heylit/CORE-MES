@@ -1,6 +1,6 @@
 # ADR 0032 — Yayındaki PDF'in ilk sayfası sunucuda, ayrı süreçte, terminal temasında görüntüye çevrilir
 
-Durum: öneri (kart 2339-S; bağımlılık onayı 2339-3 a, 08.11.2026). ADR 0024 madde 4'ün istediği yeni ayrı süreç ADR'sidir; ADR 0024'ü değiştirmez.
+Durum: kabul (kart 2339-S; bağımlılık onayı 2339-3 a, 08.11.2026; metin onayı 5247). ADR 0024 madde 4'ün istediği yeni ayrı süreç ADR'sidir; ADR 0024'ü değiştirmez.
 
 ## Bağlam
 

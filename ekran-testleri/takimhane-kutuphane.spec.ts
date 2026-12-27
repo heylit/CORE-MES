@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { oturumDosyasi } from './yollar.ts';
 
 // 3762: Takımhane listesi CNC kütüphanesidir; boş gözde açılış, dolu gözde kör sayım, yetkisiz kullanıcıda giriş düğmesi yok.
 // Örnek veride takım kartı yoktur: örnek sarf kartları (SF-ORN-) CNC Kurulum'un bağlama ucuyla kütüphane kalemine bağlanır.
@@ -159,7 +160,10 @@ test.describe('Takımhane kütüphanesi (3762)', () => {
 test.describe('Takımhane depo hesabı (3762)', () => {
   test.use({ hesap: 'ornek.depo' });
 
-  test('depo listeyi görür; kartlı satırda açılış ya da sayım düğmesi vardır', async ({ page, ac, ag }) => {
+  test('depo listeyi görür; kartlı satırda açılış ya da sayım düğmesi vardır', async ({ page, ac, ag, playwright }) => {
+    const yonetici = await playwright.request.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.yonetici') });
+    await kartBagla(yonetici);
+    await yonetici.dispose();
     await ac('/takimhane');
     await expect(page.getByRole('heading', { name: 'Envanter' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^(Açılış gir|Sayım)$/ }).filter({ visible: true }).first()).toBeVisible();

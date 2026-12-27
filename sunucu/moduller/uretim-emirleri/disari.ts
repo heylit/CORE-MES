@@ -862,6 +862,8 @@ export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
 export const adimdakiAdet = isEmri.adimdakiAdet;
 export const acikKolaAyrilan = isEmri.acikKolaAyrilan;
+export const adimdakiPay = isEmri.adimdakiPay;
+export const adimdakiParcaKollari = isEmri.adimdakiParcaKollari;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
 // 3346: SmartES gönderim rozeti; emirlerin adımları ve emrin durumu, yetki denetlemez.
@@ -1134,7 +1136,7 @@ export async function emirDugumleri(db: Db, uretimEmriId: number, zincirle = fal
 export { hataliAdimlarinAsilOpNosu } from './sorgular.ts';
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
-export { ayrildigiKardesKol, birlesmeBaglari, birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
+export { adimdaKatilmisKollar, ayrildigiKardesKol, birlesmeBaglari, birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
 // Toplu biçimi: kolu olmayan emir haritada yoktur.
 export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number[]>> {
   const m = new Map<number, number[]>();
@@ -1415,3 +1417,5 @@ export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './s
 
 // 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ("firma bekleniyor"); yetki denetlemez, çağıran (satın alma) korur.
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;
+// 5202: gece stok karşılaştırmasının ham aile kaydı.
+export { aileKayitlariGetir as aileKayitlari, karsilastirilacakKokler, type AileAdimi, type AileEmri, type AileHatalisi } from './sorgular/aile/sorgular.ts';

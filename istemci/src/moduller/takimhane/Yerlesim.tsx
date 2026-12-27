@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { AcikTeslim } from '#paylasilan/sozlesme/takimhane.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, SayfaBasligi, Sekmeler } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { useTeslimPencereleri } from './Ekranlar.tsx';
 import { sureMetni, uzunTeslim } from './envanter.ts';
 import { adetMetni } from './gosterim.ts';
@@ -15,7 +16,7 @@ export function YerlesimSayfasi() {
   const yetkili = yetki.var('takimhane.cikis-iade');
   const t = useTeslimPencereleri(yetkili);
   const [suzgec, suzgecYaz] = useState<YerlesimSuzgeci>('hepsi');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const tum = useMemo(() => alanlar(t.teslimler), [t.teslimler]);
   const gorunen = useMemo(() => yerlesimSuz(tum, suzgec, ara), [tum, suzgec, ara]);
   const simdi = new Date();

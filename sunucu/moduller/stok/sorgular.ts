@@ -12,7 +12,7 @@ export {
 } from './sorgular/depo/sorgular.ts';
 export {
   bakiyeKilitle, dogrudanSevkMi, partileriBul, partininBakiyeleri, partininKarantinaBakiyeleri, partilerinRedBakiyeleri, karantinaOncesiKonumu, karantinaDisiKonumlar,
-  partilerinRedGirisleri, partilerinSayimdaBulunanRedi, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, parcaSatirlariniKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, malzemelerinBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler, serbestBakiyelerToplu, gozdenAyrilanlar, konumunLotsuzEksiliMalzemeleri, kaliteSatirlariniKilitle,
+  partilerinRedGirisleri, partilerinSayimdaBulunanRedi, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, parcaSatirlariniKilitle, lotSatirlariniKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, malzemelerinBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler, serbestBakiyelerToplu, gozdenAyrilanlar, konumunLotsuzEksiliMalzemeleri, kaliteSatirlariniKilitle,
   gozdekiPartiler, type BakiyeYeni, bakiyeEkle, bakiyeGuncelle, bakiyeSil, konumaGelisYenile, partiBul, lotNoylaParti, lotBakiyeleri, type LotEtiketiHam, malKabulLotEtiketleri,
   partiLotEtiketi, type MalzemeEtiketiHam, type MalzemeEtiketiKaynagi, malzemeEtiketleri, type PartiAnahtari, emirPartisiBul, partiAc, refakatCiktiPartisiBul, refakatCiktiPartisiAc, refakatStokPartileri, lotlarinKendiPartileri, partiKaynagi,
   refakatUretimiVar, lotNoVarMi, type PartiSuzgeci, PARTI_SIRALAMASI, partiSay, partiler, type HareketYeni, hareketYaz, akisAyarla, hareketBul,
@@ -55,11 +55,12 @@ export {
   istasyonKonumlari, istasyonKonumu, konumaSonGirisler, istasyonKonumuAc, teslimUclari, turdekiAktifKonumlar, istekStoklari, depodakiKararBekleyen, type TeslimHam, teslimAc, teslimBul, teslimKaynaktan, teslimNoyla, sonrakiTeslim, emrinTeslimZinciri,
   adiGecenKonumlar, teslimDepoKonumlari, haritaKabulKonumu, ilkKabulKonumu, ilkKarantinaKonumu, suresiDolanTeslimler, kaynagindaKalanTeslimler, teslimAraAlanlari, konumdakiPartiler,
   konumdakiPartiMiktarlari, teslimVarMi, type IstasyondanCikanTeslim, type IstasyonEmirTeslimi, istasyonlaraYoldaki, type YoldakiGirdi, yoldakiGirdiler, istasyonlardanEmirTeslimleri, yoldakiGelenler, okutarakAlinanlar, itirazYaz, iadeBagla, gonderdiklerim, type SonIslemHam, sonIslemlerim, teslimKapat, teslimeNotYaz, yoldaAyrilan,
-  konumdakiYoldaAyrilanlar, konumlardakiYoldaAyrilanlar, baskaSepetlerdekiler, rafKoduyla, hareketinTeslimi, elleCikisKapanislari, satirdanSayanlar, teslimGeriAlindi, yoldakiTeslimSayisi, type YerlesimHam, yerlesim,
+  konumdakiYoldaAyrilanlar, konumlardakiYoldaAyrilanlar, baskaSepetlerdekiler, rafKoduyla, hareketinTeslimi, type DonenHam, teslimdenDonen, satirdanDonen, cikisYerineGonderilen, elleCikisKapanislari, satirdanSayanlar, teslimGeriAlindi, yoldakiTeslimSayisi, type YerlesimHam, yerlesim,
   depoBul, depoAdiYaz, yerlesimGuncelle, yerlesimVarMi, rafYeriYaz, type YerlesimRafHam, yerlesimRaflari, gozleriYenidenNumarala, kodDenetiminiErtele,
   kodDenetiminiAc, konumAra, rafAra, partiAra, type PartiKaydi, partiKayitAra, type KonumKaydi, konumKayitAra, sayimBekleyenGozler, siparisIrsaliyeleri, type EtiketTeslimiHam, etiketTeslimleri, konumdanEmirTeslimleri, konumdanEmirTeslimListesi,
 } from './sorgular/teslim/sorgular.ts';
 export {
+  type SayimGirisi, sayimGirisSatirlari,
   istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emirlerinFasonParcalari, alinabilirDonenler, alinmisDonenler, istasyonaGelenler, donenAkislari, sayimGirisleri, sayimGirisliPartiler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, emrinDepodakiKonumlari, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu, firmaFasonKonumlari,
   firmaKonumuAc, firmadakiEmirler, emrinSevkBakiyeleri, emirlerinSevkHalleri, geriAlinmamisSevkAdedi, geriAlinmamisSevkAdetleri, geriAlinmamisSevkHareketleri, malzemeninSevkBakiyeleri, emirlerinDuranParcalari, emirlerdenCikan, kapananFasonaTasinan, konumaGelenEmirler, sevkiyatAlanindakiler, geriAlinmamisEmirsizSevkHareketleri, uretimGirdiKaynaklari, kartPartiKaynaklari, gozdekiKullanilamazKalite, geriAlinmamisFasonGonderimi,
   konumKaliteToplamlari, kaliteBekleyenIstasyonKonumu, kaliteBakiyeleri, emirlerinEksiIstasyonlari, statulerinIstasyonlari, emirlerinIstasyonNetleri, emrinKonumdakiNeti, emrinStatuCevirmeleri, emrinEksiCevirmesi, emrinNetCevirmeleri, statudekiEmirPaylari, type GeriAlinacakCikis, geriAlinmamisSarflar, emrinStatusuzSarfi, emrinHavuzAkisi, emirlerinElleAkisi, emirlerinStatuNeti,
@@ -68,7 +69,7 @@ export {
   geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, emrinStatudenTukettigi, emrinStatudenIlerlettigi, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,
   emirRezerveIstegiYaz, rezerveIsteyenEmirler, emrinNetSarfi, rezerveKaydiYaz, fasonaTasinan, sartliDonenToplami, fasonGidisKaynaklari, FASON_GONDERIMI, FASON_GIDIS_DUZELTMESI, etiketsizGidisTasimasiVar, type GidisLotu, fasonGidisLotlari, konumlardakiKart, type GirdiKaynagiAnahtari, uretimGirdiKaynaklariToplu, saltOkunurMu,
 } from './sorgular/uretim/sorgular.ts';
-export { type EmirParcaYeri, emirlerinParcaYerleri, URETIM_SAYIMI } from './sorgular/uretim/sorgular.ts';
+export { type EmirParcaYeri, emirlerinParcaYerleri, HURDA_ACIKLAMASI, type UrunFiresi, URETIM_SAYIMI, urunFireleri } from './sorgular/uretim/sorgular.ts';
 export { emirlerinNetDegisimi, ertelenenKisitlariKos, sonHareketNo } from './sorgular/uretim/sorgular.ts';
 export { type FirmadakiStok, firmalardakiStok } from './sorgular/uretim/sorgular.ts';
 export { type AcikEksi, emirlerinAcikEksileri, type LotsuzCikis, type LotsuzUrun, birimLotsuzCikislari, emirlerinEksiMalzemeleri, emirlerinEksiYerleri, lotsuzSatirNetleri, satirdakiOtekiNetler, emrinGetirdigiYerler, ayrilmadanSonraGelenler, redSatiriNetleri, type RedSatiriNeti, kilitBeklemesiniSinirla, elleCikanlar, type ElleCikan, ileriGidenler, type IleriGidenIstegi, birimlerinLotsuzUrunleri, lotsuzKendiPaylari, konumdakiPartiHareketleri } from './sorgular/uretim/sorgular.ts';
@@ -78,7 +79,7 @@ export {
 } from './sorgular/parti-izi/sorgular.ts';
 export { koklerinLotReddi, kollarinAldigi, konumdakiEmirSerbesti, LOT_REDDI, LOT_REDDI_KALKTI, lotReddiKalanlari, lotReddiNetleri } from './sorgular/lot-reddi/sorgular.ts';
 // 4638: ayrı satırda; uzun ithal listesi her trende çakışmasın.
-export { type EmirSatirNeti, type PartiEmirNeti, type LotsuzNet, eksiliLotsuzNetler, onayliFazlaGiden, lotsuzYoldakiler, yerlerinOtekiSatirlari, emirlerinHamTuketimi, emirlerinSatirNetleri, istasyonHamNetleri, emrinGelecekHammaddesi, istasyonHamSatirlari, emrinDepodakiPaylari, partininEmirNetleri, rezerveFisNoVarMi, type SartliHareketHam, sartliHareketler, yerdekiEmirNetleri } from './sorgular/uretim/sorgular.ts';
+export { type EmirSatirNeti, type PartiEmirNeti, type LotsuzNet, eksiliLotsuzNetler, onayliFazlaGiden, lotsuzYoldakiler, yerlerinOtekiSatirlari, emirlerinHamTuketimi, emirlerinSatirNetleri, emirlerinYerdekiNetleri, istasyonHamNetleri, istasyonHamOlaylari, emrinGelecekHammaddesi, istasyonHamSatirlari, emrinDepodakiPaylari, partininEmirNetleri, rezerveFisNoVarMi, type SartliHareketHam, sartliHareketler, yerdekiEmirNetleri } from './sorgular/uretim/sorgular.ts';
 export {
   type RefakatPartisiHam, refakatPartisiBul, refakatPartileriBul, acikRefakatPartisi, refakatKartlariListe, emrinRefakatPartileri, emirlerinRefakatPartileri,
   istasyondaSatiriOlanKartlar, refakatPartisiAc, etkinRefakatPartisiBul, refakatBirlestir, altRefakatPartileri, birlesenRefakatPartileri,
@@ -159,3 +160,4 @@ export {
   devreyeDuzeltmesiYaz, type DuzeltilecekHareket, duzeltilecekHareket, type DevreyeHareketi, devreyeHareketleri, devreyeRezerveDususuYaz, emirlerinUrunGirisi, emrinStatuNeti, konumPartiEtiketleri, malzemeSayimTarihleri, sayimDisiUrunGirisi, type SonCikis, yazilmisDevir, yerdekiMiktar, yerdenSonCikis,
 } from './sorgular/devreye-alma/sorgular.ts';
 export { type EllePayiHam, ellePaylari, ellePayiYaz, elleMalzemeleri, emirlerinEllePayi, elleCikislari, nedenliEllePayi, nedenliAyrilan, gidisEksisiVarMi, lotlarinGecen } from './sorgular/elle-payi/sorgular.ts';
+export { emirlerinNetHareketi, geceGunu, sonradanSayilanHaller, type NetHareketHam } from './sorgular/gece-karsilastirma/sorgular.ts';

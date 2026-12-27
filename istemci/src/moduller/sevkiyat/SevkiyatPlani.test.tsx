@@ -52,6 +52,14 @@ const SEVKE_HAZIR = { bekleyenler: [
 ] } satisfies BekleyenlerCevabi;
 
 describe('SevkiyatPlani', () => {
+  it("5104 K21: havuzdaki işin araç seçiminde İdari İşler'de kapalı araç seçilemez ve nedeni yazar", async () => {
+    const kapali = GUN_PLANI.rotalar[0]!.aracId;
+    sunucuKur(PLANCI, undefined, { ...GUN_PLANI, rotalar: GUN_PLANI.rotalar.map((r) => (r.aracId === kapali ? { ...r, idari: { engel: "İdari İşler'de serviste", uyarilar: [] } } : r)) });
+    ac();
+    const secim = within(await screen.findByRole('region', { name: 'Sevkiyat havuzu' })).getAllByRole('combobox', { name: /işinin aracı$/ })[0]!;
+    expect(within(secim).getAllByRole<HTMLOptionElement>('option').filter((o) => o.disabled).map((o) => [o.value, o.textContent!.endsWith('(serviste)')])).toEqual([[String(kapali), true]]);
+  });
+
   it('4316 madde 5: adım şeridi dört adımdır (Hazırla yok); plana alınacak kayıt Araca ver adımında havuzun üstünde kısa listedir', async () => {
     const bos: GunPlaniCevabi = { ...GUN_PLANI, isler: [], bekleyen: [], rotalar: GUN_PLANI.rotalar.map((r) => ({ ...r, ogeler: [], hesap: null })) };
     sunucuKur(PLANCI, undefined, bos, SEVKE_HAZIR);
@@ -336,7 +344,10 @@ describe('SevkiyatPlani onaylı plan', () => {
     await screen.findByRole('button', { name: 'Onayı kaldır' });
     const kamyon = await aracAc('Kamyonet 1');
     expect(within(kamyon).getAllByRole('listitem').filter((li) => li.getAttribute('aria-label'))[0]!.querySelector('time')!.textContent).toBe('10:00');
-    expect(within(kamyon).queryAllByRole('combobox')).toHaveLength(0);
+    expect(within(kamyon).queryAllByRole('combobox')).toEqual([]);
+    // Şoför, araç yola çıkana kadar onaylı planda da değişir.
+    expect(within(kamyon).getByRole('button', { name: 'Kamyonet 1 şoförü' })).toBeTruthy();
+    expect([...kamyon.querySelectorAll('.tc-dugme-birincil')].map((x) => x.textContent)).toEqual([expect.stringContaining('Yola çıktı')]);
     expect(screen.queryByRole('button', { name: /Dağıtım ayarları|Otomatik dağıt|Havuzu yerleştir/ })).toBeNull();
   });
 
@@ -356,6 +367,7 @@ describe('SevkiyatPlani onaylı plan', () => {
     const yolda: GunPlaniCevabi = {
       ...GUN_PLANI, onaylandi: '2026-10-08T07:00:00.000+03:00',
       isler: GUN_PLANI.isler.map((i) => (rota.ogeler.some((o) => 'isId' in o && o.isId === i.id) ? { ...i, durum: 'yolda' as const } : i)),
+      rotalar: GUN_PLANI.rotalar.map((r) => (r.aracId === 1 ? { ...r, sofor: { id: 7, ad: 'Deneme Şoför', uyari: null }, yolaCikis: '2026-10-08T06:00:00.000Z', yolaCikaran: 'Deneme Ofis' } : r)),
     };
     const teslim = GUN_PLANI.isler.find((i) => i.tur === 'teslimat' && i.durum === 'planlandi')!;
     const alim = GUN_PLANI.isler.find((i) => i.tur === 'alim')!;

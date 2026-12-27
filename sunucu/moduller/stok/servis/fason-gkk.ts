@@ -1,4 +1,4 @@
-import { type Db } from '#cekirdek/db.ts';
+import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { bildirimKapat } from '../../bildirim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -96,6 +96,13 @@ export async function fasonDonusunuIsle(db: Db, kisiId: number, isEmriId: number
   if (is.durum !== 'tamam' && !(await karantinaGkkAdimiMi(db, isEmriId))) return;
   await fasonGkkKarariniIsle(db, kisiId, isEmriId, { saglamToplam: d.kabulAdet, bekleyen: d.bekleyenAdet });
   if (d.bekleyenAdet === 0) await bildirimKapat(db, { tur: FASON_GKK_GOREVI, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo), karar: { sonuc: 'kapandi', kisiId } });
+}
+// Gidiş kalite kararından sonra düzeltilip dışarıda parça kalmadıysa adım, sıra tersken karar anında olduğu gibi kendiliğinden biter.
+// Bitişin reddi düzeltmeyi düşürmez: adım açık kalır, nedeni uyarıdır.
+export async function fasonGidisiDuzeltilinceBitir(db: Db, olay: { isEmriId: number; kisiId: number; kararVar: boolean; uyarilar: string[] }): Promise<void> {
+  if (!olay.kararVar || !(await karantinaGkkAdimiMi(db, olay.isEmriId))) return;
+  const r = await kayitNoktasi(db, () => fasonDonusunuIsle(db, olay.kisiId, olay.isEmriId));
+  if (!r.tamam) olay.uyarilar.push(`Fason adımı açık kaldı: ${r.hata.message}`);
 }
 // 4825: partilerin karantinaya döndüğü, hesabı açık fason adımları.
 export async function partilerinFasonAdimlari(db: Db, partiIdler: readonly number[]): Promise<number[]> {

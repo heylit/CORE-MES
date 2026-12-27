@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -54,9 +55,10 @@ function sunucuKur(kullanici: Kullanici, yonetim: EntegrasyonYonetimiCevabi = YO
   return cagrilar;
 }
 
-function ac() {
+const Adres = () => <output aria-label="adres">{useLocation().search}</output>;
+function ac(adres = '/logo') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><EntegrasyonYonetimi ad="Logo" kok="/logo" /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><EntegrasyonYonetimi ad="Logo" kok="/logo" /><Adres /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -103,6 +105,16 @@ describe('Entegrasyon yönetimi (3445, 4091 a)', () => {
     await waitFor(() => expect(cagrilar.some((c) => c.yol === '/logo/yonetim/akislar/mal-kabul/simdi-oku' && c.yontem === 'POST')).toBe(true));
     // Satırdaki denetime basmak o akışın ayrıntısını da açar (sonucu günlükte görülür).
     expect(screen.getByRole('region', { name: 'Mal kabul ayrıntısı' })).toBeTruthy();
+  });
+
+  it('akış araması adreste durur: adresle açılınca süzülü gelir, yazılan adrese girer (5237)', async () => {
+    sunucuKur(YONETICI);
+    ac('/logo?akis-ara=mal');
+    await screen.findByRole('table', { name: 'Akışlar' });
+    expect([satirMetinleri().some((m) => m.includes('Mal kabul')), satirMetinleri().some((m) => m.includes('Satın alma'))]).toEqual([true, false]);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Akış ara' }), { target: { value: 'satın' } });
+    await waitFor(() => { expect(new URLSearchParams(screen.getByLabelText('adres').textContent ?? '').get('akis-ara')).toBe('satın'); });
+    expect([satirMetinleri().some((m) => m.includes('Mal kabul')), satirMetinleri().some((m) => m.includes('Satın alma'))]).toEqual([false, true]);
   });
 
   it('kapalı okumada sıklık ve "Şimdi oku" pasif; yazma akışında sıklık seçimi ve "Şimdi oku" yoktur; satıra basınca ayrıntı değişir', async () => {

@@ -6,6 +6,7 @@ import { OLAY_YOK, useOlayAc, type PlanlamaEkranOzellikleri } from '../gorunumle
 import { kokpitteGoster } from '../kokpitte.ts';
 import { ekMesaiTezgahiMi, gunYaz, saatYaz } from '../maliyet/kurallar.ts';
 import { Gecis, Sayfa } from '../ortak/sayfa/Sayfa.tsx';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { PlanVerisi } from '../tipler.ts';
 import type { Arac } from './araclar.tsx';
 import { kullanilabilirlik } from '../ufuk/kurallar.ts';
@@ -60,7 +61,7 @@ function Izgara({ l, aralik, boy, kaynak, v, mesaiAcilir, secili, ac }: { l: rea
 
 export function Kapasite(o: PlanlamaEkranOzellikleri) {
   const v = useKapasiteVerisi(o); const [sorgu, sorguYaz] = useSearchParams(); const olayAc = useOlayAc();
-  const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi'); const [ara, araYaz] = useState(''); const [acik, acikYaz] = useState<{ id: string; a: number } | null>(null); const [arac, aracYaz] = useState<Arac | null>(null);
+  const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi'); const [ara, araYaz] = useAdresAramasi(); const [acik, acikYaz] = useState<{ id: string; a: number } | null>(null); const [arac, aracYaz] = useState<Arac | null>(null);
   const sure: Sure = sureOku(sorgu.get('sure')); const kaynak = kaynakOku(sorgu.get('kaynak')); const boy: Boy = sure === 'hafta' ? 'hafta' : 'gun';
   const satirlar = useMemo(() => (v === null ? [] : kapasiteSatirlari({ ...v, kaynak, boy })), [v, kaynak, boy]);
   const kapat = useCallback((): void => { acikYaz(null); }, []);

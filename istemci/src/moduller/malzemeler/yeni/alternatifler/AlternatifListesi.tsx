@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AlternatifListesiCevabi, AlternatifListesiSatiri, MuadilTuru } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { AramaKutusu, DurumKutusu, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { TUR_ADI, yerMetni } from './tablo.ts';
 
 // 4629: bütün alternatifler tek listede: malzemenin kendi alternatif kartları ve birden çok malzemeye bağlı ortak kartlar.
@@ -54,7 +55,7 @@ const aranan = (s: AlternatifListesiSatiri) => [s.ad, ...s.malzemeler.flatMap((m
 // Satır seçimi çağıranındır: yazan kendi alternatif kartını formda açar, ortak kart Ortak kartlar görünümünü açar.
 export function AlternatifListesi({ sec, ekle }: { sec: (s: AlternatifListesiSatiri) => void; ekle?: ReactNode }) {
   const liste = useAlternatifListesi();
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('liste-ara');
   const bulunan = useMemo(() => {
     const s = ara.trim().toLocaleLowerCase('tr');
     const l = liste.data?.alternatifler ?? [];

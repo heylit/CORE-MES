@@ -89,4 +89,32 @@ describe('KayitSecici (#1317)', () => {
     await screen.findByRole('option', { name: /M-1/ });
     expect(screen.queryByText(/Ek bölüm/)).toBeNull();
   });
+
+  it('5307: cevap gelmeden basılan Enter önceki aramanın satırını yazmaz; cevap gelince yeni ilk satır yazılır', async () => {
+    let birak = () => undefined as void;
+    vi.stubGlobal('fetch', vi.fn(async (girdi: RequestInfo | URL) => {
+      const q = new URL(String(girdi), 'http://yerel').searchParams.get('q');
+      if (q === 'M-2') await new Promise<void>((r) => { birak = r; });
+      return new Response(JSON.stringify({ sonuclar: q === 'M-2' ? [kayit(2, 'M-2')] : [kayit(1, 'M-1'), kayit(2, 'M-2')], dahaVar: false }), { status: 200 });
+    }));
+    const sec = vi.fn();
+    sar(<MakineSecici etiket="Makine" deger={null} sec={sec} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Makine' }));
+    expect((await screen.findByRole('option', { name: /M-1/ })).dataset.etkin).toBe('true');
+    const ara = screen.getByRole('combobox', { name: 'Makine ara' });
+    fireEvent.change(ara, { target: { value: 'M-2' } });
+    // İstek daha gitmedi.
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(sec).not.toHaveBeenCalled();
+    // İstek gitti, cevap yolda: eski satırlar duruyor.
+    await waitFor(() => { expect(fetch).toHaveBeenCalledTimes(2); });
+    expect(screen.getByRole('option', { name: /M-1/ }).dataset.etkin).toBe('false');
+    fireEvent.keyDown(ara, { key: 'ArrowDown' });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(sec).not.toHaveBeenCalled();
+    birak();
+    await waitFor(() => { expect(screen.queryByRole('option', { name: /M-1/ })).toBeNull(); });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(sec.mock.calls).toEqual([[kayit(2, 'M-2')]]);
+  });
 });

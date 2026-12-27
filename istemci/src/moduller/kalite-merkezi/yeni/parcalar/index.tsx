@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DurumKutusu, Dugme, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { rozetTonu, trd } from '../bicim.ts';
 import { parcaAnahtari, parcaDizini, parcaDurumu, type ParcaOzeti } from '../kurallar.ts';
 import { STUDYO_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
@@ -36,7 +37,7 @@ export const ParcalarSayaci: KmSayaci = null;
 export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
   const gezin = useNavigate();
   const [secili, seciliYaz] = useState<string | null>(null);
-  const [sorgu, sorguYaz] = useState('');
+  const [sorgu, sorguYaz] = useAdresAramasi();
   // null: form kapalı; 'yeni': yeni parça; özet: düzenleme.
   const [form, formYaz] = useState<ParcaOzeti | 'yeni' | null>(null);
 

@@ -16,7 +16,7 @@ const LISTELER = [
 ] as const;
 
 // RFQ listesi boş açılmasın: yöneticinin oturumuyla bir RFQ açılır (müşteri RFQ no sütunu dolu görünür).
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   const istek = await request.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.yonetici') });
   try {
     const firma = (await (await istek.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })

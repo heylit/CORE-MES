@@ -5,6 +5,7 @@ import type { AtamaTuru, KisiIsMerkezleriCevabi } from '#paylasilan/sozlesme/ist
 import type { TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, DurumKutusu, Girdi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -338,8 +339,10 @@ export function PersonelSekmesi({ v, y, yazabilir, yetkinlikYazabilir, ekipYazab
   // 3616: İK'dan "Yetkinlik ekle" bağlantısı kişi seçili açar (/istasyonlar/personel?kisi=<id>).
   const [adres] = useSearchParams();
   const adresKisi = Number(adres.get('kisi')) || null;
-  const [elleAra, araYaz] = useState<string | null>(null);
-  const ara = elleAra ?? v.kisiler?.find((x) => x.id === adresKisi)?.ad ?? '';
+  const [yazilanAra, yazilanAraYaz] = useAdresAramasi('kisi-ara');
+  const [elle, elleYaz] = useState(false);
+  const araYaz = (d: string) => { elleYaz(true); yazilanAraYaz(d); };
+  const ara = elle || yazilanAra !== '' ? yazilanAra : v.kisiler?.find((x) => x.id === adresKisi)?.ad ?? '';
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   // 1951: seçilen kişilere tek komutla vardiya (vardiya modülünün toplu ucu); cevap takvimin tamamıdır.

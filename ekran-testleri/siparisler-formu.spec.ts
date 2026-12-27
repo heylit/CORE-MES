@@ -74,7 +74,8 @@ test('Sipariş formu (4423 D3): geniş ekranda kalem ve sözleşme alanları tek
 
 test('Yeni sipariş (4423): listenin sayfasında açılır; boş formda eksikler özette listelenir', async ({ page, ag, ac }) => {
   await ac('/siparisler');
-  await page.getByRole('button', { name: 'Yeni sipariş' }).click();
+  // Liste boşken aynı düğme boş durum metninin altında da vardır; araç çubuğundaki ilk sıradadır.
+  await page.getByRole('button', { name: 'Yeni sipariş' }).first().click();
   await expect(page).toHaveURL(/\/siparisler\?yeni=1$/);
   await expect(page.getByRole('region', { name: 'Yeni satış siparişi' })).toBeVisible();
   const ozet = page.getByRole('region', { name: 'Özet' });

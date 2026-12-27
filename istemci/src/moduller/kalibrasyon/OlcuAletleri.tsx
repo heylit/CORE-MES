@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { Alet, ListeCevabi, TurListesiCevabi } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -63,7 +64,7 @@ function csvIndir(aletler: readonly Alet[]) {
 export function OlcuAletleri({ sekme = 'aletler' }: { sekme?: SekmeAnahtari }) {
   const oturum = useOturum();
   const yazabilir = oturum.data?.islemler.includes('kalibrasyon.yaz') === true;
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [adres, adresYaz] = useSearchParams();
   const secili = aletKimligi(adres.get('alet'));
   const form = adresFormu(adres.get('form'));
@@ -134,6 +135,7 @@ export function OlcuAletleri({ sekme = 'aletler' }: { sekme?: SekmeAnahtari }) {
       </div>
       {secili !== null && sekme === 'aletler' && (
         <AletAyrinti
+          key={secili}
           id={secili}
           yazabilir={yazabilir}
           turler={turListesi}

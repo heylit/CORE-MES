@@ -106,16 +106,17 @@ describe('4070 Üretim emirleri ızgarası', () => {
     }
   });
 
-  it('4081-2, 4702: telefon kartında termin ve planlanan bitiş görünür; hurda ve açan kartta yoktur', async () => {
+  it('4081-2, 4702: telefonda termin kapalı kayıtta, planlanan bitiş "Ayrıntı"da yazar; hurda ve açan telefonda yoktur', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)' || q === '(max-width: 1023px)', addEventListener: () => undefined, removeEventListener: () => undefined }));
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [KASIM] } satisfies EmirlerCevabi) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-2');
     const satir = screen.getByText('UE-2').closest('tr')!;
-    const gizli = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.hasAttribute('data-kart-gizli');
     expect(satir.closest('[data-kip]')?.getAttribute('data-kip')).toBe('kart');
-    expect([gizli('Termin'), gizli('Planlanan bitiş'), gizli('Emir adedi'), gizli('Hurda'), gizli('Açan')]).toEqual([false, false, false, true, true]);
-    expect(satir.querySelector('td[data-baslik="Termin"]')?.textContent).toBe('10.11.2026');
+    expect([...satir.querySelectorAll('.tc-kisa-satir')].map((x) => x.textContent?.replace(/\u00a0/g, ' '))[0]).toBe('3 / 10 adet bitti · Termin 10.11.2026');
+    fireEvent.click(within(satir).getByRole('button', { name: 'Ayrıntı: UE-2' }));
+    const gorunur = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.hasAttribute('data-kart-gizli') === false;
+    expect(['Planlanan bitiş', 'Hurda', 'Açan'].map(gorunur)).toEqual([true, false, false]);
   });
 
   it('sütun süzgeci başlık menüsünden bütün listeye uyar; Süzgeci temizle hepsini geri getirir', async () => {

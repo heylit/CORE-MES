@@ -63,7 +63,7 @@ describe('Raporlar: sunucu ölçüleri (4717)', () => {
   };
   const from = new Date(2026, 2, 8).getTime();
   const to = new Date(2026, 2, 9, 12).getTime();
-  const olcu6 = (saglam: number, oee: number | null): RaporOlcusu => ({ planliDk: oee === null ? null : 480, calismaDk: 240, kullanilabilirlik: 0.5, performans: 0.9, kalite: 0.8, oee, saglam, hurda: 3 });
+  const olcu6 = (saglam: number, oee: number | null): RaporOlcusu => ({ planliDk: oee === null ? null : 480, calismaDk: 240, kullanilabilirlik: 0.5, performans: 0.9, kalite: 0.8, oee, saglam, hurda: 3, kararBekleyen: 0 });
 
   it('sınırlar gün satırlarınındır: gece vardiyası başladığı günün satırında kalır; vardiya süzgeci satırı değiştirir', () => {
     expect(raporSinirlari(from, to, '', ayarlar)).toEqual([from, new Date(2026, 2, 9, 6).getTime(), to]);

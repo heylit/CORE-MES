@@ -10,6 +10,7 @@ import type { KayitKaynagi, LogoBekleyenBelge, LogoBekleyenHali, LogoBekleyenler
 import { BEKLEYEN_HALI, LogoAynaTablosu, LogoBelgePenceresi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikHucreMetni, eksikHucresi } from '../../logo/disari.ts';
 import { logoBelgeNo, logoCsv, logoHucresi, logoSatiri, type LogoSatiri } from '../ekran/logo-satiri.tsx';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
+import { kisaTalep } from './kisa-talep.tsx';
 import { kalemNerede } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
 import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti, talepMusteriTermini } from './ortak.ts';
@@ -100,8 +101,8 @@ const gunYaz = tarihMetni;
 const talepGunu = (t: Talebim) => tarihMetni(tesisSaati(Date.parse(t.olusturma)).slice(0, 10));
 const onBaslik = (o: OnTalep) => (o.kaynak === 'fason' ? `${o.emirNo} Op ${String(o.opNo)}${o.adim ? ` ${o.adim}` : ''}` : `${o.malzeme.kod} · ${o.malzeme.ad}`);
 // 4702: ihtiyaç tarihi plandan gelir; boşsa sipariş termini tarih yerine geçmez, yalnız bilgi olarak yazılır.
-const onTermini = (o: OnTalep): string | null => (o.kaynak === 'plan' ? null : o.musteriTermini ?? null);
-const siparisReferansi = (termin: string | null): string | null => (termin === null ? null : `Sipariş termini ${gunYaz(termin)}`);
+export const onTermini = (o: OnTalep): string | null => (o.kaynak === 'plan' ? null : o.musteriTermini ?? null);
+export const siparisReferansi = (termin: string | null): string | null => (termin === null ? null : `Sipariş termini ${gunYaz(termin)}`);
 const ihtiyacHucresi = (gun: string | null | undefined, termin: string | null): ReactNode =>
   (gun ? gunYaz(gun) : termin === null ? null : <small title="Müşteri siparişinin termini; ihtiyaç tarihi boş">{siparisReferansi(termin)}</small>);
 const onAlt = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`, o.gerekenTarih ? `gereken ${gunYaz(o.gerekenTarih)}` : siparisReferansi(onTermini(o)),
@@ -276,7 +277,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
       suzgecMetni: (x) => { const g = SIRA_DEGERI.ihtiyac(x); return g ? gunYaz(g) : null; },
       hucre: talepte((t) => ihtiyacHucresi(t.ihtiyacTarihi, talepMusteriTermini(t)), (o) => ihtiyacHucresi(o.gerekenTarih, onTermini(o)), 'beklenen') },
     // Ön talebin hesabı (firma, gidiş, stok); yalnız listede ön talep varken çizilir.
-    { anahtar: 'ayrinti', baslik: 'Ön talep ayrıntısı', kes: true, bossaGizle: true, suzgecsiz: true, csv: false,
+    { anahtar: 'ayrinti', baslik: 'Ön talep ayrıntısı', kes: true, kartta: true, kartTamSatir: true, bossaGizle: true, suzgecsiz: true, csv: false,
       hucre: talepte(() => null, (o) => <span className="sa-tl-ayrinti"><OnTalepAyrintisi o={o} talepler={talepler} talepteGit={sec} /></span>) },
     { anahtar: 'eden', baslik: 'Talep eden', sirala: true, kes: true, kartta: true, csv: talepteCsv((t) => t.talepEdenAdi ?? null, () => null), hucre: talepte((t) => (
       <span className="sa-tl-eden">{t.talepEdenAdi}{t.benim && <Rozet ton="bilgi" gorunum="cizgi">Siz</Rozet>}</span>
@@ -336,7 +337,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
           <LogoAynaTablosu tur="satin-alma-talebi" alabilir={satinAlmaYazar} />
         </>
       ) : <Tablo
-        etiket="Talepler" kip={toplu && durum !== 'logo-eksik' ? 'kaydir' : 'kayit'} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={satirAnahtari} yukleniyor={yukleniyor} izgara={izgara.izgara}
+        etiket="Talepler" kip={toplu && durum !== 'logo-eksik' ? 'kaydir' : 'kayit'} kisa={kisaTalep(logoBilgisi)} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={satirAnahtari} yukleniyor={yukleniyor} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} {...(toplu ? { toplu } : {})}
         bosMesaj={!bilinir(DURUM_KAYNAKLARI[durum]) ? (gelmeyen.has('talep') ? 'Talepler gösterilemiyor.' : 'Gelen kısımda bu süzgece uyan talep yok.') : izgara.suzuluyor ? 'Sütun süzgecine uyan talep yok.' : 'Bu süzgeçle talep yok.'}
         serit={(x) => (x.tur === 'on' ? null : x.tur === 'logo' ? BEKLEYEN_HALI[x.b.hal].ton : bekleyenIzin(x.t) > 0 ? 'uyari' : x.t.durum === 'iptal' ? 'pasif' : x.t.oncelik === 'acil' ? 'hata' : x.t.durum === 'onayda' ? 'uyari' : null)}

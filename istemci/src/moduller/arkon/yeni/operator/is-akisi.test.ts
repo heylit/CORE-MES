@@ -4,8 +4,8 @@ import { akisKarari, type AkisGirdisi } from './is-akisi.ts';
 
 const YOK = { satir: 0, adet: 0 };
 const pay = (adet: number | null, satir = 1) => ({ satir, adet });
-const ozet = (ek: Partial<IsinMalzemeOzeti> = {}): IsinMalzemesi => ({
-  hal: 'okundu', ozet: { girdi: 1, gelen: YOK, elde: 30, eksik: 0, bekleyen: null, hazir: YOK, fason: YOK, burada: YOK, belirsiz: YOK, kalite: YOK, edilen: 0, ...ek },
+const ozet = (ek: Partial<IsinMalzemeOzeti> = {}, liste: 'okundu' | 'okunuyor' | 'okunamadi' = 'okundu'): IsinMalzemesi => ({
+  hal: 'okundu', ozet: { girdi: 1, gelen: YOK, elde: 30, eksik: 0, bekleyen: null, hazir: YOK, fason: YOK, burada: YOK, belirsiz: YOK, kalite: YOK, edilen: 0, ...ek }, liste,
 });
 const girdi = (ek: Partial<AkisGirdisi> = {}): AkisGirdisi => ({ durum: 'running', iyi: 3, hedef: 30, hazirlik: { hal: 'okundu', eksik: 0 }, uretimAcik: true, malzeme: ozet(), ...ek });
 const karar = (ek: Partial<AkisGirdisi>) => {
@@ -23,6 +23,9 @@ describe('adımların durum yazısı', () => {
     ['geldi, adedi belli', ozet({ gelen: pay(30), eksik: 30, elde: 0 }), '30 geldi', 'simdi'],
     ['geldi, adedi belirsiz', ozet({ gelen: pay(null) }), 'Geldi', 'simdi'],
     ['girdisiz adım', ozet({ girdi: 0, elde: null, eksik: null }), 'Gerekmez', 'bitti'],
+    ['iş listede yok, liste yeniden okunuyor', ozet({ girdi: 0, elde: null, eksik: null }, 'okunuyor'), 'Okunuyor', 'sonra'],
+    ['iş listede yok, okuma düştü', ozet({ girdi: 0, elde: null, eksik: null }, 'okunamadi'), 'Okunmadı', 'uyari'],
+    ['iş listede yok ama yolda teslimi var', ozet({ girdi: 0, elde: null, eksik: null, gelen: pay(5) }, 'okunuyor'), '5 geldi', 'simdi'],
     ['eksik', ozet({ elde: 20, eksik: 10 }), '10 eksik', 'uyari'],
     ['istendi', ozet({ elde: 20, eksik: 10, bekleyen: 'istendi' }), '10 istendi', 'sonra'],
     ['yolda', ozet({ elde: 20, eksik: 10, bekleyen: 'yolda' }), '10 yolda', 'sonra'],
@@ -32,6 +35,10 @@ describe('adımların durum yazısı', () => {
   it('biten işin adımı listeden düşünce Teslim al "Gerekmez" demez', () => {
     const { al } = karar({ durum: 'done', malzeme: ozet({ girdi: 0, elde: null, eksik: null }) });
     expect([al.yazi, al.hal]).toEqual(['Bitti', 'sonra']);
+  });
+  it('iş listede yokken yalnız Teslim al okunmamıştır: Teslim et ve Üretim bildiğini yazar', () => {
+    const { et, uretim } = karar({ iyi: 30, malzeme: ozet({ girdi: 0, elde: null, eksik: null }, 'okunuyor') });
+    expect([et.yazi, uretim.yazi]).toEqual(['Parça yok', 'Bitirin']);
   });
 
   it.each<[string, Partial<AkisGirdisi>, string, string]>([

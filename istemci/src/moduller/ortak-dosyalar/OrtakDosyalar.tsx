@@ -14,6 +14,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Ayarlar } from './Ayarlar.tsx';
 import { HAZIR_LISTE_TANIMLARI, HazirListeGorunumu, HazirMenu } from './HazirListeler.tsx';
@@ -953,9 +954,9 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
   const [adres] = useSearchParams();
   const [secili, seciliYaz] = useState<number | null>(() => { const n = Number(adres.get('klasor')); return Number.isInteger(n) && n > 0 ? n : null; });
   const [sekme, sekmeYaz] = useState<SekmeAdi>('dosyalar');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [agacAcik, agacAcikYaz] = useState(false);
-  const [agacAra, agacAraYaz] = useState('');
+  const [agacAra, agacAraYaz] = useAdresAramasi('agac');
   const [pencere, pencereYaz] = useState<{ ust: number | null } | null>(null);
   const q = useQuery({ queryKey: anahtarlar.klasorler, queryFn: () => api.get<KlasorlerCevabi>('/ortak-dosyalar/klasorler') });
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -969,7 +970,7 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
   if (gorunum === 'ayarlar') govde = yonetici ? <Ayarlar /> : <p className="tc-od-bos">Ayarlar yalnız yöneticidedir.</p>;
   else if (gorunum === 'son') govde = <SonEklenenler ara={ara} klasorler={klasorler} />;
   else if (gorunum === 'arsiv') govde = <Arsiv />;
-  else if (gorunum === 'hazir' && liste !== null) govde = <HazirListeGorunumu liste={liste} anahtar={adres.get('kayit')} />;
+  else if (gorunum === 'hazir' && liste !== null) govde = <HazirListeGorunumu key={liste} liste={liste} anahtar={adres.get('kayit')} />;
   else if (seciliKlasor === null) govde = <p className="tc-od-bos">Bu rolün görebildiği klasör yok.</p>;
   else if (gecerliSekme === 'yetkiler') govde = <YetkilerSekmesi key={seciliKlasor.id} klasorId={seciliKlasor.id} ustVar={seciliKlasor.ustId !== null} />;
   else if (gecerliSekme === 'gecmis') govde = <GecmisSekmesi klasorId={seciliKlasor.id} />;

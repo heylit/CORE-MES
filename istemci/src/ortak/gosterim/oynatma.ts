@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu } from './surucu.ts';
-import { KART_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
+import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu, yaz, type YaziAlani } from './surucu.ts';
+import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
 export type Hal = 'hazirlik' | 'kart' | 'adim' | 'bitti' | 'hata';
@@ -94,6 +94,15 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
     };
     const yap = async (a: Adim, hizli: boolean) => {
       if (a.eylem === undefined) return;
+      if (a.eylem === 'yaz') {
+        const e = await bul(a.hedef, true) as YaziAlani;
+        hedef.current = e;
+        imlecYaz((x) => ({ ...x, dokunus: x.dokunus + 1 }));
+        if (hizli) yaz(e, a.deger);
+        else for (let n = 0; n <= a.deger.length; n += 1) { yaz(e, a.deger.slice(0, n)); await bekle(TUS_MS); }
+        await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'yazıdan sonra ekran beklenen hâle gelmedi');
+        return;
+      }
       const pencere = a.hedef.pencere;
       const hedefler: Hedef[] = [
         ...Array.from({ length: a.kez ?? 1 }, () => a.hedef),

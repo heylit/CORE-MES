@@ -106,13 +106,13 @@ export function Ozetim() {
       {hata ? <small className="tc-ay1-soluk">{hata} Gösterilen önceki okumadır.</small> : null}
       <div className="tc-ay1-oz-izgara">
         <div className="tc-ay1-oz-sayilar">
-          <div className="tc-ay1-gosterge"><span className="tc-ay1-ust-yazi">Sağlam</span><b>{ozetAdet(o.saglam)}<small>adet</small></b><span className="tc-ay1-gosterge-alt">{OZET_DONEM_ADI[o.donem]}</span></div>
-          <div className="tc-ay1-gosterge"><span className="tc-ay1-ust-yazi">Hurda</span><b>{ozetAdet(o.hurda)}<small>adet</small></b><span className="tc-ay1-gosterge-alt">{OZET_DONEM_ADI[o.donem]}</span></div>
-          <div className="tc-ay1-gosterge"><span className="tc-ay1-ust-yazi">Çalıştığım süre</span><b>{ozetSure(o.calismaSn)}</b><span className="tc-ay1-gosterge-alt">İşe katıldığın süre</span></div>
-          <div className="tc-ay1-gosterge"><span className="tc-ay1-ust-yazi">Hız</span><b>{o.saatlikSaglam == null ? '–' : ozetAdet(o.saatlikSaglam)}<small>adet/sa</small></b><span className="tc-ay1-gosterge-alt">Çalışılan saat başına sağlam</span></div>
-          <div className="tc-ay1-gosterge" title="Ürettiğin sağlamın standart süresi, mesai süreni ne kadar dolduruyor (izinli günler sayılmaz)">
+          <div className="tc-ay1-olcut"><span className="tc-ay1-ust-yazi">Sağlam</span><b>{ozetAdet(o.saglam)}<small>adet</small></b><span className="tc-ay1-olcut-alt">{OZET_DONEM_ADI[o.donem]}</span></div>
+          <div className="tc-ay1-olcut"><span className="tc-ay1-ust-yazi">Hurda</span><b>{ozetAdet(o.hurda)}<small>adet</small></b><span className="tc-ay1-olcut-alt">{OZET_DONEM_ADI[o.donem]}</span></div>
+          <div className="tc-ay1-olcut"><span className="tc-ay1-ust-yazi">Çalıştığım süre</span><b>{ozetSure(o.calismaSn)}</b><span className="tc-ay1-olcut-alt">İşe katıldığın süre</span></div>
+          <div className="tc-ay1-olcut"><span className="tc-ay1-ust-yazi">Hız</span><b>{o.saatlikSaglam == null ? '–' : ozetAdet(o.saatlikSaglam)}<small>adet/sa</small></b><span className="tc-ay1-olcut-alt">Çalışılan saat başına sağlam</span></div>
+          <div className="tc-ay1-olcut" title="Ürettiğin sağlamın standart süresi, mesai süreni ne kadar dolduruyor (izinli günler sayılmaz)">
             <span className="tc-ay1-ust-yazi">Emek verimim</span><b>{ozetYuzde(o.emekVerimi.oran)}</b>
-            <span className="tc-ay1-gosterge-alt">{o.emekVerimi.mesaiSn == null ? 'Vardiya takvimin yok' : `Standart ${ozetSure(o.emekVerimi.standartSn)} / mesai ${ozetSure(o.emekVerimi.mesaiSn)}`}</span>
+            <span className="tc-ay1-olcut-alt">{o.emekVerimi.mesaiSn == null ? 'Vardiya takvimin yok' : `Standart ${ozetSure(o.emekVerimi.standartSn)} / mesai ${ozetSure(o.emekVerimi.mesaiSn)}`}</span>
           </div>
         </div>
         {kendi && eksik ? (

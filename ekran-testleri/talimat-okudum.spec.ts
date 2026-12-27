@@ -40,6 +40,9 @@ test.describe('3968 talimat okudum onayı', () => {
     await ac('/uretim-terminali');
     await expect(page.getByText('Başlatılamaz · eksik: Talimat okundu', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: /^İşi Başlat/ }).first().click();
+    // 5148: malzeme de sorulduğu için sorular tek sayfada; talimat bölümü aynı tam sayfayı açar.
+    const sayfa = page.getByRole('dialog', { name: 'Başlamadan önce' });
+    await sayfa.getByRole('region', { name: 'Talimat' }).getByRole('button', { name: 'Talimatı aç' }).click();
     const pencere = page.getByRole('dialog', { name: 'Talimat · ORN-UE-118' });
     await expect(pencere).toBeVisible();
     await expect(pencere.getByText('Aynayı temizle, yumuşak çene tak')).toBeVisible();
@@ -57,6 +60,7 @@ test.describe('3968 talimat okudum onayı', () => {
     await onay.click();
     await expect.poll(() => onaylar).toEqual([{ isEmriId: 99020 }]);
     await expect(pencere).toHaveCount(0);
-    await expect(page.getByRole('dialog', { name: 'Malzeme kartını okut' })).toBeVisible();
+    await expect(sayfa.getByRole('region', { name: 'Talimat' })).toContainText('tamam');
+    await expect(sayfa.getByRole('region', { name: 'Malzeme' })).toContainText('bekliyor');
   });
 });

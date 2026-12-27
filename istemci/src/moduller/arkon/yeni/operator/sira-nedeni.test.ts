@@ -17,8 +17,8 @@ describe('sıranın nedeni (4870 T5b)', () => {
     expect(uzunlar([is(1, 1), is(2, 2)])).toEqual(['Planda 1. · başlangıç 14:30', 'Planda 2. · başlangıç 14:30']);
   });
   it('başlama saati geçmişse saat değil geciktiği, başka gündeyse günü yazar; gün İstanbul gününden', () => {
-    expect(uzunlar([is(1, 1, null, { bas: '2026-12-24T07:59:00Z' }), is(2, 2, null, { bas: '2026-12-25T05:00:00Z' })])).toEqual(['Planda 1. · başlaması gecikti', 'Planda 2. · başlangıç 25 Ara 08:00']);
-    expect(uzunlar([is(1, 1, null, { bas: '2026-12-24T21:30:00Z' })], Date.parse('2026-12-24T20:30:00Z'))).toEqual(['Planda 1. · başlangıç 25 Ara 00:30']);
+    expect(uzunlar([is(1, 1, null, { bas: '2026-12-24T07:59:00Z' }), is(2, 2, null, { bas: '2026-12-25T05:00:00Z' })])).toEqual(['Planda 1. · başlaması gecikti', 'Planda 2. · 25 Ara 08:00 başlar']);
+    expect(uzunlar([is(1, 1, null, { bas: '2026-12-24T21:30:00Z' })], Date.parse('2026-12-24T20:30:00Z'))).toEqual(['Planda 1. · 25 Ara 00:30 başlar']);
   });
   it('başlamış işte başlama saati yazılmaz', () => {
     expect(uzunlar([is(1, 1, null, { state: 'paused', bas: '2026-12-24T07:00:00Z' })])).toEqual(['Planda 1.']);

@@ -40,8 +40,8 @@ test.describe('4465 satın alma tabloları sayfa genişliğinde', () => {
       await ac('/satin-alma/siparisler');
       expect(await sagBosluk(page.locator('#sa-ekran')), 'Siparişler sayfa alanı').toBeLessThanOrEqual(PAY);
       await ac('/satin-alma/tedarikciler');
-      // Yükleniyor yazısı ölçülmez: veri gelince kalkar, ölçü o ana denk gelirse kutusu sıfırdır.
-      expect(await sagBosluk(page.locator('#sa-ekran')), 'Tedarikçiler sayfa alanı').toBeLessThanOrEqual(PAY);
+      // Yükleme çerçevesi (.sa-icerik) ekran gelince gizlenir; ölçülen, gelen ekranın alanıdır.
+      expect(await sagBosluk(page.locator('.sa-kok #sa-ekran:not(:empty)')), 'Tedarikçiler sayfa alanı').toBeLessThanOrEqual(PAY);
     } else {
       await expect(tablo).toBeVisible({ timeout: 15_000 });
       await tasmaYok(page);

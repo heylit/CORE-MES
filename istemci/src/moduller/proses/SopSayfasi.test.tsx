@@ -1,7 +1,8 @@
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ORNEK_SOP as cevap } from './sop-fikstur.ts';
 import { SopSayfasi, type TalimatYazici } from './SopSayfasi.tsx';
@@ -22,7 +23,7 @@ function sunucuKur(govde: unknown = cevap) {
     if (yol.startsWith('/malzemeler/secim-ara')) {
       return json(200, { sonuclar: [{ id: 7, kod: 'ORN-PRC-1042', ad: 'Gövde flanşı', aktif: true, ust: null }], dahaVar: false });
     }
-    if (yol.startsWith('/proses/sop?')) return json(200, govde);
+    if (yol.startsWith('/proses/sop?')) return json(200, typeof govde === 'function' ? (govde as (yol: string) => unknown)(yol) : govde);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return yollar;
@@ -38,13 +39,13 @@ const yazici: TalimatYazici = ({ malzemeNo, opNo, kapat }) => (
   <div role="group" aria-label="düzenleyici">{`${String(malzemeNo)}/${String(opNo)}`}<button type="button" onClick={kapat}>Bitir</button></div>
 );
 
-function cizdir(adres = '/proses/sop', talimatYazici: TalimatYazici | null = yazici) {
+function cizdir(adres = '/proses/sop', talimatYazici: TalimatYazici | null = yazici, ek: ReactNode = null) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter initialEntries={[adres]}>
       <QueryClientProvider client={istemci}>
         <BildirimSaglayici>
-          <Routes><Route path="*" element={<><SopSayfasi talimatYazici={talimatYazici ?? undefined} /><Adres /></>} /></Routes>
+          <Routes><Route path="*" element={<><SopSayfasi talimatYazici={talimatYazici ?? undefined} /><Adres />{ek}</>} /></Routes>
         </BildirimSaglayici>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -134,6 +135,27 @@ describe('Parça SOP sayfası (3957 1 b)', () => {
     cizdir('/proses/sop?malzemeNo=7&op=10', null);
     await screen.findByRole('list', { name: 'Operasyonlar' });
     expect(within(ayrinti(10)).queryByRole('button', { name: 'Talimatı düzenle' })).toBeNull();
+  });
+
+  it('düzenlerken aynı operasyonlu başka parçaya geçince düzenleme kapanır, yazılan öteki parçaya kalmaz (5295)', async () => {
+    islemler.liste = ['proses.oku', 'rota.talimat-yaz'];
+    sunucuKur((yol: string) => (yol.endsWith('=8') ? { ...cevap, malzeme: { ...cevap.malzeme, no: 8, kod: 'ORN-PRC-2084' } } : cevap));
+    function YazanDuzenleyici() {
+      const [adim, adimYaz] = useState('');
+      return <input aria-label="Adım" value={adim} onChange={(o) => { adimYaz(o.target.value); }} />;
+    }
+    cizdir('/proses/sop?malzemeNo=8&op=10', () => <YazanDuzenleyici />, (
+      <><Link to="/proses/sop?malzemeNo=7&op=10">birinci parça</Link><Link to="/proses/sop?malzemeNo=8&op=10">ikinci parça</Link></>
+    ));
+    await screen.findByRole('heading', { name: /ORN-PRC-2084/ });
+    fireEvent.click(screen.getByRole('link', { name: 'birinci parça' }));
+    await screen.findByRole('heading', { name: /ORN-PRC-1042/ });
+    fireEvent.click(within(ayrinti(10)).getByRole('button', { name: 'Talimatı düzenle' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Adım' }), { target: { value: 'birinci parçanın adımı' } });
+    fireEvent.click(screen.getByRole('link', { name: 'ikinci parça' }));
+    await screen.findByRole('heading', { name: /ORN-PRC-2084/ });
+    expect(screen.queryByDisplayValue('birinci parçanın adımı')).toBeNull();
+    expect(within(ayrinti(10)).getByRole('button', { name: 'Talimatı düzenle' })).toBeTruthy();
   });
 
   it('fason operasyonda talimat yokluğu eksik sayılmaz', async () => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { aileleriKarsilastir } from './gece-karsilastirma.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5103: 9 parçanın hepsi hatalı ayrılıp rework'e gönderildi, iş rework ya da tekrar adımından bölündü. Partideki adımlar kopyadır; rework
@@ -28,10 +29,13 @@ describe('5103 rework adımından bölünen parti (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return (await o().sahip.tek<{ id: number }>('SELECT max(id) AS id FROM uretim_emri WHERE ust_emir_id = $1', [id]))!.id;
   };
-  const bitti = async (k: { id: number; ham: number }, urun: number): Promise<void> => {
+  const bitti = async (k: { id: number; ham: number }, urun: number, hesaplanmaz: 'adim-yok' | null = null): Promise<void> => {
     assert.deepEqual(await stok(k.ham), {});
     assert.equal((await o().sahip.tek<{ m: number }>(
       'SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_bakiye WHERE malzeme_id = (SELECT malzeme_no FROM uretim_emri WHERE id = $1)', [k.id]))!.m, urun);
+    // 5202: gece karşılaştırması partinin kopya adımını kendi yolundan tanır. Rework türünde elle eklenip sayılmış adımın hangi adımın işi olduğu
+    // kayıttan bilinmez: o iş hesaplanmaz, fark da göstermez.
+    assert.deepEqual((await o().vt.okumaTx(async (db) => aileleriKarsilastir(db, [k.id]))).map((x) => [x.neden, x.farklar]), [[hesaplanmaz, []]]);
   };
 
   for (const elle of [null, '10', '45']) {
@@ -120,7 +124,7 @@ describe('5103 rework adımından bölünen parti (gerçek PostgreSQL)', () => {
         await hepsiniSay(p);
         while ((await bekleyenler(k.id)).length > 1) await say(k.id, 5);
         await say(k.id, 9);
-        await bitti(k, 9);
+        await bitti(k, 9, 'adim-yok');
       });
     }
   }
@@ -134,7 +138,7 @@ describe('5103 rework adımından bölünen parti (gerçek PostgreSQL)', () => {
     await hepsiniSay(p);
     await say(k.id, 5);
     await hepsiniSay(k.id);
-    await bitti(k, 9);
+    await bitti(k, 9, 'adim-yok');
   });
 
   // Durdur ayarında elle verilen partiye geçmezse sayım "yetmiyor" ile durur.

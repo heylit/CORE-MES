@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { DurumKutusu, Dugme, Rozet, Sayfalama, Tablo, useBildirim, useIzgaraListesi, type Sutun, type TabloGrupSecenegi } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { sayi, YOK } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useSurelerListesi } from '../veri.ts';
@@ -78,7 +79,7 @@ export function Sureler({ veri, yetki, kimlik }: EkranOzellikleri) {
   const { durum } = veri;
   const { calistir } = useR2Komutu();
   const { bildir } = useBildirim();
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   // 2559 a/3: Operasyonlar'daki "Kullanım: n adım" bu bölümü o operasyona süzülmüş açar (kimlik operasyon tipi kimliğidir); ayrı tablo yok.
   const [opId, opIdYaz] = useState(() => (kimlik !== null && durum.opdefs?.some((x) => x.id === kimlik) ? kimlik : ''));
   const [sayfa, sayfaYaz] = useState(1);

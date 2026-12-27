@@ -3,6 +3,7 @@ import type { IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
 
 const MENULER: readonly IkinciMenuTanimi[] = IKINCI_MENULER;
 import { useState } from 'react';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { AcKapa, DurumKutusu, Girdi, Kart, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useKapaliSayfalarDegistir, useKapaliSayfalarDurumu } from '../../ortak/veri/kapali-sayfalar.ts';
@@ -40,7 +41,7 @@ export function SayfaAyarlari() {
   const degistir = useKapaliSayfalarDegistir();
   const { bildir } = useBildirim();
   const kilitli = !hazir || degistir.isPending;
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   // Alt sayfalar kapalı gelir (220'yi aşkın anahtar tek listede kaybolmasın); aramada eşleşenler açık gelir.
   const [aciklar, aciklarYaz] = useState<ReadonlySet<string>>(new Set());
   const araniyor = arama.trim() !== '';

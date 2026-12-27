@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, kontrolKutusu, kontroluOnayla, test, yazi130 } from './ortak.ts';
-import { parca, sahteTerminal, type SahteHal } from './sahte-terminal.ts';
+import { oncekinde, parca, sahteTerminal, type SahteHal } from './sahte-terminal.ts';
 
 // 5114: işin dört adımı en alttaki şerittedir (Teslim al, Hazırlık, Üretim, Teslim et). Şerit yalnız görünüm değiştirir; yeri ve boyu hiçbir
 // hâlde oynamaz, üstündeki tuşlara yanlışlıkla basılmayacak kadar uzaktır.
@@ -44,7 +44,9 @@ test.describe('iş akışı şeridi', () => {
   const HALLER: { ad: string; hal: SahteHal; yazi: Partial<Record<Adim, string>> }[] = [
     { ad: 'gelen var', hal: {}, yazi: { al: 'geldi', et: '4 hazır' } },
     { ad: 'eksik', hal: { gelen: false, cikan: [] }, yazi: { al: '22 eksik', et: 'Parça yok' } },
-    { ad: 'elde tam', hal: { gelen: false, cikan: [], eksik: false }, yazi: { al: 'Elde 30' } },
+    // Önceki istasyonda bekleyen parça, eldeki kalan işe yetiyorsa "geldi" değildir.
+    { ad: 'elde tam', hal: { gelen: false, cikan: [], eksik: false, bekleyen: [oncekinde] }, yazi: { al: 'Elde 30' } },
+    { ad: 'önceki istasyonda', hal: { gelen: false, cikan: [], bekleyen: [oncekinde] }, yazi: { al: '5 geldi' } },
     { ad: 'hazırlık eksik', hal: { gelen: false, eksik: false, maddeler: [madde] }, yazi: { hazirlik: '1 madde' } },
     { ad: 'kalitede', hal: { gelen: false, eksik: false, cikan: [{ ...parca, kaliteDurumu: 'karantina' }] }, yazi: { et: '4 kalitede' } },
     { ad: 'okunamadı', hal: { stokBozuk: true }, yazi: { al: 'Okunmadı', et: 'Okunmadı' } },
@@ -52,7 +54,7 @@ test.describe('iş akışı şeridi', () => {
   // Pencere boyları testin kendisindedir; her boy kendi düzeninin projesinde bir kez koşar.
   const BOYLAR = [['g360', 360, 640, false], ['g360', 360, 780, false], ['g360', 360, 780, true], ['g768', 768, 1024, false], ['g1280', 1280, 800, false], ['g1280', 1280, 800, true], ['g1280', 1706, 960, false]] as const;
   for (const [proje, en, boy, buyuk] of BOYLAR) for (const durum of ['queued', 'running'] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''} ${durum === 'queued' ? 'başlamamış' : 'süren'} iş: altı malzeme hâlinde şeridin ve ana tuşun yeri aynı`, async ({ page, ac: git }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''} ${durum === 'queued' ? 'başlamamış' : 'süren'} iş: yedi malzeme hâlinde şeridin ve ana tuşun yeri aynı`, async ({ page, ac: git }, bilgi) => {
       test.skip(bilgi.project.name !== proje, 'pencere boyu testin kendisinde');
       test.slow();
       await page.setViewportSize({ width: en, height: boy });

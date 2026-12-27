@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import { ADRES, expect } from './ortak.ts';
+import { oturumDosyasi } from './yollar.ts';
 
 // Satış listesi ekran testleri kendi kaydını açar: koşu sırasına ve örnek veriye bağlı kalmasın (boş listede Tablo çizilmez).
 // Kayıtlar ORN- ve "Ekran testi" adlıdır; yazma oturumdaki hesabın hakkıyla API'den gider, ekran yazmaz.
@@ -44,4 +45,10 @@ export async function satisKaydiAc(page: Page, tur: SatisListesi): Promise<{ id:
     { id: number; no: string; surum: number; satirlar: { id: number }[] };
   await yaz(page, `siparisler/teklifler/${String(t.id)}/surum-ver`, { surum: t.surum, fiyatlar: [{ satirId: t.satirlar[0]?.id, birimFiyat: '10' }], teslimGun: 14, gecerlilik: '2099-01-01' });
   return { id: t.id, no: t.no };
+}
+
+// Yalnız okuyan hesabın testi kaydı satış hesabıyla açar; kendi hakkı yazmaya yetmez.
+export async function satisHesabiylaAc(browser: Browser, tur: SatisListesi): Promise<{ id: number; no: string }> {
+  const satis = await browser.newContext({ storageState: oturumDosyasi('ornek.satis') });
+  try { return await satisKaydiAc(await satis.newPage(), tur); } finally { await satis.close(); }
 }

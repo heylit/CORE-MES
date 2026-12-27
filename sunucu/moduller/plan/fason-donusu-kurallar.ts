@@ -53,6 +53,17 @@ export function plandakiDisIsler(plan: Pick<CalismaPlani, 'ops' | 'kimlik'>): Ma
   return m;
 }
 
+// Süren işin çalışma planındaki bitişi, planın saat ekseninde; bölünmüş işte son payınki.
+export function plandaSurenler(plan: Pick<CalismaPlani, 'ops' | 'kimlik'>, calisanlar: ReadonlySet<string>): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const o of plan.ops ?? []) {
+    const anahtar = plan.kimlik[o.id];
+    if (anahtar === undefined || o.bitti || o.m.startsWith('@') || !calisanlar.has(anahtar)) continue;
+    m.set(anahtar, Math.max(m.get(anahtar) ?? -Infinity, o.C));
+  }
+  return m;
+}
+
 // Gün sayısından hesaplanan dönüş plandakiyle aynıysa kayıt tutulmaz: sonradan değişen gerçeği kayıt örtmesin. Siparişteki gün iki yanda da
 // günün belli bir saatidir; bir günden az fark saat farkıdır.
 const AYNI_MS = 15 * 60_000, GUN_MS = 86_400_000;

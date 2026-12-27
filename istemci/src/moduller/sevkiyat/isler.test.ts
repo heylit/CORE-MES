@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { bugun } from './bicim.ts';
 import { donemAraligi } from './donem.ts';
-import { cipSayisi, cipte, durumRozeti, gunNotu, gunu, isleriSirala, kilogramMetni, miktarOlcu, saatAraligi, yolAdimlari, type GunCipi } from './isler.ts';
+import { cipSayisi, cipte, depoMetni, durumRozeti, gunNotu, gunu, isleriSirala, kilogramMetni, miktarOlcu, saatAraligi, tasimaSecilir, yolAdimlari, type GunCipi } from './isler.ts';
 import { isSatiri } from './test-verisi.ts';
 
 const B = '2026-12-25', ARALIK = donemAraligi('yakin', B);
@@ -44,6 +44,17 @@ describe('gün çipleri (K4)', () => {
     expect(cipler(yuklu('2026-12-24'))).toEqual(['geciken', 'bugun', 'hepsi']);
     expect(cipler(yuklu('2026-11-01'))).toEqual(['geciken', 'bugun', 'hepsi']);
     expect(cipSayisi([yuklu('2026-11-01')], 'geciken', B, ARALIK)).toBe(1);
+  });
+
+  it('K4: istenen günü geçen iş ileri bir güne verilse de yola çıkana kadar gecikendir; bugünün işi sayılmaz', () => {
+    const ileri = (durum: 'havuzda' | 'planlandi' | 'yolda', istenenTarih: string) => is('a', '2026-12-26', { istenenTarih, is: { id: 1, tarih: '2026-12-26', durum, tetiklendi: null } });
+    for (const durum of ['havuzda', 'planlandi'] as const) {
+      expect(cipler(ileri(durum, '2026-12-24'))).toEqual(['geciken', 'yarin', 'hepsi']);
+      expect(cipler(ileri(durum, B))).toEqual(['yarin', 'hepsi']);
+    }
+    expect(cipler(ileri('yolda', '2026-12-24'))).toEqual(['yarin', 'hepsi']);
+    expect(gunNotu(ileri('planlandi', '2026-12-24'), B)).toBe('istenen 24.12');
+    expect(cipler(is('uzak', '2027-03-01', { istenenTarih: '2026-12-24' }))).toEqual(['geciken', 'hepsi']);
   });
 
   it('gece yarısında gün döner: aynı iş 23:59\'da yarında, 00:00\'da bugünde, ertesi gün gecikmiştir', () => {
@@ -89,9 +100,16 @@ describe('metinler', () => {
 
   it('yol: giden işte depo çıkışı teslimden önce, gelen işte kabul alıştan sonra; kalemsiz işte depo adımı yok', () => {
     const adlar = (r: SevkiyatIsi) => yolAdimlari(r).map((a) => `${a.durum === 'simdi' ? '>' : ''}${a.ad}`);
-    expect(adlar(is('a', B, { kalemId: 3, asama: 'depoda', durum: 'onayli' }))).toEqual(['Üretim emri biter', 'Sevke gönderilir', 'Araca verilir', 'Plan onaylanır', '>Depo çıkışı', 'Teslim edilir']);
-    expect(adlar(is('b', B, { yon: 'gelis', kaynak: 'alim', kalemId: 4, asama: 'depoda', durum: 'depoda' }))).toEqual(['Satın alma siparişi verilir', 'Sevke gönderilir', 'Araca verilir', 'Plan onaylanır', 'Alınır', '>Depo kabulü']);
-    expect(adlar(is('c', B, { kaynak: 'elle', kalemId: null }))).toEqual(['İş elle girilir', 'Araca verilir', '>Plan onaylanır', 'Teslim edilir']);
+    expect(adlar(is('a', B, { kalemId: 3, asama: 'depoda', durum: 'onayli' }))).toEqual(['Üretim emri biter', 'Sevke gönderilir', 'Araca verilir', 'Araç onaylanır', '>Depo çıkışı', 'Teslim edilir']);
+    expect(adlar(is('b', B, { yon: 'gelis', kaynak: 'alim', kalemId: 4, asama: 'depoda', durum: 'depoda' }))).toEqual(['Satın alma siparişi verilir', 'Sevke gönderilir', 'Araca verilir', 'Araç onaylanır', 'Alınır', '>Depo kabulü']);
+    expect(adlar(is('c', B, { kaynak: 'elle', kalemId: null }))).toEqual(['İş elle girilir', 'Araca verilir', '>Araç onaylanır', 'Teslim edilir']);
     expect(adlar(kalem('d', { kalemId: 5, asama: 'depoda', durum: 'depoda', tasima: 'firma' }))).toEqual(['Üretim emri biter', 'Sevke gönderilir', '>Depo çıkışı']);
+    for (const [elleTuru, yon, son] of [['malzeme', 'gelis', 'Alınır'], ['evrak', 'gidis', 'Teslim edilir'], ['arac', 'gidis', 'Bakım yapılır']] as const) {
+      const r = is('e', B, { kaynak: 'elle', elleTuru, yon, kalemId: 6, durum: 'onayli' });
+      expect(adlar(r)).toEqual(['İş elle girilir', 'Sevke gönderilir', 'Araca verilir', 'Araç onaylanır', `>${son}`]);
+      expect(depoMetni(r)).toMatch(/^Depo hareketi yok/);
+      expect(tasimaSecilir(r)).toBe(false);
+    }
+    expect(tasimaSecilir(is('f', B, { kaynak: 'elle', elleTuru: 'numune', kalemId: 7 }))).toBe(true);
   });
 });

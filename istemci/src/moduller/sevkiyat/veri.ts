@@ -1,10 +1,10 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
-import { createElement, Fragment } from 'react';
+import { createElement, Fragment, useMemo } from 'react';
 import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
+  AracCevabi, AracGovdesi, ElleKalemGovdesi, YerGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, Is, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
+  SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, SeferGovdesi, SoforlerCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -16,7 +16,7 @@ import { korumaliPost } from './korumali-post.ts';
 import { useCikisListesi } from './KontrolListesi.tsx';
 import { tasimaGovdesi } from './hafta-gorunumu.ts';
 import { aracaVerGovdesi } from './arac-paneli.ts';
-import { bekleyeneAl, plandakiRotalar } from './rota-duzeni.ts';
+import { aractanAlinmis } from './rota-duzeni.ts';
 
 export const useGunPlani = (tarih: string) =>
   useQuery({ queryKey: anahtarlar.gunPlani(tarih), queryFn: () => api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}`) });
@@ -65,17 +65,42 @@ export type PlanKomutu =
   | { tur: 'kaydet'; govde: KaydetGovdesi }
   | { tur: 'onayla' | 'onayi-kaldir'; govde: { surum: number } };
 
-export function usePlanKomutu(tarih: string) {
+// Plan değişince onu gösteren öteki ekranlar da yenilenir.
+function usePlanYazildi(tarih: string) {
   const istemci = useQueryClient();
+  return (plan: GunPlaniCevabi) => {
+    istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
+    void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
+    // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır, dağıtım ve kayıt işin aracını değiştirir; Yükle adımı
+    // eski "Hazır değil"i, Sevkiyat işleri eski aracı göstermesin.
+    void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
+  };
+}
+// Yalnız kimlik, ad ve o gün izinli ya da raporlu olup olmadığı gelir.
+export const useSoforler = (tarih: string, etkin: boolean) =>
+  useQuery({ queryKey: anahtarlar.soforler(tarih), enabled: etkin, staleTime: 60_000, queryFn: () => api.get<SoforlerCevabi>(`/sevkiyat/soforler?tarih=${tarih}`) });
+export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al' | 'onayla' | 'onayi-kaldir' | 'yeni-sefer' | 'yeni-seferi-kaldir'; govde: { surum: number } };
+export function useSeferKomutu(tarih: string, aracId: number) {
+  const yazildi = usePlanYazildi(tarih);
+  return useMutation({
+    mutationFn: (komut: SeferKomutu) => korumaliPost<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/araclar/${String(aracId)}/${komut.tur}`, komut.govde),
+    onSuccess: yazildi,
+  });
+}
+// Araca ver penceresi: dönen araca basılınca seferi açılır, iş ikinci basışta verilir ki yarım kalan iki adım olmasın.
+export function useYeniSefer(tarih: string) {
+  const yazildi = usePlanYazildi(tarih);
+  return useMutation({
+    mutationFn: ({ aracId, surum }: { aracId: number; surum: number }) => korumaliPost<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/araclar/${String(aracId)}/yeni-sefer`, { surum }),
+    onSuccess: yazildi,
+  });
+}
+
+export function usePlanKomutu(tarih: string) {
+  const yazildi = usePlanYazildi(tarih);
   return useMutation({
     mutationFn: (komut: PlanKomutu) => (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir' ? korumaliPost<GunPlaniCevabi> : api.post<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/${komut.tur}`, komut.govde),
-    onSuccess: (plan) => {
-      istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
-      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
-      // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır, dağıtım ve kayıt işin aracını değiştirir; Yükle adımı
-      // eski "Hazır değil"i, Sevkiyat işleri eski aracı göstermesin.
-      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
-    },
+    onSuccess: yazildi,
   });
 }
 
@@ -104,7 +129,7 @@ export function useAractanAl() {
   return useMutation({
     mutationFn: async ({ isId, tarih }: { isId: number; tarih: string }) => {
       const plan = await api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}`);
-      return api.post<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/kaydet`, { amac: plan.amac, surum: plan.surum, rotalar: bekleyeneAl(plandakiRotalar(plan), isId) });
+      return api.post<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/kaydet`, { amac: plan.amac, surum: plan.surum, rotalar: aractanAlinmis(plan, isId) });
     },
     onSuccess: (plan, { tarih }) => {
       istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
@@ -135,6 +160,30 @@ export function useIsKomutu() {
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
       if (komut.tur === 'durum') void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'urun-sevkleri'] });
       if (komut.tur === 'ise-cevir') void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler });
+    },
+  });
+}
+
+// 5104 D5: aracın dönüş sonuçları. İşler sırayla yazılır; biri reddedilirse ötekiler yine yazılır, reddedilen nedeniyle döner. Plan bittikten
+// sonra bir kez yenilenir ki yazılmış iş yeniden gönderilmesin.
+export function useDonusSonucu(tarih: string) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: async (sonuclar: readonly { is: Is; govde: IsDurumuGovdesi }[]) => {
+      const yazilan: { is: Is; durum: IsDurumuGovdesi['durum'] }[] = [], hatali: { isId: number; hata: unknown }[] = [], uyarilar: string[] = [];
+      for (const { is, govde } of sonuclar) {
+        try {
+          const c = await korumaliPost<IsCevabi>(`/sevkiyat/isler/${String(is.id)}/durum`, govde);
+          yazilan.push({ is, durum: govde.durum }); uyarilar.push(...(c.uyarilar ?? []));
+        } catch (hata) { hatali.push({ isId: is.id, hata }); }
+      }
+      return { yazilan, hatali, uyarilar: [...new Set(uyarilar)] };
+    },
+    onSettled: async () => {
+      for (const anahtar of [['sevkiyat', 'tum-isler'], ['sevkiyat', 'hafta'], ['sevkiyat', 'urun-sevkleri'], anahtarlar.kontrol]) void istemci.invalidateQueries({ queryKey: anahtar });
+      // Yapılamayan iş ertesi güne geçebilir: öteki günler de yenilenir, bu gün beklenir.
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'plan'], predicate: (q) => q.queryKey.at(-1) !== tarih });
+      await istemci.invalidateQueries({ queryKey: anahtarlar.gunPlani(tarih) });
     },
   });
 }
@@ -200,9 +249,22 @@ export const useSevkiyatIsleri = (baslangic: string, bitis: string) =>
     queryFn: () => api.get<SevkiyatIsleriCevabi>(`/sevkiyat/isler-tablosu?baslangic=${baslangic}&bitis=${bitis}`), select: (c) => c.satirlar,
   });
 
+// Günün planındaki işin taşıdığı kalemler. Açık kalem aralıktan bağımsız gelir.
+const KALEM_YOK: readonly SevkiyatIsi[] = [];
+export function useIsinKalemleri(tarih: string) {
+  const sorgu = useSevkiyatIsleri(tarih, tarih);
+  const harita = useMemo(() => {
+    const m = new Map<number, SevkiyatIsi[]>();
+    for (const r of sorgu.data ?? []) if (r.is !== null && r.kalemId !== null) m.set(r.is.id, [...(m.get(r.is.id) ?? []), r]);
+    return m;
+  }, [sorgu.data]);
+  return { sorgu, harita, kalemleri: (isId: number): readonly SevkiyatIsi[] => harita.get(isId) ?? KALEM_YOK };
+}
+
 export type KalemKomutu =
   | { tur: 'serbest-birak'; govde: SerbestBirakGovdesi }
   | { tur: 'elle'; govde: ElleKalemGovdesi }
+  | { tur: 'yer'; kalemId: number; govde: YerGovdesi }
   | { tur: 'tasima'; kalemId: number; tasima: Tasima }
   | { tur: 'tetikle' | 'tetigi-geri-al'; isId: number };
 
@@ -243,9 +305,11 @@ export function useKalemKomutu() {
     mutationFn: (komut: KalemKomutu): Promise<SerbestBirakCevabi | KalemCevabi | TumIslerCevabi> =>
       komut.tur === 'serbest-birak' ? korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/serbest-birak', komut.govde)
         : komut.tur === 'elle' ? korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/elle', komut.govde)
+        : komut.tur === 'yer' ? korumaliPost<KalemCevabi>(`/sevkiyat/kalemler/${String(komut.kalemId)}/yer`, komut.govde)
         : komut.tur === 'tasima' ? api.post<KalemCevabi>(`/sevkiyat/kalemler/${komut.kalemId}/tasima`, { tasima: komut.tasima })
           : korumaliPost<TumIslerCevabi>(`/sevkiyat/isler/${komut.isId}/${komut.tur}`),
-    onSuccess: () => {
+    onSuccess: (_c, komut) => {
+      if (komut.tur === 'yer') tanimDegisti(istemci);
       for (const anahtar of [['sevkiyat', 'tum-isler'], anahtarlar.bekleyenler, ['sevkiyat', 'plan'], ['sevkiyat', 'hafta']]) void istemci.invalidateQueries({ queryKey: anahtar });
     },
   });

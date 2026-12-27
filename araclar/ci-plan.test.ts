@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { akisModulleri, bol, ekranModulleri, onYuklemeyeUlasir, ekranSureleri, PARCA, planKur, secimHesapla, sureleriBirlestir, tumDosyalar } from './ci-plan.ts';
 import type { Etki } from './etki.ts';
-import { dosyaOlayiMi, sureEkle, sureleriSec } from './test-rapor-github.ts';
+import raporla, { dosyaOlayiMi, sureEkle, sureleriSec } from './test-rapor-github.ts';
 
 const KOK = fileURLToPath(new URL('../', import.meta.url));
 const MODULLER = new Set(['plan', 'stok', 'siparisler']);
@@ -133,6 +133,33 @@ test('ci-plan: değişen ekran testi koşar; ortak ekran dosyası ya da modül d
   assert.deepEqual(sec(['istemci/src/moduller/stok/a.ts'], { digerDosyalar: ['istemci/src/App.tsx'] }).ekran, TUM.ekran);
 });
 
+test('ci-plan: ölçüsüz dosya klasörünün ortalaması sayılır; klasörde ölçü yoksa bütün ölçülerin ortalaması (5308)', () => {
+  // stok ortalaması 300, plan 10: yeni stok dosyası ağır sayılıp tek başına kalır, yeni plan dosyası öteki parçaya gider.
+  const sureler = new Map([['stok/a', 500], ['stok/b', 100], ['plan/a', 10], ['plan/b', 10]]);
+  assert.deepEqual(bol(['stok/a', 'stok/b', 'stok/yeni', 'plan/a', 'plan/b', 'plan/yeni'], 2, sureler),
+    [['stok/a'], ['plan/a', 'plan/b', 'plan/yeni', 'stok/b', 'stok/yeni']]);
+  // Daraltılmış koşu: klasörün ölçülmüş dosyaları seçilmese de ortalamaları kullanılır.
+  assert.deepEqual(bol(['stok/yeni', 'plan/yeni', 'plan/yeni2', 'plan/yeni3'], 2, sureler), [['stok/yeni'], ['plan/yeni', 'plan/yeni2', 'plan/yeni3']]);
+  // Ortalama 155: ölçüsüz klasörün dosyası 100'lükten önce, 500'lükten sonra yerleşir.
+  assert.deepEqual(bol(['stok/a', 'stok/b', 'plan/a', 'plan/b', 'baska/yeni'], 3, sureler), [['stok/a'], ['baska/yeni'], ['plan/a', 'plan/b', 'stok/b']]);
+});
+
+test('ci-plan: ilk parçanın ek işi yükünden düşülür; az dosyada da hiçbir parça boş kalmaz (5308)', () => {
+  const dosyalar = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const sureler = new Map(dosyalar.map((d) => [d, 100]));
+  assert.deepEqual(bol(dosyalar, 2, sureler).map((p) => p.length), [3, 3]);
+  assert.deepEqual(bol(dosyalar, 2, sureler, 200).map((p) => p.length), [2, 4]);
+  for (const n of [1, 2, 3, 6, 12]) {
+    const parcalar = bol(dosyalar, n, sureler, 1_000_000);
+    assert.equal(parcalar.length, Math.min(n, 6));
+    assert.ok(parcalar.every((p) => p.length > 0), `${String(n)} parçada boş parça`);
+    assert.deepEqual(parcalar.flat().sort(), dosyalar);
+  }
+  assert.deepEqual(bol(dosyalar, 2, new Map(), 200).map((p) => p.length), [3, 3], 'ölçü yokken dosya sayısıyla bölünür');
+  const plan = planKur({ ...TUM, windows: dosyalar }, { sunucu: false, istemci: false, ekran: false, windows: true }, { windows: Object.fromEntries(dosyalar.map((d) => [d, 200_000])) });
+  assert.equal(plan[0]!.parcalar[0]!.length, 1, 'Windows planı ek işi sayar');
+});
+
 test('ci-plan: kapalı iş ve boş seçim plana girmez', () => {
   const plan = planKur({ ...TUM, istemci: [] }, { sunucu: true, istemci: true, ekran: false, windows: true }, {});
   assert.deepEqual(plan.map((p) => p.is), ['sunucu', 'windows']);
@@ -180,6 +207,96 @@ test('ci-plan: raporcu gerçek koşuda dosyanın üst düzey beklemesini de öl�
     assert.ok((sure('yavas.test.mjs') ?? 0) >= 400, JSON.stringify(sureler));
     assert.ok(sure('hizli.test.mjs') !== undefined);
   } finally {
+    rmSync(klasor, { recursive: true, force: true });
+  }
+});
+
+test('ci-plan: koşu kesilirse biten dosyanın süresi yazılı kalır, süren dosya yazılmaz (5308)', async () => {
+  const klasor = mkdtempSync(join(tmpdir(), 'rapor-kesik-'));
+  try {
+    writeFileSync(join(klasor, 'biten.test.mjs'), "import { test } from 'node:test';\ntest('a', () => {});\n");
+    writeFileSync(join(klasor, 'suren.test.mjs'), "import { test } from 'node:test';\ntest('b', () => {});\ntest('c', () => new Promise((r) => setTimeout(r, 60_000)));\n");
+    const cikti = join(klasor, 'sure.json');
+    const surec = spawn(process.execPath, ['--test', '--test-concurrency=2', `--test-reporter=${join(KOK, 'araclar/test-rapor-github.ts')}`,
+      `--test-reporter-destination=${join(klasor, 'rapor.txt')}`, 'biten.test.mjs', 'suren.test.mjs'],
+    { cwd: klasor, stdio: 'ignore', env: { ...process.env, NODE_TEST_CONTEXT: undefined, TMIV2_TEST_SURE_DOSYASI: cikti } });
+    const kapandi = new Promise((r) => { surec.once('close', r); });
+    for (let i = 0; i < 200 && !existsSync(cikti); i += 1) await new Promise((r) => { setTimeout(r, 100); });
+    surec.kill('SIGKILL');
+    await kapandi;
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(cikti, 'utf8')) as object).map((d) => d.split('/').at(-1)), ['biten.test.mjs']);
+  } finally {
+    rmSync(klasor, { recursive: true, force: true });
+  }
+});
+
+test('ci-plan: Windows planı ilk parçanın ek işini hesaba katar, öteki işler katmaz (5308)', () => {
+  const dosyalar = Array.from({ length: 45 }, (_, i) => `sunucu/moduller/stok/d${String(i).padStart(2, '0')}.test.ts`);
+  const olcu = Object.fromEntries(dosyalar.map((d) => [d, 212_000]));
+  const plan = planKur({ sunucu: dosyalar, istemci: [], ekran: [], windows: dosyalar },
+    { sunucu: true, istemci: false, ekran: false, windows: true }, { sunucu: olcu, windows: olcu });
+  const adet = (is: string): number[] => plan.find((p) => p.is === is)!.parcalar.map((p) => p.length);
+  // Ek iş üç dosyalık süredir: 45 dosya ve üç dosyalık iş on iki parçaya dörder düşer.
+  assert.deepEqual(adet('windows'), [1, ...Array.from({ length: 11 }, () => 4)]);
+  const sunucu = adet('sunucu');
+  assert.ok(Math.max(...sunucu) - Math.min(...sunucu) <= 1, JSON.stringify(sunucu));
+});
+
+test('ci-plan: geçen testi olsa da süren dosya, başka dosya biterken süre dosyasına yazılmaz (5308)', async () => {
+  const olay = (type: string, name: string, dosya: string, nesting: number) =>
+    ({ type, data: { name, file: join(KOK, dosya), nesting, details: { duration_ms: 50 } } });
+  const klasor = mkdtempSync(join(tmpdir(), 'rapor-suren-'));
+  const eski = process.env['TMIV2_TEST_SURE_DOSYASI'];
+  const cikti = join(klasor, 'sure.json');
+  process.env['TMIV2_TEST_SURE_DOSYASI'] = cikti;
+  try {
+    const kesik = async function* () {
+      yield olay('test:pass', 'geçen test', 'sunucu/suren.test.ts', 0);
+      yield olay('test:complete', join(KOK, 'sunucu/biten.test.ts'), 'sunucu/biten.test.ts', 0);
+      throw new Error('kesildi');
+    };
+    await assert.rejects(async () => { for await (const _ of raporla(kesik() as never)) { /* satır beklenmez */ } }, /kesildi/);
+    assert.deepEqual(JSON.parse(readFileSync(cikti, 'utf8')), { 'sunucu/biten.test.ts': 50 });
+  } finally {
+    if (eski === undefined) delete process.env['TMIV2_TEST_SURE_DOSYASI']; else process.env['TMIV2_TEST_SURE_DOSYASI'] = eski;
+    rmSync(klasor, { recursive: true, force: true });
+  }
+});
+
+test('ci-plan: düşen dosyanın süresi yazılmaz, geçeninki yazılır (5308)', () => {
+  const klasor = mkdtempSync(join(tmpdir(), 'rapor-dusen-'));
+  try {
+    writeFileSync(join(klasor, 'dusen.test.mjs'), "import { test } from 'node:test';\ntest('a', () => {});\ntest('b', () => { throw new Error('x'); });\n");
+    writeFileSync(join(klasor, 'gecen.test.mjs'), "import { test } from 'node:test';\ntest('c', () => {});\n");
+    const kos = (hedef: string, ...dosyalar: string[]) => spawnSync(process.execPath, ['--test', `--test-reporter=${join(KOK, 'araclar/test-rapor-github.ts')}`,
+      `--test-reporter-destination=${join(klasor, 'rapor.txt')}`, ...dosyalar],
+    { cwd: klasor, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined, TMIV2_TEST_SURE_DOSYASI: hedef } });
+    const cikti = join(klasor, 'sure.json');
+    assert.equal(kos(cikti, 'dusen.test.mjs', 'gecen.test.mjs').status, 1);
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(cikti, 'utf8')) as object).map((d) => d.split('/').at(-1)), ['gecen.test.mjs']);
+  } finally {
+    rmSync(klasor, { recursive: true, force: true });
+  }
+});
+
+test('ci-plan: ara yazma hata verirse sonraki dosyada yinelenir, raporcu düşmez (5308)', async () => {
+  const klasor = mkdtempSync(join(tmpdir(), 'rapor-tutulan-'));
+  const eski = process.env['TMIV2_TEST_SURE_DOSYASI'];
+  const cikti = join(klasor, 'sure.json');
+  process.env['TMIV2_TEST_SURE_DOSYASI'] = cikti;
+  const biten = (dosya: string) => ({ type: 'test:complete', data: { name: join(KOK, dosya), file: join(KOK, dosya), nesting: 0, details: { duration_ms: 50, passed: true } } });
+  try {
+    // Hedefte klasör durduğu sürece ad değiştirme hata verir.
+    mkdirSync(cikti);
+    const olaylar = async function* () {
+      yield biten('sunucu/a.test.ts');
+      rmSync(cikti, { recursive: true });
+      yield biten('sunucu/b.test.ts');
+    };
+    for await (const _ of raporla(olaylar() as never)) { /* satır beklenmez */ }
+    assert.deepEqual(JSON.parse(readFileSync(cikti, 'utf8')), { 'sunucu/a.test.ts': 50, 'sunucu/b.test.ts': 50 });
+  } finally {
+    if (eski === undefined) delete process.env['TMIV2_TEST_SURE_DOSYASI']; else process.env['TMIV2_TEST_SURE_DOSYASI'] = eski;
     rmSync(klasor, { recursive: true, force: true });
   }
 });

@@ -4,6 +4,7 @@ import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
+import { useAramaliSuzgec } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Performans as PerformansKaydi } from '../tipler.ts';
 import { PerformansFormu } from './formlar.tsx';
 import { donemler, performansOzeti, performansSonucu, performanslariSuz, puanMetni, puanOrtalamasi } from './kurallar.ts';
@@ -12,7 +13,7 @@ import { Baslik, Bolum, Cubuklar, performansKriterleri, Puan } from './parcalar.
 // Performans: dönemsel yetkinlik değerlendirmeleri; liste, sonuç dağılımı, departman ve yetkinlik ortalamaları.
 export function PerformansSayfasi(o: IkEkranOzellikleri) {
   const { depo, yetki, motor } = o;
-  const [suzgec, suzgecYaz] = useState({ ara: '', donem: '', departman: '' });
+  const [suzgec, suzgecYaz] = useAramaliSuzgec({ ara: '', donem: '', departman: '' });
   const [form, formYaz] = useState<{ kayit: PerformansKaydi | null } | null>(null);
   const tumu = depo.tur('perf');
   const kisi = (id: string | undefined) => depo.tur('emp').find((p) => p.id === id);

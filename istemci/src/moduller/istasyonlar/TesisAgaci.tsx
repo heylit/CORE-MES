@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { SurumluIsMerkezi, SurumluIstasyon } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Girdi, Simge } from '../../ortak/arayuz/index.ts';
 import { aramayaUyar } from './ListeAraclari.tsx';
 import { merkezRengi } from './tesis.ts';
@@ -25,7 +26,7 @@ export function TesisAgaci({ merkezler, istasyonlar, pasifler, say, secim, sec, 
   uyariAdi: string;
 }) {
   const [acik, acikYaz] = useState<ReadonlySet<number>>(new Set());
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('agac');
   // Pasif dal, altında listede görünen kayıt varsa da durur (soluk): pasif iş merkezinde ya da pasif istasyonda kalmış aktif kayıt
   // ağaçta bir dala düşer ve "Tümü" listedeki sayıyla aynı olur (IST-2).
   const istasyonGorunur = (i: SurumluIstasyon) => pasifler || i.aktif || say(i.id).toplam > 0;

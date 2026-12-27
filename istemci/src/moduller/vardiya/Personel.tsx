@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { TakvimCevabi, VardiyaPersoneliCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { Dugme, DurumKutusu, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { DuzenKipi } from './DuzenKipi.tsx';
 import { useVardiyaYaz, type Yazici } from './komut.ts';
 import { aramaUyar } from './secim.ts';
@@ -29,7 +30,7 @@ export function PersonelEkrani() {
 
 function Personel({ t, liste: bugunku, y }: { t: TakvimCevabi; liste: readonly PersonelSatiri[]; y: Yazici }) {
   const istasyonlarVar = useOturum().data?.islemler.includes('sayfa.istasyonlar') ?? false;
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [merkez, merkezYaz] = useState(HEPSI);
   const [vardiya, vardiyaYaz] = useState(HEPSI);
   // Özetteki sayıya dokununca liste o hücrenin kişilerine süzülür (kişi birden çok iş merkezinde sayılabilir).

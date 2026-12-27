@@ -476,8 +476,9 @@ jobs:
           name: ci-plan
           path: ci-plan
       - run: npm run test:sunucu
+      # Parça kesilse ya da kırmızı bitse de yüklenir: ölçüsüz kalan ağır dosyalar her koşuda aynı parçaya yığılıyordu (5308).
       - name: Dosya süreleri
-        if: github.ref == 'refs/heads/main' && success()
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: sure-sunucu-${{ matrix.parca }}
@@ -802,8 +803,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           grep -qx '# skipped 0' sunucu-test-cikti.txt && grep -qx '# todo 0' sunucu-test-cikti.txt \
             || { echo 'Atlanan ya da yapılacak test var; Windows işinde kırmızı sayılır.'; exit 1; }
+      # Parça kesilse ya da kırmızı bitse de yüklenir: ölçüsüz kalan ağır dosyalar her koşuda aynı parçaya yığılıyordu (5308).
       - name: Dosya süreleri
-        if: github.ref == 'refs/heads/main' && success()
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: sure-windows-${{ matrix.parca }}

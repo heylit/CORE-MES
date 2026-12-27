@@ -4,6 +4,7 @@ import { islemAdi } from '#paylasilan/islem-adlari.ts';
 import type { BildirimAliciSatiri, BildirimAlicilariCevabi } from '#paylasilan/sozlesme/bildirim.ts';
 import { AramaliSecim, Dugme, DurumKutusu, Kart, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { modulAdi } from '../bildirim/disari.ts';
 import { MATRIS_ANAHTARI } from './BildirimMatrisi.tsx';
 import './eposta.css';
@@ -18,7 +19,7 @@ export function KimAlir() {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const d = useQuery({ queryKey: MATRIS_ANAHTARI.alicilar, queryFn: () => api.get<BildirimAlicilariCevabi>('/bildirimler/alicilar') });
-  const [arama, setArama] = useState('');
+  const [arama, setArama] = useAdresAramasi('kim-ara');
   const [bekleyen, setBekleyen] = useState<string | null>(null);
   const [son, setSon] = useState<{ tur: string; metin: string; geri: { rolIdleri: number[]; kisiIdleri: number[] } | null } | null>(null);
 

@@ -37,7 +37,7 @@
 .tc-ie-ad > b { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .tc-ie-ad > small, .tc-ie-kimlik { color: var(--muted); font-size: var(--yazi-m); }
 .tc-ie-kimlik { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--b-3); }
-.tc-ie-kimlik > h2 { margin: 0; font-size: inherit; font-weight: 700; white-space: nowrap; }
+.tc-ie-kimlik > h2 { inline-size: max-content; max-inline-size: 100%; margin: 0; font-size: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .tc-ie-kimlik > button { min-block-size: var(--dokunma); text-decoration: underline; text-underline-offset: var(--pay-ince); }
 .tc-ie-kimlik > button > span { white-space: nowrap; }
 .tc-ie-acil { color: var(--stop); font-size: var(--yazi-m); }
@@ -127,14 +127,14 @@ button.tc-ie-sayi { cursor: pointer; }
   .tc-ie-sayi > span { font-size: var(--yazi-l); }
   .tc-ie-seyrek > :is(.tc-ie-tus, .tc-orb) { gap: var(--b-1); font-size: var(--yazi-s); }
 }
-/* Büyük yazıda durum üst satıra çıkar: emir numarası bölünmez, taşmaz. */
+/* Emir numarası durumun yanına sığmazsa durum üst satıra çıkar: numara bölünmez; bütün satıra da sığmayan numara ikinci satıra iner. */
 @media (width <= 480px) {
   .tc-ie-ust { align-items: start; }
   .tc-ie-ana > .tc-orb > .tc-orb-etiket { font-size: var(--yazi-xl); }
   .tc-ie-bant { display: flex; flex-wrap: wrap; }
   .tc-ie-hal { flex: 1 0 auto; max-inline-size: 100%; }
   .tc-ie-hal > span { flex: 1 1 auto; grid-template-columns: repeat(auto-fit, minmax(5rem, max-content)); column-gap: var(--b-3); align-items: baseline; }
-  .tc-ie-is { flex: 999 1 11rem; }
+  .tc-ie-is { display: flex; flex: 999 1 11rem; flex-direction: column; justify-content: center; min-inline-size: auto; max-inline-size: 100%; }
 }
 /* Yan tutulan telefon: üç tuş iş akışının üstünde kalır. */
 @media (height <= 480px) {
@@ -152,12 +152,23 @@ button.tc-ie-sayi { cursor: pointer; }
   .tc-ay1-dar .tc-ie-olculer dd { font-size: var(--yazi-baslik); }
 }
 
-/* Yatık telefon: iş bilgisi kısalır ki sayılan adet kaydırmadan görünsün. Operasyon düğmesinin dokunma yüksekliği korunur, yer tutmaz. */
+/* Yatık telefon: iş bilgisi kısalır ki sayılan adet kaydırmadan görünsün. */
 @media (max-height: 480px) and (min-width: 560px) {
-  .tc-ay1-dar .tc-ie-is { padding-block: var(--b-1); }
-  .tc-ay1-dar .tc-ie-ad { min-block-size: 0; }
+  /* Durum kendi satırındadır: duruş nedeni dar sütunda dört satıra bölünüp sayıyı ve "Geri al"ı aşağı itmez. Uzun neden kesilmez, alta geçer. */
+  .tc-ay1-dar[data-uygulama] .tc-ay1-gorunum > .tc-ay1-uretim { row-gap: var(--b-1); }
+  .tc-ay1-dar .tc-ie-bant { grid-template-columns: minmax(0, 1fr); }
+  .tc-ay1-dar .tc-ie-hal { padding-block: var(--b-1); }
+  .tc-ay1-dar .tc-ie-hal > span { display: flex; align-items: baseline; column-gap: var(--b-2); }
+  .tc-ay1-dar .tc-ie-geri { max-inline-size: 60%; }
+  /* İş adı ile operasyon yan yanadır, emir numarası altlarında bütün satırı alır ve düğmelerin alt payına girer: düğmeler dokunma boyunda kalır, üst üste
+     binmez; uzun numara operasyonu kesmez, sığmazsa kendisi ikinci satıra iner. */
+  .tc-ay1-dar .tc-ie-is { --alt-satir: calc(var(--yazi-s) * 1.5); grid-template: calc(var(--yazi-l) * 1.2) auto / minmax(0, 1fr) fit-content(55%); column-gap: var(--b-3); padding-block: var(--b-1); }
+  .tc-ay1-dar .tc-ie-is > .tc-ie-kimlik { display: contents; }
+  .tc-ay1-dar :is(.tc-ie-ad, .tc-ie-kimlik > button) { grid-area: 1 / 1 / span 2; align-self: start; min-inline-size: 0; padding-block-end: var(--alt-satir); }
+  .tc-ay1-dar .tc-ie-ad { flex-wrap: nowrap; }
+  .tc-ay1-dar .tc-ie-kimlik > button { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tc-ay1-dar .tc-ie-kimlik > h2 { grid-area: 2 / 1 / auto / -1; line-height: var(--alt-satir); pointer-events: none; }
   .tc-ay1-dar .tc-ie-ad > b { -webkit-line-clamp: 1; line-clamp: 1; }
   .tc-ay1-dar .tc-ie-ad > small { display: none; }
-  .tc-ay1-dar .tc-ie-kimlik > button { margin-block: calc(var(--b-2) * -1); }
   .tc-ay1-dar .tc-ie-sayac { padding-block: var(--b-1); }
 }

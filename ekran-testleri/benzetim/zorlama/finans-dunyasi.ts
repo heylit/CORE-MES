@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { Hesap } from '../../hesaplar.ts';
 import { sayi } from '../senaryolar/uretim.ts';
 import { CARI } from './finans-durumu.ts';
@@ -22,7 +23,7 @@ export async function finansDunyasiAc(s: Sinanan, kopya: KopyaVt): Promise<Sinan
       if (c.durum !== 200) throw new Error(`Finans fabrikası kurulamadı: ${h} ${yontem} ${yol} ${String(c.durum)} ${JSON.stringify(c.govde).slice(0, 600)}`);
       return c.govde;
     };
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(Date.now());
     const ayar = await gonder('ornek.yonetici', 'GET', '/api/finans/onay-ayari');
     await gonder('ornek.yonetici', 'POST', '/api/finans/onay-ayari', { surum: sayi(ayar, 'ayar', 'surum'), ...ESIKLER });
     const firmaId = sayi(await gonder('ornek.satis', 'POST', '/api/musteri-tedarikci/firmalar/ekle', { ad: CARI, tur: 'ikisi' }), 'firma', 'id');

@@ -18,7 +18,8 @@ test.describe('4455 Onaylar ve Vekaletler', () => {
     expect(await kesilenBasliklar(page)).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
     if (await kutular.isVisible()) {
-      await page.locator('.tc-onay-kayit b').first().click();
+      // Telefonda kısa kaydın başlığı (5238), geniş ekranda Kayıt hücresi.
+      await page.locator('.tc-onay-kayit b, .tc-kisa-baslik').first().click();
       await expect(page).not.toHaveURL(/\/onaylar$/);
     }
   });

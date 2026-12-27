@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiHatasi } from '../../../../../ortak/veri/api.ts';
-import type { CalismaKomutu } from '../../kayit.ts';
+import { calismaOku } from '../../durum.ts';
+import { CalismaYazici, type CalismaKomutu } from '../../kayit.ts';
 import { acmaOzeti, calismayaAc, calismayiGeriAl, calismayiGonder as gonderHam, canliDegistiIletisi, GonderHatasi, gonderHataIletisi, gonderOzeti, ESKI_LISTE, senaryoHataIletisi, SURUM_ESKIDI, taslakAdi } from './gonder.ts';
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -84,6 +85,50 @@ describe('calismayiGonder', () => {
     expect((h as GonderHatasi).engel).toBe('eski');
     expect(gonderHataIletisi(h)).toBe(ESKI_LISTE);
     expect(post).not.toHaveBeenCalled();
+  });
+
+  describe('başka sayfada yeni emir açılmışken (5277)', () => {
+    // Sayfanın gerçek yazıcısı: satır okunurken eklenir, ilk komuttan önceki kayıtla yazılır ve kaydı bir sürüm ilerletir.
+    const yazici = () => {
+      const yazilan: number[] = [];
+      const y = new CalismaYazici({
+        calisma: calismaOku({ surum: 2, D: { siparisler: [], tezgahlar: [], urunler: [] }, dataVer: 4, plan: { dataVer: 3 }, iz: [] })!, surum: 8, kim: 'Deneme Planlamaci', sayfa: () => 'Kokpit',
+        yaz: (g) => { yazilan.push((g.beklenenSurum ?? 0) + 1); return Promise.resolve({ kayit: { anahtar: g.anahtar, bicim: 'json' as const, deger: g.deger, surum: (g.beklenenSurum ?? 0) + 1 } }); }, uyar: () => {},
+      });
+      y.kaynakDegisikliginiYaz({ id: 'dis-4', ne: 'Başka sayfada değişti: Siparişler', ayrinti: '', kim: '', t: 1, isler: ['*'], geri: null });
+      return { y, yazilan };
+    };
+
+    it('ilk basış gider: kaydı ilerleten sayfanın kendi yazmasıdır, istek yazılan sürümle gider', async () => {
+      for (const [hedef, yol] of [['canli', CANLI], ['onay', ONAY]] as const) {
+        const post = sunucu();
+        const { y, yazilan } = yazici();
+        await calismayiGonder({ komut: y, ad: 'x', not: null, gorulen: { ...G, taslakSurumu: 12 }, hedef });
+        expect(yazilan).toEqual([9]);
+        expect(post.mock.calls.map((x) => [x[0], (x[1] as { calismaSurumu: number }).calismaSurumu])).toEqual([[yol, 9]]);
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('sunucu gerekçe isterse aynı listeyle ikinci basış da gider', async () => {
+      const ret: Record<string, ApiHatasi> = { [CANLI]: new ApiHatasi(409, { kod: 'CAKISMA', mesaj: '4 saat', ayrinti: { neden: 'dort-saat', gerekceIle: true } as never }) };
+      const post = sunucu(ret);
+      const { y, yazilan } = yazici();
+      expect((await gonderHam({ komut: y, ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e) as GonderHatasi).engel).toBe('gerekce');
+      delete ret[CANLI];
+      await calismayiGonder({ komut: y, ad: 'x', not: null, gorulen: G, hedef: 'canli', dortSaatGerekcesi: 'ORN-acil' });
+      expect(yazilan).toEqual([9]);
+      expect(post.mock.calls.map((x) => (x[1] as { calismaSurumu: number }).calismaSurumu)).toEqual([9, 9]);
+    });
+
+    it('kişinin listede görmediği kendi değişikliği de yazıldıysa istek gitmez', async () => {
+      const post = sunucu();
+      const { y } = yazici();
+      y.degistir('Ağırlık değişti', (t) => { t.w.sure = 5; });
+      const h = await gonderHam({ komut: y, ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e);
+      expect((h as GonderHatasi).engel).toBe('eski');
+      expect(post).not.toHaveBeenCalled();
+    });
   });
 
   it('sunucu seçim isterse gönderilmiş sayılmaz', async () => {

@@ -142,7 +142,7 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
           altMetin="Açık DÖF'lerin bulunduğu 8D adımı. D4'te yığılma, kök neden analizinin tıkandığını gösterir."
           noktalar={veri.capa.length ? adimDagilimi(veri.capa) : null} birim="adet" />
       </div>
-      {form && <DofFormu veri={veri} yetki={yetki} rec={form.rec} on={form.on} kapat={() => formYaz(null)} />}
+      {form && <DofFormu key={form.rec?._id} veri={veri} yetki={yetki} rec={form.rec} on={form.on} kapat={() => formYaz(null)} />}
       <OnayPenceresi acik={silinecek !== null} baslik="Kaydı sil" tehlikeli onayMetni="Sil"
         onayla={() => { if (silinecek) void sil(silinecek); }} vazgec={() => silinecekYaz(null)}>
         <p><b>{silinecek?.no ?? ''}</b> kalıcı olarak silinecek. Bağlı kayıtlardaki referanslar boş kalır.</p>

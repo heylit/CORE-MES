@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SartnameOzeti, TalimatSablonuCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DurumKutusu, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { AdimDuzenleyici } from './AdimDuzenleyici.tsx';
 import { SablonStudyosu } from '../sahne/SablonStudyosu.tsx';
 import { AdimOnizleme } from './AdimOnizleme.tsx';
@@ -28,7 +29,7 @@ interface Ozellikler {
 export function TalimatSablonlari({ yazabilir, sartnameler, yeniAcik, yeniKapat, ilkSablonId = null }: Ozellikler) {
   const liste = useSablonlar();
   const eksik = useEksikTipler();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useAdresAramasi('sablon-ara');
   const [seciliId, setSeciliId] = useState<number | null>(ilkSablonId);
   const [duzen, setDuzen] = useState<Duzen | null>(null);
   const sablonlar = liste.data?.sablonlar ?? [];

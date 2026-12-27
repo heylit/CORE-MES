@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { MakineDurumu, SurumluMakine } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { DurumKutusu, Girdi, IsaretKutusu, Rozet, SayiKarti, Simge } from '../../ortak/arayuz/index.ts';
 import { MAKINE_DURUM_ADLARI } from './etiketler.ts';
 import { aramayaUyar } from './ListeAraclari.tsx';
@@ -22,7 +23,7 @@ export function MakineEtiketi({ makine, durum }: { makine: SurumluMakine; durum:
 
 // Tesis yapısı kartlarla: iş merkezi > istasyon > makine, kişi ve ekip (kullanıcı kararı, kart #1109: sürükle bırak ağacın yerine).
 export function GenelBakis({ v }: { v: TesisVerisi }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [pasifler, pasiflerYaz] = useState(false);
   if (v.yukleniyor) return <DurumKutusu durum="yukleniyor" />;
   if (v.hata) return <DurumKutusu durum="hata" yenile={v.yenile} />;

@@ -98,7 +98,7 @@ describe('SmartES bağlantı durumu', () => {
         okumalar: [{ kaynak: 'durus', sonBitis: null, sonDeneme: '2026-01-05T08:00:00.000Z', sonSonuc: 'hata', sonHata: 'SmartES yanıt vermedi.', okunan: null, kimliksiz: null }],
       } satisfies DurumCevabi)
       : null));
-    ac(<BaglantiDurumu />);
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
     expect(await screen.findByText('Kapalı')).toBeTruthy();
     expect(screen.getByText(/SmartES bağlantısı” anahtarıyla açılır/)).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();
@@ -109,7 +109,7 @@ describe('SmartES bağlantı durumu', () => {
     sunucuKur(YONETICI, (yol) => (yol === '/smartes/durum'
       ? json(200, { baglanti: 'ortam-degiskeni-yok', sayilar: SAYILAR, okumalar: [] } satisfies DurumCevabi)
       : null));
-    ac(<BaglantiDurumu />);
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
     expect(await screen.findByText('Adres yok')).toBeTruthy();
     expect(screen.getByText(/TMIV2_SMARTES_ADRESI/)).toBeTruthy();
     expect(screen.getByText('Henüz okuma yapılmadı.')).toBeTruthy();
@@ -118,7 +118,7 @@ describe('SmartES bağlantı durumu', () => {
     sunucuKur(IZLEYICI, (yol) => (yol === '/smartes/durum'
       ? json(200, { baglanti: 'kapali', sayilar: SAYILAR, okumalar: [] } satisfies DurumCevabi)
       : null));
-    ac(<BaglantiDurumu />);
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
     expect(await screen.findByText(/yöneticiye başvurun/)).toBeTruthy();
     expect(screen.queryByText(/Sistem Ayarları/)).toBeNull();
   });
@@ -481,7 +481,8 @@ describe('SmartES listeleri', () => {
       }] }],
     };
     sunucuKur(YONETICI, (yol) => (yol.startsWith('/smartes/giden/emirler') ? json(200, cevap) : null));
-    ac(<MemoryRouter><Giden /></MemoryRouter>);
+    // Sistem Ayarları'nın başka sekmesinde kalan arama bu listeyi süzmez (5237).
+    ac(<MemoryRouter initialEntries={['/ayarlar?ara=STOK']}><Giden /></MemoryRouter>);
     expect(await screen.findByText('E-9')).toBeTruthy();
     expect(screen.getAllByText('Güncelleme bekliyor').length).toBeGreaterThan(0);
     expect(screen.getByText(neden)).toBeTruthy();
@@ -604,7 +605,7 @@ describe('SmartES, Sistem Ayarları ekranı', () => {
     const cagrilar = sunucuKur(IZLEYICI, (yol) => (yol === '/smartes/durum'
       ? json(200, { baglanti: 'kapali', sayilar: SAYILAR, okumalar: [] } satisfies DurumCevabi)
       : null));
-    ac(<SmartesAyarlari />);
+    ac(<MemoryRouter><SmartesAyarlari /></MemoryRouter>);
     expect(await screen.findByText('Kapalı')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Kod eşlemeleri' }));
     expect(await screen.findByText('Deneme torna')).toBeTruthy();

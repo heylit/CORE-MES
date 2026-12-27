@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, KonumPasifGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { api } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { beklemeMetni, ELLE_KONUM, ELLE_KONUM_TURLERI, KONUM_ETIKETI, miktarMetni, zamanMetni } from './gorunum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
@@ -117,12 +119,17 @@ function FasonaGidecekler({ fasonlar, sayiyor, bakiyeler, malzemeBagi }: { fason
 // yazılmaz, Sayım onaylarında onay bekler.
 export function KonumAyrinti() {
   const id = Number(useParams().id);
+  // Geri ile bir konumdan ötekine rota değişmeden dönülür: yeniden kurulmazsa yarım sayım öteki konuma geçer.
+  return <KonumEkrani key={id} id={id} />;
+}
+
+function KonumEkrani({ id }: { id: number }) {
   const sayabilir = useIslem('stok.sayim');
   const onaylayan = useSayimOnaylayani(sayabilir);
   const [sayiyor, setSayiyor] = useState(false);
   const { bildir } = useBildirim();
   const [yerlestir, setYerlestir] = useState<number | null>(null);
-  const [ara, setAra] = useState('');
+  const [ara, setAra] = useAdresAramasi();
   const tasiyabilir = useIslem('stok.transfer');
   const tanimlar = useIslem('stok.konum-yaz');
   const [turAc, setTurAc] = useState(false);
@@ -139,6 +146,7 @@ export function KonumAyrinti() {
   }, 'Sayım kaydedildi.', () => sayimiBitir());
   const { q: sayilanGoz, yenidenOku } = useSayilanGoz(sayiyor && sayabilir ? id : null);
   const giris = useSayimGirisi(sayilanGoz.data);
+  useAyrilmaUyarisi(`${k.data?.konum.kod ?? 'Konum'} sayımı`, sayiyor && giris.girilen.length > 0);
   const gozuAc = () => { komut.reset(); giris.temizle(); yenidenOku(); };
   const sayimiBitir = () => { giris.temizle(); yenidenOku(); setSayiyor(false); };
   if (k.isPending) return <DurumKutusu durum="yukleniyor" />;

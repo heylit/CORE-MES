@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Rozet, SayiKarti, Secim, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
+import { useAramaliSuzgec } from '../../../../ortak/veri/adres-aramasi.ts';
 import { adSoyad, paraKisa, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { ikSabitleri } from '../motor.ts';
@@ -14,7 +15,7 @@ export function EgitimSayfasi(o: IkEkranOzellikleri) {
   const { depo, yetki, git } = o;
   const gun = bugun();
   const yil = gun.slice(0, 4);
-  const [suzgec, suzgecYaz] = useState({ ara: '', tur: '', durum: '' });
+  const [suzgec, suzgecYaz] = useAramaliSuzgec({ ara: '', tur: '', durum: '' });
   const [form, formYaz] = useState<{ kayit: EgitimKaydi | null } | null>(null);
   const tumu = depo.tur('train');
   const aktifler = depo.tur('emp').filter((p) => aktifMi(p, gun));

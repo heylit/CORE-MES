@@ -11,6 +11,7 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { HesapPenceresi, KisiFormu, ParolaPenceresi, PasifZimmetleri, PinPenceresi, eskiyseYenile, listeyeYaz } from './KisiPencereleri.tsx';
 import { kisileriSuz, type DurumSuzgeci } from './suzme.ts';
@@ -151,7 +152,7 @@ export function Personel() {
   const [acik, acikYaz] = useState<Pencere | null>(null);
   const [pasifeAlinacak, pasifeAlinacakYaz] = useState<KisiOzeti | null>(null);
   const [oturumuKapanacak, oturumuKapanacakYaz] = useState<KisiOzeti | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [durum, durumYaz] = useState<DurumSuzgeci>('tumu');
 
   const secili = acik?.kisiId == null ? null : kisiler.data?.kisiler.find((k) => k.id === acik.kisiId) ?? null;
@@ -347,9 +348,9 @@ export function Personel() {
         />
       )}
       {yazabilir && acik?.tur === 'form' && (acik.kisiId === null || secili !== null) && (
-        <KisiFormu kisi={secili} kisiler={kisiler.data?.kisiler ?? []} kapat={kapat} />
+        <KisiFormu key={acik.kisiId ?? 'yeni'} kisi={secili} kisiler={kisiler.data?.kisiler ?? []} kapat={kapat} />
       )}
-      {yonetebilir && acik?.tur === 'hesap' && secili !== null && <HesapPenceresi kisi={secili} kapat={kapat} />}
+      {yonetebilir && acik?.tur === 'hesap' && secili !== null && <HesapPenceresi key={secili.id} kisi={secili} kapat={kapat} />}
       {acik?.tur === 'parola' && secili !== null && (
         <ParolaPenceresi kisi={secili} kendi={secili.id === oturum.data?.id} kapat={kapat} />
       )}

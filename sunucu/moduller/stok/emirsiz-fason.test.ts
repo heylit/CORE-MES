@@ -203,6 +203,9 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
       assert.equal((await istek('POST', '/stok/emirsiz-fason', eksik)).durum, 400, alan);
     }
     red(await gonder(p, firmaId, 10, { donusTarihi: '2020-01-01' }), 400, /Dönüş günü bugünden önce/);
+    const firmasiz = await gonder(p, 999_999, 10);
+    red(firmasiz, 400, 'Firma bulunamadı.');
+    assert.equal(firmasiz.govde.alan, 'firmaId');
     const [gidis, donus] = [g.kalemId, g.donusId];
     const bozan = async (set: string, id: number, kisit: string) => { await assert.rejects(o().sahip.sorgu(`UPDATE sevkiyat_bekleyen SET ${set} WHERE id = $1`, [id]), new RegExp(kisit), set); };
     for (const s of ['malzeme_no = NULL', 'adet = NULL', 'cikis_konum_id = NULL']) await bozan(s, gidis, 'elle_fason_tam');
@@ -754,6 +757,19 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await kalem(c.kalemId)).kalkti, (await kalem(c.donusKalemId)).kalkti], [false, false]);
     tamam(await kaldir(c.kalemId));
     assert.deepEqual([(await kalem(c.kalemId)).kalkti, (await kalem(c.donusKalemId)).kalkti, await toplam(p.malzemeId)], [true, true, 10]);
+  });
+
+  test('T18b araçla alınıp depoya kabul edilmeyen dönüş, işi günler önce bitmiş olsa da sevkiyat işlerinde bekler', async () => {
+    const p = await parca(), firmaId = await firma(), c = tamam(await gonder(p, firmaId, 10, { tasima: 'biz' }));
+    const gidis = await isAc(c.kalemId, firmaId, true);
+    tamam(await cikis(c.kalemId));
+    const bitir = async (isId: number) => tamam(await istek('POST', `/sevkiyat/isler/${String(isId)}/durum`, { durum: 'tamamlandi', tarih: bugun(), not: null }));
+    await bitir(gidis);
+    const donus = await isAc(c.donusKalemId, firmaId, false);
+    await bitir(donus);
+    await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum_zamani = now() - interval '10 days', tarih = current_date - 10 WHERE id = ANY($1::int[])", [[gidis, donus]]);
+    const { satirlar } = tamam(await istek<{ satirlar: { kalemId: number | null }[] }>('GET', `/sevkiyat/isler-tablosu?baslangic=${bugun()}&bitis=${bugun()}`));
+    assert.equal(satirlar.filter((x) => x.kalemId === c.donusKalemId).length, 1);
   });
 
   test('T19 araçla giden gönderim depodan çıkmadan teslim edildi yapılamaz', async () => {

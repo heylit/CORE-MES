@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { Istemci } from './istemci.ts';
 import type { Hesap } from '../../hesaplar.ts';
 import { gkkBekleyenleri } from '../ortak-adimlar.ts';
@@ -22,7 +23,7 @@ const LOT_ADETLERI = [14, 30] as const;
 type Kayit = Record<string, unknown>;
 type Cagir = (h: Hesap, yontem: 'GET' | 'POST', yol: string, govde?: unknown) => Promise<unknown>;
 
-const cagirici = (i: Istemci): Cagir => async (h, yontem, yol, govde) => {
+export const cagirici = (i: Istemci): Cagir => async (h, yontem, yol, govde) => {
   const c = await i.istek(h, yontem, yol, govde);
   if (c.durum !== 200) throw new Error(`Fabrika isteği kabul edilmedi: ${h} ${yontem} ${yol} ${String(c.durum)} ${JSON.stringify(c.govde).slice(0, 600)}`);
   return c.govde;
@@ -103,11 +104,12 @@ async function emirleriAc(c: Cagir, mamulNo: number, revId: number, bugun: strin
   return { emirler, firmaId };
 }
 
-async function hammaddeAl(c: Cagir, hammaddeNo: number): Promise<void> {
-  for (const [i, adet] of LOT_ADETLERI.entries()) {
+// Lot numarası sıradan gelir; sonraki fabrika kendi lotlarını `ilk`ten başlatır.
+export async function hammaddeAl(c: Cagir, hammaddeNo: number, adetler: readonly number[] = LOT_ADETLERI, ilk = 1): Promise<void> {
+  for (const [i, adet] of adetler.entries()) {
     const kabul = await c(DEPO, 'POST', '/api/stok/mal-kabul', {
-      tur: 'diger', irsaliyeNo: `BNZ-Z-IRS-${String(i + 1)}`,
-      satirlar: [{ malzemeId: hammaddeNo, miktar: String(adet * PARCA_BASI), parti: { tedarikciPartiNo: `BNZ-Z-TP-${String(i + 1)}`, dokumNo: null, sertifikaNo: null } }],
+      tur: 'diger', irsaliyeNo: `BNZ-Z-IRS-${String(i + ilk)}`,
+      satirlar: [{ malzemeId: hammaddeNo, miktar: String(adet * PARCA_BASI), parti: { tedarikciPartiNo: `BNZ-Z-TP-${String(i + ilk)}`, dokumNo: null, sertifikaNo: null } }],
     });
     const bekleyen = await c(KALITE, 'GET', '/api/kalite-merkezi/giris/bekleyenler');
     for (const s of gkkBekleyenleri(bekleyen, String(alan(kabul, 'belge', 'no')))) {
@@ -141,7 +143,7 @@ async function isleriYerlestir(c: Cagir, makine: (is: unknown) => number | undef
 }
 
 async function planiKur(c: Cagir, emirler: readonly number[], makineler: number[][]): Promise<void> {
-  await c(PLANLAMA, 'POST', '/api/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_KAYDI, bicim: 'json', beklenenSurum: null, deger: bosPlanlamaCalismasi(new Date().toISOString().slice(0, 10)) });
+  await c(PLANLAMA, 'POST', '/api/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_KAYDI, bicim: 'json', beklenenSurum: null, deger: bosPlanlamaCalismasi(tesisGunu(Date.now())) });
   await isleriYerlestir(c, (y) => {
     const sira = emirler.indexOf(sayi(y, 'uretimEmriId'));
     if (sira < 0) return undefined;
@@ -190,7 +192,7 @@ async function paketleriYayinla(c: Cagir, emirler: readonly number[]): Promise<v
 
 export async function dunyaKur(i: Istemci): Promise<{ emirler: number[] }> {
   const c = cagirici(i);
-  const bugun = new Date().toISOString().slice(0, 10);
+  const bugun = tesisGunu(Date.now());
   for (const n of [1, 2]) await c(PLANLAMA, 'POST', '/api/musteri-tedarikci/firmalar/ekle', { ad: `BNZ zorlama fasoncusu ${String(n)}`, tur: 'tedarikci', fason: true });
   const mamulNo = await kartAc(c, 'mamul');
   const hammaddeNo = await kartAc(c, 'hammadde');
