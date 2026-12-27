@@ -120,6 +120,8 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   };
   const panelAcYaz = (v: boolean) => {
     setPanelAcik(v);
+    // Emir takımında düzenleme alanı çizilmez; onu açan her yol yazılabilen takıma geçer.
+    if (v && emirde) takimSec('giris', false);
     // Yatay hatta düzenleme alanı alttadır, "+" listesi onunla yarışmaz; şema ve tabloda iki çekmece dar kapta birlikte açılmaz.
     if (v && !hatli && darKap()) setAdimPaneli(false);
     if (!v) { setOdak(null); seciliyeDon(); }

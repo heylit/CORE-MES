@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { json, KAPI, OKUYAN, rrAc, sunucuKur, type Istek } from '../test-ortak.tsx';
+import { json, KAPI, OKUYAN, rrAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import { agacSirasi, dugumAdedi, onizlemeMiktari, onizlemeOzeti } from './kurallar.ts';
 import { onizlemeOrnegi } from './onizleme-ornegi.ts';
 import { girdiMetni } from './PatlamisTablo.tsx';
@@ -10,6 +10,7 @@ import { revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 const PLANLAMA: Kullanici = { id: 7, ad: 'Deneme 7', islemler: [KAPI, 'sayfa.recete-rota', 'recete-rota.oku', 'rota.emre-kopyala'] as Kullanici['islemler'] };
+const YAZAN: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'rota.emre-kopyala'] as Kullanici['islemler'] };
 const ONIZLEME = '/rota/revizyonlar/71/patlatma-onizleme';
 const yazmalar = (istekler: readonly Istek[]) => istekler.filter((i) => i.yontem !== 'GET');
 const bolumAc = () => screen.findByRole('region', { name: 'Ürün ve rotalar' });
@@ -122,6 +123,53 @@ describe('5358 patlamış rota tablonun emir takımıdır', () => {
     fireEvent.click((await screen.findAllByRole('menuitem'))[0]!);
     const tablo = await within(bolge).findByRole('grid', { name: 'Rota tablosu' });
     await waitFor(() => { expect(tablo.querySelector('[data-odak]')?.getAttribute('data-hal')).toBe('eksik'); });
+  });
+
+  it('emir takımındayken alanı panelde olan eksik ve "Yeni ürün rotası" düzenleme alanını açar', async () => {
+    const eksikli = revizyonOrnegi('71', 'A', 'yururlukte', 3);
+    sunucuKur(YAZAN, { durum: rotaDurumu([eksikli]), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()), 'GET /rota/urunler/11/talimat-ozeti': () => json(200, { adimlar: [] }), 'GET /rota/talimat-sablonlari': () => json(200, { sablonlar: [] }) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await emirAc(bolge);
+    await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    fireEvent.click(within(bolge).getByRole('button', { name: /^Eksikler/ }));
+    fireEvent.click((await screen.findAllByRole('menuitem', { name: /talimat yok/ }))[0]!);
+    expect((await within(bolge).findByRole('complementary', { name: 'Düzenleme paneli' })).textContent).toMatch(/OP\s10/);
+    fireEvent.click(within(await takim(bolge)).getByRole('button', { name: 'Patlamış (emir)' }));
+    await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Rota işlemleri' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Yeni ürün rotası' }));
+    expect((await within(bolge).findByRole('complementary', { name: 'Düzenleme paneli' })).textContent).toContain('Yeni rota');
+  });
+});
+
+describe('5358 emir takımından çıkış', () => {
+  it('hesap beklerken ve hata verince takım seçimi durur, yazılan tabloya dönülebilir', async () => {
+    let bitir: (c: Response) => void = () => undefined;
+    sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => new Promise<Response>((coz) => { bitir = coz; }) as unknown as Response } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await emirAc(bolge);
+    expect(within(await takim(bolge)).getByRole('button', { name: 'Patlamış (emir)' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => { expect(within(bolge).queryByRole('grid', { name: 'Rota tablosu' })).toBeNull(); });
+    bitir(json(400, { kod: 'DOGRULAMA', mesaj: 'ORN hesaplanamadı.' }));
+    await within(bolge).findByText('ORN hesaplanamadı.');
+    fireEvent.click(within(await takim(bolge)).getByRole('button', { name: 'Giriş' }));
+    expect(await within(bolge).findByRole('grid', { name: 'Rota tablosu' })).toBeTruthy();
+  });
+
+  it('Eksikler listesinden gidiş kişinin seçtiği takımı değiştirmez: ekran yeniden açılınca emir takımı gelir', async () => {
+    const eksikli = revizyonOrnegi('71', 'A', 'yururlukte', 3);
+    eksikli.data.steps[0]!.proc = null;
+    sunucuKur(PLANLAMA, { durum: rotaDurumu([eksikli]), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await emirAc(bolge);
+    await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    fireEvent.click(within(bolge).getByRole('button', { name: /^Eksikler/ }));
+    fireEvent.click((await screen.findAllByRole('menuitem'))[0]!);
+    await within(bolge).findByRole('grid', { name: 'Rota tablosu' });
+    expect(localStorage.getItem('tc-rr1-tablo-takim')).toBe('emir');
   });
 });
 

@@ -100,7 +100,7 @@ export function PatlamisRota({ revizyonId, miktar, baz, ust }: { revizyonId: num
   );
   return (
     <div className="tc-rr1-pr" aria-busy={o.isPlaceholderData || undefined}>
-      {cubuk(<span className="tc-rr1-ipucu" title="Emir açılırken dondurulur; sonraki rota değişikliği açılmış emri değiştirmez.">Yürürlükteki rotalardan hesaplanır (kök Rev {c.kokRevizyon.harf}), buradan yazılmaz.</span>)}
+      {cubuk(<span className="tc-rr1-ipucu" title="Emir açılırken dondurulur; sonraki rota değişikliği açılmış emri değiştirmez.">Yürürlükteki rotalardan hesaplanır (kök Rev {c.kokRevizyon.harf}, {sipariste ? `${sayi(Number(c.miktar))} adet` : '1 adet'} için), buradan yazılmaz.</span>)}
       {c.ileti !== null && <p className="tc-rr1-pr-bilgi" data-ton="hata" role="alert"><Simge ad="alert" /><span>{c.ileti} Patlamış rota ve çok katmanlı emir kurulamaz.</span></p>}
       {c.engel !== null && <p className="tc-rr1-pr-bilgi" data-ton="hata" role="alert"><Simge ad="alert" /><span>{c.engel} Çok katmanlı emir açılamaz; tek katmanlı emir açılabilir.</span></p>}
       {gonder.kesirli && <p className="tc-rr1-pr-bilgi"><Simge ad="help" /><span>Sipariş miktarı tam sayı değil ya da {sayi(1_000_000)} üstünde; sayılar kök ürünün 1 adedi içindir.</span></p>}
