@@ -103,7 +103,8 @@ export const FINANS_ISLEMLERI: readonly Islem[] = [
     const h = kat(f.hesaplar, eleman(s, 0));
     return h === null ? null : istek(`hesaplar/${metin(h.id)}/esitle`, { tarih: gun(b.bugun, eleman(s, 1)), gercekBakiye: kurus(h.bakiye + ([-10, 25.5, -h.bakiye, -h.bakiye - 1][eleman(s, 2) % 4] ?? 0)), neden: NEDEN });
   }),
-  para('ay-kilitle', 'donem-kilitle', 3, (f, _s, b) => (f.kilitliAylar.includes(oncekiAy(b.bugun)) ? null : istek('donem-kilitle', { donem: oncekiAy(b.bugun) }))),
+  // Dörtte biri gerekçesiz gider: eksik kapanış maddesi varken reddi de sınanır.
+  para('ay-kilitle', 'donem-kilitle', 3, (f, s, b) => (f.kilitliAylar.includes(oncekiAy(b.bugun)) ? null : istek('donem-kilitle', { donem: oncekiAy(b.bugun), ...(eleman(s, 0) % 4 === 3 ? {} : { neden: NEDEN }) }))),
   para('ay-ac', 'donem-ac', 2, (f, s) => { const ay = kat(f.kilitliAylar, eleman(s, 0)); return ay === null ? null : istek('donem-ac', { donem: ay, neden: NEDEN }, YONETICI); }),
   // Eşiği aşan ödeme önce talep olur; talebi açan uygular, müdür karar verir.
   para('odeme-onayi-iste', 'onay-talepleri/ac', 6, (f, s, b) => {

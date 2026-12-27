@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KAPANIS_MADDELERI } from '../finans-motor/kapanis.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -489,17 +490,18 @@ export const oneriDurumuGovdesi = z.object({
 });
 export const oneriDurumuSatiri = z.object({ bulguKimligi: z.string(), durum: z.enum(['uygulaniyor', 'ertelendi', 'kapatildi']), erteleBitis: tarihSemasi.nullable() });
 // K11 a: ay sonu maddeleri sabit listedir (ekranın on maddesi); listede olmayan madde yazılmaz.
-export const KAPANIS_MADDELERI = ['banka', 'kasa', 'cari', 'fatura', 'cek', 'stok', 'bordro', 'kdv', 'butce', 'danisman'] as const;
 export const kapanisGovdesi = z.object({ donem: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/), madde: z.enum(KAPANIS_MADDELERI), isaretli: z.boolean() });
 export const kapanisSatiri = z.object({ donem: z.string(), madde: z.string(), isaretli: z.boolean() });
 // 3672: dönem kilidi. Kilitleme finans.yaz; açma yalnız yöneticidir (finans.donem-ac) ve gerekçe ister.
 export const donemSemasi = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'Dönem YYYY-AA biçimindedir.');
-export const donemKilitleGovdesi = z.object({ donem: donemSemasi });
+// Eksik kapanış maddesi varken gerekçe zorunludur; eksiği sunucu sayar (5303 a).
+export const donemKilitleGovdesi = z.object({ donem: donemSemasi, neden: z.string().trim().min(3, 'Kilitleme gerekçesi en az 3 karakter.').max(300, 'En çok 300 karakter.').optional() });
 export const donemAcGovdesi = z.object({ donem: donemSemasi, neden: z.string().trim().min(3, 'Açma gerekçesi en az 3 karakter.').max(300, 'En çok 300 karakter.') });
 export const donemKilidiSatiri = z.object({
-  id: z.number().int(), donem: z.string(), islem: z.enum(['kilitle', 'ac']), neden: z.string().nullable(), kisiId: z.number().int(), zaman: z.string(),
+  id: z.number().int(), donem: z.string(), islem: z.enum(['kilitle', 'ac']), neden: z.string().nullable(), kisiId: z.number().int(), kisiAdi: z.string().nullable(), zaman: z.string(),
 });
-export const donemKilitleriCevabi = z.object({ kilitliDonemler: z.array(z.string()), gecmis: z.array(donemKilidiSatiri) });
+// `bugun`: sunucunun tesis günü. Ayın bitip bitmediğine ekran da buna bakar, cihazın saatine değil.
+export const donemKilitleriCevabi = z.object({ bugun: tarihSemasi, kilitliDonemler: z.array(z.string()), gecmis: z.array(donemKilidiSatiri) });
 export const donemKilidiDurumuCevabi = z.object({ donem: z.string(), kilitli: z.boolean() });
 export const skorSatiri = z.object({ gun: tarihSemasi, skor: z.number().int(), nakit: numerik.nullable() });
 

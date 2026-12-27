@@ -582,6 +582,8 @@ export const oneriYaz = (db: Db, kimlik: string, durum: string | null, ertele: s
 export const kapanisYaz = (db: Db, donem: string, madde: string, isaretli: boolean, kisi: number) =>
   db.sorgu(`INSERT INTO finans_kapanis (donem, madde, isaretli, guncelleyen_id) VALUES ($1, $2, $3, $4)
     ON CONFLICT (donem, madde) DO UPDATE SET isaretli = EXCLUDED.isaretli, guncelleyen_id = EXCLUDED.guncelleyen_id, guncelleme = now()`, [donem, madde, isaretli, kisi]);
+export const isaretliKapanisMaddeleri = async (db: Db, donem: string): Promise<string[]> =>
+  (await db.sorgu<{ madde: string }>('SELECT madde FROM finans_kapanis WHERE donem = $1 AND isaretli', [donem])).map((r) => r.madde);
 export const donemKilitliMi = async (db: Db, donem: string): Promise<boolean> =>
   (await db.tek<{ kilitli: boolean }>(
     `SELECT coalesce((SELECT islem = 'kilitle' FROM finans_donem_kilidi WHERE donem = $1 ORDER BY id DESC LIMIT 1), false) AS kilitli`, [donem]))?.kilitli === true;
