@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim } from '../uretim-emirleri/disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { yoldaKararsizIletisi } from './kurallar.ts';
 import { olcumAyirmasiOrtami } from './olcum-ayirmasi-ortak.test.ts';
 
 describe('ayrılan parça beklerken (4877 D3c; gerçek PostgreSQL)', () => {
@@ -13,9 +14,9 @@ describe('ayrılan parça beklerken (4877 D3c; gerçek PostgreSQL)', () => {
   const acilan = async (): Promise<Emir> => { await yeniFreze(); const e = await emirAc(35); await basla(e.id); return e; };
   const sayilan = async (adet: number): Promise<Emir> => { const e = await acilan(); await say(e.id, adet); return e; };
   // İlk parça onayı gelmeden sayılan.
-  const ilkSay = async (e: Emir, adet: number): Promise<void> => {
+  const ilkSay = async (e: Emir, adet: number, refakatPartisiId?: number): Promise<void> => {
     const op = await kisi('operator');
-    await tx((db) => emirSayim(db, op, e.id, sayimGovdesi.parse({ tur: 'saglam', adet }), { kararBekliyor: true }));
+    await tx((db) => emirSayim(db, op, e.id, sayimGovdesi.parse({ tur: 'saglam', adet, refakatPartisiId }), { kararBekliyor: true }));
   };
   const ilkKarar = async (e: Emir, ne: 'onay' | 'ret', gorulen: { sonOlcumId?: null } = {}) =>
     istek<{ adet: number }>('yonetici', 'POST', `/kalite-merkezi/ilk-parca/${String(e.id)}/karar`, { karar: ne, isEmriId: await isEmriNo(e.id, 10), gerekce: 'ORN gerekçe', ...gorulen });
@@ -49,6 +50,56 @@ describe('ayrılan parça beklerken (4877 D3c; gerçek PostgreSQL)', () => {
     assert.deepEqual(emirler.filter((x) => x.uretimEmriId === e.id), [], 'yalnız ayrılanı olan adım ilk parça listesinde durmaz');
     await ret(ilkKarar(e, 'onay', { sonOlcumId: null }), 409, /./);
     assert.deepEqual(await sayim(e), [0, 0, 4, 0, 0]);
+  });
+
+  test('5327 K10: ayrılan parça varken bekleyenin bir kısmı yolda: karar yoldakini ve bekleyeni çevirir, ayrılan bekler', async () => {
+    for (const [ne, hal] of [['onay', 'serbest'], ['ret', 'red']] as const) {
+      const e = await sayilan(3);
+      await dogru(await olc(e, false));
+      await olc(e, true);
+      await ilkSay(e, 5);
+      const t = await gonder(e, 3, { kaliteDurumu: 'karar_bekliyor' });
+      await olur(ilkKarar(e, ne));
+      assert.deepEqual(await sayim(e), ne === 'onay' ? [5, 0, 3, 0, 0] : [0, 0, 3, 5, 0]);
+      assert.equal((await o().vt.tek<{ k: string }>('SELECT kalite_durumu AS k FROM stok_teslim WHERE id = $1', [t.id]))!.k, hal);
+      await tutar(e);
+      assert.deepEqual(await kalite(e.ist.konum), ne === 'onay' ? [5, 3, 0] : [0, 3, 5]);
+    }
+  });
+
+  test('5327: sınır dışı ölçüm aralığındaki parça yoldayken onay onu serbest bırakır ve ayrılamadığını söyler', async () => {
+    for (const yol of [3, 5]) {
+      const e = await acilan();
+      await ilkSay(e, 5);
+      await dogru(await olc(e, false));
+      const t = await gonder(e, yol, { kaliteDurumu: 'karar_bekliyor' });
+      const c = await olur(ilkKarar(e, 'onay')) as { adet: number; uyari?: string };
+      assert.match(c.uyari ?? '', new RegExp(`aralığındaki ${String(yol)} parça yolda olduğu için ayrılamadı`));
+      assert.deepEqual([c.adet, await sayim(e)], [5, [yol, 0, 5 - yol, 0, 0]]);
+      assert.equal((await o().vt.tek<{ k: string }>('SELECT kalite_durumu AS k FROM stok_teslim WHERE id = $1', [t.id]))!.k, 'serbest');
+      await denge();
+    }
+  });
+  test('5327: kartlı sayım kartsız düzeltilmişse karar kartların değil adımın toplamı kadar parçayı çevirir', async () => {
+    const e = await sayilan(3);
+    await dogru(await olc(e, false));
+    await olc(e, true);
+    const kart = (await olur(istek<{ refakat: { id: number } }>('yonetici', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e.id, partiId: e.parti }))).refakat.id;
+    await ilkSay(e, 5, kart);
+    await ilkSay(e, -2);
+    assert.deepEqual([(await olur(ilkKarar(e, 'ret'))).adet, await sayim(e)], [3, [0, 0, 3, 3, 0]]);
+    await tutar(e);
+  });
+  test('5327 T-j: ayrılanla aynı teslimde yola çıkmış, karardan büyük teslim bölünmez; yerdeki çevrilir, kalan söylenir', async () => {
+    const e = await sayilan(3);
+    await dogru(await olc(e, false));
+    await olc(e, true);
+    await ilkSay(e, 5);
+    const t = await gonder(e, 6, { kaliteDurumu: 'karar_bekliyor' });
+    assert.deepEqual(await olur(ilkKarar(e, 'ret')), { adet: 5, uyari: yoldaKararsizIletisi('3') });
+    assert.equal((await o().vt.tek<{ k: string }>('SELECT kalite_durumu AS k FROM stok_teslim WHERE id = $1', [t.id]))!.k, 'karar_bekliyor');
+    assert.deepEqual([await sayim(e), await kalite(e.ist.konum)], [[0, 0, 3, 5, 0], [0, 6, 2]]);
+    await denge();
   });
 
   test('K43: ilk parça bekleyeni sınır dışı ölçümden sonra onaylanırsa sorgusuz açılmaz, ayrılana geçer', async () => {

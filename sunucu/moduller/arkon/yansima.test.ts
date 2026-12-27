@@ -15,7 +15,7 @@ import type { EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { baslatmaDenetle, emirBaslat, emirDevam, hataliKarariVer, kararSayaclari, kararliSayimiSonuclandir, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
+import { baslatmaDenetle, emirBaslat, emirDevam, hataliKarariVer, kaliteKarariDinle, kararSayaclari, kararliSayimiSonuclandir, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
@@ -4635,7 +4635,9 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const ikinci = await ilkParca();
     assert.equal(ikinci.durum, 409, JSON.stringify(ikinci.govde));
     assert.equal(await bekleyen(), 7);
-    await yaz(await periyodik('a4', '10.0'), 'approved');
+    // 5327: kararın stoka işlenemeyen kısmı (yoldaki parça) bu yolda da istekte görünür.
+    const birak = kaliteKarariDinle(async () => ({ uyari: 'ORN stok uyarısı' }));
+    try { assert.equal(await yaz(await periyodik('a4', '10.0'), 'approved'), 'ORN stok uyarısı'); } finally { birak(); }
     assert.deepEqual([await bekleyen(), await bekledigi()], [0, undefined], 'periyodik onay bekleyeni sağlama geçirir');
   });
 
