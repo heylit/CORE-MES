@@ -560,7 +560,7 @@ function useSatirKaydirma(etkin: boolean) {
         if (!(o.relatedTarget instanceof Node && o.currentTarget.contains(o.relatedTarget))) o.currentTarget.removeAttribute('data-ic-odak');
       },
       onPointerDown: (o: PointerEvent<HTMLTableRowElement>) => {
-        if (o.button !== 0 || !etkiAcik('satir-kaydirma')) return;
+        if (o.button !== 0) return;
         if (o.target instanceof Element && o.target.closest('.tc-tablo-eylem')) return;
         const tr = o.currentTarget;
         if (acik.current && acik.current !== tr) { kapat(acik.current); acik.current = null; }
