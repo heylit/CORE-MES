@@ -137,6 +137,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {Record<string, number>} [fasonGidis] 5186: gönderilmiş, dönmemiş fason adımın gidişi (saat)
     @property {any} [wipP]
     @property {any} [sabitYer]
+    @property {Record<string, {m: string, S: number}>} [gorulen] 5299: kuyruktaki işin planlamacının gördüğü yeri; sırayı kipi belirler, bu yalnız kilide yetişmeyen öncül içindir
     @property {Record<string, string>} [yersiz] 4869: sunucuda vardiyası tanımsız tezgâhın kuyruğundaki iş -> tezgâhı
     @property {Record<string, number>} [tekPay]
     @property {number} [siraKur] 4824: 1 ise elle sıra plana dayatılır (planı kuran, uygulayan ve iyileştiren hesap)
@@ -658,6 +659,25 @@ function kisiIsi(cx,ctx,r,birak){const k=cx.M[r.m]&&cx.M[r.m].kisi;if(k===undefi
   const i=l.findIndex((/** @type {any[]} */x)=>x[2]===r.id);if(i>=0)l.splice(i,1);}
 /** @param {Derleme} [cx] @param {any} [ctx] @param {any} [r] */
 function kilitKoy(cx,ctx,r){ctx.P[r.id]=r;(ctx.kilit[r.m]=ctx.kilit[r.m]||[]).push([r.S,r.C,r.id]);kisiIsi(cx,ctx,r);addUse(cx,ctx.u,cx.M[r.m],r,cx.byId[r.id].aparat);}
+/** Öncülün ardılını serbest bıraktığı an. @param {any} q @param {string} t */
+const onculAni=(q,t)=>t==='o'&&!q.fas?q.lot1:q.C;
+/* 5299: tut'taki iş, öteki işler dizilmeden görülen yerine konur ve kilit gibi yer tutar. Yer yalnız bugün de geçerliyse verilir: öncülleri o
+   saatte bitmiş, tezgâhı, kişisi, ayarcısı ve ikincil kaynağı boşta. Tezgâh o saatte kapalıysa açıldığı an denenir. Geçersizse iş olağan
+   sırasına kalır. Görülen saat dakikaya yuvarlıdır: öndeki iş dakikanın içinde bitiyorsa başlangıç onun bitişidir. */
+/** @param {Derleme} cx @param {any} ctx @param {Record<string,{m:string,S:number,why?:any}>} tut */
+function gorulenYereKoy(cx,ctx,tut){
+  const DAKIKA=1/60+1e-6,ids=Object.keys(tut).filter(id=>cx.byId[id]).sort((a,b)=>tut[a].S-tut[b].S||(a<b?-1:1));
+  for(let deg=true;deg;){deg=false;
+    for(const id of ids){if(ctx.P[id])continue;
+      const o=cx.byId[id],{m,S,why}=tut[id];if(!o.pr.every((/** @type {any[]} */[p])=>ctx.P[p]))continue;
+      const komsu=Object.values(ctx.P).filter((/** @type {any} */q)=>!q.fas&&tekIsKaynagi(cx,q.m)===tekIsKaynagi(cx,m));
+      let bas=S;for(const e of [...o.pr.map((/** @type {any[]} */[p,t])=>onculAni(ctx.P[p],t)),...komsu.filter(q=>q.S<S).map(q=>q.C)])if(e>bas&&e<=S+DAKIKA)bas=e;
+      const r=kilitYeri(o,{m,S:bas},cx);if(cx.kilitKaymalari&&!(cx.st.locks||{})[id])cx.kilitKaymalari.delete(id);
+      if(!r||!o.pr.every((/** @type {any[]} */[p,t])=>onculAni(ctx.P[p],t)<=r.S+1e-6))continue;
+      if(komsu.some(q=>q.S<r.C-1e-6&&q.C>r.S+1e-6)||checkUse(cx,ctx.u,cx.M[m],r,o.aparat,o))continue;
+      delete r.pin;delete r.kilit;r.why=why||null;
+      kilitKoy(cx,ctx,r);deg=true;}}
+}
 function k0(t){return Math.max(0,Math.floor(t/SL+1e-9));}
 function k1(t){return Math.min(NS,Math.ceil(t/SL-1e-9));}
 /* Kayıtlı tezgâhın oranı dilimde açgözlü dağıtılır: en az yüklü kişi önce; kişinin oran toplamı 1'i, tezgâh sayısı enCok'u geçmez.
@@ -1098,6 +1118,11 @@ function takvimDarMi(p, cx) {
    son turun süresidir, takvimin büyüme oranıyla çarpılır. */
 /** @param {MotorDurumu} st @param {string} mode @param {any} [base] @param {any} [opt] */
 function takvimliCoz(st,mode,base,opt){
+  const p=takvimliDiz(st,mode,base,opt);
+  return mode==='sabit'&&st.gorulen&&!p.buyumeKesildi?kilideYetistir(st,p,base,{...opt,cx:p.cx},st.gorulen):p;
+}
+/** @param {MotorDurumu} st @param {string} mode @param {any} [base] @param {any} [opt] */
+function takvimliDiz(st,mode,base,opt){
   const o=opt||{},son=+o.buyumeSonu;
   takvimPlanaGore(st.w,base&&base.ops);
   /* gun derlemeden sonra okunur: bu turun takvimini derleme kurar (olcekKur), önceki turun takvimi kestirimi iki katına çıkarırdı */
@@ -1252,6 +1277,7 @@ function schedule(st,mode,base,opt={}){
   /* sunucu (669 a): yeri sabit iş tam saatinde durur, tezgâhın boş anını ilerletmez (kilit gibi); ardılı bitişini bekler */
   for(const id in st.sabitYer||{}){const a=st.sabitYer[id];if(ctx.P[id]||!cx.byId[id]||!cx.M[a.m])continue;
     kilitKoy(cx,ctx,{id,job:cx.byId[id].job,m:a.m,S:a.S,Su:a.S,C:a.C,lot1:a.lot1!=null?Math.min(a.C,a.lot1):a.C,su:0,run:a.C-a.S,pin:1,kilit:1,why:{t:'sabit'}});}
+  if(opt.tut)gorulenYereKoy(cx,ctx,opt.tut);
   /* Tabandaki sırayı izleyen kiplerde iş zaten kilitten önceki yerindedir; yeri yalnız baştan dağıtımda ayrılır. */
   if(mode==='dagit')kilitZincirleri(cx,ctx,kilitler,opt,base);
   const U=new Set(cx.ops.filter(o=>!ctx.P[o.id]&&!ctx.bitissiz.has(o.id)&&o.c.length).map(o=>o.id));
@@ -1806,6 +1832,26 @@ function kilitliSiraIhlali(p, st, cx, idler) {
     if (o.pr.some(([pid, ty]) => { const q = p.ops[pid]; return q && dkSayi(ty === 'o' && !q.fas ? q.lot1 : q.C) > dkSayi(r.S); })) n++;
   }
   return n;
+}
+/* 5299 (3502-1 a): sırayla yeniden dizilen planda ortak kişi başka işe düşebilir; elle kilitli ya da yeri sabit işin öncülü bir dilim kayıp kilidi
+   aşar, kilit yerinde kaldığı için de onarılamaz. Öncül görülen yerinde kilide yetişiyorsa o ve önündeki adımları orada tutulur, öteki işler
+   çevresine dizilir. Tutmak başka bir kilidin öncülünü itebilir: o da tutulup yinelenir. Sonuç yalnız sıra bozan kilit azalıyorsa ve
+   yerleşmeyen iş artmıyorsa alınır. Sabit işi olmayan ya da sırası bozulmayan plan bir kez daha dizilmez. */
+/** @param {MotorDurumu} st @param {any} plan @param {any} base @param {any} opt @param {Record<string,{m:string,S:number,why?:any}>} gorulen */
+function kilideYetistir(st,plan,base,opt,gorulen){
+  const cx=opt.cx,sabit=[...new Set([...Object.keys(st.locks||{}).filter(id=>!st.locks[id].gecici),...Object.keys(st.sabitYer||{})])].filter(id=>cx.byId[id]);
+  const bozan=(/** @type {any} */p)=>sabit.filter(id=>p.ops[id]&&cx.byId[id].pr.some((/** @type {any[]} */[q,t])=>p.ops[q]&&dkSayi(onculAni(p.ops[q],t))>dkSayi(p.ops[id].S)));
+  /** @type {Record<string,any>} */const tut={};let en=plan,enN=bozan(plan).length,son=plan;
+  const zincir=(/** @type {string} */id)=>{for(const [q] of cx.byId[id].pr)if(cx.byId[q]&&!tut[q]){if(gorulen[q])tut[q]=gorulen[q];else if(!(plan.ops[q]&&plan.ops[q].fas))continue;zincir(q);}};
+  for(let tur=0;tur<8&&enN>0;tur++){const once=Object.keys(tut).length;
+    for(const id of bozan(son)){const S=son.ops[id].S;
+      if(cx.byId[id].pr.every((/** @type {any[]} */[q,t])=>{const p=son.ops[q];if(!p||dkSayi(onculAni(p,t))<=dkSayi(S))return true;
+        const r=kilitYeri(cx.byId[q],gorulen[q],cx);return !!r&&dkSayi(onculAni(r,t))<=dkSayi(S);}))zincir(id);}
+    if(Object.keys(tut).length===once)break;
+    son=schedule(st,'sabit',base,{...opt,tut});const n=bozan(son).length;
+    if((son.fail||[]).length>(plan.fail||[]).length)break;
+    if(n<enN){en=son;enN=n;}}
+  return en;
 }
 /** @param {MotorDurumu} [st] @param {any} [start] @param {any} [ref] @param {any} [opt] */
 function lns(st,start,ref,opt={}){

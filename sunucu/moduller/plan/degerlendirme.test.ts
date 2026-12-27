@@ -1309,7 +1309,7 @@ describe('planlama değerlendirmesi: elle kilitli adımın öncülü (3502)', ()
     assert.ok(oncul > 0, 'öncülü yetişen kilit var');
   });
 
-  test('KZ-06: yeniden dizme kilitli adımın öncülünü kilitten sonraya itecekse plan olduğu gibi kalır (5294)', async () => {
+  test('KZ-06: yeniden dizme kilitli adımın öncülünü kilitten sonraya itecekse öncül yerinde tutulur (5294, 5299)', async () => {
     // Üç operatör, üç istasyonda ikişer tezgâh. Öncül kilitten bir dilim önce biter; başlangıç sırasıyla dizilince operatörü başka işe gider.
     const IST = ['10', '20', '30'], SAY = ['1', '2', '3'];
     const makineler = IST.flatMap((ist) => ['0', '1'].map((n) => ({ id: ist + n, code: `T-${ist}${n}`, name: 'Ornek', stationId: ist })));
@@ -1337,6 +1337,9 @@ describe('planlama değerlendirmesi: elle kilitli adımın öncülü (3502)', ()
     Object.assign(g.st, { now: 9 });
     const tekrar = motorYukle().schedule(g.st, 'sabit', { ops } as never).ops as Record<string, PlanIsi>;
     assert.ok(tekrar['O5.10']!.C > 39, `yeniden dizmede öncül: ${String(tekrar['O5.10']!.C)}`);
+    // Canlıya alma öncülü görülen yerinde tutar (5299); plan da öyle dizildiği için hiçbir iş oynamaz.
+    const canli = motorYukle().takvimliCoz({ ...g.st, gorulen: ops } as never, 'sabit', { ops } as never).ops as Record<string, PlanIsi>;
+    assert.deepEqual(Object.keys(ops).filter((id) => canli[id]!.m !== ops[id]!.m || Math.abs(canli[id]!.S - ops[id]!.S) > 1e-6), []);
   });
 
   test('KZ-03: kayıtlı planda bir adım yerine kilitlenip değişiklik uygulanınca hiçbir işe kilit öncülü diye yer ayrılmaz', async () => {
