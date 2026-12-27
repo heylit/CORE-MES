@@ -44,7 +44,7 @@ describe.each(tumGosterimler.map((g) => [g.ad, g] as const))('%s', (_ad, g) => {
 
   it('dokunulan düğmenin adı metinde geçer', () => {
     for (const a of adimlar) {
-      if (a.eylem === 'yaz') { expect(a.metin).toContain(a.deger); continue; }
+      if (a.eylem === 'yaz' || a.eylem === 'sec') { expect(a.metin).toContain(a.deger); continue; }
       if (a.eylem === undefined || !('dugme' in a.hedef)) continue;
       // Rakam tuşları tek tek söylenmez, yazılacak sayı söylenir.
       const tuslar = [a.hedef.dugme, ...(a.sonraki ?? [])];

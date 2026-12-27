@@ -6,7 +6,7 @@
 export type Hedef =
   | { dugme: string; tam?: true; pencere?: true }
   | { secici: string; pencere?: true }
-  // Yazı alanı, ekrandaki etiketiyle.
+  // Yazı alanı ya da açılır liste, ekrandaki etiketiyle.
   | { alan: string; pencere?: true };
 
 export type Beklenti =
@@ -14,7 +14,7 @@ export type Beklenti =
   | { pencere: number }
   // Görünür öğenin bütün yazısı.
   | { secici: string; metin: string }
-  // Yazı alanının içindeki değer.
+  // Yazı alanının içindeki değer; açılır listede seçili seçeneğin yazısının başı.
   | { alan: string; deger: string }
   // Görünür öğenin yazısında geçen söz.
   | { secici: string; icerir: string };
@@ -40,8 +40,15 @@ export interface DokunmaAdimi extends OrtakAdim {
   sonraki?: readonly string[];
   sonuc: readonly [Beklenti, ...Beklenti[]];
 }
+// Açılır listeden seçme: `deger` seçeneğin ekrandaki yazısının başıdır.
+export interface SecmeAdimi extends OrtakAdim {
+  eylem: 'sec';
+  hedef: Extract<Hedef, { alan: string }>;
+  deger: string;
+  sonuc: readonly [Beklenti, ...Beklenti[]];
+}
 export interface OkumaAdimi extends OrtakAdim { eylem?: undefined }
-export type Adim = OkumaAdimi | DokunmaAdimi | YazmaAdimi;
+export type Adim = OkumaAdimi | DokunmaAdimi | YazmaAdimi | SecmeAdimi;
 
 export interface Bolum {
   baslik: string;

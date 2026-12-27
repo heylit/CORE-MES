@@ -24,14 +24,16 @@ export function dugmeAdi(e: Element): string {
 }
 
 export type YaziAlani = HTMLInputElement | HTMLTextAreaElement;
-const yaziAlanlari = (kok: ParentNode, etiket: string): YaziAlani[] => [...kok.querySelectorAll<YaziAlani>('input, textarea')].filter((e) =>
+const alanlar = (kok: ParentNode, etiket: string): (YaziAlani | HTMLSelectElement)[] => [...kok.querySelectorAll<YaziAlani | HTMLSelectElement>('input, textarea, select')].filter((e) =>
   gorunurMu(e) && [e.getAttribute('aria-label') ?? '', ...[...e.labels ?? []].map((l) => l.textContent)].some((ad) => yaziHali(ad).startsWith(etiket)));
+
+const secenek = (liste: Iterable<HTMLOptionElement>, yazi: string): HTMLOptionElement | undefined => [...liste].find((s) => yaziHali(s.text).startsWith(yazi));
 
 export function hedefiBul(belge: Document, h: Hedef): HTMLElement[] {
   const kok: ParentNode | null = h.pencere === true ? ustPencere(belge) : belge.body;
   if (kok === null) return [];
   if ('secici' in h) return [...kok.querySelectorAll<HTMLElement>(h.secici)].filter(gorunurMu);
-  if ('alan' in h) return yaziAlanlari(kok, h.alan).filter((e) => !e.disabled);
+  if ('alan' in h) return alanlar(kok, h.alan).filter((e) => !e.disabled);
   const uyar = (ad: string): boolean => (h.tam === true ? ad === h.dugme : ad === h.dugme || ad.startsWith(h.dugme));
   return [...kok.querySelectorAll('button')].filter((d) => !d.disabled && gorunurMu(d) && uyar(dugmeAdi(d)));
 }
@@ -40,7 +42,7 @@ export const hedefAdi = (h: Hedef): string => ('dugme' in h ? h.dugme : 'alan' i
 
 export function beklentiTuttuMu(belge: Document, b: Beklenti): boolean {
   if ('pencere' in b) return [...belge.querySelectorAll('[role="dialog"]')].filter(gorunurMu).length === b.pencere;
-  if ('alan' in b) return yaziAlanlari(belge, b.alan).some((e) => e.value === b.deger);
+  if ('alan' in b) return alanlar(belge, b.alan).some((e) => ('selectedOptions' in e ? secenek(e.selectedOptions, b.deger) !== undefined : e.value === b.deger));
   const yazilar = [...belge.querySelectorAll(b.secici)].filter(gorunurMu).map((e) => yaziHali(e.textContent ?? ''));
   return 'metin' in b ? yazilar.includes(b.metin) : yazilar.some((y) => y.includes(b.icerir));
 }
@@ -115,4 +117,12 @@ export function yaz(e: YaziAlani, deger: string): void {
   const tur = e.tagName === 'TEXTAREA' ? pencere.HTMLTextAreaElement : pencere.HTMLInputElement;
   Object.getOwnPropertyDescriptor(tur.prototype, 'value')?.set?.call(e, deger);
   e.dispatchEvent(new pencere.Event('input', { bubbles: true }));
+}
+
+export function sec(e: HTMLSelectElement, yazi: string): void {
+  const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+  const s = secenek(e.options, yazi);
+  if (pencere === null || s === undefined) return;
+  Object.getOwnPropertyDescriptor(pencere.HTMLSelectElement.prototype, 'value')?.set?.call(e, s.value);
+  e.dispatchEvent(new pencere.Event('change', { bubbles: true }));
 }

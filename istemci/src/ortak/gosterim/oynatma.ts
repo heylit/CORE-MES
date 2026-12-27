@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Seslendirici } from './ses.ts';
-import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu, yaz, type YaziAlani } from './surucu.ts';
+import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu, sec, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -105,6 +105,16 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
         if (hizli) yaz(e, a.deger);
         else for (let n = 0; n <= a.deger.length; n += 1) { yaz(e, a.deger.slice(0, n)); await bekle(TUS_MS); }
         await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'yazıdan sonra ekran beklenen hâle gelmedi');
+        return;
+      }
+      if (a.eylem === 'sec') {
+        const e = await bul(a.hedef, true) as HTMLElement as HTMLSelectElement;
+        hedef.current = e;
+        imlecYaz((x) => ({ ...x, dokunus: x.dokunus + 1 }));
+        if (!hizli) await uyu(BASIS_MS);
+        surdur();
+        sec(e, a.deger);
+        await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'seçimden sonra ekran beklenen hâle gelmedi');
         return;
       }
       const pencere = a.hedef.pencere;

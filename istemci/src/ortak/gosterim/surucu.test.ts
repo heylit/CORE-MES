@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beklentiTuttuMu, dokun, dugmeAdi, goster, hedefiBul, yaz } from './surucu.ts';
+import { beklentiTuttuMu, dokun, dugmeAdi, goster, hedefiBul, sec, yaz } from './surucu.ts';
 
 // jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
 beforeEach(() => {
@@ -90,4 +90,14 @@ it('ortaya kaydırılan hedefin solu yapışık sütunun altında kalırsa tablo
   ustte = fiyat;
   goster(fiyat);
   expect(tablo.scrollLeft).toBe(71);
+});
+
+it('açılır listeden yazısıyla seçer; ekran değişikliği duyar, beklenti seçili yazıya bakar', () => {
+  ciz('<label>Göz<select><option value="">Göz seçin</option><option value="31">ORN-DEP · ORN-A-01</option></select></label>');
+  const gelen: string[] = [];
+  document.body.addEventListener('change', (o) => { gelen.push((o.target as HTMLSelectElement).value); });
+  expect(beklentiTuttuMu(document, { alan: 'Göz', deger: 'ORN-DEP' })).toBe(false);
+  sec(hedefiBul(document, { alan: 'Göz' })[0] as HTMLSelectElement, 'ORN-DEP');
+  expect(gelen).toEqual(['31']);
+  expect(beklentiTuttuMu(document, { alan: 'Göz', deger: 'ORN-DEP' })).toBe(true);
 });

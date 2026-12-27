@@ -43,6 +43,7 @@ export const okumaSuresi = (a: Adim): number => YER_MS + Math.max(OKUMA_ENAZ_MS,
 export function adimSuresi(a: Adim): number {
   if (a.eylem === undefined) return okumaSuresi(a);
   if (a.eylem === 'yaz') return okumaSuresi(a) + DOKUNMA_MS + a.deger.length * TUS_MS;
+  if (a.eylem === 'sec') return okumaSuresi(a) + DOKUNMA_MS;
   return okumaSuresi(a) + ((a.kez ?? 1) - 1 + (a.sonraki?.length ?? 0)) * EK_DOKUNUS_MS + (a.eylem === 'tut' ? TUTMA_MS : DOKUNMA_MS);
 }
 export const bolumSuresi = (b: Bolum): number => KART_MS + b.adimlar.reduce((t, a) => t + adimSuresi(a), 0);

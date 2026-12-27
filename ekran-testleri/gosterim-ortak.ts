@@ -22,10 +22,17 @@ export function hedef(k: Kok, h: Hedef): Locator {
   return yer.getByRole('button', ad).or(yer.getByRole('menuitem', ad)).filter({ visible: true });
 }
 
+// Açılır listede seçili seçeneğin yazısının başına bakılır, yazı alanında değerin bütününe.
+const alanDegeri = (e: Locator, beklenen: string): Promise<string> => e.evaluate((x, b) => {
+  if (!('selectedOptions' in x)) return (x as HTMLInputElement).value;
+  const yazi = ((x as HTMLSelectElement).selectedOptions[0]?.text ?? '').replace(/\s+/g, ' ').trim();
+  return yazi.startsWith(b) ? b : yazi;
+}, beklenen);
+
 export async function beklentiler(k: Kok, liste: readonly Beklenti[], ne: string): Promise<void> {
   for (const b of liste) {
     if ('pencere' in b) await expect(pencereler(k), `${ne}: açık pencere`).toHaveCount(b.pencere);
-    else if ('alan' in b) await expect(alan(k, b.alan), ne).toHaveValue(b.deger);
+    else if ('alan' in b) await expect.poll(() => alanDegeri(alan(k, b.alan), b.deger), ne).toBe(b.deger);
     else if ('metin' in b) await expect(k.locator(b.secici).filter({ visible: true }).first(), ne).toHaveText(b.metin);
     else await expect(k.locator(b.secici).filter({ visible: true }).filter({ hasText: b.icerir }).first(), ne).toBeVisible();
   }
@@ -39,6 +46,13 @@ export async function adimiYap(k: Kok, a: Adim): Promise<void> {
     await e.click({ timeout: BASMA_SINIRI_MS });
     await e.fill('');
     await e.pressSequentially(a.deger);
+    await beklentiler(k, a.sonuc, `"${a.metin}" adımının sonucu`);
+    return;
+  }
+  if (a.eylem === 'sec') {
+    const e = hedef(k, a.hedef);
+    const yazi = await e.locator('option').filter({ hasText: new RegExp(`^\\s*${kacir(a.deger)}`) }).first().textContent();
+    await e.selectOption({ label: (yazi ?? '').trim() }, { timeout: BASMA_SINIRI_MS });
     await beklentiler(k, a.sonuc, `"${a.metin}" adımının sonucu`);
     return;
   }
