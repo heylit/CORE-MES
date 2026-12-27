@@ -22,7 +22,8 @@ const ROZETLENEN = 3;
 const makineKunyesi = ({ makine: x }: MakineSatiri) => [x.kod, x.ad, x.markaModel, x.seriNo].filter(Boolean).join(' ');
 const aktifMakineler = (r: IstasyonSatiri) => r.altlar.filter((x) => x.aktif);
 
-function MakineOzeti({ r }: { r: IstasyonSatiri }) {
+// Boş hücreyi (—) tablo çizer; bunun için hücre bileşen değil, null dönebilen işlevdir.
+function makineOzeti(r: IstasyonSatiri) {
   const makineler = aktifMakineler(r);
   if (makineler.length === 0) return null;
   const sayilar = DURUM_SIRASI.map((ad, sira) => ({ ad, sira, ilk: makineler.find((x) => x.durumAdi === ad), n: makineler.filter((x) => x.durumAdi === ad).length }));
@@ -35,7 +36,7 @@ function MakineOzeti({ r }: { r: IstasyonSatiri }) {
   );
 }
 
-function KisiHucresi({ r }: { r: IstasyonSatiri }) {
+function kisiHucresi(r: IstasyonSatiri) {
   const l = kisiAdlari(r);
   if (l === null) return <span className="tc-ist-ipucu">{ALINAMADI}</span>;
   if (l.length === 0) return null;
@@ -74,13 +75,13 @@ export function agacSutunlari({ islemler, haritaVar, istasyonYazar }: { islemler
       } },
     { anahtar: 'calisma', baslik: 'Makine durumu', siraDegeri: (r) => (r.tur === 'istasyon' ? aktifMakineler(r).length : null),
       csv: (r) => (r.tur === 'istasyon' ? aktifMakineler(r).map((x) => `${makineKunyesi(x)}: ${x.durumAdi}`).join('; ') : r.tur === 'bos' ? null : `${makineKunyesi(r)}: ${r.durumAdi}`),
-      hucre: (r) => (r.tur === 'istasyon' ? <MakineOzeti r={r} /> : r.tur === 'bos' ? null : <Rozet ton={durumTonu(r)}>{r.durumAdi}</Rozet>) },
+      hucre: (r) => (r.tur === 'istasyon' ? makineOzeti(r) : r.tur === 'bos' ? null : <Rozet ton={durumTonu(r)}>{r.durumAdi}</Rozet>) },
     // Makine satırında eksik olmaz; arızanın nedeni açılan satırın ilk ekranda görünen yerinde, burada yazar.
     { anahtar: 'eksik', baslik: 'Eksik', csv: (r) => r.eksik.join(', '),
       hucre: (r) => (r.eksik.length > 0 ? <span className="tc-ist-rozetler tc-ist-eksik">{r.eksik.map((e) => <Rozet key={e} ton="uyari">{e}</Rozet>)}</span>
         : r.tur === 'alt' && r.durum?.aciklama ? <span className="tc-ist-ipucu">{r.durum.aciklama}</span> : null) },
     { anahtar: 'sorumlu', baslik: 'Sorumlu', hucre: istasyonda((r) => r.istasyon.sorumluAd) },
-    { anahtar: 'kisi', baslik: 'Kişi', csv: istasyonda((r) => kisiAdlari(r)?.join(', ') ?? ALINAMADI), hucre: (r) => (r.tur === 'istasyon' ? <KisiHucresi r={r} /> : null) },
+    { anahtar: 'kisi', baslik: 'Kişi', csv: istasyonda((r) => kisiAdlari(r)?.join(', ') ?? ALINAMADI), hucre: istasyonda(kisiHucresi) },
     { anahtar: 'tur', baslik: 'Tür', hucre: (r) => (r.tur === 'istasyon' ? TIP_ADLARI[r.istasyon.tip] : r.tur === 'bos' ? null : r.makine.tur) },
     { anahtar: 'kapasite', baslik: 'Kapasite', kirilmaz: true, hucre: istasyonda((r) => (r.istasyon.kapasiteKaynagi ? KAPASITE_KAYNAGI_ADLARI[r.istasyon.kapasiteKaynagi] : null)) },
     { anahtar: 'verim', baslik: 'Verim %', hizala: 'sag', kirilmaz: true, siraDegeri: istasyonda((r) => r.plan?.verim ?? null),
