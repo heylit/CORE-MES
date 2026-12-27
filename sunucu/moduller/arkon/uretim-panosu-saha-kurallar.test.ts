@@ -40,7 +40,7 @@ describe('sayım gecikti uyarısı (5338)', () => {
   });
 });
 
-const VARDIYADA: AndakiVardiya = { tanimli: true, suruyor: true, molada: false, izinli: false, molalar: [] };
+const VARDIYADA: AndakiVardiya = { tanimli: true, suruyor: true, molada: false, izinli: false, basladi: null, molalar: [] };
 const katilim = (isEmriId: number, kisiId: number, ek: Partial<IsKatilimi> = {}): IsKatilimi => ({ isEmriId, kisiId, istasyonId: 1, cikis: null, kapanis: null, ...ek });
 const kapanan = (isEmriId: number, kisiId: number, kapanis: IsKatilimi['kapanis'], cikis = once(20)): IsKatilimi => katilim(isEmriId, kisiId, { kapanis, cikis });
 const kullanim = (isEmriId: number, makineId: number | null, kisiId = 1, ek: Partial<IsKullanimi> = {}): IsKullanimi => ({ isEmriId, makineId, kisiId, baslama: once(60), bitis: null, ...ek });
@@ -95,6 +95,11 @@ describe('kişi satırları (5338)', () => {
     assert.deepEqual(k?.isler, [{ isEmriId: 200, makineId: null, istasyonId: 2, suruyor: false }]);
   });
 
+  test('kapsamdaki işin kapsam dışı makinesi kişide yazılmaz', () => {
+    const iki = [kullanim(100, 11, 1), kullanim(100, 99, 1)];
+    assert.deepEqual(satir(1, { katilimlar: [katilim(100, 1)], kullanimlar: iki })?.isler.map((i) => i.makineId), [11]);
+  });
+
   test('kapsam dışındaki açık iş: yalnız "başka iş merkezinde"; iş ve makine gelmez, yeri de kapsam dışındaysa kişi hiç gelmez', () => {
     const disarida = [katilim(900, 5, { istasyonId: 99 })];
     assert.deepEqual(satir(5, atanmis(5, {}, { katilimlar: disarida })), { id: 5, hal: 'baska-merkez', isler: [] });
@@ -128,14 +133,14 @@ describe('terminalden haber yok (5338)', () => {
   const dk = 60_000;
   // Haber verildiği anda yuvarlanır; istasyon 1'de iş açıktır.
   const sessiz = (haberler: readonly [istasyonId: number, once: number][], acik = [1]): number[] =>
-    sessizIstasyonlar(new Set(acik), haberler.map(([istasyonId, o]) => ({ istasyonId, sonGorulme: haberAni(SIMDI - o * dk).getTime() })), SIMDI);
+    sessizIstasyonlar(new Map(acik.map((id) => [id, 0])), haberler.map(([istasyonId, o]) => ({ istasyonId, sonGorulme: haberAni(SIMDI - o * dk).getTime() })), SIMDI);
 
   test('saat beş dakikaya aşağı yuvarlanır; yuvarlak saatte 20 dakika sınırdır', () => {
     assert.equal(haberAni(SIMDI + 4 * dk + 59_000).getTime(), SIMDI);
     assert.equal(haberAni(SIMDI).getTime(), SIMDI);
     assert.deepEqual([sessiz([[1, 15]]), sessiz([[1, 16]]), sessiz([[1, 20]])], [[], [1], [1]]);
     // On dakikalık sessizlik hiçbir dakikada yazıya dönmez.
-    for (let kayma = 0; kayma < 5; kayma += 1) assert.deepEqual(sessizIstasyonlar(new Set([1]), [{ istasyonId: 1, sonGorulme: haberAni(SIMDI + (kayma - 10) * dk).getTime() }], SIMDI + kayma * dk), []);
+    for (let kayma = 0; kayma < 5; kayma += 1) assert.deepEqual(sessizIstasyonlar(new Map([[1, 0]]), [{ istasyonId: 1, sonGorulme: haberAni(SIMDI + (kayma - 10) * dk).getTime() }], SIMDI + kayma * dk), []);
   });
 
   test('biri konuşan istasyon, işi olmayan istasyon ve hiç haber vermeyen istasyon yazılmaz', () => {

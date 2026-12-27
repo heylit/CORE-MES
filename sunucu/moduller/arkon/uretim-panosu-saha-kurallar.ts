@@ -118,9 +118,10 @@ const SESSIZLIK_MS = 20 * 60_000;
 export const HABER_OMRU_MS = 7 * 24 * 60 * 60_000;
 export const haberAni = (simdi: number): Date => new Date(Math.floor(simdi / HABER_ADIMI_MS) * HABER_ADIMI_MS);
 
-// Açık işi olan istasyonun bütün terminalleri susmuşsa. Hiç haber vermemiş istasyon yazılmaz: orada terminal kullanılmıyor olabilir.
-export function sessizIstasyonlar(acikIsli: ReadonlySet<number>, haberler: readonly { istasyonId: number; sonGorulme: number }[], simdi: number): number[] {
+// Açık işi olan istasyonun (değeri süren vardiyasının başı) bütün terminalleri susmuşsa. Vardiya başında tablet daha açılmamıştır: sessizlik vardiyadan önce başlamaz.
+// Hiç haber vermemiş istasyon yazılmaz: orada terminal kullanılmıyor olabilir.
+export function sessizIstasyonlar(acikIsli: ReadonlyMap<number, number>, haberler: readonly { istasyonId: number; sonGorulme: number }[], simdi: number): number[] {
   const son = new Map<number, number>();
   for (const h of haberler) if (simdi - h.sonGorulme <= HABER_OMRU_MS) son.set(h.istasyonId, Math.max(h.sonGorulme, son.get(h.istasyonId) ?? 0));
-  return [...son].filter(([id, an]) => acikIsli.has(id) && simdi - an >= SESSIZLIK_MS).map(([id]) => id).sort((a, b) => a - b);
+  return [...son].filter(([id, an]) => acikIsli.has(id) && simdi - Math.max(an, acikIsli.get(id)!) >= SESSIZLIK_MS).map(([id]) => id).sort((a, b) => a - b);
 }

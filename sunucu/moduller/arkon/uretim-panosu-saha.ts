@@ -50,6 +50,7 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const istasyonIdleri = [...new Set([...g.makineler.map((m) => m.istasyonId), ...g.makinesiz])];
   const vardiyalar = await andakiVardiyalar(db, [...istasyonIdleri.map((id) => ({ tur: 'istasyon' as const, id })), ...kisiIdleri.map((id) => ({ tur: 'kisi' as const, id }))], g.simdi);
   const vardiyaDisi = (istasyonId: number): boolean => { const v = vardiyalar.get(takvimAnahtari({ tur: 'istasyon', id: istasyonId })); return v !== undefined && v.tanimli && !v.suruyor; };
+  const vardiyaBasi = (istasyonId: number): number => Date.parse(vardiyalar.get(takvimAnahtari({ tur: 'istasyon', id: istasyonId }))?.basladi ?? '1970-01-01T00:00:00Z');
 
   // Molada sayım girilmez: vardiyanın molası da planlı duruş gibi sayımsız süreye katılmaz.
   const molalari = (istasyonId: number) => (vardiyalar.get(takvimAnahtari({ tur: 'istasyon', id: istasyonId }))?.molalar ?? []).map((m) => ({ bas: Date.parse(m.baslangic), bit: Date.parse(m.bitis) }));
@@ -125,7 +126,7 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const projeler = await projeKodAdlari(db, [...projeleri.values()]);
   const projeAdiAcik = islemVarMi(kullanici, 'projeler.oku');
   // Vardiyası bitmiş istasyonda tabletin susması beklenir: iş ertesi güne açık kalır, gece bütün istasyonlar yazılmasın.
-  const sessizIstasyonlar = await terminaliSusanIstasyonlar(db, new Set(baslayan.flatMap((i) => (i.istasyonId === null || vardiyaDisi(i.istasyonId) ? [] : [i.istasyonId]))), g.simdi);
+  const sessizIstasyonlar = await terminaliSusanIstasyonlar(db, new Map(baslayan.flatMap((i) => (i.istasyonId === null || vardiyaDisi(i.istasyonId) ? [] : [[i.istasyonId, vardiyaBasi(i.istasyonId)]]))), g.simdi);
   return {
     durumlar,
     saha: {

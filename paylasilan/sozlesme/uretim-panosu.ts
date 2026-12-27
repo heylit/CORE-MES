@@ -41,7 +41,8 @@ export const panoIsi = z.object({
   makineler: z.array(kimlik), kisiler: z.array(kisi),
   durum: z.enum(TAKIP_ADIM_DURUMLARI), bekleme: z.string().nullable(), baslatilabilir: z.boolean(), acil: z.boolean(),
   termin: tarihSemasi.nullable(), baslar: zamanSemasi.nullable(), biter: zamanSemasi.nullable(), gecikecek: z.boolean().nullable(),
-  adet, biten: adet, hatali: adet,
+  // kalan: henüz sayılmamış adet; hurda ve hatalı parça da işlenmiştir (terminaldeki Kalan gibi).
+  adet, biten: adet, hatali: adet, kalan: adet,
   dikkat: z.enum(IS_DIKKATLERI).nullable(),
 });
 export type PanoIsi = z.output<typeof panoIsi>;

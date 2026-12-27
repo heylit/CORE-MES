@@ -19,8 +19,8 @@ const adim = (isEmriId: number, opNo: number, o: Partial<IsAdimlari['adimlar'][n
 const ADIMLAR: IsAdimlari = { an: AN, adimlar: [adim(9, 5, { durum: 'tamam', biten: 100 }), adim(11, 10, { durum: 'calisiyor', biten: 12 }), adim(15, 30, { fason: true, yer: null, adet: null, biten: 3 })] };
 const UCLAR = { 'GET /arkon/uretim-panosu/makineler/1': CIZELGE, 'GET /arkon/uretim-panosu/makineler/3': { ...CIZELGE, seritler: [], duruslar: [], planlar: [] }, 'GET /arkon/uretim-panosu/isler/11': ADIMLAR };
 
-const ac = async (c: UretimPanosuCevabi = ornekCevap(), uclar: Record<string, unknown> = UCLAR) => {
-  const istekler = sunucuKur(YONETICI, { uclar: { 'GET /arkon/uretim-panosu': c, ...uclar } });
+const ac = async (c: UretimPanosuCevabi = ornekCevap(), uclar: Record<string, unknown> = UCLAR, belgeler: NonNullable<Parameters<typeof sunucuKur>[1]>['belgeler'] = {}) => {
+  const istekler = sunucuKur(YONETICI, { belgeler, uclar: { 'GET /arkon/uretim-panosu': c, ...uclar } });
   arkonAc('/arkon/uretim');
   return { b: await screen.findByRole('region', { name: 'Canlı üretim' }, { timeout: 15000 }), istekler };
 };
@@ -46,7 +46,7 @@ describe('Canlı (5338)', () => {
     const c = ornekCevap();
     const { b } = await ac({ ...c, isler: c.isler.map((i) => (i.isEmriId === 11 ? { ...i, gecikecek: true } : i)) });
     const kart = within(b).getByRole('button', { name: /^ORN-M1.*Plan bitişi terminden sonra/ });
-    expect(within(kart).getByTitle('Plan bitişi terminden sonra')).toBeTruthy();
+    expect(within(kart).getByTitle('Plan bitişi terminden sonra').closest('[data-ton="stop"]')).not.toBeNull();
     fireEvent.click(kart);
     expect(await within(await screen.findByRole('dialog')).findByRole('img', { name: 'Plan bitişi terminden sonra' })).toBeTruthy();
     cleanup();
@@ -72,8 +72,17 @@ describe('Canlı (5338)', () => {
     expect(await within(b).findByText('Bu seçime uyan makine ya da kişi yok.')).toBeTruthy();
   }, 30000);
 
+  it('iş merkezi seçilince yalnız onun makineleri ve istasyonları kalır', async () => {
+    const tesis = { wcs: [{ id: 'W1', name: 'Freze' }, { id: 'W2', name: 'Montaj' }], mcs: [], sts: [{ id: 'ORN-S1', name: 'ORN Freze', wc: 'W1', t: 'cnc' }, { id: 'ORN-S3', name: 'ORN Montaj', wc: 'W2', t: 'cnc' }] };
+    const { b } = await ac(ornekCevap(), UCLAR, { kv: [{ kimlik: 'plant', surum: 1, govde: { v: tesis } }] });
+    fireEvent.click(within(await screen.findByRole('group', { name: 'İş merkezi' }, { timeout: 10000 })).getByRole('button', { name: 'Montaj' }));
+    await waitFor(() => expect(kartlar(b, 'Makineler')).toEqual(['ORN-S3']));
+  }, 30000);
+
   it('makine ayrıntısı: iş, bugünkü hedef, çizelge, duruş, adımlar, sıradakiler; listede olmayan planlı iş yazılmaz', async () => {
-    const { b } = await ac();
+    // Kalan sunucudan gelir: 12 sağlamın yanında 8 hatalı.
+    const c = ornekCevap();
+    const { b } = await ac({ ...c, isler: c.isler.map((i) => (i.isEmriId === 11 ? { ...i, hatali: 8, kalan: 80 } : i)) });
     fireEvent.click(within(b).getByRole('button', { name: /^ORN-M1/ }));
     const p = await screen.findByRole('dialog', { name: /ORN-M1/ });
     const gun = within(p).getByRole('region', { name: 'Bugünün çizelgesi' });
@@ -86,6 +95,7 @@ describe('Canlı (5338)', () => {
     expect(adimlar.querySelector('[aria-current]')?.textContent).toContain('ORN Adım 10');
     expect(p.textContent).toContain('Bugünkü hedef16 / 60Plandan 5 geride');
     expect(p.textContent).toContain('Son sayım 12 dk önce');
+    expect(p.textContent).toContain('80 parça kaldı');
     expect(within(within(p).getByRole('region', { name: 'Sıradaki işler' })).getAllByRole('listitem')).toHaveLength(2);
   }, 30000);
 

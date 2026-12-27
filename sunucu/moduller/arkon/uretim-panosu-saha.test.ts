@@ -211,6 +211,19 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       })).son, once(60));
     });
 
+    test('hurda kalan adetten düşer: 5 sağlam, 2 hurda sayılan işte kalan 7 eksiktir', async () => {
+      const y = await a.yerKur();
+      const e = await a.emirAc(y);
+      await a.baslat(e, y);
+      const isi = async () => (await a.panoAt(SIMDI)).isler.find((i) => i.isEmriId === e.isEmriId)!;
+      const ilk = await isi();
+      assert.equal(ilk.kalan, ilk.adet);
+      await a.sayimYaz(e, y, 'saglam', 5, once(20));
+      await a.sayimYaz(e, y, 'hurda', 2, once(10));
+      const s = await isi();
+      assert.deepEqual([s.biten, s.kalan], [5, ilk.adet - 7]);
+    });
+
     test('gece yarısı sayımı ve işin başlangıcını kesmez: 23.50 sayımı 00.30 okumasında, üç günden eski iş kendi başlangıcıyla gelir', async () => {
       const y = await a.yerKur();
       const e = await a.emirAc(y);
@@ -545,6 +558,17 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       await a.tx((db) => terminalHaberiYaz(db, a.yonetici, cihaz, gun(15 * 60)));
       const yazdi = async (dk: number) => (await a.panoAt(gun(dk))).saha!.sessizIstasyonlar.includes(y.istasyonId);
       assert.deepEqual([await yazdi(16 * 60), await yazdi(17 * 60 + 30)], [true, false]);
+    });
+
+    test('akşam kapanan tablet ertesi sabah vardiya başında hemen yazılmaz; 20 dakikada açılmazsa yazılır', async () => {
+      const m = await a.merkezKur();
+      await a.merkezVardiyasi(m, await a.vardiyaKur('08:00', '17:00'));
+      const y = await isli(a.yerKur(m));
+      const cihaz = await bagla(y);
+      const gun = (dk: number) => Date.parse(saat(dk));
+      await a.tx((db) => terminalHaberiYaz(db, a.yonetici, cihaz, gun(17 * 60 - 24 * 60)));
+      const yazdi = async (dk: number) => (await a.panoAt(gun(dk))).saha!.sessizIstasyonlar.includes(y.istasyonId);
+      assert.deepEqual([await yazdi(8 * 60 + 1), await yazdi(8 * 60 + 19), await yazdi(8 * 60 + 20)], [false, false, true]);
     });
 
     test('başka istasyona bağlanan tablet eski istasyonu susturmaz; başka iş merkezinin istasyonu gelmez', async () => {
