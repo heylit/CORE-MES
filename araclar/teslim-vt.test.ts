@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
-  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
+  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -64,6 +65,7 @@ test('sonuc (4237-1): kip ve süre başlıkta okunur; süre satırı dakikayla, 
   const s = { pg: 18, yamalar: [SHA], gecti: true, kip: 'hizli' as const, baslangic: '2026-12-05T10:00:00.000Z', bitis: '2026-12-05T10:12:30.000Z' };
   assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
   assert.equal(sureSatiri('/x/4300-1', s), '2026-12-05T10:12:30.000Z\t4300-1\t12.5\tgecti\thizli');
+  assert.match(sureSatiri('/x/4300-1', { ...s, yarimMs: 60 * 60_000 }) ?? '', /\t72\.5\t/, 'sürdürülen yarım denemenin süresi katılır (5393)');
   assert.equal(sureSatiri('/x/4300-1', { pg: 18, yamalar: [], gecti: false }), null);
 });
 
@@ -423,4 +425,13 @@ test('deneme ortamı şablon kurucusunu verir; dışarıdaki TMIV2_ değeri sız
   const o = denemeOrtami(5432, { TMIV2_TEST_SABLON_KULLANICI: 'yazarin', PATH: '/bin' });
   assert.equal(o['TMIV2_TEST_SABLON_KULLANICI'], 'tmiv2_test_kurucu');
   assert.equal(o['TMIV2_TEST_SABLON_PAROLA'], 'tmiv2-kurucu');
+});
+
+test('doluKapilar (5393): yalnız dinlenen kapı doludur; kapanınca boşalır', async () => {
+  const s = createServer();
+  await new Promise<void>((coz) => { s.listen(0, '127.0.0.1', coz); });
+  const kapi = (s.address() as AddressInfo).port;
+  assert.deepEqual(await doluKapilar([kapi]), [kapi]);
+  await new Promise((coz) => { s.close(coz); });
+  assert.deepEqual(await doluKapilar([kapi]), []);
 });
