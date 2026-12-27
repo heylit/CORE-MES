@@ -10,6 +10,7 @@ import type { z } from 'zod';
 import { KAPSAM_DISI_ILETISI } from '#paylasilan/hata.ts';
 import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { turkceSirala } from '#paylasilan/siralama.ts';
 import type {
   DuzeltmeSatiri, FazlaMesai, FazlaMesaiGirdisi, GunlukMesaiCevabi, OfisMesaisiCevabi, VardiyaGunleriGovdesi, KaynakTakvimi, KisiVardiyasiTopluGovdesi, MatrisKopyalaGovdesi, MatrisTopluGovdesi, TopluRetAyrintisi, TakvimAraligi, KaynakTuru, KisiVardiyasiGovdesi, MatrisGovdesi, PlanliDurus, PlanliDurusGirdisi, TakvimCevabi, TakvimGunuGovdesi,
@@ -810,6 +811,30 @@ export async function basladigiGunTakvimleri(db: Db, kaynaklar: readonly TakvimK
   const gunSayisi = gunFarki(aralik.baslangic, aralik.bitis);
   const hesaplar = await takvimleriHesapla(db, kaynaklar, aralik, Math.max(gunSayisi, 0));
   return new Map([...hesaplar].map(([k, h]) => [k, h === null ? null : new Map(h.basladigiGunler.map((g, i) => [tarihEkle(aralik.baslangic, i), g]))]));
+}
+
+// Üretim > Canlı (5338): kaynağın verilen andaki vardiyası, düzene göre; planlı duruş vardiyayı bölmez, mola vardiyanın içindedir.
+// tanimli false: vardiyası girilmemiş ya da iş merkezine bağlanamıyor; "vardiya sürmüyor" denemez. izinli: kişinin onaylı tam gün izni (nedeni
+// verilmez); süren vardiyanın başladığı güne, süren yoksa bugüne bakılır. İşten ayrılmış ya da pasif kişinin vardiyası sürmez.
+export interface AndakiVardiya { tanimli: boolean; suruyor: boolean; molada: boolean; izinli: boolean }
+export async function andakiVardiyalar(db: Db, kaynaklar: readonly TakvimKaynagi[], simdi: number): Promise<Map<string, AndakiVardiya>> {
+  // Gece yarısını aşan vardiya dünün düzenindedir.
+  const bugun = tesisGunu(simdi);
+  const gunler = [tarihEkle(bugun, -1), bugun];
+  const hesaplar = await takvimleriHesapla(db, kaynaklar, { baslangic: gunler[0]!, bitis: bugun }, gunler.length, true);
+  const izinler = await izinGunleri(db, kaynaklar, gunler[0]!, gunler.length);
+  const sonGunler = await sonCalismaGunleri(db, [...new Set(kaynaklar.filter((k) => k.tur === 'kisi').map((k) => k.id))]);
+  const icinde = (l: readonly TakvimAraligi[]): boolean => l.some((a) => Date.parse(a.baslangic) <= simdi && simdi < Date.parse(a.bitis));
+  return new Map(kaynaklar.map((k) => {
+    const h = hesaplar.get(takvimAnahtari(k)) ?? null;
+    const sira = h === null ? -1 : h.basladigiGunler.findIndex((g) => icinde(g.araliklar) || icinde(g.molalar));
+    const gun = gunler[sira] ?? bugun;
+    const suruyor = sira >= 0 && !(k.tur === 'kisi' && ayrildiMi(sonGunler.get(k.id) ?? null, gun));
+    return [takvimAnahtari(k), {
+      tanimli: h?.takvim.vardiyaTanimli === true, suruyor, molada: suruyor && !icinde(h!.basladigiGunler[sira]!.araliklar),
+      izinli: k.tur === 'kisi' && izinler.get(k.id)?.get(gun) === 1,
+    }];
+  }));
 }
 
 // Günlük mesai: vardiya personeli (istasyona atanmış kişiler) ve her birinin o gün başlayan vardiyaları tek okumada. İki gün okunur:
