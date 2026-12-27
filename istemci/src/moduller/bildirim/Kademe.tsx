@@ -11,6 +11,7 @@ import { KADEME_ADLARI, KADEME_GUN_EN_COK, KADEME_KAYNAKLARI, varsayilandanFarkl
 import {
   AcKapa, Dugme, DurumKutusu, Girdi, IsaretKutusu, KademeRozeti, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
@@ -109,13 +110,16 @@ export function KademeliUyari() {
 const BIRIM_SECENEKLERI = [{ deger: 'gun', baslik: 'İş günü' }, { deger: 'saat', baslik: 'Saat (iş günlerinde)' }];
 const sayiYaz = (deger: string): number | null => (deger.trim() === '' ? null : Number(deger));
 
-export function KademeAyarPenceresi({ satir, roller, kapat }: { satir: KademeAyarSatiri; roller: KademeAyarlariCevabi['roller']; kapat: () => void }) {
+const ayarAlanlari = (s: KademeAyarSatiri): Omit<KademeAyarDegistirGovdesi, 'surum'> => ({
+  acik: s.acik, k2Gun: s.k2Gun, k3Gun: s.k3Gun, k4Gun: s.k4Gun, k5Gun: s.k5Gun, k3Birim: s.k3Birim, epostaKademe: s.epostaKademe,
+  serit: s.serit, kapatilamaz: s.kapatilamaz, yoneticiRolId: s.yoneticiRolId,
+});
+
+export function KademeAyarPenceresi({ satir: canli, roller, kapat }: { satir: KademeAyarSatiri; roller: KademeAyarlariCevabi['roller']; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const [g, gYaz] = useState<Omit<KademeAyarDegistirGovdesi, 'surum'>>({
-    acik: satir.acik, k2Gun: satir.k2Gun, k3Gun: satir.k3Gun, k4Gun: satir.k4Gun, k5Gun: satir.k5Gun, k3Birim: satir.k3Birim, epostaKademe: satir.epostaKademe,
-    serit: satir.serit, kapatilamaz: satir.kapatilamaz, yoneticiRolId: satir.yoneticiRolId,
-  });
+  const { kayit: satir, yeni, al } = useAcilisKaydi(canli);
+  const [g, gYaz] = useState(() => ayarAlanlari(satir));
   const [hata, hataYaz] = useState<string | null>(null);
   const yaz = useMutation({
     mutationFn: () => api.post<KademeAyarlariCevabi>(`/bildirim-kademe/kaynaklar/${satir.kaynak}/ayarla`, { ...g, surum: satir.surum } satisfies KademeAyarDegistirGovdesi),
@@ -185,6 +189,7 @@ export function KademeAyarPenceresi({ satir, roller, kapat }: { satir: KademeAya
         />
         <IsaretKutusu etiket="Gecikince kişinin ekranında kırmızı şerit çıksın" checked={g.serit} onChange={(o) => degistir({ serit: o.target.checked })} />
         {hata && <p className="tc-bildirim-hata" role="alert">{hata}</p>}
+        {hata && yeni && <Dugme simge="rotate" onClick={() => { al(yeni); gYaz(ayarAlanlari(yeni)); hataYaz(null); }}>Kaydı yenile</Dugme>}
         {satir.degisti && <p className="tc-bildirim-not">Son değişiklik: {satir.degistiren ?? 'bilinmiyor'}, {new Date(satir.degisti).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</p>}
       </div>
     </Pencere>
