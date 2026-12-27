@@ -7,3 +7,10 @@
 .tc-kayit-izi-zaman { flex: none; color: var(--muted); }
 /* Kartta yer var, imleç yok: ad kesilmez, alt satıra iner. */
 [data-kip="kart"] .tc-kayit-izi-ad { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+/* Onaylayan: ad kesilmez, uzunsa alt satıra iner; zaman altındadır. */
+.tc-kayit-izi:has(> .tc-kayit-izi-tam) { font-size: var(--yazi-xs); }
+.tc-kayit-izi-tam { max-width: 18ch; white-space: normal; overflow-wrap: anywhere; }
+.tc-kayit-izi-dugme { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.tc-kayit-izi-dugme .tc-kayit-izi-tam { text-decoration: underline dotted; text-underline-offset: 3px; }
+.tc-kayit-izi-onaylar { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--b-1); }
+@media (max-width: 1279px) { .tc-kayit-izi-dugme { min-block-size: var(--dokunma); justify-content: center; } }

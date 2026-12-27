@@ -33,7 +33,7 @@ export { TabloYanCubuk } from './TabloYanCubuk.tsx';
 export { kisaParca, type KisaKayit, type KisaParca, type KisaTarif } from './KisaKayit.tsx';
 export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrubu, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
 export { useSayfaliCsv } from './sayfali-csv.ts';
-export { KAYIT_IZI_BASLIGI, KayitIziHucresi, kayitIziSutunu } from './kayit-izi.tsx';
+export { KAYIT_IZI_BASLIGI, KayitIziHucresi, kayitIziSutunu, OnaylayanHucresi, onaylayanSutunu } from './kayit-izi.tsx';
 export { suzgecSecenekleri, sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { ExcelYapistirPenceresi, useHucreDuzeni, type HucreDuzeni, type HucreEki, type SatirHatalari } from './DuzenlenirTablo.tsx';
 export { basliktanSutun, belirsizSayi, degisenHucreler, hucreMetni, sayiCoz, secenekEsle, sonrakiKonum, tsvCoz, yapistirmaEsle, type DuzenSecenegi, type DuzenSutunu, type DuzenTuru, type GecisYonu, type HucreKonumu, type YapistirmaEslemesi } from './duzenlenir-tablo.ts';

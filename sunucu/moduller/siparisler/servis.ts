@@ -5,6 +5,7 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { type KarsilamaYolu, SIPARIS_OZETI_AY, YAKLASAN_TERMIN_GUN, logodanSiparisGovdesi, siparisEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { type BirlesikSiparisCevabi, type BirlesikSiparisSuzgeci, type LogoBekleyenBelge, type LogoEksigi, SIPARIS_KUMELERI, type SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
@@ -20,7 +21,7 @@ import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, revizyonBilgileri, satisBirimleri, type RevizyonBilgisi } from '../malzemeler/disari.ts';
 import { beklenenTahsilatKaldir, beklenenTahsilatYaz } from '../finans/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kayitIzleri, kayitOnaylari, kisiAdlari, kisiAdSirasi } from '../kisiler/disari.ts';
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
   bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi, bagliSevkReddi,
@@ -72,6 +73,13 @@ async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
     arsiv: s.arsiv_an === null ? null : { an: s.arsiv_an, kisi: s.arsivleyen_id === null ? null : (arsivleyenler.get(s.arsivleyen_id) ?? null) },
     proje: s.proje_id === null || s.proje_id === undefined ? null : projeOzeti(projeler.get(s.proje_id)),
   }));
+}
+
+// Listenin "Açan / düzenleyen" ve "Onaylayan" sütunları. Onay geri alınınca satırdaki onaylayan silinir; kapanan ve iptal edilen siparişte kalır.
+async function kisiBilgileri(db: Db, satirlar: readonly BaslikSatiri[]): Promise<{ iz: KayitIzi; onaylar: KayitOnayi[] }[]> {
+  const izler = await kayitIzleri(db, satirlar.map((s) => ({ acanId: s.olusturan_id, acilis: s.olusturma, duzenleyenId: s.guncelleyen_id, duzenleme: s.guncelleme })));
+  const onaylar = await kayitOnaylari(db, satirlar.map((s) => (s.onaylayan_id === null ? [] : [{ kisiId: s.onaylayan_id, zaman: s.onay_zamani }])));
+  return satirlar.map((_s, i) => ({ iz: izler[i]!, onaylar: onaylar[i]! }));
 }
 
 async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSatiri[]> {
@@ -126,9 +134,10 @@ export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci, kulla
   };
   const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
   const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'siparis') : [];
+  const kisiSirasi = sorgu.sirala === 'onaylayan' ? await kisiAdSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.siparisSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kullanici }, dilim)),
+    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kisiSirasi, kullanici }, dilim)),
   });
 }
 
@@ -195,12 +204,15 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
   const secilen = kaynak(sorgu.kume ?? null);
   const firmalar = sorgu.sirala === 'firma' ? await firmaAdlari(db, await firmaAdSirasi(db)) : new Map<number, string>();
   const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'siparis') : [];
+  const kisiSirasi = sorgu.sirala === 'onaylayan' ? await kisiAdSirasi(db) : [];
   const liste = await sayfaliListe(sorgu, {
     say: () => sorgular.birlesikSay(db, secilen),
-    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, { firmalar, projeSirasi, kullanici }, dilim),
+    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, { firmalar, projeSirasi, kisiSirasi, kullanici }, dilim),
   });
   const idler = liste.satirlar.filter((a) => a > 0);
-  const siparisler = new Map((await kalemleriyle(db, await cevir(db, await sorgular.siparislerKimlikle(db, idler)))).map((s) => [s.id, s]));
+  const ham = await sorgular.siparislerKimlikle(db, idler);
+  const kisiler = await kisiBilgileri(db, ham);
+  const siparisler = new Map((await kalemleriyle(db, await cevir(db, ham))).map((s, i) => [s.id, { ...s, ...kisiler[i]! }]));
   const logodan = await sorgular.logodanAlinanlar(db, idler);
   const acilan = await sorgular.logodanAcilanlar(db, 'siparis', idler);
   const bekleyen = new Map(sekmede.map((b) => [b.logoKayitNo, b]));
@@ -226,8 +238,9 @@ export async function siparisAyrintisi(db: Db, id: number): Promise<SiparisAyrin
   if (satir === null) throw bulunamadi(SIPARIS_YOK);
   const [siparis] = await cevir(db, [satir]);
   if (siparis === undefined) throw new Error('Sipariş çevrilemedi');
+  const onaylayan = satir.onaylayan_id === null ? null : (await kisiAdlari(db, [satir.onaylayan_id])).get(satir.onaylayan_id) ?? null;
   return {
-    ...siparis, satirlar: await kalemleriCevir(db, await sorgular.kalemler(db, id)), logodanAlindi: (await sorgular.logodanAcilanlar(db, 'siparis', [id])).has(id),
+    ...siparis, onaylayan, satirlar: await kalemleriCevir(db, await sorgular.kalemler(db, id)), logodanAlindi: (await sorgular.logodanAcilanlar(db, 'siparis', [id])).has(id),
   };
 }
 
