@@ -44,3 +44,6 @@ export async function aracUygunluklari(db: Db, idler: number[], gun: string, bug
 export async function aracSecenekleri(db: Db): Promise<{ id: number; plaka: string; markaModel: string | null; pasif: boolean }[]> {
   return (await sorgular.araclariGetir(db, null)).map((a) => ({ id: a.id, plaka: a.plaka, markaModel: a.marka_model, pasif: a.durum === 'pasif' }));
 }
+
+// 5276: aracın sevkiyattaki onaylı günleri görev onaylanırken uyarılır; sevkiyat ters bağla gelir (sunucu/kablolama/idari-isler.ts).
+export { sevkiyatGunuCozucusuKaydet } from './servis.ts';

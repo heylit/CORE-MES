@@ -27,7 +27,8 @@ const TARIH = '2026-10-08';
 // Uç başına istenen işlem; ON-PAKET 3. bölümdeki tablo bununla aynıdır.
 const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/noktalar': 'sevkiyat.oku',
-  'GET /sevkiyat/firmalar': 'sevkiyat.tanim-yaz',
+  // Noktayı tanımlayan ve yeni iş açan arar (5276); yalnız okuyan aramaz.
+  'GET /sevkiyat/firmalar': { biri: ['sevkiyat.tanim-yaz', 'sevkiyat.is-yaz'] },
   'GET /sevkiyat/noktalar/konum-onerisi': 'sevkiyat.tanim-yaz',
   'GET /sevkiyat/ozet': 'sevkiyat.oku',
   'POST /sevkiyat/noktalar/ekle': 'sevkiyat.tanim-yaz',
@@ -267,6 +268,17 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
       assert.equal(await isDurumu(), durum, komut);
       surum = c.json().surum;
     }
+  });
+
+  test('5276: iş açan, firma aramasında nokta tanımlayanla aynı cevabı alır; alanlar kimlik ve adrestir, finans ve iletişim bilgisi yoktur', async () => {
+    const olusturan = (await ortam.vt.tek<{ id: number }>("INSERT INTO kisi (ad) VALUES ('ORN Firma Açan') RETURNING id"))!.id;
+    const firma = (ad: string, aktif: boolean) => ortam.vt.sorgu("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, aktif, telefon, e_posta) VALUES ($1, 'musteri', $2, $3, '0000', 'orn@ornek.invalid')", [ad, olusturan, aktif]);
+    await firma('ORN Aranan Firma', true); await firma('ORN Aranan Pasif', false);
+    const ara = async (ad: string, islem: string) => { const c = await iste(hedef, 'GET', '/sevkiyat/firmalar?metin=ORN%20Aranan', await rolluKisi(ad, ['sevkiyat.oku', islem])); assert.equal(c.statusCode, 200, c.body); return c.json().firmalar as Record<string, unknown>[]; };
+    const planlama = await ara('firma_is', 'sevkiyat.is-yaz');
+    assert.deepEqual(planlama.map((f) => f.ad), ['ORN Aranan Firma']);
+    assert.deepEqual(Object.keys(planlama[0]!).sort(), ['ad', 'adres', 'fason', 'id', 'il', 'ilce', 'kod', 'konumlar', 'noktaId', 'tur']);
+    assert.deepEqual(planlama, await ara('firma_tanim', 'sevkiyat.tanim-yaz'));
   });
 
   test('5104 D6: İdari İşler araç listesi yalnız araç tanımlayabilene gelir; İdari İşler yetkisi gerekmez', async () => {

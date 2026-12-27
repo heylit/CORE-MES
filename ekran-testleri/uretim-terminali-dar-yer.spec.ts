@@ -33,6 +33,40 @@ for (const [en, boy, buyuk] of [[568, 320, false], [844, 390, true]] as const) t
   for (const x of [sayac, page.locator('.tc-ie-geri')]) await expect(x).toBeInViewport({ ratio: 1 });
 });
 
+const UZUN = { no: 'ORN.P.UZUNKOD.00097-MM-ORN-00005-26-12-013', part: 'ORN dişli muhafaza kapağı uzun ad', priority: 'urgent' };
+for (const buyuk of [false, true]) test(`uzun iş numarası sonuna kadar okunur${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac }) => {
+  if (buyuk) await yazi130(page);
+  await sahteTerminal(page, UZUN);
+  await ac('/uretim-terminali');
+  const no = page.locator('.tc-ie-kimlik > h2');
+  await expect(no).toHaveText(UZUN.no);
+  // Kart taşanı gizler: yazının kendisi kartın iç genişliğinde kalmalı.
+  expect(await no.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const k = e.closest('.tc-ie-is')!; return k.getBoundingClientRect().right - parseFloat(getComputedStyle(k).paddingRight) - r.getBoundingClientRect().right; })).toBeGreaterThanOrEqual(-0.5);
+});
+
+// Numara uzun, ölçü yatık: iş adına dokunan bilgiyi, operasyona dokunan rotayı açar.
+for (const [en, boy, buyuk] of [[568, 320, false], [740, 360, false], [844, 390, true]] as const) test(`yatık telefon ${String(en)}x${String(boy)}${buyuk ? ' (%130 yazı)' : ''}: iş adı ile operasyon üst üste binmez, operasyon okunur`, async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'ölçü testin içinde verilir');
+  await page.setViewportSize({ width: en, height: boy });
+  if (buyuk) await yazi130(page);
+  await sahteTerminal(page, UZUN);
+  await ac('/uretim-terminali');
+  await page.locator('.tc-ie-bant').waitFor();
+  const [ad, op] = await Promise.all(['.tc-ie-ad', '.tc-ie-kimlik > button'].map(async (s) => (await page.locator(s).boundingBox())!));
+  expect(Math.min(ad!.height, op!.height)).toBeGreaterThanOrEqual(DOKUNMA);
+  expect(ad!.x + ad!.width).toBeLessThanOrEqual(op!.x);
+  // Ne numara ne operasyon ne "Acil" kesilir; yazılar birbirinin üstüne düşmez.
+  const acil = (await page.locator('.tc-ie-acil').boundingBox())!;
+  expect(acil.x + acil.width).toBeLessThanOrEqual(ad!.x + ad!.width + 1);
+  for (const e of [page.locator('.tc-ie-kimlik > h2'), page.locator('.tc-ie-kimlik > button')]) expect(await e.evaluate((x) => [getComputedStyle(x).textOverflow === 'ellipsis' && x.scrollWidth > x.clientWidth, x.getBoundingClientRect().right > x.closest('.tc-ie-is')!.getBoundingClientRect().right])).toEqual([false, false]);
+  const yazi = await page.locator('.tc-ie-ad > b, .tc-ie-kimlik > button, .tc-ie-kimlik > h2').evaluateAll((l) => l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); const k = r.getBoundingClientRect(); return { ust: k.top, alt: Math.min(k.bottom, e.getBoundingClientRect().bottom) }; }));
+  expect(Math.max(yazi[0]!.alt, yazi[2]!.alt)).toBeLessThanOrEqual(yazi[1]!.ust + 1);
+  await expect(page.locator('.tc-ie-sayi').first()).toBeInViewport({ ratio: 1 });
+  const alt = { x: ad!.x + ad!.width - 4, y: ad!.y + ad!.height - 4 };
+  await page.mouse.click(alt.x, alt.y);
+  await expect(page.getByRole('dialog', { name: 'İş ayrıntısı' })).toBeVisible();
+});
+
 for (const buyuk of [false, true]) test(`durdurunca "Geri al" kesilmeden okunur${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac }) => {
   if (buyuk) await yazi130(page);
   await sahteTerminal(page);

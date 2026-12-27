@@ -9,7 +9,7 @@ import type { GosterimTanimi } from '../../../istemci/src/ortak/gosterim/tipler.
 import { gosterimler } from '../../../istemci/src/moduller/arkon/izle.ts';
 import { emirAc, firmaAc, kartAc, hammaddeGir, parcaKur, planlamaKaydiAc, terminaldeEmir, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG, type Kurulum } from './hazirlik.ts';
 import { istemciAc } from './istemci.ts';
-import { kararKur, kayitGovdesi, onayEkle, siparisEkle, talepBul, talepOku, teklifKur } from '../senaryolar/tedarik.ts';
+import { kararKur, kayitGovdesi, onayEkle, siparisKomutu, talepBul, talepOku, teklifKur } from '../senaryolar/tedarik.ts';
 import { alan, liste } from '../senaryolar/uretim.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { gosterimiYap } from '../../gosterim-ortak.ts';
@@ -66,7 +66,7 @@ async function siparisVer({ i, r, bugun }: Kurulum, malzemeNo: number, miktar: n
   t = talepOku(await i.yaz('ornek.satinalma', `${yol}/kaydet`, kayitGovdesi(t, { durum: 'degerlendirme', teklifler: [teklif] })));
   t = talepOku(await i.yaz('ornek.satinalma', `${yol}/kaydet`, kayitGovdesi(t, { durum: 'onayda', karar: kararKur(String(teklif['id']), acilis.kullanici.id, bugun) })));
   t = talepOku(await i.yaz('ornek.mudur', `${yol}/kaydet`, onayEkle(t, 'onay', '')));
-  await i.yaz('ornek.satinalma', `${yol}/kaydet`, siparisEkle(t, r.kod('siparis'), bugun));
+  await i.yaz('ornek.satinalma', `${yol}/siparis-ver`, siparisKomutu(t, r.kod('siparis'), bugun));
 }
 
 test.describe('mal kabul', () => {

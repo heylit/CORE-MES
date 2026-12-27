@@ -538,6 +538,22 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, id: number, suru
   return g;
 }
 
+// Sevkiyat üst katmandadır; bağı sunucu/kablolama/idari-isler.ts kurar, bağ yoksa uyarı çıkmaz.
+export type SevkiyatGunuCozucusu = (db: Db, aracId: number, baslangic: string, bitis: string) => Promise<string[]>;
+let sevkiyatGunuCozucu: SevkiyatGunuCozucusu | null = null;
+// Öncekini döner: test bağı söküp geri takabilsin.
+export function sevkiyatGunuCozucusuKaydet(c: SevkiyatGunuCozucusu | null): SevkiyatGunuCozucusu | null {
+  const onceki = sevkiyatGunuCozucu;
+  sevkiyatGunuCozucu = c;
+  return onceki;
+}
+// Uyarı onay komutunda hesaplanmaz: orada düşen sorgu onayı da geri alırdı.
+export async function gorevSevkiyatGunleri(db: Db, id: number, aracId: number): Promise<string[]> {
+  const g = await sorgular.gorevGetir(db, id);
+  if (g === null) throw bulunamadi(GOREV_YOK);
+  return sevkiyatGunuCozucu === null ? [] : sevkiyatGunuCozucu(db, aracId, g.tarih, g.donus_tarihi);
+}
+
 export async function gorevReddet(db: Db, kullanici: Kullanici, id: number, surum: number, neden: string): Promise<AracGorevi> {
   await gorevKilitle(db, id, 'reddet');
   await gorevSurumlu(db, id, () => sorgular.gorevKapanisYaz(db, id, surum, 'reddedildi', kullanici.id, neden));

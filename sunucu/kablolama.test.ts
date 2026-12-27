@@ -11,6 +11,8 @@ import { emirIptalBildir } from './moduller/uretim-emirleri/emir-olaylari.ts';
 import { kapanisCozucusuKaydet } from './moduller/uretim-emirleri/kapanis.ts';
 import { logodaCariAra } from './moduller/musteri-tedarikci/servis.ts';
 import { alternatifCozuculeriBagli } from './moduller/uretim-emirleri/disari.ts';
+import { sevkiyatGunuCozucusuKaydet } from './moduller/idari-isler/disari.ts';
+import { idariAracinSevkiyatGunleri } from './moduller/sevkiyat/disari.ts';
 
 // Dinleyicinin koştuğu, gönderdiği sorgulardan anlaşılır: sahte bağlantı her sorguyu sayar, boş sonuç döner.
 function sayanDb(): { db: Db; sayi: () => number } {
@@ -140,4 +142,11 @@ test('bir bağ eksikse kablola hata atar ve hiçbir bağı kurmaz', () => {
   assert.match(kos.stdout, /^HATA=Modüller arası bağ eksik: eksik bağ$/m);
   assert.match(kos.stdout, /^KURULAN=0$/m);
   assert.throws(() => kablola([bag('eksik bağ', undefined, () => undefined)]), /bağ eksik: eksik bağ/);
+});
+
+test('kablola: araç görevi uyarısı aracın sevkiyattaki onaylı günlerini sevkiyattan okur (5276)', () => {
+  kablola();
+  const bagli = sevkiyatGunuCozucusuKaydet(null);
+  sevkiyatGunuCozucusuKaydet(bagli);
+  assert.equal(bagli, idariAracinSevkiyatGunleri);
 });

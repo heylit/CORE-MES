@@ -5,11 +5,12 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { Arac, AracCevabi, AracGorevi, AracGoreviCevabi, AracGorevleriCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
+import type { Arac, AracCevabi, AracGorevi, AracGoreviCevabi, AracGorevleriCevabi, GorevSevkiyatCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { sevkiyatGunuCozucusuKaydet } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -127,6 +128,33 @@ describe('idari-isler araç görevi (gerçek PostgreSQL, gerçek giriş)', () =>
     const son = await aracOku(arac.id);
     assert.equal(son?.durum, 'musait');
     assert.equal(son?.km, 5130);
+  });
+
+  test('5276: aracın sevkiyattaki onaylı günleri görevin tarihleriyle sorulur, yalnız gün döner ve filo-yaz ister', async (t) => {
+    const arac = await aracEkle();
+    const g = await ac({ tarih: gunSonra(2), donusTarihi: gunSonra(4) });
+    const yol = `/idari-isler/arac-gorevleri/${g.id}/sevkiyat-gunleri?aracId=${arac.id}`;
+    const onceki = sevkiyatGunuCozucusuKaydet(null);
+    t.after(() => { sevkiyatGunuCozucusuKaydet(onceki); });
+    // Bağ yokken uyarı çıkmaz, hata da olmaz.
+    assert.deepEqual((await oku(idari.cerez, yol)).json<GorevSevkiyatCevabi>(), { gunler: [] });
+    const sorulan: unknown[] = [];
+    sevkiyatGunuCozucusuKaydet((_db, ...soru) => { sorulan.push(soru); return Promise.resolve([gunSonra(3)]); });
+    const c = await oku(idari.cerez, yol);
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(c.json<GorevSevkiyatCevabi>(), { gunler: [gunSonra(3)] });
+    assert.deepEqual(sorulan, [[arac.id, gunSonra(2), gunSonra(4)]]);
+    assert.equal((await oku(okuyan.cerez, yol)).statusCode, 403);
+    assert.equal((await oku(calisan.cerez, yol)).statusCode, 403);
+    assert.equal((await oku(idari.cerez, `/idari-isler/arac-gorevleri/2147483006/sevkiyat-gunleri?aracId=${arac.id}`)).statusCode, 404);
+    assert.equal((await oku(idari.cerez, `/idari-isler/arac-gorevleri/${g.id}/sevkiyat-gunleri`)).statusCode, 400);
+    assert.equal(sorulan.length, 1);
+    // Onay uyarıyı sormaz: sorgu düşse de araç verilir.
+    sevkiyatGunuCozucusuKaydet(() => Promise.reject(new Error('Deneme: sevkiyat okunamadı')));
+    assert.equal((await oku(idari.cerez, yol)).statusCode, 500);
+    const onay = await komut(idari.cerez, g, 'onayla', { aracId: arac.id });
+    assert.equal(onay.statusCode, 200, onay.body);
+    assert.equal(onay.json<AracGoreviCevabi>().gorev.durum, 'onaylandi');
   });
 
   test('5046: araç talebinin onayı ve nedenli reddi isteyene düşer; kendi talebini onaylayan ve 409 alan istek haber bırakmaz', async () => {

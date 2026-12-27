@@ -104,6 +104,17 @@ test('K15: pasifleşen noktanın adresi yeniden işaretlenir; firması olan iş 
   await assert.rejects(tx(async (db) => yerIsaretle(db, (await elleKalemAc(db, hepsi, govde({ firmaId: noktasizFirma })))[0]!, ADRESLI)), /kayıtlı firmadır/);
 });
 
+test('5276 E3: aramadan sonra pasif yapılan firmaya iş açılmaz; neden firma alanına yazılır, firma yeniden açılınca kabul edilir', async () => {
+  const aktiflik = (x: boolean) => ortam.sahip.sorgu('UPDATE musteri_tedarikci_firma SET aktif = $2 WHERE id = $1', [firma, x]);
+  const once = await sayi('sevkiyat_bekleyen');
+  await aktiflik(false);
+  await assert.rejects(ac({ firmaId: firma }), (h: { mesaj?: string; message: string; alan?: string }) => /artık pasif; başka firma seçin/.test(h.message) && h.alan === 'firmaId');
+  await assert.rejects(ac({ firmaId: 987654 }), /Firma bulunamadı/);
+  assert.equal(await sayi('sevkiyat_bekleyen'), once);
+  await aktiflik(true);
+  assert.ok(await ac({ firmaId: firma }));
+});
+
 test('K14: ağırlık yeri belli işte işin yüküne, belli değilse açıklamaya yazılır; eski türlerde iş açılmaz', async () => {
   const yerli = await tablo(await ac({ tur: 'malzeme', yon: 'gelis', firmaId: firma, kilogram: 40.5 })), yersiz = await tablo(await ac({ tur: 'malzeme', yon: 'gelis', yerMetni: 'ORN Kilolu', kilogram: 40.5 }));
   assert.deepEqual([Number(yerli.kilogram), yerli.aciklama, yerli.is === null], [40.5, 'ORN iş', false]);

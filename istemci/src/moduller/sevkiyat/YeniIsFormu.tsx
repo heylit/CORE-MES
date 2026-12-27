@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import type { ElleKalemGovdesi, FirmaSecenegi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { CokSatir, Dugme, FiltreCipleri, FormHucre, FormIzgara, Girdi, IsaretKutusu, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { malsizMi, YON_ADLARI } from './isler.ts';
 import { useFirmaArama, useKalemKomutu } from './veri.ts';
 
@@ -35,7 +35,7 @@ export function yeniIsGovdesi(t: Taslak): ElleKalemGovdesi {
 }
 const donusAcilir = (t: Pick<Taslak, 'tur' | 'yon'>): boolean => t.yon === 'gidis' && TURLER.find((x) => x.deger === t.tur)?.donus === true;
 
-function FirmaAra({ etiket, secili, sec }: { etiket: string; secili: FirmaSecenegi | null; sec: (f: FirmaSecenegi | null) => void }) {
+function FirmaAra({ etiket, secili, hata, sec }: { etiket: string; secili: FirmaSecenegi | null; hata: string | undefined; sec: (f: FirmaSecenegi | null) => void }) {
   const [metin, setMetin] = useState(''), [sorgu, setSorgu] = useState('');
   useEffect(() => { const h = setTimeout(() => setSorgu(metin), 250); return () => clearTimeout(h); }, [metin]);
   const arama = useFirmaArama(sorgu, secili === null && sorgu.trim() !== '');
@@ -43,7 +43,7 @@ function FirmaAra({ etiket, secili, sec }: { etiket: string; secili: FirmaSecene
   if (secili) {
     return (
       <div className="tc-sevkiyat-arama">
-        <Girdi etiket={etiket} required readOnly value={secili.ad} />
+        <Girdi etiket={etiket} required readOnly value={secili.ad} hata={hata} />
         <Dugme onClick={() => sec(null)}>Firmayı değiştir</Dugme>
       </div>
     );
@@ -57,7 +57,7 @@ function FirmaAra({ etiket, secili, sec }: { etiket: string; secili: FirmaSecene
       {firmalar.length > 0 && (
         <ul id={liste} className="tc-sevkiyat-arama-sonuclari" aria-label="Firmalar">
           {firmalar.map((f) => (
-            <li key={f.id}><button type="button" onClick={() => { sec(f); setMetin(''); }}><b>{f.ad}</b><em>{[f.kod, f.il].filter(Boolean).join(' · ')}</em></button></li>
+            <li key={f.id}><button type="button" onClick={() => { sec(f); setMetin(''); }}><b>{f.ad}</b><em>{[f.kod, f.il, f.noktaId === null ? 'yeri kayıtlı değil' : null].filter(Boolean).join(' · ')}</em></button></li>
           ))}
         </ul>
       )}
@@ -65,11 +65,11 @@ function FirmaAra({ etiket, secili, sec }: { etiket: string; secili: FirmaSecene
   );
 }
 
-export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
-  bugun: string; firmaArar: boolean; aracSecer: boolean; kapat: () => void; acildi: (kalemIdleri: number[]) => void;
+export function YeniIsFormu({ bugun, yerIsaretler, aracSecer, kapat, acildi }: {
+  bugun: string; yerIsaretler: boolean; aracSecer: boolean; kapat: () => void; acildi: (kalemIdleri: number[]) => void;
 }) {
   const [t, setT] = useState<Taslak>({
-    tur: 'malzeme', yon: 'gelis', firma: null, adresli: !firmaArar, adres: '', ne: '', olcu: '', miktar: '', kilogram: '', istenenTarih: bugun, ilgili: '', not: '', donuslu: false, donusTarihi: '',
+    tur: 'malzeme', yon: 'gelis', firma: null, adresli: false, adres: '', ne: '', olcu: '', miktar: '', kilogram: '', istenenTarih: bugun, ilgili: '', not: '', donuslu: false, donusTarihi: '',
   });
   const komut = useKalemKomutu();
   const { bildir } = useBildirim();
@@ -98,8 +98,10 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
     gonder((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'devam');
   };
   const kayitVar = kaydedilenler.length > 0;
-  // Adresin yerini nokta tanımlayabilen (firma arayan) işaretler; ötekinde kayıttan sonra açılacak adım yoktur.
-  const sonraki = !aracSecer || (t.adresli && !firmaArar) ? null : t.adresli ? 'yer' : 'arac';
+  // Adresin yerini nokta tanımlayabilen işaretler, firmanın yeri Noktalar sayfasında tanımlanır; ötekinde kayıttan sonra açılacak adım yoktur.
+  const sonraki = !aracSecer ? null : t.adresli ? (yerIsaretler ? 'yer' : null) : t.firma?.noktaId === null ? null : 'arac';
+  // Aramadan sonra pasif olan firma alanında yazar; yazılanlar kalır, yalnız firma değişir.
+  const firmaHatasi = komut.error instanceof ApiHatasi && komut.error.govde.alan === 'firmaId' ? komut.error.govde.mesaj : undefined;
   return (
     <Pencere acik kapat={() => { if (kayitVar) acildi([]); else kapat(); }} tur="yan" baslik="Yeni iş"
       alt={<>
@@ -113,8 +115,8 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
         {TURLER.find((x) => x.deger === t.tur)?.yon === undefined && <Secim etiket="Yön" secenekler={YONLER} value={t.yon} onChange={(e) => alan('yon')(e.target.value as KalemYonu)} />}
         {t.adresli
           ? <Girdi etiket={`${nereye}: yer ya da adres`} required maxLength={120} value={t.adres} ipucu="Kaydettikten sonra haritada yeri işaretlenir; daha önce işaretlenmiş adres yeniden sorulmaz." onChange={(e) => alan('adres')(e.target.value)} />
-          : <FirmaAra etiket={`${nereye}: firma`} secili={t.firma} sec={alan('firma')} />}
-        {firmaArar && <div><Dugme simge={t.adresli ? 'search' : 'pin'} onClick={() => alan('adresli')(!t.adresli)}>{t.adresli ? 'Kayıtlı firma seçeceğim' : 'Kayıtlı değil, adres yazacağım'}</Dugme></div>}
+          : <FirmaAra etiket={`${nereye}: firma`} secili={t.firma} hata={firmaHatasi} sec={(f) => { komut.reset(); alan('firma')(f); }} />}
+        <div><Dugme simge={t.adresli ? 'search' : 'pin'} onClick={() => alan('adresli')(!t.adresli)}>{t.adresli ? 'Kayıtlı firma seçeceğim' : 'Kayıtlı değil, adres yazacağım'}</Dugme></div>
         <FormIzgara>
           <FormHucre genislik="tam"><Girdi etiket="Ne" required maxLength={120} placeholder={t.tur === 'evrak' ? 'Ör. imzalı sözleşme' : t.tur === 'arac' ? 'Ör. yağ değişimi' : 'Ör. numune kutusu, çelik lama'} value={t.ne} onChange={(e) => alan('ne')(e.target.value)} /></FormHucre>
           {malli && <>
@@ -133,7 +135,7 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
             {t.donuslu && <Girdi etiket="Dönüş günü" type="date" required min={t.istenenTarih} value={t.donusTarihi} onChange={(e) => alan('donusTarihi')(e.target.value)} />}
           </fieldset>
         )}
-        {komut.isError && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(komut.error, 'İş kaydedilemedi')}</p>}
+        {komut.isError && firmaHatasi === undefined && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(komut.error, 'İş kaydedilemedi')}</p>}
       </form>
     </Pencere>
   );

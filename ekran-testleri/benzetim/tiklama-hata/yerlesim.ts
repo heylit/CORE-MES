@@ -24,8 +24,7 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
       for (let u = d.parentElement; u !== null && u !== ana; u = u.parentElement) if ((u.clientWidth <= 2 || u.clientHeight <= 2) && getComputedStyle(u).overflow !== 'visible') return true;
       return false;
     };
-    const olc = (d: HTMLElement, yan: ScrollLogicalPosition = 'center'): string | null => {
-      d.scrollIntoView({ block: 'center', inline: yan });
+    const bak = (d: HTMLElement): string | null => {
       const k = d.getBoundingClientRect(), a = ana.getBoundingClientRect();
       if (k.width <= 2 || k.height <= 2) return null;
       if (tasiyan(d, 'overflowX') === null && (k.right > a.right + 1 || k.left < a.left - 1)) return `düğme ekrandan taşıyor: ${ad(d)}`;
@@ -37,19 +36,28 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
       if (getComputedStyle(d).pointerEvents === 'none' || ust.closest('.tc-perde, [role="dialog"]') !== null) return null;
       return `düğme örtülü: ${ad(d)}, üstünde ${ad(ust)}`;
     };
+    const olc = (d: HTMLElement): string | null => {
+      d.scrollIntoView({ block: 'center', inline: 'center' });
+      return bak(d);
+    };
+    // Kaydırılan düğme çizim beklenince yine kabının dışındaysa sayfa şeridi geri almıştır; bir kez olması olağandır, hep oluyorsa düğmeye ulaşılamaz.
+    const geriKaydi = (d: HTMLElement): string | null => {
+      const kap = tasiyan(d, 'overflowX')?.getBoundingClientRect(), k = d.getBoundingClientRect(), x = k.left + k.width / 2;
+      return kap !== undefined && (x < kap.left || x > kap.right) ? `kaydırılan düğme geri kayıyor: ${ad(d)}` : null;
+    };
     // Fabrika haritasının etiketleri kamerayla yer değiştirir, düğme sayılmaz.
     const ilkYer = ana.scrollTop;
     const supheli = [...ana.querySelectorAll<HTMLElement>('button:not(.tc-sahne-etiket), a[href], input, select')]
       .filter((d) => d.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && d.closest('[inert],[aria-hidden="true"]') === null && !gizliKutuda(d) && olc(d) !== null);
     // Kaydırınca kalkan ok ancak sonraki çizimde kalkar; sabit sütunun altında kalan düğme de sona kaydırınca çıkar. Şüpheli düğme her
-    // konumda yeniden ölçülür, hiçbirinde açılmıyorsa kusurdur.
+    // konumda çizim beklendikten sonra, yeniden kaydırılmadan ölçülür; hiçbir konumda açılmıyorsa kusurdur.
     for (const d of supheli.slice(0, 40)) {
       let son: string | null = null, ortada: string | null = null;
       for (const yan of ['center', 'end', 'start'] as const) {
         for (let n = 0; n < 5; n += 1) {
           d.scrollIntoView({ block: 'center', inline: yan });
           await new Promise((tamam) => { setTimeout(tamam, 200); });
-          son = d.isConnected ? olc(d, yan) : null;
+          son = d.isConnected ? geriKaydi(d) ?? bak(d) : null;
           if (son === null) break;
         }
         if (son === null) break;

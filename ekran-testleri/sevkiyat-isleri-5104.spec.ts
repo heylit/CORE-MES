@@ -76,3 +76,46 @@ test('işlem düğmesi tabloyu kaydırmadan görünür ve basılır', async ({ p
   await dugme.click();
   await expect(page.getByRole('dialog', { name: /işini araca ver$/ })).toBeVisible();
 });
+
+// 5276: tablo telefonda kartlara döner, başlıktaki seçim kutusu görünmez; aynı iş çubuktaki düğmeyle yapılır.
+for (const yazi of [100, 130]) {
+  test(`toplu seçim: bütün işler seçilir ve araca verme penceresi hepsini alır; çubuk taşmaz (yazı %${String(yazi)})`, async ({ page, ac }) => {
+    if (yazi === 130) await yazi130(page);
+    await ac('/sevkiyat/tum-isler');
+    const tablo = page.getByRole('table', { name: 'Sevkiyat işleri' });
+    await expect(tablo.getByText('ORN Mil', { exact: true })).toHaveCount(6);
+    const kutular = tablo.locator('tbody').getByRole('checkbox');
+    await kutular.first().check();
+    const cubuk = page.getByRole('toolbar', { name: 'Sevkiyat işleri: toplu işlem' });
+    const dugme = page.getByRole('button', { name: 'Tümünü seç (6)' });
+    if (page.viewportSize()!.width === 360) {
+      await expect(page.getByRole('checkbox', { name: /Tümünü seç/ })).toHaveCount(0);
+      await expect(dugme).toBeInViewport({ ratio: 1 });
+      const once = (await cubuk.boundingBox())!.height;
+      await dugme.click();
+      await expect(dugme).toBeDisabled();
+      expect((await cubuk.boundingBox())!.height, 'seçince çubuğun boyu').toBe(once);
+    } else {
+      await expect(dugme).toHaveCount(0);
+      await page.getByRole('checkbox', { name: /Tümünü seç/ }).check();
+    }
+    for (const k of await kutular.all()) await expect(k).toBeChecked();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    // Yazma sayısıyla sorulur; vazgeçince istek gitmez ve seçim durur.
+    let yazma = 0;
+    await page.route('**/api/sevkiyat/tum-isler/serbest-birak', (r) => { yazma += 1; return r.abort(); });
+    await cubuk.getByRole('button', { name: 'Firma taşır', exact: true }).click();
+    const onay = page.getByRole('dialog', { name: '3 iş firma taşır diye yazılsın mı?' });
+    await expect(onay.getByText(/^3 iş atlanacak/)).toBeInViewport({ ratio: 1 });
+    await expect(onay.getByRole('button', { name: 'Firma taşır', exact: true })).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge, 'onay açıkken yatay taşma').toBeLessThanOrEqual(0);
+    await onay.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(onay).toHaveCount(0);
+    expect(yazma).toBe(0);
+    for (const k of await kutular.all()) await expect(k).toBeChecked();
+    const ver = cubuk.getByRole('button', { name: 'Araca ver', exact: true });
+    await expect(ver).toBeInViewport({ ratio: 1 });
+    await ver.click();
+    await expect(page.getByRole('dialog', { name: /işi araca ver$/ })).toBeVisible();
+  });
+}

@@ -385,6 +385,75 @@ describe('Tablo: canlı vurgu ve toplu işlem (kart 2092, kararlar 2081-21 ve 24
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
+  describe('5276: kart kipinde "Tümünü seç" seçim çubuğundadır', () => {
+    afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+    const BES: Satir[] = [1, 2, 3, 4, 5].map((no) => ({ no, ad: `S${String(no)}`, adet: no }));
+    const yap = vi.fn();
+    const tablo = (ek: Partial<Parameters<typeof Tablo<Satir>>[0]> = {}, tumunuSec = true) => (
+      <Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={BES} satirAnahtari={(s) => s.no} {...ek}
+        toplu={{ tumunuSec, eylemler: [{ anahtar: 'y', baslik: 'Yazdır', simge: 'printer', yap }] }} />
+    );
+    const sec = (ad: string) => { fireEvent.click(screen.getByRole('checkbox', { name: `Seç: ${ad}` })); };
+    const tumu = () => screen.queryByRole<HTMLButtonElement>('button', { name: /^Tümünü seç/ });
+    const secilenler = () => { yap.mockClear(); fireEvent.click(dugme('Yazdır')); return (yap.mock.calls[0]![0] as Satir[]).map((s) => s.no); };
+
+    it('bir satır seçilince çıkar ve hepsini seçer; hepsi seçiliyken yerinde kapalı durur, sıra değişmez', () => {
+      kartKipi();
+      render(tablo());
+      expect(tumu()).toBeNull();
+      sec('S2');
+      const sira = () => within(screen.getByRole('toolbar')).getAllByRole('button').map((b) => b.textContent);
+      expect(sira()).toEqual(['Tümünü seç (5)', 'Yazdır', 'Seçimi kaldır']);
+      expect(tumu()!.disabled).toBe(false);
+      fireEvent.click(tumu()!);
+      expect(sira()).toEqual(['Tümünü seç (5)', 'Yazdır', 'Seçimi kaldır']);
+      expect(tumu()!.disabled).toBe(true);
+      expect(screen.getByRole('status').textContent).toBe('5 seçili');
+      expect(secilenler()).toEqual([1, 2, 3, 4, 5]);
+      sec('S1');
+      expect(tumu()!.disabled, 'biri bırakılınca yeniden açılır').toBe(false);
+    });
+
+    it('yalnız görünen satırları seçer: süzülen satır ve başka sayfa girmez, kapalı gruptaki girer; süzülünce seçimden düşer', () => {
+      kartKipi();
+      const { rerender } = render(tablo({ satirlar: BES.slice(0, 3), sayfalama: { sayfa: 1, sayfaBoyu: 3, toplam: 5, degistir: () => undefined } }));
+      sec('S1');
+      fireEvent.click(tumu()!);
+      expect(secilenler()).toEqual([1, 2, 3]);
+      rerender(tablo({ satirlar: BES.slice(1, 3) }));
+      expect(secilenler()).toEqual([2, 3]);
+      cleanup();
+      render(tablo({ grup: { yol: (s) => [s.no < 3 ? 'ilk' : 'son'], baslik: (y) => y[0] } }));
+      sec('S5');
+      fireEvent.click(screen.getByRole('button', { name: /ilk/ }));
+      expect(screen.queryByRole('checkbox', { name: 'Seç: S1' })).toBeNull();
+      expect(tumu()!.textContent).toBe('Tümünü seç (5)');
+      fireEvent.click(tumu()!);
+      expect(secilenler()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('aynı adla iki denetim olmaz: kart kipinde yalnız çubuktaki düğme, tablo kipinde yalnız başlıktaki kutu', () => {
+      kartKipi();
+      render(tablo());
+      sec('S1');
+      expect(tumu()).not.toBeNull();
+      expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
+      cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+      render(tablo());
+      sec('S1');
+      expect(tumu()).toBeNull();
+      expect(screen.getByRole('checkbox', { name: 'Tümünü seç' })).toBeTruthy();
+    });
+
+    it('istemeyen listede düğme çıkmaz, başlıktaki kutu kalır', () => {
+      kartKipi();
+      render(tablo({}, false));
+      sec('S1');
+      expect(tumu()).toBeNull();
+      expect(screen.getByRole('checkbox', { name: 'Tümünü seç' })).toBeTruthy();
+    });
+  });
+
   it('etki kapatıldıysa seçim sütunu çizilmez', () => {
     document.documentElement.setAttribute('data-etki-kapali', 'toplu-islem');
     render(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}

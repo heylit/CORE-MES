@@ -39,9 +39,9 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
   return [
     // ---------- noktalar ----------
     uc({ yontem: 'GET', yol: '/sevkiyat/noktalar', yetki: 'sevkiyat.oku', cevap: noktalarCevabi, isle: ({ db }) => servis.noktalariListele(db) }),
-    // Noktayı bağlamak için firma seçimi: yalnız ad, kod, tür ve il (finans rakamı yok); nokta tanımlayan görür.
+    // Noktayı bağlamak ve yeni iş açmak için firma seçimi: kimlik ve adres (finans rakamı yok).
     uc({
-      yontem: 'GET', yol: '/sevkiyat/firmalar', yetki: 'sevkiyat.tanim-yaz', sorgu: firmaAramaSorgusu, cevap: firmaAramaCevabi,
+      yontem: 'GET', yol: '/sevkiyat/firmalar', yetki: { biri: ['sevkiyat.tanim-yaz', 'sevkiyat.is-yaz'] }, sorgu: firmaAramaSorgusu, cevap: firmaAramaCevabi,
       isle: async ({ db, sorgu }) => ({ firmalar: await servis.firmaSecenekleri(db, sorgu.metin) }),
     }),
     // 2133-3 a: konumsuz firmanın adresinden konum önerisi; nokta tanımlayan görür, yazmaz.
@@ -263,7 +263,7 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     }),
     uc({
       yontem: 'GET', yol: '/sevkiyat/soforler', yetki: { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, sorgu: soforlerSorgusu, cevap: soforlerCevabi,
-      isle: async ({ db, sorgu }) => ({ soforler: await sefer.soforler(db, sorgu.tarih) }),
+      isle: ({ db, sorgu }) => sefer.soforler(db, sorgu.tarih),
     }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/sofor', yetki: { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, tekrarKorumali: true, parametre: aracParametresi, govde: seferGovdesi, cevap: gunPlaniCevabi,
