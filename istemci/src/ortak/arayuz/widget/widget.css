@@ -98,6 +98,7 @@
   position: absolute; inset-inline-start: calc(100% - 4px); inset-block-start: -6px; display: grid; place-items: center; min-inline-size: 18px; min-block-size: 18px; padding: 0 var(--b-1);
   border-radius: var(--yari-tam); background: var(--hazard); color: var(--on-hazard); font-size: var(--yazi-xs); font-style: normal; font-weight: 700; line-height: 1; white-space: nowrap;
 }
+.tc-wg-tuslar i[data-sayi]::after { content: attr(data-sayi); }
 .tc-wg-tuslar :is([data-ekle], [data-duzen]) { border-style: dashed; }
 .tc-wg-tuslar [data-ekle] { background: none; }
 
