@@ -167,4 +167,13 @@ describe('Ay kilidi', () => {
     bas(p, 'Ayı kilitle');
     expect(await screen.findByText('Eylül 2026 kilitli')).toBeTruthy();
   });
+
+  it('onay talepleri okunamazsa bunu yazar, kilidi engellemez', async () => {
+    kur(YAZAN, { isaretli: HEPSI, ek: { 'GET /finans/onay-talepleri': () => json(500, { kod: 'SUNUCU', mesaj: 'Sunucu hatası.' }) } });
+    await ayaGit(/^Eyl 26$/);
+    const p = await pencereAc('Ayı kilitle');
+    expect(await within(p).findByText('Bekleyen onay talepleri okunamadı.')).toBeTruthy();
+    bas(p, 'Ayı kilitle');
+    expect(await screen.findByText('Eylül 2026 kilitli')).toBeTruthy();
+  });
 });
