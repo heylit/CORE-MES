@@ -794,12 +794,9 @@ jobs:
           [ "${#benim[@]}" -gt 0 ] || { echo "Parça $PARCA boş"; exit 1; }
           printf '%s\n' "${benim[@]}" > "windows-parca-$PARCA.txt"
           echo "Parça $PARCA dosyaları (${#benim[@]}):"; cat "windows-parca-$PARCA.txt"
-          karantina_argv=$(node araclar/karantina.ts --dugum-argv)
-          mapfile -t karantina < <(printf '%s\n' "$karantina_argv" | tr -d '\r' | grep -v '^$' || true)
-          node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts --test "${karantina[@]}" \
-            --test-concurrency="$TMIV2_TEST_ESZAMANLI" --test-reporter=tap --test-reporter-destination=stdout \
-            --test-reporter=./araclar/test-rapor-github.ts --test-reporter-destination=sure-rapor.txt \
-            "${benim[@]}" 2>&1 | tee sunucu-test-cikti.txt
+          # Listedeki sırayla koşar (en uzun dosya önce); karantinayı ve eşzamanlılığı koşucu kendisi okur (5331).
+          TMIV2_TEST_DOSYALARI="windows-parca-$PARCA.txt" node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts \
+            araclar/test-sirali.ts tap sure-rapor.txt 2>&1 | tee sunucu-test-cikti.txt
           test "${PIPESTATUS[0]}" -eq 0
           grep -qx '# skipped 0' sunucu-test-cikti.txt && grep -qx '# todo 0' sunucu-test-cikti.txt \
             || { echo 'Atlanan ya da yapılacak test var; Windows işinde kırmızı sayılır.'; exit 1; }

@@ -184,7 +184,9 @@ export function bol(dosyalar: readonly string[], parcaSayisi: number, sureler: R
     hafif.dosyalar.push(d);
     hafif.toplam += agirlik(d);
   }
-  return parcalar.map((p) => sirala(p.dosyalar));
+  // Parça listesi ağırdan hafife yazılır: koşucu bu sırayla başlatır, uzun dosya sona kalmaz (araclar/test-sirali.ts).
+  const yer = new Map(sirali.map((d, i) => [d, i]));
+  return parcalar.map((p) => [...p.dosyalar].sort((a, b) => (yer.get(a) ?? sirali.length) - (yer.get(b) ?? sirali.length)));
 }
 
 // Playwright json raporu: dosya başına bütün genişliklerdeki test sürelerinin toplamı.

@@ -50,6 +50,15 @@ describe('sunucu testleri parçalara bölünmesi', () => {
   });
 });
 
+describe('CI parçasının dosya listesi', () => {
+  test('listeyle CI koşusu sıralı koşucuya gider; listesiz ya da yerel koşu node --test ile kalır (5331)', () => {
+    assert.deepEqual(sunucuTestArgv(8, true, null, ['b.test.ts', 'a.test.ts']),
+      ['--import', './araclar/ortam-yukle-goc.ts', '--import', './araclar/kablolama-yukle.ts', './araclar/test-sirali.ts', 'spec']);
+    assert.deepEqual(sunucuTestArgv(8, false, null, ['a.test.ts']).slice(-1), ['a.test.ts']);
+    assert.ok(sunucuTestArgv(8, true).includes('--test'));
+  });
+});
+
 describe('CI uyarı satırı raporcusu', () => {
   test('yalnız CI argv\'si raporcuyu ekler; spec çıktısı yerinde kalır', () => {
     assert.ok(!sunucuTestArgv(8).some((a) => a.startsWith('--test-reporter')));
