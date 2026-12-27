@@ -183,13 +183,18 @@ describe('CncYeni', () => {
       return istekler;
     };
     const bekle = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+    // Tuş ve tekerlek dinleyicisi ekran çizildikten sonra bağlanır: yük altında ilk olay ondan önce gidip kaybolabilir. Görünüm işlediği
+    // olayın varsayılanını durdurur; olay işlenene kadar gönderilir, işlenen olay yinelenmez.
+    const islet = (gonder: () => boolean) => vi.waitFor(() => { expect(gonder()).toBe(false); }, { timeout: 5000 });
+    const enter = () => islet(() => fireEvent.keyDown(document.body, { key: 'Enter' }));
+    const tekerlek = (yon: { deltaX?: number; deltaY?: number }) => islet(() => fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, yon));
     const yazmalar = (istekler: string[]) => istekler.filter((i) => !i.startsWith('GET'));
     const secimGovdesi = () => vi.mocked(fetch).mock.calls.map(([, s]) => (typeof s?.body === 'string' ? JSON.parse(s.body) as { anahtar?: string; deger?: unknown } : {}))
       .filter((g) => g.anahtar === SECIM).at(-1)?.deger;
 
     it('odak sayfa gövdesindeyken Enter ile geçilen adımların işareti gönderilir', async () => {
       await kurulumAc();
-      for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'Enter' });
+      for (let i = 0; i < 3; i++) await enter();
       await vi.waitFor(() => { expect(secimGovdesi()).toEqual({ adimlar: { machine: true, material: true, fixture: true } }); }, { timeout: 5000 });
     }, 20000);
 
@@ -205,7 +210,7 @@ describe('CncYeni', () => {
 
     it('tekerlekle geçilen adımın işareti gönderilir', async () => {
       await kurulumAc();
-      fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, { deltaY: 120 });
+      await tekerlek({ deltaY: 120 });
       await vi.waitFor(() => { expect(secimGovdesi()).toBeTruthy(); }, { timeout: 5000 });
     }, 20000);
 
@@ -249,7 +254,7 @@ describe('CncYeni', () => {
       });
       ac('/cnc-kurulum/yeni/kurulum');
       await screen.findByRole('button', { name: 'Yazdır' }, { timeout: 10000 });
-      fireEvent.keyDown(document.body, { key: 'Enter' });
+      await enter();
       expect(await screen.findByText('Kaydedilmedi', {}, { timeout: 5000 })).toBeTruthy();
       const { emirSec } = await import('./veri.ts');
       await emirSec(7);
@@ -262,7 +267,7 @@ describe('CncYeni', () => {
       const { K } = await import('./kurulum/satirlar.ts');
       K.defs = [];
       await kurulumAc();
-      fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, { deltaY: 120 });
+      await tekerlek({ deltaY: 120 });
       await vi.waitFor(() => { expect(secimGovdesi()).toBeTruthy(); }, { timeout: 5000 });
     }, 20000);
 
@@ -270,7 +275,7 @@ describe('CncYeni', () => {
       sunucuKur(YONETICI, [EMIR], undefined, [...TEZGAHLAR, { ...TEZGAHLAR[0]!, makineId: 8, kod: 'X-02' }]);
       ac('/cnc-kurulum/yeni/kurulum');
       await screen.findByRole('button', { name: 'Yazdır' }, { timeout: 10000 });
-      fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, { deltaX: 120 });
+      await tekerlek({ deltaX: 120 });
       await vi.waitFor(() => { expect(vi.mocked(fetch).mock.calls.some(([, i]) => typeof i?.body === 'string' && i.body.includes('cnc-kurulum-motoru.v1'))).toBe(true); }, { timeout: 5000 });
     }, 20000);
 
@@ -281,13 +286,13 @@ describe('CncYeni', () => {
       for (const key of ['Tab', 'Shift', 'q']) fireEvent.keyDown(document.body, { key });
       await bekle(1200);
       expect(yazmalar(istekler)).toEqual([]);
-      fireEvent.keyDown(document.body, { key: 'Enter' });
+      await enter();
       await vi.waitFor(() => { expect(secimGovdesi()).toBeTruthy(); }, { timeout: 5000 });
     }, 20000);
 
     it('yazma işlemi olmayan kişide tuş kayıt yazmaz', async () => {
       const istekler = await kurulumAc(false);
-      for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'Enter' });
+      for (let i = 0; i < 3; i++) await enter();
       await bekle(1200);
       expect(yazmalar(istekler)).toEqual([]);
     }, 20000);
