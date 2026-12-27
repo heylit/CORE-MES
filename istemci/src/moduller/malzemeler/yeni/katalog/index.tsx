@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
-  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, Kart, KAYIT_IZI_BASLIGI, kayitIziSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
+  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, Kart, KAYIT_IZI_BASLIGI, kayitIziSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, ONAYLAYAN_BASLIGI, onaylayanSutunu, Rozet, Sekmeler, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
   useLogoRozetleri, useTelefon, type LogoRozetBilgisi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
@@ -105,11 +105,13 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'kayitIzi', baslik: KAYIT_IZI_BASLIGI },
+  { anahtar: 'onaylayan', baslik: ONAYLAYAN_BASLIGI },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
   { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
 ];
 
 const SUTUN_ANAHTARLARI = GIZLENEBILIR_SUTUNLAR.map((s) => s.anahtar);
+const ONAYLAYAN = onaylayanSutunu<KatalogKarti>((k) => k.onaylar);
 const KART_SUTUNLARI: readonly string[] = ['ad', 'stok', 'onay'];
 // Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır.
 const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'onay'];
@@ -211,7 +213,7 @@ function sutunlar(
       hucre: (k) => <LogoRozetHucresi bilgi={logo.durum(k.no)} hata={logo.hata} />,
       csv: (k) => { const d = logo.durum(k.no); return d ? LOGO_DURUM_ADI[d.durum] : ''; },
     },
-    { ...kayitIziSutunu<KatalogKarti>((k) => k.iz), sirala: true },
+    { ...kayitIziSutunu<KatalogKarti>((k) => k.iz), sirala: true }, { ...ONAYLAYAN, sirala: true },
     {
       anahtar: 'guncelleme', baslik: 'Güncelleme', hizala: 'sag', kirilmaz: true, sirala: true,
       csv: (k) => (k.kayit.updatedAt ? new Date(k.kayit.updatedAt).toLocaleDateString('tr-TR') : ''),

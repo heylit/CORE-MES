@@ -28,11 +28,11 @@ import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
 import type { z } from 'zod';
 import { bildirimGonder, bildirimKapat, epostaDevret, kararMetni, type EpostaEki } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { kayitIzleri, kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
+import { kayitIzleri, kayitOnaylari, kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
 import {
   katalogAnahtarCakismalari, katalogAnahtarZorunluMu, katalogOnayEksigi, katalogCakismaAlanlari, katalogKuralAnahtari, katalogKurallariGecerliMi, katalogYeniAnahtar, katalogGecisiDenetle, katalogGecmisiDenetle, katalogGecmisiniBas, katalogIcerigiDegistiMi, katalogSilinirMi,
   kartFirmaKodu, onekFirmaKodu, katalogIptalYetkiliMi, katalogHicOnaylanmadiMi, katalogKodDegisebilirMi, katalogYeniOnek, katalogFirmaKodu, katalogFirmaKoduTurleriGecerliMi, katalogKodOneki, katalogFirmaOneki, katalogOnayAkisiAcikMi, katalogStokKodu,
-  katalogAgirlikAlanlari, logoAynasiTazeMi, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu,
+  katalogAgirlikAlanlari, logoAynasiTazeMi, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu, kartOnayi,
   katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, yerTutucuAnahtarMi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
 } from './kurallar.ts';
 import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncellemeSonucu, OrnekMalzemeAnahtari } from './kurallar.ts';
@@ -537,7 +537,8 @@ export async function katalogKartlariniGetir(
     satirlar: async (d) => {
       const satirlar = await s.katalogKartlari(db, sonra, gizli, d);
       const izler = await kayitIzleri(db, satirlar);
-      return satirlar.map((k, i) => ({ kimlik: k.kimlik, no: k.no, kayit: k.kayit, surum: k.surum, ...(k.kayit === null ? {} : { iz: izler[i] }) }));
+      const onaylar = await kayitOnaylari(db, satirlar.map((k) => { const o = kartOnayi(k); return o === null ? [] : [o]; }));
+      return satirlar.map((k, i) => ({ kimlik: k.kimlik, no: k.no, kayit: k.kayit, surum: k.surum, ...(k.kayit === null ? {} : { iz: izler[i], onaylar: onaylar[i] }) }));
     },
     sayfaBoyu: { varsayilan: 200, azami: 500 },
   });

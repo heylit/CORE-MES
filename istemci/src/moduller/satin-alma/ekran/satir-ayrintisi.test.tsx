@@ -89,4 +89,21 @@ describe('3798 Siparişler açılır satır ve gruplama', () => {
     expect(basliklar.at(-1)).toContain('İşlem');
     S.siparisIzleri = undefined;
   });
+
+  it('5047: Onaylayan ayrı sütunda ve Açan / düzenleyen ile yan yana; yalnız kendi siparişinin son onayı, kalem satırında boş', () => {
+    S.requests.b!.siparisOnaylari = [
+      { teklifId: 'baska', onaylar: [{ ad: 'Örnek Yabancı', zaman: '2026-11-22T08:00:00Z', vekaleten: null, ne: null }] },
+      { teklifId: 'qa', onaylar: [{ ad: 'Örnek Son', zaman: '2026-11-21T08:00:00Z', vekaleten: null, ne: null }, { ad: 'Örnek Önceki', zaman: '2026-11-20T08:00:00Z', vekaleten: null, ne: null }] },
+    ];
+    bump();
+    sarmala(<Siparisler />);
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const adlar = [...document.querySelectorAll('td[data-baslik="Onaylayan"]')].map((td) => td.textContent ?? '');
+    expect(adlar).toHaveLength(3);
+    expect(adlar[0]).toContain('Örnek Son');
+    expect(adlar.join('')).not.toMatch(/Önceki|Yabancı/);
+    expect(adlar.slice(1).join('')).not.toContain('Örnek');
+    const basliklar = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    expect(basliklar.findIndex((x) => x.includes('Onaylayan'))).toBe(basliklar.findIndex((x) => x.includes('Açan / düzenleyen')) + 1);
+  });
 });
