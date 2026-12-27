@@ -243,7 +243,9 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
   }).data?.malzemeler ?? [];
   const kartlar = onerili && onerilenler.length > 0 ? onerilenler : sonuc.data?.malzemeler ?? [];
   // Adıyla yazılan kalemde hiçbir kart kendiliğinden işaretlenmez: Enter yazılan adı ilk karta çevirmesin.
-  const sira = Math.min(etkin ?? (adiyla === undefined && !onerili ? 0 : -1), Math.max(0, kartlar.length - 1));
+  // Liste yazılanın 250 ms gerisinden gelir. O arada satır işaretlenmez: hızlı yazıp ya da okutup Enter'a basan önceki listenin ilk kartını seçmesin.
+  const guncel = metin.trim() === ara && !sonuc.isPending;
+  const sira = !guncel ? -1 : Math.min(etkin ?? (adiyla === undefined && !onerili ? 0 : -1), Math.max(0, kartlar.length - 1));
   const kapat = () => { acikYaz(false); etkinYaz(null); };
   const adiylaGec = () => { kapat(); serbesteGec?.(metin.trim() || undefined); };
   const tusla = (o: KeyboardEvent<HTMLInputElement>) => {
@@ -251,14 +253,14 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
     if (o.key === 'ArrowDown' || o.key === 'ArrowUp') {
       o.preventDefault();
       if (!acik) { acikYaz(true); return; }
+      if (!guncel) return;
       const son = kartlar.length - 1;
       if (son >= 0) etkinYaz(o.key === 'ArrowDown' ? (sira >= son ? 0 : sira + 1) : (sira <= 0 ? son : sira - 1));
-    } else if (o.key === 'Enter' && acik && kartlar[sira]) {
+    } else if (o.key === 'Enter' && acik) {
+      // Seçilecek kart yokken de formu göndermez; adıyla yazılan kalemde yazılan ad kalır.
       o.preventDefault();
-      sec(kartlar[sira]);
-    } else if (o.key === 'Enter' && acik && (adiyla !== undefined || onerili)) {
-      o.preventDefault();
-      kapat();
+      const k = kartlar[sira];
+      if (k !== undefined) sec(k); else if (adiyla !== undefined || onerili) kapat();
     }
   };
   const ad = etiket ?? TUR_ADI[tur];
