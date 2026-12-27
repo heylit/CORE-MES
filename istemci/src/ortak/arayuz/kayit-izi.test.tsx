@@ -88,6 +88,13 @@ describe('Onaylayan sütunu (5047)', () => {
     }
   });
 
+  it('vekaleten verilen tek onayda da balon açılır: kimin adına verildiği dokununca görünür', () => {
+    const h = ciz({ id: 1, onaylar: [onay('ORN Vekil', SONRA, { vekaleten: 'ORN Müdür' })] });
+    expect(h.textContent).toBe('ORN Vekil02.12 10:30');
+    fireEvent.click(within(h).getByRole('button', { name: 'Onaylayan: ORN Vekil (vekaleten ORN Müdür adına), 02.12.2026 10:30' }));
+    expect(screen.getByRole('dialog', { name: 'Onaylayanlar' }).textContent).toContain('vekaleten ORN Müdür adına');
+  });
+
   it('çok onayda hücre yalnız sonuncuyu yazar; fareyle üzerine gelince hepsi yeniden eskiye görünür, ayrılınca kapanır', () => {
     expect(ciz({ id: 1, onaylar: IKI }).textContent).toBe('ORN Son02.12 10:30');
     fireEvent.pointerEnter(dugme(), { pointerType: 'mouse' });

@@ -615,6 +615,8 @@ const LISTE_ARACI: TabloAraci<PpapDosyaOzeti> = { gorunum: { anahtar: 'kalite-me
 
 export function PpapDosyalari({ yetki, gecis, gecisTamam }: EkranOzellikleri) {
   const liste = usePpapListesi();
+  // Telefon kartında onaylayan yoktur; seçenek düğmesi orada yalnız yer kaplardı.
+  const telefon = useTelefon();
   const [acik, acikYaz] = useState<number | null>(null);
   const [yeni, yeniYaz] = useState(false);
   useEffect(() => {
@@ -633,7 +635,7 @@ export function PpapDosyalari({ yetki, gecis, gecisTamam }: EkranOzellikleri) {
     { anahtar: 'seviye', baslik: 'Seviye', kirilmaz: true, hucre: (d) => String(d.seviye), kartta: true },
     { anahtar: 'neden', baslik: 'Neden', hucre: (d) => NEDEN_ADI[d.neden] },
     { anahtar: 'durum', baslik: 'PSW', csv: (d) => PSW_ADI[d.pswDurumu].metin, hucre: (d) => pswRozeti(d.pswDurumu) },
-    kayitIziSutunu((d) => d.iz), { ...onaylayanSutunu<PpapDosyaOzeti>((d) => d.onaylar), ilkGizli: true },
+    kayitIziSutunu((d) => d.iz), ...(telefon ? [] : [{ ...onaylayanSutunu<PpapDosyaOzeti>((d) => d.onaylar), ilkGizli: true }]),
   ];
   return (
     <div className="km-ppap">
@@ -642,7 +644,7 @@ export function PpapDosyalari({ yetki, gecis, gecisTamam }: EkranOzellikleri) {
         birincil={yetki.yaz ? { etiket: 'PPAP dosyası aç', simge: 'plus', yap: () => yeniYaz(true) } : undefined} />
       {liste.isError ? <DurumKutusu durum="hata" hata={liste.error} yenile={() => void liste.refetch()} /> : (
         <Tablo<PpapDosyaOzeti> etiket="PPAP dosyaları" kip="kayit" sutunlar={sutunlar} satirlar={liste.data?.dosyalar ?? []} yukleniyor={liste.isPending}
-          satirAnahtari={(d) => d.id} satirSec={(d) => acikYaz(d.id)} arac={LISTE_ARACI}
+          satirAnahtari={(d) => d.id} satirSec={(d) => acikYaz(d.id)} arac={telefon ? undefined : LISTE_ARACI}
           bosMesaj="Henüz PPAP dosyası yok. Bir parçanın güncel resim revizyonu için dosya açın." />
       )}
       <AcPenceresi acik={yeni} kapat={() => yeniYaz(false)} acildi={acikYaz} />

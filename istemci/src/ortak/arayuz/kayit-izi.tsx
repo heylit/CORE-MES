@@ -76,7 +76,7 @@ function OnayYazisi({ onay }: { onay: KayitOnayi }) {
 }
 
 // Fareyle üzerine gelince açılır, ayrılınca kapanır; dokununca ya da klavyeyle basınca açık kalır. Basış satırın tıklamasına geçmez.
-function CokOnay({ onaylar, son }: { onaylar: readonly KayitOnayi[]; son: KayitOnayi }) {
+function BalonluOnay({ onaylar, son }: { onaylar: readonly KayitOnayi[]; son: KayitOnayi }) {
   const [hal, halYaz] = useState<'kapali' | 'uzerinde' | 'acik'>('kapali');
   const kapat = () => { halYaz('kapali'); };
   return (
@@ -86,7 +86,7 @@ function CokOnay({ onaylar, son }: { onaylar: readonly KayitOnayi[]; son: KayitO
       dugme={(capa) => (
         <button
           ref={capa} type="button" className="tc-kayit-izi tc-kayit-izi-dugme" aria-haspopup="dialog" aria-expanded={hal === 'acik'}
-          aria-label={`${ONAYLAYAN_BASLIGI}: ${onayMetni(son)}. ${String(onaylar.length)} onayın hepsi`}
+          aria-label={`${ONAYLAYAN_BASLIGI}: ${onayMetni(son)}${onaylar.length > 1 ? `. ${String(onaylar.length)} onayın hepsi` : ''}`}
           onClick={(o) => { o.stopPropagation(); halYaz((h) => (h === 'acik' ? 'kapali' : 'acik')); }}
           onPointerEnter={(o) => { if (o.pointerType === 'mouse') halYaz((h) => (h === 'kapali' ? 'uzerinde' : h)); }}
           onPointerLeave={() => { halYaz((h) => (h === 'uzerinde' ? 'kapali' : h)); }}
@@ -98,11 +98,12 @@ function CokOnay({ onaylar, son }: { onaylar: readonly KayitOnayi[]; son: KayitO
   );
 }
 
-// Yalnız son onaylayan; kayıtta birden çok onay varsa hepsi balonda.
+// Yalnız son onaylayan; kayıtta birden çok onay varsa hepsi balonda. Vekaleten verilen tek onayda da balon açılır: kimin adına verildiği
+// yalnız ipucunda kalsa dokunmatikte görünmezdi.
 export function OnaylayanHucresi({ onaylar }: { onaylar: readonly KayitOnayi[] | null | undefined }) {
   const son = onaylar?.[0];
   if (onaylar == null || son === undefined) return <>{KISI_YOK}</>;
-  if (onaylar.length > 1) return <CokOnay onaylar={onaylar} son={son} />;
+  if (onaylar.length > 1 || son.vekaleten !== null) return <BalonluOnay onaylar={onaylar} son={son} />;
   return <span className="tc-kayit-izi" title={`${ONAYLAYAN_BASLIGI}: ${onayMetni(son)}`}><OnayYazisi onay={son} /></span>;
 }
 
