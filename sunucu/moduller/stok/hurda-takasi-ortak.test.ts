@@ -28,6 +28,8 @@ export const TAKAS_SIRALARI: readonly YoldaSirasi[] = [
   { ...IKI, ad: 'kardeşinin parçası biten işlerden sonra teslim alınır', sira: 'AG2 L BG2 Ab A+1 A+1h A| Bb B| ? L', ara: [[2, -1, 0]], hamAra: [-1] },
   { ...IKI, ayri: true, ad: 'partiler ayrı istasyonda', sira: K1 },
   { ...IKI, lotlu: true, ad: 'partilerin lotu ayrı', sira: K1 },
+  { ...IKI, hamLotlu: true, ad: 'hammadde üç ayrı lotta', sira: K1 },
+  { partiler: [3, 2, 2], ham: 2, hamLotlu: true, ad: 'iki lotun ikisi de döner', sira: 'AG3 BG2 CG2 L Ab A+2 A+1h A+1h A| Bb B| Cb ? C|', ara: [[0, 2, 0]], hamAra: [-2] },
   { ...IKI, birim: '1.6666', ad: 'kesirli ağırlıkta', sira: K1 },
   { ...IKI, ad: 'arada hammadde sayılmış, farkı onay bekler', sira: `${YOLDAN} Ab A+1 A+1h A| C Bb B| ? V`, ara: [[0, 1, 0]], hamAra: [-1], son: [0, 1, 0], hamSon: -2 },
   { ...IKI, ad: 'arada hammadde sayılmış, farkı onaylanmış', sira: `${YOLDAN} Ab A+1 A+1h A| C V Bb B|`, son: [0, 1, 0], hamSon: -2 },
