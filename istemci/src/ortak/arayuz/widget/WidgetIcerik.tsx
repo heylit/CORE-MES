@@ -173,8 +173,10 @@ export function Tuslar({ tuslar, veriler, eklenebilir = [], eylem, gidince }: {
         if (eylem !== undefined) {
           return <button key={k.anahtar} type="button" data-duzen="" aria-label={`${k.kisa ?? k.baslik}: çıkar`} onClick={() => { eylem.cikar(k.anahtar); }}><span><Simge ad={k.simge} /><i><Simge ad="x" boyut="k" /></i></span>{k.kisa}</button>;
         }
+        // Okunan ad görünen yazıyla başlar: sesle kullanan kişi gördüğünü söyler.
+        const ad = k.kisa === undefined || k.kisa === k.baslik ? k.baslik : `${k.kisa}: ${k.baslik}`;
         return (
-          <Link key={k.anahtar} to={k.yol} title={k.baslik} aria-label={sayi === null ? k.baslik : `${k.baslik}, ${String(sayi)} bekliyor`} onClick={gidince}>
+          <Link key={k.anahtar} to={k.yol} title={k.baslik} aria-label={sayi === null ? ad : `${ad}, ${String(sayi)} bekliyor`} onClick={gidince}>
             <span><Simge ad={k.simge} />{sayi !== null && <i className="mono">{sayi > 99 ? '99+' : sayi}</i>}</span>{k.kisa}
           </Link>
         );

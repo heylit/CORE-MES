@@ -178,7 +178,6 @@ describe('widget paneli', () => {
     ['yetkisiz kişi', satisci({ islemler: [] }), '/siparisler'],
     ['Ana sayfa (T16)', satisci(), '/'],
     ['Üretim Terminali (T16)', satisci(), '/uretim-terminali'],
-    ['Okut (T16)', satisci(), '/stok/okut'],
   ])('%s: panel ve şerit çizilmez, özet istenmez, menüde madde yoktur', async (_, kullanici, yol) => {
     ac(kullanici, yol);
     await waitFor(() => { expect(madde?.gizli).toBe(true); });

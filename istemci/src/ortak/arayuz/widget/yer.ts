@@ -5,6 +5,7 @@ const ICERIK = 'main.tc-kabuk-icerik';
 const KENAR = 8;
 const PAY = 16;
 const ADIM = 24;
+const SERIT_BOY = 44;
 const OLCUM_ARASI_MS = 250;
 export type Yer = NonNullable<PanelAyari['yer']>;
 
@@ -19,13 +20,15 @@ const altaYapisikMi = (el: Element): boolean => {
   return s.position === 'fixed' || (s.position === 'sticky' && s.bottom !== 'auto');
 };
 
-// Sayfanın altına yapışan çubuk ("Kaydet") örtülmez: varsa üst kenarı döner.
+// Sayfanın altına yapışan çubuk ("Kaydet") örtülmez: varsa üst kenarı döner. Çubuk en alttan biraz yukarıda da durabilir (sipariş
+// formu); bu yüzden şerit boyunca bakılır.
 function altCubukUstu(icerik: Element, sol: number, en: number): number | null {
   if (typeof document.elementsFromPoint !== 'function') return null;
   const alt = icerik.getBoundingClientRect().bottom;
   let ust: number | null = null;
-  for (const x of [sol + 4, sol + en / 2, sol + en]) {
-    for (const oge of document.elementsFromPoint(Math.min(x, window.innerWidth - 2), alt - PAY)) {
+  const noktalar = [sol + 4, sol + en / 2, sol + en].flatMap((x) => [0, SERIT_BOY / 2, SERIT_BOY].map((y) => [Math.min(x, window.innerWidth - 2), alt - PAY - y] as const));
+  for (const [x, y] of noktalar) {
+    for (const oge of document.elementsFromPoint(x, y)) {
       for (let el: Element | null = oge; el !== null && el !== icerik && icerik.contains(el); el = el.parentElement) {
         const r = el.getBoundingClientRect();
         if (altaYapisikMi(el) && r.height < window.innerHeight / 3) ust = Math.min(ust ?? r.top, r.top);
@@ -87,9 +90,12 @@ export function useYer(kutu: RefObject<HTMLElement | null>, { yer, yerYaz, sabit
     // Alt çubuk sayfa açıldıktan sonra da gelir (form açılınca, kayıt değişince).
     const degisim = new MutationObserver(sonra);
     if (icerik !== null) degisim.observe(icerik, { childList: true, subtree: true });
+    // Sayfanın sonunda çubuk kendi yerine yükselir, altında şeride yer açılır.
+    icerik?.addEventListener('scroll', sonra, { passive: true });
     return () => {
       window.clearTimeout(bekleyen);
       window.removeEventListener('resize', yerlestir);
+      icerik?.removeEventListener('scroll', sonra);
       boyut?.disconnect();
       degisim.disconnect();
       icerik?.removeAttribute('data-widget-altligi');
