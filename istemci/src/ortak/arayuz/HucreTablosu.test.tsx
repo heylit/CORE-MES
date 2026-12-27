@@ -4,7 +4,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@t
 import { HucreTablosu, type HucreTabloKolu, type HucreTabloSutunu, type HucreTablosuOzellikleri, type TabloMesaji } from './HucreTablosu.tsx';
 import type { YazmaOlayi } from './hucre-secimi.ts';
 
-interface Satir { k: string; op: string; yer: string; sure: string; baslik?: string }
+interface Satir { k: string; op: string; yer: string; sure: string; baslik?: string; p?: string }
 const SUTUNLAR: HucreTabloSutunu<Satir>[] = [
   { anahtar: 'no', baslik: 'No', en: 50, kilitli: true },
   { anahtar: 'op', baslik: 'Operasyon', en: 120 },
@@ -131,6 +131,51 @@ describe('HucreTablosu', () => {
     expect(yazilanlar()).toEqual([['a.sure=50', 'b.sure=60']]);
     tus('a', { ctrlKey: true });
     expect(olay('copy', pano()).metin.split('\n')).toHaveLength(2);
+  });
+  describe('gruplu tablo', () => {
+    const PARCALI: Satir[] = [
+      { ...satir('p1'), baslik: 'ORN-1', p: '1' }, { ...satir('a', 'FRZ'), p: '1' }, { ...satir('b', 'TOR'), p: '1' },
+      { ...satir('p2'), baslik: 'ORN-2', p: '2' }, { ...satir('c', 'KNT'), p: '2' }, { ...satir('p3'), baslik: 'ORN-3', p: '3' },
+    ];
+    const grup = (t: Satir) => t.p ?? '';
+    const ozet = () => olaylar.map((o) => [o.grup, o.hucreler.map((x) => `${x.satir}=${x.deger}`).join(), o.yeniSatirlar.map((y) => y.hucreler.op?.deger).join(), o.sigmayanSatir]);
+    it('yapıştırma parçanın dışına taşmaz, sığmayan o parçaya yeni satırdır; sınır parça başınadır', () => {
+      const coz = vi.fn((_t: Satir | null, _s: string, metin: string) => ({ deger: metin }));
+      kur({ grup, coz, yeniSatirSiniri: (g) => (g === '1' ? 1 : 0) }, PARCALI);
+      bas(2, 1);
+      yapistir('A\nB\nC');
+      expect(ozet()).toEqual([['1', 'b=A', 'B', 1]]);
+      expect(coz.mock.calls.map((x) => [(x[0] as Satir | null)?.k ?? null, (x as unknown[])[3]])).toEqual(expect.arrayContaining([['b', '1'], [null, '1']]));
+    });
+    it('başlığı seçili boş parçaya yapıştırılan o parçaya eklenir', () => {
+      kur({ grup }, PARCALI);
+      act(() => { kol.current!.git('p3', 'op'); });
+      yapistir('A\nB');
+      expect(ozet()).toEqual([['3', '', 'A,B', 0]]);
+    });
+    it('birden çok parçaya yayılan seçimde hepsine sırayla yazılır, satır eklenmez, sığmayan sayılır', () => {
+      kur({ grup }, PARCALI);
+      bas(2, 1);
+      bas(4, 1, { shiftKey: true });
+      yapistir('A\nB\nC');
+      expect(ozet()).toEqual([[null, 'b=A,c=B', '', 1]]);
+    });
+    it('parçanın ilk satırı önceki parçadan doldurulmaz', () => {
+      kur({ grup }, PARCALI);
+      bas(4, 1);
+      tus('d', { ctrlKey: true });
+      expect(olaylar).toHaveLength(0);
+    });
+  });
+  it('sütun eni: çift tık en uzun yazıya sığdırır, ekran saklıyorsa onun verdiği en geçerlidir', () => {
+    Range.prototype.getBoundingClientRect = function en() { return { width: (this.startContainer.childNodes[this.startOffset]?.textContent ?? '').length * 10 } as DOMRect; };
+    const enDegisti = vi.fn();
+    kur({ enler: { yer: 90 }, enDegisti }, [satir('a', 'UZUN OPERASYON ADI'), satir('b', 'TOR')]);
+    const en = (c: number) => document.querySelectorAll<HTMLElement>('col.tc-ht-sutun')[c]!.style.getPropertyValue('--ht-en');
+    expect(en(2)).toBe('5.625rem');
+    fireEvent.doubleClick(screen.getByRole('columnheader', { name: /Operasyon/ }).querySelector('.tc-ht-boy')!);
+    expect(enDegisti).toHaveBeenCalledWith({ yer: 90, op: 183 });
+    expect(en(1)).toBe('7.5rem');
   });
   it('salt okunur tablo kopyalanır, yazılmaz', () => {
     kur({ yazabilir: false });

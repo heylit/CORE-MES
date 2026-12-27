@@ -8,7 +8,8 @@
 .tc-ht-arac:disabled { opacity: var(--saydam-50); cursor: default; }
 .tc-ht-kap { overflow: auto; min-block-size: 16rem; max-block-size: max(16rem, var(--ht-kalan, 70vh)); user-select: none; }
 .tc-ht-kap:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: calc(var(--cizgi) * -1); }
-.tc-ht-tablo { border-collapse: separate; border-spacing: 0; table-layout: fixed; inline-size: max-content; font-variant-numeric: tabular-nums; }
+/* En açıkça verilir: `max-content` genişlikte tarayıcı `fixed` düzeni bırakır, uzun yazı sütunu iter. */
+.tc-ht-tablo { border-collapse: separate; border-spacing: 0; table-layout: fixed; inline-size: calc(var(--ht-sira) + var(--ht-toplam)); font-variant-numeric: tabular-nums; }
 .tc-ht-sira { inline-size: var(--ht-sira); }
 .tc-ht-sutun { inline-size: var(--ht-en); }
 .tc-ht-tablo :is(th, td) { position: relative; box-sizing: border-box; block-size: var(--ht-satir); padding: 0 var(--b-2); border: 0 solid var(--edge); border-inline-end-width: var(--cizgi-ince); border-block-end-width: var(--cizgi-ince); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

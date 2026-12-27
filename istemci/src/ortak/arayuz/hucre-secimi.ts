@@ -76,6 +76,8 @@ export interface YeniSatirAdayi {
 // Bir hareketin (yapıştırma, doldurma, silme, tek hücre) bütün sonucu: ekran tek değişiklik olarak uygular, tek geri almayla döner.
 export interface YazmaOlayi {
   kaynak: YazmaKaynagi;
+  // Yazılan bütün satırların ortak grubu (parça); birden çok gruba yayılıyorsa ya da tablo gruplu değilse null. Yeni satırlar bu gruba aittir.
+  grup: string | null;
   hucreler: YazilanHucre[];
   // Metni anlaşılmayan ya da o satırda kapalı olan hücreler; ekran tutar ve tablo nedeniyle çizer.
   yazilmayan: YazilmayanHucre[];
@@ -99,7 +101,7 @@ export interface YazmaOrtami {
 }
 
 const bosOlay = (kaynak: YazmaKaynagi): YazmaOlayi =>
-  ({ kaynak, hucreler: [], yazilmayan: [], yeniSatirlar: [], sigmayanSatir: 0, sigmayanSutun: 0, baslikli: false, gizliSutunlar: [] });
+  ({ kaynak, grup: null, hucreler: [], yazilmayan: [], yeniSatirlar: [], sigmayanSatir: 0, sigmayanSutun: 0, baslikli: false, gizliSutunlar: [] });
 
 export const olayBosMu = (o: YazmaOlayi): boolean => o.hucreler.length === 0 && o.yazilmayan.length === 0 && o.yeniSatirlar.length === 0;
 
