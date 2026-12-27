@@ -4,7 +4,8 @@ import type { DisKaynakAyrintisi } from '#paylasilan/sozlesme/dis-kaynak.ts';
 import { AZAMI_KONTROL_ARALIGI_AY, DIS_KAYNAK_TURLERI, DIS_KAYNAK_TUR_ADLARI, guvenliBaglanti, type DisKaynakTuru } from '#paylasilan/sozlesme/dis-kaynak-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { CokSatir, Girdi, Secim } from '../../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../../ortak/veri/api.ts';
+import { useAcilisFormu } from '../../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { KomutPenceresi } from '../belgeler/BelgePencereleri.tsx';
 import { RolSecimi } from '../RolSecimi.tsx';
@@ -23,6 +24,7 @@ function useMevzuatKomutu<G>(yap: (g: G) => Promise<DisKaynakAyrintisi>, sonra: 
       void istemci.invalidateQueries({ queryKey: anahtarlar.disKaynaklar, exact: true });
       sonra(a);
     },
+    onError: (h) => { if (eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.disKaynaklar }); },
   });
 }
 
@@ -78,7 +80,14 @@ export function YeniMevzuat({ bolumId, sonra, kapat }: { bolumId: number | null;
   );
 }
 
-export function MevzuatBilgisi({ veri, kapat }: { veri: DisKaynakAyrintisi; kapat: () => void }) {
+interface MevzuatPenceresi { veri: DisKaynakAyrintisi; kapat: () => void }
+
+export function MevzuatBilgisi({ veri, kapat }: MevzuatPenceresi) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(veri, { surumu: (v) => v.kaynak.surum });
+  return <MevzuatFormu key={anahtar} veri={kayit} kapat={kapat} yenile={yenile} />;
+}
+
+function MevzuatFormu({ veri, kapat, yenile }: MevzuatPenceresi & { yenile: (() => void) | undefined }) {
   const k = veri.kaynak;
   const [t, yaz] = useState<Taslak>({
     tur: k.tur, numara: k.numara ?? '', ad: k.ad, yayimlayan: veri.yayimlayan ?? '', baglanti: veri.baglanti ?? '', yayin: k.yayin ?? '', bolumler: k.bolumler, aralik: k.aralikAy === null ? '' : String(k.aralikAy),
@@ -86,7 +95,7 @@ export function MevzuatBilgisi({ veri, kapat }: { veri: DisKaynakAyrintisi; kapa
   const kaydet = useMevzuatKomutu((bilgi: Govde) => api.post<DisKaynakAyrintisi>(`${yolu(k.id)}/bilgi`, { bilgi, surum: k.surum }), kapat);
   const bilgi = govdesi(t);
   return (
-    <KomutPenceresi baslik="Bilgileri düzenle" dugme="Kaydet" hazir={bilgi !== null} bekliyor={kaydet.isPending} hata={kaydet.isError ? hataIletisi(kaydet.error, 'Kaydedilemedi.') : null}
+    <KomutPenceresi baslik="Bilgileri düzenle" dugme="Kaydet" hazir={bilgi !== null} bekliyor={kaydet.isPending} hata={kaydet.isError ? hataIletisi(kaydet.error, 'Kaydedilemedi.') : null} yenile={yenile}
       gonder={() => { if (bilgi !== null) kaydet.mutate(bilgi); }} kapat={kapat}>
       <Alanlar t={t} yaz={yaz} />
     </KomutPenceresi>

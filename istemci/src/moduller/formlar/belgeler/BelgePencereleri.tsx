@@ -2,8 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { YonetimBelgesiAyrintisi, YonetimBilgisi } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { dosyaAdiniOku } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import { CokSatir, Dugme, Girdi, Pencere } from '../../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../../ortak/veri/api.ts';
+import { CokSatir, Dugme, Girdi, KayitHatasi, Pencere } from '../../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from '../anahtarlar.ts';
@@ -24,17 +25,18 @@ export function useBelgeKomutu<G>(yap: (g: G) => Promise<YonetimBelgesiAyrintisi
       void istemci.invalidateQueries({ queryKey: anahtarlar.belgeler, exact: true });
       sonra(b);
     },
+    onError: (h) => { if (eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.belgeler }); },
   });
 }
 export const komutHatasi = (h: unknown, yazi: string): string => (h instanceof DosyaHatasi ? h.message : hataIletisi(h, yazi));
 
-export function KomutPenceresi({ baslik, dugme, hazir, bekliyor, hata, gonder, kapat, children }: {
-  baslik: string; dugme: string; hazir: boolean; bekliyor: boolean; hata: string | null; gonder: () => void; kapat: () => void; children: ReactNode;
+export function KomutPenceresi({ baslik, dugme, hazir, bekliyor, hata, yenile, gonder, kapat, children }: {
+  baslik: string; dugme: string; hazir: boolean; bekliyor: boolean; hata: string | null; yenile?: (() => void) | undefined; gonder: () => void; kapat: () => void; children: ReactNode;
 }) {
   return (
     <Pencere acik kapat={kapat} tur="yan" baslik={baslik} alt={<Dugme tur="birincil" simge="check" disabled={!hazir || bekliyor} yukleniyor={bekliyor} onClick={gonder}>{dugme}</Dugme>}>
       <div className="tc-frm-yigin">
-        {hata !== null && <p className="tc-frm-hata" role="alert">{hata}</p>}
+        <KayitHatasi ileti={hata} yenile={yenile} />
         {children}
       </div>
     </Pencere>
@@ -83,7 +85,15 @@ export function YeniBelge({ bolumId, sonra, kapat }: { bolumId: number | null; s
   );
 }
 
-export function BilgiPenceresi({ veri, kapat }: { veri: YonetimBelgesiAyrintisi; kapat: () => void }) {
+interface BelgePenceresi { veri: YonetimBelgesiAyrintisi; kapat: () => void }
+const belgeSurumu = (v: YonetimBelgesiAyrintisi) => v.belge.surum;
+
+export function BilgiPenceresi({ veri, kapat }: BelgePenceresi) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(veri, { surumu: belgeSurumu });
+  return <BilgiFormu key={anahtar} veri={kayit} kapat={kapat} yenile={yenile} />;
+}
+
+function BilgiFormu({ veri, kapat, yenile }: BelgePenceresi & { yenile: (() => void) | undefined }) {
   const b = veri.belge;
   const [bilgi, bilgiYaz] = useState<BilgiTaslagi>({
     numara: b.numara, ad: b.ad, tur: b.tur, bolumId: b.bolumId, gizlilik: veri.gizlilik ?? '', kisitli: b.kisitli, gorenRoller: veri.gorenRoller, gozdenGecirme: b.gozdenGecirme,
@@ -91,7 +101,7 @@ export function BilgiPenceresi({ veri, kapat }: { veri: YonetimBelgesiAyrintisi;
   const tam = tamBilgi(bilgi);
   const kaydet = useBelgeKomutu((g: YonetimBilgisi) => api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/bilgi`, { bilgi: g, surum: b.surum }), kapat);
   return (
-    <KomutPenceresi baslik="Belge bilgileri" dugme="Kaydet" hazir={tam !== null} bekliyor={kaydet.isPending} hata={kaydet.isError ? komutHatasi(kaydet.error, 'Kaydedilemedi.') : null}
+    <KomutPenceresi baslik="Belge bilgileri" dugme="Kaydet" hazir={tam !== null} bekliyor={kaydet.isPending} hata={kaydet.isError ? komutHatasi(kaydet.error, 'Kaydedilemedi.') : null} yenile={yenile}
       gonder={() => { if (tam !== null) kaydet.mutate(tam); }} kapat={kapat}>
       <BilgiAlanlari bilgi={bilgi} yaz={bilgiYaz} numaraKilitli={b.durum !== 'taslak'} yayimlandi={b.durum !== 'taslak'} />
       {b.durum === 'yayinda' && <p className="tc-frm-soluk">Ad değişikliğini okuyanlar bir sonraki yayımda görür.</p>}
@@ -100,7 +110,12 @@ export function BilgiPenceresi({ veri, kapat }: { veri: YonetimBelgesiAyrintisi;
 }
 
 // Açık taslak yoksa yeni sürüm ekler, varsa onu düzeltir.
-export function SurumPenceresi({ veri, kapat }: { veri: YonetimBelgesiAyrintisi; kapat: () => void }) {
+export function SurumPenceresi({ veri, kapat }: BelgePenceresi) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(veri, { surumu: belgeSurumu });
+  return <SurumFormu key={anahtar} veri={kayit} kapat={kapat} yenile={yenile} />;
+}
+
+function SurumFormu({ veri, kapat, yenile }: BelgePenceresi & { yenile: (() => void) | undefined }) {
   const [istekKimligi] = useState(yeniIstekKimligi);
   const b = veri.belge;
   const acik = veri.surumler.find((s) => s.id === b.acik?.surumId) ?? null;
@@ -116,7 +131,7 @@ export function SurumPenceresi({ veri, kapat }: { veri: YonetimBelgesiAyrintisi;
   }, kapat);
   return (
     <KomutPenceresi baslik={acik === null ? 'Yeni sürüm' : 'Taslağı düzenle'} dugme={acik === null ? 'Taslak ekle' : 'Kaydet'} hazir={dosya === null ? acik !== null : pdfReddi(dosya) === null}
-      bekliyor={kaydet.isPending} hata={kaydet.isError ? komutHatasi(kaydet.error, 'Kaydedilemedi.') : null} gonder={() => kaydet.mutate(undefined)} kapat={kapat}>
+      bekliyor={kaydet.isPending} hata={kaydet.isError ? komutHatasi(kaydet.error, 'Kaydedilemedi.') : null} yenile={yenile} gonder={() => kaydet.mutate(undefined)} kapat={kapat}>
       <PdfAlani zorunlu={acik === null} dosya={dosya} sec={(d) => { if (d !== null) dosyaYaz(d); }} bos={acik === null ? 'Yeni sürümün PDF dosyası zorunludur.' : `Dosya: ${acik.dosyaAdi}. Seçmezseniz aynı kalır.`} />
       <SurumAlanlari surum={surum} yaz={surumYaz} sonraki={b.durum === 'yayinda'} />
     </KomutPenceresi>

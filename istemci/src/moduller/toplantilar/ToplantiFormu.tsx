@@ -6,7 +6,8 @@ import {
 } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, FormPenceresi, Girdi, IsaretKutusu, KisiSecici, Rozet, Secim, type SecimAramaCevabi, type SeciliKayit } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -132,10 +133,11 @@ function CakismaUyarisi({ adres: guncel }: { adres: string | null }) {
 }
 
 // Yeni toplantı ve değiştirme aynı formdur (Seçenek 2, onay a). E-posta seçeneği yalnız davet e-postası giderken görünür.
-export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqMaddeleri = [] }: {
+export function ToplantiFormu({ toplanti: canli, eposta, kapat, kaydedildi, rfqId, rfqMaddeleri = [] }: {
   toplanti: Toplanti | null; eposta: boolean; kapat: () => void; kaydedildi: (t: Toplanti) => void; rfqId?: number; rfqMaddeleri?: readonly string[];
 }) {
   const istemci = useQueryClient();
+  const { kayit: toplanti, yeni, al } = useAcilisKaydi(canli);
   const [istekKimligi] = useState(yeniIstekKimligi);
   const [yeniMadde, yeniMaddeYaz] = useState('');
   const [ekTur, ekTurYaz] = useState<IlgiliKayitTuru>('siparis');
@@ -154,6 +156,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
       return cevap;
     },
     basarili: (t) => { kaydedildi(t); },
+    hatada: (h) => { if (eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.kok }); },
   });
   const d = form.degerler;
   const rfq = useQuery({
@@ -219,6 +222,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
     <FormPenceresi
       acik kapat={kapat} form={form} baslik={toplanti === null ? 'Yeni toplantı' : 'Toplantıyı değiştir'}
       kaydetMetni={toplanti === null ? 'Kaydet ve davet et' : 'Kaydet'}
+      {...(yeni === null ? {} : { yenile: () => { al(yeni); form.sifirla(ilkDegerler(yeni)); } })}
     >
       <div className="tc-form-tam">
         <Secim
