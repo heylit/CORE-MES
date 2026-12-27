@@ -24,6 +24,7 @@ import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, 
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
 import { KURUL_AYARLARI } from './hatali-kurul/kurallar.ts';
+import { dofGoreviniKapat, dofVerildiBildir } from './dof-gorevi.ts';
 import { dofKapaninca, hataliNcrDenetle } from './hatali-kurul/ncr-kapisi.ts';
 import { ilkKurulZamanlari } from './hatali-kurul/sorgular.ts';
 import { gkkKarariBildir, gkkYapildiBildir } from './gkk-bildirimi.ts';
@@ -48,7 +49,7 @@ import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, gi
 import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
-import type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
+import type { AcikDof, DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
 import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
 import type { AqlSiddeti, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
 import {
@@ -272,6 +273,7 @@ async function kayitYaz(
   }
   if (koleksiyon === TEDARIKCI_KOLEKSIYONU) await tdKaliteBilgisi.eskiKaydiBagla(db, kimlik, govde, kullanici.id);
   await dofKapaninca(db, koleksiyon, onceki, govde);
+  await dofGoreviniKapat(db, koleksiyon, kimlik, onceki, govde);
   const istek = karantinaIstegi(koleksiyon, onceki, govde);
   if (istek !== null) await karantinayaAl(db, kullanici.id, kimlik, govde, istek);
   if (!serbestBirakmaIstegi(koleksiyon, onceki, govde)) return { surum };
@@ -455,6 +457,7 @@ export async function sil(
     guncelle: () => sorgular.sil(db, koleksiyon, kimlik, kullanici.id, beklenen),
     varMi: () => sorgular.satirVarMi(db, koleksiyon, kimlik),
   });
+  await dofGoreviniKapat(db, koleksiyon, kimlik, onceki, null);
   return { surum };
 }
 
@@ -1068,11 +1071,15 @@ export async function dofAc(
   await sorgular.yazmaKilidi(db);
   const onceki = await sorgular.kayitGovdesi(db, DOF_KOLEKSIYONU, kimlik);
   if (onceki !== null) {
+    // Kimlik özettir ve genel yazma onu elle de açabilir: kaynağı tutmayan kayıt bu bulgunun DÖF'ü sayılmaz.
+    if (onceki.kaynak !== istek.kaynak || onceki.kaynakAnahtari !== istek.kaynakAnahtari) throw cakisma(ILETILER.dofBaskaKaynak);
     const d = dofDurumu(kimlik, onceki);
     return { kimlik, no: d.no, durum: d.durum, yeni: false };
   }
   const no = await numaraAl(db, 'kalite-merkezi.dof-no', { varMi: (n) => sorgular.noVarMi(db, DOF_KOLEKSIYONU, n) });
-  await kayitYaz(db, kullanici, DOF_KOLEKSIYONU, kimlik, dofGovdesi(istek, no, tesisGunu(Date.now())), null, false, null, [], null, false);
+  const govde = dofGovdesi(istek, no, tesisGunu(Date.now()));
+  await kayitYaz(db, kullanici, DOF_KOLEKSIYONU, kimlik, govde, null, false, null, [], null, false);
+  if (istek.sorumlu !== undefined) await dofVerildiBildir(db, kullanici, { kimlik, no, baslik: String(govde.baslik), termin: istek.termin ?? '', sorumluId: istek.sorumlu.id });
   return { kimlik, no, durum: 'Açık', yeni: true };
 }
 
@@ -1125,7 +1132,7 @@ export async function dofDurumlari(db: Db, kaynak: DofKaynagi, anahtarlar: reado
 }
 
 // 3478: kademeli uyarı kaynakları (kalite-merkezi.dof, kalite-merkezi.hatali-parca); yetki denetlemez.
-export async function acikDofler(db: Db): Promise<{ kimlik: string; no: string; termin: string }[]> {
+export async function acikDofler(db: Db): Promise<AcikDof[]> {
   return acikDofTerminleri(await sorgular.koleksiyonKayitlari(db, DOF_KOLEKSIYONU));
 }
 export async function kararBekleyenNcrler(db: Db): Promise<{ kimlik: string; no: string; tarih: string }[]> {

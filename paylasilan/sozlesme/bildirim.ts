@@ -311,6 +311,14 @@ const ELLE_TANIMLI_TURLER = {
   },
   'kalite-merkezi.kurul-karari-onaylandi': { baslik: 'Hatalı parça kararını kurul onayladı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/kalite-merkezi/hatali-parcalar', varsayilan: { mesaj: false, eposta: false } },
   'kalite-merkezi.kurul-karari-reddedildi': { baslik: 'Hatalı parça kararını kurul reddetti', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/kalite-merkezi/hatali-parcalar', varsayilan: { mesaj: false, eposta: false } },
+  // 4881 D3: denetimde "uygun değil" bulunan işin düzeltmesi sorumlusuna verildi (kayda bağlı). DÖF kapanınca, silinince ya da başka sorumluya geçince kapanır.
+  'kalite-merkezi.dof-verildi': {
+    baslik: 'Denetim bulgusunun düzeltmesi sana verildi', onem: 'uyari', sinif: 'gorev', alanIslemler: [], yol: '/kalite-merkezi/dof', varsayilan: { mesaj: false, eposta: false },
+  },
+  // Kalite sayfasını göremeyen sorumluya DÖF termini uyarısı; görenler kademeli uyarının kendi türünü alır.
+  'kalite-merkezi.dof-termini': {
+    baslik: 'Sana verilen düzeltmenin son günü', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: [], yol: '/kalite-merkezi/dof', varsayilan: { mesaj: false, eposta: false },
+  },
   // Hurda ya da red kararı imzadayken telafi emri açılmıştı, karar geri döndü: emir kalır, planlama bakar.
   'kalite-merkezi.telafili-karar-dondu': {
     baslik: 'Telafi emri açılan karar geri döndü', onem: 'uyari', alanIslemler: ['uretim-emirleri.emir-ac'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
@@ -638,7 +646,7 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'idari-isler.talep-reddedildi', 'idari-isler.arac-talebi-onaylandi', 'idari-isler.arac-talebi-reddedildi', 'ortak-dosyalar.silme-onaylandi',
   'ortak-dosyalar.silme-reddedildi', 'kalite-merkezi.degerlendirme-onaylandi', 'kalite-merkezi.degerlendirme-geri-gonderildi', 'kalite-merkezi.muafiyet-onaylandi',
   'kalite-merkezi.muafiyet-reddedildi', 'kalite-merkezi.kurul-imza-bekliyor', 'kalite-merkezi.kurul-ret-kabulu-bekliyor',
-  'kalite-merkezi.kurul-karari-onaylandi', 'kalite-merkezi.kurul-karari-reddedildi', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
+  'kalite-merkezi.kurul-karari-onaylandi', 'kalite-merkezi.kurul-karari-reddedildi', 'kalite-merkezi.dof-verildi', 'kalite-merkezi.dof-termini', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
   'degisiklik-yonetimi.talep-onaylandi', 'degisiklik-yonetimi.talep-reddedildi', 'degisiklik-yonetimi.emir-yayinlandi', 'degisiklik-yonetimi.emir-geri-gonderildi',
   'degisiklik-yonetimi.kurul-kalite', 'degisiklik-yonetimi.kurul-planlama', 'degisiklik-yonetimi.kurul-uretim', 'degisiklik-yonetimi.kurul-tasarim',
   'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,
