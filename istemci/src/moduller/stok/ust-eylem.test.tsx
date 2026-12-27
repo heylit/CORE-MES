@@ -186,6 +186,27 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(screen.queryByRole('list', { name: 'Gönderdin, alınmayı bekliyor' })).toBeNull();
   });
 
+  it('5350: aynı işin aynı malzemesi başka istasyona yoldaysa buradaki eksik karttan düşmez; buraya yoldaysa düşer', async () => {
+    const isler: IsMalzemeleriCevabi = { isler: [{
+      uretimEmriId: 70, emirNo: 'UE-70', opNo: 10, adimAd: 'Tornalama', calisiyor: true, kalanAdet: 10,
+      malzemeler: [{ malzemeId: 902, kod: 'HM-2', ad: 'Deneme cubuk', birim: null, birAdet: '1.000', gereken: '10.000', istasyonda: '0.000', eksik: true, tasinan: false, yerler: [], istek: null }],
+    }] };
+    const yoldaki: Teslim = { ...GELEN, malzemeId: 902, malzemeAd: 'Deneme cubuk', miktar: '10.000', uretimEmriId: 70 };
+    const eksikGorunen = async (gelen: Teslim): Promise<boolean[]> => {
+      cleanup();
+      ciz({ ...bos, 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, isler) }, { ...TORNACI, gelenler: [gelen], gonderdiklerim: [] });
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Bana gelen/ }));
+      await isleriAc('Bana gelenler');
+      const gelende = screen.queryAllByText('Eksik').length > 0;
+      fireEvent.click(await screen.findByRole('button', { name: 'Malzeme iste' }));
+      await screen.findByText('Malzeme ara');
+      return [gelende, screen.queryByRole('region', { name: 'Malzemesi eksik işler' }) !== null];
+    };
+    expect(await eksikGorunen({ ...yoldaki, baskasinin: true })).toEqual([true, true]);
+    expect(await eksikGorunen({ ...yoldaki, hedef: { ...GELEN.hedef, istasyonId: 1, kod: 'T1', ad: 'Torna 1' } })).toEqual([false, false]);
+  });
+
   it('teslim et: yerdeki stoktan secilen satir partisi ve statusuyla gonderilir', async () => {
     const yerdeki: IstasyonSepetiCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, emirler: [], satirlar: [{ malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4,
       partiEtiketi: 'TP-4', statuId: 7, miktar: '5', yolda: '0', uretimEmriId: null, getiren: null, gelis: null, sonraki: null, sonrakiYok: 'rota-disi' }] };
