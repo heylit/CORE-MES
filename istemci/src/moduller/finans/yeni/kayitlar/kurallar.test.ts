@@ -175,6 +175,7 @@ describe('Kayıtlar: düzeltme ve iptal komutu', () => {
     const hepsi = iptalSatirlari(V, iptal, '');
     expect(hepsi.map((x) => [x.id, x.tur, x.no, x.neden])).toEqual([['o91', 'Ödeme', null, 'Banka geri çevirdi'], ['b90', 'Satış', 'ORN-90', null]]);
     expect(iptalSatirlari(V, iptal, 'GERİ ÇEV').map((x) => x.id)).toEqual(['o91']);
+    expect(iptalSatirlari(V, { belgeler: [], odemeler: [{ ...iptal.odemeler[0]!, yon: 'gelir' }] }, '').map((x) => [x.tur, x.yon])).toEqual([['Tahsilat', 'gelir']]);
     expect(iptalCsvSatirlari(hepsi).map((x) => [x[0], x[4], x[5]])).toEqual([['08.09.2026', 'Banka geri çevirdi', 250.5], ['02.09.2026', 'Yazılmamış', Number(b.toplamTl)]]);
   });
 });
