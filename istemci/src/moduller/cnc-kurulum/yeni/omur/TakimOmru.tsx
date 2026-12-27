@@ -254,7 +254,7 @@ export function TakimOmru() {
             />
           )}
           {kip === 'renew' && (
-            <YenilemePaneli d={d} c={secili} takimDegistirebilir={yetki.takimDegistirebilir} kartSec={(k) => cark.setSel(k)} degisti={kayit} />
+            <YenilemePaneli d={d} c={secili} takimDegistirebilir={yetki.takimDegistirebilir} yazabilir={yetki.yazabilir} kartSec={(k) => cark.setSel(k)} degisti={kayit} />
           )}
           {kip === 'anal' && res && <AnalizPaneli res={res} yazabilir={yetki.yazabilir} maliyetGorur={yetki.maliyetGorur} geri={() => kipSec('track')} degisti={kayit} />}
         </div>

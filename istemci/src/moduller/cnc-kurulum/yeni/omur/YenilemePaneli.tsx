@@ -11,6 +11,7 @@ interface Ozellikler {
   d: CarkSatiri | undefined;
   c: CarkKarti | null;
   takimDegistirebilir: boolean;
+  yazabilir: boolean;
   kartSec: (k: number) => void;
   degisti: () => void;
 }
@@ -62,7 +63,7 @@ function Kenarlar({ n, cur, wear }: { n: number; cur: number; wear: number }) {
 
 // Ömür yenileme paneli (prototipin rnRender'ı): uçlu takımlar çevrilir, karbür / HSS takımlar bilenir, kenarı hafif kırılan
 // takım düzeltilir. Kayıt tezgâhtaki cebin aşınma kaydıdır; değişim ve düzeltme olayları çekirdekte durum farkından türetilir.
-export function YenilemePaneli({ d, c, takimDegistirebilir, kartSec, degisti }: Ozellikler) {
+export function YenilemePaneli({ d, c, takimDegistirebilir, yazabilir, kartSec, degisti }: Ozellikler) {
   const [ucDus, ucDusYaz] = useState(true);
   const [kaplandi, kaplandiYaz] = useState(false);
   const [geriOran, geriOranYaz] = useState('0.5');
@@ -118,10 +119,13 @@ export function YenilemePaneli({ d, c, takimDegistirebilir, kartSec, degisti }: 
           ) : <Uyari>Bütün kenarlar kullanıldı — yeni uç takılmalı.</Uyari>}
           {takimDegistirebilir && (
             <>
-              <IsaretKutusu etiket={`Yeni uç setinde depodan ${caps.ins.n} uç düş`} checked={ucDus} onChange={(e) => ucDusYaz(e.target.checked)} />
+              {/* Kurulum kaydını yazamayan kişide (Bakım) adet yalnız ekranda düşerdi. */}
+              {yazabilir
+                ? <IsaretKutusu etiket={`Yeni uç setinde depodan ${caps.ins.n} uç düş`} checked={ucDus} onChange={(e) => ucDusYaz(e.target.checked)} />
+                : <Not>Yedek stoktan ayrıca düşülür.</Not>}
               <div className="tc-co-dugmeler">
                 <Dugme simge="rotate" onClick={() => uygula({ a: 'newins' }, () => {
-                  if (!ucDus || !caps.ins) return;
+                  if (!yazabilir || !ucDus || !caps.ins) return;
                   const it = rnInsItem(t, D.INSERTS || []), iv = it ? state.inv[invKey(it)] : null;
                   if (iv && iv.qty != null) { iv.qty = Math.max(0, iv.qty - caps.ins.n); delete iv.demo; }
                 })}>Yeni uç seti takıldı (kenar 1)</Dugme>
