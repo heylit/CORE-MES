@@ -127,7 +127,7 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
     assert.deepEqual(await oku('ikinci'), [['Mil', { ara: 'ikincinin' }]]);
   });
 
-  test('PRF-14: dört uç oturum ister; Telefon profilindeki cihaza kapalıdır', async () => {
+  test('PRF-14, PRF-16: dört uç oturum ister; Telefon profilindeki cihaz yalnız okur', async () => {
     const kisiId = kisiler.get('birinci');
     const uclar: ['GET' | 'POST', string, unknown][] = [
       ['GET', okumaYolu('birinci'), undefined],
@@ -137,9 +137,29 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
     ];
     for (const [yontem, yol, govde] of uclar) {
       assert.equal((await istek(null, yontem, yol, govde)).durum, 401, yol);
-      assert.equal((await istek('birinci', yontem, yol, govde, telefon)).durum, 403, yol);
+      assert.equal((await istek('birinci', yontem, yol, govde, telefon)).durum, yontem === 'GET' ? 200 : 403, yol);
     }
     assert.deepEqual(await oku('birinci'), []);
+  });
+
+  test('PRF-16: Telefon profilindeki cihaz yalnız kendi görünümünü, yalnız telefonda açık listeler için alır', async () => {
+    const telefondaOku = async (kisi: string, tablo: string) => {
+      const c = await istek(kisi, 'GET', okumaYolu(kisi, tablo), undefined, telefon);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return listeGorunumleriCevabi.parse(c.govde).gorunumler.map((g) => [g.ad, g.deger]);
+    };
+    const acik = [KARTLAR, 'uretim-tablosu-hazirlik'];
+    const kapali = ['satin-alma-siparisler', 'yeni-liste'];
+    for (const tablo of [...acik, ...kapali]) {
+      tamam(await kaydet('birinci', 'Mil', { ara: 'birincinin' }, tablo));
+      tamam(await kaydet('ikinci', 'Mil', { ara: 'ikincinin' }, tablo));
+    }
+    for (const tablo of acik) assert.deepEqual(await telefondaOku('birinci', tablo), [['Mil', { ara: 'birincinin' }]], tablo);
+    for (const tablo of kapali) {
+      assert.deepEqual(await telefondaOku('birinci', tablo), [], tablo);
+      assert.deepEqual(await oku('birinci', tablo), [['Mil', { ara: 'birincinin' }]], tablo);
+    }
+    assert.equal((await istek('birinci', 'GET', okumaYolu('ikinci'), undefined, telefon)).durum, 409);
   });
 
   test('PRF-10: listede 13. ve toplamda 301. görünüm ayrı iletiyle reddedilir; var olanı yenilemek sınıra takılmaz', async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { OnayliListeCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { ADRES, expect, tasmaOlc, telefonProfili, test } from './ortak.ts';
 
 // 5240: 1280'de kaydedilen görünüm kişinin başka cihazında (boş tarayıcı deposu, projenin genişliği) hesaptan gelir; süzgeci çip
 // olarak görünür ve kaldırılır. Listelerin satırları sentetiktir (ORN-), kayıtlı görünüm uçları gerçektir.
@@ -80,3 +80,44 @@ for (const l of LISTELER) {
     expect(ag.hatalar).toEqual([]);
   });
 }
+
+test('Telefon profilindeki cihaz hesaptaki görünümü açar, silemez; orada kaydedilen o cihazda kalır, hesaba yazılmaz', async ({ page, ag, ac }) => {
+  const l = LISTELER[0]!;
+  const tablo = 'stok:tur:takim';
+  const ad = `ORN ${randomUUID().slice(0, 8)}`;
+  await page.route(l.uc, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(l.cevap) }));
+  const { kullanici } = await (await page.request.get(`${ADRES}/api/oturum`)).json() as OturumCevabi;
+  const yaz = async (uc: string, govde: object) => {
+    const c = await page.request.post(`${ADRES}/api/profil/${uc}`, { headers: { 'istek-kimligi': randomUUID() }, data: { tablo, kisiId: kullanici?.id, ad, ...govde } });
+    expect(c.status(), await c.text()).toBe(200);
+  };
+  await yaz('liste-gorunumu-kaydet', { deger: { sutunSuzgeci: { malzeme: l.kalan } } });
+  const yazmalar: string[] = [];
+  page.on('request', (i) => { if (i.method() === 'POST' && i.url().includes('/liste-gorunumu')) yazmalar.push(i.url()); });
+  await telefonProfili(page);
+  await ac(l.yol);
+  const serit = page.getByRole('group', { name: l.serit });
+  const hesaptaki = serit.getByRole('button', { name: ad, exact: true });
+  const buradaki = serit.getByRole('button', { name: /ORN cepten.*yalnız bu tarayıcıda/ });
+  const satirlar = page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: l.tablo }) }).locator('tbody tr[data-satir]');
+  await expect(satirlar).toHaveCount(2);
+  await hesaptaki.click();
+  await expect(hesaptaki).toHaveAttribute('aria-pressed', 'true');
+  await expect(satirlar).toHaveCount(1);
+  await expect(satirlar.first()).toContainText(l.kalan);
+  await expect(serit.getByRole('button', { name: `Görünümü sil: ${ad}` })).toHaveCount(0);
+
+  await serit.getByRole('button', { name: 'Görünümü kaydet' }).click();
+  await page.getByRole('textbox', { name: 'Görünüm adı' }).fill('ORN cepten');
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await expect(buradaki).toHaveAttribute('aria-pressed', 'true');
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await ac(l.yol);
+  await expect(buradaki).toBeVisible();
+  await expect(hesaptaki).toBeVisible();
+  await serit.getByRole('button', { name: 'Görünümü sil: ORN cepten' }).click();
+  await expect(buradaki).toHaveCount(0);
+  expect(yazmalar).toEqual([]);
+  await yaz('liste-gorunumu-sil', {});
+  expect(ag.hatalar).toEqual([]);
+});
