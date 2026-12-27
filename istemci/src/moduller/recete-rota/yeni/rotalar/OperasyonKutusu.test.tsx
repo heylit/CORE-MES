@@ -287,6 +287,10 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     expect(adlar()).toEqual(['Tornalama', 'Çinko kaplama', 'Çinko nikel kaplama', 'El işi']);
     fireEvent.click(screen.getByRole('button', { name: 'IM1 Talaşlı imalat' }));
     expect(adlar()).toEqual(['Tornalama']);
+    // Seçili süzgeç öteki gruplamada yoktur: gruplama değişince kalkar, yoksa liste boş kalırdı.
+    fireEvent.click(screen.getByRole('button', { name: 'Operasyon grubu' }));
+    expect(adlar()).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'İş merkezi' }));
     cleanup();
     bolge = await ac();
     listeAc(bolge);

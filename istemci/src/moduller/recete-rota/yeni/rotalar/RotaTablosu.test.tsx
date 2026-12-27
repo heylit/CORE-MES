@@ -388,15 +388,18 @@ describe('5358 rota tablosu ekranı', () => {
     await waitFor(() => { expect(sunucudaki()).toEqual(once); }, BEKLE);
   }, SURE);
 
-  it('rotası olmayan üründe tablonun altından şablon ya da benzer ürün seçimi açılır; adım varken satır yok', async () => {
+  it('rotası olmayan üründe tablonun altından şablon ya da benzer ürün seçimi açılır; adım varken ve yalnız okuyanda satır yok', async () => {
     sunucu([rev('11', '71', 'A', 'taslak', [])]);
     await ac();
     fireEvent.click(screen.getByRole('button', { name: 'şablondan ya da benzer üründen başla' }));
     expect(await screen.findByRole('dialog', { name: 'Şablon ya da üründen ekle' })).toBeTruthy();
     cleanup();
-    sunucu(TEK());
-    await ac();
-    expect(screen.queryByRole('button', { name: 'şablondan ya da benzer üründen başla' })).toBeNull();
+    for (const kur of [() => sunucu(TEK()), () => sunucu([rev('11', '71', 'A', 'taslak', [])], OKUYAN)]) {
+      cleanup();
+      kur();
+      await ac();
+      expect(screen.queryByRole('button', { name: 'şablondan ya da benzer üründen başla' })).toBeNull();
+    }
   }, SURE);
 
   const adimlarinSirasi = () => [...tablo().querySelectorAll<HTMLElement>('tbody tr[data-r]:not(.tc-ht-ara)')].map((x) => Number(x.dataset.r));

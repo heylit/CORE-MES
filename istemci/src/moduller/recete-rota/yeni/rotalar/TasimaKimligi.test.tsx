@@ -153,4 +153,29 @@ describe('taşıma kaydedilince adımın kimliği', () => {
     await kaydi(s, 2);
     expect(cift(s.taslak)).toEqual(['bir:5', 'yeni:1', 'yeni:2', 'iki:6', 'uc:7']);
   }, 20000);
+
+  it('hatta odak taşınan kartta kalır; silinince sonraki karta geçer, tuşlar her kayıttan sonra da işler', async () => {
+    const s = kur(true);
+    const b = await ac();
+    const odakta = (key: string, ek = {}) => { fireEvent.keyDown(document.activeElement ?? document.body, { key, ...ek }); };
+    const odakOp = () => document.activeElement?.getAttribute('aria-label') ?? '';
+    const kart = within(b).getAllByRole('button', { name: 'OP 10 Tornalama' })[0]!;
+    kart.focus();
+    fireEvent.click(kart);
+    odakta('ArrowRight', { altKey: true, shiftKey: true });
+    await kaydi(s, 1);
+    expect([cift(s.taslak), odakOp()]).toEqual([['iki:6', 'bir:5', 'uc:7'], 'OP 20 Tornalama']);
+    odakta('ArrowRight', { altKey: true, shiftKey: true });
+    await kaydi(s, 2);
+    odakta('ArrowLeft', { altKey: true, shiftKey: true });
+    await kaydi(s, 3);
+    expect(cift(s.taslak)).toEqual(['iki:6', 'bir:5', 'uc:7']);
+    odakta('Delete');
+    await kaydi(s, 4);
+    // Silinenin yerine gelen adım odaktadır (eski OP 30, yeni OP 20).
+    expect([cift(s.taslak), odakOp()]).toEqual([['iki:6', 'uc:7'], 'OP 20 Tornalama']);
+    odakta('z', { ctrlKey: true });
+    await kaydi(s, 5);
+    expect(s.taslak?.map((x) => x.sure)).toEqual([6, 5, 7]);
+  }, 25000);
 });
