@@ -142,11 +142,16 @@ export async function secenekler(db: Db): Promise<YonetimSecenekleri> {
 const secilebilirRoller = async (db: Db) => (await rollerVeBayraklari(db)).filter((r) => !r.yonetici);
 
 // Rol listesi dizi sütunudur, yabancı anahtarı yoktur: silinmiş ya da olmayan rol yazılırsa belgeyi kimse göremezdi.
+// Belgede zaten yazılı rol (`kayitli`) yeniden sorulmaz: rol sonradan kapansa da belgenin öteki bilgisi kaydedilir.
+async function rolleriDenetle(db: Db, gorenRoller: readonly number[], alan: string, kayitli: readonly number[] = []): Promise<void> {
+  const yeni = gorenRoller.filter((r) => !kayitli.includes(r));
+  if (yeni.length === 0) return;
+  const roller = new Set((await secilebilirRoller(db)).map((r) => r.id));
+  if (yeni.some((r) => !roller.has(r))) throw dogrulama(ILETILER.rolYok, alan);
+}
 async function kitleDenetle(db: Db, g: YonetimKitlesi): Promise<YonetimKitlesi> {
   const kitle = kitleSadesi(g);
-  if (kitle.gorenRoller.length === 0) return kitle;
-  const roller = new Set((await secilebilirRoller(db)).map((r) => r.id));
-  if (kitle.gorenRoller.some((r) => !roller.has(r))) throw dogrulama(ILETILER.rolYok, 'gorenRoller');
+  await rolleriDenetle(db, kitle.gorenRoller, 'gorenRoller');
   return kitle;
 }
 
@@ -211,6 +216,7 @@ async function numaraBosOlmali(db: Db, numara: string): Promise<void> {
 export async function belgeEkle(db: Db, k: Kullanici, g: TaslakVerisi & { bilgi: YonetimBilgisi }, denetimEki: DenetimEki): Promise<YonetimBelgesiAyrintisi> {
   await numaraKilidiAl(db);
   await numaraBosOlmali(db, g.bilgi.numara);
+  await rolleriDenetle(db, g.bilgi.gorenRoller, 'bilgi.gorenRoller');
   const id = await kisitKorumali(KISITLAR, () => sorgular.belgeEkle(db, g.bilgi, k.id));
   await taslakEkle(db, k, id, null, g, denetimEki);
   return belgeAyrintisi(db, k, id);
@@ -224,6 +230,7 @@ export async function bilgiKaydet(db: Db, k: Kullanici, id: number, g: { bilgi: 
     if (b.durum !== 'taslak') throw dogrulama(ILETILER.numaraDegismez, 'bilgi.numara');
     await numaraBosOlmali(db, g.bilgi.numara);
   }
+  await rolleriDenetle(db, g.bilgi.gorenRoller, 'bilgi.gorenRoller', b.gorenRoller);
   genisletmeKapisi(k, b, g.bilgi);
   await kisitKorumali(KISITLAR, () => sorgular.bilgiYaz(db, id, g.bilgi, g.surum, k.id));
   return belgeAyrintisi(db, k, id);

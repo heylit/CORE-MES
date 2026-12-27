@@ -374,6 +374,7 @@ describe('yönetim belgeleri (4886 D4a)', () => {
   const kitle = (a: A) => ({ kisitli: a.belge.kisitli, gorenRoller: a.gorenRoller });
   const kimGorur = (kisi: Kisi, a: A, g: { kisitli: boolean; gorenRoller: number[] }) => istek(kisi, 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/kim-gorur`, { ...g, surum: a.belge.surum });
   const kalite = async (id: number) => tamam<A>(oku('kalite', id));
+  const ozelRol = async (ad: string): Promise<number> => (await sahip().tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $2) RETURNING id', [`orn_${randomUUID().slice(0, 8)}`, ad]))!.id;
 
   test('CZ-53 toplu alma "Kim görür" seçilmeden başlamaz; olmayan rol yazılmaz; seçim yeni belgeye yazılır', async () => {
     const [op, satis] = [rol.get('operator')!, rol.get('satis')!];
@@ -470,6 +471,37 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     const { roller } = await tamam<{ roller: { ad: string; hepGorur: boolean }[] }>(istek('kalite', 'GET', '/yonetim-belgeleri/secenekler'));
     assert.deepEqual(roller.filter((r) => r.hepGorur).map((r) => r.ad).toSorted((x, y) => x.localeCompare(y, 'tr')),
       ['Genel Müdür', 'Genel Müdür Yardımcısı', 'Kalite', 'Müdür', 'Planlama Müdürü', 'Satın Alma Müdürü', 'Üretim Müdürü']);
+    // Hazırlamadan yalnız yayımlayan rol de her belgeyi görür.
+    const id = await ozelRol('ORN-Yayımlayan');
+    await sahip().sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [id, 'belge-merkezi.yonetim-yayimla']);
+    const yeni = (await tamam<{ roller: { ad: string; hepGorur: boolean }[] }>(istek('kalite', 'GET', '/yonetim-belgeleri/secenekler'))).roller;
+    assert.equal(yeni.find((r) => r.ad === 'ORN-Yayımlayan')?.hepGorur, true);
+    await sahip().sorgu('DELETE FROM rol_islemi WHERE rol_id = $1', [id]);
+    await sahip().sorgu('DELETE FROM rol WHERE id = $1', [id]);
+  });
+
+  test('CZ-55 tek belge kaydında yeni seçilen rol denetlenir; belgede zaten yazılı rol öteki bilginin kaydını durdurmaz', async () => {
+    const op = rol.get('operator')!;
+    const say = async () => (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM belge_merkezi_yonetim_belgesi'))?.n;
+    const once = await say();
+    for (const olmayan of [999_999, rol.get('yonetici')!]) {
+      const govde = { bilgi: bilgi({ kisitli: true, gorenRoller: [op, olmayan] }), ...await surumVerisi('kalite') };
+      await ret(400, istek('kalite', 'POST', '/yonetim-belgeleri', govde), ILETILER.rolYok);
+    }
+    assert.equal(await say(), once);
+
+    const kapanan = await ozelRol('ORN-Kapanan');
+    const a = await ac('kalite', { kisitli: true, gorenRoller: [op, kapanan] });
+    const kaydet = (b: A, ek: Partial<YonetimBilgisi>) => istek('kalite', 'POST', `/yonetim-belgeleri/${String(b.belge.id)}/bilgi`, {
+      bilgi: { ...bilgi(), numara: b.belge.numara, ad: b.belge.ad, kisitli: true, gorenRoller: b.gorenRoller, ...ek }, surum: b.belge.surum });
+    await ret(400, kaydet(a, { gorenRoller: [op, 999_999] }), ILETILER.rolYok);
+    assert.deepEqual(kitle(await kalite(a.belge.id)), { kisitli: true, gorenRoller: [op, kapanan] });
+    await sahip().sorgu('DELETE FROM rol WHERE id = $1', [kapanan]);
+    const b = await tamam<A>(kaydet(a, { ad: 'ORN-Yeni ad' }));
+    assert.deepEqual([b.belge.ad, kitle(b)], ['ORN-Yeni ad', { kisitli: true, gorenRoller: [op, kapanan] }]);
+    await ret(400, kaydet(b, { gorenRoller: [op, kapanan, 999_999] }), ILETILER.rolYok);
+    const c = await tamam<A>(kaydet(b, { gorenRoller: [op, rol.get('satis')!] }));
+    assert.deepEqual(kitle(c).gorenRoller, [op, rol.get('satis')!]);
   });
 
   test('madde 7, 13 (Risk K2, K3, K6): aynı kimlikli çizim ve yönetim belgesi birbirine karışmaz; eski uçlar yönetim belgesini bulmaz', async () => {
