@@ -93,6 +93,24 @@ describe('Stok Merkezi ızgarası (3911 b)', () => {
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Görünüm adı' }).value).toBe('Yağlar');
   });
 
+  it('seçili kayıtlı görünüm başka cihazda silinmişse seçim hazır görünüme döner, süzgeç yerinde kalır (5240)', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/tur-listeleri/kimyasal': () => json(200, KIMYASAL) });
+    const gorunum = (ad: string, malzeme: string) => ({ ad, deger: { sutunSuzgeci: { malzeme } } });
+    const hesap = sahteHesap({ 'stok:tur:kimyasal': [gorunum('Gresler', 'gres'), gorunum('Yağlar', 'yağ')] });
+    hesap.kur(fetch);
+    ac('/stok/malzemeler/kimyasallar');
+    const tablo = await screen.findByRole('table', { name: 'Kimyasallar' });
+    const sekmeler = gorunumler('Kimyasallar');
+    fireEvent.click(await within(sekmeler).findByRole('button', { name: 'Gresler' }));
+    await waitFor(() => expect(within(tablo).queryByText('ORN bor yağı')).toBeNull());
+    expect(within(sekmeler).getByRole('button', { name: /^Tümü/ }).getAttribute('aria-pressed')).toBe('false');
+    hesap.listeler.set('stok:tur:kimyasal', [gorunum('Yağlar', 'yağ')]);
+    fireEvent.click(within(sekmeler).getByRole('button', { name: 'Görünümü sil: Yağlar' }));
+    await waitFor(() => expect(within(sekmeler).queryByRole('button', { name: 'Gresler' })).toBeNull());
+    expect(within(sekmeler).getByRole('button', { name: /^Tümü/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(tablo).queryByText('ORN bor yağı')).toBeNull();
+  });
+
   it('sütun süzgeci hiçbir satıra uymazsa "kayıt yok" değil süzgeç iletisi ve temizleme düğmesi çıkar', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/tur-listeleri/kimyasal': () => json(200, KIMYASAL) });
     ac('/stok/malzemeler/kimyasallar');

@@ -20,6 +20,16 @@ export async function yazi130(page: Page): Promise<void> {
   }, YAZI_130);
 }
 
+// Cihazın profilini sunucu verir; oturum cevabı Telefon profilindeki gibi süzülmüş gelir.
+export async function telefonProfili(page: Page): Promise<void> {
+  const acik = ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.stok', 'sayfa.formlar'];
+  await page.route('**/api/oturum', async (r) => {
+    const cevap = await r.fetch();
+    const { kullanici } = await cevap.json() as { kullanici: { islemler: string[] } };
+    await r.fulfill({ response: cevap, json: { kullanici: { ...kullanici, cihazProfili: 'telefon', islemler: kullanici.islemler.filter((i) => !i.startsWith('sayfa.') || acik.includes(i)) } } });
+  });
+}
+
 // 4706: malzemesi istasyonda görünmeyen iş kurulumda uyarıyla başlar; kart penceresini sınayan test kuralı bu sayfada Durdurur yapar.
 export async function kartsizBaslatmaDurdurur(page: Page): Promise<void> {
   await page.route('**/api/uretim-emirleri/terminal-kurallari', async (r) => {

@@ -59,6 +59,10 @@ export function gorunumSiniri(sayi: { liste: number; toplam: number }): 'liste-d
   return sayi.toplam >= LISTE_GORUNUMU_TOPLAM_SINIRI ? 'toplam-dolu' : null;
 }
 
+// PRF-16: Telefon profilindeki cihazın görünümünü okuyabildiği listeler, telefonda açık modüllerin şeritli listeleridir. Süzgeç
+// değerleri (firma adı gibi) veri taşır: kapalı modülün listesi okunmaz, yeni liste adı kendiliğinden kapalıdır (5240, ADR 0003).
+export const telefondaAcikListeMi = (tablo: string): boolean => tablo.startsWith('stok:') || tablo === 'uretim-tablosu-hazirlik';
+
 // PRF-11: görünümün değeri nesnedir; içeriği yorumlanmaz.
 export const gorunumDegeriMi = (deger: unknown): boolean => typeof deger === 'object' && deger !== null && !Array.isArray(deger);
 

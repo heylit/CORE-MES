@@ -44,9 +44,11 @@ export function sahteHesap(baslangic: Record<string, Kayit[]> = {}) {
         const tasinmayan: { sira: number; neden: string }[] = [];
         let liste = once;
         gelen.forEach((g, sira) => {
-          if (liste.some((k) => k.ad === g.ad)) { if (uc === 'kaydet') liste = liste.map((k) => (k.ad === g.ad ? g : k)); }
+          const ayni = liste.find((k) => k.ad === g.ad);
+          if (ayni && uc === 'kaydet') liste = liste.map((k) => (k === ayni ? g : k));
+          else if (ayni && JSON.stringify(ayni.deger) === JSON.stringify(g.deger)) return;
           else if (liste.length >= LISTE_GORUNUMU_LISTE_SINIRI) tasinmayan.push({ sira, neden: 'liste-dolu' });
-          else liste = [...liste, g];
+          else liste = [...liste, ayni ? { ...g, ad: `${g.ad} (2)` } : g];
         });
         hesap.listeler.set(tablo, liste);
         if (uc === 'tasi') cevap = { tasinmayan };
