@@ -60,7 +60,7 @@ export function YetkinlikListesi({ v, y, yazabilir, yazildi }: { v: TesisVerisi;
       ]}
       gruplar={[{ anahtar: 'kisi', baslik: 'Kişi', yol: (r) => [r.ad] }, { anahtar: 'hedef', baslik: 'İstasyon ya da makine', yol: (r) => [hedefi(r)] }]}
       duzenle={yazabilir ? {
-        sutunlar: DUZEN_SUTUNLARI, oku, etiket: (r) => `${r.ad} ${r.kod}${r.tur === 'Ayar' ? ' ayar' : ''}`, yaz: (r, sutun, deger) => { yaz({ k: r.k, sutun, deger }); },
+        sutunlar: DUZEN_SUTUNLARI, oku, etiket: (r) => `${r.ad} ${r.kod}${r.tur === 'Ayar' ? ' ayar' : ''}`, yaz: (r, sutun, deger, gorulen) => { yaz({ k: r.k, sutun, deger, gorulen }); },
         kapali: (r, sutun) => sutun === 'duzey' && r.tur === 'Ayar', hata: (r, sutun) => y.hatalar[`${r.k}:${sutun}`],
       } : undefined}
       kisa={(r, s) => ({ baslik: kisaParca(r.ad, 'ad'), rozet: s('durum'), alt: [s('hedef')], satirlar: [[r.duzey === null ? null : kisaParca(`Düzey ${String(r.duzey)}`, 'duzey'), s('gozetim'), s('bitis')]], not: s('dayanak') })}

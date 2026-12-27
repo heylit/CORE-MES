@@ -164,7 +164,7 @@ export function YetkinlikCaprazi({ tur, v, y, t, yazabilir, merkezSecimi, merkez
         duzenle={yazabilir ? {
           sutunlar: sutunlar.filter((s) => istasyonSutunu.has(s.anahtar) || makineSutunu.has(s.anahtar)).map((s) => ({ anahtar: s.anahtar, baslik: s.baslik.replace('\n', ' '), tur: 'secim', acilir: true, secenekler: istasyonda ? ISTASYON_SECENEKLERI : MAKINE_SECENEKLERI })),
           oku: (r, sutun) => { const i = istasyonSutunu.get(sutun); return i ? istasyonHucresiOku(r.y, i.id) : makineyeBakar(r.y, Number(sutun.slice(1))) ? VAR : ''; },
-          yaz: (r, sutun, deger) => { yaz({ k: kisiAnahtari(r.id), sutun, deger }); }, etiket: (r) => r.ad, ek,
+          yaz: (r, sutun, deger, gorulen) => { yaz({ k: kisiAnahtari(r.id), sutun, deger, gorulen }); }, etiket: (r) => r.ad, ek,
           kapali: (r, sutun) => onceIstasyon(r, sutun) && !makineyeBakar(r.y, Number(sutun.slice(1))), hata: (r, sutun) => y.hatalar[`${kisiAnahtari(r.id)}:${sutun}`],
         } : undefined}
         kisa={(r) => ({ baslik: kisaParca(r.ad, 'ad'), alt: [kisaParca(r.merkez)],

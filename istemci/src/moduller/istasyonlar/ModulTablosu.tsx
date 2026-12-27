@@ -13,7 +13,8 @@ export interface TabloCipi<S> { deger: string; baslik: string; uyar: (s: S) => b
 export interface HucredeYazma<S> {
   sutunlar: readonly DuzenSutunu[];
   oku: (s: S, sutun: string) => string;
-  yaz: (s: S, sutun: string, deger: string) => void;
+  // `gorulen`: hücre açılırken okunan değer. Hücre açıkken kaydı başkası değiştirdiyse yazma bununla anlaşılır.
+  yaz: (s: S, sutun: string, deger: string, gorulen: string | undefined) => void;
   etiket: (s: S) => string;
   kapali: (s: S, sutun: string) => boolean;
   hata: (s: S, sutun: string) => string | undefined;
@@ -125,11 +126,18 @@ export function ModulTablosu<S>({
   const acikSatir = useAcikSatirlar(aranan, eslesen);
   // Klavye sırası ekrandaki sıradır: alt satır üst satırının hemen ardından gelir.
   const gezilen = useMemo(() => (altSatirlar ? gorunen.flatMap((s) => [s, ...(altSatirlar(s) ?? [])]) : gorunen), [gorunen, altSatirlar]);
+  // Açık hücre, açılırken görülen değerle karşılaştırılır: liste arada yenilenirse hiçbir şey yazmadan geçen kişi eski değeri geri yazmasın.
+  const [gorulen, gorulenYaz] = useState<{ anahtar: string; sutun: string; deger: string } | null>(null);
+  const oku = (s: S, sutun: string) => (gorulen !== null && gorulen.sutun === sutun && gorulen.anahtar === satirAnahtari(s) ? gorulen.deger : duzenle?.oku(s, sutun) ?? '');
   const h = useHucreDuzeni<S>({
     satirlar: gezilen, sutunlar: duzenle?.sutunlar ?? HUCRE_YOK, satirAnahtari, yazabilir: yazma,
-    oku: duzenle?.oku ?? (() => ''), etiket: duzenle?.etiket ?? (() => ''), kapali: duzenle?.kapali ?? (() => true),
-    yaz: (a, sutun, deger) => { const s = gezilen.find((x) => satirAnahtari(x) === a); if (s !== undefined) duzenle?.yaz(s, sutun, deger); },
+    oku, etiket: duzenle?.etiket ?? (() => ''), kapali: duzenle?.kapali ?? (() => true),
+    yaz: (a, sutun, deger) => { const s = gezilen.find((x) => satirAnahtari(x) === a); if (s !== undefined) duzenle?.yaz(s, sutun, deger, gorulen?.anahtar === a && gorulen.sutun === sutun ? gorulen.deger : undefined); },
   });
+  if (h.acik?.anahtar !== gorulen?.anahtar || h.acik?.sutun !== gorulen?.sutun) {
+    const s = h.acik === null ? undefined : gezilen.find((x) => satirAnahtari(x) === h.acik?.anahtar);
+    gorulenYaz(h.acik === null ? null : { ...h.acik, deger: s === undefined ? '' : duzenle?.oku(s, h.acik.sutun) ?? '' });
+  }
   // Telefon kartı işaretsiz tabloda yalnız ilk üç sütunu çizer; düzenlerken yazılan her alan kartta durur, yoksa o alana ulaşılamaz.
   const cizilen = !yazma || !duzenle ? sutunlar : sutunlar.map((s, sira): Sutun<S> => {
     const d = duzenle.sutunlar.find((x) => x.anahtar === s.anahtar);

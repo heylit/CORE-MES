@@ -129,7 +129,7 @@ export function Kisiler({ v, y, yetki }: { v: TesisVerisi; y: TesisYaz; yetki: K
         satirSec={(r) => { kisiAc(r.k.id); }} yeni={yetki.kisiAc ? { metin: 'Kişi', ac: () => { void git(IK_YENI_KISI); } } : undefined}
         eylemler={vardiyaYazar ? [{ anahtar: 'vardiya', baslik: 'Vardiya ver', simge: 'clock', yap: (l) => { toplu.reset(); topluVardiyaYaz(''); topluIdlerYaz(l.map((r) => r.k.id)); } }] : []}
         duzenle={vardiyaYazar || sinirYazar ? {
-          sutunlar: duzenSutunlari, oku, etiket: (r) => r.k.ad, yaz: (r, sutun, deger) => { yaz({ k: kisiAnahtari(r.k.id), sutun, deger }); },
+          sutunlar: duzenSutunlari, oku, etiket: (r) => r.k.ad, yaz: (r, sutun, deger, gorulen) => { yaz({ k: kisiAnahtari(r.k.id), sutun, deger, gorulen }); },
           kapali: (_r, sutun) => (sutun === 'vardiya' ? !vardiyaYazar : !sinirYazar), hata: (r, sutun) => y.hatalar[`${kisiAnahtari(r.k.id)}:${sutun}`],
         } : undefined}
         kisa={(r, s) => ({ baslik: s('ad'), alt: [s('vardiya')], satirlar: [[s('atama')], [s('yetkin')]], uyarilar: [[s('uyari')]] })}
