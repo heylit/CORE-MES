@@ -88,6 +88,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'kalite-merkezi.kurul-karari-onaylandi': 'Kurulun son imzası verilince, kararı yazana',
   'kalite-merkezi.kurul-karari-reddedildi': 'Kuruldan biri uygun değil deyince, kararı yazana',
   'kalite-merkezi.dof-verildi': 'İç denetim bitince, "uygun değil" cevabın sorumlusuna; DÖF kapanınca, silinince ya da başkasına verilince kapanır',
+  'kalite-merkezi.dof-kapanis-bekliyor': 'Denetim bulgusunun DÖF\'ünde 8 adım, kök neden, faaliyet, etkinlik ve kanıt tamamlanınca, kapatma yetkililerine; kapanınca, silinince ya da eksiği doğunca kapanır',
   'kalite-merkezi.dof-termini': 'DÖF termini yaklaşınca ve geçince, Kalite sayfasını göremeyen sorumluya',
   'kalite-merkezi.telafili-karar-dondu': 'Telafi emri açılmış hurda ya da red kararı kuruldan geri dönünce, emir açabilenlere',
   'kalite-merkezi.gkk-karar-bekliyor': 'Giriş kontrolünde hatalı miktar çıkınca; kalite kararı verilince kapanır',

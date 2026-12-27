@@ -1,7 +1,7 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import type { Uc } from '#cekirdek/uc.ts';
 import {
-  kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDosyaParametresi,
+  kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDofKapatGovdesi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliIncelemeCevabi, kmHataliIncelemeGovdesi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
   kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmIadeKarariGovdesi, kmIadeYenidenKontrolGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
@@ -127,6 +127,11 @@ export const uclar: Uc[] = [
     // Onaylanan içerik deftere tam girer: neyin onaylandığı ve kapandığı izlenir (kayıt yazmanın gövdesiz kararı onay ucunu kapsamaz).
     isle: ({ db, kullanici, parametre, govde }) =>
       servis.onayla(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, govde.karantinaHedefKonumId, govde.serbestMiktarlar),
+  }),
+  uc({
+    yontem: 'POST', yol: '/kalite-merkezi/dof/:kimlik/kapat', yetki: 'kalite-merkezi.denetim-dofu-kapat', tekrarKorumali: true, kilitlenmedeYinele: true,
+    parametre: kmDosyaParametresi, govde: kmDofKapatGovdesi, cevap: kmSurumCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.denetimDofunuKapat(db, kullanici, parametre.kimlik, govde),
   }),
   uc({
     yontem: 'GET',
