@@ -142,6 +142,8 @@ describe('Üretim tablosu (4714)', () => {
   const satir = (t: HTMLElement, ad: string) => [...t.querySelectorAll<HTMLElement>('tbody tr')].find((r) => r.querySelector('.tc-up-ad')?.textContent.startsWith(ad))!;
 
   it('işin düğmesi: hazırla paketi açar, süren işte düğme yok', async () => {
+    // Adres, tembel yüklenen sayfa gelince değişir; ilk yükleme beklemenin süresine girmesin.
+    await import('../hazirlik/Hazirlik.tsx');
     const { tablo } = await ac(ornekCevap(), undefined, { belgeler: BELGELER });
     expect(within(satir(tablo, '1ORN-UE-1')).queryByRole('button', { name: /Hazırla|Gönder|Geri çek/ })).toBeNull();
     fireEvent.click(within(satir(tablo, '2ORN-UE-2')).getByRole('button', { name: 'Hazırla: ORN-UE-2 OP 10' }));
