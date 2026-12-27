@@ -136,6 +136,38 @@ test.describe('F3 raporlar', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  test.describe('ay kilidi, yönetici olmayan', () => {
+    test.use({ hesap: 'ornek.muhasebe' });
+    // Kilit listesi sahte cevaptır: gerçek kilit, aynı veritabanındaki öteki testlerin geçen aya yazmasını durdurur.
+    test('muhasebe kilitli ayı görür ama açamaz; açık ayda gerekçesiz kilitleyemez', async ({ page, ag, ac }) => {
+      await page.clock.setFixedTime('2026-10-23T09:00:00+03:00');
+      await page.route('**/api/finans/donem-kilitleri', (r) => r.fulfill({ json: {
+        bugun: '2026-10-23', kilitliDonemler: ['2026-08'], gecmis: [{ id: 1, donem: '2026-08', islem: 'kilitle', neden: 'ORN gerekçe', kisiId: 1, kisiAdi: 'ORN Kişi', zaman: '2026-09-05T06:20:00.000Z' }],
+      } }));
+      await ac('/finans/ay-sonu');
+      const aylar = page.getByRole('group', { name: 'Kapanış ayı' }).getByRole('button');
+      await aylar.nth(2).click();
+      await expect(page.getByText('Ağustos 2026 kilitli')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText('Düzeltme gerekirse ayı yönetici açar.')).toBeVisible();
+      await expect(page.getByText(/Gerekçe: ORN gerekçe/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Ayı aç' })).toHaveCount(0);
+      await expect(page.getByRole('checkbox').first()).toBeDisabled();
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+
+      await aylar.nth(1).click();
+      await page.getByRole('button', { name: 'Ayı kilitle' }).click();
+      const pencere = page.getByRole('dialog');
+      await expect(pencere.getByText(/madde tamamlanmadı/)).toBeVisible();
+      await pencere.getByRole('button', { name: 'Ayı kilitle' }).click();
+      await expect(pencere.getByText('Gerekçe en az 3 karakter.')).toBeVisible();
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+      await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+      await expect(pencere).toBeHidden();
+      expect(ag.yazmalar).toEqual([]);
+      expect(ag.hatalar).toEqual([]);
+    });
+  });
+
   test('ana akış: süzgeç, dönem, hesap makinesi ve "Nasıl hesaplandı?" yazmadan çalışır', async ({ page, ag, ac }) => {
     await ac('/finans/gelir-tablosu');
     const tablo = page.getByRole('table', { name: 'Gelir tablosu' });
