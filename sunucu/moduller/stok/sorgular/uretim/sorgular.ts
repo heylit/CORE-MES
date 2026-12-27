@@ -800,15 +800,36 @@ export const konumKaliteToplamlari = (db: Db, konumId: number, malzemeId: number
       WHERE konum_id = $1 AND malzeme_id = $2 AND statu_id IS NOT DISTINCT FROM $3 AND kalite_durumu <> 'serbest' AND miktar > 0
       GROUP BY kalite_durumu ORDER BY kalite_durumu`, [konumId, malzemeId, statuId]);
 // Bir kalite durumundaki bakiye her konumda (kalite kararı, 131 b): emrin partisi önce, sonra en eski giriş. Yoldaki teslime ayrılan düşülür.
-export const kaliteBakiyeleri = (db: Db, malzemeId: number, statuId: number | null, kalite: KaliteDurumu, uretimEmriId: number): Promise<{ konumId: number; partiId: number | null; serbest: string }[]> =>
+export const kaliteBakiyeleri = (db: Db, malzemeId: number, statuId: number | null, kalite: KaliteDurumu, uretimEmriId: number): Promise<{ konumId: number; partiId: number | null; miktar: string; serbest: string }[]> =>
   db.sorgu(
-    `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId",
+    `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", b.miktar::text AS miktar,
             (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                   AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
        FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.kalite_durumu = $3 AND b.miktar > 0
       ORDER BY (p.uretim_emri_id IS NOT NULL AND p.uretim_emri_id = $4) DESC, b.ilk_giris, b.id`,
     [malzemeId, statuId, kalite, uretimEmriId]);
+// kaliteBakiyeleri satırlarında işlerin neti (kararPayi); satırı boşalmış yer de gelir, parça oradan işin adı yazılmadan taşınmıştır.
+// yerinde: iş parçayı o yerde üretmiştir, başka yerden taşımamıştır.
+export const kaliteNetleri = (
+  db: Db, malzemeId: number, statuId: number | null, kalite: KaliteDurumu,
+): Promise<{ konumId: number; partiId: number | null; uretimEmriId: number; net: string; yurutulen: string; yolda: string; yerinde: boolean }[]> =>
+  db.sorgu(
+    `SELECT a.konum AS "konumId", a.parti AS "partiId", a.emir AS "uretimEmriId", sum(a.m)::text AS net,
+            COALESCE(sum(a.m) FILTER (WHERE NOT a.tuketim), 0)::text AS yurutulen, COALESCE(-sum(a.m) FILTER (WHERE a.id IS NULL), 0)::text AS yolda,
+            bool_or(a.m > 0 AND NOT a.tasima) AS yerinde
+       FROM (${EMIRLI_AKIS_SQL}) a
+      WHERE a.statu IS NOT DISTINCT FROM $2 AND a.kalite = $3 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [[malzemeId], statuId, kalite]);
+// Aynı hâl ve kalitedeki parçanın taşımaları: nereden, nereye, hangi işin adıyla (adsızda null).
+export const kaliteTasimalari = (
+  db: Db, malzemeId: number, statuId: number | null, kalite: KaliteDurumu,
+): Promise<{ konumId: number; partiId: number | null; hedefKonumId: number; hedefPartiId: number | null; uretimEmriId: number | null }[]> =>
+  db.sorgu(
+    `SELECT DISTINCT h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.hedef_konum_id AS "hedefKonumId", COALESCE(h.hedef_parti_id, h.parti_id) AS "hedefPartiId", h.uretim_emri_id AS "uretimEmriId"
+       FROM stok_hareketi h
+      WHERE h.malzeme_id = $1 AND h.kaynak_statu_id IS NOT DISTINCT FROM $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $2 AND h.kaynak_kalite_durumu = $3 AND h.hedef_kalite_durumu = $3
+        AND (h.kaynak_konum_id <> h.hedef_konum_id OR h.hedef_parti_id <> h.parti_id)
+      ORDER BY 1, 2, 3, 4, 5`, [malzemeId, statuId, kalite]);
 // Onaylı kapanışın stok maddesi (1214 O-5): emirlerin onaylı eksi düşümünün yazıldığı istasyonlar, malzeme ve statüsüyle.
 export const emirlerinEksiIstasyonlari = (db: Db, emirIdleri: readonly number[]): Promise<{ uretimEmriId: number; konumId: number; konumKod: string; malzemeId: number; statuId: number | null }[]> =>
   db.sorgu(
