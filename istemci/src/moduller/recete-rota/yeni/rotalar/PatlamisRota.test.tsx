@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { json, KAPI, OKUYAN, rrAc, sunucuKur, type Istek } from '../test-ortak.tsx';
 import { agacSirasi, dugumAdedi, onizlemeMiktari, onizlemeOzeti } from './kurallar.ts';
 import { onizlemeOrnegi } from './onizleme-ornegi.ts';
 import { girdiMetni } from './PatlamisTablo.tsx';
-import { rotaDurumu } from './test-veri.ts';
+import { revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -13,6 +13,12 @@ const PLANLAMA: Kullanici = { id: 7, ad: 'Deneme 7', islemler: [KAPI, 'sayfa.rec
 const ONIZLEME = '/rota/revizyonlar/71/patlatma-onizleme';
 const yazmalar = (istekler: readonly Istek[]) => istekler.filter((i) => i.yontem !== 'GET');
 const bolumAc = () => screen.findByRole('region', { name: 'Ürün ve rotalar' });
+const takim = (bolge: HTMLElement) => within(bolge).findByRole('group', { name: 'Sütun takımı' });
+const emirAc = async (bolge: HTMLElement) => {
+  fireEvent.click(await within(bolge).findByRole('button', { name: 'Tablo' }));
+  fireEvent.click(within(await takim(bolge)).getByRole('button', { name: 'Patlamış (emir)' }));
+};
+const hazirGorunum = (bolge: HTMLElement, ad: string) => { fireEvent.click(within(within(bolge).getByRole('group', { name: 'Patlamış rota görünümleri' })).getByRole('button', { name: ad })); };
 // 3960 a: ızgarada hücre sütun anahtarıyla bulunur; satır emir OP numarasıdır.
 const hucre = (tablo: HTMLElement, emirOp: string, sutun: string) => {
   const satir = within(tablo).getByText(emirOp, { selector: 'b' }).closest('tr')!;
@@ -35,7 +41,7 @@ describe('1476-F patlamış rota görünümü: izinli', () => {
     const istekler = sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    fireEvent.click(await within(bolge).findByRole('button', { name: /Patlamış rota/ }));
+    await emirAc(bolge);
     const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
     expect(within(tablo).getByText('1010')).toBeTruthy();
     expect(within(tablo).getByText(/K1 OP 1020 adımına girer, stoğa girmez/)).toBeTruthy();
@@ -58,7 +64,7 @@ describe('1476-F patlamış rota görünümü: izinli', () => {
     sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi({ engel: '0.1 düğümünün kök başına adedi (0.5) 1-1000 arası tam sayı olmalı.' })) } });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    fireEvent.click(await within(bolge).findByRole('button', { name: /Patlamış rota/ }));
+    await emirAc(bolge);
     expect((await within(bolge).findByRole('alert')).textContent).toMatch(/Çok katmanlı emir açılamaz/);
     expect(within(bolge).getByRole('table', { name: 'Patlamış rota' })).toBeTruthy();
   });
@@ -67,28 +73,67 @@ describe('1476-F patlamış rota görünümü: izinli', () => {
     sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    fireEvent.click(await within(bolge).findByRole('button', { name: /Patlamış rota/ }));
+    await emirAc(bolge);
     const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
     expect(sutunlar(tablo)).toContain('talimat');
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Malzeme' }));
+    hazirGorunum(bolge, 'Malzeme');
     const t2 = within(bolge).getByRole('table', { name: 'Patlamış rota' });
     expect(sutunlar(t2)).not.toContain('talimat');
     expect(sutunlar(t2)).toContain('girdi');
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Tümü' }));
+    hazirGorunum(bolge, 'Tümü');
     const t3 = within(bolge).getByRole('table', { name: 'Patlamış rota' });
     expect(sutunlar(t3)).toContain('talimat');
     expect(sutunlar(t3)).toContain('parca');
   });
 });
 
+describe('5358 patlamış rota tablonun emir takımıdır', () => {
+  it('yürürlükte rota yokken taslak gösterilir, emir numarası uydurulmaz ve önizleme sorulmaz', async () => {
+    const istekler = sunucuKur(PLANLAMA, { durum: rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4)]) });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await emirAc(bolge);
+    expect((await within(bolge).findByText(/yürürlükte rota yok: taslak gösteriliyor/)).textContent).toContain('MM-0001');
+    expect(within(bolge).getByRole('grid', { name: 'Rota tablosu' }).textContent).toContain('OP 10');
+    expect(istekler.some((i) => i.yol.endsWith('/patlatma-onizleme'))).toBe(false);
+  });
+
+  it('eski Patlamış rota tercihi emir takımını açar; başka takım seçilince tablo ona geçer ve seçim hatırlanır', async () => {
+    localStorage.setItem('tc-rr1-gorunum', 'patlamis');
+    sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    fireEvent.click(within(await takim(bolge)).getByRole('button', { name: 'Giriş' }));
+    await within(bolge).findByRole('grid', { name: 'Rota tablosu' });
+    expect(within(bolge).queryByRole('table', { name: 'Patlamış rota' })).toBeNull();
+    expect([localStorage.getItem('tc-rr1-gorunum'), localStorage.getItem('tc-rr1-tablo-takim')]).toEqual(['rota-tablosu', 'giris']);
+  });
+
+  it('emir takımındayken Eksikler listesinden gidince yazılabilen tablo açılır', async () => {
+    const eksikli = revizyonOrnegi('71', 'A', 'yururlukte', 3);
+    eksikli.data.steps[0]!.proc = null;
+    sunucuKur(PLANLAMA, { durum: rotaDurumu([eksikli]), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await emirAc(bolge);
+    await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    fireEvent.click(within(bolge).getByRole('button', { name: /^Eksikler/ }));
+    fireEvent.click((await screen.findAllByRole('menuitem'))[0]!);
+    const tablo = await within(bolge).findByRole('grid', { name: 'Rota tablosu' });
+    await waitFor(() => { expect(tablo.querySelector('[data-odak]')?.getAttribute('data-hal')).toBe('eksik'); });
+  });
+});
+
 describe('1476-F patlamış rota görünümü: reddedilen', () => {
-  it('rota.emre-kopyala olmayan görünüm düğmesini görmez, önizleme sorulmaz; kalmış tercih şemaya düşer', async () => {
+  it('rota.emre-kopyala olmayan emir takımını görmez, önizleme sorulmaz; kalmış tercih Giriş takımına düşer', async () => {
     localStorage.setItem('tc-rr1-gorunum', 'patlamis');
     const istekler = sunucuKur(OKUYAN, { durum: rotaDurumu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    await within(bolge).findByRole('button', { name: /Akış şeması/ });
-    expect(within(bolge).queryByRole('button', { name: /Patlamış rota/ })).toBeNull();
+    const t = await takim(bolge);
+    expect(within(t).getByRole('button', { name: 'Giriş' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(t).queryByRole('button', { name: /Patlamış/ })).toBeNull();
     expect(istekler.some((i) => i.yol.endsWith('/patlatma-onizleme'))).toBe(false);
   });
 });

@@ -905,7 +905,6 @@
 .tc-rr1-pr-bilgi > span { flex: 1 1 var(--acilir-enaz); min-width: 0; }
 .tc-rr1-pr-bilgi[data-ton="hata"] { border-color: var(--stop); color: var(--ink); }
 .tc-rr1-pr-bilgi[data-ton="hata"] > svg { color: var(--stop); }
-.tc-rr1-pr-ozet { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .tc-rr1-pr-cip {
   display: inline-flex; gap: var(--b-1); align-items: baseline; padding: var(--b-1) var(--b-2); border: 1px solid var(--edge);
   border-radius: var(--yari-1); background: var(--panel); font-size: var(--yazi-xs); color: var(--muted);
@@ -1412,6 +1411,7 @@ label.tc-rr1-ua-adim { cursor: pointer; }
 .tc-rr1-rt .tc-ht-kap:focus-visible { outline: none; }
 .tc-rr1-rt .tc-ht-bag { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-rr1-rt { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-rr1-rt-cubuk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-rr1-rt-soluk { color: var(--muted); }
 .tc-rr1-rt-giren { display: flex; align-items: center; gap: var(--b-1); min-width: 0; }
 .tc-rr1-rt-giren > button, .tc-rr1-rt-parca > button[aria-expanded] { display: inline-grid; place-items: center; flex: none; inline-size: var(--b-5); block-size: var(--b-5); padding: 0; border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); cursor: pointer; }

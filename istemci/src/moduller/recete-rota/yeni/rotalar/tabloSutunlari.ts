@@ -22,11 +22,13 @@ export const TABLO_SUTUNLARI: readonly Sutun[] = [
   { anahtar: 'eksik', baslik: 'Eksik', en: 124, kilitli: true },
 ];
 
-export type TabloTakimi = 'giris' | 'malzeme' | 'tumu';
+export type TabloTakimi = 'giris' | 'malzeme' | 'emir' | 'tumu';
 // Malzeme takımında girenler satır satır açık başlar: kod, miktar ve fire yan yana yapıştırılır.
-export const TABLO_TAKIMLARI: readonly { ad: TabloTakimi; baslik: string; sutunlar: readonly string[]; genis: readonly string[] }[] = [
+export const TABLO_TAKIMLARI: readonly { ad: TabloTakimi; baslik: string; kisa?: string; ipucu?: string; sutunlar: readonly string[]; genis: readonly string[] }[] = [
   { ad: 'giris', baslik: 'Giriş', sutunlar: ['no', 'op', 'yer', 'haz', 'isl', 'gun', 'giren', 'eksik'], genis: ['deg', 'sure', 'dal', 'birlesen', 'cikti'] },
   { ad: 'malzeme', baslik: 'Malzeme', sutunlar: ['no', 'op', 'giren', 'adet', 'fire', 'cikti', 'yan'], genis: [] },
+  // Sütunlar yürürlükte rota yokken gösterilen taslak içindir; varken tabloyu sunucunun emir hesabı doldurur.
+  { ad: 'emir', baslik: 'Patlamış (emir)', kisa: 'Patlamış', ipucu: 'Çok katmanlı emrin açılış görüntüsü: bütün alt parçaların adımları emir numarasıyla', sutunlar: ['no', 'op', 'yer', 'haz', 'isl', 'sure', 'gun', 'giren'], genis: ['cikti', 'dal', 'birlesen'] },
   { ad: 'tumu', baslik: 'Tümü', sutunlar: TABLO_SUTUNLARI.map((x) => x.anahtar), genis: [] },
 ];
 export const takimSutunlari = (takim: TabloTakimi, genis: boolean): string[] => {

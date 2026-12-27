@@ -16,9 +16,10 @@ import {
 } from './rotaTablosu.ts';
 import { DIS_KONTROL_METNI, FASON_METNI, opMetni, tabloKatalogu, yerMetni } from './tabloCozum.ts';
 import { atlananParcalar, olayiCevir } from './tabloOlayi.ts';
-import { TABLO_SUTUNLARI, sutunEnleri, TABLO_TAKIMLARI, takimSutunlari, type TabloTakimi } from './tabloSutunlari.ts';
+import { TABLO_SUTUNLARI, sutunEnleri, takimSutunlari, type TabloTakimi } from './tabloSutunlari.ts';
 import { sureMetni } from './SureSeridi.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
+import { BuyutDugmesi, TakimSecimi } from './TabloTakimi.tsx';
 import { YenidenUygula } from './YenidenUygula.tsx';
 
 // Rota tablosu: ürünün ve alt parçalarının bütün adımları tek tabloda, Excel gibi toplu yazılır. Tablonun hareketi satır yazılarına çevrilir (`tabloOlayi`),
@@ -79,19 +80,19 @@ function adetler(kok: Dugum): Map<string, { parca: number; adim: Map<string, num
   return m;
 }
 
-export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk, buyukYaz, panel, panelYaz, revUrun, revSec }: {
+export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk, buyukYaz, panel, panelYaz, revUrun, revSec, takim, takimSec, emir }: {
   r: RotaEkrani; kok: Dugum; urunler: readonly string[]; sorunlar: readonly { urunId: string; adimId: string; metin: string }[];
   // Gidilecek hücre (Eksikler listesinden ya da durum satırından).
   istek: TabloIstegi | null; istekYaz: (x: TabloIstegi | null) => void; buyuk: boolean; buyukYaz: (v: boolean) => void; panel: boolean; panelYaz: (v: boolean) => void;
   // Revizyon işleri (onaya gönder, karşılaştır, sil) üst çubuktadır; parçanın revizyon düğmesi çubuğu o parçaya geçirir.
   revUrun: string | null; revSec: (urunId: string) => void;
+  takim: TabloTakimi; takimSec: (x: TabloTakimi, kalici: boolean) => void; emir: boolean;
 }) {
   const { duzen } = r;
   const { h, durum } = duzen;
   const kol = useRef<HucreTabloKolu>(null);
   const [mesaj, setMesaj] = useState<TabloMesaji | null>(null);
   const [onay, setOnay] = useState<Onay | null>(null);
-  const [takim, setTakim] = useState<TabloTakimi>(() => TABLO_TAKIMLARI.find((x) => x.ad === tercihOku('tablo-takim', 'giris'))?.ad ?? 'giris');
   const [gizli, setGizli] = useState(() => kumeOku('tablo-gizli'));
   const [enler, setEnler] = useState(enleriOku);
   // Takımın varsayılanından ayrılan adımlar: Malzeme'de kapatılan, ötekilerde açılan.
@@ -389,7 +390,7 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
     if (giren !== undefined && !girenleriAcik(urunId, satir)) { const t = satirBul.get(satirAnahtari(urunId, satir)); if (t) { girenleriCevir(t); return; } }
     if (!gorunen.includes(istek.sutun)) {
       if (gizli.includes(istek.sutun)) { const y = gizli.filter((x) => x !== istek.sutun); setGizli(y); tercihYaz('tablo-gizli', JSON.stringify(y)); }
-      if (!takimSutunlari(takim, genis).includes(istek.sutun)) setTakim('tumu');
+      if (!takimSutunlari(takim, genis).includes(istek.sutun)) takimSec('tumu', false);
       return;
     }
     hucreyeGit(istek.satir, istek.sutun);
@@ -455,19 +456,18 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
   const gizle = (a: string) => { const y = gizli.includes(a) ? gizli.filter((x) => x !== a) : [...gizli, a]; setGizli(y); tercihYaz('tablo-gizli', JSON.stringify(y)); };
   const aracEki = (
     <>
-      <span className="tc-rr1-seg" role="group" aria-label="Sütun takımı">
-        {TABLO_TAKIMLARI.map((x) => <button key={x.ad} type="button" aria-pressed={takim === x.ad} onClick={() => { setTakim(x.ad); setGirenIstisna(new Set()); tercihYaz('tablo-takim', x.ad); }}>{x.baslik}</button>)}
-      </span>
+      <TakimSecimi takim={takim} sec={(x) => { setGirenIstisna(new Set()); takimSec(x, true); }} emir={emir} />
       <Menu etiket="Sütunlar" metin={<span className="tc-rr1-rt-uzun">Sütunlar</span>} simge="grid" ogeler={[
         ...takimSutunlari(takim, genis).filter((a) => a !== 'op').map((a) => ({ anahtar: a, baslik: TABLO_SUTUNLARI.find((x) => x.anahtar === a)?.baslik ?? a, simge: gizli.includes(a) ? 'plus' as const : 'check' as const, sec: () => { gizle(a); } })),
         ...(Object.keys(enler).length > 0 ? [{ anahtar: '_enler', baslik: 'Sütun genişliklerini sıfırla', simge: 'rotate' as const, sec: () => { setEnler({}); tercihYaz('tablo-enler', '{}'); } }] : []),
       ]} />
       <Dugme className="tc-rr1-kd" tur="ikincil" simge="edit" aria-expanded={panel} aria-controls="tc-rr1-duzen" aria-label="Seçili adımın ayrıntısı" title="Seçili adımın bütün alanları: talimat, ekipman, bağımlılık" onClick={() => { panelYaz(!panel); }}><span className="tc-rr1-rt-uzun">Ayrıntı</span></Dugme>
-      <Dugme className="tc-rr1-kd" tur="ikincil" simge={buyuk ? 'x' : 'expand'} aria-pressed={buyuk} aria-label={buyuk ? 'Küçült' : 'Büyüt'} title={buyuk ? 'Üst bölümü geri getir (Esc)' : 'Tabloyu bütün ekrana aç'} onClick={() => { buyukYaz(!buyuk); }}><span className="tc-rr1-rt-uzun">{buyuk ? 'Küçült' : 'Büyüt'}</span></Dugme>
+      <BuyutDugmesi buyuk={buyuk} buyukYaz={buyukYaz} />
     </>
   );
   return (
     <div ref={kap} className="tc-rr1-rt">
+      {takim === 'emir' && <p className="tc-rr1-pr-bilgi" role="status"><Simge ad="eye" /><span>{kod(kok.id)} için yürürlükte rota yok: taslak gösteriliyor. Emir numaraları rota yürürlüğe alınınca verilir.</span></p>}
       {urunler.filter((id) => duzen.dusenYazilar(id).length > 0).map((id) => <YenidenUygula key={id} duzen={duzen} katalog={k} urunId={id} />)}
       <HucreTablosu<TabloSatiri>
         etiket="Rota tablosu" satirlar={satirlar} kimlik={(t) => t.anahtar} sutunlar={sutunlar} tumSutunlar={TABLO_SUTUNLARI} oku={oku} yazabilir={yazabilir}
