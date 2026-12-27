@@ -36,6 +36,7 @@ const ZODSUZ = [
   'islem-adlari',
   'islemler',
   'istek-kimligi',
+  'izin-basamaklari',
   'kayit-aramasi',
   'kimlik-no',
   'km-operasyon',

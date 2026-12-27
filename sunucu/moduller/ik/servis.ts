@@ -21,13 +21,13 @@ import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { aktifIstasyonlar, isMerkezleri, istasyonKisileri, kisininIzinliIsMerkezleri } from '../istasyonlar/disari.ts';
 import { etkinPersonelKartlari, kisininPersonelKarti as nizamiyePersonelKarti, personelKartiniKaldir, personelKartiVer } from '../nizamiye/disari.ts';
-import { ikHesabiAc, ikKisisiAc, ikRolSecenekleri, kayitIzleri, kisiAdlari, kisiKullaniciAdi, kisiSecenekleri, ozlukBaginiKaldir, ozluguIkdenYaz, vekaletVerenleri } from '../kisiler/disari.ts';
+import { ikHesabiAc, ikKisisiAc, ikRolSecenekleri, kayitIzleri, kayitOnaylari, kisiAdlari, kisiKullaniciAdi, kisiSecenekleri, ozlukBaginiKaldir, ozluguIkdenYaz, vekaletVerenleri } from '../kisiler/disari.ts';
 import type { KayitIziHam } from '../kisiler/disari.ts';
 import { ayarKur, ayarParcala } from './ayar-eslesme.ts';
-import { kararAdimi } from './izin-onayi/kurallar.ts';
+import { izinOnaylayanlari, kararAdimi } from './izin-onayi/kurallar.ts';
 import type { OnayAdimi, OnayDuzeni } from './izin-onayi/kurallar.ts';
 import { akislariOku, onayCiktilari, onayDuzeniOku, siraKisideMi } from './izin-onayi/servis.ts';
-import { onaySatiriEkle } from './izin-onayi/sorgular.ts';
+import { onaySatiriEkle, onaySatirlari } from './izin-onayi/sorgular.ts';
 import { EslesmeHatasi, kur, parcala } from './eslesme.ts';
 import type { Deger, Satirlar } from './eslesme.ts';
 import type { Govde, IzinUcu, KuralHatasi } from './kurallar.ts';
@@ -83,11 +83,15 @@ const kayitCevabi = (k: Kayit, g: Gorunum): IkKayit => ({
   kimlik: k.kimlik, tur: k.tur, surum: k.surum, govde: k.tur === 'emp' && !g.ozelGorur && k.kimlik !== g.ben.personelKimlik ? ozelVeriyiAyikla(k.govde) : k.govde,
 });
 
-// IK-96 (5047): kaydı açan ve düzenleyen yalnız İK'ya (ik.oku) döner; ekip yöneticisi, çalışan ve onaycı cevabında alan hiç yoktur. Bordro taşımaz.
+// IK-96 (5047): kaydı açan, düzenleyen ve izni onaylayanlar yalnız İK'ya (ik.oku) döner; ekip yöneticisi, çalışan ve onaycı cevabında alan hiç yoktur. Bordro taşımaz.
 async function izEkle(db: Db, cevaplar: readonly IkKayit[], kaynak: readonly Kayit[], rol: IkBen['rol']): Promise<IkKayit[]> {
   if (rol !== 'ik') return [...cevaplar];
   const izler = await kayitIzleri(db, kaynak.map((k) => k.iz));
-  return cevaplar.map((c, i) => (c.tur === 'pay' ? c : { ...c, iz: izler[i] }));
+  const izinler = kaynak.filter((k) => k.tur === 'leave');
+  const satirlar = await onaySatirlari(db, izinler.map((k) => k.kimlik));
+  const onaylar = await kayitOnaylari(db, izinler.map((k) => izinOnaylayanlari(k.govde, satirlar.get(k.kimlik) ?? [], (k.ek['karar_veren_kisi_id'] as number | null | undefined) ?? null)));
+  const izinOnayi = new Map(izinler.map((k, i) => [k.kimlik, onaylar[i]!]));
+  return cevaplar.map((c, i) => (c.tur === 'pay' ? c : { ...c, iz: izler[i], ...(c.tur === 'leave' ? { onaylar: izinOnayi.get(c.kimlik) ?? [] } : {}) }));
 }
 
 function ayrisitir(tur: IkTuru, govde: Govde): Satirlar {

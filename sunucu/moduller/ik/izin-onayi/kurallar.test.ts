@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Govde } from '../kurallar.ts';
-import { basamakDurumlari, basamakOnaycilari, birlikteIzinliler, kararAdimi, onayAkisi, onayEksigi } from './kurallar.ts';
+import { basamakDurumlari, basamakOnaycilari, birlikteIzinliler, izinOnaylayanlari, kararAdimi, onayAkisi, onayEksigi } from './kurallar.ts';
 import type { OnayDuzeni, OnaySatiri } from './kurallar.ts';
 
 // Kişi numaraları: 1 çalışan, 2 birim sorumlusu, 3 genel müdür yardımcısı, 4 genel müdür, 5 ve 6 İK, 7 vekil müdür.
@@ -126,5 +126,27 @@ describe('izin onayı kuralları (4879)', () => {
       izin(), l('a', 'sor', { durum: 'Onaylandı', baslangic: '2027-02-03', bitis: '2027-02-09' }), l('b', 'ik1'), l('c', 'vek'), l('d', 'sor', { durum: 'Reddedildi' }),
       l('e', 'sor', { baslangic: '2027-02-04', bitis: '2027-02-04' }),
     ], PERSONEL), [{ ad: 'sor Deneme', bekliyor: false }, { ad: 'ik1 Deneme', bekliyor: true }]);
+  });
+});
+
+describe('listenin onaylayanı', () => {
+  const onayli = izin('cal', { durum: 'Onaylandı' });
+  const uc = [satir(1, 2), satir(2, 3), satir(3, 5)];
+  const kim = (l: Govde, s: readonly OnaySatiri[], karar: number | null = 9): number[] => kisiler(izinOnaylayanlari(l, s, karar));
+  test('durum sütunuyla çelişmez: bekleyen ve reddedilen izinde basamak onayı olsa da ad yok', () => {
+    for (const durum of ['Beklemede', 'Reddedildi']) assert.deepEqual(kim(izin('cal', { durum }), uc), [], durum);
+    assert.deepEqual(kim(onayli, uc), [2, 3, 5]);
+    assert.deepEqual(kim(izin('cal', { durum: 'İptal' }), uc), [2, 3, 5]);
+    assert.deepEqual(kim(izin('cal', { durum: 'İptal' }), uc.slice(0, 1)), [], 'onaylanmadan geri çekilen');
+  });
+  test('yalnız son düşmeden ve bugünkü içerikten sonraki onaylar; geçilen basamak sayılmaz', () => {
+    const dustu = satir(1, 6, { sonuc: 'dustu' });
+    assert.deepEqual(kim(onayli, [satir(1, 7), dustu, ...uc]), [2, 3, 5]);
+    assert.deepEqual(kim(onayli, [...uc, dustu]), [9], 'düşen onaylar sayılmaz; izin tek kararla kapanmıştır');
+    assert.deepEqual(kim(onayli, uc.map((s) => ({ ...s, icerik: izin('cal', { gun: 5 }) }))), [9]);
+    assert.deepEqual(kim(onayli, [satir(1, 3, { sonuc: 'gecildi' }), satir(2, 3), satir(3, 5)]), [3, 5]);
+  });
+  test('basamaksız ya da yarım onaylı izinde karar veren; o da yoksa kimse', () => {
+    assert.deepEqual([kim(onayli, []), kim(onayli, uc.slice(0, 1)), kim(onayli, [], null)], [[9], [9], []]);
   });
 });

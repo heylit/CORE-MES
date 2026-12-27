@@ -27,6 +27,12 @@ export function dosyaIzleri(db: Db, idler: readonly number[]): Promise<(KayitIzi
     `SELECT id, acan_id AS "acanId", ${zamanMetni('acilis')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
        FROM kalite_merkezi_ppap_dosyasi WHERE id = ANY($1::int[])`, [idler]);
 }
+// Listenin "Onaylayan" sütunu: dosyanın son paketi; onaysızsa önceki paketin onayı sayılmaz.
+export function sonPaketOnaylari(db: Db, idler: readonly number[]): Promise<{ dosyaId: number; kisiId: number | null; zaman: string | null }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT ON (dosya_id) dosya_id AS "dosyaId", onaylayan_id AS "kisiId", ${zamanMetni('onaylandi')} AS zaman
+       FROM kalite_merkezi_ppap_paketi WHERE dosya_id = ANY($1::int[]) ORDER BY dosya_id, paket_no DESC`, [idler]);
+}
 
 export function dosya(db: Db, id: number): Promise<DosyaSatiri | null> {
   return db.tek(`SELECT ${DOSYA} FROM kalite_merkezi_ppap_dosyasi d JOIN kalite_merkezi_resim r ON r.id = d.resim_id WHERE d.id = $1`, [id]);
