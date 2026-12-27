@@ -18,6 +18,7 @@ interface Ic {
   evaluate: (p: Plan, st: unknown, ref: null) => { warn: { t: string; txt: string }[] };
   lnsDecode: (st: unknown, taban: unknown, hamle: unknown[], cx: unknown, serbest: boolean) => Plan;
   tutulamayaniOnar: (p: Plan, st: unknown, cx: unknown, serbest: boolean) => Plan;
+  gecmisArkasi: (st: unknown, cx: unknown, taban: Record<string, unknown>) => string[];
   cakisanIsler: (p: Plan, cx: unknown) => { t: string; id: string; txt: string }[];
   GEVSEK: Record<string, (st: unknown) => void>;
 }
@@ -26,7 +27,7 @@ function motor(degistir?: string): Ic {
   const b = vm.createContext({ GIRDI_SAAT_DILIMI: TESIS_SAAT_DILIMI }); b['self'] = b;
   vm.runInContext(degerlendirmeKodu(), b);
   if (degistir !== undefined) vm.runInContext(degistir, b);
-  return vm.runInContext('({ W0, stHazirla, compile, schedule, evaluate, lnsDecode, tutulamayaniOnar, cakisanIsler, GEVSEK })', b) as Ic;
+  return vm.runInContext('({ W0, stHazirla, compile, schedule, evaluate, lnsDecode, tutulamayaniOnar, gecmisArkasi, cakisanIsler, GEVSEK })', b) as Ic;
 }
 const GUN = ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'];
 const HAFTA = Object.fromEntries(GUN.map((g, i) => [g, i < 5 ? ['V1'] : []]));
@@ -188,6 +189,14 @@ describe('motor: kişi aynı anda tek iş yapar (4840)', () => {
     const cx = m.compile(st), p = m.tutulamayaniOnar(m.lnsDecode(st, taban, [], cx, true), st, cx, true);
     assert.deepEqual([p.ops['E1.10']!.S, p.ops['E2.10']!.S, p.ops['E3.10']!.S], [8, 8, 12]);
     assert.deepEqual([...m.cakisanIsler(p, cx)].map((x) => x.id), ['E2.10']);
+  });
+  test('5332: süresi geçmiş işin arkasındakiler kişinin öteki istasyonundan da kaydırılır; başka kişinin ve öndeki işin yeri tutulur', () => {
+    const emirler: Emir[] = [['E1', ['kisi-5'], 60], ['E2', ['kisi-5-21'], 60], ['E3', ['kisi-6'], 60], ['E4', ['kisi-5-21'], 60]];
+    const is = (id: string, tz: string, S: number) => ({ id: `${id}.10`, job: id, m: tz, S, C: S + 1 }), l = [is('E4', 'kisi-5-21', 8), is('E1', 'kisi-5', 9), is('E2', 'kisi-5-21', 13), is('E3', 'kisi-6', 13)];
+    const locks = Object.fromEntries(l.map((r) => [r.id, { m: r.m, S: r.S, gecici: 1, ...(r.id === 'E4.10' ? {} : { yerinde: 1 }) }]));
+    const st = durum(m, emirler, ['personel'], { now: 12, locks });
+    assert.deepEqual([...m.gecmisArkasi(st, m.compile(st), Object.fromEntries(l.map((r) => [r.id, r])))].sort(), ['E1.10', 'E2.10']);
+    assert.deepEqual(Object.keys(st['locks'] as object).sort(), ['E3.10', 'E4.10']);
   });
   test('T19: aynı girdi iki kez aynı planı verir', () => {
     const E = Array.from({ length: 12 }, (_, n): Emir => [`E${String(n + 10)}`, n % 3 === 0 ? ['T1'] : [KISI5[n % 2]!], 25 + n]);
