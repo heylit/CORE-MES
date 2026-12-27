@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, SepetEkleGovdesi, SepetSatiri, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -305,6 +305,19 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     expect(await sonucKarti(pencere)).toMatch(/^Yolda.*Teslim edildi: Torna 2 · /);
     expect(istekler.filter((i) => i.yol === '/stok/sepet/gonder')).toHaveLength(1);
     expect(istekler.filter((i) => i.yol.endsWith('kod-coz?kod=T2'))).toHaveLength(1);
+  });
+
+  // Yüklü cihaz: istek biter ama ekrana haberi geç gelir. Sıra React durumunda tutulsa aynı yer yeniden çözülür, arkasındaki KAYDET düşerdi.
+  it('5335: istek sonucu ekrana geç yansısa da her kod bir kez işlenir, KAYDET düşmez', async () => {
+    notifyManager.setScheduler((bildir) => { setTimeout(bildir, 15); });
+    try {
+      const istekler = ciz(OPERATOR, { 'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 1, teslimNo: 'TS-000001' }], kalanlar: [] }) });
+      const pencere = await pencereAc();
+      for (const k of ['MLZ:901', 'T2', 'CMD:KAYDET']) await okut(pencere, k);
+      expect(await sonucKarti(pencere)).toMatch(/^Yolda.*Teslim edildi: Torna 2 · /);
+      for (const k of ['MLZ%3A901', 'T2']) expect(istekler.filter((i) => i.yol.endsWith(`kod-coz?kod=${k}`))).toHaveLength(1);
+      expect(istekler.filter((i) => i.yol === '/stok/sepet/gonder')).toHaveLength(1);
+    } finally { notifyManager.setScheduler((bildir) => { setTimeout(bildir, 0); }); }
   });
 
   it('4873: sepete ekleme reddedilirse sıradaki yer kalem sepetteymiş gibi bırakma açmaz', async () => {
