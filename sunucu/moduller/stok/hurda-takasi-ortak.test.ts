@@ -16,6 +16,7 @@ export const TAKAS_SIRALARI: readonly YoldaSirasi[] = [
   { ...IKI, ad: 'hurda bittikten sonra düzeltilir', sira: `${K1} Adh`, son: [0, 1, 0], kalan: 1 },
   { ...IKI, hamAyrili: true, ad: 'iki fazla hurdanın biri düzeltilir', sira: `${YOLDAN} Ab A+1 A+1h A+1h A| Bb B| Adh` },
   { ...IKI, ad: 'kardeşi yeniden açılıp tamamlar', sira: `${K1} ? B< ? B+1 B|`, ara: [[0, 0, 0], [0, 1, 0]], hamAra: [0, -1], hamSon: -1 },
+  { ...UC, ad: 'iki kardeşten biri yeniden açılır, yalnız onun parçası döner', sira: 'AG3 BG2 CG2 L Ab A+2 A+1h A+1h A| Bb B| Cb C| B< ? B|', ara: [[0, 1, 0]], hamAra: [-1] },
   { ...IKI, ad: 'kardeşi yeniden açılıp sayım girmeden biter', sira: `${K1} B< B| B< ? B|`, ara: [[0, 1, 0]], hamAra: [-1] },
   { ...IKI, ad: 'kardeşi Durdur ayarında yeniden açılıp tamamlar', sira: `${K1} Y B< B+1 B|`, hamSon: -1 },
   { partiler: [2, 2], ham: 1, ad: 'dönen hammadde başka işe ayrılmışken kardeşi yeniden açılır', sira: `${K1} P Y B< ? B+1 B|`, ara: [[0, 1, 0]], hamAra: [-1], hamSon: -1 },
@@ -35,6 +36,7 @@ export const TAKAS_SIRALARI: readonly YoldaSirasi[] = [
   { ...IKI, ad: 'arada hammadde sayılmış, farkı onaylanmış', sira: `${YOLDAN} Ab A+1 A+1h A| C V Bb B|`, son: [0, 1, 0], hamSon: -2 },
   { ...IKI, ad: 'arada sayılmış, sonra hurdanın biri geri alınmış', sira: `${YOLDAN} Ab A+1 A+2h C V A-1h A| Bb B|`, son: [0, 1, 0], hamSon: -2 },
   { ...IKI, ad: 'hurdanın biri geri alınmış, sayım farkı onay bekler', sira: `${YOLDAN} Ab A+1 A+2h C A-1h A| Bb B| V`, son: [0, 1, 0], hamSon: -2 },
+  { ...IKI, ayri: true, ad: 'partiler ayrı istasyonda, hurdanın yerinde hammadde sayılmış', sira: `${YOLDAN} Ab A+1 A+1h A| C V Bb B|`, son: [0, 1, 0], hamSon: -2 },
   { ...IKI, ad: 'hammadde hurdadan önce sayılmış', sira: `${YOLDAN} Ab C V A+1 A+1h A| Bb B|`, hamSon: -1 },
 ];
 // Karar bekleyen hatalının parçası kardeşin hurdasına verilmez.
