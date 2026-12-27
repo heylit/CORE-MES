@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
-import { ANA_HAT, hatSeritleri, hatYerlesimi, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type SureGirdisi } from './yatayHat.ts';
+import { ANA_HAT, gorunenKolonlar, hatSeritleri, hatYerlesimi, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type SureGirdisi } from './yatayHat.ts';
 
 // Uydurma operasyon ve adımlar (gerçek veri değil).
 const op: Operasyon = { id: '21', code: 'OP21', abbr: 'A21', name: 'Operasyon 21', group: 'KES', groupName: 'Kesim', stationId: '31', setup: 10, cycle: 3, aktif: true };
@@ -109,13 +109,21 @@ describe('5358 şerit ile hattın eşlenmesi', () => {
     expect(w).toHaveLength(4);
     expect(w[0]).toBeGreaterThan(w[3]!);
     expect([w[1], w[2]]).toEqual([1, 1]);
-    expect(Math.max(...w)).toBeLessThanOrEqual(6);
+    expect(Math.max(...w)).toBeLessThanOrEqual(4);
   });
 
   it('aynı sütundaki dal adımlarından uzunu genişliği belirler', () => {
     const dalli = [adim('a', 10), adim('d1', 20, { dal: 'A' }), adim('b', 30), adim('m', 40, { birlesen: ['A'] })];
     const v = seritAgirliklari(dalli, hatYerlesimi(dalli), (x) => (x.id === 'd1' ? 300 : 10));
     expect(v[1]).toBe(Math.max(...v));
+  });
+
+  it('gezinme çerçevesi sütun kenarına oturur ve hiç boş kalmaz', () => {
+    expect(gorunenKolonlar(0, 5.62, 7)).toEqual([0, 6]);
+    expect(gorunenKolonlar(1.4, 5.4, 7)).toEqual([1, 5]);
+    expect(gorunenKolonlar(1.45, 1.49, 7)).toEqual([1, 2]);
+    expect(gorunenKolonlar(-0.2, 9, 7)).toEqual([0, 7]);
+    expect(gorunenKolonlar(6.8, 7.4, 7)).toEqual([6, 7]);
   });
 
   it('hattaki yer şeride ve geri aynı yere çevrilir; sınır dışı kırpılır', () => {

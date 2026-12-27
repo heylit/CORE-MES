@@ -43,7 +43,7 @@ export interface ZamanCizelgesi { zaman: Map<string, AdimZamani>; bitis: number;
 export const disarida = (a: Adim): boolean => fasonMu(a) || disKontrolMu(a);
 
 // Süre şeridinin sütunları hattın sütunlarıdır. Genişlik süreyle orantılıdır ama kısa adım da okunur, uzun adım ötekileri sıkıştırmaz.
-const SERIT_ENAZ = 1; const SERIT_ENCOK = 6; const SERIT_TABAN = 0.8; const SERIT_ORAN = 1.4;
+const SERIT_ENAZ = 1; const SERIT_ENCOK = 4; const SERIT_TABAN = 0.8; const SERIT_ORAN = 0.6;
 export function seritAgirliklari(adimlar: readonly Adim[], y: HatYerlesimi, dk: (a: Adim) => number | null): number[] {
   const sure = new Map(adimlar.map((a) => [a.id, dk(a) ?? 0]));
   const toplam = Math.max(1, [...sure.values()].reduce((t, v) => t + v, 0));
@@ -69,6 +69,11 @@ export function orandanKolon(agirlik: readonly number[], oran: number): number {
     kalan -= v;
   }
   return agirlik.length;
+}
+// Çerçeve adımın yazısını kesmesin: yarısından çoğu görünen sütun bütünüyle içeridedir.
+export function gorunenKolonlar(bas: number, son: number, kolonSayisi: number): [number, number] {
+  const ilk = Math.max(0, Math.min(kolonSayisi - 1, Math.round(bas)));
+  return [ilk, Math.max(ilk + 1, Math.min(kolonSayisi, Math.round(son)))];
 }
 
 // Fason takvim günüdür, atölye saatiyle toplanmaz: şeritte atölye süresinin bu oranı kadar sabit genişlikte kesik çubuk olur.

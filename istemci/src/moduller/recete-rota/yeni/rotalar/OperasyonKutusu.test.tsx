@@ -290,7 +290,8 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
     await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
-    expect(within(bolge).getAllByText(/^\s*Rev B onay bekliyor; onaylanana/).length).toBeGreaterThan(0);
+    expect(within(bolge).getByText(/^\s*Onay sürerken değişmez$/)).toBeTruthy();
+    expect(within(bolge).getByText(/^Rev B onay bekliyor: plan/)).toBeTruthy();
     expect(within(bolge).queryByRole('combobox', { name: 'Operasyon ekle' })).toBeNull();
     fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
     expect(within(panel(bolge)).queryByRole('button', { name: 'Adım işlemleri' })).toBeNull();

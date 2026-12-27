@@ -98,7 +98,7 @@ export function OperasyonKutusu({ r, yer, odakIste, odaklandi, ekle }: {
         <Simge ad="search" boyut="k" />
         <input ref={girdi} role="combobox" autoComplete="off" enterKeyHint="done" aria-label="Operasyon ekle" aria-expanded={acik} aria-controls={`${kimlik}-liste`}
           aria-activedescendant={acik && secili ? `${kimlik}-${secili.id}` : undefined} aria-describedby={acik ? `${kimlik}-bilgi` : undefined}
-          aria-invalid={hata !== null || undefined} placeholder="Operasyon ekle: yaz, ara, Enter" value={metin}
+          aria-invalid={hata !== null || undefined} placeholder="Operasyon ekle" value={metin}
           onChange={(e) => { setMetin(e.target.value); setEtkin(hizliCozumle(e.target.value).aranan === '' ? -1 : 0); setAcik(true); }}
           onFocus={() => { if (!acmadan.current) setAcik(true); }} onClick={() => { setAcik(true); }}
           onBlur={(e) => { if (e.relatedTarget && !katman.current?.contains(e.relatedTarget)) setAcik(false); }} onKeyDown={tus} />

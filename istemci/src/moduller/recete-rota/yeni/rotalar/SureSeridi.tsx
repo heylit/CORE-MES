@@ -3,7 +3,7 @@ import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import { adimAdi, adimCarpani, adimDali, adimSuresi, fasonMu, islemSuresiBos, istasyonBos, operasyonKodu, sayiGirisi, sirali, sureSayisi, terminBos, type Adim, type Dugum } from './kurallar.ts';
 import type { RotaEkrani } from './ortak.tsx';
-import { ANA_HAT, disarida, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type HatYerlesimi, type SureGirdisi, type ZamanCizelgesi } from './yatayHat.ts';
+import { ANA_HAT, disarida, gorunenKolonlar, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type HatYerlesimi, type SureGirdisi, type ZamanCizelgesi } from './yatayHat.ts';
 
 // Hatta açılan yarı mamul akışı; tükettiği adımın başlangıcından sonra hazır oluyorsa onu bekletir.
 export interface YmSatiri { kod: string; hedef: Adim; dugum: Dugum }
@@ -64,12 +64,12 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
   cerceve.current = () => {
     const o = olcu(); const s = ref.current;
     if (!o || !s) return;
-    const bas = kolondanOran(agirlik, (o.h.scrollLeft - o.bas) / o.kolon);
-    const son = kolondanOran(agirlik, (o.h.scrollLeft + o.h.clientWidth - o.bas) / o.kolon);
+    const [solda, sagda] = [(o.h.scrollLeft - o.bas) / o.kolon, (o.h.scrollLeft + o.h.clientWidth - o.bas) / o.kolon];
+    const [bas, son] = gorunenKolonlar(solda, sagda, y.kolonSayisi).map((x) => kolondanOran(agirlik, x)) as [number, number];
     s.style.setProperty('--tc-rr1-ss-cbas', `${String(bas * 100)}%`);
     s.style.setProperty('--tc-rr1-ss-cen', `${String((son - bas) * 100)}%`);
     // Hattın sonundaki boş artı sütunu taşsa da bütün adımlar görünüyorsa çerçeve çizilmez.
-    s.toggleAttribute('data-sigiyor', bas < 0.005 && son > 0.995);
+    s.toggleAttribute('data-sigiyor', solda < 0.05 && sagda > y.kolonSayisi - 0.05);
   };
   useLayoutEffect(() => {
     const s = ref.current;
@@ -167,13 +167,15 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
             const ayrinti = disarida(a) ? `${fasonMu(a) ? 'fason' : 'dış kontrol'}, ${gunMetni(a)}${terminBos(a) || (a.terminGun ?? 0) > 0 ? '' : ' (planda fasonun varsayılan günü)'}` : g.dk === null ? 'süre hesaplanmadı: istasyon ya da süre yok' : islemSuresiBos(a) ? 'işlem süresi yok'
               : `hazırlık ${sayi(Math.round(g.hazirlikDk))} dk + işlem ${sayi(Math.round(g.dk - g.hazirlikDk))} dk`;
             const uzun = dalli && t?.kritik === true;
+            // Dar dilimde önce süre, sonra kodun sıra numarası düşer; yarım yazı kalmaz.
+            const [, kod, sira] = /^(.*?)(\d*)$/.exec(operasyonKodu(liste, a, op) ?? '?') ?? [];
             return (
               // Klavye odağı listededir (aria-activedescendant); seçenekler ayrıca sekme durağı değildir.
               <div key={a.id} id={`tc-rr1-ss-${a.id}`} role="option" aria-selected={secili === a.id} className="tc-rr1-ss-dilim" data-tur={adimTuru(a)} {...(uzun ? { 'data-uzun': '' } : {})}
                 {...(islemSuresiBos(a) || istasyonBos(a) || terminBos(a) ? { 'data-eksik': '' } : {})}
                 data-bas={yuzde(bas)} data-en={yuzde(kolondanOran(agirlik, c + 1) - bas)} data-alt={String(Math.max(0, y.seritler.indexOf(adimDali(a) ?? ANA_HAT)))}
                 aria-label={`${ad}: ${ayrinti}`} title={`${ad}: ${ayrinti}${uzun ? ' (en uzun yol)' : ''}`} onClick={() => { adimSec(a); }}>
-                <b>{operasyonKodu(liste, a, op) ?? '?'}</b><small>{metin}</small>
+                <b><span>{kod}</span><span>{sira}</span></b><small>{metin}</small>
               </div>
             );
           })}
