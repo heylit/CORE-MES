@@ -27,7 +27,7 @@ export function RfqBilgiSekmesi({ rfq, yazar, bilgi, rfqFormu, gonder }: { rfq: 
   return (
     <>
       {bilgi.acik
-        ? <RfqGirisi key={rfq.surum} rfq={rfq} kapat={bilgi.kapat} />
+        ? <RfqGirisi rfq={rfq} kapat={bilgi.kapat} />
         : (
           <>
             <Kart

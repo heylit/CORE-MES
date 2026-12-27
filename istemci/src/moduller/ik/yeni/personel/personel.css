@@ -24,7 +24,6 @@
 .tc-ikp-yok { color: var(--muted); }
 .tc-ikp-alt { display: block; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ikp-not, .tc-ikp-ipucu { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
-.tc-ikp-hata { margin: 0; color: var(--stop); }
 .tc-ikp-uyari { margin: 0; color: var(--hold); }
 
 .tc-ikp-baglanti {

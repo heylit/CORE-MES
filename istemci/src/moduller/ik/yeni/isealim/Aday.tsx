@@ -3,8 +3,8 @@ import { DurumKutusu, Dugme, OnayPenceresi, Rozet, Sekmeler, useBildirim } from 
 import { adSoyad, paraKisa, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { ikSabitleri } from '../motor.ts';
-import type { Aday as AdayKaydi, Gorusme } from '../tipler.ts';
-import { useIkKomutu } from '../veri.ts';
+import type { Aday as AdayKaydi, Gorusme, Kayit } from '../tipler.ts';
+import { ayniKayitlar, SILERKEN_DEGISTI, useIkKomutu } from '../veri.ts';
 import { ADAY_ALANLARI, type AdayBolumu } from './alanlar.ts';
 import { AdayFormu, GorusmeFormu, useIseAlim } from './formlar.tsx';
 import { GorusmeOgesi } from './IseAlim.tsx';
@@ -37,7 +37,7 @@ export function AdaySayfasi(o: IkEkranOzellikleri) {
   const gun = bugun();
   const [sekme, sekmeYaz] = useState<AdaySekmesi>('ozet');
   const [pencere, pencereYaz] = useState<
-    | { tur: 'bolum'; bolum: AdayBolumu } | { tur: 'ret' } | { tur: 'gorusme'; kayit: Gorusme | null; degerlendir?: boolean } | { tur: 'sil' } | null
+    | { tur: 'bolum'; bolum: AdayBolumu } | { tur: 'ret' } | { tur: 'gorusme'; kayit: Gorusme | null; degerlendir?: boolean } | { tur: 'sil'; kayitlar: readonly Kayit[] } | null
   >(null);
   const a = adayBul(depo, kimlik);
   const geri = { etiket: 'İşe alım', yap: () => { git('isealim'); } };
@@ -63,11 +63,11 @@ export function AdaySayfasi(o: IkEkranOzellikleri) {
     void komut.kaydet({ ...a, asama: s }).then(() => { bildir('tamam', `${adayAdi(a)}: ${s}`); });
   };
   // Aday ve görüşmeleri iptal edilir (sunucuda silme yok, IK-18); "Geri al" hepsini geri yazar.
-  const sil = async () => {
+  const sil = async (kayitlar: readonly Kayit[]) => {
     pencereYaz(null);
-    const kayitlar = [...gorusmeler, a];
+    if (!ayniKayitlar(kayitlar, [...gorusmeler, a])) { bildir('hata', SILERKEN_DEGISTI); return; }
     try {
-      for (const r of kayitlar) await komut.iptal(r.id);
+      for (const r of kayitlar) await komut.iptal(r.id, r);
     } catch {
       bildir('hata', 'Aday silinemedi.');
       return;
@@ -186,7 +186,7 @@ export function AdaySayfasi(o: IkEkranOzellikleri) {
           ...(surecte ? [{ anahtar: 'gor', etiket: 'Görüşme planla', simge: 'calendar' as const, yap: () => { pencereYaz({ tur: 'gorusme', kayit: null }); } }] : []),
           ...(asama === TEKLIF ? [{ anahtar: 'al', etiket: 'İşe al', simge: 'user-plus' as const, birincil: true, yap: () => { iseAl.baslat(a); } }] : []),
           ...(surecte ? [{ anahtar: 'ret', etiket: 'Reddet', simge: 'x' as const, yap: () => { pencereYaz({ tur: 'ret' }); } }] : []),
-          { anahtar: 'sil', etiket: 'Sil', simge: 'trash', tehlikeli: true, yap: () => { pencereYaz({ tur: 'sil' }); } },
+          { anahtar: 'sil', etiket: 'Sil', simge: 'trash', tehlikeli: true, yap: () => { pencereYaz({ tur: 'sil', kayitlar: [...gorusmeler, a] }); } },
         ] : []}
       />
       {asama === REDDEDILDI && (
@@ -215,7 +215,7 @@ export function AdaySayfasi(o: IkEkranOzellikleri) {
       {pencere?.tur === 'bolum' && <AdayFormu o={o} kayit={a} bolumler={[pencere.bolum]} baslik={`${adayAdi(a)}: ${pencere.bolum}`} kapat={() => { pencereYaz(null); }} />}
       {pencere?.tur === 'ret' && <AdayFormu o={o} kayit={a} bolumler={['Karar']} baslik={`${adayAdi(a)}: adayı reddet`} ret kapat={() => { pencereYaz(null); }} />}
       {pencere?.tur === 'gorusme' && <GorusmeFormu o={o} kayit={pencere.kayit} adayId={a.id} degerlendir={pencere.degerlendir} kapat={() => { pencereYaz(null); }} />}
-      <OnayPenceresi acik={pencere?.tur === 'sil'} baslik={`${adayAdi(a)} silinsin mi?`} onayMetni="Adayı sil" tehlikeli onayla={() => { void sil(); }} vazgec={() => { pencereYaz(null); }}>
+      <OnayPenceresi acik={pencere?.tur === 'sil'} baslik={`${adayAdi(a)} silinsin mi?`} onayMetni="Adayı sil" tehlikeli onayla={() => { if (pencere?.tur === 'sil') void sil(pencere.kayitlar); }} vazgec={() => { pencereYaz(null); }}>
         <p>{`Aday kaydı ve ${gorusmeler.length} görüşme kaydı silinir.`}</p>
       </OnayPenceresi>
       {iseAl.pencere}

@@ -14,8 +14,8 @@ import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { DurumCipi } from '../ortak/DurumCipi.tsx';
-import type { Personel } from '../tipler.ts';
-import { useIkKomutu } from '../veri.ts';
+import type { Kayit, Personel } from '../tipler.ts';
+import { ayniKayitlar, SILERKEN_DEGISTI, useIkKomutu } from '../veri.ts';
 import type { PersonelBolumu } from './alanlar.ts';
 import { IzinFormu } from './baska-parcalar.tsx';
 import { BelgeMenusu } from './BelgeMenusu.tsx';
@@ -66,7 +66,7 @@ export function Calisan(o: IkEkranOzellikleri) {
   const [bolum, bolumYaz] = useState<PersonelBolumu | null>(null);
   const [izinAcik, izinAcikYaz] = useState(false);
   const [belgeAcik, belgeAcikYaz] = useState(false);
-  const [siliyor, siliyorYaz] = useState(false);
+  const [silinecek, silinecekYaz] = useState<readonly Kayit[] | null>(null);
   const gun = bugun();
   // 1928 a: asıl istasyonu İK kaydının iş merkezinde değilse kart uyarır; düzeltme İş bölümünde ya da İstasyonlar'dadır.
   const uyumsuzluk = useQuery({
@@ -87,10 +87,11 @@ export function Calisan(o: IkEkranOzellikleri) {
 
   // Personel ve bağlı izin, mesai ve performans kayıtları iptal edilir (sunucuda silme yok, IK-18); "Geri al" hepsini geri yazar.
   const sil = async () => {
-    siliyorYaz(false);
-    const kayitlar = [...bagli(), p];
+    const kayitlar = silinecek ?? [];
+    silinecekYaz(null);
+    if (!ayniKayitlar(kayitlar, [...bagli(), p])) { bildir('hata', SILERKEN_DEGISTI); return; }
     try {
-      for (const r of kayitlar) await komut.iptal(r.id);
+      for (const r of kayitlar) await komut.iptal(r.id, r);
     } catch {
       bildir('hata', 'Personel silinemedi; silinen bağlı kayıtlar için sayfayı yenileyip kontrol edin.');
       return;
@@ -105,7 +106,7 @@ export function Calisan(o: IkEkranOzellikleri) {
   const eylemler: MenuOgesi[] = [
     ...(yetki.herhangiYazma ? [{ anahtar: 'belge', baslik: 'Belge oluştur', simge: 'file' as const, sec: () => { belgeAcikYaz(true); } }] : []),
     ...(yetki.personelYaz && aktifMi(p, gun) && !p.cikisTarihi ? [{ anahtar: 'cikis', baslik: 'İşten çıkış', simge: 'logout' as const, sec: () => { bolumYaz('Ayrılış'); } }] : []),
-    ...(yetki.personelYaz ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => { siliyorYaz(true); } }] : []),
+    ...(yetki.personelYaz ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => { silinecekYaz([...bagli(), p]); } }] : []),
   ];
 
   const so: SekmeOzellikleri = { ...o, p, duzenle: (b) => { bolumYaz(b); }, sekmeAc: sekmeYaz };
@@ -161,8 +162,8 @@ export function Calisan(o: IkEkranOzellikleri) {
       {(yetki.izinYaz || yetki.izinTalep) && <IzinFormu o={o} acik={izinAcik} kayit={null} onDolu={{ empId: p.id }} kapat={() => { izinAcikYaz(false); }} />}
       <BelgeMenusu acik={belgeAcik} kapat={() => { belgeAcikYaz(false); }} p={p} o={o} />
       <OnayPenceresi
-        acik={siliyor} baslik={`${adSoyadMetni(p)} silinsin mi?`} onayMetni="Personeli sil" tehlikeli yukleniyor={komut.calisiyor}
-        onayla={() => { void sil(); }} vazgec={() => { siliyorYaz(false); }}
+        acik={silinecek !== null} baslik={`${adSoyadMetni(p)} silinsin mi?`} onayMetni="Personeli sil" tehlikeli yukleniyor={komut.calisiyor}
+        onayla={() => { void sil(); }} vazgec={() => { silinecekYaz(null); }}
       >
         <p>{`Personel kartı ile birlikte ${bagli().length} bağlı kayıt (izin, mesai, performans) silinir. İşten ayrılan çalışanlar için silmek yerine Ayrılış bölümüne çıkış tarihi girmeniz önerilir.`}</p>
       </OnayPenceresi>
