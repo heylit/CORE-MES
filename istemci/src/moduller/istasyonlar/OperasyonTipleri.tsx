@@ -7,6 +7,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OPERASYON_GRUP_ADLARI, OPERASYON_GRUP_SECENEKLERI } from './etiketler.ts';
 import { AKTIFLIK, hata, kimligi, kimlikDegeri, kullanilabilir, kunye, LISTEDEN, type HucreKomutSonucu } from './hucreKurallari.ts';
+import { kisaListe } from './kisaListe.tsx';
 import { ModulTablosu, useAdresSuzgeci, type TabloCipi } from './ModulTablosu.tsx';
 import { OperasyonTipiFormu } from './OperasyonTipiFormu.tsx';
 import { istasyonBasligi } from './tesisSatirlari.ts';
@@ -27,12 +28,6 @@ const anahtari = (r: Satir) => String(r.t.id);
 const kodu = (r: Satir) => r.t.kod;
 const durumu = (r: Satir) => (r.t.aktif ? 'Aktif' : 'Pasif');
 
-function belgeler({ t }: Satir) {
-  const l = t.zorunluBelgeler ?? [];
-  if (l.length === 0) return null;
-  return <span title={l.join(', ')}>{l[0]}{l.length > 1 && <small className="tc-ist-ipucu"> +{l.length - 1}</small>}</span>;
-}
-
 const SUTUNLAR: Sutun<Satir>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, sabit: 'sol', hucre: kodu },
   { anahtar: 'ad', baslik: 'Operasyon tipi', hucre: (r) => r.t.ad },
@@ -40,7 +35,7 @@ const SUTUNLAR: Sutun<Satir>[] = [
   { anahtar: 'hazirlik', baslik: 'Hazırlık dk', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => sure(r.t.varsayilanAyarDk), hucre: (r) => sureMetni(r.t.varsayilanAyarDk) },
   { anahtar: 'birim', baslik: 'Birim dk', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => sure(r.t.varsayilanBirimDk), hucre: (r) => sureMetni(r.t.varsayilanBirimDk) },
   { anahtar: 'istasyon', baslik: 'Varsayılan istasyon', hucre: (r) => r.istasyon },
-  { anahtar: 'belge', baslik: 'Zorunlu belgeler', csv: (r) => (r.t.zorunluBelgeler ?? []).join(', '), hucre: belgeler },
+  { anahtar: 'belge', baslik: 'Zorunlu belgeler', csv: (r) => (r.t.zorunluBelgeler ?? []).join(', '), hucre: (r) => kisaListe(r.t.zorunluBelgeler ?? []) },
   { anahtar: 'kullanim', baslik: 'Rotada kullanım', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => r.kullanim, csv: (r) => r.kullanim ?? 'Bilinmiyor',
     hucre: (r) => (r.kullanim === null ? 'Bilinmiyor' : `${String(r.kullanim)} adım`) },
   kayitIziSutunu<Satir>((r) => r.t.iz),

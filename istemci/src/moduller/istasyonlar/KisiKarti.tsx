@@ -1,22 +1,19 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
 import type { AtamaTuru, KisiIsMerkezleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
-import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
+import { Dugme, Girdi, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
-import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AranabilirSecim } from './AranabilirSecim.tsx';
-import { Ekipler } from './Ekipler.tsx';
 import { DUZEY_SECENEKLERI, duzeyMetni } from './duzey.ts';
 import { SatirHatasi, SecimHucresi } from './Hucreler.tsx';
 import { CikarOnayi } from './KisiPaneli.tsx';
-import { aramayaUyar } from './ListeAraclari.tsx';
-import { SecimKutusu, TopluCubuk } from './TopluCubuk.tsx';
-import { istasyonSecenekleri, kisileriBirlestir, kisininMerkezi, merkezRengi, yuzdeMetni, type KisiAtamasi, type KisiOzeti } from './tesis.ts';
+import { TEZGAH_SINIRI_EN_COK, kisiAnahtari } from './kisiSatirlari.ts';
+import { istasyonSecenekleri, yuzdeMetni, type KisiAtamasi, type KisiOzeti } from './tesis.ts';
 import { TAKVIM_ANAHTARI, type TesisVerisi, type TesisYaz } from './tesisVerisi.ts';
 
 const ATAMA_YOLU: Record<AtamaTuru, (id: number) => string> = {
@@ -25,26 +22,11 @@ const ATAMA_YOLU: Record<AtamaTuru, (id: number) => string> = {
   ekip: (id) => `/ekipler/${id}/uyeler`,
 };
 
-// Sözleşmedeki TEZGAH_SINIRI_EN_COK ile aynı; istemci sözleşmeden değer ithal etmez.
-const TEZGAH_SINIRI_EN_COK = 20;
-
-const IK_YENI_KISI = '/ik/personel?yeni=1';
-
-// Toplu komutun reddi kapsam dışı kişileri ayrıntıda taşır; komut hepsini ya da hiçbirini yazar.
-function reddedilenKisiler(hata: unknown): number[] {
-  if (!(hata instanceof ApiHatasi)) return [];
-  const ayrinti = hata.govde.ayrinti as Record<string, unknown> | null | undefined;
-  const liste = typeof ayrinti === 'object' && ayrinti !== null ? ayrinti['kisiIdleri'] : undefined;
-  return Array.isArray(liste) ? liste.filter((x): x is number => typeof x === 'number') : [];
-}
-const YOK = 'yok';
-
-const basHarfler = (ad: string) => ad.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toLocaleUpperCase('tr-TR')).join('');
-
 // yazabilir kişi atamasını, yetkinlikYazabilir yetkinliği düzenler (3165 a: iki ayrı eylem).
-function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir, kendisi, vardiyaYazabilir, renk, cokVardiyali, secim, reddedildi }: {
-  k: KisiOzeti; v: TesisVerisi; y: TesisYaz; yazabilir: boolean; yetkinlikYazabilir: boolean; kisitYazabilir: boolean; kendisi: boolean; vardiyaYazabilir: boolean; renk: string;
-  cokVardiyali: boolean; secim: { secili: boolean; degistir: (secili: boolean) => void } | null; reddedildi: boolean;
+// Adı pencerenin başlığındadır; kart onu yinelemez.
+export function KisiKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir, kendisi, vardiyaYazabilir, cokVardiyali }: {
+  k: KisiOzeti; v: TesisVerisi; y: TesisYaz; yazabilir: boolean; yetkinlikYazabilir: boolean; kisitYazabilir: boolean; kendisi: boolean; vardiyaYazabilir: boolean;
+  cokVardiyali: boolean;
 }) {
   const istemci = useQueryClient();
   // Kişinin vardiyası vardiya modülünün ucudur; cevap takvimin tamamıdır ve iki ekranın ortak anahtarına yazılır.
@@ -62,7 +44,7 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
     queryFn: () => api.get<KisiIsMerkezleriCevabi>(`/kisi-is-merkezleri/${k.id}`),
     enabled: kisitYazabilir,
   });
-  const satir = `kisi:${k.id}`;
+  const satir = `${kisiAnahtari(k.id)}:kart`;
   const kapali = !yazabilir || y.mesgul;
   const yKapali = !yetkinlikYazabilir || y.mesgul;
   const yetkinlik = v.yetkinlikler?.find((x) => x.kisiId === k.id);
@@ -131,18 +113,16 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
 
   return (
     <article className="tc-ist-kisi" aria-label={k.ad}>
-      <span className={`tc-ist-avatar ${renk}`} aria-hidden="true">{basHarfler(k.ad)}</span>
       <div className="tc-ist-kisi-govde">
         <div className="tc-ist-kisi-bas">
-          {secim && <SecimKutusu etiket={`${k.ad} seç`} secili={secim.secili} degistir={secim.degistir} />}
-          <b>{k.ad}</b>
-          {!k.aktif && <small className="tc-ist-ipucu">pasif</small>}
+          {!k.aktif && <Rozet ton="pasif">Pasif</Rozet>}
           <GecmisDugmesi kayitlar={[
             { tablo: 'kisi_is_merkezi', anahtar: { kisi_id: k.id } },
             { tablo: 'istasyonlar_kisi_tezgah_siniri', anahtar: { kisi_id: k.id } },
           ]} />
+          {/* Seçince kaydolur; pencere kapanırken "kaydedilmedi" diye sorulmaz. */}
           {v.takvim && (
-            <label className="tc-ist-kisi-alan">
+            <label className="tc-ist-kisi-alan" data-yazi-degil="">
               <span>Vardiya</span>
               <select className="tc-alan-kutu tc-ist-hucre" aria-label={`${k.ad} vardiyası`} value={vardiya ?? ''} disabled={!vardiyaYazabilir || vy.isPending}
                 onChange={(o) => vy.mutate(o.target.value ? Number(o.target.value) : null)}>
@@ -153,7 +133,6 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
           )}
           {/* 1950: vardiyası seçilmeyen kişi iş merkezinin her açık vardiyasında sayılır; birden çok vardiyada bu çoğu zaman bir eksikliktir. */}
           {v.takvim && vardiya === null && cokVardiyali && <Rozet ton="uyari">Her vardiyada sayılıyor, vardiya seçin</Rozet>}
-          {reddedildi && <Rozet ton="hata">Yetkin yok, vardiyası değişmedi</Rozet>}
         </div>
         <div className="tc-ist-kisi-satir">
           <span className="tc-ist-kisi-etiket">Atama</span>
@@ -196,7 +175,7 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
               <span key={i.id} className="tc-ist-cip tc-ist-cip-duzeyli" title={a?.dayanak ? `${i.ad}: ${a.dayanak}` : i.ad}>
                 <span className="tc-ist-mono">{i.kod}</span>{!i.aktif && ' (pasif)'}
                 {a && <small className={a.gozetimle ? 'tc-ist-gozetim-cip' : 'tc-ist-ipucu'}> · {duzeyMetni(a)}</small>}
-                {a?.gecerlilikBitis && (a.gecerli ? ` · ${a.gecerlilikBitis} bitiş` : <span className="tc-ist-dal-uyari"> süresi doldu ({a.gecerlilikBitis})</span>)}
+                {a?.gecerlilikBitis && (a.gecerli ? ` · ${tarihMetni(a.gecerlilikBitis)} bitiş` : <span className="tc-ist-dal-uyari"> süresi doldu ({tarihMetni(a.gecerlilikBitis)})</span>)}
                 {yetkinlikYazabilir && (
                   <span className="tc-ist-cip-dugmeler">
                     {a && (
@@ -242,7 +221,7 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
                 <AranabilirSecim etiket={`${k.ad} için makine ekle`} tur="makine" deger="" yerTutucu="+ Makine…" disabled={yKapali}
                   secenekler={makineSecenekleri} sec={(d) => { if (d !== '') makineYaz([...makineYetkin, Number(d)]); }} />
               )}
-              <label className="tc-ist-kisi-alan">
+              <label className="tc-ist-kisi-alan" data-yazi-degil="">
                 <span>Aynı anda en çok</span>
                 <select className="tc-alan-kutu tc-ist-hucre" aria-label={`${k.ad} aynı anda en çok tezgâh`} value={enCok ?? ''} disabled={yKapali}
                   onChange={(o) => y.gonder({ yol: `/kisi-yetkinlikleri/${k.id}/tezgah-siniri`, govde: { enCok: o.target.value ? Number(o.target.value) : null }, satir })}>
@@ -261,7 +240,7 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
               {ayar.map((a) => { const m = v.makineler.find((x) => x.id === a.makineId); const kod = m?.kod ?? `#${a.makineId}`; return (
                 <span key={a.makineId} className="tc-ist-cip" title={a.dayanak ? `${m?.ad ?? kod}: ${a.dayanak}` : m?.ad}>
                   <Simge ad="tool" boyut="k" /> <span className="tc-ist-mono">{kod}</span>{m && !m.aktif && ' (pasif)'}
-                  {a.gecerlilikBitis && (a.gecerli ? ` · ${a.gecerlilikBitis} bitiş` : <span className="tc-ist-dal-uyari"> süresi doldu ({a.gecerlilikBitis})</span>)}
+                  {a.gecerlilikBitis && (a.gecerli ? ` · ${tarihMetni(a.gecerlilikBitis)} bitiş` : <span className="tc-ist-dal-uyari"> süresi doldu ({tarihMetni(a.gecerlilikBitis)})</span>)}
                   {yetkinlikYazabilir && (
                     <button type="button" className="tc-ist-cip-sil" aria-label={`${k.ad}: ${kod} ayar yetkinliğinin bitişi ve dayanağı`} disabled={yKapali}
                       onClick={() => duzenlenenYaz({
@@ -315,8 +294,8 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
                   <span className="tc-ist-mono">{m.kod}</span> {m.ad}
                 </button>
               ))}
-              {kisit.isSuccess && kisitli.length === 0 && <small className="tc-ist-ipucu">Hiçbiri seçili değil: her iş merkezinde çalışır</small>}
-              {kendisi && <small className="tc-ist-ipucu">Kendi kısıtınızı değiştiremezsiniz</small>}
+              {kisit.isSuccess && kisitli.length === 0 && <small className="tc-ist-ipucu">Hiçbiri seçili değil: her iş merkezinde çalışır.</small>}
+              {kendisi && <small className="tc-ist-ipucu">Kendi kısıtınızı değiştiremezsiniz.</small>}
             </span>
           </div>
         )}
@@ -328,144 +307,5 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
           onayla={(govde) => { y.gonder({ yol: `${ATAMA_YOLU[cikarilan.tur](cikarilan.hedefId)}/${k.id}/cikar`, govde, satir }); cikarilanYaz(null); }} />
       )}
     </article>
-  );
-}
-
-// Personel: kişiler atandıkları iş merkezine göre gruplu; atama, yetkinlik, iş merkezi kısıtı ve vardiya kartta yazılır.
-// Ekipler aynı bölümün altındadır.
-export function PersonelSekmesi({ v, y, yazabilir, yetkinlikYazabilir, ekipYazabilir, kisitYazabilir, benId, kisiAcabilir, vardiyaYazabilir }: {
-  v: TesisVerisi; y: TesisYaz; yazabilir: boolean; yetkinlikYazabilir: boolean; ekipYazabilir: boolean; kisitYazabilir: boolean; benId: number; kisiAcabilir: boolean; vardiyaYazabilir: boolean;
-}) {
-  // 3616: İK'dan "Yetkinlik ekle" bağlantısı kişi seçili açar (/istasyonlar/personel?kisi=<id>).
-  const [adres] = useSearchParams();
-  const adresKisi = Number(adres.get('kisi')) || null;
-  const [yazilanAra, yazilanAraYaz] = useAdresAramasi('kisi-ara');
-  const [elle, elleYaz] = useState(false);
-  const araYaz = (d: string) => { elleYaz(true); yazilanAraYaz(d); };
-  const ara = elle || yazilanAra !== '' ? yazilanAra : v.kisiler?.find((x) => x.id === adresKisi)?.ad ?? '';
-  const istemci = useQueryClient();
-  const { bildir } = useBildirim();
-  // 1951: seçilen kişilere tek komutla vardiya (vardiya modülünün toplu ucu); cevap takvimin tamamıdır.
-  const [secili, seciliYaz] = useState<ReadonlySet<number>>(new Set());
-  const [topluVardiya, topluVardiyaYaz] = useState('');
-  const [reddedilen, reddedilenYaz] = useState<ReadonlySet<number>>(new Set());
-  const toplu = useMutation({
-    mutationFn: (g: { kisiIdleri: number[]; vardiyaId: number | null }) => api.post<TakvimCevabi>('/kisi-vardiyalari/toplu-belirle', g),
-    onMutate: () => reddedilenYaz(new Set()),
-    onSuccess: (t, g) => {
-      istemci.setQueryData(TAKVIM_ANAHTARI, t);
-      seciliYaz(new Set());
-      topluVardiyaYaz('');
-      bildir('tamam', `${g.kisiIdleri.length.toLocaleString('tr-TR')} kişinin vardiyası kaydedildi.`);
-    },
-    onError: (h) => reddedilenYaz(new Set(reddedilenKisiler(h))),
-  });
-  if (v.yukleniyor) return <DurumKutusu durum="yukleniyor" />;
-  if (v.hata) return <DurumKutusu durum="hata" yenile={v.yenile} />;
-  if (v.istasyonKisileri === null || v.makineKisileri === null || v.ekipUyeleri === null) {
-    return <DurumKutusu durum="hata" mesaj="Kişi atamaları alınamadı." yenile={v.yenile} />;
-  }
-
-  const atamalar: KisiAtamasi[] = [
-    ...(v.istasyonKisileri ?? []).map((a) => ({ tur: 'istasyon' as const, hedefId: a.istasyonId, ...a })),
-    ...(v.makineKisileri ?? []).map((a) => ({ tur: 'makine' as const, hedefId: a.makineId, ...a })),
-    ...(v.ekipUyeleri ?? []).map((a) => ({ tur: 'ekip' as const, hedefId: a.ekipId, ...a })),
-  ];
-  const kisiler = kisileriBirlestir(v.kisiler, atamalar).filter((k) => aramayaUyar(ara, [k.ad]));
-  const merkezi = (k: KisiOzeti) => kisininMerkezi(k,
-    (id) => v.istasyonlar.find((i) => i.id === id)?.isMerkeziId ?? null,
-    (id) => v.makineler.find((m) => m.id === id)?.istasyonId ?? null,
-    (id) => v.ekipler?.find((e) => e.id === id)?.istasyonId ?? null);
-  const gruplar = [
-    ...v.merkezler.map((m) => ({ id: m.id as number | null, baslik: `${m.kod} ${m.ad}`, kisiler: kisiler.filter((k) => merkezi(k) === m.id) })),
-    { id: null, baslik: 'İş merkezi atanmamış', kisiler: kisiler.filter((k) => merkezi(k) === null) },
-  ].filter((g) => g.kisiler.length > 0);
-  const aktifVardiyalar = (v.takvim?.vardiyalar ?? []).filter((x) => x.aktif);
-  // Sayılar vardiya modülünün tek tanımından gelir (Vardiya sayfası da aynısını gösterir).
-  const kadro = v.takvim?.kadro ?? [];
-  const kadroSayisi = (m: number, vardiyaId: number) => kadro.find((k) => k.isMerkeziId === m && k.vardiyaId === vardiyaId)?.kisiIdleri.length ?? 0;
-  const kadroToplami = (m: number) => new Set(kadro.filter((k) => k.isMerkeziId === m).flatMap((k) => k.kisiIdleri)).size;
-  const kadroMerkezleri = v.merkezler.filter((m) => kadroToplami(m.id) > 0);
-  // Açık vardiya: iş merkezinin haftalık düzeninde en az bir günü olan aktif vardiya (vardiya modülünün kadro tanımıyla aynı).
-  const topluAcik = vardiyaYazabilir && Boolean(v.takvim);
-  // Seçim listede kalan kişilerle sınırlıdır; arama yalnız görünenleri değiştirir, seçili kalanlar komuta gider.
-  const tumKisiler = kisileriBirlestir(v.kisiler, atamalar);
-  const seciliIdler = tumKisiler.filter((k) => secili.has(k.id)).map((k) => k.id);
-  const hepsiSecili = kisiler.length > 0 && kisiler.every((k) => secili.has(k.id));
-  const seciminiDegistir = (idler: number[], sec: boolean) => seciliYaz((o) => {
-    const yeni = new Set(o);
-    for (const id of idler) { if (sec) yeni.add(id); else yeni.delete(id); }
-    return yeni;
-  });
-  const topluUygula = () => toplu.mutate({ kisiIdleri: seciliIdler, vardiyaId: topluVardiya === YOK ? null : Number(topluVardiya) });
-  const aktifVardiyaIdleri = new Set(aktifVardiyalar.map((x) => x.id));
-  const acikVardiyaSayisi = (m: number | null) => (m === null ? 0
-    : new Set((v.takvim?.matris ?? []).filter((x) => x.isMerkeziId === m && aktifVardiyaIdleri.has(x.vardiyaId)).map((x) => x.vardiyaId)).size);
-
-  return (
-    <div className="tc-ist-bolum">
-      <div className="tc-ist-arac">
-        <Girdi etiket="Kişi ara" type="search" placeholder="Kişi adı" value={ara} onChange={(o) => araYaz(o.target.value)} />
-        {/* Kişi İK'da açılır (1927 a, 1928 a: kayıt ve işe alış İK'nındır); burada yalnız atanır. */}
-        {topluAcik && kisiler.length > 0 && (
-          <label className="tc-isaret">
-            <SecimKutusu etiket="Görünen kişilerin hepsini seç" secili={hepsiSecili} kismen={!hepsiSecili && kisiler.some((k) => secili.has(k.id))}
-              degistir={(s) => seciminiDegistir(kisiler.map((k) => k.id), s)} />
-            <span>Görünenlerin hepsini seç ({kisiler.length.toLocaleString('tr-TR')})</span>
-          </label>
-        )}
-        {kisiAcabilir && <div className="tc-ist-arac-sag"><Link className="tc-dugme tc-dugme-birincil tc-dugme-normal" to={IK_YENI_KISI}><Simge ad="plus" />Kişi</Link></div>}
-      </div>
-      <p className="tc-ist-ipucu">
-        Kişinin atamalarının toplamı 100'ü geçemez. Yetkinlik kişinin çalışabildiği istasyonlardır; plan yetkin olmadığı istasyondaki işi uyarır.
-        Vardiyası seçilmeyen kişi iş merkezinin bütün açık vardiyalarında sayılır.
-      </p>
-      {topluAcik && (
-        <TopluCubuk sayi={seciliIdler.length} temizle={() => { seciliYaz(new Set()); reddedilenYaz(new Set()); toplu.reset(); }}
-          ret={toplu.isError ? hataIletisi(toplu.error, 'Vardiya kaydedilemedi.') : null}>
-          <select className="tc-alan-kutu tc-ist-hucre" aria-label="Seçilenlerin vardiyası" value={topluVardiya} disabled={toplu.isPending}
-            onChange={(o) => topluVardiyaYaz(o.target.value)}>
-            <option value="">Vardiya seç…</option>
-            {aktifVardiyalar.map((x) => <option key={x.id} value={x.id}>{x.ad} {x.baslangic}-{x.bitis}</option>)}
-            <option value={YOK}>Bütün vardiyalar (seçimi kaldır)</option>
-          </select>
-          <Dugme simge="check" disabled={topluVardiya === '' || toplu.isPending} onClick={topluUygula}>Vardiyayı uygula</Dugme>
-        </TopluCubuk>
-      )}
-      {v.takvim && aktifVardiyalar.length > 0 && kadroMerkezleri.length > 0 && (
-        <section className="tc-ist-panel" aria-label="Vardiya başına personel">
-          <h3 className="tc-ist-alt-baslik">Vardiya başına personel</h3>
-          <div className="tc-ist-matris-kap">
-            <table className="tc-ist-matris">
-              <thead><tr><th scope="col">İş merkezi</th>{aktifVardiyalar.map((x) => <th key={x.id} scope="col">{x.ad}<br /><small>{x.baslangic}-{x.bitis}</small></th>)}<th scope="col">Toplam</th></tr></thead>
-              <tbody>
-                {kadroMerkezleri.map((m) => (
-                  <tr key={m.id}>
-                    <th scope="row">{m.kod} {m.ad}</th>
-                    {aktifVardiyalar.map((x) => <td key={x.id}>{kadroSayisi(m.id, x.id)}</td>)}
-                    <td><b>{kadroToplami(m.id)}</b></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-      {gruplar.length === 0 && <DurumKutusu durum="bos" mesaj={ara.trim() === '' ? 'Kişi yok.' : 'Aramaya uyan kişi yok.'} />}
-      {gruplar.map((g) => (
-        <section key={g.id ?? 'yok'} className={`tc-ist-panel ${merkezRengi(g.id)}`} aria-label={g.baslik}>
-          <div className="tc-ist-grup-bas"><h3 className="tc-ist-alt-baslik">{g.baslik}</h3><small className="tc-ist-ipucu">{g.kisiler.length} kişi</small></div>
-          {g.kisiler.map((k) => (
-            <PersonelKarti key={k.id} k={k} v={v} y={y} yazabilir={yazabilir} yetkinlikYazabilir={yetkinlikYazabilir} kisitYazabilir={kisitYazabilir} kendisi={k.id === benId} vardiyaYazabilir={vardiyaYazabilir} renk={merkezRengi(g.id)}
-              cokVardiyali={acikVardiyaSayisi(g.id) > 1} reddedildi={reddedilen.has(k.id)}
-              secim={topluAcik ? { secili: secili.has(k.id), degistir: (s) => seciminiDegistir([k.id], s) } : null} />
-          ))}
-        </section>
-      ))}
-      <section className="tc-ist-panel" aria-label="Ekipler">
-        <h3 className="tc-ist-alt-baslik">Ekipler</h3>
-        <Ekipler yazabilir={ekipYazabilir} />
-      </section>
-    </div>
   );
 }

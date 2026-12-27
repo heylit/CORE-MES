@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Menu } from '../../ortak/arayuz/index.ts';
 import { ExcelPenceresi } from '../../ortak/excel/ExcelPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { tesisTanimi, tesisYaz, yetkinlikTanimi, yetkinlikYaz } from './excel.ts';
@@ -27,14 +26,4 @@ export function useExcelGirisi({ tur, v, yazilirken }: { tur: 'tesis' | 'yetkinl
       />
     ),
   };
-}
-
-export function ExcelMenusu({ tur, v, bolum, yazilirken }: { tur: 'tesis' | 'yetkinlik'; v: TesisVerisi; bolum: string; yazilirken?: () => void }) {
-  const excel = useExcelGirisi({ tur, v, yazilirken });
-  return (
-    <>
-      <Menu etiket={`${bolum}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={[excel.secenek]} />
-      {excel.pencere}
-    </>
-  );
 }

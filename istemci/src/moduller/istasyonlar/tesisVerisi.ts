@@ -50,6 +50,7 @@ export function useTesisVerisi(yazabilir: boolean, etkin = true) {
     ekipUyeleri: ekipUyeleri.data?.kisiler ?? (ekipUyeleri.isError ? null : undefined),
     yetkinlikler: yetkinlikler.data?.yetkinlikler ?? (yetkinlikler.isError ? null : undefined),
     kisiler: kisiler.data?.kisiler ?? (kisiler.isError ? null : undefined),
+    kisilerYukleniyor: kisiler.isLoading,
     takvim: takvim.data ?? (takvim.isError ? null : undefined),
   };
 }
@@ -59,11 +60,17 @@ export type TesisVerisi = ReturnType<typeof useTesisVerisi>;
 export const tesisHazir = (v: TesisVerisi): boolean => !v.yukleniyor && !v.hata
   && [v.durumlar, v.ayarlar, v.ekipler, v.ekipUyeleri, v.istasyonKisileri, v.makineKisileri].every((x) => x !== undefined);
 
+// Personel ve Yetkinlik aynı nedenle yetkinlik, takvim ve kişi listesini de bekler.
+export const kisilerHazir = (v: TesisVerisi): boolean => !v.yukleniyor && !v.hata && !v.kisilerYukleniyor
+  && [v.ekipler, v.ekipUyeleri, v.istasyonKisileri, v.makineKisileri, v.yetkinlikler, v.takvim].every((x) => x !== undefined);
+
 export interface HucreKomutu {
   yol: string;
   govde?: unknown;
   // Hata bu satırda (ya da "<kayıt>:<sütun>" ile hücrede) yazar; aynı yerin sonraki başarılı yazısı iletiyi siler.
   satir: string;
+  // Kabul edilince, liste tazelenmeden önce.
+  islendi?: ((cevap: unknown) => void) | undefined;
 }
 
 export const ESKI_SURUM_UYARISI = 'Bu satırı arada başka biri değiştirdi; güncel hali yüklendi, değişikliğinizi yeniden girin.';
@@ -79,8 +86,9 @@ export function useTesisYaz() {
   });
   const yaz = useMutation({
     mutationFn: ({ yol, govde }: HucreKomutu) => api.post(yol, govde),
-    onSuccess: async (_c, k) => {
+    onSuccess: async (c, k) => {
       satirHatasi(k.satir, null);
+      k.islendi?.(c);
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
     },
     onError: async (e, k) => {

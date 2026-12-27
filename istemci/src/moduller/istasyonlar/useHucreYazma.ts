@@ -22,7 +22,7 @@ export function useHucreYazma<S>({ y, kayitlar, adi, komut, hucresi = (sutun) =>
     const sonuc = komut(s, sutun, deger);
     if (sonuc === null) return null;
     if (sonuc.tur === 'hata') { y.satirHatasi(yer, sonuc.ileti); return null; }
-    return y.gonderBekle({ yol: sonuc.yol, govde: sonuc.govde, satir: yer });
+    return y.gonderBekle({ yol: sonuc.yol, govde: sonuc.govde, satir: yer, islendi: sonuc.islendi });
   });
   const iletiler = Object.entries(y.hatalar).flatMap(([yer, ileti]): TabloIletisi[] => {
     const s = kayitlar.get(yer.slice(0, yer.lastIndexOf(':')));

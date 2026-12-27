@@ -4,7 +4,7 @@ import type { KisiOzeti } from './tesis.ts';
 type Yetkinlikler = ReadonlyMap<number, YetkinliklerCevabi['yetkinlikler'][number]>;
 type Kisi = Pick<KisiOzeti, 'id' | 'ad'>;
 
-// Başlık kutusunun yapacağı toplu değişiklik: sorulacak metin, gidecek istek ve onu eski haline getiren istek.
+// Yapılacak toplu değişiklik: sorulacak metin, gidecek istek ve onu eski haline getiren istek.
 export interface TopluDegisiklik {
   soru: string;
   onay: string;
@@ -26,7 +26,7 @@ const metinler = (konu: string, ne: string, yetkin: boolean) => ({
 });
 
 export function topluIstasyon({ konu, satir, kisiler, istasyonlar, makineler, yetkinlikler, yetkin }: {
-  // Satır kutusu tek kişinin istasyonlarını, sütun kutusu tek istasyonun kişilerini değiştirir.
+  // `satir`: tek kişinin istasyonları değişir, soru istasyonları sayar; değilse kişileri sayar.
   konu: string; satir: boolean; kisiler: readonly Kisi[]; istasyonlar: readonly Istasyon[]; makineler: readonly Makine[]; yetkinlikler: Yetkinlikler; yetkin: boolean;
 }): TopluDegisiklik {
   const ciftler = kisiler.flatMap((k) => istasyonlar.map((i) => ({ k, i }))).filter(({ k, i }) => (yetkinlikler.get(k.id)?.istasyonIdleri.includes(i.id) ?? false) !== yetkin);
@@ -36,9 +36,9 @@ export function topluIstasyon({ konu, satir, kisiler, istasyonlar, makineler, ye
   const ne = satir ? `${String(ciftler.length)} istasyonda yetkinlik` : kisiYetkinligi(new Set(ciftler.map(({ k }) => k.id)).size, 'yetkinlik', yetkin);
   return {
     ...metinler(konu, ne, yetkin),
-    kimler: (satir ? ciftler.map(({ i }) => `${i.kod} ${i.ad}`) : ciftler.map(({ k }) => k.ad)).join(', '),
+    kimler: (satir ? ciftler.map(({ i }) => `${i.kod} ${i.ad}`) : [...new Set(ciftler.map(({ k }) => k.ad))]).join(', '),
     etkisi: yetkin
-      ? ['Yetkin kişi istasyonda iş başlatabilir, plan onu orada sayar. Düzey, geçerlilik bitişi ve dayanak boş kalır; düzey tabloda, ötekiler kişi kartında girilir.']
+      ? ['Yetkin kişi istasyonda iş başlatabilir, plan onu orada sayar. Düzey, geçerlilik bitişi ve dayanak boş kalır; düzey tabloda, ötekiler Liste sekmesinde ya da kişi kartında girilir.']
       : [
         'Yetkinliği kalkan kişi istasyonda iş başlatamaz, plan onu orada saymaz.',
         ...(makineleri.length > 0 ? [`Buna bağlı ${String(makineleri.length)} makine yetkinliği de kalkar.`] : []),

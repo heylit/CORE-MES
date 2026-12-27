@@ -3,6 +3,7 @@ import { kaynakMetni } from '#paylasilan/sozlesme/uretim-kaynagi-sabitleri.ts';
 import { kayitIziSutunu, Rozet, Simge, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { BagliSayfaBaglantisi, haritaAdresi } from './bagliSayfa.tsx';
 import { KAPASITE_KAYNAGI_ADLARI, MAKINE_DURUM_ADLARI, MAKINE_DURUM_TONLARI, TIP_ADLARI } from './etiketler.ts';
+import { kisaListe } from './kisaListe.tsx';
 import { operatorMetni, tezgahSayisi } from './tesis.ts';
 import { ALINAMADI, GIRILMEMIS, istasyonBasligi, type IstasyonSatiri, type MakineSatiri, type TesisSatiri } from './tesisSatirlari.ts';
 
@@ -38,9 +39,7 @@ function makineOzeti(r: IstasyonSatiri) {
 
 function kisiHucresi(r: IstasyonSatiri) {
   const l = kisiAdlari(r);
-  if (l === null) return <span className="tc-ist-ipucu">{ALINAMADI}</span>;
-  if (l.length === 0) return null;
-  return <span title={l.join(', ')}>{l[0]}{l.length > 1 && <small className="tc-ist-ipucu"> +{l.length - 1}</small>}</span>;
+  return l === null ? <span className="tc-ist-ipucu">{ALINAMADI}</span> : kisaListe(l);
 }
 const kisiAdlari = (r: IstasyonSatiri): string[] | null => (r.kisiler === null || r.ekipler === null ? null
   : [...new Map(r.kisiler.map((k) => [k.kisiId, k.ad])).values(), ...r.ekipler.map((e) => `${e.ad} (${String(e.uye)})`)]);
