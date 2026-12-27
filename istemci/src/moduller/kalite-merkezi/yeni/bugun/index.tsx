@@ -11,7 +11,7 @@ import { api } from '../../../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { trd } from '../bicim.ts';
 import { HataliKarari } from '../hatali/HataliKarari.tsx';
-import { HATALI_ANAHTARI, makineMetni } from '../hatali/ortak.ts';
+import { HATALI_ANAHTARI, KARAR_ADI, KARAR_TONU, makineMetni } from '../hatali/ortak.ts';
 import { AkisSaglayici, BitisSatiri, type Bitis, type PanelAkisi } from '../is-akisi.tsx';
 import { STUDYO_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
 import type { FormKaydi } from '../tipler.ts';
@@ -27,13 +27,15 @@ import { cevapBasligi, OLCUM_CEVAPLARI_ANAHTARI, OlcumCevabiPaneli, useCevapBekl
 import { OLCUM_ISLERI_ANAHTARI, OlcumIsiPaneli, useOlcumIsleri } from './OlcumIsi.tsx';
 import { beklemeMetni, gosterilenOlcumIsleri, olculenMetni, olcuOzeti, olcuSiniri } from './olcum-kurallari.ts';
 import { bugunGorevleri, bugunOzeti, type BugunOzeti, type Gorev, type GorevEylemi } from './gorevler.ts';
+import { HATALI_KURUL_BIRIM_ADLARI } from '#paylasilan/sozlesme/hatali-kurul-sabitleri.ts';
+import { CIDDIYET_TONU, KurulPaneli, KURULLAR_ANAHTARI, useKurullar } from '../kurul/KurulPaneli.tsx';
 import { kategori, kategoriCipleri, TUMU, type KategoriAnahtari } from './kategoriler.ts';
 import './bugun.css';
 
 const YOKLAMA_MS = 15_000;
 // Sıradaki işe geçmeden liste yenilenir ki başkasının bitirdiği iş açılmasın; cevap gelmezse eldeki listeyle geçilir.
 const YENILEME_EN_COK_MS = 4000;
-const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI, ALET_ETKILERI_ANAHTARI, OLCUM_CEVAPLARI_ANAHTARI] as const;
+const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI, ALET_ETKILERI_ANAHTARI, OLCUM_CEVAPLARI_ANAHTARI, KURULLAR_ANAHTARI] as const;
 
 // Bölüm sayacı uygulamanın "Bugün" rozetidir: acil (öncelik 0-1) iş sayısı.
 export const BugunSayaci: KmSayaci = (veri) => {
@@ -115,6 +117,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
   const olcumler = useOlcumIsleri();
   const aletler = useAletEtkileri();
   const cevaplar = useCevapBekleyenler();
+  const kurullar = useKurullar();
   const hatali = useQuery({
     queryKey: HATALI_ANAHTARI, queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'),
     refetchInterval: YOKLAMA_MS, enabled: yetki.onayla,
@@ -136,6 +139,13 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
   );
 
   const satirlar: BugunSatiri[] = useMemo(() => [
+    ...(kurullar.data?.kurullar ?? []).filter((k) => k.hakkim !== null || k.redKabulEdebilir).map((k): BugunSatiri => ({
+      anahtar: `kurul:${String(k.id)}`, oncelik: 1, kategori: 'kurul', altTur: k.hakkim === null ? 'Uygun bulunmayan karar' : HATALI_KURUL_BIRIM_ADLARI[k.hakkim.birim], baslik: `${k.emirNo} · Op ${String(k.opNo)}`,
+      uyari: <><Rozet ton={KARAR_TONU[k.karar]}>{`${KARAR_ADI[k.karar]}: ${String(k.adet)} adet`}</Rozet><Rozet ton={CIDDIYET_TONU[k.ciddiyet]}>{k.ciddiyet}</Rozet></>, ayrinti: k.neden,
+      kayit: k.emirNo, parca: `${k.parcaNo} ${k.parcaAd}`, lot: k.lot, miktar: `${String(k.adet)} adet`, kisi: k.yazan, tarih: saat(k.zaman), gun: gunFarki(k.zaman), gunEtiketi: beklemeMetni(k.zaman, Date.now()),
+      islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`kurul:${String(k.id)}`); }}>{k.hakkim === null ? 'Değerlendir' : 'İmzala'}</Dugme></span>,
+      panel: (a) => <KurulPaneli kurul={k} {...a} />,
+    })),
     ...ilk.emirler.map((e): BugunSatiri => ({
       anahtar: ilkAnahtari(e), oncelik: 1, kategori: 'ilk-parca', altTur: null, baslik: `${e.emirNo}${e.opNo === null ? '' : ` · Op ${String(e.opNo)}`}`,
       ayrinti: `Emir ${String(e.adet)} adet${e.parcaRevizyonu === undefined ? '' : ` · ${parcaRevMetni(e.parcaRevizyonu)}`}`, uyari: <>{ilk.olcuRozeti(e)}{ilk.resimUyarisi(e)}</>,
@@ -154,7 +164,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
         panel: (a) => <OlcumIsiPaneli is={n} yazabilir={yetki.yaz} onaylayabilir={yetki.onayla} {...a} />,
       };
     }),
-    ...(hatali.data?.kayitlar ?? []).map((k): BugunSatiri => ({
+    ...(hatali.data?.kayitlar ?? []).filter((k) => k.kurul == null).map((k): BugunSatiri => ({
       anahtar: `hatali:${String(k.id)}`, oncelik: 1, kategori: 'hatali', altTur: null, baslik: `${k.uretimEmri.emirNo} · Op ${String(k.isEmri.opNo)}`,
       ayrinti: ['Kalitede, karar bekliyor', k.hurdaNedeni.ad, `Çıktığı makine ${makineMetni(k)}`, k.aciklama].filter(Boolean).join(' · '),
       kayit: k.uretimEmri.emirNo, parca: k.uretimEmri.parcaNo, lot: k.lot?.karantina ?? null, miktar: `${String(k.adet)} adet`, kisi: k.kisi.ad ?? `#${String(k.kisi.id)}`,
@@ -218,7 +228,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
       kayit: bos(g.kayit), parca: bos(g.parca), lot: bos(g.lot), miktar: bos(g.miktar), kisi: bos(g.kisi), tarih: g.tarih ? trd(g.tarih) : null,
       gun: g.gun ?? null, gunEtiketi: g.gunEtiketi ?? null, islem: gorevIslemi(g),
     })),
-  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, aletler.data, cevaplar.data, gorevler]);
+  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, aletler.data, cevaplar.data, kurullar.data, gorevler]);
 
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
@@ -230,6 +240,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
     ] : []),
     { anahtar: 'olcum', ad: 'Bekleyen ölçümler', sorgu: olcumler }, { anahtar: 'kalibrasyon', ad: 'Uygunsuz alet etkileri', sorgu: aletler },
     { anahtar: 'olcum', ad: 'Sınır dışı ölçüler', sorgu: cevaplar },
+    { anahtar: 'kurul', ad: 'Kurul imzaları', sorgu: kurullar },
   ];
   const gelmeyen = gelmeyenKaynaklar(kaynaklar);
   const alinamayan = alinamayanKaynaklar(kaynaklar).length > 0;

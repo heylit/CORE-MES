@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { CubukListesiKarti, Girdi, Rozet, SayiKarti, Secim, Sekmeler, Tablo, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
+import { CubukListesiKarti, Girdi, KAYIT_IZI_BASLIGI, KayitIziHucresi, Rozet, SayiKarti, Secim, Sekmeler, Tablo, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari, type SayfaKomutu } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { adSoyad, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
@@ -88,13 +89,14 @@ const OnayCipi = ({ onay }: { onay: string | undefined }) => (onay === 'Beklemed
 function DevamListesi({ o, kayitlar }: { o: IkEkranOzellikleri; kayitlar: readonly Devam[] }) {
   const [duzenle, duzenleYaz] = useState<Devam | null>(null);
   const personel = (id: string | undefined) => o.depo.tur('emp').find((p) => p.id === id) ?? null;
+  const izli = o.depo.ben.rol === 'ik';
   const sec = o.yetki.devamYaz ? (a: Devam) => { duzenleYaz(a); } : null;
   return (
     <div className="tc-iki-liste">
       {kayitlar.length === 0 ? <p className="tc-iki-not">Kayıt yok.</p> : (
         <table className="tc-iki-tablo">
           <caption className="tc-iki-gizli">Devam ve mesai kayıtları</caption>
-          <thead><tr><th scope="col">Çalışan</th><th scope="col">Tarih</th><th scope="col">Tür</th><th scope="col" data-sag="">Saat</th><th scope="col">Onay</th><th scope="col">Açıklama</th></tr></thead>
+          <thead><tr><th scope="col">Çalışan</th><th scope="col">Tarih</th><th scope="col">Tür</th><th scope="col" data-sag="">Saat</th><th scope="col">Onay</th>{izli && <th scope="col">{KAYIT_IZI_BASLIGI}</th>}<th scope="col">Açıklama</th></tr></thead>
           <tbody>
             {kayitlar.map((a) => {
               const p = personel(a.empId);
@@ -106,6 +108,7 @@ function DevamListesi({ o, kayitlar }: { o: IkEkranOzellikleri; kayitlar: readon
                   <td>{a.tur ?? YOK}</td>
                   <td data-sag="">{a.saat === undefined ? YOK : sayiYaz(sayi(a.saat))}</td>
                   <td><OnayCipi onay={a.onay} /></td>
+                  {izli && <td><KayitIziHucresi iz={o.depo.izler.get(a.id)} /></td>}
                   <td className="tc-ik-uzun-metin">{a.aciklama ?? ''}</td>
                 </tr>
               );
@@ -134,6 +137,7 @@ export function DevamTablosu({ o, kayitlar, kisiSutunu, arac }: DevamTablosuOzel
     { anahtar: 'tur', baslik: 'Tür', hucre: (a) => a.tur ?? '—' },
     { anahtar: 'saat', baslik: 'Saat', hizala: 'sag', hucre: (a) => (a.saat === undefined ? YOK : sayiYaz(sayi(a.saat))), csv: (a) => (a.saat === undefined ? null : sayi(a.saat)) },
     { anahtar: 'onay', baslik: 'Onay', hucre: (a) => <OnayCipi onay={a.onay} />, csv: (a) => a.onay ?? 'Onaylandı' },
+    ...izSutunlari(o.depo, (a: Devam) => a.id),
     { anahtar: 'aciklama', baslik: 'Açıklama', hucre: (a) => <span className="tc-ik-uzun-metin">{a.aciklama ?? ''}</span> },
   ];
   return (

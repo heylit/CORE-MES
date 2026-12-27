@@ -1,3 +1,5 @@
+import { AkisSaglayici, useBitisiBildir } from '../is-akisi.tsx';
+import { KURULLAR_ANAHTARI, KurulGeriCek, KurulKutusu, KurulPaneli, useHatalininKurullari } from '../kurul/KurulPaneli.tsx';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -19,8 +21,8 @@ import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/Kon
 import { olcumSinirHatasi } from '../giris/ortak.ts';
 import { EtiketDugmesi } from './EtiketDugmesi.tsx';
 import {
-  CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, incelemeBos, incelemeGovdesi, kararEtkisi,
-  kararSecenekleri, sokmeUyarisi, makineMetni, olcumSatirlari, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
+  CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, imzaBekler, incelemeBos, incelemeGovdesi, kararEtkisi,
+  kararIletisi, kararSecenekleri, kararZamani, kurulAciklamasi, kurulBilgisi, sokmeUyarisi, makineMetni, olcumSatirlari, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
 } from './ortak.ts';
 
 // Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılan sözleşmeyi yalnız tip olarak ithal eder).
@@ -63,10 +65,16 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const { kayit: k } = c;
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const bitisiBildir = useBitisiBildir();
   const gezin = useNavigate();
   // 4322 a: hurda ve red eksik adet bırakır; emir açabilen kişiye telafi açılışı bildirimde önerilir (pencere emir sayfasınındır).
   const telafiAcar = ((useOturum().data?.islemler ?? []) as readonly string[]).includes(TELAFI_YETKISI);
-  const acik = k.karar === null;
+  // Son kurul kayıtta kalır: geri çekilen ya da reddedilen karardan sonra kayıt yeniden karar bekler.
+  const kurullar = useHatalininKurullari(k.id);
+  const kurul = kurullar.data?.kurullar.at(-1);
+  const [imza, imzaYaz] = useState(false);
+  const kurulda = k.karar === null && k.kurul != null;
+  const acik = k.karar === null && !kurulda;
   const son = c.incelemeler.at(-1);
   // Formun dayandığı kaydediş: sunucudaki son kaydediş bundan ileriyse başkası yazmıştır.
   const [temel, temelYaz] = useState(son?.sira ?? 0);
@@ -86,7 +94,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const degisti = acik && JSON.stringify(govde) !== kayitliGovde;
   useAyrilmaUyarisi('Hatalı ürün incelemesi', degisti);
   const baskasiYazdi = acik && (son?.sira ?? 0) > temel;
-  const yenile = () => { void istemci.invalidateQueries({ queryKey: HATALI_KOKU }); };
+  const yenile = () => { for (const queryKey of [HATALI_KOKU, KURULLAR_ANAHTARI]) void istemci.invalidateQueries({ queryKey }); };
   const hata = (varsayilan: string) => (h: unknown) => { onayYaz(false); bildir('hata', hataIletisi(h, varsayilan)); yenile(); };
   const gonder = <C, G>(yol: string, g: G) => tekrarKorumaliGonder((d) => api.post<C>(
     `/kalite-merkezi/hatali/${String(k.id)}/${yol}`, g, { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
@@ -107,8 +115,9 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
     mutationFn: (g: KmHataliKararGovdesi) => gonder<KmHataliKararCevabi, KmHataliKararGovdesi>('karar', g),
     onSuccess: (cevap, g) => {
       onayYaz(false);
-      bildir('tamam', `${k.uretimEmri.emirNo}: ${String(k.adet)} adet ${KARAR_SONUCU[g.karar]}. ${sokmeUyarisi(g.karar) === null ? '' : `${sokmeUyarisi(g.karar)!}. `}${cevap.ncrNo} açıldı${cevap.uyari ? `. ${cevap.uyari}` : ''}`,
-        eksikBirakir(g.karar) && telafiAcar ? { eylem: { etiket: 'Telafi emri aç', yap: () => { void gezin(telafiAdresi(k.uretimEmri.id)); } } } : undefined);
+      const bekler = imzaBekler(cevap);
+      bildir('tamam', [kararIletisi(g.karar, cevap), bekler ? null : sokmeUyarisi(g.karar), cevap.uyari].filter(Boolean).join('. '),
+        eksikBirakir(g.karar) && !bekler && telafiAcar ? { eylem: { etiket: 'Telafi emri aç', yap: () => { void gezin(telafiAdresi(k.uretimEmri.id)); } } } : undefined);
       yenile();
     },
     onError: hata('Karar verilemedi.'),
@@ -125,6 +134,8 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
     if (engel !== null) { bildir('hata', engel); return; }
     kaydet.mutate({ ...govde, beklenenSira: temel });
   };
+  const kurullu = ciddiyet !== '' && kurulBilgisi(ciddiyet) !== null;
+  const kip = karar === null ? null : c.kurulKipleri[karar];
   const sartEksik = karar === 'sartli_kabul' && gerekce.trim() === '';
   const kararaGec = () => {
     if (karar === null || ciddiyet === '' || sartEksik) { eksikGosterYaz(true); return; }
@@ -176,7 +187,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
           {sira !== null && sira.toplam > 1 && (
             <Dugme tur="ikincil" simge="chev-right" disabled={sira.sonraki === null} onClick={() => { if (sira.sonraki) ayril(sira.sonraki); }}>Sıradaki ({sira.no}/{sira.toplam})</Dugme>
           )}
-          {k.karar === null ? <Rozet ton="uyari">Karar bekliyor</Rozet> : <Rozet ton={KARAR_TONU[k.karar]}>{KARAR_ADI[k.karar]}</Rozet>}
+          {kurulda ? <Rozet ton="bilgi">Kurul imzasında</Rozet> : k.karar === null ? <Rozet ton="uyari">Karar bekliyor</Rozet> : <Rozet ton={KARAR_TONU[k.karar]}>{KARAR_ADI[k.karar]}</Rozet>}
         </div>
       </div>
       <div className="tc-km-gkk-kagit">
@@ -254,7 +265,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
             )}
         </FormBolumu>
 
-        <FormBolumu no={no()} baslik="Kalite kararı" aciklama={acik ? 'Karar bir kez yazılır; aynı işlemde NCR açılır.' : undefined}>
+        <FormBolumu no={no()} baslik="Kalite kararı" aciklama={acik ? 'Majör ve kritikte kurul imzası toplanır; minörde karar hemen uygulanır.' : undefined}>
           {acik
             ? (
               <div className="tc-km-gkk-alanlar">
@@ -271,6 +282,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
                       onChange={(e) => { ciddiyetYaz(e.target.value as Ciddiyet | ''); }} secenekler={CIDDIYETLER.map((x) => ({ deger: x, baslik: x }))}
                     />
                   </FormHucre>
+                  {ciddiyet !== '' && <FormHucre genislik="tam"><p className="tc-km-gkk-soluk">{kurulAciklamasi(ciddiyet, kip)}</p></FormHucre>}
                   <FormHucre genislik="tam">
                     <CokSatir
                       etiket={karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'} value={gerekce} maxLength={500} required={karar === 'sartli_kabul'}
@@ -282,14 +294,34 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
             )
             : (
               <dl className="tc-km-gkk-bilgi">
-                <div><dt>Karar</dt><dd>{k.karar === null ? YOK : KARAR_ADI[k.karar]}</dd></div>
-                <div><dt>Veren</dt><dd>{k.kararKisi?.ad ?? YOK}, {zamanKisa(k.kararZamani)}</dd></div>
+                <div><dt>Karar</dt><dd>{k.karar !== null ? KARAR_ADI[k.karar] : k.kurul ? `${KARAR_ADI[k.kurul.karar]}: ${String(k.adet)} adet, ${k.kurul.ciddiyet}` : YOK}</dd></div>
+                <div><dt>{kurulda ? 'Yazan' : 'Veren'}</dt><dd>{(kurulda ? kurul?.yazan : k.kararKisi?.ad) ?? YOK}, {zamanKisa(kurulda ? kurul?.zaman : k.kararZamani)}</dd></div>
+                {kurulda && <div className="tc-km-gkk-bilgi-genis"><dd>Karar, imzalar tamamlanınca uygulanır; o zamana dek parçalar ayrılmış kalır.</dd></div>}
                 {k.kararNotu && <div className="tc-km-gkk-bilgi-genis"><dt>Gerekçe</dt><dd>{k.kararNotu}</dd></div>}
                 {k.ncrKimlik !== null && (
                   <div className="tc-km-gkk-bilgi-genis"><dt>NCR</dt><dd><Dugme tur="ikincil" simge="alert" onClick={() => { git('uygunsuzluklar', { ac: k.ncrKimlik ?? '' }); }}>{c.ncrNo ?? 'NCR kaydını aç'}</Dugme></dd></div>
                 )}
               </dl>
             )}
+          {kurullar.isError && kurul === undefined && <DurumKutusu durum="hata" mesaj="Kurul bilgisi alınamadı." yenile={() => { void kurullar.refetch(); }} />}
+          {kurul && <KurulKutusu kurul={kurul} />}
+          {/* Kararı son imza uyguladı: telafi önerisi karar anında değil, bildirimden açılan bu kayıtta durur. */}
+          {kurul?.hal === 'onaylandi' && kurul.kip !== 'gec' && eksikBirakir(kurul.karar) && telafiAcar && (
+            <p className="tc-km-kurul-karar"><Dugme simge="plus" onClick={() => { void gezin(telafiAdresi(k.uretimEmri.id)); }}>Telafi emri aç</Dugme></p>
+          )}
+          {kurul && (kurul.hal === 'bekliyor' || kurul.redKabulEdebilir) && (
+            <p className="tc-km-kurul-karar">
+              {kurul.hakkim !== null && <Dugme tur="birincil" simge="check" onClick={() => { imzaYaz(true); }}>İmzala</Dugme>}
+              {kurul.redKabulEdebilir && <Dugme tur="birincil" onClick={() => { imzaYaz(true); }}>Değerlendir</Dugme>}
+              {kurul.geriCekebilir && <KurulGeriCek kurul={kurul} />}
+              {kurul.hakkim === null && !kurul.geriCekebilir && !kurul.redKabulEdebilir && 'Bu kurulda sizden imza beklenmiyor.'}
+            </p>
+          )}
+          {kurul && imza && (
+            <AkisSaglayici son={null}>
+              <KurulPaneli kurul={kurul} kapat={() => { imzaYaz(false); }} bitti={(b) => { imzaYaz(false); bitisiBildir(b); return Promise.resolve(); }} />
+            </AkisSaglayici>
+          )}
         </FormBolumu>
 
         <Acilir no={no()} baslik="Geçmiş" aciklama={`${String(izler.length)} kayıt`} ilkAcik={!acik}>
@@ -309,7 +341,8 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
         acik={onay} baslik="Kararı yaz" onayMetni="Kararı yaz" tehlikeli={karar !== null && eksikBirakir(karar)} yukleniyor={kararVer.isPending}
         onayla={kararYazdir} vazgec={() => { onayYaz(false); }}
       >
-        {karar !== null && <p><b>{KARAR_ADI[karar]}</b>: {kararEtkisi(karar, k.adet)} Karar geri alınamaz; aynı işlemde NCR açılır{degisti ? ' ve inceleme kaydedilir' : ''}.</p>}
+        {karar !== null && <p><b>{KARAR_ADI[karar]}</b>: {kararEtkisi(karar, k.adet)} {kararZamani(kurullu, kip)}{degisti ? ' İnceleme de kaydedilir.' : ''}</p>}
+        {ciddiyet !== '' && kurullu && <p>{kurulAciklamasi(ciddiyet, kip)}</p>}
         {sayilmayan !== null && <p>{sayilmayanMetni(sayilmayan)}. {sayilmayanNedeni(sayilmayan)}.</p>}
       </OnayPenceresi>
       <OnayPenceresi

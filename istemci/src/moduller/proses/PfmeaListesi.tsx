@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ProsesPanoCevabi, ProsesPanoSatiri } from '#paylasilan/sozlesme/proses.ts';
-import { DurumKutusu, Rozet, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Rozet, Tablo, kayitIziSutunu, type Sutun, type TabloAraci, type TabloSuzgeci } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -38,6 +38,7 @@ const SUTUNLAR: Sutun<ProsesPanoSatiri>[] = [
   { anahtar: 'aksiyon', baslik: 'Açık aksiyon', hizala: 'sag', mono: true, kartta: true, csv: (s) => (s.pfmea === null ? '' : s.pfmea.acikAksiyon), hucre: (s) => (s.pfmea === null ? '—' : s.pfmea.acikAksiyon) },
   { anahtar: 'rota', baslik: 'Rota', kirilmaz: true, kartta: false, csv: (s) => s.rotaRevizyonu ?? '', hucre: (s) => (s.rotaRevizyonu === null ? <Rozet ton="uyari" gorunum="cizgi">Yürürlükte yok</Rozet> : `Rev ${s.rotaRevizyonu}`) },
   { anahtar: 'emir', baslik: 'Açık emir', hizala: 'sag', mono: true, kartta: false, csv: (s) => s.acikEmir, hucre: (s) => s.acikEmir },
+  kayitIziSutunu((s) => s.pfmeaIzi),
 ];
 
 function Liste({ veri, ac }: { veri: ProsesPanoCevabi; ac: (s: ProsesPanoSatiri) => void }) {

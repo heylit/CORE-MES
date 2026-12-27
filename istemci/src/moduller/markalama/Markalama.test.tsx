@@ -29,6 +29,7 @@ const IZLEYICI: Kullanici = { id: 2, ad: 'Deneme İzleyici', islemler: ['sayfa.m
 const TANIM: MarkalamaTanimi = {
   id: 7, malzemeId: 11, malzemeKodu: 'ORN-A', opNo: 40, uretimEmriId: null, emirNo: null, cizimRevizyonKodu: null, seriSablonu: '{PARCA}-{SEQ:5}', sayacKapsami: 'malzeme', baslangicSirasi: 1, dogrulama: true, aktif: true,
   model: null, surum: 3, degismeZamani: '2026-10-27T08:00:00Z',
+  iz: { acan: { ad: 'Örnek Açan', zaman: '2026-10-20T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-27T08:00:00Z' } },
   alanlar: [{
     sira: 1, ad: 'Seri no', icerik: 'seri', sabitMetin: null, kodTuru: 'datamatrix', yontem: 'lazer', yaziYuksekligiMm: 2, yaziDerinligiMm: null, yaziTipi: null, program: null, yuzey: 'Flanş yüzü', yer: null,
   }],
@@ -282,6 +283,9 @@ describe('Markalama tanımları', () => {
     sunucuKur(YONETICI);
     ac(<Tanimlar />);
     expect(await screen.findByRole('columnheader', { name: 'Teknik resim' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
+    expect(screen.getAllByText(/Örnek Açan/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Örnek Düzenleyen/).length).toBeGreaterThan(0);
     expect(screen.getByRole('columnheader', { name: 'Emir' })).toBeTruthy();
   });
 

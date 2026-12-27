@@ -156,6 +156,11 @@ export function uretimEmirleriBaglari(): Bag[] {
     }), [uretimEmirleri.siparisAcilisiCozuculeriKaydet, rotaSiparisAcilisiRotasi, rotaRevizyonunRotasi, rotaEmreKopyala, emirTedarikDurumlari, stok.emirMalzemeFisleri, stok.emrinRezerveleri]
       .every((f) => typeof f === 'function') ? siparisEmirBaglari : undefined),
     // 3576: iptal olayı aynı işlemde emrin açık hazırlık görevlerini kapatır; 15 dakikalık iş yedek kalır.
+    // 4877: majör ve kritikte hatalı parçanın kararı kurul imzası bekler; bekleyen kayda ikinci karar yazılmaz.
+    bag('hatalı kaydı kurul imzasında mı -> kalite merkezi', uretimEmirleri.hataliKurulCozucusuKaydet, kaliteMerkezi.kurulBeklemeleri),
+    bag('hatalı kaydın kurulu onaylandı mı -> kalite merkezi', uretimEmirleri.onayliKurulCozucusuKaydet, kaliteMerkezi.onayliKurulKarari),
+    bag('hatalı kaydı kurul reddetti mi -> kalite merkezi', uretimEmirleri.kurulReddiCozucusuKaydet, kaliteMerkezi.kurulReddi),
+    bag('emir iptal -> kalite kurul imzası görevleri', uretimEmirleri.emirIptalDinle, kaliteMerkezi.emirIptalKurulGorevleri),
     bag('emir iptal -> projeler hazırlık görevleri', uretimEmirleri.emirIptalDinle, projeler.emirIptalHazirlikKapat),
     // 2319 (2311 S7, S10): saha olayı canlı planı bayat işaretler (plan değişmez); Arkon periyodik bakımı plan girdisine duruş olarak girer.
     bag('emir bitti -> plan bayat işareti', uretimEmirleri.emirBittiDinle, bayatEmirBittiYansit),

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Rozet, Secim, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
+import { Rozet, Secim, Tablo, useListeKipi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
@@ -26,6 +27,7 @@ export function PerformansSayfasi(o: IkEkranOzellikleri) {
     anahtar: 'ekle', baslik: 'Değerlendirme ekle', simge: 'plus', aciklama: null, sozcukler: ['performans', 'değerlendirme'], calistir: () => { formYaz({ kayit: null }); },
   }] : null);
 
+  const kip = useListeKipi();
   const sutunlar: Sutun<PerformansKaydi>[] = [
     { anahtar: 'kisi', baslik: 'Çalışan', hucre: (x) => <KisiHucresi personel={kisi(x.empId) ?? null} /> },
     { anahtar: 'donem', baslik: 'Dönem', hucre: (x) => x.donem ?? '—' },
@@ -33,6 +35,7 @@ export function PerformansSayfasi(o: IkEkranOzellikleri) {
     { anahtar: 'ort', baslik: 'Ortalama', kirilmaz: true, hucre: (x) => <Puan deger={puanOrtalamasi(x.skorlar)} /> },
     { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (x) => { const s = performansSonucu(puanOrtalamasi(x.skorlar)); return <Rozet ton={s.ton}>{s.etiket}</Rozet>; } },
     { anahtar: 'tarih', baslik: 'Tarih', hucre: (x) => tarih(x.tarih) },
+    ...izSutunlari(depo, (x: PerformansKaydi) => x.id),
   ];
 
   return (
@@ -43,7 +46,7 @@ export function PerformansSayfasi(o: IkEkranOzellikleri) {
         dugmeler={yetki.performansYaz ? [{ anahtar: 'ekle', etiket: 'Değerlendirme ekle', simge: 'plus', birincil: true, yap: () => { formYaz({ kayit: null }); } }] : []}
       />
       <Tablo<PerformansKaydi>
-        etiket="Performans değerlendirmeleri" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(x) => x.id} bosMesaj="Değerlendirme yok."
+        etiket="Performans değerlendirmeleri" kip={kip} sutunlar={sutunlar} satirlar={liste} satirAnahtari={(x) => x.id} bosMesaj="Değerlendirme yok."
         satirSec={yetki.performansYaz ? (x) => { formYaz({ kayit: x }); } : undefined}
         arac={{
           arama: { deger: suzgec.ara, degistir: (ara) => { suzgecYaz({ ...suzgec, ara }); }, etiket: 'Çalışan ara', yerTutucu: 'Çalışan ara' },

@@ -46,8 +46,8 @@ function ac(v: Durum, ekIslem: string[] = []) {
       if (h) {
         const k = v.hatalilar?.find((x) => x.id === Number(h[1]));
         if (k === undefined) return json(404, {});
-        if (!h[2]) return json(200, { kayit: k, saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: { kayit: 0, adet: 0, sonZaman: null }, makineNeden: null }, incelemeler: [], ncrNo: null } satisfies KmHataliIncelemeCevabi);
-        return yaz(() => { k.karar = (govde as { karar: 'hurda' }).karar; return { kayit: k, uyari: null, ncrNo: `NCR-2026-000${String(k.id)}` }; });
+        if (!h[2]) return json(200, { kayit: k, saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: { kayit: 0, adet: 0, sonZaman: null }, makineNeden: null }, incelemeler: [], ncrNo: null, kurulKipleri: { rework: 'uyar', kabul: 'uyar', sartli_kabul: 'uyar', hurda: 'uyar', red: 'uyar' } } satisfies KmHataliIncelemeCevabi);
+        return yaz(() => { k.karar = (govde as { karar: 'hurda' }).karar; return { kayit: k, uyari: null, ncrNo: `NCR-2026-000${String(k.id)}`, kurul: null }; });
       }
       if (yol.startsWith('/etiket-merkezi/') && yol.endsWith('/bas')) { s.yazmalar.push({ yol: 'etiket', govde }); return v.yazici!(); }
       if (yol === '/kalite-merkezi/hatali/bekleyenler') return json(200, { kayitlar: (v.hatalilar ?? []).filter((x) => x.karar === null) });
@@ -83,12 +83,12 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     expect(kapali(p, 'Kararı yaz')).toBe(true);
     bas(p, /^Hurda/);
     expect(within(p).getByText('Ciddiyet seçin.')).toBeTruthy();
-    bas(p, 'Majör');
+    bas(p, 'Minör');
     expect(within(p).getByText(/5 adet emirden eksilir.*Karar geri alınamaz/)).toBeTruthy();
     const yaz = within(p).getByRole('button', { name: 'Hurda: 5 adet' });
     act(() => { yaz.click(); yaz.click(); });
     const p2 = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
-    expect(s.yazmalar[0]!.govde).toMatchObject({ karar: 'hurda', ciddiyet: 'Majör', not: null });
+    expect(s.yazmalar[0]!.govde).toMatchObject({ karar: 'hurda', ciddiyet: 'Minör', not: null });
     expect(within(p2).getByText('ORN-UE-0001: 5 adet hurdaya ayrıldı, NCR-2026-0001 açıldı')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /ORN-UE-0001/ })).toBeNull();
     // Önceki seçim sıradaki işe taşınmaz.
@@ -109,9 +109,9 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     bas(p, /^Şartlı kabul/);
     bas(p, 'Kritik');
     expect(within(p).getByText('Şartı yazın.')).toBeTruthy();
-    expect(kapali(p, 'Şartlı kabul: 5 adet')).toBe(true);
+    expect(kapali(p, 'Kurula gönder, Şartlı kabul: 5 adet')).toBe(true);
     fireEvent.change(within(p).getByLabelText(/^Şart/), { target: { value: 'Yalnız deneme montajında' } });
-    expect(kapali(p, 'Şartlı kabul: 5 adet')).toBe(false);
+    expect(kapali(p, 'Kurula gönder, Şartlı kabul: 5 adet')).toBe(false);
     bas(p, 'Kapat');
     bas(await panel('Karar yazılmadı'), 'Geri dön');
     expect(within(p).getByLabelText<HTMLTextAreaElement>(/^Şart/).value).toBe('Yalnız deneme montajında');
@@ -126,7 +126,7 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
     const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
     bas(p, /^Hurda/);
-    bas(p, 'Majör');
+    bas(p, 'Minör');
     bas(p, 'Hurda: 5 adet');
     const p2 = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
     fireEvent.change(within(p2).getByLabelText('Gerekçe'), { target: { value: 'Deneme' } });
@@ -186,7 +186,7 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
     const kalan = k.adet - adet;
     v.hatalilar![0] = { ...k, adet: kalan };
     const kayit = { ...k, id: 99, adet, karar: 'hurda', lot: { karantina, dogan: null, kaynak: null } };
-    return json(200, { kayit, uyari: null, ncrNo: 'NCR-2026-0099', kalan: { kayitId: k.id, adet: kalan } });
+    return json(200, { kayit, uyari: null, ncrNo: 'NCR-2026-0099', kurul: null, kalan: { kayitId: k.id, adet: kalan } });
   };
   const adetAlani = (p: HTMLElement) => within(p).getByLabelText<HTMLInputElement>('Karar verilecek adet');
   const adetYaz = (p: HTMLElement, d: string) => { fireEvent.change(adetAlani(p), { target: { value: d } }); };

@@ -28,7 +28,7 @@ const formu = (k: KmHataliSatiri, ek: Partial<KmHataliIncelemeCevabi> = {}): KmH
   const { inceleniyor: _i, ...kayit } = k;
   return {
     kayit, saglam: { lotNo: 'UL-2600001-A', adet: 8 }, hazirOlculer: [{ ad: 'Dış çap', deger: '20 h7', alt: null, ust: null }, { ad: 'Boy', deger: '85 ±0,1', alt: '84.9', ust: '85.1' }],
-    benzer: { parcaOperasyon: { kayit: 3, adet: 7, sonZaman: '2026-02-20T08:00:00.000Z' }, makineNeden: YOK_BENZER }, incelemeler: [], ncrNo: null, ...ek,
+    benzer: { parcaOperasyon: { kayit: 3, adet: 7, sonZaman: '2026-02-20T08:00:00.000Z' }, makineNeden: YOK_BENZER }, incelemeler: [], ncrNo: null, kurulKipleri: { rework: 'uyar', kabul: 'uyar', sartli_kabul: 'uyar', hurda: 'uyar', red: 'uyar' }, ...ek,
   };
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -59,7 +59,7 @@ function ac(k: TestKullanicisi = MUHENDIS, o: Secenek = {}) {
     }
     const yeni = { ...f, ncrNo: 'NCR-2026-0007', kayit: { ...f.kayit, karar: govde.karar as KmHataliSatiri['karar'], ncrKimlik: String(govde.ncrKimlik), kararZamani: '2026-03-04T07:00:00.000Z', kararKisi: { id: 1, ad: 'Deneme Kişi' } } };
     formlar.set(Number(m[1]), yeni);
-    return json(200, { kayit: yeni.kayit, uyari: null, ncrNo: yeni.ncrNo });
+    return json(200, { kayit: yeni.kayit, uyari: null, ncrNo: yeni.ncrNo, kurul: null });
   });
   return { ...s, ...ekler };
 }
@@ -258,7 +258,7 @@ describe('Hatalı parça inceleme formu', () => {
     await kararYaz();
     await waitFor(() => { expect(yazma(s, '/hatali/5/karar')).toMatchObject({ karar: 'sartli_kabul', not: 'Çapak alınarak kullanılır' }); });
     // 4871: kabul edilen parçaya yeni etiket basılmaz; eskisi üstünde kalmasın.
-    expect(await screen.findByText(/şartlı kabul edildi\. Parçadaki hatalı etiketini sökün\. NCR-2026-0007 açıldı/)).toBeTruthy();
+    expect(await screen.findByText(/şartlı kabul edildi, NCR-2026-0007 açıldı\. Parçadaki hatalı etiketini sökün/)).toBeTruthy();
   });
 
   it('2753: arşivdeki emrin hatalısında rework seçeneği yoktur; arşivde olmayanda vardır', async () => {

@@ -1,0 +1,13 @@
+.tc-km-kurul h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0 0 var(--b-2); }
+.tc-km-kurul ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-km-kurul li {
+  display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); align-items: center; justify-content: space-between;
+  padding: var(--b-3) 0; border-bottom: var(--cizgi-ince) solid var(--edge); overflow-wrap: anywhere;
+}
+.tc-km-kurul li > small { flex: 1 1 100%; }
+.tc-km-kurul small { color: var(--muted); }
+.tc-km-kurul > p { margin: var(--b-3) 0 0; }
+.tc-km-kurul-birim { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); }
+.tc-km-kurul-karar { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0; }
+.tc-km-kurul-eylem { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
+.tc-km-kurul-gerekce { display: grid; gap: var(--b-2); }

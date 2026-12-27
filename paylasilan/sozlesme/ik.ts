@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { gizli } from '../gizli.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
@@ -68,7 +69,7 @@ export const ikAyarKaydetGovdesi = z.object({ govde: ikGovdesi, surum: surumSema
 
 /* ---------------- cevaplar ---------------- */
 
-export const ikKayitSemasi = z.object({ kimlik: ikKimligi, tur: z.enum(IK_TURLERI), surum: surumSemasi, govde: ikGovdesi });
+export const ikKayitSemasi = z.object({ kimlik: ikKimligi, tur: z.enum(IK_TURLERI), surum: surumSemasi, govde: ikGovdesi, iz: kayitIziSemasi.optional() });
 // Değişiklik geçmişinin satırı, uygulamanın günlük kaydı biçimindedir (`kind: 'log'`); geçmişi sunucu yazar.
 export const ikGecmisSemasi = z.object({
   id: z.string(),

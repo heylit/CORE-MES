@@ -40,10 +40,11 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await waitFor(() => { expect(screen.queryByText('Okunamadı')).toBeNull(); });
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Biten adet', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
+    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Biten adet', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan / düzenleyen', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
-    expect([h('Malzeme / operasyon'), h('Emir adedi'), h('Biten adet'), h('Hurda'), h('Açan')]).toEqual(['ORN-100ORN mil', '10', '3', '1', 'ORN Planlamaci']);
+    expect([h('Malzeme / operasyon'), h('Emir adedi'), h('Biten adet'), h('Hurda')]).toEqual(['ORN-100ORN mil', '10', '3', '1']);
+    expect(h('Açan / düzenleyen')).toContain('ORN Planlamaci');
     expect(h('Üretim başlangıcı')).toBe(new Date(KASIM.baslama).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
     expect(h('Üretim bitişi')).toBe('—');
     // 4081: termin gündür (saat dilimine çevrilmez); planlanan zamanlar ve hatalı adet sunucudan, yoksa çizgi.
@@ -116,7 +117,32 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect([...satir.querySelectorAll('.tc-kisa-satir')].map((x) => x.textContent?.replace(/\u00a0/g, ' '))[0]).toBe('3 / 10 adet bitti · Termin 10.11.2026');
     fireEvent.click(within(satir).getByRole('button', { name: 'Ayrıntı: UE-2' }));
     const gorunur = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.hasAttribute('data-kart-gizli') === false;
-    expect(['Planlanan bitiş', 'Hurda', 'Açan'].map(gorunur)).toEqual([true, false, false]);
+    expect(['Planlanan bitiş', 'Hurda', 'Açan / düzenleyen'].map(gorunur)).toEqual([true, false, false]);
+  });
+
+  it('5047: açan ve son düzenleyen aynı sütundadır; sıra son dokunulan zamana göredir', async () => {
+    const iz = { acan: { ad: 'ORN Planlamaci', zaman: EKIM.acilma }, duzenleyen: { ad: 'ORN Duzenleyen', zaman: '2026-11-20T08:00:00+00:00' } };
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [{ ...EKIM, iz }, KASIM] } satisfies IzlemeListeCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    const hucre = (await screen.findByText('UE-1')).closest('tr')!.querySelector('td[data-baslik="Açan / düzenleyen"]');
+    expect(hucre?.textContent).toMatch(/ORN Planlamaci.*ORN Duzenleyen/);
+    fireEvent.click(screen.getByRole('button', { name: /^Açan \/ düzenleyen(?! sütunu)/ }));
+    expect(emirSirasi()).toEqual(['UE-2', 'UE-1']);
+    fireEvent.click(screen.getByRole('button', { name: /^Açan \/ düzenleyen(?! sütunu)/ }));
+    expect(emirSirasi()).toEqual(['UE-1', 'UE-2']);
+  });
+
+  it('5047: sütun açanın adıyla süzülür; düzenleyenin adı süzgece girmez', async () => {
+    const iz = { acan: { ad: 'ORN Acan', zaman: EKIM.acilma }, duzenleyen: { ad: 'ORN Duzenleyen', zaman: '2026-11-20T08:00:00+00:00' } };
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [{ ...EKIM, acan: { ...EKIM.acan, ad: 'ORN Acan' }, iz }, KASIM] } satisfies IzlemeListeCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Açan / düzenleyen sütunu' }));
+    const suz = (value: string) => { fireEvent.change(screen.getByRole('searchbox', { name: 'Açan / düzenleyen süzgeci' }), { target: { value } }); };
+    suz('orn acan');
+    expect(emirSirasi()).toEqual(['UE-1']);
+    suz('orn duzenleyen');
+    expect(emirSirasi()).toEqual([]);
   });
 
   it('sütun süzgeci başlık menüsünden bütün listeye uyar; Süzgeci temizle hepsini geri getirir', async () => {

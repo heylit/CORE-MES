@@ -30,6 +30,7 @@ import {
   akisSayilari, aksiyonGorevIslemi, aksiyonGorevReddi, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, ncOperasyonBagiReddi, ncSayilanDurum, ncYeri, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, bosOperasyonReddi, oncekiGerekceler, operasyonBagiReddi, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaKritiklikReddi, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
+import { prosesListeIzleri } from './iz.ts';
 import * as sorgular from './sorgular.ts';
 import { ncSurumFarki, pfmeaYayinFarki } from './yururluk-kurallari.ts';
 import type { NcYeri, OperasyonBagi, OperasyonGirdisi } from './kurallar.ts';
@@ -374,6 +375,7 @@ export async function ncKutuphanesi(db: Db): Promise<NcKutuphaneCevabi> {
   const adlar = await kisiAdlari(db, programlar.flatMap((p) => (p.onaylayanId === null ? [] : [p.onaylayanId])));
   const onRotaIdleri = [...new Set(programlar.flatMap((p) => (p.onRotaId === null ? [] : [p.onRotaId])))];
   const onRotalar = new Map((await sorgular.onRotaTanimlari(db, onRotaIdleri)).map((r) => [r.id, r.tanim]));
+  const izler = await prosesListeIzleri(db, 'nc');
   return {
     programlar: programlar.map((p) => {
       const k = p.malzemeId === null ? undefined : kartlar.get(p.malzemeId);
@@ -385,6 +387,7 @@ export async function ncKutuphanesi(db: Db): Promise<NcKutuphaneCevabi> {
         revizyonKodu: p.revizyonKodu, ad: p.ad,
         kontrol: p.kontrol, makine: p.makineId === null ? null : { id: p.makineId, kod: makineler.get(p.makineId) ?? `#${String(p.makineId)}` },
         durum: p.durum, guncelleme: p.guncelleme, onay: p.onay, onaylayan: p.onaylayanId === null ? null : adlar.get(p.onaylayanId) ?? null,
+        iz: izler.get(p.id),
       };
     }),
   };
@@ -703,6 +706,7 @@ export async function prosesPanosu(db: Db): Promise<ProsesPanoCevabi> {
   const { pfmea, nc, emir, idler, kartlar } = await panoParcalari(db);
   const rotaIdleri = await yururluktekiRevizyonIdleri(db, idler);
   const harfler = await revizyonYururlukleri(db, [...rotaIdleri.values()]);
+  const izler = await prosesListeIzleri(db, 'pfmea');
   const satirlar: ProsesPanoSatiri[] = idler.flatMap((no) => {
     const k = kartlar.get(no);
     if (k === undefined) return [];
@@ -714,6 +718,7 @@ export async function prosesPanosu(db: Db): Promise<ProsesPanoCevabi> {
       acikEmir: emir.get(no) ?? 0,
       pfmea: zincirler === undefined ? null : pfmeaPanoOzeti(kurallar, zincirler),
       nc: nc.get(no) ?? null,
+      pfmeaIzi: izler.get(no),
     }];
   });
   satirlar.sort((a, b) => a.malzeme.kod.localeCompare(b.malzeme.kod, 'tr'));
@@ -854,7 +859,8 @@ async function onRotalariKur(db: Db, satirlar: (sorgular.OnRotaSatiri & { seviye
 
 export async function onRotaListesi(db: Db): Promise<OnRotaListeCevabi> {
   const sirali = agacSirasi(await sorgular.onRotalar(db), (a, b) => b.guncelleme.localeCompare(a.guncelleme) || b.id - a.id);
-  return { onRotalar: (await onRotalariKur(db, sirali)).map(({ operasyonlar: _, ...o }) => o) };
+  const izler = await prosesListeIzleri(db, 'onRota');
+  return { onRotalar: (await onRotalariKur(db, sirali)).map(({ operasyonlar: _, ...o }) => ({ ...o, iz: izler.get(o.id) })) };
 }
 
 export async function onRotaGetir(db: Db, id: number): Promise<OnRotaCevabi> {

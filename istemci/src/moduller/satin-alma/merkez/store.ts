@@ -4,6 +4,7 @@
  *   - transport.ts: PostgreSQL arkasındaki REST API (sunucu sürümü)
  *   - transport.artifact.ts: claude.ai önizlemesinin kendi veritabanı (önizleme derlemesinde bu dosya seçilir)
  */
+import type { KayitIzi } from "#paylasilan/kayit-izi.ts";
 import type { AppUser, ExportFile, LogEntry, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, RequestStatus, Settings, Supplier } from "./tipler.ts";
 import type { AcilisCevabi, KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi, OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi, SonParti } from "#paylasilan/sozlesme/stok.ts";
@@ -27,6 +28,10 @@ export interface State {
   onayFormuBandi?: OnayFormuBandi | null;
   /** 4708: fason adıma bağlı siparişlerin giden, dönen ve firmadaki adedi (`talepId:teklifId`). */
   siparisFasonlari?: ReadonlyMap<string, SiparisFasonOzeti>;
+  /** 5047: siparişlerin açanı ve son düzenleyeni (`talepId:teklifId`). */
+  siparisIzleri?: ReadonlyMap<string, KayitIzi>;
+  /** 5047: tekliflerin açanı ve son düzenleyeni (`talepId:teklifId`). */
+  teklifIzleri?: ReadonlyMap<string, KayitIzi>;
   users: Record<string, AppUser>;
   me: AppUser | null;
   ready: boolean;

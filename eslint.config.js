@@ -88,6 +88,7 @@ const ZODSUZ = [
   'sozlesme/formlar-sabitleri',
   'sozlesme/gecikme-nedenleri',
   'sozlesme/gonderme-kurallari',
+  'sozlesme/hatali-kurul-sabitleri',
   'sozlesme/kademe-sabitleri',
   'sozlesme/kalibrasyon-kurali',
   'sozlesme/kalite-merkezi-tedarikci-degerlendirmesi',

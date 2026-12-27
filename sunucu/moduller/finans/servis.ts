@@ -32,7 +32,8 @@ import { gecerliButceCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { birimler as butceBirimleri, eskiAyYazilirMi, gecerliButce } from './yil-butcesi/servis.ts';
 import { cekTarihGovdesi, onayKimligi, FATURASIZ_KATEGORILER, GELIR_KATEGORILERI, IADE_KATEGORILERI, KUR_FAIZ_GECMISI_BOYU, yillikFaizdenGunluk } from '#paylasilan/sozlesme/finans.ts';
 import type { ButceGiderKalemi, DuzenliFaturaAdayi, KayitUyarisi, OnayTalebi, vergiBeyaniGovdesi, VergiBeyaniSatiri, MaliyetSatiri, AylikSeriCevabi, Belge, SatisSiparisi, SatisSevki, BeklenenOdemelerCevabi, BeklenenTahsilatlarCevabi, Cek, FinansOzetiCevabi, SiparisOdemeYontemi, KurFaizAraligi, KurFaizOzeti, OranAraligi, OranOzeti, Odeme, SabitKiymetSatiri } from '#paylasilan/sozlesme/finans.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
+import { izleriEkle, kayitIzleri, kisiAdlari } from '../kisiler/disari.ts';
 import { makineGetir, makineler } from '../istasyonlar/disari.ts';
 import type {
   iptalGovdesi, onayAyariGovdesi, onayTalepGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
@@ -387,7 +388,41 @@ const kosulluYaz = async <T>(yaz: () => Promise<T | null>): Promise<T> => {
 
 export async function listele<T>(db: Db, ad: sorgular.ListeAdi, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; iptalDahil?: boolean | undefined; yalnizIptal?: boolean | undefined }): Promise<SayfaliListe<T>> {
   const kapsam: sorgular.ListeKapsami = sorgu.yalnizIptal ? 'iptal' : sorgu.iptalDahil ? 'hepsi' : 'gecerli';
-  return sayfaliListe(sorgu, { say: () => sorgular.listeSay(db, ad, kapsam), satirlar: (d) => sorgular.listeSatirlari<T>(db, ad, kapsam, d) });
+  return sayfaliListe(sorgu, { say: () => sorgular.listeSay(db, ad, kapsam), satirlar: async (d) => izEkle(db, ad, await sorgular.listeSatirlari<T>(db, ad, kapsam, d)) });
+}
+interface KurAnahtari { paraBirimi: string; tarih: string }
+async function kurIzleriEkle<T extends KurAnahtari>(db: Db, satirlar: T[]): Promise<T[]> {
+  const anahtar = (k: KurAnahtari): string => `${k.paraBirimi} ${k.tarih}`;
+  const ham = await sorgular.kurIzleri(db, satirlar);
+  const izler = await kayitIzleri(db, ham);
+  const bul = new Map(ham.map((h, i) => [anahtar(h), izler[i]]));
+  return satirlar.map((s) => ({ ...s, iz: bul.get(anahtar(s)) }));
+}
+async function defterIziEkle<T>(db: Db, tablo: 'finans_hesap' | 'finans_sabit_kiymet', satirlar: readonly (T & { id: number })[]): Promise<T[]> {
+  const acanlar = await sorgular.finansAcanlari(db, tablo, satirlar.map((s) => s.id));
+  const defter = await defterIzleri(db, tablo, acanlar.map((a) => ({ id: a.id })));
+  return izleriEkle(db, satirlar, acanlar.map((a, i) => ({ ...defter[i]!, ...a })));
+}
+interface KdvAnahtari { oran: string; gecerlilikBaslangic: string }
+async function kdvIzleriEkle<T>(db: Db, satirlar: readonly (T & KdvAnahtari)[]): Promise<T[]> {
+  const anahtar = (k: KdvAnahtari): string => `${k.oran}|${k.gecerlilikBaslangic}`;
+  const acanlar = await sorgular.kdvAcanlari(db);
+  const defter = await defterIzleri(db, 'finans_kdv_orani', acanlar.map((a) => ({ oran: Number(a.oran), gecerlilik_baslangic: a.gecerlilikBaslangic })));
+  const izler = await kayitIzleri(db, acanlar.map((a, i) => ({ ...defter[i]!, acanId: a.acanId, acilis: a.acilis })));
+  const bul = new Map(acanlar.map((a, i) => [anahtar(a), izler[i]]));
+  return satirlar.map((s) => ({ ...s, iz: bul.get(anahtar(s)) }));
+}
+// 5047: iz yalnız listede vardır; tekil cevap ve skor girdisi taşımaz.
+async function izEkle<T>(db: Db, ad: sorgular.ListeAdi, satirlar: T[]): Promise<T[]> {
+  if (ad === 'kurCifti') return kurIzleriEkle(db, satirlar as (T & KurAnahtari)[]);
+  if (ad === 'hesap') return defterIziEkle(db, 'finans_hesap', satirlar as (T & { id: number })[]);
+  if (ad === 'kdv') return kdvIzleriEkle(db, satirlar as (T & KdvAnahtari)[]);
+  if (!sorgular.izliListeMi(ad) || satirlar.length === 0) return satirlar;
+  const kimlikli = satirlar as (T & { id: number })[];
+  const ham = await sorgular.finansIzleri(db, ad, kimlikli.map((s) => s.id));
+  const izler = await kayitIzleri(db, ham);
+  const izById = new Map(ham.map((h, i) => [h.id, izler[i]]));
+  return kimlikli.map((s) => ({ ...s, iz: izById.get(s.id) }));
 }
 
 const belgeOku = async (db: Db, id: number, kilit = false): Promise<Belge> => {
@@ -1467,7 +1502,7 @@ export function sabitKiymetleriListele(db: Db, sorgu: { sayfa: number; sayfaBoyu
   const ay = buAy();
   return sayfaliListe(sorgu, {
     say: () => sorgular.sabitKiymetSay(db),
-    satirlar: async (d) => (await sorgular.sabitKiymetSatirlari(db, d)).map((k) => sabitKiymetHesapla(k, ay)),
+    satirlar: async (d) => defterIziEkle(db, 'finans_sabit_kiymet', (await sorgular.sabitKiymetSatirlari(db, d)).map((k) => sabitKiymetHesapla(k, ay))),
   });
 }
 

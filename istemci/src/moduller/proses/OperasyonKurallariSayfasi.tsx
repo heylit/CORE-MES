@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { OperasyonKurali, OperasyonKurallariCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
-import { DurumKutusu, Dugme, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, Rozet, Tablo, kayitIziSutunu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -32,6 +32,7 @@ function sutunlar(yazabilir: boolean, duzenle: (k: OperasyonKurali) => void): Su
         </span>
       ),
     },
+    kayitIziSutunu((k) => k.iz),
     ...(yazabilir ? [{
       anahtar: 'eylem', baslik: '', csv: false as const, kartTamSatir: true, hucre: (k: OperasyonKurali) => (
         <Dugme simge="edit" aria-label={`${kosulCumlesi(k)}: düzenle`} onClick={() => { duzenle(k); }}>Düzenle</Dugme>

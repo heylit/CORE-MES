@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
-import { Dugme, FormPenceresi, Girdi, Kart, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, FormPenceresi, Girdi, kayitIziSutunu, Kart, Rozet, Tablo, useBildirim, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import type { SunucuCeki } from '../donustur.ts';
@@ -27,6 +27,8 @@ const DURUM_TONU: Record<string, RozetTonu> = {
 export function Cekler({ finans, yetki, kayitGir }: EkranOzellikleri) {
   const [yon, yonYaz] = useState<CekYonSuzgeci>('tum');
   const [duzenlenen, duzenlenenYaz] = useState<SunucuCeki | null>(null);
+  // Sütunlar 1280'e sığmayınca satırlar karta dönmesin: telefon dışında tablo kalır, yana kayar.
+  const kip = useTelefon() ? 'uyarlanir' : 'kaydir';
   if (!finans) return null;
   const { V, motor } = finans;
   const oz = cekOzeti(motor);
@@ -41,16 +43,17 @@ export function Cekler({ finans, yetki, kayitGir }: EkranOzellikleri) {
     },
     { anahtar: 'yon', baslik: 'Yön', hucre: (q) => (q.dir === 'alinan' ? <Rozet ton="tamam">Alınan</Rozet> : <Rozet ton="uyari">Verilen</Rozet>), csv: (q) => (q.dir === 'alinan' ? 'Alınan' : 'Verilen') },
     { anahtar: 'tur', baslik: 'Tür', hucre: (q) => q.kind },
-    { anahtar: 'cari', baslik: 'Cari', hucre: (q) => q.party ?? YOK },
+    { anahtar: 'cari', baslik: 'Cari', kes: true, hucre: (q) => q.party ?? YOK },
     {
-      anahtar: 'banka', baslik: 'Banka',
+      anahtar: 'banka', baslik: 'Banka', kirilmaz: true,
       hucre: (q) => <span className="tc-fc-yigin"><span>{q.bank ?? YOK}</span><small className="tc-fy-not">No {q.no ?? YOK}</small></span>,
       csv: (q) => `${q.bank ?? ''} ${q.no ?? ''}`.trim(),
     },
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', mono: true, kirilmaz: true, hucre: (q) => tl(q.amount), csv: (q) => q.amount },
     { anahtar: 'durum', baslik: 'Durum', hucre: (q) => <Rozet ton={DURUM_TONU[q.status] ?? 'bilgi'}>{CEK_DURUM_ADI[q.status] ?? q.status}</Rozet> },
+    kayitIziSutunu((q) => sunucuCeki(V, q)?.iz),
     ...(yetki.yaz ? [{
-      anahtar: 'eylem', baslik: '',
+      anahtar: 'eylem', baslik: '', eylem: true, sabit: 'sag' as const,
       hucre: (q: Cek) => {
         const c = sunucuCeki(V, q);
         return c ? <Dugme simge="edit" aria-label={`${q.party ?? ''} çekini düzenle`} onClick={() => duzenlenenYaz(c)}>Düzenle</Dugme> : null;
@@ -86,12 +89,13 @@ export function Cekler({ finans, yetki, kayitGir }: EkranOzellikleri) {
           sutunlar={sutunlar}
           satirlar={takipte}
           satirAnahtari={(q) => q.id}
+          kip={kip}
           bosMesaj="Takipte çek veya senet yok."
         />
         {kapanan.length > 0 && (
           <details className="tc-fc-kapanan">
             <summary>Son kapananlar ({kapanan.length})</summary>
-            <Tablo<Cek> etiket="Son kapanan çek ve senetler" sutunlar={sutunlar} satirlar={kapanan} satirAnahtari={(q) => q.id} />
+            <Tablo<Cek> etiket="Son kapanan çek ve senetler" sutunlar={sutunlar} satirlar={kapanan} satirAnahtari={(q) => q.id} kip={kip} />
           </details>
         )}
         <p className="tc-fy-not">Bir faturayı çekle kapattıysanız faturanın durumunu "Çek veya senetle kapandı" yapın; böylece nakit iki kez sayılmaz.</p>

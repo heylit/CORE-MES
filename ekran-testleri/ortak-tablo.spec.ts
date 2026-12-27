@@ -33,10 +33,10 @@ test('ızgarada uzun yazılı sütun üst genişlikte alt satıra iner', async (
   const uzun = `ORN ${'çok uzun planlamacı adı '.repeat(8)}son`;
   await page.route(/\/api\/uretim-emirleri(\?.*)?$/, (r) => r.fulfill({ json: { emirler: [{
     id: 990001, emirNo: 'UE-ORN-1', parcaNo: 'ORN-100', parcaAd: 'ORN mil', adet: 10, durum: 'planli', acilma: '2026-11-03T08:00:00.000Z',
-    istasyon: { id: 1, ad: 'ORN Tezgah' }, acan: { id: 1, ad: uzun }, baslama: null, bitis: null, iptal: null, saglamAdet: null,
+    istasyon: { id: 1, ad: uzun }, acan: { id: 1, ad: 'ORN Kişi' }, baslama: null, bitis: null, iptal: null, saglamAdet: null,
   }] } }));
   await ac('/uretim-emirleri');
-  const hucre = page.locator('.tc-tablo-kap[data-kaydir] .tc-tablo td[data-sutun="acan"]').first();
+  const hucre = page.locator('.tc-tablo-kap[data-kaydir] .tc-tablo td[data-sutun="istasyon"]').first();
   await expect(hucre).toHaveText(uzun);
   const sinir = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tablo-sutun-encok')));
   const ic = await hucre.locator('.tc-tablo-sinir').boundingBox();

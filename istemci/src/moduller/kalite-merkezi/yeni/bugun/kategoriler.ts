@@ -3,6 +3,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 // 4644: Kalite işleri tek tablodadır; her satır bir kategoriye düşer ve tablonun çipleri kategoriye göre süzer. Sıra çiplerin sırasıdır:
 // önce üretimi ve girişi durduran kararlar, sonra cihaz, kayıt ve hazırlık işleri.
 export const KATEGORILER = [
+  { anahtar: 'kurul', ad: 'Kurul imzası', simge: 'users' },
   { anahtar: 'ilk-parca', ad: 'İlk parça', simge: 'check' },
   { anahtar: 'olcum', ad: 'Ölçüm', simge: 'eye' },
   { anahtar: 'hatali', ad: 'Hatalı parça', simge: 'alert' },

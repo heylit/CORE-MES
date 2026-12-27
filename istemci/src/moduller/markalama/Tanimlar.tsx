@@ -5,7 +5,7 @@ import type {
   AlanGovdesi, EmirSecimi, IstasyonOperasyonlariCevabi, IstasyonOperasyonu, MarkalamaTanimi, OnizlemeCevabi, SayacKapsami, TanimAktiflikGovdesi, TanimEkleGovdesi, TanimKaydetGovdesi, TanimlarCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
-  Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun,
+  Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -76,7 +76,7 @@ type Suzgec = (typeof SUZGECLER)[number]['deger'];
 const opAnahtari = (malzemeId: number, opNo: number) => `${String(malzemeId)}:${String(opNo)}`;
 
 const sutunlar = (yazabilir: boolean, tanimAc: (o: IstasyonOperasyonu) => void): readonly Sutun<Satir>[] => [
-  { anahtar: 'malzeme', baslik: 'Malzeme', mono: true, kirilmaz: true, hucre: (r) => (r.tur === 'tanim' ? r.t.malzemeKodu ?? `#${r.t.malzemeId}` : r.op.malzemeKodu ?? `#${r.op.malzemeId}`) },
+  { anahtar: 'malzeme', baslik: 'Malzeme', mono: true, kirilmaz: true, sabit: 'sol', hucre: (r) => (r.tur === 'tanim' ? r.t.malzemeKodu ?? `#${r.t.malzemeId}` : r.op.malzemeKodu ?? `#${r.op.malzemeId}`) },
   { anahtar: 'op', baslik: 'Op', mono: true, kirilmaz: true, hucre: (r) => (r.tur === 'tanim' ? r.t.opNo : r.op.opNo) },
   { anahtar: 'operasyon', baslik: 'Operasyon', hucre: (r) => r.op?.ad ?? null },
   { anahtar: 'istasyon', baslik: 'İstasyon', mono: true, hucre: (r) => r.op?.istasyonKodu ?? null },
@@ -93,6 +93,7 @@ const sutunlar = (yazabilir: boolean, tanimAc: (o: IstasyonOperasyonu) => void):
         : <Rozet ton="uyari">Tanım yok</Rozet>;
     },
   },
+  kayitIziSutunu((r) => (r.tur === 'tanim' ? r.t.iz : null)),
 ];
 
 // Kutu yazılan metni tutar: "0," ya da "0,0" yazılırken değer 0'dır ve metin değerden yeniden yazılsaydı ondalık girilemezdi.
@@ -459,6 +460,7 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
 export function Tanimlar() {
   const oturum = useOturum();
   const yazabilir = oturum.data?.islemler.includes('markalama.tanim-yaz') === true;
+  const kip = useListeKipi();
   const [secim, secimYaz] = useState<number | 'yeni' | null>(null);
   const [yeni, yeniYaz] = useState<Taslak>(YENI);
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
@@ -496,6 +498,7 @@ export function Tanimlar() {
         <div className="tc-mrk-liste">
         <Tablo
           etiket="Markalama tanımları"
+          kip={kip}
           sutunlar={sutunlar(yazabilir, tanimAc)}
           satirlar={satirlar}
           satirAnahtari={(r) => (r.tur === 'tanim' ? `t${String(r.t.id)}` : `o${opAnahtari(r.op.malzemeId, r.op.opNo)}`)}

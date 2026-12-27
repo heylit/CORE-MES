@@ -2,6 +2,12 @@ import type { AyarTanimi } from '../ayar-tanimi.ts';
 
 const GECIS_KIPLERI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
 
+const KURUL_KIPLERI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'uyar', etiket: 'Uyarır' }, { deger: 'gec', etiket: 'Geçer' }];
+const kurul = {
+  modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'uyar', secenekler: KURUL_KIPLERI,
+  aciklama: 'Majör ve kritik hatalı parça. Durdurur: karar imzalar bitince uygulanır, parçanın katılacağı adım o zamana dek başlamaz. Uyarır: karar imzalar bitince uygulanır, iş sağlam parçalarla sürer. Geçer: karar hemen uygulanır, imzalar arkadan toplanır.',
+} as const;
+
 export const KALITE_MERKEZI_AYARLARI = {
   // Varsayılan kalıp uygulamanın kendi DÖF numarasıyla aynıdır; dolu numara atlandığı için sunucunun açtığı DÖF sondakinin ardından gelir.
   'kalite-merkezi.dof-no': {
@@ -164,4 +170,10 @@ export const KALITE_MERKEZI_AYARLARI = {
     modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'sor', secenekler: GECIS_KIPLERI, baslik: 'Karar bekleyen varken kalite belgesi',
     aciklama: 'Emrin karar bekleyen parçası, numunesi ya da açık uygunsuzluğu varken ölçüm raporu, FAI ya da uygunluk belgesi çıkarma. Durdurur: belge çıkmaz. Gerekçeyle geç: çıkaran neden yazar. Uyarır: belge çıkar, bekleyenler kayda yazılır.',
   },
+  // 4877: majör ve kritik hatalı parçada kurul imzası bitene dek ne olur. Karar yazılırken okunur; sonra değişmesi açık kurulu etkilemez.
+  'kalite-merkezi.kurul-hurda': { ...kurul, baslik: 'Kurul imzası sürerken: hurda' },
+  'kalite-merkezi.kurul-red': { ...kurul, baslik: 'Kurul imzası sürerken: red' },
+  'kalite-merkezi.kurul-rework': { ...kurul, baslik: 'Kurul imzası sürerken: rework' },
+  'kalite-merkezi.kurul-kabul': { ...kurul, baslik: 'Kurul imzası sürerken: kabul' },
+  'kalite-merkezi.kurul-sartli-kabul': { ...kurul, baslik: 'Kurul imzası sürerken: şartlı kabul' },
 } as const satisfies Record<string, AyarTanimi>;

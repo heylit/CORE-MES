@@ -172,6 +172,29 @@ describe('sıfırdan başla örnek veriyle (gerçek PostgreSQL)', () => {
     });
   }
 
+  for (const kullanicilar of [true, false]) {
+    test(`4877: kurul imzası bekleyen hatalı parçayla: kullanıcılar ${kullanicilar ? 'kalsın' : 'kalmasın'} (işlem geri alınır)`, async () => {
+      const k = sifirlamaKapsami({ kullanicilar, tanimlar: true });
+      let sonuc: Awaited<ReturnType<typeof sifirdanBaslat>> | null = null;
+      await assert.rejects(o().vt.tx(async (db) => {
+        const hatali = await db.tek<{ id: number }>(
+          `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id)
+           SELECT i.uretim_emri_id, i.id, i.uretim_emri_id, i.id, (SELECT min(id) FROM hurda_nedeni), 1, $1 FROM uretim_emirleri_is_emri i ORDER BY i.id LIMIT 1 RETURNING id`, [yoneticiId]);
+        const kurul = await db.tek<{ id: number }>(
+          `INSERT INTO kalite_merkezi_kurul (hatali_kaydi_id, ciddiyet, karar, ncr_kimlik, kip, yazan_kisi_id) VALUES ($1, 'Majör', 'hurda', 'orn-ncr', 'uyar', $2) RETURNING id`,
+          [hatali!.id, yoneticiId]);
+        await db.sorgu("INSERT INTO kalite_merkezi_kurul_imzasi (kurul_id, birim, karar, kisi_id, yerine) VALUES ($1, 'kalite', 'onay', $2, false)", [kurul!.id, yoneticiId]);
+        // Satırlar aynı işlemde yazıldı: ertelenmiş denetimleri canlıdaki gibi önceden kapanır.
+        await db.sorgu('SET CONSTRAINTS ALL IMMEDIATE');
+        await db.sorgu('SET CONSTRAINTS ALL DEFERRED');
+        sonuc = await sifirdanBaslat(db, { kalan: k.kalan, kismi: k.kismi, kullanicilar, yoneticiId }, SIFIRLAMA_SURE_MS);
+        throw new GeriAl();
+      }), GeriAl);
+      const { tablolar } = sonuc as unknown as { tablolar: Record<string, number> };
+      assert.deepEqual(['uretim_emirleri_hatali_kaydi', 'kalite_merkezi_kurul', 'kalite_merkezi_kurul_imzasi'].map((t) => tablolar[t]), [1, 1, 1]);
+    });
+  }
+
   test('dal: kalan tablodaki boş olabilen bağ boşaltılır, satır kalır; silinen tablodaki bağlı satır silinir', async () => {
     await assert.rejects(o().sahip.tx(async (db) => {
       await db.sorgu('CREATE TABLE orn_ana (id int PRIMARY KEY)');

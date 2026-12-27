@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type {
-  KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKaydi, KmGirisKarari, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmIadeKarari, KmIadeKarariGovdesi, KmIlkParcaBekleyenCevabi,
+  KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKaydi, KmGirisKarari, KmHataliBekleyenCevabi, KmHataliIncelemeCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmIadeKarari, KmIadeKarariGovdesi, KmIlkParcaBekleyenCevabi,
   KmIlkParcaCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KM_CIDDIYETLER as SOZLESME_CIDDIYETLERI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -10,7 +10,7 @@ import type { EkranKaynagi } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from './yeni/bugun/GirisKarari.tsx';
-import { HATALI_ANAHTARI } from './yeni/hatali/ortak.ts';
+import { HATALI_ANAHTARI, hataliKayitAnahtari } from './yeni/hatali/ortak.ts';
 import { ILK_PARCA_ANAHTARI, ilkParcaGovdesi } from './yeni/bugun/IlkParcaKarari.tsx';
 import { alanAnahtari, dslCoz, formEksikleri, formSonucu, tabloSatirlari, type DslAlani, type DslBolumu, type FormIcerigi } from './yeni/formlar/dsl.ts';
 import { formListesi, terminalFormlari, type ListedekiForm } from './yeni/formlar/sablonlar.ts';
@@ -58,7 +58,8 @@ export function useKaliteKuyrugu(): KaliteKuyrugu {
   return {
     onaylayabilir: etkin,
     ilkParca: etkin ? ilk.data?.emirler ?? [] : [],
-    hatali: etkin ? hatali.data?.kayitlar ?? [] : [],
+    // 4877: kararı yazılıp kurul imzasına giden kayıtta terminalin yazacağı karar kalmaz.
+    hatali: etkin ? (hatali.data?.kayitlar ?? []).filter((k) => k.kurul == null) : [],
     giris: etkin ? giris.data?.kayitlar ?? [] : [],
     formOnayi: etkin ? (veri?.frm ?? []).filter((r) => r.durum === 'Onay bekliyor') : [],
     kaynaklar: etkin ? [
@@ -68,6 +69,11 @@ export function useKaliteKuyrugu(): KaliteKuyrugu {
     yukleniyor: etkin && (ilk.isPending || hatali.isPending || giris.isPending || (veri === undefined && !form.isError)),
   };
 }
+
+// 4877: karar başına kurul ayarı kaydın kendi cevabındadır; kararı seçilen kayıt için okunur, okunana dek null.
+export const useKurulKipleri = (hataliId: number | null): KmHataliIncelemeCevabi['kurulKipleri'] | null => useQuery({
+  queryKey: hataliKayitAnahtari(hataliId ?? 0), queryFn: () => api.get<KmHataliIncelemeCevabi>(`/kalite-merkezi/hatali/${String(hataliId)}`), enabled: hataliId !== null,
+}).data?.kurulKipleri ?? null;
 
 export interface GerekceliKarar<K extends string> { karar: K; ciddiyet: Ciddiyet; not: string }
 

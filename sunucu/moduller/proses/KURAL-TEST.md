@@ -26,3 +26,4 @@ Kısıtlar: göçler `20261212180000_proses_operasyon_kurali.sql` ve `..._proses
 | PRS-K5-3 | saf: "T11 matkap payı ...", "T16 iç köşe R5: ...", "T17 kartta yazılı malzeme grubu ..."; uç: "Z4, T28 raftaki adet: ..." | yok |
 | PRS-K5-4 | saf: "T18 aralığı tutan bütün değerler döner, ..."; uç: "pasif kesme değeri önerilmez; ..."; ekran: takımın malzemesi seçilmeden değer nota yazılmaz (`TakimOnerisiPenceresi.test.tsx`) | yok |
 | PRS-K5-5 | saf: "T21 devir ve ilerleme hızı: ..." | yok |
+| PRS-IZ-1 (5047) | uç (`liste-izi.test.ts`): "PRS-IZ-1: beş liste kaydı açanı ve son düzenleyeni verir"; ekran: `kayit-izi.test.tsx` | yok (okuma) |

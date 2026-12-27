@@ -26,7 +26,7 @@ import { bildirimGonder, kararMetni } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari, kisiAdSirasi } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emriStoktanOnceKilitle, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emriStoktanOnceKilitle, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar, kurulBekleyenler } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli, kapananEmrinIstegiDuserMi,
   istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, ciktininSonrakiYeri, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
@@ -34,7 +34,7 @@ import {
   iptalKartIletisi, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
-import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { hurdaLotuMu, islenmisLotMetni, kaliteLotu, kaliteLotuEngeli, KURUL_SECENEGI, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
@@ -1090,6 +1090,14 @@ async function lotunGuncelKarti(db: Db, id: number): Promise<RefakatPartisiHam |
   }
   return r;
 }
+// 4877: hatalı parçanın kartı okutulunca kararı kurul imzasındaysa "karar bekliyor" denmez.
+async function okutulanKaliteEngeli(db: Db, r: { id: number; uretimLotNo: string | null; kaliteKarari?: string | null }): Promise<string | null> {
+  if (kaliteLotu(r.uretimLotNo, r.kaliteKarari) === 'kalitede') {
+    const kayit = await sorgular.lotunHataliKaydi(db, r.id);
+    if (kayit !== null && (await kurulBekleyenler(db, [kayit])).has(kayit)) return KURUL_SECENEGI;
+  }
+  return kaliteLotuEngeli(r.uretimLotNo, r.kaliteKarari)?.kisa ?? null;
+}
 // QR Okut paneli (karar 91 a): alınabilir yer teslim gönderimiyle aynı kuraldır (yerCoz): kapsamdaki istasyon, serbest ara alan; depo
 // işlemi olana her konum. Pasif ya da bilinmeyen kod "bilinmiyor" döner.
 export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCozCevabi> {
@@ -1186,6 +1194,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         const gelenler: TeslimHam[] = [];
         if (lotId !== null) for (const x of await banaGelenler(db, k, await sorgular.refakatYoldakiTeslimleri(db, r.uretimEmriId, lotId))) if (await teslimAlabilir(db, k, x)) gelenler.push(x);
         const kartSatirlari = await refakatKartSatirlari(db, r.id);
+        const kaliteEngeli = await okutulanKaliteEngeli(db, r);
         const kalan = m.yerler.some((y) => !kartPayliSatir(y.tur, y.statuId)) ? (await kartKalanlari(db, [r])).get(r.id) : undefined;
         // 3744: kartın emrinde başlamış (çalışan) adımın istasyonu; orada iş yeniden açılmaz, işe gidilir.
         const baslamisIstasyonlar = new Set((await emirAdimlari(db, [r.uretimEmriId])).filter((a) => a.durum === 'calisiyor' && a.istasyonId !== null).map((a) => a.istasyonId!));
@@ -1202,7 +1211,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
           const buradakiler = kartSatirlari.flatMap((x) => (x.istasyonId !== null && istasyonlar.has(x.istasyonId) ? [x.istasyonId] : []));
           const oneri = m.yerler.length === 0 || yoldaki !== null ? null : await sepetHedefOnerisi(db, r.malzemeId, m.yerler[0]!.konumId, r, false);
           lotSecenekleri = uretimLotuSecenekleri({
-            kartAcik: refakat.durum === 'acik', anaEylem, kaliteEngeli: kaliteLotuEngeli(r.uretimLotNo, r.kaliteKarari)?.kisa ?? null,
+            kartAcik: refakat.durum === 'acik', anaEylem, kaliteEngeli,
             gelen: gelen === undefined ? null : { hedef: adlar.get(gelen.hedefKonumId)?.ad ?? null, miktar: bindenMetin(binde(gelen.miktar)) },
             yoldaki: yoldaki === null ? null : { hedef: adlar.get(yoldaki.hedefKonumId)?.ad ?? null },
             yerVar: m.yerler.length > 0, stoklu, islendi,
@@ -1213,7 +1222,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}), refakat, gelenler: await satirlariOlc(db, await teslimleriAdlandir(db, gelenler)), kartSatirlari, ...(kalan === undefined ? {} : { kartKalani: kalanCevabi(kalan) }), anaEylem, ...(lotSecenekleri ? { lotSecenekleri } : {}),
           ...(refakat.durum === 'iptal' ? {} : await kartinEmri(r.uretimEmriId, {
             kartAdedi: refakat.adet, etiketAdimi: null, gelenler, parcaIstasyonlari: kartSatirlari.map((x) => x.istasyonId),
-            engel: kaliteLotuEngeli(r.uretimLotNo, r.kaliteKarari)?.kisa ?? null,
+            engel: kaliteEngeli,
           })) };
       }
     } else if (t.tur === 'raf') {

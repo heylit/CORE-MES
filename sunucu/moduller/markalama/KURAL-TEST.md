@@ -37,3 +37,4 @@ Testler: `kurallar.test.ts` (saf), `markalama.test.ts` (gerçek PostgreSQL), `is
 | Seri tekil, sayaç tekrar korumalı | `MRK-U3`; kısıt `markalama_birimi_seri_tekil` |
 | Olay defteri yalnız eklenir | `MRK-U6` (UPDATE, DELETE, TRUNCATE reddedilir) |
 | 3B yer: nokta ve normal yere, düzlem normale döner, açı normal çevresinde | `sahne.test.ts` |
+| (5047) Tanım listesinde açan ilk sürümü, düzenleyen son sürümü yazandır; ilk sürümü kayıtlı olmayan eski tanımda açan boş | `markalama.test.ts` `5047 ...`; istemci `Markalama tanımları` sütun testi |
