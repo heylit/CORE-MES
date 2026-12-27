@@ -10,6 +10,8 @@ import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import { kisiAdlari, kisilerinIslemleri, kisiSecenekleri } from '../../kisiler/disari.ts';
+import { gecerliKademeler } from '../denetci-kademesi/servis.ts';
+import type { BolumDenetimi, PlanDenetimi } from '../denetim-plani/kurallar.ts';
 import { departmanlar } from '../sorular/kaynaklar.ts';
 import { yayindakiSurum, yayindakiListeler } from '../sorular/servis.ts';
 import { dofBagi, kisiDepartmanlari } from './kaynaklar.ts';
@@ -41,7 +43,8 @@ async function denetciler(db: Db): Promise<IcDenetimlerCevabi['denetciler']> {
   const islemler = await kisilerinIslemleri(db);
   const uygun = (await kisiSecenekleri(db)).filter((k) => islemler.get(k.id)?.includes(YAZMA) === true);
   const bolum = await kisiDepartmanlari(db, uygun.map((k) => k.id));
-  return uygun.map((k) => ({ id: k.id, ad: k.ad, departmanNo: bolum.get(k.id) ?? null }));
+  const kademeler = await gecerliKademeler(db);
+  return uygun.map((k) => ({ id: k.id, ad: k.ad, departmanNo: bolum.get(k.id) ?? null, kademe: kademeler.get(k.id) ?? null }));
 }
 
 export async function icDenetimler(db: Db, bugun = tesisGunu(new Date())): Promise<IcDenetimlerCevabi> {
@@ -258,6 +261,15 @@ export async function icDenetimOzetleri(db: Db): Promise<IcDenetimOzeti[]> {
     id: d.id, no: no(d), bolum: d.departmanAd ?? bolumler.get(d.departmanNo) ?? 'Kapanmış departman', planTarihi: d.planTarihi, durum: d.durum,
     baslamaGunu: d.baslama === null ? null : tesisGunu(new Date(d.baslama)),
   }]));
+}
+// Yıllık planın onayı ve üç yıl denetimi bu satırlardan okur; iptal edilen de gelir, numarası onaylı kopyada aranır.
+export async function denetimPlanKayitlari(db: Db): Promise<(PlanDenetimi & BolumDenetimi)[]> {
+  const kayitlar = await sorgular.denetimKayitlari(db);
+  const bolumler = kayitlar.length === 0 ? new Map<number, string>() : await bolumAdlari(db);
+  return kayitlar.map((d) => ({
+    denetimId: d.id, no: no(d), departmanNo: d.departmanNo, bolum: d.departmanAd ?? bolumler.get(d.departmanNo) ?? 'Kapanmış departman', listeId: d.listeId, liste: d.listeAd,
+    denetciId: d.denetciId, planTarihi: d.planTarihi, durum: d.durum, bitisGunu: d.bitis === null ? null : tesisGunu(new Date(d.bitis)),
+  }));
 }
 const TAKVIM_DURUMU = { planli: 'Planlı', suruyor: 'Sürüyor', bitti: 'Bitti' } as const;
 export async function icDenetimTakvimi(db: Db, baslangic: string, bitis: string): Promise<TakvimKaydi[]> {

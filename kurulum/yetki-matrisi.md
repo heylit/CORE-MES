@@ -187,7 +187,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
 | `mudur` | Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
-| `genel_mudur` | Genel Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
+| `genel_mudur` | Genel Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` `denetim-hazirlik.plan-onayla` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` |
