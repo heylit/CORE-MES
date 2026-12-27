@@ -23,7 +23,8 @@ export interface Kutu { baslik: string; baslikEk?: string; ogeler: readonly Kutu
 export type FormBlogu =
   | { tur: 'kutular'; kutular: readonly Kutu[]; aralik?: number }
   // baslik (4581, şartname maddesi): paragrafın üstünde kalın satır; başlık ve paragraf aynı sayfada kalır. aralik: üst boşluk (mm, varsayılan 3).
-  | { tur: 'paragraf'; parcalar: readonly MetinParcasi[]; baslik?: string; aralik?: number }
+  // devamBasligi (5314): önceki paragrafın süren metni; yeni sayfaya düşerse üstüne bu başlık yazılır, aynı sayfada başlıksız sürer.
+  | { tur: 'paragraf'; parcalar: readonly MetinParcasi[]; baslik?: string; devamBasligi?: string; aralik?: number }
   | { tur: 'not'; metin: string };
 export interface KalemSutunu { baslik: string; genislik: number; hiza?: 'sol' | 'orta' | 'sag'; dolacak?: boolean }
 export interface KalemSatiri {
@@ -502,8 +503,9 @@ function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => Hedef | null, logo:
   }
   // Alt bölüm blok blok yerleşir: sığmayan blok (ve ardındakiler) sonraki sayfaya geçer, sığanlar tablonun altında kalır.
   f.alt.forEach((b, i) => {
-    if (u + olc((kk, uu) => blokCiz(kk, b, uu), u) > sinir) { devam(i === 0 ? f.devamAlt : 'Devamı sonraki sayfada'); yeni(); }
-    u = blokCiz(k, b, u);
+    let blok = b;
+    if (u + olc((kk, uu) => blokCiz(kk, b, uu), u) > sinir) { devam(i === 0 ? f.devamAlt : 'Devamı sonraki sayfada'); yeni(); if (b.tur === 'paragraf' && b.devamBasligi) blok = { ...b, baslik: b.devamBasligi, aralik: 3 }; }
+    u = blokCiz(k, blok, u);
   });
   return no;
 }

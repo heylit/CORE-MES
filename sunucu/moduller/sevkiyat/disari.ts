@@ -160,3 +160,4 @@ export { fazlaliSiparisler, satisFazlaOzetleri } from './fazla.ts';
 // 5276: İdari İşler'deki aracın onaylı ve bitmemiş seferi olan günleri (iki uç dahil, bugünden önce değil); firma, şoför ve iş dışarı çıkmaz.
 export const idariAracinSevkiyatGunleri = (db: Db, idariAracId: number, baslangic: string, bitis: string): Promise<string[]> =>
   sorgu.idariAracinOnayliGunleri(db, idariAracId, baslangic, bitis);
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

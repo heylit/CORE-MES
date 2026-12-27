@@ -114,6 +114,12 @@ describe('siparisEmriGirdisi', () => {
     expect(siparisEmriToplami(g)).toMatchObject({ ara: 357.94, kdv: 71.59, genel: 429.53 });
   });
 
+  it('5314: fason kalemin şartnamesi kendi kaleminde kâğıda taşınır; şartnamesiz kalemde alan yoktur', () => {
+    const sartnameler = [{ ad: 'KPL-ORN, sürüm 2', ayrinti: ['Tip: II'] }];
+    const o2 = { ...o, items: [r.items[0]!, { ...r.items[1]!, sartnameler }] } as OrderInfo;
+    expect(siparisEmriGirdisi(r, o2, '', '', kaynak).kalemler.map((k) => k.sartnameler)).toEqual([undefined, sartnameler]);
+  });
+
   it('5258: kademeli kalemde sipariş miktarının düştüğü kademe yazılır; satır yoksa en az miktar sayılır, satır varsa satırın miktarı', () => {
     const kq: Quote = { ...q, tiers: { k1: [{ min: 5, price: 80 }, { min: 20, price: 60 }] }, minQty: { k1: 5 } };
     const net = (r3: PurchaseRequest) => { const k = siparisEmriGirdisi(r3, { ...o, q: kq }, '', '', kaynak).kalemler[0]!; return [k.miktar, k.net]; };

@@ -2,7 +2,7 @@ import { kdvKurus, kurusaCevir, kurusTl } from './finans-motor/kdv.ts';
 import { yuvarla } from './ondalik.ts';
 import type { BelgeLogosu } from './pdf/belge-pdf.ts';
 import type { FormBlogu, FormKagidi, KalemSatiri, Kutu } from './satin-alma-form-pdf.ts';
-import type { TeklifIstekFormuIcerigi } from './sozlesme/satin-alma.ts';
+import type { KalemSartnamesi, TeklifIstekFormuIcerigi } from './sozlesme/satin-alma.ts';
 
 // 4425 E5, 4441: satın alma belgelerinin (Satınalma Sipariş Emri, Teklif Talep Formu) kâğıdı; referans form düzeninde, çizimi
 // `satin-alma-form-pdf.ts`. Sunucu e-postaya eklenen belgeyi buradan üretir; alanlar ve hesap 4418'in basılan formuyla aynıdır (istemcide `satin-alma/merkez/siparis-emri.ts`, `istek-formu.ts`; eşliği
@@ -24,6 +24,7 @@ export const belgeTarihi = (g: string | null | undefined): string => (g && /^\d{
 export type SiparisEmriAyari = BelgeBandi & { teslimYeri: string; kdvOrani: string; sartname: string; genelSartlar: string[] };
 export interface SiparisEmriKalemi {
   ad: string; kod: string; ek: string[]; miktar: number | null; birim: string;
+  sartnameler?: readonly KalemSartnamesi[];
   // İskonto düşülmüş net birim fiyat (sipariş para biriminde); fiyatı olmayan kalemde null.
   net: number | null;
   // YYYY-MM-DD; bilinmiyorsa boş.
@@ -128,7 +129,7 @@ export function kalemMalzemeSatirlari(m: MalzemeOzelligi | null | undefined, kal
   return [...aciklamalar.map(([n, x]) => `Açıklama ${String(n)}: ${x}`), ...(oz ? [`Malzeme özellikleri: ${oz}`] : [])];
 }
 
-export interface TeklifTalebiKalemi { ad: string; kod: string; ek: string[]; miktar: number | null; birim: string; istenenTeslim?: string }
+export interface TeklifTalebiKalemi { ad: string; kod: string; ek: string[]; miktar: number | null; birim: string; istenenTeslim?: string; sartnameler?: readonly KalemSartnamesi[] }
 export interface TeklifTalebiGirdisi {
   baslik: string; rfqNo: string | null; talepNo: string; konu: string;
   // YYYY-MM-DD; boş olabilir.
@@ -146,7 +147,16 @@ export const GENEL_TEKLIF_FORMU_BASLIGI = 'Genel Satın Alma Teklif Talep Formu'
 const GENEL_TEDARIKCI_SATIRLARI = ['Firma adı', 'Yetkili', 'Telefon', 'E-posta'] as const;
 // --- 4441: eski form düzeninde kâğıt (satin-alma-form-pdf.ts çizer) -----------------------------------------------------------
 
-const kalemHucresi = (k: { ad: string; kod: string; ek: string[] }) => ({ ad: k.ad, ...(k.kod ? { kod: k.kod } : {}), ek: k.ek.filter((x) => x.trim() !== '') });
+// 5314: fason adımın şartnamesi kalemde yalnız adıyla, ayrıntısı tablonun altında: tablo satırı sayfaya bölünmez, uzun şartname taşardı.
+// Ekrandaki kâğıt ile PDF aynı metni buradan alır.
+export const kalemSartnameSatirlari = (l: readonly KalemSartnamesi[] | undefined): string[] =>
+  (l ?? []).map((s) => `Şartname: ${s.ad}${s.ayrinti.length ? ' (tablonun altında)' : ''}`);
+export const kalemSartnameAyrintilari = (kalemler: readonly { sartnameler?: readonly KalemSartnamesi[] }[]): { baslik: string; satirlar: readonly string[] }[] =>
+  kalemler.flatMap((k, i) => (k.sartnameler ?? []).filter((s) => s.ayrinti.length > 0).map((s) => ({ baslik: `Kalem ${String(i + 1)} şartnamesi: ${s.ad}`, satirlar: s.ayrinti })));
+const sartnameAyrintiBloklari = (kalemler: Parameters<typeof kalemSartnameAyrintilari>[0]): FormBlogu[] =>
+  kalemSartnameAyrintilari(kalemler).flatMap((s) => s.satirlar.map((metin, i): FormBlogu => ({ tur: 'paragraf', parcalar: [{ metin }], ...(i === 0 ? { baslik: s.baslik } : { devamBasligi: `${s.baslik} (devamı)`, aralik: 0.6 }) })));
+const kalemHucresi = (k: { ad: string; kod: string; ek: string[]; sartnameler?: readonly KalemSartnamesi[] }) =>
+  ({ ad: k.ad, ...(k.kod ? { kod: k.kod } : {}), ek: [...k.ek, ...kalemSartnameSatirlari(k.sartnameler)].filter((x) => x.trim() !== '') });
 const kutuSatirlari = (l: readonly string[]) => l.filter((x) => x.trim() !== '').map((metin) => ({ tur: 'satir', metin }) as const);
 
 export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo: BelgeLogosu | null): FormKagidi {
@@ -189,6 +199,7 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
       { etiket: 'Genel toplam', degerler: [sayi(t.genel), para], vurgu: true },
     ],
     alt: [
+      ...sartnameAyrintiBloklari(g.kalemler),
       { tur: 'kutular', kutular: [
         { baslik: 'Sipariş notu', ogeler: g.not.trim() === '' ? [{ tur: 'bosluk', yukseklik: 9 }] : [{ tur: 'satir', metin: g.not }] },
         { baslik: 'Genel şartlar', ogeler: [
@@ -369,6 +380,7 @@ export function teklifTalebiKagidi(g: TeklifTalebiGirdisi, a: TeklifTalebiAyari,
     toplamlar: [{ etiket: 'Ara toplam', degerler: [''] }, { etiket: 'KDV', degerler: [''] }, { etiket: 'Genel toplam', degerler: [''], vurgu: true }],
     tabloAlti: 'Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur. Miktara göre kademeli fiyatınız varsa ayrıca belirtiniz.',
     alt: [
+      ...sartnameAyrintiBloklari(g.kalemler),
       { tur: 'kutular', kutular: [
         { baslik: 'Teklif koşulları', baslikEk: '(tedarikçi doldurur)', ogeler: [{ tur: 'form', satirlar: [
           { etiket: 'Para birimi', para: PARA_SECENEKLERI },

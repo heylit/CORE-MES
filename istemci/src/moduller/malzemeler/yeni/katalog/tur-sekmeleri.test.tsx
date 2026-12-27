@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
 import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
-import { KARMA, seciliSekme, sekmeSec, TUMU } from './tur-sekmeleri.ts';
+import { KARMA, seciliSekme, sekmeSec, TUMU, TUR_SIRASI } from './tur-sekmeleri.ts';
 import { OKUYAN, YAZAN, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
 const STOKCU: Kullanici = { ...OKUYAN, id: 31, islemler: [...OKUYAN.islemler, 'sayfa.stok'] };
@@ -78,20 +78,30 @@ describe('4715 Katalog: tür sekmeleri', () => {
 
   test('sütunlar türe göre: hammaddede kalitenin yanında durum, mamulde resim; stok yalnız okuyana', async () => {
     await ac(STOKCU);
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Stok', 'Onay', 'Kalite', 'Ölçü']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Stok', 'Onay', 'Kalite', 'Ölçü', 'Açan / düzenleyen']);
     fireEvent.click(sekme(/^Hammadde/));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Stok', 'Onay']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Stok', 'Onay', 'Açan / düzenleyen']);
     expect(within(tablo()).getByText(/Islah|\+QT/)).toBeTruthy();
     const panel = diger();
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Durum' }));
     expect(basliklar()).toContain('Durum');
     expect(within(tablo()).getAllByText(/Islah|\+QT/)).toHaveLength(1);
     fireEvent.click(sekme(/^Mamul/));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'Stok', 'Onay']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'Stok', 'Onay', 'Açan / düzenleyen']);
     cleanup();
     await ac(OKUYAN);
     fireEvent.click(sekme(/^Hammadde/));
     expect(basliklar()).not.toContain('Stok');
+  });
+
+  test('5047: her tür sekmesinde son sütun Açan / düzenleyendir', async () => {
+    await ac(OKUYAN, TUR_SIRASI.map((tur, i) => kart(i + 1, tur)));
+    const hepsi = within(screen.getByRole('tablist', { name: 'Malzeme türü' })).getAllByRole('tab');
+    expect(hepsi).toHaveLength(TUR_SIRASI.length + 1);
+    for (const s of hepsi) {
+      fireEvent.click(s);
+      expect(basliklar().at(-1), s.textContent ?? '').toBe('Açan / düzenleyen');
+    }
   });
 
   test('sekmede gizlenen sütun yalnız o türde gizlenir ve hatırlanır; sıfırlama sekmenin sütunlarına döner', async () => {
@@ -107,7 +117,7 @@ describe('4715 Katalog: tür sekmeleri', () => {
     fireEvent.click(sekme(/^Hammadde/));
     expect(basliklar()).not.toContain('Kalite');
     fireEvent.click(within(diger()).getByRole('button', { name: 'Sütun düzenini sıfırla' }));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Onay']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Onay', 'Açan / düzenleyen']);
   });
 
   test('yeni sekmede görünmeyen sütunun süzgeci kalkar; liste sessizce dar kalmaz', async () => {

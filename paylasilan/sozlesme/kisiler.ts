@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Islem } from '../islemler.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { gizli } from '../gizli.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { demirbasTuruSemasi } from './idari-isler.ts';
@@ -36,6 +37,8 @@ export const kisiSemasi = z.object({
   // Sınırlı hesap (kart 2158): yalnız okur, bitişten (son geçerli gün) sonra giremez; iç hesapta null. Sunucu hep gönderir; Personel
   // ekranı (2158 P4) gelene kadar istemci tarafında isteğe bağlıdır.
   sinirli: z.object({ bitis: tarihSemasi, sorumluId: KIMLIK, taahhut: z.boolean() }).nullable().optional(),
+  // Kaydı açan ve son düzenleyen (5047): yalnız liste cevabında gelir.
+  iz: kayitIziSemasi.optional(),
 });
 
 export const kisilerCevabi = z.object({ kisiler: z.array(kisiSemasi) });

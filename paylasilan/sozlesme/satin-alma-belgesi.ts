@@ -65,7 +65,7 @@ const kutuOgesi = z.discriminatedUnion('tur', [
 const kagitKutusu = z.object({ baslik: z.string(), baslikEk: z.string().optional(), ogeler: dizi(kutuOgesi), enAz: z.number().optional() });
 const formBlogu = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('kutular'), kutular: dizi(kagitKutusu), aralik: z.number().optional() }),
-  z.object({ tur: z.literal('paragraf'), parcalar: dizi(metinParcasi), baslik: z.string().optional(), aralik: z.number().optional() }),
+  z.object({ tur: z.literal('paragraf'), parcalar: dizi(metinParcasi), baslik: z.string().optional(), devamBasligi: z.string().optional(), aralik: z.number().optional() }),
   z.object({ tur: z.literal('not'), metin: z.string() }),
 ]);
 const formKagidi = z.object({

@@ -7,6 +7,10 @@ const YAZICI_SUTUNLARI = 'id, ad, dil, dpi, baglanti, host(adres) AS adres, sade
 export const yazicilariOku = (db: Db): Promise<Yazici[]> =>
   db.sorgu<Yazici>(`SELECT ${YAZICI_SUTUNLARI} FROM etiket_merkezi_yazici ORDER BY aktif DESC, ad, id`);
 
+// Yazıcıyı son yazan; hiç düzenlenmemiş yazıcıda bu kişi açandır.
+export const yaziciYazanlari = (db: Db): Promise<{ id: number; kisiId: number; zaman: string }[]> =>
+  db.sorgu(`SELECT id, degistiren_kisi_id AS "kisiId", ${zamanMetni('degisme_zamani')} AS zaman FROM etiket_merkezi_yazici`);
+
 export const yaziciOku = (db: Db, id: number): Promise<Yazici | null> =>
   db.tek<Yazici>(`SELECT ${YAZICI_SUTUNLARI} FROM etiket_merkezi_yazici WHERE id = $1`, [id]);
 

@@ -101,6 +101,8 @@ const doluSira = (f: (k: KatalogKarti) => string | null | undefined): Karsilasti
 export type SiralamaAlani = 'malzeme' | 'ad' | 'resim' | 'rev' | 'musteri' | 'erp' | 'tur' | 'aile' | 'kalite' | 'sinif' | 'form' | 'olcu' | 'agirlik'
   | 'dogrusal' | 'birim' | 'tedarikci' | 'onay' | 'guncelleme' | 'degisiklik';
 
+const sonDokunus = (k: KatalogKarti): number => Date.parse(k.iz?.duzenleyen?.zaman ?? k.iz?.acan.zaman ?? '') || 0;
+
 function alanSirasi(alan: string, b: KuralBaglami): Karsilastir | null {
   switch (alan) {
     case 'malzeme': return metinSira((k) => k.kayit.com.kod);
@@ -139,6 +141,7 @@ function alanSirasi(alan: string, b: KuralBaglami): Karsilastir | null {
     case 'tedarikci': return doluSira((k) => k.kayit.com.ted);
     case 'onay': return metinSira((k) => K.onayDurum(k.kayit, b));
     case 'guncelleme': return (a, z) => (a.kayit.updatedAt ?? 0) - (z.kayit.updatedAt ?? 0);
+    case 'kayitIzi': return (a, z) => sonDokunus(a) - sonDokunus(z);
     case 'degisiklik': return (a, z) => (a.kayit.rev?.length ?? 0) - (z.kayit.rev?.length ?? 0);
     default: return null;
   }

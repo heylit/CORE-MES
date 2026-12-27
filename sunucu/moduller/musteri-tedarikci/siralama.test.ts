@@ -35,6 +35,17 @@ describe('firma listesinin sıralaması (gerçek PostgreSQL)', () => {
     assert.deepEqual(await adlar({ sirala: 'il', yon: 'azalan' }), ['ORN Zımba', 'ORN Cam', 'ORN Çelik']);
   });
 
+  test('MT-IZ-1 (5047): liste kaydı açanı ve son düzenleyeni verir; dokunulmamış firmada düzenleyen yoktur', async () => {
+    const [zimba] = idler;
+    const duzenleyen = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Düzenleyen', kullaniciAdi: 'firma-duzenleyen', parola: 'dogru-parola-1' }));
+    await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET guncelleyen_id = $2, guncelleme = '2026-12-02T11:30:00+03:00' WHERE id = $1", [zimba, duzenleyen]);
+    const satirlar = (await o().vt.tx((db) => firmalariListele(db, firmaListeSorgusu.parse({})))).satirlar;
+    assert.deepEqual(satirlar.map((f) => [f.ad, f.iz?.acan.ad, f.iz?.duzenleyen]), [
+      ['ORN Cam', 'Deneme Yazan', null], ['ORN Çelik', 'Deneme Yazan', null],
+      ['ORN Zımba', 'Deneme Yazan', { ad: 'Deneme Düzenleyen', zaman: '2026-12-02T11:30:00+03:00' }],
+    ]);
+  });
+
   test('firma adı sırası pasif firmayı da taşır', async () => {
     const [zimba, celik, cam] = idler;
     assert.deepEqual(await o().vt.tx((db) => firmaAdSirasi(db)), [cam, celik, zimba]);

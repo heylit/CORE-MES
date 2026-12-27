@@ -166,3 +166,7 @@ MKK-1..MKK-15'in testleri `katalog-onay-baglama.test.ts`, `katalog-kartlari.test
 - Yeni bağ: `kartı tutan her tablo adlıdır: ...` adı ya da muafiyeti yazılmamış yeni tabloda kırılır; `kartla birlikte silinen ya da kopan bağlar ...` öteki silme türlerini tutar
 - Dört göz: `dört göz açıkken kendi değişiklik talebi onaylanamaz, ...` (ret ve izin)
 - Ekran: `istemci/src/moduller/malzemeler/yeni/sayfa/birim-kilidi.test.tsx`
+
+## MKK-19 (5047) açan ve son düzenleyen, `katalog-kartlari.test.ts`, istemci `katalog.test.tsx`, `tur-sekmeleri.test.tsx`
+- `MKK-19 (5047): ...`: kart listesi açanı ve son düzenleyeni adı ve zamanıyla verir; düzenlenmemiş kartta düzenleyen null, iptal kartta iz yok.
+- Sütun her tür sekmesinde bilgi sütunlarının arkasındadır, varsayılan görünür, gizlenebilir, son dokunulan ana göre sıralanır.

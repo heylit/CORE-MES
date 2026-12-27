@@ -289,6 +289,23 @@ describe('Malzeme Kataloğu kartları (gerçek PostgreSQL, gerçek giriş)', () 
     await ret(400, 'DOGRULAMA', okuyucu, 'GET', '/malzeme-katalogu-kartlari?sayfa=0');
   });
 
+  test('MKK-19 (5047): liste açanı ve son düzenleyeni adıyla verir; düzenlenmemiş kartta düzenleyen null, iptal kartta iz yok', async () => {
+    const duz = kart();
+    const duzenlenen = kart();
+    const iptal = kart();
+    await kaydet(yazar, duz, null);
+    const r = await kaydet(yazar, duzenlenen, null);
+    await kaydet(yazar, iptal, null);
+    await kaydet(onayci, duzenlenen, r.surum);
+    await tamam(yazar, 'POST', `/malzeme-katalogu-kartlari/${iptal.kimlik}/iptal`);
+    const { satirlar } = await tamam<KatalogKartlariCevabi>(okuyucu, 'GET', '/malzeme-katalogu-kartlari?sayfaBoyu=500');
+    const izi = (kimlik: string) => satirlar.find((x) => x.kimlik === kimlik)?.iz;
+    assert.deepEqual([izi(duz.kimlik)?.acan.ad, izi(duz.kimlik)?.duzenleyen], ['Deneme k-yazar', null]);
+    assert.deepEqual([izi(duzenlenen.kimlik)?.acan.ad, izi(duzenlenen.kimlik)?.duzenleyen?.ad], ['Deneme k-yazar', 'Deneme k-onayci']);
+    assert.ok(Date.parse(izi(duzenlenen.kimlik)?.duzenleyen?.zaman ?? '') > Date.parse(izi(duzenlenen.kimlik)?.acan.zaman ?? ''));
+    assert.equal(izi(iptal.kimlik), undefined);
+  });
+
   test('Önbellek: "sonra" verilince yalnız o andan (5 dakika payıyla) sonra değişen kartlar gelir; iptal gövdesiz gelir; bozuk an 400', async () => {
     const eski = kart();
     const degisecek = kart();
