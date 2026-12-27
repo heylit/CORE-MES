@@ -35,7 +35,7 @@ function Isler({ tanim, veriler }: { tanim: WidgetTanimi; veriler: Veriler }) {
         {satirlar.slice(0, EN_COK_IS).map(({ kalem: k, kaynak }) => (
           <li key={`${kaynak.anahtar}-${k.anahtar}`} data-acil={k.aciliyet}>
             <Link to={k.yol}>
-              <span><b>{k.baslik}</b><small>{ACIL_ADI[k.aciliyet]}{k.ayrinti === null ? '' : ` · ${k.ayrinti}`}</small></span>
+              <span><b>{k.baslik}</b><small title={k.ayrinti ?? undefined}>{ACIL_ADI[k.aciliyet]}{k.ayrinti === null ? '' : ` · ${k.ayrinti}`}</small></span>
               <em>{k.eylem}<Simge ad="chev-right" boyut="k" /></em>
             </Link>
           </li>

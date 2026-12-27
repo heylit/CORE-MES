@@ -85,8 +85,8 @@
 .tc-wg-isler em { display: inline-flex; align-items: center; font-size: var(--yazi-xs); font-style: normal; font-weight: 600; white-space: nowrap; }
 .tc-wg-kalan { align-self: start; color: var(--ink); font-size: var(--yazi-xs); font-weight: 600; }
 
-/* Pratik tuşlar */
-.tc-wg-tuslar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2); margin-block-end: var(--b-2); }
+/* Pratik tuşlar: yan yana dört; büyük yazılı telefonda üç, ad ortasından bölünmesin. */
+.tc-wg-tuslar { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: var(--b-2); margin-block-end: var(--b-2); }
 .tc-wg-tuslar > * {
   display: grid; justify-items: center; align-content: center; gap: var(--b-1); min-width: 0; min-block-size: 60px; padding: var(--b-2) 2px; border: 1px solid var(--edge2); border-radius: var(--yari-2);
   background: color-mix(in srgb, color-mix(in srgb, var(--panel-solid) 86%, var(--grafik)) 65%, transparent); color: var(--ink); text-align: center; text-decoration: none; overflow-wrap: anywhere;
