@@ -13,8 +13,9 @@ const ROTALAR = {
 export type KararRotasi = keyof typeof ROTALAR;
 const rotasi = (rota: KararRotasi, birim: string): DalAdimi[] => ROTALAR[rota].map((a) => ('ham' in a ? { ...a, ham: birim } : { ...a }));
 
-// describe içinde bir kez çağrılır; her dosya kendi veritabanıyla koşar.
-export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[]) {
+// describe içinde bir kez çağrılır; her dosya kendi veritabanıyla koşar. Bir rotanın bütün denemeleri tek dosyada yavaş makinede süre sınırına dayanır:
+// malzemesi elle verilen işinkiler ('elle') ayrı dosyadadır.
+export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[], bolum: 'temel' | 'elle' = 'temel') {
   const t = hataliElleOrtami(ad);
   before(() => t.kanalSec('terminal'));
   type Is = Awaited<ReturnType<typeof t.kur>>;
@@ -52,6 +53,48 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
   const kararlar = async (l: readonly (readonly [Ayrilan, 'kabul' | 'hurda' | 'rework'])[]): Promise<void> => { for (const [h, k] of l) await t.karar(h, k); };
 
   for (const rota of rotalar) {
+    if (bolum === 'elle') {
+      for (const elle of ['5', '10', '15', '25']) for (const k of ['hurda', 'kabul'] as const) test(`${rota}, elle verilen ${elle} kg: ${k}`, async () => {
+        const x = await hazirla({ rota, adet: 3, elle });
+        const h = await t.hatali(x.id, 1);
+        await t.sayimYaz(x.id, 2);
+        await t.karar(h, k);
+        await t.sayimYaz(x.id, -1);
+        await t.bitir(x.id);
+        await bitince(x, Math.min(10, 30 - Number(elle)));
+      });
+      for (const ikinci of ['hurda', 'kabul'] as const) test(`${rota}: karar bekleyen varken geri alınan, elle verilen 5 kg; bekleyen ${ikinci} olunca parça artmaz`, async () => {
+        const x = await hazirla({ rota, adet: 3, elle: '5', oncedenHurda: false });
+        const h1 = await t.hatali(x.id, 1), h2 = await t.hatali(x.id, 1);
+        await t.sayimYaz(x.id, 1);
+        await t.karar(h1, 'hurda');
+        await t.sayimYaz(x.id, -1);
+        await t.karar(h2, ikinci);
+        await t.bitir(x.id);
+        await bitince(x);
+      });
+      // Yalnız işin sonuna bakmak yetmez: son karar ya da son geri alma ara adımda kalan parçayı da eksiyi de kapatır.
+      for (const [ne, bekleyenVar, fazla] of [['ikinci hatalı karar beklerken', true, 1], ['ikinci fazla dururken', false, 2]] as const) test(`${rota}, elle verilen 5 kg: ${ne} geri alınan fazladan parça da eksi de kalmaz`, async () => {
+        const x = await hazirla({ rota, adet: 3, elle: '5', oncedenHurda: false });
+        const h = await t.hatali(x.id, 1);
+        if (bekleyenVar) await t.hatali(x.id, 1);
+        await t.sayimYaz(x.id, fazla);
+        await t.karar(h, 'hurda');
+        await t.sayimYaz(x.id, -1);
+        assert.deepEqual(await stok(x), { ham: 10, parca: [] });
+      });
+      for (const elle of ['5', '10']) for (const k of ['hurda', 'kabul'] as const) test(`${rota}, ara adım, elle verilen ${elle} kg: ${k}`, async () => {
+        const x = await hazirla({ rota, op: 20, adet: 3, elle });
+        const h = await t.hatali(x.id, 1);
+        await t.sayimYaz(x.id, 2);
+        await t.karar(h, k);
+        await t.sayimYaz(x.id, -1);
+        await t.bitir(x.id);
+        await t.say(x.id, k === 'hurda' ? 2 : 3, 0, 30);
+        await bitince(x);
+      });
+      continue;
+    }
     for (const k of ['hurda', 'kabul'] as const) for (const birim of ['5', '1.6666', '0.3334']) {
       test(`${rota}, son adım, ${birim} kg: ${k}, sonra fazla geri alınır`, async () => {
         const x = await hazirla({ rota, birim });
@@ -87,15 +130,6 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await bitince(x);
       assert.deepEqual(t.uyarilar.splice(0), []);
     });
-    for (const elle of ['5', '10', '15', '25']) for (const k of ['hurda', 'kabul'] as const) test(`${rota}, elle verilen ${elle} kg: ${k}`, async () => {
-      const x = await hazirla({ rota, adet: 3, elle });
-      const h = await t.hatali(x.id, 1);
-      await t.sayimYaz(x.id, 2);
-      await t.karar(h, k);
-      await t.sayimYaz(x.id, -1);
-      await t.bitir(x.id);
-      await bitince(x, Math.min(10, 30 - Number(elle)));
-    });
     for (const oncedenHurda of [false, true]) test(`${rota}: iki fazladan biri geri alınınca, ikincisiyle kapanır${oncedenHurda ? '; önceki adımda hurda' : ''}`, async () => {
       const x = await hazirla({ rota, oncedenHurda });
       const h = await t.hatali(x.id, 1);
@@ -127,26 +161,6 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await t.bitir(x.id);
       await bitince(x);
     });
-    for (const ikinci of ['hurda', 'kabul'] as const) test(`${rota}: karar bekleyen varken geri alınan, elle verilen 5 kg; bekleyen ${ikinci} olunca parça artmaz`, async () => {
-      const x = await hazirla({ rota, adet: 3, elle: '5', oncedenHurda: false });
-      const h1 = await t.hatali(x.id, 1), h2 = await t.hatali(x.id, 1);
-      await t.sayimYaz(x.id, 1);
-      await t.karar(h1, 'hurda');
-      await t.sayimYaz(x.id, -1);
-      await t.karar(h2, ikinci);
-      await t.bitir(x.id);
-      await bitince(x);
-    });
-    // Yalnız işin sonuna bakmak yetmez: son karar ya da son geri alma ara adımda kalan parçayı da eksiyi de kapatır.
-    for (const [ne, bekleyenVar, fazla] of [['ikinci hatalı karar beklerken', true, 1], ['ikinci fazla dururken', false, 2]] as const) test(`${rota}, elle verilen 5 kg: ${ne} geri alınan fazladan parça da eksi de kalmaz`, async () => {
-      const x = await hazirla({ rota, adet: 3, elle: '5', oncedenHurda: false });
-      const h = await t.hatali(x.id, 1);
-      if (bekleyenVar) await t.hatali(x.id, 1);
-      await t.sayimYaz(x.id, fazla);
-      await t.karar(h, 'hurda');
-      await t.sayimYaz(x.id, -1);
-      assert.deepEqual(await stok(x), { ham: 10, parca: [] });
-    });
     test(`${rota}: karar bekleyen parça varken geri alınan, kararı verilene değil bekleyene kalır`, async () => {
       const x = await hazirla({ rota, adet: 3 });
       const h1 = await t.hatali(x.id, 1), h2 = await t.hatali(x.id, 1);
@@ -156,16 +170,6 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await t.karar(h2, 'hurda');
       await t.sayimYaz(x.id, -1);
       await t.bitir(x.id);
-      await bitince(x);
-    });
-    for (const elle of ['5', '10']) for (const k of ['hurda', 'kabul'] as const) test(`${rota}, ara adım, elle verilen ${elle} kg: ${k}`, async () => {
-      const x = await hazirla({ rota, op: 20, adet: 3, elle });
-      const h = await t.hatali(x.id, 1);
-      await t.sayimYaz(x.id, 2);
-      await t.karar(h, k);
-      await t.sayimYaz(x.id, -1);
-      await t.bitir(x.id);
-      await t.say(x.id, k === 'hurda' ? 2 : 3, 0, 30);
       await bitince(x);
     });
     test(`${rota}: rework'te hurda olan parçanın hurdası geri alınıp yeniden girilir; parça bir kez döner`, async () => {
