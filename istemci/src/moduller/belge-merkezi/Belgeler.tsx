@@ -124,6 +124,7 @@ export function Belgeler() {
   };
 
   const altlar = altSecenekleri(grup, sayilar);
+  const cubuk = liste.sayfalama(l.data);
   return (
     <Kart
       baslik="Belgeler"
@@ -156,7 +157,7 @@ export function Belgeler() {
               }}
               bosMesaj={liste.suzulu ? 'Aramaya ya da süzgece uyan belge yok' : grup === 'arsiv' ? 'Arşivde belge yok' : grup === 'tumu' ? 'Henüz belge yok' : 'Bu grupta belge yok'}
               bosEylem={liste.suzulu ? temizle : undefined}
-              {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir, boy: { secenekler: BOYLAR, degistir: liste.sayfaBoyuDegistir } } } : {})}
+              sayfalama={cubuk && { ...cubuk, boy: { secenekler: BOYLAR, degistir: liste.sayfaBoyuDegistir } }}
             />
           )}
       </div>

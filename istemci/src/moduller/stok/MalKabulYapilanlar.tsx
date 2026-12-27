@@ -5,7 +5,7 @@ import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
 import type { MalKabulSatirlariCevabi, MalKabulSatirOzeti } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { DurumKutusu, FazlaRozeti, Kart, Rozet, Secim, Simge, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { irsaliyeAdresi } from './IrsaliyeBelgesi.tsx';
@@ -76,13 +76,13 @@ export function MalKabulYapilanlar() {
   });
   const [arama, setArama] = useState(liste.suzgecler.metin);
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
-  const l = useQuery({ queryKey: anahtarlar.liste('mal-kabul-satirlari', liste.sorgu), queryFn: () => api.get<MalKabulSatirlariCevabi>(`/stok/mal-kabul-satirlari${sorguMetni(liste.sorgu)}`) });
+  const l = useQuery({ queryKey: anahtarlar.liste('mal-kabul-satirlari', liste.sorgu), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('mal-kabul-satirlari', liste.sorgu)), queryFn: () => api.get<MalKabulSatirlariCevabi>(`/stok/mal-kabul-satirlari${sorguMetni(liste.sorgu)}`) });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   return (
     <Kart baslik="Mal kabulü yapılanlar">
       <Yenile sorgu={l} ad="Mal kabulü yapılanlar" />
       {l.isError && !l.data ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-        <StokIzgarasi anahtar="stok:mal-kabul-yapilanlar" sayfali etiket="Mal kabulü yapılanlar" serit={(s) => kabulSatiriDurumu(s).ton} sutunlar={SUTUNLAR} satirlar={l.data?.satirlar ?? []} satirAnahtari={(s) => s.id} mesgul={l.isPending}
+        <StokIzgarasi anahtar="stok:mal-kabul-yapilanlar" sayfali etiket="Mal kabulü yapılanlar" serit={(s) => kabulSatiriDurumu(s).ton} sutunlar={SUTUNLAR} satirlar={l.data?.satirlar ?? []} satirAnahtari={(s) => s.id} yukleniyor={l.isPending} mesgul={l.isPlaceholderData}
           bosMesaj="Henüz mal kabul yok."
           arac={{
             arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Belge, irsaliye, lot ya da tedarikçi parti no' },
@@ -105,7 +105,7 @@ export function MalKabulYapilanlar() {
               });
             },
           }} siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir}
-          {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
+          sayfalama={liste.sayfalama(l.data)} />
       )}
     </Kart>
   );

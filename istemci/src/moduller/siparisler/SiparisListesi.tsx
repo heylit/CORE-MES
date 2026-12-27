@@ -13,7 +13,7 @@ import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
 import { LogoCipleri } from './LogoCipleri.tsx';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_SEKMELERI, type SiparisSekmesi } from './gorunum.ts';
@@ -77,6 +77,7 @@ export function SiparisListesi() {
   const suzulu = liste.suzulu || firma !== null;
   const siparisler = useQuery({
     queryKey: anahtarlar.siparisListe(sorgu),
+    placeholderData: sayfaDegisirkenTut(anahtarlar.siparisListe(sorgu)),
     queryFn: () => api.get<BirlesikSiparisCevabi>(`/siparisler/birlesik${sorguMetni(sorgu)}`),
   });
   const satirlar = (siparisler.data?.satirlar ?? []).map(satirYap);
@@ -160,6 +161,7 @@ export function SiparisListesi() {
     }
   };
   const eksigi = eksigiAcik === null ? null : satirlar.find((s) => s.id === eksigiAcik.id) ?? eksigiAcik;
+  const cubuk = liste.sayfalama(siparisler.data);
   return (
     <YeniFormDuzeni
       acik={yeni.acik}
@@ -204,16 +206,14 @@ export function SiparisListesi() {
             {...(kume === 'eksik' && malzemeYazar ? { toplu: { eylemler: [{ anahtar: 'malzeme', baslik: 'Malzemeleri ekle', simge: 'box' as const, yap: malzemesiEklenecekYaz }], buyukSecim: true } } : {})}
             satirTuru={(s) => (kalemSatiriMi(s) ? 'kalem' : undefined)}
             satirSec={(s) => { void gezin(satirAdresi(s)); }}
-            mesgul={siparisler.isPending}
+            mesgul={siparisler.isPending || siparisler.isPlaceholderData}
             bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : fazlada ? 'Siparişten fazla sevke alınan sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
             bosEylem={siparisler.isPending ? undefined : suzulu || izgara.suzgecli
               ? <Dugme simge="x" onClick={() => { liste.suzgecleriTemizle(); aramaYaz(''); firmaYaz(null); izgara.suzgecTemizle(); }}>Süzgeci temizle</Dugme>
               : yazabilir && <Dugme simge="plus" onClick={yeni.ac}>Yeni sipariş</Dugme>}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
-            {...(siparisler.data
-              ? { sayfalama: { sayfa: siparisler.data.sayfa, sayfaBoyu: siparisler.data.sayfaBoyu, toplam: siparisler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
-              : {})}
+            sayfalama={cubuk && { ...cubuk, boy: izgara.sayfaBoyuSecimi }}
           />
         )}
         {malzemesiEklenecek !== null && (
