@@ -45,6 +45,7 @@ const secilmez = (r: TesisSatiri): string | null => (r.tur === 'alt' ? 'Makinele
   : r.tur === 'bos' ? 'Bu iş merkezinde seçilecek istasyon yok.' : null);
 const altlari = (r: TesisSatiri) => (r.altlar.length === 0 ? null : r.altlar);
 const altMetni = (r: TesisSatiri) => (r.tur === 'alt' ? [r.makine.kod, r.makine.ad, r.makine.tur, r.makine.markaModel, r.makine.seriNo].filter(Boolean).join(' ') : '');
+const kadro = (r: TesisSatiri): ReactNode => (r.tur === 'istasyon' && (r.kisiler?.length ?? 0) + (r.ekipler?.length ?? 0) > 0 ? <IstasyonKadrosu r={r} /> : null);
 const ortak = <T,>(l: readonly T[]): T | undefined => (new Set(l).size === 1 ? l[0] : undefined);
 
 // 2166-1 a: sonuç iletisi açılan ve atlananı sayar; atlanan kayıt değişmemiştir.
@@ -174,8 +175,8 @@ export function TesisTablosu({ v, y, yetki, sablonYazabilir, islemler }: {
         sutunlar={makinede ? MAKINE_SUTUNLARI : agac} satirAnahtari={anahtari} yerTutucu="İstasyon, makine, sorumlu, seri no"
         cipler={[cip(ilk), ...oteki.map(cip)]} cip={suzgec.deger} tutulan={tutulan} tutulaniBirak={() => { tutulanYaz(new Set()); }}
         cipDegistir={(d) => { adresYaz((p) => { p.delete('istasyon'); if (d === '') p.delete('suzgec'); else p.set('suzgec', d); return p; }, { replace: true }); }}
-        hedef={hedefIstasyon === null ? undefined : `ist:${hedefIstasyon}`} grup={gruplu ? grup : undefined} altSatirlar={altlari} altMetni={altMetni}
-        ayrinti={(r): ReactNode => (r.tur === 'istasyon' && (r.kisiler?.length ?? 0) + (r.ekipler?.length ?? 0) > 0 ? <IstasyonKadrosu r={r} /> : null)}
+        hedef={hedefIstasyon === null ? undefined : `ist:${hedefIstasyon}`} grup={gruplu ? grup : undefined}
+        {...(makinede ? {} : { altSatirlar: altlari, altMetni, ayrinti: kadro })}
         iletiler={[...topluRet, ...iletiler]} secilmez={secilmez}
         eylemler={makinede ? (yetki.makine ? makineEylemleri : []) : yetki.istasyon ? istasyonEylemleri : []}
         satirSec={yetki.istasyon || yetki.makine ? satirSec : undefined}
