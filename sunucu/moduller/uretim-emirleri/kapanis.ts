@@ -10,9 +10,9 @@ import type {
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirBittiBildir, emirBittiDinle } from './emir-olaylari.ts';
-import { bekleyeniSil, hataliDurdu, ustuOnceKilitle } from './is-emri-servis.ts';
+import { parcaKalmayanlar, ustuOnceKilitle, yapilmayacakAdimlariKapat } from './is-emri-servis.ts';
 import {
-  grupla, EMIR_YOK, KAPANIS_EMIR_ACIK, KAPANIS_YOK, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
+  grupla, EMIR_YOK, KAPANIS_EMIR_ACIK, KAPANIS_YOK, KAPAT_DAL_SURUYOR, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
   kapanisMuafIhlali, kapanisOnayIhlali, kapanisSonucu, fasonMu,
 } from './kurallar.ts';
 import { kararSayaclari } from './servis.ts';
@@ -207,15 +207,15 @@ export async function kapanisKilitliMi(db: Db, id: number): Promise<boolean> {
   return (await s.kapanisBul(db, id))?.durum === 'tamam';
 }
 
-// 1064 ve 1079 a: duran emri planlama tek başına kapatmaz; bekleyen adımlar kalkar, emir sağlamsız biter ve kapanışa düşer.
+// 1064 ve 1079 a: parçası kalmayan emri planlama kapatır; yapılmamış adımlar kapanır, emir sağlamsız biter ve kapanış onayına düşer.
 export async function emirKapat(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<void> {
   await ustuOnceKilitle(db, id);
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   if (e.surum !== surum) throw eskiSurum();
-  const adimlar = await s.isEmirleriGetir(db, [id]);
-  if (!(await hataliDurdu(db, id, undefined, adimlar))) throw cakisma(KAPAT_DURMADI);
-  for (const a of adimlar) if (a.durum === 'bekliyor') await bekleyeniSil(db, a.id);
+  const hal = (await parcaKalmayanlar(db, [id])).get(id);
+  if (hal !== 'hepsi') throw cakisma(hal === 'dal' ? KAPAT_DAL_SURUYOR : KAPAT_DURMADI);
+  await yapilmayacakAdimlariKapat(db, (await s.isEmirleriGetir(db, [id])).filter((a) => a.durum === 'bekliyor'));
   if (!(await s.saglamsizBitir(db, id))) throw cakisma(KAPAT_DURMADI);
   await emirBittiBildir(db, { uretimEmriId: id, saglamAdet: 0, kisiId: kullanici.id });
   await ustKaydiKapat(db, id);

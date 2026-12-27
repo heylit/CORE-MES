@@ -178,10 +178,12 @@ export function kapaliyiCikar(a: Adim, acik: AcikKaynaklar): { adim: Adim; notla
 // Başka ürünün adımları yeni adım olur. Ara adım çıktısı kaynak ürünün akışına aittir, taşınmaz; hedef ürün kendi rotasında giren olamaz
 // (sunucunun baskaUruneAdimlar kuralı). Bir bölümü ya da dolu rotaya alınınca dal bağı anlamını yitirir: adımlar tek hatta dizilir.
 export function urundenAdimlar(
-  kaynak: readonly Adim[], idler: ReadonlySet<string> | null, { hedefId, malzeme, dallar, acik }: { hedefId: string; malzeme: boolean; dallar: boolean; acik: AcikKaynaklar }, kimlik: () => string,
+  kaynak: readonly Adim[], idler: ReadonlySet<string> | null, { hedefId, malzeme, dallar, acik, revId }: { hedefId: string; malzeme: boolean; dallar: boolean; acik: AcikKaynaklar; revId: string | null }, kimlik: () => string,
 ): Adim[] {
-  return sirali(kaynak).filter((a) => idler === null || idler.has(a.id)).map((x) => kapaliyiCikar(x, acik).adim).map((a) => ({
+  return sirali(kaynak).filter((a) => idler === null || idler.has(a.id)).map((x) => kapaliyiCikar(x, acik).adim).map(({ operasyonId, ...a }) => ({
     ...a, id: kimlik(), opNo: null, ciktiId: null,
+    // Kaynağın kaydedilmemiş adımı kendi kaynağını sürdürür.
+    ...(a.opNo !== null && revId !== null ? { sartnameKaynagi: { revizyonId: Number(revId), opNo: a.opNo, ...(operasyonId === undefined ? {} : { operasyonId }) } } : {}),
     ins: malzeme ? a.ins.filter((x) => x.itemId !== hedefId) : [], outs: malzeme ? a.outs.filter((x) => x.itemId !== hedefId) : [],
     ...(dallar ? {} : { dal: null, birlesen: [], adetCarpani: null }),
   }));

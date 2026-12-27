@@ -15,6 +15,8 @@ export { RotaAkisi, type RotaAkisiAdimi } from './RotaAkisi.tsx';
 export { UretimEmirleri, type EmirAcmaYuvasi } from './UretimEmirleri.tsx';
 export { EmirAyrintisi } from './EmirAyrintisi.tsx';
 export { parcaRevMetni } from './gorunum.ts';
+// Alternatif kartla değişen bileşenin notu (3437); Reçete ve Rota emrin malzeme tablosunda aynı metni çizer.
+export { IkameNotu } from './IkameNotu.tsx';
 // Başka modülün köprüsünden emre yazılınca (iptal, plana al, bölme) liste ve ayrıntı bu önekle yeniden okunur; yoksa 30 sn eski kalır.
 export const URETIM_EMIRLERI_ONBELLEGI = anahtarlar.hepsi;
 // 3155: refakat kartı okutulunca emrin özeti (Malzeme · Teslim paneli okutma sonucu).

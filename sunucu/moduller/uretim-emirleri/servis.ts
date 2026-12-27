@@ -30,9 +30,9 @@ import {
 import { grupla, HURDA_SONRASI_AZALTMA, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
+import type { IstasyonDurumu, MakineAyrimi, OnculTuru, ParcaKalmadi, PlanPayi } from './kurallar.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
-import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, parcasizKoluKes, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, parcaKalmayanlar, parcasizKoluKes, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -425,6 +425,18 @@ async function listeEkleri(db: Db, satirlar: readonly EmirSatiri[], adimlar: Rea
   return sonuc;
 }
 
+// Listelerde emrin yanına yazılan, durumdan anlaşılmayan iki hâl: rotasını bekleyen ve sıradaki adımına sağlam parça kalmayan emir. İkisi de
+// olmayan ve işi bitmiş (biten, iptal) emir haritada yoktur; hesap emir sayısından bağımsız sayıda okumayla yapılır.
+export interface EmirIsareti { rotaBekliyor?: true; parcaKalmadi?: ParcaKalmadi }
+export async function emirIsaretleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, EmirIsareti>> {
+  const emirler = await sorgular.surebilecekEmirler(db, emirIdleri);
+  const kalmayan = await parcaKalmayanlar(db, emirler.map((e) => e.id));
+  return new Map(emirler.flatMap((e) => {
+    const p = kalmayan.get(e.id);
+    return e.rotaBekliyor || p !== undefined ? [[e.id, { ...(e.rotaBekliyor ? { rotaBekliyor: true } : {}), ...(p === undefined ? {} : { parcaKalmadi: p }) }] as const] : [];
+  }));
+}
+
 async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<IzlemeEmri[]> {
   const adlar = await adlariAl(db);
   const canli = await canliHaritasi(db, satirlar);
@@ -437,6 +449,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
   const parcaRevizyonlari = await listeParcaRevizyonlari(db, satirlar.filter((s) => s.malzemeNo !== null).map((s) => s.id));
   const ekler = await listeEkleri(db, satirlar, adimlar);
   const ilerlemeler = await emirlerinIlerlemesi(db, satirlar.filter((s) => s.durum !== 'bitti' && adimlar.has(s.id)));
+  const isaretler = await emirIsaretleri(db, satirlar.map((s) => s.id));
   return satirlar.map((s) => {
     const { istasyonId, acanId, ...kalan } = s;
     return {
@@ -452,6 +465,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
       bitenUrun: bitenUrun(s, canli.get(s.id)?.saglam ?? null, ilerlemeler.get(s.id) ?? null),
       ...(paralel.get(s.id) ?? PARALELSIZ),
       bekletme: bekletmeler.get(s.id) ?? null,
+      parcaKalmadi: isaretler.get(s.id)?.parcaKalmadi ?? null,
     };
   });
 }

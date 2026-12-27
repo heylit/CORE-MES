@@ -170,6 +170,8 @@ export const durumRotaAdimiSemasi = z.object({
   // Adımın sırası (10, 20, ...); OP numarası `opNo`dur ve sıra değişse de adımla kalır.
   seq: z.number().int(),
   opNo: z.number().int(),
+  // İki revizyonun aynı adımını eşler; OP numarası her revizyonda sıradan dizilir.
+  operasyonId: z.number().int().optional(),
   opId: kimlikMetni,
   name: z.string(),
   stationId: kimlikMetni.nullable(),
@@ -458,6 +460,8 @@ export const ihtiyacSatinAlmaSemasi = z.object({
 export const malzemeIhtiyaciSatiri = z.object({
   ...ihtiyacKarti, brut: z.string(), verilen: z.string(), stoktan: z.string(), disaridan: z.string(), alinacak: z.string(),
   rezerve: z.string().nullable(), satinAlma: ihtiyacSatinAlmaSemasi.nullable(),
+  // Emirde istenen kart yerine bu kart kullanılıyorsa iki kartın kodu; onay, koşul ve müşteri bilgisi gitmez. Yalnız tek emir okunurken gelir.
+  ikame: z.object({ kod: z.string(), istenenKod: z.string() }).optional(),
 });
 export const malzemeIhtiyaciCevabi = z.object({
   stokGorunur: z.boolean(),

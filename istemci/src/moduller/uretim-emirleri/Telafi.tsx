@@ -32,6 +32,9 @@ function useTelafiDurumu(emir: EmirOzu | undefined) {
   });
 }
 
+// Hurda ve redle eksik kalıp telafisi açılmamış adet; okunamadıysa ya da yoksa 0.
+export const useTelafiEksigi = (emir: EmirOzu | undefined): number => useTelafiDurumu(emir).data?.onerilen ?? 0;
+
 // Önerilen 0 iken neden: hurda hiç yok, fazla üretimle karşılandı ya da telafisi açıldı.
 export function telafiGerekmez(d: Pick<TelafiDurumuCevabi, 'hurda' | 'red' | 'fazla' | 'onceki'>): string {
   if (d.hurda + d.red <= 0) return 'Telafi edilecek adet yok: üretimde yazılmış hurda ya da red yok.';

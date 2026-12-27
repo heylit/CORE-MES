@@ -178,7 +178,7 @@ export function yeniDurus(simdi: number, a: Pick<ArkonAyarlari, 'durusNedenleri'
   const s0 = new Date(simdi + GUN);
   s0.setHours(8, 0, 0, 0);
   return {
-    id: `dn-${kimlik}`, isNew: true, title: '', reason: a.durusNedenleri.find((r) => r.cat === 'p')?.code ?? '', scope: 'st',
+    id: `dn-${kimlik}`, isNew: true, title: '', reason: a.durusNedenleri.find((r) => r.cat === 'p' && r.active !== false)?.code ?? '', scope: 'st',
     target: istasyonListesi(a.tesis)[0]?.id ?? '', from: s0.getTime(), to: s0.getTime() + 2 * 3600e3, rep: 'none', days: [1, 2, 3, 4, 5], until: null, note: '',
   };
 }

@@ -1,5 +1,5 @@
 import type {
-  AtifGirdisi, KontrolNoktasi, ParametreDegeri, SablonSahneHareketi, ParametreTuru, SartnameKapsami, SartnameParametresiSatiri, SartnameSurumu, TalimatAdimi, TalimatAdimiGirdisi,
+  AtifGirdisi, KontrolNoktasi, SablonSahneHareketi, ParametreTuru, SartnameKapsami, SartnameSurumu, TalimatAdimi, TalimatAdimiGirdisi,
   TalimatAsamasi, TalimatMedyasi, TalimatSablonlariCevabi,
 } from '#paylasilan/sozlesme/rota.ts';
 
@@ -188,17 +188,6 @@ export function sablonOzeti(adimlar: readonly Pick<AdimTaslagi, 'kontrol'>[]): s
 export function medyaSayilari(adimlar: readonly { medya: readonly { tur: 'resim' | 'video' }[] }[]): { resim: number; video: number } {
   const hepsi = adimlar.flatMap((a) => a.medya);
   return { resim: hepsi.filter((m) => m.tur === 'resim').length, video: hepsi.filter((m) => m.tur === 'video').length };
-}
-
-// Şartname alanının gösterilen değeri: varsayılan yoksa null (sıfır uydurulmaz).
-export function degerMetni(p: Pick<SartnameParametresiSatiri, 'tur' | 'birim'>, d: ParametreDegeri): string | null {
-  if (d === null) return null;
-  const birim = p.birim ? ` ${p.birim}` : '';
-  if (typeof d === 'boolean') return d ? 'Evet' : 'Hayır';
-  if (typeof d === 'number') return `${sayiMetni(d)}${birim}`;
-  if (typeof d === 'string') return d === '' ? null : d;
-  if (p.tur === 'aralik' && d.length === 2 && typeof d[0] === 'number' && typeof d[1] === 'number') return `${sayiMetni(d[0])} – ${sayiMetni(d[1])}${birim}`;
-  return d.length ? d.join(', ') : null;
 }
 
 // Arama: büyük küçük harf ve Türkçe i/ı ayrımı gözetilmez.

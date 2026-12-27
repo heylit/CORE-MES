@@ -312,7 +312,9 @@ export interface Award {
 /** parcaRevizyonu: sipariş anında sabitlenen parça revizyonu (2881); yalnız okunur. */
 export interface OrderLine { id: number; itemId: string; quoteId: string; qty?: number; unit?: string; received?: number | null; /** 4829: tedarikçiye iade edilen; bekleme günü yalnız iadenin yenisi bekleniyorsa. */ iade?: number | null; iadeBekleme?: string | null; parcaRevizyonu?: string | null; malzeme?: MalzemeOzelligi;
   /** 3574-1: satırın kendi termini (boşsa siparişin) ve notu; yalnız okunur. */
-  expectedDate?: string | null; note?: string }
+  expectedDate?: string | null; note?: string;
+  /** Satır alternatif kartla sipariş edildiyse iki kartın kodu; yalnız okunur. */
+  ikame?: { kod: string; istenenKod: string } }
 
 export interface LogEntry { id: string; at: number; by: string; t: string }
 

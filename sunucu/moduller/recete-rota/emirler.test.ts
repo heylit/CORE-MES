@@ -15,7 +15,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { bilesenIkamesiGeriAl, bilesenIkamesiYap, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { emirleriCevir } from './kurallar.ts';
 import type { EmirKaydi } from './kurallar.ts';
@@ -452,6 +452,34 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.equal(kisitli.durum, 200, JSON.stringify(kisitli.govde));
     assert.deepEqual([kisitli.govde.stokGorunur, kisitli.govde.satinAlmaGorunur, hamSatiri(kisitli.govde)?.rezerve, hamSatiri(kisitli.govde)?.satinAlma],
       [false, false, null, null], 'stok ve satın alma okumayan rezerveyi ve satın almayı görmez');
+
+    // 5312: alternatifle değişen malzemenin notu emri düzenleyemeyene de gider; yalnız iki kod taşır, öteki malzemeye sızmaz.
+    const kartlar: { no: number; kod: string }[] = [];
+    for (const ad of ['alternatif', 'ikinci']) {
+      sayac += 1;
+      const kimlik = `re-dnm-${sayac}`;
+      const { no } = (await o().sahip.tek<{ no: number }>(
+        `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+         VALUES ($1, 'hammadde', 'RE-DNM-', $2, 'aktif', $3, $4, $4) RETURNING no`, [kimlik, sayac, JSON.stringify({ id: kimlik, com: { ad } }), yoneticiId]))!;
+      kartlar.push({ no, kod: `RE-DNM-${sayac}` });
+    }
+    const [alternatif, ikinci] = [kartlar[0]!, kartlar[1]!];
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar)
+      SELECT id, $2, 1 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND sira = 1`, [id, ikinci.no]);
+    type Notlu = { emirler: { emirId: number; hammadde: Record<string, unknown>[] }[] };
+    const notlar = async (yol = `?emir=${String(id)}`) => new Map((await istek<Notlu>('emir_okur', 'GET', `/recete-rota/malzeme-ihtiyaci${yol}`)).govde.emirler
+      .find((e) => e.emirId === id)!.hammadde.map((h) => [h['malzemeNo'], h['ikame']]));
+    assert.deepEqual([...(await notlar()).values()], [undefined, undefined], 'değişim yokken not yok');
+    await o().vt.tx((db) => bilesenIkamesiYap(db, yoneticiId, { uretimEmriId: id, anaNo: ham, alternatifNo: alternatif.no, kaynak: 'Deneme', kart: { setId: null, metin: 'Deneme kartı' } }));
+    const notlu = await notlar();
+    const ikame = notlu.get(alternatif.no) as { kod: string; istenenKod: string };
+    assert.deepEqual(Object.keys(ikame).sort(), ['istenenKod', 'kod'], 'kart adı ve onay ayrıntısı gitmez');
+    assert.ok(ikame.kod !== ikame.istenenKod);
+    assert.deepEqual([notlu.has(ham), notlu.get(ikinci.no)], [false, undefined]);
+    assert.equal((await istek('emir_okur', 'GET', `/uretim-emirleri/${String(id)}/alternatifler`)).durum, 403, 'onay ayrıntısını taşıyan uç açılmadı');
+    assert.equal((await notlar('')).get(alternatif.no), undefined, 'toplu okumada not okunmaz');
+    await o().vt.tx((db) => bilesenIkamesiGeriAl(db, yoneticiId, { uretimEmriId: id, alternatifNo: alternatif.no }));
+    assert.deepEqual([(await notlar()).has(ham), (await notlar()).get(ham)], [true, undefined], 'geri alınınca istenen karta döner, not kalkar');
   });
 
   test('EMR-5: çeviri kuralı saf: katılma adımı bulunamayan alt emir kol olmaz; ortadan ayrılıp katılmayan kol ana emrin sonuna kadar yürür', () => {

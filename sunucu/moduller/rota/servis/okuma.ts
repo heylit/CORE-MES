@@ -139,6 +139,8 @@ function revizyonKur(r: RevizyonSatiri, icerik: Icerik, talimatlar: ReadonlyMap<
 // ekranın karşılığı olmayan kişi, fason ve makine adayları yorumsuz taşınır ki kaydet onları silmesin.
 export interface DurumRotaAdimi {
   opNo: number;
+  // Adımın değişmeyen kimliği: OP numarası revizyonda sıradan yeniden dizilir, iki revizyonun adımı bununla eşlenir.
+  operasyonId?: number;
   operasyonTipiId: number;
   ad: string;
   kaynak: AdimKaynagi | null;
@@ -215,7 +217,7 @@ export async function durumRevizyonlari(db: Db, malzemeId: number | readonly num
       id: r.id, malzemeId: r.malzemeId, harf: r.harf, durum: r.durum, surum: r.surum, aciklama: r.aciklama, acilma: r.acilma, onaylama: r.onaylama,
       yururlugeAlma: r.yururlugeAlma, geriGondermeNedeni: r.geriGondermeNedeni, rotaId: r.rotaId, rotaStandart: r.rotaStandart,
       adimlar: icerik.adimlar.map((a, i) => ({
-        opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: a.kaynak, terminGun: a.terminGun, ayarSuresiDk: a.ayarSuresiDk,
+        opNo: a.opNo, operasyonId: a.operasyonId, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: a.kaynak, terminGun: a.terminGun, ayarSuresiDk: a.ayarSuresiDk,
         birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi,
         firePayiYuzde: a.firePayiYuzde, makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
         kontrolDisi: a.kontrolDisi, fasonTuru: a.fasonTuru, donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun, beklemeDk: a.beklemeDk,

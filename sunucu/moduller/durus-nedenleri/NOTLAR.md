@@ -17,3 +17,5 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır; eskiyen 
   yalnız kategoriyi saklar; madde hesabı yapan modülün testine ertelendi.
 - Toplu ekleme (`disari.ts` `durusNedenleriEkle`, `hataNedenleriEkle`): çağıranın transaction'ında, tablo kilidi altında; aynı kod
   varsa satır yazılmaz, var olanın id'si döner (ad, kategori, aktiflik değişmez). Denetim kaydını çağıranın ucu yazar (denetim üst katman).
+- 5356: ekranın kendiliğinden seçtiği neden (bakım düğmesi, terminal önerileri) koda ya da ada değil `anahtar` sütununa bakar; ekrandan
+  düzenlenmez, karşılığı yoksa ekran nedensiz devam eder. Yeni anahtar göçle eklenir.

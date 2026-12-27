@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
-  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, kokOpNolari, kolOpNolari, hataliDurduMu, hataliIhlali, hataliPayIletisi, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
+  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, kokOpNolari, kolOpNolari, hataliDurduMu, parcaKalmadiHali, hataliIhlali, hataliPayIletisi, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini, HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali,
   KISMI_AYRILAMAZ, kismiKararIhlali, kismiKolKaynagi,
 } from './kurallar.ts';
@@ -165,6 +165,28 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     const kayit = [{ uretimEmriId: 7, hedefEmirId: 7, kaliteIsEmriId: 1, karar: 'hurda' }];
     assert.equal(hataliDurduMu(adimlar, kayit, [30], 2), true);
     assert.equal(hataliDurduMu(adimlar, kayit, [40], 2), false);
+  });
+
+  test('5312: parça hiç kalmadıysa hepsi, yalnız bir dalda kalmadıysa dal; durmayan emirde null', () => {
+    const oncul = (...idler: number[]) => idler.map((id) => ({ id }));
+    type A = Parameters<typeof parcaKalmadiHali>[0][number];
+    const a = (id: number, durum: string, onculler: { id: number }[]): A => ({ id, sira: id, opNo: id * 10, durum, saglamAdet: durum === 'tamam' ? 0 : null, onculler });
+    const kayit = [{ uretimEmriId: 7, hedefEmirId: 7, kaliteIsEmriId: 1, karar: 'hurda' }];
+    // OP 10 ile 20 A dalı, OP 30 B dalı, OP 40 birleşme, OP 50 onun ardı.
+    const dalli = (b: string): A[] => [a(1, 'tamam', oncul()), a(2, 'bekliyor', oncul(1)), { ...a(3, b, oncul()), saglamAdet: b === 'tamam' ? 4 : null }, a(4, 'bekliyor', oncul(2, 3)), a(5, 'bekliyor', oncul(4))];
+    assert.equal(parcaKalmadiHali(dalli('bekliyor'), kayit, []), 'dal', 'B dalı başlamadı');
+    assert.equal(parcaKalmadiHali(dalli('calisiyor'), kayit, []), 'dal', 'B dalı çalışıyor');
+    assert.equal(parcaKalmadiHali(dalli('tamam'), kayit, []), 'hepsi', 'birleşme ve ardı A dalını bekler');
+    assert.equal(parcaKalmadiHali(dalli('tamam'), kayit, [30]), 'hepsi', 'kol B dalına katılmış');
+    assert.equal(parcaKalmadiHali(dalli('tamam'), kayit, [40]), null, 'birleşmeye koldan parça gelecek');
+    assert.equal(parcaKalmadiHali(dalli('tamam'), kayit, [50]), null, 'kol daha ileride katılacak');
+    assert.equal(parcaKalmadiHali(dalli('tamam'), [], []), null);
+    assert.equal(parcaKalmadiHali(dalli('bekliyor'), [], [], [1]), 'dal', 'parçasız geçilen adım da keser');
+    // Düz rota: öncül listesi yok, sıra bağlar.
+    const duz = [{ id: 1, sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 0 }, { id: 2, sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }, { id: 3, sira: 3, opNo: 30, durum: 'bekliyor', saglamAdet: null }];
+    assert.equal(parcaKalmadiHali(duz, kayit, []), 'hepsi');
+    // Duran adımdan başka dalda, öncülü duran ikinci bir adım da kesiktir; ama koldan beslenen bekleyen adım emri açık tutar.
+    assert.equal(parcaKalmadiHali([...dalli('tamam'), a(6, 'bekliyor', oncul(3))], kayit, [60]), 'dal');
   });
 
   test('4019 hataliMakinesi: pay verilirse payın makinesi, yoksa adımın ataması; kişi payında kişinin açık makinesi, başkasınınki değil', () => {

@@ -36,7 +36,8 @@ export interface Shift { name: string; start: string; end: string; breaks: Shift
 export interface Policy { shiftLogout: boolean; idleLock: number; callEsc: number; autoCall: boolean; scrapAsk: boolean; /** değişiklikte ara onay sor (Terminal kural 1/5) */ fpRestart?: boolean }
 export type CallTeam = 'bakim' | 'kalite' | 'malzeme' | 'amir' | 'ayarci';
 /** duruş nedeni · cat: 'u' plansız (OEE kaybı) · 'p' planlı (planlı süreden düşülür) */
-export interface Reason { code: string; l: string; i?: string; cat: 'u' | 'p'; team?: CallTeam; after?: number; active?: boolean; c?: string }
+/** k: ekranın kendiliğinden seçtiği neden bununla bulunur (CORE'un değişmeyen anahtarı); kod ve ad yöneticinindir */
+export interface Reason { code: string; l: string; i?: string; cat: 'u' | 'p'; team?: CallTeam; after?: number; active?: boolean; c?: string; k?: 'bakim' | 'mola' | 'ariza' | 'takim' | 'kalite' | 'malzeme' }
 /** fason: yalnız fason dönüşündeki GKK adımında geçen neden (CORE sabit kodu) */
 export interface ScrapReason { code: string; l: string; active?: boolean; fason?: boolean }
 export interface AppMode { demo: boolean }

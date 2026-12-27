@@ -211,6 +211,9 @@ export const siparisSatiriSemasi = z.object({
   // 3574-1: satırın kendi termini (boşsa siparişin beklenen teslimi geçer) ve notu. Yalnız çıkışta; siparişte girilir.
   beklenenTeslim: z.string().nullable().optional(),
   notlar: z.string().optional(),
+  // Satır istenen kart yerine alternatif kartla sipariş edildiyse iki kartın kodu; kart adı ve onay ayrıntısı gitmez. Emirde değişim geri
+  // alınsa da kalır, çünkü gelecek mal alternatiftir. Yalnız çıkışta.
+  ikame: z.object({ kod: z.string(), istenenKod: z.string() }).optional(),
 });
 // #205 karar 1: siparişin Logo'daki durumu; Logo'ya hiç sıraya girmemiş siparişte (bağlantıdan önce verilmiş) boş. Sunucu yazar.
 export const LOGO_DURUMLARI = ['bekliyor', 'gonderildi', 'hata'] as const;

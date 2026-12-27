@@ -6,9 +6,10 @@ import { UygulamaHatasi, bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } fr
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { YururlukUyarisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { AdimEkipmaniGovdesi, FarkCevabi, KaydetGovdesiCikti, KomutCevabi, RevizyonAyrintisi, KopyaIstegiCevabi } from '#paylasilan/sozlesme/rota.ts';
+import { AZAMI_REVIZYON_NOTU } from '#paylasilan/sozlesme/rota.ts';
 import { operasyonluAktifKartlar } from '../../malzemeler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
-import { TASLAK_AC, adimYeriDenetle, type AdimYeri, ciktiDenetle, type CiktiHatasi, type CiktiKarti, kaynakAnahtari, ilkAdimiDuzenle, dalDenetle, hazirlikBol, girdiOlabilirMi, onayaHazirlikHatalari, topluHataIletisi, hazirlikCeliskisi, revizyonFarki, revizyonHarfi, rotasizMamuller, sayiyaCevir, taslakDenetle, disKontrolOnculIhlali, dortGozEngeli, taslakSureleri } from '../kurallar.ts';
+import { TASLAK_AC, adimYeriDenetle, type AdimYeri, ciktiDenetle, type CiktiHatasi, type CiktiKarti, kaynakAnahtari, ilkAdimiDuzenle, dalDenetle, hazirlikBol, girdiOlabilirMi, onayaHazirlikHatalari, topluHataIletisi, hazirlikCeliskisi, revizyonFarki, revizyonHarfi, rotasizMamuller, sayiyaCevir, taslakDenetle, disKontrolOnculIhlali, dortGozEngeli, taslakSureleri, gelmeyenSartnameNotu, OP_ARALIGI } from '../kurallar.ts';
 import type { FarkAdimi } from '../kurallar.ts';
 import { yururlukFarki, type YururlukFarki } from '../yururluk-kurallari.ts';
 import * as s from '../sorgular.ts';
@@ -18,7 +19,7 @@ import type { AdimKaynagi, RevizyonSatiri } from '../sorgular.ts';
 import {
   ROTA_VAR, TASLAK_ACIK, type TaslakKaynagi, adimlariKur, adimlariYaz, baskaUruneAdimlar, cevap, donguDenetle, gorunumBaglami, icerigiYenile, icerikYazimlari, revizyonKimlikleri,
   kaynakBaglami, kaynakOzetiAl, komutIcinAl, secilmisMi, olcumleriBosalt, operasyonTipleri, revizyonuAl, rotaKurulabilirUrun, rotaliTurMu, sartnameOnayDenetimi,
-  taslagiAc, turu, urunOzetleri,
+  kopyaSartnameleri, sartnameBaglami, sartnameleriAktar, taslagiAc, turu, urunOzetleri, yururlukteSurum,
 } from './ortak.ts';
 
 function farkAdimlari(ayrinti: RevizyonAyrintisi['adimlar'], kimlikler: ReadonlyMap<number, number>): FarkAdimi[] {
@@ -325,7 +326,9 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     if (yerHatasi) throw dogrulama(yerHatasi.ileti, yerHatasi.alan);
   }
   await icerigiYenile(db, id, r.malzemeId, dalli);
-  return cevap(id, 'taslak', await s.kaydetYaz(db, id, govde.aciklama === '' ? null : govde.aciklama, kullanici.id));
+  const kopya = await sartnameleriAktar(db, id, govde.adimlar.flatMap((a, i) => (a.opNo === null && a.sartnameKaynagi && a.sartnameKaynagi.revizyonId !== id ? [{ ...a.sartnameKaynagi, hedefOpNo: (i + 1) * OP_ARALIGI }] : [])));
+  const not = gelmeyenSartnameNotu(govde.aciklama === '' ? null : govde.aciklama, kopya?.gelmeyen ?? [], AZAMI_REVIZYON_NOTU);
+  return { ...cevap(id, 'taslak', await s.kaydetYaz(db, id, not, kullanici.id)), ...(kopya === null ? {} : { sartnameKopyasi: kopya }) };
 }
 
 // Adımın ekipman listesi (2893-4 a): şartname listesi gibi OP numarasıyla, yalnız taslakta, bütün olarak yazılır. Yeni seçilen aparat kartı
@@ -445,14 +448,15 @@ async function yururlukFarkiOku(db: Db, malzemeId: number, eskiId: number | null
   const ilkDolu = <T>(oku: (b: (typeof gorunum)[number]) => T | null | undefined): T | null => gorunum.map(oku).find((x) => x !== null && x !== undefined) ?? null;
   const konumlar = [...new Set([...eski.icerik.adimlar, ...yeni.icerik.adimlar].flatMap((a) => [a.girisKonumId, a.cikisKonumId]).filter((x) => x !== null))];
   const yerler = konumOkuyucusu === null || konumlar.length === 0 ? null : await konumOkuyucusu(db, konumlar);
-  const sartnameler = new Map((baglar.length === 0 ? [] : await s.sartnameleriOku(db, [...new Set(baglar.map((x) => x.sartnameId))])).map((x) => [x.id, `${x.kod} ${x.ad}`]));
+  const sartnameler = await sartnameBaglami(db, baglar.map((x) => x.sartnameId));
   return yururlukFarki(eski, yeni, {
     kaynak: (k) => ilkDolu((b) => { const o = b.kaynaklar.get(`${k.tur}:${k.id}`); return o === undefined ? null : o.kod ?? o.ad; }),
     tip: (id) => ilkDolu((b) => b.tipler.get(id)?.ad),
     malzeme: (id) => ilkDolu((b) => { const u = b.urunler.get(id); return u === undefined ? null : u.stokKodu ?? u.ad; }),
     konum: (id) => yerler?.get(id)?.kod ?? null,
     aletTuru: (id) => ilkDolu((b) => b.aletTurleri.get(id)),
-    sartname: (id) => sartnameler.get(id) ?? null,
+    sartname: (id) => { const x = sartnameler.ozet.get(id); return x === undefined ? null : `${x.kod} ${x.ad}`; },
+    sartnameAlanlari: (id) => yururlukteSurum(sartnameler, id)?.parametreler ?? [],
   });
 }
 
@@ -486,7 +490,8 @@ export async function kopyala(db: Db, kullanici: Kullanici, id: number, hedefUru
   const adimlar = hedefUrunId === r.malzemeId ? icerikYazimlari(await s.icerikOku(db, id)) : await baskaUruneAdimlar(db, id, hedefUrunId);
   const yeni = await s.revizyonEkle(db, { malzemeId: hedefUrunId, malzemeTuru: turu(hedef), harf, acanKisiId: kullanici.id, kaynakRevizyonId: id, rotaId: hedefRota });
   await adimlariYaz(db, yeni, hedefUrunId, adimlar, hedefUrunId === r.malzemeId ? await revizyonKimlikleri(db, id) : new Map());
-  if (hedefUrunId === r.malzemeId) await s.adimSartnameleriniKopyala(db, id, yeni);
+  if (hedefUrunId !== r.malzemeId) return { ...cevap(yeni, 'taslak', 1), ...await kopyaSartnameleri(db, id, yeni) };
+  await s.adimSartnameleriniKopyala(db, id, yeni);
   return cevap(yeni, 'taslak', 1);
 }
 

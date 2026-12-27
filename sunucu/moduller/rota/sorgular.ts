@@ -752,6 +752,11 @@ export async function kaydetYaz(db: Db, id: number, aciklama: string | null, kis
   return surumArtir(db, id, 'aciklama = $2', [aciklama]);
 }
 
+// Kopyayla açılan taslağın ilk notu; açan işlemin içinde yazıldığı için sürüm artmaz.
+export async function acilisNotuYaz(db: Db, id: number, aciklama: string): Promise<void> {
+  await db.sorgu('UPDATE rota_revizyonu SET aciklama = $2 WHERE id = $1', [id, aciklama]);
+}
+
 // Taslağı içerik dışında değiştirmeden düzenleyen olarak işaretler ve sürümü artırır (ölçüm kabulü, 169 c).
 export async function duzenlemeYaz(db: Db, id: number, kisiId: number): Promise<number> {
   await db.sorgu(
