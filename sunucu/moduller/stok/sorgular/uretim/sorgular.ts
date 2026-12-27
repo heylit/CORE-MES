@@ -1280,11 +1280,13 @@ export const tasinanHurdaninYeri = (db: Db, h: { id: number; isEmriId: number; m
     `SELECT x.kaynak_konum_id AS "konumId", x.parti_id AS "partiId" FROM stok_hareketi g JOIN stok_hareketi x ON x.id = g.geri_alinan_id
       WHERE g.id < $1 AND g.tur = 'geri_alma' AND x.cikis_nedeni = 'fire' AND x.is_emri_id = $2 AND x.malzeme_id = $3 AND x.kaynak_statu_id IS NOT DISTINCT FROM $4::int ORDER BY g.id DESC LIMIT 1`,
     [h.id, h.isEmriId, h.malzemeId, statuId]);
-// Hareketten sonra sayılmış ya da sayım farkı onay bekleyen konumlar.
+// Çıkıştan sonra sayılmış ya da sayım farkı onay bekleyen konumlar. Bir kısmı geri alınan çıkışın kalanı yeniden yazılır: ölçü, adımın o hâlden ilk çıkışıdır.
 export const sayilanKonumlar = async (db: Db, a: { malzemeId: number; konumlar: readonly number[]; hareketId: number }): Promise<number[]> => (await db.sorgu<{ id: number }>(
-  `SELECT k.id FROM stok_konum k WHERE k.id = ANY($2::int[]) AND (k.son_sayim > (SELECT zaman FROM stok_hareketi WHERE id = $3)
+  `WITH ilk AS (SELECT x.id, x.zaman FROM stok_hareketi h JOIN stok_hareketi x ON x.is_emri_id = h.is_emri_id AND x.malzeme_id = h.malzeme_id AND x.tur = 'cikis' AND x.cikis_nedeni = 'fire'
+                   AND x.kaynak_konum_id = h.kaynak_konum_id AND x.kaynak_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id WHERE h.id = $3 ORDER BY x.id LIMIT 1)
+   SELECT k.id FROM stok_konum k, ilk WHERE k.id = ANY($2::int[]) AND (k.son_sayim > ilk.zaman
       OR EXISTS (SELECT 1 FROM stok_sayim_farki f WHERE f.konum_id = k.id AND f.malzeme_id = $1 AND f.durum = 'bekliyor')
-      OR EXISTS (SELECT 1 FROM stok_hareketi s WHERE s.id > $3 AND s.malzeme_id = $1 AND s.tur IN ('sayim_fazla', 'sayim_eksik') AND k.id IN (s.kaynak_konum_id, s.hedef_konum_id)
+      OR EXISTS (SELECT 1 FROM stok_hareketi s WHERE s.id > ilk.id AND s.malzeme_id = $1 AND s.tur IN ('sayim_fazla', 'sayim_eksik') AND k.id IN (s.kaynak_konum_id, s.hedef_konum_id)
                    AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = s.id)))`, [a.malzemeId, a.konumlar, a.hareketId])).map((x) => x.id);
 
 /* ---------------- Statülü malzemenin emre ayrılması (rezerve) ---------------- */
