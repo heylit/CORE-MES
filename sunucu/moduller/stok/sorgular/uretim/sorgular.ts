@@ -1240,6 +1240,30 @@ export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmri
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC`, [uretimEmriId, malzemeId, aciklamaOnEki, isEmriId]);
 
+// Ailenin geri alınmamış hurdaları: takas false ise hammaddeden düşülenler, true ise kardeşin parçasından düşülmüş olanlar. En yeni önce.
+export const HURDA_TAKASI = ' · kardeş partinin parçasından';
+export interface AileHurdasi extends GeriAlinacakCikis { isEmriId: number; uretimEmriId: number; malzemeId: number; aciklama: string }
+export const ailedenHurdalar = (db: Db, emirler: readonly number[], takas: boolean): Promise<AileHurdasi[]> =>
+  db.sorgu(
+    `SELECT h.id, h.is_emri_id AS "isEmriId", h.uretim_emri_id AS "uretimEmriId", h.malzeme_id AS "malzemeId", h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId",
+            h.kaynak_statu_id AS "statuId", COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi", h.aciklama FROM stok_hareketi h
+      WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.uretim_emri_id = ANY($1::int[]) AND h.is_emri_id IS NOT NULL AND starts_with(h.aciklama, $2)
+        AND CASE WHEN $4 THEN h.kaynak_statu_id IS NOT NULL AND right(h.aciklama, length($3)) = $3 ELSE h.kaynak_statu_id IS NULL END
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      ORDER BY h.id DESC`, [emirler, HURDA_ACIKLAMASI, HURDA_TAKASI, takas]);
+// Takasın geri aldığı hammadde çıkışının yeri.
+export const takastanDonenHammadde = (db: Db, h: { id: number; isEmriId: number; malzemeId: number }): Promise<{ konumId: number; partiId: number | null } | null> =>
+  db.tek(
+    `SELECT x.kaynak_konum_id AS "konumId", x.parti_id AS "partiId" FROM stok_hareketi g JOIN stok_hareketi x ON x.id = g.geri_alinan_id
+      WHERE g.id < $1 AND g.tur = 'geri_alma' AND x.cikis_nedeni = 'fire' AND x.is_emri_id = $2 AND x.malzeme_id = $3 AND x.kaynak_statu_id IS NULL ORDER BY g.id DESC LIMIT 1`,
+    [h.id, h.isEmriId, h.malzemeId]);
+// Hareketten sonra sayılmış ya da sayım farkı onay bekleyen konumlar.
+export const sayilanKonumlar = async (db: Db, a: { malzemeId: number; konumlar: readonly number[]; hareketId: number }): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT k.id FROM stok_konum k WHERE k.id = ANY($2::int[]) AND (k.son_sayim > (SELECT zaman FROM stok_hareketi WHERE id = $3)
+      OR EXISTS (SELECT 1 FROM stok_sayim_farki f WHERE f.konum_id = k.id AND f.malzeme_id = $1 AND f.durum = 'bekliyor')
+      OR EXISTS (SELECT 1 FROM stok_hareketi s WHERE s.id > $3 AND s.malzeme_id = $1 AND s.tur IN ('sayim_fazla', 'sayim_eksik') AND k.id IN (s.kaynak_konum_id, s.hedef_konum_id)
+                   AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = s.id)))`, [a.malzemeId, a.konumlar, a.hareketId])).map((x) => x.id);
+
 /* ---------------- Statülü malzemenin emre ayrılması (rezerve) ---------------- */
 
 export interface RezerveSatiri { malzemeId: number; statuId: number | null; uretimEmriId: number; miktar: string }
