@@ -627,12 +627,13 @@ const SURUM_TUTARI = `(SELECT sum(round(round(f.birim_fiyat * (100 - v.iskonto_o
                FROM siparisler_teklif_fiyati f JOIN siparisler_teklif_satiri k ON k.id = f.satir_id WHERE f.surum_id = v.id)`;
 
 // Teklifin yürürlükteki onayları: geçerli sürümün iskonto (ya da başka nedenli) ve termin onayı. Onay bekleyen, fiyatı girilmemiş ve
-// reddedilen teklifte yoktur; önceki sürümün onayı sayılmaz.
+// reddedilen teklifte yoktur; önceki sürümün onayı sayılmaz. Taslak teklif_id ile de bağlanır: surum_id'nin dizini yoktur, yalnız onunla
+// her teklif bütün taslakları okurdu.
 const TEKLIF_ONAYLARI = `(SELECT o.onaylayan_id, o.an, 'iskonto' AS ne, t.id AS teklif_id FROM siparisler_teklif t ${GECERLI_SURUM} JOIN siparisler_teklif_iskonto_onayi o ON o.surum_id = v.id
     WHERE t.durum NOT IN ('yeni', 'onay-bekliyor', 'red')
    UNION ALL
    SELECT p.onaylayan_id, p.onay_ani, 'termin', t.id FROM siparisler_teklif t ${GECERLI_SURUM}
-     JOIN siparisler_teklif_plan_taslagi p ON p.surum_id = v.id AND p.tur = 'satis' AND p.durum <> 'onay-bekliyor' AND p.onaylayan_id IS NOT NULL
+     JOIN siparisler_teklif_plan_taslagi p ON p.teklif_id = t.id AND p.surum_id = v.id AND p.tur = 'satis' AND p.durum <> 'onay-bekliyor' AND p.onaylayan_id IS NOT NULL
     WHERE t.durum NOT IN ('yeni', 'onay-bekliyor', 'red'))`;
 const sonTeklifOnaylayani = (teklifId: string): string =>
   `(SELECT y.onaylayan_id FROM ${TEKLIF_ONAYLARI} y WHERE y.teklif_id = ${teklifId} ORDER BY y.an DESC, y.ne DESC LIMIT 1)`;

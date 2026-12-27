@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { DurumKutusu, Rozet, Secim, Sekmeler, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Rozet, Secim, Sekmeler, Tablo, useTelefon, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari, type SayfaKomutu } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { adSoyad, tarih } from '../bicim.ts';
@@ -25,6 +25,7 @@ const SEKMELER = [{ anahtar: 'talepler', baslik: 'Talepler' }, { anahtar: 'bakiy
 export function Izinler(o: IkEkranOzellikleri) {
   const bugun = tesisGunu(Date.now());
   const l = listeler();
+  const telefon = useTelefon();
   const [sekme, sekmeYaz] = useState<IzinSekmesi>('talepler');
   const [suzgec, suzgecYaz] = useAramaliSuzgec({ ara: '', durum: '', tur: '', yil: yilVeSonrasi(bugun.slice(0, 4)) });
   const [ay, ayYaz] = useState(bugun.slice(0, 7));
@@ -78,7 +79,7 @@ export function Izinler(o: IkEkranOzellikleri) {
           <IzinTablosu
             o={o} izinler={suzulen} kisiSutunu
             arac={{
-              gorunum: { anahtar: 'ik-izinler' },
+              ...(telefon ? {} : { gorunum: { anahtar: 'ik-izinler' } }),
               arama: { deger: suzgec.ara, degistir: (ara) => { suzgecYaz({ ...suzgec, ara }); }, etiket: 'Çalışan ara', yerTutucu: 'Çalışan ara' },
               sag: (
                 <span className="tc-iki-suzgecler">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { izinOnaylayanSutunlari, izSutunlari } from '../ortak/iz-sutunu.ts';
-import { Dugme, Tablo, useBildirim, useListeKipi, useTelefon, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Tablo, useBildirim, useListeKipi, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
 import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { IzinCipi } from '../ortak/DurumCipi.tsx';
@@ -34,7 +34,6 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
   };
 
   const kip = useListeKipi();
-  const telefon = useTelefon();
   const sutunlar: Sutun<Izin>[] = [
     ...(kisiSutunu ? [{
       anahtar: 'kisi', baslik: 'Çalışan',
@@ -52,7 +51,7 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
       },
     },
     ...izSutunlari(o.depo, (l: Izin) => l.id),
-    ...(arac?.gorunum && !telefon ? izinOnaylayanSutunlari(o.depo) : []),
+    ...(arac?.gorunum ? izinOnaylayanSutunlari(o.depo) : []),
     { anahtar: 'talep', baslik: 'Talep', kirilmaz: true, hucre: (l) => (l.talepTarihi ? tarih(l.talepTarihi) : '') },
     {
       anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag', csv: false, sabit: 'sag',
