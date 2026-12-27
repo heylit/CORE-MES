@@ -346,6 +346,14 @@ export async function malzemeKodSirasi(db: Db): Promise<number[]> {
   return (await db.sorgu<{ no: number }>('SELECT no FROM malzeme_katalog_karti ORDER BY stok_kodu COLLATE public.tr, no')).map((k) => k.no);
 }
 
+// "Kod ad" metninde geçen kartların numaraları. İptal ve deneme kartı da gelir, kart numarası aranmaz: bağlı kartın kodunu yazan liste
+// gördüğü kodu bulmalı, görmediğiyle eşleşmemelidir.
+export async function kodVeAdlaKartlar(db: Db, metin: string): Promise<number[]> {
+  return (await db.sorgu<{ no: number }>(
+    `SELECT k.no FROM malzeme_katalog_karti k WHERE ${SADE(`concat_ws(' ', k.stok_kodu, ${KATALOG_AD.replaceAll('kayit', 'k.kayit')})`)} LIKE $1`, [icindeDeseni(metin)],
+  )).map((k) => k.no);
+}
+
 export function katalogMalzemeOzetleri(db: Db, nolar: number[]): Promise<KatalogMalzemeOzeti[]> {
   return db.sorgu<KatalogMalzemeOzeti>(`SELECT ${OZET_SECIMI} WHERE k.no = ANY($1::int[])`, [nolar]);
 }

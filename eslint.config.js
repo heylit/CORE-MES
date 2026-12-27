@@ -69,6 +69,7 @@ const ZODSUZ = [
   'sorun-degerleri',
   'sozlesme/adim-matrisi-kurali',
   'sozlesme/belge-eposta-sabitleri',
+  'sozlesme/belge-listesi-sabitleri',
   'sozlesme/bildirim-kural-sabitleri',
   'sozlesme/cnc-alan-farki',
   'sozlesme/cnc-tezgah-kurali',

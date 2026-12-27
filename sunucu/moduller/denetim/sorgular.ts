@@ -232,6 +232,37 @@ export function defterIzleri(
   );
 }
 
+// Aşağıdaki üç okuma `defterIzleri` ile aynı tanımı bütün tabloda arar (sayılmayan alan yok): kaydın son ekleme ya da güncelleme satırı
+// güncellemeyse düzenleyen onu yapandır. Kişiden başlayan sorgu yalnız o kişilerin dokunduğu kayıtlara bakar.
+export async function sonDuzenlenenler(db: Db, tablo: string, kisiler: readonly number[]): Promise<Record<string, number | string>[]> {
+  return (await db.sorgu<{ anahtar: Record<string, number | string> }>(
+    `SELECT a.anahtar
+       FROM (SELECT DISTINCT d.anahtar FROM denetim_degisiklik d WHERE d.kisi_id = ANY($2::int[]) AND d.tablo = $1 AND d.islem = 'guncelle') a
+      CROSS JOIN LATERAL (
+        SELECT d.kisi_id, d.islem FROM denetim_degisiklik d
+         WHERE d.tablo = $1 AND d.anahtar = a.anahtar AND d.islem IN ('ekle', 'guncelle') ORDER BY d.zaman DESC, d.id DESC LIMIT 1
+      ) s
+      WHERE s.islem = 'guncelle' AND s.kisi_id = ANY($2::int[])`,
+    [tablo, [...kisiler]],
+  )).map((s) => s.anahtar);
+}
+
+export function sonDuzenleyenler(db: Db, tablo: string): Promise<{ anahtar: Record<string, number | string>; duzenleyenId: number | null }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT ON (d.anahtar) d.anahtar, CASE d.islem WHEN 'guncelle' THEN d.kisi_id END AS "duzenleyenId"
+       FROM denetim_degisiklik d WHERE d.tablo = $1 AND d.islem IN ('ekle', 'guncelle') ORDER BY d.anahtar, d.zaman DESC, d.id DESC`,
+    [tablo],
+  );
+}
+
+export async function defterdeOlmayanlar(db: Db, tablo: string, anahtarlar: readonly Record<string, number | string>[]): Promise<Record<string, number | string>[]> {
+  return (await db.sorgu<{ anahtar: Record<string, number | string> }>(
+    `SELECT k.anahtar FROM jsonb_array_elements($2::jsonb) k(anahtar)
+      WHERE NOT EXISTS (SELECT 1 FROM denetim_degisiklik d WHERE d.tablo = $1 AND d.anahtar = k.anahtar AND d.islem IN ('ekle', 'guncelle'))`,
+    [tablo, JSON.stringify(anahtarlar)],
+  )).map((s) => s.anahtar);
+}
+
 // 2158-4 a: sınırlı hesabın okuma kaydı. Parametre ve sorgu yazılmadan önce `kurallar.okumaIzi` ile süzülmüştür.
 export async function okumaEkle(
   db: Db, satir: { kisiId: number; modul: string | null; yol: string; parametre: unknown; sorgu: unknown },
