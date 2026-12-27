@@ -124,3 +124,19 @@ test('Telefon profilindeki cihaz hesaptaki görünümü açar, silemez; orada ka
   await yaz('liste-gorunumu-sil', {});
   expect(ag.hatalar).toEqual([]);
 });
+
+test('Şerit dar ekranda sığmayınca ucu solar; kaydetme formu ve iletisi araç çubuğuna yapışmaz', async ({ page, ac }) => {
+  const l = LISTELER[0]!;
+  await page.route(l.uc, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(l.cevap) }));
+  await ac(l.yol);
+  const serit = page.getByRole('group', { name: l.serit });
+  const solma = await serit.locator('.tc-gorunumler-liste').evaluate((e) => getComputedStyle(e).maskImage);
+  if (page.viewportSize()!.width < 1024) expect(solma).toContain('gradient'); else expect(solma).toBe('none');
+  await serit.getByRole('button', { name: 'Görünümü kaydet' }).click();
+  await page.getByRole('textbox', { name: 'Görünüm adı' }).fill('Tümü');
+  const ileti = serit.getByRole('status');
+  await expect(ileti).toHaveText('Bu ad hazır görünümde var.');
+  const altta = async () => (await page.getByPlaceholder('Ad, stok kodu ya da alan değeri').boundingBox())!.y;
+  const son = await serit.locator('form').evaluate((e) => e.getBoundingClientRect().bottom);
+  expect(await altta() - son).toBeGreaterThanOrEqual(8);
+});
