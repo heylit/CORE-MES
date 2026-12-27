@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, useBildirim, type RozetTonu, type Secenek,
+  CokSatir, Dugme, Girdi, IsaretKutusu, KayitHatasi, Pencere, Rozet, Secim, Simge, useBildirim, type RozetTonu, type Secenek,
 } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
@@ -323,8 +323,7 @@ export function KayitFormu<K extends Kayit>(z: KayitFormuOzellikleri<K>) {
     <Pencere acik kapat={z.kapat} baslik={z.baslik} tur="yan" alt={alt}>
       <form className="tc-ika-form" onSubmit={(o) => { form.gonder(o); }} noValidate>
         {z.giris}
-        {form.genelHata && <DurumKutusu durum="hata" mesaj={form.genelHata} />}
-        {form.eskiSurum && yeni && <Dugme simge="rotate" onClick={() => { al(yeni); form.sifirla(degerleri(yeni)); }}>Kaydı yenile</Dugme>}
+        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yeni ? () => { al(yeni); form.sifirla(degerleri(yeni)); } : undefined} />
         {bolumler.map((bo) => (
           <fieldset key={bo || 'tek'} className="tc-ika-form-bolum">
             {bo && bolumler.length > 1 && <legend>{bo}</legend>}

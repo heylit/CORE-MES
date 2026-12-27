@@ -6,7 +6,7 @@ import type {
   HesapAcCevabi, HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, KisiZimmetleriCevabi, PersonelCevabi, ParolaGovdesi, PinVerCevabi, PinVerGovdesi, RollerCevabi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import type { KendiParolaGovdesi } from '#paylasilan/sozlesme/oturum.ts';
-import { Bant, BilgiListesi, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Bant, BilgiListesi, Dugme, DurumKutusu, Girdi, KayitHatasi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
@@ -133,9 +133,10 @@ export function KisiFormu({ kisi: canli, kisiler, kapat }: { kisi: KisiOzeti | n
       hazir={ad.trim() !== ''}
       onGonder={() => kaydet.mutate({ ad, sicilNo, gorev })}
     >
-      {eskiSurumHatasiMi(kaydet.error) && (
-        <Bant ton="hata" {...(yeni ? { eylem: <Dugme simge="rotate" onClick={() => { yenile(yeni); }}>Kaydı yenile</Dugme> } : {})}>{hataIletisi(kaydet.error, 'Kişi kaydedilemedi.')}</Bant>
-      )}
+      <KayitHatasi
+        ileti={eskiSurumHatasiMi(kaydet.error) ? hataIletisi(kaydet.error, 'Kişi kaydedilemedi.') : null}
+        yenile={yeni ? () => { yenile(yeni); } : undefined}
+      />
       <Girdi etiket="Ad" required value={ad} onChange={(o) => adYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} ipucu={ozlukIpucu ?? ayniAdUyarisi} />
       <Girdi etiket="Sicil no" hata={kaydet.variables?.sicilNo === sicilNo ? alanHatasi(kaydet.error, 'sicilNo') : undefined} value={sicilNo} onChange={(o) => sicilYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} />
       <Girdi etiket="Görev" value={gorev} onChange={(o) => gorevYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} />

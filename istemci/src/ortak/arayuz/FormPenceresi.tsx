@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useHataOdagi, type FormDurumu } from '../veri/form.ts';
 import { useAyrilmaUyarisi } from '../rota/ayrilma-uyarisi.tsx';
 import { Dugme } from './Dugme.tsx';
+import { KayitHatasi } from './KayitHatasi.tsx';
 import { OnayPenceresi } from './OnayPenceresi.tsx';
 import { Pencere } from './Pencere.tsx';
 import './form-penceresi.css';
@@ -60,12 +61,7 @@ export function FormPenceresi<D extends object>({
           </>
         )}
       >
-        {form.genelHata !== null && (
-          <div className="tc-fpencere-hata" role="alert">
-            <p>{form.genelHata}</p>
-            {form.eskiSurum && yenile && <Dugme simge="rotate" onClick={() => { yenile(); yenilemeYaz((n) => n + 1); }}>Kaydı yenile</Dugme>}
-          </div>
-        )}
+        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yenile ? () => { yenile(); yenilemeYaz((n) => n + 1); } : undefined} />
         <form ref={formKok} id={kimlik} className="tc-fpencere-form" aria-label={baslik} noValidate onSubmit={form.gonder}>
           {children}
         </form>

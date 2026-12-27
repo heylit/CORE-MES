@@ -28,7 +28,7 @@
 .tc-kfs-baslik { display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-xs); letter-spacing: .04em; text-transform: uppercase; }
 .tc-kfs-not { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-kfs-hata { margin: 0; color: var(--stop); font-size: var(--yazi-xs); font-weight: 600; }
-.tc-kfs-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-kfs-eylem { display: flex; }
 .tc-kfs-gecmis { display: grid; margin: 0; padding: 0; list-style: none; }
 .tc-kfs-gecmis li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--b-2); padding-block: var(--b-1); border-bottom: 1px solid var(--edge); }
 .tc-kfs-gecmis li:last-child { border-bottom: 0; }

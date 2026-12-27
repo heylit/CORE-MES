@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import type { FaizTuru, OranOzeti } from '#paylasilan/sozlesme/finans.ts';
 import { FAIZ_TURLERI, ORAN_ESKIME_GUNU } from '#paylasilan/sozlesme/finansman.ts';
-import { Dugme, Girdi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, KayitHatasi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
@@ -266,6 +266,7 @@ function KurFormu({ o, kapat }: { o: OranOzeti; kapat: () => void }) {
     }
     hataYaz(null);
     if (gidecek.length === 0) { kapat(); return; }
+    cakismaYaz(null);
     yaz.mutate(gidecek);
   };
   const yenile = (k: OranOzeti) => { al(k); yazilanlar.current = {}; degerlerYaz(kurDegerleri(k)); cakismaYaz(null); hataYaz(null); };
@@ -287,10 +288,9 @@ function KurFormu({ o, kapat }: { o: OranOzeti; kapat: () => void }) {
         );
       })}
       {hata && <p className="tc-kfs-hata" role="alert">{hata}</p>}
-      {cakisma !== null && <p className="tc-kfs-hata" role="alert">{cakisma}</p>}
+      <KayitHatasi ileti={cakisma} yenile={yeni ? () => { yenile(yeni); } : undefined} />
       <div className="tc-kfs-eylem">
         <Dugme type="submit" tur="birincil" simge="check" yukleniyor={yaz.isPending}>Kurları kaydet</Dugme>
-        {cakisma !== null && yeni && <Dugme simge="rotate" onClick={() => { yenile(yeni); }}>Kaydı yenile</Dugme>}
       </div>
       <p className="tc-kfs-not">{herhangiBugun ? 'Bugün girilmiş kur düzeltilir; düzelten kişi ve saat kaydedilir.' : 'Bugün için yeni kur satırı açılır.'} Muhasebe alışı, satın alma maliyeti satışı kullanır.</p>
     </form>

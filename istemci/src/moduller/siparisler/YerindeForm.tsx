@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Dugme, OnayPenceresi } from '../../ortak/arayuz/index.ts';
+import { Dugme, KayitHatasi, OnayPenceresi } from '../../ortak/arayuz/index.ts';
 import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { useHataOdagi, type FormDurumu } from '../../ortak/veri/form.ts';
 
@@ -39,12 +39,7 @@ export function YerindeForm<D extends object>({ baslik, form, vazgec, kaydetMetn
     <>
     <form ref={kok} className="tc-sp-yerinde" aria-label={baslik} noValidate onSubmit={form.gonder}>
       {uyari !== null && <p className="tc-sp-bildirim" role="status">{uyari}</p>}
-      {form.genelHata !== null && (
-        <div className="tc-sp-yerinde-hata" role="alert">
-          <p>{form.genelHata}</p>
-          {form.eskiSurum && yenile && <Dugme simge="rotate" onClick={yenile}>Kaydı yenile</Dugme>}
-        </div>
-      )}
+      <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum ? yenile : undefined} />
       {children}
       <div className="tc-sp-yerinde-alt">
         <Dugme onClick={vazgecIste} disabled={form.gonderiliyor}>Vazgeç</Dugme>

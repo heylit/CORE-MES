@@ -9,7 +9,7 @@ import type {
 import { GECIKME_NEDENI_ADLARI } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import { KADEME_ADLARI, KADEME_GUN_EN_COK, KADEME_KAYNAKLARI, varsayilandanFarkli, type Kademe } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
 import {
-  AcKapa, Dugme, DurumKutusu, Girdi, IsaretKutusu, KademeRozeti, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
+  AcKapa, Dugme, DurumKutusu, Girdi, IsaretKutusu, KademeRozeti, Kart, KayitHatasi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -154,6 +154,7 @@ export function KademeAyarPenceresi({ satir: canli, roller, kapat }: { satir: Ka
       )}
     >
       <div className="tc-bildirim-kademe-form">
+        <KayitHatasi ileti={hata} yenile={yeni ? () => { al(yeni); gYaz(ayarAlanlari(yeni)); hataYaz(null); } : undefined} />
         {satir.para && <p className="tc-bildirim-serit"><Simge ad="alert" boyut="k" />Bu kaynak para taşır: e-postaya yalnız kayıt numarası yazılır.</p>}
         <AcKapa etiket={`${satir.ad}: Açık`} acik={g.acik} degistir={(acik) => { degistir({ acik }); }} />
         {farkli && (
@@ -188,8 +189,6 @@ export function KademeAyarPenceresi({ satir: canli, roller, kapat }: { satir: Ka
           onChange={(o) => degistir({ epostaKademe: Number(o.target.value) })}
         />
         <IsaretKutusu etiket="Gecikince kişinin ekranında kırmızı şerit çıksın" checked={g.serit} onChange={(o) => degistir({ serit: o.target.checked })} />
-        {hata && <p className="tc-bildirim-hata" role="alert">{hata}</p>}
-        {hata && yeni && <Dugme simge="rotate" onClick={() => { al(yeni); gYaz(ayarAlanlari(yeni)); hataYaz(null); }}>Kaydı yenile</Dugme>}
         {satir.degisti && <p className="tc-bildirim-not">Son değişiklik: {satir.degistiren ?? 'bilinmiyor'}, {new Date(satir.degisti).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</p>}
       </div>
     </Pencere>
