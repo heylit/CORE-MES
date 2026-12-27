@@ -582,7 +582,10 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
   const yetkinIstasyonu = kisiVar ? await yetkinlikIstasyonlari(db, istasyonListesi) : new Map<number, number>();
   // Önceki günden taşan gece vardiyası için bir gün önce de okunur. Her gün o gün geçerli düzenle hesaplanır (VR-34).
   const donemler = await duzenler(db, tarihEkle(aralik.baslangic, -1));
-  const gunDuzenleri = new Map(Array.from({ length: gunSayisi + 1 }, (_, i) => tarihEkle(aralik.baslangic, i - 1)).map((g) => [g, gununDuzeni(donemler, g)]));
+  // Yıllık takvimde gün tarihi her hesapta yeniden kurulmaz: ilk eleman önceki gündür.
+  const gunTarihleri = Array.from({ length: gunSayisi + 1 }, (_, i) => tarihEkle(aralik.baslangic, i - 1));
+  const gunTarihi = (i: number): string => gunTarihleri[i + 1]!;
+  const gunDuzenleri = new Map(gunTarihleri.map((g) => [g, gununDuzeni(donemler, g)]));
   const sonDuzen = gununDuzeni(donemler, aralik.bitis);
   const aralikDuzenleri = [...new Set(gunDuzenleri.values())];
   const gunler = new Map((await gunleriOku(db, tarihEkle(aralik.baslangic, -1), aralik.bitis)).map((g) => [g.tarih, g]));
@@ -692,10 +695,16 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
     const izinli = (tarih: string) => izinOranlari.get(tarih) === 1;
     const ayrildi = (tarih: string) => ayrildiMi(sonGun, tarih);
     const calismaz = (tarih: string) => izinli(tarih) || ayrildi(tarih);
+    const gunVardiyalari = new Map<string, DuzenVardiyasi[]>();
     const gununVardiyalariniVer = (tarih: string) => {
-      const d = gunDuzenleri.get(tarih)!;
-      const { hafta, vardiyaId } = haftalar.get(d)!;
-      return calismaz(tarih) ? [] : gununVardiyalari(tarih, bag.isMerkeziId, hafta, d.vardiyalar, kapali, vardiyaId);
+      let l = gunVardiyalari.get(tarih);
+      if (l === undefined) {
+        const d = gunDuzenleri.get(tarih)!;
+        const { hafta, vardiyaId } = haftalar.get(d)!;
+        l = calismaz(tarih) ? [] : gununVardiyalari(tarih, bag.isMerkeziId, hafta, d.vardiyalar, kapali, vardiyaId);
+        gunVardiyalari.set(tarih, l);
+      }
+      return l;
     };
     const gununMesaileriniVer = (tarih: string) => (calismaz(tarih) ? [] : uyanMesailer.filter((f) => f.tarih === tarih).map(fazlaMesaiVardiyasi));
     const hepsiniVer = (tarih: string) => [...gununVardiyalariniVer(tarih), ...gununMesaileriniVer(tarih)];
@@ -705,7 +714,7 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
       izinliKisim(gununCalismaAraliklari(gunFarki(aralik.baslangic, tarih) - 1, gununVardiyalariniVer(tarih), planliDuruslar), oran));
     // Duruşlar yalnız çıkarılır: bir kez birleştirilmiş liste her gün yeniden sıralanmaz, çıkan dakikalar aynıdır.
     const durusDakikalari = birlestir([...planliDuruslar, ...kisiIzinleri]);
-    const dakikalar = araliklardanCikar(takvimAraliklari(aralik.baslangic, gunSayisi, hepsiniVer), durusDakikalari);
+    const dakikalar = araliklardanCikar(takvimAraliklari(aralik.baslangic, gunSayisi, hepsiniVer, gunTarihi), durusDakikalari);
     const gunluk = Array.from({ length: basladigiGunSayisi }, (_, i) => {
       const vardiyasi = hepsiniVer(tarihEkle(aralik.baslangic, i));
       return { araliklar: gununCalismaAraliklari(i, vardiyasi, durusDakikalari), molalar: gununMolaAraliklari(i, vardiyasi), son: gununSonDakikasi(i, vardiyasi) };
@@ -728,11 +737,13 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
         basladigiGunler,
         araliklar: dakikalar.map((_, i) => cevir(i)),
         gunler: Array.from({ length: gunSayisi }, (_, i) => {
-          const tarih = tarihEkle(aralik.baslangic, i);
+          const tarih = gunTarihi(i);
           const g = gunler.get(tarih);
           const vardiyasi = gununVardiyalariniVer(tarih);
-          const dakika = gunNetDakikasiEk(i, vardiyasi, gununMesaileriniVer(tarih), durusDakikalari);
-          const fazlaMesaiDakika = dakika - gunNetDakikasi(i, vardiyasi, durusDakikalari);
+          const mesaileri = gununMesaileriniVer(tarih);
+          const vardiyaDakikasi = gunNetDakikasi(i, vardiyasi, durusDakikalari);
+          const dakika = mesaileri.length === 0 ? vardiyaDakikasi : gunNetDakikasiEk(i, vardiyasi, mesaileri, durusDakikalari);
+          const fazlaMesaiDakika = dakika - vardiyaDakikasi;
           return {
             tarih, dakika, kapali: g ? { tur: g.tur, ad: g.ad } : null,
             ...(izinli(tarih) ? { izinli: true } : {}),
