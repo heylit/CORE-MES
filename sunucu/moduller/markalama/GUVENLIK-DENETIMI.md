@@ -26,7 +26,7 @@ Yerleşik roller (2730-1 a+c): Markalama Görevlisi sayfa, seri-ver ve tanim-yaz
 
 ## Yalnız ekranda kalan
 - Düğmelerin görünmesi işleme bağlıdır; durum düğmeleri MRK-04'ü yansıtır, karar sunucudadır.
-- 3B model Çizim Merkezi uçlarından okunur; o uçların yetkisi (`sayfa.cizimler`, `belge-merkezi.oku`, `malzemeler.yaz`) geçerlidir, ekran 403'te yazıyla uyarır.
+- 3B model modülün iki okuma ucundan gelir (`sayfa.markalama`, 5316): yalnız malzemeye bağlı, 3B biçimindeki, eskimemiş revizyon; taslağı yalnız çizimde görebilen görür. Tanımı olmayan malzemenin modeli `markalama.tanim-yaz` ister. Çizim Merkezi uçlarının yetkisi değişmez.
 
 ## Açık konular
 Rol satırı Markalama Görevlisi'nde (2730-1 a+c); `markalama.durum-yaz` hiçbir rolde değil, yalnız yöneticide. Kişi kimliği tabloda, ad yok; olayın kişisi denetim kaydı ve `kisi_id` ile.
