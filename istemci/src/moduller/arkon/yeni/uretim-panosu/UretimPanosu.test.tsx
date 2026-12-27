@@ -510,6 +510,17 @@ describe('Üretim tablosu (4714)', () => {
     await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
   }, 30000);
 
+  it('5363: "Toplu seç" seçim açıkken yerinde ve basılı kalır, yeniden basınca seçim biter', async () => {
+    const { b } = await ac(secimli(), HAZIRLIK);
+    const dugme = () => within(b).getByRole('button', { name: 'Toplu seç' });
+    expect(dugme().getAttribute('aria-pressed')).toBe('false');
+    await secimAc(b);
+    expect(dugme().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dugme());
+    await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+    expect(dugme().getAttribute('aria-pressed')).toBe('false');
+  }, 30000);
+
   it('5363: bütün maddeleri kapalı türde satırda "Gönder", gönderilmişte "Geri çek", hücrede işin yeri; gönderemeyende düğme yok', async () => {
     const c = ornekCevap();
     const kapali = { ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => ({ ...h, maddeler: [{ madde: 'yayin' as const, hal: 'gerekmez' as const }], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: h.isEmriId === 12 ? null : 'published' as const })) } };

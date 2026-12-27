@@ -7,7 +7,7 @@ import { bulunamadi } from '#cekirdek/hata.ts';
 import type { HazirlikOneriUygulaCevabi, HazirlikOneriUygulaGovdesi, OpSablonFarki, OpSablonFarkiGovdesi, OpSablonFarkiKaldirGovdesi, HazirlikSablonuOzelCevabi, HazirlikSablonuOzelYazGovdesi, HazirlikSablonuCevabi, HazirlikSablonuYazCevabi, HazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari, rolSecenekleri } from '../kisiler/disari.ts';
-import { ADIM_KAPALI_EMIR, EMIR_YOK, IS_EMRI_EMIRDE_YOK, LISTE_ADIM_BITTI } from './kurallar.ts';
+import { ADIM_KAPALI_EMIR, EMIR_YOK, IS_EMRI_EMIRDE_YOK, LISTE_ADIM_BITTI, terminaleGiderMi } from './kurallar.ts';
 import { durduranMaddeKodlari, hazirlikMaddeTanimlari } from './hazirlik-maddeleri.ts';
 import {
   ONERI_HEPSI_DOLU, ONERI_YOK, OP_FARKI_YOK, OZEL_DURDURAN, SABLON_DEGISIKLIK_YOK, SABLON_DURDURAN_GEREKCE, SABLON_DURDURAN_YETKI, SABLON_DEGISTI, SABLON_MADDE_KAPALI, SABLON_TIP_YOK, durduranKapatmaIhlali, gecerliKapaliMaddeler, grupIcindeMi, hazirlikOnerisi, hazirlikOnerisiAnahtarla, oneriSatirlari, sablonIhlali, sablonKanonik, turTipi,
@@ -124,7 +124,8 @@ export async function sablonGerekmezMaddeleri(db: Db, isEmriIdleri: readonly num
       farklar.filter((x) => x.is_emri_id === i.id),
       durduran,
     );
-    sonuc.set(i.id, m);
+    // 5374: terminale gitmeyen adımda (fason, dış kontrol) "Terminale gönderildi" hiçbir şablonda aranmaz.
+    sonuc.set(i.id, terminaleGiderMi(i) ? m : new Set([...m, 'yayin']));
   }
   return sonuc;
 }

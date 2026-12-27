@@ -157,6 +157,14 @@ describe('4711 hazırlık listesi', () => {
     cleanup();
     kur({ emirler: kapali('gonderildi') });
     expect((await satir(1)).querySelector('.tc-ih-eylem')?.textContent).toBe('Başlamaya hazır');
+    cleanup();
+    const kapaliAdim = (no: number, terminal: 'gonderildi' | 'gonderilmedi') => adim(10 + no, no * 10, 'CNC torna', [madde('yayin', 'gerekmez')], { terminal });
+    kur({ emirler: () => [emir(1, [kapaliAdim(1, 'gonderildi'), kapaliAdim(2, 'gonderilmedi'), kapaliAdim(3, 'gonderildi')])] });
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: 'ORN-UE-1' }));
+    const oteki = within(await screen.findByRole('dialog', { name: 'ORN-UE-1 OP 10 CNC torna' })).getByRole('region', { name: 'Emrin öteki adımları' });
+    expect([...oteki.querySelectorAll('small')].map((x) => x.textContent)).toEqual(['Gönderilmedi', 'Eksiği yok']);
+    cleanup();
+    kur({ emirler: kapali('gonderildi') });
     fireEvent.click(within(await satir(1)).getByRole('button', { name: 'ORN-UE-1' }));
     expect(await screen.findByRole('dialog', { name: 'ORN-UE-1 OP 10 CNC torna' })).toBeTruthy();
   });

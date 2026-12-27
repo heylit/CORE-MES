@@ -150,6 +150,7 @@ export function IsPanosu({ veri, suz, ilkKapsam = 'benim' }: IsPanosuOzellikleri
   const say = (k: Kapsam): number => hepsi.filter((s) => kapsamdaMi(s, k)).length;
   const kapsamda = hepsi.filter((s) => kapsamdaMi(s, kapsam));
   const isler = kapsamda.filter((s) => (yapilacak === null || yapilacakVarMi(s, yapilacak)) && (ara === null || aramayaUyar(s, ara)));
+  const gonderilmeyen = isler.filter((s) => s.sutun === 'gonderilmedi');
   const acik = veri.isler.find((s) => s.isEmriId === secili);
   const kart = (s: TakipIsi) => <IsKarti key={s.isEmriId} s={s} yap={yap} ac={() => seciliYaz(s.isEmriId)} />;
   const sonraki: Kapsam | null = kapsam === 'benim' ? (say('istasyon') > 0 ? 'istasyon' : say('hepsi') > 0 ? 'hepsi' : null) : kapsam === 'istasyon' && say('hepsi') > 0 ? 'hepsi' : null;
@@ -169,7 +170,14 @@ export function IsPanosu({ veri, suz, ilkKapsam = 'benim' }: IsPanosuOzellikleri
           {sonraki === null ? null : <Dugme onClick={() => kapsamYaz(sonraki)}>{sonraki === 'istasyon' ? 'İstasyonun işlerini göster' : 'Tüm işleri göster'}</Dugme>}
         </DurumKutusu>
       ) : isler.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu süzgeçte iş yok." /> : (
-        <div className="tc-it-pano">{SUTUNLAR.map((x) => <Sutun key={x} sutun={x} isler={isler.filter((s) => s.sutun === x)} kart={kart} />)}</div>
+        <div className="tc-it-pano">
+          {SUTUNLAR.filter((x) => x !== 'gonderilmedi').map((x) => (
+            <div key={x} className="tc-it-sutun">
+              <Sutun sutun={x} isler={isler.filter((s) => s.sutun === x)} kart={kart} />
+              {x === 'baslayabilir' && gonderilmeyen.length > 0 ? <Sutun sutun="gonderilmedi" isler={gonderilmeyen} kart={kart} /> : null}
+            </div>
+          ))}
+        </div>
       )}
       {acik === undefined ? null : (
         <Pencere acik kapat={() => seciliYaz(null)} baslik={`${acik.emirNo} · OP ${String(acik.opNo)}`} tur="yan">

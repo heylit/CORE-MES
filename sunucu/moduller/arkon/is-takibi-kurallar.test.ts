@@ -26,6 +26,9 @@ describe('iş panosu kuralları', () => {
     assert.equal(s(false, true, 0), 'malzeme');
     assert.equal(s(false, true, null), 'baslayabilir', 'bilinmeyen malzeme eksik sayılmaz');
     assert.equal(takipSutunu({ calisiyor: false, baslatilabilir: true, malzeme: null, kalan: 10 }), 'baslayabilir');
+    // Gönderilmemiş iş yalnız "Başlayabilir"in yerine geçer; çalışan, önceki adımı süren ve malzemesi olmayan iş yerinde kalır.
+    const g = (ek: Partial<Parameters<typeof takipSutunu>[0]>) => takipSutunu({ calisiyor: false, baslatilabilir: true, malzeme: null, kalan: 10, gonderilmedi: true, ...ek });
+    assert.deepEqual([g({}), g({ calisiyor: true }), g({ baslatilabilir: false }), g({ malzeme: { elde: 0 } })], ['gonderilmedi', 'simdi', 'onceki', 'malzeme']);
   });
 
   describe('düğmeler', () => {
@@ -39,6 +42,9 @@ describe('iş panosu kuralları', () => {
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'malzeme', malzeme: bos }), [], 'eksik ama açık isteği var: istenecek null, düğme yok');
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'baslayabilir', malzeme: { gelenSayisi: 0, istenecek } }), ['ac', 'iste']);
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'onceki', malzeme: { gelenSayisi: 0, istenecek } }), []);
+    });
+    test('gönderilmemiş iş açılmaz ama malzemesi önden istenir ve teslim alınır', () => {
+      assert.deepEqual(takipEylemleri({ ...taban, sutun: 'gonderilmedi', malzeme: { gelenSayisi: 1, istenecek } }), ['teslim-al', 'iste']);
     });
     test('önceki adımı süren işte istasyona gelmiş teslim alınır, malzeme istenmez', () => {
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'onceki', malzeme: { gelenSayisi: 1, istenecek } }), ['teslim-al']);
