@@ -875,8 +875,10 @@ async function kartOnayiBildir(db: Db, g: {
     await bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: g.kimlik, karar: { sonuc, kisiId: g.kisiId } });
   }
   if (g.gonderildi) {
-    // Onay beklerken düzenlenen kart yeni damga alıp gruptan ayrılır; görevi açık kaldığı için ortak e-postada yazılı kalır.
-    if (g.onceki === 'onayda' && no !== null) await onayEpostasiniDevret(db, g, { no, kimlik: g.kimlik, stokKodu: g.stokKodu, ad: g.ad });
+    // Onay beklerken düzenlenen kart yeni damga alıp gruptan ayrılır; ortak e-posta kalanlarla gider, görev yenilenir ki kartın kendi e-postası olsun.
+    if (g.onceki === 'onayda' && await onayEpostasiniDevret(db, g)) {
+      await bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: g.kimlik, karar: { sonuc: 'geri-cekildi', kisiId: g.kisiId } });
+    }
     await onayGoreviAc(db, g, { eposta });
   }
   // Geri çekme (ret damgasında `geri`) ret değildir; gönderen kendi kartını taslağa aldıysa `haric` onu düşürür.
@@ -914,14 +916,15 @@ async function onayGrubuAyrintisi(db: Db, kartlar: readonly OnayGrubuKarti[], go
 
 // S6 (5370): topluca gönderilen kartın görevi kapanınca grubun gitmemiş e-postası (ilk gönderim, üst kademe) hâlâ bekleyen kartlardan
 // birine geçer, kart listesi yeniden kurulur. Kilit: aynı grubun iki kartına aynı anda karar verilince e-posta kapanan karta geçip düşmesin.
-async function onayEpostasiniDevret(db: Db, g: { kimlik: string; gonderenKisiId: number | null; oncekiTalepAni: number | null }, ayrilan?: OnayGrubuKarti): Promise<void> {
-  if (g.gonderenKisiId === null || g.oncekiTalepAni === null) return;
+async function onayEpostasiniDevret(db: Db, g: { kimlik: string; gonderenKisiId: number | null; oncekiTalepAni: number | null }): Promise<boolean> {
+  if (g.gonderenKisiId === null || g.oncekiTalepAni === null) return false;
   await islemKilidiAl(db, 'malzeme-onay-grubu', g.gonderenKisiId);
   const kalan = (await s.onayGrubu(db, g.gonderenKisiId, g.oncekiTalepAni)).filter((k) => k.kimlik !== g.kimlik);
-  if (kalan[0] === undefined) return;
+  if (kalan[0] === undefined) return false;
   await epostaDevret(db, {
-    tur: 'malzemeler.kart-onay-bekliyor', grup: [g.kimlik, ...kalan.map((k) => k.kimlik)], yerine: kalan[0].kimlik, ayrinti: await onayGrubuAyrintisi(db, ayrilan === undefined ? kalan : [...kalan, ayrilan], g.gonderenKisiId),
+    tur: 'malzemeler.kart-onay-bekliyor', grup: [g.kimlik, ...kalan.map((k) => k.kimlik)], yerine: kalan[0].kimlik, ayrinti: await onayGrubuAyrintisi(db, kalan, g.gonderenKisiId),
   });
+  return true;
 }
 
 // 5370 (M6): taslaklar topluca onaya gider. Kart sunucudaki kaydından kurulur ve tek kartla aynı kaydetme yolundan, kendi kayıt noktasında

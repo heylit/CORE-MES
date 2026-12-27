@@ -196,7 +196,7 @@ describe('5370: taslakları topluca onaya gönderme (gerçek PostgreSQL)', () =>
     assert.deepEqual(await oku(), []);
   });
 
-  test('S6: grubun iki kartı aynı anda onaylanırsa e-posta kalan kartta durur; beklerken düzenlenen kart ötekilerin e-postasını düşürmez', async () => {
+  test('S6: grubun iki kartı aynı anda onaylanırsa e-posta kalan kartta durur; beklerken düzenlenen kart ne ötekilerin ne kendi e-postasını düşürür', async () => {
     await kuyruguBosalt();
     const l = await taslaklar(4) as [Kart, Kart, Kart, Kart];
     await gonder('depo', l);
@@ -208,8 +208,10 @@ describe('5370: taslakları topluca onaya gönderme (gerçek PostgreSQL)', () =>
     assert.deepEqual(await acik(), [[l[2].kimlik, [l[2].kod, l[3].kod]]]);
     const s = await satir(l[2].kimlik);
     await yaz('depo', { ...l[2], surum: s.surum }, 'onayda', { not: 'ORN düzeltme', rev: s.kayit['rev'] });
-    assert.deepEqual(await acik(), [[l[3].kimlik, [l[3].kod, l[2].kod]]]);
-    assert.equal((await onayla('kalite', l[2])).statusCode, 200);
-    assert.deepEqual((await acik()).map((x) => x[0]), [l[3].kimlik]);
+    // Düzenlenen kart kendi e-postasını alır; kalan karara bağlanınca onunki düşmez.
+    assert.deepEqual(await acik(), [[l[3].kimlik, [l[3].kod]], [l[2].kimlik, [l[2].kod]]]);
+    assert.equal((await onayla('kalite', l[3])).statusCode, 200);
+    assert.deepEqual(await acik(), [[l[2].kimlik, [l[2].kod]]]);
+    assert.equal((await gorevler('kalite', l)).length, 1);
   });
 });
