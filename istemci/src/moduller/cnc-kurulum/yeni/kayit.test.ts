@@ -78,6 +78,15 @@ describe('KayitYazici', () => {
     expect(salt.y.deger(ANAHTAR)).toBe('{}');
   });
 
+  it('yalnız takım değiştirebilen kişide yalnız durum işleyiciye gider', async () => {
+    const { y, istekler } = kur({ yalnizDurum: true, durumAnahtari: ANAHTAR });
+    y.eylem();
+    y.degistir(`${ONEK}.secim`, '{}');
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(istekler.map((i) => (i.veri as { anahtar: string }).anahtar)).toEqual([ANAHTAR]);
+  });
+
   it('409 ve 403 yazmayı durdurur ve bir kez uyarır', async () => {
     for (const [durum, ileti] of [[409, CATISMA_ILETISI], [403, YETKI_ILETISI]] as const) {
       const isle = vi.fn(async () => { throw new ApiHatasi(durum, { kod: durum === 409 ? 'CAKISMA' : 'YETKI_YOK', mesaj: 'x' }); });
