@@ -304,6 +304,7 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     for (const k of ['MLZ:901', 'T2', 'CMD:KAYDET']) await okut(pencere, k);
     expect(await sonucKarti(pencere)).toMatch(/^Yolda.*Teslim edildi: Torna 2 · /);
     expect(istekler.filter((i) => i.yol === '/stok/sepet/gonder')).toHaveLength(1);
+    expect(istekler.filter((i) => i.yol.endsWith('kod-coz?kod=T2'))).toHaveLength(1);
   });
 
   it('4873: sepete ekleme reddedilirse sıradaki yer kalem sepetteymiş gibi bırakma açmaz', async () => {
