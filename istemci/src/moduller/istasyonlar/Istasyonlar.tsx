@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ISTASYON_KISI_SECEN_ISLEMLER, type Islem } from '#paylasilan/islemler.ts';
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigationType, useParams } from 'react-router-dom';
 import { DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
 import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import { IKINCI_MENU_TANIMLARI, menuMaddeleri, type MenuMaddesi } from '../../ortak/rota/ikinci-menu.ts';
@@ -76,17 +76,22 @@ export function Istasyonlar() {
   // Operasyon tipleri ve sorumluluk kendi verisini okur; tesis verisi orada istenmez.
   const v = useTesisVerisi(kisiSecer, adresteki !== 'operasyon-tipleri' && adresteki !== 'sorumluluk');
   const y = useTesisYaz();
-  const { search } = useLocation();
+  const { search, key } = useLocation();
+  const gezinme = useNavigationType();
   const sorgu = new URLSearchParams(search);
-  // Adresteki istasyona bir kez gidilir: sonradan pasife alınan istasyon, kişi bakarken süzgeci değiştirmez.
-  const gelis = `${adresteki ?? ''}|${sorgu.get('istasyon') ?? ''}`;
+  // Bağlantıyla geliş geçmişe kayıt ekler, sayfanın kendi süzgeci ve araması yerinde yazar. Her gelişte tablo baştan kurulur: önceki arama ya da
+  // sütun süzgeci gelinen kaydı gizlemesin, aynı bağlantıya ikinci basış da kaydı göstersin.
+  const [varis, varisYaz] = useState(key);
+  if (gezinme !== 'REPLACE' && varis !== key) varisYaz(key);
+  // Adresteki istasyona ya da makineye bir kez gidilir: sonradan pasife alınan kayıt, kişi bakarken süzgeci değiştirmez.
+  const gelis = `${varis}|${adresteki ?? ''}|${sorgu.get('istasyon') ?? ''}|${sorgu.get('makine') ?? ''}`;
   const [bakilan, bakilanYaz] = useState<string | null>(null);
 
   if (!oturum.data) return null;
   const tasinan = adresteki === undefined ? undefined : TASINAN[adresteki];
   if (tasinan !== undefined) return <Navigate to={`/istasyonlar/${tasinan}`} replace />;
-  const beklenen = bakilan === gelis ? null : tesisAdresi(adresteki, sorgu, v.istasyonlar);
-  if (beklenen !== null && (!sorgu.has('istasyon') || !v.yukleniyor)) return <Navigate to={beklenen} replace />;
+  const beklenen = bakilan === gelis ? null : tesisAdresi(adresteki, sorgu, v);
+  if (beklenen !== null && (!(sorgu.has('istasyon') || sorgu.has('makine')) || !v.yukleniyor)) return <Navigate to={beklenen} replace />;
   if (bakilan !== gelis && !v.yukleniyor) bakilanYaz(gelis);
   // Kök adres Tesis tablosudur; aynı bölüm ikinci adresle (/istasyonlar/genel) açılmaz.
   const bolum = adresteki ?? 'genel';
@@ -99,7 +104,7 @@ export function Istasyonlar() {
     <Kart>
       <div className="tc-ist-sayfa" role="region" aria-label={tanim.baslik}>
         {bolum === 'genel' && (tesisHazir(v)
-          ? <TesisTablosu v={v} y={y} sablonYazabilir={yaz.tanim} islemler={islemler}
+          ? <TesisTablosu key={varis} v={v} y={y} sablonYazabilir={yaz.tanim} islemler={islemler}
               yetki={{ istasyon: yaz.istasyon, merkez: yaz.merkez, makine: yaz.makine, makineDurumu: yaz.makine || var_('istasyonlar.makine-durumu') }} />
           : bekleyen)}
         {bolum === 'personel' && (kisilerHazir(v)

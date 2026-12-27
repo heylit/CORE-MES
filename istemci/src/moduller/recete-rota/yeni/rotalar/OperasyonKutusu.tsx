@@ -2,10 +2,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { Menu, Simge, useAcilirKonum } from '../../../../ortak/arayuz/index.ts';
 import { IstasyonlardaDuzenle } from '../kaynaklar/parcalar.tsx';
-import { SURUKLE_TURU, surukleOp } from './AkisSemasi.tsx';
+import { SURUKLE_TURU, surukleOp } from './surukle.ts';
 import { hizliHata, hizliOzet } from './hizliYazi.ts';
 import { adimAdi, adimDali, hizliAdim, hizliCozumle, hizliOneriler, serbestDal, sirali, yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
-import type { RotaEkrani } from './ortak.tsx';
+import { tercihOku, tercihYaz, type RotaEkrani } from './ortak.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 
 export interface EkleYeri { urunId: string; sonraId: string | null; dal?: string; katilir?: string }
@@ -30,6 +30,8 @@ export function OperasyonKutusu({ r, yer, baskaParca, odakIste, odaklandi, ekle 
   const [metin, setMetin] = useState('');
   const [etkin, setEtkin] = useState(-1);
   const [grup, setGrup] = useState<string | null>(null);
+  // Liste operasyon grubuna ya da iş merkezine göre dizilir (1110 a); istasyonu olmayan operasyon "İstasyonsuz" grubundadır.
+  const [merkeze, setMerkeze] = useState(() => tercihOku('palet-gruplama', 'grup') === 'merkez');
   const [acik, setAcik] = useState(false);
   const girdi = useRef<HTMLInputElement>(null);
   // Eklemeden sonra odak kutuya döner ama liste kapalı kalır; yazınca ya da dokununca açılır.
@@ -39,9 +41,13 @@ export function OperasyonKutusu({ r, yer, baskaParca, odakIste, odaklandi, ekle 
   const aktifler = [...r.duzen.h.op.values()].filter((o) => o.aktif);
   const c = hizliCozumle(metin);
   const araniyor = c.aranan !== '';
-  const gruplar = [...new Map(aktifler.map((o) => [o.group, o.groupName || o.group || 'Grupsuz']))].sort((a, b) => a[1].localeCompare(b[1], 'tr'));
+  const merkezi = (o: Operasyon) => r.duzen.h.isMerkezi.get(r.duzen.h.istasyon.get(o.stationId ?? '')?.wcId ?? '');
+  const grupAnahtari = (o: Operasyon) => (merkeze ? merkezi(o)?.id ?? '' : o.group);
+  const grupAdi = (o: Operasyon) => { const w = merkezi(o); return merkeze ? (w ? `${w.code} ${w.name}` : 'İstasyonsuz') : o.groupName || o.group || 'Grupsuz'; };
+  const gruplar = [...new Map(aktifler.map((o) => [grupAnahtari(o), grupAdi(o)]))]
+    .sort((a, b) => (merkeze ? Number(a[0] === '') - Number(b[0] === '') : 0) || a[1].localeCompare(b[1], 'tr'));
   const satirlar = araniyor ? hizliOneriler(aktifler, c.aranan, aktifler.length)
-    : gruplar.filter(([g]) => grup === null || g === grup).flatMap(([g]) => aktifler.filter((o) => o.group === g));
+    : gruplar.filter(([g]) => grup === null || g === grup).flatMap(([g]) => aktifler.filter((o) => grupAnahtari(o) === g));
   const secili = satirlar[etkin];
   const hata = hizliHata(metin, c, satirlar.length);
   const parca = baskaParca ?? (r.secim?.tur === 'adimEkle' && liste.length === 0 ? r.duzen.h.malzeme.get(yer.urunId)?.code : undefined);
@@ -124,8 +130,15 @@ export function OperasyonKutusu({ r, yer, baskaParca, odakIste, odaklandi, ekle 
             {hata ?? <><b>{yerAdi}</b>{araniyor && secili ? `: ${hizliOzet(secili, c)}` : ' eklenir. Süreyi de yazabilirsin: FRZ 30 5, dışarıda: ISI fason 5'}</>}
           </p>
           {yer.katilir !== undefined && <p className="tc-rr1-ipucu">Bu parça stoğa girecek ya da başka üründe de kullanılacaksa yarı mamul olarak açın.</p>}
+          {!araniyor && aktifler.length > 0 && (
+            <span className="tc-rr1-seg" role="group" aria-label="Gruplama">
+              {([[false, 'Operasyon grubu'], [true, 'İş merkezi']] as const).map(([x, ad]) => (
+                <button key={ad} type="button" aria-pressed={merkeze === x} onClick={() => { setMerkeze(x); tercihYaz('palet-gruplama', x ? 'merkez' : 'grup'); setGrup(null); setEtkin(-1); girdi.current?.focus(); }}>{ad}</button>
+              ))}
+            </span>
+          )}
           {!araniyor && gruplar.length > 1 && (
-            <div className="tc-rr1-opl-gruplar" role="group" aria-label="Operasyon grubu">
+            <div className="tc-rr1-opl-gruplar" role="group" aria-label={merkeze ? 'İş merkezi' : 'Operasyon grubu'}>
               {gruplar.map(([g, ad]) => (
                 <button key={g} type="button" aria-pressed={grup === g} onClick={() => { setGrup(grup === g ? null : g); setEtkin(-1); girdi.current?.focus(); }}>{ad}</button>
               ))}

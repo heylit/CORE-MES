@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SARTNAME_METNI_EN_COK } from './belge-eposta-sabitleri.ts';
 import { siparisDegerlendirmesiSemasi, type SiparisDegerlendirmesi, type SiparisDegerlendirYazimi } from './satin-alma-siparis-degerlendirmesi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
-import { kayitIziSemasi } from '../kayit-izi.ts';
+import { kayitIziSemasi, kayitOnaylariSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -753,6 +753,8 @@ export const talepSemasi = z.object({
   talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
   // 4420 E2: hesaplanan statü (TALEP_STATULERI). Yalnız çıkışta.
   statu: z.enum(TALEP_STATULERI).optional(),
+  // Siparişler listesinin "Onaylayan" sütunu: teklif başına yürürlükteki onaylar, yeniden eskiye; tutar, not ve gerekçe taşımaz. Yalnız çıkışta.
+  siparisOnaylari: z.array(z.object({ teklifId: uuid, onaylar: kayitOnaylariSemasi })).optional(),
   // 3571: talebin çizim sayısı (ilk tabloda talep numarasının yanında ataç).
   cizimSayisi: z.number().int().nonnegative().optional(),
   // 4414: ilk teklif isteğinde verilen RFQ numarası (ayar satin-alma.rfq-no); yalnız çıkışta, teklif istenmemiş ya da eski talepte null.
@@ -1321,6 +1323,8 @@ export const talebimSemasi = z.object({
   olusturma: z.string(),
   // 5047: talebi açan ve son düzenleyen (Talepler'in sütunu); talep eden başka kişi olabilir.
   iz: kayitIziSemasi.optional(),
+  // Talebin yürürlükteki onayı; talebi listede gören herkese gider, not taşımaz.
+  onaylar: kayitOnaylariSemasi.optional(),
   uretimEmriNo: z.string().nullable(),
   // 4507 (madde 1): talebin projesi; emirli talepte emrin projesi. Projesizse null; eski sunucu göndermez.
   proje: projeSecenegiSemasi.nullable().optional(),

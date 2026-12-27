@@ -425,6 +425,24 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.deepEqual(await izi(), ['Deneme satinalma', 'Deneme Yönetici']);
   });
 
+  test('5047 onaylayan: kararın ve onaylanan sipariş değişikliğinin onayları yeniden eskiye; bekleyen, reddedilen ve onaysız değişiklik sayılmaz', async () => {
+    const { t, k1, k2, a } = await siparisli();
+    const onaylar = (x: Talep) => x.siparisOnaylari!.find((y) => y.teklifId === a)!.onaylar.map((o) => o.ad);
+    assert.deepEqual(onaylar(t), ['Deneme mudur']);
+    const ucuz = tamam<Talep>(await degistir(c.sa, t, a, (x) => (x.kalemId === k2 ? { ...x, birimFiyat: '4' } : x)));
+    assert.deepEqual(onaylar(ucuz), ['Deneme mudur'], 'onaysız değişiklik');
+    const artan = tamam<Talep>(await degistir(c.sa, ucuz, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '15' } : x)));
+    assert.deepEqual(onaylar(artan), ['Deneme mudur'], 'bekleyen değişiklik');
+    const ret = tamam<Talep>(await karar(c.yonetici, artan, 'ret', 'ORN gizli not'));
+    assert.deepEqual(onaylar(ret), ['Deneme mudur'], 'reddedilen değişiklik');
+    const son = tamam<Talep>(await karar(c.yonetici, tamam<Talep>(await degistir(c.sa, ret, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '15' } : x))), 'onay', 'ORN gizli not'));
+    assert.deepEqual(onaylar(son), ['Deneme Yönetici', 'Deneme mudur']);
+    const fiyatsiz = await oku(t.id, c.plan);
+    assert.deepEqual(onaylar(fiyatsiz), ['Deneme Yönetici', 'Deneme mudur'], 'fiyat görmeyen de adı görür');
+    const [ilk] = fiyatsiz.siparisOnaylari!.find((y) => y.teklifId === a)!.onaylar;
+    assert.deepEqual({ ...ilk, zaman: null }, { ad: 'Deneme Yönetici', zaman: null, vekaleten: null, ne: null }, 'tutar, not ve gerekçe gelmez');
+  });
+
   test('5047: teklifi giren ve son değiştiren; ilk kayıtta hesaplanan toplam düzenleme sayılmaz, dokunulmayan teklif değişmez', async () => {
     const { t, a, b } = await onayli();
     const izi = async (teklifId: string) => {

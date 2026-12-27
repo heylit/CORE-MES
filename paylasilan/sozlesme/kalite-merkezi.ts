@@ -47,19 +47,22 @@ const beklenen = { surum: kayitSurumu.nullable() };
 export const kmYazGovdesi = z.object({ govde, ...beklenen });
 export const kmSilGovdesi = z.object(beklenen);
 // Onay ucu: NCR kapanışı karantinadaki partiyi serbest bırakıyorsa ve partinin önceki konumu bilinmiyorsa hedef konum burada gelir.
-// 320 a: kapanan NCR'nin parti başına serbest bıraktığı miktar; verilmeyen parti bütünüyle bırakılır, kalan red ve yerinde kalır.
+// 320 a: kapanan NCR'nin parti başına serbest bıraktığı miktar; kalan red ve yerinde kalır. 5380: bırakılacak her partinin miktarı bildirilir.
 const serbestMiktar = z.object({
   partiId: z.number().int().positive(),
   miktar: z.string().trim().regex(/^\d{1,11}(\.\d{1,3})?$/, 'Miktar en çok üç ondalıklı bir sayı olmalı (örnek: 12.5).'),
 });
 export const kmOnaylaGovdesi = kmYazGovdesi.extend({
   karantinaHedefKonumId: z.number().int().positive().nullish(),
-  serbestMiktarlar: z.array(serbestMiktar).max(50).refine((l) => new Set(l.map((m) => m.partiId)).size === l.length, 'Her parti bir kez verilir.').optional(),
+  serbestMiktarlar: z.array(serbestMiktar).max(500).refine((l) => new Set(l.map((m) => m.partiId)).size === l.length, 'Her parti bir kez verilir.').optional(),
 });
 // Kapanışta serbest bırakılabilecek partiler ve red miktarları (kullanılabilir: yoldaki teslime ayrılan düşülmüş). 4997: redin sayımda bulunan bölümü.
-export const kmKarantinaPartileriCevabi = z.object({
-  partiler: z.array(z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable() })),
-});
+const karantinaPartisi = z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable() });
+export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantinaPartisi) });
+// 5380: bırakılacak bir partinin miktarı bildirilmediyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi miktarları yazınca
+// aynı istek `serbestMiktarlar` ile yinelenir.
+export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi).min(1) });
+export type KmKarantinaSorusu = z.output<typeof kmKarantinaSorusu>;
 export type KmKarantinaPartileriCevabi = z.output<typeof kmKarantinaPartileriCevabi>;
 // Serbest bırakılacak konum seçimi: karantina, hurda, fason ve yolda dışındaki aktif konumlar.
 export const kmKarantinaKonumlariCevabi = z.object({ konumlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() })) });

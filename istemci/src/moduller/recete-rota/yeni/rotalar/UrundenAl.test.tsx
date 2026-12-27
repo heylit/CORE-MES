@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { kapaliyiCikar, urundenAdimlar, type AcikKaynaklar } from './sablonSecimi.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+import { tabloAc } from './test-tablo.ts';
 import { haritalarKur } from './useRotaDuzeni.ts';
 
 // 4878: başka ürünün rotasından adım alma. Veriler uydurmadır.
@@ -196,8 +197,7 @@ describe('4878 başka üründen adım alma', () => {
   it('reddedilen: yalnız okuyanda ne menüde ne tabloda vardır', async () => {
     kur([adimOrnegi()], OKUYAN);
     const b = await bolgeAc();
-    fireEvent.click(await within(b).findByRole('button', { name: /Akış tablosu/ }));
-    await within(b).findByRole('region', { name: 'MM-0001 rotası' });
+    await tabloAc(b);
     expect(within(b).queryByRole('button', { name: 'Şablon ya da üründen ekle' })).toBeNull();
     fireEvent.click(within(b).getByRole('button', { name: 'Rota işlemleri' }));
     expect(screen.queryByRole('menuitem', { name: 'Şablon ya da üründen ekle' })).toBeNull();

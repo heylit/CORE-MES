@@ -2547,6 +2547,32 @@ export function adetOnculleri<T extends { id?: number; sira: number }>(
   return onceki === undefined ? [] : [onceki];
 }
 
+// Adımın öncülleri, onların öncülleri ve baştan beri hepsi (kendisi hariç).
+export function butunOnculler(adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null }[], adim: { sira: number; onculler?: readonly { id: number }[] | null }): Set<number> {
+  const sonuc = new Set<number>();
+  const kuyruk = adetOnculleri(adimlar, adim);
+  for (let a = kuyruk.pop(); a !== undefined; a = kuyruk.pop()) {
+    if (sonuc.has(a.id)) continue;
+    sonuc.add(a.id);
+    kuyruk.push(...adetOnculleri(adimlar, a));
+  }
+  return sonuc;
+}
+
+// 5381: hatalı parçanın kolunu bekleyerek yarım kalan fason. Kol fasondan önce ayrılmış ve fason başladığında kapanmamışsa fasonun dönen
+// parçası sonraki adıma girer. Kolun bugünkü hâline bakılmaz: katılması, hurda olması ya da başka adıma alınması girmiş adedi geri çekmez.
+export function kolBekleyenFason(
+  adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null }[],
+  fason: { sira: number; baslama: string | null; onculler?: readonly { id: number }[] | null }, kollar: readonly { isEmriId: number; kapandi: string | null }[],
+): boolean {
+  if (fason.baslama === null) return false;
+  const basladi = Date.parse(fason.baslama);
+  const beklenen = kollar.filter((k) => k.kapandi === null || Date.parse(k.kapandi) > basladi);
+  if (beklenen.length === 0) return false;
+  const onceki = butunOnculler(adimlar, fason);
+  return beklenen.some((k) => onceki.has(k.isEmriId));
+}
+
 // 4669: kısmi fasonda kolun ana emre katıldığı adım: bu adımdan çıkan bütün yolların geçtiği ilk adım. Düz rotada sıradaki adımdır.
 // Dallı rotada sıradaki adım başka dalın olabilir (o dala kol hiç girmez) ya da adım çatallanır (kol iki dalı da taşır, dallar
 // birleşince katılır); yoksa birleşen adım öncüllerinden birini eksik görür (Risk D1 notu). Sıra topolojiktir: adayı geçen bir bağ
@@ -3442,13 +3468,18 @@ export interface AdimStatuGirdisi {
   beklemeBitisi?: number | null;
   // 4694: hatalı parçanın kararı bekleyen kalite adımı; terminalden başlamaz, hazırlığı yoktur, Kalite Merkezi'nin kararıyla kapanır.
   kaliteKarari?: boolean;
+  // 5374: iş terminale gidiyor ama gönderilmemiş; terminal başlatmaz. Hazırlık maddesi kapalıyken de bilinir.
+  gonderilmedi?: boolean;
 }
+export const TERMINALE_GONDERILMEDI = 'Terminale gönderilmedi';
 export const KALITE_KARARI_BEKLENIYOR = 'Kalite kararı bekleniyor (Kalite Merkezi)';
 const tedarikNedeni = (t: AdimTedariki): string => t.asama === 'talep'
   ? `${t.fason ? 'Fason talebi' : 'Talep'} ${t.talepNo} siparişe dönmedi`
   : `Sipariş ${t.siparisNo ?? t.talepNo} bekleniyor${t.termin === null ? '' : ` (termin ${t.termin})`}`;
 const EKSIK_STATUSU: readonly [HazirlikMaddesi, AdimStatusu][] = [['cnc', 'program'], ['cizim', 'cizim'], ['yayin', 'yayin'], ['makine', 'makine'], ['malzeme', 'malzeme']];
-export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; nedenler: string[] } {
+// elleTemeli: elle statünün bağlandığı sistem statüsü; yazılmamışsa statünün kendisi.
+export interface SistemStatusu { statu: AdimStatusu; nedenler: string[]; elleTemeli?: AdimStatusu }
+export function adimSistemStatusu(g: AdimStatuGirdisi): SistemStatusu {
   const eksikler = HAZIRLIK_MADDELERI.filter((m) => g.hal.get(m) === 'eksik');
   const nedenler = eksikler.map((m) => `${HAZIRLIK_ADI[m]} eksik`);
   if (g.durum === 'tamam') return { statu: 'bitti', nedenler: [] };
@@ -3476,6 +3507,8 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   if (g.oncekiBekleniyor) return { statu: 'onceki', nedenler };
   // 4372: bekleme bitmeden başlatma kural geçişiyle sorulur; satır yeşil "Başlayabilir" görünmez, bitiş nedende yazılır.
   if (g.beklemeBitisi != null) return { statu: 'bekleme', nedenler: [...nedenler, `Bekleme sürüyor (bitiş ${tesisSaati(g.beklemeBitisi)})`] };
+  // Gönderme ve geri çekme elle yazılan statüyü düşürmez: ikisi de aynı temele bağlıdır.
+  if (g.gonderilmedi === true) return { statu: 'yayin', nedenler: [...nedenler, TERMINALE_GONDERILMEDI], elleTemeli: 'baslayabilir' };
   return { statu: 'baslayabilir', nedenler };
 }
 

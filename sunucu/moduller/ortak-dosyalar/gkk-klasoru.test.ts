@@ -101,7 +101,7 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await giris('yonetici');
     await kisi('kaliteci', 'kalite');
-    await kisi('operator', 'operator');
+    await kisi('vardiya', 'vardiya_sorumlusu');
     await kisi('planlama', 'planlama_proje');
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('GKK-KLS-', 0) ON CONFLICT (onek) DO NOTHING");
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-KLS', 'karantina' FROM stok_depo WHERE kod = 'ANA' AND NOT EXISTS (SELECT 1 FROM stok_konum WHERE kod = 'KRN-KLS')");
@@ -174,7 +174,7 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
     assert.deepEqual(await dosyalar(ay?.id ?? 0), [{ ad: `${no}.pdf`, surum: 1 }]);
   });
 
-  test('görünürlük: kalite yönetir, planlama görür; operatör klasörü görmez, doğrudan adres 404', async () => {
+  test('görünürlük: kalite yönetir, planlama görür; satırı olmayan rol klasörü görmez, doğrudan adres 404', async () => {
     const ay = await o().sahip.tek<{ id: number }>("SELECT id FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'kalite-gkk-ay' ORDER BY kaynak_id LIMIT 1");
     const yol = `/ortak-dosyalar/klasorler/${String(ay?.id ?? 0)}/dosyalar`;
     for (const [kisiAdi, duzey] of [['kaliteci', 'yonetir'], ['planlama', 'gorur'], ['yonetici', 'yonetir']] as const) {
@@ -182,8 +182,8 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
       assert.equal(c.statusCode, 200, c.body);
       assert.equal(c.json<DosyalarCevabi>().klasor.duzey, duzey);
     }
-    assert.equal((await istek('operator', 'GET', yol)).statusCode, 404);
-    const liste = await istek('operator', 'GET', '/ortak-dosyalar/klasorler');
+    assert.equal((await istek('vardiya', 'GET', yol)).statusCode, 404);
+    const liste = await istek('vardiya', 'GET', '/ortak-dosyalar/klasorler');
     assert.ok(!(liste.json<KlasorlerCevabi>().klasorler).some((x) => x.kaynak?.tur === 'kalite-gkk-kok' || x.kaynak?.tur === 'kalite-gkk-ay'));
   });
 });

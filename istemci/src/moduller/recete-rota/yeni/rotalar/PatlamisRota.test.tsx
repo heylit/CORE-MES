@@ -144,6 +144,22 @@ describe('5358 patlamış rota tablonun emir takımıdır', () => {
 });
 
 describe('5358 emir takımından çıkış', () => {
+  it('emir takımına geçince açık düzenleme alanı kapanır, Giriş takımına dönünce kendiliğinden açılmaz', async () => {
+    sunucuKur(YAZAN, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Tablo' }));
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Rota işlemleri' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ürün kartı ve rota özeti' }));
+    const panel = () => within(bolge).queryByRole('complementary', { name: 'Düzenleme paneli' });
+    expect(panel()).not.toBeNull();
+    fireEvent.click(within(await takim(bolge)).getByRole('button', { name: 'Patlamış (emir)' }));
+    await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    fireEvent.click(within(await takim(bolge)).getByRole('button', { name: 'Giriş' }));
+    await within(bolge).findByRole('grid', { name: 'Rota tablosu' });
+    expect(panel()).toBeNull();
+  });
+
   it('hesap beklerken ve hata verince takım seçimi durur, yazılan tabloya dönülebilir', async () => {
     let bitir: (c: Response) => void = () => undefined;
     sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => new Promise<Response>((coz) => { bitir = coz; }) as unknown as Response } });

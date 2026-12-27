@@ -4,21 +4,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { Firma, FirmaAyrintiCevabi, FirmaListesiCevabi, FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import type { Firma, FirmaAyrintiCevabi, FirmaKaydi, FirmaKayitlariCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { firmaParcalariniKur, type FirmaSekmesi, type FirmaSutunKumesi } from './firma-yuvasi.ts';
 import { rotalar } from './rotalar.tsx';
 
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.musteri-tedarikci', 'musteri-tedarikci.oku'] };
 
-const satir = (id: number, ad: string, tur: FirmaSatiri['tur']): FirmaSatiri => ({
-  id, kod: null, ad, tur, fason: false, vergiNo: null, il: null, aktif: true, logoCariKodu: null, logoKayitNo: null, adresSayisi: 0, koordinatli: false,
+const satir = (id: number, ad: string, tur: FirmaKaydi['tur']): FirmaKaydi => ({
+  id, kod: null, ad, tur, fason: false, vergiNo: null, il: null, aktif: true, logoCariKodu: null, logoKayitNo: null,
+  telefon: null, ePosta: null, musteriSinifi: null, eskiKodlar: [], kategoriler: [], sektorler: [],
 });
 const MUSTERI = satir(10, 'Ornek Musteri', 'musteri');
 const TEDARIKCI = satir(11, 'Ornek Tedarikci', 'tedarikci');
-const LISTE = { satirlar: [MUSTERI, TEDARIKCI], toplam: 2, sayfa: 1, sayfaBoyu: 50 } satisfies FirmaListesiCevabi;
+const LISTE = { firmalar: [MUSTERI, TEDARIKCI], toplam: 2 } satisfies FirmaKayitlariCevabi;
 
-const firma = (s: FirmaSatiri): Firma => ({
+const firma = (s: FirmaKaydi): Firma => ({
   id: s.id, kod: null, ad: s.ad, tur: s.tur, fason: false, ulkeKodu: 'TR', vergiNo: null, vergiDairesi: null, paraBirimi: 'TRY', vadeGunu: null,
   adres: null, ilce: null, il: null, postaKodu: null, enlem: null, boylam: null, telefon: null, ePosta: null, aktif: true, logoCariKodu: null,
   logoKayitNo: null, logoGonderimDurumu: null, musteriSinifi: null, olusturma: '2026-01-01T09:00:00+03:00', guncelleme: null, surum: 1,
@@ -30,7 +31,7 @@ function sunucuKur(kullanici: Kullanici) {
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol.startsWith('/musteri-tedarikci/firmalar?')) return json(200, LISTE);
+    if (yol === '/musteri-tedarikci/firma-listesi') return json(200, LISTE);
     const ayrinti = /^\/musteri-tedarikci\/firmalar\/(\d+)$/.exec(yol);
     if (ayrinti) return json(200, AYRINTI[Number(ayrinti[1])]);
     if (yol === '/musteri-tedarikci/siniflandirma-secenekleri') return json(200, { kategoriler: [], sektorler: [] });
@@ -72,7 +73,7 @@ describe('Firma kartı yuvası (4524 D0)', () => {
     ac('/musteri-tedarikci/tedarikciler');
     fireEvent.click(await screen.findByText('Ornek Tedarikci'));
     const sekmeler = await screen.findByRole('tablist', { name: 'Firma bölümleri' });
-    expect(within(sekmeler).getAllByRole('tab').map((s) => s.textContent)).toEqual(['Kart', 'Değerlendirme', 'Satın alma', 'Onay ve değerlendirme']);
+    expect(within(sekmeler).getAllByRole('tab').map((s) => s.textContent)).toEqual(['Genel', 'Değerlendirme', 'Satın alma', 'Onay ve değerlendirme']);
     fireEvent.click(within(sekmeler).getByRole('tab', { name: /Onay ve değerlendirme/ }));
     expect(await screen.findByText('Onay ve değerlendirme içeriği 11')).toBeTruthy();
   });
@@ -104,19 +105,34 @@ describe('Firma kartı yuvası (4524 D0)', () => {
     ac('/musteri-tedarikci/tedarikciler');
     fireEvent.click(await screen.findByText('Ornek Tedarikci'));
     const sekmeler = await screen.findByRole('tablist', { name: 'Firma bölümleri' });
-    expect(within(sekmeler).getAllByRole('tab').map((s) => s.textContent)).toEqual(['Kart', 'Değerlendirme', 'İkinci']);
+    expect(within(sekmeler).getAllByRole('tab').map((s) => s.textContent)).toEqual(['Genel', 'Değerlendirme', 'İkinci']);
   });
 
-  it('kurulan sütun Tedarikçiler listesinde çizilir, Müşteriler listesinde çizilmez; müşteri satırı veriyi almaz', async () => {
+  it('kurulan sütun Tedarikçi ve Fason süzgecinde çizilir, Tümü ve Müşteri\'de çizilmez; kartta "Tedarikçi durumu" bölümüdür', async () => {
     firmaParcalariniKur({ sutunlar: [SUTUN] });
     sunucuKur(OKUYUCU);
-    ac('/musteri-tedarikci');
+    ac('/musteri-tedarikci?tur=tedarikci');
     expect(await screen.findByRole('columnheader', { name: /Onay durumu/ })).toBeTruthy();
-    expect(screen.getByText('onay 11')).toBeTruthy();
-    expect(screen.queryByText('onay 10')).toBeNull();
-    cleanup();
-    ac('/musteri-tedarikci/musteriler');
-    await screen.findByText('Ornek Musteri');
-    expect(screen.queryByRole('columnheader', { name: /Onay durumu/ })).toBeNull();
+    expect(await screen.findByText('onay 11')).toBeTruthy();
+    fireEvent.click(screen.getByText('Ornek Tedarikci'));
+    expect(within(await screen.findByRole('region', { name: 'Tedarikçi durumu' })).getByText('onay 11')).toBeTruthy();
+    for (const adres of ['/musteri-tedarikci', '/musteri-tedarikci?tur=musteri']) {
+      cleanup();
+      ac(adres);
+      await screen.findByText('Ornek Musteri');
+      expect(screen.queryByRole('columnheader', { name: /Onay durumu/ }), adres).toBeNull();
+    }
+    fireEvent.click(screen.getByText('Ornek Musteri'));
+    await screen.findByRole('region', { name: 'İletişim' });
+    expect(screen.queryByRole('region', { name: 'Tedarikçi durumu' })).toBeNull();
+  });
+
+  it('kurulan uyarı, sütunu olmayan Tümü süzgecinde ilişkinin yanında yazar', async () => {
+    firmaParcalariniKur({ sutunlar: [{ ...SUTUN, useUyari: () => (id) => (id === 11 ? 'Şartlı' : null) }] });
+    sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci');
+    await screen.findByText('Ornek Tedarikci');
+    expect(screen.getAllByText('Şartlı')).toHaveLength(1);
+    expect(screen.getByText('Şartlı').closest('tr')?.textContent).toContain('Ornek Tedarikci');
   });
 });

@@ -35,9 +35,9 @@ export function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; uru
 }
 
 // Revizyon çubuğu (bugünkü ekranın revBar'ı): gösterilen revizyon, onay akışı, fark, geçmiş ve kopyalama.
-// Şablon işleri UrunVeRotalar'dandır; panelDugmesi yalnız şema ve tabloda (yatay hatta düzenleme alanı alttadır).
+// Şablon işleri UrunVeRotalar'dandır.
 export interface Duzenleme {
-  kaynakEkle: (() => void) | null; exceldenEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
+  kaynakEkle: (() => void) | null; exceldenEkle: (() => void) | null; sablonSakla: (() => void) | null;
 }
 
 // 4878: üst alan iki satırdır; tek satırda ürün adı ve düğme adları sığmıyordu. bas ürün seçimi, son emir düğmesi (ilk satır); alt
@@ -224,7 +224,6 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         <span className="tc-rr1-grow" />
         {!banttaGeriAl && geriAlDugmeleri(urunId)}
         {ust?.son}
-        {duzenleme?.panelDugmesi}
         <span className="tc-rr1-eylemgrup">
           {anaIs}
           {islemMenusu}
@@ -252,7 +251,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
           <span className="tc-rr1-rv-status-ic">
           <SonDegisiklik r={r} />
           {durumNotu && <span className="tc-rr1-ipucu">{durumNotu}</span>}
-          {digerTaslaklar.length > 0 && <span className="tc-rr1-ipucu">Bu şemadaki öteki taslaklar:</span>}
+          {digerTaslaklar.length > 0 && <span className="tc-rr1-ipucu">Alt parçaların taslakları:</span>}
           {digerTaslaklar.map((x) => {
             const xo = acikRevizyon(duzen.revler(x));
             const f = farkOku(x);

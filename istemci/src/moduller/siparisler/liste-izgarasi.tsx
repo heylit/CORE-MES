@@ -6,7 +6,7 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
-import { duzenCoz, useGizliSutunlar, useKayitliGorunumler, useTabloDuzeni } from '../../ortak/veri/tablo-tercihi.ts';
+import { duzenCoz, sutunGizle, sutunGizliMi, useGizliSutunlar, useKayitliGorunumler, useTabloDuzeni } from '../../ortak/veri/tablo-tercihi.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 
@@ -83,7 +83,7 @@ export function useListeIzgarasi<S, E extends object>({
     // Hazır görünüm sütun düzenine ve gizli sütunlara dokunmaz; kayıtlı görünüm kendi düzenini geri kurar.
     if (Array.isArray(d.gizli)) {
       const yeni = new Set(d.gizli.filter((a): a is string => typeof a === 'string'));
-      for (const s of sutunlar.slice(1)) if (yeni.has(s.anahtar) !== gizli.has(s.anahtar)) gizle(s.anahtar, yeni.has(s.anahtar));
+      for (const s of sutunlar.slice(1)) if (sutunGizliMi(yeni, s) !== sutunGizliMi(gizli, s)) sutunGizle(gizle, s, sutunGizliMi(yeni, s));
     }
     if (nesneMi(d.duzen)) duzenYaz(duzenCoz(JSON.stringify(d.duzen)));
   };

@@ -818,6 +818,19 @@ export function onayTalebiAni(kayit: Nesne): number | null {
   return nesneMi(talep) && typeof talep['t'] === 'number' ? talep['t'] : null;
 }
 
+// Listenin "Onaylayan" sütunu. Etkin karttaki değişiklik talebinin onayı sütuna yazılmaz, yalnız sunucunun bastığı `kayit.onay.onay` damgasındadır;
+// son onay odur. Onay akışı kapalıyken doğrudan etkinleştirilen kart hiç onaya gönderilmemiştir: etkinleştiren onaylayan sayılmaz.
+const ETKINLESTIRME_DAMGASI_MS = 60_000;
+export function kartOnayi(k: {
+  onayDurumu: string; gonderenId: number | null; onaylayanId: number | null; onaylama: string | null; damga: unknown;
+}): { kisiId: number; zaman: string | null } | null {
+  if (k.onayDurumu !== 'aktif' && k.onayDurumu !== 'pasif') return null;
+  const d = nesneMi(k.damga) && Number.isInteger(k.damga['by']) && Number.isSafeInteger(k.damga['t']) ? { kisiId: k.damga['by'] as number, an: k.damga['t'] as number } : null;
+  const etkinlesme = k.onaylama === null ? null : Date.parse(k.onaylama);
+  if (d !== null && (etkinlesme === null || d.an - etkinlesme > ETKINLESTIRME_DAMGASI_MS)) return { kisiId: d.kisiId, zaman: new Date(d.an).toISOString() };
+  return k.gonderenId === null || k.onaylayanId === null ? null : { kisiId: k.onaylayanId, zaman: k.onaylama };
+}
+
 // `by`, `byAd`, `t`, `farklar` ve `farkOzeti` talebin sunucu basılı alanlarıdır; talebin içeriği (önerilen kart) bunlarsız karşılaştırılır.
 const TALEP_SUNUCU_ALANLARI = ['by', 'byAd', 't', 'farklar', 'farkOzeti'];
 const talepGovdesi = (t: Nesne): string => kararliMetin(Object.fromEntries(Object.entries(t).filter(([k]) => !TALEP_SUNUCU_ALANLARI.includes(k))));

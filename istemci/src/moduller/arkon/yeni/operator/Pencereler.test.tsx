@@ -17,6 +17,13 @@ const ozet = (ek: Partial<VardiyaOzeti>): VardiyaOzeti => ({
 });
 const ac = (o: VardiyaOzeti) => render(<VardiyaPenceresi ozet={o} vardiyaEtiketi="Vardiya" kapat={() => {}} devret={() => {}} />);
 
+// jsdom yer ölçmez: bütün nedenlerin sayfaya sığmadığı ekran.
+const sigmaz = () => {
+  const eski = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLElement) { return this.dataset['duzen'] === 'hepsi' ? 1200 : 0; } });
+  return () => { if (eski) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', eski); else Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight'); };
+};
+
 describe('Vardiya özeti', () => {
   it('veri yokken kalite, ölçüm ve ekip hedefi uydurulmaz', () => {
     const { baseElement } = ac(ozet({}));
@@ -95,11 +102,6 @@ describe('Duruş nedeni penceresi (696)', () => {
     ...nedenler, { code: 'D-02', l: 'Makine arızası', cat: 'u', durum: 'durdu' }, { code: 'D-03', l: 'Elektrik kesintisi', cat: 'u', durum: 'durdu' },
     { code: 'D-10', l: 'Pasif neden', cat: 'p', durum: 'bitti', active: false }, { code: 'ORN-99', l: 'Sonradan eklenen', cat: 'u', durum: 'durdu' },
   ] as unknown as DurusNedeni[];
-  const sigmaz = () => {
-    const eski = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLElement) { return this.dataset['duzen'] === 'hepsi' ? 1200 : 0; } });
-    return () => { if (eski) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', eski); else Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight'); };
-  };
   const adlar = (ad: string) => within(screen.getByRole('group', { name: ad })).getAllByRole('button').map((b) => b.querySelector('b')?.textContent);
   it('5342: sığan ekranda bütün nedenler gruplarıyla birden görünür; önerilen yinelenmez, pasif çıkmaz, sonradan eklenen kaybolmaz', () => {
     const kayit: string[] = [];
@@ -232,6 +234,44 @@ describe('Hatalı parça (1034)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
     expect(giden.map((g) => g.kod)).toEqual(['TK']);
+  });
+
+  it('5354: gruplar açılan küçük ekranda en çok dört sık neden durur; beşincisi grubundan seçilir', () => {
+    const geri = sigmaz();
+    try {
+      const L = ['BIR', 'IKI', 'UC', 'DORT', 'BES', 'ALTI'].map((k) => ({ code: k, l: `ORN neden ${k}` })) as ScrapReason[];
+      render(<HataliPenceresi nedenler={L} sayim={L.slice(0, 5).map((x, i) => ({ kod: x.code, kayit: 9 - i }))} yukleniyor={false} kapat={() => {}} kaydet={() => {}} />);
+      expect(within(screen.getByRole('group', { name: 'Sık seçilen' })).getAllByRole('radio').map((b) => b.querySelector('b')?.textContent)).toEqual(['BIR', 'IKI', 'UC', 'DORT'].map((k) => `ORN neden ${k}`));
+    } finally { geri(); }
+  });
+
+  it('5354: seçilen neden işaretlenir, ötekiler işaretsiz kalır; geçen seferki neden "son seçilen" yazar, seçili gelmez', () => {
+    window.localStorage.clear();
+    const kur = () => render(<HataliPenceresi nedenler={nedenler} yukleniyor={false} kapat={() => {}} kaydet={() => {}} />);
+    const secili = () => screen.getAllByRole('radio').filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.querySelector('b')?.textContent);
+    const { unmount } = kur();
+    expect(screen.queryByText('son seçilen')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
+    expect(secili()).toEqual(['Takım kırılması']);
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    unmount();
+    kur();
+    expect(screen.getByText('son seçilen').closest('button')?.querySelector('b')?.textContent).toBe('Takım kırılması');
+    expect(secili()).toEqual([]);
+  });
+
+  it('5354: neden bir gruptan seçilince gruplara dönüşte yalnız o grup seçileni söyler', () => {
+    const geri = sigmaz();
+    try {
+      const L = [{ code: 'H-13', l: 'ORN Boy Ayarlama' }, { code: 'ORN-X', l: 'ORN sonradan eklenen' }] as ScrapReason[];
+      render(<HataliPenceresi nedenler={L} yukleniyor={false} kapat={() => {}} kaydet={() => {}} />);
+      const gruplar = () => within(screen.getByRole('group', { name: 'Gruplar' })).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? '');
+      expect(gruplar().filter((x) => x.includes('seçilen'))).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: /^Fason ve diğer, / }));
+      fireEvent.click(screen.getByRole('radio', { name: 'ORN sonradan eklenen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Gruplar' }));
+      expect(gruplar().filter((x) => x.includes('seçilen'))).toEqual(['Fason ve diğer, 1 neden, seçilen: ORN sonradan eklenen']);
+    } finally { geri(); }
   });
 
   it('5354: adet artı ve eksiyle değişir, sınırda durur; benzer iki neden ayraçtaki sahibiyle ayrılır, ad değişmez', () => {

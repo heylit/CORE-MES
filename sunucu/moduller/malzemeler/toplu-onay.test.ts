@@ -111,6 +111,20 @@ describe('5370: taslakları topluca onaya gönderme (gerçek PostgreSQL)', () =>
     assert.deepEqual(m.map((x) => [x.kart, x.yol, x.kayitNo, x.ayrinti.varyant]), [[saglam.kimlik, `/malzemeler?kart=${saglam.kimlik}`, saglam.kod, undefined]]);
   });
 
+  test('onaylı ve pasif kart topluca onaya dönmez, kendi hâlinde kalır', async () => {
+    const [k] = await taslaklar(1) as [Kart];
+    const yazili = async (durum: string) => { const s = await satir(k.kimlik); const c = await istek('kalite', `/malzeme-katalogu-kartlari/${k.kimlik}/kaydet`, {
+      kayit: { ...s.kayit, onay: { ...(s.kayit['onay'] as object), durum } }, ozet: { benzersiz_anahtar: null, mukerrer_gerekcesi: null }, surum: s.surum }); assert.equal(c.statusCode, 200, c.body); };
+    await gonder('depo', [k]);
+    for (const [durum, neden] of [['aktif', /zaten onaylı/], ['pasif', /Pasif kart/]] as const) {
+      await yazili(durum);
+      const [c] = await gonder('depo', [{ ...k, surum: (await satir(k.kimlik)).surum }]);
+      assert.equal(c!.gonderildi, false);
+      assert.match(c!.neden ?? '', neden);
+      assert.equal((await satir(k.kimlik)).onay_durumu, durum);
+    }
+  });
+
   test('K16: hepsi kalırsa e-posta yoktur; aynı istek ikinci kez göndermez; 0 ve 201 kart reddedilir, yinelenen kart bir kez işlenir; yetki', async () => {
     const [a, b] = await taslaklar(2) as [Kart, Kart];
     await kuyruguBosalt();
@@ -213,5 +227,17 @@ describe('5370: taslakları topluca onaya gönderme (gerçek PostgreSQL)', () =>
     assert.equal((await onayla('kalite', l[3])).statusCode, 200);
     assert.deepEqual(await acik(), [[l[2].kimlik, [l[2].kod]]]);
     assert.equal((await gorevler('kalite', l)).length, 1);
+  });
+
+  test('S6: geri çekilen kartın kuyrukta kalmış eski e-postası, kart topluca yeniden gönderilip onaylanınca ikinci kopya olarak canlanmaz', async () => {
+    await kuyruguBosalt();
+    const [a, b] = await taslaklar(2) as [Kart, Kart];
+    const durumYaz = async (kisi: Kisi, durum: string) => { const s = await satir(a.kimlik); const r = await istek(kisi, `/malzeme-katalogu-kartlari/${a.kimlik}/kaydet`, {
+      kayit: { ...s.kayit, onay: { ...(s.kayit['onay'] as object), durum } }, ozet: { benzersiz_anahtar: null, mukerrer_gerekcesi: null }, surum: s.surum }); assert.equal(r.statusCode, 200, r.body); };
+    await gonder('depo', [a]);
+    await durumYaz('depo', 'taslak');
+    await gonder('depo', [{ ...a, surum: (await satir(a.kimlik)).surum }, b]);
+    await durumYaz('kalite', 'aktif');
+    assert.deepEqual((await mailler('kalite')).filter((x) => x.acik).map((x) => [x.kart, x.kodlar]), [[b.kimlik, [b.kod]]]);
   });
 });

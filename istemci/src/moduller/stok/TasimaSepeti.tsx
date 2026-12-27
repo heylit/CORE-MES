@@ -5,6 +5,7 @@ import { Dugme, Girdi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/inde
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { BaskaIsPenceresi, baskaIsOnayla, SoranSatirlar } from './BaskaIsOnayi.tsx';
 import { KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { birakmaHedefi, ELDEN_NOTU, kartFazlalari, kisiHedefiMi, sepetTasinir, type OkutHedefi } from './okut-akisi.ts';
 import { okutarakSec } from './birakma-secimi.ts';
@@ -102,6 +103,9 @@ export function SepetIkonu({ sayi }: { sayi: number }) {
 // Bırakma (1338 a): okutulan yer ya da kişi hedeftir; satırlar işaretli ve tam miktarla gelir. İşareti kaldırılan ya da azaltılan
 // satırın kalanı sepette kalır (parçalı bırakma). Her satır ayrı kayıttır; biri reddedilirse ötekiler yazılmış kalır ve nedeni söylenir.
 interface Secim { secili: boolean; miktar: string }
+interface Birakilan { kayitlar: string[]; hatalar: string[]; teslimNolari: string[] }
+// 5279: başka iş için getirilmiş malzemeyi taşıyan satırlar yazılmadan kalır; ötekiler gitmiştir. Onaylanınca yalnız bunlar yeniden gider.
+type SoranSatir = { govde: SepetTeslimEtGovdesi['satirlar'][number]; ad: string; neden: string };
 const tamMiktar = (s: SepetSatiri): string => miktarMetni(s.miktar).replace(/\./g, '');
 // `okutma` (1919 a): okutulan etiketin eşleştiği satırlar; ilk okutma "hepsi seçili"yi bırakır, sonrakiler ekler.
 // `gonder`: Kaydet komutu sayacı; arttıkça seçilenler bırakılır.
@@ -116,15 +120,28 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
   const [secim, setSecim] = useState<Record<number, Secim>>(() => Object.fromEntries(satirlar.map((s) => [s.id, { secili: true, miktar: tamMiktar(s) }])));
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
   const [reddedilen, setReddedilen] = useState<string[]>([]);
+  const [soru, setSoru] = useState<{ once: Birakilan; satirlar: SoranSatir[] } | null>(null);
   const ayar = (id: number, d: Partial<Secim>) => setSecim((x) => ({ ...x, [id]: { ...(x[id] ?? { secili: false, miktar: '' }), ...d } }));
   const secilen = satirlar.filter((s) => secim[s.id]?.secili && (secim[s.id]?.miktar.trim() ?? '') !== '');
   const fazlalar = kartFazlalari(secilen.map((s) => ({ ...s, miktar: miktarGirdisi(secim[s.id]!.miktar) })));
+  // 3085: sonuç kartı kalıcıdır; hiçbiri yazılamadıysa form açık kalır ve "Yapılmadı" nedeniyle burada görünür.
+  const sonucuSoyle = ({ kayitlar, hatalar, teslimNolari }: Birakilan) => {
+    setReddedilen(hatalar);
+    if (kayitlar.length === 0) { bildir('hata', 'Bırakılamadı.'); return; }
+    const kisiye = kisiHedefiMi(hedef);
+    // İstasyona bırakılan teslim karşı taraf alana kadar yoldadır; ara alan, depo içi taşıma ve elden teslim hemen yerindedir.
+    const yolda = !kisiye && hedef.tur === 'istasyon' && teslimNolari.length > 0;
+    const baslik = kisiye ? `Elden teslim edildi: ${hedefMetni(hedef)}` : yolda ? `Teslim edildi: ${hedefMetni(hedef)}` : `Bırakıldı: ${hedefMetni(hedef)}`;
+    bildir(hatalar.length === 0 ? 'tamam' : 'hata', baslik);
+    bitti({ ton: yolda ? 'yolda' : 'yapildi', baslik, satirlar: [...kayitlar, ...hatalar.map((h) => `Bırakılamadı: ${h}`)], teslimNolari });
+  };
   const birak = useMutation({
-    mutationFn: async () => {
-      const teslim: SepetTeslimEtGovdesi['satirlar'] = [];
-      const kayitlar: string[] = [], hatalar: string[] = [], teslimNolari: string[] = [];
+    mutationFn: async (onaylanan: typeof soru) => {
+      const teslim: SepetTeslimEtGovdesi['satirlar'] = onaylanan?.satirlar.map((x) => x.govde) ?? [];
+      const kayitlar = [...onaylanan?.once.kayitlar ?? []], hatalar = [...onaylanan?.once.hatalar ?? []], teslimNolari = [...onaylanan?.once.teslimNolari ?? []];
+      const soranlar: SoranSatir[] = [];
       let acilanKartlar: SepetTeslimEtCevabi['acilanKartlar'];
-      for (const s of secilen) {
+      for (const s of onaylanan === null ? secilen : []) {
         const m = miktarGirdisi(secim[s.id]!.miktar);
         const tamami = m === miktarGirdisi(tamMiktar(s));
         if (kisiHedefiMi(hedef) || !sepetTasinir(depocu, s.refakat != null, hedef) || s.kaynakKonumId === null) {
@@ -144,28 +161,26 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
         const c = await korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', {
           satirlar: teslim, kaynakKimligi: kimlik, aliciKodu: kisiHedefiMi(hedef) ? hedef.alici.kod : null,
         } satisfies SepetTeslimEtGovdesi);
+        const adi = (id: number): string => { const s = satirlar.find((x) => x.id === id); return onaylanan?.satirlar.find((x) => x.govde.satirId === id)?.ad ?? (s ? satirAdi(s) : 'Kalem'); };
         for (const t of c.teslimler) {
-          const s = satirlar.find((x) => x.id === t.satirId);
-          kayitlar.push(`${s ? satirAdi(s) : 'Kalem'} · ${t.teslimNo}`);
+          kayitlar.push(`${adi(t.satirId)} · ${t.teslimNo}`);
           teslimNolari.push(t.teslimNo);
         }
         acilanKartlar = c.acilanKartlar;
-        for (const k of c.kalanlar) hatalar.push(`${satirAdi(satirlar.find((s) => s.id === k.satirId) ?? satirlar[0]!)}: ${k.neden}`);
+        for (const k of c.kalanlar) {
+          const govde = teslim.find((x) => x.satirId === k.satirId);
+          if (k.baskaIs !== undefined && govde) soranlar.push({ govde: { ...govde, baskaIsOnayi: baskaIsOnayla(k.baskaIs) }, ad: adi(k.satirId), neden: k.neden });
+          else hatalar.push(`${adi(k.satirId)}: ${k.neden}`);
+        }
       }
-      return { kayitlar, hatalar, teslimNolari, acilanKartlar };
+      return { kayitlar, hatalar, teslimNolari, acilanKartlar, soranlar };
     },
-    // 3085: sonuç kartı kalıcıdır; hiçbiri yazılamadıysa form açık kalır ve "Yapılmadı" nedeniyle burada görünür.
-    onSuccess: ({ kayitlar, hatalar, teslimNolari, acilanKartlar }) => {
+    onSuccess: ({ soranlar, acilanKartlar, ...sonuc }) => {
       setKimlik(yeniIstekKimligi());
       kartiSoyle(acilanKartlar);
-      setReddedilen(hatalar);
-      if (kayitlar.length === 0) { bildir('hata', 'Bırakılamadı.'); return; }
-      const kisiye = kisiHedefiMi(hedef);
-      // İstasyona bırakılan teslim karşı taraf alana kadar yoldadır; ara alan, depo içi taşıma ve elden teslim hemen yerindedir.
-      const yolda = !kisiye && hedef.tur === 'istasyon' && teslimNolari.length > 0;
-      const baslik = kisiye ? `Elden teslim edildi: ${hedefMetni(hedef)}` : yolda ? `Teslim edildi: ${hedefMetni(hedef)}` : `Bırakıldı: ${hedefMetni(hedef)}`;
-      bildir(hatalar.length === 0 ? 'tamam' : 'hata', baslik);
-      bitti({ ton: yolda ? 'yolda' : 'yapildi', baslik, satirlar: [...kayitlar, ...hatalar.map((h) => `Bırakılamadı: ${h}`)], teslimNolari });
+      if (soranlar.length > 0) { setSoru({ once: sonuc, satirlar: soranlar }); return; }
+      setSoru(null);
+      sonucuSoyle(sonuc);
     },
     onError: (h) => { setReddedilen([hataMetni(h)]); bildir('hata', hataMetni(h)); },
     onSettled: () => istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }),
@@ -187,10 +202,10 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
   useEffect(() => {
     if (gonder === gonderilen.current) return;
     gonderilen.current = gonder;
-    if (secilen.length > 0 && !birak.isPending) birak.mutate();
-  }, [gonder, secilen.length, birak]);
+    if (secilen.length > 0 && !birak.isPending && soru === null) birak.mutate(null);
+  }, [gonder, secilen.length, birak, soru]);
   return (
-    <form ref={kok} className="tc-stok-form tc-stok-birakma" onSubmit={(o) => { o.preventDefault(); if (secilen.length > 0) birak.mutate(); }}>
+    <form ref={kok} className="tc-stok-form tc-stok-birakma" onSubmit={(o) => { o.preventDefault(); if (secilen.length > 0) birak.mutate(null); }}>
       <div className="tc-stok-birakma-hedef">
         <Simge ad="pin" />
         <div><strong>Buraya bırak: {hedefMetni(hedef)}</strong>{kisiHedefiMi(hedef) && <span className="tc-stok-not">{ELDEN_NOTU(hedef.alici.ad)}</span>}</div>
@@ -224,6 +239,15 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
         <Dugme tur="birincil" type="submit" simge="check" yukleniyor={birak.isPending} disabled={secilen.length === 0}>{secilen.length > 1 && secilen.length === satirlar.length ? `Hepsini buraya bırak (${secilen.length})` : `${secilen.length} kalemi bırak`}</Dugme>
         <Dugme simge="back" onClick={vazgec}>Başka yer okut</Dugme>
       </div>
+      <BaskaIsPenceresi acik={soru !== null} yukleniyor={birak.isPending} onayla={() => birak.mutate(soru)}
+        vazgec={() => {
+          setSoru(null);
+          // Hiçbir şey yazılmadıysa kişi forma döner; vazgeçmek hata değildir.
+          if (soru === null || soru.once.kayitlar.length + soru.once.hatalar.length === 0) return;
+          sonucuSoyle({ ...soru.once, hatalar: [...soru.once.hatalar, ...soru.satirlar.map((x) => `${x.ad}: ${x.neden}`)] });
+        }}>
+        <SoranSatirlar satirlar={soru?.satirlar.map((x) => ({ id: Number(x.govde.satirId), ad: x.ad, neden: x.neden })) ?? []} />
+      </BaskaIsPenceresi>
     </form>
   );
 }

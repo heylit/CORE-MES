@@ -39,7 +39,7 @@ test.describe('depocu', () => {
 
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
-  test('Malzeme 360: lot izini, düğme malzemenin kartını açar', async ({ page, ag, ac }) => {
+  test('malzeme kartındaki lot kendi izini açar, geri tuşu karta döner', async ({ page, ag, ac }) => {
     const no = await kartNo(page, 'ORNEK Yuvarlak çubuk Ø50');
     await ac(`/malzeme-izi/${no}`);
     const lot = page.getByRole('link', { name: /^LT-/ }).first();
@@ -47,7 +47,6 @@ test.describe('yönetici', () => {
     await lot.click();
     await expect(page.getByRole('dialog', { name: `${lotNo} izi` })).toBeVisible();
     await page.goBack();
-    await page.getByRole('button', { name: 'Malzeme kartı' }).click();
     await expect(page).toHaveURL(/\/malzemeler\/kart\/ornek-cubuk/);
     await expect(page.getByText('ORNEK Yuvarlak çubuk Ø50').first()).toBeVisible();
     expect(ag.hatalar).toEqual([]);

@@ -19,7 +19,7 @@ async function tekSerit(page: Page, ad: string, ustCubukta: { genislik: number; 
 }
 
 test.describe('A0 iskelet', () => {
-  test('kök adres Üretim tablosunu açar (4714); kabuğun şeridi üç madde, sayfa değişir; çerçeve yok, başka kökene istek yok, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
+  test('kök adres canlı üretimi açar (5338); kabuğun şeridi üç madde, sayfa değişir; çerçeve yok, başka kökene istek yok, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
     const disari: string[] = [];
     page.on('request', (r) => { if (!r.url().startsWith(ADRES) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) disari.push(r.url()); });
     await ac('/arkon');
@@ -37,10 +37,10 @@ test.describe('A0 iskelet', () => {
     await expect(serit.getByRole('link', { name: 'Operatör' })).toHaveCount(0);
     await expect(serit.getByRole('link', { name: 'Kuyruk', exact: true })).toHaveCount(0);
     // Üretim'de bağlantı, saat ve tema sekmelerin yanında bir kez (4487 D4); sekmelerin kendi bandı yok.
-    await expect(page.getByRole('region', { name: 'Üretim tablosu' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Canlı üretim' })).toBeVisible();
     await expect(page.locator('.tc-ay-bant')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Tema değiştir' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Üretim', exact: true }).getByRole('tab', { name: 'Tablo' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: 'Üretim', exact: true }).getByRole('tab', { name: 'Canlı' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText('Kalite onayı')).toHaveCount(0);
     await expect(page.locator('iframe')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -694,7 +694,7 @@ test.describe('541 Üretim ve Üretim Terminali eski adreste', () => {
 // adresin değişmeden o sayfanın bölümünü açmasıdır. Üretim Terminali ayrı sayfadır: menü satırı yerine kendi adresi denenir.
 // Kuyruk'un ayrı ekranı yoktur; Kuyruk yetkisi İş panosu'nu açar.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir.
-// 4487: Üretim ve Raporlar sekmelidir; açılan sekmeler `sayfa:sekme` diye sayılır (eski sayfa -> sekme: pano uretim:tablo,
+// 4487: Üretim ve Raporlar sekmelidir; açılan sekmeler `sayfa:sekme` diye sayılır (eski sayfa -> sekme: pano uretim:canli ve uretim:tablo,
 // planlama uretim:kuyruk, anomali raporlar:sapmalar, bakim raporlar:guvenilirlik,
 // raporlar raporlar:raporlar; CORE'a yazılamayanlar raporlar:aktarim, eski menüde yalnız arkon.yansima-oku ile görünen TMI ekranı).
 const HAZIRLIK_SAYFALARI = ['hazirlik', 'uretim', 'raporlar', 'cizim', 'ayarlar'] as const;
@@ -719,12 +719,12 @@ async function acikSekmeler(page: Page, sayfa: string): Promise<string[]> {
 
 // Operatör Kuyruk yetkisiyle iş panosunu açar (4082, 4705).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
-  'ornek.yonetici': ['uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
-  'ornek.mudur': ['uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'ayarlar', 'operator'],
-  'ornek.planlama': ['uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
+  'ornek.yonetici': ['uretim', 'uretim:canli', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
+  'ornek.mudur': ['uretim', 'uretim:canli', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'ayarlar', 'operator'],
+  'ornek.planlama': ['uretim', 'uretim:canli', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
   'ornek.operator1': ['uretim', 'uretim:is-panosu', 'operator'],
   'ornek.operator2': ['uretim', 'uretim:is-panosu', 'operator'],
-  'ornek.kalite': ['uretim', 'uretim:tablo', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'ayarlar', 'operator'],
+  'ornek.kalite': ['uretim', 'uretim:canli', 'uretim:tablo', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'ayarlar', 'operator'],
   'ornek.depo': ['operator'],
   'ornek.satis': [],
   'ornek.satinalma': [],

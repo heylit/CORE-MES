@@ -3,6 +3,8 @@ export const anahtarlar = {
   hepsi: ['musteri-tedarikci'] as const,
   listeler: ['musteri-tedarikci', 'liste'] as const,
   liste: (sorgu: object) => ['musteri-tedarikci', 'liste', sorgu] as const,
+  // 5360: tek sayfanın bütün firmaları; `listeler` önekiyle her yazmadan sonra yeniden okunur.
+  firmaListesi: () => ['musteri-tedarikci', 'liste', 'hepsi'] as const,
   ayrinti: (id: number) => ['musteri-tedarikci', 'ayrinti', id] as const,
   // 4466: sınıflandırma; kayıt kartın sürümünü artırır, ayrıntı ve liste de yenilenir.
   siniflandirma: (id: number) => ['musteri-tedarikci', 'siniflandirma', id] as const,

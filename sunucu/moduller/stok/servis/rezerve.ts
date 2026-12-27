@@ -127,7 +127,7 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
     && miktar <= await biraktigiPay(db, { malzemeId, statuId, konumId: yer.konumId, partiId: yer.partiId }, uretimEmriId);
   if (kullanilabilir < miktar && !await kendiParcasiMi()) {
     const hal = statuId === null ? 'Serbest stokta' : 'Bu statüde';
-    throw dogrulama(`${hal} ${uretimEmriId === null ? 'emirlere' : 'başka emirlere'} ayrılmamış ${bindenMetin(kullanilabilir)} var; fazlası rezerveli; rezerveyi Stok Merkezi'nde müdür kaldırır.`, 'miktar');
+    throw dogrulama(`${hal} ${uretimEmriId === null ? 'emirlere' : 'başka emirlere'} ayrılmamış ${bindenMetin(kullanilabilir)} var; fazlası rezerveli; rezerveyi Stok Merkezi'nde depo ya da müdür kaldırır.`, 'miktar');
   }
   if (g.payiOkundu !== true && g.yerDegistirir?.kalite === 'serbest' && statuId !== null && uretimEmriId !== null) {
     await yerdekiPayiniAsmasin(db, { malzemeId, statuId, uretimEmriId, miktar, konumId: g.yerDegistirir.konumId, partiId: g.yerDegistirir.partiId }, kendiParcasiMi);

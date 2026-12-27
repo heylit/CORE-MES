@@ -81,6 +81,13 @@ describe('kütüphanede mevzuat', () => {
     await waitFor(() => expect(screen.getByTestId('yer').textContent).toBe('/formlar/mevzuat/2'));
   });
 
+  it('başlıktaki sayı ve tür seçenekleri yalnız gelen kayıtlardandır', async () => {
+    kur('/formlar', { kaynaklar: [kaynak(1), kaynak(2, { tur: 'standart' })] });
+    await tablo();
+    expect(screen.getByText(/2 mevzuat ve standart/)).toBeTruthy();
+    expect(within(screen.getByRole('combobox', { name: 'Tür' })).queryByRole('option', { name: 'Müşteri şartnamesi' })).toBeNull();
+  });
+
   it('kontrol günü geçen hazırlayanda en üst gruptadır, okuyana söylenmez', async () => {
     const kaynaklar = [kaynak(1, { ad: 'ORN-A' }), kaynak(2, { ad: 'ORN-Z', bolumler: [2], gecti: true, sonrakiKontrol: '2026-01-05' })];
     kur('/formlar', { kaynaklar });

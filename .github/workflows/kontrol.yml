@@ -65,12 +65,18 @@ jobs:
   kapsam:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Daha önceki yeşil koşunun kaydı aranır (araclar/ci-agac-es.ts); iş düzeyindeki yetki üst düzeydekinin yerine geçer.
+    permissions:
+      contents: read
+      actions: read
     # Hangi işin koşacağını ve parça sayısını plan verir (3310 a): ci-kapsam.sh'in açtığı işte seçilen dosya kalmadıysa iş atlanır.
+    # Aynı dosyalar aynı taban üstünde daha önce yeşil bittiyse (`onceki`) ağır işler atlanır; tip, denetim ve lint yine koşar.
     outputs:
-      sunucu: ${{ steps.plan.outputs.sunucu }}
-      istemci: ${{ steps.plan.outputs.istemci }}
-      ekran: ${{ steps.plan.outputs.ekran }}
-      windows: ${{ steps.plan.outputs.windows }}
+      onceki: ${{ steps.es.outputs.onceki }}
+      sunucu: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.sunucu || 'false' }}
+      istemci: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.istemci || 'false' }}
+      ekran: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.ekran || 'false' }}
+      windows: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.windows || 'false' }}
       sunucu_matris: ${{ steps.plan.outputs.sunucu_matris }}
       istemci_matris: ${{ steps.plan.outputs.istemci_matris }}
       ekran_matris: ${{ steps.plan.outputs.ekran_matris }}
@@ -168,6 +174,15 @@ jobs:
           path: ci-plan
           if-no-files-found: ignore
           retention-days: 7
+      # Arama düşerse ya da uzarsa çıktı boş kalır ve seçilen bütün testler koşar.
+      - id: es
+        name: Aynı dosyalar daha önce yeşil bitti mi
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node araclar/ci-agac-es.ts ara ci-plan "$RUNNER_TEMP/degisenler.txt"
 
   tip:
     runs-on: ubuntu-latest
@@ -365,10 +380,26 @@ jobs:
           path: ci-plan
       # Dosyalar plandan (araclar/ci-plan.ts). vitest süzgeci yolun parçasıyla eşleşir: aynı adın .ts ve .tsx'i ikisi de koşar, eksik kalmaz.
       - name: İstemci testleri, parça ${{ matrix.parca }}
+        shell: bash
         run: |
           mapfile -t dosyalar < <(sed 's#^istemci/##' "ci-plan/istemci-${{ matrix.parca }}.txt")
           [ "${#dosyalar[@]}" -gt 0 ] || { echo 'Parça boş'; exit 1; }
-          npm run test:istemci -- "${dosyalar[@]}"
+          npm run test:istemci -- "${dosyalar[@]}" 2>&1 | tee "$RUNNER_TEMP/istemci-cikti.txt"
+      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
+      - name: Koşan dosyalar
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        run: node araclar/ci-agac-es.ts kosan istemci "$RUNNER_TEMP/istemci-cikti.txt" "kosan/istemci-${{ matrix.parca }}.txt"
+      - if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: kosan-istemci-${{ matrix.parca }}
+          path: kosan/istemci-${{ matrix.parca }}.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 3
 
   # Parçalar ölçülmüş dosya süresiyle bölünür (araclar/ci-plan.ts, 3310 a): node --test-shard sırayla dağıtıyordu, aynı koşuda en
   # kısa parça 6:09, en uzunu 9:39 sürdü (16.11 ölçümü). Parça sayısı üst sınırı araçtadır (PARCA).
@@ -475,7 +506,25 @@ jobs:
         with:
           name: ci-plan
           path: ci-plan
-      - run: npm run test:sunucu
+      # `shell: bash` borunun ilk komutunun düşmesini de kırmızı sayar (pipefail).
+      - name: Sunucu testleri, parça ${{ matrix.parca }}
+        shell: bash
+        run: npm run test:sunucu 2>&1 | tee "$RUNNER_TEMP/sunucu-cikti.txt"
+      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
+      - name: Koşan dosyalar
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        run: node araclar/ci-agac-es.ts kosan sunucu "$RUNNER_TEMP/sunucu-cikti.txt" "kosan/sunucu-${{ matrix.parca }}.txt"
+      - if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: kosan-sunucu-${{ matrix.parca }}
+          path: kosan/sunucu-${{ matrix.parca }}.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 3
       # Parça kesilse ya da kırmızı bitse de yüklenir: ölçüsüz kalan ağır dosyalar her koşuda aynı parçaya yığılıyordu (5308).
       - name: Dosya süreleri
         if: always() && github.ref == 'refs/heads/main'
@@ -646,6 +695,21 @@ jobs:
           for d in "${dosyalar[@]}"; do [ -n "$d" ] || continue; b=${d#ekran-testleri/}; suzgec+=("[\\/]${b//./\\.}\$"); done
           [ "${#suzgec[@]}" -gt 0 ] || { echo 'Parça boş'; exit 1; }
           npm run ekran -- "${suzgec[@]}"
+      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
+      - name: Koşan dosyalar
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        run: node araclar/ci-agac-es.ts kosan ekran "$RUNNER_TEMP/ekran-rapor.json" "kosan/ekran-${{ matrix.parca }}.txt"
+      - if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: kosan-ekran-${{ matrix.parca }}
+          path: kosan/ekran-${{ matrix.parca }}.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 3
       - name: Dosya süreleri
         if: github.ref == 'refs/heads/main' && success()
         run: node araclar/ci-plan.ts ekran-sure "$RUNNER_TEMP/ekran-rapor.json" "sure-ekran-${{ matrix.parca }}.json"
@@ -800,6 +864,21 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           grep -qx '# skipped 0' sunucu-test-cikti.txt && grep -qx '# todo 0' sunucu-test-cikti.txt \
             || { echo 'Atlanan ya da yapılacak test var; Windows işinde kırmızı sayılır.'; exit 1; }
+      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
+      - name: Koşan dosyalar
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        run: node araclar/ci-agac-es.ts kosan windows sunucu-test-cikti.txt "kosan/windows-${{ matrix.parca }}.txt"
+      - if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: kosan-windows-${{ matrix.parca }}
+          path: kosan/windows-${{ matrix.parca }}.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 3
       # Parça kesilse ya da kırmızı bitse de yüklenir: ölçüsüz kalan ağır dosyalar her koşuda aynı parçaya yığılıyordu (5308).
       - name: Dosya süreleri
         if: always() && github.ref == 'refs/heads/main'
@@ -916,7 +995,10 @@ jobs:
 
   # Toplayıcı her koşuda koşar; kapsam düşerse çıktı boştur ve kırmızı biter. Ana dal gönderiminde yeşil "hızlı işler ve Windows
   # yeşil" demektir (4339); tam küme üç saatlik dilimin ilk birleşmesinde, zamanlı ve elle koşudadır, etiketi o koyar.
+  # Hedefi ana dal olmayan istekte ad başkadır: ana dal koruması `kontrol` adına bakar ve sonuç commit'e bağlıdır; öndeki paketin
+  # üstünde alınan yeşil, hedef ana dala çevrilince kapıyı açmamalı (5102).
   kontrol:
+    name: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'kontrol-onden' || 'kontrol' }}
     if: always()
     needs: [kapsam, tip, denetim, lint, istemci-test, sunucu-test, sira, ekran, windows, windows-butunluk]
     runs-on: ubuntu-latest
@@ -936,6 +1018,61 @@ jobs:
           echo "$SONUCLAR" | jq -e '.kapsam.result == "success" and .tip.result == "success" and .denetim.result == "success"
             and .lint.result == "success"
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+      - name: Testler bu koşuda mı koştu
+        env:
+          ONCEKI: ${{ needs.kapsam.outputs.onceki }}
+        run: |
+          if [ -n "$ONCEKI" ]; then sonuc="Ağır testler bu koşuda koşmadı, daha önceki koşudan sayıldı: $ONCEKI"; else sonuc='Seçilen testler bu koşuda koştu.'; fi
+          echo "$sonuc" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Yalnız daha önceki koşudan sayılan koşuda koşar: ölçüm araçları bu koşuyu iş adından tanır, süresini ve test sayısını almaz.
+  onceki-kosudan:
+    needs: kapsam
+    if: needs.kapsam.outputs.onceki != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          ONCEKI: ${{ needs.kapsam.outputs.onceki }}
+        run: 'echo "Dayandığı koşu: $ONCEKI"'
+
+  # Yeşil çekme isteği koşusu sınanan ağaçla tabanını kayda geçirir. Kapıdan sonra, ayrı iştedir: hatası ya da süresi `kontrol`'ü etkilemez.
+  # Sayılan koşu kayıt bırakmaz: kayıt kaydı doğurur, 24 saat sınırı işlemezdi. `!cancelled()` olmadan atlanan ata işi de atlatır.
+  yesil-kayit:
+    needs: [kapsam, kontrol]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.kontrol.result == 'success' && needs.kapsam.outputs.onceki == '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Yalnız belge değişen koşuda plan ve liste yoktur; kayıt da yazılmaz.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ci-plan
+          path: ci-plan
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: kosan-*
+          merge-multiple: true
+          path: kosan
+      - id: kayit
+        run: node araclar/ci-agac-es.ts kaydet ci-plan kosan yesil.json
+      - if: steps.kayit.outputs.ad != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.kayit.outputs.ad }}
+          path: yesil.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
 
   # Windows dahil bütün işleri yeşil biten ana dal commit'i etiketlenir (2964); yalnız tam kümenin koştuğu koşuda (üç saatlik dilimin ilk birleşmesi, zamanlı, elle; 4339). Dört Windows parçasının yeşili matris sonucuna
   # bırakılmaz: `windows-butunluk` bütün parçalar yeşil bitince yüklediği listeyi arar ve birleşimini tam kümeyle karşılaştırır: canlı ve güncelleme paketi yalnız etiketli

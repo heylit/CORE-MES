@@ -79,9 +79,6 @@ export function tespitYerleri(liste: readonly NcrAlanlari[]): { etiket: string; 
 // DÖF açarken öndeğerler (capaFromNcr).
 export const dofOnDegerleri = (n: Ncr) => ({ ncrRef: n._id, baslik: `${n.parcaNo ?? ''}: ${n.hataTipi ?? ''}`, sorumlu: n.sorumlu ?? '' });
 
-// Olduğu gibi kullan ya da Tamir kararıyla kapanış karantinadaki partileri bırakabilir (320 a).
-export const birakanKapanis = (d: NcrAlanlari) => d.durum === KAPALI && ['Olduğu gibi kullan', 'Tamir'].some((k) => (d.mrb ?? '').startsWith(k));
-
 const MIKTAR = /^\d{1,11}(\.\d{1,3})?$/;
 
 // Serbest bırakılan miktar: sıfırdan büyük, red miktarından büyük olmayan, en çok üç ondalık.

@@ -12,12 +12,10 @@ export const TOPLAM_KONTROL = 'Kontrol operasyonunun adedi kalite kararıyla yaz
 export const TOPLAM_ISTASYONSUZ = 'İstasyonu atanmamış operasyona üretim girilmez; önce operasyonun kaynağını seçin.';
 export const TOPLAM_KOL = 'Bölünmüş emrin kolu; adedi buradan değiştirilmez.';
 export const TOPLAM_DAL = 'Dallı rotada adet buradan değiştirilmez.';
-export const TOPLAM_BIRLESME = 'Kolların birleştiği operasyon; adedi buradan değiştirilmez.';
-export function toplamKilidi(a: { fason: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; birlesme: boolean; bitmis: boolean; firmasiz: boolean }): string | null {
+export function toplamKilidi(a: { fason: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; bitmis: boolean; firmasiz: boolean }): string | null {
   if (a.kol) return TOPLAM_KOL;
   if (!a.fason && a.kontrol) return TOPLAM_KONTROL;
   if (a.bag === 'dal') return TOPLAM_DAL;
-  if (a.birlesme) return TOPLAM_BIRLESME;
   if (a.fason) return a.firmasiz ? TOPLAM_FASON_FIRMASIZ : a.bitmis ? TOPLAM_FASON_BITTI : null;
   return a.istasyonId === null ? TOPLAM_ISTASYONSUZ : null;
 }
@@ -27,6 +25,33 @@ export function donusKilitleri(yol: FasonYolu): { saglam: string | null; hurda: 
   if (yol.kapanis !== 'donus') return { saglam: TOPLAM_FASON_DONMEZ, hurda: TOPLAM_FASON_DONMEZ };
   return { saglam: null, hurda: yol.malKabul === 'adet-hasar' ? null : TOPLAM_FASON_HASARLI };
 }
+
+// 5381: operasyonda katılacak açık kol ve neyi beklediği. planlama: planlamanın ya da kısmi fasonun ayırdığı kol; ötekiler hatalı parçanındır
+// ('kolda': kararı kabul, parça önceki operasyonları kendi kolunda yapıyor).
+export interface KatilacakKol { emirNo: string; adet: number; cins: 'karar' | 'kurul' | 'rework' | 'kolda' | 'planlama' }
+const KOL_METNI: readonly (readonly [KatilacakKol['cins'], string])[] = [
+  ['karar', 'kalite kararı bekliyor'], ['kurul', 'kurul imzası bekliyor'], ['rework', "rework'te"], ['kolda', 'kendi kolunda işleniyor'], ['planlama', 'ayrı partide'],
+];
+const kolAdetleri = (kollar: readonly KatilacakKol[]): string => KOL_METNI.flatMap(([cins, metin]) => {
+  const adet = kollar.reduce((n, k) => n + (k.cins === cins ? k.adet : 0), 0);
+  return adet === 0 ? [] : [`${String(adet)} parça ${metin}`];
+}).join(', ');
+const kolNolari = (kollar: readonly KatilacakKol[], emirNo: string): string => kollar.map((k) => (k.emirNo.startsWith(`${emirNo}/`) ? k.emirNo.slice(emirNo.length) : k.emirNo)).join(', ');
+export const katilacakBilgisi = (kollar: readonly KatilacakKol[], emirNo: string): string => `${kolAdetleri(kollar)}, bu operasyonda katılacak (${kolNolari(kollar, emirNo)}).`;
+export const katilincaArtar = (kollar: readonly KatilacakKol[]): string =>
+  `${kolAdetleri(kollar)}; ${kollar.some((k) => k.cins === 'karar' || k.cins === 'kurul') ? 'kabul edilip ' : ''}katılınca bu adet artar.`;
+export const beklenenKollar = (kollar: readonly KatilacakKol[]): string => `Beklenen: ${kollar.map((k) => k.emirNo).join(', ')}.`;
+// Hatalı parça beklenirken operasyon tablodan kendiliğinden bitmez: biterse birleşme ileri kayar, kabul edilen parçanın adedi bu satıra gelmez.
+export const hataliKolVar = (kollar: readonly KatilacakKol[]): boolean => kollar.some((k) => k.cins !== 'planlama');
+// Birleşme yalnız bütün kollar hatalı parçanınsa kayar (birlesmeBitisi); planlamanın kolu varken bitirme sorulmaz.
+export const beklemedenBiter = (kollar: readonly KatilacakKol[]): boolean => kollar.length > 0 && kollar.every((k) => k.cins !== 'planlama');
+export const TOPLAM_BITIR_ACIK_CALISMA = 'Operasyonda açık çalışma var; terminalden bitirilir.';
+export const TOPLAM_BITIR_SMARTES = "SmartES'in saydığı operasyon buradan bitirilmez.";
+export const TOPLAM_BITIR_ACIK_DEGIL = 'Operasyon çalışmıyor; bitirilemez.';
+export const TOPLAM_BITIR_YETKI = 'Operasyonu bitirmek için terminalde üretim yetkisi gerekir.';
+export const bitirEksik = (gelen: number, islenen: number): string => `Gelen ${String(gelen)}, yazılan ${String(islenen)}; ikisi eşit olmadan operasyon buradan bitirilmez.`;
+export const bitirFirmada = (adet: number): string => `${String(adet)} parça hâlâ firmada; dönmeden operasyon bitirilmez.`;
+export const TOPLAM_ACIK_BIRAKILDI = 'adedi tamam, bitirilmedi.';
 
 export const TOPLAM_GIDEN_FASONSUZ = 'Giden yalnız fason operasyonunda yazılır.';
 export const TOPLAM_DONEN_AZALMAZ = 'Dönen adet azaltılamaz.';
@@ -43,6 +68,10 @@ export const TOPLAM_SEVKIYAT = 'Sevkiyatta teslimat bekleyen kalem açılır.';
 export const kalitedeBekler = (opNo: number): string => `OP ${String(opNo)}: dönen parça kalite kararı bekler; operasyon kararla kapanır.`;
 // Fasonun ardındaki operasyona parça, fason kapanınca ya da kalite kabul edince girer.
 export const fasonArdiKapali = (opNo: number, karantina: boolean): string => (karantina ? `OP ${String(opNo)} kalite kararı bekliyor.` : `OP ${String(opNo)} kapanınca yazılır.`);
+
+// Hatalı parçanın kolunu bekleyen fason kapanmadan da dönen kadar verir.
+export const fasondanDonen = (opNo: number, donen: number): string => (donen === 0
+  ? `OP ${String(opNo)} fasonundan henüz parça dönmedi.` : `OP ${String(opNo)} fasonundan ${String(donen)} sağlam döndü; kalanı dönünce bu adet artar.`);
 
 // Geçmiş güne yazılabilecek dönüş: o günde ve sonraki her günün sonunda firmada kalan adedin en azı. giren: gidiş artı, dönüş eksi.
 export function gundeFirmada(hareketler: readonly { gun: string; giren: number }[], gun: string): number {

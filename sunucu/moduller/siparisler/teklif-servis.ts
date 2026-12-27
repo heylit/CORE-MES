@@ -6,6 +6,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { TEKLIF_GEREKCESI_GEREKIR, gerekceNotu, teklifUyarilari } from '#paylasilan/teklif-uyarisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -19,7 +20,7 @@ import { firmaKoduSecimi, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts'
 import { bildirimGonder, bildirimKapat, kalanGun, kararMetni } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kdvSecenekleri, kurCiftiGetir, kurEskiHatasi } from '../finans/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kayitIzleri, kayitOnaylari, kisiAdlari, kisiAdSirasi } from '../kisiler/disari.ts';
 import { logoTaslakKartDurumlari, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
@@ -70,9 +71,10 @@ export async function teklifListesi(db: Db, sorgu: TeklifListesiSuzgeci, kullani
   const suzgec = { eslesen: await eslesenTeklifler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null };
   const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
   const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'teklif') : [];
+  const kisiSirasi = sorgu.sirala === 'onaylayan' ? await kisiAdSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.teklifSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.teklifSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kullanici }, dilim)),
+    satirlar: async (dilim) => cevir(db, await sorgular.teklifSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kisiSirasi, kullanici }, dilim)),
   });
 }
 
@@ -104,6 +106,16 @@ async function listeBilgileriyle(db: Db, teklifler: readonly Teklif[], fiyatGoru
   });
 }
 
+const ONAY_KONUSU = { iskonto: 'İskonto onayı', termin: 'Termin onayı' } as const;
+// Listenin "Açan / düzenleyen" ve "Onaylayan" sütunları.
+async function kisiBilgileri(db: Db, satirlar: readonly TeklifBaslikSatiri[]): Promise<{ iz: KayitIzi; onaylar: KayitOnayi[] }[]> {
+  const izler = await kayitIzleri(db, satirlar.map((t) => ({ acanId: t.olusturan_id, acilis: t.olusturma, duzenleyenId: t.guncelleyen_id, duzenleme: t.guncelleme })));
+  const teklife = new Map<number, sorgular.TeklifOnayiSatiri[]>();
+  for (const o of await sorgular.tekliflerinOnaylari(db, satirlar.map((t) => t.id))) teklife.set(o.teklif_id, [...(teklife.get(o.teklif_id) ?? []), o]);
+  const onaylar = await kayitOnaylari(db, satirlar.map((t) => (teklife.get(t.id) ?? []).map((o) => ({ kisiId: o.onaylayan_id, zaman: o.an, ne: ONAY_KONUSU[o.ne] }))));
+  return satirlar.map((_t, i) => ({ iz: izler[i]!, onaylar: onaylar[i]! }));
+}
+
 // 4763 S6: teklifler ile eksiği yüzünden henüz teklif olmamış Logo teklifleri tek listede (satış siparişlerindeki kural).
 export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci, fiyatGorur: boolean, kullanici: Kullanici): Promise<BirlesikTeklifCevabi> {
   const suzgec = { eslesen: await eslesenTeklifler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: null };
@@ -119,12 +131,14 @@ export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci
   const secilen = kaynak(sorgu.kume ?? null);
   const firmalar = sorgu.sirala === 'firma' ? await firmaAdlari(db, await firmaAdSirasi(db)) : new Map<number, string>();
   const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'teklif') : [];
+  const kisiSirasi = sorgu.sirala === 'onaylayan' ? await kisiAdSirasi(db) : [];
   const liste = await sayfaliListe(sorgu, {
     say: () => sorgular.birlesikTeklifSay(db, secilen),
-    satirlar: (dilim) => sorgular.birlesikTeklifAnahtarlari(db, secilen, sorgu, { firmalar, projeSirasi, kullanici }, dilim),
+    satirlar: (dilim) => sorgular.birlesikTeklifAnahtarlari(db, secilen, sorgu, { firmalar, projeSirasi, kisiSirasi, kullanici }, dilim),
   });
-  const basliklar = await cevir(db, await sorgular.tekliflerKimlikle(db, liste.satirlar.filter((a) => a > 0)));
-  const teklifler = new Map((await listeBilgileriyle(db, basliklar, fiyatGorur)).map((t) => [t.id, t]));
+  const ham = await sorgular.tekliflerKimlikle(db, liste.satirlar.filter((a) => a > 0));
+  const kisiler = await kisiBilgileri(db, ham);
+  const teklifler = new Map((await listeBilgileriyle(db, await cevir(db, ham), fiyatGorur)).map((t, i) => [t.id, { ...t, ...kisiler[i]! }]));
   const bekleyen = new Map(sekmede.map((b) => [b.logoKayitNo, b]));
   const satirlar = liste.satirlar.flatMap((a): BirlesikTeklifCevabi['satirlar'] => {
     const b = bekleyen.get(-a);

@@ -125,18 +125,27 @@ export function suzgecSayisi(s: TesisSuzgeci, satirlar: readonly TesisSatiri[], 
 }
 
 // Kalkan iki sayfanın adresi (yer imi, arama sonucu, bildirim, denetim kaydı) tek tabloya gider; değişmeyen adreste null.
-// `istasyon` verilmişse o kazanır: satır kimliğiyle işaretlenir (kodla aramak T-1 için T-10'u da getirirdi), pasifse pasif süzgeci seçilir.
-// Bilinmeyen kimlik adresten düşer, bütün liste açılır.
-export function tesisAdresi(bolum: string | undefined, sorgu: URLSearchParams, istasyonlar: readonly Pick<SurumluIstasyon, 'id' | 'aktif'>[]): string | null {
+// `istasyon` ya da `makine` verilmişse o kazanır (ikisi birden gelirse istasyon): satır kimliğiyle işaretlenir (kodla aramak T-1 için
+// T-10'u da getirirdi), süzgeç kaydın göründüğü süzgece döner. Bilinmeyen kimlik adresten düşer, bütün liste açılır.
+type Bulunur = Pick<SurumluIstasyon, 'id' | 'aktif'>;
+export function tesisAdresi(bolum: string | undefined, sorgu: URLSearchParams, v: { istasyonlar: readonly Bulunur[]; makineler: readonly Bulunur[] }): string | null {
   const eskiBolum = bolum === 'is-merkezleri' || bolum === 'makineler';
   if (bolum !== undefined && !eskiBolum) return null;
   const p = new URLSearchParams(sorgu);
   p.delete('sekme');
   if (p.has('istasyon')) {
-    const istasyon = istasyonlar.find((i) => String(i.id) === p.get('istasyon'));
+    const istasyon = v.istasyonlar.find((i) => String(i.id) === p.get('istasyon'));
     if (istasyon === undefined) p.delete('istasyon');
-    else if (istasyon.aktif) p.delete('suzgec');
-    else p.set('suzgec', 'pasif-istasyon');
+    else {
+      p.delete('makine');
+      if (istasyon.aktif) p.delete('suzgec');
+      else p.set('suzgec', 'pasif-istasyon');
+    }
+  }
+  if (p.has('makine')) {
+    const makine = v.makineler.find((m) => String(m.id) === p.get('makine'));
+    if (makine === undefined) p.delete('makine');
+    else p.set('suzgec', makine.aktif ? 'makine' : 'pasif-makine');
   }
   if (bolum === 'makineler' && !p.has('istasyon') && !p.has('suzgec')) p.set('suzgec', 'makine');
   if (!eskiBolum && p.toString() === new URLSearchParams(sorgu).toString()) return null;

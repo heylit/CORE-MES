@@ -28,6 +28,7 @@ describe('toplantı klasörü (4146; gerçek PostgreSQL, gerçek giriş)', () =>
   let yonetici: Oturum;
   let depo: Oturum;
   let operator: Oturum;
+  let satirsiz: Oturum;
   let sayac = 0;
 
   const vt = (): TestVeritabani['vt'] => {
@@ -87,6 +88,7 @@ describe('toplantı klasörü (4146; gerçek PostgreSQL, gerçek giriş)', () =>
     yonetici = { cerez: String(c.headers['set-cookie']).split(';')[0] ?? '', id: ilkId };
     depo = await girisYap('depo');
     operator = await girisYap('operator');
+    satirsiz = await girisYap('vardiya_sorumlusu');
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -120,14 +122,14 @@ describe('toplantı klasörü (4146; gerçek PostgreSQL, gerçek giriş)', () =>
     assert.deepEqual([ikinci.dosyaId, ikinci.surumSirasi], [s.dosyaId, 2]);
   });
 
-  test('TK-3 kitle kökten miras: depo görür ama elle ekleyemez, operatör (satırı yok) görmez; sistem yolu düzeye takılmaz', async () => {
+  test('TK-3 kitle kökten miras: depo görür ama elle ekleyemez, satırı olmayan rol görmez; sistem yolu düzeye takılmaz', async () => {
     const t = await kaynakli('toplanti', 901);
     const yol = `/ortak-dosyalar/klasorler/${t?.id ?? 0}/dosyalar`;
     const d = await oku(depo, yol);
     assert.equal(d.statusCode, 200, d.body);
     assert.equal(d.json<DosyalarCevabi>().klasor.duzey, 'gorur');
-    assert.equal((await oku(operator, yol)).statusCode, 404);
-    assert.ok(!(await klasorler(operator)).some((k) => k.kaynak?.tur === 'toplantilar'));
+    assert.equal((await oku(satirsiz, yol)).statusCode, 404);
+    assert.ok(!(await klasorler(satirsiz)).some((k) => k.kaynak?.tur === 'toplantilar'));
     const ozet = await icerikGonder(depo);
     assert.equal((await gonder(depo, `/ortak-dosyalar/klasorler/${t?.id ?? 0}/yukle`, { ad: 'ORN-elle.pdf', ozet })).statusCode, 403);
     const s = await ekle(operator, T(901), 'ORN-C-002 Rev A (işaretli).pdf');

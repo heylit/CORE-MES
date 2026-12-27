@@ -236,7 +236,7 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
       },
     },
     ...(stok.okur ? [{
-      anahtar: 'stok', baslik: 'Stok', hizala: 'sag' as const, hucre: (s: TabloSatiri) => {
+      anahtar: 'stok', baslik: 'Depoda', hizala: 'sag' as const, hucre: (s: TabloSatiri) => {
         if (s.tur === 'onerilmez') return <span className="tc-alt-soluk">—</span>;
         if (s.tur !== 'set') return <StokMiktari stok={stok} no={stokNolari(s)[0]!} />;
         if (s.set.uyanlar.length === 0) return <span className="tc-alt-soluk">—</span>;

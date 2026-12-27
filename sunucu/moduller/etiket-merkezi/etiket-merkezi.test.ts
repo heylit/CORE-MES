@@ -9,7 +9,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { KAYIT_TURLERI, SABLON_TURLERI } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import type { BasCevabi, BaskilarCevabi, BekleyenlerCevabi, BulCevabi, CiktiCevabi, EtiketlerCevabi, IndirCevabi, KayitCiktiCevabi, SablonListesiOgesi, SablonlarCevabi, YazdirCevabi, Yazici, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import type { BasCevabi, BaskilarCevabi, BekleyenlerCevabi, BulCevabi, CiktiCevabi, EtiketlerCevabi, IndirCevabi, KayitCiktiCevabi, SablonListesiOgesi, SablonlarCevabi, SecimListesiCevabi, YazdirCevabi, Yazici, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { komutBaytlari } from '#paylasilan/etiket-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -767,6 +767,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       'SELECT kaynak_tur, kaynak_id FROM etiket_merkezi_baski_kaydi WHERE baski_id = $1', [(c.json() as IndirCevabi).baskiId],
     );
     assert.deepEqual(kayitlar, [{ kaynak_tur: 'lot', kaynak_id: lot.p }]);
+    // 5353: mal kabulden basılan lot seçerek basmada da basılmıştır.
+    const secimde = async (ek: string) => ((await al(yonetici, `/etiket-merkezi/kayitlar?tur=lot${ek}`)).json() as SecimListesiCevabi).satirlar.find((k) => k.id === lot.p);
+    assert.notEqual((await secimde(''))?.basim ?? null, null);
+    assert.equal(await secimde('&basilmamis=true'), undefined);
 
     // Aynı lot bir belgede iki satırda (var olan lota giriş): lot bir kez, bakiye başına etiket; GKK ve giriş ilk satırın.
     const ikili = await yaz(yonetici, '/stok/mal-kabul', {
@@ -1369,6 +1373,14 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal((await al(okuyan, adres(String(r1)))).statusCode, 200);
     const sayfaci = await tekIslemliKisi('rafsayfaci', ['sayfa.etiket-merkezi']);
     assert.equal((await al(sayfaci, '/etiket-merkezi/raflar')).statusCode, 403);
+    // 5353: seçerek basmanın listesi okuyana açıktır; yalnız basan operatör listeyi göremez, yalnız okuyan basamaz.
+    const secimYolu = '/etiket-merkezi/kayitlar?tur=raf&q=E1&basilmamis=false';
+    const liste = await al(okuyan, secimYolu);
+    assert.deepEqual((liste.json() as SecimListesiCevabi).satirlar.map((k) => [k.id, k.grup]), [[r1, 'Etiket salonu']], liste.body);
+    assert.equal((await al(sayfaci, secimYolu)).statusCode, 403);
+    assert.equal((await al(await tekIslemliKisi('rafbasar', ['etiket-merkezi.bas']), secimYolu)).statusCode, 403);
+    assert.equal((await al(okuyan, '/etiket-merkezi/kayitlar?tur=teslim')).statusCode, 400, 'olaydan doğan etiket seçilerek basılmaz');
+    assert.equal((await yaz(okuyan, '/etiket-merkezi/sablonlar/raf-50x25/yazdir', { adet: 1, kayit: { tur: 'raf', idler: [r1] } })).statusCode, 403);
     assert.equal((await al(sayfaci, adres(String(r1)))).statusCode, 403);
   });
 

@@ -99,7 +99,7 @@ describe('Firma kartı değerlendirme (1259 c, 1260 a)', () => {
   it('müşteri firmasında değerlendirme sekmesi yoktur', async () => {
     sunucuKur(OKUYUCU, 'musteri');
     ac();
-    await screen.findByRole('region', { name: 'Firma kartı' });
+    await screen.findByRole('region', { name: 'İletişim' });
     expect(screen.queryByRole('tab', { name: /Değerlendirme/ })).toBeNull();
   });
 

@@ -126,7 +126,7 @@ describe('istasyonlar T2: plan ayarı, makine durumu, yetkinlik, kişinin istasy
 
     assert.equal((await yaz(`/makineler/${m1}/durum`, { durum: 'ariza', aciklama: 'Mil sesi' })).durum, 200);
     const ilk = await gelen(bakimciCerezi);
-    assert.deepEqual(ilk.map((b) => [b.baslik, b.metin, b.yol]), [[`Makine durdu: ${kod}`, 'Mil sesi', '/istasyonlar/makineler']]);
+    assert.deepEqual(ilk.map((b) => [b.baslik, b.metin, b.yol]), [[`Makine durdu: ${kod}`, 'Mil sesi', `/istasyonlar?makine=${String(m1)}`]]);
     assert.deepEqual(await gelen(cerez), [], 'yazan kendi eylemi için almaz');
 
     assert.equal((await yaz(`/makineler/${m1}/durum`, { durum: 'ariza', aciklama: 'Hâlâ arızalı' })).durum, 200);

@@ -3,7 +3,8 @@ import { api } from './api.ts';
 import { DERLEME } from './surum.ts';
 
 // Cihaz nabzı (kart 1666, 1621 a, 1745 a): girişli cihaz beş dakikada bir istemci sürümünü, çevrimdışı kuyruğunu, son eşitlemesini
-// ve son nabızdan beri yakalanan JS hata sayısını bildirir. Kişi, konum ve istemci saati gönderilmez; cihazı sunucu çerezden tanır.
+// ve son nabızdan beri yakalanan JS hata sayısını bildirir. Kişi, konum ve istemci saati gönderilmez; cihazı sunucu çerezden tanır. Üretim terminali açılmış sekme, istasyona bağlı cihazın
+// kimliğini de gönderir (5338): sunucu onu nabız kaydına yazmaz, yalnız "terminalden haber var" diye ayrı ve kişisiz tutar.
 export const NABIZ_ARALIGI_MS = 5 * 60 * 1000;
 // Açılışta hemen değil: sayfa ve oturum yerleşsin, yeniden yüklemeler sunucuya nabız yağdırmasın.
 export const ILK_NABIZ_MS = 30 * 1000;
@@ -16,6 +17,10 @@ const NABIZ_SURUM_AZAMI = 64;
 // Kaynak yoksa ikisi de bilinmez: null, sıfır uydurulmaz.
 export interface KuyrukBilgisi { kuyruk: number | null; sonEsitlemeSn: number | null }
 export type KuyrukKaynagi = () => KuyrukBilgisi;
+
+// Terminal ekranı bir kez açılınca sekme boyunca kalır: tablet başka sayfadayken de cihaz bağlıdır.
+let terminalKimligi: () => string | null = () => null;
+export function nabizTerminaliniBildir(oku: () => string | null): void { terminalKimligi = oku; }
 
 export interface NabizSecenegi {
   gonder?: (govde: NabizGovdesi) => Promise<NabizCevabi>;
@@ -43,8 +48,9 @@ export function cihazNabziniBaslat(secenek: NabizSecenegi = {}): () => void {
     gidiyor = true;
     const gonderilen = jsHata;
     try {
+      const terminal = terminalKimligi();
       const { kuyruk, sonEsitlemeSn } = secenek.kuyrukKaynagi?.() ?? BOS_KUYRUK;
-      const cevap = await gonder({ surum: DERLEME.surum.trim().slice(0, NABIZ_SURUM_AZAMI) || null, kuyruk, sonEsitlemeSn, jsHata: gonderilen });
+      const cevap = await gonder({ surum: DERLEME.surum.trim().slice(0, NABIZ_SURUM_AZAMI) || null, kuyruk, sonEsitlemeSn, jsHata: gonderilen, ...(terminal === null ? {} : { terminal }) });
       if (cevap.yazildi) jsHata -= gonderilen;
     } catch {
       // Oturumsuz (401), dış izleyici (403) ya da bağlantısız: nabız sessizce düşer, sonraki turda yeniden denenir.

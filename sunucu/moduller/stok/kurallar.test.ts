@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, aileNetleri, payindanGidenler, type HamOlayi, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { baskaIsMetni, baskaIsNotu, notuBasa, onaydanCokMu, sayiyaIyelik, enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, aileNetleri, payindanGidenler, type HamOlayi, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -2567,5 +2567,36 @@ describe('5152 üst işin parçasından fazla sayılanın geri alınması', () =
     assert.equal(mirastanCekilecek({ ...hal, beklenen: 8000n }, 12_000n), 12_000n);
     assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 12_000n), 8000n);
     assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 2000n), 0n);
+  });
+});
+describe('5279 başka iş için getirilen hammaddenin sorusu', () => {
+  test('sayının eki okunuşuna uyar', () => {
+    for (const x of ["1'i", "2'si", "3'ü", "4'ü", "5'i", "6'sı", "7'si", "8'i", "9'u", "10'u", "12'si", "20'si", "30'u", "40'ı", "50'si", "60'ı", "70'i", "80'i", "90'ı", "100'ü", "110'u", "1000'i", "1200'ü", "10000'i", "1000000'u", "0'ı", "1,5'i", "2,05'i", "0,125'i"]) {
+      assert.equal(sayiyaIyelik(x.split("'")[0]!), x);
+    }
+  });
+  test('ileti işleri ve miktarlarını yazar; adet dışındaki birim sayıyla birlikte söylenir', () => {
+    const is = (n: number, miktar: string, birim: string | null = 'adet') => ({ emirNo: `ORN-${String(n)}`, miktar, birim });
+    assert.equal(baskaIsMetni([is(1, '4.000')], 'gonder'), "Bu malzemenin 4'ü ORN-1 için getirildi. Gönderirseniz o iş eksik kalır.");
+    assert.equal(baskaIsMetni([is(1, '4.000', null), is(2, '1000.000')], 'al'), "Bu malzemenin 4'ü ORN-1, 1000'i ORN-2 için getirildi. Alırsanız bu işler eksik kalır.");
+    assert.equal(baskaIsMetni([is(1, '1.667', 'kg')], 'gonder'), 'Bu malzemenin 1,667 kg kadarı ORN-1 için getirildi. Gönderirseniz o iş eksik kalır.');
+  });
+  test('onay görülen iş ve miktar kadardır', () => {
+    const onay = [{ uretimEmriId: 1, miktar: '4' }];
+    assert.equal(onaydanCokMu(new Map(), []), false);
+    assert.equal(onaydanCokMu(new Map([[1, 4000n]]), []), true);
+    assert.equal(onaydanCokMu(new Map([[1, 4000n]]), onay), false);
+    assert.equal(onaydanCokMu(new Map([[1, 3000n]]), onay), false);
+    assert.equal(onaydanCokMu(new Map([[1, 4001n]]), onay), true);
+    assert.equal(onaydanCokMu(new Map([[2, 4000n]]), onay), true, 'başka işin onayı sayılmaz');
+    assert.equal(onaydanCokMu(new Map([[1, 4000n], [2, 1000n]]), onay), true);
+  });
+  test('kimin için getirildiği notun başındadır; uzun not sondan kesilir', () => {
+    assert.equal(notuBasa(null, 'ORN not'), 'ORN not');
+    assert.equal(notuBasa(null, null), null);
+    assert.equal(notuBasa(baskaIsNotu(['ORN-1', 'ORN-2']), null), 'ORN-1, ORN-2 için getirilmişti');
+    const uzun = notuBasa(baskaIsNotu(['ORN-1']), 'x'.repeat(200))!;
+    assert.equal(uzun.length, 200);
+    assert.ok(uzun.startsWith('ORN-1 için getirilmişti · x'));
   });
 });

@@ -13,11 +13,9 @@ test.describe('4338 rota giriş yeri varsayılanı', () => {
     await ac('/recete-rota/schema');
     const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
     await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 15_000 });
-    await sema.getByRole('button', { name: 'Akış şeması' }).click();
-    const kutular = sema.locator('.tc-rr1-opbox');
+    const kutular = sema.locator('[data-hk]');
     await expect(kutular.nth(1)).toBeVisible({ timeout: 15_000 });
     await kutular.nth(1).click();
-    await sema.getByRole('button', { name: 'Düzenleme paneli', exact: true }).click();
     const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
     const ilkSecenek = (ad: string) => panel.getByLabel(ad, { exact: true }).locator('option').first();
     // 4523: yer seçilmemiş adımda giriş/çıkış yeri katlı ayrıntıdadır; açıklama açınca görünür.
@@ -32,7 +30,7 @@ test.describe('4338 rota giriş yeri varsayılanı', () => {
       await panel.getByLabel('Giriş yeri', { exact: true }).evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
       await page.screenshot({ path: `${GORUNTU}/giris-yeri-op2-${bilgi.project.name.replace('g', '')}.png` });
     }
-    // Dar ekranda panel şemayı örter; ilk adımın metni geniş ekranda sınanır (birim testi her genişliği kapsar).
+    // Dar ekranda panel hattı örter; ilk adımın metni geniş ekranda sınanır (birim testi her genişliği kapsar).
     if ((page.viewportSize()?.width ?? 0) >= 1280) {
       await kutular.nth(0).click();
       await expect(ilkSecenek('Giriş yeri')).toHaveText(/^İstasyonun yeri/);

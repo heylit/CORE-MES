@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  RESIM_LISTESI_ANI, TASMA_ANI, argumanOku, ayriTurNedeni, dayanakZinciri, denetle, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, seritSatiri, suslu, yamaDosyalari, yamaSirasi,
+  RESIM_LISTESI_ANI, TASMA_ANI, argumanOku, ayriTurNedeni, dayanakZinciri, denetle, dugumHatasi, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, seritSatiri, suslu, yamaDosyalari, yamaSirasi,
 } from './teslim-denetle.ts';
 import type { Devir, TeslimGirdisi } from './teslim-denetle.ts';
 import { sonucMetni } from './teslim-vt.ts';
@@ -459,5 +459,35 @@ test('4505 klasorOku: şerit yamadan hesaplanır; resim listesi adım dosyasınd
     assert.deepEqual(g4.yamalar, []);
   } finally {
     rmSync(kok, { recursive: true, force: true });
+  }
+});
+
+test('teslim-denetle --vt: package.json alt sınırından eski Node ile koşmaz; eski sürüm düşen after kancasını yeşil sayar', () => {
+  const sinir = '>=24.22.1';
+  for (const surum of ['24.22.1', '24.23.0', '24.24.0', '25.0.0']) assert.equal(dugumHatasi(surum, sinir), null, surum);
+  for (const surum of ['22.24.0', '24.22.0', '24.9.9', '']) assert.match(dugumHatasi(surum, sinir) ?? '', /ile deneme koşmaz, gereken >=24\.22\.1/, surum);
+  assert.match(dugumHatasi('24.24.0', undefined) ?? '', /okunamadı/);
+  const kok = mkdtempSync(join(tmpdir(), 'after-'));
+  try {
+    writeFileSync(join(kok, 'a.test.mjs'), "import { after, describe, test } from 'node:test';\ndescribe('x', () => { after(() => { throw new Error('K'); }); test('t', () => {}); });\n");
+    const ortam = { ...process.env };
+    delete ortam['NODE_TEST_CONTEXT'];
+    assert.notEqual(spawnSync(process.execPath, ['--test', 'a.test.mjs'], { cwd: kok, env: ortam }).status, 0, 'bu Node düşen after kancasını kırmızı saymalı');
+  } finally {
+    rmSync(kok, { recursive: true, force: true });
+  }
+});
+
+test('teslim-denetle --vt eski Node ile hemen durur, --vt\'siz kapı durmaz', () => {
+  const eski = 'data:text/javascript,Object.defineProperty(process,"versions",{value:{...process.versions,node:"22.24.0"}})';
+  const kos = (...a: string[]) => spawnSync(process.execPath, ['--import', eski, 'araclar/teslim-denetle.ts', ...a], { encoding: 'utf8' });
+  const bos = mkdtempSync(join(tmpdir(), 'vt-'));
+  try {
+    const vt = kos('--vt', bos);
+    assert.equal(vt.status, 1);
+    assert.match(vt.stderr, /Node 22\.24\.0 ile deneme koşmaz/);
+    assert.doesNotMatch(kos(bos).stderr, /deneme koşmaz/);
+  } finally {
+    rmSync(bos, { recursive: true, force: true });
   }
 });

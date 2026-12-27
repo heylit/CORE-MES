@@ -5,7 +5,6 @@ import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ }
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -31,7 +30,7 @@ const kur = (ilk = adimOrnegi()) => {
 };
 const adimPaneli = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click((await within(bolge).findAllByRole('button', { name: 'OP 10 Tornalama' }))[0]!);
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };

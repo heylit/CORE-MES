@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi, kayitOnaylariSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { tarihSemasi } from '../zaman.ts';
@@ -100,6 +101,8 @@ export const teklifListeSatiriSemasi = teklifSemasi.extend({
   siparisNo: z.string().nullable().optional(),
   musteriSiparisNo: z.string().nullable().optional(),
   logodanAlindi: z.boolean().optional(),
+  iz: kayitIziSemasi.optional(),
+  onaylar: kayitOnaylariSemasi.optional(),
 });
 export type TeklifListeSatiri = z.output<typeof teklifListeSatiriSemasi>;
 export const birlesikTeklifSatiriSemasi = z.discriminatedUnion('kaynak', [

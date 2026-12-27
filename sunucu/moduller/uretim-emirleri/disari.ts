@@ -90,7 +90,7 @@ import {
   kisininGunlukIsEmirleriGetir,
   kisininHurdalariGetir,
   kisininIsEmirleriGetir,
-  makineDuruslariGetir,
+  makineAralariniGetir,
   makineIsAraliklariGetir,
   makineIsDurumlariGetir,
   makineKullanimAraliklariGetir,
@@ -126,6 +126,7 @@ import type {
   IstasyonSayimAniSatiri,
   KisiAcikIsSatiri,
   KisiIsEmriSatiri,
+  MakineAraSatiri,
   MakineDurusSatiri,
   MakinedekiIsSatiri,
   SayimKirilimi,
@@ -1059,6 +1060,9 @@ export const isEmriKontrolListesi = isEmri.isEmriKontrolListesi;
 export const projeninIsEmirleri = isEmri.projeninIsEmirleri;
 // Emrin projesi (664): kimlik başına proje kimliği, tek sorgu; projesiz emir haritada yoktur.
 export { emirlerinProjeleri } from './emir-projeleri/sorgular.ts';
+// 5338: Üretim > Canlı'nın saha okuması. Yetki ve kapsam denetlemez, çağıran denetler.
+export { islerinKatilimlari, islerinSonKullanimlari, makinelerinSonKullanimi, sonGecerliSayimlar } from './saha/sorgular.ts';
+export type { IsKatilimi, IsKullanimi, SonKullanim, SonSayim } from './saha/sorgular.ts';
 export { emirSiparisBaglari, planAcikEmirleri } from './sorgular.ts';
 export { emirIsaretleri } from './servis.ts';
 export const isEmriSureleri = isEmri.isEmriSureleri;
@@ -1575,9 +1579,12 @@ export async function istasyonDurusSureleri(db: Db, istasyonIdleri: readonly num
 export async function makineDuruslari(db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string): Promise<Map<number, MakineDurusSatiri[]>> {
   const sonuc = new Map<number, MakineDurusSatiri[]>();
   if (makineIdleri.length === 0) return sonuc;
-  for (const d of await makineDuruslariGetir(db, makineIdleri, baslangic, bitis)) sonuc.set(d.id, [...(sonuc.get(d.id) ?? []), d]);
+  for (const d of await makineAralariniGetir(db, 'durdur', makineIdleri, baslangic, bitis)) sonuc.set(d.id, [...(sonuc.get(d.id) ?? []), d]);
   return sonuc;
 }
+// 5338: makinenin duraklatmaları, duruşlarla aynı kuralla; duruş süresine girmez.
+export const makineDuraklatmalari = (db: Db, makineId: number, baslangic: string, bitis: string): Promise<MakineAraSatiri[]> =>
+  makineAralariniGetir(db, 'duraklat', [makineId], baslangic, bitis);
 // Üretim panosu (4714): istasyonların plansız duruş aralıkları, pencereye kırpılmış. Yetki denetlemez, çağıran korur.
 export const plansizDurusAraliklari = async (db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<{ istasyonId: number; baslangic: string; bitis: string }[]> =>
   (istasyonIdleri.length === 0 ? [] : plansizDurusAraliklariGetir(db, istasyonIdleri, baslangic, bitis));
@@ -1622,7 +1629,8 @@ export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly n
 // adımı planlamayı bekler; hurda ve red parçayı ayırır (kol katılır ya da sağlamsız biter). İşlem (kalite-merkezi.onayla) burada da
 // aranır; çağıranın transaction'ında yazar. Kayıt yoksa BULUNAMADI, karar verilmişse ya da kalite adımı kalkmışsa CAKISMA.
 export type { HataliKarari, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-export { hataliGirdiKayitlari, kabulEdilenKaliteAdimlari } from './sorgular/kapanis/sorgular.ts';
+export { kabulEdilenKaliteAdimlari } from './sorgular/kapanis/sorgular.ts';
+export { hataliGirdileri, type HataliGirdisi } from './hatali-parca.ts';
 export {
   hataliAdimToplamlari,
   hataliIncelemeKaydi,

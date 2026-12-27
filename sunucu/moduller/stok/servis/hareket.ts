@@ -226,8 +226,6 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   satirlar?: { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[];
   // KM-11 a (kart 1848): satır verilmezse bakiyeler sırayla en çok bu toplama kadar değişir; yoksa bütün bakiye.
   enCok?: string;
-  // 4825: karantinada giriş kontrolünü bekleyen fason dönüşü olduğu gibi kalır.
-  fasonBekleyeniKalsin?: boolean;
 }): Promise<{ konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[]> {
   const sonuc: { konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[] = [];
   const bakiyeler = await sorgular.partininBakiyeleri(db, g.partiId, g.hedef);
@@ -250,7 +248,7 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   for (const [i, s] of satirlar.entries()) {
     const b = await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu);
     const eldeki = binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu));
-    let miktar = istenen ? istenen[i]!.miktar : eldeki - (g.fasonBekleyeniKalsin === true ? await fasonBekleyeni(db, g.partiId, s) : 0n);
+    let miktar = istenen ? istenen[i]!.miktar : eldeki;
     if (istenen && miktar > eldeki) throw gecersiz('Kalitesi değişecek miktar bakiyenin kullanılabilir miktarını aşıyor.');
     if (kalan !== null) { if (miktar > kalan) miktar = kalan; kalan -= miktar; }
     if (miktar > 0n) plan.push({ s, miktar });
@@ -277,13 +275,12 @@ export async function partilerinMalzemeleri(db: Db, partiIdler: readonly number[
 
 // 320 a: NCR partiyi yerinde red yapar (taşımaz); Kalite Merkezi serbest bırakacağı adedi karantinadaki ve yerinde duran red bakiyeden seçer.
 // Her istenen parti anahtar olarak döner; red bakiyesi yoksa boş dizi.
-export async function partilerinRedBakiyeleri(db: Db, partiIdler: readonly number[]):
-  Promise<Map<number, { konumId: number; statuId: number | null; kaliteDurumu: 'red'; kullanilabilir: string; karantinaKonumuMu: boolean }[]>> {
-  const sonuc = new Map<number, { konumId: number; statuId: number | null; kaliteDurumu: 'red'; kullanilabilir: string; karantinaKonumuMu: boolean }[]>(
-    [...new Set(partiIdler)].map((id) => [id, []]));
+export interface RedBakiyesi { konumId: number; statuId: number | null; kaliteDurumu: 'red'; kullanilabilir: string; ayrilan: string; karantinaKonumuMu: boolean }
+export async function partilerinRedBakiyeleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, RedBakiyesi[]>> {
+  const sonuc = new Map<number, RedBakiyesi[]>([...new Set(partiIdler)].map((id) => [id, []]));
   if (sonuc.size === 0) return sonuc;
   for (const r of await sorgular.partilerinRedBakiyeleri(db, [...sonuc.keys()])) {
-    sonuc.get(r.partiId)!.push({ konumId: r.konumId, statuId: r.statuId, kaliteDurumu: 'red', kullanilabilir: bindenMetin(binde(r.kullanilabilir)), karantinaKonumuMu: r.karantina });
+    sonuc.get(r.partiId)!.push({ konumId: r.konumId, statuId: r.statuId, kaliteDurumu: 'red', kullanilabilir: bindenMetin(binde(r.kullanilabilir)), ayrilan: bindenMetin(binde(r.ayrilan)), karantinaKonumuMu: r.karantina });
   }
   return sonuc;
 }
@@ -305,8 +302,9 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
     // 320 a: kalite verilirse aynı karantinadaki başka kalitedeki bakiye ne taşınır ne aşım hesabına girer.
     if (g.kaliteDurumu !== undefined && s.kaliteDurumu !== g.kaliteDurumu) continue;
     const onceki = g.hedefKonumId == null ? await sorgular.karantinaOncesiKonumu(db, g.partiId, s.konumId) : null;
-    // 4825: fasondan dönen parça firmaya geri yazılmaz, mal kabul alanına çıkar (GKK kabulündeki yer).
-    const hedefKonumId = g.hedefKonumId ?? (onceki !== null && firmaKonumuMu(onceki.tur) ? await kabulKonumu(db) : onceki?.id ?? null);
+    // 4825: fasondan dönen parça firmaya geri yazılmaz, mal kabul alanına çıkar (GKK kabulündeki yer). 5380: sonradan pasife alınan yere
+    // stok yazılamaz; o da bilinmiyor sayılır ki kullanıcı konum seçebilsin.
+    const hedefKonumId = g.hedefKonumId ?? (onceki !== null && firmaKonumuMu(onceki.tur) ? await kabulKonumu(db) : onceki?.aktif === true ? onceki.id : null);
     if (hedefKonumId === null) throw gecersiz('Partinin karantinadan önceki konumu bilinmiyor; serbest bırakılacak konumu seçin.');
     satirlar.push({ ...s, hedefKonumId });
   }

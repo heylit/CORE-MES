@@ -114,7 +114,7 @@ describe('4668 D3: firma bekleyen adım', () => {
     sunucuKur(FASONCU, siradaki({ ...FASON, firmaBekleniyor: true, engel: metin }));
     ac(ekran, '/');
     expect(await screen.findByText(metin)).toBeTruthy();
-    expect(screen.getByRole('link', { name: "Firmayı Müşteri ve Tedarikçi'de açın" }).getAttribute('href')).toBe('/musteri-tedarikci/tedarikciler');
+    expect(screen.getByRole('link', { name: "Firmayı Müşteri ve Tedarikçi'de açın" }).getAttribute('href')).toBe('/musteri-tedarikci?tur=tedarikci');
     cleanup();
     sunucuKur(FASONCU, siradaki({ ...FASON, engel: 'OP 20 fason; önceki adım (OP 10) henüz başlamadı.' }));
     ac(ekran, '/');

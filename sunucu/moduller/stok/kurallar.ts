@@ -2,7 +2,7 @@
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ACIK_EMIR_DURUMLARI, type KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cm1Coz, kimlikKodu, tarihMetni } from '#paylasilan/etiket-kodu.ts';
-import { fazlaMiktari } from '#paylasilan/fazla-miktari.ts';
+import { adetBirimiMi, fazlaMiktari } from '#paylasilan/fazla-miktari.ts';
 import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { FASON_SIPARISI_YOK } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, type DevreyeFisiTuru, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
@@ -154,6 +154,9 @@ export const SERBEST_YERLER: Readonly<Record<KonumTuru, boolean>> = {
   raf_gozu: true, kabul: true, depo_zemini: true, palet: true, oda: true, cam_oda: true, bolge: true, istasyon: true, ara_alan: true, uretim_cikisi: true, kisi: true,
   hurda: false, karantina: false, sevkiyat: false, yolda: false, fason: false, bileme_bekler: false, bilemede: false,
 };
+// Bakiye satırı serbest sayısına giriyor mu; SERBEST_BAKIYE_SQL ile aynı üç koşul.
+export const serbestteMi = (b: { statuId: number | null; kaliteDurumu: KaliteDurumu; konumTur: string }): boolean =>
+  b.statuId === null && (KULLANILABILIR_KALITE as readonly KaliteDurumu[]).includes(b.kaliteDurumu) && SERBEST_YERLER[b.konumTur as KonumTuru];
 // 4890: satın alınan malın geldiği mal kabul türleri; iade gelişi satın alınan mal değildir.
 export const SATIN_ALINAN_KABULLER: readonly string[] = ['satin_alma', 'diger'];
 // 4889: işlerin dışarıdaki malzemesi. Bir yer ve lottaki işlerin neti; kabuldeBekleyen: bakiyenin satın alınıp girişte kalite kararı bekleyen kısmı.
@@ -1722,9 +1725,9 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
 }
 // İşin girdisinden istenecek ya da başka yerden alınacak miktar (4868): yolda gelen de düşer, aynı malzeme iki kez istenmez. eldeki yolda sayılmadan
 // yetiyorsa sıfırdır; yoldaKarsiliyor eksiği yalnız yoldakinin kapattığını söyler.
-export function istenecekGirdi(m: { gereken: string; istasyonda: string; emreVerilen?: string | undefined; yolda?: string | undefined }): { miktar: bigint; yoldaKarsiliyor: boolean } {
+export function istenecekGirdi(m: { gereken: string; istasyonda: string; emreVerilen?: string | undefined; yolda?: string | undefined; istenen?: string | undefined }): { miktar: bigint; yoldaKarsiliyor: boolean } {
   const eldeOlmayan = binde(m.gereken) - binde(m.emreVerilen ?? '0') - binde(m.istasyonda);
-  const miktar = eldeOlmayan - binde(m.yolda ?? '0');
+  const miktar = eldeOlmayan - binde(m.yolda ?? '0') - binde(m.istenen ?? '0');
   return { miktar: miktar > 0n ? miktar : 0n, yoldaKarsiliyor: eldeOlmayan > 0n && miktar <= 0n };
 }
 // İş malzemesi istenemez: kalan iş yok ya da karşılanmış. Hurdaya giden parça kalandan düşer (4772); yerine malzeme genel istekle istenir.
@@ -2569,6 +2572,28 @@ export const fasonFazlasiMetni = (k: { emirNo: string; opNo: number; firmada: nu
   ...(k.tasinmamis > 0 ? [`${String(k.tasinmamis)} adet stokta firmada görünmüyor; işlenmez, işin firmadaki açığında kalır.`] : []),
   `İşlenecek: ${String(k.islenecek)}.`,
 ].join(' ');
+// 5279: başka iş için istasyona getirilmiş hammaddenin gönderimi. Binde bir, birim çevriminin artığıdır; sorulmaz.
+export const YUVARLAMA_ARTIGI = 1n;
+export const onaydanCokMu = (eksilen: ReadonlyMap<number, bigint>, onay: readonly { uretimEmriId: number; miktar: string }[]): boolean =>
+  [...eksilen].some(([is, m]) => !onay.some((o) => Number(o.uretimEmriId) === is && binde(o.miktar) >= m));
+// Sayının okunuşuna göre iyelik eki: 4'ü, 6'sı, 9'u, 1,5'i (ondalıkta son okunan, ondalık kısımdır).
+export function sayiyaIyelik(sayi: string): string {
+  const okunan = sayi.split(/[.,]/).at(-1)!.replace(/^0+(?=\d)/, '');
+  const birler: Readonly<Record<string, string>> = { 1: 'i', 2: 'si', 3: 'ü', 4: 'ü', 5: 'i', 6: 'sı', 7: 'si', 8: 'i', 9: 'u' };
+  const onlar: Readonly<Record<string, string>> = { 1: 'u', 2: 'si', 3: 'u', 4: 'ı', 5: 'si', 6: 'ı', 7: 'i', 8: 'i', 9: 'ı' };
+  const sifir = /0*$/.exec(okunan)![0].length;
+  const son = okunan.at(-1 - sifir) ?? '';
+  const ek = son === '' ? 'ı' : sifir === 0 ? birler[son]! : sifir === 1 ? onlar[son]! : sifir === 2 ? 'ü' : sifir < 6 ? 'i' : 'u';
+  return `${sayi}'${ek}`;
+}
+export function baskaIsMetni(isler: readonly { emirNo: string; miktar: string; birim: string | null }[], eylem: 'gonder' | 'al'): string {
+  const kadar = (x: { miktar: string; birim: string | null }): string => (x.birim === null || adetBirimiMi(x.birim) ? sayiyaIyelik(sadeMiktar(x.miktar)) : `${sadeMiktar(x.miktar)} ${x.birim} kadarı`);
+  const parcalar = isler.map((x) => `${kadar(x)} ${x.emirNo}`).join(', ');
+  return `Bu malzemenin ${parcalar} için getirildi. ${eylem === 'al' ? 'Alırsanız' : 'Gönderirseniz'} ${isler.length === 1 ? 'o iş' : 'bu işler'} eksik kalır.`;
+}
+export const baskaIsNotu = (emirNolar: readonly string[]): string => `${emirNolar.join(', ')} için getirilmişti`;
+// Kayıt notu 200 karakterdir; başa yazılan kesilmez.
+export const notuBasa = (bas: string | null, aciklama: string | null): string | null => (bas === null ? aciklama : [bas, aciklama].filter((x) => x !== null).join(' · ').slice(0, 200));
 // 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
 // türü, fasonsuz satır ve taslak silme bu yetkiyle girmez. 4560 D3 (tur 2 a): sipariş satırı yoksa da yazar (bağ bekler); bağı kurmak stok.giris ister.
 export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı dönüş yazılır.';

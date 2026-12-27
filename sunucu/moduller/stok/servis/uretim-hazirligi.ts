@@ -65,6 +65,7 @@ import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari } from '../sorgular/uretim-akisi/sorgular.ts';
 import { type AdimRotaYeri, adimRotaYerleri } from './rota-yeri.ts';
+import { baskaIstekler, isinAdimlari, istekSirasiAl } from './baska-istek.ts';
 import { baslatmaLotlari, lotAdlari } from './baslatma-karti.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
@@ -177,6 +178,7 @@ export async function uretimHazirligi(db: Db, k: Kullanici, g: UretimHazirligiGo
   const ist = await istasyonGetir(db, istasyonId);
   if (!ist || !ist.aktif) throw dogrulama('İstasyon bulunamadı ya da pasif.', 'istasyonId');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
+  await istekSirasiAl(db, Number(g.uretimEmriId));
   await emriStoktanOnceKilitle(db, Number(g.uretimEmriId));
   const emir = await uretimEmriOzeti(db, Number(g.uretimEmriId));
   if (!emir) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
@@ -318,15 +320,23 @@ async function eksikIstekleriAc(
   // 4213 B10: Çalışma kurallarında otomatik istek kapalıysa eksik yalnız döner, istek açılmaz (açık istek varsa gösterilir).
   const otomatik = eksikler.length > 0 && (await sistemAyariOku(db, 'uretim-emirleri.terminal-otomatik-malzeme-istegi')) !== false;
   const sonuc: UretimHazirligiCevabi['eksikler'] = [];
+  const baskalari = eksikler.length === 0 ? () => [] : await baskaIstekler(db, [{ id: emir.id, adimlar: () => isinAdimlari(db, emir.id) }]);
+  const kollar = eksikler.length === 0 ? [] : await emrinBirlesmisKollari(db, emir.id);
+  // İstekli ya da isteksiz, istasyona yolda gelen eksikten düşer: iş malzemelerindeki hesapla aynıdır.
+  const yoldakiler = eksikler.length === 0 ? [] : (await sorgular.yoldakiGirdiler(db, [istasyonId])).filter((t) => t.statuId === null && [emir.id, ...kollar].includes(t.uretimEmriId));
   for (const e of eksikler) {
-    const yerler = await girdiYerleri(db, e.malzemeId, istasyonKonumu, emir.id, null, await emrinBirlesmisKollari(db, emir.id));
+    const yerler = await girdiYerleri(db, e.malzemeId, istasyonKonumu, emir.id, null, kollar);
     const kok = uretimIstekKoku(emir.id, opNo, e.malzemeId);
     const onceki = await sorgular.istekleriKoktan(db, kok);
     let istek = onceki.find((x) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(x.durum)) ?? null;
     // Önceki istek kapandı (teslim, iptal) ama girdi hâlâ eksik: adım bitene kadar yeni istek açılır.
-    if (istek === null && otomatik) {
+    const digerleri = istek === null ? baskalari(emir.id, opNo, e.malzemeId) : [];
+    const yolda = yoldakiler.filter((t) => t.malzemeId === e.malzemeId).reduce((t, x) => t + binde(x.miktar), 0n);
+    const acilacak = digerleri.reduce((t, x) => t - x.kalan, e.istenecek - yolda);
+    if (acilacak <= 0n && digerleri[0] !== undefined) istek = await sorgular.istekBul(db, digerleri[0].id);
+    if (istek === null && otomatik && acilacak > 0n) {
       const kaynakKimligi = `${kok}${onceki.length + 1}`;
-      const miktar = bindenMetin(e.istenecek);
+      const miktar = bindenMetin(acilacak);
       const yerMetni = yerler.length === 0 ? 'stokta yok' : yerler.slice(0, 3).map((y) => `${y.konum} (${y.miktar})`).join(', ');
       const id = await sorgular.istekAc(db, {
         no: await belgeNo(db, 'stok.malzeme-istegi-no', 'stok_malzeme_istegi'), kaynakKimligi, malzemeId: e.malzemeId, miktar, istasyonId, uretimEmriId: emir.id,

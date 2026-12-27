@@ -29,7 +29,7 @@ const kur = (adimlar = dalli()) => {
 };
 
 describe('3248 yatay hat ekranı', () => {
-  it('açılış yatay hattır: süre şeridi ve hat; düzenleme alanı seçince açılır, kapanınca yer tutmaz; eski dikey şema düğmeyle açılır', async () => {
+  it('açılış yatay hattır: süre şeridi ve hat; düzenleme alanı seçince açılır, kapanınca yer tutmaz; öteki görünüm yalnız tablodur', async () => {
     kur();
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
@@ -43,9 +43,21 @@ describe('3248 yatay hat ekranı', () => {
     expect(panel()?.textContent).toContain('OP 20');
     fireEvent.click(within(panel()!).getByRole('button', { name: /kapat/i }));
     expect(panel()).toBeNull();
-    fireEvent.click(within(bolge).getByRole('button', { name: /Akış şeması/ }));
-    await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol')).not.toBeNull(); });
-    expect(localStorage.getItem('tc-rr1-gorunum')).toBe('dikey');
+    expect(within(within(bolge).getByRole('group', { name: 'Görünüm' })).getAllByRole('button').map((x) => x.textContent)).toEqual(['Yatay hat', 'Tablo']);
+    const kart = within(hat).getByRole('button', { name: 'OP 20 Tornalama' });
+    fireEvent.click(kart);
+    fireEvent.keyDown(within(panel()!).getAllByRole('tab')[0]!, { key: 'Escape' });
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(kart);
+  }, 30000);
+
+  it.each([['dikey', 'Yatay hat'], ['tablo', 'Tablo'], ['patlamis', 'Tablo'], ['bilinmeyen', 'Yatay hat']])('kalkan görünümün tercihi (%s) en yakın görünümü açar: %s', async (eski, yeni) => {
+    localStorage.setItem('tc-rr1-gorunum', eski);
+    kur();
+    rrAc('/recete-rota/schema');
+    const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
+    const grup = await within(bolge).findByRole('group', { name: 'Görünüm' });
+    expect(within(grup).getAllByRole('button').filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.textContent)).toEqual([yeni]);
   }, 30000);
 
   it('adıma dokununca düzenleme alanı o adımı gösterir; süre şeridindeki dilim de aynı adımı seçer', async () => {

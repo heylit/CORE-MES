@@ -36,11 +36,13 @@ describe('tesis satırları', () => {
   });
 
   it('adres: verilen süzgeç korunur, değişmeyen adres null döner, bilinmeyen bölüm dokunulmaz', () => {
-    const git = (bolum: string | undefined, sorgu: string) => tesisAdresi(bolum, new URLSearchParams(sorgu), veri().istasyonlar);
+    const git = (bolum: string | undefined, sorgu: string) => tesisAdresi(bolum, new URLSearchParams(sorgu), veri());
     expect(git('makineler', 'suzgec=ariza')).toBe('/istasyonlar?suzgec=ariza');
     expect(git(undefined, 'suzgec=ariza')).toBeNull();
     expect(git('personel', 'kisi=5')).toBeNull();
     expect(git(undefined, 'istasyon=10&suzgec=ariza')).toBe('/istasyonlar?istasyon=10');
+    expect(git(undefined, 'makine=20&suzgec=ariza')).toBe('/istasyonlar?makine=20&suzgec=makine');
+    expect(git(undefined, 'istasyon=10&makine=20')).toBe('/istasyonlar?istasyon=10');
   });
 });
 

@@ -21,21 +21,15 @@ describe('Malzeme içi sekmeler (4470 D4, T12)', () => {
     const serit = (await screen.findByText('Kritik seviye')).closest('div')!;
     expect(within(serit).getByText('—')).toBeTruthy();
   });
-  it('Malzeme 360 bağlantısı sayfanın yetkisiyle çıkar; hizmette yok', async () => {
-    const izli = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.malzeme-izi' as const] };
-    sunucuKur(izli, temel);
+  it('Malzeme kartı bağlantısı katalogun yetkisiyle çıkar ve kartın Stok ve ihtiyaç sekmesine gider', async () => {
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.malzemeler' as const] }, temel);
     ac('/stok/malzemeler/901');
-    expect((await screen.findByRole('link', { name: 'Malzeme 360' })).getAttribute('href')).toBe('/malzeme-izi/901');
-    cleanup();
-    sunucuKur(izli, { ...temel, 'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, satir: { ...SATIR, tur: 'hizmet' } }) });
-    ac('/stok/malzemeler/901');
-    await screen.findByText('Kritik seviye');
-    expect(screen.queryByRole('link', { name: 'Malzeme 360' })).toBeNull();
+    expect((await screen.findByRole('link', { name: 'Malzeme kartı' })).getAttribute('href')).toBe('/malzemeler?no=901&sekme=stok');
     cleanup();
     sunucuKur(OKUYUCU, temel);
     ac('/stok/malzemeler/901');
     await screen.findByText('Kritik seviye');
-    expect(screen.queryByRole('link', { name: 'Malzeme 360' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Malzeme kartı' })).toBeNull();
   });
   it('Sayım sekmesi yalnız sayım işlemiyle; okuyucuya yok ve adresle gelse Özet açılır, uç istenmez', async () => {
     const istekler = sunucuKur(OKUYUCU, temel);

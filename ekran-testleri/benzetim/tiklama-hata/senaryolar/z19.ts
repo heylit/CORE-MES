@@ -55,7 +55,7 @@ export const z19: TiklamaSenaryosu = {
       const isler = [a, b].map((e) => ({ no: e.emir.no, paket: e.emir.isEmirleri.find((o) => o.opNo === 10)?.paket }));
       const onceki = isler.map((x) => x.paket);
       await i.yaz('ornek.planlama', '/arkon/kuyruk-sira/sirala', { istasyon: s.tesis.torna.kod, onceki, yeni: onceki.toReversed(), kaynak: 'tiklama' });
-      await s.esit('Listenin ilk işi', b.emir.no, async () => { const m = await t.sayfa.locator('.tc-ay1-is').first().innerText(); return isler.find((x) => m.includes(x.no))?.no; });
+      await s.esit('Listenin ilk işi', b.emir.no, async () => { const m = await t.sayfa.locator('.tc-sk').first().innerText(); return isler.find((x) => m.includes(x.no))?.no; });
       await s.esit('Yenilenirken görünen işler', [a.emir.no], gorunenler, 0);
     });
     await s.adim(SAYIM, async () => {

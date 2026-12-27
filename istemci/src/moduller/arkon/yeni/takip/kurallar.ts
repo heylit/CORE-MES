@@ -5,8 +5,8 @@ import { gunAy, gunAySaat, saat, sayi } from '../cekirdek/bicim.ts';
 // 4705: operatörün iş panosunun ekran kuralları (saf). Sütun, düğme ve sayılar sunucudan gelir; burada yalnız süzme, toplama ve yazı var.
 export type Kapsam = 'benim' | 'istasyon' | 'hepsi';
 export type Yapilacak = 'teslim-al' | 'iste' | 'teslim-et' | 'hazirlik';
-export const SUTUNLAR: readonly TakipSutunu[] = ['simdi', 'baslayabilir', 'malzeme', 'onceki'];
-export const SUTUN_ADLARI: Readonly<Record<TakipSutunu, string>> = { simdi: 'Şimdi', baslayabilir: 'Başlayabilir', malzeme: 'Malzeme bekliyor', onceki: 'Önceki adımda' };
+export const SUTUNLAR: readonly TakipSutunu[] = ['simdi', 'baslayabilir', 'gonderilmedi', 'malzeme', 'onceki'];
+export const SUTUN_ADLARI: Readonly<Record<TakipSutunu, string>> = { simdi: 'Şimdi', baslayabilir: 'Başlayabilir', gonderilmedi: 'Terminale gönderilmedi', malzeme: 'Malzeme bekliyor', onceki: 'Önceki adımda' };
 // Bir sütunda ilk çizilen iş sayısı; gerisi "Hepsini göster" ile.
 export const SUTUNDA_ILK = 10;
 
@@ -15,7 +15,7 @@ export const adetMetni = (x: number | null | undefined): string => (x == null ? 
 const STATULER: Readonly<Record<TakipIsi['durum'], AdimStatusu>> = { bekliyor: 'baslayabilir', calisiyor: 'uretimde', durakli: 'duraklatildi', durdu: 'durdu', tamam: 'bitti' };
 // Ekrandaki durum adı ve rengi Adım Durumu sayfasınınkidir; bekleyen işte neyi beklediği sütunundan okunur.
 export const isStatusu = (s: Pick<TakipIsi, 'durum' | 'sutun'>): AdimStatusu =>
-  (s.durum === 'bekliyor' && s.sutun !== 'simdi' && s.sutun !== 'baslayabilir' ? s.sutun : STATULER[s.durum]);
+  (s.durum === 'bekliyor' && s.sutun === 'gonderilmedi' ? 'yayin' : s.durum === 'bekliyor' && s.sutun !== 'simdi' && s.sutun !== 'baslayabilir' && s.sutun !== 'gonderilmedi' ? s.sutun : STATULER[s.durum]);
 
 export const kapsamdaMi = (s: TakipIsi, k: Kapsam): boolean => (k === 'benim' ? s.benim : k === 'istasyon' ? s.istasyonum : true);
 export const eksikHazirlik = (s: TakipIsi): string[] => (s.hazirlik ?? []).filter((h) => h.tamam === false).map((h) => h.madde);

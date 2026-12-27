@@ -1,4 +1,5 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
+import { klasoruAc } from './ortak-dosyalar-klasor.ts';
 
 // 4096 a, Ortak Dosyalar gezgin ve önizleme: geniş ekranda dosya listesi satır kipinde kalır (ağaç dar sütunda), satıra basınca
 // yanda önizleme açılır; telefonda önizleme listenin üstüne gelir ve sayfa yana taşmaz. Her genişlik kendi klasörünü açar ve
@@ -9,25 +10,7 @@ test.describe('ortak dosyalar, gezgin ve önizleme (4096 a)', () => {
   test('liste satır kipinde, satıra basınca önizleme açılır, sayfa yana taşmaz', async ({ page, ac }, bilgi) => {
     const ad = `ORN-4096-2 ${bilgi.project.name}`;
     const genis = (page.viewportSize()?.width ?? 0) >= 768;
-    await ac('/ortak-dosyalar');
-    // Klasörler gelmeden "Klasörler ve listeler" düğmesi de ağaç da çizilmez; anlık sorgular (isVisible, count) yüklenmeyi
-    // beklemez. Yük altında istek ağ boşaldıktan sonra başlayınca dar ekranda ağaç açılmıyor, geniş ekranda var olan
-    // klasör yeniden açılmaya çalışılıyordu (4138). Önce dar ekranın düğmesi ya da geniş ekranın ağacı görünür olmalı.
-    const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
-    const agac = page.getByRole('navigation', { name: 'Klasör ağacı' });
-    await expect(agacAc.or(agac).filter({ visible: true })).toBeVisible();
-    if (await agacAc.isVisible()) await agacAc.click();
-    await expect(agac).toBeVisible();
-    const klasor = agac.getByRole('button', { name: ad });
-    if (await klasor.count() === 0) {
-      await page.getByRole('button', { name: 'Üst düzeyde klasör aç' }).click();
-      await page.getByLabel('Klasör adı').fill(ad);
-      await page.getByRole('dialog').getByRole('button', { name: 'Aç', exact: true }).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await page.getByRole('tab', { name: /Dosyalar/ }).click();
-    } else {
-      await klasor.click();
-    }
+    await klasoruAc(page, ac, ad);
     const satir = page.getByRole('row').filter({ hasText: 'ORN-4096-montaj-plakasi-kontrol-cizimi-r12.pdf' });
     await expect(satir.or(page.getByText('Bu klasörde dosya yok.'))).toBeVisible();
     if (await satir.count() === 0) {

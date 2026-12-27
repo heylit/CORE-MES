@@ -46,7 +46,7 @@ export const o2: TiklamaSenaryosu = {
       await f.hataliGir(1);
       await f.hataliGir(2);
       await sayildi(20, 7);
-      await s.esit('Terminalde OP 20 hedefi', 7, () => f.hedef());
+      await s.esit('Terminalde OP 20 adetleri', { hatali: 3, kalan: 0, toplam: ADET }, () => f.adetler());
       sayfa = new EmirSayfasi((await s.cihaz('ornek.planlama')).sayfa, kurulan.emir.id);
       await sayfa.ac();
       await s.esit('Emir sayfasında OP 20 hatalı', 3, () => sayfa.adet(20, 'Hatalı'));

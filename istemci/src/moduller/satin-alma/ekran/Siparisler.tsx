@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
 import type { KayitKaynagi, LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, KaynakSuzgeci, Pencere, kayitIziSutunu, KilitliSutunNotu, kaynakMi, kaynakSutunu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, KaynakSuzgeci, Pencere, kayitIziSutunu, KilitliSutunNotu, onaylayanSutunu, kaynakMi, kaynakSutunu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { TopluEylem } from '../../../ortak/arayuz/Tablo.tsx';
 import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
@@ -167,6 +167,7 @@ const listeNo = (s: ListeSatiri): string => (logoSatiriMi(s) ? logoBelgeNo(s) : 
 const varsayilanSira = (a: ListeSatiri, b: ListeSatiri) =>
   listeTarihi(b).localeCompare(listeTarihi(a)) || listeNo(b).localeCompare(listeNo(a), 'tr', { numeric: true }) || a.anahtar.localeCompare(b.anahtar);
 const IZ_SUTUNU = kayitIziSutunu<SiparisSatiri>((s) => s.iz);
+const ONAYLAYAN = onaylayanSutunu<SiparisSatiri>((s) => s.onaylar);
 // Ekrandaki metin ya da CSV değeri sıraya uymayan sütunlar; ötekiler CSV değeriyle sıralanır.
 const SIRA_DEGERI: Record<string, (s: SiparisSatiri) => SiraDegeri> = {
   no: (s) => s.orderNo, ted: (s) => s.tedarikci,
@@ -176,7 +177,7 @@ const SIRA_DEGERI: Record<string, (s: SiparisSatiri) => SiraDegeri> = {
   gelen: (s) => (s.tek ? (s.tek.miktar > 0 && s.tek.gelen !== null ? s.tek.gelen / s.tek.miktar : null) : s.kalem ? s.gelenKalem / s.kalem : null),
   kalan: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : kalanSayi(s)),
   logo: (s) => logoDurumu(s)?.[1],
-  tutar: (s) => s.tutar, beklenen: (s) => s.termin, tarih: (s) => s.siparisTarihi, kayitIzi: IZ_SUTUNU.siraDegeri!,
+  tutar: (s) => s.tutar, beklenen: (s) => s.termin, tarih: (s) => s.siparisTarihi, kayitIzi: IZ_SUTUNU.siraDegeri!, onaylayan: ONAYLAYAN.siraDegeri!,
 };
 const LISTE_SIRASI: Record<string, (s: ListeSatiri) => SiraDegeri> = Object.fromEntries(Object.entries(SIRA_DEGERI)
   .map(([k, deger]) => [k, (s: ListeSatiri) => (logoSatiriMi(s) ? logoSiraDegeri(k, s) : deger(s))]));
@@ -391,7 +392,7 @@ function SiparisListesi() {
       hucre: (s) => (s.onaysizTedarikci ? <span title={onaysizMetni(s.onaysizTedarikci)}>{onaysizDurumAdi(s.onaysizTedarikci)}</span> : null) },
     { anahtar: 'rfq', baslik: 'RFQ no', sirala: true, mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? null },
     { anahtar: 'grup', baslik: 'Grup', sirala: true, kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : null), csv: (s) => s.grup?.no ?? '' },
-    { ...IZ_SUTUNU, sirala: true },
+    { ...IZ_SUTUNU, sirala: true }, { ...ONAYLAYAN, sirala: true },
     // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi). Onaylanmış kararda Siparişi ver; teslimli siparişte
     // 4509 değerlendirmesi (bekleyen Değerlendir, değerlendirilmiş Düzelt, bekleme dışı teslimli Değerlendir).
     islemSutunu<SiparisSatiri>((s) => [

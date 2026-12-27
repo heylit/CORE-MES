@@ -193,7 +193,7 @@ describe('Logo\'dan malzeme kartı, stok ve cari okuması, sahte köprüyle (211
     kopru.logoKartlari.push(kart(1, 'LG-1'));
     assert.deepEqual(await malzemeKartiOkumaTuru(vt(), ortami()), { tur: 'malzeme-karti-kapali' });
     assert.deepEqual(await stokOkumaTuru(vt(), ortami()), { tur: 'stok-kapali' });
-    const cari = await logoCariAra(vt(), ortami().kopru, 'Deneme');
+    const cari = await logoCariAra(vt(), ortami().kopru, 1, 'Deneme');
     assert.equal(cari.tur, 'kapali');
     assert.match(cari.tur === 'kapali' ? cari.ileti : '', /Sistem Ayarları/);
     for (const ad of ['logo-malzeme-karti-okumasi', 'logo-stok-okumasi']) {
@@ -206,14 +206,14 @@ describe('Logo\'dan malzeme kartı, stok ve cari okuması, sahte köprüyle (211
     try {
       assert.deepEqual(await malzemeKartiOkumaTuru(vt(), ortami()), { tur: 'kapali' });
       assert.deepEqual(await stokOkumaTuru(vt(), ortami()), { tur: 'kapali' });
-      assert.equal((await logoCariAra(vt(), ortami().kopru, 'Deneme')).tur, 'kapali');
+      assert.equal((await logoCariAra(vt(), ortami().kopru, 1, 'Deneme')).tur, 'kapali');
       assert.equal((await logoCariOku(vt(), ortami().kopru, 'C-1')).tur, 'kapali');
     } finally {
       await ayar('logo.baglanti', true);
     }
     assert.deepEqual(await malzemeKartiOkumaTuru(vt(), { ...ortami(), kopru: null }), { tur: 'ortam-degiskeni-yok' });
     assert.deepEqual(await stokOkumaTuru(vt(), { ...ortami(), kopru: null }), { tur: 'ortam-degiskeni-yok' });
-    assert.equal((await logoCariAra(vt(), null, 'Deneme')).tur, 'ortam-degiskeni-yok');
+    assert.equal((await logoCariAra(vt(), null, 1, 'Deneme')).tur, 'ortam-degiskeni-yok');
     assert.equal(kopru.istekler.length, 0);
     assert.deepEqual(await kodlar(), []);
   });
@@ -299,10 +299,10 @@ describe('Logo\'dan malzeme kartı, stok ve cari okuması, sahte köprüyle (211
       { logicalRef: 3, code: '320.08', name: 'Kapali Firma', active: false },
     );
     const k = ortami().kopru;
-    await assert.rejects(logoCariAra(vt(), k, ' ab '), (h: Error & { kod?: string }) => h.kod === 'GECERSIZ');
+    await assert.rejects(logoCariAra(vt(), k, 1, ' ab '), (h: Error & { kod?: string }) => h.kod === 'GECERSIZ');
     assert.equal(kopru.istekler.length, 0);
     const kodlari = async (q: string) => {
-      const r = await logoCariAra(vt(), k, q);
+      const r = await logoCariAra(vt(), k, 1, q);
       assert.equal(r.tur, 'tamam');
       return r.tur === 'tamam' ? r.veri.map((c) => c.kod) : [];
     };
@@ -313,7 +313,7 @@ describe('Logo\'dan malzeme kartı, stok ve cari okuması, sahte köprüyle (211
     assert.equal(tek.tur === 'tamam' ? tek.veri?.ad : null, 'Ornek Tedarik');
     assert.deepEqual(await logoCariOku(vt(), k, 'YOK.1'), { tur: 'tamam', veri: null });
     kopru.senaryo = 'yetkisiz';
-    assert.equal((await logoCariAra(vt(), k, 'Deneme')).tur, 'hata');
+    assert.equal((await logoCariAra(vt(), k, 1, 'Deneme')).tur, 'hata');
     yazmaIstegiYok();
   });
 

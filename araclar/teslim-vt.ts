@@ -7,6 +7,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
+import { agirTestSatirlari, dosyaSureMetni, sureleriOku, sureRaporuEkle } from './teslim-agir-test.ts';
 import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
 import { eslikAdimlari } from './teslim-eslik.ts';
 import { modulTestKomutlari } from './test-modul.ts';
@@ -20,6 +21,8 @@ import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohuml
 export const SONUC_DOSYASI = 'VT-SONUC.md';
 // Kırmızı adımların tam çıktısı; geçici ağaç silinince başka kopyası kalmaz (5329).
 export const KIRMIZI_DOSYASI = 'VT-KIRMIZI.log';
+// Son denemede koşan sunucu test dosyaları ve süreleri, en uzunu önce (5336).
+export const DOSYA_SURE_DOSYASI = 'VT-DOSYA-SURE.tsv';
 export const HEDEF_PG = 18;
 
 export interface VtSonuc {
@@ -500,7 +503,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const yaz = (s: string): void => { satirlar.push(s); console.log(s); };
   // Önceki denemenin çıktısı bu denemenin sanılmasın.
   const kirmiziYolu = join(g.klasor, KIRMIZI_DOSYASI);
-  rmSync(kirmiziYolu, { force: true });
+  const dosyaSureYolu = join(g.klasor, DOSYA_SURE_DOSYASI);
+  for (const y of [kirmiziYolu, dosyaSureYolu]) rmSync(y, { force: true });
   const kirmiziSatirlari = (ad: string, cikti: string): string[] => {
     writeFileSync(kirmiziYolu, `==== ${ad}\n${cikti}\n`, { flag: 'a' });
     return [...dusenSatirlari(cikti), `Tam çıktı: ${KIRMIZI_DOSYASI}`];
@@ -673,7 +677,14 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}${g.tam ? '' : ' (CI\'da koşar; yerelde --tam)'}`);
     const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null))];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
-    for (const adim of plan) kos(adim.ad, adim.argv);
+    const sureYollari = plan.map((_, i) => join(gecici, `sure-${String(i)}.jsonl`));
+    for (const [i, adim] of plan.entries()) kos(adim.ad, sureRaporuEkle(adim.argv, sureYollari[i]!));
+    const sureler = sureYollari.filter((y) => existsSync(y)).flatMap((y) => sureleriOku(readFileSync(y, 'utf8')));
+    if (sureler.length > 0) {
+      writeFileSync(dosyaSureYolu, dosyaSureMetni(sureler));
+      yaz(`Test dosyalarının süreleri: ${DOSYA_SURE_DOSYASI}`);
+      agirTestSatirlari(sureler, tumDosyalar, (d) => readFileSync(join(agac, d), 'utf8')).forEach(yaz);
+    }
 
     // 4156: düz sırada geçen testler iki kez daha rastgele sırayla; her koşu temiz test veritabanıyla (artık veri sayılmasın).
     // 4237-1: yalnız tam kipte; hızlı kipte sıra denetimi CI'dadır.

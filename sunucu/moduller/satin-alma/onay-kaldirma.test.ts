@@ -299,6 +299,46 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     assert.equal(tamam<Talep>(await karar('mudur', id)).durum, 'degerlendirme');
   });
 
+  test('5047 onaylayan: talepte yalnız yürürlükteki onay; bekleyen, reddedilen ve onayı kaldırılan talepte ad yok, yeniden onayda sonuncu; vekalet yazar', async () => {
+    const onaylayan = async (kim = 'satinalma') => { const x = await satir(kim, id); return [x.statu, ...(x.onaylar ?? []).map((o) => o.ad)]; };
+    const id = await hizliAc();
+    assert.deepEqual(await onaylayan(), ['onay_bekliyor']);
+    tamam(await karar('mudur', id));
+    assert.deepEqual(await onaylayan(), ['satin_almada', 'Deneme mudur']);
+    const [o] = (await satir('talep', id)).onaylar!;
+    assert.deepEqual({ ...o, zaman: null }, { ad: 'Deneme mudur', zaman: null, vekaleten: null, ne: null }, 'talebin sahibi de görür; not ve gerekçe gelmez');
+    tamam(await kaldir(id));
+    assert.deepEqual(await onaylayan(), ['onayi_kaldirildi']);
+    tamam(await duzenle('satinalma', id, { 1: { miktar: '5' } }));
+    assert.deepEqual(await onaylayan(), ['onayi_kaldirildi']);
+    tamam(await komut('satinalma', id, 'onaya-gonder'));
+    assert.deepEqual(await onaylayan(), ['onay_bekliyor']);
+    tamam(await istek('mudur2', 'POST', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'ret', notlar: 'ORN ret', surum: await surum(id) }));
+    assert.deepEqual((await onaylayan()).slice(1), []);
+    tamam(await komut('satinalma', id, 'onaya-gonder'));
+    tamam(await karar('vekil', id));
+    const son = (await satir('satinalma', id)).onaylar!;
+    assert.deepEqual(son.map((x) => [x.ad, x.vekaleten]), [['Deneme vekil', 'Deneme mudur']]);
+  });
+
+  test('5047 onaylayan: siparişte onay bugünkü karara aittir; düzenlemeye açılıp yeniden kurulan kararda önceki onay görünmez', async () => {
+    const { id, k1, k2, a } = await teklifli();
+    const onaylar = async () => (await oku(id)).siparisOnaylari!.map((x) => [x.teklifId, ...x.onaylar.map((o) => o.ad)]);
+    assert.deepEqual(await onaylar(), []);
+    await kararla(id, a, false);
+    assert.deepEqual(await onaylar(), [], 'seçim onay bekliyor');
+    await kaydet('mudur', await oku(id), { onaylar: [...(await oku(id)).onaylar, { ...onayKaydi, id: randomUUID() }] });
+    assert.deepEqual(await onaylar(), [[a, 'Deneme mudur']], 'onaylanmış, siparişi verilmemiş');
+    const verilen = tamam<Talep>(await komut('satinalma', id, 'siparis-ver', siparisGovdesi(a, [[k1, '10'], [k2, '4']])));
+    assert.deepEqual(verilen.siparisOnaylari!.map((x) => x.onaylar.map((o) => o.ad)), [['Deneme mudur']], 'yazma cevabı da taşır, liste yeniden yüklenmeden doğrudur');
+    tamam(await istek('satinalma', 'POST', `/satin-alma-talepleri/${id}/duzenlemeye-ac`, { gerekce: 'ORN düzelt', surum: await surum(id) }));
+    await kararla(id, a, false);
+    assert.deepEqual(await onaylar(), [], 'son kayıt onay olsa da yeni kararın onayı değildir');
+    tamam(await kaydet('mudur2', await oku(id), { onaylar: [...(await oku(id)).onaylar, { ...onayKaydi, id: randomUUID() }] }));
+    assert.deepEqual(await onaylar(), [[a, 'Deneme mudur2']]);
+    assert.equal((await satir('talep', id) as { siparisOnaylari?: unknown }).siparisOnaylari, undefined);
+  });
+
   test('T6: kaldırma yalnız kendi yetkisiyle; sahibi, vekil ve yetkisiz kaldıramaz, tuş gelmez', async () => {
     const id = await onayli();
     for (const kim of ['talep', 'baska', 'vekil']) {

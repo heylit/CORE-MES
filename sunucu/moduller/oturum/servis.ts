@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { cerezOku } from '#cekirdek/cerez.ts';
-import { vtUlasilamadi } from '#cekirdek/db.ts';
+import { kayitNoktasi, vtUlasilamadi } from '#cekirdek/db.ts';
 import type { Db, Veritabani } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, cokIstek, dogrulama, gecersiz, oturumYok, veritabaniYok, yetkiYok } from '#cekirdek/hata.ts';
@@ -171,6 +171,20 @@ export async function nabizKaydet(db: Db, anahtar: string, cihazBelirteci: strin
     db, anahtarOzeti(anahtar), cihazBelirteci ? anahtarOzeti(cihazBelirteci) : null,
     { ...girdi, sonEsitlemeSn: esitlemeSuresi(girdi.sonEsitlemeSn) }, NABIZ_EN_SIK_SN,
   );
+}
+
+// Üretim terminalinin haberi (5338): kimlik nabız tablolarına yazılmaz, yalnız dinleyene geçer. Dinleyenin hatası nabzı düşürmez.
+type TerminalHaberiDinleyicisi = (db: Db, kullanici: Kullanici, terminal: string, simdi: number) => Promise<void>;
+let terminalHaberiDinleyicisi: TerminalHaberiDinleyicisi | null = null;
+export function terminalHaberiDinleyicisiKaydet(dinleyici: TerminalHaberiDinleyicisi): void { terminalHaberiDinleyicisi = dinleyici; }
+export async function terminalHaberiBildir(db: Db, kullanici: Kullanici, terminal: string, simdi: number, gunluk: Gunluk): Promise<void> {
+  const dinleyici = terminalHaberiDinleyicisi;
+  if (dinleyici === null) return;
+  try {
+    const sonuc = await kayitNoktasi(db, () => dinleyici(db, kullanici, terminal, simdi));
+    if (sonuc.tamam) return;
+  } catch { /* aşağıda yazılır; ayrıntı yazılmaz, hata metni cihaz kimliğini taşıyabilir */ }
+  gunluk.uyar('Terminal haberi yazılamadı');
 }
 
 // Panel bütün açık oturumlara bakar: istasyonun kısa boşta süresi burada uzun süreyle örtülür, kapanan oturum zaten düşer.

@@ -16,6 +16,11 @@ const adres = z.coerce.number<number>().int().positive();
 export const yonetimIdParametresi = z.object({ id: adres });
 export const yonetimSurumParametresi = z.object({ id: adres, surumId: adres });
 
+// Kim görür: kısıtlı değilse bütün roller; kısıtlı ve liste boşsa yalnız hazırlayan ve yayımlayan roller.
+const KIM_GORUR_EKSIK = 'Kim göreceğini seçin.';
+const kitle = { kisitli: z.boolean({ error: KIM_GORUR_EKSIK }), gorenRoller: z.array(kimlik, { error: KIM_GORUR_EKSIK }).max(60) };
+export interface YonetimKitlesi { kisitli: boolean; gorenRoller: number[] }
+
 export const yonetimBilgisi = z.object({
   numara: metin(40),
   ad: metin(160),
@@ -41,11 +46,12 @@ export const yonetimTaslagiGovdesi = z.object({ surumId: kimlik, ...surumBilgisi
 export const yonetimSurumGovdesi = z.object({ surumId: kimlik, ...beklenenSurum });
 export const yonetimGeriCevirGovdesi = yonetimSurumGovdesi.extend({ neden: metin(500) });
 export const yonetimYayimlaGovdesi = yonetimSurumGovdesi.extend({ gozdenGecirme: z.iso.date().nullable() });
+export const yonetimKimGorurGovdesi = z.object({ ...kitle, ...beklenenSurum });
 export const yonetimKaldirGovdesi = z.object({ neden: metin(500), ...beklenenSurum });
 
-// Toplu alma: her dosya ayrı istektir, biri ötekini durdurmaz.
+// Toplu alma: her dosya ayrı istektir, biri ötekini durdurmaz. Kim görür seçimi zorunludur ve yalnız yeni açılan belgeye yazılır.
 export const yonetimAlGovdesi = z.object({
-  numara: metin(40), ad: metin(160), tur: z.enum(YONETIM_BELGESI_TURLERI), bolumId: kimlik, ...dosya, revNo: istege(10), revTarihi: z.iso.date().nullable(),
+  numara: metin(40), ad: metin(160), tur: z.enum(YONETIM_BELGESI_TURLERI), bolumId: kimlik, ...dosya, revNo: istege(10), revTarihi: z.iso.date().nullable(), ...kitle,
 });
 export type YonetimAlVerisi = z.output<typeof yonetimAlGovdesi>;
 export const yonetimAlCevabi = z.object({
@@ -98,6 +104,7 @@ export const yonetimTaslakSilCevabi = z.object({ belgeSilindi: z.boolean() });
 
 export const yonetimSecenekleriCevabi = z.object({
   bolumler: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
-  roller: z.array(z.object({ id: z.number().int(), ad: z.string() })),
+  // hepGorur: hazırlama ya da yayımlama yetkisi olan rol seçilmese de her belgeyi görür.
+  roller: z.array(z.object({ id: z.number().int(), ad: z.string(), hepGorur: z.boolean() })),
 });
 export type YonetimSecenekleri = z.output<typeof yonetimSecenekleriCevabi>;

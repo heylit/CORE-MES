@@ -25,9 +25,9 @@
 [data-hareket="sade"] .tc-kabuk[data-gecis] .tc-kabuk-baslik { animation: none; }
 
 /* Hareket dili kapalı: hiçbir geçiş, animasyon ve cam bulanıklığı yok (Sistem Ayarları'ndaki önizleme kartları hariç). */
-:root[data-hareket="kapali"] :not(.tc-gorunum-onizleme, .tc-gorunum-onizleme *),
-:root[data-hareket="kapali"] :not(.tc-gorunum-onizleme, .tc-gorunum-onizleme *)::before,
-:root[data-hareket="kapali"] :not(.tc-gorunum-onizleme, .tc-gorunum-onizleme *)::after {
+:root[data-hareket="kapali"] :not(.tc-gorunum-onizleme, .tc-gorunum-onizleme *, .tc-es *),
+:root[data-hareket="kapali"] :not(.tc-gorunum-onizleme, .tc-gorunum-onizleme *, .tc-es *)::before,
+:root[data-hareket="kapali"] :not(.tc-gorunum-onizleme, .tc-gorunum-onizleme *, .tc-es *)::after {
   animation: none !important; transition: none !important; backdrop-filter: none !important;
 }
 

@@ -33,27 +33,43 @@ export function kaydinYeri(y: PanoYerleri, istasyonKodu: unknown, makineKodu: un
 
 /* ---------------- Makinenin durumu ---------------- */
 export interface DurumGirdisi {
-  // Makinede açık kullanımı olan iş.
-  acikIs: number | null;
+  // Şu an süren iş ve bu makinede başladığı an.
+  acikIs: { isEmriId: number; baslama: string | null } | null;
   isler: readonly Pick<PanoIsi, 'isEmriId' | 'durum' | 'bekleme'>[];
   planliNeden: (isEmriId: number) => boolean;
-  // Son günlerdeki kullanım parçaları, başlama sırasıyla.
-  kullanim: readonly { baslangic: string; bitis: string }[];
+  // En son işin bitişi; iş sürerken ya da hiç iş görmemişse null.
+  sonBitis: string | null;
   planliDurus: MakineBolumu['durumlar'][number]['planliDurus'];
+  // Elle girilen hâl ya da açık arıza kaydı; beri: başladığı an.
+  ariza: { beri: string | null } | null;
+  bakim: { beri: string | null } | null;
+  tezgahCalisiyor: boolean;
+  vardiyaDisi: boolean;
   simdi: number;
 }
-export function makineDurumu(g: DurumGirdisi): { durum: PanoMakineDurumu; isEmriId: number | null; neden: string | null; beri: string | null } {
-  const son = g.kullanim.at(-1);
-  const acik = g.acikIs === null ? undefined : { id: g.acikIs };
-  if (acik !== undefined) return { durum: 'calisiyor', isEmriId: acik.id, neden: null, beri: son?.baslangic ?? null };
-  const beri = son?.bitis ?? null;
+export interface DurumSonucu { durum: PanoMakineDurumu; isEmriId: number | null; neden: string | null; beri: string | null }
+// Tek hâl kuralı, yukarıdan ilk uyan: Tablo, Canlı ve ayrıntı aynı cevabı okur. Makinesiz istasyon da bununla hesaplanır. Planlı bakımdaki
+// makine arızalı gibi görünmesin diye planlı duruş elle bakımdan öncedir; mola saatinde süren iş çalışıyordur.
+export function makineDurumu(g: DurumGirdisi): DurumSonucu {
   const duran = g.isler.find((i) => i.durum === 'durdu') ?? g.isler.find((i) => i.durum === 'durakli');
-  const planda = g.planliDurus !== null && Date.parse(g.planliDurus.baslangic) <= g.simdi;
-  if (planda) return { durum: 'planli-durus', isEmriId: duran?.isEmriId ?? null, neden: g.planliDurus!.baslik, beri: g.planliDurus!.baslangic };
-  if (duran === undefined) return { durum: 'is-yok', isEmriId: null, neden: null, beri };
-  const planli = duran.durum === 'durdu' && g.planliNeden(duran.isEmriId);
-  return { durum: planli ? 'planli-durus' : duran.durum === 'durdu' ? 'durdu' : 'durakli', isEmriId: duran.isEmriId, neden: duran.bekleme, beri };
+  const isEmriId = g.acikIs?.isEmriId ?? duran?.isEmriId ?? null;
+  // Arızanın içeriği verilmez: bakım bölümünü görmeyen rol de makinenin arızalı olduğunu görür, kaydı görmez.
+  if (g.ariza !== null) return { durum: 'ariza', isEmriId, neden: null, beri: g.ariza.beri };
+  if (g.acikIs !== null) return { durum: 'calisiyor', isEmriId, neden: null, beri: g.acikIs.baslama };
+  if (g.planliDurus !== null && Date.parse(g.planliDurus.baslangic) <= g.simdi) return { durum: 'planli-durus', isEmriId, neden: g.planliDurus.baslik, beri: g.planliDurus.baslangic };
+  if (duran?.durum === 'durdu' && g.planliNeden(duran.isEmriId)) return { durum: 'planli-durus', isEmriId, neden: duran.bekleme, beri: g.sonBitis };
+  if (g.bakim !== null) return { durum: 'bakim', isEmriId, neden: null, beri: g.bakim.beri };
+  if (duran !== undefined) return { durum: duran.durum === 'durdu' ? 'durdu' : 'durakli', isEmriId, neden: duran.bekleme, beri: g.sonBitis };
+  if (g.tezgahCalisiyor) return { durum: 'kayitsiz', isEmriId: null, neden: null, beri: null };
+  if (g.vardiyaDisi) return { durum: 'vardiya-disi', isEmriId: null, neden: null, beri: null };
+  return { durum: 'is-yok', isEmriId: null, neden: null, beri: g.sonBitis };
 }
+
+// Makinenin elle girilen hâli kayıttan önce gelir; arıza kaydı açık makine, hâli değiştirilmemişse de arızalıdır.
+export const makineninKapanisi = (girilen: { durum: string; degisme: string } | undefined, kayit: { acilis: string | null } | undefined): Pick<DurumGirdisi, 'ariza' | 'bakim'> => ({
+  ariza: girilen?.durum === 'ariza' ? { beri: girilen.degisme } : kayit === undefined ? null : { beri: kayit.acilis },
+  bakim: girilen?.durum === 'bakim' ? { beri: girilen.degisme } : null,
+});
 
 // "GGGG-AA-GG SS:DD" tesis duvar saatinden an. Süren ya da bir gün içinde başlayacak ilk duruş.
 const duvarAni = (d: string): number => {
@@ -61,8 +77,9 @@ const duvarAni = (d: string): number => {
   const [s = 0, dk = 0] = saat.split(':').map(Number);
   return tesisGunBasi(gun) + (s * 60 + dk) * 60_000;
 };
+export const durusAraligi = (d: { bas: string; bit: string }): { bas: number; bit: number } => ({ bas: duvarAni(d.bas), bit: duvarAni(d.bit) });
 export function siradakiPlanliDurus(duruslar: readonly { baslik: string; bas: string; bit: string }[], simdi: number): { baslik: string; baslangic: string; bitis: string } | null {
-  const ilk = duruslar.map((d) => ({ baslik: d.baslik, bas: duvarAni(d.bas), bit: duvarAni(d.bit) }))
+  const ilk = duruslar.map((d) => ({ baslik: d.baslik, ...durusAraligi(d) }))
     .filter((d) => d.bit > simdi && d.bas <= simdi + 86_400_000).sort((a, b) => a.bas - b.bas)[0];
   return ilk === undefined ? null : { baslik: ilk.baslik, baslangic: new Date(ilk.bas).toISOString(), bitis: new Date(ilk.bit).toISOString() };
 }
@@ -193,7 +210,7 @@ export function istasyonDikkati(i: { id: number; isler: readonly number[] }, b: 
   return b.makine?.cagrilar.some(burada) ? 'cagri' : null;
 }
 export function makineDikkati(m: { id: number; isler: readonly number[] }, b: Pick<PanoBolumleri, 'makine' | 'sapma' | 'bakim'>): (typeof MAKINE_DIKKATLERI)[number] | null {
-  if (b.makine?.durumlar.some((d) => d.makineId === m.id && d.hal === 'ariza')) return 'ariza';
+  if (b.makine?.durumlar.some((d) => d.makineId === m.id && d.durum === 'ariza')) return 'ariza';
   if (b.sapma?.isler.some((x) => m.isler.includes(x.isEmriId))) return 'sapma';
   if (b.makine?.cagrilar.some((c) => c.makineId === m.id)) return 'cagri';
   return b.bakim?.planlar.some((p) => p.makineId === m.id && p.durum !== 'var') ? 'bakim' : null;

@@ -1,3 +1,4 @@
+import { IZIN_BASAMAK_ADI } from '#paylasilan/izin-basamaklari.ts';
 import type { IzinOnayDurumu } from '#paylasilan/sozlesme/ik.ts';
 import { izinIcerigiDegistiMi } from '../kurallar.ts';
 import type { Govde } from '../kurallar.ts';
@@ -59,6 +60,19 @@ export function gecerliOnaylar(satirlar: readonly OnaySatiri[], izin: Govde): On
     sonuc.push(s);
   }
   return sonuc;
+}
+
+// Listenin "Onaylayan" sütunu: onayı tamamlanmış izinde basamakların onayları (geçilen basamak onay değildir). Basamağı eksik onaylı izin tek
+// kararla kapanmıştır (eski kayıt, İK'nın doğrudan yazdığı izin): onaylayan karar verendir, saati tutulmaz. Bekleyen ve reddedilen izinde yok.
+export function izinOnaylayanlari(
+  izin: Govde, satirlar: readonly OnaySatiri[], kararVerenId: number | null,
+): { kisiId: number; zaman: string | null; vekaletId: number | null; ne: string | null }[] {
+  if (izin['durum'] !== 'Onaylandı' && izin['durum'] !== 'İptal') return [];
+  const gecerli = gecerliOnaylar(satirlar, izin);
+  if (gecerli.length === BASAMAKLAR.length && gecerli.every((s) => s.sonuc !== 'ret')) {
+    return gecerli.filter((s) => s.sonuc === 'onay').map((s) => ({ kisiId: s.kisiId, zaman: s.zaman, vekaletId: s.vekaletId, ne: IZIN_BASAMAK_ADI[s.basamak] ?? null }));
+  }
+  return izin['durum'] === 'İptal' || kararVerenId === null ? [] : [{ kisiId: kararVerenId, zaman: null, vekaletId: null, ne: null }];
 }
 
 const birimSorumlusuMu = (d: OnayDuzeni, empId: string): boolean => d.departmanlar.some((b) => b['yoneticiId'] === empId);

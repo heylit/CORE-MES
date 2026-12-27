@@ -13,7 +13,7 @@ type Rev = ReturnType<typeof revizyonOrnegi>;
 type RotaAdimi = Rev['data']['steps'][number];
 interface Kaynak { tur: 'istasyon' | 'fason'; id: number | null }
 interface GidenAdim {
-  opNo: number | null; operasyonTipiId: number; ad: string; kaynak: Kaynak | null; ayarSuresiDk: number | null; islemSuresiDk: number | null; terminGun: number | null; dal: string | null; birlesen: string[];
+  opNo: number | null; operasyonTipiId: number; ad: string; kaynak: Kaynak | null; ayarSuresiDk: number | null; islemSuresiDk: number | null; terminGun: number | null; dal: string | null; birlesen: string[]; adetCarpani?: number | null;
   bilesenler: { malzemeId: number; miktar: number; fireYuzde: number }[];
 }
 const adim = (opNo: number, ek: Partial<RotaAdimi> = {}): RotaAdimi => adimOrnegi({ id: `o${String(opNo)}`, seq: opNo, opNo, ins: [], ...ek });
@@ -29,7 +29,7 @@ const UCLU = (d13: Rev['status'] = 'taslak', d14: Rev['status'] = 'taslak') => [
 ];
 
 function sunucu(ilk: Rev[], kisi = YONETICI) {
-  const s = { revler: ilk, no: 90, red: new Map<string, () => Response>(), kayittanOnce: null as ((id: string) => void) | null };
+  const s = { revler: ilk, numarala: false, no: 90, red: new Map<string, () => Response>(), kayittanOnce: null as ((id: string) => void) | null };
   const bul = (id: string) => s.revler.find((r) => r.id === id);
   const oku = (): DurumCevabi => ({
     ...rotaDurumu(s.revler), ...TABLO_KATALOGU, items: [...TABLO_KATALOGU.items, kart('19', 'ORN-MM-19', 'mamul')],
@@ -44,11 +44,11 @@ function sunucu(ilk: Rev[], kisi = YONETICI) {
     if (v.surum !== r.surum) return json(409, { kod: 'CAKISMA', mesaj: 'Kayıt başka yerde değişti.', ayrinti: { neden: 'eski-surum' } });
     let son = Math.max(0, ...r.data.steps.map((x) => x.opNo ?? 0));
     r.data.steps = v.adimlar.map((x, i) => {
-      const opNo = x.opNo ?? (son += 10);
+      const opNo = s.numarala ? (i + 1) * 10 : x.opNo ?? (son += 10);
       const fason = x.kaynak?.tur === 'fason';
       return adim(opNo, {
         seq: (i + 1) * 10, opId: String(x.operasyonTipiId), name: x.ad, stationId: x.kaynak?.tur === 'istasyon' ? String(x.kaynak.id) : null, fason, fasonId: fason && x.kaynak!.id !== null ? String(x.kaynak!.id) : null,
-        setup: x.ayarSuresiDk, proc: x.islemSuresiDk, cycle: x.islemSuresiDk, terminGun: x.terminGun, dal: x.dal, birlesen: x.birlesen, ins: x.bilesenler.map((b) => ({ itemId: String(b.malzemeId), qty: b.miktar, scrap: b.fireYuzde })),
+        setup: x.ayarSuresiDk, proc: x.islemSuresiDk, cycle: x.islemSuresiDk, terminGun: x.terminGun, dal: x.dal, birlesen: x.birlesen, adetCarpani: x.adetCarpani ?? null, ins: x.bilesenler.map((b) => ({ itemId: String(b.malzemeId), qty: b.miktar, scrap: b.fireYuzde })),
       } as Partial<RotaAdimi>);
     });
     r.surum++;
@@ -224,6 +224,16 @@ describe('5358 rota tablosu ekranı', () => {
     expect(yazilan().filter((x) => x.startsWith('73'))).toEqual([]);
   }, SURE);
 
+  it('T11: onaydaki parçanın sonuna yapıştırılan fazla satır rotaya eklenmez, yazılmadığı söylenir', async () => {
+    const { steps, yazilan } = sunucu(UCLU('onay'));
+    await ac();
+    bas(satirNo('OP 20', 'ORN-YM-13'), 'Operasyon');
+    yapistir('FRZ\nTAS\nTRN');
+    expect(durumSatiri()).toContain('ORN-YM-13 değişmez');
+    await sessiz();
+    expect([yazilan(), steps('73').length]).toEqual([[], 2]);
+  }, SURE);
+
   it('T12: kayıt gelip yeni adım numara alınca kırmızı hücre ve seçim aynı satırda kalır', async () => {
     const { steps } = sunucu(TEK());
     await ac();
@@ -376,6 +386,101 @@ describe('5358 rota tablosu ekranı', () => {
     for (let i = 0; i < SAYI; i++) tus('z', { ctrlKey: true });
     await waitFor(() => { expect(ekran()).toEqual(once); }, BEKLE);
     await waitFor(() => { expect(sunucudaki()).toEqual(once); }, BEKLE);
+  }, SURE);
+
+  it('rotası olmayan üründe tablonun altından şablon ya da benzer ürün seçimi açılır; adım varken ve yalnız okuyanda satır yok', async () => {
+    sunucu([rev('11', '71', 'A', 'taslak', [])]);
+    await ac();
+    fireEvent.click(screen.getByRole('button', { name: 'şablondan ya da benzer üründen başla' }));
+    expect(await screen.findByRole('dialog', { name: 'Şablon ya da üründen ekle' })).toBeTruthy();
+    cleanup();
+    for (const kur of [() => sunucu(TEK()), () => sunucu([rev('11', '71', 'A', 'taslak', [])], OKUYAN)]) {
+      cleanup();
+      kur();
+      await ac();
+      expect(screen.queryByRole('button', { name: 'şablondan ya da benzer üründen başla' })).toBeNull();
+    }
+  }, SURE);
+
+  const adimlarinSirasi = () => [...tablo().querySelectorAll<HTMLElement>('tbody tr[data-r]:not(.tc-ht-ara)')].map((x) => Number(x.dataset.r));
+  // Dalın çarpanı tektir (1257 a): başka dala geçen adım o dalın çarpanını almazsa adedi ve süresi sessizce yanlış kalır.
+  const DALLI = () => [rev('11', '71', 'A', 'taslak', [
+    adim(10, { ins: [giren('13')] }), adim(20, { dal: 'A', adetCarpani: 2 }), adim(30, { dal: 'B', proc: 7 }), adim(40, { dal: 'B', proc: 8 }), adim(50, { birlesen: ['A', 'B'] }),
+  ])];
+  const dallar = (l: readonly RotaAdimi[]) => l.map((a) => `${a.dal ?? '-'}x${String(a.adetCarpani ?? 1)}/${(a.birlesen ?? []).join('')}`);
+  it('tabloda dalı değişen adım yeni dalın çarpanını alır; ana hatta geçince çarpan kalkar', async () => {
+    const { steps } = sunucu(DALLI());
+    const b = await ac();
+    fireEvent.click(within(b).getByRole('button', { name: 'Tümü' }));
+    bas(satirNo('OP 40'), 'Dal');
+    yaz('A');
+    await waitFor(() => { expect(dallar(steps('71'))).toEqual(['-x1/', 'Ax2/', 'Bx1/', 'Ax2/', '-x1/AB']); }, BEKLE);
+    await sessiz(300);
+    bas(satirNo('OP 40'), 'Dal');
+    yaz('');
+    await waitFor(() => { expect(dallar(steps('71'))).toEqual(['-x1/', 'Ax2/', 'Bx1/', '-x1/', '-x1/AB']); }, BEKLE);
+  }, SURE);
+
+  it('ayrıntıda dalı değişen adım da öyledir; son adımı giden dalın birleşme işareti kalkar', async () => {
+    const { steps } = sunucu(DALLI());
+    rrAc('/recete-rota/schema?urun=11');
+    const b = await screen.findByRole('region', { name: 'Ürün ve rotalar' }, BEKLE);
+    for (const op of [40, 30]) {
+      fireEvent.click(await within(b).findByRole('button', { name: `OP ${String(op)} Tornalama` }, BEKLE));
+      fireEvent.click(await within(b).findByRole('tab', { name: /^Akış ve dal/ }));
+      fireEvent.change(within(b).getByLabelText('Bu adımın dalı'), { target: { value: 'A' } });
+    }
+    await waitFor(() => { expect(dallar(steps('71'))).toEqual(['-x1/', 'Ax2/', 'Ax2/', 'Ax2/', '-x1/A']); }, BEKLE);
+  }, SURE);
+
+  it('yürürlükteki rotada satır silme ve taşıma yazmaz, taslak ister', async () => {
+    const { yazilan } = sunucu([rev('11', '71', 'A', 'yururlukte', TEK()[0]!.data.steps)]);
+    await ac();
+    bas(satirNo('OP 10'), 'Operasyon');
+    fireEvent.click(screen.getByRole('button', { name: 'Satırı sil' }));
+    expect(await screen.findByText(/önce taslak aç/)).toBeTruthy();
+    tus('ArrowDown', { altKey: true });
+    await sessiz();
+    expect([yazilan(), hucre(satirNo('OP 30'), 'İşlem dk').textContent]).toEqual([[], '7']);
+  }, SURE);
+
+  it('sunucu OP numaralarını yeniden dizince seçim taşınan satırda kalır; silme ve geri alma o satıradır', async () => {
+    const { s, steps } = sunucu(TEK());
+    s.numarala = true;
+    await ac();
+    const sureler = () => steps('71').map((x) => x.proc);
+    const secili = () => hucre(Number(tablo().querySelector<HTMLElement>('td[data-odak]')!.dataset.r), 'İşlem dk').textContent;
+    bas(satirNo('OP 20'), 'Operasyon');
+    for (const [k, sonuc] of [['ArrowUp', [6, 5, 7]], ['ArrowDown', [5, 6, 7]], ['ArrowDown', [5, 7, 6]]] as const) {
+      tus(k, { altKey: true });
+      await waitFor(() => { expect(sureler()).toEqual(sonuc); }, BEKLE);
+      await sessiz(300);
+      expect(secili()).toBe('6');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Satırı sil' }));
+    await waitFor(() => { expect(sureler()).toEqual([5, 7]); }, BEKLE);
+    await sessiz(300);
+    tus('z', { ctrlKey: true });
+    await waitFor(() => { expect(sureler()).toEqual([5, 7, 6]); }, BEKLE);
+  }, SURE);
+
+  it('tabloda ayrıntıdan açılan dalın kutusu gelir; eklenen adım o dala girer, imleç yeni satıra iner ve kutu kapanır', async () => {
+    const { steps } = sunucu(TEK());
+    const b = await ac();
+    const kutu = () => within(b).queryByRole('button', { name: /^Nereye eklensin/ });
+    expect(kutu()).toBeNull();
+    bas(satirNo('OP 20'), 'Operasyon');
+    fireEvent.click(within(b).getByRole('button', { name: 'Seçili adımın ayrıntısı' }));
+    fireEvent.click(await within(b).findByRole('tab', { name: /^Akış ve dal/ }));
+    fireEvent.click(within(b).getByRole('button', { name: 'Buradan kol aç' }));
+    expect(kutu()?.getAttribute('aria-label')).toBe('Nereye eklensin: OP 20 ardından Dal A');
+    fireEvent.click((await screen.findAllByRole('option', { name: /Tornalama/ })).find((x) => x.closest('[data-parca="operasyon-listesi"]'))!);
+    await waitFor(() => { expect(steps('71').map((x) => `${x.opId}${x.dal ?? ''}`)).toEqual(['21', '22', '21A', '27']); }, BEKLE);
+    await sessiz(300);
+    expect(kutu()).toBeNull();
+    const odak = tablo().querySelector<HTMLElement>('td[data-odak]')!;
+    expect(adimlarinSirasi().indexOf(Number(odak.dataset.r))).toBe(2);
+    expect(Number(odak.dataset.c)).toBe(sutunNo('Operasyon'));
   }, SURE);
 
   it('T19: çok satırlı ürün ağacında yalnız görünen satırlar çizilir; çizilmeyen satıra da gidilir', async () => {

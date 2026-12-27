@@ -393,6 +393,36 @@ describe('kademeli uyarı motoru (3405, gerçek PostgreSQL)', () => {
     }
   });
 
+  test('5377 E2: eski adresle bildirilmiş kayıt yeni adresle okununca ikinci bildirim, e-posta ya da kademe doğmaz', async () => {
+    const eski = { ...process.env };
+    Object.assign(process.env, { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' });
+    try {
+      const kip = await gonder(yonetici, '/ayarlar/bildirim.eposta-kipi/degistir', { deger: 'kurum-ici' });
+      assert.equal(kip.statusCode, 200, kip.body);
+      const a = await kisi('kalite');
+      const kayit = dof('adres', '2030-01-04', [a.id]);
+      const yollar = async () => (await vt().sorgu<{ yol: string }>("SELECT yol FROM bildirim_kaydi WHERE kisi_id = $1 AND tekil_anahtar LIKE '%:adres:k%' ORDER BY id", [a.id])).map((x) => x.yol);
+      const kademeler = async () => (await vt().sorgu<{ kademe: number; bildirildi: boolean }>("SELECT kademe, bildirildi FROM bildirim_kademe_defteri WHERE kaynak = $1 AND kayit = 'adres' ORDER BY kademe", [DOF]));
+      dofKayitlari = [kayit];
+      await ilerlet();
+      const once = await kademeler();
+      assert.deepEqual([await zil(a, 'adres', 3), await posta(a, 'adres', 3), await yollar()], [1, 1, ['/kalite-merkezi/dof']]);
+
+      const yeni = { ...kayit, yol: '/kalite-merkezi/dof?ac=adres' } as const;
+      dofKayitlari = [yeni];
+      await ilerlet();
+      assert.deepEqual([await zil(a, 'adres', 3), await posta(a, 'adres', 3), await yollar()], [1, 1, ['/kalite-merkezi/dof']], 'açık bildirim');
+      assert.deepEqual(await kademeler(), once, 'defter ilerlemez');
+      // Okunmuş ve arşivlenmiş bildirimde tekillik dizini boşalır; tekrarı yalnız defter engeller.
+      await ortam!.sahip.sorgu("UPDATE bildirim_kaydi SET okundu = now(), arsivlendi = now() WHERE kisi_id = $1 AND tekil_anahtar LIKE '%:adres:k%'", [a.id]);
+      await ilerlet();
+      assert.deepEqual([(await yollar()).length, await posta(a, 'adres', 3)], [1, 1], 'okunmuş bildirim');
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in eski)) Reflect.deleteProperty(process.env, k);
+      Object.assign(process.env, eski);
+    }
+  });
+
   test('kayıt kapanınca aynı kaynak kimliğiyle açık eski hatırlatma (2432) da kapanır (Risk K5)', async () => {
     const onaylayan = await kisi('mudur');
     const kayit = 'ORN-T1:2029-12-02';

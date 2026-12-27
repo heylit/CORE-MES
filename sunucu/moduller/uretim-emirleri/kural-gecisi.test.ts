@@ -19,7 +19,7 @@ import {
   GEREKCE_ISTENMIYOR, KILITLI_MADDE, YALNIZ_YONETICI, alismaKisiKartiYaz, maddeEtkisiniDegistir, onAyarUygula, terminalGecisYaz, terminalKuraliniDegistir, terminalKurallari,
 } from './terminal-kurallari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { adimDurumu as adimDurumuOku, adimDurumuTerminal } from './adim-durumu.ts';
+import { adimDurumu as adimDurumuOku, adimDurumuTerminal, terminalHalleriCozucusuKaydet } from './adim-durumu.ts';
 import { acikEmir, adimliEmirAyrintisi } from './disari.ts';
 import { elleEngelleriyle } from './kural-gecisi.ts';
 import { malzemeYokGec, type MalzemeYokIzi } from './malzeme-yok.ts';
@@ -869,6 +869,7 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
   test('4372 adım durumu: beklemesi süren ardıl "bekleme" statüsünde (sayfa ve terminal), bekleme bitince "baslayabilir"', async () => {
     const tamam: HazirlikCozucusu = async (_db, idler) => new Map(idler.map((x) => [x, { durum: 'tamam' as const, secildi: true }]));
     const onceki = hazirlikCozucusuKaydet('yayin', tamam);
+    const oncekiTerminal = terminalHalleriCozucusuKaydet(async (_db, idler) => new Map(idler.map((x) => [x, true])));
     try {
       const suren = await beklemedekiEmir(1);
       const sayfa = await o().vt.tx((db) => adimDurumuOku(db, suren.emir));
@@ -877,7 +878,7 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
       assert.deepEqual((await o().vt.tx((db) => adimDurumuTerminal(db, suren.emir))).adimlar.map((a) => a.statu), ['bitti', 'bekleme']);
       const biten = await beklemedekiEmir(7);
       assert.deepEqual((await o().vt.tx((db) => adimDurumuOku(db, biten.emir))).adimlar.map((a) => a.sistemStatusu), ['bitti', 'baslayabilir']);
-    } finally { hazirlikCozucusuKaydet('yayin', onceki); }
+    } finally { hazirlikCozucusuKaydet('yayin', onceki); terminalHalleriCozucusuKaydet(oncekiTerminal); }
   });
 
   test('4366 SmartES hareketi Durdurur kipinde de sorulmaz: başlar, kayıt smartes kaynaklı yazılır (olmuş başlatma kaybolmaz)', async () => {

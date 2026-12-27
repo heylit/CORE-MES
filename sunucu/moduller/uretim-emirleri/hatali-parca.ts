@@ -541,7 +541,7 @@ const makineOzeti = (id: number | null, makine: ReadonlyMap<number, { kod: strin
 };
 
 // 4988: kayıtların hâlâ açık olan sayılmayan adedi (kayıt kimliğiyle). Sorgu sayısı kayıtla artmaz.
-async function acikSayilmayanlar(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<Map<number, HataliSayilmayan>> {
+async function acikSayilmayanlar(db: Db, satirlar: readonly Pick<HataliKaydiSatiri, 'uretimEmriId' | 'isEmriId' | 'sayilmayanAdet'>[]): Promise<Map<number, HataliSayilmayan>> {
   const sonuc = new Map<number, HataliSayilmayan>();
   const olabilir = satirlar.filter((r) => r.sayilmayanAdet !== 0);
   if (olabilir.length === 0) return sonuc;
@@ -554,6 +554,22 @@ async function acikSayilmayanlar(db: Db, satirlar: readonly HataliKaydiSatiri[])
     for (const [kayit, adet] of hataliSayilmayanDagit(a.tuketim - a.giren, paylar.filter((p) => p.isEmriId === id))) sonuc.set(kayit, { adet, ...a.onceki });
   }
   return sonuc;
+}
+// 5346: hatalı kayıtların stokta duran girdisi hangi adımın kaç adetlik girdisidir. Önceki adımda sayılmamış parçanın malzemesi o adımdan
+// geçmemiştir; girdisi önceki adımınkidir. İptal edilen kayıt dönmez.
+export interface HataliGirdisi { id: number; uretimEmriId: number; isEmriId: number; adet: number; karar: string | null; girdiler: { isEmriId: number; adet: number }[] }
+export async function hataliGirdileri(db: Db, idler: readonly number[]): Promise<HataliGirdisi[]> {
+  const kayitlar = await s.hataliGirdiKayitlari(db, idler);
+  const acik = await acikSayilmayanlar(db, kayitlar);
+  const sayilmayanlar = kayitlar.filter((k) => acik.has(k.id));
+  const adimlar = sayilmayanlar.length === 0 ? [] : await s.isEmirleriGetir(db, [...new Set(sayilmayanlar.map((k) => k.uretimEmriId))]);
+  return kayitlar.map(({ id, uretimEmriId, isEmriId, girdiIsEmriId, adet, karar }) => {
+    const a = acik.get(id);
+    const onceki = a === undefined ? undefined : adimlar.find((i) => i.uretimEmriId === uretimEmriId && i.opNo === a.opNo);
+    const sayilmayan = onceki === undefined ? 0 : Math.min(a!.adet, adet);
+    const girdiler = [{ isEmriId: girdiIsEmriId, adet: adet - sayilmayan }, { isEmriId: onceki?.id ?? girdiIsEmriId, adet: sayilmayan }].filter((g) => g.adet > 0);
+    return { id, uretimEmriId, isEmriId, adet, karar, girdiler };
+  });
 }
 const sayilmayanOzeti = (r: HataliKaydiSatiri, acik: HataliSayilmayan | undefined): HataliKaydiOzeti['sayilmayan'] => (acik === undefined ? null
   : { ...acik, neden: r.sayilmayanNedeni, nedenYok: r.sayilmayanNedeni !== null ? null : r.sayilmayanAdet === null ? 'eski' : 'smartes' });

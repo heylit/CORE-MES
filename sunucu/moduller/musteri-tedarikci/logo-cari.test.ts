@@ -92,7 +92,7 @@ describe('Logo\'dan cari arama ve alma (gerçek PostgreSQL, sahte köprü)', () 
     cagrilar.length = 0;
     aramaSonucu = null;
     logoCariCozuculeriKaydet({
-      ara: async (_db, metin) => {
+      ara: async (_db, _kisiId, metin) => {
         cagrilar.push(`ara:${metin}`);
         return aramaSonucu ?? { tur: 'tamam', veri: logodakiler.filter((c) => c.kod.includes(metin) || (c.ad ?? '').includes(metin)) };
       },

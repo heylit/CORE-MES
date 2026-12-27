@@ -8,7 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { RefakatKartlariCevabi as ArkonKartlariCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import type { BekleyenlerCevabi, BulCevabi, KayitCiktiCevabi, YazdirCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import { malzemeIstegiCevabi, toplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { istasyonEtiketleriCevabi, malzemeIstegiCevabi, toplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { IstasyonSepetleriCevabi, OkutCozCevabi, Teslim, TeslimCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { adimMatrisiCevabi, sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -1108,9 +1108,11 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       const saglam = h.saglamLotu!.id;
       const tek = await yazdir('depo', 'malzeme-karti', [h.karantinaLotu.id]);
       assert.deepEqual([tek.durum, tek.govde.mesaj], [404, `${k.lot.lotNo}-H hatalı parça; hatalı parça etiketini basın.`]);
+      const satir = { id: h.karantinaLotu.id, baslik: `${k.lot.lotNo}-H`, neden: 'hatalı parça; hatalı parça etiketini basın', hataliKaydiId: h.kayitId };
+      assert.deepEqual((tek.govde as { ayrinti?: unknown }).ayrinti, { basilmayanlar: [satir] }, 'ekran o etiketi açabilsin diye kaydı da söyler');
       const cok = await yazdir('depo', 'malzeme-karti', [h.karantinaLotu.id, saglam]);
       assert.equal(cok.durum, 200, JSON.stringify(cok.govde));
-      assert.deepEqual([cok.govde.kayitlar?.map((x) => x.id), cok.govde.basilmayanlar?.map((x) => [x.id, x.neden])], [[saglam], [[h.karantinaLotu.id, 'hatalı parça; hatalı parça etiketini basın']]]);
+      assert.deepEqual([cok.govde.kayitlar?.map((x) => x.id), cok.govde.basilmayanlar], [[saglam], [satir]]);
       // Stoksuz lot: bütün malzemesi başka yere düşülmüş açık lot.
       await o().sahip.sorgu(`INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet)
         SELECT uretim_emri_id, 90, malzeme_id, acan_kisi_id, $2, 5 FROM stok_refakat_partisi WHERE id = $1`, [saglam, `${k.lot.lotNo}-Z`]);
@@ -1176,6 +1178,44 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       const w = (await o().vt.tek<{ id: number }>('SELECT id::int FROM stok_refakat_partisi WHERE lot_no = $1', [`${k.lot.lotNo}-W1`]))!.id;
       await basilir('malzeme-karti', [w]);
       await basilir('refakat-partisi', [w], 'refakat-100x150');
+    });
+
+    // Terminalin "Hatalı parçalar" bölümü: [lot eki, adet, neden, karar, etiket].
+    const terminalHatalilari = async (k: Kurulum, istasyonId = k.a.id, e = k.e) => {
+      const c = await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=${String(istasyonId)}&uretimEmriId=${String(e)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return istasyonEtiketleriCevabi.parse(c.govde).hataliParcalar!.map((h) => [h.lotNo?.replace(k.lot.lotNo, '') ?? null, h.adet, h.neden, h.karar, h.etiket]);
+    };
+
+    test('D5: terminal hatalıyı etiketinin haliyle gösterir; operatör okuma izni olmadan tarayıcıdan basar; "Çıkmadı" denirse yeniden bekler', async () => {
+      const k = await kurulum();
+      assert.deepEqual(await terminalHatalilari(k), []);
+      const h = await hatali(k, k.lot.id);
+      const neden = (await o().vt.tek<{ ad: string }>("SELECT ad FROM hurda_nedeni WHERE kod = 'ULK-HN'"))!.ad;
+      assert.deepEqual(await terminalHatalilari(k), [['-H', 1, neden, null, 'bekliyor']]);
+      assert.deepEqual(await terminalHatalilari(k, (await istasyon()).id), [], 'başka istasyonda görünmez');
+      const c = await yazdir('operator', 'hatali-parca', [h.kayitId], 'hatali-parca-100x100');
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual([await terminalHatalilari(k), await hataliEtiketleri(k)], [[['-H', 1, neden, null, 'basildi']], []]);
+      const cikmadi = await istek('operator', 'POST', `/etiket-merkezi/baskilar/${String(c.govde.baskiId)}/cikmadi`, { neden: 'cikmadi' });
+      assert.equal(cikmadi.durum, 200, JSON.stringify(cikmadi.govde));
+      assert.deepEqual([(await terminalHatalilari(k))[0]![4], await hataliEtiketleri(k)], ['bekliyor', [h.kayitId]], 'terminal ile Basılacaklar aynı şeyi söyler');
+    });
+
+    test('D5: geri alınan hatalı terminalde görünmez; karar etiketi yeniden ister; kabul edilen listeden çıkar', async () => {
+      const k = await kurulum('12');
+      const bir = await hatali(k, k.lot.id);
+      const iki = await hatali(k, bir.saglamLotu!.id);
+      const uc = await hatali(k, iki.saglamLotu!.id);
+      assert.equal((await terminalHatalilari(k)).length, 3);
+      await geriAl(k, uc.kayitId);
+      assert.deepEqual((await terminalHatalilari(k)).map((x) => x[4]), ['bekliyor', 'bekliyor']);
+      await yazdir('operator', 'hatali-parca', [bir.kayitId, iki.kayitId], 'hatali-parca-100x100');
+      await kararVer(bir.kayitId, 'hurda');
+      assert.deepEqual((await terminalHatalilari(k)).map((x) => [x[3], x[4]]), [['hurda', 'bekliyor'], [null, 'basildi']], 'eski kâğıt "karar bekliyor" yazar; bekleyen önce');
+      assert.deepEqual(await hataliEtiketleri(k), [bir.kayitId]);
+      await kararVer(iki.kayitId, 'kabul');
+      assert.deepEqual((await terminalHatalilari(k)).map((x) => x[3]), ['hurda']);
     });
 
     test('K10: rework kararında -W lotu kartını alır, sağlam lotun adedi değişmez', async () => {
@@ -1332,6 +1372,29 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       assert.deepEqual(await ozet(son), [8, 'hammadde', 10, 20, 'OP 10 sonrası'], '9 işlenmişin 1\'i OP 20\'deki hatalının');
     });
 
+    test('U1: önceki adımda sayılmamış hatalının payı o adımın hammaddesinden düşer; hurda ve red kararı kartı değiştirmez, sonradan sayılınca pay yer değiştirir', async () => {
+      const kur = async () => {
+        const k = await kurulum();
+        await say(k.e, k.lot.id, 8);
+        const op20 = await op20Basla(k, k.lot.id, false);
+        await op20(8);
+        const c = await istek<HataliCevap & Hata>('operator', 'POST', `/uretim-emirleri/${String(k.e)}/hatali`, {
+          hurdaNedeniKodu: 'ULK-HN', adet: 1, refakatPartisiId: k.lot.id, isEmriId: await adimId(k, 20), sayilmayanNedeni: 'ORN sayılmayan parça nedeni' });
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+        const hammadde = async () => ((await o().vt.tx((db) => malzemeKartlari(db, [c.govde.saglamLotu?.id ?? k.lot.id])))[0]?.miktar ?? null);
+        return { k, op20, kayitId: c.govde.kayitId, hammadde, lot: c.govde.saglamLotu?.id ?? k.lot.id };
+      };
+      for (const karar of ['hurda', 'red'] as const) {
+        const x = await kur();
+        assert.equal(Number(await x.hammadde()), 2, '3 hammaddenin 1\'i hatalının');
+        await kararVer(x.kayitId, karar);
+        assert.equal(Number(await x.hammadde()), 2, karar);
+      }
+      const y = await kur();
+      await y.op20(1, 'saglam', 0);
+      assert.equal(Number(await y.hammadde()), 2, 'OP 10 sayıldı: hatalının payı artık OP 10 çıktısıdır, kalan 2 hammadde');
+    });
+
     test('E16: kartı etiketle karşılanan lot başka istasyona gidince teslimin kâğıdı bekler', async () => {
       const k = await kurulum('10');
       await say(k.e, k.lot.id, 10);
@@ -1381,6 +1444,11 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       // Rework adımında parçanın bir kısmı ayrılamaz; lotun ikisi de yeniden hatalıdır.
       const yeni = await hatali(kol, w.id, 2);
       assert.deepEqual([await ozet(yeni.saglamLotu?.id ?? w.id), await ozet(yeni.karantinaLotu.id), (await ozet(saglam))![0]], [null, null, 10]);
+      assert.deepEqual((await terminalHatalilari(k, k.a.id, kol.e)).map((x) => [x[1], x[3]]).sort(), [[2, null], [2, 'rework']], 'D5: kolun işinde kolu doğuran ve kolda bulunan hatalı görünür');
+      const anaIsi = async () => (await terminalHatalilari(k)).map((x) => [x[1], x[3]]).sort();
+      assert.deepEqual(await anaIsi(), [[2, 'rework']], 'D5: katılmamış kolun hatalısı ana işte görünmez');
+      await o().sahip.sorgu("UPDATE uretim_emri SET birlestigi_emir_id = $2, durum = 'iptal', iptal = now() WHERE id = $1", [kol.e, k.e]);
+      assert.deepEqual(await anaIsi(), [[2, null], [2, 'rework']], 'D5: katılan kolun hatalısı ana işte görünür');
     });
 
     test('E11: ilk parça kararı bekleyen parça hatalı değildir; kart onu da yazar', async () => {
@@ -1431,6 +1499,36 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       assert.deepEqual((await ozet(k.lot.id))!.slice(0, 2), [10, 'hammadde']);
       const yoldaki = (await gonder({ malzemeId: k.hm, miktar: '4', kaynak: { konumId: kabulYeri }, hedef: { istasyonId: k.a.id }, uretimEmriId: k.e })).teslim;
       assert.deepEqual([(await ozet(yoldaki.malzemeKarti!.id))![0], await kartlar(k)], [4, [yoldaki.malzemeKarti!.id]]);
+    });
+
+
+    test('E19: etiketli lot bütünüyle başka istasyona gidip alınınca etiketler kartın yerini tutmayı sürdürür', async () => {
+      const k = await kurulum('10');
+      await say(k.e, k.lot.id, 10);
+      await etiketBas((await etiketAc(k, '10')).id);
+      assert.equal(await etiketliHal(k.lot.id), 'etiketli');
+      const oteki = await istasyon();
+      const t = (await gonder({ malzemeId: k.hm, miktar: '10', statuId: k.statuler.get(10), refakatPartisiId: k.lot.id, kaynak: { istasyonId: k.a.id }, hedef: { istasyonId: oteki.id }, uretimEmriId: k.e })).teslim;
+      const c = await istek<Hata>('operator', 'POST', `/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: '10' });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual((await ozet(k.lot.id))?.slice(0, 2), [10, 'hammadde']);
+      assert.equal(await etiketliHal(k.lot.id), 'etiketli');
+      assert.deepEqual(await kartlar(k), []);
+    });
+
+    test('E20: iki ayrı adımın kısmi etiketleri toplanıp lotun tamamı sayılmaz; aynı parça iki kez etiketlenmiş olabilir', async () => {
+      const k = await kurulum('10', 3);
+      await say(k.e, k.lot.id, 10);
+      await etiketBas((await etiketAc(k, '5')).id);
+      await (await op20Basla(k, k.lot.id))(5);
+      const parti = (await o().vt.tek<{ id: number }>(
+        `SELECT b.parti_id::int AS id FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
+          WHERE p.refakat_partisi_id = $1 AND b.miktar > 0 AND b.statu_id = $2`, [k.lot.id, k.statuler.get(20)!]))!.id;
+      const c = await istek<{ etiket: { id: number } }>('operator', 'POST', '/stok/uretim-etiketleri', {
+        istasyonId: k.a.id, malzemeId: k.hm, partiId: parti, statuId: k.statuler.get(20), uretimEmriId: k.e, miktar: '5', kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      await etiketBas(c.govde.etiket.id);
+      assert.equal(await etiketliHal(k.lot.id), 'basilir', 'OP 10 etiketi 5, OP 20 etiketi 5; lotta 10 parça var');
     });
   });
 });

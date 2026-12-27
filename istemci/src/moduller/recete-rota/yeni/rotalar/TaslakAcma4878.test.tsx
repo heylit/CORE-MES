@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+import { hucreyeBas, tabloAc, tabloHucresi, tabloSatiri } from './test-tablo.ts';
 
 // 4878 a: Düzenle düğmesi yok; ilk değişiklik taslak açar, geri alma ekranın kendi açtığı taslağı siler. Sahte sunucu revizyonu, sürümü ve
 // kimlikleri kendisi tutar (yeni adımın OP numarasını kayıtta verir); böylece "ilk hâle döndü" kimliğe değil içeriğe bakılarak sınanır.
@@ -326,15 +327,14 @@ describe('4878 geri alma', () => {
   it('E4: iki üründe ayrı taslak ve ayrı bant; geri alma yalnız kendi ürününü siler', async () => {
     const mm = revizyonOrnegi('71', 'A', 'yururlukte', 3, [adimOrnegi({ ins: [{ itemId: '13', qty: 1, scrap: 0 }] })]);
     const ym = { ...revizyonOrnegi('81', 'A', 'yururlukte', 1, [adimOrnegi({ id: 'y10', ins: [] })]), itemId: '13' };
-    localStorage.setItem('tc-rr1-gorunum', 'dikey');
     const { yazilan } = sunucu([mm], YONETICI, [ym]);
     const b = await ac();
-    // Şemada iki ürünün de OP 10'u var; ikisi de aynı adla çizilir.
-    const adimlar = () => within(b).getAllByRole('button', { name: 'OP 10 Tornalama' });
-    expect(adimlar()).toHaveLength(2);
     sureYaz(b, '7');
     await waitFor(() => { expect(b.querySelectorAll('[data-parca="taslak-bandi"]')).toHaveLength(1); }, BEKLE);
-    fireEvent.click(adimlar()[1]!);
+    // Tabloda iki ürünün de adımları alt alta durur; alt parçanın adımı satırından seçilir, ayrıntı alanından yazılır.
+    const tablo = await tabloAc(b);
+    hucreyeBas(tabloHucresi(tablo, tabloSatiri(tablo, 'OP 10', 'ORN-YM-13'), 'Operasyon'));
+    if (!within(b).queryByLabelText('İşlem / adet')) fireEvent.click(within(b).getByRole('button', { name: 'Seçili adımın ayrıntısı' }));
     sureYaz(b, '8');
     await waitFor(() => { expect(b.querySelectorAll('[data-parca="taslak-bandi"]')).toHaveLength(2); }, BEKLE);
     await within(b).findByText(/taslağa kaydedildi/, undefined, BEKLE);

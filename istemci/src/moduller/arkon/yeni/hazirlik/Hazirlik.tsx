@@ -9,6 +9,7 @@ import { herNParcaYap, olculeriSil } from '../../../../../../arkon/web/src/data/
 import { KM_BAGSIZ_ILK_PARCA_UYARISI } from '../../../../../../arkon/web/src/data/numune.ts';
 import { ilkParcaKalemleri } from '../operator/kurallar.ts';
 import { paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
+import { usePaketEkranlariniTazele } from './paket-tazeligi.ts';
 import { SEKME_PARAMETRESI, sekmeParametresiOku, TABLODAN, tablodanMi } from './HazirlikOzeti.ts';
 import { sayfaAdresi } from '../adresler.ts';
 import { ISTASYONSUZ_GONDERIM, gonderimUyarisi, istasyonsuzMu, rotaEksigi, type GonderimUyarisi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
@@ -288,6 +289,8 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
   // Pencere tablodan ya da Hazırlık listesinden (uretim-emirleri) açılır, kapanınca geldiği yere döner; "Üretim tablosu" düğmesi hep tabloya gider.
   const uygulamadan = acilisAnahtari !== 'default', tablodan = tablodanMi(acilisDurumu);
   const [kalanlar, kalanlarYaz] = useState<readonly KalanPaket[] | null>(null);
+  const ekranlariTazele = usePaketEkranlariniTazele();
+  useEffect(() => ekranlariTazele, [ekranlariTazele]);
   const tabloyaDon = (geri: boolean) => { void (geri ? git(-1) : git(sayfaAdresi('hazirlik'), { replace: true })); };
   const paketiKapat = () => { void bekleyeniYaz().then(() => tabloyaDon(tablodan)); };
   // 4711, 4714: parametre paketler okununca bir kez işlenir. Bütün seçilenler işlendiyse tablodaki seçim de kapanır; vazgeçilince seçim durur.

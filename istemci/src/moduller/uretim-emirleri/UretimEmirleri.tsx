@@ -1,18 +1,19 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, startTransition, useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdimMatrisiCevabi, BitenEmirlerCevabi, BitenEmirlerSorgusu, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, uretimGirisiVarMi, UretimGirisiYuvasi, useGenisEkran, useIzgaraListesi, Yenile, type Sutun,
 } from '../../ortak/arayuz/index.ts';
+import { sutunSiralanir } from '../../ortak/arayuz/yerel-siralama.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { tarihMetni, zamanMetni as kisaZaman } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { SmartesEksikTablosu, smartesEksikSayisi, useSmartesEksik } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { ADIMLI_OKUMA_ISLEMLERI, bitenUrun, durumMetni, durumRozetleri, musteriTerminiNotu, parcaRevMetni, rotaMetni, seritTonu, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, bitenUrun, durumMetni, durumRozetleri, musteriTerminiNotu, parcaRevMetni, rotaMetni, seritTonu, zamanMetni, type ListedenGelis } from './gorunum.ts';
 import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { gonderilmeyiBekler, TopluGonder, useSmartesGonderir } from './SmartesIslemleri.tsx';
 import { yazilamayanCsv, yazilamayanHucresi } from './YazilamayanSayim.tsx';
@@ -116,9 +117,14 @@ const adimDurumuMetni = (m: MatrisEmri | undefined): string | null => {
   const o = adimOzeti(m);
   return o.statu === null ? null : `OP ${String(o.opNo)} ${STATU[o.statu].ad}`;
 };
+// Basış satıra geçerse emir geçmişe iki kez girer; Geri'ye iki kez basmak gerekirdi.
+function EmirNo({ e }: { e: IzlemeEmri }) {
+  const { search } = useLocation();
+  return <Link to={`/uretim-emirleri/${e.id}`} state={{ liste: search } satisfies ListedenGelis} className="tc-emir-kod tc-emir-no" onClick={(o) => { o.stopPropagation(); }}>{e.emirNo}</Link>;
+}
 const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean, matris: ReadonlyMap<number, MatrisEmri> | null = null): Sutun<IzlemeEmri>[] => [
   { anahtar: 'emirNo', baslik: 'Emir no', sabit: 'sol', kirilmaz: true, sirala: true, csv: (e) => e.emirNo,
-    hucre: (e) => <Link to={`/uretim-emirleri/${e.id}`} className="tc-emir-kod tc-emir-no">{e.emirNo}</Link> },
+    hucre: (e) => <EmirNo e={e} /> },
   // 4659 a: malzeme no ve adı tek sütunda iki satırdır (iş emri satırında OP ve operasyon); seçilen makine ilk ekranda kalır.
   { anahtar: 'parca', kartta: true, kartTamSatir: true, baslik: 'Malzeme', sirala: true, csv: (e) => `${e.parcaNo} ${e.parcaAd}`, hucre: (e) => (
     <span className="tc-emir-parca">
@@ -208,11 +214,30 @@ export interface EmirAcmaYuvasi {
   ciz: (yeni: YeniEmirIstegi | null, kapat: () => void) => ReactNode;
 }
 
+const ACIK_SAYFA_BOYU = 50;
+
+// Adresteki tanınmayan çip "Tümü" sayılır.
+function acikCipOku(deger: string | null): AcikCip {
+  if (deger === 'smartes-gitmeyen' || deger === 'parca-kalmadi' || deger === 'beklemede' || deger === 'parca-rev') return deger;
+  return ACIK_CIPLER.find((c) => c.deger === deger)?.deger ?? '';
+}
+
 export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const yonlendir = useNavigate();
+  const { search } = useLocation();
+  const emriAc = (e: IzlemeEmri) => { void yonlendir(`/uretim-emirleri/${e.id}`, { state: { liste: search } satisfies ListedenGelis }); };
   const acabilir = emirAcma?.acabilir ?? false;
   const genis = useGenisEkran();
-  const [adres, adresYaz] = useSearchParams();
+  const [yazilanAdres, adresYaz] = useSearchParams();
+  // Yönlendirici adresi düşük öncelikle çizer. Çip ve sayfa seçimi, adres yetişene kadar buradan okunur; yoksa hızlı ikinci basış eski sayfadan sayılır.
+  const [bekleyenAdres, setBekleyenAdres] = useState<URLSearchParams | null>(null);
+  const adres = bekleyenAdres ?? yazilanAdres;
+  const adresiHemenYaz = (degistir: (y: URLSearchParams) => void) => {
+    const y = new URLSearchParams(adres);
+    degistir(y);
+    setBekleyenAdres(y);
+    startTransition(() => { adresYaz(y, { replace: true }); setBekleyenAdres(null); });
+  };
   const [yeni, setYeni] = useState<YeniEmirIstegi | null>(null);
   useEffect(() => {
     if (!adres.has('yeni')) return;
@@ -230,7 +255,6 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       : adresGorunumu === 'smartes' && smartesEksik !== null ? 'smartes' : 'acik';
   const sekmeler = [...GORUNUMLER, ...(adimDurumuOkur ? [ADIM_DURUMU_SEKMESI] : []), ...(smartesEksik === null ? [] : [smartesSekmesi(smartesEksik)])];
   const [durum, setDurum] = useState<EmirDurumu | ''>('');
-  const [cip, setCip] = useState<AcikCip>('');
   const [sayfa, setSayfa] = useState(1);
   const [bitenSirasi, setBitenSirasi] = useState<Siralama | null>(null);
   const araGirdi = adres.get('ara') ?? '';
@@ -243,11 +267,14 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const girisGorur = adimliOkur && uretimGirisiVarMi();
   const gorunumSec = (g: Gorunum) => {
     setDurum('');
-    setCip('');
     setSayfa(1);
-    // Sekmelerin kendi adres değerleri (Adım durumu: emir, mercek, madde; Üretim akışı: akis) başka sekmeye taşınmaz.
-    adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['emir', 'mercek', 'madde', 'akis']) y.delete(k); if (g === 'acik') y.delete('gorunum'); else y.set('gorunum', g); if (g === 'akis' && girisGorur) y.set('akis', 'giris'); return y; }, { replace: true });
+    // Sekmelerin kendi adres değerleri (Adım durumu: emir, mercek, madde; Üretim akışı: akis; Açık: cip, sayfa) başka sekmeye taşınmaz.
+    adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['emir', 'mercek', 'madde', 'akis', 'cip', 'sayfa']) y.delete(k); if (g === 'acik') y.delete('gorunum'); else y.set('gorunum', g); if (g === 'akis' && girisGorur) y.set('akis', 'giris'); return y; }, { replace: true });
   };
+  // 5368: açık emirlerin çipi ve sayfası birlikte adrestedir; emirden Geri'ye basan aynı listenin aynı sayfasını görür.
+  const cip = acikCipOku(adres.get('cip'));
+  const setCip = (c: AcikCip) => { adresiHemenYaz((y) => { y.delete('sayfa'); if (c === '') y.delete('cip'); else y.set('cip', c); }); };
+  const setAcikSayfa = (n: number) => { adresiHemenYaz((y) => { if (n <= 1) y.delete('sayfa'); else y.set('sayfa', String(n)); }); };
   // 4770: Üretim akışı Üretim girişi ile açılır. Görünümü yazmayan aramalı bağlantı kayıt listesini arıyordu; onu açmaya devam eder.
   const akis = adres.get('akis');
   const giriste = girisGorur && (akis === 'giris' || (akis === null && araGirdi === ''));
@@ -318,6 +345,23 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     anahtar: IZGARA, sutunlar: acikSutunlari, satirlar: emirler, siraDegeri: SIRA_DEGERLERI, degerListesi: true,
     arama: { deger: araGirdi, degistir: araYaz, etiket: 'Emirlerde ara', yerTutucu: 'Emir, malzeme, durum, istasyon' },
   });
+
+  // 5368: bütün açık emirler tarayıcıdadır; arama, süzgeç, sıralama, sayaç ve CSV hepsine uyar, yalnız çizilen satır sayfalanır.
+  const sayfaMetni = adres.get('sayfa');
+  const istenenSayfa = /^[1-9]\d*$/.test(sayfaMetni ?? '') ? Number(sayfaMetni) : 1;
+  const acikSayfa = Math.min(istenenSayfa, Math.max(1, Math.ceil(izgara.satirlar.length / ACIK_SAYFA_BOYU)));
+  const sayfaSatirlari = izgara.satirlar.slice((acikSayfa - 1) * ACIK_SAYFA_BOYU, acikSayfa * ACIK_SAYFA_BOYU);
+  // Tablo yalnız verilen sayfayı görür. Boş sütunun gizlenmesi ve sıralama düğmesi bütün emirlere bakar; sayfa değişince sütun gelip gitmez.
+  const sayfaSutunlari = altSutunlar.map((s) => ({
+    ...s,
+    ...(sutunSiralanir(s, izgara.satirlar) ? { sirala: true } : {}),
+    ...(s.bossaGizle ? { bossaGizle: izgara.satirlar.every((e) => { const h = s.hucre(e); return h === null || h === undefined || h === ''; }) } : {}),
+  }));
+  // Emir kapanıp sayfa sayısı azalınca (ya da elle yazılan sayfa yoksa) adres görünen sayfayı söyler.
+  const listeGeldi = gorunum === 'acik' && liste.data !== undefined;
+  useEffect(() => {
+    if (listeGeldi && sayfaMetni !== null && sayfaMetni !== String(acikSayfa)) setAcikSayfa(acikSayfa);
+  }, [listeGeldi, sayfaMetni, acikSayfa]);
 
   // 4133: durum çipleri ve sayaç tablonun araç satırının solundadır; ayrı süzgeç ya da düğme satırı yoktur. 4284: "Emirlerde ara" da
   // araç satırındadır, çiplerin yanına sığmazsa altlarına iner.
@@ -391,16 +435,17 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
-          <Tablo<EmirSatiri> etiket="Üretim emirleri" kip="kayit" kisa={kisaEmir(smartes, matris)} serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={altSutunlar} satirlar={izgara.satirlar}
+          <Tablo<EmirSatiri> etiket="Üretim emirleri" kip="kayit" kisa={kisaEmir(smartes, matris)} serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={sayfaSutunlari} satirlar={sayfaSatirlari}
             satirAnahtari={(e) => (e.ie ? `ie${String(e.ie.i.id)}` : e.id)}
-            satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }}
+            satirSec={emriAc}
             satirTuru={(e) => (e.ie ? 'is-emri' : undefined)}
             altSatirlar={isEmirleri.altSatirlar}
             ayrinti={(e) => isEmirleri.ayrinti(e, (d) => (duzenler && d.smartesKaynakli !== true && ['taslak', 'planli', 'basladi'].includes(d.durum) && !d.arsiv
               ? <div className="tc-ie-acilim-ust"><Dugme simge="edit" onClick={() => { setEmirDuzenlenen(d.id); }}>Emri düzenle</Dugme></div> : null))}
             bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Açık emir yok'}
             bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
-            siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+            siralama={izgara.siralama} siralamaDegistir={(s) => { izgara.siralamaDegistir(s); setAcikSayfa(1); }} izgara={izgara.izgara}
+            sayfalama={izgara.satirlar.length > ACIK_SAYFA_BOYU ? { sayfa: acikSayfa, sayfaBoyu: ACIK_SAYFA_BOYU, toplam: izgara.satirlar.length, degistir: setAcikSayfa, etiket: 'Açık emir sayfaları' } : undefined}
             arac={{
               sol: (
                 <>
@@ -429,7 +474,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
         // düzen açık listeyle ortaktır.
         <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={sutunlar(resimler, smartes, false).map((s) => ({ ...s, sirala: BITEN_SIRALANAN.has(s.anahtar) }))} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
           izgara={{ anahtar: IZGARA }} arac={{ sol: bitenCipler, gorunum: { anahtar: IZGARA }, arama: { deger: araGirdi, degistir: araYaz, etiket: 'Bitenlerde ara', yerTutucu: 'Emir no, malzeme' } }}
-          satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }} bosMesaj="Biten emir yok" mesgul={bitenler.isPlaceholderData}
+          satirSec={emriAc} bosMesaj="Biten emir yok" mesgul={bitenler.isPlaceholderData}
           siralama={bitenSirasi} siralamaDegistir={(s) => { setBitenSirasi(s); setSayfa(1); }}
           sayfalama={{ sayfa: bitenler.data.sayfa, sayfaBoyu: bitenler.data.sayfaBoyu, toplam: bitenler.data.toplam, degistir: setSayfa, etiket: 'Biten emir sayfaları' }} />
       )}

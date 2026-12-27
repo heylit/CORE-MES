@@ -702,7 +702,7 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, gorevId: number,
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
   if (bitiren !== null) {
     await bildirimGonder(db, {
-      tur: 'projeler.gorev-onaylandi', kayitNo: null, baslik: 'Proje görevin onaylandı', metin: mevcut.ad, yol: '/proje-gorevlerim',
+      tur: 'projeler.gorev-onaylandi', kayitNo: null, baslik: 'Proje görevin onaylandı', metin: mevcut.ad, ...gorevYollari(gorevId),
       kaynakKimlik: `gorev-${String(gorevId)}`, kisiler: [bitiren], haric: k.kisiId,
     });
   }
@@ -965,6 +965,10 @@ export async function gorevlerim(db: Db, kullanici: Kullanici): Promise<Gorevler
 const projesi = (db: Db, id: number | null) => (id === null ? Promise.resolve(null) : sorgular.projeGetir(db, id));
 export const PROJESIZ_DUZENLENMEZ = 'Toplantı ve PFMEA görevi proje yönetiminde düzenlenmez; doğduğu aksiyondan izlenir.';
 
+// Görevi yalnız görevin kişileri görür: ek alıcıya liste açılır. Projenin görevleri tek bildirimle atanınca da açılacak tek görev yoktur.
+const gorevYollari = (gorevId: number | null): { yol: '/proje-gorevlerim'; kayittakiYol?: `/${string}` } =>
+  ({ yol: '/proje-gorevlerim', ...(gorevId === null ? {} : { kayittakiYol: `/proje-gorevlerim/${String(gorevId)}` }) });
+
 // Atama bildirimi: kişiye atanan görevde kişi, role açılan görevde roldeki kişiler. Metinde görev adı yoktur (3269 V10).
 // 3478: tek görevin ataması görevin kaynağıyla yazılır (iptalde kapanır, ikinci görev öncekinin altında kaybolmaz); toplu açılış
 // (şablon, dağıtım, hazırlık) projenin kaynağıyla tek zil olur.
@@ -978,7 +982,8 @@ export async function atamaBildir(
   if (alicilar.length === 0) return;
   const proje = await projesi(db, projeId);
   await bildirimGonder(db, {
-    tur: 'projeler.gorev-atandi', kayitNo: null, baslik: 'Sana proje görevi var', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
+    tur: 'projeler.gorev-atandi', kayitNo: null, baslik: 'Sana proje görevi var', metin: proje?.kod ?? null,
+    ...gorevYollari(gorevId),
     kaynakKimlik: atamaKaynagi(gorevId !== null ? { gorevId } : { projeId: projeId ?? 0 }), kisiler: alicilar, yalnizKisiler: true, haric, alanlar: olayAlanlari('projeler.gorev-atandi', { proje: proje?.kod ?? null }),
   });
 }
@@ -993,7 +998,7 @@ async function kontrolBildir(db: Db, g: GorevSatiri, bitiren: number): Promise<v
   if (alicilar.length === 0) return;
   const proje = await projesi(db, g.proje_id);
   await bildirimGonder(db, {
-    tur: 'projeler.gorev-kontrol-bekliyor', kayitNo: null, baslik: 'Proje görevi kontrolünü bekliyor', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
+    tur: 'projeler.gorev-kontrol-bekliyor', kayitNo: null, baslik: 'Proje görevi kontrolünü bekliyor', metin: proje?.kod ?? null, ...gorevYollari(g.id),
     kaynakKimlik: String(g.id), kisiler: alicilar, yalnizKisiler: true, haric: bitiren, alanlar: olayAlanlari('projeler.gorev-kontrol-bekliyor', { proje: proje?.kod ?? null }),
   });
 }

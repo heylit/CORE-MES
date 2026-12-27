@@ -12,6 +12,23 @@ const g = (ek: Partial<AdimStatuGirdisi> = {}, hal: [HazirlikMaddesi, HazirlikHa
 });
 
 describe('uretim-emirleri adım durumu kuralları (2893)', () => {
+  test('5374: "Terminale gönderilmedi" yalnız "Başlayabilir"in yerine geçer; öteki her hâl aynı kalır', () => {
+    const talep = { asama: 'talep', fason: true, talepNo: 'ORN-T1', siparisNo: null, termin: null } as unknown as AdimStatuGirdisi['tedarik'][number];
+    const haller: AdimStatuGirdisi[] = [
+      g({ durum: 'tamam' }), g({ durum: 'iptal' }), g({ durum: 'calisiyor', calisma: 'calisiyor' }), g({ durum: 'calisiyor', calisma: 'durakli' }), g({ durum: 'calisiyor', calisma: 'durdu' }),
+      g({ fasonda: true }), g({ bekletme: 'ORN neden' }), g({ kaliteKarari: true }), g({ tedarik: [talep] }), g({ oncekiBekleniyor: true }), g({ beklemeBitisi: 1764500000000 }),
+      ...(['cnc', 'cizim', 'yayin', 'makine', 'malzeme'] as const).map((m) => g({}, [[m, 'eksik']])),
+      g({ oncekiBekleniyor: true }, [['yayin', 'eksik']]), g({ durum: 'calisiyor', calisma: 'calisiyor' }, [['yayin', 'eksik']]), g({ kaliteKarari: true, oncekiBekleniyor: true }),
+    ];
+    assert.equal(haller.length, 19);
+    for (const h of haller) {
+      const bugun = adimSistemStatusu(h);
+      assert.notEqual(bugun.statu, 'baslayabilir');
+      assert.deepEqual(adimSistemStatusu({ ...h, gonderilmedi: true }), bugun);
+    }
+    assert.deepEqual(adimSistemStatusu(g()), { statu: 'baslayabilir', nedenler: [] });
+    assert.deepEqual(adimSistemStatusu(g({ gonderilmedi: true })), { statu: 'yayin', nedenler: ['Terminale gönderilmedi'], elleTemeli: 'baslayabilir' });
+  });
   test('3299 a: "Terminale gönderilmedi" elle yazılmaz, sistemden gelir; öteki durduran statü elle yazılır', () => {
     assert.equal(elleStatuGovdesi.safeParse({ statu: 'yayin', not: null, sistemStatusu: 'yayin' }).success, false);
     assert.equal(elleStatuGovdesi.safeParse({ statu: 'cizim', not: null, sistemStatusu: 'yayin' }).success, true);

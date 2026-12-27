@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { guvenliBaglanti } from '#paylasilan/sozlesme/dis-kaynak-sabitleri.ts';
-import { ILETILER, ayEkle, kontrolGecti, kontrolReddi, sonrakiKontrol } from './kurallar.ts';
+import { DIS_KAYNAK_TURLERI, guvenliBaglanti } from '#paylasilan/sozlesme/dis-kaynak-sabitleri.ts';
+import { ILETILER, ayEkle, gorulenTurler, kontrolGecti, kontrolReddi, sonrakiKontrol } from './kurallar.ts';
+
+test('CZ-52 müşteri şartnamesini projeleri okuyan ya da kaydı hazırlayan görür; öteki türler herkese açıktır', () => {
+  const acik = ['kanun', 'yonetmelik', 'teblig', 'standart'];
+  assert.deepEqual(gorulenTurler([]), acik);
+  assert.deepEqual(gorulenTurler(['belge-merkezi.yonetim-oku', 'sayfa.projeler']), acik);
+  assert.deepEqual(gorulenTurler(['projeler.oku']), DIS_KAYNAK_TURLERI);
+  assert.deepEqual(gorulenTurler(['belge-merkezi.yonetim-yaz']), DIS_KAYNAK_TURLERI);
+});
 
 test('4886 madde 10: sonraki kontrol son kontrolden, hiç bakılmamışsa kayıt gününden sayılır; aralık yoksa ya da kayıt kaldırıldıysa gün yoktur', () => {
   const t = { aralikAy: 6, sonKontrol: null, kayitGunu: '2026-01-15', kaldirildi: false };

@@ -5,6 +5,7 @@ import type { AcilanKart, IstegeLotlarlaGonderGovdesi, LotSirasi, TeslimCevabi, 
 import { partiEtiketi, teslimLotlari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoDe, emirNoHaritasi, sktBugun } from './ortak.ts';
+import { baskaIsiSorarak, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { teslimGonder } from './uretim.ts';
 
 // 3187 a: teslim penceresinin okuması ve çok lotlu gönderimi. Öneri ve sıra çıkış önerisinin kuralıdır; burada kural yazılmaz.
@@ -22,7 +23,9 @@ export async function teslimLotlariOku(db: Db, malzemeId: number, miktar: string
 const OKUTULMADI = 'Okutulmadı';
 // Her parça tek lotlu gönderimin bütün denetimlerinden geçer (kapsam, serbest miktar, rezerve, kart); ilkinden sonraki parçalar aynı
 // isteğin bölünen teslimidir, yoldaki ilk parça onları engellemez. Uç tek işlemdedir: bir parça reddedilirse hiçbiri yazılmaz.
-export async function istegeLotlarlaGonder(db: Db, k: Kullanici, istekId: number, g: IstegeLotlarlaGonderGovdesi): Promise<TeslimCevabi> {
+export const istegeLotlarlaGonder = (db: Db, k: Kullanici, istekId: number, g: IstegeLotlarlaGonderGovdesi): Promise<TeslimCevabi> =>
+  baskaIsiSorarak(db, g.baskaIsOnayi, 'gonder', (soru) => lotlariGonder(db, k, istekId, g, soru));
+async function lotlariGonder(db: Db, k: Kullanici, istekId: number, g: IstegeLotlarlaGonderGovdesi, soru: BaskaIsSorusu): Promise<TeslimCevabi> {
   const istek = await sorgular.istekBul(db, istekId, true);
   if (!istek) throw dogrulama('Malzeme isteği bulunamadı.', 'istekId');
   if (istek.istasyonId === null) throw cakisma('İsteğin teslim yeri yok; kişiye teslim edin.');
@@ -37,7 +40,7 @@ export async function istegeLotlarlaGonder(db: Db, k: Kullanici, istekId: number
     const c = await teslimGonder(db, k, {
       malzemeId: istek.malzemeId, miktar: p.miktar, partiId: p.partiId, statuId: null, kaynak: { konumId: p.konumId }, hedef: { istasyonId: istek.istasyonId }, refakatPartisiId: p.refakatPartisiId ?? null,
       istekId, isEmriId: g.isEmriId ?? null, not: p.okutuldu ? null : OKUTULMADI, kaynakKimligi: `${g.kaynakKimligi}:${String(i + 1)}`,
-    }, i > 0 && !yineleme);
+    }, i > 0 && !yineleme, false, soru);
     teslimler.push(c.teslim);
     acilanKartlar.push(...(c.acilanKartlar ?? []));
   }

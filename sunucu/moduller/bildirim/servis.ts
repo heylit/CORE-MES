@@ -32,6 +32,9 @@ interface BildirimOlayiTemeli {
   metin?: string | null;
   // Bildirime basınca açılacak uygulama içi adres.
   yol?: `/${string}` | null;
+  // Kaydı yalnız kayıttaki kişilerin (`kisiler`) görebildiği olayda onların açacağı adres. Ek alıcı ve alıcı grubu (3597, 3639) kaydı
+  // göremeyebilir; onlar `yol`u açar.
+  kayittakiYol?: `/${string}`;
   // Kaynak kaydın kimliği (talep no gibi): okunmamışken aynı olay yinelenirse yeni satır açılmaz.
   kaynakKimlik?: string | null;
   // Olay türünün işlem sahiplerine ek olarak alacak kişiler (kayda bağlı kişi).
@@ -63,8 +66,12 @@ async function ayarliAlicilar(db: Db, tur: BildirimTuru): Promise<number[] | nul
 
 export async function bildirimGonder(db: Db, olay: BildirimOlayi): Promise<number> {
   const tanim = BILDIRIM_TURLERI[olay.tur];
-  if (olay.yol !== undefined && olay.yol !== null && !kayitYoluMu(olay.yol)) throw new Error(`Bildirim yolu geçersiz: ${olay.yol}`);
-  if (!yolTureUyar(olay.tur, olay.yol)) throw new Error(`Bildirim yolu türün ekranında değil: ${olay.tur} ${olay.yol}`);
+  for (const yol of [olay.yol, olay.kayittakiYol]) {
+    if (yol !== undefined && yol !== null && !kayitYoluMu(yol)) throw new Error(`Bildirim yolu geçersiz: ${yol}`);
+    if (!yolTureUyar(olay.tur, yol)) throw new Error(`Bildirim yolu türün ekranında değil: ${olay.tur} ${yol}`);
+  }
+  const kayittakiler = new Set(olay.kisiler ?? []);
+  const kisiYolu = (kisiId: number): string | null => (olay.kayittakiYol !== undefined && kayittakiler.has(kisiId) ? olay.kayittakiYol : olay.yol ?? null);
   const anahtarli = anahtarliTurMu(olay.tur);
   const yazim = olayYazimi({
     anahtarli, acik: anahtarli && await so.turAcikMi(db, olay.tur), sinif: turSinifi(olay.tur), onayIstenir: (tanim as BildirimTuruTanimi).onayIstenir === true,
@@ -92,7 +99,7 @@ export async function bildirimGonder(db: Db, olay: BildirimOlayi): Promise<numbe
     });
     if (kendiSatiriAlirMi(olay.tur, gonderen, haricsiz)) {
       await s.kendiSatiriYaz(db, {
-        kisiId: gonderen, tur: olay.tur, onem: tanim.onem, baslik, metin, yol: olay.yol ?? null, kaynakModul: kaynakModulu(olay.tur), tekilAnahtar: anahtar,
+        kisiId: gonderen, tur: olay.tur, onem: tanim.onem, baslik, metin, yol: kisiYolu(gonderen), kaynakModul: kaynakModulu(olay.tur), tekilAnahtar: anahtar,
         sinif: turSinifi(olay.tur),
       });
     }
@@ -107,20 +114,20 @@ export async function bildirimGonder(db: Db, olay: BildirimOlayi): Promise<numbe
   const kendidenDonen = new Set(anahtar === null ? [] : await s.kendiSatirlariniAc(db, alicilar, anahtar));
   for (const kisiId of alicilar) {
     const y = await s.bildirimYaz(db, {
-      kisiId, tur: olay.tur, onem: tanim.onem, baslik, metin, yol: olay.yol ?? null, kaynakModul: kaynakModulu(olay.tur), tekilAnahtar: anahtar,
+      kisiId, tur: olay.tur, onem: tanim.onem, baslik, metin, yol: kisiYolu(kisiId), kaynakModul: kaynakModulu(olay.tur), tekilAnahtar: anahtar,
       ortada: yazim === 'tam' && gosterim.ortada, onayIstenir: gosterim.onayIstenir, sinif: turSinifi(olay.tur),
     });
     yazilan.push({ kisiId, ...y, yeni: y.yeni || kendidenDonen.has(kisiId) });
   }
   if (yazim !== 'tam') return alicilar.length;
-  await epostaKuyrugaAl(db, { tur: olay.tur, baslik, kayitNo: olay.kayitNo, yol: olay.yol ?? null, eposta: olay.eposta, epostaYok: olay.epostaYok }, yazilan, islemler);
+  await epostaKuyrugaAl(db, { tur: olay.tur, baslik, kayitNo: olay.kayitNo, yol: olay.yol ?? null, kisiYolu, eposta: olay.eposta, epostaYok: olay.epostaYok }, yazilan, islemler);
   if (alicilar.length > 0 && await pushTuruAcik(db, olay.tur)) await s.pushKuyrugaIsaretle(db, alicilar);
   if (kuralliTurMu(olay.tur)) {
     const kural = await kurallariUygula(db, {
-      tur: olay.tur, baslik, yol: olay.yol ?? null, kaynakKimlik: olay.kaynakKimlik, haric: olay.haric, degerler: kuralDegerleri,
+      tur: olay.tur, baslik, kisiYolu, kaynakKimlik: olay.kaynakKimlik, haric: olay.haric, degerler: kuralDegerleri,
     }, new Set(alicilar), hedefler);
     for (const k of kural.filter((x) => x.eposta)) {
-      await kuralEpostasiKuyrugaAl(db, { tur: olay.tur, baslik: k.baslik, kayitNo: olay.kayitNo, yol: olay.yol ?? null, eposta: olay.eposta, sablonId: k.epostaSablonId }, [k], islemler);
+      await kuralEpostasiKuyrugaAl(db, { tur: olay.tur, baslik: k.baslik, kayitNo: olay.kayitNo, kisiYolu, eposta: olay.eposta, sablonId: k.epostaSablonId }, [k], islemler);
     }
     const telefon = kural.filter((x) => x.telefon && x.yeni).map((x) => x.kisiId);
     if (telefon.length > 0 && ortamPushAyari() !== null) await s.pushKuyrugaIsaretle(db, telefon);

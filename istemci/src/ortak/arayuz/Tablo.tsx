@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, t
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { csvIndir, type CsvDegeri } from '../veri/csv.ts';
 import { etkiAcik } from '../veri/etki.ts';
-import { useGizliSutunlar, useGrupSecimi, useTabloDuzeni, useYogunluk, type Yogunluk } from '../veri/tablo-tercihi.ts';
+import { sutunGizle, sutunGizliMi, useGizliSutunlar, useGrupSecimi, useTabloDuzeni, useYogunluk, type Yogunluk } from '../veri/tablo-tercihi.ts';
 import { sonrakiSiralama, type Siralama } from '../veri/liste-durumu.ts';
 import { Girdi, Secim, type Secenek } from './Alan.tsx';
 import { Dugme } from './Dugme.tsx';
@@ -55,6 +55,8 @@ export interface Sutun<S> {
   kartRozet?: boolean;
   // 3748: listedeki bütün satırlarda boşsa (null, undefined, '') sütun çizilmez; CSV'de kalır.
   bossaGizle?: boolean;
+  // Sütun kapalı gelir, kişi "Tablo seçenekleri"nden açar. Yalnız `arac.gorunum` verilmiş tabloda; verilmemişse sütun açıktır.
+  ilkGizli?: boolean;
   // 3881: bu sütunun başlık menüsünde süzgeç girdisi yoktur (metni sayfaya göre gelen sütun).
   suzgecsiz?: boolean;
   // Satır eylemi sütunu (ör. PDF düğmesi): ızgarada başlığında menü, genişlik tutamağı ve sürükleme yoktur; sütun içeriği kadar dar kalır.
@@ -86,6 +88,8 @@ export interface TabloAraci<S> {
   topluSec?: () => void;
   // 5363: 'arac' verilirse seçimi açan düğme menüde değil araç satırındadır (dar kapta yalnız simgesi görünür).
   topluSecYeri?: 'menu' | 'arac';
+  // Araç satırındaki düğme seçim açıkken yerinde ve basılı kalır; kalksa satır kapanır, tablo parmağın altından kayardı.
+  topluSecAcik?: boolean;
   // 4867: ekranın kendi araçları; telefonda ayrı düğme satırı açmasın diye aynı menüde durur.
   secenekler?: readonly { anahtar: string; baslik: string; simge: SimgeAdi; sec: () => void }[];
 }
@@ -366,7 +370,7 @@ function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grup
           <fieldset>
             <legend>Sütunlar</legend>
             {secilir.map((s) => (
-              <label key={s.anahtar}><input type="checkbox" checked={!gizli.has(s.anahtar)} onChange={(o) => { gizle(s.anahtar, !o.target.checked); }} /> {s.baslik}</label>
+              <label key={s.anahtar}><input type="checkbox" checked={!sutunGizliMi(gizli, s)} onChange={(o) => { sutunGizle(gizle, s, !o.target.checked); }} /> {s.baslik}</label>
             ))}
           </fieldset>
         )}
@@ -471,7 +475,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
   suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean; sira: SiraOzellikleri | undefined;
 }) {
-  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, topluSecYeri = 'menu', secenekler } = arac;
+  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, topluSecYeri = 'menu', topluSecAcik = false, secenekler } = arac;
   const menudeSec = topluSecYeri === 'menu' ? topluSec : undefined;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
@@ -491,7 +495,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       )}
       {(csv || sag || gorunum || gorunumKaydet || topluSec || secenekler || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
-          {topluSec && menudeSec === undefined && <Dugme simge="check" className="tc-tablo-toplu-sec" aria-label="Toplu seç" title="Toplu seç" onClick={topluSec}><span>Toplu seç</span></Dugme>}
+          {topluSec && menudeSec === undefined && <Dugme simge="list" className="tc-tablo-toplu-sec" aria-pressed={topluSecAcik} aria-label="Toplu seç" title="Toplu seç" onClick={topluSec}><span>Toplu seç</span></Dugme>}
           {sag}
           {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} sira={sira} />}
           {(gorunum || csv || gorunumKaydet || menudeSec || secenekler) && (
@@ -561,7 +565,7 @@ function useSatirKaydirma(etkin: boolean) {
         if (!(o.relatedTarget instanceof Node && o.currentTarget.contains(o.relatedTarget))) o.currentTarget.removeAttribute('data-ic-odak');
       },
       onPointerDown: (o: PointerEvent<HTMLTableRowElement>) => {
-        if (o.button !== 0 || !etkiAcik('satir-kaydirma')) return;
+        if (o.button !== 0) return;
         if (o.target instanceof Element && o.target.closest('.tc-tablo-eylem')) return;
         const tr = o.currentTarget;
         if (acik.current && acik.current !== tr) { kapat(acik.current); acik.current = null; }
@@ -635,7 +639,7 @@ export function Tablo<S>({
   yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara, kisa,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
-  const [gizliSutunlar, sutunGizle] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
+  const [gizliSutunlar, gizliYaz] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
   const [yogunluk] = useYogunluk();
   const [grupTercihi, grupSec] = useGrupSecimi(arac?.gorunum?.gruplar?.length ? arac.gorunum.anahtar : null);
   const grupSecenekleri = arac?.gorunum?.gruplar ?? [];
@@ -656,7 +660,7 @@ export function Tablo<S>({
   const [acikSatirlar, acikSatirlarYaz] = useState<ReadonlySet<string>>(() => new Set());
   // İlk sütun satırın kimliğidir: kullanıcı gizleyemez, boş olsa da çizilir.
   const gorunenSutunlar = tumSutunlar.filter((s, i) => i === 0 || !(
-    (arac?.gorunum && gizliSutunlar.has(s.anahtar)) || (s.bossaGizle && satirlar.length > 0 && satirlar.every((r) => bosDeger(s.hucre(r))))
+    (arac?.gorunum && sutunGizliMi(gizliSutunlar, s)) || (s.bossaGizle && satirlar.length > 0 && satirlar.every((r) => bosDeger(s.hucre(r))))
   ));
   const telefon = useTelefon();
   const topluAcik = toplu !== undefined && toplu.eylemler.length > 0 && etkiAcik('toplu-islem');
@@ -821,7 +825,7 @@ export function Tablo<S>({
   };
   // Süzgeç penceresi araç satırındadır; araç satırı ya da süzgeci olmayan listede sıralama kartların üstünde kalır.
   const siraPencerede = kisaTarif !== undefined && arac !== undefined && sutunSuzgeci !== undefined;
-  const ust = arac && <AracCubugu arac={arac} sutunlar={tumSutunlar} satirlar={satirlar} gizli={gizliSutunlar} gizle={sutunGizle} grupSecili={grupSecili} grupSec={grupSec} grupSecilir={verilenGrup === undefined}
+  const ust = arac && <AracCubugu arac={arac} sutunlar={tumSutunlar} satirlar={satirlar} gizli={gizliSutunlar} gizle={gizliYaz} grupSecili={grupSecili} grupSec={grupSec} grupSecilir={verilenGrup === undefined}
     suzgec={sutunSuzgeci} suzgecPenceresi={!izgaraEtkin} sira={siraPencerede ? siraOzellikleri : undefined} />;
 
   if (bos && yukleniyor) {
@@ -849,7 +853,7 @@ export function Tablo<S>({
       return k && k.anahtar !== tumSutunlar[0]?.anahtar && s.anahtar !== tumSutunlar[0]?.anahtar && k.sabit === s.sabit ? k : undefined;
     };
     const gizle = izgara.gizle ? () => { izgara.gizle?.(s.anahtar); }
-      : arac?.gorunum ? () => { sutunGizle(s.anahtar, true); } : undefined;
+      : arac?.gorunum ? () => { sutunGizle(gizliYaz, s, true); } : undefined;
     const grupMetni = izgara.grupla?.secenekler[s.anahtar];
     const sz = izgara.suzgec;
     return (
@@ -944,7 +948,7 @@ export function Tablo<S>({
   const kisaKaydi = (tarif: KisaTarif<S>, satir: S) => {
     const sutunu = (a: string) => tumSutunlar.find((s) => s.anahtar === a);
     const hucre = (a: string) => sutunu(a)?.hucre(satir);
-    const duzen = kisaDuzen(tarif(satir, (a) => ({ icerik: hucre(a), sutunlar: [a] })), (a) => arac?.gorunum !== undefined && gizliSutunlar.has(a), hucre);
+    const duzen = kisaDuzen(tarif(satir, (a) => ({ icerik: hucre(a), sutunlar: [a] })), (a) => arac?.gorunum !== undefined && sutunGizliMi(gizliSutunlar, sutunu(a) ?? { anahtar: a }), hucre);
     const acilan = sutunlar.filter((s) => !kartGizli(s) && !duzen.yazilan.has(s.anahtar));
     const islem = acilan.filter((s) => s.sabit === 'sag' && !bosDeger(s.hucre(satir)));
     const oteki = acilan.filter((s) => s.sabit !== 'sag');

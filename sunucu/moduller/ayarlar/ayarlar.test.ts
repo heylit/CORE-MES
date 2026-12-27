@@ -810,7 +810,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
   });
 
   describe('hareket dili ve açılış', () => {
-    const HEPSI_ACIK = { 'grafik-hareket': true, 'deger-balonu': true, dalga: true, 'gantt-yardim': true, 'gantt-kayma': true, 'durdur-basili': true, 'pencere-kayma': true, 'pencere-cekme': true, 'sekme-cizgi': true, 'menu-gecis': true, 'bildirim-kayma': true, 'hizli-artis': true, 'satir-kaydirma': true, 'tablo-iskelet': true, 'kopyala': true, 'canli-vurgu': true, 'yukleme-cizgisi': true, 'hata-odagi': true, 'toplu-islem': true, 'kisayol-yardimi': true, 'kaydedildi': true, 'yapiskan-baslik': true, 'takilma-korumasi': true };
+    const HEPSI_ACIK = { 'grafik-hareket': true, 'deger-balonu': true, dalga: true, 'pencere-kayma': true, 'pencere-cekme': true, 'sekme-cizgi': true, 'menu-gecis': true, 'bildirim-kayma': true, 'tablo-iskelet': true, 'kopyala': true, 'canli-vurgu': true, 'yukleme-cizgisi': true, 'hata-odagi': true, 'toplu-islem': true, 'kisayol-yardimi': true, 'kaydedildi': true, 'yapiskan-baslik': true, 'takilma-korumasi': true };
     const oku = (cerez: string | null = yonetici) => istek(cerez, 'GET', '/gorunum');
 
     test('her oturum varsayılanı okur; oturumsuz 401; yalnız ayar yazan değiştirir; listede olmayan değer reddedilir', async () => {
@@ -837,11 +837,24 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
       // Kart 2086: etkiler tek tek kapanır; boolean dışı değer reddedilir.
       for (const kotu of ['', 'acik', 1, null]) assert.equal((await degistir(kotu, yonetici, 'kabuk.etki-dalga')).statusCode, 400, String(kotu));
       assert.equal((await degistir(false, yonetici, 'kabuk.etki-dalga')).statusCode, 200);
-      assert.equal((await degistir(false, yonetici, 'kabuk.etki-durdur-basili')).statusCode, 200);
-      assert.equal((await degistir(false, yonetici, 'kabuk.etki-satir-kaydirma')).statusCode, 200);
+      assert.equal((await degistir(false, yonetici, 'kabuk.etki-toplu-islem')).statusCode, 200);
+      assert.equal((await degistir(false, yonetici, 'kabuk.etki-takilma-korumasi')).statusCode, 200);
       for (const { rol, cerez } of bayraksizlar) {
-        assert.deepEqual((await oku(cerez)).json(), { hareket: 'ultra', acilis: 'rastgele', acilisSuresi: 3.5, gecisHizi: 'yavas', etkiler: { ...HEPSI_ACIK, dalga: false, 'durdur-basili': false, 'satir-kaydirma': false } }, rol.ad);
+        assert.deepEqual((await oku(cerez)).json(), { hareket: 'ultra', acilis: 'rastgele', acilisSuresi: 3.5, gecisHizi: 'yavas', etkiler: { ...HEPSI_ACIK, dalga: false, 'toplu-islem': false, 'takilma-korumasi': false } }, rol.ad);
       }
+    });
+
+    test('5367: kalkan beş etkinin kayıtlı satırı okumayı bozmaz; açık kalmış eski sekmenin yazısı yenileme ister, öteki anahtar kaydolur', async () => {
+      for (const ad of ['gantt-yardim', 'gantt-kayma', 'durdur-basili', 'hizli-artis', 'satir-kaydirma']) {
+        await vt().sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, 'false', $2)", [`kabuk.etki-${ad}`, yoneticiId]);
+        const ret = await degistir(true, yonetici, `kabuk.etki-${ad}`);
+        assert.equal(ret.statusCode, 404, ad);
+        assert.match((ret.json() as { mesaj: string }).mesaj, /Sayfayı yenileyin/);
+      }
+      assert.deepEqual((await oku()).json().etkiler, HEPSI_ACIK);
+      assert.equal((await degistir(false, yonetici, 'kabuk.etki-kopyala')).statusCode, 200);
+      assert.deepEqual((await oku()).json().etkiler, { ...HEPSI_ACIK, kopyala: false });
+      assert.equal((await istek(yonetici, 'GET', '/ayarlar')).statusCode, 200);
     });
   });
 });

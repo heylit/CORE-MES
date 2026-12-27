@@ -32,7 +32,7 @@ export const z2: TiklamaSenaryosu = {
       t = await s.terminal('ornek.operator1', torna);
       await t.baslat();
       await t.hataliGir(ADET);
-      await s.esit('Terminalde hedef', 0, () => t.hedef());
+      await s.esit('Terminalde OP 10 adetleri', { hatali: ADET, kalan: 0, toplam: ADET }, () => t.adetler());
       sayfa = new EmirSayfasi((await s.cihaz('ornek.planlama')).sayfa, kurulan.emir.id);
       await sayfa.ac();
       await s.esit('Emir sayfasında OP 10 sağlam ve hatalı', { saglam: 0, hatali: ADET }, async () => ({ saglam: await sayfa.adet(10, 'Sağlam') ?? 0, hatali: await sayfa.adet(10, 'Hatalı') }));

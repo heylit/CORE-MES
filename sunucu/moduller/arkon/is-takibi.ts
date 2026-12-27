@@ -7,8 +7,9 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { canliKaynaklar, canliPlan } from '../plan/disari.ts';
 import { istasyonKonumlari, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonlarinIsMalzemeleri } from '../stok/disari.ts';
-import { hedefAdimlari, kisininAcikIsleri, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, takipHazirliklari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
+import { hedefAdimlari, kararBekleyenKaliteAdimlari, kisininAcikIsleri, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, takipHazirliklari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
 import { adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, uretilenParcaMi, type IsYeri } from './is-takibi-kurallar.ts';
+import { hicGonderilmeyenler } from './terminal-hali.ts';
 import { kisininIstasyonlari, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -67,6 +68,9 @@ export async function isTakibi(db: Db, kullanici: Kullanici, sorgu: { istasyon?:
   const cikan = malzemeOkunur ? await cikanlar(db, isler, adimlar) : new Map<number, number | null>();
   const adlar = await kisiAdlari(db, [...new Set([...yerler.values()].flatMap((y) => y.kisiler))]);
   const terminal = islemVarMi(kullanici, 'sayfa.uretim-terminali');
+  // Fason ve kontrol adımı listede yoktur; kararı bekleyen kalite adımı da terminale gitmez, gönderilmesi beklenmez.
+  const kaliteAdimlari = await kararBekleyenKaliteAdimlari(db, emirIdleri);
+  const gonderilmeyen = await hicGonderilmeyenler(db, idler.filter((id) => !kaliteAdimlari.has(id)));
 
   const hedefler = new Map(isler.map((i) => [i.id, i.adimAdedi ?? i.adet]));
   const makineAdi = (id: number | null | undefined): string | null => (id == null ? null : makineById.get(id)?.kod ?? null);
@@ -78,7 +82,7 @@ export async function isTakibi(db: Db, kullanici: Kullanici, sorgu: { istasyon?:
     const hedef = hedefler.get(i.id)!;
     const kalan = kalanAdet(hedef, a.tuketim);
     const m = malzeme.get(i.id) ?? null;
-    const sutun = takipSutunu({ calisiyor: a.durum === 'calisiyor', baslatilabilir: a.baslatilabilir, malzeme: m, kalan });
+    const sutun = takipSutunu({ calisiyor: a.durum === 'calisiyor', baslatilabilir: a.baslatilabilir, malzeme: m, kalan, gonderilmedi: gonderilmeyen.has(i.id) });
     const verilen = cikan.get(i.id) ?? null;
     const verilecek = verilen === null ? null : Math.max(0, a.biten - verilen);
     const k = kunye.get(i.id);

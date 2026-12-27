@@ -487,6 +487,16 @@ export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; 
   return { grup, vt, tam, klasorler: kalan, dal };
 }
 
+// Eski Node, takımın `after` kancası düşse de dosyayı geçmiş sayar (22'de çıkış kodu 0, CI'daki 24'te 1): deneme yeşil biter, paket
+// CI'da düşer. Alt sınır package.json `engines.node` değeridir.
+export function dugumHatasi(surum: string, engines: string | undefined): string | null {
+  const sayilar = (m: string | undefined): number[] => /(\d+)\.(\d+)\.(\d+)/.exec(m ?? '')?.slice(1).map(Number) ?? [];
+  const [kosan, alt] = [sayilar(surum), sayilar(engines)];
+  const ilk = alt.findIndex((s, i) => s !== kosan[i]);
+  if (alt.length === 3 && kosan.length === 3 && (ilk < 0 || kosan[ilk]! > alt[ilk]!)) return null;
+  return `Node ${surum} ile deneme koşmaz, gereken ${engines ?? 'okunamadı'}: eski sürüm düşen after kancasını yeşil gösterir. Bulut makinesinde: PATH=/opt/node24/bin:$PATH`;
+}
+
 async function calistir(): Promise<number> {
   let secenek: ReturnType<typeof argumanOku>;
   try {
@@ -497,6 +507,12 @@ async function calistir(): Promise<number> {
   }
   const kok = resolve(fileURLToPath(new URL('..', import.meta.url)));
   if (secenek.vt) {
+    const paket = JSON.parse(readFileSync(join(kok, 'package.json'), 'utf8')) as { engines?: { node?: string } };
+    const hata = dugumHatasi(process.versions.node, paket.engines?.node);
+    if (hata !== null) {
+      console.error(`KIRMIZI ${hata}`);
+      return 1;
+    }
     const klasor = resolve(secenek.klasorler[0] ?? '');
     const g = klasorOku(kok, klasor, secenek.dal);
     if (g.yamalar.length === 0) {

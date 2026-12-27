@@ -28,11 +28,11 @@ import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
 import type { z } from 'zod';
 import { bildirimGonder, bildirimKapat, epostaDevret, kararMetni, type EpostaEki } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { kayitIzleri, kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
+import { kayitIzleri, kayitOnaylari, kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
 import {
   katalogAnahtarCakismalari, katalogAnahtarZorunluMu, katalogOnayEksigi, katalogCakismaAlanlari, katalogKuralAnahtari, katalogKurallariGecerliMi, katalogYeniAnahtar, katalogGecisiDenetle, katalogGecmisiDenetle, katalogGecmisiniBas, katalogIcerigiDegistiMi, katalogSilinirMi,
   kartFirmaKodu, onekFirmaKodu, katalogIptalYetkiliMi, katalogHicOnaylanmadiMi, katalogKodDegisebilirMi, katalogYeniOnek, katalogFirmaKodu, katalogFirmaKoduTurleriGecerliMi, katalogKodOneki, katalogFirmaOneki, katalogOnayAkisiAcikMi, katalogStokKodu,
-  katalogAgirlikAlanlari, logoAynasiTazeMi, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu,
+  katalogAgirlikAlanlari, logoAynasiTazeMi, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu, kartOnayi,
   katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, yerTutucuAnahtarMi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
 } from './kurallar.ts';
 import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncellemeSonucu, OrnekMalzemeAnahtari } from './kurallar.ts';
@@ -224,9 +224,9 @@ export function kullanilanKaliteler(db: Db): Promise<s.KullanilanKaliteSatiri[]>
 export const ARAMA_SAYFA_BOYU = 50;
 // İptal edilmiş kart aranmaz; boş metin bütün kartları sayfalar. Sayfa 1'den başlar, sayfa boyu 1-200.
 // `hizmetYonu` verilirse yalnız o yöndeki hizmet kartları döner (satın alma alınan hizmeti seçer).
-// `once` verilirse bu kimlikler listenin başına gelir (stoğu olanlar önce); süzmez.
+// `once` verilirse bu kimlikler listenin başına gelir (stoğu olanlar önce); süzmez. `haric` verilirse bu kimlikler listede ve toplamda yoktur.
 export async function malzemeAra(
-  db: Db, g: { metin: string | null; turler?: readonly KatalogTuru[]; yalnizAktif?: boolean; hizmetYonu?: HizmetYonu; once?: readonly number[]; sayfa: number; sayfaBoyu?: number },
+  db: Db, g: { metin: string | null; turler?: readonly KatalogTuru[]; yalnizAktif?: boolean; hizmetYonu?: HizmetYonu; once?: readonly number[]; haric?: readonly number[]; sayfa: number; sayfaBoyu?: number },
 ): Promise<SayfaliListe<KatalogMalzemeOzeti>> {
   const sayfa = Math.max(1, Math.trunc(g.sayfa));
   const sayfaBoyu = Math.min(200, Math.max(1, Math.trunc(g.sayfaBoyu ?? ARAMA_SAYFA_BOYU)));
@@ -234,11 +234,15 @@ export async function malzemeAra(
   // Deneme işaretli kart seçicide ve aramada çıkmaz: gerçek kayıt deneme kartına bağlanmasın (3395 madde 2).
   const r = await s.katalogMalzemeAra(db, {
     metin, turler: g.turler ?? [], yalnizAktif: g.yalnizAktif ?? false, hizmetYonu: g.hizmetYonu ?? null,
-    gizli: await denemeIsaretliKimlikler(db, 'malzeme'), sinir: sayfaBoyu, atla: (sayfa - 1) * sayfaBoyu,
+    gizli: [...await denemeIsaretliKimlikler(db, 'malzeme'), ...g.haric ?? []], sinir: sayfaBoyu, atla: (sayfa - 1) * sayfaBoyu,
     ...(g.once ? { once: g.once } : {}),
   });
   return { satirlar: r.satirlar, toplam: r.toplam, sayfa, sayfaBoyu };
 }
+
+// 5353: etiketi basılabilen (aktif, deneme olmayan) kartların türleri; Etiket Merkezi'nin süzgeci.
+export const aktifMalzemeTurleri = async (db: Db): Promise<KatalogTuru[]> =>
+  (await s.aktifKartTurleri(db, await denemeIsaretliKimlikler(db, 'malzeme'))) as KatalogTuru[];
 
 // 4515 (2 a): satış kalemine uyarıyla giren Logo taslağı kartlar. Durum haritası: Logo'dan alınmış ve onay bekleyen kart "bekliyor",
 // onaydan reddedilen "reddedildi"; ötekiler haritada yok (aktif kart ya da başka kural). Arama yalnız bu kartları döner (deneme kart gizli).
@@ -533,7 +537,8 @@ export async function katalogKartlariniGetir(
     satirlar: async (d) => {
       const satirlar = await s.katalogKartlari(db, sonra, gizli, d);
       const izler = await kayitIzleri(db, satirlar);
-      return satirlar.map((k, i) => ({ kimlik: k.kimlik, no: k.no, kayit: k.kayit, surum: k.surum, ...(k.kayit === null ? {} : { iz: izler[i] }) }));
+      const onaylar = await kayitOnaylari(db, satirlar.map((k) => { const o = kartOnayi(k); return o === null ? [] : [o]; }));
+      return satirlar.map((k, i) => ({ kimlik: k.kimlik, no: k.no, kayit: k.kayit, surum: k.surum, ...(k.kayit === null ? {} : { iz: izler[i], onaylar: onaylar[i] }) }));
     },
     sayfaBoyu: { varsayilan: 200, azami: 500 },
   });

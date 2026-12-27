@@ -39,6 +39,7 @@ import { girenAsimiMetni, useGirenSiniri, type GirenAsimi } from './giren-siniri
 import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts';
 import { topluGirisBuyukMu } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { nabizTerminaliniBildir } from '../../../../ortak/veri/cihaz-nabzi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { durusNedeni, planliNedenMi } from '../cekirdek/ayarlar.ts';
 import { GUN_ADLARI, iki, sayi } from '../cekirdek/bicim.ts';
@@ -115,7 +116,7 @@ import { isimDurumu, type IslerimSatiri } from '../../../../../../arkon/web/src/
 import type { MakineGorunumu } from './is-gruplari.ts';
 import { IsListesi, type ListeSuzgeci } from './IsListesi.tsx';
 import { IsAyrintisi, type AyrintiSekmesi } from './IsAyrintisi.tsx';
-import { cihaziBagla, cihazKimligi, eskiMakineBaginiSil } from './cihaz-bagi.ts';
+import { cihaziBagla, cihazKimligi, eskiMakineBaginiSil, kayitliCihazKimligi } from './cihaz-bagi.ts';
 import type { ArananIs } from './acilmayan-is.ts';
 import { BaslayacakMakine } from './BaslayacakMakine.tsx';
 import { HEPSI_BOZUK, baslatEtiketi, baslayacakMetni, bulunmaEki, planDegistiIletisi } from './baslayacak-makine.ts';
@@ -189,7 +190,10 @@ const MAKINESIZ_TURLER: ReadonlySet<ReturnType<typeof isTuru>> = new Set(['monta
 const BASLATMA_NEDENLERI: ReadonlySet<string> = new Set(['beklet', 'gorev:beklet', 'sira', 'hz']);
 const YAZAN: ReadonlySet<GorevEylemi> = new Set<GorevEylemi>(['start', 'resume', 'restart', 'pause', 'setup', 'stop', 'finish', 'tool', 'sample', 'next', 'call', 'yeniden-ac', 'ayir', 'madde']);
 
-export function Operator(_o: ArkonEkranOzellikleri) { return <IstasyonluEkran onizleme={null} />; }
+export function Operator(_o: ArkonEkranOzellikleri) {
+  useEffect(() => { nabizTerminaliniBildir(kayitliCihazKimligi); }, []);
+  return <IstasyonluEkran onizleme={null} />;
+}
 export function Onizleme({ kimlik }: ArkonEkranOzellikleri) { return <IstasyonluEkran onizleme={kimlik ?? ''} />; }
 // 3614: önizleme penceresinde yan yana çizilen operasyon çerçevesi; istasyon cihazda hatırlanan değil çerçevenin kendisidir.
 export function OnizlemeCercevesi({ kimlik, istasyon }: { kimlik: string; istasyon: string }) { return <IstasyonluEkran onizleme={kimlik} onizlemeIstasyonu={istasyon} />; }
@@ -2268,7 +2272,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <IsAyrintisi istasyon={MACHINE || '—'} isler={isler} ekranda={ai} siradaki={siradakiAnahtar} yer={isYeri} makineler={makineGorunumu} rota={{ emirId: tmiEmirId(o.pkg), v: emrinAdimlari }}
           gec={(i) => isSec(i)} kapat={() => ovYaz(null)} isimYok={() => ovYaz('isimyok')} onizleme={pv} eylemler={pv ? undefined : kartEylemleri}
           benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec, suzgec, suzgecYaz }}
-          sekme={ayrintiSekmesi} sekmeYaz={ayrintiSekmesiYaz} neden={(i) => nedenler.get(isler[i]!)?.uzun ?? null}
+          sekme={ayrintiSekmesi} sekmeYaz={ayrintiSekmesiYaz} neden={(i) => nedenler.get(isler[i]!) ?? null}
           aktif={{
             bilgi: {
               is: o, durum: <AnlikDurum oz={oz} since={since} uyari={false} sureYoksaYazma />, adim: adimSirasi, yer: isYeri(ai), operator: ME || null,

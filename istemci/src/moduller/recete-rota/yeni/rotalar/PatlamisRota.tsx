@@ -80,9 +80,6 @@ export function PatlamisRota({ revizyonId, miktar, baz, ust }: { revizyonId: num
 
   const secimler = (
     <>
-      <span className="tc-rr1-pr-cip">katman <b>{ozet.katman}</b>{uygulanan !== null && ` / ${String(derinlik)}`}</span>
-      <span className="tc-rr1-pr-cip">parça <b>{ozet.parca}</b> (alt {ozet.parca - 1})</span>
-      <span className="tc-rr1-pr-cip">adım <b>{ozet.adim}</b></span>
       {derinlik >= 2 && (
           <span className="tc-rr1-seg" role="group" aria-label="Patlatma seviyesi">
             <span className="tc-rr1-seg-etiket"><Simge ad="layers" boyut="k" /> Patlat</span>
@@ -100,7 +97,16 @@ export function PatlamisRota({ revizyonId, miktar, baz, ust }: { revizyonId: num
   );
   return (
     <div className="tc-rr1-pr" aria-busy={o.isPlaceholderData || undefined}>
-      {cubuk(<span className="tc-rr1-ipucu" title="Emir açılırken dondurulur; sonraki rota değişikliği açılmış emri değiştirmez.">Yürürlükteki rotalardan hesaplanır (kök Rev {c.kokRevizyon.harf}, {sipariste ? `${sayi(Number(c.miktar))} adet` : '1 adet'} için), buradan yazılmaz.</span>)}
+      {cubuk(
+        <>
+          <span className="tc-rr1-ipucu" title="Yürürlükteki rotalardan hesaplanır, buradan yazılmaz. Emir açılırken dondurulur; sonraki rota değişikliği açılmış emri değiştirmez.">Kök Rev {c.kokRevizyon.harf}, {sipariste ? sayi(Number(c.miktar)) : '1'} adet için hesaplandı; yazılmaz.</span>
+          <span className="tc-rr1-pr-cipler">
+            <span className="tc-rr1-pr-cip">katman <b>{ozet.katman}</b>{uygulanan !== null && ` / ${String(derinlik)}`}</span>
+            <span className="tc-rr1-pr-cip">parça <b>{ozet.parca}</b> (alt {ozet.parca - 1})</span>
+            <span className="tc-rr1-pr-cip">adım <b>{ozet.adim}</b></span>
+          </span>
+        </>,
+      )}
       {c.ileti !== null && <p className="tc-rr1-pr-bilgi" data-ton="hata" role="alert"><Simge ad="alert" /><span>{c.ileti} Patlamış rota ve çok katmanlı emir kurulamaz.</span></p>}
       {c.engel !== null && <p className="tc-rr1-pr-bilgi" data-ton="hata" role="alert"><Simge ad="alert" /><span>{c.engel} Çok katmanlı emir açılamaz; tek katmanlı emir açılabilir.</span></p>}
       {gonder.kesirli && <p className="tc-rr1-pr-bilgi"><Simge ad="help" /><span>Sipariş miktarı tam sayı değil ya da {sayi(1_000_000)} üstünde; sayılar kök ürünün 1 adedi içindir.</span></p>}

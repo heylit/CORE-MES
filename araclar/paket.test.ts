@@ -259,6 +259,20 @@ test('sunucuya kurulmayanlar depodaki package.json\'da var; derleme ve çalışm
   for (const ad of SUNUCUDA_KURULMAYAN) assert.equal(kilit.packages[`node_modules/${ad}`], undefined, `${ad} pakete girmemeli`);
 });
 
+// Zorlanan alt sürümler (npm `overrides`) sunucuya giden package.json'dan düşerse canlıdaki internetsiz kurulum düşer.
+test('sunucuya giden package.json zorlanan alt sürümleri taşır, kilit de o sürümleri kurar (4994)', () => {
+  const oku = (ad: string): unknown => JSON.parse(readFileSync(new URL(`../${ad}`, import.meta.url), 'utf8'));
+  const { paketJson, kilit } = sunucuKurulumu(oku('package.json') as never, oku('package-lock.json') as never, SUNUCUDA_KURULMAYAN);
+  const zorlanan = Object.entries((paketJson['overrides'] ?? {}) as Record<string, Record<string, string>>);
+  assert.ok(zorlanan.length > 0, 'sunucuya giden package.json zorlanan sürüm taşımıyor');
+  for (const [ust, altlar] of zorlanan) {
+    for (const [alt, surum] of Object.entries(altlar)) {
+      const kurulan = kilit.packages[`node_modules/${ust}/node_modules/${alt}`] ?? kilit.packages[`node_modules/${alt}`];
+      assert.equal((kurulan as { version?: string } | undefined)?.version, surum, `${ust} altındaki ${alt}`);
+    }
+  }
+});
+
 // Ekran paylaşılandan değer ithal edemez (zod, eslint kuralı); kopyası metinden okunup sözleşmeyle karşılaştırılır (2419).
 test('ekrandaki paket sınırı ve parça boyu sunucunun sözleşmesiyle aynı (2419)', () => {
   const metin = readFileSync(new URL('../istemci/src/moduller/ayarlar/Guncelleme.tsx', import.meta.url), 'utf8');

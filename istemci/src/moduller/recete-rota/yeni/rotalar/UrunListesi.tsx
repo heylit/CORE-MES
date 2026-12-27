@@ -12,7 +12,7 @@ const TUR_SUZGECI = [['all', 'Tümü'], ['yari', 'YM'], ['mamul', 'MM']] as cons
 
 interface Satir { m: Malzeme; A: Revizyon | null; O: Revizyon | null; adim: number; durum: Durum; son: number }
 
-// Ürün listesi (eski sayfanın sık tablosu): rotası olabilen bütün kartlar ve rota durumu; satıra dokununca şemada açılır.
+// Ürün listesi (eski sayfanın sık tablosu): rotası olabilen bütün kartlar ve rota durumu; satıra dokununca rotası açılır.
 export function UrunListesi({ duzen, ac }: { duzen: RotaDuzeni; ac: (id: string) => void }) {
   const [ara, setAra] = useState('');
   const [tur, setTur] = useState('all');
@@ -55,7 +55,7 @@ export function UrunListesi({ duzen, ac }: { duzen: RotaDuzeni; ac: (id: string)
               {gor.map((x) => {
                 const r = x.O ?? x.A;
                 return (
-                  <tr key={x.m.id} tabIndex={0} title="Şemada aç" onClick={() => { ac(x.m.id); }}
+                  <tr key={x.m.id} tabIndex={0} title="Rotasını aç" onClick={() => { ac(x.m.id); }}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ac(x.m.id); } }}>
                     <td className="tc-rr1-kirilmaz"><b>{x.m.code}</b></td>
                     <td>{x.m.name}</td>

@@ -2,7 +2,7 @@ import {
   bekleyenBos, doluSatir, girenAnahtari, girenHucresi, hucreAnahtari, type Bekleyen, type BekleyenHucre, type BekleyenSatir,
 } from './bekleyen.ts';
 import {
-  adimAdi, adimBirlesen, adimDali, birlesenYaz, ciktiAdaylari, ciktiEngeli, ciktiYaz, DAL_HARFLERI, dalYaz, disKontroleCevir, disKontrolMu, fasonaCevir, fasonMu, hizliAdim,
+  adimAdi, adimBirlesen, adimDali, birlesenYaz, ciktiAdaylari, ciktiEngeli, ciktiYaz, DAL_HARFLERI, dalaGecir, dalYaz, disKontroleCevir, disKontrolMu, fasonaCevir, fasonMu, hizliAdim,
   hizliCozumle, icerideMi, istasyonYaz, kontrolOperasyonuMu, operasyonYaz, sirali, sureYaz, topluSil, yeniAdim, yenidenNumarala, type Adim, type Operasyon,
 } from './kurallar.ts';
 import { hizliHata } from './hizliYazi.ts';
@@ -137,7 +137,7 @@ function alanYaz(a: Adim, sutun: YazilirSutun, metin: string, o: AlanOrtami): Al
     case 'dal': {
       const s = dalHarfleri(metin, DAL_HARFLERI);
       if ('neden' in s) return { hata: s.neden };
-      return s.deger.length > 1 ? { hata: 'Adım tek dalda olur' } : { adim: dalYaz(a, s.deger[0] ?? null) };
+      return s.deger.length > 1 ? { hata: 'Adım tek dalda olur' } : { adim: dalaGecir(o.liste(), a, s.deger[0] ?? null) };
     }
     case 'birlesen': {
       const s = dalHarfleri(metin, DAL_HARFLERI);

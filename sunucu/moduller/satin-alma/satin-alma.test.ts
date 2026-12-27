@@ -492,7 +492,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Onayda bekleyen: yalnız talep onayı; yapan onaylayan (müdür), satın alma değil.
     const ond = await kararli();
     const onay = await oku('satin-alma.talep-onay', ond.id);
-    assert.equal(onay.length, 1);
+    assert.deepEqual(onay.map((k) => k.yol), [`/satin-alma/onaylar?talep=${ond.id}`]);
     assert.ok(onay[0]!.baslangic !== undefined && onay[0]!.baslangic !== null);
     assert.ok(onay[0]!.yapanlar.includes(kisi.mudur!), 'onaylayan yapar');
     assert.ok(!onay[0]!.yapanlar.includes(kisi.satinalma!), 'satın alma onay kaynağının yapanı değil');
@@ -501,13 +501,13 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const onayli = tamam<Talep>(await kaydet(c.mudur, { ...govde(ond), onaylar: [onayKaydi()] }));
     assert.deepEqual(await oku('satin-alma.talep-onay', ond.id), []);
     const verilmedi = await oku('satin-alma.siparis-verilmedi', ond.id);
-    assert.equal(verilmedi.length, 1);
+    assert.deepEqual(verilmedi.map((k) => k.yol), [`/satin-alma/talepler?talep=${ond.id}`]);
     assert.ok(verilmedi[0]!.yapanlar.includes(kisi.satinalma!));
     // Sipariş verilince teslim kaynağına beklenen teslimle girer; teslim alınınca düşer.
     const siparisli = tamam<Talep>(await kaydet(c.sa, { ...govde(onayli), durum: 'siparis_verildi',
       karar: { ...onayli.karar!, siparisler: [{ teklifId: onayli.karar!.teklifId!, siparisNo: 'ORN-SP-1', siparisTarihi: '2026-10-07', beklenenTeslim: '2026-10-20' }] } }));
     assert.deepEqual(await oku('satin-alma.siparis-verilmedi', ond.id), []);
-    assert.deepEqual((await oku('satin-alma.teslim', ond.id)).map((k) => k.sonGun), ['2026-10-20']);
+    assert.deepEqual((await oku('satin-alma.teslim', ond.id)).map((k) => [k.sonGun, k.yol]), [['2026-10-20', `/satin-alma/talepler?talep=${ond.id}`]]);
     // Okuma sorgusunun da elediği teslim alınmış talep yanında, sorgudan gelen ama sipariş aşamasında olmayan talebin siparişi de dönmez.
     await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'onayda' WHERE id = $1", [siparisli.id]);
     assert.deepEqual(await oku('satin-alma.teslim', ond.id), []);
@@ -516,7 +516,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Teklif isteği: cevapsız istek döner, teklif gelince düşer.
     const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
     const istendi = await teklifIste(t);
-    assert.deepEqual((await oku('satin-alma.teklif-cevapsiz', t.id)).map((k) => k.baslangic), ['2026-10-05']);
+    assert.deepEqual((await oku('satin-alma.teklif-cevapsiz', t.id)).map((k) => [k.baslangic, k.yol]), [['2026-10-05', `/satin-alma/talepler?talep=${t.id}`]]);
     const a = teklif(firmaA, istendi.kalemler.map((k): [string, string] => [k.id, '10']));
     tamam<Talep>(await kaydet(c.sa, { ...govde(istendi), durum: 'degerlendirme', teklifler: [a] }));
     assert.deepEqual(await oku('satin-alma.teklif-cevapsiz', t.id), []);
@@ -2757,7 +2757,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const ret = { id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'ret' as const, dortGozsuz: false, notlar: 'Vade kısa' };
     const r = tamam<Talep>(await kaydet(c.mudur, { ...govde(t), durum: 'degerlendirme', onaylar: [ret] }));
     assert.deepEqual((await bildirimler(c.talep)).map((x) => [x.tur, x.baslik, x.metin, x.yol]),
-      [['satin-alma.talep-reddedildi', `Reddedilen talep: ${t.no}`, `${t.baslik}. Gerekçe: Vade kısa`, '/taleplerim']]);
+      [['satin-alma.talep-reddedildi', `Reddedilen talep: ${t.no}`, `${t.baslik}. Gerekçe: Vade kısa`, `/taleplerim?talep=${t.id}`]]);
     assert.equal((await bildirimler(c.mudur)).length, 0);
     // 5046: reddi, talebin sahibi olmayan satın almacı da (seçimi yapan) nedeniyle alır.
     const secenin = tamam<BildirimListeCevabi>(await istek(c.sa, 'GET', '/bildirimler?sayfaBoyu=100')).satirlar.filter((x) => x.tur === 'satin-alma.oneri-reddedildi' && x.baslik.endsWith(`: ${t.no}`));
@@ -2765,7 +2765,8 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const yeniden = tamam<Talep>(await kaydet(c.sa, { ...govde(r), durum: 'onayda' }));
     const onay = { ...ret, id: randomUUID(), sonuc: 'onay' as const, notlar: '' };
     tamam<Talep>(await kaydet(c.mudur, { ...govde(yeniden), onaylar: [...yeniden.onaylar, onay] }));
-    assert.deepEqual((await bildirimler(c.talep)).map((x) => x.tur).sort(), ['satin-alma.talep-onaylandi', 'satin-alma.talep-reddedildi']);
+    assert.deepEqual((await bildirimler(c.talep)).map((x) => [x.tur, x.yol]).sort(),
+      [['satin-alma.talep-onaylandi', `/taleplerim?talep=${t.id}`], ['satin-alma.talep-reddedildi', `/taleplerim?talep=${t.id}`]]);
     assert.equal((await bildirimler(c.mudur)).length, 0);
   });
 

@@ -145,7 +145,7 @@ test('kontrol.yml: ağır işlerin parçaları plandan; Windows birleşimi plana
   const kapsam = isBlogu(is, 'kapsam');
   assert.match(kapsam, /node araclar\/ci-plan\.ts plan --olay "\$OLAY" --cikti ci-plan --sureler \.ci-sureler\/sureler\.json/);
   for (const [ad, cikti] of [['istemci-test', 'istemci'], ['sunucu-test', 'sunucu'], ['ekran', 'ekran'], ['windows', 'windows']] as const) {
-    assert.match(kapsam, new RegExp(`\\n {6}${cikti}: \\$\\{\\{ steps\\.plan\\.outputs\\.${cikti} \\}\\}\\n`), `${cikti} çıktısı plandan`);
+    assert.match(kapsam, new RegExp(`\\n {6}${cikti}: \\$\\{\\{ steps\\.es\\.outputs\\.onceki == '' && steps\\.plan\\.outputs\\.${cikti} \\|\\| 'false' \\}\\}\\n`), `${cikti} çıktısı plandan, sayılan koşuda kapalı`);
     assert.match(isBlogu(is, ad), new RegExp(`\\n {8}parca: \\$\\{\\{ fromJSON\\(needs\\.kapsam\\.outputs\\.${cikti}_matris\\) \\}\\}\\n`), `${ad} matrisi plandan`);
     assert.match(isBlogu(is, ad), /\n {10}name: ci-plan\n {10}path: ci-plan\n/, `${ad} planı indirir`);
   }
@@ -211,7 +211,8 @@ test('kontrol.yml: Windows yeşili etiketi yalnız ana dalda, tam küme koşusun
   assert.match(is, /\npermissions:\n {2}contents: read\n {2}pull-requests: read\n\n/, 'üst düzey yetki yalnız okuma');
   const yazanlar = is.split('\n').filter((s) => /:\s*write\b/.test(s));
   assert.deepEqual(yazanlar, ['      contents: write'], 'yazma yetkisi tek satır');
-  assert.equal(is.split('\n').filter((s) => /^ {4}permissions:/.test(s)).length, 1, 'iş düzeyi yetki yalnız etiket işinde');
+  assert.equal(is.split('\n').filter((s) => /^ {4}permissions:/.test(s)).length, 2, 'iş düzeyi yetki yalnız etiket ve kapsam işinde');
+  assert.match(isBlogu(is, 'kapsam'), /\n {4}permissions:\n {6}contents: read\n {6}actions: read\n {4}#/, 'kapsam yalnız okur');
   assert.ok(!/--force|\s-f\b|\+refs|tag -d|--delete/.test(blok), 'zorla gönderme ya da etiket silme yok');
 });
 
@@ -265,5 +266,40 @@ test('windows-yesil adımı: commit başına bir etiket, yeniden koşu ikinci a�
     assert.ok(etiketler().some((s) => s === `${yeni}\t${ad}^{}`));
   } finally {
     rmSync(kok, { recursive: true, force: true });
+  }
+});
+
+test('kontrol.yml: daha önce yeşil biten koşuya yalnız hedefi ana dal olan çekme isteğinde bakılır; arama düşerse testler koşar (5102)', () => {
+  const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
+  const kapsam = isBlogu(is, 'kapsam');
+  assert.match(kapsam, /\n {6}- id: es\n {8}name: [^\n]+\n {8}if: github\.event_name == 'pull_request' && github\.base_ref == 'main'\n {8}continue-on-error: true\n {8}timeout-minutes: 2\n/);
+  assert.ok(kapsam.indexOf('- id: es') > kapsam.indexOf('- id: plan'), 'plan önce kurulur: kayıt planla karşılaştırılır');
+  for (const ad of ['tip', 'denetim', 'lint']) assert.ok(!/onceki|\n {4}if:/.test(isBlogu(is, ad)), `${ad} sayılan koşuda da koşar`);
+});
+
+test('kontrol.yml: toplayıcının adı yalnız hedefi ana dal olan istekte ve öteki olaylarda kontrol; ana dal koruması bu ada bakar (5102)', () => {
+  const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
+  assert.match(isBlogu(is, 'kontrol'),
+    /\n {4}name: \$\{\{ github\.event_name == 'pull_request' && github\.base_ref != 'main' && 'kontrol-onden' \|\| 'kontrol' \}\}\n/);
+  assert.equal(is.split('\n').filter((s) => /^ {4}name: /.test(s)).length, 1, 'başka iş kontrol adını alamaz');
+});
+
+test('kontrol.yml: sayılan koşu işaretlenir ve kayıt bırakmaz; kayıt kapıdan sonra ayrı iştedir (5102)', () => {
+  const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
+  assert.match(isBlogu(is, 'onceki-kosudan'), /\n {4}needs: kapsam\n {4}if: needs\.kapsam\.outputs\.onceki != ''\n/);
+  const kayit = isBlogu(is, 'yesil-kayit');
+  assert.match(kayit, /\n {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' && needs\.kontrol\.result == 'success' && needs\.kapsam\.outputs\.onceki == '' \}\}\n {4}continue-on-error: true\n/);
+  assert.ok(!/yesil-kayit|onceki-kosudan/.test(isBlogu(is, 'kontrol').split('\n').find((s) => s.startsWith('    needs:')) ?? ''), 'kapı kaydı beklemez');
+  // Kayıt parçanın çıktısından sayılır; dosya listesi adımı düşen parçada koşmaz, hatası da parçayı düşürmez.
+  for (const [ad, on] of [['sunucu-test', 'sunucu'], ['istemci-test', 'istemci'], ['ekran', 'ekran'], ['windows', 'windows']] as const) {
+    const blok = isBlogu(is, ad);
+    assert.match(blok, new RegExp(`- name: Koşan dosyalar\\n {8}if: github\\.event_name == 'pull_request'\\n {8}continue-on-error: true\\n {8}shell: bash\\n {8}run: node araclar/ci-agac-es\\.ts kosan ${on} [^\\n]*"kosan/${on}-\\$\\{\\{ matrix\\.parca \\}\\}\\.txt"\\n`), ad);
+    assert.ok(blok.includes(`name: kosan-${on}-\${{ matrix.parca }}\n`), ad);
+  }
+  // Boruda ilk komutun düşmesi yalnız pipefail ile görülür; GitHub onu `shell: bash` yazılınca açar.
+  for (const [ad, komut] of [['sunucu-test', 'npm run test:sunucu 2>&1 | tee'], ['istemci-test', 'npm run test:istemci -- "${dosyalar[@]}" 2>&1 | tee']] as const) {
+    const blok = isBlogu(is, ad);
+    const adim = blok.split('\n      - ').find((a) => a.includes(komut));
+    assert.ok(adim?.includes('\n        shell: bash\n'), ad);
   }
 });

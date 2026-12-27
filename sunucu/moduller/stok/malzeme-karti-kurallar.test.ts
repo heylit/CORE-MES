@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  etiketKarsiliyor, girdiKalemleri, hataliParcaLotuMu, hataliPayiLottaMi, hataliPayiniDus, KART_HATALI_LOT, KART_KABUL_EDILDI, kartLotEngeli, kartSatiri, type HataliPayi,
+  etiketKarsiliyor, girdiKalemleri, hataliParcaLotuMu, hataliPayiLottaMi, hataliPayiniDus, istasyonHatalilari, KART_HATALI_LOT, KART_KABUL_EDILDI, kartLotEngeli, kartSatiri, type HataliPayi,
 } from './malzeme-karti-kurallar.ts';
 
 const satir = (miktar: number, statuId: number | null = null, konumId = 1, malzemeId = 7) => ({ malzemeId, statuId, konumId, miktar: BigInt(miktar) });
@@ -70,5 +71,17 @@ describe('stok: malzeme kartı kuralları (5346)', () => {
     assert.equal(etiketKarsiliyor([yedi[0]!], { ...e, yeniIslenen: 0n, islenmisFarki: -3n }), true, 'yalnız 3 hurda');
     assert.equal(etiketKarsiliyor(yedi, { ...e, yeniIslenen: 4n, islenmisFarki: 4n }), true, 'önce 3, sonra 4 etiketlenen; çıkan yok');
     assert.equal(etiketKarsiliyor([yedi[0]!], { ...e, yeniIslenen: -3n, islenmisFarki: -3n }), true, 'sayım geri alındı');
+  });
+
+  test('D5: terminalde bu istasyonun hatalıları; bekleyen önce, sonra yeni; kabul edilen yalnız etiketi bekliyorsa', () => {
+    const kayit = (id: number, isEmriId: number, karar: HataliKaydiOzeti['karar'] = null, lot: string | null = `ORN-${String(id)}-H`): HataliKaydiOzeti => ({
+      id, uretimEmri: { id: 1, emirNo: 'ORN-1', parcaNo: 'ORN', parcaAd: 'ORN' }, isEmri: { id: isEmriId, opNo: isEmriId * 10, ad: 'ORN' }, hedefEmir: { id: 1, emirNo: 'ORN-1' },
+      kaliteIsEmriId: 9, reworkIsEmriId: null, hurdaNedeni: { id: 1, kod: 'H', ad: 'Çapak' }, adet: 1, aciklama: null, kisi: { id: 1, ad: null }, makine: null,
+      zaman: `2026-11-07T08:0${String(id)}:00.000Z`, karar, kararKisi: null, kararZamani: null, kararNotu: null, ncrKimlik: null, arsivde: false, lot: { karantina: lot, dogan: null },
+    });
+    const kayitlar = [kayit(1, 1), kayit(2, 1), kayit(3, 1, null, null), kayit(4, 2), kayit(5, 1, 'kabul'), kayit(6, 1, 'sartli_kabul'), kayit(7, 1, 'sartli_kabul')];
+    const liste = istasyonHatalilari(kayitlar, new Set([1]), new Map([[1, 'bekliyor'], [2, 'basildi'], [4, 'bekliyor'], [5, 'basildi'], [6, 'bekliyor'], [7, 'basildi']]));
+    assert.deepEqual(liste.map((x) => [x.id, x.lotNo, x.etiket]), [[6, 'ORN-6-H', 'bekliyor'], [1, 'ORN-1-H', 'bekliyor'], [3, null, null], [2, 'ORN-2-H', 'basildi']]);
+    assert.deepEqual([liste[1]!.opNo, liste[1]!.neden, liste[1]!.karar], [10, 'Çapak', null]);
   });
 });

@@ -70,7 +70,7 @@ function sunucuKur(ayar: Partial<AyarlarCevabi> = {}, mevcut?: MevcutCevabi) {
   return cagrilar;
 }
 
-function ciz(gorunum: Gorunum = 'klasorler', adres = '/ortak-dosyalar', icerik = <OrtakDosyalar gorunum={gorunum} />) {
+function ciz(gorunum: Gorunum = 'klasorler', adres = '/ortak-dosyalar?klasor=1', icerik = <OrtakDosyalar gorunum={gorunum} />) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={istemci}>

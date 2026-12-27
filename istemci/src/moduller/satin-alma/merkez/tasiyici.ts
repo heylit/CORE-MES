@@ -120,7 +120,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
   };
   return {
     id: t.id, no: t.no, ...(t.cizimSayisi ? { cizimSayisi: t.cizimSayisi } : {}), ...(t.rfqNo ? { rfqNo: t.rfqNo } : {}), title: t.baslik, department: t.birim ?? '', requester: t.talepEdenAdi ?? '', priority: ONCELIK_T[t.oncelik],
-    needDate: t.ihtiyacTarihi ?? '', notes: t.notlar, status: DURUM_T[t.durum], ...(t.statu ? { statu: t.statu } : {}),
+    needDate: t.ihtiyacTarihi ?? '', notes: t.notlar, status: DURUM_T[t.durum], ...(t.statu ? { statu: t.statu } : {}), ...(t.siparisOnaylari?.length ? { siparisOnaylari: t.siparisOnaylari } : {}),
     ...(t.talepOnaylari?.length ? { talepOnaylari: t.talepOnaylari } : {}), acanKisiId: t.acanKisiId, ...(t.iptalNedeni ? { cancelReason: t.iptalNedeni } : {}), teslimYontemi: t.teslimYontemi,
     uretimEmriId: t.uretimEmriId, uretimEmriNo: t.uretimEmriNo,
     // 3279-2 a: teklifte projenin müşterisinin onayı (emirli talepte proje emirdedir; burada gelmez).

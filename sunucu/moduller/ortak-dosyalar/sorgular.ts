@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { GecmisOlayi, VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import type { FihristSirasi, GecmisOlayi, VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 
 export interface KlasorSatiri {
   id: number;
@@ -109,6 +109,76 @@ export function sonDosyalar(
         AND ($4::int IS NULL OR d.firma_id = $4) AND ($5::int IS NULL OR d.proje_id = $5)
       ORDER BY s.zaman DESC, d.id DESC LIMIT $3`,
     [[...klasorIdleri], ara, sinir, suzgec.firmaId, suzgec.projeId],
+  );
+}
+
+// Fihrist (kart 5362). `gorunen` kişinin gördüğü klasörlerdir ve her sorguya girer: süzme burada, sayım ve sayfalamadan önce yapılır.
+// Kelime dosya adında ya da klasörün yolunda geçmelidir; yolu uyan klasörler kelimeyle birlikte gelir.
+export interface FihristSuzgeci {
+  gorunen: readonly number[];
+  kelimeler: readonly { kelime: string; klasorler: readonly number[] }[];
+  bicim: { uzantilar: readonly string[]; icinde: boolean } | null;
+}
+const SADE_AD = 'public.arama_sade(d.ad_anahtari)';
+function fihristKosulu(f: FihristSuzgeci): { kosul: string; degerler: unknown[] } {
+  const degerler: unknown[] = [[...f.gorunen]];
+  const yer = (d: unknown): string => `$${degerler.push(d)}`;
+  const kelimeler = f.kelimeler.map((k) => ` AND (strpos(${SADE_AD}, ${yer(k.kelime)}::text) > 0 OR d.klasor_id = ANY(${yer([...k.klasorler])}::int[]))`);
+  const bicim = f.bicim === null ? ''
+    : ` AND (COALESCE(substring(${SADE_AD} FROM '\\.([^.]+)$'), '') = ANY(${yer([...f.bicim.uzantilar])}::text[])) = ${yer(f.bicim.icinde)}::boolean`;
+  return { kosul: `d.klasor_id = ANY($1::int[]) AND NOT d.arsiv${kelimeler.join('')}${bicim}`, degerler };
+}
+const SON_SURUM = 'JOIN LATERAL (SELECT * FROM ortak_dosyalar_surum s WHERE s.dosya_id = d.id ORDER BY s.sira DESC LIMIT 1) s ON true';
+
+export function fihristSayimi(db: Db, f: FihristSuzgeci): Promise<{ klasorId: number; dosya: number; son: string }[]> {
+  const { kosul, degerler } = fihristKosulu(f);
+  return db.sorgu(
+    `SELECT d.klasor_id AS "klasorId", count(*)::int AS dosya, ${zamanMetni('max(s.zaman)')} AS son
+       FROM ortak_dosyalar_dosya d ${SON_SURUM} WHERE ${kosul} GROUP BY d.klasor_id`,
+    degerler,
+  );
+}
+
+export interface FihristDosyaSatiri { id: number; klasorId: number; ad: string; surumSirasi: number; boyut: number; yukleyenId: number; zaman: string }
+const FIHRIST_SECIMI = `d.id, d.klasor_id AS "klasorId", d.ad, s.sira AS "surumSirasi", s.boyut::int8::float8 AS boyut, s.yukleyen_kisi_id AS "yukleyenId",
+         ${zamanMetni('s.zaman')} AS zaman`;
+
+// Açılan klasörlerin dosyaları. Toplam sınır klasörlere sırayla dağıtılır (önce her klasörün ilk dosyaları): satırı olan klasör cevapta boş
+// kalmaz ve `toplam` hep okunur.
+export function fihristDosyalari(
+  db: Db, f: FihristSuzgeci, klasorIdleri: readonly number[], sinir: { klasor: number; toplam: number },
+): Promise<(FihristDosyaSatiri & { toplam: number })[]> {
+  const { kosul, degerler } = fihristKosulu(f);
+  const n = degerler.length;
+  return db.sorgu(
+    `WITH uyan AS (
+       SELECT d.*, count(*) OVER (PARTITION BY d.klasor_id)::int AS toplam,
+              row_number() OVER (PARTITION BY d.klasor_id ORDER BY d.ad COLLATE public.tr, d.id) AS ic_sira
+         FROM ortak_dosyalar_dosya d WHERE ${kosul} AND d.klasor_id = ANY($${n + 1}::int[])
+     ), d AS (
+       SELECT * FROM uyan WHERE ic_sira <= $${n + 2} ORDER BY ic_sira, klasor_id LIMIT $${n + 3}
+     )
+     SELECT ${FIHRIST_SECIMI}, d.toplam FROM d ${SON_SURUM} ORDER BY d.klasor_id, d.ic_sira`,
+    [...degerler, [...klasorIdleri], sinir.klasor, sinir.toplam],
+  );
+}
+
+export async function fihristToplami(db: Db, f: FihristSuzgeci): Promise<number> {
+  const { kosul, degerler } = fihristKosulu(f);
+  return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM ortak_dosyalar_dosya d WHERE ${kosul}`, degerler))?.n ?? 0;
+}
+
+const FIHRIST_SIRA_SUTUNU: Readonly<Record<FihristSirasi, string>> = { ad: 'd.ad COLLATE public.tr', boyut: 's.boyut', tarih: 's.zaman' };
+// İkinci anahtar kimliktir: aynı ad, boyut ya da zamanda sayfa geçişinde dosya atlanmaz.
+export function fihristListesi(
+  db: Db, f: FihristSuzgeci, sira: { alan: FihristSirasi; azalan: boolean }, dilim: { atla: number; al: number },
+): Promise<FihristDosyaSatiri[]> {
+  const { kosul, degerler } = fihristKosulu(f);
+  const yon = sira.azalan ? 'DESC' : 'ASC';
+  return db.sorgu(
+    `SELECT ${FIHRIST_SECIMI} FROM ortak_dosyalar_dosya d ${SON_SURUM} WHERE ${kosul}
+      ORDER BY ${FIHRIST_SIRA_SUTUNU[sira.alan]} ${yon}, d.id ${yon} OFFSET $${degerler.length + 1} LIMIT $${degerler.length + 2}`,
+    [...degerler, dilim.atla, dilim.al],
   );
 }
 

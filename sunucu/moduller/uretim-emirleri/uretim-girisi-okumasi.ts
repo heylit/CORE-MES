@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimaGiren, emirdenGiren, emrinFasonYolu, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
+import { acikFasonSaglami, adimaGiren, emirdenGiren, emrinFasonYolu, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
+import { katilacakKollar } from './katilacak-kollar.ts';
 import { adimOnculleri, adimTuketimi, fasonMu, grupla, kontrolAdimiMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
-import { donusKilitleri, toplamKilidi } from './toplam-kurallar.ts';
+import { beklemedenBiter, donusKilitleri, katilacakBilgisi, toplamKilidi } from './toplam-kurallar.ts';
 import { adimSayimKayitlari, smartesBagliAdimIdleri, type AdimSayimKaydi } from './sorgular/uretim-girisi/sorgular.ts';
 
 // 4770: üretim girişi tablosunun emir ve adım okuması. Açık emirler ile bitmiş, kapanışı onaylanmamış emirler; üst kayıt gelmez (partileri
@@ -21,6 +22,9 @@ export interface GirisAdimi {
   giden: number | null; saglam: number | null; hurda: number | null; ayrilan: number | null;
   // Toplamı tablodan yazılamayan adımda neden.
   kilit: string | null;
+  // Bu operasyonda katılacak açık kollar: adetleri ve ne bekledikleri; yoksa null.
+  // planlama: aralarında planlamanın ayırdığı kol var; o katılmadan operasyon bitirilemez.
+  katilacak: { adet: number; metin: string; planlama: boolean } | null;
 }
 export interface GirisEmri {
   id: number; emirNo: string; parcaNo: string; parcaAd: string; adet: number; smartes: boolean; kapanista: boolean; adimlar: GirisAdimi[];
@@ -56,16 +60,17 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
     if (fasonMu(i)) return hareketler.has(i.id) ? fasonOzeti(hareketler.get(i.id)!).donenSaglam : null;
     return i.durum === 'tamam' ? i.saglamAdet : sayaclar.get(i.id)?.saglam ?? null;
   };
-  const ardilaGiren = (i: Adim): number => (i.durum === 'tamam' ? i.saglamAdet : saglami(i)) ?? 0;
+  const katilacaklar = await katilacakKollar(db, emirler.map((e) => e.id), okuma.altPartiler);
   const sonuc: GirisEmri[] = [];
   for (const e of emirler) {
     const kendi = emrin.get(e.id) ?? [];
-    const birlesen = new Set((await okuma.altPartiler(e.id)).map((p) => p.birlesmeOpNo));
+    const ardilaGiren = (i: Adim): number => (i.durum === 'tamam' ? i.saglamAdet : fasonMu(i) ? acikFasonSaglami(e.kontrolModeli, kendi, i, hareketler.get(i.id) ?? []) : saglami(i)) ?? 0;
     const adimlar: GirisAdimi[] = [];
     for (const i of kendi) {
       if (i.durum === 'iptal') continue;
       const bag = adimBagi(kendi, i);
       const x = sayaclar.get(i.id);
+      const kollar = i.durum === 'tamam' ? [] : katilacaklar.get(e.id)?.get(i.opNo) ?? [];
       const f = fasonMu(i) && hareketler.has(i.id) ? fasonOzeti(hareketler.get(i.id)!) : null;
       adimlar.push({
         isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, istasyonId: i.istasyonId, makineId: i.makineId, fason: fasonMu(i), fasonFirmaId: i.fasonFirmaId,
@@ -74,9 +79,10 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
         giden: f?.gonderilen ?? null, saglam: saglami(i),
         hurda: fasonMu(i) ? f?.donenHurda ?? null : x?.hurda ?? null,
         kilit: toplamKilidi({
-          fason: fasonMu(i), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(i.opNo),
+          fason: fasonMu(i), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null,
           bitmis: i.durum === 'tamam', firmasiz: i.fasonFirmasiz,
         }),
+        katilacak: kollar.length === 0 ? null : { adet: kollar.reduce((n, k) => n + k.adet, 0), metin: katilacakBilgisi(kollar, e.emirNo), planlama: !beklemedenBiter(kollar) },
         ayrilan: fasonMu(i) || x === undefined ? null : adimTuketimi(x) - x.saglam - x.hurda + x.red,
       });
     }

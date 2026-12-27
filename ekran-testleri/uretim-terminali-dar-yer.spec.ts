@@ -81,26 +81,24 @@ for (const buyuk of [false, true]) test(`durdurunca "Geri al" kesilmeden okunur$
   expect(await geri.locator(':is(b, small, small > span):visible').evaluateAll((l) => l.flatMap((e) => [e.scrollWidth - e.clientWidth, getComputedStyle(e).display === 'inline' ? 0 : e.scrollHeight - e.clientHeight]).filter((x) => x > 1))).toEqual([]);
 });
 
-test('uzun kart kaydırılınca düğmenin yazısı görünen parçada kalır', async ({ page, ac }, bilgi) => {
-  test.skip(bilgi.project.name !== 'g768', 'düğme kartın yanında durur; 360 genişlikte altına iner');
+// Kart kısadır: dik tablette altı iş kaydırmadan bütünüyle görünür, Başlat yazısı düğmesinin içinde kalır.
+test('Sıradaki listesinde en az altı kart bütünüyle görünür', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g768', 'ölçü dik tabletin');
   await sahteTerminal(page, {}, { digerleri: ISLER });
   await ac('/uretim-terminali');
   await page.locator('.tc-ie-bant').waitFor();
   await page.getByRole('button', { name: /^Sıradaki/ }).first().click();
   const tus = page.getByRole('button', { name: 'UE-ORN-IKI · başlat' });
   await expect(tus).toBeVisible();
-  // Kart, yarıdan çoğu kesilene kadar kaydırılır.
-  const fark = await tus.evaluate((e) => {
+  const olcu = await tus.evaluate((e) => {
     let k = e.parentElement!;
     while (!(/auto|scroll/.test(getComputedStyle(k).overflowY) && k.scrollHeight > k.clientHeight)) k = k.parentElement!;
-    const kutu = k.getBoundingClientRect(), b = e.getBoundingClientRect();
-    k.scrollTop += b.top - kutu.top + b.height * 0.6;
-    const y = e.querySelector('span')!.getBoundingClientRect(), s = e.getBoundingClientRect();
-    return { kesik: kutu.top - s.top, ust: y.top - kutu.top, alt: s.bottom - y.bottom };
+    const kutu = k.getBoundingClientRect();
+    const butun = [...k.querySelectorAll('.tc-sk')].map((x) => x.getBoundingClientRect()).filter((r) => r.top >= kutu.top && r.bottom <= kutu.bottom).length;
+    return { butun, tasma: [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight] };
   });
-  expect(fark.kesik).toBeGreaterThan(80);
-  expect(fark.ust).toBeGreaterThanOrEqual(0);
-  expect(fark.alt).toBeGreaterThanOrEqual(0);
+  expect(olcu.butun).toBeGreaterThanOrEqual(6);
+  expect(olcu.tasma).toEqual([0, 0]);
 });
 
 // Büyük yazıda saat kutusunun boyu değişmez: vardiya satırı altında yarım görünmez.

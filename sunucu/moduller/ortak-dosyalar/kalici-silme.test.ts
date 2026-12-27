@@ -84,7 +84,7 @@ describe('kalıcı silme, dört göz, müşteri ve proje (kart 3443; gerçek Pos
   async function rolAc(kod: string): Promise<void> {
     const r = await vt().tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [kod]);
     assert.ok(r);
-    await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.ortak-dosyalar')", [r.id]);
+    await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.ortak-dosyalar'), ($1, 'projeler.oku')", [r.id]);
     rolId.set(kod, r.id);
   }
   async function girisYap(rolKodu: string): Promise<Oturum> {

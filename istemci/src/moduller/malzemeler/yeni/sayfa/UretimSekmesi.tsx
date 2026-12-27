@@ -4,12 +4,13 @@ import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { ParcaSopCevabi } from '#paylasilan/sozlesme/proses-sop.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
-import type { ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, AdimliEmirOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DurumKutusu, GitBaglantisi, IsaretKutusu, Kart, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ilerlemeyeGirer, ustKayitAdetMetni, ustKayitAgaci } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
+import { useEmirOkumasi, useRotaOkumasi } from './okumalar.ts';
 
 type Revizyon = UrunRevizyonlariCevabi['revizyonlar'][number];
 type RotaSatiri = UrunRevizyonlariCevabi['rotalar'][number] & { yururlukte: Revizyon | null; acik: Revizyon | null };
@@ -62,22 +63,20 @@ const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
 ];
 
 // Sekmeyi Reçete ve Rota'yı, üretim emirlerini ya da parça SOP'sini okuyan görür (o modüllerin okuma işlemleri; ekran gizler, uçlar kendi listesiyle denetler).
-export function useRotaOkur(): boolean {
-  return useYetki().herhangi(...ROTA_OKUMA, ...ADIMLI_OKUMA_ISLEMLERI, 'proses.oku');
+export function useUretimOkuma(): { rota: boolean; emir: boolean; sop: boolean } {
+  const y = useYetki();
+  return { rota: y.herhangi(...ROTA_OKUMA), emir: y.herhangi(...ADIMLI_OKUMA_ISLEMLERI), sop: y.herhangi('proses.oku') };
 }
 
 // Malzeme sayfasının Üretim sekmesi (3839, 3855): ürünün rotaları (Ürün ve rotalar ekranıyla aynı uç) ve üretim emirleri (emir listesinin
 // ucu, kart no süzgeciyle). Modül kat kuralı gereği ekran burada, veri kendi modülünün ucundan; düzenleme kendi ekranlarında.
 export function UretimSekmesi({ urunId }: { urunId: number }) {
-  const y = useYetki();
-  const rotaOkur = y.herhangi(...ROTA_OKUMA);
-  const emirOkur = y.herhangi(...ADIMLI_OKUMA_ISLEMLERI);
-  const sopOkur = y.herhangi('proses.oku');
+  const okur = useUretimOkuma();
   return (
     <>
-      {sopOkur && <Sop urunId={urunId} />}
-      {rotaOkur && <Rotalar urunId={urunId} />}
-      {emirOkur && <Emirler urunId={urunId} />}
+      {okur.sop && <Sop urunId={urunId} />}
+      {okur.rota && <Rotalar urunId={urunId} />}
+      {okur.emir && <Emirler urunId={urunId} />}
     </>
   );
 }
@@ -105,7 +104,7 @@ function Sop({ urunId }: { urunId: number }) {
 }
 
 function Rotalar({ urunId }: { urunId: number }) {
-  const s = useQuery({ queryKey: ['malzemeler', 'sayfa', 'rota', urunId], queryFn: () => api.get<UrunRevizyonlariCevabi>(`/rota/urunler/${String(urunId)}`) });
+  const s = useRotaOkumasi(urunId);
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (s.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Rotalar alınamadı')} yenile={() => { void s.refetch(); }} />;
   const satirlar: RotaSatiri[] = s.data.rotalar.map((r) => {
@@ -126,10 +125,7 @@ function Rotalar({ urunId }: { urunId: number }) {
 // Açık emirler önce; biten ve iptal emirler "Bitenler de" ile aynı uçtan (kapsam=hepsi) gelir.
 function Emirler({ urunId }: { urunId: number }) {
   const [hepsi, hepsiYaz] = useState(false);
-  const s = useQuery({
-    queryKey: ['malzemeler', 'sayfa', 'emirler', urunId, hepsi],
-    queryFn: () => api.get<AdimliListeCevabi>(`/adimli-emirler?malzemeNo=${String(urunId)}${hepsi ? '&kapsam=hepsi' : ''}`),
-  });
+  const s = useEmirOkumasi(urunId, { hepsi });
   return (
     <Kart baslik="Üretim emirleri" simge="list" sag={<GitBaglantisi to="/uretim-emirleri">Üretim emirlerinde aç</GitBaglantisi>}>
       <IsaretKutusu etiket="Bitenler de" checked={hepsi} onChange={(e) => { hepsiYaz(e.target.checked); }} />

@@ -14,7 +14,6 @@ export const ORTAK_DOSYALAR: RolParcasi = {
   markalama_gorevlisi: ['sayfa.ortak-dosyalar'],
   mudur: ['sayfa.ortak-dosyalar'],
   muhasebe_finans: ['sayfa.ortak-dosyalar'],
-  operator: ['sayfa.ortak-dosyalar'],
   planlama_muduru: ['sayfa.ortak-dosyalar'],
   planlama_proje: ['sayfa.ortak-dosyalar'],
   proses_muhendisi: ['sayfa.ortak-dosyalar'],

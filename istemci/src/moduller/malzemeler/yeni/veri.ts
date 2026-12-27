@@ -99,7 +99,7 @@ export async function butunKartlar(kisiId: number): Promise<KatalogKarti[]> {
     an ??= c.an;
     for (const x of c.satirlar) {
       if (x.kayit === null) kartlar.delete(x.kimlik);
-      else kartlar.set(x.kimlik, { kimlik: x.kimlik, no: x.no, surum: x.surum, kayit: kayitTamamla(x.kayit as Nesne), ...(x.iz ? { iz: x.iz } : {}) });
+      else kartlar.set(x.kimlik, { kimlik: x.kimlik, no: x.no, surum: x.surum, kayit: kayitTamamla(x.kayit as Nesne), ...(x.iz ? { iz: x.iz } : {}), ...(x.onaylar?.length ? { onaylar: x.onaylar } : {}) });
     }
     if (c.satirlar.length < c.sayfaBoyu || (c.toplam !== null && c.sayfa * c.sayfaBoyu >= c.toplam)) break;
   }

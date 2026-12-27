@@ -170,6 +170,7 @@ MKK-1..MKK-15'in testleri `katalog-onay-baglama.test.ts`, `katalog-kartlari.test
 ## MKK-19 (5047) açan ve son düzenleyen, `katalog-kartlari.test.ts`, istemci `katalog.test.tsx`, `tur-sekmeleri.test.tsx`
 - `MKK-19 (5047): ...`: kart listesi açanı ve son düzenleyeni adı ve zamanıyla verir; düzenlenmemiş kartta düzenleyen null, iptal kartta iz yok.
 - Sütun her tür sekmesinde bilgi sütunlarının arkasındadır, varsayılan görünür, gizlenebilir, son dokunulan ana göre sıralanır.
+- Onaylayan yalnız aktif ve pasif kartta vardır; etkin kartın onaylanan değişikliği son onaydır; onaya gönderilmeden etkinleşen kartta yok: `MKK-19 (5047) onaylayan: ...`, `kurallar.test.ts` "Onaylayan: durum sütunuyla çelişmez ...".
 
 ## MKK-20 (5361) koda ve ada göre kart bulma, `belge-merkezi/liste/liste.test.ts`
 - `CZ-44 (T1) ...`: `kodVeAdlaKartlar` stok kodunda, adında ya da "kod ad" metninde geçen bütün kartları verir; iptal ve deneme kartı dahil, sınır yok, kart numarası aranmaz. Seçici değildir, yalnız bağlı kaydı bulmak içindir.

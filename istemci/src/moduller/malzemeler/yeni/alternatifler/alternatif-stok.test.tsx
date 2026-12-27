@@ -77,7 +77,7 @@ describe('Alternatiflerde stok miktarı (3582)', () => {
     ac();
     expect(await screen.findByText('1.240 kg')).toBeTruthy();
     expect(stokIstekleri(istekler).map((i) => i.yol)).toEqual(['/stok/malzeme-miktarlari?idler=3,4,6,7,9']);
-    expect(screen.getByRole('columnheader', { name: 'Stok' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Depoda' })).toBeTruthy();
     expect(within(satir('ORN-HM-4')).getByText('stok yok')).toBeTruthy();
     expect(within(satir('ORN-HM-0160')).getByText('stok takibinde değil')).toBeTruthy();
     expect(within(satir('ORN-HM-9')).getByText('96 kg')).toBeTruthy();
@@ -86,7 +86,7 @@ describe('Alternatiflerde stok miktarı (3582)', () => {
     const set = satir('ORN Kalın çubuk');
     expect(within(set).getByText('· 1 kartta stok var')).toBeTruthy();
     expect(within(set).getByText('· 2 karttan')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toMatch(/^Stok okundu: \d\d:\d\d · Depodaki serbest ve şartlı miktar; açık emre ayrılan \(rezerve\) düşülmez\./);
+    expect(screen.getByRole('status').textContent).toMatch(/^Stok okundu: \d\d:\d\d · Depodan verilebilir miktar \(serbest ve şartlı\); istasyondaki sayılmaz, açık işe ayrılan düşülmez\./);
     fireEvent.click(within(set).getByRole('button', { name: '2 kart uyuyor' }));
     expect(within(set).getByText('312,5 kg')).toBeTruthy();
     expect(within(set).getByText('+ 80 kg ORN OP 10 durumunda')).toBeTruthy();
@@ -98,7 +98,7 @@ describe('Alternatiflerde stok miktarı (3582)', () => {
     expect(await screen.findByText('ORN Kalın çubuk')).toBeTruthy();
     await waitFor(() => expect(istekler.some((i) => i.yol === '/oturum')).toBe(true));
     expect(stokIstekleri(istekler)).toEqual([]);
-    expect(screen.queryByRole('columnheader', { name: 'Stok' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Depoda' })).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
   });
 

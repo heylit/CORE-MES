@@ -65,6 +65,7 @@ export async function sahteTerminal(page: Page, ek: object = {}, hal: SahteHal =
         case 'teslim-kutusu/sepet': return r.fulfill({ json: { istasyon: YERI, emirler: [], satirlar: cikan } });
         case 'teslim-kutusu/sepet/gelecek': return r.fulfill({ json: { satirlar: bekleyen } });
         case 'teslim-kutusu/istasyon-sepetleri': return r.fulfill({ json: { istasyon: YERI, gelen: { bekleyen, yolda: gelenler }, cikan, edilen: [] } });
+        case 'teslim-kutusu/istasyon-etiketleri': return r.fulfill({ json: { etiketler: [], hataliParcalar: [] } });
         default: return r.fallback();
       }
     }

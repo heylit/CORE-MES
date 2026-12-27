@@ -16,9 +16,10 @@ export const FAALIYET_SIRASI = Object.keys(FAALIYET_ADLARI) as FaaliyetTuru[];
 // Ağaçtan kalkmış kayıtlı kod adsız gelir; kodla ve "listede yok" diye gösterilir.
 export const kategoriAdi = (k: { kod: string; ad: string | null }): string => k.ad ?? k.kod;
 
-export const useSiniflandirmaSecenekleri = () => useQuery({
+export const useSiniflandirmaSecenekleri = (etkin = true) => useQuery({
   queryKey: anahtarlar.siniflandirmaSecenekleri(),
   queryFn: () => api.get<SiniflandirmaSecenekleriCevabi>('/musteri-tedarikci/siniflandirma-secenekleri'),
+  enabled: etkin,
   staleTime: 5 * 60_000,
 });
 

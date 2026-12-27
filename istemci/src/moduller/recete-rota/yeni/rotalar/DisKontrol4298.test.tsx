@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, ornekDurum, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import {
@@ -6,7 +6,6 @@ import {
 } from './kurallar.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* depo kapalı */ } });
 
 // 4298: fason arkasındaki kontrol rotada GKK ya da kaynağında muayene tipinde dış kontrol adımıdır; fason adımında kontrol seçimi yoktur.
@@ -59,9 +58,8 @@ const panelAc = async (adimlar: Parameters<typeof adimOrnegi>[0][], ad = 'OP 10 
   });
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click(await within(bolge).findByRole('button', { name: ad }));
-  fireEvent.click(within(bolge).getByRole('button', { name: `Düzenleme panelini aç: ${ad}` }));
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };
 
@@ -98,6 +96,7 @@ describe('4360 düzenleme paneli: fason türü', () => {
     expect(within(panel).queryByRole('button', { name: /Dış kontrol/ })).toBeNull();
     fireEvent.click(within(panel).getByRole('button', { name: /Fason \(dış\)/ }));
     await waitFor(() => expect((within(panel).getByLabelText('Fason türü') as HTMLSelectElement).value).toBe('muayene'));
+    expect(document.querySelector('[data-hk="o20"]')?.textContent).toContain('Dış muayene');
   });
 
   it('var olan dış kontrol adımı "Dış kontrol (eski)" olarak görünür, iç üretime çevrilince düğme kalkar', async () => {

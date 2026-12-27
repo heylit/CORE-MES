@@ -1,10 +1,9 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+import { tabloAc } from './test-tablo.ts';
 import { ESKI_SURUM_EKI } from './useRotaDuzeni.ts';
-// 3248: açılış yatay hattır; bu dosya dikey akış şemasını ("Akış şeması") sınar.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -23,9 +22,6 @@ const menuSec = (bolge: HTMLElement, ad: string) => {
   fireEvent.click(screen.getByRole('menuitem', { name: ad }));
 };
 
-// Görünüm tercihi tarayıcı deposunda kalır; tabloya geçen test şemaya döner ki sonraki test dosyaları şemayla açılsın.
-const tabloyuKapat = (bolge: HTMLElement) => { fireEvent.click(within(bolge).getByRole('button', { name: /Akış şeması/ })); };
-
 describe('R1 Ürün ve rotalar: izinli', () => {
   it('başka modülden gelen ?urun= bağlantısı o ürünün rotasını açar; bilinmeyen ürün yok sayılır (3846 b)', async () => {
     const d = rotaDurumu();
@@ -35,13 +31,13 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     sunucuKur(YONETICI, { durum: () => json(200, durum) });
     rrAc('/recete-rota/schema?urun=13');
     const bolge = await bolumAc();
-    expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('ORN-0013');
+    expect(within(bolge).getByRole('button', { name: 'Gösterilen ürün' }).textContent).toContain('ORN-0013');
     expect(await within(bolge).findByRole('button', { name: 'OP 20 Tornalama' })).toBeTruthy();
     cleanup();
     sunucuKur(YONETICI, { durum: () => json(200, durum) });
     rrAc('/recete-rota/schema?urun=999');
     const bolge2 = await bolumAc();
-    expect(within(bolge2).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('MM-0001');
+    expect(within(bolge2).getByRole('button', { name: 'Gösterilen ürün' }).textContent).toContain('MM-0001');
   });
 
   // 4287 a: emir Reçete ve Rota'da açılmaz; düğme Üretim Emirleri'nin yeni emir penceresini ürünle açar.
@@ -59,27 +55,26 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     sunucuKur(YONETICI, { durum: () => json(200, { ...d, items: [...d.items!, rotasiz] }) });
     rrAc('/recete-rota/schema?urun=14');
     const bolge = await bolumAc();
-    expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('ORN-0014');
+    expect(within(bolge).getByRole('button', { name: 'Gösterilen ürün' }).textContent).toContain('ORN-0014');
   });
 
-  it('tam ekran düğmesi şemada ve tabloda durur; "Tam ekrandan çık" ve Esc tam ekrandan çıkarır (B-2482-R3)', async () => {
+  it('tam ekran hatta ve tabloda açılır; "Tam ekrandan çık" ve Esc tam ekrandan çıkarır (B-2482-R3)', async () => {
     sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu()) });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     const kok = () => bolge.querySelector('[data-parca="R1"]')!;
     menuSec(bolge, 'Tam ekranda aç (F)');
     expect(kok().classList.contains('tc-rr1-tam')).toBe(true);
-    fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
+    await tabloAc(bolge);
     fireEvent.click(within(bolge).getByRole('button', { name: 'Tam ekrandan çık' }));
     expect(kok().classList.contains('tc-rr1-tam')).toBe(false);
     menuSec(bolge, 'Tam ekranda aç (F)');
     expect(kok().classList.contains('tc-rr1-tam')).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(false);
-    tabloyuKapat(bolge);
   });
 
-  it('F tam ekranı şemada ve tabloda açıp kapatır; alana yazarken F tam ekranı değiştirmez (B-2482-2)', async () => {
+  it('F tam ekranı hatta ve tabloda açıp kapatır; alana yazarken F tam ekranı değiştirmez (B-2482-2)', async () => {
     sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu()) });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
@@ -88,36 +83,17 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     expect(kok().classList.contains('tc-rr1-tam')).toBe(true);
     fireEvent.keyDown(within(bolge).getByRole('button', { name: 'OP 10 Tornalama' }), { key: 'F' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(false);
-    fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
-    const alan = await within(bolge).findByLabelText(/HM-0012 miktarı/);
-    fireEvent.keyDown(alan, { key: 'f' });
+    const adet = within(bolge).getByLabelText('Sipariş miktarı');
+    fireEvent.keyDown(adet, { key: 'f' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(false);
-    fireEvent.keyDown(alan.closest('tr')!, { key: 'f' });
+    await tabloAc(bolge);
+    fireEvent.keyDown(within(bolge).getByRole('button', { name: 'Seçili adımın ayrıntısı' }), { key: 'f' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(true);
     fireEvent.keyDown(kok(), { key: 'f' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(false);
-    tabloyuKapat(bolge);
   });
 
-  it('akış tablosunda adım satırının boş yerine tıklayınca düzenleme paneli açılır; satırdaki alan ve düğme adımı seçmez (B-2482-1)', async () => {
-    sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu()) });
-    rrAc('/recete-rota/schema');
-    const bolge = await bolumAc();
-    fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
-    const alan = await within(bolge).findByLabelText(/HM-0012 miktarı/);
-    const satir = alan.closest('tr')!;
-    const secili = () => satir.hasAttribute('data-secili');
-    fireEvent.click(alan);
-    fireEvent.click(within(bolge).getByLabelText('OP 10 İstasyon'));
-    expect(secili()).toBe(false);
-    fireEvent.click(satir.querySelector('.tc-rr1-at-sure')!);
-    expect(secili()).toBe(true);
-    const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
-    expect(panel.textContent).toContain('Nerede yapılır');
-    tabloyuKapat(bolge);
-  });
-
-  it('akış tablosunda giren miktarı boşaltılınca "zorunlu" iletisi çıkar, 0 gönderilmez; geçerli miktar kaydedilir (B-2484-6)', async () => {
+  it('ayrıntıda giren miktarı boşaltılınca "zorunlu" iletisi çıkar, 0 gönderilmez; geçerli miktar kaydedilir (B-2484-6)', async () => {
     let durum = rotaDurumu();
     let kaydet: unknown = null;
     const istekler = sunucuKur(YONETICI, {
@@ -132,7 +108,8 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
+    fireEvent.click(within(bolge).getByRole('button', { name: 'OP 10 Tornalama' }));
+    fireEvent.click(await within(bolge).findByRole('tab', { name: /^Malzeme/ }));
     const alan = await within(bolge).findByLabelText(/HM-0012 miktarı/);
     fireEvent.change(alan, { target: { value: '' } });
     fireEvent.blur(alan);
@@ -147,7 +124,6 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     fireEvent.blur(alan);
     await waitFor(() => { expect(kaydet).not.toBeNull(); }, BEKLE);
     expect(JSON.stringify(kaydet)).toContain('"bilesenler":[{"malzemeId":12,"miktar":3,');
-    tabloyuKapat(bolge);
   });
 
   it('açılışta yazma yok; adımın hazırlık süresi değişince taslak açılır ve rota modülüne kaydedilir', async () => {
@@ -195,13 +171,11 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' });
-    const etiketler = [...bolge.querySelectorAll('.tc-rr1-daletiket')].map((e) => e.textContent?.trim());
-    // 2558 b/3: kol sütunundaki adımda dal etiketi tekrar edilmez; dal ve çarpanı kol başlığındadır. Birleşme adımı etiketini taşır.
-    expect(etiketler).toEqual(['birleşir: A, B']);
-    expect(within(bolge).getByRole('group', { name: 'Dal A kolu' }).textContent).toContain('1 mamul için 2 adet');
+    expect(within(bolge).getByText('Dal A, OP 30 ile birleşir · ×2')).toBeTruthy();
+    expect(within(bolge).getByText('Dal B, OP 30 ile birleşir')).toBeTruthy();
     // Bir mamul için giren 2 kg; çarpan girenin miktarını büyütmez.
-    const giren = within(bolge).getAllByText('HM-0012')[0]?.closest('.tc-rr1-cip');
-    expect(giren?.querySelector('.tc-rr1-cq')?.textContent).toMatch(/^2/);
+    fireEvent.click(within(bolge).getByRole('button', { name: 'OP 10 Tornalama' }));
+    expect(within(bolge).getByLabelText<HTMLInputElement>('HM-0012 miktarı').value).toBe('2');
   }, 30000);
 
   it('açık taslak onaya gönderilir; giren eksik rota onaya gitmez', async () => {
@@ -459,7 +433,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     rrAc('/recete-rota/schema');
     let bolge = await bolumAc();
     await revizyonPaneli(bolge);
-    expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
+    expect(within(bolge).queryByRole('combobox', { name: 'Operasyon ekle' })).toBeNull();
     expect(menu(bolge)).not.toContain('Birçok ürünü Excel ile güncelle');
     expect(rotaMenusu(bolge)).not.toContain('Rotayı başka ürüne kopyala');
     expect(rotaMenusu(bolge)).not.toContain("Rev A'dan yeni taslak aç");
@@ -469,7 +443,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     rrAc('/recete-rota/schema');
     bolge = await bolumAc();
     await revizyonPaneli(bolge);
-    expect(within(bolge).getByRole('button', { name: 'Adım ekle' })).toBeTruthy();
+    expect(within(bolge).getByRole('combobox', { name: 'Operasyon ekle' })).toBeTruthy();
     const adlar = menu(bolge);
     expect(adlar).toContain('Birçok ürünü Excel ile güncelle');
     expect(adlar).not.toContain('Yeni ürün rotası');
@@ -481,7 +455,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     bolge = await bolumAc();
     await revizyonPaneli(bolge);
     expect(rotaMenusu(bolge)).toContain("Rev A'dan yeni taslak aç");
-    expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
+    expect(within(bolge).queryByRole('combobox', { name: 'Operasyon ekle' })).toBeNull();
     expect(rotaMenusu(bolge)).not.toContain('Rotayı başka ürüne kopyala');
     expect(menu(bolge)).not.toContain('Yeni ürün rotası');
     cleanup();
@@ -490,7 +464,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     rrAc('/recete-rota/schema');
     bolge = await bolumAc();
     await revizyonPaneli(bolge);
-    expect(within(bolge).getByRole('button', { name: 'Adım ekle' })).toBeTruthy();
+    expect(within(bolge).getByRole('combobox', { name: 'Operasyon ekle' })).toBeTruthy();
     expect(rotaMenusu(bolge)).toContain('Rotayı başka ürüne kopyala');
     expect(menu(bolge)).toEqual(expect.arrayContaining(['Yeni ürün rotası', 'Birçok ürünü Excel ile güncelle']));
   }, 30000);

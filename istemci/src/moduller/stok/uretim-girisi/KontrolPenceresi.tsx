@@ -1,32 +1,34 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { TOPLAM_TURLERI } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKaydetCevabi, UretimGirisiKaydetGirdisi, UretimGirisiKontrolCevabi, UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Bant, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../../ortak/arayuz/durum.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut } from '../../../ortak/veri/korumali-komut.ts';
+import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { KonumSecici, type KonumSecimi } from '../KonumSecici.tsx';
-import { hucreAdi } from './hucre.ts';
-import { degisiklikler, farki, taslakGovdesi, type Degisiklik, type Taslak, type TaslakAdimi } from './taslak.ts';
+import { bitirebilir, hucreAdi } from './hucre.ts';
+import { bitirilecekler, degisiklikler, farki, taslakGovdesi, type Degisiklik, type Taslak, type TaslakAdimi } from './taslak.ts';
 
 const DIGER = 'Diğer';
 const NEDENLER = ['Terminalde girilmedi', 'Yanlış adet girildi', 'İki kez girildi', 'Sayım yapıldı', DIGER].map((x) => ({ deger: x, baslik: x }));
 const EN_COK_NEDEN = 500;
 const secenek = (l: readonly { id: number; ad: string }[] | undefined) => (l ?? []).map((x) => ({ deger: String(x.id), baslik: x.ad }));
 const TELAFI_SECENEKLERI = [{ id: 1, kip: 'gelecek', ad: 'SmartES’e sonra girilecek' }, { id: 2, kip: 'kalici', ad: 'SmartES’e girilmeyecek' }] as const;
+const BEKLEMEDEN_SONUCU = 'Bitirirseniz sonradan kabul edilen parça bu operasyonu kendi kolunda yapar, ana emre sonraki operasyonda katılır.';
 const kimlik = (m: string): number | null => (m === '' ? null : Number(m));
 const ondalik = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
 
 // Sunucu, kaydı bütünüyle deneyip geri alır; burada yazan her sayı o denemeden okunur, hiçbiri ekranda hesaplanmaz. Üreten ve hurda nedeni
 // denemeyi değiştirebildiği için onlar seçilmeden denenmez; neden metni değiştirmez, her harfte yeniden denenmez.
 export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
-  taslak: Taslak; kapat: () => void; cikar: (d: Degisiklik) => void; tazele: (emirler: readonly UretimGirisiEmri[]) => void; kaydedildi: () => void;
+  taslak: Taslak; kapat: () => void; cikar: (isEmriId: number, tur: Degisiklik['tur'] | 'bitir') => void; tazele: (emirler: readonly UretimGirisiEmri[]) => void; kaydedildi: () => void;
 }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -38,7 +40,11 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const [hurdaNedeni, hurdaNedeniYaz] = useState('');
   const [denendi, denendiYaz] = useState(false);
   const [secilen, secilenYaz] = useState<Readonly<Record<number, Secilen>>>({});
+  // "Beklemeden bitir" işaretli operasyonlar; kutu her açılışta boştur. Deneme reddedilse de işaret kaldırılabilsin diye satırıyla durur.
+  const [beklemeden, beklemedenYaz] = useState<Readonly<Record<number, Bekleyen>>>({});
+  const yetki = useYetki();
   const l = degisiklikler(taslak);
+  const bitecek = bitirilecekler(taslak);
   // Üreten ve hurda nedeni yalnız sayılan operasyonundur; fason gidişinin ve dönüşünün günü seçilir.
   const gunlu = l.some((d) => farki(d.toplam) > 0);
   const artis = l.some((d) => !d.adim.fason && farki(d.toplam) > 0);
@@ -53,16 +59,19 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
 
   const secenekler = useQuery({ queryKey: anahtarlar.liste('uretim-girisi-secenekleri', {}), queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler') });
   const govde: UretimGirisiKontrolGirdisi = {
-    operasyonlar: taslakGovdesi(taslak).map((o) => ({ ...o, ...secimGovdesi(secilen[o.isEmriId]) })), operatorId: artis ? kimlik(ureten) : null, tarih: !gunlu || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
+    operasyonlar: taslakGovdesi(taslak, new Set(Object.keys(beklemeden).map(Number))).map((o) => ({ ...o, ...secimGovdesi(secilen[o.isEmriId]) })), operatorId: artis ? kimlik(ureten) : null, tarih: !gunlu || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
   };
   const denenir = !eksik.ureten && !eksik.hurda && !eksik.tarih;
   // Anahtarı stoktan ayrıdır: kayıttan sonra stok yenilenirken deneme bir daha koşmasın.
   const kontrol = useQuery({
-    queryKey: ['uretim-girisi-kontrolu', govde], enabled: denenir, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryKey: ['uretim-girisi-kontrolu', govde], enabled: denenir, placeholderData: keepPreviousData, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     // Her deneme kendi kimliğiyle gider: aynı kimlik, araya giren kayıttan önceki sonucu geri verirdi.
     queryFn: () => api.post<UretimGirisiKontrolCevabi>('/stok/uretim-girisi-tablosu/kontrol', { ...govde, neden: nedenli ? 'Kontrol' : null } satisfies UretimGirisiKontrolGirdisi, { arkaPlan: true, kayitDegil: true, istekKimligi: yeniIstekKimligi() }),
   });
-  const k = denenir ? kontrol.data : undefined;
+  const k = denenir && !kontrol.isPlaceholderData ? kontrol.data : undefined;
+  // Yeni deneme sürerken önceki cevabın kutusu yerinde kalır; işaretleyen kişinin altından kaymaz.
+  const bekleyenler = [...new Map([...Object.values(beklemeden), ...(denenir ? kontrol.data?.bekleyen ?? [] : [])].map((b) => [b.isEmriId, b])).values()]
+    .filter((b) => { const a = taslak[b.isEmriId]; return a !== undefined && a.bitir === undefined && b.bitirilebilir && bitirebilir(a.fason, yetki.var); }).sort((a, b) => a.isEmriId - b.isEmriId);
 
   // Sayı bu arada değiştiyse o emrin bugünkü sayıları okunur: yazılan toplam durur, altındaki eski sayı yenilenir. Satır ekranda olmayabilir.
   const ayrinti = kontrol.error instanceof ApiHatasi ? kontrol.error.govde.ayrinti as { degisen?: { isEmriId: number }; secim?: UretimGirisiSecimi } | undefined : undefined;
@@ -86,7 +95,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const kaydet = useKorumaliKomut<UretimGirisiKaydetGirdisi, UretimGirisiKaydetCevabi>({
     gonder: (g, deneme) => api.post('/stok/uretim-girisi-tablosu/kaydet', g, deneme),
     onSuccess: async (c) => {
-      bildir('tamam', [`${String(c.yazilan)} değişiklik kaydedildi.`, ...c.uyarilar].join(' '));
+      bildir('tamam', [c.yazilan > 0 ? `${String(c.yazilan)} değişiklik kaydedildi.` : null, c.bitirilen > 0 ? `${String(c.bitirilen)} operasyon bitirildi.` : null, ...c.uyarilar].filter(Boolean).join(' '));
       kaydedildi();
       await Promise.all([istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }), istemci.invalidateQueries({ queryKey: ['uretim-emirleri'] })]);
     },
@@ -95,9 +104,12 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   });
   const bas = () => {
     if (Object.values(eksik).some(Boolean)) { denendiYaz(true); return; }
-    if (k !== undefined) kaydet.mutate({ ...govde, neden: nedenMetni === '' ? null : nedenMetni, onaylanan: k.engeller });
+    if (k === undefined) return;
+    // Kişi "açık kalacak" sonucunu gördü: beklenen parça o arada hurda olsa da operasyon kendiliğinden bitmez.
+    const acikKalan = new Set(k.bekleyen.map((b) => b.isEmriId));
+    kaydet.mutate({ ...govde, operasyonlar: govde.operasyonlar.map((o) => (o.bitir === undefined && acikKalan.has(o.isEmriId) ? { ...o, bitir: false } : o)), neden: nedenMetni === '' ? null : nedenMetni, onaylanan: k.engeller });
   };
-  const emirler = [...new Map(l.map((d) => [d.adim.emirId, d.adim])).values()];
+  const emirler = [...new Map([...l.map((d) => d.adim), ...bitecek].sort((a, b) => a.emirId - b.emirId).map((a) => [a.emirId, a])).values()];
   const hazirDegil = denenir && (k === undefined || kontrol.isFetching);
   return (
     <Pencere acik kapat={kapat} tur="yan" baslik="Kontrol et ve kaydet" alt={<>
@@ -106,7 +118,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
     </>}>
       <div className="ug-kontrol">
         {kaydet.isError && !kontrol.isError && <Bant ton="hata">{hataIletisi(kaydet.error, 'Değişiklikler kaydedilemedi.')}</Bant>}
-        {emirler.map((e) => <EmirDegisimi key={e.emirId} emirNo={e.emirNo} parca={e.parca} degisen={l.filter((d) => d.adim.emirId === e.emirId)} k={k} cikar={cikar} />)}
+        {emirler.map((e) => <EmirDegisimi key={e.emirId} emirNo={e.emirNo} parca={e.parca} degisen={l.filter((d) => d.adim.emirId === e.emirId)} bitecek={bitecek.filter((a) => a.emirId === e.emirId)} k={k} cikar={cikar} />)}
         <div className="ug-form">
           {artis && <Secim etiket="Üreten" required value={ureten} onChange={(o) => { uretenYaz(o.target.value); }} secenekler={secenek(secenekler.data?.operatorler)} bosSecenek="Seçin" {...hata(eksik.ureten)} />}
           {gunlu && <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />}
@@ -124,6 +136,13 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
           </Bant>
         )}
         {denenir && sorulan !== undefined && !kontrol.isFetching && <Bant ton="bilgi">{hataIletisi(kontrol.error, 'Seçim gerekiyor.')}</Bant>}
+        {bekleyenler.map((b) => (
+          <div key={b.isEmriId} className="ug-bekleme">
+            <IsaretKutusu etiket={`${emirler.length > 1 ? `${taslak[b.isEmriId]!.emirNo} ` : ''}OP ${String(b.opNo)}: ${sayiYaz(b.adet)} parçayı beklemeden bitir`} checked={beklemeden[b.isEmriId] !== undefined}
+              onChange={(o) => { beklemedenYaz(({ [b.isEmriId]: _, ...oteki }) => (o.target.checked ? { ...oteki, [b.isEmriId]: b } : oteki)); }} />
+            <p className="ug-not">{BEKLEMEDEN_SONUCU}</p>
+          </div>
+        ))}
         {k !== undefined && <Etki k={k} emirler={emirler} />}
         {k !== undefined && k.engeller.length > 0 && <Bant ton="uyari" baslik="Kaydedilirse"><ul className="ug-liste">{k.engeller.map((x) => <li key={`${String(x.isEmriId)}${x.metin}`}>{x.metin}</li>)}</ul></Bant>}
         {k !== undefined && k.uyarilar.length > 0 && <Bant ton="bilgi"><ul className="ug-liste">{k.uyarilar.map((x) => <li key={x}>{x}</li>)}</ul></Bant>}
@@ -133,6 +152,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   );
 }
 
+type Bekleyen = UretimGirisiKontrolCevabi['bekleyen'][number];
 type Secilen = Partial<Record<UretimGirisiSecimi['tur'], { secim: UretimGirisiSecimi; deger: KonumSecimi }>>;
 const ayniSecim = (a: UretimGirisiSecimi, b: UretimGirisiSecimi | undefined): boolean => a.tur === b?.tur && a.isEmriId === b.isEmriId;
 const secimGovdesi = (s: Secilen | undefined): Pick<UretimGirisiKontrolGirdisi['operasyonlar'][number], 'siparisSatirId' | 'hedefKonumId' | 'telafi'> => ({
@@ -167,7 +187,10 @@ function EksikSecim({ secim, deger, adim, sec }: { secim: UretimGirisiSecimi; de
   );
 }
 
-function EmirDegisimi({ emirNo, parca, degisen, k, cikar }: { emirNo: string; parca: string | null; degisen: readonly Degisiklik[]; k: UretimGirisiKontrolCevabi | undefined; cikar: (d: Degisiklik) => void }) {
+function EmirDegisimi({ emirNo, parca, degisen, bitecek, k, cikar }: {
+  emirNo: string; parca: string | null; degisen: readonly Degisiklik[]; bitecek: readonly TaslakAdimi[]; k: UretimGirisiKontrolCevabi | undefined; cikar: (isEmriId: number, tur: Degisiklik['tur'] | 'bitir') => void;
+}) {
+  const beklenen = new Map(k?.bekleyen.map((b) => [b.isEmriId, b.metin]));
   const dusulen = k?.dusulen.filter((d) => degisen.some((x) => x.adim.isEmriId === d.isEmriId && x.tur === d.tur)) ?? [];
   return (
     <section className="ug-plan">
@@ -183,10 +206,17 @@ function EmirDegisimi({ emirNo, parca, degisen, k, cikar }: { emirNo: string; pa
                 <small>{sayiYaz(Math.abs(f))} {d.adim.fason ? 'adet' : hucreAdi(false, d.tur)} {f > 0 ? 'eklenecek' : 'düşülecek'}{k?.yenidenAcilan.includes(d.adim.isEmriId) === true && '; bitmiş operasyon aynı işlemde açılıp yeniden biter'}</small>
                 {kayitlar.map((x) => <small key={`${x.zaman}${String(x.eski)}`}>{zamanMetni(x.zaman)} {x.kisi}{x.lot === null ? '' : `, lot ${x.lot}`}: kayıt {sayiYaz(x.eski)} yerine {sayiYaz(x.yeni)} olur</small>)}
               </span>
-              <Dugme simge="x" aria-label={`${emirNo} OP ${String(d.adim.opNo)} ${hucreAdi(d.adim.fason, d.tur)} değişikliğinden vazgeç`} onClick={() => { cikar(d); }}>Çıkar</Dugme>
+              <Dugme simge="x" aria-label={`${emirNo} OP ${String(d.adim.opNo)} ${hucreAdi(d.adim.fason, d.tur)} değişikliğinden vazgeç`} onClick={() => { cikar(d.adim.isEmriId, d.tur); }}>Çıkar</Dugme>
             </li>
           );
         })}
+        {bitecek.map((a) => (
+          <li key={`b${String(a.isEmriId)}`}>
+            <span><b>OP {a.opNo} {a.ad}: bitirilecek</b><small>Adedi tamam; {sayiYaz(a.gorulen.saglam ?? 0)} {hucreAdi(a.fason, 'saglam')}, {sayiYaz(a.gorulen.hurda ?? 0)} {hucreAdi(a.fason, 'hurda')}</small>
+              {beklenen.has(a.isEmriId) && <small>{beklenen.get(a.isEmriId)} {BEKLEMEDEN_SONUCU}</small>}</span>
+            <Dugme simge="x" aria-label={`${emirNo} OP ${String(a.opNo)} bitirmekten vazgeç`} onClick={() => { cikar(a.isEmriId, 'bitir'); }}>Çıkar</Dugme>
+          </li>
+        ))}
       </ul>
     </section>
   );

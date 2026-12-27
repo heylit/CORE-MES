@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, uretimEmriAc } from './disari.ts';
 import { acilanEmirEpostasi, tamamlananEmirEpostasi } from './emir-epostasi-kurallar.ts';
 import { partiyiBol, rotaBekleyenEmirAc, rotasizEmirAc } from './is-emri-servis.ts';
@@ -178,6 +182,38 @@ describe('uretim-emirleri gerçekleşen iş olayları bildirimi (gerçek Postgre
     } finally {
       for (const d of Object.keys(POSTA)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
     }
+  });
+
+  test('5377: emir açıldı ve tamamlandı bildirimi emrin kendisini açar; alan herkes açabilir (bütün roller), emri okuyamayan bugünkü reddi alır', async () => {
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    const app = await uygulamaKur({ vt: o().vt, ayar: o().ayar, kimlik: kimlikCozucu(o().vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    try {
+      const adlar = new Map([[yoneticiId, 'yonetici'], [planlama.id, 'planlama_proje'], [operator.id, 'operator'], [sonrakiOperator.id, 'operator2']]);
+      for (const r of await o().vt.sorgu<{ kod: string }>("SELECT kod FROM rol WHERE kod <> 'yonetici' ORDER BY kod")) adlar.set((await kisi(`rol_${r.kod}`, r.kod)).id, `rol_${r.kod}`);
+      const ac = async (kisiId: number, yol: string) => {
+        const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: adlar.get(kisiId), parola: 'dogru-parola-1' } });
+        assert.equal(g.statusCode, 200, g.body);
+        return app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: String(g.headers['set-cookie']).split(';')[0] ?? '' } });
+      };
+      const e = await emir();
+      for (const [k, ie] of [[operator, e.ie1], [sonrakiOperator, e.ie2]] as const) {
+        await tx((db) => emirBaslat(db, k, e.id, undefined, undefined, ie));
+        await tx((db) => emirBitir(db, k, e.id, 5, undefined, ie));
+      }
+      for (const tur of ['uretim-emirleri.emir-acildi', 'uretim-emirleri.emir-tamamlandi']) {
+        const alanlar = await o().vt.sorgu<{ kisi: number; yol: string }>("SELECT kisi_id AS kisi, yol FROM bildirim_kaydi WHERE tur = $1 AND tekil_anahtar LIKE '%emir:' || $2::text", [tur, String(e.id)]);
+        assert.ok(alanlar.length > 1, tur);
+        for (const a of alanlar) {
+          assert.equal(a.yol, `/uretim-emirleri/${String(e.id)}`, tur);
+          if (adlar.has(a.kisi)) assert.equal((await ac(a.kisi, a.yol)).statusCode, 200, `${tur} ${adlar.get(a.kisi) ?? ''}`);
+        }
+      }
+      await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('orn_yetkisiz', 'ORN yetkisiz')");
+      const yetkisiz = await kisi('yetkisiz', 'orn_yetkisiz');
+      adlar.set(yetkisiz.id, 'yetkisiz');
+      const ret = await ac(yetkisiz.id, `/uretim-emirleri/${String(e.id)}`);
+      assert.deepEqual([ret.statusCode, ret.body.includes('IOB-DNM')], [403, false], ret.body);
+    } finally { await app.close(); }
   });
 });
 

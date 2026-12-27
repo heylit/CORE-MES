@@ -65,7 +65,7 @@ const soruda = async (dugme: string) => {
 };
 const dur = (ms: number) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
 // Listedeki sıra; ekrandaki iş (63) ayrı bölümdedir.
-const sirada = () => [...new Set([...document.querySelectorAll('.tc-ay1-is')].map((x) => /UE-DENEME-(\d+)/.exec(x.textContent ?? '')?.[1]))].filter((n) => n !== '63');
+const sirada = () => [...new Set([...document.querySelectorAll('.tc-sk')].map((x) => /UE-DENEME-(\d+)/.exec(x.textContent ?? '')?.[1]))].filter((n) => n !== '63');
 const ertele = () => { let coz = () => undefined as void; const s = new Promise<void>((r) => { coz = r; }); return { s, coz: () => { coz(); } }; };
 
 describe('5148 D2: listeden Başlat', () => {
@@ -280,7 +280,7 @@ describe('5148 D2: listeden Başlat', () => {
   it('bekletilen iş: ayar kapatıyorsa düğme kapalı ve nedeni yazılı, geçiriyorsa açık', async () => {
     await ac({ bekletme: 'ORN karar', kipler: { 'uretim-emirleri.terminal-emir-beklemede': 'durdur' } });
     await waitFor(() => { expect(kart(63).matches(':disabled')).toBe(true); }, uzun);
-    expect(kart(63).parentElement?.textContent).toContain('Emir beklemede · ORN karar');
+    expect(kart(63).closest('.tc-sk-satir')?.textContent).toContain('Emir beklemede · ORN karar');
     cleanup();
     await ac({ bekletme: 'ORN karar', kipler: { 'uretim-emirleri.terminal-emir-beklemede': 'gec' } });
     await waitFor(() => { expect(kart(63).matches(':disabled')).toBe(false); }, uzun);

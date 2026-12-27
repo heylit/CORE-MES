@@ -98,10 +98,10 @@ export function hataliKaydiBul(db: Db, id: number, kilit = false): Promise<Hatal
 
 // 5346: iptal edilmemiş hatalı kayıtlarının girdisini hesaplamak için gerekenler; çok kaydı tek seferde verir. girdiIsEmriId: parçanın
 // malzemesini sayacak adım; rework adımı malzeme düşmez, orada bulunan hatalının malzemesi yeniden işleneceği adımındır.
-export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; karar: string | null }
+export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; sayilmayanAdet: number | null; karar: string | null }
 export const hataliGirdiKayitlari = (db: Db, idler: readonly number[]): Promise<HataliGirdiKaydi[]> =>
   idler.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `SELECT k.id, k.uretim_emri_id AS "uretimEmriId", k.is_emri_id AS "isEmriId", COALESCE(${REWORKUN_TEKRARI('i')}, i.id) AS "girdiIsEmriId", k.adet, k.karar
+    `SELECT k.id, k.uretim_emri_id AS "uretimEmriId", k.is_emri_id AS "isEmriId", COALESCE(${REWORKUN_TEKRARI('i')}, i.id) AS "girdiIsEmriId", k.adet, k.sayilmayan_adet AS "sayilmayanAdet", k.karar
        FROM uretim_emirleri_hatali_kaydi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id
       WHERE k.id = ANY($1::int[]) AND k.iptal_zamani IS NULL ORDER BY k.id`, [[...idler]]);
 
@@ -319,6 +319,17 @@ export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[])
       WHERE h.is_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL AND h.hedef_emir_id <> h.uretim_emri_id AND k.ust_emir_id <> h.uretim_emri_id
         AND k.parca_emir_id IS DISTINCT FROM h.uretim_emri_id
       GROUP BY h.is_emri_id`, [[...isEmriIdleri]]);
+}
+
+// 5381: emirlerden kola ayrılmış hatalı parçaların ayrıldığı adım ve kolun kapandığı an (açık kolda null). Geri alınmış kayıt da döner:
+// kolu bekleyerek yarım kalan fason, kayıt sonradan geri alınınca da onu beklemiştir.
+export interface AyrilanKol { emirId: number; isEmriId: number; kapandi: string | null }
+export function ayrilanHataliKollar(db: Db, emirIdleri: readonly number[]): Promise<AyrilanKol[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT h.uretim_emri_id AS "emirId", h.is_emri_id AS "isEmriId", ${NULLU_ISO('COALESCE(k.iptal, k.bitis)')} AS kapandi
+       FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_emir_id <> h.uretim_emri_id ORDER BY h.id`, [[...emirIdleri]]);
 }
 
 // 4823: adımda hatalı ayrılıp kararı bekleyen ya da reworke giden, kolu (ya da emrin kendisi) açık parça: kararı lot kararı değil kendi kararıdır.

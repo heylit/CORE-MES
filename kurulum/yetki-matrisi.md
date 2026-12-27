@@ -437,7 +437,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `sevkiyat` | Sevkiyat | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
 | `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 
-### Malzeme 360 (`malzeme-izi`)
+### Malzeme kartı: gelecek ve partiler (`malzeme-izi`)
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
@@ -577,7 +577,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `kalite` | Kalite | `sayfa.ortak-dosyalar` | - |
 | `cam` | CAM | `sayfa.ortak-dosyalar` | - |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.ortak-dosyalar` | - |
-| `operator` | Operatör | `sayfa.ortak-dosyalar` | - |
 | `markalama_gorevlisi` | Markalama Görevlisi | `sayfa.ortak-dosyalar` | - |
 | `bakim` | Bakım | `sayfa.ortak-dosyalar` | - |
 | `satin_alma` | Satın Alma | `sayfa.ortak-dosyalar` | - |

@@ -15,7 +15,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { adimMatrisi, tedarikCozucusuKaydet } from './adim-durumu.ts';
+import { adimMatrisi, tedarikCozucusuKaydet, terminalHalleriCozucusuKaydet } from './adim-durumu.ts';
 import { emirBaslat, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet } from './hazirlik.ts';
@@ -110,8 +110,11 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
 
   // Kayıtlı gerçek çözücüler (yayın, rota, makine...) test boyunca kaldırılır: her test yalnız kendi koyduğu maddeyi görür.
   const gercekCozuculer = new Map<HazirlikMaddesi, HazirlikCozucusu | null>();
+  let gercekTerminal: ReturnType<typeof terminalHalleriCozucusuKaydet> = null;
   before(async () => {
     for (const m of HAZIRLIK_MADDELERI) gercekCozuculer.set(m, hazirlikCozucusuKaydet(m, null));
+    // Bu dosyanın işleri terminale gönderilmiştir; gönderilmemiş işin statüsü arkon/terminal-hali.test.ts'tedir.
+    gercekTerminal = terminalHalleriCozucusuKaydet(async (_db, idler) => new Map(idler.map((x) => [x, true])));
     ortam = await testVeritabaniKur('uretim_adim_matrisi');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -128,6 +131,7 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
   });
   after(async () => {
     for (const [m, c] of gercekCozuculer) hazirlikCozucusuKaydet(m, c);
+    terminalHalleriCozucusuKaydet(gercekTerminal);
     await ortam?.kaldir();
   });
 

@@ -98,20 +98,20 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
 
   // 4714 D4b: hangi kişi hangi sekmeyi görür. İşlem kümeleri rollerin gerçek kümeleridir; son dördü tek işlemi eksik ya da fazla kişidir.
   it.each<[string, Role, Deneme['kullanici']['islemler'], string[]]>([
-    ['yönetici', 'admin', ['sayfa.arkon', 'arkon.yonetici', 'sayfa.kuyruk'], ['Tablo', 'İş panosu', 'Sıra']],
-    ['amir', 'lead', ['sayfa.arkon', 'arkon.amir', 'sayfa.kuyruk'], ['Tablo', 'İş panosu', 'Sıra']],
-    ['hazırlık', 'prep', ['sayfa.arkon', 'arkon.hazirlik'], ['Tablo', 'İş panosu', 'Sıra']],
-    ['bakım', 'maint', ['sayfa.arkon', 'arkon.bakim'], ['Tablo']],
-    ['kalite', 'quality', ['sayfa.arkon', 'arkon.kalite'], ['Tablo']],
+    ['yönetici', 'admin', ['sayfa.arkon', 'arkon.yonetici', 'sayfa.kuyruk'], ['Canlı', 'Tablo', 'İş panosu', 'Sıra']],
+    ['amir', 'lead', ['sayfa.arkon', 'arkon.amir', 'sayfa.kuyruk'], ['Canlı', 'Tablo', 'İş panosu', 'Sıra']],
+    ['hazırlık', 'prep', ['sayfa.arkon', 'arkon.hazirlik'], ['Canlı', 'Tablo', 'İş panosu', 'Sıra']],
+    ['bakım', 'maint', ['sayfa.arkon', 'arkon.bakim'], ['Canlı', 'Tablo']],
+    ['kalite', 'quality', ['sayfa.arkon', 'arkon.kalite'], ['Canlı', 'Tablo']],
     ['operatör, Kuyruk yetkisiyle', 'operator', ['sayfa.kuyruk', 'arkon.operator'], ['İş panosu']],
-    ['kalite, Kuyruk yetkisiyle', 'quality', ['sayfa.arkon', 'arkon.kalite', 'sayfa.kuyruk'], ['Tablo', 'İş panosu']],
-    ['bakım, Kuyruk yetkisiyle', 'maint', ['sayfa.arkon', 'arkon.bakim', 'sayfa.kuyruk'], ['Tablo', 'İş panosu']],
+    ['kalite, Kuyruk yetkisiyle', 'quality', ['sayfa.arkon', 'arkon.kalite', 'sayfa.kuyruk'], ['Canlı', 'Tablo', 'İş panosu']],
+    ['bakım, Kuyruk yetkisiyle', 'maint', ['sayfa.arkon', 'arkon.bakim', 'sayfa.kuyruk'], ['Canlı', 'Tablo', 'İş panosu']],
     ['telefondaki amir (sayfa.arkon düşer)', 'lead', ['arkon.amir', 'sayfa.kuyruk'], ['İş panosu']],
   ])('sekme şeridi, %s', async (_ad, rol, islemler, beklenen) => {
     sunucuKur({ rol, kullanici: { id: 14, ad: 'Deneme Kişi', islemler: [...islemler, YENI_EKRAN_ISLEMI] } }, { uclar: { 'GET /arkon/is-takibi': ornekCevap([]) } });
     arkonAc('/arkon/uretim');
     const b = await bolum('Üretim');
-    expect(await sekmesi(b)).toBe(beklenen[0] === 'Tablo' ? 'tablo' : 'is-panosu');
+    expect(await sekmesi(b)).toBe(beklenen[0] === 'Canlı' ? 'canli' : 'is-panosu');
     // Tek sekmesi olana şerit çizilmez.
     expect(within(b).queryAllByRole('tab').map((t) => t.textContent)).toEqual(beklenen.length > 1 ? beklenen : []);
   }, 20000);
@@ -153,8 +153,8 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     sunucuKur(BAKIMCI);
     arkonAc('/arkon/uretim?bolum=sapmalar');
     const b = await bolum('Üretim');
-    expect(await sekmesi(b)).toBe('tablo');
-    expect(within(b).queryAllByRole('tab')).toEqual([]);
+    expect(await sekmesi(b)).toBe('canli');
+    expect(within(b).queryAllByRole('tab').map((t) => t.textContent)).toEqual(['Canlı', 'Tablo']);
     expect(adres()).toBe('/arkon/uretim');
   }, 20000);
 
@@ -193,7 +193,8 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
       window.localStorage.clear();
     };
     for (const eski of ['/arkon/kalite', '/arkon/hazirlik?bolum=kalite', '/arkon/hazirlik']) {
-      await dene(eski, async () => { expect(await sekmesi(await bolum('Üretim'))).toBe('tablo'); });
+      // Hazırlığı açamayan kişi oradan kendi girişine, Üretim'in ilk sekmesine düşer.
+      await dene(eski, async () => { expect(await sekmesi(await bolum('Üretim'))).toBe(paketAcar || eski === '/arkon/kalite' ? 'tablo' : 'canli'); });
     }
     await dene('/arkon', async () => { await bolum('Üretim'); expect([adres(), sorgu()]).toEqual(['/arkon/uretim', giris]); });
     for (const paket of ['/arkon/hazirlik/ORN-YOK', '/arkon/hazirlik?gonder=5', '/arkon/hazirlik?toplu=km&isler=5']) {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
-  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, Kart, KAYIT_IZI_BASLIGI, kayitIziSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
+  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, Kart, KAYIT_IZI_BASLIGI, kayitIziSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, ONAYLAYAN_BASLIGI, onaylayanSutunu, Rozet, Sekmeler, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
   useLogoRozetleri, useTelefon, type LogoRozetBilgisi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
@@ -27,6 +27,7 @@ import { ETIKET_SECIM_SINIRI } from '../../gorunumler.ts';
 import { ExcelPenceresi } from './ExcelPenceresi.tsx';
 import { Karsilastirma } from './Karsilastirma.tsx';
 import { katalogDurumunuAl, katalogDurumunuSakla } from './donus.ts';
+import { yerineIn } from '../ortak/yerine-in.ts';
 import { useKartIslemleri } from './kart-islemleri.ts';
 import {
   fasetDegerleri, karsilastirilabilir, metinListesi, secimiBuda, suzulmus, topluOnaylanabilir, type FiltreSecimi,
@@ -85,7 +86,7 @@ const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan ==
 // "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
   { anahtar: 'ad', baslik: 'Malzeme adı' },
-  { anahtar: 'stok', baslik: 'Stok' },
+  { anahtar: 'stok', baslik: 'Depoda' },
   { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'resim', baslik: 'Teknik resim' },
   { anahtar: 'rev', baslik: 'Revizyon' },
@@ -104,11 +105,13 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'kayitIzi', baslik: KAYIT_IZI_BASLIGI },
+  { anahtar: 'onaylayan', baslik: ONAYLAYAN_BASLIGI },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
   { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
 ];
 
 const SUTUN_ANAHTARLARI = GIZLENEBILIR_SUTUNLAR.map((s) => s.anahtar);
+const ONAYLAYAN = onaylayanSutunu<KatalogKarti>((k) => k.onaylar);
 const KART_SUTUNLARI: readonly string[] = ['ad', 'stok', 'onay'];
 // Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır.
 const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'onay'];
@@ -155,7 +158,7 @@ function sutunlar(
     { ...metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad), kartta: true },
     // Değer listeyle gelmez, görünen sayfa için ayrı okunur: sıralanmaz, süzülmez ve CSV'ye girmez.
     ...(stok?.okur ? [{
-      anahtar: 'stok', baslik: 'Stok', hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
+      anahtar: 'stok', baslik: 'Depoda', hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
       hucre: (k: KatalogKarti) => <StokMiktari stok={stok} no={k.no} />,
     }] : []),
     // 4520 a: Onay addan hemen sonra; son görünen sütun dar kalır, telefonda kod sütunu yapışık kalır (son sütun sığmazsa akar, 4015).
@@ -210,7 +213,7 @@ function sutunlar(
       hucre: (k) => <LogoRozetHucresi bilgi={logo.durum(k.no)} hata={logo.hata} />,
       csv: (k) => { const d = logo.durum(k.no); return d ? LOGO_DURUM_ADI[d.durum] : ''; },
     },
-    { ...kayitIziSutunu<KatalogKarti>((k) => k.iz), sirala: true },
+    { ...kayitIziSutunu<KatalogKarti>((k) => k.iz), sirala: true }, { ...ONAYLAYAN, sirala: true },
     {
       anahtar: 'guncelleme', baslik: 'Güncelleme', hizala: 'sag', kirilmaz: true, sirala: true,
       csv: (k) => (k.kayit.updatedAt ? new Date(k.kayit.updatedAt).toLocaleDateString('tr-TR') : ''),
@@ -308,6 +311,18 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     if (ilkCizim.current) { ilkCizim.current = false; return; }
     sayfaYaz(1);
   }, [ara, sec, gruplama, siralama, sutunSuzgeci]);
+  // Karttan dönünce liste bırakılan yerde açılır: basılan kartın satırı görünür yere gelir. Düzen genişliğe göre değiştiği için kaydırma
+  // miktarı değil satır saklanır.
+  const donulen = donus?.acilan;
+  const hazir = kartlarSorgusu.isSuccess;
+  const donulenArandi = useRef(false);
+  useEffect(() => {
+    if (!hazir || donulenArandi.current) return;
+    // Bir kez aranır: satır listede yoksa istek düşer, sonradan süzgeçle gelen satıra sayfa kendiliğinden kaymaz.
+    donulenArandi.current = true;
+    const satir = donulen === undefined ? undefined : [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((e) => e.dataset['satir'] === donulen);
+    return satir && yerineIn(satir, satir.parentElement, 'center');
+  }, [hazir, donulen]);
   // Üst baştaki "QR okut" katalogu `?qr=1` ile açar; pencere açılınca adres temizlenir.
   const qrIstendi = adres.get('qr') !== null;
   useEffect(() => {
@@ -332,7 +347,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   // Eski föy bağlantısı (`?kart=`, e-postadaki Onayla/Reddet dahil) malzeme sayfasına yönlenir (3839 a).
   const eskiKart = adres.get('kart');
   const kartAc = (kimlik: string) => {
-    katalogDurumunuSakla({ ara, sec, sayfa, siralama });
+    katalogDurumunuSakla({ ara, sec, sayfa, siralama, acilan: kimlik }, liste.map((k) => k.kimlik));
     void yonlendir(`/malzemeler/kart/${encodeURIComponent(kimlik)}`);
   };
 
@@ -394,9 +409,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   }
   if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (kartlarSorgusu.isError) return <DurumKutusu durum="hata" yenile={() => void kartlarSorgusu.refetch()} />;
-  // Başka modül kartın numarasını bilir, katalog kimliğini bilmez (Reçete ve Rota'daki "Malzeme kartını aç").
+  // Başka modül kartın numarasını bilir, katalog kimliğini bilmez (Reçete ve Rota'daki "Malzeme kartını aç", Stok'taki "Malzeme kartı", eski Malzeme 360 adresi).
   const nodanKart = kartlar.find((k) => String(k.no) === adres.get('no'));
-  if (nodanKart) return <Navigate replace to={`/malzemeler/kart/${encodeURIComponent(nodanKart.kimlik)}`} />;
+  if (nodanKart) {
+    const sekme = adres.get('sekme');
+    return <Navigate replace to={`/malzemeler/kart/${encodeURIComponent(nodanKart.kimlik)}${sekme ? `?${new URLSearchParams({ sekme }).toString()}` : ''}`} />;
+  }
 
   const gorunenKayitlar = liste.map((k) => k.kayit);
   // Yeni sekmede görünmeyen sütunun süzgeci de kalkar: görünmeyen süzgeç listeyi sessizce daraltmaz.

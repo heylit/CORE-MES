@@ -1,7 +1,5 @@
 .tc-mt { display: grid; gap: var(--b-5); min-width: 0; }
 .tc-mt-islemler { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2); }
-.tc-mt-arac { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: end; gap: var(--b-3); margin-bottom: var(--b-4); }
-.tc-mt-arac:has(.tc-mt-logo-dugme) { grid-template-columns: minmax(0, 2fr) auto minmax(0, 1fr); }
 .tc-mt-ad { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; overflow-wrap: anywhere; }
 .tc-mt-yok { color: var(--muted); }
 .tc-mt-konum { display: inline-flex; align-items: center; gap: var(--b-2); color: var(--run); }
@@ -47,7 +45,7 @@
 .tc-mt-hata { margin: 0; color: var(--stop); font-weight: 700; }
 
 @media (max-width: 479px) {
-  .tc-mt-arac, .tc-mt-arac:has(.tc-mt-logo-dugme), .tc-mt-ozellikler, .tc-mt-ikili, .tc-mt-uclu { grid-template-columns: minmax(0, 1fr); }
+  .tc-mt-ozellikler, .tc-mt-ikili, .tc-mt-uclu { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Logo'dan cari arama (2118) */
@@ -120,12 +118,6 @@ tr:has(.tc-mt-ad[data-secili]) :is(.tc-rozet, .tc-mt-yok, .tc-mt-egilim) { color
 .tc-mt-performans-bas > :last-child { flex-shrink: 0; }
 
 /* 4466: firma sınıflandırması (kategori ve sektör) */
-/* Seçili kategori adı ("Hizmet › Yüzey işlem ve kaplama") kesilmesin: süzgeçler sığmazsa alt satıra iner. */
-.tc-mt-arac.tc-mt-arac-snf { display: flex; flex-wrap: wrap; }
-.tc-mt-arac.tc-mt-arac-snf > * { flex: 1 1 14rem; min-width: 0; }
-.tc-mt-arac.tc-mt-arac-snf > :first-child { flex: 2 1 18rem; }
-.tc-mt-arac.tc-mt-arac-snf > .tc-mt-logo-dugme { flex: 0 0 auto; }
-.tc-mt-arac.tc-mt-arac-snf > :nth-last-child(-n + 2) { flex-basis: 17rem; }
 .tc-mt-snf-oge input { scroll-margin-block: var(--b-4) calc(var(--dokunma) * 2); }
 .tc-mt-snf-form { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-mt-snf-grup { display: grid; gap: var(--b-2); min-width: 0; margin: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); }
@@ -143,16 +135,48 @@ tr:has(.tc-mt-ad[data-secili]) :is(.tc-rozet, .tc-mt-yok, .tc-mt-egilim) { color
   .tc-mt-snf-satir { grid-template-columns: minmax(0, 1fr); gap: var(--b-1); }
 }
 
-/* 4524 D1: tedarikçi sütunları gelince ad harf harf kırılmasın (anywhere en dar genişliği tek harfe indirir; break-word sözcükte kırar). */
-.tc-mt-ek-sutunlu .tc-mt-ad { overflow-wrap: break-word; }
 /* 4552: Logo'dan gelen belge satırında cari için CORE'a al ve Eşleştir; dar hücrede alt satıra iner. */
 .tc-mt-cari-eylem { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
-/* 5205: bilgisayarda süzgeçler tek sıradır; arama kutusu en genişidir, sığmayan alta iner. */
+
+/* 5360: tek firma listesi */
+.tc-mt-firma { display: block; max-inline-size: calc(var(--b-6) * 8); white-space: normal; overflow-wrap: break-word; }
 @media (min-width: 1024px) {
-  .tc-mt-arac.tc-mt-arac-snf { margin-bottom: var(--b-2); }
-  .tc-mt-arac.tc-mt-arac-snf > *, .tc-mt-arac.tc-mt-arac-snf > :nth-last-child(-n + 2) { flex: 1 1 8rem; }
-  .tc-mt-arac.tc-mt-arac-snf > :nth-last-child(-n + 3) { max-inline-size: 14rem; }
-  .tc-mt-arac.tc-mt-arac-snf > :first-child { flex: 3 1 16rem; }
-  /* Uzun unvan tabloyu yana kaydırmaz, ikinci satıra iner. */
-  .tc-tablo-kap:not([data-kip]) .tc-mt-ad { max-inline-size: calc(var(--b-6) * 8); white-space: normal; overflow-wrap: break-word; }
+  .tc-mt .tc-tablo-kap[data-kaydir] .tc-tablo-kes { max-inline-size: calc(var(--b-6) * 7); }
+}
+.tc-mt-iliskiler { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+td .tc-mt-iliskiler, td .tc-mt-logo-bag { flex-wrap: nowrap; }
+.tc-mt-bag { color: inherit; text-decoration: none; }
+.tc-mt-bag:hover, .tc-mt-bag:focus-visible { text-decoration: underline; }
+.tc-mt-bagla { border: 0; padding: 0; background: none; color: var(--run); font: inherit; font-weight: 700; cursor: pointer; }
+.tc-mt-bagla:hover { text-decoration: underline; }
+.tc-mt-adres-suzgec { display: flex; flex-wrap: wrap; gap: var(--b-2); margin-block-end: var(--b-2); }
+.tc-mt-bos-eylem { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: var(--b-2); }
+
+/* 5360: firma kartı ve aynı pencerede düzenleme */
+.tc-mt-kart { display: grid; align-content: start; gap: var(--b-4); min-width: 0; }
+.tc-mt-kart > * { min-width: 0; }
+.tc-mt-kimlik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+.tc-mt-kimlik-sag { margin-inline-start: auto; }
+.tc-mt-iki { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 13)), 1fr)); gap: var(--b-4) var(--b-6); }
+.tc-mt-kbolum { display: grid; align-content: start; gap: var(--b-2); padding-block-start: var(--b-3); border-block-start: 1px solid var(--edge); min-width: 0; }
+.tc-mt-kbolum > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); min-block-size: var(--dugme-boy); }
+.tc-mt-kbolum h3 { margin: 0; font-size: var(--yazi-m); font-weight: 700; }
+.tc-mt-kopya { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
+/* Dar kartta numara bölünmez, kopyala düğmesi alta iner. */
+.tc-mt-kopya:has(> .mono) { flex-wrap: wrap; }
+.tc-mt-eksik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-mt-gez { display: inline-flex; align-items: center; gap: var(--b-2); margin-inline-end: auto; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
+.tc-mt-alt { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-3); min-width: 0; }
+.tc-mt-iliski { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); min-width: 0; margin: 0; padding: 0; border: 0; }
+.tc-mt-iliski legend { padding: 0; margin-block-end: var(--b-2); color: var(--muted); font-size: var(--yazi-s); font-weight: 700; }
+.tc-mt-iliski > p { flex-basis: 100%; margin: 0; font-size: var(--yazi-s); }
+.tc-mt-oneri span.tc-mt-yok { display: inline-block; }
+.tc-mt-bolumler { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-mt-iliski-not { color: var(--hold); font-weight: 700; }
+.tc-mt-oneri { display: grid; border: 1px solid var(--edge2); border-radius: var(--yari-2); }
+.tc-mt-oneri > * { margin: 0; padding: var(--b-2) var(--b-3); }
+.tc-mt-oneri > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); overflow-wrap: anywhere; }
+.tc-mt-oneri > * + * { border-block-start: 1px solid var(--edge); }
+@media (max-width: 767px) {
+  .tc-mt-alt > .tc-dugme { flex: 1 1 auto; }
 }

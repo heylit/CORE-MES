@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Dugme, Menu, OnayPenceresi, Simge, useBildirim, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import {
-  kolaEkle, katilanDalEkle, seritteKaydir, ortalamaGunSaati, adimSurukle, agacKur, agacUrunleri, acikRevizyon, malzemeMaliyetiSonucu, rotaSahibiOlur, rotaSorunlari,
-  fasonMu, sirali, statuNo, type EksikAlani, yeniAdim, adimDali, type Adim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
+  kolaEkle, katilanDalEkle, seritteKaydir, ortalamaGunSaati, adimSurukle, agacKur, agacUrunleri, acikRevizyon, rotaSahibiOlur, rotaSorunlari,
+  fasonMu, sirali, statuNo, type EksikAlani, adimDali, type Adim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
 } from './kurallar.ts';
-import { sayi, YOK } from '../bicim.ts';
 import { secimiCevir, tercihOku, tercihYaz, type RotaEkrani, type Secim } from './ortak.tsx';
-import { useRotaDuzeni, yeniKimlik } from './useRotaDuzeni.ts';
+import { useRotaDuzeni } from './useRotaDuzeni.ts';
 import { duzenlemeAcar, yeniRotaAcar } from '../yetki.ts';
-import { AkisSemasi, SURUKLE_TURU, surukleCoz } from './AkisSemasi.tsx';
 import { YatayHat } from './YatayHat.tsx';
-import { AkisTablosu } from './AkisTablosu.tsx';
 import { RotaTablosu, type TabloIstegi } from './RotaTablosu.tsx';
 import { duzeltilecekler, satirAnahtari } from './rotaTablosu.ts';
 import { SureSeridi, sureGirdisi } from './SureSeridi.tsx';
@@ -21,24 +18,19 @@ import { AyrilmaSorusu, useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma
 import { TABLO_SUTUNLARI } from './tabloSutunlari.ts';
 import { EmirTakimi } from './TabloTakimi.tsx';
 import { TABLO_TAKIMLARI, type TabloTakimi } from './tabloSutunlari.ts';
-import { AdimPaneli } from './AdimPaneli.tsx';
-import { ekleYeriAdi, OperasyonKutusu, type EkleYeri } from './OperasyonKutusu.tsx';
-import { DuzenlemePaneli, PanelSeridi } from './DuzenlemePaneli.tsx';
-import { PanelTutamagi } from './PanelTutamagi.tsx';
+import { OperasyonKutusu, type EkleYeri } from './OperasyonKutusu.tsx';
+import { DuzenlemePaneli } from './DuzenlemePaneli.tsx';
 import { RevizyonCubugu, revizyonAnaEylemiVar, type Duzenleme, type UstSatir } from './RevizyonCubugu.tsx';
 import { UrunSecici, sonUruneYaz } from './UrunSecici.tsx';
 import { useTalimatYok } from './AdimTalimati.tsx';
 import { UrunListesi } from './UrunListesi.tsx';
 import { RotaExcelPenceresi } from './ExcelGirisi.tsx';
-import { useKalanBoy } from './kalanBoy.ts';
-import { KaynakPenceresi, SablonSaklaPenceresi, SablonSecici, UrunDosyaPenceresi } from './SablonSecici.tsx';
+import { KaynakPenceresi, SablonSaklaPenceresi, UrunDosyaPenceresi } from './SablonSecici.tsx';
 
-// Akış tablosunun satırında yazılan eksik alanlar (hücrenin data-alan adı); ötekiler düzenleme panelindedir.
-const TABLO_ALANI: Partial<Record<EksikAlani, string>> = { sure: 'proc', istasyon: 'istasyon', firma: 'firma', termin: 'termin' };
 // Rota tablosunda sütunu olan eksikler; ötekiler ayrıntı alanında açılır.
 const ROTA_TABLOSU_SUTUNU: Partial<Record<EksikAlani, string>> = { sure: 'isl', istasyon: 'yer', firma: 'yer', termin: 'gun', giren: 'giren', dal: 'dal' };
 
-// Ürün ve rotalar: ürün listesi, akış şeması ya da akış tablosu, revizyon çubuğu ve düzenleme paneli. Açılışta yazma yoktur; rota
+// Ürün ve rotalar: ürün listesi, yatay hat ya da tablo, revizyon çubuğu ve düzenleme paneli. Açılışta yazma yoktur; rota
 // değişikliği ilk düzenlemede taslağa yazılır.
 export function UrunVeRotalar(o: EkranOzellikleri) {
   const { bildir } = useBildirim();
@@ -46,12 +38,9 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const yonlen = useNavigate();
   const [secim, setSecim] = useState<Secim | null>(() => (yeniRotaAcar(o.yetki) && sorgu.get('yeni') === '1' ? { tur: 'yeniRota' } : null));
   // 4878: ayrı düzenleme kipi yoktur. Alanlar yetkiliye açıktır; taslak ilk değişiklikte açılır (useRotaDuzeni), yalnız bakmak yazmaz.
-  const [odak, setOdak] = useState<{ urunId: string; adimId: string } | null>(null);
   const duzen = useRotaDuzeni(o.veri, o.yetki, (urunId, adimId) => { setSecim({ tur: 'adim', urunId, adimId, seq: 0, miktar: 1 }); }, (urunId, yeni) => {
     setSecim((x) => (x && 'urunId' in x && x.urunId === urunId ? secimiCevir(x, yeni) : x));
-    setOdak((x) => (x?.urunId === urunId ? { ...x, adimId: yeni(x.adimId) } : x));
   });
-  const [araKartlar, setAraKartlar] = useState(() => tercihOku('ara-kartlar', '') === '1');
   const { h } = duzen;
   const urunler = useMemo(() => [...h.malzeme.values()]
     .filter((m) => rotaSahibiOlur(m, o.veri.durum.routes?.[m.id]?.steps.length ?? 0, (o.veri.durum.routeRevs ?? []).filter((r) => r.itemId === m.id).length))
@@ -70,24 +59,20 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const [dosyaUrunu, setDosyaUrunu] = useState<string | null>(null);
   const [saklaAcik, setSaklaAcik] = useState(false);
   const [gorunumTercihi, setGorunum] = useState(() => tercihOku('gorunum', 'hat'));
-  // 3248: açılış yatay hattır; eski dikey şema 'dikey' adıyla seçilince açılır (eski 'sema' tercihi hatta düşer). Patlamış rota (1476-F)
-  // tablonun emir takımıdır ve emri açabilenindir; işlemi olmayanda kalmış tercih Giriş takımına düşer.
-  const gorunum = gorunumTercihi === 'patlamis' ? 'rota-tablosu' : ['rota-tablosu', 'dikey', 'tablo'].includes(gorunumTercihi) ? gorunumTercihi : 'hat';
+  // Açılış yatay hattır (3248). Kalkan görünümlerin tercihi en yakın görünümü açar: akış tablosu ve patlamış rota tabloyu, dikey şema hattı.
+  // Patlamış rota (1476-F) tablonun emir takımıdır ve emri açabilenindir; işlemi olmayanda kalmış tercih Giriş takımına düşer.
+  const tabloda = ['rota-tablosu', 'tablo', 'patlamis'].includes(gorunumTercihi);
+  const hatli = !tabloda;
   const emirYetkisi = o.yetki.rotaEmreKopyala;
   const [takimTercihi, setTakim] = useState(() => (tercihOku('gorunum', 'hat') === 'patlamis' ? 'emir' : tercihOku('tablo-takim', 'giris')));
   const takim = TABLO_TAKIMLARI.find((x) => x.ad === takimTercihi && (x.ad !== 'emir' || emirYetkisi))?.ad ?? 'giris';
-  const takimSec = (x: TabloTakimi, kalici: boolean) => { setTakim(x); if (kalici) { tercihYaz('tablo-takim', x); tercihYaz('gorunum', 'rota-tablosu'); setGorunum('rota-tablosu'); } };
-  const hatli = gorunum === 'hat';
-  const tabloda = gorunum === 'rota-tablosu';
+  const takimSec = (x: TabloTakimi, kalici: boolean) => { setTakim(x); if (x === 'emir') setPanelAcik(false); if (kalici) { tercihYaz('tablo-takim', x); tercihYaz('gorunum', 'rota-tablosu'); setGorunum('rota-tablosu'); } };
   const [tabloIstegi, setTabloIstegi] = useState<TabloIstegi | null>(null);
   const seritHatti = useRef<HTMLDivElement>(null);
-  const [kip, setKip] = useState(() => tercihOku('miktar-kipi', 'siparis'));
-  const [siparis, setSiparis] = useState(() => { const n = Number(tercihOku('siparis', '1')); return Number.isFinite(n) && n > 0 ? n : 1; });
-  // Şema ve tabloda operasyon paleti yalnız "+" ile açılır. Yatay hatta palet yoktur: aynı istek üstteki operasyon kutusunu odaklar.
-  const [adimPaneli, setAdimPaneli] = useState(false);
+  // Gösterilen adet; 1 ürünün baz miktarıdır.
+  const [miktar, setMiktar] = useState(() => { const n = Number(tercihOku('siparis', '1')); return tercihOku('miktar-kipi', 'siparis') !== 'baz' && Number.isFinite(n) && n > 0 ? n : 1; });
   const [kutuOdak, setKutuOdak] = useState(false);
   const kutuOdaklandi = useCallback(() => { setKutuOdak(false); }, []);
-  const [kapali, setKapali] = useState<ReadonlySet<string>>(new Set());
   const [tamEkran, setTamEkran] = useState(false);
   // Tam ekrandan Esc ile her yerden çıkılır (B-2482-R3); açık pencere Esc'i kendisi kullanırsa (defaultPrevented) dokunulmaz.
   useEffect(() => {
@@ -96,54 +81,20 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('keydown', esc); };
   }, [tamEkran]);
-  // 2558 b/10: Düzenleme paneli yan çekmecedir, açılışta kapalıdır; tek tık seçer ama açmaz. Çift tık (odak), Enter, "Odakla", üst
-  // çubuktaki düğme ve kapalı şerit açar. Girdi isteyen seçim (giren, yan ürün, adım ekleme, yeni rota) paneli kendisi açar; yoksa
-  // dokunuşun karşılığı görünmezdi. Genişlik sürükleyerek değişir ve hatırlanır (B-2482-R5).
+  // Tabloda ayrıntı alanı "Ayrıntı" düğmesiyle açılır; hatta seçim açar. Girdi isteyen seçim (giren, yan ürün, adım ekleme, yeni rota) alanı
+  // kendisi açar; yoksa dokunuşun karşılığı görünmezdi.
   const [panelAcik, setPanelAcik] = useState(false);
-  const panelDar = !panelAcik;
-  const [panelGenis, setPanelGenis] = useState<number | null>(() => { const n = Number(tercihOku('duzen-paneli-genis', '')); return n > 0 ? n : null; });
-  const govdeRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const g = govdeRef.current;
-    if (!g) return;
-    if (panelGenis === null) g.style.removeProperty('--tc-rr1-panel'); else g.style.setProperty('--tc-rr1-panel', `${String(panelGenis)}px`);
-  });
-  // Gövde sayfanın kalan boyunu alır; tam ekranda kaydıran kap değişir, ürün listesi ve patlamış rota gövdesizdir.
-  // Yatay hatta gövde boy almaz: sayfa kayar, hat yalnız yana kayar, alttaki düzenleme alanı kendi boyundadır (3248).
-  useKalanBoy(govdeRef, !liste && gorunum === 'dikey', `${gorunum}|${String(tamEkran)}|${kok ?? ''}`);
-  // Kap 1200 px'ten darsa iki çekmece birlikte açılınca şema ya da tablo okunmaz: biri açılınca öteki kapanır. 1000'de menü açık
-  // 1280 ekranda palet, şema ve panel birlikte kalıyor, ortadaki adım kartı taşıyordu (3095).
-  const katmanli = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023px)').matches;
-  const darKap = () => (govdeRef.current?.clientWidth ?? 1280) < 1200;
-  const seciliyeDon = () => {
-    window.requestAnimationFrame(() => { govdeRef.current?.querySelector<HTMLElement>('.tc-rr1-secili')?.focus(); });
-  };
-  const panelAcYaz = (v: boolean) => {
-    setPanelAcik(v);
-    // Emir takımında düzenleme alanı çizilmez; onu açan her yol yazılabilen takıma geçer.
-    if (v && emirde) takimSec('giris', false);
-    // Yatay hatta düzenleme alanı alttadır, "+" listesi onunla yarışmaz; şema ve tabloda iki çekmece dar kapta birlikte açılmaz.
-    if (v && !hatli && darKap()) setAdimPaneli(false);
-    if (!v) { setOdak(null); seciliyeDon(); }
-  };
-  const paletYaz = (v: boolean) => {
-    setAdimPaneli(v);
-    if (v && darKap()) setPanelAcik(false);
-    if (!v) seciliyeDon();
-  };
+  // Emir takımında düzenleme alanı çizilmez; onu açan her yol yazılabilen takıma geçer.
+  const panelAc = () => { setPanelAcik(true); if (emirde) takimSec('giris', false); };
   const ACAN: ReadonlySet<Secim['tur']> = new Set(['girenEkle', 'yanEkle', 'adimEkle', 'yeniRota']);
   const secimYaz = (x: Secim | null) => {
     setSecim(x);
-    if (x && ACAN.has(x.tur)) panelAcYaz(true);
-    if (odak && !(x?.tur === 'adim' && x.adimId === odak.adimId)) setOdak(null);
+    if (x && ACAN.has(x.tur)) panelAc();
   };
-  const panelGenisYaz = (px: number | null, bitti: boolean) => { setPanelGenis(px); if (bitti) tercihYaz('duzen-paneli-genis', px === null ? '' : String(px)); };
   const [alanIstegi, setAlanIstegi] = useState<RotaEkrani['alanIstegi']>(null);
   const alanaGidildi = useCallback(() => { setAlanIstegi(null); }, []);
-  const [copUstunde, setCopUstunde] = useState(false);
   const [surukleniyor, setSurukleniyor] = useState(false);
 
-  const miktar = kip === 'baz' ? 1 : siparis;
   const gunSaati = useMemo(() => {
     const dk = new Map((o.veri.durum.cal?.shifts ?? []).map((v) => [v.id, v.netDakika]));
     const hafta = o.veri.ek.takvim?.hafta;
@@ -174,34 +125,21 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     bildir('tamam', `${kod} kaydedildi ve OP ${String(statuNo(a))} çıktısı oldu.`);
     setSecim({ tur: 'adim', urunId: urun, adimId, seq: a.seq, miktar: 1 });
     setPanelAcik(true);
+    setTakim((x) => (x === 'emir' ? 'giris' : x));
   }, [sorgu, h, duzen, bildir]);
-  const kokDegis = (id: string) => { setKok(id); tercihYaz('kok', id); if (kokId) sonUruneYaz(kokId); sonUruneYaz(id); setRevUrun(null); setListe(false); setKapali(new Set()); setOdak(null); };
+  const kokDegis = (id: string) => { setKok(id); tercihYaz('kok', id); if (kokId) sonUruneYaz(kokId); sonUruneYaz(id); setRevUrun(null); setListe(false); };
   // Tabloda yazılmayan hücreler ekrandaki üründedir; başka ürüne geçince kaybolacakları için önce sorulur.
   const [gecilecek, setGecilecek] = useState<string | null>(null);
   const kokSec = (id: string) => { if (id !== kokId && yazilmayanVar) setGecilecek(id); else kokDegis(id); };
   const r: RotaEkrani = {
-    duzen, yetki: o.yetki, secim, sec: secimYaz, git: o.git, kokSec, kapali, gunSaati, odak, araKartlar,
-    odakla: (x) => {
-      if (x === null) { panelAcYaz(false); return; }
-      const a = duzen.adimlar(x.urunId).find((y) => y.id === x.adimId);
-      if (!a) return;
-      setSecim({ tur: 'adim', urunId: x.urunId, adimId: x.adimId, seq: a.seq, miktar });
-      setOdak(x);
-      // 1023 px altında panel şemanın üstüne binen çekmecedir; odakta açılırsa odaklanan adımı örter. Orada panel üst çubuktaki düğmeyle açılır.
-      // Tabloda ise satırda olmayan alanlar yalnız paneldedir; çekmece kapanınca imleç satıra döner.
-      if (katmanli() && gorunum !== 'tablo') return;
-      setPanelAcik(true);
-      if (darKap()) setAdimPaneli(false);
-    },
-    kapaliDegistir: (nid) => { const y = new Set(kapali); if (y.has(nid)) y.delete(nid); else y.add(nid); setKapali(y); },
-    // Açık kalma tercihi yalnız üst çubuktaki düğmeyle yazılır (1111 b); "Araya adım" paleti yalnız bu oturumda açar.
-    paletAc: () => { if (hatli) { setKutuOdak(true); return; } setAdimPaneli(true); if (darKap()) setPanelAcik(false); },
+    duzen, yetki: o.yetki, secim, sec: secimYaz, git: o.git, kokSec, gunSaati,
+    paletAc: () => { setKutuOdak(true); },
     urundenAc: setAlinacak, exceldenAc: setDosyaUrunu,
     eksigeGit: (urunId, adimId, alan) => { eksigeGit(urunId, adimId, alan); },
     alanIstegi, alanaGidildi,
     surukleniyor,
     hatli,
-    // Sürükleme başlarken şema değişirse tarayıcı sürüklemeyi bırakabilir; şeritler bir sonraki turda açılır.
+    // Sürükleme başlarken hat değişirse tarayıcı sürüklemeyi bırakabilir; şeritler bir sonraki turda açılır.
     surukleBasla: () => { window.setTimeout(() => { setSurukleniyor(true); }, 0); },
     surukleBitti: () => { setSurukleniyor(false); },
   };
@@ -211,15 +149,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const dugum = kokId ? agacKur(kokId, miktar, duzen.adimlar, malzeme) : null;
   // Emir yalnız yürürlükteki revizyondan açılır; patlamış rota da ondan kurulur.
   const yururlukteRevizyon = ((y) => (y === null ? null : Number(y.id)))(kokId ? yururlukteki(duzen.revler(kokId)) : null);
-  // Özet çubuğu motorsuzdur: birim malzeme maliyeti (prototipte matCost) ve şemadaki rotaların eksikleri. Bitiş ve darboğaz plan işidir.
-  const birim = (id: string): number | null => {
-    const g = duzen.durum.maliyet?.malzeme[id];
-    const n = g ? Number(g.birimMaliyet) : NaN;
-    return Number.isFinite(n) ? n : null;
-  };
-  const maliyetSonucu = kokId && duzen.durum.maliyet ? malzemeMaliyetiSonucu(kokId, duzen.adimlar, malzeme, birim) : null;
-  const birimMaliyet = maliyetSonucu?.deger ?? null;
-  // 2558 b/7: şemadaki bütün rotaların eksikleri; seçilince adım seçilir ve imleç eksik alana gider.
+  // 2558 b/7: üründeki bütün rotaların eksikleri; seçilince adım seçilir ve imleç eksik alana gider.
   const talimatYok = useTalimatYok(agac.map((id) => ({ urunId: id, revizyonId: duzen.gorulen(id)?.id ?? null })));
   const sorunlar = agac.flatMap((id) => {
     const kod = h.malzeme.get(id)?.code ?? id;
@@ -241,36 +171,21 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const eksigeGit = (urunId: string, adimId: string, alan: EksikAlani) => {
     const a = duzen.adimlar(urunId).find((x) => x.id === adimId);
     if (!a) return;
-    setKapali(new Set());
     secimYaz({ tur: 'adim', urunId, adimId, seq: a.seq, miktar });
     const sutun = ROTA_TABLOSU_SUTUNU[alan];
     if (tabloda && sutun !== undefined) { istekYaz({ satir: satirAnahtari(urunId, duzen.satirKimligi(urunId, adimId)), sutun }); return; }
-    // Tabloda alan satırın içindedir: panel açılmaz, imleç hücreye gider. Kapalı alanda (yetki yok) adımın kendisine.
-    if (gorunum === 'tablo' && TABLO_ALANI[alan]) {
-      window.requestAnimationFrame(() => {
-        const satir = govdeRef.current?.querySelector(`[data-adim="${adimId}"]`);
-        const hucre = satir?.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-alan="${TABLO_ALANI[alan] ?? ''}"]`);
-        const hedef = hucre && !hucre.disabled ? hucre : satir?.querySelector<HTMLElement>('.tc-rr1-at-ad');
-        hedef?.focus();
-        hedef?.scrollIntoView?.({ block: 'center' });
-      });
-      return;
-    }
-    if (gorunum === 'dikey' || gorunum === 'tablo' || tabloda) panelAcYaz(true);
+    if (tabloda) panelAc();
     setAlanIstegi({ adimId, alan });
   };
   const taslakAcik = kokId !== null && agac.some((x) => acikRevizyon(duzen.revler(x)) !== null || duzen.taslakVar(x));
-  const tercihYazVeAyarla = (k: string, v: boolean, yaz: (v: boolean) => void) => { yaz(v); tercihYaz(k, v ? '1' : ''); };
   const digerIslemler: MenuOgesi[] = [
-    { anahtar: 'liste', baslik: liste ? 'Şemaya dön' : 'Rota listesi', simge: 'list', sec: () => { setListe(!liste); } },
+    { anahtar: 'liste', baslik: liste ? 'Rotaya dön' : 'Rota listesi', simge: 'list', sec: () => { setListe(!liste); } },
     ...(yeniRotaAcar(o.yetki) ? [{ anahtar: 'yeni', baslik: 'Yeni ürün rotası', simge: 'plus' as const, sec: () => { setListe(false); secimYaz({ tur: 'yeniRota' }); } }] : []),
     ...(duzenlemeAcar(o.yetki, taslakAcik) ? [{ anahtar: 'excel', baslik: 'Birçok ürünü Excel ile güncelle', simge: 'file' as const, sec: () => { setExcelAcik(true); } }] : []),
     // 4521: yatay hattaki rota başlığı satırı kalktı; ürün kartı ve rota özeti buradan açılır.
-    ...(!liste && hatli && dugum ? [{ anahtar: 'urun', baslik: 'Ürün kartı ve rota özeti', simge: 'box' as const,
-      sec: () => { secimYaz({ tur: 'urun', urunId: dugum.id, nid: dugum.nid, miktar: dugum.miktar }); } }] : []),
+    ...(!liste && dugum ? [{ anahtar: 'urun', baslik: 'Ürün kartı ve rota özeti', simge: 'box' as const,
+      sec: () => { secimYaz({ tur: 'urun', urunId: dugum.id, nid: dugum.nid, miktar: dugum.miktar }); panelAc(); } }] : []),
     ...(!liste && kokId ? [
-      { anahtar: 'ara', baslik: araKartlar ? 'Ara kartları gizle' : 'Ara kartları göster', simge: 'box' as const,
-        sec: () => { tercihYazVeAyarla('ara-kartlar', !araKartlar, setAraKartlar); } },
       { anahtar: 'tam', baslik: tamEkran ? 'Tam ekrandan çık' : 'Tam ekranda aç (F)', simge: (tamEkran ? 'x' : 'expand') as 'x' | 'expand', sec: () => { setTamEkran(!tamEkran); } },
     ] : []),
   ];
@@ -286,9 +201,8 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     const l = sirali(duzen.adimlar(hedef));
     return { urunId: hedef, sonraId: (hatli ? l.filter((x) => adimDali(x) === null).at(-1) : undefined)?.id ?? l.at(-1)?.id ?? null };
   };
-  const ekleyebilir = revId !== null && duzen.duzenlenebilir(revId);
-  const yer = adimPaneli || hatli ? ekleYeri() : null;
-  const yerMetni = yer ? `${h.malzeme.get(yer.urunId)?.code ?? ''}: ${ekleYeriAdi(sirali(duzen.adimlar(yer.urunId)), yer)}` : null;
+  // Tabloda adım satırda yazılır; kutu yalnız ayrıntı alanından yer seçilince (adım ya da dal ekleme) gelir.
+  const yer = hatli || secim?.tur === 'adimEkle' ? ekleYeri() : null;
   const adimiEkle = (yeni: Adim, op: Operasyon): boolean => {
     const y = ekleYeri();
     if (!y) return false;
@@ -296,21 +210,32 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     const l2 = y.katilir && y.dal ? katilanDalEkle(l, y.katilir, yeni, y.dal) : kolaEkle(l, y.sonraId, yeni, y.dal);
     if (!duzen.degistir(y.urunId, () => l2, `${op.abbr ?? op.code} adımı eklendi`)) return false;
     setSecim({ tur: 'adim', urunId: y.urunId, adimId: yeni.id, seq: l2.find((x) => x.id === yeni.id)?.seq ?? 0, miktar });
+    // Tabloda kutu eklemeden sonra kapanır: imleç yeni satıra iner, süreler orada yazılır.
+    if (tabloda) setTabloIstegi({ satir: satirAnahtari(y.urunId, duzen.satirKimligi(y.urunId, yeni.id)), sutun: 'op' });
     return true;
   };
-  const panelEkle = (op: Operasyon) => { adimiEkle(yeniAdim(op, yeniKimlik()), op); };
+
+  // Silinen ya da yeri değişen kart odağı düşürür; odak verilmezse Ctrl+Z ve ikinci taşıma sayfaya gider, işlemez.
+  const kapsayici = useRef<HTMLDivElement>(null);
+  const [odakKarti, setOdakKarti] = useState<{ adimId: string } | null>(null);
+  useEffect(() => {
+    if (odakKarti !== null) kapsayici.current?.querySelector<HTMLElement>(`[data-hk="${odakKarti.adimId}"]`)?.focus();
+  }, [odakKarti]);
 
   const tus = (e: KeyboardEvent<HTMLDivElement>) => {
-    // Esc önce odaktan çıkar (şema kendisi), sonra açık çekmeceyi kapatır; tam ekran ancak ondan sonra kapanır.
-    if (e.key === 'Escape' && !e.defaultPrevented && (odak || panelAcik || adimPaneli) && !(e.target as HTMLElement).closest('[role="dialog"]')) {
+    // Esc önce düzenleme alanını kapatır; tam ekran ancak ondan sonra kapanır. Hatta odak seçili adımın kartına döner, yoksa ok tuşları işlemezdi.
+    if (e.key === 'Escape' && !e.defaultPrevented && (tabloda ? panelAcik : hatPaneli) && !(e.target as HTMLElement).closest('[role="dialog"]')) {
       e.preventDefault();
-      if (odak || panelAcik) panelAcYaz(false); else paletYaz(false);
+      if (tabloda) { setPanelAcik(false); return; }
+      const kart = secim && 'adimId' in secim ? e.currentTarget.querySelector<HTMLElement>(`[data-hk="${secim.adimId}"]`) : null;
+      secimYaz(null);
+      kart?.focus();
       return;
     }
     if ((e.target as HTMLElement).closest('input, select, textarea')) return;
     const k = e.key.toLocaleLowerCase('tr-TR');
     const hedef = secim && 'urunId' in secim ? secim.urunId : revId;
-    // B-2482-2: F tam ekranı her görünümde açar ve kapatır (şema, tablo, patlamış rota); yalnız şema odaktayken değil.
+    // B-2482-2: F tam ekranı her görünümde açar ve kapatır (hat ve tablo).
     if (k === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && (tamEkran || (!liste && kokId))) {
       e.preventDefault();
       setTamEkran(!tamEkran);
@@ -324,8 +249,12 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     // 4523: Delete seçili adımı siler; geri alma bildirimde ve Ctrl+Z'dedir (soru sorulmaz).
     if (e.key === 'Delete' && !e.altKey && !e.ctrlKey && !e.metaKey && secim?.tur === 'adim') {
       e.preventDefault();
-      const a = duzen.adimlar(secim.urunId).find((x) => x.id === secim.adimId);
+      const l = sirali(duzen.adimlar(secim.urunId));
+      const i = l.findIndex((x) => x.id === secim.adimId);
+      const a = l[i];
       if (!a || !duzen.adimiSil(secim.urunId, a)) return;
+      const komsu = l[i + 1] ?? l[i - 1];
+      if (hatli && komsu) setOdakKarti({ adimId: komsu.id });
       const urunId = secim.urunId;
       secimYaz(null);
       bildir('bilgi', `OP ${String(statuNo(a))} ${duzen.opAdi(a.opId) ?? ''} silindi.`, { eylem: { etiket: 'Geri al', yap: () => { duzen.geriAl(urunId, 'geri'); } } });
@@ -340,36 +269,14 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     const i = l.findIndex((x) => x.id === secim.adimId);
     const komsu = l[i + (geri ? -1 : 1)];
     if (!komsu) return;
-    if (e.shiftKey && hatli) duzen.tasi(secim.urunId, (x) => seritteKaydir(x, secim.adimId, geri ? -1 : 1), 'Adım taşındı');
+    if (e.shiftKey && hatli) {
+      if (duzen.tasi(secim.urunId, (x) => seritteKaydir(x, secim.adimId, geri ? -1 : 1), 'Adım taşındı')) setOdakKarti({ adimId: secim.adimId });
+    }
     else if (e.shiftKey) duzen.tasi(secim.urunId, (x) => adimSurukle(x, secim.adimId, komsu.id), 'Adım taşındı');
     else setSecim({ ...secim, adimId: komsu.id, seq: komsu.seq });
   };
 
-  const copeBirak = (v: string) => {
-    const s = surukleCoz(duzen, v);
-    if (s?.tur !== 'adim') return;
-    const a = duzen.adimlar(s.urunId).find((x) => x.id === s.adimId);
-    if (!a || !duzen.adimiSil(s.urunId, a)) return;
-    if (secim?.tur === 'adim' && secim.adimId === s.adimId) secimYaz(null);
-    bildir('bilgi', `OP ${String(statuNo(a))} ${duzen.opAdi(a.opId) ?? ''} silindi.`, { eylem: { etiket: 'Geri al', yap: () => { duzen.geriAl(s.urunId, 'geri'); } } });
-  };
-  // 2558 b/2: çöp alanı yalnız sürüklerken, şemanın üstüne bindirme olarak çıkar; yer açmaz, bırakma hedefi kaymaz.
-  const cop = kokId && duzen.duzenlenebilir(kokId) && surukleniyor ? (
-    <div className={`tc-rr1-copkutu${copUstunde ? ' tc-rr1-cop-ustunde' : ''}`} role="region" aria-label="Adımı silmek için buraya sürükle"
-      onDragOver={(e) => { e.preventDefault(); setCopUstunde(true); }} onDragLeave={() => { setCopUstunde(false); }}
-      onDrop={(e) => { e.preventDefault(); setCopUstunde(false); copeBirak(e.dataTransfer.getData(SURUKLE_TURU)); }}>
-      <Simge ad="trash" boyut="k" /> Silmek için adımı buraya sürükle
-    </div>
-  ) : null;
-
-  // 3095: Panel, gösterilen rotanın revizyon satırındadır (revizyonun hemen yanında, Geri al ve Yinele ile); üst çubuğun sağında
-  // kaldığında kaydırınca görünmüyordu.
-  const panelDugmesi = (
-    <Dugme className="tc-rr1-kd" tur="ikincil" simge={panelDar ? 'chev-left' : 'chev-right'} aria-expanded={panelAcik} aria-controls="tc-rr1-duzen"
-      aria-label="Düzenleme paneli"
-      title={panelDar ? 'Düzenleme panelini aç' : 'Düzenleme panelini kapat; çalışma alanı genişler'} onClick={() => { panelAcYaz(!panelAcik); }}><span className="tc-rr1-dar-gizli">Panel</span></Dugme>
-  );
-  // Revizyon çubuğu yalnız seçili rota varken çizilir; yoksa (ilk rota) Panel üst çubukta kalır.
+  // Revizyon çubuğu yalnız seçili rota varken çizilir;
   const revSatiri = !liste && kokId !== null && revId !== null;
   // 3295 a: şablon işleri revizyon çubuğundadır; palet düğmesi yoktur, adım "+" ile eklenir.
   const sablonVar = revId !== null && duzen.adimlar(revId).length > 0;
@@ -377,7 +284,6 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     kaynakEkle: duzenlemeAcar(o.yetki, taslakAcik) && sablonVar ? () => { setAlinacak(revId); } : null,
     exceldenEkle: revId !== null && duzen.duzenlenebilir(revId) && sablonVar ? () => { setDosyaUrunu(revId); } : null,
     sablonSakla: o.yetki.sablonYaz && sablonVar ? () => { setSaklaAcik(true); } : null,
-    panelDugmesi: hatli || tabloda ? null : panelDugmesi,
   } : null;
 
   // 4878: revizyon satırı varken üst alan onun içinde iki satırdır (ürün, revizyon ve eylemler; altında görünüm, miktar ve özet); yoksa
@@ -391,42 +297,25 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
         title="Bütün ürünler ve rota durumları: arama, süzgeç, tablo" />
     </>
   );
-  const gorunumler: { ad: string; baslik: string; simge: 'route' | 'layers' | 'grid' | 'list'; ipucu: string }[] = [
-    { ad: 'hat', baslik: 'Yatay hat', simge: 'route', ipucu: 'Rota soldan sağa; dallar kendi şeridinde, üstte süre şeridi' },
-    { ad: 'rota-tablosu', baslik: 'Tablo', simge: 'grid', ipucu: 'Bütün parçaların adımları Excel gibi: kopyala, yapıştır, doldur, sil' },
-    { ad: 'dikey', baslik: 'Akış şeması', simge: 'layers', ipucu: 'Dikey akış şeması: yakınlaştırma ve sürükleyerek taşıma' },
-    { ad: 'tablo', baslik: 'Akış tablosu', simge: 'list', ipucu: 'Adımlar tablo olarak' },
+  const gorunumler: { ad: string; baslik: string; simge: 'route' | 'grid'; secili: boolean; ipucu: string }[] = [
+    { ad: 'hat', baslik: 'Yatay hat', simge: 'route', secili: hatli, ipucu: 'Rota soldan sağa; dallar kendi şeridinde, üstte süre şeridi' },
+    { ad: 'rota-tablosu', baslik: 'Tablo', simge: 'grid', secili: tabloda, ipucu: 'Bütün parçaların adımları Excel gibi: kopyala, yapıştır, doldur, sil' },
   ];
   const gorunumSecimi = (
     <span className="tc-rr1-seg tc-rr1-gorunum-seg" role="group" aria-label="Görünüm">
       {gorunumler.map((g) => (
-        <button key={g.ad} type="button" aria-pressed={gorunum === g.ad} aria-label={g.baslik} title={`${g.baslik}: ${g.ipucu}`}
+        <button key={g.ad} type="button" aria-pressed={g.secili} aria-label={g.baslik} title={`${g.baslik}: ${g.ipucu}`}
           onClick={() => { tercih('gorunum', g.ad, setGorunum); }}>
           <Simge ad={g.simge} boyut="k" /><span className="tc-rr1-gorunum-ad">{g.baslik}</span>
         </button>
       ))}
     </span>
   );
-  // 4353: miktar seçimi ile sipariş miktarı birlikte satır değiştirir; sayı kutusu tek başına alt satıra düşmez.
-  const miktarSecimi = (
-    <span className="tc-rr1-miktargrup">
-      <span className="tc-rr1-seg" role="group" aria-label="Gösterilen miktar">
-        <button type="button" aria-pressed={kip === 'baz'} aria-label="Baz miktar" title="Baz miktar: ürünün 1 birimi" onClick={() => { tercih('miktar-kipi', 'baz', setKip); }}>Baz<span className="tc-rr1-genis-ad"> miktar</span></button>
-        <button type="button" aria-pressed={kip !== 'baz'} onClick={() => { tercih('miktar-kipi', 'siparis', setKip); }}>Sipariş</button>
-      </span>
-      {kip !== 'baz' && (
-        <input className="tc-rr1-sayi" inputMode="decimal" aria-label="Sipariş miktarı" value={String(siparis)}
-          onChange={(e) => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n) && n > 0) { setSiparis(n); tercihYaz('siparis', String(n)); } }} />
-      )}
-    </span>
-  );
-  // Adet hatta süre şeridindedir; 1, ürünün baz miktarıdır.
-  const adetYaz = (n: number) => { setSiparis(n); tercihYaz('siparis', String(n)); tercih('miktar-kipi', n === 1 ? 'baz' : 'siparis', setKip); };
+  const adetYaz = (n: number) => { setMiktar(n); tercihYaz('siparis', String(n)); tercihYaz('miktar-kipi', n === 1 ? 'baz' : 'siparis'); };
   // Düzenlenemeyen rotada kutunun yerinde nedeni yazar; onaydaki revizyonun durumu alttaki satırda zaten yazılıdır.
   const operasyonKutusu = !yer || dugum?.dongu ? null : duzen.duzenlenebilir(yer.urunId)
     ? <OperasyonKutusu r={r} yer={yer} baskaParca={yer.urunId === kokId ? null : h.malzeme.get(yer.urunId)?.code ?? null} odakIste={kutuOdak} odaklandi={kutuOdaklandi} ekle={adimiEkle} />
     : <span className="tc-rr1-ipucu tc-rr1-kilit" title={duzen.kilitNedeni(yer.urunId) ?? undefined}><Simge ad="lock" boyut="k" /> {duzen.gorulen(yer.urunId)?.status === 'onay' ? 'Onay sürerken değişmez' : duzen.kilitNedeni(yer.urunId)}</span>;
-  const araclar = hatli ? operasyonKutusu : tabloda ? null : miktarSecimi;
   const sorunOzeti = sorunlar.length + yazilmayanlar.length > 0 ? (
     <span className="tc-rr1-sorunlar">
       <Menu etiket={`Eksikler: ${String(sorunlar.length + yazilmayanlar.length)}`} simge="alert" metin={<>Eksikler <b>{sorunlar.length + yazilmayanlar.length}</b></>}
@@ -438,18 +327,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
           sec: () => { eksigeGit(x.urunId, x.adimId, x.alan); },
         }))]} />
     </span>
-  ) : <span className="tc-rr1-sorunyok" title="Şemadaki rotalarda eksik yok"><Simge ad="check" boyut="k" />Eksik yok</span>;
-  // 2558 b/7: özet maliyet ve eksiklerdir; 1440 altında maliyetin adı ipucunda kalır, değer ve simge görünür.
-  const rotaOzeti = (
-    <span className="tc-rr1-ozetgrup" role="group" aria-label="Rota özeti">
-      {o.yetki.maliyetOku && (
-        <span className="tc-rr1-ozet" title={birimMaliyet === null ? maliyetSonucu?.neden ?? 'Maliyet okuma yetkiniz yok ya da maliyet okunamadı.' : 'Birim malzeme maliyeti: girenlerin birim maliyet toplamı; işçilik ve makine hariç'}>
-          <Simge ad="lira" boyut="k" /><span className="tc-rr1-genis-ad">Birim malzeme maliyeti </span><b>{birimMaliyet === null ? YOK : `${sayi(Math.round(birimMaliyet * 100) / 100)} ₺`}</b>
-        </span>
-      )}
-      {sorunOzeti}
-    </span>
-  );
+  ) : <span className="tc-rr1-sorunyok" title="Bu ürünün rotalarında eksik yok"><Simge ad="check" boyut="k" />Eksik yok</span>;
   const emirDugmesi = kokId && (o.yetki.emirRotasizAc || o.yetki.rotaEmreKopyala) && (
     // Revizyon satırında birincil eylem varken bu düğme ikincildir (2155-9 a, tek birincil).
     <Dugme className="tc-rr1-kd" simge="clipboard-check" aria-label="Üretim emri oluştur" title="Bu üründen üretim emri oluştur"
@@ -460,7 +338,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const anaEylemVar = revId !== null && revizyonAnaEylemiVar(r, revId);
   const emirMenude = Boolean(emirDugmesi) && anaEylemVar && kokId !== null;
   const ust: UstSatir = {
-    bas: urunSecici, alt: <>{gorunumSecimi}{araclar}<span className="tc-rr1-grow" />{rotaOzeti}</>,
+    bas: urunSecici, alt: <>{gorunumSecimi}{operasyonKutusu}<span className="tc-rr1-grow" />{sorunOzeti}</>,
     son: <>{!emirMenude && emirDugmesi}</>,
     ekMenu: emirMenude && kokId ? [...digerIslemler, {
       anahtar: 'emir', baslik: 'Üretim emri oluştur', simge: 'clipboard-check', sec: () => { void yonlen(`/uretim-emirleri?yeni=1&urun=${encodeURIComponent(kokId)}`); },
@@ -486,17 +364,16 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     </>
   );
   return (
-    <div className={`tc-rr1${tamEkran ? ' tc-rr1-tam' : ''}`} data-parca="R1" onKeyDown={tus}>
+    <div className={`tc-rr1${tamEkran ? ' tc-rr1-tam' : ''}`} data-parca="R1" ref={kapsayici} onKeyDown={tus}>
       {pencereler}
       {(liste || !revCubuguVar || tamEkran) && (
       <div className="tc-rr1-top">
           <div className="tc-rr1-top-sira" data-parca="ust-kimlik">
-            {liste ? <Dugme className="tc-rr1-kd" tur="ikincil" simge="chev-left" onClick={() => { setListe(false); }}>Şemaya dön</Dugme> : !revCubuguVar && urunSecici}
+            {liste ? <Dugme className="tc-rr1-kd" tur="ikincil" simge="chev-left" onClick={() => { setListe(false); }}>Rotaya dön</Dugme> : !revCubuguVar && urunSecici}
             {!liste && !revCubuguVar && kokId && gorunumSecimi}
-            {!liste && !revCubuguVar && kokId && araclar}
+            {!liste && !revCubuguVar && kokId && operasyonKutusu}
             <span className="tc-rr1-grow" />
-            {!liste && !revCubuguVar && kokId && rotaOzeti}
-            {!liste && !hatli && !tabloda && !revSatiri && panelDugmesi}
+            {!liste && !revCubuguVar && kokId && sorunOzeti}
             {/* Tam ekrandan çıkış kaydırmadan görünür kalır (B-2482-R3); girişi ⋯ menüsünde ve F tuşundadır. */}
             <span className="tc-rr1-eylemgrup">
               {tamEkran && (
@@ -513,7 +390,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
         gec={() => { const id = gecilecek; setGecilecek(null); duzen.bekleyeniBirak(agac); if (id !== null) kokDegis(id); }} />
       <OnayPenceresi
         acik={duzen.tasimaOnayi !== null} baslik="Dalın yeri değişsin mi?" onayMetni="Taşı" vazgec={() => { duzen.tasimaKarari(false); }}
-        onayla={() => { duzen.tasimaKarari(true); }}
+        onayla={() => { duzen.tasimaKarari(true); if (hatli && secim?.tur === 'adim') setOdakKarti({ adimId: secim.adimId }); }}
       >
         <p>Bu taşıma dalın çatallandığı ya da birleştiği adımı değiştirir:</p>
         <ul>{duzen.tasimaOnayi?.farklar.map((f) => <li key={f}>{f}</li>)}</ul>
@@ -527,18 +404,18 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
                 <SureSeridi r={r} d={dugum} z={zamanCizelgesi(seritAdimlari, sureGirdisi(r, dugum))} y={hatYerlesimi(seritAdimlari)} adet={miktar} adetYaz={adetYaz} hat={seritHatti} />
               )}
               {emirde ? (
-                <EmirTakimi revizyonId={yururlukteRevizyon} miktar={miktar} baz={kip === 'baz'} sec={(x) => { takimSec(x, true); }} buyuk={tamEkran} buyukYaz={setTamEkran} />
+                <EmirTakimi revizyonId={yururlukteRevizyon} miktar={miktar} baz={miktar === 1} sec={(x) => { takimSec(x, true); }} buyuk={tamEkran} buyukYaz={setTamEkran} />
               ) : (
               <div className="tc-rr1-hatli-ic" {...(panelAcik ? { 'data-panel': '' } : {})}>
-                <RotaTablosu r={r} kok={dugum} urunler={agac} sorunlar={sorunlar} istek={tabloIstegi} istekYaz={setTabloIstegi} buyuk={tamEkran} buyukYaz={setTamEkran} panel={panelAcik} panelYaz={panelAcYaz}
+                <RotaTablosu r={r} kok={dugum} urunler={agac} sorunlar={sorunlar} istek={tabloIstegi} istekYaz={setTabloIstegi} buyuk={tamEkran} buyukYaz={setTamEkran} panel={panelAcik} panelYaz={setPanelAcik}
                   revUrun={revId} revSec={(id) => { setRevUrun(id); setTamEkran(false); }} takim={takim} takimSec={takimSec} emir={emirYetkisi} />
-                {panelAcik && <DuzenlemePaneli r={r} acik kapat={() => { panelAcYaz(false); }} />}
+                {panelAcik && <DuzenlemePaneli r={r} acik kapat={() => { setPanelAcik(false); }} />}
               </div>
               )}
             </div>
-          ) : hatli || tabloda ? (
+          ) : (
             // Üstte süre şeridi, altında yatay hat; seçilen öğenin düzenleme alanı geniş ekranda hattın yanında, darda altındadır.
-            <div ref={govdeRef} className="tc-rr1-hatli">
+            <div className="tc-rr1-hatli">
               <div className="tc-rr1-hatli-ic" {...(hatPaneli ? { 'data-panel': '' } : {})}>
               {dugum ? <YatayHat r={r} kok={dugum} adet={miktar} adetYaz={adetYaz} /> : (
                 <div className="tc-rr1-emptycv">
@@ -550,29 +427,6 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
               {hatPaneli && <DuzenlemePaneli r={r} acik kapat={() => { secimYaz(null); }} />}
               </div>
             </div>
-          ) : (
-          <div ref={govdeRef} className={`tc-rr1-body${ekleyebilir ? ' tc-rr1-adimli' : ''}${adimPaneli ? '' : ' tc-rr1-palet-dar'}${gorunum === 'tablo' ? ' tc-rr1-tbl' : ''}${panelDar ? ' tc-rr1-dar' : ''}`}>
-            {kokId && adimPaneli && <AdimPaneli r={r} ekle={panelEkle} yer={yerMetni} urunId={yer?.urunId ?? null} kapat={() => { paletYaz(false); }} />}
-            {dugum ? (
-              gorunum === 'tablo'
-                ? <AkisTablosu r={r} urunler={agac} miktar={miktar} cop={cop} eksikler={sorunlar} />
-                // 3647: adımı olmayan tek ürünlük rotada Yatay hattaki "Nasıl başlayalım?" ekranı şemada da gelir (şablon, benzer ürün, boş).
-                : kokId && agac.length === 1 && !dugum.dongu && duzen.adimlar(kokId).length === 0 && !duzen.mesgul
-                  ? <SablonSecici r={r} urunId={kokId} />
-                  : <AkisSemasi r={r} kok={dugum} cop={cop} />
-            ) : (
-              <div className="tc-rr1-emptycv">
-                <h3>İlk rotanı kur</h3>
-                <p className="tc-rr1-ipucu">Bir mamul seç, sonra rotasına adım ekleyip her adıma giren ve çıkan malzemeleri bağla. Ürün kartı Malzeme Kataloğu&apos;nda açılır.</p>
-                {yeniRotaAcar(o.yetki) && <Dugme tur="birincil" simge="plus" onClick={() => { secimYaz({ tur: 'yeniRota' }); }}>Yeni rota</Dugme>}
-              </div>
-            )}
-            <div className="tc-rr1-insp-kap">
-              {!panelDar && <PanelTutamagi govde={() => govdeRef.current} genislik={panelGenis} yaz={panelGenisYaz} />}
-              <DuzenlemePaneli r={r} acik={panelAcik} kapat={() => { panelAcYaz(false); }} />
-              {panelDar && <PanelSeridi r={r} ac={() => { panelAcYaz(true); }} />}
-            </div>
-          </div>
           )}
         </>
       )}

@@ -28,6 +28,15 @@ function kume(deger: string | null): ReadonlySet<string> {
   return k;
 }
 
+// Başta gizli gelen sütun (Sutun.ilkGizli) saklanan kümede yokken gizlidir; kişi açınca kümeye "+anahtar" yazılır. Kayıtlı görünüm kümeyi
+// olduğu gibi taşır: sütun eklenmeden önce kaydedilmiş görünüm onu açmaz.
+const acikIsareti = (anahtar: string): string => `+${anahtar}`;
+export const sutunGizliMi = (kume: ReadonlySet<string>, s: { anahtar: string; ilkGizli?: boolean | undefined }): boolean =>
+  (s.ilkGizli === true ? !kume.has(acikIsareti(s.anahtar)) : kume.has(s.anahtar));
+export const sutunGizle = (gizle: (anahtar: string, gizli: boolean) => void, s: { anahtar: string; ilkGizli?: boolean | undefined }, gizli: boolean): void => {
+  if (s.ilkGizli === true) gizle(acikIsareti(s.anahtar), !gizli); else gizle(s.anahtar, gizli);
+};
+
 // Tablo adı yoksa hiçbir sütun gizli değildir (kancanın koşulsuz çağrılabilmesi için).
 export function useGizliSutunlar(tablo: string | null): [ReadonlySet<string>, (anahtar: string, gizli: boolean) => void] {
   const deger = useSyncExternalStore(abone, () => (tablo === null ? null : oku(sutunAnahtari(tablo))));

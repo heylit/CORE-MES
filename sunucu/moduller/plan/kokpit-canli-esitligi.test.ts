@@ -220,8 +220,9 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       } finally { const k = await calismaOku(); await ayarla({ cikisGunleri: onceki.cikisGunleri }, k.calisma, k.surum); }
     });
 
+    // Geçmiş termin iki gün öncedir: dünün termini gece yarısı dolar ve Kokpit'in dönüşü çeyrek saate yuvarlandığından ilk dakikalarda iki yer ayrı söyler.
     for (const [ad, gidis, termin, geciken] of [
-      ['firmada, dönüşü terminden sonra', 1, 2, 1], ['firmada, dönüşü terminden önce', 1, 5, 0], ['firmada, süresi geçmiş, termini dün', 9, -1, 1], ['firmada, süresi geçmiş, termini yarın', 9, 1, 0],
+      ['firmada, dönüşü terminden sonra', 1, 2, 1], ['firmada, dönüşü terminden önce', 1, 5, 0], ['firmada, süresi geçmiş, termini geçmiş', 9, -2, 1], ['firmada, süresi geçmiş, termini yarın', 9, 1, 0],
       ['rafta, dönüşü terminden sonra', null, 3, 1], ['rafta, dönüşü terminden önce', null, 15, 0],
     ] as [string, number | null, number, number][]) {
       test(`iç işleri bitmiş emir (${ad}) da sayılır`, async () => {

@@ -6,7 +6,7 @@ import { dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { kuyrukYazGovdesi, senaryoGovdesi, type KuyrukYazCevabi, type PlanAyari } from '#paylasilan/sozlesme/plan.ts';
 import type { Kaynak } from './kurallar.ts';
-import { ayarOku, bedelAyariOku, calismaSurumuYaz, bekleyenSiralar as bekleyenSiraSatirlari, canliAraliktakiIsler, canliYerlesimleri, senaryo, senaryoAc as taslakAc, tabanOku, type TabanSatiri } from './sorgular.ts';
+import { ayarOku, bedelAyariOku, calismaSurumuYaz, bekleyenSiralar as bekleyenSiraSatirlari, canliAraliktakiIsler, canliYerlesimleri, makinelerinCanliIsleri, senaryo, senaryoAc as taslakAc, tabanOku, type TabanSatiri } from './sorgular.ts';
 import {
   malzemeMaliyetiCozucusuKaydet, planMotoruCozucusuKaydet, tahminiMaliyetCozucusuKaydet,
   type PlanMotoruCozucusu, type PlanMotoruIstegi, type MalzemeMaliyetiCozucusu, type TahminiMaliyetCozucusu,
@@ -70,6 +70,15 @@ export type { PlanSapmasi } from './sapma.ts';
 export const canliPlan = async (db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; baslangic: string; bitis: string }[]> =>
   (isEmriIdleri.length === 0 ? [] : (await canliYerlesimleri(db, isEmriIdleri))
     .map((y) => ({ isEmriId: y.isEmriId, baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString() })));
+
+// 5338: makinenin canlı plandaki işleri, başlama sırasıyla; bölünmüş işte makinenin kendi payının saatleri.
+export async function makineninPlani(db: Db, makineId: number): Promise<{ isEmriId: number; baslangic: string; bitis: string }[]> {
+  const isler = [...new Set((await makinelerinCanliIsleri(db, [makineId])).map((i) => i.isEmriId))];
+  return (isler.length === 0 ? [] : await canliYerlesimleri(db, isler))
+    .flatMap((y) => ((y.parcalar?.length ?? 0) > 0 ? y.parcalar! : [y]).filter((p) => p.kaynak.tur === 'makine' && p.kaynak.id === makineId)
+      .map((p) => ({ isEmriId: y.isEmriId, baslangic: p.baslangic.toISOString(), bitis: p.bitis.toISOString() })))
+    .sort((a, b) => a.baslangic.localeCompare(b.baslangic) || a.isEmriId - b.isEmriId);
+}
 
 // 4659: iş emirlerinin canlı plandaki kaynağı (bölünmüş işte ana satırın, yani ilk parçanın kaynağı); yerleşimi olmayan iş emri haritada yok.
 // 4669: bölünmüş işte paylar da gelir (iki ya da daha çok parça); üretim emri ekranı bunları salt okunur gösterir, düzenleme planda kalır.

@@ -10,7 +10,7 @@ const is = (id: number, plan: number | null, kuyruk: number | null = null, ek: {
     planSaati: plan === null ? null : { baslangic: ek.bas ?? '2026-12-24T11:30:00Z', bitis: '2026-12-31T11:40:00Z' },
   } },
 });
-const uzunlar = (l: ReturnType<typeof is>[], simdi = SIMDI) => { const m = siraNedenleri(l, simdi); return l.map((x) => m.get(x)?.uzun ?? null); };
+const uzunlar = (l: ReturnType<typeof is>[], simdi = SIMDI) => { const m = siraNedenleri(l, simdi); return l.map((x) => m.get(x) ?? null); };
 
 describe('sıranın nedeni (4870 T5b)', () => {
   it('planla aynı sırada yeri ve başlama saati yazar; saat tesisin saatidir', () => {

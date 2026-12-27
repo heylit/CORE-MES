@@ -5,7 +5,7 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 const YOL = '/uretim-emirleri?gorunum=akis&akis=giris';
 const op = (opNo: number, ad: string, ek: Record<string, unknown> = {}) => ({
   isEmriId: opNo, opNo, ad, yer: 'ORN CNC Freze istasyonu', makine: 'ORN Tezgâh 1', fason: false, smartes: false, durum: 'calisiyor',
-  gelen: 100, giden: null, saglam: null, hurda: null, ayrilan: null, kalan: 100, kilit: null, donenKilidi: null, hasarliKilidi: null, sorun: null, denetlenmedi: null, acikTelafi: null, ...ek,
+  gelen: 100, giden: null, saglam: null, hurda: null, ayrilan: null, kalan: 100, kilit: null, donenKilidi: null, hasarliKilidi: null, sorun: null, denetlenmedi: null, acikTelafi: null, katilacak: null, bitirilmedi: false, ...ek,
 });
 const sorun = (tur: string, metin: string, bilgi = false, ayrinti: string | null = null, oneri: number | null = null) => ({ tur, metin, ayrinti, bilgi, oneri });
 const EMIRLER = [
@@ -43,7 +43,7 @@ const TELAFILI_KAYITLAR = { emirNo: 'ORN-UE-0003', opNo: 20, ad: 'Freze', kayitl
     { adet: 15, sayim: 20, zaman: '2030-01-09T09:30:00Z' }, { adet: 5, sayim: null, zaman: '2030-01-09T10:00:00Z' }] },
 ] };
 const KONTROL = {
-  yenidenAcilan: [], engeller: [], uyarilar: ['OP 30 ORN-UE-0001: süre girilmediği için maliyet yazılmadı.'], stok: [{ emirId: 1, malzemeId: 7, malzeme: 'ORN Yuvarlak çubuk çelik 60 mm', birim: 'kg', fark: '-48.25' }],
+  bekleyen: [], yenidenAcilan: [], engeller: [], uyarilar: ['OP 30 ORN-UE-0001: süre girilmediği için maliyet yazılmadı.'], stok: [{ emirId: 1, malzemeId: 7, malzeme: 'ORN Yuvarlak çubuk çelik 60 mm', birim: 'kg', fark: '-48.25' }],
   dusulen: [{ isEmriId: 130, tur: 'saglam', kisi: 'ORN Kişi Uzunsoyad', zaman: '2030-01-08T09:30:00Z', lot: 'ORN-UE-0001-P1', eski: 45, yeni: 40 }],
   operasyonlar: [10, 30].map((opNo) => ({ emirId: 1, emirNo: 'ORN-UE-0001', parca: 'ORN Bağlantı flanşı', isEmriId: 100 + opNo, opNo, ad: opNo === 10 ? 'Torna' : 'Taşlama',
     once: { gelen: 100, saglam: 10, hurda: 1, kalan: opNo === 10 ? 87 : -15, bitti: false }, sonra: { gelen: 100, saglam: 50, hurda: 1, kalan: opNo === 10 ? 47 : -10, bitti: false } })),
@@ -51,14 +51,14 @@ const KONTROL = {
 const SIPARIS_SORUSU = { kod: 'DOGRULAMA', mesaj: 'OP 20: Dönüşün hizmet siparişi satırını seçin.', alan: 'siparisSatirId',
   ayrinti: { secim: { tur: 'siparis', isEmriId: 120, secenekler: [{ id: 5, ad: 'ORN-SP-0001 (kalan 90 adet)' }, { id: 6, ad: 'ORN-SP-0002 (kalan 30 adet)' }] } } };
 const FASON_KONTROL = {
-  yenidenAcilan: [], engeller: [], dusulen: [], stok: [],
+  bekleyen: [], yenidenAcilan: [], engeller: [], dusulen: [], stok: [],
   uyarilar: ['OP 20: Dönüş ORN-SP-0002 (kalan 30 adet) siparişine yazılır.', 'OP 20: Fason dönüşü sonradan azaltılamaz.', 'OP 20: dönen parça kalite kararı bekler; operasyon kararla kapanır.'],
   operasyonlar: [{ emirId: 1, emirNo: 'ORN-UE-0001', parca: 'ORN Bağlantı flanşı', isEmriId: 120, opNo: 20, ad: 'Kaplama',
     once: { gelen: 60, saglam: 30, hurda: 2, kalan: 10, bitti: false }, sonra: { gelen: 60, saglam: 45, hurda: 2, kalan: 0, bitti: false } }],
 };
 const TELAFI_SORUSU = { kod: 'DOGRULAMA', mesaj: 'OP 20: Bu fark SmartES’e sonra girilecek mi, hiç girilmeyecek mi? Seçin.', alan: 'telafi', ayrinti: { secim: { tur: 'telafi', isEmriId: 320 } } };
 const TELAFI_KONTROL = {
-  yenidenAcilan: [], engeller: [], dusulen: [], stok: [], uyarilar: [],
+  bekleyen: [], yenidenAcilan: [], engeller: [], dusulen: [], stok: [], uyarilar: [],
   operasyonlar: [{ emirId: 3, emirNo: 'ORN-UE-0003', parca: 'ORN Kapak', isEmriId: 320, opNo: 20, ad: 'Freze',
     once: { gelen: 60, saglam: 45, hurda: 0, kalan: 15, bitti: false }, sonra: { gelen: 60, saglam: 55, hurda: 0, kalan: 5, bitti: false } }],
 };
@@ -105,7 +105,7 @@ test('doğru toplam yazılır, kontrol edilir, kaydedilir; çubuk alt gezinmenin
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: { emirler: [], operatorler: [{ id: 7, ad: 'ORN Operatör' }], hurdaNedenleri: [] } }));
   const gidenler: string[] = [];
   await page.route('**/api/stok/uretim-girisi-tablosu/kontrol', (r) => { gidenler.push(r.request().postData() ?? ''); return r.fulfill({ json: KONTROL }); });
-  await page.route('**/api/stok/uretim-girisi-tablosu/kaydet', (r) => { gidenler.push(r.request().postData() ?? ''); return r.fulfill({ json: { yazilan: 2, uyarilar: [] } }); });
+  await page.route('**/api/stok/uretim-girisi-tablosu/kaydet', (r) => { gidenler.push(r.request().postData() ?? ''); return r.fulfill({ json: { yazilan: 2, bitirilen: 0, uyarilar: [] } }); });
   await ac(YOL);
   const op10 = page.getByRole('textbox', { name: 'ORN-UE-0001 OP 10 sağlam' });
   await expect(op10).toHaveValue('10');
@@ -202,6 +202,51 @@ test('SmartES operasyonunda fark sorulur, beklenen telafi ve kapandığı sayım
   await expect(pencere.getByLabel('Neden')).toHaveAttribute('aria-invalid', 'true');
   expect(gidenler.at(-1)).toMatchObject({ operasyonlar: [{ isEmriId: 320, saglam: { eski: 45, yeni: 55 }, telafi: 'kalici' }] });
   expect(ag.yazmalar.filter((y) => !y.includes('/kontrol'))).toEqual([]);
+});
+
+// 5381: hatalı parçanın katılacağı operasyon: katılacak adet satırda, "beklemeden bitir" kontrol penceresinde, Bitir adedi tamam satırda.
+const KATILACAK = '2 parça kalite kararı bekliyor, bu operasyonda katılacak (/1, /2).';
+const BIRLESME = [{ emirId: 5, emirNo: 'ORN-UE-0005', parca: 'ORN Gövde', adet: 10, smartes: false, kapanista: false, biten: null, sorunSayisi: 0, operasyonlar: [
+  op(10, 'Torna', { isEmriId: 510, durum: 'tamam', gelen: 10, saglam: 8, hurda: 0, ayrilan: 0, kalan: 0 }),
+  op(20, 'Kaplama', { isEmriId: 520, fason: true, yer: 'ORN Fasoncu', makine: null, gelen: 8, giden: 8, saglam: 8, hurda: 0, kalan: 0, bitirilmedi: true, katilacak: { adet: 2, metin: KATILACAK } }),
+  op(30, 'Taşlama', { isEmriId: 530, gelen: 8, kalan: 8, katilacak: { adet: 1, metin: '1 parça ayrı partide, bu operasyonda katılacak (/3).' } }),
+] }];
+const BIRLESME_KONTROL = {
+  engeller: [], dusulen: [], stok: [], yenidenAcilan: [], uyarilar: [`OP 30 açık kalacak: ${KATILACAK}`], bekleyen: [{ isEmriId: 520, opNo: 20, adet: 2, metin: KATILACAK, bitirilebilir: true }, { isEmriId: 530, opNo: 30, adet: 2, metin: KATILACAK, bitirilebilir: true }],
+  operasyonlar: [{ emirId: 5, emirNo: 'ORN-UE-0005', parca: 'ORN Gövde', isEmriId: 520, opNo: 20, ad: 'Kaplama', once: { gelen: 8, saglam: 8, hurda: 0, kalan: 0, bitti: false }, sonra: { gelen: 8, saglam: 8, hurda: 0, kalan: 0, bitti: true } }],
+};
+test('katılacak parça satırda yazar; Bitir ve beklemeden bitir aynı pencereden kaydedilir; taşma yok', async ({ page, ac, ag }) => {
+  await besle(page, tablo(BIRLESME, { sorun: 0 }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: { emirler: [], operatorler: [{ id: 7, ad: 'ORN Operatör' }], hurdaNedenleri: [] } }));
+  const gidenler: unknown[] = [];
+  await page.route('**/api/stok/uretim-girisi-tablosu/kontrol', (r) => { gidenler.push(r.request().postDataJSON()); return r.fulfill({ json: BIRLESME_KONTROL }); });
+  await page.route('**/api/stok/uretim-girisi-tablosu/kaydet', (r) => { gidenler.push(r.request().postDataJSON()); return r.fulfill({ json: { yazilan: 1, bitirilen: 2, uyarilar: [] } }); });
+  await ac(YOL);
+  await expect(page.getByText(KATILACAK)).toBeVisible();
+  const bitir = page.getByRole('button', { name: 'ORN-UE-0005 OP 20 bitir' });
+  await bitir.scrollIntoViewIfNeeded();
+  await expect(page.getByText('Adedi tamam, bitirilmedi.')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await bitir.click();
+  await expect(page.getByText('Bitirilecek, henüz kaydedilmedi')).toBeVisible();
+  await page.getByRole('textbox', { name: 'ORN-UE-0005 OP 30 sağlam' }).fill('8');
+  await page.getByRole('button', { name: 'Kontrol et' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Kontrol et ve kaydet' });
+  await expect(pencere.getByText('OP 20 Kaplama: bitirilecek')).toBeVisible();
+  await pencere.getByLabel('Üreten').selectOption('7');
+  await expect(pencere.getByText(`${KATILACAK} Bitirirseniz sonradan kabul edilen parça`)).toBeVisible();
+  const kutu = pencere.getByRole('checkbox', { name: 'OP 30: 2 parçayı beklemeden bitir' });
+  await expect(kutu).not.toBeChecked();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma, kontrol penceresi').toBeLessThanOrEqual(0);
+  await kutu.check();
+  await expect(pencere.getByRole('button', { name: 'Hepsini kaydet' })).toBeEnabled();
+  await pencere.getByRole('button', { name: 'Hepsini kaydet' }).click();
+  await expect(page.getByText('1 değişiklik kaydedildi. 2 operasyon bitirildi.')).toBeVisible();
+  const ayni = (n: number) => ({ eski: n, yeni: n });
+  expect(gidenler.at(-1)).toMatchObject({ operatorId: 7, operasyonlar: [
+    { isEmriId: 520, bitir: true, giden: ayni(8), saglam: ayni(8), hurda: ayni(0) }, { isEmriId: 530, bitir: true, saglam: { eski: null, yeni: 8 }, hurda: { eski: null, yeni: 0 } },
+  ] });
+  expect(ag.hatalar).toEqual([]);
 });
 
 test('sorun yoksa söyler ve denetlenemeyenin sayısını yazar; gerçek sunucu cevabı da açılır', async ({ page, ac, ag }) => {
