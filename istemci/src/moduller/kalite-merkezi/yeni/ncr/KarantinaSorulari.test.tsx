@@ -50,9 +50,10 @@ async function kapat(cevaplar: readonly Cevap[], uc?: SunucuSecenegi['uc']) {
   yaz(form, 'MRB kararı', 'Tamir (müşteri onaylı)');
   yaz(form, /Karar gerekçesi/, 'Müşteri onayı MO-1');
   bas(form, 'Kaydet');
-  // Kapanış yazılmadıysa: form açık, yazılanlar yerinde, "güncellendi" denmemiş.
+  // Kapanış yazılmadıysa: form açık, yazılanlar yerinde, "güncellendi" denmemiş. Form adıyla aranmaz: terim işareti (TerimIsaretleri)
+  // bir sonraki karede başlıktaki "NCR"yi ayrı öğeye alır ve okunan ad değişir.
   const yazilmadi = () => {
-    expect(screen.getByRole('dialog', { name: `${ACIK.no} düzenle` })).toBe(form);
+    expect(form.isConnected && form.closest('[data-kapaniyor]') === null, 'form açık').toBe(true);
     expect(within(form).getByLabelText<HTMLInputElement>(/Karar gerekçesi/).value).toBe('Müşteri onayı MO-1');
     expect(within(form).getByLabelText<HTMLSelectElement>('Durum').value).toBe('Kapalı');
     expect(screen.queryByText('NCR güncellendi')).toBeNull();
