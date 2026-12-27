@@ -14,13 +14,20 @@ export function FirmaSecimi({ noktaId, sec }: { noktaId: number | null; sec: (fi
   const arama = useFirmaArama(sorgu, acik);
   const liste = useId();
   const firmalar = arama.data?.firmalar ?? [];
+  // Liste yazılanın gerisinden gelir: Enter önceki aramanın firmasını, boş kutuda da ilk firmayı seçmesin.
+  const guncel = metin.trim() !== '' && metin.trim() === sorgu.trim() && !arama.isPlaceholderData;
   const secilebilir = (f: FirmaSecenegi) => f.noktaId === null || f.noktaId === noktaId;
   const secVeKapat = (f: FirmaSecenegi) => { sec(f); setMetin(''); setAcik(false); };
   return (
     <div className="tc-sevkiyat-arama">
       <Girdi etiket="Firmadan al" type="search" value={metin} aria-controls={liste} placeholder="Müşteri ya da tedarikçi adı veya kodu"
         onFocus={() => setAcik(true)} onChange={(e) => { setMetin(e.target.value); setAcik(true); }}
-        onKeyDown={(e) => { const ilk = firmalar.find(secilebilir); if (e.key === 'Enter' && ilk) { e.preventDefault(); secVeKapat(ilk); } }} />
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const ilk = guncel ? firmalar.find(secilebilir) : undefined;
+          if (ilk) secVeKapat(ilk);
+        }} />
       {arama.isError && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(arama.error, 'Firmalar alınamadı')}</p>}
       {acik && arama.data && !firmalar.length && <p role="status" className="tc-sevkiyat-not">Firma bulunamadı. Finans &gt; Firmalar ekranından ekleyin.</p>}
       {acik && firmalar.length > 0 && (

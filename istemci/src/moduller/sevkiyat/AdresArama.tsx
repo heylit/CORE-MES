@@ -15,7 +15,12 @@ export function AdresArama({ etiket, sec, baslangic = '' }: { etiket: string; se
   return (
     <div className="tc-sevkiyat-arama">
       <Girdi etiket={etiket} type="search" value={metin} onChange={(e) => setMetin(e.target.value)} aria-controls={liste} placeholder="Semt, cadde, firma, koordinat ya da harita bağlantısı"
-        onKeyDown={(e) => { if (e.key === 'Enter' && sonuclar[0]) { e.preventDefault(); sec(sonuclar[0]); setMetin(''); } }} />
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          // Liste yazılanın gerisinden gelir: Enter önceki aramanın yerini seçmesin.
+          if (metin === sorgu && sonuclar[0]) { sec(sonuclar[0]); setMetin(''); }
+        }} />
       {arama.isError && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(arama.error, 'Arama yapılamadı')}</p>}
       {arama.data?.kisaBaglanti && <p role="status" className="tc-sevkiyat-not">Kısa harita bağlantısı internetsiz çözülemez. Bağlantıyı tarayıcıda açıp adres çubuğundaki uzun adresi ya da koordinatı yapıştırın.</p>}
       {arama.data && !arama.data.dizinVar && <p className="tc-sevkiyat-ince">Adres dizini yüklü değil; kayıtlı noktalar ve koordinat aranır.</p>}
