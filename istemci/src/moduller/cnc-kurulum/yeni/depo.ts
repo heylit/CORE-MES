@@ -44,7 +44,8 @@ export function baskasindanAl(degisenler: readonly BaskasininAlani[]): Alan[] {
     const degismis = !ayniMi(alanOku(state, alan), eski);
     if (degismis && !farktanTureyenMi(alan)) continue;
     if (degismis && !ayniMi(alanOku(state, alan), deger)) kalkan.push(alan);
-    Object.assign(state, alanYaz(state, alan, deger));
+    // Ekran değerini yerinde değiştirir: kopyalanmazsa köprünün karşılaştırdığı taban da değişir, sonraki işlem fark sayılmaz.
+    Object.assign(state, alanYaz(state, alan, structuredClone(deger)));
   }
   for (const d of degisimDinleyicileri) d();
   bildir();

@@ -156,6 +156,22 @@ describe('KayitYazici', () => {
     expect(y.surum(ANAHTAR)).toBe(9);
   });
 
+  it('bağlantı hatasından sonra kişinin yeni kaydı gittiyse eski metin yeniden yazılmaz (5333)', async () => {
+    const yazilan: unknown[] = [];
+    const isle = vi.fn(async (_tip: string, veri: unknown) => {
+      yazilan.push((veri as { deger: unknown }).deger);
+      if (yazilan.length === 1) throw new TypeError('ag');
+      return { kayit: { surum: 9 } };
+    });
+    const { y } = kur({ isle });
+    y.eylem();
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(1000);
+    y.degistir(ANAHTAR, '{"a":2}');
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(yazilan).toEqual([{ a: 1 }, { a: 2 }]);
+  });
+
   it('kayıt yazıldı ama takım değişimi bekliyorsa kişi bir şey yapmadan 5 sn sonra yeniden denenir; kesin cevapta durur', async () => {
     let kez = 0;
     const isle = vi.fn(async () => { kez += 1; return { kayit: { surum: 4 }, ...(kez === 1 ? { yenidenDene: true } : {}) }; });
