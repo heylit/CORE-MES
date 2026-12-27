@@ -5,7 +5,8 @@ import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
-// 4631, 4688: yatay hattın üstünde operasyon seçimi (açılır liste); istasyon ve süreler panelin temel satırında. Delete siler, Alt+sağ ok gezer.
+// Yatay hatta adım eklemenin tek yeri operasyon kutusudur (5358): yazınca arar, yanındaki düğme yeri söyler ve değiştirir. İstasyon ve süreler
+// panelin temel satırındadır (4631). Delete siler, Alt+sağ ok gezer.
 // Veriler uydurmadır.
 const BEKLE = { timeout: 4000 };
 type GovdeAdim = { opNo: number | null; dal: string | null; islemSuresiDk: number | null; hazirlikDk: number | null; ayarDk: number | null };
@@ -45,28 +46,38 @@ const surukle = async (kaynak: HTMLElement, hedef: HTMLElement) => {
   return kabul;
 };
 
-describe('4631 operasyon şeridi ve temel satır', () => {
-  const serit = (b: HTMLElement) => within(b).getByRole('group', { name: 'Operasyonlar' });
-  const secDugmesi = (b: HTMLElement) => within(serit(b)).getByRole('button', { name: 'Operasyon ekle' });
-  const listeAc = (b: HTMLElement) => { fireEvent.click(secDugmesi(b)); return screen.getByRole('dialog', { name: 'Adım ekle' }); };
-  const listeYok = () => { expect(screen.queryByRole('dialog', { name: 'Adım ekle' })).toBeNull(); };
+const kutu = (b: HTMLElement) => within(b).getByRole<HTMLInputElement>('combobox', { name: 'Operasyon ekle' });
+const yer = (b: HTMLElement) => within(b).getByRole('button', { name: /^Nereye eklensin: / }).textContent;
+const yerSec = (b: HTMLElement, ad: string) => {
+  fireEvent.click(within(b).getByRole('button', { name: /^Nereye eklensin: / }));
+  fireEvent.click(screen.getByRole('menuitem', { name: ad }));
+};
+const listeAc = (b: HTMLElement) => { fireEvent.focus(kutu(b)); return screen.getByRole('listbox', { name: 'Operasyonlar' }); };
+const listeYok = () => { expect(screen.queryByRole('listbox', { name: 'Operasyonlar' })).toBeNull(); };
+const yaz = (b: HTMLElement, v: string) => { kutu(b).focus(); fireEvent.change(kutu(b), { target: { value: v } }); };
+const tus = (b: HTMLElement, key: string) => { fireEvent.keyDown(kutu(b), { key }); };
+const adlar = () => screen.queryAllByRole('option').filter((x) => x.closest('[aria-label="Operasyonlar"]')).map((x) => x.querySelector('span')?.textContent);
+const kaplamali = () => {
+  const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]);
+  const kaplama = { group: 'kaplama', groupName: 'Kaplama', stationId: null, setup: null, cycle: null, aktif: true };
+  return { ...d, opdefs: [...(d.opdefs ?? []), { id: '24', code: 'CNK', abbr: 'ZN', name: 'Çinko kaplama', ...kaplama }, { id: '25', code: 'CNN', abbr: 'ZNN', name: 'Çinko nikel kaplama', ...kaplama }] };
+};
+
+describe('5358 operasyon kutusu ve temel satır', () => {
   const panel = (b: HTMLElement) => within(b).getByRole('complementary', { name: 'Düzenleme paneli' });
 
-  it('düzenlerken şerit durur, hızlı satır yoktur; listeden seçilen operasyon seçili adımın ardına eklenir ve seçilir, liste kapanır', async () => {
+  it('kutu tektir ve eklenecek yeri söyler; listeden seçilen operasyon seçili adımın ardına eklenir ve seçilir, liste kapanır', async () => {
     const k = kur();
     const bolge = await ac();
-    expect(within(bolge).queryByRole('group', { name: /hızlı düzenleme/ })).toBeNull();
-    expect(serit(bolge).textContent).toContain('OP 30 ardına');
+    expect(within(bolge).getAllByRole('combobox', { name: /ekle/ })).toHaveLength(1);
+    expect(yer(bolge)).toBe('OP 30 ardına');
     fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
-    expect(within(bolge).queryByRole('group', { name: /hızlı düzenleme/ })).toBeNull();
-    expect(serit(bolge).textContent).toContain('OP 10 ardına');
-    // Kaydırmalı çip şeridi yok: operasyonlar yalnız açılan listededir. Liste eklenecek yeri söyler, dal seçeneği "+"dadır.
-    expect(within(serit(bolge)).queryByRole('button', { name: /Tornalama/ })).toBeNull();
+    expect(yer(bolge)).toBe('OP 10 ardına');
     const l = listeAc(bolge);
-    expect(secDugmesi(bolge).getAttribute('aria-expanded')).toBe('true');
-    expect(l.textContent).toContain('Eklenecek yer: OP 10 ardına');
-    expect(within(l).queryByRole('region', { name: 'Dal' })).toBeNull();
-    fireEvent.click(within(l).getByRole('button', { name: /Tornalama/ }));
+    expect(kutu(bolge).getAttribute('aria-expanded')).toBe('true');
+    // Listenin içinde ikinci bir arama alanı yoktur: aranan kutuya yazılır.
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    fireEvent.click(within(l).getByRole('option', { name: /Tornalama/ }));
     listeYok();
     const kartlar = () => within(hat(bolge)).getAllByRole('button', { name: /Tornalama$/ });
     await waitFor(() => { expect(kartlar()).toHaveLength(4); }, BEKLE);
@@ -113,10 +124,10 @@ describe('4631 operasyon şeridi ve temel satır', () => {
   it('Giren ve Yan ürün ekleme düğmeleri yalnız seçili adımdadır', async () => {
     kur();
     const bolge = await ac();
-    expect(within(hat(bolge)).queryAllByRole('button', { name: 'Giren' })).toHaveLength(0);
+    expect(within(hat(bolge)).queryAllByRole('button', { name: /^(Giren|Yan ürün) ekle/ })).toHaveLength(0);
     fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 20 Tornalama' }));
-    expect(within(hat(bolge)).getAllByRole('button', { name: 'Giren' })).toHaveLength(1);
-    expect(within(hat(bolge)).getAllByRole('button', { name: 'Yan ürün' })).toHaveLength(1);
+    expect(within(hat(bolge)).getAllByRole('button', { name: /^(Giren|Yan ürün) ekle/ }).map((x) => x.getAttribute('aria-label')))
+      .toEqual(['Giren ekle: OP 20', 'Yan ürün ekle: OP 20']);
   }, 30000);
 
   it('Alt+Shift+ok adımı yalnız kendi şeridinde taşır; dal adımı ana hatta geçmez', async () => {
@@ -148,15 +159,16 @@ describe('4631 operasyon şeridi ve temel satır', () => {
     expect(l.map((x) => x.opNo)).toEqual([20, 10, 30, 40, 50]);
     expect(within(bolge).queryByRole('dialog')).toBeNull();
   }, 30000);
+
   it('listeden satır bir adım kartının üstüne sürüklenip bırakılınca o adımın ardına eklenir', async () => {
     const k = kur();
     const bolge = await ac();
-    const l = listeAc(bolge);
-    const satir = within(l).getByRole('button', { name: /Tornalama/ });
-    expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(false);
+    const satir = within(listeAc(bolge)).getByRole('option', { name: /Tornalama/ });
+    const katman = satir.closest('[data-parca="operasyon-listesi"]')!;
+    expect(katman.classList.contains('tc-rr1-ekle-suruk')).toBe(false);
     let suruklerken = false;
     const kart = within(hat(bolge)).getByRole('button', { name: 'OP 20 Tornalama' });
-    kart.addEventListener('dragover', () => { suruklerken = l.classList.contains('tc-rr1-ekle-suruk'); }, { once: true });
+    kart.addEventListener('dragover', () => { suruklerken = katman.classList.contains('tc-rr1-ekle-suruk'); }, { once: true });
     expect(await surukle(satir, kart)).toBe(true);
     // Sürüklerken liste hattı örtmez, bırakınca kapanır.
     expect(suruklerken).toBe(true);
@@ -168,90 +180,125 @@ describe('4631 operasyon şeridi ve temel satır', () => {
   it('sürükleme iptal edilirse (hatta bırakılmazsa) liste yeniden görünür ve açık kalır, rota değişmez', async () => {
     kur();
     const bolge = await ac();
-    const l = listeAc(bolge);
-    const satir = within(l).getByRole('button', { name: /Tornalama/ });
+    const satir = within(listeAc(bolge)).getByRole('option', { name: /Tornalama/ });
+    const katman = satir.closest('[data-parca="operasyon-listesi"]')!;
     const dataTransfer = { setData: () => undefined, getData: () => '', effectAllowed: 'copy', dropEffect: 'none' };
     fireEvent.dragStart(satir, { dataTransfer });
-    await waitFor(() => { expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(true); }, BEKLE);
+    await waitFor(() => { expect(katman.classList.contains('tc-rr1-ekle-suruk')).toBe(true); }, BEKLE);
     fireEvent.dragEnd(satir, { dataTransfer });
-    expect(screen.getByRole('dialog', { name: 'Adım ekle' })).toBe(l);
-    expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(false);
+    expect(katman.isConnected).toBe(true);
+    expect(katman.classList.contains('tc-rr1-ekle-suruk')).toBe(false);
     expect(within(hat(bolge)).getAllByRole('button', { name: /Tornalama$/ })).toHaveLength(3);
   }, 30000);
 
-  it('liste klavyeyle gezilir: arama odaklı açılır, ok satıra iner, Enter ilk uyanı ekler, Esc kapatıp odağı düğmeye verir', async () => {
+  it('yazınca arar: ok ile gezilir, Enter seçili satırı ekler ve odak kutuda kalır; boş kutuda Enter bir şey eklemez', async () => {
     const k = kur();
-    const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]);
-    sunucuKur(YONETICI, {
-      durum: { ...d, opdefs: [...(d.opdefs ?? []),
-        { id: '24', code: 'CNK', abbr: 'ZN', name: 'Çinko kaplama', group: 'kaplama', groupName: 'Kaplama', stationId: null, setup: null, cycle: null, aktif: true },
-        { id: '25', code: 'CNN', abbr: 'ZNN', name: 'Çinko nikel kaplama', group: 'kaplama', groupName: 'Kaplama', stationId: null, setup: null, cycle: null, aktif: true }] },
-      yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => { k.govde = g as Govde; return json(200, { id: 72, durum: 'taslak', surum: 5 }); } },
-    });
+    sunucuKur(YONETICI, { durum: kaplamali(), yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => { k.govde = g as Govde; return json(200, { id: 72, durum: 'taslak', surum: 5 }); } } });
     const bolge = await ac();
     fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
-    let l = listeAc(bolge);
-    let ara = within(l).getByRole('searchbox', { name: 'Operasyon ara' });
-    expect(document.activeElement).toBe(ara);
-    // Boş aramada Enter bir şey eklemez.
-    fireEvent.keyDown(ara, { key: 'Enter' });
-    expect(screen.getByRole('dialog', { name: 'Adım ekle' })).toBe(l);
-    fireEvent.change(ara, { target: { value: 'ÇİNKO' } });
-    const satirlar = () => [...l.querySelectorAll<HTMLElement>('.tc-rr1-tile')];
-    expect(satirlar().map((x) => x.querySelector('b')?.textContent)).toEqual(['Çinko kaplama', 'Çinko nikel kaplama']);
-    fireEvent.keyDown(ara, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(satirlar()[0]);
-    fireEvent.keyDown(satirlar()[0]!, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(satirlar()[1]);
-    fireEvent.keyDown(satirlar()[1]!, { key: 'ArrowUp' });
-    fireEvent.keyDown(satirlar()[0]!, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(ara);
-    // Listede gezerken Delete arkadaki seçili adımı silmez.
-    fireEvent.keyDown(satirlar()[0]!, { key: 'Delete' });
+    kutu(bolge).focus();
+    tus(bolge, 'Enter');
+    expect(within(hat(bolge)).getAllByRole('button', { name: /^(OP \d+|yeni|Yeni).* (Tornalama|kaplama)$/ })).toHaveLength(3);
+    yaz(bolge, 'ÇİNKO');
+    expect(adlar()).toEqual(['Çinko kaplama', 'Çinko nikel kaplama']);
+    const etkin = () => document.getElementById(kutu(bolge).getAttribute('aria-activedescendant') ?? '')?.querySelector('span')?.textContent;
+    expect(etkin()).toBe('Çinko kaplama');
+    tus(bolge, 'ArrowDown');
+    expect(etkin()).toBe('Çinko nikel kaplama');
+    tus(bolge, 'ArrowUp');
+    expect(etkin()).toBe('Çinko kaplama');
+    // Kutuda yazarken Delete arkadaki seçili adımı silmez.
+    tus(bolge, 'Delete');
     expect(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' })).toBeTruthy();
-    fireEvent.keyDown(ara, { key: 'Escape' });
+    // Esc önce yazıyı siler, sonra listeyi kapatır.
+    tus(bolge, 'Escape');
+    expect(kutu(bolge).value).toBe('');
+    expect(screen.getByRole('listbox', { name: 'Operasyonlar' })).toBeTruthy();
+    tus(bolge, 'Escape');
     listeYok();
-    expect(document.activeElement).toBe(secDugmesi(bolge));
-    l = listeAc(bolge);
-    ara = within(l).getByRole('searchbox', { name: 'Operasyon ara' });
-    fireEvent.change(ara, { target: { value: 'çinko nik' } });
-    fireEvent.keyDown(ara, { key: 'Enter' });
+    yaz(bolge, 'çinko nik');
+    tus(bolge, 'Enter');
     listeYok();
+    expect(document.activeElement).toBe(kutu(bolge));
+    expect(kutu(bolge).value).toBe('');
     expect(within(hat(bolge)).getByRole('button', { name: /Çinko nikel kaplama$/ }).getAttribute('aria-pressed')).toBe('true');
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
     expect(k.govde?.adimlar.map((x) => x.opNo)).toEqual([10, null, 20, 30]);
   }, 30000);
 
-  it('düğmeye yeniden ya da dışarı basınca liste kapanır; "+" listesiyle aynı anda açık kalmaz', async () => {
-    kur();
+  it('art arda yazılan adımlar sırayla eklenir, süre de yazılır; okunmayan süre eklenmez', async () => {
+    const k = kur();
+    const bolge = await ac();
+    fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
+    yaz(bolge, 'torna 30 5');
+    tus(bolge, 'Enter');
+    yaz(bolge, 'torna 10 2');
+    tus(bolge, 'Enter');
+    await waitFor(() => { expect(k.govde?.adimlar).toHaveLength(5); }, BEKLE);
+    expect(k.govde?.adimlar.map((x) => [x.opNo, x.islemSuresiDk])).toEqual([[10, 5], [null, 5], [null, 2], [20, 5], [30, null]]);
+    yaz(bolge, 'torna 1 2 3');
+    expect(kutu(bolge).getAttribute('aria-invalid')).toBe('true');
+    tus(bolge, 'Enter');
+    expect(kutu(bolge).value).toBe('torna 1 2 3');
+  }, 30000);
+
+  it('grup düğmesi listeyi daraltır; yeniden basınca hepsi gelir', async () => {
+    sunucuKur(YONETICI, { durum: kaplamali() });
     const bolge = await ac();
     listeAc(bolge);
-    fireEvent.pointerDown(secDugmesi(bolge));
-    fireEvent.click(secDugmesi(bolge));
-    listeYok();
+    const grup = within(screen.getByRole('group', { name: 'Operasyon grubu' })).getByRole('button', { name: 'Kaplama' });
+    expect(adlar()).toHaveLength(3);
+    fireEvent.click(grup);
+    expect(adlar()).toEqual(['Çinko kaplama', 'Çinko nikel kaplama']);
+    fireEvent.click(grup);
+    expect(adlar()).toHaveLength(3);
+  }, 30000);
+
+  it('yer düğmesi başa, sona ve yeni dala ekletir; son adımdan dal ayrılmaz, nedeni yazar', async () => {
+    const k = kur();
+    const bolge = await ac();
+    fireEvent.click(within(bolge).getByRole('button', { name: /^Nereye eklensin: / }));
+    expect(screen.getByRole('menuitem', { name: /OP 30 ardından yeni dal ayır/ }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Rotanın başına' }), { key: 'Escape' });
+    yerSec(bolge, 'Rotanın başına');
+    expect(yer(bolge)).toBe('Rotanın başına');
+    fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
+    yerSec(bolge, 'OP 10 ardından yeni dal ayır');
+    expect(yer(bolge)).toBe('OP 10 ardından Dal A');
+    expect(document.activeElement).toBe(kutu(bolge));
+    yaz(bolge, 'torna');
+    tus(bolge, 'Enter');
+    await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
+    expect(k.govde?.adimlar.map((x) => [x.opNo, x.dal])).toEqual([[10, null], [null, 'A'], [20, null], [30, null]]);
+  }, 30000);
+
+  it('dışarı basınca liste kapanır; hattaki "+" yeri değiştirip kutuyu odaklar', async () => {
+    kur();
+    const bolge = await ac();
     listeAc(bolge);
     const arti = within(hat(bolge)).getByRole('button', { name: 'OP 10 ardına adım ekle' });
     fireEvent.pointerDown(arti);
     listeYok();
     fireEvent.click(arti);
-    expect(screen.getAllByRole('dialog', { name: 'Adım ekle' })).toHaveLength(1);
-    expect(within(screen.getByRole('dialog', { name: 'Adım ekle' })).getByRole('region', { name: 'Dal' })).toBeTruthy();
+    expect(screen.getAllByRole('listbox', { name: 'Operasyonlar' })).toHaveLength(1);
+    expect(document.activeElement).toBe(kutu(bolge));
+    expect(yer(bolge)).toBe('OP 10 ardına');
   }, 30000);
 
-  it('onay bekleyen revizyonda şerit ve Adım işlemleri menüsü yoktur, nedeni yazar', async () => {
+  it('onay bekleyen revizyonda kutu ve Adım işlemleri menüsü yoktur, nedeni yazar', async () => {
     sunucuKur(YONETICI, { durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'onay', 4, UC())]) });
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
     await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
-    expect(within(bolge).queryByRole('group', { name: 'Operasyonlar' })).toBeNull();
-    expect(within(bolge).getByText(/^Rev B onay bekliyor; onaylanana/)).toBeTruthy();
+    expect(within(bolge).getAllByText(/^\s*Rev B onay bekliyor; onaylanana/).length).toBeGreaterThan(0);
+    expect(within(bolge).queryByRole('combobox', { name: 'Operasyon ekle' })).toBeNull();
     fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
     expect(within(panel(bolge)).queryByRole('button', { name: 'Adım işlemleri' })).toBeNull();
   }, 30000);
 
-  it('katalogda operasyon yoksa şerit bunu söyler', async () => {
+  it('katalogda operasyon yoksa liste bunu söyler', async () => {
     sunucuKur(YONETICI, { durum: { ...rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]), opdefs: [] } });
     const bolge = await ac();
-    expect(listeAc(bolge).textContent).toContain('Katalogda operasyon yok.');
+    expect(listeAc(bolge).parentElement?.textContent).toContain('Katalogda operasyon yok.');
   }, 30000);
 });

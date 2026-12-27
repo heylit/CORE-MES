@@ -50,7 +50,7 @@ describe('R1 operasyon paleti (1110 a, 1111 b, 1112 a, 1113 a)', () => {
 
     fireEvent.click(within(bolge).getByRole('button', { name: 'Adım ekle' }));
     const palet = within(bolge).getByRole('complementary', { name: 'Operasyon paleti' });
-    expect(within(palet).getByText('MM-0001: OP 10 Tornalama ardına (sona)')).toBeTruthy();
+    expect(within(palet).getByText('MM-0001: OP 10 ardına')).toBeTruthy();
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     expect(within(panel).getByLabelText('Hazırlık / parti')).toBeTruthy();
 

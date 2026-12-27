@@ -85,10 +85,12 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
   const gorunum = sema.getByRole('group', { name: 'Görünüm' });
   await gorunum.getByRole('button', { name: 'Yatay hat' }).click();
 
-  // 6: siparis miktari kutusu miktar secimiyle ayni satirda.
-  const miktar = await kutu(sema.getByRole('group', { name: 'Gösterilen miktar' }));
+  // 6: siparis miktari yatay hatta sure seridinin ozetiyle ayni satirda, seridin icindedir.
+  const serit = await kutu(sema.getByRole('region', { name: 'Süre şeridi' }));
   const siparis = await kutu(sema.getByLabel('Sipariş miktarı'));
-  expect(Math.abs(ortaY(miktar) - ortaY(siparis))).toBeLessThanOrEqual(miktar.height / 2);
+  const ozet = await kutu(sema.locator('.tc-rr1-ss-ozet'));
+  expect(siparis.y).toBeLessThan(ozet.y + ozet.height);
+  expect(siparis.x + siparis.width).toBeLessThanOrEqual(serit.x + serit.width);
   // 5: genis ekranda eylem grubu rota satirinin sag kenarina yaslanir.
   if (!dar) {
     const sira = await kutu(sema.locator('[data-parca="rota-satiri"]'));
@@ -149,6 +151,9 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
 
   // 4: akis tablosunda operasyon adi kelime ortasindan bolunmez, kisalmaz.
   await gorunum.getByRole('button', { name: 'Akış tablosu' }).click();
+  // Tabloda siparis miktari kutusu miktar secimiyle ayni satirda.
+  const miktar = await kutu(sema.getByRole('group', { name: 'Gösterilen miktar' }));
+  expect(Math.abs(ortaY(miktar) - ortaY(await kutu(sema.getByLabel('Sipariş miktarı'))))).toBeLessThanOrEqual(miktar.height / 2);
   const opAd = sema.locator('.tc-rr1-at-ad').first();
   await expect(opAd).toBeVisible();
   expect(await opAd.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
@@ -185,7 +190,7 @@ test('4358 urun secici ve rota listesi', async ({ page, ac }) => {
   await expect(sema.getByRole('region', { name: 'Ürün listesi' })).toBeVisible();
 });
 
-// 4878 a: ilk degisiklik taslagi acar, bant cikar ve satir tasmaz; geri alinca taslak silinir. Sure seridi acilista tek satirdir.
+// 4878 a: ilk degisiklik taslagi acar, bant cikar ve satir tasmaz; geri alinca taslak silinir.
 test('4521, 4878 ilk degisiklik taslak acar, geri alinca taslak kalmaz', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
   test.skip(genislik >= 768 && genislik < 1280, 'yururlukte rotali ornek urun yalniz iki olcuye yeter');
@@ -201,9 +206,6 @@ test('4521, 4878 ilk degisiklik taslak acar, geri alinca taslak kalmaz', async (
   await page.getByRole('option', { name: new RegExp(kod) }).first().click();
   await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
   await sema.locator('[data-hk]').first().click();
-  const serit = sema.getByRole('region', { name: 'Süre şeridi' });
-  await expect(serit.locator('.tc-rr1-ss-izler')).toHaveCount(0);
-  if (genislik >= 768) expect((await kutu(serit)).height).toBeLessThanOrEqual(3 * await satirBoyu(serit));
   const islem = page.getByLabel(/^İşlem \//).first();
   const eski = await islem.inputValue();
   await islem.fill('27');
@@ -235,16 +237,23 @@ test('4521, 4878 ilk degisiklik taslak acar, geri alinca taslak kalmaz', async (
   expect(yazilan).toEqual(['taslak-ac', 'kaydet', 'iptal']);
 });
 
-// 4631, 4688: hattin ustunde operasyon secimi (acilir liste); hizli satir yok. Serit tasmaz, 1024 ve ustunde hat haritasini daraltmaz
-// (kullanici 19.12: harita kalan yeri alir); istasyon ve sureler panelin temel satirindadir.
-test('4631 operasyon seridi tasmaz, hat haritasina yer birakir', async ({ page, ac }) => {
+// 5358: hattin ustunde tek operasyon kutusu; sure seridi butun hatti gosterir ve hatti gezdirir. Istasyon ve sureler panelin temel satirindadir.
+test('5358 operasyon kutusu ve sure seridi: sigar, adima dokununca hat o adima kayar', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
   await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
-  const serit = sema.getByRole('group', { name: 'Operasyonlar' });
-  await expect(serit).toBeVisible();
+  const ekleme = sema.getByRole('group', { name: 'Operasyon ekleme' });
+  await expect(ekleme).toBeVisible();
+  await expect(sema.getByRole('combobox', { name: 'Operasyon ekle' })).toHaveCount(1);
+  // Secim yokken duzenleme alani yer tutmaz.
+  await expect(sema.getByRole('complementary', { name: 'Düzenleme paneli' })).toHaveCount(0);
+  const dilimler = sema.getByRole('listbox', { name: /Adımlar/ }).getByRole('option');
+  await expect(dilimler).toHaveCount(await sema.locator('[data-hk]').count());
+  await dilimler.last().click();
+  await expect(sema.locator('[data-hk]').last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(sema.locator('[data-hk]').last()).toBeInViewport({ ratio: 0.5 });
   await sema.locator('[data-hk]').first().click();
   await expect(sema.locator('[data-parca="hizli-satir"]')).toHaveCount(0);
   await expect(sema.locator('[data-parca="temel-satir"]').getByLabel('İstasyon')).toBeVisible();
@@ -264,35 +273,32 @@ test('4631 operasyon seridi tasmaz, hat haritasina yer birakir', async ({ page, 
   // Temel satir ve Ayrinti (ayarci kapali, uc alan) ayni sutun sayisindadir (auto-fit bos sutunu 0 px'e indirir; 0 px sutun sayilmaz): alanlar iki satirda alt alta hizalanir.
   const sutun = (l: Locator) => l.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').filter((x) => parseFloat(x) > 0).length);
   expect(await sutun(panel.locator('[data-parca="ayrinti"]'))).toBe(await sutun(panel.locator('[data-parca="temel-satir"]')));
-  const s = await kutu(serit);
-  const kap = await kutu(sema.locator('.tc-rr1-hatli-kap'));
-  expect(s.x + s.width).toBeLessThanOrEqual(kap.x + kap.width + 1);
-  if (genislik >= 1024) {
-    const harita = await kutu(sema.getByRole('scrollbar', { name: /Mini harita/ }));
-    const cubuk = await kutu(sema.locator('.tc-rr1-hat-cubuk'));
-    expect(s.width).toBeLessThanOrEqual(cubuk.width * 0.56);
-    expect(harita.width).toBeGreaterThanOrEqual(cubuk.width * 0.4);
-    expect(Math.abs(harita.y + harita.height / 2 - (s.y + s.height / 2))).toBeLessThanOrEqual(4);
-  }
+  const e = await kutu(ekleme);
+  const kap = await kutu(sema.locator('[data-parca="R1"]'));
+  expect(e.x + e.width).toBeLessThanOrEqual(kap.x + kap.width + 1);
+  // Kapat dugmesi panelin icinde kalir.
+  const p = await kutu(panel);
+  const kapat = await kutu(panel.locator('.tc-rr1-insp-hd').getByRole('button', { name: /kapat/i }));
+  expect(kapat.x + kapat.width).toBeLessThanOrEqual(p.x + p.width);
 });
 
-// 4688: operasyon secimi kaydirmali serit degil acilir listedir: liste dugmenin altinda acilir (telefonda alttan), dugmeyi ve sayfayi
-// ortmez, panelin ustundedir; yazinca suzulur ve bulunan satirin adi kesilmeden okunur. Hicbir sey eklenmez, taslak degismez.
-test('4688 operasyon listesi dugmenin altinda acilir, aranan operasyon kaydirmadan okunur', async ({ page, ac }) => {
+// 4688: liste kutunun altinda acilir (telefonda yer yoksa ustunde), kutuyu ortmez, sayfayi
+// tasirmaz, panelin ustundedir; yazinca suzulur ve bulunan satirin adi kesilmeden okunur. Hicbir sey eklenmez, taslak degismez.
+test('4688 operasyon listesi kutunun altinda acilir, aranan operasyon kaydirmadan okunur', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
   await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
   await sema.locator('[data-hk]').first().click();
-  const dugme = sema.getByRole('group', { name: 'Operasyonlar' }).getByRole('button', { name: 'Operasyon ekle' });
+  const dugme = sema.getByRole('combobox', { name: 'Operasyon ekle' });
   await dugme.click();
-  const liste = page.getByRole('dialog', { name: 'Adım ekle' });
+  const liste = page.locator('[data-parca="operasyon-listesi"]');
   await expect(liste).toBeVisible();
   const boy = page.viewportSize()?.height ?? 0;
   // Alcak pencerede liste sigmaz: yukari kayip dugmeyi ortmek yerine altinda kalir ve kendi icinde kayar.
   if (genislik >= 768) await page.setViewportSize({ width: genislik, height: 640 });
-  const d = await kutu(dugme);
+  const d = await kutu(sema.locator('.tc-rr1-opk-kutu'));
   const l = await kutu(liste);
   if (genislik >= 768) {
     expect(l.y + l.height).toBeLessThanOrEqual(640);
@@ -301,8 +307,8 @@ test('4688 operasyon listesi dugmenin altinda acilir, aranan operasyon kaydirmad
   }
   expect(l.x + l.width).toBeLessThanOrEqual(genislik);
   await page.setViewportSize({ width: genislik, height: boy });
-  await liste.getByRole('searchbox', { name: 'Operasyon ara' }).fill('ÇİNKO');
-  const satirlar = liste.locator('.tc-rr1-tile');
+  await dugme.fill('ÇİNKO');
+  const satirlar = liste.getByRole('option');
   await expect(satirlar.first()).toContainText(/çinko/i);
   for (const satir of await satirlar.all()) {
     await expect(satir).toBeInViewport({ ratio: 1 });
@@ -311,7 +317,10 @@ test('4688 operasyon listesi dugmenin altinda acilir, aranan operasyon kaydirmad
     expect(await satir.locator('b').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   }
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  await page.keyboard.press('Escape');
+  // Ilk Esc yaziyi siler, ikincisi listeyi kapatir.
+  await dugme.press('Escape');
+  await expect(dugme).toHaveValue('');
+  await dugme.press('Escape');
   await expect(liste).toHaveCount(0);
 });
 

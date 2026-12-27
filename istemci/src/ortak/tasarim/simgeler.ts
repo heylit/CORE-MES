@@ -55,6 +55,7 @@ export const SIMGELER = {
   "down": "M12 5v14M6 13l6 6 6-6",
   "chev-left": "M15 5l-7 7 7 7",
   "chev-right": "M9 5l7 7-7 7",
+  "chev-down": "M5 9l7 7 7-7",
   "first": "M18 5l-7 7 7 7M7 5v14",
   "last": "M6 5l7 7-7 7M17 5v14",
   "sort": "M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4",

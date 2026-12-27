@@ -58,6 +58,7 @@ export const SIMGE_ADLARI: Record<SimgeAdi, string> = {
   down: 'Aşağı ok',
   'chev-left': 'Sola ok',
   'chev-right': 'Sağa ok',
+  'chev-down': 'Aşağı açılır ok',
   first: 'Başa git',
   last: 'Sona git',
   sort: 'Sırala',
