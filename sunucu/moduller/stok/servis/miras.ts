@@ -161,12 +161,13 @@ export async function mirasHesabi(db: Db, y: UretimYazimi, k: MirasKalemi, emirl
 }
 const elleVerilen = async (db: Db, y: UretimYazimi, k: MirasKalemi): Promise<bigint> =>
   binde((await sorgular.emrinStatusuzSarfi(db, (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId), k.malzemeId)).elle);
-// Hâlin başka işe ayrılı olmayan toplamı eksiyse o kadarı.
+// Hâlin başka işe ayrılı olmayan toplamı eksiyse, bu işin partilerinin eksiye yazdığı kadarı: başka işin eksisi bu işin parçasıyla kapanmaz.
 async function acikEksi(db: Db, y: UretimYazimi, k: MirasKalemi): Promise<bigint> {
   if (k.statuId === null) return 0n;
   const aile = (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId);
   const baskasinin = [...await acikRezerveler(db, k.malzemeId, k.statuId)].reduce((t, [emir, m]) => (aile.includes(emir) ? t : t + m), 0n);
-  return sifirdan(baskasinin - binde(await sorgular.statuToplami(db, k.malzemeId, k.statuId)));
+  const ailenin = (await sorgular.emirlerinAcikEksileri(db, { emirler: aile, malzemeId: k.malzemeId, statuId: k.statuId, teslimId: null })).reduce((t, e) => t + binde(e.miktar), 0n);
+  return enAzi(sifirdan(baskasinin - binde(await sorgular.statuToplami(db, k.malzemeId, k.statuId))), ailenin);
 }
 // Elle malzemesi olan işte bütün partilerin düşülmemiş sayısının elle verileni aşanı: hiçbir malzemenin karşılamadığı, geri de gelmeyecek olan.
 async function elleyiAsan(db: Db, y: UretimYazimi, k: MirasKalemi, d: MirasDuzeltmesi, miktari: (adet: bigint) => bigint): Promise<bigint> {
