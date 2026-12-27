@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { SartnameCevabi, SartnamelerCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { acikFormSinavi, cakismaSunucusu } from '../../../../ortak/veri/cakisma-test-ortak.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -246,4 +247,18 @@ describe('Şartname ve talimatlar: yazan', () => {
     const govde = istekler.find((i) => i.yol === '/rota/talimat-sablonlari/3/kaydet')?.govde as { adimlar: { baslik: string }[] };
     expect(govde.adimlar.map((a) => a.baslik)).toEqual(['İlk parçayı ölç', 'Programı doğrula']);
   });
+});
+
+const taslakPenceresi = () => screen.getByRole('dialog');
+acikFormSinavi('Şartname taslağı', {
+  ac: async () => {
+    sunucuKur(YAZAN, { yazmalar: okumalar });
+    const yeni: SartnameCevabi = { sartname: { ...AYRINTI.sartname, surum: 5, surumler: [surumu(11, 1, 'yururlukte'), { ...surumu(12, 2, 'taslak'), terminalNotu: 'ORN başkasının notu' }] } };
+    const d = cakismaSunucusu({ oku: (y) => y === '/rota/sartnameler/7', yeni, yaz: /sartnameler\/7\/taslak-kaydet$/, yeniSurum: 5 });
+    fireEvent.click(await within(await sayfaAc()).findByRole('button', { name: 'Taslağı düzenle' }));
+    return d;
+  },
+  yaz: () => { fireEvent.change(within(taslakPenceresi()).getByLabelText('Değişiklik notu'), { target: { value: 'ORN benim notum' } }); },
+  kaydet: () => { fireEvent.click(within(taslakPenceresi()).getByRole('button', { name: /kaydet/i })); },
+  gorur: () => { expect(within(taslakPenceresi()).getByLabelText<HTMLTextAreaElement>('Terminal notu').value).toBe('ORN başkasının notu'); },
 });

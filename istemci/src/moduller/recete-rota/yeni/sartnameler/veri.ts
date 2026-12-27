@@ -4,7 +4,7 @@ import type {
   SeceneklerCevabi, StandartEkleGovdesi, TalimatSablonEkleGovdesi, TalimatSablonKaydetGovdesi, TalimatSablonlariCevabi, TalimatSablonuCevabi,
   TalimatEksikTipleriCevabi, TalimatlarCevabi, TalimatOzetiCevabi,
 } from '#paylasilan/sozlesme/rota.ts';
-import { api } from '../../../../ortak/veri/api.ts';
+import { api, eskiSurumHatasiMi } from '../../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar as rrAnahtarlari, type RrVerisi } from '../veri.ts';
 
@@ -84,6 +84,7 @@ export function useSartnameKomutu() {
       istemci.setQueryData(anahtarlar.sartname(c.sartname.id), c);
       void istemci.invalidateQueries({ queryKey: anahtarlar.sartnameler });
     },
+    onError: (h, k) => { if (k.ad !== 'ekle' && eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.sartname(k.id) }); },
   });
 }
 
@@ -175,6 +176,7 @@ export function useTalimatKomutu(urunId: number, revizyonId: number | null = nul
       istemci.setQueryData(anahtarlar.talimat(urunId, k.govde.opNo, revizyonId), c);
       if (k.ad === 'talimat-yayinla') void istemci.invalidateQueries({ queryKey: [...KOK, 'talimat-ozeti', urunId] });
     },
+    onError: (h, k) => { if (eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.talimat(urunId, k.govde.opNo, revizyonId) }); },
   });
 }
 

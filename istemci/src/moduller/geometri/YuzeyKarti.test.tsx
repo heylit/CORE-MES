@@ -6,6 +6,7 @@ import type { GeometriAnalizCevabi, GeometriModelListeCevabi, GeometriOzellikCev
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { ResimAl, YuzBoyasi, YuzDurumu } from './Goruntu3B.tsx';
 import { rotalar } from './rotalar.tsx';
+import { baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 
 // Boya ve maske kartı (2144, prototip v3): fırça ile modelde boyama, hızlı başla, yüz grupları, geri al, hesap (şartnameden kalınlık ve
 // yoğunluk, 2144-3 b), kayıt, çakışma, yalnız okuma, önceki revizyondan öneri, rota yok ve görüntünün yüz sırası denetimi. Görüntü
@@ -286,5 +287,23 @@ describe('3D Atölyesi boya ve maske kartı (2144, prototip v3)', () => {
     sunucuKur(temel(() => json(403, { kod: 'YETKISIZ', mesaj: 'Yetkiniz yok.' })));
     ac();
     expect(await within(await kart()).findByText('Yüzey işaretleri için yetkiniz yok.')).toBeTruthy();
+  });
+});
+
+describe('İşaretler boyanırken başkası kaydeder', () => {
+  it('arkada yenilenince onun işaretleri silinmez; "Günceli oku" sonrası kaydedilir', async () => {
+    sunucuKur(temel(() => json(200, YUZEY)));
+    const yeni: GeometriYuzeyCevabi = { ...YUZEY, surum: 3, isaretler: [...YUZEY.isaretler, { yuzSira: 2, islem: BOYA, oneri: false, rotadaVar: true }] };
+    const d = cakismaSunucusu({ oku: (y) => y === '/geometri/yuzey/41', yeni, yaz: /yuzey\/41\/kaydet$/, yeniSurum: 3 });
+    ac();
+    const k = await kart();
+    await screen.findByText('renk 1=--grafik');
+    fireEvent.click(screen.getByRole('button', { name: 'modelde yüz 4' }));
+    expect(await baskasiYazarkenKaydet('arkada yenilendi', d, () => { fireEvent.click(kaydetDugmesi(k)); })).toEqual([409]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Günceli oku' }));
+    expect(await screen.findByText('renk 1=--grafik 2=--grafik')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'modelde yüz 4' }));
+    fireEvent.click(kaydetDugmesi(k));
+    await waitFor(() => { expect(d.istekler.map((x) => x.durum)).toEqual([409, 200]); });
   });
 });

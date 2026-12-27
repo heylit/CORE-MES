@@ -8,7 +8,8 @@ import type {
 import {
   CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, MalzemeSecici, OnayPenceresi, Pencere, Secim, Simge, useBildirim, type SeciliKayit,
 } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -37,15 +38,18 @@ const gun = (t: string | null): string => (t === null ? '—' : new Date(`${t}T0
 
 interface PlanDegerleri { kapsam: string; baslangic: string; hedefTarih: string; ekip: { ad: string; gorev: string }[] }
 
-function PlanlamaFormu({ no, pfmea, kapat }: { no: number; pfmea: Pfmea | null; kapat: () => void }) {
+const planDegerleri = (p: Pfmea | null): PlanDegerleri => ({
+  kapsam: p?.kapsam ?? '', baslangic: p?.baslangic ?? '', hedefTarih: p?.hedefTarih ?? '', ekip: (p?.ekip ?? []).map((e) => ({ ad: e.ad, gorev: e.gorev ?? '' })),
+});
+
+function PlanlamaFormu({ no, pfmea: canli, kapat }: { no: number; pfmea: Pfmea | null; kapat: () => void }) {
+  // Sürüm bütün PFMEA'nındır; zincirin ya da yapının değişmesi planlamayı yazmaya engel değildir. Bu sırada başlatılan PFMEA çakışmadır.
+  const { kayit: pfmea, yeni, al } = useAcilisParcasi(canli, (p) => (p === null ? null : planDegerleri(p)));
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
   const form = useForm<PlanDegerleri, { surum: number }>({
-    ilk: {
-      kapsam: pfmea?.kapsam ?? '', baslangic: pfmea?.baslangic ?? '', hedefTarih: pfmea?.hedefTarih ?? '',
-      ekip: (pfmea?.ekip ?? []).map((e) => ({ ad: e.ad, gorev: e.gorev ?? '' })),
-    },
+    ilk: planDegerleri(pfmea),
     hataIletisi: 'Planlama kaydedilemedi.',
     dogrula: (d) => {
       const h: Record<string, string> = {};
@@ -64,11 +68,13 @@ function PlanlamaFormu({ no, pfmea, kapat }: { no: number; pfmea: Pfmea | null; 
       return c;
     },
     basarili: () => { bildirim.bildir('tamam', pfmea === null ? 'PFMEA başlatıldı.' : 'Planlama kaydedildi.'); kapat(); },
+    hatada: (h) => { if (eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(no) }); },
   });
   const ekip = form.degerler.ekip;
   const ekipYaz = (i: number, yama: Partial<PlanDegerleri['ekip'][number]>) => { form.degistir({ ekip: ekip.map((e, j) => (j === i ? { ...e, ...yama } : e)) }); };
   return (
-    <FormPenceresi acik kapat={kapat} baslik={pfmea === null ? 'PFMEA başlat · Planlama' : 'Planlama'} form={form}>
+    <FormPenceresi acik kapat={kapat} baslik={pfmea === null ? 'PFMEA başlat · Planlama' : 'Planlama'} form={form} yazilanDurur={yeni === null}
+      {...(yeni ? { yenile: () => { al(yeni); form.sifirla(planDegerleri(yeni)); } } : {})}>
       <CokSatir etiket="Kapsam" ipucu="Hangi operasyonlar, hangi müşteri isteği; neyin dışarıda kaldığı" rows={3} maxLength={1000} {...form.alan('kapsam')} />
       <div className="tc-proses-form-iki">
         <Girdi etiket="Başlangıç" type="date" {...form.alan('baslangic')} />
@@ -116,17 +122,20 @@ interface YapiDegerleri {
 }
 
 // Bir operasyonun 4M öğeleri ve işlevleri düzenlenir; öbür operasyonlar olduğu gibi gönderilir (yapı bütün yazılır).
-function YapiFormu({ no, veri, pfmea, op, kapat }: { no: number; veri: PfmeaCevabi; pfmea: Pfmea; op: RotaAdimi; kapat: () => void }) {
+function YapiFormu({ no, veri, pfmea: canli, op, kapat }: { no: number; veri: PfmeaCevabi; pfmea: Pfmea; op: RotaAdimi; kapat: () => void }) {
+  // Yapı bütün yazılır ve yeni öğenin sırası listenin sonundan verilir: başka operasyonun öğesi değişse de önce yenilenir.
+  const { kayit: pfmea, yeni, al } = useAcilisParcasi(canli, (p) => [p.isOgeleri, p.islevler]);
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
   const bunun = (x: { operasyonId: number | null; opNo: number }) => opAnahtari(x) === op.anahtar;
+  const degerleri = (p: Pfmea): YapiDegerleri => ({
+    ogeler: p.isOgeleri.filter(bunun).map(({ sira, tur, ad }) => ({ sira, tur, ad })),
+    islevler: p.islevler.filter(bunun)
+      .map((i) => ({ sira: i.sira, isOgesiSira: i.isOgesiSira === null ? '' : String(i.isOgesiSira), metin: i.metin, balonNo: i.balonNo === null ? '' : String(i.balonNo) })),
+  });
   const form = useForm<YapiDegerleri, { surum: number }>({
-    ilk: {
-      ogeler: pfmea.isOgeleri.filter(bunun).map(({ sira, tur, ad }) => ({ sira, tur, ad })),
-      islevler: pfmea.islevler.filter(bunun)
-        .map((i) => ({ sira: i.sira, isOgesiSira: i.isOgesiSira === null ? '' : String(i.isOgesiSira), metin: i.metin, balonNo: i.balonNo === null ? '' : String(i.balonNo) })),
-    },
+    ilk: degerleri(pfmea),
     hataIletisi: 'Yapı kaydedilemedi.',
     dogrula: (d) => {
       const h: Record<string, string> = {};
@@ -149,6 +158,7 @@ function YapiFormu({ no, veri, pfmea, op, kapat }: { no: number; veri: PfmeaCeva
       return c;
     },
     basarili: () => { bildirim.bildir('tamam', `${adimEtiketi(op)} yapısı kaydedildi.`); kapat(); },
+    hatada: (h) => { if (eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(no) }); },
   });
   const { ogeler, islevler } = form.degerler;
   const ogeYaz = (i: number, yama: Partial<YapiDegerleri['ogeler'][number]>) => { form.degistir({ ogeler: ogeler.map((o, j) => (j === i ? { ...o, ...yama } : o)) }); };
@@ -161,7 +171,8 @@ function YapiFormu({ no, veri, pfmea, op, kapat }: { no: number; veri: PfmeaCeva
   const balonSecenekleri = veri.balonlar.map((b) => ({ deger: String(b.no), baslik: `${String(b.no)} · ${b.nominal}${b.sinif === null ? '' : ` · ${b.sinif}`}` }));
   const zincirde = new Set(pfmea.satirlar.flatMap((s) => (s.nedenIsOgesiSira === null ? [] : [s.nedenIsOgesiSira])));
   return (
-    <FormPenceresi acik kapat={kapat} baslik={`Yapı ve işlev · ${adimEtiketi(op)}`} form={form}>
+    <FormPenceresi acik kapat={kapat} baslik={`Yapı ve işlev · ${adimEtiketi(op)}`} form={form} yazilanDurur={yeni === null}
+      {...(yeni ? { yenile: () => { al(yeni); form.sifirla(degerleri(yeni)); } } : {})}>
       <p className="tc-proses-not">Adım 2: operasyonu yapan 4M öğeleri. Adım 3: operasyonun ve öğelerin işlevi, gerekiyorsa karakteristik (balon). Kayıt yeni PFMEA sürümü açar.</p>
       <fieldset className="tc-proses-form-liste">
         <legend>İş öğeleri (4M)</legend>
