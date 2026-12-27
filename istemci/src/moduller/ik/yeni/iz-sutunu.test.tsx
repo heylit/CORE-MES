@@ -113,6 +113,12 @@ describe('5047: İK listelerinde açan ve düzenleyen', () => {
     ikAc('/ik/izinler', { veri: { ...veri, ben: { ...veri.ben, rol: 'yonetici' } } });
     await screen.findByRole('table', { name: 'İzin kayıtları' });
     expect(kutu()).toBeNull();
+    cleanup();
+    // Kişi kartında sütun seçimi yoktur; verilse hep açık kalırdı.
+    ikAc('/ik/calisan/emp_b?bolum=izin', { veri });
+    const kart = await screen.findByRole('table', { name: 'İzin kayıtları' });
+    expect(within(kart).getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
+    expect(within(kart).queryByRole('columnheader', { name: /Onaylayan/ })).toBeNull();
     localStorage.clear();
   });
 });

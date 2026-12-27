@@ -118,3 +118,4 @@ Mutasyon KS-12 (DOĞRULANDI, yerelde `node --test ozel-rol.test.ts kurallar.test
 | Kural | Test |
 |---|---|
 | Personel listesi kişi kaydını açanı ve son düzenleyeni defterden verir; kişinin kendi PIN'ini belirlemesi ve taahhüdü onaylaması düzenleme sayılmaz, defterden önce açılmış kişide açan boş kalır; rol ataması kişi kaydının düzenlemesi değildir | `liste-izi.test.ts`, `degisiklik-defteri.test.ts`; ekran `Personel.test.tsx` 5047 |
+| Listelerin onaylayanı (`kayitOnaylari`) yeniden eskiye dizilir; kişisi olmayan ya da bilinmeyen onay yazılmaz, vekalet kendi satırında yazar | `kayit-izi.test.ts` |
