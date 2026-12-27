@@ -134,6 +134,8 @@ describe('finans ay kilidi: eksik madde, gerekçe ve sıra (5303, gerçek Postgr
     assert.match(k.bugun, /^\d{4}-\d{2}-\d{2}$/);
     assert.ok(k.kilitliDonemler.includes(AY));
     assert.deepEqual(k.gecmis.filter((g) => g.donem === AY).map((g) => [g.islem, g.kisiAdi]), [['kilitle', 'Deneme muhasebe'], ['ac', 'Deneme Yönetici'], ['kilitle', 'Deneme muhasebe']]);
+    // Ekran bandı ilk satırdan okur: en yeni işlem üsttedir.
+    assert.deepEqual(k.gecmis.filter((g) => g.donem === AY).map((g) => g.neden), [null, 'Fatura düzeltmesi', NEDEN]);
   });
 
   test('yetki: okuyan kilitleyemez ve işaretleyemez, muhasebe açamaz; hiçbir satır yazılmaz', async () => {
