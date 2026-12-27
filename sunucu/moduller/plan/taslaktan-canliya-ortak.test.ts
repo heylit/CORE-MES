@@ -92,7 +92,7 @@ export function taslaktanCanliyaOrtami() {
   const makineB = () => String(durum().makineB);
 
   return {
-    c, vt, ortamAl, tip, girisCerezi, kisiEkle, tamam, istek, yeniAdim, isEmirleriAc, GEREKCE, CANLIYA, calismaOku, calismaKaydet, planla, temizle, kur, govde, yayinla, taslagim, tasi,
+    c, vt, ortamAl, tip, girisCerezi, kisiEkle, tamam, istek, yeniAdim, isEmirleriAc, GEREKCE, CANLIYA, bekle, calismaOku, calismaKaydet, planla, temizle, kur, govde, yayinla, taslagim, tasi,
     diz, fark, gorulen, dokum, planSurumu, makineA, makineB,
   };
 }

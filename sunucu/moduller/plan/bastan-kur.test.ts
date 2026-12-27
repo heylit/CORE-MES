@@ -108,6 +108,7 @@ test('BK-4950-5: yüklü atölyelerde geciken sayısı hiçbir örnekte artmaz',
   for (let i = 0; i < 4; i++) {
     const k = kayit(Array.from({ length: 12 }, (_, j) => emir(`S${String(j)}`, rast(2) === 0 ? '50' : '51', j < 2 ? 20 + rast(20) : 1 + rast(4), new Date(Date.UTC(2026, 9, 20 + rast(9))).toISOString().slice(0, 10))));
     const p = await bastanKur(planli(k), k);
+    assert.equal(p.bastan!.sonra, p.ozet.late, 'pencerenin yazdığı sayı planın kendi geciken sayısıdır');
     assert.ok(p.ozet.late <= p.bastan!.once, `${String(i)}: ${String(p.bastan!.once)} -> ${String(p.ozet.late)}`);
     assert.equal(Object.keys(p.ops).length, Object.keys((planli(k)['plan'] as Plan).ops).length);
   }

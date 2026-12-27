@@ -283,6 +283,11 @@ function buyukPlanli(): { calisma: Record<string, unknown>; kuralGecikme: number
 
 // Planda öncülü bitmeden başlayan adım ve tezgâhta üst üste binen iş; boş liste plan geçerli demektir. Öncül, emrin bir önceki adımıdır.
 type PlanIsi = { job: string; m: string; S: number; C: number };
+// Tezgâhı değişen ya da eski planda önündeki işin önüne geçen işler (yalnız `sec` ile seçilenler arasında).
+function sirasiBozulan(eski: Record<string, { m: string; S: number }>, yeni: Record<string, { m: string; S: number }>, sec: (id: string) => boolean): string[] {
+  const l = Object.keys(eski).filter(sec).sort((a, b) => eski[a]!.S - eski[b]!.S);
+  return l.filter((id, i) => yeni[id]?.m !== eski[id]!.m || l.slice(0, i).some((o) => eski[o]!.m === eski[id]!.m && yeni[o]!.S > yeni[id]!.S));
+}
 function planBozuklari(ops: Record<string, PlanIsi>): string[] {
   const l: string[] = [];
   for (const [id, r] of Object.entries(ops)) { const q = ops[`${r.job}.${String(Number(id.split('.')[1]) - 10)}`]; if (q && r.S < q.C - 1e-6) l.push(`${id} ${String(r.S)} öncülü ${String(q.C)}'de bitmeden başlıyor`); }
@@ -568,7 +573,7 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     for (const id of ['O4.10']) assert.deepEqual(yer(baska, id), yer(eski, id), `${id} (başka emrin satırı)`);
   });
 
-  test('PD-20b (3335-2b): yeniden planlanan emrin geride kalan işi şimdiden sonraya taşınır, ardılı ondan sonra başlar; istenmeyen emrin geride işi, elle kilitli ve başlamış iş yerinde kalır', async () => {
+  test('PD-20b (3335-2b): yeniden planlanan emrin geride kalan işi şimdiden sonraya taşınır, ardılı ondan sonra başlar; istenmeyen emrin geride işi, elle kilitli ve başlamış iş yerinde kalır, gelecekteki işi canlıdaki gibi kayabilir (5318)', async () => {
     type Is = { job: string; m: string; S: number; C: number };
     const { calisma } = buyukPlanli();
     const eski = (calisma['plan'] as { ops: Record<string, Is> }).ops;
@@ -587,9 +592,11 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     assert.ok(yeni[hedef]!.S >= simdi - 1e-6, `geride iş şimdiden sonra: ${String(yeni[hedef]?.S)} >= ${String(simdi)}`);
     assert.ok(yeni[sonraki]!.S >= yeni[hedef]!.C - 1e-6, `ardıl öncülünden sonra: ${String(yeni[sonraki]?.S)} >= ${String(yeni[hedef]?.C)}`);
     assert.deepEqual([yeni[oteki]?.m, yeni[oteki]?.S], [eski[oteki]?.m, eski[oteki]?.S], 'istenmeyen emrin geride işi yerinde');
-    // Başvuru planı: geride iş başvurudan çıkar, değişiklik sayısına girmez; yalnız ardılı (O6.20) değişmiş sayılır. Başlangıcı gelecekte olan
-    // ardıl geride sayılmaz (başvuruda kalır, sayılır); öteki emirler geçici kilitlidir, sayılmaz.
-    assert.equal((s.plan['ozet'] as { chg: number }).chg, 1);
+    // Başvuru planı: geride iş başvurudan çıkar, değişiklik sayısına girmez. Ardılı (O6.20) ve boşalan yere göre 8 saatten çok kayan öteki işler sayılır.
+    const kayan = Object.keys(eski).filter((id) => id !== hedef && (yeni[id]!.m !== eski[id]!.m || Math.abs(yeni[id]!.S - eski[id]!.S) > 8));
+    assert.ok(kayan.includes(sonraki) && kayan.length > 1, kayan.join());
+    assert.equal((s.plan['ozet'] as { chg: number }).chg, kayan.length);
+    assert.deepEqual(sirasiBozulan(eski, yeni, (id) => !id.startsWith('O6.')), []);
     // Bütün plan: iki geride iş de taşınır.
     const h = sonuc(await uygula(['*'], { ...calisma, w: { ...(calisma['w'] as object), dondurma: 24 } })); if (h.tur !== 'plan-uygula') return assert.fail(h.tur);
     const hepsi = h.plan['ops'] as Record<string, Is>;
@@ -640,7 +647,7 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     assert.ok(yeni['O1.20']!.S >= Math.max(yeni['O1.10']!.C, yeni['O1.10~2']!.C) - 1e-6, 'ardıl iki payı da bekler');
   });
 
-  test('PD-32 (3498): değişikliği uygula: istenmeyen emrin saati geçmiş, başlamamış adımı yeniden dizilince ardılı eski yerinde kalmaz; öncülü yerinde olan işler yerinde kalır', async () => {
+  test('PD-32 (3498): değişikliği uygula: istenmeyen emrin saati geçmiş, başlamamış adımı yeniden dizilince ardılı eski yerinde kalmaz; öteki emirler sırasını korur, saatleri kayabilir (5318)', async () => {
     type Is = { job: string; m: string; S: number; C: number };
     const { calisma } = buyukPlanli();
     const eski = (calisma['plan'] as { ops: Record<string, Is> }).ops;
@@ -662,12 +669,14 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     for (const [id, y] of Object.entries(yeni)) if (id.endsWith('.20')) { const p = yeni[id.replace(/\.20$/, '.10')]; if (p) assert.ok(y.S >= p.C - 1e-6, `${id} öncülünden önce`); }
     const tezgahlar: Record<string, Is[]> = {}; for (const y of Object.values(yeni)) (tezgahlar[y.m] ??= []).push(y);
     for (const l of Object.values(tezgahlar)) { l.sort((a, b) => a.S - b.S); for (let i = 1; i < l.length; i++) assert.ok(l[i]!.S >= l[i - 1]!.C - 1e-6, `tezgâh ${l[i]!.m} ${String(l[i]!.S)} < ${String(l[i - 1]!.C)}`); }
-    // Yalnız tutulamayan iş serbest kalır: öncülü yerinde olan öteki emirlerin gelecekteki işleri kayıtlı plandaki yerindedir.
-    for (const id of ['O3.10', 'O3.20', 'O2.20', 'O1.10', 'O1.20', 'O5.10', 'O5.20']) assert.deepEqual([yeni[id]?.m, yeni[id]?.S], [eski[id]!.m, eski[id]!.S], id);
+    // Öteki emirlerin gelecekteki işleri tezgâhında ve sırasındadır; O4'ün boşalttığı yere öne gelebilir (5318).
+    const oteki = ['O3.10', 'O3.20', 'O2.20', 'O1.10', 'O1.20', 'O5.10', 'O5.20'];
+    assert.deepEqual(sirasiBozulan(eski, yeni, (id) => oteki.includes(id)), []);
+    assert.ok(oteki.some((id) => yeni[id]!.S < eski[id]!.S - 1), 'boşalan yere öne gelen iş var');
   });
 
   // Şimdi 10,5. saat: OA.10 (8-10) hiç başlamamış, saati geçmiş; şimdiden sonraya yeniden dizilir. Rota bitişik olduğu için her adım bir
-  // sonrakini iter: ardılların hepsi eski yerinde tutulamaz. OA istenen emir değildir (istenen OB); OC'nin öncülü yerindedir.
+  // sonrakini iter: ardılların hepsi eski yerinde tutulamaz. OA istenen emir değildir (istenen OB); OC boşalan yere öne gelir (5318).
   // sure: çalışmanın arama bütçesi (sn, sabit adımlı saatle). Verilmezse motorun varsayılanı (10 sn).
   const zincirUygula = async (n: number, sure?: number) => {
     const kayit = zincirKayit(n), k = kuralPlanli(kayit);
@@ -683,9 +692,9 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     assert.ok(yeni['OA.10']!.S >= simdi - 1e-6, `saati geçmiş adım şimdiden sonra: ${String(yeni['OA.10']?.S)}`);
     assert.deepEqual(planBozuklari(yeni), []);
     assert.ok(yeni[son]!.S > eski[son]!.S, 'kayma rotanın son adımına ulaşır');
-    for (const id of ['OC.10', 'OC.20']) assert.deepEqual([yeni[id]?.m, yeni[id]?.S], [eski[id]!.m, eski[id]!.S], id);
+    for (const id of ['OC.10', 'OC.20']) { assert.equal(yeni[id]?.m, eski[id]!.m, id); assert.ok(yeni[id].S <= eski[id]!.S, id); }
   };
-  test('PD-33 (3498): değişikliği uygula: bitişik rotada kayma adım adım ilerler; her ardıl öncülünden sonra başlar, öteki emir yerinde kalır', () => zincirUygula(8));
+  test('PD-33 (3498): değişikliği uygula: bitişik rotada kayma adım adım ilerler; her ardıl öncülünden sonra başlar, öteki emir geriye kaymaz', () => zincirUygula(8));
 
   test('PD-34 (3498): değişikliği uygula: geç başlayıp süren işin tezgâhında sırası gelmiş, başlamamış iş çalışıyor sayılmaz; süren iş bitince başlar, plan geçerli kalır', async () => {
     const { calisma } = buyukPlanli();
@@ -709,7 +718,7 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
 
   // Ölçülen, uzun zincirde yerinde tutma ve aramadan sonraki son onarımdır; arama yalnız iyileştirir. Varsayılan 10 sn'lik arama 150 işlik
   // girdide, sekiz paralel test dosyası koşan çalıştırıcıda 60 sn sınırını aşabilir. 1 sn'lik bütçede arama yine koşar (iki tur), onarım onun planını görür.
-  test('PD-35 (3498): değişikliği uygula: 140 adımlı bitişik rotada da plan geçerli döner; yalnız kayan emrin işleri serbest kalır, öteki emir yerinde', () => zincirUygula(140, 1));
+  test('PD-35 (3498): değişikliği uygula: 140 adımlı bitişik rotada da plan geçerli döner; öteki emir geriye kaymaz', () => zincirUygula(140, 1));
 
   test('PD-30 (3233 a): plana yeni giren emir tek başına dizilir, yerleşmiş öteki işler tezgâhı ve başlangıcıyla yerinde kalır; plan kur bütün işleri yeniden dizer', async () => {
     type Is = { job: string; m: string; S: number };
