@@ -10,7 +10,7 @@ import { kisaTarih, tl, YOK } from '../bicim.ts';
 import { ONAY_AYARI_ANAHTARI, onayAyariOku } from '../ayarlar/onay-esikleri.tsx';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { UyariBaglami, uyariliGonder } from '../veri.ts';
-import { ayniGunMetni, DURUM_ADI, DURUM_TONU, hedefAdi, onayEylemleri, onaySirasi, type OnayEylemi } from './kurallar.ts';
+import { ayniGunMetni, DURUM_ADI, DURUM_TONU, hedefAdi, iptalNedeniMetni, onayEylemleri, onaySirasi, type OnayEylemi } from './kurallar.ts';
 import { ONAYLAR_ANAHTARI, onayTalepleriOku } from './veri.ts';
 import './onaylar.css';
 
@@ -47,6 +47,7 @@ export function Onaylar(_: EkranOzellikleri) {
           <b>{hedefAdi(t.hedef)}</b>
           <small className="tc-fy-not">{[t.ayrinti.firma, t.ayrinti.hesap].filter(Boolean).join(' · ') || YOK}</small>
           {ayniGunMetni(t) && <small className="tc-fy-not">{ayniGunMetni(t)}</small>}
+          {iptalNedeniMetni(t) && <small className="tc-fy-not">{iptalNedeniMetni(t)}</small>}
         </span>
       ),
       csv: (t) => hedefAdi(t.hedef),
@@ -141,6 +142,7 @@ function KararPenceresi({ eylem, talep, kapat }: { eylem: OnayEylemi; talep: Ona
       <div className="tc-fo-iste">
         <p><b>{hedefAdi(talep.hedef)}</b> · {tl(Number(talep.tutarTl))}{talep.ayrinti.firma ? ` · ${talep.ayrinti.firma}` : ''}</p>
         {ayniGunMetni(talep) && <p>{ayniGunMetni(talep)}</p>}
+        {iptalNedeniMetni(talep) && <p>{iptalNedeniMetni(talep)}</p>}
         {talep.gerekce && <p className="tc-fy-not">Gerekçe: {talep.gerekce}</p>}
         {eylem === 'uygula' && <p className="tc-fy-not">İşlem talepteki bilgilerle kaydedilir. Kayıt arada değiştiyse sunucu reddeder; o durumda yeni talep açın.</p>}
         {notlu && <CokSatir etiket={eylem === 'reddet' ? 'Red gerekçesi' : 'Not (isteğe bağlı)'} value={not} onChange={(o) => { notYaz(o.target.value); notHatasiYaz(null); hataYaz(null); }} hata={notHatasi ?? undefined} maxLength={300} />}

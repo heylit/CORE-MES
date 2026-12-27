@@ -14,6 +14,10 @@
 .tc-fk-arti { color: var(--run); }
 .tc-fk-eksi { color: var(--stop); }
 
+.tc-fk-cipler > [aria-pressed="true"] { border-color: var(--hazard-ink); background: var(--panel2); }
+.tc-fk-neden { overflow-wrap: anywhere; }
+.tc-fk-iptal { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-3); flex: 1 1 100%; min-width: 0; }
+.tc-fk-iptal > .tc-alan { width: 100%; }
 .tc-fk-form { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-fk-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-3); min-width: 0; }
 .tc-fk-grup td { padding-top: var(--b-4); font-size: var(--yazi-xs); font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--edge2); }

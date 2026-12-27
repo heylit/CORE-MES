@@ -1,6 +1,6 @@
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { kisaTarih } from '../bicim.ts';
-import type { HazirVeri } from '../donustur.ts';
+import { firmaEtiketi, sayi, type HazirVeri } from '../donustur.ts';
 import { diffDays, gross, ymLong, type Islem } from '../motor.ts';
 import { mahsupKimligi } from '../firmalar/kurallar.ts';
 
@@ -72,3 +72,23 @@ const DURUM_CSV = { acik: 'açık', odendi: 'ödendi', cek: 'çek' } as const;
 export function kayitCsvSatirlari(tx: readonly Islem[], no: FaturaNosu): (string | number)[][] {
   return tx.map((t) => [gun(t.date), t.type, t.cat, t.party, no(t) ?? '', t.desc ?? '', t.amount, t.kdv ?? 0, Math.round(gross(t) * 100) / 100, gun(t.due), mahsupKimligi(t.id) !== null ? 'mahsup' : DURUM_CSV[t.status], gun(t.paidDate)]);
 }
+
+// İptal edilen fatura, gider ve ödemeler: hiçbir toplama ve "Tümü"ye girmez, yalnız kendi süzgecinde nedeniyle görünür.
+export interface IptalSatiri { id: string; tarih: string; cari: string | null; no: string | null; tur: string; yon: 'gelir' | 'gider'; tutar: number; neden: string | null }
+export function iptalSatirlari(V: HazirVeri, iptal: Pick<HazirVeri, 'belgeler' | 'odemeler'>, arama: string): IptalSatiri[] {
+  const q = arama.trim().toLocaleLowerCase('tr');
+  return [
+    ...iptal.belgeler.map((b): IptalSatiri => ({
+      id: `b${String(b.id)}`, tarih: b.belgeTarihi, cari: firmaEtiketi(V, b.firmaId), no: b.belgeNo, tur: b.yon === 'gelir' ? 'Satış' : 'Alış veya gider', yon: b.yon, tutar: sayi(b.toplamTl), neden: b.iptalNedeni,
+    })),
+    ...iptal.odemeler.map((o): IptalSatiri => ({
+      id: `o${String(o.id)}`, tarih: o.tarih, cari: firmaEtiketi(V, o.firmaId), no: null, tur: o.yon === 'gelir' ? 'Tahsilat' : 'Ödeme', yon: o.yon, tutar: sayi(o.tutarTl), neden: o.iptalNedeni,
+    })),
+  ]
+    .filter((x) => !q || `${x.cari ?? ''} ${x.no ?? ''} ${x.tur} ${x.neden ?? ''}`.toLocaleLowerCase('tr').includes(q))
+    .sort((a, b) => (a.tarih < b.tarih ? 1 : a.tarih > b.tarih ? -1 : 0));
+}
+export const NEDEN_YOK = 'Yazılmamış';
+export const IPTAL_CSV_BASLIKLARI = ['Belge tarihi', 'Cari', 'Fatura no', 'Tür', 'İptal nedeni', 'KDV dahil'] as const;
+export const iptalCsvSatirlari = (satirlar: readonly IptalSatiri[]): (string | number)[][] =>
+  satirlar.map((x) => [gun(x.tarih), x.cari ?? '', x.no ?? '', x.tur, x.neden ?? NEDEN_YOK, x.tutar]);
