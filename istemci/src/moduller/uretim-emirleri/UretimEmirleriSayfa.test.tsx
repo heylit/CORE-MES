@@ -72,6 +72,23 @@ describe('5368 açık emirler 50 satırlık sayfalarda', () => {
     await waitFor(() => { expect(adres()).toBe('/uretim-emirleri'); });
   });
 
+  // Yönlendirici adresi düşük öncelikle çizer; ikinci basış adres yetişmeden gelir. Test kütüphanesinin tıklaması bunu gizler: her tıklamadan sonra bütün çizimi bitirir.
+  it.each([
+    ['Sonraki sayfaya iki basış iki sayfa ilerletir', ['Sonraki sayfa', 'Sonraki sayfa'], '?sayfa=3', 'UE-101'],
+    ['çipten hemen sonra sayfa değişince çip düşmez', ['Planlı 120', 'Sonraki sayfa'], '?cip=planli&sayfa=2', 'UE-051'],
+  ])('hızlı basış: %s', async (_, basilanlar, arama, ilk) => {
+    kur(emirler(120));
+    await screen.findByText('UE-001');
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    for (const ad of basilanlar) { dugme(ad)!.click(); await Promise.resolve(); }
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    await waitFor(() => { expect(adres()).toBe(`/uretim-emirleri${arama}`); });
+    expect(nolar()[0]).toBe(ilk);
+    fireEvent.click(dugme('Önceki sayfa')!);
+    await waitFor(() => { expect(adres()).not.toBe(`/uretim-emirleri${arama}`); });
+    expect(nolar()[0]).toBe(arama === '?sayfa=3' ? 'UE-051' : 'UE-001');
+  });
+
   it('arama ikinci sayfadaki emri bulur ve ilk sayfaya döner', async () => {
     kur(emirler(120), '/uretim-emirleri?sayfa=2');
     await screen.findByText('UE-051');
