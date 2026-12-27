@@ -2985,7 +2985,7 @@ export async function kilitliEmriBol(
   const kolAdedi = g.adet * (parca?.emirId === id && g.hatali !== true ? parca.carpan : 1);
   const altEmirId = await altPartiyiAc(db, acanId, e, kendi, { ...g, adet: kolAdedi, birlesmeOpNo, parca });
   if ((await s.adetYaz(db, id, parca?.emirId === id ? e.adet : e.adet - g.adet, e.surum)) === null) throw eskiSurum();
-  await emirBolunduBildir(db, { uretimEmriId: id, kolEmirId: altEmirId, adet: kolAdedi, kisiId: acanId, ...(g.kardes === true ? { ayrildigiIsEmriId: kendi.find((i) => i.sira === g.adimSira)!.id } : {}) });
+  await emirBolunduBildir(db, { uretimEmriId: id, kolEmirId: altEmirId, adet: kolAdedi, kisiId: acanId, ...(g.hatali === true ? { hatali: true } : {}), ...(g.kardes === true ? { ayrildigiIsEmriId: kendi.find((i) => i.sira === g.adimSira)!.id } : {}) });
   return altEmirId;
 }
 
@@ -2998,7 +2998,7 @@ export async function hataliKolAyir(
   const parca = acilanParcaKolu(e, kaynak, { adimSira: g.adimSira, birlesmeOpNo: g.birlesmeOpNo, hatali: true });
   const kolEmirId = await altPartiyiAc(db, kisiId, e, kaynak, { ...g, ilkKaynak: 'istasyon', parca });
   if ((await s.adetYaz(db, e.id, parca?.emirId === e.id ? e.adet : e.adet - g.adet, e.surum)) === null) throw eskiSurum();
-  await emirBolunduBildir(db, { uretimEmriId: e.id, kolEmirId, adet: g.adet, kisiId, ...(g.kardes ? { ayrildigiIsEmriId: g.hataliIsEmriId } : {}) });
+  await emirBolunduBildir(db, { uretimEmriId: e.id, kolEmirId, adet: g.adet, kisiId, hatali: true, ...(g.kardes ? { ayrildigiIsEmriId: g.hataliIsEmriId } : {}) });
   return kolEmirId;
 }
 

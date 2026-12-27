@@ -69,7 +69,9 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
   test('1692 a: karşılaştırma yokken liste boş ve sayaç null; fark kaydedilir, müdür görür, depo görmez; aynı gün ikinci tur koşmaz', async () => {
     const bos = await istek('mudur', 'GET', '/stok/defter-farklari');
     assert.equal(bos.durum, 200, JSON.stringify(bos.govde));
-    assert.deepEqual(defterFarklariCevabi.parse(bos.govde), { kararIzleri: [], isler: null, karsilastirma: null, farklar: [], stokSatiri: 0 });
+    const { parcaSahibi, ...defter } = defterFarklariCevabi.parse(bos.govde);
+    assert.deepEqual(defter, { kararIzleri: [], isler: null, karsilastirma: null, farklar: [], stokSatiri: 0 });
+    assert.equal(parcaSahibi?.zaman, null, 'parça sahibi de henüz karşılaştırılmadı');
     const once = isKutusuCevabi.parse((await istek('mudur', 'GET', '/stok/is-kutusu')).govde);
     assert.equal(once.defterFarki ?? null, null, 'hiç karşılaştırma yokken sıfır uydurulmaz');
 

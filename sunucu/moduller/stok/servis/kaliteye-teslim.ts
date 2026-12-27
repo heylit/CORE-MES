@@ -82,7 +82,7 @@ async function hataliLotPayi(db: Db, k: Kullanici, kayitId: number, b: HataliTes
   const kaynak = await karantinaKaynagi(db, lot.id);
   if (kaynak === null || b.istasyonId === null) throw cakisma(LOTSUZ_HATALI);
   await sorgular.refakatPartisiBul(db, kaynak.id, true);
-  const uyari = await payAyir(db, { kisiId: k.id, uretimEmriId: b.uretimEmriId, isEmriId: b.isEmriId, istasyonId: b.istasyonId, adet: b.adet, hataliKaydiId: kayitId }, kaynak, { id: lot.id, lotNo: lot.uretimLotNo, uretimEmriId: lot.uretimEmriId });
+  const uyari = await payAyir(db, { kisiId: k.id, uretimEmriId: b.uretimEmriId, isEmriId: b.isEmriId, istasyonId: b.istasyonId, adet: b.adet, hataliKaydiId: kayitId, hedefEmirId: b.hedefEmirId }, kaynak, { id: lot.id, lotNo: lot.uretimLotNo, uretimEmriId: lot.uretimEmriId });
   const ayrilan = await duranPay(db, lot.id);
   if (ayrilan.length === 0) throw cakisma(uyari === null ? LOTSUZ_HATALI : hataliPayiYok(lot.uretimLotNo, kaynak.lotNo));
   return { lot: hatali, pay: ayrilan, ayrildi: true };

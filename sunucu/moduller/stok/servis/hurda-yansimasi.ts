@@ -215,7 +215,7 @@ export async function kararBorclari(db: Db, g: HurdaYansimasi & { isEmriId: numb
 }
 // Dallı rotada kabul edilenin parçası stokta bulunmadığı için düşülmemişse dönen parçadan düşer; katılmış kolun yapılmış parçası işindir.
 const kararaDevret = (db: Db, k: { malzemeId: number; statuId: number | null; miktar: bigint; kisiId: number }, kaynakId: number, hedefId: number): Promise<bigint> =>
-  (kaynakId === hedefId ? Promise.resolve(k.miktar) : ayrilaniDevret(db, { ...k, kaynakId, hedefId, neden: 'Kararı verilen hatalı parçanın payı' }));
+  (kaynakId === hedefId ? Promise.resolve(k.miktar) : ayrilaniDevret(db, { ...k, kaynakId, hedefId, neden: 'Kararı verilen hatalı parçanın payı', payNedeni: 'karar' }));
 export async function kabulunPayiniYaz(
   db: Db, y: UretimYazimi, { sayim, saglam }: KararBorcu, statuId: number | null, enCok: bigint, gelenler: Map<number, bigint>,
 ): Promise<bigint> {
@@ -245,7 +245,7 @@ export async function kabulunPayiniYaz(
   const cevrilecek = c?.tasinan !== true ? 0n : await payi({ ...c, statuId: c.kaynakStatuId }, await netCevrilen(db, [sayim.uretimEmriId], c));
   if (sarflar.length === 0 && cevrilecek <= 0n) return 0n;
   await uretimAdiminiYaz(db, kolYazimi, { sarflar, cevirme: cevrilecek > 0n ? { ...c!, miktar: cevrilecek } : null, giris: null });
-  if (cevrilecek > 0n) await ayrilaniDevret(db, { malzemeId: c!.malzemeId, statuId: c!.hedefStatuId, miktar: cevrilecek, kaynakId: sayim.uretimEmriId, hedefId: y.uretimEmriId, neden: 'Katılan kolun parçası', kisiId: y.kisiId });
+  if (cevrilecek > 0n) await ayrilaniDevret(db, { malzemeId: c!.malzemeId, statuId: c!.hedefStatuId, miktar: cevrilecek, kaynakId: sayim.uretimEmriId, hedefId: y.uretimEmriId, neden: 'Katılan kolun parçası', payNedeni: 'birles', kisiId: y.kisiId });
   return adet;
 }
 // Elle verilen boşa çıkınca, onun yerine eksiye yazılmış kararın hurdası ondan sayılır; eksi hâlâ açıksa yeniden hesaplanır.

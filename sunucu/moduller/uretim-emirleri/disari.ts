@@ -1536,6 +1536,8 @@ export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly num
 export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]): Promise<Map<number, { emirId: number; opNo: number | null }>> =>
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export {
+  type EmirSoyu,
+  emirSoylari,
   emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle,
   emriStoktanOnceKilitle,
   ustleriPaylas,

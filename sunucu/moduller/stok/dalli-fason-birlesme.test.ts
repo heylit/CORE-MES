@@ -483,7 +483,7 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     // İkinci işin parçaları birincinin kartlarına ve istasyonlarına taşınır: iki iş aynı yerde aynı kartla durur.
     const parca = (z: FasonIsi) => o().sahip.sorgu<{ m: number; k: number; s: number }>('SELECT malzeme_id AS m, konum_id AS k, statu_id AS s FROM stok_bakiye WHERE malzeme_id = ANY($1::int[]) AND miktar <> 0 ORDER BY malzeme_id', [[z.k.ham, z.k.ikinci]]);
     const [px, py] = [await parca(x), await parca(y)];
-    await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
     for (const [i, b] of py.entries()) {
       const a = px[i]!;
       const n = i === 0 ? 45 : 18;
@@ -492,7 +492,7 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
       await o().sahip.sorgu('UPDATE stok_hareketi SET malzeme_id = $2, hedef_statu_id = $3, kaynak_konum_id = $4, hedef_konum_id = $4 WHERE malzeme_id = $1', [b.m, a.m, a.s, a.k]);
       await o().sahip.sorgu('UPDATE stok_rezerve SET malzeme_id = $2, statu_id = $3 WHERE malzeme_id = $1', [b.m, a.m, a.s]);
     }
-    await o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+    await o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
     assert.equal(await gidis(x, 9), 0);
     assert.deepEqual([await firmadakiler(x), await toplam(x.k.ham), await toplam(x.k.ikinci)], [[[[10, 45]], [[20, 18]]], 90, 36]);
     // Birincinin eksiği ikincinin parçasından tamamlanmaz.
