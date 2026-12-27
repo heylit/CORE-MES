@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { BenCevabi, KayitlarCevabi, TezgahlarCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
-import { YUKLU_DEGIL_ILETISI } from '../kopru.ts';
+import { UC_BASI, YUKLU_DEGIL_ILETISI } from '../kopru.ts';
 import { rotalar } from '../rotalar.tsx';
 import { state } from './depo.ts';
 
@@ -23,7 +23,7 @@ const DURUM: KayitlarCevabi['kayitlar'][number] = {
 };
 
 interface Istek { yol: string; govde: unknown; kimlik: string | null }
-function sunucuKur(yetki: Partial<BenCevabi>, olay: () => Response = () => json(200, { yazilan: 1, stok: [{ cep: 0, takimKimligi: 'em6', kod: 'dustu', neden: null, mevcut: '2' }] })): Istek[] {
+function sunucuKur(yetki: Partial<BenCevabi>, olay: () => Response = () => json(200, { yazilan: 1, stok: [{ cep: 0, takimKimligi: 'em6', kod: 'dustu', neden: null, mevcut: '2' }] }), durum: typeof DURUM = DURUM): Istek[] {
   const yazmalar: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -36,7 +36,7 @@ function sunucuKur(yetki: Partial<BenCevabi>, olay: () => Response = () => json(
       kisi: { id: BAKIM.id, ad: BAKIM.ad }, yazabilir: false, hazirlikOnaylayabilir: false, takimDegistirebilir: true, stokDusebilir: false,
       stokKartiBaglayabilir: false, emirGorebilir: true, ...yetki,
     } satisfies BenCevabi);
-    if (yol === '/cnc-kurulum/kayitlar') return json(200, { kayitlar: [DURUM] });
+    if (yol === '/cnc-kurulum/kayitlar') return json(200, { kayitlar: [durum] });
     if (yol === '/cnc-kurulum/tezgahlar') return json(200, { tezgahlar: TEZGAHLAR, calisanMakineler: [] } satisfies TezgahlarCevabi);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -64,6 +64,40 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const OLAYLAR = '/cnc-kurulum/takimlar/olaylar';
 const DEGISIM = { olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 'em6', depodanDus: true }], isEmriId: null };
+
+// 5333: fm40 gövdesine 3 adet APKT 1604 takılır; gövdenin de stoğu vardır.
+const UCLU: typeof DURUM = { ...DURUM, deger: { machine: TEZGAH, tools: { [TEZGAH]: ['fm40'] }, wear: { [TEZGAH]: { 0: { id: 'fm40', used: 30, parts: 40, since: null } } },
+  inv: { fm40: { qty: 5, min: 0, loc: '', tmiStok: { malzemeId: 4, kod: 'ORN-1' } }, i_apkt: { qty: 12, min: 0, loc: '', tmiStok: { malzemeId: 5, kod: 'ORN-2' } } } } };
+describe('Yeni uç seti: takım değiştirebilen kişi (5333)', () => {
+  const sonuc = (ek: object) => () => json(200, { yazilan: 1, stok: [{ cep: 0, takimKimligi: 'fm40', kod: 'dustu', neden: null, mevcut: '9', uc: { kimlik: 'i_apkt', adet: 3 }, ...ek }] });
+  async function takildi(): Promise<void> {
+    fireEvent.click(await screen.findByRole('tab', { name: 'Ömür yenileme' }, { timeout: 10000 }));
+    const dugme = await screen.findByRole('button', { name: /Yeni uç seti takıldı/ });
+    fireEvent.pointerDown(dugme);
+    fireEvent.click(dugme);
+    const pencere = await screen.findByRole('dialog', { name: 'Yeni uç seti' });
+    expect(pencere.textContent).toContain('Depodan 3 uç (APKT 1604PDER) düşer.');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' }));
+  }
+
+  it('onaylanan set beklemeden gider; ekranda uç sunucunun adedi olur, gövdenin adedi değişmez', async () => {
+    const yazmalar = sunucuKur({}, sonuc({}), UCLU);
+    ac();
+    await takildi();
+    expect(yazmalar.map((y) => [y.yol, y.govde])).toEqual([[OLAYLAR, { olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 'fm40', ucDepodanDus: true }], isEmriId: null }]]);
+    await screen.findByText('Kaydedildi', {}, { timeout: 5000 });
+    expect([state.inv['i_apkt']?.qty, state.inv['fm40']?.qty]).toEqual([9, 5]);
+  }, 30000);
+
+  it('uçlar düşmezse değişim kalır, neden yazar, adet değişmez', async () => {
+    sunucuKur({}, sonuc({ kod: 'dusmedi', neden: 'Stokta yeterli ORN-2 yok (kullanılabilir: 2).', mevcut: '2' }), UCLU);
+    ac();
+    await takildi();
+    expect(await screen.findByText(`${UC_BASI} T01: Stokta yeterli ORN-2 yok (kullanılabilir: 2).`, {}, { timeout: 5000 })).toBeTruthy();
+    expect([state.inv['i_apkt']?.qty, state.inv['fm40']?.qty]).toEqual([2, 5]);
+    expect(state).toMatchObject({ wear: { [TEZGAH]: { 0: { used: 0 } } } });
+  }, 30000);
+});
 
 describe('Takım değişimi: kurulum kaydını yazamayan kişi (5322)', () => {
   it('onaylanan değişim beklemeden gider; işaret kalkınca depodan düşme istenmez', async () => {

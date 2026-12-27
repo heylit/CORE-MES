@@ -128,6 +128,8 @@ export const istasyonBakiyeleri = (db: Db, malzemeId: number, istasyonId: number
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
       WHERE b.malzeme_id = $1 AND k.tur = 'istasyon' AND k.istasyon_id = $2 AND b.miktar > 0 AND b.${KULLANILABILIR_SQL}
       ORDER BY b.ilk_giris, b.id`, [malzemeId, istasyonId]);
+export const malzemeBakiyeleriniKilitle = (db: Db, malzemeId: number): Promise<unknown[]> =>
+  db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL ORDER BY id FOR UPDATE', [malzemeId]);
 export const teslimIadeDurumuYaz = (db: Db, teslimIdler: readonly number[], g: { durum: string; neden: string | null; sonuc: string | null }): Promise<unknown[]> =>
   db.sorgu('UPDATE stok_teslim SET iade_durumu = $2, iade_nedeni = $3, iade_sonucu = $4 WHERE id = ANY($1::int[]) RETURNING id', [[...teslimIdler], g.durum, g.neden, g.sonuc]);
 // Bir komutun yazdığı teslimler: lotlara bölünen komutun parçaları :1, :2 ekini taşır.

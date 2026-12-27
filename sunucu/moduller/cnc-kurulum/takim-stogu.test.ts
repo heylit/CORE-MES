@@ -43,12 +43,12 @@ describe('takım değişiminde depodan 1 adet (gerçek PostgreSQL)', () => {
     return { cerez: await girisCerezi(kullaniciAdi), id };
   }
   // Kütüphane kimliği bağlı sarf kartı ve stoğu.
-  async function kartAc(kimlik: string | null, adet: number): Promise<number> {
+  async function kartAc(kimlik: string | null, adet: number, birim: string | null = 'adet'): Promise<number> {
     const sira = ++kartSirasi;
     const no = (await o().sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
        VALUES ($1, 'sarf', 'CNC-STK-', $2, 'aktif', $3, $4, $4) RETURNING no`,
-      [`orn-stk-${String(sira)}`, sira, JSON.stringify({ id: `orn-stk-${String(sira)}`, com: { ad: `ORN Freze ${String(sira)}`, birim: 'adet' } }), yoneticiId]))!.no;
+      [`orn-stk-${String(sira)}`, sira, JSON.stringify({ id: `orn-stk-${String(sira)}`, com: { ad: `ORN Freze ${String(sira)}`, birim } }), yoneticiId]))!.no;
     if (kimlik !== null) {
       const c = await gonder(yonetici, '/cnc-kurulum/takimlar/stok-karti', { kimlik, malzemeId: no });
       assert.equal(c.statusCode, 200, c.body);
@@ -67,6 +67,7 @@ describe('takım değişiminde depodan 1 adet (gerçek PostgreSQL)', () => {
     }
   };
   const degisim = (cep: number, takimKimligi: string, depodanDus?: boolean) => ({ tur: 'degisim', cep, takimKimligi, ...(depodanDus === undefined ? {} : { depodanDus }) });
+  const ucSeti = (cep: number, takimKimligi: string) => ({ tur: 'degisim', cep, takimKimligi, ucDepodanDus: true });
   const olay = async (cerez: string, olaylar: object[], kimlik?: string): Promise<TakimOlaylariCevabi> => {
     const c = await gonder(cerez, OLAYLAR, { olaylar, isEmriId }, kimlik);
     assert.equal(c.statusCode, 200, c.body);
@@ -157,6 +158,8 @@ describe('takım değişiminde depodan 1 adet (gerçek PostgreSQL)', () => {
     assert.equal(c.yazilan, 3);
     assert.deepEqual(c.stok?.map((s) => [s.cep, s.kod]), [[0, 'dusmedi'], [1, 'dusmedi'], [2, 'bagsiz']]);
     assert.ok(c.stok?.every((s) => (s.neden ?? '').length > 5));
+    // Stoğu hiç girilmemiş karta "kullanılabilir: 0" denmez.
+    assert.match(c.stok?.[0]?.neden ?? '', /stok girilmemiş ya da bitmiş/);
     assert.deepEqual((await degisimler()).map(([cep]) => cep).sort(), [0, 1, 2]);
     assert.deepEqual([await bakiye(bos), await bakiye(ayrili), await cikislar(bos), await cikislar(ayrili)], [0, 2, [], []]);
   });
@@ -215,5 +218,89 @@ describe('takım değişiminde depodan 1 adet (gerçek PostgreSQL)', () => {
     } finally { await o().sahip.sorgu('DROP TRIGGER orn_kopar ON stok_hareketi; DROP FUNCTION orn_kopar()'); }
     assert.deepEqual(kodlar(await olay(bakim, [degisim(0, 'orn-i', true)], kimlik)), [[0, 'dustu', 1]]);
     assert.deepEqual([await bakiye(kart), await degisimler()], [1, [[0, 'orn-i', bakimId]]]);
+  });
+
+  // 5333: takım aynı, yeni uç seti takıldı. Kütüphane kimlikleri gerçek tablodandır (`cnc-uc-seti.ts`).
+  describe('yeni uç setinde uçlar', () => {
+    let apkt = 0, govde = 0;
+    before(async () => { govde = await kartAc('fm63', 4); apkt = await kartAc('i_apkt', 12); });
+
+    test('CK-35: setin ucu tablodaki adet kadar düşer, kişisi değişimi yapandır; gövdenin stoğu değişmez, sonuç ucu ayrıca söyler; istekteki uç ve adet yok sayılır; takım değiştiremeyene 403', async () => {
+      await yukle({ 0: 'fm63' });
+      const c = await olay(bakim, [{ ...ucSeti(0, 'fm63'), ucKimligi: 'fm63', adet: 1, miktar: 1 }]);
+      assert.deepEqual([c.yazilan, kodlar(c), c.stok?.[0]?.uc, c.stok?.[0]?.neden], [1, [[0, 'dustu', 7]], { kimlik: 'i_apkt', adet: 5 }, null]);
+      assert.deepEqual((await cikislar(apkt)).map((h) => [Number(h.miktar), h.kisi, h.aciklama]), [[5, bakimId, `CNC kurulum · i_apkt · T1 yeni uç seti · iş emri ${String(isEmriId)}`]]);
+      assert.deepEqual([await bakiye(govde), await cikislar(govde), await degisimler()], [4, [], [[0, 'fm63', bakimId]]]);
+      const ret = await gonder(bakim, OLAYLAR, { olaylar: [{ ...ucSeti(0, 'fm63'), depodanDus: true }], isEmriId });
+      assert.equal(ret.statusCode, 400, ret.body);
+      const { cerez: okuyan } = await kisiAc('okuyan', ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.yaz']);
+      assert.equal((await gonder(okuyan, OLAYLAR, { olaylar: [ucSeti(0, 'fm63')], isEmriId })).statusCode, 403);
+      assert.deepEqual([await bakiye(apkt), await bakiye(govde), (await degisimler()).length], [7, 4, 1]);
+    });
+
+    test('CK-36: iki cep aynı ucu ister, stok birine yeter: küçük cep düşer, öteki hiç düşmez; yinelenen istek bir kez; ayrılana dokunulmaz', async () => {
+      await yukle({ 0: 'fm63', 3: 'lv_fm63' });
+      const kimlik = randomUUID(), once = await bakiye(apkt), olaylar = [ucSeti(3, 'lv_fm63'), ucSeti(0, 'fm63')];
+      assert.equal(once, 7);
+      const c = await olay(bakim, olaylar, kimlik);
+      assert.deepEqual(await olay(bakim, olaylar, kimlik), c);
+      assert.deepEqual([c.yazilan, kodlar(c)], [2, [[0, 'dustu', 2], [3, 'dusmedi', 2]]]);
+      assert.match(c.stok?.[1]?.neden ?? '', /kullanılabilir: 2/);
+      assert.deepEqual([await bakiye(apkt), (await degisimler()).length], [2, 2]);
+      await stokEkle(apkt, 10);
+      await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 8)', [apkt, uretimEmriId]);
+      try {
+        assert.deepEqual((await olay(bakim, [ucSeti(0, 'fm63')])).stok?.map((s) => s.kod), ['dusmedi']);
+        assert.equal(await bakiye(apkt), 12);
+      } finally { await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [apkt]); }
+    });
+
+    test('CK-37: düşmeyen uç nedenini yazar, aynı istekteki öteki cep düşer: birimi adet olmayan kart, engelli lot, bağsız uç, tabloda olmayan takım, yüklü olmayan cep', async () => {
+      const kutu = await kartAc('i_sekt', 50, 'kutu'), birimsiz = await kartAc('i_lnmu', 50, null), engelli = await kartAc('i_rdmt', 50);
+      await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'karar_bekliyor' WHERE malzeme_id = $1", [engelli]);
+      await yukle({ 0: 'fa63', 1: 'hi25', 2: 'rd20', 3: 'ex_r', 4: 'um16', 5: 'fm63' });
+      const once = await bakiye(apkt);
+      const c = await olay(bakim, [ucSeti(0, 'fa63'), ucSeti(1, 'hi25'), ucSeti(2, 'rd20'), ucSeti(3, 'ex_r'), ucSeti(4, 'um16'), ucSeti(5, 'fm63'), ucSeti(9, 'fm63')]);
+      const neden = c.stok?.map((s) => [s.cep, s.kod, s.neden]);
+      assert.deepEqual(neden, [
+        [0, 'dusmedi', 'Uç kartının birimi adet değil (kutu); stoktan ayrıca düşülür.'], [1, 'dusmedi', 'Uç kartının birimi adet değil (girilmemiş); stoktan ayrıca düşülür.'],
+        neden?.[2], [3, 'bagsiz', 'Uç stok kartına bağlı değil.'], [4, 'bagsiz', 'Takımın ucu kütüphanede eşleşmiyor; stoktan ayrıca düşülür.'],
+        [5, 'dustu', null], [9, 'yazilmadi', 'Takım, seçili iş emrinin tamamlanmış kurulumunda yok.'],
+      ]);
+      assert.equal(neden?.[2]?.[1], 'dusmedi');
+      assert.deepEqual([c.yazilan, c.stok?.[4]?.uc, (await degisimler()).length], [6, { kimlik: null, adet: 0 }, 6]);
+      assert.deepEqual([await bakiye(kutu), await bakiye(birimsiz), await bakiye(engelli), await bakiye(apkt)], [50, 50, 50, once - 5]);
+    });
+
+    test('CK-38: ucun stoğu dağınıksa önce tezgâhtaki düşer, toplam set kadardır; toplam yetmezse hiçbiri düşmez', async () => {
+      const uc = await kartAc('i_apkt10', 2);
+      const depo = (await o().sahip.tek<{ konum: number }>('SELECT konum_id AS konum FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0 LIMIT 1', [uc]))!.konum;
+      const tezgah = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'istasyon' AND istasyon_id = $1", [istasyonId]))!.id;
+      const t = await gonder(yonetici, '/stok/tasima', { malzemeId: uc, kaynakKonumId: depo, hedefKonumId: tezgah, miktar: '1' });
+      assert.equal(t.statusCode, 200, t.body);
+      await stokEkle(uc, 1);
+      await yukle({ 0: 'sh20' });
+      assert.deepEqual((await olay(bakim, [ucSeti(0, 'sh20')])).stok?.map((s) => s.kod), ['dustu']);
+      const h = await cikislar(uc);
+      assert.deepEqual([h[0]?.konum, h.reduce((n, x) => n + Number(x.miktar), 0), await bakiye(uc)], [tezgah, 3, 0]);
+      await stokEkle(uc, 2);
+      assert.deepEqual((await olay(bakim, [ucSeti(0, 'sh20')])).stok?.map((s) => s.kod), ['dusmedi']);
+      assert.deepEqual([await bakiye(uc), (await cikislar(uc)).length], [2, h.length]);
+    });
+
+    test('CK-39: takım ve uç tek listede malzeme sırasıyla düşer; iki kişi aynı iki kalemi karışık sırada değiştirince kilitlenme olmaz', async () => {
+      await stokEkle(apkt, 100); await stokEkle(govde, 20);
+      await yukle({ 0: 'fm63', 1: 'fm63' });
+      const once = [await bakiye(govde), await bakiye(apkt)] as const;
+      const turlar = await Promise.all(Array.from({ length: 5 }, () => [
+        olay(bakim, [degisim(0, 'fm63', true), ucSeti(1, 'fm63')]), olay(ikinci, [ucSeti(0, 'fm63'), degisim(1, 'fm63', true)]),
+      ]).flat());
+      assert.deepEqual(turlar.flatMap((c) => c.stok ?? []).filter((s) => s.kod !== 'dustu'), []);
+      assert.deepEqual([await bakiye(govde), await bakiye(apkt)], [once[0] - 10, once[1] - 50]);
+      // Kartın no'su küçük olan (gövde) istekteki yerinden bağımsız önce düşer.
+      await olay(bakim, [ucSeti(0, 'fm63'), degisim(1, 'fm63', true)]);
+      const sira = await o().sahip.sorgu<{ no: number }>("SELECT malzeme_id AS no FROM stok_hareketi WHERE tur = 'cikis' AND malzeme_id = ANY($1) ORDER BY id DESC LIMIT 2", [[govde, apkt]]);
+      assert.deepEqual([sira.at(-1)?.no, sira[0]?.no], [govde, apkt]);
+    });
   });
 });

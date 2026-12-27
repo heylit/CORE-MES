@@ -27,7 +27,7 @@ export const DEPOT_G = [{ k: 'd_mill', t: 'Depo · Frezeler', f: () => true }];
 
 export const TAKIMLAR: Takim[] = [
   { id: 'em10', name: 'Karbür parmak freze Ø10', kind: 'endmill', tm: 'K', d: 10, z: 4, cut: { fz: 0.05 } },
-  { id: 'fm50', name: 'Uçlu alın frezesi Ø50', code: 'SEKN 1203 · 5 uç', kind: 'facemill', tm: 'I', d: 50, z: 5, cut: { fz: 0.15 } },
+  { id: 'fm50', name: 'Uçlu alın frezesi Ø50', code: 'SEKT 1204 · 4 uç', kind: 'facemill', tm: 'I', d: 50, z: 4, cut: { fz: 0.15 } },
   { id: 'dr8', name: 'Karbür matkap Ø8', kind: 'drill', tm: 'K', d: 8, cut: { fr: 0.15 } },
   { id: 'probe', name: 'Ölçüm probu', kind: 'probe', cut: {} },
 ];
@@ -61,7 +61,7 @@ durumKur();
 
 export const save = vi.fn();
 export const useCncSurum = (): number => 0;
-export const D = { COOL: [{ id: 'bor5', name: 'Bor yağı %5' }], INSERTS: [{ id: 'ins-sekn', name: 'SEKN 1203 AFTN' }] };
+export const D = { COOL: [{ id: 'bor5', name: 'Bor yağı %5' }], INSERTS: [{ id: 'i_sekt', name: 'SEKT 1204AFSN' }] };
 export const yetki = { yazabilir: true, hazirlikOnaylayabilir: false, takimDegistirebilir: true, stokDusebilir: true, stokKartiBaglayabilir: false, emirGorebilir: false, saltOnay: false };
 export const useCncYetkisi = () => yetki;
 export const git = vi.fn();

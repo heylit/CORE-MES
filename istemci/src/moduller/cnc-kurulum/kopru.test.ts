@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
-import { KENAR_ILETISI, kopruKur, STOK_BASI, stokDususleriniBul, takimOlaylariniBul, YUKLU_DEGIL_ILETISI } from './kopru.ts';
+import { KENAR_ILETISI, kopruKur, STOK_BASI, UC_BASI, stokDususleriniBul, takimOlaylariniBul, YUKLU_DEGIL_ILETISI } from './kopru.ts';
 
 interface Istek { yol: string; govde: unknown }
 
@@ -444,13 +444,13 @@ describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
   type Kayitlar = Record<string, Record<string, object>>;
   const durum = (wear: Kayitlar, inv: object) => ({ machine: 'm1', wear, inv });
   const cep = (id: string, ek: object = {}) => ({ id, used: 5, parts: 9, since: 1, ...ek });
-  const yeni = (id: string, ek: object = { depodan: 9 }) => ({ id, used: 0, parts: 0, since: 9, elle: true, ...ek });
+  const yeni = (id: string, ek: object = { dusen: [{ an: 9 }] }) => ({ id, used: 0, parts: 0, since: 9, elle: true, ...ek });
   const ILK = durum({ m1: { 0: cep('t-a'), 1: cep('t-b'), 2: cep('lv_t-a') }, m2: { 0: cep('t-a') } }, { 't-a': bagli(5), 't-b': bagli(3) });
   const degisik = (m1: object, inv: object = {}, m2: object = {}) => durum({ m1: { ...ILK.wear['m1'], ...m1 }, m2: { ...ILK.wear['m2'], ...m2 } }, { ...ILK.inv, ...inv });
   const sonuc = (cepNo: number, takimKimligi: string, kod: string, mevcut: string | null, neden: string | null = null) => ({ cep: cepNo, takimKimligi, kod, neden, mevcut });
   type Yanit = { durum?: number; govde: unknown } | 'ag';
   type Cevap = { baskasi?: { alan: string[]; deger: { qty?: number } }[]; yenidenDene?: true };
-  function kur(olaylar: Yanit[], secenek: { yonetici?: boolean; yalnizTakim?: boolean } = {}) {
+  function kur(olaylar: Yanit[], secenek: { yonetici?: boolean; yalnizTakim?: boolean; ilk?: object } = {}) {
     const istekler: { yol: string; govde: Record<string, unknown>; kimlik: string | null }[] = [], uyarilar: string[] = [];
     let surum = 3;
     vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
@@ -463,7 +463,7 @@ describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
       }
       return new Response(JSON.stringify(yol === '/takimlar/stok-dus' ? { hareketSayisi: 1 } : { kayit: { surum: ++surum } }), { status: 200 });
     }));
-    const isle = kopruKur(false, JSON.stringify(ILK), undefined, true, secenek.yonetici === true, (i) => { uyarilar.push(i); }, secenek.yalnizTakim === true);
+    const isle = kopruKur(false, JSON.stringify(secenek.ilk ?? ILK), undefined, true, secenek.yonetici === true, (i) => { uyarilar.push(i); }, secenek.yalnizTakim === true);
     const yaz = async (deger: unknown) => await isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger, beklenenSurum: surum, isEmriId: 12 }) as Cevap;
     const adetler = (c: Cevap) => (c.baskasi ?? []).filter((b) => b.alan[0] === 'inv').map((b) => [b.alan[1], b.deger.qty]);
     return { istekler, uyarilar, yaz, adetler, yollar: () => istekler.map((i) => i.yol) };
@@ -472,8 +472,10 @@ describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
   it('işaret yalnız değişim onayından gelir: uç çevirme ve yeni takım aynı olayı işaretsiz üretir', () => {
     const olay = (y: object) => takimOlaylariniBul(ILK, degisik({ 0: y }), 'm1');
     expect(olay(yeni('t-a'))).toEqual([{ tur: 'degisim', cep: 0, takimKimligi: 't-a', depodanDus: true }]);
-    // Eski işaret kayıtta dursa da sonraki yenileme takıldığı anı değiştirir.
-    for (const ek of [{}, { depodan: 1 }, { ed: 2, depodan: 5 }]) expect(olay(yeni('t-a', ek))).toEqual([{ tur: 'degisim', cep: 0, takimKimligi: 't-a' }]);
+    expect(olay(yeni('t-a', {}))).toEqual([{ tur: 'degisim', cep: 0, takimKimligi: 't-a' }]);
+    // Gönderilmiş istek kayıtta dursa da sonraki yenileme onu yeniden istemez.
+    const gonderilmis = degisik({ 0: yeni('t-a') });
+    expect(takimOlaylariniBul(gonderilmis, degisik({ 0: { ...yeni('t-a'), ed: 2, since: 12 } }), 'm1')).toEqual([{ tur: 'degisim', cep: 0, takimKimligi: 't-a' }]);
   });
 
   it('düşen adet ekrandakiyle aynıysa ekrana dokunmaz; düşmediyse adet sunucunun söylediğine döner ve nedeni yazar', async () => {
@@ -524,7 +526,7 @@ describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
     const bagsiz = (since: number) => ({ govde: { yazilan: 1, stok: [sonuc(0, 't-x', 'bagsiz', null, `Bağlı değil ${String(since)}.`)] } });
     const b = kur([bagsiz(1), bagsiz(2)]);
     await b.yaz(degisik({ 0: yeni('t-a') }));
-    await b.yaz(degisik({ 0: { ...yeni('t-a'), since: 10, depodan: 10 } }));
+    await b.yaz(degisik({ 0: { ...yeni('t-a'), since: 10, dusen: [{ an: 9 }, { an: 10 }] } }));
     expect([b.yollar().filter((y) => y === '/takimlar/olaylar').length, b.uyarilar]).toEqual([2, [`${STOK_BASI} T01: Bağlı değil 1.`]]);
   });
 
@@ -551,7 +553,7 @@ describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
     const bos = kur([{ govde: { yazilan: 1, stok: [sonuc(1, 't-b', 'dustu', '0')] } }, ret]);
     const SIFIR = degisik({ 1: yeni('t-b') }, { 't-b': bagli(0) });
     await bos.yaz(SIFIR);
-    expect(bos.adetler(await bos.yaz(degisik({ 1: { ...yeni('t-b'), since: 10, depodan: 10 } }, { 't-b': bagli(0) })))).toEqual([]);
+    expect(bos.adetler(await bos.yaz(degisik({ 1: { ...yeni('t-b'), since: 10, dusen: [{ an: 9 }, { an: 10 }] } }, { 't-b': bagli(0) })))).toEqual([]);
   });
 
   it('kurulum kaydını yazamayan kişide düşen adet kalır, düşmeyen geri gelir', async () => {
@@ -561,5 +563,92 @@ describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
     expect(k.adetler(c)).toEqual([['t-b', 3]]);
     // Değişimin kendisi kaydedilmedi: stok ayrıca söylenmez.
     expect([k.yollar(), k.uyarilar]).toEqual([['/takimlar/olaylar', '/takimlar/olaylar'], [YUKLU_DEGIL_ILETISI]]);
+  });
+
+  // 5333: yeni uç setinde uçlar. fm40 gövdesinin ucu i_apkt, seti 3 adettir; gövdenin de stok kartı vardır.
+  describe('yeni uç setinde uçlar (5333)', () => {
+    const UCLU = durum({ m1: { 0: cep('fm40'), 1: cep('fa63') }, m2: {} }, { fm40: bagli(5), i_apkt: bagli(12), i_sekt: bagli(9) });
+    const uclu = (m1: object, inv: object = {}) => durum({ m1: { ...UCLU.wear['m1'], ...m1 }, m2: {} }, { ...UCLU.inv, ...inv });
+    const set = (an: number, ek: object = {}) => ({ id: 'fm40', used: 0, parts: 0, since: an, elle: true, ed: 1, dusen: [{ an, uc: true }], ...ek });
+    const ucSonucu = (mevcut: string | null, kod = 'dustu', neden: string | null = null, kimlik: string | null = 'i_apkt') => ({ ...sonuc(0, 'fm40', kod, mevcut, neden), uc: { kimlik, adet: 3 } });
+    const yanit = (...stok: object[]): Yanit => ({ govde: { yazilan: stok.length || 1, ...(stok.length === 0 ? {} : { stok }) } });
+    const UC_OLAYI = { tur: 'degisim', cep: 0, takimKimligi: 'fm40', ucDepodanDus: true }, TAKIM_OLAYI = { tur: 'degisim', cep: 0, takimKimligi: 'fm40', depodanDus: true };
+    const giden = (k: ReturnType<typeof kur>) => k.istekler.filter((i) => i.yol === '/takimlar/olaylar').map((i) => i.govde['olaylar']);
+    const ilkUclu = (secenek: Parameters<typeof kur>[1] = {}) => (y: Yanit[]) => kur(y, { ...secenek, ilk: UCLU });
+
+    it('sonuç ucun adedine yazılır; gövdenin yedek adedi değişmez, yöneticide stok ucuna istek gitmez', async () => {
+      for (const yonetici of [false, true]) {
+        const k = ilkUclu({ yonetici })([yanit(ucSonucu('9'))]);
+        const c = await k.yaz(uclu({ 0: set(9) }));
+        expect([giden(k), k.adetler(c), k.uyarilar]).toEqual([[[UC_OLAYI]], [['i_apkt', 9]], []]);
+        await k.yaz(uclu({ 0: { ...set(9), used: 4, parts: 1 } }, { i_apkt: bagli(9) }));
+        expect(k.yollar()).not.toContain('/takimlar/stok-dus');
+      }
+    });
+
+    it('yöneticide aynı ucun elle azaltması ayrıca gider; set yetmese de elle azaltma doğru kalır', async () => {
+      const ikisi = ilkUclu({ yonetici: true })([yanit(ucSonucu('9'))]);
+      expect(ikisi.adetler(await ikisi.yaz(uclu({ 0: set(9) }, { i_apkt: bagli(10) })))).toEqual([['i_apkt', 7]]);
+      expect(ikisi.istekler.at(-1)?.govde).toEqual({ kimlik: 'i_apkt', miktar: 2, isEmriId: 12 });
+      const yetmez = ilkUclu({ yonetici: true })([yanit(ucSonucu('12', 'dusmedi', 'Yetmez.'))]);
+      expect(yetmez.adetler(await yetmez.yaz(uclu({ 0: set(9) }, { i_apkt: bagli(10) })))).toEqual([]);
+      expect([yetmez.istekler.at(-1)?.govde, yetmez.uyarilar]).toEqual([{ kimlik: 'i_apkt', miktar: 2, isEmriId: 12 }, [`${UC_BASI} T01: Yetmez.`]]);
+    });
+
+    it('takım ve uç aynı kayıtta düşmezse iki ayrı başlıkla yazılır; bağsız uç bir kez söylenir', async () => {
+      const k = ilkUclu()([yanit(ucSonucu(null, 'bagsiz', 'Bağsız.'), sonuc(1, 'fa63', 'dusmedi', '0', 'Yok.')), yanit(ucSonucu(null, 'bagsiz', 'Bağsız.'))]);
+      const IKISI = { 0: set(9), 1: { ...set(9), id: 'fa63', dusen: [{ an: 9 }] } };
+      await k.yaz(uclu(IKISI));
+      expect(k.uyarilar).toEqual([`${STOK_BASI} T02: Yok. ${UC_BASI} T01: Bağsız.`]);
+      await k.yaz(uclu({ ...IKISI, 0: set(20, { dusen: [{ an: 9, uc: true }, { an: 20, uc: true }] }) }));
+      expect([giden(k).length, k.uyarilar.length]).toEqual([2, 1]);
+    });
+
+    it('kayıt gitmeden uç çevrilirse istek kaybolmaz: önce düşen değişim, sonra düz değişim', async () => {
+      const k = ilkUclu()([yanit(ucSonucu('9'))]);
+      await k.yaz(uclu({ 0: set(9, { ed: 2, since: 15 }) }));
+      expect(giden(k)).toEqual([[UC_OLAYI], [{ tur: 'degisim', cep: 0, takimKimligi: 'fm40' }]]);
+      // Yenilemeden sonra elle girilen kullanım sıfırdan sayılır.
+      const elle = ilkUclu()([yanit(ucSonucu('9'))]);
+      await elle.yaz(uclu({ 0: set(9, { used: 2, parts: 1 }) }));
+      expect(giden(elle)).toEqual([[UC_OLAYI], [{ tur: 'duzeltme', cep: 0, takimKimligi: 'fm40', farkDk: 2, farkAdet: 1 }]]);
+    });
+
+    it('aynı cepte takım değişimi ve hemen ardından yeni uç seti: ikisi ayrı istekte gider, ikisi de düşer; öteki cep ilk istektedir', async () => {
+      const k = ilkUclu({ yonetici: true })([yanit(sonuc(0, 'fm40', 'dustu', '4'), sonuc(1, 'fa63', 'dustu', '2')), yanit(ucSonucu('9'))]);
+      const c = await k.yaz(uclu({ 0: set(15, { dusen: [{ an: 9 }, { an: 15, uc: true }] }), 1: { ...set(9), id: 'fa63' } }, { fm40: bagli(4) }));
+      expect(giden(k)).toEqual([[TAKIM_OLAYI, { ...UC_OLAYI, cep: 1, takimKimligi: 'fa63' }], [UC_OLAYI]]);
+      expect(new Set(k.istekler.map((i) => i.kimlik).filter((x) => x !== null)).size).toBe(2);
+      expect([k.adetler(c).find(([ad]) => ad === 'i_apkt'), k.yollar().includes('/takimlar/stok-dus')]).toEqual([['i_apkt', 9], false]);
+    });
+
+    it('bağlantı kesikken yapılan ikinci set ve geri alma: her istek bir kez gider, sonda ekran sunucunun adedidir', async () => {
+      const k = ilkUclu()(['ag', 'ag', yanit(ucSonucu('9')), yanit(ucSonucu('6'))]);
+      expect(await k.yaz(uclu({ 0: set(9) }))).toMatchObject({ yenidenDene: true });
+      const IKI = uclu({ 0: set(20, { dusen: [{ an: 9, uc: true }, { an: 20, uc: true }] }) });
+      expect(await k.yaz(IKI)).toMatchObject({ yenidenDene: true });
+      expect(k.adetler(await k.yaz(IKI))).toEqual([['i_apkt', 6]]);
+      const kimlikler = k.istekler.filter((i) => i.yol === '/takimlar/olaylar').map((i) => i.kimlik);
+      expect([kimlikler.length, new Set(kimlikler).size]).toEqual([4, 2]);
+      // Düştükten sonra geri alma: ikinci düşüş ve uyarı yok, kullanım geri yazılır.
+      await k.yaz(uclu({ 0: set(20, { used: 5, parts: 9, dusen: [{ an: 9, uc: true }] }) }, { i_apkt: bagli(6) }));
+      expect([giden(k).at(-1), k.uyarilar]).toEqual([[{ tur: 'duzeltme', cep: 0, takimKimligi: 'fm40', farkDk: 5, farkAdet: 9 }], []]);
+      // Kayıttan önce geri alınan istek hiç gitmez.
+      const once = ilkUclu()([]);
+      await once.yaz(uclu({ 0: { ...cep('fm40'), since: 9, dusen: [] } }));
+      expect(giden(once)).toEqual([]);
+    });
+
+    it('başka tezgâhtaki set gitmez, söylenir; adet değişmez', async () => {
+      const k = ilkUclu({ yonetici: true })([]);
+      const c = await k.yaz({ ...UCLU, wear: { ...UCLU.wear, m2: { 0: set(9) } } });
+      expect([k.yollar(), k.adetler(c), k.uyarilar]).toEqual([['/kayitlar/yaz'], [], [`${UC_BASI} T01: Yalnız sayfa açılırken seçili olan tezgâhta düşer.`]]);
+    });
+
+    it('kurulum kaydını yazamayan kişide aynı cebin iki isteği de gider, uç adedi sunucununkidir', async () => {
+      const k = ilkUclu({ yalnizTakim: true })([yanit(sonuc(0, 'fm40', 'dustu', '4')), yanit(ucSonucu('9'))]);
+      const c = await k.yaz(uclu({ 0: set(15, { dusen: [{ an: 9 }, { an: 15, uc: true }] }) }, { fm40: bagli(4) }));
+      expect([giden(k), k.adetler(c), k.uyarilar]).toEqual([[[TAKIM_OLAYI], [UC_OLAYI]], [['i_apkt', 9]], []]);
+    });
   });
 });
