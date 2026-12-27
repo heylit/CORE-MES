@@ -301,21 +301,25 @@ export interface BelgeSuzgeci {
 
 // Arama adda ya da resim numarasında geçer; genel aramayla aynı Türkçe sadeleştirmeden geçer ("flans" "Flanş"ı bulur) ve
 // aynı trigram ifade indeksine düşer (göç 20261029132000). Joker karakterler düz metin sayılır.
-const KOSUL = `WHERE b.aktif = $1 AND ($2::text IS NULL OR b.tur = $2)
+const ESKI_KOSUL = `WHERE b.aktif = $1 AND ($2::text IS NULL OR b.tur = $2)
     AND ($3::text IS NULL OR public.arama_sade(b.ad) LIKE $3 OR public.arama_sade(b.resim_no) LIKE $3)
     AND ($4::boolean IS NULL OR $4 = EXISTS (SELECT 1 FROM belge_merkezi_bag g WHERE g.belge_id = b.id AND g.hedef_modul = 'istasyonlar'))
     AND ($5::text IS NULL OR ($5 = 'orijinal' AND b.kaynak_belge_id IS NULL) OR b.kullanim = $5)`;
-const kosulParametreleri = (s: BelgeSuzgeci): unknown[] => [s.aktif, s.tur, s.ara === null ? null : icindeDeseni(s.ara), s.makine, s.kullanim];
+// Listenin koşulu ve parametreleri; satır sorgusu kendi parametrelerini bunların ardına ekler. Tek listenin koşulu `liste/sorgular.ts`'tedir.
+export interface ListeKosulu { sql: string; parametreler: readonly unknown[] }
+export const belgeKosulu = (s: BelgeSuzgeci): ListeKosulu =>
+  ({ sql: ESKI_KOSUL, parametreler: [s.aktif, s.tur, s.ara === null ? null : icindeDeseni(s.ara), s.makine, s.kullanim] });
 
-export async function belgeSay(db: Db, s: BelgeSuzgeci): Promise<number> {
-  const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM belge_merkezi_belge b ${KOSUL}`, kosulParametreleri(s));
+export async function belgeSay(db: Db, k: ListeKosulu): Promise<number> {
+  const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM belge_merkezi_belge b ${k.sql}`, k.parametreler);
   return satir?.toplam ?? 0;
 }
 
 // `malzemeSirasi`: malzemeye göre sıralamada kart numaraları koduna göre sıralı gelir (sahibi malzemeler); öteki sıralamada boştur.
 export function belgeSatirlari(
-  db: Db, s: BelgeSuzgeci, siralama: SiralamaIstegi<BelgeSiralamasi>, dilim: Dilim, malzemeSirasi: readonly number[] = [],
+  db: Db, k: ListeKosulu, siralama: SiralamaIstegi<BelgeSiralamasi>, dilim: Dilim, malzemeSirasi: readonly number[] = [],
 ): Promise<BelgeListeSatiri[]> {
+  const n = k.parametreler.length;
   return db.sorgu<BelgeListeSatiri>(
     `SELECT b.id, b.ad, b.tur, b.aktif, b.surum, ${zamanMetni('b.guncellendi')} AS guncellendi,
             y.sira AS "yayindakiSira", s.sira AS "sonSira", s.dosya_turu AS "dosyaTuru", y.id AS "yayindakiRevizyonId", s.id AS "sonRevizyonId",
@@ -328,10 +332,10 @@ export function belgeSatirlari(
        LEFT JOIN belge_merkezi_revizyon y ON y.belge_id = b.id AND y.durum = 'yayinda'
        LEFT JOIN belge_merkezi_belge k ON k.id = b.kaynak_belge_id
        LEFT JOIN belge_merkezi_revizyon kr ON kr.id = b.kaynak_revizyon_id
-       ${adSirasiBirlesimi('malzeme', 8, ORIJINALIN_MALZEMESI)}
-     ${KOSUL}
-      ORDER BY ${siralamaSql(SIRALAMA, siralama)}, ${GRUP_ICI} LIMIT $6 OFFSET $7`,
-    [...kosulParametreleri(s), dilim.sinir, dilim.atla, [...malzemeSirasi]],
+       ${adSirasiBirlesimi('malzeme', n + 3, ORIJINALIN_MALZEMESI)}
+     ${k.sql}
+      ORDER BY ${siralamaSql(SIRALAMA, siralama)}, ${GRUP_ICI} LIMIT $${String(n + 1)} OFFSET $${String(n + 2)}`,
+    [...k.parametreler, dilim.sinir, dilim.atla, [...malzemeSirasi]],
   );
 }
 
@@ -353,10 +357,21 @@ export async function karesiOlanlar(db: Db, revizyonIdler: readonly number[]): P
   return new Set(satirlar.map((s) => s.id));
 }
 
+// Değişiklik defterinden önce düzenlenmiş belgenin düzenleyeni: belgeye dokunan her komut güncelleme zamanını, revizyon ekleme ve yayın
+// kendi zamanını aynı işlemin anıyla yazar; ikisi birebir aynıysa son dokunan o kişidir. Sonradan başka şeyi değişmiş belgede eşitlik
+// kalmaz, null döner. Açılışla aynı anda yayınlanan belge (malzeme kartından) düzenlenmiş sayılmaz. Zaman sütun olarak karşılaştırılır:
+// metne çevrilen an yuvarlanır, yakın iki işlem karışır. Yalnız defterde satırı olmayan belgede kullanılır.
+export const ZAMANDAN_DUZENLEYEN = `(SELECT COALESCE(max(r.yukleyen_id) FILTER (WHERE r.sira > 1 AND r.yuklendi = b.guncellendi),
+          max(r.yayinlayan_id) FILTER (WHERE r.yayinlandi = b.guncellendi))
+     FROM belge_merkezi_revizyon r WHERE r.belge_id = b.id AND b.guncellendi <> b.olusturuldu)`;
+
 // Listenin izi: açan ve açılış satırdan.
-export function belgeAcanlari(db: Db, idler: readonly number[]): Promise<{ id: number; acanId: number; acilis: string }[]> {
-  return db.sorgu(
-    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturuldu')} AS acilis FROM belge_merkezi_belge WHERE id = ANY($1::int[])`, [idler],
+export interface BelgeAcani { id: number; acanId: number; acilis: string; guncellendi: string; zamandanDuzenleyenId: number | null }
+export function belgeAcanlari(db: Db, idler: readonly number[]): Promise<BelgeAcani[]> {
+  return db.sorgu<BelgeAcani>(
+    `SELECT b.id, b.olusturan_id AS "acanId", ${zamanMetni('b.olusturuldu')} AS acilis, ${zamanMetni('b.guncellendi')} AS guncellendi,
+            ${ZAMANDAN_DUZENLEYEN} AS "zamandanDuzenleyenId"
+       FROM belge_merkezi_belge b WHERE b.id = ANY($1::int[])`, [idler],
   );
 }
 

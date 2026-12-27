@@ -206,6 +206,15 @@ export async function defterIzleri(
   return anahtarlar.length === 0 ? [] : sorgular.defterIzleri(db, { tablo, anahtarlar, sayilmayan });
 }
 
+// Kişiye göre süzülen liste (5361): verilen kişilerin SON düzenleyeni olduğu kayıtların anahtarları. Yetki denetlemez: çağıran uç denetler.
+export async function sonDuzenlenenler(db: Db, tablo: string, kisiler: readonly number[]): Promise<Record<string, number | string>[]> {
+  return kisiler.length === 0 ? [] : sorgular.sonDuzenlenenler(db, tablo, kisiler);
+}
+// Verilen kayıtlardan defterde açılış ya da düzenleme satırı olmayanlar (defterden önceki kayıtlar).
+export async function defterdeOlmayanlar(db: Db, tablo: string, anahtarlar: readonly Record<string, number | string>[]): Promise<Record<string, number | string>[]> {
+  return anahtarlar.length === 0 ? [] : sorgular.defterdeOlmayanlar(db, tablo, anahtarlar);
+}
+
 // 3689-2: bir komutun bir kayda yazdığı gövdeler, yazan kişinin adıyla (ör. numune planı geçmişi). Yetki denetlemez: çağıran uç denetler.
 export interface KomutKaydi { zaman: string; kisiId: number | null; kisiAd: string | null; govde: unknown }
 export async function komutGecmisi(db: Db, s: { yol: string; parametre: Record<string, unknown>; sinir: number }): Promise<KomutKaydi[]> {

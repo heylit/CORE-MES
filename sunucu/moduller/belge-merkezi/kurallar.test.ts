@@ -4,7 +4,7 @@ import { BELGE_TURLERI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { RevizyonDurumu } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdayBelge, AdayRevizyon } from './kurallar.ts';
 import {
-  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, kartRevizyonu, kucukResimSec, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, modelYayinBekliyorMu, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, satirOnizlemesi, silmeReddi, turevReddi, yayinReddi,
+  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, belgeIzi, kartRevizyonu, kucukResimSec, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, modelYayinBekliyorMu, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, satirOnizlemesi, silmeReddi, turevReddi, yayinReddi,
 } from './kurallar.ts';
 
 test('CZ-04 revizyon harfi sıradan türer: A..Z, sonra AA, AB; sıfır ve eksi reddedilir', () => {
@@ -246,4 +246,13 @@ test('3609 türev kaynağıyla aynı belge türünde olmalı; farklı tür redde
   const girdi = { hedefId: 2, hedefTur: 'teknik-resim', hedefTurevSayisi: 0, kaynak, revizyonDurumu: 'yayinda' } as const;
   assert.equal(turevReddi(girdi), null);
   assert.equal(turevReddi({ ...girdi, hedefTur: 'rapor' }), 'turevTuruFarkli');
+});
+
+test('CZ-43 düzenleyen: defterde satırı olmayan belgede zamanı tutan kişi; defterde satır varsa kişisi bilinmese de yalnız defter', () => {
+  const belge = { id: 1, acanId: 5, acilis: 'a', guncellendi: 'g', zamandanDuzenleyenId: 8 };
+  const bos = { acanId: null, acilis: null, duzenleyenId: null, duzenleme: null };
+  assert.deepEqual(belgeIzi(belge, bos), { id: 1, acanId: 5, acilis: 'a', duzenleyenId: 8, duzenleme: 'g' });
+  assert.deepEqual(belgeIzi({ ...belge, zamandanDuzenleyenId: null }, bos), { id: 1, acanId: 5, acilis: 'a', duzenleyenId: null, duzenleme: null });
+  assert.equal(belgeIzi(belge, { ...bos, acilis: 'a' }).duzenleyenId, null);
+  assert.deepEqual(belgeIzi(belge, { ...bos, duzenleme: 'd' }), { id: 1, acanId: 5, acilis: 'a', duzenleyenId: null, duzenleme: 'd' });
 });
