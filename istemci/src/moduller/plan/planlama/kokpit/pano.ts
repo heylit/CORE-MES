@@ -114,7 +114,7 @@ export function tezgahSecenekleri(m: KokpitModeli, e: KokpitEmri, x: KokpitIsi):
 // Tahminin tek cümlesi; boşsa etki yok demektir. Sunucu önizlemesi gelince Tahta kendi cümlesini (etkiCumlesi) verir.
 export function tahminCumlesi(t: TasimaTahmini): string {
   const p: string[] = [];
-  if (t.itilen > 0) p.push(`aynı tezgâhta ${String(t.itilen)} iş arkaya kayar`);
+  if (t.itilen > 0) p.push(`aynı tezgâhta en az ${String(t.itilen)} iş arkaya kayar`);
   if (t.ardilKayma > 0.01) p.push(`sonraki adım ${sureYaz(t.ardilKayma)} kayar`);
   if (t.terminPayi !== null) p.push(t.terminPayi < -0.01 ? `emir termini ${sureYaz(-t.terminPayi)} kaçırır` : `termin payı ${sureYaz(t.terminPayi)}`);
   return p.join(' · ');

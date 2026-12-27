@@ -219,14 +219,14 @@ describe('yeri alınan iş ve arkasındakiler sırasıyla kayar (5324 a)', () =>
     const g = girdi({ ...dolu(), 'E2.20': { m: 'M2', S: 14, d: 2 } }, { 'E2.20': [['E2.10', 'b']] });
     const r = tasimaItmesi(kilitle(g, 'E2.20'), 'E1.10', 'M1', 10);
     assert.deepEqual([r.gecerli, r.isler], [false, []]);
-    assert.match(r.ileti!, /OP 20.*elle kilitli.*kilidini kaldırın/);
+    assert.match(r.ileti!, /başka siparişin sonraki adımı \(OP 20, Tezgah M2, 14\) elle kilitli.*kilidini kaldırın/);
     const donuk = girdi({ ...dolu(), 'E2.20': { m: 'M2', S: 14, d: 2, sabit: true } }, { 'E2.20': [['E2.10', 'b']] });
     assert.match(tasimaItmesi(donuk, 'E1.10', 'M1', 10).ileti!, /OP 20.*başlamış ya da dondurulmuş/);
   });
   test('kayan iş ufka sığmıyorsa taşımanın tamamı yapılmaz', () => {
     const r = tasimaItmesi(girdi(dolu(), {}, { ufuk: 20 }), 'E1.10', 'M1', 10);
     assert.deepEqual([r.gecerli, r.isler], [false, []]);
-    assert.match(r.ileti!, /sığmıyor/);
+    assert.match(r.ileti!, /başka siparişin işi \(OP 10, Tezgah M1, \d+\) sığmıyor; plan en geç 20 /);
   });
   test('taşınan emrin kendi sonraki adımı en yakın boş yere oturur, orada kimseyi kaydırmaz', () => {
     const r = tasimaItmesi(girdi({ ...dolu(), 'E1.20': { m: 'M2', S: 11, d: 2 }, 'E6.10': { m: 'M2', S: 14, d: 3 } }, { 'E1.20': [['E1.10', 'b']] }), 'E1.10', 'M1', 10);
