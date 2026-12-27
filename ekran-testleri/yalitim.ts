@@ -150,6 +150,8 @@ export async function tesisAc(acilisSuresiMs?: number): Promise<Tesis> {
     throw hata;
   }
   const { surec, sonSatirlar } = sunucu;
+  // İşçi süreci beklenmedik biterse `kapat` koşmaz: sunucusu kapıda kalıp sıradaki işçinin bütün testlerini düşürmesin.
+  process.once('exit', () => { surec.kill('SIGKILL'); });
   let ilk = true;
   // Önceki testin sonunda yola çıkan istek henüz satır yazmamış olabilir: açık transaction'ın bitmesi kısa süre beklenir, bitmezse kirlidir.
   const kirliMi = async (eski: pg.Client): Promise<boolean> => {
@@ -166,7 +168,7 @@ export async function tesisAc(acilisSuresiMs?: number): Promise<Tesis> {
   return {
     kapat,
     sifirla: async () => {
-      if (surec.exitCode !== null) throw new Error(`Ekran testi sunucusu kapandı (çıkış ${String(surec.exitCode)}): ${sonSatirlar()}`);
+      if (surec.exitCode !== null || surec.signalCode !== null) throw new Error(`Ekran testi sunucusu kapandı (çıkış ${String(surec.exitCode ?? surec.signalCode)}): ${sonSatirlar()}`);
       const eski = sahip!;
       // İşçinin ilk testinden önce hep kopyalanır: beforeAll'da ve sunucunun açılışında yazılan kayıt teste kalmaz.
       if (!ilk && !(await kirliMi(eski))) return;
