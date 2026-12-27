@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dosyaOzeti } from './dosya.ts';
+import { aramaSade } from '../kayit-aramasi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { BAGLANABILIR_KAYITLAR, BILGI_AD_SINIRI, BILGI_ALANI_TURLERI, BILGI_METIN_SINIRI, TUR_ALAN_SINIRI } from './ortak-dosyalar-sabitleri.ts';
@@ -96,6 +97,70 @@ export const dosyalarCevabi = z.object({
 export const dosyaListesiCevabi = z.object({ dosyalar: z.array(dosyaSemasi) });
 // Arşiv ekranı silme düğmesini ayara göre seçer ("Kalıcı sil" ya da "Silme iste"); sunucu her komutta yeniden okur.
 export const arsivCevabi = dosyaListesiCevabi.extend({ silmeDortGoz: z.boolean() });
+
+// Fihrist (kart 5362, ADR 0030): kişinin görebildiği bütün klasörler ve dosyalar tek sayfada. Klasör adları `/klasorler` cevabındandır; burada
+// yalnız sayılar ve hafif dosya satırları gelir. Müşteri ve proje bu cevaplarda yoktur.
+export const FIHRIST_BICIMLERI = ['pdf', 'cizim', 'resim', 'ofis', 'diger'] as const;
+export type FihristBicimi = (typeof FIHRIST_BICIMLERI)[number];
+export const FIHRIST_SIRALARI = ['ad', 'boyut', 'tarih'] as const;
+export type FihristSirasi = (typeof FIHRIST_SIRALARI)[number];
+export const FIHRIST_ARAMA_SINIRI = 100;
+export const FIHRIST_KELIME_SINIRI = 8;
+export const FIHRIST_KELIME_ILETISI = `Aramaya en çok ${FIHRIST_KELIME_SINIRI} kelime yazılır.`;
+// Bir istekte açılan klasör, klasör başına dönen dosya ve istekte dönen toplam dosya. Kesilen klasör kalan sayısını taşır.
+export const FIHRIST_KLASOR_SINIRI = 300;
+export const FIHRIST_KLASOR_DOSYA_SINIRI = 200;
+export const FIHRIST_DOSYA_SINIRI = 2000;
+export const FIHRIST_SAYFA_BOYU = 50;
+
+// Aranan her kelime dosya adında ya da klasör yolunda geçmelidir; Türkçe harf ve büyük-küçük farkı sayılmaz.
+export const fihristKelimeleri = (ara: string): string[] => [...new Set(aramaSade(ara.normalize('NFC')).split(/\s+/).filter((k) => k !== ''))];
+
+const fihristSuzgeci = {
+  ara: z.string().trim().max(FIHRIST_ARAMA_SINIRI).refine((a) => fihristKelimeleri(a).length <= FIHRIST_KELIME_SINIRI, FIHRIST_KELIME_ILETISI).optional(),
+  bicim: z.enum(FIHRIST_BICIMLERI).optional(),
+};
+export const fihristSorgusu = z.object(fihristSuzgeci);
+export const fihristDosyaSorgusu = z.object({
+  ...fihristSuzgeci,
+  // Virgülle ayrılmış klasör kimlikleri; tekrarı bir kez okunur.
+  klasorler: z.string().max(12 * FIHRIST_KLASOR_SINIRI).transform((m) => m.split(','))
+    .pipe(z.array(z.coerce.number<string>().int().positive().max(2147483647)))
+    .transform((m) => [...new Set(m)])
+    .refine((m) => m.length <= FIHRIST_KLASOR_SINIRI, `Bir istekte en çok ${FIHRIST_KLASOR_SINIRI} klasör açılır.`),
+});
+export const fihristListeSorgusu = z.object({
+  ...fihristSuzgeci,
+  sira: z.enum(FIHRIST_SIRALARI).default('tarih'),
+  yon: z.enum(['artan', 'azalan']).default('azalan'),
+  sayfa: z.coerce.number<number>().int().positive().max(100000).default(1),
+});
+export const fihristCevabi = z.object({
+  klasorler: z.array(z.object({
+    id: z.number().int(),
+    // Klasörün kendi dosyaları; `dosya`, `klasor` ve `son` görünen alt klasörleri de kapsar. Süzgeç varken yalnız uyanlar sayılır.
+    kendi: z.number().int().nonnegative(),
+    dosya: z.number().int().nonnegative(),
+    klasor: z.number().int().nonnegative(),
+    son: zamanSemasi.nullable(),
+  })),
+  toplam: z.number().int().nonnegative(),
+});
+export const fihristDosyasi = z.object({
+  id: z.number().int(),
+  klasorId: z.number().int(),
+  ad: z.string(),
+  surumSirasi: z.number().int().positive(),
+  boyut: z.number().int().nonnegative(),
+  yukleyenAd: z.string().nullable(),
+  zaman: zamanSemasi,
+});
+// Görünmeyen, arşivdeki ve olmayan klasör cevapta aynı biçimde yoktur.
+export const fihristDosyalarCevabi = z.object({
+  klasorler: z.array(z.object({ id: z.number().int(), dosyalar: z.array(fihristDosyasi), kalan: z.number().int().nonnegative() })),
+});
+// `sayfa`: dönen sayfa; istenen sayfa boşaldıysa sonuncusudur.
+export const fihristListeCevabi = z.object({ dosyalar: z.array(fihristDosyasi), toplam: z.number().int().nonnegative(), sayfa: z.number().int().positive() });
 
 export const surumSatiri = z.object({
   sira: z.number().int().positive(),
@@ -296,6 +361,10 @@ export type MevcutAcCevabi = z.output<typeof mevcutAcCevabi>;
 export type TopluGeriAlCevabi = z.output<typeof topluGeriAlCevabi>;
 export type KaynakKlasoruCevabi = z.output<typeof kaynakKlasoruCevabi>;
 export type KlasorlerCevabi = z.output<typeof klasorlerCevabi>;
+export type FihristCevabi = z.output<typeof fihristCevabi>;
+export type FihristDosyasi = z.output<typeof fihristDosyasi>;
+export type FihristDosyalarCevabi = z.output<typeof fihristDosyalarCevabi>;
+export type FihristListeCevabi = z.output<typeof fihristListeCevabi>;
 export type OrtakDosya = z.output<typeof dosyaSemasi>;
 export type DosyalarCevabi = z.output<typeof dosyalarCevabi>;
 export type DosyaListesiCevabi = z.output<typeof dosyaListesiCevabi>;

@@ -12,11 +12,15 @@ import {
   arsivCevabi, arsivSorgusu, kaliciSilGovdesi, musteriSecimSorgusu, projeSecimSorgusu, secimCevabi, silmeCevabi, sonEklenenlerSorgusu,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
+  fihristCevabi, fihristDosyaSorgusu, fihristDosyalarCevabi, fihristListeCevabi, fihristListeSorgusu, fihristSorgusu,
+} from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import {
   belgeTuruDuzenleGovdesi, belgeTuruGovdesi, belgeTuruParametresi, belgeTurleriCevabi, bilgiAlaniDuzenleGovdesi, bilgiAlaniGovdesi, bilgiAlaniParametresi,
   dosyaBilgiGovdesi, kayitSecimParametresi, kayitSecimSorgusu,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { belgeTuruAc, belgeTuruDuzenle, belgeTurleriOku, bilgiAlaniAc, bilgiAlaniDuzenle, kayitSecimi } from './belge-turleri.ts';
 import { dortGozAcikMi, kaliciSil, silmeGeriCek, silmeIste, silmeOnayla, silmeReddet } from './kalici-silme.ts';
+import { fihrist, fihristDosyalari, fihristListesi } from './fihrist.ts';
 import { musteriSecimi, projeSecimi } from './musteri-proje.ts';
 import {
   arsiv, arsivDegistir, dosyaBilgisiDuzenle, gecmis, indir, klasorAc, klasorDosyalari, klasorler, sonEklenenler, surumler, yetkiOku, yetkiYazKomutu, yukle,
@@ -35,6 +39,18 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/klasorler', yetki: SAYFA, cevap: klasorlerCevabi,
     isle: ({ db, kullanici }) => klasorler(db, kullanici),
+  }),
+  uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/fihrist', yetki: SAYFA, sorgu: fihristSorgusu, cevap: fihristCevabi,
+    isle: ({ db, kullanici, sorgu }) => fihrist(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/fihrist/dosyalar', yetki: SAYFA, sorgu: fihristDosyaSorgusu, cevap: fihristDosyalarCevabi,
+    isle: ({ db, kullanici, sorgu }) => fihristDosyalari(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/fihrist/liste', yetki: SAYFA, sorgu: fihristListeSorgusu, cevap: fihristListeCevabi,
+    isle: ({ db, kullanici, sorgu }) => fihristListesi(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/klasorler/:klasorId/dosyalar', yetki: SAYFA, parametre: klasorParametresi, sorgu: aramaSorgusu,
