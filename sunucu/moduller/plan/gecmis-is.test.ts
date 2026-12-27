@@ -52,6 +52,22 @@ describe('tek emre uygulamada başka emrin süresi geçmiş işi (5332)', () => 
     assert.ok(p.ops[g.id]!.C <= k.S + DK || p.ops[g.id]!.S >= p.ops[k.id]!.C - DK);
   });
 
+  // Kilitli adım yerinden oynamaz: öncülü arkadan itilirse kilitli adım öncülü bitmeden başlar. Süresi geçmiş işi olan emir bunun dışındadır (kendi öncülü zaten geç).
+  test('elle kilitli adımın öncülü itilmez: kilitli adım öncülünden önce başlamaz', async () => {
+    let deneme = 0;
+    const erken: string[] = [];
+    for (const kapali of [[], ['personel']]) for (const tohum of [5000, 5001, 5003]) {
+      const { ops, gecmis, istenen } = await kur(tohum, 33, kapali), yer = new Map(ops.map((o) => [o.id, o]));
+      const onculu = (o: Is) => yer.get(`${o.job}.${String(Number(o.id.split('.')[1]) - 10)}`);
+      const l = ops.filter((o) => o.job !== istenen && !gecmis.some((g) => g.job === o.job) && (onculu(o)?.S ?? 0) > 33).slice(0, 6);
+      const { uygula } = await kur(tohum, 33, kapali, Object.fromEntries(l.map((o) => [o.id, { m: o.m, S: o.S }]))), p = await uygula([istenen]);
+      deneme += l.length;
+      for (const o of l) if (p.ops[o.id]!.S < p.ops[onculu(o)!.id]!.C - DK) erken.push(`${String(tohum)} ${o.id}`);
+    }
+    assert.ok(deneme >= 20, String(deneme));
+    assert.deepEqual(erken, []);
+  });
+
   test('arama süresi varken de istenmeyen işlerin sırası değişmez: ilk dizmeden sonra yerlerinde tutulurlar', async () => {
     for (const tohum of [5001, 5003]) {
       const { ops, istenen, uygula } = await kur(tohum, 33, ['personel'], {}, 0.4), p = await uygula([istenen]), l = ops.filter((o) => o.job !== istenen && o.S > 33);
