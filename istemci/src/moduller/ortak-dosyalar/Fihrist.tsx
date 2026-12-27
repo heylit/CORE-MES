@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import type {
   FihristBicimi, FihristCevabi, FihristDosyalarCevabi, FihristDosyasi, FihristListeCevabi, FihristSirasi, Klasor, OrtakDosya, SurumlerCevabi,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
@@ -17,7 +16,7 @@ import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DosyaPaneli, boyutMetni, dosyaYolu, indir } from './DosyaPaneli.tsx';
 import {
-  FIHRIST_BICIM_SECENEKLERI, agacKur, dolu, hepsiniAc, hepsiniKapat, istenenKlasorler, kendiligindenAcik, satirlar, yolu,
+  FIHRIST_BICIM_SECENEKLERI, agacKur, dolu, hepsiniAc, hepsiniKapat, istenenKlasorler, kendiligindenAcik, satirlar, vurguParcalari, yolu,
   type Dal, type DalDurumu, type Dugum, type Satir,
 } from './fihrist-agaci.ts';
 import { HazirMenu } from './HazirListeler.tsx';
@@ -58,13 +57,8 @@ function useGidenArama(ara: string, ilk: string): string {
   return giden;
 }
 
-// Sadeleştirme harf sayısını değiştirmez; bulunan yer asıl metinde de aynıdır.
 function Vurgu({ metin, ara }: { metin: string; ara: string }): ReactNode {
-  const sade = aramaSade(metin);
-  const kelime = fihristKelimeleri(ara).find((k) => sade.includes(k));
-  if (kelime === undefined) return metin;
-  const i = sade.indexOf(kelime);
-  return <>{metin.slice(0, i)}<mark>{metin.slice(i, i + kelime.length)}</mark>{metin.slice(i + kelime.length)}</>;
+  return vurguParcalari(metin, ara).map((p, i) => (p.uyan ? <mark key={i}>{p.metin}</mark> : p.metin));
 }
 
 // Açık dalların dosyaları gruplar halinde gelir: yeni açılan dal yalnız kendisi istenir, gelmiş olanlar yeniden sorulmaz.
@@ -309,7 +303,9 @@ function agacSutunlari({ telefon, ara, seciliId, cevir, klasoreGit }: {
         hucre: (s: Satir) => {
           if (s.tur === 'dosya') return <span className="mono">{`s${String(s.d.surumSirasi)} · ${boyutMetni(s.d.boyut)}`}</span>;
           if (s.tur !== 'klasor') return '';
-          return bosMu(s.d) ? <span className="tc-od-ipucu">Boş</span> : <span className="tc-of-icerik">{ozet(s.d)}</span>;
+          return bosMu(s.d) ? <span className="tc-od-ipucu">Boş</span> : (
+            <span className="tc-of-icerik" title={ozet(s.d)}>{s.d.klasor > 0 && <span className="tc-of-uzun">{`${say(s.d.klasor)} klasör, `}</span>}{`${say(s.d.dosya)} dosya`}</span>
+          );
         },
       },
       {
@@ -322,7 +318,7 @@ function agacSutunlari({ telefon, ara, seciliId, cevir, klasoreGit }: {
   ];
 }
 
-function DosyaAdi({ d, ara, secili, alt }: { d: FihristDosyasi; ara: string; secili: boolean; alt: string | null }) {
+function DosyaAdi({ d, ara, secili, alt }: { d: FihristDosyasi; ara: string; secili: boolean; alt: ReactNode }) {
   return (
     <span className={`tc-of-ad${secili ? ' tc-od-secili' : ''}`}>
       <TurEtiketi ad={d.ad} />
@@ -353,7 +349,7 @@ function ButunDosyalar({ klasorler, ara, bicim, telefon, seciliId, sec, bosMesaj
   if (q.isError) return <DurumKutusu durum="hata" mesaj={YUKLENEMEDI} yenile={() => { void q.refetch(); }} />;
   const yol = (d: FihristDosyasi): string => yollar.get(d.klasorId) ?? '';
   const sutunlar: Sutun<FihristDosyasi>[] = [
-    { anahtar: 'ad', baslik: 'Dosya', sirala: true, hucre: (d) => <DosyaAdi d={d} ara={ara} secili={seciliId === d.id} alt={telefon ? yol(d) : null} /> },
+    { anahtar: 'ad', baslik: 'Dosya', sirala: true, hucre: (d) => <DosyaAdi d={d} ara={ara} secili={seciliId === d.id} alt={<Vurgu metin={yol(d)} ara={ara} />} /> },
     ...(telefon ? [] : [
       { anahtar: 'klasor', baslik: 'Klasör', hucre: (d: FihristDosyasi) => <span className="tc-of-yol"><Vurgu metin={yol(d)} ara={ara} /></span> },
       { anahtar: 'boyut', baslik: 'Boyut', mono: true, sirala: true, hizala: 'sag' as const, hucre: (d: FihristDosyasi) => boyutMetni(d.boyut) },

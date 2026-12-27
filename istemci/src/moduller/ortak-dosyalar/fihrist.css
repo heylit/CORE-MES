@@ -39,11 +39,16 @@
 @container tc-of-tablo (max-width: 1079px) { .tc-of-tablo[data-gor="liste"] [data-sutun="yukleyen"] { display: none; } }
 @container tc-of-tablo (max-width: 859px) { .tc-of-tablo [data-sutun="yukleyen"] { display: none; } }
 .tc-of-kap:has(> .tc-od-panel) .tc-of-tablo :is([data-sutun="son"], [data-sutun="yukleyen"]) { display: none; }
-/* Dar tabloda "Klasöre git" kısalır. */
+/* Dar listede klasör yolu telefondaki gibi adın altına iner; kendi sütununda satırı uzatırdı. */
+.tc-of-tablo[data-gor="liste"] .tc-of-metin > small { display: none; }
+@container tc-of-tablo (max-width: 899px) {
+  .tc-of-tablo[data-gor="liste"] [data-sutun="klasor"] { display: none; }
+  .tc-of-tablo[data-gor="liste"] .tc-of-metin > small { display: inline; }
+}
+/* Dar tabloda "Klasöre git" ve klasörün içeriği kısalır; içeriğin tamamı ipucundadır. */
 @container tc-of-tablo (max-width: 699px) {
   .tc-of-uzun { display: none; }
   .tc-of-kisa { display: inline; }
-  .tc-of-icerik { white-space: normal; }
 }
 /* Dar tabloda ve telefonda girinti kısalır: derin klasörde de ada yer kalır. */
 @container tc-of-tablo (max-width: 699px) {
@@ -52,6 +57,13 @@
   .tc-of-girinti:is([data-derinlik="3"], [data-derinlik="4"], [data-derinlik="5"]) { padding-inline-start: calc(3 * var(--b-3)); }
   .tc-of tr[data-tur]:not([data-tur~="klasor"]) .tc-of-girinti { margin-inline-start: var(--b-4); }
 }
+
+/* Yan panel ekrana sığar ve kendi içinde kayar; düğmeleri, panelin altı ekranın altındayken de görünür alanda yapışık kalır. */
+.tc-of .tc-od-panel .tc-kart { display: flex; flex-direction: column; max-block-size: calc(100dvh - var(--ust-cubuk) * 3); }
+.tc-of .tc-od-panel-ic { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; }
+/* Alçak ekranda ön izleme kısalır: altındaki klasör yolu görünür, devamı olduğu anlaşılır. */
+.tc-of .tc-od-panel-ic iframe { block-size: min(var(--pencere-genis), calc(100dvh - var(--ust-cubuk) * 8)); }
+.tc-of .tc-od-panel .tc-od-arac { position: sticky; inset-block-end: 0; border-block-start: 1px solid var(--edge); background: var(--panel-solid); }
 
 @media (max-width: 767px) {
   .tc-of .tc-od-bas { display: grid; grid-template-columns: minmax(0, 1fr) max-content; }

@@ -1,5 +1,6 @@
 import type { FihristBicimi, FihristCevabi, FihristDosyasi, Klasor } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
-import { FIHRIST_KLASOR_DOSYA_SINIRI, FIHRIST_KLASOR_SINIRI } from '#paylasilan/sozlesme/ortak-dosyalar-sabitleri.ts';
+import { FIHRIST_KLASOR_DOSYA_SINIRI, FIHRIST_KLASOR_SINIRI, fihristKelimeleri } from '#paylasilan/sozlesme/ortak-dosyalar-sabitleri.ts';
+import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 
 export const FIHRIST_BICIM_SECENEKLERI: readonly { deger: FihristBicimi | ''; baslik: string }[] = [
   { deger: '', baslik: 'Tümü' }, { deger: 'pdf', baslik: 'PDF' }, { deger: 'cizim', baslik: 'Çizim ve 3B' }, { deger: 'resim', baslik: 'Resim' },
@@ -116,5 +117,24 @@ function dosyaSatirlari(d: Dugum, durum: DalDurumu, dal: Dal, derinlik: number):
   // Sunucu bir klasörden en çok bu kadar dosya verir; kalanı klasör sayfasındadır.
   const klasorde = gorunen.length >= FIHRIST_KLASOR_DOSYA_SINIRI;
   if (kalan > 0) cikti.push(sessiz({ tur: 'daha', id: `daha-${kume}`, kume, klasorId: d.id, kalan, ne: 'dosya', klasorde, derinlik }));
+  return cikti;
+}
+
+export interface VurguParcasi { metin: string; uyan: boolean }
+
+// Aranan kelimelerin hepsi, geçtikleri her yerde işaretlenir; üst üste binenler tek parça olur.
+// Sadeleştirme harf sayısını değiştirmez: bulunan yer asıl metinde de aynıdır.
+export function vurguParcalari(metin: string, ara: string): VurguParcasi[] {
+  const sade = aramaSade(metin);
+  const uyan = new Array<boolean>(metin.length).fill(false);
+  for (const k of fihristKelimeleri(ara)) {
+    for (let i = sade.indexOf(k); i >= 0; i = sade.indexOf(k, i + 1)) uyan.fill(true, i, i + k.length);
+  }
+  const cikti: VurguParcasi[] = [];
+  for (let i = 0, bas = 0; i < metin.length; i += 1) {
+    if (i + 1 < metin.length && uyan[i + 1] === uyan[bas]) continue;
+    cikti.push({ metin: metin.slice(bas, i + 1), uyan: uyan[bas] === true });
+    bas = i + 1;
+  }
   return cikti;
 }

@@ -100,7 +100,7 @@ export function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsi
   return (
     <aside ref={kutu} className="tc-od-panel" aria-label={`${dosya.ad} önizleme`}>
       <Kart baslik={dosya.ad} simge="file" sag={<Dugme simge="x" aria-label="Önizlemeyi kapat" title="Kapat" onClick={kapat} />}>
-        {icerik}
+        <div className="tc-od-panel-ic">{icerik}</div>
         <div className="tc-od-arac">{dugmeler}</div>
       </Kart>
     </aside>

@@ -1,10 +1,23 @@
 import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
+import type { Page } from '@playwright/test';
+import type { FihristCevabi, KlasorlerCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { klasoruAc } from './ortak-dosyalar-klasor.ts';
 
 // 5362 a, Ortak Dosyalar fihristi: ağaç, arama, dosya paneli ve düz liste 360, 768 ve 1280'de taşmadan çalışır. Dar ekranda dosya ortak yan
 // pencerede açılır ve kapanınca liste yerinde kalır. Her genişlik kendi klasörünü açar ve kendi içeriğini yükler.
 const PDF = (ek: string) => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% ${ek}\n`);
 const DOSYA = 'ORN-5362-montaj-plakasi-kontrol-cizimi-ve-olcu-listesi-r12.pdf';
+
+// Klasörde örnek dosya yoksa yükler.
+async function dosyayiKoy(page: Page, ad: string): Promise<void> {
+  const satir = page.locator('.tc-od-dosya-liste').getByRole('row').filter({ hasText: DOSYA });
+  await expect(satir.or(page.getByText('Bu klasörde dosya yok.')).first()).toBeVisible();
+  if (await satir.count() > 0) return;
+  await page.locator('input[type="file"][multiple]').setInputFiles([{ name: DOSYA, mimeType: 'application/pdf', buffer: PDF(`${ad} ${String(Date.now())}`) }]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Yükle', exact: true }).click();
+  // Ad, yükleme bitmeden ilerleme satırında da yazar; dosyanın kendisi listededir.
+  await expect(satir).toBeVisible();
+}
 
 test.describe('ortak dosyalar, fihrist (5362)', () => {
   test('arama dalı açar, dosya panelde açılır, liste yerinde kalır; ağaç ve düz liste taşmaz', async ({ page, ag, ac }, bilgi) => {
@@ -17,12 +30,7 @@ test.describe('ortak dosyalar, fihrist (5362)', () => {
       if (await kap.count() > 0) expect(await kap.evaluate((k) => k.scrollWidth - k.clientWidth), `${ne}: tablo yana kayıyor`).toBeLessThanOrEqual(0);
     };
     await klasoruAc(page, ac, ad);
-    await expect(page.getByText(DOSYA).or(page.getByText('Bu klasörde dosya yok.')).first()).toBeVisible();
-    if (await page.getByText(DOSYA).count() === 0) {
-      await page.locator('input[type="file"][multiple]').setInputFiles([{ name: DOSYA, mimeType: 'application/pdf', buffer: PDF(`${ad} ${String(Date.now())}`) }]);
-      await page.getByRole('dialog').getByRole('button', { name: 'Yükle', exact: true }).click();
-      await expect(page.getByText(DOSYA).first()).toBeVisible();
-    }
+    await dosyayiKoy(page, ad);
 
     await ac('/ortak-dosyalar');
     const tablo = page.getByRole('table', { name: 'Fihrist' });
@@ -85,6 +93,56 @@ test.describe('ortak dosyalar, fihrist (5362)', () => {
     await expect(page.getByRole('navigation', { name: 'Klasör yolu' }).getByRole('button', { name: ad })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('searchbox', { name: 'Bütün klasörlerde ara' })).toHaveValue('olcu listesi r12');
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test('1280x800, uzun ağaç: yan panel ekrana sığar, İndir ve Klasörüne git kaydırmadan görünür', async ({ page, ag, ac }, bilgi) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1280, 'yan panel yalnız geniş ekranda');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const ad = 'ORN-5362 uzun';
+    await klasoruAc(page, ac, ad);
+    await dosyayiKoy(page, ad);
+    // Ağaç uzasın diye gerçek cevaba boş klasörler eklenir; dosyanın klasörü aralarında kalır.
+    const bos = [...Array.from({ length: 40 }, (_, i) => `ORN-0 ${String(i + 10)}`), ...Array.from({ length: 40 }, (_, i) => `ORN-99999 ${String(i + 10)}`)].map((k, i) => ({ id: 900_000 + i, ad: k }));
+    await page.route('**/api/ortak-dosyalar/klasorler', async (r) => {
+      const cevap = await r.fetch();
+      const g = await cevap.json() as KlasorlerCevabi;
+      const ek = bos.map((k) => ({ ...k, ustId: null, ozelYetki: false, duzey: 'gorur' as const, dosyaSayisi: 0, surum: 1, kaynak: null }));
+      await r.fulfill({ response: cevap, json: { ...g, klasorler: [...g.klasorler, ...ek] } });
+    });
+    await page.route(/\/api\/ortak-dosyalar\/fihrist(\?|$)/, async (r) => {
+      const cevap = await r.fetch();
+      const g = await cevap.json() as FihristCevabi;
+      await r.fulfill({ response: cevap, json: { ...g, klasorler: [...g.klasorler, ...bos.map((k) => ({ id: k.id, kendi: 0, dosya: 0, klasor: 0, son: null }))] } });
+    });
+    await ac('/ortak-dosyalar');
+    const klasorSatiri = page.getByRole('table', { name: 'Fihrist' }).getByRole('row').filter({ hasText: ad });
+    const daha = page.getByText(/\d+ klasör daha göster/);
+    await expect(daha).toBeVisible();
+    await daha.click();
+    // Dalların dosyaları gelince alttaki satırlar yeniden çizilir; konum ondan sonra ölçülür.
+    await expect(klasorSatiri).toBeVisible();
+    await expect(page.getByText('Dosyalar yükleniyor')).toHaveCount(0);
+    await klasorSatiri.scrollIntoViewIfNeeded();
+    if (await klasorSatiri.locator('[aria-expanded="false"]').count() > 0) await klasorSatiri.click();
+    const satir = klasorSatiri.locator('xpath=following-sibling::tr[1]').getByText(DOSYA);
+    await satir.click();
+    const panel = page.getByRole('complementary', { name: `${DOSYA} önizleme` });
+    await expect(panel.locator('iframe')).toBeVisible();
+    const icerik = page.locator('main.tc-kabuk-icerik');
+    const dugmelerGorunur = async (ne: string) => {
+      for (const dugme of ['İndir', 'Klasörüne git']) await expect(panel.getByRole('button', { name: dugme, exact: true }), `${ne}: ${dugme}`).toBeInViewport({ ratio: 1 });
+    };
+    expect(await icerik.evaluate((m) => m.scrollTop), 'ağaç kaydırılmış').toBeGreaterThan(0);
+    expect((await panel.boundingBox())?.height ?? 999, 'panel ekrandan kısa').toBeLessThan(700);
+    await dugmelerGorunur('ağacın ortası');
+    await page.screenshot({ path: bilgi.outputPath('uzun-agac-panel.png') });
+    // Panelin sonundaki sürüm satırı panel içinde kaydırılarak okunur, düğmelerin altında kalmaz.
+    await panel.locator('.tc-od-panel-ic').evaluate((k) => { k.scrollTop = k.scrollHeight; });
+    const sonu = await panel.locator('.tc-od-panel-ic').evaluate((k) => k.lastElementChild?.getBoundingClientRect().bottom ?? 9999);
+    expect(sonu, 'son satır düğmelerin üstünde').toBeLessThanOrEqual(((await panel.locator('.tc-od-arac').boundingBox())?.y ?? 0) + 1);
+    await icerik.evaluate((m) => { m.scrollTop = 0; });
+    await dugmelerGorunur('ağacın başı');
     expect(ag.hatalar).toEqual([]);
   });
 });

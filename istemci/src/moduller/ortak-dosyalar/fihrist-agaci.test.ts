@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FihristCevabi, FihristDosyasi, Klasor } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
-  agacKur, hepsiniAc, hepsiniKapat, istenenKlasorler, kendiligindenAcik, satirlar, yolu, type Dal, type DalDurumu, type Dugum, type Satir,
+  agacKur, hepsiniAc, hepsiniKapat, istenenKlasorler, kendiligindenAcik, satirlar, vurguParcalari, yolu, type Dal, type DalDurumu, type Dugum, type Satir,
 } from './fihrist-agaci.ts';
 
 const klasor = (id: number, ustId: number | null, ad: string): Klasor => ({ id, ustId, ad, ozelYetki: false, duzey: 'gorur', dosyaSayisi: 0, surum: 1, kaynak: null });
@@ -88,5 +88,14 @@ describe('fihrist ağacı (5362)', () => {
     const agac = agacKur([klasor(1, null, 'A')], [sayi(1, 4)]);
     expect(satirlar(agac, HEPSI_ACIK, () => ({ tur: 'bekliyor' })).map(yazi)).toEqual(['0 A', 'bekliyor']);
     expect(satirlar(agac, HEPSI_ACIK, () => ({ tur: 'hata' })).map(yazi)).toEqual(['0 A', 'hata']);
+  });
+
+  it('vurgu uyan bütün kelimeleri, geçtikleri her yerde boyar; metnin kendisi değişmez', () => {
+    const boyali = (metin: string, ara: string) => vurguParcalari(metin, ara).map((p) => (p.uyan ? `[${p.metin}]` : p.metin)).join('');
+    expect(boyali('Işık çizimi, çizim.pdf', 'isik cizim')).toBe('[Işık] [çizim]i, [çizim].pdf');
+    expect(boyali('kapak-kap', 'kap pak')).toBe('[kapak]-[kap]');
+    expect(boyali('ORN.pdf', 'yok')).toBe('ORN.pdf');
+    expect(boyali('ORN.pdf', '')).toBe('ORN.pdf');
+    expect(vurguParcalari('', 'orn')).toEqual([]);
   });
 });

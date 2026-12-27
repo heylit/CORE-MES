@@ -105,7 +105,7 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
   it('F12 parametresiz açılış fihristtir: klasör ve dosya sayıları, son yükleme ve boş klasör yazar; dosyası yalnız açık dalın istenir', async () => {
     ciz();
     const t = await tablo();
-    expect(await within(t).findByText('3 klasör, 2 dosya')).toBeTruthy();
+    expect(await within(t).findByTitle('3 klasör, 2 dosya')).toBeTruthy();
     expect(screen.getByText('7 klasör, 3 dosya')).toBeTruthy();
     expect(within(t).getByText('ORN Boş').closest('tr')?.textContent).toContain('Boş');
     expect(await within(t).findByText('ORN-plan.xlsx')).toBeTruthy();
@@ -368,7 +368,9 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
     await tablo();
     fireEvent.click(screen.getByRole('tab', { name: /Bütün dosyalar/ }));
     const t = await screen.findByRole('table', { name: 'Bütün dosyalar' });
-    expect(await within(t).findAllByText('Müşteriler / ORN Işık / SS-0412')).toHaveLength(2);
+    // Yol hem kendi sütununda hem adın altındadır; hangisinin göründüğünü tablonun eni seçer.
+    expect(await within(t).findAllByText('Müşteriler / ORN Işık / SS-0412', { selector: '.tc-of-yol' })).toHaveLength(2);
+    expect(within(t).getAllByText('Müşteriler / ORN Işık / SS-0412', { selector: 'small' })).toHaveLength(2);
     const son = () => istekler.filter((i) => i.includes('/fihrist/liste')).at(-1);
     expect(son()).toBe('GET /ortak-dosyalar/fihrist/liste?sira=tarih&yon=azalan&sayfa=1');
     fireEvent.click(within(t).getByRole('button', { name: /^Dosya/ }));
