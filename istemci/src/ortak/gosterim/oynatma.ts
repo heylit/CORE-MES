@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type { Seslendirici } from './ses.ts';
 import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
@@ -32,18 +33,19 @@ export interface Oynatma {
   hizDegistir: () => void;
 }
 
-export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: RefObject<HTMLIFrameElement | null>): Oynatma {
+export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: RefObject<HTMLIFrameElement | null>, ses: Seslendirici): Oynatma {
   const [yer, yerYaz] = useState<Yer>({ bolum: ilkBolum, adim: 0 });
   const [hal, halYaz] = useState<Hal>('hazirlik');
   const [oynuyor, oynuyorYaz] = useState(true);
   const [hizSirasi, hizSirasiYaz] = useState(0);
+  const hiz = HIZLAR[hizSirasi] ?? 1;
   const [oran, oranYaz] = useState(0);
   const [tur, turYaz] = useState(0);
   const [imlec, imlecYaz] = useState({ dokunus: 0, tutuyor: false });
   const hedef = useRef<HTMLElement | null>(null);
   const canli = useRef({ kosu: 0, oynuyor: true, hiz: 1 as number });
   canli.current.oynuyor = oynuyor;
-  canli.current.hiz = HIZLAR[hizSirasi] ?? 1;
+  canli.current.hiz = hiz;
 
   const oynat = useCallback(async (hb: number, ha: number) => {
     canli.current.kosu += 1;
@@ -69,6 +71,8 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
         surdur();
       }
     };
+    // Okunan cümle bitmeden ekrana dokunulmaz, adım geçmez.
+    const sozBitsin = async () => { while (ses.okuyor()) { await uyu(YOKLAMA_MS); surdur(); } };
     const belgesi = (): Document | null => {
       const c = cerceve.current;
       return c?.dataset['tur'] === String(kosu) ? c.contentDocument : null;
@@ -131,6 +135,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
     };
 
     hedef.current = null;
+    ses.cumle(null);
     halYaz('hazirlik');
     yerYaz({ bolum: hb, adim: ha });
     oranYaz(0);
@@ -151,29 +156,36 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
           }
           hedef.current = await bul(adim.hedef, false);
           halYaz('adim');
+          ses.cumle(adim.metin);
           const okuma = okumaSuresi(adim), tam = adimSuresi(adim);
           await bekle(okuma * ONCE_PAYI, (g) => { oranYaz(Math.min(ONCE_PAYI, g / tam)); });
+          await sozBitsin();
           await yap(adim, false);
           await bekle(adim.eylem === undefined ? okuma * (1 - ONCE_PAYI) : SONRA_MS);
+          await sozBitsin();
           oranYaz(1);
         }
         await olsun(() => tuttu(bolum.son), HEDEF_SINIRI_MS, 'bölüm sonunda ekran beklenen hâlde değil');
       }
       hedef.current = null;
+      ses.cumle(null);
       halYaz('bitti');
     } catch (h) {
       if (h instanceof Birakildi) return;
       hedef.current = null;
+      ses.cumle(null);
       console.error(`Gösterim durdu (${tanim.ad}): ${h instanceof Error ? h.message : String(h)}`);
       halYaz('hata');
     }
-  }, [tanim, cerceve]);
+  }, [tanim, cerceve, ses]);
 
   useEffect(() => {
     void oynat(ilkBolum, 0);
     const c = canli.current;
     return () => { c.kosu += 1; };
   }, [ilkBolum, oynat]);
+
+  useEffect(() => { ses.akis(oynuyor, hiz); }, [ses, oynuyor, hiz]);
 
   const git = useCallback((bolum: number, adim: number) => {
     oynuyorYaz(true);
@@ -184,7 +196,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
     else oynuyorYaz((o) => !o);
   }, [git, hal]);
   return {
-    yer, hal, oynuyor, hiz: HIZLAR[hizSirasi] ?? 1, oran, tur, imlec, hedef, git, oynatDurdur,
+    yer, hal, oynuyor, hiz, oran, tur, imlec, hedef, git, oynatDurdur,
     duraklat: useCallback(() => { oynuyorYaz(false); }, []),
     hizDegistir: useCallback(() => { hizSirasiYaz((h) => (h + 1) % HIZLAR.length); }, []),
   };
