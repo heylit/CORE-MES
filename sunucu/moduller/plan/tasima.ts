@@ -78,6 +78,7 @@ function pay0(calisma0: Nesne, simdi: number, g: Tasima, takvimAl: TakvimAl): Ta
   // Saati geçmiş, başlamamış iş (3414): varsayılan çalışıyor sayılır ve yerinde kalır; çalışma ayarı açıksa öteki adımlarla birlikte kayar.
   const gerideTasinir = nesne(calisma.w) && calisma.w.gerideTasinir === true;
   const isler = new Map<string, TasimaIsi>();
+  const kilitler = nesne(calisma.locks) ? calisma.locks : {};
   const biten = new Set<string>();
   for (const [id, r] of Object.entries(ops)) {
     if (!nesne(r) || typeof r.S !== 'number' || typeof r.C !== 'number' || !Number.isFinite(r.S) || !Number.isFinite(r.C)) continue;
@@ -91,6 +92,7 @@ function pay0(calisma0: Nesne, simdi: number, g: Tasima, takvimAl: TakvimAl): Ta
     const sabit = basladi || (id !== g.isId && (donuk || (geride && !gerideTasinir)));
     isler.set(id, {
       id, job: String(r.job), opNo: t.opNo[id] ?? id, m: String(r.m), S: r.S, C: r.C, lot1, sabit, fas: Boolean(r.fas),
+      ...(nesne(kilitler[id]) && !kilitler[id]['gecici'] ? { kilitli: true } : {}),
       ...(sabit ? { neden: bitti ? 'bitti' as const : basladi ? 'basladi' as const : geride ? 'geride' as const : 'donuk' as const } : {}),
     });
   }

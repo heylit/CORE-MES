@@ -2,7 +2,7 @@
 /* ---------- Elle taşımanın takvimi (2790 a, 2794) ----------
    Taşıma kuralı (tasima-kurallar.ts) saftır; tezgâhın takvimini motorun kendi derlemesinden alır, böylece önizleme ve kilit motorun
    kilitYeri'nin yerleştireceği yeri gösterir (vardiya, mola, duruş, ek mesai aynı). Girdi sayfanın gördüğü birleşmiş çalışmadır, şimdi
-   planın ekseninde saattir. Öncüller yalnız aynı emirdendir: başka emrin işi itilmez (2790-2 a).
+   planın ekseninde saattir. Öncüller yalnız aynı emirdendir: başka emrin işi yalnız yeri alınınca kayar (5324 a).
    Dönen: { donuk, ufuk, tasimaSaat, onculler, opNo, emirler, yer, saatMetni, tezgahAdi }. emirler: emrin adımları rota sırasında, her birinin
    aday tezgâhları (plana almanın girdisi; planda yeri olmayan emir de derlemededir). yer(id, m, t): işin m tezgâhında t'den sonraki ilk açık anda kilitlenince
    kapladığı { S, C, lot1 }; tezgâh işe uygun değilse null, ufukta yer yoksa bitiş sonsuz. tezgahAdi(m): iletideki ad. */
