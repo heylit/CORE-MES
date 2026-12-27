@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { ParametreDegeri, ParametreDegerleri, SartnameParametresiSatiri } from '#paylasilan/sozlesme/rota.ts';
 import { Dugme, Girdi, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { degerMetni, sayiOku } from '../sartnameler/kurallar.ts';
+import { sartnameDegerMetni } from '#paylasilan/sartname-degeri.ts';
+import { sayiOku } from '../sartnameler/kurallar.ts';
 import { useAdimSartnameleriKaydet, useRevizyonSartnameleri, useSartnameler } from '../sartnameler/veri.ts';
 import {
   adimSartnameDurumu, adimSartnameKilidi, AZAMI_ADIM_SARTNAMESI, eklenebilirSartnameler, type AdimSartnamesi, type Revizyon,
@@ -71,7 +72,7 @@ function Duzenleyici({ revId, surum, opNo, fason, satirlar, kapali }: {
             const d = adimSartnameDurumu(x);
             const adimda = (x.yururlukte?.parametreler ?? []).filter((p) => p.adimdaDegisir);
             const sabit = (x.yururlukte?.parametreler ?? []).filter((p) => !p.adimdaDegisir)
-              .map((p) => { const m = degerMetni(p, p.varsayilan); return m === null ? null : `${p.ad}: ${m}`; }).filter((m) => m !== null);
+              .map((p) => { const m = sartnameDegerMetni(p, p.varsayilan); return m === null ? null : `${p.ad}: ${m}`; }).filter((m) => m !== null);
             return (
               <li key={x.sartname.id} className="tc-rr1-sartname">
                 <div className="tc-rr1-sartname-ust">
@@ -128,7 +129,7 @@ function Duzenleyici({ revId, surum, opNo, fason, satirlar, kapali }: {
 // "Adımda değişir" alanının girdisi: boş bırakılan alan şartnamenin varsayılanını alır.
 function DegerAlani({ parametre: p, deger, kapali, yaz }: { parametre: SartnameParametresiSatiri; deger: ParametreDegeri; kapali: boolean; yaz: (d: ParametreDegeri) => void }) {
   const etiket = `${p.ad}${p.birim ? ` (${p.birim})` : ''}${p.zorunlu ? ' *' : ''}`;
-  const yerTutucu = degerMetni(p, p.varsayilan) ?? 'boş';
+  const yerTutucu = sartnameDegerMetni(p, p.varsayilan) ?? 'boş';
   if (p.tur === 'evet') {
     return (
       <Secim etiket={etiket} bosSecenek={`Varsayılan: ${yerTutucu}`} disabled={kapali} secenekler={[{ deger: 'evet', baslik: 'Evet' }, { deger: 'hayir', baslik: 'Hayır' }]}

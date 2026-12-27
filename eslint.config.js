@@ -56,6 +56,7 @@ const ZODSUZ = [
   'plaka',
   'plan-farki',
   'rol-gorunumleri',
+  'sartname-degeri',
   'satin-alma-belgeleri',
   'satin-alma-form-pdf',
   'sayfa-tanimi',

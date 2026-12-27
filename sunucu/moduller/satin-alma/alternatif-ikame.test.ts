@@ -9,9 +9,10 @@ import type { AcilisCevabi, Talebim, Talep } from '#paylasilan/sozlesme/satin-al
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emrinRezerveleri, emirIptalYansit } from '../stok/disari.ts';
-import { emirMalzemeIhtiyaci, emirNolari, ikameIcinEmriKilitle } from '../uretim-emirleri/disari.ts';
+import { bilesenIkamesiGeriAl, bilesenIkamesiYap, emirMalzemeIhtiyaci, emirNolari, ikameIcinEmriKilitle } from '../uretim-emirleri/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { emirTedarikDurumlari } from './disari.ts';
 import { ILETILER, alternatifSiparisReddi } from './kurallar.ts';
@@ -367,6 +368,38 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     const iptal2 = await kaydet({ ...govde(r2.json() as Talep), durum: 'iptal', iptalNedeni: 'Deneme iptal' });
     assert.equal(iptal2.statusCode, 200, iptal2.body);
     assert.deepEqual(await bilesenKartlari(e2.id), [x2.kartNo], 'teslim varken ikame kalır (varsayım)');
+  });
+
+  test('5312: sipariş satırı alternatif notunu yalnız iki kodla taşır; emirde değişim geri alınınca emirden kalkar, siparişte kalır; emirde elle seçim siparişe not yazmaz', async () => {
+    const kodu = async (no: number) => (await o().sahip.tek<{ kod: string }>("SELECT kayit->'com'->>'kod' AS kod FROM malzeme_katalog_karti WHERE no = $1", [no]))!.kod;
+    const istenenKod = [...(await o().vt.tx((db) => malzemeOzetleri(db, [ana]))).values()][0]!.kod;
+    const e = await emir(5, [[1, ana, '2']]);
+    const x = await onayli(e.id, 3650);
+    await kartiOnayla(x.kartNo);
+    assert.equal((await siparisVer(x)).statusCode, 200);
+    const satiri = async (id: string) => (await satinAlmaGorur(id)).karar!.siparisler[0]!.satirlar[0]!;
+    const not = { kod: await kodu(x.kartNo), istenenKod };
+    assert.deepEqual((await satiri(x.t.id)).ikame, not);
+    const emirNotu = async () => ((await get(c.yonetici, `/recete-rota/malzeme-ihtiyaci?emir=${String(e.id)}`)).json() as { emirler: { hammadde: { malzemeNo: number; ikame?: unknown }[] }[] })
+      .emirler.flatMap((y) => y.hammadde.map((h) => [h.malzemeNo, h.ikame ?? null]));
+    assert.deepEqual(await emirNotu(), [[x.kartNo, not]]);
+    assert.equal(await o().vt.tx((db) => bilesenIkamesiGeriAl(db, yoneticiId, { uretimEmriId: e.id, alternatifNo: x.kartNo })), true);
+    assert.deepEqual(await emirNotu(), [[ana, null]], 'emirde istenen karta dönülür, not kalkar');
+    assert.deepEqual((await satiri(x.t.id)).ikame, not, 'gelecek mal hâlâ alternatiftir');
+
+    // Alternatif yalnız emirde seçilirse istenen kartla verilmiş siparişe not uydurulmaz.
+    const e2 = await emir(5, [[1, ana, '2']]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10' }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e2.id]);
+    const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
+    const q = teklif([{ kalemId: t1.kalemler[0]!.id, birimFiyat: '12' }]);
+    const t2 = (await kaydet({ ...govde(t1), teklifler: [q] })).json() as Talep;
+    const t3 = (await kaydet({ ...govde(t2), durum: 'onayda', karar: karar(q.id) })).json() as Talep;
+    const t4 = await post(c.mudur, `/satin-alma-talepleri/${a.id}/kaydet`, { ...govde(t3), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] });
+    assert.equal(t4.statusCode, 200, t4.body);
+    assert.equal((await siparisVer({ t: t4.json() as Talep, q: q.id })).statusCode, 200);
+    await o().vt.tx((db) => bilesenIkamesiYap(db, yoneticiId, { uretimEmriId: e2.id, anaNo: ana, alternatifNo: x.kartNo, kaynak: 'Emirde seçim' }));
+    assert.equal('ikame' in (await satiri(a.id)), false);
   });
 
   test('4104: teklif satırı alternatif kartına dayanıyorsa emrin ikame kaydı kartın dondurulan adını ve özetini taşır', async () => {

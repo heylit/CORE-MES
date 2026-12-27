@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { sartnameDegerMetni } from '#paylasilan/sartname-degeri.ts';
 import {
-  adimArkasinaTasi, adimEksikleri, MEDYA_SINIRI, adimTasi, anahtarUret, bosAdim, degerMetni, eslesir, girdiyeCevir, kontrolKur, kontrolOzeti, medyaHatasi, medyaSayilari, sablonOzeti,
+  adimArkasinaTasi, adimEksikleri, MEDYA_SINIRI, adimTasi, anahtarUret, bosAdim, eslesir, girdiyeCevir, kontrolKur, kontrolOzeti, medyaHatasi, medyaSayilari, sablonOzeti,
   sayiOku, videoSuresiHatasi,
 } from './kurallar.ts';
 
@@ -66,11 +67,11 @@ describe('şartname ve talimat kuralları', () => {
   });
 
   it('değer metni: boş değer null kalır, aralık ve birim yazılır', () => {
-    expect(degerMetni({ tur: 'sayi', birim: 'µm' }, null)).toBeNull();
-    expect(degerMetni({ tur: 'sayi', birim: 'µm' }, 8)).toBe('8 µm');
-    expect(degerMetni({ tur: 'aralik', birim: 'HRC' }, [58, 62])).toBe('58 – 62 HRC');
-    expect(degerMetni({ tur: 'evet', birim: null }, false)).toBe('Hayır');
-    expect(degerMetni({ tur: 'coklu', birim: null }, ['a', 'b'])).toBe('a, b');
+    expect(sartnameDegerMetni({ birim: 'µm' }, null)).toBeNull();
+    expect(sartnameDegerMetni({ birim: 'µm' }, 8)).toBe('8 µm');
+    expect(sartnameDegerMetni({ birim: 'HRC' }, [58, 62])).toBe('58 – 62 HRC');
+    expect(sartnameDegerMetni({ birim: null }, false)).toBe('Hayır');
+    expect(sartnameDegerMetni({ birim: null }, ['a', 'b'])).toBe('a, b');
   });
 
   it('arama Türkçe harf ve büyük küçük ayırmaz; sayı virgülle okunur', () => {

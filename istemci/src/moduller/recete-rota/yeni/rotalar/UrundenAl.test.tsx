@@ -270,14 +270,14 @@ describe('4878 başka üründen adım alma', () => {
   });
 
   it('hedef ürün yan çıktı olarak da taşınmaz', () => {
-    const [a] = urundenAdimlar([adimOrnegi({ ins: [], outs: [{ itemId: '11', qty: 1 }, { itemId: '12', qty: 1 }] as never })], null, { hedefId: '11', malzeme: true, dallar: true, acik: HEPSI }, () => 'y');
+    const [a] = urundenAdimlar([adimOrnegi({ ins: [], outs: [{ itemId: '11', qty: 1 }, { itemId: '12', qty: 1 }] as never })], null, { hedefId: '11', malzeme: true, dallar: true, acik: HEPSI, revId: null }, () => 'y');
     expect(a!.outs.map((x) => x.itemId)).toEqual(['12']);
   });
 
   it('ara adım çıktısı taşınmaz; dallar yalnız bütün rota boş ürüne alınınca kalır', () => {
     const l = [adimOrnegi({ ciktiId: '16', ins: [] }), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, dal: 'A', adetCarpani: 2, ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, birlesen: ['A'], ins: [] })];
     let n = 0;
-    const al = (dallar: boolean) => urundenAdimlar(l, null, { hedefId: '11', malzeme: true, dallar, acik: HEPSI }, () => `y-${String(++n)}`);
+    const al = (dallar: boolean) => urundenAdimlar(l, null, { hedefId: '11', malzeme: true, dallar, acik: HEPSI, revId: null }, () => `y-${String(++n)}`);
     expect(al(true).map((a) => [a.opNo, a.ciktiId, a.dal ?? null, a.birlesen ?? []])).toEqual([[null, null, null, []], [null, null, 'A', []], [null, null, null, ['A']]]);
     expect(al(false).map((a) => [a.dal ?? null, a.birlesen, a.adetCarpani])).toEqual([[null, [], null], [null, [], null], [null, [], null]]);
   });

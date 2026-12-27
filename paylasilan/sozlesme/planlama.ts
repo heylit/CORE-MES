@@ -205,6 +205,9 @@ export const durumCevabi = receteRotaDurumCevabi.extend({
   })).nullable().optional(),
   // 4361: emrin projesi (kod, ad), Kokpit plan sırasının Proje sütunu. Anahtar emir kimliği; projesiz emir listede yoktur. Emirleri okuyamayana null.
   emirProjeleri: z.record(z.string(), z.object({ kod: z.string(), ad: z.string() })).nullable().optional(),
+  // Emrin durumundan anlaşılmayan hâli: rotasını bekliyor ya da sıradaki adımına sağlam parça kalmadı ('hepsi' | 'dal'). Yalnız gösterimdir, plan
+  // hesabına girmez. Anahtar emir kimliği; ikisi de olmayan emir listede yoktur. Emirleri okuyamayana null, eski cevapta yok.
+  emirIsaretleri: z.record(z.string(), z.object({ rotaBekliyor: z.literal(true).optional(), parcaKalmadi: z.enum(['hepsi', 'dal']).optional() })).nullable().optional(),
   // 4293-2: emrin Adım Durumu'nda yazılan son durum notu; Kokpit emrin notlarında ilk satırda gösterir. Anahtar emir kimliği; notu olmayan
   // ya da temizlenmiş emir listede yoktur. Adım Durumu'nu ya da emirleri okuyamayana null (not Adım Durumu'yla aynı yetkiyle okunur).
   sonDurumlar: z.record(z.string(), sonDurumSemasi).nullable().optional(),

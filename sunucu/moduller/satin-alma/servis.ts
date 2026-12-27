@@ -203,6 +203,12 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
   const gerekceYazanlar = await kisiAdlari(db, [...onaysizlar.values()].map((o) => o.kisiId));
   const bugun = tesisGunu(new Date());
   const genelKdvler = await genelKdvOranlari(db, [...new Set(a.siparisler.map((x) => x.siparisTarihi ?? bugun))]);
+  const alternatifKodlari = await malzemeOzetleri(db, [...new Set(a.siparisSatirlari.flatMap((r) => (r.alternatifNo === null || r.anaNo === null ? [] : [r.alternatifNo, r.anaNo])))]);
+  const ikameNotu = (r: (typeof a.siparisSatirlari)[number]) => {
+    const kod = r.alternatifNo === null ? undefined : alternatifKodlari.get(r.alternatifNo)?.kod;
+    const istenenKod = r.anaNo === null ? undefined : alternatifKodlari.get(r.anaNo)?.kod;
+    return kod === undefined || istenenKod === undefined ? {} : { ikame: { kod, istenenKod } };
+  };
   const siparisKur = (x: (typeof a.siparisler)[number], talepIptal = false): SiparisCikisi => {
     const satirlar = a.siparisSatirlari.filter((r) => r.talepId === x.talepId && r.teklifId === x.teklifId).map((r) => {
       const t = toplamlar.get(r.id);
@@ -212,7 +218,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
         id: r.id, kalemId: r.kalemId, miktar, birim: r.birim, teslimAlinan,
         iadeEdilen: t?.iade == null ? null : sade(t.iade), iadeBekleme: t?.iadeBekleme ?? null,
         sonTeslimTarihi: t?.sonTarih ?? null, fazlaTeslim: fazlalar.get(r.id)?.ozet.fazla ?? null, fazla: fazlalar.get(r.id)?.ozet ?? null, parcaRevizyonu: r.parcaRevizyonu,
-        beklenenTeslim: r.beklenenTeslim, notlar: r.notlar,
+        beklenenTeslim: r.beklenenTeslim, notlar: r.notlar, ...ikameNotu(r),
       };
     });
     return {

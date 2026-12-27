@@ -141,6 +141,8 @@ describe('kullanım yerleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await say('kod', 'G'), [{ tablo: 'kod_bagi', sayi: 1, enAz: false }]);
     assert.deepEqual(await say('id', 999), []);
     assert.deepEqual(await say('kod', 'G', ['kod_bagi']), []);
+    const ayrica = await vt().tx((db) => bagliTablolariSay(db, { tablo: 'ana', sutun: 'id', deger: 7, haric: ['rota_adimi', 'stok_malzeme_istegi', 'baska_kayit'], ayrica: ['ayar_satiri'] }));
+    assert.deepEqual(ayrica, [{ tablo: 'ayar_satiri', sayi: 1, enAz: false }], 'silmeyle giden kayıt istenirse sayılır');
   });
 
   test('bagliTablolariSay: tavanda "en az" der; okunamayan tablo boş sayılmaz, hata fırlatılır', async () => {

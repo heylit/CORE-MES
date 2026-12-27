@@ -9,7 +9,7 @@ import { maliyetBaglami } from '../maliyet/kurallar.ts';
 import { Gecis, Hal, Sayfa, type SuzgecCipi } from '../ortak/sayfa/Sayfa.tsx';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { useSatisVerisi, type SatisVerisi } from './kanca.ts';
-import { SUZGECLER, acilisSuzgeci, ara as aramaSonucu, dikkatYazisi, emirEylemi, siparissizGec, suzgeceUyar, suzgecSayisi, type SatisKaydi, type Suzgec } from './kurallar.ts';
+import { SUZGECLER, acilisSuzgeci, ara as aramaSonucu, dikkatYazisi, emirEylemi, planaAlinir, siparissizGec, suzgeceUyar, suzgecSayisi, type SatisKaydi, type Suzgec } from './kurallar.ts';
 import type { Arac } from './araclar.tsx';
 import { FIYAT_OKUMA, MaliyetTablosu } from './Maliyet.tsx';
 import { eksikYazisi, satisMaliyeti, satisYazilari } from './maliyet.ts';
@@ -26,7 +26,7 @@ const suzgecOku = (x: string | null): Suzgec | null => SUZGECLER.find((s) => s =
 function Eylem({ x, o }: { x: SatisKaydi; o: PlanlamaEkranOzellikleri }) {
   const e = x.agir; const eylem = emirEylemi(e); const emir = uretimEmriKimligi(e.id);
   if (eylem === 'kokpit') return <Dugme title={KOKPITTE_GOSTER_NOTU} onClick={() => { kokpitteGoster(o, e.id); }}>Kokpit'te aç</Dugme>;
-  if (eylem === 'emri-ac' && emir !== null && o.yetki.islemVar(EMIR_SAYFASI.islem)) return <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={EMIR_SAYFASI.yol(emir)}>Emri aç, plana al</Link>;
+  if (eylem === 'emri-ac' && emir !== null && o.yetki.islemVar(EMIR_SAYFASI.islem)) return <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={EMIR_SAYFASI.yol(emir)}>{planaAlinir(e) ? 'Emri aç, plana al' : 'Emri aç'}</Link>;
   return null;
 }
 

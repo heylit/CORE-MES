@@ -35,6 +35,15 @@ async function telafiHesabi(db: Db, e: UstEmirSatiri) {
   return { hurda, red, onceki, fazla, onerilen, engel: telafiEngeli(e, onerilen) };
 }
 
+// Arşive alma penceresinin uyarısı (5326): emir arşive alınınca telafisi açılamayacak adet. Kolun ve partinin hurdası kökte sayılır, kök açık
+// kaldıkça telafisi açılır; telafisi zaten açılamayan emirde kaybedilen yoktur.
+export async function acilmamisTelafi(db: Db, emirId: number): Promise<number> {
+  const e = await kaynak(db, emirId);
+  if (e.id !== emirId) return 0;
+  const { engel, onerilen } = await telafiHesabi(db, e);
+  return engel === null ? onerilen : 0;
+}
+
 async function telafiKaynagi(db: Db, e: UstEmirSatiri): Promise<{ id: number; emirNo: string } | null> {
   const k = e.telafiKaynakEmirId === null ? null : await s.ustEmirBul(db, e.telafiKaynakEmirId);
   return k === null ? null : { id: k.id, emirNo: k.emirNo };

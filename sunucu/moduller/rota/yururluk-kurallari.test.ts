@@ -19,6 +19,7 @@ const icerik = (p: Partial<Icerik> = {}, sartnameler: FarkIcerigi['sartnameler']
   ({ icerik: { adimlar: [adim(1), adim(2)], adaylar: [], bilesenler: [], yanUrunler: [], ekipman: [], ...p }, sartnameler });
 const ADLAR: FarkAdlari = {
   kaynak: (k) => `ORN-M${String(k.id)}`, tip: (id) => `Tip ${id}`, malzeme: (id) => (id === 99 ? null : `ORN-${id}`), konum: (id) => `Yer ${id}`, aletTuru: (id) => `Alet ${id}`, sartname: (id) => `ORN-S${id}`,
+  sartnameAlanlari: () => [{ anahtar: 'sertlik', birim: 'HRC' }, { anahtar: 'yontem', birim: null }],
 };
 const fark = (eski: FarkIcerigi, yeni: FarkIcerigi) => yururlukFarki(eski, yeni, ADLAR);
 const birinci = (p: Partial<AdimSatiri>): FarkIcerigi => icerik({ adimlar: [adim(1, p), adim(2)] });
@@ -83,6 +84,13 @@ describe('yürürlüğe alınan rota yürürlüktekinden neyle ayrılıyor (4952
     assert.deepEqual(fark(ekipman(1), ekipman(2)), { yalnizSure: false, satirlar: [{ yer: 'OP 20 Adım 2', alan: 'Ekipman: ORN-6', eski: '1 adet', yeni: '2 adet' }] });
     const f = fark(icerik({}, [{ opNo: 10, sartnameId: 3, degerler: {} }]), icerik());
     assert.deepEqual(f, { yalnizSure: false, satirlar: [{ yer: 'OP 10 Adım 1', alan: 'Şartname: ORN-S3', eski: 'Var', yeni: null }] });
+  });
+
+  test('5312 B: şartname değeri okunur yazılır; aralık birimiyledir, sürümden kalkan alanın değeri de görünür', () => {
+    const s = (degerler: FarkIcerigi['sartnameler'][number]['degerler']) => icerik({}, [{ opNo: 10, sartnameId: 3, degerler }]);
+    assert.deepEqual(fark(s({ yontem: 'Rockwell C', sertlik: [36, 40] }), s({ yontem: 'Rockwell C', sertlik: [38.5, 42] })).satirlar,
+      [{ yer: 'OP 10 Adım 1', alan: 'Şartname: ORN-S3', eski: '36 – 40 HRC, Rockwell C', yeni: '38,5 – 42 HRC, Rockwell C' }]);
+    assert.deepEqual(fark(s({}), s({ eski: 5 })).satirlar.map((x) => [x.eski, x.yeni]), [['Var', '5']]);
   });
 
   test('Adımda aynı kart iki satırsa satırlar sırasıyla eşlenir', () => {

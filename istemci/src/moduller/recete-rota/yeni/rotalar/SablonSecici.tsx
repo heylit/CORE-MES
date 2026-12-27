@@ -28,7 +28,7 @@ function RotayaBasla({ r, urunId }: { r: RotaEkrani; urunId: string }) {
     if (s.tur === 'sablon') { void duzen.sablondanBasla(urunId, s.sablon); return; }
     // Rotanın tamamı, açık taslağı olmayan üründe revizyon notuyla kopyalanır; bir bölümü ya da boş taslağa alınan yerel eklemedir.
     const tamami = k.malzeme && k.alinan.length === k.adimlar.length && acikRevizyon(duzen.revler(urunId)) === null && !duzen.taslakVar(urunId);
-    if (tamami) duzen.kopyala(s.urun.id, urunId, k.adimlar);
+    if (tamami) duzen.kopyala(s.urun.id, urunId, { adimlar: k.adimlar, revId: duzen.kaynakRevId(s.urun.id) });
     else duzen.urundenAl(urunId, s.urun.id, new Set(k.alinan.map((a) => a.id)), { malzeme: k.malzeme, konum: 'yerine', seciliId: null });
   };
   const kismi = s?.tur === 'urun' && k.alinan.length < k.adimlar.length;

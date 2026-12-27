@@ -186,10 +186,15 @@ export const adimGirdisi = z.object({
   ciktiMalzemeId: KIMLIK.nullable().optional(),
 });
 
+// Revizyon notu (rota_revizyonu.aciklama kısıtıyla aynı).
+export const AZAMI_REVIZYON_NOTU = 300;
 export const kaydetGovdesi = z.object({
   surum: KIMLIK,
-  aciklama: z.string().trim().max(300).nullable(),
-  adimlar: z.array(adimGirdisi).max(AZAMI_ADIM),
+  aciklama: z.string().trim().max(AZAMI_REVIZYON_NOTU).nullable(),
+  // sartnameKaynagi: başka rotadan alınan yeni adımın kaynağı; adımın şartnameleri rotayla aynı işlemde oradan gelir. Kayıtlı adımda (opNo
+  // dolu) okunmaz: adımın şartnamesi kullanıcının bıraktığı gibi kalır. operasyonId adımın değişmeyen kimliğidir: kaynak taslağa araya adım
+  // girince OP numarası kayar, verilen numara başka adımı gösterirdi.
+  adimlar: z.array(adimGirdisi.extend({ sartnameKaynagi: z.object({ revizyonId: KIMLIK, opNo: KIMLIK, operasyonId: KIMLIK.optional() }).optional() })).max(AZAMI_ADIM),
 });
 
 export const surumGovdesi = z.object({ surum: KIMLIK });
@@ -563,7 +568,13 @@ export const talimatTaslakKaydetGovdesi = z.object({
 });
 export const talimatTaslakKomutGovdesi = z.object({ opNo: KIMLIK, ...REVIZYON_SECIMI, taslakSurum: KIMLIK });
 
-export const komutCevabi = z.object({ id: KIMLIK, durum: revizyonDurumu, surum: KIMLIK });
+// Başka rotadan alınan adımların şartnameleri: kaçı geldi, hangisi neden gelmedi. Alınan adım yoksa yazılmaz.
+export const sartnameKopyasi = z.object({
+  gelen: z.number().int().nonnegative(),
+  gelmeyen: z.array(z.object({ opNo: KIMLIK, adim: z.string(), sartname: z.string().nullable(), neden: z.string() })),
+});
+export type SartnameKopyasi = z.output<typeof sartnameKopyasi>;
+export const komutCevabi = z.object({ id: KIMLIK, durum: revizyonDurumu, surum: KIMLIK, sartnameKopyasi: sartnameKopyasi.optional() });
 // Onay yazıldı ama revizyon değişiklik emri istediği için yürürlüğe girmedi (4952).
 export const onaylaCevabi = komutCevabi.extend({ yururlukEngeli: yururlukUyarisi.optional() });
 // Karttan kendiliğinden açılan ilk rota taslaklarının sayısı (#688).

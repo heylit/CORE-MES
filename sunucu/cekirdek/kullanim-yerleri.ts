@@ -121,21 +121,22 @@ export async function kullanimYerleriniSay(db: Db, tablo: string, id: number | s
 export interface BagliTabloSayisi { tablo: string; sayi: number; enAz: boolean }
 
 // Kaydın birincil anahtarı dışındaki tekil sütununa bağlı tablolarda da sayar ve tabloları adlandırmadan, birleştirmeden döner:
-// çağıran hangi bağların sayıldığına kendisi karar verir. Süre aşımı ve okuma hatası fırlatılır; "kullanılmıyor" anlamına gelmez.
+// çağıran hangi bağların sayıldığına kendisi karar verir. `ayrica`: bağı silmeyi durdurmayan (CASCADE, SET NULL) ama kaydı ya da bağı
+// silmeyle kaybolmaması gereken tablolar. Süre aşımı ve okuma hatası fırlatılır; "kullanılmıyor" anlamına gelmez.
 const SUTUNA_BAGLI = `
   SELECT c.relname AS tablo, k.conrelid::regclass::text AS nitelikli, quote_ident(a.attname) AS sutun
   FROM pg_constraint k
   JOIN pg_class c ON c.oid = k.conrelid
   JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
   JOIN pg_attribute h ON h.attrelid = k.confrelid AND h.attnum = k.confkey[1] AND h.attname = $2
-  WHERE k.contype = 'f' AND k.confrelid = $1::regclass AND k.conparentid = 0 AND k.confdeltype IN ('a', 'r')
+  WHERE k.contype = 'f' AND k.confrelid = $1::regclass AND k.conparentid = 0 AND (k.confdeltype IN ('a', 'r') OR c.relname = ANY ($4::text[]))
     AND cardinality(k.conkey) = 1 AND c.relname <> ALL ($3::text[])
   ORDER BY c.relname, a.attname`;
 
 export async function bagliTablolariSay(
-  db: Db, { tablo, sutun, deger, haric }: { tablo: string; sutun: string; deger: number | string; haric: readonly string[] },
+  db: Db, { tablo, sutun, deger, haric, ayrica = [] }: { tablo: string; sutun: string; deger: number | string; haric: readonly string[]; ayrica?: readonly string[] },
 ): Promise<BagliTabloSayisi[]> {
-  const sutunlar = await db.sorgu<{ tablo: string; nitelikli: string; sutun: string }>(SUTUNA_BAGLI, [tablo, sutun, [...haric]]);
+  const sutunlar = await db.sorgu<{ tablo: string; nitelikli: string; sutun: string }>(SUTUNA_BAGLI, [tablo, sutun, [...haric], [...ayrica]]);
   if (sutunlar.length === 0) return [];
   const sayilar = await sureliSay(db, sutunlar, deger);
   const toplam = new Map<string, number>();

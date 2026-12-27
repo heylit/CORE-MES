@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { Rozet } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
-import { degerMetni } from '../sartnameler/kurallar.ts';
+import { sartnameDegerMetni } from '#paylasilan/sartname-degeri.ts';
 import { useRevizyonSartnameleri } from '../sartnameler/veri.ts';
 import './rotalar.css';
 
@@ -37,7 +37,7 @@ export function OperasyonSartnameleri({ urunId, opNo }: { urunId: number; opNo: 
         <ul className="tc-rr1-sartnameler">
           {satirlar.map((x) => {
             const degerler = (x.yururlukte?.parametreler ?? [])
-              .map((p) => { const m = degerMetni(p, p.adimdaDegisir ? (x.degerler[p.anahtar] ?? null) : p.varsayilan); return m === null ? null : `${p.ad}: ${m}`; })
+              .map((p) => { const m = sartnameDegerMetni(p, p.adimdaDegisir ? (x.degerler[p.anahtar] ?? null) : p.varsayilan); return m === null ? null : `${p.ad}: ${m}`; })
               .filter((m) => m !== null);
             return (
               <li key={x.sartname.id} className="tc-rr1-sartname">

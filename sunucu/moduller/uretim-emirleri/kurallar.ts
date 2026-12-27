@@ -607,9 +607,10 @@ export const arsivdeFasonDonusuAcik = (durum: EmirDurumu, eskiArsiv: boolean, ka
   durum === 'iptal' && !eskiArsiv && kapanisVar;
 // Önizlemenin cümleleri: ekran yalnız bunları yazar.
 export function arsivUyarilari(d: {
-  calisan: readonly { opNo: number | null; operator: string | null }[]; saglam: { opNo: number; adet: number } | null; hurda: number; kararBekleyen: number; fasondaAdet: number; hataliAcik: number;
+  calisan: readonly { opNo: number | null; operator: string | null }[]; saglam: { opNo: number; adet: number } | null; hurda: number; kararBekleyen: number; fasondaAdet: number; hataliAcik: number; acilmamisTelafi: number;
 }): string[] {
   const l = [ARSIV_GIRIS];
+  if (d.acilmamisTelafi > 0) l.push(`${String(d.acilmamisTelafi)} adet için telafi emri açılmadı; arşive alınca açılamaz.`);
   for (const c of d.calisan) l.push(`${c.opNo === null ? 'İş' : `OP ${String(c.opNo)}`} çalışıyor${c.operator === null ? '' : ` (${c.operator})`}: iş terminalden hemen düşer.`);
   if (d.saglam !== null || d.hurda > 0) {
     l.push(`Sayılanlar kalır: sağlam ${d.saglam === null ? 'yok' : `${String(d.saglam.adet)} (OP ${String(d.saglam.opNo)})`}, hurda ${String(d.hurda)}.`);
@@ -2875,20 +2876,48 @@ export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açıl
 export const HATALI_REWORK_ADIMI = 'Rework adımında parçanın bir kısmı ayrılmaz: adımı bitirip parçayı sonraki adımda ayırın; kurtulmayacak parçayı burada hurda sayın.';
 export const KISMI_REWORK_ADIMI = 'Rework adımında ayrılan parça bölünmez; bütün adede tek karar verilir.';
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
+type DurmaAdimi = { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null };
+type DurmaKaydi = { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null };
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa emir durur. Ayrı durum yoktur: bekleyen adımın önceki adımı bu
 // kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur. besleyenOplar (5015): sağlamla katılmış ya da daha
 // katılacak kolların birleşme adımları; o adıma ya da onun öncüllerinden birine gelen parça varken emir durmaz, yoksa koldaki parça
 // kaybolurdu. Durmanın ardından 0 sağlamla geçilmiş adım zinciri koparmaz: ondan sonraki adımın da işleyecek parçası yoktur.
 export function hataliDurduMu(
-  adimlar: readonly { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }[],
-  kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null }[],
-  besleyenOplar: readonly number[],
-  adimId?: number,
-  parcasizGecilen: readonly number[] = [],
+  adimlar: readonly DurmaAdimi[], kayitlar: readonly DurmaKaydi[], besleyenOplar: readonly number[], adimId?: number, parcasizGecilen: readonly number[] = [],
 ): boolean {
+  const { duran } = durmaAdimlari(adimlar, kayitlar, besleyenOplar, parcasizGecilen);
+  return adimId === undefined ? duran.size > 0 : duran.has(adimId);
+}
+// Duran emirde parça hiç mi kalmadı, yoksa yalnız bir dalda mı (1101 a). Kalan her adım duran adımın kendisi ya da ardılıysa emrin yapacağı iş
+// yoktur ('hepsi'); çalışan, koldan parça bekleyen ya da öteki dalda sırası gelecek adım varsa durma o dalındır ('dal'). Durmayan emirde null.
+export type ParcaKalmadi = 'hepsi' | 'dal';
+export function parcaKalmadiHali(
+  adimlar: readonly DurmaAdimi[], kayitlar: readonly DurmaKaydi[], besleyenOplar: readonly number[], parcasizGecilen: readonly number[] = [],
+): ParcaKalmadi | null {
+  const { duran, acik } = durmaAdimlari(adimlar, kayitlar, besleyenOplar, parcasizGecilen);
+  if (duran.size === 0) return null;
+  const kesik = new Set(duran);
+  for (const a of [...adimlar].sort((x, y) => x.sira - y.sira)) {
+    if (a.durum === 'tamam' || kesik.has(a.id)) continue;
+    if (a.durum !== 'bekliyor' || acik.has(a.id) || !adetOnculleri(adimlar, a).some((o) => kesik.has(o.id))) return 'dal';
+    kesik.add(a.id);
+  }
+  return 'hepsi';
+}
+// Duran emirde bitmiş adımdan çıkmış, sıradaki adımı bekleyen yarı mamul: dallı rotada öteki dalın parçası. Emir kapatılınca stokta kalır (5326).
+export function birlesmeBekleyenler<A extends { id: number; sira: number; opNo: number; ad: string; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly A[],
+): { opNo: number; ad: string; adet: number }[] {
+  const beklenen = new Set(adimlar.filter((a) => a.durum === 'bekliyor').flatMap((a) => adetOnculleri(adimlar, a).map((o) => o.id)));
+  return adimlar.filter((a) => a.durum === 'tamam' && (a.saglamAdet ?? 0) > 0 && beklenen.has(a.id)).map((a) => ({ opNo: a.opNo, ad: a.ad, adet: a.saglamAdet! }));
+}
+// duran: parçası gelmeyecek bekleyen adımlar; acik: katılacak koldan parça gelecek adım ve onun bütün öncülleri.
+function durmaAdimlari(
+  adimlar: readonly DurmaAdimi[], kayitlar: readonly DurmaKaydi[], besleyenOplar: readonly number[], parcasizGecilen: readonly number[],
+): { duran: ReadonlySet<number>; acik: ReadonlySet<number> } {
   const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.kaliteIsEmriId));
   for (const id of parcasizGecilen) if (!besleyenOplar.includes(adimlar.find((a) => a.id === id)?.opNo ?? -1)) kok.add(id);
-  if (kok.size === 0) return false;
+  if (kok.size === 0) return { duran: kok, acik: kok };
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
   for (const a of sirali) {
     if (a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && !besleyenOplar.includes(a.opNo) && adetOnculleri(adimlar, a).some((o) => kok.has(o.id))) kok.add(a.id);
@@ -2897,11 +2926,9 @@ export function hataliDurduMu(
   const acik = new Set(sirali.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo)).map((a) => a.id));
   for (const a of [...sirali].reverse()) if (acik.has(a.id)) for (const o of adetOnculleri(adimlar, a)) acik.add(o.id);
   // Dallı rotada kalite adımının ardılı öncül listesinden bulunur (B-3); paralel dalın adımı durmaz.
-  return adimlar.some((a) => {
-    if (a.durum !== 'bekliyor' || (adimId !== undefined && a.id !== adimId)) return false;
-    if (acik.has(a.id)) return false;
-    return adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id));
-  });
+  const duran = new Set(adimlar.filter((a) => a.durum === 'bekliyor' && !acik.has(a.id)
+    && adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id))).map((a) => a.id));
+  return { duran, acik };
 }
 // Parçayı kaybettirebilen karar: rework'te de parçanın hepsi hurda çıkabilir (5166).
 export const kayipKarari = (karar: string | null): boolean => karar === 'hurda' || karar === 'red' || karar === 'rework';
@@ -2913,7 +2940,7 @@ export const parcasizAdaylar = <A extends { id: number; sira: number; durum: str
   const kayip = new Set(kayitlar.filter((k) => k.hedefEmirId !== k.uretimEmriId && kayipKarari(k.karar)).map((k) => k.isEmriId));
   return adimlar.filter((a) => a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && adetOnculleri(adimlar, a).some((o) => kayip.has(o.id))).map((a) => a.id);
 };
-export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red oldu. Planlama yeniden başlatır ya da kapatır.';
+export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red oldu. Planlama telafi emri açar ya da emri kapatır.';
 export const HATALI_KALITE_ADIMI = 'Bu adım kalite kararıyla kapanır; kararı Kalite Merkezi\'nde verin.';
 export const HATALI_KAYIT_YOK = 'Hatalı parça kaydı bulunamadı.';
 export const HATALI_INCELEME_KARARLI = 'Bu kaydın kararı verilmiş; inceleme yazılamaz. Formu yenileyin.';
@@ -3149,6 +3176,9 @@ export const KAPANIS_ONAY_VERILMIS = 'Bu onay verilmiş.';
 export const KAPANIS_MUAF_EKSIK_DEGIL = 'Yalnız eksik madde muaf tutulur.';
 export const KAPANIS_KILITLI = 'Emrin kapanışı tamamlandı; kayıtları değişmez. Müdür gerekçeyle geri açabilir.';
 export const KAPAT_DURMADI = 'Yalnız bütün parçası hurda ya da red olup duran emir kapatılır.';
+export const KAPAT_DAL_SURUYOR = 'Yalnız bir dalda parça kalmadı; öteki dalın adımları bitmeden emir kapatılmaz.';
+export const kapatSiparisli = (opNo: number, siparisler: readonly string[]): string =>
+  `OP ${String(opNo)} fason adımının açık siparişi var (${siparisler.join(', ')}); emri kapatmadan önce sipariş kapatılmalı ya da iptal edilmeli.`;
 
 // UE-KP1: madde hâli. Sahibi bağlı değilse ya da emri tanımıyorsa 'bilinmiyor' (durdurmaz); eksik madde muafsa 'muaf'.
 export function kapanisMaddeHali(bilgi: KapanisMaddeBilgisi | undefined, muaf: boolean): KapanisMaddeHali {

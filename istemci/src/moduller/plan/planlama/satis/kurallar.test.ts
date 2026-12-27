@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sureYaz as kokpitSuresi } from '../kokpit/kurallar.ts';
-import { acilisSuzgeci, ara, dikkatYazisi, emirEylemi, gunBekler, siparissizGec, sureYaz, suzgecSayisi, uzatmaGunu, type EmirKaydi } from './kurallar.ts';
+import { acilisSuzgeci, ara, dikkatYazisi, emirEylemi, gunBekler, nedenYazisi, planaAlinir, siparissizGec, sureYaz, suzgecSayisi, uzatmaGunu, type EmirKaydi } from './kurallar.ts';
 import { bag, calismaKur, calismaninKayitlari, emir, kayitlar, termin, type Is, type Kurulum } from './test-veri.ts';
 
 const tek = (is: Is, k: Kurulum = {}, ek: Record<string, unknown> = {}, plan = true): EmirKaydi => kayitlar([is], k, ek, plan)[0]!.agir;
@@ -164,5 +164,33 @@ describe('neden ve düğme (madde 9)', () => {
   });
   it('plana alınmamış ve planda yeri olmayanın düğmesi', () => {
     expect([emirEylemi(tek({ id: '1', havuz: true })), emirEylemi(tek({ id: '1', C: null }))]).toEqual(['emri-ac', 'kokpit']);
+  });
+});
+
+describe('5312: rota bekleyen ve parçası kalmayan emir', () => {
+  const ozet = (e: EmirKaydi) => ({ hal: e.hal, ton: e.ton, durum: e.durum, bitis: e.bitis !== null, neden: nedenYazisi(e), eylem: emirEylemi(e), planaAl: planaAlinir(e) });
+  it('parçası kalmayan emir zamanında görünmez: kırmızı, bitiş günü yok, düğme emri açar; termini geçtiyse cümle onunla başlar', () => {
+    const isaret = { 1: { parcaKalmadi: 'hepsi' as const } };
+    const beklenen = { hal: 'yersiz', ton: 'hata', durum: 'Parça kalmadı', bitis: false, neden: 'Parçalar hurda ya da red oldu, sıradaki adıma parça kalmadı', eylem: 'emri-ac', planaAl: false };
+    expect(ozet(tek(U2('1', 80, 90), { isaret }))).toEqual(beklenen);
+    expect(ozet(tek({ id: '1', urun: 'U2', C: 80, termin: '2026-10-18 17:00' }, { isaret }))).toEqual({ ...beklenen, neden: `Termini geçti. ${beklenen.neden}` });
+  });
+  it('yalnız bir dalı kesilen emrin durumu ve bitiş günü kalır, nedeni öne yazılır', () => {
+    const isaret = { 1: { parcaKalmadi: 'dal' as const } };
+    expect(ozet(tek(U2('1', 80, 90), { isaret }))).toEqual({ hal: 'iyi', ton: 'tamam', durum: '3 gün erken', bitis: true, neden: 'Bir dalda parça kalmadı', eylem: null, planaAl: false });
+    expect(nedenYazisi(tek({ id: '1', havuz: true }, { isaret }))).toBe('Bir dalda parça kalmadı. Plan bunu hesaba katmıyor');
+  });
+  it('C25: rota bekleyen emir nedenini yazar, "plana al" demez; siparişin öteki emri ve elle açılmış taslak bugünkü gibi', () => {
+    const l = kayitlar([{ id: '1', havuz: true }, { id: '2', havuz: true, termin: '2026-10-18 17:00' }, { id: '3', havuz: true }], { bag: { 1: bag('7'), 2: bag('7'), 3: bag('8') }, isaret: { 1: { rotaBekliyor: true }, 2: { rotaBekliyor: true } } });
+    const e = new Map(l.flatMap((x) => x.emirler).map((x) => [x.id, ozet(x)]));
+    expect(e.get('1')).toMatchObject({ hal: 'disi', durum: 'Plana alınmamış', neden: 'Rota bekliyor: ürünün rotası yürürlüğe girince plana alınabilir', eylem: 'emri-ac', planaAl: false });
+    expect(e.get('2')?.neden).toBe('Termini geçti. Rota bekliyor: ürünün rotası yürürlüğe girince plana alınabilir');
+    expect(e.get('3')).toMatchObject({ neden: 'Plan bunu hesaba katmıyor', eylem: 'emri-ac', planaAl: true });
+  });
+  it('satırın durumu başka emirdense kesilen emir Dikkat sütununda sayılır, "planda yeri yok" denmez', () => {
+    const l = kayitlar([U2('1', 80, -30), U2('2', 80, 90)], { bag: { 1: bag('7'), 2: bag('7') }, isaret: { 2: { parcaKalmadi: 'hepsi' } } });
+    expect(l[0]!.agir.id).toBe('1');
+    expect(dikkatYazisi(D, l[0]!)).toMatch(/^1\/2 iş emri geç, 1 iş emrinde parça kalmadı/);
+    expect(dikkatYazisi(D, l[0]!)).not.toContain('planda yeri yok');
   });
 });

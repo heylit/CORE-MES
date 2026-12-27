@@ -39,7 +39,7 @@ export interface Sihirbaz extends EkranOzellikleri {
   adimaGec: (i: number) => void;
   secim: EkranSecimi;
   secimYaz: (s: Partial<EkranSecimi>) => void;
-  bildir: (mesaj: string, ton?: 'tamam' | 'bilgi' | 'hata') => void;
+  bildir: (mesaj: string, ton?: 'tamam' | 'bilgi' | 'uyari' | 'hata') => void;
   kartiAc: (kimlik: string) => void;
   // Taslağı yeniden kurar ve verilen adıma geçer (aile, tür, kategori seçimi).
   kurVeGit: (d: Taslak, adim: number) => void;

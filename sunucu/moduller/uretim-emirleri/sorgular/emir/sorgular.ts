@@ -51,6 +51,14 @@ const EMIR = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad A
   ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, ${NULLU_ISO('e.iptal')} AS iptal,
   e.saglam_adet AS "saglamAdet", e.malzeme_no AS "malzemeNo", e.surum, e.rota_bekliyor AS "rotaBekliyor", e.ust_kayit AS "ustKayit"`;
 
+// Verilen emirlerden işi sürebilecek olanlar (bitmemiş, iptal edilmemiş, partilere dağıtılmamış) ve rotasını bekleyip beklemediği.
+export const surebilecekEmirler = (db: Db, idler: readonly number[]): Promise<{ id: number; rotaBekliyor: boolean }[]> =>
+  idler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT id, rota_bekliyor AS "rotaBekliyor" FROM uretim_emri
+      WHERE id = ANY($1::int[]) AND durum IN ('taslak', 'planli', 'basladi') AND NOT ust_kayit`,
+    [[...idler]],
+  );
+
 // Birleşmiş partilerin hedef emri (kart #262) ve kendi adımlarında sayılan net hurdasıyla reddi; birleşmemiş emir listede yoktur.
 export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; adet: number; hedefId: number; hedefNo: string; hurda: number; red: number }[]> {
   return db.sorgu(

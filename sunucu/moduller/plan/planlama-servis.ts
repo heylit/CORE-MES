@@ -22,7 +22,7 @@ import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, emirSiparisBaglari, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirIsaretleri, emirlerinProjeleri, emirlerinSonDurumu, emirSiparisBaglari, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, makinePlanliDuruslari, planDuzenleri } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
@@ -192,6 +192,7 @@ async function planlamaKaynagiKur(db: Db, kullanici: Kullanici): Promise<DurumCe
     siparisBaglari: await siparisBaglari(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
     sonDurumlar: await sonDurumlar(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
     emirProjeleri: await emirProjeleri(db, emirKayitlari?.map((e) => e.id) ?? null),
+    emirIsaretleri: emirKayitlari === null ? null : Object.fromEntries(await emirIsaretleri(db, emirKayitlari.map((e) => e.id))),
   };
 }
 

@@ -5,6 +5,7 @@ import { Dugme, Girdi, Menu, OnayPenceresi, Rozet, Secim, Simge, Tablo, type Men
 import { miktar, sayi, tarih, YOK, zaman } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, useRrBaglami, type RrDurumu } from '../veri.ts';
+import { IkameNotu } from '../../../uretim-emirleri/disari.ts';
 import {
   AdimSeridi, altEmirRotalari, altEmirTeslimleri, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, EK_TURLERI, partiRotasiReddi, takvimliBolme, type BolmeDurumu,
   type PartiRotaKaynagi,
@@ -656,7 +657,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
   ].filter((x) => x !== null).join(' · ') || YOK;
   const hamSutunlar: Sutun<MalzemeIhtiyaciSatiri>[] = [
     { anahtar: 'kod', baslik: 'Kod', hucre: kod, mono: true },
-    { anahtar: 'ad', baslik: 'Malzeme', hucre: (e) => e.ad },
+    { anahtar: 'ad', baslik: 'Malzeme', hucre: (e) => <span>{e.ad}<IkameNotu ikame={e.ikame} /></span> },
     { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', hucre: (e) => miktar(Number(e.brut), e.birim) },
     // 3175: rezerve stok okuyana, satın alma satın alma ya da açık sipariş okuyana görünür (Risk D1); yetkisize sütun hiç çizilmez.
     ...(ihtiyac.data?.stokGorunur ? [{ anahtar: 'rezerve', baslik: 'Rezerve', hizala: 'sag' as const, hucre: (e: MalzemeIhtiyaciSatiri) => (e.rezerve === null ? YOK : miktar(Number(e.rezerve), e.birim)) }] : []),
