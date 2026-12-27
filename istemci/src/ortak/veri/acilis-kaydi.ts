@@ -24,3 +24,13 @@ export function useAcilisKaydi<T>(
   const yeni = canli !== null && canli !== undefined && kayit !== null && kayit !== undefined && surumu(canli) !== surumu(kayit) ? canli : null;
   return { kayit, yeni, al: (k) => { kopyaYaz({ kayit: k, acik }); } };
 }
+
+export interface AcilisFormu<T> { kayit: T; anahtar: number; yenile: (() => void) | undefined }
+
+// Alanlarını tek tek `useState` ile tutan form için: "Kaydı yenile" formu `anahtar` ile güncel kayıttan yeniden kurar.
+// `yenile` yalnız kayıt değişmişse vardır; formun hata iletisinin yanında gösterilir.
+export function useAcilisFormu<T>(canli: T, secenek?: Parameters<typeof useAcilisKaydi<T>>[1]): AcilisFormu<T> {
+  const { kayit, yeni, al } = useAcilisKaydi(canli, secenek);
+  const [anahtar, anahtarYaz] = useState(0);
+  return { kayit, anahtar, yenile: yeni === null ? undefined : () => { al(yeni); anahtarYaz((n) => n + 1); } };
+}

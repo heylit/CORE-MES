@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimSurumu } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BelgeSayfasi } from './belgeler/BelgeSayfasi.tsx';
 import { topluEngeli } from './belgeler/BelgeTopluIs.tsx';
@@ -293,4 +294,30 @@ describe('Telefon profili (4886): yalnız liste ve belge bilgileri', () => {
     expect(screen.queryByRole('button', { name: /Yeni sürüm|Rev 0|diğer işlemler|İndir/ })).toBeNull();
     expect(okunan.filter((a) => !ACIK.test(a))).toEqual([]);
   });
+});
+
+const belgeSinavi = (dugme: string, eski: YonetimBelgesiAyrintisi, yeni: YonetimBelgesiAyrintisi, yol: RegExp) => async () => {
+  yetki.liste = HAZIRLAR;
+  kur('/formlar/belge/1', [belge(1)], (adres) => (adres === '/yonetim-belgeleri/1' ? json(200, eski) : undefined));
+  const d = cakismaSunucusu({ oku: (y) => y === '/yonetim-belgeleri/1', yeni, yaz: yol, yeniSurum: 4 });
+  fireEvent.click(await screen.findByRole('button', { name: /diğer işlemler/i }));
+  fireEvent.click(screen.getByRole('menuitem', { name: dugme }));
+  await screen.findByRole('dialog');
+  return d;
+};
+const pencerede = (etiket: RegExp) => within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(etiket);
+const penceredeKaydet = () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); };
+const hazirlar = { hazirlar: true, yayimlar: false };
+acikFormSinavi('Belge bilgileri', {
+  ac: belgeSinavi('Bilgileri düzenle', ayrinti({ yetki: hazirlar }), ayrinti({ yetki: hazirlar, belge: belge(1, { gozdenGecirme: '2027-08-01', surum: 4 }) }), /\/bilgi$/),
+  yaz: () => { fireEvent.change(pencerede(/^Ad/), { target: { value: 'ORN-Yeni ad' } }); },
+  kaydet: penceredeKaydet,
+  gorur: () => { expect(pencerede(/gözden geçirme/i).value).toBe('2027-08-01'); },
+});
+acikFormSinavi('Belge taslağı', {
+  ac: belgeSinavi('Taslağı düzenle', ayrinti({ yetki: hazirlar, belge: belge(1, { acik: acik() }), surumler: [surum(70, { durum: 'taslak', revNo: '03' }), surum(60)] }),
+    ayrinti({ yetki: hazirlar, belge: belge(1, { acik: acik(), surum: 4 }), surumler: [surum(70, { durum: 'taslak', revNo: '03', neDegisti: 'ORN-Başkası yazdı' }), surum(60)] }), /\/taslak-kaydet$/),
+  yaz: () => { fireEvent.change(pencerede(/^Rev no/), { target: { value: '04' } }); },
+  kaydet: penceredeKaydet,
+  gorur: () => { expect(pencerede(/^Ne değişti/).value).toBe('ORN-Başkası yazdı'); },
 });
