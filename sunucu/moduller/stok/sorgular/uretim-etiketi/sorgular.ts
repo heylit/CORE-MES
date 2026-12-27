@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { EKSI_KAPANDI } from '../../kurallar.ts';
 
 // 4570: teslimsiz üretim etiketi. Satır anahtarı sepet satırınınkidir (konum, malzeme, parti, statü, emir); bir etiketin açık payı
 // miktarından yalnız yolda ya da teslim edilmiş teslime bağlanan düşülerek bulunur (red ve iptal bağı silinmez, sayılmaz).
@@ -8,7 +9,7 @@ export interface UretimEtiketiAnahtari { konumId: number; malzemeId: number; par
 export interface UretimEtiketiHam extends UretimEtiketiAnahtari {
   id: number; no: string; cikisOpNo: number; hedefOpNo: number; hedefAd: string | null; fason: boolean; miktar: string; kisiId: number; zaman: string;
 }
-export interface AcikEtiketPayi extends UretimEtiketiAnahtari { etiketId: number; acik: string }
+export interface AcikEtiketPayi extends UretimEtiketiAnahtari { etiketId: number; an: number; acik: string }
 
 const SECIM = `SELECT e.id, e.no, e.konum_id AS "konumId", e.malzeme_id AS "malzemeId", e.parti_id::int AS "partiId", e.statu_id AS "statuId",
   e.uretim_emri_id AS "uretimEmriId", e.cikis_op_no AS "cikisOpNo", e.hedef_op_no AS "hedefOpNo", e.hedef_ad AS "hedefAd", e.fason,
@@ -42,7 +43,7 @@ const GERI = `SELECT b.etiket_id, greatest(0, least(b.miktar, coalesce(r.alinan,
     FROM stok_uretim_etiketi_teslim b JOIN stok_teslim t ON t.id = b.teslim_id JOIN stok_teslim r ON r.id = t.iade_teslim_id
    WHERE t.durum = 'teslim' AND r.durum = 'teslim'`;
 const ACIK = `SELECT e.id AS "etiketId", e.konum_id AS "konumId", e.malzeme_id AS "malzemeId", e.parti_id::int AS "partiId", e.statu_id AS "statuId",
-    e.uretim_emri_id AS "uretimEmriId",
+    e.uretim_emri_id AS "uretimEmriId", (extract(epoch FROM e.zaman) * 1000000)::float8 AS an,
     (e.miktar - coalesce((SELECT sum(b.miktar) FROM stok_uretim_etiketi_teslim b JOIN stok_teslim t ON t.id = b.teslim_id
                            WHERE b.etiket_id = e.id AND t.durum IN ('yolda', 'teslim')), 0)
               + coalesce((SELECT sum(g.geri) FROM (${GERI} AND b.teslim_id IN (SELECT x.teslim_id FROM stok_uretim_etiketi_teslim x WHERE x.etiket_id = e.id)) g
@@ -67,6 +68,38 @@ export const lotsuzSatirinAcikEtiketleri = (db: Db, a: { konumId: number; malzem
 // Sepet okuması için konumdaki bütün etiketler; satırlar istemcide değil serviste anahtarla toplanır.
 export const konumunAcikEtiketPaylari = (db: Db, konumId: number): Promise<AcikEtiketPayi[]> =>
   db.sorgu(`${ACIK} WHERE e.konum_id = $1 ORDER BY e.id`, [konumId]);
+
+// 5348: konumun serbest satırlarından, verilen malzemelerde etiketten sonraki çıkışlar ve aynı satıra taşımayla dönüşler; geri alınan
+// hareket yoktur. karsi: parçanın gittiği ya da geldiği satır. Teslimin gönderilen adedi etikete bağlıdır, burada yalnız gönderilenden
+// fazla alınanı döner. Sayım düzeltmesi çıkış değildir: parça hiç işlenmemiştir, kâğıdı elde kalır (satır "etiketi fazla" gösterir) ve yeniden
+// sayılan parçaya geçer. Düzeltme ya girişi geri alır ya da parçayı aynı yerde geldiği statüye döndürür; iki statü arasındaki ilk hareketin yönü
+// işlemenin yönüdür, tersi düzeltmedir.
+export interface SatirHareketi { donus: boolean; malzemeId: number; partiId: number | null; statuId: number | null; emirId: number | null; an: number; miktar: string; karsi: string | null }
+const YER = (yon: 'kaynak' | 'hedef', parti: string): string => `concat_ws(':', h.${yon}_konum_id, coalesce(${parti}, 0), coalesce(h.${yon}_statu_id, 0), coalesce(h.${yon}_kalite_durumu, 'serbest'))`;
+const AN = '(extract(epoch FROM h.zaman) * 1000000)::float8 AS an';
+// Eksinin kapanışı parçayı lotuna yazar, yerinden oynatmaz: kapanışın hareketleri sayılmaz, geri alıp lotla yeniden yazdığı çıkış yerinde kalır.
+const EKSI_KAPANISI = (h: string): string => `coalesce(${h}.aciklama LIKE '%${EKSI_KAPANDI}%', false)`;
+const ETIKETTEN_SONRA = (cikis: boolean): string => `h.malzeme_id = ANY($2::int[]) AND h.zaman >= to_timestamp($3::float8 / 1000000) - interval '1 second'
+        AND NOT (${cikis ? 'h.parti_id IS NULL AND ' : ''}${EKSI_KAPANISI('h')}) AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id AND NOT ${EKSI_KAPANISI('g')})`;
+const SAYIM_DUZELTMESI = `(h.tur = 'transfer' AND h.hedef_konum_id = h.kaynak_konum_id AND h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id
+        AND coalesce((SELECT i.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id FROM stok_hareketi i
+                       WHERE i.tur = 'transfer' AND NOT ${EKSI_KAPANISI('i')} AND i.malzeme_id = h.malzeme_id AND i.uretim_emri_id IS NOT DISTINCT FROM h.uretim_emri_id
+                         AND i.hedef_konum_id = i.kaynak_konum_id
+                         AND ((i.kaynak_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id AND i.hedef_statu_id IS NOT DISTINCT FROM h.hedef_statu_id)
+                           OR (i.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND i.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id))
+                       ORDER BY i.id LIMIT 1), false))`;
+export const serbestSatirHareketleri = (db: Db, konumId: number, malzemeIdler: readonly number[], enEski: number): Promise<SatirHareketi[]> =>
+  db.sorgu(
+    `SELECT false AS donus, h.malzeme_id AS "malzemeId", h.parti_id::int AS "partiId", h.kaynak_statu_id AS "statuId", h.uretim_emri_id AS "emirId", ${AN},
+            (h.miktar - coalesce(t.miktar, 0))::text AS miktar, CASE WHEN h.tur = 'transfer' THEN ${YER('hedef', 'coalesce(h.hedef_parti_id, h.parti_id)')} END AS karsi
+       FROM stok_hareketi h LEFT JOIN stok_teslim t ON t.hareket_id = h.id
+      WHERE h.kaynak_konum_id = $1 AND ${ETIKETTEN_SONRA(true)} AND coalesce(h.kaynak_kalite_durumu, 'serbest') = 'serbest' AND h.miktar > coalesce(t.miktar, 0)
+        AND NOT (h.tur = 'geri_alma' AND h.hedef_konum_id IS NULL) AND NOT ${SAYIM_DUZELTMESI}
+     UNION ALL
+     SELECT true, h.malzeme_id, coalesce(h.hedef_parti_id, h.parti_id)::int, h.hedef_statu_id, h.uretim_emri_id, ${AN}, h.miktar::text, ${YER('kaynak', 'h.parti_id')}
+       FROM stok_hareketi h
+      WHERE h.hedef_konum_id = $1 AND h.tur = 'transfer' AND ${ETIKETTEN_SONRA(false)} AND coalesce(h.hedef_kalite_durumu, 'serbest') = 'serbest'
+      ORDER BY an`, [konumId, [...malzemeIdler], enEski]);
 
 export interface UretimEtiketiYeni extends UretimEtiketiAnahtari {
   no: string; kaynakKimligi: string; cikisOpNo: number; hedefOpNo: number; hedefAd: string | null; fason: boolean; miktar: string; kisiId: number;
