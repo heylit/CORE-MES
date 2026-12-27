@@ -152,6 +152,16 @@ describe('Malzeme Kataloğu kartları (gerçek PostgreSQL, gerçek giriş)', () 
     assert.equal(ikinci.stok_kodu, ilk.stok_kodu, 'kayıtlı kartın stok kodu değişmez');
   });
 
+  test('5370: toplu eklemenin taslağı reddedilmiş görünmez; aynı kimlikle yarışan iki istek tek kart açar', async () => {
+    const k = kart({ durum: 'taslak' });
+    const url = `/malzeme-katalogu-kartlari/${k.kimlik}/kaydet`;
+    const cevaplar = await Promise.all([istek(yazar, 'POST', url, k.govde(null)), istek(yazar, 'POST', url, k.govde(null))]);
+    assert.deepEqual(cevaplar.map((c) => c.statusCode).sort(), [200, 409]);
+    const liste = (await tamam<KatalogKartlariCevabi>(yazar, 'GET', '/malzeme-katalogu-kartlari?sayfaBoyu=500')).satirlar.filter((x) => x.kimlik === k.kimlik);
+    assert.equal(liste.length, 1);
+    assert.deepEqual(liste[0]!.kayit!['onay'], { durum: 'taslak' });
+  });
+
   test('Mükerrer: aynı anahtarla ikinci kart 409; gerekçeyle açılır', async () => {
     const a = kart({ anahtar: 'HM|metal|ayni' });
     await kaydet(yazar, a, null);

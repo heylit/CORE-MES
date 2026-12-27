@@ -788,7 +788,7 @@ export function katalogOnayiBas(g: {
   const eski = g.kayitli !== null && nesneMi(g.kayitli['onay']) ? g.kayitli['onay'] : {};
   const damgali = new Set<string>();
   const alan = GECIS_ALANI[g.yeni];
-  if (alan && (g.yeni !== g.onceki || g.gonderildi)) damgali.add(alan);
+  if (alan && (g.yeni !== g.onceki || g.gonderildi) && !(g.onceki === null && g.yeni === 'taslak')) damgali.add(alan);
   if (g.talepOnaylandi) damgali.add('onay');
   const onay: Nesne = { ...gelen };
   for (const a of DAMGA_ALANLARI) {

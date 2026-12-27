@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import {
+  Dugme, DurumKutusu, HucreTablosu, Kart, Simge, useTelefon, type HucreHali, type HucreTabloKolu, type HucreTabloSutunu, type SatirHali, type SatirIstegi, type TabloMesaji, type YazmaOlayi,
+} from '../../../../ortak/arayuz/index.ts';
+import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
+import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { katalogaDonuluyor, katalogDurumunuSakla } from '../katalog/donus.ts';
+import * as K from '../kurallar/index.ts';
+import type { KuralBaglami } from '../kurallar/index.ts';
+import { YENI_KOK, type EkranOzellikleri } from '../sekmeler.ts';
+import type { KatalogKarti } from '../tipler.ts';
+import { butunKartlar, kartGonder, MALZEMELER_YENI, useKartlar } from '../veri.ts';
+import { AyniPenceresi } from './AyniPenceresi.tsx';
+import { Denetim, kaydedilirMi } from './denetim.ts';
+import { kartlardakiTedarikciler, useFirmaEslesmeleri } from './firma.ts';
+import { sirayiKaydet } from './kaydet.ts';
+import {
+  bosluEkle, bosSatir, doluMu, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
+  type Alan, type Sonuc, type SonucTuru, type TopluSatir,
+} from './kurallar.ts';
+import { useYarimTablo, type SaklamaHali } from './yarim-tablo.ts';
+import './toplu.css';
+
+const KAYIT_ZAMAN_ASIMI_MS = 30_000;
+const SAKLAMA_SOZU: Readonly<Record<SaklamaHali, string>> = {
+  saklanir: 'Yarım tablo bu tarayıcıda saklanır', 'baska-sekme': 'Bu tablo başka sekmede açık; buradaki saklanmaz', saklanamiyor: 'Yarım tablo saklanamıyor; bitirmeden sayfadan çıkma',
+};
+const BEKLEYEN: ReadonlySet<SonucTuru> = new Set(['eksik', 'hata', 'ayni']);
+const SATIR_HALI: Readonly<Partial<Record<SonucTuru, SatirHali['tur']>>> = { hazir: 'iyi', uyari: 'uyari', eksik: 'uyari', ayni: 'hata', hata: 'hata', kayitli: 'bitti' };
+const EN: Readonly<Record<Alan, number>> = { tur: 118, metin: 240, kat: 170, cesit: 140, birim: 72, ted: 150, erp: 110, resim: 130 };
+const AD_IPUCU = 'Hammaddeyi aklındaki gibi yaz: 6082 T6 Ø50x3000. Ötekilerde kartın adını yaz.';
+
+export function TopluEkle({ ortam, yetki }: EkranOzellikleri) {
+  const oturum = useOturum();
+  const kartlar = useKartlar();
+  const kisi = useMemo(() => (oturum.data ? { id: oturum.data.id, ad: oturum.data.ad } : null), [oturum.data]);
+  const b = K.useKuralBaglami({ ortam, kartlar: kartlar.data, kisi: kisi ?? { id: 0, ad: '' }, birim: 'met', yetki });
+  if (kartlar.isError && !kartlar.data) return <DurumKutusu durum="hata" mesaj="Malzeme kartları okunamadı." yenile={() => void kartlar.refetch()} />;
+  if (!kartlar.data || kisi === null) return <DurumKutusu durum="yukleniyor" />;
+  // Kişi değişince öncekinin tablosu görünmez.
+  return <Tablo key={kisi.id} kisiId={kisi.id} kartlar={kartlar.data} b={b} />;
+}
+
+function Kontrol({ sonuc, sor }: { sonuc: Sonuc | undefined; sor: () => void }) {
+  if (!sonuc || sonuc.tur === 'bos') return null;
+  return (
+    <span className="tc-mt-kontrol" data-tur={sonuc.tur}>
+      <Simge ad={sonuc.tur === 'hazir' || sonuc.tur === 'kayitli' ? 'check' : 'alert'} boyut="k" />
+      {sonuc.tur === 'ayni' ? <button type="button" onClick={sor}>{sonuc.kisa}</button> : <span>{sonuc.kisa}</span>}
+    </span>
+  );
+}
+
+function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly KatalogKarti[]; b: KuralBaglami }) {
+  const istemci = useQueryClient();
+  const yonlendir = useNavigate();
+  const telefon = useTelefon();
+  const t = useYarimTablo(kisiId);
+  const { satirlar } = t;
+  const [mesaj, mesajYaz] = useState<TabloMesaji | null>(null);
+  const [etkin, etkinYaz] = useState<string | null>(null);
+  const [soru, soruYaz] = useState<string | null>(null);
+  const [ilerleme, ilerlemeYaz] = useState<{ sira: number; toplam: number } | null>(null);
+  const kol = useRef<HucreTabloKolu>(null);
+  const durdur = useRef(false);
+  useEffect(() => { durdur.current = false; return () => { durdur.current = true; }; }, []);
+
+  const firmalar = useFirmaEslesmeleri(satirlar.flatMap((s) => (s.kod === undefined && s.h.ted ? [s.h.ted] : [])));
+  const denetim = useMemo(() => new Denetim(kartlar.map((k) => k.kayit), b), [kartlar, b]);
+  const taban = useMemo(() => denetim.bak(satirlar), [denetim, satirlar]);
+  const sonucOf = (s: TopluSatir): Sonuc => tedarikciIsle(taban.get(s.id)!, s, firmalar.get(s.h.ted?.trim() ?? ''));
+  const sonuclar = new Map(satirlar.map((s) => [s.id, sonucOf(s)]));
+  const tedarikciler = useMemo(() => kartlardakiTedarikciler(kartlar), [kartlar]);
+
+  const hazir = satirlar.filter((s) => kaydedilirMi(s, sonuclar.get(s.id)));
+  const bekleyen = satirlar.filter((s) => { const x = sonuclar.get(s.id)!; return BEKLEYEN.has(x.tur) && !kaydedilirMi(s, x); });
+  const uyarili = hazir.filter((s) => sonuclar.get(s.id)!.tur === 'uyari').length;
+  const reddedilen = satirlar.filter((s) => s.ret !== undefined && s.kod === undefined).length;
+  const kayitli = satirlar.filter((s) => s.kod !== undefined);
+  const suruyor = ilerleme !== null;
+
+  const kaydet = async () => {
+    durdur.current = false;
+    mesajYaz(null);
+    const gidecek = new Set(hazir.map((s) => s.id));
+    // Kimlik istekten önce saklanır: cevap kaybolur ya da sayfa kapanırsa aynı kart yeniden denenir, ikincisi açılmaz.
+    t.kayitYaz(t.satirlarim().map((s) => (gidecek.has(s.id) && s.kart === undefined ? { ...s, kart: `t${yeniIstekKimligi()}` } : s)));
+    const verilen: string[] = [];
+    const girdiler = t.satirlarim().filter((s) => gidecek.has(s.id)).map((s) => {
+      const e = firmalar.get(s.h.ted?.trim() ?? '');
+      return { id: s.id, kart: s.kart!, kayit: kartHazirla(sonuclar.get(s.id)!, s, e?.durum === 'bulundu' ? e.firma : null, verilen, b) };
+    });
+    ilerlemeYaz({ sira: 1, toplam: girdiler.length });
+    const r = await sirayiKaydet(girdiler, {
+      gonder: async (kayit) => ({ kod: (await kartGonder(String(kayit.id), kayit, K.kartOzeti(kayit, b), null, KAYIT_ZAMAN_ASIMI_MS)).stok_kodu }),
+      oku: async (kimlik) => (await butunKartlar(kisiId)).find((k) => k.kimlik === kimlik)?.kayit ?? null,
+      basladi: (i) => { ilerlemeYaz({ sira: i + 1, toplam: girdiler.length }); },
+      bitti: (id, x) => {
+        t.kayitYaz(t.satirlarim().map((s) => {
+          if (s.id !== id) return s;
+          const { ret: _ret, ...kalan } = s;
+          return x.tur === 'acildi' ? { ...kalan, kod: x.kod } : { ...kalan, ret: x.ileti, ...(x.tur === 'farkli' ? { farkli: true as const } : {}) };
+        }));
+      },
+      durdurulduMu: () => durdur.current,
+    });
+    // Kart listesi satır başına değil, sonda bir kez yenilenir.
+    await istemci.invalidateQueries({ queryKey: [...MALZEMELER_YENI, 'kartlar'] });
+    ilerlemeYaz(null);
+    if (r.durma !== null) mesajYaz({ tur: 'uyari', metin: `${r.durma} ${String(girdiler.length - r.acilan)} satır kaydedilmedi, tabloda duruyor.` });
+  };
+
+  const degistir = (olay: YazmaOlayi) => { t.yaz(olayUygula(satirlar, olay)); };
+  const satirIste = (istek: SatirIstegi, ids: string[]) => {
+    const secili = new Set(ids);
+    const bas = satirlar.findIndex((s) => secili.has(s.id));
+    if (bas < 0) return;
+    const son = satirlar.findLastIndex((s) => secili.has(s.id));
+    if (istek === 'sil') { t.yaz(bosluEkle(satirlar.filter((s) => !secili.has(s.id)))); return; }
+    if (istek === 'ekle' || istek === 'cogalt') {
+      const yeni = istek === 'ekle' ? [bosSatir()] : satirlar.filter((s) => secili.has(s.id)).map((s) => ({ ...bosSatir(), h: { ...s.h } }));
+      const l = [...satirlar.slice(0, son + 1), ...yeni, ...satirlar.slice(son + 1)];
+      // Yer, alttaki boş satırlardan açılır; dolu satır itilip düşürülmez.
+      while (l.length > SATIR_SINIRI && !doluMu(l.at(-1)!) && l.at(-1)!.kod === undefined) l.pop();
+      if (l.length > SATIR_SINIRI) { mesajYaz({ tur: 'uyari', metin: `Tablo en çok ${String(SATIR_SINIRI)} satır alır.` }); return; }
+      t.yaz(bosluEkle(l));
+      return;
+    }
+    const yer = istek === 'yukari' ? bas - 1 : son + 1;
+    const komsu = satirlar[yer];
+    if (!komsu) return;
+    const kalan = satirlar.filter((s) => s.id !== komsu.id);
+    t.yaz(istek === 'yukari' ? [...kalan.slice(0, son), komsu, ...kalan.slice(son)] : [...kalan.slice(0, bas), komsu, ...kalan.slice(bas)]);
+  };
+
+  const git = (s: TopluSatir) => { kol.current?.git(s.id, sonuclar.get(s.id)?.hucre ?? 'metin'); };
+  const sonrakiBekleyen = () => {
+    const yer = satirlar.findIndex((s) => s.id === etkin);
+    const y = bekleyen.find((s) => satirlar.indexOf(s) > yer) ?? bekleyen[0];
+    if (y) git(y);
+  };
+  const kataloga = (taslaklar: boolean) => {
+    katalogDurumunuSakla({ ara: '', sec: taslaklar ? { onay: ['taslak'] } : {}, sayfa: 1, siralama: null });
+    void yonlendir(`${YENI_KOK}${katalogaDonuluyor()}`);
+  };
+  const kaldir = () => { t.kayitYaz(bosluEkle(satirlar.filter((s) => s.kod === undefined))); };
+
+  const oku = useCallback((s: TopluSatir, sutun: string): string => {
+    const x = sonuclar.get(s.id);
+    if (sutun === '_kontrol') return x?.kisa ?? '';
+    if (sutun === '_ad') return x?.ad ?? '';
+    if (sutun === 'tur') return s.h.tur ?? (x?.okunanTur ? TUR_ADI[x.okunanTur] : '');
+    return s.h[sutun as Alan] ?? '';
+  }, [sonuclar]);
+  const hucreHali = (s: TopluSatir, sutun: string): HucreHali | null => {
+    const x = sonuclar.get(s.id);
+    if (!x || s.kod !== undefined || !(sutun in SUTUNLAR)) return null;
+    const alan = sutun as Alan;
+    if (x.hucre === alan && x.neden !== '') return { tur: x.tur === 'hata' ? 'hata' : 'eksik', neden: x.neden };
+    if (alan === 'tur' && !s.h.tur && x.okunanTur) return { tur: 'turetilen', neden: 'Malzemeden anlaşıldı' };
+    return s.h[alan] !== undefined && !kullanilirMi(satirTuru(s, x), alan) ? { tur: 'eksik', neden: `${TUR_ADI[satirTuru(s, x)!]} kartında bu alan yok; yazılan karta geçmez` } : null;
+  };
+
+  const kontrol: HucreTabloSutunu<TopluSatir> = { anahtar: '_kontrol', baslik: 'Kontrol', en: 170, kilitli: true, ciz: (s) => <Kontrol sonuc={sonuclar.get(s.id)} sor={() => { soruYaz(s.id); }} /> };
+  const alanSutunu = (a: Alan, ek: Partial<HucreTabloSutunu<TopluSatir>> = {}): HucreTabloSutunu<TopluSatir> => ({ ...SUTUNLAR[a], en: EN[a], ...ek });
+  const sutunlar = [
+    ...(telefon ? [] : [kontrol]), alanSutunu('tur', { serbest: true }), alanSutunu('metin', { sabit: true, serbest: true, ipucu: AD_IPUCU }),
+    { anahtar: '_ad', baslik: 'Oluşacak ad', en: 300, kilitli: true }, alanSutunu('kat', { serbest: true }), alanSutunu('cesit', { serbest: true }), alanSutunu('birim', { serbest: true }),
+    alanSutunu('ted', { serbest: true }), alanSutunu('erp', { serbest: true }), alanSutunu('resim', { serbest: true }),
+  ];
+  const soruSatiri = satirlar.find((s) => s.id === soru);
+  const soruSonucu = soruSatiri ? sonuclar.get(soruSatiri.id) : undefined;
+  const etkinSonuc = etkin === null ? undefined : sonuclar.get(etkin);
+
+  return (
+    <Kart>
+      <div className="tc-mt">
+        <div className="tc-mt-bas">
+          <button type="button" className="tc-mt-bag" onClick={() => { kataloga(false); }}><Simge ad="chev-left" boyut="k" />Malzeme Kataloğu</button>
+          <h2>Toplu ekle</h2>
+          <span className="tc-mt-not" data-uyari={t.hal === 'saklanir' ? undefined : ''}>{SAKLAMA_SOZU[t.hal]}</span>
+          {t.hal === 'baska-sekme' && !suruyor && <button type="button" className="tc-mt-bag" onClick={t.devral}>Burada sürdür</button>}
+          <span className="tc-mt-bosluk" />
+          {suruyor && <Dugme onClick={() => { durdur.current = true; }}>Durdur</Dugme>}
+          {(hazir.length > 0 || kayitli.length === 0 || suruyor) && (
+            <Dugme tur="birincil" simge="check" disabled={hazir.length === 0} yukleniyor={suruyor} onClick={() => { void kaydet(); }}>
+              {ilerleme ? `${String(ilerleme.sira)} / ${String(ilerleme.toplam)}` : hazir.length > 0 && hazir.every((s) => s.ret !== undefined) ? `Yeniden dene (${String(hazir.length)})` : `Taslağa kaydet (${String(hazir.length)})`}
+            </Dugme>
+          )}
+        </div>
+        {kayitli.length > 0 && !suruyor && (
+          <div className="tc-mt-sonuc" role="status">
+            <Simge ad="check" /><b>{kayitli.length} malzeme taslağa düştü.</b>
+            <span>{hazir.length + bekleyen.length === 0 ? 'Bekleyen satır yok.' : `${String(hazir.length + bekleyen.length)} satır tabloda bekliyor${reddedilen > 0 ? `, ${String(reddedilen)} tanesi kaydedilemedi` : ''}.`}</span>
+            <span className="tc-mt-bosluk" />
+            <Dugme simge="list" onClick={() => { kataloga(true); }}>Katalogda göster</Dugme>
+            <Dugme onClick={kaldir}>Tablodan kaldır</Dugme>
+          </div>
+        )}
+        <HucreTablosu<TopluSatir>
+          etiket="Toplu malzeme ekleme" satirlar={satirlar} kimlik={(s) => s.id} sutunlar={sutunlar} tumSutunlar={[...sutunlar, ...TABLODA_OLMAYAN]} oku={oku}
+          yazabilir={!suruyor} degistir={degistir} satirIste={satirIste} yeniSatirSiniri={SATIR_SINIRI - satirlar.length} kol={kol}
+          kapali={(s) => (s.kod === undefined ? null : 'Bu satırın kartı açıldı; değişiklik kartta yapılır.')}
+          oneriler={(s, sutun) => {
+            const x = sonuclar.get(s.id); const alan = sutun as Alan;
+            if (alan === 'ted') { const e = firmalar.get(s.h.ted?.trim() ?? ''); return [...new Set([...(e?.durum === 'yok' ? e.adaylar.map((f) => f.ad) : []), ...tedarikciler])].map((ad) => ({ metin: ad, ad })); }
+            return secenekler(satirTuru(s, x), s, alan, b).map((ad) => ({ metin: ad, ad }));
+          }}
+          coz={(_s, sutun, metin) => { const y = sutun === 'tur' ? turBul(metin) : null; return { deger: y === null ? metin : TUR_ADI[y] }; }}
+          hucreHali={hucreHali}
+          satirHali={(s) => { const x = sonuclar.get(s.id)!; const tur = SATIR_HALI[x.tur]; return tur === undefined ? null : { tur, ...(x.neden === '' ? {} : { neden: x.neden }) }; }}
+          ornek={(s, sutun) => (sutun === 'metin' && s.id === satirlar.find((y) => !doluMu(y) && y.kod === undefined)?.id ? 'Yaz: 6082 T6 Ø50x3000' : sutun in SUTUNLAR && doluMu(s) && !kullanilirMi(satirTuru(s, sonuclar.get(s.id)), sutun as Alan) ? '–' : null)}
+          geriAl={suruyor ? null : t.geri} yinele={suruyor ? null : t.ileri} mesaj={mesaj} bildir={mesajYaz} etkinDegisti={(id) => { etkinYaz(id); }}
+          ozet={<>
+            <span><b>{hazir.length}</b> hazır{uyarili > 0 && `, ${String(uyarili)} uyarılı`}</span>
+            {bekleyen.length > 0 && <button type="button" className="tc-mt-bekleyen" onClick={sonrakiBekleyen}><Simge ad="alert" boyut="k" />{bekleyen.length} satır bekliyor: {bekleyen.length > 1 ? 'sıradakine git' : 'satıra git'}</button>}
+            {etkinSonuc?.tur === 'ayni' && !suruyor && <button type="button" className="tc-mt-bag" onClick={() => { soruYaz(etkin); }}>Çıkar ya da yine de ekle</button>}
+          </>}
+        />
+        {soruSatiri && soruSonucu && soruSonucu.ayni.length > 0 && (
+          <AyniPenceresi
+            sonuc={soruSonucu} kapat={() => { soruYaz(null); }}
+            cikar={() => { soruYaz(null); satirIste('sil', [soruSatiri.id]); }}
+            yineDeEkle={(gerekce) => { soruYaz(null); t.yaz(satirlar.map((s) => { if (s.id !== soruSatiri.id) return s; const { ret: _ret, ...kalan } = s; return { ...kalan, gerekce }; })); }}
+          />
+        )}
+      </div>
+    </Kart>
+  );
+}

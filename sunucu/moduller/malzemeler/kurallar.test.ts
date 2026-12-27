@@ -227,6 +227,9 @@ test('MKK-15 (kart #163): onay damgaları geçişte sunucudan, geçiş olmayan y
   assert.deepEqual(degismeyen['onay'], { durum: 'onayda', talep: kayitli.onay.talep, onay: kayitli.onay.onay });
   const icerikli = katalogOnayiBas({ kayit: { onay: { durum: 'onayda' } }, kayitli, onceki: 'onayda', yeni: 'onayda', gonderildi: true, talepOnaylandi: false, kim });
   assert.deepEqual((icerikli['onay'] as Record<string, unknown>)['talep'], kim);
+  // 5370: taslak açılan yeni kart reddedilmiş görünmez; reddedilip taslağa dönen kart damgalanır.
+  const yeni = katalogOnayiBas({ kayit: { onay: { durum: 'taslak', red: sahte } }, kayitli: null, onceki: null, yeni: 'taslak', gonderildi: false, talepOnaylandi: false, kim });
+  assert.deepEqual(yeni['onay'], { durum: 'taslak' });
 });
 
 test('MKK-15 (kart #163): talep damgası sunucudan; talebi yalnız sahibi ya da onaycı değiştirir; geçmiş yalnız sona eklenir', () => {

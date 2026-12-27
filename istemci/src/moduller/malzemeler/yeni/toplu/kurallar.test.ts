@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import type { YazmaOlayi } from '../../../../ortak/arayuz/index.ts';
+import * as K from '../kurallar/index.ts';
+import type { KartKaydi } from '../tipler.ts';
+import { Denetim, kaydedilirMi } from './denetim.ts';
+import { firmaEsle } from './firma.ts';
+import { belirsizOlcu, bosluEkle, hucreYaz, icerikAyniMi, kartHazirla, olayUygula, olcuYazimi, SATIR_SINIRI, secenekler, tedarikciIsle, turBul, type Alan, type TopluSatir } from './kurallar.ts';
+import { baglam, kartlar, kayitlar, satir } from './test-verisi.ts';
+
+const b = baglam();
+const bak = (...l: TopluSatir[]) => { const m = new Denetim(kayitlar(), b).bak(l); return l.map((s) => m.get(s.id)!); };
+const biri = (h: Partial<Record<Alan, string>>) => bak(satir(h))[0]!;
+
+describe('toplu ekleme: satır denetimi', () => {
+  it('K1: dört türün geçerli satırı hazırdır, kartın adı ve türü bugünkü kurallardan gelir', () => {
+    const [ham, sarf, yari, mamul] = bak(
+      satir({ tur: 'Hammadde', metin: '6082 T6 Ø50x3000', birim: secenekler('hammadde', satir({}), 'birim', b)[0]!.toLocaleLowerCase('tr') }), satir({ tur: 'Sarf', metin: 'ORN parmak freze', kat: 'Kesici takım', cesit: secenekler('sarf', satir({ kat: 'Kesici takım' }), 'cesit', b)[0]! }),
+      satir({ tur: 'Yarı mamul', metin: 'ORN braket', kat: secenekler('yarimamul', satir({}), 'kat', b)[0]!, resim: 'ORN-R-1' }), satir({ tur: 'Mamul', metin: 'ORN gövde', resim: 'ORN-R-2' }),
+    );
+    expect([ham!.tur, sarf!.tur, yari!.tur, mamul!.tur]).toEqual(['hazir', 'hazir', 'hazir', 'hazir']);
+    expect(ham!.plan!.kayit).toMatchObject({ tur: 'hammadde', grade: '6082', form: 'cubuk', dims: { d: 50, l: 3000 }, opts: { durum: 'T6' } });
+    expect(ham!.ad).toContain('6082');
+    expect(mamul!.plan!.kayit!.g).toMatchObject({ ad: 'ORN gövde', resim: 'ORN-R-2' });
+  });
+  it('tür yazılmadıysa kaliteden hammadde anlaşılır; anlaşılmıyorsa tür istenir', () => {
+    expect(biri({ metin: '6082 T6 Ø50x3000' })).toMatchObject({ tur: 'hazir', okunanTur: 'hammadde' });
+    expect(biri({ metin: 'ORN conta' })).toMatchObject({ tur: 'eksik', hucre: 'tur', kisa: 'Tür seçilmedi' });
+  });
+  it('demirbaş, hizmet ve ticari mal nedeniyle birlikte reddedilir; bilinmeyen tür hatadır', () => {
+    for (const t of ['Demirbaş', 'demirbas', 'Hizmet', 'Ticari mal']) expect(biri({ tur: t, metin: 'ORN tezgah' })).toMatchObject({ tur: 'hata', hucre: 'tur', neden: expect.stringContaining('"Yeni malzeme" ile açılır') as string });
+    expect(biri({ tur: 'Kumaş', metin: 'ORN' })).toMatchObject({ tur: 'hata', kisa: 'Tür bilinmiyor' });
+    expect([turBul('yarı mamül'), turBul('SARF'), turBul('Sarf malzemesi')]).toEqual(['yarimamul', 'sarf', 'sarf']);
+  });
+  it('K12: yazılmayan boy uydurulmaz; okunamayan sözcük uyarıda yazar', () => {
+    expect(biri({ metin: '6082 T6 Ø50' })).toMatchObject({ tur: 'eksik', hucre: 'metin', kisa: expect.stringMatching(/yazılmadı$/) as string, plan: null });
+    const x = biri({ metin: '6082 T6 Ø50x3000 ornsoz' });
+    expect(x).toMatchObject({ tur: 'uyari', neden: 'Okunamayan yazı: ornsoz' });
+  });
+  it.each([
+    ['6082 Ø1.500x3000', null], ['6082 Ø1,5x3000', { d: 1.5, l: 3000 }], ['6082 Ø50x1.500,00', { d: 50, l: 1500 }], ['6082 Ø50x3 000', { d: 50, l: 3000 }],
+    ['6082 Ø12.7x3000', { d: 12.7, l: 3000 }], ['6082 Ø50 mm x 3000 mm', { d: 50, l: 3000 }], ['1.4301 Ø50x3000', { d: 50, l: 3000 }], ['6082 lama 20x40x3 000', { a: 40, b: 20, l: 3000 }],
+  ] as const)('K10: %s', (metin, olcu) => {
+    const x = biri({ metin });
+    if (olcu === null) expect(x).toMatchObject({ tur: 'hata', kisa: '1.500 belirsiz', neden: '1.500 belirsiz: 1500 mi, 1,500 mi?' });
+    else { expect(x.tur).toBe('hazir'); expect(x.plan!.kayit!.dims).toEqual(olcu); }
+  });
+  it('K10: ölçü yazımı yalnız ölçüye dokunur', () => {
+    expect(olcuYazimi('ORN 100 200 parça')).toBe('ORN 100 200 parça');
+    expect([belirsizOlcu('1.4301'), belirsizOlcu('1.500,00'), belirsizOlcu('12.500')]).toEqual([null, null, '12.500']);
+  });
+  it('türde olmayan alanın yazısı karta geçmez ve söylenir', () => {
+    const x = biri({ tur: 'Hammadde', metin: '6082 T6 Ø50x3000', resim: 'ORN-R-1', kat: 'Genel sarf' });
+    expect(x).toMatchObject({ tur: 'uyari', neden: 'Hammadde kartında Teknik resim no, Kategori / tip yok; yazılan karta geçmez' });
+    expect(x.plan!.kayit!.g['resim']).toBeUndefined();
+  });
+  it('listede olmayan birim gönderilmeden söylenir', () => {
+    expect(biri({ metin: '6082 T6 Ø50x3000', birim: 'ORNBIRIM' })).toMatchObject({ tur: 'hata', hucre: 'birim', kisa: 'Birim listede yok' });
+  });
+  it('sarfta kategori ve çeşit istenir; tabloda sütunu olmayan zorunlu alanda satır başka yola yönlendirilir', () => {
+    expect(biri({ tur: 'Sarf', metin: 'ORN tel' })).toMatchObject({ tur: 'eksik', hucre: 'kat' });
+    expect(biri({ tur: 'Sarf', metin: 'ORN tel', kat: 'Olmayan' })).toMatchObject({ tur: 'hata', hucre: 'kat', kisa: 'Kategori bulunamadı' });
+    const kaynak = b.t.SARF_KAT['kaynak']!;
+    const cesit = secenekler('sarf', satir({ kat: kaynak.ad }), 'cesit', b);
+    expect(cesit.length).toBeGreaterThan(0);
+    expect(biri({ tur: 'Sarf', metin: 'ORN tel', kat: kaynak.ad, cesit: cesit[0]! })).toMatchObject({ tur: 'hata', neden: expect.stringMatching(/bu tabloda yok; bu malzemeyi "Yeni malzeme" ile ekle$/) as string });
+  });
+  it('aynı malzeme katalogda ya da tabloda varsa gerekçesiz kaydedilmez; ilk satır geçer', () => {
+    const l = [satir({ metin: 'C45 Ø50x1000' }), satir({ metin: '6082 Ø40x3000' }), satir({ metin: '6082 Ø40x3000' })];
+    const s = bak(...l);
+    expect([s[0]!.ayni, s[1]!.tur, s[2]!.ayni]).toEqual([['HM-MET-C45-0001'], 'hazir', ['2. satır']]);
+    expect(l.map((x, i) => kaydedilirMi(x, s[i]))).toEqual([false, true, false]);
+    const g = { ...l[0]!, gerekce: 'ORN ayrı izlenecek' };
+    const x = bak(g)[0]!;
+    expect([x.tur, kaydedilirMi(g, x)]).toEqual(['uyari', true]);
+  });
+  it('E12: gerekçe satırın kimliği değişince düşer, birim değişince kalır; reddedilen satır düzeltilince reddi kalkar', () => {
+    const s = satir({ metin: 'C45 Ø50x1000' }, { gerekce: 'ORN ayrı izlenecek', ret: 'olmadı', kart: 't1' });
+    expect(hucreYaz(s, 'birim', 'boy')).toMatchObject({ gerekce: 'ORN ayrı izlenecek', kart: 't1' });
+    expect(hucreYaz(s, 'metin', 'C45 Ø60x1000').gerekce).toBeUndefined();
+    expect(hucreYaz(s, 'birim', 'boy').ret).toBeUndefined();
+    expect(hucreYaz({ ...s, farkli: true }, 'metin', 'x')).toMatchObject({ ret: 'olmadı', farkli: true });
+  });
+  it('kartı sunucuda farklı duran satır düzenlense de yeniden gönderilmez', () => {
+    const s = satir({ metin: '6082 Ø40x3000' }, { kart: 't1', ret: 'farklı', farkli: true });
+    const x = bak(s)[0]!;
+    expect([x.tur, x.neden, kaydedilirMi(s, x)]).toEqual(['hata', 'farklı', false]);
+  });
+  it('cevabı kaybolan satır kendi kartını aynısı saymaz', () => {
+    const s = satir({ metin: 'C45 Ø50x1000' }, { kart: 'mornek1', ret: 'cevap yok' });
+    const x = bak(s)[0]!;
+    expect([x.ayni, kaydedilirMi(s, x)]).toEqual([[], true]);
+  });
+});
+
+describe('toplu ekleme: tablo ve kart', () => {
+  const olay = (o: Partial<YazmaOlayi>): YazmaOlayi => ({ kaynak: 'yapistir', grup: null, hucreler: [], ayni: [], yazilmayan: [], yeniSatirlar: [], sigmayanSatir: 0, sigmayanSutun: 0, baslikli: false, gizliSutunlar: [], ...o });
+  it('altta hep boş satır durur, 200 satır aşılmaz', () => {
+    expect(bosluEkle([]).length).toBe(20);
+    expect(bosluEkle(Array.from({ length: 30 }, () => satir({ metin: 'ORN' }))).length).toBe(33);
+    expect(bosluEkle(Array.from({ length: 199 }, () => satir({ metin: 'ORN' }))).length).toBe(SATIR_SINIRI);
+  });
+  it('yapıştırma bir kerede işlenir; kartı açılmış satıra yazılmaz', () => {
+    const l = [satir({ metin: 'ORN 1' }), satir({ metin: 'ORN 2' }, { kod: 'ORN-1' })];
+    const y = olayUygula(l, olay({
+      hucreler: [{ satir: l[0]!.id, sutun: 'birim', metin: ' boy ', deger: 'boy' }, { satir: l[1]!.id, sutun: 'metin', metin: 'X', deger: 'X' }],
+      yeniSatirlar: [{ hucreler: { metin: { metin: 'ORN 3', deger: 'ORN 3' } }, yazilmayan: [] }],
+    }));
+    expect(y.slice(0, 3).map((s) => s.h)).toEqual([{ metin: 'ORN 1', birim: 'boy' }, { metin: 'ORN 2' }, { metin: 'ORN 3' }]);
+    expect(l[0]!.h).toEqual({ metin: 'ORN 1' });
+  });
+  it('kart taslak, satırın kimliğiyle ve bağlı firmayla hazırlanır; gerekçe karta geçer', () => {
+    const s = satir({ metin: 'C45 Ø50x1000', ted: 'ORN Çelik', erp: 'ORN-77' }, { kart: 't-kimlik', gerekce: 'ORN ayrı izlenecek' });
+    const k = kartHazirla(bak(s)[0]!, s, { id: 5, ad: 'ORN Çelik A', kod: null }, [], b);
+    expect(k).toMatchObject({ id: 't-kimlik', onay: { durum: 'taslak' }, com: { ted: 'ORN Çelik A', tedId: 5, eskiKod: 'ORN-77' }, mukerrerOnay: { neden: 'ORN ayrı izlenecek', kartlar: ['HM-MET-C45-0001'] } });
+    expect(k.rev!.at(-1)!.not).toBe('Toplu ekleme');
+    expect(K.kartOzeti(k, b)).toMatchObject({ onay_durumu: 'taslak', mukerrer_gerekcesi: 'ORN ayrı izlenecek' });
+  });
+  it('S2: içerik karşılaştırması sunucunun yazdığı kod, onay, geçmiş ve zamanı saymaz; ölçü, ad ve firma sayılır', () => {
+    const s = satir({ metin: '6082 T6 Ø40x3000' }, { kart: 't1' });
+    const k = kartHazirla(bak(s)[0]!, s, null, [], b);
+    const sunucu = JSON.parse(JSON.stringify({ ...k, onay: { durum: 'taslak', red: { by: 1 } }, rev: [], updatedAt: 1, com: { ...k.com, kod: 'BASKA' } })) as KartKaydi;
+    expect(icerikAyniMi(k, sunucu)).toBe(true);
+    expect(icerikAyniMi(k, { ...sunucu, dims: { ...sunucu.dims, l: 2000 } })).toBe(false);
+    expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, ad: 'ORN' } })).toBe(false);
+    expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, tedId: 9 } })).toBe(false);
+  });
+  it('tedarikçi: tek eşleşen bağlanır, aranırken satır bekler, bulunamazsa uyarıyla geçer; aynı adda iki firma tahmin edilmez', () => {
+    const s = satir({ metin: '6082 Ø40x3000', ted: 'orn çelik' });
+    const x = bak(s)[0]!;
+    const f = (id: number, ad: string) => ({ id, ad, kod: null });
+    expect(firmaEsle('orn  çelik', [f(1, 'ORN Çelik'), f(2, 'ORN Çelik 2')])).toEqual({ durum: 'bulundu', firma: f(1, 'ORN Çelik') });
+    expect(tedarikciIsle(x, s, { durum: 'araniyor' })).toMatchObject({ tur: 'eksik', hucre: 'ted' });
+    const iki = tedarikciIsle(x, s, firmaEsle('ORN Çelik', [f(1, 'ORN Çelik'), f(2, 'ORN Çelik')]));
+    expect(iki).toMatchObject({ tur: 'uyari', kisa: 'Tedarikçi bağlanmadı' });
+    expect(kaydedilirMi(s, iki)).toBe(true);
+    expect(tedarikciIsle(x, s, { durum: 'bulundu', firma: f(1, 'ORN Çelik') })).toBe(x);
+  });
+});
+
+describe('toplu ekleme: önbellek', () => {
+  const ozet = (m: Map<string, { tur: string; neden: string; ayni: string[] }>, l: readonly TopluSatir[]) => l.map((s) => { const x = m.get(s.id)!; return `${x.tur}|${x.neden}|${x.ayni.join()}`; });
+  it('K7: üç özdeş satırda biri çıkınca, değişince ve kaydolunca uyarılar yeniden doğrudur', () => {
+    const l = [1, 2, 3].map(() => satir({ metin: '6082 Ø40x3000' }));
+    const d = new Denetim(kayitlar(), b);
+    const turler = (x: TopluSatir[]) => { const m = d.bak(x); return x.map((s) => m.get(s.id)!.ayni.join()); };
+    expect(turler(l)).toEqual(['', '1. satır', '1. satır,2. satır']);
+    expect(turler(l.slice(1))).toEqual(['', '1. satır']);
+    expect(turler([l[0]!, hucreYaz(l[1]!, 'metin', '6082 Ø41x3000'), l[2]!])).toEqual(['', '', '1. satır']);
+    expect(turler([{ ...l[0]!, kod: 'ORN-1' }, l[1]!, l[2]!])).toEqual(['', '', '2. satır']);
+    expect(turler(l)).toEqual(['', '1. satır', '1. satır,2. satır']);
+  });
+  it('K8: 200 satırda tek hücre değişince katalog yalnız o satır için taranır', () => {
+    let tarama = 0;
+    const l = kayitlar();
+    const sayan = Object.assign([...l], { [Symbol.iterator]: function* () { tarama += 1; yield* l; } });
+    const satirlar = Array.from({ length: 200 }, (_, i) => satir({ metin: `6082 Ø${String(10 + i)}x3000` }));
+    const d = new Denetim(sayan, b);
+    d.bak(satirlar);
+    const ilk = tarama;
+    tarama = 0;
+    const yeni = satirlar.map((s, i) => (i === 50 ? hucreYaz(s, 'metin', '6082 Ø11x3000') : s));
+    const m = d.bak(yeni);
+    expect([ilk, tarama]).toEqual([200, 1]);
+    expect(m.get(yeni[50]!.id)!.ayni).toEqual(['2. satır']);
+  });
+  it('K9: rastgele 100 işlemde önbellekli sonuç baştan hesaplanana eşittir', () => {
+    let tohum = 5370;
+    const sayi = (n: number) => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return tohum % n; };
+    const metinler = ['C45 Ø50x1000', '6082 Ø40x3000', '6082 Ø41x3000', '6082 Ø40', 'ORN conta', '', '304 levha 3x1500x3000', '6082 Ø1.500x3000'];
+    const d = new Denetim(kayitlar(), b);
+    const gecmis: TopluSatir[][] = [];
+    let l = Array.from({ length: 8 }, () => satir({}));
+    for (let i = 0; i < 100; i += 1) {
+      gecmis.push(l);
+      const r = sayi(l.length || 1); const s = l[r];
+      const is = sayi(6);
+      if (is === 0 && l.length > 3) l = l.filter((_, k) => k !== r);
+      else if (is === 1 && s) l = [...l.slice(0, r + 1), satir({ ...s.h }), ...l.slice(r + 1)];
+      else if (is === 2 && gecmis.length > 2) l = gecmis[gecmis.length - 1 - sayi(2)]!;
+      else if (is === 3) l = l.map((x, k) => (k === r ? hucreYaz(x, 'erp', ['', 'ORN-1', 'ORN-2'][sayi(3)]!) : x));
+      else l = l.map((x, k) => (k === r || k === r + 1 ? hucreYaz(x, 'metin', metinler[sayi(metinler.length)]!) : x));
+      expect(ozet(d.bak(l), l)).toEqual(ozet(new Denetim(kayitlar(), b).bak(l), l));
+    }
+  });
+  it('kart listesi değişince yeni kart aynısı sayılır', () => {
+    const s = satir({ metin: '6082 Ø40x3000' }, { kart: 't1' });
+    const k = kartHazirla(bak(s)[0]!, s, null, [], b);
+    const yeni = [...kartlar, { kimlik: 't1', no: 9, surum: 1, kayit: { ...k, com: { ...k.com, kod: 'ORN-9' } } }];
+    const y = satir({ metin: '6082 Ø40x3000' });
+    expect(new Denetim(kayitlar(yeni), baglam(yeni)).bak([y]).get(y.id)!.ayni).toEqual(['ORN-9']);
+  });
+});

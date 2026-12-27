@@ -12,7 +12,7 @@ import { resimliTur, SatirResmi, type KucukResimler } from '../ortak/ResimAlani.
 import * as K from '../kurallar/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import type { EkranOzellikleri, YeniKartSecenegi } from '../sekmeler.ts';
+import { bolumYolu, type EkranOzellikleri, type YeniKartSecenegi } from '../sekmeler.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { standartAdlari } from '../standart-adlari.ts';
@@ -460,10 +460,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
           <button type="button" aria-label="QR okut" title="Etiketteki QR kodunu okut" onClick={() => pencereYaz({ tur: 'qr' })}><Simge ad="scan" /></button>
         </div>
         {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}><span className="tc-mk-yeni-metin">Yeni malzeme</span></Dugme>}
+        {yetki.yaz && <Dugme simge="grid" onClick={() => { void yonlendir(bolumYolu('toplu')); }}><span className="tc-mk-yeni-metin">Toplu ekle</span></Dugme>}
       </div>
       {bosKatalog ? (
         <DurumKutusu durum="bos" mesaj="Katalog boş.">
           {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}>Yeni malzeme</Dugme>}
+          {yetki.yaz && <Dugme simge="grid" onClick={() => { void yonlendir(bolumYolu('toplu')); }}>Toplu ekle</Dugme>}
         </DurumKutusu>
       ) : (
         <div className="tc-mk-duzen" data-agac={genis && agacAcik ? '' : undefined}>

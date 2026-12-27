@@ -16,6 +16,8 @@ export const MALZEMELER_IKINCI_MENU = {
     // hızlı işteki yeri için kalır (gizli). Silinen kartlar, Logo gönderimi ve Kılavuz Ayarlar sayfasının bölümleridir.
     { maddeler: [
       { anahtar: 'new', baslik: 'Yeni kart', yol: '/malzemeler/yeni', simge: 'plus', islem: 'malzemeler.yaz', gizli: true },
+      { anahtar: 'toplu', baslik: 'Toplu ekle', yol: '/malzemeler/toplu', simge: 'grid', islem: 'malzemeler.yaz', gizli: true,
+        okur: ['/malzeme-katalogu-ayarlari', '/malzeme-katalogu-kartlari'] },
       { anahtar: 'cat', baslik: 'Katalog', yol: '/malzemeler', simge: 'list', islem: 'sayfa.malzemeler',
         okur: ['/malzeme-katalogu-ayarlari', '/malzeme-katalogu-kartlari', '/stok/malzeme-kart-bilgileri'] },
       { anahtar: 'alternatif', baslik: 'İkame ve alternatifler', yol: '/malzemeler/alternatifler', simge: 'layers', islem: 'sayfa.malzemeler',

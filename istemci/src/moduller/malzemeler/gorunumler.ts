@@ -16,6 +16,7 @@ export type MenuSimgeleri = SimgeSetinde<Madde['simge']>;
 
 export const GORUNUM_YOLLARI = {
   new: '/malzemeler/yeni',
+  toplu: '/malzemeler/toplu',
   cat: '/malzemeler',
   tpl: '/malzemeler/sablonlar',
   arsiv: '/malzemeler/arsiv',
