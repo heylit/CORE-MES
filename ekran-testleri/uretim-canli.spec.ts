@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { kalabalikCevap, ornekAdimlar, ornekCizelge } from './canli-ornek.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { tasmaOlc as darOlc } from './tasma.ts';
 
 // 5338: Üretim > Canlı. Kalabalık duvar her ölçüde yana taşmaz, uzun ad ve neden kartı bozmaz; ayrıntı da taşmaz. Cevap ORN- sahtedir.
 test.use({ hesap: 'ornek.yonetici' });
@@ -26,6 +27,9 @@ const icTasmasi = (p: Locator) => p.locator('.tc-cn-ay').evaluate((a) => {
   return [...a.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > sag; }).map((e) => String(e.getAttribute('class') ?? e.tagName));
 });
 
+// Telefonda ipucu yoktur: kesilen yazı hiç okunamaz.
+const kesilen = async (page: Page) => page.viewportSize()!.width < 768 ? (await darOlc(page)).kirpilan : [];
+
 test('duvar ve ayrıntı taşmaz, geniş ve sık düzende', async ({ page, ac, ag }) => {
   const b = await duvar(page, ac);
   const genis = page.viewportSize()!.width;
@@ -35,6 +39,7 @@ test('duvar ve ayrıntı taşmaz, geniş ve sık düzende', async ({ page, ac, a
     expect((await tasmaOlc(page)).belge, `${String(en)} yatay taşma`).toBeLessThanOrEqual(0);
     expect(await kartTasmasi(page), `${String(en)} kart taşması`).toEqual([]);
   }
+  expect(await kesilen(page), 'kesilen yazı').toEqual([]);
   if (genis >= 768) {
     await b.getByRole('button', { name: 'Sık' }).click();
     expect(await kartTasmasi(page), 'sık kart taşması').toEqual([]);
@@ -50,6 +55,7 @@ test('duvar ve ayrıntı taşmaz, geniş ve sık düzende', async ({ page, ac, a
   const k = page.getByRole('dialog', { name: 'ORN Kişi 3' });
   await expect(k.getByText('Çizelge makineye aittir')).toBeVisible();
   expect(await icTasmasi(k), 'kişi ayrıntısının içi').toEqual([]);
+  expect(await kesilen(page), 'pencerede kesilen yazı').toEqual([]);
   expect((await tasmaOlc(page)).belge, 'kişi penceresinde yatay taşma').toBeLessThanOrEqual(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -61,6 +67,7 @@ test('yazı %130 iken duvar ve ayrıntı taşmaz', async ({ page, ac }) => {
   const b = await duvar(page, ac);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(await kartTasmasi(page)).toEqual([]);
+  expect(await kesilen(page), 'kesilen yazı').toEqual([]);
   await b.getByRole('button', { name: /^ORN-CNC-03/ }).click();
   await expect(page.getByRole('dialog', { name: /ORN-CNC-03/ }).getByRole('listitem').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
