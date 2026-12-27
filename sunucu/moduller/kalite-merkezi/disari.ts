@@ -67,6 +67,9 @@ export const { kapanisNcrDurumu, kapanisOlcumDurumu } = servis;
 // Açık NCR'li partiler (1222 a): stok ürün sevkinde ve depo çıkışında verilen partilerden açık NCR'nin lotuna ya da emrine uyanları
 // buradan alır ve sevk etmez (bağı kablolama.ts kurar). Salt okur, yetki denetlemez.
 export { acikNcrPartileri } from './servis.ts';
+// Karantina defteri (5383): stok kırmızı parçayı hangi uygunsuzluğun aldığını buradan okur; uygunsuzluk sürerken verilen kararın hareketlerini
+// aynı uygunsuzlukla buraya yazar (bağı kablolama kurar). Yetkiyi kararın ucu denetler.
+export { karantinaDefterineYaz, karantinaSahipleri } from './servis.ts';
 // Ctrl K kayıt kaynakları (1238): çekirdeğin genel araması NCR ve karar bekleyen hatalı parçayı buradan bulur (ad kuralıyla, kayıt satırı
 // yok). Yetkiyi çekirdek kaynağın `yetki` alanıyla denetler; sonuç kaydı açar, yazma ekrandadır.
 export { kayitAramaKaynaklari } from './servis.ts';

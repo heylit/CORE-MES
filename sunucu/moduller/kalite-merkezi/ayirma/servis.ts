@@ -6,7 +6,7 @@ import { hurdaNedenleriniListele } from '../../durus-nedenleri/disari.ts';
 import { makineler } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { type AyrilabilirParca, ayrilabilirParca, emrinRefakatKartlari, parcaKalitesiniCevir } from '../../stok/disari.ts';
+import { type AyrilabilirParca, ayrilabilirParca, emrinRefakatKartlari, OLCUM_KARARI, parcaKalitesiniCevir } from '../../stok/disari.ts';
 import {
   acikAyrilanlar, ayrilanSatirlari, emirAdimlari, ilkParcaBekleyenSayimlari, isEmriOzetleri, type KaliteKarariOlayi, kapanisSonuclari, olcumAyirmasiIcinKilitle, olcumAyirmasiOkumasi, sayilanMakineler, sayimlariAyir,
   uretimEmriOzetleri,
@@ -45,7 +45,7 @@ async function ayir(db: Db, h: Hedef, ayirmaId: number, kisiId: number): Promise
   const secilen = { isEmriId: h.isEmriId, makineId: h.makineId };
   const g = await hazirla(db, h);
   if (g.okuma.kapanisTamam) return { ...secilen, gereken: 0, ayrilan: 0, kalan: [], neden: 'emirKapandi' };
-  const parca = await parcaKalitesiniCevir(db, { ...g.istek, kisiId, kaynak: 'serbest', hedef: 'karar_bekliyor', aciklama: `Sınır dışı ölçüm (balon ${String(h.tetik.balonNo)}): kalite kararına ayrıldı` });
+  const parca = await parcaKalitesiniCevir(db, { ...g.istek, kisiId, kaynak: 'serbest', hedef: 'karar_bekliyor', aciklama: `${OLCUM_KARARI} (balon ${String(h.tetik.balonNo)}): kalite kararına ayrıldı` });
   await sayimlariAyir(db, { uretimEmriId: g.okuma.uretimEmriId, isEmriId: h.isEmriId, ayirmaId, kisiId, satirlar: lotlaraGoreKes(g.aday.satirlar, parca.kartlar) });
   const s = hesap(g, parca);
   return { ...secilen, ...s, neden: s.ayrilan === 0 ? 'parcaYok' : null };

@@ -56,12 +56,15 @@ export const kmOnaylaGovdesi = kmYazGovdesi.extend({
   karantinaHedefKonumId: z.number().int().positive().nullish(),
   serbestMiktarlar: z.array(serbestMiktar).max(500).refine((l) => new Set(l.map((m) => m.partiId)).size === l.length, 'Her parti bir kez verilir.').optional(),
 });
-// Kapanışta serbest bırakılabilecek partiler ve red miktarları (kullanılabilir: yoldaki teslime ayrılan düşülmüş). 4997: redin sayımda bulunan bölümü.
-const karantinaPartisi = z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable() });
+// Kapanışta serbest bırakılabilecek partiler. redMiktar: en çok bırakılabilecek (yoldaki teslime ayrılan ve başka kararla kırmızı olan düşülmüş; 5383).
+// 4997: redin sayımda bulunan bölümü. onerilen: hazır yazılacak adet, redMiktar değilse. notlar: lotta kalacak ya da yeniden karar bekleyecek parça.
+const karantinaPartisi = z.object({
+  partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable(), onerilen: z.string().optional(), notlar: z.array(z.string()).optional(),
+});
 export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantinaPartisi) });
-// 5380: bırakılacak bir partinin miktarı bildirilmediyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi miktarları yazınca
-// aynı istek `serbestMiktarlar` ile yinelenir.
-export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi).min(1) });
+// 5380: bırakılacak bir partinin miktarı bildirilmediyse ya da pencere açıkken değiştiyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi
+// miktarları yazınca aynı istek `serbestMiktarlar` ile yinelenir. Liste boşsa bırakılacak parça kalmamıştır.
+export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi) });
 export type KmKarantinaSorusu = z.output<typeof kmKarantinaSorusu>;
 export type KmKarantinaPartileriCevabi = z.output<typeof kmKarantinaPartileriCevabi>;
 // Serbest bırakılacak konum seçimi: karantina, hurda, fason ve yolda dışındaki aktif konumlar.

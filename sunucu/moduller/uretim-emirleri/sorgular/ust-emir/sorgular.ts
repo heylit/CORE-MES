@@ -746,6 +746,9 @@ export async function emirleriUstleriyleKilitle(db: Db, emirIdler: readonly numb
 export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {
   if (emirId !== null) await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR KEY SHARE', [emirId]);
 }
+export async function emirleriStoktanOnceKilitle(db: Db, emirIdler: readonly number[]): Promise<void> {
+  if (emirIdler.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR KEY SHARE', [[...emirIdler]]);
+}
 // 4862: emirler, üstleri ve katıldıkları emirlerle (zincirle) birlikte tek sırada kilitlenir; birleşme ve sayım da üstten kola kilitler. Kolun
 // parçasını katıldığı emir kullanır: kolun eksisi kapanırken o emrin çıkışı yeniden yazılabilir. Dönen: kilitlenen emir ve katıldığı.
 // katilanlar: verilen emirlere katılmış kollar da kilitlenir.

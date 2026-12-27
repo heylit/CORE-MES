@@ -852,16 +852,18 @@ export const konumKaliteToplamlari = (db: Db, konumId: number, malzemeId: number
     `SELECT kalite_durumu AS "kaliteDurumu", sum(miktar)::text AS miktar FROM stok_bakiye b
       WHERE konum_id = $1 AND malzeme_id = $2 AND statu_id IS NOT DISTINCT FROM $3 AND kalite_durumu <> 'serbest' AND miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')}
       GROUP BY kalite_durumu ORDER BY kalite_durumu`, [konumId, malzemeId, statuId]);
-// Bir kalite durumundaki bakiye her konumda (kalite kararı, 131 b): emrin partisi önce, sonra en eski giriş. Yoldaki teslime ayrılan düşülür.
-export const kaliteBakiyeleri = (db: Db, malzemeId: number, statuId: number | null, kalite: KaliteDurumu, uretimEmriId: number): Promise<{ konumId: number; partiId: number | null; miktar: string; serbest: string }[]> =>
+// Verilen kalite durumlarındaki bakiye her konumda (kalite kararı, 131 b): emrin partisi önce, sonra en eski giriş. Yoldaki teslime ayrılan düşülür.
+export const kaliteBakiyeleri = (
+  db: Db, malzemeId: number, statuId: number | null, kaliteler: readonly KaliteDurumu[], uretimEmriId: number | null,
+): Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; serbest: string }[]> =>
   db.sorgu(
-    `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", b.miktar::text AS miktar,
+    `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar,
             (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                   AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
        FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
-      WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.kalite_durumu = $3 AND b.miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')}
-      ORDER BY (p.uretim_emri_id IS NOT NULL AND p.uretim_emri_id = $4) DESC, b.ilk_giris, b.id`,
-    [malzemeId, statuId, kalite, uretimEmriId]);
+      WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.kalite_durumu = ANY($3::text[]) AND b.miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')}
+      ORDER BY COALESCE(p.uretim_emri_id = $4::int, false) DESC, b.ilk_giris, b.id`,
+    [malzemeId, statuId, [...kaliteler], uretimEmriId]);
 // kaliteBakiyeleri satırlarında işlerin neti (kararPayi); satırı boşalmış yer de gelir, parça oradan işin adı yazılmadan taşınmıştır.
 // yerinde: iş parçayı o yerde üretmiştir, başka yerden taşımamıştır.
 export const kaliteNetleri = (
@@ -884,6 +886,16 @@ export const kaliteTasimalari = (
         AND (h.kaynak_konum_id <> h.hedef_konum_id OR h.hedef_parti_id <> h.parti_id)
         AND NOT ${HATALI_PAYI_SQL('h.parti_id')}
       ORDER BY 1, 2, 3, 4, 5`, [malzemeId, statuId, kalite]);
+// 5383: işlerin kararla (ilk parça, ölçüm) bekleyenden kırmızıya geçirilmiş miktarı. Sayımdaki ret bundan çoksa kalanı parçaya işlenmemiştir.
+export const islenmisRetler = (
+  db: Db, malzemeId: number, statuId: number | null, emirler: readonly number[], basliklar: readonly string[],
+): Promise<{ uretimEmriId: number; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT h.uretim_emri_id AS "uretimEmriId", sum(h.miktar)::text AS miktar FROM stok_hareketi h
+      WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($3::int[]) AND h.tur = 'transfer' AND h.kaynak_statu_id IS NOT DISTINCT FROM $2
+        AND h.kaynak_kalite_durumu = 'karar_bekliyor' AND h.hedef_kalite_durumu = 'red' AND EXISTS (SELECT 1 FROM unnest($4::text[]) AS b(baslik) WHERE starts_with(h.aciklama, b.baslik))
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      GROUP BY h.uretim_emri_id`, [malzemeId, statuId, [...emirler], [...basliklar]]);
 // Onaylı kapanışın stok maddesi (1214 O-5): emirlerin onaylı eksi düşümünün yazıldığı istasyonlar, malzeme ve statüsüyle.
 export const emirlerinEksiIstasyonlari = (db: Db, emirIdleri: readonly number[]): Promise<{ uretimEmriId: number; konumId: number; konumKod: string; malzemeId: number; statuId: number | null }[]> =>
   db.sorgu(
