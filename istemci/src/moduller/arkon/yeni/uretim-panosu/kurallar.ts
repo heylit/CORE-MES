@@ -1,4 +1,4 @@
-import type { HazirlikBolumu, PanoIsi, PanoIstasyonu, PanoMakinesi, SapmaBolumu, UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import type { HazirlikBolumu, PanoIsi, PanoIstasyonu, PanoMakinesi, SahaBolumu, SapmaBolumu, UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { hedefSayaci, panoOzeti, type HedefToplami } from '#paylasilan/uretim-hedefi.ts';
 import { ANOMALI_OLAY_ETIKETI, EKSIK_IS_ETIKETI, sureMetni } from '../../../../../../arkon/web/src/data/anomali.ts';
 import { isHali, type IsDurumu } from '../hazirlik/kurallar.ts';
@@ -61,7 +61,20 @@ export function tesiseGore(c: UretimPanosuCevabi, istasyondaMi: ((kod: string) =
     hazirlik: c.hazirlik === null ? null : { isler: c.hazirlik.isler.filter((x) => isVar.has(x.isEmriId)) },
     bakim: c.bakim === null ? null : { arizalar: c.bakim.arizalar.filter(kayitta), planlar: c.bakim.planlar.filter((p) => hepsi || (p.makineId !== null && makineVar.has(p.makineId))) },
   };
-  return { ...c, makineler, istasyonlar, isler, ...bolumler, ozet: panoOzeti(bolumler) };
+  return { ...c, makineler, istasyonlar, isler, ...bolumler, saha: c.saha === null || hepsi ? c.saha : sahaSuz(c.saha, { makineVar, istasyonVar, isVar, emirVar: new Set(isler.map((i) => i.emirId)), kodlar: new Set([...makineKodlari, ...istasyonlar.map((i) => i.kod), ...makineler.map((m) => m.istasyon)]) }), ozet: panoOzeti(bolumler) };
+}
+// Seçili tesiste atanmış ama işi başka tesiste olan kişi boşta sayılmaz: başka yerde çalıştığı yazılır.
+function sahaSuz(s: SahaBolumu, v: { makineVar: ReadonlySet<number>; istasyonVar: ReadonlySet<number | null>; isVar: ReadonlySet<number>; emirVar: ReadonlySet<number>; kodlar: ReadonlySet<string> }): SahaBolumu {
+  return {
+    makineler: s.makineler.filter((m) => v.makineVar.has(m.makineId)), istasyonlar: s.istasyonlar.filter((i) => v.istasyonVar.has(i.istasyonId)),
+    arizaliIstasyonlar: s.arizaliIstasyonlar.filter((id) => v.istasyonVar.has(id)), projeler: s.projeler.filter((p) => v.emirVar.has(p.emirId)),
+    kisiler: s.kisiler.flatMap((k) => {
+      const isler = k.isler.filter((i) => v.isVar.has(i.isEmriId));
+      const yerler = k.yerler.filter((kod) => v.kodlar.has(kod));
+      if (isler.length === 0 && yerler.length === 0) return [];
+      return [{ ...k, isler, yerler, hal: k.hal === 'iste' && k.isler.length > 0 && isler.length === 0 ? 'baska-merkez' as const : k.hal }];
+    }),
+  };
 }
 const BOS_ORAN = { oee: null, kullanilabilirlik: null, performans: null, kalite: null } as const;
 

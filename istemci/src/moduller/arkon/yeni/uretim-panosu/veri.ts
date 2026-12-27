@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import type { GunlukHedefCevabi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import type { IsAdimlari, MakineCizelgesi } from '#paylasilan/sozlesme/uretim-panosu-ayrinti.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { useArkon } from '../veri/baglam.ts';
@@ -31,6 +32,13 @@ export function useUretimPanosu(): UseQueryResult<UretimPanosuCevabi> {
   }, [depo, onbellek]);
   return useQuery({ queryKey: URETIM_PANOSU, queryFn: () => api.get<UretimPanosuCevabi>('/arkon/uretim-panosu'), refetchInterval: 30_000, refetchOnWindowFocus: true });
 }
+
+// Açılan kartın çizelgeleri ve adımları (5338). Anahtarları panonunkinin altındadır: aynı ileti ikisini birlikte tazeler.
+const YENILEME = { refetchInterval: 30_000, refetchOnWindowFocus: true } as const;
+export const useMakineCizelgeleri = (makineIdleri: readonly number[]): UseQueryResult<MakineCizelgesi>[] =>
+  useQueries({ queries: makineIdleri.map((id) => ({ queryKey: [...URETIM_PANOSU, 'makine', id], queryFn: () => api.get<MakineCizelgesi>(`/arkon/uretim-panosu/makineler/${String(id)}`), ...YENILEME })) });
+export const useIsAdimlari = (isEmriId: number): UseQueryResult<IsAdimlari> =>
+  useQuery({ queryKey: [...URETIM_PANOSU, 'is', isEmriId], queryFn: () => api.get<IsAdimlari>(`/arkon/uretim-panosu/isler/${String(isEmriId)}`), ...YENILEME });
 
 // Yarının hedefi yalnız seçilince okunur; gün tesis saatiyledir. Hesap Günlük hedef ucununkidir.
 export function useYarininHedefi(acik: boolean, bugun: string): UseQueryResult<GunlukHedefCevabi> {

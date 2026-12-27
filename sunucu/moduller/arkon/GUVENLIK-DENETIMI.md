@@ -80,3 +80,8 @@ Sunucunun PDF görüntüsü (kart 2339-S, ADR 0032): `GET /arkon/dosyalar/:ozet/
 veritabanısız, ortam değişkensiz ayrı süreçte çizilir (`pdf-goruntu/surec.ts`, süre, bellek ve boy sınırı); hata metnine dosya içeriği girmez. Görüntü kaynak
 özeti ve renk imzasıyla anahtarlanır; revizyon değişince eski görüntü verilmez, yayında anılmayan özetin görüntüsü silinir. İzinli: pdf-goruntu.test.ts P-V1
 (yönetici 200). Ret: P-V1 (rolsüz 403, bozuk imza 400), P-V4 (telefon YETKI_YOK), P-S1 ve P-S2 (ortam ve hata içeriği), P-V2 (eski revizyon).
+
+Canlı üretim (kart 5338): yeni işlem ve rol satırı yok. `GET /arkon/uretim-panosu` cevabına `saha` bölümü eklendi (Pano bölümüyle aynı kapı, `panoBolumleri`); `GET /arkon/uretim-panosu/makineler/:id`
+ve `GET /arkon/uretim-panosu/isler/:isEmriId` aynı işlemi (`GUNLUK_HEDEF_OKUMA`) ister, yalnız okur. Üçü de iş merkezi kapsamıyla süzülür; kapsam dışı, pasif ve olmayan kayıt aynı 404'tür.
+Kişi hakkında yalnız ad, görev, bugünkü yeri, açık işi ve hâli gider; süre, sayım, izin nedeni ve türü gitmez. Proje adı müşteri adı taşıyabilir: yalnız `projeler.oku` olana. Arıza kaydının başlığı
+kayda bakamayan role gitmez. Kişinin girdiği mola nedeni makinenin hâlinde bugünkü gibi durur; kişi kartında ve tam ekranda ekran yazmaz. İzinli ve ret: uretim-panosu-saha.test.ts "uçlar: ...", "kapsam: ...", "proje adı ...".
