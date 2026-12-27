@@ -159,7 +159,7 @@ async function kararAdimlari(
 // 4657 (Risk k1): hatalı parça kaydı öncülün sağlamını fasona gidenin altına indiremez; ölçüm emir kilidi altında.
 // duzeltebilir: kişide sayım düzeltme işlemi var; saglamdan verilmişse eksi sayımın yetki kuralı (185 a) aynen aranır.
 export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: HataliKaydi, duzeltebilir = false): Promise<HataliCevabi> {
-  await ustuOnceKilitle(db, emirId);
+  await s.emirleriUstleriyleKilitle(db, [emirId]);
   if ((await s.ustEmirBul(db, emirId, true)) === null) throw bulunamadi(EMIR_YOK);
   return fasonaGidenleKoru(db, emirId, () => hataliKaydetYaz(db, kisiId, emirId, g, duzeltebilir));
 }
@@ -275,12 +275,11 @@ export async function hataliKarariVer(
   const ilk = await s.hataliKaydiBul(db, kayitId);
   if (ilk === null) throw bulunamadi(HATALI_KAYIT_YOK);
   // Kararın sayımı payı üst işlerden alır (5198); onlar da bölmedeki gibi yukarıdan aşağı, kolun üstünden önce kilitlenir. Kolun doğrudan üstü
-  // burada paylaşımlı kilitlenmez: aynı işin iki kararı birbirini beklerdi.
+  // paylaşımlı değil, yazmak için kilitlenir: üstün sayımı geri alınırken gelen karar birbirinin yazdığını görmezse parça iki işte de sayılmaz.
   const ustu = (await s.ustEmirBul(db, ilk.hedefEmirId))?.ustEmirId ?? null;
   if (ustu !== null) await s.ustleriPaylas(db, ustu);
-  // Kısmi kararda kardeş kol açılabilir: kol numarası üst emrin kilidi altında verilir.
-  if (g.adet === undefined) await ustuOnceKilitle(db, ilk.hedefEmirId);
-  else await ustuKilitle(db, ilk.hedefEmirId);
+  // Kısmi kararda kardeş kol da açılabilir: kol numarası üst emrin kilidi altında verilir.
+  await ustuKilitle(db, ilk.hedefEmirId);
   const kilitsiz = await s.ustEmirBul(db, ilk.hedefEmirId);
   if (kilitsiz !== null) await katilacagiYeriDuzelt(db, kilitsiz, kullanici.id);
   const hedef = await s.ustEmirBul(db, ilk.hedefEmirId, true);

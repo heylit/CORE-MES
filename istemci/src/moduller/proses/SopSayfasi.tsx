@@ -60,6 +60,10 @@ function Ayrinti({ o, malzemeNo, geri, yazici }: { o: SopOperasyonu; malzemeNo: 
   const [duzenleniyor, duzenleniyorYaz] = useState(false);
   const istemci = useQueryClient();
   const bitti = () => { duzenleniyorYaz(false); void istemci.invalidateQueries({ queryKey: anahtarlar.sop(malzemeNo) }); };
+  const taslakVar = duzenleniyor || o.taslak !== null;
+  const operatorMetni = !duzenleniyor && o.adimlar.length > 0
+    ? `Operatör bunu görür: yeni açılan emrin terminaline gelir.${taslakVar ? ' Taslağı yayınlanana kadar görmez.' : ''}`
+    : taslakVar ? 'Operatör taslağı görmez; yayınlanınca yeni açılan emrin terminaline gelir.' : null;
   return (
     <section className="tc-sop-ayrinti" aria-label={`Op ${String(o.opNo)} talimatı`}>
       <Dugme simge="back" className="tc-sop-geri" onClick={geri}>Operasyonlar</Dugme>
@@ -73,6 +77,7 @@ function Ayrinti({ o, malzemeNo, geri, yazici }: { o: SopOperasyonu; malzemeNo: 
           </Dugme>
         )}
       </div>
+      {operatorMetni !== null && <p className="tc-sop-not">{operatorMetni}</p>}
       {duzenleniyor && yazici !== undefined ? yazici({ malzemeNo, opNo: o.opNo, kapat: bitti }) : <TalimatOku o={o} />}
     </section>
   );
@@ -125,7 +130,7 @@ function Sop({ veri, op, opSec, yazici }: { veri: ParcaSopCevabi; op: number | n
         <ul className="tc-sop-liste" aria-label="Operasyonlar">
           {veri.operasyonlar.map((o) => <Operasyon key={o.opNo} o={o} secili={o.opNo === secili.opNo} sec={() => { opSec(o.opNo); }} />)}
         </ul>
-        <Ayrinti key={secili.opNo} o={secili} malzemeNo={veri.malzeme.no} geri={() => { opSec(null); }} yazici={yazici} />
+        <Ayrinti key={`${String(veri.malzeme.no)}-${String(secili.opNo)}`} o={secili} malzemeNo={veri.malzeme.no} geri={() => { opSec(null); }} yazici={yazici} />
       </div>
     </>
   );

@@ -1560,7 +1560,7 @@
   .tc-pyq .tc-pyq-ust-sade > .tc-pyq-acilir.tc-pyq-planla { order: 2; }
   .tc-pyq .tc-pyq-ust-sade > .tc-pyq-ara { flex: 1 1 100%; order: 10; }
   .tc-pyq .tc-pyq-ust-sade > .tc-pyq-gonder { order: 3; }
-  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-personel-cip { order: 12; }
+  .tc-pyq .tc-pyq-ust-sade > :is(.tc-pyq-personel-cip, .tc-pyq-kisi-cakisma) { order: 12; }
   .tc-pyq-ust-sade .tc-pyq-planla > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Telefonda görünüm zaten tam ekrandır: Tam sayfa düğmesi yok. */
@@ -1573,6 +1573,11 @@
 .tc-pyq-personel-ac { min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: transparent; color: var(--run); font: inherit; font-weight: 700; cursor: pointer; }
 .tc-pyq-personel-ac::before { content: "· "; color: var(--muted); font-weight: 400; }
 .tc-pyq-personel-ac:disabled { color: var(--muted); cursor: default; }
+/* 5291: aynı kişi iki işte. Düğme personel çipinin yerinde ve renginde; satırda saat, işler ve neden alt alta. */
+.tc-pyq-kisi-cakisma > .tc-pyq-ok { border-color: color-mix(in oklab, var(--hold) 45%, var(--edge2)); background: color-mix(in oklab, var(--hold) 10%, var(--panel-solid)); white-space: nowrap; }
+.tc-pyq-kisi-cakisma > .tc-pyq-ok > .tc-simge:first-child { color: var(--hold); }
+.tc-pyq-kisi-cakisma .tc-pyq-suz-say { background: color-mix(in oklab, var(--hold) 24%, var(--panel-solid)); color: var(--ink); }
+.tc-pyq-cakisma-kisa { display: none; }
 /* 4662: 1024 altında geride ve hazırlık rozetlerinde yalnız sayı ve simge (ad ipucunda); süzgeç ve arama tek satıra sığar. */
 @media (max-width: 1023px) {
   .tc-pyq .tc-pyq-ust-sade > .tc-pyq-ok:is(.tc-pyq-geride-rozet, .tc-pyq-hazirlik-rozet) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1592,6 +1597,8 @@
 /* Dar masaüstünde de araçlar ve Canlıya al tek satıra sığar (4838): personel çipi kısa ad (tam metin ipucunda), Geri al yalnız simge ve sayı. */
 @media (max-width: 1439px) {
   .tc-pyq-personel-uzun { display: none; }
+  .tc-pyq-cakisma-uzun { display: none; }
+  .tc-pyq-cakisma-kisa { display: inline; }
   .tc-pyq-ust-sade .tc-pyq-ara { flex-basis: calc(var(--b-6) * 3); min-width: calc(var(--b-6) * 3); }
   .tc-pyq .tc-pyq-ust-sade > .tc-pyq-geri-dugme > span:not(.tc-pyq-rozet) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

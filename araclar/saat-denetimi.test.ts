@@ -97,6 +97,61 @@ test('saat sabit bir ana kurulmuşsa dosya geçer; gerçek saatle kurulmuşsa ku
   assert.deepEqual(satirlar('istemci/src/a.test.tsx', yalniz), [2]);
 });
 
+const SABIT = "vi.setSystemTime(Date.parse('2026-03-04T10:00:00+03:00'));";
+
+test('5302: sabitleme yalnız kendi testini kapsar; aynı dosyanın başka testi yakalanır', () => {
+  const icerik = [
+    "test('sabit saatli', () => {",
+    `  ${SABIT}`,
+    '  const an = new Date();',
+    '});',
+    "test('açıkta', () => {",
+    '  const an = new Date();',
+    '});',
+    "it.each([1, 2])('açıkta %i', (n) => {",
+    '  const an = new Date(Date.now() + n);',
+    '});',
+    'const dosyaDuzeyi = new Date();',
+  ].join('\n');
+  assert.deepEqual(satirlar('istemci/src/a.test.tsx', icerik), [6, 9, 11]);
+});
+
+test('5302: hazırlık bloğundaki sabitleme yalnız kendi grubunu, dosya düzeyindeki bütün dosyayı kapsar', () => {
+  const grup = (hazirlik: string, disarida: string) => [
+    disarida,
+    "describe('sabit saatli grup', () => {",
+    `  ${hazirlik}(() => { ${SABIT} });`,
+    "  test('a', () => { const an = new Date(); });",
+    '});',
+    "test('b', () => { const an = new Date(); });",
+  ].join('\n');
+  assert.deepEqual(satirlar('istemci/src/a.test.ts', grup('beforeEach', '')), [6]);
+  assert.deepEqual(satirlar('istemci/src/a.test.ts', grup('test.beforeEach', '')), [6]);
+  assert.deepEqual(satirlar('istemci/src/a.test.ts', grup('beforeEach', `beforeEach(() => { ${SABIT} });`)), []);
+  // Dosya düzeyindeki yardımcının hangi testte çağrıldığı izlenmez: bütün dosyayı kapsar.
+  assert.deepEqual(satirlar('istemci/src/a.test.ts', grup('beforeEach', `function kur() { ${SABIT} }`)), []);
+});
+
+test('5302: başka testteki gerçek saatle kurulum kapsam saymaz', () => {
+  const icerik = [
+    `test('a', () => { ${SABIT} });`,
+    "test('b', () => {",
+    '  vi.setSystemTime(Date.now());',
+    '  const an = new Date();',
+    '});',
+  ].join('\n');
+  assert.deepEqual(satirlar('istemci/src/a.test.ts', icerik), [4]);
+});
+
+test('5302: sabit saatli dosyada şablon metnindeki örnek kod sayılmaz, içine gömülen kod sayılır', () => {
+  const icerik = [
+    `test('a', () => { ${SABIT} });`,
+    'const ornek = `+const an = new Date();`;',
+    'const yil = `yıl ${new Date().getFullYear()} new Date()`;',
+  ].join('\n');
+  assert.deepEqual(satirlar('araclar/a.test.ts', icerik), [3]);
+});
+
 test('saat-serbest yorumu nedenle yazılırsa satır geçer; nedensiz yorum geçmez', () => {
   const icerik = [
     'const a = new Date(); // saat-serbest: yalnız tür denetimi',
@@ -134,6 +189,47 @@ test('teslimde yalnız yamanın test dosyasına eklediği satır sayılır, yeni
 test('ana daldaki dosya saati sabitliyorsa eklenen satır geçer', () => {
   const ihlaller = yamaSaatIhlalleri([YAMA], () => "beforeEach(() => vi.setSystemTime(Date.parse('2026-03-04T10:00:00Z')));");
   assert.deepEqual(ihlaller, []);
+});
+
+const ANA = ["test('a', () => {", `  ${SABIT}`, '});', "test('b', () => {", '  hazirla();', '});', ''].join('\n');
+const DOSYA = 'istemci/src/a.test.ts';
+const yama = (...parcalar: string[]) => [`diff --git a/${DOSYA} b/${DOSYA}`, `--- a/${DOSYA}`, `+++ b/${DOSYA}`, ...parcalar].join('\n');
+const yerler = (yamalar: string[], hal: string | null = ANA) => yamaSaatIhlalleri(yamalar, () => hal).map((i) => i.satir);
+
+test('5302: yamanın sabitlemesiz teste eklediği satır teslimde yakalanır, sabit saatli teste eklediği geçer', () => {
+  assert.deepEqual(yerler([yama('@@ -4,2 +4,3 @@', " test('b', () => {", '   hazirla();', '+  const an = new Date();')]), [6]);
+  assert.deepEqual(yerler([yama('@@ -1,2 +1,3 @@', " test('a', () => {", `   ${SABIT}`, '+  const an = new Date();')]), []);
+});
+
+test('5302: yama sabitlemeyi siler ya da ekleme parçası bağlamsızsa kapsam yamadan sonraki dosyadan okunur', () => {
+  assert.deepEqual(yerler([yama('@@ -1,2 +1,2 @@', " test('a', () => {", `-  ${SABIT}`, '+  const an = new Date();')]), [2]);
+  assert.deepEqual(yerler([yama('@@ -5,0 +6 @@', '+  const an = new Date();')]), [6]);
+  assert.deepEqual(yerler([yama('@@ -2,0 +3 @@', '+  const an = new Date();')]), []);
+  // Yeni dosya: ana dalda hali yok.
+  assert.deepEqual(yerler([yama('@@ -0,0 +1,4 @@', "+test('a', () => {", `+  ${SABIT}`, '+});', '+const an = new Date();')], null), [4]);
+});
+
+test('5302: teslim yaması `git format-patch` imzasıyla biter; yamanın son dosyasındaki açık satır da yakalanır', () => {
+  const govde = yama('@@ -4,3 +4,4 @@', " test('b', () => {", '   hazirla();', '+  const an = new Date();', ' });');
+  assert.deepEqual(yerler([`${govde}\n-- \n2.43.0\n\n`]), [6]);
+  // Silinen satırın kendisi "- " ile başlıyorsa imza sanılmaz.
+  const eskiHal = [...ANA.split('\n').slice(0, 5), '- madde', '});'].join('\n');
+  assert.deepEqual(yerler([`${yama('@@ -4,4 +4,4 @@', " test('b', () => {", '   hazirla();', '-- madde', '+  const an = new Date();', ' });')}\n-- \n2.43.0\n`], eskiHal), [6]);
+});
+
+test('5302: sonraki yama öncekinin bıraktığı dosyaya uygulanır', () => {
+  const ilk = yama('@@ -4,2 +4,3 @@', " test('b', () => {", `+  ${SABIT}`, '   hazirla();');
+  const ikinci = yama('@@ -5,2 +5,3 @@', `   ${SABIT}`, '   hazirla();', '+  const an = new Date();');
+  assert.deepEqual(yerler([ilk, ikinci]), []);
+  // Açık satır da birleşik dosyada aranır; ikinci yama ana daldaki hale oturmadığı için dosya düzeyine dönülmez.
+  const acik = yama('@@ -4,2 +4,3 @@', " test('b', () => {", '+  bekle();', '   hazirla();');
+  assert.deepEqual(yerler([acik, yama('@@ -5,2 +5,3 @@', '   bekle();', '   hazirla();', '+  const an = new Date();')]), [7]);
+});
+
+test('5302: yama ana daldaki hale oturmuyorsa dosya düzeyine dönülür', () => {
+  const oturmayan = yama('@@ -4,2 +4,3 @@', " test('başka', () => {", '   hazirla();', '+  const an = new Date();');
+  assert.deepEqual(yerler([oturmayan]), []);
+  assert.deepEqual(yerler([oturmayan], 'const x = 1;'), [6]);
 });
 
 test('borç: dosya başına sayıyı aşan dosya ve listede olmayan dosya ihlaldir; azalan dosya bildirilir', () => {

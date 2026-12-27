@@ -9,16 +9,22 @@ import { SUNUCU_TEST_DESENLERI } from './test-sunucu.ts';
 // CI parça planı (3310 a). `kapsam` işi hangi ağır işin koşacağını `ci-kapsam.sh` ile seçer; bu araç o işlerin dosyalarını
 // seçer ve parçalara böler. Çekme isteğinde yalnız değişen dosyaların ithal grafiğinde etkilediği testler (araclar/etki.ts) ve
 // etkilenen modüllerin ekran testleri koşar; ana dalda ve elle koşuda her dosya koşar. Bölme ölçülmüş süreyle yapılır: süreler
-// ana dal koşularından önbelleğe yazılır, ölçüsü olmayan dosya bilinenlerin ortancası sayılır.
+// ana dal koşularından önbelleğe yazılır, ölçüsü olmayan dosya klasöründeki ölçülmüş dosyaların ortalaması sayılır.
 
 export type Is = 'sunucu' | 'istemci' | 'ekran' | 'windows';
 export const ISLER: readonly Is[] = ['sunucu', 'istemci', 'ekran', 'windows'];
 
 // Parça sayısı üst sınırdır: seçilen dosya azsa parça sayısı dosya sayısına iner.
-// Sunucu 8 parçada CI'ın en uzun işiydi (parça 15-22 dk), Windows 6 parçada 12-18 dk (ölçü 16.12; 4534), 8 parçada 14-25 dk (ölçü 24.12).
-// Ekran 6 parçada 13-18,5 dk sürüyor, bir koşuda 20 dk sınırında kesildi (ölçü 25.12; 5145). Tek koşu ~42 iş
+// Sunucu 8 parçada CI'ın en uzun işiydi (parça 15-22 dk), Windows 6 parçada 12-18 dk (ölçü 16.12; 4534), 8 parçada 14-25 dk (ölçü 24.12),
+// 10 parçada 12-24 dk ve ilk parça 25 dk sınırında kesildi (ölçü 27.12; 5308). 12 parçada, uzun dosyalar önce başlasa da en yavaş makinede ikisi
+// de 25 dk'ya dayandı (ölçü 27.12; 5331).
+// Ekran 8 parçada 12-20 dk sürüyor, yavaş makineye düşen parça 20 dk sınırında kesildi (ölçü 26.12; 5278). Tek koşu ~55 iş
 // açar; hesabın eşzamanlı iş sınırı aşılırsa parçalar kuyrukta bekler, sayı bu sınırla birlikte düşünülür.
-export const PARCA: Readonly<Record<Is, number>> = { sunucu: 12, istemci: 3, ekran: 8, windows: 10 };
+export const PARCA: Readonly<Record<Is, number>> = { sunucu: 14, istemci: 3, ekran: 10, windows: 14 };
+
+// Bir parçanın yalnız kendisinde koşan ek adımlar (Windows'ta ilk parça: boş veritabanına göçler, işletme betikleri): 2,65 dk
+// (ölçü 27.12; 5308), aynı anda dört dosya koştuğu için dosya süresi olarak dört katı. Bölme bunu ilk parçanın yükünden düşer.
+export const ILK_PARCA_EK_YUKU_MS: Readonly<Partial<Record<Is, number>>> = { windows: 636_000 };
 
 // Windows'ta koşan sunucu testleri (çekirdek ve en riskli üç modül, 3018 a).
 export const WINDOWS_DESENLERI = ['sunucu/cekirdek/**/*.test.ts', 'sunucu/moduller/stok/**/*.test.ts',
@@ -154,22 +160,34 @@ export function secimHesapla(g: SecimGirdisi): Secim {
   return { sunucu, istemci, ekran, windows };
 }
 
-// Süreler: dosya -> ms. Ölçüsü olmayan dosya bilinenlerin ortancasıdır; hiç ölçü yoksa her dosya 1 sayılır (sayıyla bölme).
-export function bol(dosyalar: readonly string[], parcaSayisi: number, sureler: ReadonlyMap<string, number> = new Map()): string[][] {
+const ortalama = (d: readonly number[]): number | undefined => (d.length === 0 ? undefined : d.reduce((a, b) => a + b, 0) / d.length);
+
+// Süreler: dosya -> ms. Ölçüsü olmayan dosya klasöründeki ölçülmüş dosyaların ortalamasıdır, klasörde ölçü yoksa bilinenlerin
+// ortalaması; hiç ölçü yoksa her dosya 1 sayılır (sayıyla bölme). Boyut kullanılmaz: döngüyle test üreten 1-3 KB'lık dosyalar
+// 5-8 dk sürüyor (ölçü 27.12; 5308). Ölçü yoksa ek yük de sayılmaz; birimi başkadır.
+export function bol(dosyalar: readonly string[], parcaSayisi: number, sureler: ReadonlyMap<string, number> = new Map(), ilkParcaEkYuku = 0): string[][] {
   const n = Math.max(1, Math.min(parcaSayisi, dosyalar.length));
-  const bilinen = dosyalar.map((d) => sureler.get(d)).filter((s): s is number => s !== undefined).sort((a, b) => a - b);
-  const ortanca = bilinen.length === 0 ? 1 : bilinen[Math.floor(bilinen.length / 2)]!;
-  const agirlik = (d: string): number => sureler.get(d) ?? ortanca;
+  const klasorler = new Map<string, number[]>();
+  // Bütün ölçülerden: daraltılmış koşuda klasörün ölçülmüş dosyaları seçilmemiş olabilir.
+  for (const [d, s] of sureler) klasorler.set(posix.dirname(d), [...(klasorler.get(posix.dirname(d)) ?? []), s]);
+  const genel = ortalama([...klasorler.values()].flat());
+  const agirlik = (d: string): number => sureler.get(d) ?? ortalama(klasorler.get(posix.dirname(d)) ?? []) ?? genel ?? 1;
   // En uzun iş önce, o an en hafif parçaya (LPT). Eşitlikte ad sırası: her makinede aynı plan çıkar.
   const sirali = [...dosyalar].sort((a, b) => agirlik(b) - agirlik(a) || (a < b ? -1 : a > b ? 1 : 0));
-  const parcalar = Array.from({ length: n }, () => ({ toplam: 0, dosyalar: [] as string[] }));
+  const parcalar = Array.from({ length: n }, (_, i) => ({ toplam: i === 0 && genel !== undefined ? ilkParcaEkYuku : 0, dosyalar: [] as string[] }));
+  // Ek yük az dosyalı koşuda ilk parçayı boş bırakırdı, boş parça kırmızıdır: en hafif dosya baştan onundur.
+  const ilk = parcalar[0]!;
+  const enHafif = ilk.toplam > 0 ? sirali.pop() : undefined;
+  if (enHafif !== undefined) { ilk.dosyalar.push(enHafif); ilk.toplam += agirlik(enHafif); }
   for (const d of sirali) {
     let hafif = parcalar[0]!;
     for (const p of parcalar) if (p.toplam < hafif.toplam) hafif = p;
     hafif.dosyalar.push(d);
     hafif.toplam += agirlik(d);
   }
-  return parcalar.map((p) => sirala(p.dosyalar));
+  // Parça listesi ağırdan hafife yazılır: koşucu bu sırayla başlatır, uzun dosya sona kalmaz (araclar/test-sirali.ts).
+  const yer = new Map(sirali.map((d, i) => [d, i]));
+  return parcalar.map((p) => [...p.dosyalar].sort((a, b) => (yer.get(a) ?? sirali.length) - (yer.get(b) ?? sirali.length)));
 }
 
 // Playwright json raporu: dosya başına bütün genişliklerdeki test sürelerinin toplamı.
@@ -205,7 +223,7 @@ export interface Plan { is: Is; parcalar: string[][] }
 
 export function planKur(secim: Secim, acik: Readonly<Record<Is, boolean>>, sureler: Sureler): Plan[] {
   return ISLER.filter((is) => acik[is] && secim[is].length > 0)
-    .map((is) => ({ is, parcalar: bol(secim[is], PARCA[is], new Map(Object.entries(sureler[is] ?? {}))) }));
+    .map((is) => ({ is, parcalar: bol(secim[is], PARCA[is], new Map(Object.entries(sureler[is] ?? {})), ILK_PARCA_EK_YUKU_MS[is]) }));
 }
 
 const jsonOku = <T>(yol: string, bos: T): T => (existsSync(yol) ? JSON.parse(readFileSync(yol, 'utf8')) as T : bos);

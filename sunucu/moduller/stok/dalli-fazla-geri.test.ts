@@ -30,9 +30,12 @@ const PAKETLER: Record<string, readonly Durum[]> = {
   'ara adımda, tek parti': [[12, 0, 3, HEPSI.slice(0, 5)]],
   'ara adımda, iki parti': [[12, 0, 3, HEPSI.slice(5)]],
   'ara adımda, parça sayısı değişen dal': [[12, 0, 1, HEPSI.slice(0, 3)]],
-  'dalların birleştiği son adımda, tek parti': [[30, 0, 3, HEPSI.slice(0, 5)]],
-  'dalların birleştiği son adımda, iki parti': [[30, 0, 3, HEPSI.slice(5)]],
-  'malzemesi elle verilmişken ara adımda': [[12, 6, 3, HEPSI.slice(0, 5)]],
+  'dalların birleştiği son adımda, tek parti': [[30, 0, 3, HEPSI.slice(0, 3)]],
+  'dalların birleştiği son adımda, tek parti, öteki sıralar': [[30, 0, 3, HEPSI.slice(3, 5)]],
+  'dalların birleştiği son adımda, iki parti': [[30, 0, 3, HEPSI.slice(5, 7)]],
+  'dalların birleştiği son adımda, iki parti, öteki sıralar': [[30, 0, 3, HEPSI.slice(7)]],
+  'malzemesi elle verilmişken ara adımda': [[12, 6, 3, HEPSI.slice(0, 3)]],
+  'malzemesi elle verilmişken ara adımda, birden çok geri alma': [[12, 6, 3, HEPSI.slice(3, 5)]],
   'malzemesi elle verilmişken son adımda': [[30, 6, 3, [FAZLA, YERINE, ARAYA]], [30, 18, 3, [FAZLA]]],
 };
 for (const [n, [paket, durumlar]] of Object.entries(PAKETLER).entries()) describe(`5152 dallı işte geri alınan fazla sayım, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {

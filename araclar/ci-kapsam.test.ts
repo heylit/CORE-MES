@@ -155,10 +155,13 @@ test('kontrol.yml: ağır işlerin parçaları plandan; Windows birleşimi plana
   assert.match(blok, /mapfile -t benim < <\(tr -d '\\r' < "ci-plan\/windows-\$PARCA\.txt" \| grep -v '\^\$'\)/, 'parça yalnız plandaki dosyalarını koşar');
   assert.match(blok, /\[ "\$\{#benim\[@\]\}" -gt 0 \] \|\| \{ echo "Parça \$PARCA boş"; exit 1; \}/, 'boş parça kırmızı');
   assert.match(blok, /printf '%s\\n' "\$\{benim\[@\]\}" > "windows-parca-\$PARCA\.txt"/, 'koşan liste dosyaya yazılır');
-  assert.match(blok, /--test-reporter=tap --test-reporter-destination=stdout[^\n]*\n[^\n]*\n {12}"\$\{benim\[@\]\}" 2>&1 \| tee sunucu-test-cikti\.txt/);
+  assert.match(blok, /\n {10}TMIV2_TEST_DOSYALARI="windows-parca-\$PARCA\.txt" node [^\n]*\\\n {12}araclar\/test-sirali\.ts tap sure-rapor\.txt 2>&1 \| tee sunucu-test-cikti\.txt\n {10}test "\$\{PIPESTATUS\[0\]\}" -eq 0\n/, 'yüklenen liste koşan listedir');
   assert.match(blok, /name: windows-parca-\$\{\{ matrix\.parca \}\}\n {10}path: windows-parca-\$\{\{ matrix\.parca \}\}\.txt\n {10}if-no-files-found: error\n/);
   assert.ok(!/- name: Parçanın koştuğu dosya listesi\n {8}if:/.test(blok), 'liste yalnız yeşil parçada yüklenir (varsayılan koşul)');
   assert.match(blok, /grep -qx '# skipped 0'[^\n]*grep -qx '# todo 0'/, 'atlanan test kırmızı');
+  for (const ad of ['sunucu-test', 'windows']) {
+    assert.match(isBlogu(is, ad), /- name: Dosya süreleri\n {8}if: always\(\) && github\.ref == 'refs\/heads\/main'\n/, `${ad}: kesilen parçanın ölçüsü de yüklenir (5308)`);
+  }
   const butun = isBlogu(is, 'windows-butunluk');
   assert.match(butun, /\[ -s "parcalar\/windows-parca-\$p\.txt" \] \|\| \{/, 'her parçanın listesi aranır');
   assert.match(butun, /tekrar=\$\(uniq -d kosan\.txt\)/, 'iki parçada koşan dosya kırmızı');

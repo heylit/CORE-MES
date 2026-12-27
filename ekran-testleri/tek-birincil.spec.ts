@@ -37,6 +37,9 @@ const HARIC: Readonly<Record<string, string>> = {
   '/stok/mal-kabul': '.tc-stok-eylem',
   '/stok/sepet': '.tc-stok-eylem',
   '/stok/depo-sevk': '.tc-stok-eylem',
+  // Sevkiyat işleri (5104): her işin satırında sıradaki adımın bir birincili (Sevke gönder, Araca ver, Kabul et).
+  '/sevkiyat': 'td .tc-si-eylem',
+  '/sevkiyat/tum-isler': 'td .tc-si-eylem',
   // Basılacaklar (4871): bekleyen her etiketin satırında bir birincil (Bas); yandaki etiketin Bas düğmesi sayılır.
   '/etiket-merkezi': '.tc-etk-kayit-son',
 };

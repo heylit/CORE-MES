@@ -305,6 +305,9 @@ export const aracGoreviCevabi = z.object({ gorev: aracGoreviSemasi });
 export const GOREV_EN_COK = 200;
 export const GOREV_KAPANAN_GUN = 14;
 export const aracGorevleriCevabi = z.object({ gorevler: z.array(aracGoreviSemasi) });
+// Aracın görev tarihleri içinde sevkiyatta onaylı seferi olan günleri; yalnız uyarıdır, onayı durdurmaz.
+export const gorevSevkiyatSorgusu = z.object({ aracId: idParametresi.shape.id });
+export const gorevSevkiyatCevabi = z.object({ gunler: z.array(tarihSemasi) });
 
 // Araç masrafı (172 a, 3. dilim): tutar TL ve KDV dahil; KDV tutarı boş olabilir (2712 a). Kayıt değişmez, gerekçeyle iptal edilir. Tutarı idari-isler.oku okur.
 export const MASRAF_TURLERI = ['yakit', 'bakim', 'onarim', 'lastik', 'muayene', 'sigorta', 'ceza', 'otoyol', 'kira', 'diger'] as const;
@@ -596,3 +599,4 @@ export type AracTalebiAcVerisi = z.output<typeof aracTalebiAcGovdesi>;
 export type AracGorevi = z.output<typeof aracGoreviSemasi>;
 export type AracGoreviCevabi = z.output<typeof aracGoreviCevabi>;
 export type AracGorevleriCevabi = z.output<typeof aracGorevleriCevabi>;
+export type GorevSevkiyatCevabi = z.output<typeof gorevSevkiyatCevabi>;

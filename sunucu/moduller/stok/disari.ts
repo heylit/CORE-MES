@@ -385,6 +385,8 @@ export const numuneKarariYansit = (db: Db, g: servis.NumuneKarariYansimasi): Pro
 // Çağıranın transaction'ında yürür; yetkiyi ve Kalite Merkezi lot kaydını çağıran yazar.
 export type { IstasyonLotKarari } from './servis.ts';
 export const istasyonLotKarari = (db: Db, g: servis.IstasyonLotKarari): Promise<string> => akistan(db, 'kalite', () => servis.istasyonLotKarari(db, g));
+// Lotun parçası stokta izleniyor mu; redde geçmeyen parçanın söylenmesi için (5293). Yalnız okur.
+export const lotStoktaIzleniyorMu = (db: Db, g: Parameters<typeof servis.lotStoktaIzleniyorMu>[1]): Promise<boolean> => servis.lotStoktaIzleniyorMu(db, g);
 export const yenidenSunulanLotuKabulEt = (db: Db, g: servis.YenidenKabul): Promise<{ serbest: string; uyari: string | null }> =>
   akistan(db, 'kalite', () => servis.yenidenSunulanLotuKabulEt(db, g));
 export const istasyondanTeslimEdilen = (db: Db, g: { uretimEmriId: number; istasyonId: number }): Promise<string | null> => servis.istasyondanTeslimEdilen(db, g);

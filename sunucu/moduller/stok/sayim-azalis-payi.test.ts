@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { ayrilanParcaOrtami } from './ayrilan-parca-ortak.test.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { geriCevirmePaylari } from './servis/geri-cevirme-payi.ts';
@@ -12,8 +13,9 @@ import { kaliteDegistir, partiKaliteDurumuYap } from './servis/hareket.ts';
 // 4989: aynı lotta birden çok işin parçası durur, kalite durumları ayrıdır. Sayı düşünce işin kendi parçası geri döner, başka işinki değil.
 // Rota: OP 10 torna, OP 20 freze, OP 30. Veriler uydurmadır (ORN-).
 type Satirlar = Partial<Record<KaliteDurumu, number>>;
-describe('stok: sayı düşünce işin kendi parçası döner (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, basla, bitir, denge, dus, ekle, emirAc, gonder, kisi, kisiler, kolAyir, makineEkle, o, op10, redde, say, sayimi, statu, tx, urunGonder, yeniFreze } = ayrilanParcaOrtami('stok_azalispayi');
+for (const bolum of [0, 1]) describe(`stok: sayı düşünce işin kendi parçası döner, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { yer, alindi, basla, bitir, denge, dus, ekle, emirAc, gonder, kisi, kisiler, kolAyir, makineEkle, o, op10, redde, say, sayimi, statu, tx, urunGonder, yeniFreze } = ayrilanParcaOrtami(`stok_azalispayi_${bolum}`);
 
   const satirlar = async (op: 10 | 20, partiId?: number | null): Promise<Satirlar> => Object.fromEntries((await o().vt.sorgu<{ k: KaliteDurumu; m: number }>(
     `SELECT kalite_durumu AS k, sum(miktar)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND ($4 OR parti_id IS NOT DISTINCT FROM $5::int)

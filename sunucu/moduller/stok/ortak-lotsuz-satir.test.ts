@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import type { Emir, Teslim } from './karar-eksisi-ortak.test.ts';
 import { ortakLotsuzOrtami } from './ortak-lotsuz-satir-ortak.test.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import * as sorgular from './sorgular.ts';
 
-describe('stok: ortak lotsuz satırda iki emrin parçası (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, ayir, basla, bitir, denge, emirAc, gonder, istasyon, istek, kisiler, kolAyir, o, olur, op10, op30, say, statu, surumu, tx, urunuGonder, yeniFreze, ayriMakine, eksili, lotsuzParcali, ortak, net, satir, emirsiz, durumYaz, ACIK, KAPALI, YERINDE, LOTLU, hareketSayisi, kollu, ustSayar, iptal, freze } = ortakLotsuzOrtami('stokortaklotsuz');
+for (const bolum of [0, 1]) describe(`stok: ortak lotsuz satırda iki emrin parçası, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { yer, alindi, ayir, basla, bitir, denge, emirAc, gonder, istasyon, istek, kisiler, kolAyir, o, olur, op10, op30, say, statu, surumu, tx, urunuGonder, yeniFreze, ayriMakine, eksili, lotsuzParcali, ortak, net, satir, emirsiz, durumYaz, ACIK, KAPALI, YERINDE, LOTLU, hareketSayisi, kollu, ustSayar, iptal, freze } = ortakLotsuzOrtami(`stokortaklotsuz_${bolum}`);
 
   test('K5, K6, K7, K8: A nın lotu gelince A kapanır, C nin parçası yerinde kalır; C nin hammaddesi hangi sırayla gelirse gelsin kendi parçasını bulur', async () => {
     for (const [a, c] of [[2, 3], [2, 2], [3, 1]] as const) for (const once of ['a', 'c'] as const) {

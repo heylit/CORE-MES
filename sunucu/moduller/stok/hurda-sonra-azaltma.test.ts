@@ -7,9 +7,13 @@ describe('5153 hurda sayılmış parçadan düştükten sonra sağlam azaltılı
     { rota: 'düz', op: 20, elle: 0, gruplar: HEPSI },
   ]);
 });
-describe('5153 hurda sayılmış parçadan düştükten sonra sağlam azaltılır, düz rota, ilk ve son adım (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  hurdaAzaltmaOrtami('stok_hurda_azaltma_uc').dene([
+describe('5153 hurda sayılmış parçadan düştükten sonra sağlam azaltılır, düz rota, ilk adım (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+  hurdaAzaltmaOrtami('stok_hurda_azaltma_ilk').dene([
     { rota: 'düz', op: 10, elle: 0, gruplar: HEPSI.slice(0, 2) },
+  ]);
+});
+describe('5153 hurda sayılmış parçadan düştükten sonra sağlam azaltılır, düz rota, son adım (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+  hurdaAzaltmaOrtami('stok_hurda_azaltma_son').dene([
     { rota: 'düz', op: 30, elle: 0, gruplar: HEPSI.slice(0, 2) },
   ]);
 });

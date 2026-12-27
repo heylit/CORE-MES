@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { HazirDosyalarCevabi, HazirKayitlarCevabi, KlasorlerCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OrtakDosyalar } from './OrtakDosyalar.tsx';
+import { rotalar } from './rotalar.tsx';
 
 // Hazır listeler (kart 3390). ORN- adlar uydurmadır.
 const ikiliOku = vi.fn(async () => new Uint8Array([37, 80, 68, 70]).buffer);
@@ -98,5 +99,37 @@ describe('hazır listeler (kart 3390)', () => {
     await waitFor(() => expect(yollar).toContain('/oturum'));
     await new Promise((r) => { setTimeout(r, 50); });
     expect(screen.queryByRole('navigation', { name: 'Hazır listeler' })).toBeNull();
+  });
+});
+
+// 5237: menüden başka hazır listeye geçince arama o listenin adresinde durur (rotalar aynı ekranı yeniden kullanır).
+describe('hazır listeler araması (5237)', () => {
+  function Yer() {
+    const { pathname, search } = useLocation();
+    const git = useNavigate();
+    return <><output data-testid="yer">{pathname + search}</output><button type="button" onClick={() => { void git(-1); }}>Geri git</button></>;
+  }
+
+  it('her listenin araması kendi adresindedir; Geri önceki listenin aramasını getirir', async () => {
+    sunucuKur(['sayfa.ortak-dosyalar', 'sayfa.uretim-emirleri', 'plan.oku']);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BildirimSaglayici><MemoryRouter initialEntries={['/ortak-dosyalar/hazir/uretim-emri']}>
+          <Yer /><Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
+        </MemoryRouter></BildirimSaglayici>
+      </QueryClientProvider>,
+    );
+    const yer = () => screen.getByTestId('yer').textContent;
+    const menu = await screen.findByRole('navigation', { name: 'Hazır listeler' });
+    fireEvent.change(await screen.findByLabelText('Emir no ya da malzeme'), { target: { value: 'ORN-A' } });
+    await waitFor(() => expect(yer()).toBe('/ortak-dosyalar/hazir/uretim-emri?liste-ara=ORN-A'));
+    fireEvent.click(await within(menu).findByRole('link', { name: /Plan/ }));
+    const plan = await screen.findByLabelText('Planlı emir no ya da malzeme');
+    expect((plan as HTMLInputElement).value).toBe('');
+    fireEvent.change(plan, { target: { value: 'ORN-C' } });
+    await waitFor(() => expect(yer()).toBe('/ortak-dosyalar/hazir/plan?liste-ara=ORN-C'));
+    fireEvent.click(screen.getByRole('button', { name: 'Geri git' }));
+    expect(((await screen.findByLabelText('Emir no ya da malzeme')) as HTMLInputElement).value).toBe('ORN-A');
+    expect(yer()).toBe('/ortak-dosyalar/hazir/uretim-emri?liste-ara=ORN-A');
   });
 });

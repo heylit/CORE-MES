@@ -196,7 +196,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   useEffect(() => { if (sepeteAlinan || zatenSepette) sonucSonu.current?.scrollIntoView?.({ block: 'nearest' }); }, [sepeteAlinan, zatenSepette, sepetSatirlari.length]);
   // Aynı kod 2 sn içinde ikinci kez gelirse yok sayılır (kameradaki kural el okuyucuya da; ARASTIRMA K-E); sunucuda sepet tavanı ayrıca korur.
   const sonKod = useRef<{ kod: string; an: number } | null>(null);
-  const [sira, setSira] = useState<readonly string[]>([]);
+  const sira = useRef<readonly string[]>([]);
+  const [bekleyen, setBekleyen] = useState<readonly string[]>([]);
+  const sirayiYaz = (s: readonly string[]) => { sira.current = s; setBekleyen(s); };
   const okut = (kod: string) => {
     const an = Date.now();
     // Komut kartı (artır, kaydet) bilerek art arda okutulur.
@@ -204,7 +206,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       if (sonKod.current && sonKod.current.kod === kod && an - sonKod.current.an < 2000) return;
       sonKod.current = { kod, an };
     }
-    setSira((s) => [...s, kod]);
+    sirayiYaz([...sira.current, kod]);
   };
   const isle = (kod: string) => {
     // Onay kutusu açıkken okuyucu kapalıdır; kutu açılmadan okutulup sırada kalan da ona karışmaz.
@@ -217,19 +219,21 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   // Her okutma öncekinin sonucuna göre okunur (lotun ardından okutulan yer bırakma hedefidir, KAYDET açılan bırakmanındır): önceki
   // çözülüp sepet yenilenmeden sıradaki işlenmez. Birlikte gönderilseydi ikincisi sepeti boş sanır ya da ilkinin sonucunu silerdi.
   // Okuyucuya `bekliyor` verilmez: Bul düğmesi kapalıyken tarayıcı Enter ile gelen okutmayı göndermez.
+  // Sıra ref'tedir: `isPending` anında çizilir, bekleyen durum yazımı sonra gelir; sıra durumda tutulsa aynı kod yeniden işlenir ve
+  // arkasındaki okutma düşerdi.
   const mesgul = coz.isPending || sepeteAt.komut.isPending;
   const sonIsle = useRef(isle);
   useEffect(() => { sonIsle.current = isle; });
   useEffect(() => {
-    const ilk = sira[0];
+    const ilk = sira.current[0];
     if (mesgul || ilk === undefined) return;
-    setSira((s) => s.slice(1));
+    sirayiYaz(sira.current.slice(1));
     sonIsle.current(ilk);
-  }, [mesgul, sira]);
+  }, [mesgul, bekleyen]);
   const { bildir } = useBildirim();
   const kapanista = useRef(() => undefined as void);
   useEffect(() => {
-    kapanista.current = () => { if (sira.length > 0) bildir('uyari', `${String(sira.length)} okutma işlenmedi, yeniden okut: ${sira.join(', ')}`); };
+    kapanista.current = () => { if (sira.current.length > 0) bildir('uyari', `${String(sira.current.length)} okutma işlenmedi, yeniden okut: ${sira.current.join(', ')}`); };
   });
   useEffect(() => () => { kapanista.current(); }, []);
   const sepetDolu = sepetSatirlari.length > 0 || sepeteAlinan !== null;
@@ -323,7 +327,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     : durum.adim === 'kaynak-sec' ? 'Ne: malzeme, lot ya da alacağın yerin etiketi.' : 'Nereye: istasyon, raf, harita kutusu ya da alacak kişinin kodu.';
   return (
     <>
-      <div className="tc-stok-okut-isik-yeri"><OkutmaIsigi son={gecmis.son[0]} sirada={sira.length} okunuyor={coz.isPending} /></div>
+      <div className="tc-stok-okut-isik-yeri"><OkutmaIsigi son={gecmis.son[0]} sirada={bekleyen.length} okunuyor={coz.isPending} /></div>
       <div className="tc-stok-okut-ust">
         {sonuc && <p className="tc-stok-bilgi" role="status">{sonuc}</p>}
         {sepetli && sonCevap && sonCevap.tur !== 'raf' && <BaskaSepetler c={sonCevap} />}

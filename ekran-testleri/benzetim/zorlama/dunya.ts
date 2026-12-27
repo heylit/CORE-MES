@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { Istemci } from './istemci.ts';
 import type { Hesap } from '../../hesaplar.ts';
 import { gkkBekleyenleri } from '../ortak-adimlar.ts';
@@ -142,7 +143,7 @@ async function isleriYerlestir(c: Cagir, makine: (is: unknown) => number | undef
 }
 
 async function planiKur(c: Cagir, emirler: readonly number[], makineler: number[][]): Promise<void> {
-  await c(PLANLAMA, 'POST', '/api/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_KAYDI, bicim: 'json', beklenenSurum: null, deger: bosPlanlamaCalismasi(new Date().toISOString().slice(0, 10)) });
+  await c(PLANLAMA, 'POST', '/api/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_KAYDI, bicim: 'json', beklenenSurum: null, deger: bosPlanlamaCalismasi(tesisGunu(Date.now())) });
   await isleriYerlestir(c, (y) => {
     const sira = emirler.indexOf(sayi(y, 'uretimEmriId'));
     if (sira < 0) return undefined;
@@ -191,7 +192,7 @@ async function paketleriYayinla(c: Cagir, emirler: readonly number[]): Promise<v
 
 export async function dunyaKur(i: Istemci): Promise<{ emirler: number[] }> {
   const c = cagirici(i);
-  const bugun = new Date().toISOString().slice(0, 10);
+  const bugun = tesisGunu(Date.now());
   for (const n of [1, 2]) await c(PLANLAMA, 'POST', '/api/musteri-tedarikci/firmalar/ekle', { ad: `BNZ zorlama fasoncusu ${String(n)}`, tur: 'tedarikci', fason: true });
   const mamulNo = await kartAc(c, 'mamul');
   const hammaddeNo = await kartAc(c, 'hammadde');

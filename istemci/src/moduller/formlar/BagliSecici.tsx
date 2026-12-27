@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { BAGLI_KAYNAKLAR } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { Dugme, Simge } from '../../ortak/arayuz/index.ts';
+import { useEtkinSecenek } from '../../ortak/arayuz/etkin-secenek.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { KAYNAK_ADI, bagliAdresi, bagliSecenekleri } from './gorunum.ts';
 
@@ -25,7 +26,6 @@ export function BagliSecici({ kaynak, kayitId, oge, deger, sec, kapali, etiket, 
   const [aramada, aramadaYaz] = useState(false);
   const [metin, metinYaz] = useState('');
   const [aranan, arananYaz] = useState('');
-  const [etkin, etkinYaz] = useState(0);
   const kimlik = useId();
   useEffect(() => {
     const zaman = window.setTimeout(() => arananYaz(metin.trim()), BEKLEME_MS);
@@ -40,9 +40,11 @@ export function BagliSecici({ kaynak, kayitId, oge, deger, sec, kapali, etiket, 
     retry: false,
   });
   const secenekler = aramada && aranan.length >= 2 ? (arama.data ?? []) : [];
+  // Cevap gelene kadar önceki aramanın satırları durur; Enter onlardan birini yazmasın.
+  const etkin = useEtkinSecenek(secenekler.map((s) => String(s.id)), metin.trim() === aranan && !arama.isPlaceholderData);
 
   if (kapali || !aramada) {
-    const ac = () => { aramadaYaz(true); metinYaz(''); arananYaz(''); etkinYaz(0); };
+    const ac = () => { aramadaYaz(true); metinYaz(''); arananYaz(''); etkin.sifirla(); };
     const metinYazisi = deger?.ad ?? (kapali ? '—' : `${KAYNAK_ADI[kaynak]} seçilmedi`);
     // Sıkışık hücrede seçili kutunun kendisi "değiştir" düğmesidir; yanında yalnız kaldır simgesi kalır.
     if (sikisik && !kapali) {
@@ -80,12 +82,12 @@ export function BagliSecici({ kaynak, kayitId, oge, deger, sec, kapali, etiket, 
       <span className="tc-frm-satir tc-frm-bagli-ara">
         <input
           className="tc-alan-kutu" type="search" role="combobox" aria-label={`${etiket} ara`} aria-controls={kimlik} aria-expanded={secenekler.length > 0}
-          aria-activedescendant={secenekler[etkin] ? `${kimlik}-${String(etkin)}` : undefined} placeholder="Kod ya da ad yazın" value={metin} autoFocus
-          onChange={(o) => { metinYaz(o.target.value); etkinYaz(0); }}
+          aria-activedescendant={etkin.sira >= 0 ? `${kimlik}-${String(etkin.sira)}` : undefined} placeholder="Kod ya da ad yazın" value={metin} autoFocus
+          onChange={(o) => { metinYaz(o.target.value); etkin.sifirla(); }}
           onKeyDown={(o) => {
-            if (o.key === 'ArrowDown') { o.preventDefault(); etkinYaz((e) => Math.min(e + 1, secenekler.length - 1)); }
-            if (o.key === 'ArrowUp') { o.preventDefault(); etkinYaz((e) => Math.max(e - 1, 0)); }
-            if (o.key === 'Enter') { o.preventDefault(); const s = secenekler[etkin]; if (s) secVeKapat(s); }
+            if (o.key === 'ArrowDown') { o.preventDefault(); etkin.gez(1); }
+            if (o.key === 'ArrowUp') { o.preventDefault(); etkin.gez(-1); }
+            if (o.key === 'Enter') { o.preventDefault(); const s = secenekler[etkin.sira]; if (s) secVeKapat(s); }
             if (o.key === 'Escape') { o.stopPropagation(); kapat(); }
           }}
         />
@@ -94,8 +96,8 @@ export function BagliSecici({ kaynak, kayitId, oge, deger, sec, kapali, etiket, 
       <ul id={kimlik} role="listbox" aria-label={etiket} aria-busy={arama.isFetching} className="tc-frm-bagli-liste">
         {secenekler.map((s, sira) => (
           <li
-            key={s.id} id={`${kimlik}-${String(sira)}`} role="option" aria-selected={s.id === deger?.id} data-etkin={sira === etkin}
-            className="tc-frm-bagli-secenek" onMouseDown={(o) => o.preventDefault()} onClick={() => secVeKapat(s)} onMouseEnter={() => etkinYaz(sira)}
+            key={s.id} id={`${kimlik}-${String(sira)}`} role="option" aria-selected={s.id === deger?.id} data-etkin={sira === etkin.sira}
+            className="tc-frm-bagli-secenek" onMouseDown={(o) => o.preventDefault()} onClick={() => secVeKapat(s)} onMouseMove={() => etkin.isaretle(String(s.id))}
           >
             <span className="tc-frm-bagli-kod">{s.ad}</span>
             {s.aciklama !== null && <small className="tc-frm-soluk">{s.aciklama}</small>}

@@ -55,7 +55,7 @@ export {
   istasyonKonumlari, istasyonKonumu, konumaSonGirisler, istasyonKonumuAc, teslimUclari, turdekiAktifKonumlar, istekStoklari, depodakiKararBekleyen, type TeslimHam, teslimAc, teslimBul, teslimKaynaktan, teslimNoyla, sonrakiTeslim, emrinTeslimZinciri,
   adiGecenKonumlar, teslimDepoKonumlari, haritaKabulKonumu, ilkKabulKonumu, ilkKarantinaKonumu, suresiDolanTeslimler, kaynagindaKalanTeslimler, teslimAraAlanlari, konumdakiPartiler,
   konumdakiPartiMiktarlari, teslimVarMi, type IstasyondanCikanTeslim, type IstasyonEmirTeslimi, istasyonlaraYoldaki, type YoldakiGirdi, yoldakiGirdiler, istasyonlardanEmirTeslimleri, yoldakiGelenler, okutarakAlinanlar, itirazYaz, iadeBagla, gonderdiklerim, type SonIslemHam, sonIslemlerim, teslimKapat, teslimeNotYaz, yoldaAyrilan,
-  konumdakiYoldaAyrilanlar, konumlardakiYoldaAyrilanlar, baskaSepetlerdekiler, rafKoduyla, hareketinTeslimi, elleCikisKapanislari, satirdanSayanlar, teslimGeriAlindi, yoldakiTeslimSayisi, type YerlesimHam, yerlesim,
+  konumdakiYoldaAyrilanlar, konumlardakiYoldaAyrilanlar, baskaSepetlerdekiler, rafKoduyla, hareketinTeslimi, type DonenHam, teslimdenDonen, satirdanDonen, cikisYerineGonderilen, elleCikisKapanislari, satirdanSayanlar, teslimGeriAlindi, yoldakiTeslimSayisi, type YerlesimHam, yerlesim,
   depoBul, depoAdiYaz, yerlesimGuncelle, yerlesimVarMi, rafYeriYaz, type YerlesimRafHam, yerlesimRaflari, gozleriYenidenNumarala, kodDenetiminiErtele,
   kodDenetiminiAc, konumAra, rafAra, partiAra, type PartiKaydi, partiKayitAra, type KonumKaydi, konumKayitAra, sayimBekleyenGozler, siparisIrsaliyeleri, type EtiketTeslimiHam, etiketTeslimleri, konumdanEmirTeslimleri, konumdanEmirTeslimListesi,
 } from './sorgular/teslim/sorgular.ts';
@@ -77,7 +77,7 @@ export { birlikteKullanilamayan, emirlerinKullanilamayani, kullanilamayanYerler 
 export {
   emirlerinSarfLotlari, emirlerinPartileri, parcaninPartileri, partileriKullananEmirler, partilerinEmirleri, partininEmirleri, partininKartLotlari, sonUretilenPartiler, uretilenPartiler,
 } from './sorgular/parti-izi/sorgular.ts';
-export { koklerinLotReddi, kollarinAldigi, konumdakiEmirSerbesti, LOT_REDDI, LOT_REDDI_KALKTI, lotReddiKalanlari, lotReddiNetleri } from './sorgular/lot-reddi/sorgular.ts';
+export { emirlerinHareketiVarMi, koklerinLotReddi, kollarinAldigi, konumdakiEmirSerbesti, LOT_REDDI, LOT_REDDI_KALKTI, lotReddiKalanlari, lotReddiNetleri } from './sorgular/lot-reddi/sorgular.ts';
 // 4638: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { type EmirSatirNeti, type PartiEmirNeti, type LotsuzNet, eksiliLotsuzNetler, onayliFazlaGiden, lotsuzYoldakiler, yerlerinOtekiSatirlari, emirlerinHamTuketimi, emirlerinSatirNetleri, emirlerinYerdekiNetleri, istasyonHamNetleri, istasyonHamOlaylari, emrinGelecekHammaddesi, istasyonHamSatirlari, emrinDepodakiPaylari, partininEmirNetleri, rezerveFisNoVarMi, type SartliHareketHam, sartliHareketler, yerdekiEmirNetleri } from './sorgular/uretim/sorgular.ts';
 export {

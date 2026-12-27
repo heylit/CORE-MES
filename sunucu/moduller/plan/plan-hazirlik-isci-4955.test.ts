@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import type { Worker } from 'node:worker_threads';
 import { cozumGirdisi, cozumHazirligi, type CozumHazirligi } from './plan-girdisi.ts';
 import { hazirlaVeCoz, motorYukle } from './plan-motoru.ts';
 
@@ -94,6 +95,26 @@ ${h.kod}
     await assert.rejects(hazirlaVeCoz({ hazirlik: bozuk, kip: 'yeni' }), /Plan motorunun girdisi geçersiz, plan kurulmadı/);
     await assert.rejects(hazirlaVeCoz({ hazirlik: { ...h, kaynakDilimi: {} as NonNullable<CozumHazirligi['kaynakDilimi']> }, kip: 'yeni' }), TypeError);
     assert.ok((await hazirlaVeCoz({ hazirlik: h, kip: 'yeni' })).plan);
+  });
+
+  test('sunucu meşgulken iş parçacığının hatası iletisini geçse de girdinin geçersiz olduğu söylenir (5296)', async () => {
+    const h = cozumHazirligi(istek(ISLER));
+    // `error` ayrı kapıdan gelir ve iletileri geçebilir. Yarış şansa bırakılmaz: hata hemen işlenir, iletiler iş parçacığı kapanana kadar bekler.
+    // Dinleyiciler ileti gelince alınır: Node kapanışta ileti dinleyicilerini siler.
+    const hataGecer = (isci: Worker): void => {
+      const yay = isci.emit.bind(isci) as (ad: string, ...x: unknown[]) => boolean;
+      const bekleyen: (() => void)[] = [];
+      isci.emit = ((ad: string, ...x: unknown[]) => {
+        if (ad === 'message') { const dinleyen = isci.listeners(ad); bekleyen.push(() => { for (const f of dinleyen) f(...x); }); return true; }
+        if (ad === 'exit') for (const f of bekleyen) f();
+        return yay(ad, ...x);
+      }) as typeof isci.emit;
+    };
+    process.once('worker', hataGecer);
+    try {
+      const bozuk = { ...h, kod: "({ sunucuCozumGirdisi: () => ({ st: { D: null }, taban: { ops: {} }, sira: ['x'] }) })" };
+      await assert.rejects(hazirlaVeCoz({ hazirlik: bozuk, kip: 'yeni' }), /Plan motorunun girdisi geçersiz, plan kurulmadı/);
+    } finally { process.removeListener('worker', hataGecer); }
   });
 
   test('hesap süresi hazırlığı da kapsar: hazırlıkta dolan süre çözümü durdurur', async () => {

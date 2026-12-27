@@ -1,8 +1,8 @@
 # KURAL-TEST: proses
 
-Belge 4406 (CAPP K2, operasyon kuralları) ile açıldı; PRS-K2, PRS-K3 (4407, süre önerisi) ve PRS-K5 (4409, kesme değerleri) kurallarını kapsar.
+Belge 4406 (CAPP K2, operasyon kuralları) ile açıldı; PRS-K2, PRS-K3 (4407, süre önerisi), PRS-K4 (4408, cep ve kanal koşulları) ve PRS-K5 (4409, kesme değerleri) kurallarını kapsar.
 Saf: `sunucu/moduller/proses/kurallar.test.ts`. Uç (gerçek PostgreSQL): `sunucu/moduller/proses/kural.test.ts`, `sunucu/moduller/proses/oneri.test.ts`. İstemci: `istemci/src/moduller/proses/OperasyonKurallariSayfasi.test.tsx`.
-Kısıtlar: göç `20261212180000_proses_operasyon_kurali.sql`.
+Kısıtlar: göçler `20261212180000_proses_operasyon_kurali.sql` ve `..._proses_operasyon_kurali_cep.sql`.
 
 | Kural | Test | Kısıt / tetikleyici |
 |---|---|---|
@@ -11,6 +11,10 @@ Kısıtlar: göç `20261212180000_proses_operasyon_kurali.sql`.
 | PRS-K2-3 | uç: "PRS-K2-3 sürüm: kaydet sürümü artırır, pasif yapar; eski sürümle 409; olmayan kural 404" | `UPDATE ... WHERE id = $ AND surum = $eski` |
 | Tekrar | uç: "tekrar: aynı istek kimliğiyle iki ekle tek satır yazar" | istek kimliği deposu |
 | PRS-K2-4 | saf: "sınırda eşitlik tutar: L/D ≥, çap ≤ ve ≥, iç radyüs ≤", "kör / geçiş ayrımı; geçişi bilinmeyen delik kör ve geçişte atlanır, \"hepsi\"de sayılır (Risk k2)", "çok grupta tutan kural tek sonuç verir, neden en uç değerle; ölçüsü bilinmeyen delik tutmaz ve hata vermez (Test 1, 7)", "diş adayı, pah, havşa ve tip; özellik yoksa tutmaz", "şekil verisi yoksa şekil kuralı değerlendirilmedi (tutmadı değil); tip ayrı okunur (Risk k1)", "metin Türkçe harf ve büyük/küçük farkı gözetmez, ilk tutan alanı söyler; sertifika formdaki seçimden"; uç: "analiz durumları ayrı (Test 3): ...", "metin ve sertifika sorgudan (Test 4): ...", "çok grup tek öneri (Test 1), aynı tip iki kural iki öneri (Test 2); ..." | yok (hesap; sonuç saklanmaz) |
+| PRS-K4-1 | saf: "PRS-K4-1: cep, kanal ve çevresel kanal; ..."; uç: "PRS-K4 cep ve kanal koşulları uçtan: ..." | `proses_operasyon_kurali_kosul`, `proses_operasyon_kurali_parametre` (göç testi "göç 4408: ...") |
+| PRS-K4-2 | saf: "PRS-K4-2: cep derinliği / köşe radyüsü sınırda tutar; keskin köşe her eşikte tutar; ölçülemeyen cep \"tutmadı\" değildir" | yok (hesap) |
+| PRS-K4-3 | saf: "PRS-K4-3: işleme yönü ve serbest yüzey sınırda tutar; ..."; sınırlar "PRS-K2-1: değer listesi, ..." | yok (yön tam sayı ve yüzde sınırı sunucu kuralında) |
+| PRS-K4-4 | saf: "PRS-K4-4: eski modelde cep koşulları \"tutmadı\" değil bakılmadı; ..."; istemci: "4408: model okundu ama bir kısım kurala bakılamadıysa ..." | yok |
 | PRS-K3-1 | saf: "PRS-K3-1: k'ıncı Freze adayın k'ıncı Freze adımıyla eşleşir; ..."; uç: "hesap: birim işlem ölçümünden, ayar hazırlık ölçümünden (karışmaz); k'ıncı Torna k'ıncı Torna ile; ..." | yok (hesap; öneri saklanmaz) |
 | PRS-K3-2 | saf: "PRS-K3-2 ortanca: ... (T5)", "PRS-K3-2: ayar hazırlık ölçümünden, birim işlem ölçümünden; karışmaz; ...", "Risk 3: ortancası 0,00 olan birim önerisi null; ..."; uç: "boş defter (T9): ...", "hesap: ..."; rota: "hazırlık (4407): ayrı ölçümlerin son 5 ortancası; ..." | `proses_on_rota_operasyonu_onerilen_birim_dk` (> 0), `proses_on_rota_operasyonu_onerilen_ayar_dk` (>= 0): sure-onerisi.test.ts "göç: ..." |
 | PRS-K3-3 | saf: "PRS-K3-3: fason ve dış kontrol adımı eşleşmez, sırayı da tüketmez; ..."; uç: "hesap: ... dış adım eşleşmez; ..." | yok |

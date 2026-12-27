@@ -3,12 +3,14 @@ import { test as temel, expect } from '@playwright/test';
 import type { Frame, Locator, Page } from '@playwright/test';
 import { depoYolu, gecerliKarantina, karantinaBul } from '../araclar/karantina.ts';
 import type { Hesap, OturumHesabi } from './hesaplar.ts';
+import { ADRES, YALITIM, tesisAc } from './yalitim.ts';
+import type { Tesis } from './yalitim.ts';
 import { oturumDosyasi } from './yollar.ts';
 
 export { expect };
 export type { Hesap };
 
-export const ADRES = 'http://127.0.0.1:4101';
+export { ADRES };
 
 // Tarayıcının yazı boyu ayarı %130. Yazı tasarım değişkenleri rem olduğundan kök yazı boyu bütün yazıyı büyütür (4234);
 // değişkenleri tek tek ezmek kökü büyütmez ve kullanıcının gerçek ayarını taklit etmez.
@@ -65,12 +67,20 @@ export interface Ag {
   sifirla(): void;
 }
 
-type TestFixture = { hesap: OturumHesabi; ag: Ag; ac: (yol: string) => Promise<void>; karantina: undefined };
+type TestFixture = { hesap: OturumHesabi; ag: Ag; ac: (yol: string) => Promise<void>; karantina: undefined; temizVeri: undefined };
+type IsciFixture = { tesis: Tesis | null };
 
 // Karantinadaki ekran testi (araclar/karantina.ts, 3849 a) koşmadan atlanır; raporda atlanan olarak kartıyla görünür.
 const karantinadakiler = gecerliKarantina().filter((s) => s.dosya.startsWith('ekran-testleri/'));
 
-export const test = temel.extend<TestFixture>({
+export const test = temel.extend<TestFixture, IsciFixture>({
+  // Yalıtım açıkken (yalitim.ts) işçi kendi sunucusunu açar ve her test temiz kopyayla başlar; kapalıyken ikisi de boştur.
+  tesis: [async ({}, kullan) => {
+    const tesis = YALITIM ? await tesisAc() : null;
+    await kullan(tesis);
+    await tesis?.kapat();
+  }, { scope: 'worker', auto: true, timeout: 90_000 }],
+  temizVeri: [async ({ tesis }, kullan) => { await tesis?.sifirla(); await kullan(undefined); }, { auto: true }],
   karantina: [async ({}, kullan, bilgi) => {
     const satir = karantinaBul(karantinadakiler, depoYolu(bilgi.file), bilgi.title);
     bilgi.skip(satir !== null, satir === null ? undefined : `karantina, kart ${satir.kart}: ${satir.neden}`);

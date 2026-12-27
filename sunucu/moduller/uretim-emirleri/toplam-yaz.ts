@@ -40,12 +40,12 @@ export type KayitAdi = (k: DusulenKayit) => Promise<string>;
 export interface TelafiIstegi { isEmriId: number; fark: Record<ToplamTuru, number>; kip: TelafiKipi | null; neden: string; kisiId: number; emirBitti: boolean }
 export interface ToplamBaglari extends FasonBaglari { kayitAdi: KayitAdi; telafiYaz: (g: TelafiIstegi) => Promise<void> }
 
-// Önce bütün üst emirler, sonra emirler, kimlik sırasıyla: adımı bitiren ve açan komutlar da üstü önce kilitler.
+// Önce bütün üst emirler (üstlerinin üstü dahil), sonra emirler, kimlik sırasıyla: adımı bitiren ve açan komutlar da üstü önce kilitler.
 export async function toplamEmirleriniKilitle(db: Db, isEmriIdleri: readonly number[]): Promise<{ yerler: Awaited<ReturnType<typeof adimlarinEmirleri>>; emirIdleri: number[] }> {
   const yerler = await adimlarinEmirleri(db, isEmriIdleri);
   if (yerler.length !== isEmriIdleri.length) throw bulunamadi(IS_EMRI_YOK);
   const emirIdleri = [...new Set(yerler.map((y) => y.emirId))].sort((a, b) => a - b);
-  await emirleriSiraylaKilitle(db, yerler.flatMap((y) => (y.ustEmirId === null ? [] : [y.ustEmirId])));
+  await s.emirleriUstleriyleKilitle(db, yerler.flatMap((y) => (y.ustEmirId === null ? [] : [y.ustEmirId])));
   await emirleriSiraylaKilitle(db, emirIdleri);
   return { yerler, emirIdleri };
 }

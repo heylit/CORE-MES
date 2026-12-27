@@ -57,7 +57,7 @@ const BENZER: BenzerParcalarCevabi = {
 
 // 4406: kurallardan öneri; biçim oneri.test.ts cevabından. TRN ön rotada var ("zaten var", seçili gelmez).
 const ONERI: OperasyonOnerileriCevabi = {
-  sekil: 'tamam', kuralSayisi: 2, degerlendirilmeyen: 0,
+  sekil: 'tamam', kuralSayisi: 2, degerlendirilmeyen: 0, bakilmayanlar: [],
   oneriler: [
     { kuralId: 1, sira: 10, tanim: 'CNC torna', neden: 'Parça tipi dönel', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: 1 } },
     { kuralId: 2, sira: 20, tanim: 'ORN derin delme', neden: 'Kör delik Ø6: L/D 8,1 ≥ 5', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: 1 } },

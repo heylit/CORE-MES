@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { KonfigurasyonCevabi, SonUrunlerCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { RotaEkrani } from '../../ortak/rota/rota-ekrani.tsx';
+import { analizRotalari } from './analiz-rotalari.ts';
 import { Konfigurasyon } from './Konfigurasyon.tsx';
 
 // Sentetik veri; biçim sözleşmenin cevap tipidir.
@@ -84,6 +86,45 @@ function cizdir(adres: string) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Konfigürasyon', () => {
+  it('talep penceresi açıkken öteki ürüne geçilince pencere o ürünün parçasıyla kurulur (kart 5290)', async () => {
+    sunucuKur({
+      '/oturum': () => json(200, { kullanici: { id: 3, ad: 'Deneme Yazar', islemler: ['degisiklik-yonetimi.talep-ac'] } }),
+      '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),
+      '/degisiklik-yonetimi/konfigurasyon/5': () => json(200, konfig()),
+      '/degisiklik-yonetimi/konfigurasyon/6': () => json(200, konfig({ sonUrun: { malzemeId: 6, kod: 'DENEME-2', ad: 'Deneme flanş' } })),
+    });
+    // Öteki ürün daha önce açıldı: verisi hazırdır, pencere arada kapanmaz.
+    cizdir('/degisiklik-yonetimi/konfigurasyon/6');
+    await screen.findByText(/^DENEME-2 Deneme flanş$/);
+    fireEvent.click(screen.getByRole('button', { name: 'DENEME-1' }));
+    await screen.findByText(/^DENEME-1 Deneme montaj$/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişiklik talebi aç' }));
+    expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: /DENEME-1/ })).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'DENEME-2', hidden: true }));
+    expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: /DENEME-2/ })).checked).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /DENEME-1/ })).toBeNull();
+  });
+
+  it('öteki ürüne geçince ürün listesi yeniden kurulmaz, odak basılan üründe kalır (kart 5290)', async () => {
+    sunucuKur({
+      '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),
+      '/degisiklik-yonetimi/konfigurasyon/5': () => json(200, konfig()),
+      '/degisiklik-yonetimi/konfigurasyon/6': () => json(200, konfig({ sonUrun: { malzemeId: 6, kod: 'DENEME-2', ad: 'Deneme flanş' } })),
+    });
+    const rota = analizRotalari.find((r) => r.yol === '/degisiklik-yonetimi/konfigurasyon/:malzemeId')!;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici>
+        <MemoryRouter initialEntries={['/degisiklik-yonetimi/konfigurasyon/5']}><Routes><Route path={rota.yol} element={<RotaEkrani rota={rota} />} /></Routes></MemoryRouter>
+      </BildirimSaglayici></QueryClientProvider>,
+    );
+    await screen.findByText(/^DENEME-1 Deneme montaj$/);
+    const oteki = screen.getByRole('button', { name: 'DENEME-2' });
+    oteki.focus();
+    fireEvent.click(oteki);
+    await screen.findByText(/^DENEME-2 Deneme flanş$/);
+    expect(document.activeElement).toBe(oteki);
+  });
+
   it('ürün seçilmemişse listenin ilkini açar; şerit, geçerlilik sınırı, baseline ve açık değişiklikler görünür', async () => {
     const yollar = sunucuKur({
       '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),
@@ -102,7 +143,7 @@ describe('Konfigürasyon', () => {
     const planli = within(serit).getByRole('button', { name: /^SN-0005/ });
     expect([planli.getAttribute('data-tur'), planli.getAttribute('data-renk')]).toEqual(['planli', '1']);
     expect(screen.getByText(/Mod 2 rev b/)).toBeTruthy();
-    const baseline = screen.getByRole('table', { name: 'Yürürlükteki baseline' });
+    const baseline = screen.getByRole('table', { name: 'Yürürlükteki konfigürasyon' });
     expect(within(baseline).getByText('DENEME-3 Deneme braket')).toBeTruthy();
     expect(within(baseline).getByText('Müşteri')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /ECO-0003/ }).every((l) => l.getAttribute('href') === '/degisiklik-yonetimi/degisiklikler/emirler/3')).toBe(true);

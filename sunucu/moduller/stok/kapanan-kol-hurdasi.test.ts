@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { kapananKolOrtami } from './kapanan-kol-hurdasi-ortak.test.ts';
 
 // Kararı hurda olan parçanın işi kapandıktan sonra da elle verilen malzemeden kullandığı pay hesapta kalır (5209).
-describe('kapanan hatalı işin hurdası ve elle verilen malzeme (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { kur, verildi, sayimYaz, basla, bitir, stok, hatali, karar, uyarilar, rota, ac, adim } = kapananKolOrtami('stok_kapanan_kol_hurdasi');
+for (const bolum of [0, 1]) describe(`kapanan hatalı işin hurdası ve elle verilen malzeme, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { kur, verildi, sayimYaz, basla, bitir, stok, hatali, karar, uyarilar, rota, ac, adim } = kapananKolOrtami(`stok_kapanan_kol_hurdasi_${bolum}`);
   type Akis = 'saglam' | 'hurda';
 
   test('5209: ilk adımda hurda kararından sonra fazla sağlam geri alınınca stokta fazla malzeme kalmaz', async () => {

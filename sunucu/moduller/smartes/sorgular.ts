@@ -1838,6 +1838,7 @@ export interface BekleyenHareket {
   smartesId: number;
   sira: number;
   durum: 'bekliyor' | 'kisi-bekliyor' | 'hata';
+  hata: string | null;
   tur: 'ayar' | 'baslat' | 'duraklat' | 'devam' | 'durdur' | 'bitir';
   an: Date;
   aktiviteAdi: string | null;
@@ -1853,7 +1854,6 @@ export interface BekleyenHareket {
   adimId: number | null;
   // Son reddedildiği andaki emir izi (4851 D7).
   denemeIzi: string | null;
-  hata: string | null;
 }
 
 // Satır başına yalnız sıradaki ilk bekleyen hareket: önceki yazılmadan sonraki yazılmaz. "hata"daki satır bekler (yeniden deneme ayrı).

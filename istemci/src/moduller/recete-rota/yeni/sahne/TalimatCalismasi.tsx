@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { GeometriModelListeCevabi, GeometriModelSatiri } from '#paylasilan/sozlesme/geometri.ts';
 import type { RevizyonAyrintisi, TalimatlarCevabi, TalimatSahneleriCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { revizyonEki, talimatYolu, anahtarlar as talimatAnahtarlari } from '../sartnameler/veri.ts';
 import { useRrYetkisi } from '../yetki.ts';
@@ -31,7 +31,7 @@ function parcalar(satirlar: readonly Model[]): Model[] {
 }
 
 function ModelListesi({ secili, sec }: { secili: number | null; sec: (m: Model) => void }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const q = new URLSearchParams({ sayfaBoyu: '50', ...(ara.trim() === '' ? {} : { ara: ara.trim() }) });
   const liste = useQuery({
     queryKey: ['recete-rota', 'yeni', 'talimat-calismasi', 'modeller', ara.trim()] as const,
@@ -137,6 +137,7 @@ function Adimlar({ urunId, revizyonId, adresRevizyonu, opAc }: {
           </table>
         </div>
       )}
+      <p className="tc-rr1-ipucu">Operatör yayınlanan sürümü görür: yayından sonra açılan emrin terminaline gelir. Taslağı operatör görmez.</p>
       <p className="tc-rr1-ipucu">Talimat metni ve kontrol noktaları Proses &gt; Parça SOP'si ve Reçete ve Rota'da da yazılır; üç yer aynı taslağı yazar.</p>
     </>
   );

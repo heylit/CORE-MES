@@ -264,6 +264,14 @@ describe('App modul rotalari', () => {
     expect(screen.queryByText('Sayfa bulunamadı')).toBeNull();
   });
 
+  it('5290: ayni rotada baska kayda gecince onceki kayda yazilan ekranda kalmaz', async () => {
+    const YazilanKayit = () => <input aria-label="Not" />;
+    await ac(STOK_GOREN, '/stok/1', [{ yol: '/stok/:id', ekran: YazilanKayit }]);
+    fireEvent.change(await screen.findByLabelText('Not'), { target: { value: 'birinci' } });
+    act(() => { window.history.pushState({ idx: 1 }, '', '/stok/2'); window.dispatchEvent(new PopStateEvent('popstate', { state: { idx: 1 } })); });
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Not').value).toBe(''));
+  });
+
   it('4692: ekrandan acilan rol alt gezinmede ve ust seritte kopyalandigi yerlesik rolun gorunumunu alir; gorunumu yoksa almaz', async () => {
     const altYollar = () => within(screen.getByRole('navigation', { name: 'Alt gezinme' })).getAllByRole('link').map((b) => b.getAttribute('href'));
     // Rolle sınırlı kur ve faiz şeridi çizilince özetini ister.

@@ -80,6 +80,8 @@ function GozSay() {
   const konum = secilen ?? (suzulen !== null && gozler.length === 1 ? gozler[0]!.deger : '');
   const { q: k, yenidenOku } = useSayilanGoz(konum === '' ? null : Number(konum));
   const giris = useSayimGirisi(k.data);
+  // Kendiliğinden açılan göz sayılmaya başlayınca seçilmiş olur: liste yenilenip başka gözü gösterse de sayılan bu gözündür.
+  if (secilen === null && konum !== '' && (giris.girilen.length > 0 || giris.ekler.length > 0)) setSecilen(konum);
   const temizle = () => { giris.temizle(); setEklenecek(''); yenidenOku(); };
   const gozuAc = () => { komut.reset(); temizle(); };
   const { komut } = useStokKomutu(async (g: SayimGovdesi) => {
@@ -95,7 +97,9 @@ function GozSay() {
   };
   const tumunuGoster = () => { setSecilen(null); gozuAc(); setParametre((p) => { const y = new URLSearchParams(p); y.delete('malzeme'); y.delete('goz'); return y; }, { replace: true }); };
   const tumu = (konumlar.data?.satirlar ?? []).map((x) => ({ deger: String(x.id), baslik: `${x.depoKod} · ${x.kod}${x.ad ? ` · ${x.ad}` : ''}` }));
-  const secenekler = suzulen === null ? tumu : gozler;
+  // Sayılan göz, malzeme oradan çıksa da seçenekte durur: ekranda adı yazmayan göze sayım gitmez.
+  const acikGoz = k.data && !gozler.some((x) => x.deger === konum) ? [{ deger: konum, baslik: k.data.kod }] : [];
+  const secenekler = suzulen === null ? tumu : [...acikGoz, ...gozler];
   return (
     <Kart baslik="Göz say" sag={<Link to="/stok/okutarak-sayim"><Dugme simge="scan">Okutarak say</Dugme></Link>}>
       <div className="tc-stok-form">

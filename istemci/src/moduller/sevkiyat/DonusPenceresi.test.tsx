@@ -45,7 +45,7 @@ function ac(ilk: GunPlaniCevabi, { satirlar = KALEMLER, red = [], yetkiler = TAM
     if (yol === '/oturum') return json({ kullanici: { id: 3, ad: 'ORN Kişi', islemler: yetkiler } });
     if (yol.startsWith('/sevkiyat/isler-tablosu')) return json({ satirlar });
     if (yol.startsWith('/sevkiyat/planlar/')) return json(veri);
-    return json({ soforler: [] });
+    return json({ soforler: [], sonSoforler: [] });
   }));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><MemoryRouter><SeferSatiri veri={ilk} arac={ilk.araclar.find((a) => a.id === 1)!} kapali={false} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return yazilan;

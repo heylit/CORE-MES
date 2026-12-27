@@ -23,13 +23,13 @@ describe('SAT-79 (2871-1 a): talep edenin kendi taslağını düzenlemesi (saf)'
     assert.equal(talebimKalemReddi(eski, [{ id: 'b', miktar: '5' }, { id: null, miktar: '1' }]), null);
     assert.equal(talebimKalemReddi(eski, [{ id: 'a', miktar: '7' }, { id: 'b', miktar: '5.000' }]), null);
   });
-  test('yasak: teklif istenen, onaydaki ve birleştirilmiş talep; olmayan ya da tekrar eden kalem; bağlı kalemin çıkması ya da miktarı', () => {
+  test('yasak: teklif istenen, onaydaki ve birleştirilmiş talep; olmayan ya da tekrar eden kalem; bağlı kalemin miktarı', () => {
     for (const durum of ['teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'iptal'] as const) assert.equal(talebimDuzenlenirMi({ durum, birlesme: null }), false);
     assert.equal(talebimDuzenlenirMi({ durum: 'taslak', birlesme: { talepId: randomUUID(), no: 'ST-1', durum: 'taslak' } }), false);
     const eski = [{ id: 'a', miktar: '2', bagli: false }, { id: 'b', miktar: '5', bagli: true }];
     assert.equal(talebimKalemReddi(eski, [{ id: 'x', miktar: '1' }, { id: 'b', miktar: '5' }]), ILETILER.talebimKalemYok);
     assert.equal(talebimKalemReddi(eski, [{ id: 'b', miktar: '5' }, { id: 'b', miktar: '5' }]), ILETILER.talebimKalemYok);
-    assert.equal(talebimKalemReddi(eski, [{ id: 'a', miktar: '2' }]), ILETILER.talebimBagliKalem);
+    assert.equal(talebimKalemReddi(eski, [{ id: 'a', miktar: '2' }]), null, '5124: bağlı kalem çıkarılabilir, bağı kalemle kalkar');
     assert.equal(talebimKalemReddi(eski, [{ id: 'a', miktar: '2' }, { id: 'b', miktar: '6' }]), ILETILER.talebimBagliKalem);
   });
 });
@@ -148,17 +148,17 @@ describe('SAT-79 (2871-1 a): POST /satin-alma-talepleri/:id/talebimi-duzenle (ge
     assert.equal((r2.json() as Talebim).aciklama, 'Deneme açan notu');
   });
 
-  test('yasak: bağlı kalem (uygulanacak malzeme ya da iş emri) çıkmaz ve miktarı değişmez; açıklaması değişir', async () => {
+  test('yasak: bağlı kalem (uygulanacak malzeme ya da iş emri) miktarı değişmez; açıklaması değişir, talepten çıkarılabilir', async () => {
     const t = await talepAc();
     const bagli = t.kalemler[0]!.id!;
     await ortam!.sahip.sorgu('UPDATE satin_alma_talep_kalemi SET uygulanan_malzeme_no = $2 WHERE id = $1', [bagli, kartNo]);
     const miktar = await duzenle(c.talep, t);
     assert.equal(miktar.statusCode, 422, miktar.body);
     assert.equal((miktar.json() as { mesaj: string }).mesaj, ILETILER.talebimBagliKalem);
-    const cikar = await duzenle(c.talep, t, { kalemler: [{ id: t.kalemler[1]!.id, miktar: '2' }] });
-    assert.equal(cikar.statusCode, 422, cikar.body);
-    assert.equal((cikar.json() as { mesaj: string }).mesaj, ILETILER.talebimBagliKalem);
     const not = await duzenle(c.talep, t, { kalemler: [{ id: bagli, miktar: '4', aciklama: 'Deneme ölçü' }, { id: t.kalemler[1]!.id, miktar: '2' }] });
     assert.equal(not.statusCode, 200, not.body);
+    const cikar = await duzenle(c.talep, not.json() as Talebim, { kalemler: [{ id: t.kalemler[1]!.id, miktar: '2' }] });
+    assert.equal(cikar.statusCode, 200, cikar.body);
+    assert.deepEqual((cikar.json() as Talebim).kalemler.map((x) => x.id), [t.kalemler[1]!.id]);
   });
 });

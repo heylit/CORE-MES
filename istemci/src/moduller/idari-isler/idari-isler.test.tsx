@@ -8,7 +8,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
-  Arac, AracGorevi, AracGorevleriCevabi, AraclarCevabi, Demirbas, DemirbaslarCevabi, Masraf, MasraflarCevabi, Zimmet, ZimmetlerCevabi, BugunCevabi, Kontrol, KontrolKaydi, KontrollerCevabi, Talep, TalepPanosuCevabi, TaleplerimCevabi, YemekGunuCevabi,
+  Arac, AracGorevi, AracGorevleriCevabi, AraclarCevabi, Demirbas, DemirbaslarCevabi, GorevSevkiyatCevabi, Masraf, MasraflarCevabi, Zimmet, ZimmetlerCevabi, BugunCevabi, Kontrol, KontrolKaydi, KontrollerCevabi, Talep, TalepPanosuCevabi, TaleplerimCevabi, YemekGunuCevabi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
@@ -101,6 +101,7 @@ function sunucuKur(kullanici: Kullanici, ozel: (yontem: string, yol: string, gov
       if (/^\/idari-isler\/demirbaslar\/\d+\/zimmetler$/.test(yol)) return json(200, { zimmetler: [ESKI] } satisfies ZimmetlerCevabi);
       if (yol === '/idari-isler/araclar') return json(200, { araclar: [KAMYON, BINEK] } satisfies AraclarCevabi);
       if (yol === '/idari-isler/arac-gorevleri') return json(200, { gorevler: [GOREV, YOLDA] } satisfies AracGorevleriCevabi);
+      if (/^\/idari-isler\/arac-gorevleri\/\d+\/sevkiyat-gunleri\?/.test(yol)) return json(200, { gunler: [] } satisfies GorevSevkiyatCevabi);
       if (yol === '/idari-isler/arac-taleplerim') return json(200, { gorevler: [GOREV] } satisfies AracGorevleriCevabi);
       if (yol.startsWith('/idari-isler/firma-secenekleri')) return json(200, { firmalar: [{ id: 5, ad: 'Deneme Servis Firmasi' }] });
     }
@@ -841,6 +842,78 @@ describe('Araç görevleri', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Çıkış' }));
     const cikis = await screen.findByRole('dialog', { name: /Deneme fuar/ });
     expect(within(cikis).getByRole('status').textContent).toMatch(/bakım/i);
+  });
+
+  describe('5276: göreve verilen araç sevkiyatta onaylı seferdeyse', () => {
+    const uyari = /34 DNM 102, 20\.10\.2026 günü sevkiyatta onaylı seferde/;
+    // Onaydan önce ve sonra okunan günler ayrı verilir; null: uç hata döner.
+    const kur = (once: string[] | null, sonra: string[] | null) => {
+      let onayli = false;
+      return sunucuKur(FILOCU, (yontem, yol) => {
+        if (yontem === 'POST' && yol === '/idari-isler/arac-gorevleri/41/onayla') { onayli = true; return json(200, { gorev: { ...GOREV, durum: 'onaylandi', surum: 2 } }); }
+        if (yontem === 'GET' && yol === '/idari-isler/arac-gorevleri') {
+          return json(200, { gorevler: [GOREV, { ...GOREV, id: 43, varis: 'Deneme fuar', durum: 'onaylandi', aracId: 22, plaka: '34 DNM 102', surum: 2 }] } satisfies AracGorevleriCevabi);
+        }
+        if (!yol.includes('/sevkiyat-gunleri?')) return undefined;
+        const gunler = onayli ? sonra : once;
+        return gunler === null ? json(500, { kod: 'SUNUCU', mesaj: 'Deneme hata' }) : json(200, { gunler } satisfies GorevSevkiyatCevabi);
+      });
+    };
+    const sevkiyatOkumalari = (istekler: Istek[]) => istekler.filter((i) => i.yol.includes('/sevkiyat-gunleri?')).map((i) => i.yol);
+    const pencereAc = async () => {
+      ac('/idari-isler/arac-gorevleri');
+      fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+      const pencere = await screen.findByRole('dialog', { name: /Deneme OSB/ });
+      const secim = await within(pencere).findByLabelText('Verilecek araç');
+      await waitFor(() => expect(within(secim).getAllByRole('option')).toHaveLength(2));
+      return { pencere, sec: () => fireEvent.change(secim, { target: { value: '22' } }), onayla: () => fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' })) };
+    };
+
+    it('araç seçilince gün yazar, onay kapanmaz; görülen gün onaydan sonra yinelenmez', async () => {
+      const istekler = kur(['2026-10-20'], ['2026-10-20']);
+      const { pencere, sec, onayla } = await pencereAc();
+      expect(sevkiyatOkumalari(istekler)).toEqual([]);
+      sec();
+      await waitFor(() => expect(within(pencere).getByRole('status').textContent).toMatch(uyari));
+      expect(within(pencere).getByRole('status').textContent).toMatch(/sevkiyata başka araç gerekir/);
+      expect(sevkiyatOkumalari(istekler)).toEqual(['/idari-isler/arac-gorevleri/41/sevkiyat-gunleri?aracId=22']);
+      onayla();
+      await screen.findByText('Araç görevi onaylandı');
+      await waitFor(() => expect(sevkiyatOkumalari(istekler).length).toBeGreaterThan(1));
+      await new Promise((r) => { setTimeout(r, 20); });
+      expect(screen.queryByText(uyari)).toBeNull();
+    });
+
+    it('sefer araç seçildikten sonra onaylandıysa onaydan sonra söylenir', async () => {
+      kur([], ['2026-10-20']);
+      const { pencere, sec, onayla } = await pencereAc();
+      sec();
+      expect(within(pencere).queryByRole('status')).toBeNull();
+      onayla();
+      await screen.findByText('Araç görevi onaylandı');
+      expect((await screen.findByText(uyari)).textContent).toMatch(/Sevkiyat başka araç bulmalı/);
+    });
+
+    it('günler okunamazsa uyarı çıkmaz, araç yine verilir', async () => {
+      const istekler = kur(null, null);
+      const { pencere, sec, onayla } = await pencereAc();
+      sec();
+      await waitFor(() => expect(sevkiyatOkumalari(istekler)).toHaveLength(1));
+      onayla();
+      await screen.findByText('Araç görevi onaylandı');
+      expect(within(pencere).queryByRole('alert')).toBeNull();
+      expect(yazmalar(istekler).map((i) => i.govde)).toEqual([{ surum: 1, aracId: 22 }]);
+    });
+
+    it('onaylı görevin çıkış penceresi sevkiyat günlerini okumaz', async () => {
+      const istekler = kur(['2026-10-20'], ['2026-10-20']);
+      ac('/idari-isler/arac-gorevleri');
+      fireEvent.click(await screen.findByRole('button', { name: 'Çıkış' }));
+      const cikis = await screen.findByRole('dialog', { name: /Deneme fuar/ });
+      await within(cikis).findByLabelText('Çıkış km');
+      expect(within(cikis).queryByText(uyari)).toBeNull();
+      expect(sevkiyatOkumalari(istekler)).toEqual([]);
+    });
   });
 
   it('müdür görevleri görür, işlem düğmesi görmez', async () => {

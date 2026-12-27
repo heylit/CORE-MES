@@ -14,6 +14,7 @@ import type { PurchaseRequest } from "./tipler.ts";
 import { onAfterRender, render, siparisSayfasiVerisi } from "./views.ts";
 import { SIPARIS_PENCERESI, siparisVerAc, siparisVerilecekMi } from "./siparis-penceresi.ts";
 import { setBasamakYazar, setOnayKisileri, setRoller } from "./memory.ts";
+import { sonTalepOnayi } from "./talep-onayi.ts";
 import { setFiyatKilidi } from "./util.ts";
 import { belgeEpostasiKur, belgePenceresiKur, type BelgeEpostasiAcilisi, type BelgePenceresiAcilisi } from "./belge-epostasi-kopru.ts";
 import { eylemAdresi, talepOnayiAdresi } from "../talep/eylem-adresi.ts";
@@ -246,7 +247,7 @@ export function talepYonu(r: PurchaseRequest, tab: string | null, toplamada: boo
   if (r.status === "approval") return siparisVerilecekMi(r) ? "pencere" : "toplama";
   return "talep";
 }
-const talepOnayiYonu = (r: PurchaseRequest): boolean => r.status === "reqApproval" && r.talepOnaylari?.at(-1)?.tur !== "ret";
+const talepOnayiYonu = (r: PurchaseRequest): boolean => r.status === "reqApproval" && sonTalepOnayi(r)?.tur !== "ret";
 /** Talep bulunulan sayfada kalmayıp başka yere gidecek mi (yönlendirme ile aynı koşullar; veri gelince yönlendirmede döngü olmasın). */
 function gidilecekYon(r: PurchaseRequest, tab: string | null): ReturnType<typeof talepYonu> {
   const yon = talepYonu(r, tab, teklifToplamaMi());

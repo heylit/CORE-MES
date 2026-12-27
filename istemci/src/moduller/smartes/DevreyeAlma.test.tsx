@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { DevreyeAdimi, DevreyeAraParca, DevreyeGeriAlmaOnizlemesi, DevreyeGirdisi, DevreyeIstegi, DevreyeListeSatiri, DevreyeOnizlemesi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { RotaEkrani } from '../../ortak/rota/rota-ekrani.tsx';
 import { DevreyeAlma } from './DevreyeAlma.tsx';
-import { DevreyeAlmaEmri } from './DevreyeAlmaEmri.tsx';
 import { DevreyeKayitlari } from './DevreyeKayitlari.tsx';
+import { rotalar } from './rotalar.tsx';
 import { BOS_SECIM, farkiDegistir, gecerliAdet, girdiyiDegistir, kayitSatirlari, oniDegistir, sayimSonucu, secimSorgusu, yazGovdesi, yazmaEngeli, yazmaOzeti, type DevreyeCevaplari } from './devreye-alma.ts';
 
 const SATIR: DevreyeListeSatiri = { uretimEmriId: 7, emirNo: 'ORN-00007', smartesNo: 'ORN-S7', urunKod: 'ORN-DZ-1', urunAd: 'ORN flanş', fark: 25, gecmis: 100, kalan: false, onayBekliyor: false, engel: null };
@@ -51,9 +52,13 @@ function sunucu(g: { satirlar?: DevreyeListeSatiri[]; toplam?: number; onizleme?
   }));
   return cagrilar;
 }
-const ac = (yol: string) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[yol]}><BildirimSaglayici><Routes>
-    <Route path="/smartes/devreye-alma" element={<DevreyeAlma />} /><Route path="/smartes/devreye-alma/:uretimEmriId" element={<DevreyeAlmaEmri />} />
+function OtekiEmir({ yol }: { yol: string }) {
+  const git = useNavigate();
+  return <button type="button" onClick={() => { void git(yol); }}>Öteki emir</button>;
+}
+const ac = (yol: string, oteki?: string) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[yol]}><BildirimSaglayici>{oteki !== undefined && <OtekiEmir yol={oteki} />}<Routes>
+    <Route path="/smartes/devreye-alma" element={<DevreyeAlma />} />{rotalar.filter((r) => r.yol.includes(':')).map((r) => <Route key={r.yol} path={r.yol} element={<RotaEkrani rota={r} />} />)}
   </Routes></BildirimSaglayici></MemoryRouter></QueryClientProvider>);
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -273,6 +278,22 @@ describe('Devreye alma önizlemesi (4760)', () => {
     expect(dugme.disabled).toBe(true);
     bitir(json(200, TAMAM));
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla ve yaz' }).disabled).toBe(false); });
+  });
+
+  it('bir emirde seçilen adet, verilen cevap ve gerekçe, bildirimle açılan öteki emre geçmez (kart 5290)', async () => {
+    const cagrilar = sunucu({ onizleme: TAMAM });
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => (adres.startsWith('/api/smartes/devreye-alma/8') ? (cagrilar.push({ yol: adres.replace('/api', ''), yontem: 'GET', govde: null }), json(200, { ...TAMAM, uretimEmriId: 8, emirNo: 'ORN-00008' })) : asil(adres, secenek))));
+    ac('/smartes/devreye-alma/7', '/smartes/devreye-alma/8');
+    fireEvent.click(await screen.findByRole('radio', { name: /hâlâ duruyor, düş/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /depoya gir\./ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'OP 20 adet' }), { target: { value: '10' } });
+    await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma/7?farklar=72:10'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Öteki emir' }));
+    await screen.findByRole('heading', { name: 'ORN-00008' });
+    await waitFor(() => { expect(screen.getAllByRole<HTMLInputElement>('radio').map((r) => r.checked)).toEqual([false, false, false, false]); });
+    expect(cagrilar.filter((c) => c.yol.includes('/8')).map((c) => c.yol)).toEqual(['/smartes/devreye-alma/8']);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla ve yaz' }).disabled).toBe(true);
   });
 
   it('hammadde sorusu cevaplanmadan yazılmaz; pencere yazılacakları düz cümleyle söyler, gerekçe ister; yazınca bekleyen sayımlar denenir', async () => {

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { kolFazlaOrtami } from './kol-fazla-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 
 // 5092: hepsi ya da bir kısmı teslim almadan saymışken fazla sayan, ötekilerin karşılığını almaz.
-describe('stok: bölünen işte teslim almadan sayım varken fazla sayan ötekilerin parçasını almaz (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { alinan, almadanSay, denetle, denge, getir, getirebildigi, hepsiSay, kisi, kolAyir, kur, PAY, statu, tx, yer } = kolFazlaOrtami('stokkolfazlaalmadan');
+for (const bolum of [0, 1]) describe(`stok: bölünen işte teslim almadan sayım varken fazla sayan ötekilerin parçasını almaz, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { alinan, almadanSay, denetle, denge, getir, getirebildigi, hepsiSay, kisi, kolAyir, kur, PAY, statu, tx, yer } = kolFazlaOrtami(`stokkolfazlaalmadan_${bolum}`);
   test('F1: hepsi teslim almadan saymışken fazla sayanın eksisi, parçalar hangi sırayla gelirse gelsin ötekilerin karşılığını almaz', async () => {
     for (const [fazla, gelis] of [['kol', ['kol', 'kardes', 'ust']], ['kol', ['ust', 'kardes', 'kol']], ['kardes', ['kardes', 'kol', 'ust']], ['ust', ['ust', 'kol', 'kardes']]] as const) {
       const { e, ist, l } = await kur({ girisli: true });

@@ -171,7 +171,13 @@ interface Ozellikler<S> {
   // Verilince satırlar seçilebilir ve seçim olunca tablonun altında toplu işlem çubuğu çıkar (kart 2092, karar 2081-24).
   // Hangi listede hangi eylemin olacağı bağlamada kararlaştırılır. Etki kapatıldıysa seçim sütunu çizilmez.
   // `buyukSecim`: telefonda seçim kutusu dokunma boyunda (44 px); yalnız açan ekranda, varsayılan kapalı.
-  toplu?: { eylemler: readonly TopluEylem<S>[]; buyukSecim?: boolean };
+  // `secilmez`: işlemin zaten geri çevireceği satır. `neden` dolu satırın kutusu kapalıdır, "Tümünü seç" onu atlar; kutuya basılınca `bildir`
+  // çağrılır, nedeni ekran gösterir (telefonda üstüne gelme yoktur).
+  // `tumunuSec`: kart kipinde çubukta "Tümünü seç" düğmesi; toplu işlemi pencere açmadan yazan listede açılmaz (5276).
+  toplu?: {
+    eylemler: readonly TopluEylem<S>[]; buyukSecim?: boolean; tumunuSec?: boolean;
+    secilmez?: { neden: (satir: S) => string | null; bildir: (satir: S, neden: string) => void };
+  };
   // 'kaydir': sığmayan tablo kart kipine geçmez, kendi kabında yalnız yana kayar; dikeyde sayfayla kayar, başlık görünen alanın
   // üstünde, `sabit` sütunlar yanlarda kalır (4802). Çok sütunlu izleme listeleri içindir. Verilmezse uyarlanır (sığmayınca kart kipi).
   // 'kayit': kayıt listesi. Geniş ekranda 'kaydir' gibi, telefonda her zaman karttır (kart 3676); matris ve rapor tabloları 'kaydir' kalır.
@@ -700,17 +706,23 @@ export function Tablo<S>({
     }
   }, [satirlar]);
 
-  // Listede artık olmayan satır seçimden düşer (sayfa değişti, kayıt silindi).
+  const secilmez = toplu?.secilmez?.neden;
+  // Listede artık olmayan ya da seçilemez olan satır seçimden düşer (sayfa değişti, kayıt silindi, durumu değişti).
   useEffect(() => {
     seciliYaz((onceki) => {
       if (onceki.size === 0) return onceki;
-      const var_ = new Set(satirlar.map((satir) => String(satirAnahtari(satir))));
+      const var_ = new Set(satirlar.filter((satir) => (secilmez?.(satir) ?? null) === null).map((satir) => String(satirAnahtari(satir))));
       const kalan = [...onceki].filter((k) => var_.has(k));
       return kalan.length === onceki.size ? onceki : new Set(kalan);
     });
-  }, [satirlar, satirAnahtari]);
+  }, [satirlar, satirAnahtari, secilmez]);
 
   const bos = satirlar.length === 0;
+  const secilebilen = topluAcik && secilmez ? satirlar.filter((satir) => secilmez(satir) === null) : satirlar;
+  const hepsiSecili = secili.size > 0 && secili.size === secilebilen.length;
+  const hepsiniSec = () => { seciliYaz(new Set(secilebilen.map(anahtar))); };
+  // Kart kipinde başlık satırı görünmez; "Tümünü seç" isteyen listede seçim çubuğuna iner.
+  const tumunuSecCubukta = kart && toplu?.tumunuSec === true;
 
   useLayoutEffect(() => {
     const el = kap.current;
@@ -980,11 +992,14 @@ export function Tablo<S>({
               } : undefined}
             >
               {topluAcik && (
-                <td className="tc-tablo-sec" data-baslik="Seç" onClick={(o) => { o.stopPropagation(); }}>
+                <td className="tc-tablo-sec" data-baslik="Seç" title={secilmez?.(satir) ?? undefined} onClick={(o) => { o.stopPropagation(); }}>
                   <input
-                    type="checkbox" aria-label={`Seç: ${satirAdi(sutunlar[0], satir, anahtar(satir))}`}
+                    type="checkbox" aria-disabled={(secilmez?.(satir) ?? null) !== null || undefined}
+                    aria-label={[`Seç: ${satirAdi(sutunlar[0], satir, anahtar(satir))}`, secilmez?.(satir)].filter(Boolean).join('. ')}
                     checked={secili.has(anahtar(satir))}
                     onChange={(o) => {
+                      const neden = secilmez?.(satir) ?? null;
+                      if (neden !== null) { toplu?.secilmez?.bildir(satir, neden); return; }
                       const k = anahtar(satir);
                       const acik = o.target.checked;
                       seciliYaz((onceki) => { const y = new Set(onceki); if (acik) y.add(k); else y.delete(k); return y; });
@@ -1061,12 +1076,13 @@ export function Tablo<S>({
             <tr>
               {topluAcik && (
                 <th scope="col" className="tc-tablo-sec">
-                  <input
+                  {/* Çubukta düğmesi varken gizli başlıktaki kutu ekran okuyucuya aynı adla ikinci denetim olurdu. */}
+                  {!tumunuSecCubukta && <input
                     type="checkbox" aria-label="Tümünü seç"
-                    checked={secili.size > 0 && secili.size === satirlar.length}
-                    ref={(el) => { if (el) el.indeterminate = secili.size > 0 && secili.size < satirlar.length; }}
-                    onChange={(o) => { seciliYaz(o.target.checked ? new Set(satirlar.map(anahtar)) : new Set()); }}
-                  />
+                    checked={hepsiSecili} disabled={!bos && secilebilen.length === 0}
+                    ref={(el) => { if (el) el.indeterminate = secili.size > 0 && !hepsiSecili; }}
+                    onChange={(o) => { if (o.target.checked) hepsiniSec(); else seciliYaz(new Set()); }}
+                  />}
                 </th>
               )}
               {acilir && <th scope="col" className="tc-tablo-ac"><span className="tc-gizli-etiket">Ayrıntı</span></th>}
@@ -1117,6 +1133,8 @@ export function Tablo<S>({
       {topluAcik && secili.size > 0 && (
         <div className="tc-tablo-toplu" role="toolbar" aria-label={`${etiket}: toplu işlem`}>
           <span className="tc-tablo-toplu-sayi" role="status">{secili.size} seçili</span>
+          {/* Hepsi seçilince düğme kalkmaz, kapanır: ikinci dokunuş onun yerine kayan toplu işleme düşmesin. */}
+          {tumunuSecCubukta && <Dugme simge="check" disabled={hepsiSecili} onClick={hepsiniSec}>Tümünü seç ({secilebilen.length})</Dugme>}
           {toplu?.eylemler.map((e) => (
             <Dugme key={e.anahtar} simge={e.simge} tur={e.ton ?? 'ikincil'}
               onClick={() => { e.yap(satirlar.filter((satir) => secili.has(anahtar(satir)))); }}>

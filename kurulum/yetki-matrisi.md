@@ -161,7 +161,18 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `proses_muhendisi` | Proses Mühendisi | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.konfigurasyon-kilitle` `degisiklik-yonetimi.revizyon-hazirla` `degisiklik-yonetimi.talep-ac` |
+| `cam` | CAM | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-tasarim` `degisiklik-yonetimi.talep-ac` |
+| `depo` | Depo | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ecn-teyit-depo` |
+| `genel_mudur` | Genel Müdür | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.oku` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.oku` |
+| `kalite` | Kalite | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-kalite` `degisiklik-yonetimi.ecn-teyit-kalite` `degisiklik-yonetimi.fai-onayla` `degisiklik-yonetimi.kapat` `degisiklik-yonetimi.mrb-karar` `degisiklik-yonetimi.talep-ac` |
+| `mudur` | Müdür | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.oku` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-planlama` `degisiklik-yonetimi.karar-ver` `degisiklik-yonetimi.musteri-onayi` `degisiklik-yonetimi.talep-ac` `degisiklik-yonetimi.yayinla` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-planlama` `degisiklik-yonetimi.emir-ac` `degisiklik-yonetimi.musteri-onayi` `degisiklik-yonetimi.revizyon-hazirla` `degisiklik-yonetimi.siniflandir` `degisiklik-yonetimi.talep-ac` |
+| `proses_muhendisi` | Proses Mühendisi | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.emir-ac` `degisiklik-yonetimi.konfigurasyon-kilitle` `degisiklik-yonetimi.revizyon-hazirla` `degisiklik-yonetimi.siniflandir` `degisiklik-yonetimi.talep-ac` |
+| `satin_alma` | Satın Alma | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ecn-teyit-satin-alma` |
+| `takimhane_operatoru` | Takımhane Operatörü | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ecn-teyit-takimhane` |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-uretim` `degisiklik-yonetimi.ecn-teyit-uretim` |
 
 ### Denetim kaydı (`denetim`)
 
@@ -911,6 +922,7 @@ Hiçbir role verilmez; yalnız bayraklı yönetici yapar:
 - başkasının parolasını değiştirme: `kisiler.parola-degistir`
 - sağlık ayrıntısı: `saglik.ayrinti-oku`
 - Arkon yöneticisi: `arkon.yonetici`
+- değişiklik kurulunda yetkilisi olmayan birimin yerine imza: `degisiklik-yonetimi.ccb-karar` (4952)
 - Logo birim seti listesini yazma: `logo.birim-seti-yaz`
 - ikinci kişi onayı eşik tutarlarını yazma: `finans.onay-ayar`
 - şoförün kimlik numarasını tam görme: `sevkiyat.sofor-kimlik-oku` (3685; sevk planlayıcı girer ve maskeli görür)

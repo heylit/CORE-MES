@@ -712,6 +712,17 @@ export async function ustleriPaylas(db: Db, emirId: number): Promise<void> {
      SELECT e.id FROM uretim_emri e WHERE e.id IN (SELECT u.id FROM u) ORDER BY e.id FOR KEY SHARE`, [emirId]);
 }
 
+// 5285: sayıyı azaltan işlem, aynı işten bölünmüş partilerin sayısına ve ayrılanına bakar; hepsinin ortak üstü önce kilitlendiği için sıraya girerler.
+export async function emirleriUstleriyleKilitle(db: Db, emirIdler: readonly number[]): Promise<void> {
+  if (emirIdler.length === 0) return;
+  await db.sorgu(
+    `WITH RECURSIVE z(id) AS (
+       SELECT unnest($1::int[])
+       UNION
+       SELECT e.ust_emir_id FROM z JOIN uretim_emri e ON e.id = z.id WHERE e.ust_emir_id IS NOT NULL)
+     SELECT e.id FROM uretim_emri e WHERE e.id IN (SELECT z.id FROM z) ORDER BY e.id FOR UPDATE`, [[...emirIdler]]);
+}
+
 // Emre bağlı satır açan işlem emri yabancı anahtarla zaten kilitler; stok bunu lot ve bakiyeden önce alır, çünkü sayım ve hatalı kaydı da önce emri
 // kilitler. Aynı emre yazan stok işlemleri birbirini beklemez.
 export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {
@@ -902,10 +913,17 @@ export function emirNolariGetir(db: Db, idler: readonly number[]): Promise<{ id:
 // gidenden dönmeyen (sağlam + hurda) adet var. Üst kayıt (4282) sayılmaz, partileri sayılır (4391).
 export interface EtkilenenEmirSatiri {
   id: number; emirNo: string; malzemeNo: number; durum: 'taslak' | 'planli' | 'basladi'; baslangic: string | null; basladi: boolean; fasonda: boolean;
+  adet: number; parcaRevizyonKodu: string | null;
+}
+export function malzemelerinAcikEmirleriniKilitle(db: Db, malzemeNolari: readonly number[]): Promise<unknown> {
+  return db.sorgu(
+    `SELECT id FROM uretim_emri WHERE malzeme_no = ANY($1::int[]) AND durum IN ('taslak', 'planli', 'basladi') AND NOT ust_kayit
+      ORDER BY id FOR UPDATE`, [[...malzemeNolari]],
+  );
 }
 export function malzemelerinAcikEmirleriGetir(db: Db, malzemeNolari: readonly number[]): Promise<EtkilenenEmirSatiri[]> {
   return db.sorgu(
-    `SELECT e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum, ${TARIH('e.baslangic')} AS baslangic,
+    `SELECT e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum, ${TARIH('e.baslangic')} AS baslangic, e.adet, e.parca_revizyon_kodu AS "parcaRevizyonKodu",
             (e.baslama IS NOT NULL OR EXISTS (
               SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.baslama IS NOT NULL)) AS basladi,
             EXISTS (
@@ -936,14 +954,17 @@ export function malzemeninSonEmirleriGetir(db: Db, malzemeNo: number, sinir: num
 }
 
 // ECO kapanışının üretim kanıtı (4944): malzemelerin emirleri, emre sabitlenen rota ve çizim revizyonu ve sağlam adetle biten adımların en son
-// başlayanının başlama anı (adımı olmayan eski emirde emrin kendisi). İptal emrin bitmiş adımı da üretimdir; üst kayıt üretmez.
+// başlayanının başlama anı (adımı olmayan eski emirde emrin kendisi). İptal emrin bitmiş adımı da üretimdir; üst kayıt üretmez. Yarım kaldı:
+// son adımı sağlamla bitmeden iptal edilen emir; ondan bitmiş parça çıkmamıştır.
 export interface UretimIziSatiri {
-  id: number; emirNo: string; malzemeNo: number; bitti: boolean; ustKayit: boolean; rotasiDegisir: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
-  cizimRevizyonId: number | null; sonBitenBaslama: string | null;
+  id: number; emirNo: string; malzemeNo: number; bitti: boolean; acik: boolean; ustKayit: boolean; rotasiDegisir: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
+  cizimRevizyonId: number | null; sonBitenBaslama: string | null; yarimKaldi: boolean;
 }
-const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, e.ust_kayit AS "ustKayit", ${ISO('e.acilma')} AS acilma,
+const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AS acik, e.ust_kayit AS "ustKayit", ${ISO('e.acilma')} AS acilma,
   (e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND e.ust_emir_id IS NULL
     AND NOT EXISTS (SELECT 1 FROM uretim_emri c WHERE c.ust_emir_id = e.id AND c.durum <> 'iptal')) AS "rotasiDegisir",
+  (e.durum = 'iptal' AND NOT coalesce((SELECT i.durum = 'tamam' AND i.saglam_adet > 0 FROM uretim_emirleri_is_emri i
+    WHERE i.uretim_emri_id = e.id ORDER BY i.sira DESC LIMIT 1), false)) AS "yarimKaldi",
   ${TARIH('e.baslama')} AS "baslamaGunu", e.kaynak_rota_revizyonu_id AS "rotaRevizyonId", e.parca_cizim_revizyon_id AS "cizimRevizyonId",
   (SELECT ${NULLU_ISO('b.an')} FROM (
      SELECT CASE WHEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri v WHERE v.uretim_emri_id = e.id)

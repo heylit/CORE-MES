@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { rezerveKaldir } from './servis.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { kararEksisiOrtami, type Emir } from './karar-eksisi-ortak.test.ts';
 
 // 4865: teslim alınmadan sayılan işte hurdanın parçası adıma gelen hâldedir. Sayılmış, şartlı ya da başka emrin parçası yerinde kalır.
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['gelen', 'baskasi', 'sinir'] as const) describe(`stok: hurda yalnız hurda edilen parçayı düşürür, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
-  const { yer, alindi, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, karar, kisi, kisiler, kolAyir, makineEkle, o, op10, op30, say, statu, tx, yeniFreze } = kararEksisiOrtami(`stok_hurda_parcasi_${paket}`);
+for (const paket of ['gelen', 'baskasi', 'sinir'] as const) for (const bolum of [0, 1]) describe(`stok: hurda yalnız hurda edilen parçayı düşürür, ${paket} (gerçek PostgreSQL), ${bolum + 1}. bölüm`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { yer, alindi, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, karar, kisi, kisiler, kolAyir, makineEkle, o, op10, op30, say, statu, tx, yeniFreze } = kararEksisiOrtami(`stok_hurda_parcasi_${paket}_${bolum}`);
 
   // Freze istasyonunda duran: hâl/kalite=miktar. eksi: gelen hâlin lotsuz eksisi. Sıra veritabanının harf sıralamasına bağlı değildir.
   const duran = async (konum = yer.freze.konum): Promise<string> => (await o().vt.sorgu<{ s: string }>(

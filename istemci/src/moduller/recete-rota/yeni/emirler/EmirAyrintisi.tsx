@@ -39,7 +39,7 @@ const KAPANIS_EVI = '/uretim-emirleri/kapanis';
 // Talep satın alma merkezinde değil, talep açanın Taleplerim sayfasında açılır (2405 a).
 const TALEP_YOLU = '/taleplerim?bolum=yeni';
 const TALEP_DURUMU: Record<NonNullable<IhtiyacSatinAlma['talepDurumu']>, string> = {
-  taslak: 'taslak', talep_onayda: 'talep onayında', teklif_isteniyor: 'teklif toplanıyor', degerlendirme: 'değerlendirmede', onayda: 'onay bekliyor', siparis_verildi: 'sipariş verildi',
+  taslak: 'taslak', talep_onayda: 'talep onayında', onayi_kaldirildi: 'onayı kaldırıldı', teklif_isteniyor: 'teklif toplanıyor', degerlendirme: 'değerlendirmede', onayda: 'onay bekliyor', siparis_verildi: 'sipariş verildi',
   teslim_alindi: 'teslim alındı', iptal: 'iptal',
 };
 // Malzemenin bu emir için en ileri satın alma aşaması; fiyat ve tedarikçi yok.

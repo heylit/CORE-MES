@@ -36,7 +36,7 @@ import {
 import { projeAdlari } from '../projeler/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisilerinRolIslemleri, kullaniciYukle } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
+import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, lotStoktaIzleniyorMu, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
 import { bekleyenSiralar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonKunyeleri, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
@@ -83,7 +83,7 @@ import { gondermeAdlari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { IS_DEGISIMI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
-import { paketKayitIletisi } from './kurallar.ts';
+import { eksikRetUyarisi, paketKayitIletisi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export const SURUM = '26';
@@ -536,7 +536,7 @@ async function isEmriTaslaklari(
     const adim = acikAdimi(g.isEmri);
     const smartes = smartesAlani(g.istasyon?.id ?? null, g.makineKodu);
     const bekleyen = emirler.get(g.isEmri.uretimEmriId)?.bekletme;
-    const bekletme = bekleyen ? BEKLEME_NEDENI_ADLARI[bekleyen.neden] : null;
+    const bekletme = bekleyen ? bekleyen.ad ?? BEKLEME_NEDENI_ADLARI[bekleyen.neden] : null;
     const paket = halAlaniniEkle(smartesCalismaAlaniniEkle(calisilanMakinelerAlaniniEkle(adayMakineleriAlaniniEkle(sayimKaynagiAlaniniEkle(bekletmeAlaniniEkle(saglamAlaniniEkle(hataliAlaniniEkle(eksiAlaniniEkle(kuyrukAlanlariniEkle(govde, { kuyruk: kuyrukSirasi, planSaati: saatler.get(kimlik) ?? null }), adim?.eksik),
       adim?.hataliAdet ?? hatali(g.isEmri.uretimEmriId, g.isEmri.id)), g.parca ? null : saglamlar.get(g.isEmri.id)), bekletme), smartes.smartes, smartes.makineler), adayKodlari(g)), calisilanKodlari(g)), smartesCalismasi(g.isEmri.id)), g.parca ? null : adim ?? (emirler.get(g.isEmri.uretimEmriId)?.acikAdimlar === undefined ? null : BASLAMAMIS_ADIM));
     const sonHali = yenidenSunumAlaniniEkle(paket, yenidenSunumlar.get(kimlik));
@@ -1313,7 +1313,11 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   };
   if (kayit.karar === 'Ret') {
     const redde = await istasyonLotKarari(db, { ...stok, karar: 'ret' });
-    return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Ret', redde, adet: await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet) }, onceki);
+    const duran = await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet);
+    // Yeniden sunulan lotun parçası önceki retle zaten reddedir.
+    const eksik = yeniden === undefined ? eksikRetUyarisi(redde, duran) : null;
+    const uyari = eksik !== null && await lotStoktaIzleniyorMu(db, stok) ? eksik : null;
+    return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Ret', redde, adet: duran, ...(uyari === null ? {} : { uyari }) }, onceki);
   }
   const redler = [...oncekiLotKararlari(onceki), alanOku(onceki, 'lotKarari')].map((k) => alanOku(alanOku(k, 'kayit'), 'no')).filter((no) => typeof no === 'string');
   const { serbest, uyari } = await yenidenSunulanLotuKabulEt(db, { ...stok, redler });

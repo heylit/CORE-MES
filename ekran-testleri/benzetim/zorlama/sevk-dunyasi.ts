@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
 import { islemBul } from './islemler.ts';
 import type { Islem } from './islemler.ts';
@@ -13,7 +14,7 @@ export async function sevkDunyasiAc(s: Sinanan, kopya: KopyaVt): Promise<Sinanan
   try {
     let sira = 0;
     const b = await sonaGotur(o, {
-      bugun: new Date().toISOString().slice(0, 10), kimlik: (ad) => `bnz-sevk-${ad}-${String(sira += 1)}`, sevksiz: true,
+      bugun: tesisGunu(Date.now()), kimlik: (ad) => `bnz-sevk-${ad}-${String(sira += 1)}`, sevksiz: true,
       yap: async (istek) => {
         const c = await gonder(o.istemci, istek);
         if (c.sonuc === 'hata') throw new Error(`Sevk dizilerinin fabrikası kurulurken sunucu hatası: ${istek.yontem} ${istek.yol} ${String(c.durum)} ${c.ileti}`.slice(0, 600));

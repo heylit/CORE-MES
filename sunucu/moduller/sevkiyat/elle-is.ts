@@ -17,7 +17,10 @@ type Girdi = ElleKalemGovdesi & { yerMetni: string | null; kilogram: number | nu
 export async function elleKalemAc(db: Db, yazan: Yazan, g: Girdi): Promise<number[]> {
   const ihlal = elleKalemIhlalleri(g);
   if (ihlal.length) throw dogrulama(ihlal[0]!.ileti, ihlal[0]!.alan, ihlal);
-  if (g.firmaId !== null && !(await firmaVarMi(db, g.firmaId)).var) throw dogrulama('Firma bulunamadı.', 'firmaId');
+  if (g.firmaId !== null) {
+    const f = await firmaVarMi(db, g.firmaId);
+    if (!f.aktif) throw dogrulama(f.var ? 'Firma artık pasif; başka firma seçin.' : 'Firma bulunamadı.', 'firmaId');
+  }
   const noktaId = g.yerMetni === null ? null : await sorgu.adliNokta(db, g.yerMetni);
   const yerVar = noktaId !== null || (g.firmaId !== null && (await sorgu.firmaNoktalari(db, [g.firmaId])).has(g.firmaId));
   // Ağırlık işin alanıdır. Yeri bilinmeyen ya da firmanın taşıdığı kalem işe çevrilmez; ağırlığı açıklamada durur, kaybolmaz.

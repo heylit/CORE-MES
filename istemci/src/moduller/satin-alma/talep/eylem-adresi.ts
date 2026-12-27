@@ -24,10 +24,10 @@ export function eylemAdresi(t: Pick<Talebim, 'id'>, tur: 'teklif' | 'onay' | 'si
 // "İncele ve onayla" ile talebin sayfasını açar, kararı oradaki bantta verir (4665). Reddedilen talep sahibindedir. 4577: dört göz açıkken talebi açan ya da talep eden kendi
 // talebinde tuş görmez (sunucu da reddeder); kapalıyken görür, onayı dört gözsüz yazılır.
 // Onayda ve karar onaysızken hem yazan hem onaylayan "Teklifi onayla" görür; yalnız yazan görmez (onay başkasında).
-export function talepEylemi(t: Pick<Talebim, 'id' | 'durum' | 'kararOnayli' | 'talepOnayiReddi' | 'benim' | 'kendiOnaylayamaz'>, islemler: readonly string[]): TalepEylemi | null {
+export function talepEylemi(t: Pick<Talebim, 'id' | 'durum' | 'kararOnayli' | 'talepOnayiReddi' | 'onayiKaldirildi' | 'benim' | 'kendiOnaylayamaz'>, islemler: readonly string[]): TalepEylemi | null {
   const yaz = islemler.includes('satin-alma.yaz');
   if (t.durum === 'talep_onayda') {
-    const bekliyor = t.talepOnayiReddi === null || t.talepOnayiReddi === undefined;
+    const bekliyor = (t.talepOnayiReddi === null || t.talepOnayiReddi === undefined) && t.onayiKaldirildi === undefined;
     return bekliyor && (t.kendiOnaylayamaz ?? t.benim) !== true && islemler.includes('satin-alma.onayla')
       ? { etiket: 'İncele ve onayla', simge: 'check', adres: talepOnayiAdresi(t, 'talepler') } : null;
   }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
@@ -102,7 +102,24 @@ describe('3D Atölyesi > Talimat (4210 A)', () => {
     expect(s.map((r) => r.textContent)).toEqual(['10Talaşlı işlemeTalimat yok3B sahne yok3B stüdyo', '20MontajSürüm 4Taslak 53B: 2 adım · 3 parça3B stüdyo']);
     expect(screen.getByText(/rota rev C/).textContent).toBe('ORN-MNT-104 · rota rev C (yürürlükte)');
     expect(yollar).toContain('/rota/revizyonlar/31');
+    expect(screen.getByText(/^Operatör yayınlanan sürümü görür/).textContent).toContain('Taslağı operatör görmez.');
     expect(yollar.filter((y) => y.includes('revizyonId'))).toEqual([]);
+  });
+
+  it('parça araması adreste durur; parça ve adım seçilince düşmez, adresle açılınca süzülü okunur (5237)', async () => {
+    sunucuKur();
+    cizdir('/geometri/talimat');
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Parça ara' }), { target: { value: 'ORN-MNT' } });
+    await waitFor(() => { expect(adres.son).toBe('/geometri/talimat?ara=ORN-MNT'); });
+    fireEvent.click(within(await screen.findByRole('list', { name: 'Parçalar' })).getAllByRole('button')[0]!);
+    await waitFor(() => { expect(adres.son).toBe('/geometri/talimat?urun=7&ara=ORN-MNT'); });
+    fireEvent.click(within((await satirlar())[1]!).getByRole('button', { name: '3B stüdyo' }));
+    await waitFor(() => { expect(adres.son).toBe('/geometri/talimat?urun=7&op=20&ara=ORN-MNT'); });
+    cleanup();
+    const yollar = sunucuKur();
+    cizdir('/geometri/talimat?urun=7&ara=ORN-MNT');
+    expect((await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Parça ara' })).value).toBe('ORN-MNT');
+    expect(yollar.filter((y) => y.startsWith('/geometri/modeller?')).every((y) => y.includes('ara=ORN-MNT'))).toBe(true);
   });
 
   it('adımın 3B stüdyosu aynı sayfada açılır, OP adrese yazılır; kapatınca adresten düşer', async () => {

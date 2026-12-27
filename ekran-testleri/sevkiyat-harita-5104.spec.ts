@@ -1,4 +1,4 @@
-import type { GunPlaniCevabi, SevkiyatIsi, SevkiyatIsleriCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { GunPlaniCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, SoforlerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { Page } from '@playwright/test';
 import { expect, kutusundanTasanlar, tasmaOlc, test, yazi130 } from './ortak.ts';
 
@@ -149,7 +149,7 @@ async function seferKur(page: Page, onayli: boolean, rota: Partial<GunPlaniCevab
     const ilk = gunPlani(tarih);
     return { ...ilk, rotalar: ilk.rotalar.map((r) => (r.aracId === 1 ? { ...r, onaylandi: onayli ? '2026-12-01T07:00:00.000Z' : null, ...rota, ...ek } : r)) };
   };
-  await page.route('**/api/sevkiyat/soforler?*', (r) => r.fulfill({ json: { soforler: [{ id: 7, ad: SOFOR.ad, yok: true }, { id: 8, ad: 'ORN Şoför B', yok: false }] } }));
+  await page.route('**/api/sevkiyat/soforler?*', (r) => r.fulfill({ json: { soforler: [{ id: 7, ad: SOFOR.ad, yok: true }, { id: 8, ad: 'ORN Şoför B', yok: false }], sonSoforler: [{ aracId: 1, kisiId: 8 }] } satisfies SoforlerCevabi }));
   await page.route('**/api/sevkiyat/planlar/*', (r) => r.fulfill({ json: cevap(new URL(r.request().url()).pathname.split('/').at(-1)!) }));
   await page.route('**/api/sevkiyat/planlar/*/araclar/1/*', (r) => {
     const parca = new URL(r.request().url()).pathname.split('/');
@@ -165,13 +165,23 @@ for (const yazi of [100, 130]) {
     await ac('/sevkiyat/tum-isler');
     await page.getByRole('region', { name: 'Harita ve araçlar' }).getByRole('button', { name: /ORN Kamyonet/ }).click();
     const sefer = page.locator('.tc-sevkiyat-arac-seferi');
-    await expect(sefer.getByLabel('ORN Kamyonet şoförü')).toHaveValue('7');
+    const sofor = sefer.getByRole('button', { name: 'ORN Kamyonet şoförü' });
+    await expect(sofor).toContainText(SOFOR.ad);
     await expect(sefer.getByText(`${SOFOR.ad} o gün yok.`)).toBeVisible();
     const tasma = async (ne: string) => {
       expect((await tasmaOlc(page)).belge, `${ne}: yatay taşma`).toBeLessThanOrEqual(0);
       expect(await kutusundanTasanlar(page, '.tc-si-arac, .tc-sevkiyat-arac-seferi, .tc-sevkiyat-arac-seferi > *'), `${ne}: kutusundan taşan`).toEqual([]);
     };
     await tasma('taslak');
+    // Şoför yazarak aranır; aracın son şoförü üstte önerilir, açıp kapatmak yazmaz (5276).
+    await sofor.click();
+    const secenekler = page.getByRole('listbox', { name: 'ORN Kamyonet şoförü' }).getByRole('option');
+    await expect(secenekler).toHaveText(['Şoför seçin', 'ORN Şoför Bson şoför', `${SOFOR.ad}o gün yok`]);
+    await page.getByPlaceholder('Ad yazın').fill('uzun');
+    await expect(secenekler).toHaveCount(1);
+    expect(await kutusundanTasanlar(page, '.tc-ksecici-acilir, .tc-ksecici-acilir > *, .tc-ksecici-secenek > *'), 'açık şoför listesi').toEqual([]);
+    expect((await tasmaOlc(page)).belge, 'şoför listesi açıkken yatay taşma').toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
     await sefer.getByRole('button', { name: 'ORN Kamyonet aracını onayla' }).click();
     await expect(sefer.getByRole('button', { name: 'ORN Kamyonet onayını kaldır' })).toBeVisible();
     await tasma('onaylı');

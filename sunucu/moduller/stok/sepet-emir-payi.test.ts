@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -15,6 +15,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { lotuBagla, sahipsizBirak } from './karar-eksisi-ortak.test.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { alinabilirDonenler, hareketYaz } from './sorgular.ts';
@@ -34,7 +35,8 @@ interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır. Paketi sepet-emir-payi-*.test.ts dosyaları koşturur (kendi testi yoktur): tek
 // dosyada sırayla koşunca Windows işinin sınırını tek başına dolduruyordu.
 export type SepetPaketi = 'sepet' | 'lot' | 'sayim' | 'kol' | 'yolda' | 'ilerlemis' | 'sonradan' | 'bekleyen' | 'sayilan' | 'eksili';
-export const sepetTakimi = (paket: SepetPaketi): void => void describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+export const sepetTakimi = (paket: SepetPaketi): void => [0, 1].forEach((bolum) => void describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket}, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
@@ -174,7 +176,7 @@ export const sepetTakimi = (paket: SepetPaketi): void => void describe(`stok: is
   const sahipsizIptal = async (e: Emir): Promise<void> => { await iptalEt(e); await sahipsizBirak(o().vt, e.id, kisiler.get('yonetici')!); };
 
   before(async () => {
-    ortam = await testVeritabaniKur(`stok_sepet_emir_payi_${paket}`);
+    ortam = await testVeritabaniKur(`stok_sepet_emir_payi_${paket}_${bolum}`);
     await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
@@ -2539,4 +2541,4 @@ export const sepetTakimi = (paket: SepetPaketi): void => void describe(`stok: is
   });
   }
   }
-});
+}));

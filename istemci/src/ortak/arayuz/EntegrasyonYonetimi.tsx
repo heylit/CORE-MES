@@ -5,6 +5,7 @@ import type {
   EntegrasyonAkisi, EntegrasyonGunlukCevabi, EntegrasyonGunlukSatiri, EntegrasyonKomutCevabi, EntegrasyonYonetimiCevabi, EntegrasyonYonu,
 } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { SIKLIK_ETIKETI, type OkumaSikligi } from '#paylasilan/okuma-sikligi.ts';
+import { useAdresAramasi } from '../veri/adres-aramasi.ts';
 import { api, hataIletisi } from '../veri/api.ts';
 import { useOturum } from '../veri/oturum.ts';
 import { zamanMetni } from '../veri/zaman-metni.ts';
@@ -122,7 +123,7 @@ export function EntegrasyonYonetimi({ ad, kok, araclar }: Ozellikler) {
   const yazabilir = useOturum().data?.islemler.includes('ayarlar.yaz') === true;
   const [secili, setSecili] = useState<string | null>(null);
   const [kesOnayi, setKesOnayi] = useState(false);
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi('akis-ara');
   const [suzgec, suzgecYaz] = useState<AkisSuzgeci>('hepsi');
   const [tumGunluk, tumGunlukYaz] = useState(false);
   const ayrintiRef = useRef<HTMLElement>(null);

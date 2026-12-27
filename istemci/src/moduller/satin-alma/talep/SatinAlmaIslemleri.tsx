@@ -12,7 +12,7 @@ import { eylemCalistir, toast } from '../merkez/ui.ts';
 import { merkezAbone, merkezSurumu } from '../merkez/views.ts';
 import { anahtarlar } from './ortak.ts';
 
-// 4681: satın almanın talep işlemleri (düzenle, iptal, sil, onay formu, ayır) herkesin gördüğü talep sayfasındadır; ayrı sayfaları yoktur.
+// 4681: satın almanın talep işlemleri (iptal, sil, onay formu, ayır) herkesin gördüğü talep sayfasındadır; ayrı sayfaları yoktur.
 // Kuralları ve pencereleri merkezindir (merkez/ui.ts); sayfa gömülü Merkez ile onları adıyla çağırır.
 
 /** Talebin satın alma kaydı (teklif, karar, fiyat geçmişi). Merkez yüklenene kadar null; kayıt değişince talebin sayfası yeniden okunur. */
@@ -45,10 +45,8 @@ export function useSatinAlmaTalebi(t: Talebim, acik: boolean): { r: PurchaseRequ
 const ISLEM = (anahtar: string, baslik: string, simge: SimgeAdi, tehlike = false): MenuOgesi =>
   ({ anahtar, baslik, simge, sec: () => { eylemCalistir(anahtar); }, ...(tehlike ? { ton: 'tehlike' as const } : {}) });
 
-/** `kendiDuzenler`: başlıkta talep edenin Düzenle tuşu varsa menüde ikinci bir düzenleme olmaz. */
-export function satinAlmaMenusu(r: PurchaseRequest, yazar: boolean, kendiDuzenler: boolean): MenuOgesi[] {
+export function satinAlmaMenusu(r: PurchaseRequest, yazar: boolean): MenuOgesi[] {
   return [
-    ...(yazar && !kendiDuzenler ? [ISLEM('req-edit', 'Talebi düzenle', 'edit')] : []),
     ...(r.award ? [ISLEM('approval-form', 'Onay formunu göster', 'file')] : []),
     // Gruptaki başka talep sipariş edildiyse geri alma ikinci alım doğurabilir: tuş öne çıkmaz, uyarının altında menüde durur.
     ...(yazar && r.status === 'cancelled' && ikinciAlimUyarisi(r) ? [ISLEM('req-uncancel', 'İptali geri al', 'rotate')] : []),

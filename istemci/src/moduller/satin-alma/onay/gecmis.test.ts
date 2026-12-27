@@ -42,6 +42,21 @@ describe('4421 SAT-V6: Tüm onaylar satırları yüklenmiş taleplerden türer',
     ]);
   });
 
+  it('5124: onayı kaldırma ret sayılmaz, onaysız düzenleme satır üretmez', () => {
+    const d = (id: number, tur: string, ek: object = {}) => ({ id, tur, kisiId: 5, kisiAdi: 'ORN Alıcı', vekaletenAdi: null, notlar: 'ORN', zaman: new Date(T0 + id * SAAT).toISOString(), ...ek });
+    const r = talep({ status: 'reqApproval', talepOnaylari: [d(1, 'gonder'), d(2, 'onay'), d(3, 'ret', { onayKaldirma: 'kaldirma' }), d(4, 'ret', { onayKaldirma: 'duzenleme' })] as unknown as PurchaseRequest['talepOnaylari'] });
+    const s = onayGecmisi([r], ortam());
+    expect(s.map((x) => [x.anahtar, x.durum])).toEqual([['t:3', 'kaldirildi'], ['t:2', 'onaylandi']]);
+    expect(gecmisSuz(s, { durum: 'kaldirildi', tur: 'hepsi', bas: '', son: '', yalnizVekaleten: false }).map((x) => x.anahtar)).toEqual(['t:3']);
+  });
+
+  it.each([['ilk onay', 0], ['yeniden onay', 2]])('5124: %s beklerken yazılan düzenleme bekleyen satırı düşürmez', (_ad, once) => {
+    const d = (id: number, tur: string, ek: object = {}) => ({ id, tur, kisiId: 5, kisiAdi: 'ORN Alıcı', vekaletenAdi: null, notlar: 'ORN', zaman: new Date(T0 + id * SAAT).toISOString(), ...ek });
+    const eski = [d(1, 'onay'), d(2, 'ret', { onayKaldirma: 'kaldirma' })].slice(0, once);
+    const r = talep({ status: 'reqApproval', talepOnaylari: [...eski, d(3, 'gonder'), d(4, 'ret', { onayKaldirma: 'duzenleme' })] as unknown as PurchaseRequest['talepOnaylari'] });
+    expect(onayGecmisi([r], ortam()).filter((x) => x.durum === 'bekliyor').map((x) => x.gonderim)).toEqual([T0 + 3 * SAAT]);
+  });
+
   it('sipariş reti metni çözülür; önekli olmayan hareket satır üretmez', () => {
     expect(siparisRetiCoz(`${SIPARIS_RET_ONEKI} (öneren ORN Alıcı)`)).toEqual({ oneren: 'ORN Alıcı', vekaleten: null, not: '' });
     expect(siparisRetiCoz(`${SIPARIS_RET_ONEKI} (öneren ORN Alıcı): ORN not: iki nokta`)).toEqual({ oneren: 'ORN Alıcı', vekaleten: null, not: 'ORN not: iki nokta' });

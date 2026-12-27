@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -49,12 +49,19 @@ function sunucuKur({ kullanici, kisiler = [AYSE, MEHMET], yazma }: Kurulum) {
   return istekler;
 }
 
-function ac(adres = '/personel') {
+// Pencere açıkken genel aramadan öteki kişiye geçmenin yerine.
+function Gecis({ yol }: { yol: string }) {
+  const git = useNavigate();
+  return <button type="button" onClick={() => { void git(yol); }}>öteki kişi</button>;
+}
+
+function ac(adres = '/personel', oteki?: string) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
       <MemoryRouter initialEntries={[adres]}>
         <BildirimSaglayici>
+          {oteki === undefined ? null : <Gecis yol={oteki} />}
           <Routes>
             <Route path="/personel" element={<Personel />} />
             <Route path="/ayarlar/yetkiler" element={<p>Yetkiler sayfası</p>} />
@@ -344,6 +351,31 @@ describe('Personel', () => {
       expect((pencere.getByLabelText(etiketli('Ad')) as HTMLInputElement).value).toBe('Ayşe Deneme');
       expect((pencere.getByLabelText(etiketli('Sicil no')) as HTMLInputElement).value).toBe('S-1');
       expect((pencere.getByLabelText(etiketli('Görev')) as HTMLInputElement).value).toBe('Tornacı');
+    });
+
+    it('5295: form açıkken öteki kişiye geçince onun alanları gelir, ilk kişininki ona kaydedilmez', async () => {
+      const istekler = sunucuKur({ kullanici: YAZAR, kisiler: [{ ...AYSE, sicilNo: 'S-1', gorev: 'Tornacı' }, { ...MEHMET, sicilNo: 'S-2' }] });
+      ac('/personel?kisi=10', '/personel?kisi=11');
+      await screen.findByRole('dialog', { name: 'Düzenle: Ayşe Deneme' });
+      fireEvent.click(screen.getByText('öteki kişi'));
+      const pencere = within(await screen.findByRole('dialog', { name: 'Düzenle: Mehmet Deneme' }));
+      fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => { expect(istekler.filter((i) => i.govde !== undefined)).toEqual([{ yol: '/kisiler/11/duzenle', govde: { ad: 'Mehmet Deneme', sicilNo: 'S-2', gorev: '', surum: 1 } }]); });
+    });
+
+    it('5295: hesap penceresi açıkken öteki kişiye geçince kullanıcı adı önerisi ve seçilen rol yenilenir', async () => {
+      const veli = { ...MEHMET, id: 12, ad: 'Veli Deneme' };
+      sunucuKur({ kullanici: YONETICI, kisiler: [MEHMET, veli] });
+      ac('/personel?kisi=11&hesap=1', '/personel?kisi=12&hesap=1');
+      const pencere = async (ad: string) => within(await screen.findByRole('dialog', { name: new RegExp(ad) }));
+      const ilk = await pencere('Mehmet Deneme');
+      await ilk.findByRole('option', { name: 'Depo' });
+      fireEvent.change(ilk.getByLabelText(etiketli('Rol')), { target: { value: '1' } });
+      expect((ilk.getByLabelText(etiketli('Kullanıcı adı')) as HTMLInputElement).value).toBe('mehmet.deneme');
+      fireEvent.click(screen.getByText('öteki kişi'));
+      const oteki = await pencere('Veli Deneme');
+      expect((oteki.getByLabelText(etiketli('Kullanıcı adı')) as HTMLInputElement).value).toBe('veli.deneme');
+      expect((oteki.getByLabelText(etiketli('Rol')) as HTMLSelectElement).value).toBe('');
     });
 
     it('?yeni=1 boş kişi formunu açar', async () => {

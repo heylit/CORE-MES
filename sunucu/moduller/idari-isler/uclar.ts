@@ -4,7 +4,7 @@ import {
   demirbasCevabi, demirbasEkleGovdesi, demirbasGuncelleGovdesi, demirbaslarCevabi, iadeGovdesi, kisiyeBaglaGovdesi, zimmetCevabi, zimmetleGovdesi,
   zimmetlerCevabi, zimmetlerimCevabi,
   aracCevabi, aracEkleGovdesi, aracGoreviCevabi, aracGorevleriCevabi, aracGuncelleGovdesi, aracTalebiAcGovdesi, araclarCevabi, bitirGovdesi, bugunCevabi, durumGovdesi, firmaSecenekleriCevabi, firmaSecimSorgusu, idParametresi, kapatGovdesi, kisiSecenekleriCevabi,
-  gorevKmGovdesi, gorevOnaylaGovdesi, kontrolCevabi, masrafCevabi, masrafEkleGovdesi, masrafIptalGovdesi, masraflarCevabi, kontrolEkleGovdesi, kontrolGuncelleGovdesi, kontrolKaydiParametresi, kontrolKayitlariCevabi, kontrollerCevabi, raporEkleGovdesi, raporParametresi, reddetGovdesi, sonYerlerCevabi,
+  gorevKmGovdesi, gorevOnaylaGovdesi, gorevSevkiyatCevabi, gorevSevkiyatSorgusu, kontrolCevabi, masrafCevabi, masrafEkleGovdesi, masrafIptalGovdesi, masraflarCevabi, kontrolEkleGovdesi, kontrolGuncelleGovdesi, kontrolKaydiParametresi, kontrolKayitlariCevabi, kontrollerCevabi, raporEkleGovdesi, raporParametresi, reddetGovdesi, sonYerlerCevabi,
   talepAcGovdesi, talepCevabi, talepPanosuCevabi, taleplerimCevabi, taleplerimSorgusu, ustlenGovdesi, yapildiCevabi, yapildiGovdesi, yemekBildirGovdesi, yemekGunuCevabi,
   yemekSorgusu,
 } from '#paylasilan/sozlesme/idari-isler.ts';
@@ -13,7 +13,7 @@ import * as servis from './servis.ts';
 // Talebi her personel kendi adına açar ve yalnız kendi taleplerini görür (talep-ac); bütün talepleri idari işler ve müdür okur (oku);
 // üstlenme, bırakma, kapatma ve red idari işlerindir (talep-yonet); talep yalnız talep-yonet işlemi olan kişiye atanır.
 // Periyodik kontrolleri oku okur, kontrol-yaz yazar; yemek sayısını oku okur, yemek-yaz bildirir; araç kartını oku okur, filo-yaz yazar. Araç görev talebini her çalışan kendi adına açar, görür ve geri
-// çeker (arac-talebi-ac); bütün görevleri oku okur; onay, red, çıkış ve dönüş km'si filo-yaz'dır. Araç masrafını ve tutarını oku okur,
+// çeker (arac-talebi-ac); bütün görevleri oku okur; onay, red, çıkış ve dönüş km'si filo-yaz'dır; aracın sevkiyattaki onaylı günlerini de filo-yaz okur (yalnız gün). Araç masrafını ve tutarını oku okur,
 // filo-yaz yazar ve iptal eder. Demirbaşı ve zimmet geçmişini oku okur; demirbaş kaydı, zimmetleme, iade ve kişiye bağlama zimmet-yaz'dır.
 export const uclar = [
   uc({
@@ -138,6 +138,11 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/idari-isler/arac-gorevleri', yetki: 'idari-isler.oku', cevap: aracGorevleriCevabi,
     isle: async ({ db }) => ({ gorevler: await servis.aracGorevleri(db) }),
+  }),
+  uc({
+    yontem: 'GET', yol: '/idari-isler/arac-gorevleri/:id/sevkiyat-gunleri', yetki: 'idari-isler.filo-yaz', parametre: idParametresi, sorgu: gorevSevkiyatSorgusu,
+    cevap: gorevSevkiyatCevabi,
+    isle: async ({ db, parametre, sorgu }) => ({ gunler: await servis.gorevSevkiyatGunleri(db, parametre.id, sorgu.aracId) }),
   }),
   uc({
     yontem: 'GET', yol: '/idari-isler/zimmetlerim', yetki: 'idari-isler.talep-ac', cevap: zimmetlerimCevabi,

@@ -7,7 +7,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { AZAMI_ADIM, BEKLEME_NEDENI_ADLARI, EMIR_TURLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { AZAMI_ADIM, EMIR_TURLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { FasonGidisFazlasi } from '#paylasilan/sozlesme/fazla.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
@@ -56,6 +56,7 @@ import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, GirenSiniri, IsEmriKaynakTuru, KolDurumu, OnculTuru, RaftakiHatali, UretimYeri } from './kurallar.ts';
 import { ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
+import { emirBeklemeleri, kararBeklemesiniDenetle } from './karar-bekleyen.ts';
 import { acilanEmriHaberVer } from './emir-acildi-bildirimi.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
@@ -878,7 +879,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Pro
   const simdi = Date.now();
   const partisiBaslamis = await s.partisiBaslamisUstKayitlar(db, emirler.filter((e) => e.ustKayit).map((e) => e.id));
   const fasonGidisleri = await tamGidisler(db, emirler, isEmirleri);
-  const bekletmeler = new Map((await s.aktifBekletmeler(db, emirler.map((e) => e.id))).map((b) => [b.uretimEmriId, BEKLEME_NEDENI_ADLARI[b.neden]]));
+  const bekletmeler = new Map((await emirBeklemeleri(db, emirler.map((e) => e.id))).map((b) => [b.uretimEmriId, b.ad]));
   const dugumOf = (id: number): EmirDilimiSatiri['isEmirleri'][number]['dugum'] => {
     const d = dugumler.get(id);
     return d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
@@ -1590,8 +1591,10 @@ export async function adimdakiParcaKollari(db: Db, isEmriId: number): Promise<{ 
   const [adim] = await s.isEmirleriBul(db, [isEmriId]);
   if (adim === undefined) return { islenen: 0, islemeyen: [] };
   const kollar = (await s.parcaKollariGetir(db, [adim.uretimEmriId])).filter((k) => k.kaynak);
+  // İşe katılmış parti kendi yaptığı adımlarda kendi hedefinde sayılır; işin adedinde de kalırsa iki kez sayılırdı (5211).
+  const katilanlar = katilanKollar(adim.uretimEmriId, await s.isEmirleriGetir(db, [adim.uretimEmriId]), await s.birlesenKollarGetir(db, adim.uretimEmriId), kollar);
   return {
-    islenen: Math.round(dalBasiAdedi(katilaninYaptigi(parcaKollariYaptigi(kollar), adim.sira), adim)),
+    islenen: Math.round(dalBasiAdedi(katilaninYaptigi(katilanlar, adim.sira), adim)),
     islemeyen: kollar.filter((k) => !k.siralar.includes(adim.sira)).map((k) => k.id),
   };
 }
@@ -1940,7 +1943,11 @@ export async function fasonGidisiKaydet(
   if (engeller.length > 0 && elle?.engelOnayi !== true) throw cakisma(elleEngelOnayiMetni(engeller.length), { elleEngelleri: engeller });
   // 1208: GKK'sız açılmış emir ilk gidişte otomatik GKK'sını alır (adım bitmemiş, arkası başlamamış).
   await otomatikGkkKoy(db, kisiId, emirId);
-  if (isEmri.durum === 'bekliyor') await kolAdimiBaslarMi(db, e, isEmri, kisiId);
+  if (isEmri.durum === 'bekliyor') {
+    // 4943: ilk gidiş adımı başlatır. Başlamış fason adımın sonraki gidişi ve dönüşü serbesttir.
+    await kararBeklemesiniDenetle(db, emirId, gecmis.an ?? null);
+    await kolAdimiBaslarMi(db, e, isEmri, kisiId);
+  }
   const an = gecmis.an ?? await s.anAl(db);
   // İlk gidiş fason iş emrini başlatır.
   if (isEmri.durum === 'bekliyor') {
@@ -3315,6 +3322,8 @@ export async function partileriBirlestir(
   if (ihlal !== null) throw cakisma(ihlal);
   const adim = siradakiIsEmri(isEmirleri.filter((i) => i.uretimEmriId === kaynak.id));
   if (adim === null) throw cakisma(ihlal ?? 'İki parti aynı adımda beklemeli ve o adımdan sonrası başlamamış olmalı.');
+  // Karar kaynakta kalır, parçası hedefte üretilirdi.
+  await kararBeklemesiniDenetle(db, kaynak.id, null);
   const usteDondu = hedef.id === kaynak.ustEmirId;
   // 5069: parça sayan kol yalnız aynı emrin parçasını sayan kola birleşir; mamul adedine eklenirse 3 parça 3 mamul olurdu.
   // Üstünden ayrılmış parça kolu üstüne döner; mamul adedi ondan düşmemişti, eklenmez.

@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterAll } from 'vitest';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { MerkezEkrani } from '../ekran/MerkezEkrani.tsx';
@@ -27,6 +28,12 @@ function ekran(adres = '/') {
 // 4438 b: tek sayfada bölüm açılınca ve adım düğmesiyle sayfa o bölüme kayar; jsdom kaydırma yapmaz.
 if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) Object.assign(Element.prototype, { scrollIntoView: () => {} });
 
+// Dosya bitince açık kalan ekran sökülür: gecikmeli işi (BelgePenceresi'nin yazma beklemesi) jsdom kapandıktan sonra çalışıp koşuyu
+// "window is not defined" ile düşürüyordu.
+const acikKokler = new Set<Root>();
+const sok = (kok: Root): void => { if (acikKokler.delete(kok)) act(() => { kok.unmount(); }); };
+afterAll(() => { for (const kok of [...acikKokler]) sok(kok); });
+
 // 4467 D4b: satın almacının talebe gidişi adımın sayfasına yönlenir (Teklifler'deki teklif toplama, Talepler'deki talep sayfası).
 // Uygulamada yönlendirici o sayfanın merkezini açar; testte aynısı: adres yazılır, merkez o yolla yeniden bağlanır (veri bellekte kalır).
 const MERKEZ_SAYFASI: Record<string, BaglamaSecenegi['sayfa']> = { [TEKLIF_TOPLAMA_YOLU]: 'rfqs', '/satin-alma/talepler': 'requests' };
@@ -38,8 +45,9 @@ export function ekranliBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
   const bagla = (s: BaglamaSecenegi) => {
     const k = merkeziBagla(kok, s);
     const kokR = createRoot(kok.querySelector<HTMLElement>('#sa-ekran')!);
+    acikKokler.add(kokR);
     act(() => { kokR.render(ekran()); });
-    kapat = () => { act(() => { kokR.unmount(); }); k(); };
+    kapat = () => { sok(kokR); k(); };
   };
   const git = (adres: string, yerine?: boolean) => {
     secenek.git(adres, yerine);
@@ -60,6 +68,7 @@ export function ekranCiz(adres?: string): HTMLElement {
   const kap = document.createElement('div');
   document.body.append(kap);
   const kok = createRoot(kap);
+  acikKokler.add(kok);
   act(() => { kok.render(ekran(adres)); });
   acik = { kok, kap };
   return kap;
@@ -68,7 +77,7 @@ export function ekranKaldir(): void {
   if (!acik) return;
   const { kok, kap } = acik;
   acik = null;
-  act(() => { kok.unmount(); });
+  sok(kok);
   kap.remove();
 }
 

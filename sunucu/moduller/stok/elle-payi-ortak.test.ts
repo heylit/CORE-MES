@@ -149,6 +149,13 @@ export function ellePayiOrtami(ad: string) {
     await o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor' AND fason_firma_id IS NULL ${hepsi ? '' : 'AND makine_id IS NULL'}`, [e, await makine(), istasyonId]);
     await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1 AND istasyon_id IS NULL', [e, istasyonId]);
   };
+  // İşin bekleyen adımları başka istasyona alınır; parçası önceki istasyonda durur.
+  const baskaIstasyona = async (e: number): Promise<void> => {
+    const ist = await istasyonAc();
+    await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) SELECT min(id), $1, 'istasyon', $2 FROM stok_depo", [`EP-IST-${ist}`, ist]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [e, await makine(ist), ist]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [e, ist]);
+  };
   const dagit = async (id: number, adetler: number[]): Promise<number[]> => {
     const c = await istek<{ altEmirIdleri: number[] }>('planlama', 'POST', `/adimli-emirler/${id}/partilere-dagit`, { surum: await surum(id), partiler: adetler.map((adet) => ({ adet })) });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -239,5 +246,5 @@ export function ellePayiOrtami(ad: string) {
     await ortam?.kaldir();
   });
 
-  return { kanalSec, o, kim, tx, istek, adim, surum, kur, ver, verildi, makineVer, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, yonetici: () => yoneticiId, istasyon: () => istasyonId };
+  return { kanalSec, o, kim, tx, istek, adim, surum, kur, ver, verildi, makineVer, baskaIstasyona, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, yonetici: () => yoneticiId, istasyon: () => istasyonId };
 }

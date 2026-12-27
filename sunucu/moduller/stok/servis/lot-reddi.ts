@@ -1,12 +1,13 @@
 import type { Db } from '#cekirdek/db.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
-import { adimdaAyrilanHatalilar, bolunmeAilesi, emriStoktanOnceKilitle, kollarVeAltlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { adimdaAyrilanHatalilar, emriStoktanOnceKilitle, kollarVeAltlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, birikimliMiktar, lotReddiAdedi, lotReddiDagit, lotReddindenDus, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { LotReddiKalani } from '../sorgular/lot-reddi/sorgular.ts';
 import { acikNcrPartileri, adimParcasi } from './dis-akis.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { korumali, siraliKilitle } from './ortak.ts';
+import { sinirAilesi } from './sinir-ailesi.ts';
 import { adimaGelenParcalar, adimBilgisi, adimParcasininEmirleri, adimStatusu, oncekiSayilan } from './uretim.ts';
 
 // 564 6 a: kalite istasyonunun lot kararı (Kalite Merkezi lot kaydıyla birlikte çağrılır). Ret, emrin istasyondaki serbest parçasını en çok
@@ -96,7 +97,7 @@ export async function istasyonLotKarari(db: Db, g: IstasyonLotKarari): Promise<s
   const y = await lotunYerleri(db, g);
   if (y === null) return bindenMetin(0n);
   const { konum, malzemeler, emirler } = y;
-  const aile = await bolunmeAilesi(db, g.uretimEmriId);
+  const aile = await sinirAilesi(db, g.uretimEmriId, emirler);
   const aciklama = `${lotAciklamasi(g.lotNo)}emir ${y.emirNo}`;
   return bindenMetin(await korumali(async () => {
     const adaylar = await sorgular.konumdakiEmirSerbesti(db, konum, malzemeler, emirler, aile);
@@ -111,6 +112,11 @@ export async function istasyonLotKarari(db: Db, g: IstasyonLotKarari): Promise<s
     }
     return lotReddiAdedi(plan, y.cikti);
   }));
+}
+// 5293: redde geçmeyen parça kişiye yalnız lotun parçası stokta izleniyorsa söylenir; izlenmiyorsa redde geçecek bir şey zaten yoktur.
+export async function lotStoktaIzleniyorMu(db: Db, g: Omit<IstasyonLotKarari, 'karar' | 'kisiId' | 'lotNo'>): Promise<boolean> {
+  const y = await lotunYerleri(db, g);
+  return y !== null && sorgular.emirlerinHareketiVarMi(db, y.malzemeler, y.emirler);
 }
 
 // 4816: reddedilmiş lot ayıklanıp yeniden sunulur ve kabul edilirse kalan parça serbeste döner. Yalnız bu lotun kendi retlerinin (redler)

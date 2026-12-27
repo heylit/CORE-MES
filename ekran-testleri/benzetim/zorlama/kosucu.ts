@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { DENETCI_KULLANICISI, denetciAc } from '../denetci/denetci.ts';
 import { pgVt } from '../denetci/kural.ts';
 import type { DenetciVt, KuralSonucu } from '../denetci/kural.ts';
@@ -169,7 +170,7 @@ export async function sonaGotur(o: Ortam, a: { bugun: string; kimlik: (ad: strin
 }
 
 // Her adımdan sonra her-adım kuralları, dizi bitince iş durultulup hepsi koşar. İlk ihlalde durur: sonrası bozuk kaydın üstüne kurulur.
-export async function diziKos(o: Ortam, k: Kaynak, bugun = new Date().toISOString().slice(0, 10)): Promise<DiziSonucu> {
+export async function diziKos(o: Ortam, k: Kaynak, bugun = tesisGunu(Date.now())): Promise<DiziSonucu> {
   const bas = Date.now();
   const s: DiziSonucu = { izler: [], ihlaller: [], denetlenen: {}, durulmadi: [], susan: [], bitirme: null, sureMs: 0 };
   const lotlar = await lotlariOku(o);

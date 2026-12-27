@@ -171,7 +171,7 @@ async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovde
   const y = await calismaTaslagiYaz(db, kullanici, {
     ad: g.ad, kuyruklar, calismaSurumu: surum, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler, kilitAnlari, simdi: an,
   });
-  const fasonDonusu = await plandanDonusYaz(db, y.taslak.id, plan, (saat) => Date.parse(planAni(plan.baslangic, saat)), simdi);
+  const fasonDonusu = await plandanDonusYaz(db, y.taslak.id, plan, (saat) => Date.parse(planAni(plan.baslangic, saat)), simdi, calisanlar);
   uyarilar.push(...yazilmayanUyarilari(y.yerlesmeyen ?? []));
   const takilan = y.yakinsamadi === undefined ? null : yakinsamadiUyarisi(y.yakinsamadi);
   if (takilan !== null) uyarilar.push(takilan);

@@ -8,7 +8,7 @@ type Kayit = Record<string, unknown>;
 const ASIM = 'Mal kabul onay bekliyor. S1 Çubuk: sipariş 25, daha önce alınan 25, bu belgede 25, fazla 25 kg. Doğruysa onaylayarak kaydedin.';
 const TEKRAR = 'Mal kabul onay bekliyor. S2 Çubuk: aynı lot ve miktarla birden çok satırda. Doğruysa onaylayarak kaydedin.';
 
-// Satın almanın talep kaydını tutar: gönderilen gövde saklanır, sipariş verilince satırına kimlik verilir.
+// Satın almanın talep kaydını tutar: gönderilen gövde saklanır, sipariş kendi komutuyla verilir ve satırına kimlik yazılır.
 const sunucu = (ek: { ikinci?: string | null; cift?: string | null; stok?: string } = {}): Sahte => {
   const talepler: Kayit[] = [];
   const satirNo = (t: Kayit): number => 40 + talepler.indexOf(t);
@@ -22,10 +22,13 @@ const sunucu = (ek: { ikinci?: string | null; cift?: string | null; stok?: strin
       if (c.yol === '/api/satin-alma-acilis') return tamam({ talepler, kullanici: { id: 4 } });
       const t = talep(c);
       if (t !== undefined && c.yol.endsWith('/kaydet')) {
-        Object.assign(t, g);
-        const karar = t['karar'] as { siparisler: Kayit[] } | undefined;
-        for (const s of karar?.siparisler ?? []) s['satirlar'] = [{ id: satirNo(t) }];
-        return tamam(t);
+        if (g['durum'] === 'siparis_verildi') return reddet(422, 'Onaylı olmayan tedarikçiye sipariş gerekçe ister');
+        return tamam(Object.assign(t, g));
+      }
+      if (t !== undefined && c.yol.endsWith('/siparis-ver')) {
+        const siparisler = g['siparisler'] as Kayit[];
+        if (siparisler.some((s) => !s['tedarikciGerekcesi'])) return reddet(422, 'Onaylı olmayan tedarikçiye sipariş gerekçe ister');
+        return tamam(Object.assign(t, { durum: 'siparis_verildi', karar: { ...(t['karar'] as Kayit), siparisler: siparisler.map((s) => ({ ...s, satirlar: [{ id: satirNo(t) }] })) } }));
       }
       if (c.yol === '/api/stok/acik-siparis-satirlari') {
         return tamam({ satirlar: talepler.filter((x) => siparisli(x) && !(satirNo(x) === 40 && kabul > 0)).map((x) => ({ id: satirNo(x), malzemeId: x['malzemeNo'], kalanMiktar: x['miktar'] })) });
