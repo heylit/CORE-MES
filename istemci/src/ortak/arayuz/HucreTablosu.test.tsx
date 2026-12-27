@@ -69,7 +69,7 @@ describe('HucreTablosu', () => {
     bas(0, 3);
     yapistir('50\n\n70\n');
     expect(yazilanlar()).toEqual([['a.sure=50', 'b.sure=', 'c.sure=70']]);
-    expect(screen.getByRole('status').textContent).toContain('3 satır yapıştırıldı.');
+    expect(screen.getByRole('status').textContent).toContain('3 satır yapıştırıldı; 1 hücre boşaltıldı.');
   });
   it('kopyalayıp aynı yere yapıştırınca olay doğmaz; bütün satır kopyası başka satıra kendi sütunlarıyla gider', () => {
     kur();
@@ -123,6 +123,31 @@ describe('HucreTablosu', () => {
     act(() => { listeYaz((l) => l.filter((t) => t.k !== 'b')); });
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getByRole('status').textContent).toContain('yarım yazı');
+  });
+  it('pano izni beklenirken satır kalkarsa ya da tablo salt okunur olursa eski hâline yazılmaz', async () => {
+    let ver: (m: string) => void = () => undefined;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>((c) => { ver = c; }) } });
+    const { rerender } = render(<Deneme ilk={ILK} />);
+    bas(1, 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Yapıştır' }));
+    act(() => { listeYaz((l) => l.filter((t) => t.k !== 'b')); });
+    await act(async () => { ver('X'); await Promise.resolve(); });
+    expect(yazilanlar()).toEqual([['c.op=X']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Yapıştır' }));
+    rerender(<Deneme ilk={ILK} yazabilir={false} />);
+    await act(async () => { ver('Y'); await Promise.resolve(); });
+    expect(olaylar).toHaveLength(1);
+    expect(screen.getByRole('status').textContent).toContain('salt okunur');
+  });
+  it('yazarken tablo salt okunur olursa yazılan metin söylenir', () => {
+    const { rerender } = render(<Deneme ilk={ILK} />);
+    bas(0, 1);
+    tus('F2');
+    fireEvent.change(giris(), { target: { value: 'YARIM' } });
+    rerender(<Deneme ilk={ILK} yazabilir={false} />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Tablo salt okunur oldu, yazdığın kaydolmadı. Yazılan: YARIM');
+    expect(olaylar).toHaveLength(0);
   });
   it('ara satır atlanır: yapıştırılan metin altındaki veri satırına gider, kopyaya girmez', () => {
     kur({}, [ILK[0]!, { ...satir('p'), baslik: 'ORN-2 parçası' }, ILK[1]!]);

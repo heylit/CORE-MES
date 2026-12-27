@@ -222,6 +222,8 @@ export function yapistirmaOzeti(o: YazmaOlayi, satirSayisi: number): { tur: 'bil
   const p = [`${String(satirSayisi)} satır yapıştırıldı`];
   if (o.baslikli) p.push('sütunlar başlık satırından eşlendi');
   const yazilmayan = o.yazilmayan.length + o.yeniSatirlar.reduce((n, y) => n + y.yazilmayan.length, 0);
+  const bosalan = o.hucreler.filter((h) => h.metin === '').length;
+  if (bosalan > 0) p.push(`${String(bosalan)} hücre boşaltıldı`);
   if (yazilmayan > 0) p.push(`${String(yazilmayan)} hücre yazılmadı`);
   if (o.gizliSutunlar.length > 0) p.push(`gizli sütun atlandı: ${o.gizliSutunlar.join(', ')}`);
   if (o.sigmayanSutun > 0) p.push(`${String(o.sigmayanSutun)} sütun sağa sığmadı`);

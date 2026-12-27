@@ -247,12 +247,15 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     bildir({ ...ozet, geriAlinir: !olayBosMu(y.olay) });
     uygula({ ...y.olay, grup: secimGrubu });
   };
+  // Pano izni beklenirken satırlar, seçim ya da yazma izni değişebilir: metin tablonun son hâline yazılır.
+  const yapistirSimdi = useRef(yapistir);
+  yapistirSimdi.current = yapistir;
   // Düz http ile açılan sayfada tarayıcı panoyu hiç vermez; o zaman son iç kopya sessizce yazılmaz, Ctrl+V istenir.
   const panodan = () => {
     odakla();
     const okuyucu = (navigator.clipboard as Clipboard | undefined)?.readText;
     if (okuyucu === undefined) { bildir({ tur: 'uyari', metin: PANO_KAPALI }); return; }
-    okuyucu.call(navigator.clipboard).then(yapistir, () => { bildir({ tur: 'uyari', metin: PANO_KAPALI }); });
+    okuyucu.call(navigator.clipboard).then((m) => { yapistirSimdi.current(m); }, () => { bildir({ tur: 'uyari', metin: PANO_KAPALI }); });
   };
   const komutla = (komut: 'copy' | 'cut') => {
     odakla();
@@ -428,12 +431,12 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
   }));
 
   // Yazılırken satır başka bir yerden kalkarsa yazılan metin söylenir; sessizce kaybolmaz.
-  const kalkan = duzen !== null && duzenSatiri === undefined ? duzen.metin : null;
+  const kalkan = duzen !== null && (duzenSatiri === undefined || !yazabilir) ? duzen.metin : null;
   useEffect(() => {
     if (kalkan === null) return;
     yaziyor.current = false;
     duzenYaz(null);
-    if (kalkan.trim() !== '') bildir({ tur: 'uyari', metin: `Yazdığın satır tablodan kalktı. Yazılan: ${kalkan}` });
+    if (kalkan.trim() !== '') bildir({ tur: 'uyari', metin: `${yazabilir ? 'Yazdığın satır tablodan kalktı' : 'Tablo salt okunur oldu, yazdığın kaydolmadı'}. Yazılan: ${kalkan}` });
   }, [kalkan]);
 
   const olc = () => {
