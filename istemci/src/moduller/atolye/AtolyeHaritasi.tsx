@@ -477,7 +477,7 @@ export function AtolyeHaritasi() {
         {!tamEkran.acik && stoksuzYer !== null && stoksuzYer > 0 && (
           <p className="tc-atolye-uyari" role="status">
             <Simge ad="alert" boyut="k" />
-            {stoksuzYer} yer stok konumu değil. <Link to="/ayarlar?sekme=moduller&modul=stok">Sistem Ayarları &gt; Stok</Link>
+            {stoksuzYer} yer stok konumu değil. <Link to="/ayarlar?bolum=stok&konu=raf">Sistem Ayarları &gt; Stok ve malzeme</Link>
           </p>
         )}
       </div>

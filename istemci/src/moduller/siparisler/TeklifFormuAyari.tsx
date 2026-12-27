@@ -166,7 +166,7 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
         </Kart>
 
         <Kart baslik="Firma bilgileri" simge="building">
-          <p className="tc-tf-ipucu">Bütün şablonların antetinde basılır. Logo, Sistem Ayarları › Genel’deki kurum logosudur.</p>
+          <p className="tc-tf-ipucu">Bütün şablonların antetinde basılır. Logo, Sistem Ayarları › Firma bilgileri’ndeki kurum logosudur.</p>
           <Girdi etiket="Ünvan" autoComplete="off" maxLength={200} value={kurum.unvan} onChange={(o) => kurumAlanYaz('unvan', o.target.value)} />
           <CokSatir etiket="Adres" rows={2} maxLength={400} value={kurum.adres} onChange={(o) => kurumAlanYaz('adres', o.target.value)} />
           <div className="tc-tf-iki">

@@ -447,7 +447,7 @@ export function Guncelleme() {
     : !liste.data.guncelleyici ? 'Sunucu güncelleyiciyle açılmadı; paket uygulanamaz. Bilgi işlem sunucuyu güncelleyiciyle açar.'
       : kuruluyor !== null ? `${kisaCommit(kuruluyor) ?? ''} şu an kuruluyor.`
       : bekleyen !== null ? `${kisaCommit(bekleyen.commit) ?? ''} için kurulum istendi; ilerleme aşağıda.`
-      : liste.data.yedek.dizin === null ? 'Yedek klasörü seçilmedi; yedeksiz güncelleme yapılmaz. Sistem Ayarları > Yedekler bölümünden klasör seçin.'
+      : liste.data.yedek.dizin === null ? 'Yedek klasörü seçilmedi; yedeksiz güncelleme yapılmaz. Sistem Ayarları > Bakım > Yedekler bölümünden klasör seçin.'
       : !liste.data.yedek.hazir ? `Yedek klasörü sunucuda yok (${liste.data.yedek.dizin}); Yedekler bölümünden geçerli bir klasör seçin.`
         : gosterilen.uygulanamaz;
   return (

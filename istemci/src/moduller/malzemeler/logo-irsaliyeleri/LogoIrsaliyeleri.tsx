@@ -56,7 +56,7 @@ function KapaliDurum() {
         <Simge ad="lock" />
         <h3>Logo&apos;dan irsaliye okuması kapalı</h3>
         <p>Sistem Ayarları&apos;nda &quot;Logo bağlantısı&quot; ve &quot;Logo: irsaliye okuması&quot; açılınca irsaliyeler Logo sayfasında seçilen sıklıkla okunur.</p>
-        {yetki.var('ayarlar.yaz') && <Link to="/ayarlar"><Dugme tur="birincil" simge="gear">Sistem Ayarları</Dugme></Link>}
+        {yetki.var('ayarlar.yaz') && <Link to="/ayarlar?ayar=logo.irsaliye-okumasi"><Dugme tur="birincil" simge="gear">Sistem Ayarları</Dugme></Link>}
       </div>
     </Kart>
   );

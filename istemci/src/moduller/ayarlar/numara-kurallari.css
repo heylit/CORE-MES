@@ -1,5 +1,5 @@
 /* 3747: Numara kuralları tablosu. Ölçü pencerenin değil tablonun genişliğidir: tablo, solunda bölüm listesi olan dar kartta da durur.
-   860 ve üstü altı sütun; 480-859 Modül ve Sıfırlanma gizli (modül adın altında); 480 altı her numara kendi kartı, hücre etiketleri görünür. */
+   860 ve üstü altı sütun; 620-859 Modül ve Sıfırlanma gizli (modül adın altında); 620 altı her numara kendi kartı, hücre etiketleri görünür. */
 .tc-numara-tablo { display: grid; min-width: 0; container-type: inline-size; }
 .tc-numara-satir {
   display: grid; align-items: center; gap: var(--b-2) var(--b-3); padding: var(--b-2) 0; border-bottom: 1px solid var(--edge); min-width: 0;
@@ -42,7 +42,7 @@
   .tc-numara-donem-kucuk { display: block; }
 }
 
-@container (max-width: 479px) {
+@container (max-width: 619px) {
   .tc-numara-baslik { display: none; }
   .tc-numara-satir { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--b-3) 0; }
   .tc-numara-satir > .tc-numara-ad, .tc-numara-satir > .tc-numara-kalip, .tc-numara-satir > .tc-numara-siradaki { grid-column: 1 / -1; }

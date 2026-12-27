@@ -251,7 +251,7 @@ function TakimTablosu({ cihazAdi, aralikSaniye }: { cihazAdi: string; aralikSani
     <>
       <Bolum simge="tool" baslik="Takım tablosu">
         <p className="tc-tzb-not" role="status">
-          {!t.seyrekAcik && 'Seyrek okuma kapalı (Sistem Ayarları > Tezgâh bağlantısı); takım tablosu okunmuyor. '}
+          {!t.seyrekAcik && 'Seyrek okuma kapalı (Sistem Ayarları > Cihazlar ve e-posta > Tezgâh okuması); takım tablosu okunmuyor. '}
           {t.okundu === null ? 'Takım tablosu henüz okunmadı.' : `Son okuma ${gunSaatMetni(t.okundu)} · ömür ya da kilit değişikliği geçmişi: ${sayiMetni(t.gecmisSayisi)} kayıt`}
         </p>
         {t.tani !== null && <p className="tc-tzb-not"><Rozet ton="uyari">Okunamadı</Rozet> {t.tani}</p>}

@@ -64,7 +64,7 @@ export function SiparisEmriAyari() {
       <Kart baslik="Sipariş emri" simge="edit">
         <div className="sa-ifa-alanlar">
           <p className="sa-ifa-not">Siparişler sayfasındaki PDF düğmesi Satınalma Sipariş Emri'ni bu bilgilerle basar. Kalemler, fiyatlar ve onaylayan siparişten gelir;
-            firma adı Formlar &gt; Teklif formu'ndaki firma bilgisidir, logo Sistem Ayarları &gt; Genel'deki kurum logosudur. Boş bırakılan alan belgede boş kalır.</p>
+            firma adı Belge ve numaralar &gt; Teklif formu'ndaki firma bilgisidir, logo Sistem Ayarları &gt; Firma bilgileri'ndeki kurum logosudur. Boş bırakılan alan belgede boş kalır.</p>
           <div className="sa-ifa-cift">
             <Girdi etiket="Doküman no" value={t.dokNo} maxLength={40} onChange={yaz('dokNo')} />
             <Girdi etiket="Gizlilik derecesi" value={t.gizlilik} maxLength={40} onChange={yaz('gizlilik')} />
@@ -90,7 +90,7 @@ export function SiparisEmriAyari() {
       <OnayFormuAyari />
       </div>
       <div className="sa-ifa-sag">
-        {logo.isSuccess && !logo.data.logo && <p className="sa-ifa-not" role="note">Kurum logosu yüklü değil; Sistem Ayarları &gt; Genel'den yükleyin. Yüklenince belgenin sol üstüne basılır.</p>}
+        {logo.isSuccess && !logo.data.logo && <p className="sa-ifa-not" role="note">Kurum logosu yüklü değil; Sistem Ayarları &gt; Firma bilgileri'nden yükleyin. Yüklenince belgenin sol üstüne basılır.</p>}
         <BelgeKagidi html={siparisEmriHTML(ornek, ayarOf(t), logo.data?.logo ?? null)} etiket="Sipariş emrinin ön izlemesi" />
       </div>
     </div>

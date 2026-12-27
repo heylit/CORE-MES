@@ -55,7 +55,7 @@ export function ozetle(aciklama: string): { kisa: string; dikkat: string | null;
 // Boş değerin ne demek olduğu açıklamanın içinde kaybolmasın: değer boşken o cümle görünür.
 export const bosAnlami = (aciklama: string): string | null => /(?:^|[.;] )(Boş(?:sa| bırakılırsa)[^.]*\.)/.exec(aciklama)?.[1] ?? null;
 
-export const varsayilani = (ayar: Ayar): AyarDegeri | undefined => (ayar as Ayar & { varsayilan?: AyarDegeri }).varsayilan;
+export const varsayilani = (ayar: Ayar): AyarDegeri | undefined => ayar.varsayilan;
 
 const LISTE_BICIMLERI: readonly (string | undefined)[] = ['ag-araligi', 'rol-kodlari', 'lsv2-makineleri'];
 const ayni = (ayar: Ayar, deger: AyarDegeri): string => {

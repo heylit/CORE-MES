@@ -11,6 +11,7 @@ import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EtkiOnizleme } from './EtkiOnizleme.tsx';
 import { gorulenDeger } from './gorulen.ts';
+import { AYAR_YAZMA } from './useAyarKaydi.tsx';
 import './gorunum.css';
 
 // Etki anahtarları (kart 2086) aynı sekmede Etkileşim kartındadır; Genel'e düşmez.
@@ -120,6 +121,7 @@ export function GorunumAyarlari() {
   const onizlemeBitti = useCallback(() => { onizlenenYaz(null); }, []);
 
   const degistir = useMutation({
+    mutationKey: AYAR_YAZMA,
     mutationFn: ({ anahtar, deger }: { anahtar: string; deger: string | number | boolean }) =>
       api.post<Ayar>(`/ayarlar/${encodeURIComponent(anahtar)}/degistir`, { deger, beklenen: gorulenDeger(istemci, anahtar) } satisfies AyarDegistirGovdesi),
     onSuccess: (guncel) => {

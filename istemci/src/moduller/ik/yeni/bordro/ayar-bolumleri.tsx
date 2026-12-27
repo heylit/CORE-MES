@@ -124,7 +124,7 @@ function ListeDuzenleyici({ a, liste, sutunlar, ekle }: { a: AyarAlanlari; liste
 // Firma adının tek kaynağı Sistem Ayarları'dır (1942 a); belgeler ve ilanlar oradan okur.
 function FirmaAdiNotu() {
   const ad = useKurumAdi();
-  return <Not>{ad ? `Şirket adı Sistem Ayarları > Firma adı'ndan gelir: ${ad}.` : "Şirket adı Sistem Ayarları > Firma adı'ndan gelir; henüz girilmedi."}</Not>;
+  return <Not>{ad ? `Şirket adı Sistem Ayarları > Firma bilgileri'nden gelir: ${ad}.` : "Şirket adı Sistem Ayarları > Firma bilgileri'nden gelir; henüz girilmedi."}</Not>;
 }
 
 /* ---------------- bölümler ---------------- */

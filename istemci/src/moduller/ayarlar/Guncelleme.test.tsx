@@ -400,7 +400,7 @@ describe('Sistem Ayarları, güncelleme', () => {
     sunucuKur(cevap('acik', [LISTEDE], { guncelleyici: true, yedek: { dizin: null, hazir: false } }));
     ac(YONETICI);
     fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
-    expect(await screen.findByText(/Yedek klasörü seçilmedi.*Sistem Ayarları > Yedekler/)).toBeTruthy();
+    expect(await screen.findByText(/Yedek klasörü seçilmedi.*Sistem Ayarları > Bakım > Yedekler/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Uygula/ }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     sunucuKur(cevap('acik', [LISTEDE], { guncelleyici: true, yedek: { dizin: 'E:\\YOK', hazir: false } }));

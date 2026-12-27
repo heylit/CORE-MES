@@ -869,7 +869,7 @@ describe('fabrika haritası', () => {
   it('4604: kayıttan sonra konum olmayan yer kalırsa stok tanımı olana bölümü depo yapacağı yer söylenir', async () => {
     sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, ...STOK_TANIMI] }, { bolumler: [YERLESIM, YERLESIM_B], haritaOzeti: HARITA_OZETI(2) });
     await fabrikayiKaydet();
-    expect(await screen.findByText('Stok: 2 yer stok konumu değil. Bölümü Sistem Ayarları > Modül ayarları > Stok\'ta depo yapın.')).toBeTruthy();
+    expect(await screen.findByText('Stok: 2 yer stok konumu değil. Bölümü Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita konusunda depo yapın.')).toBeTruthy();
   });
 
   // 3135 a: düzenleyici kayıttan sonra kapanır; kodu değişen konum listesi (kayıt cevabında) haritaya gelir ve pencere orada açılır.
@@ -938,7 +938,7 @@ describe('fabrika haritası', () => {
     sunucuKur({ ...OKUYAN, islemler: [...OKUYAN.islemler, 'sayfa.stok'] }, { bolumler: [YERLESIM, YERLESIM_B], haritaOzeti: { ...HARITA_OZETI(1), deposuzYer: 3 } });
     goster(<AtolyeHaritasi />);
     const satir = await screen.findByText(/4 yer stok konumu değil/);
-    expect(within(satir).getByRole('link', { name: 'Sistem Ayarları > Stok' }).getAttribute('href')).toBe('/ayarlar?sekme=moduller&modul=stok');
+    expect(within(satir).getByRole('link', { name: 'Sistem Ayarları > Stok ve malzeme' }).getAttribute('href')).toBe('/ayarlar?bolum=stok&konu=raf');
   });
 
   it('2902: bütün yerler konumsa ya da stok okunmuyorsa bilgi satırı yok', async () => {

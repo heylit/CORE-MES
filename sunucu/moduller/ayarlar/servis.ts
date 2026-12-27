@@ -31,19 +31,24 @@ function ayarGorunumu(anahtar: AyarAnahtari, deger: boolean | number | string | 
     anahtar, baslik: tanim.baslik, aciklama: tanim.aciklama, ...(gecersiz ? { gecersiz: true as const } : {}),
     ...(tanim.degistirenEkran === undefined ? {} : { degistirenEkran: tanim.degistirenEkran }),
   };
-  if (tanim.tur === 'boolean') return { ...ortak, tur: 'boolean', deger: gecersiz ? null : deger === true };
+  if (tanim.tur === 'boolean') return { ...ortak, tur: 'boolean', deger: gecersiz ? null : deger === true, varsayilan: tanim.varsayilan };
   if (tanim.tur === 'metin') {
     return {
-      ...ortak, tur: 'metin', deger: typeof deger === 'string' && !gecersiz ? deger : null, enUzun: tanim.enUzun,
+      ...ortak, tur: 'metin', deger: typeof deger === 'string' && !gecersiz ? deger : null, varsayilan: tanim.varsayilan, enUzun: tanim.enUzun,
       ...(tanim.bosOlabilir === true ? { bosOlabilir: true as const } : {}), ...(tanim.bicim === undefined ? {} : { bicim: tanim.bicim }),
     };
   }
   if (tanim.tur === 'secim') {
-    return { ...ortak, tur: 'secim', deger: typeof deger === 'string' && !gecersiz ? deger : null, secenekler: tanim.secenekler.map((s) => ({ ...s })) };
+    return {
+      ...ortak, tur: 'secim', deger: typeof deger === 'string' && !gecersiz ? deger : null, varsayilan: tanim.varsayilan,
+      secenekler: tanim.secenekler.map((s) => ({ ...s })),
+    };
   }
-  if (tanim.tur === 'numara') return { ...ortak, tur: 'numara', deger: typeof deger === 'string' ? deger : null, alanlar: [...tanim.alanlar] };
+  if (tanim.tur === 'numara') {
+    return { ...ortak, tur: 'numara', deger: typeof deger === 'string' ? deger : null, varsayilan: tanim.varsayilan, alanlar: [...tanim.alanlar] };
+  }
   return {
-    ...ortak, tur: 'sayi', deger: typeof deger === 'number' ? deger : null,
+    ...ortak, tur: 'sayi', deger: typeof deger === 'number' ? deger : null, varsayilan: tanim.varsayilan,
     enAz: tanim.enAz, enCok: tanim.enCok, ondalik: tanim.ondalik, ...('bicim' in tanim ? { bicim: tanim.bicim } : {}),
   };
 }
@@ -409,7 +414,7 @@ export async function firmaKoduSecimi(db: Db, secilen: string | null | undefined
   if (kod === null) return varsayilanFirmaKoduOku(db);
   if (kod === eski) return kod;
   const satir = await firmaKoduOku(db, kod);
-  if (satir === null || !satir.aktif) throw dogrulama(`"${kod}" firma kodu Sistem Ayarları > Firma kodları listesinde aktif değil.`, alan);
+  if (satir === null || !satir.aktif) throw dogrulama(`"${kod}" firma kodu Sistem Ayarları > Belge ve numaralar > Firma kodları listesinde aktif değil.`, alan);
   return satir.kod;
 }
 

@@ -480,7 +480,7 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
         </fieldset>
         <IsaretKutusu etiket="Kurum logosunu üst bilgiye koy" checked={logo} onChange={(o) => { setLogo(o.target.checked); }} />
         {logo && kurumLogosu.data?.logo === null && (
-          <p className="tc-ayar-aciklama">Kurum logosu yüklü değil; Sistem Ayarları &gt; Genel&apos;den yükleyin. Yüklenene dek e-posta logosuz gider.</p>
+          <p className="tc-ayar-aciklama">Kurum logosu yüklü değil; Sistem Ayarları &gt; Firma bilgileri&apos;nden yükleyin. Yüklenene dek e-posta logosuz gider.</p>
         )}
         <CokSatir
           etiket="Alt bilgi"

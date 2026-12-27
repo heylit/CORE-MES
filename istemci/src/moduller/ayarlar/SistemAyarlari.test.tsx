@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -416,6 +416,16 @@ describe('Sistem Ayarları: bölümler, konular ve modüllerin ayar ekranları',
     bolumAc('Satın alma');
     expect(await screen.findByText('satin-alma ekranı')).toBeTruthy();
     expect(konular()).toEqual(['Onay basamakları ve onaylı tedarikçiler']);
+  });
+
+  it('modülün kendi ekranında kaydedilince ayar listesi yeniden okunur; açık sayfa eski değeri göstermez (E6)', async () => {
+    const istekler = sunucuKur();
+    const Ekran = () => { const kayit = useMutation({ mutationFn: () => Promise.resolve() }); return <button type="button" onClick={() => { kayit.mutate(); }}>Kodlamayı kaydet</button>; };
+    ac({ ekranlar: [{ ...STOK, ekran: Ekran }], islemler: ['ayarlar.yaz', 'stok.tanim'], adres: '/ayarlar?bolum=stok&konu=raf' });
+    const okuma = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/ayarlar').length;
+    await waitFor(() => expect(okuma()).toBe(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kodlamayı kaydet' }));
+    await waitFor(() => expect(okuma()).toBe(2));
   });
 
   it('Risk K2: `ayarlar.yaz` yoksa ayar listesi ve sayaçlar hiç istenmez; hiçbir konusu olmayan kişi boş sayfa iletisi görür', async () => {

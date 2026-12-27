@@ -248,7 +248,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
                   <Kart baslik="Metin" simge="edit">
                     {kayitli !== null && !kaydedilmedi && <p><Rozet ton="bilgi">Bu teklife özel metin kayıtlı</Rozet></p>}
                     {kaydedilmedi && <p><Rozet ton="uyari">Kaydedilmedi</Rozet></p>}
-                    <p className="tc-tf-ipucu">Kaydedince yalnız bu teklifin formu değişir. Bütün yeni teklifler için: Sistem Ayarları › Formlar › Teklif formu. Kalem, fiyat ve koşullar tekliften gelir.</p>
+                    <p className="tc-tf-ipucu">Kaydedince yalnız bu teklifin formu değişir. Bütün yeni teklifler için: Sistem Ayarları › Belge ve numaralar › Teklif formu. Kalem, fiyat ve koşullar tekliften gelir.</p>
                     <FormMetniAlanlari icerik={metin.icerik} degistir={icerikYaz} />
                   </Kart>
                   <Kart baslik="Alanlar" simge="layers">

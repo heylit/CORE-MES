@@ -176,8 +176,8 @@ describe('Teklif Talep Formu: yan düzenleme paneli (4551 a)', () => {
     const { unmount } = render(<MemoryRouter><BelgePenceresi baslik="Teklif Talep Formu" html={{ ...BELGE, bosAyarlar: ['Revizyon No', 'Logo'] }} kapat={() => undefined} /></MemoryRouter>);
     const not = screen.getByRole('note');
     expect(not.textContent).toContain('Formun ayarında boş: Revizyon No, Logo.');
-    expect(within(not).getByRole('link', { name: 'Sistem Ayarları > Formlar' }).getAttribute('href')).toBe('/ayarlar?sekme=formlar');
-    expect(within(not).getByRole('link', { name: 'Sistem Ayarları > Genel (logo)' }).getAttribute('href')).toBe('/ayarlar?sekme=genel');
+    expect(within(not).getByRole('link', { name: 'Sistem Ayarları > Belge ve numaralar' }).getAttribute('href')).toBe('/ayarlar?bolum=belge&konu=siparis-emri-formu');
+    expect(within(not).getByRole('link', { name: 'Sistem Ayarları > Firma bilgileri (logo)' }).getAttribute('href')).toBe('/ayarlar?bolum=firma&konu=firma-bilgileri');
     expect(screen.getByLabelText('Teklif Talep Formu ön izlemesi').textContent).not.toContain('Formun ayarında');
     unmount();
     render(<MemoryRouter><BelgePenceresi baslik="Teklif Talep Formu" html={{ ...BELGE, bosAyarlar: [] }} kapat={() => undefined} /></MemoryRouter>);

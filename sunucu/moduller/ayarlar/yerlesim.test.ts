@@ -56,13 +56,17 @@ describe('ayar araması gerçek tanımlarla', () => {
   for (const [sozcuk, konu] of [
     ['müzik', 'giris-sesi'], ['ses', 'giris-sesi'], ['backup', 'yedekler'], ['yedekleme', 'yedekler'], ['şifre', 'eposta'], ['e-posta', 'eposta'], ['eposta', 'eposta'], ['E POSTA', 'eposta'], ['mail', 'eposta'],
     ['döviz', 'finans-ayarlari'], ['doviz', 'finans-ayarlari'], ['kur', 'finans-ayarlari'], ['animasyon', 'gorunum'], ['sayaç', 'numaralar'], ['terminal', 'uretim-kurallari'], ['dört göz', 'dort-goz'],
-    ['mesai', 'mesai'], ['tablet', 'cihazlar'], ['turnike', 'kart-okuyucu'], ['barkod', 'etiket-yazici'], ['cpk', 'yeterlilik'], ['vardiya', 'nedenler'], ['yetki', 'roller'],
+    ['mesai', 'mesai'], ['tablet', 'cihazlar'], ['turnike', 'kart-okuyucu'], ['barkod', 'etiket-yazici'], ['cpk', 'yeterlilik'], ['vardiya', 'nedenler'], ['yetki', 'roller'], ['izin', 'roller'], ['İZİN', 'roller'], ['ızın', 'roller'], ['ŞİFRE', 'eposta'],
   ] as const) {
     it(`"${sozcuk}" ilk sırada ${konu} konusunu verir`, () => { assert.equal(ayarAra(sozcuk, TAM).konular[0]?.konu.anahtar, konu); });
   }
 
   it('karşılığı olmayan sözcük boş döner; ayarın değeri aranmaz', () => {
     for (const s of ['sms', 'gizlideger', '  ']) assert.deepEqual(ayarAra(s, TAM), BOS);
+  });
+
+  it('özel im hata vermez, tek başına bir şey bulmaz', () => {
+    for (const s of ['*', '(', '[a', '\\', '.*']) assert.deepEqual(ayarAra(s, TAM).konular, [], s);
   });
 
   it('kısa sözcük tam geçen yer varken yalnız onu getirir: "ses" sessiz saati, "kur" kuralı getirmez', () => {
