@@ -243,11 +243,15 @@ export const hataliYoldakiTeslimler = (db: Db, kayitId: number, kilit = false): 
       SELECT r.uretim_emri_id, p.id FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id WHERE r.hatali_kaydi_id = $1)
     ORDER BY t.id${kilit ? ' FOR UPDATE OF t' : ''}`, [kayitId]);
 // Kaydın lotu ve payının durduğu yerler; payı ayrılmamış lotta tek satır, yeri boş.
-export interface HataliPayYeri { kayitId: number; kararli: boolean; konumId: number | null; konumTuru: string | null; konumAd: string | null; istasyonId: number | null; hedefAd: string | null; hedefIstasyonId: number | null; teslimNo: string | null }
+export interface HataliPayYeri {
+  kayitId: number; kararli: boolean; konumId: number | null; konumTuru: string | null; konumAd: string | null; istasyonId: number | null; hedefAd: string | null; hedefIstasyonId: number | null;
+  teslimNo: string | null; teslimId: number | null; teslimSurum: number | null; gonderim: string | null; alinma: string | null;
+}
 export const hataliPayYerleri = (db: Db, kayitIdler: readonly number[]): Promise<HataliPayYeri[]> =>
   kayitIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `SELECT r.hatali_kaydi_id::int AS "kayitId", r.kalite_karari IS NOT NULL AS kararli, b.konum_id AS "konumId", k.tur AS "konumTuru", COALESCE(k.ad, k.kod) AS "konumAd", k.istasyon_id AS "istasyonId",
-            COALESCE(h.ad, h.kod) AS "hedefAd", h.istasyon_id AS "hedefIstasyonId", t.no AS "teslimNo"
+            COALESCE(h.ad, h.kod) AS "hedefAd", h.istasyon_id AS "hedefIstasyonId", t.no AS "teslimNo", t.id::int AS "teslimId", t.surum AS "teslimSurum", ${zamanMetni('t.gonderim')} AS gonderim,
+            (SELECT ${zamanMetni('max(x.kapanis)')} FROM stok_teslim x WHERE x.uretim_emri_id = r.uretim_emri_id AND x.parti_id = p.id AND x.durum = 'teslim' AND x.kaynak_kimligi LIKE 'hatali:%') AS alinma
        FROM stok_refakat_partisi r LEFT JOIN stok_parti p ON p.refakat_partisi_id = r.id LEFT JOIN stok_bakiye b ON b.parti_id = p.id AND b.miktar > 0
        LEFT JOIN stok_konum k ON k.id = b.konum_id
        LEFT JOIN stok_teslim t ON t.durum = 'yolda' AND t.uretim_emri_id = r.uretim_emri_id AND t.parti_id = p.id AND t.kaynak_konum_id = b.konum_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id

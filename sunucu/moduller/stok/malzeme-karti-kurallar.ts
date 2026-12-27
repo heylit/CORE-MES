@@ -86,6 +86,8 @@ export function istasyonHatalilari(
   return kayitlar.flatMap((k): IstasyonHataliParcasi[] => {
     const etiket = haller.get(k.id) ?? null;
     if (!adimIdler.has(k.isEmri.id) || ((k.karar === 'kabul' || k.karar === 'sartli_kabul') && etiket !== 'bekliyor')) return [];
-    return [{ id: k.id, lotNo: k.lot?.karantina ?? null, opNo: k.isEmri.opNo, adet: k.adet, neden: k.hurdaNedeni.ad, karar: k.karar, zaman: k.zaman, etiket }];
+    return [{ id: k.id, lotNo: k.lot?.karantina ?? null, opNo: k.isEmri.opNo, adet: k.adet, neden: k.hurdaNedeni.ad, karar: k.karar, zaman: k.zaman, etiket, uretimEmri: { id: k.uretimEmri.id, emirNo: k.uretimEmri.emirNo }, yer: k.yer ?? null, sonraki: k.sonraki ?? null }];
   }).sort((a, b) => Number(b.etiket === 'bekliyor') - Number(a.etiket === 'bekliyor') || Date.parse(b.zaman) - Date.parse(a.zaman) || b.id - a.id);
 }
+// 5349: parça hâlâ istasyonda (payı ayrılmamış eski kayıt da). Ayrı lotu olmayan kaliteye teslim edilemez, sorulmaz.
+export const teslimBekliyorMu = (h: IstasyonHataliParcasi): boolean => h.karar === null && (h.yer?.durum === 'istasyonda' || h.yer?.durum === 'ayrilmadi');

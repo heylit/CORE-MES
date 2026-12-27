@@ -2225,10 +2225,16 @@ export const istasyonEtiketleriCevabi = z.object({
   hataliParcalar: z.array(z.object({
     id: z.number().int(), lotNo: z.string().nullable(), opNo: z.number().int(), adet: z.number().int().positive(), neden: z.string(),
     karar: z.enum(HATALI_KARARLARI).nullable(), zaman: zamanSemasi, etiket: z.enum(HATALI_ETIKET_HALLERI).nullable(),
+    // 5349: kararsız parçanın yeri, kararlının sonraki yeri; ayrı lotu yoksa ikisi de null.
+    uretimEmri: z.object({ id: z.number().int(), emirNo: z.string() }), yer: hataliYeri.nullable(), sonraki: hataliSonrakiYeri.nullable(),
   })).optional(),
 });
 export type IstasyonHataliParcasi = NonNullable<z.output<typeof istasyonEtiketleriCevabi>['hataliParcalar']>[number];
 export type IstasyonEtiketleriCevabi = z.output<typeof istasyonEtiketleriCevabi>;
+// 5349: istasyonda ayrılıp kaliteye teslim edilmemiş hatalılar, hangi işin olursa olsun; iş bitince de listede kalır.
+export const teslimBekleyenHatalilarSorgusu = z.object({ istasyonId: kimlik });
+export const teslimBekleyenHatalilarCevabi = z.object({ hataliParcalar: istasyonEtiketleriCevabi.shape.hataliParcalar.unwrap() });
+export type TeslimBekleyenHatalilarCevabi = z.output<typeof teslimBekleyenHatalilarCevabi>;
 export const sepettenCekGovdesi = z.object({
   istasyonId: kimlik, kaynakIstasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), miktar: miktarSemasi,
   kaynakKimligi: z.string().trim().min(3).max(120),

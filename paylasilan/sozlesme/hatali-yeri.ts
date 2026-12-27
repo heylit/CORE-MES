@@ -2,8 +2,12 @@ import { z } from 'zod';
 
 // 5349: kararı bekleyen hatalı parçanın yeri. ayrilmadi: parçanın payı hâlâ sağlam lottadır (eski kayıt ya da stoksuz doğmuş lot). Parça birden
 // çok yerdeyse kaliteye en uzak olan yazılır: iş bitmemiştir. ad: parçanın durduğu yer; hedef: yoldaysa gittiği yer.
+// zaman: yoldaysa gönderildiği, kalitedeyse alındığı an. teslim: yoldaki teslimin geri çekilmesi için.
 export const HATALI_YERLERI = ['ayrilmadi', 'istasyonda', 'yolda', 'kalitede', 'karantinada'] as const;
-export const hataliYeri = z.object({ durum: z.enum(HATALI_YERLERI), ad: z.string().nullable(), hedef: z.string().nullable(), teslimNo: z.string().nullable() });
+export const hataliYeri = z.object({
+  durum: z.enum(HATALI_YERLERI), ad: z.string().nullable(), hedef: z.string().nullable(), teslimNo: z.string().nullable(), zaman: z.string().nullable(),
+  teslim: z.object({ id: z.number().int(), surum: z.number().int() }).nullable(),
+});
 export type HataliYeri = z.output<typeof hataliYeri>;
 
 // Kararı verilmiş parçanın sonraki yeri. istasyon-bekliyor: rework adımının istasyonunu planlama seçecek; gonderilebilir: seçildi, parça yola

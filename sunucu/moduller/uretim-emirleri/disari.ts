@@ -1667,6 +1667,7 @@ export {
   hataliKarariVer,
   hataliKaydi,
   hataliKayitlari,
+  istasyonunBekleyenHatalilari,
 } from './hatali-parca.ts';
 export { etiketHatalilari, type EtiketHatalisi } from './hatali-etiket-listesi.ts';
 // 4877: kurul imzası. Kurul kalite merkezinindir; bekleyen kayıtlar kablolamayla sorulur, imzası tamamlanmamış karar uygulanmaz.

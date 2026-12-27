@@ -52,12 +52,13 @@ export function hataliTeslimininKaydi(kaynakKimligi: string): number | null {
   return b === null ? null : Number(b[1]);
 }
 // konum null: pay henüz hatalı lotuna geçmedi. yolda: parça bu yerden gönderildi, alınmadı.
-export interface HataliPaySatiri { konum: { karantina: boolean; kalite: boolean; ad: string | null } | null; yolda: { no: string; hedef: string | null } | null }
+export interface HataliPaySatiri { konum: { karantina: boolean; kalite: boolean; ad: string | null } | null; yolda: { id: number; surum: number; no: string; hedef: string | null; zaman: string } | null; alinma: string | null }
 export function hataliYeriSec(satirlar: readonly HataliPaySatiri[]): HataliYeri {
-  const yerler = satirlar.map(({ konum, yolda }): HataliYeri => {
-    if (konum === null) return { durum: 'ayrilmadi', ad: null, hedef: null, teslimNo: null };
-    if (yolda !== null) return { durum: 'yolda', ad: konum.ad, hedef: yolda.hedef, teslimNo: yolda.no };
-    return { durum: konum.karantina ? 'karantinada' : konum.kalite ? 'kalitede' : 'istasyonda', ad: konum.ad, hedef: null, teslimNo: null };
+  const yerler = satirlar.map(({ konum, yolda, alinma }): HataliYeri => {
+    if (konum === null) return { durum: 'ayrilmadi', ad: null, hedef: null, teslimNo: null, zaman: null, teslim: null };
+    if (yolda !== null) return { durum: 'yolda', ad: konum.ad, hedef: yolda.hedef, teslimNo: yolda.no, zaman: yolda.zaman, teslim: { id: yolda.id, surum: yolda.surum } };
+    const kalitede = konum.karantina || konum.kalite;
+    return { durum: konum.karantina ? 'karantinada' : konum.kalite ? 'kalitede' : 'istasyonda', ad: konum.ad, hedef: null, teslimNo: null, zaman: kalitede ? alinma : null, teslim: null };
   });
   const sira = (y: HataliYeri): number => HATALI_YERLERI.indexOf(y.durum);
   return yerler.reduce((uzak, y) => (sira(y) < sira(uzak) ? y : uzak));
