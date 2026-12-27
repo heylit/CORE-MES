@@ -108,7 +108,7 @@ test.describe('4420 Talep onayı', () => {
     test.use({ hesap: 'ornek.yonetici' });
 
     test('Sistem Ayarları: Talep onayı anahtarı görünür', async ({ page, ag, ac }) => {
-      await ac('/ayarlar');
+      await ac('/ayarlar?ayar=satin-alma.talep-onayi');
       await expect(page.getByText('Talep onayı', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
       expect(ag.yazmalar).toEqual([]);

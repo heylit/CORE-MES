@@ -16,10 +16,10 @@ export const komutlar: Komut[] = [
     anahtar: 'yetki-matrisi',
     sira: 20,
     baslik: 'Yetki matrisini aç',
-    aciklama: 'Ayarlar > Yetkiler: rollerin işlemlerini tek tabloda gör ve düzenle',
+    aciklama: 'Ayarlar > Yetki ve güvenlik: rollerin işlemlerini tek tabloda gör ve düzenle',
     sozcukler: ['rol', 'yetki', 'işlem'],
     simge: 'lock',
-    yol: '/ayarlar/yetkiler',
+    yol: '/ayarlar?bolum=yetki&konu=roller',
     islem: 'kisiler.rol-yonet',
   },
 ];

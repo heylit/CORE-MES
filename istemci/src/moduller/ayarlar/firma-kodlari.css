@@ -4,6 +4,7 @@
 .tc-firma-kodu-form { display: grid; gap: var(--b-3); }
 .tc-firma-kodu-dugmeler { display: flex; gap: var(--b-2); justify-content: flex-end; flex-wrap: wrap; }
 
-@media (max-width: 1023px) {
+/* Genişlik ayar sayfasınındır: solda bölüm listesi durduğundan iki sütun ancak geniş pencerede sığar. */
+@container (max-width: 1099px) {
   .tc-firma-kodlari { grid-template-columns: minmax(0, 1fr); }
 }

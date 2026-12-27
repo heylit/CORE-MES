@@ -9,7 +9,7 @@ const MENUDE_OLMAYAN_YOLLAR: readonly string[] = [
   '/akis/:id',
   '/arkon/:sayfa', '/arkon/:sayfa/:kimlik', '/arkon/anomali', '/arkon/bakim', '/arkon/eski', '/arkon/eski/:sayfa', '/arkon/eski/:sayfa/:kimlik',
   '/arkon/hazirlik-matrisi', '/arkon/kalite', '/arkon/pano', '/arkon/planlama', '/arkon/tmi-yansimalari',
-  '/ayarlar/bildirim-yonetimi',
+  '/ayarlar/bildirim-yonetimi', '/ayarlar/sayfa-yetkileri', '/ayarlar/yetkiler',
   '/bildirim-merkezi/arsiv', '/bildirim-merkezi/cihaz', '/bildirim-merkezi/eposta', '/bildirim-merkezi/gecikenlerim', '/bildirim-merkezi/hazirla',
   '/bildirim-merkezi/kademeli-uyari', '/bildirim-merkezi/tercihler',
   '/cizimler/3b-model', '/cizimler/arsiv', '/cizimler/belge/:id', '/cizimler/belge/:id/duzenle/:revizyonId', '/cizimler/diger', '/cizimler/digerleri',

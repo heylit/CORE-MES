@@ -99,7 +99,7 @@ function ac(islemler: Islem[]) {
   istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler });
   render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><MemoryRouter><SistemAyarlari ekranlar={[]} /></MemoryRouter></BildirimSaglayici>
+      <BildirimSaglayici><MemoryRouter initialEntries={['/ayarlar?bolum=bakim']}><SistemAyarlari ekranlar={[]} /></MemoryRouter></BildirimSaglayici>
     </QueryClientProvider>,
   );
 }
@@ -109,20 +109,20 @@ const YONETICI: Islem[] = ['sayfa.ayarlar', 'ayarlar.yaz', 'ayarlar.guncelleme-y
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Sistem Ayarları, güncelleme', () => {
-  it('sekme yalnız paket yükleme işlemi olana görünür', async () => {
+  it('konu yalnız paket yükleme işlemi olana görünür', async () => {
     sunucuKur(cevap('acik', []));
     ac(['sayfa.ayarlar', 'ayarlar.yaz']);
-    await screen.findByRole('tab', { name: 'Genel' });
-    expect(screen.queryByRole('tab', { name: 'Güncelleme' })).toBeNull();
+    await screen.findByRole('navigation', { name: 'Ayar bölümleri' });
+    expect(screen.queryByRole('button', { name: /^Güncelleme/ })).toBeNull();
     cleanup();
     ac(YONETICI);
-    expect(await screen.findByRole('tab', { name: 'Güncelleme' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Güncelleme/ })).toBeTruthy();
   });
 
   it('kapalı kanalda nedeni yazar ve yükleme düğmesi kapalıdır', async () => {
     sunucuKur(cevap('anahtar-yok', []));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText(/denetleyen anahtar sunucuda yok/)).toBeTruthy();
     expect(screen.getByText(/TMIV2_GUNCELLEME_ANAHTARI/).closest('details')?.open).toBe(false);
     expect((screen.getByRole('button', { name: /Paket yükle/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -132,7 +132,7 @@ describe('Sistem Ayarları, güncelleme', () => {
   it('seçilen paket sırayla parça parça gider, bitirilir ve listede görünür', async () => {
     const istekler = sunucuKur(cevap('acik', []));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     await screen.findByText('Kanal açık');
     const dosya = new File([new Uint8Array(PARCA_BAYT + 10).fill(7)], 'paket.tmip');
     fireEvent.change(screen.getByLabelText('Güncelleme paketi'), { target: { files: [dosya] } });
@@ -157,7 +157,7 @@ describe('Sistem Ayarları, güncelleme', () => {
     const bekle = new Promise<void>((coz) => { birak = coz; });
     sunucuKur(cevap('acik', []), async () => { await bekle; return json(200, PAKET); });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     await screen.findByText('Kanal açık');
     const dosya = new File([new Uint8Array(PARCA_BAYT + 10).fill(7)], 'paket.tmip');
     fireEvent.change(screen.getByLabelText('Güncelleme paketi'), { target: { files: [dosya] } });
@@ -173,7 +173,7 @@ describe('Sistem Ayarları, güncelleme', () => {
     const ikinci: GuncellemeListePaketi = { ...LISTEDE, surum: '2026.10.11-1', commit: 'c'.repeat(40), not: null, degisiklikler: [] };
     sunucuKur(cevap('acik', [LISTEDE, ikinci]));
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText('1 göç taşır; 1 tanesi sunucuda henüz yok.')).toBeTruthy();
     expect(screen.getByText('#12: Deneme degisikligi')).toBeTruthy();
     fireEvent.click(screen.getByText('ccccccc'));
@@ -192,7 +192,7 @@ describe('Sistem Ayarları, güncelleme', () => {
     const eski: GuncellemeListePaketi = { ...LISTEDE, surum: '2026.10.10-1', commit: 'd'.repeat(40) };
     sunucuKur(cevap('acik', [taranan, yapilamadi, eski]));
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText('Paket taraması')).toBeTruthy();
     expect(screen.getByText('1 yüksek')).toBeTruthy();
     expect(screen.getByText('Yapılamadı')).toBeTruthy();
@@ -219,26 +219,26 @@ describe('Sistem Ayarları, güncelleme', () => {
   it('otomatik açılış durumu salt okunur gösterilir; kurulu değilse uyarı yazar, alanı taşımayan sunucuda kart yoktur', async () => {
     sunucuKur(cevap('acik', []), undefined, { otomatikAcilis: { durum: 'kurulu', gorevAdi: 'TMIV2 Bekci' } });
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText('Kurulu')).toBeTruthy();
     expect(screen.getByText('Görev adı: TMIV2 Bekci')).toBeTruthy();
     expect(screen.queryByText(/kendiliğinden açılmaz/)).toBeNull();
     cleanup();
     sunucuKur(cevap('acik', []), undefined, { otomatikAcilis: { durum: 'kurulu-degil', gorevAdi: 'TMIV2 Bekci' } });
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText('Kurulu değil')).toBeTruthy();
     expect(screen.getByText(/kendiliğinden açılmaz/)).toBeTruthy();
     cleanup();
     sunucuKur(cevap('acik', []), undefined, { otomatikAcilis: null });
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText('Bilinmiyor')).toBeTruthy();
     expect(screen.queryByText(/Görev adı/)).toBeNull();
     cleanup();
     sunucuKur(cevap('acik', []));
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     await screen.findByText('Kanal açık');
     expect(screen.getByText('Sunucu açılışı')).toBeTruthy();
     expect(screen.queryByText(/Bilgisayar başlarken/)).toBeNull();
@@ -247,7 +247,7 @@ describe('Sistem Ayarları, güncelleme', () => {
   it('bekçi açıksa yeniden başlatma onayla istenir; açılış anı değişince sunucunun açıldığı yazılır', async () => {
     const istekler = sunucuKur(cevap('acik', []));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText('Bekçi açık')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Sunucuyu yeniden başlat/ }));
     expect(await screen.findByText('Sunucu yeniden başlatılsın mı?')).toBeTruthy();
@@ -261,7 +261,7 @@ describe('Sistem Ayarları, güncelleme', () => {
   }, 10_000);
 
   const yenidenBaslatIste = async () => {
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     await screen.findByText('Bekçi açık');
     fireEvent.click(screen.getByRole('button', { name: /Sunucuyu yeniden başlat/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Yeniden başlat$/ }));
@@ -313,7 +313,7 @@ describe('Sistem Ayarları, güncelleme', () => {
     for (const [durum, metin] of durumlar) {
       sunucuKur(cevap('acik', []), undefined, {}, durum);
       ac(YONETICI);
-      fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
       expect(await screen.findByText(metin)).toBeTruthy();
       expect((screen.getByRole('button', { name: /Sunucuyu yeniden başlat/ }) as HTMLButtonElement).disabled).toBe(true);
       cleanup();
@@ -330,7 +330,7 @@ describe('Sistem Ayarları, güncelleme', () => {
   it('reddedilen paketin iletisini sunucudan gösterir; liste boş kalır', async () => {
     sunucuKur(cevap('acik', []), () => json(422, RED));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     await screen.findByText('Kanal açık');
     fireEvent.change(screen.getByLabelText('Güncelleme paketi'), { target: { files: [new File(['deneme'], 'paket.tmip')] } });
     expect(await screen.findByText(RED.mesaj)).toBeTruthy();
@@ -340,7 +340,7 @@ describe('Sistem Ayarları, güncelleme', () => {
   it('güncelleyiciyle açılan sunucuda uygulanabilir paket onayla uygulanır; sonra bekleyen yazılır ve düğme kapanır', async () => {
     const istekler = sunucuKur(cevap('acik', [LISTEDE], { guncelleyici: true }));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText(/0\.1\.0 uygulanabilir/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Uygula/ }));
     expect(await screen.findByText('0.1.0 uygulansın mı?')).toBeTruthy();
@@ -356,7 +356,7 @@ describe('Sistem Ayarları, güncelleme', () => {
   it('güncelleyicisiz sunucuda ya da uygulanamaz pakette Uygula kapalıdır ve nedeni yazar; son uygulamanın sonucu görünür', async () => {
     sunucuKur(cevap('acik', [LISTEDE]));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText(/güncelleyiciyle açılmadı/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Uygula/ }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
@@ -368,7 +368,7 @@ describe('Sistem Ayarları, güncelleme', () => {
       },
     }));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText(/eski sürüme elle dönülmez/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Uygula/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Geri alındı')).toBeTruthy();
@@ -386,7 +386,7 @@ describe('Sistem Ayarları, güncelleme', () => {
       }],
     }));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText(atlama)).toBeTruthy();
     const gecmis = screen.getByRole('table', { name: 'Uygulama geçmişi' });
     expect(gecmis.textContent).toContain('2026.10.28-1');
@@ -399,13 +399,13 @@ describe('Sistem Ayarları, güncelleme', () => {
   it('yedek klasörü seçilmemişse ya da sunucuda yoksa Uygula kapalıdır ve nereden seçileceğini yazar', async () => {
     sunucuKur(cevap('acik', [LISTEDE], { guncelleyici: true, yedek: { dizin: null, hazir: false } }));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText(/Yedek klasörü seçilmedi.*Sistem Ayarları > Yedekler/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Uygula/ }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     sunucuKur(cevap('acik', [LISTEDE], { guncelleyici: true, yedek: { dizin: 'E:\\YOK', hazir: false } }));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     expect(await screen.findByText(/Yedek klasörü sunucuda yok \(E:\\YOK\)/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Uygula/ }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -422,7 +422,7 @@ describe('Sistem Ayarları, güncelleme', () => {
       ],
     }));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Güncelleme/ }));
     await screen.findByText('Paketi silinmiş');
     expect((screen.getByRole('button', { name: '0.2.0 sürümünü sil' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Eski sürüm')).toBeTruthy();

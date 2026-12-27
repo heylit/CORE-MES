@@ -4,7 +4,8 @@ import { AyrilmaSorusu, useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyari
 
 interface Koruma {
   yaz: (kimlik: string, ad: string | null) => void;
-  ayril: (git: () => void) => void;
+  // `adlar` verilmezse sayfadaki bütün yazılanlar sorulur.
+  ayril: (git: () => void, adlar?: readonly string[]) => void;
 }
 
 const KorumaBaglami = createContext<Koruma | null>(null);
@@ -26,30 +27,57 @@ export function useAyrilma(): (git: () => void) => void {
   return useCallback((git) => { if (ayril) ayril(git); else git(); }, [ayril]);
 }
 
+// Sayfanın yalnız bir parçasını kaldıran basış (konuyu ya da "Gelişmiş"i kapatmak, bağlı ayarları gizleyen anahtar) yalnız o parçada
+// yazılanı sorar; başka konuda yazılan yerinde kaldığı için sorulmaz. Parça `kapsa` ile sarılır.
+export function useKirliKapsam(): { ayril: (git: () => void) => void; kapsa: (icerik: ReactNode) => ReactNode } {
+  const ust = useContext(KorumaBaglami);
+  const kirliler = useRef(new Map<string, string>());
+  const ustRef = useRef(ust);
+  ustRef.current = ust;
+  const koruma = useMemo<Koruma>(() => ({
+    yaz: (kimlik, ad) => { if (ad === null) kirliler.current.delete(kimlik); else kirliler.current.set(kimlik, ad); ustRef.current?.yaz(kimlik, ad); },
+    ayril: (git, adlar) => { if (ustRef.current) ustRef.current.ayril(git, adlar); else git(); },
+  }), []);
+  const ayril = useCallback((git: () => void) => { koruma.ayril(git, [...kirliler.current.values()]); }, [koruma]);
+  const kapsa = useCallback((icerik: ReactNode) => <KorumaBaglami.Provider value={koruma}>{icerik}</KorumaBaglami.Provider>, [koruma]);
+  return { ayril, kapsa };
+}
+
 const hedefYolu = (hedef: To): string | undefined => (typeof hedef === 'string' ? hedef.split(/[?#]/)[0] : hedef.pathname);
 
 // Yazılıp kaydedilmeyen değer sessizce kaybolmaz: sekme, menü ve bağlantı burada sorulur, tarayıcının Geri düğmesi, sayfanın yenilenmesi ve
 // kapanması ortak korumanındır (ayrilma-uyarisi). BrowserRouter'da geçiş engeli (useBlocker) yoktur; gezgin sarmalanır.
 // `adreseBagli`: sayfanın sekmesi adresteki sorgudan okunuyorsa aynı sayfadaki adres değişimi de kutuları kaldırır, o da sorulur.
-export function KaydedilmemisKorumasi({ adreseBagli = false, children }: { adreseBagli?: boolean; children: ReactNode }) {
+// İşlev verilirse sayfa hangi adresin kutuları kaldıracağını kendisi söyler (Sistem Ayarları: bölüm değişince).
+export function KaydedilmemisKorumasi({ adreseBagli = false, children }: { adreseBagli?: boolean | ((hedef: To) => boolean); children: ReactNode }) {
   const kirliler = useRef(new Map<string, string>());
   const [bekleyen, bekleyenYaz] = useState<{ git: () => void; adlar: string[] } | null>(null);
   const { navigator } = useContext(UNSAFE_NavigationContext);
 
-  const ayril = useCallback((git: () => void) => {
-    const adlar = [...new Set(kirliler.current.values())];
-    if (adlar.length === 0) git(); else bekleyenYaz({ git, adlar });
+  // Kişi "Kaydetmeden geç" dediyse o gidişin içindeki adres değişimi ikinci kez sorulmaz.
+  const izinli = useRef(false);
+  const ayril = useCallback((git: () => void, adlar: readonly string[] = [...kirliler.current.values()]) => {
+    if (adlar.length === 0 || izinli.current) git(); else bekleyenYaz({ git, adlar: [...new Set(adlar)] });
   }, []);
+  const gec = () => {
+    izinli.current = true;
+    try { bekleyen?.git(); } finally { izinli.current = false; }
+    bekleyenYaz(null);
+  };
   const koruma = useMemo<Koruma>(() => ({
     yaz: (kimlik, ad) => { if (ad === null) kirliler.current.delete(kimlik); else kirliler.current.set(kimlik, ad); },
     ayril,
   }), [ayril]);
 
+  const bagli = useRef(adreseBagli);
+  bagli.current = adreseBagli;
+
   useEffect(() => {
     const { push, replace } = navigator;
     const kalir = (hedef: To) => {
       const yol = hedefYolu(hedef);
-      return !adreseBagli && (yol === undefined || yol === '' || yol === window.location.pathname);
+      if (yol !== undefined && yol !== '' && yol !== window.location.pathname) return false;
+      return typeof bagli.current === 'function' ? !bagli.current(hedef) : !bagli.current;
     };
     const sarili = {
       push: (...a: Parameters<typeof push>) => { if (kalir(a[0])) push(...a); else ayril(() => { push(...a); }); },
@@ -57,14 +85,14 @@ export function KaydedilmemisKorumasi({ adreseBagli = false, children }: { adres
     };
     Object.assign(navigator, sarili);
     return () => { Object.assign(navigator, { push, replace }); };
-  }, [navigator, ayril, adreseBagli]);
+  }, [navigator, ayril]);
 
   return (
     <KorumaBaglami.Provider value={koruma}>
       {children}
       <AyrilmaSorusu
         adlar={bekleyen?.adlar ?? null}
-        gec={() => { bekleyen?.git(); bekleyenYaz(null); }}
+        gec={gec}
         kal={() => { bekleyenYaz(null); }}
       />
     </KorumaBaglami.Provider>

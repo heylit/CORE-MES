@@ -6,8 +6,7 @@ import { DurumKutusu, IsaretKutusu, Kart, Secim, Simge, useBildirim } from '../.
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { BildirimMatrisi } from './BildirimMatrisi.tsx';
 import { KimAlir } from './KimAlir.tsx';
-import type { EpostaBolumu } from './EpostaAyarlari.tsx';
-import { EpostaSayfasi } from './SistemAyarlari.tsx';
+import { EpostaSayfasi, type EpostaBolumu } from './EpostaAyarlari.tsx';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
