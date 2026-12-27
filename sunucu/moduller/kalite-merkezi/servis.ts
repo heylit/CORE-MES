@@ -414,7 +414,7 @@ async function birakilacakPartiler(db: Db, kimlik: string, govde: Govde): Promis
 
 // Kapanışta sorulan lot satırı: kullanılabilir red miktarı ve 4997'nin sayımda bulunan bölümü.
 async function kapanisLotlari(
-  db: Db, partiler: readonly number[], redler: Awaited<ReturnType<typeof partilerinRedBakiyeleri>>,
+  db: Db, partiler: number[], redler: Awaited<ReturnType<typeof partilerinRedBakiyeleri>>,
 ): Promise<KmKarantinaPartileriCevabi['partiler']> {
   const girisler = await partiGirisZamanlari(db, partiler);
   const sayimda = new Map((await partilerinSayimdaBulunanRedi(db, partiler)).map((x) => [x.partiId, x.miktar]));
