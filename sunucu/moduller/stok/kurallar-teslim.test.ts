@@ -178,7 +178,12 @@ describe('stok kuralları: parti etiketi emir numarası (borç #419)', () => {
     assert.deepEqual(sevkeUygunLotlar([b('B', '4'), alanda], 10000n, yok), ['A', 'B'], 'iki sevk 6 ve 4 bekliyor: biri B alır');
     assert.deepEqual(sevkeUygunLotlar([b('B', '4', { statuId: 3 }), b('A', '6')], 6000n, yok), ['A'], 'son hâldeki parça önce çıkar');
     assert.deepEqual(sevkeUygunLotlar([b('B', '4', { statuId: 3 }), b('A', '6')], null, yok), ['A', 'B'], 'adedi bilinmeyen sevkte hepsi');
-    assert.deepEqual(sevkeUygunLotlar([b('A', '6'), b('K', '4', { kaliteDurumu: 'karar_bekliyor' }), b('Q', '4', { konumTuru: 'karantina' }), b('N', '4', { partiId: 9 })], 10000n, new Set([9])), ['A']);
+    const engelliler = [b('K', '4', { kaliteDurumu: 'karar_bekliyor' }), b('Q', '4', { konumTuru: 'karantina' }), b('N', '4', { partiId: 9 }), b('F', '4', { fasonaAyrilan: 4000n })];
+    const ncr = new Set([9]);
+    assert.deepEqual(sevkeUygunLotlar([...engelliler, b('A', '6')], 6000n, ncr), ['A']);
+    for (const e of engelliler) assert.deepEqual(sevkeUygunLotlar([e, b('A', '6')], 7000n, ncr), ['A', e.lotNo], 'eksik kalan parça bu lottan tamamlanabilir');
+    assert.deepEqual(sevkeUygunLotlar(engelliler, 7000n, ncr), [], 'çıkabilecek parça yok');
+    assert.deepEqual(sevkeUygunLotlar([b('A', '6'), b('K', '0', { kaliteDurumu: 'karar_bekliyor' })], 7000n, ncr), ['A'], 'stoğu biten lot sayılmaz');
     assert.deepEqual(sevkeUygunLotlar([b('A', '6', { kaliteDurumu: 'sartli' })], 1000n, yok), ['A']);
     assert.deepEqual(sevkeUygunLotlar([b('A', '4', { konumTuru: 'sevkiyat', fasonaAyrilan: 4000n }), b('B', '4')], 4000n, yok), ['B'], 'alandakinin hepsi fasona gidecek');
   });
