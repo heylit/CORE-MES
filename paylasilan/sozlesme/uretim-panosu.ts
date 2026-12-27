@@ -90,6 +90,8 @@ export const hazirlikBolumu = z.object({
     eksik: sayi, uyari: sayi, tamam: sayi, gerekli: sayi,
     // null: Hazırlık'ta kaydedilmiş paket yok.
     paket: z.enum(PAKET_DURUMLARI).nullable(),
+    // Terminalden başlamayan iş: kararı bekleyen kalite adımı Kalite Merkezi'nde kapanır, gönderilmez.
+    terminaleGitmez: z.boolean().optional(),
     // Terminaldeki sürüm eskidir: paket gönderildikten sonra değişti ya da malzemenin çizimi olmadan gitti. Bölünmüş işte paylardan biri yeter.
     gonderilecek: z.enum(['degisti', 'cizimsiz']).nullable(),
     // Terminaldeki son sürüm, tamamlanmamış maddeyle uyarı verilerek gönderildi.

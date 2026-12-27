@@ -1,3 +1,4 @@
+import type { AdimPayHatalilari } from '../uretim-emirleri/disari.ts';
 import { arkonBelgeAlanlari } from '#paylasilan/sozlesme/arkon.ts';
 import type { ANOMALI_DONEM_ADLARI, ArkonDeposu, ArkonKayitTuru, ArkonRolu, MerkezDurumu, OzetDonemi } from '#paylasilan/sozlesme/arkon.ts';
 import type { CagriEkibi, DurusNedeni, HurdaNedeni } from '#paylasilan/sozlesme/durus-nedenleri.ts';
@@ -665,6 +666,14 @@ export function isEmriYayinda(paketler: readonly { parca: boolean; durum: unknow
   const bakilan = butun.length > 0 ? butun : paketler;
   return bakilan.length > 0 && bakilan.every((p) => !yayinlanmamis(p.durum));
 }
+
+// 5363: terminalin iş için açtığı paketler. Bölünmüş işte canlı planın her payı kendi kaydıyla, kaydı yoksa yalnız gönderilmiş bütünün yayınıyla
+// açılır (`parcaYayini`); bölmeden çıkmış payın eski kaydı okunmaz. null: kaydı olmayan, gönderilmemiş paket.
+export const acilanPaketler = <T extends { durum: unknown }>(butun: T | null, paylar: ReadonlyMap<number, T>, canliPayNolari: readonly number[]): (T | null)[] =>
+  (canliPayNolari.length === 0 ? [butun] : canliPayNolari.map((no) => paylar.get(no) ?? (butun?.durum === 'published' ? butun : null)));
+// İş, terminal bütün paketlerini başlatıyorsa gönderilmiştir; karar kayıt kapısının kuralıdır (`yayinKapali`).
+export const terminaldeMi = (paketler: readonly ({ durum: unknown; surum: unknown; yayinAni: unknown } | null)[], elleOnayli: boolean): boolean =>
+  paketler.every((p) => !yayinKapali(p === null ? { status: 'draft', version: 0, publishedAt: null } : { status: p.durum, version: p.surum, publishedAt: p.yayinAni }, elleOnayli));
 
 export const HAZIRLIK_MADDESI_ILETILERI = {
   isEmriYok: 'İş emri bulunamadı.',
@@ -3671,6 +3680,17 @@ export function hataliAlaniniEkle(govde: Record<string, unknown>, hataliAdet: nu
   if (typeof hataliAdet !== 'number' || !Number.isSafeInteger(hataliAdet) || hataliAdet < 0) return govde;
   const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
   return { ...govde, tmi: { ...tmi, hatali: hataliAdet } };
+}
+
+// 5339: bölünmüş işin parçası adımın değil kendi payının hatalısını taşır. paydaHatali parçanın hedefinin içinde duran hatalıdır (plandaki
+// adet hatalıyla düşmez), terminal kalanı ondan bulur. Sahibi bulunamayan hatalı hiçbir parçaya yazılmaz, adedi ayrı söylenir. Payı plandan
+// kalkmış parçanın kayıtlı sayısı kalır, o sayıda olmayan hatalı sahipsizdir.
+export function parcaHatalisiEkle(govde: Record<string, unknown>, parcaNo: number, h: AdimPayHatalilari | undefined): Record<string, unknown> {
+  if (h === undefined) return govde;
+  const pay = h.paylar.find((p) => p.no === parcaNo);
+  const { sahipsizHatali: _eski, ...tmi } = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  const sahipsiz = pay === undefined && typeof tmi['hatali'] === 'number' ? h.sahipsiz - tmi['hatali'] : h.sahipsiz;
+  return { ...govde, tmi: { ...tmi, ...(pay === undefined ? {} : { hatali: pay.hatali, paydaHatali: pay.payda }), ...(sahipsiz > 0 ? { sahipsizHatali: sahipsiz } : {}) } };
 }
 
 // 4816: son lot kararı ret olan pakette lotun yeniden sunulacak adedi ve o adedin planı. onceki, adedin hesaplandığı ret kaydıdır: terminal

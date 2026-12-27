@@ -1,4 +1,4 @@
-import { adimDali, adimOnculleri, fasonMu, sirali, type Adim } from './kurallar.ts';
+import { adimDali, adimOnculleri, disKontrolMu, fasonMu, sirali, type Adim } from './kurallar.ts';
 
 // 3248: yatay hat ve süre şeridi. Rota soldan sağa akar; ana hat ve her dal kendi şeridindedir. Veri ve öncül kuralı değişmez
 // (paylasilan/sozlesme/rota-dal-kurali.ts); yerleşim ve zaman her çizimde hesaplanır.
@@ -39,6 +39,43 @@ export interface SureGirdisi { dk: number | null; hazirlikDk: number; parcaDk: n
 export interface AdimZamani { bas: number; bit: number; altSira: number; kritik: boolean; fason: boolean; sureYok: boolean }
 export interface ZamanCizelgesi { zaman: Map<string, AdimZamani>; bitis: number; kritikDk: number; altSatir: Map<string, number>; fasonPayi: number }
 
+// Atölye dışında geçen adım: süresi dakika değil takvim günüdür.
+export const disarida = (a: Adim): boolean => fasonMu(a) || disKontrolMu(a);
+
+// Süre şeridinin sütunları hattın sütunlarıdır. Genişlik süreyle orantılıdır ama kısa adım da okunur, uzun adım ötekileri sıkıştırmaz.
+const SERIT_ENAZ = 1; const SERIT_ENCOK = 4; const SERIT_TABAN = 0.8; const SERIT_ORAN = 0.6;
+export function seritAgirliklari(adimlar: readonly Adim[], y: HatYerlesimi, dk: (a: Adim) => number | null): number[] {
+  const sure = new Map(adimlar.map((a) => [a.id, dk(a) ?? 0]));
+  const toplam = Math.max(1, [...sure.values()].reduce((t, v) => t + v, 0));
+  const agirlik = Array.from({ length: y.kolonSayisi }, () => SERIT_ENAZ);
+  for (const a of adimlar) {
+    const c = y.kolon.get(a.id);
+    if (c === undefined) continue;
+    agirlik[c] = Math.max(agirlik[c] ?? SERIT_ENAZ, Math.min(SERIT_ENCOK, SERIT_TABAN + ((sure.get(a.id) ?? 0) / toplam) * y.kolonSayisi * SERIT_ORAN));
+  }
+  return agirlik;
+}
+// Hattaki yer (sütun, kesirli) ile şeritteki yer (0-1) arasında çeviri; şeridin çerçevesi ve sürüklemesi bununla hatta bağlanır.
+export function kolondanOran(agirlik: readonly number[], kolon: number): number {
+  const toplam = agirlik.reduce((t, v) => t + v, 0) || 1;
+  const k = Math.max(0, Math.min(agirlik.length, kolon));
+  const tam = Math.floor(k);
+  return (agirlik.slice(0, tam).reduce((t, v) => t + v, 0) + (agirlik[tam] ?? 0) * (k - tam)) / toplam;
+}
+export function orandanKolon(agirlik: readonly number[], oran: number): number {
+  let kalan = Math.max(0, Math.min(1, oran)) * agirlik.reduce((t, v) => t + v, 0);
+  for (const [c, v] of agirlik.entries()) {
+    if (kalan <= v) return c + kalan / v;
+    kalan -= v;
+  }
+  return agirlik.length;
+}
+// Çerçeve adımın yazısını kesmesin: yarısından çoğu görünen sütun bütünüyle içeridedir.
+export function gorunenKolonlar(bas: number, son: number, kolonSayisi: number): [number, number] {
+  const ilk = Math.max(0, Math.min(kolonSayisi - 1, Math.round(bas)));
+  return [ilk, Math.max(ilk + 1, Math.min(kolonSayisi, Math.round(son)))];
+}
+
 // Fason takvim günüdür, atölye saatiyle toplanmaz: şeritte atölye süresinin bu oranı kadar sabit genişlikte kesik çubuk olur.
 export const FASON_ORANI = 0.12;
 
@@ -50,13 +87,13 @@ export function zamanCizelgesi(adimlar: readonly Adim[], sure: (a: Adim) => Sure
   const onculler = hatOnculleri(l);
   const tekHat = adimOnculleri(l).every((x) => x === null);
   const girdi = new Map(l.map((a) => [a.id, sure(a)]));
-  const atolye = l.reduce((t, a) => t + (fasonMu(a) ? 0 : girdi.get(a.id)?.dk ?? 0), 0);
+  const atolye = l.reduce((t, a) => t + (disarida(a) ? 0 : girdi.get(a.id)?.dk ?? 0), 0);
   const fasonPayi = Math.max(60, atolye * FASON_ORANI);
   const zaman = new Map<string, AdimZamani>();
   const baglayan = new Map<string, string | null>();
   for (const a of l) {
     const g = girdi.get(a.id) ?? { dk: null, hazirlikDk: 0, parcaDk: 0 };
-    const fason = fasonMu(a);
+    const fason = disarida(a);
     const uzunluk = fason ? fasonPayi : g.dk ?? 0;
     let bas = 0; let enAz = 0; let bag: string | null = null;
     for (const p of onculler.get(a.id) ?? []) {

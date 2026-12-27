@@ -28,8 +28,8 @@ export function yukDepoIsi(d: YukDuragi): DepoIsi {
     adimlar: [
       { t: 'Kalemleri araca yükle', d: d.bekleyen[0] ? `Sıradaki: ${yukKalemAdi(d.bekleyen[0])}` : 'Bütün kalemler çıktı', r: true },
       { t: 'Her kalemin çıkışını yaz', d: 'Yüklendi +1 ya da etiketi okut; yazmadan önce onay', r: true },
-      ...(d.irsaliyeler.length > 0 ? [{ t: 'İrsaliye no gir', d: 'Bitir’de; yazılmadan durak bitmez', r: true }] : []),
-      ...(d.liste ? [{ t: 'Kontrol listesini doldur', d: 'Bitir’de; işaretlenmeyen madde eksik görünür', r: true }] : []),
+      ...(d.irsaliyeler.length > 0 ? [{ t: 'İrsaliye no gir', d: '“İşi bitir” ile; yazılmadan durak bitmez', r: true }] : []),
+      ...(d.liste ? [{ t: 'Kontrol listesini doldur', d: '“İşi bitir” ile; işaretlenmeyen madde eksik görünür', r: true }] : []),
     ],
   };
 }
@@ -42,7 +42,7 @@ export function YuklemeTerminali({ dar }: { dar: boolean }) {
   const metin = v.plansiz ? { ...YUK_METINLERI, bos: v.plansiz } : YUK_METINLERI;
   const cikisAc = (b: DepoBaglami, d: YukDuragi, i: number) => {
     const k = d.bekleyen[i];
-    if (!k) { b.bildir('Kalan kalemler eksik işaretli; Bitir ile durağı kapatın.', 'kotu'); return; }
+    if (!k) { b.bildir('Kalan kalemler eksik işaretli; “İşi bitir” ile durağı kapatın.', 'kotu'); return; }
     b.ac('Çıkış onayı', <CikisOnayi kalem={k} vazgec={b.kapat} yazildi={(m) => { b.kapat(); b.bildir(m); }} />);
   };
   return (

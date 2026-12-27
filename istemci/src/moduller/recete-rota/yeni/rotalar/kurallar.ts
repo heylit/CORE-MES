@@ -717,7 +717,7 @@ export function hizliCozumle(metin: string): HizliYazi {
 }
 const HIZLI_ONERI = 8;
 // Sıra: kısaltması ya da kodu tam uyan, öyle başlayan, adı öyle başlayan, gerisi.
-export function hizliOneriler(ops: readonly Operasyon[], aranan: string): Operasyon[] {
+export function hizliOneriler(ops: readonly Operasyon[], aranan: string, enCok = HIZLI_ONERI): Operasyon[] {
   const sade = (x: string) => kucuk(x).replace(/ı/g, 'i');
   const s = sade(aranan);
   const puan = (o: Operasyon): number => {
@@ -727,7 +727,7 @@ export function hizliOneriler(ops: readonly Operasyon[], aranan: string): Operas
     return sade(o.name).startsWith(s) ? 2 : 3;
   };
   return ops.filter((o) => o.aktif && urunAra({ code: `${o.abbr ?? ''} ${o.code}`, name: o.name }, aranan))
-    .sort((a, b) => puan(a) - puan(b) || a.name.localeCompare(b.name, 'tr')).slice(0, HIZLI_ONERI);
+    .sort((a, b) => puan(a) - puan(b) || a.name.localeCompare(b.name, 'tr')).slice(0, enCok);
 }
 export function hizliAdim(op: Operasyon, y: HizliYazi, id: string): Adim {
   const [ilk, ikinci] = y.sayilar.map(sayiGirisi);

@@ -74,7 +74,7 @@ describe('yükleme terminali (3389 a)', () => {
     const istekler = ac();
     await seritHazir('Araçtaki duraklar');
     fireEvent.click(within(durum()).getByRole('button', { name: /Yüklemeyi başlat/ }));
-    const bitir = within(durum()).getByRole('button', { name: /Bitir/ });
+    const bitir = within(durum()).getByRole('button', { name: /İşi bitir/ });
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     const p = await screen.findByRole('dialog', { name: 'Durağı bitir' });

@@ -235,18 +235,17 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const [kDegisenAdim, kDegisenAdimYaz] = useState<string | null>(null);
   // 4631: ayarcı yeni işaretlenen adımda süre yazılırken eksik bandı çıkmaz; alan terk edilince (ya da başka adıma geçince) görünür.
   const [ayarYazilan, ayarYazilanYaz] = useState<string | null>(null);
-  // 3844 a: yatay hatta ayrıntı hattın altındadır; adım seçilince başlığı görünmüyorsa sayfa, hat ve başlık birlikte görünecek kadar kayar.
+  // Dar ekranda ayrıntı hattın altındadır: başlığı görünmüyorsa sayfa, şerit, hat ve başlık birlikte görünecek kadar kayar. Geniş ekranda
+  // panel hattın yanındadır. Operasyon kutusuna art arda yazılırken sayfa kaymaz, kutu gözden kaçmaz.
   const hatli = r.hatli;
   useEffect(() => {
-    if (!hatli) return;
+    if (!hatli || document.activeElement?.closest('.tc-rr1-opk')) return;
     const el = document.getElementById('tc-rr1-duzen');
     if (!el || typeof el.scrollIntoView !== 'function') return;
     const k = el.getBoundingClientRect();
     if (k.top >= 0 && k.top < window.innerHeight * 0.6) return;
-    // 4631: düzenlerken hattın üstünde operasyon şeridi vardır; sayfa onu üste alacak kadar kayar (şerit, hat ve sığdığı kadar
-    // panelin temel satırı birlikte görünür). Şerit yoksa (salt okunur) panel görünecek kadar kayar.
-    const serit = document.querySelector<HTMLElement>('.tc-rr1-opserit');
-    if (serit && typeof serit.scrollIntoView === 'function') { serit.scrollIntoView({ block: 'start' }); return; }
+    const serit = document.querySelector<HTMLElement>('.tc-rr1-ss');
+    if (serit && k.top >= 0) { serit.scrollIntoView({ block: 'start' }); return; }
     el.scrollIntoView({ block: k.height < window.innerHeight ? 'end' : 'start' });
   }, [hatli]);
   const istek = r.alanIstegi !== null && r.alanIstegi.adimId === a?.id ? r.alanIstegi.alan : null;
@@ -483,7 +482,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
           <>
             <p className="tc-rr1-ayr-alt">
               <small className="tc-rr1-ipucu">
-                {`Toplam hazırlık ${a.setup === null ? YOK : `${sayi(a.setup)} dk`} · parça başı süre ${sayi(cevrimToplami(a.proc, a.chg))} dk`}
+                {`Toplam hazırlık ${a.setup === null ? YOK : `${sayi(a.setup)} dk`} · parça başı süre ${a.proc === null ? YOK : `${sayi(cevrimToplami(a.proc, a.chg))} dk`}`}
                 {k > 1 && makineCevrimi(a) !== null ? ` · makine çevrimi ${sayi(makineCevrimi(a) ?? 0)} dk, ${String(k)} parça` : ''}
                 {a.beklemeDk ? ` · sonra ${birimliSure(a.beklemeDk)} bekleme (tezgâh boş)` : ''}
                 {ist ? ` · ${ist.code} verim %${sayi(ist.eff)}` : ''}

@@ -21,9 +21,9 @@ describe('tuş düzeni', () => {
   it.each([
     ['queued', 'İşi Başlat', ['Hazırlık', 'cagri'], null],
     ['setup', 'İşi Başlat', ['hurda', 'cagri'], null],
-    ['running', 'iyi', ['hurda', 'Durdur'], 'Bitir'],
-    ['paused', 'Devam et', ['hurda', 'cagri'], 'Bitir'],
-    ['stopped', 'Devam et', ['cagri'], 'Bitir'],
+    ['running', 'iyi', ['hurda', 'Durdur'], 'İşi bitir'],
+    ['paused', 'Devam et', ['hurda', 'cagri'], 'İşi bitir'],
+    ['stopped', 'Devam et', ['cagri'], 'İşi bitir'],
     ['done', 'Sıradaki işi aç', ['cagri'], null],
   ])('%s: büyük tuş %s', (durum, buyuk, sik, bitir) => {
     const d = duzen(durum);
@@ -154,7 +154,7 @@ describe('sık ve seyrek tuşlar', () => {
     ['iş durur', 'A', 'stopped|30', 'stopped'],
     ['iş duraklar', 'A', 'paused|30', 'paused'],
   ])('küçük Bitir basılıyken %s: bitirme yazılmaz', (_ad, is, hal, durum) => {
-    const k = sayac(); const r = render(seyrek(k)); const b = () => screen.getByRole('button', { name: /^Bitir/ });
+    const k = sayac(); const r = render(seyrek(k)); const b = () => screen.getByRole('button', { name: /^İşi bitir/ });
     fireEvent.pointerDown(b()); gec(600); r.rerender(seyrek(k, is, duzen(durum), hal)); gec(3000); expect(k.l).toEqual([]);
     fireEvent.pointerDown(b()); gec(1400); expect(k.l).toEqual(['finish']);
   });
@@ -191,8 +191,8 @@ describe('sayaç ve bant', () => {
   const is = { ...bosIs({ l: 'Deneme' }), empty: false, no: 'UE-ORN-1', part: 'ORN burç', op: 'Op 10', target: 30, good: 4, cycle: 0, state: 'running' as const };
   it('bilinmeyen değer çizgi; Geri al neyi geri aldığını yazar', () => {
     const yap = vi.fn();
-    const { container } = render(<SayacKarti is={is} hatali={null} yanEtiket="Hatalı" birim="adet" etiket="İyi parça" cevrim={{ gecen: () => 0, son: () => 0, sayac: () => 0, sureler: () => [] }} duzelt={null} geriAl={{ metin: 'İyi parça +1 · 4', is: 'UE-ORN-1', yap }} />);
-    expect([...container.querySelectorAll('dl > div')].map((x) => x.textContent)).toEqual(['Kalan26', 'Hatalı—', 'Son parça—plan —', 'Biter—']);
+    const { container } = render(<SayacKarti is={is} hatali={null} kalan={26} toplam={30} yanEtiket="Hatalı" birim="adet" etiket="İyi parça" cevrim={{ gecen: () => 0, son: () => 0, sayac: () => 0, sureler: () => [] }} duzelt={null} geriAl={{ metin: 'İyi parça +1 · 4', is: 'UE-ORN-1', yap }} />);
+    expect([...container.querySelectorAll('dl > div')].map((x) => x.textContent)).toEqual(['Hatalı—', 'Kalan26', 'Toplam30', 'Son parça—plan —', 'Biter—']);
     fireEvent.click(screen.getByRole('button', { name: 'Geri al: İyi parça +1 · 4 · UE-ORN-1' })); expect(yap).toHaveBeenCalledOnce();
   });
   it('bant durumu, nedeni, işi ve makineyi yazar', () => {

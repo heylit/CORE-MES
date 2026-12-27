@@ -44,10 +44,10 @@ describe('2542 çatallı rota: izinli', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Buradan kol aç' }));
     expect(within(bolge).getByText('Yeni Dal A: OP 20 ardından çatallanır. Listeden ilk adımını seç; ardına eklenen adımlar da bu dala düşer.')).toBeTruthy();
     const palet = within(bolge).getByRole('complementary', { name: 'Operasyon paleti' });
-    expect(within(palet).getByText('MM-0001: yeni Dal A, OP 20 Tornalama ardından çatallanır')).toBeTruthy();
+    expect(within(palet).getByText('MM-0001: OP 20 ardından Dal A')).toBeTruthy();
     fireEvent.click(within(palet).getByRole('button', { name: /Tornalama/ }));
     // Yeni adım seçili kalır; ardına eklenecek adım Dal A'ya düşer (kural kurallar.test.ts kolaEkle'de).
-    expect(within(bolge).getByRole('complementary', { name: 'Operasyon paleti' }).textContent).toContain('MM-0001: OP 30 Tornalama ardına');
+    expect(within(bolge).getByRole('complementary', { name: 'Operasyon paleti' }).textContent).toContain('MM-0001: OP 30 ardına');
     // F: kayıt gitmeden (800 ms) tabloda açık kol uyarısı ve çatal etiketi görünür.
     fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
     const tablo = await within(bolge).findByRole('region', { name: 'MM-0001 rotası' });

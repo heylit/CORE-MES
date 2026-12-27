@@ -4,7 +4,7 @@ import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
 import {
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, okutulanNumuneler,
   bekletmeGorevi, bekletmeNotu, bitirmeEksigi, bitisOzeti, siradakiGorev, tmiIlkParcaGerekli,
-  cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, sunucuOraniniYaz, hedefsizlikNedeni, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
+  cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, molaNedeni, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, sunucuOraniniYaz, hedefsizlikNedeni, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   acilisIsSirasi, acilistaKisininIsi, isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
@@ -45,8 +45,17 @@ describe('A1 operatör kuralları', () => {
       o: is({ good: 95, toolsAt: { t: 0 } }), D: BOS, takimlar: [{ id: 't', name: 'T1', life: 100 }], planliDurus: { reason: 'P-01', title: 'Bakım' }, molada: true,
       sonDurusNedeni: 'D-02', siradaki: is({ no: 'IE-2', hazirlik: { x: 0, y: 4 } }),
     });
-    expect(l.map((x) => x.code)).toEqual(['P-01', 'D-04', 'D-08', 'D-02', 'D-01']);
+    expect(l.map((x) => x.code)).toEqual(['P-01', 'D-04', 'D-09', 'D-02', 'D-01']);
     expect(durusOnerileri({ o: is(), D: BOS, takimlar: [], planliDurus: null, molada: false, sonDurusNedeni: null, siradaki: null })).toEqual([]);
+  });
+
+  it('5355: molada Yemek Molası önerilir, Bakım önerilmez; listede anahtar varsa numaraya bakılmaz', () => {
+    const oner = (nedenler: { code: string; k?: string | null }[]) => durusOnerileri({
+      o: is(), D: BOS, takimlar: [], planliDurus: null, molada: true, molaKodu: molaNedeni(nedenler), sonDurusNedeni: null, siradaki: null,
+    }).map((x) => x.code);
+    expect(oner([{ code: 'D-08' }, { code: 'D-09' }])).toEqual(['D-09']);
+    expect(oner([{ code: 'D-09', k: 'bakim' }, { code: 'D-31', k: 'mola' }])).toEqual(['D-31']);
+    expect(oner([{ code: 'D-09', k: 'bakim' }])).toEqual([]);
   });
 
   it('hurda uyarısı oran sınırında, yoksa son 20 parçada üç hurdada', () => {
@@ -178,12 +187,12 @@ describe('600 a: kalite istasyonu', () => {
 describe('telefon eylem çubuğu (618, 3583)', () => {
   it('üç yuva her durumda çubuktadır: ana eylem, Durdur ya da Hazırlık (yoksa kapalı Hazırlık), ve Bitir (4160, 4649 a)', () => {
     const etiketler = (d: string) => cubukDugmeleri(d).map((x) => x.etiket);
-    expect(etiketler('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'Bitir']);
-    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Hazırlık', 'Bitir']);
-    expect(etiketler('running')).toEqual(['Durdur', 'Hazırlık', 'Bitir']);
-    expect(etiketler('paused')).toEqual(['Devam Et', 'Hazırlık', 'Bitir']);
-    expect(etiketler('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık', 'Bitir']);
-    expect(etiketler('done')).toEqual(['Sıradaki İş', 'Hazırlık', 'Bitir']);
+    expect(etiketler('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('running')).toEqual(['Durdur', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('paused')).toEqual(['Devam Et', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('done')).toEqual(['Sıradaki İş', 'Hazırlık', 'İşi bitir']);
     // 4160: çubukta yalnız Bitir basılı tutulur; öteki yuvalar dokunuşla çalışır.
     for (const d of ['queued', 'setup', 'running', 'paused', 'stopped', 'done']) expect(cubukDugmeleri(d).map((x) => !!x.tut)).toEqual([false, false, true]);
   });

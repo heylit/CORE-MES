@@ -4,7 +4,7 @@ import type { Satir } from './kurallar.ts';
 // 4714: tablodan toplu seçim. Seçim işi kendisi yapmaz, iş emirlerini paket sayfasına verir; sayılar o pencerenin listeleyeceği işlerdir.
 type Is = Pick<Satir, 'is' | 'hazirlik'>;
 export interface SecimYetkisi { gonder: boolean; duzenle: boolean }
-const terminalsiz = (s: Is): boolean => s.hazirlik!.maddeler.some((m) => m.madde === 'yayin' && m.hal === 'gerekmez');
+const terminalsiz = (s: Is): boolean => s.hazirlik!.terminaleGitmez === true;
 const bittiMi = (s: Is): boolean => s.is!.durum === 'tamam' || s.hazirlik!.paket === 'done';
 
 // Kaydedilmemiş paket taslaktır (Hazırlık listesinde de taslak görünür).

@@ -86,6 +86,24 @@ describe('Tablo araç çubuğu', () => {
     expect(screen.queryByRole('button', { name: 'Toplu seç' })).toBeNull();
   });
 
+  it("5363: topluSecYeri 'arac' iken düğme menü açılmadan araç satırındadır, menüde yinelenmez; tek araç oysa menü hiç açılmaz", () => {
+    const toplu = vi.fn();
+    ac({ topluSec: toplu, topluSecYeri: 'arac', csv: { ad: 'gider' } });
+    const dugmeler = screen.getAllByRole('button', { name: 'Toplu seç', hidden: true });
+    expect(dugmeler).toHaveLength(1);
+    expect(dugmeler[0]!.closest('details')).toBeNull();
+    // Telefonda yazısı gizlenir; adı ve ipucu düğmenin kendisindedir.
+    expect([dugmeler[0]!.getAttribute('aria-label'), dugmeler[0]!.title]).toEqual(['Toplu seç', 'Toplu seç']);
+    fireEvent.click(dugmeler[0]!);
+    expect(toplu).toHaveBeenCalledTimes(1);
+    cleanup();
+    ac({ topluSec: toplu, topluSecYeri: 'arac' });
+    expect(screen.queryByTitle('Tablo seçenekleri')).toBeNull();
+    cleanup();
+    ac({ topluSec: toplu });
+    expect(screen.getByRole('button', { name: 'Toplu seç', hidden: true }).closest('details')).not.toBeNull();
+  });
+
   it('Tablo seçenekleri açılır açılmaz basılan Esc de menüyü kapatır', () => {
     ac({ csv: { ad: 'gider' } });
     const ozet = screen.getByTitle('Tablo seçenekleri');

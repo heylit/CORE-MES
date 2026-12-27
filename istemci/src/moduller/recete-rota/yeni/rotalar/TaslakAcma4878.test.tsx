@@ -229,8 +229,8 @@ describe('4878 geri alma', () => {
   it('G2: eklenen adım kaydedilip sunucudan yeni kimlik aldıktan sonra da geri alma ilk hâli tanır', async () => {
     const { s, yazilan } = sunucu();
     const b = await ac();
-    fireEvent.click(within(b).getByRole('button', { name: 'Operasyon ekle' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Adım ekle' })).getByRole('button', { name: /Tornalama/ }));
+    fireEvent.focus(within(b).getByRole('combobox', { name: 'Operasyon ekle' }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Operasyonlar' })).getByRole('option', { name: /Tornalama/ }));
     await kaydedildi(b);
     expect(s.revler[1]!.data.steps.map((x) => x.opNo)).toEqual([10, 20]);
     geriAl(b);

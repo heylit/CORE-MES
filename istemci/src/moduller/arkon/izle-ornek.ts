@@ -70,7 +70,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/arkon/belgeler/requests': { belgeler: [] },
   '/arkon/operator-hazirligi': { maddeler: [], isler: [] },
   '/bildirimler/cagri-yonlendirme/benim': { ekipler: [] },
-  '/uretim-emirleri/sik-nedenler': { durus: [], hatali: [] },
+  '/uretim-emirleri/sik-nedenler': { durus: [{ kod: 'D-02', kayit: 9 }], hatali: [] },
   '/uretim-emirleri/terminal-vardiyasi': { hatali: 0, is: null },
   '/uretim-emirleri/terminal-kurallari': kurallar,
   '/hatali-parcalar': { kayitlar: [] },

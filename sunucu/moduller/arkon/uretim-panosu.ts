@@ -9,7 +9,7 @@ import { adimIlkParcaKararlari } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { panoOeesi } from '../oee/disari.ts';
 import { canliPaylar, canliPlan } from '../plan/disari.ts';
-import { emirlerinHazirliklari, hedefAdimlari, makineKullanimAraliklari, makinelerdekiIsler, makineSayimAnlari, plansizDurusAraliklari, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
+import { emirlerinHazirliklari, hedefAdimlari, kararBekleyenKaliteAdimlari, makineKullanimAraliklari, makinelerdekiIsler, makineSayimAnlari, plansizDurusAraliklari, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri, panoPlanliDuruslari, takvimAnahtari, type MakineDurusu } from '../vardiya/disari.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { eksikIsler } from './eksik-is/servis.ts';
@@ -96,7 +96,7 @@ export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number =
     makine: panoAcik ? await makineBolumu(db, kullanici, { simdi, tarih, makineIdleri, makineIsleri, adimById, yerler, duruslar: duruslar.makineler }) : null,
     hedef: hedefler === null ? null : { kaynaklar: hedefler.kaynaklar.filter((k) => kapsamdaMi(kapsam, k.isMerkeziId)) },
     sapma: acik('sapma') ? sapmaBolumuKur((await anomaliOlaylari(db, kullanici, simdi)).olaylar, (await eksikIsler(db, kullanici, simdi)).olaylar) : null,
-    hazirlik: acik('hazirlik') ? await hazirlikBolumu(db, isler.filter((i) => adimById.has(i.id)), istasyonById, (id) => isYeri.get(id)!.makineler.length, plan) : null,
+    hazirlik: acik('hazirlik') ? await hazirlikBolumu(db, isler.filter((i) => adimById.has(i.id)), istasyonById, plan) : null,
     bakim: acik('bakim') && okuyabilirMi('maint', rol) ? bakimBolumuKur(await belgeler(db, kullanici, 'maint'), yerler, simdi) : null,
   };
   const istasyonSatirlari = makinesiz.map((i) => ({
@@ -158,7 +158,7 @@ async function plansizDuruslar(db: Db, istasyonIdleri: readonly number[], tarih:
   })));
 }
 
-async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: ReadonlyMap<number, { tip: Parameters<typeof ilkParcaIsteyenler>[1][number]['istasyonTipi'] }>, paySayisi: (isEmriId: number) => number, plan: ReadonlyMap<number, unknown>): Promise<HazirlikBolumu> {
+async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: ReadonlyMap<number, { tip: Parameters<typeof ilkParcaIsteyenler>[1][number]['istasyonTipi'] }>, plan: ReadonlyMap<number, unknown>): Promise<HazirlikBolumu> {
   const emirler = new Map<number, number[]>();
   for (const i of isler) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i.id]);
   const idler = isler.map((i) => i.id);
@@ -171,19 +171,22 @@ async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: Re
   const degisen = new Set(gonderilenler.filter((p) => p.degisti).map((p) => p.isEmriId));
   const uyariyla = new Set(gonderilenler.filter((p) => p.uyari).map((p) => p.isEmriId));
   const eksikle = new Set(gonderilenler.filter((p) => p.eksikle).map((p) => p.isEmriId));
-  // Bölmesi kaldırılmış ya da değişmiş işin eski parçası paket sayfasında açılmaz; notu da sayılmaz.
+  // Bölmesi kaldırılmış ya da değişmiş işin eski parçası paket sayfasında ve terminalde açılmaz; kaydı da notu da sayılmaz.
   const parcalar = await canliPaylar(db, idler);
   const notlar = new Map<number, number>();
   for (const n of await sorgular.acikResimNotlari(db, idler)) {
     if (n.parcaNo === null || parcalar.get(n.isEmriId)?.some((p) => p.no === n.parcaNo)) notlar.set(n.isEmriId, (notlar.get(n.isEmriId) ?? 0) + n.adet);
   }
+  const kaliteAdimlari = await kararBekleyenKaliteAdimlari(db, [...emirler.keys()]);
   const isteyen = await ilkParcaIsteyenler(db, isler.map((i) => ({ id: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo, kaynakRotaRevizyonId: i.kaynakRotaRevizyonId, istasyonTipi: (i.istasyonId === null ? undefined : istasyonById.get(i.istasyonId))?.tip ?? null })));
   const kararlar = await adimIlkParcaKararlari(db, idler);
   return {
     isler: isler.map((i) => {
       const paket = paketler.get(i.id);
       return {
-        isEmriId: i.id, ...hazirlikSay(haller.get(i.id) ?? []), paket: isPaketDurumu(paket?.durum ?? null, kayitli.flatMap((p) => (p.parca && p.isEmriId === i.id ? [p.durum] : [])), paySayisi(i.id)), gonderilecek: degisen.has(i.id) ? 'degisti' : cizimsiz.has(i.id) ? 'cizimsiz' : null, uyariylaGitti: uyariyla.has(i.id),
+        isEmriId: i.id, ...hazirlikSay(haller.get(i.id) ?? []), ...(kaliteAdimlari.has(i.id) ? { terminaleGitmez: true } : {}),
+        paket: isPaketDurumu(paket ?? null, new Map(kayitli.flatMap((p) => (p.isEmriId === i.id && p.parcaNo !== null ? [[p.parcaNo, p] as const] : []))), (parcalar.get(i.id) ?? []).map((p) => p.no)),
+        gonderilecek: degisen.has(i.id) ? 'degisti' : cizimsiz.has(i.id) ? 'cizimsiz' : null, uyariylaGitti: uyariyla.has(i.id),
         eksikleGitti: eksikle.has(i.id), acikNot: notlar.get(i.id) ?? 0, planlanmadi: i.kaynakRotaRevizyonId !== null && !plan.has(i.id),
         kontrolPlani: !Array.isArray(paket?.plan) || paket.plan.length === 0 ? null : kmPlaniBagli(paket.plan) ? 'bagli' : 'bagsiz',
         ilkParca: kararlar.get(i.id)?.karar ?? (isteyen.has(i.id) ? 'bekliyor' : null),

@@ -8,7 +8,11 @@ test.use({ hesap: 'ornek.operator1' });
 const DOKUNMA = 44;
 async function durdur(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^Durdur/ }).first().click();
-  await page.getByRole('dialog').locator('.tc-ay1-neden, .tc-ie-neden, button').filter({ hasNotText: /Vazgeç|Kapat/ }).nth(1).click();
+  const pencere = page.getByRole('dialog', { name: /^Neden durdu\?/ });
+  const [grup, neden] = [pencere.locator('.tc-dn-grup-tusu').first(), pencere.locator('.tc-dn-karolar .tc-dn-karo:not([data-kilitli]), .tc-dn-grup .tc-dn-karo:not([data-kilitli])').first()];
+  // Kilit sürerken dokunuş alınmaz; neden görünene kadar gruba yeniden dokunulur.
+  await expect(async () => { if (await grup.isVisible()) await grup.click(); await expect(neden).toBeVisible({ timeout: 1_000 }); }).toPass({ timeout: 15_000 });
+  await neden.click();
 }
 const ISLER = [{ ek: { no: 'UE-ORN-IKI', part: 'ORN dişli muhafaza kapağı uzun ad', proje: 'ORN-PROJE-7' } }, ...['UC', 'DORT', 'BES', 'ALTI', 'YEDI', 'SEKIZ', 'DOKUZ'].map((n) => ({ ek: { no: `UE-ORN-${n}`, part: 'ORN mil' } }))];
 

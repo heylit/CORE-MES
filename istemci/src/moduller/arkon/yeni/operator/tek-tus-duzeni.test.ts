@@ -10,10 +10,10 @@ const duzen = (durum: string, ek: Partial<Kur> = {}) => { const d = tekTusDuzeni
 describe('durumun tuşları (M14)', () => {
   it.each([
     ['queued', 'İşi Başlat', ['Hazırlık'], null],
-    ['paused', 'Devam Et', ['hurda'], 'Bitir'],
-    ['running', 'iyi', ['hurda', 'Durdur'], 'Bitir'],
+    ['paused', 'Devam Et', ['hurda'], 'İşi bitir'],
+    ['running', 'iyi', ['hurda', 'Durdur'], 'İşi bitir'],
     ['setup', 'Üretime Geç', ['hurda'], null],
-    ['stopped', 'Yeniden Başlat', [], 'Bitir'],
+    ['stopped', 'Yeniden Başlat', [], 'İşi bitir'],
     ['done', 'Sıradaki İş', [], null],
   ] as const)('%s: geniş tuş %s, Duraklat yok (4649 a)', (durum, genis, alt, diger) => {
     expect(duzen(durum)).toEqual({ genis, alt, diger, yuvarlak: null });
@@ -26,7 +26,7 @@ describe('durumun tuşları (M14)', () => {
     expect(duzen(durum, { cagri: true }).alt).toContain('cagri');
   });
   it('sayım yetkisi olmayan rolde iş sürerken geniş tuş yok, Bitir ayrı gruptadır', () => {
-    expect(duzen('running', { iyiVar: false })).toMatchObject({ genis: null, alt: ['hurda', 'Durdur'], diger: 'Bitir' });
+    expect(duzen('running', { iyiVar: false })).toMatchObject({ genis: null, alt: ['hurda', 'Durdur'], diger: 'İşi bitir' });
   });
 });
 
@@ -46,7 +46,7 @@ describe('hedef dolunca (T5)', () => {
     expect(x?.tur === 'durum' && x.d.tut).toBe(true);
   });
   it('SmartES sayımlı işte geniş tuş bilgidir, hedef dolsa da Bitir olmaz (B2)', () => {
-    for (const hedefDolu of [false, true]) expect(duzen('running', { smartesSayim: true, iyiVar: false, hedefDolu })).toMatchObject({ genis: 'bilgi', alt: ['hurda', 'Bitir', 'Durdur'] });
+    for (const hedefDolu of [false, true]) expect(duzen('running', { smartesSayim: true, iyiVar: false, hedefDolu })).toMatchObject({ genis: 'bilgi', alt: ['hurda', 'İşi bitir', 'Durdur'] });
   });
 });
 

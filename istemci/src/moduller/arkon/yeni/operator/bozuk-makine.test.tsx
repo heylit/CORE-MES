@@ -89,7 +89,7 @@ describe('5311 arızalı ve bakımdaki makine', () => {
     arkonAc('/uretim-terminali');
     await screen.findAllByText(PAKET.no, undefined, BEKLE);
     await waitFor(() => { expect(tus(/Durdur/).disabled).toBe(false); }, BEKLE);
-    expect(tus(/Bitir/).disabled).toBe(false);
+    expect(tus(/İşi bitir/).disabled).toBe(false);
     expect(screen.queryByText(/arızalı/)).toBeNull();
     expect(sorulan).toEqual([]);
   }, 40000);

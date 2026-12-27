@@ -97,14 +97,23 @@ type MaddeHali = MatrisAdimi['maddeler'][number]['hal'];
 
 // bekliyor: eksik ama kapatacak iş başkasında sürüyor (hammadde talebi ya da siparişi açık). sirada: terminale gönderme sırası gelmedi.
 export type KonuHali = 'hazir' | 'eksik' | 'bekliyor' | 'sirada' | 'bilinmiyor' | 'gerekmez';
-export interface KonuDurumu { hal: KonuHali; eksikler: HazirlikMaddesi[] }
+// denetimsiz: konunun maddesi şablonda kapalıdır; hâli yazılır ve yapılacak işi çıkar ama hazırlık sayısına girmez.
+export interface KonuDurumu { hal: KonuHali; eksikler: HazirlikMaddesi[]; denetimsiz?: true }
 export type KonuDurumlari = Readonly<Record<Konu, KonuDurumu>>;
 export interface HazirlanacakAdim {
   maddeler: readonly { madde: HazirlikMaddesi; hal: MaddeHali }[];
   tedarik?: readonly { fason: boolean }[] | undefined;
+  terminal?: 'gonderildi' | 'gonderilmedi' | null | undefined;
 }
 
 export const acikKonuMu = (hal: KonuHali): boolean => hal === 'eksik' || hal === 'bekliyor';
+
+// 5363: terminale gitmeyen adımda gönderme sorulmaz (madde açık olsa da); madde kapalıyken işin gönderilip gönderilmediği yine söylenir.
+function terminalKonusu(d: KonuDurumu, terminal: HazirlanacakAdim['terminal']): KonuDurumu {
+  if (terminal === null) return { hal: 'gerekmez', eksikler: [] };
+  if (d.hal !== 'gerekmez' || terminal === undefined) return d;
+  return terminal === 'gonderildi' ? { hal: 'hazir', eksikler: [], denetimsiz: true } : { hal: 'eksik', eksikler: ['yayin'], denetimsiz: true };
+}
 
 function konuHali(haller: readonly MaddeHali[]): KonuHali {
   if (haller.includes('eksik')) return 'eksik';
@@ -120,7 +129,7 @@ export function konuDurumlari(adim: HazirlanacakAdim): KonuDurumlari {
   const malzeme = bul('malzeme');
   // Yalnız hammaddenin kendisi eksikse beklenir; sertifika ya da depo yeri de eksikse yapılacak iş vardır.
   if (malzeme.eksikler.length === 1 && malzeme.eksikler[0] === 'malzeme' && (adim.tedarik ?? []).some((t) => !t.fason)) malzeme.hal = 'bekliyor';
-  const d = { malzeme, program: bul('program'), baglama: bul('baglama'), kalite: bul('kalite'), terminal: bul('terminal') };
+  const d = { malzeme, program: bul('program'), baglama: bul('baglama'), kalite: bul('kalite'), terminal: terminalKonusu(bul('terminal'), adim.terminal) };
   if (d.terminal.hal === 'eksik' && KONULAR.some((k) => k !== 'terminal' && acikKonuMu(d[k].hal))) d.terminal.hal = 'sirada';
   return d;
 }
@@ -128,7 +137,7 @@ export function konuDurumlari(adim: HazirlanacakAdim): KonuDurumlari {
 export const ilkAcikKonu = (d: KonuDurumlari): Konu | null => KONULAR.find((k) => acikKonuMu(d[k].hal)) ?? null;
 // Bilinmeyen konu sayıya girmez: ne hazır ne eksik denir.
 export function hazirlikSayisi(d: KonuDurumlari): { hazir: number; toplam: number; eksik: number } {
-  const haller = KONULAR.map((k) => d[k].hal).filter((h) => h !== 'gerekmez' && h !== 'bilinmiyor');
+  const haller = KONULAR.filter((k) => d[k].denetimsiz !== true).map((k) => d[k].hal).filter((h) => h !== 'gerekmez' && h !== 'bilinmiyor');
   return { hazir: haller.filter((h) => h === 'hazir').length, toplam: haller.length, eksik: haller.filter(acikKonuMu).length };
 }
 // Terminalden önceki her konusu kapalı, yalnız gönderilmesi kalan iş. Eksikle gönderilmiş işin terminali hazırdır, burada sayılmaz.

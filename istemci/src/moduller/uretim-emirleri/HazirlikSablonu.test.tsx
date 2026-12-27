@@ -167,6 +167,25 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
     expect(put.satirlar.find((x) => x.madde === 'cnc')?.gerekli).toBe(false);
   });
 
+  it('5363: "Terminale gönderildi" sütunu ve kapatma uyarısı işin yine gönderildiğini söyler; öteki maddelerde yazmaz', async () => {
+    const YAZI = 'Kapatmak yalnız denetimi kaldırır; iş yine terminale gönderilir.';
+    const turler = sablon(true, true);
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
+      'GET /adimli-emirler': () => json(200, { emirler: [] }),
+      'GET /hazirlik-maddeleri': () => json(200, { ...MADDELER, maddeler: [...MADDELER.maddeler, { ...madde('yayin', 'Terminale gönderildi', 3), durduran: true }] }),
+      'GET /hazirlik-sablonu': () => json(200, turler),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
+    });
+    ac(SAYFA, SABLON_ADRESI);
+    const tablo = await screen.findByRole('region', { name: 'Hazırlık şablonu tablosu' });
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.title.includes(YAZI))).toEqual([false, false, false, true]);
+    fireEvent.click(kutu('ORN freze: Terminale gönderildi'));
+    expect(screen.getByText(new RegExp(YAZI))).toBeTruthy();
+    expect(screen.queryByText(/Durduran madde kapanıyor/)).toBeNull();
+    fireEvent.click(kutu('ORN freze: CNC kurulumu'));
+    expect(screen.getByText(/Durduran madde kapanıyor/).textContent).toContain(YAZI);
+  });
+
   it('3739 yeni madde: yetkisi olanda düğme görünür, eklenen madde tabloda sütun olur; yetkisizde düğme yok', async () => {
     const eklenmis: HazirlikMaddeleriCevabi = { yazabilir: true, maddeler: [...MADDELER.maddeler, { ...madde('ozel-a', 'Boya onayı', 3), sistem: false, isEmriDuzeyi: true }] };
     let eklendi = false;

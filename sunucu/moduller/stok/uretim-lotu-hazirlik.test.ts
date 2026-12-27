@@ -269,8 +269,8 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!.n, 0, 'devir yok');
     assert.equal(Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NULL',
       [h, hazirlikKonumu]))!.m), 3, 'HM partisiz bakiyede hazırlık konumunda bekler');
-    const b = await istek<{ bekleyenler: { tur: string; id: number; baslik: string }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
-    assert.equal(b.govde.bekleyenler.find((x) => x.tur === 'malzeme-karti' && x.id === l[0]!.id)?.baslik, l[0]!.lotNo, 'lotsuz kaynaklı lotun kartı da basılacaklarda (D2b)');
+    const b = await istek<{ bekleyenler: { tur: string; id: number }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
+    assert.ok(!b.govde.bekleyenler.some((x) => x.tur === 'malzeme-karti' && x.id === l[0]!.id), '5346 D2: malzemesi partisiz lotun adedi bilinmez, boş adetli kart beklemez');
   });
 
   test('D2b, 4706: doğan lotun malzeme kartı refakat kâğıdı ayarı kapalıyken de Basılacaklar\'da; istenirse refakat kartı UL numarasını ve kaynak lotu basar', async () => {

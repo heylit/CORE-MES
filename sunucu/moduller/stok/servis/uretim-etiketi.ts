@@ -7,6 +7,7 @@ import { istasyonGetir } from '../../istasyonlar/disari.ts';
 import { emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, etiketsizKalan, uretimEtiketiAdedi, URETIM_ETIKETI_KALANI } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { lotEtiketleKarsilandi } from './malzeme-karti.ts';
 import { belgeNo, korumali } from './ortak.ts';
 import { kapsamOku, sepetSatiriniBul } from './teslim.ts';
 
@@ -17,11 +18,13 @@ export const URETIM_ETIKETI_SATIR_YOK = 'Bu satır istasyonun sepetinde yok; sep
 export const URETIM_ETIKETI_TURU_DISI = 'Teslimsiz etiket yalnız sonraki adımı aynı istasyonda ya da fason olan üretim satırına basılır; öteki satır "Etiket bas ve teslim et" ile gider.';
 export const URETIM_ETIKETI_YENIDEN_YOK = 'Bu satırın basılmış etiketi yok.';
 
-// 4620 D8 (Risk D8 koşul 1): lotlu emirde etiket basılır, stok ve sayım yazmaz (yalnız etiket kaydı); lot kartının kullanılacağı söylenir.
-export const URETIM_ETIKETI_LOTLU = 'Bu emir üretim lotuyla yürür; parçanın etiketi lot kartıdır (Etiketler > Yeniden bas).';
+// 4620 D8 (Risk D8 koşul 1): lotlu emirde etiket basılır, stok ve sayım yazmaz (yalnız etiket kaydı). 5346: etiketler lotun kullanılabilir
+// adedini karşılamıyorsa kart da basılır; karşılıyorsa lotun kâğıdı bu etiketlerdir.
+export const URETIM_ETIKETI_LOTLU = 'Lotun kalan parçası için malzeme kartı da basılır.';
 export async function uretimEtiketiBas(db: Db, k: Kullanici, g: UretimEtiketiGovdesi): Promise<UretimEtiketiCevabi> {
   const c = await etiketBas(db, k, g);
-  return (await sorgular.emirLotAkisinda(db, Number(g.uretimEmriId))) ? { ...c, uyari: URETIM_ETIKETI_LOTLU } : c;
+  if (!(await sorgular.emirLotAkisinda(db, Number(g.uretimEmriId)))) return c;
+  return (await lotEtiketleKarsilandi(db, g.partiId === null ? null : Number(g.partiId))) ? c : { ...c, uyari: URETIM_ETIKETI_LOTLU };
 }
 async function etiketBas(db: Db, k: Kullanici, g: UretimEtiketiGovdesi): Promise<UretimEtiketiCevabi> {
   // Şema kimliği 100 karakterle sınırlar; önek eklenince kesme gerekmez (kesilen iki kimlik aynı kayda düşerdi).

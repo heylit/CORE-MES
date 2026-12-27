@@ -18,13 +18,15 @@ import type { Gorev, Is, KontrolTakvimi } from './tipler.ts';
 // 895 a (961 a prototipi): sayı ekranın büyük kısmı, iş bilgisi tek satır, 3B büyük. Üst şeritte durum, proje, saat, istasyon
 // kutuları satırı doldurur; proje iş satırında değil üst şeritte durur ki uzun emir numarasıyla iş satırı kesilmesin.
 // 1188: TMI işinde hurda kartı "Hatalı"dır (sunucunun adım toplamı; bilinmiyorsa null, "—"); TMI dışı işte hurda.
-export function UzakMod({ is, gorev, D, since, istasyon, uyan, hatali }: {
+export function UzakMod({ is, gorev, D, since, istasyon, uyan, hatali, kalan, toplam }: {
   is: Is; gorev: Gorev | null; D: KontrolTakvimi; since: number | null; istasyon: string; uyan: () => void; hatali?: number | null;
+  // Ne iyi ne hatalı yazılmış adet ve işin baştaki adedi; hedefsiz işte null.
+  kalan: number | null; toplam: number | null;
 }) {
   const simdi = useSimdi(1000);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
-  const oran = is.target > 0 ? Math.min(1, is.good / is.target) : 0;
+  const oran = toplam ? Math.min(1, is.good / toplam) : 0;
   const basliklar = uzakBasliklari(is);
   const proje = basliklar.find(([etiket]) => etiket === 'Proje');
   const alanlar = basliklar.filter(([etiket]) => etiket !== 'Proje');
@@ -49,13 +51,13 @@ export function UzakMod({ is, gorev, D, since, istasyon, uyan, hatali }: {
         <UzakModel pkg={is.pkg} />
         <section className="tc-ay1-uzak-kart tc-ay1-uzak-sayac" aria-label="Sayaç">
           <div className="tc-ay1-uzak-sayac-ust">
-            <span className="tc-ay1-uzak-etiket"><Simge ad="check" boyut="k" /><span className="tc-ay1-ust-yazi">Üretilen</span></span>
-            {is.target > 0 ? <span className="tc-ay1-uzak-hedef">Hedef <b className="tc-ay1-mono">{sayi(is.target)}</b></span> : null}
+            <span className="tc-ay1-uzak-etiket"><Simge ad="check" boyut="k" /><span className="tc-ay1-ust-yazi">İyi</span></span>
+            {toplam ? <span className="tc-ay1-uzak-hedef">Toplam <b className="tc-ay1-mono">{sayi(toplam)}</b></span> : null}
           </div>
           <div className="tc-ay1-uzak-orta"><span className="tc-ay1-uzak-sayi" data-hane={Math.min(9, sayiMetni.length)}>{sayiMetni}</span></div>
           <div className="tc-ay1-uzak-ilerleme">
             <Cubuk yuzde={oran * 100} ton="run" etiket="İlerleme" />
-            {is.target > 0 ? <span className="tc-ay1-uzak-ilerleme-yazi"><b>%{Math.round(oran * 100)}</b><span><b>{sayi(Math.max(0, is.target - is.good))}</b> kaldı</span></span> : null}
+            {toplam && kalan !== null ? <span className="tc-ay1-uzak-ilerleme-yazi"><b>%{Math.round(oran * 100)}</b><span><b>{sayi(kalan)}</b> kaldı</span></span> : null}
           </div>
         </section>
       </div>

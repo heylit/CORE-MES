@@ -270,13 +270,14 @@ export function satirEylemi(c: UretimPanosuCevabi, s: Pick<Satir, 'is' | 'ust' |
   // İstasyonu atanmamış iş terminale gidemez.
   const gonderilir = y.hazirlik && y.gonder && s.is.istasyonId !== null;
   if (s.is.durum !== 'bekliyor') return h.gonderilecek !== null && gonderilir ? 'gonder' : null;
-  // "Terminale gönderildi" de bir maddedir: yalnız o eksikse iş hazırdır, sıradaki adım göndermektir. Terminalde yapılmayan işte (fason) gerekmez.
+  // "Terminale gönderildi" de bir maddedir: yalnız o eksikse iş hazırdır, sıradaki adım göndermektir. Şablonda kapalıysa yalnız denetimi kalkar,
+  // iş yine gönderilir. Fason ve kaynağında muayene bu tabloya gelmez, kararı bekleyen kalite adımı gönderilmez.
   const eksik = h.maddeler.some((m) => m.hal === 'eksik' && m.madde !== 'yayin');
-  const gonderilmez = h.maddeler.some((m) => m.madde === 'yayin' && m.hal === 'gerekmez');
+  const denetimsiz = h.maddeler.some((m) => m.madde === 'yayin' && m.hal === 'gerekmez');
   if (eksik) return y.hazirlik ? 'hazirla' : null;
-  if (gonderilmez) return null;
+  if (h.terminaleGitmez === true) return null;
   if (h.paket === 'published') return !y.gonder ? null : h.gonderilecek !== null && gonderilir ? 'gonder' : 'geri-cek';
-  return !y.hazirlik ? null : gonderilir && h.paket === 'draft' ? 'gonder' : 'hazirla';
+  return !y.hazirlik ? null : gonderilir && (h.paket === 'draft' || (h.paket === null && denetimsiz)) ? 'gonder' : 'hazirla';
 }
 
 // İşin terminal paketleri: bütün iş ya da elle bölünmüş işin parçaları (-p1, -p2).
@@ -345,14 +346,34 @@ export function isinDurumu(s: Pick<Satir, 'is' | 'hazirlik'>): IsDurumu | null {
   const maddeler = h.maddeler.map((m) => ({ madde: m.madde, hal: m.hal === 'uyari' ? 'eksik' : m.hal, uyarir: m.hal === 'uyari' }));
   return isHali({ paket: { dirty: h.gonderilecek === 'degisti' }, durum, bitti: durum === 'done', sonuc: null }, maddeler, String).durum;
 }
+// Başlamamış işin gönderilmesi kaldıysa ve hazırlık sayısı bunu söylemiyorsa (madde şablonda kapalı) ayrıca yazılır.
+const sessizBekleyen = (is: PanoIsi, h: HazirlikIsi): boolean => is.durum === 'bekliyor' && h.terminaleGitmez !== true && h.paket !== 'published' && h.paket !== 'done'
+  && h.maddeler.every((m) => m.madde !== 'yayin' || m.hal === 'gerekmez' || m.hal === 'muaf');
+// Gereken maddesi olmayan işte sayılacak madde yoktur; işin terminalde olup olmadığı yazılır.
+function gonderimMetni(is: PanoIsi, h: HazirlikIsi): { metin: string; ton: Ton } | null {
+  if (h.terminaleGitmez === true) return null;
+  if (h.paket === 'done' || is.durum === 'tamam') return { metin: 'Bitti', ton: 'run' };
+  if (h.paket !== 'published') return { metin: 'Gönderilmedi', ton: 'idle' };
+  return h.gonderilecek !== null ? { metin: 'Değişti, gönderilmedi', ton: 'hold' } : { metin: 'Terminalde', ton: 'run' };
+}
 // Dalın hazırlık yazısı iş sayar, işinki madde; birimi yazılır.
 export function hazirlikMetni(c: UretimPanosuCevabi, s: Satir): { metin: string; ton: Ton } | null {
   if (c.hazirlik === null) return null;
-  if (s.is !== null) return s.hazirlik === null ? null : { metin: `${String(s.hazirlik.tamam)} / ${String(s.hazirlik.gerekli)} madde`, ton: s.hazirlik.eksik > 0 ? 'stop' : s.hazirlik.uyari > 0 ? 'hold' : 'run' };
-  const l = s.ust.isler.flatMap((i) => c.hazirlik!.isler.find((x) => x.isEmriId === i.isEmriId) ?? []);
+  if (s.is !== null) {
+    const h = s.hazirlik;
+    if (h === null) return null;
+    if (h.gerekli === 0) return gonderimMetni(s.is, h);
+    const metin = `${String(h.tamam)} / ${String(h.gerekli)} madde`;
+    if (h.eksik > 0) return { metin, ton: 'stop' };
+    if (h.uyari > 0) return { metin, ton: 'hold' };
+    return sessizBekleyen(s.is, h) ? { metin: `${metin}, gönderilmedi`, ton: 'idle' } : { metin, ton: 'run' };
+  }
+  const l = s.ust.isler.flatMap((is) => { const h = c.hazirlik!.isler.find((x) => x.isEmriId === is.isEmriId); return h === undefined ? [] : [{ is, h }]; });
   if (l.length === 0) return null;
-  const eksik = l.filter((h) => h.eksik > 0).length;
+  const eksik = l.filter(({ h }) => h.eksik > 0).length;
   if (eksik > 0) return { metin: `${String(eksik)} iş eksik`, ton: 'stop' };
-  const uyari = l.filter((h) => h.uyari > 0).length;
-  return uyari > 0 ? { metin: `${String(uyari)} iş uyarılı`, ton: 'hold' } : { metin: 'Tamam', ton: 'run' };
+  const uyari = l.filter(({ h }) => h.uyari > 0).length;
+  if (uyari > 0) return { metin: `${String(uyari)} iş uyarılı`, ton: 'hold' };
+  const bekleyen = l.filter(({ is, h }) => sessizBekleyen(is, h)).length;
+  return bekleyen > 0 ? { metin: `${String(bekleyen)} iş gönderilmedi`, ton: 'idle' } : { metin: 'Tamam', ton: 'run' };
 }

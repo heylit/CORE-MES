@@ -299,7 +299,7 @@ test.describe('tam ekran iş (sürüm 3)', () => {
   for (const buyuk of [false, true]) test(`uzun notta sayaç ilk ekranda, notun tamamı Bildirim sekmesinde${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
     await ac(page, git, buyuk, { note: UZUN_NOT });
     await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
-    await expect(page.getByRole('button', { name: /Bitir/ }).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: /İşi bitir/ }).first()).toBeVisible({ timeout: 10_000 });
     // 4696: işlemin iletisi Düzelt satırının yerindedir; uzun notun kartı sayacı itmez.
     await expect(page.locator('.tc-ie-geri')).toBeVisible();
     await expect(page.locator('.tc-ie-hal b')).toHaveText('Çalışıyor');
@@ -458,22 +458,22 @@ test.describe('tam ekran iş (sürüm 3)', () => {
       const px = (e: Element | null) => (e ? parseFloat(getComputedStyle(e).fontSize) : NaN);
       const olcu = document.createElement('span'); olcu.style.fontSize = 'calc(var(--yazi-baslik) * 2)'; sp.append(olcu);
       const beklenen = px(olcu); olcu.remove();
-      return { sayi: px(sp.querySelector('.tc-ie-sayi > b')), beklenen, hedef: px(sp.querySelector('.tc-ie-sayi > span')), alt: px(sp.querySelector('.tc-ie-olculer dd')) };
+      return { sayi: px(sp.querySelector('.tc-ie-sayi > b')), beklenen, adet: px(sp.querySelector('.tc-ie-adetler dd')), alt: px(sp.querySelector('.tc-ie-olculer dd')) };
     });
     expect(o.sayi).toBeGreaterThan(o.beklenen);
-    expect(o.hedef).toBeLessThan(o.sayi);
+    expect(o.adet).toBeLessThan(o.sayi);
     expect(o.alt).toBeLessThan(o.sayi);
   });
 
   for (const buyuk of [false, true]) test(`iş sürerken İyi parça sayısı${buyuk ? '' : ', Toplu giriş'} ve Durdur kaydırmadan görünür${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
     await ac(page, git, buyuk);
     await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
-    await expect(page.getByRole('button', { name: /Bitir/ }).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: /İşi bitir/ }).first()).toBeVisible({ timeout: 10_000 });
     await ilkEkranda(page, page.locator('.tc-ie-sayi > b').first());
     const durdur = (await page.locator('.tc-ay1-alt').getByRole('button', { name: 'Durdur' }).boundingBox())!;
     expect(durdur.y + durdur.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     // Hedef dolmadan bitirme seyrektir: çubukta değil, İşim'in sonundaki Diğer satırındadır (4870).
-    const bitir = page.getByRole('group', { name: 'Diğer' }).getByRole('button', { name: /^Bitir/ });
+    const bitir = page.getByRole('group', { name: 'Diğer' }).getByRole('button', { name: /^İşi bitir/ });
     // Deneme tıklaması: kaydırınca alttaki çubuğun arkasında kalmaz.
     await bitir.click({ trial: true });
     if (!buyuk) await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
@@ -654,7 +654,7 @@ test.describe('tek tuş (M14)', () => {
     await ac(page, git);
     expect(await adlar(page, '.tc-ie-ana')).toEqual([expect.stringMatching(/^İşi Başlat/)]);
     expect(await adlar(page, '.tc-ie-sik')).toEqual(['Hazırlık', 'Sorun bildir']);
-    await expect(grup(page).getByRole('button', { name: /Bitir|İyi \+1|Hurda/ })).toHaveCount(0);
+    await expect(grup(page).getByRole('button', { name: /[İi]şi bitir|İyi \+1|Hurda/ })).toHaveCount(0);
     const genis = (await grup(page).getByRole('button', { name: 'İşi Başlat' }).boundingBox())!;
     const ikincil = (await grup(page).getByRole('button', { name: 'Hazırlık' }).boundingBox())!;
     expect(genis.height).toBeGreaterThanOrEqual(56);
@@ -711,11 +711,11 @@ test.describe('tek tuş (M14)', () => {
   });
 
   // 4649 1a: Duraklat tuşu yok; eskiden duraklatılmış açık işte bir kez geniş Devam Et görünür.
-  test('eskiden duraklatılmış işte geniş Devam Et; Bitir Diğer satırında', async ({ page, ac: git }) => {
+  test('eskiden duraklatılmış işte geniş Devam Et; İşi bitir Diğer satırında', async ({ page, ac: git }) => {
     await ac(page, git, false, { sonuc: { state: 'paused', good: 3 } });
     await expect(grup(page).locator('.tc-ie-ana').getByRole('button', { name: 'Devam et' })).toBeVisible({ timeout: 10_000 });
     const alt = await adlar(page, '.tc-ie-sik');
-    await expect(page.getByRole('group', { name: 'Diğer' }).getByRole('button', { name: /^Bitir/ })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Diğer' }).getByRole('button', { name: /^İşi bitir/ })).toBeVisible();
     expect(alt).not.toContain('Durdur');
     await expect(grup(page).getByRole('button', { name: /^(İyi \+1|Duraklat)$/ })).toHaveCount(0);
     // Şimdi bandı "Devam et"i ikinci kez söylemez (geniş tuşta var).
@@ -727,7 +727,7 @@ test.describe('tek tuş (M14)', () => {
   test('hatalı sayısı okunmadığında "—" nötr renkte', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await emirliAc(page, git);
-    const olcu = (ad: string) => page.locator('.tc-ay1-uretim .tc-ie-olculer > div', { has: page.locator('dt', { hasText: ad }) });
+    const olcu = (ad: string) => page.locator('.tc-ay1-uretim .tc-ie-adetler > div', { has: page.locator('dt', { hasText: ad }) });
     await expect(olcu('Hatalı').locator('dd')).toHaveText('—');
     const renk = (ad: string) => olcu(ad).locator('dd').evaluate((d) => getComputedStyle(d).color);
     expect(await renk('Hatalı'), 'okunamayan sayı uyarı renginde değil').toBe(await renk('Kalan'));

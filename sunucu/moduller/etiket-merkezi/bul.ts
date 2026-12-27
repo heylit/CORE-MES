@@ -6,7 +6,7 @@ import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { BUL_SINIRI, type BulCevabi, type Bulunan, type KayitTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
-import { etiketAdaylari, malzemeKartiEngelleri, malzemeKartlari, partininKarti, refakatPartisi, teslimEtiketleri, type EtiketAdayi } from '../stok/disari.ts';
+import { etiketAdaylari, malzemeKartiEngelleri, malzemeKartlari, partininKarti, refakatPartisi, teslimEtiketleri, type EtiketAdayi, type MalzemeKartiEngeli } from '../stok/disari.ts';
 import { emirNolari, hataliKaydi, hataliKayitlari, kayitAramaKaynaklari as emirKaynaklari } from '../uretim-emirleri/disari.ts';
 import { bulmaNedeni, defterTuru, hataliAdayi, onekliKodMu } from './kurallar.ts';
 import { rafSecenekleri } from './servis.ts';
@@ -19,7 +19,7 @@ const birlestir = (...p: readonly (string | null | undefined)[]): string => p.fi
 // aranır ve uyanların hepsi döner. Hiçbir şey basılmaz.
 export async function bul(db: Db, kullanici: Kullanici, ham: string): Promise<BulCevabi> {
   const q = okutmaDuzelt(ham.trim());
-  const { adaylar, neden } = onekliKodMu(q) ? await okutulan(db, kullanici, q) : { adaylar: await yazilan(db, kullanici, q), neden: undefined };
+  const { adaylar, neden } = onekliKodMu(q) ? await okutulan(db, kullanici, q) : await yazilan(db, kullanici, q);
   const basimlar = new Map<KayitTuru, Map<number, string>>();
   for (const tur of new Set(adaylar.map((a) => a.tur))) basimlar.set(tur, await sonBasimlar(db, defterTuru(tur), adaylar.filter((a) => a.tur === tur).map((a) => a.id)));
   return {
@@ -42,11 +42,11 @@ async function okutulan(db: Db, kullanici: Kullanici, q: string): Promise<Bulma>
   }
   const t = kodTuru(q);
   const turde = async (metin: string, ...turler: KayitTuru[]): Promise<Bulma> =>
-    ({ adaylar: (await numarayla(db, metin, [])).filter((a) => turler.includes(a.tur) && aramaSade(a.baslik) === aramaSade(metin)) });
+    kartlariAyikla(db, (await numarayla(db, metin, [])).filter((a) => turler.includes(a.tur) && aramaSade(a.baslik) === aramaSade(metin)));
   switch (t.tur) {
     case 'lot': {
       const l = await turde(t.deger, 'lot', 'malzeme-karti');
-      const kart = l.adaylar.length > 0 ? null : await partininKarti(db, t.deger);
+      const kart = l.adaylar.length > 0 || l.neden !== undefined ? null : await partininKarti(db, t.deger);
       return kart === null ? l : kartla(db, kart);
     }
     case 'konum': return turde(t.deger, 'konum', 'istasyon');
@@ -64,17 +64,35 @@ async function okutulan(db: Db, kullanici: Kullanici, q: string): Promise<Bulma>
       return { adaylar: [...(await malzemeOzetleri(db, [Number(t.deger)])).values()].map(malzemeAdayi) };
     }
     case 'uretim-emri': {
-      return { adaylar: await emrinkiler(db, t.bicim === 'kimlik' ? await gorulenEmir(db, kullanici, Number(t.deger)) : await gorulenEmirler(db, kullanici, t.deger)) };
+      return emrinkiler(db, t.bicim === 'kimlik' ? await gorulenEmir(db, kullanici, Number(t.deger)) : await gorulenEmirler(db, kullanici, t.deger));
     }
     case 'komut': case 'bilinmiyor': return { adaylar: [] };
   }
+}
+// Hatalı parçanın lotunda basılacak kâğıt hatalı parça etiketidir; öteki engelde neden yazılır.
+async function engelli(db: Db, engel: MalzemeKartiEngeli): Promise<Bulma> {
+  const h = engel.hataliKaydiId === null ? null : await hataliKaydi(db, engel.hataliKaydiId);
+  return h === null ? { adaylar: [], neden: `${engel.no} ${engel.neden}.` } : { adaylar: [hataliAdayi(h)] };
+}
+// Kartı basılamayan lot adaylardan düşer; bir kayıt iki yoldan geldiyse bir kez kalır.
+async function kartlariAyikla(db: Db, adaylar: readonly Aday[]): Promise<Bulma> {
+  const engeller = await malzemeKartiEngelleri(db, adaylar.flatMap((a) => (a.tur === 'malzeme-karti' ? [a.id] : [])));
+  const kalan = new Map<string, Aday>();
+  let neden: string | undefined;
+  for (const a of adaylar) {
+    const engel = a.tur === 'malzeme-karti' ? engeller.get(a.id) : undefined;
+    const b = engel === undefined ? { adaylar: [a] } : await engelli(db, engel);
+    neden ??= b.neden;
+    for (const x of b.adaylar) kalan.set(`${x.tur}:${String(x.id)}`, x);
+  }
+  return { adaylar: [...kalan.values()], ...(neden === undefined ? {} : { neden }) };
 }
 // RP kodu üretim lotunda malzeme kartını, eski kartta refakat kartını gösterir; basılamayan kartın nedeni yazılır.
 async function kartla(db: Db, id: number): Promise<Bulma> {
   const [k] = await malzemeKartlari(db, [id]);
   if (k) return { adaylar: [{ tur: 'malzeme-karti', id, baslik: k.no, ayrinti: birlestir(k.malzemeKod, k.malzemeAd, k.emirNo) }] };
   const engel = (await malzemeKartiEngelleri(db, [id])).get(id);
-  if (engel) return { adaylar: [], neden: `${engel.no} ${engel.neden}.` };
+  if (engel) return engelli(db, engel);
   const r = await refakatPartisi(db, id);
   if (r === null) return { adaylar: [] };
   return r.durum === 'iptal' ? { adaylar: [], neden: `${r.etiket} iptal edildi.` } : { adaylar: [{ tur: 'refakat-partisi', id, baslik: r.etiket, ayrinti: 'Refakat kartı' }] };
@@ -101,16 +119,16 @@ async function uretimEtiketleri(db: Db, kullanici: Kullanici, malzemeId: number,
 }
 
 // Tam tutan numara her zaman önce gelir; tür başına en çok BUL_SINIRI kayıt.
-async function yazilan(db: Db, kullanici: Kullanici, q: string): Promise<Aday[]> {
+async function yazilan(db: Db, kullanici: Kullanici, q: string): Promise<Bulma> {
   const emirler = await gorulenEmirler(db, kullanici, q);
-  return [
+  return kartlariAyikla(db, [
     ...await numarayla(db, q, emirler),
     ...await hatalilar(db, emirler),
     ...await rafAdaylari(db, q),
     ...(await malzemeAra(db, { metin: q, sayfa: 1, sayfaBoyu: BUL_SINIRI })).satirlar.map((m) => malzemeAdayi(m)),
-  ];
+  ]);
 }
-const emrinkiler = async (db: Db, idler: number[]): Promise<Aday[]> => [...await adaylariAdlandir(db, await etiketAdaylari(db, { sade: '', desen: '', emirIdler: idler, sinir: BUL_SINIRI })), ...await hatalilar(db, idler)];
+const emrinkiler = async (db: Db, idler: number[]): Promise<Bulma> => kartlariAyikla(db, [...await adaylariAdlandir(db, await etiketAdaylari(db, { sade: '', desen: '', emirIdler: idler, sinir: BUL_SINIRI })), ...await hatalilar(db, idler)]);
 const numarayla = async (db: Db, metin: string, emirIdler: readonly number[]): Promise<Aday[]> =>
   adaylariAdlandir(db, await etiketAdaylari(db, { sade: aramaSade(metin), desen: icindeDeseni(metin), emirIdler, sinir: BUL_SINIRI }));
 

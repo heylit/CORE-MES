@@ -12,7 +12,7 @@ const madde = { id: 1, sira: 1, ad: 'ORN aparatı bağla', aciklama: null, asama
 async function ac(page: Page, git: (yol: string) => Promise<void>, hal: SahteHal = {}) {
   const kayit = await sahteTerminal(page, {}, hal);
   await git('/uretim-terminali');
-  await expect(adim(page, 'uretim')).toContainText(hal.durum === 'queued' ? 'Başlamadı' : '/', { timeout: 20_000 });
+  await expect(adim(page, 'uretim')).toContainText(hal.durum === 'queued' ? 'Başlamadı' : 'kaldı', { timeout: 20_000 });
   await expect(akis(page)).not.toContainText('Okunuyor');
   return kayit;
 }
@@ -100,7 +100,7 @@ test.describe('iş akışı şeridi', () => {
     });
   }
 
-  test('hedef dolunca Teslim et, teslimden sonra Bitir; iş bitince şimdiki adım kalmaz', async ({ page, ac: git, ag }) => {
+  test('hedef dolunca Teslim et, teslimden sonra İşi bitir; iş bitince şimdiki adım kalmaz', async ({ page, ac: git, ag }) => {
     const kayit = await ac(page, git, { gelen: false, eksik: false, iyi: 29 });
     const simdiki = akis(page).locator('[aria-current="step"]');
     await expect(simdiki).toHaveAttribute('data-adim', 'uretim');
