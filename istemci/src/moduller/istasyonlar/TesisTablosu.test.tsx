@@ -86,7 +86,7 @@ describe('tek tesis tablosu (5359)', () => {
     expect(satirlar()).toEqual(['ist:10', 'ist:12', 'alt:20']);
   });
 
-  it('T36: süzgeçteki son satır düzelince seçili süzgeç şeritte kalır, kaldırılınca bütün liste gelir; tanınmayan süzgeç Hepsi sayılır', async () => {
+  it('T37: süzgeçteki son satır düzelince seçili süzgeç şeritte kalır, kaldırılınca bütün liste gelir; tanınmayan süzgeç Hepsi sayılır', async () => {
     const durumlar = { durumlar: [{ makineId: 21, durum: 'ariza', aciklama: null, surum: 3 }] };
     sunucuKur(YONETICI, { '/makine-durumlari': durumlar });
     goster(<Istasyonlar />, '/istasyonlar?suzgec=ariza');
@@ -107,7 +107,7 @@ describe('tek tesis tablosu (5359)', () => {
     expect(cip(/Hepsi/)?.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('T37: aramaya makine uyunca istasyonu açık gelir ve makine işaretlenir; arama silinince eski hâline döner', async () => {
+  it('T38: aramaya makine uyunca istasyonu açık gelir ve makine işaretlenir; arama silinince eski hâline döner', async () => {
     sunucuKur(OKUYUCU);
     goster(<Istasyonlar />);
     await satirBul('ist:10');
@@ -204,13 +204,13 @@ describe('tek tesis tablosu (5359)', () => {
 });
 
 describe('eski adresler (5359)', () => {
-  it('T38: kalkan iki sayfanın adresi tabloya gider; arama korunur, sekme düşer', async () => {
+  it('T27: kalkan iki sayfanın adresi tabloya gider; arama korunur, sekme düşer', async () => {
     for (const [eski, yeni] of [
       ['/istasyonlar/is-merkezleri', '/istasyonlar'], ['/istasyonlar/is-merkezleri?sekme=is-merkezleri', '/istasyonlar'],
       ['/istasyonlar/makineler', '/istasyonlar?suzgec=makine'], ['/istasyonlar/makineler?ara=M-02', '/istasyonlar?ara=M-02&suzgec=makine'],
       ['/istasyonlar/is-merkezleri?sekme=is-merkezleri&istasyon=10', '/istasyonlar?istasyon=10'],
       ['/istasyonlar/is-merkezleri?istasyon=11', '/istasyonlar?istasyon=11&suzgec=pasif-istasyon'],
-      ['/istasyonlar/is-merkezleri?istasyon=999', '/istasyonlar'],
+      ['/istasyonlar/is-merkezleri?istasyon=999', '/istasyonlar'], ['/istasyonlar/is-merkezleri?istasyon=abc', '/istasyonlar'],
     ] as const) {
       sunucuKur(OKUYUCU);
       goster(<Istasyonlar />, eski);
@@ -220,7 +220,7 @@ describe('eski adresler (5359)', () => {
     }
   });
 
-  it('IST-5: ?istasyon satırı kimliğiyle işaretler, kodu benzeyeni işaretlemez; süzgeç değişince adresten düşer', async () => {
+  it('T36: ?istasyon satırı kimliğiyle işaretler, kodu benzeyeni işaretlemez; süzgeç değişince adresten düşer', async () => {
     sunucuKur(OKUYUCU, { [ISTASYON]: { istasyonlar: [...ISTASYONLAR.istasyonlar, { ...ILK_ISTASYON, id: 100, kod: 'T-010', ad: 'Torna On' }] } });
     goster(<Istasyonlar />, '/istasyonlar?istasyon=10');
     await satirBul('ist:10');
@@ -310,7 +310,7 @@ describe('hücrede düzenleme (5359)', () => {
     expect(screen.queryByText(`T-01: ${ESKI_SURUM_UYARISI}`)).toBeNull();
   });
 
-  it('T27: art arda iki hücre sırayla gider; ikincisi ilkinin getirdiği sürümü taşır, kişi kendi yazdığına uyarı almaz', async () => {
+  it('T4: art arda iki hücre sırayla gider; ikincisi ilkinin getirdiği sürümü taşır, kişi kendi yazdığına uyarı almaz', async () => {
     const liste = { istasyonlar: [{ ...ILK_ISTASYON }] };
     const cagrilar = sunucuKur(YONETICI, { [ISTASYON]: liste });
     const asil = vi.mocked(fetch).getMockImplementation()!;
@@ -543,6 +543,21 @@ describe('toplu işlem (#1296)', () => {
     await waitFor(() => { expect(POSTLAR(cagrilar)[0]?.govde).toEqual({ istasyonId: null, kayitlar: [{ id: 21, surum: 1 }] }); });
   });
 
+  it('T28: süzgeç değişince seçim boşalır; istasyon seçimi makine komutuna taşınmaz', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    goster(<Istasyonlar />);
+    await sec('ist:10');
+    expect(screen.getByRole('toolbar', { name: 'Tesis: toplu işlem' }).textContent).toContain('1 seçili');
+    fireEvent.click(cip(/Makineler/)!);
+    await satirBul('mak:21');
+    expect(screen.queryByRole('toolbar', { name: 'Tesis: toplu işlem' })).toBeNull();
+    await sec('mak:21');
+    expect(screen.getByRole('toolbar', { name: 'Tesis: toplu işlem' }).textContent).toContain('1 seçili');
+    topluIslem('Pasife al');
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
+    expect(POSTLAR(cagrilar)[0]).toEqual({ yontem: 'POST', yol: '/makineler/toplu-aktiflik', govde: { aktif: false, kayitlar: [{ id: 21, surum: 1 }] } });
+  });
+
   it('ret, hiçbir kaydın değişmediğini nedeniyle yazar ve seçim kalır; pencereden gelen ret pencerede durur', async () => {
     const neden = 'M-02: Kayıt başkası tarafından değiştirildi.';
     const ret = { kod: 'CAKISMA', mesaj: neden, ayrinti: { kayitId: 21 } };
@@ -624,7 +639,7 @@ describe('yeni kayıt ve tablo seçenekleri (5359)', () => {
     expect(POSTLAR(cagrilar)[0]).toMatchObject({ yol: '/is-merkezleri/1/guncelle', govde: { ad: 'Torna Hattı Yeni', surum: 1 } });
   });
 
-  it('T41: pasif iş merkezi "Pasif istasyon" süzgecindeki başlığından geri açılır', async () => {
+  it('B6: pasif iş merkezi "Pasif istasyon" süzgecindeki başlığından geri açılır', async () => {
     const cagrilar = sunucuKur(YONETICI);
     goster(<Istasyonlar />, '/istasyonlar?suzgec=pasif-istasyon');
     await satirBul('bos:2');
