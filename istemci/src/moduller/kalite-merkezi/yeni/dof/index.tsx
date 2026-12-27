@@ -116,7 +116,7 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
     ) },
     { anahtar: 'islem', baslik: 'İşlem', csv: false, hucre: (c) => (
       <span className="tc-km3-eylemler" onClick={(o) => o.stopPropagation()} onKeyDown={(o) => o.stopPropagation()}>
-        {kapatabilir(c) && <Dugme tur="birincil" simge="check" onClick={() => kapananYaz(c._id)}>DÖF'ü kapat</Dugme>}
+        {kapatabilir(c) && <Dugme {...(kapanisEksikleri(veri, c).length === 0 ? { tur: 'birincil' as const } : {})} simge="check" onClick={() => kapananYaz(c._id)}>DÖF'ü kapat</Dugme>}
         {yetki.yaz && !kilitliMi('capa', c) && <Dugme simge="edit" onClick={() => ac(c)}>Düzenle</Dugme>}
         <Dugme simge="printer" onClick={() => rapor(c)}>Rapor</Dugme>
         {yetki.silebilir('capa') && <Dugme tur="tehlike" simge="trash" onClick={() => silinecekYaz(c)}>Sil</Dugme>}
