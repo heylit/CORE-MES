@@ -128,7 +128,7 @@ export function OperasyonTipleri({ yazabilir }: { yazabilir: boolean }) {
         gruplar={[{ anahtar: 'grup', baslik: 'Grup', yol: (r) => [OPERASYON_GRUP_ADLARI[r.t.grup]] }]} varsayilanGrup="grup"
         satirSec={yazabilir ? seciliYaz : undefined} yeni={yazabilir ? { metin: 'Operasyon tipi', ac: () => { seciliYaz('yeni'); } } : undefined}
         duzenle={yazabilir ? {
-          sutunlar: duzenSutunlari, oku, etiket: kodu, yaz: (r, sutun, deger) => { yaz({ k: anahtari(r), sutun, deger }); },
+          sutunlar: duzenSutunlari, oku, etiket: kodu, yaz: (r, sutun, deger, gorulen) => { yaz({ k: anahtari(r), sutun, deger, gorulen }); },
           kapali: (_r, sutun) => sutun === 'istasyon' && istasyonSorgusu.isError, hata: (r, sutun) => y.hatalar[`${anahtari(r)}:${sutun}`],
         } : undefined}
         kisa={(r, s) => ({ baslik: kisaParca(r.t.ad, 'ad'), rozet: s('durum'), alt: [s('kod'), s('grup')], satirlar: [[s('kullanim')], [s('istasyon')]] })}

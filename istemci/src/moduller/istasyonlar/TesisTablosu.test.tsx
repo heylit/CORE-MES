@@ -342,6 +342,100 @@ describe('hücrede düzenleme (5359)', () => {
     expect(POSTLAR(cagrilar).map((c) => (c.govde as { surum: number }).surum)).toEqual([1, 2]);
   });
 
+  describe('hücre açıkken ya da sırada beklerken kayıt yenilenince', () => {
+    // İlk yazma `birak` çağrılınca cevaplanır; aynı anda başka birinin değişikliği (`arada`) da listeye iner.
+    const yavasIlkYazma = async (arada: { kod?: string; ad?: string; sorumluKisiId?: number } = {}) => {
+      const liste: { istasyonlar: { surum: number }[] } = { istasyonlar: [{ ...ILK_ISTASYON }] };
+      const cagrilar = sunucuKur(YONETICI, { [ISTASYON]: liste });
+      const asil = vi.mocked(fetch).getMockImplementation()!;
+      let birak: (() => void) | undefined;
+      vi.mocked(fetch).mockImplementation(async (a, s) => {
+        if (String(a).endsWith('/istasyonlar/10/guncelle') && s?.method === 'POST') {
+          const { surum: _surum, ...yazilan } = JSON.parse(String(s.body)) as typeof ILK_ISTASYON;
+          const ilk = birak === undefined;
+          if (ilk) await new Promise<void>((r) => { birak = r; });
+          liste.istasyonlar = [{ ...liste.istasyonlar[0]!, ...yazilan, ...(ilk ? arada : {}), surum: liste.istasyonlar[0]!.surum + 1 }];
+        }
+        return asil(a, s);
+      });
+      goster(<Istasyonlar />);
+      await duzenle();
+      return {
+        govdeler: () => POSTLAR(cagrilar).map((c) => (c.govde as { kod: string; ad: string })),
+        cevapla: async (sutun: string, metin: string) => {
+          await waitFor(() => { expect(birak).toBeDefined(); });
+          birak!();
+          await waitFor(() => { expect(hucre('ist:10', sutun).textContent).toContain(metin); });
+        },
+      };
+    };
+    const gec = (girdi: HTMLElement) => { fireEvent.keyDown(girdi, { key: 'Enter' }); };
+
+    it('hiçbir şey yazmadan geçen kişi, başkasının o arada yazdığını eskisine döndürmez', async () => {
+      const t = await yavasIlkYazma({ ad: 'Meslektaşın Yazdığı' });
+      hucreYaz('T-01 Kod', 'T-05');
+      const girdi = hucreAc('T-01 İstasyon');
+      await t.cevapla('kod', 'T-05');
+      gec(girdi);
+      await waitFor(() => { expect(hucre('ist:10', 'ad').textContent).toBe('Meslektaşın Yazdığı'); });
+      expect(t.govdeler()).toHaveLength(1);
+    });
+
+    it('kendi yazdığı hücreye dönen kişi, cevap geldikten sonra dokunmadan geçince yazdığını eskisine döndürmez', async () => {
+      const t = await yavasIlkYazma({ kod: 'T-07' });
+      hucreYaz('T-01 İstasyon', 'Torna Beş');
+      const girdi = hucreAc('T-01 İstasyon');
+      await t.cevapla('kod', 'T-07');
+      gec(girdi);
+      await waitFor(() => { expect(hucre('ist:10', 'ad').textContent).toBe('Torna Beş'); });
+      expect(t.govdeler()).toHaveLength(1);
+    });
+
+    it('kendi yazdığına cevap gelmeden hücreye dönüp geçen kişi yazdığını eskisine döndürmez; dönüp yeniden yazarsa uyarı almaz', async () => {
+      const t = await yavasIlkYazma();
+      hucreYaz('T-01 İstasyon', 'Torna Beş');
+      const girdi = hucreAc('T-01 Kod');
+      gec(girdi);
+      const donus = hucreAc('T-01 İstasyon');
+      expect(donus.value).toBe('Torna Bir');
+      gec(donus);
+      const ikinci = hucreAc('T-01 İstasyon');
+      fireEvent.change(ikinci, { target: { value: 'Torna Altı' } });
+      gec(ikinci);
+      await t.cevapla('ad', 'Torna Altı');
+      expect(t.govdeler().map((g) => g.ad)).toEqual(['Torna Beş', 'Torna Altı']);
+      expect(hucre('ist:10', 'ad').textContent).toBe('Torna Altı');
+    });
+
+    it('hücre açıkken aynı alanı başkası değiştirdiyse yazılan gitmez, uyarı çıkar', async () => {
+      const t = await yavasIlkYazma({ ad: 'Meslektaşın Yazdığı' });
+      hucreYaz('T-01 Kod', 'T-05');
+      const girdi = hucreAc('T-01 İstasyon');
+      await t.cevapla('kod', 'T-05');
+      fireEvent.change(girdi, { target: { value: 'Torna Altı' } });
+      gec(girdi);
+      await waitFor(() => { expect(hucre('ist:10', 'ad').textContent).toBe(`Meslektaşın Yazdığı${ESKI_SURUM_UYARISI}`); });
+      expect(t.govdeler()).toHaveLength(1);
+      // Kişi yenisini gördü; yeniden yazınca gider.
+      hucreYaz('T-05 İstasyon', 'Torna Altı');
+      await waitFor(() => { expect(t.govdeler()).toHaveLength(2); });
+    });
+
+    it('sırada beklerken aynı alanı başkası değiştirdiyse yazılan gitmez, uyarı çıkar; başka alandaki değişiklik engellemez', async () => {
+      const t = await yavasIlkYazma({ ad: 'Meslektaşın Yazdığı' });
+      hucreYaz('T-01 Kod', 'T-05');
+      hucreYaz('T-01 İstasyon', 'Torna Altı');
+      await t.cevapla('ad', ESKI_SURUM_UYARISI);
+      expect([t.govdeler().length, hucre('ist:10', 'ad').textContent]).toEqual([1, `Meslektaşın Yazdığı${ESKI_SURUM_UYARISI}`]);
+      cleanup();
+      const b = await yavasIlkYazma({ sorumluKisiId: 6 });
+      hucreYaz('T-01 Kod', 'T-05');
+      hucreYaz('T-01 İstasyon', 'Torna Altı');
+      await b.cevapla('ad', 'Torna Altı');
+      expect(b.govdeler()).toMatchObject([{ kod: 'T-05', ad: 'Torna Bir' }, { kod: 'T-05', ad: 'Torna Altı', sorumluKisiId: 6 }]);
+    });
+  });
+
   it('T40: istek yoldayken süzgeç değişirse ret kendi kaydının koduyla tablonun üstünde yazar', async () => {
     sunucuKur(YONETICI);
     const asil = vi.mocked(fetch).getMockImplementation()!;

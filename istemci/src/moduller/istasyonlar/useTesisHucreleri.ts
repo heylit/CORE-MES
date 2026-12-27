@@ -13,7 +13,7 @@ export function useTesisHucreleri({ v, y, satirlar, yetki, makinede, kapatma }: 
 }): { duzenle: HucredeYazma<TesisSatiri>; iletiler: TabloIletisi[] } {
   const kayitlar = useMemo(() => new Map(satirlar.flatMap((r) => [r, ...r.altlar]).map((r) => [r.k, r])), [satirlar]);
   const { yaz, iletiler } = useHucreYazma({
-    y, kayitlar, adi: kodu, hucresi: (sutun) => (sutun === KAPAT ? 'durum' : sutun),
+    y, kayitlar, adi: kodu, hucresi: (sutun) => (sutun === KAPAT ? 'durum' : sutun), ayni: (r, sutun, deger) => hucreYaz(r, sutun, deger, v) === null,
     komut: (r, sutun, deger) => {
       const s = hucreYaz(r, sutun, deger, v);
       if (s?.tur !== 'kapat') return s;
@@ -24,7 +24,7 @@ export function useTesisHucreleri({ v, y, satirlar, yetki, makinede, kapatma }: 
   return {
     duzenle: {
       sutunlar: useMemo(() => tesisDuzenSutunlari(v, makinede), [v, makinede]),
-      oku: hucreOku, etiket: kodu, yaz: (r, sutun, deger) => { yaz({ k: r.k, sutun, deger }); },
+      oku: hucreOku, etiket: kodu, yaz: (r, sutun, deger, gorulen) => { yaz({ k: r.k, sutun, deger, gorulen }); },
       kapali: (r, sutun) => hucreKapali(r, sutun, v, yetki), hata: (r, sutun) => y.hatalar[`${r.k}:${sutun}`],
     },
     iletiler,
