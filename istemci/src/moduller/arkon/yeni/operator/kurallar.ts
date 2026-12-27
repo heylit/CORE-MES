@@ -831,6 +831,11 @@ export function hedefteDuranHatali(pkg: Pick<Pkg, 'id'> & { tmi?: unknown } | nu
   return (tmiAdedi(pkg, 'paydaHatali') ?? hatali.sunucu) + hatali.gonderilen;
 }
 const BOLUNMUS_IS_PAKETI = /^tmi-ie-\d+-p\d+$/;
+// 5347: iş Hazırlık'tan geçti mi. Alan gelmediyse (eski kayıt, CORE dışı iş) null: ayar yapıldı da yapılmadı da denmez.
+export const ayarYapildi = (pkg: { tmi?: unknown } | null | undefined): boolean | null => {
+  const v = (pkg?.tmi as { ayarYapildi?: unknown } | null | undefined)?.ayarYapildi;
+  return typeof v === 'boolean' ? v : null;
+};
 const tmiAdedi = (pkg: { tmi?: unknown } | null | undefined, alan: string): number | null => {
   const v = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as Record<string, unknown>)[alan] : undefined;
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;

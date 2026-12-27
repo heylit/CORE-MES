@@ -81,7 +81,7 @@ import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import { siraNedenleri } from './sira-nedeni.ts';
 import { beklenenAdimMetni, bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, useSiraTakibi } from './siradaki-is.ts';
 import {
-  DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, molaNedeni, hazirlikDurusNedeni, hazirlikMetni,
+  ayarYapildi, DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, molaNedeni, hazirlikDurusNedeni, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, olcumuGeriAl, kontrolTakvimi, numuneAraligi, gitmemisSayimVar, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
   takimUyarilari, tonAdi, uyariAnahtari, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, isinToplamAdedi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type IsAdimi,
@@ -1797,7 +1797,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   const akisSeridi = !akisVar ? (listeOkundu || pv || depoIsi !== null || !MACHINE || kaliteIstasyonu ? null : <IsAkisiYeri />) : (
     <IsAkisi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} opNo={tmiOpNo(o.pkg)} urunKodu={o.pkg?.partNo || null} isNo={o.no} durum={gorunenHal(o)} iyi={o.good} hedef={o.target} kalan={kalanIs} uretimAcik={uretimAcik}
-      hazirlik={talimatOkunamadi ? { hal: 'okunamadi' } : tl.liste === null ? { hal: 'okunuyor' } : { hal: 'okundu', eksik: tlEksik.once.length + (hedefDolu ? tlEksik.son.length : 0) }}
+      hazirlik={talimatOkunamadi ? { hal: 'okunamadi' } : tl.liste === null ? { hal: 'okunuyor' } : { hal: 'okundu', eksik: tlEksik.once.length + (hedefDolu ? tlEksik.son.length : 0), zorunlu: tlListe.filter((x) => x.zorunlu).length }}
+      ayar={{ sureDk: o.pkg?.setup ? Number(o.pkg.setup) : null, yapildi: ayarYapildi(o.pkg) }}
       acik={acikAdim} bas={akisBas} />
   );
   // 566: numune planı paketten (Hazırlık), ilerleme terminalin ölçümleri, kontrol takvimi ve kalitedeki numuneden.

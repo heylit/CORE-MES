@@ -523,6 +523,13 @@ export function isEmriZamanlariGetir(db: Db, isEmriIdleri: readonly number[]): P
   );
 }
 
+// Hazırlık'tan geçmiş adımlar: adıma bağlı ayar olayı olanlar. Adımı yazılmamış olay sayılmaz (hangi adıma ait olduğu bilinmez).
+export const ayarliAdimlariGetir = (db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number }[]> =>
+  db.sorgu(
+    `SELECT DISTINCT is_emri_id AS "isEmriId" FROM uretim_olayi WHERE is_emri_id = ANY($1::int[]) AND olay = 'ayar'`,
+    [[...isEmriIdleri]],
+  );
+
 // 1979: adımların kişi başına net saydığı (sağlam ve ilk parça kararı bekleyen, düzeltme dahil); pay ilerlemesi bundan okunur.
 export const kisiSaglamlariGetir = (db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; kisiId: number; saglam: number }[]> =>
   db.sorgu(

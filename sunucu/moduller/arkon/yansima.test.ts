@@ -2143,7 +2143,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     // İstasyon talaşlı ve emrin CNC kurulumunda onayı yok: hazırlık uyarısı (kilit değil). Adımın ilk parça seçimi varsayılan (her kurulumda): TMI ilk parça kapısı var.
     const planSaati = (p1['tmi'] as { planSaati?: unknown }).planSaati;
     assert.ok(planSaati, 'canlı plandaki işin plan saati');
-    assert.deepEqual(p1['tmi'], { emirId: r.emirId, isEmriId: ie1, opNo: 10, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, hazirlik: 'yok', ilkParcaGerekli: true, hal: 'queued', fasonDonusu: false, planSaati, hatali: 0, saglam: 0, yer: await makinesi(ie1!) });
+    assert.deepEqual(p1['tmi'], { emirId: r.emirId, isEmriId: ie1, opNo: 10, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, hazirlik: 'yok', ilkParcaGerekli: true, hal: 'queued', fasonDonusu: false, planSaati, hatali: 0, saglam: 0, yer: await makinesi(ie1!), ayarYapildi: false });
     assert.deepEqual(tmiPlani(p3), { canli: true, sira: 2, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, 'aynı makinede ikinci iş');
     const tek = await paketOku(ieKimligi(ie2!));
     assert.deepEqual(tek?.govde, p2);
@@ -3170,6 +3170,26 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     }
   });
 
+  test('5347: paket işin Hazırlık’tan geçip geçmediğini adım adım taşır; öteki adımın ayarı ve hazırlıksız başlatma ayar sayılmaz', async () => {
+    const r = await rotaliEmirKur();
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    await yayinla(ieKimligi(ie1!), ieKimligi(ie2!));
+    const ayar = async () => Promise.all([ie1!, ie2!].map(async (ie) => ((await paketOku(ieKimligi(ie)))?.govde['tmi'] as { ayarYapildi?: boolean } | undefined)?.ayarYapildi));
+    const yaz = async (satir: ReturnType<typeof ieOlay>) => {
+      assert.equal((await ekle(operator, 'events', satir)).durum, 200);
+      assert.equal((await yansima(satir.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(satir.cid)));
+    };
+    assert.deepEqual(await ayar(), [false, false]);
+    await yaz(ieOlay(ie1!, 'running', { machine: r.ilk }));
+    assert.deepEqual(await ayar(), [false, false], 'başlatmak ayar yapmak değildir');
+    await yaz(ieOlay(ie1!, 'paused', { machine: r.ilk }));
+    assert.deepEqual(await ayar(), [false, false], 'durdurmak ayar yapmak değildir');
+    await yaz(ieOlay(ie2!, 'setup', { machine: r.ikinci }));
+    assert.deepEqual(await ayar(), [false, true]);
+    await yaz(ieOlay(ie2!, 'running', { machine: r.ikinci }));
+    assert.deepEqual(await ayar(), [false, true], 'ayar üretime geçince de yapılmıştır');
+  });
+
   test('iş emri paketi (639): sonraki adımın paketi sırası gelmeden uyarıyla başlar ve sayar; önceki adım bitmeden bitmez; ilk adım bitince emir sürene geçer; bitmiş adımın paketi yazmaz', async () => {
     const r = await rotaliEmirKur();
     const [ie1, ie2] = await isEmriIdleri(r.emirId);
@@ -3342,6 +3362,8 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     await hurdaKarari(await hataliAyir(r.emirId, ie1!, 1));
     let liste = await paketler();
     assert.deepEqual([sayilar(liste.get(p1)), sayilar(liste.get(p2))], [[12, 1], [8, 0]], 'sürerken');
+    // 5347: ayar adımın kaydıdır; hangi parçada yapıldığı bilinmediğinden parçanın paketi yapıldı da yapılmadı da demez.
+    for (const p of [p1, p2]) assert.ok(!('ayarYapildi' in ((liste.get(p)?.govde['tmi'] ?? {}) as object)), p);
     await terminaldenYaz(p2, r.ikinci, 'counts', { kind: 'good', delta: 8 });
     await terminaldenYaz(p2, r.ikinci, 'events', { state: 'done' });
     await terminaldenYaz(p1, r.ilk, 'events', { state: 'done' });

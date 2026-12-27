@@ -2,6 +2,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { IsinMalzemesi, MalzemePayi } from '../../../stok/disari.ts';
 import { sayi } from '../cekirdek/bicim.ts';
 import { HAZIRLIK_DURDU } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { bulunmaEki } from './baslayacak-makine.ts';
 
 // İş akışı: her işte aynı dört adım, aynı sırada. Şimdiki adım en çok birdir; üretim sürerken teslim edilecek parça Teslim et'i ayrıca bekletir.
 export type AkisAdimKimligi = 'al' | 'hazirlik' | 'uretim' | 'et';
@@ -13,7 +14,10 @@ export interface AkisGirdisi {
   // Ne iyi ne hatalı yazılmış adet.
   kalan: number;
   // Eksik zorunlu madde: başlamadan önce baştakiler, hedef dolunca bitirmedekiler de.
-  hazirlik: { hal: 'okunuyor' | 'okunamadi' } | { hal: 'okundu'; eksik: number };
+  // zorunlu: bu işteki bütün zorunlu madde sayısı.
+  hazirlik: { hal: 'okunuyor' | 'okunamadi' } | { hal: 'okundu'; eksik: number; zorunlu: number };
+  // sureDk: tanımlı ayar süresi. yapildi: iş Hazırlık'tan geçti mi; null: bilinmiyor (kaydı gelmeyen iş), geçti ya da geçmedi denmez.
+  ayar: { sureDk: number | null; yapildi: boolean | null };
   // İşi Başlat'ın kapalı olduğu işte (yetki yok, SmartES, beklemede) Üretim şimdiki adım olmaz.
   uretimAcik: boolean;
   malzeme: IsinMalzemesi;
@@ -31,7 +35,7 @@ function alYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
   if (o.girdi === 0) return bitti ? ['Bitti', 'sonra'] : m.liste === 'okundu' ? ['Gerekmez', 'bitti'] : OKUNMAYAN[m.liste];
   if (o.elde === null || o.eksik === null) return ['Elde ?', 'sonra'];
   if (o.eksik > 0) return o.bekleyen === null ? [`${sayi(o.eksik)} eksik`, 'uyari'] : [`${sayi(o.eksik)} ${o.bekleyen}`, 'sonra'];
-  return [`Elde ${sayi(o.elde)}`, 'bitti'];
+  return [o.elden === null || o.elde === 0 ? `Elde ${sayi(o.elde)}` : `OP${String(o.elden)}'${bulunmaEki(String(o.elden))}n burada: ${sayi(o.elde)}`, 'bitti'];
 }
 function etYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
   if (m.hal !== 'okundu') return OKUNMAYAN[m.hal];
@@ -48,8 +52,13 @@ function hazirlikYazisi(g: AkisGirdisi, basladi: boolean): Yazi {
   if (g.durum === HAZIRLIK_DURDU) return ['Durdu', 'uyari'];
   if (g.durum === 'setup') return ['Sürüyor', 'sonra'];
   if (g.hazirlik.hal !== 'okundu') return ['Okunuyor', 'sonra'];
-  const { eksik } = g.hazirlik;
-  return eksik > 0 ? [`${sayi(eksik)} madde`, basladi ? 'uyari' : 'sonra'] : ['Tamam', 'bitti'];
+  const { eksik, zorunlu } = g.hazirlik;
+  if (eksik > 0) return [`${sayi(eksik)} madde`, basladi ? 'uyari' : 'sonra'];
+  // Tik yalnız yapılmış ayarındır: maddesi olmayan ya da işaretlenmiş iş ayarlanmış sayılmaz.
+  if (basladi) return g.ayar.yapildi === true ? ['Tamam', 'bitti'] : [g.ayar.yapildi === false ? 'Ayar kaydı yok' : 'Maddeler tamam', 'sonra'];
+  if (g.ayar.yapildi === true) return ['Ayar yapıldı', 'sonra'];
+  if (g.ayar.sureDk !== null && g.ayar.sureDk > 0) return [`Ayar yapılmadı, ${sayi(g.ayar.sureDk)}\u00a0dk`, 'sonra'];
+  return [zorunlu === 0 ? 'Zorunlu madde yok' : 'Maddeler tamam', 'sonra'];
 }
 
 export function akisKarari(g: AkisGirdisi): AkisAdimi[] {
