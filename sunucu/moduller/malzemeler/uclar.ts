@@ -68,7 +68,7 @@ export const uclar = [
   }),
   uc({
     yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/malzeme-katalogu-kartlari/onaya-gonder', yetki: 'malzemeler.yaz',
-    govde: katalogOnayaGonderGovdesi, cevap: katalogOnayaGonderCevabi, denetim: 'govdesiz', denetimOzeti: (govde) => ({ adet: govde.kartlar.length }),
+    govde: katalogOnayaGonderGovdesi, cevap: katalogOnayaGonderCevabi,
     isle: ({ db, kullanici, govde }) => servis.katalogKartlariniOnayaGonder(db, kullanici, govde),
   }),
   uc({
@@ -138,7 +138,6 @@ export const uclar = [
   }),
   uc({
     yontem: 'POST', yol: '/malzeme-logo-kartlari/kod-kontrol', yetki: 'malzemeler.yaz', govde: logoKodKontrolGovdesi, cevap: logoKodKontrolCevabi,
-    denetim: 'govdesiz', denetimOzeti: (govde) => ({ adet: govde.kodlar.length }),
     isle: ({ db, govde }) => servis.logoKodlariniDenetle(db, govde.kodlar),
   }),
   // 3068: Logo geçişi; aynı okuma işlemiyle (yeni veri işlemi yok), toplu işlem adaylığı satırda.
