@@ -44,8 +44,8 @@ describe('Teslim al kime çıkar (gerçek PostgreSQL)', () => {
   const kisi = async (g: { rol?: string; kapsam?: number[] } = {}): Promise<number> => {
     sira += 1;
     const id = await tx((db) => yoneticiOlustur(db, { ad: `Deneme kişi ${String(sira)}`, kullaniciAdi: `tak-${String(sira)}`, parola: 'dogru-parola-1' }));
-    await o().sahip.sorgu('INSERT INTO kisi_rolu (kisi_id, rol_id) SELECT $1, id FROM rol WHERE kod = $2', [id, g.rol ?? 'tak_operator']);
-    await o().sahip.sorgu("DELETE FROM kisi_rolu WHERE kisi_id = $1 AND rol_id = (SELECT id FROM rol WHERE kod = 'yonetici')", [id]);
+    if (g.rol !== 'yonetici') await o().sahip.sorgu('INSERT INTO kisi_rolu (kisi_id, rol_id) SELECT $1, id FROM rol WHERE kod = $2', [id, g.rol ?? 'tak_operator']);
+    if (g.rol !== 'yonetici') await o().sahip.sorgu("DELETE FROM kisi_rolu WHERE kisi_id = $1 AND rol_id = (SELECT id FROM rol WHERE kod = 'yonetici')", [id]);
     for (const im of g.kapsam ?? []) await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [id, im]);
     return id;
   };
@@ -185,6 +185,35 @@ describe('Teslim al kime çıkar (gerçek PostgreSQL)', () => {
     await katil(s.taslama, 5);
     assert.equal(await gorur(s.taslamaci, t), 'benim');
     await o().sahip.sorgu('DELETE FROM uretim_emirleri_katilim WHERE kisi_id = $1', [s.taslamaci]);
+    assert.equal(await gorur(s.taslamaci, t), 'baskasinin');
+  });
+
+  test('K6: işe katılmadan hedefte yalnız makine kullanımı açık olan kişide de çıkar', async () => {
+    const s = await sahne();
+    const t = await gonder(s.tornaci, s.torna, s.freze);
+    sira += 1;
+    const makine = await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $1, $2) RETURNING id', [`TAK-M${String(sira)}`, s.freze.id]);
+    const emir = await ekle("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('ORN-TAK', 'Deneme', 5, $1, $2) RETURNING id", [s.freze.id, yonetici.id]);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, istasyon_id, makine_id, kisi_id, baslama) VALUES ($1, $2, $3, $4, now() - interval '5 minutes')", [emir, s.freze.id, makine, s.taslamaci]);
+    assert.equal(await gorur(s.taslamaci, t), 'benim');
+  });
+
+  test('K4: atananın kısıtı hedefi tutmasa da geçerli yetkinliği tutuyorsa teslim onundur; yetkinliği bitince kapsamdakilere çıkar', async () => {
+    const s = await sahne({ frezeci: false });
+    const atanan = await kisi({ kapsam: [await merkez()] });
+    await ata(s.freze, atanan);
+    const t = await gonder(s.tornaci, s.torna, s.freze);
+    assert.equal(await gorur(s.taslamaci, t), 'benim');
+    await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2)', [atanan, s.freze.id]);
+    assert.deepEqual([await gorur(atanan, t), await gorur(s.taslamaci, t)], ['benim', 'baskasinin']);
+    await o().sahip.sorgu('UPDATE istasyonlar_yetkinlik SET gecerlilik_bitis = current_date - 1 WHERE kisi_id = $1', [atanan]);
+    assert.equal(await gorur(s.taslamaci, t), 'benim');
+  });
+
+  test('K4: atanan yönetici başka iş merkeziyle kısıtlı yazılmış olsa da alabilir; teslim onundur', async () => {
+    const s = await sahne({ frezeci: false });
+    await ata(s.freze, await kisi({ rol: 'yonetici', kapsam: [await merkez()] }));
+    const t = await gonder(s.tornaci, s.torna, s.freze);
     assert.equal(await gorur(s.taslamaci, t), 'baskasinin');
   });
 
