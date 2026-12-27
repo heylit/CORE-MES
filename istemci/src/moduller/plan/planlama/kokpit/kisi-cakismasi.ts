@@ -11,9 +11,10 @@ import { bitisYazisi } from './tablo.ts';
 export interface KisiCakismasi { isler: string[]; kisiler: string[]; eksik: number; araliklar: { S: number; C: number }[] }
 
 const ESIK = 1e-6, EN_KISA = 1 / 60;
-// `bakar` baktığı tezgâhlar; `W` çalıştığı saatler, sıralı.
-interface Calisan { ad: string; bakar: ReadonlySet<string>; W: [number, number][] }
-interface Yuk { id: string | null; m: string; op: number }
+// `bakar` baktığı tezgâhlar; `istasyonlar` bildiği istasyonlar; `W` çalıştığı saatler, sıralı.
+interface Calisan { ad: string; bakar: ReadonlySet<string>; istasyonlar: ReadonlySet<string>; W: [number, number][] }
+// Eksik bildirimi (`id` null) bir tezgâhın değil istasyonundur: eksik olan, o istasyonu bilen ve o saatte çalışan herhangi biri olabilir.
+type Yuk = { id: string; m: string; op: number } | { id: null; istasyon: string; op: number };
 
 const elKisisi = (m: string): string | null => /^kisi-(\d+)/.exec(m)?.[1] ?? null;
 const nesneMi = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -33,18 +34,19 @@ function calisanlar(c: PlanlamaCalismasi, cx: Derleme, tezgahlar: readonly strin
   };
   const l = personel.map((p): Calisan => ({
     ad: p.ad ?? String(p.id), bakar: new Set(tezgahlar.filter(bakan(String(p.id), new Set((p.gruplar ?? []).map(String))))),
+    istasyonlar: new Set([...(p.gruplar ?? []).map(String), ...[...listesi.get(String(p.id)) ?? []].map((m) => cx.M[m]!.grup)]),
     W: Array.from({ length: son - ilk + 1 }, (_, i) => vardiyasi(p, ilk + i)).filter((w) => w !== null),
   }));
   // Ek mesaiye kalan kişi yalnız o tezgâha (makine listesi yoksa istasyonuna) bakar; izinliyse ya da kendi vardiyasıyla çakışıyorsa sayılmaz (motorla aynı).
   for (const e of [...c.ekMesai, ...c.olaylar.filter((x) => x['tip'] === 'mesai')]) {
     const m = String(e['m']), gun = Number(e['gun']), w = t.pencere(gun, String(e['vardiya']));
     if (w === null || cx.M[m] === undefined) continue;
-    const grup = cx.M[m].grup, bakar = new Set(tezgahlar.filter((x) => (kayitli.has(m) || elKisisi(m) !== null ? x === m : !kayitli.has(x) && elKisisi(x) === null && cx.M[x]?.grup === grup)));
-    if (e['personel'] === undefined || e['personel'] === null) { l.push({ ad: 'Ek mesai operatörü', bakar, W: [w] }); continue; }
+    const grup = cx.M[m].grup, istasyonlar = new Set([grup]), bakar = new Set(tezgahlar.filter((x) => (kayitli.has(m) || elKisisi(m) !== null ? x === m : !kayitli.has(x) && elKisisi(x) === null && cx.M[x]?.grup === grup)));
+    if (e['personel'] === undefined || e['personel'] === null) { l.push({ ad: 'Ek mesai operatörü', bakar, istasyonlar, W: [w] }); continue; }
     const p = personel.find((x) => String(x.id) === String(e['personel']));
     if (p === undefined || t.devamsiz.has(`${String(p.id)}@${String(gun)}`)) continue;
     if ([gun - 1, gun].some((d) => { const o = vardiyasi(p, d); return o !== null && o[0] < w[1] && w[0] < o[1]; })) continue;
-    l.push({ ad: p.ad ?? String(p.id), bakar, W: [w] });
+    l.push({ ad: p.ad ?? String(p.id), bakar, istasyonlar, W: [w] });
   }
   return l;
 }
@@ -53,7 +55,7 @@ function calisanlar(c: PlanlamaCalismasi, cx: Derleme, tezgahlar: readonly strin
 // kişilerden başkası bakamaz; aynı kişileri bekleyen dağıtılamamış işler tek çakışmadır. Bakacak kimsenin
 // kalmadığı iş (kişisi olmayan, izinli ya da eksik istasyon) bu uyarının konusu değildir: orada kimse iki işte değildir.
 function dagitilamayan(yukler: readonly Yuk[], kisiler: readonly Calisan[]): Omit<KisiCakismasi, 'araliklar'>[] {
-  const bos = kisiler.map(() => 1), pay = yukler.map(() => kisiler.map(() => 0)), bakar = yukler.map((y) => kisiler.map((k) => k.bakar.has(y.m)));
+  const bos = kisiler.map(() => 1), pay = yukler.map(() => kisiler.map(() => 0)), bakar = yukler.map((y) => kisiler.map((k) => (y.id === null ? k.istasyonlar.has(y.istasyon) : k.bakar.has(y.m))));
   const yol = (i: number, n: number, gorulen: Set<number>): number => {
     for (let j = 0; j < kisiler.length; j++) {
       if (!bakar[i]![j] || gorulen.has(j)) continue;
@@ -91,10 +93,10 @@ export function kisiCakismalari(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: 
   if (parca.length < 2) return [];
   const ilk = Math.floor(parca[0]!.S / 24) - 1, son = Math.floor(parca.reduce((x, y) => Math.max(x, y.C), 0) / 24);
   const t = mesaiTakvimi(c), eksik = c.olaylar.filter((e) => nesneMi(e) && e['tip'] === 'eksik' && e['grup'] !== 'ayar').flatMap((e) => {
-    const w = t.pencere(Number(e['gun']), String(e['vardiya'])), m = Object.values(cx.M).find((x) => x.grup === String(e['grup']))?.id;
-    return w === null || m === undefined ? [] : [{ S: w[0], C: w[1], y: { id: null, m, op: Number(e['n']) || 0 } }];
+    const w = t.pencere(Number(e['gun']), String(e['vardiya']));
+    return w === null ? [] : [{ S: w[0], C: w[1], y: { id: null, istasyon: String(e['grup']), op: Number(e['n']) || 0 } }];
   });
-  const kisiler = calisanlar(c, cx, [...new Set([...parca.map((x) => x.r.m), ...eksik.map((e) => e.y.m)])], ilk, son).filter((k) => k.W.length > 0 && k.bakar.size > 0);
+  const kisiler = calisanlar(c, cx, [...new Set(parca.map((x) => x.r.m))], ilk, son).filter((k) => k.W.length > 0 && (k.bakar.size > 0 || eksik.some((e) => k.istasyonlar.has(e.y.istasyon))));
   const sinirlar = [...new Set([...parca.flatMap((x) => [x.S, x.C]), ...kisiler.flatMap((k) => k.W.flat()), ...eksik.flatMap((e) => [e.S, e.C])])].sort((a, b) => a - b);
   const cikti = new Map<string, KisiCakismasi>();
   const pencereSirasi = kisiler.map(() => 0);

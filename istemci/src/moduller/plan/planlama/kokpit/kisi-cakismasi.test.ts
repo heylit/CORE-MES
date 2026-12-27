@@ -116,6 +116,45 @@ describe('aynı kişi iki işte (5291)', () => {
     expect(kalan).toEqual([]);
     expect(x?.araliklar).toEqual([{ S: 14, C: 24 }, { S: 32, C: 34 }]);
   });
+  it('K5: eksik bildirilen, o istasyonu bilen herhangi biridir: sonuç makinelerin sırasına ve kimin listesinde olduğuna bağlı değildir', () => {
+    const tz = (id: string, grup: string) => ({ id, ad: `ORN ${id}`, grup, opOran: 1, verim: 1, ucret: null, ucretIst: null, vardiyalar: ['V'] });
+    const eksik = (grup: string) => ({ olaylar: [{ tip: 'eksik', gun: 0, vardiya: 'V', grup, n: 1 }] as unknown as PlanlamaCalismasi['olaylar'] });
+    // İki iş iki kişiye düşer; E'yi bilen ikisinden biri eksikse yetmez. T2 yalnız ilk kişinin listesinde, T4 listesiz.
+    const l = [kisi('1', ['D', 'E'], { makineler: ['T1', 'T2'] }), kisi('2', ['E'])], p = plan(is('a', 'T1', 9, 11), is('b', 'T4', 9, 11));
+    for (const tezgahlar of [[tz('T2', 'E'), tz('T4', 'E'), tz('T1', 'D')], [tz('T4', 'E'), tz('T2', 'E'), tz('T1', 'D')]]) {
+      expect(bul(calisma(l, eksik('E'), { tezgahlar }), p)).toMatchObject([{ isler: ['a', 'b'], kisiler: ['ORN 1', 'ORN 2'], eksik: 1 }]);
+    }
+    // İstasyonu yalnız makine listesinden bilen de eksik olan olabilir: geriye bakacak kimse kalmaz.
+    expect(bul(calisma([kisi('1', ['D'], { makineler: ['T2'] })], eksik('E')), ikisi)).toEqual([]);
+    expect(bul(calisma([kisi('1', ['D'], { makineler: ['T2'] })]), ikisi)).toHaveLength(1);
+    // El işi istasyonunda eksik olan, işlere bakmayan öteki kişi olabilir: kimse iki işte değildir.
+    const el = [kisi('1', ['D', 'E', 'K']), kisi('2', ['K']), kisi('4', ['D', 'E'])];
+    for (const eller of [['kisi-1', 'kisi-2'], ['kisi-2', 'kisi-1']]) {
+      expect(bul(calisma(el, eksik('K'), { tezgahlar: [...eller.map((id) => tz(id, 'K')), tz('T1', 'D'), tz('T2', 'E')] }), ikisi)).toEqual([]);
+    }
+  });
+  it('K5: taslaktaki ek mesai, listeli makinenin ek mesaisi ve gece vardiyasıyla çakışan ek mesai', () => {
+    const gececi = kisi('2', ['E'], { vardiya: 'N' }), mesai = (m: string, gunu = 0) => [{ id: 'm1', tip: 'mesai', m, gun: gunu, vardiya: 'V', personel: '2' }] as unknown as PlanlamaCalismasi['ekMesai'];
+    expect(bul(calisma([A, gececi], { olaylar: mesai('T2') as unknown as PlanlamaCalismasi['olaylar'] }), ikisi)).toEqual([]);
+    const listeli = kisi('1', ['D', 'E'], { makineler: ['T2'] });
+    expect(bul(calisma([listeli, gececi], { ekMesai: mesai('T2') }), ikisi)).toEqual([]);
+    // Listesiz makineye kalan, aynı istasyonun listeli makinesine bakmaz.
+    const tezgahlar = [['T1', 'D'], ['T2', 'E'], ['T3', 'E']].map(([id, grup]) => ({ id, ad: `ORN ${String(id)}`, grup, opOran: 1, verim: 1, ucret: null, ucretIst: null, vardiyalar: ['V', 'N'] }));
+    expect(bul(calisma([listeli, gececi], { ekMesai: mesai('T3') }, { tezgahlar }), ikisi)).toHaveLength(1);
+    // Önceki günün gecesi 06.00'da biter, ek mesai 05.00'te başlar: motor gibi sayılmaz.
+    const vardiyalar = [{ id: 'V', bas: '05:00', bit: '13:00' }, { id: 'N', bas: '22:00', bit: '06:00' }];
+    expect(bul(calisma([A, gececi], { ekMesai: mesai('T2', 1) }, { vardiyalar }), plan(is('a', 'T1', 33, 35), is('b', 'T2', 33, 35)))).toHaveLength(1);
+  });
+  it('gece yarısını aşan vardiyada kişi önceki günün vardiyasındadır', () => {
+    const vardiyalar = [{ id: 'V', bas: '08:00', bit: '16:00' }, { id: 'N', bas: '22:00', bit: '06:00' }], gece = plan(is('a', 'T1', 25, 27), is('b', 'T2', 25, 27));
+    expect(bul(calisma([{ ...A, vardiya: 'N' }], {}, { vardiyalar }), gece)).toMatchObject([{ isler: ['a', 'b'], araliklar: [{ S: 25, C: 27 }] }]);
+    expect(bul(calisma([{ ...A, vardiya: 'N' }, kisi('2', ['E'], { vardiya: 'N' })], {}, { vardiyalar }), gece)).toEqual([]);
+  });
+  it('K12: üçüncü iş yeni gelen kişiyle birlikte girerse ilk çift o anda biter', () => {
+    const vardiyalar = [{ id: 'V', bas: '08:00', bit: '16:00' }, { id: 'N', bas: '10:00', bit: '16:00' }];
+    const l = bul(calisma([A, kisi('2', ['D', 'E', 'F'], { vardiya: 'N' })], {}, { vardiyalar }), plan(is('a', 'T1', 9, 12), is('b', 'T2', 9, 12), is('c', 'T3', 10, 12)));
+    expect(l.map((x) => [x.isler, x.kisiler, x.araliklar])).toEqual([[['a', 'b'], ['ORN 1'], [{ S: 9, C: 10 }]], [['a', 'b', 'c'], ['ORN 1', 'ORN 2'], [{ S: 10, C: 12 }]]]);
+  });
   it('yazılar: saat, işler ve neden', () => {
     const { D } = calisma([A]), zaman = (t: number) => saatYaz(D, t), ad = (id: string) => `Örnek ${id}`;
     const [x] = bul(calisma([A]), ikisi);
