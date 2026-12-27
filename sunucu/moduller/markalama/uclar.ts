@@ -1,11 +1,11 @@
-import { uc } from '#cekirdek/uc.ts';
+import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import {
   birimAyrintisiCevabi, birimHurdaCevabi, birimHurdaGovdesi, hurdaKontrolCevabi, hurdaKontrolGovdesi, hurdaSecenekleriCevabi, birimSemasi, birimSorgusu, birimlerCevabi, dogrulaGovdesi, durumGovdesi, emirAraCevabi, emirAraSorgusu, emirOzetiCevabi,
-  emirOzetiSorgusu, emirParametresi, idParametresi, istasyonOperasyonlariCevabi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, operasyonlarCevabi, markalaCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
+  emirOzetiSorgusu, emirParametresi, idParametresi, istasyonOperasyonlariCevabi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, markalamaModelleriCevabi, modelDosyasiParametresi, operasyonlarCevabi, markalaCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
   tanimEmirleriCevabi, tanimlarCevabi, markalananMalzemeSorgusu, markalananMalzemelerCevabi, yenidenYazildiGovdesi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
-  birimGetir, birimler, dogrula, durumDegistir, emirAra, emirOperasyonlari, emirOzeti, isTanimi, istasyonOperasyonlari, malzemeOperasyonlari, markala, onizleme, tanimAktiflik, tanimEkle, tanimEmirleri, tanimGetir, tanimKaydet,
+  birimGetir, birimler, dogrula, durumDegistir, emirAra, emirOperasyonlari, emirOzeti, isTanimi, istasyonOperasyonlari, malzemeOperasyonlari, markala, modelDosyasi, modeller, onizleme, tanimAktiflik, tanimEkle, tanimEmirleri, tanimGetir, tanimKaydet,
   tanimlar, markalananMalzemeler, yenidenYazildi,
 } from './servis.ts';
 import { birimHurda, hurdaKontrol, hurdaSecenekleri } from './seri-hurdasi.ts';
@@ -108,6 +108,15 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/markalama/malzemeler/:malzemeId/operasyonlar', yetki: OKUMA, parametre: malzemeParametresi, cevap: operasyonlarCevabi,
     isle: ({ db, parametre }) => malzemeOperasyonlari(db, parametre.malzemeId),
+  }),
+  // 5316: markalama ekranının 3B modeli. Yalnız malzemeye bağlı, kişinin görebildiği model revizyonu; başka çizim ve dosya buradan çıkmaz.
+  uc({
+    yontem: 'GET', yol: '/markalama/malzemeler/:malzemeId/modeller', yetki: OKUMA, parametre: malzemeParametresi, cevap: markalamaModelleriCevabi,
+    isle: ({ db, kullanici, parametre }) => modeller(db, kullanici, parametre.malzemeId),
+  }),
+  uc({
+    yontem: 'GET', yol: '/markalama/malzemeler/:malzemeId/modeller/:belgeId/revizyonlar/:revizyonId/dosya', yetki: OKUMA, parametre: modelDosyasiParametresi, cevap: ikiliCevap,
+    isle: ({ db, kullanici, parametre }) => modelDosyasi(db, kullanici, parametre),
   }),
   uc({
     yontem: 'GET', yol: '/markalama/emirler/:emirId/ozet', yetki: OKUMA, parametre: emirParametresi, sorgu: emirOzetiSorgusu,
