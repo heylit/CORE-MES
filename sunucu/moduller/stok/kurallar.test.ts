@@ -2527,6 +2527,7 @@ test('5163, 5165: geri verilen, kayıtlı hareketin kalan sayının isteyebilece
   assert.equal(enAzGeriPayi(5000n, 7000n, 5000n), 2000n, 'bir kısmı elle verilenden');
   assert.equal(enAzGeriPayi(5000n, 5000n, 10_000n), 0n, 'elle verilenin payı dönmez');
   assert.equal(enAzGeriPayi(1667n, 3334n, 3333n), 0n, 'yuvarlama');
+  assert.equal(enAzGeriPayi(1000n, 1n, 0n), 1n, 'kalan adet yoksa artık da döner');
 });
 describe('5152 üst işin parçasından fazla sayılanın geri alınması', () => {
   test('geri verilen, çekilenin kalan sayımın gerektirdiğini aşan kadarıdır', () => {

@@ -1652,13 +1652,11 @@ type SayimSecenegi = { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId
 export async function emirSayim(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi = {}): Promise<{ emir: Emir; uyari: string | null }> {
   if (govde.adet > 0) await sorgular.ustleriPaylas(db, id);
   if (govde.tur === 'hurda' && govde.adet < 0) {
-    await ustuOnceKilitle(db, id);
-    await sorgular.emirKilitle(db, id);
+    await sorgular.emirleriUstleriyleKilitle(db, [id]);
     return hurdaTabaniniKoru(db, id, () => emirSayimYaz(db, kisiId, id, govde, secenek));
   }
   if (govde.tur !== 'saglam' || govde.adet >= 0) return emirSayimYaz(db, kisiId, id, govde, secenek);
-  await ustuOnceKilitle(db, id);
-  await sorgular.emirKilitle(db, id);
+  await sorgular.emirleriUstleriyleKilitle(db, [id]);
   return fasonaGidenleKoru(db, id, () => emirSayimYaz(db, kisiId, id, govde, secenek));
 }
 async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi): Promise<{ emir: Emir; uyari: string | null }> {

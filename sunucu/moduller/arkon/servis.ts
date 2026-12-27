@@ -36,7 +36,7 @@ import {
 import { projeAdlari } from '../projeler/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisilerinRolIslemleri, kullaniciYukle } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
+import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, lotStoktaIzleniyorMu, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
 import { bekleyenSiralar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonKunyeleri, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
@@ -83,7 +83,7 @@ import { gondermeAdlari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { IS_DEGISIMI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
-import { paketKayitIletisi } from './kurallar.ts';
+import { eksikRetUyarisi, paketKayitIletisi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export const SURUM = '26';
@@ -1313,7 +1313,11 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   };
   if (kayit.karar === 'Ret') {
     const redde = await istasyonLotKarari(db, { ...stok, karar: 'ret' });
-    return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Ret', redde, adet: await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet) }, onceki);
+    const duran = await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet);
+    // Yeniden sunulan lotun parçası önceki retle zaten reddedir.
+    const eksik = yeniden === undefined ? eksikRetUyarisi(redde, duran) : null;
+    const uyari = eksik !== null && await lotStoktaIzleniyorMu(db, stok) ? eksik : null;
+    return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Ret', redde, adet: duran, ...(uyari === null ? {} : { uyari }) }, onceki);
   }
   const redler = [...oncekiLotKararlari(onceki), alanOku(onceki, 'lotKarari')].map((k) => alanOku(alanOku(k, 'kayit'), 'no')).filter((no) => typeof no === 'string');
   const { serbest, uyari } = await yenidenSunulanLotuKabulEt(db, { ...stok, redler });

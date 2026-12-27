@@ -42,6 +42,9 @@ export const koklerinLotReddi = (db: Db, malzemeIdler: readonly number[], kollar
        FROM unnest($2::int[], $3::int[], $4::timestamptz[]) AS k(kol, kok, zaman) JOIN stok_hareketi h ON h.uretim_emri_id = k.kok
       WHERE h.malzeme_id = ANY($1::int[]) AND h.hedef_konum_id = h.kaynak_konum_id AND h.aciklama LIKE '${LOT_REDDI}%'
         AND (h.zaman < k.zaman OR h.hedef_kalite_durumu <> 'red') GROUP BY 1, 2, 3`, [malzemeIdler, kollar.map((k) => k.emirId), kollar.map((k) => k.kokEmirId), kollar.map((k) => k.bekleyen)]);
+// Emirlerin bu kartlarda stok hareketi var mı; yoksa parçaları stokta izlenmiyordur.
+export const emirlerinHareketiVarMi = async (db: Db, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<boolean> =>
+  (await db.tek('SELECT 1 FROM stok_hareketi WHERE malzeme_id = ANY($1::int[]) AND uretim_emri_id = ANY($2::int[]) LIMIT 1', [malzemeIdler, emirler])) !== null;
 // Emirlerin konumdan kendi hareketleriyle aldığı (sarf, gönderim, kendi lotuna devir) malzeme ve statü başına.
 export const kollarinAldigi = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<StatuMiktari[]> =>
   db.sorgu(

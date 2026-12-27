@@ -1967,6 +1967,7 @@ export function mirasEksigi(g: MirasHali & { oncekiIstenen: bigint }): bigint {
   return sifirdan(girmeyen - (g.oncekiIstenen - cekilen));
 }
 export const mirasCekileni = (g: MirasHali): bigint => mirasHareketi(g).cekilen;
+export const mirasGirmeyeni = (g: MirasHali): bigint => mirasHareketi(g).girmeyen;
 // 5152: sayılanın stoktan çekmiş olması gereken miktar. Öncülün hiç bırakmadığı (elle verilenle yapılmış) parça aranmaz.
 export const mirastanCekilecek = (g: MirasHali, istenen: bigint): bigint => sifirdan(istenen - sifirdan(mirasHareketi(g).girmeyen));
 // 5152: azalışta geri verilen pay, düşülenin kalan sayımın gerektirdiğini aşan kadarıdır: hiç düşülmemiş parça geri gelmez.
@@ -2125,10 +2126,11 @@ export function statuAkisi(akis: readonly HavuzAkisi[], statu: number): { giren:
   return { giren, cekilen };
 }
 // 5163, 5165: sayımın kayıtlı hareketi, düzeltmeden sonra kalan adedin isteyebileceğini aşamaz. Mahsup hesabı elle verilen hangi parçada
-// kullanıldı diye bakar; parçanın kendisi stoktan çıkmışsa aşan kadarı her durumda geri verilir. Birkaç gramlık fark yuvarlamadır.
+// kullanıldı diye bakar; parçanın kendisi stoktan çıkmışsa aşan kadarı her durumda geri verilir. Birkaç gramlık fark yuvarlamadır;
+// kalan adet yoksa yuvarlama da yoktur, kaydın hepsi döner (5224).
 export const enAzGeriPayi = (istenen: bigint, kayitli: bigint, kalanGereken: bigint): bigint => {
   const asan = enAzi(istenen, sifirdan(kayitli - kalanGereken));
-  return asan > 5n ? asan : 0n;
+  return asan > 5n || kalanGereken <= 0n ? asan : 0n;
 };
 export function havuzGeriPayi(g: { q: bigint; kota: bigint; cekilen: bigint; sayilanOnce: bigint }): bigint {
   const fazla = enAzi(g.q, sifirdan(g.cekilen - g.kota));

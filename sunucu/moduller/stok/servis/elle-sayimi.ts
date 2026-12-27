@@ -107,9 +107,14 @@ export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: Bu
   };
 }
 // Havuzdan gerçek stoktan çekilenin, kalan sayımların elle verilenden sonra isteyebileceğini aşan kısmı. bu: düzeltmeden sonra kalan sayım.
-export async function havuzdaAsan(db: Db, uretimEmriId: number, urunNo: number, bu: BuSayim, malzemeId: number, statuId: number | null): Promise<bigint | null> {
+// ek: aynı havuzdan çeken, işe katılmamış kolların sayılanı ve çektiği.
+export async function havuzdaAsan(
+  db: Db, uretimEmriId: number, urunNo: number, bu: BuSayim, malzemeId: number, statuId: number | null, ek: { cikan: bigint; cekilen: bigint } = { cikan: 0n, cekilen: 0n },
+): Promise<bigint | null> {
   const h = await havuzHaliOku(db, uretimEmriId, urunNo, bu)(malzemeId, statuId);
-  return h === null ? null : h.cekilen - enAzi(h.cikan, h.kota) - sifirdan(h.cikan - h.kota - h.elleGecen);
+  if (h === null) return null;
+  const cikan = h.cikan + ek.cikan;
+  return h.cekilen + ek.cekilen - enAzi(cikan, h.kota) - sifirdan(cikan - h.kota - h.elleGecen);
 }
 
 // 5024: malzemenin sayımlarda elle verilenden karşılanan kısmı, çekildiği hâl başına (statuId null: hammadde). Emrin ihtiyacında olmayan

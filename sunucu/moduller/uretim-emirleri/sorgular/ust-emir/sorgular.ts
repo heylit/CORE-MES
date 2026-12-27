@@ -712,6 +712,17 @@ export async function ustleriPaylas(db: Db, emirId: number): Promise<void> {
      SELECT e.id FROM uretim_emri e WHERE e.id IN (SELECT u.id FROM u) ORDER BY e.id FOR KEY SHARE`, [emirId]);
 }
 
+// 5285: sayıyı azaltan işlem, aynı işten bölünmüş partilerin sayısına ve ayrılanına bakar; hepsinin ortak üstü önce kilitlendiği için sıraya girerler.
+export async function emirleriUstleriyleKilitle(db: Db, emirIdler: readonly number[]): Promise<void> {
+  if (emirIdler.length === 0) return;
+  await db.sorgu(
+    `WITH RECURSIVE z(id) AS (
+       SELECT unnest($1::int[])
+       UNION
+       SELECT e.ust_emir_id FROM z JOIN uretim_emri e ON e.id = z.id WHERE e.ust_emir_id IS NOT NULL)
+     SELECT e.id FROM uretim_emri e WHERE e.id IN (SELECT z.id FROM z) ORDER BY e.id FOR UPDATE`, [[...emirIdler]]);
+}
+
 // Emre bağlı satır açan işlem emri yabancı anahtarla zaten kilitler; stok bunu lot ve bakiyeden önce alır, çünkü sayım ve hatalı kaydı da önce emri
 // kilitler. Aynı emre yazan stok işlemleri birbirini beklemez.
 export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {

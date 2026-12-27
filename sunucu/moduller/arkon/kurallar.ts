@@ -2740,8 +2740,16 @@ export function lotPaketi(paket: unknown): { N: number; parcaNo: string; parcaAd
   const op = Number.isSafeInteger(malzemeNo) && Number.isSafeInteger(opNo) ? { malzemeNo: malzemeNo as number, opNo: opNo as number } : null;
   return { N, parcaNo, parcaAdi: typeof parcaAdi === 'string' ? parcaAdi : null, istasyonKodu: istasyon, op };
 }
-// adet: reddedilen lottaki parça (ayıklama sonradan bununla karşılaştırılır). serbest, uyari: yeniden sunulan lotun kabulünde stoğun sonucu.
+// adet: reddedilen lottaki parça (ayıklama sonradan bununla karşılaştırılır). serbest: yeniden sunulan lotun kabulünde serbeste dönen. uyari:
+// stoğun kabulde red bıraktığı ya da rette redde geçiremediği parça.
 export interface LotKaydi { no: string; karar: 'Kabul' | 'Ret'; redde?: string; adet?: number; serbest?: string; uyari?: string }
+// 5293: redde geçen, lotun adedinden azsa kişi istasyondaki kalanı elle ayırır. Lotun adedi paketin hedefidir: önceki adımda eksilen ya da
+// daha gelmemiş parçayı da sayar, metin bu yüzden kalanın istasyonda olduğunu söylemez. Kesirli kiloda bir binde eksik, eksik parça değildir.
+export function eksikRetUyarisi(redde: string, adet: number): string | null {
+  const gecen = Math.floor(Number(redde) + 0.05);
+  if (gecen >= adet) return null;
+  return gecen <= 0 ? `Lotun ${String(adet)} parçasının hiçbiri redde geçmedi; istasyondaysa elle ayırın.` : `Lotun ${String(adet)} parçasından ${String(gecen)} parça redde geçti; kalan parça istasyondaysa elle ayırın.`;
+}
 export const lotKarariDamgala = (govde: unknown, by: string, kayit: LotKaydi, onceki?: unknown): unknown => {
   const eski = alanOku(onceki, 'lotKarari');
   return { ...oncekiKararlarla(govde as object, [...oncekiLotKararlari(onceki), ...(kayitMi(eski) ? [eski] : [])]), lotKarari: { ...(alanOku(govde, 'lotKarari') as object), by, kayit } };

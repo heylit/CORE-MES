@@ -1,8 +1,10 @@
-// 5293: bölünmüş işte kardeşin istasyona getirdiğinden fazla aldığı düşülürken kolun aldığı, parçasını bıraktığı işin birimine sayılır. Hatalı
-// ayrılan kol ayrıldığı işin, öteki kol üst işinin birimindedir; kolun kolu zincirle bulunur. Partilere dağıtılmış iş (üst kayıt) bağlamaz:
-// bütün partiler tek birim olur, birinin fazlası ötekinin duran parçasında gizlenirdi.
+// 5293: bölünmüş işte ailenin istasyona getirdiğinden fazla aldığı, sorulan işin payından bir kez düşülür. Sorulan işin kolları ayrı ayrı bakılır,
+// ailenin geri kalanı tek birimdir: üyeleri ayrı bakılsaydı bir partinin fazlası ya da partiden ayrılmış parça her kardeşten yeniden düşerdi.
+// Hatalı ayrılan kol ayrıldığı işin, öteki kol üst işinin koludur; kolun kolu zincirle bulunur. Partilere dağıtılmış işin (üst kayıt) partileri
+// onun kolu sayılmaz.
+export const KALAN_BIRIM = 0;
 export interface SinirUyesi { id: number; ustId: number | null; ustKayit: boolean; ayrildigiEmirId: number | null }
-// emirler: miktarı sorulan emirler. Onların kolları ayrı kalır, kolun aldığı işin kendi parçasından düşer.
+// emirler: miktarı sorulan emirler.
 export function sinirBirimleri(
   aile: readonly { emirId: number; birimId: number }[], uyeler: readonly SinirUyesi[], emirler: readonly number[],
 ): { emirId: number; birimId: number }[] {
@@ -21,6 +23,6 @@ export function sinirBirimleri(
       gorulen.add(birim);
       birim = birimi.get(is) ?? is;
     }
-    return { emirId, birimId: emirler.includes(birim) ? birimId : birim };
+    return { emirId, birimId: emirler.includes(birim) ? birimId : KALAN_BIRIM };
   });
 }
