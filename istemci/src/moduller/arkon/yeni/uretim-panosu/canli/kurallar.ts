@@ -80,6 +80,7 @@ export const oran = (i: PanoIsi): number => (i.adet === 0 ? 0 : Math.min(100, Ma
 // İşlem önde durur: parça adı uzun olunca kesilen yer işlem numarası olmaz.
 export const isAdi = (i: PanoIsi): string => `OP ${String(i.opNo)} · ${i.parcaAd ?? i.emirNo}`;
 // Bugünse yalnız saat, dünse "dün", değilse gün ve saat.
+export const GECIKECEK = 'Plan bitişi terminden sonra';
 export const kisaAn = (z: string, simdi: number): string => {
   const gun = tesisGunu(Date.parse(z));
   return gun === tesisGunu(simdi) ? saatMetni(z) : gun === tesisGunu(simdi - 86_400_000) ? `dün ${saatMetni(z)}` : zamanMetni(z);

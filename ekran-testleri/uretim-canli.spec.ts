@@ -85,6 +85,8 @@ test('tam ekran televizyon ölçülerinde kaydırmadan sığar; süzgeç ve aram
     const yer = `${String(en)}x${String(boy)}`;
     await expect.poll(() => kap.evaluate((k) => [k.scrollHeight - k.clientHeight, k.scrollWidth - k.clientWidth].map((x) => Math.max(0, x))), { message: `${yer} kaydırma` }).toEqual([0, 0]);
     expect(await kartTasmasi(page), `${yer} kart taşması`).toEqual([]);
+    // Çağrı zili ve istasyon adı kodun satırını büyütmez: sıranın kartları aynı boyda kalır.
+    expect(new Set(await b.getByRole('region', { name: 'Makineler' }).locator('.tc-cn-ust').evaluateAll((l) => l.map((x) => (x as HTMLElement).offsetHeight))).size, `${yer} kod satırı`).toBe(1);
     await b.getByRole('button', { name: 'Tam ekrandan çık' }).click();
     await expect(kap).toHaveCount(0);
   }

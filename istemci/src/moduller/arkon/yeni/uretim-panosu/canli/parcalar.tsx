@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { PanoIsi } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import { basHarfler, HAL_SIMGESI, halAdi, kisaAn, oran, type Kutucuk } from './kurallar.ts';
+import { basHarfler, GECIKECEK, HAL_SIMGESI, halAdi, kisaAn, oran, type Kutucuk } from './kurallar.ts';
 
 // Ölçü veriden gelir: değer değişken olarak yazılır, biçimi canli.css verir.
 export const olcu = (d: Readonly<Record<`--tc-cn-${string}`, string>>) => (el: HTMLElement | null): void => { for (const [ad, deger] of Object.entries(d)) el?.style.setProperty(ad, deger); };
@@ -30,8 +30,12 @@ export function MakineBandi({ k, sade = false }: { k: Kutucuk; sade?: boolean })
 export function Sayilar({ l }: { l: readonly { ad: string; deger: ReactNode; ton?: 'stop' }[] }) {
   return <span className="tc-cn-sayilar">{l.map((x) => <span key={x.ad} data-ton={x.ton}><small>{x.ad}</small><b>{x.deger}</b></span>)}</span>;
 }
+// Yetişmeyecek iş yalnız renkle değil simgeyle de söylenir.
+export const PlanBitisi = ({ i, simdi }: { i: PanoIsi; simdi: number }) => (
+  <>{i.biter === null ? '—' : kisaAn(i.biter, simdi)}{i.gecikecek === true ? <span className="tc-cn-gec" role="img" aria-label={GECIKECEK} title={GECIKECEK}><Simge ad="alert" boyut="k" /></span> : null}</>
+);
 export const isSayilari = (i: PanoIsi, simdi: number): { ad: string; deger: ReactNode; ton?: 'stop' }[] => [
   { ad: 'Biten', deger: i.biten }, { ad: 'Hedef', deger: i.adet },
-  { ad: 'Plan bitişi', deger: i.biter === null ? '—' : kisaAn(i.biter, simdi), ...(i.gecikecek ? { ton: 'stop' as const } : {}) },
+  { ad: 'Plan bitişi', deger: <PlanBitisi i={i} simdi={simdi} />, ...(i.gecikecek ? { ton: 'stop' as const } : {}) },
 ];
 export const Cubuk = ({ is }: { is: PanoIsi }) => <span className="tc-cn-cubuk" aria-hidden="true"><span ref={olcu({ '--tc-cn-en': `${String(oran(is))}%` })} /></span>;
