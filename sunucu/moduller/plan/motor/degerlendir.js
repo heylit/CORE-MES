@@ -614,7 +614,7 @@ function tutulamayaniOnar(p, st, cx, free = false) {
 }
 
 /* Bekleyen değişikliği uygula (755 a; sayfanın eski 'onar' kipi): kayıtlı plan taban ve başvurudur. Etkilenmeyen siparişin işleri o
-   plandaki yerinde geçici kilitlenir; yalnız etkilenen siparişlerin işleri yeniden dizilir ('*': hepsi). Kilitli ve donuk işler yerinde.
+   plandaki yerinde geçici kilitlenir; hesapta yalnız etkilenen siparişlerin işleri yeniden dizilir ('*': hepsi). Kilitli ve donuk işler yerinde.
    Yerinde tutulamayan iş (öncülü o saatte bitmiyor ya da tezgâhında başka iş sürüyor) etkilenmeyen emirde de yeniden dizilir
    (yerindeTutarakCoz); plan sıraya aykırı ve çakışan iş taşımaz. */
 /* 3539: tezgâhın takvimini ya da atölye olayını değiştiren bekleyen satırı (olay, duruş, ek mesai) emri yeniden planlama isteği değildir;
@@ -628,7 +628,7 @@ function acikIstek(isler) {
   return new Set(l.filter(b => !istekDisi(b)).flatMap(b => b.isler));
 }
 /* 3600: "kilitsiz" işaretli bekleyen satırın emirlerinde (ya da '*') dizme denge bölgesinin geçici kilidini tutmaz; elle kilit komut anında
-   çalışmadan kalkmıştır, burada yalnız dengeKilit'in koyduğu geçici kilit düşer. Seçilmeyen emirler `!hepsi` kilidiyle yerinde kalır. */
+   çalışmadan kalkmıştır, burada yalnız dengeKilit'in koyduğu geçici kilit düşer. Seçilmeyen emirler hesapta `!hepsi` kilidiyle yerinde kalır; saatleri sonra canliyaGore ile kayabilir. */
 function kilitsizEmirler() {
   const l = Array.isArray(S.bekleyen) ? S.bekleyen.filter(b => b && b.kilitsiz === true && Array.isArray(b.isler)) : [];
   return new Set(l.flatMap(b => b.isler));
@@ -658,14 +658,24 @@ function planUygula(isler) {
   const Y = yeniEmirler(), hepsi = isler.includes('*');
   const yeni = [...Y].filter(j => hepsi || isler.includes(j)), oteki = hepsi ? ['*'] : isler.filter(j => !Y.has(j));
   const ms = (+S.w.sure || 10) * 1000;
-  if (!yeni.length || !oteki.length) { const u = uygulaHesabi(isler, ms); return { plan: { ...planKaydi(u.cur, u.st, u.ref), ilk: u.ilk, dataVer: S.dataVer, ...(u.bastan ? { bastan: u.bastan } : {}) } }; }
+  if (!yeni.length || !oteki.length) { const u = canliyaGore(uygulaHesabi(isler, ms)); return { plan: { ...planKaydi(u.cur, u.st, u.ref), ilk: u.ilk, dataVer: S.dataVer, ...(u.bastan ? { bastan: u.bastan } : {}) } }; }
   const D0 = S.D, plan0 = S.plan, cx0 = DG_CX;
   let a;
   try { S.D = { ...D0, siparisler: D0.siparisler.filter(s => !Y.has(s.id)) }; DG_CX = null; a = uygulaHesabi(oteki, ms / 2); } finally { S.D = D0; DG_CX = cx0; }
   const ops = {}; for (const id in a.cur.ops) ops[id] = { ...opKaydi(a.cur.ops[id]), ...payKaydi(a.cx.byId[id]) };
   let b;
-  try { S.plan = { ...plan0, ops, fail: a.cur.fail || [] }; b = uygulaHesabi(yeni, ms / 2); } finally { S.plan = plan0; }
+  try { S.plan = { ...plan0, ops, fail: a.cur.fail || [] }; b = canliyaGore(uygulaHesabi(yeni, ms / 2)); } finally { S.plan = plan0; }
   return { plan: { ...planKaydi(b.cur, b.st, { ops: plan0.ops }), ilk: a.ilk, dataVer: S.dataVer, ...(a.bastan ? { bastan: { ...a.bastan, yeni: yeni.filter(j => Object.values(b.cur.ops).some(r => r.job === j)).length } } : {}) } };
+}
+/* 5318 a: uygulanan plan da canlının dizeceği biçimiyle verilir (canliSirasiyla). Yalnız bu hesap için yerinde tutulan işin geçici kilidi
+   (yerinde) canlıda yoktur; sırasını korur ama boşalan yere öne gelir ya da ortak kişiyi bekleyip geri kalabilir. Elle kilit, başlamış iş ve
+   dondurulmuş bölge yerinde kalır. */
+/** @template {{cur: any, st: MotorDurumu, cx: Derleme, bastan: any}} T @param {T} u @returns {T} */
+function canliyaGore(u) {
+  const st = { ...u.st, locks: Object.fromEntries(Object.entries(u.st.locks || {}).filter(([, l]) => !l.yerinde)) };
+  const cx = compile(st);
+  const cur = canliSirasiyla(u.cur, st, cx);
+  return { ...u, st, cx, cur, ...(u.bastan ? { bastan: { ...u.bastan, sonra: evaluate(cur, st, null, true).late } } : {}) };
 }
 /* 4818: istenen emrin elle sıradaki işi (istasyon ya da emir sırası) tezgâhında uzar ya da kayarsa arkasındakiler de kayar. Onların geçici
    kilidi kalkar; yoksa öndeki iş yerine sığmaz, kilitlilerin arkasına düşer ve elle sıra bozulurdu. Elle kilit durur. */

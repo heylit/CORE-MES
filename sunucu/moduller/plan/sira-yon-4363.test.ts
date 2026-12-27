@@ -167,11 +167,11 @@ describe('4363: emrin yönü geri', () => {
     assert.ok(r.warn.some((w) => w.t === 'geri' && w.txt === 'O3: dondurulmuş bölgede adımı olduğu için geriye planlanmadı'), JSON.stringify(r.warn));
   });
 
-  test('T5b (Risk r1): istenmeyen geri emir dizmede yerinde kalır, donuk bölgede adımı yoksa uyarı almaz', async () => {
+  test('T5b (Risk r1): yönü geri olan istenmeyen emir canlıdaki gibi geri yerindedir (5318), donuk bölgede adımı yoksa uyarı almaz', async () => {
     const c = planli(K, { dondurma: 2, yonEmir: { O3: 'geri' } });
-    const once = ilk(ops0(c), 'O3');
     const r = await uygula(c, K, ['O1']);
-    assert.equal(ilk(r.ops, 'O3'), once);
+    assert.ok(ilk(r.ops, 'O3') > ilk(ops0(c), 'O3'));
+    assert.equal(ilk(r.ops, 'O3'), ilk((await uygula(c, K, ['O3'])).ops, 'O3'));
     assert.equal(r.warn.filter((w) => w.t === 'geri').length, 0, JSON.stringify(r.warn));
   });
 
