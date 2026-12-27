@@ -4,7 +4,7 @@ import { QueryClient, QueryClientContext, QueryClientProvider, useQuery } from '
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiHatasi } from '../../veri/api.ts';
-import { ARALIK_MS, HAREKETSIZ_MS, NABIZ_MS, SEYREK_ARALIK_MS, WidgetIstemcisi, WidgetYenileyici } from './yenileme.ts';
+import { ARALIK_MS, HAREKETSIZ_MS, NABIZ_MS, SEYREK_ARALIK_MS, TERK_MS, WidgetIstemcisi, WidgetYenileyici } from './yenileme.ts';
 
 let ana: QueryClient;
 let birak: (() => void) | undefined;
@@ -12,17 +12,17 @@ let gizli = false;
 const oturum = vi.fn(() => Promise.resolve());
 
 const dakika = async (ms = ARALIK_MS) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
-function Widget({ ad, aralik = ARALIK_MS, children }: { ad: string; aralik?: number; children: ReactNode }) {
-  const [istemci] = useState(() => new WidgetIstemcisi(ana, ad, aralik));
+function Widget({ ad, aralik = ARALIK_MS, masaustu, children }: { ad: string; aralik?: number; masaustu?: true; children: ReactNode }) {
+  const [istemci] = useState(() => new WidgetIstemcisi(ana, ad, aralik, masaustu));
   return <QueryClientContext.Provider value={istemci}>{children}</QueryClientContext.Provider>;
 }
 function Sorgu({ uc, getir, enabled, sureli }: { uc: string; getir: () => Promise<unknown>; enabled?: boolean; sureli?: boolean }) {
   const s = useQuery({ queryKey: [uc], queryFn: getir, enabled, refetchInterval: 1_000, ...(sureli === false ? { staleTime: Infinity } : {}) });
   return <p>{uc}: {String(s.data ?? '-')}</p>;
 }
-const kur = (icerik: ReactNode) => {
+const kur = (icerik: ReactNode, masaustu: Window | null = null, terkEdildi?: () => void) => {
   const r = render(<QueryClientProvider client={ana}>{icerik}</QueryClientProvider>);
-  birak = new WidgetYenileyici(ana, { oturumuYenile: oturum }).basla();
+  birak = new WidgetYenileyici(ana, { oturumuYenile: oturum, masaustu, terkEdildi }).basla();
   return r;
 };
 
@@ -128,5 +128,30 @@ describe('widget yenilemesi', () => {
     await act(async () => { await ana.invalidateQueries({ queryKey: ['x'] }); });
     await dakika(NABIZ_MS);
     expect(getir).toHaveBeenCalledTimes(2);
+  });
+
+  it('masaüstü penceresi açıkken sekme gizlenirse yalnız oradaki widget yenilenir', async () => {
+    const pencere = document.body.appendChild(document.createElement('iframe')).contentWindow!;
+    vi.spyOn(pencere, 'setInterval').mockImplementation(((is: () => void, ms: number) => window.setInterval(is, ms)) as typeof pencere.setInterval);
+    const masa = vi.fn(() => Promise.resolve(1));
+    const sayfa = vi.fn(() => Promise.resolve(1));
+    const terk = vi.fn();
+    kur(<><Widget ad="m" masaustu><Sorgu uc="m" getir={masa} /></Widget><Widget ad="s"><Sorgu uc="s" getir={sayfa} /></Widget></>, pencere, terk);
+    await dakika(0);
+    gizli = true;
+    await dakika(3 * ARALIK_MS);
+    expect(masa.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(sayfa).toHaveBeenCalledTimes(1);
+    // Bir saat dokunulmayan pencere durur; penceredeki basış da ekranın başında birinin olduğunu gösterir.
+    await dakika(HAREKETSIZ_MS);
+    const n = masa.mock.calls.length;
+    await dakika(5 * ARALIK_MS);
+    expect(masa).toHaveBeenCalledTimes(n);
+    pencere.dispatchEvent(new Event('pointerdown'));
+    await dakika(NABIZ_MS);
+    expect(masa).toHaveBeenCalledTimes(n + 1);
+    expect(terk).not.toHaveBeenCalled();
+    await dakika(TERK_MS);
+    expect(terk).toHaveBeenCalled();
   });
 });

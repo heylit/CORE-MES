@@ -91,10 +91,10 @@ function KararOlcusu() {
 
 // İşlemler eski kartlarınki: karar listeleri karar ucunun yetkisiyle (325 a), uygunsuzluk uyarısı kaydı yazanla, özet okuyanla.
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'kalite-merkezi-ilk-parca-is', tur: 'is', baslik: 'İlk parça', simge: 'check', sira: 320, islem: 'kalite-merkezi.onayla', yolunda: 'İlk parça kararı bekleyen emir yok', kaynak: IlkParca },
-  { anahtar: 'kalite-merkezi-hatali-is', tur: 'is', baslik: 'Hatalı parça', simge: 'alert', sira: 325, islem: 'kalite-merkezi.onayla', yolunda: 'Hatalı parça kararı bekleyen yok', kaynak: Hatali },
-  { anahtar: 'kalite-merkezi-giris-is', tur: 'is', baslik: 'Giriş kontrolü', simge: 'box', sira: 330, islem: 'kalite-merkezi.onayla', yolunda: 'Giriş kontrolü bekleyen yok', kaynak: Giris },
-  { anahtar: 'kalite-merkezi-uygunsuzluk-is', tur: 'is', baslik: 'Uygunsuzluk', simge: 'alert', sira: 340, islem: 'kalite-merkezi.yaz', gerek: ['kalite-merkezi.oku'], yolunda: 'Açık uygunsuzluk yok', kaynak: Uygunsuzluk },
-  { anahtar: 'kalite-merkezi-karar-olcu', tur: 'gidisat', baslik: 'Karar', simge: 'check', sira: 300, islem: 'kalite-merkezi.onayla', widget: { ad: 'Karar bekleyen', yol: '/kalite-merkezi' }, kaynak: KararOlcusu },
-  { anahtar: 'kalite-merkezi-uygunsuzluk-olcu', tur: 'gidisat', baslik: 'Uygunsuzluk', simge: 'alert', sira: 310, islem: 'kalite-merkezi.oku', widget: { ad: 'Açık uygunsuzluk', yol: '/kalite-merkezi' }, kaynak: UygunsuzlukOlcusu },
+  { anahtar: 'kalite-merkezi-ilk-parca-is', tur: 'is', baslik: 'İlk parça', simge: 'check', sira: 320, islem: 'kalite-merkezi.onayla', yolunda: 'İlk parça kararı bekleyen emir yok', masaustu: 'evet', kaynak: IlkParca },
+  { anahtar: 'kalite-merkezi-hatali-is', tur: 'is', baslik: 'Hatalı parça', simge: 'alert', sira: 325, islem: 'kalite-merkezi.onayla', yolunda: 'Hatalı parça kararı bekleyen yok', masaustu: 'evet', kaynak: Hatali },
+  { anahtar: 'kalite-merkezi-giris-is', tur: 'is', baslik: 'Giriş kontrolü', simge: 'box', sira: 330, islem: 'kalite-merkezi.onayla', yolunda: 'Giriş kontrolü bekleyen yok', masaustu: 'evet', kaynak: Giris },
+  { anahtar: 'kalite-merkezi-uygunsuzluk-is', tur: 'is', baslik: 'Uygunsuzluk', simge: 'alert', sira: 340, islem: 'kalite-merkezi.yaz', gerek: ['kalite-merkezi.oku'], yolunda: 'Açık uygunsuzluk yok', masaustu: 'evet', kaynak: Uygunsuzluk },
+  { anahtar: 'kalite-merkezi-karar-olcu', tur: 'gidisat', baslik: 'Karar', simge: 'check', sira: 300, islem: 'kalite-merkezi.onayla', widget: { ad: 'Karar bekleyen', yol: '/kalite-merkezi' }, masaustu: 'evet', kaynak: KararOlcusu },
+  { anahtar: 'kalite-merkezi-uygunsuzluk-olcu', tur: 'gidisat', baslik: 'Uygunsuzluk', simge: 'alert', sira: 310, islem: 'kalite-merkezi.oku', widget: { ad: 'Açık uygunsuzluk', yol: '/kalite-merkezi' }, masaustu: 'evet', kaynak: UygunsuzlukOlcusu },
 ];

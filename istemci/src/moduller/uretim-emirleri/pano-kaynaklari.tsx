@@ -136,11 +136,11 @@ function Durus() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'uretim-emirleri-planlanacak-is', tur: 'is', baslik: 'Plan', simge: 'flag', sira: 200, islem: 'uretim-emirleri.plana-al', yolunda: 'Plana alınacak emir yok', kaynak: Planlanacak },
-  { anahtar: 'uretim-emirleri-kuyrugum-is', tur: 'is', baslik: 'Kuyruğum', simge: 'play', sira: 100, islem: 'terminal.uret', kaynak: Kuyrugum },
-  { anahtar: 'uretim-emirleri-uretim-olcu', tur: 'gidisat', baslik: 'Üretim', simge: 'gauge', sira: 200, islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, seyrek: true, widget: { ad: 'Bugün sağlam', yol: '/uretim-emirleri' }, kaynak: Uretim },
+  { anahtar: 'uretim-emirleri-planlanacak-is', tur: 'is', baslik: 'Plan', simge: 'flag', sira: 200, islem: 'uretim-emirleri.plana-al', yolunda: 'Plana alınacak emir yok', masaustu: 'evet', kaynak: Planlanacak },
+  { anahtar: 'uretim-emirleri-kuyrugum-is', tur: 'is', baslik: 'Kuyruğum', simge: 'play', sira: 100, islem: 'terminal.uret', masaustu: 'evet', kaynak: Kuyrugum },
+  { anahtar: 'uretim-emirleri-uretim-olcu', tur: 'gidisat', baslik: 'Üretim', simge: 'gauge', sira: 200, islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, seyrek: true, widget: { ad: 'Bugün sağlam', yol: '/uretim-emirleri' }, masaustu: 'evet', kaynak: Uretim },
   { anahtar: 'uretim-emirleri-uretim-grafik', tur: 'grafik', baslik: 'Üretim', simge: 'chart', sira: 100, bolum: 'uretim', anaSayfada: true, islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, kaynak: UretimGrafigi },
   { anahtar: 'uretim-emirleri-durus-grafik', tur: 'grafik', baslik: 'Duruş nedenleri', simge: 'clock', sira: 300, bolum: 'uretim', anaSayfada: true, islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, kaynak: DurusGrafigi },
-  { anahtar: 'uretim-emirleri-hurda-grafik', tur: 'grafik', baslik: 'Hurda oranı', simge: 'target', sira: 100, bolum: 'kalite', islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, seyrek: true, widget: { yol: '/uretim-emirleri', genis: true }, kaynak: HurdaOraniGrafigi },
-  { anahtar: 'uretim-emirleri-durus-olcu', tur: 'gidisat', baslik: 'Duruş', simge: 'clock', sira: 210, islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, seyrek: true, widget: { ad: 'Duruş nedenleri', yol: '/uretim-emirleri', genis: true }, kaynak: Durus },
+  { anahtar: 'uretim-emirleri-hurda-grafik', tur: 'grafik', baslik: 'Hurda oranı', simge: 'target', sira: 100, bolum: 'kalite', islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, seyrek: true, widget: { yol: '/uretim-emirleri', genis: true }, masaustu: 'evet', kaynak: HurdaOraniGrafigi },
+  { anahtar: 'uretim-emirleri-durus-olcu', tur: 'gidisat', baslik: 'Duruş', simge: 'clock', sira: 210, islem: ADIMLI_OKUMA_ISLEMLERI[0], veya: ADIMLI_OKUMA_ISLEMLERI, seyrek: true, widget: { ad: 'Duruş nedenleri', yol: '/uretim-emirleri', genis: true }, masaustu: 'evet', kaynak: Durus },
 ];

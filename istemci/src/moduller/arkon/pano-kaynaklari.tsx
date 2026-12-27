@@ -61,8 +61,8 @@ function OperatorGunu() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'arkon-hazirlik-is', tur: 'is', baslik: 'Hazırlık', simge: 'layers', sira: 310, islem: 'arkon.hazirlik', gerek: ['sayfa.arkon'], yolunda: 'Hazırlık bekleyen iş yok', kaynak: Hazirlik },
-  { anahtar: 'arkon-kalite-is', tur: 'is', baslik: 'Kalite', simge: 'target', sira: 300, islem: 'arkon.kalite', gerek: ['sayfa.arkon'], yolunda: 'Ölçüm bekleyen numune yok', kaynak: Kalite },
-  { anahtar: 'arkon-bakim-is', tur: 'is', baslik: 'Arıza', simge: 'wrench', sira: 300, islem: 'arkon.bakim', gerek: ['sayfa.arkon'], yolunda: 'Açık arıza yok', kaynak: Bakim },
+  { anahtar: 'arkon-hazirlik-is', tur: 'is', baslik: 'Hazırlık', simge: 'layers', sira: 310, islem: 'arkon.hazirlik', gerek: ['sayfa.arkon'], yolunda: 'Hazırlık bekleyen iş yok', masaustu: 'evet', kaynak: Hazirlik },
+  { anahtar: 'arkon-kalite-is', tur: 'is', baslik: 'Kalite', simge: 'target', sira: 300, islem: 'arkon.kalite', gerek: ['sayfa.arkon'], yolunda: 'Ölçüm bekleyen numune yok', masaustu: 'evet', kaynak: Kalite },
+  { anahtar: 'arkon-bakim-is', tur: 'is', baslik: 'Arıza', simge: 'wrench', sira: 300, islem: 'arkon.bakim', gerek: ['sayfa.arkon'], yolunda: 'Açık arıza yok', masaustu: 'evet', kaynak: Bakim },
   { anahtar: 'arkon-gunum-olcu', tur: 'gidisat', baslik: 'Günüm', simge: 'gauge', sira: 100, islem: 'sayfa.uretim-terminali', kisisel: true, kaynak: OperatorGunu },
 ];

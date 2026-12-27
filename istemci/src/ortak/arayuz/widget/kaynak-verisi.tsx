@@ -1,13 +1,15 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { QueryClientContext, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { AnaSayfaKaynagi } from '../../rota/ana-sayfa.ts';
-import { GrafikKipiBaglami, type GrafikKipi } from '../grafik/kucuk.tsx';
+import { GrafikKipiBaglami, MasaustuBaglami, type GrafikKipi } from '../grafik/kucuk.tsx';
 import { PanoKaynakBaglami, type KaynakVerisi } from '../pano-baglami.ts';
 import type { WidgetTanimi } from './dizilim.ts';
 import { ARALIK_MS, SEYREK_ARALIK_MS, WidgetIstemcisi, widgetSorgulari } from './yenileme.ts';
 
-const useWidgetIstemcisi = (ana: QueryClient, anahtar: string, seyrek: boolean) =>
-  useMemo(() => new WidgetIstemcisi(ana, anahtar, seyrek ? SEYREK_ARALIK_MS : ARALIK_MS), [ana, anahtar, seyrek]);
+function useWidgetIstemcisi(ana: QueryClient, anahtar: string, seyrek: boolean): WidgetIstemcisi {
+  const masaustu = useContext(MasaustuBaglami);
+  return useMemo(() => new WidgetIstemcisi(ana, anahtar, seyrek ? SEYREK_ARALIK_MS : ARALIK_MS, masaustu), [ana, anahtar, seyrek, masaustu]);
+}
 
 type Bildir = (anahtar: string, veri: KaynakVerisi) => void;
 
@@ -68,4 +70,17 @@ export function useKaynakDurumlari(): ReadonlyMap<string, KaynakDurumu> {
   }, [ana]);
   const abone = useCallback((d: () => void) => ana.getQueryCache().subscribe(d), [ana]);
   return useSyncExternalStore(abone, oku);
+}
+
+export const enYeni = (durumlar: ReadonlyMap<string, KaynakDurumu>): number => Math.max(0, ...[...durumlar.values()].map((d) => d.saat));
+export function widgetDurumu(tanim: WidgetTanimi, durumlar: ReadonlyMap<string, KaynakDurumu>): KaynakDurumu | undefined {
+  const l = (tanim.mini === undefined ? tanim.kaynaklar.map((k) => k.anahtar) : [tanim.anahtar]).flatMap((a) => durumlar.get(a) ?? []);
+  const hatali = l.filter((d) => d.hata);
+  return hatali.length === 0 ? undefined : { hata: true, saat: Math.min(...hatali.map((d) => d.saat)) };
+}
+
+// İş ve ölçü kaynaklarının görünmez çizimi; aynı kaynağı iki widget okursa bir kez.
+export function GizliKaynaklar({ widgetlar, bildir }: { widgetlar: readonly WidgetTanimi[]; bildir: Bildir }) {
+  const kaynaklar = [...new Map(widgetlar.flatMap((w) => w.kaynaklar).filter((k) => k.tur !== 'grafik').map((k) => [k.anahtar, k])).values()];
+  return <div hidden>{kaynaklar.map((k) => <KaynakYeri key={k.anahtar} kaynak={k} kip="widget" bildir={bildir} />)}</div>;
 }

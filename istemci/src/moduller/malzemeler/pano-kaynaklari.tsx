@@ -21,5 +21,5 @@ function Onay() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'malzemeler-onay-is', tur: 'is', baslik: 'Malzeme onayı', simge: 'check', sira: 300, islem: 'malzemeler.onayla', yolunda: 'Onay bekleyen malzeme yok', kaynak: Onay },
+  { anahtar: 'malzemeler-onay-is', tur: 'is', baslik: 'Malzeme onayı', simge: 'check', sira: 300, islem: 'malzemeler.onayla', yolunda: 'Onay bekleyen malzeme yok', masaustu: 'evet', kaynak: Onay },
 ];

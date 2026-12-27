@@ -181,6 +181,10 @@ test.describe('saydamlık', () => {
         }
         await bilgi.attach('karsitlik', { body: JSON.stringify(olculer, null, 1), contentType: 'application/json' });
         expect(Object.entries(olculer).filter(([, o]) => o.oran < 4.5)).toEqual([]);
+        // Yüzey dolu kaldığında kaydırıcı bozuk sanılmasın.
+        await page.locator('#deneme-arka').evaluate((e) => { e.remove(); });
+        await panel(page).getByRole('button', { name: 'Düzenle', exact: true }).click();
+        await expect(panel(page).getByText(/yüzey dolu kalır/)).toBeVisible({ visible: performans === 'acik' });
       });
     }
   }

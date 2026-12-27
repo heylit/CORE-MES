@@ -29,7 +29,6 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/satin-alma-menu-sayaclari': { 'dis-operasyonlar': null, talepler: null, onaylar: null, malzemeler: null, tedarikciler: null, raporlar: null, ayarlar: null },
   // Logo kapalı: aramada yalnız CORE'daki kartlar görünür.
   '/malzeme-secici-logo': { durum: 'kapali', ileti: null, kartlar: [] } satisfies LogoSeciciAramaCevabi,
-  '/profil/mini-pano': { kapali: [], acilistaOner: false, surum: 0 },
   '/bildirimler/ortada': { satirlar: [] },
 };
 

@@ -1,6 +1,6 @@
 import { QueryClient, type DefaultError, type DefaultedQueryObserverOptions, type Query, type QueryKey, type QueryObserverOptions } from '@tanstack/react-query';
 import { ApiHatasi, OTURUM_BITTI } from '../../veri/api.ts';
-import { ETKINLIK_OLAYLARI } from '../../veri/bosta-cikis.ts';
+import { ETKINLIK_OLAYLARI, ISTASYON_BOSTA_MS } from '../../veri/bosta-cikis.ts';
 
 // Widget'lar her sayfada açık durur; her kaynağın kendi zamanlayıcısı olursa bütün kullanıcılar sunucuya aynı anda çok istek atar.
 // Bu yüzden widget içindeki sorgu kendi başına hiç çekmez (WidgetIstemcisi), tek zamanlayıcı sırası geleni birer birer getirir.
@@ -8,9 +8,11 @@ export const ARALIK_MS = 60_000;
 export const SEYREK_ARALIK_MS = 300_000;
 // Ekranın başında kimse yoksa istek de yoktur; dokununca kaldığı yerden sürer.
 export const HAREKETSIZ_MS = 60 * 60_000;
+// Başında bu kadar süre kimsenin olmadığı masaüstü penceresi kapanır: eski sayılar ortada kalmasın.
+export const TERK_MS = ISTASYON_BOSTA_MS;
 export const NABIZ_MS = 5_000;
 
-interface WidgetMeta extends Record<string, unknown> { widget: string; aralik: number; istenir: boolean }
+interface WidgetMeta extends Record<string, unknown> { widget: string; aralik: number; istenir: boolean; masaustu: boolean }
 const metaOf = (o: { meta?: Record<string, unknown> }): WidgetMeta | null => (typeof o.meta?.['widget'] === 'string' ? o.meta as WidgetMeta : null);
 
 // Ana istemcinin önbelleğini paylaşır: sayfada zaten okunan veri widget'ta istek açmadan görünür. Sorgu kapalı bildirilir; getirme
@@ -18,10 +20,12 @@ const metaOf = (o: { meta?: Record<string, unknown> }): WidgetMeta | null => (ty
 export class WidgetIstemcisi extends QueryClient {
   readonly #kaynak: string;
   readonly #aralik: number;
-  constructor(ana: QueryClient, kaynak: string, aralik: number) {
+  readonly #masaustu: boolean;
+  constructor(ana: QueryClient, kaynak: string, aralik: number, masaustu = false) {
     super({ queryCache: ana.getQueryCache(), mutationCache: ana.getMutationCache(), defaultOptions: ana.getDefaultOptions() });
     this.#kaynak = kaynak;
     this.#aralik = aralik;
+    this.#masaustu = masaustu;
   }
 
   override defaultQueryOptions<
@@ -33,7 +37,7 @@ export class WidgetIstemcisi extends QueryClient {
     const o = super.defaultQueryOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey, TPageParam>(secenek);
     // Gözlemci aynı seçenekleri ikinci kez geçirir; o zaman "istenir" kapalı okunurdu.
     if (metaOf(o) !== null) return o;
-    const meta: WidgetMeta = { ...o.meta, widget: this.#kaynak, aralik: this.#aralik, istenir: o.enabled !== false && o.staleTime !== Infinity };
+    const meta: WidgetMeta = { ...o.meta, widget: this.#kaynak, aralik: this.#aralik, masaustu: this.#masaustu, istenir: o.enabled !== false && o.staleTime !== Infinity };
     return { ...o, enabled: false, refetchInterval: false, meta };
   }
 }
@@ -49,6 +53,10 @@ export function widgetSorgulari(ana: QueryClient): { sorgu: Query; metalar: Widg
 interface Secenekler {
   // Yetkisi az önce alınmış olabilir: oturum yeniden okunur, işlem listesi değişirse panel yeni listeyle kurulur.
   oturumuYenile: () => Promise<unknown>;
+  // Açık masaüstü penceresi. Sekme gizliyken yalnız ondaki widget'lar yenilenir; tarayıcı gizli sekmenin zamanlayıcısını yavaşlattığından
+  // nabız görünür kalan pencereden alınır.
+  masaustu?: Window | null;
+  terkEdildi?: () => void;
 }
 
 interface Aday { sorgu: Query; kaynaklar: readonly string[]; gecikme: number }
@@ -56,15 +64,19 @@ interface Aday { sorgu: Query; kaynaklar: readonly string[]; gecikme: number }
 export class WidgetYenileyici {
   readonly #ana: QueryClient;
   readonly #oturumuYenile: () => Promise<unknown>;
+  readonly #masaustu: Window | null;
+  readonly #terkEdildi: (() => void) | undefined;
   readonly #reddedilen = new Set<string>();
   #calisiyor = false;
   #bitti = false;
   #sonHareket = Date.now();
   #bekle = 0;
 
-  constructor(ana: QueryClient, { oturumuYenile }: Secenekler) {
+  constructor(ana: QueryClient, { oturumuYenile, masaustu = null, terkEdildi }: Secenekler) {
     this.#ana = ana;
     this.#oturumuYenile = oturumuYenile;
+    this.#masaustu = masaustu;
+    this.#terkEdildi = terkEdildi;
   }
 
   basla(): () => void {
@@ -72,8 +84,11 @@ export class WidgetYenileyici {
     const hareket = () => { this.#sonHareket = Date.now(); };
     const gorunurluk = () => { if (!document.hidden) { hareket(); tur(); } };
     const oturumBitti = () => { this.#bekle = Date.now() + ARALIK_MS; };
-    const zaman = window.setInterval(tur, NABIZ_MS);
-    for (const olay of ETKINLIK_OLAYLARI) window.addEventListener(olay, hareket, { capture: true, passive: true });
+    const nabiz = () => { if (Date.now() - this.#sonHareket >= TERK_MS) this.#terkEdildi?.(); else tur(); };
+    const saat = this.#masaustu ?? window;
+    const pencereler = this.#masaustu === null ? [window] : [window, this.#masaustu];
+    const zaman = saat.setInterval(nabiz, NABIZ_MS);
+    for (const p of pencereler) for (const olay of ETKINLIK_OLAYLARI) p.addEventListener(olay, hareket, { capture: true, passive: true });
     document.addEventListener('visibilitychange', gorunurluk);
     window.addEventListener(OTURUM_BITTI, oturumBitti);
     // Yeni eklenen widget bir sonraki nabzı beklemez.
@@ -81,8 +96,8 @@ export class WidgetYenileyici {
     tur();
     return () => {
       this.#bitti = true;
-      window.clearInterval(zaman);
-      for (const olay of ETKINLIK_OLAYLARI) window.removeEventListener(olay, hareket, { capture: true });
+      saat.clearInterval(zaman);
+      for (const p of pencereler) for (const olay of ETKINLIK_OLAYLARI) p.removeEventListener(olay, hareket, { capture: true });
       document.removeEventListener('visibilitychange', gorunurluk);
       window.removeEventListener(OTURUM_BITTI, oturumBitti);
       aboneligiBirak();
@@ -91,7 +106,7 @@ export class WidgetYenileyici {
 
   #duruyor(): boolean {
     const simdi = Date.now();
-    return this.#bitti || document.hidden || simdi - this.#sonHareket >= HAREKETSIZ_MS || simdi < this.#bekle;
+    return this.#bitti || (document.hidden && this.#masaustu === null) || simdi - this.#sonHareket >= HAREKETSIZ_MS || simdi < this.#bekle;
   }
 
   // En çok geciken önce: yavaş bir uç ötekileri sürekli geride bırakmasın.
@@ -99,7 +114,7 @@ export class WidgetYenileyici {
     const simdi = Date.now();
     let secilen: Aday | null = null;
     for (const { sorgu, metalar: hepsi } of widgetSorgulari(this.#ana)) {
-      const metalar = hepsi.filter((m) => !this.#reddedilen.has(m.widget));
+      const metalar = hepsi.filter((m) => !this.#reddedilen.has(m.widget) && (m.masaustu || !document.hidden));
       if (sorgu.state.fetchStatus !== 'idle' || metalar.length === 0) continue;
       const { dataUpdatedAt, errorUpdatedAt, isInvalidated, status } = sorgu.state;
       const aralik = Math.min(...metalar.map((m) => m.aralik));

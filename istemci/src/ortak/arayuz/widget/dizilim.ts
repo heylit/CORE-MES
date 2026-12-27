@@ -1,7 +1,7 @@
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { RolGorunumu } from '#paylasilan/rol-gorunumleri.ts';
 import type { IsKalemi } from '#paylasilan/sozlesme/pano.ts';
-import { gorunenKaynaklar, type AnaSayfaKaynagi } from '../../rota/ana-sayfa.ts';
+import { gorunenKaynaklar, type AnaSayfaKaynagi, type Masaustu } from '../../rota/ana-sayfa.ts';
 import type { Komut } from '../../rota/komutlar.ts';
 import { gorunenMiniPanolar, type MiniPano } from '../../rota/mini-pano.ts';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
@@ -97,6 +97,38 @@ export function kaydedilecek(eski: readonly string[] | null, gorunen: readonly s
   return [...yeni, ...gizli].slice(0, sinir);
 }
 
+// Kişinin ekranı: seçimi, seçmediyse rollerinin hazır dizilimi. Panel ve masaüstü penceresi aynı dizilimi çizer.
+export interface WidgetSecimi { secim: readonly string[] | null; tuslar: readonly string[] | null; genis: readonly string[] }
+export interface Dizilim { cizilen: WidgetTanimi[]; genisler: ReadonlySet<string>; tuslar: Komut[]; tusSecenekleri: Komut[] }
+export function dizilimKur({ roller, widgetlar, komutlar, secim }: {
+  roller: readonly RolGorunumu[]; widgetlar: readonly WidgetTanimi[]; komutlar: readonly Komut[]; secim: WidgetSecimi;
+}): Dizilim {
+  const secenekler = tusSecenekleri(roller, komutlar);
+  return {
+    cizilen: cizilecekler(secim.secim, hazirWidgetlar(roller, widgetlar), widgetlar),
+    // null: kişi hiç seçmedi; o durumda genis okunmaz, genişliği kaynağın bildirimi verir.
+    genisler: new Set(secim.secim === null ? widgetlar.filter((w) => w.genis).map((w) => w.anahtar) : secim.genis),
+    tuslar: cizilecekler(secim.tuslar, secenekler.slice(0, EN_COK_TUS).map((k) => k.anahtar), komutlar.filter((k) => k.kisa !== undefined)).slice(0, TUS_SINIRI),
+    tusSecenekleri: secenekler,
+  };
+}
+
+// Şeritte ve alçaltılmış masaüstü penceresinde duran sayılar. Mini panonun tek sayısı yoktur, oraya çıkmaz.
+const SERIT_SAYISI = 3;
+export const seritWidgetlari = (cizilen: readonly WidgetTanimi[]): WidgetTanimi[] => cizilen.filter((w) => w.mini === undefined).slice(0, SERIT_SAYISI);
+
+// Masaüstü penceresi herkesin göreceği yerdedir: yalnız kaynağı izin veren widget çıkar, dikkat listesi kaynak kaynak süzülür.
+const masaustuneCikar = (k: { masaustu?: Masaustu }): boolean => k.masaustu === 'evet' || k.masaustu === 'sade';
+export const masaustuWidgetlari = (cizilen: readonly WidgetTanimi[]): WidgetTanimi[] => cizilen.flatMap((w) => {
+  if (w.mini !== undefined) return masaustuneCikar(w.mini) ? [w] : [];
+  const kaynaklar = w.kaynaklar.filter(masaustuneCikar);
+  return kaynaklar.length === 0 ? [] : [{ ...w, kaynaklar }];
+});
+// "sade" kaynağın kalemi yalnız adsız başlığıyla çıkar; adsız hâli bildirilmemişse hiç çıkmaz.
+export const masaustuKalemleri = (kaynak: Pick<AnaSayfaKaynagi, 'masaustu'>, kalemler: readonly IsKalemi[]): readonly IsKalemi[] =>
+  (kaynak.masaustu === 'evet' ? kalemler
+    : kaynak.masaustu === 'sade' ? kalemler.flatMap((k) => (k.sade === undefined ? [] : [{ ...k, baslik: k.sade, ayrinti: null, neden: null }])) : []);
+
 export function kaydir(liste: readonly string[], anahtar: string, yon: -1 | 1): string[] {
   const i = liste.indexOf(anahtar);
   const j = i + yon;
@@ -124,7 +156,7 @@ export function tusSayisi(sayac: Komut['sayac'], veriler: ReadonlyMap<string, Ka
   return toplam > 0 ? toplam : null;
 }
 
-// Panelin hiç çizilmediği sayfalar: aynı bilgi ekrandadır (Ana sayfa) ya da ekran tek işe ayrılmıştır (terminal, eski mini pano).
+// Panelin hiç çizilmediği sayfalar: aynı bilgi ekrandadır (Ana sayfa) ya da ekran tek işe ayrılmıştır (terminal, eski ara pencere).
 // Okut kendi penceresidir, panelin üstünde açılır.
 const PANELSIZ = ['/uretim-terminali', '/profil/mini-pano'];
 // Kokpit ve Motor tahtası bütün alanı kullanır: şerit çizilmez, panel menüden ve kısayolla açılır.
@@ -135,3 +167,5 @@ export function panelYeri(yol: string): PanelYeri {
   if (yol === '/' || PANELSIZ.some((k) => altinda(yol, k))) return 'yok';
   return SERITSIZ.includes(yol) ? 'seritsiz' : 'tam';
 }
+// Tek işe ayrılmış ekranda masaüstü penceresi kendiliğinden geri açılmaz.
+export const tekIsEkraniMi = (yol: string): boolean => PANELSIZ.some((k) => altinda(yol, k));
