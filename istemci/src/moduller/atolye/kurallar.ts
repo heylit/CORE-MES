@@ -3,6 +3,7 @@ import type { AmbalajTuru, GozOzetleriCevabi } from '#paylasilan/sozlesme/stok.t
 import type { AlanTuru, GozKalemi, IstasyonModeli, IstasyonYeri, KalemAmbalaji, MerkezModeli, YerlesimCevabi, KalemGorunumu, KalemMalzemesi, Raf, RafTuru } from '#paylasilan/sozlesme/atolye.ts';
 import type { GozYuku, YukBicimi } from './sahne/nesneler.ts';
 import type { IstasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { kararOlayiMi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { Emir, SonOlayTuru, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SonOlaylarCevabi as ArkonSonOlaylarCevabi } from '#paylasilan/sozlesme/arkon.ts';
 
@@ -631,6 +632,7 @@ export const OLAY_GORUNUMU: Record<SonOlayTuru, { metin: string; durum: MakineDu
   duzeltme: { metin: 'Düzeltme', durum: 'sirada' },
   kalite_onay: { metin: 'Kalite kararı (onay)', durum: 'sirada' },
   kalite_red: { metin: 'Kalite kararı (red)', durum: 'sirada' },
+  kalite_ayirma: { metin: 'Kaliteye ayrıldı', durum: 'durakli' },
 };
 
 // Son hareketler listesinin satırı: üretim emirleri ve Arkon olayları tek zaman çizgisinde.
@@ -662,12 +664,12 @@ export function sonHareketler(
   const satirlar: HareketSatiri[] = emirOlaylari.map((o) => {
     const g = OLAY_GORUNUMU[o.olay];
     // Kalite kararında kişi kararı verendir; kararı veren tutulmadan önceki satırda bilinmez.
-    const kisi = o.olay === 'kalite_onay' || o.olay === 'kalite_red' ? (o.kararVeren?.ad ?? '—') : o.kisi.ad;
+    const kisi = kararOlayiMi(o.olay) ? (o.kararVeren?.ad ?? '—') : o.kisi.ad;
     return {
       anahtar: `emir:${o.id}`,
       zaman: o.zaman,
       baslik: `${o.emir.emirNo} · ${o.emir.parcaNo}`,
-      adet: o.adet === null ? (o.isEmri ? `Op ${o.isEmri.opNo} · ${o.isEmri.ad}` : o.emir.parcaNo) : `${o.adet > 0 ? '+' : ''}${sayiMetni(o.adet)} adet`,
+      adet: o.adet === null ? (o.isEmri ? `Op ${o.isEmri.opNo} · ${o.isEmri.ad}` : o.emir.parcaNo) : `${o.adet > 0 && o.olay !== 'kalite_ayirma' ? '+' : ''}${sayiMetni(o.adet)} adet`,
       ayrinti: [o.makine ? o.makine.ad : o.istasyon.ad, kisi, o.durusNedeni?.ad].filter((m): m is string => Boolean(m)),
       durum: g.durum,
       metin: g.metin,

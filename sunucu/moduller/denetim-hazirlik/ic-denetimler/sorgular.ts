@@ -66,12 +66,12 @@ export const denetimSorulari = (db: Db, soruSurumuId: number): Promise<(Soru & {
   db.sorgu<Soru & { id: number }>('SELECT id, metin, maddeler FROM denetim_hazirlik_soru WHERE surum_id = $1 ORDER BY sira', [soruSurumuId]);
 export interface CevapSatiri {
   id: number; soruId: number; sonuc: CevapSonucu; gorulen: string | null; bakilmamaNedeni: string | null; sorumluId: number | null; takipTarihi: string | null;
-  seviye: BulguSeviyesi | null; cevaplayanId: number; zaman: string; surum: number; fotograflar: { ozet: string; ad: string }[];
+  seviye: BulguSeviyesi | null; dofKimlik: string | null; cevaplayanId: number; zaman: string; surum: number; fotograflar: { ozet: string; ad: string }[];
 }
 export const cevaplar = (db: Db, denetimId: number): Promise<CevapSatiri[]> =>
   db.sorgu<CevapSatiri>(
     `SELECT c.id, c.soru_id AS "soruId", c.sonuc, c.gorulen, c.bakilmama_nedeni AS "bakilmamaNedeni", c.sorumlu_id AS "sorumluId",
-            c.takip_tarihi::text AS "takipTarihi", c.seviye, c.cevaplayan_id AS "cevaplayanId", ${zamanMetni('c.zaman')} AS zaman, c.surum,
+            c.takip_tarihi::text AS "takipTarihi", c.seviye, c.dof_kimlik AS "dofKimlik", c.cevaplayan_id AS "cevaplayanId", ${zamanMetni('c.zaman')} AS zaman, c.surum,
             coalesce((SELECT jsonb_agg(jsonb_build_object('ozet', f.ozet, 'ad', f.ad) ORDER BY f.zaman, f.ozet)
                         FROM denetim_hazirlik_cevap_fotografi f WHERE f.cevap_id = c.id), '[]') AS fotograflar
        FROM denetim_hazirlik_cevap c WHERE c.denetim_id = $1`,
@@ -92,6 +92,11 @@ export async function cevapYaz(db: Db, denetimId: number, kisiId: number, g: Cev
             cevaplayan_id = $9, zaman = now(), surum = surum + 1
       WHERE denetim_id = $1 AND soru_id = $2 AND surum = $10 RETURNING id`, [...p, g.surum],
   );
+}
+
+// Denetim bitmeden hemen önce yazılır; biten denetimin cevabı değişmez.
+export async function cevabaDofYaz(db: Db, cevapId: number, kimlik: string): Promise<void> {
+  await db.sorgu('UPDATE denetim_hazirlik_cevap SET dof_kimlik = $2 WHERE id = $1', [cevapId, kimlik]);
 }
 
 // Aynı cevaba aynı anda gelen fotoğraflar sınırı birlikte aşmasın diye cevap satırı kilitlenir.

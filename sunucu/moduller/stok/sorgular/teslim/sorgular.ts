@@ -403,3 +403,16 @@ export const etiketTeslimleri = (db: Db, baslangic: string): Promise<EtiketTesli
       WHERE t.durum = 'yolda' AND h.tur IN ('istasyon', 'raf_gozu', 'kabul', 'depo_zemini') AND t.gonderim >= $1::timestamptz AND NOT ${KARTLA_GIDER}
         AND t.miktar > COALESCE((SELECT sum(b.miktar) FROM stok_uretim_etiketi_teslim b WHERE b.teslim_id = t.id), 0)
       ORDER BY t.gonderim, t.id`, [baslangic]);
+// Kalite kararını yolda bekleyen teslimler, kararla kapanış çakışmasın diye kilitli. Sahibi: teslimin işi; yazılmamışsa lotu üreten iş.
+export const kararBekleyenTeslimler = (
+  db: Db, malzemeId: number, statuId: number | null,
+): Promise<{ id: number; konumId: number; partiId: number | null; miktar: string; sahibi: number | null }[]> =>
+  db.sorgu(
+    `SELECT t.id, t.kaynak_konum_id AS "konumId", t.parti_id AS "partiId", t.miktar::text AS miktar,
+            COALESCE(t.uretim_emri_id, (SELECT p.uretim_emri_id FROM stok_parti p WHERE p.id = t.parti_id)) AS sahibi
+       FROM stok_teslim t
+      WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2 AND t.kalite_durumu = 'karar_bekliyor'
+      ORDER BY t.id FOR UPDATE`, [malzemeId, statuId]);
+// Sürüm artar: teslimi eski kalitesiyle gören alıcı yenilemeden kapatamaz.
+export const teslimKalitesiYaz = (db: Db, id: number, kalite: KaliteDurumu): Promise<unknown> =>
+  db.sorgu("UPDATE stok_teslim SET kalite_durumu = $2, surum = surum + 1 WHERE id = $1 AND durum = 'yolda'", [id, kalite]);

@@ -481,7 +481,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/okutarak-al', yetki: 'stok.istek', sorgu: okutarakAlSorgusu, cevap: okutarakAlCevabi, isle: ({ db, sorgu }) => s.okutarakAlOnizle(db, sorgu.kod, sorgu.yerKodu) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslim-kutusu/okutarak-al', yetki: 'stok.istek', govde: okutarakAlGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, govde }) => s.okutarakAl(db, kullanici, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/itiraz', yetki: 'stok.istek', parametre: kimlikParametresi, govde: itirazGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimItiraz(db, kullanici, parametre.id, govde) }),
-  uc({ yontem: 'POST', yol: '/stok/teslimler/:id/iptal-et', yetki: 'stok.istek', parametre: kimlikParametresi, govde: surumGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimIptal(db, kullanici, parametre.id, govde) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/iptal-et', yetki: 'stok.istek', parametre: kimlikParametresi, govde: surumGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimIptal(db, kullanici, parametre.id, govde) }),
 
   // Depo yerleşimi: düzenleyici tek komutla kaydeder (raf tanımı işlemi). Kare adı dama tahtası içindir.
   uc({ yontem: 'GET', yol: '/stok/yerlesim', yetki: OKUMA, cevap: yerlesimCevabi, isle: ({ db }) => s.yerlesimOku(db) }),

@@ -369,7 +369,7 @@ export const smartesHataliKaydi = (
 ): Promise<HataliCevabi> => servis.smartesKaynagiyla(db, onayKimligi, () => hataliKaydet(db, onaylayanId, id, govde));
 // Karar bekleyen sayımı kalite kararıyla kapatır; terminal yetkisi istemez, kalite yetkisini çağıran denetler. Bekleyen yoksa adet 0.
 // isEmriId verilirse yalnız o adımın bekleyeni kapanır (744 a).
-export const kararliSayimiSonuclandir = (db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId?: number | null): Promise<{ emir: Emir; adet: number }> =>
+export const kararliSayimiSonuclandir = (db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId?: number | null): Promise<{ emir: Emir; adet: number; uyari?: string }> =>
   servis.kararliSayimiSonuclandir(db, kisiId, id, karar, isEmriId ?? null);
 // Adım (iş emri) başına karar bekleyen ve redde kalan adet (744 a); karar satırı olmayan adım gelmez.
 export type { AdimKararSayaci } from './servis.ts';
@@ -1354,6 +1354,13 @@ export {
 } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
+// 4877 D3c: sınır dışı ölçümde parçanın sağlamdan kalite kararına ayrılması ve ayrılanın kararı; ölçümün sahibi Kalite Merkezi çağırır, stok
+// yarısını aynı işlemde kendisi yürütür. Yetkiyi çağıranın ucu denetler.
+export {
+  ayrilaniHataliKaydet, ayrilaniSonuclandir, olcumAyirmasiIcinKilitle, olcumAyirmasiOkumasi, sayimlariAyir, type OlcumAyirmasiOkumasi,
+} from './olcum-ayirmasi.ts';
+export { acikAyrilanlar, ayrilanliAdimlar, ayrilanSatirlari, kararBekleyenSatirlari as ilkParcaBekleyenSayimlari, sayilanMakineler, type AyrilabilirSayim, type AyrilanSatiri } from './sorgular.ts';
+export { ayirmaKaydiCozucusuKaydet, type AyirmaKaydiCozucusu, olcumAyirmasiCozucusuKaydet, type OlcumAyirmasiCozucusu } from './sayim-olayi.ts';
 // Başlatma denetimi (kart #1289, karar 110 b): stok, adımın girdisi istasyonda yoksa eksiği istek olarak açar ve uyarı döner; denetçisini
 // kendisi kaydeder.
 export { baslatmaDenetle } from './baslatma-denetimi.ts';

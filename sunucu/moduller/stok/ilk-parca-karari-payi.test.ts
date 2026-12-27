@@ -64,23 +64,23 @@ describe('İlk parça kararı işin kendi payına yazılır', () => {
     assert.deepEqual([await yerde(a.ist.konum), await yerde(yer.freze.konum), await yerde(b.ist.konum)], [{ red: 5 }, { red: 3 }, { karar_bekliyor: 4 }]);
   });
 
-  test("A'nın 3'ü yolda: kalan karar B'nin parçasına geçmez, B kendi kararını alır", async () => {
+  test("A'nın 3'ü yolda: karar yoldakini de çevirir, B'nin parçasına geçmez; B kendi kararını alır", async () => {
     const [a, b] = await ikiIs();
     await gonder(a, 3, { kaliteDurumu: 'karar_bekliyor' });
     await karar(a, 'ret');
-    assert.deepEqual([await yerde(a.ist.konum), await yerde(b.ist.konum)], [{ red: 5, karar_bekliyor: 3 }, { karar_bekliyor: 4 }]);
+    assert.deepEqual([await yerde(a.ist.konum), await yerde(b.ist.konum)], [{ red: 8 }, { karar_bekliyor: 4 }]);
     await karar(b, 'onay');
-    assert.deepEqual([await yerde(a.ist.konum), await yerde(b.ist.konum)], [{ red: 5, karar_bekliyor: 3 }, { serbest: 4 }]);
+    assert.deepEqual([await yerde(a.ist.konum), await yerde(b.ist.konum)], [{ red: 8 }, { serbest: 4 }]);
   });
 
-  test("aynı istasyon ve aynı satın alma lotu: tek satırdan A'nın adedi red, B'ninki serbest; A'nın yoldaki 3'ü B'den alınmaz", async () => {
+  test("aynı istasyon ve aynı satın alma lotu: tek satırdan A'nın adedi red, B'ninki serbest; A'nın 3'ü yolda", async () => {
     const [a, b] = await ikiIs({ ayniYer: true });
     assert.deepEqual(await yerde(a.ist.konum), { karar_bekliyor: 12 });
     await gonder(a, 3, { kaliteDurumu: 'karar_bekliyor' });
     await karar(a, 'ret');
-    assert.deepEqual(await yerde(a.ist.konum), { red: 5, karar_bekliyor: 7 });
+    assert.deepEqual(await yerde(a.ist.konum), { red: 8, karar_bekliyor: 4 });
     await karar(b, 'onay');
-    assert.deepEqual(await yerde(a.ist.konum), { red: 5, serbest: 4, karar_bekliyor: 3 });
+    assert.deepEqual(await yerde(a.ist.konum), { red: 8, serbest: 4 });
   });
 
   // Bekleyen OP 10 parçası verilen işin adıyla (null: adsız) taşınır; hedef yoksa sarf edilir.
@@ -141,21 +141,21 @@ describe('İlk parça kararı işin kendi payına yazılır', () => {
     assert.deepEqual([await yerde(a.ist.konum), await yerde(raf.konum)], [{ red: 2 }, { red: 6, serbest: 4 }]);
   });
 
-  test("A'nın parçası B'nin adıyla yolda: B'nin kararı B'nin kendi parçasını çevirir, A'nınki yoldakini bekletir", async () => {
+  test("A'nın parçası B'nin adıyla yolda: B'nin kararı B'nin kendi parçasını, A'nınki yoldakini çevirir", async () => {
     const [a, b] = await ikiIs();
     await gonder(a, 8, { kaliteDurumu: 'karar_bekliyor', uretimEmriId: b.id });
     await karar(b, 'onay');
     assert.deepEqual([await yerde(a.ist.konum), await yerde(b.ist.konum)], [{ karar_bekliyor: 8 }, { serbest: 4 }]);
     await karar(a, 'ret');
-    assert.deepEqual([await yerde(a.ist.konum), await yerde(b.ist.konum)], [{ karar_bekliyor: 8 }, { serbest: 4 }]);
+    assert.deepEqual([await yerde(a.ist.konum), await yerde(b.ist.konum)], [{ red: 8 }, { serbest: 4 }]);
   });
-  test("A'nın 3'ü yolda, 2'si adsız taşınıp varmış: karar yerdeki 3'ü ve varan 2'yi bulur, yoldaki bekler", async () => {
+  test("A'nın 3'ü yolda, 2'si adsız taşınıp varmış: karar yoldaki 3'ü, yerdeki 3'ü ve varan 2'yi bulur", async () => {
     const [a] = await ikiIs();
     const raf = await istasyon('talasli');
     await gonder(a, 3, { kaliteDurumu: 'karar_bekliyor' });
     await goturur(null, a, 2, raf.konum);
     await karar(a, 'ret');
-    assert.deepEqual([await yerde(a.ist.konum), await yerde(raf.konum)], [{ karar_bekliyor: 3, red: 3 }, { red: 2 }]);
+    assert.deepEqual([await yerde(a.ist.konum), await yerde(raf.konum)], [{ red: 6 }, { red: 2 }]);
   });
   test("A'nın bekleyen parçasını B harcamış, kendi parçasını aynı yerden taşımış: A'nın kararı B'ninkine geçmez", async () => {
     const [a, b] = await ikiIs({ ayniYer: true });
@@ -172,7 +172,7 @@ describe('İlk parça kararı işin kendi payına yazılır', () => {
     await bekleyen(a, 3);
     await gonder(a, 3, { kaliteDurumu: 'karar_bekliyor' });
     await karar(a, 'ret');
-    assert.deepEqual(await yerde(b.ist.konum), { serbest: 8, karar_bekliyor: 7 });
+    assert.deepEqual(await yerde(b.ist.konum), { serbest: 8, red: 3, karar_bekliyor: 4 });
   });
 
   test('üst işin bekleyeni kolun adıyla gönderilmiş: üstün kararı onu orada bulur', async () => {

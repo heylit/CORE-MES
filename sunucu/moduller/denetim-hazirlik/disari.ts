@@ -16,5 +16,6 @@ export { takvimKayitlari } from './servis.ts';
 export { eksikKaynagiKaydet } from './eksikler/kaynaklar.ts';
 // Soru listeleri (4881 D2a): departmanlar üst kattan (ik) gelir.
 export { departmanKaynagiKaydet } from './sorular/kaynaklar.ts';
-// İç denetimler (4881 D2b): kişinin departmanı üst kattan (ik) gelir.
-export { kisiDepartmaniKaynagiKaydet } from './ic-denetimler/kaynaklar.ts';
+// İç denetimler (4881 D2b, D3a): kişinin departmanı (ik) ve bulgunun DÖF'ü (kalite-merkezi) üst kattan gelir.
+export { dofBagiKaydet, kisiDepartmaniKaynagiKaydet } from './ic-denetimler/kaynaklar.ts';
+export type { DofBagi } from './ic-denetimler/kaynaklar.ts';

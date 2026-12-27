@@ -11,10 +11,12 @@ describe('3478 kalite kademe kaynakları', () => {
       { kimlik: 'capa_3', govde: { no: 'ORN-DOF-3', durum: 'Açık', termin: '2030-01-20', arsiv: true } },
       { kimlik: 'capa_4', govde: { no: 'ORN-DOF-4', durum: 'Açık', termin: '' } },
       { kimlik: 'capa_5', govde: { durum: 'Açık', termin: '2030-02-01T00:00' } },
+      { kimlik: 'capa_6', govde: { no: 'ORN-DOF-6', durum: 'Açık', termin: '2030-02-02', sorumlu: 'Örnek Kişi', sorumluKisi: { id: 7, ad: 'Örnek Kişi' } } },
     ]);
     assert.deepEqual(l, [
-      { kimlik: 'capa_1', no: 'ORN-DOF-1', termin: '2030-01-20' },
-      { kimlik: 'capa_5', no: 'capa_5', termin: '2030-02-01' },
+      { kimlik: 'capa_1', no: 'ORN-DOF-1', termin: '2030-01-20', sorumluId: null },
+      { kimlik: 'capa_5', no: 'capa_5', termin: '2030-02-01', sorumluId: null },
+      { kimlik: 'capa_6', no: 'ORN-DOF-6', termin: '2030-02-02', sorumluId: 7 },
     ]);
   });
 

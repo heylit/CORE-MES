@@ -2281,7 +2281,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           aktif={{
             bilgi: {
               is: o, durum: <AnlikDurum oz={oz} since={since} uyari={false} sureYoksaYazma />, adim: adimSirasi, yer: isYeri(ai), operator: ME || null,
-              hatali: hataliSayisi, kalan: hedefVar ? kalanIs : null, toplam: isToplami, sonCevrim: cevrim.son(), ilk, since, simdi: Date.now(),
+              hatali: hataliSayisi, kalan: hedefVar ? kalanIs : null, toplam: isToplami, sonCevrim: cevrim.son(), ilk, since, simdi: Date.now(), ayrilan: emrinAdimlari?.adimlar.find((a) => a.isEmriId === tmiIsEmriId(o.pkg))?.ayrilan,
             },
             resim: () => { if (yanda) ovYaz(null); ayrintiyiAc('draw'); }, talimat: tamSayfaAc,
           }}
