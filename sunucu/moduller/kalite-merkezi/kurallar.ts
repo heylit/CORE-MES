@@ -10,7 +10,9 @@ import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type { HataliKarari, HataliKaydiOzeti, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { KM_TASINAN_TEDARIKCI_ALANLARI, KM_YETKILI_SECENEKLERI, type KmKaliteBilgisiAlanlari } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import { KM_KRITIKLIKLER } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
+import { denetimDofuEksikleri, denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
+import { kapananForm, kapananFormMetni } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { numaraKur } from '#paylasilan/numara.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 
@@ -93,10 +95,12 @@ export const ILETILER = {
   serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
   serbestMiktarAsim: 'Serbest bırakılan miktar partinin kullanılabilir red miktarını aşıyor.',
   serbestMiktarGerekli: 'Kaç parçanın serbest bırakılacağı bildirilmedi, uygunsuzluk kapatılmadı. Sayfayı yenileyip yeniden kapatın.',
+  ayrilanBeklemede: "Lotta sınır dışı ölçümle ayrılmış, kararı verilmemiş parça da var; o beklemede kaldı, kararı Kalite işleri'nde verilir.",
   sayimdaBulunanBirakildi: 'Serbest bırakılan lotta sayımda bulunan parça da vardı; o parçayı denetleyin.',
   karantinadaSayim: 'Parti karantinada kaldı: duran red parça sayımda bulunmuş, bu uygunsuzluğa bağlı değil; ayrıca karar verin.',
   karantinadaAcikNcr: 'Parti karantinada kaldı: başka açık NCR tutuyor.',
   dofKaynagi: 'DÖF kaynağı ya da kaynak anahtarı geçersiz.',
+  dofBaskaKaynak: 'Bu bulgunun DÖF kimliğinde başka bir kayıt var; DÖF açılmadı. Kalite\'ye haber verin.',
   dofBasligi: 'DÖF başlığı boş olamaz.',
   dofSeviyesi: 'DÖF açılan bulgunun seviyesi majör ya da minör olmalı.',
   lotKaynagi: 'Lot kararının kaynağı ya da kaynak anahtarı geçersiz.',
@@ -121,6 +125,11 @@ export const ILETILER = {
   dofKapanisAdimi: 'Kapatmak için 8 adımın tamamı işaretlenmeli.',
   dofKapanisEtkinlik: 'Etkinlik doğrulanmadan DÖF kapatılamaz.',
   dofKapanisKokNeden: 'Kök neden girilmeden DÖF kapatılamaz.',
+  dofKapatmaIzni: 'Denetim bulgusunun düzeltici faaliyetini Genel Müdür ya da yardımcısı kapatır.',
+  dofKaynakDegismez: 'Düzeltici faaliyetin denetim kaynağı değiştirilemez.',
+  dofYok: 'DÖF bulunamadı.',
+  dofEkiKapali: 'Kapanmış denetim DÖF\'ünün eki değiştirilemez ve silinemez.',
+  dofDenetimdenDegil: 'Bu DÖF denetim bulgusundan açılmadı; DÖF formundan kapatılır.',
   dofTermini: 'DÖF termini açılış gününden önce olamaz.',
   ncrMrbKarari: 'MRB kararı verilmeden NCR kapatılamaz.',
   ncrOnayReferansi: 'Müşteri onaylı kararda onay referansı gerekli.',
@@ -326,6 +335,12 @@ export const MUAYENE_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'insp';
 export function yeniMuayeneEmri(koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): string | null {
   const emir = koleksiyon === MUAYENE_KOLEKSIYONU ? metin(govde.emir) : '';
   return emir === '' || emir === metin(onceki?.emir) ? null : emir;
+}
+// Bilgisi kayıttan dolan yerleşik form (KF-10, 13, 19, 20, 21): yeni kayıt açılmaz, açılmış olan bitirilir.
+export function kapananFormReddi(koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): string | null {
+  const kod = metin(govde.kod);
+  const f = koleksiyon === 'frm' && metin(onceki?.kod) !== kod ? kapananForm(kod) : null;
+  return f === null ? null : kapananFormMetni(kod, f);
 }
 export const CIHAZ_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'dev';
 export const GECERSIZ_CIHAZ_ALANI = 'cihaz';
@@ -552,7 +567,8 @@ export const bindeMetni = (b: bigint): string => `${b / 1000n}${b % 1000n === 0n
 
 export interface BekleyenEmir { id: number; emirNo: string; parcaNo: string; parcaAd: string; adet: number }
 
-export interface BekleyenAdim { isEmriId: number | null; opNo: number | null; kararBekliyor: number }
+// ayrilan: karar bekleyenin sınır dışı ölçümle ayrılmış kısmı (4877 D3c); kararı ilk parça kararı değildir.
+export interface BekleyenAdim { isEmriId: number | null; opNo: number | null; kararBekliyor: number; ayrilan: number }
 
 // 3755: emrin parça revizyonu (sabitlenen; null seçilmemiş) ile kalitedeki etkin resimlerin revizyonları. Resimler arasında emrin revizyonu
 // yoksa ve en az birinin kodu biliniyorsa uyarı; ölçüm durmaz. `ayni` gösterim kuralıyla karşılaştırır ("R00" ile "00" aynı).
@@ -566,9 +582,9 @@ export function kaliteResmiUyarisi(emirRev: string | null, resimRevleri: readonl
 // İlk parça kararı bekleyenler: karar bekleyen sayımı olan açık emirlerin adımları, emir ve OP sırasıyla (325 a, 744 a).
 export function ilkParcaBekleyenleri(emirler: readonly BekleyenEmir[], sayaclar: ReadonlyMap<number, readonly BekleyenAdim[]>) {
   return emirler
-    .flatMap((e) => (sayaclar.get(e.id) ?? []).filter((a) => a.kararBekliyor > 0).map((a) => ({
+    .flatMap((e) => (sayaclar.get(e.id) ?? []).filter((a) => a.kararBekliyor > a.ayrilan).map((a) => ({
       uretimEmriId: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, isEmriId: a.isEmriId, opNo: a.opNo, adet: e.adet,
-      kararBekleyenAdet: a.kararBekliyor,
+      kararBekleyenAdet: a.kararBekliyor - a.ayrilan,
     })))
     .sort((a, b) => a.uretimEmriId - b.uretimEmriId || (a.opNo ?? 0) - (b.opNo ?? 0));
 }
@@ -583,6 +599,8 @@ export const DOF_SEVIYELERI = ['major', 'minor'] as const;
 export interface DofAcIstegi {
   kaynak: DofKaynagi; kaynakAnahtari: string; baslik: string; madde: string | null; seviye: (typeof DOF_SEVIYELERI)[number];
   aciklama: string | null;
+  // Bulguyu düzeltecek kişi ve son gün; vermeyen çağıranda DÖF bunlar boş açılır, Kalite doldurur.
+  sorumlu?: { id: number; ad: string }; termin?: string;
 }
 export const DOF_ANAHTAR_SINIRI = 200;
 
@@ -601,11 +619,25 @@ export const dofKimligi = (kaynak: string, kaynakAnahtari: string): string =>
 export function dofGovdesi(i: DofAcIstegi, no: string, gun: string): Record<string, unknown> {
   const madde = metin(i.madde);
   return {
-    no, acilis: gun, termin: '', baslik: madde === '' ? metin(i.baslik) : `${madde} ${metin(i.baslik)}`, sorumlu: '', tur: 'Düzeltici', adim: 0,
+    no, acilis: gun, termin: i.termin ?? '', baslik: madde === '' ? metin(i.baslik) : `${madde} ${metin(i.baslik)}`, sorumlu: i.sorumlu?.ad ?? '',
+    ...(i.sorumlu === undefined ? {} : { sorumluKisi: i.sorumlu }), tur: 'Düzeltici', adim: 0,
     durum: 'Açık', etkinlik: 'Doğrulanmadı', kaynak: i.kaynak, kaynakAnahtari: i.kaynakAnahtari, kaynakMadde: madde, kaynakSeviye: i.seviye,
     kaynakAciklama: metin(i.aciklama),
   };
 }
+
+// Kaynak yalnız denetimden gelir; değişirse kapatma izni ve denetim sayfasındaki durum yanlış kayda bakar.
+const DOF_KAYNAK_ALANLARI = ['kaynak', 'kaynakAnahtari', 'kaynakMadde', 'kaynakSeviye', 'kaynakAciklama', 'sorumluKisi'] as const;
+export const dofKaynagiDegisiyor = (koleksiyon: string, onceki: Record<string, unknown> | null, yeni: Record<string, unknown>): boolean =>
+  koleksiyon === DOF_KOLEKSIYONU && DOF_KAYNAK_ALANLARI.some((a) => JSON.stringify(sirali(onceki?.[a] ?? null)) !== JSON.stringify(sirali(yeni[a] ?? null)));
+export const denetimDofuKapaniyor = (koleksiyon: string, onceki: Record<string, unknown> | null, yeni: Record<string, unknown>): boolean =>
+  koleksiyon === DOF_KOLEKSIYONU && denetimDofuMu(yeni) && !kapanmisKayitMi(koleksiyon, onceki) && kapanmisKayitMi(koleksiyon, yeni);
+// Kapanışta kanıt sayılan ek, kapanıştan sonra kayıt gibi durur.
+export const kapanmisDenetimDofuMu = (govde: Record<string, unknown> | null): boolean =>
+  govde !== null && denetimDofuMu(govde) && kapanmisKayitMi(DOF_KOLEKSIYONU, govde);
+// Kapanışı bekleyen DÖF: açık, arşivde değil ve kapatma penceresinin istediği her şey dolu.
+export const dofKapanisaHazir = (g: Record<string, unknown>, ekVar: boolean): boolean =>
+  denetimDofuMu(g) && izlenir(DOF_KOLEKSIYONU, { kimlik: '', govde: g }) && denetimDofuEksikleri(g, ekVar).length === 0;
 
 export interface DofDurumu { kimlik: string; no: string; durum: 'Açık' | 'Kapalı'; kapanis: string | null }
 export function dofDurumu(kimlik: string, govde: Record<string, unknown>): DofDurumu {
@@ -619,11 +651,17 @@ export function dofDurumu(kimlik: string, govde: Record<string, unknown>): DofDu
 const GUN_BICIMI = /^\d{4}-\d{2}-\d{2}/;
 type BelgeKaydi = { kimlik: string; govde: Record<string, unknown> };
 const izlenir = (koleksiyon: string, k: BelgeKaydi): boolean => !kapanmisKayitMi(koleksiyon, k.govde) && k.govde[ARSIV_ALANI] !== true;
-export function acikDofTerminleri(kayitlar: readonly BelgeKaydi[]): { kimlik: string; no: string; termin: string }[] {
+// Sorumlu ekranda düz metindir; kişi bağı yalnız yazılan ad hâlâ o kişininkiyse geçerlidir (Kalite başka ad yazmış olabilir).
+export function dofSorumlusu(g: Record<string, unknown>): number | null {
+  const k = g.sorumluKisi as { id?: unknown; ad?: unknown } | null | undefined;
+  return typeof k?.id === 'number' && metin(k.ad) !== '' && metin(k.ad) === metin(g.sorumlu) ? k.id : null;
+}
+export interface AcikDof { kimlik: string; no: string; termin: string; sorumluId: number | null }
+export function acikDofTerminleri(kayitlar: readonly BelgeKaydi[]): AcikDof[] {
   return kayitlar.flatMap((k) => {
     const termin = metin(k.govde.termin);
     if (!izlenir(DOF_KOLEKSIYONU, k) || !GUN_BICIMI.test(termin)) return [];
-    return [{ kimlik: k.kimlik, no: metin(k.govde.no) || k.kimlik, termin: termin.slice(0, 10) }];
+    return [{ kimlik: k.kimlik, no: metin(k.govde.no) || k.kimlik, termin: termin.slice(0, 10), sorumluId: dofSorumlusu(k.govde) }];
   });
 }
 export function kararBekleyenUygunsuzluklar(kayitlar: readonly BelgeKaydi[]): { kimlik: string; no: string; tarih: string }[] {
@@ -1379,6 +1417,16 @@ export function numuneNcrGovdesi(g: NumuneNcrGirdisi, ncrNo: string, sorumlu: st
     mrb: 'Karar bekliyor', mrbGerekce: '',
   };
 }
+
+// 4877: sınır dışı ölçümle ayrılmış parçanın reddi. Emir ve lot alanı numune NCR'sindeki nedenle boştur; reddedilen miktar karantina defterinden
+// bağlanır.
+export interface AyrilanNcrGirdisi { opNo: number; balonNo: number; kritik: boolean; adet: number; neden: string; not: string | null; emir: { emirNo: string; parcaNo: string; parcaAd: string } | null }
+export const ayrilanNcrGovdesi = (g: AyrilanNcrGirdisi, ncrNo: string, sorumlu: string, gun: string): Record<string, unknown> => ({
+  no: ncrNo, tarih: gun, kaynak: HATALI_NCR_KAYNAGI, ciddiyet: g.kritik ? 'Kritik' : 'Majör', parcaNo: g.emir?.parcaNo ?? '', parcaAdi: g.emir?.parcaAd ?? '',
+  rev: '', lot: '', proje: '', emir: '', miktar: g.adet, hataTipi: '', sorumlu, durum: 'Açık',
+  tanim: `Sınır dışı ölçüm: ${g.emir?.emirNo ?? ''} OP ${String(g.opNo)}, balon ${String(g.balonNo)}, ${String(g.adet)} adet, neden ${g.neden}.${g.not === null ? '' : ` Kalite notu: ${g.not}`}`,
+  mrb: 'Karar bekliyor', mrbGerekce: '',
+});
 
 // 1074 a-netleştirme: hatalı parça kararından açılan NCR'nin kaynak üretim emri. Yalnız sunucu yazar: genel yazma ve onay ucu bu alanı
 // getirse de yok sayılır, var olan kaydın bağı her yazmada korunur (ekran alanı bilmeden kaydı geri yazsa da bağ düşmez).

@@ -204,7 +204,7 @@ describe('Kalite Merkezi kuralları', () => {
 
   test('KM-K325, 744 a ilk parça bekleyenleri: adım başına yalnız karar bekleyen adedi sıfırdan büyük satırlar, emir ve OP sırasıyla; sayacı olmayan emir yok sayılır', () => {
     const emir = (id: number, adet = 10) => ({ id, emirNo: `E-${id}`, parcaNo: `P-${id}`, parcaAd: `Parça ${id}`, adet });
-    const adim = (isEmriId: number | null, opNo: number | null, kararBekliyor: number) => ({ isEmriId, opNo, kararBekliyor });
+    const adim = (isEmriId: number | null, opNo: number | null, kararBekliyor: number, ayrilan = 0) => ({ isEmriId, opNo, kararBekliyor, ayrilan });
     assert.deepEqual(ilkParcaBekleyenleri([], new Map()), []);
     assert.deepEqual(ilkParcaBekleyenleri([emir(1)], new Map()), [], 'sayacı yok');
     assert.deepEqual(ilkParcaBekleyenleri([emir(1)], new Map([[1, [adim(11, 10, 0)]]])), [], 'bekleyen yok');
@@ -215,6 +215,7 @@ describe('Kalite Merkezi kuralları', () => {
       { uretimEmriId: 1, emirNo: 'E-1', parcaNo: 'P-1', parcaAd: 'Parça 1', isEmriId: 12, opNo: 20, adet: 10, kararBekleyenAdet: 3 },
       { uretimEmriId: 3, emirNo: 'E-3', parcaNo: 'P-3', parcaAd: 'Parça 3', isEmriId: null, opNo: null, adet: 5, kararBekleyenAdet: 5 },
     ]);
+    assert.deepEqual(ilkParcaBekleyenleri([emir(1)], new Map([[1, [adim(11, 10, 4, 4), adim(12, 20, 6, 4)]]])).map((x) => [x.opNo, x.kararBekleyenAdet]), [[20, 2]], 'sınır dışı ölçümle ayrılan ilk parça kararı beklemez');
   });
 
   test('KM-K88 cihaz geçerliliği: cihaz kodu kalibrasyondaki alet numarasıyla eşlenir; geçerli ve yaklaşan kullanılır, eşi olmayan kullanılamaz', () => {

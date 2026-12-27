@@ -2813,6 +2813,10 @@ export function kararBekleyenBitisIhlali(kararBekliyor: number, opNo: number | n
 export function kararBekleyenBitisUyarisi(kararBekliyor: number, opNo: number | null): string {
   return `Adım bitti; ${kararBekliyor} parça Kalite Merkezi kararını bekliyor${opNo === null ? '' : ` (OP ${opNo})`}.`;
 }
+// 4877: sınır dışı ölçümle ayrılan parça. Terminal onu düşmez, bitişi durdurmaz; kararı kalitenindir.
+export const ayrilanKaliteninMetni = (adet: number): string => `${adet} parça kalite kararı bekliyor; hatalıyı kalite ayırır.`;
+export const ayrilanBitisUyarisi = (adet: number, opNo: number | null): string =>
+  `Adım bitti; ${adet} parça sınır dışı ölçüm yüzünden kalite kararı bekliyor${opNo === null ? '' : ` (OP ${opNo})`}.`;
 
 // Birden çok uyarı tek metne birleşir; hiçbiri yoksa null.
 export const uyarilariBirlestir = (...uyarilar: readonly (string | null)[]): string | null => {

@@ -86,13 +86,17 @@ describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
     const kapanacak = await ac(istek('audits.a3.b1'));
     const silinecek = await ac(istek('audits.a3.b2'));
     const k = await govde(kapanacak.kimlik);
-    await o().vt.tx((db) => servis.onayla(db, kisi, 'capa', kapanacak.kimlik, { ...k.govde, durum: 'Kapalı', adim: 8, kokNeden: 'Bağlama', etkinlik: 'Etkin', kapanis: '2026-10-23' }, k.surum));
+    await o().vt.tx(async (db) => {
+      const y = await servis.yaz(db, kisi, 'capa', kapanacak.kimlik, { ...k.govde, adim: 8, kokNeden: 'Bağlama', aksiyon: 'Aparat', etkinlik: 'Etkin', etkinlikKanit: 'Ölçüm' }, k.surum);
+      await servis.denetimDofunuKapat(db, kisi, kapanacak.kimlik, { surum: y.surum, not: null });
+    });
+    const { kapanis } = (await govde(kapanacak.kimlik)).govde;
     await o().vt.tx(async (db) => servis.sil(db, kisi, 'capa', silinecek.kimlik, (await govde(silinecek.kimlik)).surum));
 
     const d = await durumlar(['audits.a3.b0', 'audits.a3.b1', 'audits.a3.b2', 'audits.a3.yok', 'boşluklu anahtar']);
     assert.deepEqual([...d.entries()].sort(), [
       ['audits.a3.b0', { kimlik: acik.kimlik, no: acik.no, durum: 'Açık', kapanis: null }],
-      ['audits.a3.b1', { kimlik: kapanacak.kimlik, no: kapanacak.no, durum: 'Kapalı', kapanis: '2026-10-23' }],
+      ['audits.a3.b1', { kimlik: kapanacak.kimlik, no: kapanacak.no, durum: 'Kapalı', kapanis }],
     ]);
     assert.deepEqual([...(await durumlar([])).entries()], []);
 
@@ -100,6 +104,16 @@ describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
     const yeniden = await ac(istek('audits.a3.b2'));
     assert.equal(yeniden.yeni, true, 'silinmiş DÖF\'ün anahtarı yeni DÖF açar');
     assert.notEqual(yeniden.no, silinecek.no);
+  });
+
+  test('4881: sorumlu ve termin DÖF\'e yazılır; başka kaynağın aynı kimlikli kaydı bulgunun DÖF\'ü sayılmaz', async () => {
+    const d = await govde((await ac(istek('d9|1', { sorumlu: { id: kisi.id, ad: kisi.ad }, termin: '2030-01-20' }))).kimlik);
+    assert.deepEqual([d.govde.sorumlu, d.govde.sorumluKisi, d.govde.termin], [kisi.ad, { id: kisi.id, ad: kisi.ad }, '2030-01-20']);
+    const yabanci = await ac(istek('d9|2'));
+    const y = await govde(yabanci.kimlik);
+    await o().sahip.sorgu("UPDATE kalite_merkezi_belge SET govde = govde - 'kaynak' - 'kaynakAnahtari' WHERE koleksiyon = 'capa' AND kimlik = $1", [yabanci.kimlik]);
+    await reddedilir(ac(istek('d9|2')), 'CAKISMA');
+    assert.equal((await govde(yabanci.kimlik)).surum, y.surum);
   });
 
   test('T4 DÖF açma, eşzamanlı: aynı anahtarla 6 açıştan yalnız biri DÖF açar, hepsi aynı DÖF\'ü döner', async () => {

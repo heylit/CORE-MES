@@ -24,7 +24,7 @@ describe('iç denetim kuralları', () => {
   });
 
   it('uygun olmayan cevap düzeltilirken sorumlusu, tarihi ve seviyesi korunur', () => {
-    const c = { sonuc: 'uygun_degil' as const, gorulen: 'x', bakilmamaNedeni: null, sorumlu: { id: 4, ad: 'K' }, takipTarihi: '2030-03-01', seviye: 'major' as const, cevaplayan: { id: 5, ad: 'D' }, zaman: '', surum: 1, fotograflar: [] };
+    const c = { sonuc: 'uygun_degil' as const, gorulen: 'x', bakilmamaNedeni: null, sorumlu: { id: 4, ad: 'K' }, takipTarihi: '2030-03-01', seviye: 'major' as const, cevaplayan: { id: 5, ad: 'D' }, zaman: '', surum: 1, dof: null, fotograflar: [] };
     expect(cevaptanForm(c, BUGUN)).toMatchObject({ sorumluId: '4', takipTarihi: '2030-03-01', seviye: 'major' });
   });
 
@@ -54,8 +54,8 @@ describe('iç denetim kuralları', () => {
   });
 
   it('denetçi listesinde bölümün kendi çalışanı yoktur; bölümü bilinmeyen işaretlenir', () => {
-    const l = [{ id: 1, ad: 'A', departmanNo: 3 }, { id: 2, ad: 'B', departmanNo: 4 }, { id: 3, ad: 'C', departmanNo: null }];
-    expect(denetciSecenekleri(l, '3').map((x) => x.baslik)).toEqual(['B', 'C (bölümü bilinmiyor)']);
+    const l = [{ id: 1, ad: 'A', departmanNo: 3, kademe: null }, { id: 2, ad: 'B', departmanNo: 4, kademe: 'bas_denetci' as const }, { id: 3, ad: 'C', departmanNo: null, kademe: null }];
+    expect(denetciSecenekleri(l, '3').map((x) => x.baslik)).toEqual(['B (Baş denetçi)', 'C (kademe yazılmamış, bölümü bilinmiyor)']);
   });
 
   it('gün ekleme ay ve yıl sonunu geçer', () => { expect(gunEkle('2029-12-15', 30)).toBe('2030-01-14'); });

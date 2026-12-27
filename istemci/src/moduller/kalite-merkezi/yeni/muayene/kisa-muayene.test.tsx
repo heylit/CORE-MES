@@ -16,9 +16,10 @@ const KAYITLAR: TestKayitlari = {
     { _id: 'i3', no: 'ORN-MUA-3', tur: 'FAI', tarih: '2026-01-07', parcaNo: 'ORN-P-3', parcaAdi: 'ORN mil', rev: '02', sonuc: 'Şartlı kabul', muayeneci: 'ORN Kaliteci', chars: [olcum('Çap', 'OK')] },
   ],
 };
-const sayfa = async (kisi: TestKullanicisi = YONETICI) => {
-  kmAc('muayeneler', kisi, KAYITLAR);
-  await screen.findByRole('table', { name: 'Muayeneler' });
+// Kabul ya da Ret alan kayıt (i1) bitenlerde, ötekiler (i2, i3) bekleyenlerdedir.
+const sayfa = async (gorunum: 'muayeneler' | 'biten-muayeneler', kisi: TestKullanicisi = YONETICI) => {
+  kmAc(gorunum, kisi, KAYITLAR);
+  await screen.findByRole('table', { name: gorunum === 'muayeneler' ? 'Bekleyen muayeneler' : 'Biten muayeneler' });
 };
 const satir = (k: string) => document.querySelector<HTMLElement>(`tr[data-satir="${k}"]`)!;
 const oku = (k: string) => {
@@ -29,22 +30,25 @@ const dugmeler = (k: string) => within(satir(k)).getAllByRole('button').map((d) 
 
 describe('Muayeneler, telefonda kısa kayıt (5238)', () => {
   it('"Ayrıntı" açılınca geniş ekranda yazan her şey telefonda da yazar; ret ve şartlı kabul kapalıyken görünür', async () => {
-    expect(await kisaKayitFarki(() => sayfa())).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [], kaybolan: [] });
+    for (const g of ['muayeneler', 'biten-muayeneler'] as const) {
+      expect(await kisaKayitFarki(() => sayfa(g)), g).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [], kaybolan: [] });
+      cleanup();
+    }
   });
 
   it('kapalı kayıt: parça, sonuç, numara, tür, tarih, lot, ölçüm ve ret sayısı; numune ve muayeneci "Ayrıntı"da', async () => {
     ekranOlsun(true);
-    await sayfa();
+    await sayfa('biten-muayeneler');
     expect(oku('i1')).toEqual({ baslik: 'ORN flanş', alt: 'ORN-MUA-1Ret · Proses · 05.01.2026', satirlar: ['ORN-P-1 rev A · Lot ORN-L1', '2 ölçüm · 1 ret'] });
-    expect(dugmeler('i1')).toEqual(['Ayrıntı: ORN flanş ORN-MUA-1', 'Düzenle', 'Rapor']);
+    expect(dugmeler('i1')).toEqual(['Ayrıntı: ORN flanş ORN-MUA-1', 'Rapor']);
     fireEvent.click(screen.getByRole('button', { name: 'Ayrıntı: ORN flanş ORN-MUA-1' }));
     expect([...satir('i1').querySelectorAll('td[data-sutun]')].map((h) => h.getAttribute('data-sutun'))).toEqual(['numune', 'muayeneci', 'islem']);
-    expect(dugmeler('i1')).toEqual(['Ayrıntıyı gizle: ORN flanş ORN-MUA-1', 'Düzenle', 'Rapor', 'Sil']);
+    expect(dugmeler('i1')).toEqual(['Ayrıntıyı gizle: ORN flanş ORN-MUA-1', 'Rapor', 'Sil']);
   });
 
   it('adı olmayan parçada başlık numara; ölçümü süren kayıtta "Ölçüme devam" kapalıyken basılır, ilk parça nedeni "Ayrıntı"da', async () => {
     ekranOlsun(true);
-    await sayfa();
+    await sayfa('muayeneler');
     expect(oku('i2')).toEqual({ baslik: 'ORN-P-2 rev —', alt: 'ORN-MUA-2Devam ediyor · FAI · 06.01.2026', satirlar: ['0 ölçüm'] });
     expect(dugmeler('i2')).toEqual(['Ayrıntı: ORN-P-2 rev — ORN-MUA-2', 'Ölçüme devam', 'Düzenle', 'Rapor']);
     fireEvent.click(screen.getByRole('button', { name: 'Ayrıntı: ORN-P-2 rev — ORN-MUA-2' }));
@@ -56,13 +60,16 @@ describe('Muayeneler, telefonda kısa kayıt (5238)', () => {
 
   it('düğmeler kaydı açmaz; okuyan yalnız Rapor\'u görür, muayeneci silemez', async () => {
     ekranOlsun(true);
-    await sayfa(OKUYAN);
+    await sayfa('biten-muayeneler', OKUYAN);
     expect(dugmeler('i1')).toEqual(['Ayrıntı: ORN flanş ORN-MUA-1', 'Rapor']);
     cleanup();
     ekranOlsun(true);
-    await sayfa(MUAYENECI);
+    await sayfa('biten-muayeneler', MUAYENECI);
     fireEvent.click(screen.getByRole('button', { name: 'Ayrıntı: ORN flanş ORN-MUA-1' }));
     expect(dugmeler('i1')).not.toContain('Sil');
+    cleanup();
+    ekranOlsun(true);
+    await sayfa('muayeneler', MUAYENECI);
     // Kayda basmak muayeneciye formu açar: düğme de kaydı açsaydı ikinci pencere gelirdi.
     fireEvent.click(within(satir('i3')).getByRole('button', { name: 'Rapor' }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);

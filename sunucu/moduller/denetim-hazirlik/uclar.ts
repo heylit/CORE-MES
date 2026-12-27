@@ -5,6 +5,8 @@ import {
 } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import { belgeDenetimiUclari } from './belge-denetimleri/uclar.ts';
 import { eksikler } from './eksikler/servis.ts';
+import { denetciKademesiUclari } from './denetci-kademesi/uclar.ts';
+import { denetimPlaniUclari } from './denetim-plani/uclar.ts';
 import { icDenetimUclari } from './ic-denetimler/uclar.ts';
 import { soruUclari } from './sorular/uclar.ts';
 import { belgeOku, belgeSil, belgeYaz, ben, damga, ekOku, ekYukle, kilitle, kisiler, kurulum, olcuAletleri, sorgu } from './servis.ts';
@@ -16,6 +18,8 @@ const OKUMA = { biri: ['denetim-hazirlik.oku', 'denetim-hazirlik.yaz'] } as cons
 export const uclar = [
   ...soruUclari,
   ...icDenetimUclari,
+  ...denetimPlaniUclari,
+  ...denetciKademesiUclari,
   ...belgeDenetimiUclari,
   uc({
     yontem: 'GET',

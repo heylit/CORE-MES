@@ -63,7 +63,15 @@ export const siparisOnayKademeKayitlari = (siparisler: Awaited<ReturnType<typeof
 // 3478: açık DÖF termini kaliteyi yazana, MRB kararı bekleyen uygunsuzluk kararı verene (onaylayan) gider; yönetici ayardaki rol.
 export const dofKademeKayitlari = (dofler: Awaited<ReturnType<typeof kaliteMerkezi.acikDofler>>, sahip: Sahip): bildirim.KademeKaydi[] => {
   const yazan = sahip('kalite-merkezi.yaz');
-  return dofler.map((d) => ({ kayit: `${d.kimlik}:${d.termin}`, no: d.no, baslik: `${d.no}: DÖF termini`, yol: `/kalite-merkezi/dof?ac=${encodeURIComponent(d.kimlik)}` as const, sonGun: d.termin, yapanlar: yazan, yoneticiler: [] }));
+  const goren = new Set([...sahip('kalite-merkezi.oku'), ...yazan]);
+  return dofler.map((d) => {
+    const { sorumluId } = d;
+    return {
+      kayit: `${d.kimlik}:${d.termin}`, no: d.no, baslik: `${d.no}: DÖF termini`, yol: `/kalite-merkezi/dof?ac=${encodeURIComponent(d.kimlik)}` as const, sonGun: d.termin,
+      yapanlar: sorumluId !== null && goren.has(sorumluId) && !yazan.includes(sorumluId) ? [...yazan, sorumluId] : yazan, yoneticiler: [],
+      ...(sorumluId === null || goren.has(sorumluId) ? {} : { gormeyenSorumlu: { kisi: sorumluId, tur: 'kalite-merkezi.dof-termini' as const, kaynakKimlik: d.kimlik } }),
+    };
+  });
 };
 export const hataliParcaKademeKayitlari = (ncrler: Awaited<ReturnType<typeof kaliteMerkezi.kararBekleyenNcrler>>, sahip: Sahip): bildirim.KademeKaydi[] => {
   const karar = sahip('kalite-merkezi.onayla');

@@ -18,6 +18,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/kalite-merkezi/emir-kaynaklari': { emirler: [] },
   '/kalite-merkezi/olcum-isleri': { isler: [] },
   '/kalite-merkezi/olcum-cevaplari': { olcumler: [] },
+  '/kalite-merkezi/ayirmalar': { ayirmalar: [] },
   '/kalite-merkezi/alet-etkileri': { etkiler: [] },
   '/kalite-merkezi/giris/bekleyenler': { kayitlar: [], fason: [], kaynakta: [] },
   '/kalite-merkezi/ilk-parca/bekleyenler': { emirler: [] },

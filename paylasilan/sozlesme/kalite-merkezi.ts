@@ -71,6 +71,9 @@ export type KmOnayReddiAlani = 'onay';
 // Onaylı formun onayını geri alma: beklenen sürüm zorunludur (form o sürümde onaylı olmalı).
 export const kmOnayGeriAlGovdesi = z.object({ surum: kayitSurumu });
 export type KmOnayGeriAlGovdesi = z.input<typeof kmOnayGeriAlGovdesi>;
+// Denetim bulgusunun DÖF'ünü kapatma: içerik gönderilmez, kapanan `surum`daki kayıttır.
+export const kmDofKapatGovdesi = z.object({ surum: kayitSurumu, not: z.string().trim().min(1).max(1000).nullable() });
+export type KmDofKapatGovdesi = z.output<typeof kmDofKapatGovdesi>;
 export const kmSurumCevabi = z.object({ surum: z.number().int().nonnegative() });
 // Kapanan NCR partiyi serbest bırakamadıysa nedeni tek satır döner; kapanış yine yazılmıştır.
 export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional() });

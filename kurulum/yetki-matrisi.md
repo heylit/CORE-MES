@@ -187,7 +187,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
 | `mudur` | Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
-| `genel_mudur` | Genel Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
+| `genel_mudur` | Genel Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` `denetim-hazirlik.plan-onayla` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` |
@@ -383,8 +383,8 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
 | `mudur` | Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-kalite-yonetim` |
-| `genel_mudur` | Genel Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-genel-mudur` |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` |
+| `genel_mudur` | Genel Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-genel-mudur` `kalite-merkezi.denetim-dofu-kapat` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.denetim-dofu-kapat` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.kurul-uretim` |
 | `kalite` | Kalite | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.yaz` `kalite-merkezi.onayla` `kalite-merkezi.kurul-kalite` `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-onayla` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` |
