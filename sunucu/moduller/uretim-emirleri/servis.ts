@@ -790,7 +790,7 @@ export async function emirleriListele(db: Db, durum: EmirDurumu | undefined): Pr
   return { emirler: await emirlereCevir(db, (await sorgular.emirleriGetir(db, durum ?? null, true)).filter((e) => !e.ustKayit)) };
 }
 
-// 4471 D3: karar bekleyen parçası olan bitmiş emirler (Kalite Merkezi ilk parça bekleyenleri).
+// 4471 D3: karar bekleyen parçası olan bitmiş ya da arşivlenmiş emirler (Kalite Merkezi ilk parça bekleyenleri).
 export async function kararBekleyenBitmisEmirler(db: Db): Promise<Emir[]> {
   return emirlereCevir(db, (await sorgular.kararBekleyenBitmisEmirleriGetir(db)).filter((e) => !e.ustKayit));
 }
@@ -1915,6 +1915,10 @@ export async function adimKararSayaclari(db: Db, idler: readonly number[]): Prom
   for (const { emirId, ...s } of await sorgular.adimKararSayaclariGetir(db, idler)) sonuc.get(emirId)?.push(s);
   return sonuc;
 }
+
+export type { BekleyenKararSatiri } from './sorgular.ts';
+export const bekleyenKararlar = (db: Db, idler: readonly number[]): Promise<sorgular.BekleyenKararSatiri[]> =>
+  idler.length === 0 ? Promise.resolve([]) : sorgular.bekleyenKararlariGetir(db, idler);
 
 // 4901: kararın okuyacağı bekleyen adımlar, emir kilitlendikten sonra: aynı emirde ikinci karar ya da ölçüm araya girmez.
 export async function kararBekleyenAdimlariKilitle(db: Db, id: number, isEmriId: number | null = null): Promise<AdimKararSayaci[]> {
