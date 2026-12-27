@@ -33,6 +33,8 @@ const DOKUNULMAMIS: Dallar = { dallar: new Map(), tamami: new Set() };
 export interface FihristDurumu { ara: string; bicim: Bicim; gor: Gor; genel: Dallar; suzulen: Dallar & { suzgec: string } }
 export const fihristDurumu = (): FihristDurumu => ({ ara: '', bicim: '', gor: 'agac', genel: DOKUNULMAMIS, suzulen: { ...DOKUNULMAMIS, suzgec: '' } });
 
+// Sayfa bundan darsa yan panel listenin yanına sığmaz (ortak-dosyalar.css'in 899 sınırı ile aynı); menü açıkken 1024'lük ekran da böyledir.
+const PANEL_SIGAR = 900;
 const ARAMA_BEKLEME_MS = 250;
 const YUKLENEMEDI = 'Yüklenemedi';
 const say = (n: number): string => n.toLocaleString('tr-TR');
@@ -134,7 +136,9 @@ export function Fihrist({ klasorler, yonetici, durum, durumYaz, bulunamadi, klas
 }) {
   const telefon = useTelefon();
   // Yan panele yer kalmayan ende dosya ortak pencerede açılır.
-  const dar = !useGenisEkran();
+  const genis = useGenisEkran();
+  const sayfa = useRef<HTMLDivElement>(null);
+  const [sigmaz, sigmazYaz] = useState(false);
   const [ara, araYaz] = useAdresAramasi();
   const giden = useGidenArama(ara, ara === '' ? durum.ara : ara);
   // Klasörden dönüşte adreste arama yoktur; bırakılan arama geri yazılır.
@@ -177,7 +181,11 @@ export function Fihrist({ klasorler, yonetici, durum, durumYaz, bulunamadi, klas
     : gor === 'liste' && klasorler.length > 0 ? 'Klasörlerde dosya yok.' : 'Görebileceğiniz klasör yok.';
   const bosEylem = suzulu ? <Dugme simge="x" onClick={suzgeciTemizle}>Süzgeci temizle</Dugme>
     : yonetici && klasorler.length === 0 ? <Dugme simge="plus" onClick={klasorAc}>Klasör aç</Dugme> : undefined;
-  const dosyaSec = (d: FihristDosyasi) => { seciliYaz((s) => (s?.id === d.id ? null : d)); };
+  const dosyaSec = (d: FihristDosyasi) => {
+    const en = sayfa.current?.clientWidth ?? 0;
+    sigmazYaz(en > 0 && en < PANEL_SIGAR);
+    seciliYaz((s) => (s?.id === d.id ? null : d));
+  };
   const cevir = (d: Dugum, acik: boolean) => { if (dolu(d)) dallariYaz({ dallar: new Map(dallar.dallar).set(d.id, !acik) }); };
   const satirSec = (s: Satir) => {
     if (s.tur === 'klasor') cevir(s.d, s.acik);
@@ -196,7 +204,7 @@ export function Fihrist({ klasorler, yonetici, durum, durumYaz, bulunamadi, klas
   };
 
   return (
-    <div className="tc-od-sayfa tc-of">
+    <div ref={sayfa} className="tc-od-sayfa tc-of">
       <div className="tc-od-bas">
         <h1><Simge ad="book" />Ortak Dosyalar</h1>
         <p className="tc-of-ozet" role="status">
@@ -239,7 +247,7 @@ export function Fihrist({ klasorler, yonetici, durum, durumYaz, bulunamadi, klas
               )}
           </div>
           {secili !== null && (
-            <SeciliDosya key={secili.id} satir={secili} klasorler={klasorler} pencerede={dar} kapat={() => { seciliYaz(null); }} klasoreGit={klasoreGit} />
+            <SeciliDosya key={secili.id} satir={secili} klasorler={klasorler} pencerede={!genis || sigmaz} kapat={() => { seciliYaz(null); }} klasoreGit={klasoreGit} />
           )}
         </div>
       </Kart>
@@ -301,7 +309,7 @@ function agacSutunlari({ telefon, ara, seciliId, cevir, klasoreGit }: {
         hucre: (s: Satir) => {
           if (s.tur === 'dosya') return <span className="mono">{`s${String(s.d.surumSirasi)} · ${boyutMetni(s.d.boyut)}`}</span>;
           if (s.tur !== 'klasor') return '';
-          return bosMu(s.d) ? <span className="tc-od-ipucu">Boş</span> : ozet(s.d);
+          return bosMu(s.d) ? <span className="tc-od-ipucu">Boş</span> : <span className="tc-of-icerik">{ozet(s.d)}</span>;
         },
       },
       {

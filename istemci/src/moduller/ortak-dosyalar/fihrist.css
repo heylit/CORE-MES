@@ -33,6 +33,7 @@
 .tc-of-is { display: inline-flex; justify-content: flex-end; }
 .tc-of-git { min-inline-size: var(--dokunma); min-block-size: var(--dokunma-yogun); padding: 0 var(--b-2); color: var(--bp); font-size: var(--yazi-s); font-weight: 400; }
 .tc-of-kisa { display: none; }
+.tc-of-icerik { white-space: nowrap; }
 
 /* Dar kapta önce Yükleyen düşer, panel açıkken Son yükleme de: ikisi de panelde yazılıdır. */
 @container tc-of-tablo (max-width: 1079px) { .tc-of-tablo[data-gor="liste"] [data-sutun="yukleyen"] { display: none; } }
@@ -42,6 +43,14 @@
 @container tc-of-tablo (max-width: 699px) {
   .tc-of-uzun { display: none; }
   .tc-of-kisa { display: inline; }
+  .tc-of-icerik { white-space: normal; }
+}
+/* Dar tabloda ve telefonda girinti kısalır: derin klasörde de ada yer kalır. */
+@container tc-of-tablo (max-width: 699px) {
+  .tc-of-girinti[data-derinlik="1"] { padding-inline-start: var(--b-3); }
+  .tc-of-girinti[data-derinlik="2"] { padding-inline-start: calc(2 * var(--b-3)); }
+  .tc-of-girinti:is([data-derinlik="3"], [data-derinlik="4"], [data-derinlik="5"]) { padding-inline-start: calc(3 * var(--b-3)); }
+  .tc-of tr[data-tur]:not([data-tur~="klasor"]) .tc-of-girinti { margin-inline-start: var(--b-4); }
 }
 
 @media (max-width: 767px) {
@@ -50,10 +59,6 @@
   .tc-of .tc-of-ara { margin-inline-start: 0; inline-size: 100%; }
   .tc-of-katla { flex-wrap: nowrap; margin-inline-start: 0; }
   .tc-of-katla .tc-simge { display: none; }
-  .tc-of-girinti[data-derinlik="1"] { padding-inline-start: var(--b-3); }
-  .tc-of-girinti[data-derinlik="2"] { padding-inline-start: calc(2 * var(--b-3)); }
-  .tc-of-girinti:is([data-derinlik="3"], [data-derinlik="4"], [data-derinlik="5"]) { padding-inline-start: calc(3 * var(--b-3)); }
-  .tc-of tr[data-tur]:not([data-tur~="klasor"]) .tc-of-girinti { margin-inline-start: var(--b-4); }
   .tc-of-is { margin-inline-start: auto; flex: none; }
   .tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo td { position: static; max-inline-size: none; white-space: normal; border-inline-end: 0; }
 }

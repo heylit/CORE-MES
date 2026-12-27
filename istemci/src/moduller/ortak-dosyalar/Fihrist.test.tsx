@@ -217,6 +217,8 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
     expect(istekler.filter((i) => i.startsWith('GET /ortak-dosyalar/fihrist?'))).toEqual(['GET /ortak-dosyalar/fihrist?ara=flans']);
     ara('a b c d e f g h i');
     expect(screen.getByRole('alert').textContent).toBe('Aramaya en çok 8 kelime yazılır.');
+    // Bekleme payından uzun: gönderilecek olsaydı bu sürede giderdi.
+    await act(async () => { await new Promise((coz) => { setTimeout(coz, 400); }); });
     ara('a b c d e f g h');
     expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() => { expect(istekler).toContain('GET /ortak-dosyalar/fihrist?ara=a+b+c+d+e+f+g+h'); });
@@ -344,6 +346,20 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
     expect(screen.queryByRole('button', { name: /Yeni sürüm|Arşive kaldır/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Klasörüne git' }));
     await klasorSayfasi('Ortak');
+  });
+
+  it('panel sayfaya sığmıyorsa dosya ortak pencerede açılır; kapanınca ağaç açık dallarıyla yerindedir', async () => {
+    const en = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(780);
+    try {
+      ciz();
+      fireEvent.click(await screen.findByText('ORN-plan.xlsx'));
+      const pencere = await screen.findByRole('dialog', { name: 'ORN-plan.xlsx' });
+      expect(within(pencere).getByRole('button', { name: 'İndir' })).toBeTruthy();
+      expect(within(pencere).getByRole('button', { name: 'Klasörüne git' })).toBeTruthy();
+      fireEvent.click(within(pencere).getByRole('button', { name: /Kapat/ }));
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+      expect(screen.getByText('ORN-plan.xlsx')).toBeTruthy();
+    } finally { en.mockRestore(); }
   });
 
   it('Bütün dosyalar en yeniyi üstte ister; başlık sırayı, sayfa çubuğu sayfayı sunucudan ister; boşalan son sayfa düzelir', async () => {
