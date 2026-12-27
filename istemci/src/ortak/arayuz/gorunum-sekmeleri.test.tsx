@@ -32,6 +32,8 @@ const sekmeler = () => [...document.querySelectorAll('.tc-gorunum:not(.tc-gorunu
 // Hesapta olmayan görünümün sekmesi yanında bunu yazar.
 const burada = (ad: string) => `${ad}yalnız bu tarayıcıda`;
 const buradaki = (ad: string) => screen.getAllByRole('button').find((d) => d.textContent === burada(ad))!;
+// Hesaba geçememek uyarıdır; hesaba yazmayan cihazda kaydetmek olağandır.
+const uyariRenginde = (ad: string) => buradaki(ad).querySelector('.tc-gorunum-gecmedi') !== null;
 const bekleSekmeler = (beklenen: string[]) => waitFor(() => { expect(sekmeler()).toEqual(beklenen); });
 const adYaz = (ad: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Görünümü kaydet' }));
@@ -255,6 +257,7 @@ describe('tarayıcıdakilerin hesaba geçmesi', () => {
     await bekleSekmeler([...hepsi, burada('Sığmayan'), burada('İstenmeyen')]);
     expect(hesap.sayi('tasi')).toBe(1);
     expect(buradaki('Sığmayan').title).toContain('Görünümü seçip yeniden kaydedin');
+    expect(uyariRenginde('Sığmayan')).toBe(true);
     fireEvent.click(sekme('Görünümü sil: İstenmeyen')!);
     await bekleSekmeler([...hepsi, burada('Sığmayan')]);
     expect(hesap.sayi('sil')).toBe(0);
@@ -316,6 +319,7 @@ describe('Telefon profilindeki cihaz (PRF-16)', () => {
     await bekleSekmeler(['Tümü', 'Hesaptaki', 'Mil', burada('Eski')]);
     expect(hesaptanSilinebilir('Hesaptaki')).toBe(false);
     expect(buradaki('Eski').title).toBe('Bu cihazda kaydedildi. Cihaz hesaba yazmaz; görünüm yalnız bu tarayıcıda durur.');
+    expect(uyariRenginde('Eski')).toBe(false);
     // Hesabın listesi sonradan gelir: seçim ve ekranın süzgeci yerindedir.
     expect(sekme('Tümü')?.getAttribute('aria-pressed')).toBe('true');
     expect(uygula).not.toHaveBeenCalled();
