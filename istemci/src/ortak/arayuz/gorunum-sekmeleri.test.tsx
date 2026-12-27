@@ -445,6 +445,55 @@ describe('Telefon profilindeki cihaz (PRF-16)', () => {
     expect(sekmeler()).toEqual(['Tümü', burada('Kalan')]);
     expect(depodaki(anahtar('gorunumler'))).toEqual([{ ad: 'Kalan', deger: { ara: 'mil' } }]);
   });
+
+  it('dar ekranda sütun düzeni ne ekrandan ne de hesaptakinin eski kopyasından alınır; burada düzenle kaydedilmişse o durur', async () => {
+    const duzen = { gizli: ['raf'], duzen: { sira: ['no'] } };
+    const hesap = sahteHesap({ [TABLO]: [{ ad: 'Geniş', deger: { ara: 'hesaptan', ...duzen } }] }); hesap.kur();
+    ac();
+    await bekleSekmeler(['Tümü', 'Geniş']);
+    // Tablet: geniş ekranda burada kaydedilen, ekranın düzenini taşır.
+    simdiki = { ara: 'tablet', ...duzen };
+    ac({ profil: 'telefon' });
+    kaydet('Tabletten');
+    await waitFor(() => { expect(kutu()).toBeNull(); });
+    telefonEkrani();
+    ac({ profil: 'telefon' });
+    await bekleSekmeler(['Tümü', 'Geniş', burada('Tabletten')]);
+    simdiki = { ara: 'cep', gizli: ['ad'], duzen: { sira: [] } };
+    for (const ad of ['Geniş', 'Tabletten']) {
+      kaydet(ad);
+      await waitFor(() => { expect(kutu()).toBeNull(); });
+    }
+    expect(depodaki(anahtar('gorunumler'))).toEqual([{ ad: 'Geniş', deger: { ara: 'cep' } }, { ad: 'Tabletten', deger: { ara: 'cep', ...duzen } }]);
+  });
+
+  it('burada kaydedilip silinen ad, cihaz Tam profile dönünce hesaptaki aynı adlıya dokunmaz, taşınacak bir şey de kalmaz', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Mil', 'hesaptan')] }); hesap.kur();
+    ac();
+    await bekleSekmeler(['Tümü', 'Mil']);
+    ac({ profil: 'telefon' });
+    kaydet('Mil');
+    await bekleSekmeler(['Tümü', 'Mil', burada('Mil')]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Görünümü sil: Mil' }).at(-1)!);
+    await bekleSekmeler(['Tümü', 'Mil']);
+    ac();
+    await bekleSekmeler(['Tümü', 'Mil']);
+    expect(hesap.liste(TABLO)).toEqual([g('Mil', 'hesaptan')]);
+    expect(hesap.istekler.every((i) => i.uc === 'oku')).toBe(true);
+    expect(localStorage.getItem(anahtar('gorunum-tasindi'))).toBe('1');
+  });
+
+  it('Tam profilde hesaba sığmayanı silmek, hesaptaki aynı adlının sekmesini kaldırmaz', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Mil', 'hesaptan')] }); hesap.kur();
+    localStorage.setItem(anahtar('gorunum-tasindi'), '1');
+    localStorage.setItem(anahtar('gorunum-kalan'), JSON.stringify([g('Mil', 'sığmayan')]));
+    ac();
+    await bekleSekmeler(['Tümü', 'Mil', burada('Mil')]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Görünümü sil: Mil' }).at(-1)!);
+    await waitFor(() => { expect(sekmeler()).not.toContain(burada('Mil')); });
+    expect(sekmeler()).toEqual(['Tümü', 'Mil']);
+    expect(hesap.istekler.map((i) => i.uc)).toEqual(['oku']);
+  });
 });
 
 describe('telefonda sütun düzeni', () => {
