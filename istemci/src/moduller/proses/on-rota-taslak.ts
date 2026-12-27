@@ -12,6 +12,9 @@ import { disariVarsayilan, karttanTanim, tiptenDisTur, tiptenSinif } from './on-
 
 export type OnRota = OnRotaCevabi['onRota'];
 
+// Operasyon düzenleyicisinin yazdığı parça: madde listesi ya da parça bilgisi değişince sürüm artar ama yazılan geçerli kalır.
+export const operasyonParcasi = (r: OnRota) => r.operasyonlar;
+
 export interface OpSatiri {
   // Satırın ekrandaki kimliği (OP numarası düzenlenebildiği için ayrı); sunucuya gitmez.
   k: string;

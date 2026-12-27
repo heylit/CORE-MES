@@ -4,6 +4,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { TalimatlarCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../../../ortak/veri/cakisma-test-ortak.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -234,4 +235,21 @@ describe('Rota adımında şablondan gelen talimat (4472)', () => {
     await within(panel).findByText('Çapak al');
     expect(within(panel).queryByRole('button', { name: 'Bu parçaya özelleştir' })).toBeNull();
   });
+});
+
+acikFormSinavi('Adım talimatı', {
+  ac: async () => {
+    kur(YAZAN);
+    const yeni: TalimatlarCevabi = { ...YAYINDA, taslak: { surum: 1, tabanSurum: 2, yazan: kisi, yazma: '2026-10-29T09:00:00.000Z', adimlar: [yayin('Başkasının adımı')], koken: null } };
+    const d = cakismaSunucusu<{ taslakSurum: number | null }>({
+      oku: (y) => y.startsWith('/rota/urunler/11/talimatlar/10'), yeni, yaz: /talimat-taslak-kaydet$/, yeniSurum: 1, surumu: (g) => g.taslakSurum,
+    });
+    const panel = await adimAc();
+    fireEvent.click(within(panel).getByRole('tab', { name: /^Belgeler/ }));
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Talimatı düzenle' }));
+    return d;
+  },
+  yaz: () => { fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Başlık/), { target: { value: 'Benim adımım' } }); },
+  kaydet: () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Taslağı kaydet' })); },
+  gorur: () => { expect(within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(/^Başlık/).value).toBe('Başkasının adımı'); },
 });

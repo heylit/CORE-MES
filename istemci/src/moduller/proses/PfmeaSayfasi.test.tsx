@@ -7,6 +7,7 @@ import { emirsizSoruyuDene } from '../../ortak/yururluk/test-ortak.ts';
 import type { PfmeaCevabi, ProsesPanoCevabi, ProsesPanoSatiri, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { PfmeaSayfasi } from './PfmeaSayfasi.tsx';
 import { pfmeaListeSay, pfmeaListeSuz } from './pano.ts';
+import { acikFormSinavi, baskaYerSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 
 const islemler = vi.hoisted(() => ({ liste: ['proses.oku'] as string[] }));
 vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
@@ -433,3 +434,49 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     expect(screen.queryByRole('button', { name: /olarak yayınla/ })).toBeNull();
   });
 });
+
+type Pf = NonNullable<PfmeaCevabi['pfmea']>;
+const pfSunucusu = (ek: Partial<Pf>, yol: string) => {
+  sunucuKur(dolu);
+  return cakismaSunucusu({
+    oku: (y) => y.startsWith('/proses/pfmea?'), yeni: { ...dolu, pfmea: { ...dolu.pfmea!, surum: 5, ...ek } }, yaz: new RegExp(`/proses/pfmea/7/${yol}$`), yeniSurum: 5, cevap: () => ({ surum: 6 }),
+  });
+};
+const pencere = () => within(screen.getByRole('dialog'));
+const pencereyiKaydet = () => { fireEvent.click(pencere().getByRole('button', { name: 'Kaydet' })); };
+const kapsam = () => pencere().getByLabelText<HTMLTextAreaElement>(/Kapsam/);
+const planAc = async (ek: Partial<Pf>) => {
+  const d = pfSunucusu(ek, 'planlama');
+  cizdir();
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Düzenle' }))[0]!);
+  await screen.findByRole('dialog', { name: 'Planlama' });
+  return d;
+};
+const planYaz = () => { fireEvent.change(pencere().getByLabelText('Hedef tarih'), { target: { value: '2026-12-28' } }); };
+acikFormSinavi('PFMEA planlaması', { ac: () => planAc({ kapsam: 'ORN başkasının kapsamı' }), yaz: planYaz, kaydet: pencereyiKaydet, gorur: () => { expect(kapsam().value).toBe('ORN başkasının kapsamı'); } });
+baskaYerSinavi('PFMEA planlaması', { ac: () => planAc({ satirlar: [{ ...zincir, hataTuru: 'Çap küçük' }] }), yaz: planYaz, kaydet: pencereyiKaydet });
+
+const yapiAc = async (ek: Partial<Pf>) => {
+  const d = pfSunucusu(ek, 'yapi');
+  cizdir();
+  fireEvent.click(await screen.findByRole('button', { name: 'OP 10 yapı ve işlev' }));
+  await screen.findByRole('dialog', { name: /Yapı ve işlev/ });
+  return d;
+};
+const ogeler = () => pencere().getAllByLabelText<HTMLInputElement>('Öğe');
+const ogeYaz = () => { fireEvent.change(ogeler()[1]!, { target: { value: 'Ayarcı' } }); };
+const baskasininOgesi = [{ ...dolu.pfmea!.isOgeleri[0]!, ad: 'ORN-T09' }, ...dolu.pfmea!.isOgeleri.slice(1)];
+acikFormSinavi('PFMEA yapısı', { ac: () => yapiAc({ isOgeleri: baskasininOgesi }), yaz: ogeYaz, kaydet: pencereyiKaydet, gorur: () => { expect(ogeler()[0]!.value).toBe('ORN-T09'); } });
+baskaYerSinavi('PFMEA yapısı', { ac: () => yapiAc({ kapsam: 'ORN başkasının kapsamı' }), yaz: ogeYaz, kaydet: pencereyiKaydet });
+
+const zincirAc = async (ek: Partial<Pf>) => {
+  const d = pfSunucusu(ek, 'kaydet');
+  cizdir();
+  fireEvent.click(within(await screen.findByRole('table', { name: 'PFMEA matrisi' })).getByRole('button', { name: 'İş öğesi · Çap büyük · tam formda düzenle' }));
+  await screen.findByRole('dialog', { name: /^Hata zinciri/ });
+  return d;
+};
+const etki = () => pencere().getAllByLabelText<HTMLTextAreaElement>(/etki/i)[0]!;
+const zincirYaz = () => { fireEvent.click(pencere().getByRole('button', { name: 'Olasılık (1-10): 3' })); };
+acikFormSinavi('PFMEA hata zinciri', { ac: () => zincirAc({ satirlar: [{ ...zincir, etki: 'ORN başkasının etkisi' }] }), yaz: zincirYaz, kaydet: pencereyiKaydet, gorur: () => { expect(etki().value).toBe('ORN başkasının etkisi'); } });
+baskaYerSinavi('PFMEA hata zinciri', { ac: () => zincirAc({ satirlar: [zincir, { ...zincir, sira: 2, zincirNo: 2, hataTuru: 'Çap küçük' }] }), yaz: zincirYaz, kaydet: pencereyiKaydet });

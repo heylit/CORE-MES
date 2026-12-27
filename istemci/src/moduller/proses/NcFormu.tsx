@@ -6,7 +6,8 @@ import type {
 import {
   CokSatir, Dugme, FormPenceresi, Girdi, MakineSecici, MalzemeSecici, Secim, useBildirim, type SeciliKayit,
 } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -121,11 +122,17 @@ interface Ozellikler {
 
 // NC/CAM programı formu (3800): program, takım listesi ve aparatlar tek kayıtta. Takım ve aparat kartı Malzemeler'den seçilir
 // (Takımhane kütüphanesinin kartları); kopya kütüphane yoktur.
-export function NcFormu({ hedef, program, revizyonlar, seciliRevizyon, kapat }: Ozellikler) {
+export function NcFormu({ program: canli, ...diger }: Ozellikler) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(canli);
+  return <ProgramFormu key={anahtar} {...diger} program={kayit} yenile={yenile} />;
+}
+
+function ProgramFormu({ hedef, program, revizyonlar, seciliRevizyon, kapat, yenile }: Ozellikler & { yenile: (() => void) | undefined }) {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
   const parcaGerekli = program === null && hedef.parcaSec === true;
+  const programiOku = () => { if (program !== null) void istemci.invalidateQueries({ queryKey: anahtarlar.ncProgram(program.id) }); };
   const form = useForm<Degerler, NcProgramYazmaCevabi>({
     ilk: ilkDegerler(program, seciliRevizyon),
     hataIletisi: 'NC programı kaydedilemedi.',
@@ -140,11 +147,16 @@ export function NcFormu({ hedef, program, revizyonlar, seciliRevizyon, kapat }: 
           : api.post<NcProgramYazmaCevabi>(`/proses/nc-programlari/${String(program.id)}/kaydet`, { surum: program.surum, ...govde } satisfies NcProgramKaydetGovdesi, secenek);
       }, { istekKimligi });
       if (malzemeNo !== null) await istemci.invalidateQueries({ queryKey: anahtarlar.parca(malzemeNo) });
-      if (program !== null) void istemci.invalidateQueries({ queryKey: anahtarlar.ncProgram(program.id) });
+      programiOku();
       await istemci.invalidateQueries({ queryKey: anahtarlar.ncKutuphanesi() });
       return cevap;
     },
     basarili: () => { bildirim.bildir('tamam', 'NC programı kaydedildi.'); kapat(); },
+    hatada: (h) => {
+      if (!eskiSurumHatasiMi(h)) return;
+      programiOku();
+      if (hedef.malzemeNo !== null) void istemci.invalidateQueries({ queryKey: anahtarlar.parca(hedef.malzemeNo) });
+    },
   });
   const d = form.degerler;
   const takimYaz = (i: number, yama: Partial<TakimSatiri>) => { form.degistir({ takimlar: d.takimlar.map((t, j) => (j === i ? { ...t, ...yama } : t)) }); };
@@ -152,7 +164,7 @@ export function NcFormu({ hedef, program, revizyonlar, seciliRevizyon, kapat }: 
   const sonrakiT = (): string => `T${String(Math.max(0, ...d.takimlar.map((t) => Number(t.tNo.replace(/\D/g, '')) || 0)) + 1)}`;
 
   return (
-    <FormPenceresi acik kapat={kapat} baslik={program === null ? 'Yeni NC programı' : `${program.programKimligi ?? program.ad} düzenle`} form={form}>
+    <FormPenceresi acik kapat={kapat} baslik={program === null ? 'Yeni NC programı' : `${program.programKimligi ?? program.ad} düzenle`} form={form} {...(yenile ? { yenile } : {})}>
       <p className="tc-proses-not">{hedef.baslik}</p>
       <div className="tc-proses-form-iki">
         <Girdi etiket="Program kimliği" ipucu="Tezgâhtaki numara ya da dosya adı; bütün programlarda tekil" required {...form.alan('programKimligi')} />
