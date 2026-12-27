@@ -40,8 +40,8 @@ export function DurumBandi({ is, oz, since, adim, makine, ac, rotaAc, children }
 // is: işlemin yapıldığı iş; metnin yanında yazar.
 export interface GeriAlinan { metin: string; is: string; yap: () => void }
 // kalan: henüz işlenmemiş adet; hatalı parça da işlenmiştir. toplam: iyi, hatalı ve kalanın tümü. İkisi de hedefsiz işte null.
-export function SayacKarti({ is, hatali, kalan, toplam, yanEtiket, birim, etiket, cevrim, not = null, duzelt, geriAl }: {
-  is: Is; hatali: number | null; kalan: number | null; toplam: number | null; yanEtiket: string; birim: string; etiket: string; cevrim: CevrimOlcer; not?: { metin: string; uyari: boolean } | null; duzelt: (() => void) | null; geriAl: GeriAlinan | null;
+export function SayacKarti({ is, hatali, kalan, toplam, yanEtiket, birim, etiket, cevrim, not = null, hataliSatiri = null, duzelt, geriAl }: {
+  is: Is; hatali: number | null; kalan: number | null; toplam: number | null; yanEtiket: string; birim: string; etiket: string; cevrim: CevrimOlcer; not?: { metin: string; uyari: boolean } | null; hataliSatiri?: ReactNode; duzelt: (() => void) | null; geriAl: GeriAlinan | null;
 }) {
   const simdi = useSimdi(1000);
   const sureler = cevrim.sureler();
@@ -64,7 +64,10 @@ export function SayacKarti({ is, hatali, kalan, toplam, yanEtiket, birim, etiket
       {duzelt ? <button type="button" className="tc-ie-sayi" onClick={duzelt} title="Dokun: sayıyı düzelt" aria-label={`${etiket} ${sayi(is.good)}, sayıyı düzelt`}>{govde}</button> : <div className="tc-ie-sayi">{govde}</div>}
       {geriAl ? <button type="button" className="tc-ie-geri" onClick={geriAl.yap} aria-label={`Geri al: ${geriAl.metin} · ${geriAl.is}`}><b><Simge ad="rotate" boyut="k" />Geri al</b><small>{geriBas}{geriAyrinti === '' ? null : <span>{geriAyrinti}</span>}</small><small data-ayni={geriAl.is === is.no || undefined}>{geriAl.is}</small></button> : null}
       <dl className="tc-ie-adetler" aria-label={`Adetler, ${birim}`}>{adetler.map((x) => <div key={x.tur} data-tur={x.tur} data-var={x.tur === 'hatali' && (x.deger ?? 0) > 0 ? '' : undefined}><dt>{x.ad}</dt><dd>{x.deger === null ? '—' : sayi(x.deger)}</dd></div>)}</dl>
-      {not === null ? null : <p className="tc-ie-not" role="status" data-uyari={not.uyari || undefined}><Simge ad={not.uyari ? 'alert' : 'flag'} boyut="k" /><span>{not.metin}</span></p>}
+      <div className="tc-ie-notlar">
+        {not === null ? null : <p className="tc-ie-not" role="status" data-uyari={not.uyari || undefined}><Simge ad={not.uyari ? 'alert' : 'flag'} boyut="k" /><span>{not.metin}</span></p>}
+        {hataliSatiri}
+      </div>
       <span className="tc-ie-cubuk" {...(toplam === null ? { 'aria-hidden': true } : { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.floor(yuzde), 'aria-label': `${etiket} ilerlemesi` })}>
         <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width={yuzde} height="10" /><rect data-tur="hatali" x={yuzde} y="0" width={hataliYuzde} height="10" /></svg>
       </span>
