@@ -62,7 +62,7 @@ function Onay({ belge, acik, kapat, yayinlandi }: OnayOzellikleri) {
   const komut = useKomut(yol, (cevap) => {
     kapat();
     if (typeof acik === 'object' && 'yayinla' in acik) yayinlandi(cevap, acik.yayinla.id);
-  }, undefined, yururlukOnayi.sor);
+  }, undefined, { sor: yururlukOnayi.sor });
   if (yururlukOnayi.pencere !== null) return yururlukOnayi.pencere;
   return (
     <OnayPenceresi acik baslik={baslik} onayMetni={onayMetni} tehlikeli={tehlikeli} yukleniyor={komut.yukleniyor} onayla={() => { komut.gonder(govde); }} vazgec={kapat}>
