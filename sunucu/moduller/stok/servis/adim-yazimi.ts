@@ -33,6 +33,7 @@ import {
   mirastanCekilecek,
   sayimAzalisPlani,
 } from '../kurallar.ts';
+import { KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
@@ -234,7 +235,8 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       await kilitliPayYeter(db, y, c.malzemeId, c.kaynakStatuId, a);
       giren = await statuTasi(db, y.kisiId, {
         malzemeId: c.malzemeId, partiId: a.partiId, kaynakKonumId: a.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId,
-        kaynakKalite: a.kaliteDurumu, hedefKalite: enKotuKalite(kalite, a.kaliteDurumu), miktar: a.miktar, aciklama: y.aciklama, uretimEmriId: y.uretimEmriId,
+        kaynakKalite: a.kaliteDurumu, hedefKalite: enKotuKalite(kalite, a.kaliteDurumu), miktar: a.miktar, uretimEmriId: y.uretimEmriId,
+        aciklama: y.kalite === 'karar_bekliyor' && a.kaliteDurumu === 'red' ? `${y.aciklama}${KARARINI_BEKLER}` : y.aciklama,
         ...(a.ortulu === undefined ? {} : { eksiden: false }),
       });
       kalite = enKotuKalite(kalite, a.kaliteDurumu);

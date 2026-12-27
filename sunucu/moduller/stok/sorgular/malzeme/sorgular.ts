@@ -129,6 +129,10 @@ export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null):
       AND ($1::int[] IS NOT NULL OR EXISTS (SELECT 1 FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
             WHERE b.parti_id = s.parti_id AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0))
     ORDER BY m.zaman, s.id`, [idler]);
+// 5383: lotların, düzeltilmemiş mal kabul belgelerindeki GKK satırları.
+export const lotlarinGkkSatirlari = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; satirId: number }[]> => db.sorgu(
+  `SELECT s.parti_id AS "partiId", s.id AS "satirId" FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+    WHERE s.parti_id = ANY($1::int[]) AND ${GKK_SATIRI} AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id) ORDER BY s.id`, [[...partiIdler]]);
 // 4890: satın alınıp gelmiş, giriş kontrolünde karar bekleyen miktar, malzeme ve parça revizyonu başına. Lotun bakiyesi bir kez sayılır (aynı lota iki kabul
 // yazılabilir); tür süzgeci satın alınmayan girişi (iade) dışarıda tutar.
 const KABULDE_BEKLER = (turler: string): string => `EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id

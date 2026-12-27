@@ -2331,6 +2331,11 @@ export const kararsizYolda = (kalanlar: readonly YoldakiTeslim[], uretimEmriId: 
   enAzi(sifirdan(kalan), kalanlar.reduce((t, x) => t + (x.sahibi === null || x.sahibi === uretimEmriId ? binde(x.miktar) : 0n), 0n));
 export const yoldaKararsizIletisi = (adet: string): string =>
   `Karar yoldaki ${adet} parçaya işlenmedi; stokta "karar bekliyor" görünür. Teslim alan bu parçaları verilen karara göre ayırsın.`;
+// 5383: karar verilirken uygunsuzlukta duran parça kırmızı kalır. Uygunsuzluk kapanmış ama parça bırakılmamış da olabilir.
+export const uygunsuzluktaKararIletisi = (karar: 'onay' | 'ret', adet: string): string => (karar === 'onay'
+  ? `${adet} adet uygunsuzlukta; onaylandı, uygunsuzluk kapanışında bırakılana kadar kırmızı kalır.`
+  : `${adet} adet uygunsuzlukta; reddedildi, uygunsuzluk kapansa da kırmızı kalır.`);
+export const bulunamayanKararIletisi = (adet: string): string => `${adet} adet stokta bulunamadı; karar o parçalara işlenmedi.`;
 
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla
 // kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
