@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Link } from 'react-router-dom';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -240,6 +240,23 @@ describe('eski adresler (5359)', () => {
     await satirBul('mak:900');
     fireEvent.click(cip(/^Hepsi/)!);
     expect(adres(), 'süzgeç değişince makine adresten düşer').toBe('/istasyonlar');
+  });
+
+  it('5377: makineler geç gelirse ?makine adresten düşmez, cevap gelince satır işaretlenir', async () => {
+    const ilk = MAKINELER.makineler[0]!;
+    sunucuKur(OKUYUCU);
+    const asil = globalThis.fetch;
+    let ver: () => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((yol: string, secenek?: RequestInit) => (yol.includes('/makineler?')
+      ? new Promise<Response>((coz) => { ver = () => { coz(new Response(JSON.stringify({ makineler: [{ ...ilk, id: 900, kod: 'ORN-1' }] }))); }; })
+      : asil(yol, secenek))));
+    goster(<Istasyonlar />, '/istasyonlar?makine=900');
+    await waitFor(() => { expect(vi.mocked(globalThis.fetch).mock.calls.some(([yol]) => String(yol).includes('/makineler?'))).toBe(true); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 50); }); });
+    expect(adres()).toBe('/istasyonlar?makine=900');
+    await act(async () => { ver(); });
+    await satirBul('mak:900');
+    expect(adres()).toBe('/istasyonlar?makine=900&suzgec=makine');
   });
 
   it('5377 E3-E5: sayfa açıkken bağlantıyla gelinen kayıt görünür; önceki arama ve süzgeç onu gizlemez, aynı bağlantıya ikinci basış da gösterir', async () => {
