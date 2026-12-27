@@ -205,6 +205,8 @@ test.describe('sayfalarla birlikte', () => {
       const r = d.getBoundingClientRect();
       return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.tc-wg-serit') !== null;
     }).map((d) => d.textContent))).toEqual([]);
+    // Sayfanın açılır listesi (--z-ust) şeridin üstünde açılır.
+    expect(await serit(page).evaluate((s) => { const k = getComputedStyle(s); return Number(k.zIndex) < Number(k.getPropertyValue('--z-ust')); })).toBe(true);
   });
 
   test('sayfada yarım form varken tuşa basınca çıkış sorulur; "Burada kal" yazılanı tutar (P3)', async ({ page, ac }) => {
