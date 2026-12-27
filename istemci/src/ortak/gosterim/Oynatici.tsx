@@ -6,6 +6,7 @@ import { KENAR, ayniMi, balonYeri, kutuOku, type Kutu } from './balon.ts';
 import { useGercekUyari } from './gercek-uyari.ts';
 import { tuslariAl } from './klavye.ts';
 import { useOynatma } from './oynatma.ts';
+import { sesAdresi, useSes } from './ses.ts';
 import { hedefiBul } from './surucu.ts';
 import { adimSuresi, bolumSuresi, type GosterimTanimi } from './tanim.ts';
 import './gosterim.css';
@@ -35,7 +36,8 @@ export function Oynatici({ tanim, bolum: ilkBolum, cihazProfili, tarif, kapat, i
   const cerceve = useRef<HTMLIFrameElement>(null);
   const balon = useRef<HTMLParagraphElement | null>(null);
   const kok = useKatman<HTMLDivElement>(true, kapat);
-  const o = useOynatma(tanim, ilkBolum, cerceve);
+  const ses = useSes();
+  const o = useOynatma(tanim, ilkBolum, cerceve, ses.seslendirici);
   const [olcu, olcuYaz] = useState<{ hedef: Kutu | null; bak: readonly Kutu[]; balonBoy: number; en: number; boy: number }>({ hedef: null, bak: [], balonBoy: 0, en: 0, boy: 0 });
   const uyari = useGercekUyari(tanim.gercekUyari, '.tc-gst');
   const { duraklat, oynatDurdur, hedef } = o;
@@ -45,6 +47,7 @@ export function Oynatici({ tanim, bolum: ilkBolum, cihazProfili, tarif, kapat, i
   const adim = bolum.adimlar[o.yer.adim] ?? bolum.adimlar[0];
   const bitti = o.hal === 'bitti' || o.hal === 'hata';
   const calar = o.oynuyor && !bitti;
+  const sesli = tanim.bolumler.some((b) => b.adimlar.some((a) => sesAdresi(a.metin) !== null));
 
   // Hedef açılan pencereyle birlikte kayar ve büyür: yeri her karede ölçülür.
   useEffect(() => {
@@ -142,7 +145,8 @@ export function Oynatici({ tanim, bolum: ilkBolum, cihazProfili, tarif, kapat, i
           <button type="button" className="tc-gst-oynat" aria-label={calar ? 'Duraklat' : 'Oynat'} onClick={oynatDurdur} data-ilk-odak><Simge ad={calar ? 'pause' : 'play'} /></button>
           <button type="button" aria-label="Sonraki adım" onClick={ileri}><Simge ad="next" /></button>
           <span className="tc-gst-ornek">Örnek<em>, kayıt yazılmaz</em></span>
-          <div className="tc-gst-ad"><b>{bolum.baslik}</b><span><i>{yer.bolum + 1}. bölüm</i> <i><em>adım </em>{yer.adim + 1}/{bolum.adimlar.length}</i></span></div>
+          <div className="tc-gst-ad"><b>{bolum.baslik}</b><span><i>{yer.bolum + 1}. bölüm</i> <i><em>adım </em>{yer.adim + 1}/{bolum.adimlar.length}</i>{sesli && ses.acik ? <> · <i>Yapay ses</i></> : null}</span></div>
+          {sesli ? <button type="button" aria-label="Sesli anlatım (yapay ses)" title="Sesli anlatım (yapay ses)" aria-pressed={ses.acik} onClick={ses.degistir}><Simge ad={ses.acik ? 'ses' : 'ses-kapali'} /></button> : null}
           <button type="button" className="tc-gst-hiz" onClick={o.hizDegistir} aria-label={`Hız ${String(o.hiz).replace('.', ',')}`}>{String(o.hiz).replace('.', ',')}×</button>
           <button type="button" aria-label="Kapat" onClick={kapat}><Simge ad="x" /></button>
         </div>
