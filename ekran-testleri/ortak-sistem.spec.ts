@@ -7,7 +7,7 @@ test.use({ hesap: 'ornek.yonetici' });
 
 // 4470: Stok menüsü üç maddeye indi; uzun şeridi olan modülde ölçülür.
 test('ikinci menü: sağ ok sekme sınırına hizalı bir sayfa kaydırır, sol ok geri getirir', async ({ page, ag, ac }) => {
-  await ac('/kalite-merkezi');
+  await ac('/smartes');
   const kap = page.locator('.tc-ikinci-kap');
   const nav = page.getByRole('navigation', { name: /menüsü$/ });
   await expect(nav).toBeVisible();
