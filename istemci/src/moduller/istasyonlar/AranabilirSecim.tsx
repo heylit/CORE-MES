@@ -1,7 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Simge, useAcilirKonum } from '../../ortak/arayuz/index.ts';
-import { aramayaUyar } from './ListeAraclari.tsx';
+import './istasyonlar.css';
+
+// Kodlar ASCII büyük harfle yazılır ("EKIP"); Türkçe küçültme onu "ekıp" yapar ve "ekip" araması bulamaz. Bu yüzden ı ile i eş sayılır.
+const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
+
+// Aranan metin alanlardan birinde geçiyorsa satır görünür; harf büyüklüğü gözetilmez.
+function aramayaUyar(aranan: string, alanlar: readonly (string | null | undefined)[]): boolean {
+  const a = kucuk(aranan.trim());
+  return a === '' || alanlar.some((m) => m != null && kucuk(m).includes(a));
+}
 
 export interface AranabilirSecenek {
   deger: string;

@@ -40,8 +40,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('makine penceresinde "Form ekle": form aranır, dokununca istasyona bağlı açılır', async ({ page, ac }) => {
-  await ac('/istasyonlar/makineler');
-  await page.getByRole('button', { name: 'ORN-CNC-T1 ayrıntı' }).click();
+  await ac('/istasyonlar?suzgec=makine&ara=ORN-CNC-T1');
+  await page.locator('tr[data-satir]').filter({ hasText: 'ORN-CNC-T1' }).first().click();
   await expect(page.getByText('İstasyonun formları: ORN-TORNA-1')).toBeVisible();
   expect(await formEkle(page)).toMatchObject({ tur: 'istasyon', ad: expect.stringContaining('ORN-TORNA-1') as unknown });
 });
@@ -51,8 +51,8 @@ test.describe('form yetkisi olmayan', () => {
 
   test('makine penceresinde bölüm çizilmez, form istenmez', async ({ page, ac }) => {
     const istenen = await formYetkisiz(page);
-    await ac('/istasyonlar/makineler');
-    await page.getByRole('button', { name: 'ORN-CNC-T1 ayrıntı' }).click();
+    await ac('/istasyonlar?suzgec=makine&ara=ORN-CNC-T1');
+    await page.locator('tr[data-satir]').filter({ hasText: 'ORN-CNC-T1' }).first().click();
     await expect(page.getByRole('heading', { name: 'Kişiler' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Formlar' })).toHaveCount(0);
     expect(istenen).toEqual([]);
