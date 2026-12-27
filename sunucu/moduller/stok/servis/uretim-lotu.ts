@@ -10,7 +10,6 @@ import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKolla
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { payKalemleri } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec } from '../kurallar.ts';
-import { girdiKalemleri } from '../malzeme-karti-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
