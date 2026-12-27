@@ -283,7 +283,16 @@ export function useFormKaydi<K extends Kayit>(kayit: K | null, depo: IkDeposu, a
 // `uyariFormda`: çakışmayı çağıran form kendi içinde, "Kaydı yenile"nin yanında gösterir; ayrıca bildirim çıksa telefonda o düğmeyi örter.
 export interface YazmaSecenegi { uyariFormda?: boolean }
 
-export function useIkKomutu(): Omit<IkKomutlari, 'kaydet'> & { kaydet: (kayit: Kayit, secenek?: YazmaSecenegi) => Promise<IkKayit | null>; calisiyor: boolean } {
+export const SILERKEN_DEGISTI = 'Kayıt siz silmeye başladıktan sonra değişti; silinmedi. Güncel haline bakıp yeniden silin.';
+// Onay penceresi açılırken okunan kayıtlar silinirken hâlâ aynı mı: araya giren değişiklik ya da yeni bağlı kayıt görülmeden silinmez.
+export const ayniKayitlar = (okunan: readonly Kayit[], guncel: readonly Kayit[]): boolean =>
+  okunan.length === guncel.length && okunan.every((k) => guncel.some((g) => g.id === k.id && okunanSurum(g) === okunanSurum(k)));
+
+export function useIkKomutu(): Omit<IkKomutlari, 'kaydet' | 'topluKaydet'> & {
+  kaydet: (kayit: Kayit, secenek?: YazmaSecenegi) => Promise<IkKayit | null>;
+  topluKaydet: (kayitlar: readonly Kayit[], secenek?: YazmaSecenegi) => Promise<void>;
+  calisiyor: boolean;
+} {
   const sorgu = useQueryClient();
   const yetki = useYetki();
   const { bildir } = useBildirim();
@@ -314,6 +323,9 @@ export function useIkKomutu(): Omit<IkKomutlari, 'kaydet'> & { kaydet: (kayit: K
     if (bekleyen && (kayit.kind === 'emp' || kayit.kind === 'dept')) void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
     return c;
   }, [mutasyon, komutlar, sorgu]);
+  const topluKaydet = useCallback(async (kayitlar: readonly Kayit[], secenek: YazmaSecenegi = {}) => {
+    await mutasyon.mutateAsync({ is: () => komutlar.topluKaydet(kayitlar), ...secenek });
+  }, [mutasyon, komutlar]);
   // Puantaj depoya girmez: yazınca açık ayların sorguları yeniden okunur.
   const puantajYazSar = sar(komutlar.puantajYaz);
   const puantajYaz = useCallback(async (gunler: readonly IkPuantajGunuGirdisi[]) => {
@@ -322,7 +334,7 @@ export function useIkKomutu(): Omit<IkKomutlari, 'kaydet'> & { kaydet: (kayit: K
     return c;
   }, [puantajYazSar, sorgu]);
   return {
-    kaydet, topluKaydet: sar(komutlar.topluKaydet), izinKarar: sar(komutlar.izinKarar), iptal: sar(komutlar.iptal), geriAl: sar(komutlar.geriAl), ayarKaydet: sar(komutlar.ayarKaydet),
+    kaydet, topluKaydet, izinKarar: sar(komutlar.izinKarar), iptal: sar(komutlar.iptal), geriAl: sar(komutlar.geriAl), ayarKaydet: sar(komutlar.ayarKaydet),
     bordroKesinlestir: sar(komutlar.bordroKesinlestir), bordroGordum: sar(komutlar.bordroGordum), puantajYaz,
     calisiyor: mutasyon.isPending,
   };

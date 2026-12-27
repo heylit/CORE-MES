@@ -178,7 +178,7 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
             {yaz && bicim === 'metin' && !k && (
               <>
                 <Dugme onClick={() => { void komut.kaydet({ ...metinTabani, ozelMetin: metin }).then(() => { taslakMetinYaz(null); bildir('tamam', 'Özel ilan metni kaydedildi; “Metni kopyala” ve kanallarda bu metin kullanılacak.'); }, (h: unknown) => { bildir('hata', hataIletisi(h, 'İlan metni kaydedilemedi.')); }); }}>Bu metni kaydet</Dugme>
-                {p.ozelMetin && <Dugme onClick={() => { const { ozelMetin: _o, ...geriKalan } = p; void komut.kaydet(geriKalan as Pozisyon).then(() => { taslakMetinYaz(null); bildir('tamam', 'Metin ilan alanlarından yeniden oluşturuluyor.'); }); }}>Şablona dön</Dugme>}
+                {p.ozelMetin && <Dugme onClick={() => { const { ozelMetin: _o, ...geriKalan } = metinTabani; void komut.kaydet(geriKalan as Pozisyon).then(() => { taslakMetinYaz(null); bildir('tamam', 'Metin ilan alanlarından yeniden oluşturuluyor.'); }, (h: unknown) => { bildir('hata', hataIletisi(h, 'Şablona dönülemedi.')); }); }}>Şablona dön</Dugme>}
               </>
             )}
           </div>

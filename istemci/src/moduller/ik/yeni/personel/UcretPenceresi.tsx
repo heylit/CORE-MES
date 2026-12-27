@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Girdi, Secim } from '../../../../ortak/arayuz/Alan.tsx';
+import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
+import { KayitHatasi } from '../../../../ortak/arayuz/KayitHatasi.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
 import { Simge } from '../../../../ortak/arayuz/Simge.tsx';
+import { eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { para, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import type { Personel } from '../tipler.ts';
-import { useIkKomutu } from '../veri.ts';
+import { useFormKaydi, useIkKomutu } from '../veri.ts';
 import { adSoyadMetni, bugun, sayi, ucretTarihte, ucretUygula, uzunTarih, ZAM_NEDENLERI } from './kurallar.ts';
-import { useYazma } from './yazma.ts';
 
 type Yontem = 'tutar' | 'yuzde';
 const YONTEMLER = [{ deger: 'tutar', baslik: 'Yeni brüt tutar' }, { deger: 'yuzde', baslik: 'Yüzde artış' }] as const;
@@ -24,9 +26,12 @@ export function yeniBrut(mevcut: number, yontem: Yontem, deger: number): number 
 }
 
 // Ücret değişikliği: ileri tarihli olursa planlı satır olarak yazılır; kesinleşmiş bordrolar değişmez.
-export function UcretPenceresi({ acik, kapat, p, o }: { acik: boolean; kapat: () => void; p: Personel; o: IkEkranOzellikleri }) {
+// Yüzde açılıştaki ücretten hesaplanır: arada başkası zam yazdıysa onun üstüne binmez, önce kayıt yenilenir.
+export function UcretPenceresi({ acik, kapat, p: canli, o }: { acik: boolean; kapat: () => void; p: Personel; o: IkEkranOzellikleri }) {
   const komut = useIkKomutu();
-  const yaz = useYazma();
+  const { bildir } = useBildirim();
+  const { kayit, yeni, al } = useFormKaydi(canli, o.depo, acik);
+  const p = kayit ?? canli;
   const gun = bugun();
   const mevcut = ucretTarihte(p, gun);
   const [tarih, tarihYaz] = useState(onerilenTarih(gun));
@@ -36,10 +41,10 @@ export function UcretPenceresi({ acik, kapat, p, o }: { acik: boolean; kapat: ()
   const [not, notYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!acik) return;
-    tarihYaz(onerilenTarih(gun)); yontemYaz('tutar'); degerYaz(String(mevcut)); nedenYaz(ZAM_NEDENLERI[0]); notYaz(''); hataYaz(null);
-  }, [acik]);
+  const bastan = (k: Personel) => {
+    tarihYaz(onerilenTarih(gun)); yontemYaz('tutar'); degerYaz(String(ucretTarihte(k, gun))); nedenYaz(ZAM_NEDENLERI[0]); notYaz(''); hataYaz(null);
+  };
+  useEffect(() => { if (acik) bastan(p); }, [acik]);
 
   const nb = yeniBrut(mevcut, yontem, sayi(deger));
   const fark = mevcut ? Math.round((nb / mevcut - 1) * 1000) / 10 : null;
@@ -48,12 +53,16 @@ export function UcretPenceresi({ acik, kapat, p, o }: { acik: boolean; kapat: ()
   const kaydet = async () => {
     if (!tarih || !(nb > 0)) { hataYaz('Tarih ve geçerli bir tutar girin.'); return; }
     if (p.iseGiris && tarih < p.iseGiris) { hataYaz('Yürürlük tarihi işe girişten önce olamaz.'); return; }
-    const tamam = await yaz(
-      komut.kaydet(ucretUygula(p, tarih, nb, neden, not.trim(), gun)),
-      tarih > gun ? `Ücret değişikliği ${uzunTarih(tarih)} için planlandı.` : 'Ücret güncellendi.',
-      'Ücret değişikliği kaydedilemedi.',
-    );
-    if (tamam) kapat();
+    hataYaz(null);
+    try {
+      await komut.kaydet(ucretUygula(p, tarih, nb, neden, not.trim(), gun), { uyariFormda: true });
+    } catch (h) {
+      if (eskiSurumHatasiMi(h)) hataYaz(hataIletisi(h, 'Ücret değişikliği kaydedilemedi.'));
+      else bildir('hata', 'Ücret değişikliği kaydedilemedi.');
+      return;
+    }
+    bildir('tamam', tarih > gun ? `Ücret değişikliği ${uzunTarih(tarih)} için planlandı.` : 'Ücret güncellendi.');
+    kapat();
   };
 
   return (
@@ -66,6 +75,7 @@ export function UcretPenceresi({ acik, kapat, p, o }: { acik: boolean; kapat: ()
         </>
       )}
     >
+      <KayitHatasi ileti={hata} yenile={yeni ? () => { al(yeni); bastan(yeni); } : undefined} />
       <div className="tc-ikp-form-alanlar">
         <Girdi etiket="Yürürlük tarihi" type="date" ipucu="Ayın ilk günü önerilir." value={tarih} onChange={(e) => { tarihYaz(e.target.value); }} />
         <Secim
@@ -87,7 +97,6 @@ export function UcretPenceresi({ acik, kapat, p, o }: { acik: boolean; kapat: ()
           <span>Bu tarihten sonra kesinleşmiş bordro var; o aylar değişmez. Fark ödemesini ilgili bordroya ek ödeme olarak girin.</span>
         </p>
       )}
-      {hata && <p className="tc-ikp-hata" role="alert">{hata}</p>}
     </Pencere>
   );
 }
