@@ -1,0 +1,69 @@
+// Elle statü çevirme, üretim girişini düşme, istasyondan teslim edilen.
+import type { Db } from '#cekirdek/db.ts';
+import { dogrulama } from '#cekirdek/hata.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { binde, bindenMetin } from '../kurallar.ts';
+import { lotaDevret } from './uretim-lotu.ts';
+import * as sorgular from '../sorgular.ts';
+import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
+import { rezerveDegistir } from './rezerve.ts';
+
+// Aynı konumda statü dönüşümü (statuDegistir'in transaction içi hâli; konum ve miktar çağıranda denetlenmiştir).
+export async function statuCevir(db: Db, kisiId: number, d: {
+  malzemeId: number; konumId: number; partiId: number; kaynakStatuId: number | null; hedefStatuId: number | null; kaynakKalite?: KaliteDurumu; hedefKalite?: KaliteDurumu;
+  miktar: bigint; aciklama: string; uretimEmriId: number;
+}): Promise<void> {
+  const kq = d.kaynakKalite ?? 'serbest', hq = d.hedefKalite ?? 'serbest';
+  await siraliKilitle(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.kaynakStatuId, kaliteDurumu: kq }, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.hedefStatuId, kaliteDurumu: hq });
+  await sorgular.hareketYaz(db, hareket({
+    tur: 'transfer', malzemeId: d.malzemeId, miktar: bindenMetin(d.miktar), kisiId, partiId: d.partiId, partiSecimi: 'kisi', kaynakKonumId: d.konumId, hedefKonumId: d.konumId,
+    kaynakStatuId: d.kaynakStatuId, hedefStatuId: d.hedefStatuId, kaynakKaliteDurumu: kq, hedefKaliteDurumu: hq, uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
+  }));
+  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.kaynakStatuId, kaliteDurumu: kq, fark: -d.miktar });
+  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.hedefStatuId, kaliteDurumu: hq, fark: d.miktar, ilkGiris: new Date().toISOString() });
+  await rezerveDegistir(db, { malzemeId: d.malzemeId, statuId: d.kaynakStatuId, uretimEmriId: d.uretimEmriId, fark: -d.miktar });
+  await rezerveDegistir(db, { malzemeId: d.malzemeId, statuId: d.hedefStatuId, uretimEmriId: d.uretimEmriId, fark: d.miktar });
+}
+
+// Sayım azalışı üretim girişinden düşülür: en son girişler bütün olarak geri alınır, fazlası yeniden girilir. Böylece emrin girilen
+// üretimi (tamamlamadaki "girilen") ve hareket defteri tutarlı kalır; çıkış nedeni uydurulmaz.
+// Giriş hareketi parti ve statüyle seçilir; düşüş bakiyenin bugünkü kalite durumundan yazılır (kalite kararı girişten sonra değişmiş olabilir).
+export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: number; konumId: number; uretimEmriId: number; partiId: number; statuId: number | null; kaliteDurumu?: KaliteDurumu; miktar: bigint; aciklama: string }): Promise<void> {
+  const q = d.kaliteDurumu ?? 'serbest';
+  const secilen: { id: number; miktar: string; partiId: number; ust: boolean }[] = [];
+  let toplam = 0n;
+  for (const h of await sorgular.geriAlinmamisUretimGirisleri(db, d.konumId, d.partiId, d.statuId)) {
+    if (toplam >= d.miktar) break;
+    secilen.push(h);
+    toplam += binde(h.miktar);
+  }
+  if (toplam < d.miktar) throw dogrulama('Bu istasyonda düşülecek üretim girişi yok; sayıyı stok sorumlusu düzeltsin.', 'saglamAdet');
+  // Son girişin fazlası yeniden girilir: lotun kendi girişinde bugünkü partisine, bölünmüş lotun üst lot girişinde üst lotun partisine (kalanı oradadır).
+  const fazla = toplam - d.miktar;
+  const son = secilen.at(-1);
+  const fazlaPartisi = son?.ust === true ? son.partiId : d.partiId;
+  if (son?.ust === true) await siraliKilitle(db, ...[d.partiId, ...new Set(secilen.map((h) => h.partiId))].map((partiId) => ({ malzemeId: d.malzemeId, konumId: d.konumId, partiId, statuId: d.statuId, kaliteDurumu: q })));
+  if (fazla > 0n) {
+    await sorgular.hareketYaz(db, hareket({
+      tur: 'giris', malzemeId: d.malzemeId, miktar: bindenMetin(fazla), kisiId, partiId: fazlaPartisi, partiSecimi: 'giris', hedefKonumId: d.konumId,
+      hedefStatuId: d.statuId, hedefKaliteDurumu: q, girisKaynagi: 'uretim', uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
+    }));
+    await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: fazlaPartisi, statuId: d.statuId, kaliteDurumu: q, fark: fazla });
+  }
+  for (const h of secilen) {
+    // 4694 b: giriş lotun eski numarasındaysa parça önce oraya döner; geri alma girişin partisine yazılır, eski numarada stok kalmaz.
+    const tasinan = h === son && h.ust ? binde(h.miktar) - fazla : binde(h.miktar);
+    if (h.partiId !== d.partiId) await lotaDevret(db, kisiId, { ...d, statuId: d.statuId, kalite: q, kaynakParti: d.partiId, hedefParti: h.partiId, miktar: bindenMetin(tasinan), aciklama: d.aciklama });
+    await sorgular.hareketYaz(db, hareket({
+      tur: 'geri_alma', malzemeId: d.malzemeId, miktar: h.miktar, kisiId, partiId: h.partiId, partiSecimi: 'kisi', kaynakKonumId: d.konumId,
+      kaynakStatuId: d.statuId, kaynakKaliteDurumu: q, uretimEmriId: d.uretimEmriId, geriAlinanId: h.id, aciklama: d.aciklama,
+    }));
+    await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: h.partiId, statuId: d.statuId, kaliteDurumu: q, fark: -binde(h.miktar) });
+  }
+}
+
+// Emrin bu istasyondan teslim edilen miktarı (yoldaki ve alınan); istasyonun konumu yoksa sıfır değil null: hiç teslim olmamıştır.
+export async function istasyondanTeslimEdilen(db: Db, g: { uretimEmriId: number; istasyonId: number }): Promise<string | null> {
+  const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
+  return konumId === null ? null : bindenMetin(binde(await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId)));
+}
