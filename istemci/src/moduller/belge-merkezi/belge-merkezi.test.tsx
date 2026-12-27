@@ -10,11 +10,9 @@ import { CerceveSayacBaglami } from '../../ortak/rota/cerceve-sayaclari.ts';
 import { gorunenKomutlar } from '../../ortak/rota/komutlar.ts';
 import { IKINCI_MENULER, SAYFALAR } from '#paylasilan/sayfalar.ts';
 import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
-import { Belgeler } from './Belgeler.tsx';
 import { rotalar } from './rotalar.tsx';
 import { komutlar } from './komutlar.ts';
 import { BelgeSayfasi } from './BelgeSayfasi.tsx';
-import { PdfDuzenleyici } from './duzenle/PdfDuzenleyici.tsx';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
 import { base64Yaz, dosyaYukle, PARCA_BAYT, sha256Yazilim } from './dosya-aktarimi.ts';
@@ -94,13 +92,7 @@ function ac(adres: string) {
       <BildirimSaglayici>
         <MemoryRouter initialEntries={[adres]}>
           <Routes>
-            <Route path="/cizimler" element={<Belgeler />} />
-            <Route path="/cizimler/arsiv" element={<Belgeler arsiv />} />
-            <Route path="/cizimler/teknik-resim" element={<Belgeler tur="teknik-resim" />} />
-            <Route path="/cizimler/3b-model" element={<Belgeler tur="3b-model" />} />
-            {rotalar.filter((r) => /diger|sertifika|irsaliye|kroki/.test(r.yol)).map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
-            <Route path="/cizimler/belge/:id" element={<BelgeSayfasi />} />
-            <Route path="/cizimler/belge/:id/duzenle/:revizyonId" element={<PdfDuzenleyici />} />
+            {rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
           </Routes>
         </MemoryRouter>
       </BildirimSaglayici>
@@ -236,23 +228,23 @@ describe('cizimler ekranları', () => {
     expect(screen.queryByRole('button', { name: /Yeni belge/ })).toBeNull();
   });
 
-  it('tür bölümü sorguya türü, arşiv bölümü arşivi yazar', async () => {
+  it('tür çipi sorguya türü, Arşiv çipi arşivi yazar', async () => {
     const cagrilar = sunucuKur(YAZAR);
-    ac('/cizimler/teknik-resim');
+    ac('/cizimler?grup=teknik-resim');
     expect(await screen.findByRole('button', { name: /Yeni belge/ })).toBeTruthy();
-    expect(cagrilar.some((c) => c.yol.startsWith('/cizimler?') && c.yol.includes('tur=teknik-resim') && c.yol.includes('arsiv=hayir'))).toBe(true);
+    expect(cagrilar.some((c) => c.yol.startsWith('/cizimler?') && c.yol.includes('grup=teknik-resim'))).toBe(true);
     cleanup();
     const ikinci = sunucuKur(YAZAR);
-    ac('/cizimler/arsiv');
+    ac('/cizimler?grup=arsiv');
     await screen.findByText('Deneme flanş');
-    expect(ikinci.some((c) => c.yol.includes('arsiv=evet'))).toBe(true);
+    expect(ikinci.some((c) => c.yol.includes('grup=arsiv'))).toBe(true);
     expect(screen.queryByRole('button', { name: /Yeni belge/ })).toBeNull();
   });
 
-  it('3063 İrsaliyeler bölümünde yazara da yeni belge düğmesi yok; ?yeni=1 pencere açmaz', async () => {
+  it('3063 irsaliye seçiliyken yazara da yeni belge düğmesi yok; ?yeni=1 pencere açmaz', async () => {
     const c = sunucuKur(YAZAR);
     ac('/cizimler/irsaliye?yeni=1');
-    await waitFor(() => { expect(c.some((x) => x.yol.includes('tur=irsaliye'))).toBe(true); });
+    await waitFor(() => { expect(c.some((x) => x.yol.includes('grup=diger') && x.yol.includes('alt=irsaliye'))).toBe(true); });
     expect(screen.queryByRole('button', { name: /Yeni belge/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yükle' })).toBeNull();
   });
@@ -275,7 +267,7 @@ describe('cizimler ekranları', () => {
     sunucuKur(YAZAR);
     ac('/cizimler/sertifika?yeni=1');
     const pencere = await screen.findByRole('dialog');
-    expect((within(pencere).getByLabelText('Tür') as HTMLSelectElement).value).toBe('sertifika');
+    expect((within(pencere).getByLabelText(/^Tür/) as HTMLSelectElement).value).toBe('sertifika');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
   });
@@ -299,39 +291,41 @@ describe('cizimler ekranları', () => {
     expect(gorunen(OKUR)).toEqual([]);
   });
 
-  it('CZ-16, 4951: 3B bölümü parça modelleriyle açılır, makineler ikinci sekmededir; sekme sorguya makine süzgecini yazar, öbür bölümlerde sekme yok', async () => {
+  it('CZ-16, 4951: 3B seçilince modelin bağı da seçilir, eski 3B adresi malzeme modelleriyle açılır; öbür türlerde bu seçim yok', async () => {
     const cagrilar = sunucuKur(YAZAR);
     ac('/cizimler/3b-model');
-    const malzeme = await screen.findByRole('tab', { name: /Malzemeler 3B/ });
-    expect(malzeme.getAttribute('aria-selected')).toBe('true');
-    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=3b-model') && c.yol.includes('makine=hayir'))).toBe(true); });
-    fireEvent.click(screen.getByRole('tab', { name: /Makineler 3B/ }));
-    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=3b-model') && c.yol.includes('makine=evet'))).toBe(true); });
+    const bag = await screen.findByLabelText<HTMLSelectElement>('Modelin bağı');
+    expect(bag.value).toBe('malzeme');
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.startsWith('/cizimler?') && c.yol.includes('grup=3b-model') && c.yol.includes('alt=malzeme'))).toBe(true); });
+    fireEvent.change(bag, { target: { value: 'makine' } });
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.startsWith('/cizimler?') && c.yol.includes('grup=3b-model') && c.yol.includes('alt=makine'))).toBe(true); });
     cleanup();
     const ikinci = sunucuKur(YAZAR);
-    ac('/cizimler/teknik-resim');
+    ac('/cizimler?grup=teknik-resim&alt=makine');
     await screen.findByRole('button', { name: /Yeni belge/ });
-    expect(screen.queryByRole('tab', { name: /Makineler 3B/ })).toBeNull();
-    expect(ikinci.some((c) => c.yol.includes('makine='))).toBe(false);
+    expect(screen.queryByLabelText('Modelin bağı')).toBeNull();
+    expect(ikinci.some((c) => c.yol.includes('alt='))).toBe(false);
   });
 
-  it('4951: az kullanılan türler tek maddede sekmelidir; eski tür adresi sekmesine gider, sekme sorguyu değiştirir', async () => {
+  it('4951: az kullanılan türler tek çiptedir, tür yanındaki seçimle daralır; eski tür adresi o seçimle açılır, menüde tür maddesi yok', async () => {
     const cagrilar = sunucuKur(YAZAR);
     ac('/cizimler/kroki');
-    expect((await screen.findByRole('tab', { name: /Kroki/ })).getAttribute('aria-selected')).toBe('true');
-    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=kroki'))).toBe(true); });
-    fireEvent.click(screen.getByRole('tab', { name: /Rapor/ }));
-    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=rapor'))).toBe(true); });
-    const menu = JSON.stringify(IKINCI_MENULER);
-    expect([menu.includes('"/cizimler/digerleri"'), menu.includes('"/cizimler/kroki"')]).toEqual([true, false]);
+    const tur = await screen.findByLabelText<HTMLSelectElement>('Belge türü');
+    expect(tur.value).toBe('kroki');
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('grup=diger') && c.yol.includes('alt=kroki'))).toBe(true); });
+    fireEvent.change(tur, { target: { value: 'rapor' } });
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('grup=diger') && c.yol.includes('alt=rapor'))).toBe(true); });
+    const menu = IKINCI_MENULER.find((m) => m.kok === '/cizimler');
+    expect(menu?.gruplar.flatMap((g) => g.maddeler.map((m) => m.yol))).toEqual(['/cizimler', '/cizimler/cnc-makineleri']);
   });
 
-  it('4951: eski "Diğer" adresi kendi sekmesine gider, sorgusu korunur', async () => {
+  it('4951: eski "Diğer" adresi kendi seçimiyle açılır, sorgusu korunur', async () => {
     const cagrilar = sunucuKur(YAZAR);
     ac('/cizimler/diger?yeni=1');
-    expect((await screen.findByRole('tab', { name: /^Diğer/ })).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByRole('dialog', { name: 'Yeni belge' })).toBeTruthy();
-    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=diger'))).toBe(true); });
+    expect((await screen.findByLabelText<HTMLSelectElement>('Belge türü')).value).toBe('diger');
+    const pencere = await screen.findByRole('dialog', { name: 'Yeni belge' });
+    expect(within(pencere).getByLabelText<HTMLSelectElement>(/^Tür/).value).toBe('diger');
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('grup=diger') && c.yol.includes('alt=diger'))).toBe(true); });
   });
 
   const yayinPenceresi = async (belge: BelgeAyrintisi, etki: YayinEtkisiCevabi | null) => {
@@ -613,7 +607,7 @@ describe('cizimler ekranları', () => {
       });
       expect(await screen.findByText('Deneme flanş silindi')).toBeTruthy();
       await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
-      expect(cagrilar.some((c) => c.yontem === 'GET' && c.yol.startsWith('/cizimler?') && c.yol.includes('tur=teknik-resim'))).toBe(true);
+      expect(cagrilar.some((c) => c.yontem === 'GET' && c.yol.startsWith('/cizimler?') && c.yol.includes('grup=teknik-resim'))).toBe(true);
     });
 
     it('arşivdeki taslak belge silinince Arşiv listesine dönülür', async () => {
@@ -623,8 +617,8 @@ describe('cizimler ekranları', () => {
       const pencere = await screen.findByRole('dialog');
       fireEvent.click(Array.from(pencere.querySelectorAll('button')).find((d) => d.textContent === 'Sil')!);
       expect(await screen.findByText('Deneme flanş silindi')).toBeTruthy();
-      await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'GET' && c.yol.startsWith('/cizimler?') && c.yol.includes('arsiv=evet'))).toBe(true); });
-      expect(cagrilar.some((c) => c.yol.includes('tur=teknik-resim'))).toBe(false);
+      await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'GET' && c.yol.startsWith('/cizimler?') && c.yol.includes('grup=arsiv'))).toBe(true); });
+      expect(cagrilar.some((c) => c.yol.includes('grup=teknik-resim'))).toBe(false);
     });
 
     it('sunucu reddederse pencere kapanır, ileti bildirimde kalır, belge yeniden okunur; 404 zaten silinmiş sayılır', async () => {
@@ -971,7 +965,7 @@ describe('cizimler malzeme resmi revizyonu (2138-1 a)', () => {
     fireEvent.change(dosya, { target: { files: [new File(['x'], 'ORN-parca.jpg')] } });
     expect(screen.getByText(/Bu bir resim dosyası/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Fotoğraf olarak ekle' }));
-    expect(screen.getByLabelText<HTMLSelectElement>('Tür').value).toBe('fotograf');
+    expect(screen.getByLabelText<HTMLSelectElement>(/^Tür/).value).toBe('fotograf');
     expect(screen.queryByText(/Bu bir resim dosyası/)).toBeNull();
   });
 
@@ -1549,13 +1543,13 @@ describe('cizimler türevleri (3468-2)', () => {
     expect(cagrilar.find((c) => c.yol === '/cizimler/20/turev-bagini-kaldir')?.govde).toEqual({ surum: 3 });
   });
 
-  it('listede türev satırı kullanımı, kaynağı ve "Kaynağı eski"yi taşır; kullanım süzgeci sorguya yazılır', async () => {
+  it('listede türev satırı kullanımı, kaynağı ve "Kaynağı eski"yi taşır; eski kullanım süzgeci tür sütununun seçimine çevrilir', async () => {
     const cagrilar = turevSunucusu(YAZAR);
-    ac('/cizimler');
+    ac('/cizimler/teknik-resim?kullanim=kalite');
     expect(await screen.findByText('Kaynak Deneme flanş ·')).toBeTruthy();
     expect(screen.getByText('1 türev')).toBeTruthy();
     expect(screen.getByText('Kaynağı eski')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Kullanım'), { target: { value: 'kalite' } });
-    await waitFor(() => { expect(cagrilar.some((c) => c.yol.startsWith('/cizimler?') && c.yol.includes('kullanim=kalite'))).toBe(true); });
+    expect(screen.getByRole('button', { name: 'Tür süzgecini kaldır: Teknik resim, kalite türevi' })).toBeTruthy();
+    expect(cagrilar.some((c) => c.yol.startsWith('/cizimler?') && c.yol.includes('turler=teknik-resim%3Akalite'))).toBe(true);
   });
 });

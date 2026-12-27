@@ -376,8 +376,8 @@ export function belgeAcanlari(db: Db, idler: readonly number[]): Promise<BelgeAc
 }
 
 // İkinci menü sayacı: etkin belgeler türüne göre, arşiv ayrı.
-export function sayaclar(db: Db): Promise<{ tur: BelgeTuru; aktif: boolean; n: number }[]> {
-  return db.sorgu('SELECT tur, aktif, count(*)::int AS n FROM belge_merkezi_belge GROUP BY tur, aktif');
+export async function etkinBelgeSayisi(db: Db): Promise<number> {
+  return (await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM belge_merkezi_belge WHERE aktif'))?.n ?? 0;
 }
 
 export interface BagliBelgeSatiri {

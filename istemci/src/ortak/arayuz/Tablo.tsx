@@ -13,7 +13,7 @@ import type { RozetTonu } from './Rozet.tsx';
 import { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
 import { Simge } from './Simge.tsx';
 import {
-  BaslikMenusu, BOS_DEGER_ADI, duzenGenislik, duzenSabit, GenislikTutamagi, izgaraSirasi, sutunTasi, SutunSuzgeci, suzgecEtkin, useIzgaraOlcusu,
+  BaslikMenusu, BOS_DEGER_ADI, duzenGenislik, duzenSabit, GenislikTutamagi, izgaraSirasi, sutunSuzgeciOzellikleri, sutunTasi, SutunSuzgeci, suzgecEtkin, suzgeciKaldir, useIzgaraOlcusu,
   useSutunSuruklemesi, type TabloIzgarasi, type TabloSutunSuzgeci,
 } from './tablo-izgara.tsx';
 import { Pencere } from './Pencere.tsx';
@@ -380,8 +380,13 @@ function suzgecMetni(sz: TabloSutunSuzgeci, anahtar: string): string {
   const parcalar: string[] = [];
   const m = (sz.degerler[anahtar] ?? '').trim();
   if (m) parcalar.push(`"${m}"`);
-  const sec = sz.secim?.[anahtar];
-  if (sec) parcalar.push(sec.length === 0 ? 'hiçbiri' : sec.length <= 2 ? sec.map((d) => d || BOS_DEGER_ADI).join(', ') : `${sec.slice(0, 2).map((d) => d || BOS_DEGER_ADI).join(', ')} +${String(sec.length - 2)}`);
+  const sunucu = sz.sunucu?.(anahtar);
+  const sec = sunucu ? sunucu.secim?.degerler : sz.secim?.[anahtar];
+  const ad = (d: string) => (sunucu ? sunucu.ad(d) : d || BOS_DEGER_ADI);
+  if (sec) {
+    const adlar = `${sec.slice(0, 2).map(ad).join(', ')}${sec.length > 2 ? ` +${String(sec.length - 2)}` : ''}`;
+    parcalar.push(sec.length === 0 ? 'hiçbiri' : sunucu?.secim?.haric ? `${adlar} dışındakiler` : adlar);
+  }
   return parcalar.join(' · ');
 }
 
@@ -389,7 +394,7 @@ function suzgecMetni(sz: TabloSutunSuzgeci, anahtar: string): string {
 function EtkinSuzgecler<S>({ sutunlar, sz }: { sutunlar: readonly Sutun<S>[]; sz: TabloSutunSuzgeci }) {
   const etkin = sutunlar.filter((s) => suzulebilir(s) && suzgecEtkin(sz, s.anahtar));
   if (etkin.length === 0) return null;
-  const kaldir = (a: string) => { sz.degistir(a, ''); sz.secimDegistir?.(a, null); };
+  const kaldir = (a: string) => { suzgeciKaldir(sz, a); };
   return (
     <div className="tc-tablo-etkin-suzgec" role="group" aria-label="Etkin sütun süzgeçleri">
       {etkin.map((s) => (
@@ -437,7 +442,7 @@ function SuzgecPenceresi<S>({ sutunlar, sz, sira }: { sutunlar: readonly Sutun<S
       <Pencere acik={acik} kapat={() => { acikYaz(false); }} baslik={sira ? ad : 'Sütun süzgeçleri'} tur="yan"
         alt={(
           <>
-            {sayi > 0 && <Dugme simge="x" onClick={() => { for (const s of liste) { sz.degistir(s.anahtar, ''); sz.secimDegistir?.(s.anahtar, null); } }}>Tümünü temizle</Dugme>}
+            {sayi > 0 && <Dugme simge="x" onClick={() => { for (const s of liste) suzgeciKaldir(sz, s.anahtar); }}>Tümünü temizle</Dugme>}
             <Dugme tur="birincil" onClick={() => { acikYaz(false); }}>Sonuçları göster</Dugme>
           </>
         )}>
@@ -449,11 +454,7 @@ function SuzgecPenceresi<S>({ sutunlar, sz, sira }: { sutunlar: readonly Sutun<S
                 <span>{s.baslik}</span>
                 {suzgecEtkin(sz, s.anahtar) && <span className="tc-tablo-suzgec-ozet">{suzgecMetni(sz, s.anahtar)}</span>}
               </summary>
-              <SutunSuzgeci
-                baslik={s.baslik} deger={sz.degerler[s.anahtar] ?? ''} degistir={(d) => { sz.degistir(s.anahtar, d); }}
-                secili={sz.secim?.[s.anahtar] ?? null} secimDegistir={sz.secimDegistir ? (x) => { sz.secimDegistir?.(s.anahtar, x); } : undefined}
-                secenekler={sz.secenekler ? () => sz.secenekler?.(s.anahtar) ?? [] : undefined}
-              />
+              <SutunSuzgeci baslik={s.baslik} {...sutunSuzgeciOzellikleri(sz, s.anahtar)} />
             </details>
           ))}
         </div>
@@ -858,12 +859,7 @@ export function Tablo<S>({
         sigdir={() => { duzenYaz(duzenGenislik(duzen, s.anahtar, null)); }}
         gizle={gizle}
         grupla={grupMetni !== undefined && izgara.grupla ? { metin: grupMetni, sec: () => { izgara.grupla?.sec(s.anahtar); } } : undefined}
-        suzgec={sz && suzulebilir(s) ? {
-          deger: sz.degerler[s.anahtar] ?? '', degistir: (d) => { sz.degistir(s.anahtar, d); },
-          secili: sz.secim?.[s.anahtar] ?? null, secimDegistir: sz.secimDegistir ? (x) => { sz.secimDegistir?.(s.anahtar, x); } : undefined,
-          secenekler: sz.secenekler ? () => sz.secenekler?.(s.anahtar) ?? [] : undefined,
-          ozel: sz.ozel?.(s.anahtar),
-        } : undefined}
+        suzgec={sz && suzulebilir(s) ? { ...sutunSuzgeciOzellikleri(sz, s.anahtar), ozel: sz.ozel?.(s.anahtar) } : undefined}
       />
     );
   };

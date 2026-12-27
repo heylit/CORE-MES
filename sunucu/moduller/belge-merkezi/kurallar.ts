@@ -68,9 +68,6 @@ export function merkezBagReddi(hedefModul: string, tur: BelgeTuru): string | nul
   return ILETILER.malzemeDisi;
 }
 
-// İkinci menü madde anahtarı harfle başlar (paylasilan/sayfa-tanimi.ts); sayaç anahtarı menüdekiyle aynı olmalı.
-export const menuAnahtari = (tur: BelgeTuru): string => (tur === '3b-model' ? 'model-3b' : tur);
-
 // CZ-43: listenin izi. Açan satırdan, düzenleyen defterden; defterde satırı olmayan (defterden önceki) belgede zamanı tutan revizyonun
 // kişisi, o da yoksa düzenleyen yazılmaz.
 interface DefterIzi { acanId: number | null; acilis: string | null; duzenleyenId: number | null; duzenleme: string | null }
