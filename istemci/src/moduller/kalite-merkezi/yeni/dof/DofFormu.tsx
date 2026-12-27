@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../AdimliForm.tsx';
 import { Ekler } from '../Ekler.tsx';
@@ -7,14 +8,15 @@ import { D8, KAPALI } from '../sabitler.ts';
 import type { Dof, Ncr } from '../tipler.ts';
 import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
+import { DenetimKaynagi } from './DenetimDofu.tsx';
 import { DofBelgesi } from './DofBelgesi.tsx';
 import {
   DOF_DURUMLARI, DOF_TURLERI, dofSorunlari, ETKINLIKLER, kapamaYetkisiGerekir, kapanisHatasi, kayitGovdesi, KOK_NEDEN_YONTEMLERI,
 } from './dof-kurallari.ts';
 
 export function dofAlanlari(veri: KmVerisi, yetki: KmYetkisi, rec: Dof | null): KmAlan[] {
-  // Kapama kalite mühendisinindir: yetkisi olmayana "Kapalı" seçeneği gösterilmez.
-  const durumlar = yetki.kapat || rec?.durum === KAPALI ? DOF_DURUMLARI : DOF_DURUMLARI.filter((d) => d !== KAPALI);
+  // Kapama kalite mühendisinindir: yetkisi olmayana "Kapalı" seçeneği gösterilmez. Denetim bulgusunun DÖF'ü kendi penceresinden kapanır.
+  const durumlar = (yetki.kapat && !denetimDofuMu(rec)) || rec?.durum === KAPALI ? DOF_DURUMLARI : DOF_DURUMLARI.filter((d) => d !== KAPALI);
   return [
     { k: 'no', etiket: 'DÖF no', zorunlu: true, varsayilan: () => siradakiNo(veri.capa, 'DOF') },
     { k: 'ncrRef', etiket: 'İlgili NCR', tur: 'secim', secenekler: [['', '—'], ...veri.ncr.map((n) => [n._id, `${n.no ?? ''} ${n.parcaNo ?? ''}`] as const)] },
@@ -50,14 +52,19 @@ export function DofFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
   const { bildir } = useBildirim();
   const [rid] = useState(() => rec?._id ?? yeniKimlik('capa'));
 
+  const denetimden = denetimDofuMu(rec);
+
   const adimlar: KmAdim[] = [
-    { baslik: 'Problem', alanlar: ['no', 'ncrRef', 'acilis', 'termin', 'baslik', 'sorumlu', 'tur'], ipucu: 'İlgili NCR seçilirse kayıtlar birbirine bağlanır.' },
+    { baslik: 'Problem', alanlar: ['no', 'ncrRef', 'acilis', 'termin', 'baslik', 'sorumlu', 'tur'], ipucu: 'İlgili NCR seçilirse kayıtlar birbirine bağlanır.',
+      ...(denetimden ? { icerik: () => <DenetimKaynagi c={rec ?? {}} /> } : {}) },
     {
       baslik: 'Kök neden', alanlar: ['yontem', 'kokNeden'],
       ipucu: 'Oluşma nedenini (neden oldu) ve kaçma nedenini (neden yakalanmadı) ayrı ayrı yazın. "Operatör hatası" kök neden değildir.',
     },
     {
-      baslik: 'Aksiyon ve doğrulama', alanlar: ['aksiyon', 'adim', 'etkinlik', 'etkinlikKanit', 'durum'], ipucu: 'Kapatmak için: 8 adım tamam, kök neden dolu, etkinlik "Etkin".',
+      baslik: 'Aksiyon ve doğrulama', alanlar: ['aksiyon', 'adim', 'etkinlik', 'etkinlikKanit', 'durum'], ipucu: denetimden
+        ? 'Denetim bulgusunu Genel Müdür ya da yardımcısı kapatır. 8 adım, kök neden, kalıcı aksiyon, "Etkin" doğrulama ve kanıt (yazı ya da ek) tamamlanınca onlara görev gider.'
+        : 'Kapatmak için: 8 adım tamam, kök neden dolu, etkinlik "Etkin".',
       icerik: (d) => <Ekler veri={veri} yetki={yetki} kol="capa" kimlik={rid} no={String(d.no ?? rec?.no ?? '')} />,
     },
   ];

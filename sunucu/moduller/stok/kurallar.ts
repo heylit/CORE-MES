@@ -2260,6 +2260,44 @@ export function kararPayi<T extends KararSatiri>(
   return satirlar.flatMap((s) => ((alinan.get(s) ?? 0n) > 0n ? [{ ...s, alinan: alinan.get(s)! }] : []));
 }
 
+// Kalite kararının çevireceği yoldaki teslimler (yoldaki parça gönderenin satırındadır). Teslim bölünmez: karara ve işin o satırdaki payına
+// bütün olarak sığmayan çevrilmez. Başka işin adıyla yola çıkan yalnız gönderen işin o satırdaki payını aşan kadarsa (emanet) ve kararı
+// verilen işin parçası satırda eksik duruyorsa çevrilir. Sahibi bilinmeyen (null) teslime dokunulmaz.
+// Net, işin adıyla yola çıkanı düşülmüş gelir; satırdaki payı o kadar fazladır.
+export type YoldakiTeslim = StokSatiri & { id: number; miktar: string; sahibi: number | null };
+export function kararinTeslimleri<T extends YoldakiTeslim>(
+  teslimler: readonly T[], satirlar: readonly KararSatiri[], netler: readonly KararNeti[], uretimEmriId: number, istenen: bigint,
+): T[] {
+  const ayniYer = (a: StokSatiri, b: StokSatiri): boolean => a.konumId === b.konumId && a.partiId === b.partiId;
+  const yolda = (y: StokSatiri, uyar: (t: T) => boolean): bigint => teslimler.reduce((t, x) => t + (ayniYer(x, y) && uyar(x) ? binde(x.miktar) : 0n), 0n);
+  const payi = (y: StokSatiri, is: number | null): bigint =>
+    sifirdan(netler.reduce((t, n) => t + (n.uretimEmriId === is && ayniYer(n, y) ? binde(n.net) + binde(n.yolda) : 0n), 0n));
+  const cevrilen: T[] = [];
+  let kalan = istenen;
+  const dene = (t: T, enCok: bigint): void => {
+    const m = binde(t.miktar);
+    if (m > kalan || m > enCok) return;
+    cevrilen.push(t);
+    kalan -= m;
+  };
+  const alinan = (y: StokSatiri, uyar: (t: T) => boolean): bigint => cevrilen.reduce((t, x) => t + (ayniYer(x, y) && uyar(x) ? binde(x.miktar) : 0n), 0n);
+  for (const t of teslimler.filter((x) => x.sahibi === uretimEmriId)) dene(t, payi(t, uretimEmriId) - alinan(t, () => true));
+  for (const t of teslimler.filter((x) => x.sahibi !== null && x.sahibi !== uretimEmriId)) {
+    const emanet = yolda(t, (x) => x.sahibi === t.sahibi) - payi(t, t.sahibi) - alinan(t, (x) => x.sahibi === t.sahibi);
+    // Satırda serbest duranın öteki işlerin yola çıkmamış payından artanı kararı verilen işindir.
+    const digerleri = [...new Set(netler.filter((n) => n.uretimEmriId !== uretimEmriId && ayniYer(n, t)).map((n) => n.uretimEmriId))];
+    const duran = sifirdan(binde(satirlar.find((s) => ayniYer(s, t))?.serbest ?? '0')
+      - digerleri.reduce((x, is) => x + sifirdan(payi(t, is) - yolda(t, (y) => y.sahibi === is)), 0n));
+    dene(t, enAzi(emanet, payi(t, uretimEmriId) - duran - alinan(t, () => true)));
+  }
+  return cevrilen;
+}
+// Kararın stokta karşılığı bulunamayan kısmından yolda olabilecek olan: işin adıyla ya da işi yazılmadan yola çıkmış, çevrilmeyen teslimler.
+export const kararsizYolda = (kalanlar: readonly YoldakiTeslim[], uretimEmriId: number, kalan: bigint): bigint =>
+  enAzi(sifirdan(kalan), kalanlar.reduce((t, x) => t + (x.sahibi === null || x.sahibi === uretimEmriId ? binde(x.miktar) : 0n), 0n));
+export const yoldaKararsizIletisi = (adet: string): string =>
+  `Karar yoldaki ${adet} parçaya işlenmedi; stokta "karar bekliyor" görünür. Teslim alan bu parçaları verilen karara göre ayırsın.`;
+
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla
 // kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
 // gelir ve başka işin eksisi kadar azdır, o eksi işin orada duran parçasını elinden almaz. Kendi payından alınan ortak hakkı da azaltır.

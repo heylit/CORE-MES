@@ -11,6 +11,7 @@ import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaOnayMetni, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, PERIYODIK_YERI } from '../../ilk-parca-olcusu.ts';
 import { useOlcumYaz } from '../../studyo/veri.ts';
 import { useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { AYIRMALAR_ANAHTARI } from './AyirmaKarari.tsx';
 import { OLCUM_ISLERI_ANAHTARI } from './OlcumIsi.tsx';
 import { OlcuPaneli } from './OlcuPaneli.tsx';
 
@@ -44,16 +45,15 @@ function ResimUyarisi({ e }: { e: Emir }) {
 // Karar onay işlemi ister; liste yalnız onaylayabilen kişide istenir. 4591: satırlar Bugün'ün ortak tablosundadır; kanca satırları ve
 // paneli verir; paneli açan ve sıradakine geçen listedir. 4901: ölçüsü tam olan ilk parça satırdan tek dokunuşla onaylanır; gerekçe isteyen onay ve ret ölçülerin yanında verilir.
 export type IlkParcaEmri = Emir;
+export const useIlkParcaBekleyenler = (etkin: boolean, aralik = YOKLAMA_MS) => useQuery({
+  queryKey: ILK_PARCA_ANAHTARI, queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'), refetchInterval: aralik, enabled: etkin,
+});
 export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean, ac: (e: Emir) => void) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const tek = useTekYazim();
-  const liste = useQuery({
-    queryKey: ILK_PARCA_ANAHTARI,
-    queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'),
-    refetchInterval: YOKLAMA_MS, enabled: etkin,
-  });
-  const yenile = () => Promise.all([ILK_PARCA_ANAHTARI, OLCULER_ANAHTARI, OLCUM_ISLERI_ANAHTARI].map((queryKey) => istemci.invalidateQueries({ queryKey })));
+  const liste = useIlkParcaBekleyenler(etkin);
+  const yenile = () => Promise.all([ILK_PARCA_ANAHTARI, OLCULER_ANAHTARI, OLCUM_ISLERI_ANAHTARI, AYIRMALAR_ANAHTARI].map((queryKey) => istemci.invalidateQueries({ queryKey })));
   const karar = useMutation({
     // Karar tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, deftere ikinci karar yazılmaz.
     mutationFn: ({ emir, secim, neden, gorulen }: { emir: Emir; secim: Karar; neden?: string; gorulen?: number | null | undefined; bitti?: PanelAkisi['bitti'] }) => tekrarKorumaliGonder((d) => api.post<KmIlkParcaCevabi>(
@@ -125,6 +125,7 @@ function IlkParcaPaneli({ emir: e, yazabilir, yenile, kapat, yaziliyor, karar }:
   };
   const ozet = ilkParcaOlcuOzeti(e);
   const gerekceli = ilkParcaGerekceIster(e, 'onay');
+  const ayrilacak = o?.onaydaAyrilacak ?? 0;
   return (
     <OlcuPaneli
       baslik={`İlk parça · ${e.emirNo}${e.opNo === null ? '' : ` · Op ${String(e.opNo)}`}`} kapat={kapat}
@@ -134,6 +135,7 @@ function IlkParcaPaneli({ emir: e, yazabilir, yenile, kapat, yaziliyor, karar }:
             ['Parça', `${e.parcaNo} ${e.parcaAd}`.trim() || null],
             ['Karar bekleyen', `${String(e.kararBekleyenAdet)} adet (emir ${String(e.adet)} adet)`],
             ['Ölçü', ozet && <Rozet ton={OZET_TONU[ozet.ton]}>{ozet.metin}</Rozet>],
+            ...(ayrilacak > 0 ? [['Onaydan sonra', `${String(ayrilacak)} adet sağlam sayılmaz; sınır dışı ölçüm aralığında sayıldığı için ayrılan parça olarak karar bekler`] as const] : []),
           ]} />
           <ResimUyarisi e={e} />
         </>

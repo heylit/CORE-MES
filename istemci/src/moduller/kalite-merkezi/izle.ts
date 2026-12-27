@@ -6,7 +6,8 @@ const acik: Beklenti = { pencere: 1 };
 const PANEL = '[role="dialog"]', ALT = '.tc-km1-panel-alt-metin';
 const etkisi = (icerir: string): Beklenti => ({ secici: ALT, icerir });
 const secili = (icerir: string): Beklenti => ({ secici: '.tc-gsecim-dugme-secili', icerir });
-const OZET = '.tc-km1-bugun .tc-sbaslik-alt', ADET = 'Karar verilecek adet';
+// Sayfa başlığı bilgisayarda sekme çubuğuyla gizlenir; her genişlikte görünen yer listedir.
+const LISTE = '.tc-km1-grup', BOS_LISTE = '.tc-km1-bos', ADET = 'Karar verilecek adet';
 
 export const gosterimler: readonly GosterimTanimi[] = [
   {
@@ -16,7 +17,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
     baslik: 'Hatalı parçaya karar verme',
     bitis: 'Beş hatalı parçanın ikisi hurdaya, üçü yeniden işlemeye gitti.',
     gercekUyari: [],
-    hazir: [{ secici: 'h1, h2', icerir: 'Kalite işleri' }],
+    hazir: [{ secici: LISTE, icerir: 'Karar ver' }],
     bolumler: [
       {
         baslik: 'Bir kısmını hurdaya ayır',
@@ -41,7 +42,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
           { metin: 'Ağırlığı seçin. Bu örnekte Minör.', hedef: { dugme: 'Minör', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Minör'), etkisi('3 adet yeniden işlemeye döner')] },
           { metin: 'Ne yapılacağını kısaca yazın: Çapı düşür.', hedef: { alan: 'Gerekçe', pencere: true }, eylem: 'yaz', deger: 'Çapı düşür', sonuc: [acik, { alan: 'Gerekçe', deger: 'Çapı düşür' }] },
           { metin: 'Rework: 3 adet düğmesine dokunun.', bak: [{ secici: ALT, pencere: true }], hedef: { dugme: 'Rework: 3 adet', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: '.tc-bildirim-mesaj', icerir: '3 adet reworke gönderildi' }] },
-          { metin: 'İş listeden düştü. Bekleyen başka iş varsa sıradaki kendiliğinden açılır.', hedef: { secici: OZET } },
+          { metin: 'İş listeden düştü. Bekleyen başka iş varsa sıradaki kendiliğinden açılır.', hedef: { secici: BOS_LISTE } },
         ],
         son: [kapali],
       },

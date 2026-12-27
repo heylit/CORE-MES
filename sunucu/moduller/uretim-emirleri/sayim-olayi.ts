@@ -159,11 +159,14 @@ export interface KaliteKarariOlayi {
   karar: KaliteKarari;
   // Ondalık metin, artı.
   adet: string;
-  // Sayılan parçanın refakat partisi (kart #125); kartsız sayımda null. Geçerliliğini dinleyen stok denetler.
-  refakatPartisiId: number | null;
+  // Adedin refakat partilerine dağılımı (kart #125), toplamı adettir; kartsız sayımda kimlik null. Geçerliliğini dinleyen stok denetler.
+  // Tek olaydadır: birden çok partinin parçasını birlikte taşıyan teslim ancak toplam karara sığar.
+  partiler: readonly KararPartisi[];
 }
+export interface KararPartisi { refakatPartisiId: number | null; adet: string }
 
-export type KaliteKarariDinleyicisi = (db: Db, olay: KaliteKarariOlayi) => Promise<void>;
+// Dinleyici kararı verene gidecek uyarı dönebilir: stokta karara bağlanamayan parça kararı durdurmaz.
+export type KaliteKarariDinleyicisi = (db: Db, olay: KaliteKarariOlayi) => Promise<{ uyari: string | null } | void>;
 
 const kararDinleyicileri: KaliteKarariDinleyicisi[] = [];
 
@@ -175,9 +178,17 @@ export function kaliteKarariDinle(dinleyici: KaliteKarariDinleyicisi): () => voi
   };
 }
 
-export async function kaliteKarariBildir(db: Db, olay: Omit<KaliteKarariOlayi, 'adet'> & { adet: number }): Promise<void> {
-  if (olay.adet === 0) return;
-  for (const d of [...kararDinleyicileri]) await d(db, { ...olay, adet: String(olay.adet) });
+export async function kaliteKarariBildir(
+  db: Db, olay: Omit<KaliteKarariOlayi, 'adet' | 'partiler'> & { partiler: readonly { refakatPartisiId: number | null; adet: number }[] },
+): Promise<string | null> {
+  const adet = olay.partiler.reduce((t, p) => t + p.adet, 0);
+  if (adet === 0) return null;
+  const uyarilar: string[] = [];
+  for (const d of [...kararDinleyicileri]) {
+    const sonuc = await d(db, { ...olay, adet: String(adet), partiler: olay.partiler.map((p) => ({ ...p, adet: String(p.adet) })) });
+    if (sonuc?.uyari) uyarilar.push(sonuc.uyari);
+  }
+  return uyarilar.length === 0 ? null : uyarilar.join(' ');
 }
 
 // 4620 D5c2 (KURGU T8): sayımın üretim lotunda mı olduğu stoktadır (kart numaralı lot mu, kartsızda emir lot akışında mı). Stok bu modülü
@@ -206,3 +217,16 @@ export type LotSoyuCozucusu = (db: Db, g: { uretimEmriId: number; isEmriId: numb
 let lotSoyuCozucusu: LotSoyuCozucusu | null = null;
 export function lotSoyuCozucusuKaydet(c: LotSoyuCozucusu | null): void { lotSoyuCozucusu = c; }
 export const lotSoyu = (db: Db, g: Parameters<LotSoyuCozucusu>[1]): Promise<LotSoyuBagi[] | null> => (lotSoyuCozucusu === null ? Promise.resolve(null) : lotSoyuCozucusu(db, g));
+
+// Sınır dışı ölçümü açık duran adımda yeni sayılan parça kalite kararını bekler. Ölçüm Kalite Merkezi'nindir; o bu modülü okuduğu için
+// çözücü bağlanır. Bağlanmamışsa parça bugünkü gibi sağlam sayılır.
+export type OlcumAyirmasiCozucusu = (db: Db, g: { isEmriId: number; makineId: number; an: string }) => Promise<number | null>;
+let cozucu: OlcumAyirmasiCozucusu | null = null;
+export function olcumAyirmasiCozucusuKaydet(c: OlcumAyirmasiCozucusu | null): void { cozucu = c; }
+export const sayimiTutanAyirma = async (db: Db, g: { isEmriId: number | null; makineId: number | null; an: string }): Promise<number | null> =>
+  (cozucu === null || g.isEmriId === null || g.makineId === null ? null : cozucu(db, { isEmriId: g.isEmriId, makineId: g.makineId, an: g.an }));
+// Hatalı kaydını ayrılan parçanın kararı mı açtı?
+export type AyirmaKaydiCozucusu = (db: Db, hataliKaydiId: number) => Promise<boolean>;
+let kayitCozucusu: AyirmaKaydiCozucusu | null = null;
+export function ayirmaKaydiCozucusuKaydet(c: AyirmaKaydiCozucusu | null): void { kayitCozucusu = c; }
+export const ayirmaKaydiMi = async (db: Db, hataliKaydiId: number): Promise<boolean> => kayitCozucusu !== null && kayitCozucusu(db, hataliKaydiId);

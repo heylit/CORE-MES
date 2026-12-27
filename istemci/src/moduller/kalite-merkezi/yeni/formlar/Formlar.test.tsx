@@ -177,6 +177,30 @@ describe('Form kayıtları', () => {
   });
 });
 
+describe('Bilgisi kayıttan dolan formlar (4877 D5)', () => {
+  const YERLER = { 'KF-10': 'Değişiklik Yönetimi', 'KF-13': 'Uygunsuzluk kaydının kararı', 'KF-19': 'Etiket Merkezi', 'KF-20': 'İş emirleri, uygunluk belgesi', 'KF-21': 'Proses, kontrol planı' };
+
+  it('beş formda Doldur yok; kart bilginin bugünkü yerini söyler, sayfayı açabilen kişiye bağlantı verir', async () => {
+    kmAc('formlar', { ...YONETICI, kullanici: { ...YONETICI.kullanici, islemler: [...YONETICI.kullanici.islemler, 'sayfa.kalite-merkezi', 'sayfa.proses'] } });
+    for (const [kod, yer] of Object.entries(YERLER)) {
+      const k = await kart(kod);
+      expect(k.queryByRole('button')).toBeNull();
+      expect(k.getByText('kapandı')).toBeTruthy();
+      expect(k.getByText(new RegExp(yer))).toBeTruthy();
+    }
+    expect((await kart('KF-21')).getByRole('link', { name: YERLER['KF-21'] }).getAttribute('href')).toBe('/proses/kontrol-plani');
+    expect((await kart('KF-19')).queryByRole('link')).toBeNull();
+    expect((await kart('KF-08')).getByRole('button', { name: /Doldur/ })).toBeTruthy();
+  });
+
+  it('eskiden doldurulmuş kaydı listede kalır ve açılır; terminalde önerilmez', async () => {
+    kmAc('formlar', MUHENDIS, { frm: [kayit('Taslak', { kod: 'KF-10', ad: 'Eski kayıt' })] });
+    expect((await satir()).getByText(/KF-10/)).toBeTruthy();
+    const kodlar = terminalFormlari(formListesi([{ _id: 't2', kod: 'KF-10', ad: 'Deneme', rev: '01', dsl: '# Bölüm\n? Madde', terminal: true }, { ...DEGISMIS, terminal: true }], undefined)).map((f) => f.kod);
+    expect(kodlar).toEqual(['KF-08']);
+  });
+});
+
 describe('Ürün durum etiketi Etiket Merkezi\'nden (1288, 1548)', () => {
   const ETIKET = {
     _id: 'e1', kod: 'KF-19', ad: 'Ürün durum etiketi', rev: '00', tarih: '2026-10-01', dolduran: 'Deneme Dolduran', durum: 'Taslak', etiket: true,

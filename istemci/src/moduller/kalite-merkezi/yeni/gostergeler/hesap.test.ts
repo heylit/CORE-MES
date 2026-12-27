@@ -4,10 +4,9 @@ import type { KmVerisi } from '../veri.ts';
 import { arsivAdaylari } from '../arsiv/hesap.ts';
 import { yedekBelgeleri, yedekOku } from '../ayarlar/yedek.ts';
 import { baglanacaklar } from '../belgeler/index.tsx';
-import { kalibrasyonYuku } from '../cihazlar/index.tsx';
 import { izCsvSatirlari } from '../iz/index.tsx';
-import { aylar } from './Grafik.tsx';
-import { aylikIlkGecis, gostergeleriHesapla, oranTonu, pareto, ppmTonu } from './hesap.ts';
+import { aylar } from './aylar.ts';
+import { aylikIlkGecis, gostergeleriHesapla, kalibrasyonYuku, oranTonu, pareto, ppmTonu } from './hesap.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
