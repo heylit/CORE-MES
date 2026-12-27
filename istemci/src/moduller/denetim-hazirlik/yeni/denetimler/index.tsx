@@ -8,9 +8,13 @@ import { Bant, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, Pencere
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useForm, type AlanHatalari } from '../../../../ortak/veri/form.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../../../ortak/veri/korumali-komut.ts';
+import { useKurumAdi } from '../../../../ortak/veri/kurum.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useDenetim } from '../baglam.tsx';
+import { yazdir } from '../disa-aktar.ts';
+import { htmlUret } from '../kys/ortak.tsx';
 import { ayir, denetciSecenekleri, denetimRozeti, gunMetni, hepsiCevapli, listeOner, UC } from './kurallar.ts';
+import { Rapor } from './Rapor.tsx';
 import { Yurutme } from './Yurutme.tsx';
 import './denetimler.css';
 
@@ -102,6 +106,7 @@ function IptalPenceresi({ kapat, kayit, kaydedildi }: { kapat: () => void; kayit
 
 function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; liste: IcDenetimlerCevabi }) {
   const { yetki } = useDenetim();
+  const firma = useKurumAdi() ?? '';
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [pencere, pencereYaz] = useState<'duzenle' | 'iptal' | null>(null);
@@ -149,6 +154,11 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
           {d.iptal && <Bant ton="uyari">{`${d.iptal.kisi.ad} ${gunMetni(d.iptal.zaman)} tarihinde iptal etti: ${d.iptal.neden}`}</Bant>}
           {acik && yetki.denetimYazabilir && d.yazmaEngeli !== null && <Bant ton="bilgi">{d.yazmaEngeli}</Bant>}
           {d.durum === 'planli' && islemler}
+          {d.durum === 'bitti' && (
+            <div className="tc-dhv-dugmeler">
+              <Dugme simge="printer" onClick={() => { yazdir(htmlUret(<Rapor d={d} firma={firma} />), `${d.no} iç denetim raporu`); }}>Raporu yazdır</Dugme>
+            </div>
+          )}
         </div>
       </Kart>
       {d.durum !== 'planli' && <Yurutme d={d} bugun={liste.bugun} yazar={yazar} yazildi={yazildi} yenile={yenile} />}

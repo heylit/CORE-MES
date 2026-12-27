@@ -55,3 +55,16 @@
   .tc-dhv-sonuclar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tc-dhv-bulgu { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 }
+
+/* Yazdırılan denetim raporu: yalnız baskıda çizilir, temadan bağımsız açık renktir. */
+.tc-dhv-rapor { color: var(--ink); font-size: var(--yazi-xs); }
+.tc-dhv-rapor h2 { margin: var(--b-4) 0 var(--b-1); font-size: var(--yazi-m); break-after: avoid; }
+.tc-dhv-rapor table { inline-size: 100%; border-collapse: collapse; margin-block-start: var(--b-2); }
+.tc-dhv-rapor th, .tc-dhv-rapor td { border: var(--cizgi-ince) solid var(--muted); padding: var(--b-1) var(--b-2); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+.tc-dhv-rapor thead { display: table-header-group; }
+.tc-dhv-rapor tr { break-inside: avoid; }
+.tc-dhv-rapor-bas td { inline-size: 33%; text-align: center; vertical-align: middle; }
+.tc-dhv-rapor-bas b { font-size: var(--yazi-l); }
+.tc-dhv-rapor-imza { break-inside: avoid; }
+.tc-dhv-rapor-imza td { block-size: calc(var(--dokunma) * 2); inline-size: 50%; }
+@media print { .tc-dhv-rapor { page: tc-dhk-a4; } }
