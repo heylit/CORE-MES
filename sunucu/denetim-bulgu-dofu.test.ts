@@ -160,6 +160,10 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     await sil(silinen);
     assert.deepEqual(await durum(1), ['silinmis', null]);
     assert.deepEqual(await bildirimler('ustabir', silinen.kimlik), []);
+    // Aynı kimlikle sonradan açılan kaynaksız kayıt bulgunun DÖF'ü değildir; kapanması bulguyu kapatmaz.
+    const { surum } = await vt().tx(async (db) => kalite.yaz(db, (await kullaniciYukle(db, yoneticiId))!, 'capa', silinen.kimlik, { no: 'ORN-DOF-YABANCI', durum: 'Açık' }, null));
+    await yaz({ kimlik: silinen.kimlik, govde: { no: 'ORN-DOF-YABANCI' } as DofGovdesi, surum }, { ...HAZIR, durum: 'Kapalı' }, true);
+    assert.deepEqual(await durum(1), ['silinmis', null]);
     // DÖF bağından önce bitmiş denetim: bitmiş denetimin cevabı değişmediğinden tetik yalnız bu satır için kapatılır.
     await ortam!.sahip.sorgu('ALTER TABLE denetim_hazirlik_cevap DISABLE TRIGGER USER');
     await ortam!.sahip.sorgu('UPDATE denetim_hazirlik_cevap SET dof_kimlik = NULL WHERE dof_kimlik = $1', [silinen.kimlik]);
@@ -228,6 +232,32 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     const { durum, kapatan, kapanisNotu, kapanis, aksiyon } = (await kayit()).govde;
     assert.deepEqual([durum, kapatan, kapanisNotu, aksiyon], ['Kapalı', 'Deneme mudur', 'Örnek not', 'Örnek değişen faaliyet']);
     assert.match(String(kapanis), /^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  test('kapanış notu yalnız kapatanındır: not girilmezse önceden yazılmış not kalmaz', async () => {
+    const { govde: { no } } = await dofu(await bitmis('ustabir'));
+    await yaz((await dof(no))!, { ...HAZIR, kapanisNotu: 'Örnek önceden yazılmış not' });
+    assert.equal((await kapatIstegi(no)).statusCode, 200);
+    assert.equal((await dof(no))!.govde.kapanisNotu ?? null, null);
+  });
+
+  test('kapanmış denetim DÖF\'ünün eki silinmez, başka kayda taşınmaz, dosyası kaldırılmaz; açıkken serbesttir', async () => {
+    const { govde: { no }, kimlik } = await dofu(await bitmis('ustabir'));
+    const belge = { ad: 'ornek.pdf', assetId: 'dosya-orn-kanit', bagli: { col: 'capa', id: kimlik } };
+    const kisi = async (is: (kim: NonNullable<Awaited<ReturnType<typeof kullaniciYukle>>>, db: Parameters<typeof kullaniciYukle>[0]) => Promise<unknown>) => vt().tx(async (db) => is((await kullaniciYukle(db, yoneticiId))!, db));
+    let surum: number | null = null;
+    const ekYaz = (ek: object) => kisi(async (kim, db) => { surum = (await kalite.yaz(db, kim, 'belge', 'belge-kanit', { ...belge, ...ek }, surum)).surum; });
+    await ekYaz({});
+    await ekYaz({ tur: 'Örnek tür' });
+    await assert.rejects(kisi((_, db) => kalite.dosyaSil(db, belge.assetId, () => undefined)), { kod: 'BULUNAMADI' }, 'açık DÖF\'te ek denetimi durdurmaz');
+    await yaz((await dof(no))!, { ...HAZIR, etkinlikKanit: '' });
+    assert.equal((await kapatIstegi(no)).statusCode, 200);
+    for (const [ad, is] of [
+      ['taşıma', () => ekYaz({ bagli: { col: 'capa', id: 'capa-baska' } })],
+      ['silme', () => kisi((kim, db) => kalite.sil(db, kim, 'belge', 'belge-kanit', surum))],
+      ['dosya', () => kisi((_, db) => kalite.dosyaSil(db, belge.assetId, () => undefined))],
+      ['dosya değiştirme', () => kisi((kim, db) => kalite.dosyaBagi(db, kim, belge.assetId, 'a'.repeat(64), 'ornek.pdf', () => undefined))],
+    ] as const) await assert.rejects(is(), { kod: 'CAKISMA', message: /Kapanmış denetim DÖF'ünün eki/ }, ad);
   });
 
   test('kapanış görevi: her şey tamamlanınca kapatabilene bir kez gider, eksik doğunca kalkar, ek kanıt sayılır', async () => {

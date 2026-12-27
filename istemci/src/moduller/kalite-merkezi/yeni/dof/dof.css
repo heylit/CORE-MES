@@ -16,3 +16,4 @@
 .tc-km3-kaynak dt { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-km3-kaynak dd { margin: 0; overflow-wrap: anywhere; }
 .tc-km3-kaynak-tam { grid-column: 1 / -1; }
+.tc-km3-kaynak-no { white-space: nowrap; }

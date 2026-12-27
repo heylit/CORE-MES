@@ -25,7 +25,7 @@ import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, 
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
 import { KURUL_AYARLARI } from './hatali-kurul/kurallar.ts';
-import { dofGorevleri, dofVerildiBildir } from './dof-gorevi.ts';
+import { dofGorevleri, dofVerildiBildir, kapaliDofEkiMi } from './dof-gorevi.ts';
 import { dofKapaninca, hataliNcrDenetle } from './hatali-kurul/ncr-kapisi.ts';
 import { ilkKurulZamanlari } from './hatali-kurul/sorgular.ts';
 import { gkkKarariBildir, gkkYapildiBildir } from './gkk-bildirimi.ts';
@@ -40,7 +40,7 @@ import {
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
   HATALI_NCR_KAYNAGI, bindeMetni, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
-  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
+  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, denetimDofuKapaniyor, dofKaynagiDegisiyor, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
 import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
@@ -159,7 +159,7 @@ export async function denetimDofunuKapat(db: Db, kullanici: Kullanici, kimlik: s
   if (!denetimDofuMu(govde)) throw cakisma(ILETILER.dofDenetimdenDegil);
   const eksikler = kapanmisKayitMi(DOF_KOLEKSIYONU, govde) ? [] : denetimDofuEksikleri(govde, (await sorgular.bagliBelgeAdlari(db, DOF_KOLEKSIYONU, kimlik)).length > 0);
   if (eksikler.length > 0) throw cakisma(`Kapatmadan önce tamamlanacak: ${eksikler.join(', ')}.`, { neden: 'dof-eksik', eksikler });
-  const kapali = { ...govde, durum: 'Kapalı', kapanis: tesisGunu(Date.now()), kapatan: kullanici.ad, ...(g.not === null ? {} : { kapanisNotu: g.not }) };
+  const kapali = { ...govde, durum: 'Kapalı', kapanis: tesisGunu(Date.now()), kapatan: kullanici.ad, kapanisNotu: g.not };
   return kayitYaz(db, kullanici, DOF_KOLEKSIYONU, kimlik, kapali, g.surum, true, null, [], null, 'dof-kapanisi');
 }
 
@@ -261,6 +261,7 @@ async function kayitYaz(
   const kilitliArsiv = (onayliFormMu(koleksiyon, onceki) || kapanmisKayitMi(koleksiyon, onceki)) && yalnizArsivDegisiyor(onceki, govde);
   if (!kilitliArsiv && onayliFormReddi(koleksiyon, onceki, govde)) throw cakisma(ILETILER.onayliForm);
   if (!kilitliArsiv && kapanmisKayitMi(koleksiyon, onceki)) throw cakisma(ILETILER.kapanmisKayit);
+  if (await kapaliDofEkiMi(db, koleksiyon, onceki)) throw cakisma(ILETILER.dofEkiKapali);
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) await hataliNcrDenetle(db, kimlik, onceki, govde);
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU && !kapanmisKayitMi(koleksiyon, onceki) && kapanmisKayitMi(koleksiyon, govde)) await iadeKarariniDenetle(db, kimlik);
   const istemciden = yazan !== false;
@@ -465,6 +466,7 @@ export async function sil(
   const onceki = await sorgular.kayitGovdesi(db, koleksiyon, kimlik);
   if (onayliFormReddi(koleksiyon, onceki, null)) throw cakisma(ILETILER.onayliForm);
   if (kapanmisKayitMi(koleksiyon, onceki)) throw cakisma(ILETILER.kapanmisKayit);
+  if (await kapaliDofEkiMi(db, koleksiyon, onceki)) throw cakisma(ILETILER.dofEkiKapali);
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) { await iadeKarariniDenetle(db, kimlik); await hataliNcrDenetle(db, kimlik, onceki, null); }
   if (beklenen === null) {
     if (await sorgular.doluMu(db, koleksiyon, kimlik)) throw eskiSurum();
@@ -491,10 +493,17 @@ export async function geriYukle(
   return { surum: await sorgular.sonSurum(db), baslangic: taban };
 }
 
+// Kapanışla aynı kilit: dosya kaldırılırken DÖF kapanmaz.
+async function dosyaDegisirMi(db: Db, kimlik: string): Promise<void> {
+  await sorgular.yazmaKilidi(db);
+  if ((await sorgular.dosyaninDofleri(db, kimlik)).some(kapanmisDenetimDofuMu)) throw cakisma(ILETILER.dofEkiKapali);
+}
+
 // Uygulamanın dosya kimliği tek dosyaya bağlıdır: aynı kimlikle yeniden yükleme eski bağı kaldırır.
 export async function dosyaBagi(
   db: Db, kullanici: Kullanici, kimlik: string, ozet: string, ad: string, denetimEki: DenetimEki,
 ): Promise<KmDosyaCevabi> {
+  await dosyaDegisirMi(db, kimlik);
   const kaldirilan = await dosyaTutamak.bagKaldir(db, kimlik, null);
   const bag = await dosyaTutamak.dosyaBagla(db, kullanici, { ozet, kayit: kimlik, ad, belgeTuru: null }, KM_DOSYA_SINIRI);
   denetimEki([...kaldirilan.map((d) => denetimSatiri('kaldir', d)), denetimSatiri('bagla', bag)]);
@@ -509,6 +518,7 @@ export async function dosyaOku(db: Db, kimlik: string): Promise<IkiliCevap> {
 }
 
 export async function dosyaSil(db: Db, kimlik: string, denetimEki: DenetimEki): Promise<{ tamam: true }> {
+  await dosyaDegisirMi(db, kimlik);
   const kaldirilan = await dosyaTutamak.bagKaldir(db, kimlik, null);
   if (kaldirilan.length === 0) throw bulunamadi(ILETILER.dosyaYok);
   denetimEki(kaldirilan.map((d) => denetimSatiri('kaldir', d)));
@@ -1144,7 +1154,8 @@ export async function dofDurumlari(db: Db, kaynak: DofKaynagi, anahtarlar: reado
   const satirlar = await sorgular.doluKayitlar(db, DOF_KOLEKSIYONU, [...kimlikler.keys()]);
   return new Map(satirlar.flatMap((s) => {
     const anahtar = kimlikler.get(s.kimlik);
-    return anahtar === undefined ? [] : [[anahtar, dofDurumu(s.kimlik, s.govde)] as const];
+    if (anahtar === undefined || s.govde.kaynak !== kaynak || s.govde.kaynakAnahtari !== anahtar) return [];
+    return [[anahtar, dofDurumu(s.kimlik, s.govde)] as const];
   }));
 }
 

@@ -20,9 +20,9 @@ export function DenetimKaynagi({ c }: { c: DofAlanlari }) {
   const no = dofunDenetimNosu(c);
   return (
     <dl className="tc-km3-kaynak" aria-label="Kaynak">
-      <div>
+      <div className="tc-km3-kaynak-tam">
         <dt>Kaynak</dt>
-        <dd>{denetimGorur && no !== null ? <Link to={`/denetim-hazirlik/yeni/ic-denetimler?denetim=${encodeURIComponent(no)}`}>{kaynakAdi(c)}</Link> : kaynakAdi(c)}</dd>
+        <dd className="tc-km3-kaynak-no">{denetimGorur && no !== null ? <Link to={`/denetim-hazirlik/yeni/ic-denetimler?denetim=${encodeURIComponent(no)}`}>{kaynakAdi(c)}</Link> : kaynakAdi(c)}</dd>
       </div>
       {c.kaynakMadde && <div><dt>Madde</dt><dd>{c.kaynakMadde}</dd></div>}
       {kaynakSeviyesi(c) && <div><dt>Seviye</dt><dd>{kaynakSeviyesi(c)}</dd></div>}
@@ -51,14 +51,17 @@ export function DofKapat({ veri, yetki, c, rapor, kapat }: { veri: KmVerisi; yet
       bildir('tamam', `${c.no ?? 'DÖF'} kapatıldı`);
       kapat();
     } catch (e) {
-      hataYaz(hataIletisi(e, 'DÖF kapatılamadı.'));
+      // Not yazmak için aşağı inen kişi üstteki bandı görmez; hata bildirimle de söylenir.
+      const ileti = hataIletisi(e, 'DÖF kapatılamadı.');
+      hataYaz(ileti);
+      bildir('hata', ileti);
       suruyorYaz(false);
     }
   };
   const alan = (ad: string, deger: string | undefined) => <div className="tc-km3-kaynak-tam"><dt>{ad}</dt><dd className="tc-km3-uzun">{deger?.trim() ? deger : 'Yazılmamış'}</dd></div>;
   return (
     <Pencere
-      acik kapat={kapat} baslik={`${c.no ?? ''} kapatılsın mı?`}
+      acik kapat={kapat} baslik={`${c.no ?? 'DÖF'} ${eksikler.length > 0 ? 'henüz kapatılamaz' : 'kapatılsın mı?'}`}
       alt={(
         <>
           <Dugme onClick={kapat} disabled={suruyor} data-ilk-odak>Vazgeç</Dugme>
@@ -68,7 +71,7 @@ export function DofKapat({ veri, yetki, c, rapor, kapat }: { veri: KmVerisi; yet
       )}
     >
       <div className="tc-km3-kapat">
-        {eksikler.length > 0 && <Bant ton="uyari">{`Henüz kapatılamaz. Tamamlanacak: ${eksikler.join(', ')}.`}</Bant>}
+        <Bant ton="uyari">{eksikler.length > 0 ? `Tamamlanacak: ${eksikler.join(', ')}.` : 'Kapanan kayıt değiştirilemez ve yeniden açılamaz.'}</Bant>
         {hata !== null && <Bant ton="hata" rol="alert">{hata}</Bant>}
         <p><b>{c.baslik}</b></p>
         <DenetimKaynagi c={c} />
@@ -83,7 +86,6 @@ export function DofKapat({ veri, yetki, c, rapor, kapat }: { veri: KmVerisi; yet
         </dl>
         <Ekler veri={veri} yetki={yetki} kol="capa" kimlik={c._id} no={c.no} />
         {eksikler.length === 0 && <CokSatir etiket="Not (isteğe bağlı)" maxLength={1000} value={not} onChange={(e) => { notYaz(e.target.value); }} />}
-        {eksikler.length === 0 && <p>Kapanan kayıt değiştirilemez ve yeniden açılamaz.</p>}
       </div>
     </Pencere>
   );
