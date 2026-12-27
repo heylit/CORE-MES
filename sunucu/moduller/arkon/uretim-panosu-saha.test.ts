@@ -509,7 +509,9 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       assert.deepEqual(oku(await cizelge(SIMDI, y.makineId)), { seritler: [['calisti', 400, 420], ['durdu', 420, 430]], duruslar: [['durdu', 420, 430, 'ORN takım bekliyor']] });
       const [ilk, sonraki] = [komut(e, [y.makineId]), komut(f, [y.makineId])];
       await ilk.baslat(saat(480)); await ilk.durdur(saat(500)); await sonraki.baslat(saat(520));
-      assert.deepEqual(oku(await cizelge(SIMDI, y.makineId)).seritler.slice(2), [['calisti', 480, 500], ['durdu', 500, 520], ['calisti', 520, OGLE]]);
+      const c = oku(await cizelge(SIMDI, y.makineId));
+      assert.deepEqual(c.seritler.slice(2), [['calisti', 480, 500], ['durdu', 500, 520], ['calisti', 520, OGLE]]);
+      assert.deepEqual(c.duruslar.slice(1), [['durdu', 500, 520, 'ORN takım bekliyor']], 'listede de biter');
     });
 
     test('dün 23.40 duruşu 00.30 okumasında gerçek saatiyle; kart aynı başlangıcı verir', async () => {
@@ -575,8 +577,12 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       assert.deepEqual(d.adimlar.map((x) => [x.opNo, x.yer, x.fason, x.biten, x.adet]), [[10, y.makineKodu, false, 4, 20], [20, null, true, 6, 9]]);
       assert.deepEqual(Object.keys(d.adimlar[0]!).sort(), ['ad', 'adet', 'biten', 'durum', 'fason', 'isEmriId', 'opNo', 'yer']);
       assert.equal(JSON.stringify(d).includes(a.yonetici.ad), false);
+      const say = async (): Promise<[number, number]> => { const [x, n] = await sayarak((db) => isinAdimlari(db, a.yonetici, e.isEmriId)); return [x.adimlar.length, n]; };
+      const [adimOnce, sorguOnce] = await say();
+      for (const sira of [4, 5, 6]) await adim(sira, {});
+      assert.deepEqual(await say(), [adimOnce + 3, sorguOnce], 'sorgu sayısı adım sayısıyla büyümez');
       await a.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = now(), saglam_adet = 4 WHERE id = $1", [e.isEmriId]);
-      assert.deepEqual((await adimlar(e.isEmriId)).adimlar.map((x) => [x.opNo, x.durum, x.biten, x.adet]), [[10, 'tamam', 4, null], [20, 'bekliyor', 6, 9]], 'ayrıntı açıkken biten iş de okunur');
+      assert.deepEqual((await adimlar(e.isEmriId)).adimlar.slice(0, 2).map((x) => [x.opNo, x.durum, x.biten, x.adet]), [[10, 'tamam', 4, null], [20, 'bekliyor', 6, 9]], 'ayrıntı açıkken biten iş de okunur');
     });
 
     test('uçlar: kapsam dışı, pasif ve olmayan 404; sayı olmayan kimlik 400; operatör 403; oturumsuz 401', async () => {
