@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { adimKararSayaclari } from '../../uretim-emirleri/disari.ts';
+import { adimKararSayaclari, isEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { type AzalisPayi, azalisEngeli, azalisPayi, kaliteKarisik } from '../azalis-kurallar.ts';
 import { type AyrilanSiniri, type IstasyonEmirBakiyesi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -11,11 +11,11 @@ type Yazim = Pick<UretimYazimi, 'uretimEmriId' | 'isEmriId' | 'konumId' | 'kalit
 interface Hal { malzemeId: number; statuId: number | null }
 export interface AzalisKalitesi extends AzalisPayi { engel: AyrilanSiniri | null }
 
-// Adımın bekleyen ve redde kalan sayısı; katılmış kolun aynı adımı da emrindir.
+// Adımın bekleyen ve redde kalan sayısı; katılmış kolun aynı adımı da emrindir. Sayaçlar yalnız böyle sayısı olan adımı döndürür, adımın numarası ayrıca okunur.
 async function kaliteSayilari(db: Db, isEmriId: number, emirler: readonly number[]): Promise<{ bekleyen: bigint; red: bigint }> {
   const hepsi = [...(await adimKararSayaclari(db, emirler)).values()].flat();
-  const opNo = hepsi.find((s) => s.isEmriId === isEmriId)?.opNo;
-  const benim = hepsi.filter((s) => s.isEmriId === isEmriId || (opNo != null && s.opNo === opNo));
+  const opNo = (await isEmriOzeti(db, isEmriId))?.opNo ?? null;
+  const benim = hepsi.filter((s) => s.isEmriId === isEmriId || (opNo !== null && s.opNo === opNo));
   return { bekleyen: BigInt(benim.reduce((t, s) => t + s.kararBekliyor, 0)) * 1000n, red: BigInt(benim.reduce((t, s) => t + s.red, 0)) * 1000n };
 }
 // Satırlar kilitlendikten sonra çağrılır. Döner null: duran parça azaltılan sayımın kalitesinde, kalite seçimi değiştirmez.
@@ -43,13 +43,16 @@ export async function azalisKalitesi(
   const sayilan = malzemeye(g.azalis.kalan + g.azalis.adet);
   const cevrilen = (burada?: boolean): bigint => g.cevrilen.reduce((t, x) => t + (burada === undefined || x.burada === burada ? x.miktar : 0n), 0n);
   const yansimayan = sayilan > cevrilen() ? sayilan - cevrilen() : 0n;
+  const netler = { bekleyen: await netleri('karar_bekliyor'), red: await netleri('red') };
+  // Katılmış kolun duran bekleyen ve red parçası emrin kendi çevirdiğinden değildir; ayrılan adet hesabına girmez.
+  const kolunDurani = [...netler.bekleyen, ...netler.red]
+    .filter((n) => n.konumId === y.konumId && n.uretimEmriId !== y.uretimEmriId && g.emirler.includes(n.uretimEmriId)).reduce((t, n) => t + binde(n.net), 0n);
   const p = azalisPayi({
-    sayim, konumId: y.konumId, emirler: g.emirler, duran: g.duran, pay: g.pay, yansimayan, parca,
-    netler: { bekleyen: await netleri('karar_bekliyor'), red: await netleri('red') },
+    sayim, konumId: y.konumId, emirler: g.emirler, duran: g.duran, pay: g.pay, yansimayan, parca, netler,
     // Bekleyen sayım azaltılırken sayaç azalmış hâliyle okunur.
     sayilan: { bekleyen: malzemeye(sayi.bekleyen + (sayim === 'karar_bekliyor' ? g.azalis.adet : 0n)), red: malzemeye(sayi.red) },
   });
-  return { ...p, engel: azalisEngeli(p, { sayim, gereken: g.istenen - yansimayan, ayrilan: cevrilen(true) - g.pay, parca }) };
+  return { ...p, engel: azalisEngeli(p, { sayim, gereken: g.istenen - yansimayan, ayrilan: cevrilen(true) - g.pay + kolunDurani, parca }) };
 }
 
 // Ürün girişi yapan adımın azaltmasında istasyondaki satırlar: önce kilitlenir (gönderim aynı satırları kilitler), sonra okunur.
