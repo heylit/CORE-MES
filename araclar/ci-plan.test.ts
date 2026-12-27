@@ -237,13 +237,13 @@ test('ci-plan: koşu kesilirse biten dosyanın süresi yazılı kalır, süren d
 });
 
 test('ci-plan: Windows planı ilk parçanın ek işini hesaba katar, öteki işler katmaz (5308)', () => {
-  const dosyalar = Array.from({ length: 45 }, (_, i) => `sunucu/moduller/stok/d${String(i).padStart(2, '0')}.test.ts`);
+  // Ek iş üç dosyalık süredir: ek işle birlikte her parçaya dört dosyalık iş düşer.
+  const dosyalar = Array.from({ length: 4 * PARCA.windows - 3 }, (_, i) => `sunucu/moduller/stok/d${String(i).padStart(2, '0')}.test.ts`);
   const olcu = Object.fromEntries(dosyalar.map((d) => [d, 212_000]));
   const plan = planKur({ sunucu: dosyalar, istemci: [], ekran: [], windows: dosyalar },
     { sunucu: true, istemci: false, ekran: false, windows: true }, { sunucu: olcu, windows: olcu });
   const adet = (is: string): number[] => plan.find((p) => p.is === is)!.parcalar.map((p) => p.length);
-  // Ek iş üç dosyalık süredir: 45 dosya ve üç dosyalık iş on iki parçaya dörder düşer.
-  assert.deepEqual(adet('windows'), [1, ...Array.from({ length: 11 }, () => 4)]);
+  assert.deepEqual(adet('windows'), [1, ...Array.from({ length: PARCA.windows - 1 }, () => 4)]);
   const sunucu = adet('sunucu');
   assert.ok(Math.max(...sunucu) - Math.min(...sunucu) <= 1, JSON.stringify(sunucu));
 });
