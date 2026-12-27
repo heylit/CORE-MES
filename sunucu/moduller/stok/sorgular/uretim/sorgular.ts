@@ -345,15 +345,24 @@ export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[]
     `${KULLANILAMAYAN_SQL}
      SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.emir AS "uretimEmriId", sum(x.m)::text AS miktar FROM x
       WHERE x.m > 0 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [malzemeIdler, emirler]);
+// 5349: hatalı parçanın -H lotunda duran statülü payı, kayıt başına. uretimEmriId: payın partisinin emri (kullanılamayan ona yazılır).
+export const hataliPaylari = (db: Db, malzemeIdler: readonly number[]): Promise<(EmirKullanilamayani & { kayitId: number })[]> =>
+  db.sorgu(
+    `SELECT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId", p.uretim_emri_id AS "uretimEmriId", r.hatali_kaydi_id::int AS "kayitId", sum(b.miktar)::text AS miktar
+       FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor' AND r.hatali_kaydi_id IS NOT NULL
+        AND p.uretim_emri_id IS NOT NULL
+      GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [malzemeIdler]);
 // 5116: emirlerin birlikte kullanılamayanı. Emirsiz hareketle red olan partide emirlerin tek tek tahmini aynı parçayı iki kez sayabilir; partide durandan
 // çok olamaz.
 export const birlikteKullanilamayan = async (db: Db, malzemeId: number, statuId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ miktar: string }>(
   `${KULLANILAMAYAN_SQL}
    SELECT COALESCE(sum(z.m), 0)::text AS miktar FROM (SELECT LEAST(max(x.kapali), sum(x.m)) AS m FROM x WHERE x.m > 0 AND x.statu = $3 GROUP BY x.parti) z`, [[malzemeId], emirler, statuId]))!.miktar;
-// 5137: malzemelerin statülü red ya da karar bekleyen parçasının durduğu yerler.
+// 5137: malzemelerin statülü red ya da karar bekleyen parçasının durduğu yerler. Kararı bekleyen hatalı parça bulunduğu yeri red yeri yapmaz (5349).
 export const kullanilamayanYerler = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number; konumId: number }[]> =>
   db.sorgu(`SELECT DISTINCT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId", b.konum_id AS "konumId" FROM stok_bakiye b
-             WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar > 0 AND NOT b.${KULLANILABILIR_SQL}`, [malzemeIdler]);
+             WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar > 0 AND NOT b.${KULLANILABILIR_SQL}
+               AND NOT (b.kalite_durumu = 'karar_bekliyor' AND ${HATALI_PAYI_SQL('b.parti_id')})`, [malzemeIdler]);
 // Emrin verilen yerlerde, verilen kalitedeki payı, konum ve parti başına (en eski giriş önce). Pay net kadardır, üst işten alınan düşmez (5229,
 // emrinKabuldekiNeti); bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
 export const emrinDepodakiPaylari = (

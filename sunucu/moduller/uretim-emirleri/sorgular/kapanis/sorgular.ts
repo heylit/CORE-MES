@@ -418,6 +418,11 @@ export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise
         WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND z.derinlik < 20)
      SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId", bekleyen::text AS bekleyen FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
 
+// 5349: kararı bekleyen hatalı kayıtlarının kolu; bütün işi ayıran kayıtta kol yoktur, gelmez.
+export const bekleyenHataliKollari = (db: Db, kayitIdleri: readonly number[]): Promise<{ kayitId: number; kolEmirId: number }[]> =>
+  kayitIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT id::int AS "kayitId", hedef_emir_id AS "kolEmirId" FROM uretim_emirleri_hatali_kaydi
+      WHERE id = ANY($1::int[]) AND karar IS NULL AND iptal_zamani IS NULL AND hedef_emir_id <> uretim_emri_id ORDER BY id`, [[...kayitIdleri]]);
 // 4823: adımda ayrılan hatalı, ayıran kişi ve makine başına (kararından ve kola ayrılıp ayrılmadığından bağımsız); payın hatalısı bundan bulunur.
 export const adimHatalilari = (db: Db, isEmriIdleri: readonly number[]): Promise<{ emirId: number; isEmriId: number; kisiId: number; makineId: number | null; adet: number }[]> =>
   db.sorgu(

@@ -6,6 +6,7 @@ import {
   emirDurumlari,
   emirlerinAdimIstasyonlari,
   emirlerinBirlesmisKollari,
+  bekleyenHataliKollari,
   hataliKolKokleri,
 } from '../../uretim-emirleri/disari.ts';
 import { durandanArtan } from '../artan-kurallar.ts';
@@ -86,6 +87,7 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
   const kapali = await sorgular.emirlerinKullanilamayani(db, [...new Set(statulu.map((r) => r.malzemeId))], null);
   if (kapali.length === 0) return [...rezervler];
   const kapaliAdet = new Map(kapali.map((x) => [rezervAnahtari(x), binde(x.miktar)]));
+  await hataliPayiniKolaYaz(db, kapaliAdet);
   await kendiParcasiDuraniKoru(db, kapali, kapaliAdet);
   const kalan = new Map(rezervler.map((r) => {
     const m = binde(r.miktar) - (r.statuId === null ? 0n : kapaliAdet.get(rezervAnahtari(r)) ?? 0n);
@@ -97,6 +99,21 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
     const m = kalan.get(r)!;
     return m > 0n ? [{ ...r, miktar: bindenMetin(m) }] : [];
   });
+}
+// 5349: kararı bekleyen hatalı parçanın payı ayrıldığı işin partisinde durur ama ayrılanı kolundadır; kolunkinden düşer. Yoksa kolun ayrılanı
+// sağlam parçayı tutar, kararı verilen öteki parça hakkını bulamaz.
+async function hataliPayiniKolaYaz(db: Db, kapali: Map<string, bigint>): Promise<void> {
+  const malzemeler = [...new Set([...kapali.keys()].map((k) => Number(k.split(':')[0])))];
+  const paylar = await sorgular.hataliPaylari(db, malzemeler);
+  if (paylar.length === 0) return;
+  const kollar = new Map((await bekleyenHataliKollari(db, [...new Set(paylar.map((x) => x.kayitId))])).map((x) => [x.kayitId, x.kolEmirId]));
+  for (const x of paylar) {
+    const kol = kollar.get(x.kayitId);
+    if (kol === undefined) continue;
+    const [isin, kolun, m] = [rezervAnahtari(x), rezervAnahtari({ ...x, uretimEmriId: kol }), binde(x.miktar)];
+    kapali.set(isin, (kapali.get(isin) ?? 0n) - m);
+    kapali.set(kolun, (kapali.get(kolun) ?? 0n) + m);
+  }
 }
 // 5116: kolun kendi adıyla taşınmış sağlam parçası onun ayrılanını karşılar; adına başka yerde yazılan red ondan değil, ailede sağlamı eksik kalan
 // üyeden (önce ana emir) düşer. Yoksa kol önündeki kendi parçasını sayamazdı. Düşülen toplam değişmez; karşılayacak üye yoksa kolda kalır.

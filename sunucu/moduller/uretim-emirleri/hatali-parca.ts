@@ -73,12 +73,12 @@ export interface HataliLotlari { karantina: string | null; dogan: string | null;
 export type HataliLotlariCozucusu = (db: Db, idler: readonly number[]) => Promise<Map<number, HataliLotlari>>;
 let hataliLotlariCozucusu: HataliLotlariCozucusu | null = null;
 export function hataliLotlariCozucusuKaydet(c: HataliLotlariCozucusu | null): void { hataliLotlariCozucusu = c; }
-// 4637 D6: hatalı kaydı iptalinde -K lotu iptal olur (stok yazılmaz, kaynağa adet dönmez: -K doğarken düşmemişti; Risk D6 koşul 2).
+// 4637 D6: hatalı kaydı iptalinde hatalı lotu iptal olur, payı ayrıldığı lota ve yere döner (5349).
 // Lotta karar ya da iz varsa reddeder ve bütün iptal geri alınır. Bağlanmamışsa (lotsuz kurulum) atlanır.
 export type KarantinaIptalCozucusu = (db: Db, g: { hataliKaydiId: number; kisiId: number; uretimEmriId: number }) => Promise<{ lot: LotOzeti | null }>;
 let karantinaIptalCozucusu: KarantinaIptalCozucusu | null = null;
 export function karantinaIptalCozucusuKaydet(c: KarantinaIptalCozucusu | null): void { karantinaIptalCozucusu = c; }
-// 4877: kısmi kararda -K lotu bölünür: eski lot iptal olur, ayrılan ve kalan adet aynı üst lota bağlı yeni lotlarını alır. Stok yazılmaz.
+// 4877: kısmi kararda hatalı lotu bölünür: eski lot iptal olur, ayrılan ve kalan adet aynı üst lota bağlı yeni lotlarını alır. Payı da bölünür.
 // Bağlanmamışsa ya da kaydın lotu yoksa kayıt lotsuz bölünür.
 export type KarantinaBolmeCozucusu = (db: Db, g: { hataliKaydiId: number; ayrilanKayitId: number; ayrilan: number; kalan: number; kisiId: number }) => Promise<void>;
 let karantinaBolmeCozucusu: KarantinaBolmeCozucusu | null = null;

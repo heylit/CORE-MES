@@ -150,7 +150,13 @@ export async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, 
     else adaylar.push(...(g.baskaEmrinkiDahil === true ? satirlar : await emrinAdaylari(db, y, malzemeId, statuId, satirlar, kollar, g)));
   }
   const sirali = statuId === null || !adaylar.some((a) => a.konumId !== y.konumId) ? adaylar : await kendiParcasiOnce(db, adaylar, malzemeId, statuId, [y.uretimEmriId, ...kollar]);
-  if (y.kart?.ustLotu === true) sirali.push(...await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, y.kart.partiler));
+  // Kartın satırı kolun adaylarında da olabilir; aynı parça iki kez sayılırsa eksik görülmez, öteki lottaki pay aranmadan karar reddedilir.
+  if (y.kart?.ustLotu === true) {
+    for (const k of await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, y.kart.partiler)) {
+      const aday = adaylar.filter((a) => a.konumId === k.konumId && a.partiId === k.partiId && a.kaliteDurumu === k.kaliteDurumu).reduce((t, a) => t + binde(a.serbest), 0n);
+      if (binde(k.serbest) > aday) sirali.push({ ...k, serbest: bindenMetin(binde(k.serbest) - aday) });
+    }
+  }
   // Okutulan lotun emre ayrılmamış kalanı öne alınmaz: kart emrin payını söyler, bitmiş işin artığı öteki lottaki kendi parçanın yerine geçmez (4980).
   const kendisi = sirali.some((a) => a.ortak !== true);
   return kartOnce(sirali, y.kart, undefined, (a) => kendisi && a.ortak === true);
