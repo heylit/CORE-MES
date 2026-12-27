@@ -66,7 +66,7 @@ describe('yenile', () => {
     expect(r.lf).toBeCloseTo(0.9 * 0.98);
   });
   it('yeni takım sayaçları sıfırlar ve geçmişe "Yeni takım takıldı" yazar', () => {
-    expect(yeniTakim(takim({ id: 'x' }), 9)).toEqual({ id: 'x', used: 0, parts: 0, since: 9, ed: 1, rg: 0, lf: 1, log: [{ t: 9, a: 'new', txt: 'Yeni takım takıldı' }] });
+    expect(yeniTakim(takim({ id: 'x' }), 9)).toEqual({ id: 'x', used: 0, parts: 0, since: 9, elle: true, ed: 1, rg: 0, lf: 1, log: [{ t: 9, a: 'new', txt: 'Yeni takım takıldı' }] });
   });
 });
 

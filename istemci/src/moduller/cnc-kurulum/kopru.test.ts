@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
-import { kopruKur, stokDususleriniBul, takimOlaylariniBul } from './kopru.ts';
+import { KENAR_ILETISI, kopruKur, stokDususleriniBul, takimOlaylariniBul, YUKLU_DEGIL_ILETISI } from './kopru.ts';
 
 interface Istek { yol: string; govde: unknown }
 
@@ -192,6 +192,126 @@ describe('CNC köprüsü: takım değişimi (300 a)', () => {
     expect(istekler).toEqual(['/cnc-kurulum/kayitlar/yaz', '/cnc-kurulum/takimlar/olaylar', '/cnc-kurulum/kayitlar/yaz', '/cnc-kurulum/takimlar/olaylar', '/cnc-kurulum/kayitlar/yaz']);
     expect(kimlikler[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(kimlikler[1]).toBe(kimlikler[0]);
+  });
+});
+
+describe('CNC köprüsü: kurulum kaydını yazamayan kişinin takım değişimi (5322)', () => {
+  const ILK = { machine: 'm1', wear: { m1: { 0: { id: 't-a', used: 5, parts: 10, since: null }, 1: { id: 't-b', used: 2, parts: 3, since: null, ed: 1 } } } };
+  const wear = (m1: object, m2?: object) => ({ machine: 'm1', wear: { m1: { ...ILK.wear.m1, ...m1 }, ...(m2 === undefined ? {} : { m2 }) } });
+  const DEGISEN = { 0: { id: 't-a', used: 0, parts: 0, since: 9, elle: true } };
+  function kur(cevap: () => Response = () => new Response(JSON.stringify({ yazilan: 1 }), { status: 200 })) {
+    const istekler: { yol: string; govde: unknown; kimlik: string | null }[] = [], uyarilar: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      istekler.push({ yol: adres.replace('/api', ''), govde: JSON.parse(String(secenek?.body)) as unknown, kimlik: new Headers(secenek?.headers).get('istek-kimligi') });
+      return cevap();
+    }));
+    const isle = kopruKur(false, JSON.stringify(ILK), undefined, true, false, (i) => { uyarilar.push(i); }, true);
+    const yaz = (deger: unknown) => isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger, beklenenSurum: 3, isEmriId: 12 });
+    return { istekler, uyarilar, isle, yaz };
+  }
+
+  it('değişim iş emriyle takım ucuna gider, kayıt ucuna istek gitmez; değişmeyen durum istek göndermez', async () => {
+    const { istekler, uyarilar, yaz } = kur();
+    const cevap = await yaz(wear(DEGISEN));
+    expect(istekler.map((i) => [i.yol, i.govde])).toEqual([['/cnc-kurulum/takimlar/olaylar', { olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 't-a' }], isEmriId: 12 }]]);
+    expect(cevap).toMatchObject({ kayit: { surum: 3 } });
+    expect(cevap).not.toHaveProperty('gonderilmedi');
+    expect(await yaz(wear(DEGISEN))).toMatchObject({ gonderilmedi: true });
+    expect(istekler).toHaveLength(1);
+    expect(uyarilar).toEqual([]);
+  });
+
+  it('başka tezgâha bakıp dönmek açılıştaki tezgâhın değişimini düşürmez', async () => {
+    const { istekler, uyarilar, yaz } = kur();
+    await yaz({ ...wear(DEGISEN), machine: 'm2' });
+    expect(istekler).toHaveLength(1);
+    expect(uyarilar).toEqual([]);
+  });
+
+  it('ağ hatasında yazma katmanına hata döner, yeniden denenince aynı kimlikle bir kez gider', async () => {
+    let kez = 0;
+    const { istekler, yaz } = kur(() => { if (kez++ === 0) throw new TypeError('ağ'); return new Response(JSON.stringify({ yazilan: 1 }), { status: 200 }); });
+    await expect(yaz(wear(DEGISEN))).rejects.toThrow();
+    expect(await yaz(wear(DEGISEN))).not.toHaveProperty('gonderilmedi');
+    expect(istekler).toHaveLength(2);
+    expect(istekler[1]).toEqual(istekler[0]);
+  });
+
+  it('açılıştaki tezgâhta yüklü olmayan ve başka tezgâhtaki değişim gitmez, söylenir; ekranın kendi açtığı kayıt değişim sayılmaz', async () => {
+    const bakilan = { id: 't-c', used: 0, parts: 0, since: 7 };
+    const sessiz = kur();
+    expect(await sessiz.yaz(wear({ 4: bakilan }, { 0: bakilan }))).toMatchObject({ gonderilmedi: true });
+    expect([sessiz.istekler, sessiz.uyarilar]).toEqual([[], []]);
+    for (const deger of [wear({ 4: { ...bakilan, elle: true } }), wear({}, { 0: { ...bakilan, elle: true } }), wear({}, { 0: { ...bakilan, used: 3 } })]) {
+      const k = kur();
+      const cevap = await k.yaz(deger);
+      expect(cevap).toMatchObject({ gonderilmedi: true });
+      // Ekrandaki sıfırlama geri alınır, öteki cepler kalır.
+      expect((cevap as { baskasi: { alan: string[]; deger: object }[] }).baskasi.map((b) => [b.alan.join('/'), Object.keys(b.deger)]))
+        .toEqual([deger.wear.m2 === undefined ? ['wear/m1', ['0', '1']] : ['wear/m2', []]]);
+      expect([k.istekler, k.uyarilar]).toEqual([[], [YUKLU_DEGIL_ILETISI]]);
+    }
+  });
+
+  it('aynı cep numarası iki tezgâhta değişirse yalnız açılıştaki tezgâhınki kaydedilmiş sayılır', async () => {
+    const k = kur();
+    const cevap = await k.yaz(wear(DEGISEN, { 0: { id: 't-c', used: 0, parts: 0, since: 7, elle: true } }));
+    expect(cevap).toMatchObject({ gonderilmedi: true, baskasi: [{ alan: ['wear', 'm2'], deger: {} }] });
+    expect((cevap as { baskasi: unknown[] }).baskasi).toHaveLength(1);
+    expect(k.istekler).toHaveLength(1);
+    expect(k.uyarilar).toEqual([YUKLU_DEGIL_ILETISI]);
+  });
+
+  it('sunucunun deftere yazmadığı ya da reddettiği değişim kaydedilmiş sayılmaz', async () => {
+    const geri = { gonderilmedi: true, baskasi: [{ alan: ['wear', 'm1'], deger: ILK.wear.m1 }] };
+    const yazilmayan = kur(() => new Response(JSON.stringify({ yazilan: 0 }), { status: 200 }));
+    expect(await yazilmayan.yaz(wear(DEGISEN))).toMatchObject(geri);
+    expect(yazilmayan.uyarilar).toEqual([YUKLU_DEGIL_ILETISI]);
+    const ret = kur(() => new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'Seçili iş emri değişti.' }), { status: 409 }));
+    expect(await ret.yaz(wear(DEGISEN))).toMatchObject(geri);
+    // Geri alınan değişim yeniden yapılınca yeni istek olarak gider.
+    await ret.yaz(wear(DEGISEN));
+    expect(ret.istekler).toHaveLength(2);
+    expect(ret.istekler[1]?.kimlik).not.toBe(ret.istekler[0]?.kimlik);
+    expect(ret.uyarilar).toEqual(Array(2).fill('Takım değişimi kaydedilmedi: Seçili iş emri değişti.'));
+  });
+
+  it('iki cepten biri yazılmazsa yalnız o geri alınır; ağ hatasından sonra da hangisinin yazıldığı bilinir', async () => {
+    let kez = 0;
+    const { istekler, uyarilar, yaz } = kur(() => {
+      kez += 1;
+      if (kez === 2) throw new TypeError('ağ');
+      return new Response(JSON.stringify({ yazilan: kez === 1 ? 1 : 0 }), { status: 200 });
+    });
+    const ikisi = wear({ ...DEGISEN, 1: { ...ILK.wear.m1[1], used: 0, parts: 0, since: 9, elle: true } });
+    await expect(yaz(ikisi)).rejects.toThrow();
+    const cevap = await yaz(ikisi);
+    expect(istekler.map((i) => (i.govde as { olaylar: { cep: number }[] }).olaylar.map((o) => o.cep))).toEqual([[0], [1], [1]]);
+    expect(cevap).toMatchObject({ gonderilmedi: true, baskasi: [{ alan: ['wear', 'm1'], deger: { 0: DEGISEN[0], 1: ILK.wear.m1[1] } }] });
+    expect(uyarilar).toEqual([YUKLU_DEGIL_ILETISI]);
+  });
+
+  it('ekranda düşen depo adedi geri gelir: bu kişinin değişimi stoktan düşmez', async () => {
+    const inv = { 'f-1': { qty: 4 }, 'f-2': { qty: 2 } };
+    const isle = kopruKur(false, JSON.stringify({ ...ILK, inv }), undefined, true, false, undefined, true);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ yazilan: 1 }), { status: 200 })));
+    const cevap = await isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: { ...wear(DEGISEN), inv: { ...inv, 'f-1': { qty: 3 } } }, beklenenSurum: 3 });
+    expect((cevap as { baskasi: unknown }).baskasi).toEqual([{ alan: ['inv', 'f-1'], deger: { qty: 4 } }]);
+    expect(cevap).not.toHaveProperty('gonderilmedi');
+  });
+
+  it('kenar çevirmede kullanım kaydedilir, kenar sayısının kaydedilmediği söylenir', async () => {
+    const { istekler, uyarilar, yaz } = kur();
+    const cevap = await yaz(wear({ 1: { id: 't-b', used: 0, parts: 0, since: 9, ed: 2, elle: true } }));
+    expect(istekler[0]?.govde).toMatchObject({ olaylar: [{ tur: 'degisim', cep: 1, takimKimligi: 't-b' }] });
+    expect(cevap).toMatchObject({ gonderilmedi: true, baskasi: [{ alan: ['wear', 'm1'], deger: { 1: { used: 0, since: 9, ed: 1 } } }] });
+    expect(uyarilar).toEqual([KENAR_ILETISI]);
+  });
+
+  it('durum dışındaki kayıt yazılmaz', async () => {
+    const { istekler, isle } = kur();
+    await expect(isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.secim', bicim: 'json', deger: {}, beklenenSurum: null })).rejects.toBeInstanceOf(ApiHatasi);
+    expect(istekler).toEqual([]);
   });
 });
 
