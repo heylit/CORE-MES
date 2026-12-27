@@ -89,7 +89,7 @@ test.describe('panel', () => {
 // Yazının arkasındaki gerçek pikseller ölçülür: yazı ve simge saydam yapılıp panelin resmi alınır, her yazının altındaki en kötü piksel
 // yazının rengiyle karşılaştırılır.
 async function enKotuKarsitlik(page: Page): Promise<{ oran: number; metin: string }> {
-  const yazilar = await panel(page).evaluate((p) => {
+  const yazilariOku = () => panel(page).evaluate((p) => {
     const kok = p.getBoundingClientRect();
     const gorunen = p.querySelector('.tc-wg-kayan')!.getBoundingClientRect();
     const boya = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -110,9 +110,16 @@ async function enKotuKarsitlik(page: Page): Promise<{ oran: number; metin: strin
     }
     return cikan;
   });
-  const stil = await page.addStyleTag({ content: '.tc-wg-panel, .tc-wg-panel * { color: transparent !important; transition: none !important; } .tc-wg-panel svg text { fill: transparent !important; } .tc-wg-panel .tc-simge { visibility: hidden !important; }' });
-  const resim = (await panel(page).screenshot({ animations: 'disabled' })).toString('base64');
-  await stil.evaluate((e) => { (e as Element).remove(); });
+  // Geç gelen veri widget'ları kaydırabilir: yerler resimden önce ve sonra aynı olana kadar yeniden çekilir.
+  let yazilar: Awaited<ReturnType<typeof yazilariOku>> = [];
+  let resim = '';
+  await expect(async () => {
+    yazilar = await yazilariOku();
+    const stil = await page.addStyleTag({ content: '.tc-wg-panel, .tc-wg-panel * { color: transparent !important; transition: none !important; } .tc-wg-panel svg text { fill: transparent !important; } .tc-wg-panel .tc-simge { visibility: hidden !important; }' });
+    resim = (await panel(page).screenshot({ animations: 'disabled' })).toString('base64');
+    await stil.evaluate((e) => { (e as Element).remove(); });
+    expect(await yazilariOku()).toEqual(yazilar);
+  }).toPass({ timeout: 10_000 });
   return page.evaluate(async ({ resim: ham, yazilar: liste }) => {
     const img = new Image();
     img.src = `data:image/png;base64,${ham}`;
