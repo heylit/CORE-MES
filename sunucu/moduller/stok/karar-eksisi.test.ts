@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { teslimAl } from './servis/uretim.ts';
 import { kararEksisiOrtami, type Teslim } from './karar-eksisi-ortak.test.ts';
 
 // 4862: teslim alınmadan sayılan işte hatalı ayrılıp kabul, şartlı kabul ya da hurda edilen parçanın eksisi parçanın kolundadır; teslim alınınca o
 // da kapanır. Rota: OP 10 torna, OP 20 freze, OP 30 (son adım). Satın alma lotu emirsizdir. Veriler uydurmadır (ORN-).
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['karar', 'urun'] as const) describe(`stok: hatalı ayrılan parçanın eksisi teslimle kapanır, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
-  const { yer, alindi, alinmadan, ayir, basla, bitir, denge, durum, emirAc, gonder, hareketleri, istasyon, istek, karar, kisi, kisiler, kolAyir, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami(`stok_karar_eksisi_${paket}`);
+for (const paket of ['karar', 'urun'] as const) for (const bolum of [0, 1]) describe(`stok: hatalı ayrılan parçanın eksisi teslimle kapanır, ${paket} (gerçek PostgreSQL), ${bolum + 1}. bölüm`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { yer, alindi, alinmadan, ayir, basla, bitir, denge, durum, emirAc, gonder, hareketleri, istasyon, istek, karar, kisi, kisiler, kolAyir, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami(`stok_karar_eksisi_${paket}_${bolum}`);
 
   const SARF = (id: number, kalite: string, lot: string, m: number) => ['uretime_sarf', 30, id, kalite, lot, m];
   if (paket === 'karar') {

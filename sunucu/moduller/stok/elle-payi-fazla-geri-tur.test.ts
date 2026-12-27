@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { fazlaSayimOrtami } from './elle-payi-fazla-ortak.test.ts';
 
 // 5106: geri alınan fazla sayım, sayım türüne göre; süresi sınıra dayandığı için elle-payi-fazla-geri.test.ts'ten ayrıdır.
-describe('5106 bölünmüş işte geri alınan fazla sayımın türü, terminal kanalı (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { uyarilar, sayimYaz, basla, aileKur, payiSay, fazlaSay, eksi } = fazlaSayimOrtami('terminal', 'stok_elle_payi_geri_tur');
+for (const bolum of [0, 1]) describe(`5106 bölünmüş işte geri alınan fazla sayımın türü, terminal kanalı, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { uyarilar, sayimYaz, basla, aileKur, payiSay, fazlaSay, eksi } = fazlaSayimOrtami('terminal', `stok_elle_payi_geri_tur_${bolum}`);
 
   // Üye adedine dönünce hangi türü geri aldığı fark etmez. Ret kanalında fazlası hiç yazılmaz.
   for (const [op, elle] of [[20, '45'], [20, '10'], [10, '45']] as const) for (const [yazilan, alinan] of [['saglam', 'hurda'], ['hurda', 'hurda'], ['hurda', 'saglam']] as const) test(`L6: OP ${op}, elle ${elle}; fazlası ${yazilan} yazılır, sonra ${alinan} geri alınır, eksi kalmaz`, async () => {

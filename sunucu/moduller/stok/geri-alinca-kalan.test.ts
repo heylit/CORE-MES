@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { before, describe, test } from 'node:test';
+import { before, describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // Geri alınan sayımdan sonra işler tam sayılınca malzeme sıfırlanır: ne eksi ne de olmayan parça kalır (5173, 5174).
-for (const bolum of ['ilk', 'son'] as const) describe(`geri alınan sayımdan sonra kalan stok (gerçek PostgreSQL), ${bolum} yarı`, { timeout: 180_000 }, () => {
-  const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, bitir, say, stok, hatali, karar } = hataliElleOrtami(`stok_geri_alinca_kalan_${bolum}`);
+for (const bolum of ['ilk', 'son'] as const) for (const pay of [0, 1]) describe(`geri alınan sayımdan sonra kalan stok (gerçek PostgreSQL), ${bolum} yarı, ${pay + 1}. bölüm`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(pay, 2);
+  const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, bitir, say, stok, hatali, karar } = hataliElleOrtami(`stok_geri_alinca_kalan_${bolum}_${pay}`);
   before(() => { kanalSec('terminal'); });
   const dalli = (ham: string, carpan: number): DalAdimi[] => [
     { op: 5, dal: 'B', oncul: [], ikinci: '2' }, { op: 10, dal: 'A', oncul: [], ham, carpan }, { op: 12, dal: 'A', oncul: [10], carpan: 3 }, { op: 30, oncul: [5, 12] }];

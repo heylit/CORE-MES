@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { before, test } from 'node:test';
+import { before, test as kos } from 'node:test';
+import type { bolumunTesti } from './bolum-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 
@@ -15,7 +16,7 @@ const rotasi = (rota: KararRotasi, birim: string): DalAdimi[] => ROTALAR[rota].m
 
 // describe içinde bir kez çağrılır; her dosya kendi veritabanıyla koşar. Bir rotanın bütün denemeleri tek dosyada yavaş makinede süre sınırına dayanır:
 // malzemesi elle verilen işinkiler ('elle') ile rework, parti, eş zaman ve lot denemeleri ('parti') ayrı dosyadadır.
-export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[], bolum: 'temel' | 'elle' | 'parti' = 'temel') {
+export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[], bolum: 'temel' | 'elle' | 'parti' = 'temel', test: ReturnType<typeof bolumunTesti> = kos) {
   const t = hataliElleOrtami(ad);
   before(() => t.kanalSec('terminal'));
   type Is = Awaited<ReturnType<typeof t.kur>>;

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
 import type { Emir } from './sartli-fason-ortak.test.ts';
 
 // 5235: hatalı ayrılan dönen parçanın kararı ya da rework kolunun sayımı hurda olunca parça stoktan bir kez düşer. Veriler uydurmadır (ORN-).
-describe('stok: hurda kararı verilen dönen parça stoktan düşer (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { baslat, say, kapat, stokta, toplam, kabulKonumu, hurda, hatali, karar, kolBaslat, kolAdimi, fire, hazir, denge } = donenParcaOrtami('stok_donen_hurda_karar');
+for (const bolum of [0, 1]) describe(`stok: hurda kararı verilen dönen parça stoktan düşer, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { baslat, say, kapat, stokta, toplam, kabulKonumu, hurda, hatali, karar, kolBaslat, kolAdimi, fire, hazir, denge } = donenParcaOrtami(`stok_donen_hurda_karar_${bolum}`);
 
   for (const teslimli of [false, true]) for (const once of [true, false]) {
     const ad = `8 sağlam 2 hatalı, parça ${teslimli ? 'istasyonda' : 'kabulde'}, hatalı ${once ? 'önce' : 'sonra'}`;

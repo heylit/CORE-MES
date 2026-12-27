@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
 import { hurdaAzaltmaOrtami } from './hurda-sonra-azaltma-ortak.test.ts';
 
@@ -29,8 +30,9 @@ const BOLUMLER: readonly (readonly [ad: string, isler: typeof ISLER])[] = [
   ['dallı, bölünmemiş', ISLER.filter(([[rota, , , p]]) => rota === 'dallı' && p.length === 1)],
   ['dallı, partili', ISLER.filter(([[rota, , , p]]) => rota === 'dallı' && p.length > 1)],
 ];
-for (const kanal of ['terminal', 'ret'] as const) for (const [no, [ad, isler]] of BOLUMLER.entries()) describe(`elle malzemeli işte sayım sırası, ${ad}, ${kanal} kanalı (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
-  const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, say, hal } = hurdaAzaltmaOrtami(`stok_fazla_sayim_sirasi_${kanal}_${String(no)}`);
+for (const kanal of ['terminal', 'ret'] as const) for (const [no, [ad, isler]] of BOLUMLER.entries()) for (const bolum of [0, 1]) describe(`elle malzemeli işte sayım sırası, ${ad}, ${kanal} kanalı (gerçek PostgreSQL), ${bolum + 1}. bölüm`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, say, hal } = hurdaAzaltmaOrtami(`stok_fazla_sayim_sirasi_${kanal}_${String(no)}_${bolum}`);
   const ac = async ([rota, op, elle, partiler]: Is) => {
     kanalSec(kanal);
     const adimlar = rota === 'düz' ? duz : dalli;

@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { fasonOrtami } from './elle-payi-fason-ortak.test.ts';
 import { KARARLAR, katilanPartiOrtami } from './katilan-parti-ortak.test.ts';
 
-describe('5206 katılan partinin hatalısı (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
-  const { t, ADET, katilan, anaAdimlar, temiz, kararVer } = katilanPartiOrtami('stok_katilan_hatali');
+for (const bolum of [0, 1]) describe(`5206 katılan partinin hatalısı, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 600_000 }, () => {
+  const kos = bolumunTesti(bolum, 2);
+  const { t, ADET, katilan, anaAdimlar, temiz, kararVer } = katilanPartiOrtami(`stok_katilan_hatali_${bolum}`);
 
   for (const rota of ['dallı', 'öncüllü', 'öncülsüz'] as const) for (const k of KARARLAR) for (const n of [1, 2]) {
-    test(`${rota}: parti katıldıktan sonra ${String(n)} hatalıya ${k}; iş durmadan biter`, async () => {
+    kos(`${rota}: parti katıldıktan sonra ${String(n)} hatalıya ${k}; iş durmadan biter`, async () => {
       t.uyarilar.splice(0);
       const { x, h } = await katilan(rota, 3, [n]);
       await kararVer(h[0]!, k, n);
