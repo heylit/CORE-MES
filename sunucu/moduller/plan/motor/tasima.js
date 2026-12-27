@@ -5,7 +5,7 @@
    planın ekseninde saattir. Öncüller yalnız aynı emirdendir: başka emrin işi yalnız yeri alınınca kayar (5324 a).
    Dönen: { donuk, ufuk, tasimaSaat, onculler, opNo, emirler, yer, saatMetni, tezgahAdi }. emirler: emrin adımları rota sırasında, her birinin
    aday tezgâhları (plana almanın girdisi; planda yeri olmayan emir de derlemededir). yer(id, m, t): işin m tezgâhında t'den sonraki ilk açık anda kilitlenince
-   kapladığı { S, C, lot1 }; tezgâh işe uygun değilse null, ufukta yer yoksa bitiş sonsuz; serbest: kilitlenmeyecek iş, hazırlığı
+   kapladığı { S, C, lot1 } ve son partisinin süresi (son); tezgâh işe uygun değilse null, ufukta yer yoksa bitiş sonsuz; serbest: kilitlenmeyecek iş, hazırlığı
    vardiya bloğuna sığmıyorsa motorun dizmesi gibi sonraki bloktan başlar (5324). tezgahAdi(m): iletideki ad. */
 function sunucuTasimaTakvimi(S, now) {
   const st = stTamKur(S);
@@ -31,7 +31,7 @@ function sunucuTasimaTakvimi(S, now) {
       a = h === null ? Infinity : h;
     }
     const r = isFinite(a) ? kilitYeri(o, { m, S: a }, cx) : null;
-    return r ? { S: r.S, C: r.C, lot1: r.lot1 } : { S: Infinity, C: Infinity, lot1: Infinity };
+    return r ? { S: r.S, C: r.C, lot1: r.lot1, son: Math.min(r.run, c.tbRun) } : { S: Infinity, C: Infinity, lot1: Infinity };
   };
   const ad = Object.fromEntries((cx.D.tezgahlar || []).map(x => [String(x.id), String(x.ad || x.id)]));
   return { donuk: now + (+st.w.dondurma || 0), ufuk: HDAYS * 24, tasimaSaat: +cx.A.tasimaSaat || 0, onculler, opNo, emirler, yer, saatMetni: t => fmtDT(cx.D, t), tezgahAdi: m => ad[m] || m };

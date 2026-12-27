@@ -19,7 +19,8 @@ export interface TasimaIsi {
   // Sabitliğin nedeni; ileti ne yapılacağını buna göre söyler. Yoksa genel ileti yazılır.
   neden?: 'basladi' | 'bitti' | 'geride' | 'donuk';
 }
-export interface TasimaYeri { S: number; C: number; lot1: number }
+// son: işin son partisinin süresi; örtülü bağda ardıl, öncülün bitişinden en az bu kadar sonra biter (motorun kuralı).
+export interface TasimaYeri { S: number; C: number; lot1: number; son?: number }
 export interface TasimaGirdisi {
   isler: ReadonlyMap<string, TasimaIsi>;
   // İşin öncülleri (aynı emirden) ve bağ türü; bağımsız adımın öncülü yoktur.
@@ -132,7 +133,8 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
         const y = g.yer(i.id, i.m, t, true);
         if (y === null) return 'uygunsuz';
         if (y.C > g.ufuk + E) return 'ufuk';
-        if (y.C < s.bit - E) { t = Math.max(t + ADIM, y.S + (s.bit - y.C)); continue; }
+        const bit = s.bit + (y.son ?? 0);
+        if (y.C < bit - E) { t = Math.max(t + ADIM, y.S + (bit - y.C)); continue; }
         const c = (engeller.get(tekIsKaynagi(i.m)) ?? []).find((e) => carpar(e, y));
         if (c === undefined) return y;
         t = Math.max(c.C, t + E);
@@ -153,7 +155,8 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
       const bakilacak = [...(ardillar.get(i.id) ?? [])];
       for (let a = bakilacak.shift(); a !== undefined; a = bakilacak.shift()) {
         const ai = g.isler.get(a)!, s = sinir(a), ya = yeri(a);
-        if (ya.S >= s.bas - E && ya.C >= s.bit - E) continue;
+        const son = ai.fas || !Number.isFinite(s.bit) ? 0 : g.yer(a, ai.m, ya.S, true)?.son ?? 0;
+        if (ya.S >= s.bas - E && ya.C >= s.bit + son - E) continue;
         if (duran(a)) return red(`Taşıma yapılmadı: arkaya kayacak başka siparişin sonraki adımı (${baskaOp(a)}) ${ai.sabit ? 'başlamış ya da dondurulmuş' : 'elle kilitli'}; yeri değişmez. İşi daha geç bir saate bırakın${ai.sabit ? '' : ' ya da o adımın kilidini kaldırın'}.`);
         if (!ai.fas) { kuyruk.push(ai); continue; }
         const S = Math.max(ya.S, s.bas);

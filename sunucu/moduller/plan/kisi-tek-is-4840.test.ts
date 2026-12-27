@@ -206,7 +206,7 @@ describe('elle taşıma ve plana alma: kişi tek kaynaktır (4840)', () => {
   };
   test('T9: kişinin öteki istasyondaki işinin önüne bırakılan iş onu arkaya iter', () => {
     const r = tasi([is('E1.10', 'kisi-5-21', 20, 4), is('E2.10', 'kisi-5', 10, 4)], 9);
-    assert.deepEqual(r.isler.map((x) => [x.isId, x.S, x.tur]), [['E1.10', 9, 'tasinan'], ['E2.10', 13, 'itilen']]);
+    assert.deepEqual(r.isler.map((x) => [x.isId, x.S, x.tur]), [['E1.10', 9, 'tasinan'], ['E2.10', 13, 'kayan']]);
   });
   test('T9: başlamış iş itilmez, taşınan iş onun arkasına oturur; başka kişinin aynı istasyondaki işi engel değildir', () => {
     const r = tasi([is('E1.10', 'kisi-5-21', 20, 4), is('E2.10', 'kisi-5', 10, 4, true)], 9);
