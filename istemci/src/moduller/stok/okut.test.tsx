@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, SepetEkleGovdesi, SepetSatiri, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -7,6 +7,10 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { DEPOCU, json, ornekTeslim, secimDegeri, sunucuKur } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
+// Art arda okutma birkaç ağ turunu bekler; yüklü CI kabuğunda bu 1 sn'lik varsayılanı aşabiliyor. Beklemeler gerçek koşula bağlı, yalnız üst sınır geniş.
+const ESKI_BEKLEME = getConfig().asyncUtilTimeout;
+beforeAll(() => { configure({ asyncUtilTimeout: 8_000 }); });
+afterAll(() => { configure({ asyncUtilTimeout: ESKI_BEKLEME }); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const OPERATOR: Kullanici = { id: 9, ad: 'Deneme Operatör', islemler: ['stok.istek'] };
