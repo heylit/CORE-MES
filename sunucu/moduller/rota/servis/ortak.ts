@@ -423,11 +423,13 @@ export async function sartnameleriAktar(db: Db, hedefRevizyonId: number, tasimal
   const kaynakAdimlari = new Set((await s.revizyonOperasyonlari(db, kaynaklar)).map((a) => `${a.revizyonId}:${a.opNo}`));
   const hedefAdimlari = new Map((await s.icerikOku(db, hedefRevizyonId)).adimlar.map((a) => [a.opNo, a]));
   const b = await sartnameBaglami(db, baglar.map((x) => x.sartnameId));
+  // Rota ekranı adımı operasyonunun adıyla gösterir; adımın kendi adı ondan ayrı olabilir.
+  const operasyonAdi = new Map((await operasyonTipleri(db)).map((x) => [x.id, x.ad]));
   const sonuc: SartnameKopyasi = { gelen: 0, gelmeyen: [] };
   for (const t of tasimalar) {
     const hedef = hedefAdimlari.get(t.hedefOpNo);
     if (hedef === undefined) continue;
-    const gelmedi = (sartname: string | null, neden: string): void => { sonuc.gelmeyen.push({ opNo: hedef.opNo, adim: hedef.ad, sartname, neden }); };
+    const gelmedi = (sartname: string | null, neden: string): void => { sonuc.gelmeyen.push({ opNo: hedef.opNo, adim: operasyonAdi.get(hedef.operasyonTipiId) ?? hedef.ad, sartname, neden }); };
     // Kaynak rota kopyadan sonra değişmiş: adımın şartnamesi var mıydı bilinmez.
     if (!kaynakAdimlari.has(`${t.revizyonId}:${t.opNo}`)) { gelmedi(null, 'kaynak adım bulunamadı'); continue; }
     const gelenler = baglar.filter((x) => x.revizyonId === t.revizyonId && x.opNo === t.opNo).filter((x) => {

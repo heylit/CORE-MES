@@ -428,6 +428,8 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
   });
 
   // 5312 B: başka üründen alınan adımın şartnamesi. Kaynak: OP 10 iç (ic), OP 20 fason (ikisi, sonra kullanımdan kalkan).
+  // Adımların adı ayrıdır, operasyonu aynıdır; gelmeyen şartname rota ekranındaki gibi operasyon adıyla söylenir.
+  const OPERASYON = 'Torna (CNC)';
   const sartnameliKaynak = async () => {
     const [ic, fason, kalkan] = [await kendiSartnamesi('ic'), await kendiSartnamesi('fason'), await kendiSartnamesi()];
     const k = await taslak();
@@ -445,13 +447,13 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
     const k = await sartnameliKaynak();
     const once = await baglari(k.id);
     const beklenen = [[10, [[k.ic.id, { renk: 'kırmızı', kalinlik: 80 }]]], [20, [[k.fason.id, { renk: 'mavi' }]]]];
-    const gelmeyen = [{ opNo: 20, adim: 'Kaplama', sartname: k.kalkan.ad, neden: 'kullanımda değil' }];
+    const gelmeyen = [{ opNo: 20, adim: OPERASYON, sartname: k.kalkan.ad, neden: 'kullanımda değil' }];
     const kopya = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/revizyonlar/${k.id}/kopyala`, { hedefUrunId: await kartAc('mamul') });
     const istenen = (await tamam<{ revizyon: KomutCevabi | null }>(c.planlama, 'POST', `/rota/urunler/${await kartAc('mamul')}/kopya-iste`, { kaynakUrunId: k.urun })).revizyon!;
     for (const y of [kopya, istenen]) {
       assert.deepEqual(y.sartnameKopyasi, { gelen: 2, gelmeyen });
       assert.deepEqual(await baglari(y.id), beklenen);
-      assert.equal(await notu(y.id), `Gelmeyen şartname: OP 20 Kaplama: ${k.kalkan.ad} (kullanımda değil).`);
+      assert.equal(await notu(y.id), `Gelmeyen şartname: OP 20 ${OPERASYON}: ${k.kalkan.ad} (kullanımda değil).`);
     }
     assert.deepEqual(await baglari(k.id), once);
     // Kopyalanan taslak kendi başına yürürlüğe girer: gelmeyen şartname onu kilitlemez.
@@ -468,10 +470,10 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
     await red(c.planlama, `/rota/revizyonlar/${h.id}/kaydet`, { ...govde, adimlar: [...adimlar, icAdim({ operasyonTipiId: 999_999 })] }, 400);
     assert.deepEqual(await baglari(h.id), []);
     const y = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/revizyonlar/${h.id}/kaydet`, govde);
-    assert.deepEqual(y.sartnameKopyasi, { gelen: 2, gelmeyen: [{ opNo: 20, adim: 'Kaplama', sartname: k.kalkan.ad, neden: 'kullanımda değil' }] });
+    assert.deepEqual(y.sartnameKopyasi, { gelen: 2, gelmeyen: [{ opNo: 20, adim: OPERASYON, sartname: k.kalkan.ad, neden: 'kullanımda değil' }] });
     const beklenen = [[20, [[k.fason.id, { renk: 'mavi' }]]], [40, [[k.ic.id, { renk: 'kırmızı', kalinlik: 80 }]]]];
     assert.deepEqual(await baglari(h.id), beklenen);
-    assert.equal(await notu(h.id), `Deneme notu. Gelmeyen şartname: OP 20 Kaplama: ${k.kalkan.ad} (kullanımda değil).`);
+    assert.equal(await notu(h.id), `Deneme notu. Gelmeyen şartname: OP 20 ${OPERASYON}: ${k.kalkan.ad} (kullanımda değil).`);
     // Cevabı kaybolan kaydın tekrarı sürümden döner.
     await red(c.planlama, `/rota/revizyonlar/${h.id}/kaydet`, govde, 409);
     assert.deepEqual(await baglari(h.id), beklenen);
@@ -494,10 +496,10 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
       { ...icAdim({ ad: 'Taşlama' }), sartnameKaynagi: { revizyonId: k.id, opNo: 70 } },
     ] });
     assert.deepEqual(y.sartnameKopyasi, { gelen: 0, gelmeyen: [
-      { opNo: 10, adim: 'Tornalama', sartname: k.ic.ad, neden: 'değeri şartnamenin yeni sürümüne uymuyor' },
-      { opNo: 20, adim: 'Pah', sartname: k.fason.ad, neden: 'yalnız fason adıma eklenir' },
-      { opNo: 20, adim: 'Pah', sartname: k.kalkan.ad, neden: 'kullanımda değil' },
-      { opNo: 30, adim: 'Taşlama', sartname: null, neden: 'kaynak adım bulunamadı' },
+      { opNo: 10, adim: OPERASYON, sartname: k.ic.ad, neden: 'değeri şartnamenin yeni sürümüne uymuyor' },
+      { opNo: 20, adim: OPERASYON, sartname: k.fason.ad, neden: 'yalnız fason adıma eklenir' },
+      { opNo: 20, adim: OPERASYON, sartname: k.kalkan.ad, neden: 'kullanımda değil' },
+      { opNo: 30, adim: OPERASYON, sartname: null, neden: 'kaynak adım bulunamadı' },
     ] });
     assert.ok((await notu(h.id))!.length <= 300);
   });
