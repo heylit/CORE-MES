@@ -715,8 +715,13 @@ function gecmisArkasi(st, cx, taban) {
   const tez = {}, ard = {}, acilan = new Set();
   for (const r of l) { const k = tekIsKaynagi(cx, r.m); (tez[k] = tez[k] || []).push(r); }
   for (const o of cx.ops) for (const [p] of o.pr) (ard[p] = ard[p] || []).push(o.id);
+  /* Elle kilitli adımın öncülü arkadan itilmez: kilit yerinden oynamadığı için sonraki adım öncülünden önce başlardı. */
+  const kilitOnu = new Set(), zorunlu = new Set(kuyruk.map(r => r.id)), bak = Object.keys(st.locks).filter(id => !st.locks[id].gecici && cx.byId[id]);
+  for (let id = bak.pop(); id; id = bak.pop()) for (const [p] of cx.byId[id].pr) if (!kilitOnu.has(p)) { kilitOnu.add(p); bak.push(p); }
+  for (const id of zorunlu) for (const x of ard[id] || []) zorunlu.add(x);
   for (let r = kuyruk.shift(); r; r = kuyruk.shift()) {
     if (acilan.has(r.id) || !st.locks[r.id] || !st.locks[r.id].yerinde) continue;
+    if (!zorunlu.has(r.id) && kilitOnu.has(r.id)) continue;
     delete st.locks[r.id]; acilan.add(r.id);
     for (const s of tez[tekIsKaynagi(cx, r.m)]) if (s.S > r.S) kuyruk.push(s);
     for (const a of ard[r.id] || []) if (taban[a]) kuyruk.push(taban[a]);
