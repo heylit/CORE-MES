@@ -154,6 +154,21 @@ describe('toplu malzeme ekleme', () => {
     expect(kayitlar(istekler)[0]!.ozet.mukerrer_gerekcesi).toBe('ORN ayrı izlenecek');
   });
 
+  it('aynı çeşidin adı farklı sarfları: neden bir kez yazılır, hepsine geçer; adı da aynı olan ayrı sorulur', async () => {
+    const { istekler } = sunucu();
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme türü', ['ORN freze 6', 'ORN freze 8', 'ORN freze 10', 'ORN freze 6'].map((ad) => `Sarf\t${ad}\tKesici takım\tParmak freze\tadet`).join('\n'));
+    expect([0, 1, 2, 3].map((r) => hucre(r, 'Kontrol').textContent)).toEqual(['Hazır', 'Çeşidi aynı: 1. satır', 'Çeşidi aynı: 1. satır', 'Aynısı: 1. satır']);
+    fireEvent.click(within(hucre(1, 'Kontrol')).getByRole('button'));
+    const p = await screen.findByRole('dialog', { name: 'Kategorisi ve çeşidi aynı malzeme var' });
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN çapları farklı' } });
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Adı farklı öteki 1 satıra da yaz' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de ekle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Taslağa kaydet (3)' }));
+    await screen.findByText('3 malzeme taslağa düştü.');
+    expect(kayitlar(istekler).map((x) => x.ozet.mukerrer_gerekcesi)).toEqual([null, 'ORN çapları farklı', 'ORN çapları farklı']);
+  });
+
   it('tedarikçi adı firmaya bağlanır; bulunmayan ad uyarıyla yazı olarak kalır', async () => {
     const { istekler } = sunucu(() => null, {
       'GET /malzeme-firma-secenekleri': (_g, yol) => json(200, { firmalar: /orn/i.test(yol) ? [{ id: 5, ad: 'ORN Metal', kod: null }] : [] }),

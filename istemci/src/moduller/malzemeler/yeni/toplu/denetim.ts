@@ -4,19 +4,23 @@ import type { PlanSatiri } from '../katalog/excel.ts';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { KartKaydi } from '../tipler.ts';
-import { cozumle, doluMu, kuralSorunu, type Sonuc, type TopluSatir } from './kurallar.ts';
+import { cozumle, doluMu, kuralSorunu, yerler, type Sonuc, type TopluSatir } from './kurallar.ts';
 
+interface Ayni { yer: string; adFarkli: boolean }
 interface Bakilan {
   anahtar: string;
   // Çakışma dışında bütün sonuç; `kayit` yalnız çakışmaya girecek satırda doludur.
   taban: Sonuc;
   kayit: KartKaydi | null;
-  katalogdaAyni: string[];
+  katalogdaAyni: Ayni[];
   // Öteki satırla aynı malzeme mi; öteki satırın o andaki anahtarıyla.
-  cift: Map<string, { anahtar: string; ayni: boolean }>;
+  cift: Map<string, { anahtar: string; ayni: Omit<Ayni, 'yer'> | null }>;
 }
 
-const BOS: Sonuc = { tur: 'bos', kisa: '', neden: '', hucre: null, ad: '', okunanTur: null, plan: null, ayni: [] };
+const BOS: Sonuc = { tur: 'bos', kisa: '', neden: '', hucre: null, ad: '', okunanTur: null, plan: null, ayni: [], adFarkli: false };
+const OZELLIK_AYNI = 'Aynı kategori ve özellikler';
+const adFarkliMi = (kayit: KartKaydi, y: { neden: string; x: { com: { ad: string } } }): boolean =>
+  kayit.tur === 'sarf' && y.neden === OZELLIK_AYNI && y.x.com.ad.trim().toLocaleLowerCase('tr') !== kayit.com.ad.trim().toLocaleLowerCase('tr');
 const anahtari = (s: TopluSatir): string => JSON.stringify(Object.entries(s.h).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 export class Denetim {
@@ -54,19 +58,19 @@ export class Denetim {
     const uyari = ilkBenzer ? `Benzeri var: ${ilkBenzer.x.com.kod} (${ilkBenzer.neden.toLocaleLowerCase('tr')})` : c.uyari || (plan.uyarilar[0] ?? '');
     return {
       anahtar, kayit, cift: new Map(),
-      katalogdaAyni: benzer.filter((x) => x.seviye === 'ayni').map((x) => x.x.com.kod),
+      katalogdaAyni: benzer.filter((x) => x.seviye === 'ayni').map((x) => ({ yer: x.x.com.kod, adFarkli: adFarkliMi(kayit, x) })),
       taban: { ...ortak, tur: uyari === '' ? 'hazir' : 'uyari', kisa: ilkBenzer ? `Benzeri: ${ilkBenzer.x.com.kod}` : uyari === '' ? 'Hazır' : 'Hazır, uyarılı', neden: uyari, ad: K.finalAd(kayit, b), plan },
     };
   }
 
   // Aynı malzeme tabloda birden çok kez varsa ilki geçer, sonrakiler bekler.
-  private tablodaAyni(x: Bakilan, oncekiler: readonly { sira: number; id: string; k: Bakilan }[]): string[] {
+  private tablodaAyni(x: Bakilan, oncekiler: readonly { sira: number; id: string; k: Bakilan }[]): Ayni[] {
     const eksik = oncekiler.filter((o) => x.cift.get(o.id)?.anahtar !== o.k.anahtar);
     if (eksik.length > 0) {
-      const bulunan = new Set(K.benzerKartlar(x.kayit!, eksik.map((o) => o.k.kayit!), this.b).filter((y) => y.seviye === 'ayni').map((y) => y.x.id));
-      for (const o of eksik) x.cift.set(o.id, { anahtar: o.k.anahtar, ayni: bulunan.has(o.id) });
+      const bulunan = new Map(K.benzerKartlar(x.kayit!, eksik.map((o) => o.k.kayit!), this.b).filter((y) => y.seviye === 'ayni').map((y) => [y.x.id, { adFarkli: adFarkliMi(x.kayit!, y) }]));
+      for (const o of eksik) x.cift.set(o.id, { anahtar: o.k.anahtar, ayni: bulunan.get(o.id) ?? null });
     }
-    return oncekiler.filter((o) => x.cift.get(o.id)!.ayni).map((o) => `${String(o.sira)}. satır`);
+    return oncekiler.flatMap((o) => { const a = x.cift.get(o.id)!.ayni; return a === null ? [] : [{ ...a, yer: `${String(o.sira)}. satır` }]; });
   }
 
   bak(satirlar: readonly TopluSatir[]): Map<string, Sonuc> {
@@ -79,13 +83,15 @@ export class Denetim {
       if (x.kayit === null) { sonuc.set(s.id, s.farkli ? { ...x.taban, tur: 'hata', kisa: 'Kartı farklı', neden: s.ret ?? '', hucre: null } : x.taban); return; }
       // Kartı açılmış ama cevabı kaybolmuş satır kendi kartını "aynısı" saymaz; karar kayıtta verilir.
       const kendi = s.kart === undefined ? null : this.kartlar.find((k) => k.id === s.kart)?.com.kod ?? null;
-      const ayni = [...x.katalogdaAyni.filter((k) => k !== kendi), ...this.tablodaAyni(x, oncekiler)];
+      const bulunan = [...x.katalogdaAyni.filter((k) => k.yer !== kendi), ...this.tablodaAyni(x, oncekiler)];
+      const ayni = bulunan.map((y) => y.yer);
+      const adFarkli = bulunan.length > 0 && bulunan.every((y) => y.adFarkli);
       oncekiler.push({ sira: i + 1, id: s.id, k: x });
-      const t = { ...x.taban, ayni };
+      const t = { ...x.taban, ayni, adFarkli };
       if (s.farkli) sonuc.set(s.id, { ...t, tur: 'hata', kisa: 'Kartı farklı', neden: s.ret ?? '', hucre: null });
-      else if (ayni.length > 0 && s.gerekce === undefined) sonuc.set(s.id, { ...t, tur: 'ayni', kisa: `Aynısı: ${ayni[0]!}`, neden: `Aynı malzeme zaten var: ${ayni.join(', ')}` });
+      else if (ayni.length > 0 && s.gerekce === undefined) sonuc.set(s.id, { ...t, tur: 'ayni', kisa: `${adFarkli ? 'Çeşidi aynı' : 'Aynısı'}: ${ayni[0]!}`, neden: adFarkli ? `Kategorisi ve çeşidi aynı, adı farklı malzeme var: ${yerler(ayni)}` : `Aynı malzeme zaten var: ${yerler(ayni)}` });
       else if (s.ret !== undefined) sonuc.set(s.id, { ...t, tur: 'hata', kisa: 'Kaydedilmedi', neden: s.ret });
-      else if (ayni.length > 0) sonuc.set(s.id, { ...t, tur: 'uyari', kisa: 'Hazır, uyarılı', neden: `Aynısı var (${ayni.join(', ')}); gerekçe: ${s.gerekce ?? ''}` });
+      else if (ayni.length > 0) sonuc.set(s.id, { ...t, tur: 'uyari', kisa: 'Hazır, uyarılı', neden: `${adFarkli ? 'Çeşidi aynı' : 'Aynısı var'} (${yerler(ayni)}); gerekçe: ${s.gerekce ?? ''}` });
       else sonuc.set(s.id, t);
     });
     return sonuc;

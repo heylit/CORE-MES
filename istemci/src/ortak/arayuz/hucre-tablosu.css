@@ -15,9 +15,9 @@
 .tc-ht-tablo :is(th, td) { position: relative; box-sizing: border-box; block-size: var(--ht-satir); padding: 0 var(--b-2); border: 0 solid var(--edge); border-inline-end-width: var(--cizgi-ince); border-block-end-width: var(--cizgi-ince); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc-ht-tablo :is(th, td)[data-sag] { text-align: end; }
 .tc-ht-tablo th { background: color-mix(in srgb, var(--ink) 4%, var(--panel-solid)); color: var(--muted); font-weight: 600; }
-.tc-ht-tablo thead th { position: sticky; inset-block-start: 0; z-index: 2; overflow: visible; border-block-end-color: var(--edge2); }
-.tc-ht-tablo tbody th { position: sticky; inset-inline-start: 0; z-index: 1; padding-inline: var(--b-1); text-align: center; font-weight: 400; }
-.tc-ht-tablo .tc-ht-kose { inset-inline-start: 0; z-index: 3; cursor: pointer; }
+.tc-ht-tablo thead th { position: sticky; inset-block-start: 0; z-index: 5; overflow: visible; border-block-end-color: var(--edge2); }
+.tc-ht-tablo tbody th { position: sticky; inset-inline-start: 0; z-index: 4; padding-inline: var(--b-1); text-align: center; font-weight: 400; }
+.tc-ht-tablo .tc-ht-kose { inset-inline-start: 0; z-index: 7; cursor: pointer; }
 .tc-ht-tablo th[data-secili] { background: color-mix(in srgb, var(--hazard) 20%, var(--panel-solid)); color: var(--hazard-ink); font-weight: 700; }
 .tc-ht-tablo td { background: var(--panel-solid); cursor: cell; }
 .tc-ht-tablo td[data-kapali] { background: color-mix(in srgb, var(--ink) 3%, var(--panel-solid)); color: var(--muted); }
@@ -66,10 +66,10 @@ td[data-sag] > .tc-ht-giris > input { text-align: end; }
 .tc-ht-bag { padding: 0 var(--b-1); border: 0; background: none; color: var(--hazard-ink); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 @media (min-width: 768px) {
   .tc-ht-daha { display: none; }
-  .tc-ht-tablo :is(th, td)[data-sabit] { position: sticky; inset-inline-start: calc(var(--ht-sira) + var(--ht-sol)); z-index: 1; }
-  /* Sabit hücreler kendi katmanındadır; tutamak alttaki satırın hücresinin altında kalmasın. */
-  .tc-ht-tablo td[data-sabit]:has(> .tc-ht-tutamak) { z-index: 2; }
-  .tc-ht-tablo thead th[data-sabit] { z-index: 3; }
+  .tc-ht-tablo :is(th, td)[data-sabit] { position: sticky; inset-inline-start: calc(var(--ht-sira) + var(--ht-sol)); z-index: 2; }
+  /* Sabit hücreler kendi katmanındadır; tutamak alttaki satırın hücresinin altında, kayan hücrenin tutamağı satır numarasının ve başlığın üstünde kalmaz. */
+  .tc-ht-tablo td[data-sabit]:has(> .tc-ht-tutamak) { z-index: 3; }
+  .tc-ht-tablo thead th[data-sabit] { z-index: 6; }
 }
 .tc-ht-cubuk[data-dar] .tc-ht-arac:not([data-yazi]) > span { display: none; }
 @media (max-width: 1023px) { .tc-ht-ipucu { display: none; } }

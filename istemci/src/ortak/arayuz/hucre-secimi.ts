@@ -176,14 +176,20 @@ export function yapistirmaOlayi(g: YapistirmaGirdisi): YapistirmaSonucu {
     if (g.seciliSatir > 0 && g.seciliSatir % veri.length === 0) kat = { satir: g.seciliSatir / veri.length, sutun: 1 };
     yerler = g.kopyaSutunlari.map((a) => { const c = sira(a); return c < 0 ? null : c; });
   } else {
-    // Kilitli sütundan başlayan metin ilk yazılır sütundan başlar.
-    const acik = g.sutunlar.findIndex((s, i) => i >= g.basSutun && !s.kilitli);
-    const bas = acik < 0 ? g.basSutun : acik;
-    const seciliSutun = g.seciliSutun - (bas - g.basSutun);
+    // Metin yalnız yazılır sütunlara sırayla dağılır: dışarıdan gelen liste aradaki kilitli sütunu bilmez, değeri ona düşüp kaybolmaz.
+    // Bu tablodan kopyalanan kilitli sütun yerine yazılmaz; yalnız o kopyalandıysa düz metindir.
+    const yazilir = g.sutunlar.flatMap((s, i) => (i >= g.basSutun && !s.kilitli ? [i] : []));
+    const kopya = g.kopyaSutunlari?.length === en ? g.kopyaSutunlari : null;
+    const acik = Array.from({ length: en }, (_, i) => i).filter((i) => !kopya || !g.sutunlar[sira(kopya[i]!)]?.kilitli);
+    const kaynak = acik.length > 0 ? acik : Array.from({ length: en }, (_, i) => i);
+    const seciliSutun = yazilir.filter((i) => i < g.basSutun + g.seciliSutun).length;
     const boy = veri.length;
-    if (g.seciliSatir >= boy && seciliSutun >= en && g.seciliSatir % boy === 0 && seciliSutun % en === 0) kat = { satir: g.seciliSatir / boy, sutun: seciliSutun / en };
-    yerler = Array.from({ length: en * kat.sutun }, (_, i) => (bas + i < g.sutunlar.length ? bas + i : null));
-    o.sigmayanSutun = yerler.filter((x) => x === null).length;
+    if (g.seciliSatir >= boy && seciliSutun >= kaynak.length && g.seciliSatir % boy === 0 && seciliSutun % kaynak.length === 0) kat = { satir: g.seciliSatir / boy, sutun: seciliSutun / kaynak.length };
+    yerler = Array.from({ length: en * kat.sutun }, (_, i) => {
+      const k = kaynak.indexOf(i % en);
+      return k < 0 ? null : yazilir[Math.floor(i / en) * kaynak.length + k] ?? null;
+    });
+    o.sigmayanSutun = kaynak.length * kat.sutun - yerler.filter((x) => x !== null).length;
   }
 
   const satirSayisi = veri.length * kat.satir;

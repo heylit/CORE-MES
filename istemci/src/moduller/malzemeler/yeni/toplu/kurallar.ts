@@ -99,7 +99,10 @@ export interface Sonuc {
   plan: PlanSatiri | null;
   // Aynı malzemenin bulunduğu yerler: stok kodu ya da "3. satır".
   ayni: string[];
+  // Hepsi yalnız kategori ve özelliği aynı, adı başka sarf. Tabloda özel alan olmadığından aynı çeşidin farklı malzemeleri burada buluşur; neden bir kez yazılır.
+  adFarkli: boolean;
 }
+export const yerler = (l: readonly string[]): string => (l.length <= 3 ? l.join(', ') : `${l.slice(0, 3).join(', ')} ve ${String(l.length - 3)} yer daha`);
 
 interface Eksik { hata: boolean; hucre: Alan; kisa: string; neden: string }
 interface Cozum { tur: TopluTur; okunanTur: TopluTur | null; r: Record<string, unknown>; sorun: Eksik | null; uyari: string }

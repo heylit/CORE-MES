@@ -217,7 +217,7 @@ describe('HucreTablosu', () => {
       bas(3, 1, { shiftKey: true });
       yapistir('A\nB\nC\nD');
       expect(ozet()).toEqual([[null, 'x0=A,o0=B', '', 2]]);
-      expect(screen.getByRole('status').textContent).toContain('2 satır sığmadı, yazılmadı');
+      expect(screen.getByRole('status').textContent).toBe('2 satır yapıştırıldı; 2 satır sığmadı, yazılmadı.');
     });
     it('iki parça seçiliyken seçilmeyen üçüncü parçaya taşmaz', () => {
       kur({ grup }, [...PARCALI, { ...satir('d', 'YIK'), p: '3' }]);
@@ -311,6 +311,44 @@ describe('HucreTablosu', () => {
     tus('F2');
     fireEvent.keyDown(giris(), { key: 'Enter' });
     expect(yazilanlar()).toEqual([['a.op=TAS'], ['b.op=TAV']]);
+  });
+  it('iki parçaya yayılan silme tek parçanın işi gibi bildirilmez', () => {
+    kur({ grup: (t) => t.p ?? '' }, [{ ...satir('a', 'FRZ'), p: '1' }, { ...satir('b', 'TOR'), p: '2' }]);
+    bas(0, 1);
+    tus('Delete');
+    bas(0, 2);
+    bas(1, 1, { shiftKey: true });
+    tus('Delete');
+    expect(olaylar.map((o) => o.grup)).toEqual(['1', null]);
+  });
+  it('klavye: Tab satır sonunda alta geçer, Ctrl+Z ve Ctrl+Y ekrana gider, Esc önce kopya işaretini kaldırır', () => {
+    const [geriAl, yinele] = [vi.fn(), vi.fn()];
+    kur({ geriAl, yinele });
+    bas(0, 3);
+    tus('Tab');
+    expect(h(1, 1).dataset.odak).toBe('');
+    tus('z', { ctrlKey: true });
+    tus('z', { ctrlKey: true, shiftKey: true });
+    tus('y', { ctrlKey: true });
+    expect([geriAl.mock.calls.length, yinele.mock.calls.length]).toEqual([1, 2]);
+    olay('copy', pano());
+    expect(document.querySelectorAll('[data-kopya]')).toHaveLength(1);
+    tus('Escape');
+    expect(document.querySelectorAll('[data-kopya]')).toHaveLength(0);
+    expect(document.activeElement).toBe(screen.getByRole('grid'));
+  });
+  it('seçimin içine sağ tıklamak seçimi bozmaz, dışına tıklamak oraya geçer; ekranın kendi penceresi Enter ile açılır', () => {
+    const hucreAc = vi.fn(() => true);
+    kur({ hucreAc });
+    bas(0, 1);
+    bas(1, 2, { shiftKey: true });
+    bas(1, 1, { button: 2 });
+    expect(screen.getAllByRole('gridcell', { selected: true })).toHaveLength(4);
+    bas(2, 1, { button: 2 });
+    expect(screen.getAllByRole('gridcell', { selected: true })).toHaveLength(1);
+    tus('Enter');
+    expect(hucreAc).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
   it('yapıştırma iletisi sonraki silmede kalkar: Geri al başka işi geri almaz', () => {
     kur({ geriAl: () => undefined });

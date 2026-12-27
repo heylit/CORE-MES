@@ -138,7 +138,7 @@ describe('toplu ekleme: tablo ve kart', () => {
 });
 
 describe('toplu ekleme: önbellek', () => {
-  const ozet = (m: Map<string, { tur: string; neden: string; ayni: string[] }>, l: readonly TopluSatir[]) => l.map((s) => { const x = m.get(s.id)!; return `${x.tur}|${x.neden}|${x.ayni.join()}`; });
+  const ozet = (m: Map<string, { tur: string; neden: string; ayni: string[]; adFarkli: boolean }>, l: readonly TopluSatir[]) => l.map((s) => { const x = m.get(s.id)!; return `${x.tur}|${x.neden}|${x.ayni.join()}|${String(x.adFarkli)}`; });
   it('K7: üç özdeş satırda biri çıkınca, değişince ve kaydolunca uyarılar yeniden doğrudur', () => {
     const l = [1, 2, 3].map(() => satir({ metin: '6082 Ø40x3000' }));
     const d = new Denetim(kayitlar(), b);

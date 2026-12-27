@@ -1,0 +1,127 @@
+import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+
+// 5370: malzemeler Excel gibi tabloya yazılır ya da yapıştırılır, satır yanında denetlenir ve kataloğa taslak kart olarak düşer.
+// Kural, sıra ve saklama testleri istemci/src/moduller/malzemeler/yeni/toplu altındadır; burada gerçek sunucu ve gerçek düzen sınanır.
+test.use({ hesap: 'ornek.yonetici' });
+
+const tablo = (page: Page) => page.getByRole('grid', { name: 'Toplu malzeme ekleme' });
+async function hucre(page: Page, r: number, baslik: string) {
+  await expect(tablo(page)).toBeVisible();
+  const c = await tablo(page).locator('th[role="columnheader"]').evaluateAll((l, ad) => l.find((x) => x.textContent === ad)?.getAttribute('data-c') ?? '', baslik);
+  expect(c, `${baslik} sütunu`).not.toBe('');
+  return tablo(page).locator(`td[data-r="${String(r)}"][data-c="${c}"]`);
+}
+async function yapistir(page: Page, r: number, baslik: string, metin: string): Promise<void> {
+  await (await hucre(page, r, baslik)).click();
+  await tablo(page).evaluate((el, m) => {
+    const veri = new DataTransfer();
+    veri.setData('text/plain', m);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: veri, bubbles: true, cancelable: true }));
+  }, metin);
+}
+
+interface Kart { kimlik: string; surum: number; kayit: { com: { ad?: string; kod?: string }; onay: { durum: string; red?: object } } | null }
+async function kartlar(page: Page, iz: string): Promise<Kart[]> {
+  const l: Kart[] = [];
+  for (let sayfa = 1; ; sayfa += 1) {
+    const c = await (await page.request.get(`${ADRES}/api/malzeme-katalogu-kartlari?sayfaBoyu=500&sayfa=${String(sayfa)}`)).json() as { satirlar: Kart[]; toplam: number };
+    l.push(...c.satirlar);
+    if (c.satirlar.length === 0 || l.length >= c.toplam) return l.filter((k) => JSON.stringify(k.kayit).includes(iz));
+  }
+}
+// Açılan taslaklar geri alınır: aynı veritabanında koşan öteki testlerin listesi kirlenmez.
+async function temizle(page: Page, l: readonly Kart[]): Promise<void> {
+  for (const k of l) {
+    const c = await page.request.post(`${ADRES}/api/malzeme-katalogu-kartlari/${k.kimlik}/iptal`, { headers: { origin: ADRES, 'istek-kimligi': randomUUID() }, data: { surum: k.surum, gerekce: 'ORN deneme kartı' } });
+    expect(c.status(), await c.text()).toBe(200);
+  }
+}
+const izi = (genislik: string) => `ORN${genislik.slice(1)}${randomUUID().slice(0, 6).toUpperCase()}`;
+
+// Üç genişlik aynı anda koşar; her biri kendi çeşidini ekler ki biri ötekinin kartına "aynısı" demesin.
+const CESIT: Readonly<Record<string, string>> = { g360: 'Parmak freze', g768: 'Matkap', g1280: 'Rayba' };
+const liste = (iz: string, cesit: string): string => [
+  'Malzeme türü\tMalzeme / ad\tKategori / tip\tÇeşit\tBirim',
+  `Mamul\t${iz} gövde\t\t\tadet`, `Yarı mamul\t${iz} taslak parça\tTornalanmış parça\t\tadet`,
+  `Sarf\t${iz} freze 8\tKesici takım\t${cesit}\tadet`, `Sarf\t${iz} freze 10\tKesici takım\t${cesit}\tadet`,
+  `Hammadde\t6082 T6 Ø${String(100 + Number.parseInt(iz.slice(-4), 16) % 300)}x3000\t\t\t`,
+].join('\n');
+
+test('karışık liste bir kerede yapışır, taslak kart olur; yeni kart reddedilmiş görünmez', async ({ page, ag, ac }, bilgi) => {
+  const iz = izi(bilgi.project.name);
+  await ac('/malzemeler');
+  await page.getByRole('button', { name: 'Toplu ekle' }).click();
+  await yapistir(page, 0, 'Malzeme türü', liste(iz, CESIT[bilgi.project.name]!));
+  // Aynı çeşidin ikinci malzemesi ve bu veritabanında duran bir öncekiler sorulur; neden bir kez yazılır.
+  await page.getByRole('button', { name: /satır bekliyor/ }).click();
+  await page.getByRole('button', { name: 'Çıkar ya da yine de ekle' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Kategorisi ve çeşidi aynı malzeme var' });
+  await pencere.getByRole('textbox').fill('ORN ölçüsü farklı');
+  const oteki = pencere.getByRole('checkbox');
+  if (await oteki.count() > 0) await oteki.check();
+  await pencere.getByRole('button', { name: 'Yine de ekle' }).click();
+  await page.getByRole('button', { name: 'Taslağa kaydet (5)' }).click();
+  await expect(page.getByText('5 malzeme taslağa düştü.')).toBeVisible();
+  const l = await kartlar(page, iz);
+  try {
+    expect(l.map((k) => k.kayit!.onay)).toEqual(Array.from({ length: 4 }, () => ({ durum: 'taslak' })));
+    expect(l.every((k) => (k.kayit!.com.kod ?? '') !== '')).toBe(true);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Katalogda göster' }).click();
+    await page.getByRole('searchbox').first().fill(iz);
+    await expect(page.getByText(`${iz} gövde`).first()).toBeVisible();
+    await expect(page.getByText('Reddedildi')).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  } finally { await temizle(page, l); }
+});
+
+test('kart yazılıp cevabı kaybolursa yeniden denemek ikinci kart açmaz', async ({ page, ac }, bilgi) => {
+  const iz = izi(bilgi.project.name);
+  await ac('/malzemeler/toplu');
+  let kesildi = false;
+  await page.route('**/api/malzeme-katalogu-kartlari/*/kaydet', async (r) => {
+    if (kesildi) return r.fallback();
+    kesildi = true;
+    const c = await r.fetch();
+    expect(c.status()).toBe(200);
+    return r.abort('connectionreset');
+  });
+  await yapistir(page, 0, 'Malzeme türü', `Mamul\t${iz} bir\nMamul\t${iz} iki`);
+  await page.getByRole('button', { name: 'Taslağa kaydet (2)' }).click();
+  await expect(page.getByText(/2 satır kaydedilmedi, tabloda duruyor/)).toBeVisible();
+  // Sayfa kapanıp açılsa da satırlar aynı kartla durur.
+  await page.reload();
+  await page.getByRole('button', { name: 'Taslağa kaydet (2)' }).click();
+  await expect(page.getByText('2 malzeme taslağa düştü.')).toBeVisible();
+  const l = await kartlar(page, iz);
+  try { expect(l.map((k) => k.kayit!.com.ad).sort()).toEqual([`${iz} bir`, `${iz} iki`]); } finally { await temizle(page, l); }
+});
+
+test('uzun ad sabit sütunda taşmaz, sayfa yana kaymaz; yarım tablo yeniden açılınca durur', async ({ page, ag, ac }, bilgi) => {
+  const iz = izi(bilgi.project.name);
+  await ac('/malzemeler/toplu');
+  await yapistir(page, 0, 'Malzeme türü', `Mamul\t${iz} ${'çok uzun parça adı '.repeat(6).trim()}`);
+  const ad = await hucre(page, 0, 'Malzeme / ad');
+  await ad.click();
+  const sigar = () => ad.evaluate((td) => td.querySelector('.tc-ht-ic')!.getBoundingClientRect().right <= td.getBoundingClientRect().right + 0.5);
+  expect(await sigar(), 'yazı hücrede kalır').toBe(true);
+  const kap = tablo(page);
+  await kap.evaluate((el) => { el.scrollLeft = 400; });
+  expect(await sigar(), 'kayınca da').toBe(true);
+  const gorunur = await ad.evaluate((td) => { const k = td.closest('[role="grid"]')!.getBoundingClientRect(); const r = td.getBoundingClientRect(); return r.left >= k.left - 1 && r.left < k.right; });
+  // Telefonda sabit sütun ekranın çoğunu örterdi; orada bütün sütunlar kayar.
+  expect(gorunur, 'ad sütunu yana kayarken görünür').toBe(bilgi.project.name !== 'g360');
+  // Kayan hücrenin doldurma tutamağı satır numarasının üstüne çıkmaz.
+  const ust = await kap.evaluate((el) => { const r = el.querySelector('tbody th[data-r="0"]')!.getBoundingClientRect(); return document.elementFromPoint(r.left + 4, r.bottom - 3)?.closest('th')?.getAttribute('data-r') ?? null; });
+  expect(ust, 'satır numarası örtülmez').toBe('0');
+  for (const boy of ['100%', '130%']) {
+    await page.evaluate((b) => { document.documentElement.style.fontSize = b; }, boy);
+    expect((await tasmaOlc(page)).belge, `yatay taşma, yazı ${boy}`).toBeLessThanOrEqual(0);
+  }
+  await page.reload();
+  await expect(await hucre(page, 0, 'Malzeme / ad')).toContainText(iz);
+  await expect(page.getByRole('button', { name: 'Taslağa kaydet (1)' })).toBeVisible();
+  expect(ag.hatalar).toEqual([]);
+});

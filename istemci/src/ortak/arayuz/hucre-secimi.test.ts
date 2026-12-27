@@ -115,6 +115,15 @@ describe('yapıştırma', () => {
     expect(kisa(olay.hucreler)).toEqual(['a.op=DEL', 'a.yer=T9', 'a.sure=3', 'b.op=DEL', 'b.yer=T9', 'b.sure=3']);
     expect(olay.sigmayanSutun).toBe(0);
   });
+  it('aradaki kilitli sütun dış metni yutmaz; tablodan kopyalanan kilitli sütun başka sütuna yazılmaz', () => {
+    const arada = [SUTUNLAR[1]!, { anahtar: 'okunan', baslik: 'Okunan', kilitli: true }, SUTUNLAR[2]!, SUTUNLAR[3]!];
+    const dis = yapistir('DEL\tT9\t3', { sutunlar: arada, basSutun: 0 });
+    expect([kisa(dis.olay.hucreler), dis.olay.sigmayanSutun]).toEqual([['a.op=DEL', 'a.yer=T9', 'a.sure=3'], 0]);
+    const ic = yapistir('DEL\tokunan söz\tT9', { sutunlar: arada, basSutun: 0, kopyaSutunlari: ['op', 'okunan', 'yer'] });
+    expect([kisa(ic.olay.hucreler), ic.olay.sigmayanSutun]).toEqual([['a.op=DEL', 'a.yer=T9'], 0]);
+    expect(kisa(yapistir('T8', { sutunlar: arada, basSutun: 2, kopyaSutunlari: ['okunan'] }).olay.hucreler)).toEqual(['a.yer=T8']);
+    expect(kisa(yapistir('9', { sutunlar: arada, basSutun: 0, seciliSutun: 3 }).olay.hucreler)).toEqual(['a.op=9', 'a.yer=9']);
+  });
   it('özet yazılmayanı söyler', () => {
     const { olay, satirSayisi } = yapistir('50\n60', { kapali: (r) => (r === 'b' ? 'Onayda' : null) });
     expect(yapistirmaOzeti(olay, satirSayisi)).toEqual({ tur: 'uyari', metin: '2 satır yapıştırıldı; 1 hücre yazılmadı.' });

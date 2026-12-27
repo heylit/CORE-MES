@@ -172,6 +172,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
   ];
   const soruSatiri = satirlar.find((s) => s.id === soru);
   const soruSonucu = soruSatiri ? sonuclar.get(soruSatiri.id) : undefined;
+  const otekiAdFarkli = soruSonucu?.adFarkli ? satirlar.filter((s) => { const x = sonuclar.get(s.id)!; return s.id !== soru && x.tur === 'ayni' && x.adFarkli; }) : [];
   const etkinSonuc = etkin === null ? undefined : sonuclar.get(etkin);
 
   return (
@@ -223,7 +224,8 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
           <AyniPenceresi
             sonuc={soruSonucu} kapat={() => { soruYaz(null); }}
             cikar={() => { soruYaz(null); satirIste('sil', [soruSatiri.id]); }}
-            yineDeEkle={(gerekce) => { soruYaz(null); t.yaz(satirlar.map((s) => { if (s.id !== soruSatiri.id) return s; const { ret: _ret, ...kalan } = s; return { ...kalan, gerekce }; })); }}
+            oteki={otekiAdFarkli.length}
+            yineDeEkle={(gerekce, otekilere) => { soruYaz(null); t.yaz(satirlar.map((s) => { if (s.id !== soruSatiri.id && !(otekilere && otekiAdFarkli.includes(s))) return s; const { ret: _ret, ...kalan } = s; return { ...kalan, gerekce }; })); }}
           />
         )}
       </div>
