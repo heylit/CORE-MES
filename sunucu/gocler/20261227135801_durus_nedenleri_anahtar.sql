@@ -5,6 +5,9 @@ ALTER TABLE durus_nedeni
   ADD CONSTRAINT durus_nedeni_anahtar_degeri CHECK (anahtar IN ('bakim', 'mola', 'ariza', 'takim', 'kalite', 'malzeme')),
   ADD CONSTRAINT durus_nedeni_anahtar_benzersiz UNIQUE (anahtar);
 
+-- Doldurma kişinin düzenlemesi değildir: tabloda değişiklik defteri varsa satır yazılmaz, "son düzenleyen" değişmez.
+ALTER TABLE durus_nedeni DISABLE TRIGGER USER;
+
 -- Kurulumdaki numara, adı hâlâ o konuyu söylüyorsa; yoksa 25.11 listesindeki ad. Aktif olan önce gelir.
 UPDATE durus_nedeni d SET anahtar = a.anahtar
   FROM (
@@ -20,3 +23,5 @@ UPDATE durus_nedeni d SET anahtar = a.anahtar
       JOIN durus_nedeni n ON n.kategori = x.kategori AND ((n.kod = x.kod AND n.ad ~ x.desen) OR n.ad = x.ad)
      ORDER BY x.anahtar, n.aktif DESC, (n.kod = x.kod) DESC, n.id) a
  WHERE d.id = a.id;
+
+ALTER TABLE durus_nedeni ENABLE TRIGGER USER;
