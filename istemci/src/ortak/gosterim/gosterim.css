@@ -67,7 +67,8 @@
 .tc-gst-ad b, .tc-gst-ad > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-gst-ad > span { color: var(--on-kusak-soluk); font-size: var(--yazi-s); white-space: normal; }
 
-.tc-izle-konu + .tc-izle-konu { margin-block-start: var(--b-3); }
+.tc-izle-konu { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--b-2); }
+.tc-izle-konu + .tc-izle-konu { margin-block-start: var(--b-2); }
 .tc-izle-hepsi {
   display: flex; align-items: center; gap: var(--b-3); inline-size: 100%; min-block-size: var(--dokunma-tus); padding: var(--b-3) var(--b-4);
   border: 0; border-radius: var(--yari-2); background: var(--kusak); color: var(--on-kusak); font: inherit; text-align: start; cursor: pointer;
@@ -75,9 +76,13 @@
 .tc-izle-hepsi > .tc-simge { flex: none; box-sizing: content-box; padding: var(--b-2); border-radius: var(--yari-tam); background: var(--on-kusak); color: var(--kusak); }
 .tc-izle-hepsi > span > * { display: block; }
 .tc-izle-hepsi b { font-size: var(--yazi-l); }
-.tc-izle summary { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); font-weight: 700; cursor: pointer; }
-.tc-izle details[open] > summary > .tc-simge { scale: 1 -1; }
-.tc-izle ol { margin: 0; padding: 0; list-style: none; }
+.tc-izle-ac {
+  display: flex; align-items: center; justify-content: center; gap: var(--b-2); min-inline-size: var(--dokunma-tus); padding: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer;
+}
+.tc-izle-ac:hover { background: var(--panel2); }
+.tc-izle-ac[aria-expanded="true"] > .tc-simge { scale: 1 -1; }
+.tc-izle ol { grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
 .tc-izle li > button {
   display: flex; align-items: center; gap: var(--b-3); inline-size: 100%; min-block-size: var(--dokunma); padding: var(--b-2);
   border: 0; border-block-end: var(--cizgi-ince) solid var(--edge); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer;
@@ -93,8 +98,13 @@
 @media (max-width: 767px) {
   .tc-gst-balon { padding: var(--b-2) var(--b-3); font-size: var(--yazi-m); }
   .tc-gst-ornek { margin: 0 var(--b-1) var(--b-1); padding-inline: var(--b-2); font-size: var(--yazi-xs); }
-  .tc-gst-ornek em, .tc-gst-ad b { display: none; }
+  .tc-gst-ornek em, .tc-gst-ad b, .tc-izle-ac > span { display: none; }
   .tc-gst-ad > span { font-size: var(--yazi-xs); }
+  .tc-izle-hepsi { gap: var(--b-2); padding: var(--b-2); }
+  .tc-izle-hepsi > .tc-simge { padding: var(--b-1); }
+  .tc-izle-hepsi b { font-size: var(--yazi-m); }
+  .tc-izle-hepsi > span > span { font-size: var(--yazi-s); }
+  .tc-izle-ac { min-inline-size: var(--dokunma); padding: 0; }
   /* Altı düğmenin yanına yazı sığmaz: yazılar düğmelerin üstündeki satırdadır. */
   .tc-gst-tuslar { flex-wrap: wrap; justify-content: space-between; gap: 0; padding-inline: var(--b-1); }
   .tc-gst-tuslar::before { content: ""; flex: 0 0 100%; }

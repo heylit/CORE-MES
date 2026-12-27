@@ -24,8 +24,7 @@ export const kayitlar = (f: FrameLocator): Promise<GosterimCevabi[]> => f.locato
 export async function yardimdanAc(page: Page, dugme: string | RegExp): Promise<void> {
   await page.keyboard.press('F1');
   const yardim = page.getByRole('dialog', { name: 'Yardım ve rehber' });
-  const bolumler = yardim.locator('.tc-izle details').first();
-  if (await bolumler.getAttribute('open') === null) await bolumler.locator('summary').click();
+  await yardim.getByRole('button', { name: /^Bölümler: / }).first().click();
   await yardim.getByRole('button', { name: dugme }).first().click();
 }
 export const oynatici = (page: Page, tanim: GosterimTanimi) => page.getByRole('dialog', { name: `Gösterim: ${tanim.baslik}` });
