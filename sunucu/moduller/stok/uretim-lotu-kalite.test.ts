@@ -653,7 +653,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual(await oku(2147483647), { kaynak: undefined, saglam: null });
   });
 
-  test('D8 Kalite listesi: lotsuz (eski akış) kaydında iki alan null; lot numaraları kayıt sayısından bağımsız tek sorguyla gelir', async () => {
+  test('D8 Kalite listesi: lotsuz (eski akış) kaydında iki alan null; lot numarası ve parçanın yeri kayıt sayısıyla artmayan sorguyla gelir', async () => {
     // Lot akışına girmemiş emir (bugünkü yol): kartsız başlar, hatalı kaydı -K'sız açılır.
     const x = await istasyondaLot('6');
     const eski = await emirAc(x.mm, x.hm, x.a.makine);
@@ -676,9 +676,12 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
       return { kayit: r.length, lot };
     };
     await koldaHatali();
-    const iki = await say();
-    assert.ok(iki.kayit >= 3, String(iki.kayit));
-    assert.equal(iki.lot, 1, 'tek toplu sorgu');
+    const once = await say();
+    assert.ok(once.kayit >= 3, String(once.kayit));
+    await koldaHatali();
+    const sonra = await say();
+    assert.ok(sonra.kayit > once.kayit);
+    assert.deepEqual([once.lot, sonra.lot], [3, 3], 'numara, yer ve sonraki yer için birer toplu sorgu');
   });
   // 4620 D7c2b: -W ana lota katılır (D6 birleştirme; Risk D7c2b koşul 1-2, Test D7c2b tablosu). Kolun katılması burada doğrudan yazılır:
   // statüsüz rotada kol bitince -W'nin hammaddesi biter (stoksuz lot birleşmez, T9); katılmanın stok yansıması gerçek yoldan (emirBirlestiYansit).
@@ -1237,7 +1240,14 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual(await x.cikan(), ['OP10 4 uretim', 'OP10 6 uretim']);
   });
 
-  // 4762: üretim lotu akışında şartlı parça bugünkü lotun ayrı satırıdır; lotun bir kısmı gibi bölünerek gider.
+  // 4762: üretim lotu akışında şartlı parça bugünkü lotun ayrı satırıdır; lotun bir kısmı gibi bölünerek gider. Kabul edilen parça sıradaki
+  // istasyona kendiliğinden yola çıkar (5349); karar anında istasyon belli değilse yerinde kalır.
+  const sartliYerinde = async (x: { op20: number }, kayitId: number): Promise<void> => {
+    const yer = (await o().sahip.tek<{ makine: number | null; istasyon: number | null }>('SELECT makine_id AS makine, istasyon_id AS istasyon FROM uretim_emirleri_is_emri WHERE id = $1', [x.op20]))!;
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = NULL WHERE id = $1', [x.op20]);
+    await karar(kayitId, 'sartli_kabul');
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE id = $1', [x.op20, yer.makine, yer.istasyon]);
+  };
   test('4762 lotta serbest ve şartlı parça: sonraki istasyon ikisini ayrı görür, her birini kendi kalitesiyle çeker; karar bekleyen ve red görünmez', async (t) => {
     const x = await ucIstasyon(t);
     await x.say(9, x.ul.id);
@@ -1248,7 +1258,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     };
     const gelen = async () => (await satirlar(x.b.id, 'gelen')).map((s) => [s.kaliteDurumu ?? 'serbest', Number(s.miktar)]);
     assert.deepEqual(await gelen(), [['serbest', 9]]);
-    await karar(h.kayit, 'sartli_kabul');
+    await sartliYerinde(x, h.kayit);
     assert.deepEqual(await gelen(), [['serbest', 9], ['sartli', 1]]);
     const cek = (s: { partiId: number | null }, miktar: string, kaliteDurumu?: string) => istek<Hata>('operator', 'POST', '/stok/teslim-kutusu/sepet/cek', {
       istasyonId: x.b.id, kaynakIstasyonId: x.a.id, malzemeId: x.hm, partiId: s.partiId, statuId: x.statu.get(10), miktar, kaynakKimligi: randomUUID(), ...(kaliteDurumu === undefined ? {} : { kaliteDurumu }),
@@ -1277,7 +1287,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const x = await ucIstasyon(t);
     await x.say(9, x.ul.id);
     const h = await hataliAyir(x.e, x.ul.id, 1);
-    await karar(h.kayit, 'sartli_kabul');
+    await sartliYerinde(x, h.kayit);
     const s = (await o().vt.sorgu<{ parti: number; lot: number }>(
       "SELECT b.parti_id::int AS parti, p.refakat_partisi_id::int AS lot FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND b.kalite_durumu = 'sartli' AND b.miktar > 0", [x.hm]))[0]!;
     const govde = { malzemeId: x.hm, miktar: '1', statuId: x.statu.get(10), partiId: s.parti, kaliteDurumu: 'sartli', uretimEmriId: x.e, kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: x.b.id }, kaynakKimligi: randomUUID() };
@@ -1299,7 +1309,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const x = await ucIstasyon(t);
     await x.say(9, x.ul.id);
     const h = await hataliAyir(x.e, x.ul.id, 1);
-    await karar(h.kayit, 'sartli_kabul');
+    await sartliYerinde(x, h.kayit);
     const baska = await emirAc(x.mm, x.hm, x.a.makine, 3);
     const parti = (await o().vt.tek<{ p: number }>("SELECT parti_id::int AS p FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'sartli' AND miktar > 0", [x.hm]))!.p;
     const y = await yonetici();
