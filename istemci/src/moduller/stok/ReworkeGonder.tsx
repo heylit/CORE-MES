@@ -8,7 +8,7 @@ import { useKontrol } from './kontrol.tsx';
 import { korumaliPost } from './ortak.tsx';
 
 export const reworkIsi = (p: ReworkParcasi): Omit<KontrolIsi, 'yaz'> & { yaz: () => Promise<void> } => ({
-  anahtar: `h${String(p.id)}`, ad: p.ad, is: p.emirNo, miktar: `${miktarMetni(String(p.adet))} adet`, nereden: p.sonraki?.yer ?? 'Kalite', nereye: p.sonraki?.hedef ?? 'Rework', not: 'Hatalı parça', uyari: true,
+  anahtar: `h${String(p.id)}`, ad: p.ad, bolunmez: p.ad, is: p.emirNo, miktar: `${miktarMetni(String(p.adet))} adet`, nereden: p.sonraki?.yer ?? 'Kalite', nereye: p.sonraki?.hedef ?? 'Rework', not: 'Hatalı parça', uyari: true,
   yaz: async () => { await korumaliPost<HataliGonderCevabi>(`/stok/hatali-parcalar/${String(p.id)}/reworke-gonder`, {}); },
 });
 

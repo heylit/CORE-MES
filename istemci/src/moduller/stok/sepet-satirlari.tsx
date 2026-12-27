@@ -9,7 +9,7 @@ import { Dugme, Girdi, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { OkutSecici, type OkutSecenegi } from './OkutSecici.tsx';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { zamanMetni } from './gorunum.ts';
-import { kaliteAdi, KaliteRozeti, korumaliPost, useIslem, useIzleyenGirdi, useStokKomutu } from './ortak.tsx';
+import { hataliAdi, kaliteAdi, KaliteRozeti, korumaliPost, useIslem, useIzleyenGirdi, useStokKomutu } from './ortak.tsx';
 import { adetGirdisi, adetMetni, adetSayisi, kutuAdi, stokMiktari } from './parca-adedi.ts';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
@@ -28,9 +28,9 @@ const yeniKimlik = yeniIstekKimligi;
 
 // Kontrol kutusunun satırı ile toplu almanın yazdığı komut aynı yerden kurulur; gösterilen sayı yazılan sayıdır.
 export const teslimAlIsi = (t: Teslim, alinan: string, yaz: (g: TeslimAlGovdesi) => Promise<unknown> = (g) => korumaliPost(`/stok/teslimler/${t.id}/teslim-al`, g)): KontrolIsi => ({
-  anahtar: `t${t.id}`, ad: [t.malzemeAd ?? t.no, kaliteAdi(t.kaliteDurumu)].filter(Boolean).join(' · '), is: isMetni(t), miktar: adetMetni(alinan, t), nereden: t.kaynak.ad ?? t.kaynak.kod, nereye: t.hedef.ad ?? t.hedef.kod, imza: t.miktar,
+  anahtar: `t${t.id}`, ad: hataliAdi(t) ?? [t.malzemeAd ?? t.no, kaliteAdi(t.kaliteDurumu)].filter(Boolean).join(' · '), is: isMetni(t), miktar: adetMetni(alinan, t), nereden: t.kaynak.ad ?? t.kaynak.kod, nereye: t.hedef.ad ?? t.hedef.kod, imza: t.miktar,
   hedefYer: t.hedef.istasyonId == null ? { konumId: t.hedef.konumId } : { istasyonId: t.hedef.istasyonId },
-  not: alinan === t.miktar ? null : `Gönderilen ${adetMetni(t.miktar, t)}`, yaz: (_kimlik, ek) => yaz({ surum: t.surum, alinan, ...ek }), ...(t.hataliKaydiId === undefined ? {} : { hatali: true }),
+  not: alinan === t.miktar ? null : `Gönderilen ${adetMetni(t.miktar, t)}`, yaz: (_kimlik, ek) => yaz({ surum: t.surum, alinan, ...ek }), ...(t.hataliKaydiId === undefined ? {} : { hatali: true, bolunmez: t.hataliLotNo }),
 });
 
 // 545 T4: çoğu teslim tam gelir; tek dokunuş gönderilen miktarı alır. 4404 k1: "Sayıyı düzelt" saydığı adedi açar; azı eksik alımdır (kalan

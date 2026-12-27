@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { FasonFazlasiKalemi, KabulAsimi, KaliteDurumu, MalKabulCevabi, MalKabulGovdesi, OlagandisiMiktar } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonFazlasiKalemi, KabulAsimi, KaliteDurumu, MalKabulCevabi, MalKabulGovdesi, OlagandisiMiktar, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -70,6 +70,8 @@ const KALITE_ROZETI: Record<Exclude<KaliteDurumu, 'serbest'>, { etiket: string; 
   karar_bekliyor: { etiket: 'Karar bekliyor', ton: 'uyari' }, sartli: { etiket: 'Şartlı', ton: 'bilgi' }, red: { etiket: 'Red', ton: 'hata' },
 };
 export const kaliteAdi = (durum: KaliteDurumu | undefined): string | null => (durum === undefined || durum === 'serbest' ? null : KALITE_ROZETI[durum].etiket);
+// 5349: hatalı parçanın teslimi lotuyla okunur; aynı işten iki hatalı gelince kalite elindeki etiketi satırla eşler. Başka teslimde null.
+export const hataliAdi = (t: Pick<Teslim, 'hataliLotNo'>): string | null => (t.hataliLotNo === undefined ? null : `${t.hataliLotNo} · hatalı parça`);
 export function KaliteRozeti({ durum }: { durum: KaliteDurumu | undefined }) {
   if (durum === undefined || durum === 'serbest') return null;
   return <Rozet ton={KALITE_ROZETI[durum].ton}>{KALITE_ROZETI[durum].etiket}</Rozet>;

@@ -1353,6 +1353,11 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-stok-kontrol-ne strong { font-size: var(--yazi-l); }
 .tc-stok-kontrol-ne small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-stok-kontrol-kac { font-size: var(--yazi-2xl); }
+/* Lot no bölünmez; dar kutuda yanına sığmayan adet alt satıra iner. */
+.tc-stok-kontrol-lot { white-space: nowrap; }
+.tc-stok-kontrol > li:has(.tc-stok-kontrol-lot) { display: flex; flex-wrap: wrap; }
+.tc-stok-kontrol > li:has(.tc-stok-kontrol-lot) > .tc-stok-kontrol-ne { flex: 1 1 min-content; }
+.tc-stok-kontrol > li:has(.tc-stok-kontrol-lot) > :is(.tc-stok-kontrol-yer, .tc-stok-kontrol-not, .tc-stok-onay-alt, .tc-stok-onay-sayi) { flex: 1 0 100%; }
 .tc-stok-kontrol-yer, .tc-stok-kontrol-not { grid-column: 1 / -1; font-size: var(--yazi-m); overflow-wrap: anywhere; }
 .tc-stok-kontrol-yer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); }
 .tc-stok-kontrol > li > .tc-rozet { justify-self: start; }

@@ -1896,8 +1896,8 @@ export const teslim = z.object({
   // 5350: teslim kutusunun gelenlerinde, hedef istasyona atanmış başka kişilerin işi. Kişinin "Teslim al" listesine ve sayacına girmez; hedef
   // istasyonun kendi ekranında ve okutunca yine alınır.
   baskasinin: z.literal(true).optional(),
-  // 5349: kaliteye giden hatalı parçanın kaydı; başka teslimde gelmez.
-  hataliKaydiId: z.number().int().optional(),
+  // 5349: kaliteye giden hatalı parçanın kaydı ve lotu (kalite elindeki etiketi satırla bununla eşler); başka teslimde gelmez.
+  hataliKaydiId: z.number().int().optional(), hataliLotNo: z.string().optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.

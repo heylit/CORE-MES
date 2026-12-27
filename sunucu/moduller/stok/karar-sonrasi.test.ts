@@ -7,7 +7,7 @@ import { hataliLotOrtami, kaliteOrtami, type Hata, type Ist, type Kurulum, type 
 // 5349 dilim 3: karar parçayı ilerletir. Parça karardan sonra da durduğu yerdedir; sıradaki istasyona teslim oradan açılır.
 describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', () => {
   const ortam = hataliLotOrtami('stok_karar_sonrasi');
-  const { basla, bitir, bugunku, defterTutar, dusen, ekle, gonderIste, hatali, istek, karar, kaynakYaz, lotStogu, o, say, stok, tamam, tasi, teslim, kur } = ortam;
+  const { basla, bitir, bugunku, defterTutar, dusen, ekle, gonderIste, hatali, istek, kapsamda, karar, kaynakYaz, lotStogu, o, say, stok, tamam, tasi, teslim, kur } = ortam;
   const { al, hataliKur, kaliteye } = kaliteOrtami(ortam);
 
   interface T { id: number; no: string; surum: number; miktar: string; lotNo: string; kaynak: number; hedef: number; isEmriId: number | null; durum: string }
@@ -176,6 +176,16 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
     });
   }
 
+  test('H21 rework: parçası istasyonda duranı kapsamı başka istasyon olan operatör gönderemez, kararı verebilen gönderir', async () => {
+    const x = await kur({ adet: 5, adim: 2 });
+    await basla(x.e, x.lot.id);
+    const h = await hatali(x.e, 1, x.lot);
+    await karar(h.kayit, 'rework');
+    await kaynakYaz(h.kol, x.ist[1]!.makine);
+    await kapsamda('operator', [x.ist[1]!], async () => { assert.equal((await reworkeIste(h.kayit)).durum, 403); });
+    await kapsamda('yonetici', [x.ist[1]!], async () => { assert.equal((await reworkeIste(h.kayit, 'yonetici')).durum, 200); });
+  });
+
   test('H12 rework: parça karantinada istasyon bekler; seçilince gönderilir, iki basış tek teslim; geri çekilince yeniden; iş bitince hammadde bir kez düşer', async () => {
     const { x, h, alanlar } = await karantinada();
     await karar(h.kayit, 'rework');
@@ -244,7 +254,7 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
     await defterTutar(x);
   });
 
-  test('rework dışı karar ve başka iş merkezinin operatörü "Gönder" diyemez', async () => {
+  test('rework dışı kararda "Gönder" reddedilir', async () => {
     const kabul = await hataliKur();
     await karar(kabul.h.kayit, 'kabul');
     assert.equal((await reworkeIste(kabul.h.kayit)).durum, 409);

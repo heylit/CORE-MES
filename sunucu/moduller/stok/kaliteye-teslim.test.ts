@@ -10,7 +10,7 @@ import { hataliLotOrtami, kaliteOrtami, type Kurulum } from './hatali-lot-ortak.
 // 5349 dilim 2: hatalı parça kaliteye bugünkü teslimle gider; kalite alınca karantina alanına geçer, kararı orada bekler.
 describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () => {
   const ortam = hataliLotOrtami('stok_kaliteye_teslim');
-  const { basla, defterTutar, ekle, eskiKayitYap, hatali, istek, karar, kayitIptal, kisiler, kur, lotStogu, o, say, stok, tamam, tasi, bitir } = ortam;
+  const { basla, defterTutar, ekle, eskiKayitYap, hatali, istek, kapsamda, karar, kayitIptal, kisiler, kur, lotStogu, o, say, stok, tamam, tasi, bitir } = ortam;
 
   const { al, alIste, hataliKur, karantinaAlani, kaliteIstasyonu, kaliteye, kaliteyeIste } = kaliteOrtami(ortam);
   const yer = async (kayit: number): Promise<HataliYeri | null> => {
@@ -34,7 +34,7 @@ describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () 
     assert.equal(c.teslimler.length, 1);
     const [t] = c.teslimler;
     assert.equal(t!.hedef.istasyonId, kaliteler[0]!.id);
-    assert.equal(t!.hataliKaydiId, h.kayit);
+    assert.deepEqual([t!.hataliKaydiId, t!.hataliLotNo], [h.kayit, h.hLot!.lotNo]);
     assert.equal(t!.kaliteDurumu, 'karar_bekliyor');
     assert.deepEqual(await yer(h.kayit), c.yer);
     assert.equal(c.yer.durum, 'yolda');
@@ -173,7 +173,7 @@ describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () 
     await defterTutar(x);
   });
 
-  test('"Payını ayır" payı ayırır, ikinci basış bir şey yapmaz; kapsam ve kararlı kayıt reddedilir', async () => {
+  test('"Payını ayır" payı ayırır, ikinci basış bir şey yapmaz; kararlı kayıt reddedilir', async () => {
     const { x, h } = await hataliKur();
     await eskiKayitYap(x, h);
     for (let i = 0; i < 2; i += 1) {
@@ -185,6 +185,16 @@ describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () 
     assert.equal((await kaliteyeIste(h.kayit)).durum, 409);
     assert.equal((await kaliteyeIste(99999)).durum, 404);
     assert.equal(await yer(h.kayit), null);
+  });
+
+  test('H21: kapsamı başka istasyon olan kişi parçayı ayıramaz ve gönderemez; kapsamındaki gönderir', async () => {
+    const { x, h } = await hataliKur();
+    await kapsamda('operator', [x.ist[1]!], async () => {
+      assert.equal((await kaliteyeIste(h.kayit)).durum, 403);
+      assert.equal((await istek('operator', 'POST', `/stok/hatali-parcalar/${h.kayit}/payini-ayir`)).durum, 403);
+    });
+    assert.equal((await yer(h.kayit))?.durum, 'istasyonda');
+    await kapsamda('operator', [x.ist[0]!], async () => { assert.equal((await kaliteye(h.kayit)).yer.durum, 'yolda'); });
   });
 
   test('geri alma: yoldayken ve kalite aldıktan sonra durur, geri çekilince sürer', async () => {

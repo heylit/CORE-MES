@@ -8,6 +8,11 @@ export function yerRozeti(y: HataliYeri): { ad: string; ton: RozetTonu } {
   if (y.durum === 'yolda') return { ad: 'Kaliteye yolda', ton: 'bilgi' };
   return kaliteyeVerilmedi(y) ? { ad: 'İstasyonda', ton: 'uyari' } : { ad: y.ad ?? 'Kalitede', ton: 'tamam' };
 }
+// Operatöre alanın adı tek başına kalitenin aldığını söylemez.
+export const terminalYerRozeti = (y: HataliYeri): { ad: string; ton: RozetTonu } => {
+  const r = yerRozeti(y);
+  return r.ton === 'tamam' && y.ad !== null ? { ...r, ad: `Kalitede · ${y.ad}` } : r;
+};
 
 // İstasyon adına kesmeyle gelen yönelme ve ayrılma eki: "Freze 2'ye", "Taşlama'dan". Sondaki sayı okunuşuyla, sözcük son ünlüsüyle uyar.
 // Ek kesin değilse (kısaltma, "Kalite Bölümü" gibi iyelik taşıyabilen ad) null döner; ekran eksiz cümle kurar.
