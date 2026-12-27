@@ -1,16 +1,13 @@
--- 4952 (Soru Merkezi, 24.12.2026; S1 c, S2 a): Tasarım rolü ve değişiklik yönetimi adımlarının rol dağılımı. 3277-4 a yalnız
--- sınıflandırma ve emir açma için değişti: Proses Mühendisi yine onaylamaz, yayınlamaz, karar vermez. ccb-karar hiçbir role verilmez.
--- Göç yalnız ekler: var olan satır, rol ve kişi ataması değişmez; role kişi atanması ekrandandır.
-
--- Aynı kodla açılmış rol varsa o kullanılır, adı ve bayrağı değişmez.
-INSERT INTO rol (kod, ad, yerlesik, yonetici) VALUES ('tasarim', 'Tasarım', true, false) ON CONFLICT (kod) DO NOTHING;
+-- 4952 (Soru Merkezi, 24.12.2026 S2 a; 26.12.2026, yeni rol açılmaz): değişiklik yönetimi adımlarının rol dağılımı. Kurulun tasarım imzasını CAM verir.
+-- 3277-4 a yalnız sınıflandırma ve emir açma için değişti: Proses Mühendisi yine onaylamaz, yayınlamaz, karar vermez. ccb-karar hiçbir role verilmez.
+-- Göç yalnız ekler: var olan satır, rol ve kişi ataması değişmez.
 
 -- Beklenen rol yoksa göç hangi rol olduğunu söyleyerek durur.
 DO $$
 DECLARE eksik text;
 BEGIN
   SELECT string_agg(b.kod, ', ' ORDER BY b.kod) INTO eksik
-    FROM unnest(ARRAY['cam', 'depo', 'genel_mudur', 'genel_mudur_yardimcisi', 'kalite', 'mudur', 'planlama_muduru', 'planlama_proje', 'proses_muhendisi', 'satin_alma', 'takimhane_operatoru', 'tasarim', 'uretim_muduru']) AS b (kod)
+    FROM unnest(ARRAY['cam', 'depo', 'genel_mudur', 'genel_mudur_yardimcisi', 'kalite', 'mudur', 'planlama_muduru', 'planlama_proje', 'proses_muhendisi', 'satin_alma', 'takimhane_operatoru', 'uretim_muduru']) AS b (kod)
    WHERE NOT EXISTS (SELECT 1 FROM rol r WHERE r.kod = b.kod);
   IF eksik IS NOT NULL THEN RAISE EXCEPTION 'Beklenen rol bulunamadı: %', eksik; END IF;
 END $$;
@@ -47,9 +44,8 @@ SELECT (SELECT id FROM rol WHERE kod = m.kod), m.islem
     ('kalite', 'degisiklik-yonetimi.kapat'),
     ('kalite', 'degisiklik-yonetimi.mrb-karar'),
     ('kalite', 'degisiklik-yonetimi.talep-ac'),
-    ('tasarim', 'sayfa.degisiklik-yonetimi'),
-    ('tasarim', 'degisiklik-yonetimi.ccb-tasarim'),
     ('cam', 'sayfa.degisiklik-yonetimi'),
+    ('cam', 'degisiklik-yonetimi.ccb-tasarim'),
     ('cam', 'degisiklik-yonetimi.talep-ac'),
     ('proses_muhendisi', 'degisiklik-yonetimi.emir-ac'),
     ('proses_muhendisi', 'degisiklik-yonetimi.siniflandir'),
@@ -58,19 +54,6 @@ SELECT (SELECT id FROM rol WHERE kod = m.kod), m.islem
     ('satin_alma', 'sayfa.degisiklik-yonetimi'),
     ('satin_alma', 'degisiklik-yonetimi.ecn-teyit-satin-alma'),
     ('depo', 'sayfa.degisiklik-yonetimi'),
-    ('depo', 'degisiklik-yonetimi.ecn-teyit-depo'),
-    ('tasarim', 'sayfa.bildirim-merkezi'),
-    ('tasarim', 'sayfa.formlar'),
-    ('tasarim', 'formlar.oku'),
-    ('tasarim', 'formlar.doldur'),
-    ('tasarim', 'ik.bordro-gordum'),
-    ('tasarim', 'ik.izin-talep'),
-    ('tasarim', 'sayfa.ik-islemlerim'),
-    ('tasarim', 'sayfa.imza-yetkileri'),
-    ('tasarim', 'mesaj.oku'),
-    ('tasarim', 'mesaj.yaz'),
-    ('tasarim', 'sayfa.mesaj'),
-    ('tasarim', 'sayfa.ortak-dosyalar'),
-    ('tasarim', 'sayfa.profil')
+    ('depo', 'degisiklik-yonetimi.ecn-teyit-depo')
   ) AS m (kod, islem)
 ON CONFLICT (rol_id, islem) DO NOTHING;

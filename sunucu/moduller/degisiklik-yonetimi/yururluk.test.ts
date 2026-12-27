@@ -313,7 +313,7 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     await kisiAc('kalite2', ['kalite']);
     await kisiAc('planlama', ['planlama_muduru']);
     await kisiAc('uretim', ['uretim_muduru']);
-    await kisiAc('tasarim', ['tasarim']);
+    await kisiAc('tasarim', ['cam']);
     await kisiAc('operator', []);
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-YR-', 0) ON CONFLICT (onek) DO NOTHING");
     tipId = (await oku('proses', '/rota/secenekler')).json<SeceneklerCevabi>().operasyonTipleri.find((t) => t.kod === 'TRN')!.id;

@@ -89,10 +89,10 @@ describe('Talep detayı: CCB ve müşteri onayı', () => {
     expect(within(satir('Kalite ve Süreç')).getByText('ORN- uygun')).toBeTruthy();
     expect(within(satir('Üretim')).getByRole('button', { name: 'Onayla' })).toBeTruthy();
     expect(within(liste).getAllByRole('button')).toHaveLength(2);
-    expect(within(satir('Tasarım')).getByText('Yetkili kişi yok')).toBeTruthy();
-    expect(within(satir('Tasarım')).getByText(/Birime yetkili atayın ya da talebi açmayan bir sistem yöneticisi/)).toBeTruthy();
+    expect(within(satir('CAD/CAM')).getByText('Yetkili kişi yok')).toBeTruthy();
+    expect(within(satir('CAD/CAM')).getByText(/Birime yetkili atayın ya da talebi açmayan bir sistem yöneticisi/)).toBeTruthy();
     expect(screen.getByText('1/4 onay')).toBeTruthy();
-    expect(screen.getByText(/Bekleyen: Proje ve Planlama, Üretim, Tasarım\. İmzanızı Kurul kutusundan verin\./)).toBeTruthy();
+    expect(screen.getByText(/Bekleyen: Proje ve Planlama, Üretim, CAD\/CAM\. İmzanızı Kurul kutusundan verin\./)).toBeTruthy();
   });
 
   it('birim onayı açıklamasız gider; ret gerekçe ister', async () => {
@@ -120,7 +120,7 @@ describe('Talep detayı: CCB ve müşteri onayı', () => {
     const cagrilar = kur(talep({ durum: 'ccb_bekliyor', sinif: 'P1', kurul: kurul({ tasarim: { hal: 'yetkilisiz', hakkim: 'yerine' } }) }));
     ac('/degisiklik-yonetimi/degisiklikler/talepler/7');
     fireEvent.click(await screen.findByRole('button', { name: 'Birimin yerine onayla' }));
-    const pencere = await screen.findByRole('dialog', { name: 'Kurul onayı: ECR-0007, Tasarım yerine' });
+    const pencere = await screen.findByRole('dialog', { name: 'Kurul onayı: ECR-0007, CAD/CAM yerine' });
     expect(within(pencere).getByText(/kayıtta ayrı görünür/)).toBeTruthy();
     expect(within(pencere).getByText('Yetkilisi olmayan birimin yerine onaylıyorum')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve onayla' }));

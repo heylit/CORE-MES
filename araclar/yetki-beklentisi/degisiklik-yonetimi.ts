@@ -1,9 +1,9 @@
 import type { RolParcasi } from './tur.ts';
 
 // Değişiklik yönetimi (`degisiklik-yonetimi`): bu modülün sayfa ve işlemlerinden hangi rolün neyi aldığı. Yalnız kullanıcı kararıyla değişir.
-// Kurulun dört birimi (4952): Kalite; Planlama Müdürü ile Planlama ve Proje; Üretim Müdürü; Tasarım. Müdürler yalnız okur.
+// Kurulun dört birimi (4952): Kalite; Planlama Müdürü ile Planlama ve Proje; Üretim Müdürü; CAM. Müdürler yalnız okur.
 export const DEGISIKLIK_YONETIMI: RolParcasi = {
-  cam: ['degisiklik-yonetimi.talep-ac', 'sayfa.degisiklik-yonetimi'],
+  cam: ['degisiklik-yonetimi.ccb-tasarim', 'degisiklik-yonetimi.talep-ac', 'sayfa.degisiklik-yonetimi'],
   depo: ['degisiklik-yonetimi.ecn-teyit-depo', 'sayfa.degisiklik-yonetimi'],
   genel_mudur: ['degisiklik-yonetimi.oku', 'sayfa.degisiklik-yonetimi'],
   genel_mudur_yardimcisi: ['degisiklik-yonetimi.oku', 'sayfa.degisiklik-yonetimi'],
@@ -28,6 +28,5 @@ export const DEGISIKLIK_YONETIMI: RolParcasi = {
   ],
   satin_alma: ['degisiklik-yonetimi.ecn-teyit-satin-alma', 'sayfa.degisiklik-yonetimi'],
   takimhane_operatoru: ['degisiklik-yonetimi.ecn-teyit-takimhane', 'sayfa.degisiklik-yonetimi'],
-  tasarim: ['degisiklik-yonetimi.ccb-tasarim', 'sayfa.degisiklik-yonetimi'],
   uretim_muduru: ['degisiklik-yonetimi.ccb-uretim', 'degisiklik-yonetimi.ecn-teyit-uretim', 'sayfa.degisiklik-yonetimi'],
 };

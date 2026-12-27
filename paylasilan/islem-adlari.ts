@@ -53,7 +53,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'degisiklik-yonetimi.ccb-kalite': 'Değişiklik kurulu imzası: Kalite ve Süreç',
   'degisiklik-yonetimi.ccb-planlama': 'Değişiklik kurulu imzası: Proje ve Planlama',
   'degisiklik-yonetimi.ccb-uretim': 'Değişiklik kurulu imzası: Üretim',
-  'degisiklik-yonetimi.ccb-tasarim': 'Değişiklik kurulu imzası: Tasarım',
+  'degisiklik-yonetimi.ccb-tasarim': 'Değişiklik kurulu imzası: CAD/CAM',
   'degisiklik-yonetimi.musteri-onayi': 'Müşteri onayını kaydetme',
   'degisiklik-yonetimi.emir-ac': 'Değişiklik emri açma',
   'degisiklik-yonetimi.revizyon-hazirla': 'Değişiklik revizyonunu hazırlama',

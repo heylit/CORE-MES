@@ -153,7 +153,6 @@ export const ROL_MATRISI: Readonly<Record<YerlesikRol, BeklenenRol>> = {
   satis: rolKur('satis'),
   sevkiyat: rolKur('sevkiyat'),
   takimhane_operatoru: rolKur('takimhane_operatoru'),
-  tasarim: rolKur('tasarim'),
   uretim_muduru: rolKur('uretim_muduru'),
   vardiya_sorumlusu: rolKur('vardiya_sorumlusu'),
 };

@@ -473,7 +473,7 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'Değişiklik Üretim imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.kurul-tasarim': {
-    baslik: 'Değişiklik Tasarım imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-tasarim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik CAD/CAM imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-tasarim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   // 3856: yayınlanan ECN'nin her bölümüne görev; alıcı o bölümün teyit işlemini taşıyandır, yayınlayan almaz. Bölüm uyguladım deyince
   // ve ECO kapanınca değişiklik yönetimi kapatır. Bölüm başına ayrı tür: alıcıyı işlem seçer, bir bölümün işi ötekine düşmez.

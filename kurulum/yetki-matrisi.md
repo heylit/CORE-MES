@@ -112,7 +112,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `planlama_muduru` | Planlama Müdürü | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.bildirim-merkezi` | - |
-| `tasarim` | Tasarım | `sayfa.bildirim-merkezi` | - |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `planlama_proje` | Planlama ve Proje | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `kalite` | Kalite | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
@@ -162,7 +161,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `cam` | CAM | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.talep-ac` |
+| `cam` | CAM | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-tasarim` `degisiklik-yonetimi.talep-ac` |
 | `depo` | Depo | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ecn-teyit-depo` |
 | `genel_mudur` | Genel Müdür | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.oku` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.oku` |
@@ -173,7 +172,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.emir-ac` `degisiklik-yonetimi.konfigurasyon-kilitle` `degisiklik-yonetimi.revizyon-hazirla` `degisiklik-yonetimi.siniflandir` `degisiklik-yonetimi.talep-ac` |
 | `satin_alma` | Satın Alma | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ecn-teyit-satin-alma` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ecn-teyit-takimhane` |
-| `tasarim` | Tasarım | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-tasarim` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.degisiklik-yonetimi` | `degisiklik-yonetimi.ccb-uretim` `degisiklik-yonetimi.ecn-teyit-uretim` |
 
 ### Denetim kaydı (`denetim`)
@@ -244,7 +242,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `planlama_muduru` | Planlama Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
-| `tasarim` | Tasarım | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
 | `kalite` | Kalite | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
@@ -311,7 +308,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `planlama_muduru` | Planlama Müdürü | `sayfa.ik-islemlerim` | `ik.bordro-gordum` `ik.devam-onay` `ik.izin-onay` `ik.izin-talep` `ik.pozisyon-onay` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.ik-islemlerim` | `ik.bordro-gordum` `ik.devam-onay` `ik.izin-onay` `ik.izin-talep` `ik.pozisyon-onay` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.ik-islemlerim` | `ik.izin-talep` `ik.bordro-gordum` |
-| `tasarim` | Tasarım | `sayfa.ik-islemlerim` | `ik.bordro-gordum` `ik.izin-talep` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.ik-islemlerim` | `ik.bordro-gordum` `ik.devam-onay` `ik.izin-onay` `ik.izin-talep` `ik.pozisyon-onay` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.ik-islemlerim` | `ik.izin-talep` `ik.bordro-gordum` |
 | `kalite` | Kalite | `sayfa.ik-islemlerim` | `ik.izin-talep` `ik.bordro-gordum` |
@@ -340,7 +336,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `planlama_muduru` | Planlama Müdürü | `sayfa.imza-yetkileri` | - |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.imza-yetkileri` | - |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.imza-yetkileri` | - |
-| `tasarim` | Tasarım | `sayfa.imza-yetkileri` | - |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.imza-yetkileri` | - |
 | `planlama_proje` | Planlama ve Proje | `sayfa.imza-yetkileri` | - |
 | `kalite` | Kalite | `sayfa.imza-yetkileri` | - |
@@ -508,7 +503,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `planlama_muduru` | Planlama Müdürü | `sayfa.mesaj` | `mesaj.oku` `mesaj.yaz` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.mesaj` | `mesaj.oku` `mesaj.yaz` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.mesaj` | `mesaj.oku` `mesaj.yaz` |
-| `tasarim` | Tasarım | `sayfa.mesaj` | `mesaj.oku` `mesaj.yaz` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.mesaj` | `mesaj.oku` `mesaj.yaz` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.mesaj` | `mesaj.oku` `mesaj.yaz` |
 | `kalite` | Kalite | `sayfa.mesaj` | `mesaj.oku` `mesaj.yaz` |
@@ -576,7 +570,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `planlama_muduru` | Planlama Müdürü | `sayfa.ortak-dosyalar` | - |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.ortak-dosyalar` | - |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.ortak-dosyalar` | - |
-| `tasarim` | Tasarım | `sayfa.ortak-dosyalar` | - |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.ortak-dosyalar` | - |
 | `planlama_proje` | Planlama ve Proje | `sayfa.ortak-dosyalar` | - |
 | `kalite` | Kalite | `sayfa.ortak-dosyalar` | - |
@@ -645,7 +638,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `planlama_muduru` | Planlama Müdürü | `sayfa.profil` | - |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.profil` | - |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.profil` | - |
-| `tasarim` | Tasarım | `sayfa.profil` | - |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.profil` | - |
 | `planlama_proje` | Planlama ve Proje | `sayfa.profil` | - |
 | `kalite` | Kalite | `sayfa.profil` | - |

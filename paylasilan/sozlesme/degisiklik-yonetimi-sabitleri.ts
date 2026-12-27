@@ -136,7 +136,7 @@ export const ECN_BILDIRIM_TURLERI = {
 export const KURUL_BIRIMLERI = ['kalite', 'planlama', 'uretim', 'tasarim'] as const;
 export type KurulBirimi = (typeof KURUL_BIRIMLERI)[number];
 export const KURUL_BIRIM_ADLARI: Readonly<Record<KurulBirimi, string>> = {
-  kalite: 'Kalite ve Süreç', planlama: 'Proje ve Planlama', uretim: 'Üretim', tasarim: 'Tasarım',
+  kalite: 'Kalite ve Süreç', planlama: 'Proje ve Planlama', uretim: 'Üretim', tasarim: 'CAD/CAM',
 };
 export const KURUL_BIRIM_ISLEMLERI = {
   kalite: 'degisiklik-yonetimi.ccb-kalite', planlama: 'degisiklik-yonetimi.ccb-planlama',

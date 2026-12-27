@@ -110,7 +110,6 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
     await kisiAc('uretim', ['uretim_muduru']);
     await kisiAc('bosta', []);
     await kisiAc('gm', ['genel_mudur']);
-    await kisiAc('cam', ['cam']);
     await kisiAc('operator', []);
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-KR-', 0) ON CONFLICT (onek) DO NOTHING");
     parcaNo = (await ortam.sahip.tek<{ no: number }>(
@@ -120,13 +119,13 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
   after(async () => { await ortam?.kaldir(); });
 
   test('K1, K4, K16, K34, K36, K39: dört birim sırayla imzalar; üçüncüde durum değişmez, dördüncüde geçer; birim ve kişi bir kez imzalar', async () => {
-    await rolluyken('bosta', 'tasarim', async () => {
+    await rolluyken('bosta', 'cam', async () => {
       let t = await kurula();
       assert.deepEqual([t.durum, haller(t)], ['ccb_bekliyor', ['bekliyor', 'bekliyor', 'bekliyor', 'bekliyor']]);
       const eski = await yaz('kalite', `/talepler/${t.id}/ccb`, { karar: 'onay', surum: t.surum });
       assert.equal(eski.statusCode, 400);
       assert.equal((await imzala('operator', t.id, 'kalite')).statusCode, 403);
-      assert.equal((await imzala('cam', t.id, 'kalite')).statusCode, 403);
+      assert.equal((await imzala('bosta', t.id, 'kalite')).statusCode, 403);
       assert.deepEqual(haller(await talepOku(t.id)), ['bekliyor', 'bekliyor', 'bekliyor', 'bekliyor']);
 
       // Yalnız kendi biriminin satırında hakkı var.
@@ -220,7 +219,7 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
     }
     const y = await imzalar('sistem', t.id, 'tasarim', YERINE);
     assert.deepEqual([satir(y, 'tasarim').hal, satir(y, 'tasarim').imza?.yerine, satir(y, 'tasarim').imza?.aciklama], ['onayladi', true, YERINE.aciklama]);
-    assert.match(y.gecmis.at(-1)?.ozet ?? '', /Tasarım yerine, birimde yetkili yok/);
+    assert.match(y.gecmis.at(-1)?.ozet ?? '', /CAD\/CAM yerine, birimde yetkili yok/);
     assert.equal(y.gecmis.at(-1)?.imzaAnlami, 'Yetkilisi olmayan birimin yerine onaylıyorum');
 
     // İki boş birim, tek yönetici: ikisini ayrı gerekçeyle imzalar.
@@ -249,14 +248,14 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
     assert.deepEqual((await talepOku(a.id, 'sistem')).kurul?.map((s) => s.hakkim), [null, null, null, null]);
     // Açan yöneticiye imzalayamayacağı iş ne bildirim ne görev olarak düşer.
     assert.deepEqual(await bildirimler(a.id), ['kalite kalite', 'kalite kalite2', 'planlama planlama', 'tasarim sistem2', 'uretim uretim']);
-    assert.deepEqual([await gorevler('sistem', a.id), await gorevler('sistem2', a.id)], [[], ['Kurul imzası: Tasarım yerine']]);
+    assert.deepEqual([await gorevler('sistem', a.id), await gorevler('sistem2', a.id)], [[], ['Kurul imzası: CAD/CAM yerine']]);
     await imzalamaz('sistem', a.id, 'tasarim', 403, /Görevler ayrılığı/, YERINE);
     assert.equal(satir(await imzalar('sistem2', a.id, 'tasarim', YERINE), 'tasarim').hal, 'onayladi');
     // İmza sürümü artırır: imzadan önce açılmış ekrandan geri çekilemez.
     const eski = await yaz('sistem', `/talepler/${a.id}/geri-cek`, { aciklama: 'ORN- vazgeçildi', surum: a.surum });
     assert.equal(eski.statusCode, 409, eski.body);
 
-    await rolluyken('uretim', 'tasarim', async () => {
+    await rolluyken('uretim', 'cam', async () => {
       const b = await kurula();
       assert.equal(satir(b, 'tasarim').hal, 'bekliyor');
       const c = await imzalar('uretim', b.id, 'uretim');
@@ -275,10 +274,10 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
 
   test('K8, K25: yetki imza anında okunur; yetkili atanınca iş ona geçer ve yönetici artık imzalayamaz', async () => {
     const t = await kurula();
-    assert.deepEqual([await gorevler('sistem', t.id), await gorevler('bosta', t.id).catch(() => 'yetkisiz')], [['Kurul imzası: Tasarım yerine'], 'yetkisiz']);
-    await rolluyken('bosta', 'tasarim', async () => {
+    assert.deepEqual([await gorevler('sistem', t.id), await gorevler('bosta', t.id).catch(() => 'yetkisiz')], [['Kurul imzası: CAD/CAM yerine'], 'yetkisiz']);
+    await rolluyken('bosta', 'cam', async () => {
       assert.equal(satir(await talepOku(t.id), 'tasarim').hal, 'bekliyor');
-      assert.deepEqual([await gorevler('sistem', t.id), await gorevler('bosta', t.id)], [[], ['Kurul imzası: Tasarım']]);
+      assert.deepEqual([await gorevler('sistem', t.id), await gorevler('bosta', t.id)], [[], ['Kurul imzası: CAD/CAM']]);
       await imzalamaz('sistem', t.id, 'tasarim', 403, /yetkilisi var/, YERINE);
     });
     assert.equal(satir(await talepOku(t.id), 'tasarim').hal, 'yetkilisiz');
@@ -302,7 +301,7 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
       const t = await kurula();
       assert.deepEqual(await bildirimler(t.id), ['kalite kalite', 'kalite kalite2', 'planlama planlama', 'tasarim sistem', 'tasarim sistem2', 'uretim uretim']);
       assert.deepEqual([await gorevler('kalite', t.id), await gorevler('kalite2', t.id), await gorevler('proses', t.id), await gorevler('sistem', t.id)],
-        [['Kurul imzası: Kalite ve Süreç'], ['Kurul imzası: Kalite ve Süreç'], [], ['Kurul imzası: Tasarım yerine']]);
+        [['Kurul imzası: Kalite ve Süreç'], ['Kurul imzası: Kalite ve Süreç'], [], ['Kurul imzası: CAD/CAM yerine']]);
       await imzalar('kalite', t.id, 'kalite');
       assert.deepEqual(await bildirimler(t.id), ['planlama planlama', 'tasarim sistem', 'tasarim sistem2', 'uretim uretim']);
       assert.deepEqual([await gorevler('kalite2', t.id), await gorevler('planlama', t.id), await gorevler('uretim', t.id)],
@@ -331,8 +330,10 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
     for (const [yol, g] of [['/talepler/ac', {}], [`/talepler/${t.id}/siniflandir`, {}], [`/talepler/${t.id}/ccb`, {}], [`/talepler/${t.id}/musteri-onayi`, {}], [`/talepler/${t.id}/emir-ac`, {}]] as const) {
       assert.equal((await yaz('gm', yol, g)).statusCode, 403, yol);
     }
-    const c = await komut<TalepCevabi>('cam', '/talepler/ac', { baslik: 'Deneme CAM', aciliyet: 'normal', malzemeIdleri: [parcaNo] });
-    assert.equal((await yaz('cam', `/talepler/${c.id}/siniflandir`, {})).statusCode, 403);
+    await rolluyken('bosta', 'cam', async () => {
+      const c = await komut<TalepCevabi>('bosta', '/talepler/ac', { baslik: 'Deneme CAM', aciliyet: 'normal', malzemeIdleri: [parcaNo] });
+      assert.equal((await yaz('bosta', `/talepler/${c.id}/siniflandir`, {})).statusCode, 403);
+    });
   });
 
   test('R4: birim, kişi, gerekçe ve değişmezlik kuralı veritabanında da durur', async () => {

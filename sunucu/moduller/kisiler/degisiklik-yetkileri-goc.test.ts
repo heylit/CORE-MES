@@ -8,12 +8,12 @@ import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testSemasiAc } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 
-// 4952: Tasarım rolü ve değişiklik yönetimi dağılımı, elle değiştirilmiş yetki tablosunun üstüne gelir. Dağılımın kendisini
+// 4952: değişiklik yönetimi dağılımı, elle değiştirilmiş yetki tablosunun üstüne gelir. Dağılımın kendisini
 // araclar/yetki-matrisi.test.ts satır satır ölçer.
 const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
-const GOC = '_kisiler_tasarim_rolu_ve_degisiklik_yetkileri.sql';
+const GOC = '_kisiler_degisiklik_yetkileri.sql';
 
-describe('Tasarım rolü göçü (4952, gerçek PostgreSQL)', () => {
+describe('Değişiklik yetkileri göçü (4952, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let klasor = '';
   let goc = '';
@@ -29,11 +29,11 @@ describe('Tasarım rolü göçü (4952, gerçek PostgreSQL)', () => {
   }
 
   beforeEach(async () => {
-    ortam = await testSemasiAc('tasarimgoc');
-    klasor = await mkdtemp(join(tmpdir(), 'tmiv2-tasarimgoc-'));
+    ortam = await testSemasiAc('degisiklikyetki');
+    klasor = await mkdtemp(join(tmpdir(), 'tmiv2-degisiklikyetki-'));
     const hepsi = (await readdir(GOC_KLASORU)).filter((ad) => ad.endsWith('.sql')).sort();
     goc = hepsi.find((ad) => ad.endsWith(GOC)) ?? '';
-    assert.ok(goc, 'Tasarım rolü göçü bulunamadı');
+    assert.ok(goc, 'Değişiklik yetkileri göçü bulunamadı');
     for (const ad of hepsi.filter((a) => a < goc)) await copyFile(join(GOC_KLASORU, ad), join(klasor, ad));
     await gocleriUygula(ortam.ayar, klasor, { sema: ortam.sema });
   });
@@ -43,26 +43,22 @@ describe('Tasarım rolü göçü (4952, gerçek PostgreSQL)', () => {
     ortam = undefined;
   });
 
-  test('K41: ekrandan verilmiş satırlar ve elle açılmış tasarim rolü olduğu gibi kalır; göç yalnız ekler, kişi atamaz', async () => {
-    await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('tasarim', 'Deneme çizim ekibi')");
+  test('K41: ekrandan verilmiş satırlar olduğu gibi kalır; göç yalnız ekler, rol açmaz, kişi atamaz', async () => {
     await o().sahip.sorgu(
       `INSERT INTO rol_islemi (rol_id, islem) SELECT r.id, m.islem FROM (VALUES
-         ('tasarim', 'stok.istek'), ('planlama_muduru', 'degisiklik-yonetimi.yayinla'), ('operator', 'degisiklik-yonetimi.kapat')) AS m (kod, islem) JOIN rol r ON r.kod = m.kod`);
-    const once = await satirlar();
-    const kisiOnce = await o().sahip.sorgu('SELECT * FROM kisi_rolu');
+         ('planlama_muduru', 'degisiklik-yonetimi.yayinla'), ('operator', 'degisiklik-yonetimi.kapat')) AS m (kod, islem) JOIN rol r ON r.kod = m.kod`);
+    const [once, kisiOnce, rolOnce] = [await satirlar(), await o().sahip.sorgu('SELECT * FROM kisi_rolu'), await o().sahip.sorgu('SELECT * FROM rol ORDER BY id')];
     await gocuUygula();
     const sonra = await satirlar();
     assert.deepEqual(once.filter((s) => !sonra.includes(s)), [], 'eski satır silinmez');
-    assert.deepEqual(await o().sahip.tek("SELECT ad, yerlesik, yonetici FROM rol WHERE kod = 'tasarim'"), { ad: 'Deneme çizim ekibi', yerlesik: false, yonetici: false });
-    assert.ok(sonra.includes('tasarim degisiklik-yonetimi.ccb-tasarim'));
-    // CAM ve Proses Mühendisi kurulda imzalamaz; birim adına imza ve ilk kilit yeni kimseye verilmez.
+    // Proses Mühendisi kurulda imzalamaz; birim adına imza ve ilk kilit yeni kimseye verilmez.
     const eklenen = sonra.filter((s) => !once.includes(s));
-    assert.deepEqual(eklenen.filter((s) => /^(cam|proses_muhendisi) degisiklik-yonetimi\.ccb-/.test(s) || /ccb-karar|konfigurasyon-kilitle/.test(s)), []);
+    assert.deepEqual(eklenen.filter((s) => /ccb-karar|konfigurasyon-kilitle/.test(s)), []);
     assert.deepEqual(eklenen.filter((s) => / degisiklik-yonetimi\.ccb-/.test(s)), [
-      'kalite degisiklik-yonetimi.ccb-kalite', 'planlama_muduru degisiklik-yonetimi.ccb-planlama', 'planlama_proje degisiklik-yonetimi.ccb-planlama',
-      'tasarim degisiklik-yonetimi.ccb-tasarim', 'uretim_muduru degisiklik-yonetimi.ccb-uretim',
+      'cam degisiklik-yonetimi.ccb-tasarim', 'kalite degisiklik-yonetimi.ccb-kalite', 'planlama_muduru degisiklik-yonetimi.ccb-planlama',
+      'planlama_proje degisiklik-yonetimi.ccb-planlama', 'uretim_muduru degisiklik-yonetimi.ccb-uretim',
     ]);
-    assert.deepEqual(await o().sahip.sorgu('SELECT * FROM kisi_rolu'), kisiOnce);
+    assert.deepEqual([await o().sahip.sorgu('SELECT * FROM kisi_rolu'), await o().sahip.sorgu('SELECT * FROM rol ORDER BY id')], [kisiOnce, rolOnce]);
   });
 
   test('K41: beklenen rol yoksa göç hangi rol olduğunu söyleyerek durur ve hiçbir satır yazmaz', async () => {

@@ -23,7 +23,6 @@ export const ORTAK_DOSYALAR: RolParcasi = {
   satis: ['sayfa.ortak-dosyalar'],
   sevkiyat: ['sayfa.ortak-dosyalar'],
   takimhane_operatoru: ['sayfa.ortak-dosyalar'],
-  tasarim: ['sayfa.ortak-dosyalar'],
   uretim_muduru: ['sayfa.ortak-dosyalar'],
   vardiya_sorumlusu: ['sayfa.ortak-dosyalar'],
 };
