@@ -217,6 +217,28 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     await waitFor(() => { expect(yazilan).toEqual([false]); });
   });
 
+  it.each([
+    ['ana anahtarı', 'kabuk.giris-sesi', 'kabuk.giris-sesi-duzeyi'],
+    ['yanında kutusu olan anahtarı', 'smartes.makine-okumasi', 'smartes.makine-sikligi'],
+  ])('varsayılana dönüş %s kapatırken altında yazılanı sorar; "Burada kal" yazmaz', async (_ad, anaAdi, bagliAdi) => {
+    const ANAHTAR: Ayar = { anahtar: anaAdi, baslik: 'Deneme anahtarı', aciklama: 'A', tur: 'boolean', deger: true, varsayilan: false };
+    const BAGLI: Ayar = { anahtar: bagliAdi, baslik: 'Deneme düzeyi', aciklama: 'A', tur: 'sayi', deger: 20, enAz: 0, enCok: 100, ondalik: 0 };
+    const yazilan = ac((deger) => json(200, { ...ANAHTAR, deger }), { ayarlar: [ANAHTAR, BAGLI], ilk: `/ayarlar?ayar=${bagliAdi}` });
+    const bagli = () => screen.findByRole<HTMLInputElement>('textbox', { name: BAGLI.baslik });
+    const don = () => {
+      fireEvent.click(screen.getByRole('button', { name: `${ANAHTAR.baslik}: varsayılana dön` }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Varsayılana dönülsün mü?' })).getByRole('button', { name: 'Varsayılana dön' }));
+    };
+    fireEvent.change(await bagli(), { target: { value: '21' } });
+    don();
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Deneme düzeyi.');
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect([(await bagli()).value, yazilan]).toEqual(['21', []]);
+    don();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden geç' }));
+    await waitFor(() => { expect(yazilan).toEqual([false]); });
+  });
+
   // Sekmesi adresten okunan sayfada sorgu değişimi de kutuları kaldırır; ötekinde kutular yerinde kaldığından sorulmaz.
   it.each([[true, true], [false, false]])('aynı sayfanın sorgusu değişirken: adrese bağlı %s ise sorar %s', (adreseBagli, sorar) => {
     function Kutu() { useKaydedilmemis('Deneme kutusu', true); return null; }

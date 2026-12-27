@@ -7,7 +7,7 @@ import type { KisiSecenekleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts'
 import { AcKapa, Dugme, Girdi, OnayPenceresi, Rozet, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { birim, bosAnlami, degerYazisi, degistirilmisMi, kisaAd, ozetle, sayiYazisi, varsayilani } from './ayar-yazisi.ts';
+import { birim, bosAnlami, degerYazisi, degistirilmisMi, kisaAd, ozetle, sayiYazisi, varsayilani, type AyarDegeri } from './ayar-yazisi.ts';
 import { useKaydedilmemis, useKirliKapsam } from './kaydedilmemis.tsx';
 import { Lsv2MakineListesi } from './Lsv2MakineListesi.tsx';
 import type { AyarKaydi } from './useAyarKaydi.tsx';
@@ -154,8 +154,8 @@ export interface AyarSatiriOzellikleri {
   kayit: AyarKaydi;
   // Adresle gelinen satır: her gidişte yeni değer alır, satır görünür yere kayar ve işaretlenir.
   vurgu?: string | null;
-  // Konunun ana anahtarı; kapanması bağlı ayarları gizleyeceği için yazma dışarıdan geçer.
-  ana?: { yaz: AyarKaydi['yaz'] };
+  // Konunun ana anahtarı; kapanması bağlı ayarları gizleyeceği için orada yazılanı konu sorar.
+  ana?: { ayril: (git: () => void) => void };
   // Ayar kendi ekranında değişiyorsa satır oraya götürür.
   ekraninaGit?: () => void;
   // Konunun dışında (arama, değiştirilenler) ad kısaltılmaz: konu başlığı yanında değildir.
@@ -180,7 +180,10 @@ export function AyarSatiri({ anahtar, kayit, vurgu = null, ana, ekraninaGit, tam
   // Kapalı okumanın sıklığı satırı kalabalıklaştırmaz; aranan ya da değiştirilmiş sıklık yine görünür.
   const yanCizilir = yan !== undefined && ekraninaGit === undefined && (ayar.deger === true || vurgu !== null || degistirilmisMi(yan));
   const aciklamaKimligi = `ayar-aciklama-${anahtar.replaceAll('.', '-')}`;
-  const yaz: AyarKaydi['yaz'] = ana?.yaz ?? ((a, d) => { if (yanCizilir && d === false) yanKapsam.ayril(() => { kayit.yaz(a, d); }); else kayit.yaz(a, d); });
+  // Kapanan anahtar bağlı kutuları kaldırır: anahtara basmak da varsayılana dönmek de orada yazılanı önce sorar.
+  const ayril = ana?.ayril ?? (yanCizilir ? yanKapsam.ayril : undefined);
+  const kapatirkenSor = (deger: AyarDegeri, git: () => void) => { if (deger === false && ayril !== undefined) ayril(git); else git(); };
+  const yaz: AyarKaydi['yaz'] = (a, d) => { kapatirkenSor(d, () => { kayit.yaz(a, d); }); };
   return (
     <li
       ref={satir} className="tc-ayd-satir" data-ayar={anahtar} data-tur={ayar.tur === 'metin' && ayar.bicim === 'lsv2-makineleri' ? 'liste' : ayar.tur}
@@ -220,7 +223,7 @@ export function AyarSatiri({ anahtar, kayit, vurgu = null, ana, ekraninaGit, tam
             donusYaz(false);
             const satirlar = [...document.querySelectorAll<HTMLElement>('.tc-ayd-satir')];
             const sonraki = satirlar[satirlar.findIndex((s) => s === satir.current) + 1];
-            kayit.geriDon(anahtar, varsayilan, sonraki?.dataset['ayar'] ?? null);
+            kapatirkenSor(varsayilan, () => { kayit.geriDon(anahtar, varsayilan, sonraki?.dataset['ayar'] ?? null); });
           }}
           vazgec={() => { donusYaz(false); }}
         >
