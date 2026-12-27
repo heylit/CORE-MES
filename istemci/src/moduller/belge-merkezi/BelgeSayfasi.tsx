@@ -11,7 +11,9 @@ import { revKoduMetni, revizyonAdi } from './revizyon-kodu.ts';
 import { ikiliOku, kaydet } from './dosya-aktarimi.ts';
 import { BelgeDuzenle, IstasyonaBagla, MalzemeBagla, RevizyonEkle, TurevEkle, TurevOlarakBagla } from './formlar.tsx';
 import { KAYNAK_ESKI_ACIKLAMASI, KaynakEskiRozeti, KullanimRozeti, RevizyonTurevleri } from './Turev.tsx';
-import { BAG_ADI, DURUM_ADI, DURUM_TONU, TUR_ADI, TUR_SIMGESI, belgeListesiYolu, boyutMetni, zamanMetni } from './gosterim.ts';
+import { BAG_ADI } from '#paylasilan/sozlesme/belge-listesi-sabitleri.ts';
+import { DURUM_ADI, DURUM_TONU, TUR_ADI, TUR_SIMGESI, boyutMetni, zamanMetni } from './gosterim.ts';
+import { ARSIV_YOLU, belgeListesiYolu } from './liste-adresi.ts';
 import { useKomut, useYetki } from './komut.ts';
 import { useMenuSayaclari } from './menu-sayaclari.ts';
 import { onizlemeEksigi, onizlemeTuruMu } from './onizleme-kurallari.ts';
@@ -132,7 +134,7 @@ function BelgeSil({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }
     istemci.removeQueries({ queryKey: anahtarlar.ayrinti(belge.id) });
     await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
     bildir('tamam', ileti);
-    void yonlendir(belge.aktif ? belgeListesiYolu(belge.tur) : '/cizimler/arsiv', { replace: true });
+    void yonlendir(belge.aktif ? belgeListesiYolu(belge.tur) : ARSIV_YOLU, { replace: true });
   };
   const komut = useTekGonderim({
     mutationFn: () => api.post<BelgeSilmeCevabi>(`/cizimler/${belge.id}/sil`, { surum: belge.surum }),

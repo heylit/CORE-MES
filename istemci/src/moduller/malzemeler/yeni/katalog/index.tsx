@@ -31,6 +31,7 @@ import { useKartIslemleri } from './kart-islemleri.ts';
 import {
   fasetDegerleri, karsilastirilabilir, metinListesi, secimiBuda, suzulmus, topluOnaylanabilir, type FiltreSecimi,
 } from './liste.ts';
+import { gitmeyenMetni, gonderilebilir, useOnayaGonder } from './onaya-gonder.ts';
 import { onayAdi, OnayRozeti } from './paneller.tsx';
 import { QrPenceresi, SahaGorunumu } from './Saha.tsx';
 import { AktifSuzgecler } from './Suzgecler.tsx';
@@ -275,6 +276,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const kayitlar = useMemo(() => kartlar.map((k) => k.kayit), [kartlar]);
   const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
   const islem = useKartIslemleri(b);
+  const onayaGonder = useOnayaGonder(b);
   const anaListe = useMemo(() => tabloSirasi(suzulmus(kartlar, ara, sec, b), b, gruplama, siralama), [kartlar, ara, sec, b, gruplama, siralama]);
   // Sütun süzgeci bütün listeye uygulanır (sayfadan önce); metin sütunun süzgeç metni, yoksa CSV değeridir, sayfaya bağlı
   // Logo sütunu süzülmez.
@@ -313,6 +315,13 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     pencereYaz({ tur: 'qr' });
     adresYaz((a) => { const y = new URLSearchParams(a); y.delete('qr'); return y; }, { replace: true });
   }, [qrIstendi, adresYaz]);
+  // Topluca onaya gönderilen kartların e-postası buraya açılır.
+  const bekleyenIstendi = adres.get('onay') === 'bekleyen';
+  useEffect(() => {
+    if (!bekleyenIstendi) return;
+    secYaz({ onay: ['onayda'] });
+    adresYaz((a) => { const y = new URLSearchParams(a); y.delete('onay'); return y; }, { replace: true });
+  }, [bekleyenIstendi, adresYaz]);
 
   const secimDegistir = (l: readonly string[], acik: boolean) => seciliYaz((s0) => {
     const y = new Set(s0);
@@ -357,6 +366,16 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     }
     seciliYaz(new Set());
     bildir('tamam', `${n} kart onaylandı.`);
+  };
+
+  const gonderilecek = gonderilebilir(kartlar.filter((k) => secili.has(k.kimlik)), b);
+  const topluGonder = async () => {
+    const { giden, gitmeyen, hata } = await onayaGonder.mutateAsync(gonderilecek);
+    if (giden > 0) bildir('tamam', `${String(giden)} kart onaya gönderildi.`);
+    if (gitmeyen.length > 0) bildir('hata', gitmeyenMetni(gitmeyen));
+    if (hata !== null) bildir('hata', hata);
+    // Gitmeyenler seçili kalır; bir istek yarıda kaldıysa seçim durur, gidenler taslak olmadığından ikinci kez gitmez.
+    if (hata === null) seciliYaz(new Set(gitmeyen.map((x) => x.kimlik)));
   };
 
   // 1288: etiket yalnız Etiket Merkezi'nde basılır; hizmet kartına etiket basılmaz (prototip).
@@ -508,6 +527,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 {/* 4364: tek kart seçiliyken kopya, kart sayfasındaki "Kopyala" ile aynı açılıştır. */}
                 {yetki.yaz && secili.size === 1 && <Dugme simge="kopya" onClick={() => git.yeniKart({ kopya: [...secili][0]! })}>Kopyala</Dugme>}
                 {yetki.etiketMerkezi && <Dugme simge="printer" onClick={() => etiketAc([...secili])}>Etiket Merkezi'nde bas</Dugme>}
+                {yetki.yaz && gonderilecek.length > 0 && (
+                  <Dugme simge="upload" yukleniyor={onayaGonder.isPending} onClick={() => void topluGonder()}>Onaya gönder ({gonderilecek.length})</Dugme>
+                )}
                 {yetki.yaz && onaylanabilir > 0 && (
                   <Dugme simge="check" yukleniyor={islem.kaydet.isPending} onClick={() => void topluOnayla()}>Seçilenleri onayla ({onaylanabilir})</Dugme>
                 )}

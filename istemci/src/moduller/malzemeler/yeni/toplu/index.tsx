@@ -6,6 +6,7 @@ import {
 } from '../../../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { gitmeyenMetni, gonderilebilir, useOnayaGonder } from '../katalog/onaya-gonder.ts';
 import { katalogaDonuluyor, katalogDurumunuSakla } from '../katalog/donus.ts';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
@@ -15,9 +16,10 @@ import { butunKartlar, kartGonder, MALZEMELER_YENI, useKartlar } from '../veri.t
 import { AyniPenceresi } from './AyniPenceresi.tsx';
 import { Denetim, kaydedilirMi } from './denetim.ts';
 import { kartlardakiTedarikciler, useFirmaEslesmeleri } from './firma.ts';
+import { useLogoKodlari } from './logo-kodu.ts';
 import { sirayiKaydet } from './kaydet.ts';
 import {
-  ayniKodlariYaz, bosluEkle, bosSatir, doluMu, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
+  ayniKodlariYaz, bosluEkle, bosSatir, doluMu, logoKoduIsle, sadeKod, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
   type Alan, type Sonuc, type SonucTuru, type TopluSatir,
 } from './kurallar.ts';
 import { useYarimTablo, type SaklamaHali } from './yarim-tablo.ts';
@@ -70,7 +72,8 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
   const firmalar = useFirmaEslesmeleri(satirlar.flatMap((s) => (s.kod === undefined && s.h.ted ? [s.h.ted] : [])));
   const denetim = useMemo(() => new Denetim(kartlar.map((k) => k.kayit), b), [kartlar, b]);
   const taban = useMemo(() => denetim.bak(satirlar), [denetim, satirlar]);
-  const sonucOf = (s: TopluSatir): Sonuc => tedarikciIsle(taban.get(s.id)!, s, firmalar.get(s.h.ted?.trim() ?? ''));
+  const logo = useLogoKodlari(satirlar.flatMap((s) => (s.kod === undefined && s.h.erp ? [s.h.erp] : [])));
+  const sonucOf = (s: TopluSatir): Sonuc => logoKoduIsle(tedarikciIsle(taban.get(s.id)!, s, firmalar.get(s.h.ted?.trim() ?? '')), s, logo.logoda.get(sadeKod(s.h.erp ?? '')));
   const sonuclar = new Map(satirlar.map((s) => [s.id, sonucOf(s)]));
   const tedarikciler = useMemo(() => kartlardakiTedarikciler(kartlar), [kartlar]);
 
@@ -86,6 +89,11 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
   ];
   const kayitli = satirlar.filter((s) => s.kod !== undefined);
   const suruyor = ilerleme !== null;
+  const acilan = new Set(kayitli.map((s) => s.kart));
+  const acilanKartlar = kartlar.filter((k) => acilan.has(k.kimlik));
+  const gonderilecek = gonderilebilir(acilanKartlar, b);
+  const bekleyenOnay = acilanKartlar.filter((k) => K.onayDurum(k.kayit, b) === 'onayda').length;
+  const onayaGonder = useOnayaGonder(b);
 
   const kaydet = async () => {
     durdur.current = false;
@@ -122,6 +130,12 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
     if (r.durma !== null) mesajYaz({ tur: 'uyari', metin: `${r.durma} ${String(girdiler.length - r.acilan)} satır kaydedilmedi, tabloda duruyor.` });
   };
 
+  const topluGonder = async () => {
+    const { gitmeyen, hata } = await onayaGonder.mutateAsync(gonderilecek);
+    const metin = [gitmeyen.length > 0 ? gitmeyenMetni(gitmeyen) : null, hata].filter((x) => x !== null).join(' ');
+    mesajYaz(metin === '' ? null : { tur: 'uyari', metin });
+  };
+
   const degistir = (olay: YazmaOlayi) => { t.yaz(olayUygula(satirlar, olay)); };
   const satirIste = (istek: SatirIstegi, ids: string[]) => {
     const secili = new Set(ids);
@@ -151,8 +165,8 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
     const y = bekleyen.find((s) => satirlar.indexOf(s) > yer) ?? bekleyen[0];
     if (y) git(y);
   };
-  const kataloga = (taslaklar: boolean) => {
-    katalogDurumunuSakla({ ara: '', sec: taslaklar ? { onay: ['taslak'] } : {}, sayfa: 1, siralama: null });
+  const kataloga = (durum: 'taslak' | 'onayda' | null) => {
+    katalogDurumunuSakla({ ara: '', sec: durum === null ? {} : { onay: [durum] }, sayfa: 1, siralama: null });
     void yonlendir(`${YENI_KOK}${katalogaDonuluyor()}`);
   };
   const kaldir = () => { t.kayitYaz(bosluEkle(satirlar.filter((s) => s.kod === undefined))); };
@@ -189,7 +203,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
     <Kart>
       <div className="tc-mt">
         <div className="tc-mt-bas">
-          <button type="button" className="tc-mt-bag" onClick={() => { kataloga(false); }}><Simge ad="chev-left" boyut="k" />Malzeme Kataloğu</button>
+          <button type="button" className="tc-mt-bag" onClick={() => { kataloga(null); }}><Simge ad="chev-left" boyut="k" />Malzeme Kataloğu</button>
           <h2>Toplu ekle</h2>
           <span className="tc-mt-not" data-uyari={t.hal === 'saklanir' ? undefined : ''}>{SAKLAMA_SOZU[t.hal]}</span>
           {t.hal === 'baska-sekme' && !suruyor && <button type="button" className="tc-mt-bag" onClick={t.devral}>Burada sürdür</button>}
@@ -203,10 +217,11 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
         </div>
         {kayitli.length > 0 && !suruyor && (
           <div className="tc-mt-sonuc" role="status">
-            <Simge ad="check" /><b>{kayitli.length} malzeme taslağa düştü.</b>
+            <span className="tc-mt-sonuc-soz"><Simge ad="check" /><b>{kayitli.length} malzeme taslağa düştü{bekleyenOnay > 0 && (bekleyenOnay === kayitli.length ? ' ve onaya gönderildi' : `, ${String(bekleyenOnay)} tanesi onayda`)}.</b></span>
             <span>{kalanlar.length === 0 ? 'Bekleyen satır yok.' : `${kalanlar.join(', ')}.`}</span>
             <span className="tc-mt-bosluk" />
-            <Dugme simge="list" onClick={() => { kataloga(true); }}>Katalogda göster</Dugme>
+            {gonderilecek.length > 0 && <Dugme tur={hazir.length === 0 ? 'birincil' : 'ikincil'} simge="upload" yukleniyor={onayaGonder.isPending} onClick={() => { void topluGonder(); }}>Onaya gönder ({gonderilecek.length})</Dugme>}
+            <Dugme simge="list" onClick={() => { kataloga(bekleyenOnay < kayitli.length ? 'taslak' : 'onayda'); }}>Katalogda göster</Dugme>
             <Dugme onClick={kaldir}>Tablodan kaldır</Dugme>
           </div>
         )}
@@ -228,6 +243,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
             <span><b>{yeniler.length}</b> hazır{uyarili > 0 && `, ${String(uyarili)} uyarılı`}</span>
             {reddedilen > 0 && <span><b>{reddedilen}</b> kaydedilemedi</span>}
             {bekleyen.length > 0 && <button type="button" className="tc-mt-bekleyen" onClick={sonrakiBekleyen}><Simge ad="alert" boyut="k" />{bekleyen.length} satır bekliyor: {bekleyen.length > 1 ? 'sıradakine git' : 'satıra git'}</button>}
+            {logo.bakilamadi && <span>Logo'ya bakılamadı</span>}
             {etkinSonuc?.tur === 'ayni' && !suruyor && <button type="button" className="tc-mt-bag" onClick={() => { soruYaz(etkin); }}>Çıkar ya da yine de ekle</button>}
           </>}
         />

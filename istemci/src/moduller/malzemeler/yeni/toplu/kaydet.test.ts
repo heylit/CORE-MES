@@ -23,7 +23,7 @@ describe('toplu ekleme: kayıt sırası', () => {
     expect(x.r).toEqual({ acilan: 2, reddedilen: 1, durma: null });
     expect([x.sonuc['s0'], x.sonuc['s1']]).toEqual([{ tur: 'acildi', kod: 'ORN-t0' }, { tur: 'ret', ileti: 'ORN ret' }]);
   });
-  it.each([401, 403])('K5: %i sırayı durdurur, kalanlar gönderilmez', async (durum) => {
+  it.each([401, 403, 408, 429])('K5: %i sırayı durdurur, kalanlar gönderilmez', async (durum) => {
     const x = await kos(3, { t1: api(durum) });
     expect([x.giden, x.r.durma, x.sonuc['s2']]).toEqual([['t0', 't1'], 'ORN ret', undefined]);
   });

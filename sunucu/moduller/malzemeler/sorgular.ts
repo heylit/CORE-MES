@@ -70,6 +70,15 @@ export function katalogKartiKilitle(db: Db, kimlik: string): Promise<KatalogKart
   );
 }
 
+// Aynı anda topluca onaya gönderilen ve hâlâ onay bekleyen kartlar (`onay.talep.t` ortak).
+export function onayGrubu(db: Db, gonderenKisiId: number, an: number): Promise<{ no: number; kimlik: string; stokKodu: string; ad: string | null }[]> {
+  return db.sorgu(
+    `SELECT no, kimlik, stok_kodu AS "stokKodu", kayit #>> '{com,ad}' AS ad FROM malzeme_katalog_karti
+      WHERE onay_durumu = 'onayda' AND gonderen_kisi_id = $1 AND kayit #> '{onay,talep,t}' = to_jsonb($2::bigint) ORDER BY no`,
+    [gonderenKisiId, an],
+  );
+}
+
 export function katalogSiralari(db: Db): Promise<{ onek: string; sonSira: number }[]> {
   return db.sorgu<{ onek: string; sonSira: number }>('SELECT onek, son_sira AS "sonSira" FROM malzeme_katalog_kod_sirasi ORDER BY onek');
 }
@@ -335,6 +344,14 @@ export async function kartAlanSatirlari(db: Db, nolar: readonly number[]): Promi
 // Silinmiş kart da sıradadır: başka modülün listesinde bağı duran kart kodunun yerinde görünür.
 export async function malzemeKodSirasi(db: Db): Promise<number[]> {
   return (await db.sorgu<{ no: number }>('SELECT no FROM malzeme_katalog_karti ORDER BY stok_kodu COLLATE public.tr, no')).map((k) => k.no);
+}
+
+// "Kod ad" metninde geçen kartların numaraları. İptal ve deneme kartı da gelir, kart numarası aranmaz: bağlı kartın kodunu yazan liste
+// gördüğü kodu bulmalı, görmediğiyle eşleşmemelidir.
+export async function kodVeAdlaKartlar(db: Db, metin: string): Promise<number[]> {
+  return (await db.sorgu<{ no: number }>(
+    `SELECT k.no FROM malzeme_katalog_karti k WHERE ${SADE(`concat_ws(' ', k.stok_kodu, ${KATALOG_AD.replaceAll('kayit', 'k.kayit')})`)} LIKE $1`, [icindeDeseni(metin)],
+  )).map((k) => k.no);
 }
 
 export function katalogMalzemeOzetleri(db: Db, nolar: number[]): Promise<KatalogMalzemeOzeti[]> {

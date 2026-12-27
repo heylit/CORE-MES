@@ -548,6 +548,38 @@ describe('M2 Katalog: etiket, saha ve seçim', () => {
     expect(await screen.findByRole('dialog', { name: 'Karşılaştırma' })).toBeTruthy();
   });
 
+  test('5370: seçimde yalnız taslaklar topluca onaya gider, gitmeyen seçili kalır; okuyanda ve onay akışı kapalıyken düğme yok; e-posta bağlantısı onay bekleyenleri açar', async () => {
+    const taslak = (id: string, kod: string) => { const k = ornekKayit(id, kod, `Taslak ${id}`); return { ...k, onay: { durum: 'taslak' } }; };
+    const liste = kartlar(satir('m1', 1, taslak('m1', 'HM-A')), satir('m2', 2, taslak('m2', 'HM-B')), satir('m3', 3, onayda('m3', 'HM-C', 3)));
+    const gonderimler: { kimlik: string }[][] = [];
+    kur(YAZAN, { ...liste, 'POST /malzeme-katalogu-kartlari/onaya-gonder': (g) => {
+      gonderimler.push((g as { kartlar: { kimlik: string }[] }).kartlar);
+      return json(200, { kartlar: [{ kimlik: 'm1', stok_kodu: 'HM-A', gonderildi: true, neden: null }, { kimlik: 'm2', stok_kodu: 'HM-B', gonderildi: false, neden: 'Kart zaten onaylı.' }] });
+    } });
+    yeniEkranAc(KOK);
+    for (const kod of ['HM-A', 'HM-B', 'HM-C']) fireEvent.click(await screen.findByRole('checkbox', { name: `${kod} seç` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder (2)' }));
+    expect(await screen.findByText('1 kart onaya gönderildi.')).toBeTruthy();
+    expect(screen.getByText('1 kart gönderilemedi. HM-B: Kart zaten onaylı.')).toBeTruthy();
+    expect(gonderimler.map((l) => l.map((k) => k.kimlik))).toEqual([['m1', 'm2']]);
+    expect(screen.getByText('1 kayıt seçili')).toBeTruthy();
+    cleanup();
+    kur(OKUYAN, liste);
+    yeniEkranAc(KOK);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'HM-A seç' }));
+    expect(screen.queryByRole('button', { name: /Onaya gönder/ })).toBeNull();
+    cleanup();
+    kur(YAZAN, { ...liste, 'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, genel: { ...ORNEK_AYAR.genel, onayAkisi: false } }) });
+    yeniEkranAc(KOK);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'HM-A seç' }));
+    expect(screen.queryByRole('button', { name: /Onaya gönder/ })).toBeNull();
+    cleanup();
+    kur(YONETICI, liste);
+    yeniEkranAc(`${KOK}?onay=bekleyen`);
+    expect(await screen.findByText('1 / 3 kart')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'HM-C seç' })).toBeTruthy();
+  });
+
   test('4364: tek kart seçiliyken Kopyala kopya açılışına gider; iki seçimde ve okuyanda yok', async () => {
     const liste = kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3)), satir('m2', 2, ornekKayit('m2', 'HM-B', 'Aktif çubuk')));
     kur(OKUYAN, liste);

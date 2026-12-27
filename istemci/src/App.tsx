@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { etkinGorunum, gorunumRolKodlari } from '#paylasilan/rol-gorunumleri.ts';
@@ -79,9 +79,7 @@ function SayfaYok({ islemler }: { islemler: readonly string[] }) {
   return <Kart baslik="Sayfa bulunamadı"><DurumKutusu durum="bos" mesaj="Aradığınız sayfa yok ya da yetkiniz yok" /></Kart>;
 }
 
-type Yonlendirici = ComponentType<{ children: ReactNode }>;
-
-function Icerik({ rotalar, kartlar, yonlendirici: Yonlendirici }: { rotalar: readonly ModulRotasi[]; kartlar: readonly AnaSayfaKarti[]; yonlendirici: Yonlendirici }) {
+function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar: readonly AnaSayfaKarti[] }) {
   const oturum = useOturum();
   const cikis = useCikis();
   const { bildir } = useBildirim();
@@ -120,7 +118,7 @@ function Icerik({ rotalar, kartlar, yonlendirici: Yonlendirici }: { rotalar: rea
   const rolGorunumu = etkinGorunum(gorunumRolleri);
   const panoIslemleri = kapaliIslemler.size === 0 ? kullanici.islemler : kullanici.islemler.filter((i) => !kapaliIslemler.has(i));
   return (
-    <Yonlendirici>
+    <BrowserRouter>
       <BildirimSayfaIzleyici />
       <EkranAcilisIzleyici />
       <AcilisYonlendirmesi hedef={acilis} />
@@ -165,23 +163,21 @@ function Icerik({ rotalar, kartlar, yonlendirici: Yonlendirici }: { rotalar: rea
         </SayfaGezinmesi>
       </Kabuk>
       </AyrilmaKorumasi>
-    </Yonlendirici>
+    </BrowserRouter>
   );
 }
 
 // rotalar, kartlar: testin keşfi beklemeden kendi rotasını ve kartını verebilmesi için; uygulama varsayılanı kullanır.
-// yonlendirici: gösterim çerçevesi adres çubuğuna dokunmadan kendi sayfasında açılır (gosterim-uygulama.tsx).
-export function App({ rotalar = modulRotalari, kartlar = anaSayfaKartlari, yonlendirici = BrowserRouter }: {
+export function App({ rotalar = modulRotalari, kartlar = anaSayfaKartlari }: {
   rotalar?: readonly ModulRotasi[];
   kartlar?: readonly AnaSayfaKarti[];
-  yonlendirici?: Yonlendirici;
 }) {
   const [istemci] = useState(sorguIstemcisi);
   useEffect(() => baglantiDonusunuSeyrekDinle(() => { void istemci.invalidateQueries(); }), [istemci]);
   return (
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
-        <Icerik rotalar={rotalar} kartlar={kartlar} yonlendirici={yonlendirici} />
+        <Icerik rotalar={rotalar} kartlar={kartlar} />
         <AcilisGosterisi />
       </BildirimSaglayici>
     </QueryClientProvider>

@@ -10,7 +10,7 @@ import { useForm } from '../../../../ortak/veri/form.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { ikSabitleri, motorKur, type IkMotoru } from '../motor.ts';
 import type { Personel } from '../tipler.ts';
-import { ikAnahtarlari, useIkDeposu, useIkKomutu, yeniKimlik, type IkDeposu } from '../veri.ts';
+import { ikAnahtarlari, useFormKaydi, useIkDeposu, useIkKomutu, yeniKimlik, type IkDeposu } from '../veri.ts';
 import { bolumAlanlari, YENI_PERSONEL_BOLUMLERI, type PersonelBolumu } from './alanlar.ts';
 import {
   adSoyadMetni, aktifMi, bugun, cikistanSonrakiIzinler, personelDogrula, personelKayitOncesi, pozisyonTanimOnerileri, sayi, siraliDepartman,
@@ -45,8 +45,9 @@ function ilkDegerler(kayit: Personel | null, bolumler: readonly PersonelBolumu[]
 
 // Personel kartının bölüm formu (düzenleme) ya da yeni personel formu. Kayıt öncesi düzen bugünkü formla aynıdır
 // (kurallar.ts personelKayitOncesi); yazma ucu ve yetki denetimi sunucudadır.
-export function PersonelFormPenceresi({ acik, depo, motor, kayit, bolum, onDolu = {}, baslik, kapat, kaydedildi }: Ozellikler) {
+export function PersonelFormPenceresi({ acik, depo, motor, kayit: canli, bolum, onDolu = {}, baslik, kapat, kaydedildi }: Ozellikler) {
   const komut = useIkKomutu();
+  const { kayit, yeni: guncel, al } = useFormKaydi(canli, depo, acik);
   const { bildir } = useBildirim();
   const yetki = useYetki();
   const git = useNavigate();
@@ -95,7 +96,7 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit, bolum, onDolu 
         return yeni;
       }
       // Sunucunun uyarısını (IK-74) komut kendisi gösterir.
-      const yazilan = await komut.kaydet(yeni);
+      const yazilan = await komut.kaydet(yeni, { uyariFormda: true });
       const kisiId = yazilan?.govde['kisiId'];
       acilanKisi.current = !kayit && !yeni.kisiId && typeof kisiId === 'number' ? kisiId : null;
       return yeni;
@@ -127,6 +128,8 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit, bolum, onDolu 
 
   // Pencere her açılışta kaydın güncel haliyle başlar.
   useEffect(() => { if (acik) form.sifirla(ilkDegerler(kayit, bolumler, onDolu, depo)); }, [acik]);
+  // Alanlar açılıştan sonra dolar; pencerenin kendi karşılaştırması boş forma göre olur ve dokunulmamış formda da "kaydedilmedi" sorardı.
+  const kirli = JSON.stringify(form.degerler) !== JSON.stringify(ilkDegerler(kayit, bolumler, onDolu, depo));
 
   const baglam: AlanBaglami = {
     sabitler, motor, personeller: siraliPersonel(personeller, gun), departmanlar: siraliDepartman(depo.tur('dept')),
@@ -156,7 +159,7 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit, bolum, onDolu 
   return (
     <>
     <FormPenceresi
-      acik={acik} kapat={kapat} form={form}
+      acik={acik} kapat={kapat} form={form} kirli={kirli} {...(guncel ? { yenile: () => { al(guncel); form.sifirla(ilkDegerler(guncel, bolumler, onDolu, depo)); } } : {})}
       baslik={baslik ?? (kayit ? `${ad}: ${bolum === 'Ayrılış' && !kayit.cikisTarihi ? 'işten çıkış' : bolum ?? 'düzenle'}` : 'Yeni personel')}
     >
       {gruplar.map((g) => (

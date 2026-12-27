@@ -134,4 +134,21 @@ describe('FormPenceresi hata odağı ve Kaydedildi (kart 2092, kararlar 2081-23 
     await waitFor(() => { expect(kaydet).toHaveBeenCalled(); });
     expect(screen.queryByRole('button', { name: 'Kaydedildi' })).toBeNull();
   });
+
+  it('kayıt hatası her denemede görünür yere kayar: Kaydet sabit alttayken kaydırılmış formda uyarı gözden kaçmasın', async () => {
+    const kaydir = vi.fn();
+    Element.prototype.scrollIntoView = kaydir;
+    try {
+      const kaydet = vi.fn(async () => { throw new ApiHatasi(409, { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } } as HataGovdesi); });
+      render(<Sonda kaydet={kaydet} yenile={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+      const uyari = await screen.findByRole('alert');
+      expect(kaydir.mock.contexts).toEqual([uyari]);
+      fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => { expect(kaydir).toHaveBeenCalledTimes(2); });
+      expect(kaydir.mock.contexts[1]).toBe(screen.getByRole('alert'));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
 });

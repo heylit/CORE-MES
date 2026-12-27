@@ -82,17 +82,18 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
   const yerIpucu = ist && !disarida(a) ? `${ist.code} ${ist.name}` : yer;
   // Karttaki eksik yazısına dokunmak imleci doğrudan o alana götürür; klavyeden aynı yol "Eksikler" listesidir.
   const yerEksigi: EksikAlani | undefined = fason ? (a.fasonId ? undefined : 'firma') : istasyonBos(a) ? 'istasyon' : undefined;
+  const yazilmayan = Object.keys(r.duzen.bekleyen(d.id).hucreler).some((x) => x.startsWith(`${a.id}|`));
   const sureEksigi: EksikAlani | undefined = terminBos(a) ? 'termin' : islemSuresiBos(a) ? 'sure' : istasyonBos(a) ? 'istasyon' : undefined;
   return (
     <button
       type="button" data-hk={a.id}
-      className={`tc-rr1-hk${secili ? ' tc-rr1-secili' : ''}`} data-tur={adimTuru(a)}
+      className={`tc-rr1-hk${secili ? ' tc-rr1-secili' : ''}`} data-tur={adimTuru(a)} {...(yazilmayan ? { 'data-yazilmayan': '' } : {})}
       onClick={(e) => {
         const alan = (e.target as HTMLElement).closest<HTMLElement>('[data-eksik]')?.dataset.eksik as EksikAlani | undefined;
         if (alan) r.eksigeGit(d.id, a.id, alan);
         else r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar });
       }}
-      aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}`} aria-pressed={secili}
+      aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}${yazilmayan ? ', tabloda yazılmayan hücre var' : ''}`} aria-pressed={secili} title={yazilmayan ? 'Tabloda yazılmayan hücre var; Eksikler listesinden git' : undefined}
       draggable={suruk !== null}
       onDragStart={suruk ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(r.duzen, d.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); suruk.basla(r.duzen.satirKimligi(d.id, a.id)); } : undefined}
       onDragEnd={suruk ? () => { r.surukleBitti(); suruk.bitir(); } : undefined}

@@ -10,11 +10,12 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type { KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type {
-  BagModulu, BelgeAyrintisi, BelgeGuncelleGovdesi, BelgeSilmeCevabi, BelgeListesiSuzgeci, BelgeOlusturGovdesi, BelgeSatiri, BelgeTuru, KucukResim, Kullanim, YayinEtkisiCevabi,
+  BagModulu, BelgeAyrintisi, BelgeGuncelleGovdesi, BelgeSilmeCevabi, BelgeOlusturGovdesi, BelgeSatiri, BelgeTuru, KucukResim, Kullanim, YayinEtkisiCevabi,
   MalzemeBelgeEkleGovdesi, MalzemeBelgeleriCevabi, MalzemeRevizyonEkleGovdesi, MalzemeSecimiCevabi, OnizlemeGovdesi, RevizyonEkleGovdesi, TurevBagGovdesi,
   TurevGirdisi, TurevKaynagi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import { BELGE_TURLERI, ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import type { BelgelerSuzgeci } from '#paylasilan/sozlesme/belge-listesi.ts';
+import { ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BagliDosya, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { defterIzleri } from '../denetim/disari.ts';
@@ -23,10 +24,11 @@ import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
 import { izleriEkle, kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeKodSirasi, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
-  AZAMI_BAYT, modelYayinBekliyorMu, satirOnizlemesi, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, DIGER_TURLER, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
-  belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinEtkisi, yayinReddi,
+  AZAMI_BAYT, modelYayinBekliyorMu, satirOnizlemesi, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
+  belgeIzi, belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinEtkisi, yayinReddi,
 } from './kurallar.ts';
 import type { AcikEmirCizimi, AdayBelge, KartAnahtari } from './kurallar.ts';
+import { grupKosulu } from './liste/servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { BelgeKaydi } from './sorgular.ts';
 
@@ -538,16 +540,22 @@ async function satirBaglari(db: Db, satirlar: readonly ListeSatiri[]): Promise<(
   };
 }
 
-export async function belgeListesi(db: Db, sorgu: BelgeListesiSuzgeci): Promise<SayfaliListe<BelgeSatiri>> {
-  const suzgec = {
-    ara: sorgu.ara ?? null, tur: sorgu.tur ?? null, aktif: sorgu.arsiv === 'hayir', makine: sorgu.makine === undefined ? null : sorgu.makine === 'evet',
+// `grup` verilmeyen istek eski listedir; araması yalnız ad ve resim no'dadır.
+const listeninKosulu = async (db: Db, sorgu: BelgelerSuzgeci): Promise<sorgular.ListeKosulu> => {
+  const { grup } = sorgu;
+  return grup !== undefined ? grupKosulu(db, { ...sorgu, grup }) : sorgular.belgeKosulu({
+    ara: sorgu.ara ?? null, tur: sorgu.tur ?? null, aktif: sorgu.arsiv !== 'evet', makine: sorgu.makine === undefined ? null : sorgu.makine === 'evet',
     kullanim: sorgu.kullanim ?? null,
-  };
+  });
+};
+
+export async function belgeListesi(db: Db, sorgu: BelgelerSuzgeci): Promise<SayfaliListe<BelgeSatiri>> {
+  const kosul = await listeninKosulu(db, sorgu);
   const malzemeSirasi = sorgu.sirala === 'malzeme' ? await malzemeKodSirasi(db) : [];
   return sayfaliListe(sorgu, {
-    say: () => sorgular.belgeSay(db, suzgec),
+    say: () => sorgular.belgeSay(db, kosul),
     satirlar: async (dilim) => {
-      const satirlar = await sorgular.belgeSatirlari(db, suzgec, sorgu, dilim, malzemeSirasi);
+      const satirlar = await sorgular.belgeSatirlari(db, kosul, sorgu, dilim, malzemeSirasi);
       const bag = await satirBaglari(db, satirlar);
       const kareli = await sorgular.karesiOlanlar(db, satirlar.map((s) => s.yayindakiRevizyonId ?? s.sonRevizyonId));
       const yukleyenler = await kisiAdlari(db, satirlar.map((s) => s.yukleyenId));
@@ -563,27 +571,13 @@ export async function belgeListesi(db: Db, sorgu: BelgeListesiSuzgeci): Promise<
         kaynak: s.kaynakBelgeId === null || s.kaynakDurumu === null ? null : {
           belgeId: s.kaynakBelgeId, ad: s.kaynakAd ?? '', revKodu: kod(s.kaynakBelgeId, s.kaynakSira), eski: kaynakEskiMi(s.kaynakDurumu),
         },
-      })), acanlar.map((a, i) => ({ ...defter[i]!, ...a })));
+      })), acanlar.map((a, i) => belgeIzi(a, defter[i]!)));
     },
   });
 }
 
-// Sayı belge türü anahtarıyla; "tumu" etkinlerin toplamı, "arsiv" arşivdekiler.
-export async function menuSayaclari(db: Db): Promise<Record<string, number>> {
-  const satirlar = await sorgular.sayaclar(db);
-  const sayac: Record<string, number> = { tumu: 0, arsiv: 0 };
-  for (const t of BELGE_TURLERI) sayac[menuAnahtari(t)] = 0;
-  for (const s of satirlar) {
-    if (s.aktif) {
-      sayac[menuAnahtari(s.tur)] = (sayac[menuAnahtari(s.tur)] ?? 0) + s.n;
-      sayac.tumu = (sayac.tumu ?? 0) + s.n;
-    } else {
-      sayac.arsiv = (sayac.arsiv ?? 0) + s.n;
-    }
-  }
-  for (const t of DIGER_TURLER) sayac.digerleri = (sayac.digerleri ?? 0) + (sayac[menuAnahtari(t)] ?? 0);
-  return sayac;
-}
+// "Belgeler" maddesinin sayısı; türlerin sayısı listenin süzgecindedir (`grupSayilari`).
+export const menuSayaclari = async (db: Db): Promise<Record<string, number>> => ({ tumu: await sorgular.etkinBelgeSayisi(db) });
 
 // Revizyonun dosyası: yalnız o belgeye bağlı dosya akar (dosya modülü kaydı ve özeti birlikte denetler).
 // Okuyucunun indirme ucu: yayında olmayan revizyonu yalnız yazan ve yayınlamadan önce inceleyen yayıncı indirir (1885 b).

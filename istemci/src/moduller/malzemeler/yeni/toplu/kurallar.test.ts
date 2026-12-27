@@ -4,7 +4,7 @@ import * as K from '../kurallar/index.ts';
 import type { KartKaydi } from '../tipler.ts';
 import { Denetim, kaydedilirMi } from './denetim.ts';
 import { firmaEsle } from './firma.ts';
-import { belirsizOlcu, bosluEkle, hucreYaz, icerikAyniMi, kartHazirla, olayUygula, olcuYazimi, SATIR_SINIRI, secenekler, tedarikciIsle, turBul, type Alan, type TopluSatir } from './kurallar.ts';
+import { belirsizOlcu, bosluEkle, hucreYaz, icerikAyniMi, kartHazirla, logoKoduIsle, olayUygula, olcuYazimi, SATIR_SINIRI, secenekler, tedarikciIsle, turBul, type Alan, type TopluSatir } from './kurallar.ts';
 import { baglam, kartlar, kayitlar, satir } from './test-verisi.ts';
 
 const b = baglam();
@@ -135,6 +135,7 @@ describe('toplu ekleme: tablo ve kart', () => {
     expect(icerikAyniMi(k, { ...sunucu, dims: { ...sunucu.dims, l: 2000 } })).toBe(false);
     expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, ad: 'ORN' } })).toBe(false);
     expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, tedId: 9 } })).toBe(false);
+    expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, birim: 'boy' } })).toBe(false);
   });
   it('tedarikçi: tek eşleşen bağlanır, aranırken satır bekler, bulunamazsa uyarıyla geçer; aynı adda iki firma tahmin edilmez', () => {
     const s = satir({ metin: '6082 Ø40x3000', ted: 'orn çelik' });
@@ -151,6 +152,21 @@ describe('toplu ekleme: tablo ve kart', () => {
     const y = bak(ret)[0]!;
     expect(kaydedilirMi(ret, tedarikciIsle(y, ret, { durum: 'araniyor' }))).toBe(false);
     expect(tedarikciIsle(y, ret, firmaEsle('orn çelik', []))).toBe(y);
+  });
+});
+
+describe('toplu ekleme: ERP kodu (E10)', () => {
+  it("Logo'da olan kod uyarır, kaydı durdurmaz; eksik satırın kendi nedeni kalır; tabloda ikinci kez yazılan kod nedenini sorar", () => {
+    const s = satir({ tur: 'Mamul', metin: 'ORN gövde', erp: 'orn 1' });
+    const x = bak(s)[0]!;
+    expect(logoKoduIsle(x, s, undefined)).toBe(x);
+    const y = logoKoduIsle(x, s, { kod: 'ORN1', ad: 'ORN eski gövde' });
+    expect(y).toMatchObject({ tur: 'uyari', kisa: "Logo'da var", hucre: 'erp', neden: `"ORN1" Logo'da var: ORN eski gövde` });
+    expect(kaydedilirMi(s, y)).toBe(true);
+    const eksik = satir({ tur: 'Sarf', metin: 'ORN gözlük', erp: 'ORN1' });
+    const z = bak(eksik)[0]!;
+    expect(logoKoduIsle(z, eksik, { kod: 'ORN1', ad: null })).toBe(z);
+    expect(bak(s, satir({ tur: 'Mamul', metin: 'ORN kapak', erp: 'ORN 1' }))[1]).toMatchObject({ tur: 'ayni', ayni: ['1. satır'] });
   });
 });
 

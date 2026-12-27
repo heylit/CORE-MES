@@ -10,6 +10,9 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
+// Tesis tablosunun makine süzgeci: satır makinenin kendisidir.
+export const MAKINELER_YOLU = '/istasyonlar?suzgec=makine';
+
 // Kartlar "şu an"ı gösterir: sayfa açık durdukça dakikada bir yenilenir.
 export const CANLI_YENILEME = { refetchInterval: 60_000, refetchIntervalInBackground: false } as const;
 // Rol panosu kaynakları (kart 1585): pano kartlarıyla aynı uç (#483), istek bir kez gider.
@@ -29,12 +32,12 @@ export function makineOlcusu(m: PanoOzetiCevabi['makine']): GidisatOlcusu[] {
   return [{ anahtar: 'calisan-makine', ad: 'Çalışan makine', deger: m.calisiyor, birim: 'makine', kiyas: null, plan: m.toplam, seri: [], dagilim: [] }];
 }
 
-const YOLLAR: readonly [Islem, string][] = [['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim'], ['sayfa.uretim-terminali', '/uretim-terminali']];
+const YOLLAR: readonly [Islem, string][] = [['sayfa.istasyonlar', MAKINELER_YOLU], ['arkon.bakim', '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim'], ['sayfa.uretim-terminali', '/uretim-terminali']];
 
 function Duran() {
   const s = usePanoOzeti();
   const islemler = useOturum().data?.islemler ?? [];
-  const yol = YOLLAR.find(([i]) => islemler.includes(i))?.[1] ?? '/istasyonlar/makineler';
+  const yol = YOLLAR.find(([i]) => islemler.includes(i))?.[1] ?? MAKINELER_YOLU;
   useKaynakBildir(s.isError ? null : s.data === undefined ? undefined : duranKalemi(s.data.makine, yol));
   return null;
 }
@@ -51,7 +54,7 @@ export function makineKutulari(makineler: MakinelerCevabi['makineler'], durumlar
   const makine = new Map(makineler.map((m) => [m.id, m]));
   return durumlar.flatMap((d): MakineKutusu[] => {
     const m = makine.get(d.makineId);
-    return m === undefined ? [] : [{ anahtar: String(m.id), kod: m.kod, ad: m.ad, ton: d.durum, aciklama: d.aciklama, yol: '/istasyonlar/makineler' }];
+    return m === undefined ? [] : [{ anahtar: String(m.id), kod: m.kod, ad: m.ad, ton: d.durum, aciklama: d.aciklama, yol: MAKINELER_YOLU }];
   }).sort((a, b) => TON_SIRASI[a.ton] - TON_SIRASI[b.ton] || a.kod.localeCompare(b.kod, 'tr', { numeric: true }));
 }
 
@@ -60,7 +63,7 @@ function MakineGrafigi() {
   const d = useQuery({ queryKey: anahtarlar.makineCanliDurumlari, queryFn: () => api.get<MakineCanliDurumlariCevabi>('/makine-canli-durumlari'), ...CANLI_YENILEME });
   const yuklendi = m.data !== undefined && d.data !== undefined;
   return (
-    <MakineDurumuKarti baslik="Makineler, şu an" alt="Önce arızalı ve bakımdakiler; durum simge ve yazıyla" simge="cpu" yol="/istasyonlar/makineler"
+    <MakineDurumuKarti baslik="Makineler, şu an" alt="Önce arızalı ve bakımdakiler; durum simge ve yazıyla" simge="cpu" yol={MAKINELER_YOLU}
       hata={m.isError || d.isError} yuklendi={yuklendi} makineler={yuklendi ? makineKutulari(m.data.makineler, d.data.durumlar) : []} />
   );
 }

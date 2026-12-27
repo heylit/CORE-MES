@@ -50,6 +50,7 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
   const tut = useRef<{ x: number; surukler: boolean } | null>(null);
   const liste = sirali(r.duzen.adimlar(d.id));
   const sure = sureGirdisi(r, d);
+  const bekleyen = r.duzen.bekleyen(d.id).hucreler;
   const agirlik = seritAgirliklari(liste, y, (a) => sure(a).dk);
   const secili = r.secim && 'adimId' in r.secim && r.secim.urunId === d.id ? r.secim.adimId : null;
 
@@ -167,14 +168,15 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
             const ayrinti = disarida(a) ? `${fasonMu(a) ? 'fason' : 'dış kontrol'}, ${gunMetni(a)}${terminBos(a) || (a.terminGun ?? 0) > 0 ? '' : ' (planda fasonun varsayılan günü)'}` : g.dk === null ? 'süre hesaplanmadı: istasyon ya da süre yok' : islemSuresiBos(a) ? 'işlem süresi yok'
               : `hazırlık ${sayi(Math.round(g.hazirlikDk))} dk + işlem ${sayi(Math.round(g.dk - g.hazirlikDk))} dk`;
             const uzun = dalli && t?.kritik === true;
+            const yazilmayan = Object.keys(bekleyen).some((x) => x.startsWith(`${a.id}|`));
             // Dar dilimde önce süre, sonra kodun sıra numarası düşer; yarım yazı kalmaz.
             const [, kod, sira] = /^(.*?)(\d*)$/.exec(operasyonKodu(liste, a, op) ?? '?') ?? [];
             return (
               // Klavye odağı listededir (aria-activedescendant); seçenekler ayrıca sekme durağı değildir.
               <div key={a.id} id={`tc-rr1-ss-${a.id}`} role="option" aria-selected={secili === a.id} className="tc-rr1-ss-dilim" data-tur={adimTuru(a)} {...(uzun ? { 'data-uzun': '' } : {})}
-                {...(islemSuresiBos(a) || istasyonBos(a) || terminBos(a) ? { 'data-eksik': '' } : {})}
+                {...(yazilmayan || islemSuresiBos(a) || istasyonBos(a) || terminBos(a) ? { 'data-eksik': '' } : {})}
                 data-bas={yuzde(bas)} data-en={yuzde(kolondanOran(agirlik, c + 1) - bas)} data-alt={String(Math.max(0, y.seritler.indexOf(adimDali(a) ?? ANA_HAT)))}
-                aria-label={`${ad}: ${ayrinti}`} title={`${ad}: ${ayrinti}${uzun ? ' (en uzun yol)' : ''}`} onClick={() => { adimSec(a); }}>
+                aria-label={`${ad}: ${ayrinti}${yazilmayan ? ', tabloda yazılmayan hücre var' : ''}`} title={`${ad}: ${ayrinti}${uzun ? ' (en uzun yol)' : ''}`} onClick={() => { adimSec(a); }}>
                 <b><span>{kod}</span><span>{sira}</span></b><small>{metin}</small>
               </div>
             );

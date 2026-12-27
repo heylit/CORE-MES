@@ -1,183 +1,166 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { BelgeListesiCevabi, BelgeListesiSorgusu, BelgeSatiri, BelgeTuru, KucukResim, Kullanim } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Sekmeler, Simge, Tablo, kayitIziSutunu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { GrupSayilariCevabi } from '#paylasilan/sozlesme/belge-listesi.ts';
+import { BELGE_GRUPLARI, DIGER_BELGE_TURLERI, type BelgeGrubu } from '#paylasilan/sozlesme/belge-listesi-sabitleri.ts';
+import type { BelgeListesiCevabi, BelgeSatiri } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import { Dugme, DurumKutusu, Kart, Secim, Tablo, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { butunSayfalar, listeSayfasi } from '../../ortak/veri/butun-sayfalar.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
+import { sorguMetni, useListeDurumu, type SuzgecDegeri } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { revKoduMetni } from './revizyon-kodu.ts';
-import { useYetki } from './komut.ts';
-import { useMenuSayaclari } from './menu-sayaclari.ts';
+import { IZ_ANAHTARI, belgeKisaTarifi, belgeSutunlari, csvSutunlari, malzemeNo } from './belge-sutunlari.tsx';
+import { BOS_SUZGEC, useBelgeSuzgeci } from './belge-suzgeci.ts';
 import { YeniBelge } from './formlar.tsx';
-import { BAG_ADI, DIGER_TURLER, KULLANIMLAR, KULLANIM_ADLARI, TUR_ADI, TUR_SIMGESI, zamanMetni } from './gosterim.ts';
-import { KaynakEskiRozeti, KullanimRozeti } from './Turev.tsx';
+import { TUR_ADI } from './gosterim.ts';
+import { useYetki } from './komut.ts';
 import { useKucukResimler } from './KucukResim.tsx';
-import { OnizlemeAlani, ResimHucresi } from './SatirOnizlemesi.tsx';
+import { altSecimi, yeniBelgeTuru } from './liste-adresi.ts';
+import { useMenuSayaclari } from './menu-sayaclari.ts';
 import './belge-merkezi.css';
 
-// Kendi malzeme bağı ya da türevde kaynağınınki; başka kayda bağlı belgede parça yoktur.
-const malzemeNo = (b: BelgeSatiri): number | null => (b.bag?.hedefModul === 'malzemeler' ? b.bag.hedefId : null);
-const bagMetni = (b: BelgeSatiri): string | null => {
-  if (!b.bag) return null;
-  const ad = [b.bag.kod, b.bag.ad].filter((m) => m !== null).join(' ');
-  return b.bag.hedefModul === 'malzemeler' && ad !== '' ? ad : [BAG_ADI[b.bag.hedefModul], ad].filter((m) => m !== '').join(' ');
+const GRUP_ADI: Record<BelgeGrubu, string> = {
+  tumu: 'Tümü', 'teknik-resim': 'Teknik resim', '3b-model': '3B model', fotograf: 'Fotoğraf', diger: 'Diğer', arsiv: 'Arşiv',
 };
+const BOYLAR = [50, 100, 200] as const;
+const sayili = (ad: string, n: number | undefined): string => (n === undefined ? ad : `${ad} ${String(n)}`);
 
-// Malzemede stok kodu ve adı, makinede makine adı; adı bilinmeyen kayıtta yalnız türü yazılır.
-function BagHucresi({ b }: { b: BelgeSatiri }) {
-  if (!b.bag) return <span className="tc-cz-ipucu">Bağlı değil</span>;
-  const digerleri = b.bag.kaynaktan ? 0 : b.bagSayisi - 1;
-  return (
-    <span className="tc-cz-bag">
-      {b.bag.kod !== null ? <span className="tc-cz-bag-kod mono">{b.bag.kod}</span> : <span className="tc-cz-ipucu">{BAG_ADI[b.bag.hedefModul]}</span>}
-      {b.bag.ad !== null && <span className="tc-cz-bag-ad">{b.bag.ad}</span>}
-      {digerleri > 0 && <span className="tc-cz-ipucu">ve {digerleri} kayıt daha</span>}
-      {b.bag.kaynaktan && <span className="tc-cz-ipucu">Kaynak çizimden</span>}
-    </span>
-  );
+function altSecenekleri(grup: BelgeGrubu, s: GrupSayilariCevabi | undefined): { etiket: string; secenekler: { deger: string; baslik: string }[] } | null {
+  if (grup === 'diger') {
+    return { etiket: 'Belge türü', secenekler: [{ deger: '', baslik: 'Bütün türler' }, ...DIGER_BELGE_TURLERI.map((t) => ({ deger: t, baslik: sayili(TUR_ADI[t], s?.digerler[t]) }))] };
+  }
+  if (grup !== '3b-model') return null;
+  return {
+    etiket: 'Modelin bağı',
+    secenekler: [
+      { deger: '', baslik: 'Malzeme ve makine' }, { deger: 'malzeme', baslik: sayili('Malzeme modelleri', s?.modeller.malzeme) },
+      { deger: 'makine', baslik: sayili('Makine modelleri', s?.modeller.makine) },
+    ],
+  };
 }
 
-const sutunlar = (resimler: ReadonlyMap<number, KucukResim>): Sutun<BelgeSatiri>[] => {
-  const parca = (b: BelgeSatiri) => { const no = malzemeNo(b); return no === null ? undefined : resimler.get(no); };
-  return [
-  {
-    anahtar: 'ad', baslik: 'Belge', sirala: true,
-    // 3468-2 (D): türev orijinalinin altında girintili; kullanımı, kaynağı ve "Kaynağı eski" durumu satırda.
-    csv: (b) => b.ad,
-    hucre: (b) => <OnizlemeAlani b={b} parca={parca(b)}>{b.kullanim && b.kaynak
-      ? (
-        <span className="tc-cz-liste-turev">
-          <span className="tc-cz-ad"><Simge ad="layers" />{b.ad}</span>
-          <span className="tc-cz-liste-turev-alt">
-            <KullanimRozeti kullanim={b.kullanim} />
-            <span>Kaynak {b.kaynak.ad} · <span className="mono">Rev {revKoduMetni(b.kaynak.revKodu)}</span></span>
-            {b.kaynak.eski && <KaynakEskiRozeti />}
-          </span>
-        </span>
-      )
-      : (
-        <span className="tc-cz-ad">
-          <Simge ad={TUR_SIMGESI[b.tur]} />
-          <span className="tc-cz-bag"><span>{b.ad}</span>{(b.turevSayisi ?? 0) > 0 && <span className="tc-cz-ipucu tc-cz-turev-sayisi">{b.turevSayisi} türev</span>}</span>
-        </span>
-      )}</OnizlemeAlani>,
-  },
-  { anahtar: 'resim', baslik: 'Parça resmi', csv: false, kartta: true, hucre: (b) => <ResimHucresi b={b} parca={parca(b)} /> },
-  { anahtar: 'malzeme', baslik: 'Bağlı malzeme', sirala: true, kartta: true, kartTamSatir: true, csv: bagMetni, hucre: (b) => <BagHucresi b={b} /> },
-  {
-    anahtar: 'yuklendi', baslik: 'Yüklendi', sirala: true, kartta: true, csv: (b) => b.yuklendi ?? null,
-    hucre: (b) => (b.yuklendi === undefined ? null : (
-      <span className="tc-cz-bag"><span className="tc-cz-zaman mono" title={zamanMetni(b.yuklendi)}>{zamanMetni(b.yuklendi).split(' ')[0]}</span>{b.yukleyenAd && <span className="tc-cz-ipucu">{b.yukleyenAd}</span>}</span>
-    )),
-  },
-  { anahtar: 'tur', baslik: 'Tür', sirala: true, kartta: true, hucre: (b) => TUR_ADI[b.tur] },
-  { anahtar: 'dosya', baslik: 'Dosya', sirala: true, kartta: true, mono: true, hucre: (b) => b.dosyaTuru.toUpperCase() },
-  {
-    anahtar: 'revizyon', baslik: 'Revizyon', sirala: true, kartta: true, kirilmaz: true,
-    hucre: (b) => (b.yayindakiHarf === null
-      ? <Rozet ton="uyari">Taslak {revKoduMetni(b.sonRevKodu)}</Rozet>
-      : <span className="tc-cz-rev"><Rozet ton="tamam">{revKoduMetni(b.yayindakiRevKodu)}</Rozet>{b.sonHarf !== b.yayindakiHarf && <Rozet ton="uyari">Taslak {revKoduMetni(b.sonRevKodu)}</Rozet>}</span>),
-  },
-  { anahtar: 'guncellendi', baslik: 'Güncellendi', sirala: true, kartta: true, mono: true, hucre: (b) => zamanMetni(b.guncellendi) },
-  kayitIziSutunu((b) => b.iz),
-  ];
-};
+// Sayfalar okunurken eklenen ya da değişen belge ötekileri kaydırır: satır iki kez gelir ya da atlanır. Kimlikle tekilleşen sayı toplamı
+// tutmazsa liste baştan okunur.
+const CSV_DENEMESI = 3;
+export async function butunBelgeler(sorgu: Record<string, SuzgecDegeri | undefined>): Promise<{ satirlar: BelgeSatiri[]; kesik: boolean }> {
+  const oku = listeSayfasi<BelgeSatiri>('/cizimler', sorgu);
+  for (let deneme = 0; deneme < CSV_DENEMESI; deneme += 1) {
+    let toplam = 0;
+    const t = await butunSayfalar(async (sayfa) => { const c = await oku(sayfa); toplam = c.toplam ?? 0; return c; });
+    const satirlar = [...new Map(t.satirlar.map((b) => [b.id, b])).values()];
+    if (t.kesik || satirlar.length === toplam) return { satirlar, kesik: t.kesik };
+  }
+  throw new Error('Liste okunurken değişti; biraz sonra yeniden deneyin.');
+}
 
-// 3B modeller iki sekmede: bir makineye (istasyona) eşleşmiş model makinenindir, geri kalanı (bağsız dahil) malzemenin. Veri aynıdır.
-type UcBSekmesi = 'makine' | 'malzeme';
-type KullanimSuzgeci = '' | 'orijinal' | Kullanim;
-const KULLANIM_SECENEKLERI = [
-  { deger: '', baslik: 'Tümü (türevler orijinalin altında)' },
-  { deger: 'orijinal', baslik: 'Yalnız orijinaller' },
-  ...KULLANIMLAR.map((k) => ({ deger: k, baslik: `${KULLANIM_ADLARI[k]} türevleri` })),
-];
-
-const UC_B_SEKMELERI: Sekme<UcBSekmesi>[] = [
-  { anahtar: 'malzeme', baslik: 'Malzemeler 3B', simge: 'box' },
-  { anahtar: 'makine', baslik: 'Makineler 3B', simge: 'gear' },
-];
-
-// Bölümü kabuğun ikinci menüsü seçer (paylasilan/sayfalar/belge-merkezi.ts): tür, bütün belgeler ya da arşiv.
-export function Belgeler({ tur, arsiv = false, ust }: { tur?: BelgeTuru; arsiv?: boolean; ust?: ReactNode }) {
+export function Belgeler() {
   const yonlendir = useNavigate();
   const { yazar } = useYetki();
+  const { bildir } = useBildirim();
   useMenuSayaclari();
   const [yeni, yeniYaz] = useState(false);
+  const [adres, adresYaz] = useSearchParams();
+  const grup = BELGE_GRUPLARI.find((g) => g === adres.get('grup')) ?? 'tumu';
+  const alt = altSecimi(grup, adres.get('alt') ?? '');
+  // Çip değişince arama ve sütun süzgeçleri kalır (etkin süzgeç satırında görünür). Geçmişe eklenir: geri tuşu önceki çipe döner.
+  const grupSec = (g: string, a = '') => {
+    const p = new URLSearchParams(adres);
+    for (const ad of ['grup', 'alt', 'sayfa', 'yeni']) p.delete(ad);
+    if (g !== 'tumu') p.set('grup', g);
+    if (a !== '') p.set('alt', a);
+    adresYaz(p);
+  };
+
   // Ctrl K komutu (komutlar.ts) `?yeni=1` ile gelir: pencere yalnız yazara ve arşiv dışında açılır. Kapatınca parametre
   // adresten düşer ki geri tuşu ve yenileme pencereyi yeniden açmasın.
-  const [adres, adresYaz] = useSearchParams();
   const komutla = adres.get('yeni') === '1';
-  // İrsaliye mal kabulden eklenir (3063): bölümünde yeni belge düğmesi yok.
-  const acabilir = yazar && !arsiv && tur !== 'irsaliye';
+  // İrsaliye mal kabulden eklenir (3063): seçiliyken yeni belge düğmesi yok.
+  const acabilir = yazar && grup !== 'arsiv' && alt !== 'irsaliye';
   const pencereAcik = (yeni || komutla) && acabilir;
   const pencereyiKapat = () => {
     yeniYaz(false);
     if (komutla) { const p = new URLSearchParams(adres); p.delete('yeni'); adresYaz(p, { replace: true }); }
   };
-  const [ucB, ucBYaz] = useState<UcBSekmesi>('malzeme');
-  const ucBGorunumu = tur === '3b-model' && !arsiv;
+
   const liste = useListeDurumu({
-    suzgecler: { ara: '', kullanim: '' as KullanimSuzgeci },
-    suzgecDegerleri: { kullanim: ['orijinal', ...KULLANIMLAR] },
-    siralamaAlanlari: ['ad', 'malzeme', 'tur', 'dosya', 'revizyon', 'yuklendi', 'guncellendi'],
-    sayfaBoyu: 50,
-    adres: true,
+    suzgecler: BOS_SUZGEC, siralamaAlanlari: ['ad', 'malzeme', 'tur', 'revizyon', 'guncellendi'], sayfaBoyu: 50, sayfaBoyuSecenekleri: BOYLAR, adres: true,
   });
-  const sorgu: BelgeListesiSorgusu = {
-    ...liste.sorgu, ...(tur ? { tur } : {}), ...(ucBGorunumu ? { makine: ucB === 'makine' ? 'evet' : 'hayir' } : {}), arsiv: arsiv ? 'evet' : 'hayir',
-  };
+  const { sayfa: _sayfa, sayfaBoyu: _boy, sirala: _sirala, yon: _yon, ...suzgec } = liste.sorgu;
+  const kapsam = { ...suzgec, grup, ...(alt === '' ? {} : { alt }) };
+  const sorgu = { ...liste.sorgu, ...kapsam };
   const l = useQuery({
     queryKey: anahtarlar.liste(sorgu),
     queryFn: () => api.get<BelgeListesiCevabi>(`/cizimler${sorguMetni(sorgu)}`),
     placeholderData: keepPreviousData,
   });
-  // Parça resimleri görünen sayfa için tek istekle okunur (Malzemeler ve Üretim emirleri gibi).
-  const resimler = useKucukResimler('malzemeler', (l.data?.satirlar ?? []).flatMap((b) => malzemeNo(b) ?? []));
+  const sayilar = useQuery({
+    queryKey: anahtarlar.grupSayilari(suzgec),
+    queryFn: () => api.get<GrupSayilariCevabi>(`/cizimler/grup-sayilari${sorguMetni(suzgec)}`),
+    placeholderData: keepPreviousData,
+  }).data;
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
-  const baslik = arsiv ? 'Arşiv' : tur ? TUR_ADI[tur] : 'Tüm belgeler';
-  const aranan = liste.suzgecler.ara.trim() !== '';
+  const satirlar = l.data?.satirlar ?? [];
+  // Parça resimleri görünen sayfa için tek istekle okunur (Malzemeler ve Üretim emirleri gibi).
+  const resimler = useKucukResimler('malzemeler', satirlar.flatMap((b) => malzemeNo(b) ?? []));
+  const sutunlar = useMemo(() => belgeSutunlari(resimler), [resimler]);
+  const sutunSuzgeci = useBelgeSuzgeci(kapsam, liste.suzgecler, liste.suzgecDegistir);
+  const temizle = <Dugme simge="x" onClick={liste.suzgecleriTemizle}>Süzgeci temizle</Dugme>;
 
+  const [indiriliyor, indiriliyorYaz] = useState(false);
+  const indir = async () => {
+    if (indiriliyor) return;
+    indiriliyorYaz(true);
+    try {
+      const t = await butunBelgeler(sorgu);
+      const c = tabloCsvSatirlari(csvSutunlari(), t.satirlar);
+      csvIndir('belgeler', c.basliklar, c.satirlar);
+      if (t.kesik) bildir('bilgi', `CSV ilk ${t.satirlar.length.toLocaleString('tr-TR')} belgeyle sınırlandı; süzgeci daraltın.`);
+    } catch (e) {
+      bildir('hata', e instanceof Error ? hataIletisi(e, e.message) : 'CSV hazırlanamadı');
+    } finally {
+      indiriliyorYaz(false);
+    }
+  };
+
+  const altlar = altSecenekleri(grup, sayilar);
   return (
     <Kart
-      baslik={baslik}
+      baslik="Belgeler"
       sag={acabilir && <Dugme tur="birincil" simge="upload" onClick={() => { yeniYaz(true); }}>Yeni belge</Dugme>}
     >
       <div className="tc-cz-icerik">
-        {ust}
-        {ucBGorunumu && <Sekmeler etiket="3B modeller" sekmeler={UC_B_SEKMELERI} secili={ucB} sec={(s) => { ucBYaz(s); liste.sayfaDegistir(1); }} />}
-        <div className="tc-cz-suzgecler">
-          <Girdi etiket="Ara" type="search" placeholder="Belge adı ya da resim no" value={liste.suzgecler.ara} onChange={(e) => { liste.suzgecDegistir({ ara: e.target.value }); }} />
-          <Secim etiket="Kullanım" value={liste.suzgecler.kullanim} secenekler={KULLANIM_SECENEKLERI} onChange={(e) => { liste.suzgecDegistir({ kullanim: e.target.value as KullanimSuzgeci }); }} />
-        </div>
         {l.isError
-          ? <DurumKutusu durum="hata" mesaj={hataIletisi(l.error, 'Belgeler alınamadı')} yenile={() => { void l.refetch(); }} />
+          ? <DurumKutusu durum="hata" mesaj={hataIletisi(l.error, 'Belgeler alınamadı')} yenile={() => { void l.refetch(); }}>{liste.suzulu && temizle}</DurumKutusu>
           : (
             <Tablo
-              etiket={baslik}
+              etiket="Belgeler"
               kip="kayit"
-              sutunlar={sutunlar(resimler)}
-              satirlar={l.data?.satirlar ?? []}
+              kisa={belgeKisaTarifi}
+              sutunlar={sutunlar}
+              satirlar={satirlar}
               satirAnahtari={(b) => b.id}
-              mesgul={l.isPending}
-              satirSec={(b) => { void yonlendir(`/cizimler/belge/${b.id}`); }}
-              siralama={liste.siralama}
-              siralamaDegistir={liste.siralamaDegistir}
-              bosMesaj={aranan ? 'Aramaya uyan belge yok' : arsiv ? 'Arşivde belge yok'
-                : ucBGorunumu ? (ucB === 'makine' ? 'Makineyle eşleşmiş 3B model yok' : 'Makineye bağlı olmayan 3B model yok') : 'Henüz belge yok'}
-              {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})}
+              mesgul={l.isPlaceholderData}
+              yukleniyor={l.isPending}
+              satirSec={(b) => { void yonlendir(`/cizimler/belge/${String(b.id)}`); }}
+              // "Açan / düzenleyen" başlığı son değişikliğe göre sıralar; adresteki ve sunucudaki alan adı `guncellendi`dir.
+              siralama={liste.siralama?.alan === 'guncellendi' ? { alan: IZ_ANAHTARI, yon: liste.siralama.yon } : liste.siralama}
+              siralamaDegistir={(s) => { liste.siralamaDegistir(s?.alan === IZ_ANAHTARI ? { alan: 'guncellendi', yon: s.yon } : s); }}
+              izgara={{ anahtar: 'belgeler', suzgec: sutunSuzgeci }}
+              arac={{
+                arama: { deger: liste.suzgecler.ara, degistir: (ara) => { liste.suzgecDegistir({ ara }); }, etiket: 'Belgelerde ara', yerTutucu: 'Belge, resim no, stok kodu' },
+                suzgec: { etiket: 'Belge grubu', secenekler: BELGE_GRUPLARI.map((g) => ({ deger: g, baslik: sayili(GRUP_ADI[g], sayilar?.gruplar[g]) })), secili: grup, sec: (g) => { if (g !== grup) grupSec(g); } },
+                sag: altlar && <div className="tc-cz-alt-secim"><Secim etiket={altlar.etiket} value={alt} secenekler={altlar.secenekler} onChange={(e) => { grupSec(grup, e.target.value); }} /></div>,
+                gorunum: { anahtar: 'belgeler' },
+                csv: { ad: 'belgeler', indir: () => { void indir(); } },
+              }}
+              bosMesaj={liste.suzulu ? 'Aramaya ya da süzgece uyan belge yok' : grup === 'arsiv' ? 'Arşivde belge yok' : grup === 'tumu' ? 'Henüz belge yok' : 'Bu grupta belge yok'}
+              bosEylem={liste.suzulu ? temizle : undefined}
+              {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir, boy: { secenekler: BOYLAR, degistir: liste.sayfaBoyuDegistir } } } : {})}
             />
           )}
       </div>
-      {pencereAcik && <YeniBelge ilkTur={tur ?? 'teknik-resim'} kapat={pencereyiKapat} />}
+      {pencereAcik && <YeniBelge ilkTur={yeniBelgeTuru(grup, alt)} kapat={pencereyiKapat} />}
     </Kart>
   );
-}
-
-// Az kullanılan türler tek menü maddesindedir; seçili tür adrestedir (`?tur=`), tür değişince arama ve sayfa sıfırlanır.
-const DIGER_SEKMELERI: Sekme<BelgeTuru>[] = DIGER_TURLER.map((t) => ({ anahtar: t, baslik: TUR_ADI[t], simge: TUR_SIMGESI[t] }));
-export function DigerBelgeler() {
-  const [adres, adresYaz] = useSearchParams();
-  const tur = DIGER_TURLER.find((t) => t === adres.get('tur')) ?? 'makine';
-  return <Belgeler key={tur} tur={tur} ust={<Sekmeler etiket="Belge türü" sekmeler={DIGER_SEKMELERI} secili={tur} sec={(t) => { adresYaz({ tur: t }); }} />} />;
 }

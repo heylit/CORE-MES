@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DurumKutusu, Simge } from '../../../../ortak/arayuz/index.ts';
 import { miktar as miktarMetni, sayi } from '../bicim.ts';
 import { usePatlatmaOnizlemesi } from '../veri.ts';
@@ -50,7 +50,8 @@ function MalzemeToplami({ c, k, siparisMetni }: { c: PatlatmaOnizlemeCevabi; k: 
   );
 }
 
-export function PatlamisRota({ revizyonId, miktar, baz }: { revizyonId: number | null; miktar: number; baz: boolean }) {
+// `ust`: tablonun sütun takımı ve büyütme düğmesi; hesap beklerken ve hata verince de durur ki öteki takıma dönülebilsin.
+export function PatlamisRota({ revizyonId, miktar, baz, ust }: { revizyonId: number; miktar: number; baz: boolean; ust: ReactNode }) {
   const [sira, setSira] = useState(() => tercihOku('patlamis-sira', 'emir'));
   // 4309: patlatma seviyesi (Seviye 1, 2, ..., Tüm katlar); sunucu yalnız bu kata kadar açar, altı tek kalem girdidir. Saklanan seviye
   // ürünün derinliğinden küçük değilse gönderilmez (Tüm katlar ile aynı); derinlik ürünün son cevabından bilinir.
@@ -60,10 +61,10 @@ export function PatlamisRota({ revizyonId, miktar, baz }: { revizyonId: number |
   const fazla = seviye !== null && bilinen !== null && bilinen.revizyonId === revizyonId && seviye >= bilinen.derinlik;
   const o = usePatlatmaOnizlemesi(revizyonId, true, gonder.gonderilen, fazla ? null : seviye);
   const gelen = o.data?.kokRevizyon.id === revizyonId ? o.data?.derinlik ?? null : null;
-  if (revizyonId !== null && gelen !== null && (bilinen?.revizyonId !== revizyonId || bilinen.derinlik !== gelen)) setBilinen({ revizyonId, derinlik: gelen });
-  if (revizyonId === null) return <DurumKutusu durum="bos" mesaj="Ürünün yürürlükte rotası yok; patlamış rota yürürlükteki rotadan kurulur." />;
-  if (o.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (o.isError) return <DurumKutusu durum="hata" mesaj={o.error.message} yenile={() => { void o.refetch(); }} />;
+  if (gelen !== null && (bilinen?.revizyonId !== revizyonId || bilinen.derinlik !== gelen)) setBilinen({ revizyonId, derinlik: gelen });
+  const cubuk = (bilgi: ReactNode) => <div className="tc-rr1-rt-cubuk">{bilgi}<span className="tc-rr1-grow" />{ust}</div>;
+  if (o.isPending) return <div className="tc-rr1-pr">{cubuk(null)}<DurumKutusu durum="yukleniyor" /></div>;
+  if (o.isError) return <div className="tc-rr1-pr">{cubuk(null)}<DurumKutusu durum="hata" mesaj={o.error.message} yenile={() => { void o.refetch(); }} /></div>;
   const c = o.data;
   const ozet = onizlemeOzeti(c.dugumler);
   const gosterilen = sira === 'agac' ? agacSirasi(c.dugumler) : c.dugumler;
@@ -77,36 +78,34 @@ export function PatlamisRota({ revizyonId, miktar, baz }: { revizyonId: number |
   const k: Anahtar = sipariste ? 'siparis' : 'kokBasina';
   const siparisMetni = sipariste ? `Sipariş (${sayi(Number(c.miktar))})` : null;
 
+  const secimler = (
+    <>
+      <span className="tc-rr1-pr-cip">katman <b>{ozet.katman}</b>{uygulanan !== null && ` / ${String(derinlik)}`}</span>
+      <span className="tc-rr1-pr-cip">parça <b>{ozet.parca}</b> (alt {ozet.parca - 1})</span>
+      <span className="tc-rr1-pr-cip">adım <b>{ozet.adim}</b></span>
+      {derinlik >= 2 && (
+          <span className="tc-rr1-seg" role="group" aria-label="Patlatma seviyesi">
+            <span className="tc-rr1-seg-etiket"><Simge ad="layers" boyut="k" /> Patlat</span>
+            {Array.from({ length: derinlik }, (_, i) => i + 1).filter((n) => n < derinlik).map((n) => (
+              <button key={n} type="button" aria-pressed={uygulanan === n} onClick={() => { seviyeSec(n); }}>Seviye {n}</button>
+            ))}
+            <button type="button" aria-pressed={uygulanan === null} onClick={() => { seviyeSec(null); }}>Tüm katlar</button>
+          </span>
+        )}
+        <span className="tc-rr1-seg" role="group" aria-label="Sıra">
+          <button type="button" aria-pressed={sira !== 'agac'} onClick={() => { sec('emir'); }}><Simge ad="list" boyut="k" /> Emir sırası</button>
+          <button type="button" aria-pressed={sira === 'agac'} onClick={() => { sec('agac'); }}><Simge ad="layers" boyut="k" /> Ağaç</button>
+        </span>
+    </>
+  );
   return (
     <div className="tc-rr1-pr" aria-busy={o.isPlaceholderData || undefined}>
+      {cubuk(<span className="tc-rr1-ipucu" title="Emir açılırken dondurulur; sonraki rota değişikliği açılmış emri değiştirmez.">Yürürlükteki rotalardan hesaplanır (kök Rev {c.kokRevizyon.harf}, {sipariste ? `${sayi(Number(c.miktar))} adet` : '1 adet'} için), buradan yazılmaz.</span>)}
       {c.ileti !== null && <p className="tc-rr1-pr-bilgi" data-ton="hata" role="alert"><Simge ad="alert" /><span>{c.ileti} Patlamış rota ve çok katmanlı emir kurulamaz.</span></p>}
       {c.engel !== null && <p className="tc-rr1-pr-bilgi" data-ton="hata" role="alert"><Simge ad="alert" /><span>{c.engel} Çok katmanlı emir açılamaz; tek katmanlı emir açılabilir.</span></p>}
-      <p className="tc-rr1-pr-bilgi">
-        <Simge ad="eye" />
-        <span>Önizleme: bugünkü yürürlükteki rotalar (kök Rev {c.kokRevizyon.harf})<span className="tc-rr1-pr-uzun">; emir açılırken dondurulur, sonraki rota değişikliği açılmış emri değiştirmez</span>.</span>
-      </p>
       {gonder.kesirli && <p className="tc-rr1-pr-bilgi"><Simge ad="help" /><span>Sipariş miktarı tam sayı değil ya da {sayi(1_000_000)} üstünde; sayılar kök ürünün 1 adedi içindir.</span></p>}
       {c.dugumler.length > 0 && (
         <>
-          <div className="tc-rr1-pr-ozet">
-            <span className="tc-rr1-pr-cip">katman <b>{ozet.katman}</b>{uygulanan !== null && ` / ${String(derinlik)}`}</span>
-            <span className="tc-rr1-pr-cip">parça <b>{ozet.parca}</b> (alt {ozet.parca - 1})</span>
-            <span className="tc-rr1-pr-cip">adım <b>{ozet.adim}</b></span>
-            <span className="tc-rr1-grow" />
-            {derinlik >= 2 && (
-              <span className="tc-rr1-seg" role="group" aria-label="Patlatma seviyesi">
-                <span className="tc-rr1-seg-etiket"><Simge ad="layers" boyut="k" /> Patlat</span>
-                {Array.from({ length: derinlik }, (_, i) => i + 1).filter((n) => n < derinlik).map((n) => (
-                  <button key={n} type="button" aria-pressed={uygulanan === n} onClick={() => { seviyeSec(n); }}>Seviye {n}</button>
-                ))}
-                <button type="button" aria-pressed={uygulanan === null} onClick={() => { seviyeSec(null); }}>Tüm katlar</button>
-              </span>
-            )}
-            <span className="tc-rr1-seg" role="group" aria-label="Sıra">
-              <button type="button" aria-pressed={sira !== 'agac'} onClick={() => { sec('emir'); }}><Simge ad="list" boyut="k" /> Emir sırası</button>
-              <button type="button" aria-pressed={sira === 'agac'} onClick={() => { sec('agac'); }}><Simge ad="layers" boyut="k" /> Ağaç</button>
-            </span>
-          </div>
           {uygulanan !== null && (
             <p className="tc-rr1-pr-bilgi" role="status">
               <Simge ad="layers" />
@@ -117,7 +116,7 @@ export function PatlamisRota({ revizyonId, miktar, baz }: { revizyonId: number |
               </span>
             </p>
           )}
-          <PatlamisTablo c={c} k={k} satirlar={gosterilen.flatMap((d) => {
+          <PatlamisTablo c={c} k={k} ust={secimler} satirlar={gosterilen.flatMap((d) => {
             const altlar = c.dugumler.filter((x) => x.tuketen?.dugum === d.dugum);
             return d.adimlar.map((a) => {
               const bekler = altlar.filter((x) => x.tuketen?.kaynakOpNo === a.kaynakOpNo);

@@ -150,8 +150,7 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku(operator, `/cizimler/${b.id}/revizyonlar/${b.revizyonlar[0]?.id}/dosya`)).statusCode, 403);
     const sayac = await oku(yonetici, '/cizimler/menu-sayaclari');
     assert.equal(sayac.statusCode, 200);
-    assert.ok((sayac.json().kroki as number) >= 1);
-    assert.equal(typeof sayac.json()['model-3b'], 'number');
+    assert.ok((sayac.json().tumu as number) >= 1);
     assert.deepEqual((await oku(operator, '/cizimler/menu-sayaclari')).json(), {});
   });
 
@@ -167,16 +166,13 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(await sayi(), once, 'yarım belge kalmaz');
   });
 
-  test('4951 yayın etkisini yalnız yayınlayabilen okur; menüde az kullanılan türler tek sayıda toplanır', async () => {
-    const b = await belgeAc(yonetici, 'kroki', pdf(), 'Sayaç kroki');
+  test('4951 yayın etkisini yalnız yayınlayabilen okur', async () => {
+    const b = await belgeAc(yonetici, 'kroki', pdf(), 'Etki kroki');
     const yol = `/cizimler/${b.id}/revizyonlar/${b.revizyonlar[0]?.id}/yayin-etkisi`;
     assert.equal((await oku(yonetici, yol)).statusCode, 200);
     const yalnizYazar = await girisYap('cam', yonetici.id);
     assert.equal((await oku(yalnizYazar, `/cizimler/${b.id}`)).statusCode, 200);
     assert.equal((await oku(yalnizYazar, yol)).statusCode, 403, 'okuyup yazabilen ama yayınlayamayan');
-    const s = (await oku(yonetici, '/cizimler/menu-sayaclari')).json<Record<string, number>>();
-    assert.ok((s.digerleri ?? 0) >= 1);
-    assert.equal(s.digerleri, ['makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'].reduce((t, k) => t + (s[k] ?? 0), 0));
   });
 
   test('CZ-03 dosya türü belge türüne uymalı: 3B modele PDF reddedilir, STEP kabul edilir', async () => {
@@ -210,8 +206,6 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     });
     assert.deepEqual((await vt().tx((db) => kaydaBagliBelgeler(db, 'stok', 41))).map((x) => x.id), [r.id]);
     assert.deepEqual((await vt().tx((db) => kaydaBagliBelgeler(db, 'uretim-emirleri', 42))).map((x) => x.id), [r.id]);
-    const sayac = await oku(yonetici, '/cizimler/menu-sayaclari');
-    assert.ok((sayac.json().rapor as number) >= 1);
   });
 
   test('CZ-13 disari: belgeAcVeBagla sertifikayı açar, yayınlar ve kayda bağlar; cizimler işlemi olmayan kişi de çağırabilir', async () => {

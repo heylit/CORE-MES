@@ -1447,6 +1447,13 @@ export async function logodakiMalzemeOzeti(db: Db, o: { ara?: string }): Promise
   };
 }
 
+// 5370: toplu malzeme eklemede yazılan ERP kodları Logo'da var mı. Yalnız yerel aynalar okunur, Logo'ya istek gitmez; `sonOkuma` iki aynanın son tam
+// okumasının yenisidir, hiç okunmadıysa null.
+export async function logodakiMalzemeKodlari(db: Db, kodlar: readonly string[]): Promise<{ sonOkuma: Date | null; kartlar: { istenen: string; kod: string; ad: string | null }[] }> {
+  const okumalar = [(await s.okumaImleci(db, 'malzeme-karti'))?.sonTamam ?? null, (await s.listeOkumasi(db, 'malzeme'))?.sonOkumaAn ?? null].filter((x) => x !== null);
+  return { sonOkuma: okumalar.sort((a, b) => b.getTime() - a.getTime())[0] ?? null, kartlar: await s.aynadaKodAra(db, kodlar) };
+}
+
 // 3316: toplu okuma ekrandan istenmez (kart canlı aranır). "Geçişi bitir" Sistem Ayarları'nda açık kalmış okumaları kapatır, okunmuş kopya
 // silinmez. Değişiklik ayar geçmişine yazılır.
 const GECIS_AYARLARI = ['logo.malzeme-okumasi', 'logo.stok-okumasi'] as const;

@@ -3,12 +3,13 @@ import {
   CokSatir, DurumKutusu, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, useListeKipi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { izSutunlari } from '../ortak/iz-sutunu.ts';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useKurumAdi } from '../../../../ortak/veri/kurum.ts';
 import { adSoyad, paraKisa, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { ikSabitleri } from '../motor.ts';
 import type { Aday, Pozisyon } from '../tipler.ts';
-import { useIkKomutu, yeniKimlik } from '../veri.ts';
+import { useFormKaydi, useIkKomutu, yeniKimlik, type IkDeposu } from '../veri.ts';
 import { AdayFormu, PozisyonDuzenle } from './formlar.tsx';
 import { iseAlimSekmesiSec, pozisyonSekmesiAl } from './IseAlim.tsx';
 import {
@@ -42,7 +43,7 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
   const [sekme, sekmeYaz] = useState<PozisyonSekmesi>(pozisyonSekmesiAl);
   const [bicim, bicimYaz] = useState<Bicim>('metin');
   const [kanalId, kanalIdYaz] = useState('');
-  const [taslakMetin, taslakMetinYaz] = useState<string | null>(null);
+  const [taslak, taslakYaz] = useState<{ metin: string; taban: Pozisyon } | null>(null);
   const kurumAdi = useKurumAdi();
   const [pencere, pencereYaz] = useState<
     | { tur: 'duzenle' } | { tur: 'sil' } | { tur: 'aday' } | { tur: 'asistan' } | { tur: 'isaret'; kanal: IlanKanali } | null
@@ -52,6 +53,10 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
   if (!p) return <div className="tc-ika"><Baslik baslik="Pozisyon bulunamadı" simge="id-card" dugmeler={[]} geri={geri} /><DurumKutusu durum="bos" mesaj="Bu pozisyon silinmiş olabilir." /></div>;
 
   const yaz = yetki.iseAlimYaz;
+  const taslakMetin = taslak?.metin ?? null;
+  const taslakMetinYaz = (metin: string | null) => { taslakYaz((t) => (metin === null ? null : { metin, taban: t?.taban ?? p })); };
+  // Yazılan yalnız ilan metnidir. Metni bu arada başkası değiştirdiyse kayıt yazmaya başlanan sürümle gider, sunucu reddeder; öteki alanların değişmesi engel değildir.
+  const metinTabani = taslak !== null && taslak.taban.ozelMetin !== p.ozelMetin ? taslak.taban : p;
   const kanallar = ilanKanallari(depo, motor);
   const adaylar = depo.tur('cand').filter((a) => a.jobId === p.id);
   const alinan = adaylar.filter((a) => a.asama === ISE_ALINDI).length;
@@ -95,7 +100,7 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
   const sil = async () => {
     pencereYaz(null);
     try {
-      await komut.iptal(p.id);
+      await komut.iptal(p.id, p);
     } catch {
       return;
     }
@@ -172,7 +177,7 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
             )}
             {yaz && bicim === 'metin' && !k && (
               <>
-                <Dugme onClick={() => { void komut.kaydet({ ...p, ozelMetin: metin }).then(() => { taslakMetinYaz(null); bildir('tamam', 'Özel ilan metni kaydedildi; “Metni kopyala” ve kanallarda bu metin kullanılacak.'); }); }}>Bu metni kaydet</Dugme>
+                <Dugme onClick={() => { void komut.kaydet({ ...metinTabani, ozelMetin: metin }).then(() => { taslakMetinYaz(null); bildir('tamam', 'Özel ilan metni kaydedildi; “Metni kopyala” ve kanallarda bu metin kullanılacak.'); }, (h: unknown) => { bildir('hata', hataIletisi(h, 'İlan metni kaydedilemedi.')); }); }}>Bu metni kaydet</Dugme>
                 {p.ozelMetin && <Dugme onClick={() => { const { ozelMetin: _o, ...geriKalan } = p; void komut.kaydet(geriKalan as Pozisyon).then(() => { taslakMetinYaz(null); bildir('tamam', 'Metin ilan alanlarından yeniden oluşturuluyor.'); }); }}>Şablona dön</Dugme>}
               </>
             )}
@@ -290,7 +295,7 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
       {pencere?.tur === 'asistan' && (
         <YayinAsistani pozisyon={guncel} kanallar={kanallar.filter((k) => p.yayinlar?.[k.id]?.durum !== 'Yayında')} metin={(k) => kanalMetni(guncel() ?? p, k, (j, x) => sablon(j, x), izleme, ayar('kariyerSayfasi'))} kapat={() => { pencereYaz(null); }} />
       )}
-      {pencere?.tur === 'isaret' && <YayinFormu p={p} kanal={pencere.kanal} kapat={() => { pencereYaz(null); }} />}
+      {pencere?.tur === 'isaret' && <YayinFormu p={p} depo={depo} kanal={pencere.kanal} kapat={() => { pencereYaz(null); }} />}
       <OnayPenceresi acik={pencere?.tur === 'sil'} baslik={`${p.baslik ?? 'Pozisyon'} silinsin mi?`} onayMetni="Pozisyonu sil" tehlikeli onayla={() => { void sil(); }} vazgec={() => { pencereYaz(null); }}>
         <p>{`Pozisyon ve ilan bilgileri silinir.${adaylar.length ? ` ${adaylar.length} aday kaydı silinmez ancak pozisyon bağlantısı kalkar.` : ''}`}</p>
       </OnayPenceresi>
@@ -299,7 +304,9 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
 }
 
 // Kanal yayın bilgileri: yayın ve bitiş tarihi, ilan bağlantısı, not.
-function YayinFormu({ p, kanal, kapat }: { p: Pozisyon; kanal: IlanKanali; kapat: () => void }) {
+function YayinFormu({ p: canli, depo, kanal, kapat }: { p: Pozisyon; depo: IkDeposu; kanal: IlanKanali; kapat: () => void }) {
+  // Pencere açılıştaki kayıtla yazar; arada değiştiyse sunucu reddeder ve pencere kapatılıp güncel kayıtla yeniden açılır.
+  const p = useFormKaydi(canli, depo).kayit ?? canli;
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
   const gun = bugun();

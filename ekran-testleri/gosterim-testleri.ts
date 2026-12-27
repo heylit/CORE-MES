@@ -20,13 +20,13 @@ export async function ornekEkran(page: Page, tanim: GosterimTanimi, bolum: numbe
 }
 export const kayitlar = (f: FrameLocator): Promise<GosterimCevabi[]> => f.locator('body').evaluate(() => (window as unknown as { tmiGosterimKayitlari?: GosterimCevabi[] }).tmiGosterimKayitlari ?? []);
 
-// Açık sayfanın gösterimi listede ilk sıradadır.
-export async function yardimdanAc(page: Page, dugme: string | RegExp): Promise<void> {
+// Açık sayfanın gösterimi listede ilk sıradadır; sayfanın birden çok gösterimi varsa `baslik` seçer.
+export async function yardimdanAc(page: Page, dugme: string | RegExp, baslik?: string): Promise<void> {
   await page.keyboard.press('F1');
   const yardim = page.getByRole('dialog', { name: 'Yardım ve rehber' });
-  const bolumler = yardim.locator('.tc-izle details').first();
-  if (await bolumler.getAttribute('open') === null) await bolumler.locator('summary').click();
-  await yardim.getByRole('button', { name: dugme }).first().click();
+  const konu = yardim.locator('.tc-izle-konu').filter({ hasText: baslik ?? '' }).first();
+  await konu.getByRole('button', { name: /^Bölümler: / }).click();
+  await konu.getByRole('button', { name: dugme }).first().click();
 }
 export const oynatici = (page: Page, tanim: GosterimTanimi) => page.getByRole('dialog', { name: `Gösterim: ${tanim.baslik}` });
 
@@ -102,7 +102,7 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       await ac(tanim.yol);
       const depo = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
       await yerlesti?.(page);
-      await yardimdanAc(page, /Baştan sona/);
+      await yardimdanAc(page, /Baştan sona/, tanim.baslik);
       const once = await depo();
       ag.sifirla();
       await oynatici(page, tanim).getByRole('button', { name: /^Hız/ }).click();

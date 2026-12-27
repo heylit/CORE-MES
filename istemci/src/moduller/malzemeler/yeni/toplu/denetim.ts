@@ -77,7 +77,12 @@ export class Denetim {
     const sonuc = new Map<string, Sonuc>();
     const oncekiler: { sira: number; id: string; k: Bakilan }[] = [];
     satirlar.forEach((s, i) => {
-      if (s.kod !== undefined) { sonuc.set(s.id, { ...BOS, tur: 'kayitli', kisa: s.kod, neden: 'Taslak kart açıldı', ad: this.kartlar.find((k) => k.id === s.kart)?.com.ad ?? '' }); return; }
+      if (s.kod !== undefined) {
+        const kart = this.kartlar.find((k) => k.id === s.kart);
+        const neden = kart && K.onayDurum(kart, this.b) === 'onayda' ? 'Onaya gönderildi' : 'Taslak kart açıldı';
+        sonuc.set(s.id, { ...BOS, tur: 'kayitli', kisa: s.kod, neden, ad: kart?.com.ad ?? '' });
+        return;
+      }
       if (!doluMu(s)) { sonuc.set(s.id, BOS); return; }
       const x = this.satirBak(s);
       if (x.kayit === null) { sonuc.set(s.id, s.farkli ? { ...x.taban, tur: 'hata', kisa: 'Kartı farklı', neden: s.ret ?? '', hucre: null } : x.taban); return; }

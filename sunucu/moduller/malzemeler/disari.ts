@@ -16,6 +16,8 @@ export { malzemeKesiti } from './servis.ts';
 export { aktifMalzemelerSinirli, malzemeOzetleri, malzemeAra, malzemeYerlilikOranlari, olcuBirimleri, satisBirimleri } from './servis.ts';
 // 4854: kart numaraları stok koduna göre sıralı (başka modülün listesini malzemeye göre dizmek için). Yetki denetlemez.
 export { malzemeKodSirasi } from './sorgular.ts';
+// 5361: bağlı kartını yazan listede arama; iptal ve deneme kartı dahil, kart numarası hariç. Yetki denetlemez.
+export { kodVeAdlaKartlar } from './sorgular.ts';
 // 4515 (2 a): Logo'dan alınmış onay bekleyen kartlar (satış kalemine uyarıyla girer) ve aramaları. Yetki denetlemez.
 export { logoTaslakKartAra, logoTaslakKartDurumlari } from './servis.ts';
 // 4701 a: satın alma talebine giren onaysız kartlar (Logo taslağı ve onaydaki hizmet kartı) ve aramaları. Yetki denetlemez.
@@ -77,7 +79,7 @@ export { logoBirimSetiCozucusuKaydet as logoBirimSetiCozucusu } from './servis.t
 export { logoKodCozucusuKaydet as logoKodCozucusu } from './servis.ts';
 // 2116: Logo'dan gelen kartlar logo modülünün aynasından okunur; Logo'dan alınan kartın kod eşlemesini logo yazar. Üçünü sunucu/kablolama.ts bağlar.
 export { logoAcilisCozucusuKaydet as logoAcilisCozucusu, logoKartAynasiKaydet as logoKartAynasiCozucusu, logoEslemeYaziciKaydet as logoEslemeYaziciCozucusu, logoTmiKodCozucusuKaydet as logoTmiKodCozucusu } from './servis.ts';
-export { logoAynaOzetiKaydet as logoAynaOzetiCozucusu } from './servis.ts';
+export { logoAynaOzetiKaydet as logoAynaOzetiCozucusu, logoKodKontroluKaydet as logoKodKontroluCozucusu } from './servis.ts';
 export type { LogoAynaKarti, LogoAynaOzeti, LogoAynaOzetiCozucusu, LogoEslemeYazici, LogoKartAynasiCozucusu, LogoTmiKodCozucusu } from './servis.ts';
 // 1104 a: satın almanın talep, teklif ve siparişte gösterdiği kart ayrıntısı (kalite, standart, tolerans, durum, yüzey, sertifikalar, en az sipariş ...).
 // Kartın sürümü de döner: satın alma siparişteki kopyanın karttan geri kaldığını bununla bilir (1105 a). İptal ve olmayan kart haritada yok.

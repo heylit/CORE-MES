@@ -158,3 +158,36 @@ test('durum satırı yapıştırmadan ve kayıttan sonra kaydırmadan görünür
     await expect.poll(gorunur, 'yazı büyüyünce').toEqual(TAMAM);
   } finally { await temizle(page, l); }
 });
+
+test('kaydedilen taslaklar tek düğmeyle onaya gider; katalogda seçilen taslak da gider', async ({ page, ag, ac }, bilgi) => {
+  const iz = izi(bilgi.project.name);
+  await ac('/malzemeler/toplu');
+  await yapistir(page, 0, 'Malzeme türü', ['bir', 'iki', 'üç'].map((x) => `Mamul\t${iz} ${x}`).join('\n'));
+  await page.getByRole('button', { name: 'Taslağa kaydet (3)' }).click();
+  await expect(page.getByText('3 malzeme taslağa düştü.')).toBeVisible();
+  const durumlar = async () => (await kartlar(page, iz)).map((k) => k.kayit!.onay.durum).sort();
+  try {
+    expect(await durumlar()).toEqual(['taslak', 'taslak', 'taslak']);
+    await page.getByRole('button', { name: 'Onaya gönder (3)' }).click();
+    await expect(page.getByText('3 malzeme taslağa düştü ve onaya gönderildi.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Onaya gönder/ })).toHaveCount(0);
+    expect(await durumlar()).toEqual(['onayda', 'onayda', 'onayda']);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    // E-postadaki bağlantı onay bekleyenleri açar.
+    await ac('/malzemeler?onay=bekleyen');
+    await page.getByRole('searchbox').first().fill(iz);
+    await expect(page.getByText(`${iz} bir`).first()).toBeVisible();
+    // Tabloda gönderilmeyen taslak katalogdan seçilerek gider.
+    await ac('/malzemeler/toplu');
+    await yapistir(page, 0, 'Malzeme türü', `Mamul\t${iz} dört`);
+    await page.getByRole('button', { name: 'Taslağa kaydet (1)' }).click();
+    await page.getByRole('button', { name: 'Katalogda göster' }).click();
+    await page.getByRole('searchbox').first().fill(`${iz} dört`);
+    await expect(page.getByText(`${iz} dört`).first()).toBeVisible();
+    await page.getByRole('checkbox', { name: /seç/i }).last().check();
+    await page.getByRole('button', { name: 'Onaya gönder (1)' }).click();
+    await expect(page.getByText('1 kart onaya gönderildi.')).toBeVisible();
+    expect(await durumlar()).toEqual(['onayda', 'onayda', 'onayda', 'onayda']);
+    expect(ag.hatalar).toEqual([]);
+  } finally { await temizle(page, await kartlar(page, iz)); }
+});

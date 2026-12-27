@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { FormSablonIcerigi, FormSorusu } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { DegerlendirmeBasligi, NoGoNedeni, RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { CokSatir, Dugme, FormPenceresi, GrupluSecim, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -110,7 +111,10 @@ function bolumSorulari(icerik: FormSablonIcerigi | null): BolumSorulari {
 
 // 4001-1 a ve 4001-2 a: ön teknik değerlendirme ve ön teknik formu tek kartta, yerinde, tek kayıtla. Her başlığın altında o bölümün
 // soruları durur; başlık sonucu, kişi elle seçmedikçe soruların en kötüsünü izler.
-function DegerlendirmeAlani({ rfq, sablon, kapat, odak = null }: { rfq: RfqAyrintisi; sablon: FormSablonIcerigi | null; kapat: () => void; odak?: string | null }) {
+function DegerlendirmeAlani({ rfq: canli, sablon, kapat, yenile, odak = null }: {
+  rfq: RfqAyrintisi; sablon: FormSablonIcerigi | null; kapat: () => void; yenile: () => void; odak?: string | null;
+}) {
+  const { kayit: rfq, yeni } = useAcilisKaydi(canli);
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
   const yerlestir = useYerlestir(rfq);
@@ -185,7 +189,7 @@ function DegerlendirmeAlani({ rfq, sablon, kapat, odak = null }: { rfq: RfqAyrin
   }, [odak]);
 
   return (
-    <YerindeForm baslik="Ön teknik değerlendirme" form={form} vazgec={kapat} kaydetMetni="Ön tekniği kaydet" uyari={gecmisAsamaUyarisi(rfq, 'on-teknik')}>
+    <YerindeForm baslik="Ön teknik değerlendirme" form={form} vazgec={kapat} kaydetMetni="Ön tekniği kaydet" uyari={gecmisAsamaUyarisi(rfq, 'on-teknik')} yenile={yeni ? yenile : undefined}>
       <p className="tc-sp-ipucu">
         Parça parça kaydedilir. Bitirmek için altı başlık ve her kalem işaretli olmalı; Risk, Engel, şartlı ve yapılamaz not ister. Başlığın
         sonucu, elle seçilmedikçe altındaki soruların en kötüsünü izler.
@@ -332,6 +336,7 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
   const sablonlar = useRfqFormSablonlari();
   const onTeknikSablonu = sablonlar.data?.sablonlar.find((s) => s.tur === 'on-teknik') ?? null;
   const pdf = useFormPdfIndir(rfq, 'on-teknik');
+  const [yenileme, yenilemeYaz] = useState(0);
   const [bitir, bitirYaz] = useState(false);
   const [odak, odakYaz] = useState<string | null>(null);
   const d = rfq.degerlendirme;
@@ -357,7 +362,7 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
       )}
     >
       {duzenle.acik
-        ? <DegerlendirmeAlani rfq={rfq} sablon={onTeknikSablonu?.icerik ?? null} kapat={duzenle.kapat} odak={odak} />
+        ? <DegerlendirmeAlani key={yenileme} rfq={rfq} sablon={onTeknikSablonu?.icerik ?? null} kapat={duzenle.kapat} yenile={() => { yenilemeYaz((n) => n + 1); }} odak={odak} />
         : (
           <>
             {ozet !== null && <p className="tc-sp-rfq-ozet">{ozet}</p>}
@@ -408,7 +413,8 @@ function kararHatalari(d: KararDegerleri, engelVar: boolean): AlanHatalari {
 // 4001-3 a: GO/NO-GO kriterleri ve karar tek kartta, yerinde. "Puanları kaydet" yalnız kriterleri yazar; "Kararı ver" onaydan sonra
 // değişen kriterleri yazar ve kararı verir (karar geri dönüşsüz geçiş olduğu için onay penceresi kalır). 4001-4 a: başka yerde
 // cevaplanmış kriterler önerilen puanla açılır.
-function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSablonIcerigi | null; kapat: () => void }) {
+function KararAlani({ rfq: canli, sablon, kapat, yenile }: { rfq: RfqAyrintisi; sablon: FormSablonIcerigi | null; kapat: () => void; yenile: () => void }) {
+  const { kayit: rfq, yeni, al } = useAcilisKaydi(canli);
   // 4001-8 a: karar verildikten sonra yalnız kriterler uyarıyla düzeltilir; karar "Yeniden değerlendir" ile değişir.
   const kararVar = rfq.durum === 'karar-bekliyor';
   const { bildir } = useBildirim();
@@ -418,6 +424,7 @@ function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSab
   const engeller = engelliBasliklar(rfq);
   const engelVar = engeller.length > 0;
   const kayit = rfq.formlar.goNoGo;
+  const [acilisKayitId] = useState(kayit?.kayitId);
   const formVar = sablon !== null && sablon.bolumler.some((b) => b.sorular.length > 0);
   const oneriler = sablon === null ? {} : goNoGoOnerileri(rfq, sablon);
   const mod = useRef<'puan' | 'karar'>('puan');
@@ -433,7 +440,9 @@ function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSab
       // Kayıt yokken boş kriterler yazılmaz; önerilen puan kaydedilmemiş cevap sayılır.
       const formYazilir = formVar && JSON.stringify(cevaplar) !== JSON.stringify(kayitli);
       const yazilan = formYazilir ? await api.post<RfqAyrintisi>(`${yol}/go-no-go-formu-yaz`, { cevaplar, surum: rfq.surum }) : null;
-      if (mod.current === 'puan') return yazilan ?? rfq;
+      // Karar bundan sonra reddedilirse kriterler yazılmıştır: yeniden denemede kendi yazdığımız sürüm geçerlidir.
+      if (yazilan !== null) al(yazilan);
+      if (mod.current === 'puan') return yazilan ?? canli;
       return api.post<RfqAyrintisi>(`${yol}/karar`, {
         karar: d.karar, neden: d.karar === 'no-go' && d.neden !== '' ? d.neden : null, aciklama: bosYap(d.aciklama), surum: yazilan?.surum ?? rfq.surum,
       });
@@ -441,7 +450,7 @@ function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSab
     basarili: (cevap) => {
       yerlestir(cevap);
       kapat();
-      if (cevap.formlar.goNoGo?.kayitId !== kayit?.kayitId) pdfKaydet(cevap, 'go-no-go');
+      if (cevap.formlar.goNoGo?.kayitId !== acilisKayitId) pdfKaydet(cevap, 'go-no-go');
       if (mod.current === 'karar') bildir('tamam', `${cevap.no}: ${cevap.durum === 'go' ? 'GO verildi.' : 'NO-GO verildi.'}`);
     },
     hatada: (h) => eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), h),
@@ -458,7 +467,7 @@ function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSab
   return (
     <>
       <YerindeForm
-        baslik="GO / NO-GO" form={form} vazgec={kapat} kaydetMetni="Puanları kaydet" kaydetIkincil={kararVar} uyari={gecmisAsamaUyarisi(rfq, 'go-no-go')}
+        baslik="GO / NO-GO" form={form} vazgec={kapat} kaydetMetni="Puanları kaydet" kaydetIkincil={kararVar} uyari={gecmisAsamaUyarisi(rfq, 'go-no-go')} yenile={yeni ? yenile : undefined}
         ek={kararVar && <Dugme tur="birincil" simge="check" disabled={form.gonderiliyor} onClick={kararIste}>{kararMetni}</Dugme>}
       >
         {engelVar && <p className="tc-sp-bildirim" role="status">{`Kural: engel olan başlık var (${engeller.join(', ')}); GO için gerekçe zorunlu.`}</p>}
@@ -566,6 +575,7 @@ export function KararKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenle: Duzen
   const gngSablonu = sablonlar.data?.sablonlar.find((s) => s.tur === 'go-no-go') ?? null;
   const kriterVar = gngSablonu !== null && gngSablonu.icerik.bolumler.some((b) => b.sorular.length > 0);
   const pdf = useFormPdfIndir(rfq, 'go-no-go');
+  const [yenileme, yenilemeYaz] = useState(0);
   const [yeniden, yenidenYaz] = useState(false);
   const [, adresYaz] = useSearchParams();
   const onTeknigeGit = () => { adresYaz((a) => { const y = new URLSearchParams(a); y.set('sekme', 'on-teknik'); return y; }, { replace: true }); };
@@ -593,7 +603,7 @@ export function KararKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenle: Duzen
     >
       {ozet !== null && <p className="tc-sp-rfq-ozet">{`Ön teknik: ${ozet}`}</p>}
       {duzenle.acik
-        ? <KararAlani rfq={rfq} sablon={gngSablonu?.icerik ?? null} kapat={duzenle.kapat} />
+        ? <KararAlani key={yenileme} rfq={rfq} sablon={gngSablonu?.icerik ?? null} kapat={duzenle.kapat} yenile={() => { yenilemeYaz((n) => n + 1); }} />
         : (
           <div className="tc-sp-yigin">
             {k !== null ? (
