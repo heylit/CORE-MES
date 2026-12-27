@@ -126,6 +126,15 @@ describe('5358 tablo yazısının geri kalan yolları', () => {
     expect([sure('11'), sure('13'), duzen().taslakVar('13')]).toEqual([[7], [5], false]);
   }, 20000);
 
+  it('yazılmayan hücresi olan ürünün üstüne rota kopyalanmaz, hücre durur', async () => {
+    const { duzen, yaz, hucre, sure } = await ac('yururlukte');
+    yaz({ 13: hucre({ haz: 'abc' }) });
+    let oldu = true;
+    act(() => { oldu = duzen().kopyala('11', '13'); });
+    expect([oldu, duzen().bekleyenSayisi('13'), sure('13')]).toEqual([false, 1, [5]]);
+    expect(screen.getByText(/kopyalamadan önce düzelt/)).toBeTruthy();
+  }, 20000);
+
   it('kırmızı hücre varken rota sekmesi değişmez', async () => {
     const { duzen, yaz, hucre } = await ac();
     yaz({ 11: hucre({ haz: 'abc' }) });
