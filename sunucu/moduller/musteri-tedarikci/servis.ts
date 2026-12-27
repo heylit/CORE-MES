@@ -20,7 +20,7 @@ import { TESIS_SAAT_DILIMI, tesisGunu } from '#paylasilan/zaman.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { HARITA_FIRMA_SINIRI, LOGO_CARI_SONUC_SINIRI, firmaKimligi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import { FIRMA_LISTESI_SINIRI, HARITA_FIRMA_SINIRI, LOGO_CARI_SONUC_SINIRI, firmaKimligi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
   LogoCariAramaCevabi, LogoCariCevabi, LogoCariGeriAlCevabi, LogoCariKartlariCevabi, LogoCariListeCevabi, LogoCariSatiri, LogoCariSonIslemCevabi,
   LogoCariTopluCevabi, LogoCariTopluSonucu, logoCariListeSorgusu, logoCariTopluGovdesi, LogodanFirmaAlGovdesi, LogoyaBaglaGovdesi,
@@ -28,8 +28,8 @@ import type {
 import { LOGO_CARI_LISTE_DURUMLARI, LOGO_CARI_SAYFA_BOYU, LOGO_CARI_TOPLU_SINIRI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { randomUUID } from 'node:crypto';
 import type {
-  Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaHaritasiCevabi, FirmaSatiri, FirmaSecimCevabi, FirmaTuru, HaritaFirmasi, MusteriSinifi, firmaListeSorgusu,
-  firmaSecimSorgusu, SiniflandirmaCevabi, SiniflandirmaSecenekleriCevabi, SiniflandirmaYazimi,
+  Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaHaritasiCevabi, FirmaKayitlariCevabi, FirmaSatiri, FirmaSecimCevabi, FirmaTuru, HaritaFirmasi, MusteriSinifi, firmaListeSorgusu,
+  firmaSecimSorgusu, SiniflandirmaCevabi, SiniflandirmaIcerigi, SiniflandirmaSecenekleriCevabi, SiniflandirmaYazimi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { KategoriAgaciDugumu as KategoriDugumu } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type { z } from 'zod';
@@ -114,6 +114,29 @@ async function kategoriOzetiEkle(db: Db, satirlar: FirmaSatiri[]): Promise<Firma
   });
 }
 
+function firmaBazinda<T extends { firmaId: number }>(satirlar: readonly T[]): Map<number, T[]> {
+  const m = new Map<number, T[]>();
+  for (const s of satirlar) {
+    const kendi = m.get(s.firmaId);
+    if (kendi === undefined) m.set(s.firmaId, [s]); else kendi.push(s);
+  }
+  return m;
+}
+
+export async function firmaKayitlari(db: Db): Promise<FirmaKayitlariCevabi> {
+  const l = await sorgular.firmaKayitlari(db, FIRMA_LISTESI_SINIRI);
+  const idler = l.map((f) => f.id);
+  const adlar = new Map((await agacOku(db) ?? []).map((d) => [ANAHTAR(d.tur, d.kod), d.ad]));
+  const kategoriler = firmaBazinda(await sorgular.firmaKategorileri(db, idler));
+  const sektorler = firmaBazinda(await sorgular.firmalarinSektorleri(db, idler));
+  const satirlar = l.map(({ toplam: _, ...f }) => ({
+    ...f,
+    kategoriler: (kategoriler.get(f.id) ?? []).map((k) => ({ tur: k.tur, kod: k.kod, ad: adlar.get(ANAHTAR(k.tur, k.kod)) ?? null })),
+    sektorler: (sektorler.get(f.id) ?? []).map((x) => ({ kod: x.kod, ad: x.ad })),
+  }));
+  return { firmalar: await izleriEkle(db, satirlar, await sorgular.firmaIzleri(db, idler)), toplam: l[0]?.toplam ?? 0 };
+}
+
 export async function siniflandirmaSecenekleri(db: Db): Promise<SiniflandirmaSecenekleriCevabi> {
   const agac = await agacOku(db);
   return { agacVar: agac !== null, kategoriler: agac === null ? [] : [...agac], sektorler: await sorgular.sektorler(db) };
@@ -135,9 +158,17 @@ export async function firmaSiniflandirmasi(db: Db, id: number): Promise<Siniflan
 // Kart sürümüyle (firma kartıyla aynı iyimser kilit). firmaDegistiBildir çağrılmaz: dinleyiciler (sevkiyat noktası, klasör eşitleme)
 // kartın kimlik ve adres alanlarıyla ilgilidir, sınıflandırmayla değil (Risk 4466 U1).
 export async function siniflandirmaKaydet(db: Db, kullanici: Kullanici, id: number, g: SiniflandirmaYazimi): Promise<SiniflandirmaCevabi> {
+  const firma = await kilitliGetir(db, id, g.surum);
+  await siniflandirmaYaz(db, firma, g);
+  if (!(await sorgular.firmaSurumuArtir(db, id, g.surum, kullanici.id))) throw eskiSurum();
+  return firmaSiniflandirmasi(db, id);
+}
+
+// Sürümü artırmaz: firma kartıyla birlikte yazılırken (5360) sürüm kart yazmasında bir kez artar.
+async function siniflandirmaYaz(db: Db, firma: Pick<Firma, 'id' | 'tur'>, g: SiniflandirmaIcerigi): Promise<void> {
+  const { id } = firma;
   const agac = await agacOku(db);
   if (agac === null) throw gecersiz('Kategori listesi okunamadı; sınıflandırma kaydedilemedi.');
-  const firma = await kilitliGetir(db, id, g.surum);
   const faaliyet = faaliyetTurleriHatasi(g.faaliyetTurleri, firma.tur);
   if ('hata' in faaliyet) throw dogrulama(faaliyet.hata.ileti, faaliyet.hata.alan);
   const eskiKategori = await sorgular.firmaKategorileri(db, [id]);
@@ -147,7 +178,6 @@ export async function siniflandirmaKaydet(db: Db, kullanici: Kullanici, id: numb
   });
   if ('hata' in sonuc) throw dogrulama(sonuc.hata.ileti, sonuc.hata.alan);
   const t = sonuc.temiz;
-  if (!(await sorgular.firmaSurumuArtir(db, id, g.surum, kullanici.id))) throw eskiSurum();
   await sorgular.kategoriYaz(db, id, siniflandirmaFarki(eskiKategori, t.kategoriler));
   await sorgular.sektorYaz(db, id, eskiSektor.filter((k) => !t.sektorler.includes(k)), t.sektorler.filter((k) => !eskiSektor.includes(k)));
   if (faaliyet.temiz !== null) {
@@ -155,7 +185,6 @@ export async function siniflandirmaKaydet(db: Db, kullanici: Kullanici, id: numb
     const eskiFaaliyet = (await sorgular.firmaFaaliyetTurleri(db, id)).map((x) => x.tur);
     await sorgular.faaliyetTuruYaz(db, id, eskiFaaliyet.filter((x) => !yeni.includes(x)), yeni.filter((x) => !eskiFaaliyet.includes(x)));
   }
-  return firmaSiniflandirmasi(db, id);
 }
 
 // Satın alma önerisi için: yalnız (tür, kod), not verilmez (Risk 4466). Yetki denetlemez.
@@ -200,8 +229,8 @@ function kimligiDenetle(k: FirmaKimligi): void {
 }
 
 // Kayıt zamanı ve kişi sunucudan yazılır (MT-4): gövdede gelse de şema onları geçirmez.
-export async function firmaEkle(db: Db, kullanici: Kullanici, govde: FirmaKimligi & { benzerOnayi?: number[] | undefined }): Promise<Firma> {
-  const { benzerOnayi, ...kimlik } = govde;
+export async function firmaEkle(db: Db, kullanici: Kullanici, govde: FirmaKimligi & { benzerOnayi?: number[] | undefined; siniflandirma?: SiniflandirmaIcerigi | undefined }): Promise<Firma> {
+  const { benzerOnayi, siniflandirma, ...kimlik } = govde;
   const k = { ...kimlik, musteriSinifi: musteriSinifiTuru(govde.tur, govde.musteriSinifi) };
   kimligiDenetle(k);
   if (k.kod === null || k.kod.trim() === '') k.kod = await firmaKoduVer(db, k.tur);
@@ -212,6 +241,7 @@ export async function firmaEkle(db: Db, kullanici: Kullanici, govde: FirmaKimlig
   }
   const firma = await firmaKaydet(db, k, kullanici.id);
   if (!firma) throw new Error('Firma eklenemedi.');
+  if (siniflandirma !== undefined) await siniflandirmaYaz(db, firma, siniflandirma);
   await firmaDegistiBildir(db, { firmaId: firma.id, kaldirilanAdresId: null, kisiId: kullanici.id });
   return firma;
 }
@@ -264,6 +294,7 @@ export async function firmaGuncelle(db: Db, kullanici: Kullanici, id: number, d:
     varMi: async () => (await sorgular.firmaVarMi(db, id)) !== null,
     bulunamadiIletisi: 'Firma bulunamadı.',
   }));
+  if (d.siniflandirma !== undefined) await siniflandirmaYaz(db, yeni, d.siniflandirma);
   farkYaz(ek, `firma:${id}`, eski, yeni);
   await firmaDegistiBildir(db, { firmaId: id, kaldirilanAdresId: null, kisiId: kullanici.id });
   return yeni;
@@ -646,7 +677,7 @@ export async function degerlendirmeMatrisi(db: Db, an: number = Date.now()): Pro
 
 // Logo modülü bu modülü ithal eder; ters yöndeki okuma sunucu/kablolama.ts'nin bağladığı çözücülerledir. Bağlanmamışsa okuma "kapalı" döner.
 export type LogoCariSonucu<T> = { tur: 'tamam'; veri: T } | { tur: 'kapali' | 'ortam-degiskeni-yok' | 'hata'; ileti: string };
-export type LogoCariAramaCozucusu = (db: Db, metin: string) => Promise<LogoCariSonucu<LogoCariBilgisi[]>>;
+export type LogoCariAramaCozucusu = (db: Db, kisiId: number, metin: string) => Promise<LogoCariSonucu<LogoCariBilgisi[]> | { tur: 'mesgul'; ileti: string }>;
 export type LogoCariOkumaCozucusu = (db: Db, kod: string) => Promise<LogoCariSonucu<LogoCariBilgisi | null>>;
 let logoCariAramasi: LogoCariAramaCozucusu | null = null;
 let logoCariOkumasi: LogoCariOkumaCozucusu | null = null;
@@ -722,7 +753,7 @@ async function logoCariSatirlari(db: Db, cariler: readonly LogoCariBilgisi[]): P
 
 // Okuma transaction dışındadır (uç txDisi): köprü 60 saniyeye kadar bekleyebilir; eşleşme sorgusu doğrudan veritabanıyla koşar.
 export async function logodaCariAra(db: Db, kullanici: Kullanici, metin: string): Promise<LogoCariAramaCevabi> {
-  const r = logoCariAramasi ? await logoCariAramasi(db, metin) : BAGLI_DEGIL;
+  const r = logoCariAramasi ? await logoCariAramasi(db, kullanici.id, metin) : BAGLI_DEGIL;
   if (r.tur !== 'tamam') return { durum: r.tur, ileti: r.ileti, cariler: [] };
   const cariler = r.veri.slice(0, LOGO_CARI_SONUC_SINIRI);
   bellegeYaz(kullanici.id, cariler);
@@ -738,7 +769,7 @@ export async function logodanCariOku(db: Db, kullanici: Kullanici, kod: string):
 }
 
 // 2118-2 a: TMI'de eşleşen firma varsa yeni kart açılmaz. Kod ve Logo cari kodu Logo kodudur (2118-1 a); kalan alanlar formdan gelir.
-export async function logodanFirmaAl(db: Db, kullanici: Kullanici, g: LogodanFirmaAlGovdesi & FirmaKimligi): Promise<Firma> {
+export async function logodanFirmaAl(db: Db, kullanici: Kullanici, g: LogodanFirmaAlGovdesi & FirmaKimligi & { siniflandirma?: SiniflandirmaIcerigi | undefined }): Promise<Firma> {
   const cari = bellektenOku(kullanici.id, g.logoKodu);
   const kodHatasi = logoCariKoduHatasi(cari.kod);
   if (kodHatasi) throw gecersiz(kodHatasi);

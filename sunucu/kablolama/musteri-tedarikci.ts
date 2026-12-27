@@ -9,7 +9,7 @@ import { bag } from './bag.ts';
 import { type Zincir, musteriMi, firmaBilgisi, esitle } from './ortak.ts';
 
 // 2118: cari okuması uçta transaction dışında koşar (köprü 60 sn bekleyebilir); logonun ayar okuması aynı bağlantıyı kullanır.
-const cariAra = (db: Db, metin: string) => logo.logodaCariAra({ tx: (f) => f(db) }, metin);
+const cariAra = (db: Db, kisiId: number, metin: string) => logo.logodaCariAra({ tx: (f) => f(db) }, kisiId, metin);
 const cariOku = (db: Db, kod: string) => logo.logodanCariOku({ tx: (f) => f(db) }, kod);
 const crmKodlariOku = (db: Db, kod: string) => logo.logodanCrmKodlari({ tx: (f) => f(db) }, kod);
 async function firmaZinciri(db: Db, id: number): Promise<Zincir | null> {

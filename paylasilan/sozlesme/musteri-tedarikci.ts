@@ -104,13 +104,44 @@ export const benzerFirma = z.object({
 export type BenzerFirma = z.infer<typeof benzerFirma>;
 export const benzerFirmaAyrintisi = z.object({ benzerFirmalar: z.array(benzerFirma).min(1) });
 const benzerOnayi = z.array(z.number().int().positive()).max(500).optional();
-export const firmaEkleGovdesi = firmaKimligi.extend({ benzerOnayi });
+// 4466: firmanın sattığı ya da yaptığı kategoriler (Malzemeler kategori ağacının (tür, kod) anahtarı) ve sektörleri. Sınırlar kuralda
+// (MT-SNF), şema yalnız biçimi tutar: kural iletisi kullanıcıya alan adıyla gider.
+export const SINIFLANDIRMA_KATEGORI_SINIRI = 40;
+export const SINIFLANDIRMA_SEKTOR_SINIRI = 10;
+export const SINIFLANDIRMA_NOT_SINIRI = 200;
+export const KATEGORI_SUZGECI_DESENI = /^(hammadde|sarf|demirbas|hizmet)\|[^|\s]{1,40}$/;
+export const SEKTOR_KODU_DESENI = /^[a-z][a-z0-9-]{1,29}$/;
+export const kategoriTuru = z.enum(KATEGORI_AGACI_TURLERI);
+const kategoriKodu = z.string().trim().min(1, 'Kategori kodu boş olamaz.').max(40, 'En çok 40 karakter.');
+const sektorKodu = z.string().regex(SEKTOR_KODU_DESENI, 'Sektör kodu geçersiz.');
+// 4513 D7 (TL.002): faaliyet türü sistemin sabit listesidir; çoklu. Tedarikçide en az bir (kural MT-SNF-6).
+export const FAALIYET_TURLERI = ['uretim', 'tasarim', 'hizmet', 'hammadde'] as const;
+export const faaliyetTuru = z.enum(FAALIYET_TURLERI);
+export type FaaliyetTuru = z.output<typeof faaliyetTuru>;
+// Kayıt sınırı kuralın işidir; burada yalnız aşırı büyük gövdeyi kesen geniş tavan vardır.
+export const siniflandirmaIcerigi = z.object({
+  kategoriler: z.array(z.object({
+    tur: kategoriTuru,
+    kod: kategoriKodu,
+    aciklama: z.string().max(1000).nullish().transform((m) => (m === undefined || m === null ? null : m)),
+  })).max(500),
+  sektorler: z.array(sektorKodu).max(100),
+  // Gelmezse kayıtlı faaliyet türleri değişmez (alandan önce yazılmış istemci).
+  faaliyetTurleri: z.array(faaliyetTuru).max(20).optional(),
+});
+export type SiniflandirmaIcerigi = z.output<typeof siniflandirmaIcerigi>;
+export const siniflandirmaKaydetGovdesi = siniflandirmaIcerigi.extend(beklenenSurum);
+export type SiniflandirmaKaydetGovdesi = z.input<typeof siniflandirmaKaydetGovdesi>;
+export type SiniflandirmaYazimi = z.output<typeof siniflandirmaKaydetGovdesi>;
+// 5360: firma ve sınıflandırması tek işlemde yazılır; sınıflandırma reddedilirse firma da yazılmaz. Gelmezse kayıtlı sınıflandırmaya dokunulmaz.
+const birlikteSiniflandirma = { siniflandirma: siniflandirmaIcerigi.optional() };
+export const firmaEkleGovdesi = firmaKimligi.extend({ benzerOnayi, ...birlikteSiniflandirma });
 export type FirmaEkleGovdesi = z.input<typeof firmaEkleGovdesi>;
 // Düzeltmede koordinat gönderilmezse (ikisi de yoksa) kartınki korunur: koordinatı bilmeyen ekran (finans çerçevesi) onu silmesin.
 // null açıkça siler.
 const koordinatKorunur = { enlem: z.number().min(-90).max(90).nullable().optional(), boylam: z.number().min(-180).max(180).nullable().optional() };
 // Sınıf da öyle: gönderilmezse korunur, null siler.
-export const firmaGuncelleGovdesi = firmaKimligi.extend({ ...koordinatKorunur, musteriSinifi: musteriSinifi.nullable().optional(), ...beklenenSurum });
+export const firmaGuncelleGovdesi = firmaKimligi.extend({ ...koordinatKorunur, musteriSinifi: musteriSinifi.nullable().optional(), ...birlikteSiniflandirma, ...beklenenSurum });
 export type FirmaGuncelleGovdesi = z.input<typeof firmaGuncelleGovdesi>;
 export type FirmaDuzeltmesi = z.output<typeof firmaGuncelleGovdesi>;
 export const firmaDurumGovdesi = z.object(beklenenSurum);
@@ -195,34 +226,6 @@ export type Adres = z.output<typeof adresSemasi>;
 export const firmaAyrintiCevabi = z.object({ firma: firmaSemasi, adresler: z.array(adresSemasi).max(ADRES_SINIRI) });
 export type FirmaAyrintiCevabi = z.output<typeof firmaAyrintiCevabi>;
 
-// 4466: firmanın sattığı ya da yaptığı kategoriler (Malzemeler kategori ağacının (tür, kod) anahtarı) ve sektörleri. Sınırlar kuralda
-// (MT-SNF), şema yalnız biçimi tutar: kural iletisi kullanıcıya alan adıyla gider.
-export const SINIFLANDIRMA_KATEGORI_SINIRI = 40;
-export const SINIFLANDIRMA_SEKTOR_SINIRI = 10;
-export const SINIFLANDIRMA_NOT_SINIRI = 200;
-export const KATEGORI_SUZGECI_DESENI = /^(hammadde|sarf|demirbas|hizmet)\|[^|\s]{1,40}$/;
-export const SEKTOR_KODU_DESENI = /^[a-z][a-z0-9-]{1,29}$/;
-export const kategoriTuru = z.enum(KATEGORI_AGACI_TURLERI);
-const kategoriKodu = z.string().trim().min(1, 'Kategori kodu boş olamaz.').max(40, 'En çok 40 karakter.');
-const sektorKodu = z.string().regex(SEKTOR_KODU_DESENI, 'Sektör kodu geçersiz.');
-// 4513 D7 (TL.002): faaliyet türü sistemin sabit listesidir; çoklu. Tedarikçide en az bir (kural MT-SNF-6).
-export const FAALIYET_TURLERI = ['uretim', 'tasarim', 'hizmet', 'hammadde'] as const;
-export const faaliyetTuru = z.enum(FAALIYET_TURLERI);
-export type FaaliyetTuru = z.output<typeof faaliyetTuru>;
-// Kayıt sınırı kuralın işidir; burada yalnız aşırı büyük gövdeyi kesen geniş tavan vardır.
-export const siniflandirmaKaydetGovdesi = z.object({
-  kategoriler: z.array(z.object({
-    tur: kategoriTuru,
-    kod: kategoriKodu,
-    aciklama: z.string().max(1000).nullish().transform((m) => (m === undefined || m === null ? null : m)),
-  })).max(500),
-  sektorler: z.array(sektorKodu).max(100),
-  // Gelmezse kayıtlı faaliyet türleri değişmez (alandan önce yazılmış istemci).
-  faaliyetTurleri: z.array(faaliyetTuru).max(20).optional(),
-  ...beklenenSurum,
-});
-export type SiniflandirmaKaydetGovdesi = z.input<typeof siniflandirmaKaydetGovdesi>;
-export type SiniflandirmaYazimi = z.output<typeof siniflandirmaKaydetGovdesi>;
 // ad null: kayıtlı kod ağaçta yok (silinmiş hammadde ailesi gibi); ekran "listede yok" der.
 export const firmaKategorisiSemasi = z.object({ tur: kategoriTuru, kod: z.string(), ad: z.string().nullable(), aciklama: z.string().nullable(), aktif: z.boolean() });
 export type FirmaKategorisi = z.output<typeof firmaKategorisiSemasi>;
@@ -277,6 +280,25 @@ export const firmaListeSorgusu = z.object({
 export type FirmaListeSorgusu = z.input<typeof firmaListeSorgusu>;
 export const firmaListesiCevabi = listeCevapSemasi(firmaSatiri);
 export type FirmaListesiCevabi = z.output<typeof firmaListesiCevabi>;
+
+// 5360: Firmalar sayfasının bütün listesi; süzme, arama ve sıralama istemcidedir. Alan listesi kapalıdır (strict): açık adres, not, vade,
+// para birimi ve finans rakamı girmez. toplam sınırı aşan kaydı söyler; ekran bulunmayan aramada "yok" demez.
+export const FIRMA_LISTESI_SINIRI = 5000;
+export const firmaKaydi = z.strictObject({
+  ...firmaSemasi.pick({
+    id: true, kod: true, ad: true, tur: true, fason: true, vergiNo: true, il: true, aktif: true, logoCariKodu: true, logoKayitNo: true, telefon: true, ePosta: true,
+  }).shape,
+  musteriSinifi: musteriSinifi.nullable(),
+  // Logo'ya bağlanırken bırakılan bütün kodlar, son bırakılan önde; arama onları da bulur (3473).
+  eskiKodlar: z.array(z.string()),
+  // ad null: kod kategori ağacında yok.
+  kategoriler: z.array(z.strictObject({ tur: kategoriTuru, kod: z.string(), ad: z.string().nullable() })),
+  sektorler: z.array(z.strictObject({ kod: z.string(), ad: z.string() })),
+  iz: kayitIziSemasi.optional(),
+});
+export type FirmaKaydi = z.output<typeof firmaKaydi>;
+export const firmaKayitlariCevabi = z.strictObject({ firmalar: z.array(firmaKaydi).max(FIRMA_LISTESI_SINIRI), toplam: z.number().int().nonnegative() });
+export type FirmaKayitlariCevabi = z.output<typeof firmaKayitlariCevabi>;
 
 // Kayıt akışlarındaki seçim kutusu: yalnız aktif firmalar; varsayılan para birimi ve vade yeni belgeye öneridir (FNS-52).
 export const firmaSecimSorgusu = z.object({
@@ -507,7 +529,8 @@ export type DegerlendirmeCevabi = z.output<typeof degerlendirmeCevabi>;
 // Logo'dan cari arama ve alma (2118; kararlar 2118-1 a, 2118-2 a, 2118-3 a). Arama ve tek cari okuması köprüyü transaction dışında
 // çağırır; alma ve bağlama komutu köprüye gitmez, aynı kişinin son aramasında görülen cariyi kullanır (süresi dolduysa yeniden aranır).
 export const LOGO_CARI_ARAMA_EN_COK = 100;
-export const LOGO_CARI_DURUMLARI = ['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata'] as const;
+// mesgul: Logo'nun sırası ya da kişinin dakikalık araması dolu; istek gitmedi (5360, 4463 korumaları).
+export const LOGO_CARI_DURUMLARI = ['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata', 'mesgul'] as const;
 // Eşleşme sırası: Logo kayıt numarası, Logo cari kodu, firma kodu, vergi numarası (2118-2 a: eşleşen varsa yeni kart açılmaz).
 export const LOGO_CARI_ESLESME_NEDENLERI = ['kayit-no', 'cari-kodu', 'kod', 'vergi-no'] as const;
 
@@ -558,7 +581,7 @@ export const logoCariCevabi = z.object({ ...logoCariDurumu, cari: logoCariSatiri
 export type LogoCariCevabi = z.output<typeof logoCariCevabi>;
 
 // Formdaki kod ve Logo cari kodu sunucuda Logo koduyla değiştirilir; gövdede başka değer gelse de yazılmaz.
-export const logodanFirmaAlGovdesi = firmaKimligi.extend({ logoKodu, benzerOnayi });
+export const logodanFirmaAlGovdesi = firmaKimligi.extend({ logoKodu, benzerOnayi, ...birlikteSiniflandirma });
 export type LogodanFirmaAlGovdesi = z.input<typeof logodanFirmaAlGovdesi>;
 export const logoyaBaglaGovdesi = z.object({ logoKodu, ...beklenenSurum });
 export type LogoyaBaglaGovdesi = z.input<typeof logoyaBaglaGovdesi>;
