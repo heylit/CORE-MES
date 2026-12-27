@@ -4,10 +4,11 @@ import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { ayrilanParcaOrtami } from './ayrilan-parca-ortak.test.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 
 const SIRA = 16;
 describe('sayı azaltmada parçanın kalitesi, rastgele sıra (5345; gerçek PostgreSQL)', () => {
-  const { alindi, basla, denge, dus, ekle, emirAc, gonder, istek, kisi, makineEkle, o, olur, statu, tx, yeniFreze, yer } = ayrilanParcaOrtami('ak_rastgele');
+  const { alindi, basla, denge, dus, ekle, emirAc, gonder, istek, kisi, makineEkle, o, olur, say, statu, tx, yeniFreze, yer } = ayrilanParcaOrtami('ak_rastgele');
   type Hal = Record<'bekleyen' | 'red' | 'serbest', number>;
   for (let tohum = 1; tohum <= SIRA; tohum += 1) test(`sıra ${String(tohum)}: azaltma reddedilmiş parçayı azaltmaz; her kalitede sayılan ile stoktaki aynı kalır`, async () => {
     let s = tohum * 7919;
@@ -67,6 +68,44 @@ describe('sayı azaltmada parçanın kalitesi, rastgele sıra (5345; gerçek Pos
       // Karar yoldaki teslimi bölmez, çeviremediğini söyler; o andan sonra stok sayımı izlemez.
       if (uyari !== null) break;
       for (const k of ['bekleyen', 'red', 'serbest'] as const) assert.ok(Math.abs(simdi[k] - adet[k] * b) <= pay, `${k} stokta ${String(simdi[k])}, sayılan ${String(adet[k] * b)}: ${m}`);
+    }
+    await denge();
+  });
+  // Kalite elle ve başka işin adıyla değişince kimin parçası olduğu bilinmez; yine de geçen azaltma eksik kalmaz.
+  for (let tohum = 1; tohum <= SIRA; tohum += 1) test(`sıra ${String(tohum)}: kalitesi elle değişen ortak lotta geçen azaltma tam düşer`, async () => {
+    let s = tohum * 6101;
+    const r = (n: number): number => { s = (s * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((s / 2_147_483_648) * n); };
+    const iz: string[] = [];
+    await yeniFreze();
+    const a = await emirAc(60);
+    const c = await emirAc(60, { ist: { ...a.ist, makine: await makineEkle(a.ist.id) }, parti: a.parti });
+    const y = await kisi('yonetici');
+    for (const e of [a, c]) { await basla(e.id); await say(e.id, 3 + r(4)); }
+    const toplam = async () => (await o().vt.tek<{ stok: number; sayilan: number }>(
+      `SELECT (SELECT COALESCE(sum(miktar), 0)::float FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2) AS stok,
+              (SELECT COALESCE(sum(adet), 0)::int FROM uretim_sayimi WHERE emir_id = ANY($3::int[])) AS sayilan`, [yer.hm, statu.get(10), [a.id, c.id]]))!;
+    const duran = () => o().vt.sorgu<{ kalite: 'serbest' | 'red' | 'sartli'; adet: number }>(
+      'SELECT kalite_durumu AS kalite, miktar::int AS adet FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND konum_id = $3 AND miktar > 0 ORDER BY 1', [yer.hm, statu.get(10), a.ist.konum]);
+    for (let i = 0; i < 12; i += 1) {
+      const e = r(2) === 0 ? a : c, ad = e === a ? 'a' : 'c', l = await duran(), satir = l[r(Math.max(l.length, 1))], z = r(10), adet = satir === undefined ? 0 : 1 + r(satir.adet);
+      const sayi = (await o().vt.tek<{ n: number }>("SELECT COALESCE(sum(adet) FILTER (WHERE tur = 'saglam'), 0)::int AS n FROM uretim_sayimi WHERE emir_id = $1", [e.id]))!.n;
+      if (z < 2 || satir === undefined) { iz.push(`${ad}+1`); await say(e.id, 1); } else if (z < 5) {
+        const hedef = (['serbest', 'red', 'sartli'] as const).filter((k) => k !== satir.kalite)[r(2)]!, isim = [a.id, c.id, null][r(3)]!;
+        iz.push(`${satir.kalite}>${hedef} ${String(adet)} ${isim === a.id ? 'a' : isim === c.id ? 'c' : 'adsız'}`);
+        await tx((db) => kaliteDegistir(db, y.id, { malzemeId: yer.hm, konumId: a.ist.konum, partiId: a.parti, statuId: statu.get(10)!, kaynak: satir.kalite, hedef, miktar: BigInt(adet) * 1000n, uretimEmriId: isim, aciklama: 'ORN düzeltme' }));
+      } else if (z < 6) {
+        if (satir.kalite !== 'serbest') continue;
+        const adsiz = r(3) === 0;
+        iz.push(`${adsiz ? 'adsız' : ad} gönder ${String(adet)}`);
+        const gonderilen = await gonder(e, adet, { ...(adsiz && { uretimEmriId: null }) }).catch((x: Error) => { iz.push(`(x ${x.message.slice(0, 50)})`); return null; });
+        if (gonderilen !== null) await alindi(gonderilen, adet);
+      } else if (sayi > 0) {
+        const n = 1 + r(sayi);
+        iz.push(`${ad}-${String(n)}`);
+        await dus(e.id, n).catch((x: Error) => { assert.match(x.message, /OP 10: /u, iz.join(' ')); iz.push('(x)'); });
+      }
+      const t = await toplam();
+      assert.equal(t.stok, t.sayilan, iz.join(' '));
     }
     await denge();
   });

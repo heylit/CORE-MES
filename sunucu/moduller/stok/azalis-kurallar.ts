@@ -22,6 +22,8 @@ export interface AzalisHali {
   sayilan: Record<'bekleyen' | 'red', bigint>;
   // Emrin istasyonda duran payı ve stoğa yansımamış sayımı.
   pay: bigint; yansimayan: bigint;
+  // İstasyonda duran parçanın iş başına bütün kalitelerdeki payı; yoksa öteki işin netine olduğu gibi güvenilir.
+  paylar?: readonly { uretimEmriId: number; miktar: bigint }[];
   // Parça başı miktar. Sayıdan hesaplanan ile stoktaki arasında bunun yarısından az fark yuvarlamadır.
   parca: bigint;
 }
@@ -30,11 +32,17 @@ export interface AzalisPayi { alinabilen: bigint; kirinti: bigint; tavanlar: Kal
 // başka kalitenin sayımı geri alabilir.
 export function azalisPayi(h: AzalisHali): AzalisPayi {
   const kirinti = enAzi(5n, h.parca / 2n);
+  // Kalite başka işin adıyla değişmişse o işin bekleyen ya da red neti istasyondaki bütün payını aşar; yalnız aşan kısım kesin onun değildir.
+  const butunPay = h.paylar && new Map(h.paylar.map((p) => [p.uretimEmriId, sifirdan(p.miktar)]));
+  const otekininNeti = (n: AzalisNeti): bigint => {
+    const net = binde(n.net);
+    return butunPay === undefined || h.emirler.includes(n.uretimEmriId) ? net : enAzi(net, butunPay.get(n.uretimEmriId) ?? 0n);
+  };
   const olc = (s: 'bekleyen' | 'red') => {
     const benim = h.netler[s].filter((n) => h.emirler.includes(n.uretimEmriId));
     const burada = konumdakiPay({
       emirler: h.emirler, duran: topla(h.duran.filter((d) => sinifi(d.kaliteDurumu) === s), (d) => sifirdan(binde(d.serbest))),
-      paylar: h.netler[s].filter((n) => n.konumId === h.konumId).map((n) => ({ uretimEmriId: n.uretimEmriId, miktar: binde(n.net) })),
+      paylar: h.netler[s].filter((n) => n.konumId === h.konumId).map((n) => ({ uretimEmriId: n.uretimEmriId, miktar: otekininNeti(n) })),
     });
     const yolda = topla(benim.filter((n) => n.konumId === h.konumId), (n) => binde(n.yolda));
     const baska = (yerinde: boolean): bigint => sifirdan(topla(benim.filter((n) => n.konumId !== h.konumId && n.yerinde === yerinde), (n) => binde(n.net) + binde(n.yolda)));
@@ -44,9 +52,10 @@ export function azalisPayi(h: AzalisHali): AzalisPayi {
     const adsiz = sifirdan(topla(benim.filter((n) => n.konumId === h.konumId), (n) => binde(n.net)) - burada);
     return { burada, yolda, giden: giden + adsiz, artan: artan * 2n >= h.parca ? artan : 0n, eksik: -artan * 2n >= h.parca ? -artan : 0n };
   };
-  const [bekleyen, red] = [olc('bekleyen'), olc('red')];
+  const bekleyen = olc('bekleyen'), red = olc('red');
   const redden = enAzi(red.burada, red.artan);
-  const oteki = sifirdan(h.pay - bekleyen.burada - red.burada);
+  // Payın o kalitede duran karşılığı yoksa parça istasyonda değildir; alınabilir sayılırsa azaltma eksik kalır.
+  const oteki = enAzi(sifirdan(h.pay - bekleyen.burada - red.burada), topla(h.duran.filter((d) => sinifi(d.kaliteDurumu) === 'oteki'), (d) => sifirdan(binde(d.serbest))));
   const redTavani: KaliteTavani = { kapsar: (k) => sinifi(k) === 'red', enCok: redden };
   const ortak = { kirinti, yolda: h.sayim === 'karar_bekliyor' ? bekleyen.yolda : 0n, bekleyenAyrilan: bekleyen.giden };
   if (h.sayim === 'karar_bekliyor') {

@@ -8,6 +8,7 @@ import { kilitteBekleyenler } from '../../test-ortak.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { olcumAyirmasiOrtami } from './olcum-ayirmasi-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
+import { statuTasi } from './servis/uretim.ts';
 
 describe('sayı azaltmada parçanın kalitesi (5345; gerçek PostgreSQL)', () => {
   const {
@@ -172,6 +173,31 @@ describe('sayı azaltmada parçanın kalitesi (5345; gerçek PostgreSQL)', () =>
     await redde(a, () => bekleyenSay(a.id, -1), AYRILDI(5));
     await karar(c.id, 'onay');
     assert.deepEqual(await parcalar(a), { bekleyen: [0, 5], red: [6, 0], serbest: [4, 0] });
+  });
+  test('K8: işin adı yazılmadan gitmiş parçanın yerine komşu işin reddi geri alınmaz, azaltma eksik de kalmaz', async () => {
+    const a = await redli(0);
+    const c = await emirAc(20, { ist: { ...a.ist, makine: await makineEkle(a.ist.id) }, parti: a.parti });
+    await basla(c.id);
+    await say(c.id, 5);
+    const kisiId = (await kisi('yonetici')).id, st = statu.get(10)!;
+    await tx((db) => statuTasi(db, kisiId, {
+      malzemeId: yer.hm, partiId: a.parti, kaynakKonumId: a.ist.konum, hedefKonumId: yer.freze.konum, kaynakStatuId: st, hedefStatuId: st,
+      kaynakKalite: 'serbest', hedefKalite: 'serbest', miktar: 5000n, aciklama: 'ORN taşıma',
+    }));
+    await redde(c, () => dus(c.id, 1), /^OP 10: bu istasyondan en çok 0 adet geri alınabilir/u);
+    assert.deepEqual(await parcalar(a), { bekleyen: [0, 0], red: [6, 0], serbest: [0, 5] });
+  });
+  for (const hedef of ['red', 'karar_bekliyor'] as const) test(`K8: parça öteki işin adıyla ${hedef} yapılmışsa azaltma öteki işin saydığı parçayı almaz`, async () => {
+    await yeniFreze();
+    const c = await emirAc(20), a = await emirAc(20, { ist: { ...c.ist, makine: await makineEkle(c.ist.id) }, parti: c.parti });
+    for (const e of [c, a]) await basla(e.id);
+    await bekleyenSay(c.id, 5);
+    if (hedef === 'karar_bekliyor') await karar(c.id, 'ret');
+    await say(a.id, 5);
+    const y = await kisi('yonetici');
+    await tx((db) => kaliteDegistir(db, y.id, { malzemeId: yer.hm, konumId: c.ist.konum, partiId: c.parti, statuId: statu.get(10)!, kaynak: 'serbest', hedef, miktar: 5000n, uretimEmriId: c.id, aciklama: 'ORN düzeltme' }));
+    await redde(a, () => dus(a.id, 5), /^OP 10: /u);
+    assert.deepEqual(await parcalar(c), { bekleyen: [5, 0], red: [5, 0], serbest: [0, 0] });
   });
   test('E7: ofisin sayım düzeltmesi ve üretim girişi tablosu aynı iletiyi alır, hiçbir şey yazmaz', async () => {
     const e = await redli(0);

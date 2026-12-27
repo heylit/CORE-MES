@@ -21,7 +21,7 @@ async function kaliteSayilari(db: Db, isEmriId: number, emirler: readonly number
 // Satırlar kilitlendikten sonra çağrılır. Döner null: duran parça azaltılan sayımın kalitesinde, kalite seçimi değiştirmez.
 export async function azalisKalitesi(
   db: Db, y: Yazim, hal: Hal,
-  g: { emirler: readonly number[]; duran: readonly { kaliteDurumu?: KaliteDurumu; serbest: string }[]; pay: bigint; cevrilen: readonly { burada: boolean; miktar: bigint }[]; istenen: bigint; azalis: Azalis },
+  g: { emirler: readonly number[]; duran: readonly { kaliteDurumu?: KaliteDurumu; serbest: string }[]; pay: bigint; paylar?: readonly { uretimEmriId: number; miktar: bigint }[]; cevrilen: readonly { burada: boolean; miktar: bigint }[]; istenen: bigint; azalis: Azalis },
 ): Promise<AzalisKalitesi | null> {
   const sayim = y.kalite ?? 'serbest';
   // Kalite kararının geri alınmasında sayım ile parçanın adımı ayrıdır; orada seçim kararın kendisinindir.
@@ -48,7 +48,7 @@ export async function azalisKalitesi(
   const kolunDurani = [...netler.bekleyen, ...netler.red]
     .filter((n) => n.konumId === y.konumId && n.uretimEmriId !== y.uretimEmriId && g.emirler.includes(n.uretimEmriId)).reduce((t, n) => t + binde(n.net), 0n);
   const p = azalisPayi({
-    sayim, konumId: y.konumId, emirler: g.emirler, duran: g.duran, pay: g.pay, yansimayan, parca, netler,
+    sayim, konumId: y.konumId, emirler: g.emirler, duran: g.duran, pay: g.pay, paylar: g.paylar, yansimayan, parca, netler,
     // Bekleyen sayım azaltılırken sayaç azalmış hâliyle okunur.
     sayilan: { bekleyen: malzemeye(sayi.bekleyen + (sayim === 'karar_bekliyor' ? g.azalis.adet : 0n)), red: malzemeye(sayi.red) },
   });
