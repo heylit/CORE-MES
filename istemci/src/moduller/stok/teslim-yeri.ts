@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 
 // 4653: Üretim Terminali açıkken istasyonunun kodu burada durur; Okut paneli açılınca bulunduğum istasyon önce budur. Terminal kapanınca silinir.
 let terminalKodu: string | null = null;
@@ -22,6 +22,10 @@ export function teslimAlIstasyonu(kutu: TeslimKutusuCevabi, odakIstasyonId: numb
   if (terminal !== undefined) return terminal;
   if (kutu.buradakiIstasyonId !== null) return kutu.buradakiIstasyonId;
   if (kapsamda(son)) return son;
-  const gelen = kutu.gelenler.find((t) => kapsamda(t.hedef.istasyonId))?.hedef.istasyonId;
+  const gelen = kutu.gelenler.find((t) => t.baskasinin !== true && kapsamda(t.hedef.istasyonId))?.hedef.istasyonId;
   return gelen ?? (kutu.istasyonlar.length === 1 ? kutu.istasyonlar[0]!.id : null);
 }
+
+// 5350: başkasının işi olan teslim listede yoktur; kişi o istasyonu kendi konumu seçtiyse (ya da terminali açıksa) oradaki işi yapıyordur, görür.
+export const banaCikan = (t: Pick<Teslim, 'baskasinin' | 'hedef'>, istasyonId: number | null): boolean =>
+  t.baskasinin !== true || (istasyonId !== null && t.hedef.istasyonId === istasyonId);
