@@ -26,11 +26,15 @@ export function cevabiYaz(istemci: QueryClient, cevap: FirmaCevabi | FirmaAyrint
     if ('adresler' in cevap) return cevap;
     return onceki && { ...onceki, firma: cevap.firma };
   });
+  // Sınıflandırma kartın sürümünü taşır; eski sürümle duran kopya sonraki düzenlemede yalancı çakışma verirdi.
+  void istemci.invalidateQueries({ queryKey: anahtarlar.siniflandirma(cevap.firma.id) });
   void istemci.invalidateQueries({ queryKey: anahtarlar.listeler });
 }
 
 export function eskiyseYenile(istemci: QueryClient, id: number, hata: unknown): void {
-  if (surumCakismasiMi(hata)) void istemci.invalidateQueries({ queryKey: anahtarlar.ayrinti(id) });
+  if (!surumCakismasiMi(hata)) return;
+  void istemci.invalidateQueries({ queryKey: anahtarlar.ayrinti(id) });
+  void istemci.invalidateQueries({ queryKey: anahtarlar.siniflandirma(id) });
 }
 
 // Tekrar korumalı ekleme: aynı gövde sonucu bilinmeyen bir hatadan sonra yeniden gönderilirse aynı kimlikle gider,

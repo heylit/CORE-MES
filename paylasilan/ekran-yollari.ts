@@ -34,6 +34,7 @@ const MENUDE_OLMAYAN_YOLLAR: readonly string[] = [
   '/logo-irsaliyeleri/:firma/:donem/:kayitNo',
   '/malzeme-izi/:id',
   '/malzemeler/:bolum', '/malzemeler/kart/:kimlik',
+  '/musteri-tedarikci/fason', '/musteri-tedarikci/musteriler', '/musteri-tedarikci/tedarikciler',
   '/nizamiye/habersiz',
   '/ortak-dosyalar/hazir/:liste',
   '/plan/:gorunum', '/plan/analiz', '/plan/motor-ayarlari', '/plan/mrp', '/plan/plan-sagligi', '/plan/veri-sagligi',
