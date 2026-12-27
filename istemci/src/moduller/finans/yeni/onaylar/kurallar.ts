@@ -35,6 +35,10 @@ export function ayniGunMetni(t: Pick<OnayTalebi, 'ayrinti'>): string | null {
   return parcalar.length === 0 ? null : `Bu firmaya ${parcalar.join(', ')}`;
 }
 
+// Kayda yazılacak iptal nedeni, gerekçeyle aynıysa yinelenmez.
+export const iptalNedeniMetni = (t: Pick<OnayTalebi, 'ayrinti' | 'gerekce'>): string | null =>
+  t.ayrinti.iptalNedeni === null || t.ayrinti.iptalNedeni === t.gerekce ? null : `İptal nedeni: ${t.ayrinti.iptalNedeni}`;
+
 export type OnayEylemi = 'onayla' | 'reddet' | 'vazgec' | 'uygula';
 // Onaylayan kendi talebine karar veremez (sunucu ve veritabanı da reddeder); uygulamak ve vazgeçmek yalnız talep edenindir.
 export function onayEylemleri(t: Pick<OnayTalebi, 'durum' | 'talepEdenId'>, benimId: number | null, onaylayabilir: boolean): OnayEylemi[] {

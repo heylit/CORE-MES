@@ -20,7 +20,7 @@ const kisi = (id: number, islemler: string[]): Kullanici => ({ id, ad: `Deneme $
 const ONAYLAYAN = kisi(7, ['sayfa.finans', 'finans.oku', 'finans.onay']);
 const TALEP_EDEN = kisi(1, ['sayfa.finans', 'finans.oku', 'finans.yaz']);
 const talep = (id: number, durum: OnayTalebi['durum'], talepEdenId: number, hedef = 'odeme:ekle'): OnayTalebi => ({
-  id, tur: 'odeme', hedef, tutarTl: '1500.00', gerekce: 'Deneme gerekçe', ayrinti: { firma: 'ORN-Firma', hesap: 'ORN-Kasa', tarih: '2026-10-10', tutar: '1500.00 TRY', ayniGunTl: null, ayniGunTalepTl: null },
+  id, tur: 'odeme', hedef, tutarTl: '1500.00', gerekce: 'Deneme gerekçe', ayrinti: { firma: 'ORN-Firma', hesap: 'ORN-Kasa', tarih: '2026-10-10', tutar: '1500.00 TRY', iptalNedeni: null, ayniGunTl: null, ayniGunTalepTl: null },
   talepEdenId, talepEdenAdi: `Deneme ${String(talepEdenId)}`, talepZamani: `2026-10-1${String(id)}T07:00:00.000Z`, durum, kararVerenAdi: null, kararZamani: null, kararNotu: null, kullanimZamani: null, surum: 2,
 });
 const listele = (talepler: OnayTalebi[]) => ({ 'GET /finans/onay-talepleri': () => json(200, { talepler }) });
@@ -75,13 +75,37 @@ describe('3971 Onaylar ekranı', () => {
 });
 
 // Eşiğe takılan herhangi bir finans komutu: sunucu ayrıntıda talebin türünü ve hedefini verir, pencere aynı gövdeyle talep açar.
-function Gonderen() {
+function Gonderen({ uc = 'POST /finans/odemeler', govde = { tutar: '1500', paraBirimi: 'TRY' } }: { uc?: string; govde?: Record<string, unknown> }) {
   const komut = useFinansKomutu();
-  useEffect(() => { komut.mutate({ komutlar: [{ uc: 'POST /finans/odemeler', govde: { tutar: '1500', paraBirimi: 'TRY' }, tekrar: false, basari: '' }] }); }, []);
+  useEffect(() => { komut.mutate({ komutlar: [{ uc, govde, tekrar: false, basari: '' }] }); }, []);
   return null;
 }
 
 describe('3971 Onay iste', () => {
+  it('eşiğe takılan iptalde gerekçe yazılan nedenle dolu gelir; onaylayan listede ve pencerede farklı nedeni görür', async () => {
+    const hedef = 'belge:12:iptal';
+    const istekler = sunucuKur(TALEP_EDEN, {
+      'POST /finans/belgeler/12/iptal': () => json(400, { kod: 'DOGRULAMA', mesaj: 'Onay gerekir.', alan: 'onayId', ayrinti: { onay: { tur: 'iptal', hedef } } }),
+      'POST /finans/onay-talepleri/ac': () => json(200, { talep: talep(1, 'bekliyor', 1, hedef) }),
+    });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const govde = { surum: 3, neden: 'İki kez kesildi' };
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><OnayIstegiSaglayici><Gonderen uc="POST /finans/belgeler/12/iptal" govde={govde} /></OnayIstegiSaglayici></BildirimSaglayici></QueryClientProvider>);
+    const pencere = await screen.findByRole('dialog', { name: 'İkinci kişinin onayı gerekiyor' });
+    expect((within(pencere).getByLabelText('Gerekçe') as HTMLTextAreaElement).value).toBe('İki kez kesildi');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onay iste' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/finans/onay-talepleri/ac')?.govde).toEqual({ tur: 'iptal', hedef, govde, gerekce: 'İki kez kesildi' }));
+    cleanup();
+
+    const t = talep(1, 'bekliyor', 1, hedef);
+    sunucuKur(ONAYLAYAN, listele([{ ...t, ayrinti: { ...t.ayrinti, iptalNedeni: 'İki kez kesildi' } }]));
+    ekranAc(Onaylar, OKUR);
+    const liste = await tablo();
+    expect(within(liste).getByText('İptal nedeni: İki kez kesildi')).toBeTruthy();
+    fireEvent.click(await within(liste).findByRole('button', { name: /Belge iptali talebini onayla$/ }));
+    expect(within(await screen.findByRole('dialog', { name: 'Talebi onayla' })).getByText('İptal nedeni: İki kez kesildi')).toBeTruthy();
+  });
+
   it('eşik hatası pencereyi açar; gerekçeyle talep aynı komut gövdesiyle açılır', async () => {
     const istekler = sunucuKur(TALEP_EDEN, {
       'POST /finans/odemeler': () => json(400, { kod: 'DOGRULAMA', mesaj: 'Bu tutar ikinci kişinin onayını ister.', alan: 'onayId', ayrinti: { onay: { tur: 'odeme', hedef: 'odeme:ekle' } } }),

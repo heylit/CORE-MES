@@ -90,7 +90,9 @@ describe('kasa, çek vadesi ve ay sonu maddesi (gerçek PostgreSQL)', () => {
     const giris = tamam(await odeme(kasa, 'nakit', 200, 'gelir')).odeme;
     tamam(await odeme(kasa, 'nakit', 450));
     assert.equal((await hesap(kasa)).bakiye, '50.00');
-    assert.equal((await yaz(`/finans/odemeler/${giris.id}/iptal`, { surum: giris.surum, neden: null })).durum, 422);
+    const red = await yaz(`/finans/odemeler/${giris.id}/iptal`, { surum: giris.surum, neden: 'Deneme' });
+    assert.equal(red.durum, 422);
+    assert.match(JSON.stringify(red.govde), /eksiye/);
     const v = tamam(await yaz<{ virman: { id: number; surum: number } }>('/finans/virmanlar/ekle', { kaynakHesapId: banka, hedefHesapId: kasa, tarih: '2026-10-12', tutar: 100 })).virman;
     tamam(await odeme(kasa, 'nakit', 120));
     assert.equal((await yaz(`/finans/virmanlar/${v.id}/iptal`, { surum: v.surum })).durum, 422);

@@ -32,10 +32,10 @@ export const LISTELER = {
 } as const;
 type ListeAdi = keyof typeof LISTELER;
 
-export async function tumu(yol: string): Promise<unknown[]> {
+export async function tumu(yol: string, ek: Record<string, string> = {}): Promise<unknown[]> {
   const satirlar: unknown[] = [];
   for (let sayfa = 1; sayfa <= 500; sayfa += 1) {
-    const c = await api.get<{ satirlar: unknown[]; toplam: number | null; sayfaBoyu: number }>(yolKur(yol, {}, { sayfa, sayfaBoyu: 200 }));
+    const c = await api.get<{ satirlar: unknown[]; toplam: number | null; sayfaBoyu: number }>(yolKur(yol, {}, { sayfa, sayfaBoyu: 200, ...ek }));
     satirlar.push(...c.satirlar);
     if (c.satirlar.length < c.sayfaBoyu || (c.toplam !== null && satirlar.length >= c.toplam)) break;
   }
@@ -61,6 +61,16 @@ export async function finansVerisiOku(): Promise<FinansHamVerisi> {
 export const useBekleyenAlislar = (acik: boolean) => useQuery({
   queryKey: ['finans', 'logo-uyum', 'bekleyen-alis'], enabled: acik,
   queryFn: () => api.get<BekleyenAlisFaturalariCevabi>('/logo/bekleyen-alis-faturalari'),
+});
+
+// İptal edilen belge ve ödemeler ortak finans verisine girmez: analiz, bakiye ve toplamlar onları hiç görmez, yalnız Kayıtlar'ın süzgeci okur.
+export type IptalKayitlari = Pick<FinansHamVerisi, 'belgeler' | 'odemeler'>;
+export const useIptalKayitlari = (acik: boolean) => useQuery({
+  queryKey: ['finans', 'iptal-edilenler'], enabled: acik,
+  queryFn: async (): Promise<IptalKayitlari> => {
+    const [belgeler, odemeler] = await Promise.all([tumu(LISTELER.belgeler, { yalnizIptal: 'true' }), tumu(LISTELER.odemeler, { yalnizIptal: 'true' })]);
+    return { belgeler, odemeler } as IptalKayitlari;
+  },
 });
 
 export interface FinansVerisi {

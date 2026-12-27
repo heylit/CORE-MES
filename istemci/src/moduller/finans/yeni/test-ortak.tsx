@@ -59,7 +59,8 @@ export function sunucuKur(kullanici: Kullanici, yazmalar: Record<string, (govde:
     istekler.push({ yontem, yol, govde });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET') {
-      const satirlar = listeler.get(yol);
+      // Sunucu iptalleri yalnız istenince verir: `yalnizIptal` ile gelen istek örnekteki iptalleri, öteki bütün örneği alır.
+      const satirlar = tam.includes('yalnizIptal=true') ? (listeler.get(yol) as { durum?: string; iptal?: boolean }[] | undefined)?.filter((x) => x.durum === 'iptal' || x.iptal === true) : listeler.get(yol);
       if (satirlar) return json(200, { satirlar, toplam: satirlar.length, sayfaBoyu: 200 });
       if (yol === '/finans/ayar') return json(200, { ayar: ham.ayar });
       if (yol === '/finans/amortisman') return json(200, { aylar: ham.amortisman });
