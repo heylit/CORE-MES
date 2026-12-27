@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Simge } from './Simge.tsx';
 import { useAcilirKonum } from './acilir-konum.ts';
+import { useEtkinSecenek } from './etkin-secenek.ts';
 import './kayit-secici.css';
 
 export interface AramaliSecenek {
@@ -38,7 +39,6 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
 }) {
   const [acik, acikYaz] = useState(false);
   const [ara, araYaz] = useState('');
-  const [etkin, etkinYaz] = useState(0);
   const kok = useRef<HTMLDivElement>(null);
   const { capa, katman } = useAcilirKonum<HTMLButtonElement, HTMLDivElement>(acik);
   const kimlik = useId();
@@ -59,8 +59,10 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   const uyanlar = secenekler.filter((s) => aranan === '' || (uyar ? uyar(s.deger, ara) : kucuk(`${s.baslik} ${s.alt ?? ''}`).includes(aranan)));
   const tum = [...(bos !== undefined && aranan === '' ? [{ deger: '', baslik: bos }] : []), ...uyanlar];
   const liste = tum.slice(0, EN_COK_SATIR);
+  // Aranmıyorken seçili satır işaretli başlar: Enter seçimi değiştirmeden kapatır.
+  const etkin = useEtkinSecenek(liste.map((s) => s.deger), acik, aranan === '' ? deger : null);
 
-  const kapat = () => { acikYaz(false); araYaz(''); etkinYaz(0); araDegisti?.(''); };
+  const kapat = () => { acikYaz(false); araYaz(''); etkin.sifirla(); araDegisti?.(''); };
   // Klavyeyle kapanınca odak açan düğmeye döner; yoksa sayfanın başına düşer.
   const kapatOdakla = () => { kapat(); capa.current?.focus(); };
   const sonuc = (d: string) => {
@@ -69,13 +71,9 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   };
   // Ok tuşuyla gezilen satır listenin görünen yerinde kalır.
   useEffect(() => {
-    if (acik) document.getElementById(`${kimlik}-${etkin}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [acik, etkin, kimlik]);
-  const ac = () => {
-    // Seçili satır etkin başlar: Enter seçimi değiştirmeden kapatır.
-    etkinYaz(Math.max(0, liste.findIndex((s) => s.deger === deger)));
-    acikYaz(true);
-  };
+    if (acik) document.getElementById(`${kimlik}-${etkin.sira}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [acik, etkin.sira, kimlik]);
+  const ac = () => { etkin.sifirla(); acikYaz(true); };
 
   return (
     <div className="tc-ksecici" ref={kok}>
@@ -90,12 +88,12 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
         <div ref={katman} className="tc-ksecici-acilir tc-acilir-katman">
           <input
             className="tc-alan-kutu" type="search" role="combobox" aria-label={`${etiket} ara`} aria-controls={kimlik} aria-expanded="true"
-            aria-activedescendant={liste[etkin] ? `${kimlik}-${etkin}` : undefined} placeholder={araYerTutucu} value={ara} autoFocus
-            onChange={(o) => { araYaz(o.target.value); etkinYaz(0); araDegisti?.(o.target.value); }}
+            aria-activedescendant={etkin.sira >= 0 ? `${kimlik}-${etkin.sira}` : undefined} placeholder={araYerTutucu} value={ara} autoFocus
+            onChange={(o) => { araYaz(o.target.value); etkin.sifirla(); araDegisti?.(o.target.value); }}
             onKeyDown={(o) => {
-              if (o.key === 'ArrowDown') { o.preventDefault(); etkinYaz((e) => Math.min(e + 1, liste.length - 1)); }
-              if (o.key === 'ArrowUp') { o.preventDefault(); etkinYaz((e) => Math.max(e - 1, 0)); }
-              if (o.key === 'Enter') { o.preventDefault(); const s = liste[etkin]; if (s) sonuc(s.deger); }
+              if (o.key === 'ArrowDown') { o.preventDefault(); etkin.gez(1); }
+              if (o.key === 'ArrowUp') { o.preventDefault(); etkin.gez(-1); }
+              if (o.key === 'Enter') { o.preventDefault(); const s = liste[etkin.sira]; if (s) sonuc(s.deger); }
               if (o.key === 'Escape') { o.stopPropagation(); kapatOdakla(); }
               // Liste sayfanın sonundadır; Tab odağı düğmeden sıradaki alana taşısın.
               if (o.key === 'Tab') { capa.current?.focus(); kapat(); }
@@ -105,8 +103,8 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
             {liste.map((s, sira) => (
               <li
                 key={s.deger} id={`${kimlik}-${sira}`} role="option" aria-selected={s.deger === deger}
-                className="tc-ksecici-secenek" data-etkin={sira === etkin}
-                onMouseDown={(o) => o.preventDefault()} onClick={() => sonuc(s.deger)} onMouseEnter={() => etkinYaz(sira)}
+                className="tc-ksecici-secenek" data-etkin={sira === etkin.sira}
+                onMouseDown={(o) => o.preventDefault()} onClick={() => sonuc(s.deger)} onMouseMove={() => etkin.isaretle(s.deger)}
               >
                 <span>{s.baslik}</span>{s.alt && <small className="tc-ksecici-ipucu">{s.alt}</small>}
               </li>

@@ -31,9 +31,31 @@ test.describe('3978 ortak kayıt seçici yönü', () => {
       expect(o.acik.every(Boolean)).toBe(true);
       expect(o.ekranda).toBe(true);
       expect(o.listeBoyu).toBeGreaterThanOrEqual(o.satirBoyu * 3);
+      // 5307: telefonda satır parmakla seçilecek boydadır.
+      if (page.viewportSize()!.width === 360) expect(o.satirBoyu).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
       expect(ag.hatalar).toEqual([]);
     });
   }
+
+  test('5307: okla gezerken liste kayınca işaret duran farenin altındaki satıra geçmez; Enter işaretli kaydı yazar', async ({ page, ac }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'fare yalnız masaüstünde');
+    await page.route('**/toplantilar/konu-ara?*', (r) => r.fulfill({ json: {
+      sonuclar: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, kod: `ORN-${String(i + 1).padStart(2, '0')}`, ad: 'ORN Firma', aktif: true, ust: null })), dahaVar: false,
+    } }));
+    await ac('/toplantilar');
+    await page.getByRole('button', { name: 'Toplantı ekle' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Yeni toplantı' });
+    await pencere.getByLabel('Konu', { exact: true }).selectOption('firma');
+    await pencere.getByRole('button', { name: 'Firma' }).click();
+    const secenekler = page.getByRole('listbox', { name: 'Firma' }).getByRole('option');
+    await secenekler.nth(2).hover();
+    await expect(secenekler.nth(2)).toHaveAttribute('data-etkin', 'true');
+    for (let i = 0; i < 20; i += 1) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(30); }
+    await expect(secenekler.nth(22)).toHaveAttribute('data-etkin', 'true');
+    await expect(secenekler.nth(22)).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    await expect(pencere.getByRole('button', { name: /^Firma: ORN-23/ })).toBeVisible();
+  });
 });
