@@ -129,8 +129,16 @@
 .tc-ist-hal[data-ton] { font-weight: 700; }
 .tc-ist-hal[data-ton='uyari'] { color: var(--uyari-ink); }
 .tc-ist-hal[data-ton='hata'] { color: var(--stop); }
-/* Yetkinlik sütunları dar ve eşittir: 1280'de on iki istasyon yatay kaymadan sığar, uzun ad başlıkta alt satıra iner. */
+/* Yetkinlik sütunları dar ve eşittir: 1280'de on iki istasyon yatay kaymadan sığar, uzun ad başlıkta alt satıra iner. Az istasyonda
+   artan yeri Kişi sütunu tek başına almaz, sütunlar da genişler. */
 .tc-ist-matris-tablo { min-inline-size: 0; }
-.tc-ist-matris-tablo .tc-tablo-kap[data-kaydir] .tc-tablo :is(thead th, tbody td)[data-sutun]:not([data-kimlik], [data-sutun='encok']) { inline-size: calc(var(--b-6) * 2.125); min-inline-size: calc(var(--b-6) * 2.125); max-inline-size: calc(var(--b-6) * 2.125); padding-inline: var(--b-1); vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.tc-ist-matris-tablo .tc-tablo-kap[data-kaydir] .tc-tablo :is(thead th, tbody td)[data-sutun]:not([data-kimlik], [data-sutun='encok']) { inline-size: calc(var(--b-6) * 2.125); min-inline-size: calc(var(--b-6) * 2.125); padding-inline: var(--b-1); vertical-align: middle; white-space: pre-line; overflow-wrap: anywhere; }
+.tc-ist-matris-tablo .tc-tablo-kap[data-kaydir] .tc-tablo [data-sutun='ad'] { inline-size: calc(var(--b-6) * 9); }
+.tc-ist-matris-tablo .tc-tablo-kap[data-kaydir] .tc-tablo [data-sutun='encok'] { inline-size: calc(var(--b-6) * 4); }
+/* Telefon kartında istasyonun uzun adı küçülür, seçim kutusu parmakla basılacak genişlikte kalır. */
+@media (max-width: 767px) {
+  .tc-ist-matris-tablo td[data-sutun]:not([data-kimlik])::before { flex: 1 1 0; min-inline-size: 0; white-space: pre-line; }
+  .tc-ist-matris-tablo td[data-sutun]:not([data-kimlik]) > * { flex: 0 0 50%; text-align: end; }
+}
 .tc-ist-matris-tablo .tc-tablo-kap[data-kaydir] tbody .tc-rozet { padding-inline: var(--b-1); font-size: var(--yazi-xs); }
 .tc-ist-matris-tablo .tc-tablo-kap[data-kaydir] tbody .tc-rozet i { display: none; }

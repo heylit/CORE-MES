@@ -14,7 +14,7 @@ const hedefi = (r: S) => `${r.kod} ${r.hedef}`.trim();
 const SUTUNLAR: Sutun<S>[] = [
   { anahtar: 'ad', baslik: 'Kişi', kirilmaz: true, sabit: 'sol', hucre: (r) => r.ad },
   { anahtar: 'tur', baslik: 'Tür', hucre: (r) => r.tur },
-  { anahtar: 'hedef', baslik: 'İstasyon ya da makine', hucre: hedefi },
+  { anahtar: 'hedef', baslik: 'İstasyon ya da makine', kartTamSatir: true, hucre: hedefi },
   { anahtar: 'duzey', baslik: 'Düzey', hizala: 'sag', mono: true, hucre: (r) => r.duzey },
   { anahtar: 'gozetim', baslik: 'Gözetim', kirilmaz: true, hucre: (r) => (r.gozetimle ? 'Gözetimle' : null) },
   { anahtar: 'bitis', baslik: 'Geçerlilik bitişi', kirilmaz: true, siraDegeri: (r) => r.bitis, hucre: (r) => (r.bitis === null ? 'Süresiz' : tarihMetni(r.bitis)) },

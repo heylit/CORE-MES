@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 import { tasmaOlc } from './tasma.ts';
 
 // 5359: İstasyonlar sayfaları tek tablo kalıbında. Hiçbir adım yazmaz: hücreler açılır, değer değiştirilmez.
@@ -36,6 +36,45 @@ for (const yol of YOLLAR) {
     expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
+}
+
+// Telefon kartı taşanı kestiği için ezilen kutu taşma ölçüsünde görünmez; kutunun kendisi ölçülür.
+for (const yazi of [100, 130] as const) {
+  for (const sekme of ['', '?sekme=makine'] as const) {
+    test(`uzun adlı istasyonda yetkinlik kutusu ezilmez ve kartın içindedir: yazı %${String(yazi)} ${sekme}`, async ({ page, ac, ag }) => {
+      if (yazi === 130) await yazi130(page);
+      for (const [yol, alan] of [['**/api/istasyonlar?*', 'istasyonlar'], ['**/api/makineler?*', 'makineler']] as const) {
+        await page.route(yol, async (r) => {
+          const cevap = await r.fetch();
+          const govde = await cevap.json() as Record<string, { ad: string }[]>;
+          await r.fulfill({ response: cevap, json: { ...govde, [alan]: govde[alan]?.map((x, sira) => ({ ...x, ad: `CNC Dik İşleme Merkezi ${String(sira + 1)}` })) } });
+        });
+      }
+      await page.route('**/api/kisi-yetkinlikleri', async (r) => {
+        const cevap = await r.fetch();
+        const govde = await cevap.json() as { yetkinlikler: { ayrintilar: object[] }[] };
+        await r.fulfill({ response: cevap, json: { ...govde, yetkinlikler: govde.yetkinlikler.map((y) => ({ ...y, ayrintilar: y.ayrintilar.map((a, sira) => (sira === 0 ? { ...a, gecerli: false, gecerlilikBitis: '2020-01-31' } : a)) })) } });
+      });
+      await ac(`/istasyonlar/yetkinlik${sekme}`);
+      await expect(page.locator('tr[data-satir]').first()).toBeVisible();
+      const dugme = page.getByRole('button', { name: 'Düzenle', exact: true });
+      if (await dugme.count() > 0) await dugme.click();
+      else {
+        await page.locator('summary[aria-label="Tablo seçenekleri"]').click();
+        await page.getByRole('button', { name: 'Hücrelerde düzenle' }).click();
+      }
+      const kutular = page.locator('tr[data-satir] td[data-sutun] button');
+      await expect(kutular.first()).toBeVisible();
+      await expect(page.locator('[data-sutun]').filter({ hasText: 'CNC Dik İşleme Merkezi 1' }).or(page.locator('[data-baslik^="CNC Dik İşleme Merkezi 1"]')).first()).toBeAttached();
+      expect(await kutular.evaluateAll((l) => l.flatMap((b) => {
+        const k = b.getBoundingClientRect();
+        const satir = b.closest('tr')?.getBoundingClientRect();
+        return satir !== undefined && k.width >= 44 && k.left >= satir.left && k.right <= satir.right + 0.5 ? [] : [`${b.getAttribute('aria-label') ?? ''}: ${String(Math.round(k.width))}`];
+      }))).toEqual([]);
+      await tasmaz(page, 'düzenlerken');
+      expect(ag.yazmalar).toEqual([]);
+    });
+  }
 }
 
 test('adresle açılan süzgeç telefonda da ekrandadır', async ({ page, ac }) => {
