@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
-import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type {
   IkAlani, IkAyarCevabi, IkBen, IkGecmis, IkIzinGunuCevabi, IkIzinOnayi, IkKayit, IkKisiVardiyasiCevabi, IkOzetiCevabi, IkPuantajCevabi,
   IkPuantajGunuGirdisi, IkPuantajYazCevabi, IkTopluCevabi, IkTuru, IkVeriCevabi, IkYazCevabi,
@@ -44,6 +44,8 @@ export interface IkDeposu {
   surumler: ReadonlyMap<string, number>;
   // Kaydı açan ve son düzenleyen (IK-96); yalnız İK'ya gelir. Gövdede durmaz ki yazmayla geri gitmesin.
   izler: ReadonlyMap<string, KayitIzi>;
+  // İznin yürürlükteki onayları, yeniden eskiye; izler gibi yalnız İK'ya gelir.
+  izinOnaylayanlari: ReadonlyMap<string, readonly KayitOnayi[]>;
   ayarlar: IkAyarlar;
   ayarSurumu: number | null;
   // Değişiklik geçmişi, yeniden eskiye (son 1000 satır ve bu oturumda yazılanlar).
@@ -55,13 +57,13 @@ export interface IkDeposu {
 }
 
 function depoBagla(
-  ben: IkBen, kayitlar: Map<string, Kayit>, surumler: Map<string, number>, izler: Map<string, KayitIzi>, ayarlar: IkAyarlar, ayarSurumu: number | null, gecmis: readonly IkGecmis[],
+  ben: IkBen, kayitlar: Map<string, Kayit>, surumler: Map<string, number>, izler: Map<string, KayitIzi>, izinOnaylayanlari: Map<string, readonly KayitOnayi[]>, ayarlar: IkAyarlar, ayarSurumu: number | null, gecmis: readonly IkGecmis[],
   izinOnaylari: ReadonlyMap<string, IkIzinOnayi>,
 ): IkDeposu {
   const turlere = new Map<IkTuru, Kayit[]>();
   for (const k of kayitlar.values()) turlere.set(k.kind, [...(turlere.get(k.kind) ?? []), k]);
   return {
-    ben, kayitlar, surumler, izler, ayarlar, ayarSurumu, gecmis, izinOnaylari,
+    ben, kayitlar, surumler, izler, izinOnaylayanlari, ayarlar, ayarSurumu, gecmis, izinOnaylari,
     tur: <T extends IkTuru>(tur: T) => (turlere.get(tur) ?? []) as unknown as readonly KayitTurleri[T][],
     al: (id) => (id ? kayitlar.get(id) ?? null : null),
   };
@@ -69,14 +71,18 @@ function depoBagla(
 
 const govdesi = (k: IkKayit): Kayit => ({ ...k.govde, id: k.kimlik, kind: k.tur });
 
-const izKoy = (izler: Map<string, KayitIzi>, k: IkKayit): void => { if (k.iz) izler.set(k.kimlik, k.iz); };
+const izKoy = (izler: Map<string, KayitIzi>, onaylayanlar: Map<string, readonly KayitOnayi[]>, k: IkKayit): void => {
+  if (k.iz) izler.set(k.kimlik, k.iz);
+  if (k.onaylar) onaylayanlar.set(k.kimlik, k.onaylar);
+};
 
 export function depoKur(v: IkVeriCevabi): IkDeposu {
   const kayitlar = new Map<string, Kayit>();
   const surumler = new Map<string, number>();
   const izler = new Map<string, KayitIzi>();
-  for (const k of v.kayitlar) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, k); }
-  return depoBagla(v.ben, kayitlar, surumler, izler, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis, new Map(v.izinOnaylari.map((o) => [o.izin, o])));
+  const onaylayanlar = new Map<string, readonly KayitOnayi[]>();
+  for (const k of v.kayitlar) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, onaylayanlar, k); }
+  return depoBagla(v.ben, kayitlar, surumler, izler, onaylayanlar, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis, new Map(v.izinOnaylari.map((o) => [o.izin, o])));
 }
 
 export interface DepoYamasi {
@@ -92,7 +98,8 @@ export function depoyaYaz(d: IkDeposu, y: DepoYamasi): IkDeposu {
   const kayitlar = new Map(d.kayitlar);
   const surumler = new Map(d.surumler);
   const izler = new Map(d.izler);
-  for (const k of y.kayitlar ?? []) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, k); }
+  const onaylayanlar = new Map(d.izinOnaylayanlari);
+  for (const k of y.kayitlar ?? []) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, onaylayanlar, k); }
   // İptal edilen kaydın sürümü saklanır: günlükten geri getirilirken bu sürümle yazılır.
   for (const s of y.silinen ?? []) { kayitlar.delete(s.kimlik); surumler.set(s.kimlik, s.surum); }
   const izinOnaylari = new Map(d.izinOnaylari);
@@ -100,7 +107,7 @@ export function depoyaYaz(d: IkDeposu, y: DepoYamasi): IkDeposu {
   for (const k of [...(y.kayitlar ?? []), ...(y.silinen ?? [])]) izinOnaylari.delete(k.kimlik);
   for (const o of y.izinOnaylari ?? []) izinOnaylari.set(o.izin, o);
   const gecmis = y.gecmis?.length ? [...[...y.gecmis].reverse(), ...d.gecmis] : d.gecmis;
-  return depoBagla(d.ben, kayitlar, surumler, izler, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis, izinOnaylari);
+  return depoBagla(d.ben, kayitlar, surumler, izler, onaylayanlar, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis, izinOnaylari);
 }
 
 /* ---------------- yazma ucunun seçimi (bugünkü köprü kuralları) ---------------- */

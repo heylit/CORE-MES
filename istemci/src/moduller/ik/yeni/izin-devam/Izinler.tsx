@@ -78,6 +78,7 @@ export function Izinler(o: IkEkranOzellikleri) {
           <IzinTablosu
             o={o} izinler={suzulen} kisiSutunu
             arac={{
+              gorunum: { anahtar: 'ik-izinler' },
               arama: { deger: suzgec.ara, degistir: (ara) => { suzgecYaz({ ...suzgec, ara }); }, etiket: 'Çalışan ara', yerTutucu: 'Çalışan ara' },
               sag: (
                 <span className="tc-iki-suzgecler">
