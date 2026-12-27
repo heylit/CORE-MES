@@ -38,10 +38,8 @@ describe('NCR kuralları', () => {
     expect(tespitYerleri(L)).toEqual([{ etiket: '—', deger: 2 }, { etiket: 'Müşteri şikâyeti', deger: 1, ton: 'hata' }]);
   });
 
-  it('serbest bırakılan miktar sıfırdan büyük, redden az ya da eşit, en çok üç ondalıklıdır', () => {
-    expect(serbestMiktarHatasi('2,5', 3)).toBeNull();
-    expect(serbestMiktarHatasi('4', 3)).not.toBeNull();
-    expect(serbestMiktarHatasi('0', 3)).not.toBeNull();
-    expect(serbestMiktarHatasi('1.2345', 3)).not.toBeNull();
+  it('serbest bırakılan miktar sıfır olabilir (5383), redden az ya da eşit, en çok üç ondalıklıdır', () => {
+    for (const v of ['0', '2,5', '3', '3.000']) expect(serbestMiktarHatasi(v, '3'), v).toBeNull();
+    for (const v of ['', '-1', '3.001', '4', '1.2345', 'iki', '1e1']) expect(serbestMiktarHatasi(v, '3'), v).toBe('Miktarı 0 ile 3 arasında, en çok üç ondalıkla yazın.');
   });
 });
