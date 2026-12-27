@@ -36,6 +36,8 @@ export { useSayfaliCsv } from './sayfali-csv.ts';
 export { KAYIT_IZI_BASLIGI, KayitIziHucresi, kayitIziSutunu } from './kayit-izi.tsx';
 export { suzgecSecenekleri, sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { ExcelYapistirPenceresi, useHucreDuzeni, type HucreDuzeni, type HucreEki, type SatirHatalari } from './DuzenlenirTablo.tsx';
+export { HucreTablosu, type HucreHali, type HucreOnerisi, type HucreTabloKolu, type HucreTabloSutunu, type HucreTablosuOzellikleri, type SatirHali, type SatirIstegi, type TabloMesaji } from './HucreTablosu.tsx';
+export { olayBosMu, panoCoz, yapistirmaOzeti, type CozumSonucu, type SecimSutunu, type YazmaKaynagi, type YazmaOlayi, type YeniSatirAdayi } from './hucre-secimi.ts';
 export { basliktanSutun, belirsizSayi, degisenHucreler, hucreMetni, sayiCoz, secenekEsle, sonrakiKonum, tsvCoz, yapistirmaEsle, type DuzenSecenegi, type DuzenSutunu, type DuzenTuru, type GecisYonu, type HucreKonumu, type YapistirmaEslemesi } from './duzenlenir-tablo.ts';
 export { siraHucresi } from './yerel-siralama.ts';
 export { sutunaGoreSirala, useIzgaraListesi, type IzgaraListesi, type IzgaraListesiSecenegi, type SiraDegeri } from './izgara-listesi.ts';

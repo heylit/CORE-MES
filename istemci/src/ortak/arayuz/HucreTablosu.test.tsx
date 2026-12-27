@@ -1,0 +1,227 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRef, useState } from 'react';
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { HucreTablosu, type HucreTabloKolu, type HucreTabloSutunu, type HucreTablosuOzellikleri, type TabloMesaji } from './HucreTablosu.tsx';
+import type { YazmaOlayi } from './hucre-secimi.ts';
+
+interface Satir { k: string; op: string; yer: string; sure: string; baslik?: string }
+const SUTUNLAR: HucreTabloSutunu<Satir>[] = [
+  { anahtar: 'no', baslik: 'No', en: 50, kilitli: true },
+  { anahtar: 'op', baslik: 'Operasyon', en: 120 },
+  { anahtar: 'yer', baslik: 'İstasyon', en: 120, serbest: true },
+  { anahtar: 'sure', baslik: 'Süre', en: 80, sag: true, sayi: true },
+];
+const satir = (k: string, op = '', yer = '', sure = ''): Satir => ({ k, op, yer, sure });
+const ILK = [satir('a', 'FRZ', 'T1', '5'), satir('b', 'TOR', 'T2', '6'), satir('c', 'KNT', 'T3', '7')];
+const okuSatir = (t: Satir, s: string) => (s === 'no' ? t.k.toUpperCase() : (t as unknown as Record<string, string>)[s] ?? '');
+
+let olaylar: YazmaOlayi[] = [];
+let listeYaz: (f: (l: Satir[]) => Satir[]) => void = () => undefined;
+const kol = createRef<HucreTabloKolu>();
+beforeEach(() => { olaylar = []; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function Deneme({ ilk, ...ek }: { ilk: Satir[] } & Partial<HucreTablosuOzellikleri<Satir>>) {
+  const [liste, yaz] = useState(ilk);
+  const [mesaj, mesajYaz] = useState<TabloMesaji | null>(null);
+  listeYaz = yaz;
+  return (
+    <HucreTablosu<Satir> etiket="Deneme" satirlar={liste} kimlik={(t) => t.k} sutunlar={SUTUNLAR} oku={okuSatir} yazabilir mesaj={mesaj} bildir={mesajYaz} kol={kol}
+      araSatir={(t) => t.baslik ?? null}
+      degistir={(o) => { olaylar.push(o); yaz((l) => l.map((t) => o.hucreler.filter((h) => h.satir === t.k).reduce<Satir>((x, h) => ({ ...x, [h.sutun]: h.deger }), t))); }} {...ek} />
+  );
+}
+const kur = (ek: Partial<HucreTablosuOzellikleri<Satir>> = {}, ilk = ILK) => { render(<Deneme ilk={ilk} {...ek} />); return screen.getByRole('grid'); };
+const h = (r: number, c: number) => screen.getByRole('grid').querySelector<HTMLElement>(`td[data-r="${String(r)}"][data-c="${String(c)}"]`)!;
+const bas = (r: number, c: number, ek = {}) => { fireEvent.pointerDown(h(r, c), { button: 0, pointerType: 'mouse', ...ek }); fireEvent.pointerUp(h(r, c)); };
+const tus = (key: string, ek = {}) => { fireEvent.keyDown(screen.getByRole('grid'), { key, ...ek }); };
+const pano = (metin = '') => { const d = { metin, getData: () => d.metin, setData: (_t: string, m: string) => { d.metin = m; } }; return d; };
+const olay = (ad: 'copy' | 'cut' | 'paste', d: ReturnType<typeof pano>) => { fireEvent(screen.getByRole('grid'), createEvent[ad](screen.getByRole('grid'), { clipboardData: d })); return d; };
+const yapistir = (m: string) => olay('paste', pano(m));
+const yazilanlar = () => olaylar.map((o) => o.hucreler.map((x) => `${x.satir}.${x.sutun}=${x.deger}`));
+const giris = () => screen.getByRole<HTMLInputElement>(screen.queryByRole('combobox') === null ? 'textbox' : 'combobox');
+
+describe('HucreTablosu', () => {
+  it('basınca seçer, yazmaya başlayınca eskisinin yerine yazar; Enter bir kez yazar ve alta iner', () => {
+    kur();
+    bas(0, 1);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    tus('D');
+    expect(giris().value).toBe('D');
+    fireEvent.change(giris(), { target: { value: 'DEL' } });
+    const g = giris();
+    fireEvent.keyDown(g, { key: 'Enter' });
+    fireEvent.blur(g);
+    expect(yazilanlar()).toEqual([['a.op=DEL']]);
+    expect(h(1, 1).dataset.odak).toBe('');
+  });
+  it('F2 var olan metni açar, Esc değiştirmeden kapatır ve seçim kalır', () => {
+    kur();
+    bas(1, 3);
+    tus('F2');
+    expect(giris().value).toBe('6');
+    fireEvent.change(giris(), { target: { value: '99' } });
+    fireEvent.keyDown(giris(), { key: 'Escape' });
+    expect([olaylar, h(1, 3).textContent, h(1, 3).dataset.odak]).toEqual([[], '6', '']);
+  });
+  it('yapıştırma seçili hücreden başlar, tek olaydır; boş satır yerini korur', () => {
+    kur();
+    bas(0, 3);
+    yapistir('50\n\n70\n');
+    expect(yazilanlar()).toEqual([['a.sure=50', 'b.sure=', 'c.sure=70']]);
+    expect(screen.getByRole('status').textContent).toContain('3 satır yapıştırıldı.');
+  });
+  it('kopyalayıp aynı yere yapıştırınca olay doğmaz; bütün satır kopyası başka satıra kendi sütunlarıyla gider', () => {
+    kur();
+    fireEvent.pointerDown(screen.getByRole('grid').querySelector('tbody th[data-r="0"]')!, { button: 0, pointerType: 'mouse' });
+    const d = olay('copy', pano());
+    expect(d.metin).toBe('A\tFRZ\tT1\t5');
+    olay('paste', d);
+    expect(olaylar).toEqual([]);
+    fireEvent.pointerDown(screen.getByRole('grid').querySelector('tbody th[data-r="1"]')!, { button: 0, pointerType: 'mouse' });
+    olay('paste', d);
+    expect(yazilanlar()).toEqual([['b.op=FRZ', 'b.yer=T1', 'b.sure=5']]);
+  });
+  it('kesme panoya yazar ve tek olayla boşaltır', () => {
+    kur();
+    bas(0, 2);
+    bas(1, 3, { shiftKey: true });
+    expect(olay('cut', pano()).metin).toBe('T1\t5\nT2\t6');
+    expect(yazilanlar()).toEqual([['a.yer=', 'a.sure=', 'b.yer=', 'b.sure=']]);
+  });
+  it('yazı kutusu açıkken tablo yapıştırması çalışmaz', () => {
+    kur();
+    bas(0, 1);
+    tus('F2');
+    const e = createEvent.paste(giris(), { clipboardData: pano('X\nY') });
+    fireEvent(giris(), e);
+    expect([olaylar, e.defaultPrevented]).toEqual([[], false]);
+  });
+  it('pano okunamazsa hiçbir şey yazılmaz, Ctrl+V istenir', async () => {
+    kur();
+    bas(0, 1);
+    olay('copy', pano());
+    bas(1, 1);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => Promise.reject(new Error('izin yok')) } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Yapıştır' })); await Promise.resolve(); });
+    expect(olaylar).toEqual([]);
+    expect(screen.getByRole('status').textContent).toContain('Ctrl+V');
+  });
+  it('araya satır girince seçim aynı satırda kalır; seçili satır kalkınca aynı sıradakine geçer', () => {
+    kur();
+    bas(1, 2);
+    act(() => { listeYaz((l) => [satir('yeni'), ...l]); });
+    expect(h(2, 2).dataset.odak).toBe('');
+    act(() => { listeYaz((l) => l.filter((t) => t.k !== 'b')); });
+    expect([h(2, 2).dataset.odak, h(2, 2).textContent]).toEqual(['', 'T3']);
+  });
+  it('yazılan satır kalkarsa yazılan metin söylenir', () => {
+    kur();
+    bas(1, 2);
+    tus('F2');
+    fireEvent.change(giris(), { target: { value: 'yarım yazı' } });
+    act(() => { listeYaz((l) => l.filter((t) => t.k !== 'b')); });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('yarım yazı');
+  });
+  it('ara satır atlanır: yapıştırılan metin altındaki veri satırına gider, kopyaya girmez', () => {
+    kur({}, [ILK[0]!, { ...satir('p'), baslik: 'ORN-2 parçası' }, ILK[1]!]);
+    bas(0, 3);
+    yapistir('50\n60');
+    expect(yazilanlar()).toEqual([['a.sure=50', 'b.sure=60']]);
+    tus('a', { ctrlKey: true });
+    expect(olay('copy', pano()).metin.split('\n')).toHaveLength(2);
+  });
+  it('salt okunur tablo kopyalanır, yazılmaz', () => {
+    kur({ yazabilir: false });
+    bas(0, 1);
+    expect(olay('copy', pano()).metin).toBe('FRZ');
+    tus('Delete');
+    tus('d', { ctrlKey: true });
+    tus('X');
+    yapistir('DEL');
+    expect(olaylar).toEqual([]);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yapıştır' })).toBeNull();
+  });
+  it('kapalı hücre açılmaz ve nedenini söyler', () => {
+    kur({ kapali: (t, s) => (t.k === 'b' && s === 'sure' ? 'Fasonda gün yazılır.' : null) });
+    bas(1, 3);
+    tus('5');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Fasonda gün yazılır.');
+  });
+  it('hatalı hücre işaretlidir, seçilince nedeni durum satırındadır', () => {
+    kur({ hucreHali: (t, s) => (t.k === 'c' && s === 'op' ? { tur: 'hata', neden: 'Böyle operasyon yok.' } : null) });
+    expect(h(2, 1).getAttribute('aria-invalid')).toBe('true');
+    bas(2, 1);
+    expect(screen.getByRole('status').textContent).toBe('Satır 3: Böyle operasyon yok.');
+  });
+  it('Enter işaretli öneriyi yazar; başka yere basınca yalnız yazılan metin yazılır', () => {
+    kur({ oneriler: (_t, s) => (s === 'op' ? [{ metin: 'TAS', ad: 'TAS Taşlama' }, { metin: 'TAV', ad: 'TAV Tavlama' }] : []) });
+    bas(0, 1);
+    tus('t');
+    fireEvent.change(giris(), { target: { value: 'ta' } });
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(2);
+    fireEvent.keyDown(giris(), { key: 'ArrowDown' });
+    fireEvent.keyDown(giris(), { key: 'Enter' });
+    tus('t');
+    fireEvent.change(giris(), { target: { value: 'ta' } });
+    fireEvent.blur(giris());
+    expect(yazilanlar()).toEqual([['a.op=TAV'], ['b.op=ta']]);
+  });
+  it('Ctrl+Enter yazılanı seçimin bütününe, Ctrl+D ilk satırı altına yazar', () => {
+    kur();
+    bas(0, 3);
+    bas(2, 3, { shiftKey: true });
+    tus('9');
+    fireEvent.keyDown(giris(), { key: 'Enter', ctrlKey: true });
+    expect(yazilanlar().at(-1)).toEqual(['a.sure=9', 'b.sure=9', 'c.sure=9']);
+    bas(0, 1);
+    bas(1, 1, { shiftKey: true });
+    tus('d', { ctrlKey: true });
+    expect(yazilanlar().at(-1)).toEqual(['b.op=FRZ']);
+  });
+  it('Delete hücreyi boşaltır; bütün satır seçiliyken satır silmeyi ister, kendisi silmez', () => {
+    const satirIste = vi.fn();
+    kur({ satirIste });
+    bas(0, 1);
+    tus('Delete');
+    expect(yazilanlar()).toEqual([['a.op=']]);
+    tus(' ', { shiftKey: true });
+    tus('Delete');
+    expect(satirIste).toHaveBeenCalledExactlyOnceWith('sil', ['a']);
+    expect(olaylar).toHaveLength(1);
+  });
+  it('sağ tık menüsünü Esc kapatır, seçim durur', () => {
+    kur();
+    bas(0, 1);
+    bas(1, 2, { shiftKey: true });
+    fireEvent.contextMenu(h(0, 1));
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getAllByRole('gridcell', { selected: true })).toHaveLength(4);
+  });
+  it('uzun listede yalnız görünen satırlar çizilir; çizilmeyen satıra gidilir, kopyalama ve yapıştırma çalışır', () => {
+    kur({}, Array.from({ length: 400 }, (_, i) => satir(`s${String(i)}`, `OP${String(i)}`)));
+    expect(screen.getByRole('grid').querySelectorAll('tbody tr[data-r]').length).toBeLessThan(150);
+    expect(h(350, 1)).toBeNull();
+    act(() => { expect(kol.current!.git('s350', 'op')).toBe(true); });
+    expect(h(350, 1).dataset.odak).toBe('');
+    expect(kol.current!.git('yok')).toBe(false);
+    yapistir('X\nY');
+    expect(yazilanlar()).toEqual([['s350.op=X', 's351.op=Y']]);
+    tus('a', { ctrlKey: true });
+    expect(olay('copy', pano()).metin.split('\n')).toHaveLength(400);
+  });
+  it('uzun listede kaydırınca yarım yazı kalır', () => {
+    const g = kur({}, Array.from({ length: 400 }, (_, i) => satir(`s${String(i)}`, `OP${String(i)}`)));
+    bas(2, 1);
+    tus('F2');
+    fireEvent.change(giris(), { target: { value: 'yarım' } });
+    g.scrollTop = 9000;
+    fireEvent.scroll(g);
+    expect(h(20, 1)).toBeNull();
+    expect(giris().value).toBe('yarım');
+  });
+});
