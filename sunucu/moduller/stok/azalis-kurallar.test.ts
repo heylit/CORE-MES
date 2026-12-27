@@ -8,12 +8,12 @@ describe('sayı azaltmada parçanın kalitesi (5345; saf)', () => {
   const b = (n: number): bigint => BigInt(Math.round(n * 1000));
   type Netler = [konum: number, emir: number, net: number, yolda?: number, yerinde?: boolean][];
   // Yer 1 istasyondur, iş 1 azaltılandır. duran: istasyondaki satırlar; bekleyen ve red: işlerin yer başına neti; sayilan: [bekleyen, red].
-  const pay = (g: { sayim: KaliteDurumu; duran: [KaliteDurumu, number][]; bekleyen?: Netler; red?: Netler; sayilan: [number, number]; pay?: number; yansimayan?: number; birim?: number }) => {
+  const pay = (g: { sayim: KaliteDurumu; duran: [KaliteDurumu, number][]; bekleyen?: Netler; red?: Netler; sayilan: [number, number]; pay?: number; yansimayan?: number; birim?: number; paylar?: [emir: number, miktar: number][] }) => {
     const birim = g.birim ?? 1;
     const netler = (l: Netler = []) => l.map(([konumId, uretimEmriId, net, yolda = 0, yerinde = konumId === 1]) => ({ konumId, uretimEmriId, net: String(net), yolda: String(yolda), yerinde }));
     return azalisPayi({
       sayim: g.sayim, konumId: 1, emirler: [1], duran: g.duran.map(([kaliteDurumu, m]) => ({ kaliteDurumu, serbest: String(m) })), netler: { bekleyen: netler(g.bekleyen), red: netler(g.red) },
-      sayilan: { bekleyen: b(g.sayilan[0] * birim), red: b(g.sayilan[1] * birim) }, pay: b(g.pay ?? g.duran.reduce((t, [, m]) => t + m, 0)), yansimayan: b(g.yansimayan ?? 0), parca: b(birim),
+      sayilan: { bekleyen: b(g.sayilan[0] * birim), red: b(g.sayilan[1] * birim) }, pay: b(g.pay ?? g.duran.reduce((t, [, m]) => t + m, 0)), yansimayan: b(g.yansimayan ?? 0), parca: b(birim), ...(g.paylar && { paylar: g.paylar.map(([uretimEmriId, m]) => ({ uretimEmriId, miktar: b(m) })) }),
     });
   };
   const RED: Netler = [[1, 1, 6]];
@@ -39,6 +39,20 @@ describe('sayı azaltmada parçanın kalitesi (5345; saf)', () => {
   test('öteki işin aynı lottaki parçası ne pay ne neden olur', () => {
     const p = pay({ sayim: 'karar_bekliyor', duran: [['red', 6], ['karar_bekliyor', 4]], red: RED, bekleyen: [[1, 2, 4], [2, 1, 5, 0, false]], sayilan: [5, 6], pay: 6 });
     assert.deepEqual([p.alinabilen, p.yolda, p.bekleyenAyrilan], [0n, 0n, 5000n]);
+  });
+  test('öteki işin adıyla kalitesi değişen parça, onun payını aşan kadar azaltanındır', () => {
+    // İki iş 5'er saydı, 7'si iş 2'nin adıyla redde çevrildi: 2'si iş 1'indir.
+    const g = { sayim: 'serbest' as const, duran: [['serbest', 3], ['red', 7]] as [KaliteDurumu, number][], red: [[1, 2, 7]] as Netler, sayilan: [0, 0] as [number, number], pay: 5 };
+    const p = pay({ ...g, paylar: [[1, 5], [2, 5]] });
+    assert.deepEqual([p.alinabilen, p.tavanlar[0]!.enCok], [5000n, 2000n]);
+    assert.equal(pay(g).alinabilen, 3000n, 'pay bilinmiyorsa yalnız duran serbest');
+    // Biri kesin iş 1'indir ama hangisi olduğu bilinmez: iş 2'nin sayılmış parçası alınmasın diye ikisi de alınmaz.
+    const iki = pay({ ...g, duran: [['red', 5], ['karar_bekliyor', 5]], bekleyen: [[1, 2, 5]], red: [[1, 2, 5]], paylar: [[1, 5], [2, 5]] });
+    assert.deepEqual([iki.alinabilen, iki.tavanlar.map((x) => x.enCok)], [0n, [0n, 0n]]);
+  });
+  test('duran karşılığı olmayan pay alınabilir sayılmaz', () => {
+    // İş 1'in 5 parçası adı yazılmadan gitmiş; istasyondaki 6 red iş 2'nindir.
+    assert.equal(pay({ sayim: 'serbest', duran: [['red', 6]], red: [[1, 2, 6]], sayilan: [0, 0], pay: 5, paylar: [[1, 5], [2, 6]] }).alinabilen, 0n);
   });
   test('neden: yoldakini geri çekmek yetiyorsa o, yetmiyorsa ayrılan, hiç ayrılan yoksa sayıldığı istasyon', () => {
     const engel = (bekleyen: Netler, duran: number, gereken: number) => {

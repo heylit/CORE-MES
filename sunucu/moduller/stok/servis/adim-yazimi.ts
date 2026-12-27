@@ -496,7 +496,7 @@ async function ayrilanParcaDenetimi(
   const cevrilen = (await sorgular.emrinNetCevirmeleri(db, { uretimEmriId: y.uretimEmriId, malzemeId: c.malzemeId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId }))
     .map((x) => ({ burada: x.konumId === y.konumId, miktar: binde(x.miktar) }));
   const pay = konumdakiPay(yer);
-  const kalite = await azalisKalitesi(db, y, { malzemeId: c.malzemeId, statuId: c.hedefStatuId }, { emirler, duran, pay, cevrilen, istenen: c.miktar, azalis });
+  const kalite = await azalisKalitesi(db, y, { malzemeId: c.malzemeId, statuId: c.hedefStatuId }, { emirler, duran, pay, paylar: yer.paylar, cevrilen, istenen: c.miktar, azalis });
   const s = ayrilanSiniri({ ...yer, cevrilen, istenen: c.miktar, azalis }) ?? kalite?.engel ?? null;
   if (s !== null) {
     const opNo = y.isEmriId == null ? null : (await isEmriOzeti(db, y.isEmriId))?.opNo ?? null;
