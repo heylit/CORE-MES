@@ -130,10 +130,11 @@ describe('widget paneli', () => {
   });
 
   it('altı tuş varken ekleme düğmesi yoktur (P5)', async () => {
-    tercih = { secim: null, tuslar: ['siparis-yeni', 'teklif-yeni', 'teklif-revizyon', 'musteri-yeni', 'satin-alma-talep-ac'], genis: [], surum: 1 };
-    ac(satisci({ islemler: [...SATIS, 'siparisler.onayla', 'sayfa.musteri-tedarikci', 'musteri-tedarikci.yaz', 'sayfa.satin-alma', 'satin-alma.talep-ac', 'sayfa.taleplerim'] }));
+    tercih = { secim: null, tuslar: ['siparis-yeni', 'teklif-yeni', 'teklif-revizyon', 'satin-alma-teklifler', 'satin-alma-talep-ac'], genis: [], surum: 1 };
+    ac(satisci({ roller: ['satis', 'satin_alma'], islemler: [...SATIS, 'siparisler.onayla', 'satin-alma.oku', 'sayfa.satin-alma', 'satin-alma.talep-ac', 'sayfa.taleplerim'] }));
     const p = await seridiAc();
     duzenle(p);
+    expect(within(p).getAllByRole('button', { name: /tuş ekle/ }).length).toBeGreaterThan(1);
     fireEvent.click(within(p).getByRole('button', { name: 'Sipariş onayı: tuş ekle' }));
     await waitFor(() => { expect(tercih.tuslar).toHaveLength(6); });
     expect(within(p).queryByRole('button', { name: /tuş ekle/ })).toBeNull();
