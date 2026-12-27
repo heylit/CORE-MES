@@ -41,7 +41,7 @@ export function hataSatiri(veri: KirmiziVeri): string | null {
   return `::error ${ozellikler.join(',')}::${veriKodla(govde)}\n`;
 }
 
-interface BitenVeri { nesting?: number; name?: string; file?: string; details?: { duration_ms?: number } }
+interface BitenVeri { nesting?: number; name?: string; file?: string; details?: { duration_ms?: number; passed?: boolean } }
 
 const dosyaAdi = (dosya: string): string =>
   relative(KOK, dosya.startsWith('file:') ? fileURLToPath(dosya) : dosya).replaceAll('\\', '/');
@@ -82,17 +82,23 @@ function sureDosyasiYaz(hedef: string, sureler: Record<string, number>): void {
 export default async function* raporla(olaylar: AsyncIterable<Olay>): AsyncGenerator<string> {
   const toplamlar = new Map<string, number>();
   const dosyaSureleri = new Map<string, number>();
+  const dusenler = new Set<string>();
   const hedef = process.env['TMIV2_TEST_SURE_DOSYASI']?.trim();
   for await (const olay of olaylar) {
     if (olay.type === 'test:pass' || olay.type === 'test:fail') sureEkle(toplamlar, olay.data as BitenVeri);
     if (olay.type === 'test:complete' && dosyaOlayiMi(olay.data as BitenVeri)) {
-      dosyaSuresiYaz(dosyaSureleri, olay.data as BitenVeri);
+      const veri = olay.data as BitenVeri;
+      // Düşen dosya erken bitmiş olabilir; kısa süresi önceki gerçek ölçüyü ezmesin.
+      if (veri.details?.passed === false) dusenler.add(dosyaAdi(veri.file!));
+      else dosyaSuresiYaz(dosyaSureleri, veri);
       // Parça süre sınırında kesilirse biten dosyaların ölçüsü kalsın; süren dosya yazılmaz, yarım toplam onu hafif gösterirdi (5308).
-      if (hedef) sureDosyasiYaz(hedef, sureleriSec(new Map(), dosyaSureleri));
+      // Ara yazma testleri düşürmez: Windows'ta hedefi başka program açık tutarsa ad değiştirme hata verir, sonraki dosyada yinelenir.
+      try { if (hedef) sureDosyasiYaz(hedef, sureleriSec(new Map(), dosyaSureleri)); } catch { /* ölçü yalnız dağıtım içindir */ }
     }
     if (olay.type !== 'test:fail') continue;
     const satir = hataSatiri(olay.data as KirmiziVeri);
     if (satir !== null) yield satir;
   }
+  for (const d of dusenler) toplamlar.delete(d);
   if (hedef) sureDosyasiYaz(hedef, sureleriSec(toplamlar, dosyaSureleri));
 }
