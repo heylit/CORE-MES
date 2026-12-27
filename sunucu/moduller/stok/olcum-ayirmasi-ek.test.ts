@@ -3,7 +3,6 @@ import { describe, test } from 'node:test';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { adimSaglamlari, emirBaslat, emirBitir, emirSayim, hataliAdimToplamlari, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
-import { adimHedefleri } from '../uretim-emirleri/is-emri-servis.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { olcumAyirmasiOrtami } from './olcum-ayirmasi-ortak.test.ts';
 
@@ -63,11 +62,14 @@ describe('ayrılan parça: eşzamanlı çıkış, ortak satır, başlamış ard�
       const e = await sayilan(8);
       const isEmriId = await isEmriNo(e.id, 10);
       // [İyi, Hatalı, Kalan]
-      const sayac = () => tx(async (db) => {
-        const iyi = (await adimSaglamlari(db, [isEmriId])).get(isEmriId) ?? 0;
-        const hedef = (await adimHedefleri(db, [e.id], (i) => i.id === isEmriId)).get(isEmriId)!;
-        return [iyi, (await hataliAdimToplamlari(db, [e.id])).get(e.id)?.get(isEmriId) ?? 0, hedef - iyi];
-      });
+      const sayac = async (): Promise<[number, number, number]> => {
+        const { ilerleme } = await olur(istek<{ ilerleme: { adimlar: { opNo: number; hedef: number }[] } }>('yonetici', 'GET', `/uretim-emirleri/${String(e.id)}`));
+        const hedef = ilerleme.adimlar.find((x) => x.opNo === 10)!.hedef;
+        return tx(async (db) => {
+          const iyi = (await adimSaglamlari(db, [isEmriId])).get(isEmriId) ?? 0;
+          return [iyi, (await hataliAdimToplamlari(db, [e.id])).get(e.id)?.get(isEmriId) ?? 0, hedef - iyi];
+        });
+      };
       assert.deepEqual(await sayac(), [8, 0, 27], g.karar);
       const a = await dogru(await olc(e, false));
       assert.deepEqual([await sayim(e), await sayac()], [[0, 0, 8, 0, 0], [8, 0, 27]], `${g.karar}: ayrıldı`);
