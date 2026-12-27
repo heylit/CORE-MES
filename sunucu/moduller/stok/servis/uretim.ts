@@ -91,6 +91,7 @@ export {
   kartsizAlmaEngeli,
   teslimAl,
   teslimAlabilir,
+  elleGonder,
   teslimGonder,
   teslimIptal,
   teslimReddet,
