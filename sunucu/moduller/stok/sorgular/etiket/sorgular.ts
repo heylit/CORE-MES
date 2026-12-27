@@ -69,6 +69,51 @@ export const etiketRefakatVerilisleri = (db: Db, baslangic: string): Promise<Eti
       AND o.zaman >= $1::timestamptz
     ORDER BY o.zaman DESC, r.id DESC LIMIT ${String(EN_COK)}`, [baslangic]);
 
+// 5346: lotların yoldaki teslimi (lot başına ilk).
+export const kartlarinYoldakileri = async (db: Db, lotIdler: readonly number[]): Promise<Map<number, number>> =>
+  new Map((lotIdler.length === 0 ? [] : await db.sorgu<{ lotId: number; teslimId: number }>(
+    `SELECT p.refakat_partisi_id::int AS "lotId", min(t.id)::int AS "teslimId" FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id
+      WHERE p.refakat_partisi_id = ANY($1::int[]) AND t.durum = 'yolda' GROUP BY 1`, [[...lotIdler]])).map((x) => [x.lotId, x.teslimId]));
+// 5346: lottan ayrılan hatalıların kayıtları. Hatalı, ayrıldığı lota yazılır; o lot numarası değişerek ya da elle birleşerek kapandıysa
+// parçanın girdisi bugünkü lottadır, bu yüzden birleşerek gelen bütün üst lotlar da okunur. Kararı ve iptali çağıran kayıttan okur: karar
+// lotsuz yazıldıysa hatalı lotu kararsız ve açık kalır, kısmi kararda eski lot kapanır. Kaydına bağlı olmayan eski lotun payı bilinmez, gelmez; kendi stoğu olan hatalı lotun payı üst lotta değildir.
+export const lotlarinHatalilari = (db: Db, lotIdler: readonly number[]): Promise<{ lotId: number; hataliKaydiId: number }[]> =>
+  lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE z(id, ata) AS (
+       SELECT id, id FROM stok_refakat_partisi WHERE id = ANY($1::int[])
+       UNION SELECT z.id, s.ust_refakat_partisi_id FROM z JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = z.ata AND s.tur = 'birlesme')
+     SELECT DISTINCT z.id::int AS "lotId", c.hatali_kaydi_id::int AS "hataliKaydiId" FROM z
+       JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.ata AND s.tur = 'karantina'
+       JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
+      WHERE c.hatali_kaydi_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.refakat_partisi_id = c.id AND b.miktar > 0) ORDER BY 1, 2`, [[...lotIdler]]);
+export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | null> =>
+  (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id::int AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
+export const partininLotu = async (db: Db, partiId: number): Promise<number | null> =>
+  (await db.tek<{ id: number | null }>('SELECT refakat_partisi_id::int AS id FROM stok_parti WHERE id = $1', [partiId]))?.id ?? null;
+// 5346: lotların teslimsiz üretim etiketleri (4570), eskiden yeniye.
+export interface LotUretimEtiketi { lotId: number; id: number; malzemeId: number; statuId: number | null; cikisOpNo: number; miktar: string }
+export const lotlarinUretimEtiketleri = (db: Db, lotIdler: readonly number[]): Promise<LotUretimEtiketi[]> =>
+  lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT p.refakat_partisi_id::int AS "lotId", e.id, e.malzeme_id AS "malzemeId", e.statu_id AS "statuId", e.cikis_op_no AS "cikisOpNo", e.miktar::text AS miktar
+       FROM stok_uretim_etiketi e JOIN stok_parti p ON p.id = e.parti_id WHERE p.refakat_partisi_id = ANY($1::int[]) ORDER BY e.id`, [[...lotIdler]]);
+// 5346: lotun, etiketten sonraki defteri: etiketin statüsünden lota giren net miktar (geri alınan hareket ve sayımı geri alınıp
+// işlenmemişe dönen parça düşülür; yalnız yer değiştiren sayılmaz) ve lotun işlenmiş parçasındaki net değişim.
+export const etikettenSonrasi = async (db: Db, lotId: number, etiketId: number): Promise<{ yeniIslenen: string; islenmisFarki: string }> =>
+  (await db.tek<{ yeniIslenen: string; islenmisFarki: string }>(
+    `WITH e AS (SELECT zaman, malzeme_id, statu_id FROM stok_uretim_etiketi WHERE id = $2),
+          p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id = $1),
+          h AS (SELECT x.id, x.tur, x.miktar, x.geri_alinan_id, x.zaman,
+                       x.hedef_konum_id IS NOT NULL AND coalesce(x.hedef_parti_id, x.parti_id) IN (SELECT id FROM p) AS girdi,
+                       x.kaynak_konum_id IS NOT NULL AND x.parti_id IN (SELECT id FROM p) AS cikti, x.hedef_statu_id AS hedef, x.kaynak_statu_id AS kaynak
+                  FROM stok_hareketi x WHERE x.malzeme_id = (SELECT malzeme_id FROM e) AND (x.parti_id IN (SELECT id FROM p) OR x.hedef_parti_id IN (SELECT id FROM p))),
+          y AS (SELECT h.id, h.miktar, h.zaman FROM h, e WHERE h.tur <> 'geri_alma' AND h.girdi AND h.hedef = e.statu_id AND NOT (h.cikti AND h.kaynak IS NOT DISTINCT FROM e.statu_id))
+     SELECT (coalesce((SELECT sum(y.miktar) FROM y, e WHERE y.zaman > e.zaman), 0)
+             - coalesce((SELECT sum(g.miktar) FROM h g JOIN y ON y.id = g.geri_alinan_id, e WHERE g.zaman > e.zaman), 0)
+             - coalesce((SELECT sum(h.miktar) FROM h, e WHERE h.zaman > e.zaman AND h.tur <> 'geri_alma' AND h.cikti AND h.girdi AND h.kaynak = e.statu_id AND h.hedef IS NULL), 0))::text AS "yeniIslenen",
+            coalesce((SELECT sum(CASE WHEN h.girdi AND h.hedef IS NOT NULL THEN h.miktar ELSE 0 END - CASE WHEN h.cikti AND h.kaynak IS NOT NULL THEN h.miktar ELSE 0 END)
+                        FROM h, e WHERE h.zaman > e.zaman), 0)::text AS "islenmisFarki"`, [lotId, etiketId]))!;
+
 // 4871: Etiket Merkezi'nin tek arama kutusu. Numarası metne uyan ya da verilen emirlere ait, etiketi basılabilen kayıtlar. Kartı lot
 // numarası taşıyan üretim lotunun kâğıdı malzeme kartıdır, lot etiketi değil; kartı numarasız partinin kâğıdı kendi lot etiketidir. İptal
 // ve birleşmiş kart, iptal teslim gelmez. Tür başına en çok `sinir` satır.
@@ -96,3 +141,42 @@ export const etiketAdaylari = (db: Db, a: { sade: string; desen: string; emirIdl
 // Üretim lotuna bağlı partinin kartı; bağlı değilse ya da lot yoksa null.
 export const partininKarti = async (db: Db, lotNo: string): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT r.id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.lot_no = $1', [lotNo]))?.id ?? null;
+
+// 5353: Etiket Merkezi'nin seçerek basma listeleri. Süzgeç ve sınır burada, `haric` (basılmış kimlikler) çağırandan gelir. Miktar taşımaz.
+export interface EtiketListeSuzgeci { desen: string | null; depo: string | null; haric: readonly number[]; sinir: number }
+const LISTE_SUZGECI = (id: string): string => `NOT EXISTS (SELECT 1 FROM unnest($3::int[]) AS h(id) WHERE h.id = ${id})`;
+// Kişi zimmeti, fason yolu ve bileme sırası gerçek bir yer değildir, asılacak etiketi yoktur; istasyonun yeri kendi türündedir.
+const YER_KAYNAGI = `stok_konum k JOIN stok_depo d ON d.id = k.depo_id
+    WHERE k.aktif AND k.istasyon_id IS NULL AND k.tur NOT IN ('kisi', 'yolda', 'bileme_bekler', 'bilemede')`;
+export interface EtiketYeri { id: number; kod: string; ad: string | null; rafGozu: boolean; depo: string }
+export async function etiketYerleri(db: Db, s: EtiketListeSuzgeci): Promise<{ satirlar: EtiketYeri[]; toplam: number; depolar: string[] }> {
+  const l = await db.sorgu<EtiketYeri & { toplam: number }>(
+    `SELECT k.id, k.kod, k.ad, k.tur = 'raf_gozu' AS "rafGozu", d.ad AS depo, count(*) OVER ()::int AS toplam FROM ${YER_KAYNAGI}
+        AND ($1::text IS NULL OR public.arama_sade(k.kod) LIKE $1 OR public.arama_sade(k.ad) LIKE $1) AND ($2::text IS NULL OR d.ad = $2) AND ${LISTE_SUZGECI('k.id')}
+      ORDER BY k.kod LIMIT $4`, [s.desen, s.depo, [...s.haric], s.sinir]);
+  const depolar = await db.sorgu<{ ad: string }>(`SELECT DISTINCT d.ad FROM ${YER_KAYNAGI} ORDER BY 1`);
+  return { satirlar: l.map(({ toplam: _, ...y }) => y), toplam: l[0]?.toplam ?? 0, depolar: depolar.map((d) => d.ad) };
+}
+export const etiketIstasyonYerleri = (db: Db): Promise<{ istasyonId: number; kod: string }[]> =>
+  db.sorgu('SELECT istasyon_id AS "istasyonId", kod FROM stok_konum WHERE aktif AND istasyon_id IS NOT NULL ORDER BY kod');
+
+// Depoda duran lot: dolu bakiyesi olan parti. Üretim lotunun kâğıdı malzeme kartıdır (etiketAdaylari ile aynı ayrım), birleşen lot da
+// basılmaz. `etiketSayisi` basımla aynı sayımdır: dolu bakiye satırı başına bir kâğıt.
+const LOT_KAYNAGI = `stok_parti p
+    JOIN (SELECT b.parti_id, count(*)::int AS etiket, count(DISTINCT b.konum_id)::int AS yer, min(k.kod) AS kod, array_agg(DISTINCT d.ad ORDER BY d.ad) AS depolar
+            FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_depo d ON d.id = k.depo_id
+           WHERE b.miktar > 0 AND b.parti_id IS NOT NULL GROUP BY b.parti_id) y ON y.parti_id = p.id
+    LEFT JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+    WHERE r.lot_no IS NULL AND r.birlestigi_refakat_partisi_id IS NULL`;
+export interface EtiketLotu { id: number; lotNo: string; malzemeId: number; etiketSayisi: number; yerSayisi: number; konumKod: string; depolar: string[] }
+export async function etiketLotlari(db: Db, s: EtiketListeSuzgeci & { malzemeIdler: readonly number[] }): Promise<{ satirlar: EtiketLotu[]; toplam: number; depolar: string[] }> {
+  const l = await db.sorgu<EtiketLotu & { toplam: number }>(
+    `SELECT p.id::int AS id, p.lot_no AS "lotNo", p.malzeme_id AS "malzemeId", y.etiket AS "etiketSayisi", y.yer AS "yerSayisi", y.kod AS "konumKod", y.depolar,
+            count(*) OVER ()::int AS toplam FROM ${LOT_KAYNAGI}
+        AND ($1::text IS NULL OR public.arama_sade(p.lot_no) LIKE $1 OR p.malzeme_id = ANY($5::int[])) AND ($2::text IS NULL OR $2 = ANY(y.depolar)) AND ${LISTE_SUZGECI('p.id')}
+      ORDER BY p.id DESC LIMIT $4`, [s.desen, s.depo, [...s.haric], s.sinir, [...s.malzemeIdler]]);
+  const depolar = await db.sorgu<{ ad: string }>(`SELECT DISTINCT unnest(y.depolar) AS ad FROM ${LOT_KAYNAGI} ORDER BY 1`);
+  return { satirlar: l.map(({ toplam: _, ...x }) => x), toplam: l[0]?.toplam ?? 0, depolar: depolar.map((d) => d.ad) };
+}
+export const etiketLotMalzemeleri = async (db: Db): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT DISTINCT malzeme_id AS id FROM stok_bakiye WHERE miktar > 0 AND parti_id IS NOT NULL')).map((x) => x.id);

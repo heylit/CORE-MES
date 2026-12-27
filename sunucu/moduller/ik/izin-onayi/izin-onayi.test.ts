@@ -294,6 +294,32 @@ describe('izin talebinin üç onayı (gerçek PostgreSQL, gerçek giriş)', () =
     assert.deepEqual((await onayi('ik1', 'l_eski1'))?.basamaklar.map((b) => b.durum), ['onay', 'beklemiyor', 'beklemiyor']);
   });
 
+  test('IK-96 (5047) onaylayan: yalnız İK cevabında ve onaylanmış izinde; basamakların onayları yeniden eskiye, vekaletiyle; geçilen basamak ve bekleyen, reddedilen izin yok; tek kararla kapananda karar veren', async () => {
+    const onaylar = async (id: string) => (await veri('ik1')).kayitlar.find((k) => k.kimlik === id)?.onaylar?.map((o) => [o.ad, o.vekaleten, o.ne, o.zaman !== null]);
+    assert.deepEqual(await onaylar('l_vek'), [], 'iki basamağı onaylı, üçüncüyü bekleyen');
+    const son = await karar('ik1', 'l_vek', 3);
+    const uc = [['Ad ik1 Deneme', null, 'İnsan Kaynakları', true], ['Ad mud2 Deneme', 'Ad gmy Deneme', 'Genel Müdür Yardımcısı', true], ['Ad sor Deneme', null, 'Birim sorumlusu', true]];
+    assert.deepEqual(son.kayit.onaylar?.map((o) => [o.ad, o.vekaleten, o.ne, o.zaman !== null]), uc, 'yazma cevabı da taşır');
+    assert.deepEqual(await onaylar('l_vek'), uc);
+    assert.equal((await veri('cal')).kayitlar.some((k) => 'onaylar' in k), false, 'izin sahibine gitmez');
+    assert.equal((await veri('sor')).kayitlar.some((k) => 'onaylar' in k), false, 'onaycıya gitmez');
+    await karar('ik1', 'l_cakis', 3);
+    assert.deepEqual((await onaylar('l_cakis'))?.map((o) => o[2]), ['İnsan Kaynakları', 'Genel Müdür Yardımcısı'], 'geçilen birinci basamak onay değildir');
+    await talep('cal', izin('l_retli', 'emp_cal'));
+    await karar('sor', 'l_retli', 1);
+    await karar('gmy', 'l_retli', 2, 'Reddedildi');
+    assert.deepEqual(await onaylar('l_retli'), []);
+    // Basamağı eksik onaylı kayıtlar: karar vereni yazılmamışsa kişi uydurulmaz.
+    assert.deepEqual([await onaylar('l_eski1'), await onaylar('l_eski2')], [[], []]);
+    await vt().sorgu("UPDATE ik_izin SET karar_veren_kisi_id = $1, surum = surum + 1 WHERE kimlik IN ('l_eski1', 'l_eski2')", [kim.gm]);
+    const tek = [['Ad gm Deneme', null, null, false]];
+    assert.deepEqual([await onaylar('l_eski1'), await onaylar('l_eski2')], [tek, tek]);
+    const v = (await veri('ik1')).kayitlar.find((k) => k.kimlik === 'l_vek')!;
+    surum.set('l_vek', v.surum);
+    await kaydet('ik1', 'izinler', { ...v.govde, durum: 'İptal' });
+    assert.deepEqual(await onaylar('l_vek'), uc, 'onaylandıktan sonra iptal edilende ad kalır');
+  });
+
   test('madde 36, 47: onay satırı değişmez, silinmez, boşaltılmaz; izin silinince kalır', async () => {
     await assert.rejects(vt().sorgu('UPDATE ik_izin_onayi SET basamak = 2'));
     await assert.rejects(vt().sorgu('DELETE FROM ik_izin_onayi'));

@@ -30,6 +30,8 @@ export interface EpostaOlaySablonu {
   // Kaydın akıştaki yeri (0'dan); olumsuz sonuçta adım kırmızıdır.
   akis: readonly [EpostaAkisi, number] | null;
   olumsuz?: true;
+  // Tek e-posta birden çok kaydı duyurur: Onayla ve Reddet düğmesi çıkmaz, düğme listeyi açar.
+  cokKayit?: true;
 }
 
 const ONAY = 'satin-alma.talep-onay-bekliyor';
@@ -147,6 +149,12 @@ export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
     govde: 'Merhaba {alici_adi},\n\n{islem_yapan} yeni bir malzeme kartı açtı. Kart onaylanana kadar talepte, siparişte ve üretimde kullanılamaz.',
     tabloAlanlari: ['kayit_no', 'islem_yapan', 'tarih', 'miktar'],
     dugmeYazisi: 'Kartı aç',
+  },
+  {
+    tur: 'malzemeler.kart-onay-bekliyor', varyant: 'toplu', ad: 'Malzeme kartları onay bekliyor', sinif: 'is', simge: 'clipboard-check', serit: 'turuncu', akis: ['malzeme', 1],
+    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} malzeme kartlarını topluca onaya gönderdi. Kartlar onaylanana kadar talepte, siparişte ve üretimde kullanılamaz.',
+    tabloAlanlari: ['islem_yapan', 'tarih', 'miktar'],
+    dugmeYazisi: 'Onay bekleyenleri aç', cokKayit: true,
   },
   {
     tur: 'malzemeler.kart-onaylandi', ad: 'Malzeme kartı onaylandı', sinif: 'bilgi', simge: 'clipboard-check', serit: 'yesil', akis: ['malzeme', 2],

@@ -63,7 +63,8 @@ interface Ozellikler {
   alanlar: readonly KmAlan[];
   ilk?: FormVerisi | null;
   adimlar?: readonly KmAdim[];
-  kaydet: (d: FormVerisi) => Promise<void> | void;
+  // false: kaydedilmedi (reddedildi ya da kişi vazgeçti); form açık, taslak durur.
+  kaydet: (d: FormVerisi) => Promise<boolean | void> | void;
   topla?: (d: FormVerisi) => FormVerisi;
   denetle?: (d: FormVerisi) => readonly KmSorun[];
   sonuc?: (d: FormVerisi) => ReactNode;
@@ -306,7 +307,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
     kaydediliyorYaz(true);
     try {
       const son = toplanan();
-      await kaydet(son);
+      if (await kaydet(son) === false) return;
       kisileriHatirla(son);
       if (taslakAnahtari) taslakYaz(taslakAnahtari, null);
     } catch (e) {

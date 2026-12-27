@@ -7,6 +7,8 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { KisiOzeti, KisiZimmetleriCevabi, PersonelCevabi, RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { ESKI_SURUM_ILETISI } from '#paylasilan/hata.ts';
+import { CAKISMA_YOLLARI, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Personel } from './Personel.tsx';
 
@@ -459,5 +461,35 @@ describe('Personel: kişi, hesap ve parola işlemleri', () => {
       expect(screen.queryByRole('button', { name: 'Ayşe Deneme bütün oturumlarını kapat' })).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe('Kişi formu açıkken kişiyi başkası değiştirir', () => {
+  const formuAc = async () => {
+    sunucuKur(IK, [AYSE]);
+    const d = cakismaSunucusu({ oku: (y) => y === '/kisiler', yeni: { kisiler: [{ ...AYSE, sicilNo: 'A-9', surum: 2 }] }, yaz: /kisiler\/10\/duzenle$/, yeniSurum: 2, cevap: () => ({ ...AYSE, surum: 3 }) });
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ayşe Deneme düzenle' }));
+    await screen.findByRole('dialog', { name: 'Düzenle: Ayşe Deneme' });
+    yaz('Görev', 'Kalite');
+    return d;
+  };
+  const kaydet = () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); };
+
+  it.each(CAKISMA_YOLLARI)('%s: onun yazdığı silinmez', async (yol) => {
+    const d = await formuAc();
+    expect(new Set(await baskasiYazarkenKaydet(yol, d, kaydet))).toEqual(new Set([409]));
+  });
+
+  it('"Kaydı yenile" onun yazdığını forma getirir; üstüne yapılan değişiklik kaydedilir', async () => {
+    const d = await formuAc();
+    await baskasiYazarkenKaydet('arkada yenilendi', d, kaydet);
+    expect(screen.getAllByText(ESKI_SURUM_ILETISI)).toHaveLength(1);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+    expect(screen.getByLabelText<HTMLInputElement>(etiketli('Sicil no')).value).toBe('A-9');
+    expect(screen.queryByRole('button', { name: 'Kaydı yenile' })).toBeNull();
+    yaz('Görev', 'Kalite');
+    kaydet();
+    await waitFor(() => { expect(d.istekler.at(-1)).toMatchObject({ durum: 200, govde: { sicilNo: 'A-9', gorev: 'Kalite', surum: 2 } }); });
   });
 });

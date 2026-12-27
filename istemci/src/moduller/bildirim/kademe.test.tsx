@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { GecikenlerimCevabi, KademeAyarlariCevabi, KademeAyarSatiri } from '#paylasilan/sozlesme/bildirim-kademe.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { CAKISMA_YOLLARI, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { AcikTakipler, KademeliUyari, KademeSeridi } from './Kademe.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -196,5 +197,35 @@ describe('Kademeli uyarı (3405)', () => {
     await new Promise((r) => { setTimeout(r, 50); });
     expect(screen.queryByTestId('kademe-seridi')).toBeNull();
     expect(c.some((x) => x.yol === '/bildirim-kademe/seridim')).toBe(false);
+  });
+});
+
+describe('Kademe ayarı açıkken ayarı başkası değiştirir', () => {
+  const pencereAc = async () => {
+    const yeni: KademeAyarlariCevabi = { ...AYARLAR, kaynaklar: [{ ...SATIR, k4Gun: 4, surum: 2 }] };
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, AYARLAR)));
+    const d = cakismaSunucusu({ oku: (y) => y === '/bildirim-kademe/kaynaklar', yeni, yaz: /ayarla$/, yeniSurum: 2 });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><MemoryRouter><KademeliUyari /></MemoryRouter></BildirimSaglayici></QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText('Kalibrasyon vadesi'));
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText(/K5 Devret/), { target: { value: '9' } });
+    return d;
+  };
+  const kaydet = () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); };
+
+  it.each(CAKISMA_YOLLARI)('%s: onun yazdığı silinmez', async (yol) => {
+    const d = await pencereAc();
+    expect(new Set(await baskasiYazarkenKaydet(yol, d, kaydet))).toEqual(new Set([409]));
+  });
+
+  it('"Kaydı yenile" onun yazdığını pencereye getirir', async () => {
+    const d = await pencereAc();
+    await baskasiYazarkenKaydet('arkada yenilendi', d, kaydet);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+    expect(screen.getByLabelText<HTMLInputElement>(/K4 Yöneticide/).value).toBe('4');
+    expect(screen.getByLabelText<HTMLInputElement>(/K5 Devret/).value).toBe('7');
+    kaydet();
+    await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });
   });
 });

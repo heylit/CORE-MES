@@ -7,8 +7,8 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 export const isTakibiSorgusu = z.object({ istasyon: z.string().min(1).max(64).optional() });
 export type IsTakibiSorgusu = z.input<typeof isTakibiSorgusu>;
 
-// Panonun sütunları: çalışan; malzemesi elde ve sırası gelmiş; sırası gelmiş ama malzemesi yok; önceki adımı süren.
-export const TAKIP_SUTUNLARI = ['simdi', 'baslayabilir', 'malzeme', 'onceki'] as const;
+// Panonun sütunları: çalışan; malzemesi elde ve sırası gelmiş; öyle ama terminale gönderilmemiş; sırası gelmiş ama malzemesi yok; önceki adımı süren.
+export const TAKIP_SUTUNLARI = ['simdi', 'baslayabilir', 'gonderilmedi', 'malzeme', 'onceki'] as const;
 export type TakipSutunu = (typeof TAKIP_SUTUNLARI)[number];
 // Sırayla gelir; ilki kartın ana düğmesidir.
 export const TAKIP_EYLEMLERI = ['gec', 'ac', 'teslim-al', 'iste', 'teslim-et'] as const;

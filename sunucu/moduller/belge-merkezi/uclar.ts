@@ -1,15 +1,17 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
-  bagGovdesi, belgeAyrintisi, belgeGuncelleGovdesi, belgeSilmeCevabi, belgeListesiCevabi, belgeListesiSorgusu, belgeOlusturGovdesi, idParametresi, kucukResimKareParametresi,
+  bagGovdesi, belgeAyrintisi, belgeGuncelleGovdesi, belgeSilmeCevabi, belgeListesiCevabi, belgeOlusturGovdesi, idParametresi, kucukResimKareParametresi,
   kucukResimlerCevabi, kucukResimSorgusu, bagEkleGovdesi, malzemeBelgeEkleGovdesi, malzemeBelgeleriCevabi, malzemeBelgeParametresi, malzemeBelgeSurumGovdesi,
   malzemeParametresi, malzemeRevizyonEkleGovdesi, malzemeRevizyonParametresi, oneriBaglaGovdesi, yayinlaGovdesi, malzemeSecimiCevabi, malzemeSecimiSorgusu, onizlemeGovdesi,
   onizlemeKareParametresi, revizyonEkleGovdesi, revizyonParametresi, surumGovdesi, turevBagGovdesi, yayinEtkisiCevabi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import { belgelerSorgusu, grupSayilariCevabi, grupSayilariSorgusu, suzgecDegerleriCevabi, suzgecDegerleriSorgusu } from '#paylasilan/sozlesme/belge-listesi.ts';
 import { ayniDosyaCevabi, ayniDosyaSorgusu } from '#paylasilan/sozlesme/dosya.ts';
 import { AYNI_DOSYA_YETKISI, ayniDosyaYerleri } from './ayni-dosya.ts';
 import { disKaynakUclari } from './dis-kaynak/uclar.ts';
 import { katmanUclari } from './katman/uclar.ts';
+import { grupSayilari, suzgecDegerleri } from './liste/servis.ts';
 import * as servis from './servis.ts';
 import { yonetimUclari } from './yonetim/uclar.ts';
 
@@ -41,9 +43,27 @@ export const uclar = [
     yontem: 'GET',
     yol: '/cizimler',
     yetki: OKUMA,
-    sorgu: belgeListesiSorgusu,
+    sorgu: belgelerSorgusu,
     cevap: belgeListesiCevabi,
     isle: ({ db, sorgu }) => servis.belgeListesi(db, sorgu),
+  }),
+  uc({
+    // 5361: tek listenin süzgeç çiplerindeki sayılar.
+    yontem: 'GET',
+    yol: '/cizimler/grup-sayilari',
+    yetki: OKUMA,
+    sorgu: grupSayilariSorgusu,
+    cevap: grupSayilariCevabi,
+    isle: ({ db, sorgu }) => grupSayilari(db, sorgu),
+  }),
+  uc({
+    // 5361: sütun süzgecinin değer listesi; menü açılınca istenir.
+    yontem: 'GET',
+    yol: '/cizimler/suzgec-degerleri',
+    yetki: OKUMA,
+    sorgu: suzgecDegerleriSorgusu,
+    cevap: suzgecDegerleriCevabi,
+    isle: ({ db, sorgu }) => suzgecDegerleri(db, sorgu),
   }),
   uc({
     yontem: 'GET',

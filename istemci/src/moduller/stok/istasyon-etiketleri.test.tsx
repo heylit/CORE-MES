@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { IstasyonEtiketleriCevabi, IstasyonSepetiSatiri, IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IstasyonEtiketleriCevabi, IstasyonHataliParcasi, IstasyonSepetiSatiri, IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
 import { json, sunucuKur } from './test-ortak.tsx';
@@ -122,5 +122,86 @@ describe('4569 terminal etiket satırı', () => {
     const kapat = within(iletiler).getAllByRole('button', { name: 'İletiyi kapat' });
     for (const d of kapat) fireEvent.click(d);
     await waitFor(() => expect(within(pencere).queryByRole('list', { name: 'Baskı iletileri' })).toBeNull());
+  });
+});
+
+// 5346 D5: hatalı etiketi terminalde ayrı sayılır ve terminalden çıkmadan basılır.
+describe('5346 terminalde hatalı parça etiketi', () => {
+  const HATALI: IstasyonHataliParcasi = { id: 31, lotNo: 'ORN-LOT-1-H', opNo: 10, adet: 1, neden: 'ORN çapak', karar: null, zaman: '2026-12-17T10:00:00+03:00', etiket: 'bekliyor' };
+  const liste = (...h: IstasyonHataliParcasi[]) => ({ 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(200, { ...ETIKETLER, hataliParcalar: h }) });
+  const TAMAM = () => sepetler([satir({ etiketlenen: '40.000' })], '80.000');
+  const etiketi = (d: HTMLElement) => d.getAttribute('aria-label');
+  const hataliBolumu = async () => { fireEvent.click(await satirDugmesi()); return within(await within(await screen.findByRole('dialog', { name: 'Etiketler' })).findByRole('region', { name: 'Hatalı parçalar' })); };
+
+  it('satır hatalıyı ayrı söyler; hatalı beklerken "Tamam" yazmaz, basılınca yazar; okunamazsa bilmediğini söyler', async () => {
+    kur(OPERATOR, TAMAM(), liste(HATALI));
+    await waitFor(async () => expect(etiketi(await satirDugmesi())).toBe('Etiketler: 120 / 120 etiketli, 1 hatalı etiketi basılacak'));
+    expect(screen.queryByText('Tamam')).toBeNull();
+    cleanup();
+    kur(OPERATOR, sepetler([satir({ etiketlenen: '10.000' })], null), liste(HATALI, { ...HATALI, id: 32 }));
+    await waitFor(async () => expect(etiketi(await satirDugmesi())).toBe('Etiketler: 10 / 40 etiketli, 30 basılacak, 2 hatalı etiketi basılacak'));
+    cleanup();
+    kur(OPERATOR, TAMAM(), liste({ ...HATALI, etiket: 'basildi' }, { ...HATALI, id: 33, etiket: 'basilmadi' }));
+    expect(await screen.findByText('Tamam')).toBeTruthy();
+    cleanup();
+    kur(OPERATOR, TAMAM(), { 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(500, { kod: 'IC_HATA', mesaj: 'ORN' }) });
+    expect(await screen.findByText('hatalılar okunamadı')).toBeTruthy();
+    expect(screen.queryByText('Tamam')).toBeNull();
+    cleanup();
+    kur(OPERATOR, sepetler([], null), liste(HATALI));
+    await waitFor(async () => expect(etiketi(await satirDugmesi())).toBe('Etiketler: 0 / 0 etiketli, henüz üretim yok, 1 hatalı etiketi basılacak'));
+    expect(screen.queryByText('üretim yok')).toBeNull();
+  });
+
+  it('yazıcı seçili değilse düğme tarayıcıdan basar; liste yeniden okunur, bölüm açık kalır', async () => {
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    let basildi = false;
+    const istekler = kur(OPERATOR, TAMAM(), {
+      'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(200, { ...ETIKETLER, hataliParcalar: [{ ...HATALI, etiket: basildi ? 'basildi' : 'bekliyor' }] }),
+      'POST /etiket-merkezi/sablonlar/hatali-parca-100x100/yazdir': () => { basildi = true; return json(200, { baskiId: 5, sablon: { anahtar: 'hatali-parca-100x100', ad: 'ORN', genislik: 100, yukseklik: 100 }, adet: 1, sayfalar: [[]] }); },
+    });
+    const b = await hataliBolumu();
+    expect(b.getByRole('listitem').textContent).toBe('ORN-LOT-1-H · 1 adetORN çapak · Karar bekliyorEtiket bekliyorHatalı etiketini yazdır');
+    fireEvent.click(b.getByRole('button', { name: 'ORN-LOT-1-H: hatalı etiketini yazdır' }));
+    expect(await screen.findByText('ORN-LOT-1-H: yazdırma penceresi açıldı; yazıcıyı orada seç.')).toBeTruthy();
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ adet: 1, kayit: { tur: 'hatali-parca', idler: [31] }, azOnceSor: true }]);
+    expect(await b.findByText('Basıldı')).toBeTruthy();
+    expect(b.getByRole('button', { name: 'ORN-LOT-1-H: hatalı etiketini yeniden bas' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Etiketler: /, hidden: true }).dataset['durum']).toBe('tamam');
+  });
+
+  it('yazıcı seçiliyse ona basar; az önce basılmışsa sorar, ikinci dokunuş basar; basılamazsa neden pencerede kalır', async () => {
+    cihazYazicisiKaydet('hatali-parca', { yaziciId: 3, yaziciAd: 'ORN yazıcı', sablonAnahtar: 'hatali-parca-100x50', sablonAd: 'Hatalı parça' });
+    const cevaplar = [
+      () => json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Az önce basıldı.', ayrinti: { azOnce: [{ id: 31, baslik: 'ORN', zaman: '2026-12-17T10:01:00+03:00', kisi: null, yazici: null }] } }),
+      () => json(200, { baskiId: 6, sonuc: 'gonderildi', ileti: null }),
+      () => json(200, { baskiId: 7, sonuc: 'hata', ileti: 'Kâğıt bitti.' }),
+    ];
+    const istekler = kur(OPERATOR, TAMAM(), { ...liste(HATALI), 'POST /etiket-merkezi/sablonlar/hatali-parca-100x50/bas': () => cevaplar.shift()!() });
+    const b = await hataliBolumu();
+    const dokun = async () => { const d = b.getByRole('button') as HTMLButtonElement; await waitFor(() => expect(d.disabled).toBe(false)); fireEvent.click(d); };
+    await dokun();
+    expect(await screen.findByText('ORN-LOT-1-H etiketi az önce basıldı. İkinci etiket için yeniden dokun.')).toBeTruthy();
+    await dokun();
+    expect(await screen.findByText('Hatalı etiketi basıldı · ORN-LOT-1-H')).toBeTruthy();
+    await dokun();
+    expect(await screen.findByText('ORN-LOT-1-H: Kâğıt bitti.')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => (i.govde as { azOnceSor?: boolean }).azOnceSor ?? false)).toEqual([true, false, true]);
+  });
+
+  it('basma izni yoksa düğme yerine etiketin nerede beklediği yazar; lotu olmayan hatalı adımıyla, kararlı olan kararıyla görünür; hatalı yoksa bölüm yok', async () => {
+    kur(SALT_OKUR, TAMAM(), liste(HATALI, { ...HATALI, id: 32, lotNo: null, karar: 'hurda', etiket: 'basildi' }, { ...HATALI, id: 34, etiket: null }));
+    await waitFor(async () => expect(etiketi(await satirDugmesi())).toBe('Etiketler: 120 / 120 etiketli, yalnız görüntü, 1 hatalı etiketi bekliyor'));
+    const b = await hataliBolumu();
+    expect(b.getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+      "ORN-LOT-1-H · 1 adetORN çapak · Karar bekliyor · Etiket Merkezi > Basılacaklar'da bekliyorEtiket bekliyor", 'OP 10 hatalısı · 1 adetORN çapak · HurdaBasıldı', 'ORN-LOT-1-H · 1 adetORN çapak · Karar bekliyor']);
+    expect(b.queryByRole('button')).toBeNull();
+    cleanup();
+    kur(OPERATOR, TAMAM(), liste());
+    fireEvent.click(await satirDugmesi());
+    expect(await within(await screen.findByRole('dialog', { name: 'Etiketler' })).findByText('ET-000011')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Hatalı parçalar' })).toBeNull();
   });
 });

@@ -43,8 +43,8 @@ const rihtim = (page: Page) => page.getByRole('navigation', { name: 'Açılır s
 const YERINDE = '.tc-ie-eylemler button, .tc-ie-sayac-ic > *, .tc-ay1-simdi, .tc-ie-bant, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt .tc-ie-eylemler button, .tc-ay1-alt .tc-akis button';
 const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter((e) => !e.closest('.tc-ie-geri')).map((e) => {
   const r = e.getBoundingClientRect();
-  // Sekmenin adı bildirim sayısını da söyler; yer karşılaştırmasında sayı değil yer ölçülür.
-  return `${(e.getAttribute('aria-label') ?? e.className).replace(/, \d+ bildirim$/, '').slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
+  // Sekmenin adı bildirim sayısını, sayacınki iyi sayıyı da söyler; yer karşılaştırmasında sayı değil yer ölçülür.
+  return `${(e.getAttribute('aria-label') ?? e.className).replace(/, \d+ bildirim$| \d+, sayıyı düzelt$/, '').slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
 }));
 // Sayfadaki görünür her düğme (4749: Teslim al, Teslim et, Etiket ve Çağır da). Büyük iki yüzeyde (telefonda işin adı, sayı düzeltme) alt
 // kenar örtülebilir; yazıları açık kalır. 4870: kartın tek yeri üst çubuktur; orada istasyon, makine, kişi, çağrı çipi ve zilin üstüne gelir, Çağır,

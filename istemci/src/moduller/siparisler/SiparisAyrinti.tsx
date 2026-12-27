@@ -362,7 +362,7 @@ export function SiparisAyrinti() {
           ['Ödeme', fiyatGorur ? [s.odemeKosulu, s.odemeVadesiGun === null ? null : `${s.odemeVadesiGun} gün vade`].filter(Boolean).join(' · ') || null : kilitli],
           ...(s.durum === 'iptal' ? [['İptal nedeni', s.iptalNedeni] as const]
             : arsivde && s.arsiv ? [['Arşivleyen', `${s.arsiv.kisi ?? '—'} · ${zamanMetni(s.arsiv.an)}`] as const]
-              : [['Onay', s.onayZamani === null ? null : zamanMetni(s.onayZamani)] as const]),
+              : [['Onay', s.onayZamani === null ? null : [s.onaylayan, zamanMetni(s.onayZamani)].filter(Boolean).join(' · ')] as const]),
         ]} />
       </div>
       {s.durum !== 'iptal' && !arsivde && <SiparisCrmUyarisi firmaId={s.firmaId} siparisId={id} logoda={logoda} />}

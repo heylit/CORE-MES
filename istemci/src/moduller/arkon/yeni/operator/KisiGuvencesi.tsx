@@ -7,7 +7,7 @@ import { ETKINLIK_OLAYLARI } from '../../../../ortak/veri/bosta-cikis.ts';
 // (iş başına bir kez); ekrana 20 dakika dokunulmadıysa başlat, sürdür, duruş ve hurda da ister. Kartsız devam yok, Vazgeç kayıt yapmaz.
 // Oturum kapanmaz (2226-3): kart yalnız kaydın kimin olduğunu doğrular. Sayım tuşları ve SmartES sayımı kart istemez.
 export const KART_BOSLUGU_MS = 20 * 60 * 1000;
-// Kart okutulduktan sonraki kısa süre aynı niyetin adımlarıdır (bitir penceresi, "Yine de bitir"): ikinci kez sorulmaz.
+// Kart okutulduktan sonraki kısa süre aynı niyetin adımlarıdır (bitir penceresi, "Yine de işi bitir"): ikinci kez sorulmaz.
 export const KART_GECERLI_MS = 60 * 1000;
 
 export type GuvenceEylemi = 'start' | 'resume' | 'restart' | 'stop' | 'finish' | 'scrap';
@@ -41,7 +41,7 @@ export function useKisiGuvencesi(etkin: boolean) {
   };
 }
 
-const EYLEM_ADI: Record<GuvenceEylemi, string> = { start: 'Başlat', resume: 'Sürdür', restart: 'Yeniden başlat', stop: 'Duruş', finish: 'Bitir', scrap: 'Hurda' };
+const EYLEM_ADI: Record<GuvenceEylemi, string> = { start: 'Başlat', resume: 'Sürdür', restart: 'Yeniden başlat', stop: 'Duruş', finish: 'İşi bitir', scrap: 'Hurda' };
 
 // Aynı kişinin kartı devam ettirir; başka kişinin kartı kişiyi değiştirir (1898 a, kabuk) ve ekran baştan kurulur.
 export function KartIstePenceresi({ eylem, kisiId, kisiAdi, devam, kapat }: { eylem: GuvenceEylemi; kisiId: number | null; kisiAdi: string; devam: () => void; kapat: () => void }) {

@@ -114,9 +114,11 @@ function CrmSecimPenceresi({ firma, kodlar, kapat }: { firma: Firma; kodlar: rea
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [secim, secimYaz] = useState<string | null>(firma.logoCrmKodu ?? null);
+  // Seçimle aynı anda okunan sürüm: pencere açıkken yenilenen kart, başkasının seçimini görmeden ezmesin.
+  const [acilisSurumu] = useState(firma.surum);
   const kaydet = useMutation({
     mutationFn: () => api.post<FirmaCevabi>(`/musteri-tedarikci/firmalar/${String(firma.id)}/logo-crm-sec`,
-      { kod: secim, surum: firma.surum } satisfies FirmaLogoCrmSecGovdesi),
+      { kod: secim, surum: acilisSurumu } satisfies FirmaLogoCrmSecGovdesi),
     onSuccess: (cevap) => {
       cevabiYaz(istemci, cevap);
       bildir('tamam', secim === null ? 'CRM seçimi kaldırıldı; teklif Logo\'nun seçtiği bağla gider.' : `Teklifler ${secim} ile gidecek.`);

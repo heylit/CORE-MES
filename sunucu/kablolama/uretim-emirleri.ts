@@ -202,7 +202,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     // Hazırlık durdurucuları (120-122 a, denetim #14): sahipler üretim emirlerini okur, durumları ters yönde bağlanır.
     bag('CNC kurulumu (iş emri) -> başlatma hazırlığı', uretimEmirleri.cncHazirlikCozucusu, cncKurulum.isEmriHazirlikDurumlari),
     bag('çizim revizyonu -> başlatma hazırlığı', uretimEmirleri.cizimHazirlikCozucusu, arkon.emirCizimDurumlari),
-    bag('paket yayını -> hazırlık matrisi', uretimEmirleri.yayinHazirlikCozucusu, arkon.isEmriYayinDurumlari),
+    bag('paket yayını -> hazırlık matrisi', uretimEmirleri.yayinHazirlikCozucusu, arkon.isEmriYayinMaddeleri),
+    bag('terminal kapısı -> hazırlık listesinde gönderildi bilgisi (5363)', uretimEmirleri.terminalHalleriCozucusu, arkon.isEmriTerminalHalleri),
     // 3249-2 a: "Şablona da ekle" rota şablonuna yazar. 3494-3 a: ek madde emrin listesindedir, ayrı bağı yoktur.
     bag('emre gelen şablon -> adım durumu', uretimEmirleri.sablonOzetleyiciKaydet, emreGelenSablonOzetleri),
     bag('şablona da ekle -> rota şablonu', uretimEmirleri.sablonaEkleyiciKaydet, emreGelenSablonaAdimEkle),

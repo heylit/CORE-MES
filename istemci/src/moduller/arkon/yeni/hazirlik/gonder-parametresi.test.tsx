@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
@@ -69,6 +70,18 @@ describe('4711 işle açılan gönderme penceresi', () => {
     for (const k of within(p).queryAllByRole('checkbox')) if (!(k as HTMLInputElement).checked) fireEvent.click(k);
     fireEvent.click(await within(p).findByRole('button', { name: /gönder/i }));
   };
+
+  it('5374: Hazırlık\'tan çıkınca işin gönderilip gönderilmediğini gösteren ekranların okuması eskir; dönen kişi eski "Gönder"i görmez', async () => {
+    const eskiyen = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    kur('/arkon/hazirlik?gonder=61', [paket('G9', 61)], YONETICI, [], LISTE);
+    const p = await pencere();
+    eskiyen.mockClear();
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(adres()).toBe(LISTE); });
+    const anahtarlari = eskiyen.mock.calls.map(([s]) => JSON.stringify(s?.queryKey));
+    eskiyen.mockRestore();
+    for (const k of [['arkon', 'uretim-panosu'], ['arkon', 'is-takibi'], ['uretim-emirleri']]) expect(anahtarlari).toContain(JSON.stringify(k));
+  });
 
   it('vazgeçince düğmenin olduğu sayfaya dönülür; doğrudan açılan adreste Üretim tablosuna gidilir', async () => {
     kur('/arkon/hazirlik?gonder=61', [paket('G6', 61)], YONETICI, [], LISTE);

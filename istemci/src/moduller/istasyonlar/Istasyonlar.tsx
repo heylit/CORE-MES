@@ -1,18 +1,18 @@
+import { useState } from 'react';
 import { ISTASYON_KISI_SECEN_ISLEMLER, type Islem } from '#paylasilan/islemler.ts';
-import { Link, Navigate, useParams } from 'react-router-dom';
-import { Dugme, DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
+import { Link, Navigate, useLocation, useNavigationType, useParams } from 'react-router-dom';
+import { DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
 import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import { IKINCI_MENU_TANIMLARI, menuMaddeleri, type MenuMaddesi } from '../../ortak/rota/ikinci-menu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { GenelBakis } from './GenelBakis.tsx';
-import { MakineSekmesi } from './MakineSekmesi.tsx';
-import { MerkezIstasyonlari } from './MerkezIstasyonlari.tsx';
 import { OperasyonTipleri } from './OperasyonTipleri.tsx';
-import { PersonelSekmesi } from './PersonelSekmesi.tsx';
+import { Personel } from './Personel.tsx';
 import { Sorumluluk } from './Sorumluluk.tsx';
 import { saatMetni } from './tesis.ts';
-import { useTesisVerisi, useTesisYaz, type TesisVerisi } from './tesisVerisi.ts';
-import { YetkinlikMatrisi } from './YetkinlikMatrisi.tsx';
+import { tesisAdresi } from './tesisSatirlari.ts';
+import { TesisTablosu } from './TesisTablosu.tsx';
+import { kisilerHazir, tesisHazir, useTesisVerisi, useTesisYaz, type TesisVerisi } from './tesisVerisi.ts';
+import { Yetkinlik } from './Yetkinlik.tsx';
 import './istasyonlar.css';
 
 // Bölümler ikinci menünün maddeleridir (`paylasilan/sayfalar/istasyonlar.ts`); menüyü kabuk çizer, bölümü adres seçer.
@@ -22,9 +22,9 @@ const MENU = IKINCI_MENU_TANIMLARI.find((m) => m.kok === KOK);
 const BOLUMLER: ReadonlyMap<string, MenuMaddesi> = new Map(
   (MENU === undefined ? [] : menuMaddeleri(MENU)).map((m) => [m.yol === KOK ? 'genel' : m.yol.slice(KOK.length + 1), m]),
 );
-type Bolum = 'genel' | 'is-merkezleri' | 'makineler' | 'personel' | 'yetkinlik' | 'sorumluluk' | 'vardiyalar' | 'operasyon-tipleri';
 // Eski adresler (yer imi, paylaşılan bağlantı) yeni bölüme gider: ekipler ve kişi kısıtları Personel'in içindedir.
-const TASINAN: Record<string, Exclude<Bolum, 'genel'>> = { ekipler: 'personel', 'kisi-kisitlari': 'personel' };
+// Eski iş merkezi ve makine adresleri `tesisAdresi` ile Tesis tablosunun süzgecine gider.
+const TASINAN: Record<string, string> = { ekipler: 'personel?sekme=ekipler', 'kisi-kisitlari': 'personel' };
 
 // Vardiya modülü bu modülün istasyon seçimini ithal eder; burada onun ekranı ithal edilirse modüller döngüye girer (sınır kuralı f).
 // Düzen bu yüzden vardiya modülünün kendi ekranında yazılır; burada özet ve bağlantı vardır (BASKA-MODUL-ISTEKLERI 15).
@@ -62,21 +62,6 @@ function VardiyaBolumu({ v, sayfaVar }: { v: TesisVerisi; sayfaVar: boolean }) {
   );
 }
 
-// EM-6 (kart 1842): istasyon etiketi Etiket Merkezi'nden basılır; kullanımdaki istasyonlar adresle gider. Stok konumu açılmamış
-// istasyon orada "bulunamadı" sayılır ve basılmaz. Etiket Merkezi'ni açamayan kullanıcı bağlantıyı görmez.
-const ETIKET_SINIRI = 200;
-function IstasyonEtiketleri({ v }: { v: TesisVerisi }) {
-  const idler = v.istasyonlar.filter((i) => i.aktif).map((i) => i.id).slice(0, ETIKET_SINIRI);
-  if (idler.length === 0) return null;
-  return (
-    <div className="tc-ist-arac">
-      <div className="tc-ist-arac-sag">
-        <Link to={`/etiket-merkezi?tur=istasyon&id=${idler.join(',')}`}><Dugme simge="printer">İstasyon etiketleri ({idler.length})</Dugme></Link>
-      </div>
-    </div>
-  );
-}
-
 export function Istasyonlar() {
   const oturum = useOturum();
   const { bolum: adresteki } = useParams();
@@ -91,29 +76,42 @@ export function Istasyonlar() {
   // Operasyon tipleri ve sorumluluk kendi verisini okur; tesis verisi orada istenmez.
   const v = useTesisVerisi(kisiSecer, adresteki !== 'operasyon-tipleri' && adresteki !== 'sorumluluk');
   const y = useTesisYaz();
+  const { search, key } = useLocation();
+  const gezinme = useNavigationType();
+  const sorgu = new URLSearchParams(search);
+  // Bağlantıyla geliş geçmişe kayıt ekler, sayfanın kendi süzgeci ve araması yerinde yazar. Her gelişte tablo baştan kurulur: önceki arama ya da
+  // sütun süzgeci gelinen kaydı gizlemesin, aynı bağlantıya ikinci basış da kaydı göstersin.
+  const [varis, varisYaz] = useState(key);
+  if (gezinme !== 'REPLACE' && varis !== key) varisYaz(key);
+  // Adresteki istasyona ya da makineye bir kez gidilir: sonradan pasife alınan kayıt, kişi bakarken süzgeci değiştirmez.
+  const gelis = `${varis}|${adresteki ?? ''}|${sorgu.get('istasyon') ?? ''}|${sorgu.get('makine') ?? ''}`;
+  const [bakilan, bakilanYaz] = useState<string | null>(null);
 
   if (!oturum.data) return null;
   const tasinan = adresteki === undefined ? undefined : TASINAN[adresteki];
   if (tasinan !== undefined) return <Navigate to={`/istasyonlar/${tasinan}`} replace />;
-  // Kök adres genel bakıştır; aynı bölüm ikinci adresle (/istasyonlar/genel) açılmaz.
+  const beklenen = bakilan === gelis ? null : tesisAdresi(adresteki, sorgu, v);
+  if (beklenen !== null && (!(sorgu.has('istasyon') || sorgu.has('makine')) || !v.yukleniyor)) return <Navigate to={beklenen} replace />;
+  if (bakilan !== gelis && !v.yukleniyor) bakilanYaz(gelis);
+  // Kök adres Tesis tablosudur; aynı bölüm ikinci adresle (/istasyonlar/genel) açılmaz.
   const bolum = adresteki ?? 'genel';
   const tanim = BOLUMLER.get(bolum);
   if (tanim === undefined || adresteki === 'genel') return <p role="alert">İstasyonlarda böyle bir bölüm yok.</p>;
   if (!maddeGorunurMu(tanim, islemler)) return <p role="alert">Bu bölümü açma yetkiniz yok.</p>;
+  const bekleyen = v.hata ? <DurumKutusu durum="hata" yenile={v.yenile} /> : <DurumKutusu durum="yukleniyor" />;
   return (
     // Bölüm adı ikinci menüde seçili madde olarak yazar; kartta yinelenmez. Ekran okuyucu için bölge adı kalır.
     <Kart>
       <div className="tc-ist-sayfa" role="region" aria-label={tanim.baslik}>
-        {bolum === 'genel' && <GenelBakis v={v} />}
-        {bolum === 'is-merkezleri' && (
-          <MerkezIstasyonlari v={v} y={y} yazabilir={yaz.istasyon} merkezYazabilir={yaz.merkez} sablonYazabilir={yaz.tanim} islemler={islemler}
-            istasyonAraci={islemler.includes('sayfa.etiket-merkezi') ? <IstasyonEtiketleri v={v} /> : null} />
-        )}
-        {bolum === 'makineler' && <MakineSekmesi v={v} y={y} yazabilir={yaz.makine} durumYazabilir={yaz.makine || var_('istasyonlar.makine-durumu')} haritaVar={islemler.includes('sayfa.atolye')} />}
-        {bolum === 'personel' && (
-          <PersonelSekmesi v={v} y={y} yazabilir={yaz.kisiAta} yetkinlikYazabilir={yaz.yetkinlik} ekipYazabilir={yaz.ekip} kisitYazabilir={yaz.kisiAta || var_('arkon.amir')} benId={oturum.data.id} kisiAcabilir={islemler.includes('ik.personel-yaz')} vardiyaYazabilir={islemler.includes('vardiya.yaz')} />
-        )}
-        {bolum === 'yetkinlik' && <YetkinlikMatrisi v={v} yazabilir={yaz.yetkinlik} />}
+        {bolum === 'genel' && (tesisHazir(v)
+          ? <TesisTablosu key={varis} v={v} y={y} sablonYazabilir={yaz.tanim} islemler={islemler}
+              yetki={{ istasyon: yaz.istasyon, merkez: yaz.merkez, makine: yaz.makine, makineDurumu: yaz.makine || var_('istasyonlar.makine-durumu') }} />
+          : bekleyen)}
+        {bolum === 'personel' && (kisilerHazir(v)
+          ? <Personel v={v} y={y} ekipYazabilir={yaz.ekip}
+              yetki={{ ata: yaz.kisiAta, yetkinlik: yaz.yetkinlik, kisit: yaz.kisiAta || var_('arkon.amir'), vardiya: var_('vardiya.yaz'), kisiAc: var_('ik.personel-yaz'), benId: oturum.data.id }} />
+          : bekleyen)}
+        {bolum === 'yetkinlik' && (kisilerHazir(v) ? <Yetkinlik v={v} y={y} yazabilir={yaz.yetkinlik} /> : bekleyen)}
         {bolum === 'sorumluluk' && <Sorumluluk />}
         {bolum === 'vardiyalar' && <VardiyaBolumu v={v} sayfaVar={islemler.includes('sayfa.vardiya')} />}
         {bolum === 'operasyon-tipleri' && <OperasyonTipleri yazabilir={yaz.tanim} />}

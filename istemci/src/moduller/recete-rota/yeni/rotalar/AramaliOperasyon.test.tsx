@@ -5,7 +5,6 @@ import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ }
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -25,7 +24,7 @@ const kur = (istasyonsuz = false, pasif = false) => {
 };
 const adimPaneli = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click((await within(bolge).findAllByRole('button', { name: 'OP 10 Tornalama' }))[0]!);
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };
@@ -42,7 +41,7 @@ describe('adım panelinde operasyon araması', () => {
     expect(within(screen.getByRole('listbox', { name: 'Operasyon' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['F FrezelemeFRZ · FZ1 Freze 1']);
     fireEvent.change(ara, { target: { value: 'frez' } });
     fireEvent.keyDown(ara, { key: 'Enter' });
-    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('listbox', { name: 'Operasyon' })).toBeNull();
     await waitFor(() => { expect(within(panel).getByRole('button', { name: 'Operasyon' }).textContent).toContain('F Frezeleme'); });
     expect((within(panel).getByLabelText('İstasyon') as HTMLSelectElement).value).toBe('32');
   });
@@ -56,7 +55,7 @@ describe('adım panelinde operasyon araması', () => {
     fireEvent.change(ara, { target: { value: 'ORN-YOK' } });
     expect(screen.getByText('Aramaya uyan yok.')).toBeTruthy();
     fireEvent.keyDown(ara, { key: 'Escape' });
-    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('listbox', { name: 'Operasyon' })).toBeNull();
     expect(within(panel).getByRole('button', { name: 'Operasyon' }).textContent).toContain('T Tornalama');
   });
 

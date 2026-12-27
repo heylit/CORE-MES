@@ -19,9 +19,12 @@ export function korumaliHatalari(degisenler: readonly string[], govde: string): 
   return anilmayan.map((y) => `Korumalı dosya gövdede anılmıyor (onay kartı dosyayı anmalı): ${y}`);
 }
 
-// `git diff -U0` çıktısından dosya başına eklenen satırlar.
+// `git diff -U0` çıktısından dosya başına eklenen satırlar. Aynı dosyada silinip aynen yeniden eklenen satır yeni veri değildir:
+// git büyük silmelerde yerinde duran satırı da böyle gösterebilir. Eşleşme bire birdir, fazladan kopya eklenmiş sayılır.
+// Değeri alt satırda olan başlık ("parola":) hep eklenmiş sayılır, yoksa altındaki yeni değer başlıksız kalıp yakalanmaz.
 export function eklenenSatirlar(fark: string): Map<string, string[]> {
   const sonuc = new Map<string, string[]>();
+  const silinen = new Map<string, Map<string, number>>();
   let dosya: string | null = null;
   for (const satir of fark.split('\n')) {
     if (satir.startsWith('+++ ')) {
@@ -29,7 +32,20 @@ export function eklenenSatirlar(fark: string): Map<string, string[]> {
       if (dosya !== null && !sonuc.has(dosya)) sonuc.set(dosya, []);
     } else if (dosya !== null && satir.startsWith('+')) {
       sonuc.get(dosya)!.push(satir.slice(1));
+    } else if (dosya !== null && satir.startsWith('-') && !satir.startsWith('--- ')) {
+      const adet = silinen.get(dosya) ?? new Map<string, number>();
+      silinen.set(dosya, adet.set(satir.slice(1), (adet.get(satir.slice(1)) ?? 0) + 1));
     }
+  }
+  for (const [d, satirlar] of sonuc) {
+    const adet = silinen.get(d);
+    if (adet === undefined) continue;
+    sonuc.set(d, satirlar.filter((s) => {
+      if (/[:=]\s*$/.test(s)) return true;
+      const kalan = adet.get(s) ?? 0;
+      if (kalan > 0) adet.set(s, kalan - 1);
+      return kalan === 0;
+    }));
   }
   return sonuc;
 }

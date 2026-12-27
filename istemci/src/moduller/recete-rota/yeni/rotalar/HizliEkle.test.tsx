@@ -38,13 +38,12 @@ const kur = (kisi = YONETICI, bas: Adim[] = [adimOrnegi(), adimOrnegi({ id: 'o20
   });
   return { kayitlar };
 };
-const ac = async (gorunum: RegExp | null = /Akış tablosu/) => {
+const ac = async () => {
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  if (gorunum) fireEvent.click(await within(bolge).findByRole('button', { name: gorunum }));
   return bolge;
 };
-const kutu = (b: HTMLElement) => within(b).findByRole<HTMLInputElement>('combobox', { name: 'Hızlı adım ekle' });
+const kutu = (b: HTMLElement, name = 'Operasyon ekle') => within(b).findByRole<HTMLInputElement>('combobox', { name });
 const yaz = (k: HTMLInputElement, v: string) => { k.focus(); fireEvent.change(k, { target: { value: v } }); };
 const yazEnter = (k: HTMLInputElement, v: string) => { yaz(k, v); fireEvent.keyDown(k, { key: 'Enter' }); };
 const ozet = (g: Govde | undefined) => g?.adimlar.map((x) => [x.opNo, x.operasyonTipiId, x.ayarSuresiDk, x.islemSuresiDk]);
@@ -55,7 +54,7 @@ describe('4878 hızlı ekleme', () => {
     const { kayitlar } = kur();
     const k = await kutu(await ac());
     yaz(k, 'FRZ 30 5');
-    expect(ipucu(k)).toBe('OP 20 ardına: Frezeleme, hazırlık 30 dk, işlem 5 dk. Enter ya da öneriye dokun.');
+    expect(ipucu(k)).toBe('OP 20 ardına: Frezeleme, hazırlık 30 dk, işlem 5 dk');
     fireEvent.keyDown(k, { key: 'Enter' });
     expect(k.value).toBe('');
     expect(document.activeElement).toBe(k);
@@ -72,8 +71,9 @@ describe('4878 hızlı ekleme', () => {
     yazEnter(k, 'frz 1 1');
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     await sessiz(100);
+    yaz(k, 'frz 2 2');
     expect(ipucu(k)).toContain('OP 20 ardına');
-    yazEnter(k, 'frz 2 2');
+    fireEvent.keyDown(k, { key: 'Enter' });
     await waitFor(() => { expect(kayitlar).toHaveLength(2); }, BEKLE);
     expect(kayitlar[1]?.adimlar.map((x) => x.ayarSuresiDk)).toEqual([30, 1, 2, 30]);
   });
@@ -82,13 +82,13 @@ describe('4878 hızlı ekleme', () => {
     const { kayitlar } = kur();
     const k = await kutu(await ac());
     yaz(k, 'freze');
-    const oneriler = () => within(screen.getByRole('listbox', { name: 'Operasyon önerileri' })).getAllByRole('option');
+    const oneriler = () => within(screen.getByRole('listbox', { name: 'Operasyonlar' })).getAllByRole('option');
     expect(oneriler().map((x) => x.getAttribute('aria-selected'))).toEqual(['true', 'false']);
     fireEvent.keyDown(k, { key: 'ArrowDown' });
     expect(k.getAttribute('aria-activedescendant')).toBe(oneriler()[1]?.id);
     fireEvent.keyDown(k, { key: 'Escape' });
     expect(k.value).toBe('');
-    expect(screen.queryByRole('listbox', { name: 'Operasyon önerileri' })).toBeNull();
+    expect(oneriler().filter((x) => x.getAttribute('aria-selected') === 'true')).toEqual([]);
     yaz(k, 'freze 9');
     fireEvent.click(oneriler()[1]!);
     await waitFor(() => { expect(ozet(kayitlar[0])?.[2]).toEqual([null, 23, 9, 5]); }, BEKLE);
@@ -118,14 +118,10 @@ describe('4878 hızlı ekleme', () => {
     expect(kayitlar).toHaveLength(0);
   });
 
-  it('yatay hatta da vardır; yalnız okuyanda yoktur', async () => {
-    const { kayitlar } = kur();
-    yazEnter(await kutu(await ac(null)), 'frz 3 3');
-    await waitFor(() => { expect(ozet(kayitlar[0])?.at(-1)).toEqual([null, 22, 3, 3]); }, BEKLE);
-    cleanup();
+  it('yalnız okuyanda kutu yoktur', async () => {
     kur(OKUYAN);
     const b = await ac();
-    await within(b).findByRole('region', { name: 'MM-0001 rotası' });
-    expect(within(b).queryByRole('combobox', { name: 'Hızlı adım ekle' })).toBeNull();
+    await within(b).findByRole('button', { name: 'OP 10 Tornalama' });
+    expect(within(b).queryByRole('combobox', { name: 'Operasyon ekle' })).toBeNull();
   });
 });

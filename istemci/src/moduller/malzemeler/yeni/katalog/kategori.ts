@@ -142,6 +142,7 @@ function alanSirasi(alan: string, b: KuralBaglami): Karsilastir | null {
     case 'onay': return metinSira((k) => K.onayDurum(k.kayit, b));
     case 'guncelleme': return (a, z) => (a.kayit.updatedAt ?? 0) - (z.kayit.updatedAt ?? 0);
     case 'kayitIzi': return (a, z) => sonDokunus(a) - sonDokunus(z);
+    case 'onaylayan': return metinSira((k) => k.onaylar?.[0]?.ad);
     case 'degisiklik': return (a, z) => (a.kayit.rev?.length ?? 0) - (z.kayit.rev?.length ?? 0);
     default: return null;
   }
@@ -163,8 +164,10 @@ export function tabloSirasi(liste: readonly KatalogKarti[], b: KuralBaglami, g: 
   };
   const alan = siralama ? alanSirasi(siralama.alan, b) : null;
   const yon = siralama?.yon === 'azalan' ? -1 : 1;
+  // Onaysız kart iki yönde de sondadır (öteki listelerin Onaylayan sütunu gibi).
+  const onaysiz = (k: KatalogKarti): number => (siralama?.alan === 'onaylayan' && !k.onaylar?.length ? 1 : 0);
   return liste
     .map((k, i) => ({ k, i }))
-    .sort((a, z) => grupKars(a.k, z.k) || (alan ? yon * alan(a.k, z.k) : 0) || a.i - z.i)
+    .sort((a, z) => grupKars(a.k, z.k) || onaysiz(a.k) - onaysiz(z.k) || (alan ? yon * alan(a.k, z.k) : 0) || a.i - z.i)
     .map((s) => s.k);
 }

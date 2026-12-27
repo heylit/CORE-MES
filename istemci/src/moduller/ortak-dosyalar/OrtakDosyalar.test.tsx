@@ -76,7 +76,7 @@ function ciz(gorunum: Gorunum = 'klasorler') {
   return render(
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
-        <MemoryRouter><OrtakDosyalar gorunum={gorunum} /></MemoryRouter>
+        <MemoryRouter initialEntries={['/ortak-dosyalar?klasor=1']}><OrtakDosyalar gorunum={gorunum} /></MemoryRouter>
       </BildirimSaglayici>
     </QueryClientProvider>,
   );

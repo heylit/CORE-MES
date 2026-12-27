@@ -11,10 +11,12 @@ import './foy.css';
 // kgFiyatiKilitli: kg fiyatını görmeyen rolde föyün altında kilit çizilir (3401-1 a).
 // 4520 a: malzeme sayfası föyü sekmelere böler. suz: gösterilecek bölümler (başlığa göre); basliksiz: kod ve ad sayfa başlığında
 // olduğu için föy başı çizilmez; agirlik false: ağırlık satırı başka sekmededir.
+// bolumAdi: bölümün ekrandaki adı (sayfada aynı adda başka bölüm varsa); ek: bölümün altına çizilen parça (kesit çizimi).
 // duzenle: bölümü düzenlemeye açan eylem; null dönen bölümde (eşdeğerler gibi kaliteden gelen bilgi) kalem çizilmez.
-export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basliksiz = false, agirlik = true, duzenle }: {
+export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basliksiz = false, agirlik = true, duzenle, bolumAdi, ek }: {
   veri: FoyVerisi; kgFiyati?: FoyKgFiyati | null; kunye?: ReactNode; kgFiyatiKilitli?: boolean;
   suz?: (baslik: string) => boolean; basliksiz?: boolean; agirlik?: boolean; duzenle?: ((baslik: string) => (() => void) | null) | undefined;
+  bolumAdi?: (baslik: string) => string; ek?: (baslik: string) => ReactNode;
 }) {
   if (veri.bos) return <p className="tc-foy-bos">Föy, seçimlerini yaptıkça burada oluşur.</p>;
   const tam = kgFiyati === undefined ? veri : kgFiyatiEkle(veri, kgFiyatiSatirlari(veri, kgFiyati));
@@ -38,12 +40,13 @@ export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basli
       )}
       {v.bolumler.map((b, i) => {
         const ac = b.baslik ? duzenle?.(b.baslik) ?? null : null;
+        const ad = bolumAdi?.(b.baslik) ?? b.baslik;
         return (
-        <section key={`${b.baslik}-${String(i)}`} className="tc-foy-bolum" aria-label={b.baslik || undefined}>
+        <section key={`${b.baslik}-${String(i)}`} className="tc-foy-bolum" aria-label={ad || undefined}>
           {b.baslik && (
             <div className="tc-foy-bolum-bas">
-              <h4>{b.baslik}</h4>
-              {ac && <button type="button" className="tc-foy-kalem" aria-label={`${b.baslik} bölümünü değiştir`} title="Bu bölümü değiştir" onClick={ac}><Simge ad="edit" boyut="k" /></button>}
+              <h4>{ad}</h4>
+              {ac && <button type="button" className="tc-foy-kalem" aria-label={`${ad} bölümünü değiştir`} title="Bu bölümü değiştir" onClick={ac}><Simge ad="edit" boyut="k" /></button>}
             </div>
           )}
           <dl>
@@ -55,6 +58,7 @@ export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basli
             ))}
           </dl>
           {b.not && <p className="tc-foy-not">{b.not}</p>}
+          {ek?.(b.baslik)}
         </section>
         );
       })}

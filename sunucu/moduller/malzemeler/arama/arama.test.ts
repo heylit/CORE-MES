@@ -60,14 +60,15 @@ describe('malzemeler genel arama kaynağı (kart #1221, #1244, gerçek PostgreSQ
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('kod ya da adda geçen kart katalog sayfasına giden sonuç olarak döner; başlık kod; en çok sınır kadar satır', async () => {
+  test('kod ya da adda geçen kart kartın kendisini açan sonuç olarak döner; başlık kod; en çok sınır kadar satır', async () => {
     const mil = await kartAc({ tur: 'mamul', kod: 'MM-ARM-00001', ad: 'Arama Mili' });
     const taslak = await kartAc({ tur: 'hammadde', kod: 'HM-ARM-00001', ad: 'Arama Çubuğu', durum: 'taslak' });
     const sonuclar = await ara('arama');
     assert.deepEqual(sonuclar.map((s) => s.anahtar).sort(), [String(mil), String(taslak)].sort());
+    const milKimligi = (await vt().tek<{ kimlik: string }>('SELECT kimlik FROM malzeme_katalog_karti WHERE no = $1', [mil]))!.kimlik;
     const milSatiri = sonuclar.find((s) => s.anahtar === String(mil));
     assert.match(milSatiri?.baslik ?? '', /^MM-ARM-/);
-    assert.deepEqual({ ...milSatiri, baslik: '' }, { anahtar: String(mil), baslik: '', aciklama: 'Arama Mili · Mamul', yol: '/malzemeler' });
+    assert.deepEqual({ ...milSatiri, baslik: '' }, { anahtar: String(mil), baslik: '', aciklama: 'Arama Mili · Mamul', yol: `/malzemeler?kart=${milKimligi}` });
     assert.equal(sonuclar.find((s) => s.anahtar === String(taslak))?.aciklama, 'Arama Çubuğu · Hammadde · taslak');
     for (let i = 0; i < 5; i += 1) await kartAc({ tur: 'sarf', kod: 'SF-ARM-00001', ad: `Arama Sarf ${i}` });
     assert.equal((await ara('arama')).length, 5);

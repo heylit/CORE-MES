@@ -82,11 +82,11 @@ describe('tezgâh duruşu sorusu (4398)', () => {
     expect(tezgahCagrisiAcilir({ ...g, tablet: false })).toBe(false);
   });
   it('alarmda öneri D-02; molayı ve son nedeni ezer, takvimdeki planlı duruş, kalite ve takım önüne geçer; alarmsız terminalin ilk önerisi', () => {
-    const mola = { code: 'D-08', why: 'Mola saati' };
+    const mola = { code: 'D-09', why: 'Mola saati' };
     const son = { code: 'D-06', why: 'Son duruş nedeni' };
     expect(durusOnerisi([mola, son], true)).toBe('D-02');
     expect(durusOnerisi([], true)).toBe('D-02');
-    expect(durusOnerisi([mola, son], false)).toBe('D-08');
+    expect(durusOnerisi([mola, son], false)).toBe('D-09');
     expect(durusOnerisi([], false)).toBeNull();
     expect(durusOnerisi([mola, { code: 'D-04', why: 'ORN takım ömrü: 1 parça kaldı' }], true)).toBe('D-04');
     expect(durusOnerisi([{ code: 'D-05', why: 'Bekleyen kalite kontrolü var' }], true)).toBe('D-05');

@@ -30,7 +30,7 @@ export class TelefonTerminali {
 
   async iseGec(emirNo: string): Promise<void> {
     await this.isler();
-    await tikla(emirNo, this.sayfa.locator('.tc-ay1-is').filter({ hasText: emirNo }));
+    await tikla(emirNo, this.sayfa.locator('.tc-sk').filter({ hasText: emirNo }));
     // Dokunulan iş zaten ekrandaysa önizleme açılmaz.
     if (await varsaTikla(dugme(this.sayfa, 'Bu işe geç'))) await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
   }
@@ -43,7 +43,10 @@ export class TelefonTerminali {
     await yazmayiBekle('Telefonda Durdur', this.sayfa, OLAY, async () => {
       await tikla('Durdur', dugme(this.sayfa, /^Durdur/));
       const p = await bekleGorunsun('Neden durdu penceresi', this.sayfa.getByRole('dialog', { name: 'Neden durdu?' }));
-      await tikla('Duruş nedeni', p.getByRole('group').getByRole('button'));
+      // Telefonda sık neden yoksa sayfa gruplarla açılır; nedenler grubun içindedir.
+      const neden = p.locator('.tc-dn-karo');
+      if (await neden.count() === 0) await tikla('Neden grubu', p.locator('.tc-dn-grup-tusu'));
+      await tikla('Duruş nedeni', neden);
     });
   }
 }

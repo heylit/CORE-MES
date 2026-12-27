@@ -24,7 +24,7 @@ function SonDegisiklik({ r }: { r: RotaEkrani }) {
   return <span className="tc-rr1-son" role="status">Son değişiklik: {m?.code ?? ''} {s.metin}, {durum}.</span>;
 }
 
-function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; urunId: string }) {
+export function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; urunId: string }) {
   if (!duzen.taslakVar(urunId)) return null;
   return (
     <span className="tc-rr1-uy-eylem">
@@ -35,9 +35,9 @@ function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; urunId: st
 }
 
 // Revizyon çubuğu (bugünkü ekranın revBar'ı): gösterilen revizyon, onay akışı, fark, geçmiş ve kopyalama.
-// Şablon işleri UrunVeRotalar'dandır; panelDugmesi yalnız şema ve tabloda (yatay hatta düzenleme alanı alttadır).
+// Şablon işleri UrunVeRotalar'dandır.
 export interface Duzenleme {
-  kaynakEkle: (() => void) | null; exceldenEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
+  kaynakEkle: (() => void) | null; exceldenEkle: (() => void) | null; sablonSakla: (() => void) | null;
 }
 
 // 4878: üst alan iki satırdır; tek satırda ürün adı ve düğme adları sığmıyordu. bas ürün seçimi, son emir düğmesi (ilk satır); alt
@@ -54,8 +54,10 @@ export function revizyonAnaEylemiVar(r: RotaEkrani, urunId: string): boolean {
   return (yetki.rotaGonder && durumu === 'taslak') || (yetki.rotaOnayla && (durumu === 'onay' || durumu === 'onayli'));
 }
 
-export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust = null }: {
+export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust = null, tabloda = false }: {
   r: RotaEkrani; agac: readonly string[]; urunId: string; urunSec: (id: string) => void; duzenleme?: Duzenleme | null; ust?: UstSatir | null;
+  // Rota tablosunda her parçanın revizyonu kendi başlığındadır; durum notu da görünüm satırına iner ki kalan boy tablonun olsun.
+  tabloda?: boolean;
 }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [not, setNot] = useState('');
@@ -149,8 +151,10 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   ];
   // 4521: Onaya gönder, Onayla ve Yürürlüğe al aynı yerde tek düğmedir; ara satır açmaz. Notla gönderme, yalnızca onaylama ve geri
   // gönderme "⋯" menüsündedir.
+  const yazilmayan = duzen.yazilmayanNedeni(urunId);
   const anaIs = gonderir ? (
-    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} onClick={gonder}>Onaya gönder</Dugme>
+    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul || yazilmayan !== null}
+      title={yazilmayan === null ? undefined : `${yazilmayan}; önce düzelt, yeniden uygula ya da bırak`} onClick={gonder}>Onaya gönder</Dugme>
   ) : onaylayabilir && V?.status === 'onay' ? (
     <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => { onaylaSor(V); }}>Onayla</Dugme>
   ) : onaylayabilir && V?.status === 'onayli' ? (
@@ -191,7 +195,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
       ? `Rev ${V.no} gösteriliyor (onaylı, yürürlükte değil).${O || taslak ? ` Açık taslak Rev ${O?.no ?? ''} var; değiştirmek için onu seç.` : ' Değiştirirsen bundan yeni bir taslak açılır.'}`
       : `Rev ${V.no} ${V.status === 'onay' ? 'onay bekliyor' : 'taslak'}: ${A ? `plan yürürlükteki Rev ${A.no} ile devam ediyor` : 'bu rotanın yürürlükte revizyonu henüz yok'}.`}${V.note ? ` Not: ${V.note}` : ''}`
     : V?.status === 'yururlukte' && O ? `Yürürlükteki Rev ${V.no} gösteriliyor; açık taslağı düzenlemek için onu seç.` : null;
-  const digerTaslaklar = taslaklar.filter((x) => x !== urunId && !bantlar.some((b) => b.id === x));
+  const digerTaslaklar = tabloda ? [] : taslaklar.filter((x) => x !== urunId && !bantlar.some((b) => b.id === x));
   // 3482 a: uyarılar tek açılır satırda; eksik (kırmızı) varsa açık gelir, yalnız bilgi (mavi) varsa kapalı.
   const kayitHatasi = duzen.kayitHatasi(urunId);
   const uyarilar: { anahtar: string; ton: 'hata' | 'bilgi'; metin: ReactNode }[] = [
@@ -220,12 +224,11 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         <span className="tc-rr1-grow" />
         {!banttaGeriAl && geriAlDugmeleri(urunId)}
         {ust?.son}
-        {duzenleme?.panelDugmesi}
         <span className="tc-rr1-eylemgrup">
           {anaIs}
           {islemMenusu}
         </span>
-        {ust && <span className="tc-rr1-altsatir">{ust.alt}</span>}
+        {ust && <span className="tc-rr1-altsatir">{ust.alt}{tabloda && <span className="tc-rr1-altnot" title={durumNotu ?? undefined}><SonDegisiklik r={r} />{!duzen.sonDegisiklik && durumNotu}</span>}</span>}
       </div>
       {bantlar.map((x) => (
         <div key={x.id} className="tc-rr1-rv-row tc-rr1-tbant" role="group" aria-label={`${h.malzeme.get(x.id)?.code ?? ''} taslağı`} data-parca="taslak-bandi">
@@ -242,13 +245,13 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
           </span>
         </div>
       ))}
-      {(duzen.sonDegisiklik || digerTaslaklar.length > 0 || durumNotu) && (
+      {!tabloda && (duzen.sonDegisiklik || digerTaslaklar.length > 0 || durumNotu) && (
         <div className="tc-rr1-rv-row tc-rr1-rv-status">
           <Simge ad="clock" boyut="k" />
           <span className="tc-rr1-rv-status-ic">
           <SonDegisiklik r={r} />
           {durumNotu && <span className="tc-rr1-ipucu">{durumNotu}</span>}
-          {digerTaslaklar.length > 0 && <span className="tc-rr1-ipucu">Bu şemadaki öteki taslaklar:</span>}
+          {digerTaslaklar.length > 0 && <span className="tc-rr1-ipucu">Alt parçaların taslakları:</span>}
           {digerTaslaklar.map((x) => {
             const xo = acikRevizyon(duzen.revler(x));
             const f = farkOku(x);

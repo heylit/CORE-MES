@@ -18,7 +18,7 @@ import {
   cikisYap, girisYap, kartlaGirisYap, ilkPiniBelirle, istektekiOturumOzeti, kendiParolasiniDegistir, kendiPininiDegistir,
   oturumKullanicisi, saatCihaziniKapat, saatCihazlari, saatIstegiAc, saatIstegiSor, saatIsteginiOnayla,
   cihazDurumu, ortakCihazKaydet, ortakCihazlar, ortakCihaziKapat,
-  cihazaGoreKullanici, kayitsizProfiliYaz, profilAta, profilListesi, profilSayfalariniYaz, nabizKaydet, gizlilikTaahhuduOnayla, sinirliGirisiDenetle,
+  cihazaGoreKullanici, kayitsizProfiliYaz, profilAta, profilListesi, profilSayfalariniYaz, nabizKaydet, terminalHaberiBildir, gizlilikTaahhuduOnayla, sinirliGirisiDenetle,
   cihazBagiDaveti, cihazBaginiKaydet, cihazBaginiYenile, acikOturumlarim, digerOturumlarimiKapat,
 } from './servis.ts';
 import type { Simdi } from './sorgular.ts';
@@ -150,11 +150,14 @@ export function oturumUclari(simdi: () => Simdi = () => null) {
       denetim: 'yok',
       govde: nabizGovdesi,
       cevap: nabizCevabi,
-      isle: async ({ db, kullanici, govde, istek }) => {
+      isle: async ({ db, kullanici, govde: { terminal, ...govde }, istek, gunluk }) => {
         if (kullanici.disIzleyici === true) throw yetkiYok('Dış izleyici cihazı nabız göndermez.');
         const anahtar = istek.cerez(CEREZ_ADI);
         if (anahtar === null) throw yetkiYok('Nabız yalnız tarayıcı oturumundan gelir.');
-        return { yazildi: await nabizKaydet(db, anahtar, istek.cerez(CIHAZ_CEREZI), govde) };
+        const yazildi = await nabizKaydet(db, anahtar, istek.cerez(CIHAZ_CEREZI), govde);
+        // Sık diye yazılmayan nabzın haberi de geçer: aynı oturumun öteki sekmesi terminalin haberini susturmasın.
+        if (terminal !== undefined) await terminalHaberiBildir(db, kullanici, terminal, (simdi() ?? new Date()).getTime(), gunluk);
+        return { yazildi };
       },
     }),
     uc({

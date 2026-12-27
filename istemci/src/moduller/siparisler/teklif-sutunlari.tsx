@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { BirlesikTeklifSatiri, TeklifListeKalemi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { LogoRozetHucresi, LogodanIsareti, Rozet, kaynakSutunu, type LogoRozetBilgisi, type Sutun, logoRozetAdi } from '../../ortak/arayuz/index.ts';
+import { LogoRozetHucresi, LogodanIsareti, Rozet, kayitIziSutunu, kaynakSutunu, onaylayanSutunu, type LogoRozetBilgisi, type Sutun, logoRozetAdi } from '../../ortak/arayuz/index.ts';
 import { eksikHucreMetni, eksikHucresi } from '../logo/disari.ts';
 import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
 import { kalemSayisiHucresi, projeAdi, projeHucresi } from './liste-hucreleri.tsx';
@@ -83,6 +83,10 @@ const ARSIV_SUTUNU: Sutun<Teklif> = {
   csv: (t) => (t.arsiv === null ? '' : `${TEKLIF_ARSIV_NEDENI[t.arsiv.neden]} · ${t.arsiv.kisi ?? '—'} · ${zamanMetni(t.arsiv.an)}`),
 };
 
+const IZ_SUTUNU: Sutun<Teklif> = { ...kayitIziSutunu<Teklif>((t) => t.iz), sirala: true };
+// Onay yalnız eşiği aşan iskonto ve terminde istenir, çoğu teklifte boştur: sütun seçimden açılır.
+const ONAYLAYAN: Sutun<Teklif> = { ...onaylayanSutunu<Teklif>((t) => t.onaylar), sirala: true, ilkGizli: true };
+
 export function teklifSutunlariKur({ satirlar, ara, fiyatGorur, arsivde, logo, eksigiAc, pdf }: {
   satirlar: readonly TeklifSatiri[]; ara: string; fiyatGorur: boolean; arsivde: boolean; logo: { durum: (id: number) => LogoRozetBilgisi | null; hata: boolean };
   eksigiAc: (s: TeklifSatiri) => void; pdf: Sutun<TeklifSatiri> | null;
@@ -129,5 +133,5 @@ export function teklifSutunlariKur({ satirlar, ara, fiyatGorur, arsivde, logo, e
   const temel = SUTUNLAR.flatMap((x) => (x.anahtar === 'miktar' ? [kalem, x] : [x]))
     .filter((x) => (kodlu || x.anahtar !== 'firmaKodu') && (fiyatGorur || x.anahtar !== 'tutar')).map(birlesik);
   const kaynak = { ...kaynakSutunu<TeklifSatiri>((s) => (teklifKalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core')), sirala: true };
-  return [...temel.slice(0, 1), kaynak, ...temel.slice(1, 2), eksik, ...temel.slice(2), birlesik(logoSutunu), ...(arsivde ? [birlesik(ARSIV_SUTUNU)] : []), ...(pdf === null ? [] : [pdf])];
+  return [...temel.slice(0, 1), kaynak, ...temel.slice(1, 2), eksik, ...temel.slice(2), birlesik(logoSutunu), ...(arsivde ? [birlesik(ARSIV_SUTUNU)] : []), birlesik(IZ_SUTUNU), birlesik(ONAYLAYAN), ...(pdf === null ? [] : [pdf])];
 }

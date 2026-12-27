@@ -90,7 +90,7 @@ import {
   kisininGunlukIsEmirleriGetir,
   kisininHurdalariGetir,
   kisininIsEmirleriGetir,
-  makineDuruslariGetir,
+  makineAralariniGetir,
   makineIsAraliklariGetir,
   makineIsDurumlariGetir,
   makineKullanimAraliklariGetir,
@@ -126,6 +126,7 @@ import type {
   IstasyonSayimAniSatiri,
   KisiAcikIsSatiri,
   KisiIsEmriSatiri,
+  MakineAraSatiri,
   MakineDurusSatiri,
   MakinedekiIsSatiri,
   SayimKirilimi,
@@ -233,7 +234,7 @@ export const smartesTezgahiniBirak = servis.smartesTezgahiniBirak;
 // D6: terminal işi bitince SmartES'in hâlâ gösterdiği iş tezgâhına döner. Yetki denetlemez.
 export const smartesTezgahinaDon = servis.smartesTezgahinaDon;
 export { araliktakiTerminalIsi, donebilecekIsler, smartesKullanimlari } from './sorgular.ts';
-import { tezgahsizAraliklarGetir } from './sorgular.ts';
+import { acikKaliteAdimlari, tezgahsizAraliklarGetir } from './sorgular.ts';
 // 4213-2: "Sorarak geç" ile aşılan engellerin izi (Adım Durumu, Üretim akışı "Engel aşıldı").
 export { kuralGecisleriGetir as kuralGecisleri, type KuralGecisiSatiri } from './sorgular.ts';
 // 4248 G6: Üretim akışının "Engel aşıldı" kaynağı (parti ve imleçle).
@@ -1059,6 +1060,9 @@ export const isEmriKontrolListesi = isEmri.isEmriKontrolListesi;
 export const projeninIsEmirleri = isEmri.projeninIsEmirleri;
 // Emrin projesi (664): kimlik başına proje kimliği, tek sorgu; projesiz emir haritada yoktur.
 export { emirlerinProjeleri } from './emir-projeleri/sorgular.ts';
+// 5338: Üretim > Canlı'nın saha okuması. Yetki ve kapsam denetlemez, çağıran denetler.
+export { islerinKatilimlari, islerinSonKullanimlari, makinelerinSonKullanimi, sonGecerliSayimlar } from './saha/sorgular.ts';
+export type { IsKatilimi, IsKullanimi, SonKullanim, SonSayim } from './saha/sorgular.ts';
 export { emirSiparisBaglari, planAcikEmirleri } from './sorgular.ts';
 export { emirIsaretleri } from './servis.ts';
 export const isEmriSureleri = isEmri.isEmriSureleri;
@@ -1122,6 +1126,8 @@ export const olcuAletiHazirlikCozucusu = (c: HazirlikCozucusu | null): void => {
 export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
 // 4711: üretim lotlarının malzeme kartı basıldı mı (Etiket Merkezi verir); hazırlık listesi gösterir.
 export { malzemeKartiCozucusuKaydet as emirMalzemeKartiCozucusu } from './adim-durumu.ts';
+// 5363: iş terminalde mi (Arkon verir); Hazırlık listesi ve Adım Durumu okur.
+export { terminalHalleriCozucusuKaydet as terminalHalleriCozucusu } from './adim-durumu.ts';
 // 4668 D1: fason adımının verilmiş siparişi ve tedarikçisi (satın alma) -> Üretim akışı fason satırı önerisi.
 export { fasonSiparisCozucusuKaydet as fasonSiparisCozucusu } from './fason-siparis.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
@@ -1573,9 +1579,12 @@ export async function istasyonDurusSureleri(db: Db, istasyonIdleri: readonly num
 export async function makineDuruslari(db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string): Promise<Map<number, MakineDurusSatiri[]>> {
   const sonuc = new Map<number, MakineDurusSatiri[]>();
   if (makineIdleri.length === 0) return sonuc;
-  for (const d of await makineDuruslariGetir(db, makineIdleri, baslangic, bitis)) sonuc.set(d.id, [...(sonuc.get(d.id) ?? []), d]);
+  for (const d of await makineAralariniGetir(db, 'durdur', makineIdleri, baslangic, bitis)) sonuc.set(d.id, [...(sonuc.get(d.id) ?? []), d]);
   return sonuc;
 }
+// 5338: makinenin duraklatmaları, duruşlarla aynı kuralla; duruş süresine girmez.
+export const makineDuraklatmalari = (db: Db, makineId: number, baslangic: string, bitis: string): Promise<MakineAraSatiri[]> =>
+  makineAralariniGetir(db, 'duraklat', [makineId], baslangic, bitis);
 // Üretim panosu (4714): istasyonların plansız duruş aralıkları, pencereye kırpılmış. Yetki denetlemez, çağıran korur.
 export const plansizDurusAraliklari = async (db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<{ istasyonId: number; baslangic: string; bitis: string }[]> =>
   (istasyonIdleri.length === 0 ? [] : plansizDurusAraliklariGetir(db, istasyonIdleri, baslangic, bitis));
@@ -1610,6 +1619,8 @@ export const payIcinMakineyiBirak = (db: Db, kullanici: Kullanici, isEmriId: num
 export type { PlanPayi } from './kurallar.ts';
 // 3749: plan, çalışan bölünmüş adımın pay ilerlemesini (payın sahibi ve saydığı) buradan okur (kablolama.ts).
 export const payinKolaAyrilani = (db: Db, isEmriId: number, payNo: number): Promise<number> => servis.payinKolaAyrilani(db, isEmriId, payNo);
+export const payHatalilari = servis.payHatalilari;
+export type { AdimPayHatalilari } from './kurallar.ts';
 export const payIlerlemeleri = (db: Db, isEmriIdleri: readonly number[]) => servis.payIlerlemeleri(db, isEmriIdleri);
 // Arkon makine seçicisi: seçilen makinelerin başka emre ayrımları, başlatma ve devamın 409 kuralıyla aynı yoldan.
 export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly number[]) => servis.makineAyrimlari(db, emirId, makineIdleri);
@@ -1619,6 +1630,7 @@ export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly n
 // aranır; çağıranın transaction'ında yazar. Kayıt yoksa BULUNAMADI, karar verilmişse ya da kalite adımı kalkmışsa CAKISMA.
 export type { HataliKarari, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 export { kabulEdilenKaliteAdimlari } from './sorgular/kapanis/sorgular.ts';
+export { hataliGirdileri, type HataliGirdisi } from './hatali-parca.ts';
 export {
   hataliAdimToplamlari,
   hataliIncelemeKaydi,
@@ -1665,6 +1677,9 @@ export async function elleOnayliMaddeler(db: Db, isEmriIdleri: readonly number[]
   const onay = await elleOnaylar(db, isEmriIdleri);
   return new Map([...onay].map(([i, m]) => [i, new Map([...m].map(([madde, x]) => [madde, x.onaylananSurum]))]));
 }
+
+// 5363: kararı bekleyen kalite adımları (emir kimlikleriyle, toplu); terminalden başlamaz, Üretim tablosu göndermeyi önermez.
+export const kararBekleyenKaliteAdimlari = (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> => acikKaliteAdimlari(db, emirIdleri);
 
 // 3322 (Risk K1): Arkon kayıt kapısı da ilk başlatmada elle "hazır değil" durduran maddeyi (CNC, çizim) sorar; neden metni koyanı ve
 // kaldırılacağı yeri söyler. Yetki çağıranın işidir.

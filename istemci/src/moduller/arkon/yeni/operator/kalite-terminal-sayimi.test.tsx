@@ -73,7 +73,7 @@ async function baslat(istekler: Istek[]): Promise<void> {
   await waitFor(() => { expect(satirlar<{ state?: string }>(istekler, 'events').some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
 }
 async function bitir(): Promise<void> {
-  const b = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+  const b = await waitFor(() => grup().getByRole('button', { name: /İşi bitir/ }), { timeout: 10000 });
   fireEvent.click(b);
   fireEvent.click(b);
 }
@@ -183,7 +183,7 @@ describe('4718 kalite istasyonunda sayım ve bitirme', () => {
     bagli = false;
     await lotKabul();
     await bitir();
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 })).getByRole('button', { name: 'Yine de bitir' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 })).getByRole('button', { name: 'Yine de işi bitir' }));
     expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
     // İlerleme yazımı 1,5 sn gecikmelidir; karar kuyruktayken yazılsın.
     await new Promise((c) => setTimeout(c, 2000));

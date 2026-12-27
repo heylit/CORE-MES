@@ -7,17 +7,19 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { aramaSade, basDeseni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import type { DisKaynakAyrintisi, DisKaynaklarCevabi } from '#paylasilan/sozlesme/dis-kaynak.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
-import { belgeTakipGunleri } from '../disari.ts';
+import { belgeTakipGunleri, kayitAramaKaynaklari } from '../disari.ts';
 import { ILETILER, ayEkle } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
-const ROLLER = { kalite: 'kalite', operator: 'operator' } as const;
+const ROLLER = { kalite: 'kalite', operator: 'operator', satis: 'satis' } as const;
 type Kisi = 'yon' | keyof typeof ROLLER;
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
 type A = DisKaynakAyrintisi;
@@ -185,5 +187,56 @@ describe('mevzuat ve standart (4886 D4b)', () => {
     for (const q of ['tezgah güvenliği', 'ornx 900']) assert.ok(JSON.stringify(await bul(q)).includes(yol), q);
     await tamam(komut(a, 'kaldir', { neden: 'ORN' }));
     assert.equal(JSON.stringify(await bul('ornx 900')).includes(yol), false);
+  });
+
+  // Kişinin dört okuma yolunda gördükleri: liste, tek kayıt, genel arama, takip günleri.
+  const islemleri = async (kisi: Kisi) => (await tamam<{ kullanici: { islemler: Islem[] } }>(istek(kisi, 'GET', '/oturum'))).kullanici.islemler;
+  async function yollar(kisi: Kisi, id: number, numara: string): Promise<Record<string, boolean>> {
+    const yol = `/formlar/mevzuat/${String(id)}`;
+    const islemler = await islemleri(kisi);
+    const tek = await istek(kisi, 'GET', `/dis-kaynaklar/${String(id)}`);
+    if (tek.statusCode !== 200) assert.deepEqual([tek.statusCode, (tek.json() as { mesaj: string }).mesaj], [404, ILETILER.yok]);
+    return {
+      liste: (await tamam<DisKaynaklarCevabi>(istek(kisi, 'GET', '/dis-kaynaklar'))).kaynaklar.some((x) => x.id === id),
+      tek: tek.statusCode === 200,
+      arama: (await istek(kisi, 'GET', `/arama?q=${encodeURIComponent(numara)}`)).body.includes(yol),
+      takip: (await vt().tx((db) => belgeTakipGunleri(db, { id: kim[kisi], islemler }))).some((t) => t.yol === yol),
+    };
+  }
+  const HEPSI = { liste: true, tek: true, arama: true, takip: true };
+  const HICBIRI = { liste: false, tek: false, arama: false, takip: false };
+
+  test('CZ-52 müşteri şartnamesi dört okuma yolunda da işlem listesine uyar; öteki türler herkese açıktır', async () => {
+    const sart = await ac({ tur: 'musteri-sartnamesi', numara: 'ORNS 501' });
+    const std = await ac({ tur: 'standart', numara: 'ORNS 502' });
+    for (const [kisi, beklenen] of [['kalite', HEPSI], ['satis', HEPSI], ['yon', HEPSI], ['operator', HICBIRI]] as const) {
+      assert.deepEqual(await yollar(kisi, sart.kaynak.id, 'ORNS 501'), beklenen, kisi);
+      assert.deepEqual(await yollar(kisi, std.kaynak.id, 'ORNS 502'), HEPSI, kisi);
+    }
+  });
+
+  test('CZ-52 görünürlük kaydın o anki türündendir: tür değişince ve kayıt kaldırılınca', async () => {
+    const a = await ac({ tur: 'musteri-sartnamesi', numara: 'ORNS 601' });
+    const std = await tamam<A>(komut(a, 'bilgi', { bilgi: bilgi({ tur: 'standart', numara: 'ORNS 601' }) }));
+    assert.deepEqual(await yollar('operator', a.kaynak.id, 'ORNS 601'), HEPSI);
+    const geri = await tamam<A>(komut(std, 'bilgi', { bilgi: bilgi({ tur: 'musteri-sartnamesi', numara: 'ORNS 601' }) }));
+    assert.deepEqual(await yollar('operator', a.kaynak.id, 'ORNS 601'), HICBIRI);
+    await tamam(komut(geri, 'kaldir', { neden: 'ORN' }));
+    assert.deepEqual(await yollar('operator', a.kaynak.id, 'ORNS 601'), HICBIRI);
+    assert.deepEqual(await yollar('satis', a.kaynak.id, 'ORNS 601'), { liste: true, tek: true, arama: false, takip: false });
+  });
+
+  test('CZ-52 arama sınırı görünen kayıtlardan sayılır: öndeki şartnameler arkadaki standardı düşürmez', async () => {
+    for (const n of [1, 2, 3]) await ac({ tur: 'musteri-sartnamesi', numara: `ORNA 70${String(n)}`, ad: `ORN-A${String(n)}` });
+    const std = await ac({ tur: 'standart', numara: 'ORNA 709', ad: 'ORN-Z' });
+    const kaynak = kayitAramaKaynaklari.find((k) => k.tur === 'mevzuat')!;
+    const ara = async (kisi: Kisi) => {
+      const q = 'orna 70';
+      const kullanici = { id: kim[kisi], islemler: await islemleri(kisi) };
+      return (await vt().tx((db) => kaynak.ara(db, { q, sade: aramaSade(q), icindeDeseni: icindeDeseni(q), basDeseni: basDeseni(q), sinir: 3, kullanici }))).map((x) => x.anahtar);
+    };
+    assert.deepEqual(await ara('operator'), [String(std.kaynak.id)]);
+    assert.equal((await ara('satis')).includes(String(std.kaynak.id)), false);
+    assert.equal((await ara('satis')).length, 3);
   });
 });

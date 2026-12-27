@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { AdetDegisimiOlayi, Bekletme, BekletmeOlayi, EmirAyrintiCevabi, EmirIlerlemesi, UretimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -39,7 +39,7 @@ import { EmriKapat } from './EmriKapat.tsx';
 import { ParcaKalmadiSeridi } from './ParcaKalmadi.tsx';
 import { EmirDersSeridi } from './DersSeridi.tsx';
 import { TelafiBagi, TelafiPenceresi, useTelafiEksigi, useTelafiOgesi } from './Telafi.tsx';
-import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumRozetleri, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumRozetleri, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, zamanMetni, type ListedenGelis } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
 import './emir-sayfasi.css';
@@ -244,6 +244,9 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   const emirId = Number(id);
   const yonlendir = useNavigate();
   const [adres, adresYaz] = useSearchParams();
+  // Sekme değişince geçmişteki kayıt yenilenir ve durumu silinir; liste adresi ilk açılışta alınır.
+  const gelis = useLocation().state as Partial<ListedenGelis> | null;
+  const [listeAdresi] = useState(() => gelis?.liste ?? '');
   const oturum = useOturum();
   const islemler = oturum.data?.islemler ?? [];
   const receteRotaGorur = islemler.includes('sayfa.recete-rota');
@@ -322,7 +325,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   return (
     <>
     <nav className="tc-emir-yol" aria-label="Emrin bağlantıları">
-      <Dugme simge="chev-left" onClick={() => { void yonlendir('/uretim-emirleri'); }}>Üretim emirleri</Dugme>
+      <Dugme simge="chev-left" onClick={() => { void yonlendir(`/uretim-emirleri${listeAdresi}`); }}>Üretim emirleri</Dugme>
     </nav>
     <Kart baslik={emir ? undefined : 'Üretim emri'}>
       {ayrinti.isPending && <DurumKutusu durum="yukleniyor" />}

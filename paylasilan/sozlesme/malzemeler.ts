@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { kayitIziSemasi } from '../kayit-izi.ts';
+import { kayitIziSemasi, kayitOnaylariSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari, siralamaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { surumSemasi } from '../surum.ts';
@@ -102,6 +102,18 @@ export const katalogKartiKaydetGovdesi = z.object({
   surum: z.number().int().positive().nullable(),
 });
 export const katalogKartiKaydetCevabi = z.object({ id: z.string(), stok_kodu: z.string(), surum: z.number().int() });
+// 5370: taslak kartlar topluca onaya gönderilir; kart sunucudaki kaydından okunur, ekrandan yalnız kimlik, okunan sürüm ve kartın
+// formunda görünmeyen zorunlu alanlar gelir (kaydet ucundaki anlamıyla).
+export const KATALOG_TOPLU_ONAY_EN_COK = 200;
+export const katalogOnayaGonderGovdesi = z.object({
+  kartlar: z.array(z.object({
+    kimlik: katalogKimligi, surum: z.number().int().positive(), uygulanmayan_zorunlu: katalogKartiOzeti.shape.uygulanmayan_zorunlu,
+  })).min(1).max(KATALOG_TOPLU_ONAY_EN_COK),
+});
+// Her kart kendi başına gider ya da nedeniyle kalır; `stok_kodu` yalnız kart bulunamazsa null.
+export const katalogOnayaGonderCevabi = z.object({
+  kartlar: z.array(z.object({ kimlik: z.string(), stok_kodu: z.string().nullable(), gonderildi: z.boolean(), neden: z.string().nullable() })),
+});
 // Kart listesi sayfalıdır (kart numarası sırasıyla). İptal kartın satırı gövdesiz gelir: sayfa sayfa okunurken araya düşen iptal
 // sonraki sayfaları kaydırıp bir kartı atlatmasın; önbellekteki kart da böyle düşer. Ekran iptal kartları göstermez.
 // `sonra` verilirse yalnız o andan sonra değişen kartlar gelir (istemcinin oturum önbelleği); `an` bir sonraki istekte
@@ -109,8 +121,8 @@ export const katalogKartiKaydetCevabi = z.object({ id: z.string(), stok_kodu: z.
 export const katalogKartlariSorgusu = z.object({ ...sayfaSorguAlanlari, sonra: zamanSemasi.optional() });
 export const katalogKartlariCevabi = listeCevapSemasi(
   // `no`: kartın sayı kimliği; köprü öteki modüllerin uçlarına kartı bununla sorar (satın almanın kg fiyatı).
-  // `iz` (5047): açan ve son düzenleyen; gövdesiz (iptal) satırda yoktur.
-  z.object({ kimlik: z.string(), no: z.number().int(), kayit: katalogNesnesi.nullable(), surum: z.number().int(), iz: kayitIziSemasi.optional() }),
+  // `iz`: açan ve son düzenleyen, `onaylar`: yürürlükteki son onay; gövdesiz (iptal) satırda yoktur.
+  z.object({ kimlik: z.string(), no: z.number().int(), kayit: katalogNesnesi.nullable(), surum: z.number().int(), iz: kayitIziSemasi.optional(), onaylar: kayitOnaylariSemasi.optional() }),
 ).extend({ an: zamanSemasi });
 export const katalogKimlikCevabi = z.object({ id: z.string() });
 // 3747: katalog kodu önek başına sayaç; sonSira o önekte verilen son sıradır (Logo'da dolu diye atlanan sıra da sayılır).
@@ -233,6 +245,8 @@ export type KatalogRolu = (typeof KATALOG_ROLLERI)[number];
 export type KatalogMalzemeOzeti = z.output<typeof katalogMalzemeOzeti>;
 export type KatalogKartiKaydetGovdesi = z.input<typeof katalogKartiKaydetGovdesi>;
 export type KatalogKartiKaydetCevabi = z.output<typeof katalogKartiKaydetCevabi>;
+export type KatalogOnayaGonderGovdesi = z.input<typeof katalogOnayaGonderGovdesi>;
+export type KatalogOnayaGonderCevabi = z.output<typeof katalogOnayaGonderCevabi>;
 export type KatalogKartlariCevabi = z.output<typeof katalogKartlariCevabi>;
 export type KatalogSablonlariCevabi = z.output<typeof katalogSablonlariCevabi>;
 export type KatalogSurumluKayitCevabi = z.output<typeof katalogSurumluKayitCevabi>;
@@ -351,6 +365,13 @@ export const logoGelenSorgusu = z.object({
   // Kod, ad ya da açıklamanın bir parçası (2116g); büyük/küçük harf ve Türkçe harf farkı gözetilmez.
   ara: z.string().trim().min(2, 'En az 2 karakter yazın.').max(100).optional(),
 });
+// 5370: toplu eklemede yazılan ERP kodları Logo aynasında aranır. `bakildi` false ise ayna hiç okunmamış ya da eskidir.
+export const logoKodKontrolGovdesi = z.object({ kodlar: z.array(z.string().trim().min(1).max(100)).min(1).max(200) });
+export const logoKodKontrolCevabi = z.object({
+  bakildi: z.boolean(),
+  kartlar: z.array(z.object({ istenen: z.string(), kod: z.string(), ad: z.string().nullable() })),
+});
+export type LogoKodKontrolCevabi = z.output<typeof logoKodKontrolCevabi>;
 export const logoGelenParametresi = z.object({ ref: z.coerce.number<number>().int().positive() });
 export const logoGelenCevabi = z.object({
   // Logo malzeme okuması bağlı değilse ya da hiç okumadıysa false: liste boş, neden ekranda.

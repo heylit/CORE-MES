@@ -9,7 +9,7 @@ import {
 } from './kurallar.ts';
 import { arsivdenDonusDurumu, arsivIzAdetleri, arsivKaliciSilmeEngeli } from './kurallar.ts';
 import type { KatalogGecisi } from './kurallar.ts';
-import { katalogGeriCekildiMi, katalogKartAdi } from './kurallar.ts';
+import { kartOnayi, katalogGeriCekildiMi, katalogKartAdi } from './kurallar.ts';
 import { KESME_SINIFLARI, kesmeKatsayisi } from './kurallar.ts';
 
 /* ---------------- Malzeme Kataloğu (prototip) kartları ---------------- */
@@ -227,6 +227,9 @@ test('MKK-15 (kart #163): onay damgaları geçişte sunucudan, geçiş olmayan y
   assert.deepEqual(degismeyen['onay'], { durum: 'onayda', talep: kayitli.onay.talep, onay: kayitli.onay.onay });
   const icerikli = katalogOnayiBas({ kayit: { onay: { durum: 'onayda' } }, kayitli, onceki: 'onayda', yeni: 'onayda', gonderildi: true, talepOnaylandi: false, kim });
   assert.deepEqual((icerikli['onay'] as Record<string, unknown>)['talep'], kim);
+  // 5370: taslak açılan yeni kart reddedilmiş görünmez; reddedilip taslağa dönen kart damgalanır.
+  const yeni = katalogOnayiBas({ kayit: { onay: { durum: 'taslak', red: sahte } }, kayitli: null, onceki: null, yeni: 'taslak', gonderildi: false, talepOnaylandi: false, kim });
+  assert.deepEqual(yeni['onay'], { durum: 'taslak' });
 });
 
 test('MKK-15 (kart #163): talep damgası sunucudan; talebi yalnız sahibi ya da onaycı değiştirir; geçmiş yalnız sona eklenir', () => {
@@ -545,4 +548,20 @@ test('3400-3 yerlilik oranı yalnız mamul ve yarı mamulde, 0-100 ve en çok ik
   assert.match(kartYerlilikHatasi(k(100.5), 'mamul') ?? '', /0 ile 100/);
   assert.match(kartYerlilikHatasi(k(12.345), 'mamul') ?? '', /iki ondalık/);
   assert.match(kartYerlilikHatasi(k('62'), 'mamul') ?? '', /0 ile 100/);
+});
+
+test('Onaylayan: durum sütunuyla çelişmez; değişiklik onayı sonuncudur; onaya gönderilmeden etkinleşen kartta ve kişisi olmayan damgada yok', () => {
+  const T = Date.parse('2026-12-01T08:00:00Z');
+  const k = (ek: Partial<Parameters<typeof kartOnayi>[0]> = {}) => kartOnayi({
+    onayDurumu: 'aktif', gonderenId: 1, onaylayanId: 2, onaylama: new Date(T).toISOString(), damga: { by: 2, byAd: 'x', t: T + 40 }, ...ek,
+  });
+  const ilk = { kisiId: 2, zaman: '2026-12-01T08:00:00.000Z' };
+  for (const [durum, beklenen] of [['taslak', null], ['onayda', null], ['iptal', null], ['aktif', ilk], ['pasif', ilk]] as const) assert.deepEqual(k({ onayDurumu: durum }), beklenen, durum);
+  const degisiklik = { by: 3, byAd: 'y', t: T + 7_200_000 };
+  assert.deepEqual(k({ damga: degisiklik }), { kisiId: 3, zaman: '2026-12-01T10:00:00.000Z' });
+  assert.equal(k({ gonderenId: null }), null, 'onay akışı kapalıyken doğrudan etkinleşti');
+  assert.deepEqual(k({ gonderenId: null, damga: degisiklik })?.kisiId, 3, 'sonradan gelen değişiklik onayı gerçektir');
+  assert.deepEqual(k({ gonderenId: null, onaylayanId: null, onaylama: null, damga: degisiklik })?.kisiId, 3);
+  for (const damga of [null, 'x', { by: null, t: T + 7_200_000 }, { by: 'ORN', t: T + 7_200_000 }, { by: 3 }]) assert.deepEqual(k({ damga }), ilk, 'bozuk ya da kişisiz damga okunmaz');
+  assert.equal(k({ gonderenId: 1, onaylayanId: null, onaylama: null, damga: null }), null);
 });

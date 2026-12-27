@@ -3,7 +3,7 @@ import { cm1Coz, KALITE_DURUM_KODLARI, kimlikKodu } from '#paylasilan/etiket-kod
 import { KOD_ONEKI, kodTuru, okunurKod } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { HataliEtiketHali, KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { Bekleyen, Koli } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import type { HataliKaydiOzeti, RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EN_COK_ADET, KOD_KENAR_MODUL, SATIR_ARALIGI, type KayitTuru, type OnizlemeOgesi, type OzelOlcu, type Sablon, type SablonTuru, type SablonOgesi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
@@ -840,7 +840,7 @@ export const BEKLEYEN_GUN = 30;
 export function bekleyenBaslangici(simdi: Date): string {
   return new Date(simdi.getTime() - BEKLEYEN_GUN * 86_400_000).toISOString();
 }
-const sonra = (basim: string | undefined, olay: string): boolean => basim !== undefined && Date.parse(basim) >= Date.parse(olay);
+export const sonra = (basim: string | undefined, olay: string): boolean => basim !== undefined && Date.parse(basim) >= Date.parse(olay);
 
 // EM-31 (2223-4 a): basılmayacak işareti olaydan sonra verildiyse kayıt düşer; olay işaretten sonraysa yeniden bekler.
 export function malKabulBekleyenleri(
@@ -919,24 +919,46 @@ export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isE
   tur: 'hatali-parca', id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
   ayrinti: [h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar], `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
 });
-export function hataliBekleyenleri(
-  kayitlar: readonly Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>[],
-  baslangic: string,
-  basimlar: ReadonlyMap<number, string>,
-  atlamalar: ReadonlyMap<number, string> = new Map(),
-): Bekleyen[] {
+type HataliBekleyenKaydi = Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>;
+// Etiketin yazdığı son olay: kararı, bölündüyse son ayrılma, ikisi de yoksa ayrılma anı. Önceki basım bu olaydan sonra geçersizdir.
+function hataliOlaylari(kayitlar: readonly HataliBekleyenKaydi[]): (h: HataliBekleyenKaydi) => string {
   const bolunme = new Map<number, string>();
   for (const h of kayitlar) {
     if (h.bolunenKayitId == null || h.kararZamani === null) continue;
     const onceki = bolunme.get(h.bolunenKayitId);
     if (onceki === undefined || Date.parse(onceki) < Date.parse(h.kararZamani)) bolunme.set(h.bolunenKayitId, h.kararZamani);
   }
+  return (h) => h.kararZamani ?? bolunme.get(h.id) ?? h.zaman;
+}
+export function hataliBekleyenleri(
+  kayitlar: readonly HataliBekleyenKaydi[],
+  baslangic: string,
+  basimlar: ReadonlyMap<number, string>,
+  atlamalar: ReadonlyMap<number, string> = new Map(),
+): Bekleyen[] {
+  const olayi = hataliOlaylari(kayitlar);
   return kayitlar.flatMap((h) => {
     if (h.karar !== null && h.bolunenKayitId == null && !HATALI_ETIKETLI_KARAR.has(h.karar)) return [];
-    const olay = h.kararZamani ?? bolunme.get(h.id) ?? h.zaman;
+    const olay = olayi(h);
     if (Date.parse(olay) < Date.parse(baslangic) || sonra(basimlar.get(h.id), olay) || sonra(atlamalar.get(h.id), olay)) return [];
     return [{ ...hataliAdayi(h), zaman: olay, etiketSayisi: 1 }];
   });
+}
+
+// Hiçbiri basılamayan seçimin tek iletisi: çok kayıtta ilk üç neden yazılır, kalanı sayıyla.
+const ILETIDE_EN_COK = 3;
+export function basilmamaIletisi(l: readonly { baslik: string | null; neden: string }[]): string {
+  const ilk = l.slice(0, ILETIDE_EN_COK).map((b) => `${b.baslik ?? 'Kayıt'} ${b.neden}.`);
+  return [...ilk, ...(l.length > ILETIDE_EN_COK ? [`${String(l.length - ILETIDE_EN_COK)} kayıt daha basılamıyor.`] : [])].join(' ');
+}
+
+// 5346 D5: terminal, hatalı etiketinin halini Basılacaklar ile aynı kuraldan okur; iki ekran aynı kayda ayrı şey söylemez.
+export function hataliEtiketHalleri(
+  kayitlar: readonly HataliBekleyenKaydi[], baslangic: string, basimlar: ReadonlyMap<number, string>, atlamalar: ReadonlyMap<number, string>,
+): Map<number, HataliEtiketHali> {
+  const bekleyen = new Set(hataliBekleyenleri(kayitlar, baslangic, basimlar, atlamalar).map((b) => b.id));
+  const olayi = hataliOlaylari(kayitlar);
+  return new Map(kayitlar.map((h) => [h.id, bekleyen.has(h.id) ? 'bekliyor' : sonra(basimlar.get(h.id), olayi(h)) ? 'basildi' : 'basilmadi']));
 }
 
 export const bekleyenSirasi = (a: Bekleyen, b: Bekleyen): number => Date.parse(b.zaman) - Date.parse(a.zaman) || a.tur.localeCompare(b.tur) || b.id - a.id;

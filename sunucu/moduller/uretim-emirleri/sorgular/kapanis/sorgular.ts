@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirTuru, HataliKarari, KapanislarSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ASLI } from '../akis/sorgular.ts';
+import { ASLI, REWORKUN_TEKRARI } from '../akis/sorgular.ts';
 import { ARAMA, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 
 /* ---------------- hatalı parça (1034) ---------------- */
@@ -95,6 +95,15 @@ const HATALI_KAYNAK = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id
 export function hataliKaydiBul(db: Db, id: number, kilit = false): Promise<HataliKaydiSatiri | null> {
   return db.tek<HataliKaydiSatiri>(`SELECT ${HATALI} FROM ${HATALI_KAYNAK} WHERE h.id = $1${kilit ? ' FOR UPDATE OF h' : ''}`, [id]);
 }
+
+// 5346: iptal edilmemiş hatalı kayıtlarının girdisini hesaplamak için gerekenler; çok kaydı tek seferde verir. girdiIsEmriId: parçanın
+// malzemesini sayacak adım; rework adımı malzeme düşmez, orada bulunan hatalının malzemesi yeniden işleneceği adımındır.
+export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; sayilmayanAdet: number | null; karar: string | null }
+export const hataliGirdiKayitlari = (db: Db, idler: readonly number[]): Promise<HataliGirdiKaydi[]> =>
+  idler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT k.id, k.uretim_emri_id AS "uretimEmriId", k.is_emri_id AS "isEmriId", COALESCE(${REWORKUN_TEKRARI('i')}, i.id) AS "girdiIsEmriId", k.adet, k.sayilmayan_adet AS "sayilmayanAdet", k.karar
+       FROM uretim_emirleri_hatali_kaydi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id
+      WHERE k.id = ANY($1::int[]) AND k.iptal_zamani IS NULL ORDER BY k.id`, [[...idler]]);
 
 // 4988: adımın bütün geçerli hatalı kayıtlarının sayılmayan payı; açık aşım bunlara dağıtılır.
 export interface HataliPayi { id: number; kok: number; isEmriId: number; adet: number; sayilmayan: number | null }
@@ -312,6 +321,17 @@ export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[])
       GROUP BY h.is_emri_id`, [[...isEmriIdleri]]);
 }
 
+// 5381: emirlerden kola ayrılmış hatalı parçaların ayrıldığı adım ve kolun kapandığı an (açık kolda null). Geri alınmış kayıt da döner:
+// kolu bekleyerek yarım kalan fason, kayıt sonradan geri alınınca da onu beklemiştir.
+export interface AyrilanKol { emirId: number; isEmriId: number; kapandi: string | null }
+export function ayrilanHataliKollar(db: Db, emirIdleri: readonly number[]): Promise<AyrilanKol[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT h.uretim_emri_id AS "emirId", h.is_emri_id AS "isEmriId", ${NULLU_ISO('COALESCE(k.iptal, k.bitis)')} AS kapandi
+       FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_emir_id <> h.uretim_emri_id ORDER BY h.id`, [[...emirIdleri]]);
+}
+
 // 4823: adımda hatalı ayrılıp kararı bekleyen ya da reworke giden, kolu (ya da emrin kendisi) açık parça: kararı lot kararı değil kendi kararıdır.
 export interface AyrilanHatali { id: number; hedefEmirId: number; adet: number; kararli: boolean; zaman: string }
 export const adimdaAyrilanHatalilar = (db: Db, isEmriId: number): Promise<AyrilanHatali[]> =>
@@ -373,11 +393,12 @@ export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise
         WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND z.derinlik < 20)
      SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId", bekleyen::text AS bekleyen FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
 
-// 4823: adımdan kola ayrılan hatalı, ayıran kişi ve makine başına (kararından bağımsız); bölünmüş işte payın hatalısı bundan bulunur.
-export const adimdanKolaAyrilanlar = (db: Db, isEmriId: number): Promise<{ kisiId: number; makineId: number | null; adet: number }[]> =>
+// 4823: adımda ayrılan hatalı, ayıran kişi ve makine başına (kararından ve kola ayrılıp ayrılmadığından bağımsız); payın hatalısı bundan bulunur.
+export const adimHatalilari = (db: Db, isEmriIdleri: readonly number[]): Promise<{ emirId: number; isEmriId: number; kisiId: number; makineId: number | null; adet: number }[]> =>
   db.sorgu(
-    `SELECT kisi_id AS "kisiId", makine_id AS "makineId", sum(adet)::int AS adet FROM uretim_emirleri_hatali_kaydi
-      WHERE is_emri_id = $1 AND iptal_zamani IS NULL AND hedef_emir_id <> uretim_emri_id GROUP BY kisi_id, makine_id`, [isEmriId]);
+    `SELECT uretim_emri_id AS "emirId", is_emri_id AS "isEmriId", kisi_id AS "kisiId", makine_id AS "makineId", sum(adet)::int AS adet
+       FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = ANY($1::int[]) AND iptal_zamani IS NULL
+      GROUP BY uretim_emri_id, is_emri_id, kisi_id, makine_id`, [[...isEmriIdleri]]);
 
 // 4748: önceki adımın parçasını bu emirden alan kollar ve o adımları: kolun ilk adımı, bölünen adımın işidir (adimKokleri'nin tersi). Aynı adımdan
 // yeniden bölünen kol da girer; katılmış ya da kapanmış kol da kendi adına yazdığı kaydı taşır.

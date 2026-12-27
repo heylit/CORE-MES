@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -10,6 +10,7 @@ import type { OperasyonKurallariCevabi } from '#paylasilan/sozlesme/proses-kural
 import type { OnRotaListeCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import type { NcKutuphaneCevabi, ProsesPanoCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
+import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { KesmeDegerleriSayfasi } from './KesmeDegerleriSayfasi.tsx';
 import { NcSayfasi } from './NcSayfasi.tsx';
@@ -71,6 +72,21 @@ it.each<[string, ReactElement]>([
   expect(tablo.getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
   expect(tablo.getByText('Örnek Açan')).toBeTruthy();
   expect(tablo.getByText('Örnek Düzenleyen')).toBeTruthy();
+});
+
+it('Ön rota: Onaylayan seçimden açılır; onaylı ön rotada ad, taslakta boş', async () => {
+  const [taslak] = (cevaplar['/proses/on-rotalar'] as OnRotaListeCevabi).onRotalar;
+  cevaplar['/proses/on-rotalar'] = { onRotalar: [taslak!, { ...taslak!, id: 2, tanim: 'ORN onaylı', durum: 'onayli', onay: Z, onaylayan: 'Örnek Onaylayan' }] } satisfies OnRotaListeCevabi;
+  ac(<OnRotaSayfasi />);
+  const tablo = within(await screen.findByRole('table', { name: 'Ön rota matrisi' }));
+  expect(tablo.queryByText('Örnek Onaylayan')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Onaylayan', hidden: true }));
+  expect(tablo.getByRole('columnheader', { name: /Onaylayan/ })).toBeTruthy();
+  const hucre = (ad: string) => tablo.getByText(ad).closest('tr')!.querySelector('td[data-sutun="onaylayan"]')!.textContent;
+  expect(hucre('ORN onaylı')).toContain('Örnek Onaylayan');
+  expect(hucre('ORN parça')).not.toContain('Örnek');
+  tabloTercihleriniSifirla();
+  localStorage.clear();
 });
 
 it('Kesme değerleri geniş ekranda karta dönmez, yana kayar; tablet ve telefonda kart kalır', async () => {

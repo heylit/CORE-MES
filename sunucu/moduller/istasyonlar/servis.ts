@@ -16,7 +16,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { defterIzleri } from '../denetim/disari.ts';
-import { kayitIzleri, kisiAdlari, kisiBayrakliMi, kisileriListele, kisiVarMi } from '../kisiler/disari.ts';
+import { kayitIzleri, kisiAdlari, kisiBayrakliMi, kisileriListele, kisiVarMi, rollerdekiKisiler, rollerVeBayraklari } from '../kisiler/disari.ts';
 import type { AtamaTuru } from './kurallar.ts';
 import {
   AKTIF_ISTASYONU_VAR, KULLANIMDA_ILETISI, PASIF_IS_MERKEZI, PASIF_ISTASYON, YUZDE_TAVANI_SENT, pasifeAliniyorMu, ustDenetlenirMi, arizayaGectiMi, atamaReddi, ekipCakismasi, gecerliAtamalar, gecmisTarihliMi, gunBicimi, kalanYuk, eksikKayitIslemi, kendiKisitiniYazabilirMi, kisiteEklenemeyenler, kisitiOkuyabilirMi,
@@ -462,6 +462,17 @@ export async function izinliIsMerkezleri(db: Db, kisiId: number): Promise<number
   return [...new Set([...kisit, ...(await sorgular.yetkinIsMerkezleri(db, kisiId, tesisGunu(new Date())))])].sort((a, b) => a - b);
 }
 
+// izinliIsMerkezleri'nin toplu biçimi (yetkinlik dahil), kişi sayısından bağımsız sayıda okumayla; kısıtsız kişi haritada yoktur.
+export async function kisilerinKapsamKisiti(db: Db, kisiIdler: readonly number[]): Promise<Map<number, number[]>> {
+  const sonuc = new Map<number, number[]>();
+  if (kisiIdler.length === 0) return sonuc;
+  const bayrakli = new Set(await rollerdekiKisiler(db, (await rollerVeBayraklari(db)).filter((r) => r.yonetici).map((r) => r.id)));
+  for (const { kisiId, isMerkeziId } of await sorgular.kisitliKisilerinIsMerkezleri(db, kisiIdler, tesisGunu(new Date()))) {
+    if (!bayrakli.has(kisiId)) sonuc.set(kisiId, [...sonuc.get(kisiId) ?? [], isMerkeziId]);
+  }
+  return sonuc;
+}
+
 export async function istasyonSecimi(db: Db, kullanici: Kullanici): Promise<SecimGrubu[]> {
   return secimGruplari(await sorgular.secimSatirlari(db), await izinliIsMerkezleri(db, kullanici.id));
 }
@@ -720,7 +731,7 @@ export const makineDurumlari = async (db: Db): Promise<MakineDurumu[]> => degist
 // Bakım ve amir işlemi olanlar duyar (bildirim türünün alıcıları); yazan kendi girdiği arızayı almaz. Aynı yazmanın transaction'ında.
 const arizaBildir = (db: Db, kullanici: Kullanici, makine: { id: number; kod: string }, aciklama: string | null): Promise<number> =>
   bildirimGonder(db, {
-    tur: 'istasyonlar.makine-durdu', kayitNo: makine.kod, baslik: `Makine durdu: ${makine.kod}`, metin: aciklama, yol: '/istasyonlar/makineler', kaynakKimlik: String(makine.id), haric: kullanici.id,
+    tur: 'istasyonlar.makine-durdu', kayitNo: makine.kod, baslik: `Makine durdu: ${makine.kod}`, metin: aciklama, yol: `/istasyonlar?makine=${String(makine.id)}`, kaynakKimlik: String(makine.id), haric: kullanici.id,
     alanlar: olayAlanlari('istasyonlar.makine-durdu', { makine: makine.kod }),
   });
 

@@ -25,8 +25,8 @@ const satirAdlari = (t: HTMLElement) => [...t.querySelectorAll('.tc-up-ad')].map
 const kutu = (b: HTMLElement, ad: RegExp) => within(within(b).getByRole('group', { name: 'Üretim özeti' })).getByRole('button', { name: ad });
 
 describe('Üretim tablosu (4714)', () => {
-  it('Üretim ilk sekmesiyle açılır: makineler, altlarında işleri; yalnız okur', async () => {
-    const { b, tablo, istekler } = await ac(ornekCevap(), '/arkon/uretim');
+  it('makineler, altlarında işleri; yalnız okur', async () => {
+    const { b, tablo, istekler } = await ac();
     expect(satirAdlari(tablo)).toEqual([
       'ORN-M1ORN Makine 1', '1ORN-UE-1OP 10 · Freze', '2ORN-UE-2OP 10 · Freze', '3ORN-UE-1OP 20 · Torna',
       'ORN-M2ORN Makine 2', '1ORN-UE-1OP 20 · Torna', 'ORN-M3ORN Makine 3', 'ORN-S3Makinesi yok', 'ORN-S2Makinesi belli değil', '1ORN-UE-3OP 10 · Freze',
@@ -396,7 +396,10 @@ describe('Üretim tablosu (4714)', () => {
   const secimli = (): UretimPanosuCevabi => { const c = ornekCevap(); return { ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 14 ? { ...h, paket: 'draft' as const } : h)) } }; };
   const HAZIRLIK = '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=hazirlik';
   const secimAc = async (b: HTMLElement) => {
-    fireEvent.click(within(b).getByRole('button', { name: 'Toplu seç', hidden: true }));
+    // 5363: düğme menü açılmadan görünür ve tektir.
+    const topluSec = within(b).getByRole('button', { name: 'Toplu seç' });
+    expect(topluSec.closest('details')).toBeNull();
+    fireEvent.click(topluSec);
     return within(b).findByRole('toolbar', { name: 'Seçilen işler' });
   };
   const sec = (t: HTMLElement, ad: string) => within(t).getAllByRole<HTMLInputElement>('checkbox', { name: ad });
@@ -505,6 +508,31 @@ describe('Üretim tablosu (4714)', () => {
     fireEvent.click(within(p).getByRole('button', { name: '2 işi geri çek' }));
     await waitFor(() => expect(yazilan(istekler, 'pkgs').map(([k, g]) => [k, g['status']])).toEqual([['tmi-ie-13-p1', 'draft'], ['tmi-ie-14', 'draft']]), { timeout: 10000 });
     await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+  }, 30000);
+
+  it('5363: "Toplu seç" seçim açıkken yerinde ve basılı kalır, yeniden basınca seçim biter', async () => {
+    const { b } = await ac(secimli(), HAZIRLIK);
+    const dugme = () => within(b).getByRole('button', { name: 'Toplu seç' });
+    expect(dugme().getAttribute('aria-pressed')).toBe('false');
+    await secimAc(b);
+    expect(dugme().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dugme());
+    await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+    expect(dugme().getAttribute('aria-pressed')).toBe('false');
+  }, 30000);
+
+  it('5363: bütün maddeleri kapalı türde satırda "Gönder", gönderilmişte "Geri çek", hücrede işin yeri; gönderemeyende düğme yok', async () => {
+    const c = ornekCevap();
+    const kapali = { ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => ({ ...h, maddeler: [{ madde: 'yayin' as const, hal: 'gerekmez' as const }], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: h.isEmriId === 12 ? null : 'published' as const })) } };
+    const { tablo } = await ac(kapali, '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=hazirlik');
+    const [gonderilmemis, terminalde] = [satir(tablo, '2ORN-UE-2'), satir(tablo, '3ORN-UE-1')];
+    expect(within(gonderilmemis).getByRole('button', { name: /Gönder/ })).toBeTruthy();
+    expect(within(terminalde).getByRole('button', { name: /Geri çek/ })).toBeTruthy();
+    expect([gonderilmemis.textContent, terminalde.textContent].map((m) => [m.includes('Gönderilmedi'), m.includes('Terminalde'), m.includes('0 / 0')])).toEqual([[true, false, false], [false, true, false]]);
+    cleanup();
+    const mudur: Deneme = { rol: 'lead', kullanici: { id: 8, ad: 'Deneme Mudur', islemler: ['sayfa.arkon', 'arkon.amir', 'uretim-emirleri.hazirlik-muaf', YENI_EKRAN_ISLEMI] } };
+    const y = await ac(kapali, '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=hazirlik', {}, mudur);
+    expect(within(y.b).queryByRole('button', { name: /Gönder|Geri çek|Toplu seç/ })).toBeNull();
   }, 30000);
 
   it('4714: müdürde (salt okur) ve TV kipinde toplu seçim yoktur', async () => {

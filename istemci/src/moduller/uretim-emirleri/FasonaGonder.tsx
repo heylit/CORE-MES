@@ -80,7 +80,7 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
   );
 }
 
-export const TEDARIKCILER = '/musteri-tedarikci/tedarikciler';
+export const TEDARIKCILER = '/musteri-tedarikci?tur=tedarikci';
 
 // Fason yetkisi olmayan kişide bölüm hiç görünmez ve sunucu sorulmaz.
 export function FasonaGonder({ uretimEmriId }: { uretimEmriId: number }) {

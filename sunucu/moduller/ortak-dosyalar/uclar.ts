@@ -12,11 +12,15 @@ import {
   arsivCevabi, arsivSorgusu, kaliciSilGovdesi, musteriSecimSorgusu, projeSecimSorgusu, secimCevabi, silmeCevabi, sonEklenenlerSorgusu,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
+  fihristCevabi, fihristDosyaSorgusu, fihristDosyalarCevabi, fihristListeCevabi, fihristListeSorgusu, fihristSorgusu,
+} from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import {
   belgeTuruDuzenleGovdesi, belgeTuruGovdesi, belgeTuruParametresi, belgeTurleriCevabi, bilgiAlaniDuzenleGovdesi, bilgiAlaniGovdesi, bilgiAlaniParametresi,
   dosyaBilgiGovdesi, kayitSecimParametresi, kayitSecimSorgusu,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { belgeTuruAc, belgeTuruDuzenle, belgeTurleriOku, bilgiAlaniAc, bilgiAlaniDuzenle, kayitSecimi } from './belge-turleri.ts';
 import { dortGozAcikMi, kaliciSil, silmeGeriCek, silmeIste, silmeOnayla, silmeReddet } from './kalici-silme.ts';
+import { fihrist, fihristDosyalari, fihristListesi } from './fihrist.ts';
 import { musteriSecimi, projeSecimi } from './musteri-proje.ts';
 import {
   arsiv, arsivDegistir, dosyaBilgisiDuzenle, gecmis, indir, klasorAc, klasorDosyalari, klasorler, sonEklenenler, surumler, yetkiOku, yetkiYazKomutu, yukle,
@@ -37,6 +41,18 @@ export const uclar = [
     isle: ({ db, kullanici }) => klasorler(db, kullanici),
   }),
   uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/fihrist', yetki: SAYFA, sorgu: fihristSorgusu, cevap: fihristCevabi,
+    isle: ({ db, kullanici, sorgu }) => fihrist(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/fihrist/dosyalar', yetki: SAYFA, sorgu: fihristDosyaSorgusu, cevap: fihristDosyalarCevabi,
+    isle: ({ db, kullanici, sorgu }) => fihristDosyalari(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/fihrist/liste', yetki: SAYFA, sorgu: fihristListeSorgusu, cevap: fihristListeCevabi,
+    isle: ({ db, kullanici, sorgu }) => fihristListesi(db, kullanici, sorgu),
+  }),
+  uc({
     yontem: 'GET', yol: '/ortak-dosyalar/klasorler/:klasorId/dosyalar', yetki: SAYFA, parametre: klasorParametresi, sorgu: aramaSorgusu,
     cevap: dosyalarCevabi,
     isle: ({ db, kullanici, parametre, sorgu }) => klasorDosyalari(db, kullanici, parametre.klasorId, sorgu.ara),
@@ -53,15 +69,15 @@ export const uclar = [
     yontem: 'GET', yol: '/ortak-dosyalar/arsiv', yetki: SAYFA, sorgu: arsivSorgusu, cevap: arsivCevabi,
     isle: async ({ db, kullanici, sorgu }) => ({ ...await arsiv(db, kullanici, sorgu.onayBekleyen), silmeDortGoz: await dortGozAcikMi(db) }),
   }),
-  // Yükleme penceresinin müşteri ve proje seçicisi (3443 a, 1 ve 10). Firma ve proje adları sayfayı açan herkese listelenir:
-  // seçim yükleyenin işidir ve klasör adları zaten bu adlardır (Risk bakışında; VARSAYIM).
+  // Yükleme penceresinin ve Son eklenenler süzgecinin müşteri ve proje seçicisi (3443 a, 1 ve 10). Sayfanın yanında projeleri okuma
+  // hakkı ister (5357); servis denetler, çünkü uç tanımı iki işlemi birlikte isteyemez.
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/secim/musteriler', yetki: SAYFA, sorgu: musteriSecimSorgusu, cevap: secimCevabi,
-    isle: ({ db, sorgu }) => musteriSecimi(db, sorgu),
+    isle: ({ db, kullanici, sorgu }) => musteriSecimi(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/secim/projeler', yetki: SAYFA, sorgu: projeSecimSorgusu, cevap: secimCevabi,
-    isle: ({ db, sorgu }) => projeSecimi(db, sorgu),
+    isle: ({ db, kullanici, sorgu }) => projeSecimi(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/klasorler/:klasorId/dosyalar/:dosyaId/surumler', yetki: SAYFA, parametre: dosyaParametresi,

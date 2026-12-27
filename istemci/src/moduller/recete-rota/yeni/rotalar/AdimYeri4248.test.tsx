@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { fasonaCevir, girisVarsayilani, kaydetGovdesi, yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
@@ -6,7 +6,6 @@ import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 // 4248 R, 4338: adım panelinde "Giriş yeri" ve "Çıkış yeri"; boş giriş = önceki istasyonun yeri (ilk adımda kendi), boş çıkış = istasyonun yeri. Seçim kaydedilir, boşa dönen null gider, yeri taşımayan
 // adımda alan gitmez (sunucu korur). Veri uydurmadır.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 const BEKLE = { timeout: 4000 };
@@ -16,7 +15,7 @@ const YERLER = [
 ];
 const bolumAc = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   return bolge;
 };
 type Govde = { adimlar: { girisKonumId?: number | null; cikisKonumId?: number | null }[] };

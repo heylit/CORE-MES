@@ -110,5 +110,11 @@
     "typescript7": "npm:typescript@7.0.2",
     "vite": "^6.0.0",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    }
   }
 }

@@ -68,10 +68,19 @@ export function merkezBagReddi(hedefModul: string, tur: BelgeTuru): string | nul
   return ILETILER.malzemeDisi;
 }
 
-// İkinci menü madde anahtarı harfle başlar (paylasilan/sayfa-tanimi.ts); sayaç anahtarı menüdekiyle aynı olmalı.
-export const menuAnahtari = (tur: BelgeTuru): string => (tur === '3b-model' ? 'model-3b' : tur);
-// 4951: ikinci menüde tek "Diğer belgeler" maddesinde toplanan türler; istemcide gosterim.ts ile aynı.
-export const DIGER_TURLER: readonly BelgeTuru[] = ['makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'];
+// CZ-43: listenin izi. Açan satırdan, düzenleyen defterden; defterde satırı olmayan (defterden önceki) belgede zamanı tutan revizyonun
+// kişisi, o da yoksa düzenleyen yazılmaz.
+interface DefterIzi { acanId: number | null; acilis: string | null; duzenleyenId: number | null; duzenleme: string | null }
+export function belgeIzi(
+  a: { id: number; acanId: number; acilis: string; guncellendi: string; zamandanDuzenleyenId: number | null }, defter: DefterIzi,
+): DefterIzi & { id: number } {
+  const deftersiz = defter.acilis === null && defter.duzenleme === null;
+  const zamandan = deftersiz && a.zamandanDuzenleyenId !== null;
+  return {
+    id: a.id, acanId: a.acanId, acilis: a.acilis,
+    duzenleyenId: zamandan ? a.zamandanDuzenleyenId : defter.duzenleyenId, duzenleme: zamandan ? a.guncellendi : defter.duzenleme,
+  };
+}
 
 // Tek dosya üst sınırı `dosya` modülünün sınırıyla aynıdır; merkez ayrıca daraltmaz.
 export const AZAMI_BAYT = 200 * 1024 * 1024;

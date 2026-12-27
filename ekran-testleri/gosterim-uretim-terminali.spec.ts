@@ -62,9 +62,13 @@ test('kişinin kendi işi durunca gösterim durur ve nedenini yazar; iş sürün
   const o = oynatici(page), serit = o.getByRole('alert');
   const durdur = async () => {
     await terminaldeBas(page, 'Durdur');
-    await expect(page.getByRole('dialog', { name: 'Neden durdu?' })).toBeAttached();
+    const pencere = page.getByRole('dialog', { name: /^Neden durdu\?/ });
+    await expect(pencere).toBeAttached();
+    // Nedenler tek sayfaya sığmayan ekranda önce gruplar açılır.
+    const gruplu = await pencere.locator('.tc-dn[data-duzen="gruplar"]').count() > 0;
     // Neden penceresi açılınca nedenler yarım saniye basılmaz.
-    await expect(async () => { await terminaldeBas(page, 'Makine Arızası'); await expect(page.getByRole('dialog', { name: 'Neden durdu?' })).toHaveCount(0, { timeout: 500 }); }).toPass();
+    if (gruplu) await expect(async () => { await terminaldeBas(page, 'Makine ve enerji'); await expect(pencere.locator('.tc-dn[data-duzen="grup"]')).toHaveCount(1, { timeout: 500 }); }).toPass();
+    await expect(async () => { await terminaldeBas(page, 'Makine Arızası'); await expect(pencere).toHaveCount(0, { timeout: 500 }); }).toPass();
   };
   await expect(o.getByRole('button', { name: 'Duraklat' })).toBeVisible();
   await durdur();

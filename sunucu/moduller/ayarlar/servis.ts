@@ -254,7 +254,7 @@ export function ayarYazmaYetkisiniDenetle(islemler: readonly string[], anahtar: 
 }
 
 export async function ayarDegistir(db: Db, kisiId: number, anahtar: string, ham: unknown, beklenen?: unknown, kaynak?: AyarKaynagi): Promise<Ayar> {
-  if (!ayarAnahtariMi(anahtar)) throw bulunamadi('Ayar bulunamadı.');
+  if (!ayarAnahtariMi(anahtar)) throw bulunamadi('Bu ayar artık yok. Sayfayı yenileyin.');
   // 3168: başka kayıtlarla birlikte değişmesi gereken ayarı yalnız sahibi modülün komutu yazar.
   const ekran = ayarTanimi(anahtar).degistirenEkran;
   if (kaynak === undefined && ekran !== undefined) throw gecersiz(`Bu ayar ${ekran} ekranından değiştirilir.`);

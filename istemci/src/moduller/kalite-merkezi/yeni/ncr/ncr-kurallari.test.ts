@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { birakanKapanis, hataParetosu, ncrSayisi, ncrSorunlari, ncrSuz, serbestMiktarHatasi, tespitYerleri, yetkiGereken } from './ncr-kurallari.ts';
+import { hataParetosu, ncrSayisi, ncrSorunlari, ncrSuz, serbestMiktarHatasi, tespitYerleri, yetkiGereken } from './ncr-kurallari.ts';
 
 describe('NCR kuralları', () => {
   it('MRB kararı olmadan kapanmaz; müşteri onaylı kararda referans ister', () => {
@@ -38,9 +38,7 @@ describe('NCR kuralları', () => {
     expect(tespitYerleri(L)).toEqual([{ etiket: '—', deger: 2 }, { etiket: 'Müşteri şikâyeti', deger: 1, ton: 'hata' }]);
   });
 
-  it('serbest bırakma yalnız Olduğu gibi kullan ve Tamir kapanışında; miktar sınırlı', () => {
-    expect(birakanKapanis({ durum: 'Kapalı', mrb: 'Tamir (müşteri onaylı)' })).toBe(true);
-    expect(birakanKapanis({ durum: 'Kapalı', mrb: 'Hurda' })).toBe(false);
+  it('serbest bırakılan miktar sıfırdan büyük, redden az ya da eşit, en çok üç ondalıklıdır', () => {
     expect(serbestMiktarHatasi('2,5', 3)).toBeNull();
     expect(serbestMiktarHatasi('4', 3)).not.toBeNull();
     expect(serbestMiktarHatasi('0', 3)).not.toBeNull();

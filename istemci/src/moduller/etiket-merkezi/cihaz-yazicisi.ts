@@ -1,5 +1,6 @@
 import { ETIKET_OLCULERI, TUR_TASARIMLARI, type EtiketOlcusu } from '#paylasilan/etiket-sabitleri.ts';
 import type { KayitTuru, OzelOlcu, SablonTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import { a4OlurMu } from './a4.ts';
 import { kayitSablonTuru } from './kayit-secimi.ts';
 import { olcuCoz } from './ozel-olcu.ts';
 
@@ -10,7 +11,8 @@ import { olcuCoz } from './ozel-olcu.ts';
 // penceresini açar. Son ikisi kişinin elini istediği için olay ekranlarında kendiliğinden kullanılmaz.
 export type YaziciYolu = 'ag' | 'usb' | 'dosya' | 'tarayici';
 // olcu: standart dışı rulo (3011 a); bu ölçüye takılı rulonun gerçek eni ve boyu, tasarım oraya orantılı basılır.
-export interface OlcuYazicisi { yaziciId: number | null; yaziciAd: string; baglanti: YaziciYolu; olcu?: OzelOlcu }
+// kagit: Windows yazdırmada etiketler A4 kâğıda dizilir; yoksa her etiket kendi ölçüsünde ayrı sayfadır.
+export interface OlcuYazicisi { yaziciId: number | null; yaziciAd: string; baglanti: YaziciYolu; olcu?: OzelOlcu; kagit?: 'a4' }
 export type OlcuYazicilari = Partial<Record<EtiketOlcusu, OlcuYazicisi>>;
 // turOlcusu: tür asıl ölçüsünden başka bir ölçüde basılacaksa o ölçü. gecis: eski (tür başına) seçimden geçerken bırakılan yazıcı adları.
 interface CihazKaydi { yazicilar: OlcuYazicilari; turOlcusu: Partial<Record<SablonTuru, EtiketOlcusu>>; gecis: string[] }
@@ -31,7 +33,7 @@ const jsonCoz = (ham: string | null): unknown => { if (ham === null) return null
 export const turunOlculeri = (tur: SablonTuru): EtiketOlcusu[] => { const t = TUR_TASARIMLARI[tur] as Partial<Record<EtiketOlcusu, string>>; return ETIKET_OLCULERI.filter((o) => t[o] !== undefined); };
 export const tasarimAnahtari = (tur: SablonTuru, olcu: EtiketOlcusu): string | null => (TUR_TASARIMLARI[tur] as Partial<Record<EtiketOlcusu, string>>)[olcu] ?? null;
 
-function yaziciCoz(v: unknown): OlcuYazicisi | null {
+function yaziciCoz(v: unknown, etiket?: EtiketOlcusu): OlcuYazicisi | null {
   if (!nesneMi(v) || typeof v.yaziciAd !== 'string') return null;
   const baglanti = v.baglanti ?? 'ag';
   if (baglanti !== 'ag' && baglanti !== 'usb' && baglanti !== 'dosya' && baglanti !== 'tarayici') return null;
@@ -41,14 +43,15 @@ function yaziciCoz(v: unknown): OlcuYazicisi | null {
   const olcu = v.olcu === undefined ? null : ozelOlcuCoz(v.olcu);
   // Bozuk özel ölçüyle basılan etiket ruloya oturmaz: seçim yok sayılır, kişi yeniden seçer.
   if (v.olcu !== undefined && olcu === null) return null;
-  return { yaziciId: kimlikli ? id : null, yaziciAd: v.yaziciAd, baglanti, ...(olcu ? { olcu } : {}) };
+  const a4 = v.kagit === 'a4' && baglanti === 'tarayici' && etiket !== undefined && a4OlurMu(etiket);
+  return { yaziciId: kimlikli ? id : null, yaziciAd: v.yaziciAd, baglanti, ...(a4 ? { kagit: 'a4' as const } : olcu ? { olcu } : {}) };
 }
 
 export function cihazKaydiniCoz(ham: string | null): CihazKaydi | null {
   const v = jsonCoz(ham);
   if (!nesneMi(v)) return null;
   const yazicilar: OlcuYazicilari = {};
-  if (nesneMi(v.yazicilar)) for (const [o, y] of Object.entries(v.yazicilar)) { const c = yaziciCoz(y); if (olcuMu(o) && c) yazicilar[o] = c; }
+  if (nesneMi(v.yazicilar)) for (const [o, y] of Object.entries(v.yazicilar)) { if (!olcuMu(o)) continue; const c = yaziciCoz(y, o); if (c) yazicilar[o] = c; }
   const turOlcusu: CihazKaydi['turOlcusu'] = {};
   if (nesneMi(v.turOlcusu)) for (const [t, o] of Object.entries(v.turOlcusu)) if (t in TUR_TASARIMLARI && olcuMu(o) && tasarimAnahtari(t as SablonTuru, o)) turOlcusu[t as SablonTuru] = o;
   return { yazicilar, turOlcusu, gecis: Array.isArray(v.gecis) ? v.gecis.filter((x): x is string => typeof x === 'string') : [] };

@@ -192,9 +192,13 @@ describe('4678 emirde adımlar ortak tabloda', () => {
     expect(screen.queryByRole('region', { name: 'OP 10 Adım 10 ayrıntısı' })).toBeNull();
   });
 
-  it('4714: biten adımın açılımından iş paketi açılır; bitmeyen, terminale gitmeyen adımda ve paketi açamayan kişide bağlantı yoktur', async () => {
+  it('4714: biten adımın açılımından iş paketi açılır; bitmeyen, terminale gitmeyen adımda (madde açık olsa da) ve paketi açamayan kişide bağlantı yoktur', async () => {
     const yayin = (ham: 'tamam' | 'gerekmez') => ({ maddeler: [{ madde: 'yayin', hal: ham, ham }] });
-    const adimlar = [{ ...adim(10, 'Torna', 'tamam'), ...yayin('tamam') }, { ...adim(20, 'Freze', 'bekliyor'), ...yayin('tamam') }, { ...adim(30, 'Kaplama', 'tamam'), ...yayin('gerekmez') }];
+    // OP 10'da madde şablonda kapalı, OP 30'da (muayene) açıktır: bağlantıyı madde değil adımın kendisi belirler.
+    const adimlar = [
+      { ...adim(10, 'Torna', 'tamam'), ...yayin('gerekmez'), terminal: 'gonderildi' as const }, { ...adim(20, 'Freze', 'bekliyor'), ...yayin('tamam'), terminal: 'gonderildi' as const },
+      { ...adim(30, 'Kaplama', 'tamam'), ...yayin('tamam'), terminal: null },
+    ];
     const baglanti = async (op: number, islemler: Kullanici['islemler']) => {
       sunucuKur({ ...OKUYUCU, islemler }, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, { ...DURUM, adimlar }) });
       const satirlar = [10, 20, 30].map((o) => ({ ...SATIRLAR[0]!, opNo: o, ad: `Adım ${String(o)}`, adMetni: `Adım ${String(o)}` }));

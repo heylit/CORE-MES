@@ -447,6 +447,16 @@ describe('4868 okutunca onay kutusu', () => {
     await waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
     await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
   };
+  it('5350: okutulan teslim başkasının işi diye işaretliyse kutu yenilemede kapanmaz, teslim alınır', async () => {
+    yolda = [t(1, { baskasinin: true })];
+    const i = await kur();
+    await oku('TS:1');
+    await tazelenince(i);
+    expect(within(await kontrolKutusu()).getAllByRole('listitem')).toHaveLength(1);
+    await onayla('Teslim al');
+    await kapandi();
+    expect(yazilan(i)).toEqual([['/stok/teslimler/1/teslim-al', { surum: 3, alinan: '20.000' }]]);
+  });
   it('madde 15: kutu açıkken sayı değiştiyse yer etiketi yazmaz, yeni sayıyı gösterir; kutu okutmaya açık kalır, sonraki yer etiketi yenisini yazar', async () => {
     const i = await kur();
     await oku('TS:1');

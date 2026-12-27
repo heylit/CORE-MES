@@ -1,4 +1,5 @@
 import type { KalemSartnamesi, OnaysizTedarikci, IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepDegisimi, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { AlimKalemi, SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
@@ -346,6 +347,7 @@ export interface PurchaseRequest {
   statu?: TalepStatusu;
   /** 4420: talep onayı defteri (gönder, onay, ret); son kayıt talebin onaydaki hâli. Yalnız okunur. */
   talepOnaylari?: TalepOnayi[];
+  siparisOnaylari?: { teklifId: string; onaylar: KayitOnayi[] }[];
   /** 4420: talebi açan kişi (talep onayında açan onaylayamaz). */
   acanKisiId?: number;
   cancelReason?: string;

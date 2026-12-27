@@ -1,6 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
-import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -8,6 +7,7 @@ import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, bolunmeAileleri, emriStoktanOnceKilitle, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
 import { ADIMA_VERILEN_TURLER, adimaVerilen, binde, bindenMetin, bolunenVerilenler, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istegeKalan, istegiAdiminMi, istekAcilisDurumu, malzemeAdimlari, malzemeEngeli, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { istekSirasiAl } from './baska-istek.ts';
 import { belgeNo } from './ortak.ts';
 import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 import { emirlerinParcaBirimleri, type ParcaBirimi } from './uretim.ts';
@@ -137,7 +137,7 @@ export async function ilkAdimGireni(db: Db, g: IlkGirenIstegi): Promise<{ giren:
 export async function emirMalzemesiHazirla(db: Db, k: Kullanici, emirId: number, g: EmirMalzemeHazirlaGovdesi): Promise<EmirMalzemeHazirlaCevabi> {
   if (!islemVarMi(k, 'stok.istek')) throw yetkiYok();
   // Eksik, açık isteklerden hesaplanır; iki ayrı basış aynı anda okursa ikisi de aynı eksiği açar. Emir başına sıraya girer.
-  await islemKilidiAl(db, 'stok.emir-malzeme-hazirla', emirId);
+  await istekSirasiAl(db, emirId);
   await emriStoktanOnceKilitle(db, emirId);
   const [e] = await acikEmirKimlikleri(db, emirId);
   if (e === undefined) throw gecersiz('Emir açık değil; malzeme hazırlanmaz.');

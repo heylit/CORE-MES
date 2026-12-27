@@ -24,6 +24,9 @@
   body.tc-etk-baskida > .tc-etk-baski { display: block; }
   .tc-etk-baski-sayfa { overflow: hidden; break-after: page; break-inside: avoid; }
   .tc-etk-baski-sayfa:last-child { break-after: auto; }
+  .tc-etk-a4 { display: grid; place-content: start center; box-sizing: border-box; inline-size: 210mm; block-size: 297mm; padding-block: 4mm; overflow: hidden; break-after: page; break-inside: avoid; }
+  .tc-etk-a4:last-child { break-after: auto; }
+  .tc-etk-a4-goz { outline: 0.2mm dashed var(--qr-kare); outline-offset: -0.1mm; }
   .tc-etk-baski-etiket { display: block; }
   .tc-etk-baski .tc-etk-kagit { fill: var(--qr-zemin); }
   .tc-etk-baski .tc-etk-dolu, .tc-etk-baski .tc-etk-yazi { fill: var(--qr-kare); }
@@ -70,4 +73,27 @@
   .tc-etk-kayit-son { inline-size: 100%; justify-content: space-between; }
   .tc-etk-kayit-son > :only-child { margin-inline-start: auto; }
   .tc-etk-yazici-not { display: none; }
+}
+
+/* Seçerek bas. */
+.tc-etk-secim-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2) var(--b-4); }
+.tc-etk-secim-ust > .tc-alan { flex: 0 1 14rem; }
+.tc-etk-secim-ust > .tc-isaret { min-block-size: var(--dokunma); }
+.tc-etk-secim-son { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-etk-secim-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: var(--b-1) var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-etk-secim-kaydi { display: flex; align-items: center; gap: var(--b-3); min-inline-size: 0; min-block-size: var(--dokunma); padding: var(--b-1) var(--b-2); border: thin solid var(--edge); border-radius: var(--yari-1); cursor: pointer; }
+.tc-etk-secim-kaydi[data-secili] { border-color: var(--hazard); box-shadow: inset 0 0 0 1px var(--hazard); }
+.tc-etk-secim-kaydi input { flex: none; inline-size: var(--b-5); block-size: var(--b-5); margin: 0; accent-color: var(--hazard); }
+.tc-etk-secim-kaydi .tc-etk-not { font-size: var(--yazi-s); }
+.tc-etk-secim-sayi { font-weight: 700; }
+.tc-etk-secim-cubugu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); }
+.tc-etk-secim-cubugu > strong { flex: 1; white-space: nowrap; }
+.tc-etk-secim-cubugu .tc-dugme { white-space: nowrap; }
+@media (max-width: 480px) {
+  .tc-etk-secim-ust { gap: var(--b-1) var(--b-2); }
+  .tc-etk-secim-ust > .tc-alan { flex: 1 1 7rem; min-inline-size: 0; }
+  .tc-etk-secim-ust > .tc-alan:first-child { flex-basis: 100%; }
+  .tc-etk-secim-ust > .tc-isaret { flex: 1 1 9rem; }
+  .tc-etk-secim-cubugu { gap: var(--b-1); padding-inline: var(--b-2) 0; }
+  .tc-etk-secim-cubugu .tc-dugme-birincil { flex: 1 0 auto; }
 }

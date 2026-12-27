@@ -48,7 +48,7 @@ export function BuCihaz() {
               <li key={o} className="tc-etk-kayit">
                 <span className="tc-etk-kayit-govde">
                   <strong className="tc-etk-no">{`${o} mm`}</strong>
-                  <span>{y ? `${y.yaziciAd} · ${YOL_ADI[y.baglanti]}${y.olcu ? ` · takılı rulo ${olcuYazisi(y.olcu)}` : ''}` : 'Yazıcı seçilmedi'}</span>
+                  <span>{y ? `${y.yaziciAd} · ${YOL_ADI[y.baglanti]}${y.kagit === 'a4' ? ' · A4 kâğıt' : ''}${y.olcu ? ` · takılı rulo ${olcuYazisi(y.olcu)}` : ''}` : 'Yazıcı seçilmedi'}</span>
                   <span className="tc-etk-not">{kullananlar(o)}</span>
                 </span>
                 <div className="tc-etk-kayit-son">

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useHataOdagi, type FormDurumu } from '../veri/form.ts';
 import { useAyrilmaUyarisi } from '../rota/ayrilma-uyarisi.tsx';
 import { Dugme } from './Dugme.tsx';
+import { KayitHatasi } from './KayitHatasi.tsx';
 import { OnayPenceresi } from './OnayPenceresi.tsx';
 import { Pencere } from './Pencere.tsx';
 import './form-penceresi.css';
@@ -30,15 +31,16 @@ export function FormPenceresi<D extends object>({
   const kimlik = useId();
   const [acilis, acilisYaz] = useState<D | null>(null);
   const [soruyor, soruyorYaz] = useState(false);
+  const [yenileme, yenilemeYaz] = useState(0);
   const formKok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, formKok);
 
-  // Açılıştaki değer, pencere her açıldığında yeniden alınır; ekran açmadan önce `form.sifirla(kayit)` çağırmış olabilir.
+  // Açılıştaki değer, pencere her açıldığında ve kayıt yenilenince yeniden alınır; ekran açmadan önce `form.sifirla(kayit)` çağırmış olabilir.
   useEffect(() => {
     if (acik) acilisYaz(form.degerler);
     else { acilisYaz(null); soruyorYaz(false); }
-  // Yalnız açılış anı okunur; sonraki değişiklik kirliliği belirler.
-  }, [acik]);
+  // Yalnız açılış ve yenileme anı okunur; sonraki değişiklik kirliliği belirler.
+  }, [acik, yenileme]);
 
   const degisti = kirli ?? (acilis !== null && !ayni(acilis, form.degerler));
   useAyrilmaUyarisi(baslik, acik && degisti);
@@ -59,12 +61,7 @@ export function FormPenceresi<D extends object>({
           </>
         )}
       >
-        {form.genelHata !== null && (
-          <div className="tc-fpencere-hata" role="alert">
-            <p>{form.genelHata}</p>
-            {form.eskiSurum && yenile && <Dugme simge="rotate" onClick={yenile}>Kaydı yenile</Dugme>}
-          </div>
-        )}
+        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yenile ? () => { yenile(); yenilemeYaz((n) => n + 1); } : undefined} />
         <form ref={formKok} id={kimlik} className="tc-fpencere-form" aria-label={baslik} noValidate onSubmit={form.gonder}>
           {children}
         </form>

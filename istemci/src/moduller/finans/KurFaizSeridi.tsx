@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import type { FaizTuru, OranOzeti } from '#paylasilan/sozlesme/finans.ts';
 import { FAIZ_TURLERI, ORAN_ESKIME_GUNU } from '#paylasilan/sozlesme/finansman.ts';
-import { Dugme, Girdi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { Dugme, Girdi, KayitHatasi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { KurFaizYukleme } from './KurFaizYukleme.tsx';
@@ -195,23 +196,37 @@ function Panel({ o, yazabilir, kapat }: { o: OranOzeti; yazabilir: boolean; kapa
 }
 
 type KurGirdisi = { alis: string; satis: string };
+type YazilanKur = { alis: number; satis: number };
+const bugunkuKur = (o: OranOzeti, p: string) => o.kurlar.find((k) => k.paraBirimi === p && k.tarih === o.bugun);
+const ayniKur = (a: { alis: string | number; satis: string | number }, b: YazilanKur) => Number(a.alis) === b.alis && Number(a.satis) === b.satis;
+const kurDegerleri = (o: OranOzeti): Record<string, KurGirdisi> => Object.fromEntries(KUR_BIRIMLERI.map((p) => {
+  const k = bugunkuKur(o, p);
+  return [p, { alis: k ? sayi(k.alis, 6).replace(/\./g, '') : '', satis: k ? sayi(k.satis, 6).replace(/\./g, '') : '' }];
+}));
+const bugunkuSurumler = (o: OranOzeti) => `${o.bugun}|${KUR_BIRIMLERI.map((p) => bugunkuKur(o, p)?.surum ?? '').join('|')}`;
 // Bugünün kurları alış ve satış olarak birlikte girilir (2238-1 c); bugün girilmiş çift düzeltilir (sürümüyle), girilmemiş olana yeni satır
 // açılır. İkisi de boş para birimi gönderilmez; yalnız biri dolu ise hata verilir. Geçmiş tarihli kur toplu yükleme ya da Ayarlar'dandır.
 function KurFormu({ o, kapat }: { o: OranOzeti; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const bugunku = (p: string) => o.kurlar.find((k) => k.paraBirimi === p && k.tarih === o.bugun);
+  const { kayit: acilis, yeni, al } = useAcilisKaydi(o, { surumu: bugunkuSurumler });
+  // Kurlar tek tek yazılır: biri yazılıp sonraki reddedilirse yazılanın sürümü açılıştakinden ileridedir, yeniden kaydederken çakışma sayılmaz.
+  const yazilanlar = useRef<Record<string, YazilanKur>>({});
+  const bugunku = (p: string) => {
+    const canli = bugunkuKur(o, p);
+    const yazilan = yazilanlar.current[p];
+    return yazilan && canli && ayniKur(canli, yazilan) ? canli : acilis.kurlar.find((k) => k.paraBirimi === p && k.tarih === o.bugun);
+  };
   const sonu = (p: string) => o.kurlar.find((k) => k.paraBirimi === p);
-  const [degerler, degerlerYaz] = useState<Record<string, KurGirdisi>>(() => Object.fromEntries(KUR_BIRIMLERI.map((p) => {
-    const k = bugunku(p);
-    return [p, { alis: k ? sayi(k.alis, 6).replace(/\./g, '') : '', satis: k ? sayi(k.satis, 6).replace(/\./g, '') : '' }];
-  })));
+  const [degerler, degerlerYaz] = useState<Record<string, KurGirdisi>>(() => kurDegerleri(acilis));
   const [hata, hataYaz] = useState<string | null>(null);
+  // Kuru bu arada başkası girmiş ya da düzeltmiş: form açılıştaki haliyle kalır, kullanıcı yenileyip gördüğünün üstüne yazar.
+  const [cakisma, cakismaYaz] = useState<string | null>(null);
   // Kur çifti uçları tekrar korumalıdır: sonucu bilinmeyen gönderim aynı kimlikle yinelenir.
   const kimlikler = useRef<Record<string, string>>({});
   const kimlik = (p: string): string => (kimlikler.current[p] ??= yeniIstekKimligi());
   const yaz = useMutation({
-    mutationFn: async (gidecek: { paraBirimi: string; alis: number; satis: number }[]) => {
+    mutationFn: async (gidecek: ({ paraBirimi: string } & YazilanKur)[]) => {
       for (const g of gidecek) {
         const k = bugunku(g.paraBirimi);
         const [yol, govde] = k
@@ -222,18 +237,22 @@ function KurFormu({ o, kapat }: { o: OranOzeti; kapat: () => void }) {
           { istekKimligi: kimlik(g.paraBirimi) },
         );
         delete kimlikler.current[g.paraBirimi];
+        yazilanlar.current[g.paraBirimi] = { alis: g.alis, satis: g.satis };
       }
     },
     onSuccess: async () => { bildir('tamam', 'Kurlar kaydedildi.'); kapat(); await istemci.invalidateQueries(); },
     onError: async (h) => {
       if (!yenidenDenenebilirMi(h)) kimlikler.current = {};
-      bildir('hata', hataIletisi(h, 'Kur kaydedilemedi.'));
+      // Çakışma formda, "Kaydı yenile"nin yanında durur; ayrıca bildirim çıksa telefonda o düğmeyi örter.
+      const cakisan = h instanceof ApiHatasi && h.durum === 409;
+      cakismaYaz(cakisan ? h.message : null);
+      if (!cakisan) bildir('hata', hataIletisi(h, 'Kur kaydedilemedi.'));
       await istemci.invalidateQueries({ queryKey: OZET_ANAHTARI });
     },
   });
   const gonder = (e: FormEvent) => {
     e.preventDefault();
-    const gidecek: { paraBirimi: string; alis: number; satis: number }[] = [];
+    const gidecek: ({ paraBirimi: string } & YazilanKur)[] = [];
     for (const p of KUR_BIRIMLERI) {
       const d = degerler[p] ?? { alis: '', satis: '' };
       if (d.alis.trim() === '' && d.satis.trim() === '') continue;
@@ -241,14 +260,16 @@ function KurFormu({ o, kapat }: { o: OranOzeti; kapat: () => void }) {
       const satis = girdiSayisi(d.satis);
       if (alis === null || alis <= 0 || satis === null || satis <= 0) { hataYaz(`${p} için alış ve satış ikisi de sıfırdan büyük olmalı.`); return; }
       if (satis < alis) { hataYaz(`${p} satış kuru alıştan küçük olamaz.`); return; }
-      const k = bugunku(p);
-      if (k && Number(k.alis) === alis && Number(k.satis) === satis) continue;
+      const son = yazilanlar.current[p] ?? bugunku(p);
+      if (son && ayniKur(son, { alis, satis })) continue;
       gidecek.push({ paraBirimi: p, alis, satis });
     }
     hataYaz(null);
     if (gidecek.length === 0) { kapat(); return; }
+    cakismaYaz(null);
     yaz.mutate(gidecek);
   };
+  const yenile = (k: OranOzeti) => { al(k); yazilanlar.current = {}; degerlerYaz(kurDegerleri(k)); cakismaYaz(null); hataYaz(null); };
   const herhangiBugun = KUR_BIRIMLERI.some((p) => bugunku(p));
   const degistir = (p: string, alan: keyof KurGirdisi, deger: string) => degerlerYaz((d) => ({ ...d, [p]: { ...(d[p] ?? { alis: '', satis: '' }), [alan]: deger } }));
   return (
@@ -267,7 +288,10 @@ function KurFormu({ o, kapat }: { o: OranOzeti; kapat: () => void }) {
         );
       })}
       {hata && <p className="tc-kfs-hata" role="alert">{hata}</p>}
-      <div className="tc-kfs-eylem"><Dugme type="submit" tur="birincil" simge="check" yukleniyor={yaz.isPending}>Kurları kaydet</Dugme></div>
+      <KayitHatasi ileti={cakisma} yenile={yeni ? () => { yenile(yeni); } : undefined} />
+      <div className="tc-kfs-eylem">
+        <Dugme type="submit" tur="birincil" simge="check" yukleniyor={yaz.isPending}>Kurları kaydet</Dugme>
+      </div>
       <p className="tc-kfs-not">{herhangiBugun ? 'Bugün girilmiş kur düzeltilir; düzelten kişi ve saat kaydedilir.' : 'Bugün için yeni kur satırı açılır.'} Muhasebe alışı, satın alma maliyeti satışı kullanır.</p>
     </form>
   );

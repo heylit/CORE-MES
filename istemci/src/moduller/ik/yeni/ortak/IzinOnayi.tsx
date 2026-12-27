@@ -1,3 +1,4 @@
+import { IZIN_BASAMAK_ADI } from '#paylasilan/izin-basamaklari.ts';
 import type { IkIzinOnayi } from '#paylasilan/sozlesme/ik.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
@@ -5,9 +6,8 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { tarih } from '../bicim.ts';
 import type { Izin } from '../tipler.ts';
 
-// İzin talebinin üç onayı (4879-2): basamak adları ve durum metinleri bütün ekranlarda buradan yazılır.
-export const BASAMAK_ADI: Readonly<Record<number, string>> = { 1: 'Birim sorumlusu', 2: 'Genel Müdür Yardımcısı', 3: 'İnsan Kaynakları' };
-export const basamakAdi = (no: number): string => BASAMAK_ADI[no] ?? '';
+// İzin talebinin üç onayı (4879-2): durum metinleri bütün ekranlarda buradan yazılır.
+export const basamakAdi = (no: number): string => IZIN_BASAMAK_ADI[no] ?? '';
 
 type Basamak = IkIzinOnayi['basamaklar'][number];
 const SIMGE: Record<Basamak['durum'], SimgeAdi> = { onay: 'check', gecildi: 'minus', ret: 'alert', sirada: 'clock', bekliyor: 'minus', beklemiyor: 'minus' };

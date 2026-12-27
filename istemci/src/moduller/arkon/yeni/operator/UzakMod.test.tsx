@@ -33,7 +33,7 @@ describe('UzakMod düzeni', () => {
   const is: Is = { ...bosIs({ l: 'Deneme' }), empty: false, no: 'UE-DENEME-1', op: 'Op 10 · Torna', part: 'Deneme parça', state: 'running', good: 7, target: 25, scrap: 2, pkg };
   const ac = (ek: Partial<Is> = {}, uyan = () => {}, hatali?: number | null) => render(
     <ArkonBaglamiKaynagi.Provider value={{ depo: {} } as unknown as ArkonBaglami}>
-      <UzakMod is={{ ...is, ...ek }} gorev={null} D={{ due: [], next: null, who: {}, why: {} }} since={null} istasyon="IST-DENEME" uyan={uyan} {...(hatali === undefined ? {} : { hatali })} />
+      <UzakMod is={{ ...is, ...ek }} gorev={null} D={{ due: [], next: null, who: {}, why: {} }} since={null} istasyon="IST-DENEME" kalan={ek.target === 0 ? null : 16} toplam={ek.target === 0 ? null : 25} uyan={uyan} {...(hatali === undefined ? {} : { hatali })} />
     </ArkonBaglamiKaynagi.Provider>,
   );
 
@@ -56,13 +56,13 @@ describe('UzakMod düzeni', () => {
     const sayac = screen.getByRole('region', { name: 'Sayaç' });
     expect(sayac.querySelector('[data-hane]')?.textContent).toBe('7');
     expect(sayac.querySelector('[data-hane]')?.getAttribute('data-hane')).toBe('1');
-    expect(sayac.textContent).toContain('Hedef 25');
+    expect(sayac.textContent).toContain('Toplam 25');
     expect(sayac.textContent).toContain('%28');
-    expect(sayac.textContent).toContain('18 kaldı');
+    expect(sayac.textContent).toContain('16 kaldı');
     cleanup();
     ac({ target: 0 });
     expect(screen.getByRole('region', { name: 'Sayaç' }).textContent).not.toContain('kaldı');
-    expect(screen.getByRole('region', { name: 'Sayaç' }).textContent).not.toContain('Hedef');
+    expect(screen.getByRole('region', { name: 'Sayaç' }).textContent).not.toContain('Toplam');
   });
 
   it('üst şeritte durum, istasyon; altta hurda ve sıradaki kontrol; dokunuş normal ekrana döner', () => {

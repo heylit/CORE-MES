@@ -9,6 +9,8 @@ export type AkisHali = 'simdi' | 'bekler' | 'uyari' | 'bitti' | 'sonra' | 'kapal
 export interface AkisAdimi { id: AkisAdimKimligi; ad: string; simge: SimgeAdi; yazi: string; hal: AkisHali; ayrinti: string | null }
 export interface AkisGirdisi {
   durum: string; iyi: number; hedef: number;
+  // Ne iyi ne hatalı yazılmış adet.
+  kalan: number;
   // Eksik zorunlu madde: başlamadan önce baştakiler, hedef dolunca bitirmedekiler de.
   hazirlik: { hal: 'okunuyor' | 'okunamadi' } | { hal: 'okundu'; eksik: number };
   // İşi Başlat'ın kapalı olduğu işte (yetki yok, SmartES, beklemede) Üretim şimdiki adım olmaz.
@@ -49,7 +51,7 @@ function hazirlikYazisi(g: AkisGirdisi, basladi: boolean): Yazi {
 }
 
 export function akisKarari(g: AkisGirdisi): AkisAdimi[] {
-  const basladi = g.durum !== 'queued' && g.durum !== 'setup', bitti = g.durum === 'done', dolu = g.hedef > 0 && g.iyi >= g.hedef;
+  const basladi = g.durum !== 'queued' && g.durum !== 'setup', bitti = g.durum === 'done', dolu = g.hedef > 0 && g.kalan === 0;
   const o = g.malzeme.hal === 'okundu' ? g.malzeme.ozet : null;
   const maddeEksigi = g.hazirlik.hal === 'okundu' ? g.hazirlik.eksik : 0;
   const simdi = ((): AkisAdimKimligi | null => {
@@ -63,7 +65,7 @@ export function akisKarari(g: AkisGirdisi): AkisAdimi[] {
   // Teslim edilecek parça olup olmadığı bilinmiyorken "Bitirin" denmez.
   const bilinmiyor = g.malzeme.hal === 'okunuyor' || g.malzeme.hal === 'okunamadi';
   const uretimYazisi = bitti ? 'Bitti' : !basladi ? 'Başlamadı' : g.durum === 'stopped' ? 'Durdu' : g.durum === 'paused' ? 'Ara verildi'
-    : simdi === 'uretim' && dolu && !bilinmiyor ? 'Bitirin' : g.hedef > 0 ? `${sayi(g.iyi)} / ${sayi(g.hedef)}` : sayi(g.iyi);
+    : simdi === 'uretim' && dolu && !bilinmiyor ? 'Bitirin' : g.hedef > 0 ? (g.kalan === 0 ? 'Sayıldı' : `${sayi(g.kalan)} kaldı`) : `${sayi(g.iyi)} iyi`;
   const kalitede = o !== null && o.hazir.satir > 0 && o.kalite.satir > 0 ? adetli(o.kalite, 'kalitede', 'kalitede olan var') : null;
   const adim = (id: AkisAdimKimligi, ad: string, simge: SimgeAdi, [yazi, hal]: Yazi, ayrinti: string | null = null): AkisAdimi => ({ id, ad, simge, yazi, hal: simdi === id ? 'simdi' : hal, ayrinti });
   return [

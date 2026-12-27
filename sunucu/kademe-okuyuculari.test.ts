@@ -13,9 +13,9 @@ test('kalibrasyon vadesi: vadeli alet döner; kullanım dışı, kayıtsız ve v
   const alet = (id: number, durum: 'gecmis' | 'yaklasan' | 'gecerli' | 'kullanim-disi' | 'kayit-yok', vade: string | null = '2030-01-10') =>
     ({ id, no: `ORN-KAL-${String(id)}`, turId: 1, tur: 'Kumpas', vade, durum });
   const l = kalibrasyonKademeKayitlari([alet(1, 'yaklasan'), alet(2, 'kullanim-disi'), alet(3, 'kayit-yok'), alet(4, 'gecmis', null), alet(5, 'gecmis', '2029-12-01')], sahip);
-  assert.deepEqual(l.map((k) => [k.kayit, k.no, k.sonGun, k.yapanlar, k.yoneticiler]), [
-    ['1:2030-01-10', 'ORN-KAL-1', '2030-01-10', [11], []],
-    ['5:2029-12-01', 'ORN-KAL-5', '2029-12-01', [11], []],
+  assert.deepEqual(l.map((k) => [k.kayit, k.no, k.yol, k.sonGun, k.yapanlar, k.yoneticiler]), [
+    ['1:2030-01-10', 'ORN-KAL-1', '/kalibrasyon?alet=1', '2030-01-10', [11], []],
+    ['5:2029-12-01', 'ORN-KAL-5', '/kalibrasyon?alet=5', '2029-12-01', [11], []],
   ]);
 });
 
@@ -29,9 +29,9 @@ test('satış siparişi termini: biten kayıt dönmez; numarası olmayan kimliğ
   const kayit = (kimlik: string, bitti: boolean, no: string | null = `ORN-SS-${kimlik}`) =>
     ({ kaynak: 'siparis' as const, kimlik, tarih: '2030-01-15', no, baslik: 'Termin', ilgili: null, durum: 'Açık', bitti });
   const l = siparisTerminKademeKayitlari([kayit('a', false), kayit('b', true), kayit('c', false, null)], sahip);
-  assert.deepEqual(l.map((k) => [k.kayit, k.no, k.sonGun, k.yapanlar, k.yoneticiler]), [
-    ['a:2030-01-15', 'ORN-SS-a', '2030-01-15', [31], [32]],
-    ['c:2030-01-15', 'c', '2030-01-15', [31], [32]],
+  assert.deepEqual(l.map((k) => [k.kayit, k.no, k.yol, k.sonGun, k.yapanlar, k.yoneticiler]), [
+    ['a:2030-01-15', 'ORN-SS-a', '/siparisler/a', '2030-01-15', [31], [32]],
+    ['c:2030-01-15', 'c', '/siparisler/c', '2030-01-15', [31], [32]],
   ]);
 });
 
@@ -52,7 +52,7 @@ test('satış siparişi onayı: kayıt sipariş ve açılış anıyla; bekleme a
 
 test('DÖF termini ve hatalı parça kararı: kayıt kimlik ve tarihle; yapan yazan ya da karar veren (3478)', () => {
   assert.deepEqual(dofKademeKayitlari([{ kimlik: 'capa_1', no: 'ORN-DOF-1', termin: '2030-01-20' }], sahip).map((k) => [k.kayit, k.no, k.sonGun, k.yol, k.yapanlar]),
-    [['capa_1:2030-01-20', 'ORN-DOF-1', '2030-01-20', '/kalite-merkezi/dof', [41]]]);
+    [['capa_1:2030-01-20', 'ORN-DOF-1', '2030-01-20', '/kalite-merkezi/dof?ac=capa_1', [41]]]);
   assert.deepEqual(hataliParcaKademeKayitlari([{ kimlik: 'ncr_1', no: 'ORN-NCR-1', tarih: '2030-01-10' }], sahip).map((k) => [k.kayit, k.baslangic, k.yol, k.yapanlar]),
-    [['ncr_1:2030-01-10', '2030-01-10', '/kalite-merkezi/uygunsuzluklar', [42]]]);
+    [['ncr_1:2030-01-10', '2030-01-10', '/kalite-merkezi/uygunsuzluklar?ac=ncr_1', [42]]]);
 });

@@ -119,22 +119,24 @@ export const degisenMalzemeFisleri = (db: Db, a: { zaman: string | null; id: num
     ORDER BY f.degisiklik_zamani, f.id LIMIT $3`, [a.zaman, a.id, a.sinir]);
 
 // Fişin net satırları: hareketler geri almalarıyla birlikte toplanır, sıfır satır düşer. Ambar fişinde satır depo çiftine göre ayrılır
-// (ambar numarası bugünkü depo tanımından okunur).
+// (ambar numarası bugünkü depo tanımından okunur); aynı fişte geri dönen miktar gidenden düşer, çünkü Logo ambar fişi tek yön taşır.
 export interface MalzemeFisiSatirHam { fisId: number; malzemeId: number; kaynakAmbarNo: number | null; hedefAmbarNo: number | null; miktar: string }
 export const malzemeFisiSatirlari = (db: Db, fisIdler: readonly number[]): Promise<MalzemeFisiSatirHam[]> => db.sorgu(
-  `SELECT l.fis_id AS "fisId", a.malzeme_id AS "malzemeId",
-     CASE WHEN f.tur = 'ambar' THEN ${etkinAmbarSql('kd')} END AS "kaynakAmbarNo", CASE WHEN f.tur = 'ambar' THEN ${etkinAmbarSql('hd')} END AS "hedefAmbarNo",
-     sum(CASE WHEN h.tur = 'geri_alma' THEN -h.miktar ELSE h.miktar END)::text AS miktar
-   FROM stok_malzeme_fisi_hareketi l
-   JOIN stok_malzeme_fisi f ON f.id = l.fis_id
-   JOIN stok_hareketi h ON h.id = l.hareket_id
-   JOIN stok_hareketi a ON a.id = COALESCE(h.geri_alinan_id, h.id)
-   LEFT JOIN stok_konum kk ON kk.id = a.kaynak_konum_id LEFT JOIN stok_depo kd ON kd.id = kk.depo_id
-   LEFT JOIN stok_konum hk ON hk.id = a.hedef_konum_id LEFT JOIN stok_depo hd ON hd.id = hk.depo_id
-   WHERE l.fis_id = ANY($1::int[])
-   GROUP BY 1, 2, 3, 4
-   HAVING sum(CASE WHEN h.tur = 'geri_alma' THEN -h.miktar ELSE h.miktar END) <> 0
-   ORDER BY 1, 2, 3, 4`, [[...fisIdler]]);
+  `WITH s AS (
+     SELECT l.fis_id AS fis, a.malzeme_id AS malzeme, CASE WHEN f.tur = 'ambar' THEN ${etkinAmbarSql('kd')} END AS kaynak, CASE WHEN f.tur = 'ambar' THEN ${etkinAmbarSql('hd')} END AS hedef,
+       sum(CASE WHEN h.tur = 'geri_alma' THEN -h.miktar ELSE h.miktar END) AS miktar
+     FROM stok_malzeme_fisi_hareketi l
+     JOIN stok_malzeme_fisi f ON f.id = l.fis_id
+     JOIN stok_hareketi h ON h.id = l.hareket_id
+     JOIN stok_hareketi a ON a.id = COALESCE(h.geri_alinan_id, h.id)
+     LEFT JOIN stok_konum kk ON kk.id = a.kaynak_konum_id LEFT JOIN stok_depo kd ON kd.id = kk.depo_id
+     LEFT JOIN stok_konum hk ON hk.id = a.hedef_konum_id LEFT JOIN stok_depo hd ON hd.id = hk.depo_id
+     WHERE l.fis_id = ANY($1::int[])
+     GROUP BY 1, 2, 3, 4)
+   SELECT s.fis AS "fisId", s.malzeme AS "malzemeId", s.kaynak AS "kaynakAmbarNo", s.hedef AS "hedefAmbarNo", (s.miktar - COALESCE(d.miktar, 0))::text AS miktar
+     FROM s LEFT JOIN s d ON d.fis = s.fis AND d.malzeme = s.malzeme AND d.kaynak = s.hedef AND d.hedef = s.kaynak AND s.kaynak <> s.hedef
+    WHERE CASE WHEN d.fis IS NULL THEN s.miktar <> 0 ELSE s.miktar > d.miktar END
+    ORDER BY 1, 2, 3, 4`, [[...fisIdler]]);
 export const malzemeFisininHareketleri = (db: Db, fisId: number): Promise<HareketHam[]> =>
   db.sorgu(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id IN (SELECT hareket_id FROM stok_malzeme_fisi_hareketi WHERE fis_id = $1) ORDER BY h.id`, [fisId]);
 // Elle gönderim ve yeniden gönderim isteği: zaman ve kişi sunucudan; değişiklik sayılır ki Logo giden kutusu fişi yeniden görsün.

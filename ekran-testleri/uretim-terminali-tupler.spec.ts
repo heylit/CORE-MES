@@ -558,7 +558,7 @@ test.describe('tezgâh şeridi (4399)', () => {
     durdur = true;
     // Makine verisinin duruşu sunucuda zaten kayıtlıdır (src auto): terminal olay yazmaz, neden penceresini açar.
     await expect(page.getByRole('dialog', { name: 'Neden durdu?' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('dialog', { name: 'Neden durdu?' }).getByRole('button', { name: 'Vazgeç' }).click();
+    await page.getByRole('dialog', { name: 'Neden durdu?' }).getByRole('button', { name: 'Kapat' }).click();
     await serit.getByRole('button', { name: 'Onayla' }).click();
     await expect.poll(() => olaylar.filter((x) => x.state === 'stopped').map((x) => x.reason ?? null), { timeout: 10_000 }).toEqual(['D-02']);
     await expect(page.getByText('Duruş nedeni kaydedildi', { exact: false })).toBeVisible();
@@ -628,6 +628,57 @@ test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
     await expect(pencere.getByRole('region', { name: 'Basılan' }).getByRole('listitem')).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(await pencere.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+
+// 5346 D5: etiketi bekleyen hatalı satırda ayrı söylenir ve pencerenin başında, terminalden çıkmadan basılır. Cihazda yazıcı seçili değildir:
+// yazdırma penceresi açılır. Satır ve pencere 130 yazıda da taşmaz.
+test.describe('5346 terminalde hatalı parça etiketi', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  for (const buyuk of [false, true]) test(`satır "hatalı etiketi basılacak" der; "Hatalı parçalar" bölümünden tarayıcıyla basılır; taşma yok${buyuk ? ' (yazı 130)' : ''}`, async ({ page, ag, ac }) => {
+    if (buyuk) await yazi130(page);
+    await kur(page, true);
+    await page.addInitScript(() => { Object.assign(window, { yazdirildi: 0, print: () => { (window as unknown as { yazdirildi: number }).yazdirildi += 1; } }); });
+    await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: {
+      gelen: { bekleyen: [], yolda: [] },
+      cikan: [{ malzemeId: 8, kod: 'ORN-PRC-1', ad: 'ORN gövde', partiId: null, partiEtiketi: null, statuId: null, miktar: '4.000', yolda: '0.000', uretimEmriId: 9903,
+        getiren: null, gelis: null, koken: 'uretim', sonraki: null, sonrakiYok: 'ayni-istasyon', sonrakiAdim: { opNo: 20, ad: 'ORN Taşlama' }, etiketlenen: '1.000', sonEtiketId: 11 }],
+      edilen: [{ malzemeId: 8, kod: 'ORN-PRC-1', miktar: '3.000' }],
+    } }));
+    let basildi = false;
+    await page.route('**/api/stok/teslim-kutusu/istasyon-etiketleri*', (r) => r.fulfill({ json: {
+      etiketler: [{ tur: 'uretim-etiketi', id: 11, no: 'ET-000011', miktar: '1.000', zaman: '2026-12-17T09:40:00+03:00', kisiAd: 'ORN Operatör', hedef: 'OP 20 · ORN Taşlama', durum: 'sepette' }],
+      hataliParcalar: [
+        { id: 31, lotNo: 'UL-2600091-H02', opNo: 10, adet: 1, neden: 'Ölçü dışı · ORN çap', karar: null, zaman: '2026-12-17T10:10:00+03:00', etiket: basildi ? 'basildi' : 'bekliyor' },
+        { id: 30, lotNo: 'UL-2600091-H', opNo: 10, adet: 2, neden: 'Yüzey çiziği', karar: 'hurda', zaman: '2026-12-17T09:10:00+03:00', etiket: 'basildi' },
+      ],
+    } }));
+    const basilan: unknown[] = [];
+    await page.route('**/api/etiket-merkezi/sablonlar/hatali-parca-100x100/yazdir', (r) => {
+      basilan.push(r.request().postDataJSON());
+      basildi = true;
+      return r.fulfill({ json: { baskiId: 5, sablon: { anahtar: 'hatali-parca-100x100', ad: 'ORN', genislik: 100, yukseklik: 100 }, adet: 1, sayfalar: [[]] } });
+    });
+    await ac('/uretim-terminali');
+    const malzeme = await malzemeAc(page);
+    const satir = malzeme.getByRole('button', { name: 'Etiketler: 4 / 7 etiketli, 3 basılacak, 1 hatalı etiketi basılacak' });
+    await expect(satir).toBeVisible({ timeout: 15_000 });
+    const kesilen = () => satir.evaluate((e) => [e, ...e.querySelectorAll('*')].filter((c) => !(c instanceof SVGElement) && c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).display !== 'inline').length);
+    expect(await kesilen(), 'satır yazısı kesiliyor').toBe(0);
+    await satir.click();
+    const pencere = page.getByRole('dialog', { name: 'Etiketler' });
+    const bolum = pencere.getByRole('region', { name: 'Hatalı parçalar' });
+    await expect(bolum.getByRole('listitem')).toHaveCount(2);
+    const dugme = bolum.getByRole('button', { name: 'UL-2600091-H02: hatalı etiketini yazdır' });
+    expect((await dugme.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await pencere.evaluate((e) => [e, ...e.querySelectorAll('.tc-et, .tc-et-hatali, .tc-et-hatali li, .tc-et-hatali li *')].filter((c) => !(c instanceof SVGElement) && getComputedStyle(c).display !== 'inline' && c.scrollWidth > c.clientWidth + 1).length), 'pencere taşıyor').toBe(0);
+    await dugme.click();
+    await expect(pencere.getByText('UL-2600091-H02: yazdırma penceresi açıldı; yazıcıyı orada seç.')).toBeVisible();
+    await expect(bolum.getByRole('button', { name: 'UL-2600091-H02: hatalı etiketini yeniden bas' })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { yazdirildi: number }).yazdirildi)).toBe(1);
+    expect(basilan).toEqual([{ adet: 1, kayit: { tur: 'hatali-parca', idler: [31] }, azOnceSor: true }]);
     expect(ag.hatalar).toEqual([]);
   });
 });

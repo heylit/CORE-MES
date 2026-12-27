@@ -1,11 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { sureMetni } from './SureSeridi.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
-// 4878: süre şeridi açılışta tek satırdır; bu dosya açık şeridi sınar.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-sure-seridi', '1'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // 3482 a: üst alan açık tek kart; uyarılar tek açılır satırda, süre şeridinde bloğun süresi yazılır. Veriler uydurmadır.
@@ -27,17 +25,16 @@ describe('3482 ürün ve rotalar üst alanı', () => {
   });
 
   // 4360: kontrolsüz fason için "otomatik GKK eklenir" bilgisi yanlıştı ve kalktı; eksiksiz rotada uyarı satırı hiç çıkmaz.
-  it('uyarı yokken uyarı satırı çıkmaz; fason bloğu gün ve ölçek dışı yazar, işlem bloğu süresini yazar', async () => {
+  it('uyarı yokken uyarı satırı çıkmaz; fason dilimi günü, işlem dilimi süresini yazar', async () => {
     sunucuKur(YONETICI, { durum: fasonlu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     const serit = await within(bolge).findByRole('region', { name: 'Süre şeridi' });
     expect(bolge.querySelector('[data-parca="rota-uyarilari"]')).toBeNull();
     expect(within(bolge).queryByText(/Fason dönüşünde/)).toBeNull();
-    expect(within(serit).getByText('3 gün · ölçek dışı')).toBeTruthy();
-    expect(within(serit).getByText('fason (gün, ölçek dışı)', { exact: false })).toBeTruthy();
-    const op10 = within(serit).getByRole('button', { name: /^OP 10 / });
-    expect(op10.querySelector('.tc-rr1-ss-sure')?.textContent).toMatch(/(dk|sa)$/);
+    const metin = (ad: RegExp) => within(serit).getByRole('option', { name: ad }).querySelector('small')?.textContent;
+    expect(metin(/^OP 20 /)).toBe('3 gün');
+    expect(metin(/^OP 10 /)).toMatch(/(dk|sa)$/);
   }, 30000);
 
   it('eksik varsa uyarılar açık gelir, eksik kırmızı ve önce yazılır', async () => {
@@ -53,13 +50,15 @@ describe('3482 ürün ve rotalar üst alanı', () => {
     expect(within(uyarilar).getByRole('alert').textContent).toMatch(/^Rota eksik: OP 10/);
   }, 30000);
 
-  // 4353: miktar seçimi ile sipariş miktarı tek parçadır; dar ekranda kutu tek başına alt satıra düşmez.
-  it('4353: "Gösterilen miktar" seçimi ve sipariş miktarı aynı grupta', async () => {
+  it('4353: adet iki görünümde de süre şeridindedir ve görünüm değişince korunur', async () => {
     sunucuKur(YONETICI, { durum: fasonlu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    const grup = within(bolge).getByRole('group', { name: 'Gösterilen miktar' }).closest('.tc-rr1-miktargrup');
-    expect(grup).not.toBeNull();
-    expect(within(grup as HTMLElement).getByLabelText('Sipariş miktarı')).toBeTruthy();
+    const adet = () => within(within(bolge).getByRole('region', { name: 'Süre şeridi' })).getByLabelText<HTMLInputElement>('Sipariş miktarı');
+    fireEvent.change(adet(), { target: { value: '5' } });
+    fireEvent.blur(adet());
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Tablo' }));
+    expect(adet().value).toBe('5');
+    expect(within(bolge).getAllByLabelText('Sipariş miktarı')).toHaveLength(1);
   });
 });

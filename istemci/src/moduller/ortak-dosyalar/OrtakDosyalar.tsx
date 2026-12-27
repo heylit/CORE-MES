@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type Rea
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  ArsivCevabi, DosyaListesiCevabi, DosyalarCevabi, HazirListe, GecmisCevabi, GecmisOlayi, Klasor, KlasorAcGovdesi, KlasorDuzeyi, KlasorlerCevabi, OrtakDosya, SurumlerCevabi,
+  ArsivCevabi, DosyaListesiCevabi, DosyalarCevabi, HazirListe, GecmisCevabi, GecmisOlayi, Klasor, KlasorAcGovdesi, KlasorDuzeyi, KlasorlerCevabi, OrtakDosya,
   KaliciSilGovdesi, SurumluGovde, VerilenDuzey, YetkiCevabi, YetkiGovdesi, YukleGovdesi,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { AyniDosyaYeri } from '#paylasilan/sozlesme/dosya.ts';
@@ -15,12 +15,16 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Ayarlar } from './Ayarlar.tsx';
 import { HAZIR_LISTE_TANIMLARI, HazirListeGorunumu, HazirMenu } from './HazirListeler.tsx';
-import { TurEtiketi, onizlemeTuruAdla, useOnizlemeAdresi } from './Onizleme.tsx';
+import { TurEtiketi } from './Onizleme.tsx';
+import { DUZEYLER, DosyaPaneli, boyutMetni, dosyaYolu, enAz, indir, projeMetni } from './DosyaPaneli.tsx';
+import { yolu } from './fihrist-agaci.ts';
+import { Fihrist, fihristDurumu, type FihristDurumu } from './Fihrist.tsx';
 import {
-  BOS_TASLAK, BilgiFormu, BilgiOzeti, BilgiPenceresi, bilgiSutunlari, eksikZorunlu, taslakGovdesi, useBelgeTurleri, type BilgiTaslagi,
+  BOS_TASLAK, BilgiFormu, bilgiSutunlari, eksikZorunlu, taslakGovdesi, useBelgeTurleri, type BilgiTaslagi,
 } from './BelgeBilgisi.tsx';
 import './ortak-dosyalar.css';
 
@@ -31,7 +35,6 @@ const DUZEY_ADI: Record<KlasorDuzeyi, string> = { yok: 'Yok', gorur: 'Görür', 
 const DUZEY_ACIKLAMASI: Record<KlasorDuzeyi, string> = {
   yok: 'Klasörü görmez', gorur: 'Açar, indirir', ekler: 'Görür, yükler, sürüm ekler', yonetir: 'Ekler, alt klasör açar, arşive kaldırır',
 };
-const DUZEYLER: readonly KlasorDuzeyi[] = ['yok', 'gorur', 'ekler', 'yonetir'];
 const OLAY_ADI: Record<GecmisOlayi, string> = {
   'klasor-acildi': 'Klasör açtı', yuklendi: 'Yükledi', 'yeni-surum': 'Yeni sürüm yükledi', arsivlendi: 'Arşive kaldırdı',
   'geri-alindi': 'Arşivden geri aldı', 'yetki-degisti': 'Yetkiyi değiştirdi',
@@ -39,18 +42,6 @@ const OLAY_ADI: Record<GecmisOlayi, string> = {
   'silme-geri-cekildi': 'Silme isteğini geri çekti', 'silme-dustu': 'Silme isteği düştü (arşivden geri alındı)',
   'bilgi-degisti': 'Belge türünü ve bilgilerini değiştirdi',
 };
-const enAz = (d: KlasorDuzeyi, gereken: KlasorDuzeyi): boolean => DUZEYLER.indexOf(d) >= DUZEYLER.indexOf(gereken);
-const boyutMetni = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
-const projeMetni = (p: { kod: string; ad: string } | null): string => (p === null ? '' : `${p.kod} · ${p.ad}`);
-const dosyaYolu = (d: { klasorId: number; id: number }): string => `/ortak-dosyalar/klasorler/${d.klasorId}/dosyalar/${d.id}`;
-
-// İndirme sunucunun ekli cevabıdır (Content-Disposition); aynı köken ve çerezle bağlantı açılır, denetim kaydı sunucuda yazılır.
-function indir(d: { klasorId: number; id: number }, sira: number): void {
-  const a = document.createElement('a');
-  a.href = `/api${dosyaYolu(d)}/surumler/${sira}/dosya`;
-  a.rel = 'noopener';
-  a.click();
-}
 
 // Kayda bağlı (sistem) klasör: adı kayıttan gelir, kişi değiştiremez (kart 3288, ADR 0030 eki).
 const KAYDA_BAGLI = 'Kayda bağlı: adı kayıttan gelir';
@@ -162,77 +153,6 @@ function KlasorPenceresi({ ust, ustAdi, kapat, acildi }: { ust: number | null; u
         {komut.isError && <p className="tc-od-hata" role="alert">{hataIletisi(komut.error, 'Klasör açılamadı')}</p>}
       </div>
     </Pencere>
-  );
-}
-
-function SurumListesi({ dosya }: { dosya: OrtakDosya }) {
-  const q = useQuery({
-    queryKey: anahtarlar.surumler(dosya.id),
-    queryFn: () => api.get<SurumlerCevabi>(`${dosyaYolu(dosya)}/surumler`),
-  });
-  if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Sürümler okunamadı')} />;
-  return (
-    <ul className="tc-od-olaylar" aria-label="Sürümler">
-      {q.data.surumler.map((s) => (
-        <li key={s.sira}>
-          <span className="mono">s{s.sira}</span>
-          <span>{[s.yukleyenAd, boyutMetni(s.boyut)].filter(Boolean).join(' · ')}</span>
-          <span className="tc-od-satir-is">
-            <time className="mono">{zamanMetni(s.zaman)}</time>
-            <Dugme simge="download" aria-label={`s${s.sira} indir`} title="İndir" onClick={() => indir(dosya, s.sira)} />
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// 4096 a: satıra basınca yanda dosyanın önizlemesi (PDF, resim), bilgisi, sürümleri ve işlemleri. Dar ekranda listenin üstüne gelir.
-function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsivle, yukleniyor }: {
-  dosya: OrtakDosya; klasorSutunu: boolean; duzey: KlasorDuzeyi; kapat: () => void; yeniSurum: () => void; arsivle: () => void; yukleniyor: boolean;
-}) {
-  const tur = onizlemeTuruAdla(dosya.ad);
-  const { adres, hata } = useOnizlemeAdresi(`${dosyaYolu(dosya)}/surumler/${dosya.surumSirasi}/dosya`, dosya.ad, tur);
-  const kutu = useRef<HTMLElement>(null);
-  const tanim = useBelgeTurleri();
-  const [bilgiAcik, bilgiAcikYaz] = useState(false);
-  useEffect(() => {
-    const k = kutu.current;
-    if (k !== null && getComputedStyle(k).order !== '0') k.scrollIntoView?.({ block: 'start' });
-  }, [dosya.id]);
-  const bilgiler: [string, string][] = [
-    ...(klasorSutunu ? [['Klasör', dosya.klasorYolu.join(' / ')] as [string, string]] : []),
-    ...(dosya.firma !== null ? [['Müşteri', dosya.firma.ad] as [string, string]] : []),
-    ...(dosya.proje !== null ? [['Proje', projeMetni(dosya.proje)] as [string, string]] : []),
-    ['Boyut', boyutMetni(dosya.boyut)],
-    ['Yükleyen', dosya.yukleyenAd ?? ''],
-    ['Tarih', zamanMetni(dosya.zaman)],
-  ];
-  return (
-    <aside ref={kutu} className="tc-od-panel" aria-label={`${dosya.ad} önizleme`}>
-      <Kart baslik={dosya.ad} simge="file" sag={<Dugme simge="x" aria-label="Önizlemeyi kapat" title="Kapat" onClick={kapat} />}>
-        <div className="tc-od-onizleme">
-          {tur === null && <p className="tc-od-bos">Bu tür tarayıcıda gösterilmez; indirip açın.</p>}
-          {tur !== null && hata !== null && <DurumKutusu durum="hata" mesaj={hata} />}
-          {tur !== null && hata === null && adres === null && <DurumKutusu durum="yukleniyor" />}
-          {tur === 'pdf' && adres !== null && <iframe title={dosya.ad} src={adres} />}
-          {tur === 'resim' && adres !== null && <img src={adres} alt={dosya.ad} />}
-        </div>
-        <BilgiOzeti dosya={dosya} tanim={tanim.data} duzenleyebilir={enAz(duzey, 'ekler')} duzenle={() => bilgiAcikYaz(true)} />
-        <dl className="tc-od-bilgi-listesi">
-          {bilgiler.map(([a, d]) => <div key={a}><dt>{a}</dt><dd>{d}</dd></div>)}
-        </dl>
-        {bilgiAcik && <BilgiPenceresi dosya={dosya} yol={dosyaYolu(dosya)} kapat={() => bilgiAcikYaz(false)} />}
-        <h3 className="tc-od-alt-baslik">Sürümler</h3>
-        <SurumListesi dosya={dosya} />
-        <div className="tc-od-arac">
-          <Dugme tur="birincil" simge="download" onClick={() => indir(dosya, dosya.surumSirasi)}>İndir</Dugme>
-          {enAz(duzey, 'ekler') && <Dugme simge="upload" yukleniyor={yukleniyor} onClick={yeniSurum}>Yeni sürüm</Dugme>}
-          {enAz(duzey, 'yonetir') && <Dugme simge="box" onClick={arsivle}>Arşive kaldır</Dugme>}
-        </div>
-      </Kart>
-    </aside>
   );
 }
 
@@ -456,6 +376,9 @@ function oneriAdi(o: { onek: string; altKlasor: string | null }, dosyaAdi: strin
   return `${[o.onek, o.altKlasor].filter(Boolean).join('_')}_r1${uzanti}`;
 }
 
+// 5357: müşteri ve projeyi, projeleri okuyabilen seçer; ötekilerde seçici çizilmez ve dosya seçimsiz yüklenir.
+const useMusteriSecer = (): boolean => useYetki().var('projeler.oku');
+
 // Müşteri ve proje seçicisi (3443 a, 1): müşteri yalnız müşteri ve ikisi türü firmalar; proje seçilen müşteriye göre süzülür.
 // Müşteri değişince proje temizlenir; önce proje seçilirse müşterisi dolar. Sunucu her yüklemede yeniden denetler.
 function MusteriProjeSecimi({ musteri, proje, degistir, bosEtiket }: {
@@ -505,6 +428,7 @@ function YuklemePenceresi({ dosyalar, oneri, kayitli, kapat, yukle }: {
   const [musteri, musteriYaz] = useState<SeciliKayit | null>(null);
   const [proje, projeYaz] = useState<SeciliKayit | null>(null);
   const [temizlendi, temizlendiYaz] = useState(false);
+  const musteriSecer = useMusteriSecer();
   const tanim = useBelgeTurleri();
   const [taslak, taslakYaz] = useState<BilgiTaslagi>(BOS_TASLAK);
   const eksik = tanim.data === undefined ? [] : eksikZorunlu(taslak, tanim.data);
@@ -545,6 +469,8 @@ function YuklemePenceresi({ dosyalar, oneri, kayitli, kapat, yukle }: {
           <p className="tc-od-ipucu">
             {`Müşteri ve proje klasörün kaydından yazılır: ${[kayitli.firma?.ad, projeMetni(kayitli.proje)].filter(Boolean).join(' · ') || 'kayıt bulunamadı'}.`}
           </p>
+        ) : !musteriSecer ? (
+          tek === null && <p className="tc-od-ipucu">Dosyalar kendi adlarıyla yüklenir.</p>
         ) : (
           <>
             {tek === null && <p className="tc-od-ipucu">{`Dosyalar kendi adlarıyla yüklenir; seçim ${dosyalar.length} dosyanın hepsine uygulanır.`}</p>}
@@ -765,6 +691,7 @@ const sorgu = (s: Record<string, string | number | null>): string => {
 };
 
 function SonEklenenler({ ara, klasorler }: { ara: string; klasorler: readonly Klasor[] }) {
+  const musteriSecer = useMusteriSecer();
   const [musteri, musteriYaz] = useState<SeciliKayit | null>(null);
   const [proje, projeYaz] = useState<SeciliKayit | null>(null);
   const firmaId = musteri?.id ?? null;
@@ -777,11 +704,13 @@ function SonEklenenler({ ara, klasorler }: { ara: string; klasorler: readonly Kl
   const duzey = (id: number): KlasorDuzeyi => klasorler.find((k) => k.id === id)?.duzey ?? 'gorur';
   const yukleme = useYukleme();
   return (
-    <div>
-      <div className="tc-od-arac tc-od-suzgecler">
-        <MusteriProjeSecimi musteri={musteri} proje={proje} bosEtiket degistir={(m, p) => { musteriYaz(m); projeYaz(p); }} />
-        {(firmaId !== null || projeId !== null) && <Dugme simge="x" onClick={() => { musteriYaz(null); projeYaz(null); }}>Temizle</Dugme>}
-      </div>
+    <div className={musteriSecer ? undefined : 'tc-od-suzgecsiz'}>
+      {musteriSecer && (
+        <div className="tc-od-arac tc-od-suzgecler">
+          <MusteriProjeSecimi musteri={musteri} proje={proje} bosEtiket degistir={(m, p) => { musteriYaz(m); projeYaz(p); }} />
+          {(firmaId !== null || projeId !== null) && <Dugme simge="x" onClick={() => { musteriYaz(null); projeYaz(null); }}>Temizle</Dugme>}
+        </div>
+      )}
       {q.isPending && <DurumKutusu durum="yukleniyor" />}
       {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Son eklenenler okunamadı')} />}
       {yukleme.ilerlemePaneli}
@@ -937,44 +866,81 @@ function Arsiv() {
   );
 }
 
-function yolu(klasorler: readonly Klasor[], id: number | null): Klasor[] {
-  const y: Klasor[] = [];
-  let k = klasorler.find((x) => x.id === id);
-  while (k !== undefined && !y.includes(k)) {
-    y.unshift(k);
-    const ust = k.ustId;
-    k = ust === null ? undefined : klasorler.find((x) => x.id === ust);
-  }
-  return y;
+// Adresteki klasör: `?klasor=` yoksa fihrist, varsa o klasörün sayfası açılır. Kimlik olmayan değer 0 okunur ve bulunamaz.
+function adresKlasoru(adres: URLSearchParams): number | null {
+  const metin = adres.get('klasor');
+  if (metin === null) return null;
+  const n = Number(metin);
+  return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
 export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; liste?: HazirListe | null }) {
   const git = useNavigate();
-  // Kayıt ekranındaki "Klasör" bağlantısı klasörü `?klasor=` ile açar (kart 3288-2); görünmeyen kimlik seçimi değiştirmez.
   const [adres] = useSearchParams();
-  const [secili, seciliYaz] = useState<number | null>(() => { const n = Number(adres.get('klasor')); return Number.isInteger(n) && n > 0 ? n : null; });
   const [sekme, sekmeYaz] = useState<SekmeAdi>('dosyalar');
+  const [fihrist, fihristYaz] = useState<FihristDurumu>(fihristDurumu);
+  const [pencere, pencereYaz] = useState<{ ust: number | null } | null>(null);
+  const q = useQuery({ queryKey: anahtarlar.klasorler, queryFn: () => api.get<KlasorlerCevabi>('/ortak-dosyalar/klasorler') });
+  const aranan = gorunum === 'klasorler' ? adresKlasoru(adres) : null;
+  const seciliKlasor = q.data?.klasorler.find((k) => k.id === aranan) ?? null;
+  // Bağlantıyla gelinen klasör, liste okunduktan sonra açılmış olabilir: yok demeden önce liste bir kez tazelenir.
+  const [bakilan, bakilanYaz] = useState<number | null>(null);
+  const { refetch } = q;
+  const tazele = q.isSuccess && aranan !== null && aranan !== 0 && seciliKlasor === null && bakilan !== aranan;
+  useEffect(() => {
+    if (!tazele) return undefined;
+    let gecerli = true;
+    void refetch().finally(() => { if (gecerli) bakilanYaz(aranan); });
+    return () => { gecerli = false; };
+  }, [tazele, aranan, refetch]);
+  if (q.isPending || tazele) return <DurumKutusu durum="yukleniyor" />;
+  if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Klasörler okunamadı')} yenile={() => { void q.refetch(); }} />;
+  const { klasorler, yonetici } = q.data;
+  const klasoreGit = (id: number) => { void git(`/ortak-dosyalar?klasor=${String(id)}`); };
+  return (
+    <>
+      {gorunum === 'klasorler' && seciliKlasor === null ? (
+        <Fihrist
+          klasorler={klasorler} yonetici={yonetici} durum={fihrist} durumYaz={fihristYaz} bulunamadi={aranan !== null}
+          klasoreGit={(id) => { sekmeYaz('dosyalar'); klasoreGit(id); }} klasorAc={() => { pencereYaz({ ust: null }); }}
+        />
+      ) : (
+        <KlasorSayfasi
+          gorunum={gorunum} liste={liste} kayit={adres.get('kayit')} klasorler={klasorler} yonetici={yonetici} seciliKlasor={seciliKlasor}
+          sekme={sekme} sekmeYaz={sekmeYaz} sec={klasoreGit} yeniKlasor={(ust) => { pencereYaz({ ust }); }}
+        />
+      )}
+      {pencere && (
+        <KlasorPenceresi
+          ust={pencere.ust}
+          ustAdi={klasorler.find((k) => k.id === pencere.ust)?.ad ?? null}
+          kapat={() => pencereYaz(null)}
+          acildi={(k) => { pencereYaz(null); sekmeYaz(k.ustId === null ? 'yetkiler' : 'dosyalar'); klasoreGit(k.id); }}
+        />
+      )}
+    </>
+  );
+}
+
+// Klasör sayfası ile yanındaki görünümler (Son eklenenler, Arşiv, hazır liste, Ayarlar); solda ağaç durur. Seçim adrestedir.
+function KlasorSayfasi({ gorunum, liste, kayit, klasorler, yonetici, seciliKlasor, sekme, sekmeYaz, sec: klasoreGit, yeniKlasor }: {
+  gorunum: Gorunum; liste: HazirListe | null; kayit: string | null; klasorler: readonly Klasor[]; yonetici: boolean; seciliKlasor: Klasor | null;
+  sekme: SekmeAdi; sekmeYaz: (s: SekmeAdi) => void; sec: (id: number) => void; yeniKlasor: (ust: number | null) => void;
+}) {
   const [ara, araYaz] = useAdresAramasi();
   const [agacAcik, agacAcikYaz] = useState(false);
   const [agacAra, agacAraYaz] = useAdresAramasi('agac');
-  const [pencere, pencereYaz] = useState<{ ust: number | null } | null>(null);
-  const q = useQuery({ queryKey: anahtarlar.klasorler, queryFn: () => api.get<KlasorlerCevabi>('/ortak-dosyalar/klasorler') });
-  if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Klasörler okunamadı')} yenile={() => { void q.refetch(); }} />;
-  const { klasorler, yonetici } = q.data;
-  const ilk = sirala(klasorler.filter((k) => k.ustId === null))[0] ?? null;
-  const seciliKlasor = klasorler.find((k) => k.id === secili) ?? ilk;
-  const sec = (id: number) => { seciliYaz(id); agacAcikYaz(false); if (gorunum !== 'klasorler') void git('/ortak-dosyalar'); };
+  const sec = (id: number) => { agacAcikYaz(false); klasoreGit(id); };
   const gecerliSekme: SekmeAdi = !yonetici && sekme === 'yetkiler' ? 'dosyalar' : sekme;
   let govde;
   if (gorunum === 'ayarlar') govde = yonetici ? <Ayarlar /> : <p className="tc-od-bos">Ayarlar yalnız yöneticidedir.</p>;
   else if (gorunum === 'son') govde = <SonEklenenler ara={ara} klasorler={klasorler} />;
   else if (gorunum === 'arsiv') govde = <Arsiv />;
-  else if (gorunum === 'hazir' && liste !== null) govde = <HazirListeGorunumu key={liste} liste={liste} anahtar={adres.get('kayit')} />;
-  else if (seciliKlasor === null) govde = <p className="tc-od-bos">Bu rolün görebildiği klasör yok.</p>;
+  else if (gorunum === 'hazir' && liste !== null) govde = <HazirListeGorunumu key={liste} liste={liste} anahtar={kayit} />;
+  else if (seciliKlasor === null) govde = null;
   else if (gecerliSekme === 'yetkiler') govde = <YetkilerSekmesi key={seciliKlasor.id} klasorId={seciliKlasor.id} ustVar={seciliKlasor.ustId !== null} />;
   else if (gecerliSekme === 'gecmis') govde = <GecmisSekmesi klasorId={seciliKlasor.id} />;
-  else govde = <DosyalarSekmesi klasorId={seciliKlasor.id} ara={ara} sec={sec} yeniKlasor={() => pencereYaz({ ust: seciliKlasor.id })} />;
+  else govde = <DosyalarSekmesi klasorId={seciliKlasor.id} ara={ara} sec={sec} yeniKlasor={() => yeniKlasor(seciliKlasor.id)} />;
   return (
     <div className="tc-od-sayfa">
       <div className="tc-od-bas">
@@ -988,10 +954,10 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
         <div className={`tc-od-agac-kart${agacAcik ? ' tc-od-acik' : ''}`}>
           <Kart
             baslik="Klasörler" simge="layers"
-            sag={yonetici ? <Dugme simge="plus" title="Üst düzeyde klasör aç" aria-label="Üst düzeyde klasör aç" onClick={() => pencereYaz({ ust: null })} /> : undefined}
+            sag={yonetici ? <Dugme simge="plus" title="Üst düzeyde klasör aç" aria-label="Üst düzeyde klasör aç" onClick={() => yeniKlasor(null)} /> : undefined}
           >
             <AramaKutusu className="tc-od-ara tc-od-agac-ara" etiket="Klasör ara" yerTutucu="Müşteri, sipariş no, proje" deger={agacAra} degistir={agacAraYaz} />
-            <Agac klasorler={agacSuz(klasorler, agacAra)} aranan={agacAra.trim() !== ''} secili={gorunum === 'klasorler' ? seciliKlasor?.id ?? null : null} sec={sec} />
+            <Agac klasorler={agacSuz(klasorler, agacAra)} aranan={agacAra.trim() !== ''} secili={seciliKlasor?.id ?? null} sec={sec} />
           </Kart>
           <HazirMenu secili={gorunum === 'hazir' ? liste : null} />
         </div>
@@ -1000,12 +966,17 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
             <span className="tc-od-agac-ac"><Dugme simge="layers" onClick={() => agacAcikYaz((a) => !a)}>Klasörler ve listeler</Dugme></span>
             <nav className="tc-od-yol" aria-label="Klasör yolu">
               {gorunum === 'klasorler'
-                ? yolu(klasorler, seciliKlasor?.id ?? null).map((k, i) => (
-                  <span key={k.id}>
-                    {i > 0 && <span aria-hidden="true">/</span>}
-                    <button type="button" onClick={() => seciliYaz(k.id)}>{k.ad}</button>
-                  </span>
-                ))
+                ? (
+                  <>
+                    <Link to="/ortak-dosyalar">Fihrist</Link>
+                    {yolu(klasorler, seciliKlasor?.id ?? null).map((k) => (
+                      <span key={k.id}>
+                        <span aria-hidden="true">/</span>
+                        <button type="button" onClick={() => sec(k.id)}>{k.ad}</button>
+                      </span>
+                    ))}
+                  </>
+                )
                 : <button type="button">{gorunum === 'son' ? 'Son eklenenler' : gorunum === 'hazir' && liste !== null ? HAZIR_LISTE_TANIMLARI[liste].baslik : 'Arşiv'}</button>}
             </nav>
           </div>
@@ -1024,14 +995,6 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
           {govde}
         </Kart>
       </div>
-      )}
-      {pencere && (
-        <KlasorPenceresi
-          ust={pencere.ust}
-          ustAdi={klasorler.find((k) => k.id === pencere.ust)?.ad ?? null}
-          kapat={() => pencereYaz(null)}
-          acildi={(k) => { pencereYaz(null); seciliYaz(k.id); sekmeYaz(k.ustId === null ? 'yetkiler' : 'dosyalar'); }}
-        />
       )}
     </div>
   );

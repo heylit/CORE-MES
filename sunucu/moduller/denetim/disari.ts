@@ -7,6 +7,10 @@ export { denetimDurumu, type DenetimDurumuSatiri } from './sorgular.ts';
 export { degisiklikAkisi, type DegisiklikAkisiIstegi, type DegisiklikAkisiSatiri } from './servis.ts';
 // Listelerin "Açan / düzenleyen" sütunu (5047), açanı ya da düzenleyeni satırda tutmayan tablolar için. Yetki denetlemez: çağıran uç denetler.
 export { defterIzleri } from './servis.ts';
+// Aynı tanım bütün tabloda (5361): kişinin son düzenlediği kayıtlar (liste süzgeci), her kaydın son düzenleyeni (süzgecin değer listesi; düzenlenmemiş
+// kayıtta null, defterde olmayan kayıt listede yok) ve defterde olmayanlar. `defterIzleri` yalnız görünen sayfa içindir. Yetki denetlemez.
+export { defterdeOlmayanlar, sonDuzenlenenler } from './servis.ts';
+export { sonDuzenleyenler } from './sorgular.ts';
 // 3689-2: bir komutun bir kayda yazdığı gövdeler, yeniden eskiye (numune planı geçmişi). Yetki denetlemez: çağıran uç denetler.
 export { komutGecmisi, type KomutKaydi } from './servis.ts';
 // 4248 G4c: Üretim akışının Gönderim satırları (paket yayını ve geri çekilmesi, Arkon'un denetim ekinden). Yetki denetlemez: çağıran uç denetler.

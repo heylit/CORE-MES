@@ -63,6 +63,27 @@ describe('Tablo araç çubuğu', () => {
     expect(kok.open).toBe(false);
   });
 
+  it('5047: ilkGizli sütun kapalı gelir, menüden açılıp kapanır ve seçim kalır; tablonun görünüm seçimi yoksa sütun açıktır', () => {
+    const sutunlar: Sutun<Satir>[] = [SUTUNLAR[0]!, { anahtar: 'onaylayan', baslik: 'Onaylayan', ilkGizli: true, hucre: () => 'ORN Kişi' }];
+    const ciz = (arac?: TabloAraci<Satir>) => render(<Tablo etiket="Gider" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(s) => s.no} arac={arac} />);
+    const arac = { gorunum: { anahtar: 'test-ilk-gizli' } };
+    const baslik = () => screen.queryByRole('columnheader', { name: /Onaylayan/ });
+    ciz(arac);
+    expect(baslik()).toBeNull();
+    const kutu = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Onaylayan', hidden: true });
+    expect(kutu().checked).toBe(false);
+    fireEvent.click(kutu());
+    expect(baslik()).not.toBeNull();
+    cleanup();
+    ciz(arac);
+    expect(baslik()).not.toBeNull();
+    fireEvent.click(kutu());
+    expect(baslik()).toBeNull();
+    cleanup();
+    ciz();
+    expect(baslik()).not.toBeNull();
+  });
+
   it('4424: gorunumKaydet tek başına da menüyü açar; verilmeyince menüde Görünümü kaydet yok', () => {
     ac({ gorunumKaydet: vi.fn() });
     expect(screen.getByTitle('Tablo seçenekleri')).toBeTruthy();
@@ -84,6 +105,26 @@ describe('Tablo araç çubuğu', () => {
     cleanup();
     ac({ csv: { ad: 'gider' } });
     expect(screen.queryByRole('button', { name: 'Toplu seç' })).toBeNull();
+  });
+
+  it("5363: topluSecYeri 'arac' iken düğme menü açılmadan araç satırındadır, menüde yinelenmez; tek araç oysa menü hiç açılmaz", () => {
+    const toplu = vi.fn();
+    ac({ topluSec: toplu, topluSecYeri: 'arac', csv: { ad: 'gider' } });
+    const dugmeler = screen.getAllByRole('button', { name: 'Toplu seç', hidden: true });
+    expect(dugmeler).toHaveLength(1);
+    expect(dugmeler[0]!.closest('details')).toBeNull();
+    // Telefonda yazısı gizlenir; adı ve ipucu düğmenin kendisindedir.
+    expect([dugmeler[0]!.getAttribute('aria-label'), dugmeler[0]!.title]).toEqual(['Toplu seç', 'Toplu seç']);
+    fireEvent.click(dugmeler[0]!);
+    expect(toplu).toHaveBeenCalledTimes(1);
+    expect(dugmeler[0]!.getAttribute('aria-pressed')).toBe('false');
+    cleanup();
+    ac({ topluSec: toplu, topluSecYeri: 'arac', topluSecAcik: true });
+    expect(screen.getByRole('button', { name: 'Toplu seç', hidden: true }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTitle('Tablo seçenekleri')).toBeNull();
+    cleanup();
+    ac({ topluSec: toplu });
+    expect(screen.getByRole('button', { name: 'Toplu seç', hidden: true }).closest('details')).not.toBeNull();
   });
 
   it('Tablo seçenekleri açılır açılmaz basılan Esc de menüyü kapatır', () => {

@@ -27,6 +27,9 @@ import type {
   CagriIletisi, CagriIletisiHali,
 } from './tipler.ts';
 
+// Duruş ve hazırlık da biter: düğme neyi bitirdiğini adında söyler.
+export const ISI_BITIR = 'İşi bitir';
+
 // Operatör ekranının saf hesapları (operator.ts, operator-parcalar.ts, bilesenler.ts). Eski ekranda bileşenin içindeydi ya da modül
 // değişkenini (vardiya, kurallar) okuyordu; burada girdi olarak verilir. Eskisiyle eşliği esitlik.test.ts gerçek modülle sınar.
 
@@ -410,11 +413,11 @@ export function gorevSec(
   const ayar = istasyonAyari(o.pkg);
   if (o.state === 'running' || o.state === 'setup' || o.state === 'paused') {
     if (!atla.has('firin') && tur === 'boya' && sr.rack && sr.rack.stage === 'oven' && simdi - sr.rack.t0 >= ayar.cureMin * 60000) return ['firin', { tone: 'hazard', icon: 'thermometer', t: 'Fırın süresi doldu', d: `${sr.rack.n} parçalık askıyı çıkar`, act: 'st', btn: 'Boya paneli', pulse: true }];
-    if (!atla.has('kit') && (tur === 'depo' && (ayar.items || []).length && o.good >= ayar.items.length)) return ['kit', { tone: 'run', icon: 'check', t: 'Toplama tamamlandı', d: 'Kiti teslim et ve işi bitir', act: 'finish', btn: 'Bitir' }];
+    if (!atla.has('kit') && (tur === 'depo' && (ayar.items || []).length && o.good >= ayar.items.length)) return ['kit', { tone: 'run', icon: 'check', t: 'Toplama tamamlandı', d: 'Kiti teslim et ve işi bitir', act: 'finish', btn: ISI_BITIR }];
     if (!atla.has('lot') && tur === 'kalite' && (sr.insp || []).length >= ayar.n) {
       const red = (sr.insp || []).filter((r) => !r.ok).length;
       const kabul = red <= ayar.ac;
-      return ['lot', { tone: kabul ? 'run' : 'stop', icon: kabul ? 'check' : 'x', t: `Lot kararı: ${kabul ? 'KABUL' : 'RED'}`, d: `${red} red / ${(sr.insp || []).length} numune · işi bitir`, act: 'finish', btn: 'Bitir' }];
+      return ['lot', { tone: kabul ? 'run' : 'stop', icon: kabul ? 'check' : 'x', t: `Lot kararı: ${kabul ? 'KABUL' : 'RED'}`, d: `${red} red / ${(sr.insp || []).length} numune · işi bitir`, act: 'finish', btn: ISI_BITIR }];
     }
   }
   const ilkKapi = ilkParcaKapisi(o);
@@ -513,6 +516,12 @@ export interface OneriGirdisi {
   o: Is; D: KontrolTakvimi; takimlar: readonly { id: string; name: string; life: number }[];
   planliDurus: { reason?: string; title?: string } | null; molada: boolean;
   sonDurusNedeni: string | null; siradaki: Is | null | undefined;
+  molaKodu?: string | null;
+}
+const MOLA_KODU = 'D-09';
+// Nedenin adı ve numarası değişebilir; listede değişmeyen anahtar varsa mola nedeni ondan bulunur. Anahtarlı listede mola yoksa önerilmez.
+export function molaNedeni(nedenler: readonly { code: string; k?: string | null }[]): string | null {
+  return nedenler.some((r) => r.k) ? nedenler.find((r) => r.k === 'mola')?.code ?? null : MOLA_KODU;
 }
 export function durusOnerileri(g: OneriGirdisi): { code: string; why: string }[] {
   const { o, D } = g;
@@ -525,7 +534,8 @@ export function durusOnerileri(g: OneriGirdisi): { code: string; why: string }[]
     if (kalan < t.life * 0.12) cikti.push({ code: 'D-04', why: `${t.name} ömrü: ${Math.max(0, kalan)} parça kaldı` });
   }
   if (g.planliDurus && g.planliDurus.reason) cikti.unshift({ code: g.planliDurus.reason, why: `Takvimde planlı: ${g.planliDurus.title || ''}` });
-  if (g.molada) cikti.push({ code: 'D-08', why: 'Mola saati' });
+  const mola = g.molaKodu === undefined ? MOLA_KODU : g.molaKodu;
+  if (g.molada && mola !== null) cikti.push({ code: mola, why: 'Mola saati' });
   if (g.sonDurusNedeni) cikti.push({ code: g.sonDurusNedeni, why: 'Son duruş nedeni' });
   if (g.siradaki && hazirlikYarimdanAz(g.siradaki) && Math.max(0, o.target - o.good) < 30) cikti.push({ code: 'D-01', why: 'Sıradaki iş için malzeme hazır değil' });
   return cikti;
@@ -568,16 +578,16 @@ function durumDugmeleriHam(durum: string): DurumDugmesi[] {
     // 2000 b: ana düğme Durdur; dokununca neden penceresi açılır, kayıt bildirimden geri alınır. 4649 a: nedensiz Duraklat yoktur,
     // duruşun tek yolu nedenli Durdur (duraklatılmış eski iş yalnız Devam Et ile sürer).
     { key: 'x', eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'stop', ana: true },
-    { key: 'f', eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'done', tut: true },
+    { key: 'f', eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'done', tut: true },
   ];
   // 4649 1a: eski duraklatılmış iş yalnız Devam Et ile sürer (CORE duraklamış işi durdurmaz: DURAKLI_DURDUR) ya da bitirilir.
   if (durum === 'paused') return [
     { key: 'r', eylem: 'resume', simge: 'play', etiket: 'Devam Et', ton: 'run', ana: true },
-    { key: 'f', eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'done', tut: true },
+    { key: 'f', eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'done', tut: true },
   ];
   if (durum === 'stopped') return [
     { key: 'r', eylem: 'restart', simge: 'rotate', etiket: 'Yeniden Başlat', ton: 'run', ana: true },
-    { key: 'f', eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'done', tut: true },
+    { key: 'f', eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'done', tut: true },
   ];
   return [{ key: 'n', eylem: 'next', simge: 'next', etiket: 'Sıradaki İş', ton: 'hazard', ana: true }];
 }
@@ -588,7 +598,7 @@ export const GERI_AL_TUS_MS = 5000;
 export type DugmeYuvasi = 'ana' | 'ara' | 'bitir';
 export interface SabitDugme extends DurumDugmesi { yuva: DugmeYuvasi }
 const YEDEK_ARA: DurumDugmesi = { key: 'ara', eylem: 'setup', simge: 'wrench', etiket: 'Hazırlık', ton: 'hazard', kapali: true };
-const YEDEK_BITIR: DurumDugmesi = { key: 'bitir', eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'done', tut: true, kapali: true };
+const YEDEK_BITIR: DurumDugmesi = { key: 'bitir', eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'done', tut: true, kapali: true };
 export function sabitDugmeler(durum: string, beklemede = false): SabitDugme[] {
   const l = durumDugmeleri(durum, beklemede);
   const ana = l.find((d) => d.ana) ?? l[0]!;
@@ -788,12 +798,28 @@ export const hataliNedenleri = (nedenler: readonly ScrapReason[], pkg: Pick<Pkg,
 
 // 4740: kaliteye ayrılan parça kola geçer ve adımın hedefi o kadar düşer; biten adımın paketi de bu hedefi taşır (4732). Hedeften bir de
 // hatalı toplamı düşülürse sayılmamış parça kaybolur; yalnız hedefe daha yansımamış hatalı (paket yenilenene kadar gönderilen) düşülür.
-// Bölünmüş işin parçasında hedef plandaki parça adedidir ve hatalıyla düşmez, onda toplam düşülür. Toplam bilinmiyorsa null.
-export function hedefteDuranHatali(pkg: Pick<Pkg, 'id'> | null | undefined, hatali: { sunucu: number | null; gonderilen: number }): number | null {
+// Bölünmüş işin parçasında hedef plandaki parça adedidir ve hatalıyla düşmez: sunucunun söylediği payda duran hatalı da düşülür (onu
+// söylemeyen eski pakette toplam). Toplam bilinmiyorsa null.
+export function hedefteDuranHatali(pkg: Pick<Pkg, 'id'> & { tmi?: unknown } | null | undefined, hatali: { sunucu: number | null; gonderilen: number }): number | null {
   if (hatali.sunucu === null) return null;
-  return BOLUNMUS_IS_PAKETI.test(pkg?.id ?? '') ? hatali.sunucu + hatali.gonderilen : hatali.gonderilen;
+  if (!BOLUNMUS_IS_PAKETI.test(pkg?.id ?? '')) return hatali.gonderilen;
+  return (tmiAdedi(pkg, 'paydaHatali') ?? hatali.sunucu) + hatali.gonderilen;
 }
 const BOLUNMUS_IS_PAKETI = /^tmi-ie-\d+-p\d+$/;
+const tmiAdedi = (pkg: { tmi?: unknown } | null | undefined, alan: string): number | null => {
+  const v = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as Record<string, unknown>)[alan] : undefined;
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+};
+// Hedeften sağlam çıkabilecek adet: sayım, toplu giriş, hedef aşımı ve "hedef doldu" bu sayıya bakar.
+export const iyiHedefi = (o: Pick<Is, 'target'>, hedefteHatali: number | null | undefined): number => Math.max(0, o.target - (hedefteHatali ?? 0));
+export const iyiHataliYazisi = (iyi: number, hatali: number): string => `${sayi(iyi)} sağlam + ${sayi(hatali)} hatalı`;
+// Sayacın altındaki satır. Partisi bilinmeyen hatalı hiçbir partinin kalanından düşmez; operatör kalanın neden fazla göründüğünü bilsin.
+export function hataliNotu(g: { iyi: number; hatali: number | null | undefined; hedefDolu: boolean; pkg: { tmi?: unknown } | null | undefined }): string | null {
+  const sahipsiz = tmiAdedi(g.pkg, 'sahipsizHatali') ?? 0;
+  if (sahipsiz > 0) return `${sayi(sahipsiz)} hatalının partisi belli değil`;
+  if (!g.hedefDolu || !g.hatali) return null;
+  return g.iyi > 0 ? `${iyiHataliYazisi(g.iyi, g.hatali)} · tamam` : `${sayi(g.hatali)} parçanın hepsi hatalı`;
+}
 
 // Hatalı adet adımda henüz sayılmamış adedi aşamaz (TMI kuralı). Hatalı toplamı bilinmiyorsa sınır da bilinmez.
 export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hedefteHatali: number | null | undefined): number | null {
@@ -989,6 +1015,10 @@ export function yenidenSunumOku(pkg: { tmi?: unknown } | null | undefined, kayit
 // saydığı sağlam (`tmi.saglam`) ekrandakinden büyükse o esastır: aynı adım başka terminalde de sayılmış olabilir.
 export function sayilmamisAdet(o: Pick<Is, 'target' | 'good' | 'scrap' | 'pkg'>, hedefteHatali: number | null | undefined): number {
   return Math.max(0, kalanAdet(o.target, acilisIyisi(o.good, o.pkg)) - o.scrap - (hedefteHatali ?? 0));
+}
+// İşin baştaki adedi: iyi, hatalı ve sayılmamışın tümü. Kaliteye ayrılan parça hedeften düştüyse geri eklenir; düşmediyse zaten içindedir.
+export function isinToplamAdedi(o: Pick<Is, 'target'>, hatali: number | null | undefined, hedefteHatali: number | null | undefined): number {
+  return o.target + Math.max(0, (hatali ?? 0) - (hedefteHatali ?? 0));
 }
 // Muayenede bulunup henüz ayrılmamış kusurlu, kabul edilen adedin önerisinden düşer. Bir parça iki sınıfta sayılmış olabilir; öneri değiştirilir.
 export function kabulAdediOnerisi(kalan: number, bulunan: Record<LotSinifi, number | null | 'hata'>, ayrilan: number): number {

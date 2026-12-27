@@ -41,12 +41,14 @@ export const panoIsi = z.object({
   makineler: z.array(kimlik), kisiler: z.array(kisi),
   durum: z.enum(TAKIP_ADIM_DURUMLARI), bekleme: z.string().nullable(), baslatilabilir: z.boolean(), acil: z.boolean(),
   termin: tarihSemasi.nullable(), baslar: zamanSemasi.nullable(), biter: zamanSemasi.nullable(), gecikecek: z.boolean().nullable(),
-  adet, biten: adet, hatali: adet,
+  // kalan: henüz sayılmamış adet; hurda ve hatalı parça da işlenmiştir (terminaldeki Kalan gibi).
+  adet, biten: adet, hatali: adet, kalan: adet,
   dikkat: z.enum(IS_DIKKATLERI).nullable(),
 });
 export type PanoIsi = z.output<typeof panoIsi>;
 
-export const PANO_MAKINE_DURUMLARI = ['calisiyor', 'durakli', 'durdu', 'planli-durus', 'is-yok'] as const;
+// Yukarıdan ilk uyan; sıra kuralın sırasıdır (arkon/uretim-panosu-kurallar.ts makineDurumu). kayitsiz: tezgâh çalışıyor, terminalde açık iş yok.
+export const PANO_MAKINE_DURUMLARI = ['ariza', 'calisiyor', 'planli-durus', 'bakim', 'durdu', 'durakli', 'kayitsiz', 'vardiya-disi', 'is-yok'] as const;
 export type PanoMakineDurumu = (typeof PANO_MAKINE_DURUMLARI)[number];
 export const oeeOranlari = z.object({
   oee: z.number().nullable(), kullanilabilirlik: z.number().nullable(), performans: z.number().nullable(), kalite: z.number().nullable(),
@@ -54,7 +56,7 @@ export const oeeOranlari = z.object({
 export const makineBolumu = z.object({
   durumlar: z.array(z.object({
     makineId: kimlik, durum: z.enum(PANO_MAKINE_DURUMLARI), isEmriId: kimlik.nullable(), neden: z.string().nullable(),
-    // Bu durumun başladığı an; son üç günde kullanımı yoksa null.
+    // Bu durumun başladığı an; bilinmiyorsa null.
     beri: zamanSemasi.nullable(),
     // İstasyonlar'daki makine durumu (arıza kaydı da onu değiştirir).
     hal: z.enum(['calisir', 'ariza', 'bakim']),
@@ -90,6 +92,8 @@ export const hazirlikBolumu = z.object({
     eksik: sayi, uyari: sayi, tamam: sayi, gerekli: sayi,
     // null: Hazırlık'ta kaydedilmiş paket yok.
     paket: z.enum(PAKET_DURUMLARI).nullable(),
+    // Terminalden başlamayan iş: kararı bekleyen kalite adımı Kalite Merkezi'nde kapanır, gönderilmez.
+    terminaleGitmez: z.boolean().optional(),
     // Terminaldeki sürüm eskidir: paket gönderildikten sonra değişti ya da malzemenin çizimi olmadan gitti. Bölünmüş işte paylardan biri yeter.
     gonderilecek: z.enum(['degisti', 'cizimsiz']).nullable(),
     // Terminaldeki son sürüm, tamamlanmamış maddeyle uyarı verilerek gönderildi.
@@ -114,10 +118,42 @@ export const bakimBolumu = z.object({
   planlar: z.array(z.object({ id: z.string(), makineId: kimlik.nullable(), baslik: z.string(), sonraki: zamanSemasi.nullable(), kalanGun: z.number().int().nullable(), durum: z.enum(['gecikti', 'yaklasti', 'var']) })),
 });
 
+// 5338: Üretim > Canlı. Kişiye ait süre, sayım, izin nedeni ve sıralama taşımaz; alan eklemek kişi verisi kararıdır.
+export const PANO_KISI_HALLERI = ['iste', 'baska-merkez', 'bugun-yok', 'bilinmiyor', 'vardiya-yok', 'acik-is-yok'] as const;
+// belli: çalışanlar yazılıdır. belirsiz: iş birden çok makinede sürüyor, kimin hangisinde olduğu kayıtta yok. yok: hepsi ayrıldı, iş sürüyor.
+// bilinmiyor: iş kişisiz başladı. null: süren iş yok; duran işin kişisi biliniyorsa belli ya da belirsizdir.
+export const PANO_CALISAN_HALLERI = ['belli', 'belirsiz', 'yok', 'bilinmiyor'] as const;
+const acikIs = {
+  // Süren ya da duran işin geri alınmamış son sayımı.
+  sonSayim: zamanSemasi.nullable(),
+  // Sayım gecikti uyarısı: sayımsız sürenin başı. Uyarı yoksa null.
+  sayimsizBeri: zamanSemasi.nullable(),
+  calisanHali: z.enum(PANO_CALISAN_HALLERI).nullable(), calisanlar: z.array(kisi),
+};
+export const sahaBolumu = z.object({
+  makineler: z.array(z.object({ makineId: kimlik, ...acikIs, tezgahCalisiyor: z.boolean() })),
+  // Makinesiz istasyonun hâli, makineninkiyle aynı kuraldan.
+  istasyonlar: z.array(z.object({ istasyonId: kimlik, durum: z.enum(PANO_MAKINE_DURUMLARI), isEmriId: kimlik.nullable(), neden: z.string().nullable(), beri: zamanSemasi.nullable(), ...acikIs })),
+  // Birden çok makineli istasyona açılmış, makinesi yazılmamış arıza.
+  arizaliIstasyonlar: z.array(kimlik),
+  // Açık işi olan, terminallerinin hepsi susmuş istasyon. Cihaz ve son haber saati cevapta yoktur.
+  sessizIstasyonlar: z.array(kimlik),
+  kisiler: z.array(z.object({
+    id: kimlik, ad: z.string(), gorev: z.string().nullable(), hal: z.enum(PANO_KISI_HALLERI),
+    // Yalnız kapsamdaki işler; birden çok makinede sürdürülen iş makine başına satırdır. makineId null: makinesi yok, belli değil ya da makineye
+    // başka iş geçmiş. suruyor false: iş durdu ya da duraklatıldı.
+    isler: z.array(z.object({ isEmriId: kimlik, makineId: kimlik.nullable(), istasyonId: kimlik, suruyor: z.boolean() })),
+    // Bugün atandığı makine ve istasyonların kodları.
+    yerler: z.array(z.string()),
+  })),
+  // ad: siparişten açılan projenin adında müşteri adı bulunur; projeleri okuma yetkisi olmayana null. Projesiz emir listede yoktur.
+  projeler: z.array(z.object({ emirId: kimlik, kod: z.string(), ad: z.string().nullable() })),
+});
+
 export const uretimPanosuCevabi = z.object({
   an: zamanSemasi, tarih: tarihSemasi,
   makineler: z.array(panoMakinesi), istasyonlar: z.array(panoIstasyonu), isler: z.array(panoIsi),
-  makine: makineBolumu.nullable(),
+  makine: makineBolumu.nullable(), saha: sahaBolumu.nullable(),
   // Günlük hedef ucuyla aynı satırlar: makine ve kişi.
   hedef: z.object({ kaynaklar: z.array(kaynakHedefiSemasi) }).nullable(),
   sapma: sapmaBolumu.nullable(), hazirlik: hazirlikBolumu.nullable(), bakim: bakimBolumu.nullable(),
@@ -135,6 +171,7 @@ export const uretimPanosuCevabi = z.object({
 });
 export type UretimPanosuCevabi = z.output<typeof uretimPanosuCevabi>;
 export type MakineBolumu = z.output<typeof makineBolumu>;
+export type SahaBolumu = z.output<typeof sahaBolumu>;
 export type SapmaBolumu = z.output<typeof sapmaBolumu>;
 export type HazirlikBolumu = z.output<typeof hazirlikBolumu>;
 export type BakimBolumu = z.output<typeof bakimBolumu>;

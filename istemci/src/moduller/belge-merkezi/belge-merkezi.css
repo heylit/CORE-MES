@@ -179,8 +179,8 @@
 .tc-cz-kullanim-secenek:focus-within { outline: 2px solid var(--hazard); outline-offset: 1px; }
 .tc-cz-liste-turev { display: inline-flex; flex-direction: column; gap: var(--b-1); padding-left: var(--b-4); min-width: 0; }
 .tc-cz-liste-turev-alt { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); font-size: var(--yazi-xs); color: var(--muted); }
-.tc-cz-suzgecler { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); }
-@media (min-width: 768px) { .tc-cz-suzgecler { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+/* Araç satırında: alanın adı ilk seçenekten anlaşılır, etiketi yalnız ekran okuyucu okur. */
+.tc-cz-alt-secim .tc-alan-etiket { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* 3609 Türev ekle > Çizim Merkezi'nden seç */
 .tc-cz-aday-kutu { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-cz-aday-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
@@ -217,7 +217,7 @@
 
 /* 4854: listede bağlı malzeme, yüklenme ve önizleme. */
 .tc-cz-bag { display: inline-flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-.tc-cz-bag-kod, .tc-cz-zaman { white-space: nowrap; }
+.tc-cz-bag-kod { white-space: nowrap; }
 .tc-cz-bag-ad { max-width: calc(var(--b-6) * 6); white-space: normal; overflow-wrap: anywhere; }
 .tc-cz-on-dugme { display: inline-flex; padding: 0; border: 0; border-radius: var(--yari-1); background: none; cursor: zoom-in; }
 .tc-cz-on-dugme:focus-visible { outline: 2px solid var(--hazard); outline-offset: 2px; }

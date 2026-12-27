@@ -37,19 +37,21 @@ export const partininBakiyeleri = (db: Db, partiId: number, haric: KaliteDurumu)
 export const partininKarantinaBakiyeleri = (db: Db, partiId: number): Promise<{ malzemeId: number; konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>
   db.sorgu(`SELECT b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu"
               FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.parti_id = $1 AND k.tur = 'karantina' AND b.miktar > 0 ORDER BY b.id`, [partiId]);
-// Partilerin red bakiyeleri, yoldaki teslime ayrılan düşülmüş (karantinadan bırakmadaki hesap); önce karantina konumları.
-export const partilerinRedBakiyeleri = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; konumId: number; statuId: number | null; kullanilabilir: string; karantina: boolean }[]> =>
+// Partilerin red bakiyeleri, yoldaki teslime ayrılan düşülmüş (karantinadan bırakmadaki hesap) ve ayrılanın kendisi; önce karantina konumları.
+// Ayrılan bakiyeyi aşmışsa (yoldayken eksik sayıldı) kullanılabilir sıfırdır, eksiye inmez.
+export const partilerinRedBakiyeleri = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; konumId: number; statuId: number | null; kullanilabilir: string; ayrilan: string; karantina: boolean }[]> =>
   db.sorgu(`SELECT b.parti_id AS "partiId", b.konum_id AS "konumId", b.statu_id AS "statuId", k.tur = 'karantina' AS karantina,
-              (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
-                AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS kullanilabilir
+              (b.miktar - y.ayrilan)::text AS kullanilabilir, y.ayrilan::text AS ayrilan
               FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+              CROSS JOIN LATERAL (SELECT LEAST(b.miktar, COALESCE(sum(t.miktar), 0)) AS ayrilan FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id
+                AND t.malzeme_id = b.malzeme_id AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu) y
               WHERE b.parti_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0
               ORDER BY b.parti_id, (k.tur = 'karantina') DESC, b.konum_id, b.statu_id NULLS FIRST`, [partiIdler]);
 // Partinin bu karantina konumuna son geldiği (geri alınmamış) taşımanın kaynağı; kaynağı karantina olan ya da mal kabulde doğrudan
-// karantinaya giren parti için null. Konumun türü de döner: fasondan dönen parçada kaynak firmadır.
-export const karantinaOncesiKonumu = (db: Db, partiId: number, konumId: number): Promise<{ id: number; tur: KonumTuru } | null> =>
+// karantinaya giren parti için null. Konumun türü de döner (fasondan dönen parçada kaynak firmadır) ve bugün açık olup olmadığı.
+export const karantinaOncesiKonumu = (db: Db, partiId: number, konumId: number): Promise<{ id: number; tur: KonumTuru; aktif: boolean } | null> =>
   db.tek(
-    `SELECT h.kaynak_konum_id AS id, k.tur FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+    `SELECT h.kaynak_konum_id AS id, k.tur, k.aktif FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
       WHERE h.parti_id = $1 AND h.hedef_konum_id = $2 AND h.tur = 'transfer' AND k.tur <> 'karantina' AND h.geri_alinan_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC LIMIT 1`, [partiId, konumId]);

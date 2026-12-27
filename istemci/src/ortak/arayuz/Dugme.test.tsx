@@ -60,7 +60,7 @@ describe('Dugme basılı tutunca yineleme (kart 2090, karar 2081-17)', () => {
     expect(artir).toHaveBeenCalledTimes(6);
   });
 
-  it('düğme pasifleşince durur; özellik verilmediyse ya da etki kapatıldıysa yinelemez', () => {
+  it('düğme pasifleşince durur; özellik verilmediyse yinelemez', () => {
     vi.useFakeTimers();
     const artir = vi.fn();
     const { rerender } = render(<Dugme aria-label="Artır" basiliTekrar onClick={artir} />);
@@ -74,13 +74,6 @@ describe('Dugme basılı tutunca yineleme (kart 2090, karar 2081-17)', () => {
     const sade = vi.fn();
     render(<Dugme aria-label="Sade" onClick={sade} />);
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Sade' }));
-    act(() => { vi.advanceTimersByTime(2000); });
-    expect(sade).not.toHaveBeenCalled();
-    cleanup();
-
-    kok.setAttribute('data-etki-kapali', 'hizli-artis');
-    render(<Dugme aria-label="Artır" basiliTekrar onClick={sade} />);
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Artır' }));
     act(() => { vi.advanceTimersByTime(2000); });
     expect(sade).not.toHaveBeenCalled();
   });

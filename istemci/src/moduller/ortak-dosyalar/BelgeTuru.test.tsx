@@ -70,7 +70,7 @@ function sar(icerik: React.ReactNode) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><MemoryRouter>{icerik}</MemoryRouter></BildirimSaglayici>
+      <BildirimSaglayici><MemoryRouter initialEntries={['/ortak-dosyalar?klasor=1']}>{icerik}</MemoryRouter></BildirimSaglayici>
     </QueryClientProvider>,
   );
 }

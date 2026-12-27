@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { DurumKutusu, Dugme, FormPenceresi, Girdi, Pencere, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useAcilisKaydi } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import { EslemeBaglantisi } from '../../fatura-esleme/EslemeBaglantisi.tsx';
 import { belgeToplami } from '#paylasilan/finans-motor/kdv.ts';
@@ -61,11 +62,13 @@ function IptalDugmesi({ komutKur, kapat, uyari = null }: { komutKur: (neden: str
 }
 
 // `yeniNo`: numarasız belgeye Logo'daki fatura no'su önerilir; kişi kaydeder.
-export function BelgeDuzelt({ belge: b, finans, yetki, kapat, yeniNo }: { belge: Belge; finans: FinansVerisi; yetki: FinansYetkisi; kapat: () => void; yeniNo?: string }) {
+export function BelgeDuzelt({ belge, finans, yetki, kapat, yeniNo }: { belge: Belge; finans: FinansVerisi; yetki: FinansYetkisi; kapat: () => void; yeniNo?: string }) {
   const { V, motor } = finans;
   const komut = useFinansKomutu();
   const { bildir } = useBildirim();
-  const [ilk] = useState(() => { const x = duzeltIlkDegerleri(V, b); return yeniNo !== undefined && x.no === '' && noKilidi(b) === null ? { ...x, no: yeniNo } : x; });
+  const { kayit: b, yeni, al } = useAcilisKaydi(belge);
+  const degerleri = (k: Belge) => { const x = duzeltIlkDegerleri(V, k); return yeniNo !== undefined && x.no === '' && noKilidi(k) === null ? { ...x, no: yeniNo } : x; };
+  const [ilk, ilkYaz] = useState(() => degerleri(b));
   const form = useForm<DuzeltDegerleri, string>({
     ilk,
     hataIletisi: 'Belge düzeltilemedi.',
@@ -80,13 +83,15 @@ export function BelgeDuzelt({ belge: b, finans, yetki, kapat, yeniNo }: { belge:
     basarili: (ileti) => { bildir('tamam', ileti); kapat(); },
   });
   const d = form.degerler;
+  const kaydedilmemis = JSON.stringify(d) !== JSON.stringify(ilk);
+  const yenile = (k: Belge) => { const x = degerleri(k); al(k); ilkYaz(x); form.sifirla(x); };
   const tutar = Number(d.amount) || 0, kdv = Number(d.kdv) || 0;
   const ipucu = cariIpucu(motor, b.yon, d.party);
   const gelir = b.yon === 'gelir';
   const noKilitli = noKilidi(b);
 
   return (
-    <FormPenceresi acik kapat={kapat} baslik="Kaydı düzenle" form={form} kaydetMetni="Değişiklikleri kaydet">
+    <FormPenceresi acik kapat={kapat} baslik="Kaydı düzenle" form={form} kaydetMetni="Değişiklikleri kaydet" {...(yeni ? { yenile: () => { yenile(yeni); } } : {})}>
       <div className="tc-fk-form">
         <p className="tc-fk-not">{gelir ? 'Gelir (satış)' : 'Gider (alış / ödeme)'}</p>
         {noVar(b) && (
@@ -117,7 +122,7 @@ export function BelgeDuzelt({ belge: b, finans, yetki, kapat, yeniNo }: { belge:
         />
         {tutar > 0 && !tutarKilitli(b) && <p className="tc-fk-not">KDV {tl(Number(belgeToplami(tutar.toFixed(2), String(kdv)).kdv))}, KDV dahil toplam <b>{tl(Number(belgeToplami(tutar.toFixed(2), String(kdv)).toplam))}</b></p>}
         <Girdi etiket="Vade tarihi" type="date" {...form.alan('due')} />
-        <EslemeBaglantisi belge={b} kaydedilmemis={JSON.stringify(d) !== JSON.stringify(ilk)} />
+        <EslemeBaglantisi belge={b} kaydedilmemis={kaydedilmemis} />
         {yetki.iptal && (
           <div className="tc-fk-dugmeler">
             <IptalDugmesi komutKur={(neden) => belgeIptalKomutu(b, neden)} kapat={kapat} uyari={iptalUyarisi(b)} />

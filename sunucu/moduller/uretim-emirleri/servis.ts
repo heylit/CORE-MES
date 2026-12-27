@@ -26,15 +26,15 @@ import {
   MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimKalani, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
-  MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
+  MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payHatalilariBul, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, ayrilanKol, bitenUrun, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
 import { grupla, HURDA_SONRASI_AZALTMA, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { IstasyonDurumu, MakineAyrimi, OnculTuru, ParcaKalmadi, PlanPayi } from './kurallar.ts';
+import type { AdimPayHatalilari, IstasyonDurumu, MakineAyrimi, OnculTuru, ParcaKalmadi, PlanPayi } from './kurallar.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
-import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, parcaKalmayanlar, parcasizKoluKes, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, adimHedefleri, birlesmeAdimiBiterMi, emirdenGiren, onculSaglami, kolAdimiBaslarMi, kolSonuysaKatil, parcaKalmayanlar, parcasizKoluKes, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -707,9 +707,7 @@ async function sayaclar(db: Db, id: number, isEmriId: number | null = null): Pro
 
 // 1248 a: öncül listeli adımda her öncülün şu ana kadarki sağlamı (bitmişse kapanışı); başlatma uyarısı öncül başına denetler.
 async function onculSaglamlari(db: Db, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<(o: IsEmriSatiri) => number> {
-  const acik = adimOnculleri(hepsi, adim).map((o) => o.adim).filter((o) => o.durum !== 'tamam').map((o) => o.id);
-  const sayac = new Map((await sorgular.adimSayaclariGetir(db, acik)).map((x) => [x.isEmriId, x.saglam]));
-  return (o) => (o.durum === 'tamam' ? (o.saglamAdet ?? 0) : (sayac.get(o.id) ?? 0));
+  return onculSaglami(db, adim.uretimEmriId, hepsi, adimOnculleri(hepsi, adim).map((o) => o.adim));
 }
 
 // Adıma giren: ilk adımda null; bağımsız adımda emir adedi (önceki adıma bağlı değildir); öteki adımda önceki adımın sağlamı (adimaGiren).
@@ -2231,22 +2229,19 @@ export async function adimPaylari(db: Db, emirId: number, isEmriId: number): Pro
   return { paylar: cevap };
 }
 
-// 4823: bölünmüş adımın payından kola ayrılmış hatalı adet; payın sahibi payIlerlemesi ile bulunur. Kola ayrılan emrin adedini düşürür, plandaki
-// payı düşürmez: yalnız payların toplamı emrin adedini aştığı kadar sayılır, plan payı sonradan küçülttüyse ikinci kez düşülmez.
-export async function payinKolaAyrilani(db: Db, isEmriId: number, payNo: number): Promise<number> {
-  const paylar = await adiminPaylari(db, isEmriId);
-  const ayrilanlar = paylar.length === 0 ? [] : await sorgular.adimdanKolaAyrilanlar(db, isEmriId);
-  const ie = ayrilanlar.length === 0 ? null : await sorgular.isEmriBul(db, isEmriId);
-  const emir = ie === null ? null : await sorgular.emirBul(db, ie.uretimEmriId);
-  if (emir === null) return 0;
-  const topla = (anahtar: (x: (typeof ayrilanlar)[number]) => number | null): Map<number, number> => {
-    const m = new Map<number, number>();
-    for (const x of ayrilanlar) { const a = anahtar(x); if (a !== null) m.set(a, (m.get(a) ?? 0) + x.adet); }
-    return m;
-  };
-  const pay = payIlerlemesi(paylar, topla((x) => x.kisiId), topla((x) => x.makineId)).find((p) => p.no === payNo)?.sayilan ?? 0;
-  return Math.min(pay, Math.max(0, paylar.reduce((t, p) => t + p.adet, 0) - emir.adet));
+// 5339: adımların pay başına hatalısı (payHatalilariBul). Planda payı kalmamış adımda hepsi sahipsizdir; adım sayısı sorgu sayısını artırmaz.
+export async function payHatalilari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimPayHatalilari>> {
+  const idler = [...new Set(isEmriIdleri)];
+  if (idler.length === 0) return new Map();
+  const adimPaylar = await adimlarinPaylari(db, idler);
+  const kayitlar = grupla(await sorgular.adimHatalilari(db, idler), (x) => x.isEmriId);
+  const hedefler = await adimHedefleri(db, [...kayitlar.values()].map((l) => l[0]!.emirId), (i) => kayitlar.has(i.id));
+  return new Map(idler.map((id) => [id, payHatalilariBul(adimPaylar.get(id) ?? [], kayitlar.get(id) ?? [], hedefler.get(id) ?? 0)]));
 }
+
+// 4823: bölünmüş adımın payından ayrılmış ve plandaki payın hâlâ taşıdığı hatalı adet.
+export const payinKolaAyrilani = async (db: Db, isEmriId: number, payNo: number): Promise<number> =>
+  (await payHatalilari(db, [isEmriId])).get(isEmriId)?.paylar.find((p) => p.no === payNo)?.payda ?? 0;
 
 // 3749: plan, çalışan bölünmüş adımın pay ilerlemesini buradan okur (kablolama.ts); sayı terminalin pay penceresindekiyle aynıdır (adimPaylari).
 // Bölünmemiş adım ve sahibi belirsiz pay (makinesi de kişisi de yok) gelmez. Yetki denetlemez; çağıran korur.

@@ -15,3 +15,7 @@
 /* 4867: telefonda şerit en geniş sekme ile iki kaydırma okunu taşıyacak kadar yer ister; Süzgeç ve üç nokta sığmazsa alt satıra iner.
    Dar şeritte oklar sekmenin üstünü örtüyor, sekmeye basılamıyordu. Pay rem'dir: yazı büyüyünce sekme de büyür. */
 @media (max-width: 767px) { .tc-tablo-arac > .tc-sekmeler { flex-basis: calc(var(--dokunma) * 2 + 8rem); } }
+/* 5363: telefonda "Toplu seç" yalnız simgedir ki araç satırı ikinci satıra inmesin; adı düğmenin etiketindedir. */
+@media (max-width: 767px) { .tc-tablo-toplu-sec > span { display: none; } }
+.tc-tablo-toplu-sec[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--panel-solid); }
+.tc-tablo-toplu-sec[aria-pressed="true"] .tc-simge { color: var(--panel-solid); }

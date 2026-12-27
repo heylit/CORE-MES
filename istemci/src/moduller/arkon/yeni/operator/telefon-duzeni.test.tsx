@@ -91,7 +91,7 @@ describe('4294 telefon uygulama düzeni', () => {
     const arti = await waitFor(() => within(mini()!).getByRole('button', { name: 'İyi +1' }), { timeout: 10000 });
     expect(within(mini()!).getByRole('button', { name: 'Durdur' })).toBeTruthy();
     expect(within(mini()!).queryByRole('button', { name: /Duraklat/ })).toBeNull();
-    expect(within(mini()!).queryByRole('button', { name: /Bitir/ })).toBeNull();
+    expect(within(mini()!).queryByRole('button', { name: /İşi bitir/ })).toBeNull();
     fireEvent.click(arti);
     await waitFor(() => { expect(within(mini()!).getByText(/^1 \/ 10/)).toBeTruthy(); }, { timeout: 10000 });
   }, 40000);

@@ -3,8 +3,9 @@ import { describe, test } from 'node:test';
 import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import type { KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import type { MakineBolumu, SapmaBolumu } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { PANO_MAKINE_DURUMLARI, uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { panoOzeti } from '#paylasilan/uretim-hedefi.ts';
+import { acilanPaketler, terminaldeMi } from './kurallar.ts';
 import {
   acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isPaketDurumu, isSirasi, istasyonDikkati, kaydinYeri, makineDikkati, makineDurumu, plansizDurusTopla, sapmaBolumuKur, siradakiPlanliDurus,
   type DurumGirdisi, type PanoYerleri,
@@ -57,17 +58,19 @@ describe('üretim panosu: bölüm kapıları', () => {
 });
 
 describe('üretim panosu: makine durumu', () => {
-  const durum = (ek: Partial<DurumGirdisi>) => makineDurumu({ acikIs: null, isler: [], planliNeden: () => false, kullanim: [], planliDurus: null, simdi: SIMDI, ...ek });
+  const bos: DurumGirdisi = { acikIs: null, isler: [], planliNeden: () => false, sonBitis: null, planliDurus: null, ariza: null, bakim: null, tezgahCalisiyor: false, vardiyaDisi: false, simdi: SIMDI };
+  const durum = (ek: Partial<DurumGirdisi>) => makineDurumu({ ...bos, ...ek });
   const is = (isEmriId: number, d: DurumGirdisi['isler'][number]['durum'], bekleme: string | null = null) => ({ isEmriId, durum: d, bekleme });
-  const kullanim = [{ baslangic: an(-300), bitis: an(-200) }, { baslangic: an(-120), bitis: an(-30) }];
+  const acikIs = { isEmriId: 7, baslama: an(-120) };
+  const sonBitis = an(-30);
 
-  test('açık kullanım çalışıyor demektir ve son kullanımın başından beri sürer', () => {
-    assert.deepEqual(durum({ acikIs: 7, isler: [is(7, 'calisiyor')], kullanim }), { durum: 'calisiyor', isEmriId: 7, neden: null, beri: an(-120) });
+  test('açık kullanım çalışıyor demektir ve bu makinede başladığı andan beri sürer', () => {
+    assert.deepEqual(durum({ acikIs, isler: [is(7, 'calisiyor')] }), { durum: 'calisiyor', isEmriId: 7, neden: null, beri: an(-120) });
   });
   test('durdurulan iş nedenini ve son kullanımın bitişini verir; planlı neden plansız duruşa sayılmaz', () => {
     const isler = [is(8, 'durakli'), is(7, 'durdu', 'ORN takım bekliyor')];
-    assert.deepEqual(durum({ isler, kullanim }), { durum: 'durdu', isEmriId: 7, neden: 'ORN takım bekliyor', beri: an(-30) });
-    assert.equal(durum({ isler, kullanim, planliNeden: (id) => id === 7 }).durum, 'planli-durus');
+    assert.deepEqual(durum({ isler, sonBitis }), { durum: 'durdu', isEmriId: 7, neden: 'ORN takım bekliyor', beri: an(-30) });
+    assert.equal(durum({ isler, sonBitis, planliNeden: (id) => id === 7 }).durum, 'planli-durus');
     assert.equal(durum({ isler: [is(8, 'durakli')] }).durum, 'durakli');
   });
   test('iş yoksa "iş yok"; hiç kullanım yoksa süre bilinmez', () => {
@@ -76,8 +79,33 @@ describe('üretim panosu: makine durumu', () => {
   test('süren planlı duruş durur makineyi planlı yapar, çalışanı değiştirmez; başlamamış duruş durumu değiştirmez', () => {
     const suren = { baslik: 'ORN temizlik', baslangic: an(-10), bitis: an(20) };
     assert.deepEqual(durum({ planliDurus: suren }), { durum: 'planli-durus', isEmriId: null, neden: 'ORN temizlik', beri: an(-10) });
-    assert.equal(durum({ planliDurus: suren, acikIs: 7 }).durum, 'calisiyor');
+    assert.equal(durum({ planliDurus: suren, acikIs }).durum, 'calisiyor');
     assert.equal(durum({ planliDurus: { ...suren, baslangic: an(5) } }).durum, 'is-yok');
+  });
+  test('5338: arıza bütün hâllerin önündedir, süresi arızanındır, içeriği yazılmaz; makinedeki iş görünür', () => {
+    const ariza = { beri: an(-5) };
+    assert.deepEqual(durum({ ariza, acikIs, planliDurus: { baslik: 'ORN', baslangic: an(-10), bitis: an(20) } }), { durum: 'ariza', isEmriId: 7, neden: null, beri: an(-5) });
+    assert.deepEqual(durum({ ariza, isler: [is(8, 'durdu', 'ORN neden')], sonBitis }), { durum: 'ariza', isEmriId: 8, neden: null, beri: an(-5) });
+  });
+  // Bağımsız yazılmış beklenti tablosu: girdilerin bütün birleşimlerinde sıradaki ilk uyan hâl çıkar.
+  test('5338: dokuz hâl, girdilerin bütün birleşimlerinde kuralın sırasıyla', () => {
+    const suren = { baslik: 'ORN bakım', baslangic: an(-10), bitis: an(20) };
+    const gorulen = new Set<string>();
+    for (let n = 0; n < 2 ** 8; n++) {
+      const v = (b: number): boolean => (n & (1 << b)) !== 0;
+      const [ariza, acik, planda, planliIs, bakim, durdu, durakli, tezgah] = [0, 1, 2, 3, 4, 5, 6, 7].map(v) as [boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean];
+      for (const vardiyaDisi of [false, true]) {
+        const beklenen = ariza ? 'ariza' : acik ? 'calisiyor' : planda || (durdu && planliIs) ? 'planli-durus' : bakim ? 'bakim' : durdu ? 'durdu' : durakli ? 'durakli'
+          : tezgah ? 'kayitsiz' : vardiyaDisi ? 'vardiya-disi' : 'is-yok';
+        const g: Partial<DurumGirdisi> = {
+          ariza: ariza ? { beri: null } : null, acikIs: acik ? acikIs : null, planliDurus: planda ? suren : null, planliNeden: () => planliIs, bakim: bakim ? { beri: null } : null,
+          isler: [...(durakli ? [is(8, 'durakli')] : []), ...(durdu ? [is(9, 'durdu')] : []), is(10, 'bekliyor')], tezgahCalisiyor: tezgah, vardiyaDisi,
+        };
+        assert.equal(durum(g).durum, beklenen, JSON.stringify({ ariza, acik, planda, planliIs, bakim, durdu, durakli, tezgah, vardiyaDisi }));
+        gorulen.add(beklenen);
+      }
+    }
+    assert.deepEqual([...gorulen].sort(), [...PANO_MAKINE_DURUMLARI].sort());
   });
   test('sıradaki planlı duruş: biten ve bir günden uzak olan gelmez, tesis saati ana çevrilir', () => {
     const d = (baslik: string, bas: string, bit: string) => ({ baslik, bas, bit });
@@ -157,7 +185,7 @@ describe('üretim panosu: sıra, dikkat ve özet', () => {
     const cagri = { id: 'c', ekip: 'kalite', istasyonId: 1, makineId: 1, acilis: an(-5), ustlenildi: false, yukseltildi: false, acan: null, ustlenen: null, not: null };
     const m = { id: 1, isler: [5] };
     const bakim = { arizalar: [], planlar: [{ id: 'p', makineId: 1, baslik: 'ORN', sonraki: null, kalanGun: null, durum: 'gecikti' as const }] };
-    assert.equal(makineDikkati(m, { makine: makine([{ hal: 'ariza' }], [cagri]), sapma, bakim }), 'ariza');
+    assert.equal(makineDikkati(m, { makine: makine([{ durum: 'ariza' }], [cagri]), sapma, bakim }), 'ariza');
     assert.equal(makineDikkati(m, { makine: makine([{}], [cagri]), sapma, bakim }), 'sapma');
     assert.equal(makineDikkati(m, { makine: makine([{}], [cagri]), sapma: null, bakim }), 'cagri');
     assert.equal(makineDikkati(m, { makine: makine([{}]), sapma: null, bakim }), 'bakim');
@@ -177,10 +205,10 @@ describe('üretim panosu: sıra, dikkat ve özet', () => {
   test('özet: kapalı bölümün kutusu null; hedef yalnız makinelerden, hedefi olmayan makine sıfır sayılmaz', () => {
     assert.deepEqual(panoOzeti({ makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null }), { makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null });
     const o = panoOzeti({
-      makine: makine([{ durum: 'calisiyor' }, { durum: 'durdu', hal: 'ariza' }, { durum: 'planli-durus' }, {}]), sapma, bakim: null, hazirlik: hazirlik({ uyari: 1 }),
+      makine: makine([{ durum: 'calisiyor' }, { durum: 'durdu' }, { durum: 'ariza', hal: 'ariza' }, { durum: 'planli-durus' }, {}]), sapma, bakim: null, hazirlik: hazirlik({ uyari: 1 }),
       hedef: { kaynaklar: [kaynak({ isler: [pay(5, 10, 4)] }), kaynak({ id: 2, isler: [pay(6, null, 1)] }), kaynak({ tur: 'kisi', id: 3, isler: [pay(5, 10, 4)] })] },
     });
-    assert.deepEqual(o.makine, { toplam: 4, calisiyor: 1, plansizDurus: 1, planliDurus: 1, acikCagri: 0, yukseltilenCagri: 0, arizali: 1 });
+    assert.deepEqual(o.makine, { toplam: 5, calisiyor: 1, plansizDurus: 1, planliDurus: 1, acikCagri: 0, yukseltilenCagri: 0, arizali: 1 });
     assert.deepEqual([o.hedef, o.sapma, o.hazirlik, o.bakim], [{ planlanan: 10, yapilan: 4, planDisi: 0, hedefsiz: 1 }, { is: 1, olay: 1 }, { eksikIs: 0, uyariliIs: 1 }, null]);
     assert.deepEqual(panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ planlanan: null, yapilan: 0 })] } }).hedef, { planlanan: null, yapilan: 0, planDisi: 0, hedefsiz: 0 });
   });
@@ -200,15 +228,46 @@ describe('üretim panosu: plansız duruş süresi', () => {
   });
 });
 
-test('4714: bölünmüş işin paket durumu paylarınınkidir; eksik ya da gönderilmemiş tek pay işi taslak bırakır', () => {
-  assert.equal(isPaketDurumu(null, [], 1), null);
-  assert.equal(isPaketDurumu('published', [], 2), 'published');
-  assert.equal(isPaketDurumu('published', ['draft'], 1), 'published');
-  assert.equal(isPaketDurumu('published', ['published', 'draft'], 2), 'draft');
-  assert.equal(isPaketDurumu(null, ['published'], 2), 'draft');
-  assert.equal(isPaketDurumu(null, ['published', 'published'], 2), 'published');
-  assert.equal(isPaketDurumu('draft', ['published', 'done'], 2), 'published');
-  assert.equal(isPaketDurumu('draft', ['done', 'done'], 2), 'done');
-  assert.equal(isPaketDurumu(null, [null, 'published'], 2), 'draft');
-  assert.equal(isPaketDurumu('bilinmeyen', [], 1), null);
+test('4714, 5363: bölünmüş işin paket durumu terminalin açtığı paylarınkidir; gönderilmemiş tek pay işi taslak bırakır', () => {
+  const durum = (butun: string | null, paylar: (string | null)[], canli: number[]) => isPaketDurumu(
+    butun === null ? null : { durum: butun }, new Map(paylar.flatMap((d, i) => (d === null ? [] : [[i + 1, { durum: d }] as const]))), canli);
+  assert.equal(durum(null, [], []), null);
+  assert.equal(durum('bilinmeyen', [], []), null);
+  assert.equal(durum('draft', [], [1, 2]), 'draft');
+  assert.equal(durum(null, [], [1, 2]), null);
+  // Kendi kaydı olmayan pay gönderilmiş bütünle açılır.
+  assert.equal(durum('published', [], [1, 2]), 'published');
+  assert.equal(durum('published', ['published'], [1, 2]), 'published');
+  assert.equal(durum('published', ['published', 'draft'], [1, 2]), 'draft');
+  assert.equal(durum(null, ['published'], [1, 2]), 'draft');
+  assert.equal(durum(null, [null, 'published'], [1, 2]), 'draft');
+  assert.equal(durum(null, ['published', 'published'], [1, 2]), 'published');
+  assert.equal(durum('draft', ['published', 'done'], [1, 2]), 'published');
+  assert.equal(durum('draft', ['done', 'done'], [1, 2]), 'done');
+  // Bölmesi kalkmış ya da azalmış işin eski payı okunmaz.
+  assert.equal(durum('published', ['draft'], []), 'published');
+  assert.equal(durum(null, ['published', 'published', 'draft'], [1, 2]), 'published');
+});
+
+// 5363: beklenen değerler terminalin kapısından elle yazıldı (bütün, p1, p2; - kayıt yok, t taslak, g gönderilmiş): pay kendi kaydıyla,
+// kaydı yoksa yalnız gönderilmiş bütünle açılır; iki pay da açılıyorsa iş terminaldedir.
+test('5363: iki paylı işin 27 hâlinde tablo ve hazırlık listesi terminalin kapısıyla aynı şeyi söyler', () => {
+  const terminalde = new Set(['g--', 'g-g', 'gg-', '-gg', 'tgg', 'ggg']);
+  const kayit = (h: string) => (h === '-' ? null : { durum: h === 'g' ? 'published' : 'draft', surum: h === 'g' ? 1 : 0, yayinAni: null });
+  let hal = 0;
+  for (const b of '-tg') for (const p1 of '-tg') for (const p2 of '-tg') {
+    const paylar = new Map([p1, p2].flatMap((h, i) => { const k = kayit(h); return k === null ? [] : [[i + 1, k] as const]; }));
+    const ad = `${b}${p1}${p2}`;
+    assert.equal(terminaldeMi(acilanPaketler(kayit(b), paylar, [1, 2]), false), terminalde.has(ad), ad);
+    assert.equal(isPaketDurumu(kayit(b), paylar, [1, 2]) === 'published', terminalde.has(ad), ad);
+    hal += 1;
+  }
+  assert.equal(hal, 27);
+});
+
+test('5363: elle onay yalnız hiç gönderilmemiş paketi açar; geri çekilmiş paket kapalı kalır', () => {
+  const taslak = { durum: 'draft', surum: 0, yayinAni: null }, cekilmis = { durum: 'draft', surum: 2, yayinAni: 1 };
+  assert.deepEqual([null, taslak, cekilmis].map((p) => [terminaldeMi([p], false), terminaldeMi([p], true)]), [[false, true], [false, true], [false, false]]);
+  // Geri çekilmiş bütünün kayıtsız payı terminalde yeni taslaktır.
+  assert.equal(terminaldeMi(acilanPaketler(cekilmis, new Map(), [1, 2]), true), true);
 });

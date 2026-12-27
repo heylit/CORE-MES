@@ -22,11 +22,11 @@ import { useSimdi } from '../veri/baglam.ts';
 import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, yuzde, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { gorevKimligi } from './simdi.ts';
-import type { SiraNedeni } from './sira-nedeni.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import { BITEN_GRUBU, grupBasligi, isleriGrupla, makineyeGoreMi, type MakineGorunumu } from './is-gruplari.ts';
 import type { KartDugmesi } from './listeden-baslat.ts';
 import { MakineSuzgeci } from './MakineSuzgeci.tsx';
+import './sira-karti.css';
 
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
 // CallChip). Renk durum adıyla (data-durum) seçilir; her durum metniyle de yazılır.
@@ -308,12 +308,15 @@ export interface KartEylemleri {
 export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler, eylemler = null, son = null }: {
   isler: readonly Is[]; aktif: number; sec: (i: number) => void; siradaki: string | undefined; onde: string | null;
   kartlar: readonly RefakatKarti[]; kartla: ((i: number, k: RefakatKarti) => void) | null; yer?: (i: number) => IsYeriBilgisi;
-  nedenler?: ReadonlyMap<Is, SiraNedeni>; makineler?: MakineGorunumu | undefined; eylemler?: KartEylemleri | null;
+  nedenler?: ReadonlyMap<Is, string>; makineler?: MakineGorunumu | undefined; eylemler?: KartEylemleri | null;
   // Listenin sonunda onunla birlikte kayan parça.
   son?: ReactNode;
 }) {
   const { acik, biten } = bitenleriAyir(isler);
   const gruplu = makineyeGoreMi(makineler) ? isleriGrupla(isler, (i) => yer?.(i).makine ?? null, makineler) : null;
+  // Bütün işler aynı makinedeyse onu ekranın başlığı söyler; kartlar yinelemez.
+  const tekMakine = !!yer && new Set(isler.map((_, i) => yer(i).makine)).size === 1;
+  const makineYaz = (o: Is, i: number): boolean => (gruplu ? o.state === 'running' : !!yer && (yer(i).makine === null || !tekMakine));
   const kart = ([o, i]: [Is, number]) => {
     const liste = kartla && o.state !== 'done' ? istasyondakiKartlar(kartlar, tmiEmirId(o.pkg)) : [];
     const at = adimTuru(o.pkg);
@@ -323,46 +326,45 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const eylem = eylemler?.dugme(i) ?? null, bakiliyor = eylemler?.bakilan === siraAnahtari(o);
     const malzeme = eylem?.tur === 'baslat' ? eylemler?.malzeme(i) ?? null : null, bekledigi = eylem?.tur === 'baslat' ? eylemler?.bekleyen(i) ?? null : null;
     const engel = eylem === null ? null : eylem.tur === 'baslat' ? eylem.engel : eylem.not;
+    const isaretler: { metin: string; ton?: 'durdu' | 'uyari' | 'iyi' | 'sira'; simge?: SimgeAdi }[] = [
+      ...(o.state === 'queued' || (gruplu && (o.state === 'running' || o.state === 'done')) ? [] : [{ metin: durumAdi(o.state), ton: o.state === 'running' || o.state === 'done' ? 'iyi' as const : o.state === 'stopped' ? 'durdu' as const : 'uyari' as const }]),
+      ...(ilk ? [{ metin: hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`, ton: 'sira' as const, simge: 'next' as const }] : []),
+      ...(siraAnahtari(o) === onde ? [{ metin: 'Öne alındı', ton: 'sira' as const, simge: 'up' as const }] : []),
+      ...(at ? [{ metin: at.etiket }] : []),
+      ...(eksi !== null ? [{ metin: eksiBakiyeMetni(eksi), ton: 'durdu' as const, simge: 'alert' as const }] : []),
+      ...(malzeme ? [{ metin: malzeme.metin, ton: malzeme.ton === 'tamam' ? 'iyi' as const : 'uyari' as const, simge: 'box' as const }] : []),
+      ...(bekledigi ? [{ metin: bekledigi, ton: 'uyari' as const, simge: 'clock' as const }] : []),
+      ...(o.state !== 'done' && eksikleGonderildi(o.pkg) ? [{ metin: 'Eksikle gönderildi', ton: 'uyari' as const }] : []),
+      ...(engel === null ? [] : [{ metin: engel }]),
+    ];
     const dugme = (
-      <button key={siraAnahtari(o)} type="button" className="tc-ay1-is" data-durum={durumRengi(o.state)} aria-pressed={i === aktif} onClick={() => sec(i)}>
-        <MiniHalka oran={o.target > 0 ? o.good / o.target : 0} />
-        <span className="tc-ay1-is-govde">
-          <span className="tc-ay1-is-no">{o.no}{o.pkg ? <span className="tc-ay1-rev">Rev {o.pkg.rev}</span> : null}{o.fresh ? <span className="tc-ay1-etiket" data-durum="ayar">Yeni</span> : null}</span>
-          <span className="tc-ay1-is-parca">{o.part}{o.urgent ? <span className="tc-ay1-etiket" data-durum="durdu">Acil</span> : null}</span>
-          {yer ? <IsYeri yer={gruplu ? { ...yer(i), istasyon: '' } : yer(i)} /> : null}
-          {/* 3126: satırda malzeme kodu, proje ve iyi / hedef adet de yazar; boş alan yazılmaz. */}
-          <span className="tc-ay1-is-ayrinti">
-            {[o.op, o.pkg?.partNo, o.pkg?.proje, o.empty ? null : `${sayi(o.good)} / ${sayi(o.target)} adet`, o.due ? `Termin ${tarihMetni(o.due)}` : null]
-              .filter((x): x is string => !!x).map((x) => <span key={x}>{x}</span>)}
-          </span>
-          {neden ? <span className="tc-ay1-is-neden" data-ilk={ilk ? '' : undefined}>{ilk ? neden.uzun : neden.kisa}</span> : null}
-          {pe ? <span className="tc-ay1-adimtur"><span className="tc-ay1-etiket">{pe}</span></span> : null}
-          {at ? <span className="tc-ay1-adimtur"><span className="tc-ay1-etiket">{at.etiket}</span>{at.aciklama ? <span className="tc-ay1-soluk">{at.aciklama}</span> : null}</span> : null}
-          <span className="tc-ay1-is-rozetler">
-            <span className="tc-ay1-cip" data-durum={durumRengi(o.state)}><i aria-hidden="true" />{durumAdi(o.state)}</span>
-            {ilk ? <span className="tc-ay1-cip" data-durum="bitti"><i aria-hidden="true" />{hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`}</span> : null}
-            {siraAnahtari(o) === onde ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />Öne alındı</span> : null}
-            {eksi !== null ? <span className="tc-ay1-cip" data-durum="durdu"><i aria-hidden="true" />{eksiBakiyeMetni(eksi)}</span> : null}
-            {malzeme ? <span className="tc-ay1-cip" data-durum={malzeme.ton === 'tamam' ? 'calisiyor' : 'ayar'}><i aria-hidden="true" />{malzeme.metin}</span> : null}
-            {bekledigi ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />{bekledigi}</span> : null}
-            {o.state !== 'done' && eksikleGonderildi(o.pkg) ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />Eksikle gönderildi</span> : null}
-          </span>
+      <button key={siraAnahtari(o)} type="button" className="tc-sk" title={[o.pkg?.partNo, o.pkg ? `Rev ${o.pkg.rev}` : null, o.pkg?.proje, o.op, o.due ? `Termin ${tarihMetni(o.due)}` : null, neden].filter(Boolean).join(' · ')} data-durum={durumRengi(o.state)} aria-pressed={i === aktif} onClick={() => sec(i)}>
+        <span className="tc-sk-ad"><b>{o.part}</b>{o.urgent ? <em data-ton="durdu"><Simge ad="alert" boyut="k" />Acil</em> : null}{pe ? <em>{pe}</em> : null}{o.fresh ? <em data-ton="sira">Yeni</em> : null}</span>
+        <span className="tc-sk-emir">{o.no}</span>
+        <span className="tc-sk-olgu">
+          {o.op ? <span className="tc-sk-op">{o.op}</span> : null}
+          {o.empty ? null : <span><b>{sayi(o.good)} / {sayi(o.target)}</b> adet</span>}
+          {o.due ? <span aria-label={`Termin ${tarihMetni(o.due)}`}>{tarihMetni(o.due).slice(0, 5)}</span> : null}
         </span>
+        {/* Makine başlığının altındaki kart makineyi yinelemez; çalışan işlerin başlığı söylemez, kart söyler. */}
+        {!yer || !makineYaz(o, i) ? null : <span className="tc-sk-makine" data-ton={yer(i).makine ? undefined : 'uyari'}>{yer(i).makine ?? 'Makine seçilmedi'}</span>}
+        {/* Yalnız sıradan ayrılan bilgi yazılır: her kartta aynı olan "Sırada" yer kaplamaz. */}
+        {isaretler.length > 0 ? <span className="tc-sk-isaretler">{isaretler.map((x) => <em key={x.metin} data-ton={x.ton}>{x.simge ? <Simge ad={x.simge} boyut="k" /> : null}{x.metin}</em>)}</span> : null}
+        {o.good > 0 && o.target > 0 ? <progress className="tc-sk-cubuk" value={Math.min(o.good, o.target)} max={o.target} aria-hidden="true" /> : null}
       </button>
     );
     if ((!liste.length || !kartla) && eylem === null) return dugme;
     const eylemDugmesi = eylem === null || !eylemler ? null : (
-      <div className="tc-ay1-is-eylem">
+      <div className="tc-sk-eylem">
         <button type="button" data-tur={eylem.tur} disabled={bakiliyor || (eylem.tur === 'baslat' && eylem.engel !== null)}
           aria-label={`${o.no} · ${eylem.tur === 'baslat' ? 'başlat' : 'aç'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
-          <span><Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}</span>
+          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}
         </button>
-        {engel === null ? null : <small>{engel}</small>}
       </div>
     );
     return (
-      <div key={siraAnahtari(o)} className="tc-ay1-is-sarmal">
-        {eylemDugmesi === null ? dugme : <div className="tc-ay1-is-satir">{dugme}{eylemDugmesi}</div>}
+      <div key={siraAnahtari(o)} className="tc-sk-sarmal">
+        {eylemDugmesi === null ? dugme : <div className="tc-sk-satir">{dugme}{eylemDugmesi}</div>}
         {!liste.length || !kartla ? null : <div className="tc-ay1-kartlar" role="list" aria-label={`${o.no} malzeme kartları`}>
           {liste.map((k) => {
             const acikMi = i === aktif && o.kart === k.id;
@@ -382,12 +384,11 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
   };
   return (
     <section className="tc-ay1-kuyruk" aria-label="İş emirleri">
-      <header className="tc-ay1-kuyruk-ust"><b>İş emirleri</b><span className="tc-ay1-ust-yazi">{gruplu?.gizli ? `${String(acik.length - gruplu.gizli)} / ` : ''}{acik.length} açık</span></header>
       {gruplu ? <MakineSuzgeci gorunum={makineler!} gizli={gruplu.gizli} bos={!gruplu.gruplar.some((g) => g.anahtar !== BITEN_GRUBU)} /> : null}
       <div className="tc-ay1-kuyruk-liste">
         {gruplu ? gruplu.gruplar.map((g) => (
           <section key={g.anahtar} className="tc-ay1-kuyruk-grup" aria-label={grupBasligi(g.anahtar, makineler!.makineler)}>
-            <div className="tc-ay1-ust-yazi tc-ay1-kuyruk-alt">{grupBasligi(g.anahtar, makineler!.makineler)} · {g.siralar.length} iş</div>
+            <div className="tc-sk-grup"><b>{grupBasligi(g.anahtar, [])}</b><span>{g.siralar.length} iş</span></div>
             {g.siralar.map((i) => kart([isler[i]!, i]))}
           </section>
         )) : (

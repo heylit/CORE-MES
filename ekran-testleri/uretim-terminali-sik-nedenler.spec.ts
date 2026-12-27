@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { tasmaOlc } from './tasma.ts';
 import type { Page } from '@playwright/test';
 
-// 4870 T2: Hatalı penceresinde istasyonun sık nedenleri önde, kalanı "Diğer nedenler" altında; sıklık okunamazsa bütün nedenler görünür.
+// 4870 T2, 5354: Hatalı sayfasında bütün nedenler kaydırmadan görünür, istasyonun sık nedenleri işaretlidir; sıklık okunamazsa da hepsi görünür.
 // Paket ve sonuç tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = {
   id: 'ekran-sik-neden-99601', no: 'UE-ORN-SIK', opType: 'cnc', st: {}, partNo: 'ORN-PRC-6', part: 'ORN burç', rev: 'A', op: 'Op 10 · Tornalama',
@@ -30,7 +30,7 @@ async function hataliAc(page: Page) {
 
 test.describe('sık nedenler önde (4870 T2)', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('sık nedenler önde ve seçili değil; kalanlar tek dokunuşla açılır, hiçbiri kaybolmaz', async ({ page, ac }, bilgi) => {
+  test('bütün nedenler kaydırmadan sığar, sık seçilen işaretli ama seçili değil, hiçbiri kaybolmaz', async ({ page, ac }, bilgi) => {
     // Sayım düzeltme yetkisi kapalı operatör: neden seçimi yetkiye bağlı değildir.
     await page.route(/\/api\/arkon\/belgeler\/kv\/perms(\?.*)?$/, (r) => r.fulfill({ json: { belge: { surum: 1, govde: { v: { operator: ['page.op', 'prod.run', 'logi.req'] } } } } }));
     let sikligi = true;
@@ -42,9 +42,14 @@ test.describe('sık nedenler önde (4870 T2)', () => {
     await ac('/uretim-terminali');
     await cevap;
     const nedenler = await hataliAc(page);
-    await expect(nedenler.getByText('Bu istasyonda sık seçilen')).toBeVisible();
-    await expect(nedenler.getByRole('radio')).toHaveCount(2);
-    await expect(nedenler.getByRole('radio').first()).toContainText('H-05');
+    // Sığan ekranda bütün nedenler görünür ve sık seçilen işaretlidir; sığmayanda sık seçilen gruplardan önce gelir.
+    const gruplu = await nedenler.getAttribute('data-duzen') === 'gruplar';
+    const sik = gruplu ? nedenler.getByRole('group', { name: 'Sık seçilen' }).getByRole('radio') : nedenler.locator('[role="radio"][data-sik]');
+    await expect(sik).toHaveCount(2);
+    for (const r of await nedenler.getByRole('radio').all()) await expect(r).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Kaliteye ayır' })).toBeInViewport({ ratio: 1 });
+    const kayma = await nedenler.evaluate((e) => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth]);
+    expect(Math.max(...kayma), 'neden sayfası kaydırma istemez').toBeLessThanOrEqual(1);
     await expect(nedenler.getByRole('radio', { checked: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'yatay kayma').toBeLessThanOrEqual(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
@@ -53,15 +58,18 @@ test.describe('sık nedenler önde (4870 T2)', () => {
       await page.screenshot({ path: `${ad}.png` });
       writeFileSync(`${ad}.tasma.json`, JSON.stringify(await tasmaOlc(page)));
     }
-    const diger = nedenler.getByRole('button', { name: /^Diğer nedenler \(\d+\)$/ });
-    const kalan = Number(/\((\d+)\)/.exec(await diger.innerText())?.[1]);
-    await diger.click();
-    await expect(nedenler.getByRole('radio')).toHaveCount(2 + kalan);
+    const say = async (n: typeof nedenler): Promise<number> => {
+      if (await n.getAttribute('data-duzen') !== 'gruplar') return n.getByRole('radio').count();
+      const adlar = await n.getByRole('group', { name: 'Gruplar' }).getByRole('button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label') ?? ''));
+      return adlar.reduce((t, ad) => t + Number(/, (\d+) neden/.exec(ad)?.[1]), 0);
+    };
+    const toplam = await say(nedenler);
+    expect(toplam).toBeGreaterThan(10);
 
     sikligi = false;
     await page.reload();
     const hepsi = await hataliAc(page);
-    await expect(hepsi.getByRole('radio')).toHaveCount(2 + kalan);
-    await expect(hepsi.getByRole('button', { name: /^Diğer nedenler/ })).toHaveCount(0);
+    expect(await say(hepsi)).toBe(toplam);
+    await expect(hepsi.getByRole('group', { name: 'Sık seçilen' })).toHaveCount(0);
   });
 });

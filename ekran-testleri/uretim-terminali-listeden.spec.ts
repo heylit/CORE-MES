@@ -25,10 +25,10 @@ for (const buyuk of [false, true]) test(`kart düğmeleri dokunma ölçüsünded
   await ac('/uretim-terminali');
   await listeyiAc(page);
   await expect(page.getByRole('button', { name: 'UE-ORN-UC · aç' })).toBeVisible();
-  const boylar = await boy(page, '.tc-ay1-is-eylem > button');
+  const boylar = await boy(page, '.tc-sk-eylem > button');
   expect(boylar).toHaveLength(2);
   expect(Math.min(...boylar)).toBeGreaterThanOrEqual(DOKUNMA);
-  expect(await page.locator('.tc-ay1-is-satir').evaluateAll((l) => l.map((e) => e.scrollWidth - e.clientWidth).filter((x) => x > 1))).toEqual([]);
+  expect(await page.locator('.tc-sk-satir').evaluateAll((l) => l.map((e) => e.scrollWidth - e.clientWidth).filter((x) => x > 1))).toEqual([]);
 });
 
 test('karttan başlatma: önce sorar, durdurma ve başlatma tek kez yazılır; çift dokunma sayım yazmaz', async ({ page, ac }) => {

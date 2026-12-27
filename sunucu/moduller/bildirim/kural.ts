@@ -108,7 +108,7 @@ export const grupKisileri = (hedefler: readonly KuralHedefi[]): Set<number> => n
 // bildirimGonder'in transaction'ında, ana satırlardan sonra. Olay izi yazılır (ön izleme), sonra hedeflenen kurallar sırayla yazılır.
 // Ana bildirimi zaten alan kişiye kural ikinci satır açmaz; kural başına kişi başına günde en çok KURAL_GUNLUK_EN_COK satır.
 export async function kurallariUygula(
-  db: Db, olay: { tur: BildirimTuru; baslik: string; yol: string | null; kaynakKimlik: string | null | undefined; haric: number | null | undefined; degerler: KuralDegerleri },
+  db: Db, olay: { tur: BildirimTuru; baslik: string; kisiYolu: (kisiId: number) => string | null; kaynakKimlik: string | null | undefined; haric: number | null | undefined; degerler: KuralDegerleri },
   anaAlicilar: ReadonlySet<number>, hedefler: readonly KuralHedefi[],
 ): Promise<KuralSonucu[]> {
   if (!kuralliTurMu(olay.tur)) return [];
@@ -122,7 +122,7 @@ export async function kurallariUygula(
     for (const kisiId of yetkili) {
       if (anaAlicilar.has(kisiId)) continue;
       const r = await s.bildirimYaz(db, {
-        kisiId, tur: olay.tur, onem: BILDIRIM_TURLERI[olay.tur].onem, baslik, metin, yol: olay.yol, kaynakModul: kaynakModulu(olay.tur),
+        kisiId, tur: olay.tur, onem: BILDIRIM_TURLERI[olay.tur].onem, baslik, metin, yol: olay.kisiYolu(kisiId), kaynakModul: kaynakModulu(olay.tur),
         tekilAnahtar: kuralAnahtari(olay.tur, olay.kaynakKimlik, kural.id), ortada: kural.ortada, onayIstenir: false,
         sinif: turSinifi(olay.tur),
       });

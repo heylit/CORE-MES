@@ -24,6 +24,11 @@ export function periyodikBakimBelgeleri(db: Db): Promise<BelgeSatiri[]> {
   return db.sorgu<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = 'maint' AND govde->>'type' = 'plan' ORDER BY kimlik`);
 }
 
+// 5338: kapanmamış arıza kayıtları, rolden bağımsız; çağıran yalnız yerini ve açılışını kullanır, içeriğini vermez.
+export function acikArizaBelgeleri(db: Db): Promise<BelgeSatiri[]> {
+  return db.sorgu<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = 'maint' AND govde->>'type' = 'ariza' AND govde->>'status' IS DISTINCT FROM 'done' ORDER BY kimlik`);
+}
+
 // Emrin paketleri: emir paketi (`tmi-ue-<id>`) ve iş emri ya da parça paketleri (gövdedeki `tmi.emirId`).
 export function emirPaketleri(db: Db, emirIdler: readonly number[]): Promise<{ emir_id: number; govde: unknown; degisti: string }[]> {
   return db.sorgu(
@@ -35,11 +40,13 @@ export function emirPaketleri(db: Db, emirIdler: readonly number[]): Promise<{ e
   );
 }
 
+export interface IsEmriPaketDurumu { is_emri_id: number; parca: boolean; durum: string | null; parcaNo: number | null; surum: unknown; yayinAni: unknown }
 // İş emri paketlerinin Hazırlık durumu (2227): bütün paket (`tmi-ie-<id>`) ve elle bölünmüş işin parça paketleri (`tmi-ie-<id>-p<no>`),
 // kayıtlı paketin `status` alanıyla; kaydı olmayan paket listede yoktur.
-export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Promise<{ is_emri_id: number; parca: boolean; durum: string | null }[]> {
+export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriPaketDurumu[]> {
   return db.sorgu(
-    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS is_emri_id, kimlik ~ '-p[0-9]+$' AS parca, govde->>'status' AS durum
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS is_emri_id, kimlik ~ '-p[0-9]+$' AS parca, govde->>'status' AS durum,
+            substring(kimlik from '-p([0-9]+)$')::int AS "parcaNo", govde->'version' AS surum, govde->'publishedAt' AS "yayinAni"
        FROM arkon_belge
       WHERE depo = 'pkgs' AND kimlik ~ '^tmi-ie-[0-9]+(-p[0-9]+)?$' AND substring(kimlik from '^tmi-ie-([0-9]+)') = ANY($1::text[])`,
     [isEmriIdler.map(String)],
@@ -50,7 +57,7 @@ export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Pr
 // cizimsiz: malzemenin çizimi önerildiği hâlde pakete konmamış. uyari, eksikle: son yayın satırındaki eksik maddeler.
 export function isEmriPaketPlanlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriPaketPlani[]> {
   return db.sorgu(
-    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", kimlik ~ '-p[0-9]+$' AS parca, govde->>'status' AS durum,
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", kimlik ~ '-p[0-9]+$' AS parca, substring(kimlik from '-p([0-9]+)$')::int AS "parcaNo", govde->>'status' AS durum,
             CASE WHEN kimlik ~ '-p[0-9]+$' THEN NULL ELSE govde->'plan' END AS plan, coalesce(govde->'dirty' = 'true'::jsonb, false) AS degisti,
             coalesce(govde->>'from' = 'tmi' AND coalesce(govde->'files', '[]'::jsonb) = '[]'::jsonb AND jsonb_path_exists(govde, '$.malzemeCizimleri[*]'), false) AS cizimsiz,
             coalesce(jsonb_path_exists(govde, '$.history[last].uyari.m[*]'), false) AS uyari, coalesce(jsonb_path_exists(govde, '$.history[last].eksikle.m[*]'), false) AS eksikle,
@@ -65,7 +72,7 @@ export function belge(db: Db, depo: ArkonDeposu, kimlik: string): Promise<BelgeS
   return db.tek<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = $1 AND kimlik = $2`, [depo, kimlik]);
 }
 
-export interface IsEmriPaketPlani { isEmriId: number; parca: boolean; durum: string | null; plan: unknown; degisti: boolean; cizimsiz: boolean; uyari: boolean; eksikle: boolean; bitti: boolean }
+export interface IsEmriPaketPlani { isEmriId: number; parca: boolean; parcaNo: number | null; durum: string | null; plan: unknown; degisti: boolean; cizimsiz: boolean; uyari: boolean; eksikle: boolean; bitti: boolean }
 
 // İşin ve parçalarının sonuç kayıtlarındaki çözülmemiş operatör notları; notu olmayan kayıt gelmez. parcaNo null: bütün iş.
 export function acikResimNotlari(db: Db, isEmriIdler: readonly number[]): Promise<{ isEmriId: number; parcaNo: number | null; adet: number }[]> {
@@ -1009,6 +1016,22 @@ export async function hazirlikMaddesiKilitle(db: Db, isEmriId: number): Promise<
 
 export async function cihazBagiEkle(db: Db, cihaz: string, istasyonId: number, makineId: number | null, kisiId: number): Promise<void> {
   await db.sorgu('INSERT INTO arkon_cihaz_bagi (cihaz, istasyon_id, makine_id, kisi_id) VALUES ($1, $2, $3, $4)', [cihaz, istasyonId, makineId, kisiId]);
+}
+
+// Yalnız istasyona bağlanmış cihaz; aynı beş dakikadaki ikinci haber satıra dokunmaz.
+export async function terminalHaberiYaz(db: Db, cihaz: string, an: Date): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO arkon_terminal_haberi AS h (cihaz, son_gorulme)
+     SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM arkon_cihaz_bagi b WHERE b.cihaz = $1)
+     ON CONFLICT (cihaz) DO UPDATE SET son_gorulme = EXCLUDED.son_gorulme WHERE h.son_gorulme < EXCLUDED.son_gorulme`, [cihaz, an]);
+}
+// Cihazın istasyonu son bağıdır.
+export function terminalHaberleri(db: Db, enEski: Date): Promise<{ istasyonId: number; sonGorulme: number }[]> {
+  return db.sorgu(
+    `SELECT b.istasyon_id AS "istasyonId", (extract(epoch FROM h.son_gorulme) * 1000)::float8 AS "sonGorulme"
+       FROM arkon_terminal_haberi h
+       CROSS JOIN LATERAL (SELECT istasyon_id FROM arkon_cihaz_bagi WHERE cihaz = h.cihaz ORDER BY id DESC LIMIT 1) b
+      WHERE h.son_gorulme >= $1`, [enEski]);
 }
 
 // 4272: operatör hazırlığı. Tanımlar küçük tablodur; işaretlerin hâli (iş emri, madde) başına son olaydır.

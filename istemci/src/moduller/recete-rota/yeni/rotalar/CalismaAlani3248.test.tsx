@@ -1,13 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
-// 4878: süre şeridi açılışta tek satırdır; bu dosya açık şeridi sınar.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-sure-seridi', '1'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
-// 3248-2: yatay hatta bağımsız dal, yarı mamul akışı, kendi şeridinde sürükle-bırak ve mini harita. Veriler uydurmadır.
+// 3248-2: yatay hatta bağımsız dal, yarı mamul akışı, kendi şeridinde sürükle-bırak. Veriler uydurmadır.
 const BEKLE = { timeout: 4000 };
 type Govde = { adimlar: { opNo: number | null; dal: string | null; birlesen: string[]; bagimlilik: string }[] };
 const bolumAc = async () => {
@@ -61,7 +59,7 @@ const surukle = (kaynak: HTMLElement, hedef: HTMLElement) => {
 const sira = (g: Govde | null) => g?.adimlar.map((a) => [a.opNo, a.dal, a.birlesen.join(''), a.bagimlilik]);
 
 describe('3248-2 çalışma alanı', () => {
-  it('ana hat adımına katılan bağımsız dal: palet yeri söyler, eklenen adım bağımsızdır, hedef dalı birleştirir; hatta etiketi görünür', async () => {
+  it('ana hat adımına katılan bağımsız dal: kutu yeri söyler, eklenen adım bağımsızdır, hedef dalı birleştirir; hatta etiketi görünür', async () => {
     const k = kur();
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
@@ -69,30 +67,27 @@ describe('3248-2 çalışma alanı', () => {
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     fireEvent.click(within(panel).getByRole('tab', { name: /^Akış ve dal/ }));
     fireEvent.click(within(panel).getByRole('button', { name: 'Buraya katılan dal ekle' }));
-    expect(within(bolge).getByText('Bu parça stoğa girecek ya da başka üründe de kullanılacaksa yarı mamul olarak açın.')).toBeTruthy();
-    const palet = within(bolge).getByRole('dialog', { name: 'Adım ekle' });
-    expect(within(palet).getByText('MM-0001: yeni bağımsız Dal B, OP 40 Tornalama adımında ana hatta katılır')).toBeTruthy();
-    fireEvent.click(within(palet).getByRole('button', { name: /Tornalama/ }));
-    expect(within(hatAl(bolge)).getByText(/Dal B \(bağımsız\) · ana hatta OP 50'de katılır/)).toBeTruthy();
-    expect(within(within(bolge).getByRole('region', { name: 'Süre şeridi' })).getByText('Dal B (bağımsız)')).toBeTruthy();
+    expect(screen.getByText('Bu parça stoğa girecek ya da başka üründe de kullanılacaksa yarı mamul olarak açın.')).toBeTruthy();
+    expect(within(bolge).getByRole('button', { name: 'Nereye eklensin: OP 40 adımına katılan Dal B' })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Operasyonlar' })).getByRole('option', { name: /Tornalama/ }));
+    expect(within(hatAl(bolge)).getByText(/^Dal B, OP \d+ ile birleşir$/).title).toContain('Dal B: bağımsız dal');
+    expect(within(within(bolge).getByRole('region', { name: 'Süre şeridi' })).getAllByRole('option')).toHaveLength(6);
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
     expect(sira(k.govde)).toEqual([
       [10, null, '', 'bekleyen'], [20, null, '', 'bekleyen'], [30, 'A', '', 'bekleyen'], [null, 'B', '', 'bagimsiz'], [40, null, 'B', 'bekleyen'], [50, null, 'A', 'bekleyen'],
     ]);
   }, 30000);
 
-  it('ayrı başlayan dal hattaki + listesinden açılır: "Bu adıma katılan dal" (3295 a)', async () => {
+  it('ayrı başlayan dal eklenecek yer menüsünden açılır', async () => {
     const k = kur();
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     fireEvent.click(within(hatAl(bolge)).getByRole('button', { name: 'OP 40 ardına adım ekle' }));
-    const liste = within(bolge).getByRole('dialog', { name: 'Adım ekle' });
-    fireEvent.click(within(liste).getByRole('button', { name: /Bu adıma katılan dal \(OP 40; rotanın başından başlar\)/ }));
-    const yeni = within(bolge).getByRole('dialog', { name: 'Adım ekle' });
-    expect(within(yeni).getByText('MM-0001: yeni bağımsız Dal B, OP 40 Tornalama adımında ana hatta katılır')).toBeTruthy();
-    expect(within(yeni).queryByRole('button', { name: /Bu adıma katılan dal/ })).toBeNull();
-    fireEvent.click(within(yeni).getByRole('button', { name: /Tornalama/ }));
-    expect(within(bolge).queryByRole('dialog', { name: 'Adım ekle' })).toBeNull();
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Nereye eklensin: OP 40 ardına' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'OP 40 adımına katılan yeni dal' }));
+    expect(within(bolge).getByRole('button', { name: 'Nereye eklensin: OP 40 adımına katılan Dal B' })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Operasyonlar' })).getByRole('option', { name: /Tornalama/ }));
+    expect(screen.queryByRole('listbox', { name: 'Operasyonlar' })).toBeNull();
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
     expect(sira(k.govde)).toEqual([
       [10, null, '', 'bekleyen'], [20, null, '', 'bekleyen'], [30, 'A', '', 'bekleyen'], [null, 'B', '', 'bagimsiz'], [40, null, 'B', 'bekleyen'], [50, null, 'A', 'bekleyen'],
@@ -183,41 +178,27 @@ describe('3248-2 çalışma alanı', () => {
     expect(sira(k.govde)?.map((x) => x[0])).toEqual([10, 40, 30, 20, 50]);
   }, 30000);
 
-  it('yarı mamul akışı hattın üstünde açılır, salt okunurdur; süre şeridinde kendi satırı vardır; YM rotası kendi ekranında açılır', async () => {
+  it('yarı mamul akışı hattın üstünde açılır, salt okunurdur; Gizle kapatır; YM rotası kendi ekranında açılır', async () => {
     kur();
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     const hat = hatAl(bolge);
     expect(within(hat).queryByRole('group', { name: 'YM-0013 yarı mamul akışı' })).toBeNull();
-    const ac = within(hat).getByRole('button', { name: /2 adım/ });
-    fireEvent.click(ac);
-    expect(ac.getAttribute('aria-expanded')).toBe('true');
+    const ac = () => {
+      fireEvent.click(within(hat).getByRole('button', { name: '1 giren, OP 40: YM-0013' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'OP 40 girenleri' })).getByRole('button', { name: /2 adım/ }));
+    };
+    ac();
+    fireEvent.click(within(within(hat).getByRole('group', { name: 'YM-0013 yarı mamul akışı' })).getByRole('button', { name: /gizle/i }));
+    expect(within(hat).queryByRole('group', { name: 'YM-0013 yarı mamul akışı' })).toBeNull();
+    ac();
     const akis = within(hat).getByRole('group', { name: 'YM-0013 yarı mamul akışı' });
     expect(akis.textContent).toContain('OP 40 için · salt okunur');
     expect(akis.querySelectorAll('.tc-rr1-hk-ym')).toHaveLength(2);
     expect(within(akis).queryAllByRole('button', { name: /Tornalama/ })).toHaveLength(0);
-    const serit = within(bolge).getByRole('region', { name: 'Süre şeridi' });
-    expect(within(serit).getByText('YM-0013 (YM)')).toBeTruthy();
-    expect(within(serit).getByRole('group', { name: 'YM-0013 yarı mamul akışı' }).children).toHaveLength(2);
     fireEvent.click(within(akis).getByRole('button', { name: /YM rotasını aç/ }));
     await waitFor(() => { expect(within(bolge).queryByRole('group', { name: 'YM-0013 yarı mamul akışı' })).toBeNull(); });
     // 4521: ürün başlığı satırı yoktur; açılan ürün seçicide görünür.
-    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('YM-0013'); });
-  }, 30000);
-
-  it('mini harita bütün adımları taşır ve hattı kaydırır; klavyeyle de kayar', async () => {
-    kur();
-    rrAc('/recete-rota/schema');
-    const bolge = await bolumAc();
-    const harita = within(bolge).getByRole('scrollbar', { name: 'Mini harita: hattın görünen bölümü' });
-    expect(harita.querySelectorAll('.tc-rr1-hrt-k')).toHaveLength(5);
-    const hat = hatAl(bolge);
-    expect(harita.getAttribute('aria-controls')).toBe(hat.id);
-    Object.defineProperty(hat, 'scrollWidth', { configurable: true, value: 2000 });
-    Object.defineProperty(hat, 'clientWidth', { configurable: true, value: 500 });
-    fireEvent.keyDown(harita, { key: 'End' });
-    expect(hat.scrollLeft).toBeGreaterThan(0);
-    fireEvent.keyDown(harita, { key: 'Home' });
-    expect(hat.scrollLeft).toBe(0);
+    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Gösterilen ürün' }).textContent).toContain('YM-0013'); });
   }, 30000);
 });

@@ -1166,13 +1166,14 @@ button.tc-stok-bekleyen { cursor: pointer; }
 @media (max-width: 479px) {
   .tc-stok-terminal-ust { padding-inline: var(--b-4); }
   .tc-stok-terminal-ust:has(> .tc-stok-mod) > .tc-stok-konum-satiri { flex-basis: 100%; }
+  .tc-stok-terminal-ust > .tc-stok-konum-satiri strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
   .tc-stok-terminal-gezinme .tc-stok-kutucuk { font-size: var(--yazi-s); }
 }
 @media (max-width: 359px) {
   .tc-stok-terminal-eylem > .tc-dugme:first-child { grid-column: 1 / -1; }
   .tc-stok-okut-duzen[data-terminal] .tc-stok-okut-yan .tc-stok-dugmeler { flex-wrap: wrap; justify-content: flex-end; }
   .tc-stok-okut-duzen[data-terminal] .tc-stok-okut-yan .tc-stok-dugmeler > :first-child { flex-basis: 100%; }
-  .tc-stok-terminal-ust > .tc-stok-konum-satiri strong { font-size: var(--yazi-m); white-space: normal; overflow-wrap: anywhere; }
+  .tc-stok-terminal-ust > .tc-stok-konum-satiri strong { font-size: var(--yazi-m); }
   .tc-stok-terminal-gezinme { gap: 0; padding-inline: var(--b-1); }
 }
 

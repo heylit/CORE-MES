@@ -10,7 +10,7 @@ import { DIS_KAYNAK_TUR_ADLARI } from '#paylasilan/sozlesme/dis-kaynak-sabitleri
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { formBolumleri } from '../../formlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { ILETILER, kontrolGecti, kontrolReddi, sonrakiKontrol } from './kurallar.ts';
+import { ILETILER, gorulenTurler, kontrolGecti, kontrolReddi, sonrakiKontrol } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { KaynakSatiri } from './sorgular.ts';
 
@@ -28,17 +28,23 @@ function satir(k: KaynakSatiri): DisKaynakSatiri {
   };
 }
 
-export async function kaynakListesi(db: Db, k: Okuyan): Promise<DisKaynaklarCevabi> {
-  return { kaynaklar: (await sorgular.kaynaklar(db)).map(satir), hazirlar: k.islemler.includes(HAZIRLA) };
+// Kişinin görebildiği kayıtlar; liste ve takip günleri buradan okur.
+export async function gorulenKaynaklar(db: Db, k: Pick<Okuyan, 'islemler'>): Promise<DisKaynakSatiri[]> {
+  const turler = gorulenTurler(k.islemler);
+  return (await kaynakTakibi(db)).filter((x) => turler.includes(x.tur));
 }
-// Denetim, menü sayacı ve hazırlık listesi aynı hesabı okur; yetki denetlemez.
+export async function kaynakListesi(db: Db, k: Okuyan): Promise<DisKaynaklarCevabi> {
+  return { kaynaklar: await gorulenKaynaklar(db, k), hazirlar: k.islemler.includes(HAZIRLA) };
+}
+// Hazırlayanın menü sayacı bütün kayıtları sayar; yetki denetlemez.
 export async function kaynakTakibi(db: Db): Promise<DisKaynakSatiri[]> {
   return (await sorgular.kaynaklar(db)).map(satir);
 }
 
 export async function kaynakAyrintisi(db: Db, k: Okuyan, id: number): Promise<DisKaynakAyrintisi> {
   const x = await sorgular.kaynak(db, id);
-  if (x === null) throw bulunamadi(ILETILER.yok);
+  // Göremediği kayıt yokmuş gibi cevaplanır.
+  if (x === null || !gorulenTurler(k.islemler).includes(x.tur)) throw bulunamadi(ILETILER.yok);
   const kontroller = await sorgular.kontroller(db, id);
   const adlar = await kisiAdlari(db, [...kontroller.map((s) => s.kisiId), ...(x.kaldiranId === null ? [] : [x.kaldiranId])]);
   return {
@@ -50,7 +56,7 @@ export async function kaynakAyrintisi(db: Db, k: Okuyan, id: number): Promise<Di
 }
 
 export async function kaynakAra(db: Db, istek: KayitAramaIstegi): Promise<KayitAramaSonucu[]> {
-  const satirlar = await sorgular.ara(db, { sade: istek.sade, icinde: istek.icindeDeseni, bas: istek.basDeseni, sinir: istek.sinir });
+  const satirlar = await sorgular.ara(db, { turler: gorulenTurler(istek.kullanici.islemler), sade: istek.sade, icinde: istek.icindeDeseni, bas: istek.basDeseni, sinir: istek.sinir });
   return satirlar.map((x) => ({
     anahtar: String(x.id), baslik: x.numara === null ? x.ad : `${x.numara} ${x.ad}`, aciklama: [DIS_KAYNAK_TUR_ADLARI[x.tur], x.yayin].filter((m) => m !== null).join(' · '), yol: yolu(x.id),
   }));

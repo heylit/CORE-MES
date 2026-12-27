@@ -43,7 +43,7 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     expect(within(o).getByRole('heading', { name: 'Örnek hammadde 1' })).toBeTruthy();
     for (const m of ['150.01', 'Örnek tedarikçi']) expect(within(o).getByText(m)).toBeTruthy();
     await waitFor(() => { expect(within(o).getByText('42 KG')).toBeTruthy(); });
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Stok', 'Onay']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Depoda', 'Onay']);
     expect(satir(1).dataset['tur']).toBe('ozet');
     fireEvent.click(satir(3));
     expect(within(ozet()!).getByRole('heading', { name: 'Örnek sarf 3' })).toBeTruthy();
@@ -109,7 +109,7 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     fireEvent.click(satir(1));
     expect(within(ozet()!).queryByRole('button', { name: 'Düzenle' })).toBeNull();
     expect(within(ozet()!).queryByRole('button', { name: 'Kopyala' })).toBeNull();
-    expect(within(ozet()!).queryByText('Stok')).toBeNull();
+    expect(within(ozet()!).queryByText('Depoda')).toBeNull();
     expect(istekler.some((i) => i.yol.includes('malzeme-miktarlari'))).toBe(false);
     cleanup();
     await tabloAc(YAZAN);

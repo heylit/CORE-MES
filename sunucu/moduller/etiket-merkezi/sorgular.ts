@@ -125,6 +125,15 @@ export async function sonBasimlar(db: Db, kaynakTur: string, idler: readonly num
   return new Map(satirlar.map((s) => [s.id, s.zaman]));
 }
 
+// 5353: türün basılmış sayılan (sonBasimlar ile aynı tanım) bütün kayıtları; "yalnız hiç basılmayanlar" bunları dışarıda bırakır.
+export const basilmisIdler = async (db: Db, kaynakTur: string): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT k.kaynak_id AS id FROM etiket_merkezi_baski_kaydi k JOIN etiket_merkezi_baski b ON b.id = k.baski_id
+      WHERE k.kaynak_tur = $1 AND b.sonuc IN ('gonderildi', 'indirildi', 'yazdirildi')
+        AND NOT EXISTS (SELECT 1 FROM etiket_merkezi_baski_dusumu d WHERE d.baski_id = b.id)`,
+    [kaynakTur],
+  )).map((x) => x.id);
+
 // 4871: kaydın basılmış sayılan bütün baskılarının zamanları (kaçıncı basım).
 export async function basimZamanlari(db: Db, kaynakTur: string, idler: readonly number[]): Promise<Map<number, string[]>> {
   if (idler.length === 0) return new Map();

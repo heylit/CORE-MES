@@ -2,7 +2,6 @@ import { kuyrukSirasi, planReferanslari, type PlanliPaket } from '../../../../..
 
 // Sıradaki işlerin neden bu sırada olduğu; yalnız kayıttan okunur (Hazırlık'ın kuyruğu ve canlı plan). Sıralamaya girmeyen bir neden (aynı ayar,
 // malzemesi hazır, termin) yazılmaz; bilinmiyorsa cümle yoktur.
-export interface SiraNedeni { uzun: string; kisa: string }
 interface KuyrukIsi { state: string; pkg?: PlanliPaket | null; empty?: boolean }
 
 const GUN = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short' });
@@ -15,27 +14,27 @@ function baslama(baslangic: string, simdi: number): string | null {
   return GUN.format(t) === GUN.format(simdi) ? `başlangıç ${SAAT.format(t)}` : `${GUN.format(t)} ${SAAT.format(t)} başlar`;
 }
 
-export function siraNedenleri<T extends KuyrukIsi>(isler: readonly T[], simdi: number): Map<T, SiraNedeni> {
+export function siraNedenleri<T extends KuyrukIsi>(isler: readonly T[], simdi: number): Map<T, string> {
   const acik = isler.filter((x) => !x.empty && x.state !== 'done' && x.pkg);
   const refler = planReferanslari(acik.map((x) => x.pkg!));
-  const sonuc = new Map<T, SiraNedeni>();
+  const sonuc = new Map<T, string>();
   for (const x of acik) {
     const r = refler.get(x.pkg!);
     if (r === undefined) continue;
     const n = String(x.pkg!.tmi?.plan?.sira ?? '');
     const saat = x.state === 'queued' && r.saat !== null ? baslama(r.saat.baslangic, simdi) : null;
     switch (r.tur) {
-      case 'ayni': sonuc.set(x, { uzun: [`Planda ${n}.`, saat].filter(Boolean).join(' · '), kisa: `Planda ${n}.` }); break;
-      case 'yeni': sonuc.set(x, { uzun: `Plana yeni girdi (planda ${n}.)`, kisa: `Plana yeni girdi (${n}.)` }); break;
+      case 'ayni': sonuc.set(x, [`Planda ${n}.`, saat].filter(Boolean).join(' · ')); break;
+      case 'yeni': sonuc.set(x, `Plana yeni girdi (planda ${n}.)`); break;
       case 'disi': {
         const metin = x.pkg!.tmi?.plan?.canli === true ? 'Sıra plandan gelmiyor' : 'Planda yok';
-        sonuc.set(x, { uzun: kuyrukSirasi(x.pkg) === null ? metin : `${metin}; Hazırlık sıraladı`, kisa: metin });
+        sonuc.set(x, kuyrukSirasi(x.pkg) === null ? metin : `${metin}; Hazırlık sıraladı`);
         break;
       }
       case 'farkli': {
         const yon = r.metin.endsWith('öne alındı') ? 'öne' : 'geri';
         // Hazırlık'ın kuyruk kaydı yoksa sıranın kimden geldiği bilinmez, kişi yazılmaz.
-        sonuc.set(x, { uzun: kuyrukSirasi(x.pkg) === null ? `Planda ${n}. · ${yon} alındı` : `Hazırlık ${yon} aldı (planda ${n}.)`, kisa: `Planda ${n}. · ${yon} alındı` });
+        sonuc.set(x, kuyrukSirasi(x.pkg) === null ? `Planda ${n}. · ${yon} alındı` : `Hazırlık ${yon} aldı (planda ${n}.)`);
         break;
       }
     }

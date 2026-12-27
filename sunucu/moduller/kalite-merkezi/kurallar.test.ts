@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KM_KIMLIK_BICIMI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { onayAlaniDegisiyor as ekranOnayDegisiyor } from '../../../istemci/src/moduller/kalite-merkezi/yeni/kurallar.ts';
-import { GIRIS_KARNE_ANAHTARI, KM_DOSYA_SINIRI, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteSatirlari, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu } from './kurallar.ts';
+import { GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, ayniMiktarMi, ayrilanRedUyarisi, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteSatirlari, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, redToplami, serbestBirakanMrb, sorulacakLotlar, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu } from './kurallar.ts';
+import { IADE_KARARI_ADI } from './iade-karari-kurallar.ts';
 
 describe('Kalite Merkezi kuralları', () => {
   test('değişiklik izi: yeni iz kaydı yazılır, dolu iz kaydının üstüne yazılmaz, iz kaydı hiç silinmez', () => {
@@ -103,6 +104,28 @@ describe('Kalite Merkezi kuralları', () => {
     assert.deepEqual(serbestBirakmaPlani(bakiyeler.filter((b) => !b.karantinaKonumuMu), '1'), { karantinadan: null, yerinde: [{ konumId: 5, statuId: null, kaliteDurumu: 'red', miktar: '1' }] });
     assert.deepEqual(serbestBirakmaPlani(bakiyeler, '0'), { ret: 'serbestMiktarSifir' });
     assert.deepEqual(serbestBirakmaPlani(bakiyeler, '9.501'), { ret: 'serbestMiktarAsim' });
+  });
+
+  test('5380 sorulacak lotlar: bırakılabilecek redi olan her lot bildirilmeli, biri eksikse hepsi sorulur; redinin hepsi ayrılmış lot sorulmaz', () => {
+    const l = (partiId: number, redMiktar: string) => ({ partiId, redMiktar });
+    const lotlar = [l(1, '3'), l(2, '0'), l(3, '0.5')];
+    assert.deepEqual(sorulacakLotlar(lotlar, new Set()).map((x) => x.partiId), [1, 3]);
+    assert.deepEqual(sorulacakLotlar(lotlar, new Set([1])).map((x) => x.partiId), [1, 3]);
+    assert.deepEqual(sorulacakLotlar(lotlar, new Set([1, 3])), []);
+    assert.deepEqual(sorulacakLotlar([l(2, '0')], new Set()), []);
+    assert.deepEqual([ayniMiktarMi('2.50', '2.5'), ayniMiktarMi('2', '2.5')], [true, false]);
+    assert.equal(ayrilanRedUyarisi('ORN-L1', [{ ayrilan: '0' }]), null);
+    assert.equal(ayrilanRedUyarisi('ORN-L1', [{ ayrilan: '1.5' }, { ayrilan: '1' }]), 'Lot ORN-L1: yoldaki teslime ayrılmış 2.5 red parça bırakılamadı, red kaldı.');
+  });
+
+  // Hatalı parça, giriş kontrolü ve müşteri iadesi kararı kaydı sunucuda kapatır ve soruya cevap veremez: yazdıkları MRB metni
+  // karantinadan bırakan karar olursa kararın kendisi yazılamazdı.
+  test('5380 sunucunun yazdığı MRB kararları karantinadan bırakan karar değildir', () => {
+    const giris = (['kabul', 'sartli_kabul', 'red'] as const).flatMap((karar) => [true, false].flatMap((iade) => ['ORN-S1', null].map((siparisNo) => girisNcrGovdesi(
+      { malKabulNo: 'ORN-MK1', iade, malzemeKod: null, malzemeAd: null, partiEtiketi: null, tedarikciAdi: null, siparisNo, hataliMiktar: '1', gkkNot: null },
+      { karar, ncrNo: 'ORN-1', ciddiyet: 'Minör', not: null }, 'Deneme', '2026-01-01').mrb)));
+    for (const mrb of [...Object.values(HATALI_MRB), ...Object.values(IADE_KARARI_ADI), ...giris]) assert.equal(serbestBirakanMrb({ mrb }), null, String(mrb));
+    assert.equal(serbestBirakanMrb({ mrb: 'Tamir' }), 'Tamir');
   });
 
   test('KM-K91 kalite satırları: karantinadan taşınan ve yerindeki aynı bakiyeye düşerse tek satırda toplanır', () => {

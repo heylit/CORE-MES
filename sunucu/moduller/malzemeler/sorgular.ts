@@ -41,10 +41,15 @@ const LISTEDEKILER = `(${DEGISENLER} OR no = ANY($2::int[]))`;
 
 export function katalogKartlari(
   db: Db, sonra: string | null, gizli: readonly number[], d: Dilim,
-): Promise<{ kimlik: string; no: number; kayit: Record<string, unknown> | null; surum: number; acanId: number; acilis: string; duzenleyenId: number; duzenleme: string }[]> {
+): Promise<{
+  kimlik: string; no: number; kayit: Record<string, unknown> | null; surum: number; acanId: number; acilis: string; duzenleyenId: number; duzenleme: string;
+  onayDurumu: string; gonderenId: number | null; onaylayanId: number | null; onaylama: string | null; damga: unknown;
+}[]> {
   return db.sorgu(
     `SELECT kimlik, no, CASE WHEN onay_durumu = 'iptal' OR no = ANY($2::int[]) THEN NULL ELSE kayit END AS kayit, surum,
-            acan_kisi_id AS "acanId", ${zamanMetni('acilma')} AS acilis, guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
+            acan_kisi_id AS "acanId", ${zamanMetni('acilma')} AS acilis, guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme,
+            onay_durumu AS "onayDurumu", gonderen_kisi_id AS "gonderenId", onaylayan_kisi_id AS "onaylayanId", ${zamanMetni('onaylama')} AS onaylama,
+            kayit #> '{onay,onay}' AS damga
        FROM malzeme_katalog_karti WHERE ${LISTEDEKILER} ORDER BY no LIMIT $3 OFFSET $4`,
     [sonra, [...gizli], d.sinir, d.atla],
   );
@@ -67,6 +72,15 @@ export function katalogKartiKilitle(db: Db, kimlik: string): Promise<KatalogKart
             mukerrer_gerekcesi AS "mukerrerGerekcesi", kayit, ARRAY[aciklama_1, aciklama_2, aciklama_3] AS aciklamalar
        FROM malzeme_katalog_karti WHERE kimlik = $1 FOR UPDATE`,
     [kimlik],
+  );
+}
+
+// Aynı anda topluca onaya gönderilen ve hâlâ onay bekleyen kartlar (`onay.talep.t` ortak).
+export function onayGrubu(db: Db, gonderenKisiId: number, an: number): Promise<{ no: number; kimlik: string; stokKodu: string; ad: string | null }[]> {
+  return db.sorgu(
+    `SELECT no, kimlik, stok_kodu AS "stokKodu", kayit #>> '{com,ad}' AS ad FROM malzeme_katalog_karti
+      WHERE onay_durumu = 'onayda' AND gonderen_kisi_id = $1 AND kayit #> '{onay,talep,t}' = to_jsonb($2::bigint) ORDER BY no`,
+    [gonderenKisiId, an],
   );
 }
 
@@ -337,6 +351,14 @@ export async function malzemeKodSirasi(db: Db): Promise<number[]> {
   return (await db.sorgu<{ no: number }>('SELECT no FROM malzeme_katalog_karti ORDER BY stok_kodu COLLATE public.tr, no')).map((k) => k.no);
 }
 
+// "Kod ad" metninde geçen kartların numaraları. İptal ve deneme kartı da gelir, kart numarası aranmaz: bağlı kartın kodunu yazan liste
+// gördüğü kodu bulmalı, görmediğiyle eşleşmemelidir.
+export async function kodVeAdlaKartlar(db: Db, metin: string): Promise<number[]> {
+  return (await db.sorgu<{ no: number }>(
+    `SELECT k.no FROM malzeme_katalog_karti k WHERE ${SADE(`concat_ws(' ', k.stok_kodu, ${KATALOG_AD.replaceAll('kayit', 'k.kayit')})`)} LIKE $1`, [icindeDeseni(metin)],
+  )).map((k) => k.no);
+}
+
 export function katalogMalzemeOzetleri(db: Db, nolar: number[]): Promise<KatalogMalzemeOzeti[]> {
   return db.sorgu<KatalogMalzemeOzeti>(`SELECT ${OZET_SECIMI} WHERE k.no = ANY($1::int[])`, [nolar]);
 }
@@ -372,6 +394,9 @@ export async function katalogMalzemeAra(
   const sayim = await db.tek<{ toplam: string }>(`SELECT count(*) AS toplam FROM malzeme_katalog_karti k WHERE ${ARAMA_KOSULU}`, p);
   return { satirlar, toplam: Number(sayim?.toplam ?? 0) };
 }
+
+export const aktifKartTurleri = async (db: Db, gizli: readonly number[]): Promise<string[]> =>
+  (await db.sorgu<{ tur: string }>("SELECT DISTINCT tur FROM malzeme_katalog_karti WHERE onay_durumu = 'aktif' AND NOT (no = ANY($1::int[]))", [[...gizli]])).map((x) => x.tur);
 
 // 4515 (2 a): Logo'dan alınmış, hiç aktif olmamış, onay bekleyen (taslak ya da onayda) kartlar; satış kalemine uyarıyla girer.
 // Logo'ya CORE'dan giden kart aktif olduktan sonra gider; bu yüzden aktif olmamış ve Logo kaydı olan kart Logo'dan alınmıştır.

@@ -1,15 +1,7 @@
-import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
+import type { SayfaTanimi } from '../sayfa-tanimi.ts';
 
-// Malzeme 360 (kart 1296, 1277 a): yalnız okur; fiyat bölümü ayrıca finans.oku ister. Sayfayı açan roller `kurulum/yetki-matrisi.md`'dedir.
+// Malzeme 360'ın içeriği malzeme kartındadır; adres eski yer imleri için kartın sayfasına yönlenir. İşlem kartta beklenen siparişleri,
+// son partileri ve gideceği işleri açar; fiyat ayrıca finans.oku ister. Alan roller `kurulum/yetki-matrisi.md`'dedir.
 export const MALZEME_IZI_SAYFALARI = [
-  { yol: '/malzeme-izi', islem: 'sayfa.malzeme-izi', baslik: 'Malzeme 360', simge: 'pallet', grup: 'Stok', sira: 30 },
+  { yol: '/malzeme-izi', islem: 'sayfa.malzeme-izi', baslik: 'Malzeme kartı: gelecek ve partiler', simge: 'pallet', grup: 'Stok', sira: 30, menudeGizli: true },
 ] as const satisfies readonly SayfaTanimi[];
-
-export const MALZEME_IZI_IKINCI_MENU = {
-  kok: '/malzeme-izi',
-  baslik: 'Malzeme 360',
-  simge: 'pallet',
-  gruplar: [
-    { maddeler: [{ anahtar: 'malzeme', baslik: 'Malzeme 360', yol: '/malzeme-izi', simge: 'pallet', islem: 'sayfa.malzeme-izi' }] },
-  ],
-} as const satisfies IkinciMenuTanimi;

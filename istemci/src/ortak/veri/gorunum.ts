@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { AcilisTuru, GecisHizi, GorunumCevabi, HareketSeviyesi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { api } from './api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { ETKI_OZNITELIGI, etkilerDegisti } from './etki.ts';
 
 // Hareket dili ve açılış kurumun ayarıdır (Sistem Ayarları); kabuk her oturumda bir kez okur.
 export function useGorunum(acik: boolean) {
@@ -12,6 +13,8 @@ export function useGorunum(acik: boolean) {
       const g = await api.get<GorunumCevabi>('/gorunum').catch((hata: unknown) => {
         // Ayar okunamazsa bekleyen giriş gösterisi oynamaz; karşılama onu sonsuza dek beklemesin.
         bekleyenGirisiBirak();
+        // Okunmuş kapalı liste kökte kalır; hiç okunmadıysa etkiler varsayılanla çalışır.
+        etkilerDegisti();
         throw hata;
       });
       gorunumuSakla(g);
@@ -26,11 +29,11 @@ export function useGorunum(acik: boolean) {
 
 // Kurumun kapattığı etkileşim etkileri (kart 2086) kökte boşlukla ayrılmış liste olarak durur; CSS `~=`, kod etkiAcik ile okur.
 // Ayar her okunduğunda yeniden yazılır; Sistem Ayarları'nda değişince bu sorgu tazelenir. Alan yoksa hepsi açıktır.
-export const ETKI_OZNITELIGI = 'data-etki-kapali';
 export function etkileriUygula(etkiler: GorunumCevabi['etkiler']): void {
   const kapali = etkiler ? Object.entries(etkiler).filter(([, acik]) => !acik).map(([e]) => e) : [];
   const kok = document.documentElement;
   if (kapali.length === 0) kok.removeAttribute(ETKI_OZNITELIGI); else kok.setAttribute(ETKI_OZNITELIGI, kapali.join(' '));
+  etkilerDegisti();
 }
 
 // Performans modu cihaza aittir (zayıf tablet, eski bilgisayar): açıkken hareket sade, açılış ve süren animasyonlar kapalıdır.

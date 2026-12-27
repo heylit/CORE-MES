@@ -131,7 +131,7 @@ export function panoOzeti(b: PanoBolumleri): UretimPanosuCevabi['ozet'] {
   return {
     makine: b.makine === null ? null : {
       toplam: b.makine.durumlar.length, calisiyor: durumda('calisiyor'), plansizDurus: durumda('durdu'), planliDurus: durumda('planli-durus'),
-      acikCagri: b.makine.cagrilar.length, yukseltilenCagri: b.makine.cagrilar.filter((c) => c.yukseltildi).length, arizali: b.makine.durumlar.filter((d) => d.hal === 'ariza').length,
+      acikCagri: b.makine.cagrilar.length, yukseltilenCagri: b.makine.cagrilar.filter((c) => c.yukseltildi).length, arizali: durumda('ariza'),
     },
     hedef: b.hedef === null ? null : { planlanan: hedef.planlanan, yapilan: hedef.yapilan, planDisi: hedef.planDisi, hedefsiz: hedef.hedefsiz },
     sapma: b.sapma === null ? null : { is: b.sapma.isler.length, olay: b.sapma.olaylar.length + b.sapma.eksikIsler.length },

@@ -51,6 +51,7 @@
 .tc-it-hazirlik { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); }
 .tc-it-hazirlik span { display: inline-flex; align-items: center; gap: var(--b-1); font-weight: 600; }
 
+.tc-it-sutun { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-content: start; min-width: 0; }
 .tc-it-pano section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); align-content: start; min-width: 0; }
 .tc-it-pano { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-3); }
 .tc-it-kart { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-3); background: var(--panel-solid); min-width: 0; }

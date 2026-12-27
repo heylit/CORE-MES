@@ -33,7 +33,7 @@ export function useTalimatIsareti(urunId: number, revizyonId: number | null): (a
   };
 }
 
-// Eksikler listesi için şemadaki bütün ürünlerin talimatı: ürün ve revizyon başına bir okuma. Okunmayan ürünün adımı eksik sayılmaz.
+// Eksikler listesi için gösterilen bütün ürünlerin talimatı: ürün ve revizyon başına bir okuma. Okunmayan ürünün adımı eksik sayılmaz.
 export function useTalimatYok(urunler: readonly { urunId: string; revizyonId: string | null }[]): (urunId: string, a: { opNo: number | null; opId: string }, fason: boolean) => boolean {
   const ozetler = useTalimatOzetleri(urunler.map((x) => ({ urunId: Number(x.urunId), revizyonId: x.revizyonId === null ? null : Number(x.revizyonId) })));
   const sablonlar = useSablonlar();

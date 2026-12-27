@@ -74,7 +74,8 @@ export async function elleGirdiDenetle(
   return { zaman, ureten };
 }
 
-// 4770 D2: girişin yazması. bitir: adım giren adede ulaşmasa da biter (bitişi geri alınmış adım yeniden bitirilir). engeller: geçilenler;
+// 4770 D2: girişin yazması. bitir true: adım giren adede ulaşmasa da biter (bitişi geri alınmış adım yeniden bitirilir); false: ulaşsa da
+// bitmez (5381: katılacak hatalı parça bekleniyor); verilmezse giren adede ulaşınca biter. engeller: geçilenler;
 // acikKaldi: bitmesi gereken adım bitmediyse nedeni.
 export async function elleHareketYaz(
   db: Db, kullanici: Kullanici, id: number, g: ElleHareketGirdisi, secenek: { dusulen?: { isEmriId: number; adet: number } | undefined; bitir?: boolean } = {},
@@ -135,7 +136,7 @@ export async function elleHareketYaz(
       uyarilar.push((await servis.kayitAniyla(db, sayimAni, () => servis.emirSayim(db, g.operatorId, id, saglam, { isEmriId: adim.id, ilkParca }), kapsam)).uyari);
     }
     await hammaddeyiSor();
-    if (secenek.bitir === true || once + g.saglam + g.hurda === giren) {
+    if (secenek.bitir ?? once + g.saglam + g.hurda === giren) {
       const b = await kendiligindenBitir(db, g.operatorId, id, adim.id, sayimAni, kapsam);
       acikKaldi = b.acikKaldi;
       uyarilar.push(b.uyari ?? (b.acikKaldi === null || b.acikKaldi === ELLE_BASKASI_ACIK ? b.acikKaldi : `${ELLE_BITMEDI} ${b.acikKaldi}`));

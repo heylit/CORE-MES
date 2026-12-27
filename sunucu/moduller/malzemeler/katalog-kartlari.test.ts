@@ -152,6 +152,16 @@ describe('Malzeme Kataloğu kartları (gerçek PostgreSQL, gerçek giriş)', () 
     assert.equal(ikinci.stok_kodu, ilk.stok_kodu, 'kayıtlı kartın stok kodu değişmez');
   });
 
+  test('5370: toplu eklemenin taslağı reddedilmiş görünmez; aynı kimlikle yarışan iki istek tek kart açar', async () => {
+    const k = kart({ durum: 'taslak' });
+    const url = `/malzeme-katalogu-kartlari/${k.kimlik}/kaydet`;
+    const cevaplar = await Promise.all([istek(yazar, 'POST', url, k.govde(null)), istek(yazar, 'POST', url, k.govde(null))]);
+    assert.deepEqual(cevaplar.map((c) => c.statusCode).sort(), [200, 409]);
+    const liste = (await tamam<KatalogKartlariCevabi>(yazar, 'GET', '/malzeme-katalogu-kartlari?sayfaBoyu=500')).satirlar.filter((x) => x.kimlik === k.kimlik);
+    assert.equal(liste.length, 1);
+    assert.deepEqual(liste[0]!.kayit!['onay'], { durum: 'taslak' });
+  });
+
   test('Mükerrer: aynı anahtarla ikinci kart 409; gerekçeyle açılır', async () => {
     const a = kart({ anahtar: 'HM|metal|ayni' });
     await kaydet(yazar, a, null);
@@ -304,6 +314,32 @@ describe('Malzeme Kataloğu kartları (gerçek PostgreSQL, gerçek giriş)', () 
     assert.deepEqual([izi(duzenlenen.kimlik)?.acan.ad, izi(duzenlenen.kimlik)?.duzenleyen?.ad], ['Deneme k-yazar', 'Deneme k-onayci']);
     assert.ok(Date.parse(izi(duzenlenen.kimlik)?.duzenleyen?.zaman ?? '') > Date.parse(izi(duzenlenen.kimlik)?.acan.zaman ?? ''));
     assert.equal(izi(iptal.kimlik), undefined);
+  });
+
+  test('MKK-19 (5047) onaylayan: yalnız yürürlükteki onay; taslak, onayda ve iptal kartta yok, pasifte durur, etkin kartın değişiklik onayı sonuncudur', async () => {
+    const oku = async (kimlik: string) => (await tamam<KatalogKartlariCevabi>(okuyucu, 'GET', '/malzeme-katalogu-kartlari?sayfaBoyu=500')).satirlar.find((x) => x.kimlik === kimlik)!;
+    const k = kart();
+    const adlar = async () => (await oku(k.kimlik)).onaylar?.map((o) => o.ad);
+    let r = await kaydet(yazar, k, null);
+    assert.deepEqual(await adlar(), [], 'taslak');
+    r = await kaydet(yazar, k, r.surum, 'onayda');
+    assert.deepEqual(await adlar(), [], 'onayda');
+    r = await kaydet(onayci, k, r.surum, 'aktif');
+    const [o] = (await oku(k.kimlik)).onaylar!;
+    assert.deepEqual({ ...o, zaman: null }, { ad: 'Deneme k-onayci', zaman: null, vekaleten: null, ne: null });
+    assert.ok(Math.abs(Date.parse(o!.zaman!) - Date.now()) < 60_000);
+    // Etkin kartın değişiklik onayı yalnız karttaki damgaya basılır: etkinleşmeden iki saat sonraki onay.
+    await vt().sorgu(`UPDATE malzeme_katalog_karti SET onaylama = onaylama - interval '2 hours',
+      kayit = jsonb_set(kayit, '{onay,onay,by}', to_jsonb((SELECT id FROM kisi WHERE ad = 'Deneme k-onayci-iki'))) WHERE kimlik = $1`, [k.kimlik]);
+    assert.deepEqual(await adlar(), ['Deneme k-onayci-iki']);
+    r = await kaydet(onayci, k, r.surum, 'pasif');
+    assert.deepEqual(await adlar(), ['Deneme k-onayci-iki'], 'pasif');
+    r = await kaydet(onayci, k, r.surum, 'onayda');
+    assert.deepEqual(await adlar(), [], 'yeniden onayda');
+    await kaydet(onayci, k, r.surum, 'taslak');
+    assert.deepEqual(await adlar(), [], 'reddedildi');
+    await tamam(yazar, 'POST', `/malzeme-katalogu-kartlari/${k.kimlik}/iptal`);
+    assert.equal(await adlar(), undefined, 'iptal');
   });
 
   test('Önbellek: "sonra" verilince yalnız o andan (5 dakika payıyla) sonra değişen kartlar gelir; iptal gövdesiz gelir; bozuk an 400', async () => {

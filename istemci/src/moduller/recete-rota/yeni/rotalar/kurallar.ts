@@ -150,6 +150,17 @@ export function birlesebilenDallar(liste: readonly Adim[], i: number): string[] 
 export const dalYaz = (a: Adim, dal: string | null): Adim => ({
   ...a, dal, birlesen: adimBirlesen(a).filter((d) => d !== dal), ...(dal === null && a.adetCarpani != null ? { adetCarpani: null } : {}),
 });
+// Dalın çarpanı tektir: başka dala geçen adım o dalın çarpanını alır. Dalda başka adım yoksa kendi çarpanı kalır.
+export const dalaGecir = (adimlar: readonly Adim[], a: Adim, dal: string | null): Adim => {
+  const es = dal === null ? undefined : adimlar.find((x) => x.id !== a.id && adimDali(x) === dal);
+  return { ...dalYaz(a, dal), ...(es ? { adetCarpani: es.adetCarpani ?? null } : {}) };
+};
+// Son adımı da başka dala geçen dal kalmaz; birleşme işareti de kalkar (yoksa "dalın adımı yok" hatası çıkar).
+export const dalDegistir = (adimlar: readonly Adim[], adimId: string, dal: string | null): Adim[] => {
+  const sonra = adimlar.map((a) => (a.id === adimId ? dalaGecir(adimlar, a, dal) : a));
+  const kalkan = adimlar.flatMap((a) => adimDali(a) ?? []).filter((d) => !sonra.some((a) => adimDali(a) === d));
+  return sonra.map((a) => kalkan.reduce((b, d) => (adimBirlesen(b).includes(d) ? birlesenYaz(b, d, false) : b), a));
+};
 export const adimCarpani = (a: Pick<Adim, 'adetCarpani'>): number => a.adetCarpani ?? 1;
 export const carpanYaz = (a: Adim, v: number | null): Adim => ({ ...a, adetCarpani: v === null || v <= 1 ? null : Math.min(1000, Math.round(v)) });
 export const birlesenYaz = (a: Adim, d: string, sec: boolean): Adim => ({
@@ -264,16 +275,6 @@ export function dalYerlesimi(adimlar: readonly Adim[]): DalYerlesimi {
   yer.forEach((y, id) => { const sr = satirlar[y.satir]; if (sr) sr[seritler.indexOf(y.serit)] = id; });
   return { satirlar, seritler, yer, ilkAdimlar, acikUclar };
 }
-// C: adım sürüklenip bir kolun sütununa bırakılınca o kola geçer ve kolun son adımının ardına taşınır; ana hat sütununda dalı kalkar.
-export function kolaTasi(adimlar: readonly Adim[], adimId: string, dal: string | null, sonId: string): Adim[] {
-  const son = adimlar.find((a) => a.id === sonId);
-  const yer = sonId === adimId ? [...adimlar] : adimArkasinaTasi(adimlar, adimId, sonId);
-  // Kola geçen adım kolun çarpanını alır (D: çarpan kolda tektir).
-  const sonra = yer.map((a) => (a.id !== adimId ? a : dal === null ? dalYaz(a, null) : { ...dalYaz(a, dal), adetCarpani: son?.adetCarpani ?? null }));
-  // Son adımı da taşınan dal kalmaz; birleşme işareti de kalkar (yoksa "dalın adımı yok" hatası çıkar).
-  const kalan = new Set(sonra.flatMap((a) => adimDali(a) ?? []));
-  return sonra.map((a) => (adimBirlesen(a).some((d) => !kalan.has(d)) ? { ...a, birlesen: adimBirlesen(a).filter((d) => kalan.has(d)) } : a));
-}
 
 // F: düzenlerken dal denetimi (sunucuyla aynı kural); hatalı adımın kimliği ve iletisi, yoksa null.
 export function dalHatasi(adimlar: readonly Adim[]): { adimId: string | null; ileti: string } | null {
@@ -330,9 +331,6 @@ export function kartBasligi(m: Malzeme | undefined, adim: Adim | null, opAdi: (o
   if (!adim) return m ? m.code : '?';
   return `${m ? turKisa(m.type) : ''} OP ${String(statuNo(adim))} ${opAdi(adim.opId) ?? 'Adım'}`.trim();
 }
-
-// Ara kart (statülü kart) emrin adediyle sayılır, birimi adettir; son adımın çıktısı (adım yok) malzemenin kendi birimini korur.
-export const kartBirimi = (m: Malzeme | undefined, adim: Adim | null): string => (adim ? 'adet' : m?.unit ?? '');
 
 // Bir adımda aynı malzeme iki kez giren olamaz (rota modülü de reddeder, RT-55); ekran eklemeden önce engeller. Değiştirilen girenin kendi
 // sırası (haric) sayılmaz: gireni kendi malzemesiyle değiştirmek serbesttir. Dönen, var olan girenin sırasıdır.
@@ -603,16 +601,7 @@ export function seritteKaydir(adimlar: readonly Adim[], id: string, yon: -1 | 1)
   return seritteYerlestir(adimlar, id, yon === 1 ? k.id : seritKomsusu(adimlar, k.id, -1)?.id ?? null);
 }
 export const adimSil = (adimlar: readonly Adim[], id: string): Adim[] => yenidenNumarala(sirali(adimlar).filter((x) => x.id !== id));
-// Toplu değişiklik (tablo): atölye dışındaki adımın (fason, dış kontrol) istasyonu ve süresi yoktur, o adımlar olduğu gibi kalır.
-// Verilmeyen alan değişmez; istasyon tek adımdaki kuralla yazılır (makine seçimi yeni istasyonda kalkar).
-export interface TopluDegisim { istasyonId?: string; setup?: number; proc?: number }
 export const icerideMi = (a: Adim): boolean => !fasonMu(a) && !disKontrolMu(a);
-export const topluGuncelle = (adimlar: readonly Adim[], idler: ReadonlySet<string>, d: TopluDegisim): Adim[] => adimlar.map((a) => {
-  if (!idler.has(a.id) || !icerideMi(a)) return a;
-  let b = d.istasyonId === undefined ? a : istasyonYaz(a, d.istasyonId);
-  if (d.setup !== undefined) b = sureYaz(b, 'setup', d.setup);
-  return d.proc === undefined ? b : sureYaz(b, 'proc', d.proc);
-});
 // Seçili adımlar birlikte bir sıra kayar: aralarındaki sıra korunur, uca dayanan blok yerinde kalır.
 export function topluTasi(adimlar: readonly Adim[], idler: ReadonlySet<string>, yon: -1 | 1): Adim[] {
   const l = yon === -1 ? sirali(adimlar) : sirali(adimlar).reverse();
@@ -717,7 +706,7 @@ export function hizliCozumle(metin: string): HizliYazi {
 }
 const HIZLI_ONERI = 8;
 // Sıra: kısaltması ya da kodu tam uyan, öyle başlayan, adı öyle başlayan, gerisi.
-export function hizliOneriler(ops: readonly Operasyon[], aranan: string): Operasyon[] {
+export function hizliOneriler(ops: readonly Operasyon[], aranan: string, enCok = HIZLI_ONERI): Operasyon[] {
   const sade = (x: string) => kucuk(x).replace(/ı/g, 'i');
   const s = sade(aranan);
   const puan = (o: Operasyon): number => {
@@ -727,7 +716,7 @@ export function hizliOneriler(ops: readonly Operasyon[], aranan: string): Operas
     return sade(o.name).startsWith(s) ? 2 : 3;
   };
   return ops.filter((o) => o.aktif && urunAra({ code: `${o.abbr ?? ''} ${o.code}`, name: o.name }, aranan))
-    .sort((a, b) => puan(a) - puan(b) || a.name.localeCompare(b.name, 'tr')).slice(0, HIZLI_ONERI);
+    .sort((a, b) => puan(a) - puan(b) || a.name.localeCompare(b.name, 'tr')).slice(0, enCok);
 }
 export function hizliAdim(op: Operasyon, y: HizliYazi, id: string): Adim {
   const [ilk, ikinci] = y.sayilar.map(sayiGirisi);

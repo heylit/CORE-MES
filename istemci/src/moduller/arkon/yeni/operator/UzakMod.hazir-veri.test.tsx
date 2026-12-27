@@ -22,7 +22,7 @@ const ac = (get: (s: string, k: string) => Promise<unknown>) => {
   const depo = { DB: { get: vi.fn(get) }, coz: async <T,>(x: T) => x, Cache: { get: async () => null, put: async () => undefined } };
   render(
     <ArkonBaglamiKaynagi.Provider value={{ depo } as unknown as ArkonBaglami}>
-      <UzakMod is={is} gorev={null} D={{ due: [], next: null, who: {}, why: {} }} since={null} istasyon="IST-DENEME" uyan={() => {}} />
+      <UzakMod is={is} gorev={null} D={{ due: [], next: null, who: {}, why: {} }} since={null} istasyon="IST-DENEME" kalan={4} toplam={5} uyan={() => {}} />
     </ArkonBaglamiKaynagi.Provider>,
   );
   return depo;

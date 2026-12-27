@@ -29,14 +29,15 @@ export function AyrintiliRozet({ ton, metin, baslik, ayrinti, simge }: Ayrintili
       {rozet}<Simge ad="chev-right" boyut="k" />
     </button>
   );
-  return <BalonluRozet dugme={dugme} acik={acik} kapat={kapat} baslik={baslik} ayrinti={ayrinti} />;
+  return <BalonluDugme dugme={dugme} acik={acik} kapat={kapat} baslik={baslik} ayrinti={ayrinti} />;
 }
 
-function BalonluRozet({ dugme, acik, kapat, baslik, ayrinti }: {
-  dugme: (capa?: React.Ref<HTMLButtonElement>) => ReactNode; acik: boolean; kapat: () => void; baslik: string; ayrinti: ReactNode;
+// Düğme ve altında açılan balon. `odakli: false` üzerine gelince açılan balondur: odağı almaz, Kapat düğmesi yoktur.
+export function BalonluDugme({ dugme, acik, kapat, baslik, ayrinti, odakli = true }: {
+  dugme: (capa?: React.Ref<HTMLButtonElement>) => ReactNode; acik: boolean; kapat: () => void; baslik: string; ayrinti: ReactNode; odakli?: boolean;
 }) {
   const { capa, katman } = useAcilirKonum<HTMLButtonElement, HTMLDivElement>(acik);
-  const kutu = useKatman<HTMLDivElement>(acik, kapat);
+  const kutu = useKatman<HTMLDivElement>(acik && odakli, kapat);
   // Dışarı basınca kapanır; rozetin kendisine basış düğmenin işidir (aç / kapat).
   useEffect(() => {
     if (!acik) return undefined;
@@ -56,10 +57,10 @@ function BalonluRozet({ dugme, acik, kapat, baslik, ayrinti }: {
     <span className="tc-ar">
       {dugme(capa)}
       {acik && createPortal(
-        <div ref={ref} className="tc-acilir-katman tc-ar-balon" role="dialog" aria-label={baslik} tabIndex={-1} onClick={(o) => { o.stopPropagation(); }}>
+        <div ref={ref} className="tc-acilir-katman tc-ar-balon" role={odakli ? 'dialog' : 'tooltip'} aria-label={baslik} tabIndex={-1} onClick={(o) => { o.stopPropagation(); }}>
           <div className="tc-ar-balon-ust">
             <strong>{baslik}</strong>
-            <button type="button" className="tc-ar-kapat" aria-label="Kapat" onClick={kapat}><Simge ad="x" boyut="k" /></button>
+            {odakli && <button type="button" className="tc-ar-kapat" aria-label="Kapat" onClick={kapat}><Simge ad="x" boyut="k" /></button>}
           </div>
           <div className="tc-ar-metin">{ayrinti}</div>
         </div>,

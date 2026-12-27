@@ -55,7 +55,7 @@ test('patlamış rotada ara hâl çıktısı adıyla sonraki adımın girdisi ol
     await page.setViewportSize({ width: 1280, height: 800 });
   }
   // Hazır "Malzeme" görünümü girdi ve çıktıyı yakın getirir: girdi hücresi solda.
-  await page.getByRole('button', { name: 'Malzeme', exact: true }).click();
+  await page.getByRole('group', { name: 'Patlamış rota görünümleri' }).getByRole('button', { name: 'Malzeme', exact: true }).click();
   await expect(cikti).toBeVisible();
   await hizala(girdi, 'sol');
   await page.screenshot({ path: bilgi.outputPath('patlamis-malzeme-girdi.png') });
@@ -69,7 +69,7 @@ test('patlamış rotada kartsız ara hâl statü adıyla yazılır', async ({ pa
   const cikti = tablo.getByText(/^Ara hâl: ORN taşlama öncesi → OP \d+$/);
   await expect(cikti).toBeVisible();
   await expect(tablo.getByText(/^ORN taşlama öncesi ← OP \d+$/)).toBeVisible();
-  await page.getByRole('button', { name: 'Malzeme', exact: true }).click();
+  await page.getByRole('group', { name: 'Patlamış rota görünümleri' }).getByRole('button', { name: 'Malzeme', exact: true }).click();
   await hizala(cikti, 'sag');
   await page.screenshot({ path: bilgi.outputPath('patlamis-statu.png') });
   expect(ag.hatalar).toEqual([]);

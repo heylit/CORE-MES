@@ -57,6 +57,8 @@ export function ekranliBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
     window.history.replaceState(null, '', adres);
     queueMicrotask(() => { kapat(); bagla({ ...secenek, git, yol, sayfa }); });
   };
+  // Uygulamada merkez kendi yolunda bağlanır.
+  if (window.location.pathname !== secenek.yol) window.history.replaceState(null, '', secenek.yol);
   bagla({ ...secenek, git });
   return () => { kapat(); };
 }

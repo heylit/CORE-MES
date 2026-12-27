@@ -32,10 +32,13 @@ describe('satırlar', () => {
 });
 
 describe('kutular', () => {
-  const kalan = (b: Bakis, k: Kutu) => adlar(kur(b).filter(kutudaMi(c, k)));
+  const kalan = (b: Bakis, k: Kutu, x = c) => adlar(kur(b, x).filter(kutudaMi(x, k)));
+  const duran = { ...c, makine: { ...c.makine!, durumlar: c.makine!.durumlar.map((d) => (d.makineId === 2 ? { ...d, durum: 'durdu' as const } : d)) } };
   it('kutu, sayısını yazdığı kümeyi bırakır', () => {
     expect(kalan('makine', 'calisan')).toEqual(['ORN-M1:11', 'ORN-M1:12', 'ORN-M1:13']);
-    expect(kalan('makine', 'duran')).toEqual(['ORN-M2:13']);
+    expect(kalan('makine', 'duran', duran)).toEqual(['ORN-M2:13']);
+    // Arızalı makine plansız duruş kutusunda değil, bakım kutusundadır.
+    expect(kalan('makine', 'duran')).toEqual([]);
     expect(kalan('makine', 'geride')).toEqual(['ORN-M1:11', 'ORN-M1:12', 'ORN-M1:13']);
     expect(kalan('emir', 'geride')).toEqual(['ORN-UE-1:11']);
     expect(kalan('emir', 'eksik')).toEqual(['ORN-UE-2:12']);
@@ -46,7 +49,7 @@ describe('kutular', () => {
   it('sayılar ve birimleri; eksik ve sapan iş sayısı süzülen iş sayısıdır', () => {
     const g = kutuGorunumleri(c);
     expect(g.map((x) => [x.kutu, x.deger, x.alt])).toEqual([
-      ['calisan', '1 / 3', 'OEE %50'], ['geride', '22 / 90', '3 hatalı\n1 makine geride'], ['duran', '1', 'Bugün 1 sa 35 dk\n0 planlı duruş'], ['eksik', '1', '1 iş uyarılı'],
+      ['calisan', '1 / 3', 'OEE %50'], ['geride', '22 / 90', '3 hatalı\n1 makine geride'], ['duran', '0', 'Bugün 1 sa 35 dk\n0 planlı duruş'], ['eksik', '1', '1 iş uyarılı'],
       ['sapma', '1', '1 açık olay'], ['bakim', '2', '1 arıza, 1 geciken bakım'], ['cagri', '1', '1 yükseltildi'],
     ]);
     for (const k of ['eksik', 'sapma'] as const) expect(String(kalan('emir', k).length)).toBe(g.find((x) => x.kutu === k)!.deger);
@@ -163,7 +166,7 @@ describe('tesis seçimi', () => {
 describe('yazılar', () => {
   it('nedeni girilmemiş duruş yazılır; çalışan ve planlı duran makinede yazılmaz', () => {
     const neden = (o: object) => durusNedeni({ ust: { ...dal('makine', 'ORN-M2').ust, durum: { ...c.makine!.durumlar[1]!, ...o } } });
-    expect([neden({}), neden({ neden: null }), neden({ neden: null, durum: 'calisiyor' }), neden({ neden: null, durum: 'planli-durus' })]).toEqual(['Takım kırıldı', 'Neden girilmedi', null, null]);
+    expect([neden({}), neden({ neden: null, durum: 'durdu' }), neden({ neden: null, durum: 'calisiyor' }), neden({ neden: null, durum: 'planli-durus' })]).toEqual(['Takım kırıldı', 'Neden girilmedi', null, null]);
   });
   it('kesin hedef plandakinden farklıysa, hedef yoksa nedeni; bekleyen işin planı kesine katılır', () => {
     const k = c.hedef!.kaynaklar[0]!;
@@ -220,6 +223,27 @@ describe('yazılar', () => {
     expect(hazirlikMetni(c, dal('makine', 'ORN-M3'))).toBeNull();
     expect(hazirlikMetni(c, kur('emir')[0]!)).toEqual({ metin: '1 / 1 madde', ton: 'run' });
   });
+  it('5363: gereken maddesi olmayan işte "0 / 0 madde" değil işin terminaldeki yeri; hazır ama gönderilmemiş iş satırında ve dalında söylenir', () => {
+    const s = kur('emir').find((x) => x.is!.isEmriId === 12)!;
+    const metin = (h: Partial<NonNullable<Satir['hazirlik']>>, durum: 'bekliyor' | 'calisiyor' | 'tamam' = 'bekliyor') =>
+      hazirlikMetni(c, { ...s, is: { ...s.is!, durum }, hazirlik: { ...s.hazirlik!, maddeler: [{ madde: 'yayin', hal: 'gerekmez' }], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, ...h } })?.metin;
+    expect([metin({ paket: null }), metin({ paket: 'draft' }), metin({ paket: 'published' }), metin({ paket: 'published', gonderilecek: 'degisti' }), metin({ paket: 'done' }), metin({ paket: null }, 'tamam')])
+      .toEqual(['Gönderilmedi', 'Gönderilmedi', 'Terminalde', 'Değişti, gönderilmedi', 'Bitti', 'Bitti']);
+    expect(metin({ paket: 'draft', maddeler: [{ madde: 'yayin', hal: 'muaf' }] })).toBe('Gönderilmedi');
+    // Başlamış iş gönderilecek iş değildir.
+    expect([metin({ paket: null }, 'calisiyor'), metin({ paket: 'draft' }, 'calisiyor'), metin({ paket: 'published' }, 'calisiyor')]).toEqual([undefined, undefined, 'Terminalde']);
+    const dolu = { tamam: 5, gerekli: 5 };
+    expect([metin({ ...dolu, paket: 'draft' }), metin({ ...dolu, paket: 'published' }), metin({ ...dolu, paket: 'draft' }, 'calisiyor'), metin({ ...dolu, tamam: 4, eksik: 1, paket: 'draft' })])
+      .toEqual(['5 / 5 madde, gönderilmedi', '5 / 5 madde', '5 / 5 madde', '4 / 5 madde']);
+    // Dal: iki makinede duran 13 bir kez, başlamış 11 ve kalite kararı bekleyen 14 hiç sayılmaz.
+    const kapali = ornekCevap();
+    kapali.hazirlik!.isler = kapali.hazirlik!.isler.map((h) => ({ ...h, maddeler: [{ madde: 'yayin' as const, hal: 'gerekmez' as const }], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: 'draft' as const, ...(h.isEmriId === 14 ? { terminaleGitmez: true } : {}) }));
+    const dalin = (b: Bakis, kod: string) => hazirlikMetni(kapali, baslikSatiri(dallar(kapali, b).find((u) => u.kod === kod)!))?.metin;
+    expect([dalin('makine', 'ORN-M1'), dalin('makine', 'ORN-M2'), dalin('emir', 'ORN-UE-1'), dalin('emir', 'ORN-UE-3')]).toEqual(['2 iş gönderilmedi', '1 iş gönderilmedi', '1 iş gönderilmedi', 'Tamam']);
+    // Paketi bitmiş, durumu henüz bekleyen iş dalda gönderilmemiş sayılmaz.
+    kapali.hazirlik!.isler = kapali.hazirlik!.isler.map((h) => ({ ...h, paket: 'done' as const }));
+    expect([dalin('makine', 'ORN-M1'), dalin('emir', 'ORN-UE-1')]).toEqual(['Tamam', 'Tamam']);
+  });
   // Aynı iş Hazırlık listesinin girdisiyle ve panonun girdisiyle okunur; iki ekran aynı durumu yazar.
   it('hazırlık durumu, Hazırlık listesinin durumudur: sekiz hâl', () => {
     const m = (hal: 'tamam' | 'eksik' | 'uyari') => [{ madde: 'malzeme' as const, hal }, { madde: 'yayin' as const, hal: 'eksik' as const }, { madde: 'cnc' as const, hal: 'gerekmez' as const }];
@@ -258,12 +282,29 @@ describe('işlem', () => {
   it('bekleyen işin sıradaki adımı: eksikse hazırla, terminaldeyse geri çek; süren işte düğme yok', () => {
     expect([11, 12, 13].map((id) => satirEylemi(c, is(id), HEPSI))).toEqual([null, 'hazirla', 'geri-cek']);
   });
-  it('yalnız "terminale gönderildi" eksikse iş hazırdır: taslak gönderilir, paketi olmayan önce hazırlanır; fason işte düğme yok', () => {
-    const yayin = (hal: 'eksik' | 'gerekmez') => ({ maddeler: [{ madde: 'malzeme' as const, hal: 'tamam' as const }, { madde: 'yayin' as const, hal }], eksik: hal === 'eksik' ? 1 : 0 });
-    expect(hazirla({ ...yayin('eksik'), paket: 'draft' })).toBe('gonder');
-    expect(hazirla({ ...yayin('eksik'), paket: null })).toBe('hazirla');
-    expect(hazirla({ ...yayin('eksik'), paket: 'done' })).toBeNull();
-    expect(hazirla({ ...yayin('gerekmez'), paket: null })).toBeNull();
+  // Satırlar: madde hâli, [paket yok, taslak, gönderilmiş, değişmiş, çizimsiz, bitmiş]; sonra aynısı sürerken ve duraklıyken.
+  it('5363: "terminale gönderildi" maddesi şablonda kapalıyken de iş gönderilir ve geri çekilir; açıkken sonuç değişmez', () => {
+    const PAKETLER = [{ paket: null }, { paket: 'draft' }, { paket: 'published' }, { paket: 'published', gonderilecek: 'degisti' }, { paket: 'published', gonderilecek: 'cizimsiz' }, { paket: 'done' }] as const;
+    const sira = (hal: 'eksik' | 'tamam' | 'gerekmez', durum: 'bekliyor' | 'calisiyor' | 'durakli' = 'bekliyor') => PAKETLER.map((p) => satirEylemi(c, {
+      ...is(12), is: { ...is(12).is!, durum }, hazirlik: { ...is(12).hazirlik!, maddeler: [{ madde: 'malzeme', hal: 'tamam' }, { madde: 'yayin', hal }], eksik: hal === 'eksik' ? 1 : 0, ...p },
+    }, HEPSI));
+    expect(sira('gerekmez')).toEqual(['gonder', 'gonder', 'geri-cek', 'gonder', 'gonder', null]);
+    expect(sira('eksik')).toEqual(['hazirla', 'gonder', 'geri-cek', 'gonder', 'gonder', null]);
+    expect(sira('tamam')).toEqual(['hazirla', 'gonder', 'geri-cek', 'gonder', 'gonder', null]);
+    for (const hal of ['gerekmez', 'eksik'] as const) for (const durum of ['calisiyor', 'durakli'] as const) expect(sira(hal, durum)).toEqual([null, null, null, 'gonder', 'gonder', null]);
+  });
+  it('5363: madde kapalıyken durduran madde eksikse önce hazırlanır, yalnız uyaran eksikse gönderilir; dikkat yazısı gerçek eksiği sayar', () => {
+    const kapali = (hal: 'eksik' | 'uyari') => ({ maddeler: [{ madde: 'malzeme' as const, hal }, { madde: 'yayin' as const, hal: 'gerekmez' as const }], eksik: hal === 'eksik' ? 1 : 0, uyari: hal === 'uyari' ? 1 : 0, paket: 'draft' as const });
+    expect([hazirla(kapali('eksik')), hazirla(kapali('uyari'))]).toEqual(['hazirla', 'gonder']);
+    expect(dikkat({ ...is(12), is: { ...is(12).is!, dikkat: 'eksik' }, hazirlik: { ...is(12).hazirlik!, ...kapali('eksik') } })?.metin).toBe('Malzeme yok');
+  });
+  it('5363: kararı bekleyen kalite adımı gönderilmez; yetkisi olmayan ve istasyonsuz işte madde kapalıyken de "Gönder" yok', () => {
+    const kapali = { maddeler: [], eksik: 0, gerekli: 0, tamam: 0, paket: null };
+    expect(hazirla({ ...kapali, terminaleGitmez: true })).toBeNull();
+    expect(hazirlikMetni(c, { ...is(12), hazirlik: { ...is(12).hazirlik!, ...kapali, terminaleGitmez: true } })).toBeNull();
+    const yayinKapali = { ...kapali, maddeler: [{ madde: 'yayin' as const, hal: 'gerekmez' as const }] };
+    expect([hazirla(yayinKapali), hazirla(yayinKapali, { ...HEPSI, gonder: false }), hazirla(yayinKapali, { ...HEPSI, hazirlik: false })]).toEqual(['gonder', 'hazirla', null]);
+    expect(satirEylemi(c, { ...is(12), is: { ...is(12).is!, istasyonId: null, istasyon: null }, hazirlik: { ...is(12).hazirlik!, ...yayinKapali } }, HEPSI)).toBe('hazirla');
   });
   it('değişmiş paket yeniden gönderilir: beklerken ve sürerken; biten işte, göndermeyen kişide değil', () => {
     const h = { maddeler: [], eksik: 0, paket: 'published' as const, gonderilecek: 'degisti' as const };

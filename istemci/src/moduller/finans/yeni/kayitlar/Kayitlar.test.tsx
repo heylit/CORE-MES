@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { CAKISMA_YOLLARI, baskasiYazarkenKaydet, cakismaSunucusu } from '../../../../ortak/veri/cakisma-test-ortak.ts';
 import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { ILK_SINIR } from './kurallar.ts';
 import { finansAc, json, OKUYAN, sunucuKur, YAZAN, type Istek } from '../test-ortak.tsx';
@@ -226,5 +227,38 @@ describe('Kayıtlar', () => {
     // Ad iki kez başlıktır (kart ve altındaki cari hesap, prototipteki gibi).
     expect((await screen.findAllByRole('heading', { name: 'Deneme Tedarik' })).length).toBeGreaterThan(0);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Kaydı düzenle açıkken belgeyi başkası düzeltir', () => {
+  const ac = async () => {
+    const ham = ornekHamVeri();
+    sunucuKur(YAZAN);
+    const d = cakismaSunucusu({
+      oku: (y) => y.startsWith('/finans/belgeler') && !/belgeler\/\d/.test(y), yaz: /belgeler\/2\/duzelt$/, yeniSurum: 2,
+      yeni: { satirlar: ham.belgeler.map((b) => (b.id === 2 ? { ...b, vade: '2026-09-20', surum: 2 } : b)), toplam: ham.belgeler.length, sayfa: 1, sayfaBoyu: 200 },
+      cevap: () => ({ belge: { ...ham.belgeler[1], surum: 3 } }),
+    });
+    finansAc('/finans/kayitlar');
+    fireEvent.click((await screen.findAllByRole('row', { name: /Hammadde.*gecikti/ }))[0]!);
+    const p = await screen.findByRole('dialog', { name: 'Kaydı düzenle' });
+    fireEvent.change(within(p).getByLabelText('Açıklama'), { target: { value: 'Benim notum' } });
+    return { d, p, kaydet: () => { fireEvent.click(within(p).getByRole('button', { name: 'Değişiklikleri kaydet' })); } };
+  };
+
+  it.each(CAKISMA_YOLLARI)('%s: onun düzeltmesi silinmez', async (yol) => {
+    const { d, kaydet } = await ac();
+    expect(new Set(await baskasiYazarkenKaydet(yol, d, kaydet))).toEqual(new Set([409]));
+  });
+
+  it('"Kaydı yenile" onun yazdığını forma getirir; üstüne yapılan değişiklik kaydedilir', async () => {
+    const { d, p, kaydet } = await ac();
+    await baskasiYazarkenKaydet('arkada yenilendi', d, kaydet);
+    fireEvent.click(await within(p).findByRole('button', { name: 'Kaydı yenile' }));
+    expect(within(p).getByLabelText<HTMLInputElement>('Vade tarihi').value).toBe('2026-09-20');
+    expect(within(p).getByLabelText<HTMLInputElement>('Açıklama').value).not.toBe('Benim notum');
+    fireEvent.change(within(p).getByLabelText('Açıklama'), { target: { value: 'Benim notum' } });
+    kaydet();
+    await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });
   });
 });

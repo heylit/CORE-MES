@@ -1,4 +1,4 @@
-import { gorevSec, type GorevTuru } from './kurallar.ts';
+import { gorevSec, ISI_BITIR, type GorevTuru } from './kurallar.ts';
 import type { Gorev, IlkParcaDurumu, Is, KontrolTakvimi } from './tipler.ts';
 import { sinirYazisi } from '../../../../ortak/cizim/kurallar.ts';
 import { sayi } from '../cekirdek/bicim.ts';
@@ -37,6 +37,7 @@ export interface SimdiEki {
   talimat?: number;
   maddeler?: readonly { id: string; ad: string }[];
   hedefDolu?: boolean;
+  hedefYazisi?: string;
   ertelendi?: (anahtar: string) => boolean;
 }
 
@@ -96,7 +97,7 @@ function ekGorevler(o: Is, ek: SimdiEki): SimdiGorevi[] {
   }
   if (baslamadi) for (const m of ek.maddeler ?? []) l.push({ tur: 'madde', tone: 'hazard', icon: 'wrench', t: m.ad, d: 'Hazırlık maddesi', act: 'madde', btn: 'Yapıldı', toolId: m.id });
   if (ek.hedefDolu === true && o.state === 'running') {
-    l.push({ tur: 'hedef', tone: 'done', icon: 'flag', t: 'Hedef doldu', d: `${sayi(o.good)} / ${sayi(o.target)} · işi bitir`, act: 'finish', btn: 'Bitir' });
+    l.push({ tur: 'hedef', tone: 'done', icon: 'flag', t: 'Hedef doldu', d: `${ek.hedefYazisi ?? `${sayi(o.good)} / ${sayi(o.target)}`} · işi bitir`, act: 'finish', btn: ISI_BITIR });
   }
   return l;
 }

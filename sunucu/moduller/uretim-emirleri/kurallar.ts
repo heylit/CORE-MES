@@ -1041,6 +1041,9 @@ export const otomatikKontrolMu = (i: { tur: string; ekAciklama: string | null })
 // 4298: rotadan gelen dış kontrol adımı (GKK ya da KYM tipli, kaynaksız) otomatik kontrol adımıyla aynı yoldan yürür: terminalden
 // başlamaz, Kalite Merkezi'nin kararıyla kapanır. Türü operasyon tipinden okunur (bayrak yalnız bu iki tipte durur).
 export const kontrolAdimiMi = (i: { tur: string; ekAciklama: string | null; kontrolDisi?: boolean }): boolean => otomatikKontrolMu(i) || i.kontrolDisi === true;
+// 5363: adımın terminale gidip gitmediği kendisinden okunur. Hazırlık şablonunda "Terminale gönderildi" maddesinin kapalı olması yalnız denetimi
+// kaldırır; iş yine gönderilir.
+export const terminaleGiderMi = (i: Parameters<typeof fasonMu>[0] & Parameters<typeof kontrolAdimiMi>[0]): boolean => !fasonMu(i) && !kontrolAdimiMi(i);
 // 5221: emrin çıktısı fasondan mı dönüyor. Adımlar sondan başa verilir; fasonun ardındaki kontrol adımı plana girmez, atlanır.
 export function ciktiFasonu<T extends { fason: boolean; tur: string; ekAciklama: string | null; kontrolDisi?: boolean }>(sondanBasa: readonly T[]): T | null {
   const son = sondanBasa.find((a) => a.fason || !kontrolAdimiMi(a));
@@ -2544,6 +2547,32 @@ export function adetOnculleri<T extends { id?: number; sira: number }>(
   return onceki === undefined ? [] : [onceki];
 }
 
+// Adımın öncülleri, onların öncülleri ve baştan beri hepsi (kendisi hariç).
+export function butunOnculler(adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null }[], adim: { sira: number; onculler?: readonly { id: number }[] | null }): Set<number> {
+  const sonuc = new Set<number>();
+  const kuyruk = adetOnculleri(adimlar, adim);
+  for (let a = kuyruk.pop(); a !== undefined; a = kuyruk.pop()) {
+    if (sonuc.has(a.id)) continue;
+    sonuc.add(a.id);
+    kuyruk.push(...adetOnculleri(adimlar, a));
+  }
+  return sonuc;
+}
+
+// 5381: hatalı parçanın kolunu bekleyerek yarım kalan fason. Kol fasondan önce ayrılmış ve fason başladığında kapanmamışsa fasonun dönen
+// parçası sonraki adıma girer. Kolun bugünkü hâline bakılmaz: katılması, hurda olması ya da başka adıma alınması girmiş adedi geri çekmez.
+export function kolBekleyenFason(
+  adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null }[],
+  fason: { sira: number; baslama: string | null; onculler?: readonly { id: number }[] | null }, kollar: readonly { isEmriId: number; kapandi: string | null }[],
+): boolean {
+  if (fason.baslama === null) return false;
+  const basladi = Date.parse(fason.baslama);
+  const beklenen = kollar.filter((k) => k.kapandi === null || Date.parse(k.kapandi) > basladi);
+  if (beklenen.length === 0) return false;
+  const onceki = butunOnculler(adimlar, fason);
+  return beklenen.some((k) => onceki.has(k.isEmriId));
+}
+
 // 4669: kısmi fasonda kolun ana emre katıldığı adım: bu adımdan çıkan bütün yolların geçtiği ilk adım. Düz rotada sıradaki adımdır.
 // Dallı rotada sıradaki adım başka dalın olabilir (o dala kol hiç girmez) ya da adım çatallanır (kol iki dalı da taşır, dallar
 // birleşince katılır); yoksa birleşen adım öncüllerinden birini eksik görür (Risk D1 notu). Sıra topolojiktir: adayı geçen bir bağ
@@ -3358,6 +3387,28 @@ export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: Readonly
   });
 }
 
+// 5339: bölünmüş adımda payın hatalısı. Makinesi yazılı kayıt makinenin payınındır, makinesiz kayıt kişinin payının: aynı parça iki paydan
+// düşmez. Plandaki pay hatalıyla küçülmez; payda duran, payların toplamının adımın bugünkü hedefini aştığı kadardır: plan payı sonradan
+// küçülttüyse parça ikinci kez düşülmez. sahipsiz: hiçbir payın sahibi olmadığı hatalı (plan payı başka makineye aldıysa).
+export interface PayHatalisi { no: number; hatali: number; payda: number }
+export interface AdimPayHatalilari { paylar: PayHatalisi[]; sahipsiz: number }
+export function payHatalilariBul(
+  paylar: readonly PlanPayi[], kayitlar: readonly { kisiId: number; makineId: number | null; adet: number }[], adimHedefi: number,
+): AdimPayHatalilari {
+  const [kisi, makine] = [new Map<number, number>(), new Map<number, number>()];
+  for (const k of kayitlar) {
+    const [m, id] = k.makineId === null ? [kisi, k.kisiId] as const : [makine, k.makineId] as const;
+    m.set(id, (m.get(id) ?? 0) + k.adet);
+  }
+  let dusulecek = Math.max(0, paylar.reduce((t, p) => t + p.adet, 0) - adimHedefi);
+  const sonuc = payIlerlemesi(paylar, kisi, makine).map((p) => {
+    const hatali = p.sayilan ?? 0, payda = Math.min(hatali, dusulecek);
+    dusulecek -= payda;
+    return { no: p.no, hatali, payda };
+  });
+  return { paylar: sonuc, sahipsiz: kayitlar.reduce((t, k) => t + k.adet, 0) - sonuc.reduce((t, p) => t + p.hatali, 0) };
+}
+
 // 2009 b: sayımın makinesi. İstenen makine adımda açık olmalıdır. İstenmezse kişinin adımda açtığı tek makine; kişinin açtığı makine
 // yoksa ve planda kişi payı varsa sayım elle yapılan paydır (makinesiz); yoksa adımdaki tek açık makine (ekip makinenin işini sayar).
 // Seçilemezse null: makine uydurulmaz.
@@ -3417,13 +3468,18 @@ export interface AdimStatuGirdisi {
   beklemeBitisi?: number | null;
   // 4694: hatalı parçanın kararı bekleyen kalite adımı; terminalden başlamaz, hazırlığı yoktur, Kalite Merkezi'nin kararıyla kapanır.
   kaliteKarari?: boolean;
+  // 5374: iş terminale gidiyor ama gönderilmemiş; terminal başlatmaz. Hazırlık maddesi kapalıyken de bilinir.
+  gonderilmedi?: boolean;
 }
+export const TERMINALE_GONDERILMEDI = 'Terminale gönderilmedi';
 export const KALITE_KARARI_BEKLENIYOR = 'Kalite kararı bekleniyor (Kalite Merkezi)';
 const tedarikNedeni = (t: AdimTedariki): string => t.asama === 'talep'
   ? `${t.fason ? 'Fason talebi' : 'Talep'} ${t.talepNo} siparişe dönmedi`
   : `Sipariş ${t.siparisNo ?? t.talepNo} bekleniyor${t.termin === null ? '' : ` (termin ${t.termin})`}`;
 const EKSIK_STATUSU: readonly [HazirlikMaddesi, AdimStatusu][] = [['cnc', 'program'], ['cizim', 'cizim'], ['yayin', 'yayin'], ['makine', 'makine'], ['malzeme', 'malzeme']];
-export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; nedenler: string[] } {
+// elleTemeli: elle statünün bağlandığı sistem statüsü; yazılmamışsa statünün kendisi.
+export interface SistemStatusu { statu: AdimStatusu; nedenler: string[]; elleTemeli?: AdimStatusu }
+export function adimSistemStatusu(g: AdimStatuGirdisi): SistemStatusu {
   const eksikler = HAZIRLIK_MADDELERI.filter((m) => g.hal.get(m) === 'eksik');
   const nedenler = eksikler.map((m) => `${HAZIRLIK_ADI[m]} eksik`);
   if (g.durum === 'tamam') return { statu: 'bitti', nedenler: [] };
@@ -3451,6 +3507,8 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   if (g.oncekiBekleniyor) return { statu: 'onceki', nedenler };
   // 4372: bekleme bitmeden başlatma kural geçişiyle sorulur; satır yeşil "Başlayabilir" görünmez, bitiş nedende yazılır.
   if (g.beklemeBitisi != null) return { statu: 'bekleme', nedenler: [...nedenler, `Bekleme sürüyor (bitiş ${tesisSaati(g.beklemeBitisi)})`] };
+  // Gönderme ve geri çekme elle yazılan statüyü düşürmez: ikisi de aynı temele bağlıdır.
+  if (g.gonderilmedi === true) return { statu: 'yayin', nedenler: [...nedenler, TERMINALE_GONDERILMEDI], elleTemeli: 'baslayabilir' };
   return { statu: 'baslayabilir', nedenler };
 }
 

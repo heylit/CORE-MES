@@ -1910,6 +1910,9 @@ export type OpSablonFarklariCevabi = z.output<typeof opSablonFarklariCevabi>;
 export type OpSablonFarki = z.output<typeof opSablonFarkiSemasi>;
 export type OpSablonFarkiGovdesi = z.output<typeof opSablonFarkiGovdesi>;
 export type OpSablonFarkiKaldirGovdesi = z.output<typeof opSablonFarkiKaldirGovdesi>;
+// 5363: iş terminalde açılıyor mu; "Terminale gönderildi" maddesi şablonda kapalıyken de doludur. null: adım terminale gitmez (fason,
+// kaynağında muayene, kararı bekleyen kalite adımı). Alan isteğe bağlıdır: olmayan cevap bugünkü gibi okunur.
+const terminalHaliSemasi = z.enum(['gonderildi', 'gonderilmedi']);
 export const adimDurumuCevabi = z.object({
   emirId: KIMLIK,
   emirNo: z.string(),
@@ -1957,6 +1960,8 @@ export const adimDurumuCevabi = z.object({
     sablonFarklari: z.array(opSablonFarkiSemasi),
     // 3708: kaynağında muayene adımı (belgeleri açılımda yüklenir). İsteğe bağlı: sunucu her zaman yazar.
     muayene: z.boolean().optional(),
+    // 5363: matristeki `terminal` ile aynı.
+    terminal: terminalHaliSemasi.nullable().optional(),
   })),
   // 3249-2 a: okuyanın ek yetkileri; yazma uçları aynısını sunucuda arar. sablon: talimat yazma. 3494-3 a: ek madde listededir.
   yetki: z.object({ sablon: z.boolean() }),
@@ -2027,6 +2032,7 @@ export const adimMatrisiCevabi = z.object({
       istasyon: z.string().nullable().optional(),
       makine: z.string().nullable().optional(),
       fason: z.boolean().optional(),
+      terminal: terminalHaliSemasi.nullable().optional(),
       planBaslangic: zamanSemasi.nullable().optional(),
       beklenen: z.array(KIMLIK).optional(),
       tedarik: z.array(adimTedarikSemasi).optional(),

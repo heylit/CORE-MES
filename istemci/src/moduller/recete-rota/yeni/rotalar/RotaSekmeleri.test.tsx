@@ -1,11 +1,10 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import { revizyonlari } from './kurallar.ts';
 import { revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // Uydurma: örnek mamul 11'in Seri (Standart) rotası (1) Rev A yürürlükte, FAI rotası (2) Rev A taslak. Sahibi Standart rotayı
@@ -146,7 +145,7 @@ describe('Rota sekmeleri (3247 a)', () => {
     expect(await screen.findByText('Bu ürünün rotası yok. Nasıl başlayalım?')).toBeTruthy();
   });
 
-  it.each(['hat', 'dikey'])('3647: kopya taslak açılırken "Nasıl başlayalım?" kartları görünmez (%s görünümü)', async (gorunum) => {
+  it.each(['hat', 'rota-tablosu'])('3647: kopya taslak açılırken "Nasıl başlayalım?" kartları görünmez (%s görünümü)', async (gorunum) => {
     try { localStorage.setItem('tc-rr1-gorunum', gorunum); } catch { /* test ortamında depo yoksa */ }
     kur();
     const asil = globalThis.fetch;

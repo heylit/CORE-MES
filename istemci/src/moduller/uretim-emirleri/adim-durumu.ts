@@ -16,7 +16,7 @@ export const STATU: Readonly<Record<AdimStatusu, StatuGorunumu>> = {
   beklemede: { ad: 'Beklemede', kisa: 'Beklemede', ton: 'uyari', simge: 'pause' },
   program: { ad: 'Program hazır değil', kisa: 'Program', ton: 'hata', simge: 'cpu' },
   cizim: { ad: 'Çizim revizyonu bekleniyor', kisa: 'Çizim rev.', ton: 'hata', simge: 'ruler' },
-  yayin: { ad: 'Terminale gönderilmedi', kisa: 'Gönderilmedi', ton: 'hata', simge: 'flag' },
+  yayin: { ad: 'Terminale gönderilmedi', kisa: 'Gönderilmedi', ton: 'uyari', simge: 'flag' },
   makine: { ad: 'Makine hazır değil', kisa: 'Makine', ton: 'uyari', simge: 'wrench' },
   talep: { ad: 'Talep bekliyor', kisa: 'Talep', ton: 'uyari', simge: 'list' },
   siparis: { ad: 'Sipariş bekliyor', kisa: 'Sipariş', ton: 'uyari', simge: 'cart' },

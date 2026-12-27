@@ -67,6 +67,8 @@ export async function isEmriYayinDurumlari(db: Db, isEmriIdler: readonly number[
   }));
 }
 
+export { isEmriTerminalHalleri, isEmriYayinMaddeleri } from './terminal-hali.ts';
+
 // Denetim #34: emrin hazırlık paketlerindeki merkez çizimlerinin durumu (toplu). İstenen her emir haritada olur; paketi ya da merkez çizimi
 // olmayan 'yok'. Yetki çağıran ucun işidir.
 export async function emirCizimDurumlari(db: Db, emirIdler: readonly number[]): Promise<Map<number, EmirCizimDurumu>> {
@@ -127,3 +129,5 @@ export async function operatorHazirliklari(db: Db, isler: readonly { isEmriId: n
 
 // 4712: haftalık raporun üretim hedefi (Günlük hedef kaydından); uretim-emirleri'ne kablolamayla bağlanır. Yetkiyi çağıran denetler.
 export { haftalikHedef } from './haftalik-hedef.ts';
+// 5338: terminal haberi oturum nabzıyla gelir.
+export { terminalHaberiYaz } from './terminal-haberi.ts';

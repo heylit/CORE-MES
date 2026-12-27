@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
+import { ETKILER } from '../veri/etki.ts';
+import { etkileriUygula } from '../veri/gorunum.ts';
 import { KisayolYardimi } from './KisayolYardimi.tsx';
 import { YuklemeCizgisi, bekleyisVar } from './YuklemeCizgisi.tsx';
 
@@ -72,5 +74,45 @@ describe('yükleme çizgisi (kart 2092, karar 2081-22)', () => {
     expect(container.querySelector('.tc-yukleme-cizgisi')?.getAttribute('data-durum')).toBe('suruyor');
     await act(async () => { bitir(1); await bekleyen; });
     expect(container.querySelector('.tc-yukleme-cizgisi')?.getAttribute('data-durum')).toBe('bitti');
+  });
+
+  describe('5367: çizgi kurumun ayarını sayfa yenilenmeden izler', () => {
+    const ayar = (acik: boolean) => act(() => { etkileriUygula(Object.fromEntries(ETKILER.map((e) => [e, e !== 'yukleme-cizgisi' || acik])) as Parameters<typeof etkileriUygula>[0]); });
+    const gec = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    function kur() {
+      vi.useFakeTimers();
+      const istemci = new QueryClient();
+      const { container } = render(<QueryClientProvider client={istemci}><YuklemeCizgisi /></QueryClientProvider>);
+      act(() => { void istemci.fetchQuery({ queryKey: ['bekleyen'], queryFn: () => new Promise<number>(() => undefined) }); });
+      return () => container.querySelector('.tc-yukleme-cizgisi')?.getAttribute('data-durum') ?? null;
+    }
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('kapalı cevabı çizgiden önce gelirse çizgi hiç çıkmaz', async () => {
+      const durum = kur();
+      await gec(200);
+      ayar(false);
+      await gec(2000);
+      expect(durum()).toBeNull();
+    });
+
+    it('çizgi görünürken gelirse söner; yeniden açılınca gecikmeyle döner', async () => {
+      const durum = kur();
+      await gec(300);
+      expect(durum()).toBe('suruyor');
+      ayar(false);
+      expect(durum()).toBeNull();
+      ayar(true);
+      expect(durum()).toBeNull();
+      await gec(300);
+      expect(durum()).toBe('suruyor');
+    });
+
+    it('başka etkinin değişmesi süren çizgiyi kesmez', async () => {
+      const durum = kur();
+      await gec(300);
+      act(() => { etkileriUygula(Object.fromEntries(ETKILER.map((e) => [e, e !== 'dalga'])) as Parameters<typeof etkileriUygula>[0]); });
+      expect(durum()).toBe('suruyor');
+    });
   });
 });

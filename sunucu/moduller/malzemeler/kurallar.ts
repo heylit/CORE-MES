@@ -788,7 +788,7 @@ export function katalogOnayiBas(g: {
   const eski = g.kayitli !== null && nesneMi(g.kayitli['onay']) ? g.kayitli['onay'] : {};
   const damgali = new Set<string>();
   const alan = GECIS_ALANI[g.yeni];
-  if (alan && (g.yeni !== g.onceki || g.gonderildi)) damgali.add(alan);
+  if (alan && (g.yeni !== g.onceki || g.gonderildi) && !(g.onceki === null && g.yeni === 'taslak')) damgali.add(alan);
   if (g.talepOnaylandi) damgali.add('onay');
   const onay: Nesne = { ...gelen };
   for (const a of DAMGA_ALANLARI) {
@@ -797,6 +797,38 @@ export function katalogOnayiBas(g: {
     else delete onay[a];
   }
   return { ...g.kayit, onay };
+}
+
+// 5370: toplu onaya gönderme, ekranın tek karttaki "Onaya gönder" düğmesinin kurduğu kaydı kurar; kart sonra aynı kaydetme yolundan geçer.
+export function katalogOnayaGonderilen(kayit: Nesne, kim: KatalogKim): Nesne {
+  return {
+    ...kayit, onay: { ...(nesneMi(kayit['onay']) ? kayit['onay'] : {}), durum: 'onayda', talep: { ...kim }, red: null }, updatedAt: kim.t,
+    rev: [...(Array.isArray(kayit['rev']) ? kayit['rev'] as unknown[] : []), { ...kim, ch: [{ f: 'Onay durumu', a: 'Taslak', b: 'Onay bekliyor' }], not: '' }].slice(-GECMIS_EN_COK),
+  };
+}
+
+// Toplu gönderme yalnız taslağı alır; öteki durumda kartın neden kalmadığını değil neden gitmediğini söyler.
+export function topluOnayEngeli(durum: KatalogKartDurumu): string | null {
+  return { taslak: null, onayda: 'Kart zaten onay bekliyor.', aktif: 'Kart zaten onaylı.', pasif: 'Pasif kart topluca gönderilmez; kart sayfasından aç.', iptal: 'Kart silinmiş.' }[durum];
+}
+
+// Topluca gönderilen kartlar aynı talep damgasını (an) taşır; e-postaları tektir. Damgası olmayan eski kart gruba girmez.
+export function onayTalebiAni(kayit: Nesne): number | null {
+  const talep = nesneMi(kayit['onay']) ? kayit['onay']['talep'] : null;
+  return nesneMi(talep) && typeof talep['t'] === 'number' ? talep['t'] : null;
+}
+
+// Listenin "Onaylayan" sütunu. Etkin karttaki değişiklik talebinin onayı sütuna yazılmaz, yalnız sunucunun bastığı `kayit.onay.onay` damgasındadır;
+// son onay odur. Onay akışı kapalıyken doğrudan etkinleştirilen kart hiç onaya gönderilmemiştir: etkinleştiren onaylayan sayılmaz.
+const ETKINLESTIRME_DAMGASI_MS = 60_000;
+export function kartOnayi(k: {
+  onayDurumu: string; gonderenId: number | null; onaylayanId: number | null; onaylama: string | null; damga: unknown;
+}): { kisiId: number; zaman: string | null } | null {
+  if (k.onayDurumu !== 'aktif' && k.onayDurumu !== 'pasif') return null;
+  const d = nesneMi(k.damga) && Number.isInteger(k.damga['by']) && Number.isSafeInteger(k.damga['t']) ? { kisiId: k.damga['by'] as number, an: k.damga['t'] as number } : null;
+  const etkinlesme = k.onaylama === null ? null : Date.parse(k.onaylama);
+  if (d !== null && (etkinlesme === null || d.an - etkinlesme > ETKINLESTIRME_DAMGASI_MS)) return { kisiId: d.kisiId, zaman: new Date(d.an).toISOString() };
+  return k.gonderenId === null || k.onaylayanId === null ? null : { kisiId: k.onaylayanId, zaman: k.onaylama };
 }
 
 // `by`, `byAd`, `t`, `farklar` ve `farkOzeti` talebin sunucu basılı alanlarıdır; talebin içeriği (önerilen kart) bunlarsız karşılaştırılır.
@@ -1647,3 +1679,7 @@ export const smartesKoduEtkinMi = (onayDurumu: string): boolean => onayDurumu ==
 
 export const smartesKoduCakismaIletisi = (kod: string, diger: { stokKodu: string; ad: string | null }): string =>
   `SmartES kodu ${kod} başka kartta: ${diger.stokKodu}${diger.ad ? ` ${diger.ad}` : ''}. Önce o kartın kodunu değiştirin.`;
+
+// Logo aynasında bulunmayan kod, ayna bundan eskiyse "Logo'da yok" sayılmaz.
+const LOGO_AYNA_TAZE_MS = 7 * 24 * 60 * 60 * 1000;
+export const logoAynasiTazeMi = (sonOkuma: Date | null, simdi: Date): boolean => sonOkuma !== null && simdi.getTime() - sonOkuma.getTime() < LOGO_AYNA_TAZE_MS;

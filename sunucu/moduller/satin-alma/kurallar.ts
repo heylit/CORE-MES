@@ -1,5 +1,6 @@
 // Satın alma kuralları: saf fonksiyonlar ve sabitler; veritabanı ve saat yok.
 import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type KalemBagiCikisi, type OnayFormuBandi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { istekFormunuReferansaUyarla, TEKLIF_TALEBI_REFERANSI } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
@@ -368,6 +369,13 @@ export function talepOnayiHali(kayitlar: readonly OnayKaydi[]): TalepOnayiHali |
   const son = sonOnayKaydi(kayitlar)?.tur;
   return son === undefined ? null : son === 'gonder' ? 'bekliyor' : son;
 }
+// Listenin "Onaylayan" sütunu: talep şu an onaylı değilse boş; onaylıysa son gönderimden sonraki onaylar, yeniden eskiye.
+type OnayVeren = { zaman: string; kisiAdi: string | null; vekaletenAdi?: string | null | undefined };
+const onayYaz = (o: OnayVeren): KayitOnayi[] => (o.kisiAdi === null ? [] : [{ ad: o.kisiAdi, zaman: o.zaman, vekaleten: o.vekaletenAdi ?? null, ne: null }]);
+export function talebinOnaylari(kayitlar: readonly (OnayKaydi & OnayVeren)[]): KayitOnayi[] {
+  if (talepOnayiHali(kayitlar) !== 'onay') return [];
+  return kayitlar.slice(kayitlar.map((x) => x.tur).lastIndexOf('gonder') + 1).filter((x) => x.tur === 'onay').toReversed().flatMap(onayYaz);
+}
 // Son karar "onayı kaldır" ise kaldıran, zaman ve gerekçe; kaydedildi: ondan sonra içerik kaydedildi. Değilse boş.
 export function onayiKaldirildi(kayitlar: readonly (OnayKaydi & { notlar: string; zaman: string; kisiAdi: string | null })[]):
 { kisiAdi: string | null; zaman: string; gerekce: string; kaydedildi: boolean } | null {
@@ -513,6 +521,26 @@ export const kararOnayliMi = (onaylar: readonly Pick<Onay, 'sonuc'>[]): boolean 
 // onaya gönderilince kilit yenilenir; önceki onay sayılmaz, karar yeniden onay ister.
 export const kararGecerliOnayliMi = (t: { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[]; karar: { kurKilidi?: string | null | undefined } | null }): boolean =>
   kararOnayliMi(t.onaylar) && kilittenSonraOnayliMi(t.karar?.kurKilidi ?? null, t.onaylar, []);
+// Siparişler listesinin "Onaylayan" sütunu, yeniden eskiye: bugünkü kararın onayları (son retten ve kur kilidinden sonra) ile siparişin onaylanmış
+// değişiklikleri. Düzenlemeye açılıp yeniden kurulan kararda önceki kararın onayı sayılmaz.
+export function siparisinOnaylari(
+  t: { onaylar: readonly (OnayVeren & Pick<Onay, 'sonuc'>)[]; karar: { kurKilidi?: string | null | undefined } | null },
+  degisiklikler: readonly { sonuc: string; zaman: string; onaylayanAdi: string | null; vekaletenAdi?: string | null | undefined }[],
+): KayitOnayi[] {
+  const sinir = t.karar?.kurKilidi == null ? 0 : Date.parse(t.karar.kurKilidi);
+  const karar = kararGecerliOnayliMi(t) ? t.onaylar.slice(t.onaylar.map((o) => o.sonuc).lastIndexOf('ret') + 1) : [];
+  const degisiklik = degisiklikler.flatMap((d) => (d.sonuc === 'onaylandi' ? [{ zaman: d.zaman, kisiAdi: d.onaylayanAdi, vekaletenAdi: d.vekaletenAdi }] : []));
+  return [...degisiklik, ...karar.toReversed()].filter((o) => Date.parse(o.zaman) >= sinir)
+    .sort((a, z) => Date.parse(z.zaman) - Date.parse(a.zaman)).flatMap(onayYaz);
+}
+// Karar onaylanmış, siparişi verilmemiş satır da listededir: teklifler sipariş kaydından değil karardan da gelir. Onayı olmayan teklif yazılmaz.
+export function siparisOnaylari(t: Pick<Talep, 'karar' | 'onaylar'>): { teklifId: string; onaylar: KayitOnayi[] }[] {
+  const siparisler = t.karar?.siparisler ?? [];
+  return [...new Set([...kararTeklifIdleri(t.karar), ...siparisler.map((s) => s.teklifId)])].flatMap((teklifId) => {
+    const onaylar = siparisinOnaylari(t, siparisler.find((s) => s.teklifId === teklifId)?.degisiklikler ?? []);
+    return onaylar.length === 0 ? [] : [{ teklifId, onaylar }];
+  });
+}
 // SAT-EP-2 (4686): satın almacının sipariş görevi. Kararı onaylı, siparişi verilmemiş talep sipariş bekler; onaya düşmüş sipariş önerisi
 // varken sıra onaylayandadır.
 export const siparisBekliyorMu = (t: Pick<Talep, 'durum' | 'onaylar' | 'karar' | 'siparisOnerisi'>): boolean =>
@@ -818,7 +846,7 @@ export function talepEdenGorunumu<T extends GorunumKaynagi>(t: T, kisiId: number
     const q = teklifler.find((x) => x.id === id);
     return q === undefined ? [] : [{ firmaId: q.firmaId, ad: q.tedarikciAdi }];
   });
-  const { kaynaklar: _k, ...geri } = t as T & { kaynaklar?: unknown };
+  const { kaynaklar: _k, siparisOnaylari: _o, ...geri } = t as T & { kaynaklar?: unknown; siparisOnaylari?: unknown };
   // 5314: şartname metni tedarikçi belgesi içindir; talep edene gitmez (rota okuma yetkisi yoktur).
   const baglar = (x: unknown) => ((x as { kalemBaglari?: KalemBagiCikisi[] }).kalemBaglari ?? [])
     .map((b) => (b.fason?.sartnameler === undefined ? b : { ...b, fason: (({ sartnameler: _s, ...f }) => f)(b.fason) }));

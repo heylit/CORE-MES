@@ -5,7 +5,8 @@ import type {
   BagGovdesi, BelgeAyrintisi, BelgeGuncelleGovdesi, BelgeListesiCevabi, BelgeOlusturGovdesi, BelgeSatiri, BelgeTuru, Kullanim, MalzemeSecimiCevabi, Revizyon,
   RevizyonEkleGovdesi, TurevBagGovdesi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import { CokSatir, Dugme, Girdi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, KayitHatasi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { useHaritadakiIstasyonlar } from '../atolye/disari.ts';
 import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
@@ -50,9 +51,10 @@ function DosyaAlani({ tur, dosya, sec, hata }: { tur: BelgeTuru; dosya: File | n
   );
 }
 
-export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru; kapat: () => void }) {
+// `ilkTur` null: türü kişi seçer, dosya alanı türden sonra gelir (izinli dosya türü ona bağlı).
+export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru | null; kapat: () => void }) {
   const yonlendir = useNavigate();
-  const [tur, turYaz] = useState<BelgeTuru>(ilkTur);
+  const [tur, turYaz] = useState<BelgeTuru | null>(ilkTur);
   const [ad, adYaz] = useState('');
   const [aciklama, aciklamaYaz] = useState('');
   const [resimNo, resimNoYaz] = useState('');
@@ -62,26 +64,29 @@ export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru; kapat: () => v
   const [malzemeNo, malzemeYaz] = useState<number | null>(null);
   const komut = useDosyaliKomut(
     '/cizimler',
-    (ozet): BelgeOlusturGovdesi => ({
-      ad: ad.trim() || (dosya ? adindan(dosya.name) : ''), tur, aciklama, resimNo, antetRev, not, ozet, dosyaAdi: dosya?.name.slice(0, 120) ?? '',
-      ...(malzemeNo === null ? {} : { malzemeNo }),
-    }),
+    (ozet): BelgeOlusturGovdesi => {
+      if (tur === null) throw new Error('Belge türü seçilmedi');
+      return {
+        ad: ad.trim() || (dosya ? adindan(dosya.name) : ''), tur, aciklama, resimNo, antetRev, not, ozet, dosyaAdi: dosya?.name.slice(0, 120) ?? '',
+        ...(malzemeNo === null ? {} : { malzemeNo }),
+      };
+    },
     (c) => { kapat(); void yonlendir(`/cizimler/belge/${c.id}`); },
     'Belge açılamadı',
     true,
   );
-  const red = dosyaReddi(dosya, tur);
+  const red = tur === null ? null : dosyaReddi(dosya, tur);
   return (
     <Pencere
       acik
       tur="yan"
       kapat={kapat}
       baslik="Yeni belge"
-      alt={<Dugme tur="birincil" simge="upload" yukleniyor={komut.yukleniyor} disabled={!dosya || red !== null} onClick={() => { if (dosya) komut.gonder(dosya); }}>Yükle</Dugme>}
+      alt={<Dugme tur="birincil" simge="upload" yukleniyor={komut.yukleniyor} disabled={!dosya || tur === null || red !== null} onClick={() => { if (dosya) komut.gonder(dosya); }}>Yükle</Dugme>}
     >
       <div className="tc-cz-form">
-        <Secim etiket="Tür" value={tur} onChange={(e) => { turYaz(e.target.value as BelgeTuru); }} secenekler={BELGE_TURLERI.filter((t) => t !== 'irsaliye').map((t) => ({ deger: t, baslik: TUR_ADI[t] }))} />
-        <DosyaAlani tur={tur} dosya={dosya} sec={(d) => { dosyaYaz(d); if (d && ad.trim() === '') adYaz(adindan(d.name)); }} hata={red} />
+        <Secim etiket="Tür" value={tur ?? ''} required {...(tur === null ? { bosSecenek: 'Tür seçin', ipucu: 'Dosya alanı türü seçince açılır.' } : {})} onChange={(e) => { turYaz(e.target.value as BelgeTuru); }} secenekler={BELGE_TURLERI.filter((t) => t !== 'irsaliye').map((t) => ({ deger: t, baslik: TUR_ADI[t] }))} />
+        {tur !== null && <DosyaAlani tur={tur} dosya={dosya} sec={(d) => { dosyaYaz(d); if (d && ad.trim() === '') adYaz(adindan(d.name)); }} hata={red} />}
         <MalzemeAlani malzemeId={malzemeNo} sec={malzemeYaz} etiket="Bağlanacak malzeme kartı" bosSecenek="Bağlama, sonra seçilecek" />
         <Girdi etiket="Belge adı" value={ad} maxLength={120} onChange={(e) => { adYaz(e.target.value); }} required />
         <CokSatir etiket="Açıklama" value={aciklama} maxLength={500} onChange={(e) => { aciklamaYaz(e.target.value); }} />
@@ -129,18 +134,20 @@ export function RevizyonEkle({ belge, kapat }: { belge: BelgeAyrintisi; kapat: (
 }
 
 export function BelgeDuzenle({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }) {
-  const [ad, adYaz] = useState(belge.ad);
-  const [aciklama, aciklamaYaz] = useState(belge.aciklama ?? '');
-  const [resimNo, resimNoYaz] = useState(belge.resimNo ?? '');
-  const komut = useKomut(`/cizimler/${belge.id}/guncelle`, kapat, 'Belge kaydedilemedi');
-  const govde: BelgeGuncelleGovdesi = { ad, aciklama, resimNo, surum: belge.surum };
+  const { kayit, yeni, al } = useAcilisKaydi(belge);
+  const [ad, adYaz] = useState(kayit.ad);
+  const [aciklama, aciklamaYaz] = useState(kayit.aciklama ?? '');
+  const [resimNo, resimNoYaz] = useState(kayit.resimNo ?? '');
+  const komut = useKomut(`/cizimler/${belge.id}/guncelle`, kapat, 'Belge kaydedilemedi', { eskiSurumdeOku: true });
+  const govde: BelgeGuncelleGovdesi = { ad, aciklama, resimNo, surum: kayit.surum };
+  const yenile = (b: BelgeAyrintisi) => { al(b); adYaz(b.ad); aciklamaYaz(b.aciklama ?? ''); resimNoYaz(b.resimNo ?? ''); komut.hataSil(); };
   return (
     <Pencere acik kapat={kapat} baslik="Belgeyi düzenle" alt={<Dugme tur="birincil" simge="check" yukleniyor={komut.yukleniyor} onClick={() => { komut.gonder(govde); }}>Kaydet</Dugme>}>
       <div className="tc-cz-form">
         <Girdi etiket="Belge adı" value={ad} maxLength={120} onChange={(e) => { adYaz(e.target.value); }} required />
         <CokSatir etiket="Açıklama" value={aciklama} maxLength={500} onChange={(e) => { aciklamaYaz(e.target.value); }} />
         <Girdi etiket="Teknik resim no" value={resimNo} maxLength={60} onChange={(e) => { resimNoYaz(e.target.value); }} ipucu="Malzeme kartının teknik resim numarasıyla eşleşir." />
-        {komut.hata !== null && <p className="tc-cz-hata" role="alert">{komut.hata}</p>}
+        <KayitHatasi ileti={komut.hata} yenile={yeni ? () => { yenile(yeni); } : undefined} />
       </div>
     </Pencere>
   );
@@ -183,7 +190,7 @@ function MalzemeAlani({ malzemeId, sec, bosSecenek, etiket }: { malzemeId: numbe
 export function MalzemeBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }) {
   const [malzemeId, malzemeYaz] = useState<number | null>(null);
   const yururlukOnayi = useYururlukOnayi((h) => (h instanceof ApiHatasi ? h.govde : null));
-  const komut = useKomut(`/cizimler/${belge.id}/bag-ekle`, kapat, 'Bağ kurulamadı', yururlukOnayi.sor);
+  const komut = useKomut(`/cizimler/${belge.id}/bag-ekle`, kapat, 'Bağ kurulamadı', { sor: yururlukOnayi.sor });
   const govde = (hedefId: number): BagGovdesi => ({ hedefModul: 'malzemeler', hedefId, surum: belge.surum });
   return (
     <Pencere
@@ -345,10 +352,11 @@ export function TurevAdAlani({ kisaAd, yaz, gerekli, ad }: { kisaAd: string; yaz
 // 3468-2 "Türev olarak bağla": bugüne kadar ayrı belge açılmış düzenleme orijinaline bağlanır. Kaynak yalnız orijinal belgelerden,
 // revizyonu yalnız yayına girmişlerden seçilir.
 export function TurevOlarakBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }) {
+  const { kayit, yeni, al } = useAcilisKaydi(belge);
   const [ara, araYaz] = useState('');
-  const [kaynakId, kaynakYaz] = useState<number | null>(belge.kaynak?.belgeId ?? null);
-  const [revizyonId, revizyonYaz] = useState<number | null>(belge.kaynak?.revizyonId ?? null);
-  const [kullanim, kullanimYaz] = useState<Kullanim | null>(belge.kaynak?.kullanim ?? null);
+  const [kaynakId, kaynakYaz] = useState<number | null>(kayit.kaynak?.belgeId ?? null);
+  const [revizyonId, revizyonYaz] = useState<number | null>(kayit.kaynak?.revizyonId ?? null);
+  const [kullanim, kullanimYaz] = useState<Kullanim | null>(kayit.kaynak?.kullanim ?? null);
   const aranan = useDeferredValue(ara.trim());
   const sorgu = `?kullanim=orijinal&tur=${belge.tur}&sayfaBoyu=20${aranan === '' ? '' : `&ara=${encodeURIComponent(aranan)}`}`;
   const adaylar = useQuery({
@@ -363,18 +371,25 @@ export function TurevOlarakBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapa
   });
   const secenekler = (adaylar.data?.satirlar ?? []).filter((s) => s.id !== belge.id && s.yayindakiHarf !== null);
   const revizyonlar = (kaynak.data?.revizyonlar ?? []).filter((r) => r.durum !== 'taslak');
-  const komut = useKomut(`/cizimler/${belge.id}/turev-bagla`, kapat, 'Türev bağlanamadı');
+  const komut = useKomut(`/cizimler/${belge.id}/turev-bagla`, kapat, 'Türev bağlanamadı', { eskiSurumdeOku: true });
   const hazir = kaynakId !== null && revizyonId !== null && kullanim !== null;
   const gonder = () => {
     if (!hazir) return;
-    const govde: TurevBagGovdesi = { kaynakBelgeId: kaynakId, kaynakRevizyonId: revizyonId, kullanim, surum: belge.surum };
+    const govde: TurevBagGovdesi = { kaynakBelgeId: kaynakId, kaynakRevizyonId: revizyonId, kullanim, surum: kayit.surum };
     komut.gonder(govde);
+  };
+  const yenile = (b: BelgeAyrintisi) => {
+    al(b);
+    kaynakYaz(b.kaynak?.belgeId ?? null);
+    revizyonYaz(b.kaynak?.revizyonId ?? null);
+    kullanimYaz(b.kaynak?.kullanim ?? null);
+    komut.hataSil();
   };
   return (
     <Pencere
       acik
       kapat={kapat}
-      baslik={belge.kaynak ? 'Türev bağını değiştir' : 'Türev olarak bağla'}
+      baslik={kayit.kaynak ? 'Türev bağını değiştir' : 'Türev olarak bağla'}
       alt={<Dugme tur="birincil" simge="layers" yukleniyor={komut.yukleniyor} disabled={!hazir} onClick={gonder}>Bağla</Dugme>}
     >
       <div className="tc-cz-form">
@@ -386,7 +401,7 @@ export function TurevOlarakBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapa
           onChange={(e) => { kaynakYaz(e.target.value === '' ? null : Number(e.target.value)); revizyonYaz(null); }}
           bosSecenek="Seçiniz"
           secenekler={[
-            ...(belge.kaynak && !secenekler.some((s) => s.id === belge.kaynak?.belgeId) ? [{ deger: String(belge.kaynak.belgeId), baslik: belge.kaynak.ad }] : []),
+            ...(kayit.kaynak && !secenekler.some((s) => s.id === kayit.kaynak?.belgeId) ? [{ deger: String(kayit.kaynak.belgeId), baslik: kayit.kaynak.ad }] : []),
             ...secenekler.map((s) => ({ deger: String(s.id), baslik: s.ad })),
           ]}
           ipucu={adaylar.isError ? 'Belge listesi alınamadı.' : 'Yalnız yayında revizyonu olan orijinal belgeler.'}
@@ -399,7 +414,7 @@ export function TurevOlarakBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapa
           secenekler={revizyonlar.map((r) => ({ deger: String(r.id), baslik: `Rev ${revKoduMetni(r.revKodu)}${r.durum === 'yayinda' ? ' (yayında)' : ' (eski)'}` }))}
         />
         <KullanimSecimi deger={kullanim} sec={kullanimYaz} />
-        {komut.hata !== null && <p className="tc-cz-hata" role="alert">{komut.hata}</p>}
+        <KayitHatasi ileti={komut.hata} yenile={yeni ? () => { yenile(yeni); } : undefined} />
       </div>
     </Pencere>
   );
