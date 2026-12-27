@@ -102,6 +102,16 @@ describe('Kalite Merkezi DÖF açma ve durumu (gerçek PostgreSQL)', () => {
     assert.notEqual(yeniden.no, silinecek.no);
   });
 
+  test('4881: sorumlu ve termin DÖF\'e yazılır; başka kaynağın aynı kimlikli kaydı bulgunun DÖF\'ü sayılmaz', async () => {
+    const d = await govde((await ac(istek('d9|1', { sorumlu: { id: kisi.id, ad: kisi.ad }, termin: '2030-01-20' }))).kimlik);
+    assert.deepEqual([d.govde.sorumlu, d.govde.sorumluKisi, d.govde.termin], [kisi.ad, { id: kisi.id, ad: kisi.ad }, '2030-01-20']);
+    const yabanci = await ac(istek('d9|2'));
+    const y = await govde(yabanci.kimlik);
+    await o().sahip.sorgu("UPDATE kalite_merkezi_belge SET govde = govde - 'kaynak' - 'kaynakAnahtari' WHERE koleksiyon = 'capa' AND kimlik = $1", [yabanci.kimlik]);
+    await reddedilir(ac(istek('d9|2')), 'CAKISMA');
+    assert.equal((await govde(yabanci.kimlik)).surum, y.surum);
+  });
+
   test('T4 DÖF açma, eşzamanlı: aynı anahtarla 6 açıştan yalnız biri DÖF açar, hepsi aynı DÖF\'ü döner', async () => {
     const sonuclar = await Promise.all(Array.from({ length: 6 }, () => ac(istek('audits.a4.b0'))));
     assert.equal(sonuclar.filter((s) => s.yeni).length, 1);

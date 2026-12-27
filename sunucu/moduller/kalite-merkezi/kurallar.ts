@@ -98,6 +98,7 @@ export const ILETILER = {
   karantinadaSayim: 'Parti karantinada kaldı: duran red parça sayımda bulunmuş, bu uygunsuzluğa bağlı değil; ayrıca karar verin.',
   karantinadaAcikNcr: 'Parti karantinada kaldı: başka açık NCR tutuyor.',
   dofKaynagi: 'DÖF kaynağı ya da kaynak anahtarı geçersiz.',
+  dofBaskaKaynak: 'Bu bulgunun DÖF kimliğinde başka bir kayıt var; DÖF açılmadı. Kalite\'ye haber verin.',
   dofBasligi: 'DÖF başlığı boş olamaz.',
   dofSeviyesi: 'DÖF açılan bulgunun seviyesi majör ya da minör olmalı.',
   lotKaynagi: 'Lot kararının kaynağı ya da kaynak anahtarı geçersiz.',
@@ -578,6 +579,8 @@ export const DOF_SEVIYELERI = ['major', 'minor'] as const;
 export interface DofAcIstegi {
   kaynak: DofKaynagi; kaynakAnahtari: string; baslik: string; madde: string | null; seviye: (typeof DOF_SEVIYELERI)[number];
   aciklama: string | null;
+  // Bulguyu düzeltecek kişi ve son gün; vermeyen çağıranda DÖF bunlar boş açılır, Kalite doldurur.
+  sorumlu?: { id: number; ad: string }; termin?: string;
 }
 export const DOF_ANAHTAR_SINIRI = 200;
 
@@ -596,7 +599,8 @@ export const dofKimligi = (kaynak: string, kaynakAnahtari: string): string =>
 export function dofGovdesi(i: DofAcIstegi, no: string, gun: string): Record<string, unknown> {
   const madde = metin(i.madde);
   return {
-    no, acilis: gun, termin: '', baslik: madde === '' ? metin(i.baslik) : `${madde} ${metin(i.baslik)}`, sorumlu: '', tur: 'Düzeltici', adim: 0,
+    no, acilis: gun, termin: i.termin ?? '', baslik: madde === '' ? metin(i.baslik) : `${madde} ${metin(i.baslik)}`, sorumlu: i.sorumlu?.ad ?? '',
+    ...(i.sorumlu === undefined ? {} : { sorumluKisi: i.sorumlu }), tur: 'Düzeltici', adim: 0,
     durum: 'Açık', etkinlik: 'Doğrulanmadı', kaynak: i.kaynak, kaynakAnahtari: i.kaynakAnahtari, kaynakMadde: madde, kaynakSeviye: i.seviye,
     kaynakAciklama: metin(i.aciklama),
   };
@@ -614,11 +618,17 @@ export function dofDurumu(kimlik: string, govde: Record<string, unknown>): DofDu
 const GUN_BICIMI = /^\d{4}-\d{2}-\d{2}/;
 type BelgeKaydi = { kimlik: string; govde: Record<string, unknown> };
 const izlenir = (koleksiyon: string, k: BelgeKaydi): boolean => !kapanmisKayitMi(koleksiyon, k.govde) && k.govde[ARSIV_ALANI] !== true;
-export function acikDofTerminleri(kayitlar: readonly BelgeKaydi[]): { kimlik: string; no: string; termin: string }[] {
+// Sorumlu ekranda düz metindir; kişi bağı yalnız yazılan ad hâlâ o kişininkiyse geçerlidir (Kalite başka ad yazmış olabilir).
+export function dofSorumlusu(g: Record<string, unknown>): number | null {
+  const k = g.sorumluKisi as { id?: unknown; ad?: unknown } | null | undefined;
+  return typeof k?.id === 'number' && metin(k.ad) !== '' && metin(k.ad) === metin(g.sorumlu) ? k.id : null;
+}
+export interface AcikDof { kimlik: string; no: string; termin: string; sorumluId: number | null }
+export function acikDofTerminleri(kayitlar: readonly BelgeKaydi[]): AcikDof[] {
   return kayitlar.flatMap((k) => {
     const termin = metin(k.govde.termin);
     if (!izlenir(DOF_KOLEKSIYONU, k) || !GUN_BICIMI.test(termin)) return [];
-    return [{ kimlik: k.kimlik, no: metin(k.govde.no) || k.kimlik, termin: termin.slice(0, 10) }];
+    return [{ kimlik: k.kimlik, no: metin(k.govde.no) || k.kimlik, termin: termin.slice(0, 10), sorumluId: dofSorumlusu(k.govde) }];
   });
 }
 export function kararBekleyenUygunsuzluklar(kayitlar: readonly BelgeKaydi[]): { kimlik: string; no: string; tarih: string }[] {
