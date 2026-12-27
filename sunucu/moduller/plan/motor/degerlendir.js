@@ -704,6 +704,24 @@ function elleSiraArkasi(st, etk, taban) {
   for (const r of ops) if (etk.has(r.job) && ((iy[r.id] && iy[r.id].m === r.m) || Object.hasOwn(sr, r.job))) ilk[r.m] = Math.min(ilk[r.m] ?? Infinity, r.S);
   for (const r of ops) if (r.S > (ilk[r.m] ?? Infinity) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id];
 }
+/* 5332: istenmeyen emrin başlaması da bitişi de geçmiş, başlamamış işi eski yerinde kilitlenemez (motor geçmişe kilit kabul etmez). Öteki işler
+   yerinde kilitli kalırsa bütün tezgâhın arkasındaki ilk boşluğa düşer. O iş şimdiye alınır: tezgâhında ondan sonrakilerin ve sonraki
+   adımlarının geçici kilidi kalkar, dizme sırayı tabandan alır. Dönen: kilidi kalkan işler; ilk dizmeden sonra yeni yerlerinde kilitlenirler. */
+/** @param {MotorDurumu} st @param {Derleme} cx @param {Record<string, any>} taban @returns {string[]} */
+function gecmisArkasi(st, cx, taban) {
+  const g = st.gercek || {}, l = Object.values(taban).filter(r => !r.fas && !r.done && isFinite(r.S)).sort((x, y) => x.S - y.S);
+  const kuyruk = l.filter(r => st.locks[r.id] && st.locks[r.id].yerinde && !r.act && !(g[r.id] && g[r.id].S != null) && r.S < st.now - 1e-9 && r.C <= st.now + 1e-9);
+  const tez = {}, ard = {}, acilan = new Set();
+  for (const r of l) (tez[r.m] = tez[r.m] || []).push(r);
+  for (const o of cx.ops) for (const [p] of o.pr) (ard[p] = ard[p] || []).push(o.id);
+  for (let r = kuyruk.shift(); r; r = kuyruk.shift()) {
+    if (acilan.has(r.id) || !st.locks[r.id] || !st.locks[r.id].yerinde) continue;
+    delete st.locks[r.id]; acilan.add(r.id);
+    for (const s of tez[r.m]) if (s.S > r.S) kuyruk.push(s);
+    for (const a of ard[r.id] || []) if (taban[a]) kuyruk.push(taban[a]);
+  }
+  return [...acilan];
+}
 /* Uygulamanın hesabı (755 a): kayıtlı plan (S.plan) taban ve başvurudur; taban elle taşımanın kaymalarını da taşır (kayanTaban). */
 /** @param {string[]} isler @param {number} ms */
 function uygulaHesabi(isler, ms) {
@@ -730,7 +748,9 @@ function uygulaHesabi(isler, ms) {
   if (gerideVar) { const ej = new Set(Object.keys(geride).map(id => S.plan.ops[id].job)); for (const r of Object.values(S.plan.ops)) if (ej.has(r.job) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id]; }
   donukEmirleriKur(st, S.plan, geride); st.siraKur = 1;
   const cx = compile(st); const t0 = Date.now();
+  const acilan = hepsi ? [] : gecmisArkasi(st, cx, K.ops);
   let cur = yerindeTutarakCoz(st, cx, { ops: K.ops, fail: [] }, geride); slack(cur, cx);
+  for (const id of acilan) if (cur.ops[id] && !st.locks[id]) st.locks[id] = { m: cur.ops[id].m, S: cur.ops[id].S, gecici: 1, yerinde: 1 };
   takvimYokla(cur, cx);
   delete st.geride;
   const ref = { ops: Object.keys(geride).length ? Object.fromEntries(Object.entries(S.plan.ops).filter(([id]) => !geride[id])) : S.plan.ops };
