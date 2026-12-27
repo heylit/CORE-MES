@@ -475,11 +475,26 @@ export interface VtGirdisi {
   tam?: boolean;
 }
 
-// Yerel ayarsız küme kabuğun LANG'ından C olur; C'de lower('Ç') = 'Ç' kalır ve Türkçe harf tekilliği CI'dan (en_US.utf8) farklı
-// davranır (2457 a). C.UTF-8 sıralamayı C ile aynı bırakır, yalnız harf katlamayı açar. Windows'ta C.UTF-8 yoktur.
-export function initdbArgumanlari(veri: string, platform: NodeJS.Platform = process.platform): string[] {
+// Harf sırası birleştirme testindeki kümeyle (en_US.utf8) aynı olmalı: C.UTF-8'de 'orn-liste' < 'orn.10a', en_US'ta tersidir; sıraya
+// bakan test burada yeşil, CI'da kırmızı çıkar. Konteynerlerde en_US kurulu değildir; sistem ayarına dokunmadan denemenin geçici
+// klasöründe derlenir ve yalnız küme süreçlerine LOCPATH ile gösterilir.
+export function siralamaDerle(
+  klasor: string,
+  platform: NodeJS.Platform = process.platform,
+  derle: (hedef: string) => void = (hedef) => { spawnSync('localedef', ['-i', 'en_US', '-f', 'UTF-8', hedef], { stdio: 'ignore' }); },
+): string | null {
+  if (platform !== 'linux') return null;
+  mkdirSync(klasor, { recursive: true });
+  const hedef = join(klasor, 'en_US.UTF-8');
+  derle(hedef);
+  return existsSync(join(hedef, 'LC_COLLATE')) && existsSync(join(hedef, 'LC_CTYPE')) ? klasor : null;
+}
+
+// Yerel ayarsız küme kabuğun LANG'ından C olur; C'de lower('Ç') = 'Ç' kalır ve Türkçe harf tekilliği CI'dan farklı davranır (2457 a).
+// en_US derlenemezse C.UTF-8 en az harf katlamayı açar. Windows'ta C.UTF-8 yoktur.
+export function initdbArgumanlari(veri: string, platform: NodeJS.Platform = process.platform, enUs = false): string[] {
   const temel = ['-D', veri, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--no-instructions'];
-  return platform === 'win32' ? temel : [...temel, '--locale=C.UTF-8'];
+  return platform === 'win32' ? temel : [...temel, `--locale=${enUs ? 'en_US.UTF-8' : 'C.UTF-8'}`];
 }
 
 // Root ile koşan konteynerde initdb ve postgres root'u reddeder: küme postgres kullanıcısıyla açılır.
@@ -521,9 +536,10 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const exe = process.platform === 'win32' ? '.exe' : '';
   const pgAraci = (ad: string): string => join(pg.bin, `${ad}${exe}`);
   let kullanici: { uid: number; gid: number } | null = null;
+  let siralama: string | null = null;
   const pgKos = (ad: string, a: string[]): { kod: number; cikti: string } => {
     const [komut, argv] = kullanici ? ['runuser', ['-u', 'postgres', '--', pgAraci(ad), ...a]] : [pgAraci(ad), a];
-    const r = spawnSync(komut, argv, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const r = spawnSync(komut, argv, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...(siralama ? { env: { ...process.env, LOCPATH: siralama } } : {}) });
     return { kod: r.status ?? 1, cikti: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}` };
   };
 
@@ -628,7 +644,9 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       mkdirSync(kume);
       if (kullanici) chownSync(kume, kullanici.uid, kullanici.gid);
       const veri = join(kume, 'veri');
-      const init = pgKos('initdb', initdbArgumanlari(veri));
+      siralama = siralamaDerle(join(gecici, 'siralama'));
+      if (!siralama && process.platform === 'linux') yaz("UYARI en_US harf sırası derlenemedi (localedef, locales paketi); küme C.UTF-8 ile açıldı, sıraya bakan test CI'da farklı sonuç verebilir.");
+      const init = pgKos('initdb', initdbArgumanlari(veri, process.platform, siralama !== null));
       if (init.kod !== 0) throw new Error(`initdb: ${sonSatirlar(init.cikti, 3).join(' | ')}`);
       const port = await bosPort();
       // CI'daki atılacak test sunucusunun ayarları (kontrol.yml): diske yazma beklenmez.
@@ -647,7 +665,10 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       psql('tmiv2_test', ['-v', 'goc_parola=tmiv2-goc', '-v', 'uygulama_parola=tmiv2-uygulama', '-f', join(agac, 'araclar', 'vt', 'kurulum.sql')]);
       // Şablon kurucusu (4671): test veritabanlarını göçlü şablondan kopyalar ve atar; açık bağlantıyı kesebilmesi için pg_signal_backend.
       psql('postgres', ['-c', "CREATE ROLE tmiv2_test_kurucu LOGIN CREATEDB PASSWORD 'tmiv2-kurucu'", '-c', 'GRANT pg_signal_backend TO tmiv2_test_kurucu']);
-      yaz(`Temiz küme açıldı (port ${String(port)}, yalnız tmiv2_test).`);
+      // Harf sırası istenen değil, testlerin koştuğu veritabanının kendisinden okunur.
+      const okunan = spawnSync(pgAraci('psql'), ['-X', '-A', '-t', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'tmiv2_test', '-c', 'SELECT datcollate FROM pg_database WHERE datname = current_database()'], { encoding: 'utf8', env: ortam }).stdout.trim();
+      if (siralama && okunan !== 'en_US.UTF-8') throw new Error(`Küme en_US harf sırasıyla açılmadı: ${okunan}`);
+      yaz(`Temiz küme açıldı (port ${String(port)}, harf sırası ${okunan}, yalnız tmiv2_test).`);
     }
 
     const calistir = (argv: string[], env: NodeJS.ProcessEnv = ortam): { tamam: boolean; bos: boolean; cikti: string } => {
