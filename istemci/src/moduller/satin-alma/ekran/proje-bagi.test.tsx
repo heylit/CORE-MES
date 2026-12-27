@@ -50,7 +50,7 @@ beforeEach(() => {
   S.suppliers = { fa: { id: 'fa', name: 'ORN Tedarikçi A' } as never };
   S.settings = { ...DEFAULT_SETTINGS };
   V.status = 'all'; V.view = 'list'; V.sort = ''; V.dir = 1; V.prio = ''; V.dept = ''; V.q = '';
-  tekliflerSecimi.durum = 'acik'; tekliflerSecimi.ara = '';
+  tekliflerSecimi.durum = 'acik';
 });
 afterEach(() => { cleanup(); tabloTercihleriniSifirla(); localStorage.clear(); });
 

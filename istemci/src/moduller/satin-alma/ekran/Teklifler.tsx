@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { KayitKaynagi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { Dugme, KaynakSuzgeci, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, kaynakMi, kaynakSutunu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -53,9 +54,9 @@ const miktarMetni = (k: { miktar: number | null; birim: string }) => (k.miktar =
 const talepMiktari = (s: TeklifSatiri) => (s.kalemListesi.length === 1 ? miktarMetni(s.kalemListesi[0]!) : s.kalem ? `${String(s.kalem)} kalem` : null);
 export function Teklifler() {
   const [durum, durumYaz] = useState<Durum>(DURUMLAR.some(([k]) => k === tekliflerSecimi.durum) ? tekliflerSecimi.durum as Durum : 'acik');
-  const [ara, araYaz] = useState(tekliflerSecimi.ara);
+  const [ara, araYaz] = useAdresAramasi();
   const [kaynak, kaynakYaz] = useState<KayitKaynagi | ''>('');
-  useEffect(() => { tekliflerSecimi.durum = durum; tekliflerSecimi.ara = ara; }, [durum, ara]);
+  useEffect(() => { tekliflerSecimi.durum = durum; }, [durum]);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [belge, belgeYaz] = useState<{ talepId: string; firmaId: string } | null>(null);
   const logo = useKurumLogosu(belge !== null);

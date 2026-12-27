@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { OnayliListeCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, SayiKarti, Secim, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
@@ -50,7 +51,7 @@ function KategoriAgaci({ secenekler, secili, sec }: { secenekler: readonly Kateg
 
 function Matris({ veri, bugun }: { veri: OnayliListeCevabi; bugun: string }) {
   const [sart, sartYaz] = useState<string | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('matris-ara');
   const m = matris(veri, bugun);
   const turler = [...new Set(m.sutunlar.map((x) => x.ust))];
   const [tur, turYaz] = useState<string>(turler[0] ?? '');
@@ -132,7 +133,7 @@ export function OnayliListe() {
   const l = useQuery({ queryKey: ONAYLI_LISTE_ANAHTARI, queryFn: () => cagri.get('/satin-alma-onayli-liste', SURE) });
   const [kategoriSecimi, kategoriYaz] = useState<string | null>(null);
   const [durum, durumYaz] = useState<DurumSuzgeci>('hepsi');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('onayli-ara');
   const [gorunum, gorunumYaz] = useState<'liste' | 'matris'>('liste');
   const [onay, onayYaz] = useState<OnaySuzgeci>('hepsi');
   const [acikFirma, acikFirmaYaz] = useState<Satir | null>(null);

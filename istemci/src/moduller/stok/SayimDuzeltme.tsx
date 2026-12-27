@@ -97,9 +97,10 @@ function GozSay() {
   };
   const tumunuGoster = () => { setSecilen(null); gozuAc(); setParametre((p) => { const y = new URLSearchParams(p); y.delete('malzeme'); y.delete('goz'); return y; }, { replace: true }); };
   const tumu = (konumlar.data?.satirlar ?? []).map((x) => ({ deger: String(x.id), baslik: `${x.depoKod} · ${x.kod}${x.ad ? ` · ${x.ad}` : ''}` }));
-  // Sayılan göz, malzeme oradan çıksa da seçenekte durur: ekranda adı yazmayan göze sayım gitmez.
-  const acikGoz = k.data && !gozler.some((x) => x.deger === konum) ? [{ deger: konum, baslik: k.data.kod }] : [];
-  const secenekler = suzulen === null ? tumu : [...acikGoz, ...gozler];
+  // Sayılan göz, malzeme oradan çıksa ya da listenin sınırından sonra gelse de seçenekte durur: ekranda adı yazmayan göze sayım gitmez.
+  const gosterilen = suzulen === null ? tumu : gozler;
+  const acikGoz = k.data && !gosterilen.some((x) => x.deger === konum) ? [{ deger: konum, baslik: k.data.kod }] : [];
+  const secenekler = [...acikGoz, ...gosterilen];
   return (
     <Kart baslik="Göz say" sag={<Link to="/stok/okutarak-sayim"><Dugme simge="scan">Okutarak say</Dugme></Link>}>
       <div className="tc-stok-form">

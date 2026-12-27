@@ -7,7 +7,7 @@ import "./styles.css";
 import "./yerlesim.css";
 import { setOnaylayabilir, setRole, setYazabilirKisi, type Role } from "./roles.ts";
 import { MERKEZ_YOLU, S, TEKLIF_TOPLAMA_YOLU, UNDO, V, init, teklifToplamaMi, yenile, setRenderer, setToaster, setUndoUI, undoLast, type Page } from "./store.ts";
-import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, registerUIHooks, siparisAc, talepYonlendiriciKur, toast, type BildirimYolu } from "./ui.ts";
+import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, pencereKapandi, registerUIHooks, siparisAc, talepYonlendiriciKur, toast, type BildirimYolu } from "./ui.ts";
 import { awardOrders } from "./calc.ts";
 import { COMMITTED } from "./constants.ts";
 import type { PurchaseRequest } from "./tipler.ts";
@@ -69,6 +69,10 @@ export function hedefAdres(sayfa: Page, id: string | null, rol: Role, yol: strin
   return sayfaYolu(sayfa, rol) ?? yol;
 }
 const simdikiAdres = (): string => window.location.pathname + window.location.search;
+// Listenin arama metni adrestedir (useAdresAramasi) ve henüz sipariş olmamış Logo belgesinin sayfası (4763: ?logo=) Siparişler'in altındadır:
+// merkezin çizimi bunları düşürüp geçmişe adım eklemez. Başka değer taşıyan adres listeninkine düzeltilir.
+const listeAdresiMi = (sayfa: Page): boolean =>
+  [...new URLSearchParams(window.location.search).keys()].every((ad) => ad === "ara" || ad.endsWith("-ara") || (ad === "logo" && sayfa === "orders"));
 
 // Açık ekran başka kişinin (Taleplerim, ana sayfa) açtığı talebi görsün diye sunucudan yenilenir. Yenileme ekranı yeniden çizer;
 // kullanıcı yazarken, pencere açıkken ya da geri al beklerken yapılmaz, girdisi silinmez.
@@ -137,8 +141,7 @@ function kancalariKur(): void {
     const y = hedefAdres(V.page, V.id, etkin.rol, etkin.yol, V.siparis);
     const simdi = simdikiAdres();
     if (y === null || y === simdi) return;
-    // 4763: henüz sipariş olmamış Logo belgesinin sayfası (?logo=) Siparişler'in altındadır; merkezin çizimi onu listeye döndürmez.
-    if (V.page === "orders" && window.location.pathname === y && new URLSearchParams(window.location.search).has("logo")) return;
+    if (V.page !== "request" && window.location.pathname === y && listeAdresiMi(V.page)) return;
     const oncekiTalep = new URLSearchParams(window.location.search).get("talep");
     // Sipariş penceresi adresten açıldıysa adres listeninkine döner; geri tuşu pencereyi yeniden açmaz.
     const ayniTalep = (V.page === "request" && oncekiTalep === V.id) || (oncekiTalep !== null && SIPARIS_PENCERESI.talepId === oncekiTalep);
@@ -170,6 +173,7 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
   adrestenYonlenen = null;
   kok.dataset.saMerkez = "1";
   document.getElementById("modal-root")?.remove();
+  pencereKapandi();
   const pencereKoku = document.createElement("div");
   pencereKoku.id = "modal-root";
   pencereKoku.className = "sa-kok sa-pencere-kok";
@@ -214,7 +218,7 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
     clearInterval(zamanlayici);
     if (odakZamanlayici !== null) { clearTimeout(odakZamanlayici); odakZamanlayici = null; }
     document.removeEventListener("visibilitychange", gorunce);
-    if (etkin === secenek) { etkin = null; icerdenAcilan = null; bildirimYoluKur(null); belgeEpostasiKur(null); belgePenceresiKur(null); } kok.innerHTML = ""; delete kok.dataset.saMerkez; pencereKoku.remove();
+    if (etkin === secenek) { etkin = null; icerdenAcilan = null; bildirimYoluKur(null); belgeEpostasiKur(null); belgePenceresiKur(null); } kok.innerHTML = ""; delete kok.dataset.saMerkez; pencereKoku.remove(); pencereKapandi();
   };
 }
 
