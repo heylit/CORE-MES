@@ -63,10 +63,12 @@ async function kartHalleri(db: Db, lotlar: readonly RefakatPartisiHam[]): Promis
   for (const [lotId, teslimId] of await etiketSorgulari.kartlarinYoldakileri(db, lotlar.flatMap((l) => (sonuc.has(l.id) ? [] : [l.id])))) sonuc.set(lotId, { teslimId });
   const duranlar = lotlar.flatMap((l) => (sonuc.has(l.id) ? [] : [l.id]));
   const stok = await sorgular.uretimLotlariStogu(db, duranlar);
-  const paylar = await hataliPaylari(db, [...new Set(stok.map((s) => s.lotId))]);
+  const stoklu = new Set(stok.map((s) => s.lotId));
+  const paylar = await hataliPaylari(db, [...stoklu]);
+  const hatalisiDuran = await etiketSorgulari.hatalisiPayiylaDuranLotlar(db, duranlar.filter((id) => !stoklu.has(id)));
   for (const id of duranlar) {
     const hepsi = stok.filter((s) => s.lotId === id).map((s) => ({ malzemeId: s.malzemeId, statuId: s.statuId, konumId: s.konumId, konumKod: s.konumKod, miktar: binde(s.miktar) }));
-    if (hepsi.length === 0) { sonuc.set(id, { engel: KART_STOK_YOK }); continue; }
+    if (hepsi.length === 0) { sonuc.set(id, { engel: hatalisiDuran.has(id) ? KART_PARCA_KALMADI : KART_STOK_YOK }); continue; }
     const satirlar = hataliPayiniDus(hepsi, paylar.get(id) ?? []);
     sonuc.set(id, satirlar.length === 0 ? { engel: KART_PARCA_KALMADI } : { satirlar });
   }
