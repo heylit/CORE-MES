@@ -7,8 +7,9 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { kirliAdlar } from '../../ortak/rota/kaydedilmemis-is.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
-import { S } from './merkez/store.ts';
-import { openModal } from './merkez/ui.ts';
+import { tabSim } from './merkez/sim.ts';
+import { S, V } from './merkez/store.ts';
+import { eylemCalistir, openModal } from './merkez/ui.ts';
 import { render as merkezCiz } from './merkez/views.ts';
 import { rotalar } from './rotalar.tsx';
 import { ORNEK_LISTE } from './tedarikciler/ornek.ts';
@@ -180,5 +181,52 @@ describe('5237: merkezin penceresi yazılanı sormadan silmez', () => {
     expect(kirliAdlar()).toEqual([]);
     YOLLAR[1]![1]();
     expect([soru(), pencere()]).toEqual([null, null]);
+  });
+
+  // Görünüm seçen kutu ve kapanınca duran değer yazı değildir: kapatırken "yazdıklarınız silinir" denmez.
+  const talebeGir = async (no: number, ek: Partial<Talep>) => {
+    const K2 = '00000000-0000-4000-8000-000000523702', [QA, QB] = ['00000000-0000-4000-8000-0000005237a1', '00000000-0000-4000-8000-0000005237b1'];
+    const teklif = (id: string, firmaId: number, fiyat: string) => ({
+      id, firmaId, tedarikciAdi: `ORN Tedarik ${String(firmaId)}`, teklifTarihi: '2026-12-02', gecerlilik: '2099-01-01', paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0',
+      teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0,
+      fiyatlar: [{ kalemId: K1, birimFiyat: fiyat }, { kalemId: K2, birimFiyat: fiyat }],
+    });
+    const siparis = (teklifId: string, sira: number, kalemId: string) => ({
+      teklifId, no: `SP-ORN-${String(sira)}`, siparisNo: '', siparisTarihi: '2026-12-03', beklenenTeslim: null, vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
+      satirlar: [{ id: 50 + sira, kalemId, miktar: '10', birim: 'adet', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null }],
+    });
+    const karar = {
+      mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: K1, teklifId: QA }, { kalemId: K2, teklifId: QB }], gerekce: '', kararVerenKisiId: 7, kararVerenAdi: 'ORN Alıcı', kararTarihi: '2026-12-03',
+      ogrenilenler: '', sabitKurlar: [], siparisler: [siparis(QA!, 1, K1), siparis(QB!, 2, K2)],
+    };
+    const t = talep(no, 'ORN iki tedarikçi'), son = { ...t, kalemler: [t.kalemler[0]!, { ...t.kalemler[0]!, id: K2, ad: 'ORN-KAYIS' }], teklifler: [teklif(QA!, 3, '10'), teklif(QB!, 4, '12')], karar, ...ek } as unknown as Talep;
+    ACILIS.talepler.push(son);
+    ac('/satin-alma/tedarikciler');
+    await waitFor(() => { expect(S.requests[son.id]).toBeTruthy(); });
+    V.page = 'request'; V.id = son.id;
+    return S.requests[son.id]!;
+  };
+  it('Siparişin faturaları: listeyi görmek için sipariş seçmek yazı sayılmaz', async () => {
+    await talebeGir(3, { durum: 'siparis_verildi' });
+    act(() => { eylemCalistir('order-invoices'); });
+    const sec = screen.getByLabelText<HTMLSelectElement>('Sipariş');
+    sec.focus();
+    fireEvent.input(sec, { target: { value: sec.options[1]!.value } });
+    fireEvent.change(sec);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Siparişin faturaları' })).getAllByRole('button', { name: 'Kapat' })[1]!);
+    expect([soru(), screen.queryByRole('dialog', { name: 'Siparişin faturaları' })]).toEqual([null, null]);
+  });
+  it('Paylaştırma denemesi: girilen miktar pencere kapanınca da durur, soru çıkmaz', async () => {
+    const r = await talebeGir(4, { karar: null });
+    const deneme = () => { act(() => { openModal(`<div class="mh"><h2>ORN form</h2></div><div class="mb">${tabSim(r)}</div>`, 'wide'); }); };
+    const miktar = () => pencere()!.querySelector<HTMLInputElement>('input[type="text"]')!;
+    deneme();
+    miktar().focus();
+    fireEvent.input(miktar(), { target: { value: '3' } });
+    fireEvent.change(miktar());
+    fireEvent.keyDown(miktar(), { key: 'Escape' });
+    expect([soru(), pencere()]).toEqual([null, null]);
+    deneme();
+    expect(miktar().value).toBe('3');
   });
 });

@@ -219,7 +219,7 @@ export function tabSim(r: PurchaseRequest): string {
   const cols = ev.elig;
   const items = r.items ?? [];
   setTimeout(simLive, 0); // tablo yerleştikten sonra sonuçları çiz
-  return `<div class="stack" id="sim" data-rid="${r.id}">
+  return `<div class="stack" id="sim" data-yazi-degil data-rid="${r.id}">
     <div class="sim-banner"><b>Deneme modu.</b> Çubuklarla yaptığınız dağılım karar değildir. Beğendiğiniz dağılımları senaryo olarak kaydedip yan yana karşılaştırabilir, birini karara aktarabilirsiniz. Senaryolar talebe kaydedilir, ekip de görür.</div>
     <section class="panel"><div class="panel-h"><h2>Fiyat ↔ termin dengesi</h2><span class="spacer"></span>
       <div class="presets"><button class="chip" data-act="sim-opt" title="Bütün kalem, nakliye dahil en düşük toplam">Nakliye dahil en uygun</button><button class="chip" data-act="sim-cheap">Hepsi en ucuza</button><button class="chip" data-act="sim-fast">Hepsi en hızlıya</button><button class="chip" data-act="sim-equal">Eşit böl</button></div></div>
