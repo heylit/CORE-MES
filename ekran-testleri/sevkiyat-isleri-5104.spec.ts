@@ -101,6 +101,18 @@ for (const yazi of [100, 130]) {
     }
     for (const k of await kutular.all()) await expect(k).toBeChecked();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    // Yazma sayısıyla sorulur; vazgeçince istek gitmez ve seçim durur.
+    let yazma = 0;
+    await page.route('**/api/sevkiyat/tum-isler/serbest-birak', (r) => { yazma += 1; return r.abort(); });
+    await cubuk.getByRole('button', { name: 'Firma taşır', exact: true }).click();
+    const onay = page.getByRole('dialog', { name: '3 iş firma taşır diye yazılsın mı?' });
+    await expect(onay.getByText(/^3 iş atlanacak/)).toBeInViewport({ ratio: 1 });
+    await expect(onay.getByRole('button', { name: 'Firma taşır', exact: true })).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge, 'onay açıkken yatay taşma').toBeLessThanOrEqual(0);
+    await onay.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(onay).toHaveCount(0);
+    expect(yazma).toBe(0);
+    for (const k of await kutular.all()) await expect(k).toBeChecked();
     const ver = cubuk.getByRole('button', { name: 'Araca ver', exact: true });
     await expect(ver).toBeInViewport({ ratio: 1 });
     await ver.click();

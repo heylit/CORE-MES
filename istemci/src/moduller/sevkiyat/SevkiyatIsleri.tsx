@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { SevkiyatIsi, Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
 import {
-  Dugme, DurumKutusu, FazlaRozeti, FiltreCipleri, Menu, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, useIzgaraListesi, type MenuOgesi, type Sutun,
+  Dugme, DurumKutusu, FazlaRozeti, FiltreCipleri, Menu, OnayPenceresi, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, useIzgaraListesi, type MenuOgesi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -74,6 +74,7 @@ export function SevkiyatIsleri() {
   // İşaretlemeden önceki tablo: yenilenmeden sıradaki işe geçilirse işaretlenen yer yeniden sorulurdu.
   const [eskiVeri, eskiVeriYaz] = useState(0);
   const [diger, digerYaz] = useState<string | null>(null);
+  const [birakilacak, birakilacakYaz] = useState<{ anahtarlar: string[]; tasima: Tasima; atlanan: number } | null>(null);
   const [elleAcik, elleAcikYaz] = useState(false);
   const parametreSil = (ad: string) => { setParametreler((o) => { const s = new URLSearchParams(o); s.delete(ad); return s; }, { replace: true }); };
   // Ctrl K komutu `?elle=1` yeni iş formunu açar, yalnız iş yazana (oturum gelmeden yetki boştur; sorgu bekler). Açılınca silinir.
@@ -114,7 +115,8 @@ export function SevkiyatIsleri() {
     if (yersiz !== undefined && yetki.tanimYaz) { isaretlenecekYaz(yersiz); return; }
     siradakiYaz([]);
     if (yersiz !== undefined) bildir('bilgi', 'Yer haritada işaretlenince araç seçilir; işaretlemeyi nokta tanımlayabilen kişi yapar.');
-    else if (yeniler.every(noktasiz)) bildir('bilgi', 'Firmanın haritada yeri kayıtlı değil; Noktalar sayfasında tanımlanınca araca verilir.');
+    else if (yeniler.every(noktasiz)) bildir('bilgi', yetki.tanimYaz ? 'Firmanın haritada yeri kayıtlı değil; Noktalar sayfasında tanımlanınca araca verilir.'
+      : 'Firmanın haritada yeri kayıtlı değil; nokta tanımlayabilen kişi yerini girince araca verilir.');
     else if (yetki.planYaz) verilecekYaz(yeniler);
   }, [hepsi, siradaki, isaretlenecek, sorgu.dataUpdatedAt, eskiVeri, yetki.tanimYaz, yetki.planYaz, bildir]);
 
@@ -132,13 +134,16 @@ export function SevkiyatIsleri() {
         bildir('tamam', tasima === 'firma' ? `${anahtarlar.length} iş: firma taşır, depo hareketi bekliyor.` : `${anahtarlar.length} iş sevke gönderildi.`);
         for (const u of ('uyarilar' in c ? c.uyarilar : undefined) ?? []) bildir('uyari', u);
         digerYaz(null);
+        birakilacakYaz(null);
       },
-      onError: (h) => { hata(h, 'Sevke gönderilemedi'); },
+      onError: (h) => { hata(h, 'Sevke gönderilemedi'); birakilacakYaz(null); },
     });
   };
   // Seçimde hazır olmayan, zaten gönderilmiş ya da yetkisi olmayan satır da olabilir; yalnız gönderilebilenler gider, kalanı söylenir.
+  // Birden çok iş sayısıyla sorulur: hepsi tek dokunuşla seçilebilir, taşıma ise satır satır düzeltilir.
   const topluBirak = (secilen: readonly SevkiyatIsi[], tasima: Tasima) => {
     const uygun = secilen.filter((r) => r.asama === 'hazir' && birakir(r)), atlanan = secilen.length - uygun.length;
+    if (uygun.length > 1) { birakilacakYaz({ anahtarlar: uygun.map((r) => r.anahtar), tasima, atlanan }); return; }
     if (atlanan > 0) bildir(uygun.length === 0 ? 'hata' : 'uyari', `${atlanan} iş atlandı: hazır değil, zaten gönderilmiş ya da yetkiniz yok.`);
     if (uygun.length > 0) serbestBirak(uygun.map((r) => r.anahtar), tasima);
   };
@@ -322,6 +327,14 @@ export function SevkiyatIsleri() {
       {isaretlenecek !== null && <YerIsaretlePenceresi r={isaretlenecek} kapat={() => { isaretlenecekYaz(null); siradakiYaz([]); }} tamam={() => { eskiVeriYaz(sorgu.dataUpdatedAt); isaretlenecekYaz(null); }} />}
       {verilecek !== null && <AracaVerPenceresi satirlar={verilecek} tarih={verilecekGun(verilecek, planGunu)} key={verilecek.map((r) => r.anahtar).join()} isYaz={yetki.isYaz} kapat={() => { verilecekYaz(null); }} verildi={() => { verilecekYaz(null); }} />}
       {donen !== null && <DonusPenceresi {...donen} kapat={() => { donenYaz(null); }} />}
+      {birakilacak !== null && (
+        <OnayPenceresi acik baslik={`${String(birakilacak.anahtarlar.length)} iş ${birakilacak.tasima === 'firma' ? 'firma taşır diye yazılsın mı?' : 'sevke gönderilsin mi?'}`}
+          onayMetni={birakilacak.tasima === 'firma' ? 'Firma taşır' : 'Sevke gönder'} yukleniyor={komut.isPending} vazgec={() => { birakilacakYaz(null); }}
+          onayla={() => { serbestBirak(birakilacak.anahtarlar, birakilacak.tasima); }}>
+          <p>{birakilacak.tasima === 'firma' ? 'Firma kendisi alır ya da getirir: araç işi açılmaz, depo hareketi yine yapılır.' : 'Biz taşırız: işler araç bekleyenlere düşer.'}</p>
+          {birakilacak.atlanan > 0 && <p>{birakilacak.atlanan} iş atlanacak: hazır değil, zaten gönderilmiş ya da yetkiniz yok.</p>}
+        </OnayPenceresi>
+      )}
       {fazlaSevk.pencere}
       {cikis.pencere}
       {kontrolAcik && eksikListeler && <EksikListeler veri={eksikListeler} yazar={yetki.isYaz || cikisYapar} kapat={() => { parametreSil('kontrol'); }} />}

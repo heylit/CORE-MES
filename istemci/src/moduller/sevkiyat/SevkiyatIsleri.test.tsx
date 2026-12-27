@@ -240,6 +240,24 @@ describe('Sevkiyat işleri: sevke gönderme', () => {
     expect(await screen.findByText(/^2 iş atlandı/)).toBeTruthy();
   });
 
+  it('5276: birden çok iş toplu gönderilirken sayı söylenip onay sorulur; vazgeçince yazma olmaz, seçim kalır', async () => {
+    const istekler = sunucuKur(SEVKIYATCI, [...SATIRLAR, satir({ ...HAZIR, anahtar: 'urun:19', uretimEmriId: 19, emirNo: 'DENEME-UE-19' })]);
+    await ac();
+    const toplu = (ad: string) => { fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: ad })); };
+    for (const no of ['DENEME-UE-11', 'DENEME-UE-19', 'DENEME-UE-13']) fireEvent.click(within(sat(no)).getByRole('checkbox'));
+    toplu('Firma taşır');
+    const p = await screen.findByRole('dialog', { name: '2 iş firma taşır diye yazılsın mı?' });
+    expect(within(p).getByText(/^1 iş atlanacak: hazır değil/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(yazmalar(istekler)).toHaveLength(0);
+    expect(within(screen.getByRole('toolbar')).getByRole('status').textContent).toBe('3 seçili');
+    toplu('Sevke gönder');
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '2 iş sevke gönderilsin mi?' })).getByRole('button', { name: 'Sevke gönder' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(yazmalar(istekler).map((i) => i.govde)).toEqual([{ anahtarlar: ['urun:11', 'urun:19'], tasima: 'biz', erkenGerekce: null }]);
+  });
+
   it('sahibi modül kendi işini gönderir; erken çıkış sevkiyat.onayla olmadan kilitlidir', async () => {
     sunucuKur(PLANCI);
     await ac();
@@ -533,7 +551,7 @@ describe('Sevkiyat işleri: yeni iş', () => {
       fireEvent.click(form.getByRole('button', { name: /Örnek Firma B/ })); yaz(form, /^Ne \*/, 'ORN lama');
       expect(screen.queryByRole('button', { name: 'Kaydet ve araç seç' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-      expect(await screen.findByText('Firmanın haritada yeri kayıtlı değil; Noktalar sayfasında tanımlanınca araca verilir.')).toBeTruthy();
+      expect(await screen.findByText('Firmanın haritada yeri kayıtlı değil; nokta tanımlayabilen kişi yerini girince araca verilir.')).toBeTruthy();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
