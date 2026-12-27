@@ -8,6 +8,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { DisKaynakAyrintisi, DisKaynakSatiri } from '#paylasilan/sozlesme/dis-kaynak.ts';
 import type { YonetimBelgesiSatiri } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { FormListesi } from './Kutuphane.tsx';
 import { MevzuatSayfasi } from './mevzuat/MevzuatSayfasi.tsx';
@@ -175,4 +176,19 @@ describe('mevzuat sayfası', () => {
     expect(await screen.findByText(/ORN-Yürürlükten kalktı/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Kontrol ettim' })).toBeNull();
   });
+});
+
+acikFormSinavi('Mevzuat bilgisi', {
+  ac: async () => {
+    yetki.liste = HAZIRLAR;
+    kur('/formlar/mevzuat/1');
+    const d = cakismaSunucusu({ oku: (y) => y === '/dis-kaynaklar/1', yeni: ayrinti({ kaynak: kaynak(1, { yayin: 'ORN-RG 9', surum: 5 }) }), yaz: /\/bilgi$/, yeniSurum: 5 });
+    fireEvent.click(await screen.findByRole('button', { name: /diğer işlemler/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Bilgileri düzenle' }));
+    await screen.findByRole('dialog');
+    return d;
+  },
+  yaz: () => { fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Ad/), { target: { value: 'ORN-Yeni ad' } }); },
+  kaydet: () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(/^Yayın bilgisi/).value).toBe('ORN-RG 9'); },
 });

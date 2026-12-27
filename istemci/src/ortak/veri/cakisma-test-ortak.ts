@@ -1,6 +1,6 @@
-import { act, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { onlineManager } from '@tanstack/react-query';
-import { vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 
 // Kayıt düzenleyen formların ortak denetimi: form açıkken kaydı başkası değiştirir. Ekran kaydı arkada yenilese de, uyarıdan sonra
@@ -66,4 +66,37 @@ export async function baskasiYazarkenKaydet(yol: CakismaYolu, d: CakismaSunucusu
     await cizilsin();
   }
   return d.istekler.map((x) => x.durum);
+}
+
+export interface AcikForm {
+  // Ekranı kurar, formu açar; sahte sunucuyu döner.
+  ac: () => Promise<CakismaSunucusu>;
+  // Kişinin kendi değişikliği; "Kaydı yenile"den sonra yeniden yapılır.
+  yaz: () => void;
+  kaydet: () => void;
+  // Yenilenen formda başkasının yazdığı görünür.
+  gorur: () => void;
+}
+
+// Bir formun bütün çakışma denetimi: iki yolda da ezmez; "Kaydı yenile" başkasının yazdığını getirir ve ondan sonra kaydedilir.
+export function acikFormSinavi(ad: string, f: AcikForm): void {
+  describe(`${ad} açıkken kaydı başkası değiştirir`, () => {
+    it.each(CAKISMA_YOLLARI)('%s: onun yazdığı silinmez', async (yol) => {
+      const d = await f.ac();
+      f.yaz();
+      expect(new Set(await baskasiYazarkenKaydet(yol, d, f.kaydet))).toEqual(new Set([409]));
+    });
+
+    it('"Kaydı yenile" onun yazdığını forma getirir; sonra kaydedilir', async () => {
+      const d = await f.ac();
+      f.yaz();
+      await baskasiYazarkenKaydet('uyarıdan sonra yeniden Kaydet', d, f.kaydet);
+      expect(screen.getAllByText(ESKI_SURUM_ILETISI)).toHaveLength(1);
+      fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+      await waitFor(f.gorur);
+      f.yaz();
+      f.kaydet();
+      await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });
+    });
+  });
 }

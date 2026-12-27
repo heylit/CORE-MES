@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, CikisGovdesi, CikisOnerisiCevabi, HareketCevabi, MalzemeAyarGovdesi, MalzemeAyrintiCevabi, RezerveEtGovdesi, RezerveKaldirGovdesi, RezervelerCevabi, SonPartilerCevabi, StatuDegistirGovdesi, TasimaGovdesi, UretimGirisiGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, KayitHatasi, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, CIKIS_NEDENI, CIKIS_NEDENLERI, DURUM_ETIKETI, MALZEME_TURU, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { HareketTablosu } from './Hareketler.tsx';
@@ -214,11 +215,18 @@ function UretimGirisiFormu({ malzemeId, mamul, kapat }: { malzemeId: number; mam
   );
 }
 
-function AyarFormu({ id, ayar, kapat }: { id: number; ayar: MalzemeAyrintiCevabi['ayar']; kapat: () => void }) {
+interface AyarFormuOzellikleri { id: number; ayar: MalzemeAyrintiCevabi['ayar']; kapat: () => void }
+
+export function AyarFormu({ ayar, ...z }: AyarFormuOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(ayar);
+  return <AyarAlanlari key={anahtar} ayar={kayit} yenile={yenile} {...z} />;
+}
+
+function AyarAlanlari({ id, ayar, kapat, yenile }: AyarFormuOzellikleri & { yenile: (() => void) | undefined }) {
   const [kritik, setKritik] = useState(ayar.kritikSeviye === null ? '' : miktarMetni(ayar.kritikSeviye).replace(/\./g, ''));
   const [konum, setKonum] = useState(ayar.varsayilanKonum === null ? '' : String(ayar.varsayilanKonum.id));
   const konumlar = useKonumSecenekleri();
-  const { komut } = useStokKomutu((g: MalzemeAyarGovdesi) => api.post('/stok/malzemeler/' + id + '/ayar-duzenle', g), 'Stok ayarı kaydedildi.', kapat);
+  const { komut } = useStokKomutu((g: MalzemeAyarGovdesi) => api.post('/stok/malzemeler/' + id + '/ayar-duzenle', g), 'Stok ayarı kaydedildi.', kapat, eskiSurumHatasiMi);
   return (
     <Pencere acik kapat={kapat} baslik="Stok ayarı" tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({
@@ -226,6 +234,7 @@ function AyarFormu({ id, ayar, kapat }: { id: number; ayar: MalzemeAyrintiCevabi
         ambalajlar: ayar.ambalajlar.map((a) => ({ tur: a.tur, olcu: a.olcu, iciMiktar: a.iciMiktar })),
       })}>Kaydet</Dugme>}>
       <div className="tc-stok-form">
+        <KayitHatasi ileti={eskiSurumHatasiMi(komut.error) ? hataMetni(komut.error) : null} yenile={yenile} />
         <Girdi etiket="Kritik seviye" inputMode="decimal" value={kritik} onChange={(e) => setKritik(e.target.value)} ipucu="Boş bırakılırsa kritik durum hesaplanmaz. Malzeme kartında sipariş noktası olarak görünür." />
         <Secim etiket="Varsayılan konum" value={konum} onChange={(e) => setKonum(e.target.value)} secenekler={konumlar} bosSecenek="Yok" ipucu="Malzeme kartında depo yeri olarak görünür." />
       </div>

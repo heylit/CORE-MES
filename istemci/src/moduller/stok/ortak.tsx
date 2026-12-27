@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiOnayliMi, fasonFazlasiSonucu, fasonFazlasiniOnayla, OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { AraDugmesi, AramaPenceresi, useAramaKisayolu } from './Arama.tsx';
-import { ApiHatasi, api, hataIletisi, type YazmaSecenegi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, eskiSurumHatasiMi, hataIletisi, type YazmaSecenegi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -138,7 +138,7 @@ const KAYDEDILEMEDI = 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin
 // sessiz: ekran sonucu kendi gösteriyorsa (tam ekran akış) hata ve başarı bildirimi çıkmaz; eski hata bildirimi her yeni denemede kapanır.
 // Kayıt yazıldı ama bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü); mal kabul dışındaki cevaplarda yoktur.
 export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as Pick<MalKabulCevabi, 'uyarilar'> | null | undefined)?.uyarilar ?? [];
-export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<unknown>, basarili: string | null, sonra?: () => void, sessiz?: () => boolean) {
+export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<unknown>, basarili: string | null, sonra?: () => void, sessiz?: (hata?: unknown) => boolean) {
   const istemci = useQueryClient();
   const { bildir, kaldir } = useBildirim();
   const hataBildirimi = useRef<number | null>(null);
@@ -199,7 +199,8 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       if (receteDisiMi(hata)) return;
       // 4731: aynı parçadan birden çok fason gönderimi; hangisinin döndüğünü mal kabul penceresi sorar.
       if (donusSecimiBilgisi(hata) !== null) return;
-      if (sessiz?.() === true) return;
+      if (eskiSurumHatasiMi(hata)) void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
+      if (sessiz?.(hata) === true) return;
       hataBildirimi.current = bildir('hata', hata instanceof BelirsizMiktarHatasi ? hata.message : hataIletisi(hata, KAYDEDILEMEDI));
     },
   });

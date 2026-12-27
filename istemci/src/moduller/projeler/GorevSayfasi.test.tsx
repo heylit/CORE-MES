@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { Gorev, GorevAyrintisiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { GorevSayfasi } from './GorevSayfasi.tsx';
 
@@ -241,4 +242,29 @@ describe('4205 D2 APQP belgesi', () => {
     await screen.findByRole('list', { name: 'Yapılacaklar' });
     expect(screen.queryByLabelText('APQP belgesi')).toBeNull();
   });
+});
+
+acikFormSinavi('Görev formu', {
+  ac: async () => {
+    const g = gorev({ kontrolRolId: null, kontrolRolAd: null });
+    const YAZAN: Kullanici = { ...YAPAN, islemler: [...YAPAN.islemler, 'sayfa.projeler', 'projeler.gorev-yaz', 'projeler.yaz'] };
+    const yonetim = (x: Gorev) => ({ statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [x], ilerleme: null, statuler: [], serbestStatu: true, gizliGorevVar: false });
+    sunucuKur(ayrinti(g), YAZAN);
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      const yol = adres.replace('/api', '');
+      if (yol === '/projeler/1/yonetim') return json(200, yonetim(g));
+      if (yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [{ id: 9, ad: 'Deneme Yapan' }] });
+      if (yol === '/projeler/rol-secenekleri') return json(200, { roller: [] });
+      return asil(adres, ayar);
+    }));
+    const d = cakismaSunucusu({ oku: (y) => y === '/projeler/1/yonetim', yeni: yonetim({ ...g, aciklama: 'ORN-Başkası yazdı', surum: 5 }), yaz: /projeler\/gorevler\/7\/guncelle$/, yeniSurum: 5 });
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await screen.findByRole('textbox', { name: /^Görev adı/ });
+    return d;
+  },
+  yaz: () => { fireEvent.change(screen.getByRole('textbox', { name: /^Görev adı/ }), { target: { value: 'ORN-Yeni ad' } }); },
+  kaydet: () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /^Açıklama/ }).value).toBe('ORN-Başkası yazdı'); },
 });
