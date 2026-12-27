@@ -4,7 +4,8 @@ import type {
   TurListesiCevabi,
 } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { CokSatir, Dugme, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, IsaretKutusu, KayitHatasi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKomut } from './komut.ts';
 import { SONUC_METNI, SONUC_SECIN, gunOncesi, kalibrasyonUyarilari, type KalibrasyonDegeri } from './gosterim.ts';
@@ -83,11 +84,13 @@ interface FormKabugu {
   gonder: () => void;
   yukleniyor: boolean;
   hata: string | null;
+  // Kaydı bu arada başkası değiştirdiyse "Kaydı yenile"nin işi.
+  yenile?: (() => void) | undefined;
   onayMetni: string;
   children: ReactNode;
 }
 
-function FormKabugu({ baslik, kapat, gonder, yukleniyor, hata, onayMetni, children }: FormKabugu) {
+function FormKabugu({ baslik, kapat, gonder, yukleniyor, hata, yenile, onayMetni, children }: FormKabugu) {
   const kimlik = useId();
   const ilet = (o: FormEvent) => { o.preventDefault(); gonder(); };
   return (
@@ -104,7 +107,7 @@ function FormKabugu({ baslik, kapat, gonder, yukleniyor, hata, onayMetni, childr
     >
       <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
         {children}
-        {hata !== null && <p ref={kadrajaAl} className="tc-form-tam tc-kal-hata" role="alert">{hata}</p>}
+        {hata !== null && <div className="tc-form-tam"><KayitHatasi ileti={hata} yenile={yenile} /></div>}
       </form>
     </Pencere>
   );
@@ -173,7 +176,14 @@ export interface AletDuzenlemesi {
   surum: number;
 }
 
-export function AletFormu({ alet, turler, kapat }: { alet: AletDuzenlemesi | null; turler: readonly Tur[]; kapat: () => void }) {
+interface AletFormuOzellikleri { alet: AletDuzenlemesi | null; turler: readonly Tur[]; kapat: () => void }
+
+export function AletFormu({ alet, ...z }: AletFormuOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(alet);
+  return <AletAlanlari key={anahtar} alet={kayit} yenile={yenile} {...z} />;
+}
+
+function AletAlanlari({ alet, turler, kapat, yenile }: AletFormuOzellikleri & { yenile: (() => void) | undefined }) {
   const [no, noYaz] = useState(alet?.no ?? '');
   const [turId, turYaz] = useState(alet === null ? '' : String(alet.turId));
   const [ad, adYaz] = useState(alet?.ad ?? '');
@@ -210,7 +220,7 @@ export function AletFormu({ alet, turler, kapat }: { alet: AletDuzenlemesi | nul
   };
 
   return (
-    <FormKabugu baslik={alet === null ? 'Alet ekle' : `Aleti düzenle: ${alet.no}`} kapat={kapat} gonder={gonder} yukleniyor={komut.yukleniyor} hata={eksik ?? komut.hata} onayMetni={ilkVar && uyari.uyarilar.length > 0 ? 'Yine de kaydet' : 'Kaydet'}>
+    <FormKabugu baslik={alet === null ? 'Alet ekle' : `Aleti düzenle: ${alet.no}`} kapat={kapat} gonder={gonder} yukleniyor={komut.yukleniyor} hata={eksik ?? komut.hata} yenile={yenile} onayMetni={ilkVar && uyari.uyarilar.length > 0 ? 'Yine de kaydet' : 'Kaydet'}>
       <Girdi etiket="Alet no" required value={no} maxLength={60} onChange={(e) => noYaz(e.target.value)} />
       <Secim etiket="Tür" required bosSecenek="Seçiniz" value={turId} secenekler={secenekler} onChange={(e) => turYaz(e.target.value)} />
       <Girdi etiket="Ad" value={ad} maxLength={120} onChange={(e) => adYaz(e.target.value)} />

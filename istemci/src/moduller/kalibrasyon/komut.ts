@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
@@ -19,7 +19,10 @@ export function useKomut<C>(yol: string, tamam: (cevap: C) => void, hataMetni = 
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       tamam(cevap);
     },
-    onError: (e) => { hataYaz(hataIletisi(e, hataMetni)); },
+    onError: (e) => {
+      hataYaz(hataIletisi(e, hataMetni));
+      if (eskiSurumHatasiMi(e)) void istemci.invalidateQueries({ queryKey: anahtarlar.kok });
+    },
   });
   return { gonder: (govde?: unknown) => { komut.mutate(govde); }, yukleniyor: komut.isPending, hata };
 }

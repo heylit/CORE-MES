@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { GirdilerCevabi, Toplanti, ToplantiListesiCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ToplantiGorunumu } from './ToplantiAyrinti.tsx';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
@@ -590,4 +592,23 @@ describe('bitisiKaydir (3863)', () => {
     expect(bitisiKaydir('09:00', '09:30', '')).toBe('09:30');
     expect(bitisiKaydir('09:00', '10:00', '23:30')).toBe('23:59');
   });
+});
+
+acikFormSinavi('Toplantı formu', {
+  ac: async () => {
+    const t = toplanti({ ...SABIT_SAAT, surum: 1, konuTuru: 'serbest', konu: null, ilgililer: [] });
+    const oku = (y: string) => y === '/toplantilar/7';
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => (oku(adres.replace('/api', '')) ? json(200, { toplanti: t, izinler: { yaz: true, eposta: false } }) : json(200, { cakismalar: [] }))));
+    const d = cakismaSunucusu({ oku, yeni: { toplanti: { ...t, yer: 'ORN-Salon 9', surum: 2 }, izinler: { yaz: true, eposta: false } }, yaz: /toplantilar\/7$/, yeniSurum: 2 });
+    const Canli = () => {
+      const s = useQuery({ queryKey: ['toplantilar', 'ayrinti', 7], queryFn: () => api.get<{ toplanti: Toplanti }>('/toplantilar/7') });
+      return s.data === undefined ? null : <ToplantiFormu toplanti={s.data.toplanti} eposta={false} kapat={vi.fn()} kaydedildi={vi.fn()} />;
+    };
+    ac(<Canli />);
+    await screen.findByLabelText(/^Başlık/);
+    return d;
+  },
+  yaz: () => { fireEvent.change(screen.getByLabelText(/^Başlık/), { target: { value: 'ORN-Yeni başlık' } }); },
+  kaydet: () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(screen.getByLabelText<HTMLInputElement>('Yer').value).toBe('ORN-Salon 9'); },
 });

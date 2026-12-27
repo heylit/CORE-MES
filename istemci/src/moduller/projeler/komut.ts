@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import { eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -35,7 +36,10 @@ export function useYonetimKomutu<D>(
       await istemci.invalidateQueries({ queryKey: anahtarlar.apqp(projeId) });
       bitti();
     },
-    onError: kimlik.hataSonrasi,
+    onError: (hata) => {
+      kimlik.hataSonrasi(hata);
+      if (eskiSurumHatasiMi(hata)) void istemci.invalidateQueries({ queryKey: anahtarlar.yonetim(projeId) });
+    },
   });
 }
 

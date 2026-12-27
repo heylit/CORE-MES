@@ -1,9 +1,11 @@
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { EmirCevabi, EmirKalemi, MarkalamaAdayi, ModelAdayi, NcAdayi, OgeAdaylariCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { CEVAPLAR, OGE_TURU_ADLARI, type Cevap, type OgeTuru } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { useAcilisKaydi } from '../../../ortak/veri/acilis-kaydi.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { KOK } from '../gosterim.tsx';
-import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, KayitHatasi, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { yeniParcaNoOnizleme } from './emir-adimlari.ts';
@@ -100,7 +102,21 @@ function useOgeAdaylari(malzemeId: number, acik: boolean) {
   });
 }
 
-function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
+const kalemDegerleri = (kalem: EmirKalemi): KalemDegerleri => ({
+  eskiYeniyeUyar: kalem.eskiYeniyeUyar, yeniEskiyeUyar: kalem.yeniEskiyeUyar,
+  yeniParcaNo: kalem.yeniParcaNo ?? '', yeniParcaAdi: kalem.yeniParcaAdi ?? '', ozet: kalem.ozet,
+  yeniCizim: kalemYenisi(kalem, 'cizim'), yeniRota: kalemYenisi(kalem, 'rota'), yeniPfmea: kalemYenisi(kalem, 'pfmea'), yeniKontrolPlani: kalemYenisi(kalem, 'kontrol-plani'),
+  nc: Object.fromEntries(ncOgeleri(kalem).map((o) => [String(o.yeni?.id), String(o.yeniSurum)])),
+  model: {},
+  markalama: Object.fromEntries(markalamaOgeleri(kalem).map((o) => [String(o.yeni?.id), String(o.yeniSurum)])),
+});
+interface KalemKaydi { kalem: EmirKalemi; surum: number }
+// Sürüm emrindir; başka kalemin kaydı da onu artırır. Kart yalnız kendi kalemi değişince eskir.
+const kalemIcerigi = (k: KalemKaydi) => JSON.stringify(k.kalem);
+
+function KalemKarti({ emir, kalem: canliKalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
+  const { kayit, yeni, al } = useAcilisKaydi<KalemKaydi>({ kalem: canliKalem, surum: emir.surum }, { surumu: kalemIcerigi });
+  const { kalem } = kayit;
   const yetki = useYetki();
   const { bildir } = useBildirim();
   const kaydet = useEmirKomutu(emir.id, 'kalemKaydet');
@@ -137,23 +153,35 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
     }),
   ];
   const form = useForm<KalemDegerleri>({
-    ilk: {
-      eskiYeniyeUyar: kalem.eskiYeniyeUyar, yeniEskiyeUyar: kalem.yeniEskiyeUyar,
-      yeniParcaNo: kalem.yeniParcaNo ?? '', yeniParcaAdi: kalem.yeniParcaAdi ?? '', ozet: kalem.ozet,
-      yeniCizim: kalemYenisi(kalem, 'cizim'), yeniRota: kalemYenisi(kalem, 'rota'), yeniPfmea: kalemYenisi(kalem, 'pfmea'), yeniKontrolPlani: kalemYenisi(kalem, 'kontrol-plani'),
-      nc: Object.fromEntries(ncOgeleri(kalem).map((o) => [String(o.yeni?.id), String(o.yeniSurum)])),
-      model: {},
-      markalama: Object.fromEntries(markalamaOgeleri(kalem).map((o) => [String(o.yeni?.id), String(o.yeniSurum)])),
-    },
+    ilk: kalemDegerleri(kalem),
     hataIletisi: 'Kalem kaydedilemedi.',
-    kaydet: (d) => kaydet.mutateAsync({
+    kaydet: async (d) => {
+      await kaydet.mutateAsync({
       kalemId: kalem.id, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: null, ogeler: ogeListesi(d),
       eskiYeniyeUyar: d.eskiYeniyeUyar, yeniEskiyeUyar: d.yeniEskiyeUyar, yeniParcaNo: d.yeniParcaNo, yeniParcaAdi: d.yeniParcaAdi, ozet: d.ozet,
-      surum: emir.surum,
-    }),
-    basarili: () => bildir('tamam', `${malzemeMetni(kalem)} kaydedildi.`),
+      surum: yeni === null ? emir.surum : kayit.surum,
+      });
+      kendiYazimi.current = true;
+    },
+    basarili: (_cevap, d) => { yazilan.current = d; bildir('tamam', `${malzemeMetni(kalem)} kaydedildi.`); },
   });
   const d = form.degerler;
+  // Kart kapanmaz, hep ekrandadır: dokunulmamış kart yenilenen kaydı izler, dokunulmuş kart açılışındaki sürümle kalır ve
+  // Kaydet uyarı alır. Kendi kaydından sonra yeni hal benimsenir; bu sırada yazılmış alan silinmez.
+  const yazilan = useRef(d);
+  const kendiYazimi = useRef(false);
+  const yenile = (k: KalemKaydi) => {
+    const degerler = kalemDegerleri(k.kalem);
+    al(k);
+    form.sifirla(degerler);
+    yazilan.current = degerler;
+  };
+  useEffect(() => {
+    if (yeni === null || form.gonderiliyor) return;
+    if (yazilan.current === d) yenile(yeni);
+    else if (kendiYazimi.current) al(yeni);
+    kendiYazimi.current = false;
+  });
   // Düzenlerken cevaplardan önizlenir; kayıtlı halde sunucunun hesabı gösterilir.
   const yeniNo = tasarim ? (duzenlenir ? yeniParcaNoOnizleme(d.eskiYeniyeUyar, d.yeniEskiyeUyar) : kalem.yeniParcaNoGerekir) : false;
   const sonra = tasarim
@@ -175,7 +203,7 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
       </h2>
     )}>
       <form className="dy-kalem" aria-label={`${malzemeMetni(kalem)} kalemi`} noValidate onSubmit={form.gonder}>
-        {form.genelHata && <p className="dy-not dy-not-hata" role="alert">{form.genelHata}</p>}
+        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yeni !== null ? () => { yenile(yeni); } : undefined} />
         {tasarim && (
           <div className={`dy-not ${yeniNo ? 'dy-not-hata' : 'dy-not-tamam'} dy-karar-blogu`}>
             <div className="dy-alanlar">

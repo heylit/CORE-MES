@@ -1,5 +1,5 @@
 import { ISTEK_KIMLIGI_BASLIGI, istekKimligiMi } from '#paylasilan/istek-kimligi.ts';
-import { HATA_KODU_BASLIGI, type HataGovdesi } from '#paylasilan/hata.ts';
+import { eskiSurumMu, HATA_KODU_BASLIGI, type HataGovdesi } from '#paylasilan/hata.ts';
 import { cevapGeldi, ulasilamadi, yazmaBelirsiz } from './baglanti.ts';
 import { vekilCevabiMi } from './vekil.ts';
 
@@ -75,6 +75,9 @@ export const ULASILAMADI_ILETISI = 'Sunucuya şu an ulaşılamıyor (güncelleme
 // Hata gösteren her ekranın tek kuralı: sunucu ileti yazdıysa o gösterilir (kullanıcıya göre yazılır); sunucuya
 // ulaşılamadıysa kullanıcı nedenini ve ne yapacağını görür (kaydetme kendiliğinden yeniden denenmez); cevap ileti
 // taşımıyorsa ekranın kendi iletisi.
+// Kaydı açılıştan sonra başkası değiştirmiş: form ezmez, "Kaydı yenile" önerir.
+export const eskiSurumHatasiMi = (hata: unknown): boolean => hata instanceof ApiHatasi && eskiSurumMu(hata.govde);
+
 export function hataIletisi(hata: unknown, ekranIletisi: string): string {
   if (hata instanceof AgHatasi) return ULASILAMADI_ILETISI;
   return hata instanceof ApiHatasi && hata.sunucuIletisi !== null ? hata.sunucuIletisi : ekranIletisi;
