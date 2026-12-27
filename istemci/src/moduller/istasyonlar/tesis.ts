@@ -1,12 +1,8 @@
 import type {
-  AtamaTuru, IstasyonGuncellemesi, IsMerkeziGuncellemesi, MakineGuncellemesi, SurumluIsMerkezi, SurumluIstasyon, SurumluMakine,
+  AtamaTuru, IstasyonGuncellemesi, MakineGuncellemesi, SurumluIsMerkezi, SurumluIstasyon, SurumluMakine,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 
 // Güncelleme tam kayıttır (gönderilmeyen alan boşalır) ve okunan sürümü taşır (IS9): değişen alan kaydın üstüne yazılır.
-export const merkezGovdesi = (m: SurumluIsMerkezi, degisen: Partial<IsMerkeziGuncellemesi>): IsMerkeziGuncellemesi => ({
-  kod: m.kod, ad: m.ad, aciklama: m.aciklama, aktif: m.aktif, surum: m.surum, ...degisen,
-});
-
 export const istasyonGovdesi = (s: SurumluIstasyon, degisen: Partial<IstasyonGuncellemesi>): IstasyonGuncellemesi => ({
   kod: s.kod, ad: s.ad, isMerkeziId: s.isMerkeziId, tip: s.tip, aktif: s.aktif, sorumluKisiId: s.sorumluKisiId,
   kapasiteKaynagi: s.kapasiteKaynagi, uretimAlani: s.uretimAlani, surum: s.surum, ...degisen,
@@ -26,9 +22,6 @@ export function yeniKod(onek: string, kullanilan: readonly string[]): string {
   }
 }
 
-// İş merkezinin rengi: kimliğe göre altı tondan biri; aynı merkez her sekmede aynı renktedir.
-export const merkezRengi = (id: number | null): string => (id === null ? 'tc-ist-renk-yok' : `tc-ist-renk-${id % 6}`);
-
 export const saatMetni = (dakika: number): string => (dakika / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 
 // "60.00" yerine "%60".
@@ -36,7 +29,7 @@ export const yuzdeMetni = (yuzde: string): string => `%${Number(yuzde).toLocaleS
 
 // 561 1 b: operatör ihtiyacı çalışan bir makinenin istediği operatördür. "Bir operatör en çok N tezgâha bakar" 1/N yazar; aşağı
 // yuvarlanır ki N tezgâhın toplamı 1'i geçmesin (6 × 0,17 = 1,02 olurdu). Planlama motoru aynı değeri okur.
-export const EN_COK_TEZGAH = 10;
+const EN_COK_TEZGAH = 10;
 export const operatorOrani = (tezgah: number): number => Math.floor(100 / tezgah) / 100;
 export const tezgahSayisi = (oran: number): number | null => {
   if (!(oran > 0 && oran < 1)) return null;
