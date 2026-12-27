@@ -42,6 +42,18 @@ describe('Canlı (5338)', () => {
     expect(istekler.filter((i) => i.yontem !== 'GET' && i.yol.startsWith('/arkon/uretim-panosu'))).toEqual([]);
   }, 30000);
 
+  it('terminine yetişmeyecek iş yalnız renkle söylenmez: kartta ve ayrıntıda simgesi, kartın sesli adında yazısı vardır', async () => {
+    const c = ornekCevap();
+    const { b } = await ac({ ...c, isler: c.isler.map((i) => (i.isEmriId === 11 ? { ...i, gecikecek: true } : i)) });
+    const kart = within(b).getByRole('button', { name: /^ORN-M1.*Plan bitişi terminden sonra/ });
+    expect(within(kart).getByTitle('Plan bitişi terminden sonra')).toBeTruthy();
+    fireEvent.click(kart);
+    expect(await within(await screen.findByRole('dialog')).findByRole('img', { name: 'Plan bitişi terminden sonra' })).toBeTruthy();
+    cleanup();
+    const { b: b2 } = await ac();
+    expect(within(b2).getByRole('button', { name: /^ORN-M1/ }).getAttribute('aria-label')).not.toContain('terminden');
+  }, 30000);
+
   it('sayıya basınca yalnız o grup kalır, sayılar değişmez; arama makineyi, kişiyi, emri, parçayı ve projeyi bulur', async () => {
     const { b } = await ac();
     const sayilar = () => within(within(b).getByRole('group', { name: 'Duruma göre süz' })).getAllByRole('button').map((x) => x.textContent);

@@ -11,7 +11,7 @@ import { ekipAdi } from '../sutunlar.tsx';
 import { useIsAdimlari, useMakineCizelgeleri } from '../veri.ts';
 import { Cizelge, DurusListesi } from './Cizelge.tsx';
 import { beklemesi, calisanMetni, isAdi, kisaAn, projeAdi, type CanliCevap, type KisiKutusu, type Kutucuk } from './kurallar.ts';
-import { Damga, Halka, MakineBandi } from './parcalar.tsx';
+import { Damga, Halka, MakineBandi, PlanBitisi } from './parcalar.tsx';
 
 // Hâl, sayılar ve künye duvarla aynı cevaptandır; yalnız çizelge ve adımlar kart açılınca okunur.
 function Bolum({ baslik, not, children }: { baslik: string; not?: string | undefined; children: ReactNode }) {
@@ -50,7 +50,7 @@ function IsBasi({ c, is, kutu, simdi, gunluk = false }: { c: CanliCevap; is: Pan
       <div className="tc-cn-olculer">
         <Olcu ad="Biten" deger={<>{is.biten}<i> / {is.adet}</i></>} not={`${String(Math.max(0, is.adet - is.biten))} parça kaldı`} />
         {h === null || h.planlanan === null ? null : <Olcu ad="Bugünkü hedef" deger={<>{h.yapilan}<i> / {h.planlanan}</i></>} not={planaGore(fark)} ton={fark !== null && fark < 0 ? 'hold' : undefined} />}
-        <Olcu ad="Plan bitişi" deger={is.biter === null ? '—' : kisaAn(is.biter, simdi)} not={is.termin === null ? 'Termin yok' : `Termin ${tarihMetni(is.termin)}`} ton={is.gecikecek === true ? 'stop' : undefined} />
+        <Olcu ad="Plan bitişi" deger={<PlanBitisi i={is} simdi={simdi} />} not={is.termin === null ? 'Termin yok' : `Termin ${tarihMetni(is.termin)}`} ton={is.gecikecek === true ? 'stop' : undefined} />
         <Olcu ad="Hatalı" deger={is.hatali} not={sonSayim === undefined ? null : sonSayim === null ? 'Sayım yok' : `Son sayım ${gecenSure(sonSayim, simdi) ?? ''} önce`} ton={is.hatali > 0 ? 'stop' : undefined} />
       </div>
     </>

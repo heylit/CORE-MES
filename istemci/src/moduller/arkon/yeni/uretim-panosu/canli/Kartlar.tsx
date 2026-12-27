@@ -1,7 +1,7 @@
 import { Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { PanoIsi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { gecenSure, ustBilgisi } from '../kurallar.ts';
-import { beklemesi, calisanMetni, halAdi, isAdi, kisiYeri, projeAdi, type CanliCevap, type KisiKutusu, type Kutucuk } from './kurallar.ts';
+import { beklemesi, calisanMetni, GECIKECEK, halAdi, isAdi, kisiYeri, projeAdi, type CanliCevap, type KisiKutusu, type Kutucuk } from './kurallar.ts';
 import { Cubuk, Damga, Halka, isSayilari, MakineBandi, Sayilar } from './parcalar.tsx';
 
 function IsOzeti({ c, is, makineSayisi = 1 }: { c: CanliCevap; is: PanoIsi; makineSayisi?: number }) {
@@ -15,7 +15,7 @@ function IsOzeti({ c, is, makineSayisi = 1 }: { c: CanliCevap; is: PanoIsi; maki
   );
 }
 const seslendir = (l: (string | null | undefined)[]): string => l.filter(Boolean).join('. ');
-const isSesi = (i: PanoIsi | null): string | null => (i === null ? null : `${isAdi(i)}, ${String(i.biten)} / ${String(i.adet)}`);
+const isSesi = (i: PanoIsi | null): string | null => (i === null ? null : `${isAdi(i)}, ${String(i.biten)} / ${String(i.adet)}${i.gecikecek === true ? `, ${GECIKECEK}` : ''}`);
 
 interface KartOzellikleri { c: CanliCevap; simdi: number; sik: boolean; tv: boolean; ac: () => void }
 export function MakineKarti({ c, k, simdi, sik, tv, ac }: KartOzellikleri & { k: Kutucuk }) {
