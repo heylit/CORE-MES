@@ -1,3 +1,4 @@
+import type { DenetciKademesi } from '#paylasilan/sozlesme/denetim-plani.ts';
 import type { BulguSeviyesi, CevapGovdesi, CevapSonucu, IcDenetimlerCevabi, IcDenetimSatiri, IcDenetimSorusu } from '#paylasilan/sozlesme/ic-denetimler.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 
@@ -103,5 +104,10 @@ export function listeOner(listeler: IcDenetimlerCevabi['listeler'], departmanNo:
   const aday = kendi.length > 0 ? kendi : listeler.filter((l) => l.departmanNo === null);
   return aday.length === 1 ? String(aday[0]?.id) : '';
 }
+export const KADEMELER: readonly { anahtar: DenetciKademesi; ad: string }[] = [
+  { anahtar: 'aday', ad: 'Aday' }, { anahtar: 'ic_denetci', ad: 'İç denetçi' }, { anahtar: 'bas_denetci', ad: 'Baş denetçi' }, { anahtar: 'yok', ad: 'Kademesi yok' },
+];
+export const kademeAdi = (k: DenetciKademesi | null): string => KADEMELER.find((x) => x.anahtar === k)?.ad ?? 'kademe yazılmamış';
 export const denetciSecenekleri = (l: IcDenetimlerCevabi['denetciler'], departmanNo: string) =>
-  l.filter((k) => k.departmanNo === null || String(k.departmanNo) !== departmanNo).map((k) => ({ deger: String(k.id), baslik: k.departmanNo === null ? `${k.ad} (bölümü bilinmiyor)` : k.ad }));
+  l.filter((k) => k.departmanNo === null || String(k.departmanNo) !== departmanNo)
+    .map((k) => ({ deger: String(k.id), baslik: `${k.ad} (${[kademeAdi(k.kademe), ...(k.departmanNo === null ? ['bölümü bilinmiyor'] : [])].join(', ')})` }));
