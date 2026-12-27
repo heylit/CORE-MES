@@ -7,6 +7,9 @@ ve bütün ağacı veritabanından okuyup düzeyi çözer. Görünmeyen klasör 
 | Uç | İşlem | Sunucudaki kurallar | Test |
 |---|---|---|---|
 | `GET /ortak-dosyalar/klasorler` | SAYFA | yalnız görünen klasörler; düzey her satırda; arşiv sayısı yalnız yönetilen klasörlerden | OD-2/5, OD-14 |
+| `GET /ortak-dosyalar/fihrist` | SAYFA | ağaç, sayı ve son yükleme yalnız görünen klasörlerden; arşiv hariç; kelime ve biçim sunucuda | OD-43, OD-44, OD-45 |
+| `GET /ortak-dosyalar/fihrist/dosyalar` | SAYFA | görünmeyen, olmayan ve arşivdeki klasör cevapta aynı biçimde yok; 300 klasör, klasörde 200, toplam 2.000 dosya | OD-45, OD-46 |
+| `GET /ortak-dosyalar/fihrist/liste` | SAYFA | yalnız görünen klasörlerin dosyaları; satır alanları kapalı liste; sayfa sayfa | OD-45, OD-47 |
 | `GET /ortak-dosyalar/klasorler/:klasorId/dosyalar` | SAYFA | gorur; görünmeyen 404; alt klasörler yalnız görünenler | OD-2/5 |
 | `GET /ortak-dosyalar/klasorler/:klasorId/gecmis` | SAYFA | gorur; görünmeyen 404 | OD-16, OD-2/5 |
 | `GET /ortak-dosyalar/son-eklenenler` | SAYFA | yalnız görünen klasörler, en çok 20 | OD-15 |

@@ -122,14 +122,14 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('OD-43 oturumsuz 401, sayfa işlemi olmayan 403: üç uç', async () => {
+  test('OD-45 oturumsuz 401, sayfa işlemi olmayan 403: üç uç', async () => {
     for (const yol of UCLAR) {
       assert.equal((await oku(null, yol)).statusCode, 401, yol);
       assert.equal((await oku(sayfasiz, yol)).statusCode, 403, yol);
     }
   });
 
-  test('OD-42 sayılar ve son yükleme yalnız görünen klasörlerden: görmediği alt klasör üstünün sayısını ve zamanını değiştirmez', async () => {
+  test('OD-44 sayılar ve son yükleme yalnız görünen klasörlerden: görmediği alt klasör üstünün sayısını ve zamanını değiştirmez', async () => {
     const o = await agac(operator);
     const k = await agac(kalite);
     assert.deepEqual(o.klasorler.map((x) => x.id).sort((a, b) => a - b), [ortak.id, isik.id, bos.id]);
@@ -145,7 +145,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await agac(kalite)).toplam, 12);
   });
 
-  test('OD-43 görmediği klasör ne listede ne aramada: klasör adı, dosya adı ve üstünün adı var olmayan adla aynı sonucu verir', async () => {
+  test('OD-45 görmediği klasör ne listede ne aramada: klasör adı, dosya adı ve üstünün adı var olmayan adla aynı sonucu verir', async () => {
     assert.ok((await adlar(kalite, { ara: 'gizemli' })).length > 0);
     for (const ara of ['gizemli', 'saklı', 'derin', 'saklı derin', 'hicboyleadyok']) {
       assert.deepEqual(await agac(operator, { ara }), { klasorler: [], toplam: 0 }, ara);
@@ -154,7 +154,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(!(await adlar(operator, {})).some((a) => /gizemli|derin/.test(a)));
   });
 
-  test('OD-43 dal isteğinde görünmeyen, olmayan ve arşivdeki klasör aynı biçimde yoktur', async () => {
+  test('OD-45 dal isteğinde görünmeyen, olmayan ve arşivdeki klasör aynı biçimde yoktur', async () => {
     const eski = await klasorAc(ortak.id, 'ORN Eski');
     await dosyalar(eski.id, ['ORN eski.pdf']);
     assert.ok((await agac(operator)).klasorler.some((k) => k.id === eski.id));
@@ -165,7 +165,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(await adlar(operator, { ara: 'eski' }), []);
   });
 
-  test('OD-42 arşivdeki dosya sayılmaz ve listelenmez', async () => {
+  test('OD-44 arşivdeki dosya sayılmaz ve listelenmez', async () => {
     const once = (await agac(operator)).toplam;
     await dosyalar(bos.id, ['ORN kalkacak.pdf']);
     assert.equal((await agac(operator)).toplam, once + 1);
@@ -175,7 +175,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(await adlar(operator, { ara: 'kalkacak' }), []);
   });
 
-  test('OD-43 satın alma ağacı fiyat hakkı olmayana, satırı olsa da görünmez', async () => {
+  test('OD-45 satın alma ağacı fiyat hakkı olmayana, satırı olsa da görünmez', async () => {
     const kok = await vt().tek<{ id: number }>(
       `INSERT INTO ortak_dosyalar_klasor (ad, ad_anahtari, ozel_yetki, olusturan_kisi_id, kaynak_tur) VALUES ('Satın alma', 'satın alma', true, $1, 'satin-alma-kok') RETURNING id`,
       [yoneticiId],
@@ -188,7 +188,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual((await dallar(operator, [kok.id])).klasorler, []);
   });
 
-  test('OD-41 arama: Türkçe harf ve büyük-küçük farkı yok; her kelime adda ya da klasör yolunda, sırasız; % düz harftir', async () => {
+  test('OD-43 arama: Türkçe harf ve büyük-küçük farkı yok; her kelime adda ya da klasör yolunda, sırasız; % düz harftir', async () => {
     assert.deepEqual(await adlar(operator, { ara: 'inox' }), ['INOX KAPAK.pdf']);
     assert.deepEqual(await adlar(operator, { ara: 'FLANS ic' }), ['FLANŞ İÇ.STEP']);
     assert.equal((await liste(operator, { ara: 'isik' })).toplam, 8);
@@ -202,20 +202,20 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(d.klasorler.map((k) => k.dosyalar.length), [0, 1]);
   });
 
-  test('OD-41 dokuz kelime 400 ve nedeni yazar; sekiz kelime çalışır', async () => {
+  test('OD-43 dokuz kelime 400 ve nedeni yazar; sekiz kelime çalışır', async () => {
     const c = await oku(operator, `/ortak-dosyalar/fihrist?${sorgu({ ara: 'a b c d e f g h i' })}`);
     assert.equal(c.statusCode, 400);
     assert.ok(c.body.includes(FIHRIST_KELIME_ILETISI), c.body);
     assert.equal((await oku(operator, `/ortak-dosyalar/fihrist?${sorgu({ ara: 'a b c d e f g h' })}`)).statusCode, 200);
   });
 
-  test('OD-42 adı uyan boş klasör aramada kalır; biçim seçiliyse kalmaz', async () => {
+  test('OD-44 adı uyan boş klasör aramada kalır; biçim seçiliyse kalmaz', async () => {
     const c = await agac(operator, { ara: 'boş' });
     assert.deepEqual(c.klasorler.map((k) => [k.id, k.dosya, k.klasor]).sort((a, b) => Number(a[0]) - Number(b[0])), [[ortak.id, 0, 1], [bos.id, 0, 0]]);
     assert.deepEqual((await agac(operator, { ara: 'boş', bicim: 'pdf' })).klasorler, []);
   });
 
-  test('OD-40 biçim süzgeci üç uçta aynı; her dosya tek biçimdedir', async () => {
+  test('OD-42 biçim süzgeci üç uçta aynı; her dosya tek biçimdedir', async () => {
     const say = async (bicim: string) => (await agac(operator, { bicim })).toplam;
     assert.deepEqual(await adlar(operator, { bicim: 'cizim' }), ['FLANŞ İÇ.STEP']);
     assert.deepEqual(await adlar(operator, { bicim: 'resim' }), ['ORN foto.JPG']);
@@ -227,20 +227,20 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku(operator, '/ortak-dosyalar/fihrist?bicim=exe')).statusCode, 400);
   });
 
-  test('OD-42 ağacın ve düz listenin toplamı aynı süzgeçte eşittir', async () => {
+  test('OD-44 ağacın ve düz listenin toplamı aynı süzgeçte eşittir', async () => {
     for (const p of [{}, { ara: 'orn' }, { bicim: 'pdf' }, { ara: 'ışık', bicim: 'ofis' }] as Record<string, string>[]) {
       for (const o of [operator, kalite, yonetici]) assert.equal((await agac(o, p)).toplam, (await liste(o, p)).toplam, JSON.stringify(p));
     }
   });
 
-  test('OD-43 cevap satırı kapalı alan listesidir: müşteri, proje ve belge bilgisi yok', async () => {
+  test('OD-45 cevap satırı kapalı alan listesidir: müşteri, proje ve belge bilgisi yok', async () => {
     const alanlar = ['ad', 'boyut', 'id', 'klasorId', 'surumSirasi', 'yukleyenAd', 'zaman'];
     assert.deepEqual(Object.keys((await liste(operator)).dosyalar[0] ?? {}).sort(), alanlar);
     assert.deepEqual(Object.keys((await dallar(operator, [ortak.id])).klasorler[0]?.dosyalar[0] ?? {}).sort(), alanlar);
     assert.deepEqual(Object.keys((await agac(operator)).klasorler[0] ?? {}).sort(), ['dosya', 'id', 'kendi', 'klasor', 'son']);
   });
 
-  test('OD-44 dosya ve klasör sınırı: kesilen klasör kalanını söyler, tekrarlı kimlik bir kez okunur, 300 üstü ve bozuk kimlik 400', async () => {
+  test('OD-46 dosya ve klasör sınırı: kesilen klasör kalanını söyler, tekrarlı kimlik bir kez okunur, 300 üstü ve bozuk kimlik 400', async () => {
     const buyuk = await klasorAc(null, 'ORN Büyük', { deneme_kalite: 'gorur' });
     const altlar: Klasor[] = [];
     for (let i = 0; i < 12; i += 1) altlar.push(await klasorAc(buyuk.id, `ORN B${i}`));
@@ -259,7 +259,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku(kalite, `/ortak-dosyalar/fihrist/dosyalar?klasorler=${cok.slice(0, cok.lastIndexOf(','))}`)).statusCode, 200);
   });
 
-  test('OD-45 düz liste: aynı zamanlı dosyalar sayfalar arasında bir kez görünür; boşalan sayfa sonuncuya döner', async () => {
+  test('OD-47 düz liste: aynı zamanlı dosyalar sayfalar arasında bir kez görünür; boşalan sayfa sonuncuya döner', async () => {
     const p = { ara: 'zamandas' };
     const k = await klasorAc(ortak.id, 'ORN Zamandas');
     await dosyalar(k.id, Array.from({ length: 120 }, (_, i) => `ORN z${i}.pdf`), '2026-04-01T08:00:00Z');
@@ -272,7 +272,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([son.sayfa, son.dosyalar.length], [3, 20]);
   });
 
-  test('OD-45 sıra: varsayılan en yeni üstte; ad sırası Türkçedir (Ç, I, İ, Ş yerinde), boyut iki yönde', async () => {
+  test('OD-47 sıra: varsayılan en yeni üstte; ad sırası Türkçedir (Ç, I, İ, Ş yerinde), boyut iki yönde', async () => {
     const k = await klasorAc(null, 'ORN Harfler', { deneme_kalite: 'gorur' });
     const harfler = ['Şerit.pdf', 'İğne.pdf', 'Civata.pdf', 'Iskarta.pdf', 'Çelik.pdf', 'Dişli.pdf', 'Somun.pdf', 'Tapa.pdf'];
     for (const [i, h] of harfler.entries()) await dosyalar(k.id, [h], `2026-05-0${i + 1}T08:00:00Z`, 1000 + i);
@@ -285,7 +285,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(await dizi({ sira: 'boyut', yon: 'artan' }), harfler);
   });
 
-  test('OD-43 yetki kişi sayfadayken kalkar: sonraki istekte klasör üç uçta da yoktur', async () => {
+  test('OD-45 yetki kişi sayfadayken kalkar: sonraki istekte klasör üç uçta da yoktur', async () => {
     const k = await klasorAc(ortak.id, 'ORN Kalkan', { deneme_operator: 'gorur' });
     await dosyalar(k.id, ['ORN kalkan.pdf']);
     assert.equal((await liste(operator, { ara: 'kalkan' })).toplam, 1);

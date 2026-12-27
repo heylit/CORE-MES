@@ -166,7 +166,7 @@ describe('Fiyatlı formlar kitlesi (kart 4038; ADR 0030 K3, 4026 a)', () => {
 describe('fihrist (5362)', () => {
   const klasorler = [{ id: 1, ustId: null, ad: 'Müşteriler' }, { id: 2, ustId: 1, ad: 'ORN Işık' }, { id: 3, ustId: 2, ad: 'Teknik resim' }, { id: 4, ustId: 1, ad: 'ORN Boş' }];
 
-  test('OD-40 kabul edilen her uzantı tam bir biçim süzgecine girer; tanınmayan uzantı Diğer\'dedir', () => {
+  test('OD-42 kabul edilen her uzantı tam bir biçim süzgecine girer; tanınmayan uzantı Diğer\'dedir', () => {
     const bicimleri = (uzanti: string) => FIHRIST_BICIMLERI.filter((b) => { const s = bicimSuzgeci(b); return s.uzantilar.includes(uzanti) === s.icinde; });
     const uzantilar = ['pdf', 'png', 'jpg', 'jpeg', 'jpe', 'jfif', 'webp', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'step', 'stp', 'iges', 'igs', 'stl', 'dxf'];
     for (const t of ORTAK_DOSYA_TURLERI) assert.ok(uzantilar.some((u) => uzantiUyarMi(`a.${u}`, t)), t);
@@ -174,14 +174,14 @@ describe('fihrist (5362)', () => {
     assert.deepEqual(['pdf', 'stp', 'jfif', 'pptx', 'csv', 'xyz', ''].map((u) => bicimleri(u)[0]), ['pdf', 'cizim', 'resim', 'ofis', 'diger', 'diger', 'diger']);
   });
 
-  test('OD-41 kelime yolun her yerinde aranır; tekrar eden kelime bir kez sayılır', () => {
+  test('OD-43 kelime yolun her yerinde aranır; tekrar eden kelime bir kez sayılır', () => {
     assert.deepEqual(fihristKelimeleri('  IŞIK  ışık Resim '), ['isik', 'resim']);
     assert.deepEqual(kelimeKlasorleri(klasorler, ['isik', 'resim', 'yok']), [
       { kelime: 'isik', klasorler: [2, 3] }, { kelime: 'resim', klasorler: [3] }, { kelime: 'yok', klasorler: [] },
     ]);
   });
 
-  test('OD-42 sayı ve son yükleme alttan toplanır; süzgeçte uymayan dal düşer, adı uyan boş klasör kalır', () => {
+  test('OD-44 sayı ve son yükleme alttan toplanır; süzgeçte uymayan dal düşer, adı uyan boş klasör kalır', () => {
     const sayim = new Map([[2, { dosya: 1, son: '2026-01-01T10:00:00+03:00' }], [3, { dosya: 2, son: '2026-01-01T08:00:00+00:00' }]]);
     const s = (kelimeler: string[], bicim: boolean, m = sayim) => fihristSayilari(klasorler, m, { kelimeler, bicim }).sort((a, b) => a.id - b.id);
     // Zaman metin değil an olarak kıyaslanır: 08:00Z, 10:00+03:00'ten yenidir.

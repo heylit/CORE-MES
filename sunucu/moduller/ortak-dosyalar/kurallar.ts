@@ -185,7 +185,7 @@ export function uzantiUyarMi(ad: string, tur: string): boolean {
   return UZANTILAR[tur].includes(ad.slice(nokta + 1).toLowerCase());
 }
 
-// Fihrist (kart 5362). OD-40: kabul edilen her dosya türü bir biçim süzgecine girer; yeni tür eklenince burası derlenmez.
+// Fihrist (kart 5362). OD-42: kabul edilen her dosya türü bir biçim süzgecine girer; yeni tür eklenince burası derlenmez.
 const TUR_BICIMI: Readonly<Record<OrtakDosyaTuru, FihristBicimi>> = {
   pdf: 'pdf', png: 'resim', jpeg: 'resim', webp: 'resim', docx: 'ofis', xlsx: 'ofis', pptx: 'ofis',
   txt: 'diger', csv: 'diger', step: 'cizim', iges: 'cizim', stl: 'cizim', dxf: 'cizim',
@@ -199,7 +199,7 @@ export const bicimSuzgeci = (b: FihristBicimi): { uzantilar: string[]; icinde: b
 export interface FihristKlasoru { id: number; ustId: number | null; ad: string }
 export interface FihristSayisi { id: number; kendi: number; dosya: number; klasor: number; son: string | null }
 
-// OD-41: klasör yolu sadeleşmiş adlardan kurulur. `gorunen` yalnız kişinin gördüğü klasörlerdir; görünen klasörün bütün üstleri de
+// OD-43: klasör yolu sadeleşmiş adlardan kurulur. `gorunen` yalnız kişinin gördüğü klasörlerdir; görünen klasörün bütün üstleri de
 // görünür (OD-5), yolda görünmeyen ad bulunmaz.
 function sadeYollar(gorunen: readonly FihristKlasoru[]): Map<number, string> {
   const harita = new Map(gorunen.map((k) => [k.id, k]));
@@ -222,7 +222,7 @@ export function kelimeKlasorleri(gorunen: readonly FihristKlasoru[], kelimeler: 
   return kelimeler.map((kelime) => ({ kelime, klasorler: yollar.filter(([, y]) => y.includes(kelime)).map(([id]) => id) }));
 }
 
-// OD-42: sayılar ve son yükleme alttan üste yalnız görünen klasörlerden toplanır; görünmeyen alt klasör üstünün sayısını değiştirmez.
+// OD-44: sayılar ve son yükleme alttan üste yalnız görünen klasörlerden toplanır; görünmeyen alt klasör üstünün sayısını değiştirmez.
 // Süzgeç varken dosyası uymayan klasör düşer; yalnız arama varken adı uyan boş klasör kalır.
 export function fihristSayilari(
   gorunen: readonly FihristKlasoru[], sayim: ReadonlyMap<number, { dosya: number; son: string }>, suzgec: { kelimeler: readonly string[]; bicim: boolean },

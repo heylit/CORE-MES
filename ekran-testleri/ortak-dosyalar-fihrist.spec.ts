@@ -27,7 +27,7 @@ test.describe('ortak dosyalar, fihrist (5362)', () => {
     await ac('/ortak-dosyalar');
     const tablo = page.getByRole('table', { name: 'Fihrist' });
     await expect(tablo).toBeVisible();
-    await expect(page.getByText(/^[\d.]+ klasör, [\d.]+ dosya$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^[\d.]+ klasör, [\d.]+ dosya$/ })).toBeVisible();
     expect(await kesilenBasliklar(page)).toEqual([]);
     await olc('ağaç');
     await resim('agac');
@@ -56,13 +56,26 @@ test.describe('ortak dosyalar, fihrist (5362)', () => {
     if (en < 1024) await page.keyboard.press('Escape'); else await panel.getByRole('button', { name: 'Önizlemeyi kapat' }).click();
     await expect(panel).toHaveCount(0);
     await expect(satir).toBeInViewport();
+    if (en >= 1024) {
+      // Menü açıkken 1024'te panel listenin yanına sığmaz: pencere açılır, liste yerinden oynamaz.
+      const boy = page.viewportSize()?.height ?? 0;
+      await page.setViewportSize({ width: 1024, height: boy });
+      await satir.getByText(DOSYA).click();
+      const pencere = page.getByRole('dialog', { name: DOSYA });
+      await expect(pencere.getByRole('button', { name: 'İndir', exact: true })).toBeInViewport();
+      await olc('1024 penceresi');
+      await page.keyboard.press('Escape');
+      await expect(pencere).toHaveCount(0);
+      await expect(satir).toBeInViewport();
+      await page.setViewportSize({ width: en, height: boy });
+    }
 
     await page.getByRole('tab', { name: 'Bütün dosyalar' }).click();
     const liste = page.getByRole('table', { name: 'Bütün dosyalar' });
     await expect(liste.getByRole('row').filter({ hasText: DOSYA })).toHaveCount(1);
     await olc('düz liste');
     await page.getByRole('button', { name: 'Aramayı temizle' }).click();
-    await expect(page.getByText(/^[\d.]+ klasör, [\d.]+ dosya$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^[\d.]+ klasör, [\d.]+ dosya$/ })).toBeVisible();
     await olc('düz liste, tümü');
     await resim('liste');
 
