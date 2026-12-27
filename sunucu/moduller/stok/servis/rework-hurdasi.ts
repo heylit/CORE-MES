@@ -7,14 +7,14 @@ import {
   parcayiUsttenAlanKollar,
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
-import { binde } from '../kurallar.ts';
+import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type AdimBilgisi, adimBilgileri, adimBilgisi, adimStatusu, oncekiSayilan } from './adim-plani.ts';
 import { ayrilaniIndir, cikar, enAz, gelenHal, geriAl, kalanSatirlar, yazim } from './hurda-takasi.ts';
 import { hatalininAdimi } from './hurda-yansimasi.ts';
 import { sifirdan } from './miras.ts';
 import { siraliKilitle } from './ortak.ts';
-import { acikRezerveler } from './rezerve.ts';
+import { acikRezerveler, cikislariGeriAl } from './rezerve.ts';
 import type { UretimYazimi } from './yazim-tipleri.ts';
 
 type Hurda = sorgular.AileHurdasi;
@@ -55,11 +55,13 @@ export async function fazlayiKabuldenDus(db: Db, y: UretimYazimi, isEmriId: numb
 }
 // Hatalı parçanın döndüğü adımda hurda, adıma giren parçadan sağlam sayılmayanı aşamaz: aşan pay işin aynı istasyonda duran kabul edilmiş
 // parçasındandır. Pay her değişiklikte toplamdan bulunur; sayımların sırası sonucu değiştirmez. Kabul edilmiş parça yetmezse kalanı yerinde durur.
-export async function reworkHurdalariniYerlestir(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
+// Dönen, gelen hâlden yeniden düşülen paydır: sağlam azalınca oraya dönen parçayla ayrılanı da geri gelir (donenAyrilansiz).
+export async function reworkHurdalariniYerlestir(db: Db, kisiId: number, uretimEmriId: number): Promise<GelendenDusulen[]> {
+  const dusulen: GelendenDusulen[] = [];
   const hepsi = await sorgular.reworkHurdalari(db, uretimEmriId);
-  if (hepsi.length === 0) return;
+  if (hepsi.length === 0) return dusulen;
   const emir = await uretimEmriOzeti(db, uretimEmriId);
-  if (emir === null || emir.malzemeNo === null || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) return;
+  if (emir === null || emir.malzemeNo === null || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) return dusulen;
   const bilgiler = await adimBilgileri(db, [...new Set(hepsi.map((h) => h.isEmriId))]);
   let isler: number[] | null = null;
   for (const [isEmriId, ham] of bilgiler) {
@@ -75,9 +77,33 @@ export async function reworkHurdalariniYerlestir(db: Db, kisiId: number, uretimE
         isler ??= await parcaninIsleri(db, uretimEmriId);
         await kabulEdilendenDus(db, kisiId, l.filter((h) => h.ekli && h.statuId === adim.statuId), yer.kendi, isler, fark);
       }
-      else if (fark < -5n) await gelendenDus(db, kisiId, l.filter((h) => h.ekli && h.statuId === yer.kendi), adim.statuId, -fark);
+      else if (fark < -5n) {
+        const miktar = await gelendenDus(db, kisiId, l.filter((h) => h.ekli && h.statuId === yer.kendi), adim.statuId, -fark);
+        if (miktar > 0n) dusulen.push({ malzemeId, statuId: adim.statuId, miktar, isler: isler ??= await parcaninIsleri(db, uretimEmriId) });
+      }
     }
   }
+  return dusulen;
+}
+export interface GelendenDusulen { malzemeId: number; statuId: number | null; miktar: bigint; isler: readonly number[] }
+export async function gelenAyrilaniniIndir(db: Db, dusulen: readonly GelendenDusulen[]): Promise<void> {
+  for (const d of dusulen) if (d.statuId !== null) await ayrilaniIndir(db, d.malzemeId, d.statuId, d.isler, d.miktar);
+}
+const islerinAyrilani = async (db: Db, d: GelendenDusulen): Promise<bigint> =>
+  [...await acikRezerveler(db, d.malzemeId, d.statuId)].reduce((t, [emir, m]) => (d.isler.includes(emir) ? t + m : t), 0n);
+// Azaltılan sağlamın parçası gelen hâle ayrılanıyla döner; hurda onu hemen düşmüştür, ayrılanı durmaz.
+export async function donenAyrilansiz<T>(db: Db, dusulen: readonly GelendenDusulen[], sayim: () => Promise<T>): Promise<T> {
+  const onceki: bigint[] = [];
+  for (const d of dusulen) onceki.push(await islerinAyrilani(db, d));
+  const sonuc = await sayim();
+  for (const [i, d] of dusulen.entries()) {
+    let fazla = enAz(d.miktar, sifirdan(await islerinAyrilani(db, d) - onceki[i]!));
+    for (const uretimEmriId of d.isler) {
+      if (fazla <= 0n) break;
+      fazla -= binde(await sorgular.rezerveAzalt(db, { malzemeId: d.malzemeId, statuId: d.statuId, uretimEmriId, miktar: bindenMetin(fazla) }));
+    }
+  }
+  return sonuc;
 }
 // İşin istasyondaki kabul edilmiş parçasından istenen kadarının satırları, kilitlenmiş; başka işe ayrılan pay sayılmaz.
 type Secilen = { secilen: { konumId: number; partiId: number | null; miktar: bigint }[]; alinan: bigint };
@@ -112,25 +138,29 @@ async function kabulEdilendenDus(db: Db, kisiId: number, hurdalar: readonly Hurd
     ]);
     if (alinan <= 0n) return;
     const y = yazim(h, kisiId);
-    await geriAl(db, y, h, alinan);
+    // Dönen parça işin ayrılanıyla döner; hammadde işe ayrılı değildi, serbest döner.
+    if (h.statuId === null) await geriAl(db, y, h, alinan);
+    else await cikislariGeriAl(db, y, h.malzemeId, [h], alinan, 'fire');
     for (const x of secilen) await cikar(db, y, { ...x, statuId: kendi });
     await ayrilaniIndir(db, h.malzemeId, kendi, isler, alinan);
     istenen -= alinan;
   }
 }
 // Gelen hâlde parça kalmadıysa eksiye yazılır: sayımın geri alınması durmaz.
-async function gelendenDus(db: Db, kisiId: number, hurdalar: readonly Hurda[], statuId: number | null, fark: bigint): Promise<void> {
+async function gelendenDus(db: Db, kisiId: number, hurdalar: readonly Hurda[], statuId: number | null, fark: bigint): Promise<bigint> {
   let istenen = fark;
   for (const h of hurdalar) {
-    if (istenen <= 0n) return;
+    if (istenen <= 0n) break;
     if (await sayilmis(db, h)) continue;
     const m = enAz(istenen, binde(h.miktar)), y = yazim(h, kisiId);
     const yer = await sorgular.tasinanHurdaninYeri(db, h, statuId) ?? { konumId: h.konumId, partiId: null };
-    await geriAl(db, y, h, m);
+    // İş açıktır: kabul edilmiş parça ayrılanıyla döner.
+    await cikislariGeriAl(db, y, h.malzemeId, [h], m, 'fire');
     const b = await sorgular.bakiyeKilitle(db, h.malzemeId, yer.konumId, yer.partiId, statuId, 'serbest');
     const olan = enAz(m, sifirdan(binde(b?.miktar ?? '0')));
     if (olan > 0n) await cikar(db, y, { ...yer, statuId, miktar: olan });
     if (m > olan) await cikar(db, y, { konumId: yer.konumId, partiId: null, statuId, miktar: m - olan, eksi: true });
     istenen -= m;
   }
+  return fark - istenen;
 }
