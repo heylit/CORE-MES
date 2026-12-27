@@ -1,14 +1,18 @@
 /* Fihrist: ortak tablo içinde girintili ağaç; ölçüler yalnız tasarım değişkenlerinden. */
 .tc-of .tc-of-ara { inline-size: min(100%, var(--cekmece-genis)); }
 .tc-of-ozet { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
-.tc-of-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding: var(--b-2) var(--b-3); border-block-end: 1px solid var(--edge); }
+.tc-of-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding-block-end: var(--b-2); border-block-end: 1px solid var(--edge); }
 .tc-of-katla { display: flex; flex-wrap: wrap; gap: var(--b-2); margin-inline-start: auto; }
-.tc-of-not { margin: 0; padding: var(--b-2) var(--b-3) 0; }
+.tc-of-not { margin: 0; padding-block-start: var(--b-2); }
 .tc-of-kap { padding: 0; }
 .tc-of-hazir .tc-od-hazir-menu { flex-flow: row wrap; }
 
 .tc-of-tablo { container: tc-of-tablo / inline-size; min-inline-size: 0; }
 .tc-of .tc-of-tablo .tc-tablo td { padding-block: var(--b-1); }
+/* Ad sütunu kalan yeri alır ve uzun adı alt satıra indirir: işlem sütunu her ende ekranda kalır. */
+.tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo { inline-size: 100%; }
+.tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo td:first-child { max-inline-size: none; white-space: normal; }
+.tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo td:first-child .tc-tablo-sinir { max-inline-size: none; }
 .tc-of tr[data-tur] td { cursor: pointer; }
 .tc-of-girinti { display: flex; align-items: center; gap: var(--b-2); min-inline-size: 0; }
 .tc-of-girinti[data-derinlik="1"] { padding-inline-start: var(--b-5); }
@@ -34,13 +38,10 @@
 @container tc-of-tablo (max-width: 1079px) { .tc-of-tablo[data-gor="liste"] [data-sutun="yukleyen"] { display: none; } }
 @container tc-of-tablo (max-width: 859px) { .tc-of-tablo [data-sutun="yukleyen"] { display: none; } }
 .tc-of-kap:has(> .tc-od-panel) .tc-of-tablo :is([data-sutun="son"], [data-sutun="yukleyen"]) { display: none; }
-/* Dar tabloda satır işlemi ekranda kalsın: ad kırılır, "Klasöre git" kısalır. */
+/* Dar tabloda "Klasöre git" kısalır. */
 @container tc-of-tablo (max-width: 699px) {
   .tc-of-uzun { display: none; }
   .tc-of-kisa { display: inline; }
-  .tc-of .tc-tablo-kap[data-kaydir] .tc-tablo { inline-size: 100%; }
-  .tc-of .tc-tablo-kap[data-kaydir] .tc-tablo td { max-inline-size: none; }
-  .tc-of .tc-tablo-kap[data-kaydir] .tc-tablo td:first-child { white-space: normal; }
 }
 
 @media (max-width: 767px) {
@@ -55,5 +56,4 @@
   .tc-of tr[data-tur]:not([data-tur~="klasor"]) .tc-of-girinti { margin-inline-start: var(--b-4); }
   .tc-of-is { margin-inline-start: auto; flex: none; }
   .tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo td { position: static; max-inline-size: none; white-space: normal; border-inline-end: 0; }
-  .tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo .tc-tablo-sinir { max-inline-size: none; }
 }

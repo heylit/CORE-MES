@@ -52,11 +52,7 @@ test('depo araması ve yeni klasör: pencere açılınca yazılan kod alana gide
   await expect(ara).toBeVisible();
 
   await ac('/ortak-dosyalar');
-  const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
-  const klasorAc = page.getByRole('button', { name: 'Üst düzeyde klasör aç' });
-  await expect(agacAc.or(klasorAc).filter({ visible: true }).first()).toBeVisible();
-  if (!(await klasorAc.isVisible())) await agacAc.click();
-  await klasorAc.click();
+  await page.getByRole('button', { name: 'Klasör aç', exact: true }).first().click();
   const klasor = page.getByRole('dialog', { name: 'Yeni klasör' });
   await expect(klasor).toBeVisible();
   await page.keyboard.type('ORN 4675 klasör');
