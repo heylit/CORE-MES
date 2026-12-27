@@ -1,7 +1,7 @@
-import { afterEach, beforeAll, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { IkVeriCevabi } from '#paylasilan/sozlesme/ik.ts';
-import { acikFormSinavi, baskaYerSinavi, cakismaSunucusu, type AcikForm } from '../../../ortak/veri/cakisma-test-ortak.ts';
+import { acikFormSinavi, baskaYerSinavi, baskasiYazarkenKaydet, cakismaSunucusu, type AcikForm } from '../../../ortak/veri/cakisma-test-ortak.ts';
 import { ikAc, ornekVeri } from './test-ortak.tsx';
 
 // İK ayarları tek kayıttır; her ekran yalnız bir parçasını düzenler ama kaydın tamamını yazar.
@@ -68,3 +68,19 @@ for (const { ad, adres, hazirla, baskasi, baskaYer, ...f } of EKRANLAR) {
   acikFormSinavi(ad, { ...f, ac: async () => { const d = kur(adres, baskasi); await hazirla(); return d; } });
   baskaYerSinavi(ad, { ...f, ac: async () => { const d = kur(adres, baskaYer); await hazirla(); return d; } });
 }
+
+it('İK ayarlarında "Kaydı yenile" yalnız başkasının değiştirdiği değeri bırakır; öteki yazılan durur ve kaydedilir', async () => {
+  const f = EKRANLAR[0]!;
+  const d = kur(f.adres, f.baskasi);
+  await f.hazirla();
+  f.yaz();
+  const oteki = screen.getAllByRole('spinbutton').find((x) => !(x.getAttribute('aria-label') ?? (x as HTMLInputElement).labels?.[0]?.textContent ?? '').includes('Brüt asgari ücret'))!;
+  fireEvent.change(oteki, { target: { value: '77' } });
+  await baskasiYazarkenKaydet('arkada yenilendi', d, f.kaydet);
+  fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+  screen.getByDisplayValue('33000');
+  screen.getByDisplayValue('77');
+  screen.getByText('1 kaydedilmemiş değişiklik');
+  f.kaydet();
+  await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });
+});

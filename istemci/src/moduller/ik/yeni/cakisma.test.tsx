@@ -225,4 +225,28 @@ describe('Silme onayı açıkken kayıt değişir', () => {
     expect(d.istekler).toHaveLength(0);
     expect(yazmalar).toHaveLength(0);
   });
+
+  // Bağlı kayıtlar tek tek silinir; ilki giderken başkası personel kaydını yazar ve ekran yenilenir.
+  it('silme sürerken değişen personel kaydı, sorudan önce okunan sürümle gider; sunucu reddeder', async () => {
+    const v = veri();
+    ikAc('/ik/calisan/emp_b', { veri: v });
+    const yeniSurum = v.kayitlar.find((k) => k.kimlik === 'emp_b')!.surum + 1;
+    const d = cakismaSunucusu({ oku: (y) => y === '/ik/veri', yeni: { ...v, kayitlar: v.kayitlar.map((k) => (k.kimlik === 'emp_b' ? { ...k, surum: yeniSurum } : k)) }, yaz: /\/emp_b\/iptal$/, yeniSurum });
+    const asil = globalThis.fetch;
+    let ilk = true;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (ilk && adres.endsWith('/iptal')) {
+        ilk = false;
+        d.baskasiYazar();
+        act(() => { onlineManager.setOnline(false); onlineManager.setOnline(true); });
+        await waitFor(() => { expect(d.okunan).toBeGreaterThan(0); });
+        await act(async () => { await new Promise((r) => { setTimeout(r, 60); }); });
+      }
+      return asil(adres, ayar);
+    }));
+    fireEvent.click(await screen.findByRole('button', { name: /diğer işlemler/i }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sil' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Personeli sil' }));
+    await waitFor(() => { expect(d.istekler.map((x) => x.durum)).toEqual([409]); });
+  });
 });
