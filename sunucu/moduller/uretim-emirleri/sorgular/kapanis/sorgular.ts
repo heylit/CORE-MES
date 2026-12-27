@@ -139,6 +139,25 @@ export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number 
   );
 }
 
+// 5353: hatalı parça etiketi basılacak kayıtlar, yeniden eskiye: kararsız ile rework, hurda ve red. Kabul edilen parça sağlama döner,
+// hatalı etiketi taşımaz. Kayıt kendi emri ya da onu taşıyan kol `emirler` içindeyse gelir.
+const HATALI_ETIKET_KAYNAGI = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+  WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar IN ('rework', 'hurda', 'red'))`;
+const HATALI_GORUNEN = '(h.uretim_emri_id = ANY($1::int[]) OR h.hedef_emir_id = ANY($1::int[]))';
+export const hataliEtiketEmirleri = async (db: Db): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(`SELECT DISTINCT unnest(ARRAY[h.uretim_emri_id, h.hedef_emir_id]) AS id FROM ${HATALI_ETIKET_KAYNAGI}`)).map((x) => x.id);
+export const hataliEtiketKararlari = async (db: Db, emirler: readonly number[]): Promise<HataliKaydiSatiri['karar'][]> =>
+  (await db.sorgu<{ karar: HataliKaydiSatiri['karar'] }>(`SELECT DISTINCT h.karar FROM ${HATALI_ETIKET_KAYNAGI} AND ${HATALI_GORUNEN}`, [[...emirler]])).map((x) => x.karar);
+export interface HataliEtiketSatiri { id: number; emirNo: string; parcaNo: string | null; parcaAd: string | null; opNo: number; hurdaNedeniId: number; adet: number; karar: HataliKaydiSatiri['karar']; toplam: number }
+// karar: null süzülmez, 'bekliyor' kararsız kayıtlardır. Aranan metin emir ile operasyonda ("UE-1 OP 10") ya da parçada geçer.
+export const hataliEtiketSatirlari = (db: Db, s: { emirler: readonly number[]; desen: string | null; karar: string | null; haric: readonly number[]; sinir: number }): Promise<HataliEtiketSatiri[]> =>
+  db.sorgu(
+    `SELECT h.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", i.op_no AS "opNo", h.hurda_nedeni_id AS "hurdaNedeniId", h.adet, h.karar,
+            count(*) OVER ()::int AS toplam FROM ${HATALI_ETIKET_KAYNAGI} AND ${HATALI_GORUNEN}
+        AND ($2::text IS NULL OR public.arama_sade(e.emir_no || ' OP ' || i.op_no) LIKE $2 OR public.arama_sade(e.parca_no) LIKE $2 OR public.arama_sade(e.parca_ad) LIKE $2)
+        AND ($3::text IS NULL OR COALESCE(h.karar, 'bekliyor') = $3) AND NOT EXISTS (SELECT 1 FROM unnest($4::int[]) AS x(id) WHERE x.id = h.id)
+      ORDER BY h.zaman DESC, h.id DESC LIMIT $5`, [[...s.emirler], s.desen, s.karar, [...s.haric], s.sinir]);
+
 // Emirlerin (kendi kaydı ya da onu taşıyan kolun kaydı) geçerli hatalı kayıtlarının kararı ve açtığı adımlar; durma hesabı okur.
 export interface HataliKararSatiri {
   id: number; uretimEmriId: number; hedefEmirId: number; isEmriId: number; kaliteIsEmriId: number; reworkIsEmriId: number | null; karar: HataliKaydiSatiri['karar'];

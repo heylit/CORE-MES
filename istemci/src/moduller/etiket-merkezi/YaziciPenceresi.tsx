@@ -70,7 +70,7 @@ export function YaziciPenceresi({ olculer, olcu: ilk, kapat, kaydedildi }: {
         {yol?.tur === 'tarayici' && <p className="tc-etk-not">Her basımda Windows yazdırma penceresi açılır. Terminaldeki etiketler için ağ ya da USB yazıcı seçin.</p>}
         {kagitSorulur && (
           <Secim etiket="Kâğıt" value={a4 ? 'a4' : 'rulo'} onChange={(e) => setA4(e.target.value === 'a4')}
-            secenekler={[{ deger: 'rulo', baslik: 'Etiket rulosu, her etiket ayrı sayfa' }, { deger: 'a4', baslik: 'A4 kâğıt, etiketler yan yana, kesilir' }]} />
+            secenekler={[{ deger: 'rulo', baslik: 'Etiket rulosu, her etiket ayrı sayfa' }, { deger: 'a4', baslik: 'A4 kâğıt, yan yana' }]} />
         )}
         {a4Secili && <p className="tc-etk-not">Yazdırma penceresinde kâğıt A4, ölçek %100 olsun; "sayfaya sığdır" etiketi küçültür.</p>}
         {(yol?.tur === 'ag' || yol?.tur === 'usb') && <p className="tc-etk-not">{`Bu cihazda basılan bütün ${olcu} etiketler buraya gider; terminaldeki de.`}</p>}

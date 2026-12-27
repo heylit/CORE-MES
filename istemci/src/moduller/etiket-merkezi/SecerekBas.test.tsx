@@ -11,10 +11,10 @@ import { rotalar } from './rotalar.tsx';
 configure({ asyncUtilTimeout: 5_000 });
 
 // Veriler uydurmadır (ORN).
-const kayit = (id: number, baslik: string, ek: Partial<SecimKaydi> = {}): SecimKaydi => ({ id, baslik, ayrinti: 'ORN göz', grup: 'ORN Depo', basim: null, ...ek });
+const kayit = (id: number, baslik: string, ek: Partial<SecimKaydi> = {}): SecimKaydi => ({ id, baslik, ayrinti: 'ORN göz', grup: 'ORN Depo', basim: null, engel: null, ...ek });
 const raflar = (n: number): SecimKaydi[] => Array.from({ length: n }, (_, i) => kayit(i + 1, `R-${String(i + 1).padStart(3, '0')}`, { basim: i < 3 ? '2026-12-20T08:00:00.000Z' : null, grup: i % 2 === 0 ? 'ORN Depo' : 'ORN Talaşlı' }));
 const YERLER = [kayit(501, 'Y-01'), kayit(502, 'Y-02')];
-const HEPSI = ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'];
+const HEPSI = ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas', 'sevkiyat.oku'];
 const SINIR = 200;
 const json = (v: unknown, durum = 200) => new Response(JSON.stringify(v), { status: durum });
 const gonderildi = (etiketSayisi = 1, ek: object = {}) => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null, etiketSayisi, ...ek });
@@ -54,7 +54,7 @@ function kur({ listeler = { raf: raflar(24), konum: YERLER }, islemler = HEPSI, 
       if (cikti.length >= onizlemeHatasi) return json({ kod: 'BEKLENMEYEN', mesaj: 'Önizleme alınamadı.' }, 500);
       const c: KayitCiktiCevabi = {
         sablon: { anahtar: m[1]!, ad: m[1]!, genislik: olcu[0], yukseklik: olcu[1] }, dil: 'zpl', dpi: 203, adet: 1, dosyaAdi: 'x', komut: '', onizleme: [], ozelOlcu: null,
-        kayitlar: p.get('id')!.split(',').map(Number).flatMap((id) => Array.from({ length: etiket[id] ?? 1 }, () => ({ id, baslik: `NO-${String(id)}` }))),
+        kayitlar: p.get('id')!.split(',').map(Number).flatMap((id) => Array.from({ length: Number(p.get('koliSayisi') ?? etiket[id] ?? 1) }, () => ({ id, baslik: `NO-${String(id)}` }))),
         eksikler: p.get('id')!.split(',').map(Number).filter((id) => etiket[id] === 0),
       };
       return json(c);
@@ -80,11 +80,11 @@ beforeEach(() => { for (const o of ['100x100', '100x50', '50x25'] as const) olcu
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('Seçerek bas: seçme', () => {
-  it('sayfa Basılacaklar ile açılır, sekme listeyi açar; beş tür vardır', async () => {
+  it('sayfa Basılacaklar ile açılır, sekme listeyi açar; sekiz tür vardır', async () => {
     kur();
     expect((await screen.findByRole('tab', { name: 'Seçerek bas' })).getAttribute('aria-selected')).toBe('true');
     const turler = within(await screen.findByRole('group', { name: 'Etiket türü' })).getAllByRole('button');
-    expect(turler.map((d) => d.textContent)).toEqual(['Raf', 'Yer', 'Makine yeri', 'Malzeme kodu', 'Depodaki malzeme']);
+    expect(turler.map((d) => d.textContent)).toEqual(['Raf', 'Yer', 'Makine yeri', 'Malzeme kodu', 'Depodaki malzeme', 'Üretim lotu', 'Hatalı parça', 'Sevk kolisi']);
     fireEvent.click(screen.getByRole('tab', { name: /^Basılacaklar/ }));
     expect(await screen.findByText('Bekleyen etiket yok.')).toBeTruthy();
   });
@@ -448,6 +448,111 @@ describe('Seçerek bas: okutma', () => {
     await ara('RAF:R-225');
     expect(await screen.findByText('R-225 işaretlenmedi: bir seferde en çok 200 kayıt basılır.')).toBeTruthy();
     expect(screen.getByText('200 seçili')).toBeTruthy();
+  });
+});
+
+describe('Seçerek bas: üretim lotu, hatalı parça, koli', () => {
+  const LOTLAR = [
+    kayit(1, 'UL-1'), kayit(2, 'UL-1-H1', { engel: 'UL-1-H1 hatalı parça; hatalı parça etiketini basın.' }),
+    kayit(3, 'UL-3'), kayit(4, 'UL-4', { engel: 'UL-4 için stok yok; adet bilinmiyor.' })];
+  const KOLILER = [kayit(61, 'ORN Müşteri A UE-1', { grup: 'ORN Müşteri A', ayrinti: 'ORN-P1 · 01.01.2027' }), kayit(62, 'ORN Müşteri B UE-2', { grup: 'ORN Müşteri B', ayrinti: 'ORN-P2 · 02.01.2027' })];
+  const okunan = (...k: [BulCevabi['kayitlar'][number]['tur'], number, string][]): BulCevabi => ({ kayitlar: k.map(([tur, id, baslik]) => ({ tur, id, baslik, ayrinti: 'ORN', basim: null })), neden: null });
+
+  it('basılamayan lot işaretlenemez, nedeni satırda yazar; topluca seçince atlanır', async () => {
+    const { postlar } = kur({ listeler: { 'malzeme-karti': LOTLAR }, bas: () => gonderildi(2) });
+    await tikla('Üretim lotu');
+    expect((await kutu('UL-1-H1')).disabled).toBe(true);
+    expect(screen.getByText('UL-4 için stok yok; adet bilinmiyor.')).toBeTruthy();
+    await tikla('Basılabilenleri seç (2)');
+    expect((await kutu('UL-4')).checked).toBe(false);
+    await tikla('Bas · 2 etiket');
+    await waitFor(() => expect(basildi(postlar)[0]?.govde).toMatchObject({ kayit: { tur: 'malzeme-karti', idler: [1, 3] } }));
+  });
+
+  it('okutulan basılamayan lot işaretlenmez, nedeni yazılır', async () => {
+    kur({ listeler: { 'malzeme-karti': LOTLAR }, bul: { 'LOT:UL-4': okunan(['malzeme-karti', 4, 'UL-4']) } });
+    await tikla('Üretim lotu');
+    await isaretle('UL-1');
+    await ara('LOT:UL-4');
+    expect(await screen.findByText('İşaretlenmedi: UL-4 için stok yok; adet bilinmiyor.')).toBeTruthy();
+    expect(screen.getByText('1 seçili')).toBeTruthy();
+  });
+
+  it('listede olmayan lot okutulunca emri görememe nedeni de yazılır', async () => {
+    kur({ listeler: { raf: raflar(3), 'malzeme-karti': LOTLAR }, bul: { 'LOT:UL-9': okunan(['malzeme-karti', 9, 'UL-9']) } });
+    await kutu('R-001');
+    await ara('LOT:UL-9');
+    expect(await screen.findByText('UL-9 işaretlenmedi: kapatılmış ya da emri görme yetkiniz yok.')).toBeTruthy();
+  });
+
+  it('okutulan kod birden çok kayda uyarsa hiçbiri işaretlenmez, tür açılır ve söylenir', async () => {
+    kur({ listeler: { raf: raflar(3), 'malzeme-karti': LOTLAR }, bul: { 'EMR:UE-1': okunan(['malzeme-karti', 1, 'UL-1'], ['malzeme-karti', 3, 'UL-3']) } });
+    await kutu('R-001');
+    await ara('EMR:UE-1');
+    expect(await screen.findByText('EMR:UE-1: 2 kayıt uyuyor, listeden işaretleyin.')).toBeTruthy();
+    expect((await kutu('UL-1')).checked).toBe(false);
+  });
+
+  it.each([
+    ['lotlar', [['malzeme-karti', 1, 'UL-1', 'Üretim etiketi · ORN-P1 · ORN-26-001'], ['malzeme-karti', 3, 'UL-3', 'Üretim etiketi · ORN-P1 · ORN-26-001']]],
+    ['lot ile hatalı parça', [['malzeme-karti', 1, 'UL-1', 'Üretim etiketi · ORN-P1 · ORN-26-001'], ['hatali-parca', 7, 'ORN-26-001 OP 10', '1 adet · Ölçü']]],
+  ] as const)('birden çok uyan %s emir numarasıyla süzülür', async (_ad, uyan) => {
+    kur({ listeler: { raf: raflar(3), 'malzeme-karti': LOTLAR }, bul: { 'EMR:UE-1': { kayitlar: uyan.map(([tur, id, baslik, ayrinti]) => ({ tur, id, baslik, ayrinti, basim: null })), neden: null } } });
+    await kutu('R-001');
+    await ara('EMR:UE-1');
+    await waitFor(() => expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('ORN-26-001'));
+  });
+
+  it('koli tek tek basılır: işaret kutusu yok, koli sayısı sorulur, her koli ayrı etikettir', async () => {
+    const { postlar } = kur({ listeler: { 'sevk-koli': KOLILER }, bas: () => gonderildi(3) });
+    await tikla('Sevk kolisi');
+    await acikDugme('ORN Müşteri A UE-1 · ORN-P1 · 01.01.2027 koli gir');
+    expect(screen.queryByRole('button', { name: /seç \(/ })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Sevk kolisi' })).queryAllByRole('checkbox')).toEqual([]);
+    await tikla('ORN Müşteri A UE-1 · ORN-P1 · 01.01.2027 koli gir');
+    fireEvent.change(await screen.findByLabelText('Koli sayısı'), { target: { value: '9' } });
+    // Başka kaleme geçilince önceki kalemin koli sayısı taşınmaz.
+    await tikla('ORN Müşteri B UE-2 · ORN-P2 · 02.01.2027 koli gir');
+    expect((screen.getByLabelText('Koli sayısı') as HTMLInputElement).value).toBe('1');
+    fireEvent.change(screen.getByLabelText('Koli sayısı'), { target: { value: '3' } });
+    await tikla('Bas · 3 etiket');
+    await waitFor(() => expect(basildi(postlar)[0]?.govde).toMatchObject({ adet: 1, kayit: { tur: 'sevk-koli', idler: [62], koli: { sayi: 3 } } }));
+    expect(await screen.findByText('Listeden Koli gir deyin.')).toBeTruthy();
+  });
+
+  it('20 koliden çoğunda sorulur; soru kaydı değil koliyi sayar', async () => {
+    kur({ listeler: { 'sevk-koli': KOLILER } });
+    await tikla('Sevk kolisi');
+    await tikla('ORN Müşteri A UE-1 · ORN-P1 · 01.01.2027 koli gir');
+    fireEvent.change(await screen.findByLabelText('Koli sayısı'), { target: { value: '25' } });
+    await tikla('Bas · 25 etiket');
+    expect((await screen.findByRole('dialog', { name: '25 etiket basılsın mı?' })).textContent).toContain('Sevk kolisi: 25 koli, her birine 1 etiket.');
+  });
+
+  it('okutulan koli doğrudan koli sayısını sorar', async () => {
+    kur({ listeler: { 'sevk-koli': KOLILER }, bul: { 'CM1/UE/1/KOL/61': okunan(['sevk-koli', 61, 'ORN Müşteri A · ORN-IRS-1']) } });
+    await ara('CM1/UE/1/KOL/61');
+    expect(await screen.findByLabelText('Koli sayısı')).toBeTruthy();
+  });
+
+  it('dar ekranda koli penceresi kapanınca seçim boşalır', async () => {
+    kur({ listeler: { 'sevk-koli': KOLILER }, dar: true });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Etiket türü' }), { target: { value: 'sevk-koli' } });
+    await tikla('ORN Müşteri A UE-1 · ORN-P1 · 01.01.2027 koli gir');
+    const p = await screen.findByRole('dialog', { name: 'Koli etiketi' });
+    fireEvent.click(within(p).getAllByRole('button', { name: /kapat/i })[0]!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(/seçili/)).toBeNull();
+    expect(document.querySelector('[data-secili]')).toBeNull();
+  });
+
+  it('sevkiyatı göremeyene Sevk kolisi türü çizilmez, okuttuğu koli listeye gelmez', async () => {
+    localStorage.setItem('coremes.etiket-merkezi.secim-turu', 'sevk-koli');
+    kur({ islemler: HEPSI.filter((i) => i !== 'sevkiyat.oku'), bul: { 'CM1/UE/1/KOL/61': okunan(['sevk-koli', 61, 'ORN koli']) } });
+    expect(await kutu('R-001')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sevk kolisi' })).toBeNull();
+    await ara('CM1/UE/1/KOL/61');
+    expect(await screen.findByText('ORN koli seçerek basılmaz; Basılacaklar sekmesinde aratın.')).toBeTruthy();
   });
 });
 

@@ -1492,14 +1492,22 @@ export interface KoliKalemiSatiri {
   kalemId: number; isId: number | null; belgeNo: string | null; tarih: string | null; firmaId: number | null; uretimEmriId: number | null;
   malzemeNo: number | null; adet: string | null; aciklama: string | null; kaynak: 'urun' | 'elle';
 }
+const KOLI_KOSULU = `b.yon = 'gidis' AND b.kaynak IN ('urun', 'elle') AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)`;
+// 5353: koli etiketi basılabilen bütün kalemler; teslimi süren önce, sonra yeni tarihli.
+export function etiketKolileri(db: Db): Promise<Pick<KoliKalemiSatiri, 'kalemId' | 'belgeNo' | 'tarih' | 'firmaId' | 'uretimEmriId' | 'malzemeNo' | 'aciklama'>[]> {
+  return db.sorgu(
+    `SELECT b.id AS "kalemId", i.belge_no AS "belgeNo", COALESCE(i.tarih, b.istenen_tarih)::text AS tarih, COALESCE(b.firma_id, n.firma_id) AS "firmaId",
+            b.uretim_emri_id AS "uretimEmriId", b.malzeme_no AS "malzemeNo", b.aciklama
+       FROM ${KALEM_KAYNAKLARI} WHERE ${KOLI_KOSULU}
+      ORDER BY COALESCE(i.durum = 'tamamlandi', false), COALESCE(i.tarih, b.istenen_tarih) DESC NULLS LAST, b.id DESC`);
+}
 export function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<KoliKalemiSatiri[]> {
   return db.sorgu<KoliKalemiSatiri>(
     `SELECT b.id AS "kalemId", b.is_id AS "isId", i.belge_no AS "belgeNo", COALESCE(i.tarih, b.istenen_tarih)::text AS tarih,
             COALESCE(b.firma_id, n.firma_id) AS "firmaId", b.uretim_emri_id AS "uretimEmriId", b.malzeme_no AS "malzemeNo", b.adet::text AS adet,
             b.aciklama, b.kaynak
        FROM ${KALEM_KAYNAKLARI}
-      WHERE b.id = ANY($1::int[]) AND b.yon = 'gidis' AND b.kaynak IN ('urun', 'elle') AND b.kaldirildi IS NULL
-        AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)`,
+      WHERE b.id = ANY($1::int[]) AND ${KOLI_KOSULU}`,
     [kalemIdler],
   );
 }

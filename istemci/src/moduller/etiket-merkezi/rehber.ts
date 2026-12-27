@@ -6,7 +6,7 @@ export const rehber: readonly SayfaRehberi[] = [
     ozet: 'Bekleyen etiketleri basar, listeden seçilen kayıtların etiketini toplu basar, herhangi bir kaydın etiketini kodla ya da yazıyla bulup yeniden basar.',
     nasil: [
       'Basılacaklar listesinden etikete dokunun, önizlemesine bakın ve "Bas" deyin; aynı türün hepsi "Hepsini bas" ile gider.',
-      '"Seçerek bas" sekmesinde türü seçin (raf, yer, makine yeri, malzeme kodu, depodaki malzeme), basılacakları işaretleyin ve "Bas" deyin. "Yalnız hiç basılmayanlar" işaretliyse basılmış olanlar gizlenir.',
+      '"Seçerek bas" sekmesinde türü seçin (raf, yer, makine yeri, malzeme kodu, depodaki malzeme, üretim lotu, hatalı parça, sevk kolisi), basılacakları işaretleyin ve "Bas" deyin. "Yalnız hiç basılmayanlar" işaretliyse basılmış olanlar gizlenir.',
       'Listede olmayan kayıt için kutuya numarayı yazın ya da "Okut" ile kodu okutun. Okutmak yalnız bulur, basmaz.',
       'Hatalı parçanın lotuna malzeme kartı basılmaz; "Hatalı parça etiketini aç" doğru etikete götürür.',
       'Yazıcı bu cihazda ölçü başına bir kez seçilir ("Yazıcılar" ya da "Değiştir").',
