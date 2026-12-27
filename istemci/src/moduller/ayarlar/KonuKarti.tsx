@@ -63,13 +63,11 @@ function KonuIcerigi(o: OrtakOzellikler) {
   const { panel, ana, satirlar, ileri, hepsi } = konuAyarlari(o);
   const satirVurgusu = (a: string): string | null => (vurgu !== null && vurgulu(vurgu, a) ? vurgu.gidis : null);
   const gizli = ana !== undefined && kayit.ayarlar.get(ana)?.deger !== true && !gizliyiGoster && ![...satirlar, ...ileri].some((a) => vurgulu(vurgu, a));
-  // Kapanınca bağlı ayarlar gizlenir: orada yazılan önce sorulur.
-  const anaYaz: AyarKaydi['yaz'] = (a, d) => { if (d === false) bagli.ayril(() => { kayit.yaz(a, d); }); else kayit.yaz(a, d); };
   return (
     <div className="tc-ayd-konu-ic">
       {konu.not !== undefined && <p className="tc-ayd-not">{konu.not}</p>}
       {konu.baglanti !== undefined && islemler.includes(konu.baglanti.islem) && <p className="tc-ayd-not"><Link to={konu.baglanti.yol}>{konu.baglanti.ad}</Link></p>}
-      {ana !== undefined && <ul className="tc-ayd-liste" aria-label={`${konu.ad}, ana anahtar`}><AyarSatiri anahtar={ana} kayit={kayit} vurgu={satirVurgusu(ana)} ana={{ yaz: anaYaz }} /></ul>}
+      {ana !== undefined && <ul className="tc-ayd-liste" aria-label={`${konu.ad}, ana anahtar`}><AyarSatiri anahtar={ana} kayit={kayit} vurgu={satirVurgusu(ana)} ana={bagli} /></ul>}
       {gizli && (
         <p className="tc-ayd-not">
           Kapalı olduğu için {satirlar.length + ileri.length} ayar gizlendi. <button type="button" className="tc-ayd-baglanti" onClick={() => { gizliyiGosterYaz(true); }}>Yine de göster</button>
