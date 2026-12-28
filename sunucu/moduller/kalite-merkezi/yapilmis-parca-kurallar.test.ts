@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { BirakmaPayi, RedPayi } from '../stok/disari.ts';
-import { adediYazilir, birakmaEngeli, kalanCumlesi, kaynakCumlesi, type PaySahibi, type PaySahipleri, type SahipHali, sahipHali, toplamCumlesi, uygunsuzlugunMu, yenidenIsleMi } from './yapilmis-parca-kurallar.ts';
+import {
+  adediYazilir, ayrilmisCumlesi, birakmaEngeli, kalanCumlesi, kaynakCumlesi, malzemesindenYapilmis, type PaySahibi, type PaySahipleri, type SahipHali, sahipHali,
+  toplamCumlesi, uygunsuzlugunMu, yapilmisKalanCumlesi, yapilmisKaldi, yenidenIsleMi,
+} from './yapilmis-parca-kurallar.ts';
 
 const TAMIR = 'Tamir (müşteri onaylı)', YENIDEN = 'Yeniden işle';
 const pay = (o: Partial<RedPayi> = {}): RedPayi => ({ konumId: 1, statuId: null, uretimEmriId: null, tur: 'uygunsuzluk', sahip: 'a', onceki: 'serbest', neden: null, miktar: 1000n, ...o });
@@ -62,9 +65,22 @@ describe('5398, 5414: yapılmış ve yeniden işlenen parçanın kararı', () =>
       'ORN-A açık olduğu için kırmızı kalır; o kapanırken sorulur.', 'ORN-A (Hurda) kararından sonra bu malzemeden yapıldı, kırmızı kaldı.',
       'ORN-A (Hurda) ile ayrılan malzemeden yapıldı; karardan önce mi sonra mı bilinmiyor, kırmızı kalır.',
       'ORN-A (Hurda) ile ayrılan malzemeden yapıldı, kırmızı kalır. Kararı için bu lota uygunsuzluk açın.',
-      'silinmiş bir uygunsuzluğun malzemesinden yapıldı, kırmızı kalır. Kararı için bu lota uygunsuzluk açın.', 'ORN-A ile ayrılmış, kararı hatalı parça kaydında, kırmızı kalır.', null,
-      null, 'reddedilmiş malzemeden yapıldı, kırmızı kalır.',
+      'silinmiş bir uygunsuzluğun malzemesinden yapıldı, kırmızı kalır. Kararı için bu lota uygunsuzluk açın.', 'ORN-A ile ayrılmış, kararı hatalı parça kaydında, kırmızı kalır.',
+      `ORN-A (${YENIDEN}) ile ayrılmış, kırmızı kalır. Kontrolü geçince bu lota yeni uygunsuzluk açıp "${YENIDEN}" ile kapatın.`, null, 'reddedilmiş malzemeden yapıldı, kırmızı kalır.',
     ]);
+  });
+
+  test('5471: lotun malzemesinden yapılan pay, malzemeyi hangi uygunsuzluk almış olursa olsun tanınır', () => {
+    const p = yapilmis(['b', 5n, 200], ['a', 6n, null]);
+    assert.deepEqual([malzemesindenYapilmis(p, [100, 200]), malzemesindenYapilmis(p, [100]), malzemesindenYapilmis(yapilmis(['a', 6n, null]), [100]), malzemesindenYapilmis(pay(), [100])], [true, false, false, false]);
+  });
+
+  test('5471: bırakmayan kapanışta aynı lotun öteki kaydından yapılanın cümlesi o kaydın kararına göredir', () => {
+    const cumle = (l: Parameters<typeof sahipler>[0]) => yapilmisKalanCumlesi(yapilmis(['b', 5n]), sahipler(l));
+    assert.deepEqual([cumle({ b: 'birakan' }), cumle({ b: 'yeniden_isle' }), cumle({ b: ['birakmayan', 9n] }), cumle({ b: ['birakmayan', 3n] }), cumle({ b: 'acik' })], [
+      yapilmisKaldi, yapilmisKaldi, yapilmisKaldi, 'ORN-B (Hurda) kararından sonra bu malzemeden yapıldı, kırmızı kaldı.', 'ORN-B açık olduğu için kırmızı kaldı; o kapanırken sorulur.',
+    ]);
+    assert.equal(ayrilmisCumlesi(sahipler({ b: 'birakan' })('b')), `ORN-B (${TAMIR}) ile ayrılmıştı.`);
   });
 
   test('kırmızı kalan payı "Hurda" ile kapanmış başka kayıt da saymışsa o söylenir', () => {
