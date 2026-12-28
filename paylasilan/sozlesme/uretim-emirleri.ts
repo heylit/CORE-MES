@@ -435,11 +435,12 @@ const yuzdeSemasi = z.number().int().min(0).max(100);
 const sonradanSemasi = z.number().int().positive().optional();
 // hedef: adımın işleyeceği adet (önceki biten adımın kaybı düşülmüş); yapilan: biten adımda kapanış sağlamı, çalışanda canlı sağlam sayacı.
 // dal: çok katmanlı emirde alt parçanın dal adı ("K1"); kök adımında null.
+// id: iş emri kimliği; dallı rotada OP numarası tekrarlanır. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
 export const emirIlerlemesiSemasi = z.object({
   esas: z.enum(ILERLEME_ESASLARI),
   rota: yuzdeSemasi,
   adimlar: z.array(z.object({
-    opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), durum: z.lazy(() => isEmriDurumu),
+    id: KIMLIK.optional(), opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), durum: z.lazy(() => isEmriDurumu),
     hedef: z.number().int().nonnegative(), yapilan: z.number().int().nonnegative(), yuzde: yuzdeSemasi, sonradan: sonradanSemasi,
   })),
 });

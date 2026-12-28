@@ -152,6 +152,9 @@ describe('akis emir yolculuğu (gerçek PostgreSQL)', () => {
     assert.equal(liste.durum, 200, JSON.stringify(liste.govde));
     assert.ok(emirListesiCevabi.parse(liste.govde).satirlar.some((e) => e.id === id));
     assert.equal((await istek('planlama_proje', 'GET', `/akis/emirler/${id}`)).durum, 200, 'rol göçü sayfa.akis verir');
+    // 5425: emrin toplamı listedeki dağılımla aynı hesaptır (ekran operasyonları yeniden toplamaz).
+    const tek = emirAkisiCevabi.parse((await istek('yonetici', 'GET', `/akis/emirler/${id}`)).govde);
+    assert.deepEqual(tek.toplam, emirListesiCevabi.parse(liste.govde).satirlar.find((e) => e.id === id)?.ozet.dagilim);
     assert.equal((await istek('yonetici', 'GET', '/akis/emirler/2147483647')).durum, 404);
   });
 

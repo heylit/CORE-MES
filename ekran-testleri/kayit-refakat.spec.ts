@@ -1,0 +1,71 @@
+import { ADRES, expect, test } from './ortak.ts';
+import { tasmaOlc } from './tasma.ts';
+import { SATIRLAR, refakatBesle } from './kayit-refakat.veri.ts';
+
+// 5425: Kayıtlar'ın refakat görünümü. Biçim uydurma emirle, liste ile refakatın aynı kayıtları gösterdiği örnek veriyle denenir.
+test.use({ hesap: 'ornek.yonetici' });
+
+test('Refakat: operasyon başına tek satır, yana kaymadan sığar; hepsi açılınca bütün hareketler durur', async ({ page, ac, ag }) => {
+  await refakatBesle(page);
+  const boy = page.viewportSize()!;
+  // 1024'te menü açıkken tabloya kalan yer 768'deki kadardır.
+  for (const width of boy.width === 1280 ? [1280, 1024] : [boy.width]) {
+    await page.setViewportSize({ width, height: boy.height });
+    await ac('/uretim-emirleri/kayitlar?gorunum=refakat&emir=7');
+    const tablo = page.getByRole('table', { name: 'Operasyon operasyon' });
+    await expect(tablo.locator('tbody tr[data-satir]')).toHaveCount(6);
+    await expect(page.getByText('4 g 14 sa')).toBeVisible();
+    const kap = page.locator('.tc-kr .tc-tablo-kap');
+    const kayma = () => kap.evaluate((e) => e.scrollWidth - e.clientWidth);
+    await expect.poll(kayma, `${String(width)}: tablo yana kaymaz`).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Hepsini aç' }).click();
+    await expect(tablo.locator('.tc-kr-an')).toHaveCount(SATIRLAR.length);
+    expect(await kayma(), `${String(width)}: açıkken de yana kaymaz`).toBeLessThanOrEqual(0);
+    const t = await tasmaOlc(page);
+    expect([t.belgeFazla, t.kirpilan]).toEqual([0, []]);
+  }
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('Emrin Kayıtlar sekmesi: tablo, CSV ucu ve refakat aynı kayıtları gösterir; süre kutusu Akış Süresi ile aynı sayıyı okur', async ({ page, ac, ag }) => {
+  const uc = async (yol: string) => (await (await page.request.get(`${ADRES}/api${yol}`)).json()) as { satirlar: { id: string; emir: { id: number } | null; emirsiz?: true }[] };
+  const genel = (await uc('/akis/uretim-akisi/csv?aralik=tumu')).satirlar;
+  const emrin = (id: number) => genel.filter((s) => s.emir?.id === id);
+  // Tablo sayfa başına 50 satır gösterir; en çok hareketi olan, tek sayfaya sığan emir.
+  const [id] = [...new Set(genel.flatMap((s) => s.emir?.id ?? []))].filter((x) => emrin(x).length < 50).sort((a, b) => emrin(b).length - emrin(a).length || a - b) as [number];
+  await ac(`/uretim-emirleri/${String(id)}`);
+  await page.getByRole('tab', { name: 'Kayıtlar' }).click();
+  const liste = page.getByRole('table', { name: 'Üretim kayıtları' });
+  await expect(liste.locator('tbody tr[data-satir]').first()).toBeVisible();
+  await expect(liste.getByRole('columnheader', { name: 'Emir', exact: true })).toHaveCount(0);
+  const { satirlar } = await uc(`/akis/uretim-akisi/csv?emirId=${String(id)}&aralik=tumu`);
+  expect(emrin(id).length).toBeGreaterThan(1);
+  // Genel listedeki satırların hepsi emrin içinde de vardır; fazlası yalnız emrin malzemesinin emirsiz stok hareketidir (mal kabul).
+  expect(emrin(id).filter((g) => !satirlar.some((s) => s.id === g.id))).toEqual([]);
+  expect(satirlar.filter((s) => s.emir?.id !== id && s.emirsiz !== true), 'başka emrin kaydı yoktur').toEqual([]);
+  await expect(liste.locator('tbody tr[data-satir]')).toHaveCount(satirlar.length);
+  await page.getByRole('button', { name: 'Refakat', exact: true }).click();
+  await expect(page).toHaveURL(/gorunum=refakat/);
+  await page.getByRole('button', { name: 'Hepsini aç' }).click();
+  await expect(page.locator('.tc-kr-an')).toHaveCount(satirlar.length);
+  await expect(page.locator('.tc-kr-toplam > div')).toHaveCount(6);
+  expect((await tasmaOlc(page)).belgeFazla).toBe(0);
+  await page.getByRole('button', { name: 'Tablo', exact: true }).click();
+  await expect(liste).toBeVisible();
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar).toEqual([]);
+});
+
+test.describe('Akış Süresi yetkisi olmayan kişi', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('hareketleri ve adedi görür, süreleri görmez; süre ucu çağrılmaz (yetkisiz)', async ({ page, ac }) => {
+    await refakatBesle(page);
+    let cagri = 0;
+    page.on('request', (r) => { if (r.url().includes('/api/akis/emirler/')) cagri += 1; });
+    await ac('/uretim-emirleri/kayitlar?gorunum=refakat&emir=7');
+    await expect(page.getByText('Süre toplamı Akış Süresi yetkisiyle görünür.')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Operasyon operasyon' })).toBeVisible();
+    await expect(page.locator('.tc-kr-toplam')).toHaveCount(0);
+    expect(cagri).toBe(0);
+  });
+});

@@ -63,7 +63,7 @@ export const FASON_KAPATMA_YETKISI = 'fasonu kapatma yetkiniz yok.';
 export const gidenSiniri = (kalan: number): string => (kalan <= 0 ? 'Önceki operasyondan gelenin hepsi gönderilmiş; fazlası gönderilemez.' : `Önceki operasyondan en çok ${String(kalan)} adet daha gönderilebilir.`);
 export const gidenEnAz = (firmada: number, enAz: number): string => `Firmada ${String(firmada)} adet kaldı; giden en az ${String(enAz)} yazılabilir.`;
 export const firmadaYetmez = (firmada: number): string => `Firmada ${String(firmada)} adet var; fazlasını Mal kabul'den girin.`;
-export const gidenBulunamadi = (adet: number): string => `Gidecek parçanın ${String(adet)} adedi önceki istasyonda ve depoda bulunamadı; stoksuz gidiş Üretim akışı'ndan yazılır.`;
+export const gidenBulunamadi = (adet: number): string => `Gidecek parçanın ${String(adet)} adedi önceki istasyonda ve depoda bulunamadı; stoksuz gidiş Kayıtlar sayfasından yazılır.`;
 export const kontrolEklenir = (opNo: number, ad: string): string => `Gidişle rotaya OP ${String(opNo)} ${ad} eklenir.`;
 export const TOPLAM_SEVKIYAT = 'Sevkiyatta teslimat bekleyen kalem açılır.';
 export const TOPLAM_FIRMASIZ = 'Firma seçilmediği için sevkiyat işi açılmaz.';

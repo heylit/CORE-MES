@@ -6,7 +6,7 @@ import type { BitenEmirlerCevabi, Emir, EmirAyrintiCevabi, EmirlerCevabi, Izleme
 import type { EksikEmirlerCevabi, SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
-import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, TERMINALCI, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 import { yazilamayanCsv } from './YazilamayanSayim.tsx';
 
 const ACAN = { id: 7, ad: 'Deneme Planlamaci' };
@@ -214,7 +214,7 @@ describe('EmirAyrintisi', () => {
   const ayrinti = (emir: EmirAyrintiCevabi['emir'], kayitlar: EmirAyrintiCevabi['kayitlar'] = []) => json(200, { emir, kayitlar } satisfies EmirAyrintiCevabi);
 
   it('bitmis emirde fark, ham zamanlar ve kayit defteri gorunur', async () => {
-    sunucuKur(OKUYUCU, {
+    sunucuKur(TERMINALCI, {
       'GET /uretim-emirleri/3': () => ayrinti(BITMIS, [
         { id: 1, emirId: 3, kisi: { id: 5, ad: 'Deneme Operator' }, istasyon: IST, olay: 'baslat', saglamAdet: null, zaman: '2026-10-06T09:00:00+00:00' },
         { id: 2, emirId: 3, kisi: { id: 5, ad: 'Deneme Operator' }, istasyon: IST, olay: 'bitir', saglamAdet: 8, zaman: '2026-10-06T11:00:00+00:00' },
