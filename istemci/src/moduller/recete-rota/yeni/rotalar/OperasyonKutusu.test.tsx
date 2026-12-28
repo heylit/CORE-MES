@@ -188,6 +188,22 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o10', 'o30']); }, BEKLE);
   }, 30000);
 
+  it.each([['OP 10 Tornalama', 1, 'o20'], ['OP 30 Tornalama', 3, 'o30']])('%s ardına eklenen kart odaktayken geri alınınca odak onun sırasındaki ya da sondaki karta geçer: Ctrl+Y ile adım geri gelir', async (onceki, sira, odak) => {
+    kur();
+    const bolge = await ac();
+    const kartlar = () => [...hat(bolge).querySelectorAll<HTMLElement>('[data-hk]')];
+    const odakta = (key: string) => { fireEvent.keyDown(document.activeElement ?? document.body, { key, ctrlKey: true }); };
+    fireEvent.click(within(hat(bolge)).getByRole('button', { name: onceki }));
+    fireEvent.click(within(listeAc(bolge)).getByRole('option', { name: /Tornalama/ }));
+    await waitFor(() => { expect(kartlar()).toHaveLength(4); }, BEKLE);
+    kartlar()[sira]!.focus();
+    odakta('z');
+    await waitFor(() => { expect(kartlar().map((x) => x.dataset.hk)).toEqual(['o10', 'o20', 'o30']); }, BEKLE);
+    expect((document.activeElement as HTMLElement).dataset.hk).toBe(odak);
+    odakta('y');
+    await waitFor(() => { expect(kartlar()).toHaveLength(4); }, BEKLE);
+  }, 30000);
+
   it('listeden satır bir adım kartının üstüne sürüklenip bırakılınca o adımın ardına eklenir', async () => {
     const k = kur();
     const bolge = await ac();
