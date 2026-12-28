@@ -181,6 +181,12 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
   });
 
   // KM-K90 (koordinatör kararı 19.10.2026): MRB "Olduğu gibi kullan" ya da "Tamir" ile kapanan NCR'nin partisi serbest kalır.
+  test('5399 K19: sistemin yazdığı uygunsuzluk ileti taşımaz, kişinin yazdığı aynı kayıt taşır', async () => {
+    const { lot } = await stokluEmir(3), govde = { durum: 'Açık', lot, miktar: 1 };
+    assert.deepEqual(await o().vt.tx((db) => servis.sistemNcrYaz(db, yonetici, { kimlik: 'k19-sistem', govde: { ...govde, no: 'k19-sistem' }, surum: null })).then(({ uyari, bilgi }) => [uyari, bilgi]), [undefined, undefined]);
+    assert.equal((await ncr('k19-kisi', govde)).bilgi, `Stokta bu kayıtla ayrılan: ${lot} lotundan 1 adet.`);
+  });
+
   test('KM-K90 serbest bırakma: Tamir ile kapanan NCR partiyi serbest bırakır; başka açık NCR tutuyorsa ve Hurda kararında parti redde kalır', async () => {
     const a = await stokluEmir(4);
     const n1 = await ncr('ncr_s1', { emir: a.no, lot: '' });

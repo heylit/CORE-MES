@@ -170,7 +170,7 @@ export interface KaydetSecenegi {
 export interface IzOlayi { islem: string; col: string; id: string; no?: string; degisen?: IzDegisikligi[]; gerekce?: string }
 
 export interface KmKomutu {
-  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string; uyari?: string }>;
+  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string } & Pick<KmOnaylaCevabi, 'uyari' | 'bilgi'>>;
   // Ekranın okuduğu son sürüm; yeni ya da silinmiş kayıtta null.
   beklenenSurum: (kol: KmKoleksiyonu, kimlik: string) => number | null;
   sil: (kol: KmKoleksiyonu, kimlik: string) => Promise<void>;
@@ -252,7 +252,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
       } else {
         // Önbellek eskiyse kural sunucunun gördüğü kayda göre karar verir: genel uçtan onay reddi gelirse onay ucu denenir.
         try {
-          cevap = await api.post<KmSurumCevabi>(`${yol}/yaz`, istek);
+          cevap = await api.post<KmOnaylaCevabi>(`${yol}/yaz`, istek);
         } catch (e) {
           if (!onayReddiMi(e)) throw e;
           cevap = await onayla();
@@ -278,7 +278,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
         const once = d.govde(kol, id);
         const govde: Govde = { ...kayit, guncelleme: new Date().toISOString() };
         delete govde._id;
-        const { uyari } = await govdeYaz(kol, id, govde, secenek);
+        const { uyari, bilgi } = await govdeYaz(kol, id, govde, secenek);
         if (kol !== 'iz') {
           const degisen = izFarki(once, govde);
           if (!once || degisen.length || secenek.izIslemi) {
@@ -289,7 +289,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
           }
         }
         void yenile();
-        return { kimlik: id, ...(uyari === undefined ? {} : { uyari }) };
+        return { kimlik: id, ...(uyari === undefined ? {} : { uyari }), ...(bilgi === undefined ? {} : { bilgi }) };
       },
       beklenenSurum: (kol, id) => d.beklenen(kol, id),
       async sil(kol, id) {

@@ -1,5 +1,5 @@
 // 5383'ün stok denemelerinin ortak kurulumu: uygunsuzluk açma ve kapatma, kararı beklenen sayım, ilk parça kararı. Veriler uydurmadır (ORN-).
-import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmKarantinaPartileriCevabi, KmOnaylaCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirNolari, emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
@@ -11,11 +11,17 @@ export function uygunsuzlukKarariOrtami(onek: string) {
   const { basla, ekle, emirAc, isEmriNo, istek, kisi, o, olur, statu, tx, yer } = t;
   const kayitlar = new Map<string, { govde: Record<string, unknown>; surum: number }>();
   const lotNo = async (parti: number): Promise<string> => (await o().vt.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [parti]))!.l;
+  const emirNo = async (id: number): Promise<string> => (await tx((db) => emirNolari(db, [id]))).get(id)!;
+  // Uygunsuzluğu açar ya da verilen alanlarını değiştirir; ekrana dönen ileti döner.
+  const yaz = async (kimlik: string, alanlar: Record<string, unknown>): Promise<Omit<KmOnaylaCevabi, 'surum'>> => {
+    const onceki = kayitlar.get(kimlik), govde = { ...(onceki?.govde ?? { no: kimlik, durum: 'Açık' }), ...alanlar };
+    const { surum, ...ileti } = await olur(istek<KmOnaylaCevabi>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: onceki?.surum ?? null }));
+    kayitlar.set(kimlik, { govde, surum });
+    return ileti;
+  };
   // Emir verilirse (lotun emri) açılışın hareketi onu taşır; verilmezse uygunsuzluk yalnız lot numarasıyla açılır.
   const ac = async (kimlik: string, parti: number, miktar?: number, emir?: Emir): Promise<void> => {
-    const no = emir === undefined ? '' : (await tx((db) => emirNolari(db, [emir.id]))).get(emir.id)!;
-    const govde = { no: kimlik, durum: 'Açık', lot: await lotNo(parti), emir: no, ...(miktar === undefined ? {} : { miktar }) };
-    kayitlar.set(kimlik, { govde, surum: (await olur(istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null }))).surum });
+    await yaz(kimlik, { lot: await lotNo(parti), emir: emir === undefined ? '' : await emirNo(emir.id), ...(miktar === undefined ? {} : { miktar }) });
   };
   // Pencerenin sorduğu lotlar; bırakılacak parça kalmadıysa boştur.
   const sorulan = async (kimlik: string) => (await olur(istek<KmKarantinaPartileriCevabi>('yonetici', 'GET', `/kalite-merkezi/ncr/${kimlik}/karantina-partileri`))).partiler;
@@ -56,5 +62,5 @@ export function uygunsuzlukKarariOrtami(onek: string) {
   };
   // Lotun işlenmemiş malzemesi: [serbest, bekleyen, red].
   const ham = async (parti: number): Promise<number[]> => dagilim(await o().vt.sorgu<{ q: string; m: number }>('SELECT kalite_durumu AS q, sum(miktar)::float AS m FROM stok_bakiye WHERE parti_id = $1 AND statu_id IS NULL GROUP BY 1', [parti]));
-  return { ...t, ac, adimaBasla, adimaSay, baslayan, bekler, ham, ilkParca, kapat, lotun, malKabul, sorulan, tamir };
+  return { ...t, ac, adimaBasla, adimaSay, baslayan, bekler, emirNo, ham, ilkParca, kapat, lotNo, lotun, malKabul, sorulan, tamir, yaz };
 }
