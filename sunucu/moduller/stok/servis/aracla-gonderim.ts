@@ -1,5 +1,6 @@
 // 5416: seçilen yükleri aracı onaylayarak gönderme. Araç, onay ve bütün çıkışlar tek işlemdedir: bir satır gönderilemezse hiçbiri yazılmaz ve
-// gönderilemeyen satırların hepsi nedeniyle döner. Rota hesabı sürerken emir kilidi tutulmaz ki terminaldeki sayım beklemesin.
+// gönderilemeyen satırların hepsi nedeniyle döner. Bırakılmış kalemde rota hesabı sürerken emir kilidi
+// tutulmaz; yeni bırakılan satırda tutulur, o emrin sayımı gönderim bitene kadar bekler.
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { cakisma, onayGerekli, type UygulamaHatasi } from '#cekirdek/hata.ts';

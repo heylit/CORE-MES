@@ -28,24 +28,26 @@ const ARACLAR = [
 const secimYolu = `GET /sevkiyat/planlar/${bugun()}/arac-secimi`;
 const BIZ = ornekGonderim({ tasima: 'biz' });
 const G: FasonGonderimi = { birak: null, kalemId: 77, emir: 'ORN-UE-9-30', parca: 'ORN Flanş', firma: 'ORN Kaplama', adet: 15, adetSabit: false, erken: false };
+// Düğmenin neden kapalı olduğu, neyi birlikte onayladığı ve ret, kaydırılan içerikte değil düğmelerle aynı sabit bölümdedir.
+const altBilgi = (p: HTMLElement) => [...p.querySelectorAll('.tc-pencere-alt > .tc-stok-alt-bilgi')].map((x) => x.textContent).join(' | ') || null;
 const kap = (p: HTMLElement) => ({
   kutu: (ad: string) => within(p).getByRole<HTMLSelectElement>('combobox', { name: ad }),
   sec: (ad: string, deger: string) => fireEvent.change(within(p).getByRole('combobox', { name: ad }), { target: { value: deger } }),
   dugme: (ad: string | RegExp) => within(p).getByRole<HTMLButtonElement>('button', { name: ad }),
 });
 
-function Ekran() {
+function Ekran({ yuk: g }: { yuk: FasonGonderimi }) {
   const f = useFasonGonder();
-  return <>{useIslem('sayfa.stok') && <button onClick={() => f.ac(G)}>Aç</button>}{f.pencere}</>;
+  return <>{useIslem('sayfa.stok') && <button onClick={() => f.ac(g)}>Aç</button>}{f.pencere}</>;
 }
-async function tekAc(bilgi: DepoGonderimBilgisi = BIZ, { kisi = ONAYLAYAN, cevaplar = {} }: { kisi?: typeof DEPOCU; cevaplar?: Parameters<typeof sunucuKur>[1] } = {}) {
+async function tekAc(bilgi: DepoGonderimBilgisi = BIZ, { kisi = ONAYLAYAN, cevaplar = {}, yuk: g = G }: { kisi?: typeof DEPOCU; yuk?: FasonGonderimi; cevaplar?: Parameters<typeof sunucuKur>[1] } = {}) {
   const istekler = sunucuKur(kisi, {
     'GET /stok/depo-gonderim': () => json(200, bilgi), 'POST /stok/depo-gonderim': () => json(200, { kalemId: 77, hareketIdler: [7] }), 'GET /sevkiyat/soforler': () => json(200, { soforler: [], sonSoforler: [] }),
     [secimYolu]: () => json(200, secimi(ARACLAR)), [ARACLA]: () => json(200, { kalemIdler: [77] }), ...cevaplar,
   });
-  acEkran(<Ekran />);
+  acEkran(<Ekran yuk={g} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Aç' }));
-  const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
+  const p = await screen.findByRole('dialog', { name: /önder|Sevk et/ });
   await within(p).findByRole('radio', { name: 'Bizim araç' });
   return { p, istekler, ...kap(p), yazilan: () => istekler.filter((i) => i.yontem === 'POST') };
 }
@@ -79,14 +81,14 @@ describe('5416 araçla gönderim: tek satır', () => {
     expect(x.kutu('Şoför').value).toBe('7');
     const liste = within(x.p).getByRole('list', { name: 'Araçtaki öteki işler' });
     expect(within(liste).getAllByRole('listitem').map((l) => l.textContent)).toEqual([expect.stringMatching(/ORN Parça 32.*Hazır değil/), expect.stringMatching(/ORN Parça 31.*Yüklendi/)]);
-    expect(x.p.textContent).toContain('Araçta 2 iş daha var; onayı yenilenir, onların durumu değişmez.');
+    expect(altBilgi(x.p)).toBe('ORN Araç 2: araçta 2 iş daha var; onayı yenilenir, onların durumu değişmez.');
     expect(x.dugme('Aracı onayla ve gönder').disabled).toBe(false);
     x.sec('Araç', '3');
     x.sec('Şoför', '7');
-    expect(x.p.textContent).toContain('ORN Parça 33 hazır değil; araçtan alınmadan araç onaylanmaz.');
+    expect(altBilgi(x.p)).toContain('ORN Parça 33 hazır değil; araçtan alınmadan araç onaylanmaz.');
     expect([x.dugme('Aracı onayla ve gönder').disabled, x.dugme('Plansız gönder').disabled]).toEqual([true, false]);
     x.sec('Araç', '4');
-    expect(x.p.textContent).toContain('Araç yolda.');
+    expect(altBilgi(x.p)).toBe('Araç yolda.');
     expect(x.dugme('Aracı onayla ve gönder').disabled).toBe(true);
   });
 
@@ -96,7 +98,9 @@ describe('5416 araçla gönderim: tek satır', () => {
     x.sec('Araç', '1');
     x.sec('Şoför', '7');
     fireEvent.click(x.dugme('Aracı onayla ve gönder'));
-    expect(await within(x.p).findByText('Araç onaylanmadı: ORN şoför başka araçta.')).toBeTruthy();
+    await waitFor(() => expect(altBilgi(x.p)).toBe('Araç onaylanmadı: ORN şoför başka araçta.'));
+    // Kalıcı bildirim 768'de düğmeyi örter; neden pencerededir.
+    expect(document.querySelector('.tc-bildirim')).toBeNull();
     expect([x.kutu('Araç').value, x.kutu('Şoför').value]).toEqual(['1', '7']);
     x.sec('Şoför', '');
     expect(within(x.p).queryByText(/Araç onaylanmadı:/)).toBeNull();
@@ -111,6 +115,42 @@ describe('5416 araçla gönderim: tek satır', () => {
     const y = await tekAc({ ...BIZ, is: { id: 5, tarih: bugun(), belgeNo: null, arac: { id: 2, ad: 'ORN Araç 2', plaka: null }, sofor: { id: 7, ad: 'ORN Şoför A' }, onayli: true, firmaEngeli: null, bizdeKalir: true } });
     expect(within(y.p).queryByRole('button', { name: 'Aracı onayla ve gönder' })).toBeNull();
     expect(y.dugme('Gönder').disabled).toBe(false);
+  });
+
+  it('38: retten sonra yenilenen araç kapalıysa düğmenin nedeni reddin altında yazar', async () => {
+    let kapali = false;
+    const x = await tekAc(BIZ, { cevaplar: {
+      [secimYolu]: () => json(200, secimi([arac(1, kapali ? { engel: 'ORN Araç 1 serviste.' } : {})])),
+      [ARACLA]: () => { kapali = true; return json(409, { kod: 'CAKISMA', mesaj: 'ORN plan değişti.' }); },
+    } });
+    await within(x.p).findByRole('combobox', { name: 'Araç' });
+    x.sec('Araç', '1');
+    x.sec('Şoför', '7');
+    fireEvent.click(x.dugme('Aracı onayla ve gönder'));
+    await waitFor(() => expect(altBilgi(x.p)).toBe('ORN plan değişti. | ORN Araç 1 serviste.'));
+    expect(x.dugme('Aracı onayla ve gönder').disabled).toBe(true);
+  });
+
+  it('39: tek satır reddedilirse nedeni ya da genel hata düğmelerin üstünde yazar; işe alınmış sipariş kaleminde azaltılan adedin kalanı söylenir', async () => {
+    let n = 0;
+    const x = await tekAc(BIZ, { cevaplar: { [ARACLA]: () => { n += 1; return n === 1 ? json(409, { kod: 'CAKISMA', mesaj: '1 satır gönderilemiyor; hiçbiri yazılmadı.', ayrinti: { satirlar: [{ sira: 0, neden: 'ORN stok yetmiyor.' }], arac: null } }) : json(409, { kod: 'CAKISMA', mesaj: 'ORN plan değişti.' }); } } });
+    await within(x.p).findByRole('combobox', { name: 'Araç' });
+    x.sec('Araç', '1');
+    x.sec('Şoför', '7');
+    for (const neden of ['Gönderilmedi: ORN stok yetmiyor.', 'ORN plan değişti.']) {
+      await waitFor(() => expect(x.dugme('Aracı onayla ve gönder').disabled).toBe(false));
+      fireEvent.click(x.dugme('Aracı onayla ve gönder'));
+      await waitFor(() => expect(altBilgi(x.p)).toBe(neden));
+    }
+    expect(x.p.textContent).not.toContain('araca bağlı kalmaz');
+    // Ret eski adedindir; adet değişince kalkar.
+    fireEvent.change(within(x.p).getByRole('textbox', { name: /^Gidecek/ }), { target: { value: '3' } });
+    expect(altBilgi(x.p)).toBeNull();
+    cleanup();
+    const is = { id: 5, tarih: bugun(), belgeNo: null, arac: null, sofor: null, onayli: false, firmaEngeli: null, bizdeKalir: true };
+    const y = await tekAc({ ...BIZ, is }, { yuk: { ...G, siparisKalemi: true } });
+    fireEvent.change(within(y.p).getByRole('textbox', { name: /^Gidecek/ }), { target: { value: '12' } });
+    expect(y.p.textContent).toContain('Kalan 3 adet araca bağlı kalmaz; yeniden sevkiyata bırakılınca gider.');
   });
 
   it('araçlar okunamazsa neden yazar, plansız gönderim açık kalır', async () => {

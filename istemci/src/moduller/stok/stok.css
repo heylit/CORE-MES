@@ -137,9 +137,11 @@
 .tc-stok-yukler li > span:first-child { display: grid; flex: 1 1 9rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .tc-stok-yukler small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-stok-yukler .tc-alan { flex: 0 1 8rem; }
+.tc-stok-yukler-adetli li > .tc-dugme { align-self: end; }
+.tc-pencere-alt > .tc-stok-alt-bilgi { flex: 1 0 100%; margin: 0; }
 /* Dar ekranda ad kendi satırındadır; miktar ile çıkarma düğmesi yan yana kalır. */
 .tc-stok-yukler-adetli li > span:first-child { flex-basis: 14rem; }
-.tc-stok-yukler li > p { flex: 1 0 100%; }
+.tc-stok-yukler li > p { flex: 1 0 100%; margin: 0; }
 .tc-stok-etiket-baslik { display: block; font-weight: 600; margin-block-end: var(--b-2); }
 .tc-stok-ambalajlar { display: grid; gap: var(--b-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); margin-block-end: var(--b-3); }
 .tc-stok-ambalaj { display: grid; gap: var(--b-1); text-align: left; padding: var(--b-3); border: thin solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); color: var(--ink); cursor: pointer; font: inherit; }
