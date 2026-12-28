@@ -167,7 +167,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
           <span className="tc-ke-op-ad"><strong>{adim.ad}</strong><small>{adim.istasyon!.ad}</small>
             <DurumHapi adim={adim} hal={hal} gelen={gelenler.length > 0 ? gelenMetni(gelenler, birimi) : null} bekledigi={bekleyen?.kaynak.ad ?? null} eksik={eksikler.length} /></span>
         </div>
-        <Sayilar a={adim} giren={girenAdet(adim, elde)} cikan={sepetler.data ? adetToplami(sepetler.data.edilen, birimi) : null} bekleyen={adetToplami(cikan.filter((x) => x.koken === 'uretim'), birimi) ?? 0} />
+        <Sayilar a={adim} giren={girenAdet(adim, elde)} cikan={sepetler.data ? adetToplami(sepetler.data.edilen, birimi) : null} bekleyen={adetToplami(cikan.filter((x) => x.koken === 'uretim' && x.depoda === undefined), birimi) ?? 0} />
         <Komsular adimlar={emir.adimlar} adim={adim} />
         {neden && <p className="tc-ke-neden" role="status">{neden}</p>}
       </section>

@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { IstasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { istasyonSepetiCevabi, islerCevabi, rafaYerlestirCevabi, teslimKutusuCevabi, type IstasyonSepetiSatiri, type TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { istasyonSepetiCevabi, islerCevabi, rafaYerlestirCevabi, sonIslemlerimCevabi, teslimKutusuCevabi, type IstasyonSepetiSatiri, type TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -17,7 +17,7 @@ import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from '../uretim-emirle
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { urunSevkiYansit } from './disari.ts';
-import { birakilanKaliteEngeli, birakmaGeriAlEngeli, KARARSIZ_BIRAKILMAZ, sonAdimYerleri } from './kurallar.ts';
+import { birakilanKaliteEngeli, birakmaGeriAlEngeli, DEPODA_RAF_BEKLER, KARARSIZ_BIRAKILMAZ, rafaBirakilanMi, sonAdimYerleri } from './kurallar.ts';
 import { kaliteDegistir } from './servis.ts';
 
 // 5440: rotası biten parça sevkiyat alanına ya da depoya bırakılır; mal kabul alanı adıyla önerilmez. Veriler uydurmadır (ORN-).
@@ -48,6 +48,12 @@ test('bırakılan yalnız istasyondan alana ya da depoya gidişte, süre içinde
   assert.match(birakmaGeriAlEngeli(t, y, simdi + 60_000)!, /süresi bitti/);
   assert.match(birakmaGeriAlEngeli({ ...t, itirazNedeni: 'x' }, y, simdi)!, /geri alınmış/);
   for (const [a, b] of [[{ ...t, okutarak: false }, y], [{ ...t, durum: 'yolda' }, y], [t, { ...y, hedefIstasyonId: 5 }], [t, { ...y, kaynakIstasyonId: null }]] as const) assert.match(birakmaGeriAlEngeli(a, b, simdi)!, /^Yalnız istasyondan/);
+});
+
+test('depoda raf bekleyen adı yalnız istasyondan bırakılan bitmiş parçanındır; geri verilen hammadde ve depocunun teslim alacağı gönderim yerinin adını taşır', () => {
+  const g = { okutarak: true, urun: true, kaynakIstasyonId: 4, hedefTuru: 'kabul' };
+  assert.equal(rafaBirakilanMi(g), true);
+  for (const fark of [{ okutarak: false }, { urun: false }, { kaynakIstasyonId: null }, { hedefTuru: 'depo_zemini' }, { hedefTuru: 'sevkiyat' }, { hedefTuru: null }]) assert.equal(rafaBirakilanMi({ ...g, ...fark }), false, JSON.stringify(fark));
 });
 
 describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
@@ -257,6 +263,10 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
     const b = await birak(ist, (await satiri(ist, e))!, kabul, 5);
     assert.equal(b.durum, 200, JSON.stringify(b.govde));
     assert.equal((await rafIsleri(e)).length, 1);
+    // Bırakan her listede aynı yeri okur; mal kabul alanının adı yazmaz.
+    const giden = (await kutu()).gonderdiklerim.find((t) => t.id === b.govde.teslim.id);
+    const son = sonIslemlerimCevabi.parse((await istek('operator', 'GET', '/stok/teslim-kutusu/son-islemlerim')).govde).islemler.find((x) => x.tur === 'teslim' && x.id === b.govde.teslim.id);
+    assert.deepEqual([b.govde.teslim.hedef.ad, giden?.hedef.ad, son?.nereye.ad], [DEPODA_RAF_BEKLER, DEPODA_RAF_BEKLER, DEPODA_RAF_BEKLER]);
     assert.equal((await geriAl('depo', b.govde.teslim)).durum, 403, 'başkası geri almaz; depo itiraz eder');
     const g = await geriAl('operator', b.govde.teslim);
     assert.equal(g.durum, 200, JSON.stringify(g.govde));

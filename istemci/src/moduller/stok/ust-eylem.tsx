@@ -771,7 +771,7 @@ function TeslimEt(o: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null
 // Gönderdiklerim gideceği yere göredir; reddedilen ne yapacağını bekler, önce o gelir.
 function Gonderdiklerim({ gonderilen }: { gonderilen: readonly Teslim[] }) {
   const kartlar = gonderilen.map((t): MalzemeKartiCizimi => {
-    const d = teslimRozeti(t);
+    const d = birakmaGeriAlinir(t, Date.now()) ? { etiket: 'Bırakıldı', ton: 'bilgi' as const } : teslimRozeti(t);
     return { anahtar: `y${t.id}`, ...isBilgisi(t.uretimEmriId, t), yer: t.hedef.ad ?? t.hedef.kod, ad: hataliAdi(t) ?? t.malzemeAd ?? `Malzeme #${t.malzemeId}`, miktar: adetMetni(t.miktar, t), durum: d.etiket, ton: d.ton, eylem: null, isi: null, ciz: () => <GonderilenTeslim t={t} /> };
   });
   const redler = new Set(gonderilen.filter((t) => t.durum === 'red').map((t) => `y${t.id}`));
@@ -832,6 +832,8 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
   }), null, () => {
     setSatir(''); setMiktar(''); setNot(''); setAlici(null); kapaliyiBirak();
     setGonderilen((g) => ({ yer: `${kaynak}>${hedef}`, sira: (g?.sira ?? 0) + 1 }));
+    // Satır boşalınca bu yer listede kendi adıyla (mal kabul alanı) görünürdü.
+    if (degerinYeri(sonYerler, hedef)?.tur === 'raf') setHedef('');
   });
   // Karar bekleyen ve red parça gönderilmez; satırı seçilirse aynı lotun serbest parçası giderdi.
   const satirlar = (yerdeki.data?.satirlar ?? []).filter(teslimeUygun);
@@ -1067,7 +1069,7 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
             {suzgec === 'gonder' && <RotayaGoreGonder istasyonId={istasyonId} satirlar={satirlar} suruyor={setTopluSuruyor} />}
             <MalzemeIsleri key={suzgec} ad={`${sepet.data.istasyon.ad} sepeti`} satir="is" kartlar={kartlar}
               bos={suzgec === 'isle' ? 'Burada işlenecek malzeme yok' : hepsi.length === 0 ? `${sepet.data.istasyon.ad} istasyon sepeti boş` : 'Gönderilecek malzeme yok'}
-              kur={(k) => [{ anahtar: suzgec, baslik: suzgec === 'isle' ? 'Burada işlenecek' : 'Biten, gönderilecek', gruplar: iseGore(k) }].filter((b) => b.gruplar.length > 0)}
+              kur={(k) => [{ anahtar: suzgec, baslik: suzgec === 'isle' ? 'Burada işlenecek' : satirlar.every((x) => x.depoda !== undefined) ? 'Biten, depoda' : 'Biten, gönderilecek', gruplar: iseGore(k) }].filter((b) => b.gruplar.length > 0)}
               bitti={(_, n) => { etiketle(teslimler.current, { on: `${n} malzeme gönderildi.` }); teslimler.current = []; }} />
           </>
         )}

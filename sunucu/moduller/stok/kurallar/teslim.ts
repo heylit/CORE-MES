@@ -179,6 +179,11 @@ export function birakmaGeriAlEngeli(t: { okutarak: boolean; durum: string; itira
   return null;
 }
 
+// Bitmiş parça depoya kabul alanından geçer; bırakana ve depocuya o alanın adı değil parçanın ne beklediği yazılır.
+export const DEPODA_RAF_BEKLER = 'Depo (rafa konacak)';
+export const rafaBirakilanMi = (g: { okutarak: boolean; urun: boolean; kaynakIstasyonId: number | null; hedefTuru: string | null }): boolean =>
+  g.okutarak && g.urun && g.kaynakIstasyonId !== null && g.hedefTuru === 'kabul';
+
 // ---- Malzeme iste: istasyondan istek ve okutarak alma (kart #95, soru 96) ---------------------------------------------------------
 // Soru 98 a: mamul ve yarı mamul elle sevkte stoktan düşülmez; okutulan ürünün sevkiyat işi ilerler ve stok iş durumuyla bir kez düşer.
 // Elle sevk çıkışı yalnız emirsiz malzemede (hammadde, ticari mal vb.) kalır; öteki çıkış nedenleri değişmez.
