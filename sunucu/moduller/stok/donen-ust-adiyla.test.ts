@@ -117,9 +117,17 @@ for (const bolum of BOLUMLER) describe(`stok: üst işin adıyla istasyonda dura
   }
 
   if (bolum === 'rastgele') {
+    // Fazla sayılan adet partinin kendi lotuna yeni giriş olur, sonra sayılan üst işin lotundandır: iki lot da karar bekler, ikisi de geri döner.
+    for (const kalite of ['serbest', 'sartli'] as const) for (const azalt of [[4], [2, 2], [1, 3], [3, 1]]) test(`U12: iki lottan bekleyen sayılınca azaltma ikisini de geri verir: ${kalite}, ${azalt.join(' ve ')}`, async () => {
+      const e = await donmus({ [kalite]: 10 }, 'istasyon');
+      const [a, b] = await hazirla(e, [6, 4]) as [Kol, Kol];
+      await say(a, 10); await say(b, 2, true); await say(a, -2); await say(b, 2, true);
+      for (const m of azalt) await say(b, -m, true);
+      await oldu(e, { [`istasyon ${kalite}`]: 10 });
+    });
     // Tohum sabittir: düşen sıra aynen yeniden koşar.
     const uretec = (t: number) => (n: number): number => { t = (t * 1103515245 + 12345) % 2147483648; return Math.floor((t / 2147483648) * n); };
-    for (const tohum of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) test(`U11: iki partinin rastgele sayımı, azaltması ve kararı, tohum ${String(tohum)}`, async () => {
+    for (const tohum of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2038]) test(`U11: iki partinin rastgele sayımı, azaltması ve kararı, tohum ${String(tohum)}`, async () => {
       const r = uretec(tohum * 6029);
       const sartli = 1 + r(9);
       const e = await donmus({ serbest: 10 - sartli, sartli }, 'kabul');
