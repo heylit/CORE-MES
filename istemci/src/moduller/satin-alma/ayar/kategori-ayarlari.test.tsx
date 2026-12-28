@@ -75,6 +75,16 @@ describe('talep kategorileri ayarı', () => {
     await waitFor(() => { expect(within(satir('Sarf')).getByText('İstemez')).toBeTruthy(); });
   });
 
+  it('1. onayda boş seçim vazgeçmektir: hiçbir şey yazılmaz, onay kalkmaz', async () => {
+    const s = sunucu(cevap());
+    await ac();
+    await hucreSec(/^Sarf 1\. onay/, '');
+    await hucreSec(/^Sarf Sorumlu/, 'Deneme Alıcı');
+    await waitFor(() => { expect(s.yazilan).toHaveLength(1); });
+    expect(s.yazilan[0]!.govde).toMatchObject({ sorumluKisiId: 7, planlamaOnayi: true });
+    expect(within(satir('Sarf')).getByText('İster')).toBeTruthy();
+  });
+
   it('sorumlu kalkınca yedek de kalkar; yedek sorumlu yapılınca yedek boşalır', async () => {
     const s = sunucu(cevap());
     await ac();

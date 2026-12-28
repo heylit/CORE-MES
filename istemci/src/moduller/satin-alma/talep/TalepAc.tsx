@@ -726,6 +726,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const tam = duzenlenen !== null && !guncelleme ? duzenlenen.duzenleme ?? null : null;
   const [ust, ustYaz] = useState<UstAlanlar>({ baslik: '', birim: '', oncelik: 'normal', talepEden: null });
   const [hata, hataYaz] = useState<string | null>(null);
+  const [uyariNo, uyariNoYaz] = useState(0);
+  const uyar = (metin: string | null) => { hataYaz(metin); uyariNoYaz((n) => n + 1); };
   // 4088: eksik ve yanlış alan alanın altında yazar, eylem çubuğunda alana götüren özet olarak toplanır; ilk gönderme denemesinden sonra görünür.
   const [denendi, denendiYaz] = useState(false);
   const [cizimler, cizimlerYaz] = useState<SecilenCizim[]>([]);
@@ -824,7 +826,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       void istemci.invalidateQueries({ queryKey: anahtarlar.ozet });
       duzenlemeBitti?.();
     },
-    onError: (h) => hataYaz(h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Talep kaydedilemedi; yeniden deneyin.'),
+    onError: (h) => uyar(h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Talep kaydedilemedi; yeniden deneyin.'),
   });
   const bagli = kalemler.some((k) => k.isEmriId !== null || k.satisSatiriId !== null);
   // Öneriden eklenen adım sıraya geçebilir; başka sayfadan bağlı gelen kalemin türü değişmez.
@@ -932,7 +934,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       temizle();
       taslakBitti?.(true);
     },
-    onError: (h) => hataYaz(h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Talep gönderilemedi; yeniden deneyin.'),
+    onError: (h) => uyar(h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Talep gönderilemedi; yeniden deneyin.'),
   });
   // Emri ya da kartı değişen malzeme kalemi artık öneri değildir.
   const degistir = (anahtar: string, d: Partial<KalemTaslagi>) => kalemlerYaz((l) => l.map((k) => (k.anahtar !== anahtar ? k
@@ -1014,7 +1016,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     const azalanlar = (await Promise.all(emirleri.map((emir) => istemci.fetchQuery(oneriIstegi(emir, SON_BAKIS))
       .then((c) => azalanOneriler(kalemler, emir, c, miktarSayisi)).catch(() => [])))).flat();
     // Beklerken form değiştiyse eski hâli gönderilmez.
-    if (kimlikRef.current !== kimlik) { hataYaz('Form değişti, talep gönderilmedi. Yeniden gönderin.'); return false; }
+    if (kimlikRef.current !== kimlik) { uyar('Form değişti, talep gönderilmedi. Yeniden gönderin.'); return false; }
     if (azalanlar.length === 0) return true;
     azalmaYaz({ kimlik, metin: azalmaMetni(azalanlar) });
     return false;
@@ -1082,15 +1084,25 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       ...(h.miktar === undefined ? [] : [{ metin: `Kalem ${String(i + 1)}: ${h.miktar}`, hedef: `kalem-${ad}-miktar` }]),
     ];
   })] : [];
+  // Gönder düğmesi uzun formun altında yapışıktır: gönderilmeyince ilk eksik alan, sunucu reddinde ileti ekrana gelir.
+  const formRef = useRef<HTMLFormElement>(null);
+  const ilkEksik = useRef<string | null>(null);
+  useLayoutEffect(() => { ilkEksik.current = hata === null ? ozetHatalari[0]?.hedef ?? null : null; });
+  useEffect(() => {
+    if (uyariNo === 0) return;
+    const alan = ilkEksik.current === null ? null : document.getElementById(ilkEksik.current);
+    (alan ?? formRef.current?.querySelector('.tc-fozet'))?.scrollIntoView?.({ block: 'center' });
+    if (alan !== null) (alan.querySelector<HTMLElement>('input:enabled, select:enabled, textarea:enabled, button:enabled') ?? alan).focus({ preventScroll: true });
+  }, [uyariNo]);
 
   const gonderTikla = (onayaGonder = false) => {
     denendiYaz(true);
     if (kalemler.some((k) => k.kabulHatali)) {
-      hataYaz('Kabul sınırındaki ölçü payını düzeltin ya da boş bırakın.');
+      uyar('Kabul sınırındaki ölçü payını düzeltin ya da boş bırakın.');
       return;
     }
     if (kategoriEksik || projeEksik || basliksiz || [...kalemHatalari.values()].some((h) => h.malzeme !== undefined || h.miktar !== undefined)) {
-      hataYaz(null);
+      uyar(null);
       return;
     }
     if (duzenlenen !== null && tam !== null) {
@@ -1162,7 +1174,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
 
   return (
     <>
-      <form className="sa-talep" onSubmit={(e) => { e.preventDefault(); gonderTikla(yenidenGider); }} noValidate
+      <form ref={formRef} className="sa-talep" onSubmit={(e) => { e.preventDefault(); gonderTikla(yenidenGider); }} noValidate
         onPointerDownCapture={dokunuldu} onKeyDownCapture={dokunuldu} onChangeCapture={dokunuldu} onClickCapture={dokunuldu}>
         <p className="sa-talep-giris"><span className="sa-talep-not">{tam === null ? 'İhtiyacınızı yazın; satın alma teklif toplar ve size durumunu bildirir.'
           : tam.teklifVar || tam.istekGitti ? 'Değişen kalemin fiyatını firmalara yeniden sorun; değişmeyen kalemin teklifi durur.' : 'Talebin bütün alanları düzenlenebilir.'}</span> <ZorunluNotu /></p>

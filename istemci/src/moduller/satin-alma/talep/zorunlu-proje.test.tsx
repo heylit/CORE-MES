@@ -58,6 +58,8 @@ describe('5450 talepte zorunlu proje', () => {
     gonder();
     expect(document.getElementById('talep-proje')?.textContent).toContain('Proje seçin.');
     expect(document.getElementById('talep-proje')?.dataset['hatali']).toBe('true');
+    // Düğme uzun formun altındadır: imleç ilk eksik alana gider.
+    expect(document.activeElement).toBe(proje());
     expect(gonderilen).toEqual([]);
     await sec(proje(), /26-ORN-005/);
     expect(document.getElementById('talep-proje')?.dataset['hatali']).toBeUndefined();

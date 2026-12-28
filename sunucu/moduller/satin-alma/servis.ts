@@ -3220,10 +3220,17 @@ async function satinAlmayaGecir(db: Db, k: Kullanici, eski: Talep): Promise<void
 const onaysizDegistirenler = (defter: readonly s.TalepOnayiSatiri[]): number[] =>
   onaysizDuzenleyenler(defter.map((x) => ({ tur: x.tur, kisiId: x.kisiId, onayKaldirma: x.onayKaldirma ?? undefined })));
 async function kategoriPlanlamasiniDenetle(db: Db, eski: Talep, yeniKategori: string | null): Promise<void> {
-  const defter = eski.talepOnaylari ?? [];
-  if (talepOnayiHali(defter) !== 'onay' || !(await sistemAyariOku(db, 'satin-alma.talep-onayi'))) return;
-  const [eskiIster, yeniIster] = [await planlamaOnayiIster(db, eski.kategori ?? null), await planlamaOnayiIster(db, yeniKategori)];
-  if (kategoriPlanlamayiAtlarMi({ onayli: true, planlamaVerildi: planlamaOnayi(defter) !== null, eskiIster, yeniIster })) throw gecersiz(ILETILER.kategoriPlanlamaIster);
+  if (!(await sistemAyariOku(db, 'satin-alma.talep-onayi')) || !(await planlamaOnayiIster(db, yeniKategori))) return;
+  // Birleşik talebin kendi onay defteri yoktur; onayı kaynaklarındadır.
+  const kaynaklar = (eski.talepOnaylari ?? []).length > 0 ? [] : (eski.kaynaklar ?? []).map((x) => x.talepId);
+  const onaylilar = kaynaklar.length > 0 ? await talepleriKur(db, await s.talepSatirlariIdlerle(db, kaynaklar)) : [eski];
+  for (const t of onaylilar) {
+    const defter = t.talepOnaylari ?? [];
+    if (talepOnayiHali(defter) !== 'onay') continue;
+    if (kategoriPlanlamayiAtlarMi({ onayli: true, planlamaVerildi: planlamaOnayi(defter) !== null, eskiIster: await planlamaOnayiIster(db, t.kategori ?? null), yeniIster: true })) {
+      throw gecersiz(kaynaklar.length > 0 ? ILETILER.kaynakPlanlamaIster(t.no) : ILETILER.kategoriPlanlamaIster);
+    }
+  }
 }
 
 // 5124: onaylanmış talebin onayı kaldırılır. Teklif, istek ve karar durur; talep onayında, sahibinde ve satın almada bekler, yeniden onaylanınca

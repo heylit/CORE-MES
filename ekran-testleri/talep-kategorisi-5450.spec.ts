@@ -48,3 +48,26 @@ test.describe('Talep kategorileri', () => {
     expect(kesik, 'kesilen hücre').toEqual([]);
   });
 });
+
+test.describe('Talep formu', () => {
+  test.use({ hesap: 'ornek.planlama' });
+
+  test('gönderilmeyince neden ekranda: eksik alan ve sunucunun reddi', async ({ page, ac }) => {
+    await page.route('**/api/satin-alma-talepleri/hizli-ac', (r) => r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN sunucu talebi reddetti.' } }));
+    await ac('/taleplerim?bolum=yeni');
+    const gonder = page.getByRole('button', { name: 'Talebi gönder' });
+    await page.getByRole('button', { name: 'URT · Üretim' }).click();
+    const malzeme = page.getByRole('combobox', { name: 'Malzeme', exact: true }).last();
+    await malzeme.fill('ORN');
+    await page.getByRole('option').first().click();
+    const miktar = page.getByRole('textbox', { name: /^Miktar/ }).last();
+    await miktar.fill('2');
+    await gonder.click();
+    await expect(page.locator('#talep-proje').getByText('Proje seçin.')).toBeInViewport({ ratio: 1 });
+    await page.locator('#talep-proje').getByRole('button', { name: 'Proje', exact: true }).click();
+    await page.getByRole('option').first().click();
+    await miktar.scrollIntoViewIfNeeded();
+    await gonder.click();
+    await expect(page.getByText('ORN sunucu talebi reddetti.')).toBeInViewport({ ratio: 1 });
+  });
+});
