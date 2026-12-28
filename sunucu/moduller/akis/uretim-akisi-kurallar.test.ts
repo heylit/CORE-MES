@@ -148,11 +148,11 @@ test('5415: fasona gidecek parçanın devri Fason satırıdır; yeri ve sonucu y
   assert.equal(stokAkisSatiri(stok({ tur: 'fason_devri', durum: 'alindi', adet: 6 })).cikan, 6);
   assert.deepEqual([
     satir({ tur: 'fason_birakildi', durum: 'birakildi', hedef: null }), satir({ tur: 'fason_birakildi', durum: 'birakildi', geriAlindi: true }),
-    satir({ durum: 'alindi', karsilanan: '1.500' }), satir({ durum: 'alindi_birakmasiz' }), satir({ durum: 'geri_cekildi' }), satir({ durum: 'kapandi' }),
+    satir({ durum: 'alindi', karsilanan: '1.500' }), satir({ durum: 'alindi_birakmasiz' }), satir({ durum: 'geri_cekildi' }),
   ], [
     ['fason', 'Çıkış alanına bırakıldı', '2.500', 'ORN-İst', 'Çıkış alanı', 'yazildi'], ['fason', 'Sevkiyat alanına götürüldü', '2.500', 'ORN-İst', 'A-01', 'geri_alindi'],
     ['fason', 'Depo teslim aldı', '1.500', 'ORN-İst', 'A-01', 'yazildi'], ['fason', 'Bırakılmadan teslim alındı', '2.500', 'ORN-İst', 'A-01', 'yazildi'],
-    ['fason', 'Bırakma geri çekildi', '2.500', 'ORN-İst', null, 'yazildi'], ['fason', 'Bırakma kapandı', '2.500', 'ORN-İst', 'A-01', 'yazildi'],
+    ['fason', 'Bırakma geri çekildi', '2.500', 'ORN-İst', null, 'yazildi'],
   ]);
 });
 

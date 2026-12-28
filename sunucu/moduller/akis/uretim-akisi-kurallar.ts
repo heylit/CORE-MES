@@ -494,7 +494,7 @@ function stokIslemi(k: StokAkisKaynagi): string {
     case 'teslim_gonderildi': return k.durum === 'yolda' ? 'Teslim gönderildi' : 'Taşındı';
     case 'teslim_kapandi': return k.durum === 'teslim' ? 'Teslim alındı' : k.durum === 'red' ? 'Teslim reddedildi' : 'Teslim iptal edildi';
     case 'fason_birakildi': return k.hedef === null ? 'Çıkış alanına bırakıldı' : 'Sevkiyat alanına götürüldü';
-    case 'fason_devri': return k.durum === 'geri_cekildi' ? 'Bırakma geri çekildi' : k.durum === 'kapandi' ? 'Bırakma kapandı'
+    case 'fason_devri': return k.durum === 'geri_cekildi' ? 'Bırakma geri çekildi'
       : k.durum === 'alindi_birakmasiz' ? 'Bırakılmadan teslim alındı' : 'Depo teslim aldı';
     case 'hareket': return hareketIslemi(k);
   }

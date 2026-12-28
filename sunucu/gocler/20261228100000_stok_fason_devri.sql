@@ -42,8 +42,7 @@ CREATE TRIGGER stok_fason_devri_bosaltma_yok BEFORE TRUNCATE ON stok_fason_devri
 CREATE TABLE stok_fason_devri_olayi (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   devir_id int NOT NULL CONSTRAINT stok_fason_devri_olayi_devir_var REFERENCES stok_fason_devri,
-  -- kapandi: depo teslim almadan fasona gittiği yazılan parça (geçmiş kayıt, üretim girişi tablosu); nedeni zorunludur.
-  tur text NOT NULL CONSTRAINT stok_fason_devri_olayi_tur_degeri CHECK (tur IN ('alindi', 'geri_cekildi', 'kapandi')),
+  tur text NOT NULL CONSTRAINT stok_fason_devri_olayi_tur_degeri CHECK (tur IN ('alindi', 'geri_cekildi')),
   miktar numeric(14,3) NOT NULL CONSTRAINT stok_fason_devri_olayi_miktar_eksi_degil CHECK (miktar >= 0),
   eksik_miktar numeric(14,3) CONSTRAINT stok_fason_devri_olayi_eksik_pozitif CHECK (eksik_miktar > 0),
   neden text CONSTRAINT stok_fason_devri_olayi_neden_bicimi CHECK (btrim(neden) <> '' AND length(neden) <= 200),
@@ -58,7 +57,6 @@ CREATE TABLE stok_fason_devri_olayi (
   -- Hiç bulunamayan parça da yazılır: alınan sıfır, eksik nedeniyle.
   CONSTRAINT stok_fason_devri_olayi_bos_degil CHECK (miktar > 0 OR (tur = 'alindi' AND eksik_miktar IS NOT NULL)),
   CONSTRAINT stok_fason_devri_olayi_eksik_nedenli CHECK (eksik_miktar IS NULL OR (tur = 'alindi' AND neden IS NOT NULL)),
-  CONSTRAINT stok_fason_devri_olayi_kapanis_nedenli CHECK (tur <> 'kapandi' OR neden IS NOT NULL),
   CONSTRAINT stok_fason_devri_olayi_yalniz_alinan CHECK (tur = 'alindi' OR (NOT elle AND teslim_id IS NULL)),
   CONSTRAINT stok_fason_devri_olayi_tek UNIQUE (kaynak_kimligi, devir_id)
 );

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { BakiyeSatiri, FasonTasimaCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { MUDUR, ac, json, sunucuKur } from './test-ortak.tsx';
-import { okutulanBirakmalar } from './fason-teslim-kurallar.ts';
+import { okutulanBirakmalar, okutulanParca } from './fason-teslim-kurallar.ts';
 import { fasonsuzKalan } from './KonumAyrinti.tsx';
 
 // 5031: fasona gidecek parçanın sevkiyat alanına alınması ve alan ekranının iki bölümü. Veriler uydurmadır (ORN-).
@@ -135,6 +135,22 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
       expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 0, gorulenKalan: 4, neden: 'Yerinde yok', okutuldu: false, hedefKonumId: 90 });
       expect(await screen.findByText('Parça alınmadı; nedeniyle kaydedildi, sorumlusu operatör.')).toBeTruthy();
+    });
+
+    it('Test G2: iki lotlu bırakmada okutulan etiketlerin lotları okutma sırasıyla gider; okutulmazsa hangi lotun alınacağını yazar', async () => {
+      const iki = birakma({ lotlar: ['ORN-LT-1', 'ORN-LT-2'], etiketler: ['ORN-ET-1', 'ORN-ET-2'] });
+      const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [iki] })), [AL]: () => json(200, YAZILDI) });
+      const p = await alPenceresi();
+      fireEvent.change(await p.findByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
+      expect(p.getByText('Aldığınız parçanın etiketini okutun; okutulmazsa önce ORN-LT-1 lotu alınır.')).toBeTruthy();
+      for (const kod of ['CM1/MLZ:51/UE:9/ADT:2/OP:20/LOT:ORN-LT-2', 'CM1/MLZ:51/UE:9/ADT:2/OP:20/LOT:ORN-LT-2', 'ORN-ET-1']) okut(p, kod);
+      expect(await p.findByText('Önce etiketini okuttuğunuz lot alınır.')).toBeTruthy();
+      fireEvent.change(p.getByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
+      fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde eksik' } });
+      fireEvent.click(p.getByRole('button', { name: '2 adet teslim al' }));
+      await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
+      expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 2, okutulanlar: ['ORN-LT-2', 'ORN-ET-1'], okutuldu: true });
+      expect([okutulanParca('CM1/MLZ:51/UE:9/ADT:2/OP:20', iki), okutulanParca('ORN-BASKA', iki)]).toEqual([null, null]);
     });
 
     it('ret gelince yazılan adet ve neden durur; ikinci basış görülmeyen parçayı almaz', async () => {

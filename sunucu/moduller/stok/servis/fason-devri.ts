@@ -387,25 +387,39 @@ export async function fasonuAlanaTasi(db: Db, k: Kullanici, isEmriId: number, g:
   return { teslimler, birakmaId: null, etiketler: [], uyari: null };
 }
 
-// Bırakmanın adımı, yeri ve açık kalanı; kilit alındıktan sonra okunur.
-async function birakmayiBul(db: Db, id: number, gorulenKalan: number): Promise<{ f: FasonIsi; yer: FasonYeri; devirler: AcikDevir[]; adet: number }> {
+// Okutulan etiketlerin lotları, okutma sırasıyla. Etiket lotuyla ya da numarasıyla gelir; bırakmada olmayan kod sırayı değiştirmez.
+async function okutulanLotlar(db: Db, uretimEmriId: number, devirler: readonly AcikDevir[], okutulanlar: readonly string[]): Promise<(number | null)[]> {
+  if (okutulanlar.length === 0 || new Set(devirler.map((d) => d.partiId)).size < 2) return [];
+  const nolar = new Map((await sorgular.uretimEtiketleriBul(db, devirler.flatMap((d) => (d.etiketId === null ? [] : [d.etiketId])))).map((e) => [e.id, e.no]));
+  const lotlar = new Map<number | null, string | null>();
+  for (const partiId of new Set(devirler.map((d) => d.partiId))) lotlar.set(partiId, await teslimLotu(db, { partiId, uretimEmriId }));
+  return [...new Set(okutulanlar.flatMap((o) => devirler.filter((d) => lotlar.get(d.partiId) === o || (d.etiketId !== null && nolar.get(d.etiketId) === o)).map((d) => d.partiId)))];
+}
+async function birakmayiKilitle(db: Db, id: number): Promise<{ ilk: FasonDevriHam; f: FasonIsi }> {
   const ilk = await sorgular.devirBul(db, id);
   if (ilk === null) throw bulunamadi('Bırakma kaydı bulunamadı.');
   const f = await fasonIsi(db, ilk.isEmriId);
   await kilitle(db, f);
+  return { ilk, f };
+}
+// Bırakmanın yeri ve açık kalanı; kilit alındıktan sonra okunur.
+async function birakmayiBul(db: Db, { ilk, f }: { ilk: FasonDevriHam; f: FasonIsi }, gorulenKalan: number): Promise<{ yer: FasonYeri; devirler: AcikDevir[]; adet: number }> {
   const { yerler } = await fasonYerleri(db, f, await izlenenAcikDevirler(db));
   for (const yer of yerler) {
     const b = birakmalaraAyir(yer).find((x) => x.devirler[0]!.birakmaKimligi === ilk.birakmaKimligi);
     if (b === undefined) continue;
     if (b.adet !== gorulenKalan) throw cakisma(`Bu bırakmadan ${String(b.adet)} adet bekliyor, ekranınızda ${String(gorulenKalan)} yazıyordu. Adedi yeniden bakıp yazın.`);
-    return { f, yer, ...b };
+    return { yer, ...b };
   }
   throw cakisma('Bu bırakmada bekleyen parça kalmadı; az önce teslim alınmış ya da geri çekilmiş olabilir.');
 }
 export async function fasonuGeriCek(db: Db, k: Kullanici, id: number, g: FasonGeriCekGovdesi): Promise<{ adet: number }> {
   const kimlik = kisiKimligi(k, g.kaynakKimligi);
-  if ((await sorgular.kaynaktanDevirOlaylari(db, kimlik)).length > 0) return { adet: g.gorulenKalan };
-  const { devirler, adet } = await birakmayiBul(db, id, g.gorulenKalan);
+  const yazildi = async (): Promise<boolean> => (await sorgular.kaynaktanDevirOlaylari(db, kimlik)).length > 0;
+  if (await yazildi()) return { adet: g.gorulenKalan };
+  const kilitli = await birakmayiKilitle(db, id);
+  if (await yazildi()) return { adet: g.gorulenKalan };
+  const { devirler, adet } = await birakmayiBul(db, kilitli, g.gorulenKalan);
   if (devirler[0]!.kisiId !== k.id) {
     const { kapsam, isMerkezi } = await kapsamOkuyucu(db, k);
     const u = (await sorgular.teslimUclari(db, [devirler[0]!.konumId]))[0];
@@ -424,8 +438,14 @@ export async function fasonuTeslimAl(db: Db, k: Kullanici, id: number, g: FasonT
   if (g.alinan > g.gorulenKalan) throw dogrulama(`${String(g.gorulenKalan)} adet bırakılmış; fazlası alınamaz.`, 'alinan');
   if (g.alinan < g.gorulenKalan && g.neden === null) throw dogrulama(FASON_EKSIK_NEDENSIZ, 'neden');
   const hedefKonumId = await ciziliAlan(db, g.hedefKonumId);
-  const { f, yer, devirler } = await birakmayiBul(db, id, g.gorulenKalan);
-  const buBirakma = paylaraAyir({ ...yer, devirler }).birakilmis;
+  const kilitli = await birakmayiKilitle(db, id);
+  const beklerken = await yazilan();
+  if (beklerken !== null) return beklerken;
+  const { f } = kilitli;
+  const { yer, devirler } = await birakmayiBul(db, kilitli, g.gorulenKalan);
+  const once = await okutulanLotlar(db, f.uretimEmriId, devirler, g.okutulanlar ?? []);
+  const sirasi = (p: Pay): number => { const i = once.indexOf(p.partiId); return i < 0 ? once.length : i; };
+  const buBirakma = paylaraAyir({ ...yer, devirler }).birakilmis.sort((a, b) => sirasi(a) - sirasi(b));
   const alinanlar = payAl(buBirakma, g.alinan === g.gorulenKalan ? paylarToplami(buBirakma) : adedinMiktari(g.alinan, yer.birim));
   const { teslimler, lotTeslimi } = await alanaTeslimEt(db, k, f, yer, alinanlar, hedefKonumId, g.kaynakKimligi);
   await alindiYaz(db, k, devirler, alinanlar, lotTeslimi, { kimlik, elle: !g.okutuldu, eksikNedeni: g.alinan < g.gorulenKalan ? g.neden : null });

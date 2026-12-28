@@ -2025,6 +2025,8 @@ export const fasonGeriCekCevabi = z.object({ adet: z.number().int() });
 export const FASON_EKSIK_NEDENLERI = ['Yerinde eksik', 'Yerinde yok', 'Hatalı parça var', 'Yanlış yere bırakılmış'] as const;
 export const fasonTeslimAlGovdesi = z.object({
   alinan: z.number().int().nonnegative().max(1_000_000), gorulenKalan: z.number().int().positive(), neden: z.string().trim().min(3).max(200).nullable(), okutuldu: z.boolean(), hedefKonumId: kimlik,
+  // Okutulan etiketlerin lotu ya da numarası, okutma sırasıyla: birden çok lotlu bırakma eksik alınınca parça önce bunlardan düşer.
+  okutulanlar: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
   kaynakKimligi: z.string().trim().min(3).max(80),
 }).strict();
 export type FasonTeslimAlGovdesi = z.input<typeof fasonTeslimAlGovdesi>;

@@ -7,7 +7,7 @@ export interface FasonDevriHam {
   id: number; no: string; birakmaKimligi: string; konumId: number; malzemeId: number; partiId: number | null; statuId: number | null; uretimEmriId: number; isEmriId: number;
   opNo: number; adimAd: string | null; hedefKonumId: number | null; miktar: string; birimMiktar: string; etiketId: number | null; hareketSirasi: number; islem: string; satir: string; an: number; kisiId: number; zaman: string;
 }
-export type FasonDevriOlayTuru = 'alindi' | 'geri_cekildi' | 'kapandi';
+export type FasonDevriOlayTuru = 'alindi' | 'geri_cekildi';
 export interface FasonDevriOlayiHam {
   id: number; devirId: number; tur: FasonDevriOlayTuru; miktar: string; eksikMiktar: string | null; neden: string | null; elle: boolean; teslimId: number | null; hedefKonumId: number | null;
   kaynakKimligi: string; hareketSirasi: number; islem: string; an: number; kisiId: number; zaman: string;
@@ -48,14 +48,15 @@ export const etiketlerinDevirleri = (db: Db, etiketler: readonly number[]): Prom
 
 type DevirSatiri = Pick<FasonDevriHam, 'satir' | 'konumId' | 'malzemeId' | 'statuId' | 'partiId' | 'hareketSirasi'>;
 // Verilen satırların, satırdaki en eski devirden sonraki net değişimi, işlem başına. Aynı yerde kalite değiştiren hareket sıfırlanır.
-export const devirSatirIslemleri = (db: Db, satirlar: readonly DevirSatiri[]): Promise<{ satir: string; islem: string; sira: number; net: string }[]> => (satirlar.length === 0 ? Promise.resolve([]) : db.sorgu(
+export const devirSatirIslemleri = (db: Db, satirlar: readonly DevirSatiri[]): Promise<{ satir: string; islem: string; sira: number; net: string; azaltanlar: number[] }[]> => (satirlar.length === 0 ? Promise.resolve([]) : db.sorgu(
   `WITH s AS (SELECT konum, malzeme, nullif(statu, 0) AS statu, nullif(parti, 0) AS parti, min(sira) AS sira
                 FROM unnest($1::int[], $2::int[], $3::int[], $4::bigint[], $5::bigint[]) AS u(konum, malzeme, statu, parti, sira) GROUP BY 1, 2, 3, 4),
-     h AS (SELECT s.konum, s.malzeme, s.statu, s.parti, x.id,
+     h AS (SELECT s.konum, s.malzeme, s.statu, s.parti, x.id, x.uretim_emri_id AS emir,
                   (CASE WHEN x.hedef_konum_id = s.konum AND x.hedef_statu_id IS NOT DISTINCT FROM s.statu AND coalesce(x.hedef_parti_id, x.parti_id) IS NOT DISTINCT FROM s.parti THEN x.miktar ELSE 0 END)
                 - (CASE WHEN x.kaynak_konum_id = s.konum AND x.kaynak_statu_id IS NOT DISTINCT FROM s.statu AND x.parti_id IS NOT DISTINCT FROM s.parti THEN x.miktar ELSE 0 END) AS net
              FROM s JOIN stok_hareketi x ON x.malzeme_id = s.malzeme AND x.id > s.sira AND s.konum IN (x.kaynak_konum_id, x.hedef_konum_id))
-   SELECT ${SATIR('h.konum', 'h.malzeme', 'h.statu', 'h.parti')} AS satir, coalesce(f.islem_kimligi::text, 'h' || h.id) AS islem, max(h.id)::float8 AS sira, sum(h.net)::text AS net
+   SELECT ${SATIR('h.konum', 'h.malzeme', 'h.statu', 'h.parti')} AS satir, coalesce(f.islem_kimligi::text, 'h' || h.id) AS islem, max(h.id)::float8 AS sira, sum(h.net)::text AS net,
+          coalesce(array_agg(DISTINCT h.emir) FILTER (WHERE h.net < 0 AND h.emir IS NOT NULL), '{}') AS azaltanlar
      FROM h LEFT JOIN stok_hareket_fisi_satiri fs ON fs.hareket_id = h.id LEFT JOIN stok_hareket_fisi f ON f.id = fs.fis_id
     WHERE h.net <> 0 GROUP BY 1, 2 ORDER BY 3`,
   [satirlar.map((x) => x.konumId), satirlar.map((x) => x.malzemeId), satirlar.map((x) => x.statuId ?? 0), satirlar.map((x) => x.partiId ?? 0), satirlar.map((x) => x.hareketSirasi)]));
