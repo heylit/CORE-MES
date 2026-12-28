@@ -6,6 +6,7 @@ import type {
 } from '#paylasilan/sozlesme/stok.ts';
 import { HARITA_ALAN_TURLERI } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
 import { KONUM_ETIKETI } from './gorunum.ts';
+import { MUSTERIYE_IADE } from './MusteriMali.tsx';
 import { DEPOCU, MUDUR, OKUYUCU, ac, acEkran, json, sunucuKur } from './test-ortak.tsx';
 import { Ayarlar } from './Ayarlar.tsx';
 import { ApiHatasi, ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
@@ -64,7 +65,7 @@ describe('İş kutusu', () => {
     const istekler = sunucuKur(OKUYUCU, {
       'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/panel': () => json(200, PANEL),
       'GET /stok/deger?yontem=guncel_kg': () => json(200, { ...DEGER, stokDegeri: '600', fiyatsizKart: 3 } satisfies StokDegeriCevabi),
-      'GET /stok/deger?yontem=hareketli_ortalama': () => json(200, { ...DEGER, yontem: 'hareketli_ortalama', stokDegeri: '1234567.50', fiyatsizKart: 0,
+      'GET /stok/deger?yontem=hareketli_ortalama': () => json(200, { ...DEGER, yontem: 'hareketli_ortalama', stokDegeri: '1234567.50', fiyatsizKart: 0, musteriKarti: 4,
         ayri: { kalite: '30', hurda: '150', fason: null, yolda: '20.5', diger: null, toplam: '800.5' } } satisfies StokDegeriCevabi),
     });
     // 4548: değer kartı Depo işleri'nin "Diğer işlemler > Stok değeri" penceresindedir; ana sayfadaki kart oraya götürür.
@@ -77,7 +78,7 @@ describe('İş kutusu', () => {
     expect([secici.value, [...secici.options].map((o) => o.textContent)]).toEqual(['guncel_kg', ['Güncel kg fiyatı', 'Son alış fiyatı', 'Hareketli ortalama']]);
     fireEvent.change(secici, { target: { value: 'hareketli_ortalama' } });
     expect(await within(kutu).findByText('1.234.567,50 ₺')).toBeTruthy();
-    expect(within(kutu).getByText('Yalnız kullanılabilir')).toBeTruthy();
+    expect(within(kutu).getByText('Yalnız kullanılabilir · 4 kart müşterinin malı, değere girmez')).toBeTruthy();
     expect(within(kutu).getByText('Kalite bekleyen / red 30,00 ₺ · Hurda (talaş) 150,00 ₺ · Fason — · Yolda 20,50 ₺ · Üretimde ve diğer — · Toplam 800,50 ₺')).toBeTruthy();
     expect(istekler.filter((i) => i.yol.startsWith('/stok/deger')).map((i) => i.yol)).toEqual(['/stok/deger?yontem=guncel_kg', '/stok/deger?yontem=hareketli_ortalama']);
   });
@@ -1462,6 +1463,25 @@ describe('Taşı', () => {
     cleanup();
     ac('/stok/fisler/13');
     expect(await screen.findByText('#42')).toBeTruthy();
+  });
+  it('5459: sepetten "Müşteriye iade" yalnız müşterinin malı varken seçilir; "Diğer" nedeniyle ve notla birlikte yazılır', async () => {
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S] }),
+      'GET /stok/musteri-mallari': () => json(200, { mallar: [{ malzemeId: 901, musteri: 'ORN Müşteri' }] }),
+      'POST /stok/sepet/stoktan-dus': () => json(200, { fis: { id: 5 }, satirlar: [] }),
+    });
+    ac('/stok/sepet');
+    fireEvent.click(await screen.findByRole('button', { name: 'Stoktan düş' }));
+    const p = await screen.findByRole('dialog', { name: 'Stoktan düş' });
+    fireEvent.change(await within(p).findByLabelText(/^Çıkış nedeni/), { target: { value: MUSTERIYE_IADE } });
+    fireEvent.change(within(p).getByLabelText(/^Not/), { target: { value: 'ORN irsaliye 12' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Stoktan düş' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/stoktan-dus')?.govde).toEqual({ aciklama: 'Müşteriye iade · ORN irsaliye 12', cikisNedeni: 'diger' }));
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S] }), 'GET /stok/musteri-mallari': () => json(200, { mallar: [] }) });
+    ac('/stok/sepet');
+    fireEvent.click(await screen.findByRole('button', { name: 'Stoktan düş' }));
+    expect(within(await screen.findByRole('dialog', { name: 'Stoktan düş' })).queryByRole('option', { name: 'Müşteriye iade' })).toBeNull();
   });
   it('satıra seçilen yer hepsi için seçilenin önüne geçer; iki yere taşıyınca ekranda kalır', async () => {
     const IKINCI = { ...SATIR_S, id: 8, malzemeId: 902, malzemeAd: 'Kesme yağı', miktar: '1' };

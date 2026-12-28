@@ -3,7 +3,8 @@ import { Dugme } from '../../../../../ortak/arayuz/index.ts';
 import * as K from '../../kurallar/index.ts';
 import * as S from '../../sabitler/index.ts';
 import type { Firma } from '../../tipler.ts';
-import { firmaAra } from '../../veri.ts';
+import { kartinSahibi, MUSTERI_MALI_ETKISI, ORTAK_KULLANIM } from '../../ortak/musteri-mali.tsx';
+import { firmaAra, useMalzemeMusterileri } from '../../veri.ts';
 import { useSihirbaz } from '../baglam.ts';
 import { Alanlar, Cip, CipGrubu, CokSatirAlani, MetinAlani, SecenekGrubu, SecimAlani } from '../parcalar.tsx';
 import { GenelSecim } from './GenelAlanlar.tsx';
@@ -165,7 +166,53 @@ function TedarikTipi() {
   const opts = K.tedarikSecenekleri(d.tur, d.g.tedarik);
   if (opts.length === 0) return null;
   const kayitli = kartlar.find((k) => k.kimlik === d.id)?.kayit.g?.['tedarik'];
-  return <GenelSecim a={{ k: 'tedarik', ad: 'Tedarik tipi', tip: 'coklu', opts }} yazilacak={(secim) => K.tedarikYaz(secim, kayitli)} />;
+  return (
+    <>
+      <GenelSecim a={{ k: 'tedarik', ad: 'Tedarik tipi', tip: 'coklu', opts }} yazilacak={(secim) => K.tedarikYaz(secim, kayitli)} />
+      {K.musteriMalzemesiMi(d.g.tedarik) && <SahipAlani />}
+    </>
+  );
+}
+
+// Müşteri malzemesinin sahibi; Müşteriler ve Tedarikçiler'deki müşterilerden seçilir. Kayıtlı sahip değişirse, stokta miktar varken sunucu neden ister.
+function SahipAlani() {
+  const { taslak: d, kartlar, degistir } = useSihirbaz();
+  const id = useId();
+  const l = useMalzemeMusterileri(true);
+  const secili = kartinSahibi(d);
+  const kayitli = kartlar.find((k) => k.kimlik === d.id)?.kayit;
+  const eskiSahip = kayitli === undefined ? null : kartinSahibi(kayitli);
+  const yalniz = K.yalnizMusteriMalzemesiMi(d.g.tedarik);
+  const degisti = eskiSahip !== null && eskiSahip !== secili;
+  return (
+    <SecenekGrubu baslik={yalniz ? 'Kimin malzemesi *' : 'Kimin malzemesi'}>
+      <Alanlar>
+        <div className="tc-my-alan">
+          <label htmlFor={id} className="tc-my-alan-etiket">Müşteri</label>
+          <span className="tc-my-girdi">
+            <select
+              id={id} value={secili === null ? '' : String(secili)} disabled={l.data === undefined}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                degistir((t) => { delete t.g.sahipNedeni; if (v > 0) t.g.sahipId = v; else delete t.g.sahipId; });
+              }}
+            >
+              <option value="">Seçin</option>
+              {(l.data ?? []).map((f) => <option key={f.id} value={f.id}>{f.kod ? `${f.ad} (${f.kod})` : f.ad}</option>)}
+            </select>
+          </span>
+          {l.isError && <span className="tc-my-ipucu">Müşteriler okunamadı.</span>}
+        </div>
+        {degisti && (
+          <MetinAlani
+            etiket="Sahibi neden değişti" deger={d.g.sahipNedeni} ipucu="Stokta miktar varsa istenir"
+            yaz={(v) => { degistir((t) => { t.g.sahipNedeni = String(v); }); }}
+          />
+        )}
+      </Alanlar>
+      <p className="tc-my-kucuk">{yalniz ? MUSTERI_MALI_ETKISI : ORTAK_KULLANIM}</p>
+    </SecenekGrubu>
+  );
 }
 
 function Sertifikalar() {

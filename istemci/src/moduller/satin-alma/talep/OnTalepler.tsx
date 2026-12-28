@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FasonOnTalep, OnTalep, OnTalepleriCevabi, PlanOnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { FasonOnTalep, MusteridenBeklenen, OnTalep, OnTalepleriCevabi, PlanOnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, Girdi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { DURUM, SURE, anahtarlar, cagri, gunYaz } from './ortak.ts';
@@ -119,6 +119,26 @@ export function onTalepUyarilari(o: OnTalep): ReactNode[] {
   if (o.kaynak !== 'fason' || o.firmada != null) return [];
   const a = aciliyet(o.gerekenTarih, o.terminGun, new Date(new Date().toDateString()));
   return [...(a === null ? [] : [<AciliyetRozeti key="aciliyet" a={a} />]), ...(gidisGeciktiMi(o.gidis ?? null, false) ? [<GidisGecikti key="gidis" />] : [])];
+}
+
+// Müşterinin göndereceği malzeme satın alınmaz: eksiği "Ön talep" süzgecinde ayrı tabloda, kimden bekleneceğiyle durur.
+export function MusteridenBeklenenler() {
+  const liste = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE) });
+  const satirlar = liste.data?.musteridenBeklenenler ?? [];
+  if (satirlar.length === 0) return null;
+  const sutunlar: Sutun<MusteridenBeklenen>[] = [
+    { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (x) => <span><b>{x.malzeme.kod}</b> {x.malzeme.ad}</span> },
+    { anahtar: 'miktar', baslik: 'Eksik', hizala: 'sag', kirilmaz: true, hucre: (x) => `${sayi(x.miktar)} ${x.birim}`.trim() },
+    { anahtar: 'tarih', baslik: 'Gereken', kirilmaz: true, bossaGizle: true, hucre: (x) => (x.gerekenTarih === null ? null : gunYaz(x.gerekenTarih)) },
+    { anahtar: 'musteri', baslik: 'Müşteri', hucre: (x) => x.musteriAdi },
+    { anahtar: 'isler', baslik: 'İş', hucre: (x) => x.isler.join(', ') },
+  ];
+  return (
+    <details className="sa-ot-yoksay" open>
+      <summary>Müşteriden beklenen ({satirlar.length})</summary>
+      <Tablo etiket="Müşteriden beklenen malzemeler" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => `${String(x.malzeme.no)}:${x.isler.join(',')}`} />
+    </details>
+  );
 }
 
 // Yoksayılan ön talepler: "Ön talep" süzgecinde tablonun altında; "Geri al" kaydı listeye döndürür.

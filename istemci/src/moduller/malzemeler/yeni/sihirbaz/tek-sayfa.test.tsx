@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { YAZAN, bolumAc, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
@@ -12,6 +12,7 @@ const genel = (tur: string, g: Record<string, unknown>, ek: Record<string, unkno
 async function kartiAc(kayit: Record<string, unknown>, malzemeAyari: Record<string, unknown> = {}): Promise<void> {
   sunucuKur(YAZAN, {
     'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, malzeme: { ...ORNEK_AYAR.malzeme, ...malzemeAyari } }),
+    'GET /malzeme-musterileri': () => json(200, { musteriler: [{ id: 41, ad: 'ORN Müşteri A', kod: 'ORNA' }, { id: 42, ad: 'ORN Müşteri B', kod: null }] }),
     'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [...ORNEK_KARTLAR.satirlar, { kimlik: 'mdz1', no: 100, kayit, surum: 3 }], toplam: 4 }),
   });
   yeniEkranAc('/malzemeler/yeni?kart=mdz1');
@@ -131,6 +132,44 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
     expect(secili(kutu())).toEqual(['Üretim', 'Müşteri malzemesi']);
     fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
     expect(secili(kutu())).toEqual(['Müşteri malzemesi']);
+  });
+
+  describe('müşteri malzemesinin sahibi', () => {
+    const MUSTERI = 'Müşteri malzemesi';
+    const sahip = () => screen.queryByRole('combobox', { name: 'Müşteri' }) as HTMLSelectElement | null;
+    const neden = () => screen.queryByLabelText(/Sahibi neden değişti/);
+    const listeli = () => waitFor(() => { expect(sahip()!.disabled).toBe(false); });
+
+    test('alan yalnız Müşteri malzemesi seçiliyken çıkar; etkisini yazar, birlikte seçilince bizim sayıldığını söyler', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: 'Üretim' }));
+      bolumAc(/Ticari bilgiler/);
+      expect(sahip()).toBeNull();
+      fireEvent.click(within(kutu()).getByRole('button', { name: MUSTERI }));
+      expect(screen.getByText('Kimin malzemesi')).toBeTruthy();
+      expect(screen.getByText(/bütün miktar bizim sayılır/)).toBeTruthy();
+      fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
+      expect(screen.getByText('Kimin malzemesi *')).toBeTruthy();
+      expect(screen.getByText(/satın alınmaz, maliyette sıfırdır/)).toBeTruthy();
+    });
+
+    test('kayıtlı sahip değişince neden sorulur, geri alınca sorulmaz; ilk yazımda sorulmaz', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI], sahipId: 41 }));
+      bolumAc(/Ticari bilgiler/);
+      await listeli();
+      expect([sahip()!.value, sahip()!.selectedOptions[0]?.textContent, neden()]).toEqual(['41', 'ORN Müşteri A (ORNA)', null]);
+      fireEvent.change(sahip()!, { target: { value: '42' } });
+      fireEvent.change(neden()!, { target: { value: 'Yanlış yazılmış' } });
+      fireEvent.change(sahip()!, { target: { value: '41' } });
+      expect(neden()).toBeNull();
+      fireEvent.change(sahip()!, { target: { value: '42' } });
+      expect((neden() as HTMLInputElement).value).toBe('');
+      cleanup();
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI] }));
+      bolumAc(/Ticari bilgiler/);
+      await listeli();
+      fireEvent.change(sahip()!, { target: { value: '42' } });
+      expect(neden()).toBeNull();
+    });
   });
 
   test('onaylı kartta seçip vazgeçince değişiklik talebi oluşmaz', async () => {

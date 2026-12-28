@@ -15,7 +15,7 @@ import { kisaTalep } from './kisa-talep.tsx';
 import type { EskiTalepler } from './eski-talepler.ts';
 import { EskiTalepNotu } from './EskiTalepNotu.tsx';
 import { kalemNerede, talepTermini } from './nerede.ts';
-import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
+import { MusteridenBeklenenler, OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
 import { aramaAlani, aramadaVar, aramaSozcukleri, eslesenKalemler, logoAramasi, onTalepAramasi, talepAramasi, talepBasiAramasi, type AramaAlani } from './talep-arama.ts';
 import { kalemAdi, kalemHucresi, kalemSatiriMi, kalemSatirlari, TerminHucresi, type TalepKalemi } from './talep-kalem-satiri.tsx';
 import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti, talepMusteriTermini } from './ortak.ts';
@@ -468,7 +468,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
           <SiparisinLogoEksikleri tur="satin-alma-talebi" siparisId={eksigiAcik.t.sayi} durum={logoEklemeDurumu(eksigiAcik.t)} bosMetni="Talebe girmemiş Logo satırı kalmadı." />
         )}
       </Pencere>
-      {durum === 'on' && cevir && <Yoksayilanlar />}
+      {durum === 'on' && cevir && <><MusteridenBeklenenler /><Yoksayilanlar /></>}
       {!satinAlma && <p className="sa-talep-not sa-ts-kilit"><Simge ad="lock" boyut="k" /> RFQ ve sipariş numaraları görünür; açmak satın alma yetkisiyle.</p>}
     </div>
   );

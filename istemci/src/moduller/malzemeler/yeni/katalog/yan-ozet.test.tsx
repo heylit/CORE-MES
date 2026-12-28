@@ -134,3 +134,37 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     expect(ozet()).toBeNull();
   });
 });
+
+describe('5459 yan özette malzemenin sahibi', () => {
+  const g = (ek: Kayit) => kart(1, 'hammadde', { g: ek });
+  const sahipSatiri = () => within(ozet()!).queryByText('Kimin malzemesi')?.nextElementSibling?.textContent ?? null;
+  const gor = async (k: Kullanici, ek: Kayit) => {
+    ekran(true);
+    const istekler = sunucuKur(k, {
+      'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [g(ek)], toplam: 1 }),
+      'GET /malzeme-musterileri': () => json(200, { musteriler: [{ id: 41, ad: 'ORN Müşteri A', kod: null }] }),
+    });
+    yeniEkranAc('/malzemeler');
+    await screen.findByRole('table', { name: 'Malzeme kataloğu' });
+    fireEvent.click(satir(1));
+    return istekler;
+  };
+  test('kartı yazan sahibin adını görür; müşterileri görmeyen yalnız müşterinin malı olduğunu görür ve listeyi istemez', async () => {
+    await gor(YAZAN, { tedarik: ['Müşteri malzemesi'], sahipId: 41 });
+    await waitFor(() => { expect(sahipSatiri()).toBe('ORN Müşteri A'); });
+    cleanup();
+    const istekler = await gor(OKUYAN, { tedarik: ['Müşteri malzemesi'], sahipId: 41 });
+    expect(sahipSatiri()).toBe('Müşterinin malı');
+    expect(istekler.some((i) => i.yol === '/malzeme-musterileri')).toBe(false);
+  });
+  test('sahibi yazılmamış kart ve birlikte seçilen kart söylenir; seçim yoksa satır yoktur', async () => {
+    await gor(OKUYAN, { tedarik: ['Müşteri malzemesi'] });
+    expect(sahipSatiri()).toBe('Sahibi yazılmamış');
+    cleanup();
+    await gor(OKUYAN, { tedarik: ['Satın alma', 'Müşteri malzemesi'], sahipId: 41 });
+    expect(sahipSatiri()).toMatch(/^Müşterinin malı.*bizim sayılır/);
+    cleanup();
+    await gor(OKUYAN, { tedarik: ['Satın alma'], sahipId: 41 });
+    expect(sahipSatiri()).toBeNull();
+  });
+});

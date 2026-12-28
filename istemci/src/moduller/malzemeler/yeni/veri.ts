@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ArsivKartiCevabi, ArsivKartlariCevabi,
-  FirmaSecenekleriCevabi, KatalogAyarlariCevabi, KatalogKartiKaydetCevabi, KatalogKartiRotasiCevabi, KatalogKartlariCevabi, KatalogSablonlariCevabi,
+  FirmaSecenekleriCevabi, MalzemeMusterileriCevabi, KatalogAyarlariCevabi, KatalogKartiKaydetCevabi, KatalogKartiRotasiCevabi, KatalogKartlariCevabi, KatalogSablonlariCevabi,
   KartKullanimAyrintisi, KatalogKartiIptalCevabi, KatalogSurumluKayitCevabi, OlcuAletiSecenekleriCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { AgirlikOzetiCevabi, GeometriAnalizCevabi, GeometriHamCevabi, GeometriModelListeCevabi } from '#paylasilan/sozlesme/geometri.ts';
@@ -28,6 +28,7 @@ export const anahtar = {
   rotaSablonlari: [...MALZEMELER_YENI, 'rota-sablonlari'] as const,
   rotaliUrunler: [...MALZEMELER_YENI, 'rotali-urunler'] as const,
   olcuAletleri: [...MALZEMELER_YENI, 'olcu-aletleri'] as const,
+  musteriler: [...MALZEMELER_YENI, 'musteriler'] as const,
   analizAgirligi: (no: number) => [...MALZEMELER_YENI, 'analiz-agirligi', no] as const,
   modelListesi: (ara: string) => [...MALZEMELER_YENI, 'model-listesi', ara] as const,
   modelAnalizi: (rev: number) => [...MALZEMELER_YENI, 'model-analizi', rev] as const,
@@ -230,6 +231,15 @@ export async function firmaAra(ara: string): Promise<Firma[]> {
   const metin = ara.trim();
   if (metin.length < 2) return [];
   return (await api.get<FirmaSecenekleriCevabi>(`/malzeme-firma-secenekleri?${new URLSearchParams({ ara: metin }).toString()}`)).firmalar;
+}
+
+// Müşteri malzemesinin sahibi bu listeden seçilir ve adı buradan okunur (5459).
+export type MalzemeMusterisi = MalzemeMusterileriCevabi['musteriler'][number];
+export function useMalzemeMusterileri(etkin: boolean) {
+  return useQuery({
+    queryKey: anahtar.musteriler, enabled: etkin,
+    queryFn: async (): Promise<readonly MalzemeMusterisi[]> => (await api.get<MalzemeMusterileriCevabi>('/malzeme-musterileri')).musteriler,
+  });
 }
 
 export type OlcuAleti = OlcuAletiSecenekleriCevabi['aletler'][number];

@@ -7,7 +7,8 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BaskaIsPenceresi, baskaIsOnayla, SoranSatirlar } from './BaskaIsOnayi.tsx';
-import { belirsizMiktarVar, CIKIS_NEDENI, CIKIS_NEDENLERI, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
+import { elleNedenler, nedenGovdesi, useMusteriMallari, type ElleNeden } from './MusteriMali.tsx';
+import { belirsizMiktarVar, CIKIS_NEDENI, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { EmirSecici } from './EmirSecici.tsx';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
@@ -48,16 +49,17 @@ function MalzemeEkle() {
 
 function StoktanDusPenceresi({ kapat }: { kapat: () => void }) {
   const yonlendir = useNavigate();
-  const [neden, setNeden] = useState<StoktanDusGovdesi['cikisNedeni']>('uretime_sarf');
+  const [neden, setNeden] = useState<ElleNeden>('uretime_sarf');
   const [emir, setEmir] = useState('');
   const [aciklama, setAciklama] = useState('');
+  const iade = useMusteriMallari().size > 0;
   const cikis = useStokKomutu((g: StoktanDusGovdesi) => korumaliPost<FisCevabi>('/stok/sepet/stoktan-dus', g).then((c) => { kapat(); void yonlendir(`/stok/fisler/${c.fis.id}`); return c; }), 'Stoktan düşüldü; fiş yazıldı.');
   return (
     <Pencere acik kapat={kapat} baslik="Stoktan düş" tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={cikis.komut.isPending} disabled={neden === 'uretime_sarf' && !emir}
-        onClick={() => cikis.komut.mutate({ cikisNedeni: neden, ...(emir ? { uretimEmriId: Number(emir) } : {}), aciklama })}>Stoktan düş</Dugme>}>
+        onClick={() => cikis.komut.mutate({ aciklama, ...nedenGovdesi(neden, aciklama), ...(neden === 'uretime_sarf' && emir ? { uretimEmriId: Number(emir) } : {}) })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
-        <Secim etiket="Çıkış nedeni" value={neden} onChange={(e) => setNeden(e.target.value as StoktanDusGovdesi['cikisNedeni'])} secenekler={CIKIS_NEDENLERI.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
+        <Secim etiket="Çıkış nedeni" value={neden} onChange={(e) => setNeden(e.target.value as ElleNeden)} secenekler={elleNedenler(iade)} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} zorunlu />}
         <Girdi etiket="Not" value={aciklama} onChange={(e) => setAciklama(e.target.value)} />
         <p className="tc-stok-not">Bütün satırlar tek işlemde düşülür; biri karşılanamazsa hiçbiri yazılmaz.</p>

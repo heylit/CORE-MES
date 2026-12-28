@@ -6,10 +6,11 @@ import { Dugme, DurumKutusu, Girdi, Kart, KayitHatasi, Pencere, Rozet, Secim, Ta
 import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { birimliMiktar, CIKIS_NEDENI, CIKIS_NEDENLERI, DURUM_ETIKETI, MALZEME_TURU, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
+import { birimliMiktar, DURUM_ETIKETI, MALZEME_TURU, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { HareketTablosu } from './Hareketler.tsx';
 import { useKonumSecenekleri } from './MalKabul.tsx';
 import { EmirBagi, hataMetni, KaliteRozeti, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
+import { elleNedenler, MusteriMali, nedenGovdesi, useMusteriMallari, type ElleNeden } from './MusteriMali.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
@@ -133,21 +134,22 @@ function RezerveKaldirFormu({ malzemeId, r, kapat }: { malzemeId: number; r: Rez
 export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void }) {
   const [miktar, setMiktar] = useState('');
   const kalite = b.kaliteDurumu ?? 'serbest';
+  const iade = useMusteriMallari().has(b.malzemeId);
   // Reddedilen parça stoktan yalnız fire ile düşer; hâlli olanın başka çıkışı yoktur.
-  const nedenler = kalite === 'red' ? (['fire'] as const) : CIKIS_NEDENLERI;
-  const [neden, setNeden] = useState<(typeof CIKIS_NEDENLERI)[number]>(nedenler[0]);
+  const nedenler = kalite === 'red' ? elleNedenler(false).filter((n) => n.deger === 'fire') : elleNedenler(iade);
+  const [neden, setNeden] = useState<ElleNeden>(kalite === 'red' ? 'fire' : 'uretime_sarf');
   const [emir, setEmir] = useState('');
   const { komut, onayPenceresi } = useStokKomutu((g: CikisGovdesi) => korumaliPost<HareketCevabi>('/stok/cikis', g), 'Çıkış yazıldı.', kapat);
   return (
     <Pencere acik kapat={kapat} baslik={`Çıkış: ${b.konumKod}`} tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({
-        malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), cikisNedeni: neden, ...(emir ? { uretimEmriId: Number(emir) } : {}),
+        malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), ...nedenGovdesi(neden), ...(neden === 'uretime_sarf' && emir ? { uretimEmriId: Number(emir) } : {}),
         ...(kalite === 'serbest' ? {} : { kaliteDurumu: kalite, statuId: b.statuId }),
       })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
         <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.{kalite === 'red' ? ' Red parça, yalnız fire ile çıkar.' : ''}</p>
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
-        <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
+        <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} ipucu="Sarf emre bağlanır; otomatik düşüm üretim kaydı gelince açılır." />}
       </div>
       {onayPenceresi}
@@ -339,7 +341,7 @@ export function MalzemeAyrinti() {
   return (
     <section className="tc-stok">
       <SayfaBasi baslik={s.ad ?? `Kart ${s.malzemeId}`}
-        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong>{Number(s.serbest) !== Number(s.toplam) && <> · serbest {birimliMiktar(s.serbest, s.birim)}</>} <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet></>}
+        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong>{Number(s.serbest) !== Number(s.toplam) && <> · serbest {birimliMiktar(s.serbest, s.birim)}</>} <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet> <MusteriMali malzemeId={s.malzemeId} /></>}
         sag={<>
           {girebilir && (s.tur === 'mamul' || s.tur === 'yarimamul') && <Dugme tur="birincil" onClick={() => setIslem({ tur: 'uretim' })}>Üretimden giriş</Dugme>}
           {sepetYetkisi && <Dugme simge="box" onClick={() => setIslem({ tur: 'sepet' })}>Sepete ekle</Dugme>}

@@ -13,6 +13,7 @@ const UST: Record<string, string> = {
   tur: 'Malzeme türü', fam: 'Aile', cls: 'Sınıf', grade: 'Kalite', form: 'Form', tol: 'Tolerans', stds: 'Standartlar', ops: 'Operasyonlar',
   bom: 'Reçete', extra: 'Ek alanlar', kodManual: 'Kod elle girildi', adManual: 'Ad elle girildi', acManual: 'Açıklamalar elle girildi',
 };
+const G: Record<string, string> = { sahipId: 'Kimin malzemesi', sahipNedeni: 'Sahibi değiştirme nedeni' };
 const OZEL: Record<string, string> = { ad: 'Özel malzeme adı', kod: 'Özel malzeme kodu', std: 'Özel malzeme standardı', eq: 'Özel malzeme eşdeğeri' };
 
 // Sunucu nokta içeren parçayı köşeli ayraçla yazar (`[a.b]`); parçalara ayırırken ayraç korunur.
@@ -30,6 +31,7 @@ export function farkAlanAdi(yol: string, x: KartKaydi, b: KuralBaglami): string 
   if (ikinci === undefined) return UST[ilk] ?? yol;
   if (ilk === 'com') return COM[ikinci] ? COM[ikinci] + ek : yol;
   if (ilk === 'g') {
+    if (G[ikinci]) return G[ikinci] + ek;
     const a = K.turAlanlari(x.tur ?? '', b).find((y) => y.k === ikinci);
     return a ? a.ad + ek : yol;
   }
