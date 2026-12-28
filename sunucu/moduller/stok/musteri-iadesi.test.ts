@@ -14,6 +14,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { sevkIzleri } from '../sevkiyat/disari.ts';
 import { malKabulAlaniCiz, onayKarari } from '../../test-ortak.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { EmirCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ecoYaz } from './degisiklik-karari-ortak.test.ts';
 
 // 4892 (kullanıcı 23.12 a): müşteriden dönen parça kartın ayarına bakmadan karantinaya karar bekliyor girer; kalite kararı olmadan sevke ve
 // siparişe çıkmaz. Veriler uydurmadır (ORN- kodlu).
@@ -510,6 +512,15 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     const n = await ncr(i.satir);
     assert.deepEqual([n?.durum, n?.mrb], ['Açık', 'Olduğu gibi kabul']);
+  });
+
+  test('5411: kararı bekleyen iadenin lotuna değişiklikte hurda denirse uygunsuzluk açılır, parça karantinada kararını bekler', async () => {
+    const m = await malzeme(), i = await iadeEt(m, '2');
+    const d = await ecoYaz(o().sahip, yoneticiId, [m], [{ hedef: 'stok', hedefId: i.parti }]);
+    const r = await istek<EmirCevabi>('POST', `/degisiklik-yonetimi/emirler/${String(d.id)}/mrb-karar`, { kararId: d.kararlar[0], kod: 'hurda', sapmaReferansi: null, aciklama: null, surum: 1 });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    const s = r.govde.kararlar[0]!.stokEtkisi!;
+    assert.deepEqual([await bakiye(m), s.iadeBekliyor, s.uygunsuzluklar.map((u) => [u.acik, u.ayrilan])], [{ 'karantina:karar_bekliyor': 2 }, true, [[true, '0']]]);
   });
 
   test('5399 K17: uygunsuzluğa iadenin kendi lotu yazılırsa parça ayrılmaz, ileti kararın nerede verileceğini söyler', async () => {

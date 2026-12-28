@@ -81,6 +81,8 @@ export { girisDurumlari, girisOzetleri } from './servis.ts';
 // 4892: müşteri iadesinin kabulü uygunsuzluğu açar, düzeltmesi kapatır; stok çağırır (bağ kablolamada), aynı işlemde.
 export { iadeKarariBekleyenPartiler } from './servis.ts';
 export { acikSikayetler, musteriIadesiYansit, sikayetBaglari } from './iade-sikayeti.ts';
+// 5411: değişiklik emrinin stok kararı bağlı uygunsuzluğu buradan açar ve bugünkü etkisini okur (bağ kablolamada). Yetkiyi kararın ucu denetler.
+export { degisiklikKarariniIsle, degisiklikStokEtkileri } from './degisiklik-uygunsuzlugu.ts';
 export type { GirisOzeti } from './servis.ts';
 export { fasonTamamlandiYansit } from './fason-giris.ts';
 // 3975-1: PPAP dosyası proses parça dosyasının halkalarını (rota, kontrol planı, ilk parça, bağlama) okur; Proses bu modülü ithal ettiği
