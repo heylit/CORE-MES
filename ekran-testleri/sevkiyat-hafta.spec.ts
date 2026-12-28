@@ -66,7 +66,8 @@ test.describe('Sevkiyat · Hafta', () => {
     if ((page.viewportSize()?.width ?? 1280) >= 900) await pano.locator('.tc-hf-sutun').nth(3).locator('.tc-hf-gun-baslik').click();
     else {
       const per = pano.locator('.tc-hf-gun').nth(3);
-      await per.locator('summary').click();
+      // Widget şeridi satırın sol yarısını örtebilir; satırın her yerine basılabilir, açık duran sağ ucuna basılır.
+      await per.locator('summary').getByText('Plan yok', { exact: true }).click();
       await per.getByRole('button', { name: 'Günün planı' }).click();
     }
     await expect(page).toHaveURL(new RegExp(`tarih=${per}`));
@@ -125,7 +126,8 @@ test.describe('Sevkiyat · Hafta', () => {
       await kart.dragTo(pano.locator('.tc-hf-sutun').nth(4));
     } else {
       const per = pano.locator('.tc-hf-gun').nth(3);
-      await per.locator('summary').click();
+      // Widget şeridi satırın sol yarısını örtebilir; satırın her yerine basılabilir, açık duran sağ ucuna basılır.
+      await per.locator('summary').getByText('Plan yok', { exact: true }).click();
       await per.getByRole('button', { name: 'ORN-P3: başka güne taşı' }).click();
       await page.getByRole('menu', { name: 'ORN-P3: başka güne taşı' }).getByRole('menuitem', { name: /^Cum / }).click();
     }
