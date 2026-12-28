@@ -5,13 +5,13 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { FasonTasimaCevabi, FasonTasiGovdesi, FasonTasiCevabi, KaliteDurumu, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonlar as tumIstasyonlar } from '../../istasyonlar/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
-import { emriStoktanOnceKilitle, fasonGonderimleri, fasonIsEmirleri } from '../../uretim-emirleri/disari.ts';
-import { adetMiktari, alandakiKapananlar, binde, bindenMetin, CIZILI_ALAN_DEGIL, FASON_ICIN_TASINDI, tamAdetSayisi, URUN_SEVKI } from '../kurallar.ts';
+import { bolunmeAilesi, emriStoktanOnceKilitle, fasonGonderimleri, fasonIsEmirleri } from '../../uretim-emirleri/disari.ts';
+import { adetMiktari, binde, bindenMetin, CIZILI_ALAN_DEGIL, FASON_ICIN_TASINDI, type OrtakPay, ortakPayiBol, tamAdetSayisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { sevkiyatAlanlari } from './depo.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
-import { fasonaAyrilanlar, type FasonPayi } from './fason-korumasi.ts';
+import { fasonaAyrilanlar, type FasonPayi, fasonuKalkanlariOku } from './fason-korumasi.ts';
 import { FASON_KALITELERI, fasonPartiEmirleri, fasonYariSatirlari } from './fason-payi.ts';
 import { emirNoHaritasi } from './ortak.ts';
 import { adimRotaYerleri, birakilanYerler } from './rota-yeri.ts';
@@ -29,8 +29,48 @@ async function fasonIsi(db: Db, isEmriId: number): Promise<FasonIsi> {
   if (f.malzemeNo === null) throw dogrulama('Üretim emrinin malzemesi yok; parça stokta izlenmiyor.');
   return { ...f, malzemeNo: f.malzemeNo };
 }
+// Sevkiyat alanlarının ortak lotundaki (emri partisinden okunmayan) işlenmiş parça. Satırın sahipsiz kısmı da adımın payına girer, bölünen işte pay
+// adede değil reçete ihtiyacına göre ayrılır. Burada aile birlikte okunur: her adım firmaya gitmemiş adedi kadarını alır, fazlası kimseye yazılmaz;
+// yazılsaydı fasonu kalkmış parça geri alınacak görünmezdi.
+type AlanLotu = Durus['lotlar'][number] & { konumId: number };
+type OrtakParca = Pick<Awaited<ReturnType<typeof fasonaGidenParcalar>>[number], 'malzemeId' | 'statuId' | 'birim' | 'emirPartisi'>;
+type AcikFason = Awaited<ReturnType<typeof fasonIsEmirleri>>[number];
+export interface AlanPaylari { alanlar: readonly number[]; oku: (f: Pick<FasonIsi, 'isEmriId' | 'uretimEmriId'>, p: OrtakParca) => Promise<AlanLotu[]> }
+export async function alanPaylari(db: Db): Promise<AlanPaylari> {
+  const alanlar = (await sorgular.sevkiyatKonumlari(db)).map((a) => a.id);
+  const okunan = new Map<string, AlanLotu[]>();
+  let acik: Promise<AcikFason[]> | null = null;
+  const anahtar = (isEmriId: number, p: OrtakParca): string => [isEmriId, p.malzemeId, p.statuId].join(':');
+  const oku: AlanPaylari['oku'] = async (f, p) => {
+    const hazir = okunan.get(anahtar(f.isEmriId, p));
+    if (hazir !== undefined) return hazir;
+    const uyeler = (await bolunmeAilesi(db, f.uretimEmriId)).map((e) => e.emirId);
+    const adimlar: (AcikFason & { birim: string })[] = [];
+    for (const k of (await (acik ??= fasonIsEmirleri(db))).filter((x) => uyeler.includes(x.uretimEmriId) && x.malzemeNo !== null)) {
+      const parca = k.isEmriId === f.isEmriId ? p
+        : (await fasonaGidenParcalar(db, k.uretimEmriId, k.malzemeNo!, k.isEmriId)).find((x) => !x.emirPartisi && x.malzemeId === p.malzemeId && x.statuId === p.statuId);
+      if (parca !== undefined) adimlar.push({ ...k, birim: parca.birim });
+    }
+    adimlar.sort((a, b) => a.isEmriId - b.isEmriId);
+    const gonderimler = await fasonGonderimleri(db, adimlar);
+    const paylar: OrtakPay[] = [];
+    for (const [adim, a] of adimlar.entries()) for (const konumId of alanlar) {
+      for (const b of await fasonYariSatirlari(db, konumId, p, a, FASON_KALITELERI)) {
+        paylar.push({ adim, konumId, partiId: b.partiId, kaliteDurumu: b.kaliteDurumu, serbest: binde(b.miktar) - binde(b.ayrilan), pay: binde(b.pay) });
+      }
+    }
+    const gidecekler = adimlar.map((a) => {
+      const g = gonderimler.get(a.isEmriId);
+      return g === undefined || g.gonderilebilir <= g.gonderilen ? 0n : adetMiktari(BigInt(g.gonderilebilir - g.gonderilen) * 1000n, a.birim, 1, BigInt(g.gonderilen) * 1000n);
+    });
+    const bolunen = ortakPayiBol(paylar, gidecekler);
+    for (const [i, a] of adimlar.entries()) okunan.set(anahtar(a.isEmriId, p), bolunen[i]!);
+    return okunan.get(anahtar(f.isEmriId, p)) ?? [];
+  };
+  return { alanlar, oku };
+}
 // Adımın fasona gidecek parçası, durduğu yer başına: önceki adımın yeri, bırakıldığı yer, depo ve sevkiyat alanı.
-async function duruslar(db: Db, f: FasonIsi, sevkiyatYerleri: readonly number[]): Promise<Durus[]> {
+export async function duruslar(db: Db, f: Pick<FasonIsi, 'isEmriId' | 'uretimEmriId' | 'malzemeNo'>, alan: AlanPaylari): Promise<Durus[]> {
   const adim = { uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId };
   const rota = (await adimRotaYerleri(db, [adim])).get(f.isEmriId);
   if (rota === undefined || rota.oncekiAdimlar.length === 0) return [];
@@ -42,13 +82,14 @@ async function duruslar(db: Db, f: FasonIsi, sevkiyatYerleri: readonly number[])
     else d.lotlar.push(lot);
   };
   const partiler = await fasonPartiEmirleri(db, adim);
-  const yerler = [...new Set([...rota.oncekiIstasyonKonumlari, ...await birakilanYerler(db, adim), ...sevkiyatYerleri])];
+  const yerler = [...new Set([...rota.oncekiIstasyonKonumlari, ...await birakilanYerler(db, adim)])].filter((id) => !alan.alanlar.includes(id));
   for (const p of await fasonaGidenParcalar(db, f.uretimEmriId, f.malzemeNo, f.isEmriId)) {
     if (p.emirPartisi) {
       for (const b of await fasonaAyrilanlar(db, p.malzemeId, partiler)) {
         if (b.isEmriId === f.isEmriId && b.statuId === p.statuId) ekle(p, b.konumId, { partiId: b.partiId, kaliteDurumu: b.kaliteDurumu, miktar: b.pay });
       }
     } else {
+      for (const { konumId, ...lot } of await alan.oku(adim, p)) ekle(p, konumId, lot);
       for (const konumId of yerler) {
         for (const b of await fasonYariSatirlari(db, konumId, p, adim, FASON_KALITELERI)) ekle(p, konumId, { partiId: b.partiId, kaliteDurumu: b.kaliteDurumu, miktar: binde(b.pay) });
       }
@@ -64,7 +105,7 @@ async function kaynaklariOku(db: Db, f: FasonIsi): Promise<{ kaynaklar: Kaynak[]
   const g = (await fasonGonderimleri(db, [f])).get(f.isEmriId);
   const gidecek = g === undefined ? 0 : Math.max(0, g.gonderilebilir - g.gonderilen);
   const adedi = (d: Durus): number => Number(tamAdetSayisi(d.lotlar.reduce((t, l) => t + l.miktar, 0n), d.birim, 1));
-  const duran = await duruslar(db, f, sevkiyat.map((a) => a.id));
+  const duran = await duruslar(db, f, await alanPaylari(db));
   const ayni = (a: Durus, b: Durus): boolean => a.malzemeId === b.malzemeId && a.statuId === b.statuId;
   const alandaki = (p: Durus): number => duran.filter((d) => alanlar.includes(d.konumId) && ayni(d, p)).reduce((t, d) => t + adedi(d), 0);
   const kaynaklar: Kaynak[] = [];
@@ -148,16 +189,30 @@ export async function alandakiFasonlar(db: Db, konumId: number, satirlar: readon
     if (miktar > 0n) paylar.push({ bakiyeId: s.id, uretimEmriId: p.uretimEmriId, isEmriId: p.isEmriId, miktar });
   };
   const fasonlar = await fasonIsEmirleri(db);
+  const alan = await alanPaylari(db);
   for (const malzemeId of new Set(satirlar.map((s) => s.malzemeId))) {
     const gelen = emirleri.filter((e) => e.malzemeId === malzemeId).map((e) => e.uretimEmriId);
     for (const p of await fasonaAyrilanlar(db, malzemeId, gelen)) if (p.konumId === konumId) ekle(p, { uretimEmriId: p.uretimEmriId, isEmriId: p.isEmriId, miktar: p.pay });
-    // Ortak satın alma lotundaki işlenmiş parça; emri partisinden okunmaz.
-    for (const f of fasonlar.filter((x) => gelen.includes(x.uretimEmriId) && x.malzemeNo !== null)) {
+    // Ortak satın alma lotundaki işlenmiş parça; emri partisinden okunmaz. 5415: iş alana geldikten sonra bölündüyse fason adımı kolundadır.
+    const aile = new Set(gelen);
+    for (const id of gelen) for (const e of await bolunmeAilesi(db, id)) aile.add(e.emirId);
+    for (const f of fasonlar.filter((x) => aile.has(x.uretimEmriId) && x.malzemeNo !== null)) {
       for (const p of (await fasonaGidenParcalar(db, f.uretimEmriId, f.malzemeNo!, f.isEmriId)).filter((x) => !x.emirPartisi && x.malzemeId === malzemeId)) {
-        for (const b of await fasonYariSatirlari(db, konumId, p, f, FASON_KALITELERI)) ekle({ ...b, malzemeId, statuId: p.statuId }, { uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId, miktar: binde(b.pay) });
+        for (const b of await alan.oku(f, p)) {
+          if (b.konumId === konumId) ekle({ ...b, malzemeId, statuId: p.statuId }, { uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId, miktar: b.miktar });
+        }
       }
     }
-    for (const t of alandakiKapananlar(await sorgular.alanGecisleri(db, malzemeId, gelen, fasonlar.map((f) => f.isEmriId), FASON_ICIN_TASINDI, URUN_SEVKI))) {
+    const alandaGidecek = async (statuId: number | null, isler: readonly (typeof fasonlar)[number][]): Promise<bigint> => {
+      let toplam = 0n;
+      for (const f of isler) {
+        for (const d of await duruslar(db, { ...f, malzemeNo: f.malzemeNo! }, alan)) {
+          if (d.malzemeId === malzemeId && d.statuId === statuId && alan.alanlar.includes(d.konumId)) toplam += d.lotlar.reduce((t, l) => t + l.miktar, 0n);
+        }
+      }
+      return toplam;
+    };
+    for (const t of await fasonuKalkanlariOku(db, malzemeId, [...aile], fasonlar, alandaGidecek)) {
       let kalan = t.miktar;
       for (const s of satirlar.filter((x) => x.malzemeId === malzemeId && x.statuId === t.statuId && x.uretimEmriId === null)) {
         const m = binde(s.miktar) < kalan ? binde(s.miktar) : kalan;

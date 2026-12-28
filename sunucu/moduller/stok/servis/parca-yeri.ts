@@ -1,11 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import { depoBekleyenleri } from '../../sevkiyat/disari.ts';
-import { emirMalzemeleri, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAileleri, emirMalzemeleri, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { bindenMetin, birimSayisi, YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
+import { alanPaylari, type AlanPaylari, duruslar } from './fason-tasima.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { emirlerinParcaBirimleri, parcaBirimi } from './uretim.ts';
 
@@ -41,6 +42,16 @@ export async function urunYerMetinleri(db: Db, l: readonly { uretimEmriId: numbe
   return new Map([...urunler].map(([emir, urun]) => [emir, yerMetni((yerler.get(emir) ?? []).filter((y) => y.malzemeId === urun && !y.firmada))]));
 }
 
+type PayYeri = Pick<EmirParcaYeri, 'malzemeId' | 'statuId' | 'kalite' | 'konumId' | 'yer' | 'miktar' | 'yolda' | 'hedef'>;
+async function payYerleri(db: Db, f: { uretimEmriId: number; isEmriId: number; malzemeNo: number }, alan: AlanPaylari): Promise<PayYeri[]> {
+  const l = await duruslar(db, f, alan);
+  const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(l.map((d) => d.konumId))])).map((u) => [u.konumId, u]));
+  return l.flatMap((d) => d.lotlar.map((x) => ({
+    malzemeId: d.malzemeId, statuId: d.statuId, kalite: x.kaliteDurumu, konumId: d.konumId, yer: uclar.get(d.konumId)?.ad ?? uclar.get(d.konumId)?.kod ?? YERI_BILINMIYOR,
+    miktar: bindenMetin(x.miktar), yolda: '0', hedef: null,
+  })));
+}
+
 // Fasona gidecek parçanın yeri, adım başına: gidişin aradığı parça (önceki adımın çıktı kartı ya da statüsü). Statüsü çözülemeyen satın
 // alma malında yer yazılmaz: ham malzemenin yeri parçanınmış gibi görünürdü.
 // alanDisinda (5031): taşınabilir parçadan haritada çizili sevkiyat alanında olmayan var. Çizili alan yoksa taşınacak yer de yoktur (5415).
@@ -52,16 +63,30 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
   const yerler = await emirYerleri(db, emirIdleri);
   const birimler = await emirlerinParcaBirimleri(db, emirIdleri);
   const sonuc = new Map<number, FasonaGidecekYeri>();
-  const cizili = new Set((await sorgular.sevkiyatKonumlari(db)).flatMap((k) => (k.alanId === null ? [] : [k.id])));
+  const sevkiyat = await sorgular.sevkiyatKonumlari(db);
+  const bolunen = new Set((await bolunmeAileleri(db, emirIdleri, true)).map((b) => b.id));
+  const alan = bolunen.size === 0 ? null : await alanPaylari(db);
+  const cizili = new Set(sevkiyat.flatMap((k) => (k.alanId === null ? [] : [k.id])));
   for (const x of l) {
     let alanDisinda = false;
     const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
-    const metinler = (urun === null ? [] : await fasonaGidenParcalar(db, x.uretimEmriId, urun, x.isEmriId)).map((p) => {
+    const parcalar = urun === null ? [] : await fasonaGidenParcalar(db, x.uretimEmriId, urun, x.isEmriId);
+    // 5415: bölünen işte parça üst işin lotunda ya da adındadır; payı, gönderimin alacağı satırlardan okunur.
+    const paylar = urun !== null && alan !== null && bolunen.has(x.uretimEmriId) ? await payYerleri(db, { ...x, malzemeNo: urun }, alan) : [];
+    const metinler = parcalar.map((p) => {
       if (!p.emirPartisi && p.statuId === null) return YERI_BILINMIYOR;
       // Birleştirmede adet, birleşen adettir: iki parça veren dalın 18'i 9 yazılır.
       const birAdet = (p.dallar.length > 0 ? null : parcaBirimi(p, birimler.get(x.uretimEmriId) ?? [])) ?? birimSayisi(p.birim);
-      const yerleri = gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
+      const kendi = gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
         .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && !y.firmada && !y.hataliPayi).map((y) => ({ ...y, birAdet })), x.gidecek);
+      // Ortak satırdaki pay rezervle bölünür, kesirli olabilir; yazılan tam adettir ve gidecek adedi aşmaz.
+      let kalan = x.gidecek;
+      const payi = paylar.filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId).map((y) => {
+        const adet = Math.min(Math.ceil(Number(y.miktar) / birAdet - 0.001), kalan);
+        kalan -= adet;
+        return { ...y, birAdet, miktar: String(adet * birAdet) };
+      }).filter((y) => Number(y.miktar) > 0);
+      const yerleri = payi.length > 0 && Math.abs(kendi.reduce((t, y) => t + Number(y.miktar) / birAdet, 0) - x.gidecek) > 0.001 ? payi : kendi;
       alanDisinda ||= cizili.size > 0 && yerleri.some((y) => !cizili.has(y.konumId) && FASON_KALITELERI.includes(y.kalite) && Number(y.miktar) > Number(y.yolda));
       const yer = yerMetni(yerleri);
       return p.dallar.length === 0 ? yer : `OP ${p.dallar.join(', ')}: ${yer}`;

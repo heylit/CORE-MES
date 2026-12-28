@@ -269,11 +269,12 @@ export function sevkAdediBinde(adet: string): bigint | null {
 export interface FasonKaynakYerleri { turler: readonly KonumTuru[]; istasyonlar: readonly number[]; konumlar: readonly number[] }
 // Alana taşıma kaydının notu; adım rotadan silinse de taşınanın bitmemiş parça olduğu buradan okunur.
 export const FASON_ICIN_TASINDI = 'Fasona gidecek parça';
-// Sevkiyat alanında fason için duran, adımı artık açık fason olmayan miktar, iş ve hâl başına. Alanın notlu miktarı geçişlerin sırasıyla
+// Sevkiyat alanında fason için duran miktar, iş ve hâl başına; kapali: taşımanın adımı artık açık fason değil. Alanın notlu miktarı geçişlerin sırasıyla
 // izlenir: alandan çıkan önce notludur ve elle öteki alana geçerken notunu taşır; notsuz girmiş parça yeniden fason için taşınınca notlanır.
 export interface AlanGecisi { uretimEmriId: number; statuId: number | null; nereden: number | null; nereye: number | null; miktar: string; notlu: boolean; kapali: boolean }
-export function alandakiKapananlar(gecisler: readonly AlanGecisi[]): { uretimEmriId: number; statuId: number | null; miktar: bigint }[] {
-  const alanlar = new Map<string, { uretimEmriId: number; statuId: number | null; acik: bigint; kapali: bigint }>();
+export interface AlandakiNotlu { uretimEmriId: number; statuId: number | null; acik: bigint; kapali: bigint }
+export function alandakiNotlular(gecisler: readonly AlanGecisi[]): AlandakiNotlu[] {
+  const alanlar = new Map<string, AlandakiNotlu>();
   const alan = (g: AlanGecisi, konumId: number) => {
     const anahtar = `${String(g.uretimEmriId)}:${String(g.statuId ?? 0)}:${String(konumId)}`;
     const a = alanlar.get(anahtar) ?? { uretimEmriId: g.uretimEmriId, statuId: g.statuId, acik: 0n, kapali: 0n };
@@ -297,13 +298,39 @@ export function alandakiKapananlar(gecisler: readonly AlanGecisi[]): { uretimEmr
     h.acik += tasinan.acik;
     h.kapali += tasinan.kapali;
   }
-  const sonuc: { uretimEmriId: number; statuId: number | null; miktar: bigint }[] = [];
+  const sonuc: AlandakiNotlu[] = [];
   for (const a of alanlar.values()) {
-    if (a.kapali === 0n) continue;
+    if (a.acik === 0n && a.kapali === 0n) continue;
     const ayni = sonuc.find((x) => x.uretimEmriId === a.uretimEmriId && x.statuId === a.statuId);
-    if (ayni === undefined) sonuc.push({ uretimEmriId: a.uretimEmriId, statuId: a.statuId, miktar: a.kapali }); else ayni.miktar += a.kapali;
+    if (ayni === undefined) sonuc.push(a); else { ayni.acik += a.acik; ayni.kapali += a.kapali; }
   }
   return sonuc.sort((x, y) => x.uretimEmriId - y.uretimEmriId || (x.statuId ?? 0) - (y.statuId ?? 0));
+}
+// Alandaki parçanın fasonu kalkmış kısmı. Bölünmemiş işte (aile null) taşımanın adımı söyler. Bölünen işte taşıma eski işin adınadır: parça
+// ancak taşımanın ya da ailenin bir işinin adımı kalktıysa, açık adımların alandaki payından (gidecek) fazlası kadar kapalıdır.
+export function fasonuKalkan(n: Pick<AlandakiNotlu, 'acik' | 'kapali'>, aile: { gidecek: bigint; adimiKalkan: boolean } | null): bigint {
+  if (aile === null) return n.kapali;
+  const fazla = n.acik + n.kapali - aile.gidecek;
+  return (aile.adimiKalkan || n.kapali > 0n) && fazla > 0n ? fazla : 0n;
+}
+// Ortak lotta bölünen işin adımları kendi payını, sonra ailenin öteki adımlarından artanı alır; hiçbiri gidecek miktarını, toplam da satırın
+// serbestini aşmaz. adim: gidecekler dizisindeki sıra.
+export interface OrtakPay { adim: number; konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; serbest: bigint; pay: bigint }
+export function ortakPayiBol(paylar: readonly OrtakPay[], gidecekler: readonly bigint[]): { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }[][] {
+  const lot = (p: OrtakPay): string => [p.konumId, p.partiId, p.kaliteDurumu].join(':');
+  const havuz = new Map<string, bigint>();
+  for (const p of paylar) { const t = (havuz.get(lot(p)) ?? 0n) + p.pay; havuz.set(lot(p), t < p.serbest ? t : p.serbest); }
+  const sonuc = gidecekler.map(() => new Map<string, ReturnType<typeof ortakPayiBol>[number][number]>());
+  const kalan = [...gidecekler];
+  for (const kendi of [true, false]) for (const p of paylar) {
+    const miktar = [kalan[p.adim]!, havuz.get(lot(p))!, ...(kendi ? [p.pay] : [])].reduce((a, b) => (a < b ? a : b));
+    if (miktar <= 0n) continue;
+    const s = sonuc[p.adim]!.get(lot(p));
+    if (s === undefined) sonuc[p.adim]!.set(lot(p), { konumId: p.konumId, partiId: p.partiId, kaliteDurumu: p.kaliteDurumu, miktar }); else s.miktar += miktar;
+    havuz.set(lot(p), havuz.get(lot(p))! - miktar);
+    kalan[p.adim]! -= miktar;
+  }
+  return sonuc.map((m) => [...m.values()]);
 }
 // 5415: haritada çizili olmayan (eski depodan kalan) alan taşımanın hedefi olmaz.
 export const CIZILI_ALAN_DEGIL = 'Bu sevkiyat alanı Fabrika Haritası’nda çizili değil; pencereyi yenileyip çizili bir alan seçin.';
