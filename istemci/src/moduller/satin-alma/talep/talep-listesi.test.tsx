@@ -309,7 +309,7 @@ describe('4414 Talepler tek sayfa: liste', () => {
     sar(<TaleplerimSayfasi />, SATIN_ALMA);
     const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
     await tablo.findByText('ST-2026-001');
-    expect(tablo.getAllByRole('columnheader').map((th) => th.getAttribute('data-sutun')).filter(Boolean).slice(0, 5)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'talep']);
+    expect(tablo.getAllByRole('columnheader').map((th) => th.getAttribute('data-sutun')).filter(Boolean).slice(0, 5)).toEqual(['no', 'talep', 'durum', 'ihtiyac', 'termin']);
   });
 });
 
@@ -700,18 +700,23 @@ describe('4417 iş tuşları', () => {
 });
 
 describe('5050 talebin kaynağı', () => {
-  it('Logo\'dan alınan talep listede ve kendi sayfasında aynı işaretle durur; ön talepte kaynak yazılmaz; süzgeç ayırır', async () => {
+  it('Logo\'dan alınan talep listede ve kendi sayfasında aynı işaretle durur; süzgeç ayırır; Kaynak sütunu kapalı gelir (5449)', async () => {
     liste = [talep(1, { logodanAlindi: true }), talep(2, { logodanAlindi: false })];
     sunucuKur();
     sar(<TaleplerimSayfasi />, SATIN_ALMA);
     const tablo = await screen.findByRole('table', { name: 'Talepler' });
     await within(tablo).findByText('ST-2026-001');
+    // Sütun seçimi sekme boyunca bellekte de durur: sonraki testler varsayılan sütunlarla başlasın diye sonda geri alınır.
+    const sutunSec = () => { fireEvent.click(screen.getByRole('checkbox', { name: 'Kaynak', hidden: true })); };
+    expect(tablo.querySelector('th[data-sutun="kaynak"]')).toBeNull();
+    sutunSec();
     const kaynaklar = () => [...document.querySelectorAll('table[aria-label="Talepler"] tbody tr')].map((r) => [r.querySelector('td[data-sutun="no"]')?.textContent, r.querySelector('td[data-sutun="kaynak"]')?.textContent] as const);
     expect(kaynaklar().filter(([no]) => no?.startsWith('ST-')).sort()).toEqual([['ST-2026-001', "Logo'dan"], ['ST-2026-002', 'CORE']]);
     const cip = (ad: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Kaynak' })).getByRole('button', { name: ad }));
     // Telefonda çip satırı yalnız süzgeç basılıyken durur.
     const dardaGizli = () => screen.getByRole('group', { name: 'Kaynak' }).closest('[data-darda-gizli]') !== null;
     expect(dardaGizli()).toBe(true);
+    sutunSec();
     cip("CORE'da açılan");
     expect(dardaGizli()).toBe(false);
     await waitFor(() => expect(screen.queryByText('ST-2026-001')).toBeNull());
@@ -744,7 +749,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'kayitIzi', 'onaylayan', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'talep', 'durum', 'ihtiyac', 'termin', 'tarih', 'kalem', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'kayitIzi', 'onaylayan', 'islem']);
     const r = satir(t, 'ST-2026-001');
     expect(hucre(r, 'onaylayan')).toContain('Deneme Onaylayan');
     expect(hucre(r, 'kayitIzi')).toContain('Açan: Deneme Açan');
@@ -787,7 +792,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t).slice(0, 6)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'emir-iptali', 'talep']);
+    expect(sutunlar(t).slice(0, 7)).toEqual(['no', 'talep', 'durum', 'ihtiyac', 'termin', 'tarih', 'emir-iptali']);
     expect(['ST-2026-001', 'ST-2026-002', 'ST-2026-003'].map((n) => hucre(satir(t, n), 'emir-iptali'))).toEqual(['Emri iptal edildi', 'Emri iptal: 1/2 kalem', '—Girilmemiş']);
     fireEvent.click(within(t).getByText('ST-2026-002'));
     const bant = (await screen.findByText('Talebin üretim emri iptal edildi')).closest('.tc-bant')!;
@@ -803,13 +808,13 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(sutunlar(t2)).not.toContain('emir-iptali');
   });
 
-  it('4507 madde 1: Proje sütunu Talep sütunundan hemen sonra, yalnız projeli talep varken; projesiz satırda Girilmemiş', async () => {
+  it('4507 madde 1: Proje sütunu Kalemler\'den önce, yalnız projeli talep varken; projesiz satırda Girilmemiş', async () => {
     liste = [talep(1, { proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }), talep(2)];
     sunucuKur();
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t).slice(4, 7)).toEqual(['talep', 'proje', 'kalem']);
+    expect(sutunlar(t).slice(5, 8)).toEqual(['tarih', 'proje', 'kalem']);
     expect([hucre(satir(t, 'ST-2026-001'), 'proje'), hucre(satir(t, 'ST-2026-002'), 'proje')]).toEqual(['ORN-PRJ-5', '—Girilmemiş']);
     cleanup();
     liste = [talep(2)];
@@ -883,7 +888,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001']);
   });
 
-  it('4473/4571: Talep no yanında Talep tarihi; liste açılışta talep tarihine göre yeniden eskiye, son açılan en üstte, ön talep altta', async () => {
+  it('4473/4571: liste açılışta talep tarihine göre yeniden eskiye, son açılan en üstte, ön talep altta', async () => {
     // Sunucu sırasından bağımsız: listeye eski talep önce gelse de yeni açılan üstte görünür. 21:30Z tesiste ertesi gündür (UTC+3).
     liste = [
       talep(1, { olusturma: '2026-12-01T08:00:00Z' }),
@@ -895,7 +900,6 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     const t = await tablo();
     await within(t).findByText('ST-2026-003');
     await waitFor(() => satir(t, 'HM-00007 · Deneme rulman'));
-    expect(sutunlar(t).slice(0, 3)).toEqual(['no', 'kaynak', 'tarih']);
     expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001', '—']);
     expect(hucre(satir(t, 'ST-2026-002'), 'tarih')).toBe('14.12.2026');
     expect(hucre(satir(t, 'ST-2026-001'), 'tarih')).toBe('01.12.2026');

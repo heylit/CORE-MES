@@ -25,14 +25,21 @@ export const kalemAramasi = (k: Kalem): AramaKaynagi => ({
   gunler: [k.ihtiyacTarihi, k.siparisTermini],
 });
 
-// `acilis`: talebin açıldığı günün tesisteki tarihi.
+// Talebin kendi satırında yazanlar; `acilis`: talebin açıldığı günün tesisteki tarihi.
+export const talepBasiAramasi = (t: Talebim, acilis: string): AramaKaynagi => ({
+  metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no,
+    ...(t.siparisler ?? []).map((s) => s.no), ...(t.onaylar ?? []).map((o) => o.ad)],
+  gunler: [acilis, t.ihtiyacTarihi],
+});
 export function talepAramasi(t: Talebim, acilis: string): AramaKaynagi {
-  const kalemler = t.kalemler.map(kalemAramasi);
-  return {
-    metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no,
-      ...(t.siparisler ?? []).map((s) => s.no), ...(t.onaylar ?? []).map((o) => o.ad), ...kalemler.flatMap((k) => k.metinler)],
-    gunler: [acilis, t.ihtiyacTarihi, ...kalemler.flatMap((k) => k.gunler)],
-  };
+  const hepsi = [talepBasiAramasi(t, acilis), ...t.kalemler.map(kalemAramasi)];
+  return { metinler: hepsi.flatMap((x) => x.metinler), gunler: hepsi.flatMap((x) => x.gunler) };
+}
+
+// Talep satırında görünmeyen sözcüğü taşıyan kalemler: talep bu yüzden listededir, kalemleri açılıp bunlar işaretlenir.
+export function eslesenKalemler(sozcukler: readonly string[], basi: AramaAlani, kalemler: readonly Kalem[]): ReadonlySet<Kalem> {
+  const kalan = sozcukler.filter((s) => !aramadaVar([s], basi));
+  return new Set(kalan.length === 0 ? [] : kalemler.filter((k) => { const a = aramaAlani(kalemAramasi(k), []); return kalan.some((s) => aramadaVar([s], a)); }));
 }
 
 export const onTalepAramasi = (o: OnTalep): AramaKaynagi => ({
