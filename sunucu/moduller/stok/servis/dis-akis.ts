@@ -433,10 +433,11 @@ async function firmasizFasonKonumuBul(db: Db): Promise<number> {
 
 // Emrin partisinden (statüsü korunarak) en eskiden başlayıp en çok `miktar` taşır; yolda teslime ayrılan dokunulmaz. Taşınan döner:
 // konumda yeterli parça yoksa olan taşınır, gönderim reddedilmez (sayım eksik girilmiş olabilir).
-async function emirParcasiniTasi(db: Db, kisiId: number, d: FasonAdimi & { malzemeId: number; kaynak: number; hedef: number; miktar: bigint; aciklama: string }): Promise<bigint> {
+async function emirParcasiniTasi(db: Db, kisiId: number, d: FasonAdimi & { malzemeId: number; kaynak: number; hedef: number; miktar: bigint; aciklama: string; kalite?: KaliteDurumu }): Promise<bigint> {
   let kalan = d.miktar;
   for (const b of await fasonUrunSatirlari(db, d.kaynak, d.malzemeId, d)) {
     if (kalan === 0n) break;
+    if (d.kalite !== undefined && b.kaliteDurumu !== d.kalite) continue;
     const serbest = binde(b.pay);
     const anahtar = { malzemeId: d.malzemeId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu };
     if (serbest <= 0n) continue;
@@ -539,7 +540,10 @@ async function kabuldenTasi(db: Db, kisiId: number, d: {
 }): Promise<bigint> {
   let kalan = d.miktar;
   const secim = { ...(d.statuId === undefined ? {} : { statuId: d.statuId }), ...(d.konumId === undefined ? {} : { konumId: d.konumId }) };
-  for (const n of await sorgular.emrinKabuldekiNeti(db, d.malzemeId, d.emirler, secim)) {
+  const satirlar = await sorgular.emrinKabuldekiNeti(db, d.malzemeId, d.emirler, secim);
+  const sartliMi = (x: { kaliteDurumu: KaliteDurumu }): number => (x.kaliteDurumu === 'sartli' ? 1 : 0);
+  // Şartlı parça serbestten sonra gider; aynı kalitede yer ve lot sırası korunur.
+  for (const n of satirlar.toSorted((a, b) => sartliMi(a) - sartliMi(b))) {
     if (kalan === 0n) break;
     const anahtar = { malzemeId: d.malzemeId, partiId: n.partiId, statuId: n.statuId, kaliteDurumu: n.kaliteDurumu };
     await siraliKilitle(db, { ...anahtar, konumId: n.konumId }, { ...anahtar, konumId: d.hedef });
@@ -905,17 +909,18 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
     return eksikAdet();
   }
   // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) istasyondan parça taşınmaz; 4657 D4 depoya bakar, kalan eksik sayılır.
-  // Şartlı kabul edilen parça serbest parça istasyonda ve depoda bitince gider. Emrin ürünü (girdisiz rota) istasyondan kalitesiyle çıkar.
+  // Şartlı kabul edilen parça serbest parça istasyonda ve depoda bitince gider. Emrin ürününde (girdisiz rota) karar bekleyen ve red parça, ikisi de yetmeyince gider (5432).
   for (const t of turlar) {
     await yerden(FASON_ALANI, t, p, 'serbest');
-    if (yari === null && kaynak !== null) kalan -= await korumali(() => emirParcasiniTasi(db, olay.kisiId, { malzemeId, ...t.adim, kaynak, hedef, miktar: kalan - t.birak, aciklama }));
     for (const k of FASON_KALITELERI) {
       if (k !== 'serbest') await yerden(FASON_ALANI, t, p, k);
+      if (yari === null && kaynak !== null) kalan -= await korumali(() => emirParcasiniTasi(db, olay.kisiId, { malzemeId, ...t.adim, kaynak, hedef, miktar: kalan - t.birak, aciklama, kalite: k }));
       if (yari !== null && kaynak !== null) kalan -= (await korumali(() => yariParcayiTasi(db, olay.kisiId, yari, { ...t.adim, kaynaklar: [kaynak], hedef, miktar: kalan - t.birak, aciklama, kaliteler: [k] }))).tasinan;
       if (p.emirPartisi && kaynak !== null) kalan -= await kendiAdiylaTasi(db, olay.kisiId, p, { ...t.adim, hedef, aciklama, miktar: kalan - t.birak, kaliteDurumu: k, yerler: { turler: [], istasyonlar: [], konumlar: [kaynak] } });
       if (k === 'serbest' && yari !== null && kaynak !== null && kalan > t.birak) kalan -= await korumali(() => ortuludenTasi(db, olay.kisiId, yari, { uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: kalan - t.birak, aciklama, hakki: t.adim.yalnizKendi !== true }));
       await yerden(depoYerleri!, t, p, k);
     }
+    if (yari === null && kaynak !== null) kalan -= await korumali(() => emirParcasiniTasi(db, olay.kisiId, { malzemeId, ...t.adim, kaynak, hedef, miktar: kalan - t.birak, aciklama }));
     if (yari !== null) await elleVerilenden(t, yari);
   }
   const tasinamayan = eksikAdet();
