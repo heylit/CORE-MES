@@ -50,8 +50,17 @@ for (const buyuk of [false, true]) {
     await expect(pencere.getByLabel(/^Hatalı adet/)).toBeInViewport({ ratio: 1 });
     await expect(pencere.getByText('Adet en az 1 olan tam sayı olmalı.')).toBeInViewport({ ratio: 1 });
     await tasmaz(pencere);
-    expect(ag.yazmalar).toEqual([]);
+
     expect(ag.hatalar).toEqual([]);
+    // Sunucunun reddi formun sonundadır; çizilince görünür yere kayar.
+    const RET = 'ORN ret: emir başka yerde değişti.';
+    await page.route(/\/api\/uretim-emirleri\/7\/hatali$/, (r) => r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: RET } }));
+    await pencere.getByLabel(/^Hatalı adet/).fill('1');
+    await pencere.getByLabel(/^Neden/).selectOption('ORN-1');
+    await pencere.getByLabel(/^Parça sayıldı mı/).selectOption('hayir');
+    await ayir.click();
+    await expect(pencere.getByRole('alert').filter({ hasText: RET })).toBeInViewport({ ratio: 1 });
+    expect(ag.yazmalar).toHaveLength(1);
   });
 }
 

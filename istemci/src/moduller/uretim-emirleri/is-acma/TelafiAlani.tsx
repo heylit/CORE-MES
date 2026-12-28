@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TelafiAcCevabi, TelafiAcYazimi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Bant, Dugme, DurumKutusu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, FormHucre, FormIzgara, Girdi, IsaretKutusu, KayitHatasi, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from '../anahtarlar.ts';
@@ -59,19 +59,19 @@ function TelafiFormu({ d, alt, kapat, yenile }: Ozellikler & { d: TelafiDurumuCe
       {d.kuruldaki > 0 && <p className="tc-emir-not">{`${kuruldakiMetni(d.kuruldaki)}. İmzalar tamamlanınca önerilen adede girer; karar geri dönerse açtığınız telafi emri kalır.`}</p>}
       <FormIzgara>
         <FormHucre genislik="yarim">
-          <Girdi etiket="Adet" inputMode="numeric" value={adet} onChange={(e) => { setAdet(e.target.value); setFazlaOnay(false); setEksik(null); }}
+          <Girdi etiket="Adet" inputMode="numeric" value={adet} onChange={(e) => { setAdet(e.target.value); setFazlaOnay(false); setEksik(null); komut.reset(); }}
             hata={eksik ?? undefined}
             ipucu={fazla ? `Önerilenden (${String(d.onerilen)}) fazla; açmak için onay gerekir.` : `Önerilen ${String(d.onerilen)} (hurda + red${d.fazla > 0 ? ' − fazla üretilen' : ''} − önceki telafiler).`} />
         </FormHucre>
         <FormHucre genislik="yarim">
-          <Girdi etiket="Teslim" type="date" value={teslim} onChange={(e) => { setTeslim(e.target.value); }} ipucu="Kaynak emrin teslimi; değiştirilebilir." />
+          <Girdi etiket="Teslim" type="date" value={teslim} onChange={(e) => { setTeslim(e.target.value); komut.reset(); }} ipucu="Kaynak emrin teslimi; değiştirilebilir." />
         </FormHucre>
       </FormIzgara>
       {(fazla || sunucuOnayIstedi) && (
         <IsaretKutusu etiket={`Önerilenden (${String(d.onerilen)}) fazla adetle açılacağını onaylıyorum`} checked={fazlaOnay}
           onChange={(e) => { setFazlaOnay(e.target.checked); setEksik(null); }} />
       )}
-      {komut.isError && !sunucuOnayIstedi && <Bant ton="hata">{hataIletisi(komut.error, 'Telafi emri açılamadı.')}</Bant>}
+      <KayitHatasi ileti={komut.isError && !sunucuOnayIstedi ? hataIletisi(komut.error, 'Telafi emri açılamadı.') : null} />
       <AltDugmeler alt={alt}>
         <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
         <Dugme tur="birincil" simge="plus" yukleniyor={komut.isPending} onClick={onayla}>Telafi emrini aç</Dugme>
