@@ -59,9 +59,10 @@ function nedenMetni(d: AyirmaDurumu, neden: EslesmemeNedeni): string {
     case 'lot_yok': return `${lot} numaralı lot stokta yok.${neden.benzer === null ? '' : ` Stokta ${neden.benzer} var, lot no'yu öyle yazın.`}`;
     case 'lot_uymuyor':
       if (neden.malzeme === null) return `${lot} lotu ${emir} iş emrinin değil. Hammadde lotunda iş emri boş bırakılır.`;
-      // İş emri de değişince lot o kayıtta aranır; yalnız parça no değişince aranmaz, silip yeniden yazmak gerekir.
+      // İş emri de değişince lot o kayıtta aranır; yalnız parça no değişince aranmaz, silip yeniden yazmak gerekir. İş emri kalırsa ara kayıt
+      // emrin lotlarından ayırır, lot yazılınca ikinci kez ayrılır.
       return neden.emrinDegil ? `${lot} lotu ${emir} iş emrinin değil, ${neden.malzeme} malzemesinin. İş emrini boşaltın, parça no'ya ${neden.malzeme} yazın.`
-        : `${lot} lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Parça no'ya ${neden.malzeme} yazıp lot no'yu silerek kaydedin, sonra lot no'yu yeniden yazın.`;
+        : `${lot} lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Parça no'ya ${neden.malzeme} yazıp ${emir === '' ? 'lot no\'yu silerek kaydedin, sonra lot no\'yu' : 'lot no\'yu ve iş emrini silerek kaydedin, sonra ikisini'} yeniden yazın.`;
     case 'emir_yok': return `${emir} iş emri bulunamadı.`;
     case 'emrin_lotu_yok': return `${emir} iş emrinin stokta lotu yok. Üretimdeki parça hammaddesinin lotunda durur; lot no'yu yazın.`;
     case 'emrin_malzemesi_baska': return `${emir} iş emrinin lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Hatalı parçanın lot no'sunu yazın.`;
