@@ -1211,6 +1211,17 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
   const alinir = (y: OkutYeri): boolean => (y.tur === 'istasyon' ? y.istasyonId !== null && istasyonlar.has(y.istasyonId) : depocu || y.tur === 'ara_alan');
   // Hepsi hatalı satır yalnız gönderme penceresinde seçilir; okutulan yerin içeriği alınabilecek olandır.
   const icerik = async (yer: TeslimYeri): Promise<YerdekiStokCevabi['satirlar']> => (await yerdekiStok(db, k, yer)).satirlar.filter((x) => binde(x.miktar) > 0n);
+  // Lot ve malzeme etiketi parçanın emrini söylemez; payı yerin listesinden okunur. İki işin payı farklıysa yazılmaz, satır stok birimiyle kalır.
+  const payiYerinden = async (c: OkutCozCevabi | null): Promise<OkutCozCevabi | null> => {
+    if (c?.tur !== 'malzeme' || c.yerler.every((y) => y.statuId === null)) return c;
+    const listeler = new Map<number, YerdekiStokCevabi['satirlar']>();
+    for (const y of c.yerler) if (y.statuId !== null && !listeler.has(y.konumId)) listeler.set(y.konumId, await icerik(y.istasyonId === null ? { konumId: y.konumId } : { istasyonId: y.istasyonId }));
+    return { ...c, yerler: c.yerler.map((y) => {
+      const ayni = (listeler.get(y.konumId) ?? []).filter((x) => x.malzemeId === c.malzeme.id && x.partiId === y.partiId && x.statuId === y.statuId && x.kaliteDurumu === y.kaliteDurumu);
+      const birAdet = ayni[0]?.birAdet;
+      return y.statuId === null || birAdet === undefined || ayni.some((x) => x.birAdet !== birAdet) ? y : { ...y, birAdet };
+    }) };
+  };
   const yerCevabi = async (kod: string): Promise<OkutCozCevabi | null> => {
     const satir = await sorgular.konumKoduyla(db, kod);
     const yer = satir === null ? undefined : (await yerOku([satir.id])).get(satir.id);
@@ -1263,11 +1274,11 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
   const onekli = async (t: KodTuru): Promise<OkutCozCevabi | null> => {
     let bulunan: OkutCozCevabi | null = null;
     if (t.tur === 'konum') bulunan = await yerCevabi(t.deger);
-    else if (t.tur === 'malzeme') bulunan = await malzemeCevabi(Number(t.deger), null, await sorgular.malzemeBakiyeleri(db, Number(t.deger)));
+    else if (t.tur === 'malzeme') bulunan = await payiYerinden(await malzemeCevabi(Number(t.deger), null, await sorgular.malzemeBakiyeleri(db, Number(t.deger))));
     else if (t.tur === 'lot') {
       const p = await sorgular.lotNoylaParti(db, t.deger);
       const nolar = p === null ? new Map() : await emirNoHaritasi(db, [p.uretimEmriId]);
-      if (p) bulunan = await malzemeCevabi(p.malzemeId, { id: p.id, etiket: partiEtiketi(p, emirNoDe(nolar, p.uretimEmriId)) ?? p.lotNo, uretimEmriId: p.uretimEmriId }, await sorgular.lotBakiyeleri(db, p.id));
+      if (p) bulunan = await payiYerinden(await malzemeCevabi(p.malzemeId, { id: p.id, etiket: partiEtiketi(p, emirNoDe(nolar, p.uretimEmriId)) ?? p.lotNo, uretimEmriId: p.uretimEmriId }, await sorgular.lotBakiyeleri(db, p.id)));
       // 4703: lotun bir kısmı kartla yoldayken depoda kalanı etiketle çözülür, yoldaki kartla alınır; depoda serbest yoksa kart söylenir.
       const kartliYolda = p ? await kartaBagliYoldakiler(db, k, p.id) : [];
       if (kartliYolda.length > 0) {
@@ -1413,7 +1424,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
   };
   const stokluCevap = async (c: OkutCozCevabi): Promise<OkutCozCevabi> =>
     sepetler((c.tur === 'malzeme' || c.tur === 'yer') && stokOkurMu(k) ? { ...c, stok: await kodCoz(db, (c.tur === 'malzeme' ? c.refakat?.qr : undefined) ?? ham) } : c);
-  const c = await sirayliCoz(db, ham, { onekli, konum: yerCevabi, malzeme: async (no) => malzemeCevabi(no, null, await sorgular.malzemeBakiyeleri(db, no)) });
+  const c = await sirayliCoz(db, ham, { onekli, konum: yerCevabi, malzeme: async (no) => payiYerinden(await malzemeCevabi(no, null, await sorgular.malzemeBakiyeleri(db, no))) });
   if (c === null) return { tur: 'bilinmiyor', kod: ham.trim() };
   return c.tur === 'eski-kart' || c.tur === 'teslim' ? c : stokluCevap(c);
 }

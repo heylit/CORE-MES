@@ -235,7 +235,7 @@ describe('5430 çubuktan kesilmiş parça depoda (gerçek PostgreSQL)', { timeou
     const h = await istek<{ eksikler: unknown[] }>('yonetici', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: k.id, istasyonId: hedef });
     assert.deepEqual(h.govde.eksikler, []);
   });
-  test('numarasız kartın depodaki parçası ve yoldakisi okutma cevabında, gözün listesinde payını taşır', async () => {
+  test('numarasız kartın depodaki parçası ve yoldakisi okutma cevabında payını taşır; gözün, lotun ve malzemenin etiketi de', async () => {
     const k = await kur({ adet: 100, birAdet: '0.0175', stok: '2', birim: 'adet' });
     await basla(k.id);
     await sayimYaz(k.id, 99);
@@ -260,6 +260,11 @@ describe('5430 çubuktan kesilmiş parça depoda (gerçek PostgreSQL)', { timeou
       const l = (await istek<{ satirlar: (Pay & { malzemeId: number; statuId: number | null })[] }>('yonetici', 'GET', `/stok/teslim-kutusu/${yol}`)).govde.satirlar.filter((x) => x.malzemeId === k.ham);
       assert.deepEqual(l.filter((x) => x.statuId !== null).map((x) => [x.miktar, x.birAdet]), [['1.750', 0.0175]], yol);
       assert.ok(l.every((x) => x.statuId !== null || x.birAdet === undefined), yol);
+    }
+    for (const etiket of ['LOT:ORN-CUBUK-2', `MLZ:${String(k.ham)}`]) {
+      const l = (await istek<{ yerler: (Pay & { statuId: number | null })[] }>('yonetici', 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(etiket)}`)).govde.yerler;
+      assert.deepEqual(l.filter((x) => x.statuId !== null).map((x) => [x.miktar, x.birAdet]), [['1.750', 0.0175]], etiket);
+      assert.ok(l.every((x) => x.statuId !== null || x.birAdet === undefined), etiket);
     }
     assert.equal((await istek('yonetici', 'POST', '/stok/teslimler/gonder', {
       malzemeId: k.ham, miktar: '0.455', statuId: b.statu, partiId: lot, kaynak: { konumId: b.konum }, hedef: { istasyonId: hedef }, refakatPartisiId: kart, uretimEmriId: k.id, kaynakKimligi: randomUUID(),
