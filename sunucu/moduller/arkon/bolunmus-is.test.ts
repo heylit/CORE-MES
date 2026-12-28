@@ -10,7 +10,10 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, ZATEN_CALISIYOR } from './kurallar.ts';
-import { emirBaslat, emirDevam, emirDuraklat, emirSayim, payIcinMakineyiBirak, payIlerlemeleri, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import {
+  acikDuruslar, durusNedeniniDuzelt, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirDurdur, emirSayim, istasyonDurusSureleri, katil, makineDuruslari, payIcinMakineyiBirak, payIlerlemeleri, payYerleriDegisirken,
+  plansizDurusAraliklari, uretimEmriAc,
+} from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -579,5 +582,244 @@ describe('bölünmüş işin payları (gerçek PostgreSQL)', () => {
     await e.say(1, 2, 4);
     await e.yaz(1, 2, 'done');
     assert.deepEqual([(await e.hal()).acik, await e.sayimlar()], [oteki, { M2: 1, M3: 4 }]);
+  });
+
+  // 5445: duran payın duruşu. `once`: kaydın kaç dakika önceki saatle geldiği; duruşlar da o dakikalarla okunur (null: sürüyor).
+  describe('duran payın duruşu', () => {
+    const DK = 60_000;
+    async function durusKur(kur: Kur = {}) {
+      const e = await isKur(kur), simdi = Date.now(), dk = (x: Date | string) => Math.round((simdi - new Date(x).getTime()) / DK) + 0;
+      const an = (once: number) => new Date(simdi - once * DK).toISOString();
+      const kayit = (kisi: number, pay: number, state: string, once: number, ek = {}) => e.olay(kisi, pay, state, { at: simdi - once * DK, ...ek } as object);
+      const yaz = async (kisi: number, pay: number, state: string, once: number, ek = {}) => {
+        const r = await kayit(kisi, pay, state, once, ek);
+        assert.deepEqual([r.sonuc, r.ret], ['yazildi', undefined], `${String(pay)}. pay ${state}: ${String(r.neden)}`);
+      };
+      const duruslar = async () => (await o().sahip.sorgu<{ m: number | null; b: Date; s: Date | null; olay: boolean }>(
+        'SELECT makine_id AS m, baslangic AS b, bitis AS s, olay_id IS NOT NULL AS olay FROM uretim_emirleri_pay_durusu WHERE is_emri_id = $1 ORDER BY id', [e.ie]))
+        .map((x) => [e.ad(x.m), dk(x.b), x.s === null ? null : dk(x.s), x.olay]);
+      const pencere = [an(300), an(0)] as const;
+      const makinede = () => tx(async (db) => Object.fromEntries([...await makineDuruslari(db, e.makineler.map((m) => m.id), ...pencere)].filter(([, l]) => l.length > 0)
+        .map(([m, l]) => [e.ad(m), l.map((x) => [dk(x.baslangic), dk(x.bitis), x.suruyor])])));
+      const istasyonda = (y: Yer = e.a) => tx(async (db) => ({
+        dakika: Math.round(((await istasyonDurusSureleri(db, [y.istasyonId], ...pencere)).get(y.istasyonId) ?? 0) / 60),
+        plansiz: (await plansizDurusAraliklari(db, [y.istasyonId], ...pencere)).map((x) => [dk(x.baslangic), dk(x.bitis)]),
+        acik: (await acikDuruslar(db, [y.istasyonId])).map((x) => [dk(x.baslangic), x.neden]),
+      }));
+      const ikisi = async (kisi2 = 1) => { await yaz(0, 1, 'running', 200); await yaz(kisi2, 2, 'running', 190); };
+      return { ...e, simdi, dk, an, kayit, yaz, duruslar, makinede, istasyonda, ikisi };
+    }
+    const acikYok = async (e: { ie: number }) => assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_pay_durusu WHERE is_emri_id = $1 AND bitis IS NULL', [e.ie]))!.n, 0);
+
+    test('öteki pay sürerken yalnız duran makineye yazılır, sürünce biter; nedensiz duraklama ve ikinci "durdu" yazılmaz', async () => {
+      const e = await durusKur();
+      await e.ikisi();
+      await e.yaz(1, 2, 'paused', 180);
+      await e.yaz(1, 2, 'running', 170);
+      assert.deepEqual(await e.duruslar(), [], 'nedensiz duraklama duruş değildir');
+      await e.yaz(1, 2, 'stopped', 160);
+      assert.deepEqual([await e.duruslar(), (await e.hal()).acik, await e.olaylar()], [[['M2', 160, null, false]], ['M1 k1'], []], 'adım durmadı');
+      assert.deepEqual(await e.istasyonda(), { dakika: 160, plansiz: [[160, 0]], acik: [[160, 'ORN takım bekliyor']] });
+      await e.kayit(1, 2, 'stopped', 150);
+      await e.yaz(1, 2, 'running', 100);
+      assert.deepEqual([await e.duruslar(), await e.makinede()], [[['M2', 160, 100, false]], { M2: [[160, 100, false]] }]);
+      assert.deepEqual(await e.istasyonda(), { dakika: 60, plansiz: [[160, 100]], acik: [] });
+      const sik = await app.inject({ method: 'GET', url: `/api/uretim-emirleri/sik-nedenler?istasyon=${e.a.kod}`, headers: { cookie: kisiler[0]!.cerez } });
+      assert.match(sik.body, /BLN-D/, 'terminalde sık seçilen neden');
+    });
+
+    test('ikisi de durur: her makinede tek aralık; önce ikinci pay sürünce birincinin duruşu kesilmez', async () => {
+      const e = await durusKur();
+      await e.ikisi();
+      await e.yaz(1, 2, 'stopped', 160);
+      await e.yaz(0, 1, 'stopped', 120);
+      assert.deepEqual([await e.duruslar(), await e.olaylar()], [[['M2', 160, null, false], ['M1', 120, null, true]], ['durdur']]);
+      assert.deepEqual([await e.makinede(), (await e.istasyonda()).dakika], [{ M1: [[120, 0, true]], M2: [[160, 0, true]] }, 280], 'adımın olayı ayrıca sayılmaz');
+      await e.yaz(1, 2, 'running', 100);
+      assert.deepEqual(await e.makinede(), { M1: [[120, 0, true]], M2: [[160, 100, false]] });
+      await e.yaz(0, 1, 'running', 80);
+      assert.deepEqual([await e.makinede(), (await e.istasyonda()).dakika], [{ M1: [[120, 80, false]], M2: [[160, 100, false]] }, 100]);
+      assert.deepEqual((await e.istasyonda()).acik, []);
+    });
+
+    test('makine ve kişi payı: makinede yalnız makinenin duruşu, kişininki makinesiz; biten makineye duruş yazılmaz', async () => {
+      const kisiPayli: Kur = { paylar: [{ adet: 5, m: 0 }, { adet: 5, kisi: 1 }] };
+      const e = await durusKur(kisiPayli);
+      await e.ikisi();
+      await e.yaz(1, 2, 'stopped', 170);
+      await e.yaz(1, 2, 'running', 160);
+      await e.yaz(0, 1, 'stopped', 150);
+      await e.yaz(1, 2, 'stopped', 100);
+      assert.deepEqual([await e.duruslar(), await e.makinede()], [[['-', 170, 160, false], ['M1', 150, null, false], ['-', 100, null, true]], { M1: [[150, 0, true]] }]);
+      assert.equal((await e.istasyonda()).dakika, 260);
+      const k = await durusKur(kisiPayli);
+      await k.ikisi();
+      await k.yaz(1, 2, 'stopped', 170);
+      await tx((db) => katil(db, kisiler[1]!.k, k.id, k.an(90), k.ie));
+      assert.deepEqual(await k.duruslar(), [['-', 170, 90, false]], 'masaüstünden katılınca');
+      const neden = await ekle("SELECT id FROM durus_nedeni WHERE kod = 'BLN-D'");
+      // Payı ekipten başkası durdurur, planın kişisi sürdürür: tek pay, tek duruş.
+      const b = await durusKur(kisiPayli);
+      await ekipKur(b.a, 2);
+      await b.yaz(0, 1, 'running', 200);
+      await b.yaz(2, 2, 'running', 190);
+      await b.yaz(2, 2, 'stopped', 160);
+      await b.yaz(1, 2, 'running', 100);
+      await b.yaz(0, 1, 'paused', 90);
+      await b.yaz(1, 2, 'stopped', 80);
+      await b.yaz(2, 2, 'running', 60);
+      await b.yaz(2, 2, 'stopped', 50);
+      assert.deepEqual(await b.duruslar(), [['-', 160, 100, false], ['-', 80, 60, true], ['-', 50, null, true]]);
+      // Kişi payı öteki pay sürerken başlamışsa makinesiz kullanımı yoktur; payı terminal söyler.
+      await b.yaz(0, 1, 'running', 45);
+      await b.yaz(2, 2, 'running', 40);
+      await b.yaz(0, 1, 'paused', 38);
+      await b.yaz(2, 2, 'stopped', 36);
+      await b.yaz(2, 2, 'running', 34);
+      await tx((db) => emirDurdur(db, yonetici, b.id, neden, b.an(30), b.ie));
+      assert.deepEqual((await b.duruslar()).slice(2), [['-', 50, 40, true], ['-', 36, 34, true], ['-', 30, null, true]], 'masaüstünden durdurulan da payın duruşudur');
+      await b.kayit(1, 2, 'done', 20);
+      assert.deepEqual((await b.duruslar()).at(-1), ['-', 30, 20, true], 'başkasının durdurduğu payı planın kişisi bitirir');
+      // Kendi payı bitmiş ya da başlamamış kişi ötekinin payını durdurur: yalnız durdurduğu payın duruşu açılır.
+      for (const bitmis of [true, false]) {
+        const p = await durusKur({ paylar: [{ adet: 5, kisi: 1 }, { adet: 5, kisi: 2 }] });
+        await ekipKur(p.a, 2);
+        await p.yaz(1, 1, 'running', 200);
+        await p.yaz(1, 1, 'paused', 195);
+        if (bitmis) {
+          await p.yaz(2, 2, 'running', 190);
+          await p.kayit(2, 2, 'done', 180);
+        }
+        await p.yaz(2, 1, 'running', 170);
+        await p.yaz(2, 1, 'stopped', 150);
+        await p.yaz(1, 1, 'running', 100);
+        assert.deepEqual([await p.duruslar(), (await p.istasyonda()).dakika], [[['-', 150, 100, true]], 50], bitmis ? 'payı bitmiş' : 'payı başlamamış');
+      }
+      // İşe yardıma katılanın payı yoktur: çıkışı duruş yazmaz.
+      const y = await durusKur();
+      await ekipKur(y.a, 2);
+      await y.ikisi();
+      await tx((db) => katil(db, kisiler[2]!.k, y.id, y.an(180), y.ie));
+      await tx((db) => emirDurdur(db, yonetici, y.id, neden, y.an(150), y.ie));
+      await y.yaz(0, 1, 'running', 100);
+      await y.yaz(1, 2, 'running', 100);
+      assert.deepEqual([await y.duruslar(), (await y.istasyonda()).dakika, (await y.istasyonda()).acik], [[['M1', 150, 100, true], ['M2', 150, 100, true]], 100, []]);
+      const f = await durusKur(kisiPayli);
+      await f.ikisi();
+      await f.say(0, 1, 5);
+      await f.yaz(0, 1, 'done', 0);
+      await f.yaz(1, 2, 'stopped', 0);
+      assert.deepEqual([(await f.duruslar()).map((x) => x[0]), await f.makinede()], [['-'], {}]);
+    });
+
+    test('duran pay bitirilince ya da başka makinede sürünce eski makinesindeki duruş o anda biter; masaüstünden tek makineyle devam yalnız onu bitirir', async () => {
+      const e = await durusKur();
+      await e.ikisi();
+      await e.yaz(1, 2, 'stopped', 160);
+      await e.kayit(1, 2, 'done', 110);
+      assert.deepEqual(await e.duruslar(), [['M2', 160, 110, false]]);
+      for (const masaustu of [true, false]) {
+        const h = await durusKur(), n = await ekle("SELECT id FROM durus_nedeni WHERE kod = 'BLN-D'");
+        await tx((db) => emirBaslat(db, yonetici, h.id, [h.makineler[0]!.id, h.makineler[1]!.id], h.an(200), h.ie));
+        await tx((db) => emirDurdur(db, yonetici, h.id, n, h.an(150), h.ie));
+        if (masaustu) await h.kayit(1, 2, 'done', 110);
+        else await h.yaz(1, 2, 'running', 110, { mcs: [h.makineler[0]!.kod] });
+        assert.deepEqual(await h.duruslar(), [['M1', 150, masaustu ? null : 110, true], ['M2', 150, 110, true]], 'işi terminal başlatmamıştı');
+      }
+      const m = await durusKur();
+      await m.ikisi();
+      const neden = await ekle("SELECT id FROM durus_nedeni WHERE kod = 'BLN-D'");
+      await tx((db) => emirDurdur(db, yonetici, m.id, neden, m.an(150), m.ie));
+      await m.kayit(1, 2, 'done', 110);
+      assert.deepEqual(await m.duruslar(), [['M1', 150, null, true], ['M2', 150, 110, true]], 'masaüstünden durdurulmuştu');
+      const f = await durusKur();
+      await f.ikisi();
+      await f.yaz(1, 2, 'stopped', 160);
+      await f.yaz(0, 1, 'paused', 150);
+      await f.yaz(1, 2, 'running', 90, { mcs: [f.makineler[0]!.kod] });
+      assert.deepEqual([(await f.hal()).acik, await f.duruslar()], [['M1 k2'], [['M2', 160, 90, false]]]);
+      const g = await durusKur();
+      await g.ikisi();
+      await g.yaz(1, 2, 'stopped', 160);
+      await g.yaz(0, 1, 'stopped', 120);
+      await tx((db) => emirDevam(db, yonetici, g.id, [g.makineler[1]!.id], g.an(60), g.ie));
+      assert.deepEqual(await g.duruslar(), [['M2', 160, 60, false], ['M1', 120, null, true]]);
+    });
+
+    test('adım bitince, emir iptal edilince ya da partilere dağıtılınca açık duruş kalmaz; bitiş işin bitiş anıdır', async () => {
+      const e = await durusKur();
+      await e.ikisi();
+      await e.yaz(1, 2, 'stopped', 160);
+      await tx((db) => emirBitir(db, yonetici, e.id, 10, e.an(40), e.ie));
+      assert.deepEqual([(await e.hal()).adim, await e.duruslar()], ['tamam', [['M2', 160, 40, false]]]);
+      const s = await durusKur();
+      await s.ikisi();
+      await s.yaz(1, 2, 'stopped', 160);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', saglam_adet = 10, bitis = $2::timestamptz WHERE id = $1", [s.ie, s.an(50)]);
+      assert.deepEqual([(await s.hal()).emir, await s.duruslar()], ['basladi', [['M2', 160, 50, false]]], 'emrin başka operasyonları sürerken de');
+      for (const degisen of ["durum = 'iptal', iptal = now()", 'ust_kayit = true']) {
+        const f = await durusKur();
+        await f.ikisi();
+        await f.yaz(1, 2, 'stopped', 160);
+        await o().sahip.sorgu(`UPDATE uretim_emri SET ${degisen} WHERE id = $1`, [f.id]);
+        assert.deepEqual(await f.duruslar(), [['M2', 160, 0, false]], degisen);
+        await acikYok(f);
+      }
+    });
+
+    test('plan ya da Hazırlık payı makineden alınca oradaki duruş biter, yenisinde açılmaz; yalnız adet değişince sürer', async () => {
+      const e = await durusKur();
+      await e.ikisi();
+      await e.yaz(1, 2, 'stopped', 160);
+      const plan = (sql: string, deger: unknown[] = []) => tx((db) => payYerleriDegisirken(db, [e.ie], async () => { await o().sahip.sorgu(sql, [e.ie, ...deger]); }));
+      await plan('UPDATE plan_yerlesim_parcasi SET adet = CASE parca_no WHEN 1 THEN 4 ELSE 6 END WHERE is_emri_id = $1');
+      assert.deepEqual(await e.duruslar(), [['M2', 160, null, false]]);
+      await plan('UPDATE plan_yerlesim_parcasi SET makine_id = $2 WHERE is_emri_id = $1 AND parca_no = 2', [e.makineler[2]!.id]);
+      assert.deepEqual(await e.duruslar(), [['M2', 160, 0, false]]);
+      const b = await durusKur();
+      await b.ikisi();
+      await b.yaz(1, 2, 'stopped', 160);
+      await b.yaz(0, 1, 'stopped', 120);
+      await tx((db) => payYerleriDegisirken(db, [b.ie], async () => { await o().sahip.sorgu('DELETE FROM plan_yerlesim_parcasi WHERE is_emri_id = $1', [b.ie]); }));
+      assert.deepEqual(await b.duruslar(), [['M2', 160, 0, false], ['M1', 120, null, true]], 'bölme kalktı, iş hâlâ duruyor');
+      await tx((db) => emirDevam(db, yonetici, b.id, [b.makineler[1]!.id], undefined, b.ie));
+      await acikYok(b);
+      const f = await durusKur();
+      await f.ikisi();
+      await f.yaz(1, 2, 'stopped', 160);
+      await tx((db) => payIcinMakineyiBirak(db, yonetici, f.ie, f.makineler[1]!.id));
+      assert.deepEqual([await f.duruslar(), (await f.hal()).acik], [[['M2', 160, 0, false]], ['M1 k1']]);
+    });
+
+    test('duran makinede başka iş başlayınca makine okuması orada biter; duruş payın istasyonunda görünür', async () => {
+      const e = await durusKur({ ayri: true }), baska = await emirAc(e.b!);
+      await e.ikisi();
+      await e.yaz(1, 2, 'stopped', 160);
+      await tx((db) => emirBaslat(db, yonetici, baska.id, [e.makineler[1]!.id], e.an(70), baska.ie));
+      assert.deepEqual([await e.duruslar(), await e.makinede()], [[['M2', 160, null, false]], { M2: [[160, 70, false]] }]);
+      assert.deepEqual([(await e.istasyonda()).dakika, (await e.istasyonda(e.b!)).dakika], [0, 160]);
+      const r = await e.kayit(1, 2, 'running', 0);
+      const d = await devral(1, 'makine-devral', { emirId: e.id, isEmriId: e.ie, kullanimId: r.ret!.makineDolu!.doluOlan.kullanimId, cid: r.cid });
+      assert.deepEqual([d.durum, await e.duruslar()], [200, [['M2', 160, 0, false]]], d.metin);
+    });
+
+    test('nedeni düzeltilen duruşta düzeltilmiş neden okunur; aynı kayıt iki kez gelince tek duruş; bölünmemiş işte satır açılmaz', async () => {
+      const e = await durusKur();
+      await e.ikisi();
+      const s = e.satir(2, { state: 'stopped', reason: 'BLN-D', at: e.simdi - 160 * DK });
+      for (let i = 0; i < 2; i += 1) assert.equal((await e.gonder(1, 'events', [s])).durum, 200);
+      await e.yaz(0, 1, 'stopped', 120);
+      assert.deepEqual((await e.duruslar()).map((x) => x.slice(0, 3)), [['M2', 160, null], ['M1', 120, null]]);
+      const yeni = await ekle("INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ('BLN-E', 'ORN malzeme bekliyor', 'plansiz', 903) RETURNING id");
+      const olay = await ekle('SELECT id FROM uretim_olayi WHERE is_emri_id = $1', [e.ie]);
+      assert.equal(await tx((db) => durusNedeniniDuzelt(db, yonetici.id, olay, yeni, 'ORN düzeltme')), true);
+      assert.deepEqual((await e.istasyonda()).acik, [[160, 'ORN takım bekliyor'], [120, 'ORN malzeme bekliyor']]);
+      const f = await durusKur({ paylar: [] });
+      await o().sahip.sorgu("UPDATE plan_yerlesimi SET makine_id = $2 WHERE is_emri_id = $1", [f.ie, f.makineler[0]!.id]);
+      await tx((db) => emirBaslat(db, yonetici, f.id, [f.makineler[0]!.id], f.an(100), f.ie));
+      const neden = await ekle("SELECT id FROM durus_nedeni WHERE kod = 'BLN-D'");
+      await tx((db) => emirDurdur(db, yonetici, f.id, neden, f.an(50), f.ie));
+      assert.deepEqual([await f.duruslar(), await f.makinede()], [[], { M1: [[50, 0, true]] }]);
+    });
   });
 });

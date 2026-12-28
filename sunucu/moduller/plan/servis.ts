@@ -35,7 +35,7 @@ import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '.
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
   adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, isEmriZamanlari, smartesYonetilenEmirler, isEmriVarliklari, makineYetkinlikIhlali,
-  emirSonlari, emirSonuDonusu, planlanacakIsEmirleri, rotadanAdimAdetleri, toplamEmirleriniKilitle,
+  emirSonlari, emirSonuDonusu, payYerleriDegisirken, planlanacakIsEmirleri, rotadanAdimAdetleri, toplamEmirleriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunlerinVardiyaTanimlari, gunYaz, isMerkeziKisiPaylari, planDuzenleri, takvimAnahtari, takvimGunleri, type TakvimKaynagi } from '../vardiya/disari.ts';
 import type { BasladigiGun } from '../vardiya/disari.ts';
@@ -3998,7 +3998,7 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
       { neden: KAPALI_SAAT, isler: kapaliSaat } satisfies KapaliSaatAyrintisi);
   }
   const kapaliSaatKaydi = kapaliSaat.length > 0 ? `Kapalı saatte yayınlanan iş (${String(kapaliSaat.length)}): ${kapaliSaatOzeti(kapaliSaat, 3)}`.slice(0, 240) : null;
-  await s.canliyaYaz(db, id, idler, k.id);
+  await payYerleriDegisirken(db, idler.filter((x) => x > 0), () => s.canliyaYaz(db, id, idler, k.id));
   await s.fasonDonusleriniCanliyaYaz(db, id);
   // 4531 D3: SmartES'in yönettiği emir salt okunurdur (kaynağı ve önceliği SmartES'te); plan yerini tutar, emre yazmaz.
   const oncelikler = defter.filter((x) => x.tur === 'oncelik').map((d) => d.veri as unknown as { emirId: number; oncelik: number });
