@@ -677,6 +677,8 @@ export interface BagHali { sorun: string | null; acik: boolean; kopanNo: string 
 // 4664: daha önce kabul edilmiş (özeti olan) iş emri SmartES'te vardır; gidemeyen yalnız son değişikliktir. Kendiliğinden yinelenen adım
 // "Güncelleme bekliyor" olur; duran adım "Durdu" kalır (eylem ister), ikisinde de açıklama bu önekle başlar.
 export const GUNCELLEME_ONEKI = 'İş emri SmartES\'te var, son değişiklik gitmedi: ';
+// Gönderilmiş işi SmartES göstermiyorsa "SmartES'te var" denmez.
+export const BULUNAMADI_ONEKI = 'SmartES\'te bulunamadı: ';
 // 4651: SmartES'te projesi açılmamış iş emrinin beklemesi hata değildir: deneme sayılmaz, rozet "Proje açılıyor". Ayrı durum değeri göç
 // isteyeceği için bekleme hata satırında bu önekle yazılır.
 export const PROJE_BEKLEME_IMI = 'Proje açılıyor: ';
@@ -724,7 +726,7 @@ export function adimRozeti(a: {
       return { durum: 'proje-bekliyor', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(g.sonHata.slice(PROJE_BEKLEME_IMI.length)) };
     }
     const kabulEdilmis = g.ozet != null;
-    const neden = rozetNedeni(kabulEdilmis ? `${GUNCELLEME_ONEKI}${g.sonHata ?? ''}` : g.sonHata);
+    const neden = rozetNedeni(kabulEdilmis && g.sonHata?.startsWith(BULUNAMADI_ONEKI) !== true ? `${GUNCELLEME_ONEKI}${g.sonHata ?? ''}` : g.sonHata);
     const durum = gonderimDurduMu(g) ? 'durdu' : kabulEdilmis ? 'guncelleme-bekliyor' : 'yeniden-denenecek';
     return { durum, gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden };
   }
