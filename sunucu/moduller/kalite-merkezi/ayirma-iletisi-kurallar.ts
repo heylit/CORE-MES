@@ -1,4 +1,4 @@
-import { bindeMetni, ncrKarantinaMiktari, UYGUNSUZLUK_KAPALI } from './kurallar.ts';
+import { ayirmaAlaniDegisti, bindeMetni, ncrKarantinaMiktari, UYGUNSUZLUK_KAPALI } from './kurallar.ts';
 
 // 5399: açık uygunsuzluk kaydedilince stokta ne ayrıldığı; ayrılmadıysa ya da kayıttaki miktarla tutmuyorsa nedeni (saf metin). Miktarlar stok
 // biriminde, binde tam sayıdır.
@@ -25,8 +25,6 @@ export type EslesmemeNedeni =
 export interface AyirmaDurumu {
   ilk: boolean;
   lotNo: string | null; emirNo: string | null; parcaNo: string | null; miktar: unknown;
-  // Lot ve iş emri bu kayıtta stokta arandı; yalnız parça no ya da miktar düzeltilince aranmaz.
-  arandi: boolean;
   neden: EslesmemeNedeni | null;
   // Lot bulundu ama kayıttaki iş emri ya da parça no tanınmadı.
   emirTaninmadi: boolean; parcaTaninmadi: boolean;
@@ -43,14 +41,11 @@ const topla = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t
 const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const sayi = (m: bigint): string => bindeMetni(m).replace('.', ',');
 
-// "5", 5 ve "5,0" aynı miktardır; okunamayan yazıldığı gibi karşılaştırılır.
-const miktarAnahtari = (v: unknown): string => ncrKarantinaMiktari(v)?.toString() ?? `"${metin(v)}"`;
 // Açık uygunsuzluğun ilk kaydında ve stoğu ilgilendiren alanı değişince söylenir.
 export function ayirmaSoylenir(onceki: Govde | null, govde: Govde): 'ilk' | 'degisti' | null {
   if (metin(govde.durum) === UYGUNSUZLUK_KAPALI) return null;
   if (onceki === null || metin(onceki.durum) === UYGUNSUZLUK_KAPALI) return 'ilk';
-  const degisti = ['lot', 'emir', 'parcaNo'].some((k) => metin(onceki[k]) !== metin(govde[k])) || miktarAnahtari(onceki.miktar) !== miktarAnahtari(govde.miktar);
-  return degisti ? 'degisti' : null;
+  return ayirmaAlaniDegisti(onceki, govde) ? 'degisti' : null;
 }
 
 function nedenMetni(d: AyirmaDurumu, neden: EslesmemeNedeni): string {
@@ -59,10 +54,8 @@ function nedenMetni(d: AyirmaDurumu, neden: EslesmemeNedeni): string {
     case 'lot_yok': return `${lot} numaralı lot stokta yok.${neden.benzer === null ? '' : ` Stokta ${neden.benzer} var, lot no'yu öyle yazın.`}`;
     case 'lot_uymuyor':
       if (neden.malzeme === null) return `${lot} lotu ${emir} iş emrinin değil. Hammadde lotunda iş emri boş bırakılır.`;
-      // İş emri de değişince lot o kayıtta aranır; yalnız parça no değişince aranmaz, silip yeniden yazmak gerekir. İş emri kalırsa ara kayıt
-      // emrin lotlarından ayırır, lot yazılınca ikinci kez ayrılır.
       return neden.emrinDegil ? `${lot} lotu ${emir} iş emrinin değil, ${neden.malzeme} malzemesinin. İş emrini boşaltın, parça no'ya ${neden.malzeme} yazın.`
-        : `${lot} lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Parça no'ya ${neden.malzeme} yazıp ${emir === '' ? 'lot no\'yu silerek kaydedin, sonra lot no\'yu' : 'lot no\'yu ve iş emrini silerek kaydedin, sonra ikisini'} yeniden yazın.`;
+        : `${lot} lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Parça no'ya ${neden.malzeme} yazın.`;
     case 'emir_yok': return `${emir} iş emri bulunamadı.`;
     case 'emrin_lotu_yok': return `${emir} iş emrinin stokta lotu yok. Üretimdeki parça hammaddesinin lotunda durur; lot no'yu yazın.`;
     case 'emrin_malzemesi_baska': return `${emir} iş emrinin lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Hatalı parçanın lot no'sunu yazın.`;
@@ -98,24 +91,24 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   const tekLot = olagan.length === 1;
   const nerede = (tek: string, cok: string): string => (tekLot ? `${olagan[0]!.lotNo} ${tek}` : `${olagan.length} ${cok}`);
 
+  const istenen = ncrKarantinaMiktari(d.miktar);
   const ayrilmadi = `Stoktan ${d.eskiler.length === 0 ? 'hiçbir' : 'yeni'} parça ayrılmadı`;
   if (d.lotNo === null && d.emirNo === null) { if (d.ilk) bilgi('Lot ve iş emri boş, stoktan parça ayrılmadı.'); }
   else if (d.neden !== null) uyar(`${ayrilmadi}: ${nedenMetni(d, d.neden)}`);
   else if (olagan.length > 0 && ayiran.length === 0) {
-    if (kalan > 0n) uyar(`${ayrilmadi}: lot yeniden aranmadı. ${d.lotNo === null ? 'İş emrini' : d.emirNo === null ? 'Lot no\'yu' : 'Lot no\'yu ve iş emrini'} silip kaydedin, sonra yeniden yazın.`);
+    if (istenen === 0n) uyar(`Miktar 0, parça ayrılmadı; kayıt açıkken ${tekLot ? 'lot' : 'lotlar'} sevk edilmez.`);
     else if (yolda > 0n) uyar(`${ayrilmadi}: ${adet(yolda)} yolda. Teslim alınınca ayrı uygunsuzluk açın.`);
     else if (kirmizi > 0n) bilgi(`${nerede('lotundaki', 'lottaki')} ${adet(kirmizi)} zaten kırmızı.`);
     else bilgi(`${nerede('lotunda', 'lotta')} stokta parça kalmamış (sevk edilmiş ya da kullanılmış).`);
   } else if (ayiran.length > 0) {
     bilgi(`Stokta bu kayıtla ayrılan: ${ayrilanlar(ayiran, birim)}.`);
-    const yazan = metin(d.miktar).replace('.', ','), istenen = ncrKarantinaMiktari(d.miktar), ayrilan = ayiran.reduce((t, l) => t + l.ayrilan, 0n);
+    const ayrilan = ayiran.reduce((t, l) => t + l.ayrilan, 0n);
     const eksik = istenen === null || birim === null ? 0n : istenen - ayrilan;
     const lotta = tekLot ? 'lotta' : 'lotlarda', hepsi = `${yolda > 0n ? `${lotta} duranın` : tekLot ? 'lotun' : 'lotların'} hepsi ayrıldı`;
-    if (yazan === '') {
-      if (d.arandi) bilgi(`Miktar boş, ${hepsi}.`);
-      else if (kalan > 0n) uyar(`Miktar boş ama ${lotta} kalan ${adet(kalan)} ayrılmadı; onlar için ayrı uygunsuzluk açın.`);
-    } else if (istenen === null) uyar(d.arandi ? `Kayıtta ${yazan} yazıyor, ${hepsi}.` : `Kayıtta ${yazan} yazıyor; ayrılan parça yalnız kapanışta bırakılır.`);
-    else if (eksik < 0n) uyar(`Kayıtta ${adet(istenen)} yazıyor; fazlası kapanışta bırakılır.`);
+    if (istenen === null) {
+      if (kalan > 0n) uyar(`Miktar boş ama ${lotta} kalan ${adet(kalan)} ayrılmadı; onlar için ayrı uygunsuzluk açın.`);
+      else bilgi(`Miktar boş, ${hepsi}.`);
+    } else if (eksik < 0n) uyar(`Kayıtta ${adet(istenen)} yazıyor; fazlası kapanışta bırakılır.`);
     else if (eksik > 0n) {
       uyar(`Kayıtta ${adet(istenen)} yazıyor.`);
       if (kalan > 0n) uyar(`Kalan ${adet(enAz(eksik, kalan))} için ayrı uygunsuzluk açın.`);
@@ -124,7 +117,7 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
       else if (baskaYok) bilgi(`${lottaki} başka parça yok.`);
     }
     if (yolda > 0n && (istenen === null || eksik > 0n)) uyar(`${adet(yolda)} yolda, ayrılmadı; teslim alınınca ayrı uygunsuzluk açın.`);
-    if (d.arandi && ayiran.some((l) => topla(l.kalan) > 0n && adlar([...l.simdi, ...l.kalan]).size > 1)) uyar('Lotta başka adımın parçası da var; ayrılanın hatalı olan olduğuna bakın.');
+    if (ayiran.some((l) => l.simdi.length > 0 && topla(l.kalan) > 0n && adlar([...l.simdi, ...l.kalan]).size > 1)) uyar('Lotta başka adımın parçası da var; ayrılanın hatalı olan olduğuna bakın.');
   }
   for (const l of d.lotlar.filter((x) => x.iade)) bilgi(`${l.lotNo} lotu müşteri iadesi, kararı Giriş kontrolde verilir.`);
   if (d.emirTaninmadi) uyar(`${d.emirNo ?? ''} iş emri bulunamadı.`);

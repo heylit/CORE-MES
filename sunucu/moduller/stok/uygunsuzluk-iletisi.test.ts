@@ -31,7 +31,7 @@ describe('Uygunsuzluğun stoktan ayırdığını söyleyen ileti (gerçek Postgr
     const nedenler: [string, Record<string, unknown>, string][] = [
       ['orn-k1', { lot: 'LT-999999' }, 'LT-999999 numaralı lot stokta yok.'],
       ['orn-k29', { lot: lot.toLowerCase() }, `${lot.toLowerCase()} numaralı lot stokta yok. Stokta ${lot} var, lot no'yu öyle yazın.`],
-      ['orn-k2', { lot, parcaNo: urun }, `${lot} lotu ${hammadde} malzemesinin, kayıtta ${urun} yazıyor. Parça no'ya ${hammadde} yazıp lot no'yu silerek kaydedin, sonra lot no'yu yeniden yazın.`],
+      ['orn-k2', { lot, parcaNo: urun }, `${lot} lotu ${hammadde} malzemesinin, kayıtta ${urun} yazıyor. Parça no'ya ${hammadde} yazın.`],
       ['orn-k3', { lot, emir }, `${lot} lotu ${emir} iş emrinin değil. Hammadde lotunda iş emri boş bırakılır.`],
       ['orn-k4', { emir }, `${emir} iş emrinin stokta lotu yok. Üretimdeki parça hammaddesinin lotunda durur; lot no'yu yazın.`],
       ['orn-k5', { emir: '2099-9999' }, '2099-9999 iş emri bulunamadı.'],
@@ -98,14 +98,6 @@ describe('Uygunsuzluğun stoktan ayırdığını söyleyen ileti (gerçek Postgr
     assert.deepEqual(await yaz('orn-k32', { emir: await emirNo(b.e.id), miktar: 60 }), { bilgi: `Stokta bu kayıtla ayrılan: ${await lotNo(kgLot)} lotundan 1,5 kg, ${await lotNo(adetLot)} lotundan 3 adet.` });
   });
 
-  test('K23, K24: miktar 0, eksi ya da dört ondalıklıysa lotun hepsi ayrılır ve söylenir', async () => {
-    for (const [kimlik, miktar, yazan] of [['orn-k23-0', 0, '0'], ['orn-k23-eksi', '-3', '-3'], ['orn-k24', '5.1234', '5,1234']] as const) {
-      const { e, lot } = await islenmemis();
-      assert.deepEqual(await yaz(kimlik, { lot, miktar }), { uyari: `Stokta bu kayıtla ayrılan: ${lot} lotundan 40 adet. Kayıtta ${yazan} yazıyor, lotun hepsi ayrıldı.` });
-      assert.deepEqual(await ham(e.parti), [0, 0, 40]);
-    }
-  });
-
   test('K25, K26: tanınmayan iş emri ve parça no aramayı daraltmaz, söylenir', async () => {
     const { e, lot } = await islenmemis();
     assert.deepEqual(await yaz('orn-k25', { lot, emir: '2099-9999', miktar: 5 }), { uyari: `Stokta bu kayıtla ayrılan: ${lot} lotundan 5 adet. 2099-9999 iş emri bulunamadı.` });
@@ -121,14 +113,9 @@ describe('Uygunsuzluğun stoktan ayırdığını söyleyen ileti (gerçek Postgr
     for (const degisen of [{ tanim: 'ORN çizik' }, { durum: 'DÖF açıldı' }, { miktar: '5,0' }, { lot: ` ${lot} ` }]) assert.deepEqual(await yaz('orn-k13', degisen), {}, JSON.stringify(degisen));
   });
 
-  test('K14: parça no düzeltilince lot yeniden aranmaz, ileti yolunu söyler; söylenen yol parçayı ayırır', async () => {
-    const { e, lot, hammadde, urun } = await yarisiIslenmis();
-    await yaz('orn-k14', { lot, parcaNo: urun, miktar: 40 });
-    assert.deepEqual(await yaz('orn-k14', { parcaNo: hammadde }), { uyari: 'Stoktan hiçbir parça ayrılmadı: lot yeniden aranmadı. Lot no\'yu silip kaydedin, sonra yeniden yazın.' });
-    assert.equal(await kirmizi(e.parti), 0);
-    assert.deepEqual(await yaz('orn-k14', { lot: '' }), {});
-    assert.deepEqual(await yaz('orn-k14', { lot }), { bilgi: `Stokta bu kayıtla ayrılan: ${lot} lotundan 40 adet (20 işlenmemiş, 20 OP 10).` });
-    // Parça ayrıldıktan sonra parça no ürününkine çevrilirse kaydın lotu değişmiş olmaz; stok aynı kalır.
+  test('K14: parça no ayrıldıktan sonra ürününkine çevrilse de kaydın lotu değişmiş olmaz', async () => {
+    const { e, lot, urun } = await yarisiIslenmis();
+    assert.deepEqual(await yaz('orn-k14', { lot, miktar: 40 }), { bilgi: `Stokta bu kayıtla ayrılan: ${lot} lotundan 40 adet (20 işlenmemiş, 20 OP 10).` });
     assert.deepEqual(await yaz('orn-k14', { parcaNo: urun }), { bilgi: `Stokta bu kayıtla ayrılan: ${lot} lotundan 40 adet.` });
     assert.equal(await kirmizi(e.parti), 40);
   });
@@ -142,8 +129,7 @@ describe('Uygunsuzluğun stoktan ayırdığını söyleyen ileti (gerçek Postgr
     const baska = ' Lotta başka adımın parçası da var; ayrılanın hatalı olan olduğuna bakın.';
     assert.deepEqual(await yaz('orn-k3-yol', { emir: '', parcaNo: hammadde }), { uyari: `${ayrildi(5).bilgi}${baska}` });
     await yaz('orn-k2-yol', { lot, parcaNo: urun, miktar: 3 });
-    assert.deepEqual(await yaz('orn-k2-yol', { parcaNo: hammadde, lot: '' }), {});
-    assert.deepEqual(await yaz('orn-k2-yol', { lot }), { uyari: `${ayrildi(3).bilgi}${baska}` });
+    assert.deepEqual(await yaz('orn-k2-yol', { parcaNo: hammadde }), { uyari: `${ayrildi(3).bilgi}${baska}` });
     assert.equal(await kirmizi(e.parti), 8);
   });
 
@@ -151,23 +137,21 @@ describe('Uygunsuzluğun stoktan ayırdığını söyleyen ileti (gerçek Postgr
     const { e, hammadde, urun, emir } = await yarisiIslenmis(), parti = await malKabul(e, '20'), lot = await lotNo(parti);
     await lotuBagla(o().sahip, parti, e.id);
     assert.deepEqual(await yaz('orn-k2-emirli', { lot, emir, parcaNo: urun, miktar: 5 }), {
-      uyari: `Stoktan hiçbir parça ayrılmadı: ${lot} lotu ${hammadde} malzemesinin, kayıtta ${urun} yazıyor. Parça no'ya ${hammadde} yazıp lot no'yu ve iş emrini silerek kaydedin, sonra ikisini yeniden yazın.` });
-    assert.deepEqual(await yaz('orn-k2-emirli', { parcaNo: hammadde, lot: '', emir: '' }), {});
-    assert.deepEqual(await yaz('orn-k2-emirli', { lot, emir }), { bilgi: `Stokta bu kayıtla ayrılan: ${lot} lotundan 5 adet.` });
+      uyari: `Stoktan hiçbir parça ayrılmadı: ${lot} lotu ${hammadde} malzemesinin, kayıtta ${urun} yazıyor. Parça no'ya ${hammadde} yazın.` });
+    assert.deepEqual(await yaz('orn-k2-emirli', { parcaNo: hammadde }), { bilgi: `Stokta bu kayıtla ayrılan: ${lot} lotundan 5 adet.` });
     assert.deepEqual(await ham(parti), [15, 0, 5]);
   });
 
-  test('K15, K28: miktar değişince stok değişmez, fark söylenir; lot silinip yeniden yazılınca ayrılan toplam söylenir', async () => {
+  test('K15, K28: miktar artınca yeni toplam, azalınca ve silinince fark söylenir', async () => {
     const { e, lot } = await islenmemis(), ayrilan = (n: number): string => `Stokta bu kayıtla ayrılan: ${lot} lotundan ${String(n)} adet.`;
     await yaz('orn-k15', { lot, miktar: 5 });
-    assert.deepEqual(await yaz('orn-k15', { miktar: 8 }), { uyari: `${ayrilan(5)} Kayıtta 8 adet yazıyor. Kalan 3 adet için ayrı uygunsuzluk açın.` });
-    assert.deepEqual(await yaz('orn-k15', { miktar: '' }), { uyari: `${ayrilan(5)} Miktar boş ama lotta kalan 35 adet ayrılmadı; onlar için ayrı uygunsuzluk açın.` });
-    assert.deepEqual(await yaz('orn-k15', { miktar: 3 }), { uyari: `${ayrilan(5)} Kayıtta 3 adet yazıyor; fazlası kapanışta bırakılır.` });
-    assert.deepEqual(await yaz('orn-k15', { miktar: 5 }), { bilgi: ayrilan(5) });
-    assert.equal(await kirmizi(e.parti), 5);
-    assert.deepEqual(await yaz('orn-k15', { lot: '', miktar: 8 }), { uyari: `${lot} lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.` });
-    assert.deepEqual(await yaz('orn-k15', { lot }), { uyari: `${ayrilan(13)} Kayıtta 8 adet yazıyor; fazlası kapanışta bırakılır.` });
-    assert.equal(await kirmizi(e.parti), 13);
+    assert.deepEqual(await yaz('orn-k15', { miktar: 8 }), { bilgi: ayrilan(8) });
+    assert.deepEqual(await yaz('orn-k15', { miktar: '' }), { uyari: `${ayrilan(8)} Miktar boş ama lotta kalan 32 adet ayrılmadı; onlar için ayrı uygunsuzluk açın.` });
+    assert.deepEqual(await yaz('orn-k15', { miktar: 3 }), { uyari: `${ayrilan(8)} Kayıtta 3 adet yazıyor; fazlası kapanışta bırakılır.` });
+    assert.deepEqual(await yaz('orn-k15', { miktar: 8 }), { bilgi: ayrilan(8) });
+    assert.deepEqual(await yaz('orn-k15', { lot: '' }), { uyari: `${lot} lotundan önce ayrılan 8 adet kırmızı kaldı, kapanışta sorulur.` });
+    assert.deepEqual(await yaz('orn-k15', { lot }), { bilgi: ayrilan(8) });
+    assert.equal(await kirmizi(e.parti), 8);
   });
 
   test('K16: lot başka lota çevrilince ikisi de söylenir; önceki lottan ayrılanın kullanılan bölümü sayılmaz', async () => {
@@ -197,14 +181,14 @@ describe('Uygunsuzluğun stoktan ayırdığını söyleyen ileti (gerçek Postgr
     assert.deepEqual(await yaz(b, { lot }), { uyari: `Stokta bu kayıtla ayrılan: ${lot} lotundan 5 adet. ${yLot} lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.` });
   });
 
-  test('kaydın eski ayırması başka kapanışta bırakıldıysa ve parça no ürününse "yeniden aranmadı" denmez, neden söylenir', async () => {
+  test('kaydın eski ayırması başka kapanışta bırakıldıysa ve parça no ürününse nedeni söylenir', async () => {
     const { e, lot, hammadde, urun } = await yarisiIslenmis(), yLot = await lotNo(await malKabul(e, '10'));
     await yaz('orn-eski-b', { lot, miktar: 5 });
     await yaz('orn-eski-b', { lot: yLot });
     await yaz('orn-eski-a', { lot, miktar: 3 });
     await tamir('orn-eski-a');
     assert.deepEqual(await yaz('orn-eski-b', { lot, parcaNo: urun }), {
-      uyari: `Stoktan yeni parça ayrılmadı: ${lot} lotu ${hammadde} malzemesinin, kayıtta ${urun} yazıyor. Parça no'ya ${hammadde} yazıp lot no'yu silerek kaydedin, sonra lot no'yu yeniden yazın. ${yLot} lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.` });
+      uyari: `Stoktan yeni parça ayrılmadı: ${lot} lotu ${hammadde} malzemesinin, kayıtta ${urun} yazıyor. Parça no'ya ${hammadde} yazın. ${yLot} lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.` });
   });
 
   test('K28: kararı bekleyen parça da lotta kalandır', async () => {
@@ -228,7 +212,8 @@ describe('Uygunsuzluğun stoktan ayırdığını söyleyen ileti (gerçek Postgr
       await bakiyeDegistir(db, { ...yeri, kaliteDurumu: 'red', fark: -5000n });
       await bakiyeDegistir(db, { ...yeri, kaliteDurumu: 'serbest', fark: 5000n });
     });
-    assert.deepEqual(await yaz('orn-ters', { miktar: 6 }), { uyari: 'Stoktan hiçbir parça ayrılmadı: lot yeniden aranmadı. Lot no\'yu silip kaydedin, sonra yeniden yazın.' });
+    assert.deepEqual(await yaz('orn-ters', { miktar: 6 }), { bilgi: `Stokta bu kayıtla ayrılan: ${lot} lotundan 6 adet.` });
+    assert.deepEqual(await ham(e.parti), [34, 0, 6]);
   });
 
   // Kararın uygunsuzluktan çekip geri verdiği parça uygunsuzluğun yeni ayırması ya da bırakması değildir.

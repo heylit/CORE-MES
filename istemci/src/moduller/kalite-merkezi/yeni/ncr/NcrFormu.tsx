@@ -11,7 +11,7 @@ import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { useKarantinaSorulari } from './KarantinaSorulari.tsx';
 import { NcrBelgesi } from './NcrBelgesi.tsx';
-import { ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
+import { etkilenenMiktarHatasi, ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
 
 // Stoktan ne ayrıldığını söyleyen yeşil bildirim okunacak kadar kalır; sorun söyleyen kırmızı bildirim kapatılana dek durur.
 const AYIRMA_BILGISI_MS = 8000;
@@ -35,7 +35,7 @@ export function ncrAlanlari(veri: KmVerisi, yetki: KmYetkisi, rec: Ncr | null): 
     { k: 'lot', etiket: 'Lot / seri no' },
     { k: 'proje', etiket: 'Proje', genis: 'yarim' },
     { k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' },
-    { k: 'miktar', etiket: 'Etkilenen miktar', tur: 'sayi', enAz: 0 },
+    { k: 'miktar', etiket: 'Etkilenen miktar', tur: 'sayi', enAz: 0, gecersiz: (d) => etkilenenMiktarHatasi(d as Partial<Ncr>, rec) },
     { k: 'hataTipi', etiket: 'Hata tipi', tur: 'secim', secenekler: HATA, varsayilan: HATA[0] },
     { k: 'tedarikci', etiket: 'İlgili tedarikçi', tur: 'secim', genis: 'yarim', secenekler: [['', '—'], ...veri.sup.map((s) => [s._id, `${s.kod ?? ''} ${s.ad ?? ''}`] as const)] },
     { k: 'sorumlu', etiket: 'Sorumlu', liste: 'kisi' },
@@ -107,7 +107,10 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
         ilk={ilk}
         adimlar={adimlar}
         kaydet={kaydet}
-        denetle={(d) => ncrSorunlari(d as Partial<Ncr>).map((s) => ({ metin: s.metin, adim: 3 }))}
+        denetle={(d) => [
+          ...(etkilenenMiktarHatasi(d as Partial<Ncr>, rec) === undefined ? [] : [{ metin: 'Etkilenen miktar geçersiz', adim: 1, alan: 'miktar' }]),
+          ...ncrSorunlari(d as Partial<Ncr>).map((s) => ({ metin: s.metin, adim: 3 })),
+        ]}
         sonuc={(d) => (
           <p>
             Ciddiyet: <Damga ton={ciddiyetTonu(d.ciddiyet as string | undefined)}>{String(d.ciddiyet ?? '')}</Damga>{' '}
