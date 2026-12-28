@@ -92,7 +92,7 @@ describe('Refakat kartları sayfası (kart #708)', () => {
     expect(istekler.some((i) => i.yol === '/akis/refakat-kartlari?idler=12')).toBe(true);
   });
 
-  it('Akış Süresi okuyan (2907): listede yer, son an ve sıradaki adım, yere göre süzgeç; panelde işlemler ve rota adımları; süre analizi ve iz istenince açılır', async () => {
+  it('Akış Süresi okuyan (2907): listede yer, son an ve sıradaki adım, yere göre süzgeç; panelde işlemler ve kartın her hareketi (5425); süre analizi ve iz istenince açılır', async () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: ['sayfa.stok', 'sayfa.akis'] }, {
       'GET /stok/refakat-kartlari': () => json(200, { kartlar: [satir(KART, { kod: 'P-1', ad: 'Mil 40 (örnek)' })], sinirda: false }),
       'GET /akis/refakat-kartlari': () => json(200, { kartlar: [ORNEK_OZET] }),
@@ -123,22 +123,8 @@ describe('Refakat kartları sayfası (kart #708)', () => {
     expect(within(ayrinti).getByRole('heading', { name: 'UE-000001-P1' })).toBeTruthy();
     expect(await within(ayrinti).findByRole('button', { name: 'Alt parti kartı' })).toBeTruthy();
     expect(within(ayrinti).queryByRole('button', { name: 'Kart penceresi' })).toBeNull();
-    const rota = await within(ayrinti).findByRole('list', { name: 'Kartın rotası' });
-    const adimlar0 = within(rota).getAllByRole('listitem');
-    expect(adimlar0.map((a) => a.getAttribute('data-durum'))).toEqual(['gecti', 'gecti', 'simdi', 'sirada', 'sirada', 'sirada', 'sirada']);
-    expect(within(adimlar0[2]!).getByText('Torna 2 → Freze 1')).toBeTruthy();
-    expect(within(ayrinti).queryByRole('img', { name: /Lead time dağılımı/ })).toBeNull();
-
-    fireEvent.click(within(ayrinti).getByRole('button', { name: 'Bağlı kartlar ve sevkler' }));
-    expect(await within(ayrinti).findByText('Bu kartla henüz üretim, sevk ya da bağlı kart yok.')).toBeTruthy();
-    fireEvent.click(within(ayrinti).getByRole('button', { name: 'Süre analizi' }));
-    expect(await within(ayrinti).findByText('8 sa 08 dk (sürüyor)')).toBeTruthy();
-    expect(within(ayrinti).getByText('plan 1 g 8 sa · 1 g 0 sa kaldı')).toBeTruthy();
-    expect(within(ayrinti).getByRole('img', { name: /Lead time dağılımı/ })).toBeTruthy();
-    expect(within(ayrinti).getByText('OP10 süre özeti · üretim emrinden')).toBeTruthy();
-    expect(within(ayrinti).getByRole('img', { name: 'Parça başına cycle süreleri' })).toBeTruthy();
-
-    const akis = within(ayrinti).getByRole('list', { name: 'Kartın rotası ve anları' });
+    // Kart açılınca akış hiçbir düğmeye basmadan durur.
+    const akis = await within(ayrinti).findByRole('list', { name: 'Kartın rotası ve anları' });
     const asamalar = within(akis).getAllByRole('listitem');
     expect(asamalar.map((a) => a.getAttribute('data-durum'))).toEqual(['gecti', 'gecti', 'gecti', 'simdi', 'sirada', 'sirada', 'sirada', 'sirada']);
     expect(within(asamalar[2]!).getByText('Takım değişimi')).toBeTruthy();
@@ -150,6 +136,16 @@ describe('Refakat kartları sayfası (kart #708)', () => {
     expect(within(asamalar[4]!).getByText('plana göre 56 dk gecikmede')).toBeTruthy();
     expect(within(asamalar[7]!).getByText('termin 30.10.2026')).toBeTruthy();
     expect(within(asamalar[5]!).getByText(/^Pazar 25\.10\.2026 · plan$/)).toBeTruthy();
+    expect(within(ayrinti).queryByRole('img', { name: /Lead time dağılımı/ })).toBeNull();
+
+    fireEvent.click(within(ayrinti).getByRole('button', { name: 'Bağlı kartlar ve sevkler' }));
+    expect(await within(ayrinti).findByText('Bu kartla henüz üretim, sevk ya da bağlı kart yok.')).toBeTruthy();
+    fireEvent.click(within(ayrinti).getByRole('button', { name: 'Süre analizi' }));
+    expect(await within(ayrinti).findByText('8 sa 08 dk (sürüyor)')).toBeTruthy();
+    expect(within(ayrinti).getByText('plan 1 g 8 sa · 1 g 0 sa kaldı')).toBeTruthy();
+    expect(within(ayrinti).getByRole('img', { name: /Lead time dağılımı/ })).toBeTruthy();
+    expect(within(ayrinti).getByText('OP10 süre özeti · üretim emrinden')).toBeTruthy();
+    expect(within(ayrinti).getByRole('img', { name: 'Parça başına cycle süreleri' })).toBeTruthy();
 
     fireEvent.click(within(ayrinti).getByRole('tab', { name: 'Tablo' }));
     const adimlar = await within(ayrinti).findByRole('table', { name: 'Adımlar: plan ve gerçek' });
@@ -157,6 +153,12 @@ describe('Refakat kartları sayfası (kart #708)', () => {
     const anlar = within(ayrinti).getByRole('table', { name: 'Anlar' });
     expect(within(anlar).getAllByRole('row')).toHaveLength(12);
     expect(within(anlar).getByText('OP10 durdu · Takım değişimi')).toBeTruthy();
+
+    fireEvent.click(within(ayrinti).getByRole('tab', { name: 'Özet' }));
+    const rota = await within(ayrinti).findByRole('list', { name: 'Kartın rotası' });
+    const adimlar0 = within(rota).getAllByRole('listitem');
+    expect(adimlar0.map((a) => a.getAttribute('data-durum'))).toEqual(['gecti', 'gecti', 'simdi', 'sirada', 'sirada', 'sirada', 'sirada']);
+    expect(within(adimlar0[2]!).getByText('Torna 2 → Freze 1')).toBeTruthy();
 
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Alt parti kartı' }));
     expect(await within(ayrinti).findByRole('region', { name: 'Alt parti kartı' })).toBeTruthy();

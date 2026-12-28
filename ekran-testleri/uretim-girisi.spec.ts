@@ -300,12 +300,14 @@ test('firması seçilmemiş fasonun gideni yazılır, firma pencerede seçilir y
 
 test('sorun yoksa söyler ve denetlenemeyenin sayısını yazar; gerçek sunucu cevabı da açılır', async ({ page, ac, ag }) => {
   await ac(YOL);
-  await expect(page.getByRole('group', { name: 'Göster' }).getByRole('button', { name: /^Hepsi \(\d/ })).toBeVisible();
-  await page.getByRole('group', { name: 'Göster' }).getByRole('button', { name: /^Hepsi/ }).click();
+  const suz = page.getByRole('group', { name: 'Göster' });
+  await expect(suz.getByRole('button', { name: /^Tümü \(\d/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('table', { name: 'Üretim girişi' })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await besle(page, tablo([], { sorun: 0 }));
   await ac(YOL);
+  await expect(page.getByText('Açık üretim emri yok.')).toBeVisible();
+  await suz.getByRole('button', { name: /^Sorunlu/ }).click();
   await expect(page.getByText('Eksik ya da çelişkili üretim yok; 5 operasyon denetlenemedi.')).toBeVisible();
   expect(ag.yazmalar).toEqual([]);
 });
