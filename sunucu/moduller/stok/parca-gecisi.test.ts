@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
-import type { KaliteDurumu, KonumAyrintiCevabi, SayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonMalzemeKalemi, KaliteDurumu, KonumAyrintiCevabi, SayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { kuraliKos } from '../../../ekran-testleri/benzetim/denetci/kural.ts';
@@ -163,6 +163,27 @@ describe('parça geçişleri: üretim, fason, sevk, depo', () => {
       await donusYazildi(x, 9);
       await t.fasonKarari(x, { serbest: 4, red: 2 });
       await yolla(`/kalite-merkezi/giris/fason/${String(x.isEmriId)}/karar`, { sartli: 3 });
+    });
+    test('ilk operasyonu fason işin malzemesi dönüşte düşer; stokta yoksa firmada açılır', async () => {
+      for (const stok of ['45', '0']) {
+        const x = await isKur({ fasonOp: 10, stok });
+        await gidis(x, 9);
+        const govde = async () => ({ tur: 'satin_alma', satirlar: [{ malzemeId: x.k.ham, miktar: '9', siparisSatirId, fasonIsi: { isEmriId: x.isEmriId, ...(malzemeler === undefined ? {} : { malzemeler }) } }] });
+        const siparisSatirId = await t.hizmetSiparisi(x.firma);
+        let malzemeler: object[] | undefined;
+        if (stok !== '0') {
+          const c = await istek<{ ayrinti: { fasonMalzemesi: FasonMalzemeKalemi[] } }>('yonetici', 'POST', '/stok/mal-kabul', await govde());
+          malzemeler = c.govde.ayrinti.fasonMalzemesi[0]!.malzemeler.map((m) => ({ malzemeId: m.malzemeId, karar: 'dussun', satirlar: m.satirlar.map(({ konumId, partiId, kaliteDurumu, miktar }) => ({ konumId, partiId, kaliteDurumu, miktar })) }));
+        }
+        await yolla('/stok/mal-kabul', await govde());
+      }
+    });
+    test('firması seçilmeden gidip dönen ilk operasyonun stokta olmayan malzemesi firmasız yerde açılır', async () => {
+      const x = await isKur({ fasonOp: 10, stok: '0' });
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = NULL, fason_firmasiz = true WHERE id = $1', [x.isEmriId]);
+      await yolla('/stok/uretim-girisi-tablosu/kaydet', {
+        operasyonlar: [{ isEmriId: x.isEmriId, giden: { eski: null, yeni: 9 }, saglam: { eski: null, yeni: 9 }, firmasiz: true }], operatorId: null, tarih: null, neden: null, hurdaNedeniId: null, onaylanan: [],
+      });
     });
     test('gidişin sevkiyat işi tamamlanır, geri alınır, sonra düzeltilir', async () => {
       const x = await isKur();

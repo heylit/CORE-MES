@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
-import type { AcikSiparisSatirlariCevabi, AsimOnayi, FasonFazlasiKalemi, FasonIsleriCevabi, KabulAsimi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatirlariCevabi, AsimOnayi, FasonFazlasiKalemi, FasonIsleriCevabi, FasonMalzemeCevabi, FasonMalzemeKalemi, KabulAsimi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import type { FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  Dugme, FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiSonucu, fasonFazlasiniOnayla, Rozet, Secim, useBildirim,
+  Dugme, FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiSonucu, fasonFazlasiniOnayla, fasonMalzemesiBilgisi, FasonMalzemesiPenceresi, fasonMalzemesiniYanitla, Rozet, Secim, useBildirim,
 } from '../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../ortak/arayuz/durum.ts';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
@@ -42,7 +42,7 @@ const adimKalani = (a: ElleAdimi | undefined): { giren: number; girilen: number;
 // Fasonun iki komutu (gidiş, dönüş) ayrı istek kimliği taşır; gidiş yazıldıysa ikinci Kaydet onu yeniden yazmaz.
 // hizmet: işin birden çok açık hizmet sipariş satırı varsa seçilen. firma undefined iken siparişin kayıtlı tedarikçisi öneri olarak gelir.
 // donusOnayi (4820, 4827): onaylı dönüşün cevabı yitirildiyse sonraki Kaydet aynı gövdeyi aynı kimlikle yineler; yeni gövde ikinci dönüş olurdu.
-interface DonusOnayi { asimOnayi?: AsimOnayi[]; fazlalar?: readonly FasonFazlasiKalemi[] }
+interface DonusOnayi { asimOnayi?: AsimOnayi[]; fazlalar?: readonly FasonFazlasiKalemi[]; malzemeler?: FasonMalzemeCevabi[] }
 interface FasonDurumu { gidisKimligi: string; donusKimligi: string; gidisYazildi: boolean; hizmet: string; firma?: FasonFirmaSecimi | null; donusOnayi?: DonusOnayi | undefined }
 const yeniFasonDurumu = (): FasonDurumu => ({ gidisKimligi: yeniIstekKimligi(), donusKimligi: yeniIstekKimligi(), gidisYazildi: false, hizmet: '' });
 
@@ -62,6 +62,7 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
   const [sonraYeni, setSonraYeni] = useState(false);
   // verilen: sorulan istekte zaten verilmiş onay; iki soru art arda gelirse ikincinin cevabı ilkini düşürmez.
   const [kabulAsimi, setKabulAsimi] = useState<{ asimlar: readonly KabulAsimi[]; verilen: DonusOnayi | undefined } | null>(null);
+  const [malzemeSorusu, setMalzemeSorusu] = useState<{ kalemler: readonly FasonMalzemeKalemi[]; verilen: DonusOnayi | undefined } | null>(null);
   const [donusSorusu, setDonusSorusu] = useState<{ kalemler: readonly FasonFazlasiKalemi[]; verilen: DonusOnayi | undefined } | null>(null);
   const [aranan, setAranan] = useState('');
   const [kayitNo, setKayitNo] = useState(0);
@@ -128,7 +129,8 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
 
   // Önce gidiş (Fasona gönder), sonra dönüş (Mal kabul fason dönüşü; hizmet satırı yoksa siparişsiz, bağ Mal kabul'de kurulur: 4560 D3).
   // engelOnayi: gönderilebilir aşımında "Uyarıyla geç" onayı; kesin retten sonra gidişin kimliği yenilenir.
-  // donusOnayi: dönüş hizmet siparişini aşıyorsa (4820) ya da firmada görünenden çoksa (4827) sunucu yazmadan sorar; onay görülen sayılardır.
+  // donusOnayi: dönüş hizmet siparişini aşıyorsa (4820), firmada görünenden çoksa (4827) ya da malzemesi stoktan düşülmemişse (5464) sunucu
+  // yazmadan sorar; onay görülen sayılardır.
   const fasonYaz = async (e: ElleEmri, a: ElleAdimi, onay: boolean, donusOnayi?: DonusOnayi): Promise<void> => {
     const n = fasonAdetleri(t.d)!;
     let f = t.fason;
@@ -153,7 +155,7 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
         tur: 'satin_alma',
         satirlar: [{
           malzemeId: is.donenKart.malzemeId, miktar: String(n.saglam), parti: null, ...(hizmet === undefined ? {} : { siparisSatirId: hizmet.id }),
-          fasonIsi: { isEmriId: a.id, ...(n.hurda > 0 ? { hasarAdet: n.hurda } : {}) }, ambalaj: null,
+          fasonIsi: { isEmriId: a.id, ...(n.hurda > 0 ? { hasarAdet: n.hurda } : {}), ...(onaylanan?.malzemeler === undefined ? {} : { malzemeler: onaylanan.malzemeler }) }, ambalaj: null,
         }],
         ...(onaylanan?.asimOnayi ? { asimOnayi: onaylanan.asimOnayi } : {}),
       };
@@ -183,8 +185,10 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
           const neden = h instanceof Error && h.cause !== undefined ? h.cause : h;
           const asimlar = kabulAsimiBilgisi(neden);
           const kalemler = fasonFazlasiBilgisi(neden);
+          const malzemeler = fasonMalzemesiBilgisi(neden);
           if (asimlar !== null) setKabulAsimi({ asimlar, verilen });
           else if (kalemler !== null) setDonusSorusu({ kalemler, verilen });
+          else if (malzemeler !== null) setMalzemeSorusu({ kalemler: malzemeler, verilen });
           throw h;
         }
         bildirim.bildir('tamam', 'Fason hareketi yazıldı.');
@@ -272,6 +276,8 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
         onayla={(asimOnayi) => { const v = kabulAsimi?.verilen; setKabulAsimi(null); void kaydet(sonraYeni, { donus: { ...v, asimOnayi } }); }} />
       <FasonFazlasiPenceresi kalemler={donusSorusu?.kalemler ?? null} yazilan={gidisNotu} yukleniyor={kaydediliyor} vazgec={() => { setDonusSorusu(null); }}
         onayla={() => { if (donusSorusu === null) return; const { kalemler, verilen } = donusSorusu; setDonusSorusu(null); void kaydet(sonraYeni, { donus: { ...verilen, fazlalar: kalemler } }); }} />
+      <FasonMalzemesiPenceresi kalemler={malzemeSorusu?.kalemler ?? null} yazilan={gidisNotu} yenilendi={malzemeSorusu?.verilen?.malzemeler !== undefined} yukleniyor={kaydediliyor} vazgec={() => { setMalzemeSorusu(null); }}
+        onayla={(kararlar) => { if (malzemeSorusu === null) return; const { kalemler, verilen } = malzemeSorusu; setMalzemeSorusu(null); void kaydet(sonraYeni, { donus: fasonMalzemesiniYanitla(verilen ?? {}, kalemler, kararlar) }); }} />
     </>
   );
 }

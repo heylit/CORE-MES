@@ -16,6 +16,7 @@ import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, a
 import { isStokFarkSayisi } from '../gece-karsilastirma.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
+import { malzemeDuzeltmeleriniEkle } from './fason-malzemesi-duzelt.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
 import { ihtiyacaVerilen } from './verilen.ts';
 import { siparisSatiriProjeleri } from './giris.ts';
@@ -244,7 +245,7 @@ export async function hareketListesi(db: Db, s: HareketlerListesi): Promise<Sayf
     ...(sorgular.suzgecVarMi(suzgec) ? { say: () => sorgular.hareketSay(db, suzgec) } : {}),
     satirlar: (d) => sorgular.hareketler(db, suzgec, s, d),
   });
-  return { ...l, satirlar: await hareketProjeleri(db, await hareketleriCevir(db, l.satirlar)) };
+  return { ...l, satirlar: await malzemeDuzeltmeleriniEkle(db, await hareketProjeleri(db, await hareketleriCevir(db, l.satirlar))) };
 }
 // 4615: Yapılanlar satırının projesi: emirli harekette emrin projesi, mal kabul girişinde sipariş satırının (emrinin ya da talebinin) projesi.
 async function hareketProjeleri(db: Db, l: Hareket[]): Promise<Hareket[]> {

@@ -6,6 +6,7 @@ export * from './servis/malzeme.ts';
 export * from './servis/giris.ts';
 export * from './servis/musteri-iadesi.ts';
 export * from './servis/hareket.ts';
+export { fasonMalzemesiDuzelt } from './servis/fason-malzemesi-duzelt.ts';
 export * from './servis/teslim.ts';
 export * from './servis/uretim-etiketi.ts';
 export * from './servis/teslim-penceresi.ts';
