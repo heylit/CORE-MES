@@ -4,7 +4,7 @@ import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 
 // 5401: sayısı ya da hurdası azaltılan adımdan geri dönen parça, önceki adımın kararı o ilerideyken verilmişse o kararla döner. Adetler [serbest, bekleyen, red].
 describe('5401 azaltılan sayımın parçası bugünkü kararıyla döner, izlenen rota (gerçek PostgreSQL)', () => {
-  const { ac, adimaSay, alindi, denge, gecir, girisleri, gonder, hurdaSay, istasyon, karisik, kararVer, lotun, o, statu, urunu, yer } = gecenKararOrtami('stok_gecen_azaltma');
+  const { ac, adimaSay, alindi, denge, gecir, girisleri, gonder, hurdaSay, istasyon, karisik, kararVer, lotun, o, statu, urunu, yer, yerdeki } = gecenKararOrtami('stok_gecen_azaltma');
 
   test('karar verilmeden azaltılan: önce serbest ürün düşer, dönen parça yazıldığı hâldedir', async () => {
     const e = await karisik();
@@ -171,6 +171,20 @@ describe('5401 azaltılan sayımın parçası bugünkü kararıyla döner, izlen
     assert.deepEqual([await lotun(e.parti, 20), await urunu(e)], [[0, 0, 1], [1, 0, 4]]);
     await adimaSay(e, 30, -2);
     assert.deepEqual([await lotun(e.parti, 20), await urunu(e)], [[1, 0, 2], [0, 0, 3]]);
+    await denge();
+  });
+  test('iki karar açıkken, bekleyen parçanın biri ilerlemişse azaltılan bekleyen sayım yerinde bekleyeni geri alır, serbest parçaya dokunmaz', async () => {
+    // Teslim kaydı yok: sonraki adımların girdisi lotsuz eksiden düşer. OP 20'nin bekleyen dördünden biri OP 30'da sayılmıştır.
+    for (const sira of [[[10, 'ret'], [20, 'onay']], [[20, 'onay'], [10, 'ret']]] as const) {
+      const op30 = await istasyon('talasli'), e = await ac({ op30, opler: [10, 20, 30] });
+      const yerler = [e.ist.konum, yer.freze.konum, op30.konum];
+      const hali = async () => [await yerdeki(yerler, 10), await yerdeki(yerler, 20), await urunu(e)];
+      for (const [op, adet, bekler] of [[10, 4], [20, 3], [20, 1, true], [30, 4], [10, 3, true], [20, 3, true]] as const) await adimaSay(e, op, adet, bekler === true);
+      await adimaSay(e, 20, -1, true);
+      assert.deepEqual(await hali(), [[0, 1, 0], [0, 2, 0], [3, 1, 0]], 'azaltınca');
+      for (const [op, ne] of sira) await kararVer(e, op, ne);
+      assert.deepEqual(await hali(), [[0, 0, 1], [0, 0, 2], [4, 0, 0]], JSON.stringify(sira));
+    }
     await denge();
   });
   test('reddedilmişken ilerlemiş parça, son adımın reddi bütün ürünü kırmızıya aldıktan sonra da reddedilmiş döner', async () => {

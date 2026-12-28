@@ -66,4 +66,19 @@ describe('5401 birleşen dallarda önceki adımın kararı (gerçek PostgreSQL)'
     await say(x, 50, -5);
     assert.deepEqual(await nerede(x), { a: [2, 0, 3], b: [5, 0, 0], ara: HIC, urun: HIC });
   });
+  test('dalından bir ürüne iki parça giren işte, yan malzemesi karar bekleyen ürünü dalın onayı serbest bırakmaz; reddi bulur', async () => {
+    for (const [ne, sonuc] of [['onay', [0, 5, 0]], ['ret', [0, 1, 4]]] as const) {
+      const adimlar: DalAdimi[] = [{ op: 10, dal: 'A', oncul: [], carpan: 2, ham: '5' }, { op: 30, dal: 'B', oncul: [], ham: '1' }, { op: 50, oncul: [10, 30], ikinci: '2' }];
+      const x = await kur({ adet: 5, stok: '30', adimlar });
+      await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'karar_bekliyor' WHERE malzeme_id = $1", [x.ikinci]);
+      for (const a of adimlar) { const isEmriId = await adimi(x, a.op); await tx((db) => emirBaslat(db, kim('operator'), x.id, undefined, undefined, isEmriId)); }
+      await say(x, 10, 6);
+      await say(x, 10, 4, true);
+      await say(x, 30, 5);
+      await say(x, 50, 5);
+      assert.deepEqual((await nerede(x)).urun, [0, 5, 0]);
+      await karar(x, 10, ne);
+      assert.deepEqual((await nerede(x)).urun, sonuc, ne);
+    }
+  });
 });
