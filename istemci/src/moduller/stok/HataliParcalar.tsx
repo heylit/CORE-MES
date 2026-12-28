@@ -22,9 +22,11 @@ export const MERKEZDE_BEKLIYOR = "Etiket Merkezi > Basılacaklar'da bekliyor";
 const adi = (h: IstasyonHataliParcasi): string => h.lotNo ?? `OP ${String(h.opNo)} hatalısı`;
 type Gidis = 'kalite' | 'rework';
 const gidisi = (h: IstasyonHataliParcasi): Gidis | null => (h.karar === null && kaliteyeVerilmedi(h.yer) ? 'kalite' : h.sonraki?.durum === 'gonderilebilir' ? 'rework' : null);
-// 5429: terminalde işi süren hatalı. Kararı verilmiş, etiketi beklemeyen ve gideceği yer kalmayan (hurda, red, reworkünü alan istasyonda) önceki sayılır.
+// 5429: terminalde işi süren hatalı. Kararı verilmiş, etiketi beklemeyen ve gideceği yer kalmayan (hurda, red, başka
+// istasyona ulaşan rework) önceki sayılır; reworkü bu istasyonda bitmemiş parça buradadır.
 const YOLU_SUREN: ReadonlySet<string> = new Set<NonNullable<IstasyonHataliParcasi['sonraki']>['durum']>(['istasyon-bekliyor', 'fason', 'gonderilebilir', 'yolda']);
-export const guncelHatali = (h: IstasyonHataliParcasi): boolean => h.karar === null || h.etiket === 'bekliyor' || (h.sonraki !== null && YOLU_SUREN.has(h.sonraki.durum));
+export const guncelHatali = (h: IstasyonHataliParcasi, istasyonId: number): boolean =>
+  h.karar === null || h.etiket === 'bekliyor' || (h.sonraki !== null && (YOLU_SUREN.has(h.sonraki.durum) || h.sonraki.islenecekIstasyonId === istasyonId));
 // Sunucu gideceği yeri bilemezse seçenekleriyle geri çevirir; kişi aynı kutuda seçer.
 interface YerSorusu { id: number; alan: keyof HataliTeslimGovdesi; soru: string; secenekler: readonly { id: number; ad: string }[]; secilen: number | null }
 function yerSorusu(id: number, h: unknown): YerSorusu | null {

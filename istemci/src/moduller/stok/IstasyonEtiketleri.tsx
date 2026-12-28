@@ -44,15 +44,19 @@ export const YENIDEN_BASILAMADI = 'Etiket basılamadı; yazıcıyı kontrol edip
 const binde = (m: string | undefined): number => Math.round(Number(m ?? '0') * 1000);
 const etiketsizMi = (x: IstasyonSepetiSatiri): boolean => buradaUretilen(x) && binde(x.miktar) > binde(x.etiketlenen);
 
-interface EtiketSayilari { etiketli: number; toplam: number; giden: number }
+// uretildi: burada duran yokken de bu işte parça çıktığı bilinir; gönderilmiştir ya da etiketi vardır (yerinde işlenen, karar bekleyen). null: etiket listesi
+// okunmadan bilinmez, "üretim yok" denmez.
+interface EtiketSayilari { etiketli: number; toplam: number; uretildi: boolean | null }
 // Yenileme düştüyse eski sayı durur ama bugünkü sayılmaz: okunamadi. Hiç okunmamışken yeniden denenirken de öyledir; satır yanıp sönmez.
 const dustu = (q: { isError: boolean; data: unknown; errorUpdateCount: number }): boolean => q.isError || (q.data === undefined && q.errorUpdateCount > 0);
 function useEtiketOzeti(istasyonId: number, uretimEmriId: number | null, urunKodu: string | null): { okunamadi: boolean; sayilar: EtiketSayilari | null } {
   const s = useIstasyonSepetiSayilari(istasyonId, uretimEmriId, urunKodu);
+  const liste = useIstasyonEtiketleri(istasyonId, uretimEmriId);
+  const etiketVar = liste.data === undefined ? null : liste.data.etiketler.length > 0;
   const sepet = useIstasyonSepetleri(istasyonId, uretimEmriId), girdiler = useIsMalzemeleri(istasyonId, uretimEmriId);
   return {
     okunamadi: dustu(sepet) || dustu(girdiler),
-    sayilar: s === null || s.cikanAdet === null || s.edilenAdet === null || s.etiketliAdet === null ? null : { etiketli: s.etiketliAdet, toplam: s.cikanAdet, giden: s.edilenAdet },
+    sayilar: s === null || s.cikanAdet === null || s.edilenAdet === null || s.etiketliAdet === null ? null : { etiketli: s.etiketliAdet, toplam: s.cikanAdet, uretildi: s.cikanAdet > 0 || s.edilenAdet > 0 ? true : etiketVar },
   };
 }
 
@@ -73,21 +77,21 @@ export function EtiketSatiri({ istasyonId, uretimEmriId, urunKodu }: { istasyonI
     );
   }
   if (sayilar === null) return <>{null}{pencere}</>;
-  const { etiketli, toplam, giden } = sayilar;
+  const { etiketli, toplam, uretildi } = sayilar;
   const basilacak = Math.max(0, toplam - etiketli);
   const sayi = (n: number) => miktarMetni(String(n));
   // 5346 D5: hatalının etiketi sağlamlarınkinden ayrı sayılır; bekleyen ya da okunamayan hatalı varken satır "Tamam" demez.
   const hatali = liste.data?.hataliParcalar?.filter((h) => h.etiket === 'bekliyor').length ?? 0;
   const hataliOzeti = hatali === 0 ? null : `${sayi(hatali)} hatalı etiketi ${basabilir ? 'basılacak' : 'bekliyor'}`;
-  const durum = toplam === 0 && giden === 0 ? 'bos' : !basabilir ? 'yetkisiz' : basilacak > 0 ? 'bekliyor' : hatali > 0 ? 'hatali' : liste.data === undefined || liste.isError ? 'okunmadi' : toplam === 0 ? 'gitti' : 'tamam';
+  const durum = uretildi === false ? 'bos' : !basabilir ? 'yetkisiz' : basilacak > 0 ? 'bekliyor' : hatali > 0 ? 'hatali' : liste.data === undefined || liste.isError ? 'okunmadi' : toplam === 0 ? 'gitti' : 'tamam';
   const SAGLAM_OZETI = { bos: 'henüz üretim yok', yetkisiz: 'yalnız görüntü', bekliyor: `${sayi(basilacak)} basılacak`, hatali: null, okunmadi: liste.isError ? 'hatalılar okunamadı' : 'okunuyor', gitti: 'sağlam parça yok', tamam: 'hepsi etiketli' };
   const ozet = [SAGLAM_OZETI[durum], hataliOzeti].filter((x) => x !== null).join(', ');
   return (
     <>
       <button type="button" className="tc-et-satir" data-durum={durum} onClick={() => setAcik(true)}
-        aria-label={`Etiketler: ${sayi(etiketli)} / ${sayi(toplam)} etiketli, ${ozet}`}>
+        aria-label={durum === 'gitti' ? `Etiketler: ${ozet}` : `Etiketler: ${sayi(etiketli)} / ${sayi(toplam)} etiketli, ${ozet}`}>
         <Simge ad="tag" boyut="k" />
-        <span>Etiket <b>{sayi(etiketli)}</b>/{sayi(toplam)}</span>
+        <span>Etiket{durum === 'gitti' ? null : <> <b>{sayi(etiketli)}</b>/{sayi(toplam)}</>}</span>
         <span className="tc-et-satir-hal">
           {durum === 'bos' ? (hatali > 0 ? null : <small>üretim yok</small>)
             : durum === 'yetkisiz' ? <small><Simge ad="lock" boyut="k" />yalnız görüntü</small>
@@ -160,6 +164,9 @@ function PenceredekiIletiler() {
 const DURUM: Record<IstasyonEtiketleriCevabi['etiketler'][number]['durum'], { ad: string; ton: RozetTonu }> = {
   sepette: { ad: 'Sepette', ton: 'pasif' }, yolda: { ad: 'Yolda', ton: 'bilgi' }, teslim: { ad: 'Teslim edildi', ton: 'tamam' },
 };
+const HAL: Record<NonNullable<IstasyonEtiketleriCevabi['etiketler'][number]['hal']>, { ad: string; ton: RozetTonu }> = {
+  'karar-bekliyor': { ad: 'Karar bekliyor', ton: 'uyari' }, kapandi: { ad: 'Kapandı', ton: 'pasif' },
+};
 
 // Açık işin hatalıları önce, başka işten kalıp teslim bekleyenler sonra.
 const hepsi = (isin: readonly IstasyonHataliParcasi[], bekleyen: readonly IstasyonHataliParcasi[]): IstasyonHataliParcasi[] => [...isin, ...bekleyen.filter((h) => !isin.some((x) => x.id === h.id))];
@@ -172,14 +179,14 @@ function EtiketlerPenceresi({ istasyonId, uretimEmriId, urunKodu }: { istasyonId
   const istemci = useQueryClient();
   const hatalilar = hepsi(liste.data?.hataliParcalar ?? [], bekleyen.data?.hataliParcalar ?? []);
   const hataliOrtak = { uretimEmriId, basabilir, basildi: () => { void istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU }); } };
-  const hataliBolumu = <HataliParcalar {...hataliOrtak} hatalilar={hatalilar.filter(guncelHatali)} />;
+  const hataliBolumu = <HataliParcalar {...hataliOrtak} hatalilar={hatalilar.filter((h) => guncelHatali(h, istasyonId))} />;
   const yetkisiz = basabilir ? null : <p className="tc-et-ileti"><Simge ad="lock" boyut="k" />Etiket basma yetkin yok. Listeyi görebilirsin; basmak için vardiya amirine sor.</p>;
   if (uretimEmriId === null) {
     return <div className="tc-et"><PenceredekiIletiler />{yetkisiz}{hataliBolumu}{hatalilar.length === 0 ? <p className="tc-et-bos">Kaliteye teslim edilecek hatalı parça kalmadı.</p> : null}</div>;
   }
   const etiketler = liste.data?.etiketler ?? [];
   const guncel = etiketler.filter((e) => e.durum !== 'teslim'), onceki = etiketler.filter((e) => e.durum === 'teslim');
-  const oncekiHatali = hatalilar.filter((h) => !guncelHatali(h));
+  const oncekiHatali = hatalilar.filter((h) => !guncelHatali(h, istasyonId));
   return (
     <div className="tc-et">
       <PenceredekiIletiler />
@@ -188,7 +195,7 @@ function EtiketlerPenceresi({ istasyonId, uretimEmriId, urunKodu }: { istasyonId
       {hataliBolumu}
       <Basilacak istasyonId={istasyonId} uretimEmriId={uretimEmriId} toplam={sayilar?.toplam ?? null} basabilir={basabilir} />
       <section aria-label="Basılan">
-        <h3><Simge ad="check" boyut="k" />Basılan {liste.data ? <Rozet ton="tamam">{guncel.length}</Rozet> : null}</h3>
+        <h3><Simge ad="check" boyut="k" />Basılan {liste.data ? <Rozet ton={guncel.length > 0 ? 'tamam' : 'pasif'}>{guncel.length}</Rozet> : null}</h3>
         {liste.isPending ? <DurumKutusu durum="yukleniyor" />
           : liste.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => { void liste.refetch(); }} />
           : guncel.length === 0 ? <p className="tc-et-bos">{onceki.length === 0 ? 'Henüz etiket basılmadı.' : 'Burada ya da yolda etiketli parça yok.'}</p>
@@ -208,11 +215,11 @@ function EtiketListesi({ etiketler, basabilir }: { etiketler: IstasyonEtiketleri
   return <ul className="tc-et-liste">{etiketler.map((e) => <BasilanEtiket key={`${e.tur}-${e.id}`} e={e} basabilir={basabilir} />)}</ul>;
 }
 
-function EtiketOzeti({ etiketli, toplam, giden }: EtiketSayilari) {
+function EtiketOzeti({ etiketli, toplam, uretildi }: EtiketSayilari) {
   const etiketsiz = Math.max(0, toplam - etiketli);
   return (
     <p className="tc-et-ozet">
-      {toplam === 0 ? giden === 0 ? 'Bu işte henüz üretim yok; etiket üretimden sonra basılır.' : 'Burada etiketlenecek sağlam parça yok.'
+      {toplam === 0 ? uretildi === false ? 'Bu işte henüz üretim yok; etiket üretimden sonra basılır.' : 'Burada etiketlenecek sağlam parça yok.'
         : <>Burada <b>{miktarMetni(String(etiketli))}</b> / {miktarMetni(String(toplam))} adet etiketli · {etiketsiz > 0 ? <><b data-bekliyor="">{miktarMetni(String(etiketsiz))}</b> adet etiketsiz</> : 'hepsi etiketli'}</>}
     </p>
   );
@@ -235,7 +242,7 @@ function Basilacak({ istasyonId, uretimEmriId, toplam, basabilir }: { istasyonId
 function BasilanEtiket({ e, basabilir }: { e: IstasyonEtiketleriCevabi['etiketler'][number]; basabilir: boolean }) {
   const { bildir } = useBildirim();
   const basim = useDogrudanBasim(e.tur, { sessiz: true });
-  const d = DURUM[e.durum];
+  const d = e.hal === undefined ? DURUM[e.durum] : HAL[e.hal];
   const yenidenBas = () => {
     if (basim.yazici === null) { bildir('uyari', `${e.no}: bu cihazda yazıcı seçili değil.`); return; }
     basim.bas([e.id], (gitti) => bildir(gitti ? 'tamam' : 'hata', gitti ? `Etiket yeniden basıldı · ${e.no}` : `${e.no}: ${YENIDEN_BASILAMADI}`));
