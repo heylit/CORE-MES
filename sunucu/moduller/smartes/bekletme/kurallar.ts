@@ -17,10 +17,11 @@ export const beklemedeNedeni = (kendiliginden: boolean): string => `Emir bekleme
 // Emrin SmartES'teki işi için bekletmenin rozeti. beklemede: emir beklemede ve adım başlamamış.
 export interface BekletmeHali { beklemede: boolean; yansir: boolean; iz: BekletmeIzi | null }
 export type BekletmeRozeti = { durum: 'pasif' | 'acik-kaldi' | 'sirada' | 'durdu' | 'guncelleme-bekliyor' | 'degisti'; neden: string };
-interface Giden { durum: 'gonderildi' | 'hata' | 'kapandi'; ozet?: string | null; smartesId?: number | null; sonrakiDeneme?: Date | null; sonHata?: string | null }
+interface Giden { durum: 'gonderildi' | 'hata' | 'kapandi'; ozet?: string | null; smartesId?: number | null; sonrakiDeneme?: Date | null; sonHata?: string | null; denemeSayisi?: number }
 
-// İlk gönderimi sonuçlanmamış iş (cevap gelmedi): SmartES'te açılmış olabilir. Kesin rette yeniden deneme yoktur, iş orada değildir.
-export const acilmisOlabilir = (g: Pick<Giden, 'durum' | 'ozet' | 'sonrakiDeneme'>): boolean => g.ozet == null && g.durum === 'hata' && g.sonrakiDeneme != null;
+// İlk gönderimi sonuçlanmamış iş (cevap gelmedi): SmartES'te açılmış olabilir. Kesin rette yeniden deneme yoktur, iş orada değildir; çağrısı
+// hiç atılmamış iş (operasyon kodu yok, projesi açılıyor) da orada değildir.
+export const acilmisOlabilir = (g: Pick<Giden, 'durum' | 'ozet' | 'sonrakiDeneme' | 'denemeSayisi'>): boolean => g.ozet == null && g.durum === 'hata' && g.sonrakiDeneme != null && g.denemeSayisi !== 0;
 
 // null: bekletmenin söyleyeceği bir şey yok; 'gitmez': iş SmartES'te yok ve bekletme sürdükçe gitmez.
 export function bekletmeRozeti(b: BekletmeHali, g: Giden | null, o: { baglantiAcik: boolean; istek: boolean; anaFark: string | null }): BekletmeRozeti | 'gitmez' | null {

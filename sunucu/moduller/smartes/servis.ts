@@ -764,6 +764,15 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     return r.tur === 'basarili' ? mevcutSureleriOku(r.deger, r.deger.semaSutunlari).get(no) ?? m : `SmartES'teki süre okunamadı: ${hataMetni(r)}`;
   };
 
+  // SmartES "tamam" deyip işi pasif bırakabilir: bekletmenin kapattığı iş, yeni değeriyle yazıldıktan sonra yeniden okunur.
+  const acilmadiNedeni = async (isEmriId: number, no: string): Promise<string | null> => {
+    if (izler.get(isEmriId)?.kapatti == null) return null;
+    const { bas: ilk, son } = kayitPenceresi(o.saat());
+    const r = await okumaCagrisi(istemci, ILERLEME_METODU, uretilenParametreleri({ ad: 'WorkOrderNo', deger: no }, ilk, son, false), o.saat());
+    if (r.tur !== 'basarili') return `sonucu doğrulanamadı. SmartES okunamadı: ${hataMetni(r)}`;
+    return r.deger.map((x) => aynaSatiriOku(x, new Map())).some((x) => x?.no === no && !x.pasif) ? null : 'SmartES cevap verdi ama iş pasif kaldı';
+  };
+
   // Çağıran metodun ad denetimini geçmiş olmalıdır (sıra o metodun servis sırası).
   const gonder = async (isEmriId: number, no: string, p: Parametreler, basari: { tur: 'gonderildi'; ozet: string } | { tur: 'kapandi' }, ardisik: number): Promise<boolean> => {
     kalan--;
@@ -771,7 +780,9 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     const d = denetimler.get(metot);
     const r = await istemci.skaler(metot, servisSirasinaDiz(p, d?.tur === 'tamam' ? d.sira : sira), { yinele: true });
     const zaman = o.saat();
-    if (r.tur === 'basarili' && skalerBasariliMi(r.deger)) {
+    const kabul = r.tur === 'basarili' && skalerBasariliMi(r.deger);
+    const acilmadi = kabul && basari.tur === 'gonderildi' ? await acilmadiNedeni(isEmriId, no) : null;
+    if (kabul && acilmadi === null) {
       await sonucYaz(vt, o, 'gonderim', { yaz: async (db) => {
         await s.gidenDenemesiYaz(db, { isEmriId, smartesIsEmriNo: no, zaman, sonuc: basari, vardi: gidenler.has(isEmriId) || basari.tur === 'kapandi' });
         if (basari.tur === 'gonderildi' && !gidenler.has(isEmriId)) await kapananSayimlariAc(db, isEmriId);
@@ -782,8 +793,8 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       else kapanan++;
       return true;
     }
-    const hata = r.tur === 'basarili' ? kirp(`SmartES reddetti: ${r.deger.hata ?? ''}`) : hataMetni(r);
-    const kesin = kesinRetMi(r.tur === 'basarili' ? 'ret' : r.tur, ardisik + 1, r.tur === 'http' ? r.durum : undefined);
+    const hata = acilmadi !== null ? kirp(acilmadi) : r.tur === 'basarili' ? kirp(`SmartES reddetti: ${r.deger.hata ?? ''}`) : hataMetni(r);
+    const kesin = acilmadi === null && kesinRetMi(r.tur === 'basarili' ? 'ret' : r.tur, ardisik + 1, r.tur === 'http' ? r.durum : undefined);
     const sonraki = kesin ? null : new Date(zaman.getTime() + geriCekilmeMs(ardisik + 1));
     const denenen = gonderimOzeti(p, sureAcik);
     await sonucYaz(vt, o, 'gonderim', { yaz: async (db) => {
@@ -815,7 +826,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     // Bekleme nedeni: kayıt hata olarak yazılır, geri çekilmeyle yeniden denenir; öteki adımlar gönderilmeye devam eder.
     const bekle = async (ileti: string, denenen: string): Promise<void> => {
       const zaman = o.saat();
-      const sonuc = { tur: 'hata' as const, hata: kirp(ileti), sonraki: new Date(zaman.getTime() + geriCekilmeMs((g?.ardisikHata ?? 0) + 1)), denenen };
+      const sonuc = { tur: 'hata' as const, hata: kirp(ileti), sonraki: new Date(zaman.getTime() + geriCekilmeMs((g?.ardisikHata ?? 0) + 1)), denenen, cagrisiz: true as const };
       await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId: a.isEmriId, smartesIsEmriNo: no, zaman, sonuc, vardi: g !== null }) });
       hatali++;
     };

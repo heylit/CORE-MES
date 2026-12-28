@@ -684,7 +684,7 @@ export type GonderilmezNedeni = 'esleme-yok' | 'adim-disi' | 'baglanti-kapali' |
 export interface AdimRozeti { durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; smartesNo: string | null; neden: string | null }
 export function adimRozeti(a: {
   eslemeli: boolean; gidecek: boolean; baglantiAcik: boolean;
-  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null; fark?: GonderimFarki[] | null } | null;
+  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null; fark?: GonderimFarki[] | null; denemeSayisi?: number } | null;
   // 5099: gönderim elleyken adımın açık isteği var mı; otomatikte null.
   elle?: { istek: boolean } | null;
   bag?: BagHali | null;
