@@ -10,7 +10,7 @@ import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { adimliEmirCevabi, hataliCevabi, hataliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimliEmirCevabi, hataliCevabi, hataliListeCevabi, kapanislarSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimDurumuCevabi, AdimliEmirAyrintisi, HataliCevabi, ReworkAdimiGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ELLE_GECIS_KURALLARI, GECIS_DEFTERI_KURALLARI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -25,13 +25,13 @@ import { LOTTA_SAYILMIS_YOK } from './lot-siniri-kurallar.ts';
 import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { elleHareketSecenekleri } from './elle-hareket.ts';
 import { adimaGiren, adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
-import { emirKapat } from './kapanis.ts';
+import { bekleyenHatalilar, emirKapat, kapanis, kapanisGeriAc, kapanislar, kapanisMuafTut, kapanisOnayla } from './kapanis.ts';
 import { haftaninSayimi } from './haftalik-rapor/sorgular.ts';
 import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
   ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, HATALI_SAYILMAMIS, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ, SAYIM_KATILIMSIZ,
-  KALITE_KARARI_BEKLENIYOR, KAPAT_DURMADI,
+  KALITE_KARARI_BEKLENIYOR, KAPANIS_ANA_EMIRLE, KAPAT_DURMADI,
 } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -523,17 +523,77 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     }
   });
 
-  test('4694-1 a kaymaz: son adım kararı bekler; planlamanın böldüğü kol ve çok katmanlı emir bekletir', async () => {
-    const son = await karariBekleyen(3);
-    await akisli(son.id, 30);
-    await tx((db) => emirBaslat(db, op(), son.id));
-    await tx((db) => emirSayim(db, op(), son.id, { tur: 'saglam', adet: 8 }));
-    await red(tx((db) => emirBitir(db, op(), son.id)), BIRLESME_GELMEDI);
-    assert.equal(await birlesmeOpu(son.kol), 30);
-    await tx((db) => hataliKarariVer(db, yonetici, son.kayit, { karar: 'hurda', not: null, ncrKimlik: null }));
-    await tx((db) => emirBitir(db, op(), son.id));
-    assert.equal((await adimlari(son.id)).at(-1)?.saglam, 8);
+  // 5439: son adım sağlam parçalar sayılınca biter; emir hatalı parça sonuçlanana kadar açıktır.
+  const bekleyen = async (id: number) => (await tx((db) => bekleyenHatalilar(db, [id]))).get(id);
+  const listede = async (asama: 'acik' | 'tamam', ...idler: number[]) => (await tx((db) => kapanislar(db, kapanislarSorgusu.parse({ boyut: 100, ...(asama === 'tamam' ? { asama } : {}) })))).satirlar
+    .filter((x) => idler.includes(x.uretimEmriId)).map((x) => [x.uretimEmriId, x.adet]);
+  const sonAdimiBitir = async (id: number, adet: number) => {
+    await akisli(id, 30);
+    await tx((db) => emirBaslat(db, op(), id));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet }));
+    return tx((db) => emirBitir(db, op(), id));
+  };
+  test('5439: son adım karar beklerken biter, kol son adımı kendi yapar; emir açık görünür, kabul edilen bitince kapanışa düşer', async () => {
+    const { id, kol, kayit } = await karariBekleyen(3);
+    const biten = await sonAdimiBitir(id, 8);
+    assert.equal(biten.uyari, '8 parça bitti. 2 parça kalite kararı bekliyor; gelirse bu adım devam eder.');
+    assert.deepEqual([await birlesmeOpu(kol), await kolunOplari(kol)], [null, [[15, 'bekliyor'], [16, 'bekliyor'], [20, 'bekliyor'], [30, 'bekliyor']]]);
+    assert.deepEqual([(await ayrinti(id)).durum, await bekleyen(id)], ['bitti', { bitti: 8, karar: 2, islenen: 0 }]);
+    assert.deepEqual([await listede('acik', id, kol)], [[]], 'onay listesine düşmez');
+    const surumu = async (e: number) => (await tx((db) => kapanis(db, e))).surum;
+    const surum = await surumu(id);
+    const beklet = '2 parça kalite kararı bekliyor; emir hepsi sonuçlanınca kapanır.';
+    await red(tx((db) => kapanisOnayla(db, yonetici, id, 'mudur', { surum })), beklet);
+    await red(tx((db) => kapanisMuafTut(db, yonetici, id, { surum, madde: 'olcum', gerekce: 'Deneme gerekçesi' })), beklet);
 
+    await tx((db) => hataliKarariVer(db, yonetici, kayit, { karar: 'kabul', not: null, ncrKimlik: null }));
+    assert.deepEqual([await kolunOplari(kol), await bekleyen(id)], [[[15, 'tamam'], [30, 'bekliyor']], { bitti: 8, karar: 0, islenen: 2 }]);
+    assert.deepEqual(await listede('acik', id, kol), []);
+    await adimiYap(kol, 2);
+    assert.equal(await bekleyen(id), undefined);
+    assert.deepEqual((await adimlari(id)).map((x) => x.saglam), [10, 8, 8], 'ana emrin sayımı değişmez');
+    const toplamlari = async (e: number) => (await tx((db) => emrinIlerlemesi(db, e, 10)))!.adimlar.map((x) => [x.opNo, x.yapilan, x.sonradan ?? 0]);
+    assert.deepEqual((await toplamlari(id)).filter(([, , sonradan]) => sonradan! > 0), [[30, 8, 2]], 'sonradan biten ayrı yazılır');
+    assert.ok((await toplamlari(kol)).every(([, , sonradan]) => sonradan === 0));
+    assert.deepEqual(await listede('acik', id, kol), [[id, 10]], 'tek satır, toplam adetle');
+    const kolSurumu = await surumu(kol);
+    await red(tx((db) => kapanisOnayla(db, yonetici, kol, 'mudur', { surum: kolSurumu })), KAPANIS_ANA_EMIRLE);
+    for (const m of (await tx((db) => kapanis(db, id))).maddeler.filter((x) => x.durum === 'eksik')) await tx(async (db) => kapanisMuafTut(db, yonetici, id, { surum: (await kapanis(db, id)).surum, madde: m.madde, gerekce: 'Deneme gerekçesi' }));
+    for (const tur of ['kalite', 'mudur'] as const) await tx(async (db) => kapanisOnayla(db, yonetici, id, tur, { surum: (await kapanis(db, id)).surum }));
+    const asamalar = async () => tx(async (db) => [(await kapanis(db, id)).asama, (await kapanis(db, kol)).asama]);
+    assert.deepEqual([await asamalar(), await listede('tamam', id, kol), await listede('acik', id, kol)], [['tamam', 'tamam'], [[id, 10]], []], 'kolun kaydı emrinkiyle onaylanır');
+    await tx(async (db) => kapanisGeriAc(db, yonetici, id, { gerekce: 'Deneme gerekçesi', surum: (await kapanis(db, id)).surum }));
+    assert.deepEqual([await asamalar(), await listede('acik', id, kol)], [['belge', 'belge'], [[id, 10]]]);
+  });
+
+  test('5439: hurda ve red ana emri kapatır, listeye iş dönmez; tekrar işlemede kol tekrarı ve kalan adımları yapar, yeniden hatalı çıkan yine beklenir', async () => {
+    for (const karar of ['hurda', 'red'] as const) {
+      const { id, kol, kayit } = await karariBekleyen(3);
+      await sonAdimiBitir(id, 8);
+      await tx((db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null }));
+      assert.deepEqual([await bekleyen(id), await kolunOplari(kol)], [undefined, [[15, 'tamam']]], karar);
+      assert.deepEqual(await listede('acik', id, kol), [[id, 10]], karar);
+    }
+    const { id, kol, kayit } = await karariBekleyen(3);
+    await sonAdimiBitir(id, 8);
+    await tx((db) => hataliKarariVer(db, yonetici, kayit, { karar: 'rework', not: null, ncrKimlik: null }));
+    assert.deepEqual([await kolunOplari(kol), await bekleyen(id)], [[[15, 'tamam'], [16, 'bekliyor'], [20, 'bekliyor'], [30, 'bekliyor']], { bitti: 8, karar: 0, islenen: 2 }]);
+    const surum = (await ayrinti(kol)).surum;
+    await tx(async (db) => reworkAdimiYaz(db, kim('planlama_proje'), kol, (await isEmirleriGetir(db, [kol])).find((i) => i.opNo === 16)!.id, rework(surum, (await istasyon()).makine)));
+    await adimiYap(kol, 2);
+    await tx((db) => emirBaslat(db, op(), kol));
+    const ikinci = await hatali(kol, { hurdaNedeniKodu: 'HP-TK', adet: 1, aciklama: null });
+    assert.equal(ikinci.durum, 200, JSON.stringify(ikinci.govde));
+    await tx((db) => emirSayim(db, op(), kol, { tur: 'saglam', adet: 1 }));
+    await tx((db) => emirBitir(db, op(), kol));
+    assert.deepEqual(await bekleyen(id), { bitti: 8, karar: 1, islenen: 1 });
+    await adimiYap(kol, 1);
+    assert.deepEqual([await bekleyen(id), await listede('acik', id, kol, ikinci.govde.hedefEmir.id)], [{ bitti: 9, karar: 1, islenen: 0 }, []]);
+    await tx((db) => hataliKarariVer(db, yonetici, ikinci.govde.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+    assert.deepEqual([await bekleyen(id), await listede('acik', id, kol, ikinci.govde.hedefEmir.id)], [undefined, [[id, 10]]]);
+  });
+
+  test('4694-1 a kaymaz: planlamanın böldüğü kol ve çok katmanlı emir bekletir', async () => {
     // Aynı adımda planlamanın kolu da birleşiyorsa hatalı parçanın kayması onu atlatmaz.
     const karma = await karariBekleyen(4);
     await akisli(karma.id, 30);

@@ -13,7 +13,7 @@ import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { kablola } from '../../kablolama.ts';
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
-import { testAcilisKontrolModeli, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, gelenParcaAdimlari, hataliKarariVer, testAcilisKontrolModeli, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { isEmriTerminalHalleri, isEmriYayinDurumlari } from './disari.ts';
 import * as sorgular from './sorgular.ts';
@@ -338,6 +338,70 @@ describe('işin terminaldeki yeri (5363, gerçek PostgreSQL)', () => {
     assert.deepEqual(d.map((a) => a.maddeler.find((m) => m.madde === 'yayin')!.hal), ['eksik', 'gerekmez', 'eksik']);
     assert.deepEqual(d.map((a) => a.sistemStatusu), ['yayin', 'onceki', 'yayin']);
     await sablon(false);
+  });
+
+  // 5439: biten operasyona sonradan gelen parça. Hatalı kaydı ürünün ucundan açılır, karar ürünün komutuyla verilir.
+  let bosMakine = 0;
+  const makineliEmir = async () => {
+    bosMakine = await ekle("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('THLG' || (SELECT count(*) FROM makine), 'ORN tezgah', $1) RETURNING id", [istasyonId]);
+    const kaynak = { kaynak: { tur: 'makine', id: bosMakine } } as const;
+    return emirAc([adim(10, kaynak), adim(20, kaynak), adim(30, kaynak)]);
+  };
+  const yap = async (emirId: number, isEmriId: number, adet: number): Promise<void> => {
+    await tx((db) => emirBaslat(db, kisi, emirId, [bosMakine], undefined, isEmriId));
+    if (adet > 0) await tx((db) => emirSayim(db, kisi, emirId, { tur: 'saglam', adet }, { isEmriId, ilkParca: 'gerekmez' }));
+    await tx((db) => emirBitir(db, kisi, emirId, undefined, undefined, isEmriId));
+  };
+  const ayir = async (emirId: number, isEmriId: number, adet: number): Promise<{ kayitId: number; kol: number }> => {
+    const c = await istek('POST', `/uretim-emirleri/${String(emirId)}/hatali`, { isEmriId, hurdaNedeniKodu: 'THL-H', adet, aciklama: null });
+    assert.equal(c.durum, 200, c.metin);
+    const g = c.govde() as { kayitId: number; hedefEmir: { id: number } };
+    return { kayitId: g.kayitId, kol: g.hedefEmir.id };
+  };
+  const kabul = (kayitId: number) => tx((db) => hataliKarariVer(db, kisi, kayitId, { karar: 'kabul', not: null, ncrKimlik: null }));
+  const adimiOl = async (emirId: number, opNo: number): Promise<number> =>
+    (await o().sahip.tek<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2 AND tur = 'rota'", [emirId, opNo]))!.id;
+  const terminaldeki = async (is: number): Promise<Record<string, unknown> | undefined> =>
+    ((await oku('/arkon/belgeler/pkgs')) as { belgeler: { kimlik: string; govde: Record<string, unknown> }[] }).belgeler.find((b) => b.kimlik === kimlik(is))?.govde;
+
+  test('5439: biten operasyona gelen parça yeniden gönderilmeden terminaldedir; kararı beklerken yoktur, ana emri ve önceki sayımı taşır', { timeout: 60_000 }, async () => {
+    const e = await makineliEmir();
+    for (const is of e.isler) await paketYaz(is, 'g');
+    await tx((db) => emirBaslat(db, kisi, e.id, [bosMakine], undefined, e.isler[0]));
+    const { kayitId, kol } = await ayir(e.id, e.isler[0]!, 3);
+    await tx((db) => emirSayim(db, kisi, e.id, { tur: 'saglam', adet: 7 }, { isEmriId: e.isler[0], ilkParca: 'gerekmez' }));
+    await tx((db) => emirBitir(db, kisi, e.id, undefined, undefined, e.isler[0]));
+    // Karar beklerken sonraki adımlar da biter: kol kalanlarını kendi yapacaktır.
+    await yap(e.id, e.isler[1]!, 7);
+    await yap(e.id, e.isler[2]!, 7);
+    const [k20, k30] = [await adimiOl(kol, 20), await adimiOl(kol, 30)];
+    const gelen = () => tx((db) => gelenParcaAdimlari(db, [k20, k30, ...e.isler]));
+    assert.deepEqual([await gelen(), (await baslat(k20)).durum], [[], 400], 'karar bekleyen parça listede değildir');
+
+    await kabul(kayitId);
+    const anaNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e.id]))!.no;
+    assert.deepEqual(await gelen(), [{ isEmriId: k20, anaEmirNo: anaNo, baslamislar: [e.isler[1]], oncekiler: [e.isler[1]] }], 'yalnız sırası gelen adım');
+    assert.deepEqual([...await tx((db) => isEmriTerminalHalleri(db, [k20, k30]))], [[k20, true], [k30, false]]);
+    assert.deepEqual((await matris(kol)).filter((a) => a.isEmriId === k20 || a.isEmriId === k30).map((a) => a.terminal), ['gonderildi', 'gonderilmedi']);
+    const paket = (await terminaldeki(k20))!;
+    assert.deepEqual([paket['target'], (paket['tmi'] as Record<string, unknown>)['devam']], [3, { anaEmirNo: anaNo, onceki: 7 }]);
+    // Yalnız plandaki iş başlatılırken de başlar: operasyon plana göre başlamıştı, gelen parçanın ayrı yerleşimi yoktur.
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('arkon.yalniz-canli-plan', 'true', $1)", [kisi.id]);
+    const c = await baslat(k20).finally(() => o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'arkon.yalniz-canli-plan'"));
+    assert.equal(c.durum, 200, c.metin);
+  });
+
+  test('5439: terminale hiç gönderilmeden bitmiş operasyona gelen parça da gönderilmemiştir, başlatılamaz', { timeout: 60_000 }, async () => {
+    const e = await makineliEmir();
+    await tx((db) => emirBaslat(db, kisi, e.id, [bosMakine], undefined, e.isler[0]));
+    const { kayitId, kol } = await ayir(e.id, e.isler[0]!, 2);
+    await tx((db) => emirSayim(db, kisi, e.id, { tur: 'saglam', adet: 8 }, { isEmriId: e.isler[0], ilkParca: 'gerekmez' }));
+    await tx((db) => emirBitir(db, kisi, e.id, undefined, undefined, e.isler[0]));
+    await yap(e.id, e.isler[1]!, 8);
+    await kabul(kayitId);
+    const k20 = await adimiOl(kol, 20);
+    assert.equal((await tx((db) => gelenParcaAdimlari(db, [k20]))).length, 1);
+    assert.deepEqual([await tx((db) => isEmriTerminalHalleri(db, [k20])), (await baslat(k20)).durum], [new Map([[k20, false]]), 400]);
   });
 
   test('okuma sayısı iş sayısıyla artmaz; boş istekte sorgu yok; istenen her iş haritada', async () => {

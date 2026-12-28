@@ -164,7 +164,7 @@ for (const bolum of [0, 1]) describe(`uretim-emirleri: önceki operasyonda sayı
     await nedenli(e, 2);
     await say(e, 3, 1);
     assert.equal((await bitir(e, 2)).uyari, "OP 30'de bu adımdan 1 fazla parça sayıldı; eksi 1 kaldı. OP 30 hatalı ayırdı, OP 20 sayımında yok: 2 adet.");
-    assert.equal((await bitir(e, 3)).uyari, 'Emir eksi bakiyeyle bitti: OP 30 için OP 20 sayımında yok: 3 adet.');
+    assert.equal((await bitir(e, 3)).uyari, '1 parça bitti. 2 parça kalite kararı bekliyor; gelirse bu adım devam eder. Emir eksi bakiyeyle bitti: OP 30 için OP 20 sayımında yok: 3 adet.');
     const b = await kur(4, 2);
     assert.equal((await ayir(b, 2)).durum, 200);
     assert.equal((await bitir(b, 2)).uyari, null);

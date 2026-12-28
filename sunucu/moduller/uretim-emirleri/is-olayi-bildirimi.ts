@@ -1,7 +1,8 @@
+import type { Db } from '#cekirdek/db.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { istasyonAdlari, istasyondakiKisiler } from '../istasyonlar/disari.ts';
 import { projeNo } from '../projeler/disari.ts';
-import { adimBittiDinle, emirBittiDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
+import { adimBittiDinle, emirBittiDinle, emirIptalDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
 import { kymTipiId } from './is-emri-servis.ts';
 import { disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import { emirEpostaBilgisi } from './emir-acildi-bildirimi.ts';
@@ -34,18 +35,26 @@ adimBittiDinle(async (db, olay) => {
 
 // Emir bitti (son adım, elle kapanış, hatalı parçanın dönüşü): planlamaya. Tekil anahtar emir başınadır: yeniden açılıp biten emir
 // ikinci satır açmaz, var olan satır tekrar sayısını artırır.
-emirBittiDinle(async (db, olay) => {
-  const emir = await s.ustEmirBul(db, olay.uretimEmriId);
-  if (emir === null || emir.malzemeNo === null) return;
+// Hatalı parçası sonuçlanmamış emir tamamlanmış değildir (5439): bildirim ana emrindir ve son parça sonuçlanınca gider.
+async function emirTamamlandi(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
+  const emir = await s.ustEmirBul(db, await s.hataliKolunEmri(db, olay.uretimEmriId));
+  if (emir === null || emir.malzemeNo === null || emir.durum !== 'bitti' || (await s.bekleyenHatalilar(db, [emir.id])).length > 0) return;
+  const { adet, saglamAdet } = (await s.kapanisToplami(db, emir.id))!;
   const proje = emir.projeId === null ? null : await projeNo(db, emir.projeId);
   await bildirimGonder(db, {
     tur: 'uretim-emirleri.emir-tamamlandi',
     kayitNo: emir.emirNo, baslik: `${emir.emirNo} tamamlandı: ${emir.parcaAd}`,
-    metin: `${olay.saglamAdet} / ${emir.adet} sağlam${proje === null ? '' : `, proje ${proje}`}.`,
+    metin: `${saglamAdet} / ${adet} sağlam${proje === null ? '' : `, proje ${proje}`}.`,
     haric: olay.kisiId, kaynakKimlik: `emir:${emir.id}`, yol: `/uretim-emirleri/${String(emir.id)}`,
     alanlar: { malzeme_kodu: emir.parcaNo, proje },
-    eposta: { ayrinti: tamamlananEmirEpostasi(await emirEpostaBilgisi(db, emir, olay.kisiId), olay.saglamAdet) },
+    eposta: { ayrinti: tamamlananEmirEpostasi(await emirEpostaBilgisi(db, emir, olay.kisiId), saglamAdet) },
   });
+}
+emirBittiDinle(emirTamamlandi);
+// Son bekleyen parça kararla değil iptalle de (kol iptali, arşiv) sonuçlanabilir.
+emirIptalDinle(async (db, olay) => {
+  const kol = await s.ustEmirBul(db, olay.uretimEmriId);
+  if (kol !== null && kol.ustEmirId !== null && (await s.hataliKolunEmri(db, kol.id)) !== kol.id) await emirTamamlandi(db, olay);
 });
 
 // 3809: kaynağında muayene seçili fason adımın gidişi Kalite Merkezi'ne görevdir (muayene firmada yapılır, rapor yüklenip onaylanır).

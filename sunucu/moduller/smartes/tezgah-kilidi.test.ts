@@ -10,7 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ADIM_BASLAMIS, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc, KAYIT_ANI_ILERI } from '../uretim-emirleri/disari.ts';
+import { ADIM_BASLAMIS, hataliKarariVer, smartesHataliKaydi, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc, KAYIT_ANI_ILERI } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { HAREKET_ILETILERI, listeKayitlari, tezgahBirakmaAni, type RedKaydi, type TezgahSatiri } from './kurallar.ts';
@@ -242,6 +242,31 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       const bitti = await adim(y);
       assert.deepEqual([bitti.durum, bitti.saglam, bitti.bitis?.getTime(), bitti.baslama.getTime()], ['tamam', 7, bBit, ilk.baslama.getTime()]);
       assert.deepEqual([await saglam(y), (await izler(y)).length, await hareketler(b)], [7, 1, ['baslat:yazildi', 'bitir:yazildi']]);
+    });
+
+    test('5439: parçası ayrılan işteyken eski numarayla açılan satır biten adımı açmaz, doğru numarayı söyler; sayım iki işe yazılmaz', async () => {
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TKH', 'ORN neden', 900) ON CONFLICT DO NOTHING");
+      const [a, bas] = [yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      const h = await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 2, aciklama: null }, 1));
+      const bitis = simdi;
+      await oku([st(k, y, a, 3, bas, bitis)]);
+      assert.deepEqual([(await adim(y)).durum, (await adim(y)).emir], ['tamam', 'bitti']);
+      const b = yeniId();
+      await oku([st(k, y, b, 1, simdi)]);
+      await reddedilir(y, b, `Bu adımın kalan parçası ${h.hedefEmir.emirNo} numaralı işte; SmartES’te o iş emrini açıp orada sayın.`);
+      assert.equal((await adim(y)).emir, 'bitti');
+      // Parça hurda olunca ayrılan iş kapanır: yeni satır bugünkü gibi adımı açar (fazladan üretim kaybolmaz).
+      const yonetici = await yon();
+      await vt().tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+      const c = yeniId();
+      await oku([st(k, y, c, 1, simdi)]);
+      assert.deepEqual([(await adim(y)).durum, await saglam(y)], ['calisiyor', 5], 'bekleyen satırın parçası da yazılır');
+      await oku([st(k, y, c, 1, simdi)]);
+      assert.equal(await saglam(y), 5, 'yeniden okunan satır ikinci kez sayılmaz');
     });
 
     test('A1: bitiş, yeni satır ve adedi tek okumada gelir; satır kimliği ters sırada da olsa sonuç aynıdır', async () => {
