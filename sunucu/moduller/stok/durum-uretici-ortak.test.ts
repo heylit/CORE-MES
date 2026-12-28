@@ -593,8 +593,13 @@ export function durumUreticiOrtami(ad: string, gozcu?: (g: { kokler: number[]; i
       // Kapanan işte hiçbir parça iki adım arasında kalmaz; dallı işte yalnız eşi olmayan dal parçası artar.
       if (acik.length === 0) for (const kok of kokler) {
         const kalanlar = [...rota.oncul.keys()].filter((op) => ardil(op) !== null).map((op) => ({ op, n: uretilen(kok, op) - coz(kok, ardil(op)!) - (iptalden.get(`${kok}/${op}`) ?? 0) }));
+        // Dalların artığı ayrı partilerdeyse eşleşmez: bir partide A, ötekinde B dalının parçası hurda olmuştur.
+        const eslesir = hepsi().some(([e, a]) => e.kok === kok && a.asil === birlesim && a.tip === 'rota' && kalan(e, a) > 0);
+        // Ana işe katılmadan biten kolun parçası da yolda kalmıştır: kendi birleşme adımı yoktur, katılacağı iş onu hiç görmez.
+        const katilmayan = [...emirler.values()].some((e) => e.kok === kok && e.ust !== null && e.durum === 'bitti' && e.birlesme === null
+          && !e.adimlar.some((a) => a.asil === birlesim) && e.adimlar.some((a) => a.tip !== 'kalite' && a.saglam + a.kabul > 0));
         const birlesen = birlesim === null ? [] : kalanlar.filter((y) => rota.oncul.get(birlesim)!.includes(y.op));
-        if (kalanlar.some((y) => y.n > 0 && !birlesen.includes(y)) || (birlesen.length > 0 && birlesen.every((y) => y.n > 0))) bozul('K4', 'iş kapandı, parça yolda kaldı', JSON.stringify(kalanlar));
+        if (kalanlar.some((y) => y.n > 0 && !birlesen.includes(y)) || (birlesen.length > 0 && birlesen.every((y) => y.n > 0) && (eslesir || katilmayan))) bozul('K4', 'iş kapandı, parça yolda kaldı', JSON.stringify(kalanlar));
       }
       const ayr = await sorgu('SELECT uretim_emri_id, statu_id, miktar FROM stok_rezerve WHERE malzeme_id = $1 AND miktar <> 0', [k.ham]);
       if (ayr.length > 0 && acik.length === 0) bozul('K6', 'sonda ayrılan kaldı', JSON.stringify(ayr));

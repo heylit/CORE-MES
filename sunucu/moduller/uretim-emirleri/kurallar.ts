@@ -1309,6 +1309,7 @@ export const BIRLESME_ADIMI_YOK = 'Birleşme adımı üst emirde, kolun bölünd
 export const BIRLESME_ADIMI_BASLAMIS = 'Üst emirde birleşme adımı başlamış; plan konamaz.';
 export const BIRLESME_KOL_ILERLEDI = 'Kol birleşme adımına ulaşmış ya da adımlarını bitirmiş; plan konamaz, birleştir komutunu kullanın.';
 export const BIRLESME_BEKLENIYOR = 'Bu adımda birleşecek parti henüz gelmedi; adım bekleyen olduğu için iki parti gelince başlar.';
+export const KATILACAK_BEKLENIYOR = 'katılacak parça bekleniyor; parça gelince ya da hurda olunca bitirilir';
 export const BIRLESME_GELMEDI = 'Bu adımda birleşecek parti henüz gelmedi; adım parti gelmeden bitirilemez.';
 export const KOL_ONCEKI_BITMEDI = 'Kol, üst emirde bölündüğü adımdan önceki adım bitmeden başlamaz.';
 

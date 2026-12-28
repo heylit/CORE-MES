@@ -460,7 +460,7 @@ export const kmFasonGkkKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Not en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
 }).strict().refine((g) => g.serbest + g.sartli + g.red > 0, { message: 'Karar adedi sıfırdan büyük olmalı.', path: ['serbest'] });
 export type KmFasonGkkKararGovdesi = z.input<typeof kmFasonGkkKararGovdesi>;
-export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean() });
+export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean(), acikKaldi: z.string().nullable() });
 export type KmFasonGkkKararCevabi = z.output<typeof kmFasonGkkKararCevabi>;
 // 4477: emir sayfasında fason adımının GKK özeti: karar bekleyen, serbest, şartlı, red adet ve son kararın kişisi ve zamanı. Adet başına
 // miktar bulunamazsa adetler null (uydurulmaz).
