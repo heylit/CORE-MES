@@ -32,7 +32,7 @@ import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { uretimGirisiEmirleri } from './uretim-girisi-okumasi.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
-  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, HATALI_SAYILMAMIS, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ, SAYIM_KATILIMSIZ,
+  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, GERI_AL_KAPANIS_ONAYLI, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, HATALI_SAYILMAMIS, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ, SAYIM_KATILIMSIZ,
   KALITE_KARARI_BEKLENIYOR, KAPANIS_ANA_EMIRLE, KAPAT_DURMADI,
 } from './kurallar.ts';
 
@@ -566,6 +566,38 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual([await asamalar(), await listede('tamam', id, kol), await listede('acik', id, kol)], [['tamam', 'tamam'], [[id, 10]], []], 'kolun kaydı emrinkiyle onaylanır');
     await tx(async (db) => kapanisGeriAc(db, yonetici, id, { gerekce: 'Deneme gerekçesi', surum: (await kapanis(db, id)).surum }));
     assert.deepEqual([await asamalar(), await listede('acik', id, kol)], [['belge', 'belge'], [[id, 10]]]);
+  });
+
+  test('5439: kapanış kolun eksiğini de arar; önceden onaylanmış kola dokunmaz; onayı başlamış emrin kolunda bitiş geri alınmaz', async () => {
+    const onayla = async (e: number, ...turler: ('kalite' | 'mudur')[]) => {
+      for (const m of (await tx((db) => kapanis(db, e))).maddeler.filter((x) => x.durum === 'eksik')) await tx(async (db) => kapanisMuafTut(db, yonetici, e, { surum: (await kapanis(db, e)).surum, madde: m.madde, gerekce: 'Deneme gerekçesi' }));
+      for (const tur of turler) await tx(async (db) => kapanisOnayla(db, yonetici, e, tur, { surum: (await kapanis(db, e)).surum }));
+    };
+    const biten = async (kolda: number) => {
+      const { id, kol, kayit } = await karariBekleyen(3);
+      await sonAdimiBitir(id, 8);
+      await tx((db) => hataliKarariVer(db, yonetici, kayit, { karar: 'kabul', not: null, ncrKimlik: null }));
+      assert.equal((await tx((db) => ustEmirBul(db, kol)))?.istasyonId, (await adimlari(kol)).find((x) => x.op === 30)?.ist, 'kol sıradaki adımının istasyonundadır');
+      await adimiYap(kol, kolda);
+      return { id, kol };
+    };
+    const { id, kol } = await biten(1);
+    const no = (await tx((db) => ustEmirBul(db, kol)))!.emirNo;
+    await onayla(id, 'kalite');
+    const muaf = (await tx((db) => kapanis(db, id))).maddeler.filter((x) => x.durum === 'muaf');
+    assert.deepEqual(muaf.map((x) => [x.madde, x.ayrinti?.startsWith(`${no}: `)]), [['stok', true], ['sevkiyat', true]], 'eksik kolundur');
+    const sonAdim = async (e: number) => (await tx((db) => isEmirleriGetir(db, [e]))).find((x) => x.opNo === 30)!.id;
+    await red(tx(async (db) => bitisiGeriAl(db, op().id, kol, await sonAdim(kol))), GERI_AL_KAPANIS_ONAYLI);
+
+    // Eski, elle ayrılmış kolun kapanışı kendi gününde onaylanmıştır.
+    const eski = await biten(2);
+    const kaydi = async () => (await o().sahip.tek<{ durum: string; an: string }>("SELECT durum, tamamlanma::text AS an FROM uretim_emirleri_kapanis WHERE uretim_emri_id = $1", [eski.kol]))!;
+    await o().sahip.sorgu("UPDATE uretim_emirleri_kapanis SET durum = 'tamam', tamamlanma = now() - interval '5 days', kalite_kisi_id = $2, kalite_zamani = now() - interval '5 days', mudur_kisi_id = $2, mudur_zamani = now() - interval '5 days' WHERE uretim_emri_id = $1", [eski.kol, op().id]);
+    const once = await kaydi();
+    await onayla(eski.id, 'kalite', 'mudur');
+    assert.deepEqual([(await tx((db) => kapanis(db, eski.id))).asama, await kaydi()], ['tamam', once]);
+    await tx(async (db) => kapanisGeriAc(db, yonetici, eski.id, { gerekce: 'Deneme gerekçesi', surum: (await kapanis(db, eski.id)).surum }));
+    assert.deepEqual([(await tx((db) => kapanis(db, eski.id))).asama, await kaydi()], ['belge', once]);
   });
 
   test('5439: karar beklerken ana emir, parçası bitince kolu üretim girişi tablosunda kalır; sayı düzeltilebilir', async () => {
