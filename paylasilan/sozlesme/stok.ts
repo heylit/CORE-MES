@@ -3168,8 +3168,9 @@ export const islerCevabi = z.object({
     // 5416: 'sevk-et' stoktan giden sipariş kaleminin çıkışıdır (miktar birimiyle yazılır) ya da üretim emri olmayan fason gidişidir (miktarı bölünmez).
     siparisCikisi: z.object({ birim: z.string().nullable() }).optional(),
     emirsizGidis: z.boolean().optional(),
-    // 5415: fasona gidecek parçadan bırakılıp depoya teslim edilmemiş adet; bilgi eksik almanın ya da alınamamanın nedenidir.
-    birakilan: z.object({ adet: z.number().int(), bilgi: z.string().nullable() }).optional(),
+    // 5415: fasona gidecek parçadan bırakılıp depoya teslim edilmemiş adet; bilgi eksik almanın ya da alınamamanın nedenidir. yerler (5417):
+    // parçanın şimdi durduğu yer ve oradaki adet; okutulan parçada yalnız kendi yerinin bırakması teslim alınır.
+    birakilan: z.object({ adet: z.number().int(), bilgi: z.string().nullable(), yerler: z.array(z.object({ konumId: z.number().int(), adet: z.number().int() })) }).optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   // 5136: kaynağında okunabilenden çok işi olan türler; `sayilar` bu türde okunan kadardır, gerçek sayı daha çoktur.

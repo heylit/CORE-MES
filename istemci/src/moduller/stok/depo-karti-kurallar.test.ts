@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { depoKartiMi, depoParcalari, parcaIsi, secilenParca, type DepoKartiCevabi } from './depo-karti-kurallar.ts';
-import { gelen, kartCevabi, SIRADAKI, type Satir } from './depo-karti-ornek.ts';
+import { fasonIsi, gelen, kartCevabi, SIRADAKI, type Satir } from './depo-karti-ornek.ts';
 
 const isler = (c: DepoKartiCevabi, fasoncu = true) =>
-  depoParcalari(c).map((p) => ({ p, is: parcaIsi(p, { emirDurumu: c.depoKarti.emirDurumu, engel: c.depoKarti.engel, fasoncu }) }));
+  depoParcalari(c).map((p, _i, parcalar) => ({ p, is: parcaIsi(p, { parcalar, emirDurumu: c.depoKarti.emirDurumu, engel: c.depoKarti.engel, fasoncu, fasonIsleri: c.fasonIsleri ?? [] }) }));
 const tek = (s: Satir, ek: Parameters<typeof kartCevabi>[1] = {}, fasoncu = true) => {
   const l = isler(kartCevabi([s], ek), fasoncu);
   expect(l).toHaveLength(1);
@@ -39,13 +39,67 @@ describe('5417: depocunun kartında parça listesi', () => {
 describe('5417: parçanın tek işi ve yapılamıyorsa nedeni', () => {
   it('istasyona sırada: Teslim et ve hedefi', () => {
     expect(tek({ yer: 'raf', miktar: '5', statuId: 25, siradaki: SIRADAKI.op30 })).toEqual({
-      eylem: { tur: 'teslim-et', hedef: { konumId: 0, kod: 'SFS6', ad: 'ORN taşlama', tur: 'istasyon', istasyonId: 2 } }, sirada: 'OP 30 Adım 3', siradaYeri: 'ORN taşlama', neden: null, baskaYer: true,
+      eylem: { tur: 'teslim-et', hedef: { konumId: 0, kod: 'SFS6', ad: 'ORN taşlama', tur: 'istasyon', istasyonId: 2 } }, sirada: 'OP 30 Adım 3', siradaYeri: 'ORN taşlama', neden: null, baskaYer: true, yanlar: [], bilgi: null,
     });
   });
   it("kabul 5: OP 10'u biten parçada sırada OP 20 fason; yetkisi olana Depo işleri, olmayana nedeni", () => {
     const s: Satir = { yer: 'raf', miktar: '5', statuId: 21, siradaki: SIRADAKI.op20 };
     expect(tek(s)).toMatchObject({ eylem: { tur: 'depo-isleri' }, sirada: 'OP 20 Adım 2', siradaYeri: 'Fason', neden: null });
     expect(tek(s, {}, false)).toMatchObject({ eylem: null, neden: "Fasona Depo işleri'nden gönderilir; bunun için fason yetkisi gerekir.", baskaYer: true });
+  });
+  describe('fason işi Depo işlerinin satırından', () => {
+    const s: Satir = { yer: 'raf', miktar: '5', statuId: 21, siradaki: SIRADAKI.op20Isli };
+    const neler = (satir: Satir, ...fasonIsleri: ReturnType<typeof fasonIsi>[]) => { const is = tek(satir, { fasonIsleri }, false); return [is.eylem, ...is.yanlar].map((e) => (e === null ? null : e.tur === 'fason' ? e.ne : e.tur)); };
+    it('sevkiyat alanı dışındaki parça önce alana alınır, "Gönder" yanındadır; alandaki parçada ana düğme "Gönder"', () => {
+      expect(neler(s, fasonIsi())).toEqual(['alana-al', 'gonder']);
+      expect(neler({ ...s, yer: 'alan' }, fasonIsi({ eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }] }))).toEqual(['gonder']);
+      // 5415 kabul 23: çizili olmayan alandaki parça çizili alana alınır. İşin alan dışında başka parçası varsa düğme onun olabilir.
+      expect(neler({ ...s, yer: 'alan' }, fasonIsi())).toEqual(['alana-al', 'gonder']);
+      expect(neler({ ...s, yer: 'alan' }, fasonIsi({ miktar: '9' }))).toEqual(['gonder', 'alana-al']);
+      expect(neler(s, fasonIsi({ eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }] }))).toEqual(['gonder']);
+      expect(tek(s, { fasonIsleri: [fasonIsi()] })).toMatchObject({ siradaYeri: 'Fason: ORN Kaplama', neden: null, bilgi: null, baskaYer: true });
+    });
+    it('operatörün bıraktığı istasyondaki parça önce teslim alınır; depodaki parçada başka yerdekinin "Teslim al"ı çıkmaz', () => {
+      const birakilan = fasonIsi({ nereden: 'Çıkış alanı: ORN torna (4)', miktar: '4', birakilan: { adet: 4, bilgi: '1/5 alındı: Yerinde eksik', yerler: [{ konumId: 4, adet: 4 }] }, eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 202 }, { anahtar: 'fasona-gonder', kayitId: null }] });
+      expect(neler({ ...s, yer: 'torna', miktar: '4' }, birakilan)).toEqual(['teslim-al', 'gonder']);
+      expect(tek({ ...s, yer: 'torna', miktar: '4' }, { fasonIsleri: [birakilan] })).toMatchObject({ neden: '1/5 alındı: Yerinde eksik', bilgi: 'Çıkış alanı: ORN torna (4)' });
+      expect(neler(s, birakilan)).toEqual(['gonder']);
+      const ikiYer = fasonIsi({ miktar: '9', birakilan: { adet: 4, bilgi: null, yerler: [{ konumId: 4, adet: 4 }] }, eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 202 }, { anahtar: 'fasona-gonder', kayitId: null }, { anahtar: 'alana-al', kayitId: 202 }] });
+      expect(neler({ ...s, yer: 'taslama' }, ikiYer)).toEqual(['alana-al', 'gonder']);
+      expect(neler({ ...s, yer: 'torna', miktar: '4' }, ikiYer)).toEqual(['teslim-al', 'gonder']);
+      expect(neler({ ...s, yer: 'torna', miktar: '6' }, ikiYer)).toEqual(['teslim-al', 'alana-al', 'gonder']);
+      // Depocunun alamadığı istasyonda da teslim alma kendi kaydından yürür; "Başka yere koy" yoktur.
+      expect(tek({ ...s, yer: 'torna', miktar: '4', elde: false }, { fasonIsleri: [birakilan] })).toMatchObject({ eylem: { ne: 'teslim-al' }, baskaYer: false });
+    });
+    it('işin adedi parçanınkinden çoksa toplam ve yerleri yazar; yazılmış gidiş ayrı düğmedir', () => {
+      const kalem = fasonIsi({ anahtar: 'sevk:9', miktar: '2', nereden: 'ORN-R-2', eylemler: [{ anahtar: 'sevk-et', kayitId: 9 }], birak: null, adetSabit: true });
+      const is = tek(s, { fasonIsleri: [fasonIsi(), kalem] });
+      expect(is.bilgi).toBe('Bu iş için bekleyen: 7 adet. ORN-R-1 · ORN-R-2');
+      expect([is.eylem, ...is.yanlar]).toMatchObject([{ ne: 'alana-al' }, { ne: 'gonder', kalemId: null }, { ne: 'gonder', kalemId: 9 }]);
+    });
+    it('stoğu boy ile duran parçada işin adedi hep yazar, boy adetle karşılaştırılmaz', () => {
+      const c = kartCevabi([{ ...s, yer: 'alan', miktar: '17.5' }], { fasonIsleri: [fasonIsi({ miktar: '7', nereden: 'ORN-S-1' })] });
+      const l = isler({ ...c, kartSatirlari: c.kartSatirlari!.map((x) => ({ ...x, birim: 'm' })) });
+      expect(l[0]!.is).toMatchObject({ eylem: { ne: 'alana-al' }, bilgi: 'Bu iş için bekleyen: 7 adet. ORN-S-1' });
+      const bolunmus = isler(kartCevabi([{ ...s, yer: 'alan', miktar: '17.5' }, { ...s, yer: 'torna', miktar: '5' }], { fasonIsleri: [fasonIsi({ miktar: '9', birim: 'takım' })] }));
+      expect(bolunmus.map((x) => x.is.eylem)).toMatchObject([{ ne: 'gonder' }, { ne: 'alana-al' }]);
+    });
+    it('yapılamayan işin düğmesi çıkmaz: satırın nedeni, yoksa durumu yazar', () => {
+      expect(tek(s, { fasonIsleri: [fasonIsi({ eylemler: [], neden: 'Fason siparişi bekleniyor.' })] })).toMatchObject({ eylem: null, neden: 'Fason siparişi bekleniyor.', baskaYer: true });
+      expect(tek(s, { fasonIsleri: [fasonIsi({ eylemler: [], durum: 'Firma seçilmedi' })] })).toMatchObject({ eylem: null, neden: 'Firma seçilmedi' });
+    });
+    it("başka adımın satırı parçaya yazılmaz; satır gelmediyse bugünkü yol: Depo işleri'nde aç", () => {
+      expect(tek(s, { fasonIsleri: [fasonIsi({ isEmriId: 203 })] }).eylem).toEqual({ tur: 'depo-isleri' });
+      expect(tek(s).eylem).toEqual({ tur: 'depo-isleri' });
+    });
+    it('kalite engeli, kapalı emir, yoldaki parça ve kartın payı olmayan lot fason işinden önce gelir', () => {
+      const f = { fasonIsleri: [fasonIsi()] };
+      expect(tek({ ...s, kalite: 'karar_bekliyor' }, f).eylem).toBeNull();
+      expect(tek(s, { ...f, ...EMIR('bitti') }).eylem).toBeNull();
+      expect(tek({ ...s, yolda: '5' }, f).eylem).toBeNull();
+      expect(tek({ ...s, kalite: 'sartli' }, f).eylem).toMatchObject({ ne: 'alana-al' });
+      expect(tek({ ...s, statuId: null }, { ...f, kartKalani: { kalan: '0', planlanan: '5', verilen: '5' } as never })).toMatchObject({ eylem: { tur: 'depo-isleri' }, yanlar: [], neden: 'Kartın malzemesi verilmiş; buradaki kartın payı değil.' });
+    });
   });
   it('kabul 4 ve 15: karar bekleyen ve reddedilen parçada düğme yok, neden yazar; şartlı kabul gönderilir', () => {
     expect(tek({ yer: 'raf', miktar: '5', statuId: 25, kalite: 'karar_bekliyor', siradaki: SIRADAKI.op30 })).toMatchObject({ eylem: null, baskaYer: false, neden: 'Kalite kararı bekliyor; karar verilince gönderilir.' });

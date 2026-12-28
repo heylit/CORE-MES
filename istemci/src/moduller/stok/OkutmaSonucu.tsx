@@ -24,6 +24,8 @@ import { LotSecenekleri } from './LotSecenekleri.tsx';
 import { KartEkrani, useGuncelOkutma } from './KartEkrani.tsx';
 import { DepoKarti, type DepoAkisi } from './DepoKarti.tsx';
 import { depoKartiMi } from './depo-karti-kurallar.ts';
+import { FasonIsleri } from './FasonIsleri.tsx';
+import { okutulanFasonIsleri } from './fason-isi-kurallar.ts';
 import { kartEkraniMi, terminalAdresi } from './kart-ekrani-kurallar.ts';
 import { lotunSatiri } from './okut-akisi.ts';
 
@@ -189,12 +191,12 @@ interface SonucOzellikleri {
 export function OkutmaSonucu(o: SonucOzellikleri) {
   const depo = !o.salt && o.depo && depoKartiMi(o.okunan.cevap) ? o.depo : null;
   const kartli = depo !== null || (!o.salt && kartEkraniMi(o.okunan.cevap));
-  const { cevap, hata, yenile } = useGuncelOkutma(o.okunan.kod, o.okunan.cevap, kartli);
+  const { cevap, hata, yenile } = useGuncelOkutma(o.okunan.kod, o.okunan.cevap, kartli || (!o.salt && okutulanFasonIsleri(o.okunan.cevap).length > 0));
   const eskimis = hata && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert"><span>Son durum okunamadı; görünen bilgi eski olabilir.</span><Dugme onClick={yenile}>Yenile</Dugme></p>;
   if (depo && depoKartiMi(cevap)) {
     return <>{eskimis}<DepoKarti c={cevap} depo={depo} uyari={cevap.kartliYolda ? <KartliYolda c={cevap} /> : null} islemler={<KartIslemleri {...o} c={cevap} depoda />} /></>;
   }
-  if (!kartli || !kartEkraniMi(cevap)) return <SonucKarti {...o} okunan={{ kod: o.okunan.kod, cevap }} />;
+  if (!kartli || !kartEkraniMi(cevap)) return <>{eskimis}<SonucKarti {...o} okunan={{ kod: o.okunan.kod, cevap }} /></>;
   return (
     <>
       {eskimis}
@@ -304,6 +306,7 @@ function SonucKarti({ okunan, sec, kapat, salt = false, ust = null, sepette = fa
         )}
         {!salt && refakat && lotSecenekleri && <LotSecenekleri s={lotSecenekleri} r={refakat} gelen={malzeme?.gelenler?.[0] ?? null} teslimEt={teslimEt} />}
         {refakat && refakat.durum !== 'iptal' && <KartEmirOzeti uretimEmriId={refakat.uretimEmriId} etiket={refakat.etiket} adetli />}
+        {malzeme && <FasonIsleri isler={okutulanFasonIsleri(malzeme)} salt={salt} kod={okunan.kod} />}
         {!salt && ust}
         {kabulde.length > 0 && (
           <p className="tc-stok-bilgi tc-stok-bilgi-uyari">

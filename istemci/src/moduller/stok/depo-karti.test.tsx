@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { OkutCozCevabi, SepetCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonTasimaCevabi, OkutCozCevabi, SepetCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { gelen, kartCevabi, REFAKAT, SIRADAKI } from './depo-karti-ornek.ts';
-import { DEPOCU, type Istek, json, onayla, ornekTeslim } from './test-ortak.tsx';
+import { fasonIsi, gelen, kartCevabi, REFAKAT, SIRADAKI } from './depo-karti-ornek.ts';
+import { DEPOCU, type Istek, json, onayla, ornekGonderim, ornekTeslim } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
 // 5417: Okut'ta depocunun malzeme kartı; bir ekranda ne olduğu, tek ana düğme, gerisi kapalı.
@@ -297,6 +297,132 @@ describe('5417: depocunun malzeme kartı', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Yeni okut' }));
     await waitFor(() => expect(within(panel).queryByRole('article')).toBeNull());
     expect(kameraAcik(panel)).toBe(true);
+  });
+
+  describe('fason işi', () => {
+    const kaynak = { konumId: 4, istasyonId: 1, ad: 'ORN torna', malzemeId: 3, statuId: 21, dallar: [], kalan: 4, birakilabilir: 4, alinir: true };
+    const TASIMA: FasonTasimaCevabi = {
+      isEmriId: 202, uretimEmriId: 71, emirNo: 'ORN-UE-71', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Kaplama', alanda: 0, birakmalar: [], teslimAlir: true,
+      kaynaklar: [kaynak, { ...kaynak, konumId: 6, istasyonId: null, ad: 'ORN-R-1', kalan: 5, birakilabilir: 0 }], alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: null }],
+    };
+    const birakma = { id: 8, konumId: 4, yerAd: 'ORN torna', malzemeId: 3, statuId: 21, adet: 4, ilkAdet: 4, alinan: 0, eksikNedeni: null, hedef: null, kisiAd: 'ORN Operatör', zaman: '2026-12-28T09:00:00+03:00', etiketler: ['ORN-ET-8'], lotlar: [], alinir: true };
+    const RAFTAKI = kartCevabi([{ yer: 'raf', miktar: '5', statuId: 21, siradaki: SIRADAKI.op20Isli }], { fasonIsleri: [fasonIsi({ miktar: '9', nereden: 'ORN torna (4) · ORN-R-1 (5)' })] });
+
+    it('"Sevkiyat alanına al" okutulan parçanın yerinden başlar, listenin ilkinden değil; alınınca kart yenilenir', async () => {
+      let alindi = false;
+      const { panel, istekler } = await ac({ 'RP:1': () => (alindi ? kartCevabi([{ yer: 'alan', miktar: '5', statuId: 21, siradaki: SIRADAKI.op20Isli }], { fasonIsleri: [fasonIsi({ eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }] })] }) : RAFTAKI) }, {
+        'GET /stok/fason-adimlari/202/tasima': () => json(200, TASIMA),
+        'POST /stok/fason-adimlari/202/alana-tasi': () => { alindi = true; return json(200, { teslimler: [], birakmaId: null, etiketler: [], uyari: null }); },
+      });
+      await okut(panel, 'RP:1');
+      const b = await blok(panel);
+      expect(b.textContent).toContain('Fason: ORN Kaplama');
+      expect(b.textContent).toContain('Bu iş için bekleyen: 9 adet. ORN torna (4) · ORN-R-1 (5)');
+      expect(within(b).getByRole('button', { name: 'Gönder · 9 adet' })).toBeTruthy();
+      fireEvent.click(within(await kart(panel)).getByRole('button', { name: /^Sevkiyat alanına al/ }));
+      const p = await screen.findByRole('dialog', { name: /^Sevkiyat alanına al/ });
+      expect((await within(p).findByLabelText<HTMLSelectElement>('Nereden')).selectedOptions[0]!.textContent).toBe('ORN-R-1 · 5 adet');
+      fireEvent.click(within(p).getByRole('button', { name: 'Sevkiyat alanına al' }));
+      await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kaynakKonumId: 6, adet: 5, hedefKonumId: 90 }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Sevkiyat alanına al/ })).toBeNull());
+      expect(await within(await kart(panel)).findByRole('button', { name: /^Gönder/ })).toBeTruthy();
+      expect(within(await kart(panel)).queryByRole('button', { name: /^Sevkiyat alanına al/ })).toBeNull();
+    });
+
+    it('"Gönder" işin bekleyen adediyle, Depo işlerindeki pencereyi açar', async () => {
+      const { panel } = await ac({ 'RP:1': RAFTAKI }, { 'GET /stok/depo-gonderim': () => json(200, ornekGonderim()) });
+      await okut(panel, 'RP:1');
+      fireEvent.click(within(await blok(panel)).getByRole('button', { name: /^Gönder/ }));
+      const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
+      expect((await within(p).findByRole<HTMLInputElement>('textbox', { name: /Gidecek adet/ })).value).toBe('9');
+      expect(p.textContent).toContain('ORN Kaplama');
+    });
+
+    it('malzeme etiketi: alınmış etikette fason işi ve düğmesi yazar, teslim alınınca yenilenir', async () => {
+      let alindi = false;
+      const etiket = (): OkutCozCevabi => ({
+        tur: 'teslim', kod: 'TS:55', teslim: ornekTeslim({ id: 55, no: 'TS-55', durum: 'teslim', uretimEmriId: 71 }), eylem: 'kapandi', guncel: null, adim: null,
+        ...(alindi ? {} : { fasonIsleri: [fasonIsi({ durum: 'Teslim alınacak', ton: 'uyari', nereden: 'Çıkış alanı: ORN torna (4)', miktar: '4', birakilan: { adet: 4, bilgi: null, yerler: [{ konumId: 4, adet: 4 }] }, eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 202 }] })] }),
+      });
+      const { panel, istekler } = await ac({ 'TS:55': etiket }, {
+        'GET /stok/fason-adimlari/202/tasima': () => json(200, { ...TASIMA, birakmalar: [birakma] }),
+        'POST /stok/fason-devirleri/8/teslim-al': () => { alindi = true; return json(200, { teslimler: [], birakmaId: null, etiketler: [], uyari: null }); },
+      });
+      await okut(panel, 'TS:55');
+      const is = await within(panel).findByRole('region', { name: 'Fason işi' });
+      expect(is.textContent).toContain('4 adetÇıkış alanı: ORN torna (4)');
+      expect(is.textContent).toContain('OP 20 için fasona gidecek: ORN Kaplama');
+      fireEvent.click(within(is).getByRole('button', { name: 'Teslim al' }));
+      const p = await screen.findByRole('dialog', { name: /^Teslim al/ });
+      fireEvent.click(await within(p).findByRole('button', { name: /^Teslim al/ }));
+      await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ alinan: 4, hedefKonumId: 90 }));
+      await waitFor(() => expect(within(panel).queryByRole('region', { name: 'Fason işi' })).toBeNull());
+    });
+
+    it('"Teslim al" yalnız okutulan yerin bırakmasıdır: aynı iş iki istasyondaysa öteki istasyonun parçası alınmaz', async () => {
+      const is = fasonIsi({ miktar: '9', nereden: 'Çıkış alanı: ORN torna (4) · Bırakılmadı (5)', birakilan: { adet: 4, bilgi: null, yerler: [{ konumId: 4, adet: 4 }] },
+        eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 202 }, { anahtar: 'fasona-gonder', kayitId: null }, { anahtar: 'alana-al', kayitId: 202 }] });
+      const c = kartCevabi([{ yer: 'taslama', miktar: '5', statuId: 21, siradaki: SIRADAKI.op20Isli }, { yer: 'torna', miktar: '4', statuId: 21, siradaki: SIRADAKI.op20Isli }], { fasonIsleri: [is] });
+      const { panel, istekler } = await ac({ 'RP:1': c }, {
+        'GET /stok/fason-adimlari/202/tasima': () => json(200, { ...TASIMA, birakmalar: [{ ...birakma, id: 9, konumId: 5, yerAd: 'ORN taşlama', adet: 2, ilkAdet: 2 }, birakma] }),
+        'POST /stok/fason-devirleri/8/teslim-al': () => json(200, { teslimler: [], birakmaId: null, etiketler: [], uyari: null }),
+      });
+      await okut(panel, 'RP:1');
+      const k = await kart(panel);
+      const sec = (ad: RegExp) => { fireEvent.click(within(within(k).getByRole('region', { name: 'Lotun parçaları' })).getByRole('button', { name: ad })); };
+      sec(/SFS6/);
+      expect((await blok(panel)).textContent).toContain('SFS6');
+      expect(within(k).queryByRole('button', { name: /^Teslim al/ })).toBeNull();
+      expect(within(k).getByRole('button', { name: /^Sevkiyat alanına al/ }).textContent).toContain('Adet açılan pencerede');
+      sec(/SFS5/);
+      const ana = await within(k).findByRole('button', { name: /^Teslim al/ });
+      expect(ana.textContent).toContain('4 adet');
+      fireEvent.click(ana);
+      const p = await screen.findByRole('dialog', { name: /^Teslim al/ });
+      fireEvent.click(await within(p).findByRole('button', { name: /4 adedi elle al/ }));
+      await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({ yol: '/stok/fason-devirleri/8/teslim-al', govde: { alinan: 4 } }));
+    });
+
+    it.each([['LOT:ORN-LOT-1', '4 adet teslim al', { okutuldu: true, okutulanlar: ['ORN-LOT-1'] }], ['LOT:ORN-LOT-9', '4 adedi elle al', { okutuldu: false, okutulanlar: [] }]])(
+      'üretim etiketi okutulup "Teslim al"a basılınca etiket okutulmuş sayılır, bırakmaya uymayan sayılmaz: %s', async (kod, dugme, giden) => {
+        const { refakat: _r, depoKarti: _d, kartSatirlari: _k, anaEylem: _a, ...uretim } = RAFTAKI;
+        const c = { ...uretim, fasonIsleri: [fasonIsi({ miktar: '4', birakilan: { adet: 4, bilgi: null, yerler: [{ konumId: 4, adet: 4 }] }, eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 202 }] })] };
+        const { panel, istekler } = await ac({ [kod]: c }, {
+          'GET /stok/fason-adimlari/202/tasima': () => json(200, { ...TASIMA, birakmalar: [{ ...birakma, lotlar: ['ORN-LOT-1'] }] }),
+          'POST /stok/fason-devirleri/8/teslim-al': () => json(200, { teslimler: [], birakmaId: null, etiketler: [], uyari: null }),
+        });
+        await okut(panel, kod);
+        fireEvent.click(within(await within(panel).findByRole('region', { name: 'Fason işi' })).getByRole('button', { name: 'Teslim al' }));
+        const p = await screen.findByRole('dialog', { name: /^Teslim al/ });
+        fireEvent.click(await within(p).findByRole('button', { name: dugme }));
+        await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ alinan: 4, ...giden }));
+      });
+
+    it('malzeme etiketi: iş cevaptan düşse de açık pencere ve yazılan adet durur', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true }); onTestFinished(() => { vi.useRealTimers(); });
+      let dustu = false;
+      const etiket = (): OkutCozCevabi => ({
+        tur: 'teslim', kod: 'TS:55', teslim: ornekTeslim({ id: 55, no: 'TS-55', durum: 'teslim', uretimEmriId: 71 }), eylem: 'kapandi', guncel: null, adim: null,
+        ...(dustu ? {} : { fasonIsleri: [fasonIsi({ miktar: '4', birakilan: { adet: 4, bilgi: null, yerler: [{ konumId: 4, adet: 4 }] }, eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 202 }] })] }),
+      });
+      const { panel } = await ac({ 'TS:55': etiket }, { 'GET /stok/fason-adimlari/202/tasima': () => json(200, { ...TASIMA, birakmalar: [birakma] }) });
+      await okut(panel, 'TS:55');
+      fireEvent.click(within(await within(panel).findByRole('region', { name: 'Fason işi' })).getByRole('button', { name: 'Teslim al' }));
+      const p = await screen.findByRole('dialog', { name: /^Teslim al/ });
+      fireEvent.change(await within(p).findByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
+      dustu = true;
+      await vi.advanceTimersByTimeAsync(61_000);
+      await waitFor(() => expect(within(panel).queryByRole('region', { name: 'Fason işi' })).toBeNull());
+      expect(within(screen.getByRole('dialog', { name: /^Teslim al/ })).getByLabelText<HTMLInputElement>('Gördüğünüz adet').value).toBe('2');
+    });
+
+    it('üretim etiketi: kartı olmayan parçada da fason işi yazar', async () => {
+      const { refakat: _r, depoKarti: _d, kartSatirlari: _k, anaEylem: _a, ...uretim } = RAFTAKI;
+      const { panel } = await ac({ 'MLZ-1': uretim });
+      await okut(panel, 'MLZ-1');
+      const is = await within(panel).findByRole('region', { name: 'Fason işi' });
+      expect(within(is).getAllByRole('button').map((b) => b.textContent)).toEqual(['Gönder · 9 adet', 'Sevkiyat alanına al']);
+    });
   });
 
   it('kabul 9: iptal kart bugünkü kartla açılır', async () => {

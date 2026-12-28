@@ -64,7 +64,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
   });
   it('5415: bırakılan parçanın yeri ve eksik almanın nedeni düğmenin altında yazar; "Teslim al" o adımın penceresini açar', async () => {
     const S = isSatiri({ anahtar: 'fasona:70', tur: 'fason', no: 'ORN-SA-70', malzeme: 'ORN Flanş', miktar: '4', birim: 'adet', nereden: 'Çıkış alanı: ORN Torna (4)', nereye: 'ORN Kaplama', durum: 'Teslim alınacak',
-      eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 70 }], birakilan: { adet: 4, bilgi: '2/6 alındı: Yerinde eksik' } });
+      eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 70 }], birakilan: { adet: 4, bilgi: '2/6 alındı: Yerinde eksik', yerler: [{ konumId: 4, adet: 4 }] } });
     const istekler = sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([S])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/fason-adimlari/70/tasima': () => json(404, { hata: 'BULUNAMADI', mesaj: 'ORN yok' }) });
     ac('/stok');
     const satir = (await screen.findByText('ORN-SA-70')).closest('tr')!;

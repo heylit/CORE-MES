@@ -154,7 +154,7 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
     await denge();
   });
   test('kabul 2, 17, plan 52: depo listesi bırakılanı önce, yeriyle yazar; eksik alma nedeniyle durur; alan ve firma yoksa neden yazar', async () => {
-    type Depo = { durum: string; nereden: string | null; miktar: string | null; kimden?: string | null; birakilan?: { adet: number; bilgi: string | null }; eylemler: { anahtar: string }[]; emir?: { id: number } | null };
+    type Depo = { durum: string; nereden: string | null; miktar: string | null; kimden?: string | null; birakilan?: { adet: number; bilgi: string | null; yerler: { konumId: number; adet: number }[] }; eylemler: { anahtar: string }[]; emir?: { id: number } | null };
     const liste = async (): Promise<Depo[]> => (await istek<{ satirlar: Depo[] }>('yonetici', 'GET', '/stok/isler')).govde.satirlar;
     const satiri = async (e: Emir): Promise<Depo> => { const l = (await liste()).filter((x) => x.emir?.id === e.id); assert.equal(l.length, 1); return l[0]!; };
     const alan = await alanAc();
@@ -162,13 +162,13 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
     const sonra = await uretilen({ firma: await firma() }, 5, 0);
     const { birakmaId } = tamam(await birak(once, 4, 7));
     const s = await satiri(once);
-    assert.deepEqual([s.durum, s.miktar, s.birakilan, s.eylemler.map((x) => x.anahtar)], ['Teslim alınacak', '7', { adet: 4, bilgi: null }, ['fason-teslim-al', 'fasona-gonder', 'alana-al']]);
+    assert.deepEqual([s.durum, s.miktar, s.birakilan, s.eylemler.map((x) => x.anahtar)], ['Teslim alınacak', '7', { adet: 4, bilgi: null, yerler: [{ konumId: once.ist.konum, adet: 4 }] }, ['fason-teslim-al', 'fasona-gonder', 'alana-al']]);
     assert.match(s.nereden!, /^Çıkış alanı: .+ \(4\) · Bırakılmadı \(3\)$/);
     const sira = (await liste()).map((x) => x.emir?.id);
     assert.ok(sira.indexOf(once.id) < sira.indexOf(sonra.id), 'bırakılan, sonradan üretilenin de önündedir');
     assert.equal((await satiri(sonra)).birakilan, undefined);
     tamam(await teslimAl(birakmaId!, 3, 4, alan, { neden: 'Yerinde eksik' }));
-    assert.deepEqual((await satiri(once)).birakilan, { adet: 1, bilgi: '3/4 alındı: Yerinde eksik' });
+    assert.deepEqual((await satiri(once)).birakilan, { adet: 1, bilgi: '3/4 alındı: Yerinde eksik', yerler: [{ konumId: once.ist.konum, adet: 1 }] });
     tamam(await gotur(sonra, alan, 5, 5));
     const y = await satiri(sonra);
     assert.deepEqual([/^Sevkiyat alanı: ORN-FD-\d+, ORN-FD .+ \(5\)$/.test(y.nereden ?? '') || y.nereden, y.eylemler.map((x) => x.anahtar)], [true, ['fason-teslim-al', 'fasona-gonder']]);

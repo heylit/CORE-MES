@@ -506,16 +506,16 @@ test('4638 D4-6: tedarik metni talepte talep no ve durum, siparişte sipariş no
 test('5415: bırakılan parça adımın satırına yazılır; teslim alma öndedir, satır listenin başındadır', () => {
   const s = fasonaIsi(gidis4699({}), 'Depo', true)!;
   const b = (ek: Partial<AdimBirakmalari['birakmalar'][number]> = {}): AdimBirakmalari['birakmalar'][number] =>
-    ({ parca: '1:0', yer: 'ORN Tesviye', hedefYeri: null, adet: 2, ilkAdet: 2, alinan: 0, eksikNedeni: null, kisiAd: 'ORN Kişi', zaman: Z, ...ek });
+    ({ parca: '1:0', konumId: 4, yer: 'ORN Tesviye', hedefYeri: null, adet: 2, ilkAdet: 2, alinan: 0, eksikNedeni: null, kisiAd: 'ORN Kişi', zaman: Z, ...ek });
   const yaz = (birakmalar: AdimBirakmalari['birakmalar'], ek: Partial<AdimBirakmalari> = {}): IsSatiri => birakilaniYaz(s, { birakmalar, bosta: [], alinabilir: true, firmaVar: true, ...ek }, 77);
   assert.equal(yaz([]), s);
-  const iki = yaz([b(), b({ adet: 1, ilkAdet: 3, alinan: 2, eksikNedeni: 'ORN neden' }), b({ hedefYeri: 'ALAN-1, ORN A1' })], { bosta: [{ parca: '1:0', adet: 3 }] });
-  assert.deepEqual([iki.nereden, iki.birakilan], ['Çıkış alanı: ORN Tesviye (3) · Sevkiyat alanı: ALAN-1, ORN A1 (2) · Bırakılmadı (3)', { adet: 5, bilgi: '2/3 alındı: ORN neden' }]);
+  const iki = yaz([b(), b({ adet: 1, ilkAdet: 3, alinan: 2, eksikNedeni: 'ORN neden' }), b({ konumId: 5, hedefYeri: 'ALAN-1, ORN A1' })], { bosta: [{ parca: '1:0', adet: 3 }] });
+  assert.deepEqual([iki.nereden, iki.birakilan], ['Çıkış alanı: ORN Tesviye (3) · Sevkiyat alanı: ALAN-1, ORN A1 (2) · Bırakılmadı (3)', { adet: 5, bilgi: '2/3 alındı: ORN neden', yerler: [{ konumId: 4, adet: 3 }, { konumId: 5, adet: 2 }] }]);
   assert.deepEqual([iki.durum, iki.zaman, iki.kimden, iki.eylemler.map((e) => e.anahtar)], ['Teslim alınacak', Z, 'ORN Kişi', ['fason-teslim-al', 'fasona-gonder', 'alana-al']]);
   assert.equal(yaz([b({ eksikNedeni: 'ORN yerinde yok' })]).birakilan!.bilgi, '0/2 alındı: ORN yerinde yok', 'hiç alınamayanın nedeni de görünür');
   // Birleştirmede iki dalın parçası bir adettir: 9 set iki dalda 18 yazılmaz.
   const dalli = yaz([b({ parca: '1:1', adet: 9 }), b({ parca: '1:2', adet: 7 })], { bosta: [{ parca: '1:2', adet: 2 }] });
-  assert.deepEqual([dalli.birakilan!.adet, dalli.nereden], [9, 'Çıkış alanı: ORN Tesviye (9) · Bırakılmadı (2)']);
+  assert.deepEqual([dalli.birakilan!.adet, dalli.birakilan!.yerler, dalli.nereden], [9, [{ konumId: 4, adet: 9 }], 'Çıkış alanı: ORN Tesviye (9) · Bırakılmadı (2)']);
   assert.deepEqual(yaz([b()]).eylemler.map((e) => e.anahtar), ['fason-teslim-al', 'fasona-gonder'], 'hepsi bırakıldıysa alma teslim almadır');
   // Çizili alan yokken: firması olan parça olduğu yerden gider, firması da yoksa yol yoktur.
   assert.deepEqual([yaz([b()], { alinabilir: false }).durum, yaz([b()], { alinabilir: false }).eylemler.map((e) => e.anahtar)], ['Teslim alınacak', ['fasona-gonder']]);
