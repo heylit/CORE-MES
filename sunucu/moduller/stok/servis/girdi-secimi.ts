@@ -257,13 +257,17 @@ export async function elleEksiyeDus(
   db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, cikisNedeni: 'uretime_sarf' | 'fire', ilkAdim: boolean,
 ): Promise<boolean> {
   if (!(await eksikGirdiyiGec(db, y, malzemeId, statuId, eksik, ilkAdim, cikisNedeni === 'fire' ? 'hurda' : 'sayim'))) return false;
+  await eksiyeDus(db, y, malzemeId, statuId, eksik, cikisNedeni);
+  return true;
+}
+// Geçişi alınmış eksik.
+export async function eksiyeDus(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, cikisNedeni: 'uretime_sarf' | 'fire'): Promise<void> {
   await sorgular.hareketYaz(db, hareket({
     tur: 'cikis', malzemeId, miktar: bindenMetin(eksik), kisiId: y.kisiId, partiId: null, partiSecimi: null, kaynakKonumId: y.konumId, kaynakStatuId: statuId,
     kaynakKaliteDurumu: 'serbest', onayliEksi: true, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
   }));
   await bakiyeDegistir(db, { malzemeId, konumId: y.konumId, partiId: null, statuId, kaliteDurumu: 'serbest', fark: -eksik });
   await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: -eksik });
-  return true;
 }
 // 4719: eksik, sayımın baktığı yerlerde duran başka emrin payı kadarsa ve emrin kendi parçası başka yerde duruyorsa makineden gelen sayım
 // kaybolmaz: eksik bu emrin adına eksiye düşer. Emrin statüde kullanabileceği parça yoksa ret sürer. 4866: hammaddede yalnız ilk koşul aranır.
@@ -279,11 +283,18 @@ async function baskaEmrinPayiKarsilar(db: Db, y: UretimYazimi, malzemeId: number
   return await topla(true) - await topla(false) >= eksik;
 }
 // Elle girişte engel listeye girer; terminalde iz aynı işlemde yazılır ve operatöre sayım cevabında uyarı döner (sayım durmaz).
-export async function eksikGirdiyiGec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, ilkAdim: boolean, eylem: 'sayim' | 'hurda'): Promise<boolean> {
+// duran (5401): eksiğin, teslim alınmadan durduğu yerden düşülecek kadarı.
+export async function eksikGirdiyiGec(
+  db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, ilkAdim: boolean, eylem: 'sayim' | 'hurda', duran = 0n,
+): Promise<boolean> {
   const kart = await malzemeOzeti(db, malzemeId);
   const girdi = `${ilkAdim ? 'Hammadde' : 'Önceki adımın parçası'} (${kart?.kod ?? kart?.ad ?? `#${String(malzemeId)}`}) istasyonda ${bindenMetin(eksik)} eksik`;
-  const gecis = await malzemeYokGec(db, `${girdi}; istasyonda eksiye düşer.`, { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId, eylem },
+  const nasil = (eksiye: string, durandan: string): string =>
+    (duran === 0n ? eksiye : duran === eksik ? `teslim alınmamış, ${durandan}` : `${bindenMetin(duran)} teslim alınmamış, ${durandan}; ${bindenMetin(eksik - duran)} ${eksiye}`);
+  const gecis = await malzemeYokGec(db, `${girdi}; ${nasil('istasyonda eksiye düşer', 'durduğu yerden düşülür')}.`, { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId, eylem },
     { kaliteKarari: y.parcaninAdimi !== undefined, baskaEmrinParcasi: () => baskaEmrinPayiKarsilar(db, y, malzemeId, statuId, eksik, !ilkAdim) });
-  if (gecis === 'terminal') y.uyarilar?.add(`${girdi}; eksiye düştü, stok düzeltecek.${await buradakiArtanNotu(db, { malzemeId, statuId, konumId: y.konumId }, y.uretimEmriId)}`);
+  if (gecis === 'terminal') {
+    y.uyarilar?.add(`${girdi}; ${nasil('eksiye düştü, stok düzeltecek', 'durduğu yerden düşüldü')}.${await buradakiArtanNotu(db, { malzemeId, statuId, konumId: y.konumId }, y.uretimEmriId)}`);
+  }
   return gecis !== null;
 }

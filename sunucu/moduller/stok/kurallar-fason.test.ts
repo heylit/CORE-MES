@@ -135,6 +135,7 @@ describe('4492: sayım düzeltmesinde açık eksi önce kapanır', () => {
     assert.deepEqual(ozet(eksiOnceGeriAlimi(iki, new Map([[eksiYeri(1, 5), 600n]]), 1200n)), [[[5], 600n], [[4, 3], 600n]],
       'öne alınan açık eksiyi aşmaz (Risk U2); fazlası bugünkü sırada');
     assert.deepEqual(ozet(eksiOnceGeriAlimi([cikis(2, '0.6', null, true, null)], new Map([[eksiYeri(1, 5), 600n]]), 600n)), [[[2], 600n]], 'başka yerin eksisi öne alınmaz');
+    assert.deepEqual(ozet(eksiOnceGeriAlimi(liste, new Map([[eksiYeri(1, 5), 600n]]), 1200n, 200n)), [[[2], 200n], [[3, 1], 1000n]], '5401: eksiden en çok serbest dönen kadar');
   });
 });
 

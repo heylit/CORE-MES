@@ -336,8 +336,8 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
       const [soru] = await sorulan(k), uyari = await tamir(k);
       if (karar === 'ret') {
         assert.equal(soru!.redMiktar, '36', 'sorulan yalnız işlenmemiş malzemedir');
-        assert.match(soru!.notlar!.join(' '), /3 adet reddedilmişti, kırmızı kalır\./);
-        assert.match(uyari, /3 adet reddedilmişti, kırmızı kaldı\./);
+        assert.match(soru!.notlar!.join(' '), /4 adet ilk parçada reddedildi, kırmızı kalır\./);
+        assert.match(uyari, /4 adet ilk parçada reddedildi, kırmızı kaldı\./);
       } else assert.match(uyari, karar === null ? /4 adet ilk parça kararını yeniden bekliyor\./ : /^$/);
       const son = karar === 'ret' ? [[0, 0, 1], [0, 0, 3]] : karar === 'onay' ? [[1, 0, 0], [3, 0, 0]] : [[0, 1, 0], [0, 3, 0]];
       assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await ham(e.parti)], [...son, [36, 0, 0]]);
@@ -399,7 +399,7 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     await ac('orn-t40-don', e.parti);
     await adimaSay(e, 20, -1);
     assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20)], [[0, 0, 3], [0, 0, 1]]);
-    assert.match(await tamir('orn-t40-don'), /2 adet reddedilmişti, kırmızı kaldı\./);
+    assert.match(await tamir('orn-t40-don'), /4 adet ilk parçada reddedildi, kırmızı kaldı\./);
     assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await ham(e.parti)], [[0, 0, 3], [0, 0, 1], [36, 0, 0]]);
     await denge();
   });
@@ -419,7 +419,7 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     assert.equal((await ilkParca(e, 'onay', await isEmriNo(e.id, 10))).adet, 5);
     await adimaSay(e, 20, -1);
     assert.equal((await ilkParca(e, 'ret', await isEmriNo(e.id, 20))).adet, 4);
-    assert.match(await tamir('orn-t40-uc'), /2 adet reddedilmişti, kırmızı kaldı\./);
+    assert.match(await tamir('orn-t40-uc'), /: 4 adet ilk parçada reddedildi, kırmızı kaldı\.$/);
     assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await lotun(e.parti, 30), await ham(e.parti)], [[1, 0, 0], [0, 0, 2], [0, 0, 2], [35, 0, 0]]);
     await denge();
   });
@@ -436,7 +436,7 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     await adimaSay(e, 30, 2);
     await ac('orn-t40-iki', e.parti);
     assert.equal((await ilkParca(e, 'ret', await isEmriNo(e.id, 10))).adet, 5);
-    assert.match(await tamir('orn-t40-iki'), /4 adet reddedilmişti, kırmızı kaldı\./);
+    assert.match(await tamir('orn-t40-iki'), /5 adet ilk parçada reddedildi, kırmızı kaldı\./);
     assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await lotun(e.parti, 30), await ham(e.parti)], [[0, 0, 1], [0, 0, 2], [0, 0, 2], [35, 0, 0]]);
     await denge();
   });

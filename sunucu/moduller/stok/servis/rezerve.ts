@@ -35,12 +35,13 @@ import {
   rezerveSiniri,
   sahipsizStatuluHesapla,
 } from '../kurallar.ts';
+import { DONEN_PARCA_ONAYI, DONEN_PARCA_RETI, type DonenCikis, donenMiktari, donenPaylari } from '../gecen-karar-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { hamBekleyenler } from './verilen.ts';
-import { bakiyeDegistir, hareket, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
+import { bakiyeDegistir, hareket, icAkista, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
 import { type KaynakSatiri, kapaliIsSiniri } from './kapali-is.ts';
 import { artandanAyrilmasin, artaniAsmasin } from './artan-kapisi.ts';
 import {
@@ -407,12 +408,41 @@ export async function eksiOnceCikislariGeriAl(
     if (!h.onayliEksi || h.partiId !== null || acik.has(yer)) continue;
     acik.set(yer, await lotsuzAcik(db, malzemeId, { konumId: h.konumId, statuId: h.statuId, kaliteDurumu: 'serbest' }, aile ??= await bolunmeAilesi(db, y.uretimEmriId)));
   }
+  const cikan = cikislar.find((h) => h.kaliteDurumu === 'karar_bekliyor') ?? cikislar[0];
+  const haller = cikan === undefined ? null : y.donenHali?.({ malzemeId, statuId: cikan.statuId }) ?? null, hedef = haller === null ? null : donenMiktari(miktar, haller);
+  // 5401: açık eksi, serbest sayılmış parçanındır. Dönenin bekleyen ya da reddedilmiş payı onu kapatırsa yerinde duran serbest parça onların yerine dönmüş olur.
   // Risk U4: eksi adımında bölünen çıkışın yeniden yazılan kalanı son adımda (bugünkü sıranın arkasında) geri alınabilir kalır.
-  const adimlar = eksiOnceGeriAlimi(cikislar, acik, miktar);
-  const yeniler: sorgular.GeriAlinacakCikis[] = [];
+  const adimlar = eksiOnceGeriAlimi(cikislar, acik, miktar, hedef?.serbest ?? miktar);
+  const yeniler: sorgular.GeriAlinacakCikis[] = [], gelen = { bekleyen: 0n, red: 0n };
   for (const [i, a] of adimlar.entries()) {
-    yeniler.push(...await cikislariGeriAl(db, y, malzemeId, i === adimlar.length - 1 ? [...a.cikislar, ...yeniler] : a.cikislar, a.miktar, cikisNedeni));
+    const son = i === adimlar.length - 1, satirlar = son ? [...a.cikislar, ...yeniler] : a.cikislar;
+    if (haller === null || !son) { yeniler.push(...await cikislariGeriAl(db, y, malzemeId, satirlar, a.miktar, cikisNedeni)); continue; }
+    const donenler = donenPaylari(satirlar, miktar, haller, miktar - a.miktar);
+    await bugunkuHaliyleGeriAl(db, y, malzemeId, donenler, cikisNedeni);
+    for (const p of donenler.flatMap((x) => x.paylar)) if (p.kalite === 'red') gelen.red += p.miktar; else if (p.kalite === 'karar_bekliyor') gelen.bekleyen += p.miktar;
   }
+  if (haller !== null && hedef !== null) await haller.tamamla(y, gelen, { bekleyen: hedef.bekleyen - gelen.bekleyen, red: hedef.red - gelen.red });
+}
+// 5401: çıkış yazıldığı kaliteyle geri alınır; parça o çıktıktan sonra kararını almışsa bugünkü kalitesine çevrilir.
+async function bugunkuHaliyleGeriAl(
+  db: Db, y: UretimYazimi, malzemeId: number, donenler: readonly DonenCikis<sorgular.GeriAlinacakCikis>[], cikisNedeni: 'uretime_sarf' | 'fire',
+): Promise<void> {
+  for (const { cikis, miktar, paylar } of donenler) {
+    await cikislariGeriAl(db, y, malzemeId, [cikis], miktar, cikisNedeni);
+    for (const p of paylar) {
+      if (p.kalite === cikis.kaliteDurumu) continue;
+      await donenKarariniYaz(db, y, { malzemeId, partiId: cikis.partiId, konumId: cikis.konumId, statuId: cikis.statuId, kaynak: cikis.kaliteDurumu, hedef: p.kalite, miktar: p.miktar });
+    }
+  }
+}
+// 5401: parçanın, sayıldığı adımdayken verilmiş kararı; döndüğü yerde, kalitenin hareketiyle yazılır.
+export async function donenKarariniYaz(
+  db: Db, y: UretimYazimi, d: { malzemeId: number; partiId: number | null; konumId: number; statuId: number | null; kaynak: KaliteDurumu; hedef: KaliteDurumu; miktar: bigint },
+): Promise<void> {
+  await icAkista(db, 'kalite', () => statuTasi(db, y.kisiId, {
+    malzemeId: d.malzemeId, partiId: d.partiId, kaynakKonumId: d.konumId, hedefKonumId: d.konumId, kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKalite: d.kaynak, hedefKalite: d.hedef,
+    miktar: d.miktar, uretimEmriId: y.uretimEmriId, eksiden: false, aciklama: `${d.hedef === 'red' ? DONEN_PARCA_RETI : DONEN_PARCA_ONAYI} · ${y.aciklama}`.slice(0, 200),
+  }));
 }
 export async function cikislariGeriAl(
   db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',

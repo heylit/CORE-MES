@@ -50,6 +50,7 @@ import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, adimYenidenAcildiBildir, ayirmayiGeriVer, type AyirmaSonucu, emirBekletmesiDegistiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-siniri.ts';
+import { adimGecisi } from './adim-gecisi.ts';
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
 import * as sorgular from './sorgular.ts';
@@ -1883,26 +1884,24 @@ async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: Kal
     g.satirlar.push({ zaman, adet });
     gruplar.set(anahtar, g);
   }
-  // İş emri başına, refakat partileriyle toplanır: stok kararı partinin kendi bakiyesine uygular.
-  const adimlar = new Map<number | null, Map<number | null, number>>();
-  for (const { grup: g, satirlar } of gruplar.values()) {
-    let grupAdedi = 0;
-    for (const a of kararAnlari(satirlar)) {
-      await sorgular.kararSatirlariEkle(db, id, g, karar === 'onay' ? 'saglam' : 'red', a.zaman, a.adet, an, kisiId);
-      grupAdedi += a.adet;
-    }
-    const partiler = adimlar.get(g.isEmriId) ?? new Map<number | null, number>();
-    partiler.set(g.refakatPartisiId, (partiler.get(g.refakatPartisiId) ?? 0) + grupAdedi);
-    adimlar.set(g.isEmriId, partiler);
-  }
   let toplam = 0;
   const uyarilar: string[] = [];
-  for (const [isEmriId, partiAdetleri] of adimlar) {
+  for (const isEmriId of new Set([...gruplar.values()].map((x) => x.grup.isEmriId))) {
+    // Satırlardan önce: stok, hangi parçanın bu kararı beklediğini karar verilmemiş hâliyle görür. Birkaç adım birlikte kapanırken de sırayla.
+    const gecis = isEmriId === null ? null : await adimGecisi(db, id);
+    // Refakat partileriyle toplanır: stok kararı partinin kendi bakiyesine uygular.
+    const partiAdetleri = new Map<number | null, number>();
+    for (const { grup: g, satirlar } of [...gruplar.values()].filter((x) => x.grup.isEmriId === isEmriId)) {
+      for (const a of kararAnlari(satirlar)) {
+        await sorgular.kararSatirlariEkle(db, id, g, karar === 'onay' ? 'saglam' : 'red', a.zaman, a.adet, an, kisiId);
+        partiAdetleri.set(g.refakatPartisiId, (partiAdetleri.get(g.refakatPartisiId) ?? 0) + a.adet);
+      }
+    }
     const partiler = [...partiAdetleri].filter(([, adet]) => adet !== 0).map(([refakatPartisiId, adet]) => ({ refakatPartisiId, adet }));
     const adet = partiler.reduce((t, p) => t + p.adet, 0);
     if (adet === 0) continue;
     if (karar === 'onay') await sorgular.bitmisSaglamaEkle(db, id, isEmriId, adet);
-    const uyari = await kaliteKarariBildir(db, { uretimEmriId: id, isEmriId, kisiId, karar, partiler });
+    const uyari = await kaliteKarariBildir(db, { uretimEmriId: id, isEmriId, kisiId, karar, partiler, gecis });
     if (uyari !== null) uyarilar.push(uyari);
     toplam += adet;
   }

@@ -38,13 +38,13 @@ export async function lotuBagla(sahip: TestVeritabani['sahip'], partiId: number,
   try { await sahip.sorgu('UPDATE stok_parti SET uretim_emri_id = $2 WHERE id = $1', [partiId, uretimEmriId]); } finally { await sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
 }
 
-// Serbest parça satırdan işin adı yazılmadan eksilir: işin kaydı ile yerdeki parçası ayrılır.
-export async function isizCikar(vt: TestVeritabani['vt'], x: { malzemeId: number; konumId: number; partiId: number; statuId: number }, adet: number, kisiId: number): Promise<void> {
+// Parça satırdan işin adı yazılmadan eksilir: işin kaydı ile yerdeki parçası ayrılır.
+export async function isizCikar(vt: TestVeritabani['vt'], x: { malzemeId: number; konumId: number; partiId: number; statuId: number }, adet: number, kisiId: number, kaliteDurumu: KaliteDurumu = 'serbest'): Promise<void> {
   await vt.tx(async (db) => {
     await hareketYaz(db, hareket({
-      tur: 'cikis', cikisNedeni: 'diger', aciklama: 'ORN', malzemeId: x.malzemeId, partiId: x.partiId, partiSecimi: 'kisi', miktar: String(adet), kisiId, kaynakKonumId: x.konumId, kaynakStatuId: x.statuId, kaynakKaliteDurumu: 'serbest',
+      tur: 'cikis', cikisNedeni: 'diger', aciklama: 'ORN', malzemeId: x.malzemeId, partiId: x.partiId, partiSecimi: 'kisi', miktar: String(adet), kisiId, kaynakKonumId: x.konumId, kaynakStatuId: x.statuId, kaynakKaliteDurumu: kaliteDurumu,
     }));
-    await bakiyeDegistir(db, { ...x, kaliteDurumu: 'serbest', fark: BigInt(adet) * -1000n });
+    await bakiyeDegistir(db, { ...x, kaliteDurumu, fark: BigInt(adet) * -1000n });
   });
 }
 

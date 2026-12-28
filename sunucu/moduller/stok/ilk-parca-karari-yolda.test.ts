@@ -233,12 +233,16 @@ describe('İlk parça kararı yoldaki parçaya', () => {
     const a = await emirAc(20);
     const op = await kisi('operator');
     const [bir, iki] = [await isEmriNo(a.id, 10), await isEmriNo(a.id, 20)];
-    const say = (isEmriId: number, adet: number) => tx((db) => emirSayim(db, op, a.id, sayimGovdesi.parse({ tur: 'saglam', adet }), { kararBekliyor: true, isEmriId }));
+    const say = (isEmriId: number, adet: number, secenek: { kararBekliyor: true } | { ilkParca: 'gerekmez' } = { kararBekliyor: true }) =>
+      tx((db) => emirSayim(db, op, a.id, sayimGovdesi.parse({ tur: 'saglam', adet }), { ...secenek, isEmriId }));
+    // OP 20'nin beklettiği 5 parça OP 10'un sağlam parçasından sayılır; OP 10'un bekleyen 3 parçası yanlarında durur.
     await tx((db) => emirBaslat(db, op, a.id, undefined, undefined, bir));
-    await say(bir, 8);
-    await alindi(await yola(a, 8), 8);
+    await say(bir, 5, { ilkParca: 'gerekmez' });
+    await alindi(await gonder(a, 5), 5);
     await tx((db) => emirBaslat(db, op, a.id, undefined, undefined, iki));
     await say(iki, 5);
+    await say(bir, 3);
+    await alindi(await yola(a, 3), 3);
     const t = await gonder({ ...a, ist: yer.freze }, 2, { kaliteDurumu: 'karar_bekliyor', statuId: statu.get(20)!, hedef: { istasyonId: yer.depo.id } });
     const y = await kisi('yonetici');
     await tx((db) => kararliSayimiSonuclandir(db, y.id, a.id, 'ret', bir));

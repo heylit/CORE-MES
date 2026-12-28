@@ -14,6 +14,7 @@ import {
 import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import type { Dizi } from './elle-payi-ortak.test.ts';
+import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 import { hataliLotOrtami, kaliteOrtami } from './hatali-lot-ortak.test.ts';
 import { PARCA_GECISLERI, type GecisIslemi } from './parca-gecisi-kurallar.ts';
 import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
@@ -574,6 +575,42 @@ describe('parça geçişleri: fasondan dönen parça son adımda yerinde sayıl�
     const isin = (await gecisleriOku(o().vt)).filter((x) => x.hareket.uretimEmriId === e.id);
     assert.deepEqual(isin.slice(-2).map((x) => x.kalite), [[kalite, 'karar_bekliyor'], ['karar_bekliyor', kalite]]);
     assert.deepEqual(isin.filter((x) => x.fazla > 0n), []);
+  });
+});
+
+// 5401: OP 10'un ilk parça kararını bekleyen parça sonraki adımda sayılır. Kapanan eksinin ve ters çevirmenin kutusu tabloya yazılmaz, gecisleriTopla çağrılmaz.
+describe('parça geçişleri: kararını beklerken ilerlemiş parça', { timeout: 120_000 }, () => {
+  const { ac, adimaSay, alindi, gonder, istasyon, kararVer, o } = gecenKararOrtami('stok_gecis_gecen');
+  const gecisleri = async (e: { id: number }): Promise<string[]> => {
+    const isin = (await gecisleriOku(o().vt)).filter((x) => x.hareket.uretimEmriId === e.id);
+    assert.deepEqual(isin.filter((x) => x.fazla > 0n), []);
+    return isin.filter((x) => x.kalite[0] !== x.kalite[1]).map((x) => `${x.islem} ${x.kalite.join(' > ')}`);
+  };
+  test('yoldayken sayılmış parça gelince eksisinin yerine geçer, serbest kalmaz', async () => {
+    const e = await ac();
+    await adimaSay(e, 10, 4, true);
+    const t = await gonder(e, 3, { kaliteDurumu: 'karar_bekliyor' });
+    await adimaSay(e, 20, 3);
+    await alindi(t, 3);
+    assert.ok((await gecisleri(e)).includes('elle karar_bekliyor > serbest'));
+  });
+  test('sayılmamış ara adıma dönen reddedilmiş parça, oradaki eksiyi kapatır', async () => {
+    const e = await ac({ adimlar: 4, op30: await istasyon('talasli'), opler: [10, 20, 30] });
+    await adimaSay(e, 10, 1);
+    await adimaSay(e, 10, 2, true);
+    await adimaSay(e, 30, 3);
+    await kararVer(e, 10, 'ret');
+    await adimaSay(e, 30, -2);
+    assert.ok((await gecisleri(e)).includes('terminal red > serbest'));
+  });
+  test('önceki adımın kararı parçaya döndüğünde yazılıyorsa kalitenin geçişidir', async () => {
+    const e = await ac();
+    await adimaSay(e, 10, 3, true);
+    await alindi(await gonder(e, 3, { kaliteDurumu: 'karar_bekliyor' }), 3);
+    await adimaSay(e, 20, 3, true);
+    await kararVer(e, 10, 'onay');
+    await adimaSay(e, 20, -3, true);
+    assert.deepEqual((await gecisleri(e)).slice(-1), ['kalite karar_bekliyor > serbest']);
   });
 });
 

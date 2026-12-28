@@ -72,8 +72,8 @@ export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, p
 // uygunsuzluğa geri verilir. Üçü aynı işlemdedir: parça hiçbir an kullanıma açılmaz, sonuç kararın uygunsuzluktan önce verilmesiyle aynıdır.
 export interface KararIsleyici {
   oku(): Promise<BekleyenHal>;
-  // Yerin gerçekten bekleyenini aşan kadarı uygunsuzluktan çekilir. bekleyen verilmezse (yoldaki teslim) çekilmez.
-  cevir(yer: LotYeri & { bekleyen?: bigint }, miktar: bigint): Promise<number>;
+  // Yerin gerçekten bekleyenini aşan kadarı uygunsuzluktan çekilir. bekleyen verilmezse (yoldaki teslim) çekilmez. hedef verilmezse kararınkidir.
+  cevir(yer: LotYeri & { bekleyen?: bigint; hedef?: KaliteDurumu }, miktar: bigint): Promise<number>;
   // Parçanın uygunsuzlukta duran bekleyeni var mıydı; karara bağlanan miktar.
   uygunsuzlukVar: boolean;
   uygunsuzluktan: () => bigint;
@@ -114,14 +114,14 @@ export async function kararIsleyicisi(db: Db, g: Parca & {
   return {
     oku: () => uygunsuzluksuzOku(db, g, paylar, uretimEmriId), uygunsuzlukVar: paylar.length > 0, uygunsuzluktan: () => uygunsuzluktan,
     sahipleri: (yerler) => [...new Set(paylar.filter((p) => yerler.some((y) => ayniLot(p, y))).map((p) => p.sahip!))],
-    cevir: async ({ konumId, partiId, bekleyen }, miktar) => {
+    cevir: async ({ konumId, partiId, bekleyen, hedef = g.hedef }, miktar) => {
       const cekilen = bekleyen === undefined ? [] : await cek({ konumId, partiId }, miktar - bekleyen);
       const id = await kaliteDegistir(db, g.kisiId, {
-        malzemeId, statuId, konumId, partiId, kaynak: 'karar_bekliyor', hedef: g.hedef, miktar, uretimEmriId, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0,
+        malzemeId, statuId, konumId, partiId, kaynak: 'karar_bekliyor', hedef, miktar, uretimEmriId, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0,
       });
       for (const c of cekilen) {
         uygunsuzluktan += c.miktar;
-        if (g.hedef !== 'red') await payiYaz(c.pay, g.hedef, 'red', c.miktar, `${g.aciklama}${UYGUNSUZLUK_SURUYOR}${emirEki}`);
+        if (hedef !== 'red') await payiYaz(c.pay, hedef, 'red', c.miktar, `${g.aciklama}${UYGUNSUZLUK_SURUYOR}${emirEki}`);
       }
       return id;
     },

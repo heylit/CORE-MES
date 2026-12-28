@@ -384,26 +384,26 @@ export const ayrilanUyarisi = (opNo: number | null, s: AyrilanSiniri): string =>
 
 // 4492: hurda ve sarf geri almada emrin onaylı eksi partisiz çıkışı, yerinde (konum, statü) partisiz bakiye hâlâ eksiyken önce geri alınır;
 // öne alınan miktar yer başına açık eksiyi aşmaz (Risk U2: kimliksiz artı stok doğmaz). Adımlar sırayla geri alınır; son adım kalan
-// çıkışlar ve kalan miktardır (bugünkü sıra, en yeniden).
+// çıkışlar ve kalan miktardır (bugünkü sıra, en yeniden). enCok: istenenin eksiden dönebilecek bölümü.
 export const eksiYeri = (konumId: number, statuId: number | null): string => `${String(konumId)}:${String(statuId)}`;
 export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }>(
-  cikislar: readonly T[], acikEksi: ReadonlyMap<string, bigint>, istenen: bigint,
+  cikislar: readonly T[], acikEksi: ReadonlyMap<string, bigint>, istenen: bigint, enCok = istenen,
 ): { cikislar: T[]; miktar: bigint }[] {
   const adimlar: { cikislar: T[]; miktar: bigint }[] = [];
   const kullanilan = new Set<T>();
-  let kalan = istenen;
+  let eksiden = 0n;
   const eksiler = cikislar.filter((h) => h.onayliEksi && h.partiId === null && h.kaliteDurumu === 'serbest');
   for (const yer of new Set(eksiler.map((h) => eksiYeri(h.konumId, h.statuId)))) {
     const satirlar = eksiler.filter((h) => eksiYeri(h.konumId, h.statuId) === yer);
-    const miktar = enAzi(enAzi(kalan, acikEksi.get(yer) ?? 0n), satirlar.reduce((t, h) => t + binde(h.miktar), 0n));
+    const miktar = enAzi(enAzi(enCok - eksiden, acikEksi.get(yer) ?? 0n), satirlar.reduce((t, h) => t + binde(h.miktar), 0n));
     if (miktar <= 0n) continue;
     const secilen: T[] = [];
     let t = 0n;
     for (const h of satirlar) { if (t >= miktar) break; secilen.push(h); kullanilan.add(h); t += binde(h.miktar); }
     adimlar.push({ cikislar: secilen, miktar });
-    kalan -= miktar;
+    eksiden += miktar;
   }
-  adimlar.push({ cikislar: cikislar.filter((h) => !kullanilan.has(h)), miktar: kalan });
+  adimlar.push({ cikislar: cikislar.filter((h) => !kullanilan.has(h)), miktar: istenen - eksiden });
   return adimlar;
 }
 

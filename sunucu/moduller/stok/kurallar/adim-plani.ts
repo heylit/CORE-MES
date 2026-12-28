@@ -240,8 +240,8 @@ export interface ReceteGirdisi { malzemeNo: number; miktar: string; bolen?: numb
 export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oran?: GelenOrani; oncekiIstenen: bigint };
 export interface UretimAdimPlani {
   // tasinan: önceki adımlardan gelen parça; statüsüz olsa da istasyonda ya da üretim çıkışında bulunabilir.
-  // birim: miktarı yuvarlanan kalemde bir adedin miktarı (bolunmePayi).
-  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; birim?: string }[];
+  // birim: miktarı yuvarlanan kalemde bir adedin miktarı (bolunmePayi). oran: bir adede birden çok parça giriyorsa (kusurluAdet).
+  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; birim?: string; oran?: GelenOrani }[];
   cevirme: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; birim?: string } | null;
   // malzemeId null: emrin ürünü. statuId: birleştirmede dalların parçasından doğan ürün adımın statüsüne girer (1348 a); öteki hâllerde yok.
   giris: { malzemeId: number | null; miktar: bigint; statuId?: number | null } | null;
@@ -438,7 +438,7 @@ export function dalliAdimPlani(g: {
     }
     return { sarflar, cevirme, giris };
   }
-  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...gelenYuvarlanan(p), ...mirasi(p) });
+  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...gelenYuvarlanan(p), ...mirasi(p), ...(p.oran !== undefined && p.oran.pay > p.oran.payda ? { oran: p.oran } : {}) });
   if (cevirmeli && tasinanGirdide && g.statuId !== null) {
     cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: null, hedefStatuId: g.statuId, miktar: adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki), ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen) };
   } else if (cevirmeli && g.kaynak === 'birlesme') {
