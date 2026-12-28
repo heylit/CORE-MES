@@ -45,6 +45,10 @@ describe('teslim al ve gönder', () => {
     expect([2, 4, null].map((n) => istasyondanAlinacak({ teslim: { ...TESLIM, siralar: [[ist, depo]] } }, n))).toEqual([2, 3, 3]);
     expect(istasyondanAlinacak({ teslim: { ...TESLIM, siralar: [[depo, ist], [ist, depo]] } }, 5)).toBe(3);
     expect([teslimEngeli(b, 3), teslimEngeli({ teslim: { ...TESLIM, alir: false } }, 0), teslimEngeli({ teslim: null }, 0)]).toEqual([null, null, null]);
+    // Teslim almadan gidebilecek adet: birleştirmede en az veren dal belirler; istasyondaki öndeyse hiçbiri gidemez.
+    const yetkisiz = (siralar: NonNullable<DepoGonderimBilgisi['teslim']>['siralar']) => teslimEngeli({ teslim: { ...TESLIM, alir: false, siralar } }, 3);
+    expect(yetkisiz([[depo, ist], [{ istasyonda: false, adet: 2 }, ist]])).toBe('Şimdi en çok 2 adet gönderebilirsiniz; kalan 3 parçayı önce depo teslim almalı.');
+    expect(yetkisiz([[ist, depo]])).toBe('Bu 3 parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.');
   });
   it('düğme "Teslim al ve gönder" olur, parçanın yeri ve bırakan yazar; adet alandakine inince soru kalkar; tek istek gider', async () => {
     const x = await pencereAc({});
@@ -60,6 +64,11 @@ describe('teslim al ve gönder', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(x.yazilan()).toEqual([{ birak: 'fason:9', gorulenIsId: null, tasima: 'firma', eylem: 'gonder', adet: 5 }]);
   });
+  it('istasyondaki yerlerin en çok üçü yazılır, kalanı sayıyla', async () => {
+    const x = await pencereAc({ teslim: { ...TESLIM, yerler: [1, 2, 3, 4, 5, 6].map((n) => ({ yer: `ORN Torna ${String(n)}`, adet: n, birakan: null })) } });
+    expect(x.p.textContent).toContain('İstasyonda duranlar:');
+    expect(within(x.p).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['ORN Torna 1: 1 adet', 'ORN Torna 2: 2 adet', 'ORN Torna 3: 3 adet', 've 3 yer daha']);
+  });
   it('plan 47: pencere kapatılırsa hiçbir istek yazılmaz; bizim araçta plansız gönderim de teslim alır', async () => {
     const x = await pencereAc({ tasima: 'biz' });
     expect(x.dugmeler()).toEqual(['Teslim al ve plansız gönder']);
@@ -70,7 +79,7 @@ describe('teslim al ve gönder', () => {
   it('plan 42: teslim alma yetkisi olmayan istasyondakini gönderemez, nedeni yazar; alandakini gönderir', async () => {
     const x = await pencereAc({ teslim: { ...TESLIM, alir: false } }, SEVKIYATCI);
     expect([x.dugmeler(), x.dugme('Gönder').disabled]).toEqual([['Gönder'], true]);
-    expect(x.p.textContent).toContain('Bu 3 parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.');
+    expect(x.p.textContent).toContain('Şimdi en çok 4 adet gönderebilirsiniz; kalan 3 parçayı önce depo teslim almalı.');
     x.yaz('4');
     expect(x.dugme('Gönder').disabled).toBe(false);
   });

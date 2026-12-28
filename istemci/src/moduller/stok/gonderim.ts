@@ -39,8 +39,17 @@ export function istasyondanAlinacak(b: Pick<DepoGonderimBilgisi, 'teslim'>, cika
     return istasyondan;
   }));
 }
-export const teslimEngeli = (b: Pick<DepoGonderimBilgisi, 'teslim'>, alinacak: number): string | null =>
-  alinacak === 0 || b.teslim?.alir !== false ? null : `Bu ${String(alinacak)} parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.`;
+// Teslim almadan gidebilecek en çok adet: her sırada istasyondakinden önce gelenler.
+const teslimsizGiden = (b: Pick<DepoGonderimBilgisi, 'teslim'>): number => Math.min(...(b.teslim?.siralar ?? []).map((sira) => {
+  const ilk = sira.findIndex((y) => y.istasyonda && y.adet > 0);
+  return sira.slice(0, ilk < 0 ? sira.length : ilk).reduce((t, y) => t + y.adet, 0);
+}));
+export function teslimEngeli(b: Pick<DepoGonderimBilgisi, 'teslim'>, alinacak: number): string | null {
+  if (alinacak === 0 || b.teslim?.alir !== false) return null;
+  const giden = teslimsizGiden(b);
+  return giden > 0 ? `Şimdi en çok ${String(giden)} adet gönderebilirsiniz; kalan ${String(alinacak)} parçayı önce depo teslim almalı.`
+    : `Bu ${String(alinacak)} parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.`;
+}
 
 // kalan: yazılan adetten sonra kalemde kalan, birimiyle; hepsi çıkıyorsa null.
 export function gonderimUyarilari(b: Bilgi, s: GonderimSecimi, kalan: string | null): string[] {
