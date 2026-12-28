@@ -521,6 +521,11 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     const s = r.govde.kararlar[0]!.stokEtkisi!;
     assert.deepEqual([await bakiye(m), s.iadeBekliyor, s.uygunsuzluklar.map((u) => [u.acik, u.ayrilan])], [{ 'karantina:karar_bekliyor': 2 }, true, [[true, '0']]]);
+    const f = await ecoYaz(o().sahip, yoneticiId, [m], [{ hedef: 'stok', hedefId: i.parti }]);
+    for (const surum of [1, 2]) {
+      const b = await istek<EmirCevabi>('POST', `/degisiklik-yonetimi/emirler/${String(f.id)}/mrb-karar`, { kararId: f.kararlar[0], kod: 'beklet', sapmaReferansi: null, aciklama: null, surum });
+      assert.equal(b.govde.kararlar[0]?.stokEtkisi?.uygunsuzluklar.length, 1, 'ikinci bekletme iadeyi ayrılmamış sayıp yeni kayıt açmaz');
+    }
   });
 
   test('5399 K17: uygunsuzluğa iadenin kendi lotu yazılırsa parça ayrılmaz, ileti kararın nerede verileceğini söyler', async () => {
