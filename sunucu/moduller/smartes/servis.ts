@@ -741,27 +741,21 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
   let hatali = 0;
   let kalan = GONDERIM_TUR_SINIRI;
 
-  // Süre gönderimi kapalıyken var olan iş emrinin süresi SmartES'teki değerdir; WorkordersList tur başına en çok bir kez okunur.
+  // Süre gönderimi kapalıyken var olan iş emrinin süresi SmartES'teki değerdir; liste tur başına en çok bir kez okunur.
   let mevcut: Map<string, SmartesSureleri | string> | IstemciHatasi | null = null;
-  const mevcutSureler = async (no: string): Promise<SmartesSureleri | string> => {
+  // Liste iş emrini planlanan başlangıcıyla süzer ve bugünde biter: ileri tarihli ya da pencereden eski iş orada çıkmaz, süresi numarasıyla okunur.
+  const isinSureleri = async (no: string): Promise<SmartesSureleri | string> => {
     if (mevcut === null) {
       const r = await okumaCagrisi(istemci, ILERLEME_METODU, ilerlemeParametreleri(o.saat()), o.saat());
-      mevcut = r.tur === 'basarili'
-        ? mevcutSureleriOku(r.deger, r.deger.semaSutunlari)
-        : r;
+      mevcut = r.tur === 'basarili' ? mevcutSureleriOku(r.deger, r.deger.semaSutunlari) : r;
     }
     if ('tur' in mevcut) return `SmartES'teki süre okunamadı: ${hataMetni(mevcut)}`;
     const m = mevcut.get(no);
-    if (m === undefined) return `SmartES'te ${no} iş emri ${ILERLEME_METODU} içinde bulunamadı; süresi korunamadığı için gönderilmedi`;
-    return m;
-  };
-  // Bekletmenin pasife aldığı iş son 30 günün dışında planlıysa listede çıkmaz ve pasif kalırdı: süresi numarasıyla okunur.
-  const isinSureleri = async (isEmriId: number, no: string): Promise<SmartesSureleri | string> => {
-    const m = await mevcutSureler(no);
-    if (typeof m !== 'string' || izler.get(isEmriId)?.kapatti == null) return m;
+    if (m !== undefined) return m;
     const { bas: ilk, son } = kayitPenceresi(o.saat());
     const r = await okumaCagrisi(istemci, ILERLEME_METODU, uretilenParametreleri({ ad: 'WorkOrderNo', deger: no }, ilk, son, false), o.saat());
-    return r.tur === 'basarili' ? mevcutSureleriOku(r.deger, r.deger.semaSutunlari).get(no) ?? m : `SmartES'teki süre okunamadı: ${hataMetni(r)}`;
+    if (r.tur !== 'basarili') return `SmartES'teki süre okunamadı: ${hataMetni(r)}`;
+    return mevcutSureleriOku(r.deger, r.deger.semaSutunlari).get(no) ?? `SmartES'te ${no} iş emri ${ILERLEME_METODU} içinde bulunamadı; süresi korunamadığı için gönderilmedi`;
   };
 
   // SmartES "tamam" deyip işi pasif bırakabilir: bekletmenin kapattığı iş, yeni değeriyle yazıldıktan sonra yeniden okunur.
@@ -900,7 +894,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     }
     // SmartES'te kabul edilmiş iş emri (önceki özet var): süre kapalıyken SmartES'teki süre aynen geri gider.
     if (!sureAcik && g?.ozet != null) {
-      const m = await isinSureleri(a.isEmriId, no);
+      const m = await isinSureleri(no);
       if (typeof m === 'string') {
         await bekle(m, ozet);
         continue;
@@ -939,9 +933,16 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       const ozet = g.ozet ?? '';
       let sureler: SmartesSureleri | null = null;
       if (!ozetteSureVarMi(ozet)) {
-        const m = await mevcutSureler(g.smartesIsEmriNo);
-        // SmartES'te bulunamayan ya da süresi okunamayan iş emri bu tur kapatılmaz; sonraki turda yeniden denenir.
-        if (typeof m === 'string') continue;
+        const m = await isinSureleri(g.smartesIsEmriNo);
+        // SmartES'te bulunamayan ya da süresi okunamayan iş emri kapatılmaz: nedeni yazılır ve artan beklemeyle denenir, yoksa her tur yeniden
+        // okunur ve sınırı doldurup ötekilerin kapanmasını durdururdu.
+        if (typeof m === 'string') {
+          const zaman = o.saat();
+          const hata = { tur: 'hata' as const, hata: kirp(m), sonraki: new Date(zaman.getTime() + geriCekilmeMs(g.ardisikHata + 1)), denenen: ozet, cagrisiz: true as const };
+          await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId: g.isEmriId, smartesIsEmriNo: g.smartesIsEmriNo, zaman, sonuc: hata, vardi: true }) });
+          hatali++;
+          continue;
+        }
         sureler = m;
       }
       const p = kapanisParametreleri(ozet, kapanis, sureler);
