@@ -94,14 +94,15 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
   // 320 a: kapanışın parti listesi onay işlemiyle açılır; parti başına miktar onay ucundan servise gider.
-  test('kısmi serbest bırakma: parti listesi onay yetkisi ister; onay ucu miktarları işler, NCR\'nin olmayan partisi kapanışı yazdırmaz', async () => {
+  test('kısmi serbest bırakma: parti listesi onay yetkisi ister; onay ucu miktarları işler, NCR\'nin olmayan partisi kapanışı yazdırmaz, adetsiz kapanış yazılır', async () => {
     await ret(403, 'YETKI_YOK', c.opr, 'GET', '/kalite-merkezi/ncr/ncr_kb1/karantina-partileri');
     assert.deepEqual(await tamam(c.mud, 'GET', '/kalite-merkezi/ncr/ncr_kb1/karantina-partileri'), { partiler: [] });
     const n = await yaz(c.kal, 'ncr', 'ncr_kb1', { no: 'NCR-KB1', durum: 'Açık' });
-    await ret(400, 'DOGRULAMA', c.yon, 'POST', '/kalite-merkezi/kayitlar/ncr/ncr_kb1/onayla', {
-      govde: { no: 'NCR-KB1', durum: 'Kapalı', mrb: 'Tamir' }, surum: n.surum, serbestMiktarlar: [{ partiId: 999999, miktar: '1' }],
-    });
+    const kapali = { govde: { no: 'NCR-KB1', durum: 'Kapalı', mrb: 'Tamir' }, surum: n.surum };
+    await ret(409, 'ONAY_GEREKLI', c.yon, 'POST', '/kalite-merkezi/kayitlar/ncr/ncr_kb1/onayla', { ...kapali, serbestMiktarlar: [{ partiId: 999999, miktar: '1' }] });
     assert.deepEqual(govdesi(await akis(c.kal), 'ncr', 'ncr_kb1'), [{ no: 'NCR-KB1', durum: 'Açık' }]);
+    await tamam(c.yon, 'POST', '/kalite-merkezi/kayitlar/ncr/ncr_kb1/onayla', kapali);
+    assert.deepEqual(govdesi(await akis(c.kal), 'ncr', 'ncr_kb1'), [kapali.govde]);
   });
 
   test('değişiklik akışı: kayıt olduğu gibi döner, her yazma sürümü artırır, sonraki sürümler yalnız yenileri verir, silinen gövdesiz gelir', async () => {
