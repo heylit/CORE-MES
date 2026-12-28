@@ -228,6 +228,22 @@ describe('4283 yeni emir formu', () => {
     expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('7');
   });
 
+  it('5463: form satırsız derken satır oluştuysa pencere formdaki projeyle açılır; vazgeçince emir açılmaz', async () => {
+    const iki = [TEK.projeler[0]!, SATIRSIZ];
+    const istekler = sunucu(() => json(200, { ...TEK, projeler: iki }), () => json(200, { ...TEK, projeler: [iki[0]!, { ...SATIRSIZ, satirlar: [satir(81, '2030-05-01')] }] }));
+    yeniEmirAc();
+    const form = await formAc();
+    await aramaliSec(form, 'Proje', 'ORN_PRJ.08');
+    miktarYaz(form, '7');
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Üretim emri için proje' });
+    expect((within(pencere).getByRole('radio', { name: /ORN_PRJ\.08/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull());
+    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+    expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('7');
+  });
+
   it('5463: sunucu taslak sipariş yüzünden reddederse ileti görünür, form dolu kalır', async () => {
     sunucuKur(kisi, {
       durum: rotaDurumu(),

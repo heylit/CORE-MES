@@ -67,4 +67,10 @@ describe('Siparişi olmayan proje (5463)', () => {
     render(<EmirProjeSecimi secenekler={satirsiz} onProje={5} bitir={vi.fn()} />);
     expect(screen.getByRole('status').textContent).toBe('Emir SS-2026-0001 / satır 1 satırına bağlanır.');
   });
+  it('formun satırı kalktıysa çok satırlı projede eski satır seçili sayılmaz; satır seçilene kadar açılmaz', () => {
+    const proje = SECENEK.projeler[0]!;
+    const ikiSatir = { ...SECENEK, projeler: [{ ...proje, satirlar: [1, 2].map((n) => ({ ...proje.satirlar[0]!, id: 900 + n, satirNo: n })) }] } satisfies AcilisSecenekleri;
+    render(<EmirProjeSecimi secenekler={ikiSatir} onSatir={77} onProje={proje.id} bitir={vi.fn()} />);
+    expect((screen.getByRole('button', { name: /Emri aç/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });
