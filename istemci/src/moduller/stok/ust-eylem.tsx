@@ -43,6 +43,7 @@ import { KonumSatiri, SesDugmesi, SonYaptiklarim, useSonIslemlerim } from './Oku
 import { DepoSepeti } from './Sepet.tsx';
 import { kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { cekGovdesi, cekIsi, GelenTeslim, kaliteliAd, kapaliIsHali, kapaliIsNotu, oncekiAnahtari, OncekiSepetSatiri, rotadaGidenler, RotayaGoreGonder, rotayaGonderIsi, SepetSatiri, sepetSatiriAnahtari, teslimAlIsi, useIstasyonAdi } from './sepet-satirlari.tsx';
+import { gonderParcasi } from './isim-kurallar.ts';
 import { BURADA, EKSIK, GELDI, gelenBolumleri, girdiHali, HAZIR, iseGore, ISTENDI, yereGore, YOLDA } from './malzeme-isleri.ts';
 import { MalzemeIsleri, type MalzemeKartiCizimi } from './MalzemeIsleri.tsx';
 import { binde, bindenMetin } from './teslim-plani.ts';
@@ -1031,7 +1032,7 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
     const isi = gider ? rotayaGonderIsi(istasyonId, x, buradakiAd, (t) => { teslimler.current.push(...t); }) : null;
     return {
       anahtar: `s${sepetSatiriAnahtari(x)}`, ...isBilgisi(x.uretimEmriId, x), yer: x.sonraki?.ad ?? '', ad: kaliteliAd(x), miktar: adetMetni(x.miktar, x),
-      ...(!teslimeUygun(x) ? { durum: kaliteAdi(x.kaliteDurumu)!, ton: 'uyari' as const } : suzgec === 'isle' ? { durum: 'İşlenecek', ton: 'pasif' as const } : gider ? { durum: [`→ ${x.sonraki!.ad}`, kapaliIsHali(x)].filter(Boolean).join(' · '), ton: 'tamam' as const } : x.sonrakiYok === 'fason' ? { durum: 'Fasona gidecek', ton: 'uyari' as const } : Number(x.miktar) <= 0 ? { durum: 'Yolda', ton: 'uyari' as const } : { durum: 'Yer seçilecek', ton: 'uyari' as const }),
+      ...(!teslimeUygun(x) ? { durum: kaliteAdi(x.kaliteDurumu)!, ton: 'uyari' as const } : suzgec === 'isle' ? { durum: 'İşlenecek', ton: 'pasif' as const } : gider ? { durum: [`→ ${x.sonraki!.ad}`, kapaliIsHali(x)].filter(Boolean).join(' · '), ton: 'tamam' as const } : x.sonrakiYok === 'fason' ? { durum: gonderParcasi(x).durum, ton: 'bilgi' as const } : Number(x.miktar) <= 0 ? { durum: 'Yolda', ton: 'uyari' as const } : { durum: 'Yer seçilecek', ton: 'uyari' as const }),
       eylem: gider ? 'gonder' : null, isi, ciz: () => <SepetSatiri istasyonId={istasyonId} x={x} emirler={sepet.data!.emirler} kilitli={topluSuruyor} sade />,
     };
   });

@@ -41,7 +41,8 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
   const { bildir } = useBildirim();
   const { komut, onayPenceresi } = useStokKomutu(
     (g: FasonBirakGovdesi | FasonTasiGovdesi) => korumaliPost<FasonTasiCevabi>(`/stok/fason-adimlari/${String(isEmriId)}/${soz === 'bırak' ? 'birak' : 'alana-tasi'}`, g).then((c) => { yazilan.current = c; return c; })
-      .catch((h: unknown) => { setAdet(null); void b.refetch(); throw h; }),
+      // Yazılan adet reddedilince durur; kendiliğinden yerdekinin tamamına dönmez.
+      .catch((h: unknown) => { void b.refetch(); throw h; }),
     null, () => {
       const c = yazilan.current;
       if (c !== null && c.teslimler.length > 0) { bildir('tamam', 'Parça sevkiyat alanına alındı.'); etiketle(c.teslimler); }
@@ -66,7 +67,7 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
     : kaynaklar.length === 0 ? `Parça ${yerler.map((k) => k.ad).join(', ')} yerinde; oradan taşımaya yetkiniz yok.` : null;
   return (
     <Pencere acik={gorunur} kapat={kapat} baslik={d ? `${ad}: ${d.emirNo}` : ad} tur="yan"
-      alt={<Dugme tur="birincil" simge="pallet" disabled={!d || engel !== null || kaynak === undefined || (soz !== 'bırak' && hedef === '') || sayi <= 0 || fazla} yukleniyor={komut.isPending}
+      alt={<Dugme tur="birincil" simge={soz === 'bırak' ? 'download' : 'pallet'} disabled={!d || engel !== null || kaynak === undefined || (soz !== 'bırak' && hedef === '') || sayi <= 0 || fazla} yukleniyor={komut.isPending}
         onClick={() => {
           if (kaynak === undefined) return;
           const parca = { kaynakKonumId: kaynak.konumId, malzemeId: kaynak.malzemeId, statuId: kaynak.statuId, adet: sayi, gorulenKalan: adedi(kaynak), kaynakKimligi };
@@ -79,7 +80,7 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
             <dl className="tc-stok-okunan-liste">
               <div><dt>Fason</dt><dd>OP {d.opNo}{d.adim === null ? '' : ` ${d.adim}`}</dd></div>
               <div><dt>Firma</dt><dd>{d.firmaAd ?? 'Seçilmedi'}</dd></div>
-              <div><dt>Sevkiyat alanında</dt><dd>{d.alanda} adet</dd></div>
+              {soz !== 'bırak' && <div><dt>Sevkiyat alanında</dt><dd>{d.alanda} adet</dd></div>}
             </dl>
             {engel !== null ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{engel}</p> : <>
               {kaynaklar.length === 1 && kaynak !== undefined ? <dl className="tc-stok-okunan-liste"><div><dt>Nereden</dt><dd>{kaynakAdi(kaynak, adedi(kaynak))}</dd></div></dl>
@@ -92,6 +93,7 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
               {soz !== 'bırak' && d.alanlar.length > 1 && hedefAlani !== undefined && <p className="tc-stok-not">{alanMetni(hedefAlani)}</p>}
               {soz !== 'bırak' && hedefAlani !== undefined && <HaritadaGoster yer={{ alanId: hedefAlani.alanId }} />}
               <Girdi etiket="Adet" inputMode="numeric" value={girilen} onChange={(e) => setAdet(e.target.value)} {...(fazla ? { hata: soz !== 'al' && kaynak.kalan > adedi(kaynak) ? `Burada bırakılmamış ${String(adedi(kaynak))} adet var.` : `Burada ${String(adedi(kaynak))} adet var.` } : {})} />
+              {soz !== 'al' && <p className="tc-stok-not">Etiketi yoksa basılır; parçanın üstüne yapıştırın.</p>}
             </>}
           </div>
         )}

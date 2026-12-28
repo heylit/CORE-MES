@@ -58,6 +58,15 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     fireEvent.click(await p.findByRole('button', { name: 'Sevkiyat alanına al' }));
     await waitFor(() => expect(p.getByLabelText<HTMLInputElement>('Adet').value).toBe('4'));
   });
+  it('5415: reddedilen taşımada kişinin yazdığı adet durur, yerdekinin tamamına dönmez', async () => {
+    let kalan = 7;
+    sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ kaynaklar: [{ ...kaynak, kalan }] })), [YAZ]: () => { kalan = 6; return json(409, { kod: 'CAKISMA', mesaj: 'Burada şimdi 6 adet var.' }); } });
+    const p = await pencere();
+    fireEvent.change(await p.findByLabelText('Adet'), { target: { value: '3' } });
+    fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
+    expect(await p.findByText('ORN Torna 1 · 6 adet')).toBeTruthy();
+    expect(p.getByLabelText<HTMLInputElement>('Adet').value).toBe('3');
+  });
 
   it('birden çok sevkiyat alanında kişi seçer; alan yoksa, parça alandaysa ve yetki yoksa neden yazar', async () => {
     sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ alanlar: [ALAN, { ...ALAN, konumId: 91, alanId: 16, kod: 'ALAN-16', yer: null }] })) });
@@ -99,12 +108,12 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       await p.findByLabelText('Hangi parça');
       expect(p.queryByLabelText('Gördüğünüz adet')).toBeNull();
       okut(p, 'CM1/MLZ:51/UE:9/ADT:4/OP:20/LOT:ORN-BASKA');
-      expect(await p.findByText(/ait değil/)).toBeTruthy();
+      expect(await p.findByText(/Bu işin etiketi değil/)).toBeTruthy();
       okut(p, 'CM1/MLZ:51/UE:9/ADT:4/OP:20/LOT:ORN-LT-1');
       expect(await p.findByText('Etiket okutuldu')).toBeTruthy();
       expect(p.getByText('ORN Tesviye: 4 adet çıkış alanında, depo alacak')).toBeTruthy();
       expect(p.getByLabelText<HTMLInputElement>('Gördüğünüz adet').value).toBe('4');
-      fireEvent.click(p.getByRole('button', { name: 'Teslim al' }));
+      fireEvent.click(p.getByRole('button', { name: '4 adet teslim al' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 4, gorulenKalan: 4, neden: null, okutuldu: true, hedefKonumId: 90 });
     });
@@ -113,7 +122,8 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [birakma({ hedef: { konumId: 90, ad: 'Sevkiyat alanı', yer: null } })] })), [AL]: () => json(200, YAZILDI) });
       const p = await alPenceresi();
       const adet = await p.findByLabelText('Gördüğünüz adet');
-      const dugme = () => p.getByRole('button', { name: /^(Teslim al|Alınamadığını kaydet)$/ });
+      const dugme = () => p.getByRole('button', { name: /teslim al|elle al|Alınamadığını kaydet/i });
+      expect(dugme().textContent).toBe('4 adedi elle al');
       expect(p.getByText('Etiket okutulmadı; elle alındığı kayda yazılır.')).toBeTruthy();
       fireEvent.change(adet, { target: { value: '5' } });
       expect(dugme().hasAttribute('disabled')).toBe(true);
@@ -125,6 +135,21 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
       expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 0, gorulenKalan: 4, neden: 'Yerinde yok', okutuldu: false, hedefKonumId: 90 });
       expect(await screen.findByText('Parça alınmadı; nedeniyle kaydedildi, sorumlusu operatör.')).toBeTruthy();
+    });
+
+    it('ret gelince yazılan adet ve neden durur; ikinci basış görülmeyen parçayı almaz', async () => {
+      let adet = 7;
+      const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [birakma({ adet })] })), [AL]: () => { adet = adet === 7 ? 6 : 4; return json(409, { kod: 'CAKISMA', mesaj: 'Bırakılan adet değişti.' }); } });
+      const p = await alPenceresi();
+      fireEvent.change(await p.findByLabelText('Gördüğünüz adet'), { target: { value: '5' } });
+      fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde eksik' } });
+      fireEvent.click(p.getByRole('button', { name: '5 adedi elle al' }));
+      expect(await p.findByText('Kalan 1 adet operatörde açık kalır.')).toBeTruthy();
+      expect([p.getByLabelText<HTMLInputElement>('Gördüğünüz adet').value, p.getByLabelText<HTMLSelectElement>('Neden eksik').value]).toEqual(['5', 'Yerinde eksik']);
+      fireEvent.click(p.getByRole('button', { name: '5 adedi elle al' }));
+      expect(await p.findByText('4 adet bırakılmış.')).toBeTruthy();
+      expect(p.getByRole('button', { name: 'Teslim al' }).hasAttribute('disabled')).toBe(true);
+      expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toMatchObject([{ alinan: 5, gorulenKalan: 7, neden: 'Yerinde eksik' }, { alinan: 5, gorulenKalan: 6, neden: 'Yerinde eksik' }]);
     });
 
     it('alınacak parça kalmadıysa ve çizili alan yoksa neden yazar', async () => {
