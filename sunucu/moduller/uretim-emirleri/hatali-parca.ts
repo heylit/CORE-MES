@@ -15,7 +15,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
-  adimAciklari, adimaGiren, adimlariKoy, bekleyeniSil, birlesmeyiKaydir, bolmeDurumu, fasonOzeti, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, hataliZinciriKilitle, kararBeklerkenDenetle, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimAciklari, adimaGiren, adimlariKoy, bekleyeniSil, birlesmeyiKararaKaydir, bolmeDurumu, fasonOzeti, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, hataliZinciriKilitle, kararBeklerkenDenetle, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import type { KararOncesiIslem } from './kurallar.ts';
@@ -254,12 +254,13 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     // 5161: hatalı adımda beklenen kol, bu parçanın adımları konmadan ileri kayar; sonra sıradaki bitmemiş adım kalite adımı olurdu. Kaymıyorsa
     // karar aşağıdaki bitirmenindir.
     await s.kollariKilitle(db, emirId);
-    await birlesmeyiKaydir(db, emirId, adim, kisiId);
+    const kararaKaydir = await birlesmeyiKararaKaydir(db, emirId, adim, kisiId);
     // Kalite adımı bağımsızdır: hatalı adım sağlamsız biter, kalite kararı ona giren adede bağlı değildir.
     idler = await adimlariKoy(db, kisiId, emirId, adim.opNo, [
       { ...kalite, opNo: oplar[0]!, bagimlilik: 'bagimsiz' }, { ...rework, opNo: oplar[1]! },
       { ...rework, opNo: oplar[2]!, ad: adim.ad, ekAciklama: `OP ${adim.opNo} tekrarı`, kopya: adim },
     ]);
+    await kararaKaydir(idler[0]!);
     // 3760: hatalı adımın kapanışı kalite kararının yapısal sonucudur; SmartES'ten üretilen makinede de yazılır.
     uyari = (await smartesDenetimsiz(db, () => emirBitir(db, kisiId, emirId, undefined, null, undefined, adim.id))).uyari;
   }

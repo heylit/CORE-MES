@@ -206,6 +206,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4531: adımı değiştiren olaylar SmartES iş emri gönderimini beklemeden tetikler (yalnız bellek işareti; 5 dk tur yedek).
     bag('iş emirleri değişti -> SmartES gönderim tetiği', uretimEmirleri.isEmirleriDegistiDinle, smartesGonderimTetigi),
     bag('emir açıldı -> SmartES gönderim tetiği', uretimEmirleri.emirAcildiDinle, smartesGonderimTetigi),
+    bag('emir iptal -> bekleyen hatalı parça sonuçlandı bildirimi', uretimEmirleri.emirIptalDinle, uretimEmirleri.iptalleSonuclandi),
+    bag('emir birleşti -> bekleyen hatalı parça sonuçlandı bildirimi', uretimEmirleri.emirBirlestiDinle, uretimEmirleri.birlesmeyleSonuclandi),
     bag('emir iptal -> SmartES gönderim tetiği', uretimEmirleri.emirIptalDinle, smartesGonderimTetigi),
     bag('emir bitti -> SmartES gönderim tetiği', uretimEmirleri.emirBittiDinle, smartesGonderimTetigi),
     bag('adım bitti -> SmartES gönderim tetiği', uretimEmirleri.adimBittiDinle, smartesGonderimTetigi),

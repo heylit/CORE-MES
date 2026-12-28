@@ -148,6 +148,27 @@ describe('uretim-emirleri gerçekleşen iş olayları bildirimi (gerçek Postgre
     }
   });
 
+  test('5439: son adımda kalanı da hatalı çıkıp kabul edilen emrin haberi, önceden ayrılan parça hurda olunca bir kez gider', async () => {
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IOB-HN3', 'ORN neden', 902)");
+    await makine([], 'kalite');
+    const yonetici = (await tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    const kabul = (kayit: number, karar: 'kabul' | 'hurda') => tx((db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null }));
+    const ayir = async (id: number, isEmriId: number, adet: number) => (await tx((db) => hataliKaydet(db, operator.id, id, { isEmriId, hurdaNedeniKodu: 'IOB-HN3', adet, aciklama: null }))).kayitId;
+    const e = await emir();
+    await tx((db) => emirBaslat(db, operator, e.id, undefined, undefined, e.ie1));
+    const onceki = await ayir(e.id, e.ie1, 2);
+    await tx((db) => emirBitir(db, operator, e.id, 3, undefined, e.ie1));
+    await tabanAl();
+    await tx((db) => emirBaslat(db, sonrakiOperator, e.id, undefined, undefined, e.ie2));
+    await kabul(await ayir(e.id, e.ie2, 3), 'kabul');
+    assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [e.id]))!.durum, 'bitti');
+    assert.deepEqual(await satirlar('uretim-emirleri.emir-tamamlandi'), [], 'iki parça karar bekliyor');
+    await kabul(onceki, 'hurda');
+    const gelen = (await satirlar('uretim-emirleri.emir-tamamlandi')).filter((x) => x.kisiId === planlama.id);
+    assert.deepEqual(gelen.map((x) => x.metin), ['3 / 5 sağlam, proje ORN.IOB.']);
+  });
+
   test('5439: planlamanın ayırdığı kolun içinde hatalı parça beklerken biten ana emrin haberi parça sonuçlanınca gider', async () => {
     await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
     await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IOB-HN2', 'ORN neden', 901) ON CONFLICT DO NOTHING");
