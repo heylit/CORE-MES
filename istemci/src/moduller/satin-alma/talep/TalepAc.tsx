@@ -192,7 +192,8 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
   hizmet?: { ad: string; birim: string; kategori: string; kalem: string };
   adiyla?: { ad: string; yaz: (ad: string) => void; hatali: boolean; kartIstendi: boolean };
   oneri?: { ad: string; yaz: (ad: string) => void };
-  kodla?: { kod: string; yaz: (kod: string) => void };
+  // `ad`: kod kesinleştikten sonra yazılmaya başlanan ad, geç gelen kart cevabıyla silinmez.
+  kodla?: { kod: string; yaz: (kod: string) => void; ad: string; kartsiz: boolean };
   girdiKimligi?: string;
 }) {
   const [yerelMetin, metinYaz] = useState('');
@@ -203,6 +204,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
   const [etkin, etkinYaz] = useState<number | null>(null);
   // Kesinleşen kod: cevabı gelince seçilecek ya da neden seçilmediği yazılacak metin.
   const [kesin, kesinYaz] = useState<string | null>(null);
+  const [kesinAd, kesinAdYaz] = useState('');
   const [cokSatir, cokSatirYaz] = useState(false);
   const istemci = useQueryClient();
   const kartYolu = hizmet === undefined ? KART_SAYFASI.yol : hizmetKartiYolu({ ...hizmet, ad: (kodla ? '' : metin.trim()) || hizmet.ad });
@@ -269,14 +271,16 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
   const kapat = () => { acikYaz(false); etkinYaz(null); };
   // Kod alanına yazılan kalemin adı olmaz.
   const adiylaGec = () => { kapat(); serbesteGec?.(kodla ? undefined : metin.trim() || undefined); };
-  const kesinlestir = (kod: string) => { if (kod !== '') { kesinYaz(kod); araYaz(kod); } };
+  const kesinlestir = (kod: string) => { if (kod !== '') { kesinYaz(kod); kesinAdYaz(kodla?.ad ?? ''); araYaz(kod); } };
+  // Kutudan yalnız geçilince kod yeniden aranmaz: yazılan adın yerine kart gelmesin.
+  const kutudanCik = () => { if (metin.trim() !== kesin) kesinlestir(metin.trim()); };
   const tamlar = kodla && guncel && kesin === ara ? kartlar.filter((x) => x.tamKod === true) : [];
-  const tekTam = tamlar.length === 1 ? tamlar[0]! : null;
+  const tekTam = tamlar.length === 1 && kodla?.ad === kesinAd ? tamlar[0]! : null;
   const secRef = useRef(sec);
   useLayoutEffect(() => { secRef.current = sec; });
   useEffect(() => { if (tekTam !== null) secRef.current(tekTam); }, [tekTam]);
   const tusla = (o: KeyboardEvent<HTMLInputElement>) => {
-    if (kodla && o.key === 'Tab') kesinlestir(metin.trim());
+    if (kodla && o.key === 'Tab') kutudanCik();
     if (o.key === 'Escape') { if (acik) { o.preventDefault(); kapat(); } return; }
     if (o.key === 'ArrowDown' || o.key === 'ArrowUp') {
       o.preventDefault();
@@ -297,7 +301,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
   const yarim = !acik && adiyla === undefined && metin.trim() !== '';
   const kodNotu = !kodla ? null : cokSatir ? 'Birden çok satır yapıştırıldı; her kaleme bir kod yazın.'
     : kesin === null || kesin !== metin.trim() ? null : sonuc.isError ? 'Kartlar okunamadı; yeniden deneyin.' : !guncel || tekTam !== null ? null
-      : tamlar.length > 1 ? `Bu kod ${String(tamlar.length)} kartta var; listeden seçin.` : `Bu kodla ${kartAdi} kartı yok.`;
+      : tamlar.length === 1 ? 'Bu kodla kart var; listeden seçin.' : tamlar.length > 1 ? `Bu kod ${String(tamlar.length)} kartta var; listeden seçin.` : `Bu kodla ${kartAdi} kartı yok.`;
   const girdiOzellikleri = {
     type: 'search', placeholder: yerTutucu ?? 'Adıyla arayın', value: metin, autoComplete: 'off',
     role: 'combobox', 'aria-expanded': acik, 'aria-controls': liste, 'aria-autocomplete': 'list' as const,
@@ -313,9 +317,12 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
         o.preventDefault();
         cokSatirYaz(satirlar.length > 1);
         if (satirlar.length !== 1) return;
-        yerelYaz(satirlar[0]!); etkinYaz(null); acikYaz(true); kesinlestir(satirlar[0]!);
+        // Yazılmakta olan koda yapıştırılan parça imlecin yerine girer; bitmiş kodun üstüne yapıştırılan onun yerine geçer.
+        const { selectionStart, selectionEnd } = o.currentTarget;
+        const yeni = (kesin !== null ? satirlar[0]! : metin.slice(0, selectionStart ?? 0) + satirlar[0]! + metin.slice(selectionEnd ?? metin.length)).trim();
+        yerelYaz(yeni); etkinYaz(null); acikYaz(true); kesinlestir(yeni);
       },
-      onBlur: () => kesinlestir(metin.trim()),
+      onBlur: kutudanCik,
     } : {}),
   };
   const listeKutusu = (
@@ -328,7 +335,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
             : kartlar.map((k, i) => (
               // Tıklama odağı girdiden almadan seçer; liste kapanmadan kalem dolar.
               <div key={k.no} id={`${liste}-${i}`} role="option" aria-selected={i === sira} className="sa-talep-secenek"
-                onMouseDown={(o) => o.preventDefault()} onMouseEnter={() => etkinYaz(i)} onClick={() => sec(k)}>
+                onMouseDown={(o) => o.preventDefault()} onMouseMove={() => etkinYaz(i)} onClick={() => sec(k)}>
                 <span className="sa-talep-no">{k.kod}</span>
                 <span className="sa-talep-secenek-ad">{k.ad}</span>
                 <span className="sa-talep-not">{[k.tur === undefined ? null : CINS_ADI[k.tur] ?? k.tur, k.kategori, k.birim].filter(Boolean).join(' · ')}</span>
@@ -357,7 +364,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
         <input className="tc-alan-kutu" aria-label={adiyla === undefined ? ad : 'Kalem adı'} data-satir={tabloda} id={girdiKimligi} {...girdiOzellikleri}
           {...(adiyla === undefined ? {} : { placeholder: 'Kart arayın ya da adını yazın', maxLength: AD_SINIRI, required: true, 'aria-invalid': adiyla.hatali || undefined })} />
       </div>
-      {!acik && kodNotu !== null && <span className="sa-talep-alan-hata" role="status">{kodNotu}</span>}
+      {!acik && kodNotu !== null && <span className={kodla?.kartsiz === true ? 'sa-talep-not' : 'sa-talep-alan-hata'} role="status">{kodNotu}</span>}
       {yarim && !kodla && (
         <span className="sa-talep-kaynak">{oneri === undefined && <Rozet ton="uyari">{SECILMEDI}</Rozet>}
           {oneri !== undefined ? <span className="sa-talep-not">Yazdığınız adla gider.</span>
@@ -521,7 +528,7 @@ function KodHucresi({ tur, kategori, sira, k, degistir }: KalemOrtak) {
     odakla(`kalem-${kalemAdi(k)}-miktar`);
   };
   return (
-    <KartArama kodla={{ kod: k.kod, yaz: (yeni) => degistir({ kod: yeni }) }} girdiKimligi={kodGirdisi(k)} tur={tur} etiket={`${TUR_ADI[tur]} kodu`} yerTutucu="Kodu girin" tabloda={`Kalem ${String(sira)}`} sec={sec}
+    <KartArama kodla={{ kod: k.kod, yaz: (yeni) => degistir({ kod: yeni }), ad: k.ad, kartsiz: k.serbest }} girdiKimligi={kodGirdisi(k)} tur={tur} etiket={`${TUR_ADI[tur]} kodu`} yerTutucu="Kodu girin" tabloda={`Kalem ${String(sira)}`} sec={sec}
       {...(tur === 'hizmet' ? { hizmet: { ad: k.ad, birim: k.birim, kategori, kalem: k.anahtar } } : {})}
       serbesteGec={(ad) => {
         degistir({ serbest: true, istenenIslem: null, ...(ad === undefined ? {} : { ad, kod: '' }) });

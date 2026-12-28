@@ -14,13 +14,16 @@ const HIZMETLER = [kart(30, 'ORN-H-30', 'ORN kaplama', 'saat')];
 // Sunucunun işareti: ortak eski kod iki kartta.
 const ESKI: Record<string, number[]> = { 'orn-eski': [12, 13] };
 let ariza = false;
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); ariza = false; });
+let bekle: Promise<void> | null = null;
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); ariza = false; bekle = null; });
+const geciktir = () => { let birak = () => {}; bekle = new Promise((r) => { birak = r; }); return () => act(async () => { birak(); await bekle; }); };
 
 const ac = async (tur: 'Malzeme' | 'Hizmet' = 'Malzeme') => {
   const gonderilen: { kalemler: { malzemeNo: number | null; ad: string }[] }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const u = new URL(adres, 'http://ornek');
     if (u.pathname.endsWith('/satin-alma-malzeme-secenekleri')) {
+      if (bekle !== null && (u.searchParams.get('ara') ?? '') !== '') await bekle;
       if (ariza) return new Response(JSON.stringify({ kod: 'HATA', mesaj: 'ORN hata' }), { status: 500 });
       const ara = (u.searchParams.get('ara') ?? '').toLowerCase();
       const eski = ESKI[ara] ?? [];
@@ -186,5 +189,59 @@ describe('5441 kod alanı', () => {
     const yeni = screen.getByRole('combobox', { name: 'Malzeme kodu' }) as HTMLInputElement;
     await waitFor(() => { expect(document.activeElement).toBe(yeni); });
     expect(yeni.value).toBe('');
+  });
+
+  it('duran farenin altında açılan satır işaretlenmez, Enter onu seçmez; fare oynatılınca işaretlenir', async () => {
+    const { kutu } = await ac();
+    yaz(kutu, 'ORN-M');
+    await waitFor(() => { expect(screen.getAllByRole('option')).toHaveLength(3); });
+    fireEvent.mouseEnter(screen.getAllByRole('option')[1]!);
+    expect(kutu.getAttribute('aria-activedescendant')).toBeNull();
+    fireEvent.keyDown(kutu, { key: 'Enter' });
+    expect(kod()).toBeNull();
+    fireEvent.mouseMove(screen.getAllByRole('option')[1]!);
+    fireEvent.keyDown(kutu, { key: 'Enter' });
+    expect(kod()).toBe('ORN-M-12');
+  });
+
+  it('kart cevabı geç gelince imleç kişinin geçtiği alandan alınmaz', async () => {
+    const { kutu } = await ac();
+    const birak = geciktir();
+    yapistir(kutu, 'ORN-M-12');
+    const miktar = screen.getByLabelText('İhtiyaç tarihi');
+    act(() => { miktar.focus(); });
+    await birak();
+    await waitFor(() => { expect(kod()).toBe('ORN-M-12'); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 5); }); });
+    expect(document.activeElement).toBe(miktar);
+  });
+
+  it('koddan sonra yazılmaya başlanan ad geç gelen kartla silinmez; kutudan geçmek de kartı seçmez, kart olduğu yazar', async () => {
+    const { kutu } = await ac();
+    const birak = geciktir();
+    yapistir(kutu, 'ORN-M-12');
+    act(() => { kutu.focus(); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Adıyla yazın' }));
+    const adla = screen.getByRole('combobox', { name: 'Kalem adı' }) as HTMLInputElement;
+    yaz(adla, 'ORN özel conta');
+    await birak();
+    expect(await screen.findByText('Bu kodla kart var; listeden seçin.')).toBeTruthy();
+    act(() => { kutu.focus(); });
+    act(() => { adla.focus(); });
+    expect([kod(), adla.value]).toEqual([null, 'ORN özel conta']);
+    fireEvent.keyDown(kutu, { key: 'ArrowDown' });
+    fireEvent.keyDown(kutu, { key: 'Enter' });
+    await waitFor(() => { expect(kod()).toBe('ORN-M-12'); });
+  });
+
+  it('başı elle yazılan koda yapıştırılan devamı eklenir; bitmiş kodun üstüne yapıştırılan yerine geçer', async () => {
+    const { kutu } = await ac();
+    yaz(kutu, 'ORN-');
+    kutu.setSelectionRange(4, 4);
+    yapistir(kutu, 'YOK');
+    expect(kutu.value).toBe('ORN-YOK');
+    await not();
+    yapistir(kutu, 'ORN-M-13');
+    await waitFor(() => { expect(kod()).toBe('ORN-M-13'); });
   });
 });
