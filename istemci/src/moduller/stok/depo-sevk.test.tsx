@@ -60,7 +60,8 @@ describe('Depo sevk', () => {
     expect(within(girecek).getByText('10 / 25')).toBeTruthy();
     expect(girecek.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
     expect(within(girecek).getByRole('columnheader', { name: 'Kalem' }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
-    expect(within(girecek).getByRole('button', { name: 'Kabul et' }).closest('td')?.classList.contains('tc-tablo-sabit-sag')).toBe(true);
+    // Düğme dar pencerede de kaydırılmadan görünsün diye kalemin yanındadır.
+    for (const [liste, ad] of [[cikacak, 'Gönder'], [girecek, 'Kabul et']] as const) expect(within(liste).getByRole('button', { name: ad }).closest('td')?.previousElementSibling?.textContent, ad).toMatch(/^Deneme/);
     fireEvent.click(within(girecek).getByRole('button', { name: 'Kabul et' }));
     expect(await screen.findByText(/^Sevkiyat kalemi:/)).toBeTruthy();
     await waitFor(() => expect((screen.getAllByLabelText(/Sayılan miktar/) as HTMLInputElement[]).map((k) => k.value)).toEqual(['15']));

@@ -12,11 +12,20 @@ const kimlikMetni = (id: number | null): string => (id === null ? '' : String(id
 const kimlikOku = (deger: string): number | null => (deger === '' ? null : Number(deger));
 const aracAdi = (a: { ad: string; plaka: string | null }): string => [a.ad, a.plaka].filter(Boolean).join(' · ');
 
+// Taşımayı önceden kimin, nerede seçtiği. Kişi pencerede başkasını işaretlediyse satır önceki seçimi söyler; işareti o kişi koymuş gibi okunmaz.
+function oncekiMetni({ tasima, secen }: DepoGonderimBilgisi, secim: GonderimSecimi): string | null {
+  if (tasima === null) return secim.tasima === null ? 'Henüz seçilmedi.' : null;
+  const kunye = secen === null ? [] : [secen.yer === 'satin-alma' ? 'Siparişten geldi' : YER_ADI[secen.yer], secen.kisiAd, tarihSaatMetni(secen.zaman)];
+  const degisti = secim.tasima !== tasima;
+  const parcalar = [degisti ? SECENEKLER.find((x) => x.tasima === tasima)?.ad : null, ...kunye].filter(Boolean);
+  return parcalar.length === 0 ? null : `${degisti ? 'Önceki seçim' : 'Seçen'}: ${parcalar.join(' · ')}`;
+}
+
 export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali }: {
   bilgi: DepoGonderimBilgisi; secim: GonderimSecimi; sec: (s: GonderimSecimi) => void; aracYazilir: boolean; kapali: boolean;
 }) {
   const ad = useId();
-  const secen = bilgi.secen;
+  const onceki = oncekiMetni(bilgi, secim);
   return (
     <>
       <fieldset className="tc-stok-kim" disabled={kapali}>
@@ -27,7 +36,7 @@ export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali }: {
             <span>{x.ad}</span>
           </label>
         ))}
-        <p className="tc-stok-not">{bilgi.tasima === null || secen === null ? 'Henüz seçilmedi.' : `Seçen: ${[YER_ADI[secen.yer], secen.kisiAd, tarihSaatMetni(secen.zaman)].filter(Boolean).join(' · ')}`}</p>
+        {onceki !== null && <p className="tc-stok-not">{onceki}</p>}
       </fieldset>
       {secim.tasima === 'biz' && aracYazilir && <AracSofor bilgi={bilgi} secim={secim} sec={sec} kapali={kapali} />}
     </>

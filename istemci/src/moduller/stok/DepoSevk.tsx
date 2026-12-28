@@ -3,7 +3,7 @@
 import { useNavigate } from 'react-router-dom';
 import type { KalemKaynagi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoSevkSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, useBildirim, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useDepoCikisi } from '../sevkiyat/disari.ts';
 import { kabulYolu, useDepoSevk } from './depo-sevk.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
@@ -44,6 +44,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const fason = useFasonGonder();
   const { bildir } = useBildirim();
   const yonlendir = useNavigate();
+  const telefon = useTelefon();
   const cikisYap = (s: DepoSevkSatiri) => {
     if (stokTasir(s)) { fason.ac(sevkSatirindanGonderim(s)); return; }
     cikis.mutate(s.kalemId, {
@@ -55,32 +56,36 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
       onError: (h) => { bildir('hata', hataMetni(h)); },
     });
   };
+  const dugme = (tur: 'cikis' | 'kabul', s: DepoSevkSatiri) => (tur === 'cikis'
+    ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables === s.kalemId} onClick={() => cikisYap(s)}>{cikisAdi(s)}</Dugme>
+    : kabulYapar && <Dugme tur="birincil" simge="download" onClick={() => { void yonlendir(kabulYolu(s.kalemId)); }}>Kabul et</Dugme>);
+  const eylemSutunu = (tur: 'cikis' | 'kabul'): Sutun<DepoSevkSatiri> => ({
+    anahtar: 'eylem', baslik: 'İşlem', eylem: true, csv: false, ...(telefon ? { sabit: 'sag' as const } : {}),
+    hucre: (s) => { const d = dugme(tur, s), neden = telefon ? null : nedenHucresi(s.neden); return neden === null ? d : <>{d}{neden}</>; },
+  });
+  // Düğme kalemin yanındadır: pencere 768'de dardır, sağa sabit sütun orada sabit kalmaz. Telefonda kartın altındadır.
   const sutunlar = (tur: 'cikis' | 'kabul'): Sutun<DepoSevkSatiri>[] => [
     { anahtar: 'is', baslik: 'Kalem', sabit: 'sol', kes: true, csv: kalemAdi, hucre: (s) => <strong>{kalemAdi(s)}</strong> },
-    { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (s) => kaynakAdi(s) || '—' },
-    { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (s) => emirMetni(s) || '—' },
+    ...(telefon ? [] : [eylemSutunu(tur)]),
+    { anahtar: 'kaynak', baslik: 'Kaynak', kartta: true, hucre: (s) => kaynakAdi(s) || '—' },
+    { anahtar: 'emir', baslik: 'Emir', mono: true, kartta: true, hucre: (s) => emirMetni(s) || '—' },
     {
-      anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true,
+      anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true, kartta: true,
       hucre: (s) => (s.adet === null ? '—' : s.kabulAdet === null ? miktarMetni(s.adet) : `${miktarMetni(s.kabulAdet)} / ${miktarMetni(s.adet)}`),
     },
-    { anahtar: 'firma', baslik: 'Firma', kes: true, hucre: (s) => s.firmaAd ?? '—' },
+    { anahtar: 'firma', baslik: 'Firma', kes: true, kartta: true, hucre: (s) => s.firmaAd ?? '—' },
     {
-      anahtar: 'tasima', baslik: 'Taşıma',
+      anahtar: 'tasima', baslik: 'Taşıma', kartta: true,
       hucre: (s) => (s.tasima === 'firma' ? <Rozet ton="pasif">{tur === 'cikis' ? 'Firma alır' : 'Firma getirir'}</Rozet> : <Rozet ton="bilgi">Sevkiyat aracı</Rozet>),
     },
     {
       anahtar: 'tetik', baslik: 'Düştü', kirilmaz: true,
       hucre: (s) => zamanMetni(s.tetiklendi),
     },
-    { anahtar: 'neden', baslik: 'Neyi bekliyor', bossaGizle: true, csv: (s) => s.neden ?? null, hucre: (s) => nedenHucresi(s.neden) },
-    { anahtar: 'erken', baslik: 'Erken', csv: (s) => (s.erken ? 'Erken çıkış' : ''), hucre: (s) => (s.erken ? <Rozet ton="uyari">Erken çıkış</Rozet> : '—') },
+    { anahtar: 'neden', baslik: 'Neyi bekliyor', kartta: true, kartTamSatir: true, bossaGizle: true, csv: (s) => s.neden ?? null, hucre: (s) => (telefon ? nedenHucresi(s.neden) : null) },
+    { anahtar: 'erken', baslik: 'Erken', kartta: true, bossaGizle: true, csv: (s) => (s.erken ? 'Erken çıkış' : ''), hucre: (s) => (s.erken ? <Rozet ton="uyari">Erken çıkış</Rozet> : null) },
     { anahtar: 'ne', baslik: tur === 'cikis' ? 'Stok' : 'Fiş', kes: true, hucre: (s) => (tur === 'cikis' ? cikisYeri(s) : kabulFisi(s)) || '—' },
-    {
-      anahtar: 'eylem', baslik: '', hizala: 'sag', sabit: 'sag',
-      hucre: (s) => (tur === 'cikis'
-        ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables === s.kalemId} onClick={() => cikisYap(s)}>{cikisAdi(s)}</Dugme>
-        : kabulYapar && <Dugme tur="birincil" simge="download" onClick={() => { void yonlendir(kabulYolu(s.kalemId)); }}>Kabul et</Dugme>),
-    },
+    ...(telefon ? [eylemSutunu(tur)] : []),
   ];
   if (liste.isError) return <section className="tc-stok"><DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} /></section>;
   const satirlar = liste.data ?? [];
@@ -90,10 +95,10 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
     <section className="tc-stok">
       {!gomulu && <SayfaBasi baslik="Depo sevk" aciklama="Hazır gidişler araç planını beklemeden gönderilir; gelişler kabul bekler." />}
       <Kart baslik={`Gönderilmeyi bekleyen · ${cikacak.length}`}>
-        <StokIzgarasi anahtar="stok:sevk-cikis" etiket="Gönderilmeyi bekleyen" sutunlar={sutunlar('cikis')} satirlar={cikacak} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Gönderilmeyi bekleyen kalem yok." />
+        <StokIzgarasi anahtar="stok:sevk-cikis" kip="kayit" etiket="Gönderilmeyi bekleyen" sutunlar={sutunlar('cikis')} satirlar={cikacak} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Gönderilmeyi bekleyen kalem yok." />
       </Kart>
       <Kart baslik={`Kabul bekleyen · ${girecek.length}`}>
-        <StokIzgarasi anahtar="stok:sevk-kabul" etiket="Kabul bekleyen" sutunlar={sutunlar('kabul')} satirlar={girecek} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Kabul bekleyen kalem yok." />
+        <StokIzgarasi anahtar="stok:sevk-kabul" kip="kayit" etiket="Kabul bekleyen" sutunlar={sutunlar('kabul')} satirlar={girecek} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Kabul bekleyen kalem yok." />
       </Kart>
       {fason.pencere}
       {cikis.pencere}

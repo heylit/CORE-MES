@@ -1,6 +1,6 @@
 // Depodan gönderme penceresi (4708, 4746, 4935, 5416): Depo işleri, Üretim emri işleri ve Depo sevk listesi aynı pencereyi açar. Miktar ve kimin
 // götürdüğü burada seçilir; gönderim taşımaya ve araç planına bağlı değildir. Bırakma, işten ayrılma ve stok çıkışı tek istektir.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { SerbestBirakCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -55,6 +55,7 @@ type Eylem = 'gonder' | 'plana-birak' | 'birak';
 // vazgecildi: kontrol listesinde ya da siparişten fazla çıkış sorusunda vazgeçildi, hiçbir şey yazılmadı.
 type GonderimSonucu = { cikis: DepoCikisCevabi | null } | { vazgecildi: true };
 const SECIMSIZ: GonderimSecimi = { tasima: null, aracId: null, soforKisiId: null };
+const okumaHatasi = (h: unknown): string => hataIletisi(h, 'Okunamadı. Bağlantıyı kontrol edip yeniden deneyin.');
 const kayitHatasi = (h: unknown): string => hataIletisi(h, 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.');
 const hedefi = (g: FasonGonderimi): { kalemId: number } | { birak: string } => (g.kalemId === null ? { birak: g.birak! } : { kalemId: g.kalemId });
 const bilgiYolu = (g: FasonGonderimi): string => `/stok/depo-gonderim?${g.kalemId === null ? `birak=${encodeURIComponent(g.birak!)}` : `kalemId=${String(g.kalemId)}`}`;
@@ -125,13 +126,22 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
       void istemci.invalidateQueries({ queryKey: ['sevkiyat'] });
     },
   });
+  // Kayıt sürerken basılan düğme kapanır, odağı sayfaya düşer. Pencere açık kaldıysa (vazgeçildi, bağlantı hatası) odak düğmeye döner.
+  const dugmeler = useRef<HTMLDivElement>(null);
+  const basilan = k.isPending ? null : k.variables?.eylem ?? null;
+  useEffect(() => {
+    if (basilan !== null && (document.activeElement ?? document.body) === document.body) dugmeler.current?.querySelector<HTMLElement>(`[data-eylem="${basilan}"]`)?.focus();
+  }, [basilan]);
   const b = bilgi.data;
+  // Kalem bu arada gönderildiyse yeniden denemek işe yaramaz; liste yenilenir.
+  const eskidi = bilgi.error instanceof ApiHatasi && bilgi.error.durum === 409;
   const eylemDugmesi = (eylem: Eylem, ad: string, simge: 'upload' | 'route', birincil: boolean, kapali: boolean) => (
-    <Dugme tur={birincil ? 'birincil' : undefined} simge={simge} yukleniyor={k.isPending && k.variables.eylem === eylem} disabled={kapali || k.isPending || b === undefined || secim.tasima === null}
+    <Dugme data-eylem={eylem} tur={birincil ? 'birincil' : undefined} simge={simge} yukleniyor={k.isPending && k.variables.eylem === eylem} disabled={kapali || k.isPending || b === undefined || secim.tasima === null}
       onClick={() => { if (b !== undefined) k.mutate({ eylem, b }); }}>{ad}</Dugme>
   );
   // Onaylı araçtaki yük planıyla gider; öteki "Bizim araç" gönderimi planı beklemez.
-  const gonderAdi = secim.tasima !== 'biz' || (b !== undefined && aracindaKalir(b, secim) && b.is?.onayli === true) ? (urun || siparis ? 'Sevk et' : 'Gönder') : 'Plansız gönder';
+  const planiyla = b !== undefined && aracindaKalir(b, secim) && b.is?.onayli === true;
+  const gonderAdi = secim.tasima !== 'biz' || planiyla ? (urun || siparis ? 'Sevk et' : 'Gönder') : 'Plansız gönder';
   return (
     <Pencere acik kapat={kapat} baslik={urun || siparis ? 'Sevk et' : 'Fasona gönder'}>
       <div className="tc-stok-form">
@@ -146,12 +156,16 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
         )}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
         {g.emirsiz === true && <p className="tc-stok-bilgi">Üretim emri olmayan gönderim bölünmez; hepsi birlikte çıkar.</p>}
-        {bilgi.isError ? <DurumKutusu durum="hata" mesaj={kayitHatasi(bilgi.error)} yenile={() => void bilgi.refetch()} />
+        {eskidi ? (
+          <DurumKutusu durum="hata" mesaj={okumaHatasi(bilgi.error)}>
+            <Dugme onClick={() => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); kapat(); }}>Listeyi yenile</Dugme>
+          </DurumKutusu>
+        ) : bilgi.isError ? <DurumKutusu durum="hata" mesaj={okumaHatasi(bilgi.error)} yenile={() => void bilgi.refetch()} />
           : b === undefined ? <DurumKutusu durum="yukleniyor" />
           : <KimGoturuyor bilgi={b} secim={secim} sec={setDegisen} aracYazilir={cikisYapar} kapali={k.isPending} />}
-        {b !== undefined && gonderimUyarilari(b, secim, kalan === null ? null : tamMiktar(kalan, birim)).map((u) => <p key={u} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{u}</p>)}
+        {b !== undefined && gonderimUyarilari(b, secim, kalan === null ? null : tamMiktar(kalan, birim)).map((u) => <p key={u} className={planiyla ? 'tc-stok-bilgi' : 'tc-stok-bilgi tc-stok-bilgi-uyari'} role="status">{u}</p>)}
         {engel !== null && <p className={secim.tasima === null ? 'tc-stok-not' : 'tc-stok-bilgi tc-stok-bilgi-uyari'} role="status">{engel}</p>}
-        <div className="tc-stok-eylem">
+        <div className="tc-stok-eylem" ref={dugmeler}>
           {cikisYapar ? (
             <>
               {eylemDugmesi('gonder', gonderAdi, 'upload', true, engel !== null || (adetYazilir && okunan.hata !== null))}

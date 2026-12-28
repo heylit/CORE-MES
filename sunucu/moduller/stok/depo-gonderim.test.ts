@@ -321,6 +321,36 @@ describe('depodan gönderim (gerçek PostgreSQL)', () => {
     }
   });
 
+  const satirOzeti = async (y: Yuk) => (await y.satirlar()).map((s) => [s.durum, s.miktar, s.eylemler.map((e) => e.anahtar).join('+')]);
+  for (const tasima of ['biz', 'firma'] as const) {
+    test(`18 çıkışı geri alınan (${tasima}) parça plandayken de depodadır; işi araca verilmeden elle tamamlanınca firmadadır ve kabul bekler`, async () => {
+      const y = await fasonYuku(5);
+      const { kalemId } = tamam(await gonder({ birak: y.birak, tasima, adet: 5 }));
+      tamam(await geriAl(kalemId));
+      if (tasima === 'firma') tamam(await istek('yonetici', 'POST', `/sevkiyat/kalemler/${String(kalemId)}/tasima`, { tasima: 'biz' }));
+      const is = await plana(kalemId, bugun(), null);
+      assert.deepEqual([await y.giden(), await y.depoda(), await satirOzeti(y)], [0, 5, [['Gidecek', '5', 'sevk-et']]]);
+      tamam(await istek('yonetici', 'POST', `/sevkiyat/isler/${String(is)}/durum`, { durum: 'tamamlandi', tarih: bugun(), not: null }));
+      assert.deepEqual([await y.giden(), await y.depoda(), await satirOzeti(y)], [5, 0, [['Fasonda', '5', 'kabul-et']]]);
+    });
+    test(`31 erken bırakılmış (${tasima}) fason ve süren emrin ürünü satırından gider; kalan depoda durur`, async () => {
+      const erken = async (anahtar: string) => tamam(await istek<{ kalemIdleri: number[] }>('yonetici', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [anahtar], tasima, erkenGerekce: 'ORN acil gerekiyor' })).kalemIdleri[0]!;
+      const y = await fasonYuku(3);
+      tamam(await gonder({ kalemId: await erken(y.birak), tasima, adet: 2 }));
+      assert.deepEqual([await y.giden(), await y.depoda()], [2, 1]);
+      const m = await makineKur();
+      const { uretimEmriId: id } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+        projeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo), isEmirleri: [adim(1, { tur: 'makine', id: m })],
+      }));
+      assert.equal((await terminal(id, 'baslat')).durum, 200);
+      assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
+      await ilkParcaOnay(id);
+      const kalemId = await erken(`urun:${String(id)}`);
+      assert.deepEqual((await isler()).filter((s) => s.anahtar === `sevk:${String(kalemId)}`).map((s) => [s.durum, s.eylemler.map((e) => e.anahtar).join('+')]), [['Erken', 'sevk-et']]);
+      tamam(await gonder({ kalemId, tasima, adet: 3 }));
+      assert.deepEqual([await sevkEdilen('h.uretim_emri_id', id), await bakiye('k.tur', 'istasyon', id)], [3, 1]);
+    });
+  }
   test('31 elle açılan kalibrasyon bu pencereden gitmez; Depo işleri satırının kendi çıkışıyla bugünkü gibi gider', async () => {
     const m = await stokluKart('mamul', 3);
     const firmaId = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'tedarikci', $2) RETURNING id", [`Deneme Lab ${String(yeniSayi())}`, yoneticiId]);

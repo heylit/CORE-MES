@@ -124,14 +124,18 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     const BIRAKILIR = isSatiri({ anahtar: 'urun-sevki:71', tur: 'sevk', no: 'ORN-UE-11', malzeme: 'ORN Flanş', miktar: '5', birim: 'adet', nereden: 'ORN-A-01 2 · ORN-IST-3 3', nereye: 'ORN Alıcı', durum: 'Bırakılacak',
       eylemler: [{ anahtar: 'sevkiyata-birak', kayitId: null }], birak: 'kalem:71' });
     const BEKLER = isSatiri({ anahtar: 'urun-sevki:72', tur: 'sevk', no: 'ORN-UE-12', malzeme: 'ORN Kapak', nereden: 'Yeri bilinmiyor', nereye: null, durum: 'Sevk bekliyor', neden: 'ORN neden. Beklenen: sevkiyat.', eylemler: [] });
-    const istekler = sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([BIRAKILIR, BEKLER])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
+    const ONAY_BEKLER = isSatiri({ ...BIRAKILIR, anahtar: 'urun-sevki:73', no: 'ORN-UE-13', birak: 'kalem:73', neden: 'ORN araç onayı. Beklenen: sevkiyat.' });
+    const istekler = sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([BIRAKILIR, BEKLER, ONAY_BEKLER])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
       'GET /stok/depo-gonderim': () => json(200, ornekGonderim()), 'POST /stok/depo-gonderim': () => json(200, { kalemId: 71, hareketIdler: [7] }) });
     ac('/stok');
     const satir = (await screen.findByText('ORN-UE-11')).closest('tr')!;
     expect(satir.querySelector('td[data-sutun="nereden"]')?.textContent).toBe('ORN-A-01 2 · ORN-IST-3 3');
     expect(within(screen.getByText('ORN-UE-12').closest('tr')!).queryByRole('button', { name: 'Sevk et' })).toBeNull();
     const bekler = screen.getByText('ORN-UE-12').closest('tr')!;
-    expect([bekler.querySelector('td[data-sutun="neden"]')?.textContent, bekler.querySelector('td:last-child')?.textContent]).toEqual(['ORN neden. Beklenen: sevkiyat.', 'ORN neden. Beklenen: sevkiyat.']);
+    // Neden hep görünen İşlem sütunundadır; ayrı sütun çizilmez, düğmesi olan satırda da düğmenin altında yazar.
+    expect([bekler.querySelector('td[data-sutun="neden"]'), bekler.querySelector('td:last-child')?.textContent]).toEqual([null, 'ORN neden. Beklenen: sevkiyat.']);
+    const onayBekler = screen.getByText('ORN-UE-13').closest('tr')!;
+    expect(onayBekler.querySelector('td:last-child')?.textContent).toBe('Sevk etORN araç onayı. Beklenen: sevkiyat.');
     fireEvent.click(within(satir).getByRole('button', { name: 'Sevk et' }));
     const p = await screen.findByRole('dialog', { name: 'Sevk et' });
     expect([...p.querySelectorAll('dd')].map((x) => x.textContent)).toEqual(['—', 'ORN Flanş', 'ORN Alıcı']);

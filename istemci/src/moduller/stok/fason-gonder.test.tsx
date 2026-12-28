@@ -59,7 +59,9 @@ describe('5416 gönderim penceresi: kim götürüyor', () => {
     for (const m of ['Üretilip henüz gönderilmeyen 15 adet.', 'Henüz seçilmedi.', 'Önce kimin götürdüğünü seçin.']) expect(x.p.textContent).toContain(m);
     x.yaz('10');
     expect(x.p.textContent).toContain('Kalan 5 adet bu listede bekler.');
+    expect(x.p.textContent).toContain('Henüz seçilmedi.');
     x.kim('Firma alır');
+    expect(x.p.textContent).not.toContain('Henüz seçilmedi.');
     expect(x.dugmeler()).toEqual(['Gönder']);
     fireEvent.click(x.dugme('Gönder'));
     await kapandi();
@@ -86,11 +88,14 @@ describe('5416 gönderim penceresi: kim götürüyor', () => {
   it('önceden seçilen taşıma işaretli gelir, seçen yazar ve değiştirilebilir; araç bekleyen yeniden plana bırakılmaz', async () => {
     const x = await pencereAc(KALEM, BIZ);
     expect(within(x.p).getByRole<HTMLInputElement>('radio', { name: 'Bizim araç' }).checked).toBe(true);
-    expect(x.p.textContent).toContain('Seçen: Satın alma siparişi teslim yöntemi · ORN Alımcı · 27.12.2026 14:05');
+    expect(x.p.textContent).toContain('Seçen: Siparişten geldi · ORN Alımcı · 27.12.2026 14:05');
     expect(x.dugmeler()).toEqual(['Plansız gönder']);
     // Araç seçme yetkisi yoksa seçim çizilmez.
     expect(within(x.p).queryByRole('combobox')).toBeNull();
+    // Kişi başkasını işaretleyince satır önceki seçimi söyler.
     x.kim('Firma alır');
+    expect(x.p.textContent).toContain('Önceki seçim: Bizim araç · Siparişten geldi · ORN Alımcı · 27.12.2026 14:05');
+    expect(x.p.textContent).not.toContain('Seçen:');
     fireEvent.click(x.dugme('Gönder'));
     await kapandi();
     expect(x.yazilan()).toEqual([{ kalemId: 77, gorulenIsId: null, tasima: 'firma', eylem: 'gonder', adet: 15 }]);
@@ -199,7 +204,7 @@ describe('gönderim penceresi: yetki, miktar ve hata', () => {
   it('4746: ürün çıkışında adet yazılır, kalanı söyler; adedi bilinmeyen erken çıkışta boş bırakılabilir', async () => {
     const u = await pencereAc(URUN, FIRMA);
     expect(u.alan().value).toBe('10');
-    expect(u.p.textContent).not.toContain('Sipariş');
+    expect([...u.p.querySelectorAll('dt')].map((x) => x.textContent)).toEqual(['Emir', 'Parça', 'Firma']);
     u.yaz('11');
     expect(u.dugme('Sevk et').disabled).toBe(true);
     u.yaz('6');
@@ -248,6 +253,25 @@ describe('gönderim penceresi: yetki, miktar ve hata', () => {
     fireEvent.click(y.dugme('Gönder'));
     await kapandi();
     expect(y.yazilan()[0]).not.toHaveProperty('kontrol');
+  });
+
+  it('kontrol listesinden vazgeçince odak basılan düğmeye döner: sonraki Escape gönderim penceresini kapatır', async () => {
+    const x = await pencereAc(KALEM, { ...FIRMA, maddeler: [{ id: 1, metin: 'ORN madde' }] });
+    x.dugme('Gönder').focus();
+    fireEvent.click(x.dugme('Gönder'));
+    fireEvent.keyDown(await screen.findByRole('checkbox', { name: 'ORN madde' }), { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(x.dugme('Gönder')));
+    expect(x.yazilan()).toEqual([]);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await kapandi();
+  });
+
+  it('kalem bu arada gönderildiyse yeniden deneme önerilmez: liste yenilenir, pencere kapanır', async () => {
+    const x = await pencereAc(KALEM, () => json(409, { kod: 'CAKISMA', mesaj: 'ORN kalem artık listede değil.' }));
+    expect((await within(x.p).findByRole('alert')).textContent).toBe('ORN kalem artık listede değil.Listeyi yenile');
+    fireEvent.click(within(x.p).getByRole('button', { name: 'Listeyi yenile' }));
+    await kapandi();
+    expect(x.yazilan()).toEqual([]);
   });
 });
 
