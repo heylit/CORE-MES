@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { BrowserRouter, Link, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
@@ -287,6 +287,22 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     await screen.findByText('Basamak ekranı');
     await waitFor(() => { expect(window.location.search).toContain('konu=basamaklar'); });
     expect((await termin()).value).toBe('7');
+  });
+
+  it('doğrudan konuya gidilince yalnız o konu açılır; başka bölümden gelince de', async () => {
+    const TERMIN: Ayar = { anahtar: 'satin-alma.erken-geliyor-gun', baslik: 'Erken geliyor', aciklama: 'A', tur: 'sayi', deger: 5, enAz: 0, enCok: 90, ondalik: 0 };
+    const ekranlar: readonly AyarEkrani[] = [{ anahtar: 'satin-alma', baslik: 'Satın Alma', simge: 'truck', sira: 1, islem: 'ayarlar.yaz', ekran: () => <p>Basamak ekranı</p> }];
+    const yalnizBasamaklar = async () => {
+      await screen.findByText('Basamak ekranı');
+      expect(screen.queryByRole('textbox', { name: TERMIN.baslik })).toBeNull();
+    };
+    ac(undefined, { ayarlar: [TERMIN, DORT_GOZ], ilk: '/ayarlar?bolum=satin-alma&konu=basamaklar', ekranlar });
+    await yalnizBasamaklar();
+    cleanup();
+    ac(undefined, { ayarlar: [TERMIN, DORT_GOZ], ilk: '/ayarlar?bolum=onay', ekranlar });
+    await screen.findByRole('switch', { name: DORT_GOZ.baslik });
+    act(() => { window.history.pushState({ key: 'orn' }, '', '/ayarlar?bolum=satin-alma&konu=basamaklar'); window.dispatchEvent(new PopStateEvent('popstate', { state: { key: 'orn' } })); });
+    await yalnizBasamaklar();
   });
 
   it('eski adres geçmişte iz bırakmaz: tek Geri önceki sayfaya döner', async () => {
