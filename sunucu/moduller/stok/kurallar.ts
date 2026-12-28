@@ -1193,6 +1193,7 @@ export const SATIR_BASKASINDA = 'Satır başkasına geçti; liste yenilendi.';
 const kismiMetni = (k: { yolda: string; kalan: string }): string => `${k.yolda} yolda, ${k.kalan} kaldı`;
 // Yoldaki teslim kaynağında ayrılmıştır (kart #1410): gönderilen ya da kullanılan miktar bakiyeden yoldakiler düşülünce kalanı aşamaz;
 // yoksa aynı parça iki kez gönderilir ve hata ancak alan teslim alırken çıkar.
+export const YOLDAKI_NE_YAPMALI = '; önce teslim alınsın ya da teslimi iptal edin';
 export function serbestMiktarEngeli(bakiye: string, yolda: string, miktar: string, eylem: string): string | null {
   const serbest = binde(bakiye) - binde(yolda);
   if (binde(miktar) <= serbest) return null;
@@ -1292,18 +1293,18 @@ export const LOT_PARCASI_YERINDE_DEGIL = 'Bu lotun parçası istasyonda değil (
 // girişinden geri alınır. Önce sayımın kalite durumundaki parça düşülür (karar bekleyen düzeltme karar bekleyenden); kalite geri çevrilmez.
 export function sayimAzalisPlani(
   azalis: bigint, hedefStatuId: number | null, bakiyeler: readonly IstasyonEmirBakiyesi[],
-  donusumler: readonly { partiId: number; oncekiStatuId: number | null; miktar: string }[], kalite: KaliteDurumu = 'serbest',
+  donusumler: readonly { partiId: number; oncekiStatuId: number | null; miktar: string }[], kalite: KaliteDurumu = 'serbest', tavanlar: readonly KaliteTavani[] = [],
 ): SayimYansimaPlani | null {
   const adimdaki = bakiyeler.filter((b) => b.statuId === hedefStatuId);
   adimdaki.sort((a, b) => Number((b.kaliteDurumu ?? 'serbest') === kalite) - Number((a.kaliteDurumu ?? 'serbest') === kalite));
-  if (adimdaki.reduce((t, b) => t + serbest(b), 0n) < azalis) return null;
+  const tavan = kaliteTavanlariyla(tavanlar);
   const geri = new Map(donusumler.map((d) => [`${d.partiId}:${String(d.oncekiStatuId)}`, binde(d.miktar)]));
   const plan: SayimYansimaPlani = { donusumler: [], giris: 0n, geriAlinacaklar: [] };
   let kalan = azalis;
   for (const b of adimdaki) {
     if (kalan <= 0n) break;
     const k = b.kaliteDurumu ?? 'serbest';
-    let al = serbest(b) < kalan ? serbest(b) : kalan;
+    let al = tavan(k, serbest(b) < kalan ? serbest(b) : kalan);
     kalan -= al;
     for (const d of donusumler) {
       if (al <= 0n) break;
@@ -1318,7 +1319,19 @@ export function sayimAzalisPlani(
     }
     if (al > 0n) plan.geriAlinacaklar.push({ partiId: b.partiId, statuId: hedefStatuId, kaliteDurumu: k, miktar: al });
   }
-  return plan;
+  return kalan > 0n ? null : plan;
+}
+// 5345: geri almada bir kalite sınıfından en çok alınacak miktar (azalisPayi). Dönen işlev istenenin izin verilen kısmını verir ve tavandan düşer.
+export interface KaliteTavani { kapsar: (kalite: KaliteDurumu) => boolean; enCok: bigint }
+export function kaliteTavanlariyla(tavanlar: readonly KaliteTavani[]): (kalite: KaliteDurumu, istenen: bigint) => bigint {
+  const kalanlar = tavanlar.map((t) => ({ ...t }));
+  return (kalite, istenen) => {
+    const uyan = kalanlar.filter((t) => t.kapsar(kalite));
+    const m = uyan.reduce((x, t) => (t.enCok < x ? t.enCok : x), istenen);
+    if (m <= 0n) return 0n;
+    for (const t of uyan) t.enCok -= m;
+    return m;
+  };
 }
 
 // 5231: bölünme ailesinde bir işin son adımda sayabileceği, henüz sayılmamış mevcut parça. Kol önce kendi elindekini, yetmezse üst işinkini
@@ -1440,6 +1453,27 @@ function ardil(adimlar: readonly SepetAdimi[], a: SepetAdimi): SepetAdimi | unde
     bekleyenler.push(...sonra);
   }
   return undefined;
+}
+// 5349: bilinen adımdan çıkan parçanın rotadaki sonraki adımı; rotanın sonundaysa null.
+export function adimdanSonraki(adimlar: readonly SepetAdimi[], opNo: number): SepetAdimi | null {
+  const adim = adimlar.find((a) => a.opNo === opNo);
+  return adim === undefined ? null : ardil(adimlar, adim) ?? null;
+}
+// 5349: hatalı parça için eklenen kalite, rework ve tekrar adımları yalnız o parçanın yoludur; kabul edilen parça onlara uğramaz. Çıkarılan
+// adımı bekleyen, onun yerine hatalı adımı bekler. kokler: eklenen adım -> parçanın ayrıldığı adım.
+export const eklenenAdiminKoku = (isEmriId: number, kokler: ReadonlyMap<number, number>): number => {
+  let id = isEmriId;
+  for (let n = 0; n < 20; n += 1) {
+    const kok = kokler.get(id);
+    if (kok === undefined || kok === id) return id;
+    id = kok;
+  }
+  return id;
+};
+export function eklenenAdimlarsiz<T extends SepetAdimi & { id: number }>(adimlar: readonly T[], kokler: ReadonlyMap<number, number>): T[] {
+  const kokOpu = new Map(adimlar.filter((a) => kokler.has(a.id)).map((a) => [a.opNo, adimlar.find((x) => x.id === eklenenAdiminKoku(a.id, kokler))?.opNo ?? null]));
+  return adimlar.filter((a) => !kokler.has(a.id)).map((a) => (a.onculler == null ? a
+    : { ...a, onculler: [...new Set(a.onculler.flatMap((op) => { const kok = kokOpu.get(op); return kok === undefined ? [op] : kok === null || kok === a.opNo ? [] : [kok]; }))] }));
 }
 // 5115: kendi kartına çıkan ara parça statü taşımaz; hangi adımdan çıktığı kartından bilinir (ciktiOpNolari: bu kartı çıkaran adımlar). Buradan
 // çıktıysa sonraki yer o adımın ardıdır. Başka yerde çıkıp buraya geldiyse ondan sonraki buradaki adımda işlenecektir, sonraki yer onun
@@ -2259,6 +2293,44 @@ export function kararPayi<T extends KararSatiri>(
   satirlar.forEach((s, i) => { kayip -= al(s, enAzi(kayip, bos[i]!)); });
   return satirlar.flatMap((s) => ((alinan.get(s) ?? 0n) > 0n ? [{ ...s, alinan: alinan.get(s)! }] : []));
 }
+
+// Kalite kararının çevireceği yoldaki teslimler (yoldaki parça gönderenin satırındadır). Teslim bölünmez: karara ve işin o satırdaki payına
+// bütün olarak sığmayan çevrilmez. Başka işin adıyla yola çıkan yalnız gönderen işin o satırdaki payını aşan kadarsa (emanet) ve kararı
+// verilen işin parçası satırda eksik duruyorsa çevrilir. Sahibi bilinmeyen (null) teslime dokunulmaz.
+// Net, işin adıyla yola çıkanı düşülmüş gelir; satırdaki payı o kadar fazladır.
+export type YoldakiTeslim = StokSatiri & { id: number; miktar: string; sahibi: number | null };
+export function kararinTeslimleri<T extends YoldakiTeslim>(
+  teslimler: readonly T[], satirlar: readonly KararSatiri[], netler: readonly KararNeti[], uretimEmriId: number, istenen: bigint,
+): T[] {
+  const ayniYer = (a: StokSatiri, b: StokSatiri): boolean => a.konumId === b.konumId && a.partiId === b.partiId;
+  const yolda = (y: StokSatiri, uyar: (t: T) => boolean): bigint => teslimler.reduce((t, x) => t + (ayniYer(x, y) && uyar(x) ? binde(x.miktar) : 0n), 0n);
+  const payi = (y: StokSatiri, is: number | null): bigint =>
+    sifirdan(netler.reduce((t, n) => t + (n.uretimEmriId === is && ayniYer(n, y) ? binde(n.net) + binde(n.yolda) : 0n), 0n));
+  const cevrilen: T[] = [];
+  let kalan = istenen;
+  const dene = (t: T, enCok: bigint): void => {
+    const m = binde(t.miktar);
+    if (m > kalan || m > enCok) return;
+    cevrilen.push(t);
+    kalan -= m;
+  };
+  const alinan = (y: StokSatiri, uyar: (t: T) => boolean): bigint => cevrilen.reduce((t, x) => t + (ayniYer(x, y) && uyar(x) ? binde(x.miktar) : 0n), 0n);
+  for (const t of teslimler.filter((x) => x.sahibi === uretimEmriId)) dene(t, payi(t, uretimEmriId) - alinan(t, () => true));
+  for (const t of teslimler.filter((x) => x.sahibi !== null && x.sahibi !== uretimEmriId)) {
+    const emanet = yolda(t, (x) => x.sahibi === t.sahibi) - payi(t, t.sahibi) - alinan(t, (x) => x.sahibi === t.sahibi);
+    // Satırda serbest duranın öteki işlerin yola çıkmamış payından artanı kararı verilen işindir.
+    const digerleri = [...new Set(netler.filter((n) => n.uretimEmriId !== uretimEmriId && ayniYer(n, t)).map((n) => n.uretimEmriId))];
+    const duran = sifirdan(binde(satirlar.find((s) => ayniYer(s, t))?.serbest ?? '0')
+      - digerleri.reduce((x, is) => x + sifirdan(payi(t, is) - yolda(t, (y) => y.sahibi === is)), 0n));
+    dene(t, enAzi(emanet, payi(t, uretimEmriId) - duran - alinan(t, () => true)));
+  }
+  return cevrilen;
+}
+// Kararın stokta karşılığı bulunamayan kısmından yolda olabilecek olan: işin adıyla ya da işi yazılmadan yola çıkmış, çevrilmeyen teslimler.
+export const kararsizYolda = (kalanlar: readonly YoldakiTeslim[], uretimEmriId: number, kalan: bigint): bigint =>
+  enAzi(sifirdan(kalan), kalanlar.reduce((t, x) => t + (x.sahibi === null || x.sahibi === uretimEmriId ? binde(x.miktar) : 0n), 0n));
+export const yoldaKararsizIletisi = (adet: string): string =>
+  `Karar yoldaki ${adet} parçaya işlenmedi; stokta "karar bekliyor" görünür. Teslim alan bu parçaları verilen karara göre ayırsın.`;
 
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla
 // kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
@@ -3763,13 +3835,14 @@ export function teslimEtiketAdimlari<A extends TeslimRotaAdimi>(
 // 4492: sayım düzeltmesi önce emrin eksiden çevirdiği partisiz payı geri çevirir; istasyondaki açık eksi kapanır, partili parça adım
 // statüsünde kalır. Pay partisiz satırların gerçek bakiyesini aşmaz (Risk U1: adım statüsünde kimliksiz eksi doğmaz); kalan bugünkü sırayla.
 // paylar (4989): önce kendi sırasıyla, her sınırda satırdan en çok o kadar alınır; kalan bugünkü sırayla.
-export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: string }>(
+export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: string; kaliteDurumu?: KaliteDurumu }>(
   kaynaklar: readonly T[], istenen: bigint, eksiPayi: bigint, paylar: { sira: readonly T[]; sinirlar: readonly ((kaynak: T) => bigint)[] } = { sira: [], sinirlar: [] },
+  tavan: (kalite: KaliteDurumu, istenen: bigint) => bigint = kaliteTavanlariyla([]),
 ): (T & { miktar: bigint })[] {
   const alinan = new Map<T, bigint>();
   let kalan = istenen;
   const al = (k: T, sinir: bigint): bigint => {
-    const m = enAzi(enAzi(binde(k.serbest) - (alinan.get(k) ?? 0n), sinir), kalan);
+    const m = tavan(k.kaliteDurumu ?? 'serbest', enAzi(enAzi(binde(k.serbest) - (alinan.get(k) ?? 0n), sinir), kalan));
     if (m <= 0n) return 0n;
     alinan.set(k, (alinan.get(k) ?? 0n) + m);
     kalan -= m;
@@ -3804,7 +3877,7 @@ export function konumdakiPay(g: KonumPaylari): bigint {
   const enCok = pay > g.duran - baskasi ? pay : g.duran - baskasi;
   return enCok <= 0n ? 0n : enAzi(enCok, g.duran);
 }
-export type AyrilanSiniri = { ayrilan: bigint } | { buradan: bigint };
+export type AyrilanSiniri = { ayrilan: bigint } | { buradan: bigint } | { yolda: bigint };
 export function ayrilanSiniri(g: KonumPaylari & {
   cevrilen: readonly { burada: boolean; miktar: bigint }[]; istenen: bigint; azalis: { adet: bigint; kalan: bigint };
 }): AyrilanSiniri | null {
@@ -3820,10 +3893,14 @@ export function ayrilanSiniri(g: KonumPaylari & {
   return { ayrilan: adede(yansiyan - baskaYerde - eldeki, true) };
 }
 const opOnEki = (opNo: number | null): string => (opNo === null ? '' : `OP ${String(opNo)}: `);
-export const ayrilanEngeli = (opNo: number | null, s: AyrilanSiniri): string => opOnEki(opNo) + ('buradan' in s
+export const ayrilanEngeli = (opNo: number | null, s: AyrilanSiniri): string => opOnEki(opNo) + ('yolda' in s
+  ? `kalite kararı bekleyen ${String(s.yolda)} adet yolda; sayıyı azaltmak için önce teslimi geri çekin.`
+  : 'buradan' in s
   ? `bu istasyondan en çok ${String(s.buradan)} adet geri alınabilir; kalanını sayıldığı istasyondan geri alın.`
   : `${String(s.ayrilan)} adet bu istasyondan ayrıldı (gönderildi, sonraki adımda sayıldı ya da hurdaya ayrıldı); sayı bunun altına düşürülemez.`);
-export const ayrilanUyarisi = (opNo: number | null, s: AyrilanSiniri): string => ('buradan' in s
+export const ayrilanUyarisi = (opNo: number | null, s: AyrilanSiniri): string => ('yolda' in s
+  ? `${opOnEki(opNo)}kalite kararı bekleyen ${String(s.yolda)} adet yolda olduğu için stokta işlenmiş kaldı.`
+  : 'buradan' in s
   ? `${opOnEki(opNo)}işlenen parçanın bir kısmı başka istasyonda; stokta işlenmiş kaldı.`
   : `${opOnEki(opNo)}${String(s.ayrilan)} adet istasyondan ayrıldığı için stokta işlenmiş kaldı.`);
 

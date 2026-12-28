@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { connect, createServer } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { ayarOku } from './ayar.ts';
 import type { Db } from './db.ts';
@@ -367,6 +370,50 @@ describe('şablondan test veritabanı (4671)', () => {
       assert.notEqual(sablonAdi(klasor), ikinci);
     } finally {
       rmSync(klasor, { recursive: true, force: true });
+    }
+  });
+
+  test('kopyaya ilk bağlantı sınırdan uzun beklerse kurulum bekler, testin bağlantısı sınırına takılmaz', { skip: kurucuOku() === null, timeout: 120_000 }, async () => {
+    const eski = { port: process.env['TMIV2_PG_PORT'], sure: process.env['TMIV2_PG_BAGLANTI_SURE_MS'], host: process.env['TMIV2_PG_HOST'] };
+    // Araya giren kapı yalnız kopyaya gelen ilk bağlantıyı tutar; açılış iletisi veritabanının adını taşır.
+    const soketler = new Set<Socket>();
+    let tutulan = 0;
+    const kapi = createServer((gelen) => {
+      gelen.once('data', (acilis) => {
+        const bagla = (): void => {
+          const giden = connect(Number(eski.port), eski.host);
+          for (const [bu, oteki] of [[gelen, giden], [giden, gelen]] as const) {
+            soketler.add(bu);
+            bu.on('error', () => oteki.destroy()).on('close', () => { soketler.delete(bu); oteki.destroy(); });
+          }
+          giden.write(acilis);
+          gelen.pipe(giden).pipe(gelen);
+        };
+        if (tutulan > 0 || !acilis.includes('database\0t_ilkbag')) { bagla(); return; }
+        tutulan += 1;
+        setTimeout(bagla, 3_000);
+      });
+      gelen.on('error', () => undefined);
+    });
+    kapi.listen(0, '127.0.0.1');
+    await once(kapi, 'listening');
+    let ortam: TestVeritabani | null = null;
+    try {
+      process.env['TMIV2_PG_HOST'] = '127.0.0.1';
+      process.env['TMIV2_PG_PORT'] = String((kapi.address() as AddressInfo).port);
+      process.env['TMIV2_PG_BAGLANTI_SURE_MS'] = '1500';
+      ortam = await testVeritabaniKur('ilkbag');
+      assert.equal((await ortam.sahip.tek<{ bir: number }>('SELECT 1 AS bir'))?.bir, 1);
+      assert.equal((await ortam.vt.tek<{ bir: number }>('SELECT 1 AS bir'))?.bir, 1);
+      assert.equal(tutulan, 1, 'kapı ilk bağlantıyı tutmalı');
+      assert.equal(ortam.ayar.pg.baglantiSureMs, 1500, 'testin kendi sınırı değişmez');
+    } finally {
+      await ortam?.kaldir();
+      process.env['TMIV2_PG_HOST'] = eski.host;
+      process.env['TMIV2_PG_PORT'] = eski.port;
+      process.env['TMIV2_PG_BAGLANTI_SURE_MS'] = eski.sure;
+      for (const s of soketler) s.destroy();
+      kapi.close();
     }
   });
 });

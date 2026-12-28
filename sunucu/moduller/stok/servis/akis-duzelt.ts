@@ -13,8 +13,9 @@ import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
-import { dusumDenetle, tersCevir } from './hareket.ts';
+import { dusumDenetle, geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
+import { tersFarklari, yoldakiniKoru } from './yoldaki.ts';
 import { istegiYenidenDene, teslimGonder, teslimIptal } from './uretim.ts';
 
 // 4500 D3: üretim akışından stok hareketi ve yoldaki teslim düzeltmesi. Hiçbir kayıt silinmez: eski hareket ters çevrilir (tersCevir,
@@ -127,6 +128,7 @@ async function baglamiDuzelt(db: Db, k: Kullanici, { h, bilgi, teslimId, isEmriI
   const aciklama = `Akıştan düzeltildi: ${g.neden}`.slice(0, 200);
   const eksiOnay = g.eksiOnay === true;
   if (g.eylem === 'geri_al') {
+    await geriAlinandaYoldakiniKoru(db, [h], 'uretim-akisi');
     const id = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, 'uretim-akisi');
     return { hareketIdler: [id], onayliEksi: (await sorgular.hareketBul(db, id))?.onayliEksi ?? false };
   }
@@ -141,6 +143,8 @@ async function baglamiDuzelt(db: Db, k: Kullanici, { h, bilgi, teslimId, isEmriI
   })));
   // Durum kilitten sonra okunur: aynı hareketi aynı anda düzelten ikinci istek ilkinin ters hareketini görür (U1).
   if ((await sorgular.hareketBul(db, h.id))?.geriAlindi !== false) throw cakisma('Bu hareket bu arada düzeltildi; listeyi yenileyin.');
+  const yeni = tersFarklari({ ...h, kaynakKonumId: y.kaynak, hedefKonumId: y.hedef, miktar: y.miktar }).map((x) => ({ ...x, fark: -x.fark }));
+  await yoldakiniKoru(db, [...tersFarklari(h), ...yeni]);
   return korumali(async () => {
     const ters = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, 'uretim-akisi');
     if (teslimId === null) {

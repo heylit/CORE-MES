@@ -1,4 +1,4 @@
-import { adimPaylari, bugunBasi, fasonMu, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
+import { adimPaylari, bugunBasi, fasonMu, type Cikarilma, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
 import { suAn, type SuAn } from './tablo.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 
@@ -27,7 +27,7 @@ export interface IsSatiri {
   tezgah: string | null; tezgahAdi: string | null;
   // Plan saati (Kokpit modelindeki birim); planda yeri yoksa null.
   S: number | null; C: number | null;
-  termin: number | null; emirDurumu: EmirDurumu;
+  termin: number | null; emirDurumu: EmirDurumu; cikarildi?: Cikarilma;
   asama: IsAsamasi; kilitli: boolean; fason: boolean;
   // Bölünmüş adımın payı: "2/3".
   pay: string | null;
@@ -49,7 +49,7 @@ export function isSatirlari(m: Model, kartlar: readonly SiraKarti[]): IsSatiri[]
         const paylar = adimPaylari(m, a.id);
         const ortak = {
           adimId: a.id, job: e.id, emirNo: e.no, urun: e.urun, adet: e.adet, siparisNo: k.siparis?.no ?? null, musteri: k.siparis?.musteri ?? null,
-          adimNo: i + 1, adimAd: a.ad, termin: e.termin, emirDurumu: e.durum,
+          adimNo: i + 1, adimAd: a.ad, termin: e.termin, emirDurumu: e.durum, ...(e.cikarildi === undefined ? {} : { cikarildi: e.cikarildi }),
         };
         if (paylar.length === 0) {
           const fason = a.adaylar.length > 0 && a.adaylar.every(fasonMu);
@@ -86,7 +86,7 @@ export interface KarmaSatiri {
   yukToplam?: boolean;
   // Emir satırı (Siparişler): sipariş grubu, adet, termin ve planın bitişi, biten adım sayısı.
   job?: string; siparis?: string | null; musteri?: string | null; adet?: number; termin?: number | null; bitis?: number | null;
-  durum?: EmirDurumu; biten?: number; toplam?: number;
+  durum?: EmirDurumu; cikarildi?: Cikarilma; biten?: number; toplam?: number;
 }
 
 const planSirasi = (a: IsSatiri, b: IsSatiri): number => (a.S ?? Infinity) - (b.S ?? Infinity);
@@ -165,7 +165,7 @@ export function emirSatirlari(kartlar: readonly SiraKarti[], isler: readonly IsS
       const bitis = ls.reduce<number | null>((t, s) => (s.C === null ? t : Math.max(t ?? -Infinity, s.C)), null);
       l.push({
         anahtar: e.id, job: e.id, baslik: e.no, alt: e.urun, isler: ls, siparis: k.siparis?.no ?? null, musteri: k.siparis?.musteri ?? null,
-        adet: e.adet, termin: e.termin, bitis, durum: e.durum, biten: biten.size, toplam: e.adimlar.length,
+        adet: e.adet, termin: e.termin, bitis, durum: e.durum, ...(e.cikarildi === undefined ? {} : { cikarildi: e.cikarildi }), biten: biten.size, toplam: e.adimlar.length,
       });
     }
   }

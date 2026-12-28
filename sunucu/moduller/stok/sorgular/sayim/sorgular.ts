@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, SifirlamaNedeni } from '#paylasilan/sozlesme/stok.ts';
-import { AYRILMIS_SQL, DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
+import { AYRILMIS_SQL, DEFTER_FARKI_SECIMI, HATALI_TESLIMI_DEGIL_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
 // ---- Kör sayım ve sayım farkı onayı (1279 a, 1691 teyit) ------------------------------------------------------------------
@@ -265,7 +265,7 @@ export const satirdaEksisiOlanlar = async (db: Db, a: SatirAnahtari): Promise<nu
 // Aynı parçanın (kart, hâl, lot) alınmayı bekleyen teslimi: verilen işlerin, işi yazılmamış ya da bu yerden çıkmış. Lotsuz satırda parçanın lotu bilinmez, bütün
 // lotlara bakılır. İş verilmezse her teslim.
 export const parcaninBekleyenTeslimiVarMi = async (db: Db, a: SatirAnahtari & { emirler: readonly number[] }): Promise<boolean> => (await db.tek<{ v: boolean }>(
-  `SELECT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2::int
+  `SELECT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.durum = 'yolda' AND ${HATALI_TESLIMI_DEGIL_SQL('t')} AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2::int
       AND ($3::bigint IS NULL OR t.parti_id IS NULL OR t.parti_id = $3::bigint)
       AND (cardinality($4::int[]) = 0 OR t.uretim_emri_id IS NULL OR t.uretim_emri_id = ANY($4::int[]) OR t.kaynak_konum_id = $5)) AS v`,
   [a.malzemeId, a.statuId, a.partiId, [...a.emirler], a.konumId]))!.v;

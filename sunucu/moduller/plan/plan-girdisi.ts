@@ -270,6 +270,10 @@ export interface CalismaPlani {
   ekMesai: { m: string; gun: number; vardiya: string; personel?: string }[];
   // Ek adımların (rework, tamir, ek) Kokpit'te gösterilen başlangıcı, planın ekseninde saat (4744).
   ekAdimlar: { anahtar: string; S: number }[];
+  // 5388: planlamacının plandan çıkardığı emirlerin başlamamış adımları ("emir no|OP no"); ops'ta yoktur. aile: birlikte çıktığı en üstteki
+  // emir. cikanSuren: çıkarılmış emrin çıkarıldıktan sonra başlamış adımları.
+  cikarilan: { anahtar: string; aile: string }[];
+  cikanSuren: string[];
 }
 
 // Girdiler kopyalanır, çağıranın nesneleri değişmez. Çalışma yoksa null.

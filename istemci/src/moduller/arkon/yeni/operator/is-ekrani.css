@@ -53,7 +53,8 @@ button.tc-ie-sayi { cursor: pointer; }
 .tc-ie-geri > small { display: block; overflow-wrap: anywhere; font-size: var(--yazi-s); }
 /* Ayrıntısı durum bandındadır; ekrandaki işin adı da ikinci kez yazılmaz. */
 .tc-ie-geri > :is([data-ayni], small) > span, .tc-ie-geri > [data-ayni] { display: none; }
-.tc-ie-not { grid-area: not; display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ie-notlar { grid-area: not; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-4); min-inline-size: 0; }
+.tc-ie-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-ie-not[data-uyari] { color: var(--stop); }
 .tc-ie-cubuk { grid-area: cubuk; display: block; block-size: var(--b-3); overflow: hidden; border-radius: var(--yari-tam); background: var(--edge); }
 .tc-ie-cubuk > svg { display: block; inline-size: 100%; block-size: 100%; fill: var(--run); }

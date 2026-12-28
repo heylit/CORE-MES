@@ -25,7 +25,7 @@ import { DepoIsleri, useGoturulecekler } from './Depocu.tsx';
 import { AlinanSatir, IstasyonIstekleri } from './IstasyonIstekleri.tsx';
 import { OkutarakAl } from './OkutarakAl.tsx';
 import { OkutmaSonucu, type Okunan, type SonucEylemi } from './OkutmaSonucu.tsx';
-import { hataMetni, kaliteAdi, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { hataliAdi, hataMetni, kaliteAdi, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { depodanIsteIsi, isKalemi, isteYolla } from './iste-isi.ts';
 import { isMetni, type KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol } from './kontrol.tsx';
@@ -377,7 +377,7 @@ function Kutucuklar({ kutu, gorunum, sayimda, git, istasyonId, sec, sepetSayi, s
 // 2920 a: yolda bana gelen teslimler Okut'un ilk ekranında tek kart; gönderilen miktarla hepsi tek dokunuşla alınır (Bana gelen'deki
 // Hepsini al ile aynı). Eksik gelen ya da reddedilecek olan için ayrıntı Bana gelen'dedir.
 function GelenlerKarti({ gelenler, ac }: { gelenler: Teslim[]; ac: () => void }) {
-  const adlar = gelenler.slice(0, 3).map((t) => `${t.malzemeAd ?? t.no} · ${adetMetni(t.miktar, t)}`);
+  const adlar = gelenler.slice(0, 3).map((t) => `${hataliAdi(t) ?? t.malzemeAd ?? t.no} · ${adetMetni(t.miktar, t)}`);
   const fazla = gelenler.length - adlar.length;
   return (
     <div className="tc-stok-is" role="group" aria-label="Yoldaki teslimler">
@@ -694,7 +694,7 @@ function GelenIsleri({ gelenler, istasyonId, buIs }: { gelenler: Teslim[]; istas
   const isler = istasyonId > 0 ? (liste.data?.isler ?? []).filter((is) => is.uretimEmriId !== buIs) : [];
   const kartlar: MalzemeKartiCizimi[] = [
     ...gelenler.map((t): MalzemeKartiCizimi => ({
-      anahtar: `t${t.id}`, ...isBilgisi(t.uretimEmriId, t), yer: t.kaynak.ad ?? t.kaynak.kod, ad: [t.malzemeAd ?? `Malzeme #${t.malzemeId}`, kaliteAdi(t.kaliteDurumu)].filter(Boolean).join(' · '), miktar: adetMetni(t.miktar, t), durum: GELDI, ton: 'bilgi',
+      anahtar: `t${t.id}`, ...isBilgisi(t.uretimEmriId, t), yer: t.kaynak.ad ?? t.kaynak.kod, ad: hataliAdi(t) ?? [t.malzemeAd ?? `Malzeme #${t.malzemeId}`, kaliteAdi(t.kaliteDurumu)].filter(Boolean).join(' · '), miktar: adetMetni(t.miktar, t), durum: GELDI, ton: 'bilgi',
       eylem: 'al', isi: teslimAlIsi(t, t.miktar), ciz: () => <GelenTeslim key={t.id} t={t} sade />,
     })),
     ...onceki.map((x): MalzemeKartiCizimi => ({
@@ -761,7 +761,7 @@ function TeslimEt(o: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null
 function Gonderdiklerim({ gonderilen }: { gonderilen: readonly Teslim[] }) {
   const kartlar = gonderilen.map((t): MalzemeKartiCizimi => {
     const d = teslimRozeti(t);
-    return { anahtar: `y${t.id}`, ...isBilgisi(t.uretimEmriId, t), yer: t.hedef.ad ?? t.hedef.kod, ad: t.malzemeAd ?? `Malzeme #${t.malzemeId}`, miktar: adetMetni(t.miktar, t), durum: d.etiket, ton: d.ton, eylem: null, isi: null, ciz: () => <GonderilenTeslim t={t} /> };
+    return { anahtar: `y${t.id}`, ...isBilgisi(t.uretimEmriId, t), yer: t.hedef.ad ?? t.hedef.kod, ad: hataliAdi(t) ?? t.malzemeAd ?? `Malzeme #${t.malzemeId}`, miktar: adetMetni(t.miktar, t), durum: d.etiket, ton: d.ton, eylem: null, isi: null, ciz: () => <GonderilenTeslim t={t} /> };
   });
   const redler = new Set(gonderilen.filter((t) => t.durum === 'red').map((t) => `y${t.id}`));
   return (

@@ -116,8 +116,8 @@
 .tc-wg-saydam input { flex: 1; min-width: 0; accent-color: var(--hazard); }
 .tc-wg-saydam b { inline-size: 4ch; text-align: end; }
 
-/* Şerit kayan sayfanın son satırını örtmesin (yer.ts yalnız içerik kayıyorsa açar). */
-main[data-widget-altligi]::after { content: ''; display: block; block-size: calc(var(--dokunma) + var(--b-5)); }
+/* Şerit kayan sayfanın ya da iç kabın son satırını örtmesin (yer.ts yalnız kayan yerde açar). */
+[data-widget-altligi]::after { content: ''; display: block; flex: none; grid-column: 1 / -1; block-size: calc(var(--dokunma) + var(--b-5)); }
 
 /* Dokunmatikte düğmeler parmak boyunda; dar widget'ın düzenleme düğmeleri tek menüde. */
 @media (pointer: coarse), (max-width: 767px) {

@@ -104,6 +104,14 @@ export async function emirOzeti(db: Db, uretimEmriId: number): Promise<EmirOzeti
   okuma?.emirler.set(uretimEmriId, emir);
   return emir;
 }
+// Sayım olayının başında emir yeniden okunur ve kapsamda kalır: olay sürerken stok emrin durumunu ve ürününü değiştirmez, aynı soruyu yeniden
+// sormaz. Dıştaki bir kapsamın önceki okuması kullanılmaz, o arada emir bitmiş olabilir.
+export async function emirOzetiniTazele(db: Db, uretimEmriId: number): Promise<void> {
+  const okuma = okumalar.get(db);
+  if (okuma === undefined) return;
+  okuma.emirler.delete(uretimEmriId);
+  await emirOzeti(db, uretimEmriId);
+}
 export async function kartTuru(db: Db, malzemeId: number): Promise<string> {
   const okuma = okumalar.get(db);
   const okunan = okuma?.turler.get(malzemeId);

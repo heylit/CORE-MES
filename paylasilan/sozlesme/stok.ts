@@ -12,6 +12,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma } from './sevkiyat-kontrol.ts';
+import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
 import { HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
@@ -1863,7 +1864,8 @@ export const akisBaskaYereGovdesi = z.object({
 export type AkisBaskaYereGovdesi = z.input<typeof akisBaskaYereGovdesi>;
 // Teslim alan eksi onay veremez (STK-T6): kaynakta yetmezse teslim reddedilir, gönderen düzeltir.
 // 4404 k1: gönderilenden fazla sayıldıysa alan onaylar (fazlaOnayi); onaysız fazla reddedilir.
-export const teslimAlGovdesi = z.object({ ...beklenenSurum, alinan: miktarSemasi, fazlaOnayi: z.literal(true).optional() });
+// karantinaKonumId: hatalı parça alınırken konduğu karantina alanı; tek alan varsa verilmez, birden çoksa verilmeyince KarantinaSecimi ile sorulur.
+export const teslimAlGovdesi = z.object({ ...beklenenSurum, alinan: miktarSemasi, fazlaOnayi: z.literal(true).optional(), karantinaKonumId: kimlik.optional() });
 export type TeslimAlGovdesi = z.input<typeof teslimAlGovdesi>;
 export const teslimReddetGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().min(1, 'Red nedeni yazın.').max(200) });
 export type TeslimReddetGovdesi = z.input<typeof teslimReddetGovdesi>;
@@ -1894,16 +1896,35 @@ export const teslim = z.object({
   // 5350: teslim kutusunun gelenlerinde, hedef istasyona atanmış başka kişilerin işi. Kişinin "Teslim al" listesine ve sayacına girmez; hedef
   // istasyonun kendi ekranında ve okutunca yine alınır.
   baskasinin: z.literal(true).optional(),
+  // 5349: kaliteye giden hatalı parçanın kaydı ve lotu (kalite elindeki etiketi satırla bununla eşler); başka teslimde gelmez.
+  hataliKaydiId: z.number().int().optional(), hataliLotNo: z.string().optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
 // 4404 D6: kartın malzeme akışı (teslim zinciri). ortakIdler: iki lot kartlı emirde lotu ayrılamayan (parti boş ya da üretim partisi) teslimler;
 // her iki kartta da görünür, toplanırsa çift sayılır. sinirda: TESLIM_ZINCIRI_SINIRI aşıldı, ilk satırlar gösterilir.
 export const TESLIM_ZINCIRI_SINIRI = 200;
-export const teslimCevabi = z.object({ teslim, ekTeslimler: z.array(teslim).optional(), acilanKartlar: z.array(acilanKart).optional() });
+export const teslimCevabi = z.object({ teslim, ekTeslimler: z.array(teslim).optional(), acilanKartlar: z.array(acilanKart).optional(), uyari: z.string().optional() });
 export const teslimZinciriCevabi = z.object({ teslimler: z.array(teslim), ortakIdler: z.array(z.number().int()), sinirda: z.boolean() });
 export type TeslimZinciriCevabi = z.output<typeof teslimZinciriCevabi>;
 export type TeslimCevabi = z.output<typeof teslimCevabi>;
+
+// ---- 5349: hatalı parçanın kaliteye teslimi ------------------------------------------------------------------------------------------------
+// hedefIstasyonId yalnız kalite istasyonu birden çoksa ve kalite adımınınki belli değilse aranır (KaliteIstasyonuSecimi ile sorulur). karantinaKonumId:
+// parça zaten kalite istasyonundaysa yola çıkmaz, doğrudan karantina alanına geçer.
+export const hataliTeslimParametresi = z.object({ kayitId: kimlik });
+export const hataliTeslimGovdesi = z.object({ hedefIstasyonId: kimlik.optional(), karantinaKonumId: kimlik.optional() }).strict();
+export type HataliTeslimGovdesi = z.output<typeof hataliTeslimGovdesi>;
+export const hataliTeslimCevabi = z.object({ teslimler: z.array(teslim), yer: hataliYeri, uyari: z.string().nullable() });
+export type HataliTeslimCevabi = z.output<typeof hataliTeslimCevabi>;
+export const hataliGonderCevabi = z.object({ teslimler: z.array(teslim), sonraki: hataliSonrakiYeri.nullable() });
+export type HataliGonderCevabi = z.output<typeof hataliGonderCevabi>;
+const secilecekYer = z.object({ id: z.number().int(), ad: z.string() });
+// onerilenId: kişinin hatalı parçayı son koyduğu alan.
+export const karantinaAlanlariCevabi = z.object({ alanlar: z.array(secilecekYer), onerilenId: z.number().int().nullable() });
+export type KarantinaAlanlariCevabi = z.output<typeof karantinaAlanlariCevabi>;
+export interface KarantinaSecimi extends KarantinaAlanlariCevabi { neden: 'karantina-secilmeli' }
+export interface KaliteIstasyonuSecimi { neden: 'kalite-istasyonu-secilmeli'; istasyonlar: { id: number; ad: string }[] }
 
 // ---- 5031: fasona gidecek parça sevkiyat alanına ---------------------------------------------------------------------------------------
 // Kaynak, parçanın alan dışında durduğu yerdir; kalan ve alanda adettir. dallar: birleştirmede parçayı veren dalın son adımları (OP no).
@@ -2204,10 +2225,16 @@ export const istasyonEtiketleriCevabi = z.object({
   hataliParcalar: z.array(z.object({
     id: z.number().int(), lotNo: z.string().nullable(), opNo: z.number().int(), adet: z.number().int().positive(), neden: z.string(),
     karar: z.enum(HATALI_KARARLARI).nullable(), zaman: zamanSemasi, etiket: z.enum(HATALI_ETIKET_HALLERI).nullable(),
+    // 5349: kararsız parçanın yeri, kararlının sonraki yeri; ayrı lotu yoksa ikisi de null.
+    uretimEmri: z.object({ id: z.number().int(), emirNo: z.string() }), yer: hataliYeri.nullable(), sonraki: hataliSonrakiYeri.nullable(),
   })).optional(),
 });
 export type IstasyonHataliParcasi = NonNullable<z.output<typeof istasyonEtiketleriCevabi>['hataliParcalar']>[number];
 export type IstasyonEtiketleriCevabi = z.output<typeof istasyonEtiketleriCevabi>;
+// 5349: istasyonda ayrılıp kaliteye teslim edilmemiş hatalılar, hangi işin olursa olsun; iş bitince de listede kalır.
+export const teslimBekleyenHatalilarSorgusu = z.object({ istasyonId: kimlik });
+export const teslimBekleyenHatalilarCevabi = z.object({ hataliParcalar: istasyonEtiketleriCevabi.shape.hataliParcalar.unwrap() });
+export type TeslimBekleyenHatalilarCevabi = z.output<typeof teslimBekleyenHatalilarCevabi>;
 export const sepettenCekGovdesi = z.object({
   istasyonId: kimlik, kaynakIstasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), miktar: miktarSemasi,
   kaynakKimligi: z.string().trim().min(3).max(120),
@@ -2669,7 +2696,17 @@ export const isStokKarsilastirmasi = z.object({
   hesaplanamayanSayisi: z.number().int(), hesaplanamayanlar: z.array(z.object({ emirId: z.number().int(), emirNo: z.string(), neden: z.enum(IS_STOK_NEDENLERI) })),
 });
 export type IsStokKarsilastirmasi = z.output<typeof isStokKarsilastirmasi>;
+// Eski ilk parça kararlarının izi (5327). karisan: karar, sahipleri olan işlerin parçasına yazılmış; bekleyen: kararı verilmiş işin parçası hâlâ karar
+// bekliyor. karar parçaya yazılandır; yerde o kaliteden orada kalan.
+export const kararIzi = z.object({
+  tur: z.enum(['karisan', 'bekleyen']), emirId: z.number().int(), emirNo: z.string(), karar: z.enum(['onay', 'ret']), zaman: zamanSemasi,
+  malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), statuId: z.number().int().nullable(),
+  konumId: z.number().int(), konumKod: z.string().nullable(), lotNo: z.string().nullable(), miktar: ondalikMetinSemasi, yerde: ondalikMetinSemasi,
+  sahipler: z.array(z.object({ emirId: z.number().int(), emirNo: z.string() })),
+});
+export type KararIzi = z.output<typeof kararIzi>;
 export const defterFarklariCevabi = z.object({
+  kararIzleri: z.array(kararIzi),
   // null: ayar kapalı (stok.gece-is-karsilastirmasi).
   isler: isStokKarsilastirmasi.nullable(),
   karsilastirma: z.object({ id: z.number().int(), zaman: z.string(), farkSayisi: z.number().int() }).nullable(),

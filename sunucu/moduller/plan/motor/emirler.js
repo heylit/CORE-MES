@@ -36,6 +36,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
      bitmiş sayılır). Öteki durdurulanlarda işaretin etkisi zaten yoktur: kuyruktaki çalışan adımın kaydı motora gitmez, kalan adedi aşağıda
      okunandan kurulur; artık sürmeyen adımın çalışan kaydı yoktur. */
   if (S0.w && S0.w.durdurulan) S0.w = Object.assign({}, S0.w, { durdurulan: {} });
+  /* 5388: çıkarma işareti Kokpit'in kararıdır; kuyruk zaten açık listedir, istekte geçen iş dizilir. */
+  if (S0.w && S0.w.cikarilan) S0.w = Object.assign({}, S0.w, { cikarilan: {} });
   const nolar = new Set();
   for (const a of [...istek.kuyruklar.flatMap(q => q.anahtarlar), ...(istek.kisiKuyruklari || []).flatMap(q => q.anahtarlar), ...istek.sabitler.map(x => x.anahtar),
     ...(istek.kisiSabitleri || []).map(x => x.anahtar), ...istek.calisanlar.map(x => x.anahtar)]) nolar.add(a.slice(0, a.lastIndexOf('|')));

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KARAR_OLAYLARI } from './emir-durumu.ts';
 import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
   TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari, type HataliSayilmayan,
@@ -20,14 +21,14 @@ import { ayarSemasi } from './ayarlar.ts';
 import { ELLE_SECILEN_TURLER, EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
 import { bagliDosyaSemasi } from './dosya.ts';
 import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
+import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
 
 // Taslak planlanmamış emirdir ("Plana al" planlı yapar). Ekrandaki adlar: taslak, serbest (planlı), üretimde (başladı), tamamlanan (bitti).
 export const EMIR_DURUMLARI = ['taslak', 'planli', 'basladi', 'bitti', 'iptal'] as const;
 // Defterde görünen olaylar. Sağlam +1 dokunuşları tek tek listelenmez; sağlam sayacı elle değişince (eksiltme,
 // tuş takımıyla ayarlama, bitişte farklı adet) `duzeltme` yazılır.
 export const KAYIT_OLAYLARI = ['ayar', 'baslat', 'bitir', 'duraklat', 'durdur', 'devam', 'hurda', 'duzeltme'] as const;
-// Defter terminal olaylarına ek olarak ilk parça kalite kararını ayrı gösterir (504 a).
-export const DEFTER_OLAYLARI = [...KAYIT_OLAYLARI, 'kalite_onay', 'kalite_red'] as const;
+export const DEFTER_OLAYLARI = [...KAYIT_OLAYLARI, ...KARAR_OLAYLARI] as const;
 export const CALISMA_DURUMLARI = ['calisiyor', 'durakli', 'durdu'] as const;
 // karar_bekliyor: ilk parça kararı beklenirken sayılan parça; red: reddedilen kararın zincirinde kalan parça. İkisi de sağlama katılmaz.
 export const SAYIM_TURLERI = ['saglam', 'hurda', 'karar_bekliyor', 'red'] as const;
@@ -1562,6 +1563,10 @@ export const hataliKaydiSemasi = z.object({
   ilkAdet: z.number().int().positive().nullable().optional(),
   // 4877: kararı yazılmış, uygulanması kurul imzasını bekleyen kayıt (karar boştur). Sahibi kalite merkezidir; beklemeyende null.
   kurul: z.object({ karar: z.enum(HATALI_KARARLARI), ciddiyet: z.string() }).nullable().optional(),
+  // 5349: kararı bekleyen parçanın yeri; lotsuz işte ve yeri bilinmeyende null.
+  yer: hataliYeri.nullable().optional(),
+  // 5349: kararı verilmiş parçanın sonraki yeri; hurdada ve bilinmeyende null.
+  sonraki: hataliSonrakiYeri.nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);
@@ -1985,6 +1990,8 @@ export const adimDurumuTerminalCevabi = z.object({
     yapilan: z.number().int().nonnegative().optional(),
     // 4366 a: bekleyen adımın öncül beklemesi (kuruma, soğuma) sürüyorsa bitiş anı; yoksa null. İsteğe bağlı: eski cevap geçerli kalır.
     beklemeBitisi: zamanSemasi.nullable().optional(),
+    // 4877 D3c: sınır dışı ölçüm yüzünden kalite kararına ayrılmış parça. İsteğe bağlı: eski cevap geçerli kalır.
+    ayrilan: z.number().int().nonnegative().optional(),
   })),
   // 3050 a: emir beklemedeyse nedenin adı; terminal adım başlatmayı ve devamı kapatır. İsteğe bağlı: eski istemci verisi geçerli kalır.
   bekletme: z.string().nullable().optional(),

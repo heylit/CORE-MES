@@ -67,6 +67,8 @@ export const ARAMA = (p: string) => `($${p}::text IS NULL OR strpos(lower(e.emir
 export const KARAR_SATIRI = `(s.tur = 'red' OR (s.tur = 'saglam' AND s.duzeltme AND (s.karar_veren_kisi_id IS NOT NULL OR EXISTS (
   SELECT 1 FROM uretim_sayimi k WHERE k.emir_id = s.emir_id AND k.zaman = s.zaman AND k.tur = 'karar_bekliyor'
      AND k.duzeltme AND k.adet = -s.adet AND k.is_emri_id IS NOT DISTINCT FROM s.is_emri_id))))`;
+// Sınır dışı ölçümle sağlamdan kalite kararına ayrılan parça; karar satırıyla aynı biçimdedir, önce bu sorulur.
+export const AYIRMA_SATIRI = `(s.ayirma_id IS NOT NULL AND s.tur = 'saglam' AND s.adet < 0)`;
 
 // 5069: hatalı parçanın kolunda emrin adedi zaten parçadır, adımın çarpanı 1 okunur. Stok, hammaddeyi yazılı çarpanla bölmeye devam eder.
 export const PARCA_EMRI = (emir: string) => `(EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = ${emir} AND h.uretim_emri_id <> h.hedef_emir_id)

@@ -20,6 +20,7 @@ import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimCiktisiCozucusu, adimStatusuCozucusu, malzemeKartiHalleri, malzemeKartlari, teslimEtiketleri, uretimLotlarininEtiketleri } from './disari.ts';
 import { elleBol, teslimGonder } from './servis.ts';
 import { konumunAcikEtiketleri } from './servis/etiket-payi.ts';
+import { payGeriKoy } from './servis/hatali-pay.ts';
 import { lotunEmriniKilitle } from './servis/kol-emri.ts';
 import { lotunSonSarfi, tuketenLot } from './sorgular.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
@@ -968,6 +969,14 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       const y = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('yonetici')!)))!;
       return o().vt.tx((db) => hataliKarariVer(db, y, kayitId, { karar, not: 'ORN not', ncrKimlik: null, ...ek }));
     };
+    // Pay ayrılması gelmeden girilmiş kayıt: pay sağlam lottadır, hatalı lotun partisi yoktur.
+    const eskiKayitYap = async (k: Kurulum, h: HataliCevap): Promise<void> => {
+      const kaynak = (await o().vt.tek<{ id: number; lotNo: string }>('SELECT id::int, lot_no AS "lotNo" FROM stok_refakat_partisi WHERE id = $1', [h.saglamLotu?.id ?? k.lot.id]))!;
+      await o().vt.tx((db) => payGeriKoy(db, kisiler.get('yonetici')!, h.karantinaLotu.id, { ...kaynak, uretimEmriId: k.e, malzemeId: k.hm }));
+      await o().sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
+      try { await o().sahip.sorgu("UPDATE stok_parti SET refakat_partisi_id = NULL, lot_no = lot_no || '-ESKI' WHERE refakat_partisi_id = $1", [h.karantinaLotu.id]); }
+      finally { await o().sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
+    };
     const geriAl = async (k: Kurulum, kayitId: number) => {
       const c = await istek('operator', 'POST', `/uretim-emirleri/${String(k.e)}/hatali-kayitlari/${String(kayitId)}/iptal`);
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -996,7 +1005,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     const etiketAc = async (k: Kurulum, miktar: string): Promise<{ id: number; uyarilar: string }> => {
       const p = (await o().vt.tek<{ parti: number; statu: number }>(
         `SELECT b.parti_id::int AS parti, b.statu_id::int AS statu FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
-          WHERE r.uretim_emri_id = $1 AND b.miktar > 0 AND b.statu_id = $2`, [k.e, k.statuler.get(10)!]))!;
+          WHERE r.uretim_emri_id = $1 AND b.miktar > 0 AND b.kalite_durumu = 'serbest' AND b.statu_id = $2`, [k.e, k.statuler.get(10)!]))!;
       const c = await istek<{ etiket: { id: number } } & Hata>('operator', 'POST', '/stok/uretim-etiketleri', {
         istasyonId: k.a.id, malzemeId: k.hm, partiId: p.parti, statuId: p.statu, uretimEmriId: k.e, miktar, kaynakKimligi: randomUUID() });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -1289,6 +1298,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     test('K18: kaydına bağlı olmayan eski karantina lotuna kart istenmez, payı uydurulmaz', async () => {
       const k = await kurulum();
       const h = await hatali(k, k.lot.id);
+      await eskiKayitYap(k, h);
       await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi DISABLE TRIGGER USER');
       await o().sahip.sorgu('UPDATE stok_refakat_partisi SET hatali_kaydi_id = NULL, lot_no = $2 WHERE id = $1', [h.karantinaLotu.id, `${k.lot.lotNo}-K1`]);
       await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi ENABLE TRIGGER USER');
@@ -1823,17 +1833,23 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       assert.deepEqual(await kartlar(k), []);
     });
 
-    test('hatalı lot kendi stoğunu taşıyorsa payı üst lottan ikinci kez düşmez; stoğu olsa da kartı basılmaz', async () => {
-      const k = await kurulum();
-      const h = await hatali(k, k.lot.id);
-      const saglam = h.saglamLotu!.id;
-      const { id, konum } = (await o().vt.tek<{ id: number; konum: number }>(
-        'SELECT b.id::int, b.konum_id AS konum FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.refakat_partisi_id = $1 AND b.miktar > 0', [saglam]))!;
-      const parti = (await o().sahip.tek<{ id: number }>(
-        'INSERT INTO stok_parti (malzeme_id, uretim_emri_id, refakat_partisi_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4, $5) RETURNING id::int AS id', [k.hm, k.e, h.karantinaLotu.id, kisiler.get('yonetici'), `${k.lot.lotNo}-H`]))!.id;
-      await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 1 WHERE id = $1', [id]);
-      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, 1, now())', [k.hm, konum, parti]);
-      assert.deepEqual([(await ozet(saglam))![0], await ozet(h.karantinaLotu.id), await kartlar(k)], [10, null, [saglam]]);
+    test('5349: payı ayrılmamış eski hatalının payı sağlam lottan düşer; kendi payını taşıyanınki ikinci kez düşmez; ikisinin de kartı basılmaz', async () => {
+      for (const eski of [false, true]) {
+        const k = await kurulum();
+        const h = await hatali(k, k.lot.id);
+        if (eski) await eskiKayitYap(k, h);
+        const saglam = h.saglamLotu!.id;
+        assert.deepEqual([(await ozet(saglam))![0], await ozet(h.karantinaLotu.id), await kartlar(k)], [10, null, [saglam]], String(eski));
+      }
+    });
+
+    test('5349: eski kayıtta da lotun kalan malzemesi yalnız hatalının payıysa sağlam kart beklemez, nedeni okunur', async () => {
+      const k = await kurulum('2');
+      const h = await hatali(k, k.lot.id, 2);
+      await eskiKayitYap(k, h);
+      assert.deepEqual(await kartlar(k), []);
+      const c = await yazdir('depo', 'malzeme-karti', [h.saglamLotu?.id ?? k.lot.id]);
+      assert.deepEqual([c.durum, /karar bekleyen hatalı parçanın\.$/.test(c.govde.mesaj)], [404, true], c.govde.mesaj);
     });
 
     test('K17: hatalısı olmayan ve yoldaki lotun kartı bugünkü adedi yazar', async () => {

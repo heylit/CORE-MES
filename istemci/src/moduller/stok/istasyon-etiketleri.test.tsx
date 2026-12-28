@@ -127,7 +127,7 @@ describe('4569 terminal etiket satırı', () => {
 
 // 5346 D5: hatalı etiketi terminalde ayrı sayılır ve terminalden çıkmadan basılır.
 describe('5346 terminalde hatalı parça etiketi', () => {
-  const HATALI: IstasyonHataliParcasi = { id: 31, lotNo: 'ORN-LOT-1-H', opNo: 10, adet: 1, neden: 'ORN çapak', karar: null, zaman: '2026-12-17T10:00:00+03:00', etiket: 'bekliyor' };
+  const HATALI: IstasyonHataliParcasi = { id: 31, lotNo: 'ORN-LOT-1-H', opNo: 10, adet: 1, neden: 'ORN çapak', karar: null, zaman: '2026-12-17T10:00:00+03:00', etiket: 'bekliyor', uretimEmri: { id: 30, emirNo: 'ORN-UE-30' }, yer: null, sonraki: null };
   const liste = (...h: IstasyonHataliParcasi[]) => ({ 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(200, { ...ETIKETLER, hataliParcalar: h }) });
   const TAMAM = () => sepetler([satir({ etiketlenen: '40.000' })], '80.000');
   const etiketi = (d: HTMLElement) => d.getAttribute('aria-label');

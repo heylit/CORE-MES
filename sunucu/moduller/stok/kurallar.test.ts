@@ -4,7 +4,7 @@ import { baskaIsMetni, baskaIsNotu, notuBasa, onaydanCokMu, sayiyaIyelik, enAzGe
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, ciktininSonrakiYeri, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, yerindeCikanlariDus, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
+  adimdanSonraki, eklenenAdiminKoku, eklenenAdimlarsiz, sonrakiIstasyon, ciktininSonrakiYeri, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, yerindeCikanlariDus, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, donenKapanisEngeli, donenTeslimEngeli, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
@@ -649,6 +649,21 @@ describe('kart #1353 sonraki istasyon', () => {
     assert.deepEqual(sonrakiIstasyon(tekrarli.filter((x) => x.opNo !== 16 && x.opNo !== 17).map((x) => (x.opNo === 10 ? { ...x, ugramaz: false } : x)), 1, 110), { istasyonId: 2, opNo: 20 }, 'kabul: tekrar yok');
     assert.deepEqual(sonrakiIstasyon(tekrarli, 9, 110), { istasyonId: 1, opNo: 17 }, 'rework istasyonuna elle taşınan parça tekrar adımına döner');
     assert.deepEqual(sonrakiIstasyon(tekrarli, 7, 110), { yok: 'rota-disi' });
+  });
+  test('5349: kabul edilen parçanın sonraki adımı hatalı için eklenen adımlar çıkarılarak bulunur; tekrarda yeniden hatalı çıkan ilk adımın ardına gider', () => {
+    // 10 hatalı: 11 kalite, 12 rework, 13 tekrar; 13'te yine hatalı: 14, 15, 16.
+    const adim = (id: number, opNo: number, onculler: number[] | null) => ({ id, sira: id, opNo, istasyonId: id, statuId: null, onculler });
+    const rota = (oncullu: boolean) => ([[1, 10, []], [2, 11, []], [3, 12, [11]], [4, 13, [12]], [5, 14, []], [6, 15, [14]], [7, 16, [15]], [8, 20, [16]], [9, 30, [20]]] as const)
+      .map(([id, op, o]) => adim(id, op, oncullu ? [...o] : null));
+    const kokler = new Map([[2, 1], [3, 1], [4, 1], [5, 4], [6, 4], [7, 4]]);
+    for (const oncullu of [false, true]) {
+      const kalan = eklenenAdimlarsiz(rota(oncullu), kokler);
+      assert.deepEqual(kalan.map((a) => a.opNo), [10, 20, 30]);
+      assert.deepEqual(kalan.map((a) => a.onculler), oncullu ? [[], [10], [20]] : [null, null, null]);
+      assert.equal(adimdanSonraki(kalan, 10)?.opNo, 20);
+    }
+    assert.deepEqual([1, 4, 7, 8].map((id) => eklenenAdiminKoku(id, kokler)), [1, 1, 1, 8]);
+    assert.equal(adimdanSonraki(eklenenAdimlarsiz(rota(true), new Map()), 16)?.opNo, 20, 'eklenen adım yoksa rota değişmez');
   });
   test('4565: rotada hemen sonraki adım aynı istasyondaysa teslim istemez; sonuç o adımı söyler', () => {
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null }, cikisOpNo: 10 });

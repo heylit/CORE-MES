@@ -28,6 +28,8 @@ import {
   isEmriPlanBilgileri,
   refakatKartiSayimlari,
 } from '../uretim-emirleri/disari.ts';
+import { sayimdanSonraHurdayiDus } from './servis/hurda-takasi.ts';
+import { donenAyrilansiz, fazlayiKabuldenDus, gelenAyrilaniniIndir, reworkHurdalariniYerlestir } from './servis/rework-hurdasi.ts';
 import * as servis from './servis.ts';
 import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
@@ -38,7 +40,7 @@ import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
 import { uretimLotuKunyesi, type UretimLotuKunyesi } from './servis/uretim-lotu.ts';
 import { akistan, yururluktekiRevizyonlar } from './servis/ortak.ts';
-import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami } from './servis/adim-okumasi.ts';
+import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami, emirOzetiniTazele } from './servis/adim-okumasi.ts';
 
 // Malzeme başına stok: toplam, kullanılabilir (raf, kabul, depo zemini) ve üretim çıkış alanında bekleyen. Miktarlar numeric metin.
 // Stoğu olmayan malzeme haritada yoktur (sıfır uydurulmaz).
@@ -114,7 +116,8 @@ export const fasonGidisiDuzeltilinceBitir = (db: Db, olay: Parameters<typeof ser
 export const fasonGkkOzeti = (db: Db, isEmriId: number) => servis.fasonGkkOzeti(db, isEmriId);
 export type { FasonGkkSatiri, FasonGkkSonucu } from './servis.ts';
 export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: string; sinir: number }) => servis.fasonGkkKararHareketleri(db, a);
-export const fasonGkkKarari = (db: Db, kisiId: number, g: Parameters<typeof servis.fasonGkkKarari>[2]) => akistan(db, 'kalite', () => servis.fasonGkkKarari(db, kisiId, g));
+export const fasonGkkKarari = (db: Db, kisiId: number, g: Parameters<typeof servis.fasonGkkKarari>[2]) =>
+  cozumKapsaminda(db, () => akistan(db, 'kalite', () => servis.fasonGkkKarari(db, kisiId, g)));
 export const girisKontroluUygula = (db: Db, kisiId: number, g: Parameters<typeof servis.girisKontroluUygula>[2]) => akistan(db, 'kalite', () => servis.girisKontroluUygula(db, kisiId, g));
 // Kalite Merkezi'nin serbest bırakma seçimi için konumlar ve karantina defterindeki hareketten partiye geçiş.
 export const karantinaDisiKonumlar = (db: Db) => sorgular.karantinaDisiKonumlar(db);
@@ -360,7 +363,13 @@ export const uretimGirdiUyarisi = (db: Db, g: Parameters<typeof servis.uretimGir
 export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi): Promise<void> => { await uretimSayimiYansitUyarili(db, g); };
 // Aynısı, sayım cevabına giden uyarıyla (kart #157): dinleyici dönüş alınca kablolama buna geçer; o zamana kadar uyarı yalnız harekette.
 export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> =>
-  cozumKapsaminda(db, () => akistan(db, 'terminal', () => servis.uretimSayimiYansit(db, g)));
+  cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
+    await emirOzetiniTazele(db, g.uretimEmriId);
+    const dusulen = await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
+    const sonuc = await donenAyrilansiz(db, dusulen, () => servis.uretimSayimiYansit(db, g));
+    await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
+    return sonuc;
+  }));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
 // 4679: aynı emrin fason önünde bekleyen parçası (uretim-emirleri çözücüsü; kablolama bağlar). Akış adı konmaz: giriş Stok Merkezi'nden
@@ -390,21 +399,51 @@ export const sayimEmri = (db: Db, uretimEmriId: number): Promise<servis.SayimEmr
 export const emirLotAkisinda = (db: Db, uretimEmriId: number): Promise<boolean> => sorgular.emirLotAkisinda(db, uretimEmriId);
 export const hataliSaglamLotu = (db: Db, kayitId: number): ReturnType<typeof servis.hataliSaglamLotu> => servis.hataliSaglamLotu(db, kayitId);
 export const hataliKayitLotlari = (db: Db, idler: readonly number[]): ReturnType<typeof servis.hataliKayitLotlari> => servis.hataliKayitLotlari(db, idler);
+// 5349: hatalı parçanın kaliteye teslimi; uretim-emirleri kilidini, geri alma engelini ve kaydın yerini buradan alır.
+export const hataliTeslimleriniKilitle = (db: Db, kayitId: number): Promise<void> => servis.hataliTeslimleriniKilitle(db, kayitId);
+export const hataliIptalEngeli = (db: Db, kayitId: number): Promise<string | null> => servis.hataliIptalEngeli(db, kayitId);
+export const hataliYerleri = (db: Db, idler: readonly number[]): ReturnType<typeof servis.hataliYerleri> => servis.hataliYerleri(db, idler);
+export const hataliSonrakiYerleri = (db: Db, kayitlar: Parameters<typeof servis.hataliSonrakiYerleri>[1]): ReturnType<typeof servis.hataliSonrakiYerleri> => servis.hataliSonrakiYerleri(db, kayitlar);
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
-// 4637 D6: hatalı kaydı iptali -K lotunu iptal eder (stok yazılmaz); çağıranın işleminde.
-export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', () => servis.karantinaIptal(db, g));
+// 4637 D6: hatalı kaydı iptali -K lotunu iptal eder ; adıma geri dönen parça kadar fazla hurda yerine konur (5334). Çağıranın işleminde.
+export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number; uretimEmriId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', async () => {
+  const sonuc = await servis.karantinaIptal(db, g);
+  await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId));
+  return sonuc;
+});
 // 4877: kısmi kararda hatalı lotu ikiye bölünür (stok yazılmaz); çağıranın işleminde.
 export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<void> => akistan(db, 'kalite', () => servis.karantinaBol(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
-export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));
+export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarariVeIlerleme> => akistan(db, 'kalite', async () => {
+  const { ilerlet, ...sonuc } = await servis.karantinaKarariVeIlerleme(db, g);
+  return {
+    ...sonuc,
+    ilerlet: ilerlet === null ? null : {
+      yerineKoy: (d) => akistan(d, 'kalite', () => ilerlet.yerineKoy(d)), yolla: (d, y) => akistan(d, 'kalite', () => ilerlet.yolla(d, y)), hurdaya: ilerlet.hurdaya,
+    },
+  };
+});
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
-export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<void> => akistan(db, 'kalite', () => servis.kaliteKarariYansit(db, g));
+export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => akistan(db, 'kalite', () => servis.kaliteKarariYansit(db, g));
+// 4877 D3c: sınır dışı ölçümde emrin ayrılabilir parçası (salt okunur) ve yerinde kalite değişimi; sayımın eşi Kalite Merkezi'nde, aynı işlemdedir.
+export type { AyrilabilirParca } from './servis.ts';
+export const ayrilanBekleyenPartiMi = (db: Db, partiId: number): Promise<boolean> => servis.ayrilanBekleyenPartiMi(db, partiId);
+export const ayrilabilirParca = (db: Db, g: servis.OlcumAyirmasiIstegi, kalite?: KaliteDurumu): ReturnType<typeof servis.ayrilabilirParca> => servis.ayrilabilirParca(db, g, kalite);
+export const parcaKalitesiniCevir = (db: Db, g: servis.ParcaKalitesiIstegi): ReturnType<typeof servis.parcaKalitesiniCevir> => akistan(db, 'kalite', () => servis.parcaKalitesiniCevir(db, g));
 // Hurda sayımının girdisi: hurdaya ayrılan parçanın HM'si istasyondaki emrin stoğundan fire çıkışıyla düşer; eksi fark geri alır. Yetki denetlemez.
 export type { HurdaSayimiYansimasi } from './servis.ts';
 export const hurdaSayimiYansit = async (db: Db, g: servis.HurdaSayimiYansimasi): Promise<void> => { await hurdaSayimiYansitUyarili(db, g); };
 // Aynısı, sayım cevabına giden uyarıyla (601 a): önceki adımın parçası istasyonda yoksa eksiye düşüldüğü söylenir (sağlam sayımdaki gibi).
 export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi): Promise<{ uyari: string | null }> =>
-  cozumKapsaminda(db, () => akistan(db, 'terminal', () => servis.hurdaSayimiYansit(db, g)));
+  cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
+    if (g.isEmriId !== null) await emirOzetiniTazele(db, g.uretimEmriId);
+    const sonuc = await servis.hurdaSayimiYansit(db, { ...g, fazlasi: fazlayiKabuldenDus });
+    // Adımsız hurda stokta hareket yazmaz; yeri değişecek hurda da yoktur.
+    if (g.isEmriId === null) return sonuc;
+    await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId));
+    await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
+    return sonuc;
+  }));
 // Emrin istasyondan teslim edilen miktarı (yoldaki ve alınan); istasyondan hiç teslim olmadıysa null.
 // Arkon'dan operatörün gönderdiği numune (karar 115 a, 125 a): teslim kaydı; engel değildir, yazılamazsa neden döner.
 export type { NumuneTeslimi, NumuneTeslimSonucu } from './servis.ts';
@@ -460,9 +499,15 @@ export const rafaGkkOzetiCozucusu = (cozucu: servis.RafaGkkOzetiCozucusu | null)
 // aynı işlemde gelir; stoğun reddi komutu da geri alır.
 type Ilk<F> = F extends (db: Db, olay: infer O) => unknown ? O : never;
 export const emirAcildiYansit = (db: Db, olay: Ilk<typeof servis.emirAcildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAcildiYansit(db, olay));
-export const emirBirlestiYansit = (db: Db, olay: Ilk<typeof servis.emirBirlestiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBirlestiYansit(db, olay));
+export const emirBirlestiYansit = (db: Db, olay: Ilk<typeof servis.emirBirlestiYansit>): Promise<void> => akistan(db, 'emir', async () => {
+  await servis.emirBirlestiYansit(db, olay);
+  await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, olay.kisiId, olay.hedefEmirId));
+});
 export const kolGeriAlindiYansit = (db: Db, olay: Ilk<typeof servis.kolGeriAlindiYansit>): Promise<void> => akistan(db, 'emir', () => servis.kolGeriAlindiYansit(db, olay));
-export const emirBolunduYansit = (db: Db, olay: Ilk<typeof servis.emirBolunduYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBolunduYansit(db, olay));
+export const emirBolunduYansit = (db: Db, olay: Ilk<typeof servis.emirBolunduYansit>): Promise<void> => akistan(db, 'emir', async () => {
+  await servis.emirBolunduYansit(db, olay);
+  await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, olay.kisiId, olay.uretimEmriId));
+});
 export const kolAdimlariDegistiYansit = (db: Db, olay: Ilk<typeof servis.kolAdimlariDegistiYansit>): Promise<void> => akistan(db, 'emir', () => servis.kolAdimlariDegistiYansit(db, olay));
 export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));
 // 4474: emir adedi azalınca yeni ihtiyacı aşan ayırma çözülür (aynı işlemde).

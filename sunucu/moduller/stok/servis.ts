@@ -51,3 +51,6 @@ export * from './servis/smartes-kopma.ts';
 export { artanOnayiIste } from './servis/artan-istegi.ts';
 export { artanDevriGeriAl, artanHedefleri, artaniVer, artanParcalar } from './servis/artan-devri.ts';
 export { fasonTasimaOku, fasonuAlanaTasi } from './servis/fason-tasima.ts';
+export { type AyrilabilirParca, ayrilabilirParca, ayrilanBekleyenPartiMi, type OlcumAyirmasiIstegi, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './servis/olcum-ayirmasi.ts';
+export { hataliSonrakiYerleri, karantinaKarariVeIlerleme, reworkeGonder } from './servis/karar-sonrasi.ts';
+export { hataliIptalEngeli, hataliPayiniAyir, hataliTeslimleriniKilitle, hataliYerleri, kaliteyeTeslimEt, karantinaAlanlari } from './servis/kaliteye-teslim.ts';

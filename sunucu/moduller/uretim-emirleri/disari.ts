@@ -369,7 +369,7 @@ export const smartesHataliKaydi = (
 ): Promise<HataliCevabi> => servis.smartesKaynagiyla(db, onayKimligi, () => hataliKaydet(db, onaylayanId, id, govde));
 // Karar bekleyen sayımı kalite kararıyla kapatır; terminal yetkisi istemez, kalite yetkisini çağıran denetler. Bekleyen yoksa adet 0.
 // isEmriId verilirse yalnız o adımın bekleyeni kapanır (744 a).
-export const kararliSayimiSonuclandir = (db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId?: number | null): Promise<{ emir: Emir; adet: number }> =>
+export const kararliSayimiSonuclandir = (db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId?: number | null): Promise<{ emir: Emir; adet: number; uyari?: string }> =>
   servis.kararliSayimiSonuclandir(db, kisiId, id, karar, isEmriId ?? null);
 // Adım (iş emri) başına karar bekleyen ve redde kalan adet (744 a); karar satırı olmayan adım gelmez.
 export type { AdimKararSayaci } from './servis.ts';
@@ -1101,13 +1101,14 @@ export const emirIptalEt = isEmri.adimliIptal;
 export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
 export const adimdakiAdet = isEmri.adimdakiAdet;
+export const adimGirenSiniri = isEmri.adimGirenSiniri;
 export const adimdakiPay = isEmri.adimdakiPay;
 export const adimdakiParcaKollari = isEmri.adimdakiParcaKollari;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
 // 3346: SmartES gönderim rozeti; emirlerin adımları ve emrin durumu, yetki denetlemez.
 export const emirAdimlari = isEmri.emirAdimlari;
-export type { EmirAdimi } from './is-emri-servis.ts';
+export type { EmirAdimi, EmirAdimIstasyonu } from './is-emri-servis.ts';
 // Plan, elle sırası olan ama artık planlanmayan iş emrinin silindiğini ya da fasona alındığını buradan anlar.
 export { isEmriVarliklari } from './sorgular.ts';
 // 1476-E: çok katmanlı emirde iş emrinin düğümü, düğüm malzemesi, rotadaki op numarası (kaynak_op_no) ve emrin patlatması; yetki denetlemez.
@@ -1303,6 +1304,7 @@ export {
   araAdimKokleri,
   bolunmeAileleri,
   bolunmeAilesi,
+  bekleyenHataliKollari,
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,
@@ -1333,6 +1335,9 @@ export {
   stokYansimasiDinle,
 } from './sayim-olayi.ts';
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
+// 5349: hatalı parçanın kaliteye teslimi stoktadır; kayıt bilgisini buradan alır, kilidini, geri alma engelini ve yerini buraya bağlar.
+export { type HataliKaydiKarari, hataliSonrakiCozucusuKaydet, type KararIlerletici, reworkGonderimineKilitle } from './hatali-parca.ts';
+export { type HataliTeslimBilgisi, hataliIptalEngeliKaydet, hataliTeslimKilidiKaydet, hataliTeslimeKilitle, hataliYerleriCozucusuKaydet } from './hatali-parca.ts';
 export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
 export {
   type KarantinaCozucusu,
@@ -1356,6 +1361,13 @@ export {
 } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
+// 4877 D3c: sınır dışı ölçümde parçanın sağlamdan kalite kararına ayrılması ve ayrılanın kararı; ölçümün sahibi Kalite Merkezi çağırır, stok
+// yarısını aynı işlemde kendisi yürütür. Yetkiyi çağıranın ucu denetler.
+export {
+  ayrilaniHataliKaydet, ayrilaniSonuclandir, olcumAyirmasiIcinKilitle, olcumAyirmasiOkumasi, sayimlariAyir, type OlcumAyirmasiOkumasi,
+} from './olcum-ayirmasi.ts';
+export { acikAyrilanlar, ayrilanliAdimlar, ayrilanSatirlari, kararBekleyenSatirlari as ilkParcaBekleyenSayimlari, sayilanMakineler, type AyrilabilirSayim, type AyrilanSatiri } from './sorgular.ts';
+export { ayirmaKaydiCozucusuKaydet, type AyirmaKaydiCozucusu, olcumAyirmasiCozucusuKaydet, type OlcumAyirmasiCozucusu } from './sayim-olayi.ts';
 // Başlatma denetimi (kart #1289, karar 110 b): stok, adımın girdisi istasyonda yoksa eksiği istek olarak açar ve uyarı döner; denetçisini
 // kendisi kaydeder.
 export { baslatmaDenetle } from './baslatma-denetimi.ts';
@@ -1656,6 +1668,7 @@ export {
   hataliKarariVer,
   hataliKaydi,
   hataliKayitlari,
+  istasyonunBekleyenHatalilari,
 } from './hatali-parca.ts';
 export { etiketHatalilari, type EtiketHatalisi } from './hatali-etiket-listesi.ts';
 // 4877: kurul imzası. Kurul kalite merkezinindir; bekleyen kayıtlar kablolamayla sorulur, imzası tamamlanmamış karar uygulanmaz.

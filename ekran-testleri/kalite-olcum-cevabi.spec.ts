@@ -10,6 +10,7 @@ const IS = {
   numuneId: 41, uretimEmriId: 7, emirNo: 'ORN-UE-0208', opNo: 20, malzemeNo: 5, parcaNo: 'ORN-FLN-80', parcaAd: 'Deneme flanş', ilkParca: false, neden: 'Her 20 parça',
   parcaSayisi: 40, kritik: false, isteyen: 'Deneme Operatör', istendi: '2026-12-24T05:00:00.000Z', emirBitti: false, beklenen: 2, girilen: 2, sinirDisi: 2,
 };
+const ONIZLEME = { ayrilacak: 8, kalan: [{ yer: 'sonraki-adim', adet: 3 }], neden: null, yerler: [{ yer: 'ORN istasyon', adet: 8 }], baskaMakine: false };
 const son = (olcumId: number, deger: string) => ({ deger, nitel: null, uygun: false, kisi: 'Deneme Operatör', zaman: BEKLEYEN.zaman, kaynak: 'operator', olcumId, cevap: 'bekliyor', cevaplayabilir: true });
 const satirlar = (dustu: boolean) => [
   { balonId: 101, no: 1, nominal: 'Dış çap Ø40', alt: '39.95', ust: '40.05', kritik: true, son: son(91, '40.5'), yanlislar: [{ deger: '4.01', nitel: null, kisi: 'Deneme Operatör', zaman: '2026-12-24T05:35:00.000Z' }] },
@@ -34,8 +35,10 @@ for (const buyuk of [false, true]) {
       const olcumId = Number(r.request().url().split('/').at(-1));
       cevaplar.push([olcumId, r.request().postDataJSON()]);
       if (olcumId === 92) dustu = true; else bekleyen = [];
-      return r.fulfill({ json: { tamam: true } });
+      return r.fulfill({ json: { tamam: true, ayrilan: olcumId === 91 ? 8 : null } });
     });
+    await page.route('**/api/kalite-merkezi/olcum-cevaplari/91/ayirma', (r) => r.fulfill({ json: ONIZLEME }));
+    await page.route('**/api/kalite-merkezi/ayirmalar', (r) => r.fulfill({ json: { ayirmalar: [] } }));
 
     await ac('/kalite-merkezi');
     const satir = (metin: string) => page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: metin });
@@ -58,8 +61,14 @@ for (const buyuk of [false, true]) {
     for (const ad of ['Yanlış yazıldı', 'Değer doğru']) await expect(panel.getByRole('button', { name: ad })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByRole('button', { name: 'Değer doğru' }).click();
+    await expect(panel.getByText('En çok 8 parça kalite kararına ayrılacak.')).toBeVisible();
+    await expect(panel.getByText('3 adet sonraki adımda')).toBeVisible();
+    for (const ad of ['Vazgeç', '8 parçayı ayır']) await expect(panel.getByRole('button', { name: ad })).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    expect(cevaplar).toHaveLength(1);
+    await panel.getByRole('button', { name: '8 parçayı ayır' }).click();
     await expect(satir('Sınır dışı ölçü')).toHaveCount(0);
-    expect(cevaplar).toEqual([[92, { cevap: 'yanlis-yazim' }], [91, { cevap: 'dogru' }]]);
+    expect(cevaplar).toEqual([[92, { cevap: 'yanlis-yazim' }], [91, { cevap: 'dogru', gorulen: { ayrilacak: 8, kalan: ONIZLEME.kalan } }]]);
   });
 }
 

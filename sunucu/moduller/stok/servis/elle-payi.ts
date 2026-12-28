@@ -11,6 +11,7 @@ import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, ty
 import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { emirOzeti } from './adim-okumasi.ts';
 import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu, reworkYerleri } from './uretim.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 
@@ -49,7 +50,7 @@ export async function elleHavuzuKilidi(db: Db, emirler: readonly number[]): Prom
 }
 async function ustEmirleri(db: Db, uretimEmriId: number): Promise<number[]> {
   const sonuc: number[] = [];
-  for (let id = (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null; id !== null && !sonuc.includes(id); id = (await uretimEmriOzeti(db, id))?.ustEmirId ?? null) sonuc.push(id);
+  for (let id = (await emirOzeti(db, uretimEmriId))?.ustEmirId ?? null; id !== null && !sonuc.includes(id); id = (await emirOzeti(db, id))?.ustEmirId ?? null) sonuc.push(id);
   return sonuc;
 }
 // Üste katılmış kardeşin elle verileni üstün birimindedir, ayrıca aranmaz.

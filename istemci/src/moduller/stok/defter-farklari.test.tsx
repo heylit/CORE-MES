@@ -8,7 +8,7 @@ import { isler } from './IsKutusu.tsx';
 // Gece defter karşılaştırması (1692 a).
 const DENETCI: Kullanici = { id: 7, ad: 'Deneme Müdür', islemler: ['sayfa.stok', 'stok.eksi-onayla'] };
 const LISTE: DefterFarklariCevabi = {
-  isler: null,
+  kararIzleri: [], isler: null,
   karsilastirma: { id: 3, zaman: '2026-11-01T02:05:00+03:00', farkSayisi: 1 },
   farklar: [{ malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', partiId: 77, lotNo: 'LOT-DENEME-77', statuId: null, kaliteDurumu: 'serbest', bakiye: '4.000', defter: '1.500' }],
   stokSatiri: 12,
@@ -31,7 +31,7 @@ describe('Defter farkları (1692 a)', () => {
   });
 
   it('karşılaştırma yoksa sıfır uydurmaz, ilk turun gece yapılacağını söyler', async () => {
-    sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { isler: null, karsilastirma: null, farklar: [], stokSatiri: 0 }) });
+    sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { kararIzleri: [], isler: null, karsilastirma: null, farklar: [], stokSatiri: 0 }) });
     ac('/stok/defter-farklari');
     expect(await screen.findByText('Bakiye ve defter · henüz karşılaştırılmadı')).toBeTruthy();
     expect(screen.getByText('İlk karşılaştırma gece yapılacak.')).toBeTruthy();

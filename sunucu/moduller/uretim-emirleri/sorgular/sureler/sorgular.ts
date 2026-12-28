@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { SonOlayTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CANLI_SAYIM, HATALI_SAYIMI, ISLENEN_SAYIM, ISO, KALITE_ADIMI_DISI, KARAR_SATIRI, TARIH } from '../ortak/sorgular.ts';
+import { AYIRMA_SATIRI, CANLI_SAYIM, HATALI_SAYIMI, ISLENEN_SAYIM, ISO, KALITE_ADIMI_DISI, KARAR_SATIRI, TARIH } from '../ortak/sorgular.ts';
 import { adimBirKez } from '../ortak/denetim-bellegi.ts';
 
 // İstasyon, kişi ve makine parçanın işlendiği yerdir (ISLENEN_SAYIM); iş emri ve istasyon girişi yazılan sayımın kendisidir (CANLI_SAYIM).
@@ -306,9 +306,9 @@ export function sonOlaylarGetir(db: Db, sonra: string | null, sayi: number): Pro
           ORDER BY o.zaman DESC, o.id DESC LIMIT $2)
          UNION ALL
          (SELECT 's' || s.id, s.emir_id, s.is_emri_id, s.istasyon_id, s.kisi_id,
-                CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN ${KARAR_SATIRI} THEN 'kalite_onay'
+                CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN ${AYIRMA_SATIRI} THEN 'kalite_ayirma' WHEN ${KARAR_SATIRI} THEN 'kalite_onay'
                      WHEN s.duzeltme THEN 'duzeltme' ELSE 'saglam' END,
-                s.adet, NULL, s.karar_veren_kisi_id, COALESCE(s.karar_zamani, s.zaman), 1, s.id
+                CASE WHEN ${AYIRMA_SATIRI} THEN -s.adet ELSE s.adet END, NULL, s.karar_veren_kisi_id, COALESCE(s.karar_zamani, s.zaman), 1, s.id
            FROM uretim_sayimi s WHERE s.tur IN ('saglam', 'hurda', 'red')
             AND ($1::timestamptz IS NULL OR s.zaman > $1::timestamptz OR s.karar_zamani > $1::timestamptz)
           ORDER BY COALESCE(s.karar_zamani, s.zaman) DESC, s.id DESC LIMIT $2)

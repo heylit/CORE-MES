@@ -13,7 +13,7 @@ import type {
   KaliteDurumu, FisAyrintiCevabi, FislerListesi, FisOzeti, MalzemeFisiAyrintiCevabi, KodCozCevabi, SepetCevabi, SepetEkleKomutu, SepetTeslimCevabi, SepetTeslimEtCevabi, SepetTeslimEtKomutu,
   StoktanDusKomutu, TeslimKomutu, MalzemeIstegi, MalzemeIstegiAcGirdisi, MalzemeIstegiCevabi, MalzemeIstegiDurumu, MalzemeIstekleriListesi, IstekAcGovdesi, IstekMalzemeleriCevabi, Teslim,
   TeslimCevabi, TeslimKutusuCevabi, SonIslemlerimCevabi, TeslimYeri, YerdekiStokCevabi, OkutCozCevabi, IstekKabulGovdesi, IstekReddetGovdesi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutarakAlGovdesi, ItirazGovdesi,
-  OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, GelecekSepetCevabi, IstasyonSepetleriCevabi, IstasyonEtiketleriCevabi, SepettenCekGovdesi, AcilanKart,
+  OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, GelecekSepetCevabi, IstasyonSepetleriCevabi, IstasyonEtiketleriCevabi, TeslimBekleyenHatalilarCevabi, SepettenCekGovdesi, AcilanKart,
   AkisBaskaYereGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { ISTASYON_ETIKETI_EN_COK, TESLIM_ZINCIRI_SINIRI, malzemeIstegiAcGirdisi, type TeslimZinciriCevabi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -41,16 +41,17 @@ import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { konumunAcikEtiketleri } from './etiket-payi.ts';
-import { istasyondakiHatalilar } from './hatali-parcalar.ts';
+import { istasyondakiHatalilar, teslimBekleyenHatalilar } from './hatali-parcalar.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
+import { hataliTeslimininKaydi } from '../hatali-pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
 import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
 import { zeminDurumu, say, anaDepo } from './depo.ts';
-import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
+import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
 import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, elleHedefKonumu, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
@@ -832,7 +833,7 @@ export async function toplamaHedefiGoster(db: Db, toplamaId: number) {
   if (h === null || h.istasyonId === null) return h;
   return { ...h, kod: (await istasyonKodlari(db, [h.istasyonId])).get(h.istasyonId) ?? h.kod };
 }
-async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise<Teslim[]> {
+export async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise<Teslim[]> {
   const ad = await adlar(db, satirlar.map((t) => t.malzemeId));
   const sureDk = satirlar.some((t) => t.durum === 'yolda') ? await sistemAyariOku(db, 'stok.yolda-suresi-dk') : null;
   const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(satirlar.flatMap((t) => [t.kaynakKonumId, t.hedefKonumId]))])).map((u) => [u.konumId, u]));
@@ -843,8 +844,13 @@ async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise<Teslim
   const etiketleri = (id: number) => { const b = baglar.filter((x) => x.teslimId === id); return b.length === 0 ? {} : { uretimEtiketleri: b.map((x) => ({ no: x.etiketNo, miktar: x.miktar })) }; };
   const kartla = await kartlaGidenTeslimler(db, satirlar.flatMap((t) => (t.partiId !== null && t.statuId === null ? [t.id] : [])));
   const kartiyla = (id: number) => { const k = kartla.get(id); return k === undefined ? {} : { malzemeKarti: k }; };
+  const hataliLotNolari = await sorgular.partiUretimLotNolari(db, satirlar.flatMap((t) => (t.partiId !== null && hataliTeslimininKaydi(t.kaynakKimligi) !== null ? [t.partiId] : [])));
+  const hatalisi = (t: TeslimHam) => {
+    const hataliKaydiId = hataliTeslimininKaydi(t.kaynakKimligi), hataliLotNo = t.partiId === null ? undefined : hataliLotNolari.get(t.partiId);
+    return hataliKaydiId === null ? {} : { hataliKaydiId, ...(hataliLotNo === undefined ? {} : { hataliLotNo }) };
+  };
   return satirlar.map((t) => ({
-    ...etiketleri(t.id), ...kartiyla(t.id),
+    ...etiketleri(t.id), ...kartiyla(t.id), ...hatalisi(t),
     id: t.id, no: t.no, malzemeId: t.malzemeId, malzemeAd: ad.get(t.malzemeId) ?? null, miktar: t.miktar, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu,
     kaynak: uc(t.kaynakKonumId), hedef: uc(t.hedefKonumId), uretimEmriId: t.uretimEmriId, istekId: t.istekId, aciklama: t.aciklama, durum: t.durum,
     alinan: t.alinan, redNedeni: t.redNedeni, gonderenAd: kisiler.get(t.gonderenKisiId) ?? null,
@@ -1590,6 +1596,13 @@ async function katildigiEmrinSatirlari(db: Db, satirlar: readonly IstasyonSepeti
   }
   return sonuc;
 }
+// 5349: istasyonda durup kaliteye teslim edilmemiş hatalılar; iş açık olmasa da sorulur. Kapsam istasyon sepetleriyle aynıdır.
+export async function istasyonunTeslimsizHatalilari(db: Db, k: Kullanici, istasyonId: number): Promise<TeslimBekleyenHatalilarCevabi> {
+  const ist = await istasyonGetir(db, istasyonId);
+  if (!ist) throw bulunamadi('İstasyon bulunamadı.');
+  kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
+  return { hataliParcalar: await teslimBekleyenHatalilar(db, ist.id) };
+}
 // 4569: terminalin Etiketler penceresi; kapsam istasyon sepetleriyle aynıdır. Üretim etiketi ile teslim etiketi tek listede, yeni önce.
 export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: number, uretimEmriId: number): Promise<IstasyonEtiketleriCevabi> {
   const ist = await istasyonGetir(db, istasyonId);
@@ -2019,6 +2032,7 @@ export async function akisTeslimiBaskaYere(db: Db, k: Kullanici, hareketId: numb
   await siraliKilitle(db, ...[t.kaynakKonumId, t.hedefKonumId, hedef].map((konumId) => ({ malzemeId: h.malzemeId, konumId, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite })));
   // Durum kilitten sonra okunur: aynı taşımayı aynı anda taşıyan ikinci istek ilkinin geri almasını görür.
   if ((await hareketinAkisTeslimi(db, hareketId))?.durum !== 'teslim') throw cakisma(BASKA_YERE_KAPALI);
+  await geriAlinandaYoldakiniKoru(db, [h], 'stok-merkezi');
   await tersCevir(db, k.id, hareketId, g.eksiOnay === true, 'Başka yere taşındı', false, 'stok-merkezi');
   return teslimGonder(db, k, {
     malzemeId: h.malzemeId, miktar: h.miktar, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite, kaynak: { konumId: t.kaynakKonumId }, hedef: g.hedef,

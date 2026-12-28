@@ -9,22 +9,10 @@ import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { devDurumu, periyotMetni, type CihazDurumu } from '../kurallar.ts';
 import { KALIBRASYON_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
 import type { Cihaz, Muayene } from '../tipler.ts';
-import { aylar, Grafik, VeriYok } from '../gostergeler/Grafik.tsx';
-import { Panel } from '../gostergeler/index.tsx';
 import '../gostergeler/k4.css';
 
 type Satir = Cihaz & { durum: CihazDurumu };
 const DURUMLAR = ['Süresi doldu', 'Yaklaşıyor', 'Geçerli', 'Kullanım dışı', 'Kayıt yok'];
-
-// Kalibrasyon yükü: ilk sütun süresi dolan, sonra önümüzdeki 6 ay (kullanım dışı sayılmaz).
-export function kalibrasyonYuku(cihazlar: readonly Cihaz[], simdi = new Date()): { etiketler: string[]; degerler: number[] } {
-  const ay = aylar(6, true, simdi);
-  const d = cihazlar.filter((c) => !c.kullanimDisi).map((c) => devDurumu(c));
-  return {
-    etiketler: ['Süresi dolmuş', ...ay.map((a) => a.etiket)],
-    degerler: [d.filter((s) => s.ton === 'kotu').length, ...ay.map((a) => d.filter((s) => s.ton !== 'kotu' && (s.sonraki ?? '').startsWith(a.anahtar)).length)],
-  };
-}
 
 // Satıra tıklamak Ölçü Aletleri sayfasına götürür (kayıt orada düzenlenir); Geçmiş düğmesi bu pencereyi açar.
 // Kalibrasyonda gelen geçmiş ve bu cihazla yapılan muayeneler. Belge eki bugünkü gibi burada yok (kaynak Kalibrasyon).
@@ -65,7 +53,6 @@ export function Cihazlar({ veri, gecis, gecisTamam }: EkranOzellikleri) {
     () => veri.dev.map((d) => ({ ...d, durum: devDurumu(d) })).sort((a, b) => (a.durum.kalan ?? -1e9) - (b.durum.kalan ?? -1e9)),
     [veri.dev],
   );
-  const yuk = useMemo(() => kalibrasyonYuku(veri.dev), [veri.dev]);
   const kalibrasyonaGit = () => { void gitAdres(KALIBRASYON_YOLU); };
   const secili = acik ? veri.dev.find((d) => d._id === acik) : undefined;
 
@@ -96,15 +83,6 @@ export function Cihazlar({ veri, gecis, gecisTamam }: EkranOzellikleri) {
       <div className="tc-km-not">
         <p>Ölçü aletleri <b>Ölçü Aletleri</b> sayfasında tutulur, burada yalnız görüntülenir. Ekleme, düzenleme ve kalibrasyon kaydı orada yapılır.</p>
       </div>
-      <Panel baslik="Önümüzdeki 6 ayın kalibrasyon yükü" alt="Süresi dolanlar ilk sütunda; laboratuvar planlaması ve bütçe için">
-        {veri.dev.length
-          ? <Grafik etiket="Kalibrasyon yükü" boy="kisa" anahtar={JSON.stringify(yuk)} kur={(r) => ({
-              type: 'bar',
-              data: { labels: yuk.etiketler, datasets: [{ label: 'Cihaz', data: yuk.degerler, backgroundColor: yuk.degerler.map((_, i) => (i === 0 ? r('kirmizi') : i === 1 ? r('amber') : r('celik'))) }] },
-              options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } }, plugins: { legend: { display: false } } },
-            })} />
-          : <VeriYok>Cihaz eklendiğinde plan oluşur.</VeriYok>}
-      </Panel>
       <KayitListesi<Satir>
         etiket="Ölçüm cihazları"
         satirlar={satirlar}

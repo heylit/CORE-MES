@@ -6,7 +6,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { hareketFisiTuru } from '../../kurallar.ts';
-import { HAREKET_BAGLARI, HAREKET_SECIMI, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
+import { HAREKET_BAGLARI, HAREKET_SECIMI, HATALI_PAYI_DEGIL_SQL, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
 import type { BakiyeHam, HareketHam, PartiHam } from '../depo/sorgular.ts';
 
 // ---- Bakiye ------------------------------------------------------------------------------------------------------------
@@ -161,6 +161,9 @@ export const bakiyeGetirenleri = (db: Db, idler: readonly number[]): Promise<{ i
                           AND x.parti_id IS NOT DISTINCT FROM b.parti_id AND x.tur IN ('giris', 'transfer', 'sayim_fazla') AND x.zaman = b.konuma_gelis
                           AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = x.id) ORDER BY x.id DESC LIMIT 1) h ON true`, [[...idler]]);
 export const konumBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> => db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 ORDER BY b.ilk_giris, b.id`, [konumId]);
+// Konumdan işlenecek ya da gönderilecek satırlar: hatalı parçanın payı kendi yolundan gider.
+export const konumunIsBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> =>
+  db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 AND ${HATALI_PAYI_DEGIL_SQL('b')} ORDER BY b.ilk_giris, b.id`, [konumId]);
 export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 ORDER BY b.ilk_giris, b.id`, [malzemeId]);
 export const malzemelerinBakiyeleri = (db: Db, malzemeIdler: readonly number[]): Promise<BakiyeHam[]> => malzemeIdler.length === 0 ? Promise.resolve([])
@@ -374,6 +377,8 @@ const hareketSatiriYaz = async (db: Db, h: HareketYeni): Promise<number> => (awa
     h.kaynakStatuId, h.hedefStatuId, h.kaynakKaliteDurumu, h.hedefKaliteDurumu, h.isEmriId, h.dogrudanSevk === true, h.hedefPartiId ?? null],
 ))!.id;
 export const hareketBul = (db: Db, id: number): Promise<HareketHam | null> => db.tek(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id = $1`, [id]);
+export const hareketleriBul = (db: Db, idler: readonly number[]): Promise<HareketHam[]> => (
+  idler.length === 0 ? Promise.resolve([]) : db.sorgu(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id = ANY($1::bigint[]) ORDER BY h.id`, [idler]));
 // 4298: hareket doğrudan sevk komutunun parçası mı: kendisi ya da aynı işlemin (hareket fişinin işlem kimliği) bir hareketi işaretli.
 // Dönüşü statü ya da kart çeviren fasonda giriş, çevirme ve sarf satırları da aynı işlemdedir.
 export const dogrudanSevkMi = async (db: Db, id: number): Promise<boolean> =>

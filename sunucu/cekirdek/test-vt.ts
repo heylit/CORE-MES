@@ -156,10 +156,13 @@ const SABLON_KILIDI = 7402100003;
 // Kurucunun işleri (şablonu kuran dosyayı kilitte beklemek, CREATE DATABASE) uygulama sorgu sınırına sığmaz: CI'da şablon
 // kurulumu 15 sn'yi aşınca bekleyen dosyalar istemci süre sınırıyla düştü. Kilidi tutan bağlantı kurulum boyunca boşta durur.
 const KURUCU_SURE_MS = 30 * 60 * 1000;
+// Kopyaya ilk bağlantı da kurulumdur: CI'da sekiz dosya kopyasını aynı anda alınca makine 5 sn'den uzun durdu ve sekizinin de testi
+// bağlantı sınırıyla düştü. Durgunluğu kurucu bekler; testin kendi havuzları sınırlarını korur.
+const KURUCU_BAGLANTI_SURE_MS = 60_000;
 
 interface Kurucu { kullanici: string; parola: string }
 const kurucuHavuzu = (pg: Ayar['pg'], k: Kurucu, veritabani: string): Veritabani =>
-  veritabaniAc({ pg: { ...pg, ...k, veritabani, sorguSureMs: KURUCU_SURE_MS, okumaSureMs: KURUCU_SURE_MS, bosTxSureMs: KURUCU_SURE_MS } });
+  veritabaniAc({ pg: { ...pg, ...k, veritabani, baglantiSureMs: KURUCU_BAGLANTI_SURE_MS, sorguSureMs: KURUCU_SURE_MS, okumaSureMs: KURUCU_SURE_MS, bosTxSureMs: KURUCU_SURE_MS } });
 export function kurucuOku(env: NodeJS.ProcessEnv = process.env): Kurucu | null {
   const kullanici = env['TMIV2_TEST_SABLON_KULLANICI']?.trim();
   const parola = env['TMIV2_TEST_SABLON_PAROLA'] ?? '';
@@ -253,6 +256,8 @@ async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
   } finally {
     await kurucu.kapat();
   }
+  const ilk = kurucuHavuzu(temel.pg, k, vtAdi);
+  try { await ilk.sorgu('SELECT 1'); } finally { await ilk.kapat(); }
   const ayar = { ...temel, pg: { ...temel.pg, veritabani: vtAdi } };
   const sahip = sahipHavuzuAc(ayar, { sema: SABLON_SEMASI });
   const vt = veritabaniAc(ayar, { sema: SABLON_SEMASI });

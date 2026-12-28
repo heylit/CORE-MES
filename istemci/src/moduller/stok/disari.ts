@@ -14,7 +14,7 @@ export interface MalzemeTeslimOdagi { istasyonId: number; uretimEmriId: number; 
 export { baslatmaMalzemesiMetni, durumMetni, kartMalzemeMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu, useIsMalzemeleri, useKartMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { useIsinMalzemesi, type IsinMalzemeOzeti, type IsinMalzemesi, type MalzemePayi } from './isin-malzeme-ozeti.ts';
-export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
+export { EtiketSatiri, HataliTeslimSatiri } from './IstasyonEtiketleri.tsx';
 export { adetMetni } from './parca-adedi.ts';
 export { KaliteRozeti } from './ortak.tsx';
 export { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
