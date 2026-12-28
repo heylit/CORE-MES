@@ -47,6 +47,8 @@ for (const buyuk of [false, true]) {
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByRole('button', { name: 'Sağlam: 5 adet' }).click();
 
+    // Kalan parçanın işi pencereyi yeniden açar; önceki pencerede yapılan seçim ona taşınmaz.
+    await expect(panel.getByText('5 adet sağlam, üretime döndü; 3 adet karar bekliyor')).toBeVisible();
     await panel.getByRole('button', { name: /^Hatalı/ }).click();
     await panel.getByLabel(/Hatanın nedeni/).selectOption('ORN-CZ');
     await panel.getByLabel(/Hatanın nedeni/).scrollIntoViewIfNeeded();
