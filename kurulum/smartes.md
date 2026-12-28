@@ -48,7 +48,7 @@ listedeki "SmartES'e gitmeyen" süzgecinden Gönder demeden gitmez. Biten ve ipt
 ## Beklemedeki emir
 
 - Beklemedeki emrin başlamamış adımı iki kipte de gönderilmez. Bekletmeden önce verilmiş Gönder isteği bekletme kalkınca bugünkü değerle gider.
-- Gönderilmiş ama başlamamış işin SmartES'te de beklemesi bir ayardır ve kapalı gelir. Açmadan önce SmartES'e gönderilmiş bir deneme işini menüden pasife alın, sonra yeniden açın; SmartES iki seferde de doğru görünüyorsa ayarı açın. Bir günden uzun süredir açık çalışması olan bir iş varsa emrini bekletip işin SmartES'te açık kaldığına da bakın: CORE çalışan işi pasife almamalıdır.
+- Gönderilmiş ama başlamamış işin SmartES'te de beklemesi bir ayardır ve kapalı gelir. Açmadan önce SmartES'e gönderilmiş bir deneme işini menüden pasife alın, sonra yeniden açın; SmartES iki seferde de doğru görünüyorsa ayarı açın. Bir günden uzun süredir açık çalışması olan bir iş varsa emrini bekletip işin SmartES'te açık kaldığına da bakın: CORE çalışan işi pasife almamalıdır. Birden çok makineli bir işle de deneyin: SmartES makine alanını birden çok değerle döndürürse CORE o işi yazmaz, "okunamayan alan: makine" nedeni görünür ve iş SmartES'te elle pasife alınır.
 - Ayar açılınca o an beklemede olan bütün emirlerin başlamamış işleri en geç 5 dakikada pasif olur. Kapatılırsa yeni iş pasife alınmaz; pasife alınmış olanlar bekletme kalkınca yine açılır.
 - Dokunulmayanlar: başlamış adım, SmartES'te çalışması süren iş, SmartES'ten elle eşlenen ya da alınan iş, kişinin kendisinin pasife aldığı iş.
 - SmartES bir işi pasife almaz ya da açmazsa nedeni rozetin yanında yazar ve sistem yeniden dener. Acele iş SmartES'ten elle açılır.
