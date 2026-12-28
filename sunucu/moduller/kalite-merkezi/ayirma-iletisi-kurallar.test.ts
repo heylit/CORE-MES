@@ -50,6 +50,8 @@ const UYARI: [string, AyirmaDurumu, string][] = [
     'Stoktan hiçbir parça ayrılmadı: lt-000001 numaralı lot stokta yok. Stokta LT-000001 var, lot no\'yu öyle yazın.'],
   ['K2 parça no ürünün, lot hammaddenin', durum([], { parcaNo: 'ORN-UR-1', neden: { tur: 'lot_uymuyor', emrinDegil: false, malzeme: 'ORN-HM-1' } }),
     'Stoktan hiçbir parça ayrılmadı: LT-000001 lotu ORN-HM-1 malzemesinin, kayıtta ORN-UR-1 yazıyor. Parça no\'ya ORN-HM-1 yazıp lot no\'yu silerek kaydedin, sonra lot no\'yu yeniden yazın.'],
+  ['K2 iş emri de yazılı ve doğru: ikisi birden silinir', durum([], { emirNo: '2026-0012', parcaNo: 'ORN-UR-1', neden: { tur: 'lot_uymuyor', emrinDegil: false, malzeme: 'ORN-HM-1' } }),
+    'Stoktan hiçbir parça ayrılmadı: LT-000001 lotu ORN-HM-1 malzemesinin, kayıtta ORN-UR-1 yazıyor. Parça no\'ya ORN-HM-1 yazıp lot no\'yu ve iş emrini silerek kaydedin, sonra ikisini yeniden yazın.'],
   ['K3 lot ve iş emri, hammadde lotu', durum([], { emirNo: '2026-0012', neden: { tur: 'lot_uymuyor', emrinDegil: true, malzeme: null } }),
     'Stoktan hiçbir parça ayrılmadı: LT-000001 lotu 2026-0012 iş emrinin değil. Hammadde lotunda iş emri boş bırakılır.'],
   ['K3 ile K2 birlikte: iki neden tek iletide', durum([], { emirNo: '2026-0012', parcaNo: 'ORN-UR-1', neden: { tur: 'lot_uymuyor', emrinDegil: true, malzeme: 'ORN-HM-1' } }),
