@@ -31,14 +31,15 @@ export const isAcmaEmirleri = (db: Db, idler: readonly number[]): Promise<IsAcma
 
 export interface IsAcmaKaydi {
   id: number; adet: number; opNo: number; opAd: string; hurdaNedeniId: number; karar: HataliKarari | null;
-  hedefEmirId: number; hedefEmirNo: string; hedefSurum: number; reworkIsEmriId: number | null; adimDolu: boolean;
+  hedefEmirId: number; hedefEmirNo: string; hedefSurum: number; reworkIsEmriId: number | null; adimDolu: boolean; oneri: 'imzada' | 'bekliyor' | null;
 }
 // Karar bekleyenler ile rework kararı verilip adımı başlamamış olanlar. İptal ya da arşivdeki emirde adım doldurulamaz, kayıt gelmez.
 export const isAcmaKayitlari = (db: Db, emirler: readonly number[]): Promise<IsAcmaKaydi[]> =>
   db.sorgu<IsAcmaKaydi>(
     `SELECT h.id, h.adet, i.op_no AS "opNo", i.ad AS "opAd", h.hurda_nedeni_id AS "hurdaNedeniId", h.karar,
             t.id AS "hedefEmirId", t.emir_no AS "hedefEmirNo", t.surum AS "hedefSurum", h.rework_is_emri_id AS "reworkIsEmriId",
-            COALESCE(r.makine_id, r.kisi_id, r.fason_firma_id, r.istasyon_id) IS NOT NULL OR COALESCE(r.fason_firmasiz, false) AS "adimDolu"
+            COALESCE(r.makine_id, r.kisi_id, r.fason_firma_id, r.istasyon_id) IS NOT NULL OR COALESCE(r.fason_firmasiz, false) AS "adimDolu",
+            (SELECT o.durum FROM uretim_emirleri_rework_onerisi o WHERE o.hatali_kaydi_id = h.id AND o.durum IN ('imzada', 'bekliyor')) AS oneri
        FROM uretim_emirleri_hatali_kaydi h
        JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
        JOIN uretim_emri t ON t.id = h.hedef_emir_id

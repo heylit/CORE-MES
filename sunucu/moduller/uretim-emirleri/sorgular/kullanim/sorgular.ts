@@ -1,7 +1,7 @@
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { KatilimKapanisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CALISMA_SAHIBI, CANLI_SAYIM, CIKIS_ADIMI, ISLENEN_SAYIM, ISO, NULLU_ISO, TARIH, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
+import { CALISMA_SAHIBI, CANLI_SAYIM, CIKIS_ADIMI, GIZLI_ADIM, ISLENEN_SAYIM, ISO, NULLU_ISO, TARIH, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
 export interface ArsivSatiri {
   eskiDurum: string;
@@ -133,7 +133,7 @@ export function istasyonlarinAcikIsleriGetir(db: Db, istasyonIdleri: readonly nu
             (CASE WHEN i.id IS NULL THEN e.durum = 'basladi' ELSE i.durum = 'calisiyor' END) AS suruyor
        FROM uretim_emri e LEFT JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id
       WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi')
-        AND CASE WHEN i.id IS NULL THEN e.istasyon_id = ANY($1::int[]) ELSE i.durum <> 'tamam' AND i.istasyon_id = ANY($1::int[]) END
+        AND CASE WHEN i.id IS NULL THEN e.istasyon_id = ANY($1::int[]) ELSE i.durum <> 'tamam' AND i.istasyon_id = ANY($1::int[]) AND NOT ${GIZLI_ADIM('i')} END
       ORDER BY suruyor DESC, e.id, i.sira`,
     [[...istasyonIdleri]],
   );

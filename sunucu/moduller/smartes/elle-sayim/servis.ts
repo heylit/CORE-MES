@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma } from '#cekirdek/hata.ts';
 import type { SmartesSayilarCevabi, SmartesSayilariAlCevabi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
-import { adimUretilenleri, type EmirAdimi, emirAcilmaAni, emirAdimlari, emirNolari, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
+import { adimUretilenleri, type EmirAdimi, emirAcilmaAni, emirAdimlari, emirNolari, gizliAdimlar, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
 import type { SmartesIstemcisi } from '../istemci.ts';
 import {
   gecmisSayimPenceresi, ILERLEME_METODU, isEmriDurumuOku, KALITE_AMBAR_AYARI, KALITE_AMBAR_METOTLARI, kaliteAmbarParametreleri, OKUMA_METOTLARI, okumaParametreleri,
@@ -35,7 +35,8 @@ async function emriBul(db: Db, emirId: number): Promise<{ emirNo: string; adimla
   const emirNo = (await emirNolari(db, [emirId])).get(emirId);
   if (emirNo === undefined) throw bulunamadi('Üretim emri bulunamadı.');
   if ((await smartesKaynakliEmirler(db, [emirId])).has(emirId)) throw cakisma('SmartES\'ten alınan emrin sayıları kendiliğinden okunur.');
-  return { emirNo, adimlar: (await emirAdimlari(db, [emirId])).sort((a, b) => a.opNo - b.opNo) };
+  const gizli = await gizliAdimlar(db, [emirId]);
+  return { emirNo, adimlar: (await emirAdimlari(db, [emirId])).filter((a) => !gizli.has(a.isEmriId)).sort((a, b) => a.opNo - b.opNo) };
 }
 
 type Okunan = { tur: 'okundu'; bul: ReturnType<typeof uretilenler> } | { tur: 'okunamadi'; neden: string };

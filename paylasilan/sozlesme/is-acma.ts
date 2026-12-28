@@ -32,6 +32,8 @@ export const isAcmaCevabi = z.object({
       id: KIMLIK, adet: z.number().int().positive(), opNo: z.number().int(), opAd: z.string(), neden: z.string(), karar: z.enum(HATALI_KARARLARI).nullable(),
       hedefEmir: z.object({ id: KIMLIK, emirNo: z.string(), surum: z.number().int() }),
       reworkIsEmriId: KIMLIK.nullable(), adimDolu: z.boolean(),
+      // Kalitenin açık rework önerisi: kurul imzasında ya da planlama onayında; önerisiz kayıtta null.
+      oneri: z.enum(['imzada', 'bekliyor']).nullable(),
     })),
   }),
   ekAdim: z.object(acilis),

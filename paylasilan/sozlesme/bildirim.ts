@@ -353,6 +353,14 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'Kartsız başlatma izni istendi', onem: 'acil', sinif: 'gorev', alanIslemler: ['uretim-emirleri.kartsiz-baslat'], yol: '/adim-durumu',
     varsayilan: { mesaj: false, eposta: false },
   },
+  // 5453: kalitenin rework kararı planlamanın önüne düştü; onaylanınca, geri verilince ya da geri çekilince kapanır.
+  'uretim-emirleri.rework-onay-bekliyor': {
+    baslik: 'Rework önerisi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['uretim-emirleri.adim-yaz'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 5453: planlama öneriyi geri verdi ya da emir durdu; parça yeniden kalite kararını bekler.
+  'uretim-emirleri.rework-onerisi-dondu': {
+    baslik: 'Rework önerin geri döndü', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/kalite-merkezi/hatali-parcalar', varsayilan: { mesaj: false, eposta: false },
+  },
   // 3809: kaynağında muayene seçili fason adımın parçası firmaya gitti. Görevdir: Kalite Merkezi muayeneyi onaylayınca kapanır.
   'uretim-emirleri.kaynakta-muayene-bekliyor': {
     baslik: 'Kaynağında muayene bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
@@ -660,7 +668,7 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'idari-isler.talep-reddedildi', 'idari-isler.arac-talebi-onaylandi', 'idari-isler.arac-talebi-reddedildi', 'ortak-dosyalar.silme-onaylandi',
   'ortak-dosyalar.silme-reddedildi', 'kalite-merkezi.degerlendirme-onaylandi', 'kalite-merkezi.degerlendirme-geri-gonderildi', 'kalite-merkezi.muafiyet-onaylandi',
   'kalite-merkezi.muafiyet-reddedildi', 'kalite-merkezi.kurul-imza-bekliyor', 'kalite-merkezi.kurul-ret-kabulu-bekliyor',
-  'kalite-merkezi.kurul-karari-onaylandi', 'kalite-merkezi.kurul-karari-reddedildi', 'kalite-merkezi.dof-verildi', 'kalite-merkezi.dof-termini', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
+  'kalite-merkezi.kurul-karari-onaylandi', 'kalite-merkezi.kurul-karari-reddedildi', 'uretim-emirleri.rework-onerisi-dondu', 'kalite-merkezi.dof-verildi', 'kalite-merkezi.dof-termini', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
   'degisiklik-yonetimi.talep-onaylandi', 'degisiklik-yonetimi.talep-reddedildi', 'degisiklik-yonetimi.emir-yayinlandi', 'degisiklik-yonetimi.emir-geri-gonderildi',
   'degisiklik-yonetimi.kurul-kalite', 'degisiklik-yonetimi.kurul-planlama', 'degisiklik-yonetimi.kurul-uretim', 'degisiklik-yonetimi.kurul-tasarim',
   'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,

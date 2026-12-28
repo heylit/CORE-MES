@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, raftakiHatali, adimArdillari, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
+  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, gorunenAdimlar, raftakiHatali, adimArdillari, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
 } from './kurallar.ts';
 import type { OnculluAdim, ParalelAdim } from './kurallar.ts';
 
@@ -35,6 +35,15 @@ describe('1248 a: adimOnculleri (plan, terminal ve rota için tek kural)', () =>
     assert.deepEqual(idler(a, a[2]!), [], 'dal başı bir önceki sırayı beklemez');
     assert.deepEqual(idler(a, a[3]!), [{ id: 30, tur: 'bekleyen', devirAdedi: null }]);
     assert.deepEqual(idler(a, a[4]!), [{ id: 20, tur: 'bekleyen', devirAdedi: null }, { id: 40, tur: 'akisli', devirAdedi: 10 }]);
+  });
+
+  test('5453: görünmeyen adım çıkınca onu bekleyen, onun öncülünü bekler; art arda görünmeyenlerde de dal başına düşmez', () => {
+    const bekle = (...idler: number[]) => ({ onculler: idler.map((id) => ({ id, tur: 'bekleyen' as const, devirAdedi: null })) });
+    const a = [adim(1, bekle()), adim(2, bekle(10)), adim(3, bekle(20)), adim(4, bekle(30, 20)), adim(5, bekle())];
+    const gorunen = gorunenAdimlar(a, new Set([20, 30]));
+    assert.deepEqual(gorunen.map((x) => [x.id, x.onculler!.map((o) => o.id)]), [[10, []], [40, [10]], [50, []]]);
+    assert.deepEqual(gorunenAdimlar(a, new Set()), a);
+    assert.deepEqual(a[3]!.onculler!.map((o) => o.id), [30, 20], 'okunan adım değişmez');
   });
 
   test('listede olmayan ya da sırası büyük öncül atlanır; bekleyen öncülün devir adedi okunmaz', () => {

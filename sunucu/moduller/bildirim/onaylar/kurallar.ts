@@ -34,6 +34,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'kalite-merkezi.dof-verildi',
   // 5415: sevkiyat alanını haritada çizmek iş görevidir, onay değil; alan çizilince kapanır.
   'stok.sevkiyat-alani-cizili-degil',
+  // 5453: planlama öneriyi adımını doldurarak açar; satırı Üretim Emirleri'nin Bekleyen işler listesindedir.
+  'uretim-emirleri.rework-onay-bekliyor',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).

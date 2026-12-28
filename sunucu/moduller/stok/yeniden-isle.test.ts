@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import { kmEtkilenenSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { ilkSatirlar } from './etkilenen-cevap-ortak.test.ts';
 import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
+import { reworkuOnayla } from '../../test-ortak.ts';
 
 // 5414: "Yeniden işle" ile kapanan uygunsuzluğun parçası. Y numaraları kabul satırlarıdır. Lot 40 adettir; gösterim [serbest, bekleyen, kırmızı].
 describe('5414: yeniden işlenen parça (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
@@ -152,6 +153,7 @@ describe('5414: yeniden işlenen parça (gerçek PostgreSQL)', { timeout: 600_00
     await say(e.id, 5);
     const { kayit } = await ayir(e.id, 2);
     await olur(istek('yonetici', 'POST', `/kalite-merkezi/hatali/${String(kayit)}/karar`, { karar: 'rework', ncrKimlik: a, ncrNo: a, ciddiyet: 'Minör', not: 'ORN not' }));
+    await olur(reworkuOnayla(o().vt, Number(kayit), (yol, govde) => istek('yonetici', 'POST', yol, govde)));
     const kaydi = async () => (await o().vt.tek<{ govde: Record<string, unknown>; surum: number }>("SELECT govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [a]))!;
     const once = await kaydi();
     assert.deepEqual([once.govde.mrb, once.govde.durum], [YENIDEN, 'Açık']);

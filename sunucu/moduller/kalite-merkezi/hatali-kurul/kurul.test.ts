@@ -231,6 +231,19 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     return c.govde.kurullar.map((k) => k.id);
   };
   const cevap = (c: Cevap<Hata>) => [c.durum, c.govde.mesaj];
+  const oneri = async (kayit: number) => (await o().vt.tek<{ id: number; surum: number; durum: string }>(
+    'SELECT id, surum, durum FROM uretim_emirleri_rework_onerisi WHERE hatali_kaydi_id = $1 ORDER BY id DESC LIMIT 1', [kayit]));
+  // 5453: rework kararı planlama onayıyla uygulanır.
+  const planlamaOnayi = async (kayit: number): Promise<void> => {
+    const { id, surum } = (await oneri(kayit))!;
+    const adim = { ad: 'ORN rework', operasyonTipiId: tip, kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: null };
+    const c = await istek<Hata>('planlama_proje', 'POST', `/rework-onerileri/${id}/onayla`, { surum, adim });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+  };
+  const uygula = async (kayit: number, karar: HataliKarari): Promise<void> => {
+    await kararVer(kayit, karar, { ciddiyet: 'Minör' });
+    if (karar === 'rework') await planlamaOnayi(kayit);
+  };
   // Açık imza ve ret kabulü görevleri: kime, hangi birim.
   const gorevler = async (kurulId: number, tur = 'kurul-imza-bekliyor') => (await o().vt.sorgu<{ kim: string; birim: string }>(
     `SELECT k.kullanici_adi AS kim, split_part(b.tekil_anahtar, ':', 3) AS birim FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
@@ -288,7 +301,7 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     test(`KR-2 ${yol}: majörde karar imzalar bitene dek hiçbir şeye dokunmaz; son imzada minördeki tek kişi kararıyla aynı sonucu bir kez verir`, async () => {
       for (const karar of KARARLAR) {
         const r = await calisan(yol);
-        await kararVer(await hatali(r, 5), karar, { ciddiyet: 'Minör' });
+        await uygula(await hatali(r, 5), karar);
         const beklenen = await sonuc(r);
 
         const x = await calisan(yol);
@@ -305,6 +318,10 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
         assert.deepEqual([sade(await sonuc(x)), await kayitKarari(h), await ncrSayisi(id)], [sade(once), null, 0]);
         const son = await imza('kym', id, 'kalite-yonetim');
         assert.deepEqual([son.durum, son.govde.hal], [200, 'onaylandi'], JSON.stringify(son.govde));
+        if (karar === 'rework') {
+          assert.deepEqual([sade(await sonuc(x)), await kayitKarari(h), await ncrSayisi(id), (await oneri(h))!.durum], [sade(once), null, 0, 'bekliyor'], 'son imza planlamanın onayına düşürür');
+          await planlamaOnayi(h);
+        }
         assert.deepEqual(sade(await sonuc(x)), sade(beklenen), `${karar}: minördekiyle aynı`);
         assert.deepEqual([await kayitKarari(h), await ncrSayisi(id), await gorevler(id)], [karar, 1, []]);
         assert.deepEqual(cevap(await imza('kym', id, 'kalite-yonetim')), [409, 'Kurul kapandı; imza eklenemez.']);
@@ -481,6 +498,7 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     const ayrilan = c.kayit.id;
     assert.deepEqual([c.kayit.adet, c.kayit.karar, c.kalan], [2, null, { kayitId: bes, adet: 3 }]);
     await kararVer(bes, 'rework', { ciddiyet: 'Minör', beklenenAdet: 3 });
+    await planlamaOnayi(bes);
     assert.deepEqual((await kayitlar(x.e)).map((k) => [k.adet, k.karar]), [[3, 'rework'], [2, null]]);
     assert.equal((await imza('uretim', c.kurul!.id, 'uretim', 'ret', 'ORN neden')).govde.hal, 'reddedildi');
     assert.deepEqual((await kayitlar(x.e)).map((k) => [k.adet, k.karar]), [[3, 'rework'], [2, null]]);
@@ -515,14 +533,14 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
       const d = once ? await sirayla<Cevap, Cevap>(y.e, son, geri) : await sirayla<Cevap, Cevap>(y.e, geri, son);
       assert.deepEqual([d.map((r) => r.durum), await kayitKarari(h), await ncrSayisi(b)], [[200, 409], once ? 'hurda' : null, once ? 1 : 0]);
 
-      // Son imza ile emrin arşive alınması: arşivde rework uygulanamaz.
+      // Son imza ile emrin arşive alınması: arşivde rework imzalanmaz, önce imzalanan öneri arşivle düşer.
       const z = await calisan('kol');
       const r = await hatali(z, 1);
       const e = await kurulAc(r, 'rework');
       await imza('uretim', e, 'uretim');
       const f = once ? await sirayla<Cevap, Cevap>(z.e, () => imza('kym', e, 'kalite-yonetim'), () => arsiveAl(z.e))
         : await sirayla<Cevap, Cevap>(z.e, () => arsiveAl(z.e), () => imza('kym', e, 'kalite-yonetim'));
-      assert.deepEqual([f.map((q) => q.durum), await kayitKarari(r), await imzaSayisi(e)], [[200, 409], once ? 'rework' : null, once ? 3 : 2]);
+      assert.deepEqual([f.map((q) => q.durum), await kayitKarari(r), await imzaSayisi(e), (await oneri(r))!.durum], [[200, once ? 200 : 409], null, once ? 3 : 2, 'dustu']);
     }
   });
 
@@ -582,6 +600,58 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     }
   });
 
+  // Planlama imzadaki öneriyi görmez ve onaylayamaz; kurul bitirmeden karar da öneri de işlemez.
+  test('K9: imzadaki rework önerisi planlamaya düşmez ve onaylanmaz; ret düşürür, geri çekme geri çeker, son imza planlamaya düşürür', async () => {
+    const listede = async (e: number): Promise<number> => (await istek<{ isler: { emir: { id: number } }[] }>('planlama_proje', 'GET', '/adimli-emirler/bekleyen-isler')).govde.isler.filter((i) => i.emir.id === e).length;
+    const adim = { ad: 'ORN rework', operasyonTipiId: tip, kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: null };
+    const x = await calisan('kol');
+    const h = await hatali(x, 2);
+    const once = await sonuc(x);
+    const iptal = () => istek<Hata>('operator', 'POST', `/uretim-emirleri/${x.e}/hatali-kayitlari/${h}/iptal`);
+    const ilk = await kurulAc(h, 'rework');
+    const imzadaki = (await oneri(h))!;
+    assert.deepEqual([imzadaki.durum, await listede(x.e), await gorevler(ilk)], ['imzada', 0, ['uretim:uretim']]);
+    assert.equal((await istek('planlama_proje', 'POST', `/rework-onerileri/${imzadaki.id}/onayla`, { surum: imzadaki.surum, adim })).durum, 409);
+    assert.equal((await istek('planlama_proje', 'POST', `/rework-onerileri/${imzadaki.id}/geri-ver`, { surum: imzadaki.surum, neden: 'ORN' })).durum, 409);
+    assert.equal((await iptal()).durum, 409);
+    await imza('uretim', ilk, 'uretim', 'ret', 'ORN ölçü yetersiz');
+    assert.deepEqual([(await oneri(h))!.durum, await listede(x.e), await kayitKarari(h)], ['dustu', 0, null]);
+    assert.deepEqual(sade(await sonuc(x)), sade(once));
+
+    const iki = await kurulAc(h, 'rework');
+    assert.equal((await istek('kalite', 'POST', `/kalite-merkezi/kurullar/${iki}/geri-cek`, { gerekce: 'ORN yanlış karar' })).durum, 200);
+    assert.deepEqual([(await oneri(h))!.durum, await listede(x.e)], ['geri_cekildi', 0]);
+
+    const uc = await kurulAc(h, 'rework');
+    await imza('uretim', uc, 'uretim');
+    assert.deepEqual([(await oneri(h))!.durum, await listede(x.e)], ['imzada', 0], 'ara imza planlamaya düşürmez');
+    await imza('kym', uc, 'kalite-yonetim');
+    assert.deepEqual([(await oneri(h))!.durum, await listede(x.e), await kayitKarari(h)], ['bekliyor', 1, null]);
+    await planlamaOnayi(h);
+    assert.deepEqual([(await oneri(h))!.durum, await listede(x.e), await kayitKarari(h)], ['acildi', 0, 'rework']);
+  });
+
+  test('K27: kurulumda kurul imzası bekleyen eski rework kararı son imzada boş işle planlamaya düşer, onayla bir kez uygulanır', async () => {
+    const r = await calisan('kol');
+    const rh = await hatali(r, 2);
+    await uygula(rh, 'rework');
+    const x = await calisan('kol');
+    const h = await hatali(x, 2);
+    const id = await kurulAc(h, 'rework');
+    // Eski karar öneri kaydı olmadan imzaya gitmiştir; öneri silinemediği için tetikleyici yalnız burada kapatılır.
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_rework_onerisi DISABLE TRIGGER USER');
+    try { await o().sahip.sorgu('DELETE FROM uretim_emirleri_rework_onerisi WHERE hatali_kaydi_id = $1', [h]); } finally { await o().sahip.sorgu('ALTER TABLE uretim_emirleri_rework_onerisi ENABLE TRIGGER USER'); }
+    await imza('uretim', id, 'uretim');
+    assert.equal(await oneri(h), null);
+    await imza('kym', id, 'kalite-yonetim');
+    const dusen = await o().vt.tek(
+      `SELECT q.durum, q.operasyon_tipi_id AS tip, q.sartname_id AS sartname, k.kullanici_adi AS kim FROM uretim_emirleri_rework_onerisi q JOIN kisi k ON k.id = q.oneren_kisi_id WHERE q.hatali_kaydi_id = $1`, [h]);
+    assert.deepEqual([dusen, await kayitKarari(h), await ncrSayisi(id)], [{ durum: 'bekliyor', tip: null, sartname: null, kim: 'kalite' }, null, 0]);
+    await planlamaOnayi(h);
+    assert.deepEqual([await kayitKarari(h), await ncrSayisi(id)], ['rework', 1]);
+    assert.deepEqual(sade(await sonuc(x)), sade(await sonuc(r)));
+  });
+
   test('5458: imza beklerken karardan önce sayılmış tekrar operasyonu ara imzada da durdurur; karar geri çekilince rework verilir', async () => {
     const x = await calisan('kol');
     const h = await hatali(x, 2);
@@ -596,7 +666,8 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     assert.match(c.govde.mesaj, /2 parça kalite kararı gelmeden sayılmış.*Kurul isteği geri çekilince karar değiştirilebilir\./);
     assert.equal(await imzaSayisi(id), 1);
     assert.equal((await istek('kalite', 'POST', `/kalite-merkezi/kurullar/${id}/geri-cek`, { gerekce: 'ORN rework verilecek' })).durum, 200);
-    assert.equal((await kararVer(h, 'rework', { ciddiyet: 'Minör' })).kayit.karar, 'rework');
+    await uygula(h, 'rework');
+    assert.equal(await kayitKarari(h), 'rework');
   });
 
   test('KR-10: imza beklerken emir ilerleyip birleşme adımını geçtiyse son imza, o anda verilen tek kişi kararıyla aynı sonucu verir', async () => {
@@ -605,12 +676,14 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
       const r = await calisan('kol', 3);
       const rh = await hatali(r, 2);
       await ilerlet(r);
-      await kararVer(rh, karar, { ciddiyet: 'Minör' });
+      await uygula(rh, karar);
       const x = await calisan('kol', 3);
-      const id = await kurulAc(await hatali(x, 2), karar);
+      const h = await hatali(x, 2);
+      const id = await kurulAc(h, karar);
       await ilerlet(x);
       await imza('uretim', id, 'uretim');
       assert.equal((await imza('kym', id, 'kalite-yonetim')).govde.hal, 'onaylandi', karar);
+      if (karar === 'rework') await planlamaOnayi(h);
       assert.deepEqual(sade(await sonuc(x)), sade(await sonuc(r)), karar);
     }
   });
@@ -652,23 +725,31 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
       try {
         for (const karar of KARARLAR) {
           const hal = async (x: Kurulum, h: number) => ({ karar: await kayitKarari(h), emir: await emirDurumu(x.e), sonuc: sade(await sonuc(x)) });
+          // Geç'te rework kurulu planlama onayıyla açılır: ondan önce uygulanacak karar yoktur.
+          const kurulKur = async (h: number, kk: HataliKarari): Promise<number> => {
+            if (kk !== 'rework' || kip !== 'gec') return kurulAc(h, kk);
+            assert.equal((await kararVer(h, kk)).kurul, null);
+            await planlamaOnayi(h);
+            return (await listem('kalite', h)).at(-1)!;
+          };
           const imzala = async (id: number) => { await imza('uretim', id, 'uretim'); assert.equal((await imza('kym', id, 'kalite-yonetim')).govde.hal, 'onaylandi'); };
           // Tek adımlı emrin bütün parçası hatalı: karar yazılınca emir kapanır (rework açık bırakır).
           const r = await calisan('kok', 1);
           const rh = await hatali(r, 5);
           const bekleyen = await hal(r, rh);
-          await kararVer(rh, karar, { ciddiyet: 'Minör' });
+          await uygula(rh, karar);
           const uygulanmis = await hal(r, rh);
           const x = await calisan('kok', 1);
           const h = await hatali(x, 5);
-          const id = await kurulAc(h, karar);
+          const id = await kurulKur(h, karar);
           assert.deepEqual([await hal(x, h), (await ncrHali(id))?.durum], kip === 'gec' ? [uygulanmis, 'Açık'] : [bekleyen, undefined], `${karar}: imzadan önce`);
           await imzala(id);
+          if (karar === 'rework' && kip !== 'gec') await planlamaOnayi(h);
           assert.deepEqual([await hal(x, h), (await ncrHali(id))!.durum], [uygulanmis, karar === 'hurda' ? 'Kapalı' : 'Açık'], `${karar}: imzadan sonra`);
 
           // Kısmı hatalı: sağlam parçalar sonraki adıma geçer mi?
           const y = await calisan('kol');
-          const k = await kurulAc(await hatali(y, 2), karar);
+          const k = await kurulKur(await hatali(y, 2), karar);
           await bitir(y.e, 8);
           if (kip === 'durdur') {
             await assert.rejects(basla(y.e), /Bu adıma katılacak 2 parçanın kararı kurul imzasında; imzalar bitmeden adım başlamaz\./);

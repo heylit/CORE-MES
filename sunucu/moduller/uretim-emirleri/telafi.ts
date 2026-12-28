@@ -3,7 +3,8 @@ import { bulunamadi, cakisma, UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { TelafiAcCevabi, TelafiAcYazimi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretiniDevret } from '../ayarlar/disari.ts';
-import { EMIR_YOK, TELAFI_KAYNAK_DEGISTI, TELAFI_ROTA_YURURLUKTE_DEGIL, telafiEngeli, telafiFazlaIletisi, telafiFazlasi, telafiOnceligi, telafiOnerisi } from './kurallar.ts';
+import { vazgecilenler, vazgecisEkle } from './bekleyen-isler/sorgular.ts';
+import { EMIR_YOK, TELAFI_EKSIK_DEGISTI, TELAFI_KAYNAK_DEGISTI, TELAFI_ROTA_YURURLUKTE_DEGIL, TELAFI_VAZGECIS_ACILDI, telafiEngeli, telafiFazlaIletisi, telafiFazlasi, telafiKalani, telafiOnceligi, telafiOnerisi, vazgecistenDusen } from './kurallar.ts';
 import { kurulBekleyenler } from './hatali-kurul.ts';
 import { bolmeCozuculeri } from './siparis-acilisi.ts';
 import * as s from './sorgular.ts';
@@ -27,13 +28,36 @@ export type FasonGkkReddiCozucusu = (db: Db, isEmriId: number) => Promise<number
 let fasonGkkReddi: FasonGkkReddiCozucusu | null = null;
 export function fasonGkkReddiCozucusuKaydet(c: FasonGkkReddiCozucusu | null): void { fasonGkkReddi = c; }
 
-async function telafiHesabi(db: Db, e: UstEmirSatiri) {
-  const { hurda, red: sayilanRed, onceki, ...bitis } = await s.telafiSayimi(db, e.id);
-  let red = sayilanRed;
-  if (fasonGkkReddi !== null) for (const isEmriId of await s.telafiDonenFasonlari(db, e.id)) red += await fasonGkkReddi(db, isEmriId);
-  const fazla = telafiFazlasi({ hurda, red, ...bitis });
-  const onerilen = telafiOnerisi({ hurda, red, onceki, fazla });
-  return { hurda, red, onceki, fazla, onerilen, engel: telafiEngeli(e, onerilen) };
+async function telafiHesaplari(db: Db, emirler: readonly UstEmirSatiri[]) {
+  const idler = emirler.map((e) => e.id);
+  const sayimlar = await s.telafiSayimlari(db, idler);
+  const fasonReddi = new Map<number, number>();
+  if (fasonGkkReddi !== null) for (const f of await s.telafiDonenFasonlari(db, idler)) fasonReddi.set(f.kok, (fasonReddi.get(f.kok) ?? 0) + (await fasonGkkReddi(db, f.isEmriId)));
+  return new Map(emirler.map((e) => {
+    const { hurda, red: sayilanRed, onceki, ...bitis } = sayimlar.get(e.id)!;
+    const red = sayilanRed + (fasonReddi.get(e.id) ?? 0);
+    const fazla = telafiFazlasi({ hurda, red, ...bitis });
+    const onerilen = telafiOnerisi({ hurda, red, onceki, fazla });
+    return [e.id, { hurda, red, onceki, fazla, onerilen, engel: telafiEngeli(e, onerilen) }] as const;
+  }));
+}
+const telafiHesabi = async (db: Db, e: UstEmirSatiri) => (await telafiHesaplari(db, [e])).get(e.id)!;
+
+// Bekleyen işler listesinin satırları; kimlikler hesabın kökleridir (telafiAdaylari).
+export async function telafiEksikleri(db: Db, kokIdleri: readonly number[]) {
+  const emirler = await s.ustEmirlerBul(db, kokIdleri);
+  const hesaplar = await telafiHesaplari(db, emirler);
+  return emirler.map((emir) => ({ emir, hesap: hesaplar.get(emir.id)! }));
+}
+
+// Eksik kalan adet üretilmeyecek: liste satırı kişi ve nedenle kapanır. Emir kilidi hem telafi açılışını hem ikinci vazgeçişi bekletir.
+export async function telafiGerekmiyor(db: Db, kisiId: number, emirId: number, g: { adet: number; neden: string }): Promise<{ kaldi: number }> {
+  const e = await kaynak(db, emirId, true);
+  const { engel, onerilen } = await telafiHesabi(db, e);
+  if (engel !== null) throw cakisma(engel);
+  if (telafiKalani(onerilen, (await vazgecilenler(db, [e.id])).get(e.id) ?? 0) !== g.adet) throw cakisma(TELAFI_EKSIK_DEGISTI);
+  await vazgecisEkle(db, { emirId: e.id, adet: g.adet, neden: g.neden, kisiId });
+  return { kaldi: 0 };
 }
 
 // Arşive alma penceresinin uyarısı (5326): emir arşive alınınca telafisi açılamayacak adet. Kolun ve partinin hurdası kökte sayılır, kök açık
@@ -85,6 +109,8 @@ export async function telafiAc(db: Db, kullanici: Kullanici, emirId: number, g: 
     adet: g.adet, teslim: g.teslim, oncelik: telafiOnceligi(e.oncelik), taslak: false, projeId: e.projeId,
     siparisSatiriId: e.siparisSatiriId, siparisPartiId: null, emirTuru: 'telafi', telafiKaynakEmirId: e.id,
   });
+  const geriAlinan = vazgecistenDusen(g.adet, onerilen, (await vazgecilenler(db, [e.id])).get(e.id) ?? 0);
+  if (geriAlinan > 0) await vazgecisEkle(db, { emirId: e.id, adet: -geriAlinan, neden: TELAFI_VAZGECIS_ACILDI, kisiId: kullanici.id });
   // Risk n2: deneme kaynağın telafisi de deneme sayılır; kaynak temizlenirken telafi onu kilitlemez.
   await denemeIsaretiniDevret(db, 'uretim_emri', e.id, uretimEmriId);
   const acilan = await s.ustEmirBul(db, uretimEmriId);

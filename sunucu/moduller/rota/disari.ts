@@ -8,6 +8,9 @@ import { isEmriEkipmanlari, kullanilmisOpNolari, revizyonKunyeleri as revizyonKu
 export type { DurumRotaAdimi, DurumRotaRevizyonu, RotaAdimi, RotaRevizyonu } from './servis.ts';
 export type { EtkinAdimSuresi } from './kurallar.ts';
 export { yururluktekiRevizyonId, yururluktekiRevizyonIdleri } from './sorgular.ts';
+// 5453: planlamanın onayladığı rework adımının şartnamesi, onayla aynı işlemde sabitlenir (kablolama).
+export { ekAdimSartnameleriSabitle } from './servis.ts';
+export { reworkSecenekleri } from './servis/sartname.ts';
 export { yururlukteOperasyonlar } from './sorgular.ts';
 // 4991: parçanın numara defterindeki bütün operasyonlar (rotadan kalkanlar dahil); yetki denetlemez.
 export { operasyonDefteri } from './sorgular.ts';
