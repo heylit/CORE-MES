@@ -77,6 +77,7 @@ const y15 = (ad: string, genislik: string, ek: object): TiklamaSenaryosu => ({
       console.log([`${ad}: ${String(yollar.size)} sayfa, ${String(kusurlar.length)} kusur`, ...kusurlar].join('\n  '));
       console.log(`OLCU ${ad} bitti ${an()} cekirdek ${String(cpus().length)} YAVAS ${yavaslar.join(' | ')}`);
       console.log(`ORNEK ${ornekler.join(' | ')}`);
+      if (kusurlar.length === 0) throw new Error('olcum kosusu: cikti gorunsun diye kirmizi');
       if (kusurlar.length > 0) throw new SayiHatasi(kusurlar.join('; '), '0 kusur', `${String(kusurlar.length)} kusur, ${String(yollar.size)} sayfa`);
     });
     await s.adim(SON, () => { s.hataYok(); return Promise.resolve(); });
