@@ -666,6 +666,18 @@ export function sonOlaylariGetir(db: Db, emirIdleri: readonly number[]): Promise
   );
 }
 
+// Son olayı durdurma olan adımların duruş nedeni; nedeni yazılmamış ya da durmayan adım gelmez.
+export function adimDurusNedenleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; durusNedeniId: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT i.id AS "isEmriId", o.durus_nedeni_id AS "durusNedeniId"
+       FROM unnest($1::int[]) AS i(id)
+       JOIN LATERAL (SELECT olay, durus_nedeni_id FROM uretim_olayi_gecerli WHERE is_emri_id = i.id AND olay <> 'ayar' ORDER BY id DESC LIMIT 1) o
+         ON o.olay = 'durdur' AND o.durus_nedeni_id IS NOT NULL`,
+    [[...isEmriIdleri]],
+  );
+}
+
 // Sıradaki işin (iş emirli emirde sıradaki iş emri) ayarı yazılmış mı.
 export async function ayarVarMi(db: Db, emirId: number, isEmriId: number | null = null): Promise<boolean> {
   const satir = await db.tek<{ var: boolean }>(
