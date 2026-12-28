@@ -550,11 +550,11 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     not: { K5: 'emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 1: 2.5 açıklandı (işin adedinden fazla sayılan)' },
   },
   {
-    ad: 'K3, K5: 10 parçalık işin OP 10\'u 11 sayıldı ama frezede 2 parça duruyor',
+    ad: 'K3, K5: 10 parçalık işin OP 10\'u 11 sayıldı ama frezede 2 parça duruyor; yalnız açıklanmayanı yazılır',
     boz(v) { fazlaSayildi(v, 2); },
     yanan: {
       K3: [b('emir BNZ-1, OP 20', 'kalan 1 (giren 11, işlenen sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
-      K5: [b('emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 1', '0', '5')],
+      K5: [b('emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 1', '0', '2.5')],
     },
   },
   {
@@ -745,11 +745,11 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')] },
   },
   {
-    ad: 'K3, K5: 1 adetlik kol iptal edildi ama istasyonda 2 parça duruyor',
+    ad: 'K3, K5: 1 adetlik kol iptal edildi ama istasyonda 2 parça duruyor; yalnız açıklanmayanı yazılır',
     boz(v) { iptalKolunParcasi(v, 2); },
     yanan: {
       K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
-      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '5')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '2.5')],
     },
   },
   {
