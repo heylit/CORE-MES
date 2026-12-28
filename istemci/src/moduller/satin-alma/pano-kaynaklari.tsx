@@ -100,10 +100,10 @@ function AkisGrafigi() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'satin-alma-is', tur: 'is', baslik: 'Satın alma', simge: 'tag', sira: 310, islem: 'satin-alma.yaz', yolunda: 'Bekleyen satın alma işi yok', kaynak: Isler },
-  { anahtar: 'satin-alma-onay-is', tur: 'is', baslik: 'Satın alma onayı', simge: 'check', sira: 300, islem: 'satin-alma.onayla', yolunda: 'Onay bekleyen talep yok', kaynak: Onay },
-  { anahtar: 'satin-alma-mal-kabul-is', tur: 'is', baslik: 'Mal kabul', simge: 'truck', sira: 330, islem: 'stok.giris', yolunda: 'Mal kabul bekleyen satır yok', kaynak: MalKabul },
+  { anahtar: 'satin-alma-is', tur: 'is', baslik: 'Satın alma', simge: 'tag', sira: 310, islem: 'satin-alma.yaz', yolunda: 'Bekleyen satın alma işi yok', masaustu: 'evet', kaynak: Isler },
+  { anahtar: 'satin-alma-onay-is', tur: 'is', baslik: 'Satın alma onayı', simge: 'check', sira: 300, islem: 'satin-alma.onayla', yolunda: 'Onay bekleyen talep yok', masaustu: 'evet', kaynak: Onay },
+  { anahtar: 'satin-alma-mal-kabul-is', tur: 'is', baslik: 'Mal kabul', simge: 'truck', sira: 330, islem: 'stok.giris', yolunda: 'Mal kabul bekleyen satır yok', masaustu: 'evet', kaynak: MalKabul },
   { anahtar: 'satin-alma-olcu', tur: 'gidisat', baslik: 'Tedarik', simge: 'truck', sira: 300, islem: 'satin-alma.oku', veya: ['satin-alma.yaz'], kaynak: Olcu },
-  { anahtar: 'satin-alma-mal-kabul-olcu', tur: 'gidisat', baslik: 'Mal kabul', simge: 'truck', sira: 310, islem: 'stok.giris', widget: { yol: '/satin-alma' }, kaynak: MalKabulOlcu },
-  { anahtar: 'satin-alma-akis-grafik', tur: 'grafik', baslik: 'Tedarik akışı', simge: 'truck', sira: 300, bolum: 'teslim', anaSayfada: true, islem: 'satin-alma.oku', veya: ['satin-alma.yaz'], widget: { yol: '/satin-alma', genis: true }, kaynak: AkisGrafigi },
+  { anahtar: 'satin-alma-mal-kabul-olcu', tur: 'gidisat', baslik: 'Mal kabul', simge: 'truck', sira: 310, islem: 'stok.giris', widget: { yol: '/satin-alma' }, masaustu: 'evet', kaynak: MalKabulOlcu },
+  { anahtar: 'satin-alma-akis-grafik', tur: 'grafik', baslik: 'Tedarik akışı', simge: 'truck', sira: 300, bolum: 'teslim', anaSayfada: true, islem: 'satin-alma.oku', veya: ['satin-alma.yaz'], widget: { yol: '/satin-alma', genis: true }, masaustu: 'evet', kaynak: AkisGrafigi },
 ];

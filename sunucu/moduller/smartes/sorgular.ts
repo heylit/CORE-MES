@@ -184,15 +184,17 @@ export interface GidenSatiri {
   smartesId: number | null;
   operasyon: string | null;
   smartesTarihi: Date | null;
+  // SmartES'e atılan çağrı sayısı; çağrı atılmadan bekleyen adımda artmaz.
+  denemeSayisi: number;
 }
 
 const GIDEN_ALANLARI = `is_emri_id AS "isEmriId", smartes_is_emri_no AS "smartesIsEmriNo", ozet, denenen_ozet AS "denenenOzet", durum,
-  ardisik_hata AS "ardisikHata", sonraki_deneme AS "sonrakiDeneme", son_hata AS "sonHata", fark,
+  deneme_sayisi AS "denemeSayisi", ardisik_hata AS "ardisikHata", sonraki_deneme AS "sonrakiDeneme", son_hata AS "sonHata", fark,
   smartes_id::float8 AS "smartesId", operasyon, smartes_tarihi AS "smartesTarihi"`;
 
-export function gidenSatirlari(db: Db, idler: readonly number[]): Promise<GidenSatiri[]> {
+export function gidenSatirlari(db: Db, idler: readonly number[], kilit = false): Promise<GidenSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);
-  return db.sorgu<GidenSatiri>(`SELECT ${GIDEN_ALANLARI} FROM smartes_giden WHERE is_emri_id = ANY($1::int[])`, [idler]);
+  return db.sorgu<GidenSatiri>(`SELECT ${GIDEN_ALANLARI} FROM smartes_giden WHERE is_emri_id = ANY($1::int[])${kilit ? ' FOR UPDATE' : ''}`, [idler]);
 }
 
 // Gönderilmiş ama artık gönderim listesinde olmayan (bitmiş, iptal, taslağa dönmüş) iş emirleri: kapanış bildirimi bekler.
@@ -233,7 +235,7 @@ export interface GidenDenemesi {
   smartesIsEmriNo: string;
   zaman: Date;
   // Hatada `sonraki` boşsa iş emri durur (kesin ret); `denenen` reddedilen alanların özetidir.
-  sonuc: { tur: 'gonderildi'; ozet: string } | { tur: 'kapandi' } | { tur: 'hata'; hata: string; sonraki: Date | null; denenen: string };
+  sonuc: { tur: 'gonderildi'; ozet: string } | { tur: 'kapandi' } | { tur: 'hata'; hata: string; sonraki: Date | null; denenen: string; cagrisiz?: true };
   // Tur başında satırı vardı: istek sürerken bağ koparıldıysa satır yeniden açılmaz.
   vardi?: boolean;
 }
@@ -245,16 +247,18 @@ export async function gidenDenemesiYaz(db: Db, d: GidenDenemesi): Promise<void> 
   await db.sorgu(
     `INSERT INTO smartes_giden AS g (is_emri_id, smartes_is_emri_no, ozet, durum, deneme_sayisi, ardisik_hata, son_deneme, son_hata, sonraki_deneme,
        denenen_ozet)
-     VALUES ($1, $2, $3, $4, 1, CASE WHEN $4 = 'hata' THEN 1 ELSE 0 END, $5, $6, $7, $8)
+     VALUES ($1, $2, $3, $4, $9::int, CASE WHEN $4 = 'hata' THEN 1 ELSE 0 END, $5, $6, $7, $8)
      ON CONFLICT (is_emri_id) DO UPDATE SET smartes_is_emri_no = EXCLUDED.smartes_is_emri_no,
        ozet = CASE WHEN EXCLUDED.durum = 'gonderildi' THEN EXCLUDED.ozet ELSE g.ozet END,
-       durum = EXCLUDED.durum, deneme_sayisi = g.deneme_sayisi + 1,
+       durum = EXCLUDED.durum, deneme_sayisi = g.deneme_sayisi + $9::int,
        ardisik_hata = CASE WHEN EXCLUDED.durum = 'hata' THEN g.ardisik_hata + 1 ELSE 0 END,
        son_deneme = EXCLUDED.son_deneme, son_hata = EXCLUDED.son_hata, sonraki_deneme = EXCLUDED.sonraki_deneme, denenen_ozet = EXCLUDED.denenen_ozet,
        fark = CASE WHEN EXCLUDED.durum = 'hata' THEN g.fark END`,
     [d.isEmriId, d.smartesIsEmriNo, s.tur === 'gonderildi' ? s.ozet : null, s.tur, d.zaman, s.tur === 'hata' ? s.hata : null,
-      s.tur === 'hata' ? s.sonraki : null, s.tur === 'hata' ? s.denenen : null],
+      s.tur === 'hata' ? s.sonraki : null, s.tur === 'hata' ? s.denenen : null, s.tur === 'hata' && s.cagrisiz === true ? 0 : 1],
   );
+  // Kabul edilen iş SmartES'te açıktır: bekletme için kapatıldığı izi biter.
+  if (s.tur === 'gonderildi') await db.sorgu('DELETE FROM smartes_bekletme WHERE is_emri_id = $1', [d.isEmriId]);
 }
 
 // 4651: proje beklemesi deneme değildir: deneme ve ardışık hata sayısı artmaz, sonraki tur yeniden bakılır. Satır yoksa sayılar 0 açılır.
@@ -416,11 +420,11 @@ export function gidenHafifSatirlari(db: Db): Promise<{ isEmriId: number; durum: 
   return db.sorgu('SELECT is_emri_id AS "isEmriId", durum, son_deneme AS "sonDeneme" FROM smartes_giden');
 }
 
-export interface GidenAyrintisi extends GidenSatiri { denemeSayisi: number; sonDeneme: Date }
+export interface GidenAyrintisi extends GidenSatiri { sonDeneme: Date }
 export function gidenAyrintilari(db: Db, idler: readonly number[]): Promise<GidenAyrintisi[]> {
   if (idler.length === 0) return Promise.resolve([]);
   return db.sorgu<GidenAyrintisi>(
-    `SELECT ${GIDEN_ALANLARI}, deneme_sayisi AS "denemeSayisi", son_deneme AS "sonDeneme" FROM smartes_giden WHERE is_emri_id = ANY($1::int[])`, [idler]);
+    `SELECT ${GIDEN_ALANLARI}, son_deneme AS "sonDeneme" FROM smartes_giden WHERE is_emri_id = ANY($1::int[])`, [idler]);
 }
 
 /* ---------------- kalite, hurda, ambar okuması ---------------- */

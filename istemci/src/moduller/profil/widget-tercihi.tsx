@@ -8,9 +8,12 @@ import { SAYFALAR, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import type { WidgetSecGovdesi, WidgetTercihiCevabi } from '#paylasilan/sozlesme/profil.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
 import { useTelefon } from '../../ortak/arayuz/telefon.ts';
-import { acikWidgetlar, bilinenWidgetlar, panelKapaliMi, panelYeri, type PanelYeri } from '../../ortak/arayuz/widget/dizilim.ts';
+import { acikWidgetlar, bilinenWidgetlar, dizilimKur, masaustuWidgetlari, panelKapaliMi, panelYeri, tekIsEkraniMi, type PanelYeri, type WidgetSecimi } from '../../ortak/arayuz/widget/dizilim.ts';
+import { MasaustuIcerigi } from '../../ortak/arayuz/widget/MasaustuIcerigi.tsx';
+import { masaustuDestekli, useMasaustuPenceresi } from '../../ortak/arayuz/widget/masaustu.ts';
 import { usePanelAyari } from '../../ortak/arayuz/widget/panel-ayari.ts';
-import { WidgetPaneli, gorunurMu, menudenSonra, seritVarMi, type WidgetSecimi } from '../../ortak/arayuz/widget/WidgetPaneli.tsx';
+import { WidgetPaneli, gorunurMu, menudenSonra, seritVarMi } from '../../ortak/arayuz/widget/WidgetPaneli.tsx';
+import { WidgetYenileyici } from '../../ortak/arayuz/widget/yenileme.ts';
 import { anaSayfaKaynaklari, rolKaynaklari } from '../../ortak/rota/ana-sayfa.ts';
 import { IKINCI_MENU_TANIMLARI, kapaliMaddeleriSuz } from '../../ortak/rota/ikinci-menu.ts';
 import { gorunenKomutlar, komutlar } from '../../ortak/rota/komutlar.ts';
@@ -86,8 +89,13 @@ function useAcikOlanlar(kullanici: Kullanici) {
   }, [kullanici, kapali]);
 }
 
-function Panel({ kullanici, yer, acmaIstegi }: { kullanici: Kullanici; yer: PanelYeri; acmaIstegi: number }) {
+// Okut penceresi, tam ekran ve televizyon tek işe ayrılmıştır: masaüstü penceresi oradaki basışla geri açılmaz.
+const TEK_IS = '.tc-kod-okuyucu, .tc-kabuk[data-tam-ekran]';
+
+function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: string; acmaIstegi: number }) {
   const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const yer: PanelYeri = panelYeri(yol);
   const { roller, widgetlar, komutlar: acikKomutlar } = useAcikOlanlar(kullanici);
   const kapali = widgetlar.length === 0 || panelKapaliMi(roller);
   const { tercih, secimYaz } = useWidgetTercihi(kullanici.id, !kapali);
@@ -107,12 +115,36 @@ function Panel({ kullanici, yer, acmaIstegi }: { kullanici: Kullanici; yer: Pane
     widgetlar: bilinenWidgetlar(anaSayfaKaynaklari, miniPanolar), tuslar: new Set(komutlar.filter((k) => k.kisa !== undefined).map((k) => k.anahtar)),
   }), []);
   const oturumuYenile = useCallback(() => istemci.refetchQueries({ queryKey: anahtarlar.oturum }), [istemci]);
-  if (!cizilir || tercih === undefined) return null;
+  // Pencere sayfadan bağımsızdır: panelin çizilmediği Ana sayfada ve terminalde de açık kalır.
+  const masa = useMasaustuPenceresi(kullanici.id, () => !kapali && !tekIsEkraniMi(yol) && !document.fullscreenElement && document.querySelector(TEK_IS) === null);
+  // Yetki listesi değişince yenileyici baştan kurulur: reddedilen kaynak yeni yetkiyle yeniden denenir.
+  const yetkiIzi = widgetlar.map((w) => w.anahtar).join();
+  useEffect(
+    () => (kapali ? undefined : new WidgetYenileyici(istemci, { oturumuYenile, masaustu: masa.pencere, terkEdildi: masa.kapat }).basla()),
+    [istemci, oturumuYenile, kapali, yetkiIzi, masa.pencere, masa.kapat],
+  );
+  // Yetkileri alınan kişinin penceresi boş açık kalmasın.
+  const { pencere, kapat } = masa;
+  useEffect(() => { if (kapali && pencere !== null) kapat(); }, [kapali, pencere, kapat]);
+  if (kapali || tercih === undefined) return null;
+  const dizilim = dizilimKur({ roller, widgetlar, komutlar: acikKomutlar, secim: tercih });
+  const masaustuneAl = () => {
+    if (masa.pencere !== null) { masa.kapat(); return; }
+    void masa.ac().then((oldu) => {
+      if (oldu) ayarla({ durum: 'serit' });
+      else bildir('hata', 'Masaüstü penceresi açılamadı; yeniden basın.');
+    });
+  };
+  const masaustu = masaustuDestekli() && (masaustuWidgetlari(dizilim.cizilen).length > 0 || dizilim.tuslar.length > 0) ? { acik: masa.pencere !== null, degistir: masaustuneAl } : undefined;
   // Hesap menüsünün eylemi kabukta gizli durur; panel bütün sayfaların üstündedir, bu yüzden gövdeye çizilir.
-  return createPortal(
-    <WidgetPaneli kisiId={kullanici.id} roller={roller} widgetlar={widgetlar} komutlar={acikKomutlar} bilinen={bilinen}
-      secim={tercih} secimYaz={secimYaz} yer={yer} oturumuYenile={oturumuYenile} />,
-    document.body,
+  return (
+    <>
+      {yer !== 'yok' && createPortal(
+        <WidgetPaneli kisiId={kullanici.id} dizilim={dizilim} widgetlar={widgetlar} komutlar={acikKomutlar} bilinen={bilinen} secim={tercih} secimYaz={secimYaz} yer={yer} masaustu={masaustu} />,
+        document.body,
+      )}
+      {masa.pencere !== null && createPortal(<MasaustuIcerigi pencere={masa.pencere} dizilim={dizilim} />, masa.pencere.document.body)}
+    </>
   );
 }
 
@@ -121,7 +153,7 @@ export function WidgetEylemi({ acmaIstegi = 0 }: UstEylemOzellikleri) {
   const kullanici = useOturum().data;
   const { pathname } = useLocation();
   const kapali = !kullanici || kullanici.sinirli !== undefined || kullanici.disIzleyici === true || kullanici.cihazProfili === 'telefon' || window.self !== window.top;
-  return kapali ? <MaddeYok /> : <Panel key={kullanici.id} kullanici={kullanici} yer={panelYeri(pathname)} acmaIstegi={acmaIstegi} />;
+  return kapali ? <MaddeYok /> : <Panel key={kullanici.id} kullanici={kullanici} yol={pathname} acmaIstegi={acmaIstegi} />;
 }
 
 function MaddeYok() {

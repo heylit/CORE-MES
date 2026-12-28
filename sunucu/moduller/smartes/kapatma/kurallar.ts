@@ -1,5 +1,6 @@
 import type { SmartesKapatmaIslemi } from '#paylasilan/sozlesme/smartes-kapatma.ts';
 import type { AynaSatiri } from '../kurallar.ts';
+import { BULUNAMADI } from '../bekletme/kurallar.ts';
 import type { Parametreler } from '../soap.ts';
 
 // 5099: gönderilmiş işin SmartES'te pasife alınması ve silinmesi. Silme yalnız bu klasörden çağrılır; öteki akışlarda YASAK_METOT_KALIBI sürer.
@@ -7,6 +8,8 @@ export const SILME_METODU = 'WorkOrdersDelete';
 export const silmeParametreleri = (smartesId: number): Parametreler => [['ID', smartesId]];
 
 const GUN = 86_400_000;
+// WorkordersList kaydı planlanan başlangıcıyla süzer: geçmişe ve geleceğe planlanmış iş de görülsün.
+export const kayitPenceresi = (simdi: Date): { bas: Date; son: Date } => ({ bas: new Date(simdi.getTime() - 730 * GUN), son: new Date(simdi.getTime() + 365 * GUN) });
 // Üretim yok demek için kaydın ömrü 24 saatlik pencerelerle baştan sona okunur; daha eski kayıt silinmez.
 export const SILME_PENCERE_SINIRI = 60;
 // Kaydın SmartES'te var olabileceği ilk andan bugüne pencereler. Bir gün pay: iki sistemin saat farkı. Sığmıyorsa ya da ilk an bilinmiyorsa null.
@@ -33,7 +36,7 @@ export type KapatilacakKayit = NonNullable<KapatmaHali['kayitlar']>[number];
 export function hedefKayit(h: KapatmaHali): KapatilacakKayit | string {
   if (h.baskasinda) return BASKASINDA;
   if (h.kayitlar === null) return 'SmartES okunamadı';
-  if (h.kayitlar.length === 0) return 'SmartES\'te bulunamadı';
+  if (h.kayitlar.length === 0) return BULUNAMADI;
   if (h.kayitlar.length > 1) return 'SmartES\'te aynı numaralı birden çok kayıt var';
   const x = h.kayitlar[0]!;
   return h.smartesId !== null && h.smartesId !== x.smartesId ? 'SmartES\'teki kayıt değişmiş' : x;

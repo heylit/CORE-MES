@@ -726,12 +726,15 @@ export function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promise<unk
 // 4037: firmaya ulaşmış fason gönderiminin işe çevrilmemiş gidiş kalemi kapanır. Dönüşte gönderimi yazılmış gidişler (parça firmaya
 // varmıştır; Tüm işlerden bırakılıp henüz gönderilmemiş kalem kalır); adım tamamlanınca adımın işsiz bütün fason kalemleri (dönüş kalemi
 // dahil). İşe çevrilmiş kalem işin kaydıdır; ona dokunulmaz, iş yola çıkarken uyarılır.
-export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: 'gonderilen' | 'hepsi'): Promise<unknown> {
+// 5421: çıkışı geri alınan kalemin parçası depodadır; dönmeyen (donmeyen: gidişi yazılmış, dönüşü yazılmamış adet) ona yettikçe açık kalır.
+export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: { donmeyen: number } | 'hepsi'): Promise<unknown> {
   return db.sorgu(
-    `UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2
-      WHERE is_emri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL AND depo_zamani IS NULL
-        AND (CASE WHEN $3 = 'hepsi' THEN kaynak IN ('fason', 'fason-donus') ELSE kaynak = 'fason' AND fason_hareket_id IS NOT NULL END)`,
-    [isEmriId, kisiId, kapsam],
+    `UPDATE sevkiyat_bekleyen b SET kaldirildi = now(), kaldiran_kisi_id = $2
+      WHERE b.is_emri_id = $1 AND b.is_id IS NULL AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
+        AND (CASE WHEN $3::int IS NULL THEN b.kaynak IN ('fason', 'fason-donus') ELSE b.kaynak = 'fason' AND b.fason_hareket_id IS NOT NULL
+          AND (b.cikis_geri_alindi IS NULL OR $3 < (SELECT sum(g.adet) FROM sevkiyat_bekleyen g WHERE g.is_emri_id = b.is_emri_id AND g.kaynak = 'fason'
+            AND g.cikis_geri_alindi IS NOT NULL AND g.depo_zamani IS NULL AND g.kaldirildi IS NULL AND g.id <= b.id)) END)`,
+    [isEmriId, kisiId, kapsam === 'hepsi' ? null : kapsam.donmeyen],
   );
 }
 // 4037: işin depo çıkışı olmadan gönderilmiş fason gidişleri (hareketi Üretim akışından yazılmış kalemler) ve emirleri.
@@ -1393,7 +1396,7 @@ export async function gidisKalemiDuzelt(db: Db, id: number, net: number, kisiId:
     : db.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2, is_id = NULL WHERE id = $1', [id, kisiId]);
 }
 export function depoGeriAl(db: Db, id: number): Promise<unknown> {
-  return db.sorgu('UPDATE sevkiyat_bekleyen SET depo_zamani = NULL, depo_kisi_id = NULL WHERE id = $1', [id]);
+  return db.sorgu('UPDATE sevkiyat_bekleyen SET depo_zamani = NULL, depo_kisi_id = NULL, cikis_geri_alindi = now() WHERE id = $1', [id]);
 }
 export function kalemlerGetir(db: Db, idler: readonly number[]): Promise<KalemSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);

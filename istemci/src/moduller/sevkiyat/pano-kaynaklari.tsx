@@ -32,5 +32,5 @@ function Sevkiyat() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'sevkiyat-is', tur: 'is', baslik: 'Sevkiyat', simge: 'truck', sira: 400, islem: 'sevkiyat.onayla', yolunda: 'Bekleyen sevkiyat yok', gerek: ['sevkiyat.oku'], kaynak: Sevkiyat },
+  { anahtar: 'sevkiyat-is', tur: 'is', baslik: 'Sevkiyat', simge: 'truck', sira: 400, islem: 'sevkiyat.onayla', yolunda: 'Bekleyen sevkiyat yok', gerek: ['sevkiyat.oku'], masaustu: 'evet', kaynak: Sevkiyat },
 ];

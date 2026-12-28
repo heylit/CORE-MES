@@ -9,13 +9,10 @@ import type { SmartesIstemcisi } from '../istemci.ts';
 import { type AynaSatiri, aynaSatiriOku, ESLESMEMIS_ILETISI, eskiBicimOzetMi, ILERLEME_METODU, uretilenParametreleri } from '../kurallar.ts';
 import { baglantiDurumu, hataMetni, okumaCagrisi } from '../servis.ts';
 import { alimGrubuKilidi, gidenSatirlari } from '../sorgular.ts';
-import { BASKASINDA, pasifEngeli, silmeEngeli, silmePencereleri } from './kurallar.ts';
+import { bekleyenIstegiBirak } from '../bekletme/servis.ts';
+import { BASKASINDA, kayitPenceresi, pasifEngeli, silmeEngeli, silmePencereleri } from './kurallar.ts';
 import { atilmisSilme, baskasindaMi, eslenmisMi, gidenAcilisi, hareketler, kapatmaYaz, sonKapatmalar } from './sorgular.ts';
 
-const GUN = 86_400_000;
-// WorkordersList kaydı planlanan başlangıcıyla süzer: geçmişe ve geleceğe planlanmış iş de görülsün.
-const GERI_MS = 730 * GUN;
-const ILERI_MS = 365 * GUN;
 const ALINMIS = 'SmartES\'ten alınan emrin işi buradan kapatılmaz.';
 
 export interface Hedef { isEmriId: number; no: string; smartesId: number | null; kopuk: boolean }
@@ -31,7 +28,8 @@ export async function hedefler(db: Db, isEmriIdleri: readonly number[]): Promise
 
 // Numarayı taşıyan bütün SmartES kayıtları, üretilen adedi hatalı dahil; okunamazsa nedeni.
 export async function kayitlariOku(istemci: SmartesIstemcisi, no: string, simdi: Date, oku: SmartesIstemcisi['liste']): Promise<AynaSatiri[] | string> {
-  const p = uretilenParametreleri({ ad: 'WorkOrderNo', deger: no }, new Date(simdi.getTime() - GERI_MS), new Date(simdi.getTime() + ILERI_MS), true);
+  const { bas, son } = kayitPenceresi(simdi);
+  const p = uretilenParametreleri({ ad: 'WorkOrderNo', deger: no }, bas, son, true);
   const r = await okumaCagrisi(istemci, ILERLEME_METODU, p, simdi, oku);
   if (r.tur !== 'basarili') return `SmartES okunamadı: ${hataMetni(r)}`;
   const l = r.deger.map((x) => aynaSatiriOku(x, new Map()));
@@ -93,6 +91,7 @@ export async function kapatmaIste(db: Db, kisiId: number, k: KapatmaIstegi, iste
     if (h.no !== no) throw cakisma(`${ad}: adım artık SmartES'teki ${h.no} kaydına bağlı; sayfayı yenileyin.`);
     if (await baskasindaMi(db, h)) throw cakisma(`${ad}: ${BASKASINDA}.`);
     if (k.islem === 'sil' && await eslenmisMi(db, h)) throw cakisma(`${ad}: iş SmartES'te açılmış, CORE silmez; bağı koparın ya da pasife alın.`);
+    await bekleyenIstegiBirak(db, isEmriId);
     if (!await kapatmaYaz(db, { isEmriId, islem: k.islem, no, gerekce: k.gerekce }, kisiId)) throw cakisma(`${ad}: SmartES'e giden bir işlem sırada; sonucunu bekleyin.`);
     satirlar.push({ emirNo: o.emirNo, opNo: o.opNo, smartesNo: no });
   }

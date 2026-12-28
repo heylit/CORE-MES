@@ -62,6 +62,6 @@ function Olcu() {
 
 // Bugün ucunun yetkisiyle görünür (kartlarla aynı).
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'idari-isler-is', tur: 'is', baslik: 'İdari işler', simge: 'wrench', sira: 350, islem: 'idari-isler.oku', yolunda: 'Açık tesis talebi ya da kontrol yok', kaynak: Isler },
+  { anahtar: 'idari-isler-is', tur: 'is', baslik: 'İdari işler', simge: 'wrench', sira: 350, islem: 'idari-isler.oku', yolunda: 'Açık tesis talebi ya da kontrol yok', masaustu: 'evet', kaynak: Isler },
   { anahtar: 'idari-isler-olcu', tur: 'gidisat', baslik: 'İdari işler', simge: 'wrench', sira: 350, islem: 'idari-isler.oku', kaynak: Olcu },
 ];

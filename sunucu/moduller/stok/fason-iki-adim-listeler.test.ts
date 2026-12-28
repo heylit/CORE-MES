@@ -809,6 +809,66 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${String(kalem)}/geri-al`)).durum, 409, 'dönüşü kabul edilmiş çıkış geri alınmaz');
   });
 
+  test('5421: çıkışı geri alınan fason partisi, aynı adımdan sonraki parti dönünce de depoda gönderilmeyi bekler', async () => {
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    const sip = await hizmetSiparisi(f.firmaId);
+    const birak = async () => (await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).govde.kalemIdleri[0]!;
+    const depodaki = async () => (await depoSatirlari(e.id)).map((s) => [s.durum, s.miktar, s.eylemler.map((x) => x.anahtar)]);
+    const firmada = () => bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id);
+    await e.uret(5);
+    const ilk = await birak();
+    assert.equal((await cikisYap(ilk, 5)).durum, 200);
+    assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${String(ilk)}/geri-al`)).durum, 200);
+    await e.uret(4);
+    assert.equal((await cikisYap(await birak(), 4)).durum, 200);
+    const donus = await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId);
+    assert.equal(donus.durum, 200, JSON.stringify(donus.govde));
+    const bekleyen = [['Gidecek', '5', ['sevk-et']]];
+    assert.deepEqual([await depodaki(), await listedeFasonda(e.fasonIsEmriId), await firmada()], [bekleyen, 0, 0], 'ilk parti depodadır');
+    assert.equal((await cikisYap(ilk, 5)).durum, 200);
+    assert.deepEqual([await depodaki(), await listedeFasonda(e.fasonIsEmriId), await firmada()], [[], 5, 5], 'ilk parti yeniden gider');
+    assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 5, e.fasonIsEmriId)).durum, 200);
+    assert.deepEqual([await listedeFasonda(e.fasonIsEmriId), await firmada()], [0, 0]);
+  });
+
+  test('5421: çıkışı geri alınan partinin kendisi dönerse kalemi kapanır, ikinci kez gönderilemez', async () => {
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    const sip = await hizmetSiparisi(f.firmaId);
+    await e.uret(5);
+    const kalem = (await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).govde.kalemIdleri[0]!;
+    assert.equal((await cikisYap(kalem, 5)).durum, 200);
+    assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${String(kalem)}/geri-al`)).durum, 200);
+    const donus = await fasonKabulu(sip.siparisSatirId, urunNo, 5, e.fasonIsEmriId);
+    assert.equal(donus.durum, 200, JSON.stringify(donus.govde));
+    assert.deepEqual(await depoSatirlari(e.id), []);
+    assert.equal((await cikisYap(kalem, 5)).durum, 404);
+  });
+
+  test('5421: Üretim akışından yazılan gidişin işsiz kalemi, taşıması değişse de dönüşle kapanır', async () => {
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    const sip = await hizmetSiparisi(f.firmaId);
+    await e.uret(5);
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 5 })).durum, 200);
+    const kalem = () => o().sahip.tek<{ id: number; isId: number | null; acik: boolean }>(
+      'SELECT id, is_id AS "isId", kaldirildi IS NULL AS acik FROM sevkiyat_bekleyen WHERE is_emri_id = $1', [e.fasonIsEmriId]);
+    const once = (await kalem())!;
+    assert.deepEqual([once.isId, once.acik], [null, true]);
+    for (const tasima of ['firma', 'biz']) {
+      assert.equal((await istek('planlama_proje', 'POST', `/sevkiyat/kalemler/${String(once.id)}/tasima`, { tasima })).durum, 200);
+    }
+    const donus = await fasonKabulu(sip.siparisSatirId, urunNo, 5, e.fasonIsEmriId);
+    assert.equal(donus.durum, 200, JSON.stringify(donus.govde));
+    assert.equal((await kalem())!.acik, false);
+  });
+
   // 4708: Gönder penceresinde az adet yazılır, kalan listede bekler. Çıkış Logo'ya giden malzeme fişi açmaz: satın alma irsaliyesi dönüşün
   // mal kabulündendir, gidiş de fiş olsaydı aynı parça iki kez yazılırdı.
   test('4708: 9 üretildi, 4 gönderildi: 5 listede kalır, Logo fişi açılmaz; arşive alınan emirde satır düşer ve çıkış 409', async () => {

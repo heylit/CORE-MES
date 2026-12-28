@@ -9,6 +9,7 @@ import { baglantiDurumu, farkGunu, type GidecekAday, gidecekIsEmirleri, gonderim
 import { gidenSatirlari, type GidenSatiri } from '../sorgular.ts';
 import { smartesTarihi } from '../soap.ts';
 import { adimGidebilirMi, anaFarkVar, elleMi, GONDERIM_KIPI_AYARI, gonderimFarklari, type GonderimFarki } from './kurallar.ts';
+import { beklemedeNedeni } from '../bekletme/kurallar.ts';
 import { KOPAN_ACIK, numaraBaskasindaIletisi } from '../elle-esleme/kurallar.ts';
 import { kopukBaglar, numarasiBaskasinda } from '../elle-esleme/sorgular.ts';
 import { SURUYOR } from '../kapatma/kurallar.ts';
@@ -36,6 +37,7 @@ function adimHali(a: EmirAdimi, aday: GidecekAday | undefined, g: GidenSatiri | 
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet)) return sonuc('gitmez', [], ESLESMEMIS_ILETISI);
   if (aday === undefined) return sonuc('gitmez', [], gitmezNedeni(a));
   if (o.engel !== null) return sonuc('gitmez', [], o.engel);
+  if (aday.beklemede) return sonuc('gitmez', [], beklemedeNedeni(istek || !o.elle));
   if (aday.operasyonTipi === null && g?.smartesId == null) return sonuc('gitmez', [], 'Adımın operasyon tipi yok');
   const { ozet } = gonderimDegeri(aday, g, o.bugun, o.sureAcik, o.elle);
   const sonHata = g?.durum === 'hata' && (istek || gonderimDurduMu(g)) ? g.sonHata : null;

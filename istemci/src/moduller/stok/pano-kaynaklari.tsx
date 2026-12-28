@@ -107,12 +107,12 @@ function EksikEmir() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'stok-istek-is', tur: 'is', baslik: 'Malzeme isteği', simge: 'truck', sira: 200, islem: 'stok.transfer', yolunda: 'Teslim bekleyen istek yok', kaynak: Istek },
-  { anahtar: 'stok-dusuk-is', tur: 'is', baslik: 'Kritik stok', simge: 'alert', sira: 205, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Kritik seviyede malzeme yok', kaynak: Dusuk },
-  { anahtar: 'stok-sayim-is', tur: 'is', baslik: 'Sayım', simge: 'clock', sira: 230, islem: 'stok.sayim', yolunda: 'Sayımı geçen konum yok', kaynak: Sayim },
-  { anahtar: 'stok-istek-olcu', tur: 'gidisat', baslik: 'Malzeme isteği', simge: 'truck', sira: 320, islem: 'stok.transfer', widget: { yol: '/stok?pencere=istekler' }, kaynak: IstekOlcusu },
-  { anahtar: 'stok-kritik-olcu', tur: 'gidisat', baslik: 'Kritik stok', simge: 'alert', sira: 330, islem: 'sayfa.stok', veya: STOK_OKUYAN, widget: { yol: '/stok/malzemeler?durum=kritik' }, kaynak: KritikOlcusu },
-  { anahtar: 'stok-hareket-olcu', tur: 'gidisat', baslik: 'Stok hareketi', simge: 'box', sira: 340, islem: 'sayfa.stok', veya: STOK_OKUYAN, seyrek: true, widget: { yol: '/stok' }, kaynak: HareketOlcusu },
+  { anahtar: 'stok-istek-is', tur: 'is', baslik: 'Malzeme isteği', simge: 'truck', sira: 200, islem: 'stok.transfer', yolunda: 'Teslim bekleyen istek yok', masaustu: 'evet', kaynak: Istek },
+  { anahtar: 'stok-dusuk-is', tur: 'is', baslik: 'Kritik stok', simge: 'alert', sira: 205, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Kritik seviyede malzeme yok', masaustu: 'evet', kaynak: Dusuk },
+  { anahtar: 'stok-sayim-is', tur: 'is', baslik: 'Sayım', simge: 'clock', sira: 230, islem: 'stok.sayim', yolunda: 'Sayımı geçen konum yok', masaustu: 'evet', kaynak: Sayim },
+  { anahtar: 'stok-istek-olcu', tur: 'gidisat', baslik: 'Malzeme isteği', simge: 'truck', sira: 320, islem: 'stok.transfer', widget: { yol: '/stok?pencere=istekler' }, masaustu: 'evet', kaynak: IstekOlcusu },
+  { anahtar: 'stok-kritik-olcu', tur: 'gidisat', baslik: 'Kritik stok', simge: 'alert', sira: 330, islem: 'sayfa.stok', veya: STOK_OKUYAN, widget: { yol: '/stok/malzemeler?durum=kritik' }, masaustu: 'evet', kaynak: KritikOlcusu },
+  { anahtar: 'stok-hareket-olcu', tur: 'gidisat', baslik: 'Stok hareketi', simge: 'box', sira: 340, islem: 'sayfa.stok', veya: STOK_OKUYAN, seyrek: true, widget: { yol: '/stok' }, masaustu: 'evet', kaynak: HareketOlcusu },
   { anahtar: 'stok-hareket-grafik', tur: 'grafik', baslik: 'Stok hareketi', simge: 'box', sira: 320, bolum: 'teslim', anaSayfada: true, islem: 'sayfa.stok', veya: STOK_OKUYAN, kaynak: HareketGrafigi },
-  { anahtar: 'stok-eksik-emir-is', tur: 'is', baslik: 'Malzeme', simge: 'box', sira: 210, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Malzemesi eksik emir yok', kaynak: EksikEmir },
+  { anahtar: 'stok-eksik-emir-is', tur: 'is', baslik: 'Malzeme', simge: 'box', sira: 210, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Malzemesi eksik emir yok', masaustu: 'evet', kaynak: EksikEmir },
 ];
