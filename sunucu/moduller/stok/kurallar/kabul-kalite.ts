@@ -1,6 +1,6 @@
 // Mal kabul ve kalite kararı: kararı sonradan verilmiş lot düzeltmede yerini yeni lota bırakmaz; elle yazılan fason dönüşü firmadaki kaliteyle girer.
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { birimli, type KaliteHareketi } from './eksi-kalite.ts';
+import { birimli } from './eksi-kalite.ts';
 import { kaliteyeDagit } from './fason.ts';
 import { binde } from './ortak.ts';
 
@@ -54,8 +54,6 @@ export function kararliSatirEslemesi(eski: readonly EskiKabulSatiri[], dogru: re
 export const kararliLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Düzeltme aynı lota yazıldı, karar değişmedi.`;
 
 export const bosalanLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Kabul kalkınca bu parça da stoktan çıktı; yeniden girilen kabulde Kalite Merkezi'nde yeniden karar verin.`;
-// Üretimin yazdığı kararı sayım ve ayırma kaydı da taşır; belge onu geri alsaydı parça stokta sağlam kalır, kaydı ayrılmış derdi.
-export const uretiminKarariMi = (hareketler: readonly KaliteHareketi[]): boolean => hareketler.some((h) => (h.uretimEmriId ?? null) !== null);
 export const uretimdekiLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Lot üretime girdiği için bu parça kabulle birlikte stoktan çıkmadı; kararı değişmedi.`;
 export const REDDIN_CIKISI_VAR = (e: EskiKabulSatiri): string => `${kararliLot(e)} ve bir bölümü stoktan çıktı; kabulü kaldırılamaz. Önce bu parçanın çıkışını Stok Merkezi'nde geri alın.`;
 

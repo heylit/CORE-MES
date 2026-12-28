@@ -5,7 +5,7 @@ import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
 
 // Lot üretime girmişse kalite hareketini sayım ve ayırma yazar; kabulün kalkması onu geri almaz. Veriler uydurmadır.
 describe('stok: üretime girmiş lotun kabulü kalkar, üretimdeki parçanın kararı kalır (gerçek PostgreSQL)', { timeout: 480_000 }, () => {
-  const { ac, baslayan, bekler, dogru, ilkParca, istek, karar, o, olc, olur, say, yeniFreze } = uygunsuzlukKarariOrtami('stok_kabul_kalite_uretim');
+  const { ac, baslayan, bekler, dogru, ilkParca, istek, kapat, karar, o, olc, olur, say, yeniFreze } = uygunsuzlukKarariOrtami('stok_kabul_kalite_uretim');
   type Is = Awaited<ReturnType<typeof baslayan>>;
   interface C { mesaj?: string; kod?: string; uyarilar?: string[] }
   beforeEach(yeniFreze);
@@ -68,4 +68,18 @@ describe('stok: üretime girmiş lotun kabulü kalkar, üretimdeki parçanın ka
     assert.equal(kararli(await stok(e)), 'ham red 5, parça karar_bekliyor 8');
     await kalir(e);
   });
+  for (const kapali of [false, true]) {
+    test(`sayılmış parçaya lot numarasıyla açılan uygunsuzluk ${kapali ? 'bir bölümü bırakılıp kapanmışsa' : 'açıkken'} reddedilen kalır`, async () => {
+      const e = await baslayan(), no = `ORN-NCR-KU${kapali ? '2' : '1'}`;
+      await say(e.id, 8);
+      await ac(no, e.parti);
+      assert.equal(kararli(await stok(e)), 'ham red 32, parça red 8');
+      if (kapali) await kapat(no, 'Yeniden işle', [{ partiId: e.parti, miktar: '5' }]);
+      const once = await stok(e);
+      await iptal(e);
+      const sonra = await stok(e);
+      assert.equal(kararli(sonra), kararli(once));
+      assert.equal(/parça serbest \d+/.exec(sonra)?.[0], /parça serbest \d+/.exec(once)?.[0]);
+    });
+  }
 });
