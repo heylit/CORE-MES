@@ -226,7 +226,7 @@ export default senaryo({
     if (acilan === null) return;
     const talepNo = acilan;
 
-    // Talep onayı varsayılan açıktır (4542 a): talep satın almaya ancak müdürün onayıyla düşer.
+    // Talep onayı varsayılan açıktır (4542 a). Örnek kişilerde Planlama Müdürü yoktur: 2. onaycı 1. onayı gerekçeyle beklemeden onaylar.
     const bekleyen = await cagir(b, ONAYLAYAN, 'onay bekleyen yeni talebi aç', 'GET', '/api/satin-alma-acilis', undefined, (g) => {
       const t = talepBul(g, talepId);
       esit(t.durum, 'talep_onayda', 'durum');
@@ -234,7 +234,7 @@ export default senaryo({
     });
     if (bekleyen === null) return;
     const onaylanan = await cagir(b, ONAYLAYAN, 'talebin açılmasını onayla', 'POST', `/api/satin-alma-talepleri/${talepId}/talep-onayi`,
-      { sonuc: 'onay', notlar: '', surum: bekleyen.surum }, (g) => {
+      { sonuc: 'onay', asama: 'onay', notlar: 'Planlama izinde', surum: bekleyen.surum }, (g) => {
         const t = talepOku(g);
         esit(t.durum, 'taslak', 'onaydan sonra durum');
         return t;

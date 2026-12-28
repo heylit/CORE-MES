@@ -18,7 +18,7 @@ async function onayliTalep(): Promise<{ id: string; no: string; baslik: string }
   const t = await api<{ id: string; no: string; surum: number; baslik: string }>('ornek.satinalma', '/satin-alma-talepleri/hizli-ac', {
     id: randomUUID(), tur: 'malzeme', kategori: 'Sarf', aciklama: 'ORN deneme', uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '3', aciklama: '' }],
   });
-  await api('ornek.mudur', `/satin-alma-talepleri/${t.id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: t.surum });
+  await api('ornek.mudur', `/satin-alma-talepleri/${t.id}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: t.surum });
   return t;
 }
 
@@ -49,14 +49,15 @@ test('5124 onayı kaldır, düzenle, yeniden onaya gönder, onayla', async ({ pa
   await expect(page.getByText('Kaydedildi, onaya gönderilmedi')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('heading', { name: `${t.no} · ORN yeni başlık` })).toBeVisible();
   await page.getByRole('button', { name: 'Yeniden onaya gönder' }).click();
-  await expect(page.getByText('Talep onayı bekliyor').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Yeniden 1. onay bekliyor (Planlama Müdürü)').first()).toBeVisible({ timeout: 20_000 });
 
   const mudur = await browser.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.mudur'), viewport: page.viewportSize() });
   try {
     const m = await mudur.newPage();
     await m.goto(`/satin-alma/talepler?talep=${t.id}`);
     const bant = m.getByRole('region', { name: 'Talep onayı' });
-    await bant.getByRole('button', { name: 'Onayla', exact: true }).click({ timeout: 20_000 });
+    await bant.getByLabel('Not (zorunlu)').fill('ORN planlama izinde', { timeout: 20_000 });
+    await bant.getByRole('button', { name: 'Beklemeden onayla', exact: true }).click();
     await expect(m.getByText(`${t.no} onaylandı; kaldığı yerden sürüyor.`)).toBeVisible();
   } finally { await mudur.close(); }
   await ac(`/satin-alma/talepler?talep=${t.id}`);
