@@ -14,6 +14,7 @@ import type { Agirlik, Alan, DemirbasKategorisi, HizmetCesidi, HizmetKategorisi,
 import { compatIssues__0 } from './uyumluluk.ts';
 import type { UyumSorunu } from './uyumluluk.ts';
 import { cleanKod, esc, fmt, fmtD, isNum, parseNum, r4 } from './yardimcilar.ts';
+import { tedarikSecimi } from '../tedarik-tipi.ts';
 
 // Türün alan değerleri (taslağın `g`'si). Yalnız metin ya da liste olarak işlenen alanlar adıyla yazılır; gerisi kullanıldığı yerde daraltılır.
 export interface TurDegerleri {
@@ -339,8 +340,8 @@ export function gFlat(d: TurTaslagi): DuzSatir[] {
         P('Ticari', 'ERP kodu', cm.eskiKod.trim());
     P('Ticari', 'Stok birimi', finalBirim(d));
     const gg: TurDegerleri = d.g || {};
-    ([['tedarik', 'Tedarik tipi'], ...(d.tur === 'sarf' ? [['marka', 'Marka']] satisfies [string, string][] : []), ['urunKodu', 'Üretici ürün kodu'], ['gtin', 'Barkod (GTIN)'], ['gtip', 'GTİP'], ['mensei', 'Menşei'], ['depoYeri', 'Depo yeri'], ['siparisNoktasi', 'Sipariş noktası']] satisfies [string, string][]).forEach(([kk, ad]) => { if (gg[kk])
-        P('Ticari', ad, gg[kk]); });
+    ([['tedarik', 'Tedarik tipi'], ...(d.tur === 'sarf' ? [['marka', 'Marka']] satisfies [string, string][] : []), ['urunKodu', 'Üretici ürün kodu'], ['gtin', 'Barkod (GTIN)'], ['gtip', 'GTİP'], ['mensei', 'Menşei'], ['depoYeri', 'Depo yeri'], ['siparisNoktasi', 'Sipariş noktası']] satisfies [string, string][]).forEach(([kk, ad]) => { const v = kk === 'tedarik' ? tedarikSecimi(gg[kk]).join(', ') : gg[kk]; if (v)
+        P('Ticari', ad, v); });
     if (cm.ted)
         P('Ticari', 'Tedarikçi', cm.ted);
     if ((cm.sertifika || []).length)

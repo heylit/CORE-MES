@@ -159,6 +159,13 @@ function AlisBirimi() {
   );
 }
 
+// Malzemenin hangi yollarla geldiği; hizmet, demirbaş ve ticari malda yoktur.
+function TedarikTipi() {
+  const { taslak: d } = useSihirbaz();
+  const opts = K.tedarikSecenekleri(d.tur, d.g.tedarik);
+  return opts.length > 0 ? <GenelSecim a={{ k: 'tedarik', ad: 'Tedarik tipi', tip: 'coklu', opts }} /> : null;
+}
+
 function Sertifikalar() {
   const { taslak: d, b, degistir } = useSihirbaz();
   const sec = d.com.sertifika ?? [];
@@ -243,6 +250,7 @@ export function TicariAdimi() {
         <StokBirimi liste={b.t.BIRIMLER} />
         <AlisBirimi />
       </Alanlar>
+      <TedarikTipi />
       <Sertifikalar />
       <GirisKontrolu />
       <SktTakibi />
@@ -292,7 +300,7 @@ export function GenelTicari() {
           <MetinAlani etiket="Yerlilik oranı" sayi birim="%" deger={d.g.yerlilik} ipucu="İsteğe bağlı, 0-100" yaz={gYaz('yerlilik')} kimlik="tc-my-yerlilik" />
         )}
       </Alanlar>
-      {(t === 'yarimamul' || t === 'mamul') && <GenelSecim a={{ k: 'tedarik', ad: 'Tedarik tipi', tip: 'sec', opts: ['Üretim', 'Fason üretim', 'Satın alma'] }} />}
+      <TedarikTipi />
       {t !== 'demirbas' && t !== 'hizmet' && <Sertifikalar />}
       {t !== 'demirbas' && t !== 'hizmet' && <GirisKontrolu />}
       {t !== 'demirbas' && t !== 'hizmet' && <SktTakibi />}

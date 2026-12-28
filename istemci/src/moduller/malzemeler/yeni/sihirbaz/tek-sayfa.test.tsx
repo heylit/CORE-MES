@@ -118,3 +118,25 @@ describe('4715: bölüm açma ve kart özeti', () => {
     expect(baslik(/Form, ölçü, tolerans/).textContent).toContain('uyumsuz seçim var');
   });
 });
+
+describe('5459: Tedarik tipi birden çok seçilir', () => {
+  const secili = (kutu: HTMLElement) => within(kutu).getAllByRole('button').filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.textContent?.trim());
+  const kutu = () => screen.getByRole('group', { name: 'Tedarik tipi' });
+
+  test('eski kartın tek değeri seçili gelir, ikinci seçim onu silmez', async () => {
+    await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: 'Üretim' }));
+    bolumAc(/Ticari bilgiler/);
+    expect(secili(kutu())).toEqual(['Üretim']);
+    fireEvent.click(within(kutu()).getByRole('button', { name: 'Müşteri malzemesi' }));
+    expect(secili(kutu())).toEqual(['Üretim', 'Müşteri malzemesi']);
+    fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
+    expect(secili(kutu())).toEqual(['Müşteri malzemesi']);
+  });
+
+  test('hammaddede alan ticari bölümdedir ve zorunlu değildir', async () => {
+    await kartiAc({ ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN çubuk'), onay: { durum: 'taslak' } });
+    bolumAc(/Ticari/);
+    expect(within(kutu()).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Satın alma', 'Müşteri malzemesi']);
+    expect(secili(kutu())).toEqual([]);
+  });
+});
