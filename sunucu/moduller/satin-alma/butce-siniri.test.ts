@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { talepOku } from './servis.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
@@ -61,6 +62,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_butce_dagilimi');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -123,7 +125,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
   // Kararı verilmiş, onay bekleyen tek kalemli talep: 1 adet, fiyatı `tutar`.
   async function bekleyen(birim: string | null, tutar: string, ek: { terminGun?: number; pb?: string; kategori?: string; miktar?: string; acan?: string; teklif?: object } = {}): Promise<Alim> {
     const g = {
-      id: randomUUID(), baslik: 'ORN bütçe talebi', birim, kategori: ek.kategori ?? null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN bütçe talebi', birim, kategori: ek.kategori ?? 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', ek.miktar ?? '1')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -208,7 +210,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     await ayar('true');
     try {
       const g = {
-        id: randomUUID(), baslik: 'ORN bütçe talebi', birim: 'Deneme Üretim', kategori: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak',
+        id: randomUUID(), baslik: 'ORN bütçe talebi', birim: 'Deneme Üretim', kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak',
         iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '1')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
         hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
       } as unknown as TalepGovdesi;
@@ -414,7 +416,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
   test('birleşik talebin kalemleri kendi birimleriyle denetlenir; biri aşarsa bütünü Genel Müdür ister', async () => {
     await butce([[uretim(), URETIM, 100], [birimler['Deneme Depo']!, URETIM, 20]]);
     const ac = async (birim: string) => tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', {
-      id: randomUUID(), baslik: 'ORN birleşen', birim, kategori: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
+      id: randomUUID(), baslik: 'ORN birleşen', birim, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
       kalemler: [kalem(`ORN ${birim}`, '1')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
     }));
     const [x, y] = [await ac('Deneme Üretim'), await ac('Deneme Depo')];
@@ -456,13 +458,13 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
       const a = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).ayarlar;
       tamam(await istek(c.yonetici, 'POST', '/satin-alma-ayarlari/kaydet', {
         agirliklar: a.agirliklar, gecerlilikGun: a.gecerlilikGun, enAzTeklif: a.enAzTeklif, fiyatUyariYuzdesi: a.fiyatUyariYuzdesi, kurlar: a.kurlar.map((k) => ({ paraBirimi: k.paraBirimi })),
-        kategoriler: a.kategoriler, birimler: a.birimler, onayLimitleri: [], talepKategorileri: ['Deneme kategori'], kategoriKalemleri: [{ ad: 'Deneme kategori', kalem: kalem_ }], surum: a.surum,
+        kategoriler: a.kategoriler, birimler: a.birimler, onayLimitleri: [], talepKategorileri: ['Kalite'], kategoriKalemleri: [{ ad: 'Kalite', kalem: kalem_ }], surum: a.surum,
       }));
     };
     await butce([[uretim(), URETIM, 50], [uretim(), 'egitim', 10]]);
     // Stok kartı olmayan kalemin bütçe kalemi kategoriden gelir.
     const genel = async (tutar: string): Promise<Alim> => {
-      const a = await bekleyen('Deneme Üretim', tutar, { kategori: 'Deneme kategori' });
+      const a = await bekleyen('Deneme Üretim', tutar, { kategori: 'Kalite' });
       await s('UPDATE satin_alma_talep_kalemi SET katalog_id = NULL WHERE talep_id = $1', [a.t.id]);
       return a;
     };
@@ -547,7 +549,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
   test('bölünmüş kararda iki siparişin tutarı ve masrafı toplanır', async () => {
     await butce([[uretim(), URETIM, 99.99]]);
     const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', {
-      id: randomUUID(), baslik: 'ORN bölünen', birim: 'Deneme Üretim', kategori: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
+      id: randomUUID(), baslik: 'ORN bölünen', birim: 'Deneme Üretim', kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
       kalemler: [kalem('ORN 1', '1'), kalem('ORN 2', '1')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
     }));
     const a = await kararaGotur(t, (ad) => (ad === 'ORN 1' ? '30' : '50'), { bolunmus: true, teklif: { nakliye: '10', nakliyeDahil: false } });

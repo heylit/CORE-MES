@@ -8,6 +8,7 @@ import type { KabulZarfiCevabi, MalzemeSecenekleriCevabi, Talebim, TaleplerimCev
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
+import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // 3437-2: talep formunda kalemin kabul sınırı kartın zarfından gelir; talep eden daraltır, gövdeye yalnız değişen sınır girer.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -34,6 +35,7 @@ function sunucuKur() {
     const yol = adres.replace('/api', '');
     cagrilar.push({ yol, govde: istek?.body ? JSON.parse(String(istek.body)) : null });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
     if (yol === '/satin-alma-kabul-zarfi/21') return json(200, { zarf } satisfies KabulZarfiCevabi);
     if (yol === '/satin-alma-talepleri/hizli-ac') return json(200, talep([]));

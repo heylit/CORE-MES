@@ -16,7 +16,7 @@ import { coreSiparisiMi, logoyaGidecekKarsilamalar, logoyaGidecekSiparisGruplari
 import * as servis from './servis.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 import { ONAYLI_TEKLIF_ILETILERI } from './onayli-teklif-kurallar.ts';
 
 // 4217-2 D2: sipariş grubu (birleştir, koşul retleri, ayır, hareket, CHECK, Logo kuyruğu, yetki).
@@ -70,7 +70,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
   // Satın almanın karar verdiği, müdürün onayladığı talep: K1 10 adet, K2 4 adet; A 10 ve 5 TL, B 12 ve 5 TL; karar A (toplam 120 TL).
   async function onayli(kararB = false): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -95,6 +95,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_grubu');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });

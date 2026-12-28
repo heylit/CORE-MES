@@ -1147,23 +1147,28 @@ export async function onayLimitleri(db: Db): Promise<OnayLimitiSatiri[]> {
       COALESCE((SELECT array_agg(k.kisi_id ORDER BY k.kisi_id) FROM satin_alma_onay_limiti_kisi k WHERE k.sira = l.sira), '{}') AS "kisiIdleri"
     FROM satin_alma_onay_limiti l ORDER BY l.sira`);
 }
-export async function talepKategorileriOku(db: Db): Promise<string[]> {
-  return (await db.sorgu<{ ad: string }>('SELECT ad FROM satin_alma_talep_kategorisi ORDER BY sira, ad')).map((k) => k.ad);
-}
 export const birimAdlariOku = async (db: Db): Promise<string[]> => (await db.sorgu<{ ad: string }>('SELECT ad FROM satin_alma_birim ORDER BY sira, ad')).map((b) => b.ad);
-export const kategoriKalemleriOku = (db: Db): Promise<{ ad: string; kalem: AlimKalemi | null }[]> =>
-  db.sorgu('SELECT ad, butce_kalemi AS kalem FROM satin_alma_talep_kategorisi ORDER BY sira, ad');
+// Kategorilerin bütçe kalemi: kuralı olanlar, sonra adı değişmiş kategorinin eski adları (eski talepler onları taşır; takma), sonra kuralsız
+// eski adlar. Kalem ad listesindeki satırda durur (4947).
+export const kategoriKalemleriOku = (db: Db): Promise<{ ad: string; kalem: AlimKalemi | null; takma: boolean }[]> => db.sorgu(
+  `SELECT x.ad, x.kalem, x.grup = 1 AS takma FROM (
+     SELECT k.ad, e.butce_kalemi AS kalem, 0 AS grup, k.sira FROM satin_alma_kategori_kurali k LEFT JOIN satin_alma_talep_kategorisi e ON e.ad = k.ad
+     UNION ALL SELECT a.ad, e.butce_kalemi, 1, k.sira FROM satin_alma_kategori_kurali k CROSS JOIN LATERAL unnest(k.eski_adlar) AS a(ad) LEFT JOIN satin_alma_talep_kategorisi e ON e.ad = k.ad
+     UNION ALL SELECT e.ad, e.butce_kalemi, 2, e.sira FROM satin_alma_talep_kategorisi e
+       WHERE NOT EXISTS (SELECT 1 FROM satin_alma_kategori_kurali k WHERE k.ad = e.ad OR e.ad = ANY(k.eski_adlar))
+   ) x ORDER BY x.grup, x.sira, x.ad`);
 export async function ayarlariOku(db: Db): Promise<AyarSatirlari> {
   const a = (await db.tek<{ m: number; t: number; td: number; g: number; gecerlilikGun: number; enAzTeklif: number; fiyatUyariYuzdesi: string; surum: number }>(
     `SELECT agirlik_maliyet AS m, agirlik_termin AS t, agirlik_tedarikci AS td, agirlik_garanti AS g, gecerlilik_gun AS "gecerlilikGun",
       en_az_teklif AS "enAzTeklif", fiyat_uyari_yuzdesi AS "fiyatUyariYuzdesi", surum FROM satin_alma_ayar`))!;
+  const kategoriler = (await kategoriKalemleriOku(db)).filter((x) => !x.takma);
   return {
     agirliklar: { maliyet: a.m, termin: a.t, tedarikci: a.td, garanti: a.g }, gecerlilikGun: a.gecerlilikGun,
     enAzTeklif: a.enAzTeklif, fiyatUyariYuzdesi: a.fiyatUyariYuzdesi, surum: a.surum,
     kurlar: await db.sorgu('SELECT para_birimi AS "paraBirimi" FROM satin_alma_kur ORDER BY sira, para_birimi'),
     kategoriler: (await db.sorgu<{ ad: string }>('SELECT ad FROM satin_alma_kategori ORDER BY sira, ad')).map((k) => k.ad),
-    talepKategorileri: await talepKategorileriOku(db),
-    kategoriKalemleri: await kategoriKalemleriOku(db),
+    talepKategorileri: kategoriler.map((x) => x.ad),
+    kategoriKalemleri: kategoriler.map(({ ad, kalem }) => ({ ad, kalem })),
     birimler: await db.sorgu('SELECT ad, yillik_butce AS "yillikButce", departman_no AS "departmanNo" FROM satin_alma_birim ORDER BY sira, ad'),
     onayLimitleri: await onayLimitleri(db),
   };
@@ -1208,7 +1213,7 @@ export async function ayarListeleriniYaz(db: Db, a: AyarlarKaydetYazimi): Promis
   for (const [i, ad] of [...new Set(a.kategoriler)].entries()) await db.sorgu('INSERT INTO satin_alma_kategori (ad, sira) VALUES ($1, $2)', [ad, i]);
   if (a.talepKategorileri !== undefined || a.kategoriKalemleri !== undefined) {
     // Liste baştan yazılır; kategorinin bütçe kalemi adıyla taşınır, göndermeyen (eski) ekran eşlemeyi silmez.
-    const eski = await kategoriKalemleriOku(db);
+    const eski = await db.sorgu<{ ad: string; kalem: AlimKalemi | null }>('SELECT ad, butce_kalemi AS kalem FROM satin_alma_talep_kategorisi ORDER BY sira, ad');
     const kalemler = new Map([...eski, ...a.kategoriKalemleri ?? []].map((k) => [k.ad, k.kalem]));
     await db.sorgu('DELETE FROM satin_alma_talep_kategorisi');
     for (const [i, ad] of [...new Set(a.talepKategorileri ?? eski.map((k) => k.ad))].entries()) {

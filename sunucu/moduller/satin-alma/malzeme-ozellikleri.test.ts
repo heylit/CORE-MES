@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { kopyaOzelligi, talebim } from './kurallar.ts';
 import type { KalemOzelligi } from './kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -98,6 +99,7 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_malzeme_ozellikleri');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     c.yonetici = await giris('yonetici');
@@ -109,7 +111,7 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
   test('izinli: kartlı kalem dört alanla gelir (Taleplerim ve merkez); kartsız kalemde null; işlemler virgülle', async () => {
     const kart = await kartAc(1, { durum: 'Tavlı', islem: ['Kumlama', 'Yağlama'] });
     const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '4' }, { ad: 'Deneme kartsız', birim: 'adet', miktar: '2' }],
+      kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '4' }, { ad: 'Deneme kartsız', birim: 'adet', miktar: '2' }],
     });
     assert.equal(acilan.statusCode, 200, acilan.body);
     const talep = acilan.json() as TaleplerimCevabi['talepler'][number];
@@ -144,7 +146,7 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
     });
     assert.equal(r.statusCode, 200, r.body);
     const no = (await ortam!.sahip.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kayit->'com'->>'kod' = 'SF-ASN-00001'"))!.no;
-    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: no, miktar: '1' }] });
+    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: no, miktar: '1' }] });
     assert.equal(acilan.statusCode, 200, acilan.body);
     const kart = (acilan.json() as TaleplerimCevabi['talepler'][number]).kalemler[0]?.malzeme?.kart;
     assert.equal(kart?.g['marka'], 'ORN-MARKA');
@@ -153,14 +155,14 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
 
   test('yasak: kartta durum ve işlem yoksa uydurulmaz; Taleplerim fiyat ve teklif taşımaz', async () => {
     const kart = await kartAc(2, {});
-    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '1' }] });
+    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '1' }] });
     assert.equal(acilan.statusCode, 200, acilan.body);
     assert.deepEqual((acilan.json() as TaleplerimCevabi['talepler'][number]).kalemler.map((k) => k.malzeme), [{ kalite: 'S235', durum: null, islem: null, olcu: 'Ø50×3002 mm', aciklama: null, ayrinti: [{ ad: 'Kalite', deger: 'S235' }, { ad: 'Ölçü', deger: 'Ø50×3002 mm' }], kod: 'HM-MOZ-00002' }]);
     assert.doesNotMatch(JSON.stringify((await get(c.talep, '/satin-alma-taleplerim')).json()), /"birimFiyat"|"teklifler"|"karar"/);
   });
   test('4507 (madde 2): başkasının talebinde kartlı kalemin ayrıntısı satın almaya gelir, başka talep açana gelmez', async () => {
     const kart = await kartAc(3, { durum: 'Tavlı' });
-    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '1' }] });
+    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '1' }] });
     assert.equal(acilan.statusCode, 200, acilan.body);
     const id = (acilan.json() as { id: string }).id;
     const oku = async (cerez: string) => {

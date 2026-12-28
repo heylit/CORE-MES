@@ -15,7 +15,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { logoyaGidecekSiparisler, logoyaIptalGidecekSiparisler, malzemeGelisTarihleri, siparisLogoIptalSonucu, siparisLogoSonucu, teslimIsle } from './disari.ts';
 import { SIPARIS_DUZENLEME_ILETILERI as I } from './kurallar.ts';
 import * as servis from './servis.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4658 D2 (kart b; Risk plan 7 koşul, göç 6 koşul): siparişi verilmiş teklif "Düzenlemeye aç" ile değerlendirmeye döner; eski sipariş iptal
 // izine kopyalanıp kalkar, Logo'daki kaydın iptali izden gider ve iptal işlenmeden aynı talebin yeni siparişi Logo'ya gitmez.
@@ -69,7 +69,7 @@ describe('satin-alma siparişi verilmiş teklifi düzenlemeye aç 4658 D2 (gerç
   // Satın almanın karar verdiği, müdürün onayladığı talep: K1 10 adet, K2 4 adet; A 10 ve 5 TL, B 12 ve 5 TL; karar A (toplam 120 TL).
   async function onayli(): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -97,6 +97,7 @@ describe('satin-alma siparişi verilmiş teklifi düzenlemeye aç 4658 D2 (gerç
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_duzenle');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });

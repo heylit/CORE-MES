@@ -59,32 +59,30 @@ test.describe('4088 Yeni talep formu', () => {
     expect(ag.yazmalar).toEqual([]);
   });
 
-  // 4689: tarayıcının kendi öneri listesi dar ve kutudan kayık açılıyordu.
-  test('Kategori listesi kutunun altında, kutuyla aynı genişlikte açılır; seçilen ve yazılan ad alanda kalır', async ({ page, ag, ac }) => {
+  // 5450: kategori düğmeyle seçilir; türü, sıradaki numarayı ve sorumluyu belirler.
+  test('Kategori düğmeleri taşmaz; seçilen kategori türü belirler, açıklaması ve sıradaki no altında yazar', async ({ page, ag, ac }) => {
     await ac('/satin-alma/talepler?bolum=yeni');
-    const alan = page.getByRole('combobox', { name: 'Kategori' });
-    await expect(alan).toBeVisible({ timeout: 15_000 });
-    await alan.click();
-    const liste = page.getByRole('listbox', { name: 'Kategori' });
-    await expect(liste.getByRole('option')).toHaveText(['Malzeme', 'Hizmet', 'Dış üretim', 'İdari işler', 'Takımhane']);
-    const kutu = (await alan.boundingBox())!;
-    const katman = (await page.locator('.tc-oneri-acilir').boundingBox())!;
-    expect(Math.abs(katman.x - kutu.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(katman.width - kutu.width)).toBeLessThanOrEqual(1);
-    // Yardım satırı listenin altından kesik görünmez.
-    await expect(page.getByText('Listede yoksa yeni ad yazılabilir.')).toBeHidden();
-    // Kutuyu örtmez: ya altında ya üstünde açılır.
-    expect(katman.y >= kutu.y + kutu.height || katman.y + katman.height <= kutu.y).toBe(true);
+    const grup = page.getByRole('group', { name: 'Kategori' });
+    await expect(grup.getByRole('button')).toHaveText(['URT · Üretim', 'KLT · Kalite', 'SUB · Dış üretim', 'DOP · Hizmet', 'SRF · Sarf', 'TKM · Takımhane', 'IDR · İdari işler'], { timeout: 15_000 });
+    const tur = page.getByRole('textbox', { name: 'Talep türü' });
+    await expect(tur).toHaveValue('');
+    const yazi = page.locator('#talep-kategori-yazi');
+    for (const [ad, beklenen, aciklama] of [['SUB · Dış üretim', 'Hizmet', 'alt yüklenici'], ['TKM · Takımhane', 'Malzeme', 'Kesici takım']] as const) {
+      await grup.getByRole('button', { name: ad }).click();
+      await expect(grup.getByRole('button', { name: ad })).toHaveAttribute('aria-pressed', 'true');
+      await expect(tur).toHaveValue(beklenen);
+      await expect(yazi).toContainText(aciklama);
+      await expect(yazi).toContainText(new RegExp(`Sıradaki no ${ad.slice(0, 3)}-\\d{4}-\\d{3}`));
+    }
+    await grup.getByRole('button', { name: 'IDR · İdari işler' }).click();
+    await expect(page.getByRole('group', { name: 'Talep türü' }).getByRole('button')).toHaveText(['Malzeme', 'Hizmet']);
+    const kenar = (await grup.boundingBox())!;
+    for (const d of await grup.getByRole('button').all()) {
+      const k = (await d.boundingBox())!;
+      expect(k.x + k.width).toBeLessThanOrEqual(kenar.x + kenar.width + 1);
+      if ((page.viewportSize()?.width ?? 1280) < 1024) expect(k.height).toBeGreaterThanOrEqual(44);
+    }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    await liste.getByRole('option', { name: 'Takımhane' }).click();
-    await expect(liste).toBeHidden();
-    await expect(alan).toHaveValue('Takımhane');
-    await alan.fill('ORN Kalıphane');
-    await expect(page.getByText('Listede yok; yazdığınız ad kullanılır.')).toBeVisible();
-    // Escape yalnız listeyi kapatır; form ve yazılan ad durur.
-    await alan.press('Escape');
-    await expect(page.getByText('Listede yok; yazdığınız ad kullanılır.')).toBeHidden();
-    await expect(alan).toHaveValue('ORN Kalıphane');
     expect(ag.yazmalar).toEqual([]);
   });
 });

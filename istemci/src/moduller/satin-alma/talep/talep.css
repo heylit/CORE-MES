@@ -9,6 +9,8 @@
 .sa-talep-kalem { display: grid; gap: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); padding: var(--b-4); min-width: 0; }
 .sa-talep-ara { display: grid; gap: var(--b-2); min-width: 0; }
 .sa-talep-tur { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.sa-talep-kategoriler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+.sa-talep-kategori[data-hatali] button { border-color: var(--stop); }
 .sa-talep-acilir { position: relative; min-width: 0; }
 .sa-talep-sonuc {
   position: absolute; top: 100%; left: 0; right: 0; z-index: var(--z-katman);

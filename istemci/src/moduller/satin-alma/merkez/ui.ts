@@ -43,7 +43,6 @@ import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { OdemePlaniSatiri, SiparisBelgesi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import { DosyaHatasi, dosyaYukle } from "../../belge-merkezi/disari.ts";
 import { pdfOkuAc, type PdfAktarimi } from "../pdf-teklif/ekran.ts";
-import type { AlimKalemi } from "#paylasilan/sozlesme/finans.ts";
 import { api } from "../../../ortak/veri/api.ts";
 import type { KurumLogosuCevabi } from "#paylasilan/sozlesme/ayarlar.ts";
 import { alternatifDegisti, alternatifHatalariniGoster, alternatifSatiri, alternatifleriOku, type KalemZarfi } from "./alternatif.ts";
@@ -1463,9 +1462,6 @@ export function readSettingsForm(): Settings {
     };
   });
   const cats = $("#set-cats"); if (cats) s.categories = cats.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-  const talepCats = $("#set-talep-cats"); if (talepCats) s.talepCategories = [...new Set(talepCats.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))];
-  const kalemler = $$("[data-kategori-kalemi]") as unknown as HTMLSelectElement[];
-  if (kalemler.length > 0) s.kategoriKalemleri = kalemler.map(x => ({ ad: x.dataset.kategoriKalemi!, kalem: (x.value || null) as AlimKalemi | null }));
   return s;
 }
 function renderSettingsDraft(): void {

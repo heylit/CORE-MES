@@ -15,6 +15,7 @@ import { ILETILER } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { onayKarari } from '../../test-ortak.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4420 E1 (4416 a): tek adımlı talep onayı. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır (2020-2099).
 const PAROLA = 'dogru-parola-1';
@@ -62,7 +63,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
   const kaydet = (cerez: string, t: Record<string, unknown> & { id: string }) => istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/kaydet`, t);
   const ac = async (acan: string, talepEden: string | null = null): Promise<Talep> => {
     const g = {
-      id: randomUUID(), baslik: 'ORN talep onayı', birim: null, talepEdenKisiId: talepEden === null ? null : kisi[talepEden], oncelik: 'normal',
+      id: randomUUID(), baslik: 'ORN talep onayı', birim: null, kategori: 'Kalite', talepEdenKisiId: talepEden === null ? null : kisi[talepEden], oncelik: 'normal',
       ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
       kalemler: [{ id: randomUUID(), katalogId: KATALOG, ad: 'ORN-MIL-20', ozellik: '', miktar: '10', birim: 'adet', kategori: '' }],
       teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
@@ -85,6 +86,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_talep_onayi');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4577: dört göz varsayılanı kapalı; dosyanın çoğu kuralın açık hâlini sınar, kapalı hâl kendi testinde açıkça kapatılır.
@@ -391,7 +393,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
   });
   test('açılış yolları: hızlı açma ve güncelleme talebi de onaya düşer; onaydaki talep birleştirilemez; iptalden geri alınan talep onaya döner', async () => {
     await ayar(true);
-    const h = tamam<Talebim>(await istek(c.talep!, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: MALZEME, miktar: '3' }] }));
+    const h = tamam<Talebim>(await istek(c.talep!, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: MALZEME, miktar: '3' }] }));
     assert.equal(h.durum, 'talep_onayda');
     assert.deepEqual((await kayitlar(h.id)).map((x) => x.tur), ['gonder']);
 
@@ -474,7 +476,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
 
     await ayar(true);
     const once = await onaySayaci();
-    const h = tamam<Talebim>(await istek(c.talep!, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: MALZEME, miktar: '3' }] }));
+    const h = tamam<Talebim>(await istek(c.talep!, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: MALZEME, miktar: '3' }] }));
     assert.equal(h.statu, 'onay_bekliyor');
     assert.equal(await onaySayaci(), once! + 1);
     const gorev = await acikGorev(h.id);

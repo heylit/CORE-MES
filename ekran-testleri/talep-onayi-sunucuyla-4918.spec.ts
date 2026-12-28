@@ -10,7 +10,7 @@ async function talepAc(baslik: string): Promise<{ id: string; no: string }> {
   try {
     const { malzemeler } = await (await istek.get('/api/satin-alma-malzeme-secenekleri?tur=malzeme')).json() as { malzemeler: { no: number }[] };
     const c = await istek.post('/api/satin-alma-talepleri/hizli-ac', { headers: { 'istek-kimligi': randomUUID() }, data: {
-      id: randomUUID(), tur: 'malzeme', aciklama: baslik, uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '3', aciklama: '' }],
+      id: randomUUID(), tur: 'malzeme', kategori: 'Üretim', aciklama: baslik, uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '3', aciklama: '' }],
     } });
     expect(c.status(), await c.text()).toBe(200);
     const t = await c.json() as { id: string; no: string; durum: string };

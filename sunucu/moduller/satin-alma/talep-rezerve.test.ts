@@ -13,7 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { siparisSatirlarininRezerveSecimi } from './disari.ts';
 import * as sorgu from './sorgular.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4680: talep kaleminin "Emre rezerve et" işareti yazılır ve satın almanın hiçbir adımında kaybolmaz. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -59,7 +59,7 @@ describe('4680: talep kaleminde emre rezerve işareti (gerçek PostgreSQL)', () 
   // Kalem 1 işaretli, kalem 2 işareti kaldırılmış; ikisi e1'e bağlı.
   const kalem = (ek: Record<string, unknown> = {}) => ({ malzemeNo: kartNo, miktar: '4', ...ek });
   const hizliAc = async (kalemler: unknown[], uretimEmriId: number | null = null): Promise<Talebim> =>
-    tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), aciklama: '', uretimEmriId, kalemler }));
+    tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), aciklama: '', uretimEmriId, kalemler }));
   const ikili = () => hizliAc([kalem(), kalem({ emreRezerve: false })], e1);
   const isaretler = async (talepId: string): Promise<boolean[]> =>
     (await ortam!.sahip.sorgu<{ r: boolean }>('SELECT emre_rezerve AS r FROM satin_alma_talep_kalemi WHERE talep_id = $1 ORDER BY sira', [talepId])).map((x) => x.r);
@@ -81,6 +81,7 @@ describe('4680: talep kaleminde emre rezerve işareti (gerçek PostgreSQL)', () 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_talep_rezerve');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
