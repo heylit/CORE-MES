@@ -38,7 +38,10 @@ import { ParcaGecmisi } from './Ogrenilenler.tsx';
 import { EmriKapat } from './EmriKapat.tsx';
 import { ParcaKalmadiSeridi } from './ParcaKalmadi.tsx';
 import { EmirDersSeridi } from './DersSeridi.tsx';
-import { TelafiBagi, TelafiPenceresi, useTelafiEksigi, useTelafiOgesi } from './Telafi.tsx';
+import { TelafiBagi, useTelafiEksigi, useTelafiOgesi } from './Telafi.tsx';
+import { IsAcmaPenceresi } from './is-acma/IsAcmaPenceresi.tsx';
+import { useIsAcmaOgeleri } from './is-acma/ogeler.ts';
+import { useIsAcmaTurleri, type IsAcmaTuru, type IsAcmaYuvalari } from './is-acma/ortak.tsx';
 import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumRozetleri, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, zamanMetni, type ListedenGelis } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
@@ -80,7 +83,10 @@ export interface EmirParcalari {
   malzeme: (emirId: number) => ReactNode;
   // 4710: emir bu modülde düzenlenince üstteki modülün aynı emri okuyan önbelleği yenilenir.
   yenile?: () => void;
+  // Emre bağlı iş açma penceresinin bu modülde çizilemeyen parçaları (ek adım, rework adımı).
+  isAcma?: IsAcmaYuvalari;
 }
+const PARCASIZ: IsAcmaYuvalari = {};
 
 type SekmeAdi = 'adimlar' | 'malzeme' | 'fisler' | 'stok' | 'kayitlar' | 'gecmis' | 'bilgi';
 const SEKME_ADLARI: readonly SekmeAdi[] = ['adimlar', 'malzeme', 'fisler', 'stok', 'kayitlar', 'gecmis', 'bilgi'];
@@ -266,7 +272,15 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   const bekleme = emir?.bekletme ?? null;
   const bekletOgesi = useBekletOgesi(emir);
   const gecmisOgesi = useGecmisGirisOgesi(emir);
-  const telafiOgesi = useTelafiOgesi(emir);
+  // Açılan iş adreste durur: başka sayfa (Kalite Merkezi) ve adım tablosundaki "Buraya ekle" aynı pencereyi açar.
+  const isAcmaYuvalari = parcalar?.isAcma ?? PARCASIZ;
+  const isTurleri = useIsAcmaTurleri({ yeni: false, yuvalar: isAcmaYuvalari });
+  const isAc = (t: IsAcmaTuru) => { adresYaz((a) => { const y = new URLSearchParams(a); y.set('islem', t); y.delete('yer'); return y; }, { replace: true }); };
+  const isKapat = () => { adresYaz((a) => { const y = new URLSearchParams(a); y.delete('islem'); y.delete('yer'); return y; }, { replace: true }); };
+  const acilanIs = isTurleri.find((t) => t === adres.get('islem')) ?? null;
+  const yerHam = adres.get('yer');
+  const telafiOgesi = useTelafiOgesi(emir, () => { isAc('telafi'); });
+  const isOgeleri = useIsAcmaOgeleri(emir, isTurleri, isAc, telafiOgesi);
   const telafiEksigi = useTelafiEksigi(emir);
   const kontrolAdimlari = ayrinti.data?.adimlar ?? [];
   const malzemeNo = emir?.malzemeNo ?? null;
@@ -352,8 +366,13 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             </div>
             <div className="tc-emir-ust tc-emir-ust-sag">
               {emirDuzenler && <Dugme simge="edit" disabled={adimliEmir === undefined} onClick={() => { setDuzenleAcik(true); }}>Düzenle</Dugme>}
-              {parcalar ? parcalar.islemler(emir.id, [...bekletOgesi, ...gecmisOgesi, ...telafiOgesi, ...devir.ogeler], baglantilar)
-                : baglantilar.length > 0 && <Menu etiket="Emri başka ekranda aç" metin="Bağlantılar" simge="expand" ogeler={baglantilar} />}
+              {parcalar ? parcalar.islemler(emir.id, [...isOgeleri, ...bekletOgesi, ...gecmisOgesi, ...devir.ogeler], baglantilar)
+                : (
+                  <>
+                    {isOgeleri.length > 0 && <Menu etiket={`${emir.emirNo} işlemleri`} metin="İşlemler" ogeler={isOgeleri} />}
+                    {baglantilar.length > 0 && <Menu etiket="Emri başka ekranda aç" metin="Bağlantılar" simge="expand" ogeler={baglantilar} />}
+                  </>
+                )}
             </div>
           </header>
           <BilgiSeridi emir={emir} adimli={adimliEmir} oncelikGorur={satirEki.adimliOkur && malzemeNo !== null} partiler={emir.ustKayit === true ? partiMetni(ayrinti.data.partiOzeti) : null} />
@@ -382,7 +401,12 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
           {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
           {emir.malzemeNo != null && <EmirDersSeridi emirId={emir.id} gecmisAc={() => { sekmeSec('gecmis'); }} />}
           <BekletPenceresi emirId={emir.id} emirNo={emir.emirNo} />
-          <TelafiPenceresi emir={emir} />
+          {acilanIs !== null && malzemeNo !== null && (
+            <IsAcmaPenceresi
+              ilk={acilanIs} emirId={emir.id} ilkYer={yerHam !== null && /^\d+$/.test(yerHam) ? Number(yerHam) : null}
+              turler={isTurleri} yuvalar={isAcmaYuvalari} kapat={isKapat}
+            />
+          )}
           {gecmisOgesi.length > 0 && <GecmisGirisPenceresi emirId={emir.id} emirNo={emir.emirNo} adet={emir.adet} />}
           {duzenleAcik && adimliEmir && (
             <EmirDuzenle emir={adimliEmir} kunye={emir} kapat={() => { setDuzenleAcik(false); }} degisti={parcalar?.yenile} adetDegistir={parcalar ? adetDegistir : undefined} />

@@ -115,7 +115,7 @@ describe('4678 emirde adımlar ortak tabloda', () => {
 
   it('ekleme kipi komşu adıma göre yer gösterir: açılınca sıralama kalkar, sonra sıralanırsa yerler gizlenir', async () => {
     const acilan = vi.fn();
-    const tablo = await kur({ ekleme: { acik: null, ac: acilan, panel: null } });
+    const tablo = await kur({ ekleme: { ac: acilan } });
     const sirala = () => { fireEvent.click(within(tablo).getByRole('button', { name: /^OP(?! \d).*sırala|^OP$/ })); };
     sirala(); sirala();
     expect(sira(tablo)).toEqual(['20', '10']);
@@ -130,7 +130,7 @@ describe('4678 emirde adımlar ortak tabloda', () => {
     expect(within(tablo).queryByRole('button', { name: /^Buraya ekle: / })).toBeNull();
   });
 
-  const ekle = { acik: null, ac: vi.fn(), panel: null };
+  const ekle = { ac: vi.fn() };
   const yerler = (tablo: HTMLElement) => within(tablo).queryAllByRole('button', { name: /^Buraya ekle: / });
   it('ekleme kipi durum sayacı süzgecini kaldırır; kip açıkken süzülürse ekleme yerleri gizlenir', async () => {
     const tablo = await kur({ ekleme: ekle });
@@ -160,13 +160,6 @@ describe('4678 emirde adımlar ortak tabloda', () => {
     suz();
     expect(sira(tablo)).toEqual(['10']);
     expect(yerler(tablo)).toHaveLength(0);
-  });
-
-  it('açık ekleme yerinde form o adımın hemen üstünde çizilir, öteki yerde düğme kalır', async () => {
-    const tablo = await kur({ ekleme: { ...ekle, acik: 10, panel: <p>ORN ekleme formu</p> } });
-    const form = within(tablo).getByText('ORN ekleme formu');
-    expect(form.closest('tr')?.nextElementSibling?.getAttribute('data-satir')).toBe('20');
-    expect(yerler(tablo).map((d) => d.getAttribute('aria-label'))).toEqual(['Buraya ekle: OP 10 önüne']);
   });
 
   it('hiçbir adımın önüne eklenemiyorsa "Adım ekle" çıkmaz', async () => {

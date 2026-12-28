@@ -49,6 +49,7 @@
   margin: 0 calc(-1 * var(--b-5)) calc(-1 * var(--b-5)); padding: var(--b-3) var(--b-5);
   background: var(--panel-solid); border-top: var(--cizgi-ince) solid var(--edge);
 }
+@media (min-width: 768px) { .tc-rr3-panel[data-yeni-emir] > .tc-rr3-arac[data-alt] { border-radius: 0 0 var(--yari-3) var(--yari-3); } }
 /* Telefonda pencere gövdesinin iç boşluğu --b-4'tür (pencere.css); çubuk ona göre kenara uzanır, yatay taşmaz. */
 @media (max-width: 767px) {
   .tc-rr3-panel[data-yeni-emir] > .tc-rr3-arac[data-alt] { bottom: calc(-1 * var(--b-4)); margin: 0 calc(-1 * var(--b-4)) calc(-1 * var(--b-4)); padding: var(--b-3) var(--b-4); }
@@ -369,9 +370,8 @@ small.tc-rr3-plan-alt[data-ton="uyari"] { color: var(--hold); }
 .tc-rr3-uyari-kutu[data-ton="engel"] { border-color: var(--stop); }
 .tc-rr3-uyari-kutu[data-ton="engel"] > svg { color: var(--stop); }
 /* Adımların arasına adım ekleme (3039): başlamamış adımın üstünde ince "Buraya adım ekle" satırı; form aynı yerde açılır. */
-.tc-rr3-adimlar > li.tc-rr3-araya-yer, .tc-rr3-adimlar > li.tc-rr3-araya-panel { display: block; padding-block: 0; }
+.tc-rr3-adimlar > li.tc-rr3-araya-yer { display: block; padding-block: 0; }
 .tc-rr3-adimlar > li.tc-rr3-araya-yer + li { border-top: 0; }
-.tc-rr3-adimlar > li.tc-rr3-araya-panel { padding-block: var(--b-2); background: var(--panel-solid); }
 .tc-rr3-araya { min-height: var(--dokunma-yogun); font-size: var(--yazi-s); color: var(--muted); }
 /* Emir sayfasında (3039) satırın sağı statü ve menü taşır; dar ekranda adın altına iner, ad sütunu daralmaz. */
 @media (max-width: 767px) {

@@ -25,6 +25,8 @@ import { EmirDuzenle } from './EmirDuzenle.tsx';
 import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { STATU } from './adim-durumu.ts';
 import { adimOzeti } from './adim-ozeti.ts';
+import { IsAcmaPenceresi } from './is-acma/IsAcmaPenceresi.tsx';
+import { useIsAcmaTurleri, type IsAcmaTuru, type IsAcmaYuvalari } from './is-acma/ortak.tsx';
 import { kisaEmir } from './kisa-emir.tsx';
 import './uretim-emirleri.css';
 
@@ -198,17 +200,23 @@ const BITEN_CIPLER: readonly { deger: '' | 'bitti' | 'iptal'; baslik: string }[]
   { deger: '', baslik: 'Tümü' }, { deger: 'bitti', baslik: 'Bitti' }, { deger: 'iptal', baslik: 'İptal' },
 ];
 
-// Emrin ana yeri burasıdır (3003 a): emir burada açılır, ayrıntısında plana alınır, bölünür ve iptal edilir. Açma penceresi Reçete ve
-// Rota'nın formudur (rota seçimi ve plan onun köprüsünde); bu modül alt kattadır (ADR 0006), pencereyi üstteki modül parametre olarak
-// verir (`emirAcma`). Düğme yalnız açabilene görünür. `?yeni=1` (Ctrl K, Reçete ve Rota) pencereyi açar, `urun=` ürünü seçili getirir,
+// Emrin ana yeri burasıdır (3003 a): emir burada açılır, ayrıntısında plana alınır, bölünür ve iptal edilir. Yeni emir ve ek adım formu
+// Reçete ve Rota'nındır (rota seçimi ve plan onun köprüsünde); bu modül alt kattadır (ADR 0006), formları üstteki modül parametre olarak
+// verir (`emirAcma`). Düğme yalnız bir iş açabilene görünür; yeni emir açamayan emir seçerek iş ekler. `?yeni=1` (Ctrl K, Reçete ve Rota) pencereyi açar, `urun=` ürünü seçili getirir,
 // `tur=` ve `adet=` formu doldurur (3296: başlamış emirden ayrılamayan parti için "FAI için yeni emir aç");
 // istek bir kez karşılanır ve adresten düşer.
 export interface YeniEmirIstegi { urun: string | null; tur?: string | null; adet?: string | null; rota?: string | null }
 export interface EmirAcmaYuvasi {
   acabilir: boolean;
-  // Başlıktaki ek düğmeler (Excel) ve açma penceresi; `yeni` null ise pencere kapalıdır.
-  ciz: (yeni: YeniEmirIstegi | null, kapat: () => void) => ReactNode;
+  // Başlıktaki ek düğmeler (Excel); yalnız yeni emir açabilene çizilir.
+  ustDugmeler: ReactNode;
+  // Düğmeleri ve pencereyi üst modülün köprüsüyle sarar.
+  sar: (icerik: ReactNode) => ReactNode;
+  yeniEmir: (istek: YeniEmirIstegi, kapat: () => void) => ReactNode;
+  isAcma: IsAcmaYuvalari;
 }
+const YUVASIZ: IsAcmaYuvalari = {};
+interface AcikPencere { ilk: IsAcmaTuru | null; istek: YeniEmirIstegi }
 
 const ACIK_SAYFA_BOYU = 50;
 
@@ -236,10 +244,14 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const acabilir = emirAcma?.acabilir ?? false;
   const genis = useGenisEkran();
   const [adres, adresYaz] = useSearchParams();
-  const [yeni, setYeni] = useState<YeniEmirIstegi | null>(null);
+  const isTurleri = useIsAcmaTurleri({ yeni: acabilir, yuvalar: emirAcma?.isAcma ?? YUVASIZ });
+  const [pencere, setPencere] = useState<AcikPencere | null>(null);
+  const pencereKapat = () => { setPencere(null); };
   useEffect(() => {
     if (!adres.has('yeni')) return;
-    if (adres.get('yeni') === '1' && acabilir) setYeni({ urun: adres.get('urun'), tur: adres.get('tur'), adet: adres.get('adet'), rota: adres.get('rota') });
+    if (adres.get('yeni') === '1' && acabilir) {
+      setPencere({ ilk: 'yeni', istek: { urun: adres.get('urun'), tur: adres.get('tur'), adet: adres.get('adet'), rota: adres.get('rota') } });
+    }
     adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['yeni', 'urun', 'tur', 'adet', 'rota']) y.delete(k); return y; }, { replace: true });
   }, [adres, acabilir]);
   const adresGorunumu = adres.get('gorunum');
@@ -406,14 +418,26 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     <Kart>
       {/* Kartın kendi başlığı yerine: genişlik değişince (tablet dönünce) düğme satır değiştirir ama yeniden kurulmaz, açık form kaybolmaz. */}
       <div className="tc-emir-sekme-satiri">
-        {(!genis || acabilir) && (
+        {(!genis || isTurleri.length > 0) && (
           <header className="tc-kart-ust">
             {!genis && <div className="tc-kart-bas"><h2 className="tc-kart-baslik">Üretim Emirleri</h2></div>}
-            {acabilir && (
+            {emirAcma && isTurleri.length > 0 && (
               <div className="tc-kart-sag" key="sag">
                 <div className="tc-emir-ust tc-emir-ust-sag">
-                  {emirAcma?.ciz(yeni, () => { setYeni(null); })}
-                  <Dugme tur="birincil" simge="plus" onClick={() => { setYeni({ urun: null }); }}>Yeni üretim emri</Dugme>
+                  {(acabilir || pencere !== null) && emirAcma.sar(
+                    <>
+                      {acabilir && emirAcma.ustDugmeler}
+                      {pencere !== null && (
+                        <IsAcmaPenceresi
+                          ilk={pencere.ilk} turler={isTurleri} kapat={pencereKapat}
+                          yuvalar={{ ...emirAcma.isAcma, yeniEmir: (kapat) => emirAcma.yeniEmir(pencere.istek, kapat) }}
+                        />
+                      )}
+                    </>,
+                  )}
+                  <Dugme tur="birincil" simge="plus" onClick={() => { setPencere({ ilk: acabilir ? 'yeni' : null, istek: { urun: null } }); }}>
+                    {acabilir ? 'Yeni üretim emri' : 'Emre iş ekle'}
+                  </Dugme>
                 </div>
               </div>
             )}

@@ -1,16 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Dugme, DurumKutusu, Menu, Pencere, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Menu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { RrSaglayici } from '../ReceteRotaYeni.tsx';
 import { sekmeAdresi, type SekmeAnahtari, type YonlenenAnahtar } from '../sekmeler.ts';
 import { anahtarlar, useRrVerisi, type RrVerisi } from '../veri.ts';
 import { useRrYetkisi } from '../yetki.ts';
 import type { AdimTablosuYuvasi } from '../../../uretim-emirleri/disari.ts';
-import { EmirAdimBolumu, EmirIslemDugmeleri, EmirMalzemeBolumu } from './EmirAyrintisi.tsx';
+import { EkAdimFormu } from './EkAdim.tsx';
+import { EmirAdimBolumu, EmirIslemDugmeleri, EmirMalzemeBolumu, ekYerleri } from './EmirAyrintisi.tsx';
 import { EmirExcelMenusu, ExcelMenusu, type ExcelPenceresiTuru } from './ExcelGirisi.tsx';
 import { useEmirKomutu } from './komut.ts';
+import { emirAdimlari } from './kurallar.ts';
+import { ReworkAdimi } from './ReworkAdimi.tsx';
 import { YeniEmirFormu } from './UretimEmirleri.tsx';
 import './emirler.css';
 
@@ -34,8 +37,6 @@ export function EmirAlani({ children }: { children: ReactNode }) {
 }
 
 export interface EmirAcmaOzellikleri {
-  // Pencere açık mı; kapat ve açılınca emrin kayıt numarası (Üretim Emirleri ayrıntısının adresi).
-  acik: boolean;
   kapat: () => void;
   ilkUrun: string | null;
   // 3296: başlamış emirden ayrılamayan parti için form türü ve adedi dolu açılır.
@@ -45,9 +46,10 @@ export interface EmirAcmaOzellikleri {
   ilkRota?: string | null;
 }
 
-export function YeniEmirPenceresi({ acik, kapat, ilkUrun, ilkTur = null, ilkAdet = null, ilkRota = null }: EmirAcmaOzellikleri) {
+// İş açma penceresinin "Yeni emir" alanı; açılan emrin sayfasına gidilir.
+export function YeniEmirAlani({ kapat, ilkUrun, ilkTur = null, ilkAdet = null, ilkRota = null }: EmirAcmaOzellikleri) {
   const yetki = useRrYetkisi();
-  const veri = useRrVerisi(acik && yetki.oku);
+  const veri = useRrVerisi(yetki.oku);
   const komut = useEmirKomutu();
   const istemci = useQueryClient();
   const yonlen = useNavigate();
@@ -59,7 +61,7 @@ export function YeniEmirPenceresi({ acik, kapat, ilkUrun, ilkTur = null, ilkAdet
     void yonlen(kayitNo === undefined ? '/uretim-emirleri' : `/uretim-emirleri/${String(kayitNo)}`);
   };
   return (
-    <Pencere acik={acik} kapat={kapat} baslik="Yeni üretim emri" tur="yan">
+    <>
       {veri.isPending && <DurumKutusu durum="yukleniyor" />}
       {veri.isError && <DurumKutusu durum="hata" mesaj="Ürün ve rota listesi alınamadı." yenile={() => { void veri.refetch(); }} />}
       {d && !d.emirler && <DurumKutusu durum="bos" mesaj="Üretim emirlerini okuma yetkiniz yok; emir açılamaz." />}
@@ -75,8 +77,32 @@ export function YeniEmirPenceresi({ acik, kapat, ilkUrun, ilkTur = null, ilkAdet
           <YeniEmirFormu durum={d} yetki={yetki} komut={komut} git={(a) => { kapat(); sekmeyeGit(a); }} ilkUrun={ilkUrun} ilkTur={ilkTur} ilkAdet={ilkAdet} ilkRota={ilkRota} acildi={acildi} vazgec={kapat} />
         </div>
       )}
-    </Pencere>
+    </>
   );
+}
+
+const useEmir = (kayitNo: number) => {
+  const yetki = useRrYetkisi();
+  const veri = useRrVerisi(yetki.oku);
+  return { veri, durum: veri.data?.durum, emir: veri.data?.durum.emirler?.orders.find((x) => x.kayitNo === kayitNo) ?? null };
+};
+const EmirYok = ({ veri }: { veri: ReturnType<typeof useRrVerisi> }) => (veri.isPending ? <DurumKutusu durum="yukleniyor" />
+  : <DurumKutusu durum="hata" mesaj="Emrin adımları alınamadı." yenile={() => { void veri.refetch(); }} />);
+
+// İş açma penceresinin "Ek adım" alanı. Emrin açık olup olmadığını pencere sunucudan okur; rotasız emrin adımları kendi listesindedir.
+export function EkAdimAlani({ emirId, ilkYer, alt, kapat }: { emirId: number; ilkYer: number | null; alt: HTMLElement | null; kapat: () => void }) {
+  const komut = useEmirKomutu();
+  const { veri, durum, emir } = useEmir(emirId);
+  if (!durum || emir === null) return <EmirYok veri={veri} />;
+  if (emir.rotasiz) return <Bant ton="uyari" rol="note">Rotasız emirde adımlar emir sayfasının “İş emirleri” sekmesinde eklenir.</Bant>;
+  return <EkAdimFormu durum={durum} emir={emir} yerler={ekYerleri(durum, emir, emirAdimlari(durum, emir))} komut={komut} kapat={kapat} ilkYer={ilkYer} alt={alt} />;
+}
+
+// Kalitenin rework kararından sonra boş duran adım.
+export function ReworkDoldurma({ emirId, isEmriId, kapat }: { emirId: number; isEmriId: number; kapat: () => void }) {
+  const komut = useEmirKomutu();
+  const { veri, durum, emir } = useEmir(emirId);
+  return !durum || emir === null ? <EmirYok veri={veri} /> : <ReworkAdimi acik kapat={kapat} durum={durum} emir={emir} isEmriId={isEmriId} komut={komut} />;
 }
 
 // Bu dosyanın bileşenleri EmirAlani içinde çizilir.

@@ -1,5 +1,5 @@
 import { beforeAll, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -7,7 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { KayitlarCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import { BildirimSaglayici, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
+import { BildirimSaglayici, Pencere, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import { ReceteRotaYeni, RrSaglayici } from './ReceteRotaYeni.tsx';
 import { SEKMELER, sekmeAdresi } from './sekmeler.ts';
 import { UretimEmirleri as EmirListesi } from './emirler/UretimEmirleri.tsx';
@@ -15,7 +15,7 @@ import { useRrVerisi } from './veri.ts';
 import { useRrYetkisi } from './yetki.ts';
 import { ProsesSartnameleri } from './sartnameler/ProsesSartnameleri.tsx';
 import { rotalar } from '../rotalar.tsx';
-import { EmirAlani, EmirParcasi, YeniEmirPenceresi } from './emirler/UretimEmirleriIcin.tsx';
+import { EkAdimAlani, EmirAlani, EmirParcasi, YeniEmirAlani } from './emirler/UretimEmirleriIcin.tsx';
 
 // Yeni Reçete ve Rota ekranı testlerinin ortak kurulumu (R1-R3 de kullanır). Kullanıcılar ve kayıtlar uydurmadır.
 const kisi = (id: number, islemler: string[]): Kullanici => ({ id, ad: `Deneme ${id}`, islemler: islemler as Kullanici['islemler'] });
@@ -173,6 +173,8 @@ function ueSar(adres: string, icerik: ReactNode) {
   return istemci;
 }
 
+const AdresSorgusu = () => <p aria-label="Adres sorgusu">{useLocation().search}</p>;
+
 function GidilenAdres() {
   const yer = useLocation();
   const durum = yer.state as { taslak?: readonly { malzeme: { kod: string }; miktar: number; gerekenTarih: string | null; emirler: string[] }[]; uretimEmriId?: number } | null;
@@ -191,11 +193,25 @@ export function yeniEmirAc(ilkUrun: string | null = '11', kapat: () => void = ()
   return ueSar('/uretim-emirleri', (
     <EmirAlani>
       <section aria-label="Üretim emirleri">
-        <YeniEmirPenceresi acik kapat={kapat} ilkUrun={ilkUrun} ilkAdet={ilkAdet} />
+        <Pencere acik kapat={kapat} baslik="Yeni üretim emri" tur="yan"><YeniEmirAlani kapat={kapat} ilkUrun={ilkUrun} ilkAdet={ilkAdet} /></Pencere>
       </section>
     </EmirAlani>
   ));
 }
+
+// İş açma penceresinin "Ek adım" alanı; düğmeleri pencerenin alt şeridine çizilir.
+function EkAdimKutusu({ emirId, ilkYer, kapat }: { emirId: number; ilkYer: number | null; kapat: () => void }) {
+  const [alt, altYaz] = useState<HTMLElement | null>(null);
+  return (
+    <section aria-label="Ek adım">
+      <EkAdimAlani emirId={emirId} ilkYer={ilkYer} alt={alt} kapat={kapat} />
+      <div ref={altYaz} />
+    </section>
+  );
+}
+export const ekAdimAc = (ilkYer: number | null = null, kapat: () => void = () => undefined, emirId = 61) => ueSar('/uretim-emirleri', (
+  <EmirAlani><EkAdimKutusu emirId={emirId} ilkYer={ilkYer} kapat={kapat} /></EmirAlani>
+));
 
 export function emirSayfasiAc(kayitNo = 61, arama = '', baglantilar?: readonly MenuOgesi[]) {
   return ueSar(`/uretim-emirleri/${String(kayitNo)}${arama}`, (
@@ -204,6 +220,7 @@ export function emirSayfasiAc(kayitNo = 61, arama = '', baglantilar?: readonly M
         <EmirParcasi kayitNo={kayitNo} parca="islemler" baglantilar={baglantilar} />
         <EmirParcasi kayitNo={kayitNo} parca="adimlar" />
         <EmirParcasi kayitNo={kayitNo} parca="malzeme" />
+        <AdresSorgusu />
       </section>
     </EmirAlani>
   ));
