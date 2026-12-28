@@ -124,6 +124,27 @@ describe('talepte emir önerisi (5442, gerçek PostgreSQL)', () => {
     assert.deepEqual([s.miktar, s.hesap?.stoktan, s.acik.map((x) => x.miktar)], [20, 40, [20]]);
   });
 
+  test('güncelleme talebi eskisinin yerine sayılır, ikisi toplanmaz', async () => {
+    const ham = await kartAc('hammadde');
+    const emir = await emirAc(ham, 10);
+    const t = await talepAc(ham, '30', emir);
+    assert.equal(await miktar(emir, ham), 70);
+    await sahip().sorgu("UPDATE satin_alma_talep SET durum = 'teklif_isteniyor' WHERE id = $1", [t.id]);
+    await tamam(c.yonetici, 'POST', `/satin-alma-talepleri/${t.id}/guncelleme-ac`, { id: randomUUID(), surum: t.surum, ihtiyacTarihi: null, aciklama: 'ORN', kalemler: [{ id: t.kalemler[0]!.id, miktar: '50' }] });
+    const s = await satir(emir, ham);
+    assert.deepEqual([s.miktar, s.acik.map((x) => x.miktar)], [50, [50]]);
+  });
+
+  test('kapatılan siparişin gelmeyen kısmı yeniden istenir', async () => {
+    const ham = await kartAc('hammadde');
+    const emir = await emirAc(ham, 10);
+    const siparis = await siparisVer(ham, '60', emir);
+    await giris(ham, '20', siparis);
+    assert.equal(await miktar(emir, ham), 40);
+    await sahip().sorgu("UPDATE satin_alma_siparis p SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'ORN-1', logo_kapatma_durumu = 'bekliyor' FROM satin_alma_siparis_satiri s WHERE s.id = $1 AND p.talep_id = s.talep_id", [siparis]);
+    assert.equal(await miktar(emir, ham), 80);
+  });
+
   test('18 (T2): ana işe bağlı alım partilere yeniden önerilmez', async () => {
     const ham = await kartAc('hammadde');
     const ana = await emirAc(ham, 10);

@@ -102,7 +102,7 @@ describe('5442 emir önerisi', () => {
     await emirSec(1);
     await bas('Hepsini ekle');
     expect(miktarlar()).toEqual(['60', '7']);
-    expect((await screen.findByText(/2 malzeme eklendi; 1 malzeme atlandı/))).toBeTruthy();
+    expect((await screen.findByText(/^2 malzeme eklendi\. 1 malzeme atlandı/))).toBeTruthy();
     const b = (await bolum()).textContent;
     for (const m of ['Emre bağlı olmayan 40 kg açık alım var; düşülmedi.', 'kartsız 1 kalem', 'ORN-M-8 için 2 kg açık alım var (TLP-ORN-7)', 'Alınacağı kalmayan malzeme', 'Bu emre siparişte 9 (SIP-ORN-1)']) expect(b).toContain(m);
   });
@@ -177,6 +177,36 @@ describe('5442 emir önerisi', () => {
     await waitFor(() => { expect(gonderilen).toHaveLength(1); });
   });
 
+  it('gönderirken okuma sürerken form değişirse talep gitmez ve nedeni yazar', async () => {
+    let birak = (_: EmirOnerileriCevabi) => {};
+    oneriler = { 1: cevap(1, [satir(3, 60)]) };
+    await ac();
+    await emirSec(1);
+    await bas('ORN-M-3: 60 kg ekle');
+    oneriler[1] = new Promise((r) => { birak = r; });
+    await gonder();
+    fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '15' } });
+    await act(async () => { birak(cevap(1, [satir(3, 60)])); });
+    expect(await screen.findByText('Form değişti, talep gönderilmedi. Yeniden gönderin.')).toBeTruthy();
+    expect(gonderilen).toHaveLength(0);
+    await gonder();
+    await waitFor(() => { expect(kalemler()).toEqual([[3, '15', 1]]); });
+  });
+
+  it('sıradaki elle yazılmış kalem emir değişince formdaki gibi yeni emri izler; öneriden gelen hizmette tür değişir', async () => {
+    oneriler = { 1: cevap(1, [satir(3, 60)], { hizmet: [adim] }), 2: cevap(2, []) };
+    await ac();
+    await emirSec(1);
+    fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '4' } });
+    await bas('Op 40 · ORN kaplama: hizmet talebi aç');
+    await bas('Hizmet');
+    expect(((await dugme('Malzeme')) as HTMLButtonElement).disabled).toBe(false);
+    await emirSec(2);
+    await bas('Malzeme');
+    expect(miktarlar()).toEqual(['4']);
+    expect(screen.getAllByRole('button', { name: 'Kalemin üretim emri' }).map((x) => x.textContent)).toEqual(['ORN-UE-2']);
+  });
+
   it('karar a: malzeme doluyken seçilen hizmet sırada bekler; malzeme gönderilince form aynı emirle Hizmet olur, gönderilince pencere kapanır', async () => {
     oneriler = { 1: cevap(1, [satir(3, 60)], { hizmet: [adim] }) };
     cizimler = [cizim];
@@ -194,12 +224,18 @@ describe('5442 emir önerisi', () => {
     expect(screen.getByText('1 hizmet kalemi sırada bekliyor.')).toBeTruthy();
     acCevabi = () => new Response(JSON.stringify({ id: 'm1', no: 'TLP-ORN-1', durum: 'acik' }));
     await gonder();
-    expect(await screen.findByText('TLP-ORN-1 açıldı.')).toBeTruthy();
+    expect(await screen.findByText('TLP-ORN-1 açıldı; satın almaya düştü.')).toBeTruthy();
+    // Hızlı ikinci basış, daha görülmemiş hizmet talebini göndermez; odak yeni kalemlerdedir.
+    fireEvent.submit(screen.getByRole('button', { name: 'Talebi gönder' }).closest('form')!);
+    expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Kalemler' }));
     expect(bitti).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Hizmet' }).getAttribute('aria-pressed')).toBe('true');
     expect(miktarlar()).toEqual(['12']);
     expect(notlar.at(-1)).toBe('TLP-ORN-1 açıldı; ekrandaki hizmet talebi daha gönderilmedi.');
     acCevabi = () => new Response(JSON.stringify({ id: 'h1', no: 'TLP-ORN-2', durum: 'acik' }));
+    await waitFor(() => { expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 4000 });
+    expect(gonderilen).toHaveLength(2);
     await gonder();
     await waitFor(() => { expect(bitti).toHaveBeenCalledWith(true); });
     const [ret, malzeme, hizmet] = gonderilen;
@@ -222,6 +258,42 @@ describe('5442 emir önerisi', () => {
     expect(screen.queryByText(/sırada bekliyor\./)).toBeNull();
   });
 
+  it('tür değişince yazılmış kalem silinmez, sıraya geçer; boş formdan eklenen malzeme sıradakilerin yanına gelir', async () => {
+    oneriler = { 1: cevap(1, [satir(3, 60), satir(4, 8), satir(5, 7)], { hizmet: [adim] }) };
+    await ac();
+    await emirSec(1);
+    await bas('ORN-M-3: 60 kg ekle');
+    await bas('ORN-M-4: 8 kg ekle');
+    await bas('Hizmet');
+    expect(screen.getByText('2 malzeme kalemi sırada bekliyor.').parentElement!.textContent).toContain('Göndermek için talep türünden Malzeme seçin.');
+    await bas('Malzeme');
+    expect(miktarlar()).toEqual(['60', '8']);
+    await bas('Hizmet');
+    await bas('ORN-M-5: 7 kg ekle');
+    expect(screen.getByRole('button', { name: 'Malzeme' }).getAttribute('aria-pressed')).toBe('true');
+    expect(miktarlar()).toEqual(['60', '8', '7']);
+    expect(screen.queryByText(/sırada bekliyor\./)).toBeNull();
+    await bas('Hizmet');
+    await bas('Sıradakini sil');
+    await bas('Malzeme');
+    expect(miktarlar()).toEqual(['']);
+  });
+
+  it('50 kalem sınırında gerçek sayı yazılır, sığmayan satırın düğmesi kapanır; uzun liste kısa açılır', async () => {
+    oneriler = { 1: cevap(1, Array.from({ length: 53 }, (_, i) => satir(i + 1, i + 1))) };
+    await ac();
+    await emirSec(1);
+    const b = await bolum();
+    await dugme('ORN-M-1: 1 kg ekle');
+    expect(within(b).getAllByRole('listitem')).toHaveLength(10);
+    await bas('Hepsini ekle');
+    expect(await screen.findByText('50 malzeme eklendi. 3 malzeme sığmadı: bir talepte en çok 50 kalem olur, kalanı ikinci taleple isteyin.')).toBeTruthy();
+    expect(miktarlar()).toHaveLength(50);
+    await bas('Tümünü göster (53)');
+    const sigmayan = (await dugme('ORN-M-51: 51 kg ekle')) as HTMLButtonElement;
+    expect([sigmayan.disabled, sigmayan.title]).toEqual([true, 'Talep dolu; kalanı ikinci taleple isteyin.']);
+  }, 20_000);
+
   it('yetkisi olmayana ve hesaplanamayana sıfır yazılmaz; hizmet görmeyene hizmet bölümü çıkmaz', async () => {
     oneriler = { 1: cevap(1, [], { malzeme: { durum: 'yetki-yok' }, hizmet: null }), 2: cevap(2, [], { malzeme: { durum: 'hesaplanamadi' } }) };
     await ac();
@@ -232,13 +304,15 @@ describe('5442 emir önerisi', () => {
     expect(await screen.findByText(/hesaplanamadı/)).toBeTruthy();
   });
 
-  it('çizim bir listedir; emre başka revizyon sabitlenmişse yazar', async () => {
+  it('çizim önerisi yalnız Çizim bölümündedir; emre başka revizyon sabitlenmişse yazar', async () => {
     oneriler = { 1: cevap(1, [satir(3, 60)], { sabitCizim: { belgeId: 5, revizyonId: 51, revKodu: 'A' } }) };
     cizimler = [cizim];
     await ac();
     await emirSec(1);
-    await bas('Emrin çizimi ORN-CZ-5: ekle');
-    expect((await bolum()).textContent).toContain('Emir Rev A ile açıldı; burada yayındaki revizyon eklenir.');
+    const cizim_ = within(screen.getByRole('region', { name: 'Çizim' }));
+    fireEvent.click(await cizim_.findByRole('button', { name: 'ORN-CZ-5: ekle' }));
+    expect(cizim_.getByRole('group', { name: 'Önerilen çizimler' }).textContent).toContain('Emir Rev A ile açıldı; burada yayındaki revizyon eklenir.');
+    expect((await bolum()).textContent).not.toContain('ORN-CZ-5');
     expect(screen.queryByRole('button', { name: 'ORN-CZ-5: ekle' })).toBeNull();
     await bas('ORN-M-3: 60 kg ekle');
     await gonder();

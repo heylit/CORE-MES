@@ -3,7 +3,7 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 5442: talepte emir seçilince kalan ihtiyaç önerilir. Malzeme talebi gönderilince form aynı emirle Hizmet'e geçer. ORN- sentetik veri, yazma gitmez.
 const ONERI = {
-  emirId: 31, emirNo: 'ORN-UE-0031', sabitCizim: null,
+  emirId: 31, emirNo: 'ORN-UE-0031', sabitCizim: { belgeId: 3, revizyonId: 30, revKodu: 'A' },
   malzeme: {
     durum: 'hesaplandi', gerekenTarih: '2026-11-03', uyarilar: [], listeDisi: [], kartsiz: 0,
     satirlar: [
@@ -20,7 +20,7 @@ test('5442: emrin ihtiyacı eklenir, hizmet sırada bekler, malzeme gönderilinc
   const gonderilen: { tur: string; uretimEmriId: number | null; kalemler: { malzemeNo: number | null; isEmriId: number | null; miktar: string; ihtiyacTarihi?: string | null }[] }[] = [];
   await page.route('**/api/satin-alma-acik-emirler', (r) => r.fulfill({ json: { emirler: [{ id: 31, emirNo: 'ORN-UE-0031', parcaNo: 'ORN-P-9', parcaAd: 'ORN burç', durum: 'planli', proje: null }] } }));
   await page.route('**/api/satin-alma-talepleri/emir-onerileri?*', (r) => r.fulfill({ json: ONERI }));
-  await page.route('**/api/satin-alma-cizim-secici/cizimler?*', (r) => r.fulfill({ json: { oneriler: [], projeCizimleri: [], bulunan: [] } }));
+  await page.route('**/api/satin-alma-cizim-secici/cizimler?*', (r) => r.fulfill({ json: { oneriler: [{ belgeId: 3, revizyonId: 31, ad: 'ORN burç resmi', revKodu: 'B', pdf: true, malzemeNo: 9, kullanim: null, emirNo: 'ORN-UE-0031' }], projeCizimleri: [], bulunan: [] } }));
   await page.route('**/api/satin-alma-talepleri/hizli-ac', (r) => {
     gonderilen.push(r.request().postDataJSON() as typeof gonderilen[number]);
     return r.fulfill({ json: { id: `t${String(gonderilen.length)}`, no: `ORN-TLP-${String(20 + gonderilen.length)}`, durum: 'acik', kalemler: [] } });
@@ -31,11 +31,15 @@ test('5442: emrin ihtiyacı eklenir, hizmet sırada bekler, malzeme gönderilinc
   await page.getByRole('listbox', { name: 'Üretim emri' }).getByRole('option', { name: /ORN-UE-0031/ }).click();
   const bolum = form.getByRole('region', { name: 'Bu emrin ihtiyaçları' });
   await bolum.getByRole('button', { name: 'Hepsini ekle' }).click();
-  await expect(bolum.getByText(/2 malzeme eklendi; 1 malzeme atlandı/)).toBeVisible();
+  await expect(bolum.getByText(/2 malzeme eklendi\. 1 malzeme atlandı/)).toBeVisible();
   await bolum.getByRole('button', { name: 'ORN-SR-004: 20 adet ekle' }).click();
   // Basılan düğme kalkınca odak satırda kalır; klavye kişiyi formun dışına atmaz.
   expect(await page.evaluate(() => document.activeElement?.textContent)).toContain('ORN-SR-004');
   await bolum.getByRole('button', { name: 'Op 40 · ORN kaplama: hizmet talebi aç' }).click();
+  // Çizim önerisi eklendiği bölümdedir, ihtiyaçların arasında değil.
+  await expect(bolum.getByText('ORN burç resmi')).toHaveCount(0);
+  await form.getByRole('button', { name: 'Çizime git' }).click();
+  await expect(form.getByRole('region', { name: 'Çizim' }).getByText(/Emir Rev A ile açıldı/)).toBeInViewport();
   await bolum.scrollIntoViewIfNeeded();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   // Kapatılmak istenince bekleyen hizmet söylenir.
@@ -43,8 +47,11 @@ test('5442: emrin ihtiyacı eklenir, hizmet sırada bekler, malzeme gönderilinc
   await expect(page.getByText(/Sırada bekleyen 1 hizmet kalemi de gönderilmedi/)).toBeVisible();
   await page.getByRole('button', { name: 'Vazgeç' }).last().click();
   await form.getByRole('button', { name: 'Talebi gönder' }).click();
-  await expect(form.getByText('ORN-TLP-21 açıldı.', { exact: true })).toBeInViewport();
+  await expect(form.getByText('ORN-TLP-21 açıldı; satın almaya düştü.', { exact: true })).toBeInViewport();
   await expect(form.getByRole('button', { name: 'Hizmet', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Çift basışın ikincisi hizmet talebini göndermez: düğme geçişten sonra kısa süre kapalıdır.
+  await expect(form.getByRole('button', { name: 'Talebi gönder' })).toBeDisabled();
+  expect(gonderilen).toHaveLength(1);
   await form.getByRole('button', { name: 'Talebi gönder' }).click();
   await expect(form).toBeHidden();
   expect(gonderilen.map((g) => [g.tur, g.uretimEmriId, g.kalemler.map((k) => [k.malzemeNo, k.isEmriId, k.miktar])])).toEqual([
