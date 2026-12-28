@@ -258,6 +258,10 @@
   .tc-mk-ana .tc-tablo-kap[data-kaydir] td[data-sutun="kalite"] .tc-tablo-kes { max-inline-size: var(--menu-sabit); }
   .tc-mk-ana .tc-tablo-kap[data-kaydir] td[data-sutun="ad"] .tc-tablo-kes { max-inline-size: calc(var(--menu-genis) - var(--b-3)); }
 }
+/* Tablette Boşta da kaydırmadan görünür: Elde'yi sayılar değil "stok takibinde değil" genişletiyordu, o iki satıra iner. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] td[data-sutun="stok"] .tc-stokm-soluk { display: inline-block; max-inline-size: 5.5rem; white-space: normal; text-align: end; }
+}
 /* Süzgeç düğmeleri Ağaç ve Diğer ile aynı satırda akar. */
 .tc-mk-araclar > .tc-mk-suzler { display: contents; }
 .tc-mk-kalite { display: flex; gap: var(--b-2); min-width: 0; }
