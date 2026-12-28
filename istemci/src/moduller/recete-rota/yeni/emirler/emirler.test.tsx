@@ -1005,9 +1005,9 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     const d = adimli('serbest');
     const ana = d.emirler!.orders[0]!;
     d.emirler = { ...d.emirler!, orders: [...d.emirler!.orders, { ...ana, id: '62', kayitNo: 62, no: 'UE-0001/1', qty: 2, parentId: ana.id, surum: 4 }] };
-    const MADDELER = ['Adım ekle (ek, rework, tamir)', 'Böl (parti ya da kol)', 'Emir türünü değiştir', 'Ana emre geri kat', 'İptal et', 'Durdur ve arşive al'];
+    const MADDELER = ['Böl (parti ya da kol)', 'Emir türünü değiştir', 'Ana emre geri kat', 'İptal et', 'Durdur ve arşive al'];
     const BEKLENEN: readonly (readonly [string, readonly string[]])[] = [
-      ['uretim-emirleri.adim-yaz', ['Adım ekle (ek, rework, tamir)']],
+      ['uretim-emirleri.adim-yaz', []],
       ['uretim-emirleri.bol-birlestir', ['Böl (parti ya da kol)', 'Ana emre geri kat']],
       ['uretim-emirleri.duzenle', ['Emir türünü değiştir']],
       ['uretim-emirleri.iptal', ['İptal et']],

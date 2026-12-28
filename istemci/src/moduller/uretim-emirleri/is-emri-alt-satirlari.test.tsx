@@ -420,7 +420,7 @@ describe('4549 D4 emri düzenle', () => {
       'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi), 'GET /adimli-emirler/1': () => json(200, emirVerisi()),
       'GET /adimli-emirler/1/adet-onizleme': () => json(200, { surum: 4, adet: 10, engel: null, ihtiyac: [], uyarilar: [], planBayat: false, serbestKalan: [] }),
     });
-    ac([{ yol: '/uretim-emirleri', ekran: () => <UretimEmirleri emirAcma={{ acabilir: true, ciz: () => null }} /> }, { yol: '/uretim-emirleri/:id', ekran: adres }], '/uretim-emirleri');
+    ac([{ yol: '/uretim-emirleri', ekran: () => <UretimEmirleri emirAcma={{ acabilir: true, ustDugmeler: null, sar: (i) => i, yeniEmir: () => null, isAcma: {} }} /> }, { yol: '/uretim-emirleri/:id', ekran: adres }], '/uretim-emirleri');
     await screen.findByText('EM-1');
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
     fireEvent.click(await screen.findByRole('button', { name: 'Emri düzenle' }));
