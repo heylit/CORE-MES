@@ -4,9 +4,10 @@ import { kural } from '../kural.ts';
 // Üretim alanındaki her satırda (istasyon, fason, yolda, ara alan) emrin bıraktığından fazla aldığı miktar, orada duran emirsiz
 // parçadan karşılanabilir. Karşılanamıyorsa başka emrin parçası gitmiştir. Raf ve depo dışarıdadır: orada parça emre ayrılana kadar
 // kimsenin değildir. Kapanmış emrin artığı da kimsenin değildir, ama yalnız kapanışından sonraki net alım kadar: önce alınan parçanın o gün sahibi
-// vardı, sonradan yapılan başka çıkış bunu örtmez. Onaylı eksi başkasının parçası değildir, K1 bakar.
+// vardı, sonradan yapılan başka çıkış bunu örtmez. Onaylı eksi başkasının parçası değildir, K1 bakar. Başka iş için getirilmiş hammaddeyi kişi
+// uyarıyı onaylayarak da gönderebilir (5279); o teslimin notu parçanın kimin olduğunu yazar, geri alınması da onunla birlikte sayılmaz.
 export default kural({
-  no: 'K6', ad: 'Hiçbir hareket başka emrin parçasını kullanmaz', an: 'her-adim', dayanak: '4700, 4758',
+  no: 'K6', ad: 'Hiçbir hareket başka emrin parçasını kullanmaz', an: 'her-adim', dayanak: '4700, 4758, 5279',
   async kos(vt) {
     const satirlar = await vt.sorgu<{ yer: string; emir: string; alinan: string; birakilan: string; emirsiz: string }>(`
       WITH RECURSIVE ${AILE}, ${AYAK},
@@ -14,6 +15,8 @@ export default kural({
         SELECT a.malzeme_id, a.konum_id, a.parti_id, a.statu_id, f.ana_id, a.miktar, h.zaman
         FROM ayak a JOIN stok_hareketi h ON h.id = a.hareket_id JOIN stok_konum k ON k.id = a.konum_id LEFT JOIN aile f ON f.emir_id = a.uretim_emri_id
         WHERE k.tur IN ('istasyon', 'fason', 'yolda', 'ara_alan') AND NOT a.onayli_eksi
+          AND NOT (a.statu_id IS NULL AND EXISTS (SELECT FROM stok_teslim t WHERE t.hareket_id = COALESCE(h.geri_alinan_id, h.id) AND t.kaynak_konum_id = a.konum_id
+            AND t.aciklama ~ '^[^·]+ için getirilmişti( ·|$)'))
       ),
       net AS (
         SELECT x.malzeme_id, x.konum_id, x.parti_id, x.statu_id, x.ana_id, sum(x.miktar) AS miktar,

@@ -121,6 +121,16 @@ export const test = temel.extend<TestFixture, IsciFixture>({
     istek.fetch = (adres, secenek) => ozgun(adres, { maxRetries: 2, ...secenek });
     await kullan(context);
   },
+  // Araya giren testin `route.fetch`'i de aynı havuzdandır, yukarıdaki neden onda da geçerlidir.
+  page: async ({ page }, kullan) => {
+    const ozgun = page.route.bind(page);
+    page.route = (adres, isle, secenek) => ozgun(adres, (yol, istek) => {
+      const al = yol.fetch.bind(yol);
+      yol.fetch = (s) => al({ maxRetries: 2, ...s });
+      return isle(yol, istek);
+    }, secenek);
+    await kullan(page);
+  },
   ag: async ({ page }, kullan) => {
     const ag: Ag = {
       hatalar: [],

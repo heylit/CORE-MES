@@ -85,6 +85,8 @@ export const uretimGirisiKaydi = z.strictObject({
   kaynak: z.enum(['terminal', 'elle', 'smartes', 'gecmis', 'telafi', 'fason']).nullable(),
   kisi: z.string(),
   zaman: zamanSemasi,
+  // Firması seçilmeden yazılmış gidiş ya da dönüşte; ötekilerde null.
+  firmaNotu: z.string().nullable(),
 });
 export const uretimGirisiKayitlariCevabi = z.strictObject({
   emirNo: z.string(), opNo: SAYI, ad: z.string(),
@@ -108,12 +110,16 @@ export const uretimGirisiKontrolGovdesi = z.strictObject({
     isEmriId: KIMLIK, giden: toplam.optional(), saglam: toplam.optional(), hurda: toplam.optional(),
     // Dönüşün hizmet siparişi satırı ve gideni azalan parçanın döneceği yer: kendiliğinden bulunamıyorsa kişi seçer (uretimGirisiSecimi).
     siparisSatirId: KIMLIK.optional(), hedefKonumId: KIMLIK.optional(),
+    // Firması seçilmemiş fasonun gidişi firmayla birlikte yazılır; fasonIsaretle: fason işaretsiz tedarikçiyi işaretleme onayı.
+    // firmasiz: firma henüz belli değil; parça firmasız gider ya da döner, firma sonradan seçilir.
+    firmaId: KIMLIK.optional(), fasonIsaretle: z.boolean().optional(), firmasiz: z.literal(true).optional(),
     // SmartES'in saydığı operasyonda fark SmartES'e sonra girilecek mi, hiç girilmeyecek mi; hazır seçim yoktur, gerekiyorsa sorulur.
     telafi: z.enum(TELAFI_KIPLERI).optional(),
     // true: gelenin hepsi yazılınca operasyonu bitir; false: açık bırak. Verilmezse kural karar verir: hatalı parça beklenmiyorsa biter.
     // Yalnız bitirmek için görülen toplamlar değişmeden gelir (eski = yeni): kişi görmediği sayıyla bitirmesin.
     bitir: z.boolean().optional(),
   }).refine((o) => HUCRE_TURLERI.some((t) => o[t] !== undefined), { message: 'Toplam yazın.' })
+    .refine((o) => o.firmaId === undefined || o.firmasiz === undefined, { message: 'Firma ya seçilir ya da boş geçilir.', path: ['firmaId'] })
     .refine((o) => o.bitir !== true || (o.saglam !== undefined && o.hurda !== undefined), { message: 'Bitirirken görülen toplamların hepsi gelir.', path: ['bitir'] })).min(1).max(URETIM_GIRISI_EN_COK_DEGISIKLIK),
   // Sağlam ya da hurda artışında zorunlu; fasonda sorulmaz.
   operatorId: KIMLIK.nullable(),
@@ -151,6 +157,11 @@ export const uretimGirisiSecimi = z.discriminatedUnion('tur', [
   z.strictObject({ tur: z.literal('siparis'), isEmriId: KIMLIK, secenekler: z.array(z.strictObject({ id: KIMLIK, ad: z.string() })) }),
   z.strictObject({ tur: z.literal('yer'), isEmriId: KIMLIK }),
   z.strictObject({ tur: z.literal('telafi'), isEmriId: KIMLIK }),
+  // siparis: işin fason siparişi; tedarikçisi öneridir.
+  z.strictObject({
+    tur: z.literal('firma'), isEmriId: KIMLIK,
+    siparis: z.strictObject({ no: z.string().nullable(), firmaId: KIMLIK.nullable(), tedarikciAdi: z.string().nullable() }).nullable(),
+  }),
 ]);
 export const uretimGirisiKaydetCevabi = z.strictObject({ yazilan: SAYI, bitirilen: SAYI, uyarilar: z.array(z.string()) });
 

@@ -118,8 +118,10 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   const gorunumRolleri = gorunumRolKodlari(kullanici);
   const rolGorunumu = etkinGorunum(gorunumRolleri);
   const panoIslemleri = kapaliIslemler.size === 0 ? kullanici.islemler : kullanici.islemler.filter((i) => !kapaliIslemler.has(i));
+  // useTransitions={false}: adres hemen çizilir. Varsayılanda gecikir; o arada gelen ikinci "Sonraki sayfa" basışı eski sayfadan sayılır, adreste
+  // duran arama kutusu da hızlı yazanın ve okuyucunun harfini geri siler.
   return (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <BildirimSayfaIzleyici />
       <EkranAcilisIzleyici />
       <AcilisYonlendirmesi hedef={acilis} />

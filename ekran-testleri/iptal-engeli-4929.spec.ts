@@ -60,7 +60,8 @@ test.describe('sevkiyatı gören kişi', () => {
     const engel = await iptalPenceresi(page, 'Sipariş şimdi iptal edilemez');
     await expect(engel.getByText('Sevk işi #14, 10.07.2099')).toBeVisible();
     await engel.getByRole('button', { name: '#14 işine git' }).click();
-    await expect(page).toHaveURL(/\/sevkiyat\?tarih=2099-07-10/);
+    // Sevkiyatın kökü günün planına yönlendirir; ara adres yoklamaya denk gelmeyebilir, son adrese bakılır.
+    await expect(page).toHaveURL(/\/sevkiyat\/hafta\?tarih=2099-07-10/);
     expect(ag.yazmalar).toEqual([]);
   });
 });

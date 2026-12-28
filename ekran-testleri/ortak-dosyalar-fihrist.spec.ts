@@ -138,9 +138,11 @@ test.describe('ortak dosyalar, fihrist (5362)', () => {
     await dugmelerGorunur('ağacın ortası');
     await page.screenshot({ path: bilgi.outputPath('uzun-agac-panel.png') });
     // Panelin sonundaki sürüm satırı panel içinde kaydırılarak okunur, düğmelerin altında kalmaz.
-    await panel.locator('.tc-od-panel-ic').evaluate((k) => { k.scrollTop = k.scrollHeight; });
-    const sonu = await panel.locator('.tc-od-panel-ic').evaluate((k) => k.lastElementChild?.getBoundingClientRect().bottom ?? 9999);
-    expect(sonu, 'son satır düğmelerin üstünde').toBeLessThanOrEqual(((await panel.locator('.tc-od-arac').boundingBox())?.y ?? 0) + 1);
+    // Panel içeriği (sürümler) sonradan gelip uzayabilir; kaydırma yerleşince ölçülür.
+    await expect(async () => {
+      const sonu = await panel.locator('.tc-od-panel-ic').evaluate((k) => { k.scrollTop = k.scrollHeight; return k.lastElementChild?.getBoundingClientRect().bottom ?? 9999; });
+      expect(sonu, 'son satır düğmelerin üstünde').toBeLessThanOrEqual(((await panel.locator('.tc-od-arac').boundingBox())?.y ?? 0) + 1);
+    }).toPass({ timeout: 5000 });
     await icerik.evaluate((m) => { m.scrollTop = 0; });
     await dugmelerGorunur('ağacın başı');
     expect(ag.hatalar).toEqual([]);

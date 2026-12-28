@@ -20,8 +20,6 @@ export interface BilinenAcik {
 export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
   { kart: 5246, kural: 'K5', yer: /^emir \d+, HM-BNZ-\d+, IST-\d+, statü OP \d+$/, islemler: [['emir-bol']], yalnizDizi: true, ne: 'bölünmüş işin kolu başka işin parçasını kullanır' },
   { kart: 5246, kural: 'K6', yer: /^HM-BNZ-\d+, IST-\d+, lot LT-\d+, statü OP \d+, emir \d+$/, islemler: [['emir-bol']], yalnizDizi: true, ne: 'parçası başka işin koluna giden işin ayırması karşılıksız kalır' },
-  { kart: 5252, kural: 'K22', yer: /^HM-BNZ-\d+, IST-\d+, statü OP \d+$/, islemler: [['teslim-gonder']], sonIslem: ['say-saglam', 'say-erken', 'hurda-say'], ne: 'teslime çıkmış parça sayımla stoktan düşer' },
-  { kart: 5279, kural: 'K6', yer: /^HM-BNZ-\d+, IST-\d+, lot LT-\d+, emir \d+$/, islemler: [['istek-kabul']], ne: 'bir iş için istasyona getirilen hammadde uyarısız başka işe gönderilir' },
 ];
 
 // `islemler` dizinin sırasıyla gelir. Kayıtlı dizi yalnız kendi kartıyla bilinir: kapanmış hatanın dönüşü, deseni benzeyen açık kartın arkasında kalmaz.

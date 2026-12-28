@@ -11,7 +11,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirsizFasonKalani } from '../../sevkiyat/disari.ts';
 import { emirNolari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, elleHedefEngeli, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, takimYeriMi, teslimAdimiBul, kayitliFasonEngeli } from '../kurallar.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, elleHedefEngeli, FIRMASIZ_FASON_ELLE, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, takimYeriMi, teslimAdimiBul, kayitliFasonEngeli } from '../kurallar.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { eksiSatirEngelleri } from './sayim-eksi.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -141,6 +141,7 @@ export async function aktifKonum(db: Db, id: number, alan: string, takimYeri = f
   const k = await sorgular.konumBul(db, id);
   if (!k) throw dogrulama('Konum bulunamadı.', alan);
   if (!k.aktif) throw gecersiz('Konum pasif; stok yazılamaz.');
+  if (k.tur === 'fason' && id === await sorgular.firmasizFasonKonumu(db)) throw gecersiz(FIRMASIZ_FASON_ELLE);
   if (!takimYeri && takimYeriMi(k.tur)) throw gecersiz('Bu yerdeki takım yalnız Takımhane ekranından taşınır.');
   return k;
 }

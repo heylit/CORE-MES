@@ -113,7 +113,8 @@ describe('4439 Yeni talep formu tek tablo', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(within(kalem(1)).getByText('Kartsız kalem')).toBeTruthy();
     fireEvent.click(ad());
-    fireEvent.keyDown(ad(), { key: 'ArrowDown' });
+    // Ok, liste yazılan ada yetişince satır işaretler.
+    await waitFor(() => { fireEvent.keyDown(ad(), { key: 'ArrowDown' }); expect(ad().getAttribute('aria-activedescendant')).not.toBeNull(); });
     fireEvent.keyDown(ad(), { key: 'Enter' });
     expect(within(kalem(1)).getByText('ORN-MLZ-0007')).toBeTruthy();
   });

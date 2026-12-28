@@ -921,7 +921,7 @@ function GorunureKaydir() {
   return null;
 }
 
-export function DuzenlemePaneli({ r, acik, kapat }: { r: RotaEkrani; acik: boolean; kapat: () => void }) {
+export function DuzenlemePaneli({ r, acik, kapat, gosterNo = 0 }: { r: RotaEkrani; acik: boolean; kapat: () => void; gosterNo?: number }) {
   const s = r.secim;
   const icerik = (() => {
     switch (s?.tur) {
@@ -937,7 +937,7 @@ export function DuzenlemePaneli({ r, acik, kapat }: { r: RotaEkrani; acik: boole
   })();
   return (
     <aside id="tc-rr1-duzen" className={`tc-rr1-insp${s && acik ? '' : ' tc-rr1-kapali'}`} aria-label="Düzenleme paneli">
-      {r.hatli && s && <GorunureKaydir key={[s.tur, 'urunId' in s ? s.urunId : '', 'adimId' in s ? r.duzen.satirKimligi(s.urunId, s.adimId) : ''].join('|')} />}
+      {r.hatli && s && <GorunureKaydir key={[gosterNo, s.tur, 'urunId' in s ? s.urunId : '', 'adimId' in s ? r.duzen.satirKimligi(s.urunId, s.adimId) : ''].join('|')} />}
       {icerik}
     </aside>
   );

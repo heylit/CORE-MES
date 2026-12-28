@@ -58,7 +58,7 @@ describe('üretim panosu: bölüm kapıları', () => {
 });
 
 describe('üretim panosu: makine durumu', () => {
-  const bos: DurumGirdisi = { acikIs: null, isler: [], planliNeden: () => false, sonBitis: null, planliDurus: null, ariza: null, bakim: null, tezgahCalisiyor: false, vardiyaDisi: false, simdi: SIMDI };
+  const bos: DurumGirdisi = { acikIs: null, isler: [], planliNeden: () => false, hazirlikDurusBasi: () => null, sonBitis: null, planliDurus: null, ariza: null, bakim: null, tezgahCalisiyor: false, vardiyaDisi: false, simdi: SIMDI };
   const durum = (ek: Partial<DurumGirdisi>) => makineDurumu({ ...bos, ...ek });
   const is = (isEmriId: number, d: DurumGirdisi['isler'][number]['durum'], bekleme: string | null = null) => ({ isEmriId, durum: d, bekleme });
   const acikIs = { isEmriId: 7, baslama: an(-120) };
@@ -75,6 +75,14 @@ describe('üretim panosu: makine durumu', () => {
   });
   test('iş yoksa "iş yok"; hiç kullanım yoksa süre bilinmez', () => {
     assert.deepEqual(durum({ isler: [is(9, 'bekliyor')] }), { durum: 'is-yok', isEmriId: null, neden: null, beri: null });
+  });
+  test('5344: hazırlıkta duran işin duruşu kendi başından sürer, makinenin önceki işinin bitişinden değil; süren iş önündedir', () => {
+    const g = { isler: [is(7, 'durdu', 'Hazırlıkta: ORN takım')], sonBitis, hazirlikDurusBasi: (id: number) => (id === 7 ? an(-12) : null) };
+    assert.deepEqual(durum(g), { durum: 'durdu', isEmriId: 7, neden: 'Hazırlıkta: ORN takım', beri: an(-12) });
+    assert.deepEqual(durum({ ...g, planliNeden: () => true }), { durum: 'planli-durus', isEmriId: 7, neden: 'Hazırlıkta: ORN takım', beri: an(-12) });
+    assert.equal(durum({ ...g, acikIs: { isEmriId: 8, baslama: an(-5) } }).durum, 'calisiyor');
+    assert.equal(durum({ ...g, sonBitis: an(-4) }).beri, an(-4), 'araya giren iş bitince süre onun bitişinden sayılır');
+    assert.equal(durum({ ...g, sonBitis: null }).beri, an(-12));
   });
   test('süren planlı duruş durur makineyi planlı yapar, çalışanı değiştirmez; başlamamış duruş durumu değiştirmez', () => {
     const suren = { baslik: 'ORN temizlik', baslangic: an(-10), bitis: an(20) };

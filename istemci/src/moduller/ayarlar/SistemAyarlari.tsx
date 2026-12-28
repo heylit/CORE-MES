@@ -100,10 +100,13 @@ function AyarSayfasi({ ekranlar, kaldirir }: { ekranlar: readonly AyarEkrani[]; 
 
   // Yeni gidiş (bağlantı, Ctrl K, geri tuşu) aramayı kapatır ve gösterdiği konuyu açar. Panelin kendi adres yazımı gidiş değildir.
   // Ayarın konusu liste gelince bilinir; konu o zaman açılır.
-  const [gorulen, gorulenYaz] = useState<{ gidis: string | null; konu: string | null }>({ gidis: null, konu: null });
+  // Kendiliğinden açık gelen konular bölüme girişte belirlenir: aynı bölümde adrese konu yazılınca (modül ekranı açılınca yazar) kapanmazlar,
+  // yoksa orada yazılıp kaydedilmeyen değer sorulmadan silinirdi.
+  const [gorulen, gorulenYaz] = useState<{ gidis: string | null; konu: string | null; bolum: string | null; ilkler: boolean }>({ gidis: null, konu: null, bolum: null, ilkler: true });
   const gidis = panelYazdiMi(konum.state) ? gorulen.gidis ?? konum.key : konum.key;
-  if (gidis !== gorulen.gidis || secim.konu !== gorulen.konu) {
-    gorulenYaz({ gidis, konu: secim.konu });
+  const girilen = listeBekleniyor ? null : secili?.anahtar ?? null;
+  if (gidis !== gorulen.gidis || secim.konu !== gorulen.konu || girilen !== gorulen.bolum) {
+    gorulenYaz({ gidis, konu: secim.konu, bolum: girilen, ilkler: secim.konu === null || (girilen !== null && girilen === gorulen.bolum && gorulen.ilkler) });
     if (gidis !== gorulen.gidis) { araYaz(''); yalnizDegisenYaz(false); }
     if (secim.konu !== null) { const acilan = secim.konu; acikKonularYaz((o) => ({ ...o, [acilan]: true })); }
   }
@@ -152,7 +155,7 @@ function AyarSayfasi({ ekranlar, kaldirir }: { ekranlar: readonly AyarEkrani[]; 
     if (aramada) ayril(uygula); else uygula();
   };
   const yereGit = (yer: Yer, ayar: string | null) => { git(yer.bolum.anahtar, yer.konu.anahtar, ayar); };
-  const konuAcik = (k: Konu): boolean => acikKonular[k.anahtar] ?? (secim.konu === null && ilkAcik(k, secili.konular));
+  const konuAcik = (k: Konu): boolean => acikKonular[k.anahtar] ?? (gorulen.ilkler && ilkAcik(k, secili.konular));
 
   const degisenler: Bulunan[] = [...kayit.ayarlar.values()].filter(degistirilmisMi).flatMap((a) => {
     const yer = yerlesim.yer.get(a.anahtar);

@@ -247,7 +247,7 @@ function KayitPenceresi({ secili, kilitler, kapat }: { secili: UretimGirisiOpera
           {c.kayitlar.map((k) => (
             <li key={k.anahtar}>
               <span className="ug-kayit-adet">{sayiYaz(k.adet)}</span>
-              <span className="ug-kayit-ne"><b>{KAYIT_ADI[k.tur]}{k.duzeltme ? ' (düzeltme)' : ''}</b><small>{[zamanMetni(k.zaman), k.kaynak === null ? null : KAYNAK_ADI[k.kaynak], k.kisi].filter(Boolean).join(' · ')}</small></span>
+              <span className="ug-kayit-ne"><b>{KAYIT_ADI[k.tur]}{k.duzeltme ? ' (düzeltme)' : ''}</b><small>{[zamanMetni(k.zaman), k.kaynak === null ? null : KAYNAK_ADI[k.kaynak], k.kisi, k.firmaNotu].filter(Boolean).join(' · ')}</small></span>
             </li>
           ))}
         </ul>

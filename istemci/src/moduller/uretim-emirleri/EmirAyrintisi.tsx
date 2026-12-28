@@ -201,7 +201,7 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
         : adim ? {
           deger: <>OP {adim.opNo} {adim.ad}</>,
           alt: durdu ? `Durdu: ${durdu.ad}${canli?.durusBaslangic ? ` · ${zamanMetni(canli.durusBaslangic) ?? ''}` : ''}`
-            : adim.durum === 'calisiyor' ? `${statuMetni ?? 'Çalışıyor'} · ${String(adim.yapilan)} / ${String(adim.hedef)}` : `Sırada · ${statuMetni ?? 'başlamadı'}`,
+            : adim.durum === 'calisiyor' ? `${statuMetni ?? 'Çalışıyor'} · ${String(adim.yapilan)} / ${String(adim.hedef)}` : st?.hazirlikDurusu ?? `Sırada · ${statuMetni ?? 'başlamadı'}`,
           ton: durdu || st?.ton === 'hata' ? 'hata' : canli?.calisma === 'durakli' || st?.ton === 'uyari' ? 'uyari' : undefined,
         } : { deger: 'Adım yok', alt: null };
   return (

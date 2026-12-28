@@ -44,11 +44,15 @@ export function istasyonHataliNedenSayilari(db: Db, istasyonId: number, makineId
 // SmartES'in başlattığı işin duruş nedenini operatör terminalde seçmemiştir; sıklığa girmez.
 export function istasyonDurusNedenSayilari(db: Db, istasyonId: number, gun: number): Promise<NedenKaydi[]> {
   return db.sorgu<NedenKaydi>(
-    `SELECT o.durus_nedeni_id AS neden_id, count(*)::int AS kayit
+    `SELECT d.durus_nedeni_id AS neden_id, count(*)::int AS kayit
+       FROM (
+     SELECT o.durus_nedeni_id
        FROM uretim_olayi_gecerli o
       WHERE o.istasyon_id = $1 AND o.olay = 'durdur' AND o.durus_nedeni_id IS NOT NULL AND o.zaman >= now() - make_interval(days => $2)
         AND (SELECT k.baslatan_kaynak FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id AND k.olay = 'baslat'
                AND k.zaman <= o.zaman ORDER BY k.zaman DESC, k.id DESC LIMIT 1) IS DISTINCT FROM 'smartes'
+      UNION ALL
+     SELECT h.durus_nedeni_id FROM uretim_emirleri_hazirlik_durusu h WHERE h.istasyon_id = $1 AND h.baslangic >= now() - make_interval(days => $2)) d
       GROUP BY 1 ORDER BY kayit DESC, 1`,
     [istasyonId, gun],
   );

@@ -13,7 +13,7 @@ import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import {
-  binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
+  binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, FIRMA_GECISI_KALIR, firmaSecimiGecisiMi, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, kendiSayimiOnayaGiderMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
   sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu, fasonRedBolumleri,
   SAYIM_FAZLASI_ONAY_ENGELI,
@@ -661,6 +661,7 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
     tur: h.tur, geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi && !malKabulDuzeltmesi, disCagriMi: kaliteKarariHareketiMi(h), elleAkis: geriAlan === 'stok-merkezi' ? h.akis : null,
   });
   if (geriAlan !== 'kendi' && h.tur !== 'geri_alma' && !h.geriAlindi) await eksiKapanisiDenetle(db, h);
+  if (geriAlan !== 'kendi' && firmaSecimiGecisiMi(h.aciklama)) throw cakisma(FIRMA_GECISI_KALIR);
   if (engel) throw cakisma(engel);
   await faturaliSevkDenetle(db, h);
   await iadeliSevkDenetle(db, h);

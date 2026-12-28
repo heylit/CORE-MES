@@ -124,7 +124,8 @@ export interface FasonGidisiDuzeltildiOlayi {
   gidisHareketId: number;
   isEmriId: number;
   uretimEmriId: number;
-  firmaId: number;
+  // Firması seçilmemiş adımda null.
+  firmaId: number | null;
   // Düşülen adet (artı) ve gidişin düzeltmeden sonraki net adedi.
   adet: number;
   net: number;
@@ -142,6 +143,9 @@ export interface FasonGidisiDuzeltildiOlayi {
   uyarilar: string[];
   kalemCikmis?: boolean;
 }
+
+// 5382: firması seçilmeden gidişi yazılmış fason adımın firması seçildi; stok adımın firmada kalan parçasını firmanın konumuna geçirir.
+export interface FasonFirmasiSecildiOlayi { uretimEmriId: number; isEmriId: number; firmaId: number; kisiId: number }
 
 // İş emri kopyalandı (1203 b): bölünen partinin kolu ve hatalı adımın tekrarı kaynak adımın kopyasıdır. Rota, kopyaya kaynak adımın
 // rota bağlarını bugünkü yürürlükteki şartname sürümüyle yeniden sabitler; şartname tablosu rotanındır, bu modül ona yazmaz.
@@ -237,6 +241,7 @@ function kayit<T>() {
 const bitti = kayit<EmirBittiOlayi>();
 const fason = kayit<FasonHareketiOlayi>();
 const fasonTers = kayit<FasonGidisiDuzeltildiOlayi>();
+const fasonFirmasi = kayit<FasonFirmasiSecildiOlayi>();
 const iptal = kayit<EmirIptalOlayi>();
 const acildi = kayit<EmirAcildiOlayi>();
 const birlesti = kayit<EmirBirlestiOlayi>();
@@ -259,6 +264,8 @@ export const fasonHareketiDinle = fason.dinle;
 export const fasonHareketiBildir = fason.bildir;
 export const fasonGidisiDuzeltildiDinle = fasonTers.dinle;
 export const fasonGidisiDuzeltildiBildir = fasonTers.bildir;
+export const fasonFirmasiSecildiDinle = fasonFirmasi.dinle;
+export const fasonFirmasiSecildiBildir = fasonFirmasi.bildir;
 export const emirIptalDinle = iptal.dinle;
 export const emirIptalBildir = iptal.bildir;
 export const emirAcildiDinle = acildi.dinle;

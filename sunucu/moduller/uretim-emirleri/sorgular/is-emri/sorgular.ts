@@ -452,6 +452,15 @@ export function uretimYeriYaz(db: Db, id: number, y: UretimYeriYazisi): Promise<
   );
 }
 
+// Firması seçilmeden gidişi yazılmış fason adım: yalnız boş firma (ve verildiyse termin günü) dolar, adımın durumu değişmez.
+export function gidenFasonaFirmaYaz(db: Db, id: number, firmaId: number, terminGun: number | null): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE uretim_emirleri_is_emri i SET fason_firma_id = $2, fason_firmasiz = false, termin_gun = $3, surum = surum + 1
+      WHERE i.id = $1 AND i.fason_firmasiz AND i.fason_firma_id IS NULL
+        AND EXISTS (SELECT 1 FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id AND f.yon = 'gidis')
+      RETURNING i.id`, [id, firmaId, terminGun]);
+}
+
 export interface UretimYeriDegisimiSatiri {
   id: number; isEmriId: number;
   eskiMakineId: number | null; eskiKisiId: number | null; eskiFasonFirmaId: number | null; eskiIstasyonId: number | null;
@@ -590,10 +599,12 @@ export interface FasonHareketiSatiri {
   // 4410: ters satırda düzelttiği gidiş ve nedeni (adet eksi); öteki satırlarda null.
   tersHareketId: number | null;
   gerekce: string | null;
+  // 5382: firması seçilmeden yazıldı.
+  firmasiz: boolean;
 }
 
 const FASON = `f.id, 'hareket' AS kaynak, f.is_emri_id AS "isEmriId", f.yon, f.adet, f.hurda_adet AS "hurdaAdet", f.kisi_id AS "kisiId", ${ISO('f.zaman')} AS zaman,
-  f.ters_hareket_id AS "tersHareketId", f.gerekce`;
+  f.ters_hareket_id AS "tersHareketId", f.gerekce, f.firmasiz`;
 // 4410: ilk gidiş adayı: ters satır değil ve tamamı ters edilmemiş gidiş.
 const CANLI_GIDIS = (f: string): string => `${f}.yon = 'gidis' AND ${f}.ters_hareket_id IS NULL
   AND ${f}.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = ${f}.id), 0) > 0`;
@@ -605,7 +616,7 @@ export function fasonHareketleriGetir(db: Db, isEmriIdleri: readonly number[]): 
     `SELECT ${FASON} FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = ANY($1::int[])
      UNION ALL
      SELECT a.id AS id, 'aktarim' AS kaynak, a.is_emri_id AS "isEmriId", 'donus' AS yon, a.saglam_adet AS adet, a.hurda_adet AS "hurdaAdet", a.kisi_id AS "kisiId", ${ISO('a.zaman')} AS zaman,
-            NULL::int AS "tersHareketId", NULL::text AS gerekce
+            NULL::int AS "tersHareketId", NULL::text AS gerekce, false AS firmasiz
        FROM uretim_emirleri_fason_aktarimi a WHERE a.is_emri_id = ANY($1::int[])
      ORDER BY "isEmriId", zaman, kaynak, id`,
     [[...isEmriIdleri]],
@@ -718,8 +729,8 @@ export async function fasonHareketiEkle(
   db: Db, g: { isEmriId: number; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; kisiId: number; an: string; tersHareketId?: number; gerekce?: string },
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce)
-     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8) RETURNING id`,
+    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce, firmasiz)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, (SELECT i.fason_firmasiz FROM uretim_emirleri_is_emri i WHERE i.id = $1)) RETURNING id`,
     [g.isEmriId, g.yon, g.adet, g.hurdaAdet, g.kisiId, g.an, g.tersHareketId ?? null, g.gerekce ?? null],
   );
   if (satir === null) throw new Error('Fason hareketi eklenemedi.');

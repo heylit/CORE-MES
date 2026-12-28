@@ -1457,6 +1457,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
       // Ara adımdaki parça ham malzeme kartında durur; operatör onu emrin ürünüyle tanır. Satır zaten ürün kartındaysa ad tekrar edilmez.
       const urunId = x.uretimEmriId === null ? null : bellek.adimlar.get(x.uretimEmriId)?.urunId ?? null;
       const urunAd = urunId === null || urunId === x.malzemeId ? null : kartlar.get(urunId)?.ad ?? null;
+      const uretenOpNo = 'cikisOpNo' in s ? s.cikisOpNo : x.statuId === null ? undefined : rota?.find((a) => a.statuId === x.statuId)?.opNo;
       const etiket = x.uretimEmriId === null || x.kaliteDurumu !== 'serbest' ? [] : etiketler.filter((e) => e.malzemeId === x.malzemeId && e.partiId === x.partiId && e.statuId === x.statuId && e.uretimEmriId === x.uretimEmriId);
       return {
         malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
@@ -1464,6 +1465,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
         // 5000: kapanmış işin parçası burada işlenmez, nasıl gelmiş olursa olsun gönderilir.
         koken: x.kapaliIs ? 'uretim' : g?.koken ?? null,
         ...sonrakiAlanlari(s, adlar),
+        ...(uretenOpNo === undefined ? {} : { uretenOpNo }),
         ...(x.rezervPayi ? { rezervPayi: true } : {}),
         ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}),
         ...(x.baskaYerde ? { baskaYerde: x.baskaYerde } : {}),

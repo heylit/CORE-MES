@@ -19,6 +19,8 @@ export interface IsinMalzemeOzeti {
   eksik: number | null;
   // Eksiğin istenmemiş payı yoksa nerede olduğu; istenecek bir şey varsa null.
   bekleyen: 'istendi' | 'yolda' | null;
+  // Eldekini aynı istasyondaki hangi adım üretti; başka yerden geldiyse ya da bilinmiyorsa null.
+  elden: number | null;
   hazir: MalzemePayi;
   fason: MalzemePayi;
   burada: MalzemePayi;
@@ -32,7 +34,10 @@ export type ListeOkumasi = 'okundu' | 'okunuyor' | 'okunamadi';
 
 export function isinMalzemeOzeti(c: IsMalzemeleriCevabi, d: IstasyonSepetleriCevabi, istasyonId: number, uretimEmriId: number, opNo: number | null, urunKodu: string | null): IsinMalzemeOzeti {
   const adetler = sepetAdetleri(d, c.isler, uretimEmriId, urunKodu);
-  const uretilen = d.cikan.filter((x) => buradaUretilen(x) && Number(x.miktar) > 0);
+  const cikanlar = d.cikan.filter((x) => buradaUretilen(x) && Number(x.miktar) > 0);
+  // İşin bu istasyonda başka adımı da olabilir: onun parçası bu adımın teslim edilecek parçası değildir.
+  const uretilen = cikanlar.filter((x) => opNo === null || x.uretenOpNo === undefined || x.uretenOpNo === opNo);
+  const onceki = cikanlar.find((x) => opNo !== null && x.sonrakiYok === 'ayni-istasyon' && x.sonrakiAdim?.opNo === opNo && x.uretenOpNo !== undefined && x.uretenOpNo !== opNo);
   const pay = (sec: (x: IstasyonSepetiSatiri) => boolean): MalzemePayi => {
     const cikan = uretilen.filter(sec);
     if (cikan.length === 0) return { satir: 0, adet: 0 };
@@ -56,6 +61,7 @@ export function isinMalzemeOzeti(c: IsMalzemeleriCevabi, d: IstasyonSepetleriCev
     girdi: durum.girdi,
     gelen: { satir: gelenler.length, adet: tekMalzeme && gelenAdetler.every((n) => n !== null) ? gelenAdedi(gelen) : null },
     elde: y?.adetlik ?? null, eksik: y === null ? null : Math.max(0, y.kalanAdet - y.adetlik),
+    elden: onceki?.uretenOpNo ?? null,
     bekleyen: durum.eksik > 0 || durum.istendi === 0 ? null : istendi ? 'istendi' : 'yolda',
     hazir: pay(teslimEdilir), kalite: pay((x) => !teslimeUygun(x)), fason: pay(nedeni('fason')), burada: pay(nedeni('ayni-istasyon')),
     // Hiçbir nedene girmeyen satır da burada sayılır: üretilen parça "yok" diye yazılmaz.

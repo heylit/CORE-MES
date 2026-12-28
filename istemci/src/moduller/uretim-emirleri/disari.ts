@@ -3,6 +3,9 @@ import { anahtarlar } from './anahtarlar.ts';
 
 // Okutulan emrin sıradaki fason adımına gidiş (kart #97); Malzeme · Teslim paneli Teslim et altında gösterir.
 export { FasonaGonder } from './FasonaGonder.tsx';
+// 5382: firması seçilmemiş fasonun gidişini yazan ekranlar firmayı aynı alanla sorar.
+export { FasonFirmaAlani } from './FasonFirmaAlani.tsx';
+export { fasonFirmaHatasi, type FasonFirmaSecimi } from './fason-satiri.ts';
 // Emir ve iş emri durumunun tek sözlüğü (1389 a); sözlüğün kendisi sözleşmededir (projeler için döngüsüz).
 export { CALISMA_DURUMU, EMIR_DURUMU, IS_EMRI_DURUMU, KAPANIS_SONUCU, emirDurumuGosterimi } from '#paylasilan/sozlesme/emir-durumu.ts';
 // Hazırlık maddelerinin adı ve sahibi, iş emri hücresinin hâli (2057 a: emir ayrıntısı ve Üretim Terminali aynı listeyi okur).

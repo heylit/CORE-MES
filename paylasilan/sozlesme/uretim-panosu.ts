@@ -40,6 +40,8 @@ export const panoIsi = z.object({
   // Boş: iş istasyonda, makinesi belli değil. Birden çok: iş makinelere bölünmüş.
   makineler: z.array(kimlik), kisiler: z.array(kisi),
   durum: z.enum(TAKIP_ADIM_DURUMLARI), bekleme: z.string().nullable(), baslatilabilir: z.boolean(), acil: z.boolean(),
+  // 5344: iş başlamadı, hazırlığı durdu; durum 'durdu'dur ama başlamamış işin eylemleri açık kalır.
+  hazirlikDurdu: z.boolean().optional(),
   termin: tarihSemasi.nullable(), baslar: zamanSemasi.nullable(), biter: zamanSemasi.nullable(), gecikecek: z.boolean().nullable(),
   // kalan: henüz sayılmamış adet; hurda ve hatalı parça da işlenmiştir (terminaldeki Kalan gibi).
   adet, biten: adet, hatali: adet, kalan: adet,

@@ -91,6 +91,8 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     setSecim(x);
     if (x && ACAN.has(x.tur)) panelAc();
   };
+  // Menüden istenen alan zaten açıksa da ekrana kayar; yoksa ikinci dokunuş karşılıksız görünür.
+  const [gosterNo, setGosterNo] = useState(0);
   const [alanIstegi, setAlanIstegi] = useState<RotaEkrani['alanIstegi']>(null);
   const alanaGidildi = useCallback(() => { setAlanIstegi(null); }, []);
   const [surukleniyor, setSurukleniyor] = useState(false);
@@ -180,11 +182,11 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const taslakAcik = kokId !== null && agac.some((x) => acikRevizyon(duzen.revler(x)) !== null || duzen.taslakVar(x));
   const digerIslemler: MenuOgesi[] = [
     { anahtar: 'liste', baslik: liste ? 'Rotaya dön' : 'Rota listesi', simge: 'list', sec: () => { setListe(!liste); } },
-    ...(yeniRotaAcar(o.yetki) ? [{ anahtar: 'yeni', baslik: 'Yeni ürün rotası', simge: 'plus' as const, sec: () => { setListe(false); secimYaz({ tur: 'yeniRota' }); } }] : []),
+    ...(yeniRotaAcar(o.yetki) ? [{ anahtar: 'yeni', baslik: 'Yeni ürün rotası', simge: 'plus' as const, sec: () => { setListe(false); secimYaz({ tur: 'yeniRota' }); setGosterNo((n) => n + 1); } }] : []),
     ...(duzenlemeAcar(o.yetki, taslakAcik) ? [{ anahtar: 'excel', baslik: 'Birçok ürünü Excel ile güncelle', simge: 'file' as const, sec: () => { setExcelAcik(true); } }] : []),
     // 4521: yatay hattaki rota başlığı satırı kalktı; ürün kartı ve rota özeti buradan açılır.
     ...(!liste && dugum ? [{ anahtar: 'urun', baslik: 'Ürün kartı ve rota özeti', simge: 'box' as const,
-      sec: () => { secimYaz({ tur: 'urun', urunId: dugum.id, nid: dugum.nid, miktar: dugum.miktar }); panelAc(); } }] : []),
+      sec: () => { secimYaz({ tur: 'urun', urunId: dugum.id, nid: dugum.nid, miktar: dugum.miktar }); panelAc(); setGosterNo((n) => n + 1); } }] : []),
     ...(!liste && kokId ? [
       { anahtar: 'tam', baslik: tamEkran ? 'Tam ekrandan çık' : 'Tam ekranda aç (F)', simge: (tamEkran ? 'x' : 'expand') as 'x' | 'expand', sec: () => { setTamEkran(!tamEkran); } },
     ] : []),
@@ -215,11 +217,14 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     return true;
   };
 
-  // Silinen ya da yeri değişen kart odağı düşürür; odak verilmezse Ctrl+Z ve ikinci taşıma sayfaya gider, işlemez.
+  // Silinen, taşınan ya da geri alınan kart odağı düşürür; odak verilmezse sonraki Ctrl+Z ve taşıma sayfaya gider, işlemez. Kart geri almayla
+  // kalktıysa odak onun sırasındakine geçer.
   const kapsayici = useRef<HTMLDivElement>(null);
-  const [odakKarti, setOdakKarti] = useState<{ adimId: string } | null>(null);
+  const [odakKarti, setOdakKarti] = useState<{ adimId: string; sira?: number } | null>(null);
   useEffect(() => {
-    if (odakKarti !== null) kapsayici.current?.querySelector<HTMLElement>(`[data-hk="${odakKarti.adimId}"]`)?.focus();
+    if (odakKarti === null) return;
+    const kartlar = [...kapsayici.current?.querySelectorAll<HTMLElement>('[data-hk]') ?? []];
+    (kartlar.find((x) => x.dataset.hk === odakKarti.adimId) ?? (odakKarti.sira === undefined ? undefined : kartlar[Math.min(odakKarti.sira, kartlar.length - 1)]))?.focus();
   }, [odakKarti]);
 
   const tus = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -243,7 +248,9 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     }
     if ((e.ctrlKey || e.metaKey) && hedef && (k === 'z' || k === 'y')) {
       e.preventDefault();
+      const kart = (e.target as HTMLElement).closest<HTMLElement>('[data-hk]');
       duzen.geriAl(hedef, k === 'z' && !e.shiftKey ? 'geri' : 'ileri');
+      if (kart?.dataset.hk !== undefined) setOdakKarti({ adimId: kart.dataset.hk, sira: [...e.currentTarget.querySelectorAll('[data-hk]')].indexOf(kart) });
       return;
     }
     // 4523: Delete seçili adımı siler; geri alma bildirimde ve Ctrl+Z'dedir (soru sorulmaz).
@@ -424,7 +431,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
                   {yeniRotaAcar(o.yetki) && <Dugme tur="birincil" simge="plus" onClick={() => { secimYaz({ tur: 'yeniRota' }); }}>Yeni rota</Dugme>}
                 </div>
               )}
-              {hatPaneli && <DuzenlemePaneli r={r} acik kapat={() => { secimYaz(null); }} />}
+              {hatPaneli && <DuzenlemePaneli r={r} acik gosterNo={gosterNo} kapat={() => { secimYaz(null); }} />}
               </div>
             </div>
           )}

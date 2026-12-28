@@ -1,4 +1,5 @@
 import type { Hesap } from '../../hesaplar.ts';
+import { alan, liste } from '../senaryolar/uretim.ts';
 import { PARCA_BASI } from './dunya.ts';
 import type { Bakiye, Durum, MalzemeIstegi } from './durum.ts';
 import { miktarSec } from './islemler.ts';
@@ -157,7 +158,9 @@ export const DEPO_ISLEMLERI: readonly Islem[] = [
     ad: 'istek-kabul', uc: 'POST /stok/malzeme-istekleri/:id/kabul-et', agirlik: 3,
     istek({ d, kimlik }, s) {
       const x = kat(istasyondan(d), eleman(s, 0)), b = kat(hammadde(d, (y) => y.istasyonId !== null && y.istasyonId === x?.kaynakIstasyonId), eleman(s, 1));
-      return x === null || b === null ? null : yaz(OPERATOR2, isteginki(x, 'kabul-et'), { surum: x.surum, miktar: gidecek(x, b, eleman(s, 2)), partiId: b.partiId, statuId: null, kaynakKimligi: kimlik('kabul') });
+      const kabul = x === null || b === null ? null : yaz(OPERATOR2, isteginki(x, 'kabul-et'), { surum: x.surum, miktar: gidecek(x, b, eleman(s, 2)), partiId: b.partiId, statuId: null, kaynakKimligi: kimlik('kabul') });
+      // Malzeme başka iş için getirilmişse sunucu sorar: kişi kimi zaman vazgeçer, kimi zaman gördüğü iş ve miktarı onaylar.
+      return kabul === null || eleman(s, 3) % 2 === 0 ? kabul : { ...kabul, onay: (a) => ({ baskaIsOnayi: liste(a, 'baskaIs').map((y) => ({ uretimEmriId: alan(y, 'uretimEmriId'), miktar: alan(y, 'miktar') })) }) };
     },
   },
   {

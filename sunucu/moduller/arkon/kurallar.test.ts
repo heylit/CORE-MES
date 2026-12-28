@@ -11,7 +11,7 @@ import {
   cagriBildirimi, cagriIletisi, cagriIletisiMi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
 import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
-import { adimEmirDurumu, eksikRetUyarisi, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, yenidenSunumNotu, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
+import { adimEmirDurumu, ayarAlaniniEkle, eksikRetUyarisi, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, yenidenSunumNotu, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
 import { cagriAmiriMi, cagriUstlenmesi, iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
 import { gondermeEksikleri } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
@@ -1181,6 +1181,7 @@ test('plansızKaynak: bitmiş iş emri paketinden yalnız tmi.plan düşer; plan
   const plansiz = { tmi: { emirId: 1 } };
   assert.equal(plansizKaynak(plansiz), plansiz);
   assert.deepEqual(plansizKaynak({ id: 'tmi-ie-4', tmi: { isEmriId: 4, hal: 'running' } }), { id: 'tmi-ie-4', tmi: { isEmriId: 4 } }, 'yayın anındaki hâl kapanan işte kalmaz');
+  assert.deepEqual(plansizKaynak({ id: 'tmi-ie-4', tmi: { isEmriId: 4, ayarYapildi: false } }), { id: 'tmi-ie-4', tmi: { isEmriId: 4 } }, 'yayından sonraki ayarı bilmeyen kayıt kalmaz');
   assert.equal(plansizKaynak(null), null);
 });
 
@@ -1525,6 +1526,13 @@ describe('paralel adım (kart 639)', () => {
     assert.deepEqual(saglamAlaniniEkle(govde, 4), { id: 'tmi-ie-5', tmi: { isEmriId: 5, hatali: 1, saglam: 4 } });
     assert.deepEqual(saglamAlaniniEkle(govde, 0), { id: 'tmi-ie-5', tmi: { isEmriId: 5, hatali: 1, saglam: 0 } });
     for (const adet of [-1, 1.5, null, undefined]) assert.equal(saglamAlaniniEkle(govde, adet), govde);
+  });
+
+  test('5347: işin Hazırlık’tan geçip geçmediği tmi.ayarYapildi alanına yazılır; bilinmiyorsa alan yoktur', () => {
+    const govde = { id: 'tmi-ie-5', tmi: { isEmriId: 5, hatali: 1 } };
+    assert.deepEqual(ayarAlaniniEkle(govde, true), { id: 'tmi-ie-5', tmi: { isEmriId: 5, hatali: 1, ayarYapildi: true } });
+    assert.deepEqual(ayarAlaniniEkle(govde, false), { id: 'tmi-ie-5', tmi: { isEmriId: 5, hatali: 1, ayarYapildi: false } });
+    assert.equal(ayarAlaniniEkle(govde, null), govde);
   });
 
   test('adimEmirDurumu: iş emri paketinin kuralı adımın durumuyla okunur; açık olmayan emir kendi durumunu taşır', () => {

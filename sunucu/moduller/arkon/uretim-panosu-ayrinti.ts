@@ -11,13 +11,12 @@ import {
   isEmriOzeti, makineDuraklatmalari, makineDuruslari, makineKullanimAraliklari, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari,
 } from '../uretim-emirleri/disari.ts';
 import { panoPlanliDuruslari, vardiyaSaatleri } from '../vardiya/disari.ts';
-import { adimDurumu } from './is-takibi-kurallar.ts';
 import { isYerleri } from './is-takibi.ts';
 import { tarihEkle } from './kurallar.ts';
 import { rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { cizelgeKur, okumaBasi } from './uretim-panosu-ayrinti-kurallar.ts';
-import { bakimBolumuKur, durusAraligi, makineninKapanisi } from './uretim-panosu-kurallar.ts';
+import { bakimBolumuKur, durusAraligi, makineninKapanisi, panoIsHali } from './uretim-panosu-kurallar.ts';
 
 // 5338: Canlı'nın ayrıntısı; yalnız kart açılınca okunur, yazmaz. Kapsam sunucuda makinenin ya da işin istasyonundan denetlenir: kapsam dışı olan
 // ile olmayan aynı cevabı alır.
@@ -82,7 +81,7 @@ export async function isinAdimlari(db: Db, kullanici: Kullanici, isEmriId: numbe
   return {
     an: new Date(simdi).toISOString(),
     adimlar: ((await takipAdimlari(db, [is.uretimEmriId])).get(is.uretimEmriId) ?? []).map((a) => ({
-      isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, fason: a.fason, durum: adimDurumu(a.durum, a.calisma), biten: a.biten, adet: a.fason ? a.gonderilen : hedefler.get(a.isEmriId) ?? null,
+      isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, fason: a.fason, durum: panoIsHali(a).durum, biten: a.biten, adet: a.fason ? a.gonderilen : hedefler.get(a.isEmriId) ?? null,
       yer: a.fason ? null : makineById.get(yerler.get(a.isEmriId)?.makineler[0] ?? a.makineId ?? 0)?.kod ?? kodlar.get(a.istasyonId ?? 0) ?? null,
     })),
   };

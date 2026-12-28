@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { EmirDurumu, EmirlerSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { sonrakiSiralama, sorguMetni, useListeDurumu, type ListeDurumu, type ListeDurumuSecenegi, type Siralama } from './liste-durumu.ts';
+import { sayfaDegisirkenTut, sonrakiSiralama, sorguMetni, useListeDurumu, type ListeDurumu, type ListeDurumuSecenegi, type Siralama } from './liste-durumu.ts';
 
 type Suzgec = { metin: string; durum: string; kaliteId: number | ''; arsiv: boolean | '' };
 type Ozellik = Partial<ListeDurumuSecenegi<Suzgec>> & { no?: string };
@@ -242,5 +243,72 @@ describe('useListeDurumu', () => {
     bas('sırala');
     expect(sorgu()).toEqual({ sayfa: 1 });
     expect(adres()).toBe('?sirala=');
+  });
+});
+
+// Cevapları testin elinde olan sayfalı liste; `firma` listenin durumunda olmayan süzgeçtir.
+let bekleyenler: { anahtar: string; coz: (toplam: number) => void }[] = [];
+function CubukSonda({ firma }: { firma?: number }) {
+  const liste = useListeDurumu({ suzgecler: { metin: '' }, siralamaAlanlari: ['ad'], adres: true });
+  const anahtar = ['liste', { ...liste.sorgu, firma }];
+  const l = useQuery({
+    queryKey: anahtar,
+    placeholderData: sayfaDegisirkenTut(anahtar),
+    queryFn: () => new Promise<{ sayfaBoyu: number; toplam: number }>((coz) => { bekleyenler.push({ anahtar: JSON.stringify(anahtar), coz: (toplam) => { coz({ sayfaBoyu: 50, toplam }); } }); }),
+  });
+  const cubuk = liste.sayfalama(l.data);
+  const git = useNavigate();
+  return (
+    <>
+      <output data-testid="cubuk">{cubuk ? `${cubuk.sayfa}/${cubuk.toplam}` : 'yok'}</output>
+      {cubuk && <button onClick={() => cubuk.degistir(cubuk.sayfa + 1)}>sonraki</button>}
+      <button onClick={() => liste.suzgecDegistir({ metin: 'mil' })}>ara</button>
+      <button onClick={() => liste.siralamaDegistir({ alan: 'ad', yon: 'artan' })}>sırala</button>
+      <button onClick={() => { void git(-1); }}>geri</button>
+    </>
+  );
+}
+
+describe('sayfalama ve sayfaDegisirkenTut', () => {
+  const cubuk = () => screen.getByTestId('cubuk').textContent;
+  const cevapla = (toplam: number) => act(async () => { for (const b of bekleyenler.splice(0)) b.coz(toplam); await Promise.resolve(); });
+  const kur = async () => {
+    bekleyenler = [];
+    const istemci = new QueryClient();
+    const sar = (firma?: number) => (
+      <QueryClientProvider client={istemci}><MemoryRouter initialEntries={['/liste']} useTransitions={false}><CubukSonda {...(firma === undefined ? {} : { firma })} /></MemoryRouter></QueryClientProvider>
+    );
+    const { rerender } = render(sar());
+    expect(cubuk()).toBe('yok');
+    await cevapla(500);
+    await waitFor(() => { expect(cubuk()).toBe('1/500'); });
+    return (firma: number) => { rerender(sar(firma)); };
+  };
+
+  it('yeni sayfa yuklenirken cubuk ve dugmesi yerinde durur, istenen sayfayi yazar; ikinci basis bir sonraki sayfaya, geri tusu bir oncekine gider', async () => {
+    await kur();
+    const dugme = screen.getByRole('button', { name: 'sonraki' });
+    bas('sonraki');
+    expect(cubuk()).toBe('2/500');
+    fireEvent.click(dugme);
+    expect(cubuk()).toBe('3/500');
+    expect(screen.getByRole('button', { name: 'sonraki' })).toBe(dugme);
+    await cevapla(480);
+    await waitFor(() => { expect(cubuk()).toBe('3/480'); });
+    bas('geri');
+    expect(cubuk()?.startsWith('2/')).toBe(true);
+  });
+
+  it('siralama degisince onceki cevap durur; suzgec ya da listenin baska suzgeci degisince durmaz', async () => {
+    const firmaSec = await kur();
+    bas('sırala');
+    expect(cubuk()).toBe('1/500');
+    await cevapla(500);
+    bas('ara');
+    expect(cubuk()).toBe('yok');
+    await cevapla(20);
+    await waitFor(() => { expect(cubuk()).toBe('1/20'); });
+    firmaSec(8);
+    expect(cubuk()).toBe('yok');
   });
 });

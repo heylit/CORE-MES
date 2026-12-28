@@ -1,4 +1,4 @@
-import { Fragment, startTransition, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
@@ -228,16 +228,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const emriAc = (e: IzlemeEmri) => { void yonlendir(`/uretim-emirleri/${e.id}`, { state: { liste: search } satisfies ListedenGelis }); };
   const acabilir = emirAcma?.acabilir ?? false;
   const genis = useGenisEkran();
-  const [yazilanAdres, adresYaz] = useSearchParams();
-  // Yönlendirici adresi düşük öncelikle çizer. Çip ve sayfa seçimi, adres yetişene kadar buradan okunur; yoksa hızlı ikinci basış eski sayfadan sayılır.
-  const [bekleyenAdres, setBekleyenAdres] = useState<URLSearchParams | null>(null);
-  const adres = bekleyenAdres ?? yazilanAdres;
-  const adresiHemenYaz = (degistir: (y: URLSearchParams) => void) => {
-    const y = new URLSearchParams(adres);
-    degistir(y);
-    setBekleyenAdres(y);
-    startTransition(() => { adresYaz(y, { replace: true }); setBekleyenAdres(null); });
-  };
+  const [adres, adresYaz] = useSearchParams();
   const [yeni, setYeni] = useState<YeniEmirIstegi | null>(null);
   useEffect(() => {
     if (!adres.has('yeni')) return;
@@ -273,8 +264,8 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   };
   // 5368: açık emirlerin çipi ve sayfası birlikte adrestedir; emirden Geri'ye basan aynı listenin aynı sayfasını görür.
   const cip = acikCipOku(adres.get('cip'));
-  const setCip = (c: AcikCip) => { adresiHemenYaz((y) => { y.delete('sayfa'); if (c === '') y.delete('cip'); else y.set('cip', c); }); };
-  const setAcikSayfa = (n: number) => { adresiHemenYaz((y) => { if (n <= 1) y.delete('sayfa'); else y.set('sayfa', String(n)); }); };
+  const setCip = (c: AcikCip) => { adresYaz((a) => { const y = new URLSearchParams(a); y.delete('sayfa'); if (c === '') y.delete('cip'); else y.set('cip', c); return y; }, { replace: true }); };
+  const setAcikSayfa = (n: number) => { adresYaz((a) => { const y = new URLSearchParams(a); if (n <= 1) y.delete('sayfa'); else y.set('sayfa', String(n)); return y; }, { replace: true }); };
   // 4770: Üretim akışı Üretim girişi ile açılır. Görünümü yazmayan aramalı bağlantı kayıt listesini arıyordu; onu açmaya devam eder.
   const akis = adres.get('akis');
   const giriste = girisGorur && (akis === 'giris' || (akis === null && araGirdi === ''));

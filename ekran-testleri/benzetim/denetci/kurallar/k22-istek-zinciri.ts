@@ -1,4 +1,4 @@
-import { YER } from '../ortak-sql.ts';
+import { AILE, YER } from '../ortak-sql.ts';
 import { kural } from '../kural.ts';
 
 interface Satir extends Record<string, unknown> { yer: string; beklenen: string; gelen: string }
@@ -8,13 +8,31 @@ const EMRI_ACIK = `(i.uretim_emri_id IS NULL OR EXISTS (SELECT FROM uretim_emri 
 
 // Ayrılan yalnız depodan verilen malzemede bakılır, eldeki yalnız duran parçadır: onaylı eksi ayrılanı yerinden götürmez. Yarı mamulde bir iş
 // parçası gelmeden sayınca eksisi öteki işin aynı satırda duran parçasıyla birleşir; orada her işin payını K5 denetler.
+// Lotsuz parça yoldayken aynı işin saydığı o satırdan düşer, teslim alınınca alınandan yerine döner (5252): yoldakinden o kadarı eksik durabilir.
 export default kural({
   no: 'K22', ad: 'İsteğin karşılanan ve kalan miktarı teslimleriyle birdir, istek iki kez gönderilmez, yoldaki parça yerinde durur', an: 'her-adim',
-  dayanak: 'STK-T1, 1229, 4868, 4927',
+  dayanak: 'STK-T1, 1229, 4868, 4927, 5252',
   async kos(vt) {
     const [say] = await vt.sorgu<{ n: number }>("SELECT ((SELECT count(*) FROM stok_malzeme_istegi) + (SELECT count(*) FROM stok_teslim WHERE durum = 'yolda'))::int AS n");
     const giden = (d: string): string => `COALESCE((SELECT sum(CASE t.durum WHEN 'teslim' THEN t.alinan ELSE t.miktar END) FROM stok_teslim t WHERE t.istek_id = i.id AND t.durum IN (${d})), 0)`;
     const satirlar = await vt.sorgu<Satir>(`
+      WITH RECURSIVE ${AILE},
+      yolda AS (
+        SELECT t.malzeme_id, t.kaynak_konum_id AS konum_id, t.parti_id, t.statu_id, t.kalite_durumu, f.ana_id, sum(t.miktar) AS miktar, min(t.gonderim) AS ilk
+        FROM stok_teslim t LEFT JOIN aile f ON f.emir_id = t.uretim_emri_id WHERE t.durum = 'yolda' GROUP BY 1, 2, 3, 4, 5, 6
+      ),
+      yolda_sayili AS (
+        SELECT y.*, CASE WHEN y.parti_id IS NULL AND y.kalite_durumu = 'serbest' THEN GREATEST(0, LEAST(y.miktar, (
+            SELECT COALESCE(sum(CASE WHEN h.kaynak_konum_id = y.konum_id AND h.kaynak_statu_id IS NOT DISTINCT FROM y.statu_id THEN h.miktar ELSE -h.miktar END), 0)
+            FROM stok_hareketi h JOIN aile f ON f.emir_id = h.uretim_emri_id
+            WHERE f.ana_id = y.ana_id AND h.malzeme_id = y.malzeme_id AND h.parti_id IS NULL AND h.zaman > y.ilk
+              AND ((h.kaynak_konum_id = y.konum_id AND h.kaynak_statu_id IS NOT DISTINCT FROM y.statu_id AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'serbest'
+                  AND ((h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
+                    OR (h.tur = 'transfer' AND h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)))
+                OR (h.tur = 'transfer' AND h.hedef_konum_id = y.konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM y.statu_id
+                  AND (h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id OR h.aciklama LIKE '%eksiyi kapattı%')))))) ELSE 0 END AS sayilan
+        FROM yolda y
+      )
       SELECT 'istek ' || i.no AS yer, 'karşılanan ' || ${giden("'teslim'")}::float8 AS beklenen, i.karsilanan::float8::text AS gelen FROM stok_malzeme_istegi i
         WHERE i.durum = 'teslim' AND EXISTS (SELECT FROM stok_teslim t WHERE t.istek_id = i.id AND t.durum = 'teslim') AND i.karsilanan <> ${giden("'teslim'")}
       UNION ALL
@@ -29,10 +47,10 @@ export default kural({
         FROM stok_malzeme_istegi i JOIN LATERAL (SELECT CASE t.durum WHEN 'teslim' THEN t.alinan ELSE t.miktar END AS miktar FROM stok_teslim t WHERE t.istek_id = i.id AND t.durum IN ('teslim', 'yolda') ORDER BY t.id DESC LIMIT 1) s ON true
         WHERE ${giden("'teslim', 'yolda'")} - s.miktar >= i.miktar
       UNION ALL
-      SELECT ${YER('y')}, 'yoldaki ' || y.yolda::float8 || ' yerinde durur', COALESCE(b.miktar, 0)::float8::text FROM (
-          SELECT malzeme_id, kaynak_konum_id AS konum_id, parti_id, statu_id, kalite_durumu, sum(miktar) AS yolda FROM stok_teslim WHERE durum = 'yolda' GROUP BY 1, 2, 3, 4, 5) y
+      SELECT ${YER('y')}, 'yoldaki ' || y.yolda::float8 || CASE WHEN y.sayilan > 0 THEN ', yoldayken sayılan ' || y.sayilan::float8 || ' dışında' ELSE '' END || ' yerinde durur', COALESCE(b.miktar, 0)::float8::text FROM (
+          SELECT malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, sum(miktar) AS yolda, sum(sayilan) AS sayilan FROM yolda_sayili GROUP BY 1, 2, 3, 4, 5) y
         LEFT JOIN stok_bakiye b ON b.malzeme_id = y.malzeme_id AND b.konum_id = y.konum_id AND b.parti_id IS NOT DISTINCT FROM y.parti_id AND b.statu_id IS NOT DISTINCT FROM y.statu_id AND b.kalite_durumu = y.kalite_durumu
-        WHERE COALESCE(b.miktar, 0) < y.yolda
+        WHERE COALESCE(b.miktar, 0) < y.yolda - y.sayilan
       UNION ALL
       SELECT ${YER('r')}, 'ayrılan ' || r.ayrilan::float8 || ' eldekini aşmaz', r.eldeki::float8::text FROM (
           SELECT z.malzeme_id, NULL::int AS statu_id, NULL::int AS konum_id, NULL::bigint AS parti_id, sum(z.miktar) AS ayrilan,
