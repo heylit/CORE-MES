@@ -35,7 +35,7 @@ export const kalemAramasi = (k: Kalem): AramaKaynagi => ({
 
 // Talebin kendi satırında yazanlar; `acilis`: talebin açıldığı günün tesisteki tarihi.
 export const talepBasiAramasi = (t: Talebim, acilis: string): AramaKaynagi => ({
-  metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no,
+  metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no, t.musteri, ...(t.tedarikciler ?? []),
     ...(t.siparisler ?? []).map((s) => s.no), ...(t.onaylar ?? []).map((o) => o.ad)],
   gunler: [acilis, t.ihtiyacTarihi],
 });

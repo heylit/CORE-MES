@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import type { LogodakiDurum, LogodakiHal, LogoRozetCevabi, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
 import { api } from '../veri/api.ts';
 import { zamanMetni } from '../veri/zaman-metni.ts';
@@ -33,18 +33,20 @@ const logodakiAyrinti = (d: LogodakiDurum | null): string[] => (d === null ? ['L
 ]);
 const GONDERILMEZ = 'Logo\'ya gönderilmez';
 
-// Görünen satırların rozeti tek istekle gelir (en çok 200 kimlik; liste sayfası bunun altındadır). Okunamazsa `hata` döner,
+const ISTEK_BOYU = 200;
+// Görünen satırların rozeti; sunucu bir istekte en çok 200 kimlik alır, daha uzun sayfa birkaç istekle sorulur. Okunamazsa `hata` döner,
 // ekran "Okunamadı" yazar: rozetin olmaması "Logo'ya gönderilmez" demektir, okuma hatasıyla karışmasın.
 export function useLogoRozetleri(tur: LogoRozetTuru, idler: readonly number[], etkin = true): { durum: (id: number) => LogoRozetBilgisi | null; hata: boolean; hazir: boolean } {
-  const tekil = [...new Set(idler)].sort((a, b) => a - b).slice(0, 200);
-  const sorgu = useQuery({
-    queryKey: ['logo', 'rozet', tur, tekil.join(',')],
-    queryFn: () => api.get<LogoRozetCevabi>(`/logo/belge-durumlari?tur=${tur}&id=${tekil.join(',')}`),
-    enabled: etkin && tekil.length > 0,
+  const tekil = [...new Set(idler)].sort((a, b) => a - b);
+  const parcalar = Array.from({ length: Math.ceil(tekil.length / ISTEK_BOYU) }, (_, i) => tekil.slice(i * ISTEK_BOYU, (i + 1) * ISTEK_BOYU).join(','));
+  const sorgular = useQueries({ queries: parcalar.map((kimlikler) => ({
+    queryKey: ['logo', 'rozet', tur, kimlikler],
+    queryFn: () => api.get<LogoRozetCevabi>(`/logo/belge-durumlari?tur=${tur}&id=${kimlikler}`),
+    enabled: etkin,
     staleTime: 30_000,
-  });
-  const harita = new Map((sorgu.data?.durumlar ?? []).map((d) => [d.id, d]));
-  return { durum: (id) => harita.get(id) ?? null, hata: sorgu.isError, hazir: sorgu.data !== undefined };
+  })) });
+  const harita = new Map(sorgular.flatMap((q) => q.data?.durumlar ?? []).map((d) => [d.id, d]));
+  return { durum: (id) => harita.get(id) ?? null, hata: sorgular.some((q) => q.isError), hazir: sorgular.length > 0 && sorgular.every((q) => q.data !== undefined) };
 }
 
 // 5126: proje kodu yazılamamış belge uyarır; projesi beklenen belge bitmiş (yeşil) okunmasın, Logo'daki halin kendi uyarısı korunur.
