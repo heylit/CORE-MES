@@ -132,11 +132,30 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
     assert.deepEqual(await lotta(e.parti), [40, 0, 0]);
   });
 
+  test('bağlı kayıt silindikten sonra lota gelen parça da sonraki kararla ayrılır', async () => {
+    const e = await lotluEmir(20), g = await gonder(e, 8), d = await lotEco(e.parti);
+    await karar(d, 'beklet');
+    await sil((await kayitlari(d))[0]!.kimlik);
+    await alindi(g, 8);
+    assert.deepEqual(await lotta(e.parti), [8, 0, 32]);
+    const s = await karar(d, 'hurda');
+    assert.deepEqual([await lotta(e.parti), s.uygunsuzluklar.map((u) => u.ayrilan), s.ayrilmayan], [[0, 0, 40], ['40'], []]);
+  });
+
+  test('değişiklikte iki malzeme varsa ikincisinin lotu da ayrılır ve hücresi okunur', async () => {
+    const ilk = await lotluEmir(), ilkMalzeme = yer.hm, e = await lotluEmir();
+    assert.notEqual(yer.hm, ilkMalzeme);
+    const d = await eco([{ hedef: 'stok', hedefId: ilk.parti }, { hedef: 'stok', hedefId: e.parti }], [ilkMalzeme, yer.hm]), s = await karar(d, 'hurda', { sira: 1 });
+    assert.deepEqual([await lotta(ilk.parti), await lotta(e.parti), s.toplam, s.uygunsuzluklar[0]?.ayrilan], [[40, 0, 0], [0, 0, 40], '40', '40']);
+  });
+
   test('lotta başka uygunsuzluğun kırmızısı var: yalnız kalanı ayrılır, ötekinin numarası ve adedi söylenir', async () => {
     const e = await lotluEmir(), d = await lotEco(e.parti);
     await ac(`orn-once-${String(d.id)}`, e.parti, 6);
     const s = await karar(d, 'hurda');
     assert.deepEqual([await lotta(e.parti), s.uygunsuzluklar[0]?.ayrilan, s.baskaKayitlar], [[0, 0, 40], '34', [{ kimlik: `orn-once-${String(d.id)}`, no: `orn-once-${String(d.id)}`, miktar: '6' }]]);
+    await kaliteKapatir(`orn-once-${String(d.id)}`, 'Hurda');
+    assert.deepEqual((await etki(d)).baskaKayitlar, [], 'Hurda ile kapanan kaydın parçası serbest kalmaz, uyarılmaz');
     const f = await lotluEmir(), dd = await lotEco(f.parti);
     await ac(`orn-hepsi-${String(dd.id)}`, f.parti);
     const y = await karar(dd, 'hurda');
@@ -237,7 +256,8 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
     await karar(d, 'beklet');
     const [k] = await kayitlari(d), yeniLot = await lotNo(baska);
     await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${k!.kimlik}/yaz`, { govde: { ...k!.govde, lot: yeniLot }, surum: k!.surum }));
-    assert.equal((await etki(d)).uygunsuzluklar[0]?.baskaLot, yeniLot);
+    const u = (await etki(d)).uygunsuzluklar[0]!;
+    assert.deepEqual([await lotta(baska), u.baskaLot, u.ayrilan], [[0, 0, 3], yeniLot, '40'], 'öteki lottan ayrılan bu kararın lotuna sayılmaz');
   });
 
   test('karardan sonra sayımda fazla çıkan parça serbest girer; hücre söyler', async () => {
