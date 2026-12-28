@@ -17,7 +17,7 @@ export function MusteriMali({ malzemeId }: { malzemeId: number }) {
   const mallar = useMusteriMallari();
   if (!mallar.has(malzemeId)) return null;
   const ad = mallar.get(malzemeId);
-  return <Rozet ton="bilgi">{ad ? `Müşterinin malı: ${ad}` : 'Müşterinin malı'}</Rozet>;
+  return <span className="tc-stok-musteri-mali"><Rozet ton="bilgi">{ad ? `Müşterinin malı: ${ad}` : 'Müşterinin malı'}</Rozet></span>;
 }
 
 // Müşterinin gönderdiği malın geri gitmesi "Diğer" çıkışıdır; açıklaması adını taşır. `musteriye_iade` müşteri iadesinin kalite kararıdır, burada yazılmaz.

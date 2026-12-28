@@ -435,7 +435,8 @@ async function malzemeFiyatlari(db: Db, malzemeler: NonNullable<DurumCevabi['ite
     const a = alis.get(m.kayitNo);
     const b = birim.get(m.kayitNo);
     const k = b?.kg ?? undefined;
-    const finansFiyati = b?.kaynak === 'finans' ? sayi(b.tryBirimFiyati) : null;
+    // Müşterinin gönderdiği malzemenin bedeli yoktur: kesin 0'dır, bilinmeyen fiyat sayılıp kg fiyatına düşmez.
+    const finansFiyati = b?.kaynak === 'finans' ? sayi(b.tryBirimFiyati) : b?.kaynak === 'musteri' ? 0 : null;
     const alisFiyati = sayi(a?.tryBirimFiyat ?? null);
     if (alisFiyati === null && finansFiyati === null && k === undefined) return [];
     return [{

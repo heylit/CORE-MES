@@ -131,6 +131,16 @@ export async function baskasininMalindanUyarisi(db: Db, emirIdler: readonly numb
   const adlar = [...new Set(kullanilan.map((x) => `${nolar.get(x.uretimEmriId) ?? String(x.uretimEmriId)}: ${kartlar.get(x.malzemeId)?.kod ?? String(x.malzemeId)}`))];
   return `Bu parça başka müşterinin gönderdiği malzemeden yapıldı (${adlar.join(', ')}). Malzemenin sahibi kartında yazar.`;
 }
+// Fasondan başka kartla dönen müşteri malı: dönen kartın sahibi aynı müşteri değilse mal kabulde söylenir; sonrasında lot sahibini taşımaz.
+export async function donenMalUyarisi(db: Db, gidenId: number, donenId: number): Promise<string | null> {
+  if (gidenId === donenId) return null;
+  const sahipler = await musterininKartlari(db, [gidenId, donenId], false);
+  const sahip = sahipler.get(gidenId);
+  if (sahip === undefined || sahipler.get(donenId) === sahip) return null;
+  const kartlar = await malzemeOzetleri(db, [gidenId, donenId]);
+  const kod = (no: number) => kartlar.get(no)?.kod ?? String(no);
+  return `${kod(donenId)}, müşterinin gönderdiği ${kod(gidenId)} malzemesinden yapıldı; yalnız o müşterinin işine verin.`;
+}
 // Stok ekranlarının "Müşterinin malı" işareti. Müşterileri okumayan kişi adı görmez.
 export async function musteriMallari(db: Db, k: Kullanici): Promise<MusteriMallariCevabi> {
   const sahipler = await musteriKartlari(db);

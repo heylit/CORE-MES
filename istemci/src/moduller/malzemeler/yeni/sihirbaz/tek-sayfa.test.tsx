@@ -136,7 +136,12 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
 
   describe('müşteri malzemesinin sahibi', () => {
     const MUSTERI = 'Müşteri malzemesi';
-    const sahip = () => screen.queryByRole('combobox', { name: 'Müşteri' }) as HTMLSelectElement | null;
+    const sahip = () => screen.queryByRole('button', { name: /^Müşteri( \*)?$/ }) as HTMLButtonElement | null;
+    const sahipSec = (ad: RegExp) => {
+      fireEvent.click(sahip()!);
+      fireEvent.click(within(screen.getByRole('listbox', { name: /^Müşteri/ })).getByRole('option', { name: ad }));
+    };
+    const EKSIK = 'Kimin malzemesi: müşteriyi seçin.';
     const neden = () => screen.queryByLabelText(/Sahibi neden değişti/);
     const listeli = () => waitFor(() => { expect(sahip()!.disabled).toBe(false); });
 
@@ -148,6 +153,7 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
       expect(screen.getByText('Kimin malzemesi')).toBeTruthy();
       expect(screen.getByText(/bütün miktar bizim sayılır/)).toBeTruthy();
       fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
+      expect(screen.getByRole('button', { name: 'Müşteri *' })).toBeTruthy();
       expect(screen.getByText('Kimin malzemesi *')).toBeTruthy();
       expect(screen.getByText(/satın alınmaz, maliyette sıfırdır/)).toBeTruthy();
     });
@@ -156,19 +162,49 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
       await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI], sahipId: 41 }));
       bolumAc(/Ticari bilgiler/);
       await listeli();
-      expect([sahip()!.value, sahip()!.selectedOptions[0]?.textContent, neden()]).toEqual(['41', 'ORN Müşteri A (ORNA)', null]);
-      fireEvent.change(sahip()!, { target: { value: '42' } });
+      expect([sahip()!.textContent?.trim(), neden()]).toEqual(['ORN Müşteri A (ORNA)', null]);
+      sahipSec(/Müşteri B/);
       fireEvent.change(neden()!, { target: { value: 'Yanlış yazılmış' } });
-      fireEvent.change(sahip()!, { target: { value: '41' } });
+      sahipSec(/Müşteri A/);
       expect(neden()).toBeNull();
-      fireEvent.change(sahip()!, { target: { value: '42' } });
+      sahipSec(/Müşteri B/);
       expect((neden() as HTMLInputElement).value).toBe('');
       cleanup();
       await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI] }));
       bolumAc(/Ticari bilgiler/);
       await listeli();
-      fireEvent.change(sahip()!, { target: { value: '42' } });
+      sahipSec(/Müşteri B/);
       expect(neden()).toBeNull();
+    });
+
+    test('müşteri boşken eksik alt çubukta ve listede yazar, Kaydet göndermez; seçilince ya da birlikte seçilince kalkar', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: 'Üretim' }));
+      bolumAc(/Ticari bilgiler/);
+      await waitFor(() => { expect(screen.getAllByText('Zorunlu bölümler tamam.').length).toBeGreaterThan(0); });
+      fireEvent.click(within(kutu()).getByRole('button', { name: MUSTERI }));
+      expect(screen.queryByText(EKSIK)).toBeNull();
+      fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
+      expect(within(screen.getByRole('region', { name: 'Eksikler' })).getByText(new RegExp(EKSIK))).toBeTruthy();
+      expect(screen.queryByText('Zorunlu bölümler tamam.')).toBeNull();
+      const istek = vi.mocked(fetch).mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+      expect(await screen.findByText(EKSIK, { selector: '.tc-bildirim-mesaj' })).toBeTruthy();
+      expect(vi.mocked(fetch).mock.calls.slice(istek).filter(([, x]) => (x?.method ?? 'GET') !== 'GET')).toEqual([]);
+      await listeli();
+      sahipSec(/Müşteri A/);
+      expect(screen.queryByRole('region', { name: 'Eksikler' })).toBeNull();
+    });
+
+    test('sahibi yazılmadan önce böyle kaydedilmiş kart eksik sayılmaz', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI] }));
+      expect(screen.queryByText(new RegExp(EKSIK))).toBeNull();
+    });
+
+    test('hammaddede de müşteri istenir', async () => {
+      await kartiAc({ ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN çubuk'), onay: { durum: 'taslak' } });
+      bolumAc(/Ticari/);
+      fireEvent.click(within(kutu()).getByRole('button', { name: MUSTERI }));
+      expect(screen.getAllByText(new RegExp(EKSIK)).length).toBeGreaterThan(0);
     });
   });
 

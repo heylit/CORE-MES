@@ -44,6 +44,7 @@ import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } fr
 import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
+import { donenMalUyarisi } from './musteri-mali.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -199,6 +200,8 @@ async function malKabulSatirlariniYaz(
     if (gkkEngeli) throw dogrulama(gkkEngeli, `${alan}.konumId`);
     const hedefKonumId = await hedefRafiDenetle(db, s.hedefKonumId, gkk, `${alan}.hedefKonumId`) ?? (secilenYer?.raf === true ? Number(s.konumId) : null);
     const kalite: KaliteDurumu = gkk ? 'karar_bekliyor' : donusKalitesi;
+    const maldan = fason === null ? null : await donenMalUyarisi(db, fason.malzemeId, malzemeId);
+    if (maldan !== null && !uyarilar.includes(maldan)) uyarilar.push(maldan);
     if (kararli) uyarilar.push(`${fasonKaliteUyarisi(o.ad ?? o.kod ?? '', miktar, donusKalitesi, gkk)}${donusBagi === null ? ` ${ELLE_DONUS_ETIKETE_BAKIN}` : ''}`);
     if (oncekiKabul !== null) uyarilar.push(yenidenGirisUyarisi(o.ad ?? o.kod ?? '', oncekiKabul.neden, secilenYer));
     let parti: number | null = partiId ?? null;

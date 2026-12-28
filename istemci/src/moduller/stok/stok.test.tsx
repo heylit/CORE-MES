@@ -1464,7 +1464,7 @@ describe('Taşı', () => {
     ac('/stok/fisler/13');
     expect(await screen.findByText('#42')).toBeTruthy();
   });
-  it('5459: sepetten "Müşteriye iade" yalnız müşterinin malı varken seçilir; "Diğer" nedeniyle ve notla birlikte yazılır', async () => {
+  it('5459: sepetten "Müşteriye iade" yalnız bütün satırlar müşterinin malıysa seçilir; "Diğer" nedeniyle ve notla birlikte yazılır', async () => {
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S] }),
       'GET /stok/musteri-mallari': () => json(200, { mallar: [{ malzemeId: 901, musteri: 'ORN Müşteri' }] }),
@@ -1478,8 +1478,12 @@ describe('Taşı', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Stoktan düş' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/stoktan-dus')?.govde).toEqual({ aciklama: 'Müşteriye iade · ORN irsaliye 12', cikisNedeni: 'diger' }));
     cleanup();
-    sunucuKur(DEPOCU, { 'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S] }), 'GET /stok/musteri-mallari': () => json(200, { mallar: [] }) });
+    sunucuKur(DEPOCU, {
+      'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S, { ...SATIR_S, id: 8, malzemeId: 902, malzemeAd: 'Kesme yağı' }] }),
+      'GET /stok/musteri-mallari': () => json(200, { mallar: [{ malzemeId: 901, musteri: 'ORN Müşteri' }] }),
+    });
     ac('/stok/sepet');
+    expect(await screen.findAllByText('Müşterinin malı: ORN Müşteri')).toHaveLength(1);
     fireEvent.click(await screen.findByRole('button', { name: 'Stoktan düş' }));
     expect(within(await screen.findByRole('dialog', { name: 'Stoktan düş' })).queryByRole('option', { name: 'Müşteriye iade' })).toBeNull();
   });

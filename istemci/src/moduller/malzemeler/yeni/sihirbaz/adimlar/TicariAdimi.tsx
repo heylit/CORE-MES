@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Dugme } from '../../../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme } from '../../../../../ortak/arayuz/index.ts';
 import * as K from '../../kurallar/index.ts';
 import * as S from '../../sabitler/index.ts';
 import type { Firma } from '../../tipler.ts';
@@ -177,7 +177,6 @@ function TedarikTipi() {
 // Müşteri malzemesinin sahibi; Müşteriler ve Tedarikçiler'deki müşterilerden seçilir. Kayıtlı sahip değişirse, stokta miktar varken sunucu neden ister.
 function SahipAlani() {
   const { taslak: d, kartlar, degistir } = useSihirbaz();
-  const id = useId();
   const l = useMalzemeMusterileri(true);
   const secili = kartinSahibi(d);
   const kayitli = kartlar.find((k) => k.kimlik === d.id)?.kayit;
@@ -187,20 +186,15 @@ function SahipAlani() {
   return (
     <SecenekGrubu baslik={yalniz ? 'Kimin malzemesi *' : 'Kimin malzemesi'}>
       <Alanlar>
-        <div className="tc-my-alan">
-          <label htmlFor={id} className="tc-my-alan-etiket">Müşteri</label>
-          <span className="tc-my-girdi">
-            <select
-              id={id} value={secili === null ? '' : String(secili)} disabled={l.data === undefined}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                degistir((t) => { delete t.g.sahipNedeni; if (v > 0) t.g.sahipId = v; else delete t.g.sahipId; });
-              }}
-            >
-              <option value="">Seçin</option>
-              {(l.data ?? []).map((f) => <option key={f.id} value={f.id}>{f.kod ? `${f.ad} (${f.kod})` : f.ad}</option>)}
-            </select>
-          </span>
+        <div className="tc-my-alan" id="tc-my-sahip">
+          <AramaliSecim
+            etiket={yalniz ? 'Müşteri *' : 'Müşteri'} deger={secili === null ? '' : String(secili)} bos="Seçin" yerTutucu="Seçin" araYerTutucu="Müşterinin adı ya da kodu"
+            disabled={l.data === undefined} secenekler={(l.data ?? []).map((f) => ({ deger: String(f.id), baslik: f.kod ? `${f.ad} (${f.kod})` : f.ad }))}
+            sec={(x) => {
+              const v = Number(x);
+              degistir((t) => { delete t.g.sahipNedeni; if (v > 0) t.g.sahipId = v; else delete t.g.sahipId; });
+            }}
+          />
           {l.isError && <span className="tc-my-ipucu">Müşteriler okunamadı.</span>}
         </div>
         {degisti && (

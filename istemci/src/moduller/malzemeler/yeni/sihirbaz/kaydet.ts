@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import * as K from '../kurallar/index.ts';
 import { kartIcerigiDegistiMi } from '../kart-icerigi.ts';
+import { SAHIP_EKSIGI, sahibiEksikMi } from '../ortak/musteri-mali.tsx';
 import * as S from '../sabitler/index.ts';
 import type { KartKaydi } from '../tipler.ts';
 import { birimKilidiHatasi, kayitHatasi, useKartKaydet, useReceteRotaKopyasi, useRevizyonOlarakBagla } from '../veri.ts';
 import type { SihirbazAdimi } from './AdimCubugu.tsx';
 import type { Sihirbaz } from './baglam.ts';
+import { ticariAdimiNo } from './bolum-degeri.ts';
 import { ALT_BAG, altBag, kopyala, RECETE_KAYNAGI, receteKaynagi, type Taslak } from './durum.ts';
 
 // Prototipteki yeni kimlik biçimi ('m' kart, 't' şablon): sunucu kendi kimliğini dönerse o geçerlidir.
@@ -37,7 +39,14 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
   const [ilerleme, ilerlemeYaz] = useState<string | null>(null);
   const { taslak: D, b, kartlar, adimaGec, bildir, secimYaz, degistir, sonaKoy } = s;
   const son = adimlar.length - 1;
-  const ticariAdimi = () => (K.isGen(D, b) ? Math.max(1, adimlar.findIndex((a) => a.ozel === 'ticari' || a.ozel === 'alis')) : 5);
+  const ticariAdimi = () => ticariAdimiNo(D, b, adimlar);
+  const sahibiSor = (): boolean => {
+    if (!sahibiEksikMi(D, kartlar)) return false;
+    bildir(SAHIP_EKSIGI);
+    adimaGec(ticariAdimi());
+    odakla('tc-my-sahip', true);
+    return true;
+  };
 
   const gonder = async (kayit: KartKaydi) => {
     const c = await kaydet.mutateAsync({ kayit, ozet: K.kartOzeti(kayit, b) });
@@ -90,6 +99,7 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
         return;
       }
     }
+    if (sahibiSor()) return;
     const dupAyni = D.id ? [] : K.benzerKartlar(D, undefined, b).filter((r) => r.seviye === 'ayni');
     if (dupAyni.length && D._dupOk && !String(D._dupNeden ?? '').trim()) {
       bildir('Mükerrer kaydetmek için gerekçe yaz.');
@@ -196,6 +206,7 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
         return;
       }
     }
+    if (sahibiSor()) return;
     const vs = K.variantList(D, b).filter((v) => !K.dimsErr(v, b)).slice(0, S.VMAX);
     if (!vs.length) {
       bildir('Kaydedilecek geçerli varyant yok.');

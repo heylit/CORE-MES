@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FasonOnTalep, MusteridenBeklenen, OnTalep, OnTalepleriCevabi, PlanOnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, Girdi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
@@ -121,11 +121,9 @@ export function onTalepUyarilari(o: OnTalep): ReactNode[] {
   return [...(a === null ? [] : [<AciliyetRozeti key="aciliyet" a={a} />]), ...(gidisGeciktiMi(o.gidis ?? null, false) ? [<GidisGecikti key="gidis" />] : [])];
 }
 
-// Müşterinin göndereceği malzeme satın alınmaz: eksiği "Ön talep" süzgecinde ayrı tabloda, kimden bekleneceğiyle durur.
-export function MusteridenBeklenenler() {
-  const liste = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE) });
-  const satirlar = liste.data?.musteridenBeklenenler ?? [];
-  if (satirlar.length === 0) return null;
+// Müşterinin göndereceği malzeme satın alınmaz: eksiği "Ön talep"in altında ve kendi süzgecinde, kimden bekleneceğiyle durur.
+// `arac` verilince kendi süzgecinin listesidir: arama ve süzgeçler bu tablonun üstünde durur.
+export function MusteridenBeklenenler({ satirlar, arac }: { satirlar: readonly MusteridenBeklenen[]; arac?: ComponentProps<typeof Tablo<MusteridenBeklenen>>['arac'] }) {
   const sutunlar: Sutun<MusteridenBeklenen>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (x) => <span><b>{x.malzeme.kod}</b> {x.malzeme.ad}</span> },
     { anahtar: 'miktar', baslik: 'Eksik', hizala: 'sag', kirilmaz: true, hucre: (x) => `${sayi(x.miktar)} ${x.birim}`.trim() },
@@ -133,10 +131,15 @@ export function MusteridenBeklenenler() {
     { anahtar: 'musteri', baslik: 'Müşteri', hucre: (x) => x.musteriAdi },
     { anahtar: 'isler', baslik: 'İş', hucre: (x) => x.isler.join(', ') },
   ];
-  return (
+  const tablo = (
+    <Tablo etiket="Müşteriden beklenen malzemeler" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => `${String(x.malzeme.no)}:${x.isler.join(',')}`}
+      bosMesaj="Bu aramaya uyan malzeme yok." {...(arac === undefined ? {} : { arac })} />
+  );
+  if (arac !== undefined) return tablo;
+  return satirlar.length === 0 ? null : (
     <details className="sa-ot-yoksay" open>
       <summary>Müşteriden beklenen ({satirlar.length})</summary>
-      <Tablo etiket="Müşteriden beklenen malzemeler" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => `${String(x.malzeme.no)}:${x.isler.join(',')}`} />
+      {tablo}
     </details>
   );
 }

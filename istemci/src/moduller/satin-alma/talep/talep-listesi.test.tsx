@@ -1049,6 +1049,25 @@ describe('5459 müşteriden beklenen malzeme', () => {
     durumSec(/^Hepsi/);
     await waitFor(() => expect(screen.queryByRole('table', TABLO)).toBeNull());
   });
+  it('kendi süzgeci vardır, sayısı "Ön talep"e eklenmez; arama tabloyu süzer, başka süzgeçte arayan oraya gönderilir', async () => {
+    beklenen = { musteridenBeklenenler: [
+      { malzeme: { no: 8, kod: 'ORN-HM-8', ad: 'ORN çubuk' }, musteriAdi: 'ORN Müşteri', miktar: 12, birim: 'adet', gerekenTarih: null, isler: ['UE-000031'] },
+      { malzeme: { no: 9, kod: 'ORN-HM-9', ad: 'ORN lama' }, musteriAdi: 'ORN Öteki', miktar: 3, birim: 'kg', gerekenTarih: null, isler: [] }] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const cip = await screen.findByRole('button', { name: /^Müşteriden beklenen/ });
+    expect(cip.textContent).toContain('2');
+    const ara = () => screen.getByPlaceholderText(/^Talep, proje, kalem/);
+    fireEvent.change(ara(), { target: { value: 'orn-hm-9' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Müşteriden beklenende 1 tane var' }));
+    const tablo = await screen.findByRole('table', TABLO);
+    expect(within(tablo).getAllByRole('row')).toHaveLength(2);
+    expect(tablo.textContent).toContain('ORN-HM-9');
+    fireEvent.change(ara(), { target: { value: 'bulunmaz' } });
+    expect(await screen.findByText('Bu aramaya uyan malzeme yok.')).toBeTruthy();
+    fireEvent.change(ara(), { target: { value: '' } });
+    await waitFor(() => expect(within(screen.getByRole('table', TABLO)).getAllByRole('row')).toHaveLength(3));
+  });
   it('beklenen yoksa tablo çizilmez', async () => {
     sunucuKur();
     sar(<TaleplerimSayfasi />);
