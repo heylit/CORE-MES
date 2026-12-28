@@ -18,6 +18,9 @@ CREATE TABLE stok_fason_devri (
   -- Boşsa istasyonun çıkış alanı.
   hedef_konum_id int CONSTRAINT stok_fason_devri_hedef_var REFERENCES stok_konum,
   miktar numeric(14,3) NOT NULL CONSTRAINT stok_fason_devri_miktar_pozitif CHECK (miktar > 0),
+  -- Bu kayıttan sonra satırda işin en çok ne kadar parçası var. Ortak lotun satırında başka işin parçası da durur; işin kendi payı satırın
+  -- bakiyesinden okunamaz.
+  isin_payi numeric(14,3) NOT NULL CONSTRAINT stok_fason_devri_isin_payi_eksi_degil CHECK (isin_payi >= 0),
   -- Bir adedin stoktaki miktarı (tam sayı, ondalık ya da kesir metni); geçmiş adetle okunur.
   birim_miktar text NOT NULL CONSTRAINT stok_fason_devri_birim_bicimi CHECK (btrim(birim_miktar) <> '' AND length(birim_miktar) <= 60),
   etiket_id int CONSTRAINT stok_fason_devri_etiket_var REFERENCES stok_uretim_etiketi,

@@ -36,7 +36,7 @@ export async function izlenenAcikDevirler(db: Db): Promise<AcikDevir[]> {
   const islemler = await sorgular.devirSatirIslemleri(db, devirler);
   const bakiyeler = await sorgular.devirSatirBakiyeleri(db, devirler);
   const acik = acikMiktarlar(
-    devirler.map((d) => ({ ...d, miktar: binde(d.miktar) })), olaylar.map((o) => ({ ...o, miktar: binde(o.miktar) })),
+    devirler.map((d) => ({ ...d, miktar: binde(d.miktar), isinPayi: binde(d.isinPayi) })), olaylar.map((o) => ({ ...o, miktar: binde(o.miktar) })),
     islemler.map((i) => ({ ...i, net: binde(i.net) })), new Map(bakiyeler.map((b) => [b.satir, binde(b.miktar)])));
   return devirler.map((d) => ({ ...d, acik: acik.get(d.id) ?? 0n, olaylar: olaylar.filter((o) => o.devirId === d.id) }));
 }
@@ -222,12 +222,17 @@ function payAl(paylar: readonly Pay[], miktar: bigint): Pay[] {
 const paylarToplami = (l: readonly Pay[]): bigint => l.reduce((t, p) => t + p.miktar, 0n);
 const adedinMiktari = (adet: number, birim: string): bigint => adetMiktari(BigInt(adet) * 1000n, birim);
 
-// Devir satırları lot başına yazılır. etiket: her lotun etiketsiz kalan parçası için üretim etiketi açılır; şartlı parçanın etiketi
-// teslim alınınca teslim kaydıyla basılır (üretim etiketi serbest satırındır).
-async function devirYaz(db: Db, k: Kullanici, f: FasonIsi, yer: FasonYeri, paylar: readonly Pay[], g: { kimlik: string; hedefKonumId: number | null; etiket: boolean }): Promise<{ devirler: { id: number; partiId: number | null; miktar: bigint }[]; etiketler: FasonTasiCevabi['etiketler'] }> {
+// İşin satırdaki parçası, en çok: görülen payına, kararı bekleyen ya da reddedilen parça da eklenir; serbest kalınca yine işindir.
+async function isinPayi(db: Db, yer: FasonYeri, partiId: number | null): Promise<bigint> {
+  const kararli = (await sorgular.konumBakiyeleri(db, yer.konumId)).filter((b) => b.malzemeId === yer.malzemeId && b.statuId === yer.statuId && b.partiId === partiId && !planaSayilirMi(b.kaliteDurumu));
+  return yer.lotlar.filter((l) => l.partiId === partiId).reduce((t, l) => t + l.miktar, 0n) + kararli.reduce((t, b) => t + binde(b.miktar), 0n);
+}
+// Devir satırları lot başına yazılır. Her lotun etiketsiz kalan parçası için üretim etiketi açılır; şartlı parçanın etiketi teslim alınınca
+// teslim kaydıyla basılır (üretim etiketi serbest satırındır). alinmis: bırakılmadan teslim alınmış parçanın kaydı; etiketi teslimindir.
+async function devirYaz(db: Db, k: Kullanici, f: FasonIsi, yer: FasonYeri, paylar: readonly Pay[], g: { kimlik: string; hedefKonumId: number | null; alinmis: boolean }): Promise<{ devirler: { id: number; partiId: number | null; miktar: bigint }[]; etiketler: FasonTasiCevabi['etiketler'] }> {
   const devirler: { id: number; partiId: number | null; miktar: bigint }[] = [];
   const etiketler: FasonTasiCevabi['etiketler'] = [];
-  const cikisOpNo = g.etiket ? await cikisAdimi(db, f, yer) : null;
+  const cikisOpNo = g.alinmis ? null : await cikisAdimi(db, f, yer);
   for (const partiId of new Set(paylar.map((p) => p.partiId))) {
     const lot = paylar.filter((p) => p.partiId === partiId);
     const sira = devirler.length + 1;
@@ -241,9 +246,10 @@ async function devirYaz(db: Db, k: Kullanici, f: FasonIsi, yer: FasonYeri, payla
       if (e.yeni !== null) etiketler.push(e.yeni);
     }
     const miktar = paylarToplami(lot);
+    const pay = await isinPayi(db, yer, partiId) - (g.alinmis ? miktar : 0n);
     const id = await sorgular.fasonDevriYaz(db, {
       birakmaKimligi: g.kimlik, sira, konumId: yer.konumId, malzemeId: yer.malzemeId, partiId, statuId: yer.statuId, uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId, opNo: f.opNo,
-      adimAd: f.adim === null || f.adim.trim() === '' ? null : f.adim.trim().slice(0, 120), hedefKonumId: g.hedefKonumId, miktar: bindenMetin(miktar), birimMiktar: yer.birim, etiketId, kisiId: k.id,
+      adimAd: f.adim === null || f.adim.trim() === '' ? null : f.adim.trim().slice(0, 120), hedefKonumId: g.hedefKonumId, miktar: bindenMetin(miktar), isinPayi: bindenMetin(pay > 0n ? pay : 0n), birimMiktar: yer.birim, etiketId, kisiId: k.id,
     });
     devirler.push({ id, partiId, miktar });
   }
@@ -294,7 +300,7 @@ async function birak(db: Db, k: Kullanici, isEmriId: number, g: FasonBirakGovdes
     const { bosta } = paylaraAyir(yer);
     const hepsi = paylarToplami(bosta);
     const istenen = yer.hepsi && g.adet === yer.birakilabilir ? hepsi : adedinMiktari(g.adet, yer.birim);
-    await devirYaz(db, k, f, yer, payAl(bosta, istenen), { kimlik, hedefKonumId, etiket: true });
+    await devirYaz(db, k, f, yer, payAl(bosta, istenen), { kimlik, hedefKonumId, alinmis: false });
     return (await birakmaCevabi(db, kimlik))!;
   });
 }
@@ -381,7 +387,7 @@ export async function fasonuAlanaTasi(db: Db, k: Kullanici, isEmriId: number, g:
   if (birakilandan.length > 0) await alindiYaz(db, k, yer.devirler, birakilandan, lotTeslimi, olay);
   // Hiç bırakılmadan alınan parçanın kaydı da tutulur: geçmiş kimin aldığını tek yerden okur.
   if (istasyonda && dogrudan.length > 0) {
-    const { devirler } = await devirYaz(db, k, f, yer, dogrudan, { kimlik, hedefKonumId, etiket: false });
+    const { devirler } = await devirYaz(db, k, f, yer, dogrudan, { kimlik, hedefKonumId, alinmis: true });
     await alindiYaz(db, k, devirler.map((d) => ({ ...d, acik: d.miktar })), dogrudan, lotTeslimi, olay);
   }
   return { teslimler, birakmaId: null, etiketler: [], uyari: null };
