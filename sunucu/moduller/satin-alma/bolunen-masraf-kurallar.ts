@@ -17,6 +17,7 @@ export interface MasrafSonucu { yazimlar: MasrafYazimi[]; hareketler: { talepId:
 export const MASRAF_ILETILERI = {
   baskaKararda: (no: string) => `Bölünen teklifin nakliyesi ve masrafı ${no} talebindeki kararda; burada yeniden sayılmaz.`,
   geriGeldi: 'Bölünen teklifin nakliyesi ve masrafı artık hiçbir kararda değil; buraya geri yazıldı.',
+  farkli: (no: string) => `Dikkat: bölünen teklifin nakliyesi ya da masrafı ${no} talebindeki kararda da var ve tutarı farklı. Aynı nakliyeyse birinden çıkarın; ayrı teslimatsa ikisi de sayılır.`,
   sahipsiz: (no: string) => `Dikkat: bölünen teklifin nakliyesi ve masrafı ${no} talebinde kaldı, oradaki karar kalktı. ${no} aynı tedarikçiye verilmezse masrafı bu talebe yazın.`,
 };
 
@@ -46,7 +47,7 @@ export function kopyaGruplari(kopyalar: readonly MasrafKopyasi[]): MasrafKopyasi
 
 /**
  * Tek teklifin kopyaları üzerinde, talebin geçerli kararı değiştikten sonra çalışır. `giren`: kararı yeni bağlanan teklifler; `cikti`: talebin
- * bir teklifi karardan çıktı. Kişinin değiştirdiği masraf (kopyadan farklı ve sıfır olmayan) ve önceden bağlanmış karar ezilmez.
+ * bir teklifi karardan çıktı ya da talep iptalden döndü. Kişinin değiştirdiği masraf (kopyadan farklı ve sıfır olmayan) ve önceden bağlanmış karar ezilmez.
  */
 export function masrafiEsitle(talepId: string, kopyalar: readonly MasrafKopyasi[], giren: readonly string[], cikti: boolean): MasrafSonucu {
   const sonuc: MasrafSonucu = { yazimlar: [], hareketler: [] };
@@ -63,6 +64,10 @@ export function masrafiEsitle(talepId: string, kopyalar: readonly MasrafKopyasi[
     for (const q of kopyalar) {
       if (q === tasiyan || masrafi(q) === 0 || !ayniMasraf(q, tasiyan) || !(acikMi(q.durum) || giren.includes(q.teklifId))) continue;
       yaz(q, { nakliye: '0', digerMasraf: '0', baskaMasraf: q.baskaMasraf === null ? null : '0' }, MASRAF_ILETILERI.baskaKararda(tasiyan.talepNo));
+    }
+    // Farklı masraf ezilmez, ama ikinci kez sayılıyor olabilir: karar bağlanırken iki parçanın geçmişine de yazılır.
+    if (tasiyan !== bu && giren.includes(bu.teklifId) && masrafi(bu) > 0 && !ayniMasraf(bu, tasiyan)) {
+      sonuc.hareketler.push({ talepId: bu.talepId, metin: MASRAF_ILETILERI.farkli(tasiyan.talepNo) }, { talepId: tasiyan.talepId, metin: MASRAF_ILETILERI.farkli(bu.talepNo) });
     }
     return sonuc;
   }

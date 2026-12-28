@@ -214,6 +214,28 @@ describe('satin-alma bölünen talepte nakliye ve masraf 5462 (gerçek PostgreSQ
     assert.deepEqual(kutular(await oku(kalan.id)), ['15', '0', null]);
   });
 
+  test('ret sonrası bir parçada nakliye değişip iki parça da onaya giderse tutar ezilmez, iki geçmişe de uyarı yazılır', async () => {
+    const { t, k, a } = await degerlendirmede();
+    const r = await ayir(t, [k[2]], kararTek(a));
+    const kaynak = await kararVer(r.kaynak, 'ret');
+    const ucuz = tamam<Talep>(await kaydet(c.sa, { ...govde(kaynak), teklifler: kaynak.teklifler.map((q) => (q.firmaId === firmaA ? { ...q, nakliye: '40' } : q)) }));
+    await onayaGonder(ucuz, firmaA);
+    const kalan = await onayaGonder(await oku(r.ayrilan.id), firmaA);
+    assert.deepEqual([kutular(await oku(t.id)), kutular(kalan)], [['40', '10', null], ['50', '10', null]]);
+    assert.deepEqual([gecmisi(await oku(t.id), MASRAF_ILETILERI.farkli(kalan.no)), gecmisi(kalan, MASRAF_ILETILERI.farkli(t.no))], [1, 1]);
+  });
+
+  test('iki parça da iptal edilip yalnız masrafsız olan geri alınırsa masraf ona yazılır', async () => {
+    const { t, k, a } = await degerlendirmede();
+    const r = await ayir(t, [k[2]], kararTek(a));
+    const iptalli = await iptal(r.ayrilan);
+    await iptal(r.kaynak);
+    assert.deepEqual(kutular(await oku(iptalli.id)), ['0', '0', null]);
+    const son = await onayaGonder(await geriAl(iptalli), firmaA);
+    assert.deepEqual(kutular(son), ['50', '10', null]);
+    assert.equal(await odenecek(t.id, son.id), 78);
+  });
+
   test('iki parça aynı anda onaya giderse masraf tek kararda kalır', async () => {
     const { t, k, a } = await degerlendirmede();
     const r = await ayir(t, [k[2]], kararTek(a));

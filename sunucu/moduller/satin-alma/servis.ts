@@ -2380,7 +2380,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const gelislerOnce = await gelisOncesi(db, id), taahhutOnce = await oncekiTaahhut(db, id);
   const onceKararli = kararliTeklifler(eski), sonraKararli = kararliTeklifler(yazilacak);
   const kararliDegisti = onceKararli.length !== sonraKararli.length || onceKararli.some((x) => !sonraKararli.includes(x));
-  const parcalar = kararliDegisti ? await bolunenParcalariKilitle(db, id) : [];
+  // İptaldeki parçaya masraf geri yazılmaz; dönünce kararı değişmese de yeniden bakılır.
+  const parcalar = kararliDegisti || iptaldenDonus !== undefined ? await bolunenParcalariKilitle(db, id) : [];
   await surumluGuncelle({
     guncelle: () => s.talepGuncelle(db, yazilacak, talepEden, surum),
     varMi: () => s.talepVarMi(db, id),
@@ -2407,7 +2408,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const kapanacakDieler = (await s.kalemBaglariOku(db, [id])).filter((b) => iptaleGirdi || !kalanKalemler.has(b.kalemId)).map((b) => b.dieId);
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.altKayitlariYaz(db, yazilacak, siparisNoVerici(db), rfqNoVerici(db)));
   // Bütçe, onay basamağı ve ödeme planı aşağıda bu masrafla okunur.
-  await bolunenMasrafiEsitle(db, k, id, parcalar, onceKararli, sonraKararli);
+  await bolunenMasrafiEsitle(db, k, id, parcalar, onceKararli, sonraKararli, iptaldenDonus !== undefined);
   // 4508 D5: form yeniden verilince gitmemiş kalemler (ve hiç gitmemiş istek) bugünün gönderimini alır; ilk günler kalır (e-posta yoluyla aynı).
   await istekSecimIziniYaz(db, k, id, yazilacak.teklifIstekleri, eski.teklifIstekleri);
   if (icerikDuzeni !== undefined) {
@@ -3507,9 +3508,9 @@ async function bolunenParcalariKilitle(db: Db, id: string): Promise<string[]> {
   await islemKilidiAl(db, `satin-alma-bolunen:${kok}`);
   return (await s.ayrilmaAilesi(db, id)).map((x) => x.id);
 }
-async function bolunenMasrafiEsitle(db: Db, k: Kullanici, id: string, parcalar: readonly string[], once: readonly string[], sonra: readonly string[]): Promise<void> {
+async function bolunenMasrafiEsitle(db: Db, k: Kullanici, id: string, parcalar: readonly string[], once: readonly string[], sonra: readonly string[], iptaldenDondu = false): Promise<void> {
   if (parcalar.length === 0) return;
-  const giren = sonra.filter((x) => !once.includes(x)), cikti = once.some((x) => !sonra.includes(x));
+  const giren = sonra.filter((x) => !once.includes(x)), cikti = iptaldenDondu || once.some((x) => !sonra.includes(x));
   const sonuclar = kopyaGruplari(await s.bolunenMasraflar(db, parcalar)).map((g) => masrafiEsitle(id, g, giren, cikti));
   const yazimlar = sonuclar.flatMap((x) => x.yazimlar);
   for (const m of yazimlar) await s.bolunenMasrafiYaz(db, m);
