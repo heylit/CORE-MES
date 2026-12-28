@@ -993,6 +993,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 }
 .tc-pencere-govde:has(> .tc-stok-fk, > .tc-stok-tkabul) { scroll-padding-block-end: calc(var(--dokunma-ana) * 2); }
 @media (max-width: 767px) { .tc-pencere-govde > .tc-stok-fk, .tc-stok-tkabul { --kabul-pay: var(--b-4); --kabul-kose: 0; } }
+@media (max-width: 479px) { .tc-pencere-govde:has(> .tc-stok-fk, > .tc-stok-tkabul) { scroll-padding-block-end: calc(var(--dokunma-ana) * 3 + var(--b-4)); } }
 .tc-stok-bekleyen .tc-rozet { white-space: nowrap; }
 @media (max-width: 479px) {
   .tc-stok-bekleyen .tc-rozet { display: none; }

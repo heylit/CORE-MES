@@ -66,7 +66,8 @@ export const kabulKalani = (is: KabulIsi): string => birimliMiktar(is.satir.kala
 // Bitir'deki onay: dönen kart, kabul ve firmada kalan; yazınca parça karantinaya girer ve GKK'ya düşer. Mal kabulde ret yoktur:
 // uygunsuzluk GKK'nin kararıdır. "Malzeme dönmedi" ikinci dokunuşla hizmet teslimi yazar.
 // acikKaldi: girilenin bir kısmı stokta firmada görünmediği için işlenmedi; iş firmada açık kalır, terminal onu bitmiş göstermez.
-export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; kabul: number; vazgec: () => void; yazildi: (ileti: string, acikKaldi: boolean) => void }) {
+// uyarili: iletide kişinin haber vermesi ya da tamamlaması gereken bir şey yazar.
+export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; kabul: number; vazgec: () => void; yazildi: (ileti: string, acikKaldi: boolean, uyarili: boolean) => void }) {
   const istemci = useQueryClient();
   const kilitli = useGonderimKilidi();
   const [donmedi, donmediYaz] = useState(false);
@@ -80,7 +81,7 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       yazildi(g.satirlar[0] && 'fasonIsi' in g.satirlar[0]
         ? [`${String(c.fasonFazlalari?.[0]?.islenecek ?? kabul)} adet karantinaya girdi (${c.belge.no}); GKK kuyruğunda.`, fasonFazlasiSonucu(c.fasonFazlalari), ...(c.uyarilar ?? [])].filter(Boolean).join(' ')
-        : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`, (c.fasonFazlalari ?? []).some((k) => k.tasinmamis > 0));
+        : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`, (c.fasonFazlalari ?? []).some((k) => k.tasinmamis > 0), (c.uyarilar ?? []).length > 0);
     },
   });
   const fazlalar = fasonFazlasiBilgisi(yaz.error);
