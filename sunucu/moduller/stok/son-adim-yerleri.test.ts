@@ -69,8 +69,8 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
   let kabul = 0;
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
   const ekle = async (sql: string, p: readonly unknown[] = []): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, [...p]))!.id;
-  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: object): Promise<Cevap<T>> {
-    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) };
+  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: object, kimlik: string = randomUUID()): Promise<Cevap<T>> {
+    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: kimlik } : {}) };
     const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(govde === undefined ? {} : { payload: govde }) });
     return { durum: c.statusCode, govde: (c.body ? c.json() : {}) as Cevap<T>['govde'] };
   }
@@ -270,7 +270,7 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
     assert.deepEqual([await bakiye(ist.konum, e), await bakiye(kabul, e)], [1, 3]);
   });
 
-  const geriAl = (kim: string, t: { id: number; surum: number }) => istek<TeslimCevabi>(kim, 'POST', `/stok/teslimler/${String(t.id)}/geri-al`, { surum: t.surum });
+  const geriAl = (kim: string, t: { id: number; surum: number }, kimlik?: string) => istek<TeslimCevabi>(kim, 'POST', `/stok/teslimler/${String(t.id)}/geri-al`, { surum: t.surum }, kimlik);
   test('G3: yanlış yere bırakan kendi geri alır; parça istasyona döner, raf işi kalkar, doğru yere yeniden bırakılır', async () => {
     const ist = await istasyon('talasli'), e = await bitenEmir(ist, 5), svk = await sevkiyatAlani('ORN Sevkiyat 4');
     const b = await birak(ist, (await satiri(ist, e))!, kabul, 5);
@@ -281,8 +281,10 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
     const son = sonIslemlerimCevabi.parse((await istek('operator', 'GET', '/stok/teslim-kutusu/son-islemlerim')).govde).islemler.find((x) => x.tur === 'teslim' && x.id === b.govde.teslim.id);
     assert.deepEqual([b.govde.teslim.hedef.ad, giden?.hedef.ad, son?.nereye.ad], [DEPODA_RAF_BEKLER, DEPODA_RAF_BEKLER, DEPODA_RAF_BEKLER]);
     assert.equal((await geriAl('depo', b.govde.teslim)).durum, 403, 'başkası geri almaz; depo itiraz eder');
-    const g = await geriAl('operator', b.govde.teslim);
+    const kimlik = randomUUID();
+    const g = await geriAl('operator', b.govde.teslim, kimlik);
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.deepEqual(await geriAl('operator', b.govde.teslim, kimlik), g, 'cevabı kaybolan istek yinelenince aynı cevap döner');
     assert.equal(g.govde.teslim.itiraz?.neden, 'Bırakan geri aldı');
     assert.ok(g.govde.teslim.itiraz?.iadeTeslimId, 'geri dönüşün teslimi bırakmaya bağlanır');
     assert.deepEqual([await bakiye(ist.konum, e), await bakiye(kabul, e), await rafIsleri(e)], [5, 0, []]);
