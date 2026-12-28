@@ -10,7 +10,7 @@ const DK = 60_000;
 // Planlanan saatinden önce başlatılan iş Kokpit'te de canlıda da gerçekte olduğu yerdedir. Elle arkaya sıralanan süren iş yerinde kalır (A4).
 // Saatler vardiyanın içi (10.00), vardiya arası (18.05, 07.00) ve gecedir. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): planlanandan önce başlayan iş', () => {
-  const { c, tamam, yeniAdim, isEmirleriAc, temizle, planla, calismaOku, calismaKaydet, ortamAl, makineler, fasoncu, gun, ist, kisitlariAc, canliAyni } = kokpitCanliOrtami();
+  const { c, tamam, istek, yeniAdim, isEmirleriAc, temizle, planla, calismaOku, calismaKaydet, CANLIYA, govde, ortamAl, makineler, fasoncu, gun, ist, kisitlariAc, canliAyni } = kokpitCanliOrtami();
   const s = () => ortamAl().sahip;
   let hafta = 0;
   // Defterin yazma anı veritabanının gerçek saatidir; denemenin saati ileride olduğu için yeni satırlar deneme saatiyle damgalanır.
@@ -190,5 +190,15 @@ describe('plan (gerçek PostgreSQL): planlanandan önce başlayan iş', () => {
     await canliAyni(await planla(), 'başka tezgâhta');
     const satirlar = (await makineninPlani(ortamAl().vt, makineler['ES-D1']!)).filter((x) => x.isEmriId === on || x.isEmriId === arka);
     for (const [i, x] of satirlar.entries()) if (i > 0) assert.ok(Date.parse(x.baslangic) >= Date.parse(satirlar[i - 1]!.bitis) - DK, JSON.stringify(satirlar));
+  });
+
+  test('sayımı başlama anında tamamlanan ama açık kalan süren iş canlıya almayı durdurmaz', async () => {
+    await saatiKur('10:00');
+    const [, arka] = await kuyruk(), an = Date.now() - 40 * DK;
+    await baslat(arka, an);
+    await s().sorgu(`INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, makine_id, tur, adet, zaman)
+      SELECT uretim_emri_id, id, (SELECT min(id) FROM kisi), istasyon_id, makine_id, 'saglam', 10, $2 FROM uretim_emirleri_is_emri WHERE id = $1`, [arka, new Date(an)]);
+    const cevap = await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: await planla() }));
+    assert.equal(cevap.statusCode, 200, cevap.body.slice(0, 300));
   });
 });
