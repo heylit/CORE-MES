@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { calismaDevral, emirAyar, emirBaslat, emirBitir, emirDevam, emirDuraklat, katil, katilimDuraklat, makineDevral, partiKomutuReddi } from '../uretim-emirleri/disari.ts';
-import * as arkon from '../arkon/sorgular.ts';
 import { kararBekleyenOrtami } from './karar-bekleyen-ortak.test.ts';
 
 const PARCA = /2 parça kalite kararı bekliyor; karar gelmeden OP \d+ başlamaz/;
@@ -12,19 +10,9 @@ const SONRAKI = /Bütün parça kalite kararı bekliyor; karar gelmeden OP 30 ba
 describe('5458 kalite kararı bekleyen parçanın adımı başlamaz (gerçek PostgreSQL)', () => {
   const t = kararBekleyenOrtami('stok_karar_bekleyen_baslatma');
   const { o, kim, tx, yolla } = t;
-  // Terminalin ekranı işi HTTP'den başlatır; paket yayınlı olmalıdır.
-  const terminaldenBaslat = async (isEmriId: number) => {
-    const ist = (await o().sahip.tek<{ kod: string }>('SELECT s.kod FROM istasyon s JOIN uretim_emirleri_is_emri i ON i.istasyon_id = s.id WHERE i.id = $1', [isEmriId]))!.kod;
-    const paket = `tmi-ie-${String(isEmriId)}`;
-    if ((await o().sahip.sorgu('SELECT 1 FROM arkon_belge WHERE depo = $1 AND kimlik = $2', ['pkgs', paket])).length === 0) {
-      await tx((db) => arkon.belgeYaz(db, 'pkgs', paket, { id: paket, status: 'published', version: 1, publishedAt: 1764500000000 }, 1, kim('operator').id));
-    }
-    return t.istek<{ mesaj?: string }>('operator', 'POST', '/arkon/kayitlar/events/ekle', { satirlar: [{ cid: randomUUID(), at: Date.now(), pkgId: paket, state: 'running', machine: ist }], kaynak: 'orn' });
-  };
-
   test('K1: bir kısmı hatalı: rework ve tekrar adımı terminalden, komuttan, hazırlıktan başlamaz; kararla başlar', async () => {
     const { k, h, tekrar } = await t.kismi();
-    await t.reddeder(k, () => terminaldenBaslat(tekrar.id), PARCA);
+    await t.reddeder(k, () => t.terminaldenBaslat(tekrar.id), PARCA);
     for (const a of [tekrar, await t.rework(h)]) {
       await t.reddeder(k, () => t.baslat(h.kol, a.id), PARCA);
       await t.reddeder(k, () => yolla((db) => emirAyar(db, kim('operator'), h.kol, undefined, a.id)), PARCA);
@@ -53,7 +41,7 @@ describe('5458 kalite kararı bekleyen parçanın adımı başlamaz (gerçek Pos
     await t.reddeder(k, () => t.baslat(k.id, tekrar.id), HEPSI);
     await t.reddeder(k, async () => t.baslat(k.id, (await t.rework(h)).id), HEPSI);
     await t.reddeder(k, () => t.baslat(k.id, sonraki.id), SONRAKI);
-    await t.reddeder(k, () => terminaldenBaslat(sonraki.id), SONRAKI);
+    await t.reddeder(k, () => t.terminaldenBaslat(sonraki.id), SONRAKI);
     await t.karar(h, 'kabul');
     await t.sonunaKadar(k.id, 9);
     await t.bitti(k, 9);

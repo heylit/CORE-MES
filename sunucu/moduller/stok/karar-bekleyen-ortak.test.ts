@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import { emirBaslat, emirBitir, emirSayim } from '../uretim-emirleri/disari.ts';
 import type { Ayrilan } from './hatali-parca-elle-ortak.test.ts';
@@ -60,6 +61,16 @@ export function kararBekleyenOrtami(ad: string) {
       await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi ENABLE TRIGGER USER');
     }
   };
+  // Terminalin ekranı işi HTTP'den başlatır; paket yayınlı olmalıdır.
+  const terminaldenBaslat = async (isEmriId: number, an = Date.now()) => {
+    const ist = (await o().sahip.tek<{ kod: string }>('SELECT s.kod FROM istasyon s JOIN uretim_emirleri_is_emri i ON i.istasyon_id = s.id WHERE i.id = $1', [isEmriId]))!.kod;
+    const paket = `tmi-ie-${String(isEmriId)}`;
+    if ((await o().sahip.sorgu('SELECT 1 FROM arkon_belge WHERE depo = $1 AND kimlik = $2', ['pkgs', paket])).length === 0) {
+      await o().sahip.sorgu("INSERT INTO arkon_belge (depo, kimlik, govde, surum, degistiren_id) VALUES ('pkgs', $1, $2::jsonb, 1, $3)",
+        [paket, JSON.stringify({ id: paket, status: 'published', version: 1, publishedAt: 1764500000000 }), kim('operator').id]);
+    }
+    return t.istek<{ mesaj?: string }>('operator', 'POST', '/arkon/kayitlar/events/ekle', { satirlar: [{ cid: randomUUID(), at: an, pkgId: paket, state: 'running', machine: ist }], kaynak: 'orn' });
+  };
   // Reddedilen komut hiçbir satır yazmamalı: işin olay, kullanım, katılım, sayım, hareket ve bölünen iş sayıları.
   const izler = async (k: { ham: number }): Promise<string> => JSON.stringify([
     await o().sahip.tek(`SELECT (SELECT count(*) FROM uretim_olayi)::int AS olay, (SELECT count(*) FROM uretim_emirleri_makine_kullanimi)::int AS kullanim, (SELECT count(*) FROM uretim_emirleri_katilim)::int AS katilim,
@@ -97,5 +108,5 @@ export function kararBekleyenOrtami(ad: string) {
     assert.equal(await fire(k), (9 - saglam) * 5);
     assert.equal(await durum(k.id), 'bitti');
   };
-  return { ...t, tx, adimlar, adim, rework, tekrar, kismi, hepsi, baslat, makineliBaslat, sayAdim, sayBekler, bitirAdim, eskiden, izler, reddeder, urun, fire, durum, sonunaKadar, bitti };
+  return { ...t, tx, adimlar, adim, rework, tekrar, kismi, hepsi, baslat, makineliBaslat, terminaldenBaslat, sayAdim, sayBekler, bitirAdim, eskiden, izler, reddeder, urun, fire, durum, sonunaKadar, bitti };
 }
