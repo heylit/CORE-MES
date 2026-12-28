@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { test as temel, expect } from '@playwright/test';
-import type { Frame, Locator, Page } from '@playwright/test';
+import { test as temel, expect, request } from '@playwright/test';
+import type { APIRequestContext, Frame, Locator, Page } from '@playwright/test';
 import { depoYolu, gecerliKarantina, karantinaBul } from '../araclar/karantina.ts';
 import type { Hesap, OturumHesabi } from './hesaplar.ts';
 import { ADRES, YALITIM, tesisAc } from './yalitim.ts';
@@ -83,6 +83,17 @@ type IsciFixture = { tesis: Tesis | null };
 // Karantinadaki ekran testi (araclar/karantina.ts, 3849 a) koşmadan atlanır; raporda atlanan olarak kartıyla görünür.
 const karantinadakiler = gecerliKarantina().filter((s) => s.dosya.startsWith('ekran-testleri/'));
 
+// Playwright'ın istek havuzu boşta soketi süresiz tutar, sunucu 5 sn sonra kapatır: kapanan sokete giden ilk istek ECONNRESET alır.
+// Sunucu o isteği okumadan kapattığından yeniden göndermek güvenlidir; tarayıcı da aynısını yapar. get/post/put/... fetch'e iner.
+// Havuz bütün bağlamlarda ortaktır: testin ikinci hesap için kendi açtığı bağlam da (browser.newContext, request.newContext) aynı yoldan geçer.
+function kopaniYenile<T extends APIRequestContext>(istek: T): T {
+  const ozgun = istek.fetch.bind(istek);
+  istek.fetch = (adres, secenek) => ozgun(adres, { maxRetries: 2, ...secenek });
+  return istek;
+}
+const istekAc = request.newContext.bind(request);
+request.newContext = async (secenek) => kopaniYenile(await istekAc(secenek));
+
 export const test = temel.extend<TestFixture, IsciFixture>({
   // Yalıtım açıkken (yalitim.ts) işçi kendi sunucusunu açar ve her test temiz kopyayla başlar; kapalıyken ikisi de boştur.
   tesis: [async ({}, kullan) => {
@@ -96,6 +107,12 @@ export const test = temel.extend<TestFixture, IsciFixture>({
     bilgi.skip(satir !== null, satir === null ? undefined : `karantina, kart ${satir.kart}: ${satir.neden}`);
     await kullan(undefined);
   }, { auto: true }],
+  // Testin kendi `context`i de bu tarayıcıdan açılır.
+  browser: [async ({ browser }, kullan) => {
+    const ac = browser.newContext.bind(browser);
+    browser.newContext = async (secenek) => { const baglam = await ac(secenek); kopaniYenile(baglam.request); return baglam; };
+    await kullan(browser);
+  }, { scope: 'worker' }],
   hesap: ['ornek.yonetici', { option: true }],
   // Oturum oturum.kurulum.ts'de bir kez açılır; her test o hesabın çerezini alır.
   storageState: async ({ hesap }, kullan) => { await kullan(oturumDosyasi(hesap)); },
@@ -114,14 +131,9 @@ export const test = temel.extend<TestFixture, IsciFixture>({
         if (localStorage.getItem('coremes.kokpit-gorunum') === null) localStorage.setItem('coremes.kokpit-gorunum', JSON.stringify({ bakis: 'emir', kip: 'gantt' }));
       } catch { /* depo kapalıysa ekran yine açılır; örten pencereyi test görür */ }
     }, kisiId);
-    // Playwright'ın istek havuzu boşta soketi süresiz tutar, sunucu 5 sn sonra kapatır: kapanan sokete giden ilk istek ECONNRESET alır.
-    // Sunucu o isteği okumadan kapattığından yeniden göndermek güvenlidir; tarayıcı da aynısını yapar. get/post/put/... fetch'e iner.
-    const istek = context.request;
-    const ozgun = istek.fetch.bind(istek);
-    istek.fetch = (adres, secenek) => ozgun(adres, { maxRetries: 2, ...secenek });
     await kullan(context);
   },
-  // Araya giren testin `route.fetch`'i de aynı havuzdandır, yukarıdaki neden onda da geçerlidir.
+  // Araya giren testin `route.fetch`'i de aynı havuzdandır, kopaniYenile'deki neden onda da geçerlidir.
   page: async ({ page }, kullan) => {
     const ozgun = page.route.bind(page);
     let testBitti = false;

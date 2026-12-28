@@ -209,6 +209,8 @@ test.describe('işin malzemesi', () => {
 
 // 5415: terminal başka sayfada da kurulu kalır; haritaya giden bağlantıdan sonra onun penceresi haritayı örtmez, dönünce yerindedir.
 test.describe('fasona gidecek parçanın yeri haritada', () => {
+  // Harita ekran kartı olmayan makinede işlemciyle çizilir: dördü yan yana koşunca birbirini bekletir, sırayla koşarlar.
+  test.describe.configure({ mode: 'default' });
   test.use({ hesap: 'ornek.yonetici' });
   for (const [en, boy] of [[1280, 800], [768, 1024], [360, 780]] as const) {
     // İki pencere ayrı testtir: ekran kartı olmayan makinede harita yavaş çizilir, iki gidiş tek testin süresine sığmaz.
