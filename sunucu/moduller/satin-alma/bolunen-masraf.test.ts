@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { MASRAF_ILETILERI } from './bolunen-masraf-kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 5462: bölünen talepte teklifin nakliyesi ve masrafı bir kez sayılır; taşıyan parçanın kararı kalkınca kaybolmaz.
 const PAROLA = 'dogru-parola-1';
@@ -65,7 +66,7 @@ describe('satin-alma bölünen talepte nakliye ve masraf 5462 (gerçek PostgreSQ
   // K1 10, K2 4, K3 6 adet. A 9/5/3 TL (mal 128), nakliye 50, diğer masraf 10: bölünmemiş 188. B 12/5/2 TL (mal 152), masrafı mB.
   async function degerlendirmede(mA: Masraf = { nakliye: '50', digerMasraf: '10', nakliyeDahil: false }, mB: Masraf = {}): Promise<{ t: Talep; k: [string, string, string]; a: string; b: string }> {
     const g = {
-      id: randomUUID(), baslik: 'ORN parçalı talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN parçalı talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4'), kalem('ORN-VIDA-6', '6')], teklifIstekleri: [], teklifler: [],
       karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -310,6 +311,7 @@ describe('satin-alma bölünen talepte nakliye ve masraf 5462 (gerçek PostgreSQ
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_bolunen_masraf');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
