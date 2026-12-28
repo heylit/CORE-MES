@@ -233,7 +233,7 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
       throw new Error('geri al');
     }), /geri al/);
     assert.equal(saat, '12:05');
-    tamam(await aracla({ ...g, yeniSefer: true, satirlar: [{ kalemId: ky, gorulenIsId: iy, adet: 5 }] }));
+    tamam(await aracla({ ...g, cikisSaati: '14:00', yeniSefer: true, satirlar: [{ kalemId: ky, gorulenIsId: iy, adet: 5 }] }));
     assert.deepEqual([await y.giden(), await say('SELECT count(*) AS n FROM sevkiyat_plan_araci a JOIN sevkiyat_plani p ON p.id = a.plan_id WHERE p.tarih = $1 AND a.arac_id = $2 AND a.onaylandi IS NOT NULL', [gun, kendi])], [5, 2]);
   });
 
@@ -243,12 +243,16 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     await yolaCikti(gun, kendi);
     tamam(await istek('yonetici', 'POST', `/sevkiyat/isler/${String(is)}/durum`, { durum: 'yapilamadi', tarih: gun, not: 'Kapalıydı' }));
     tamam(await geriAl(k));
-    const yeniden = { ...g, yeniSefer: true, satirlar: [{ kalemId: k, gorulenIsId: is, adet: 5 }] };
+    const yeniden = { ...g, cikisSaati: '14:00', yeniSefer: true, satirlar: [{ kalemId: k, gorulenIsId: is, adet: 5 }] };
     await o().sahip.sorgu('UPDATE sevkiyat_noktasi SET aktif = false WHERE id = $1', [y.noktaId]);
     const once = await tamIz(), c = await aracla(yeniden);
     assert.deepEqual([c.durum, c.govde.ayrinti], [409, { satirlar: [{ sira: 0, neden: 'İşin haritadaki yeri pasif; araçla gönderilemez.' }], arac: null }], JSON.stringify(c.govde));
     assert.deepEqual(await tamIz(), once);
     await o().sahip.sorgu('UPDATE sevkiyat_noktasi SET aktif = true WHERE id = $1', [y.noktaId]);
+    // Dönen iş, seçilmeden başka yükün aracına girmez ve onunla onaylanmaz.
+    const z = await fasonYuku(4), baska = await yeniArac();
+    const giden = tamam(await aracla({ tarih: gun, aracId: baska, soforKisiId: await yeniSofor(), satirlar: [yeniSatir(z, 4)] })).kalemIdler[0]!;
+    assert.deepEqual([await duraklar(gun, baska), await isi(is)], [[(await kalem(giden)).is], { durum: 'havuzda', iptal: false }]);
     tamam(await aracla(yeniden));
     assert.deepEqual([await y.giden(), await y.depoda(), await bosIs()], [5, 0, 0]);
   });
