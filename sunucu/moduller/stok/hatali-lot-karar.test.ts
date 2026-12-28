@@ -188,9 +188,14 @@ describe('stok: hatalı lotun payı kararda (gerçek PostgreSQL)', () => {
       const h2 = await hatali(h.kol, 1, w);
       if (katilmis) await bitir(h.kol, 1);
       assert.notEqual(h2.kol, h.kol);
-      await assert.rejects(say(h2.kol, 1, h2.lot.id), 'kardeş kolun kartı terminalde okutulamaz');
       const topla = (metin: string): Record<string, number> => { const t: Record<string, number> = {}; for (const y of metin.split(' ').filter((q) => q !== '')) { const [a, m] = y.split('='); t[a!] = (t[a!] ?? 0) + Number(m); } return t; };
       await karar(h2.kayit, k);
+      if (k === 'rework' && katilmis) {
+        // Kardeş kolun kartı yalnız kararda okunur; terminalde okutulamaz.
+        await kaynakYaz(h2.kol, x.ist[0]!.makine);
+        await basla(h2.kol, null);
+        await assert.rejects(say(h2.kol, 1, h2.lot.id), /başka bir emrin/);
+      }
       // 8 sağlam ana emirde; koldaki sağlam parça katıldıysa işlenmiştir, yoksa istasyondadır.
       assert.deepEqual(topla(await stok(x)), topla(`A/hm1/10/serbest=8 ${katilmis ? 'A/hm1/10/serbest=1' : 'A/hm1/-/serbest=1'} ${sonuc}`));
       await defterTutar(x);
