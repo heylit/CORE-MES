@@ -247,7 +247,7 @@ function GunPlani() {
     isKomutu.mutate({ tur: 'durum', id: is.id, govde: { durum, tarih, not } }, {
       onSuccess: (c) => {
         // Malı gelmiş alma işi kapanır; havuza döndüğünü söyleyen ileti yanlış olurdu.
-        if (c.kapandi) bildir('uyari', (c.uyarilar ?? []).join(' ')); else { bildir('tamam', ileti); stokUyarilari(c.uyarilar); }
+        if (c.kapandi) bildir('uyari', (c.uyarilar ?? []).join(' '), { sure: 8000 }); else { bildir('tamam', ileti); stokUyarilari(c.uyarilar); }
         setYapilamadi(null);
       },
       onError: (h) => bildir('hata', hataIletisi(h, 'Durum değiştirilemedi')),
@@ -362,7 +362,7 @@ function GunPlani() {
       <Pencere acik={yapilamadi !== null} kapat={() => setYapilamadi(null)} baslik="Yapılamadı"
         alt={<><Dugme onClick={() => setYapilamadi(null)}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={isKomutu.isPending}
           onClick={() => { if (yapilamadi) durumGonder(yapilamadi.is, 'yapilamadi', yapilamadi.not.trim() || null); }}>Yapılamadı olarak işaretle</Dugme></>}>
-        <p><b>{yapilamadi ? isBasligi(yapilamadi.is, noktalar) : ''}</b> bu sefer yapılamadı olarak işaretlenir ve havuza döner; bugün başka araca verilebilir.</p>
+        <p><b>{yapilamadi ? isBasligi(yapilamadi.is, noktalar) : ''}</b> bu sefer yapılamadı olarak işaretlenir ve havuza döner; bugün başka araca verilebilir.{yapilamadi !== null && yapilamadi.is.tur !== 'teslimat' && ' Malı gelmişse iş kapanır.'}</p>
         <CokSatir etiket="Neden (isteğe bağlı)" maxLength={400} value={yapilamadi?.not ?? ''} placeholder="Ör. müşteri kapalı, yük hazır değil"
           onChange={(e) => setYapilamadi((x) => (x ? { ...x, not: e.target.value } : x))} />
       </Pencere>
@@ -448,13 +448,18 @@ function GunPlani() {
 type AdimDurumu = 'tamam' | 'aktif' | 'bekliyor';
 export const AKIS_ADIMLARI = ['dagit', 'onay', 'yukle', 'teslim'] as const;
 export type AkisAdimi = (typeof AKIS_ADIMLARI)[number];
+// Kapanan (iptal edilen) iş rotada yoktur ama sonucu kayıttadır; sayılsaydı yoldaki başka işin yerine geçerdi.
+const rotadakiSonuclar = (veri: GunPlaniCevabi): number => {
+  const rotada = new Set(veri.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('isId' in o ? [`${String(r.aracId)}|${String(o.isId)}`] : []))));
+  return veri.sonuclar.filter((s) => rotada.has(`${String(s.aracId)}|${String(s.isId)}`)).length;
+};
 interface YukOzeti { cikis: number; hazirDegil: number; irsaliye: number; liste: number }
 // Sevkiyatın akışı (3348 a, 4316): sevke hazır kayıt güne eklenir (Araca ver adımındaki kısa liste ya da hafta şeridi), araçlara dağıtılır, onaylanır (kalemler depoya düşer), yüklenir
 // (son çıkış, irsaliye no), duraklar teslim edilir ya da havuza döner.
 function akisAdimlari(d: { veri: GunPlaniCevabi; onayli: boolean; yoldaki: number; yerlesen: number; uyariSayisi: number; sevkeHazir: number; yuk: YukOzeti }): { anahtar: AkisAdimi; baslik: string; alt: string; durum: AdimDurumu }[] {
   const { veri } = d, bekleyen = veri.bekleyen.length, toplam = d.yerlesen + bekleyen;
   const sorunsuz = d.uyariSayisi === 0 && veri.onayEngelleri.length === 0;
-  const { yoldaki } = d, onayliVar = yoldaki > 0, sonuclanan = veri.sonuclar.length;
+  const { yoldaki } = d, onayliVar = yoldaki > 0, sonuclanan = rotadakiSonuclar(veri);
   const yuklendi = onayliVar && d.yuk.cikis === 0 && d.yuk.hazirDegil === 0 && d.yuk.irsaliye === 0 && d.yuk.liste === 0;
   return [
     {
@@ -493,7 +498,7 @@ function siradakiAdim(d: {
   if (d.onayli && d.tarih > bugun()) return { ton: 'bilgi', metin: `Araçlar onaylandı; ${gunAdi(d.tarih)} yola çıkacaklar. Teslim sonuçları o gün girilir.` };
   if (d.onayli) {
     if (d.cikmayan > 0) return { ton: 'bilgi', metin: `${d.cikmayan} araç yola çıkmadı. Araç çıkınca “Yola çıktı” ile işaretleyin; teslim sonuçları ondan sonra girilir.` };
-    const acik = d.yoldaki - veri.sonuclar.length;
+    const acik = d.yoldaki - rotadakiSonuclar(veri);
     return acik > 0
       ? { ton: 'bilgi', metin: `Araçlar yolda: ${acik} iş sonuç bekliyor. Teslim edileni “Teslim edildi” (alımda “Alındı”) ile, edilemeyeni “Yapılamadı” ile işaretleyin; yapılamayan iş havuza döner.` }
       : { ton: 'tamam', metin: 'Bütün duraklar sonuçlandı. Yapılamayan ve havuzda kalan işler onaysız bir araca verilebilir; verilmezse ertesi güne geçer.' };
