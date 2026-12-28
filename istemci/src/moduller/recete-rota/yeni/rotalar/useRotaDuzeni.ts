@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SartnameKopyasi } from '#paylasilan/sozlesme/rota.ts';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
@@ -208,6 +209,17 @@ export function useRotaDuzeni(
     return c;
   };
 
+  // Kayıt sonucu tek adımda işlenir ve hemen çizilir. Yerel taslak silinip ekran eski rotada kalsaydı arada basılan tuş eski adımların üstüne
+  // yazardı: ya yeni yazılan düşer ya da az önce kaydedilen eskiye dönerdi.
+  const sonucuCiz = (isle: () => void) => {
+    flushSync(() => {
+      setTaze({ onceki: verilen.current, durum: durumRef.current });
+      isle();
+      setMesgul(false);
+      ciz();
+    });
+  };
+
   const hataYaz = (id: string, metin: string) => { hatalar.current.set(id, metin); bildir('hata', metin); };
 
   // Yerel değişiklik bırakılır, değişiklikten önce gösterilen revizyona dönülür.
@@ -350,12 +362,14 @@ export function useRotaDuzeni(
     try {
       if (silinir) {
         await gonder('rota-iptal', { revizyonId: Number(acik.id), surum: kayit.surum });
-        acilanlar.current.delete(acik.id);
-        // Yineleme yeni taslağı yürürlüktekinden açar: geçmiş onun numaralarına döner.
-        if (kayit) numaralariTasi(id, acik.id, sirali(t.adimlar), kayit.kaynakRevId, sirali(kayit.baz));
-        // Silme sürerken yinelenen değişiklik kalır; sıradaki kayıt yeni taslak açar.
-        if (taslaklar.current.get(id) === t) yereliBirak(id, kayit.kaynakRevId);
-        bildir('tamam', `Değişiklikler geri alındı, Rev ${acik.no} taslağı silindi.`);
+        sonucuCiz(() => {
+          acilanlar.current.delete(acik.id);
+          // Yineleme yeni taslağı yürürlüktekinden açar: geçmiş onun numaralarına döner.
+          if (kayit) numaralariTasi(id, acik.id, sirali(t.adimlar), kayit.kaynakRevId, sirali(kayit.baz));
+          // Silme sürerken yinelenen değişiklik kalır; sıradaki kayıt yeni taslak açar.
+          if (taslaklar.current.get(id) === t) yereliBirak(id, kayit.kaynakRevId);
+          bildir('tamam', `Değişiklikler geri alındı, Rev ${acik.no} taslağı silindi.`);
+        });
         return;
       }
       let revId: string; let surum: number; let opNolar: number[];
@@ -376,42 +390,47 @@ export function useRotaDuzeni(
         revId = acik.id; surum = acik.surum; opNolar = acik.data.steps.map((x) => x.opNo);
       }
       const k = await gonder('rota-kaydet', { revizyonId: Number(revId), surum, aciklama: t.not.trim() || null, adimlar: kaydetGovdesi(t.adimlar, opNolar, opBul) });
-      const acilan = acilanlar.current.get(revId);
-      if (acilan?.surum != null) acilan.surum = revSonucu(k.sonuc).surum;
-      const yazilanRev = revler(id, durumRef.current).find((r) => r.id === revId);
-      const yazilan = yazilanRev ? sirali(yazilanRev.data.steps) : [];
-      if (yazilanRev) numaralariTasi(id, revId, sirali(t.adimlar), revId, yazilan);
-      // Şartnameler OP numarasıyla okunur: numarası değişen ya da yeni adım varsa eski okuma başka adımı gösterirdi.
-      if (sirali(t.adimlar).some((a, i) => a.opNo !== yazilan[i]?.opNo)) void istemci.invalidateQueries({ queryKey: sartnameAnahtarlari.revizyon(Number(revId)) });
-      sartnameSonucu(id, t, yazilanRev, (k.sonuc as { sartnameKopyasi?: SartnameKopyasi } | null)?.sartnameKopyasi ?? null);
-      // Kayıt sürerken yeni değişiklik geldiyse taslak kalır; sıradaki kayıt onu yazar.
-      if (taslaklar.current.get(id) === t) taslaklar.current.delete(id);
-      const kalanYazilar = (tabloYazilari.current.get(id) ?? []).filter((x) => !gonderilen.has(x.islem));
-      if (kalanYazilar.length === 0) tabloYazilari.current.delete(id); else tabloYazilari.current.set(id, kalanYazilar);
-      hatalar.current.delete(id);
+      sonucuCiz(() => {
+        const acilan = acilanlar.current.get(revId);
+        if (acilan?.surum != null) acilan.surum = revSonucu(k.sonuc).surum;
+        const yazilanRev = revler(id, durumRef.current).find((r) => r.id === revId);
+        const yazilan = yazilanRev ? sirali(yazilanRev.data.steps) : [];
+        if (yazilanRev) numaralariTasi(id, revId, sirali(t.adimlar), revId, yazilan);
+        // Şartnameler OP numarasıyla okunur: numarası değişen ya da yeni adım varsa eski okuma başka adımı gösterirdi.
+        if (sirali(t.adimlar).some((a, i) => a.opNo !== yazilan[i]?.opNo)) void istemci.invalidateQueries({ queryKey: sartnameAnahtarlari.revizyon(Number(revId)) });
+        sartnameSonucu(id, t, yazilanRev, (k.sonuc as { sartnameKopyasi?: SartnameKopyasi } | null)?.sartnameKopyasi ?? null);
+        // Kayıt sürerken yeni değişiklik geldiyse taslak kalır; sıradaki kayıt onu yazar.
+        if (taslaklar.current.get(id) === t) taslaklar.current.delete(id);
+        const kalanYazilar = (tabloYazilari.current.get(id) ?? []).filter((x) => !gonderilen.has(x.islem));
+        if (kalanYazilar.length === 0) tabloYazilari.current.delete(id); else tabloYazilari.current.set(id, kalanYazilar);
+        hatalar.current.delete(id);
+      });
     } catch (e) {
       const k = e instanceof RrHatasi ? e : null;
       const metin = `${silinir ? 'Taslak silinemedi: ' : ''}${rotaHataMetni(k?.message ?? (e as Error).message, k?.alan ?? null, t.adimlar, opAdi)}`;
       if (k?.eskiSurum) {
         // Yerel hâl güncel rota gelene dek durur: arada yazılan eski adımların üstüne kurulup yeni sürümle giderse başkasının işi silinirdi.
         await istemci.invalidateQueries({ queryKey: anahtarlar.veri });
-        // Geri alınmış yazma düşen sayılmaz.
-        const duran = new Set(gecmisler.current.get(id)?.u.map((x) => x.islem));
-        const b = bekleyen(id);
-        // Bekleyen satırın son hâli bekleyenlerdedir; adımın yeni yazılmış hücresi ise yazıda durur.
-        const yazilan = (tabloYazilari.current.get(id) ?? []).filter((x) => duran.has(x.islem)).flatMap((x) => x.yazilar)
-          .filter((y) => !b.satirlar.some((s) => s.kimlik === (y.girenSatiri ?? y.adimId)));
-        const dusen = [...yazilan, ...bekleyenYazilari({ adimlar: (taslaklar.current.get(id) ?? t).adimlar, bekleyen: b }).filter((y) => y.tur === 'yeni' || y.girenSatiri !== null
-          || !yazilan.some((x) => x.adimId === y.adimId && x.giren === y.giren && Object.keys(y.hucreler).every((s) => x.hucreler[s] === y.hucreler[s])))];
-        dusenlereKat(id, dusen);
-        tabloYazilari.current.delete(id);
-        taslaklar.current.delete(id);
-        bekleyenler.current.delete(id);
-        bekleyenTabani.current.delete(id);
-        gecmisiSil(gecmisler.current, id);
-        hatalar.current.delete(id);
-        if (acik) acilanlar.current.delete(acik.id);
-        bildir('hata', `${metin} ${ESKI_SURUM_EKI}`);
+        durumRef.current = istemci.getQueryData<RrVerisi>(anahtarlar.veri)?.durum ?? durumRef.current;
+        sonucuCiz(() => {
+          // Geri alınmış yazma düşen sayılmaz.
+          const duran = new Set(gecmisler.current.get(id)?.u.map((x) => x.islem));
+          const b = bekleyen(id);
+          // Bekleyen satırın son hâli bekleyenlerdedir; adımın yeni yazılmış hücresi ise yazıda durur.
+          const yazilan = (tabloYazilari.current.get(id) ?? []).filter((x) => duran.has(x.islem)).flatMap((x) => x.yazilar)
+            .filter((y) => !b.satirlar.some((s) => s.kimlik === (y.girenSatiri ?? y.adimId)));
+          const dusen = [...yazilan, ...bekleyenYazilari({ adimlar: (taslaklar.current.get(id) ?? t).adimlar, bekleyen: b }).filter((y) => y.tur === 'yeni' || y.girenSatiri !== null
+            || !yazilan.some((x) => x.adimId === y.adimId && x.giren === y.giren && Object.keys(y.hucreler).every((s) => x.hucreler[s] === y.hucreler[s])))];
+          dusenlereKat(id, dusen);
+          tabloYazilari.current.delete(id);
+          taslaklar.current.delete(id);
+          bekleyenler.current.delete(id);
+          bekleyenTabani.current.delete(id);
+          gecmisiSil(gecmisler.current, id);
+          hatalar.current.delete(id);
+          if (acik) acilanlar.current.delete(acik.id);
+          bildir('hata', `${metin} ${ESKI_SURUM_EKI}`);
+        });
       } else {
         hataYaz(id, metin);
       }

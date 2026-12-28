@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu, TABLO_KATALOGU } from './test-veri.ts';
@@ -17,6 +18,7 @@ afterEach(async () => {
   cleanup();
   await kayitlarBitsin();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ }
 });
 
@@ -506,5 +508,37 @@ describe('5358 rota tablosu ekranı', () => {
     bas(satirNo('OP 10'), 'Operasyon');
     tus('End', { ctrlKey: true });
     await waitFor(() => { expect([...tablo().querySelectorAll('tbody tr[data-r]')].at(-1)!.textContent).toContain('OP 600'); }, BEKLE);
+  }, SURE);
+});
+
+describe('5404 kayıt cevabı gelirken yazmak', () => {
+  // Tarayıcı tuşu çizimden önce sıraya alır: cevap işlenmiş, ekran daha çizilmemiştir.
+  const cevapGelince = (is: () => void) => {
+    // jsdom son olayı window.event'te bırakır; React onu görünce cevabı tuş gibi hemen çizer, tarayıcıda çizim sıraya girer.
+    vi.stubGlobal('event', undefined);
+    const asil = QueryClient.prototype.setQueryData;
+    let ilk = true;
+    vi.spyOn(QueryClient.prototype, 'setQueryData').mockImplementation(function (this: QueryClient, ...a: Parameters<typeof asil>) {
+      if (ilk) { ilk = false; void (async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); is(); })(); }
+      return asil.apply(this, a);
+    });
+  };
+  // Hazırlık ilk yazmada değişir; ikinci hareket işlem süresinedir, ikisi de sunucuda kalmalıdır.
+  it.each<[string, () => void, () => void, (number | null)[][]]>([
+    ['Enter ile biten hücre', () => { bas(1, 'İşlem dk'); tus('F2'); fireEvent.change(giris(), { target: { value: '9' } }); }, () => { fireEvent.keyDown(giris(), { key: 'Enter' }); }, [[45, 9], [30, 6], [30, 7]]],
+    ['yapıştırma', () => { bas(1, 'İşlem dk'); }, () => { yapistir('1\n2\n3'); }, [[45, 1], [30, 2], [30, 3]]],
+    ['aşağı doldurma', () => { bas(2, 'İşlem dk'); }, () => { tus('d', { ctrlKey: true }); }, [[45, 5], [30, 5], [30, 7]]],
+    ['silme', () => { bas(2, 'İşlem dk'); }, () => { tus('Delete'); }, [[45, 5], [30, null], [30, 7]]],
+    ['Ctrl+Z', () => undefined, () => { tus('z', { ctrlKey: true }); }, [[30, 5], [30, 6], [30, 7]]],
+  ])('%s düşmez, kaydedilen hücre de kalır', async (_ad, hazirla, hareket, beklenen) => {
+    const { steps, yazilan } = sunucu(TEK());
+    await ac();
+    bas(1, 'Hazırlık dk');
+    yaz('45');
+    hazirla();
+    cevapGelince(hareket);
+    await waitFor(() => { expect(yazilan()).toHaveLength(2); }, BEKLE);
+    await sessiz(300);
+    expect(steps('71').map((x) => [x.setup, x.proc])).toEqual(beklenen);
   }, SURE);
 });
