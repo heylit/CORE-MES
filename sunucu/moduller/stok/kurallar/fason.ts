@@ -80,6 +80,15 @@ export const birlestirmeEksikDal = (adet: number, eksikler: readonly { opNo: num
   return `Bu fason adımı dalları birleştiriyor, ${String(adet)} adet için her dalın parçası gerekir. ${eksikler.map((e) => `OP ${String(e.opNo)}: stokta ${String(e.giden)} adetlik parça var`).join('; ')}. Gidiş yazılmadı; `
     + (enCok > 0 ? `${String(enCok)} adet gönderin ya da eksik parçanın sayımını ve yerini düzeltin.` : 'eksik parçanın sayımını ve yerini düzeltin.');
 };
+// 5432: kırmızı ve kararını bekleyen parça fasona gitmez; sağlam yetmiyorsa gidiş yazılmaz. hazir: sağlam parçayla gönderilebilen adet.
+export function kotuParcaGitmez(d: { adet: number; hazir: number; red: number; bekleyen: number }): string | null {
+  const eksik = d.adet - d.hazir;
+  if (eksik <= 0 || d.red + d.bekleyen <= 0) return null;
+  const yok = eksik - d.red - d.bekleyen;
+  const nedenler = [[d.red, 'kırmızı'], [d.bekleyen, 'kararını bekliyor'], [yok, 'stokta bulunamadı']] as const;
+  return `Gönderilemedi: ${d.hazir > 0 ? `${String(d.hazir)} adet gönderilebilir` : 'gönderilebilecek sağlam parça yok'}. `
+    + `${nedenler.filter(([n]) => n > 0).map(([n, neden]) => `${String(n)} parça ${neden}`).join(', ')}.`;
+}
 export const BIRLESTIRME_AKTARILMAZ = 'Dalların birleştiği fason adımında parça firmadan firmaya aktarılmaz; öteki dalın parçası geride kalırdı. Parçayı mal kabulden alın, sonraki firmaya fason gidişiyle gönderin.';
 export const BIRLESTIRME_DOGRUDAN_SEVK = 'Dalların birleştiği fason adımında doğrudan sevk yazılmaz; öteki dalın parçası geride kalırdı. Dönüşü doğrudan sevk seçmeden yazıp adımı tamamlayın; sonra bütün dalların parçasını sonraki firmaya fason gidişiyle gönderin.';
 export const fasondaRedVar = (adet: number): string => `Firmada ${String(adet)} adet red parça daha var; gelenlerin içindeyse ayırın.`;

@@ -6,7 +6,7 @@ import { sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 // 4800: hatalı ayrılıp şartlı kabul edilen parça sıradaki fason adımına serbest parça bitince gider, firmada ve dönüşte kalitesini korur.
 // Girdili rotada parça emirsiz satın alma lotundaki hammaddedir (adet başına 2,5), girdisiz rotada emrin ürünüdür. Veriler uydurmadır (ORN-).
 describe('stok: şartlı parçanın fason aktarımı ve gidiş düzeltmesi (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { d, o, ekle, istek, kisiler, uretilen, cevir, firma, firmaKonumu, gonder, duzelt, olur, donus, yerde, istasyonda, denge, gorevMetni, oda } = sartliFasonOrtami('stok_sartli_fason_duz');
+  const { d, o, ekle, istek, kisiler, uretilen, cevir, firma, firmaKonumu, gonder, eskiEksikGidis, duzelt, olur, donus, yerde, istasyonda, denge, gorevMetni, oda } = sartliFasonOrtami('stok_sartli_fason_duz');
 
   const DORT = { serbest: 7.5, sartli: 2.5 };
   const DORT_URUN = { serbest: 3, sartli: 1 };
@@ -106,7 +106,7 @@ describe('stok: şartlı parçanın fason aktarımı ve gidiş düzeltmesi (ger�
     const f = await firma();
     const a = await uretilen({ firma: f }, 3, 0);
     const b = await uretilen({ firma: f, ist: a.ist, parti: a.parti }, 1, 0, { karar_bekliyor: 1 });
-    assert.deepEqual([(await gonder(a, 3))[0], (await gonder(b, 2))[0]], [0, 1]);
+    assert.deepEqual([(await gonder(a, 3))[0], (await eskiEksikGidis(b, 2))[0]], [0, 1]);
     await cevir(a, await firmaKonumu(f, 'yolda'), 'serbest', 'sartli', 1, true);
     // 4827: stokta firmada görünmeyen adet sessizce kesilmez, sorulur.
     assert.equal((await donus(b, 2)).durum, 409);
@@ -134,7 +134,7 @@ describe('stok: şartlı parçanın fason aktarımı ve gidiş düzeltmesi (ger�
   test('T12 ek: şartlı parçası taşınmadan yazılmış eski gidiş sıfıra düzeltilip yeniden yazılınca parça da gider', async () => {
     const f = await firma();
     const e = await uretilen({ firma: f }, 3, 0, { karar_bekliyor: 1 });
-    const [eksik, g] = await gonder(e, 4);
+    const [eksik, g] = await eskiEksikGidis(e, 4);
     assert.deepEqual([eksik, await yerde(e, { firma: f })], [1, { serbest: 7.5 }]);
     await cevir(e, e.ist.konum, 'karar_bekliyor', 'sartli', 1);
     await olur(duzelt(e, g, 0));
