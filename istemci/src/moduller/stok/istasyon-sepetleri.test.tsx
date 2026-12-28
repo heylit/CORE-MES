@@ -434,8 +434,8 @@ describe('sepet adetleri (3742-2)', () => {
   // 4646: Rota sekmesinde adımın satırı. Elde adımın kendi girdisinden (opNo), adetler emrin girdileriyle; girdiler okunamadıysa null.
   it('4646: adımın elde, gelecek, edildi ve bekliyor adedi; elde yalnız o adımın girdisinden, eksik kalan işe göre', () => {
     const iki = [
-      ...is([{ ...girdi(901, 'adet'), birAdet: '1.000', istasyonda: '3.000' }]),
-      { ...is([{ ...girdi(904, 'kg'), birAdet: '0.500', istasyonda: '1.000' }])[0]!, opNo: 30, kalanAdet: 9 },
+      ...is([{ ...girdi(901, 'adet'), birAdet: '1.000', gereken: '5.000', istasyonda: '3.000' }]),
+      { ...is([{ ...girdi(904, 'kg'), birAdet: '0.500', gereken: '4.500', istasyonda: '1.000' }])[0]!, opNo: 30, kalanAdet: 9 },
     ];
     expect(adimMalzemeSayilari(KARISIK, iki, 30, 20, null)).toMatchObject({ elde: 3, eksik: 2, gelecek: 4, edildi: 6, bekliyor: 2 });
     expect(adimMalzemeSayilari(KARISIK, iki, 30, 30, null), 'OP 30: 1 kg / 0,5 kg = 2 adetlik, kalan 9').toEqual({

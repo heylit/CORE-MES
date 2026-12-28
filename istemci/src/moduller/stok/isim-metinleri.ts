@@ -1,8 +1,7 @@
-import { birimliMiktar, miktarMetni } from './gorunum.ts';
 import type { MalzemeIsi, Parca } from './isim-kurallar.ts';
 import { kaliteAdi } from './ortak.tsx';
 import { isMetni } from './kontrol-kurallar.ts';
-import { adetMetni } from './parca-adedi.ts';
+import { adetMetni, adetSayisi, girdiOlcusu } from './parca-adedi.ts';
 import { sonrakiYokIletisi } from './sepet-satirlari.tsx';
 
 // İşim satırının yazıları. Düğmesi olmayan her satır nedenini söyler.
@@ -14,7 +13,7 @@ export function parcaAdi({ kaynak: k }: Parca): string {
 export const parcaEtiketi = ({ kaynak: k }: Parca): string | null => (k.tur === 'teslim' ? k.t.no : k.tur === 'onceki' || k.tur === 'sepet' ? k.x.partiEtiketi : null);
 // Adetle izlenen satırın birimi kaydında gelmez; burada her satır birimiyle yazılır.
 export function parcaMiktari({ kaynak: k, miktar }: Parca): string {
-  if (k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan') return birimliMiktar(miktar, k.m.birim);
+  if (k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan') return adetMetni(miktar, girdiOlcusu(k.m));
   const x = k.tur === 'teslim' ? k.t : k.x;
   return adetMetni(miktar, { ...x, birim: x.birim ?? 'adet' });
 }
@@ -44,7 +43,7 @@ export function parcaNotu(p: Parca): string {
     if (p.durum === 'İstendi') return `${k.m.istek?.no ?? 'İstek'} açık, depo hazırlıyor`;
     if (p.durum === 'Eksik' && p.eylem === null) return 'Önce önceki istasyondakini al; kalanı sonra istenir';
     if (p.durum === 'Önceki adımda') return 'Önceki istasyon bitirince gelir';
-    const yerler = k.m.yerler.slice(0, 2).map((y) => `${y.konum}: ${miktarMetni(y.miktar)}`).join(', ');
+    const yerler = k.m.yerler.slice(0, 2).map((y) => `${y.konum}: ${adetSayisi(y.miktar, girdiOlcusu(k.m))}`).join(', ');
     return yerler === '' ? 'Stokta görünmüyor' : yerler;
   }
   const { x } = k;

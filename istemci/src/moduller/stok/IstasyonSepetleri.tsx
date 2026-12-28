@@ -4,6 +4,7 @@ import { DurumKutusu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { malzemeYetmesi, TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
 import { hataMetni } from './ortak.tsx';
+import { parcaSayisi } from './parca-adedi.ts';
 import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { GelenTeslim, OncekiSepetSatiri, SepetSatiri } from './sepet-satirlari.tsx';
 import './stok.css';
@@ -51,8 +52,7 @@ export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCe
       else if (adetMi(x.malzemeId)) adet += Number(x.miktar);
       else if (Number(x.miktar) > 0) cevrilmeyen = true;
     }
-    // Pay, yuvarlanan stok ve kayan noktalı bölme tam parçayı düşürmesin diyedir.
-    for (const [birAdet, miktar] of parcalar) adet += birAdet === 1 ? miktar : Math.floor(miktar / birAdet + 0.01);
+    for (const [birAdet, miktar] of parcalar) adet += birAdet === 1 ? miktar : Math.floor(parcaSayisi(miktar, birAdet));
     return { adet, cevrilmeyen };
   };
   // 4569: çıkan sepetin etiketli payı (4570 üretim etiketi); satırın miktarını aşan pay sayılmaz.

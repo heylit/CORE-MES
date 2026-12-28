@@ -925,6 +925,8 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
   (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
   (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));
+// 4698: işlenmiş parçanın stoktaki miktarından adedi (parcaBirimi: bir parça kaç birim).
+export { emirlerinParcaBirimleri, parcaBirimi } from './servis/uretim.ts';
 // 4961: üretim girişi tablosunun yazması; seri numarasıyla hurdaya ayrılan parça da bu yoldan yazılır. Uç yetkisini çağıran arar.
 export { uretimGirisiniKaydet, uretimGirisiniKontrolEt } from './servis/uretim-girisi-yaz.ts';
 

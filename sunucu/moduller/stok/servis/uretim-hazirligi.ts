@@ -41,6 +41,7 @@ import {
   type ReceteGirdisi,
   adetMiktari,
   type GirdiPayi,
+  birParca,
   adimKalanIhtiyaci,
   baslatmaEksikUyarisi,
   baslatmaEksikleri,
@@ -303,7 +304,9 @@ async function tasinanEksigi(db: Db, emirId: number, isEmriId: number, t: Tasina
   const gorunen = konumId === null ? 0n : await emreDusenToplam(db, t.malzemeId, t.statuId, emirId, kollar,
     await konumAdaylari(db, EK_KONUM_YOK, konumId, t.malzemeId, t.statuId, emirId, false, kollar));
   const istasyonda = konumId === null ? 0n : gorunen + (await ortuluParcalar(db, [t.malzemeId]))({ malzemeId: t.malzemeId, konumId, statuId: t.statuId }, [emirId, ...kollar], gorunen);
-  const gereken = istasyondanBeklenen(t.birAdet, (await elleVerilenleriOku(db, [emirId])).tasinan(emirId, t.malzemeId, t.statuId));
+  // Son parça yuvarlama payı kadar az durabilir (0,0175 yerine 0,017).
+  const enAz = BigInt(Math.max(1, Math.floor(birParca(t.pay) * 1000 + 1e-6)));
+  const gereken = istasyondanBeklenen(enAz, (await elleVerilenleriOku(db, [emirId])).tasinan(emirId, t.malzemeId, t.statuId));
   if (istasyonda + await akisAraAlanindaki(db, t.malzemeId, t.statuId, emirId, isEmriId, konumId) >= gereken) return null;
   const yerler = await girdiYerleri(db, t.malzemeId, konumId, emirId, t.statuId, kollar);
   if (yerler.length === 0) return null;

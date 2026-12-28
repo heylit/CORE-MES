@@ -71,10 +71,10 @@ describe('toplu malzeme ekleme', () => {
     await yapistir(0, 'Malzeme türü', 'Tür\tAd\tYerlilik\nMamul\tORN kapak\t%72,5\nMamul\tORN gövde\t60 %');
     expect([0, 1].map((r) => hucre(r, 'Yerlilik %').textContent)).toEqual(['72,5', '60']);
   });
-  it('hücrelerden yazılan hammadde kaydolur; ölçüsü ad sütununda, hatalı satırda ve kayıttan sonra da görünür (5430)', async () => {
+  it('hücrelerden yazılan hammadde adetle kaydolur; ölçüsü ad sütununda, hatalı satırda ve kayıttan sonra da görünür (5430)', async () => {
     const { istekler } = sunucu();
     yeniEkranAc(ADRES);
-    await yapistir(0, 'Malzeme türü', 'Tür\tCins\tForm\tKalite\tÖlçü\tDurum\tBirim\nHammadde\tAlüminyum\tYuvarlak çubuk\t6082\tØ41x3000\tT6\tadet\nHammadde\tPaslanmaz\tYuvarlak çubuk\t6082\tØ42x3000');
+    await yapistir(0, 'Malzeme türü', 'Tür\tCins\tForm\tKalite\tÖlçü\tDurum\nHammadde\tAlüminyum\tYuvarlak çubuk\t6082\tØ41x3000\tT6\nHammadde\tPaslanmaz\tYuvarlak çubuk\t6082\tØ42x3000');
     const kisa = '6082 Ø41x3000 T6 Yuvarlak çubuk';
     expect([hucre(0, 'Oluşacak ad').textContent, hucre(0, 'Birim').textContent, hucre(0, 'Malzeme / ad').textContent]).toEqual([expect.stringContaining('6082'), 'adet', kisa]);
     expect([hucre(1, 'Kontrol').textContent, hucre(1, 'Malzeme / ad').textContent]).toEqual(['Cins ve kalite uymuyor', '6082 Ø42x3000 Yuvarlak çubuk']);

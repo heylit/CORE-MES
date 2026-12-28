@@ -1622,6 +1622,8 @@ export const refakatKartSatiri = z.object({
   siradaki: kartSiradaki.optional(),
   // Yoldaki miktarın gittiği yerler.
   yoldaHedefler: z.array(z.string()).optional(),
+  // teslim.birAdet ile aynı; yalnız okutma cevabında gelir.
+  birAdet: z.number().positive().optional(),
 });
 export type RefakatKartSatiri = z.output<typeof refakatKartSatiri>;
 export const refakatKartSatirlariCevabi = z.object({ refakat: refakatPartisi, satirlar: z.array(refakatKartSatiri) });
@@ -2400,7 +2402,7 @@ export const isMalzemeleriCevabi = z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.
       birim: z.string().nullable(),
-      // birAdet: bir adet için; gereken: kalan adet için. eksik: istasyondan beklenen bir adetlik yok.
+      // birAdet: bir adet için, yuvarlanmamış (0,0175 çubuk); gereken: kalan adet için. eksik: istasyondan beklenen bir adetlik yok.
       birAdet: ondalikMetinSemasi, gereken: ondalikMetinSemasi, istasyonda: ondalikMetinSemasi, eksik: z.boolean(),
       // Gerekenin emre elle verilenden (üretime sarf) karşılanan payı; istasyon bakiyesinde değildir. Yoksa alan gelmez.
       emreVerilen: ondalikMetinSemasi.optional(),

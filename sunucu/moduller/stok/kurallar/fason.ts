@@ -274,8 +274,8 @@ export function fasonRedBolumleri(birakilan: bigint, bekleyen: bigint, adimlar: 
   return bolumler;
 }
 
-// 4282 (Risk p6): emrin ayrılanı partilere adet oranında paylaştırılır. Pay malzemenin stok birimi hassasiyetindedir (adet biriminde tam
-// sayı, diğerinde binde bir); yuvarlamadan artan son paya eklenir, toplam ayrılanı aşmaz ve eksik bırakmaz. Ağırlığı 0 olan pay 0'dır.
+// 4282 (Risk p6): emrin ayrılanı partilere adet oranında paylaştırılır. Pay bütün parçayla sayılan malzemede tam sayı
+// (tamBolunur), diğerinde binde birdir; yuvarlamadan artan son paya eklenir, toplam ayrılanı aşmaz ve eksik bırakmaz. Ağırlığı 0 olan pay 0'dır.
 export function rezervePaylari(miktar: bigint, agirliklar: readonly number[], tamSayi: boolean): bigint[] {
   const toplam = agirliklar.reduce((t, a) => t + BigInt(a), 0n);
   if (toplam <= 0n || miktar <= 0n) return agirliklar.map(() => 0n);

@@ -112,12 +112,11 @@ describe('toplu ekleme: satır denetimi', () => {
 describe('toplu ekleme: hammadde hücreleri (5430)', () => {
   const hucreli = { tur: 'Hammadde', kat: 'Alüminyum (dövme / hadde)', cesit: 'Yuvarlak çubuk', kalite: '6082', olcu: 'Ø40x3000', durum: 'T6' };
   const kart = (h: Partial<Record<Alan, string>>) => { const x = biri(h); return [x.tur, x.neden, x.plan?.kayit && { cls: x.plan.kayit.cls, grade: x.plan.kayit.grade, form: x.plan.kayit.form, dims: x.plan.kayit.dims, durum: x.plan.kayit.opts['durum'] }]; };
-  it('hücrelerden yazılan hammadde, tek yazıyla yazılanla aynı kartı verir; birim yazılmazsa varsayılan görünür', () => {
+  it('hücrelerden yazılan hammadde, tek yazıyla yazılanla aynı kartı verir; birimi adettir', () => {
     expect(biri(hucreli).tur).toBe('hazir');
     expect(kart(hucreli)).toEqual(kart({ metin: '6082 T6 Ø40x3000' }));
-    const varsayilan = K.finalBirim(biri(hucreli).plan!.kayit!, b);
-    expect(biri(hucreli).okunan.birim).toBe(varsayilan);
-    expect(biri({ ...hucreli, birim: 'adet' }).plan!.kayit!.com.birim).toBe('adet');
+    expect(biri(hucreli).okunan.birim).toBe('adet');
+    expect(biri({ ...hucreli, birim: 'kg' }).plan!.kayit!.com.birim).toBe('kg');
   });
   it('yazıdan okunan hücreler görünür ve kopyalanınca aynı malzemeyi verir', () => {
     for (const metin of ['6082 T6 Ø40x3000', '304 levha 3x1500x3000', 'C45 lama 60x20x3000', '6082 boru 60x5x3000', 'S355 kutu 80x40x3x6000', '6082 Ø12,7x3000']) {

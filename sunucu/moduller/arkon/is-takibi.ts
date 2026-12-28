@@ -6,9 +6,9 @@ import { istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamalari, makineler 
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { canliKaynaklar, canliPlan } from '../plan/disari.ts';
-import { istasyonKonumlari, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonlarinIsMalzemeleri } from '../stok/disari.ts';
+import { emirlerinParcaBirimleri, istasyonKonumlari, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonlarinIsMalzemeleri, parcaBirimi } from '../stok/disari.ts';
 import { hedefAdimlari, kararBekleyenKaliteAdimlari, kisininAcikIsleri, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, takipHazirliklari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
-import { adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, uretilenParcaMi, type IsYeri } from './is-takibi-kurallar.ts';
+import { adetleMi, adimCikanlari, adimDurumu, benimMi, cikanParca, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, type IsYeri } from './is-takibi-kurallar.ts';
 import { hicGonderilmeyenler } from './terminal-hali.ts';
 import { kisininIstasyonlari, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
@@ -148,10 +148,13 @@ async function cikanlar(db: Db, isler: readonly AcikIs[], adimlar: ReadonlyMap<n
   const teslim = new Map<number, Map<number, { adet: number; baskaMalzeme: boolean }>>();
   const teslimler = await istasyonlardanEmirTeslimleri(db, [...urun.keys()]);
   const kartlar = await malzemeOzetleri(db, [...new Set(teslimler.map((t) => t.malzemeId))]);
+  const birimiBul = (malzemeId: number): string | null => kartlar.get(malzemeId)?.birim ?? null;
+  const parcaBirimleri = await emirlerinParcaBirimleri(db, [...new Set(teslimler.flatMap((t) => (t.statuId !== null && adetleMi(birimiBul(t.malzemeId)) ? [t.uretimEmriId] : [])))]);
   for (const t of teslimler) {
+    const parca = cikanParca({ ...t, birim: birimiBul(t.malzemeId), birAdet: parcaBirimi(t, parcaBirimleri.get(t.uretimEmriId) ?? []) }, urun.get(t.uretimEmriId));
     const emrin = teslim.get(t.uretimEmriId) ?? new Map<number, { adet: number; baskaMalzeme: boolean }>();
     const o = emrin.get(t.istasyonId) ?? { adet: 0, baskaMalzeme: false };
-    emrin.set(t.istasyonId, uretilenParcaMi({ ...t, birim: kartlar.get(t.malzemeId)?.birim ?? null }, urun.get(t.uretimEmriId)) ? { ...o, adet: o.adet + Math.round(Number(t.miktar)) } : { ...o, baskaMalzeme: true });
+    emrin.set(t.istasyonId, parca === null ? { ...o, baskaMalzeme: true } : { ...o, adet: o.adet + parca });
     teslim.set(t.uretimEmriId, emrin);
   }
   return new Map([...adimlar].flatMap(([emirId, l]) => [...adimCikanlari(l, teslim.get(emirId) ?? new Map<number, { adet: number; baskaMalzeme: boolean }>())]));

@@ -20,7 +20,7 @@ import { useKontrol } from './kontrol.tsx';
 import { onayIpucu } from './kutu-okutma-kurallar.ts';
 import { useKutuOkutmasi, useOkutmaSirasi, useSerit, type Serit } from './kutu-okutma.tsx';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
-import { adetGirdisi, adetMetni } from './parca-adedi.ts';
+import { adetGirdisi, adetMetni, adetSayisi, girdiOlcusu } from './parca-adedi.ts';
 import { SayiKutusu } from './SayiKutusu.tsx';
 import { cekIsi, gonderIsi, TeslimYeriSecimi, useIstasyonAdi, useOncekiCek, yerAdi, yerCoz, yerDegeri } from './sepet-satirlari.tsx';
 import { fasonAdimi, kaliteGovdesi } from './sepet-kalitesi.ts';
@@ -331,7 +331,7 @@ function Malzeme({ girdiler, girdisiz, isVar, bas, kapali, fason }: Basma & { gi
           <li key={g.anahtar} className="tc-isim-girdi">
             <span className="tc-isim-ust">
               <strong>{g.m.ad ?? g.m.kod ?? `Malzeme #${String(g.m.malzemeId)}`}</strong>
-              <span>burada <b>{adetMetni(g.burada, {})}</b> / {adetMetni(g.m.gereken, { birim: g.m.birim ?? undefined })} {g.parcalar.length === 0 && <Rozet ton="tamam">Tamam</Rozet>}</span>
+              <span>burada <b>{adetSayisi(g.burada, girdiOlcusu(g.m))}</b> / {adetMetni(g.m.gereken, girdiOlcusu(g.m))} {g.parcalar.length === 0 && <Rozet ton="tamam">Tamam</Rozet>}</span>
             </span>
             {g.parcalar.length > 0 && <ul className="tc-isim-liste">{g.parcalar.map((p) => <Satir key={p.anahtar} p={p} ad={false} bas={bas} kapali={kapali} fason={fason} />)}</ul>}
           </li>
