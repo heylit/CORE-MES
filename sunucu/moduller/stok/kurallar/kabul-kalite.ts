@@ -1,6 +1,6 @@
 // Mal kabul ve kalite kararı: kararı sonradan verilmiş lot düzeltmede yerini yeni lota bırakmaz; elle yazılan fason dönüşü firmadaki kaliteyle girer.
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { birimli } from './eksi-kalite.ts';
+import { birimli, type KaliteHareketi } from './eksi-kalite.ts';
 import { kaliteyeDagit } from './fason.ts';
 import { binde } from './ortak.ts';
 
@@ -44,7 +44,9 @@ export function kararliSatirEslemesi(eski: readonly EskiKabulSatiri[], dogru: re
   for (const [partiId, lotta] of kalan) {
     if (lotta <= 0n) continue;
     const i = eski.findIndex((e) => e.partiId === partiId), e = eski[i]!, d = [...esleme].find(([, x]) => x === i)?.[0];
-    if (lotta < e.kararAlan) return { engel: { ileti: `${kararliLot(e)}; lotta ${birimli(lotta, e.birim)} kalamaz. Doğrusu buysa ${YENIDEN_GIRIN}`, alan: d === undefined ? 'satirlar' : `satirlar.${String(d)}.miktar` } };
+    const belgeden = [...esleme].some(([y, x]) => eski[x]!.partiId === partiId && binde(dogru[y]!.miktar) > 0n);
+    const yol = belgeden ? `Doğrusu buysa ${YENIDEN_GIRIN}` : 'Lota giren öbür kabulü önce düzeltin.';
+    if (lotta < e.kararAlan) return { engel: { ileti: `${kararliLot(e)}; lotta ${birimli(lotta, e.birim)} kalamaz. ${yol}`, alan: d === undefined ? 'satirlar' : `satirlar.${String(d)}.miktar` } };
   }
   const bosalanlar = [...kalan].flatMap(([partiId, lotta]) => (lotta <= 0n ? [partiId] : []));
   return { esleme: new Map([...esleme].filter(([, i]) => !bosalanlar.includes(eski[i]!.partiId!))), bosalanlar };
@@ -52,6 +54,9 @@ export function kararliSatirEslemesi(eski: readonly EskiKabulSatiri[], dogru: re
 export const kararliLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Düzeltme aynı lota yazıldı, karar değişmedi.`;
 
 export const bosalanLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Kabul kalkınca bu parça da stoktan çıktı; yeniden girilen kabulde Kalite Merkezi'nde yeniden karar verin.`;
+// Üretimin yazdığı kararı sayım ve ayırma kaydı da taşır; belge onu geri alsaydı parça stokta sağlam kalır, kaydı ayrılmış derdi.
+export const uretiminKarariMi = (hareketler: readonly KaliteHareketi[]): boolean => hareketler.some((h) => (h.uretimEmriId ?? null) !== null);
+export const uretimdekiLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Lot üretime girdiği için bu parça kabulle birlikte stoktan çıkmadı; kararı değişmedi.`;
 export const REDDIN_CIKISI_VAR = (e: EskiKabulSatiri): string => `${kararliLot(e)} ve bir bölümü stoktan çıktı; kabulü kaldırılamaz. Önce bu parçanın çıkışını Stok Merkezi'nde geri alın.`;
 
 // Gönderimi kayıtlı olmayan fason dönüşü. null: firmadakinin hepsi serbest, satır bugünkü yoldan yazılır. Kapıya gelen mal geri çevrilmez:

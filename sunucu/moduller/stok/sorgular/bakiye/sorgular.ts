@@ -538,12 +538,12 @@ export const lotaGiren = async (db: Db, malzemeId: number, partiId: number): Pro
 // Lotun ve verilen hareketten sonra ondan ayrılan lotların serbest olmayan parçaya dokunan hareketleri (lotsuz stokta yalnız o yerdekiler).
 // Olmayan ucun kalitesi null'dur; kalitesi yazılmamış uç serbesttir.
 export const kaliteHareketleri = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number }, sonra: number):
-  Promise<{ id: number; geriAlinanId: number | null; miktar: string; kaynak: KaliteDurumu | null; hedef: KaliteDurumu | null }[]> =>
+  Promise<{ id: number; geriAlinanId: number | null; uretimEmriId: number | null; miktar: string; kaynak: KaliteDurumu | null; hedef: KaliteDurumu | null }[]> =>
   db.sorgu(
     `WITH RECURSIVE aile (parti_id) AS (
        SELECT $2::bigint WHERE $2::bigint IS NOT NULL
         UNION SELECT h.hedef_parti_id FROM aile a JOIN stok_hareketi h ON h.parti_id = a.parti_id AND h.id > $4 AND h.hedef_parti_id IS NOT NULL)
-     SELECT h.id, h.geri_alinan_id AS "geriAlinanId", h.miktar::text AS miktar, CASE WHEN h.kaynak_konum_id IS NOT NULL THEN COALESCE(h.kaynak_kalite_durumu, 'serbest') END AS kaynak,
+     SELECT h.id, h.geri_alinan_id AS "geriAlinanId", h.uretim_emri_id AS "uretimEmriId", h.miktar::text AS miktar, CASE WHEN h.kaynak_konum_id IS NOT NULL THEN COALESCE(h.kaynak_kalite_durumu, 'serbest') END AS kaynak,
             CASE WHEN h.hedef_konum_id IS NOT NULL THEN COALESCE(h.hedef_kalite_durumu, 'serbest') END AS hedef
        FROM stok_hareketi h
       WHERE h.malzeme_id = $1 AND (h.kaynak_kalite_durumu <> 'serbest' OR h.hedef_kalite_durumu <> 'serbest')

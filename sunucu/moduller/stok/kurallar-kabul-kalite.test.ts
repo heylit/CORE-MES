@@ -25,6 +25,9 @@ describe('kararı olan lotun kabul satırı', () => {
   test('kabulün tamamı kalkınca lot boşalır; lota başka kabul de girmişse karar alan orada durur', () => {
     for (const d of [[], [dogru('0')], [dogru('5', { malzemeId: 9 })]]) assert.deepEqual(kararliSatirEslemesi([eski()], d), { esleme: new Map(), bosalanlar: [100] });
     assert.deepEqual(kararliSatirEslemesi([eski({ lotaGiren: 14_000n })], []), { esleme: new Map(), bosalanlar: [] });
+    const ileti = (e: EskiKabulSatiri, d: DogruKabulSatiri[]): string => { const r = kararliSatirEslemesi([e], d); return 'engel' in r ? r.engel.ileti : ''; };
+    for (const d of [[], [dogru('0')]]) assert.match(ileti(eski({ lotaGiren: 12_000n }), d), /lotta 2 adet kalamaz\. Lota giren öbür kabulü önce düzeltin\.$/);
+    assert.match(ileti(eski(), [dogru('2')]), /iptal edip doğrusuyla yeniden girin/);
   });
   test('satır sayısı, lot, yer ve lot bilgisi değişmez; 0 yazılan satırın yeri aranmaz', () => {
     assert.equal(sonuc([eski({ lotaGiren: 12_000n })], []), 'satirlar');
