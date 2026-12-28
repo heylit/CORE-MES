@@ -1298,6 +1298,10 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         const okunanSatirlar = await satirlariOlc(db, (await refakatKartSatirlari(db, r.id)).map((x) => ({ ...x, uretimEmriId: r.uretimEmriId })));
         // 5417: sıradaki adımı depocunun kartı ve numaralı lotun "Teslim et"i okur; ötekilerde rota okunmaz.
         const depoKarti = depocu && refakat.durum !== 'iptal';
+        // Numarasız kartın depodaki parçası kart satırı değildir; payı yerinden okunur.
+        const paylariyla = async <T extends { statuId: number | null }>(l: readonly T[]): Promise<(T & { birAdet?: number })[]> =>
+          (await satirlariOlc(db, l.map((x) => ({ malzemeId: r.malzemeId, statuId: x.statuId, uretimEmriId: r.uretimEmriId })))).map((x, i) => ({ ...l[i]!, ...(x.birAdet === undefined ? {} : { birAdet: x.birAdet }) }));
+        const yerler = await paylariyla(m.yerler);
         const siradakiOku = depoKarti || (r.uretimLotNo !== null && m.yerler.length > 0) ? await kartSiradakileri(db, r, [...m.yerler, ...okunanSatirlar]) : null;
         const yoldaYerleri = depoKarti && yoldakiler.length > 0 ? await yerOku(yoldakiler.flatMap((x) => [x.kaynakKonumId, x.hedefKonumId])) : null;
         const yerAdi = (konumId: number): string[] => { const y = yoldaYerleri?.get(konumId); return y === undefined ? [] : [y.ad ?? y.kod]; };
@@ -1336,14 +1340,14 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
           kartAdedi: refakat.adet, etiketAdimi: null, gelenler, parcaIstasyonlari: kartSatirlari.map((x) => x.istasyonId), engel: kaliteEngeli,
         });
         const isIstasyonlari = emri.kartEmri?.adimlar.flatMap((a) => (emri.kartEmri!.hedefAdimlar.includes(a.isEmriId) && a.istasyon !== null ? [a.istasyon.id] : [])) ?? [];
-        bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}),
+        bulunan = { ...m, yerler, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}),
           ...(!depoKarti ? {} : {
-            yerler: m.yerler.map((y) => ({ ...y, siradaki: siradakiOku!(y) })),
+            yerler: yerler.map((y) => ({ ...y, siradaki: siradakiOku!(y) })),
             depoKarti: {
               atanmis: (await atananlar()).some((i) => isIstasyonlari.includes(i)), emirDurumu: (await uretimEmriOzeti(db, r.uretimEmriId))?.durum ?? null, engel: kaliteEngeli,
-              ...(satirsizYoldakiler.length === 0 ? {} : { yoldakiler: satirsizYoldakiler.flatMap((t) => {
+              ...(satirsizYoldakiler.length === 0 ? {} : { yoldakiler: (await paylariyla(satirsizYoldakiler)).flatMap((t) => {
                 const kaynak = yoldaYerleri?.get(t.kaynakKonumId);
-                return kaynak === undefined ? [] : [{ malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu, miktar: t.miktar, kaynak, hedef: yerAdi(t.hedefKonumId)[0] ?? null }];
+                return kaynak === undefined ? [] : [{ malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu, miktar: t.miktar, kaynak, hedef: yerAdi(t.hedefKonumId)[0] ?? null, ...(t.birAdet === undefined ? {} : { birAdet: t.birAdet }) }];
               }) }),
             },
           }),

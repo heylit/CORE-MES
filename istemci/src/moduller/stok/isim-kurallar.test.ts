@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BekleyenHatali, IsMalzemeleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { gonderParcasi, etiketMetni, hataliNo, hataliSatirlari, isimKur, teslimBekleyen, okutulanParcalar, malzemeIsleri, topluya, type IsimVerisi, type Parca } from './isim-kurallar.ts';
-import { parcaNotu } from './isim-metinleri.ts';
+import { parcaMiktari, parcaNotu } from './isim-metinleri.ts';
 import { ornekTeslim } from './test-ortak.tsx';
 
 type Is = IsMalzemeleriCevabi['isler'][number];
@@ -21,6 +21,15 @@ const parcalar = (malzeme: M, ek: Partial<IsimVerisi> = {}) => ozet(kur({ isler:
 describe('4868 İşim: malzemenin parçaları', () => {
   it('40 gereken, 10 burada, 15 gelen: al 15 ve iste 15 yan yana; toplam gerekeni verir', () => {
     expect(parcalar(m({ yolda: '15.000' }), { gelenler: [gelen(1, '15.000')] })).toEqual([['Geldi', 15, 'al'], ['Eksik', 15, 'iste']]);
+  });
+  it('5430: çubuktan kesilmiş parçanın eksiği ve yeri parçayla yazar, çubuğun kendisi çubukla', () => {
+    const yerler = [{ konum: 'Raf', miktar: '0.875', konumId: 70, istasyonId: null, tur: 'oda' as const, buEmrin: true }];
+    const yazi = (tasinan: boolean) => {
+      const p = kur({ isler: [is([m({ tasinan, birAdet: '0.0175', gereken: '1.750', istasyonda: '0.875', yerler })])] }).girdiler[0]!.parcalar[0]!;
+      return [parcaMiktari(p), parcaNotu({ ...p, durum: 'Eksik', eylem: 'iste' })];
+    };
+    expect(yazi(true)).toEqual(['50 adet', 'Raf: 50']);
+    expect(yazi(false)).toEqual(['0,875 adet', 'Raf: 0,875']);
   });
   it('istek açıksa İste kalkar; kapanınca geri gelir; hepsi buradaysa parça yok', () => {
     const istek = (durum: 'acik' | 'iptal') => m({ istek: { id: 1, no: 'MI-1', durum } });

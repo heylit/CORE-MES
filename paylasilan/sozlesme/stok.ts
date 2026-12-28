@@ -2219,7 +2219,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     // tur ve partinin emri (kart #95): panel Teslim et'te mamul ve yarı mamulü sevke, emri fasona yönlendirir; stok okuması gerektirmez.
     malzeme: z.object({ id: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), tur: z.enum(MALZEME_TURLERI).optional() }),
     parti: z.object({ id: z.number().int(), etiket: z.string(), uretimEmriId: z.number().int().nullable().optional() }).nullable(),
-    yerler: z.array(okutYeri.extend({ partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi, siradaki: kartSiradaki.optional() })),
+    yerler: z.array(okutYeri.extend({ partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi, siradaki: kartSiradaki.optional(), birAdet: z.number().positive().optional() })),
     // Soru 93 a: kapsam dışı istasyonlardaki serbest miktar; buradan teslim gönderilmez, Malzeme iste ile istenir ya da okutarak alınır.
     digerIstasyonlar: z.array(z.object({ istasyonId: z.number().int(), kod: z.string(), ad: z.string(), miktar: ondalikMetinSemasi })).optional(),
     // Refakat kartı okutulduysa (kart #123): kartın partisi ve kişinin alabileceği, o kartla yoldaki teslimler (Soru 118 a).
@@ -2234,7 +2234,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     depoKarti: z.object({
       atanmis: z.boolean(), emirDurumu: emirDurumu.nullable(), engel: z.string().nullable(),
       yoldakiler: z.array(z.object({
-        malzemeId: z.number().int(), partiId: z.number().int().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi, kaynak: okutYeri, hedef: z.string().nullable(),
+        malzemeId: z.number().int(), partiId: z.number().int().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi, kaynak: okutYeri, hedef: z.string().nullable(), birAdet: z.number().positive().optional(),
       })).optional(),
     }).optional(),
     // 4703: depodaki serbest satırdan kartla verilecek kalan; `yerler` satırın serbest miktarını taşımayı sürdürür.
