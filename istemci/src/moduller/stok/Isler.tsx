@@ -289,9 +289,12 @@ export const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } 
   if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
   const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
   // 5415: bırakılan parçada depocunun ilk aradığı yeridir; Nereden sütunu da ilk ekrana sığmaz.
-  const birakilan = s.birakilan ? [s.nereden, s.birakilan.bilgi] : [];
+  const birakilan = birakilanYeri(s);
   return { metin: [...birakilan, firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [...birakilan, `Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
 };
+const birakilanYeri = (s: IsSatiri): string[] => (s.birakilan && s.nereden !== null ? [s.nereden] : []);
+// Satırın bekleme cümlesi: bırakılan parçada önce eksik almanın nedeni.
+const nedenMetni = (s: IsSatiri): string | null => [s.birakilan?.bilgi, s.neden].filter(Boolean).join(' · ') || null;
 const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
   s.islenen ? { metin: `İşlenen: ${s.islenen}`, ipucu: `İşlenen malzeme: ${s.islenen}` }
     : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
@@ -330,7 +333,8 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     const ana = l.find((x) => x.t.birincil) ?? l[0];
     // Depodan yapılacak bir şey yoksa (or. istek hazırlanıyor, toplama listesinde) boş hücre yerine çizgi.
     // 5416: beklemenin nedeni düğmenin altındadır; yalnız bu sütun 768'de ve 1280'de hep görünür. Telefonda kartın kendi satırıdır.
-    const neden = telefon ? null : nedenHucresi(s.neden);
+    // 5415: bırakılan parçanın yeri de buradadır; depocu nereye gideceğini satırdan okur.
+    const neden = telefon ? null : nedenHucresi([...birakilanYeri(s), nedenMetni(s)].filter(Boolean).join(' · ') || null);
     if (ana === undefined) return neden ?? <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
     const dugmeler = (
       <span className="tc-stok-eylem">
@@ -362,7 +366,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
       csv: (s) => [s.malzeme, malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
       hucre: (s) => {
-        const alt = malzemeAltYazisi(s);
+        const alt = malzemeAltYazisi(telefon ? s : { ...s, birakilan: undefined });
         return alt === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}<small title={alt.ipucu}>{alt.metin}</small></span>;
       } },
     // 4643: malzemenin kalitesi ve ölçüsü (karttan); hiçbir işte yoksa sütun çizilmez.
@@ -374,7 +378,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       hucre: (s) => (s.lotKalite == null ? null : <span title={LOT_KALITESI[s.lotKalite].ipucu}><Rozet ton={LOT_KALITESI[s.lotKalite].ton} gorunum="cizgi">{LOT_KALITESI[s.lotKalite].ad}</Rozet></span>) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
     // 5416: işin neyi, kimden beklediği. Tabloda İşlem sütununda yazar; bu sütun telefonun kartı, arama ve CSV içindir.
-    { anahtar: 'neden', baslik: 'Neyi bekliyor', kartta: true, bossaGizle: true, csv: (s) => s.neden ?? null, hucre: (s) => (telefon ? nedenHucresi(s.neden) : null) },
+    { anahtar: 'neden', baslik: 'Neyi bekliyor', kartta: true, bossaGizle: true, csv: nedenMetni, hucre: (s) => (telefon ? nedenHucresi(nedenMetni(s)) : null) },
     // Malzeme, kalite, ölçü ve miktardan sonra: 1280'de bunlar ilk ekranda kalsın, 768'de İş ve Durum görünsün (aramada ikisi de bulunur).
     // 4638/4643: işin üretim emri (emir satırında da) ve adımın iş emri numarası (emir no-OP); ipucunda ürün. Emirsiz işte boş,
     // listede emirli iş yoksa sütunlar çizilmez.
