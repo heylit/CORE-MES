@@ -206,7 +206,8 @@ test.describe('işin malzemesi', () => {
 test.describe('fasona gidecek parçanın yeri haritada', () => {
   test.use({ hesap: 'ornek.yonetici' });
   for (const [en, boy] of [[1280, 800], [768, 1024], [360, 780]] as const) {
-    test(`${String(en)}x${String(boy)}: "Haritada göster" haritayı öne getirir, geri dönünce pencere yerindedir`, async ({ page, ac }, bilgi) => {
+    // İki pencere ayrı testtir: ekran kartı olmayan makinede harita yavaş çizilir, iki gidiş tek testin süresine sığmaz.
+    for (const hangi of ['Sevkiyat alanına götür', 'Etiketler'] as const) test(`${String(en)}x${String(boy)}: ${hangi} penceresinde "Haritada göster" haritayı öne getirir, geri dönünce pencere yerindedir`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== (en === 1280 ? 'g1280' : 'g360'), 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       const ALAN = { konumId: 90, alanId: 8, ad: 'Sevkiyat alanı', kod: 'ALAN-8', yer: 'ORN-B1 L2-M3' };
@@ -225,6 +226,11 @@ test.describe('fasona gidecek parçanın yeri haritada', () => {
       };
       await ac('/uretim-terminali');
       const malzeme = await malzemeAc(page);
+      if (hangi === 'Etiketler') {
+        await malzeme.getByRole('button', { name: /^Etiketler/ }).click();
+        await haritayaGitVeDon(page.getByRole('dialog', { name: 'Etiketler' }), `harita-etiketler-${String(en)}.png`);
+        return;
+      }
       await malzeme.getByRole('button', { name: /^Sevkiyat alanına götür/ }).click();
       const tasima = page.getByRole('dialog', { name: /^Sevkiyat alanına götür/ });
       await expect(tasima.getByLabel('Adet')).toHaveValue('4');
@@ -232,8 +238,7 @@ test.describe('fasona gidecek parçanın yeri haritada', () => {
       await haritayaGitVeDon(tasima, `harita-${String(en)}.png`);
       await expect(tasima.getByLabel('Adet')).toHaveValue('3');
       await tasima.getByRole('button', { name: 'Kapat', exact: true }).click();
-      await malzeme.getByRole('button', { name: /^Etiketler/ }).click();
-      await haritayaGitVeDon(page.getByRole('dialog', { name: 'Etiketler' }), `harita-etiketler-${String(en)}.png`);
+      await expect(malzeme.getByRole('button', { name: /^Etiketler/ })).toBeVisible();
     });
   }
 });
