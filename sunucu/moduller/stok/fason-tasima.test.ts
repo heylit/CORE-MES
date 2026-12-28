@@ -328,6 +328,27 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       await notsuz(e, alan, e.ist.konum, 2);
       assert.deepEqual((await bolum(alan)).fasona, [[5, null, false, true]]);
     });
+    test('elle konan 7 çizili alana geçtikten sonra eski yere fason için gelen 3, önceki 7 parçanın kaydını silmez', async () => {
+      const [alan, eski] = [await alanAc(), await cizilmemis()];
+      const e = await uretilen({ firma: await firma(), rota: 'girdisiz' }, 10, 0);
+      await notsuz(e, e.ist.konum, eski, 7);
+      assert.equal((await tasi(e, alan, 7, 7, 'yonetici', { kaynakKonumId: eski })).durum, 200);
+      await ciz(eski);
+      assert.equal((await tasi(e, eski, 3, 3)).durum, 200);
+      await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+      assert.deepEqual([(await bolum(alan)).fasona, (await bolum(eski)).fasona], [[[7, null, false, true]], [[3, null, false, true]]]);
+      await assert.rejects(sevk(e, 3), /fasona gidecek/);
+    });
+    test('elle konup istasyona dönen parça, sonra fason için gelen parçanın kaydını silmez', async () => {
+      const alan = await alanAc();
+      const e = await uretilen({ firma: await firma(), rota: 'girdisiz' }, 7, 0);
+      await notsuz(e, e.ist.konum, alan, 5);
+      await notsuz(e, alan, e.ist.konum, 5);
+      assert.equal((await tasi(e, alan, 7, 7)).durum, 200);
+      await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+      assert.deepEqual((await bolum(alan)).fasona, [[7, null, false, true]]);
+      await assert.rejects(sevk(e, 3), /fasona gidecek/);
+    });
     test('serbest stok başka işe ayrılmışken alandaki parça yalnız kendi lotunun işiyle ya da ona katılan kolun lotuyla yer değiştirir', async () => {
       const [alan, raf, f] = [await alanAc(), await oda(), await firma()];
       const [e, oteki, bekleyen] = [await uretilen({ firma: f, rota: 'girdisiz' }, 7, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 1, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 1, 0)];

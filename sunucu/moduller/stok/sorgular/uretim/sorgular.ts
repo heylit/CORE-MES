@@ -725,31 +725,30 @@ export const emirlerinDuranParcalari = (db: Db, malzemeId: number, emirIdler: re
       WHERE b.malzeme_id = $1 AND p.uretim_emri_id = ANY($2::int[]) AND b.miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')} AND NOT k.firma_yeri AND k.tur NOT IN ('hurda', ${TAKIM_YERI_SQL})
       ORDER BY b.ilk_giris, b.id`, [malzemeId, emirIdler, [...RAFA_HEDEF_TURLERI], depoIstasyonlari]);
 // Sevkiyat alanına fason için taşınmış, adımı artık açık fason olmayan (kapanmış, içeriye alınmış, rotadan silinmiş) parça, iş ve hâl başına.
-// Alandan müşteri dışında bir yere çıkan (firma, istasyon, raf) taşınandan düşer. Alandan alana geçen parça ilk girişinde sayılmıştır; yalnız
-// kaynak alana fason için girmemiş kısmı burada sayılır.
+// Alandan müşteri dışında bir yere çıkan (firma, istasyon, raf) taşınandan düşer. Alandan alana geçen parça ilk girişinde sayılmıştır; notsuz
+// girmiş olanı yakalamak için her alanın giriş ve çıkışları sırayla toplanır: çıkanın o ana kadar fason için gireni aştığı en büyük adet notsuz girmiştir.
 export const kapananFasonaTasinan = (db: Db, malzemeId: number, emirIdler: readonly number[], acikAdimlar: readonly number[], not: string, sevkAciklamasi: string): Promise<{ uretimEmriId: number; statuId: number | null; miktar: string }[]> =>
   db.sorgu(
     `WITH tasinan AS (
        SELECT t.uretim_emri_id AS emir, t.statu_id AS statu, t.hedef_konum_id AS hedef, CASE WHEN n.tur = 'sevkiyat' THEN n.id END AS alandan, COALESCE(t.alinan, t.miktar) AS m,
-              (t.is_emri_id IS NULL OR NOT t.is_emri_id = ANY($3::int[])) AS kapandi
+              COALESCE(t.hareket_id, 0) AS sira, (t.is_emri_id IS NULL OR NOT t.is_emri_id = ANY($3::int[])) AS kapandi
          FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id JOIN stok_konum n ON n.id = t.kaynak_konum_id
         WHERE t.malzeme_id = $1 AND t.uretim_emri_id = ANY($2::int[]) AND t.durum = 'teslim' AND k.tur = 'sevkiyat' AND strpos(t.aciklama, $4) > 0),
      cikan AS (
-       SELECT h.uretim_emri_id AS emir, h.kaynak_statu_id AS statu, h.kaynak_konum_id AS konum, sum(h.miktar) AS m
+       SELECT h.uretim_emri_id AS emir, h.kaynak_statu_id AS statu, h.kaynak_konum_id AS konum, h.miktar AS m, h.id AS sira
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id JOIN stok_konum v ON v.id = h.hedef_konum_id
         WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'transfer'
           AND k.tur = 'sevkiyat' AND v.tur <> 'sevkiyat' AND strpos(COALESCE(h.aciklama, ''), $5) <> 1
-          AND NOT EXISTS (SELECT 1 FROM stok_hareketi x WHERE x.geri_alinan_id = h.id)
-        GROUP BY 1, 2, 3),
-     alandan AS (
-       SELECT a.emir, a.statu, a.kapanan,
-              a.m - GREATEST(COALESCE((SELECT sum(g.m) FROM tasinan g WHERE g.emir = a.emir AND g.statu IS NOT DISTINCT FROM a.statu AND g.hedef = a.konum), 0)
-                           - COALESCE((SELECT c.m FROM cikan c WHERE c.emir = a.emir AND c.statu IS NOT DISTINCT FROM a.statu AND c.konum = a.konum), 0), 0) AS notsuz
-         FROM (SELECT emir, statu, alandan AS konum, sum(m) AS m, COALESCE(sum(m) FILTER (WHERE kapandi), 0) AS kapanan FROM tasinan WHERE alandan IS NOT NULL GROUP BY 1, 2, 3) a),
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi x WHERE x.geri_alinan_id = h.id)),
+     izlenen AS (
+       SELECT emir, statu, konum, kapanan, -sum(m) OVER (PARTITION BY emir, statu, konum ORDER BY sira, m DESC) AS acik FROM (
+         SELECT emir, statu, hedef AS konum, m, 0 AS kapanan, sira FROM tasinan
+         UNION ALL SELECT emir, statu, alandan, -m, CASE WHEN kapandi THEN m ELSE 0 END, sira FROM tasinan WHERE alandan IS NOT NULL
+         UNION ALL SELECT emir, statu, konum, -m, 0, sira FROM cikan) x),
      giren AS (
        SELECT emir, statu, sum(m) AS hepsi, sum(kapanan) AS kapanan FROM (
          SELECT emir, statu, m, CASE WHEN kapandi THEN m ELSE 0 END AS kapanan FROM tasinan WHERE alandan IS NULL
-         UNION ALL SELECT emir, statu, notsuz, LEAST(notsuz, kapanan) FROM alandan WHERE notsuz > 0) x GROUP BY 1, 2)
+         UNION ALL SELECT emir, statu, max(acik), LEAST(max(acik), sum(kapanan)) FROM izlenen GROUP BY emir, statu, konum HAVING max(acik) > 0) y GROUP BY 1, 2)
      SELECT g.emir AS "uretimEmriId", g.statu AS "statuId", LEAST(g.kapanan, g.hepsi - COALESCE(c.m, 0))::text AS miktar
        FROM giren g LEFT JOIN LATERAL (SELECT sum(x.m) AS m FROM cikan x WHERE x.emir = g.emir AND x.statu IS NOT DISTINCT FROM g.statu) c ON true
       WHERE LEAST(g.kapanan, g.hepsi - COALESCE(c.m, 0)) > 0 ORDER BY 1, 2`, [malzemeId, emirIdler, acikAdimlar, not, sevkAciklamasi]);
