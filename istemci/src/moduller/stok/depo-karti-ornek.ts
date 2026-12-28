@@ -22,23 +22,24 @@ export const REFAKAT: RefakatPartisi = {
   tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, lotaBaglanmaZamani: null, verilen: '0', adet: 7, durum: 'acik', surum: 1, kayitZamani: '2026-12-28T11:39:34+03:00', ust: null, birlestigi: null, birlesmeZamani: null,
 };
 const YERLER = { raf: [6, 'ORN-R-1', 'oda', null], raf2: [7, 'ORN-R-2', 'oda', null], kabul: [8, 'KABUL', 'kabul', null], karantina: [9, 'KRN', 'karantina', null], torna: [4, 'SFS5', 'istasyon', 1], taslama: [5, 'SFS6', 'istasyon', 2], firma: [10, 'ORN-F', 'fason', null] } as const;
-export interface Satir { yer: keyof typeof YERLER; miktar: string; statuId?: number | null; siradaki: Siradaki; yolda?: string; hedefler?: string[]; kalite?: RefakatKartSatiri['kaliteDurumu']; elde?: boolean }
+export interface Satir { yer: keyof typeof YERLER; miktar: string; statuId?: number | null; siradaki: Siradaki; yolda?: string; hedefler?: string[]; kalite?: RefakatKartSatiri['kaliteDurumu']; elde?: boolean; hatali?: string }
 
 export function kartCevabi(satirlar: readonly Satir[], ek: Partial<Extract<OkutCozCevabi, { tur: 'malzeme' }>> = {}): DepoKartiCevabi {
   const ortak = (s: Satir) => ({ partiId: 2, statuId: s.statuId ?? null, kaliteDurumu: s.kalite ?? 'serbest' as const, siradaki: s.siradaki });
+  const kalan = (s: Satir): number => Number(s.miktar) - Number(s.yolda ?? 0) - Number(s.hatali ?? 0);
   return {
     tur: 'malzeme', malzeme: { id: 3, kod: 'ORN-HM-3', ad: 'ORN hammadde', birim: 'adet', tur: 'hammadde' }, parti: { id: 2, etiket: 'ORN-UL-1', uretimEmriId: null }, digerIstasyonlar: [],
-    // Sunucu gönderilebilen yerleri verir: yoldaki düşülmüş, karantina ve firma yok.
-    yerler: satirlar.filter((s) => s.elde ?? (Number(s.miktar) > Number(s.yolda ?? 0) && s.yer !== 'karantina' && s.yer !== 'firma')).map((s) => {
+    // Sunucu gönderilebilen yerleri verir: yoldaki ve hatalı düşülmüş, karantina ve firma yok.
+    yerler: satirlar.filter((s) => s.elde ?? (kalan(s) > 0 && s.yer !== 'karantina' && s.yer !== 'firma')).map((s) => {
       const [konumId, kod, tur, istasyonId] = YERLER[s.yer];
-      return { konumId, kod, ad: null, tur, istasyonId, partiEtiketi: 'ORN-LOT-1', miktar: String(Number(s.miktar) - Number(s.yolda ?? 0)), ...ortak(s) };
+      return { konumId, kod, ad: null, tur, istasyonId, partiEtiketi: 'ORN-LOT-1', miktar: String(kalan(s)), ...ortak(s) };
     }),
     refakat: REFAKAT, gelenler: [], anaEylem: 'teslim-et', depoKarti: { atanmis: false, emirDurumu: 'planli', engel: null },
     kartSatirlari: satirlar.map((s) => {
       const [konumId, konumKod, konumTur, istasyonId] = YERLER[s.yer];
       return {
         konumId, konumKod, konumAd: null, konumTur, istasyonId, malzemeId: 3, malzemeKod: 'ORN-HM-3', malzemeAd: 'ORN hammadde', birim: 'adet', partiEtiketi: 'ORN-LOT-1',
-        miktar: s.miktar, yolda: s.yolda ?? '0', alinabilir: '0', ...(s.hedefler ? { yoldaHedefler: s.hedefler } : {}), ...ortak(s),
+        miktar: s.miktar, yolda: s.yolda ?? '0', alinabilir: '0', ...(s.hatali ? { hatali: s.hatali } : {}), ...(s.hedefler ? { yoldaHedefler: s.hedefler } : {}), ...ortak(s),
       };
     }),
     ...ek,

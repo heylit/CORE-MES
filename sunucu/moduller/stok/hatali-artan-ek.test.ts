@@ -91,8 +91,8 @@ describe('5427 hatalı payın sınırları (gerçek PostgreSQL)', { timeout: 400
     };
     const yerlerde = async () => (await oku<MalzemeYerleriCevabi>(`/stok/teslim-kutusu/malzeme-yerleri?malzemeId=${String(k.x.hm)}`)).istasyonlar.filter((i) => i.istasyonId === ist.id).map((i) => Number(i.miktar));
     const sepette = async () => (await oku<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${String(ist.id)}`)).satirlar.filter((x) => x.malzemeId === k.x.hm).map((x) => Number(x.miktar));
-    const kartta = async () => (await oku<RefakatKartSatirlariCevabi>(`/stok/refakat-partileri/${String(k.lot.id)}/satirlar`)).satirlar.filter((x) => x.konumId === ist.konum && x.partiId === k.parti).map((x) => [Number(x.miktar), Number(x.alinabilir)]);
-    assert.deepEqual([await malzemede(), await yerlerde(), await sepette(), await kartta()], [[3], [3], [3], [[5, 3]]]);
+    const kartta = async () => (await oku<RefakatKartSatirlariCevabi>(`/stok/refakat-partileri/${String(k.lot.id)}/satirlar`)).satirlar.filter((x) => x.konumId === ist.konum && x.partiId === k.parti).map((x) => [Number(x.miktar), Number(x.alinabilir), Number(x.hatali)]);
+    assert.deepEqual([await malzemede(), await yerlerde(), await sepette(), await kartta()], [[3], [3], [3], [[5, 3, 2]]]);
     const kartla = await istek<Hata>('operator', 'POST', `/stok/refakat-partileri/${String(k.lot.id)}/serbest-al`, { konumId: ist.konum, partiId: k.parti, statuId: k.statu, miktar: '6', istasyonId: k.x.ist[2]!.id, kaynakKimligi: 'ORN-EK-KART' });
     assert.equal(kartla.durum, 400, JSON.stringify(kartla.govde));
     assert.match(kartla.govde.mesaj, /hatalı parça var .*En çok 3 alınır/);

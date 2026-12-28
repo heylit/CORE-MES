@@ -1617,6 +1617,8 @@ export const refakatKartSatiri = z.object({
   malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
   partiId: z.number().int(), partiEtiketi: z.string(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI),
   miktar: ondalikMetinSemasi, yolda: ondalikMetinSemasi, alinabilir: ondalikMetinSemasi,
+  // Satırda hatalı ayrılmış pay; alinabilir'den düşülmüştür. Hatalı yoksa alan yok.
+  hatali: ondalikMetinSemasi.optional(),
   siradaki: kartSiradaki.optional(),
   // Yoldaki miktarın gittiği yerler.
   yoldaHedefler: z.array(z.string()).optional(),

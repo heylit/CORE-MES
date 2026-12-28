@@ -16,6 +16,8 @@ export interface DepoParcasi {
   anahtar: string; yer: string; yerTuru: KonumTuru | null; istasyonId: number | null;
   // Bu yerde iş yapılabilecek miktar: yoldaki düşülmüş, depodaki hammaddede kartın payı.
   miktar: string; yolda: string; yoldaHedefler: readonly string[]; birim: string | null;
+  // Aynı yerde hatalı ayrılmış, lotu bölünmemiş miktar: miktar'a girmez, buradan gönderilmez.
+  hatali: string;
   statuId: number | null; kaliteDurumu: RefakatKartSatiri['kaliteDurumu'] | undefined; siradaki: KartSiradaki | null;
   // Buradan gönderilebiliyorsa okutma akışının kaynağı.
   kaynak: OkutKaynagi | null; gelen: Teslim | null;
@@ -30,7 +32,7 @@ export function depoParcalari(c: DepoKartiCevabi): DepoParcasi[] {
   const gelenler = c.gelenler ?? [];
   const kaynaklar = new Map(malzemeKaynaklari(c).map((k, i) => [yerAnahtari({ ...k, konumId: k.yer.konumId }), { k, siradaki: c.yerler[i]!.siradaki ?? null }]));
   const parcalar: DepoParcasi[] = gelenler.map((t) => ({
-    anahtar: `t${String(t.id)}`, yer: t.kaynak.ad ?? t.kaynak.kod, yerTuru: null, istasyonId: null, miktar: t.miktar, yolda: '0', yoldaHedefler: [], birim: t.birim ?? c.malzeme.birim,
+    anahtar: `t${String(t.id)}`, yer: t.kaynak.ad ?? t.kaynak.kod, yerTuru: null, istasyonId: null, miktar: t.miktar, yolda: '0', hatali: '0', yoldaHedefler: [], birim: t.birim ?? c.malzeme.birim,
     statuId: t.statuId, kaliteDurumu: t.kaliteDurumu, siradaki: null, kaynak: null, gelen: t, fazla: false,
   }));
   for (const s of c.kartSatirlari ?? []) {
@@ -39,16 +41,17 @@ export function depoParcalari(c: DepoKartiCevabi): DepoParcasi[] {
     kaynaklar.delete(anahtar);
     const bana = gelenler.filter((t) => t.kaynak.konumId === s.konumId && t.partiId === s.partiId && t.statuId === s.statuId).reduce((n, t) => n + bin(t.miktar), 0);
     const kalan = Math.max(0, bin(s.miktar) - bin(s.yolda)), baskasina = Math.max(0, bin(s.yolda) - bana);
+    const hatali = Math.min(kalan, bin(s.hatali ?? '0'));
     // Kalanı olmayan ve tamamı bana gelen satır yukarıdaki teslimin kendisidir.
     if (kaynak === undefined && kalan === 0 && baskasina === 0) continue;
     parcalar.push({
-      anahtar, yer: s.konumAd ?? s.konumKod, yerTuru: s.konumTur, istasyonId: s.istasyonId, miktar: kaynak?.k.miktar ?? String(kalan / 1000), yolda: String(baskasina / 1000), yoldaHedefler: s.yoldaHedefler ?? [],
+      anahtar, yer: s.konumAd ?? s.konumKod, yerTuru: s.konumTur, istasyonId: s.istasyonId, miktar: kaynak?.k.miktar ?? String((kalan - hatali) / 1000), yolda: String(baskasina / 1000), hatali: String(hatali / 1000), yoldaHedefler: s.yoldaHedefler ?? [],
       birim: s.birim, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, siradaki: s.siradaki ?? null, kaynak: kaynak?.k ?? null, gelen: null, fazla: karttanFazla(s.konumTur, s.statuId, c.kartKalani),
     });
   }
   for (const [anahtar, { k, siradaki }] of kaynaklar) {
     parcalar.push({
-      anahtar, yer: k.yer.ad ?? k.yer.kod, yerTuru: k.yer.tur, istasyonId: k.yer.istasyonId, miktar: k.miktar, yolda: '0', yoldaHedefler: [], birim: k.birim,
+      anahtar, yer: k.yer.ad ?? k.yer.kod, yerTuru: k.yer.tur, istasyonId: k.yer.istasyonId, miktar: k.miktar, yolda: '0', hatali: '0', yoldaHedefler: [], birim: k.birim,
       statuId: k.statuId, kaliteDurumu: k.kaliteDurumu, siradaki, kaynak: k, gelen: null, fazla: karttanFazla(k.yer.tur, k.statuId, c.kartKalani),
     });
   }
@@ -56,7 +59,7 @@ export function depoParcalari(c: DepoKartiCevabi): DepoParcasi[] {
     const anahtar = yerAnahtari({ ...t, konumId: t.kaynak.konumId });
     const varOlan = parcalar.find((p) => p.anahtar === anahtar);
     const p = varOlan ?? {
-      anahtar, yer: t.kaynak.ad ?? t.kaynak.kod, yerTuru: t.kaynak.tur, istasyonId: t.kaynak.istasyonId, miktar: '0', yolda: '0', yoldaHedefler: [], birim: c.malzeme.birim,
+      anahtar, yer: t.kaynak.ad ?? t.kaynak.kod, yerTuru: t.kaynak.tur, istasyonId: t.kaynak.istasyonId, miktar: '0', yolda: '0', hatali: '0', yoldaHedefler: [], birim: c.malzeme.birim,
       statuId: t.statuId, kaliteDurumu: t.kaliteDurumu, siradaki: null, kaynak: null, gelen: null, fazla: false,
     };
     p.yolda = String((bin(p.yolda) + bin(t.miktar)) / 1000);
@@ -88,6 +91,8 @@ export function parcaIsi(p: DepoParcasi, k: { emirDurumu: DepoKartiCevabi['depoK
   if (!teslimeUygun(p)) return dur(p.kaliteDurumu === 'red' ? 'Kalitece reddedildi; gönderilmez.' : 'Kalite kararı bekliyor; karar verilince gönderilir.');
   const elle = p.yerTuru === null ? undefined : ELLE_ALINMAZ[p.yerTuru];
   if (elle !== undefined) return dur(elle);
+  // Hatalının sıradaki adımı yoktur; "Burada işlenecek" yazsaydı işlenirdi.
+  if (Number(p.miktar) <= 0 && Number(p.hatali) > 0) return { ...dur('Hatalı ayrıldı; gönderilmez, kaliteye teslim edilir.'), sirada: null, siradaYeri: null };
   if (Number(p.miktar) <= 0) return dur(Number(p.yolda) > 0 ? `Yolda${p.yoldaHedefler.length > 0 ? `: ${p.yoldaHedefler.join(', ')}` : ''}; alıcı bekleniyor.` : null);
   if (p.kaynak === null) return dur('Buradan bu düğmeyle gönderilmez; "Kart, lot ve diğer işlemler" altındaki kart satırlarından alınır.');
   if (p.siradaki?.neden === 'artan') return dur(p.istasyonId === null ? 'Artan malzeme; onu alan adımlar bitti.' : 'Artan malzeme; depoya koyun.', true);
