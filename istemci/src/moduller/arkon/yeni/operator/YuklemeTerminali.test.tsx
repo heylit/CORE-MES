@@ -80,6 +80,8 @@ describe('yükleme terminali (3389 a)', () => {
     expect(tusYok(/^Geri al/)).toBe(true);
     await bas('Eksik +1');
     expect([buyukSayi(), adet('Eksik'), adet('Kalan'), olcu('Sıradaki')]).toEqual(['1', '1', '0', '—']);
+    // Yüklenen ile eksik işaretli hedefi doldurdu: büyük tuş bitirir.
+    expect(document.querySelector('.tc-ie-ana button')?.textContent).toContain('İşi bitir');
     expect(ileti()).toContain('ORN Flanş eksik işaretlendi');
     panel(/Sıradaki/);
     expect(within(await listeHazir(LISTE)).getAllByRole('button')).toHaveLength(2);
@@ -93,7 +95,7 @@ describe('yükleme terminali (3389 a)', () => {
     expect(adet('Eksik')).toBe('2');
     await bas(/İşi bitir/, 2);
     const p = await screen.findByRole('dialog', { name: 'Durağı bitir' });
-    expect(p.textContent).toContain('2 kalem');
+    expect(within(p).getByText('Eksik kalan').parentElement?.textContent).toBe('Eksik kalan2 kalem (2 eksik işaretli)');
     fireEvent.click(within(p).getByRole('button', { name: /İrsaliyeyi yaz, bitir/ }));
     expect(istekler.some((i) => i.yol === '/sevkiyat/isler/belge-no')).toBe(false);
     for (const t of ['O', '9']) fireEvent.click(within(within(p).getByRole('group', { name: 'Klavye' })).getByRole('button', { name: t }));
@@ -114,6 +116,13 @@ describe('yükleme terminali (3389 a)', () => {
     fireEvent.change(okut, { target: { value: 'orn-ue-32' } });
     fireEvent.submit(okut);
     expect((await screen.findByRole('dialog', { name: 'Çıkış onayı' })).textContent).toContain('ORN Flanş');
+  });
+
+  it('depodan çıkacak kalemi olmayan durakta büyük tuş bitirir', async () => {
+    ac(false, [{ ...kalem(31, 1, 'ORN Mil'), anahtar: 'is:31', kalemId: null } as never, kalem(33, 2, 'ORN Pim')]);
+    await hazir();
+    await bas('Yüklemeyi başlat');
+    expect([adet('Toplam'), tusYok('Yüklendi +1'), document.querySelector('.tc-ie-ana button')?.textContent]).toEqual(['0', true, expect.stringContaining('İşi bitir')]);
   });
 
   it('telefonda Yüklendi +1, Eksik +1 ve Durdur alttadır; Duraklat yok', async () => {
@@ -162,7 +171,7 @@ describe('eksik işareti', () => {
     expect((await screen.findByRole('dialog', { name: 'Durağı bitir' })).textContent).not.toMatch(/eksik/i);
   });
 
-  it('Kalemler\'deki "Eksik" işareti kaldırılır; Geri al da son işareti kaldırır', async () => {
+  it('Kalemler\'deki "İşareti kaldır" işareti siler; Geri al da son işareti kaldırır', async () => {
     ac();
     await hazir();
     await bas('Yüklemeyi başlat');
@@ -170,8 +179,8 @@ describe('eksik işareti', () => {
     await bas(/^Geri al: Eksik/);
     expect([adet('Eksik'), olcu('Sıradaki')]).toEqual(['0', expect.stringContaining('ORN Mil')]);
     await bas('Eksik +1');
-    fireEvent.click(tus(/^Eksik işaretini kaldır/));
-    expect(adet('Eksik')).toBe('0');
+    fireEvent.click(tus(/^İşareti kaldır/));
+    expect([adet('Eksik'), ileti()]).toEqual(['0', 'ORN Mil eksik işareti kaldırıldı.']);
     expect(tusYok(/^Geri al/)).toBe(true);
   });
 

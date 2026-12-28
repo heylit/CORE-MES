@@ -292,7 +292,8 @@ export function DurakKalemleri({ durak, cikisAc, bildir, eksikler = [], eksikKal
           return (
             <li key={x.anahtar}>
               <span><b>{kalemAdi(x)}</b><small>{[adetMetni(x), x.emirNo, x.siparisNo].filter(Boolean).join(' · ')}</small></span>
-              {eksik && eksikKaldir ? <Dugme simge="x" aria-label={`Eksik işaretini kaldır: ${kalemAdi(x)}`} onClick={() => eksikKaldir(x.anahtar)}>Eksik</Dugme> : <Rozet ton={d.ton}>{d.metin}</Rozet>}
+              {eksik ? <Rozet ton="hata">Eksik</Rozet> : <Rozet ton={d.ton}>{d.metin}</Rozet>}
+              {eksik && eksikKaldir ? <Dugme simge="x" aria-label={`İşareti kaldır: ${kalemAdi(x)}`} onClick={() => eksikKaldir(x.anahtar)}>İşareti kaldır</Dugme> : null}
               {durak.bekleyen.includes(x) ? <Dugme simge="upload" onClick={() => cikisAc(x)}>Çıkış yap</Dugme> : null}
             </li>
           );

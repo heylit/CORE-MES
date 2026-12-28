@@ -69,7 +69,7 @@ export function YuklemeTerminali({ dar, yan }: { dar: boolean; yan: boolean }) {
       sekmeler={(b) => {
         const d = kaynak(b.is.anahtar);
         return d ? [{ anahtar: 'kalemler', baslik: 'Kalemler', n: d.toplam, simge: 'box', icerik: (
-          <DurakKalemleri durak={d} eksikler={b.sayim.eksikler ?? []} eksikKaldir={(a) => b.guncelle({ eksikler: (b.sayim.eksikler ?? []).filter((x) => x !== a) })} bildir={(m) => b.bildir(m, 'kotu')}
+          <DurakKalemleri durak={d} eksikler={b.sayim.eksikler ?? []} eksikKaldir={(a) => { b.guncelle({ eksikler: (b.sayim.eksikler ?? []).filter((x) => x !== a) }); const k = d.bekleyen.find((x) => x.anahtar === a); if (k) b.bildir(`${yukKalemAdi(k)} eksik işareti kaldırıldı.`); }} bildir={(m) => b.bildir(m, 'kotu')}
             cikisAc={(k) => b.ac('Çıkış onayı', <CikisOnayi kalem={k} vazgec={b.kapat} yazildi={(m) => { b.kapat(); b.bildir(m); }} />)} />
         ) }] : [];
       }} />

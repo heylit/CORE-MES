@@ -69,3 +69,6 @@ export function parcaSuresi(sn: number): string {
   const s = Math.max(0, Math.round(sn)), iki = (n: number) => String(n).padStart(2, '0');
   return s >= 3600 ? `${String(Math.floor(s / 3600))}:${iki(Math.floor(s / 60) % 60)}:${iki(s % 60)}` : `${String(Math.floor(s / 60))}:${iki(s % 60)}`;
 }
+
+// Dört ve daha çok haneli adet büyük sayının yanına sığmaz; adetler alt satıra iner.
+export const uzunSayi = (degerler: readonly string[]): boolean => degerler.some((d) => d.length > 4);

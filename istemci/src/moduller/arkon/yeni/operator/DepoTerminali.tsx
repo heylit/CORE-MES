@@ -131,7 +131,7 @@ export function DepoTerminali({ kip, dar, yan: yanVar, metin, isler, yukleniyor,
     return (
       <button key={x.anahtar} type="button" className="tc-sk" aria-pressed={x === is} onClick={() => sec(x.anahtar)}>
         <span className="tc-sk-ad"><b title={x.ad}>{x.ad}</b>{d === 'queued' ? null : <em data-ton={d === 'stopped' ? 'durdu' : d === 'paused' ? 'uyari' : 'iyi'}><Simge ad={DURUM[d].simge} boyut="k" />{d === 'running' ? metin.calisiyor : DURUM[d].kelime}</em>}</span>
-        <span className="tc-sk-emir">{[x.no, ...x.kimlik].join(' · ')}</span>
+        <span className="tc-sk-emir" title={[x.no, ...x.kimlik].join(' · ')}>{[x.no, ...x.kimlik].join(' · ')}</span>
         <span className="tc-sk-olgu">{x.tur ? <span className="tc-sk-op">{x.tur}</span> : null}{x.miktar ? <b>{x.miktar.deger} {x.miktar.birim}</b> : x.hedef === null ? null : <b>{sayi(n)} / {sayi(x.hedef)} {metin.olcu}</b>}</span>
         {x.kartSatiri ? <em>{x.kartSatiri}</em> : null}
       </button>
@@ -153,7 +153,8 @@ export function DepoTerminali({ kip, dar, yan: yanVar, metin, isler, yukleniyor,
     </> }]),
   ];
   const sekmesi = (a: string) => tumSekmeler.find((t) => t.anahtar === a) ?? tumSekmeler[0]!;
-  const bolme = (a: string): ReactNode => (bekliyor ? <DurumKutusu durum="yukleniyor" /> : hata ? <DurumKutusu durum="hata" mesaj={hata} yenile={yenile} /> : sekmesi(a).icerik);
+  // Yan panelde "Yeniden dene" yoktur: solundaki kutuda zaten durur.
+  const bolme = (a: string): ReactNode => (bekliyor ? <DurumKutusu durum="yukleniyor" /> : hata ? <DurumKutusu durum="hata" mesaj={hata} {...(dar || !yanVar ? { yenile } : {})} /> : sekmesi(a).icerik);
   const bilgiAc = () => { if (dar) gorunumYaz('bilgi'); else if (yanVar) panelYaz('bilgi'); else acikPanelYaz('bilgi'); };
 
   const sayim = b?.sayim ?? BOS_SAYIM, durum = sayim.durum;
@@ -163,7 +164,8 @@ export function DepoTerminali({ kip, dar, yan: yanVar, metin, isler, yukleniyor,
   const sinir = is !== null && fazlasiSayilir?.(is) === true ? null : is?.hedef ?? null;
   const duzen = depoEkraniDuzeni({
     durum, basla: metin.basla, pencereli: kabul !== null, yan: metin.yanArti !== undefined, toplu: !!toplu, eksi: metin.eksi !== undefined,
-    hedefDolu: is !== null && is.hedef !== null && is.hedef > 0 && sayilan + yanSayi >= is.hedef, fazla: sinir === null, sonraki: liste.some((x) => x !== is && acikMi(x)),
+    // Yüklemede depodan çıkacak kalemi olmayan durakta (hedef 0) sayılacak bir şey yoktur; fasonda 0, adedin bilinmediğidir.
+    hedefDolu: is !== null && is.hedef !== null && (is.hedef > 0 || is.bekleyenler !== undefined) && sayilan + yanSayi >= is.hedef, fazla: sinir === null, sonraki: liste.some((x) => x !== is && acikMi(x)),
   });
   const bas = (f: () => void) => () => { iletiYaz(null); f(); };
   const iyi: SayimTusu | null = b === null ? null : kabul !== null

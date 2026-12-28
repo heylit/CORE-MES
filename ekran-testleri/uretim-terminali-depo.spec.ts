@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { binenYazilar, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // Depo istasyonunun terminali: Mal kabul ve Yükle ortak iş ekranının düzenindedir. Liste ve kayıt uçları tarayıcıda uydurulur (ORN- sentetik),
 // sunucuya kayıt gitmez. Görüntü TMIV2_EKRAN_GORUNTU klasörüne yazılır.
@@ -13,6 +13,8 @@ const SATIRLAR = [
   satir(41, 'ORN Isıl işlem hizmeti', 'hizmet', { isEmriId: 77, emirNo: 'ORN-UE-0202' }),
   satir(31, 'ORN Çubuk Ø50', 'hammadde', { miktar: '1500.000', kalanMiktar: '1250.500', birim: 'kg', tedarikciAdi: 'ORN Metal' }),
 ];
+// Uzun ad ve dört haneli adet: dar yerde sıkışan hâl.
+const COK = { tedarikciAdi: 'ORN Isıl İşlem Metalurji Sanayi ve Ticaret Limited' };
 const nokta = (id: number, ad: string) => ({ id, ad, tur: 'musteri', enlem: 39.9, boylam: 32.7, adres: null, durakSuresiDakika: 15, aktif: true, firmaId: null, surum: 1 });
 const yukIsi = (id: number, tarih: string) => ({
   id, tarih, tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: id + 1, agirlikKilogram: '10.00', paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null,
@@ -28,9 +30,9 @@ const paket = {
   machine: 'ORN-DEPO-1', target: 10, cycle: 0, due: '2026-12-31', priority: 'normal', material: '', note: '', files: [], primary: null, plan: [], steps: [], seq: 1, status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 };
 
-interface Kayit { yazilan: { yol: string; govde: unknown }[]; etiketBekler: boolean }
+interface Kayit { yazilan: { yol: string; govde: unknown }[]; etiketBekler: boolean; cok: boolean }
 async function sahteDepo(page: Page): Promise<Kayit> {
-  const kayit: Kayit = { yazilan: [], etiketBekler: false };
+  const kayit: Kayit = { yazilan: [], etiketBekler: false, cok: false };
   const cikan = new Set<number>();
   let kabul = 0;
   const yaz = (yol: string, govde: unknown) => { kayit.yazilan.push({ yol, govde }); };
@@ -43,10 +45,10 @@ async function sahteDepo(page: Page): Promise<Kayit> {
     g.belge.govde.v.sts.push({ id: 'ORN-DEPO-1', name: 'ORN Depo', wc: '', t: 'depo', active: true, tmi: null });
     await r.fulfill({ response: c, json: g });
   });
-  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: SATIRLAR.filter((s) => s.id !== 41 || kabul === 0) } }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: SATIRLAR.filter((s) => s.id !== 41 || kabul === 0).map((s) => (kayit.cok ? { ...s, ...COK, ...(s.id === 31 ? { miktar: '125000.750', kalanMiktar: '112500.500' } : {}) } : s)) } }));
   await page.route('**/api/stok/konumlar?*', (r) => (r.request().url().includes('tur=fason') ? r.fulfill({ json: { satirlar: [{ id: 5, kod: 'ORN-FSN-1', tur: 'fason', ad: null }], toplam: 1 } }) : r.fallback()));
   await page.route('**/api/etiket-merkezi/bekleyenler', (r) => r.fulfill({ json: { gun: 30, bekleyenler: kayit.etiketBekler ? [{ tur: 'mal-kabul', id: 12, baslik: 'MK-ORN-012', ayrinti: '', zaman: '2026-12-22T10:00:00+03:00', etiketSayisi: 1 }] : [] } }));
-  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: { isler: [FASON] } }));
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: { isler: [kayit.cok ? { ...FASON, gonderilen: 1250 } : FASON] } }));
   await page.route('**/api/stok/mal-kabul-satirlari?*', (r) => r.fulfill({ json: { satirlar: kayit.etiketBekler ? [{ malKabulId: 12, partiId: 70, lotNo: 'ORN-LT-70', yerler: [{ konumId: 1 }] }] : [], toplam: kayit.etiketBekler ? 1 : 0, sayfa: 1, sayfaBoyu: 100 } }));
   await page.route('**/api/stok/mal-kabul', (r) => {
     kabul += 1; yaz('mal-kabul', r.request().postDataJSON());
@@ -213,6 +215,35 @@ test('etiket beklerken sayı ve Etiket bas görünür, yazıcı yokken nedeni ya
   expect(basilan).toMatchObject({ yaziciId: 1, kayit: { tur: 'mal-kabul', idler: [12] } });
 });
 
+for (const buyuk of [false, true]) {
+  test(`dört haneli adette ve uzun miktarda sayılar birbirine binmez, bölünmez${buyuk ? '; %130 yazıda da' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    const sahte = await sahteDepo(page);
+    sahte.cok = true;
+    const okunur = async (ad: string) => { await gorunur(page, ad); expect(await binenYazilar(page, '.tc-ie-sayac', '.tc-ie-sayi > b, dt, dd, .tc-ie-geri > *'), ad).toEqual([]); };
+    await ac('/uretim-terminali');
+    await sekme(page, /kabul/i).click({ timeout: 20_000 });
+    await bas(tus(page, 'Kabulü başlat'));
+    await okunur('0 / 1.250');
+    await bas(tus(page, 'Toplu giriş'));
+    await page.getByRole('textbox', { name: 'Toplu kabul' }).fill('1000');
+    await tus(page, 'Kaydet').click();
+    await bas(tus(page, 'Kabul +1'));
+    await expect(buyukSayi(page)).toHaveText('1.001');
+    await expect(page.locator('.tc-ie-adetler')).toHaveText('Kalan249Toplam1.250');
+    await okunur('1.001 / 1.250');
+    await expect(page.locator('.tc-ie-adetler')).toBeInViewport({ ratio: 1 });
+    await resim(page, `13-dort-hane${buyuk ? '-130' : ''}`);
+    await isSec(page, 'ORN Çubuk');
+    await bas(tus(page, 'Kabulü başlat'));
+    await expect(buyukSayi(page)).toHaveText('112.500,5kg');
+    await okunur('112.500,5 kg');
+    // Bölünmeyen miktar tek satırdır.
+    expect(await page.locator('.tc-ie-adetler dd').evaluateAll((l) => l.filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size > 1; }).map((e) => e.textContent))).toEqual([]);
+    await resim(page, `14-uzun-miktar${buyuk ? '-130' : ''}`);
+  });
+}
+
 test('el okuyucusunun Enter\'ı odaktaki büyük tuşu çalıştırmaz; okunamayan liste Yenile ile açılır, boş liste nedenini yazar', async ({ page, ac }) => {
   const sahte = await sahteDepo(page);
   let hal: 'bozuk' | 'bos' | 'dolu' = 'bozuk';
@@ -220,6 +251,7 @@ test('el okuyucusunun Enter\'ı odaktaki büyük tuşu çalıştırmaz; okunamay
   await ac('/uretim-terminali');
   await sekme(page, /kabul/i).click({ timeout: 20_000 });
   await expect(page.locator('.tc-ie-hal')).toContainText('Okunamadı', { timeout: 20_000 });
+  await expect(tus(page, 'Yeniden dene')).toHaveCount(1);
   await resim(page, '09-okunamadi');
   hal = 'bos';
   await page.getByRole('button', { name: /Yenile|Yeniden dene/ }).filter({ visible: true }).first().click();

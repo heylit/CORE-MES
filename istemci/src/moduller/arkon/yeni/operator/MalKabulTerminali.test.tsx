@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
@@ -34,10 +34,11 @@ function ac(dar = false, islemler: string[] = ['stok.giris'], ek: Isleyici = () 
     if (yol === '/stok/mal-kabul') return json({ belge: BELGE, hareketIdler: [1] });
     return json({}, 404);
   }));
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={istemci}>
     <BildirimSaglayici><MemoryRouter><div className="tc-ay1"><MalKabulTerminali dar={dar} yan={!dar} /></div></MemoryRouter></BildirimSaglayici>
   </QueryClientProvider>);
-  return istekler;
+  return Object.assign(istekler, { istemci });
 }
 const LISTE = 'Bekleyen kabuller';
 const KAYIT = 'arkon:depo:kabul';
@@ -103,7 +104,11 @@ describe('mal kabul terminali (3388 a)', () => {
     await bas('Kabulü başlat');
     await bas('Kabul +1', 2);
     await bas('Düzelt');
-    await bas('Kabul eksi bir', 2);
+    expect(tusYok(/^Geri al/)).toBe(false);
+    await bas('Kabul eksi bir');
+    // Son dokunuş artık eksiltmedir: "Geri al" eski artıyı ikinci kez almaz.
+    expect([buyukSayi(), tusYok(/^Geri al/)]).toEqual(['1', true]);
+    await bas('Kabul eksi bir');
     expect(buyukSayi()).toBe('0');
     expect(tus('Kabul eksi bir').disabled).toBe(true);
   });
@@ -129,6 +134,30 @@ describe('mal kabul terminali (3388 a)', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     expect(buyukSayi()).toBe('13');
     expect(tusYok(/^Geri al/)).toBe(true);
+  });
+
+  it('Geri al durdurunca kalkar, devam edince dönmez; iş başka cihazda bitip sıradaki iş gelince o işe geçmez', async () => {
+    let bitti = false;
+    const istemci = ac(false, ['stok.giris'], (yol) => (yol.startsWith('/stok/acik-siparis-satirlari')
+      ? json({ satirlar: [...(bitti ? [] : [satir(41, 'ORN Flanş', 'hizmet', { isEmriId: 77, emirNo: 'ORN-UE-1' })]), satir(42, 'ORN Burç', 'hizmet', { isEmriId: 78, emirNo: 'ORN-UE-2' })] })
+      : yol.startsWith('/stok/fason-isleri') ? json({ isler: [IS, { ...IS, isEmriId: 78, emirNo: 'ORN-UE-2' }] }) : null)).istemci;
+    const liste = await listeHazir(LISTE);
+    const sec = (no: RegExp) => { fireEvent.click(within(liste).getByRole('button', { name: no })); };
+    sec(/ORN-UE-2/);
+    await bas('Kabulü başlat');
+    await bas('Kabul +1');
+    await bas('Durdur');
+    expect(tusYok(/^Geri al/)).toBe(true);
+    await bas('Devam et');
+    expect([buyukSayi(), tusYok(/^Geri al/)]).toEqual(['1', true]);
+    sec(/ORN-UE-1/);
+    await bas('Kabulü başlat');
+    await bas('Kabul +1');
+    expect(tusYok(/^Geri al/)).toBe(false);
+    bitti = true;
+    await act(() => istemci.invalidateQueries());
+    await waitFor(() => expect(isNo()).toBe('ORN-UE-2'));
+    expect([hal(), buyukSayi(), tusYok(/^Geri al/)]).toEqual(['Kabulde', '1', true]);
   });
 
   it('firmadaki adet sıfır görünürken hedef yoktur: sayım açık kalır, "Hedef doldu" yazmaz', async () => {

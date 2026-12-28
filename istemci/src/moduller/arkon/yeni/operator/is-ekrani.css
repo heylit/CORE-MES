@@ -65,6 +65,9 @@ button.tc-ie-sayi { cursor: pointer; }
 .tc-ie-olculer dt, .tc-ie-olculer dd > small { color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
 .tc-ie-olculer dd { margin: 0; font-size: var(--yazi-m); font-weight: 700; font-variant-numeric: tabular-nums; }
 .tc-ie-olculer dd > small { margin-inline-start: var(--b-1); }
+@container ie-sayac (max-inline-size: 479px) {
+  .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler dd { font-size: var(--yazi-xl); }
+}
 @container ie-sayac (min-inline-size: 480px) {
   /* "Geri al"ın yeri hep ayrılıdır: çıkınca ve kalkınca sayılar yerinden oynamaz. */
   .tc-ie-sayac-ic { grid-template: "sayi adet geri" auto "not not not" auto "cubuk cubuk cubuk" auto "sure sure sure" auto / auto minmax(0, 1fr) calc(var(--dokunma) * 2.75); }
@@ -72,6 +75,13 @@ button.tc-ie-sayi { cursor: pointer; }
   .tc-ie-sayi > small { font-size: var(--yazi-l); }
   .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.8), min(20cqi, 16vh), calc(var(--yazi-xl) * 5)); }
   .tc-ie-geri { max-inline-size: none; }
+  /* Dört haneli sayının yanında adetlere yer kalmaz: alt satıra iner; alçak sayaçta inecek yer yoktur, sayı küçülür. */
+  .tc-ay1-dar .tc-ie-sayac-ic[data-uzun] { grid-template: "sayi geri" auto "adet adet" auto "not not" auto "cubuk cubuk" auto "sure sure" auto / minmax(0, 1fr) calc(var(--dokunma) * 2.75); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.8), min(12cqi, 42cqh), calc(var(--yazi-xl) * 6)); }
+}
+@container ie-sayac (min-inline-size: 480px) and (min-block-size: 280px) {
+  .tc-ie .tc-ie-sayac-ic[data-uzun] { grid-template: "sayi geri" auto "adet adet" auto "not not" auto "cubuk cubuk" auto "sure sure" auto / minmax(0, 1fr) calc(var(--dokunma) * 2.75); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.8), min(20cqi, 34cqh), calc(var(--yazi-xl) * 6)); }
 }
 /* Kısa sayaçta sayının adı yanındadır, satırlar sıklaşır. */
 @container ie-sayac (max-block-size: 169px) {
