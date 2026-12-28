@@ -7,7 +7,7 @@ import { plandanCikarOrtami } from './plandan-cikar-canli-ortak.test.ts';
 
 // 5388: Kokpit'te plandan çıkarılan emir canlıya alınınca canlı plandan da kalkar. Silinen küme yalnız işaretli emirlerdir. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): plandan çıkarılan emir canlıya alınır', () => {
-  const { c, tamam, istek, yeniAdim, isEmirleriAc, calismaOku, calismaKaydet, CANLIYA, govde, yayinla, taslagim, diz, fark, gorulen, vt, GEREKCE, gun, ist, makine, s, canli, satir, cikar, onizle, canliyaAl, ucEmir, baslat } = plandanCikarOrtami();
+  const { c, tamam, istek, yeniAdim, isEmirleriAc, calismaOku, calismaKaydet, CANLIYA, govde, yayinla, taslagim, diz, fark, gorulen, vt, GEREKCE, gun, ist, makine, s, canli, satir, cikar, onizle, canliyaAl, ucEmir, baslat, emir, temizle, planla } = plandanCikarOrtami();
 
   test('K11: çıkarılan emrin canlıda satırı kalmaz, ötekiler durur; fark 0 olur ve ikinci canlıya almada da 0 kalır; Yerleştir geri getirir', async () => {
     const [a, b, d] = await ucEmir();
@@ -77,6 +77,25 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir canlıya alınır
       await yayinla({ calismaSurumu: g.gonderme!.calismaSurumu });
       assert.deepEqual(await canli(), d.is, isaret);
     }
+  });
+
+  for (const kilitli of ['alt', 'ana'] as const) test(`K7: canlıda yalnız ${kilitli} emir kilitliyse yetkisiz kişide aile bütün kalır, yetkilide bütün çıkar`, async () => {
+    await temizle();
+    const l: number[][] = [];
+    for (let i = 0; i < 3; i += 1) l.push(await isEmirleriAc([yeniAdim({ kaynak: ist('C') }), yeniAdim({ ad: 'ORN ikinci', kaynak: ist('E'), bilesenler: [] })], 10, gun(20)));
+    // İkinci emir birincinin altıdır.
+    await s().sorgu('UPDATE uretim_emri SET ust_emir_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1), bolunme_sira = 1 WHERE id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $2)', [l[0]![0]!, l[1]![0]!]);
+    await yayinla({ calismaSurumu: await planla() });
+    const [a, b, d] = [await emir(l[0]!), await emir(l[1]!), await emir(l[2]!)];
+    await s().sorgu('UPDATE plan_yerlesimi SET kilitli = true WHERE is_emri_id = $1', [(kilitli === 'alt' ? b : a).is[1]!]);
+    const once = await Promise.all([...a.is, ...b.is].map(satir));
+    await cikar([a.k, d.k], c.cam);
+    assert.deepEqual((await fark(c.cam)).cikarilan, { isler: [`${d.no}|10`, `${d.no}|20`], kilitli: [a.no] });
+    await canliyaAl(c.cam);
+    assert.deepEqual([await canli(), await Promise.all([...a.is, ...b.is].map(satir))], [[...a.is, ...b.is], once]);
+    assert.equal((await fark(c.cam)).ayni, true);
+    await yayinla({ calismaSurumu: (await fark()).gonderme!.calismaSurumu });
+    assert.deepEqual(await canli(), []);
   });
 
   test('K5: onaya gönderilen çıkarmada yetki canlıya alanındır: yetkisiz onaylayanda canlıdaki kilitli aile kalır', async () => {
