@@ -42,7 +42,7 @@ async function pencereAc(g: FasonGonderimi, bilgi: DepoGonderimBilgisi | (() => 
     alan: () => within(p).getByRole('textbox', { name: /Gidecek adet/ }) as HTMLInputElement,
     yaz: (deger: string) => fireEvent.change(within(p).getByRole('textbox', { name: /Gidecek adet/ }), { target: { value: deger } }),
     dugme: (ad: string) => within(p).getByRole('button', { name: ad }) as HTMLButtonElement,
-    dugmeler: () => [...p.querySelectorAll('.tc-stok-form > .tc-stok-eylem button')].map((b) => b.textContent),
+    dugmeler: () => [...p.querySelectorAll('.tc-pencere-alt button')].map((b) => b.textContent),
     kim: (ad: 'Firma alır' | 'Bizim araç') => fireEvent.click(within(p).getByRole('radio', { name: ad })),
     secili: () => within(p).getAllByRole<HTMLInputElement>('radio').filter((x) => x.checked).length,
     sec: (ad: 'Araç' | 'Şoför', deger: string) => fireEvent.change(within(p).getByRole('combobox', { name: ad }), { target: { value: deger } }),

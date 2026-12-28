@@ -8,7 +8,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
-import { DEPODAKI_PAKET } from './uclar.ts';
+import { DEPODAKI_PAKET } from './harita-kaynagi.ts';
 
 let ortam: TestVeritabani;
 let vt: Veritabani;

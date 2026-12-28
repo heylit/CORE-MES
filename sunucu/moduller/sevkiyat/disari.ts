@@ -126,6 +126,10 @@ export type { DepoKalemi } from './tum-isler.ts';
 export type { Yazan as SevkYazan } from './tum-isler.ts';
 export { etkinMaddeler as kontrolListesiMaddeleri } from './sorgular/kontrol-listesi/sorgular.ts';
 export { cikisAraciniYaz, gonderimBilgisi, gonderimiHazirla, gonderimIsiniKilitle, type GonderimHedefi, type GonderimIstegi } from './depo-gonderimi.ts';
+export { araciHazirla, araclaKilitle, araclaYukleriHazirla, type AraclaIstegi } from './aracla-gonderim.ts';
+export { haritaKaynagi } from './harita-kaynagi.ts';
+export type { HaritaKaynagi } from './servis.ts';
+export { fazlaSevkIletisi } from './kurallar.ts';
 
 // 4731: üretim emri olmayan fason gönderimi; kayıt sevkiyatta, stok hareketi ve komutları stoktadır.
 export {

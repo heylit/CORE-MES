@@ -48,6 +48,7 @@ import {
   fasonAktarimiKaydet,
   fasonDonusAcigi,
   fasonDonusuKaydet,
+  fasonEmirleriniKilitle,
   fasonEmriniKilitle,
   fasonFirmadaki,
   fasonGidisiDogrudan,
@@ -1744,6 +1745,18 @@ export async function gidisKaynaginiKilitle(db: Db, kalemId: number): Promise<vo
   if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
   await urunEmriniKilitle(db, kalemId);
   await kalemlerinSatirlariniKilitle(db, [kalemId]);
+}
+// Birlikte çıkan kalemler (5416): önce bütün emirler, sonra bütün satış satırları, her biri kimlik sırasıyla. fasonAdimlari: kalemi daha açılmamış gidişler.
+export async function gidisKaynaklariniKilitle(db: Db, kalemIdleri: readonly number[], fasonAdimlari: readonly number[] = []): Promise<void> {
+  const fason = [...fasonAdimlari], urun = new Set<number>();
+  for (const id of kalemIdleri) {
+    const adim = await hareketsizFasonAdimi(db, id), emir = await urunKalemininEmri(db, id);
+    if (adim !== null) fason.push(adim);
+    if (emir !== null) urun.add(emir);
+  }
+  await fasonEmirleriniKilitle(db, fason);
+  for (const id of [...urun].sort((a, b) => a - b)) await sevkIcinEmriKilitle(db, id);
+  await kalemlerinSatirlariniKilitle(db, kalemIdleri);
 }
 // beklemeden: gönderim penceresinin çıkışı araç planını beklemez (5416, depo-gonderim.ts).
 export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk, beklemeden = false): Promise<DepoCikisCevabi> {

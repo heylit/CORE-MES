@@ -27,9 +27,18 @@ export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: Araca
     for (const id of c.isIdleri) secilen.add(id);
     uyarilar = c.uyarilar ?? [];
   }
+  const yerlesemeyen = await isleriYerlestir(db, plan, govde, secilen, kaynak);
+  const cevap = await gunPlani(db, tarih, kaynak);
+  return { ...cevap, yerlesemeyen, ...(uyarilar.length > 0 ? { uyarilar } : {}) };
+}
+// Kilitli planın aracına işleri yerleştirir; secilen, govde.isIdleri ile bu komutta açılan işlerdir. ileriden: aracaVermeEngeli.
+export async function isleriYerlestir(
+  db: Db, plan: sorgu.PlanSatiri, govde: Pick<AracaVerGovdesi, 'isIdleri' | 'aracId' | 'amac'>, secilen: ReadonlySet<number>, kaynak: HaritaKaynagi, ileriden = false,
+): Promise<GunPlaniCevabi['yerlesemeyen']> {
+  const { tarih } = plan;
   // Kimlik sırasıyla kilitlenir: aynı işleri ters sırada isteyen iki komut birbirini kilitlemez.
   for (const id of [...govde.isIdleri].sort((a, b) => a - b)) {
-    const engel = aracaVermeEngeli(await sorgu.isKilitle(db, id), tarih);
+    const engel = aracaVermeEngeli(await sorgu.isKilitle(db, id), tarih, ileriden);
     if (engel !== null) throw cakisma(engel);
   }
   await sorgu.isleriBaskaGundenAl(db, plan.id, govde.isIdleri);
@@ -55,13 +64,12 @@ export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: Araca
   await sorgu.planRotalariniYaz(db, plan.id, tarih, rotalar.filter((r) => r.ogeler.length > 0 || r.kilitli));
   await isDurumlariniPlanaEsitle(db, plan);
   await sorgu.planSurumunuArtir(db, plan.id, govde.amac);
-  const cevap = await gunPlani(db, tarih, kaynak);
-  return { ...cevap, yerlesemeyen: govde.aracId === null ? c?.yerlesemeyen ?? [] : [], ...(uyarilar.length > 0 ? { uyarilar } : {}) };
+  return govde.aracId === null ? c?.yerlesemeyen ?? [] : [];
 }
 
 // Araçlarda duran işlere ve sıralarına dokunmadan seçilenleri en uygun yere koyar. Günün seçilmeyen havuz işleri hesaba girmez.
 // Araç seçildiyse öteki araçlar kapalıdır ve işin sabit aracı kişinin seçimini bozmaz.
-async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: AracaVerGovdesi, kaynak: HaritaKaynagi): Promise<{ rotalar: PlanRotasiGirdisi[]; yerlesemeyen: { isId: number; neden: string }[] } | null> {
+async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Pick<AracaVerGovdesi, 'aracId' | 'amac'>, kaynak: HaritaKaynagi): Promise<{ rotalar: PlanRotasiGirdisi[]; yerlesemeyen: { isId: number; neden: string }[] } | null> {
   const paket = v.fabrika === null ? null : await kaynak();
   if (paket === null) return null;
   const rotadaki = new Set(v.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));

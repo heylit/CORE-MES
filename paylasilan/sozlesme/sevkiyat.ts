@@ -362,6 +362,18 @@ export const soforlerCevabi = z.object({
   soforler: z.array(z.object({ id: z.number().int(), ad: z.string(), yok: z.boolean() })),
   sonSoforler: z.array(z.object({ aracId: z.number().int(), kisiId: z.number().int() })),
 });
+// 5416: depodan araçla gönderim. engel: o gün hiçbir araç onaylanamıyor; araçtaki engel: bu araca yük verilemiyor. yeniSefer: araç dönmüş, gönderim
+// yeni sefer açar. yukler: araçtaki işler; onayiDurdurur: hazır olmayan ürün, iş araçtan alınmadan onay verilemez.
+export const aracSecimiCevabi = z.object({
+  tarih, surum: z.number().int().nullable(), engel: z.string().nullable(), soforler: z.array(z.object({ id: z.number().int(), ad: z.string(), yok: z.boolean() })),
+  araclar: z.array(z.object({
+    id: z.number().int(), ad: z.string(), plaka: z.string().nullable(), durum: z.enum(['bos', 'taslak', 'onayli', 'yolda', 'dondu']), engel: z.string().nullable(), yeniSefer: z.boolean(),
+    soforKisiId: z.number().int().nullable(), cikisSaati: saat.nullable(), sonSoforKisiId: z.number().int().nullable(),
+    yukler: z.array(z.object({
+      isId: z.number().int(), ad: z.string().nullable(), firmaAd: z.string().nullable(), adet: z.string().nullable(), birim: z.string().nullable(), hazir: z.boolean(), onayiDurdurur: z.boolean(), cikti: z.boolean(),
+    })),
+  })),
+});
 
 export const planDuragiSemasi = z.object({
   // null: fabrikaya ara dönüş
@@ -557,6 +569,7 @@ export type AracaVerGovdesi = z.input<typeof aracaVerGovdesi>;
 export type KaydetGovdesi = z.input<typeof kaydetGovdesi>;
 export type SeferGovdesi = z.input<typeof seferGovdesi>;
 export type SoforlerCevabi = z.output<typeof soforlerCevabi>;
+export type AracSecimiCevabi = z.output<typeof aracSecimiCevabi>;
 export type OnayGovdesi = z.input<typeof onayGovdesi>;
 export type PlanRotasi = z.output<typeof planRotasiSemasi>;
 export type RotaHesabi = z.output<typeof rotaHesabiSemasi>;
