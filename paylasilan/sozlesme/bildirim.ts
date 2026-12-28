@@ -224,6 +224,11 @@ const ELLE_TANIMLI_TURLER = {
   'stok.birakildi': {
     baslik: 'Malzeme bırakıldı', onem: 'bilgi', alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },
+  // 5415: açık fason işi var ama haritada çizili sevkiyat alanı yok. Haritayı düzenleyebilenin iş görevidir; alan çizilince ya da açık
+  // fason işi kalmayınca stok kapatır.
+  'stok.sevkiyat-alani-cizili-degil': {
+    baslik: 'Sevkiyat alanı haritada çizili değil', onem: 'uyari', sinif: 'gorev', alanIslemler: ['atolye.salon-yaz', 'atolye.fabrika-yaz'], yol: '/atolye', varsayilan: { mesaj: false, eposta: false },
+  },
   'stok.teslim-suresi-doldu': {
     baslik: 'Teslimin yolda süresi doldu', onem: 'uyari', alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },

@@ -89,12 +89,9 @@ export const ILETILER = {
   kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
   iadeAdetliKarar: 'Müşteri iadesinin kararı adet adet verilir; Giriş kontrolünde kaydı yeniden açın.',
   iadeKarariBekliyor: 'Bu uygunsuzluğa bağlı müşteri iadesinin giriş kontrolü ve kararı bitmedi; kayıt kapatılamaz ve silinemez. Önce Giriş kontrolünde kararı verin.',
-  karantinadaNcrDisiRed: 'Parti karantinada kaldı: NCR dışı red var.',
   fasonKontrolYerine: 'Fason işinin giriş kontrolü (GKK) yapılmamıştı; bu karar onun yerine geçer, parça mal kabul alanına serbest çıktı.',
-  serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
-  serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
-  serbestMiktarAsim: 'Serbest bırakılan miktar partinin kullanılabilir red miktarını aşıyor.',
   serbestMiktarGerekli: 'Kaç parçanın serbest bırakılacağı bildirilmedi, uygunsuzluk kapatılmadı. Sayfayı yenileyip yeniden kapatın.',
+  serbestMiktarDegisti: 'Serbest bırakılabilecek adet bu arada değişti, uygunsuzluk kapatılmadı. Yeni adetleri onaylayın.',
   ayrilanBeklemede: "Lotta sınır dışı ölçümle ayrılmış, kararı verilmemiş parça da var; o beklemede kaldı, kararı Kalite işleri'nde verilir.",
   sayimdaBulunanBirakildi: 'Serbest bırakılan lotta sayımda bulunan parça da vardı; o parçayı denetleyin.',
   karantinadaSayim: 'Parti karantinada kaldı: duran red parça sayımda bulunmuş, bu uygunsuzluğa bağlı değil; ayrıca karar verin.',
@@ -133,6 +130,7 @@ export const ILETILER = {
   dofTermini: 'DÖF termini açılış gününden önce olamaz.',
   ncrMrbKarari: 'MRB kararı verilmeden NCR kapatılamaz.',
   ncrOnayReferansi: 'Müşteri onaylı kararda onay referansı gerekli.',
+  ncrMiktari: 'Etkilenen miktar 0 ya da daha büyük, en çok üç ondalıklı bir sayı olmalı.',
   virTalebi: 'Müşteriye göndermek için talep edilen karar ve teknik gerekçe gerekli; tamirde tamir adımları da.',
   virKarari: 'Müşteri kararı işlenmeden VIR "Karar geldi" ya da "Kapalı" olamaz.',
   virMusteriBilgisi: 'Müşteri kararında müşteri yetkilisi ve onay tarihi gerekli.',
@@ -467,87 +465,14 @@ export function serbestBirakanNcrMi(kimlik: string, govde: Record<string, unknow
   return serbestBirakanMrb(govde) !== null;
 }
 
-// KM-K90 (koordinatör kararı 19.10.2026): partinin bugünkü redini oluşturan girişlerden biri NCR'nin bırakabileceği bir red değilse
-// (ilk parça reddi gibi) parti karantinada kalır; NCR yalnız kendi miktarını geri veremez, o miktarlı bir stok işlevi ister.
-// Redi olmayan partide bırakılacak bir şey yoktur.
-export type SerbestBirakmaSonucu = 'birak' | 'redYok' | 'acikNcr' | 'ncrDisiRed';
-export function serbestBirakmaSonucu(
-  redGirisleri: readonly number[], birakilabilen: ReadonlySet<number>, baskaAcikNcrTutuyor: boolean,
-): SerbestBirakmaSonucu {
-  if (redGirisleri.length === 0) return 'redYok';
-  if (baskaAcikNcrTutuyor) return 'acikNcr';
-  return redGirisleri.every((h) => birakilabilen.has(h)) ? 'birak' : 'ncrDisiRed';
-}
+// Stoktan ne ayrılacağını belirleyen alanlardan biri değişti mi. "5", 5 ve "5,0" aynı miktardır; okunamayan yazıldığı gibi karşılaştırılır.
+const ayirmaMetni = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
+const miktarAnahtari = (v: unknown): string => (ncrMiktariOkunurMu(v) ? String(ncrKarantinaMiktari(v)) : `"${ayirmaMetni(v)}"`);
+export const ayirmaAlaniDegisti = (onceki: Readonly<Record<string, unknown>>, govde: Readonly<Record<string, unknown>>): boolean =>
+  ['lot', 'emir', 'parcaNo'].some((k) => ayirmaMetni(onceki[k]) !== ayirmaMetni(govde[k])) || miktarAnahtari(onceki.miktar) !== miktarAnahtari(govde.miktar);
 
-// KM-K91 (320 a): kapanan NCR partiden yalnız serbest bırakılan miktarı geri verir; kalan red ve yerinde kalır. Miktar
-// önce karantina konumundaki redden, sonra yerinde duran redden düşer. Stok miktarı en çok üç ondalıklıdır; binde birle sayılır.
-export interface RedBakiyesi { konumId: number; statuId: number | null; kullanilabilir: string; karantinaKonumuMu: boolean }
-export interface KaliteSatiri { konumId: number; statuId: number | null; kaliteDurumu: 'red'; miktar: string }
-export type SerbestMiktarReddi = 'serbestMiktarSifir' | 'serbestMiktarAsim';
-const MIKTAR_BICIMI = /^(\d+)(?:\.(\d{1,3}))?$/;
-const binde = (m: string): bigint => {
-  const p = MIKTAR_BICIMI.exec(m.trim());
-  if (!p) throw new Error(`Miktar biçimi geçersiz: ${m}`);
-  return BigInt(p[1] ?? '0') * 1000n + BigInt((p[2] ?? '').padEnd(3, '0'));
-};
-const bindenMetin = (b: bigint): string => {
-  const kesir = (b % 1000n).toString().padStart(3, '0').replace(/0+$/, '');
-  return `${b / 1000n}${kesir ? `.${kesir}` : ''}`;
-};
-export const redToplami = (bakiyeler: readonly RedBakiyesi[]): string =>
-  bindenMetin(bakiyeler.reduce((t, b) => t + binde(b.kullanilabilir), 0n));
-
-// 5380: bırakılabilecek redi olan her lotun miktarı bildirilmelidir; biri eksikse hepsi sorulur, bildirilmeyen lot bütünüyle bırakılmaz.
-// Redinin hepsi yoldaki teslime ayrılmış lotta sorulacak miktar yoktur. Soru gerekmiyorsa boş.
-export function sorulacakLotlar<L extends { partiId: number; redMiktar: string }>(lotlar: readonly L[], bildirilen: ReadonlySet<number>): L[] {
-  const birakilabilen = lotlar.filter((l) => binde(l.redMiktar) > 0n);
-  return birakilabilen.every((l) => bildirilen.has(l.partiId)) ? [] : birakilabilen;
-}
-export const ayniMiktarMi = (a: string, b: string): boolean => binde(a) === binde(b);
-// Yoldaki teslime ayrılan red bırakılamaz ve kapanıştan sonra red kalır; uyarısı lotu ve miktarı söyler. Ayrılan yoksa null.
-export function ayrilanRedUyarisi(lotAdi: string, bakiyeler: readonly { ayrilan: string }[]): string | null {
-  const ayrilan = bakiyeler.reduce((t, b) => t + binde(b.ayrilan), 0n);
-  return ayrilan > 0n ? `Lot ${lotAdi}: yoldaki teslime ayrılmış ${bindenMetin(ayrilan)} red parça bırakılamadı, red kaldı.` : null;
-}
-
-export function serbestBirakmaPlani(
-  bakiyeler: readonly RedBakiyesi[], miktar: string,
-): { karantinadan: string | null; yerinde: KaliteSatiri[] } | { ret: SerbestMiktarReddi } {
-  let kalan = binde(miktar);
-  if (kalan <= 0n) return { ret: 'serbestMiktarSifir' };
-  if (kalan > binde(redToplami(bakiyeler))) return { ret: 'serbestMiktarAsim' };
-  const karantinada = bakiyeler.filter((b) => b.karantinaKonumuMu).reduce((t, b) => t + binde(b.kullanilabilir), 0n);
-  const karantinadan = kalan < karantinada ? kalan : karantinada;
-  kalan -= karantinadan;
-  const yerinde: KaliteSatiri[] = [];
-  for (const b of bakiyeler) {
-    if (kalan <= 0n) break;
-    const eldeki = binde(b.kullanilabilir);
-    if (b.karantinaKonumuMu || eldeki <= 0n) continue;
-    const alinan = kalan < eldeki ? kalan : eldeki;
-    kalan -= alinan;
-    yerinde.push({ konumId: b.konumId, statuId: b.statuId, kaliteDurumu: 'red', miktar: bindenMetin(alinan) });
-  }
-  return { karantinadan: karantinadan > 0n ? bindenMetin(karantinadan) : null, yerinde };
-}
-
-// Karantinadan taşınan red, hedef konumda yerinde duran redle aynı bakiyeye düşebilir: stok aynı bakiye için tek satır ister.
-export function kaliteSatirlari(
-  tasinan: readonly { hedefKonumId: number; statuId: number | null; kaliteDurumu: string; miktar: string }[], yerinde: readonly KaliteSatiri[],
-): KaliteSatiri[] {
-  // Karantinadan red olmayan satır taşınmışsa NCR'nin bırakacağı red değildir: kaliteyi çevirmek yanlış satırı serbest yapardı.
-  if (tasinan.some((t) => t.kaliteDurumu !== 'red')) throw new Error('Karantinadan red olmayan bakiye taşındı.');
-  const toplam = new Map<string, { konumId: number; statuId: number | null; miktar: bigint }>();
-  for (const s of [...tasinan.map((t) => ({ konumId: t.hedefKonumId, statuId: t.statuId, miktar: t.miktar })), ...yerinde]) {
-    const k = `${s.konumId}:${s.statuId ?? ''}`;
-    const o = toplam.get(k);
-    toplam.set(k, { konumId: s.konumId, statuId: s.statuId, miktar: (o?.miktar ?? 0n) + binde(s.miktar) });
-  }
-  return [...toplam.values()].map((s) => ({ konumId: s.konumId, statuId: s.statuId, kaliteDurumu: 'red', miktar: bindenMetin(s.miktar) }));
-}
-
-// Uygunsuzluk kaydının stokta karantinaya alacağı parti anahtarı (229 a): açık NCR'nin lotu ya da iş emri. Aynı lot ve emirle
-// yapılan düzeltme yeniden istemez; kapalıdan yeniden açılan ister. Hangi partiye düştüğünü stok çözer.
+// Uygunsuzluk kaydının stokta karantinaya alacağı parti anahtarı (229 a): açık NCR'nin lotu ya da iş emri. Lot, emir, parça no ve miktarı
+// aynı kalan düzeltme yeniden istemez (5399); kapalıdan yeniden açılan ister. Hangi partiye düştüğünü stok çözer.
 export function karantinaIstegi(
   koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>,
 ): { lotNo: string | null; emirNo: string | null } | null {
@@ -556,21 +481,31 @@ export function karantinaIstegi(
   const anahtar = (g: Record<string, unknown>) => ({ lotNo: metin(g.lot) || null, emirNo: metin(g.emir) || null });
   const yeni = anahtar(govde);
   if (!acik(govde) || (yeni.lotNo === null && yeni.emirNo === null)) return null;
-  if (onceki !== null && acik(onceki)) {
-    const eski = anahtar(onceki);
-    if (eski.lotNo === yeni.lotNo && eski.emirNo === yeni.emirNo) return null;
-  }
-  return yeni;
+  return onceki !== null && acik(onceki) && !ayirmaAlaniDegisti(onceki, govde) ? null : yeni;
 }
 
-// KM-11 a (kart 1848): NCR'nin etkilenen miktarı karantinanın üst sınırıdır (stok miktarı biçimi, binde tam sayı). Boş, sıfır ya da
-// geçersizse null: bütün parti alınır.
+const MIKTAR_BICIMI = /^(\d+)(?:\.(\d{1,3}))?$/;
+const miktarMetni = (v: unknown): string => String(v ?? '').trim().replace(',', '.');
+export const ncrMiktariOkunurMu = (v: unknown): boolean => miktarMetni(v) === '' || MIKTAR_BICIMI.test(miktarMetni(v));
+// KM-11 a (kart 1848): NCR'nin etkilenen miktarı karantinanın üst sınırıdır (stok miktarı biçimi, binde tam sayı). Boşsa null: bütün parti
+// alınır. Sıfırda ve okunamayan miktarda hiç parça alınmaz (5399).
 export function ncrKarantinaMiktari(v: unknown): bigint | null {
-  const m = /^(\d+)(?:\.(\d{1,3}))?$/.exec(String(v ?? '').trim().replace(',', '.'));
-  if (!m) return null;
-  const b = BigInt(m[1]!) * 1000n + BigInt((m[2] ?? '').padEnd(3, '0'));
-  return b > 0n ? b : null;
+  const m = miktarMetni(v);
+  return m === '' ? null : MIKTAR_BICIMI.test(m) ? binde(m) : 0n;
 }
+// 5399: uygunsuzluğun stoktan daha ayıracağı. ayrilan: bu kaydın eşleşen lotlardan bugüne kadar ayırdığı; parça sonradan kullanılsa ya da
+// reddedilse de ayrılmış sayılır, yerine sağlam parça alınmaz. Miktar boşsa null (lotun hepsi); kayıt daha önce ayırdıysa boş miktar yenisini istemez.
+export function ayrilacakMiktar(miktar: unknown, ayrilan: bigint): bigint | null {
+  const istenen = ncrKarantinaMiktari(miktar);
+  if (istenen === null) return ayrilan > 0n ? 0n : null;
+  return istenen > ayrilan ? istenen - ayrilan : 0n;
+}
+// Stok miktarı en çok üç ondalıklıdır; binde birle sayılır.
+export const binde = (m: string): bigint => {
+  const p = MIKTAR_BICIMI.exec(m.trim());
+  if (!p) throw new Error(`Miktar biçimi geçersiz: ${m}`);
+  return BigInt(p[1] ?? '0') * 1000n + BigInt((p[2] ?? '').padEnd(3, '0'));
+};
 export const bindeMetni = (b: bigint): string => `${b / 1000n}${b % 1000n === 0n ? '' : `.${(b % 1000n).toString().padStart(3, '0').replace(/0+$/, '')}`}`;
 
 export interface BekleyenEmir { id: number; emirNo: string; parcaNo: string; parcaAd: string; adet: number }
@@ -1542,7 +1477,7 @@ export function hataliAramaSonuclari(kayitlar: readonly HataliKaydiOzeti[], meti
 export function girisGkkEngeli(bekleyen: string, kabul: string, hatali: string): string | null {
   const b = binde(bekleyen);
   if (b <= 0n) return 'Bu lotun karantinada giriş kontrolü bekleyen miktarı yok.';
-  if (binde(kabul) + binde(hatali) !== b) return `Kabul ve hatalı toplamı bekleyen miktara eşit olmalı: ${bindenMetin(b)}.`;
+  if (binde(kabul) + binde(hatali) !== b) return `Kabul ve hatalı toplamı bekleyen miktara eşit olmalı: ${bindeMetni(b)}.`;
   return null;
 }
 
@@ -1770,6 +1705,9 @@ function ncrReddi(onceki: G | null, g: G): IcerikReddi | null {
   if ((kapaniyor || degisti(onceki, g, 'mrb')) && metin(g.mrb).includes('müşteri onaylı') && !doluMu(g.mrbGerekce)) {
     return { ileti: 'ncrOnayReferansi', alan: 'mrbGerekce' };
   }
+  // Eski kayıttaki okunamayan miktar not, durum ve kapanışta denetlenmez; stok yeniden aranacaksa denetlenir, yoksa parça ayrılmadan geçerdi.
+  const miktarYazildi = onceki === null || miktarAnahtari(onceki.miktar) !== miktarAnahtari(g.miktar);
+  if (!ncrMiktariOkunurMu(g.miktar) && (miktarYazildi || karantinaIstegi(UYGUNSUZLUK_KOLEKSIYONU, onceki, g) !== null)) return { ileti: 'ncrMiktari', alan: 'miktar' };
   return null;
 }
 

@@ -253,6 +253,47 @@ describe('Türkiye görünümü', () => {
   });
 });
 
+// 5415: "Haritada göster" bağlantısı.
+describe('adresin gösterdiği yer', () => {
+  const YERLI: YerlesimCevabi = {
+    ...YERLESIM,
+    alanlar: [{ id: 15, tur: 'sevkiyat', ad: 'Sevkiyat alanı', x: '20.00', z: '10.00', donus: '0.0', genislik: '4.00', derinlik: '2.00', kapi: null, hucre: 'F3' }],
+    istasyonAlanlari: [{ istasyonId: 6, yon: 'cikis', x: '16.00', z: '5.00', genislik: '2.00', derinlik: '2.00' }],
+  };
+  const cerceve = () => document.querySelector('.tc-plan-isaret')?.getAttribute('points') ?? null;
+
+  it('alan seçili ve çerçeveli açılır; başka öğe seçilince çerçeve kalkar', async () => {
+    sunucuKur(OKUYAN, { bolumler: [YERLI] });
+    goster(<AtolyeHaritasi />, '/atolye?oge=alan:15');
+    await waitFor(() => { expect(cerceve()).toBe('18,9 22,9 22,11 18,11'); });
+    expect(document.querySelector('.tc-plan-alan.tc-plan-secili')).toBeTruthy();
+    await listeyiAc();
+    fireEvent.click(await screen.findByRole('button', { name: /CNC-01/ }));
+    expect(cerceve()).toBeNull();
+  });
+
+  it('çıkış alanında çerçeve alanın, seçim istasyonundur', async () => {
+    sunucuKur(OKUYAN, { bolumler: [YERLI] });
+    goster(<AtolyeHaritasi />, '/atolye?oge=cikis:6');
+    await waitFor(() => { expect(cerceve()).toBe('15,4 17,4 17,6 15,6'); });
+    expect(document.querySelector('.tc-plan-istasyon.tc-plan-secili')).toBeTruthy();
+  });
+
+  it('adreste başka bölüm açıkken yerin bölümüne geçer', async () => {
+    sunucuKur(OKUYAN, { bolumler: [YERLI, YERLESIM_B] });
+    goster(<AtolyeHaritasi />, '/atolye?bolum=S2&oge=alan:15');
+    await waitFor(() => { expect(cerceve()).toBe('18,9 22,9 22,11 18,11'); });
+    expect(screen.getByRole('img', { name: 'Atölye planı' })).toBeTruthy();
+  });
+
+  it('yer haritadan silinmişse söyler, harita açık kalır', async () => {
+    sunucuKur(OKUYAN, { bolumler: [YERLI] });
+    goster(<AtolyeHaritasi />, '/atolye?oge=alan:99');
+    expect(await screen.findByText('Bu yer haritada çizili değil.')).toBeTruthy();
+    expect(cerceve()).toBeNull();
+  });
+});
+
 describe('fabrika haritası', () => {
   it('istasyon listesi canlı durumu, emri ve duruş nedenini gösterir; özet sayılar ve sağlam toplamı gelir', async () => {
     sunucuKur(OKUYAN);

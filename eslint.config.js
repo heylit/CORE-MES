@@ -303,7 +303,7 @@ export default [
   // Kural seçicileri dosya girdisine göre yer değiştirir, birleşmez: her ağacın kendi seçicileri burada yeniden verilir. Saf
   // dosyada db yoktur; eşzamanlı db seçicisi burada hata düzeyindedir.
   {
-    files: ['sunucu/**/kurallar.ts'],
+    files: ['sunucu/**/kurallar.ts', 'sunucu/**/kurallar/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...ESZAMANLI_DB, ...DETERMINISTIK] },
   },
   {

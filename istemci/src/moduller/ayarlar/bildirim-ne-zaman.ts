@@ -69,6 +69,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'arkon.ekip-cagrisi': 'İstasyondan ekip çağrılınca',
   'stok.okutarak-alindi': 'Malzeme başka istasyondan okutarak alınınca',
   'stok.birakildi': 'Malzeme istasyona bırakılınca ya da elden teslim edilince',
+  'stok.sevkiyat-alani-cizili-degil': 'Fasona gidecek iş varken Fabrika Haritası’nda çizili sevkiyat alanı olmayınca, haritayı düzenleyebilenlere; alan çizilince kapanır',
   'stok.teslim-suresi-doldu': 'Yoldaki teslim süresi dolunca',
   'stok.teslim-yolda': 'Teslim yola çıkınca, alacak istasyona ya da depoya; alınınca, reddedilince ya da iptal olunca kapanır',
   'stok.teslim-alindi': 'Gönderdiğin teslim alınınca',

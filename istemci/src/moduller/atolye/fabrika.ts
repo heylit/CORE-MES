@@ -1,5 +1,6 @@
 import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
-import { sayi } from './kurallar.ts';
+import { istasyonNesnesi, sayi } from './kurallar.ts';
+import { koseler } from './sahne/geometri.ts';
 
 // Fabrika planı: her bölüm (salon) fabrika metresinde sol üst köşesi ve o köşe çevresindeki dönüşüyle durur.
 // Bölüm noktası (x sağa, z aşağı, sol üst köşeden) fabrika noktasına F + R(donus)·p ile gider; dönüş ekranda saat yönü
@@ -86,4 +87,22 @@ export function ogeninBolumu(bolumler: readonly YerlesimCevabi[], anahtar: strin
     if (tur === 'alan') return y.alanlar.some((a) => a.id === kimlik);
     return false;
   });
+}
+
+// 5415: adresin gösterdiği yer: alan ya da istasyonun çıkış alanı. Çıkış alanı seçilemez (sahnede nesnesi yoktur); istasyonu seçilir,
+// çerçeve çıkış alanınındır. Haritada yoksa null.
+export interface IsaretliYer { salonId: number; anahtar: string; x: number; z: number; koseler: Nokta2[] }
+export function isaretliYer(bolumler: readonly YerlesimCevabi[], oge: string): IsaretliYer | null {
+  const [tur, kimlikMetni] = oge.split(':');
+  const kimlik = Number(kimlikMetni);
+  for (const b of bolumler) {
+    const y = tur === 'alan' ? b.alanlar.find((a) => a.id === kimlik) : tur === 'cikis' ? b.istasyonAlanlari?.find((a) => a.istasyonId === kimlik && a.yon === 'cikis') : undefined;
+    if (y === undefined) continue;
+    const [x, z] = [sayi(y.x), sayi(y.z)];
+    return {
+      salonId: b.salon.id, anahtar: tur === 'alan' ? oge : istasyonNesnesi(bolumler, kimlik), x, z,
+      koseler: koseler({ x, z, genislik: sayi(y.genislik), derinlik: sayi(y.derinlik), donus: 'donus' in y ? sayi(y.donus) : 0 }).map(([kx, kz]) => ({ x: kx, z: kz })),
+    };
+  }
+  return null;
 }

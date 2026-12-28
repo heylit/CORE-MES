@@ -1,10 +1,13 @@
 import { isTanimi } from '#cekirdek/zamanlayici.ts';
 import { geceIsKarsilastirmasi } from './gece-karsilastirma.ts';
 import { parcaSahibiIsi } from './pay-gece.ts';
+import { sevkiyatAlaniUyarisi } from './servis/sevkiyat-alani-uyarisi.ts';
 import { bolumDeposuIsi, geceDefterKarsilastirmasi, rafKodGecisiIsi, suresiDolanTeslimleriIptal, donenlerinEksisiniKapat } from './servis.ts';
 
 // Yolda süresi (Soru 133): süresi dolan teslim dakikada bir iptal olur; ayar boşsa iş bir şey yapmaz.
 export const isler = [
+  // 5415: fason işi haritaya dokunulmadan da açılıp kapanır.
+  isTanimi({ ad: 'stok-sevkiyat-alani-uyarisi', aralikMs: 60_000, calis: async (db) => { await sevkiyatAlaniUyarisi(db); } }),
   isTanimi({ ad: 'stok-yolda-suresi', aralikMs: 60_000, calis: async (db) => { await suresiDolanTeslimleriIptal(db); } }),
   isTanimi({ ad: 'stok-donen-eksi', aralikMs: 60_000, calis: async (db) => { await donenlerinEksisiniKapat(db); } }),
   // Gece defter karşılaştırması (1692 a): saatte bir bakılır, günde bir kez karşılaştırılır.

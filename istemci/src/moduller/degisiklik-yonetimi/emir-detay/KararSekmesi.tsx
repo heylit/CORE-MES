@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { EmirCevabi, KararSatiri } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { HEDEF_DURUMU_ADLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, type KararKodu } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import { Dugme, Girdi, Kart, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
@@ -7,6 +8,7 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { tarihMetni, zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { bekleyenKararlar, gecerlilikMetni, kararUcu, topluOnaylanabilir, tutarMetni, yayinOncesi } from './emir-adimlari.ts';
 import { useEmirKomutu, useTalep } from './emir-veri.ts';
+import { etkiGorunumu } from './stok-etkisi.ts';
 import { hedefMetni, KararPenceresi, ModRozeti, TopluKararPenceresi } from './pencereler.tsx';
 
 type Pencere = { tur: 'tek'; karar: KararSatiri; kod: KararKodu; sapmaReferansi: string | null } | { tur: 'toplu' } | null;
@@ -53,6 +55,7 @@ export function KararSekmesi({ emir }: { emir: EmirCevabi }) {
                     {k.verilenKod !== null ? <VerilenKarar karar={k} /> : (
                       <KararSecimi emir={emir} karar={k} ac={(kod, sapmaReferansi) => pencereYaz({ tur: 'tek', karar: k, kod, sapmaReferansi })} />
                     )}
+                    <StokEtkisi karar={k} />
                   </td>
                 </tr>
               ))}
@@ -67,6 +70,25 @@ export function KararSekmesi({ emir }: { emir: EmirCevabi }) {
       {pencere?.tur === 'tek' && <KararPenceresi emir={emir} kapat={() => pencereYaz(null)} istek={pencere} />}
       {pencere?.tur === 'toplu' && <TopluKararPenceresi emir={emir} kapat={() => pencereYaz(null)} />}
     </>
+  );
+}
+
+// 5411: kararın açtığı uygunsuzluk ve lottaki bugünkü hâl. Kalite Merkezi'ni açamayan numarayı bağlantısız görür.
+function StokEtkisi({ karar }: { karar: KararSatiri }) {
+  const kaliteyiGorur = useYetki().var('kalite-merkezi.oku');
+  const etki = etkiGorunumu(karar);
+  if (etki === null) return null;
+  return (
+    <div className="dy-stok-etkisi">
+      {etki.uygunsuzluklar.map((u) => (
+        <div key={u.kimlik}>
+          {kaliteyiGorur ? <Link className="dy-kod dy-baglanti" to={`/kalite-merkezi/uygunsuzluklar?ac=${encodeURIComponent(u.kimlik)}`}>{u.no}</Link> : <span className="dy-kod">{u.no}</span>}
+          {' '}<Rozet ton={u.acik ? 'uyari' : 'pasif'}>{u.durum}</Rozet>
+          {u.ayrinti && <div className="dy-silik">{u.ayrinti}</div>}
+        </div>
+      ))}
+      {etki.satirlar.map((s) => <div key={s} className="dy-silik">{s}</div>)}
+    </div>
   );
 }
 
@@ -91,8 +113,8 @@ function KararSecimi({ emir, karar, ac }: { emir: EmirCevabi; karar: KararSatiri
   const izinli = yetki.var(uc === 'mrb-karar' ? 'degisiklik-yonetimi.mrb-karar' : 'degisiklik-yonetimi.karar-ver');
   const ver = () => {
     if (kod === 'eskiyle_tamamla_sapma' && !sapma.trim()) { hataYaz('Sapma için onay referansını yazın.'); return; }
-    // Erteleme imza istemez (prototip): karar verilmemiş sayılır, emir durmaya devam eder.
-    if (kod === 'beklet') {
+    // Erteleme imza istemez (prototip): karar verilmemiş sayılır, emir durmaya devam eder. Lotu ayıran erteleme önce pencerede söyler.
+    if (kod === 'beklet' && karar.hedef !== 'stok') {
       ertele.mutate({ kararId: karar.id, kod, sapmaReferansi: null, aciklama: null, surum: emir.surum }, {
         onSuccess: () => bildir('tamam', karar.hedef === 'emir' ? 'Karar ertelendi; emir karar verilene kadar başlatılamaz.' : 'Karar ertelendi.'),
         onError: (h) => bildir('hata', hataIletisi(h, 'Karar ertelenemedi.')),

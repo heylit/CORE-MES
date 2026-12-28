@@ -8,8 +8,9 @@ import { fasonsuzKalan } from './KonumAyrinti.tsx';
 describe('Fasona gidecek parça sevkiyat alanına', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
   const kaynak = { konumId: 7, istasyonId: null, ad: 'ORN Torna 1', malzemeId: 51, statuId: null, dallar: [], kalan: 7, alinir: true };
+  const ALAN = { konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' };
   const bilgi = (o: Partial<FasonTasimaCevabi> = {}): FasonTasimaCevabi => ({
-    isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, kaynaklar: [kaynak], alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }], ...o,
+    isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, kaynaklar: [kaynak], alanlar: [ALAN], ...o,
   });
   const OKU = 'GET /stok/fason-adimlari/70/tasima';
   const YAZ = 'POST /stok/fason-adimlari/70/alana-tasi';
@@ -20,6 +21,7 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     const p = await pencere();
     const adet = await p.findByLabelText<HTMLInputElement>('Adet');
     expect(adet.value).toBe('7');
+    expect(p.getByText('Sevkiyat alanı, ORN-B1 L2-M3')).toBeTruthy();
     fireEvent.change(adet, { target: { value: '8' } });
     expect(p.getByRole('button', { name: 'Sevkiyat alanına al' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(adet, { target: { value: '3' } });
@@ -56,13 +58,17 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
   });
 
   it('birden çok sevkiyat alanında kişi seçer; alan yoksa, parça alandaysa ve yetki yoksa neden yazar', async () => {
-    sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ alanlar: [{ konumId: 90, ad: 'ORN A' }, { konumId: 91, ad: 'ORN B' }] })) });
+    sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ alanlar: [ALAN, { ...ALAN, konumId: 91, alanId: 16, kod: 'ALAN-16', yer: null }] })) });
     const p = await pencere();
     expect((await p.findByRole('button', { name: 'Sevkiyat alanına al' })).hasAttribute('disabled')).toBe(true);
-    fireEvent.change(await p.findByLabelText('Nereye'), { target: { value: '91' } });
+    const nereye = await p.findByLabelText<HTMLSelectElement>('Nereye');
+    expect([...nereye.options].map((x) => x.textContent)).toEqual(['Sevkiyat alanı seçin', 'Sevkiyat alanı · ALAN-15 · ORN-B1 L2-M3', 'Sevkiyat alanı · ALAN-16']);
+    fireEvent.change(nereye, { target: { value: '90' } });
+    expect(p.getByText('Sevkiyat alanı, ORN-B1 L2-M3')).toBeTruthy();
+    fireEvent.change(nereye, { target: { value: '91' } });
     expect(p.getByRole('button', { name: 'Sevkiyat alanına al' }).hasAttribute('disabled')).toBe(false);
     const durumlar: [Partial<FasonTasimaCevabi>, RegExp][] = [
-      [{ alanlar: [] }, /sevkiyat alanı tanımlı değil/], [{ kaynaklar: [], alanda: 7 }, /7 adet zaten sevkiyat alanında/], [{ kaynaklar: [{ ...kaynak, alinir: false }] }, /yetkiniz yok/],
+      [{ alanlar: [] }, /çizili sevkiyat alanı yok/], [{ kaynaklar: [], alanda: 7 }, /7 adet zaten sevkiyat alanında/], [{ kaynaklar: [{ ...kaynak, alinir: false }] }, /yetkiniz yok/],
     ];
     for (const [o, metin] of durumlar) {
       cleanup();

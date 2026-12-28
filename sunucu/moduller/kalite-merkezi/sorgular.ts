@@ -135,6 +135,24 @@ export async function acikKayitSayisi(db: Db, koleksiyon: string, kapaliDurum: s
 export async function karantinaYaz(db: Db, ncrKimlik: string, stokHareketiId: number, kisiId: number): Promise<void> {
   await db.sorgu('INSERT INTO kalite_merkezi_karantina (ncr_kimlik, stok_hareketi_id, kisi_id) VALUES ($1, $2, $3)', [ncrKimlik, stokHareketiId, kisiId]);
 }
+// Uygunsuzluğun defterindeki stok hareketleri.
+export const karantinaHareketleri = async (db: Db, ncrKimlik: string): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT stok_hareketi_id AS id FROM kalite_merkezi_karantina WHERE ncr_kimlik = $1', [ncrKimlik])).map((k) => Number(k.id));
+// Birden çok uygunsuzluğun defteri tek sorguda.
+export const karantinaDefterleri = async (db: Db, ncrKimlikler: readonly string[]): Promise<{ ncrKimlik: string; hareketId: number }[]> => ncrKimlikler.length === 0 ? []
+  : (await db.sorgu<{ ncrKimlik: string; hareketId: string | number }>('SELECT ncr_kimlik AS "ncrKimlik", stok_hareketi_id AS "hareketId" FROM kalite_merkezi_karantina WHERE ncr_kimlik = ANY($1::text[])', [[...ncrKimlikler]]))
+    .map((k) => ({ ncrKimlik: k.ncrKimlik, hareketId: Number(k.hareketId) }));
+// 5411: değişiklik emri kararlarından türetilmiş uygunsuzluklar (kimlik `ncr-degisiklik-<karar>` ve sıra eki); silinmişte gövde null.
+export const degisiklikKayitlari = async (db: Db, kararIdler: readonly number[]): Promise<{ kararId: number; kimlik: string; govde: Record<string, unknown> | null; surum: number }[]> =>
+  (await db.sorgu<{ karar: string; kimlik: string; govde: Record<string, unknown> | null; surum: number }>(
+    `SELECT substring(kimlik from '^ncr-degisiklik-([0-9]+)(?:-[0-9]+)?$') AS karar, kimlik, govde, surum FROM kalite_merkezi_belge
+      WHERE koleksiyon = 'ncr' AND kimlik LIKE 'ncr-degisiklik-%' AND substring(kimlik from '^ncr-degisiklik-([0-9]+)(?:-[0-9]+)?$') = ANY($1::text[])`, [kararIdler.map(String)]))
+    .map(({ karar, ...k }) => ({ ...k, kararId: Number(karar) }));
+// Verilen stok hareketlerinden karantina defterinde olanlar, yazan uygunsuzluğun bugünkü durumu ve kararıyla; silinmiş uygunsuzlukta gövde null.
+export const karantinaSahipleri = (db: Db, stokHareketIdleri: readonly number[]): Promise<{ hareketId: number; ncrKimlik: string; govde: Record<string, unknown> | null }[]> => db.sorgu(
+  `SELECT k.stok_hareketi_id AS "hareketId", k.ncr_kimlik AS "ncrKimlik", CASE WHEN b.govde IS NOT NULL THEN jsonb_build_object('durum', b.govde->'durum', 'mrb', b.govde->'mrb') END AS govde
+     FROM kalite_merkezi_karantina k LEFT JOIN kalite_merkezi_belge b ON b.koleksiyon = 'ncr' AND b.kimlik = k.ncr_kimlik
+    WHERE k.stok_hareketi_id = ANY($1::bigint[])`, [[...stokHareketIdleri]]);
 
 // isEmriId: kararın ait olduğu adım (744 a); iş emirsiz emirde boş.
 // olcu yalnız bekleyen parçası olan kararda doludur; dolu satır adımın yeni ölçüm dönemini başlatır (4901).
@@ -196,15 +214,6 @@ export function koleksiyonlarinKayitlari(db: Db, koleksiyonlar: readonly string[
     'SELECT koleksiyon, kimlik, govde FROM kalite_merkezi_belge WHERE koleksiyon = ANY($1::text[]) AND govde IS NOT NULL ORDER BY koleksiyon, kimlik',
     [koleksiyonlar],
   );
-}
-
-// Karantina defterinin bütün satırları, yazan NCR'nin bugünkü gövdesiyle (silinmiş NCR'de null).
-export async function karantinaDefteri(db: Db): Promise<{ hareketId: number; ncrKimlik: string; govde: Record<string, unknown> | null }[]> {
-  const satirlar = await db.sorgu<{ hareketId: number; ncrKimlik: string; govde: Record<string, unknown> | null }>(
-    `SELECT k.stok_hareketi_id AS "hareketId", k.ncr_kimlik AS "ncrKimlik", b.govde FROM kalite_merkezi_karantina k
-       LEFT JOIN kalite_merkezi_belge b ON b.koleksiyon = 'ncr' AND b.kimlik = k.ncr_kimlik`,
-  );
-  return satirlar.map((s) => ({ hareketId: Number(s.hareketId), ncrKimlik: s.ncrKimlik, govde: s.govde }));
 }
 
 // Verilen NCR dışındaki açık (silinmemiş, kapanmamış) NCR'lerin lot ve emir anahtarları; ikisi de boş olan alınmaz.

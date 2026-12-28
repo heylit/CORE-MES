@@ -127,7 +127,7 @@
 .tc-atolye-kart-ust > div { flex: 1; min-width: 0; }
 .tc-atolye-kart-kod { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); min-width: 0; }
 .tc-atolye-kart-ust h3 { font-size: var(--yazi-l); font-weight: 800; overflow-wrap: anywhere; }
-.tc-atolye-ust-baslik { font-size: var(--yazi-xs); letter-spacing: var(--harf-aralik-10); text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-atolye-ust-baslik { font-size: var(--yazi-xs); letter-spacing: var(--harf-aralik-10); text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere; }
 .tc-atolye-kart-ayrinti { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding-top: var(--b-3); border-top: 1px solid var(--edge); min-width: 0; }
 .tc-atolye-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--b-1) var(--b-3); margin: 0; font-size: var(--yazi-s); }
 .tc-atolye-dl dt { color: var(--muted); font-weight: 700; }
@@ -272,6 +272,7 @@
 .tc-plan-gecis .tc-plan-simge-vurgu { fill: var(--on-sig); }
 .tc-plan-duzen .tc-plan-gecis { cursor: move; }
 .tc-plan-rota { fill: none; stroke: var(--hazard); stroke-width: var(--nokta); stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.tc-plan-isaret { fill: none; stroke: var(--hazard); stroke-width: var(--b-1); stroke-linejoin: round; pointer-events: none; }
 .tc-plan-duzen .tc-plan-istasyon, .tc-plan-duzen .tc-plan-raf, .tc-plan-duzen .tc-plan-alan, .tc-plan-duzen .tc-plan-duvar, .tc-plan-duzen .tc-plan-giris { cursor: move; }
 .tc-atolye-sahne-plan .tc-plan-istasyon, .tc-atolye-sahne-plan .tc-plan-raf, .tc-atolye-sahne-plan .tc-plan-alan { cursor: pointer; }
 .tc-plan-secili polygon, .tc-plan-secili .tc-plan-alan-dolgu, .tc-plan-secili circle { stroke: var(--hazard); stroke-width: var(--b-1); }

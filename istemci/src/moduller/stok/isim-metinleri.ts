@@ -3,6 +3,7 @@ import type { MalzemeIsi, Parca } from './isim-kurallar.ts';
 import { kaliteAdi } from './ortak.tsx';
 import { isMetni } from './kontrol-kurallar.ts';
 import { adetMetni } from './parca-adedi.ts';
+import { alanlarMetni } from './sevkiyat-alani-metni.ts';
 import { sonrakiYokIletisi } from './sepet-satirlari.tsx';
 
 // İşim satırının yazıları. Düğmesi olmayan her satır nedenini söyler.
@@ -53,5 +54,6 @@ export function parcaNotu(p: Parca): string {
   if (p.durum === 'Karar bekliyor') return 'Kalite karar verince teslim edilir';
   if (p.durum === 'Yolda') return 'Sonraki yer alınca düşer';
   const yolda = Number(x.yolda) > 0 ? `; ${adetMetni(x.yolda, x)} yolda` : '';
-  return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${yolda}`;
+  const alan = p.eylem === 'fason-alana' ? ` Siz götürürseniz: ${alanlarMetni(x.sonrakiAdim?.fason?.alanlar ?? [])}` : '';
+  return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${alan}${yolda}`;
 }

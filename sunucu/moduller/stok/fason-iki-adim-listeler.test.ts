@@ -26,7 +26,14 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
   } = fasonIkiAdimOrtami();
   let yoneticiId = 0;
   let urunNo = 0;
-  before(() => { ({ yoneticiId, urunNo } = degerler()); });
+  before(async () => {
+    ({ yoneticiId, urunNo } = degerler());
+    // 5415: "Sevkiyat alanına al" yalnız haritada çizili sevkiyat alanı varken sunulur.
+    const tek = async (sql: string, d: unknown[]) => (await o().sahip.tek<{ id: number }>(sql, d))!.id;
+    const salon = await tek("INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, kaydeden_kisi_id) VALUES ('ORN-FIA', 'ORN Salon', 20, 20, 2, $1) RETURNING id", [yoneticiId]);
+    const alan = await tek("INSERT INTO atolye_alan (salon_id, tur, ad, x, z, donus, genislik, derinlik) VALUES ($1, 'sevkiyat', 'Sevkiyat alanı', 3, 3, 0, 4, 2) RETURNING id", [salon]);
+    await tek("INSERT INTO stok_konum (depo_id, kod, tur, atolye_alan_id) SELECT id, 'ORN-FIA', 'sevkiyat', $1 FROM stok_depo WHERE kod = 'ANA' RETURNING id", [alan]);
+  });
 
   // 4394 yetki kartı a, madde 12: fason dönüşü Üretim akışından da yazılır. Dar yetki (`stok.fason-donus`: planlama, üretim müdürü) yalnız
   // fason işine bağlı, hizmet sipariş satırlı dönüşü yazar; aynı işe eşzamanlı iki dönüş firmada kalanı bir kez sayar (danışma kilidi).

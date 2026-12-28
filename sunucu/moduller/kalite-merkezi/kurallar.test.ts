@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KM_KIMLIK_BICIMI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { onayAlaniDegisiyor as ekranOnayDegisiyor } from '../../../istemci/src/moduller/kalite-merkezi/yeni/kurallar.ts';
-import { GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, ayniMiktarMi, ayrilanRedUyarisi, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteSatirlari, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, redToplami, serbestBirakanMrb, sorulacakLotlar, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu } from './kurallar.ts';
+import { ayrilacakMiktar, GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, icerikReddi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu } from './kurallar.ts';
 import { IADE_KARARI_ADI } from './iade-karari-kurallar.ts';
 
 describe('Kalite Merkezi kuralları', () => {
@@ -89,35 +89,6 @@ describe('Kalite Merkezi kuralları', () => {
     assert.equal(serbestBirakmaIstegi('capa', n('Açık'), n('Kapalı', 'Tamir')), false);
   });
 
-  test('KM-K91 kısmi serbest bırakma: miktar önce karantinadaki, sonra yerindeki redden düşer; sıfır ve aşan miktar reddedilir', () => {
-    const bakiyeler = [
-      { konumId: 5, statuId: null, kullanilabilir: '2', karantinaKonumuMu: false },
-      { konumId: 9, statuId: null, kullanilabilir: '3.5', karantinaKonumuMu: true },
-      { konumId: 6, statuId: 2, kullanilabilir: '4', karantinaKonumuMu: false },
-    ];
-    assert.equal(redToplami(bakiyeler), '9.5');
-    assert.deepEqual(serbestBirakmaPlani(bakiyeler, '3'), { karantinadan: '3', yerinde: [] });
-    assert.deepEqual(serbestBirakmaPlani(bakiyeler, '6.25'), {
-      karantinadan: '3.5',
-      yerinde: [{ konumId: 5, statuId: null, kaliteDurumu: 'red', miktar: '2' }, { konumId: 6, statuId: 2, kaliteDurumu: 'red', miktar: '0.75' }],
-    });
-    assert.deepEqual(serbestBirakmaPlani(bakiyeler.filter((b) => !b.karantinaKonumuMu), '1'), { karantinadan: null, yerinde: [{ konumId: 5, statuId: null, kaliteDurumu: 'red', miktar: '1' }] });
-    assert.deepEqual(serbestBirakmaPlani(bakiyeler, '0'), { ret: 'serbestMiktarSifir' });
-    assert.deepEqual(serbestBirakmaPlani(bakiyeler, '9.501'), { ret: 'serbestMiktarAsim' });
-  });
-
-  test('5380 sorulacak lotlar: bırakılabilecek redi olan her lot bildirilmeli, biri eksikse hepsi sorulur; redinin hepsi ayrılmış lot sorulmaz', () => {
-    const l = (partiId: number, redMiktar: string) => ({ partiId, redMiktar });
-    const lotlar = [l(1, '3'), l(2, '0'), l(3, '0.5')];
-    assert.deepEqual(sorulacakLotlar(lotlar, new Set()).map((x) => x.partiId), [1, 3]);
-    assert.deepEqual(sorulacakLotlar(lotlar, new Set([1])).map((x) => x.partiId), [1, 3]);
-    assert.deepEqual(sorulacakLotlar(lotlar, new Set([1, 3])), []);
-    assert.deepEqual(sorulacakLotlar([l(2, '0')], new Set()), []);
-    assert.deepEqual([ayniMiktarMi('2.50', '2.5'), ayniMiktarMi('2', '2.5')], [true, false]);
-    assert.equal(ayrilanRedUyarisi('ORN-L1', [{ ayrilan: '0' }]), null);
-    assert.equal(ayrilanRedUyarisi('ORN-L1', [{ ayrilan: '1.5' }, { ayrilan: '1' }]), 'Lot ORN-L1: yoldaki teslime ayrılmış 2.5 red parça bırakılamadı, red kaldı.');
-  });
-
   // Hatalı parça, giriş kontrolü ve müşteri iadesi kararı kaydı sunucuda kapatır ve soruya cevap veremez: yazdıkları MRB metni
   // karantinadan bırakan karar olursa kararın kendisi yazılamazdı.
   test('5380 sunucunun yazdığı MRB kararları karantinadan bırakan karar değildir', () => {
@@ -128,21 +99,7 @@ describe('Kalite Merkezi kuralları', () => {
     assert.equal(serbestBirakanMrb({ mrb: 'Tamir' }), 'Tamir');
   });
 
-  test('KM-K91 kalite satırları: karantinadan taşınan ve yerindeki aynı bakiyeye düşerse tek satırda toplanır', () => {
-    assert.deepEqual(
-      kaliteSatirlari([{ hedefKonumId: 5, statuId: null, kaliteDurumu: 'red', miktar: '1.5' }], [{ konumId: 5, statuId: null, kaliteDurumu: 'red', miktar: '2' }, { konumId: 5, statuId: 2, kaliteDurumu: 'red', miktar: '1' }]),
-      [{ konumId: 5, statuId: null, kaliteDurumu: 'red', miktar: '3.5' }, { konumId: 5, statuId: 2, kaliteDurumu: 'red', miktar: '1' }],
-    );
-    assert.throws(() => kaliteSatirlari([{ hedefKonumId: 5, statuId: null, kaliteDurumu: 'serbest', miktar: '1' }], []), /red olmayan/);
-  });
-
-  test('KM-K90 serbest bırakma sonucu: redin bütün girişleri bırakılabilir NCR redi olmalı; başka açık NCR tutuyorsa kalır', () => {
-    const b = new Set([1, 2]);
-    assert.equal(serbestBirakmaSonucu([1, 2], b, false), 'birak');
-    assert.equal(serbestBirakmaSonucu([1, 3], b, false), 'ncrDisiRed');
-    assert.equal(serbestBirakmaSonucu([3], b, false), 'ncrDisiRed', 'defterde olmayan red');
-    assert.equal(serbestBirakmaSonucu([1], b, true), 'acikNcr');
-    assert.equal(serbestBirakmaSonucu([], b, true), 'redYok');
+  test('KM-K90 bırakabilen uygunsuzluk: kapananın kendisi, açık duran ve bırakan kararla kapanmış olan; öteki kararla kapanmış ve silinmiş olan değil', () => {
     const k = (durum: string, mrb?: string) => ({ durum, ...(mrb === undefined ? {} : { mrb }) });
     assert.equal(serbestBirakanNcrMi('n1', k('Kapalı', 'Hurda'), 'n1'), true, 'kapanan NCR');
     assert.equal(serbestBirakanNcrMi('n2', k('Açık'), 'n1'), true, 'açık NCR');
@@ -251,6 +208,28 @@ describe('Kalite Merkezi kuralları', () => {
     assert.deepEqual(karantinaIstegi('ncr', n('L-1', ''), n('L-2', '')), { lotNo: 'L-2', emirNo: null }, 'lot değişti');
     assert.deepEqual(karantinaIstegi('ncr', n('L-1', '', 'Kapalı'), n('L-1', '')), { lotNo: 'L-1', emirNo: null }, 'yeniden açıldı');
     assert.equal(karantinaIstegi('insp', null, n('L-1', 'E-7')), null, 'başka koleksiyon');
+    for (const degisen of [{ parcaNo: 'P-2' }, { miktar: '8' }, { miktar: '' }]) {
+      assert.deepEqual(karantinaIstegi('ncr', { ...n('L-1', ''), miktar: '5' }, { ...n('L-1', ''), miktar: '5', ...degisen }), { lotNo: 'L-1', emirNo: null }, JSON.stringify(degisen));
+    }
+    assert.equal(karantinaIstegi('ncr', { ...n('L-1', ''), miktar: '5' }, { ...n('L-1', ''), miktar: 5, durum: 'DÖF açıldı' }), null, 'miktarın yalnız yazılışı değişti');
+  });
+
+  test('KM-5399-2 daha ayrılacak miktar: kayıttaki eksi bu kaydın ayırdığı; eksiye düşmez, boşsa ve daha önce ayrılmadıysa lotun hepsi', () => {
+    for (const [miktar, ayrilan, beklenen] of [
+      ['5', 0n, 5000n], ['8', 5000n, 3000n], ['12,5', 12_000n, 500n], ['5', 5000n, 0n], ['5', 13_000n, 0n], [0, 0n, 0n], ['0', 5000n, 0n],
+      ['', 0n, null], [null, 0n, null], [undefined, 5000n, 0n], ['-3', 0n, 0n], ['5 adet', 0n, 0n],
+    ] as const) assert.equal(ayrilacakMiktar(miktar, ayrilan), beklenen, `${String(miktar)} / ${String(ayrilan)}`);
+  });
+
+  test('KM-5399-2 okunamayan miktar yazılırken ve stok yeniden aranacakken reddedilir; not, durum, kapanış ve arşivde eski kayıt geçer', () => {
+    const ret = (onceki: Record<string, unknown> | null, g: Record<string, unknown>) => icerikReddi('ncr', onceki, g, '2026-12-28')?.alan ?? null;
+    const eski = { durum: 'Açık', lot: 'L-1', emir: '', parcaNo: 'P-1', miktar: '-3' };
+    // Lot ve iş emri yazılmadan ya da kapatırken yazılan yanlış miktar da kaydedilmez.
+    for (const g of [{ lot: '' }, { durum: 'Kapalı', mrb: 'Hurda' }]) assert.equal(ret({ ...eski, miktar: 5 }, { ...eski, ...g }), 'miktar', JSON.stringify(g));
+    for (const miktar of ['-3', -1, '5.1234', '5 adet', '1.2.3']) assert.equal(ret(null, { ...eski, miktar }), 'miktar', String(miktar));
+    for (const miktar of ['', null, undefined, 0, '0', 5, '5', '5,125', '12.5']) assert.equal(ret(null, { ...eski, miktar }), null, String(miktar));
+    for (const degisen of [{ lot: 'L-2' }, { emir: 'E-7' }, { parcaNo: 'P-2' }, { miktar: '-4' }]) assert.equal(ret(eski, { ...eski, ...degisen }), 'miktar', JSON.stringify(degisen));
+    for (const degisen of [{ tanim: 'çizik' }, { durum: 'DÖF açıldı' }, { lot: '' }, { arsiv: true }, { durum: 'Kapalı', mrb: 'Hurda' }]) assert.equal(ret(eski, { ...eski, ...degisen }), null, JSON.stringify(degisen));
   });
 
   // 329 a: ölçü aletlerinin tek kaynağı Kalibrasyon; uygulamanın cihaz listesi ondan gelir, eski `dev` kayıtları silinmez.

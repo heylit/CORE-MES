@@ -29,6 +29,8 @@ export interface SahneOzellikleri {
   etiketler: boolean;
   // Rota bölüm metresindedir (sunucu bölüm içinde hesaplar).
   rota: { salonId: number; noktalar: readonly { x: number; z: number }[] } | null;
+  // Çerçevesi çizilen yer (adresten açılan alan ya da istasyonun çıkış alanı), bölüm metresinde.
+  isaret: { salonId: number; koseler: readonly { x: number; z: number }[] } | null;
   yuruyus: boolean;
   yuruyusBitir: () => void;
   rotaIste: (salonId: number, bas: { x: number; z: number }, hedef: { x: number; z: number }) => Promise<{ x: number; z: number }[] | null>;
@@ -88,13 +90,15 @@ function IkiBoyutOdak({ rafOdak, rafOdakYaz, raf }: SahneOzellikleri & { rafOdak
 }
 
 // Birden çok bölüm fabrika planında (her bölüm yerinde, dönüşüyle); tek bölüm kendi metresinde.
-function IkiBoyutPlan({ bolumler, canli, secili, sec, rota }: SahneOzellikleri) {
+function IkiBoyutPlan({ bolumler, canli, secili, sec, rota, isaret }: SahneOzellikleri) {
   const durumlar = useMemo(() => new Map<string, MakineDurumu>([...canli].map(([a, c]) => [a, c.durum])), [canli]);
   const yerlesimler = useMemo(() => bolumler.map((b) => b.yerlesim), [bolumler]);
   const fabrika = bolumler.length > 1;
   const plan = useMemo(() => zeminPlaniKur(yerlesimler, fabrika), [fabrika, yerlesimler]);
   const rotaBolumu = rota ? bolumler.find((b) => b.yerlesim.salon.id === rota.salonId) : undefined;
   const rotaNoktalari = rota && rotaBolumu ? rota.noktalar.map((n) => fabrikayaCevir(rotaBolumu.konum, n)) : null;
+  const isaretBolumu = isaret ? bolumler.find((b) => b.yerlesim.salon.id === isaret.salonId) : undefined;
+  const isaretKoseleri = isaret && isaretBolumu ? isaret.koseler.map((n) => fabrikayaCevir(isaretBolumu.konum, n)) : null;
   const tek = yerlesimler[0];
   return (
     <div className="tc-atolye-sahne-plan">
@@ -109,13 +113,14 @@ function IkiBoyutPlan({ bolumler, canli, secili, sec, rota }: SahneOzellikleri) 
         etiket={fabrika ? 'Fabrika planı' : 'Atölye planı'}
         ogeBas={(anahtar) => sec(plan.kayitli(anahtar))}
         bosBas={() => sec(null)}
+        ust={isaretKoseleri && <polygon className="tc-plan-isaret" points={isaretKoseleri.map((n) => `${String(n.x)},${String(n.z)}`).join(' ')} />}
       />
     </div>
   );
 }
 
 function UcBoyut(o: SahneOzellikleri) {
-  const { bolumler, canli, secili, sec, gorunum, odak, izgara, etiketler: etiketAcik, rota, yuruyus, yuruyusBitir, rotaIste, parcalar, parcaGoster, rafYukleri, hedef, rafOdak, rafOdakYaz } = o;
+  const { bolumler, canli, secili, sec, gorunum, odak, izgara, etiketler: etiketAcik, rota, isaret, yuruyus, yuruyusBitir, rotaIste, parcalar, parcaGoster, rafYukleri, hedef, rafOdak, rafOdakYaz } = o;
   const kap = useRef<HTMLDivElement>(null);
   const etiketler = useRef<HTMLDivElement>(null);
   const motor = useRef<SahneMotoru | null>(null);
@@ -159,6 +164,7 @@ function UcBoyut(o: SahneOzellikleri) {
   useEffect(() => { motor.current?.izgaraYaz(izgara); }, [izgara, bolumler]);
   useEffect(() => { motor.current?.etiketlerYaz(etiketAcik); }, [etiketAcik]);
   useEffect(() => { motor.current?.rotaYaz(rota?.noktalar ?? null, rota?.salonId ?? null); }, [rota, bolumler]);
+  useEffect(() => { motor.current?.isaretYaz(isaret?.koseler ?? null, isaret?.salonId ?? null); }, [isaret, bolumler]);
   useEffect(() => { if (gorunum.sayac > 0) motor.current?.gorunum(gorunum.tur); }, [gorunum]);
   useEffect(() => { if (odak) motor.current?.odakla(odak.x, odak.z, 1, odak.salonId); }, [odak]);
   useEffect(() => { motor.current?.yuruyusYaz(yuruyus); }, [yuruyus, bolumler]);

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -163,7 +164,7 @@ describe('4698: Teslim et görünür ve yalnız burada üretileni sayar', () => 
 describe('çıkan sepet tek başına (1337 a)', () => {
   const tek = () => {
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    render(<QueryClientProvider client={istemci}><BildirimSaglayici><CikanSepet istasyonId={2} uretimEmriId={30} /></BildirimSaglayici></QueryClientProvider>);
+    render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><CikanSepet istasyonId={2} uretimEmriId={30} /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
   };
   it('yalnız çıkanı gösterir; gönderim iki sepetteki gibi emirle yazılır', async () => {
     const istekler = sunucuKur(OPERATOR, {
@@ -217,7 +218,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
   it('4565: sonraki adım aynı istasyondaysa düğme yok, ileti OP no ve adı yazar; fason iletisi Teslim et demez', async () => {
     const durumlar = [
       { neden: 'ayni-istasyon' as const, adim: { opNo: 20, ad: 'Torna' }, ileti: 'Sonraki: OP 20 Torna, aynı istasyonda. Teslim gerekmez; OP 20 bu istasyonda başlatın.' },
-      { neden: 'fason' as const, adim: { opNo: 30, ad: 'Isıl işlem' }, ileti: 'Sıradaki: OP 30 Isıl işlem, fason. Parçayı istasyonda bırakın; depo alacak.' },
+      { neden: 'fason' as const, adim: { opNo: 30, ad: 'Isıl işlem' }, ileti: 'Sıradaki: OP 30 Isıl işlem, fason. Parçayı istasyonun çıkış alanına bırakın; depo alacak.' },
     ];
     for (const d of durumlar) {
       sunucuKur(OPERATOR, {
@@ -232,7 +233,8 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     }
   });
   describe('5031: fasona gidecek parça', () => {
-    const FASON = { isEmriId: 70, cikisAlani: true };
+    const ALAN = { konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' };
+    const FASON = { isEmriId: 70, cikisAlani: true, alanlar: [ALAN] };
     const satir = (ek: Partial<typeof SATIR> & { kaliteDurumu?: 'karar_bekliyor' | 'red' | 'sartli'; fason?: typeof FASON | undefined } = {}) => {
       const { fason = FASON, ...x } = ek;
       return { ...SATIR, sonraki: null, sonrakiYok: 'fason' as const, sonrakiAdim: { opNo: 30, ad: 'Isıl işlem', fason }, ...x };
@@ -242,12 +244,13 @@ describe('çıkan sepet tek başına (1337 a)', () => {
       tek();
       return istekler;
     };
-    it('çıkış alanı haritada çiziliyse oraya, değilse istasyona bırakılır; kararı bekleyen ve red parçanın yeri söylenmez, düğmesi çıkmaz', async () => {
+    it('parça çıkış alanına bırakılır; çizili sevkiyat alanı yoksa götürme düğmesi, kararı bekleyen ve red parçada yer de düğme de çıkmaz', async () => {
       const bas = 'Sıradaki: OP 30 Isıl işlem, fason.';
       for (const [x, ileti, dugme] of [
-        [satir(), `${bas} Parçayı istasyonun çıkış alanına koyun; depo alacak.`, true],
-        [satir({ fason: { ...FASON, cikisAlani: false } }), `${bas} Parçayı istasyonda bırakın; depo alacak.`, true],
-        [satir({ kaliteDurumu: 'sartli' }), `${bas} Parçayı istasyonun çıkış alanına koyun; depo alacak.`, true],
+        [satir(), `${bas} Parçayı istasyonun çıkış alanına bırakın; depo alacak.`, true],
+        [satir({ fason: { ...FASON, cikisAlani: false } }), `${bas} Parçayı istasyonun çıkış alanına bırakın; depo alacak.`, true],
+        [satir({ fason: { ...FASON, alanlar: [] } }), `${bas} Parçayı istasyonun çıkış alanına bırakın; depo alacak.`, false],
+        [satir({ kaliteDurumu: 'sartli' }), `${bas} Parçayı istasyonun çıkış alanına bırakın; depo alacak.`, true],
         [satir({ kaliteDurumu: 'karar_bekliyor' }), bas, false], [satir({ kaliteDurumu: 'red' }), bas, false], [satir({ miktar: '0.000', yolda: '4.000' }), bas, false],
       ] as const) {
         kur(x);
@@ -261,15 +264,29 @@ describe('çıkan sepet tek başına (1337 a)', () => {
       const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(<QueryClientProvider client={istemci}><BildirimSaglayici><ul><SepetSatiri istasyonId={2} x={satir({ koken: 'teslim' })} emirler={[]} emirli sade={sade} /></ul></BildirimSaglayici></QueryClientProvider>);
       expect(await screen.findByText(sade ? 'Sıradaki: OP 30 Isıl işlem, fason.' : 'Teslim alındı; burada işlenince teslim edilir.')).toBeTruthy();
-      expect(screen.queryByText(/çıkış alanına koyun/)).toBeNull();
+      expect(screen.queryByText(/çıkış alanına bırakın/)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Sevkiyat alanına götür' })).toBeNull();
+    });
+    it('sevkiyat alanının yeri düğmenin yanında yazar; haritayı gören kişi iki yeri de haritada açar, göremeyende yalnız yazı kalır', async () => {
+      const baglar = () => screen.queryAllByRole('link').map((b) => [b.textContent, b.getAttribute('href')]);
+      kur(satir());
+      expect(await screen.findByText('Sevkiyat alanı, ORN-B1 L2-M3')).toBeTruthy();
+      expect(baglar()).toEqual([]);
+      cleanup();
+      kur(satir({ fason: { ...FASON, alanlar: [ALAN, { ...ALAN, konumId: 91, alanId: 16, kod: 'ALAN-16' }] } }));
+      expect(await screen.findByText('2 sevkiyat alanı var; açılan pencerede seçin.')).toBeTruthy();
+      cleanup();
+      sunucuKur({ ...OPERATOR, islemler: [...OPERATOR.islemler, 'sayfa.atolye'] }, { 'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [satir()] }), 'GET /stok/statuler': () => json(200, { statuler: [] }) });
+      tek();
+      await screen.findByRole('link', { name: 'Haritada göster' });
+      expect(baglar()).toEqual([['Çıkış alanını haritada göster', `/atolye?oge=cikis:${String(CEVAP.istasyon.id)}`], ['Haritada göster', '/atolye?oge=alan:15']]);
     });
     it('parça iki istasyondaysa satırın istasyonu seçili gelir; satırın yeri listede yoksa kişi seçmeden taşınmaz', async () => {
       const benim = { konumId: 7, istasyonId: 2, ad: 'ORN Torna', malzemeId: 901, statuId: 7, dallar: [], kalan: 4, alinir: true };
       const baska = { ...benim, konumId: 6, istasyonId: 1, ad: 'ORN Freze', kalan: 9 };
       const ac = async (kaynaklar: unknown[]) => {
         kur(satir(), { 'GET /stok/fason-adimlari/70/tasima': () => json(200, {
-          isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 30, adim: 'Isıl işlem', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }], kaynaklar }) });
+          isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 30, adim: 'Isıl işlem', firmaAd: null, alanda: 0, alanlar: [ALAN], kaynaklar }) });
         fireEvent.click(await screen.findByRole('button', { name: 'Sevkiyat alanına götür' }));
         const p = within(await screen.findByRole('dialog'));
         const nereden = await p.findByLabelText<HTMLSelectElement>('Nereden');
@@ -289,7 +306,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     it('operatör deponun penceresiyle götürür: kalan hazır gelir, gövde fason adımına yazılır', async () => {
       const istekler = kur(satir(), {
         'GET /stok/fason-adimlari/70/tasima': () => json(200, {
-          isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 30, adim: 'Isıl işlem', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }],
+          isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 30, adim: 'Isıl işlem', firmaAd: null, alanda: 0, alanlar: [ALAN],
           kaynaklar: [{ konumId: 7, istasyonId: 2, ad: 'ORN Torna', malzemeId: 901, statuId: 7, dallar: [], kalan: 4, alinir: true }],
         }),
         'POST /stok/fason-adimlari/70/alana-tasi': () => json(200, { teslimler: [] }),

@@ -24,7 +24,7 @@ import { SonHareketler } from './SonHareketler.tsx';
 import { CANLI_ARALIK_MS, rotaGetir, stokOkurMu, turkiyeyiGorurMu, useArama, useAramaEmirleri, useStokMalzemeAramasi, useCanliDurum, useFabrika, useGozKalemleri, useKalemGorunumleri, useMakineArizalari, useMalzemeModelleri, useStokKonumuOlmayanYer, useTumEmirler, useYerlesmemisIstasyonlar } from './veri.ts';
 import { useRafOzetleri } from './depo-ozeti.ts';
 import { EN_AZ_HARF, isAra, type IsYeri } from './is-aramasi.ts';
-import { SIFIR_KONUM, bolumeCevir, fabrikayaCevir, konumOku, ogeninBolumu } from './fabrika.ts';
+import { SIFIR_KONUM, bolumeCevir, fabrikayaCevir, konumOku, isaretliYer, ogeninBolumu, type IsaretliYer } from './fabrika.ts';
 import type { BolumYerlesimi } from './sahne/motor.ts';
 import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 import './atolye.css';
@@ -255,6 +255,22 @@ export function AtolyeHaritasi() {
     odakYaz((o) => ({ x: sayi(bekleyenSecim.x), z: sayi(bekleyenSecim.z), salonId: b.salon.id, sayac: (o?.sayac ?? 0) + 1 }));
     bekleyenSecimYaz(null);
   }, [bekleyenSecim, gorunen]);
+
+  // 5415: /atolye?oge=alan:<id> ya da oge=cikis:<istasyon id> o yeri seçili, çerçeveli ve ortada açar ("Haritada göster"). Kapsam
+  // sıfırlaması aynı turda önce koştuğundan bu etki ondan sonra durur.
+  const ogeAdresi = adres.get('oge');
+  const acilanOge = useRef<string | null>(null);
+  const [isaret, isaretYaz] = useState<IsaretliYer | null>(null);
+  useEffect(() => {
+    if (ogeAdresi === null || acilanOge.current === ogeAdresi || !fabrika.data) return;
+    const yer = isaretliYer(tumBolumler, ogeAdresi);
+    if (yer !== null && !gorunen.some((b) => b.salon.id === yer.salonId)) { kapsamSecimiYaz(yer.salonId); return; }
+    acilanOge.current = ogeAdresi;
+    if (yer === null) { bildir('bilgi', 'Bu yer haritada çizili değil.'); return; }
+    seciliYaz(yer.anahtar);
+    isaretYaz(yer);
+    odakYaz((o) => ({ x: yer.x, z: yer.z, salonId: yer.salonId, sayac: (o?.sayac ?? 0) + 1 }));
+  }, [ogeAdresi, fabrika.data, tumBolumler, gorunen, kapsamSecimiYaz, bildir]);
 
   const odakla = useCallback((x: number, z: number, bolum: number) => odakYaz((o) => ({ x, z, salonId: bolum, sayac: (o?.sayac ?? 0) + 1 })), []);
   const sec = useCallback((anahtar: string | null) => {
@@ -495,6 +511,7 @@ export function AtolyeHaritasi() {
               izgara={izgara}
               etiketler={etiketler}
               rota={rota}
+              isaret={isaret !== null && isaret.anahtar === secili ? isaret : null}
               yuruyus={yuruyus}
               yuruyusBitir={() => yuruyusYaz(false)}
               rotaIste={rotaIste}
