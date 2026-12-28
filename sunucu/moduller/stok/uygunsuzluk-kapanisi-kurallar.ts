@@ -9,6 +9,25 @@ const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const sifirdan = (x: bigint): bigint => (x > 0n ? x : 0n);
 const ekle = (m: Map<number, bigint>, is: number, miktar: bigint): void => { m.set(is, (m.get(is) ?? 0n) + miktar); };
 
+// 5398: parçaya işlenmemiş ret, lotta duran parçada aranır; reddedildikten sonra hurdaya çıkmış olan artık aranmaz. Dönen, rette düşülecek miktardır.
+// Çıkış yalnız kendinden önce verilmiş ve parçaya işlenmemiş retten düşer; işlenmiş olan ilk retlerindir. Bilinmeyen parça kırmızı kalır.
+export function retSonrasiCikan(retler: readonly { an: bigint; miktar: bigint }[], islenmis: bigint, cikanlar: readonly { an: bigint; miktar: bigint }[]): bigint {
+  const olaylar = [...retler.map((r) => ({ ...r, ret: true })), ...cikanlar.map((c) => ({ ...c, ret: false }))].sort((a, b) => (a.an < b.an ? -1 : a.an > b.an ? 1 : Number(b.ret) - Number(a.ret)));
+  let islenen = islenmis, aranan = 0n, dusulen = 0n;
+  for (const o of olaylar) {
+    if (o.ret) {
+      const m = enAz(islenen, o.miktar);
+      islenen -= m;
+      aranan += o.miktar - m;
+    } else {
+      const m = enAz(aranan, o.miktar);
+      aranan -= m;
+      dusulen += m;
+    }
+  }
+  return dusulen;
+}
+
 // İşlerin (iş -> karar bekleyen miktar) stokta karşılığı olmayan bekleyeni. Stoktaki, kararın bulacağı gibi (kararPayi) işlere sırayla dağıtılır; aynı parça
 // iki işe sayılmaz. Yoldaki teslim bulunmuş sayılır.
 export function stoktaBulunamayan(

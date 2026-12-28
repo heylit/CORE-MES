@@ -504,7 +504,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               <p className="tc-rr1-ipucu" role="status">
                 {kDegisti && k > 1 ? `İşlem / adet ${a.proc === null ? YOK : `${sayi(a.proc)} dk`} korundu; makine çevrimini yeniden yazın.` : ''}
               </p>
-              <small className="tc-rr1-ipucu">Boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur. Üretim akışında Nereden ve Nereye bununla dolar.</small>
+              <small className="tc-rr1-ipucu">Boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur. Üretim emirlerinin Kayıtlar sayfasında Nereden ve Nereye bununla dolar.</small>
             </details>
           </>
         )}

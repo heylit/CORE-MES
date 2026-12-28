@@ -910,6 +910,11 @@ export const islenmisRetler = (
         AND h.kaynak_kalite_durumu = 'karar_bekliyor' AND h.hedef_kalite_durumu = 'red' AND EXISTS (SELECT 1 FROM unnest($4::text[]) AS b(baslik) WHERE starts_with(h.aciklama, b.baslik))
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       GROUP BY h.uretim_emri_id`, [malzemeId, statuId, [...emirler], [...basliklar]]);
+// Verilen çıkışlardan üretime girmeyenlerin (hurda, fire, numune, sevk) anı, mikrosaniye.
+export const uretimeGirmeyenCikislar = async (db: Db, hareketIdler: readonly number[]): Promise<Map<number, bigint>> =>
+  new Map((await db.sorgu<{ id: number; an: string }>(
+    `SELECT id::int AS id, (extract(epoch FROM zaman) * 1000000)::bigint::text AS an FROM stok_hareketi WHERE id = ANY($1::bigint[]) AND tur = 'cikis' AND cikis_nedeni <> 'uretime_sarf'`,
+    [[...hareketIdler]])).map((x) => [x.id, BigInt(x.an)]));
 // 5383: lotların bu hâldeki parçasının sayılarak geçtiği önceki adım hâlleri, ilk adıma kadar. Azaltmanın geri çevirdiği düşülür.
 export const oncekiHaller = async (db: Db, malzemeId: number, statuId: number | null, partiler: readonly number[]): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(

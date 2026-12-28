@@ -168,8 +168,8 @@ describe('degisiklik-yonetimi kuralları', () => {
   test('DY-46: hangi stok kararı uygunsuzluk açar, hangisi açık kayda yalnız not düşer', () => {
     const etkiler = (hedef: KararHedefi) => Object.fromEntries(KARAR_KODLARI.map((k) => [k, uygunsuzlukEtkisi(hedef, k)]).filter(([, e]) => e !== null));
     const stok = etkiler('stok');
-    assert.deepEqual(izinliKodlar('stok', null, false).map((k) => [k, stok[k]]), [['eski_yedek', 'not'], ['islem_yok', 'not'], ['hurda', 'ayirir'], ['rework', 'not'], ['beklet', 'ayirir']]);
-    assert.deepEqual([etkiler('partisiz_stok'), etkiler('emir'), etkiler('siparis_satiri')], [{ hurda: 'ayirir' }, {}, {}]);
+    assert.deepEqual(izinliKodlar('stok', null, false).map((k) => [k, stok[k]]), [['eski_yedek', 'not'], ['islem_yok', 'not'], ['hurda', 'ayirir'], ['rework', 'ayirir'], ['beklet', 'ayirir']]);
+    assert.deepEqual([etkiler('partisiz_stok'), etkiler('emir'), etkiler('siparis_satiri')], [{ hurda: 'ayirir', rework: 'ayirir' }, {}, {}]);
     // Lota karar yalnız D1'de sorulur; öteki sınıflarda "İşlem yok" kendiliğinden yazılır.
     assert.deepEqual((['D1', 'D2', 'P1', 'P2'] as const).map((s) => stokKarariOner(s).mod), ['mrb', 'otomatik', 'otomatik', 'otomatik']);
   });

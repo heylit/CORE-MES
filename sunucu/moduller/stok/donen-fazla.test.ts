@@ -305,7 +305,9 @@ for (const bolum of [1, 2, 3, 4] as const) describe(`stok: fazla sayım düzelti
       for (let i = 0; i < 5; i += 1) {
         const { e, bes, uc, iki } = await kur();
         await say(uc, 4); await say(iki, 2); await say(bes, 5);
-        const [uyari] = await Promise.all([say(uc, -1), cikar(bes, 1)]);
+        // Azaltma önce biterse girişin tek parçası kalkmıştır: gönderme "0 var" ile reddedilir, sayım uyarısız geçer.
+        const [uyari, ret] = await Promise.all([say(uc, -1), cikar(bes, 1).then(() => null, (h: unknown) => String(h))]);
+        if (ret !== null) { assert.match(ret, /Burada 0 var; fazlası gönderilemez/); assert.equal(uyari, null); }
         const kalan = uyari === null ? 10 : 11;
         assert.equal(await toplam(e), kalan);
         await denge();

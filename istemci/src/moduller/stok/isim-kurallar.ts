@@ -1,5 +1,6 @@
-import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, OkutCozCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { BekleyenHatali, GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, OkutCozCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
+import { kaliteyeVerilmedi } from '../kalite-merkezi/disari.ts';
 import { acikIstek, eldekiMalzeme, isteMiktari, malzemeYetiyor, yerdenAlinacak } from './is-malzeme-durumu.ts';
 import { fasonIsEmri, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 
@@ -27,6 +28,8 @@ export interface IsimGorunumu {
   // Aşağıdakiler seçili işin değildir; "Diğer"de kaybolmasın diye sayısıyla görünür.
   belirsiz: Parca[];
   artan: Parca[];
+  // Hatalı kaydı olmayan ama kalitenin ayırdığı parça (lot reddi, giriş kontrolü); geri verilmez.
+  ayrilan: Parca[];
   alinmadi: Parca[];
   oteki: Parca[];
 }
@@ -135,11 +138,13 @@ export function isimKur(v: IsimVerisi): IsimGorunumu {
   const acikEmirler = new Set([...v.sepet.emirler.map((e) => e.id), ...v.isler.map((x) => x.uretimEmriId)]);
   const uretilen = v.sepet.satirlar.filter((x) => x.koken === 'uretim' && (Number(x.miktar) > 0 || Number(x.yolda) > 0));
   const isliMi = (id: number | null): boolean => id !== null && acikEmirler.has(id);
+  const isiKalmayan = v.sepet.satirlar.filter((x) => x.koken !== 'uretim' && Number(x.miktar) > 0 && !isliMi(x.uretimEmriId));
   return {
     girdiler,
     gonder: uretilen.filter((x) => x.uretimEmriId !== null && x.uretimEmriId === v.uretimEmriId).map(gonderParcasi),
     oteki: [...buraya.filter((t) => t.uretimEmriId !== null && t.uretimEmriId !== v.uretimEmriId && isliMi(t.uretimEmriId)).map(teslimParcasi), ...uretilen.filter((x) => x.uretimEmriId === null || x.uretimEmriId !== v.uretimEmriId).map(gonderParcasi)],
-    artan: v.sepet.satirlar.filter((x) => x.koken !== 'uretim' && Number(x.miktar) > 0 && !isliMi(x.uretimEmriId)).map(artanParcasi),
+    artan: isiKalmayan.filter(teslimeUygun).map(artanParcasi),
+    ayrilan: isiKalmayan.filter((x) => !teslimeUygun(x)).map(artanParcasi),
     girdisiz: buraya.filter((t) => !kullanilan.has(t.id) && t.uretimEmriId !== null && t.uretimEmriId === v.uretimEmriId).map(teslimParcasi),
     // Emri olmayan ya da emrinin burada işi kalmamış gelen; öteki işlerin gelenleri `oteki`dedir.
     belirsiz: buraya.filter((t) => t.uretimEmriId === null || (t.uretimEmriId !== v.uretimEmriId && !isliMi(t.uretimEmriId))).map(teslimParcasi),
@@ -175,4 +180,37 @@ export function okutulanParcalar(c: OkutCozCevabi, parcalar: readonly Parca[]): 
     const x = k.tur === 'teslim' ? k.t : k.x;
     return x.malzemeId === c.malzeme.id && (c.parti === null || x.partiId === c.parti.id);
   });
+}
+
+// "Hatalı, kalite bekliyor" bölümünün satırları (5427). Aynı işin, operasyonun ve hâlin hatalıları tek satırdadır; yoldaki her teslim kendi
+// satırında geri çekilir. Kararı verilen satır listeden düşer.
+export interface HataliSatiri { anahtar: string; hatalilar: BekleyenHatali[]; adet: number; durum: string; ton: RozetTonu; kaliteye: boolean }
+function hataliHali(h: BekleyenHatali): Pick<HataliSatiri, 'durum' | 'ton' | 'kaliteye'> {
+  const kaliteye = kaliteyeVerilmedi(h.yer);
+  if (h.karar === 'red') return { durum: kaliteye ? 'Red, kaliteye teslim edilmedi' : h.yer?.durum === 'yolda' ? 'Red, kaliteye yolda' : 'Red', ton: 'hata', kaliteye };
+  if (kaliteye) return { durum: 'Kaliteye teslim edilmedi', ton: 'hata', kaliteye };
+  if (h.yer?.durum === 'yolda') return { durum: 'Kaliteye yolda', ton: 'bilgi', kaliteye };
+  return { durum: h.yer?.durum === 'karantinada' ? 'Karantinada' : 'Kalitede', ton: 'bilgi', kaliteye };
+}
+export function hataliSatirlari(l: readonly BekleyenHatali[]): HataliSatiri[] {
+  const m = new Map<string, HataliSatiri>();
+  for (const h of l) {
+    const hal = hataliHali(h);
+    const anahtar = [h.uretimEmri.id, h.opNo, hal.durum, h.yer?.durum === 'yolda' ? h.id : h.yer?.ad ?? ''].join('|');
+    const s = m.get(anahtar);
+    if (s === undefined) m.set(anahtar, { ...hal, anahtar, hatalilar: [h], adet: h.adet });
+    else { s.hatalilar.push(h); s.adet += h.adet; }
+  }
+  const sira = (s: HataliSatiri): number => (s.kaliteye ? 0 : s.hatalilar[0]!.yer?.durum === 'yolda' ? 1 : 2);
+  return [...m.values()].sort((a, b) => sira(a) - sira(b));
+}
+export const teslimBekleyen = (l: readonly HataliSatiri[]): number => l.filter((s) => s.kaliteye).length;
+// Etiketteki numaranın ayırt eden sonu ("H05"); lotun tek hatalısında (-H) numaranın tamamı.
+export const hataliNo = (lotNo: string): string => /-(H\d+)$/u.exec(lotNo)?.[1] ?? lotNo;
+// Aynı lotun birden çok hatalısında ortak baş bir kez yazar; aradaki numaralar satırın başlığındadır. Başlıkla aynıysa yazılmaz.
+export function etiketMetni(lotNolar: readonly string[]): string | null {
+  const m = new Map<string, string[]>();
+  for (const l of lotNolar) { const no = hataliNo(l), bas = l.slice(0, l.length - no.length); m.set(bas, [...(m.get(bas) ?? []), no]); }
+  if (m.size === 1 && m.has('')) return null;
+  return [...m].map(([bas, l]) => (l.length < 3 ? `${bas}${l.join(', ')}` : `${bas}${l[0]!} … ${l.at(-1)!}`)).join(', ');
 }

@@ -5,6 +5,7 @@ import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
 import { api, ApiHatasi } from '../../../../ortak/veri/api.ts';
+import { YENIDEN_ISLE } from '../sabitler.ts';
 import { serbestMiktarHatasi } from './ncr-kurallari.ts';
 
 type KarantinaPartisi = KmKarantinaSorusu['karantinaPartileri'][number];
@@ -27,14 +28,17 @@ export function adetSorusu(e: unknown): KarantinaPartisi[] | null {
 }
 
 // onceki: kişinin bu kapanışta yazdığı; pencere açıkken adet değiştiyse sunucu ileti ile yeniden sorar.
-interface MiktarSorusu { partiler: KarantinaPartisi[]; onceki: SerbestMiktarlar; ileti: string | null; bitir: (s: SerbestMiktarlar | null) => void }
+interface MiktarSorusu { baslik: string; partiler: KarantinaPartisi[]; onceki: SerbestMiktarlar; ileti: string | null; bitir: (s: SerbestMiktarlar | null) => void }
 type Soru =
   | { tur: 'miktar' } & MiktarSorusu
   | { tur: 'konum'; ileti: string; konumlar: Konum[]; bitir: (id: number | null) => void };
 
+// 5414: "Yeniden işle" kararında yazılan adet, kontrolü geçen parçadır; geçmeyen kırmızı kalır.
+const adetBasligi = (karar: string | undefined): string => (karar === YENIDEN_ISLE ? 'Yeniden işlenip kontrolü geçen adet' : 'Serbest bırakılan adet');
+
 const ipucu = (p: KarantinaPartisi): string => [...(p.notlar ?? []), ...(p.sayimdaBulunan === null ? [] : [`${p.sayimdaBulunan} parçası sonradan sayımda bulundu.`])].join(' ');
 
-function MiktarPenceresi({ partiler, onceki, ileti, bitir }: MiktarSorusu) {
+function MiktarPenceresi({ baslik, partiler, onceki, ileti, bitir }: MiktarSorusu) {
   const { bildir } = useBildirim();
   const [degerler, degerlerYaz] = useState(() => partiler.map((p) => {
     const yazilan = onceki.find((o) => o.partiId === p.partiId)?.miktar;
@@ -51,7 +55,7 @@ function MiktarPenceresi({ partiler, onceki, ileti, bitir }: MiktarSorusu) {
     bitir(secilen);
   };
   return (
-    <Pencere acik baslik="Serbest bırakılan adet" kapat={() => bitir(null)}
+    <Pencere acik baslik={baslik} kapat={() => bitir(null)}
       alt={<><Dugme onClick={() => bitir(null)}>Vazgeç</Dugme><Dugme tur="birincil" onClick={tamam}>NCR'yi kapat</Dugme></>}>
       {ileti !== null && <p className="tc-km-gkk-hata" role="alert">{ileti}</p>}
       <p>{partiler.length === 0 ? 'Serbest bırakılacak kırmızı parça kalmadı.' : 'Kalan miktar kırmızı kalır; hiç bırakmayacaksanız 0 yazın.'}</p>
@@ -83,7 +87,7 @@ function KonumPenceresi({ ileti, konumlar, bitir }: { ileti: string; konumlar: K
 
 // NCR kapanışının iki sorusu (320 a serbest miktar, KM-K90 konum). sor: kapanışı yollar, sunucunun sorduğunu pencereyle alıp aynı kaydı
 // yeniden yollar. Vazgeçilirse null döner ve hiçbir şey yazılmamıştır; başka hata olduğu gibi yükselir.
-export function useKarantinaSorulari(): { sor: <T>(gonder: (cevap: KapanisCevabi) => Promise<T>) => Promise<T | null>; pencere: ReactNode } {
+export function useKarantinaSorulari(): { sor: <T>(karar: string | undefined, gonder: (cevap: KapanisCevabi) => Promise<T>) => Promise<T | null>; pencere: ReactNode } {
   const [soru, soruYaz] = useState<Soru | null>(null);
   const kapat = useRef(() => soruYaz(null));
   const miktarSor = (s: Omit<MiktarSorusu, 'bitir'>) => new Promise<SerbestMiktarlar | null>((ok) => {
@@ -96,7 +100,7 @@ export function useKarantinaSorulari(): { sor: <T>(gonder: (cevap: KapanisCevabi
       soruYaz({ tur: 'konum', ileti, konumlar, bitir: (id) => { kapat.current(); ok(id); } });
     });
   };
-  const sor = async <T,>(gonder: (cevap: KapanisCevabi) => Promise<T>): Promise<T | null> => {
+  const sor = async <T,>(karar: string | undefined, gonder: (cevap: KapanisCevabi) => Promise<T>): Promise<T | null> => {
     let cevap: KapanisCevabi = {};
     for (;;) {
       try {
@@ -105,7 +109,7 @@ export function useKarantinaSorulari(): { sor: <T>(gonder: (cevap: KapanisCevabi
         const partiler = adetSorusu(e);
         if (partiler !== null) {
           const onceki = cevap.serbestMiktarlar;
-          const serbestMiktarlar = await miktarSor({ partiler, onceki: onceki ?? [], ileti: onceki === undefined ? null : (e as ApiHatasi).sunucuIletisi });
+          const serbestMiktarlar = await miktarSor({ baslik: adetBasligi(karar), partiler, onceki: onceki ?? [], ileti: onceki === undefined ? null : (e as ApiHatasi).sunucuIletisi });
           if (serbestMiktarlar === null) return null;
           cevap = { ...cevap, serbestMiktarlar };
         } else if (konumGerekli(e)) {

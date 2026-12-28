@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { binde, kararPayi, type KararNeti, type KararTasimasi } from './kurallar.ts';
 import type { LotPayi } from './red-paylari-kurallar.ts';
-import { type BekleyenSatiri, fasondanKirmizi, gkkRediHaric, islereBol, stoktaBulunamayan } from './uygunsuzluk-kapanisi-kurallar.ts';
+import { type BekleyenSatiri, fasondanKirmizi, gkkRediHaric, islereBol, retSonrasiCikan, stoktaBulunamayan } from './uygunsuzluk-kapanisi-kurallar.ts';
 
 // 5383 T20: kapanan uygunsuzluğun parçasından ne kadarı yeniden karar bekler (saf).
 const [A, B] = [1, 2];
@@ -15,6 +15,20 @@ const yol = (konumId: number, hedefKonumId: number): KararTasimasi => ({ konumId
 const sade = (m: ReadonlyMap<number, bigint>) => Object.fromEntries([...m].map(([is, x]) => [is, Number(x) / 1000]));
 const bulunamayan = (satirlar: BekleyenSatiri[], netler: KararNeti[], isler: Record<number, number>, tasimalar: KararTasimasi[] = []) =>
   sade(stoktaBulunamayan(satirlar, netler, tasimalar, new Map(Object.entries(isler).map(([is, n]) => [Number(is), adet(n)]))));
+
+describe('Reddedildikten sonra hurdaya çıkan parça (saf)', () => {
+  const l = (...x: [number, number][]) => x.map(([an, n]) => ({ an: BigInt(an), miktar: adet(n) }));
+  const cikan = (retler: [number, number][], islenmis: number, ...cikanlar: [number, number][]): number => Number(retSonrasiCikan(l(...retler), adet(islenmis), l(...cikanlar))) / 1000;
+  test('yalnız kendinden önce verilmiş, parçaya işlenmemiş retten düşer', () => {
+    assert.deepEqual([cikan([[1, 5]], 0, [2, 3]), cikan([[1, 5]], 0, [2, 3], [3, 4]), cikan([[2, 5]], 0, [1, 3]), cikan([[1, 5]], 5, [2, 3]), cikan([[1, 5]], 3, [2, 3])], [3, 5, 0, 0, 2]);
+  });
+  test('sonraki ret önceki çıkışla düşmez; işlenmiş olan ilk retlerindir', () => {
+    assert.deepEqual([cikan([[1, 4], [3, 6]], 4, [2, 3]), cikan([[1, 4], [3, 6]], 4, [2, 3], [4, 1]), cikan([[1, 4], [3, 6]], 0, [2, 5])], [0, 1, 4]);
+  });
+  test('aynı anda verilen ret çıkıştan öncedir; sıralama verilişe bakmaz', () => {
+    assert.deepEqual([cikan([[1, 4]], 0, [1, 2]), cikan([[3, 6], [1, 4]], 4, [4, 1], [2, 3])], [2, 1]);
+  });
+});
 
 describe('İşin stokta bulunamayan karar bekleyeni (saf)', () => {
   test('stokta duranı düşer; hepsi duruyorsa iş listede yoktur', () => {

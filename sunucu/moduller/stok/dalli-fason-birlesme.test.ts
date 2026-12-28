@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { statuTasi } from './servis/uretim.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
@@ -94,6 +95,16 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[], []], [[10, 45]]]);
     assert.equal(await gidis(x, 6), 0);
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[[10, 30]], [[20, 12]]], [[10, 15]]]);
+  });
+  test('5432: bir dalın eksiği kırmızı parçadansa da ret dalın iletisidir', async () => {
+    const x = await kurSay();
+    const satir = (await o().sahip.tek<{ p: number | null; h: number }>('SELECT parti_id AS p, statu_id AS h FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0', [x.k.ham]))!;
+    await t.tx((db) => kaliteDegistir(db, t.yonetici(), {
+      malzemeId: x.k.ham, konumId: x.k.konum, partiId: satir.p, statuId: satir.h, kaynak: 'serbest', hedef: 'red', miktar: 15000n, uretimEmriId: x.k.id, aciklama: 'ORN' }));
+    const c = await gidisYaz(x, 9);
+    assert.deepEqual([c.durum, c.govde.ayrinti], [409, { hazirAdet: 6 }]);
+    assert.match(c.govde.mesaj ?? '', /9 adet için her dalın parçası gerekir\. OP 10: stokta 6 adetlik parça var/);
+    assert.equal(await gidis(x, 6), 0);
   });
   test('4985: bitmiş işin artanı aynı istasyonda dururken birleştirmeye yalnız işin kendi parçası gider', async () => {
     const x = await isKur({ adimlar: ROTA, fasonOp: 30, stok: '75' });

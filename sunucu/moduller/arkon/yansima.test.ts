@@ -20,7 +20,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
 import { belgeSil, belgeYaz, belgeler, ilkParcaIsteyenler, isEmirleriPaketIletisiGonder } from './servis.ts';
-import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, TEK_MAKINE, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
+import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, TEK_MAKINE, ZATEN_CALISIYOR } from './kurallar.ts';
 import { BEKLEYEN_EMIRLER_SQL, BEKLEYEN_YANSIMALAR_SQL, KAYITLAR_SQL, PARCA_SAGLAMI_SQL, YANSIMA_SAYIM_SQL, bekleyenlereNedenYaz, yansimaSayimParametreleri } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -2278,7 +2278,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await ekle(operator, 'counts', sayim(p2k, 'good', 9))).durum, 409);
     assert.equal((await ekle(operator, 'counts', sayim(p2k, 'good', 8))).durum, 200);
 
-    // Olaylar: öteki parça çalışırken başlatma ve bitirme iş emrini değiştirmez.
+    // Olaylar: öteki parça çalışırken başlatma ve bitirme yalnız parçanın makinesini açar ve kapatır, iş emrini değiştirmez.
     await yayinla(p1k, p2k);
     const olayi = (k: string, state: string) => ({ cid: cid(), pkgId: k, state, machine: k === p1k ? r.ilk : r.ikinci });
     const b1 = olayi(p1k, 'running');
@@ -2286,10 +2286,13 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await yansima(b1.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(b1.cid)));
     const b2 = olayi(p2k, 'running');
     assert.equal((await ekle(operator, 'events', b2)).durum, 200);
-    assert.deepEqual([(await yansima(b2.cid))?.sonuc, (await yansima(b2.cid))?.neden], ['eslenemedi', PARCA_OTEKI_CALISIYOR]);
+    assert.equal((await yansima(b2.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(b2.cid)));
+    const acikMakineler = async () => (await ortam!.sahip.sorgu<{ m: number }>('SELECT makine_id AS m FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND bitis IS NULL', [ie1])).length;
+    assert.equal(await acikMakineler(), 2);
     const d1 = olayi(p1k, 'done');
     assert.equal((await ekle(operator, 'events', d1)).durum, 200);
-    assert.deepEqual([(await yansima(d1.cid))?.sonuc, (await yansima(d1.cid))?.neden], ['eslenemedi', PARCA_OTEKILER_BITMEDI]);
+    assert.equal((await yansima(d1.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(d1.cid)));
+    assert.equal(await acikMakineler(), 1);
     const isEmriDurumu = async (id: number) => (await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [id]))?.d;
     assert.equal(await isEmriDurumu(ie1!), 'calisiyor', 'iş emri öteki parça bitmeden bitmedi');
     // 4727: adımın hâli parçanın hâli değildir (öteki parça çalışırken bu parça durmuş olabilir); parça paketine yazılmaz.

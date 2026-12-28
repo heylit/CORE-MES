@@ -164,6 +164,9 @@ export function istasyonunBekleyenHatalilari(db: Db, istasyonId: number): Promis
     `SELECT ${HATALI} FROM ${HATALI_KAYNAK} WHERE h.karar IS NULL AND h.iptal_zamani IS NULL AND i.istasyon_id = $1 ORDER BY h.zaman DESC, h.id DESC LIMIT ${HATALI_LISTE_SINIRI}`, [istasyonId]);
 }
 
+export const hataliKayitlariniBul = (db: Db, idler: readonly number[]): Promise<HataliKaydiSatiri[]> =>
+  db.sorgu<HataliKaydiSatiri>(`SELECT ${HATALI} FROM ${HATALI_KAYNAK} WHERE h.id = ANY($1::int[]) AND h.iptal_zamani IS NULL ORDER BY h.zaman DESC, h.id DESC`, [[...idler]]);
+
 // Emirlerin (kendi kaydı ya da onu taşıyan kolun kaydı) geçerli hatalı kayıtlarının kararı ve açtığı adımlar; durma hesabı okur.
 export interface HataliKararSatiri {
   id: number; uretimEmriId: number; hedefEmirId: number; isEmriId: number; kaliteIsEmriId: number; reworkIsEmriId: number | null; karar: HataliKaydiSatiri['karar'];

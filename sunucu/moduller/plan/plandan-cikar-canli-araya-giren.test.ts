@@ -13,7 +13,8 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir ve araya giren de
     await cikar([a.k, b.k]);
     const g = await gorulen();
     await onizle();
-    await baslat(a.is[0]!);
+    // Plandaki çeyrek saatinde başlayan işin yeri değişmez, taslak bayatlamaz; yeri kesin değişsin diye başlama bir saat öncedir.
+    await baslat(a.is[0]!, '1 hour');
     // Kişinin taslağındaki plan başlamayla bayatlar; ortak plandan canlıya alma başlayan işi yerinde bırakır.
     const red = await istek(c.planlama, 'POST', CANLIYA, govde(g));
     assert.deepEqual([red.statusCode, (await canli()).length], [409, 6], red.body.slice(0, 300));

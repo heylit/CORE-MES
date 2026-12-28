@@ -227,6 +227,16 @@ export function acikNcrAnahtarlari(db: Db, haricNcr: string, kapali: string): Pr
   );
 }
 
+// 5398: uygunsuzlukların kapandığı an, mikrosaniye; açık duran son hâlinin değiştiği andır (arşivleme gibi sonraki yazma onu oynatmaz). Açılırken
+// kapalı yazılmış kaydın geçmişi yoktur, dönmez.
+export const kapanisAnlari = (db: Db, kimlikler: readonly string[], kapali: string): Promise<{ kimlik: string; an: string }[]> => db.sorgu(
+  `SELECT kimlik, (extract(epoch FROM max(degisti)) * 1000000)::bigint::text AS an FROM kalite_merkezi_belge_gecmisi
+    WHERE koleksiyon = 'ncr' AND kimlik = ANY($1::text[]) AND govde IS NOT NULL AND btrim(coalesce(govde->>'durum', '')) <> $2 GROUP BY kimlik`, [[...kimlikler], kapali]);
+// Verilen lot numaralarına açılıp kapanmış uygunsuzluklar, kapananı sonda.
+export const lotlarinKapanmisNcrleri = (db: Db, lotNolari: readonly string[], kapali: string): Promise<{ kimlik: string; lotNo: string; govde: Record<string, unknown> }[]> => db.sorgu(
+  `SELECT kimlik, btrim(govde->>'lot') AS "lotNo", govde FROM kalite_merkezi_belge
+    WHERE koleksiyon = 'ncr' AND govde IS NOT NULL AND btrim(govde->>'lot') = ANY($1::text[]) AND btrim(coalesce(govde->>'durum', '')) = $2 ORDER BY surum`, [[...lotNolari], kapali]);
+
 export interface GecmisSatiri {
   surum: number;
   govde: Record<string, unknown>;

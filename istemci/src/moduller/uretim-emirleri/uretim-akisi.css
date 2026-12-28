@@ -20,13 +20,13 @@
   .tc-tablo-cipler.tc-ua-cipler { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; mask-image: none; }
 }
 /* 4248 E2: görünüm seçimi süzgeç satırının sonunda; grup başlığında toplamlar ikincil renkte. */
-.tc-ua-gorunum { flex: none; margin-inline-start: auto; }
+.tc-ua-gorunum { flex: 0 1 auto; flex-wrap: wrap; margin-inline-start: auto; }
 .tc-ua-grup { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-3); }
 .tc-ua-grup-toplam { color: var(--muted); font-weight: normal; font-variant-numeric: tabular-nums; }
 /* Kayıt sayısı başlıkta kendi rozetinde; ortak etiketsiz sayı toplamın devamı gibi okunuyordu (Arayüz bakışı). */
 .tc-ua-liste .tc-tablo-grup-sayi { display: none; }
 @media (max-width: 767px) {
-  .tc-ua-gorunum { margin-inline-start: 0; }
+  .tc-ua-gorunum { margin-inline-start: 0; padding-inline-end: 0; mask-image: none; }
 }
 /* 4248 E1: taslak satır denetimleri araç satırının sağında; reddedilen taslağın iletisi rozetin altında. */
 .tc-ua-taslak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
@@ -41,7 +41,6 @@
 /* Taslak varken aşama çipleri tam satır, taslak denetimleri altında; telefonda Kaydet ile seçenekler aynı satırda (Arayüz bakışı). */
 .tc-ua-liste .tc-tablo-arac:has(.tc-ua-taslak) > .tc-tablo-cipler { flex-basis: 100%; }
 .tc-ua-kir { display: none; }
-.tc-ua-taslak-not { color: var(--ink); }
 @media (max-width: 767px) {
   .tc-ua-liste .tc-tablo-arac-sag:has(.tc-ua-taslak) { flex: 1 1 100%; }
   .tc-ua-liste .tc-tablo-arac-sag .tc-ua-taslak { display: contents; }
@@ -55,7 +54,18 @@
 .tc-ua-duzelt-kimlik { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
 .tc-ua-duzelt-kimlik small, .tc-ua-eski { color: var(--muted); font-size: var(--yazi-s); }
 .tc-ua-eski { white-space: nowrap; }
-.tc-ua-duzelt-kart { display: flex; flex-direction: column; align-items: flex-end; gap: var(--b-1); }
+
+
+/* 5425: "Yazıldı" olmayan sonucun rozeti Hareket'in yanında; parça adı emir numarasının altında. */
+.tc-ua-hareket { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
+/* Geniş tabloda saat tarihin altına iner: süre sütunu 1280'de kaydırmadan görünür. */
+@media (min-width: 768px) { .tc-ua-zaman > span { display: block; } .tc-ua-duzelt-eylem .tc-dugme { padding-inline: var(--b-2); } }
+.tc-ua-hareket small { color: var(--muted); font-size: var(--yazi-xs); }
+/* Telefon kartının köşesinde sonuç rozeti zaten vardır. */
+@media (max-width: 767px) { .tc-ua-hareket .tc-rozet { display: none; } }
+.tc-ua-parca, .tc-ua-op small { display: block; color: var(--muted); font-family: var(--font-ana); font-size: var(--yazi-xs); white-space: normal; }
+/* Uzun parça, operasyon ve malzeme adı sütunu açmaz, alt satıra iner: 1280'de Süre sabit İşlem sütununun altında kalmasın. */
+.tc-ua-liste [data-kaydir] .tc-tablo:not([data-genislikli]) :is(.tc-ua-parca, .tc-ua-op small, .tc-ua-hareket small) { max-inline-size: calc(var(--menu-sabit) * .55); white-space: normal; overflow-wrap: break-word; }
 
 /* 4248 D6: Nereden/Nereye hücresi; seçim satırda onaylanır. */
 .tc-ua-yer { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); min-width: 0; }
@@ -76,12 +86,6 @@
 /* 4394: taslak satırın adet sütunlarında metinli değer (Siparişsiz, önceki adım parça vermedi). */
 .tc-ua-ipucu-hucre { color: var(--muted); font-size: var(--yazi-s); white-space: normal; }
 .tc-ua-ipucu-hucre[data-bos] { color: var(--hold); }
-/* 4394: seçilen emrin başlığı (no + parça) sütunu genişletmez, parça adı alt satıra sarar; adet hücresindeki eksik iletisi de sarar:
-   1280'de Kalan, Sağlam, Hurda ve Sipariş adedi kaydırmadan görünür. */
-.tc-ua-hucre[data-sutun="emir"] .tc-dt-deger { max-width: var(--simge-damga); white-space: normal; text-align: start; }
-.tc-ua-hucre:is([data-sutun="saglam"], [data-sutun="hurda"]) .tc-dt-deger { max-width: var(--simge-damga); white-space: normal; }
-/* 4394 D2: taslak varken uzun sonuç rozeti (ör. "Reddedildi · sahip ...") sarar: 1280'de giriş ve adet sütunlarına yer kalır. */
-.tc-ua-liste[data-taslak] .tc-rozet { white-space: normal; max-inline-size: var(--damga-dar); }
 /* 4394 D3: fason ve dış kontrol adımında satırın işi, Adım hücresinin altında (sütunu genişletmez, sarar). */
 .tc-ua-ipucu { display: block; max-width: var(--acilir-enaz); margin-top: var(--b-1); color: var(--muted); font-size: var(--yazi-s); white-space: normal; }
 .tc-ua-ipucu-is { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }

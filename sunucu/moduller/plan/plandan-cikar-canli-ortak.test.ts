@@ -35,6 +35,6 @@ export function plandanCikarOrtami() {
     await yayinla({ calismaSurumu: await planla() });
     return [await emir(l[0]!), await emir(l[1]!), await emir(l[2]!)];
   };
-  const baslat = (id: number) => s().sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [id]);
+  const baslat = (id: number, once = '0') => s().sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() - $2::interval WHERE id = $1", [id, once]);
   return { ...o, s, emir, canli, satir, cikarKomutu, cikar, onizle, canliyaAl, ucEmir, baslat };
 }

@@ -111,4 +111,5 @@ export type { SiradakiMalzeme } from './Isim.tsx';
 export type { MalzemeEylemi } from './isim-kurallar.ts';
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';
+export { birimliMiktar } from './gorunum.ts';
 export type { YazilanKabul } from './PanelMalKabul.tsx';

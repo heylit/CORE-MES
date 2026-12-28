@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { binde, bindenMetin, type KararNeti, type KararTasimasi } from '../kurallar.ts';
-import { ayniLot, KARAR_ICIN_ALINDI, type KararYeri, type LotPayi, type LotYeri, type RedHareketi, type RedPayi, redPaylari, type RedUcu, type RedYeri, UYGUNSUZLUK_SURUYOR, uygunsuzluksuzHal } from '../red-paylari-kurallar.ts';
+import { binde, type KararNeti, type KararTasimasi } from '../kurallar.ts';
+import { ayniLot, KARAR_ICIN_ALINDI, type KararYeri, kirmizidanEksileniDus, type LotPayi, type LotYeri, type RedHareketi, type RedSonucu, type RedUcu, type RedYeri, UYGUNSUZLUK_SURUYOR, uygunsuzluksuzHal } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { kaliteDegistir } from './hareket.ts';
+import { type OkunanRedler, soyluPaylar } from './kirmizi-soyu.ts';
 
 // 5383: uygunsuzluğa alınmış parçanın kaynağı ve uygunsuzluk sürerken verilen kararın o parçaya işlenmesi.
 
@@ -19,27 +20,29 @@ export function karantinaDefteriYazicisiKaydet(y: KarantinaDefteriYazicisi | nul
 
 // kullanilabilir: yoldaki teslime ayrılan düşülmüş.
 export interface RedSatiri extends RedYeri { karantina: boolean; kullanilabilir: bigint; ayrilan: bigint }
-export interface LotunRedi { paylar: RedPayi[]; belirsiz: bigint; satirlar: RedSatiri[] }
+export interface LotunRedi extends RedSonucu { satirlar: RedSatiri[] }
+async function redHareketleriniOku(db: Db, partiIdler: readonly number[]): Promise<OkunanRedler> {
+  const ham = await sorgular.partilerinRedHareketleri(db, partiIdler);
+  const tasimalar = ham.filter((h) => h.tur === 'transfer').map((h) => h.id);
+  const sahipler = sahibiCozucu === null || tasimalar.length === 0 ? new Map() as Awaited<ReturnType<KarantinaSahibiCozucusu>> : await sahibiCozucu(db, tasimalar);
+  const uc = (partiId: number | null, konumId: number | null, statuId: number | null, kalite: KaliteDurumu): RedUcu | null => (konumId === null ? null : { partiId, konumId, statuId, kalite });
+  return {
+    birakmayan: new Set([...sahipler.values()].filter((u) => u.birakmaz).map((u) => u.kimlik)),
+    hareketler: ham.map((h): RedHareketi => ({
+      id: h.id, islem: h.islem, tur: h.tur, miktar: binde(h.miktar), uretimEmriId: h.uretimEmriId, aciklama: h.aciklama, uretimGirisi: h.uretimGirisi, geriCevirme: h.geriCevirme,
+      geriAlinanId: h.geriAlinanId, donenCikisId: h.donenCikisId, sahip: sahipler.get(h.id)?.kimlik ?? null, sartliDonen: h.sartliDonen, zaman: BigInt(h.zaman),
+      kaynak: uc(h.kaynakPartiId, h.kaynakKonumId, h.kaynakStatuId, h.kaynakKalite), hedef: uc(h.hedefPartiId, h.hedefKonumId, h.hedefStatuId, h.hedefKalite),
+    })),
+  };
+}
 export async function lotlarinRedPaylari(db: Db, partiIdler: readonly number[]): Promise<Map<number, LotunRedi>> {
   const idler = [...new Set(partiIdler)];
   if (idler.length === 0) return new Map();
-  const ham = await sorgular.partilerinRedHareketleri(db, idler);
-  const tasimalar = ham.filter((h) => h.tur === 'transfer').map((h) => h.id);
-  const sahipler = sahibiCozucu === null || tasimalar.length === 0 ? new Map() as Awaited<ReturnType<KarantinaSahibiCozucusu>> : await sahibiCozucu(db, tasimalar);
-  const birakmayan = new Set([...sahipler.values()].filter((u) => u.birakmaz).map((u) => u.kimlik));
-  const uc = (partiId: number | null, konumId: number | null, statuId: number | null, kalite: KaliteDurumu): RedUcu | null => (konumId === null ? null : { partiId, konumId, statuId, kalite });
-  const hareketler = ham.map((h): RedHareketi => ({
-    id: h.id, islem: h.islem, tur: h.tur, miktar: binde(h.miktar), uretimEmriId: h.uretimEmriId, aciklama: h.aciklama, uretimGirisi: h.uretimGirisi, geriCevirme: h.geriCevirme,
-    geriAlinanId: h.geriAlinanId, donenCikisId: h.donenCikisId, sahip: sahipler.get(h.id)?.kimlik ?? null,
-    kaynak: uc(h.kaynakPartiId, h.kaynakKonumId, h.kaynakStatuId, h.kaynakKalite), hedef: uc(h.hedefPartiId, h.hedefKonumId, h.hedefStatuId, h.hedefKalite),
-  }));
   const bakiyeler = await sorgular.partilerinRedBakiyeleri(db, idler);
-  return new Map(idler.map((partiId) => {
-    const satirlar = bakiyeler.filter((b) => b.partiId === partiId)
-      .map((b): RedSatiri => ({ konumId: b.konumId, statuId: b.statuId, karantina: b.karantina, kullanilabilir: binde(b.kullanilabilir), ayrilan: binde(b.ayrilan) }));
-    const lotun = hareketler.filter((h) => h.kaynak?.partiId === partiId || h.hedef?.partiId === partiId);
-    return [partiId, { ...redPaylari(partiId, lotun, satirlar.map((x) => ({ ...x, miktar: x.kullanilabilir + x.ayrilan })), birakmayan), satirlar }];
-  }));
+  const satirlar = new Map(idler.map((partiId) => [partiId, bakiyeler.filter((b) => b.partiId === partiId)
+    .map((b): RedSatiri => ({ konumId: b.konumId, statuId: b.statuId, karantina: b.karantina, kullanilabilir: binde(b.kullanilabilir), ayrilan: binde(b.ayrilan) }))]));
+  const paylar = await soyluPaylar(db, new Map([...satirlar].map(([p, l]) => [p, l.map((x) => ({ ...x, miktar: x.kullanilabilir + x.ayrilan }))])), (l) => redHareketleriniOku(db, l));
+  return new Map(idler.map((partiId) => [partiId, { ...paylar.get(partiId)!, satirlar: satirlar.get(partiId)! }]));
 }
 
 export type Parca = { malzemeId: number; statuId: number | null };
@@ -60,14 +63,9 @@ export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, p
     tasimalar.push(...(await sorgular.kaliteTasimalari(db, malzemeId, statuId, 'red')).map((t) => ({ ...t, uretimEmriId: null })));
   }
   const netler = await sorgular.kaliteNetleri(db, malzemeId, statuId, 'karar_bekliyor');
-  // İşsiz payın önünden sonraki adımda sayılan, sayan işin netinden düşer: sayım kırmızıdan yazılmıştır, işin kırmızı neti eksidedir.
-  if (paylar.some((p) => p.uretimEmriId === null)) {
-    for (const k of (await sorgular.kaliteNetleri(db, malzemeId, statuId, 'red')).filter((x) => binde(x.net) < 0n)) {
-      const n = netler.find((x) => x.uretimEmriId === k.uretimEmriId && ayniLot(x, k));
-      if (n !== undefined) n.net = bindenMetin(binde(n.net) + binde(k.net));
-    }
-  }
-  return { ...uygunsuzluksuzHal(satirlar, netler, paylar), tasimalar };
+  const hal = uygunsuzluksuzHal(satirlar, netler, paylar);
+  const kirmizi = paylar.some((p) => p.uretimEmriId === null) ? await sorgular.kaliteNetleri(db, malzemeId, statuId, 'red') : [];
+  return { ...hal, netler: kirmizidanEksileniDus(hal, kirmizi), tasimalar };
 }
 
 // Karar işlenirken stokta bekler görünmesi gereken parça uygunsuzluktaysa önce oradan çekilir, karar bugünkü yoluyla yazılır, serbest kalan aynı

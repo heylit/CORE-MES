@@ -10,6 +10,7 @@ import {
   etiketsizKalan,
   girdiSec,
   hammaddeninSonrakiYeri,
+  islenmemisinSiradakisi,
   islenmemisGirdi,
   kolunSonrakiYeri,
   sartliHareketPaylari,
@@ -19,6 +20,8 @@ import {
   sonrakiIstasyon,
   uretimEtiketiAdedi,
   yerindeCikanlariDus,
+  kararBekleyenEtiketler,
+  uretimEtiketiHali,
 } from './kurallar.ts';
 
 describe('stok kuralları: üretim sayımı (kart #1289)', () => {
@@ -137,7 +140,7 @@ describe('4570 teslimsiz üretim etiketi', () => {
   });
   test('5348: yerinde çıkan parça o anda basılmış en eski etiketten düşer, sığmayan sonrakine geçer; başka işin çıkışı düşmez', () => {
     const e = (an: number, acik: bigint, emirId = 1) => ({ an, acik, emirId });
-    const c = (an: number, miktar: bigint, emirId: number | null = 1) => ({ an, miktar, emirId, karsi: 'OP20', donus: false });
+    const c = (an: number, miktar: bigint, emirId: number | null = 1) => ({ an, miktar, emirId, karsi: 'OP20', donus: false, kararaCikti: false });
     const d = (an: number, miktar: bigint, karsi = 'OP20') => ({ ...c(an, miktar), karsi, donus: true });
     const kalan = (l: Parameters<typeof yerindeCikanlariDus>[0], x: Parameters<typeof yerindeCikanlariDus>[1]) => yerindeCikanlariDus(l, x).map((y) => y.acik);
     assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n)]), [3n]);
@@ -152,6 +155,29 @@ describe('4570 teslimsiz üretim etiketi', () => {
     assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n), d(30, 6n)]), [7n], 'çıkandan fazla dönen, payı etiketin üstüne çıkarmaz');
     assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n), d(30, 6n), c(40, 7n)]), [0n], 'fazla dönen sonraki çıkışı eksiltmez');
     assert.deepEqual(kalan([e(10, -2n), e(11, 3n)], [c(20, 3n)]), [-2n, 0n], 'payı biten etiket atlanır, sonrakinden fazlası düşmez');
+  });
+
+  test('5429: karar bekleyen parça, karara çıkmış payı olan etiketin en yenisindendir', () => {
+    const e = (emirId: number, an: number, acik: bigint) => ({ etiketId: an, emirId, an, acik });
+    const c = (an: number, miktar: bigint, kararaCikti: boolean, donus = false) => ({ an, miktar, emirId: 1, karsi: kararaCikti ? 'KARAR' : 'OP20', donus, kararaCikti: kararaCikti && !donus });
+    const bekleyen = (h: Parameters<typeof yerindeCikanlariDus>[1]) => yerindeCikanlariDus([e(1, 1, 6n), e(1, 2, 4n)], h).map((x) => [x.acik, x.bekleyen]);
+    assert.deepEqual(bekleyen([c(3, 6n, false), c(4, 4n, true)]), [[0n, 0n], [0n, 4n]], 'eskisi işlendi, yenisi bekliyor');
+    assert.deepEqual(bekleyen([c(3, 8n, true)]), [[0n, 6n], [2n, 2n]]);
+    assert.deepEqual(bekleyen([c(3, 8n, true), c(4, 8n, true, true)]), [[6n, 0n], [4n, 0n]], 'serbest kaldı');
+    const l = [{ etiketId: 1, bekleyen: 6n }, { etiketId: 2, bekleyen: 0n }, { etiketId: 3, bekleyen: 4n }];
+    assert.deepEqual([kararBekleyenEtiketler(l, 10n), kararBekleyenEtiketler(l, 5n), kararBekleyenEtiketler(l, 4n), kararBekleyenEtiketler(l, 0n)], [[3, 1], [3, 1], [3], []]);
+  });
+
+  test('5429: üretim etiketinin hali parçanın yerine göredir', () => {
+    const hal = (miktar: bigint, ham: bigint, acik: bigint, yolda = false, kararBekleyen = false) => { const x = uretimEtiketiHali({ miktar, ham, acik, yolda, kararBekleyen }); return [x.durum, x.hal ?? null]; };
+    assert.deepEqual(hal(10n, 10n, 6n), ['sepette', null], 'bir kısmı işlendi');
+    assert.deepEqual(hal(10n, 4n, 4n, true), ['sepette', null], 'bir kısmı yolda');
+    assert.deepEqual(hal(10n, 10n, 0n), ['teslim', 'kapandi']);
+    assert.deepEqual(hal(10n, 10n, 0n, false, true), ['sepette', 'karar-bekliyor']);
+    assert.deepEqual(hal(10n, 4n, 0n, true, true), ['sepette', 'karar-bekliyor'], 'kalanı burada bekliyor');
+    assert.deepEqual(hal(10n, 4n, 0n, true), ['yolda', null]);
+    assert.deepEqual(hal(10n, 4n, 0n), ['teslim', null], 'çoğu teslim edilmiş etiket teslim edilmiştir');
+    assert.deepEqual(hal(10n, 0n, 0n, false, true), ['teslim', null], 'hepsi gitti; satırdaki bekleyen başka parçadır');
   });
 
   test('adet: verilmezse kalanın tamamı; kalanı aşan, sıfır ya da kalan yoksa ileti', () => {
@@ -340,6 +366,24 @@ test('4750 işlenmemiş girdi: teslim alınmış, statüsüz ve ürün olmayan s
     islenmemisGirdi(x, 5, adimlar, 1), islenmemisGirdi(x, 9, adimlar, 2), islenmemisGirdi(x, 9, adimlar, 3)], [false, false, false, false, false, false]);
   const reworklu = [...adimlar, { sira: 4, opNo: 21, istasyonId: 1, statuId: null, ugramaz: true }];
   assert.equal(islenmemisGirdi(x, 9, reworklu, 1), true, 'uğranmayan rework adımı istasyonun son adımı değildir');
+});
+
+test('5417: okutulan kartta işlenmemiş malzemenin gideceği adım', () => {
+  const a = (opNo: number, istasyonId: number | null, ek: object = {}) => ({ sira: opNo / 10, opNo, istasyonId, statuId: null, ad: `Adım ${String(opNo)}`, ...ek });
+  const ops = (...n: number[]) => new Set(n);
+  const rota = [a(10, 1), a(20, 2), a(30, null), a(40, 1)];
+  const coz = (g: Partial<Parameters<typeof islenmemisinSiradakisi>[1]>, r = rota) => islenmemisinSiradakisi(r, { istasyonId: null, istek: null, urunMu: false, alanlar: ops(10), acik: ops(10, 20, 30, 40), ...g });
+  assert.deepEqual(coz({}), { opNo: 10, istasyonId: 1 }, 'depodan onu alan adıma');
+  assert.deepEqual(coz({ istek: 2 }), { opNo: 20, istasyonId: 2 }, 'açık istek önce gelir');
+  assert.deepEqual(coz({ istek: 9 }), { opNo: null, istasyonId: 9 }, 'rotada adımı olmayan istasyonun isteği');
+  assert.deepEqual(coz({ istasyonId: 1, alanlar: ops(40) }), { opNo: 40, istasyonId: 1 }, 'aynı istasyonda malzemeyi alan adım, ilk adım değil');
+  assert.deepEqual(coz({ istasyonId: 1, alanlar: ops(10, 40), acik: ops(40) }), { opNo: 40, istasyonId: 1 }, 'biten adım atlanır');
+  assert.equal(coz({ istasyonId: 1, acik: ops(20, 30, 40) }), 'artan', 'istasyonda artan sonraki istasyona gitmez');
+  assert.equal(coz({ acik: ops(20, 30, 40) }), 'artan', 'depoda artan biten adıma gitmez');
+  assert.equal(coz({ istek: 1, acik: ops(20, 30, 40) }), 'artan', 'biten adımın kapanmamış isteği');
+  assert.deepEqual(coz({ istek: 2, acik: ops(20, 30, 40) }), { opNo: 20, istasyonId: 2 }, 'artanı isteyen başka istasyon');
+  assert.notEqual(coz({ istasyonId: 1, alanlar: ops(), acik: ops(20, 30, 40) }), 'artan', 'girdisi yazılmamış rotada artan denmez');
+  assert.equal(coz({ urunMu: true, alanlar: ops() }), null, 'depodaki statüsüz ürün');
 });
 
 test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; ondan sonra fason varsa daha sonraki istasyon yazılmaz', () => {

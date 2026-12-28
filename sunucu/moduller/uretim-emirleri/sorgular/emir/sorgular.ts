@@ -503,12 +503,14 @@ export function kararBekleyenBitmisEmirleriGetir(db: Db): Promise<EmirSatiri[]> 
 
 // 5383: emirlerin adım başına karar bekleyen (ayrilan: ölçümle ayrılmış bölümü) ve kararla reddedilmiş adedi. Hatalı parça kurulunun reddi
 // bekleyenden düşmez, sayılmaz. verilebilir: karar yazılabilir; iki onayla kapanmış ya da istasyonu kalmamış (ana emre katılmış kol) emirde yazılamaz.
-export interface BekleyenKararSatiri { uretimEmriId: number; isEmriId: number | null; verilebilir: boolean; bekleyen: number; ayrilan: number; ret: number }
+// retler: ret kararları, anı mikrosaniye.
+export interface BekleyenKararSatiri { uretimEmriId: number; isEmriId: number | null; verilebilir: boolean; bekleyen: number; ayrilan: number; ret: number; retler: { adet: number; an: string }[] }
 export const bekleyenKararlariGetir = (db: Db, emirIdleri: readonly number[]): Promise<BekleyenKararSatiri[]> => db.sorgu(
   `SELECT e.id AS "uretimEmriId", s.is_emri_id AS "isEmriId", e.istasyon_id IS NOT NULL AND NOT ${KAPANISI_TAMAM} AS verilebilir,
           COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0)::int AS bekleyen,
           COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor' AND s.ayirma_id IS NOT NULL), 0)::int AS ayrilan,
-          COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS ret
+          COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS ret,
+          COALESCE(jsonb_agg(jsonb_build_object('adet', s.adet, 'an', (extract(epoch FROM COALESCE(s.karar_zamani, s.zaman)) * 1000000)::bigint::text)) FILTER (WHERE s.tur = 'red'), '[]') AS retler
      FROM uretim_emri e JOIN uretim_sayimi s ON s.emir_id = e.id AND (s.tur = 'karar_bekliyor' OR (s.tur = 'red' AND s.duzeltme))
     WHERE e.id = ANY($1::int[]) GROUP BY e.id, s.is_emri_id ORDER BY e.id, s.is_emri_id NULLS FIRST`, [[...emirIdleri]]);
 
@@ -661,6 +663,18 @@ export function sonOlaylariGetir(db: Db, emirIdleri: readonly number[]): Promise
         AND is_emri_id IS NOT DISTINCT FROM ${TERMINAL_IS_EMRI('o.emir_id')}
       ORDER BY emir_id, id DESC`,
     [[...emirIdleri]],
+  );
+}
+
+// Son olayı durdurma olan adımların duruş nedeni; nedeni yazılmamış ya da durmayan adım gelmez.
+export function adimDurusNedenleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; durusNedeniId: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT i.id AS "isEmriId", o.durus_nedeni_id AS "durusNedeniId"
+       FROM unnest($1::int[]) AS i(id)
+       JOIN LATERAL (SELECT olay, durus_nedeni_id FROM uretim_olayi_gecerli WHERE is_emri_id = i.id AND olay <> 'ayar' ORDER BY id DESC LIMIT 1) o
+         ON o.olay = 'durdur' AND o.durus_nedeni_id IS NOT NULL`,
+    [[...isEmriIdleri]],
   );
 }
 

@@ -11,7 +11,7 @@ import { isTakibiCevabi, type IsTakibiCevabi, type TakipIsi } from '#paylasilan/
 import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { emirBaslat, emirBitir, emirDurdur, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirDevam, emirDurdur, emirSayim, takipAdimlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { isTakibi } from './is-takibi.ts';
@@ -212,6 +212,39 @@ describe('operatörün iş panosu (gerçek PostgreSQL)', () => {
     assert.deepEqual([x.sutun, x.durum, x.bekleme], ['simdi', 'durdu', 'ORN takım bekliyor']);
     const sonraki = await is(op20, cerez, `?istasyon=${b.kod}`);
     assert.deepEqual([sonraki.sutun, sonraki.benim, sonraki.istasyonum, sonraki.hedef], ['onceki', false, true, 10]);
+  });
+
+  test('5433: aynı anda açık iki operasyondan her biri kendi duruş nedenini gösterir', async () => {
+    const [a, b] = [await yerKur(), await yerKur()];
+    const e = await emirAc([a, b]);
+    const [op10, op20] = [e.adimlar[0]!, e.adimlar[1]!];
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'bagimsiz' WHERE id = $1", [op20]);
+    const ikinci = await ekle("INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ('ITK-D2', 'ORN program bekliyor', 'planli', 903) RETURNING id");
+    for (const y of [a, b]) await makineyeVer(operator, y);
+    for (const id of [op10, op20]) await tx((db) => emirBaslat(db, yonetici, e.id, undefined, undefined, id));
+    const durum = async () => (await tx((db) => takipAdimlari(db, [e.id]))).get(e.id)!.map((x) => [x.opNo, x.calisma, x.bekleme, x.durusPlanli]);
+
+    await tx((db) => emirDurdur(db, yonetici, e.id, ikinci, undefined, op20));
+    assert.deepEqual(await durum(), [[10, 'calisiyor', null, null], [20, 'durdu', 'ORN program bekliyor', true]], 'yalnız ikincisi durdu');
+    assert.equal((await is(op20)).bekleme, 'ORN program bekliyor');
+    assert.equal((await is(op10)).bekleme, null);
+    await tx((db) => emirDurdur(db, yonetici, e.id, durusNedeni, undefined, op10));
+    assert.deepEqual(await durum(), [[10, 'durdu', 'ORN takım bekliyor', false], [20, 'durdu', 'ORN program bekliyor', true]], 'ikisi farklı nedenle durdu');
+  });
+
+  test('5433: sonradan düzeltilen duruş nedeni düzeltilmiş hâliyle okunur; devam edince neden kalmaz', async () => {
+    const a = await yerKur();
+    const e = await emirAc([a]);
+    const ikinci = await ekle("INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ('ITK-DZ', 'ORN eşlenen neden', 'planli', 904) RETURNING id");
+    await makineyeVer(operator, a);
+    await tx((db) => emirBaslat(db, yonetici, e.id));
+    await tx((db) => emirDurdur(db, yonetici, e.id, durusNedeni));
+    const durum = async () => (await tx((db) => takipAdimlari(db, [e.id]))).get(e.id)!.map((x) => [x.opNo, x.calisma, x.bekleme, x.durusPlanli]);
+    assert.deepEqual(await durum(), [[10, 'durdu', 'ORN takım bekliyor', false]]);
+    await o().sahip.sorgu("INSERT INTO uretim_olayi_duzeltmesi (olay_id, durus_nedeni_id, gerekce, yazan_kisi_id) SELECT max(id), $2, 'ORN eşleme', $3 FROM uretim_olayi WHERE emir_id = $1 AND olay = 'durdur'", [e.id, ikinci, yonetici.id]);
+    assert.deepEqual(await durum(), [[10, 'durdu', 'ORN eşlenen neden', true]], 'düzeltilmiş neden');
+    await tx((db) => emirDevam(db, yonetici, e.id));
+    assert.deepEqual(await durum(), [[10, 'calisiyor', null, null]]);
   });
 
   test('önceki adımın parçası sonraki istasyonda gelecek sayılır; teslim edilince verilecek düşer, çıkan artar', async () => {

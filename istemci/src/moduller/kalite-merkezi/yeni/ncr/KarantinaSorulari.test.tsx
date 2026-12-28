@@ -42,7 +42,7 @@ const bas = (kap: HTMLElement, name: string) => fireEvent.click(within(kap).getB
 const pencere = (name: string) => screen.findByRole('dialog', { name });
 
 // Açık kaydı "Tamir" kararıyla kapatıp kaydeder.
-async function kapat(cevaplar: readonly Cevap[], uc?: SunucuSecenegi['uc']) {
+async function kapat(cevaplar: readonly Cevap[], uc?: SunucuSecenegi['uc'], mrb = 'Tamir (müşteri onaylı)') {
   localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
   const { istekler, secenek } = sunucu(cevaplar, uc);
   const ekran = kmAc('uygunsuzluklar', YONETICI, { ncr: [ACIK] }, secenek);
@@ -50,7 +50,7 @@ async function kapat(cevaplar: readonly Cevap[], uc?: SunucuSecenegi['uc']) {
   fireEvent.click(within(satir).getByRole('button', { name: /Düzenle/ }));
   const form = await pencere(`${ACIK.no} düzenle`);
   yaz(form, 'Durum', 'Kapalı');
-  yaz(form, 'MRB kararı', 'Tamir (müşteri onaylı)');
+  yaz(form, 'MRB kararı', mrb);
   yaz(form, /Karar gerekçesi/, 'Müşteri onayı MO-1');
   bas(form, 'Kaydet');
   // Kapanış yazılmadıysa: form açık, yazılanlar yerinde, "güncellendi" denmemiş. Form adıyla aranmaz: terim işareti (TerimIsaretleri)
@@ -124,6 +124,44 @@ describe('5383 kapanış penceresi parçanın önceki hâlini söyler', () => {
     bas(ikinci, "NCR'yi kapat");
     await screen.findByText('NCR güncellendi');
     expect(istekler[2]!.serbestMiktarlar).toEqual([]);
+  });
+});
+
+describe('5398, 5414 adedi kişinin yazacağı parça', () => {
+  const YAPILDI = '5 adet ORN-L7 malzemesinden yapıldı.';
+
+  it('uygunsuz malzemeden yapılan ürünün adedi boş gelir, nereden yapıldığı yazar; boş bırakılınca gönderilmez', async () => {
+    const { istekler } = await kapat([() => adetIster(lot(7, '35'), lot(8, '5', { onerilen: '', notlar: [YAPILDI] })), yazildi]);
+    const p = await pencere(ADET);
+    expect(within(p).getAllByRole<HTMLInputElement>('textbox').map((g) => g.value)).toEqual(['35', '']);
+    within(p).getByText(YAPILDI);
+    bas(p, "NCR'yi kapat");
+    await screen.findByText('Miktarı 0 ile 5 arasında, en çok üç ondalıkla yazın.');
+    expect(istekler).toHaveLength(1);
+    yaz(p, 'Lot ORN-L8 (en çok 5)', '3');
+    bas(p, "NCR'yi kapat");
+    await screen.findByText('NCR güncellendi');
+    expect(istekler[1]!.serbestMiktarlar).toEqual([{ partiId: 7, miktar: '35' }, { partiId: 8, miktar: '3' }]);
+  });
+
+  it('"Yeniden işle" kararında pencere kontrolü geçen adedi ister; karar değişmeden gider', async () => {
+    const { istekler } = await kapat([() => adetIster(lot(7, '4', { onerilen: '' })), yazildi], undefined, 'Yeniden işle');
+    const p = await pencere('Yeniden işlenip kontrolü geçen adet');
+    expect(within(p).getByRole<HTMLInputElement>('textbox').value).toBe('');
+    yaz(p, 'Lot ORN-L7 (en çok 4)', '3');
+    bas(p, "NCR'yi kapat");
+    await screen.findByText('NCR güncellendi');
+    expect(istekler[1]).toMatchObject({ govde: { mrb: 'Yeniden işle' }, serbestMiktarlar: [{ partiId: 7, miktar: '3' }] });
+  });
+
+  it('kontrol notu istenince nedeni yazılır, form açık kalır, adet sorulmuş sayılmaz', async () => {
+    const NOT = 'Yeniden işlenen parçanın ne ile kontrol edildiğini karar gerekçesine yazın (rapor no ya da ölçü aleti).';
+    const { yazilmadi } = await kapat([() => adetIster(lot(7, '4', { onerilen: '' })), () => json(400, { kod: 'DOGRULAMA', mesaj: NOT })], undefined, 'Yeniden işle');
+    const p = await pencere('Yeniden işlenip kontrolü geçen adet');
+    yaz(p, 'Lot ORN-L7 (en çok 4)', '4');
+    bas(p, "NCR'yi kapat");
+    await screen.findByText(NOT);
+    yazilmadi();
   });
 });
 

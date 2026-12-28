@@ -1,5 +1,5 @@
 // Üretim sayımının stoğa yansıması ve istasyon sepeti.
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { IstasyonEtiketleriCevabi, KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { binde, bindenMetin } from './ortak.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) ------------------------------------------------------------------------------
@@ -182,6 +182,25 @@ export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiI
   return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[baskaAlan === undefined ? i : Math.max(0, i - 1)]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
+// 5417: okutulan kartta işlenmemiş malzemenin gideceği adım. Açık isteğin istasyonu önce gelir; istasyondaki malzeme orada onu alan bitmemiş
+// adım varsa orada işlenir. Malzemeyi alan adımların hepsi bittiyse artandır, sonraki adıma gitmez. Depodaki statüsüz ürünün hangi adımdan
+// çıktığı bilinmez, adım uydurulmaz.
+export function islenmemisinSiradakisi(rota: readonly SepetAdimi[], g: {
+  istasyonId: number | null; istek: number | null; urunMu: boolean; alanlar: ReadonlySet<number>; acik: ReadonlySet<number>;
+}): { opNo: number | null; istasyonId: number | null } | 'artan' | null {
+  const yol = rota.filter((a) => a.ugramaz !== true).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  const alan = yol.filter((a) => g.alanlar.has(a.opNo));
+  const artan = alan.length > 0 && !alan.some((a) => g.acik.has(a.opNo));
+  // Bitmiş adımın kapanmamış isteği malzemeyi oraya çağırmaz.
+  if (artan && (g.istek === null || alan.some((a) => a.istasyonId === g.istek))) return 'artan';
+  if (g.istek !== null) return { opNo: yol.find((a) => a.istasyonId === g.istek && g.acik.has(a.opNo))?.opNo ?? null, istasyonId: g.istek };
+  const burada = g.istasyonId === null ? undefined : yol.find((a) => a.istasyonId === g.istasyonId && g.acik.has(a.opNo) && (g.alanlar.size === 0 || g.alanlar.has(a.opNo)));
+  if (burada !== undefined) return { opNo: burada.opNo, istasyonId: burada.istasyonId };
+  if (g.urunMu && g.istasyonId === null) return null;
+  const s = g.urunMu ? sonrakiIstasyon(rota, g.istasyonId!, null) : hammaddeninSonrakiYeri(rota, g.istasyonId, g.alanlar);
+  return !('yok' in s) ? { opNo: s.opNo, istasyonId: s.istasyonId } : 'adim' in s && s.yok === 'fason' ? { opNo: s.adim.opNo, istasyonId: null } : null;
+}
+
 // Dallı rotada adımın ardı, onu öncül gösteren adımdır; öncül listesi olmayan adım (null) rotada kendinden hemen önceki adımı izler.
 // Uğramadığı adımın yerine onun ardı gelir. Birden çok ardıl varsa sırası önde olan yazılır.
 function ardil(adimlar: readonly SepetAdimi[], a: SepetAdimi): SepetAdimi | undefined {
@@ -263,7 +282,8 @@ export function uretimEtiketiAdedi(sepetteki: string, acikEtiketli: string, iste
 // eskisinden düşer; sığmayan sonrakine geçer. Yanılırsa bir etiket fazla basılır. Emirsiz çıkış (sayım eksiği) her işin etiketinden düşer.
 // Sayım geri alınınca parça gittiği satırdan ters yönde döner: dönüş, aynı yere en son çıkanı siler. Yeni sayılan parçanın çıkışı olmadığından
 // payı açmaz.
-export interface EtiketCikisi { emirId: number | null; an: number; miktar: bigint; karsi: string | null; donus: boolean }
+// kararaCikti: parça aynı satırda kalite kararı beklemeye geçti; etiketin böyle çıkan payı `bekleyen`dir (5429).
+export interface EtiketCikisi { emirId: number | null; an: number; miktar: bigint; karsi: string | null; donus: boolean; kararaCikti: boolean }
 function donusleriDus(hareketler: readonly EtiketCikisi[]): EtiketCikisi[] {
   const cikislar: EtiketCikisi[] = [];
   for (const h of [...hareketler].sort((a, b) => a.an - b.an)) {
@@ -277,18 +297,41 @@ function donusleriDus(hareketler: readonly EtiketCikisi[]): EtiketCikisi[] {
   }
   return cikislar;
 }
-export function yerindeCikanlariDus<T extends { emirId: number; an: number; acik: bigint }>(etiketler: readonly T[], hareketler: readonly EtiketCikisi[]): T[] {
-  const sonuc = etiketler.map((e) => ({ ...e }));
+export function yerindeCikanlariDus<T extends { emirId: number; an: number; acik: bigint }>(etiketler: readonly T[], hareketler: readonly EtiketCikisi[]): (T & { bekleyen: bigint })[] {
+  const sonuc = etiketler.map((e) => ({ ...e, bekleyen: 0n }));
   for (const c of donusleriDus(hareketler)) {
     let kalan = c.miktar;
     for (const e of sonuc) {
       if (e.acik <= 0n || e.an >= c.an || (c.emirId !== null && c.emirId !== e.emirId)) continue;
       const m = e.acik < kalan ? e.acik : kalan;
       e.acik -= m;
+      if (c.kararaCikti) e.bekleyen += m;
       kalan -= m;
     }
   }
   return sonuc;
+}
+// 5429: satırda hâlâ karar bekleyen parça, karara çıkmış payı olan etiketlerin en yenisinden dağıtılır: çıkış en eskiden düştüğü için kararı
+// verilip satırdan ayrılan da en eskinindir.
+export function kararBekleyenEtiketler(etiketler: readonly { etiketId: number; bekleyen: bigint }[], bakiye: bigint): number[] {
+  let kalan = bakiye;
+  const sonuc: number[] = [];
+  for (const e of [...etiketler].sort((a, b) => b.etiketId - a.etiketId)) {
+    if (kalan <= 0n) break;
+    if (e.bekleyen <= 0n) continue;
+    sonuc.push(e.etiketId);
+    kalan -= e.bekleyen;
+  }
+  return sonuc;
+}
+// 5429: üretim etiketinin terminaldeki hali. ham: teslime bağlanmamış pay; acik: ondan yerinde çıkan (5348) da düşülmüş, sepetin saydığı pay.
+// Çıkan payı aynı satırda kalite kararı bekliyorsa (kararBekleyen) etiketi üstündedir. Bir kısmı teslim edilmiş etiket, kalanı
+// yerinde bitse de teslim edilmiş sayılır.
+export function uretimEtiketiHali(e: { miktar: bigint; ham: bigint; acik: bigint; yolda: boolean; kararBekleyen: boolean }): Pick<IstasyonEtiketleriCevabi['etiketler'][number], 'durum' | 'hal'> {
+  if (e.acik > 0n) return { durum: 'sepette' };
+  if (e.ham > 0n && e.kararBekleyen) return { durum: 'sepette', hal: 'karar-bekliyor' };
+  if (e.yolda) return { durum: 'yolda' };
+  return e.ham >= e.miktar ? { durum: 'teslim', hal: 'kapandi' } : { durum: 'teslim' };
 }
 // 4570 D3: teslim satırın açık etiketli payından önce düşer; pay en eski etiketten dağıtılır. Döner: etiket -> bağlanan (binde) ve etiketsiz kalan.
 export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: number; acik: bigint }[]): { baglar: { etiketId: number; miktar: bigint }[]; etiketsiz: bigint } {

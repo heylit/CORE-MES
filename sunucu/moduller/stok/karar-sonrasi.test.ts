@@ -230,7 +230,8 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
     const c = await reworke(h.kayit);
     assert.notEqual(c.teslimler[0]!.id, a.teslimler[0]!.id);
     await teslim('operator', c.teslimler[0]!, '1');
-    assert.equal((await sonraki(h.kayit))?.durum, 'ulasti');
+    const ulasan = await sonraki(h.kayit);
+    assert.deepEqual([ulasan?.durum, ulasan?.islenecekIstasyonId], ['ulasti', x.ist[1]!.id], '5429: rework adımı orada bitmedi');
     assert.equal(await lotStogu(x, w), 'B/hm1/-/serbest=1');
     assert.equal((await reworkeIste(h.kayit)).durum, 409);
 
@@ -239,10 +240,13 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
     await bitir(x.e);
     await basla(h.kol, null);
     await bitir(h.kol, 1);
+    assert.equal((await sonraki(h.kayit))?.islenecekIstasyonId, undefined, '5429: orada işi bitti');
     await tasi(x, w, 1, x.ist[1]!, x.ist[0]!, null);
+    assert.equal((await sonraki(h.kayit))?.islenecekIstasyonId, x.ist[0]!.id, '5429: döndü, adımı yeniden geçecek');
     await basla(h.kol, null);
     await bitir(h.kol, 1);
     assert.equal(await stok(x), 'A/hm1/10/serbest=10');
+    assert.equal((await sonraki(h.kayit))?.islenecekIstasyonId, undefined, '5429: rework bitti');
     await defterTutar(x);
   });
 
@@ -250,7 +254,8 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
     const { x, h } = await hataliKur();
     await karar(h.kayit, 'rework');
     await kaynakYaz(h.kol, x.ist[0]!.makine);
-    assert.equal((await sonraki(h.kayit))?.durum, 'ulasti');
+    const burada = await sonraki(h.kayit);
+    assert.deepEqual([burada?.durum, burada?.islenecekIstasyonId], ['ulasti', x.ist[0]!.id]);
     assert.match((await reworkeIste(h.kayit)).govde.mesaj, /zaten rework istasyonunda/);
     await say(x.e, 9, (await bugunku(h.lot.id)).id);
     await bitir(x.e);

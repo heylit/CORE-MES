@@ -271,10 +271,15 @@ describe('terminalde yükleme (3389 a)', () => {
     expect((screen.getByRole('button', { name: /İrsaliyeyi yaz, bitir/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('sekme sayısı yüklemesi bitmemiş araçtır; stok.cikis olmayana istek gitmez', async () => {
+  it('sekme sayısı yüklemesi bitmemiş duraktır, aynı aracın iki açık durağı iki sayılır; stok.cikis olmayana istek gitmez', async () => {
     kur();
     sar(<Sayi />);
     expect((await screen.findByText('1')).textContent).toBe('1');
+    cleanup();
+    kur({ satirlar: [kalem({}), kalem({ anahtar: 'kalem:32', kalemId: 32, is: { id: 2, tarih: GUN_PLANI.tarih, durum: 'planlandi', tetiklendi: '2026-10-08T08:00:00+03:00' } })] });
+    sar(<><Sayi /><Duraklar /></>);
+    expect((await screen.findByText('2')).textContent).toBe('2');
+    expect(screen.getByLabelText('duraklar').textContent!.split(' | ').filter((d) => !d.endsWith('bitti')).every((d) => d.startsWith('Kamyonet 1 '))).toBe(true);
     cleanup();
     const istekler = kur({ kullanici: { id: 6, ad: 'ORN', islemler: ['stok.giris'] } });
     sar(<Sayi />);

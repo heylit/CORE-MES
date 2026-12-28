@@ -30,14 +30,28 @@ export const uretimLotlariListe = (db: Db, sinir: number): Promise<UretimLotuHam
     ORDER BY r.kayit_zamani DESC, r.id DESC
     LIMIT $1`, [sinir]);
 // 4620 D7e: listedeki lotların şimdiki hâli, lotun kendi partilerinin (T2) artı bakiyesinden: yer, statü (son OP), kalite. Tek sorgu.
-export interface UretimLotuStokHam { lotId: number; malzemeId: number; konumId: number; konumKod: string; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }
+export interface UretimLotuStokHam { lotId: number; malzemeId: number; konumId: number; konumKod: string; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }
 export const uretimLotlariStogu = (db: Db, lotIdler: readonly number[]): Promise<UretimLotuStokHam[]> =>
   lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `SELECT p.refakat_partisi_id AS "lotId", b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS "konumKod", b.statu_id AS "statuId",
+    `SELECT p.refakat_partisi_id AS "lotId", b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS "konumKod", p.id::int AS "partiId", b.statu_id AS "statuId",
         b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar
        FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id JOIN stok_konum k ON k.id = b.konum_id
       WHERE p.refakat_partisi_id = ANY($1::int[]) AND b.miktar > 0
       ORDER BY p.refakat_partisi_id, p.id, b.ilk_giris, b.id`, [lotIdler]);
+// 5427: partilerin numaralı lotu; lotsuz partide satır yoktur.
+export interface PartininLotuHam { partiId: number; lotId: number; lotNo: string; kaliteKarari: string | null; kayitli: boolean }
+export const partilerinLotlari = (db: Db, partiIdler: readonly number[]): Promise<PartininLotuHam[]> =>
+  partiIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT p.id::int AS "partiId", r.id::int AS "lotId", r.lot_no AS "lotNo", r.kalite_karari AS "kaliteKarari", r.hatali_kaydi_id IS NOT NULL AS kayitli
+       FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = ANY($1::int[]) AND r.lot_no IS NOT NULL ORDER BY p.id`, [[...partiIdler]]);
+// 5427: hatalı ayrıldıktan sonra lottan elle çıkarılan ya da sayımda eksik bulunan (geri alınmamış) parça; varsa son yazılanın türü.
+export const hatalidanSonraCikan = async (db: Db, lotId: number, kayitIdler: readonly number[]): Promise<'sayim' | 'cikis' | null> =>
+  (await db.tek<{ tur: 'sayim' | 'cikis' }>(
+    `SELECT CASE h.tur WHEN 'sayim_eksik' THEN 'sayim' ELSE 'cikis' END AS tur FROM stok_hareketi h JOIN stok_parti p ON p.id = h.parti_id
+      WHERE p.refakat_partisi_id = $1 AND (h.tur = 'sayim_eksik' OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('fire', 'numune', 'diger') AND h.is_emri_id IS NULL))
+        AND h.zaman >= (SELECT min(r.kayit_zamani) FROM stok_refakat_partisi r WHERE r.hatali_kaydi_id = ANY($2::int[]))
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      ORDER BY h.id DESC LIMIT 1`, [lotId, [...kayitIdler]]))?.tur ?? null;
 // 4655: emirlerin açık (iptal ve birleşmiş olmayan) üretim lotları; Üretim emri işleri adetlerin yerini bunlardan okur.
 export const emirlerinAcikLotlari = (db: Db, emirIdler: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> =>
   emirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
@@ -244,12 +258,12 @@ export const hataliYoldakiTeslimler = (db: Db, kayitId: number, kilit = false): 
     ORDER BY t.id${kilit ? ' FOR UPDATE OF t' : ''}`, [kayitId]);
 // Kaydın lotu ve payının durduğu yerler; payı ayrılmamış lotta tek satır, yeri boş.
 export interface HataliPayYeri {
-  kayitId: number; kararli: boolean; konumId: number | null; konumTuru: string | null; konumAd: string | null; istasyonId: number | null; hedefAd: string | null; hedefIstasyonId: number | null;
+  kayitId: number; karar: string | null; konumId: number | null; konumTuru: string | null; konumAd: string | null; istasyonId: number | null; hedefAd: string | null; hedefIstasyonId: number | null;
   teslimNo: string | null; teslimId: number | null; teslimSurum: number | null; gonderim: string | null; alinma: string | null;
 }
 export const hataliPayYerleri = (db: Db, kayitIdler: readonly number[]): Promise<HataliPayYeri[]> =>
   kayitIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `SELECT r.hatali_kaydi_id::int AS "kayitId", r.kalite_karari IS NOT NULL AS kararli, b.konum_id AS "konumId", k.tur AS "konumTuru", COALESCE(k.ad, k.kod) AS "konumAd", k.istasyon_id AS "istasyonId",
+    `SELECT r.hatali_kaydi_id::int AS "kayitId", r.kalite_karari AS karar, b.konum_id AS "konumId", k.tur AS "konumTuru", COALESCE(k.ad, k.kod) AS "konumAd", k.istasyon_id AS "istasyonId",
             COALESCE(h.ad, h.kod) AS "hedefAd", h.istasyon_id AS "hedefIstasyonId", t.no AS "teslimNo", t.id::int AS "teslimId", t.surum AS "teslimSurum", ${zamanMetni('t.gonderim')} AS gonderim,
             (SELECT ${zamanMetni('max(x.kapanis)')} FROM stok_teslim x WHERE x.uretim_emri_id = r.uretim_emri_id AND x.parti_id = p.id AND x.durum = 'teslim' AND x.kaynak_kimligi LIKE 'hatali:%') AS alinma
        FROM stok_refakat_partisi r LEFT JOIN stok_parti p ON p.refakat_partisi_id = r.id LEFT JOIN stok_bakiye b ON b.parti_id = p.id AND b.miktar > 0
@@ -257,6 +271,10 @@ export const hataliPayYerleri = (db: Db, kayitIdler: readonly number[]): Promise
        LEFT JOIN stok_teslim t ON t.durum = 'yolda' AND t.uretim_emri_id = r.uretim_emri_id AND t.parti_id = p.id AND t.kaynak_konum_id = b.konum_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id
        LEFT JOIN stok_konum h ON h.id = t.hedef_konum_id
       WHERE r.hatali_kaydi_id = ANY($1::int[]) AND r.durum = 'acik' ORDER BY r.hatali_kaydi_id, b.id`, [[...kayitIdler]]);
+// Reddedilmiş ve kendi lotunda duran payı bu konumda olan kayıtlar.
+export const konumdakiRedKayitlar = async (db: Db, konumId: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT DISTINCT r.hatali_kaydi_id::int AS id FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+    WHERE b.konum_id = $1 AND b.miktar > 0 AND b.kalite_durumu = 'red' AND r.kalite_karari = 'red' AND r.hatali_kaydi_id IS NOT NULL ORDER BY 1`, [konumId])).map((x) => x.id);
 // Lotun, kararından sonra yola çıkmış ve alınmamış teslimleri (kararTeslimKimligi).
 export const kararYoldakiTeslimler = (db: Db, kayitId: number, lotId: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.durum = 'yolda' AND starts_with(t.kaynak_kimligi, 'karar:' || $1::int || ':')

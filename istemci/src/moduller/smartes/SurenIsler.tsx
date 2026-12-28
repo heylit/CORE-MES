@@ -32,7 +32,7 @@ export function SurenIsler() {
     <Kart baslik="Aktarım açılırken süren işler">
       <div className="tc-smartes tc-ob">
         <p className="tc-smartes-aciklama">
-          Bu işler sayım aktarımı açılmadan ya da istasyon SmartES’e geçmeden önce başladı; adetleri ve hurdaları CORE’a kendiliğinden girmez. Önce SmartES’te işi bitirip yeniden başlatın: yeni kaydın adedi kendiliğinden gelir. Sonra aradaki adedi Üretim akışında elle girin; sorulursa “SmartES’e girilmeyecek” seçin. İstasyonda elle giriş kapalıysa önce istasyondan açın. Bitenler 30 gün görünür.
+          Bu işler sayım aktarımı açılmadan ya da istasyon SmartES’e geçmeden önce başladı; adetleri ve hurdaları CORE’a kendiliğinden girmez. Önce SmartES’te işi bitirip yeniden başlatın: yeni kaydın adedi kendiliğinden gelir. Sonra aradaki adedi Üretim emirlerinin Kayıtlar sayfasında elle girin; sorulursa “SmartES’e girilmeyecek” seçin. İstasyonda elle giriş kapalıysa önce istasyondan açın. Bitenler 30 gün görünür.
         </p>
         {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Liste alınamadı')} yenile={() => { void liste.refetch(); }} />}
         {veri && veri.toplam > veri.satirlar.length && <p className="tc-smartes-aciklama">{`${veri.toplam} işten en yeni ${veri.satirlar.length} tanesi gösteriliyor.`}</p>}

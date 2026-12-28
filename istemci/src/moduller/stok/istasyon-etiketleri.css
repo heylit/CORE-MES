@@ -26,6 +26,8 @@
 .tc-et-eylem .tc-rozet, .tc-et-eylem .tc-dugme { white-space: nowrap; }
 /* 5346 D5: kırmızı yalnız simgede ve adettedir; ne olduğunu başlık ve rozet yazıyla söyler. */
 .tc-et-hatali h3 > .tc-simge, .tc-et-hatali-adet { color: var(--stop); }
+/* 5429: önceki bölümde kırmızı yoktur. */
+.tc-et-onceki .tc-et-hatali h3 > .tc-simge, .tc-et-onceki .tc-et-hatali-adet { color: var(--muted); }
 .tc-et-hatali-adet { white-space: nowrap; }
 .tc-et-hatali .tc-dugme { min-block-size: var(--dokunma); }
 .tc-et-hatali :is(.tc-et-rozetler, .tc-et-dugmeler) { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--b-2); }

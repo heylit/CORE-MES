@@ -258,9 +258,9 @@ export async function donenParcayiGeriTasi(db: Db, kisiId: number, d: DonenSayim
   const yerindeki = art(kalan - cevrilen);
   if (yerindeki === 0n || yerindeki > yerinde) return tasinan;
   const { ustleri } = await emirAilesi(db, d.emirler);
-  // Karar beklemeyen sayım kaliteyi değil, yalnız son adımın kendi statüsü varsa statüyü çevirmiştir.
+  // Karar beklemeyen sayım kaliteyi değil, yalnız son adımın kendi statüsü varsa statüyü çevirmiştir: şartlı dönen parça da sayılmıştır (5435).
   const yalnizStatu = d.kalite === 'serbest';
-  const satirlar = (await duranlar(yalnizStatu && d.statuId !== null ? FASON_KALITELERI : [d.kalite])).filter(lotlari([...d.emirler, ...ustleri(d.uretimEmriId)]));
+  const satirlar = (await duranlar(yalnizStatu ? FASON_KALITELERI : [d.kalite])).filter(lotlari([...d.emirler, ...ustleri(d.uretimEmriId)]));
   // 5420: parça sayımdan önceki hâline döner; şartlı dönen serbest kalmaz. İşin yeni girişi olan bekleyenin önceki hâli yoktur, burada dönmez.
   const donecek: (IstasyonHali & { onceki: Pick<CevirmeKaynagi, 'statuId' | 'kalite'>; miktar: bigint })[] = [];
   if (!yalnizStatu || d.statuId !== null) for (const b of satirlar) {

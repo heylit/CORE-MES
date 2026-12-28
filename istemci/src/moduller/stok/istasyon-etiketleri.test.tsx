@@ -57,7 +57,7 @@ describe('4569 terminal etiket satırı', () => {
     expect((await satirDugmesi()).dataset['durum']).toBe('tamam');
     expect(screen.getByText('Tamam')).toBeTruthy();
     cleanup();
-    kur(OPERATOR, sepetler([], null));
+    kur(OPERATOR, sepetler([], null), { 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(200, { etiketler: [] }) });
     await waitFor(async () => expect((await satirDugmesi()).getAttribute('aria-label')).toBe('Etiketler: 0 / 0 etiketli, henüz üretim yok'));
     cleanup();
     kur(SALT_OKUR, sepetler([satir({})], null));
@@ -148,7 +148,7 @@ describe('5346 terminalde hatalı parça etiketi', () => {
     expect(await screen.findByText('hatalılar okunamadı')).toBeTruthy();
     expect(screen.queryByText('Tamam')).toBeNull();
     cleanup();
-    kur(OPERATOR, sepetler([], null), liste(HATALI));
+    kur(OPERATOR, sepetler([], null), { 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(200, { etiketler: [], hataliParcalar: [HATALI] }) });
     await waitFor(async () => expect(etiketi(await satirDugmesi())).toBe('Etiketler: 0 / 0 etiketli, henüz üretim yok, 1 hatalı etiketi basılacak'));
     expect(screen.queryByText('üretim yok')).toBeNull();
   });
@@ -232,7 +232,7 @@ describe('5429 önceki etiketler birikmez', () => {
 
   it('hepsi gittiyse satır "sağlam parça yok" der ve yine açılır; yalnız önceki etiket varsa "basılmadı" yazmaz', async () => {
     kur(OPERATOR, sepetler([], '13.000'), cevap([etiket(21, 'teslim')]));
-    await waitFor(async () => expect((await satirDugmesi()).getAttribute('aria-label')).toBe('Etiketler: 0 / 0 etiketli, sağlam parça yok'));
+    await waitFor(async () => expect((await satirDugmesi()).getAttribute('aria-label')).toBe('Etiketler: sağlam parça yok'));
     expect(screen.queryByText('Tamam')).toBeNull();
     const pencere = await ac();
     expect(await within(pencere).findByText('Burada ya da yolda etiketli parça yok.')).toBeTruthy();
@@ -242,6 +242,10 @@ describe('5429 önceki etiketler birikmez', () => {
     cleanup();
     kur(OPERATOR, sepetler([], '13.000'), { 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(500, { kod: 'IC_HATA', mesaj: 'ORN' }) });
     expect(await screen.findByText('hatalılar okunamadı')).toBeTruthy();
+    cleanup();
+    kur(OPERATOR, sepetler([], '0.000'), { 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(500, { kod: 'IC_HATA', mesaj: 'ORN' }) });
+    expect(await screen.findByText('hatalılar okunamadı')).toBeTruthy();
+    expect(screen.queryByText('üretim yok')).toBeNull();
   });
 
   it('hurdanın etiketi tarayıcıdan basılınca satır Önceki etiketler bölümüne iner; kâğıdı yazdırma penceresi kapanana kadar durur', async () => {
@@ -269,16 +273,25 @@ describe('5429 önceki etiketler birikmez', () => {
     expect(onceki(pencere)).toBeNull();
   });
 
-  it('hatalı: karar, etiket ya da gidecek yer bekleyen güncel; hurda, red ve yerine ulaşan önceki', async () => {
+  it('parçası yerinde biten etiket "Kapandı" yazar ve öncekidir; burada karar bekleyen günceldir; hiç teslim yokken de "üretim yok" denmez', async () => {
+    kur(OPERATOR, sepetler([], null), cevap([{ ...etiket(12, 'sepette', 'uretim-etiketi'), hal: 'karar-bekliyor' }, { ...etiket(11, 'teslim', 'uretim-etiketi'), hal: 'kapandi' }]));
+    await waitFor(async () => expect((await satirDugmesi()).getAttribute('aria-label')).toBe('Etiketler: sağlam parça yok'));
+    const pencere = await ac();
+    expect((await within(within(pencere).getByRole('region', { name: 'Basılan' })).findByRole('listitem')).textContent).toMatch(/^ET-000012.*Karar bekliyorYeniden bas$/);
+    expect(onceki(pencere)!.querySelector('li')!.textContent).toMatch(/^ET-000011.*KapandıYeniden bas$/);
+    expect(within(pencere).queryByText(/henüz üretim yok/)).toBeNull();
+  });
+
+  it('hatalı: karar, etiket ya da gidecek yer bekleyen güncel; hurda, red ve başka istasyona ulaşan önceki; reworkü burada bekleyen güncel', async () => {
     const yeri = (durum: 'istasyon-bekliyor' | 'fason' | 'gonderilebilir' | 'yolda' | 'ulasti' | 'red') => ({ durum, yer: null, hedef: null, teslimNo: null });
     kur(OPERATOR, sepetler([satir({})], null), cevap([], [
       hatali(1, {}), hatali(2, { karar: 'hurda', etiket: 'bekliyor' }), hatali(3, { karar: 'rework', sonraki: yeri('istasyon-bekliyor') }), hatali(4, { karar: 'rework', sonraki: yeri('fason') }),
       hatali(5, { karar: 'rework', sonraki: yeri('gonderilebilir') }), hatali(6, { karar: 'rework', sonraki: yeri('yolda') }),
-      hatali(7, { karar: 'hurda' }), hatali(8, { karar: 'red', sonraki: yeri('red') }), hatali(9, { karar: 'rework', sonraki: yeri('ulasti') }), hatali(10, { karar: 'rework', etiket: 'basilmadi' }),
+      hatali(7, { karar: 'hurda' }), hatali(8, { karar: 'red', sonraki: yeri('red') }), hatali(9, { karar: 'rework', sonraki: { ...yeri('ulasti'), islenecekIstasyonId: 3 } }), hatali(11, { karar: 'rework', sonraki: { ...yeri('ulasti'), islenecekIstasyonId: 2 } }), hatali(10, { karar: 'rework', etiket: 'basilmadi' }),
     ]));
     const pencere = await ac();
     const bolum = await within(pencere).findByRole('region', { name: 'Hatalı parçalar' });
-    expect(kodlar(bolum)).toEqual(['ORN-H1', 'ORN-H2', 'ORN-H3', 'ORN-H4', 'ORN-H5', 'ORN-H6']);
+    expect(kodlar(bolum)).toEqual(['ORN-H1', 'ORN-H2', 'ORN-H3', 'ORN-H4', 'ORN-H5', 'ORN-H6', 'ORN-H11']);
     expect(kodlar(onceki(pencere))).toEqual(['ORN-H7', 'ORN-H8', 'ORN-H9', 'ORN-H10']);
     expect(within(onceki(pencere)!).getAllByRole('button', { name: /yeniden bas$/, hidden: true })).toHaveLength(3);
   });

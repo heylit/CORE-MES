@@ -86,6 +86,7 @@ import {
   bindenMetin,
   birimTopla,
   birlestirmeEksikDal,
+  kotuParcaGitmez,
   bulunamayanKararIletisi,
   dalYolu,
   fasonDonusParcaGitmedi,
@@ -859,6 +860,7 @@ async function dallariGonder(db: Db, olay: FasonHareketiOlayi, d: { h: FasonHare
   if (eksikler.length > 0) throw cakisma(birlestirmeEksikDal(h.adet, eksikler), { hazirAdet: Math.min(...eksikler.map((e) => e.giden)) });
   olay.tasinamayan = 0;
 }
+const fasonDonusuAciklamasi = (emirNo: string, opNo: number): string => `Fason dönüşü · emir ${emirNo} · OP ${String(opNo)}`;
 // Bir parçayı firmanın Yolda konumuna taşır; taşınamayan adet döner.
 async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, yari, kaynak, hedef, aciklama }: Gonderim): Promise<number> {
   const adim: FasonAdimi = { uretimEmriId: h.uretimEmriId, isEmriId: h.isEmriId };
@@ -887,6 +889,20 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
   };
   // 4000: taşınan stok miktarı adede çevrilir; eksik adet gidişi yazan uca döner.
   const eksikAdet = (): number => h.adet - tasinanAdet(miktar - kalan, h.adet, p.birim, oncekiAdet, f.hareket);
+  // 5432: sağlam parça yetmezken işin kırmızısı ya da bekleyeni varsa gidiş yazılmaz (sonEksik: onaylı eksiden sonra kalan); yoksa 4000 sürer.
+  // Birleşen dalın eksiğini dallariGonder reddeder.
+  const kotuyleTamamlanmaz = async (eksik: number, sonEksik: number, statuId: number | null | undefined): Promise<void> => {
+    if (sonEksik <= 0 || yari?.dalOp !== undefined) return;
+    const is = await isEmriOzeti(db, h.isEmriId);
+    const kotu = await sorgular.fasonaGidemeyenler(db, {
+      malzemeId: p.malzemeId, statuId, emirler: await fasonPartiEmirleri(db, adim), donus: fasonDonusuAciklamasi(is?.emirNo ?? '', is?.opNo ?? 0),
+    });
+    const parca = (m: string): number => Number(tamAdetSayisi(binde(m), p.birim, f.hareket));
+    const hazirAdet = h.adet - eksik;
+    const ret = kotuParcaGitmez({ adet: h.adet, hazir: hazirAdet, red: parca(kotu.red), bekleyen: parca(kotu.bekleyen) });
+    // Depodan çıkan işin birkaç kalemi birlikte gider; ret hangisinin olduğunu söyler.
+    if (ret !== null) throw cakisma(olay.sevkKalemiId === null || is === null ? ret : `${is.emirNo} OP ${String(is.opNo)}: ${ret}`, { hazirAdet });
+  };
   // 4298 (D4 e, f): 'rota' emirde önceki adım fason ya da dış kontrol olduğunda parça önceki dönüşün TMI girişindedir; doğrudan sevk aynı
   // işlemdeki girişin konumundan alır.
   if (olay.dogrudanSevk !== undefined || (kaynak === null && rotaKontrollu((await uretimEmriOzeti(db, h.uretimEmriId))?.kontrolModeli))) {
@@ -906,10 +922,12 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
       }
       if (olay.dogrudanSevk === undefined && yari !== null) await elleVerilenden(t, { ...yari, statuId: statuId ?? null });
     }
-    return eksikAdet();
+    const eksik = eksikAdet();
+    if (olay.dogrudanSevk === undefined) await kotuyleTamamlanmaz(eksik, eksik, statuId);
+    return eksik;
   }
   // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) istasyondan parça taşınmaz; 4657 D4 depoya bakar, kalan eksik sayılır.
-  // Şartlı kabul edilen parça serbest parça istasyonda ve depoda bitince gider. Emrin ürününde (girdisiz rota) karar bekleyen ve red parça, ikisi de yetmeyince gider (5432).
+  // Şartlı kabul edilen parça serbest parça istasyonda ve depoda bitince gider. Karar bekleyen ve red parça gitmez (5432).
   for (const t of turlar) {
     await yerden(FASON_ALANI, t, p, 'serbest');
     for (const k of FASON_KALITELERI) {
@@ -920,16 +938,15 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
       if (k === 'serbest' && yari !== null && kaynak !== null && kalan > t.birak) kalan -= await korumali(() => ortuludenTasi(db, olay.kisiId, yari, { uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: kalan - t.birak, aciklama, hakki: t.adim.yalnizKendi !== true }));
       await yerden(depoYerleri!, t, p, k);
     }
-    if (yari === null && kaynak !== null) kalan -= await korumali(() => emirParcasiniTasi(db, olay.kisiId, { malzemeId, ...t.adim, kaynak, hedef, miktar: kalan - t.birak, aciklama }));
     if (yari !== null) await elleVerilenden(t, yari);
   }
   const tasinamayan = eksikAdet();
-  if (kaynak === null) return tasinamayan;
+  const eksi = kaynak === null ? 0 : Math.min(tasinamayan, olay.asimEksi ?? 0);
+  await kotuyleTamamlanmaz(tasinamayan, tasinamayan - eksi, p.statuId);
   // 4560 (karar 17.12 madde 3, Risk tur 1): onaylı aşımda önceki adımda sayılmamış parça istasyonda onaylı eksiye düşer, firmaya tam adet
   // gider. Anahtar dönüşün ve önceki adımın kartsız sayımının okuduğu anahtardır (emrin partisi; tedarikçi partili yarı parçada partisiz):
   // önceki adım sonradan sayılınca giriş eksiyi kapatır, dönüş firmada parçayı bulur.
-  const eksi = Math.min(tasinamayan, olay.asimEksi ?? 0);
-  if (eksi <= 0) return tasinamayan;
+  if (kaynak === null || eksi <= 0) return tasinamayan;
   const eksiMiktar = adetMiktari(BigInt(eksi) * 1000n, p.birim);
   await korumali(() => onayliEksiGidis(db, olay.kisiId, p, { uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: eksiMiktar < kalan ? eksiMiktar : kalan, aciklama }));
   return tasinamayan - eksi;
@@ -1003,7 +1020,7 @@ export async function fasonIsindenDonus(
     const kart = await malzemeOzeti(db, plan.donenKart);
     throw dogrulama(`Bu fason işinden ${kart?.kod ?? `kart ${String(plan.donenKart)}`} döner (rotadaki seçim).`, `${d.alan}.malzemeId`);
   }
-  const aciklama = `Fason dönüşü · emir ${is.emirNo} · OP ${String(is.opNo)}`;
+  const aciklama = fasonDonusuAciklamasi(is.emirNo, is.opNo);
   // Parça taşımadan yazılmış eski birleştirme gidişi firmanın konumunu açmamıştır; elle verilenden tamamlanan parça oraya girer (5057).
   if (plan.dalli) await firmaKonumuBul(db, firmaId, 'yolda');
   const konumlar = await firmaKonumlari(db, firmaId);

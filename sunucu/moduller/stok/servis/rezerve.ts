@@ -219,7 +219,7 @@ export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: re
 // 4309 D2 (Risk r1): kesilen alt parça emrinin çıktısı önce beslediği emre ayrılır; o emir açılışta rezerve istemese de. Yalnız onun
 // bekleyeni kadar ve yalnız bu girişin miktarı kadar ayrılır (3977 b: depodaki başka serbest parça kendiliğinden seçilmez); fazlası
 // serbest kalır. Üretimden giriş öteki bekleyen emirlere dağıtılmaz (bugünkü gibi).
-async function bolunmeAltlari(db: Db, emirId: number): Promise<Set<number>> {
+export async function bolunmeAltlari(db: Db, emirId: number): Promise<Set<number>> {
   const aile = await bolunmeAileleri(db, [emirId], true);
   const altlar = new Set([emirId]);
   // Aile kimlik sırasıyla gelir ve bölünen her zaman bölündüğünden sonra açılmıştır.
@@ -352,11 +352,20 @@ export async function statuTasi(db: Db, kisiId: number, d: {
 }
 
 // Emrin sarfı en yenisinden bütün hareket olarak geri alınır; fazlası aynı yerden yeniden sarf edilir. Geri alınacak sarf yoksa bulunan kadarı.
-export async function sarfiGeriAl(db: Db, y: UretimYazimi, malzemeId: number, miktar: bigint): Promise<bigint> {
-  const sarflar = await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, malzemeId);
-  await eksiOnceCikislariGeriAl(db, y, malzemeId, sarflar, miktar, 'uretime_sarf');
-  const toplam = cikisToplami(sarflar);
-  return toplam < miktar ? toplam : miktar;
+// 5434: aynı kart işin başka adımında ya da aynı adımda başka hâliyle de sarf edilebilir. Önce adımın o hâldeki sarfı, sonra adımın öteki sarfı (hâli
+// sonradan değişmiş olabilir), en son işin kalan sarfı alınır (sarfı başka adıma yazılmış iş malzemesiz kalmasın).
+export async function sarfiGeriAl(db: Db, y: UretimYazimi, { malzemeId, statuId }: { malzemeId: number; statuId: number | null }, miktar: bigint): Promise<bigint> {
+  let kalan = miktar;
+  const adimin = (h: sorgular.GeriAlinacakCikis): boolean => h.isEmriId === y.isEmriId;
+  for (const uyan of [(h: sorgular.GeriAlinacakCikis) => adimin(h) && h.statuId === statuId, adimin, () => true]) {
+    if (kalan === 0n) break;
+    const sarflar = (await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, malzemeId)).filter(uyan);
+    const toplam = cikisToplami(sarflar), al = toplam < kalan ? toplam : kalan;
+    if (al <= 0n) continue;
+    await eksiOnceCikislariGeriAl(db, y, malzemeId, sarflar, al, 'uretime_sarf');
+    kalan -= al;
+  }
+  return miktar - kalan;
 }
 // 5055: dalların parçası aynı karttan olabilir; her kalem önce kendi hâlindeki çıkıştan geri alınır. Kendi hâlinde yetmeyen miktar, aynı adımın
 // öteki hâldeki çıkışından yalnız kalan sayımın gerektirdiğini aşan kadar tamamlanır: hâli sonradan değişen ya da karışmış yazılmış çıkış

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { KARARINI_BEKLER, redPaylari, type RedHareketi, type RedUcu } from './red-paylari-kurallar.ts';
+import type { KararNeti } from './kurallar.ts';
+import { KARARINI_BEKLER, kirmizidanEksileniDus, type KararYeri, redPaylari, type RedHareketi, type RedUcu } from './red-paylari-kurallar.ts';
 
 // 5383: kırmızı parçanın kaynağı (saf). Hareketler işlem işlem verilir; kimlik sıradan gelir.
 const LOT = 1, OTEKI_LOT = 2, YER = 10, KARANTINA = 11, FIRMA = 12, EMIR = 100, OTEKI_EMIR = 200;
@@ -238,5 +239,25 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
 
   test('uygunsuzluğun geri alınan hareketi hiç yazılmamış sayılır', () => {
     assert.deepEqual(pay([[ac('A', 5n)], [birak('A', 5n)], [geriAl(2, 5n, { kaynak: uc('serbest'), hedef: uc('red') })]]), ['A serbest 5']);
+  });
+});
+
+describe('5398: kırmızıdan eksilenin bekleyen nete etkisi', () => {
+  const [IS, OTEKI] = [1, 2];
+  const net = (uretimEmriId: number, miktar: number, g: Partial<KararNeti> = {}): KararNeti => ({ konumId: 10, partiId: 5, uretimEmriId, net: String(miktar), yurutulen: '0', yolda: '0', yerinde: true, ...g });
+  const yer = (miktar: number, g: Partial<KararYeri> = {}): KararYeri => ({ konumId: 10, partiId: 5, partiEmriId: IS, miktar: String(miktar), serbest: String(miktar), bekleyen: 0n, ...g });
+  const dus = (satirlar: KararYeri[], netler: KararNeti[], kirmizi: KararNeti[]): number[] => kirmizidanEksileniDus({ satirlar, netler }, kirmizi).map((n) => Number(n.net));
+
+  test('bekleyen yerindeyse eksilen serbestti; eksikse net eksilen kadar düşer, fazlası değil', () => {
+    assert.deepEqual(dus([yer(4)], [net(IS, 4)], [net(IS, -2)]), [4]);
+    assert.deepEqual(dus([yer(2)], [net(IS, 4)], [net(IS, -2)]), [2]);
+    assert.deepEqual(dus([yer(3)], [net(IS, 4)], [net(IS, -2)]), [3], 'eksilen ikinin biri bekleyendi');
+    assert.deepEqual(dus([], [net(IS, 4)], [net(IS, -3)]), [1], 'gerisi başka yere taşınmış olabilir');
+    assert.deepEqual(dus([yer(2)], [net(IS, 4)], [net(IS, 2)]), [4], 'kırmızı neti artıda olan eksiltmemiştir');
+  });
+
+  test('yolda giden yerde durmaz; başka yerin ve başka işin neti değişmez', () => {
+    assert.deepEqual(dus([yer(4)], [net(IS, 3, { yolda: '1' })], [net(IS, -1)]), [3]);
+    assert.deepEqual(dus([yer(2), yer(1, { partiId: 6 })], [net(IS, 4), net(IS, 3, { partiId: 6 }), net(OTEKI, 1)], [net(IS, -5)]), [1, 3, 1], 'yerde duran, ikisinin neti kadar olmalıdır');
   });
 });

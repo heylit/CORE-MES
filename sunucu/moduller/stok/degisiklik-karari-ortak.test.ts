@@ -56,6 +56,18 @@ export function degisiklikKarariOrtami(onek: string) {
     const serbestMiktarlar = mrb === 'Hurda' || mrb === 'Yeniden işle' ? [] : (await t.sorulan(kimlik)).map((p) => ({ partiId: p.partiId, miktar: p.redMiktar }));
     await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, { govde: { ...k.govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN-VIR-1' }, surum: k.surum, serbestMiktarlar }));
   };
+  // Kapanışı ekrandaki gibi iki adımda yapar: önce adetsiz gönderir, sorulan her lota verilen adedi yazar (verilmeyene 0).
+  const adetleKapatir = async (kimlik: string, mrb: string, adetler: Readonly<Record<number, number>>): Promise<{ soru: { partiId: number; miktar: string; notlar: string[] }[]; uyari: string }> => {
+    const k = (await o().vt.tek<Kayit>("SELECT kimlik, surum, govde FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [kimlik]))!;
+    const gonder = (serbestMiktarlar?: { partiId: number; miktar: string }[]) =>
+      istek<{ uyari?: string; ayrinti?: { karantinaPartileri?: { partiId: number; redMiktar: string; notlar?: string[] }[] } }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`,
+        { govde: { ...k.govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN-VIR-1' }, surum: k.surum, ...(serbestMiktarlar === undefined ? {} : { serbestMiktarlar }) });
+    const ilk = await gonder(), sorulan = ilk.govde.ayrinti?.karantinaPartileri;
+    if (ilk.durum === 200) return { soru: [], uyari: ilk.govde.uyari ?? '' };
+    assert.ok(ilk.durum === 409 && sorulan !== undefined, JSON.stringify(ilk.govde));
+    const son = await olur(gonder(sorulan.map((p) => ({ partiId: p.partiId, miktar: String(adetler[p.partiId] ?? 0) }))));
+    return { soru: sorulan.map((p) => ({ partiId: p.partiId, miktar: p.redMiktar, notlar: p.notlar ?? [] })), uyari: son.uyari ?? '' };
+  };
   const sil = async (kimlik: string): Promise<void> => {
     const k = (await o().vt.tek<{ s: number }>("SELECT surum AS s FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [kimlik]))!;
     await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/sil`, { surum: k.s }));
@@ -80,5 +92,5 @@ export function degisiklikKarariOrtami(onek: string) {
     if (islenen > 0) await op10(e, islenen);
     return e;
   };
-  return { ...t, eco, emri, etki, hareketSayisi, kaliteKapatir, karar, kararIste, kayitlari, lotEco, lotluEmir, lotta, satir, sil };
+  return { ...t, adetleKapatir, eco, emri, etki, hareketSayisi, kaliteKapatir, karar, kararIste, kayitlari, lotEco, lotluEmir, lotta, satir, sil };
 }

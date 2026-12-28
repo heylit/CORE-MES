@@ -1983,6 +1983,8 @@ export interface YansimaKarari {
   // `tmi-ue` paketinde emir; `tmi-ie` paketinde null, emir iş emrinden çözülür (servis.ts `kararinEmri`).
   emirId: number | null;
   isEmriId: number | null;
+  // Bölünmüş işin payının paketinde pay numarası.
+  payNo?: number;
   // Karşılığı yoksa neden dolu, komut null.
   komut: YansimaKomutu | null;
   neden: string | null;
@@ -2098,20 +2100,96 @@ export function parcaSayimReddi(satir: Readonly<Record<string, unknown>>, parca:
   return sayilan + delta > parca.adet ? parcaAdediAsildi(parca.no, parca.adet, parca.adet - sayilan) : null;
 }
 
-// Parçalar aynı iş emrinin parçalarıdır ve TMI'de iş emrinin tek durumu vardır: parça olayı öteki parçaları bozmasın. Öteki parça çalışırken
-// başlatma TMI'yi değiştirmez (iş zaten çalışıyor), duraklatma ve duruş iş emrini durdurmaz. Biten parça, öteki parçalar bitmeden iş emrini
-// bitirmez: çalışan parça yoksa iş emri duraklar, varsa değişmez. Bütün parçalar bitince son parçanın bitişi iş emrini bitirir.
+// Bölünmüş işin payları aynı iş emrinindir ve CORE'da adımın tek durumu vardır; her pay ise kendi makinesinde, kendi kişisiyle çalışır (5438).
+// Öteki pay sürerken gelen olay adımın durumunu değiştirmez, yalnız payın makinesini ve kişisini açar ya da kapatır. Çalışan başka pay yokken
+// olay adımındır. Biten pay, öteki paylar bitmeden adımı bitirmez: adım duraklar, zaten durmuşsa olduğu gibi kalır.
 export const PARCA_OTEKI_CALISIYOR = 'Bölünmüş işin öteki parçası çalışıyor: iş emrinin CORE durumu değişmez.';
 export const PARCA_OTEKILER_BITMEDI = 'Bölünmüş işin öteki parçaları bitmedi: iş emri hepsi bitince biter.';
-export function parcaOlayKarari(karar: YansimaKarari, toplamParca: number, kardesler: readonly (string | null)[]): YansimaKarari {
-  if (karar.komut === null || karar.komut.komut === 'saglam' || karar.komut.komut === 'hurda') return karar;
-  const calisan = kardesler.some((d) => d === 'running');
-  const hepsiBitti = kardesler.length === toplamParca - 1 && kardesler.every((d) => d === 'done');
-  if (karar.komut.komut === 'bitir') {
-    if (hepsiBitti) return karar;
-    return calisan ? { ...karar, komut: null, neden: PARCA_OTEKILER_BITMEDI } : { ...karar, komut: { komut: 'duraklat' }, neden: null };
+// Payın kabul edilmiş son olayı (reddedilmiş ya da henüz işlenmemiş kayıt sayılmaz) ve son başlatmanın makinesi: seçilen, seçim yoksa
+// terminalin o andaki iş makinesi (plan sonradan payı taşısa da pay orada çalışıyordur). `eskiBicim`: payların
+// kendi makinesinde açılmadığı sürümde öteki pay çalışırken yazılmış başlatma; makinesi CORE'da açık olmasa da çalışıyordur.
+export interface PayKaydi { no: number; durum: string | null; makineId: number | null; eskiBicim: boolean }
+export interface PayBilgisi { no: number; makineId: number | null; kisiId: number | null; plan?: { makineId: number | null } }
+export interface PayBaglami {
+  no: number; kisiId: number; adimCalisiyor: boolean; paylar: readonly PayBilgisi[]; kayitlar: readonly PayKaydi[];
+  acik: readonly { makineId: number; kisiId: number; kisi: string }[]; benim: KatilimDurumu['benim'];
+}
+export type PayYolu =
+  | { yol: 'adim'; makineler?: readonly number[]; duraklat?: true }
+  | { yol: 'basla'; makineId: number }
+  | { yol: 'katil' }
+  | { yol: 'birak'; makineId: number | null; kapanis: 'duraklat' | 'ayril'; kisiKalir?: true }
+  | { yol: 'degisiklik-yok'; neden: string }
+  | { yol: 'ret'; neden: string; devralinabilir?: readonly string[] };
+
+type PayYerleri = Pick<PayBaglami, 'paylar' | 'kayitlar'>;
+// Planın bu paya verdiği makineyi, planı başka makine olan çalışan bir pay almışsa makine onundur.
+const baskaPayAldi = (g: PayYerleri, no: number, makineId: number): boolean => g.kayitlar.some((k) =>
+  k.no !== no && k.durum === 'running' && k.makineId === makineId && g.paylar.find((p) => p.no === k.no)?.makineId !== makineId);
+// Payın makineleri, öncelik sırasıyla: kendi başlatmasınınki, sonra planınki.
+const payMakineAdaylari = (g: PayYerleri, no: number): number[] => {
+  const kayitta = g.kayitlar.find((k) => k.no === no)?.makineId ?? null, planda = g.paylar.find((p) => p.no === no)?.makineId ?? null;
+  return [...new Set([kayitta, planda !== null && baskaPayAldi(g, no, planda) ? null : planda].filter((m) => m !== null))];
+};
+const payAcikMakinesi = (g: PayYerleri & Pick<PayBaglami, 'acik'>, no: number) =>
+  payMakineAdaylari(g, no).flatMap((m) => g.acik.find((a) => a.makineId === m) ?? [])[0] ?? null;
+function payCalisiyor(g: PayBaglami, no: number): boolean {
+  const k = g.kayitlar.find((x) => x.no === no);
+  if (!g.adimCalisiyor || k?.durum !== 'running') return false;
+  const makineli = k.makineId !== null || (g.paylar.find((p) => p.no === no)?.makineId ?? null) !== null;
+  return !makineli || k.eskiBicim || payAcikMakinesi(g, no) !== null;
+}
+
+// Payın sayımının yazılacağı makine adayları, öncelik sırasıyla: başladığı, bugünkü, Hazırlık başka yere vermeden önce plandaki (o makine artık
+// başka payınsa değil). Kişiye verilen, makine seçmemiş payda yoktur.
+export function paySayimMakineleri(no: number, paylar: readonly PayBilgisi[], kayitlar: readonly PayKaydi[]): number[] {
+  const planda = paylar.find((x) => x.no === no)?.plan?.makineId ?? null;
+  const sonuc = payMakineAdaylari({ paylar, kayitlar }, no);
+  return planda === null || sonuc.includes(planda) || paylar.some((x) => x.no !== no && x.makineId === planda) || baskaPayAldi({ paylar, kayitlar }, no, planda) ? sonuc : [...sonuc, planda];
+}
+
+export function payYolu(komut: YansimaKomutu['komut'], secilen: number | null, g: PayBaglami): PayYolu {
+  if (komut === 'saglam' || komut === 'hurda' || komut === 'ayar') return { yol: 'adim' };
+  const pay = g.paylar.find((p) => p.no === g.no);
+  const kendi = payAcikMakinesi(g, g.no);
+  const otekiler = [...new Set([...g.paylar.map((p) => p.no), ...(g.paylar.length === 0 ? g.kayitlar.map((k) => k.no) : [])])].filter((no) => no !== g.no);
+  if (komut === 'basla-ya-da-devam') {
+    const hedef = secilen ?? pay?.makineId ?? null;
+    // Kişiye verilen payda makine boştur: seçimsiz başlatma iş emrinin (öteki payın) makinesini açmaz.
+    const adim: PayYolu = pay === undefined && hedef === null ? { yol: 'adim' } : { yol: 'adim', makineler: hedef === null ? [] : [hedef] };
+    if (!g.adimCalisiyor || pay === undefined) return adim;
+    const acik = kendi ?? g.acik.find((a) => a.makineId === hedef) ?? null;
+    if (acik !== null) {
+      return acik.kisiId === g.kisiId ? { yol: 'degisiklik-yok', neden: ZATEN_CALISIYOR }
+        : { yol: 'ret', neden: BASKASI_CALISIYOR_BASLATMA([acik.kisi]), devralinabilir: [acik.kisi] };
+    }
+    if (hedef !== null) return { yol: 'basla', makineId: hedef };
+    return g.benim === 'acik' ? { yol: 'degisiklik-yok', neden: ZATEN_CALISIYOR } : { yol: 'katil' };
   }
-  return calisan ? { ...karar, komut: null, neden: PARCA_OTEKI_CALISIYOR } : karar;
+  const calisan = otekiler.filter((no) => payCalisiyor(g, no));
+  // Başka makine açıksa iş sürüyordur; kayda bakılmaz: masaüstünden başlatılan ya da sürdürülen payın kaydı yoktur ya da duraklamış kalmıştır.
+  const surer = g.adimCalisiyor && (calisan.length > 0 || g.acik.some((a) => a.makineId !== kendi?.makineId));
+  if (!surer) {
+    if (komut !== 'bitir' || otekiler.every((no) => g.kayitlar.find((k) => k.no === no)?.durum === 'done')) return { yol: 'adim' };
+    return g.adimCalisiyor ? { yol: 'adim', duraklat: true } : { yol: 'degisiklik-yok', neden: PARCA_OTEKILER_BITMEDI };
+  }
+  const degismez: PayYolu = { yol: 'degisiklik-yok', neden: komut === 'bitir' ? PARCA_OTEKILER_BITMEDI : PARCA_OTEKI_CALISIYOR };
+  const kapanis = komut === 'bitir' ? 'ayril' : 'duraklat';
+  if (kendi === null) return pay?.makineId === null && g.benim === 'acik' ? { yol: 'birak', makineId: null, kapanis } : degismez;
+  if (kendi.kisiId !== g.kisiId) return { yol: 'ret', neden: KENDI_CALISMANIZ_YOK([kendi.kisi]) };
+  if (calisan.some((no) => payAcikMakinesi(g, no)?.makineId === kendi.makineId)) return degismez;
+  // Kendisine verilen makinesiz payı da çalıştıran kişi çalışmaya devam eder.
+  const kisiKalir = calisan.some((no) => g.paylar.some((p) => p.no === no && p.makineId === null && p.kisiId === g.kisiId));
+  return { yol: 'birak', makineId: kendi.makineId, kapanis, ...(kisiKalir ? { kisiKalir } : {}) };
+}
+
+// Ret sonrası terminale dönen hâl payındır: adım öteki payla sürüyor olabilir.
+export function payinHali(g: PayBaglami): ArkonDurumu {
+  const durum = g.kayitlar.find((k) => k.no === g.no)?.durum ?? null;
+  if (g.adimCalisiyor && payAcikMakinesi(g, g.no) !== null) return 'running';
+  if (payCalisiyor(g, g.no)) return 'running';
+  if (durum === 'running') return 'paused';
+  return durum === 'paused' || durum === 'stopped' || durum === 'done' ? durum : 'queued';
 }
 
 // Paketin bağlı olduğu TMI emri. Kanonik biçim: tmi-ue-00<id> ve benzeri yazımlar aynı emre bağlanmaz.
@@ -2180,7 +2258,8 @@ export function yansimaKarari(tur: ArkonKayitTuru, satir: Readonly<Record<string
   if (emirId === null && isEmriId === null) {
     return { emirId, isEmriId, komut: null, neden: 'Emir bağı yok: paket kimliği tmi-ue-<emir> ya da tmi-ie-<iş emri> biçiminde değil.' };
   }
-  return { emirId, isEmriId, komut: sonuc.komut, neden: null };
+  const payNo = paketParcasi(satir['pkgId'])?.no ?? null;
+  return { emirId, isEmriId, ...(payNo === null ? {} : { payNo }), komut: sonuc.komut, neden: null };
 }
 
 // Aynı işte birden çok kişi çalışabilir (kart #1144, #1148). Terminal olayı kişinin kendi çalışmasını değiştirir: kişi yalnız kendi çalışmasını

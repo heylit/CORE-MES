@@ -215,3 +215,4 @@ GK: `gecmis-giris-kurallar.test.ts` (saf), GG: `gecmis-giris.test.ts` (gerçek P
 | UE-AYIRMA-4 (4877) | Sınır dışı aralık açıkken adetle bitirilen adımda eklenen parça ayrılana yazılır, kapanış adedine kararla bir kez girer | stok `olcum-ayirmasi-isler.test.ts` "K42: sınır dışı" |
 | UE-5383 | Arşive alınan emrin kararı bekleyen parçası ilk parça listesinde kalır, kararı verilebilir | V `../kalite-merkezi/uygunsuzluk-onceki-hal.test.ts` "T29" |
 | UE-TALIMAT-1 (5428) | Talimat açık operasyonundur: iş emri verilen okuma, işaret ve atlama yalnız onun maddelerini görür; başka operasyonun maddesi 409 ile operasyonun adını söyler, izin operasyonun durumundan okunur. İş emri verilmezse emrin sıradaki operasyonu | V `talimat-is-emri.test.ts` | yok |
+| UE-DURUS-ADIM (5433) | Canlı pano ve iş panosu duruş nedenini operasyonun kendi son duruşundan okur; aynı emrin birlikte açık operasyonları birbirinin nedenini göstermez | V `../arkon/is-takibi.test.ts` "5433" | - |

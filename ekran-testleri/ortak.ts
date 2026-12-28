@@ -200,6 +200,16 @@ export async function kutusundanTasanlar(page: Page, secici: string): Promise<st
     .map((e) => `${e.className}: ${(e.textContent ?? '').trim().slice(0, 40)}`), secici);
 }
 
+// Yazıları birbirinin üstüne binen ya da `kap`tan taşan öğeler; kutu değil, yazının kendi yeri ölçülür.
+export async function binenYazilar(page: Page, kap: string, secici: string): Promise<string[]> {
+  return page.evaluate(([k, s]) => {
+    const dis = document.querySelector(k)!.getBoundingClientRect();
+    const l = [...document.querySelectorAll(`${k} :is(${s})`)].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return { ad: (e.textContent ?? '').trim(), y: r.getBoundingClientRect() }; }).filter((x) => x.y.width > 0);
+    const biner = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
+    return [...l.filter((x) => x.y.right > dis.right + 1 || x.y.left < dis.left - 1).map((x) => `${x.ad} taşıyor`), ...l.flatMap((a, i) => l.slice(i + 1).filter((b) => biner(a.y, b.y)).map((b) => `${a.ad} / ${b.ad}`))];
+  }, [kap, secici] as const);
+}
+
 // Görünür başlıkların metni kesiliyor mu (üç nokta ya da gizlenen taşma): kesilenlerin metni döner.
 export async function kesilenBasliklar(page: Page | Frame): Promise<string[]> {
   return page.evaluate(() => [...document.querySelectorAll('h1, h2')]

@@ -23,13 +23,20 @@ export function uygunsuzlukKarariOrtami(onek: string) {
   const ac = async (kimlik: string, parti: number, miktar?: number, emir?: Emir): Promise<void> => {
     await yaz(kimlik, { lot: await lotNo(parti), emir: emir === undefined ? '' : await emirNo(emir.id), ...(miktar === undefined ? {} : { miktar }) });
   };
+  const sil = async (kimlik: string): Promise<void> => {
+    await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/sil`, { surum: kayitlar.get(kimlik)!.surum }));
+  };
   // Pencerenin sorduğu lotlar; bırakılacak parça kalmadıysa boştur.
   const sorulan = async (kimlik: string) => (await olur(istek<KmKarantinaPartileriCevabi>('yonetici', 'GET', `/kalite-merkezi/ncr/${kimlik}/karantina-partileri`))).partiler;
-  const kapat = async (kimlik: string, mrb: string, serbestMiktarlar: { partiId: number; miktar: string }[] = []): Promise<string> => {
+  const kapatmayiDene = (kimlik: string, mrb: string, serbestMiktarlar: { partiId: number; miktar: string }[] = [], mrbGerekce = 'ORN-VIR-1') => {
     const { govde, surum } = kayitlar.get(kimlik)!;
-    return (await olur(istek<{ uyari?: string }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`,
-      { govde: { ...govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN-VIR-1' }, surum, serbestMiktarlar }))).uyari ?? '';
+    return istek<{ uyari?: string; ayrinti?: { karantinaPartileri?: KmKarantinaPartileriCevabi['partiler'] } }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`,
+      { govde: { ...govde, durum: 'Kapalı', mrb, mrbGerekce }, surum, serbestMiktarlar });
   };
+  const kapat = async (kimlik: string, mrb: string, serbestMiktarlar: { partiId: number; miktar: string }[] = []): Promise<string> =>
+    (await olur(kapatmayiDene(kimlik, mrb, serbestMiktarlar))).uyari ?? '';
+  // Adet bildirilmeden kapatınca pencerenin o karar için sorduğu lotlar; hiçbir şey sorulmuyorsa kayıt kapanır.
+  const kapanisSorusu = async (kimlik: string, mrb: string) => (await kapatmayiDene(kimlik, mrb)).govde.ayrinti?.karantinaPartileri ?? [];
   // "Tamir" ile kapatır; adet verilmezse bırakılabilenin bütünü bırakılır. Kapanışın uyarısı döner.
   const tamir = async (kimlik: string, adet?: number): Promise<string> =>
     kapat(kimlik, 'Tamir (müşteri onaylı)', (await sorulan(kimlik)).map((p) => ({ partiId: p.partiId, miktar: adet === undefined ? p.redMiktar : String(adet) })));
@@ -62,5 +69,5 @@ export function uygunsuzlukKarariOrtami(onek: string) {
   };
   // Lotun işlenmemiş malzemesi: [serbest, bekleyen, red].
   const ham = async (parti: number): Promise<number[]> => dagilim(await o().vt.sorgu<{ q: string; m: number }>('SELECT kalite_durumu AS q, sum(miktar)::float AS m FROM stok_bakiye WHERE parti_id = $1 AND statu_id IS NULL GROUP BY 1', [parti]));
-  return { ...t, ac, adimaBasla, adimaSay, baslayan, bekler, emirNo, ham, ilkParca, kapat, lotNo, lotun, malKabul, sorulan, tamir, yaz };
+  return { ...t, ac, adimaBasla, adimaSay, baslayan, bekler, emirNo, ham, ilkParca, kapanisSorusu, kapat, kapatmayiDene, lotNo, lotun, malKabul, sil, sorulan, tamir, yaz };
 }

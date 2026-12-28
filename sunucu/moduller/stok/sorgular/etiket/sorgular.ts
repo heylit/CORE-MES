@@ -82,13 +82,13 @@ const LOTTAN_AYRILAN_HATALILAR = `WITH RECURSIVE z(id, ata) AS (
        SELECT id, id FROM stok_refakat_partisi WHERE id = ANY($1::int[])
        UNION SELECT z.id, s.ust_refakat_partisi_id FROM z JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = z.ata AND s.tur = 'birlesme'),
      hatali AS (
-       SELECT DISTINCT z.id::int AS "lotId", c.id, c.hatali_kaydi_id::int AS "hataliKaydiId" FROM z
+       SELECT DISTINCT z.id::int AS "lotId", c.id, c.hatali_kaydi_id::int AS "hataliKaydiId", c.lot_no AS "hataliLotNo" FROM z
          JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.ata AND s.tur = 'karantina'
          JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
         WHERE c.hatali_kaydi_id IS NOT NULL)`;
-export const lotlarinHatalilari = (db: Db, lotIdler: readonly number[]): Promise<{ lotId: number; hataliKaydiId: number }[]> =>
+export const lotlarinHatalilari = (db: Db, lotIdler: readonly number[]): Promise<{ lotId: number; hataliKaydiId: number; hataliLotNo: string }[]> =>
   lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `${LOTTAN_AYRILAN_HATALILAR} SELECT DISTINCT h."lotId", h."hataliKaydiId" FROM hatali h
+    `${LOTTAN_AYRILAN_HATALILAR} SELECT DISTINCT h."lotId", h."hataliKaydiId", h."hataliLotNo" FROM hatali h
       WHERE NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = h.id) ORDER BY 1, 2`, [[...lotIdler]]);
 // Hatalısı kendi payıyla karar bekleyen lotlar: kendi stoğu bittiyse nedeni budur.
 export const hatalisiPayiylaDuranLotlar = async (db: Db, lotIdler: readonly number[]): Promise<Set<number>> =>
