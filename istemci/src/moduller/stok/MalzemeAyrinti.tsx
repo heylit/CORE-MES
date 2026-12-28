@@ -132,18 +132,22 @@ function RezerveKaldirFormu({ malzemeId, r, kapat }: { malzemeId: number; r: Rez
 
 export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void }) {
   const [miktar, setMiktar] = useState('');
-  const [neden, setNeden] = useState<(typeof CIKIS_NEDENLERI)[number]>('uretime_sarf');
+  const kalite = b.kaliteDurumu ?? 'serbest';
+  // Reddedilen parça stoktan yalnız fire ile düşer; hâlli olanın başka çıkışı yoktur.
+  const nedenler = kalite === 'red' ? (['fire'] as const) : CIKIS_NEDENLERI;
+  const [neden, setNeden] = useState<(typeof CIKIS_NEDENLERI)[number]>(nedenler[0]);
   const [emir, setEmir] = useState('');
   const { komut, onayPenceresi } = useStokKomutu((g: CikisGovdesi) => korumaliPost<HareketCevabi>('/stok/cikis', g), 'Çıkış yazıldı.', kapat);
   return (
     <Pencere acik kapat={kapat} baslik={`Çıkış: ${b.konumKod}`} tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({
         malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), cikisNedeni: neden, ...(emir ? { uretimEmriId: Number(emir) } : {}),
+        ...(kalite === 'serbest' ? {} : { kaliteDurumu: kalite, statuId: b.statuId }),
       })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
         <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.</p>
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
-        <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={CIKIS_NEDENLERI.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
+        <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} ipucu="Sarf emre bağlanır; otomatik düşüm üretim kaydı gelince açılır." />}
       </div>
       {onayPenceresi}
@@ -317,7 +321,9 @@ export function MalzemeAyrinti() {
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
     { anahtar: 'ambalaj', baslik: 'Ambalaj', hucre: (b) => (b.ambalaj ? <span className="tc-stok-ambalaj-hucre"><AmbalajIkonu tur={b.ambalaj.tur} />{`${b.ambalaj.olcu}${b.ambalaj.adet ? ` × ${b.ambalaj.adet}` : ''}`}</span> : '—') },
-    { anahtar: 'eylem', baslik: '', sabit: 'sag', hucre: (b) => ((b.kaliteDurumu ?? 'serbest') !== 'serbest' ? <span /> : b.statuId !== null ? (
+    { anahtar: 'eylem', baslik: '', sabit: 'sag', hucre: (b) => ((b.kaliteDurumu ?? 'serbest') !== 'serbest' ? (
+      b.kaliteDurumu === 'red' && cikabilir && !b.miktar.startsWith('-') ? <span className="tc-stok-eylem"><Dugme onClick={() => setIslem({ tur: 'cikis', b })}>Çıkış</Dugme></span> : <span />
+    ) : b.statuId !== null ? (
       ayirabilir && !b.miktar.startsWith('-') ? <span className="tc-stok-eylem"><Dugme simge="rotate" onClick={() => setIslem({ tur: 'statu', b })}>Statü değiştir</Dugme></span> : <span />
     ) :
       <span className="tc-stok-eylem">

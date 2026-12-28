@@ -400,6 +400,19 @@ describe('Çıkış ve onaylı eksi', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/cikis')).toHaveLength(1));
     expect((istekler.find((i) => i.yol === '/stok/cikis')!.govde as { miktar: string }).miktar).toBe('1.250');
   });
+  it('5427: reddedilen parça satırından yalnız fire ile düşülür; hâli ve kalitesi gövdeye yazılır, karar bekleyende düğme yoktur', async () => {
+    const b = AYRINTI.bakiyeler[0]!;
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, bakiyeler: [{ ...b, statuId: 7, kaliteDurumu: 'red' }, { ...b, partiId: 77, statuId: 7, kaliteDurumu: 'karar_bekliyor' }] }),
+      'POST /stok/cikis': () => json(200, { hareketIdler: [99], onayliEksi: false }),
+    });
+    ac('/stok/malzemeler/901');
+    fireEvent.click(await screen.findByRole('button', { name: 'Çıkış' }));
+    expect([...screen.getByLabelText<HTMLSelectElement>(/Neden/).options].map((o) => o.value)).toEqual(['fire']);
+    fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Stoktan düş' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, partiId: b.partiId, miktar: '2', cikisNedeni: 'fire', kaliteDurumu: 'red', statuId: 7 }));
+  });
   it('DEP-59: stok ayarında varsayılan konum seçilir ve gövdeye yazılır', async () => {
     const konumlar = { satirlar: [{ id: 5, kod: 'D-Z1', ad: null }], toplam: 1, sayfa: 1, sayfaBoyu: 200 } as unknown as KonumlarCevabi;
     const istekler = sunucuKur(MUDUR, {
