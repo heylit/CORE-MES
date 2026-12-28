@@ -124,12 +124,19 @@ export const test = temel.extend<TestFixture, IsciFixture>({
   // Araya giren testin `route.fetch`'i de aynı havuzdandır, yukarıdaki neden onda da geçerlidir.
   page: async ({ page }, kullan) => {
     const ozgun = page.route.bind(page);
-    page.route = (adres, isle, secenek) => ozgun(adres, (yol, istek) => {
+    let testBitti = false;
+    page.route = (adres, isle, secenek) => ozgun(adres, async (yol, istek) => {
       const al = yol.fetch.bind(yol);
       yol.fetch = (s) => al({ maxRetries: 2, ...s });
-      return isle(yol, istek);
+      try {
+        await isle(yol, istek);
+      } catch (hata) {
+        // Test bitince sayfa kapanır, yoldaki isteğin işleyicisi yarıda kalır: sonuç o ana kadar belli olmuştur. İşleyicinin düşen `expect`'i yutulmaz.
+        if (!testBitti || (hata as { matcherResult?: unknown } | null)?.matcherResult !== undefined) throw hata;
+      }
     }, secenek);
     await kullan(page);
+    testBitti = true;
   },
   ag: async ({ page }, kullan) => {
     const ag: Ag = {
