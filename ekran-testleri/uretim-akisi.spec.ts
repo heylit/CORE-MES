@@ -27,6 +27,17 @@ const cevap = (satirlar: typeof SATIRLAR) => ({
   asamalar: { emir: say(0, 0), hazirlik: say(0, 0), gonderim: say(0, 0), malzeme: say(0, 0), uretim: say(2, 1), kalite: say(0, 0), fason: say(0, 0), stok: say(0, 0), kapanis: say(1, 1) },
 });
 
+// 5425: telefonda zaman, kaynak ve "Yalnız sorunlu" düğmenin açtığı penceredir; geniş ekranda listenin üstünde durur.
+const telefonda = (page: Page): boolean => page.viewportSize()!.width < 768;
+async function suzgeclerAc(page: Page): Promise<Locator> {
+  if (!telefonda(page)) return page.locator('.tc-ua-suzgec');
+  await page.getByRole('button', { name: /^Zaman ve kaynak/ }).click();
+  return page.locator('.tc-ua-suzgec-pencere');
+}
+async function suzgeclerKapat(page: Page): Promise<void> {
+  if (telefonda(page)) await page.getByRole('button', { name: 'Sonuçları göster' }).click();
+}
+
 test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, satır yan pencerede açılır; sayfa taşmaz', async ({ page, ac }) => {
   const istekler: URLSearchParams[] = [];
   await page.route('**/api/akis/uretim-akisi?*', (r) => {
@@ -52,7 +63,9 @@ test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, s
   await sayfaTasmaz(page);
   await page.screenshot({ path: test.info().outputPath('uretim-akisi.png'), fullPage: true });
 
+  await suzgeclerAc(page);
   await page.getByLabel('Yalnız sorunlu (2)').check();
+  await suzgeclerKapat(page);
   await expect.poll(() => istekler.at(-1)?.get('sorunlu')).toBe('1');
   await expect(tablo.getByText('Çalışma')).toHaveCount(0);
 
@@ -60,13 +73,15 @@ test('Kayıtlar: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya gider, s
   const yan = page.getByRole('dialog', { name: /SmartES kaydı · ORN-UE-7/ });
   await expect(yan).toBeVisible();
   await expect(yan.getByText('ORN bu emir SmartES üretimidir')).toBeVisible();
-  await expect(yan.getByRole('link', { name: 'Emri aç' })).toHaveAttribute('href', '/uretim-emirleri/7');
+  await expect(yan.getByRole('link', { name: 'Emri aç' })).toHaveAttribute('href', '/uretim-emirleri/7?sekme=kayitlar');
   await sayfaTasmaz(page);
   await page.screenshot({ path: test.info().outputPath('uretim-akisi-yan.png'), fullPage: true });
 
   // Büyük yazıda (360 px'te %130) sahip bilgisi kırpılmaz ve sorunlu aşama çipi ekranda kalır (telefonda çipler sarar).
   await page.getByRole('button', { name: 'Kapat' }).click();
+  await suzgeclerAc(page);
   await page.getByLabel('Yalnız sorunlu (2)').uncheck();
+  await suzgeclerKapat(page);
   // 277 px = 360 px'te %130 yazı (dar-tasma.spec.ts ile aynı ölçü).
   const ilk = page.viewportSize()!;
   if (ilk.width === 360) await page.setViewportSize({ width: 277, height: ilk.height });
@@ -156,7 +171,7 @@ test('Kayıtlar 4276: Tümü ve tarih aralığı sunucuya gider, ters aralık is
   await ac('/uretim-emirleri/kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim kayıtları' });
   await expect(tablo.getByText('Çalışma')).toBeVisible();
-  const suz = page.locator('.tc-ua-suzgec');
+  const suz = await suzgeclerAc(page);
   const zaman = suz.getByLabel('Zaman', { exact: true });
   const not = page.getByText(/sayım burada durdu/);
   // Sayfa bütün zamanla açılır.

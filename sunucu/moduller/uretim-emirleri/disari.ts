@@ -1485,7 +1485,7 @@ export interface EmirAkisKaydi {
   baslamaGunlu: boolean;
 }
 // İş emri süre özetinin saf hesabı: Akış Süresi refakat kartının adımdaki penceresini ve sayımlarını aynı kuralla ölçer (kart #708).
-export { isEmriSureOzeti as sureOzetiHesapla } from './kurallar.ts';
+export { isEmriSureOzeti as sureOzetiHesapla, netHazirlikMs } from './kurallar.ts';
 export type { SureGirdisi, SureOzeti } from './kurallar.ts';
 export async function emirAkisKaydi(db: Db, emirId: number): Promise<EmirAkisKaydi | null> {
   const satir = await akisEmriGetir(db, emirId);
@@ -1840,16 +1840,25 @@ export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [emirArama
 export { retKancasi } from './ret-kaydi.ts';
 // 4218 dilim 1: üretim akışı listesinin bu modüldeki satırları (akış modülü adlandırır, birleştirir, sayfalar).
 export {
+  akisBekletmeOlaylari,
+  akisSureOlaylari,
+  sayimlarinKartlari,
   uretimAkisiAsamaKayitlari,
+  uretimAkisiEkHareketleri,
   uretimAkisiEmirleri,
-  uretimAkisiKayitlari,
+  uretimAkisiKatilimlari,
 } from './sorgular/uretim-akisi/sorgular.ts';
+export { type AkisKaynakSatiri, uretimAkisiKayitlari } from './uretim-akisi.ts';
+export { hazirlikDuruslariGetir } from './sorgular/hazirlik-durusu/sorgular.ts';
 export { KAPANIS_OKUMA_ISLEMLERI } from './kurallar.ts';
 export type {
-  AkisKaynakSatiri,
+  AkisSureOlayi,
   AkisKaynakTuru,
   AsamaKaynakSatiri,
   AsamaKaynakTuru,
+  EkHareketSatiri,
+  EkHareketTuru,
+  KatilimAkisSatiri,
 } from './sorgular/uretim-akisi/sorgular.ts';
 // 4219 D4: SmartES makinesinde terminal ya da elle gelen komutun reddi (akış listesinde "sahip SmartES").
 export { SMARTES_URETIMI, hedefAsimiReddiMi } from './kurallar.ts';

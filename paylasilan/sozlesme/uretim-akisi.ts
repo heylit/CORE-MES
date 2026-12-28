@@ -3,7 +3,7 @@ import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
   URETIM_AKISI_ARALIKLARI, URETIM_AKISI_ARAMA_SINIRI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIPLERI, URETIM_AKISI_SONUCLARI,
-  URETIM_AKISI_SUZULEN_SUTUNLAR,
+  URETIM_AKISI_SURE_TURLERI, URETIM_AKISI_SUZULEN_SUTUNLAR,
   URETIM_AKISI_YER_DURUMLARI, URETIM_AKISI_YER_ISLEMLERI, URETIM_AKISI_YER_TURLERI, URETIM_AKISI_YER_YONLERI,
   URETIM_AKISI_STOK_DUZELTME_TURLERI, URETIM_AKISI_STOK_EYLEMLERI,
 } from './uretim-akisi-sabitleri.ts';
@@ -20,7 +20,7 @@ export {
   URETIM_AKISI_SONUC_ADLARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SUZULEN_SUTUNLAR,
   URETIM_AKISI_YER_TURLERI, URETIM_AKISI_YER_ISLEMLERI, URETIM_AKISI_YER_DURUMLARI, URETIM_AKISI_YER_YONLERI, URETIM_AKISI_EMIRSIZ,
 } from './uretim-akisi-sabitleri.ts';
-export type { UretimAkisiAsamasi, UretimAkisiSonucu, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiAraligi, UretimAkisiSaatliAraligi, UretimAkisiSuzulenSutun, UretimAkisiYerTuru, UretimAkisiYerYonu } from './uretim-akisi-sabitleri.ts';
+export type { UretimAkisiAsamasi, UretimAkisiSonucu, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiAraligi, UretimAkisiSaatliAraligi, UretimAkisiSureTuru, UretimAkisiSuzulenSutun, UretimAkisiYerTuru, UretimAkisiYerYonu } from './uretim-akisi-sabitleri.ts';
 
 const SUTUN_SUZGECLERI = Object.fromEntries(URETIM_AKISI_SUZULEN_SUTUNLAR.map((s) => [`s_${s}`, z.string().trim().max(URETIM_AKISI_ARAMA_SINIRI).optional()])) as
   Record<`s_${(typeof URETIM_AKISI_SUZULEN_SUTUNLAR)[number]}`, z.ZodOptional<z.ZodString>>;
@@ -28,6 +28,8 @@ const SUTUN_SUZGECLERI = Object.fromEntries(URETIM_AKISI_SUZULEN_SUTUNLAR.map((s
 // 4276: "ozel" aralık tesis günüyle bas..bit (iki uç dahil) ister; öteki aralıklar tarih almaz.
 export const uretimAkisiSorgusu = z.object({
   ...sayfaSorguAlanlari,
+  // 5425: yalnız bu emrin kayıtları (emrin partisinin depodaki hareketleri dahil).
+  emirId: z.coerce.number<number>().pipe(KIMLIK).optional(),
   aralik: z.enum(URETIM_AKISI_ARALIKLARI).prefault('24s'),
   bas: tarihSemasi.optional(),
   bit: tarihSemasi.optional(),
@@ -105,6 +107,13 @@ export const uretimAkisiSatiri = z.object({
   baslangic: zamanSemasi.nullable(),
   bitis: zamanSemasi.nullable(),
   sureDk: z.number().int().nonnegative().nullable(),
+  // 5425: sürenin ne ölçtüğü (süre yoksa yok) ve satırın refakat kartı (bilinmiyorsa yok).
+  sureTuru: z.enum(URETIM_AKISI_SURE_TURLERI).optional(),
+  kart: z.object({ id: KIMLIK, no: z.string() }).optional(),
+  // 5425: bölünme ve katılma satırında öteki emir (bağlantı).
+  bagliEmir: z.object({ id: KIMLIK, no: z.string() }).optional(),
+  // 5425: karar bekleyen sayımda kararı hâlâ verilmemiş adet; sayı sütunlarına ve toplama girmez.
+  bekleyenAdet: z.number().int().positive().optional(),
   saglam: z.number().int().nullable(),
   hurda: z.number().int().nullable(),
   kaynak: z.enum(URETIM_AKISI_KAYNAKLARI).nullable(),
