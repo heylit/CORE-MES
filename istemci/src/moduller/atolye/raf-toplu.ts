@@ -79,15 +79,16 @@ export function sigacakHucre(bolumler: readonly (readonly Boy[])[], yer: { en: n
 export const gozSayisi = (r: Boy): number => r.bolmeSayisi * r.katSayisi * r.gozSayisi;
 
 export const gozIcerigi = (malzemeler: GozMalzemeleri): IcerikSatiri[] => malzemeler.map((m) => ({
-  anahtar: String(m.malzemeId), ad: m.ad ?? m.stokKodu ?? `Malzeme ${String(m.malzemeId)}`, kod: m.ad === null ? null : m.stokKodu, miktar: miktarMetni(Number(m.miktar), m.birim), goz: 1,
+  anahtar: `${String(m.malzemeId)}${Number(m.miktar) < 0 ? '-eksi' : ''}`, ad: m.ad ?? m.stokKodu ?? `Malzeme ${String(m.malzemeId)}`, kod: m.ad === null ? null : m.stokKodu, miktar: miktarMetni(Number(m.miktar), m.birim), goz: 1,
 }));
 
-// Rafın içi: malzeme başına toplam miktar ve kaç gözde durduğu; en çok gözde duran önce.
+// Rafın içi: malzeme başına toplam miktar ve kaç gözde durduğu; en çok gözde duran önce. Eksi bakiye artıdan düşülmez: iki gözden
+// biri eksideyse toplam bunu gizler, eksi kendi satırında yazar.
 export function rafIcerigi(gozler: ReadonlyMap<string, GozMalzemeleri>): IcerikSatiri[] {
-  const t = new Map<number, { m: GozMalzemeleri[number]; miktar: number; goz: number }>();
+  const t = new Map<string, { m: GozMalzemeleri[number]; miktar: number; goz: number }>();
   for (const malzemeler of gozler.values()) for (const m of malzemeler) {
-    const v = t.get(m.malzemeId);
-    if (v) { v.miktar += Number(m.miktar); v.goz += 1; } else t.set(m.malzemeId, { m, miktar: Number(m.miktar), goz: 1 });
+    const a = `${String(m.malzemeId)}:${String(Number(m.miktar) < 0)}`, v = t.get(a);
+    if (v) { v.miktar += Number(m.miktar); v.goz += 1; } else t.set(a, { m, miktar: Number(m.miktar), goz: 1 });
   }
   return [...t.values()].sort((a, b) => b.goz - a.goz || (a.m.ad ?? '').localeCompare(b.m.ad ?? '', 'tr'))
     .flatMap(({ m, miktar, goz }) => gozIcerigi([{ ...m, miktar: String(miktar) }]).map((s) => ({ ...s, goz })));

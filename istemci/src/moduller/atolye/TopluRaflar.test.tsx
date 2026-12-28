@@ -29,7 +29,7 @@ const bolum = (id: number, kod: string, raflar: YerlesimCevabi['raflar']): Yerle
 const BOLUMLER = [bolum(1, 'S1', [raf(10, 'R10'), raf(2, 'R2', { aktif: false })]), bolum(2, 'S2', [raf(3, 'R3')]), bolum(3, 'S3', [])];
 const MALZEMELER = Array.from({ length: 8 }, (_, i) => ({ malzemeId: i + 1, stokKodu: `ORN-${String(i + 1)}`, ad: `ORN Parça ${String(i + 1)}`, birim: 'Adet', miktar: `${String(80 - i)}.000`, ambalaj: null }));
 
-interface Ek { bolumler?: YerlesimCevabi[]; okunamayanRaf?: number; bekleyen?: boolean }
+interface Ek { bolumler?: YerlesimCevabi[]; okunamayanRaf?: number; bekleyen?: boolean; eksi?: boolean }
 function sunucuKur(kullanici: Kullanici, ek: Ek = {}): string[] {
   const yollar: string[] = [];
   const cevap = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum });
@@ -50,7 +50,7 @@ function sunucuKur(kullanici: Kullanici, ek: Ek = {}): string[] {
     if (yol.startsWith('/stok/goz-ozetleri')) {
       if (ek.bekleyen) return new Promise(() => undefined);
       // Yalnız R10'un 1. bölme 1. katı doludur.
-      return Promise.resolve(cevap({ gozler: yol.includes('1011') ? [{ gozId: 1011, konumId: 5, malzemeler: MALZEMELER }] : [] }));
+      return Promise.resolve(cevap({ gozler: yol.includes('1011') ? [{ gozId: 1011, konumId: 5, malzemeler: ek.eksi ? [{ ...MALZEMELER[0], miktar: '-5.000' }] : MALZEMELER }] : [] }));
     }
     if (yol.startsWith('/stok/goz-stoklari')) return Promise.resolve(cevap({ gozler: [] }));
     if (yol.startsWith('/atolye/goz-kalemleri')) return Promise.resolve(cevap({ kalemler: [] }));
@@ -198,6 +198,9 @@ describe('bütün raflar (5454)', () => {
     }
     sunucuKur(STOKLU);
     goster(<AtolyeHaritasi />, '/atolye/depo?raf=999');
+    fireEvent.click(await dugme('R3'), { detail: 0 });
+    await screen.findByRole('group', { name: 'R3 bölme 1 önden' });
+    act(() => { git(-1); });
     expect(await dugme('R3')).toBeTruthy();
     cleanup();
     sunucuKur(STOKLU);
@@ -232,6 +235,17 @@ describe('bütün raflar (5454)', () => {
     delete ek.okunamayanRaf;
     fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
     expect(await screen.findByText(/· 1\/12 göz dolu/)).toBeTruthy();
+  });
+
+  it('eksiye düşen göz boş görünmez: ayrıntıdaki gibi sayılır, kartta miktarı eksi yazar', async () => {
+    sunucuKur(STOKLU, { eksi: true });
+    goster(PANEL);
+    const d = await doluGoz();
+    expect(within(kutu(d)).getByText('1/4 dolu')).toBeTruthy();
+    fireEvent.pointerMove(goz(d, '1-1-1'), { pointerType: 'mouse' });
+    expect(within(kart() as HTMLElement).getByText('-5 adet')).toBeTruthy();
+    fireEvent.pointerMove(d, { pointerType: 'mouse' });
+    expect(within(kart() as HTMLElement).getByText('-5 adet')).toBeTruthy();
   });
 
   it('stok okunurken göz boş diye çizilmez', async () => {
@@ -273,9 +287,13 @@ describe('bütün raflar (5454)', () => {
     expect(new URLSearchParams(adres.split('?')[1]).get('raf')).toBeNull();
   });
 
-  it('haritada hiç raf yoksa boş durum yazar', async () => {
-    sunucuKur(STOKLU, { bolumler: [bolum(1, 'S1', [])] });
+  it('haritada ya da seçili bölümde raf yoksa boş durum hangisi olduğunu yazar', async () => {
+    sunucuKur(STOKLU, { bolumler: [bolum(1, 'S1', []), bolum(2, 'S2', [])] });
     goster(<AtolyeHaritasi />, '/atolye/depo');
     expect(await screen.findByText('Haritada raf yok. Rafı yerleşim düzenleyicisinde ekleyin.')).toBeTruthy();
+    cleanup();
+    sunucuKur(STOKLU);
+    goster(<AtolyeHaritasi />, '/atolye/depo?bolum=S3');
+    expect(await screen.findByText('Bu bölümde raf yok. Rafı yerleşim düzenleyicisinde ekleyin.')).toBeTruthy();
   });
 });

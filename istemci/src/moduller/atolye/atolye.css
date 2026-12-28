@@ -777,7 +777,7 @@
 .tc-atolye-toplu-bas b { font-size: var(--yazi-m); }
 .tc-atolye-toplu-bas span { color: var(--muted); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
 .tc-atolye-toplu-bas:focus-visible { outline: 2px solid var(--hazard); outline-offset: -2px; }
-.tc-atolye-toplu-cizim { display: block; border-bottom: 3px solid var(--edge2); }
+.tc-atolye-toplu-cizim { display: block; box-sizing: content-box; border-bottom: 3px solid var(--edge2); }
 .tc-atolye-toplu-cizim rect { fill: transparent; stroke: var(--edge2); pointer-events: all; }
 .tc-atolye-toplu-cizim rect:not([data-dolu]) { fill: var(--edge); stroke-dasharray: 3 2; }
 .tc-atolye-toplu-cizim rect[data-dolu="true"] { fill: var(--run); stroke: var(--run); }

@@ -44,7 +44,7 @@ export function useDepoSecimi(raflar: readonly { id: number }[]): DepoSecimiDuru
     p.delete('salon');
     if (s) p.set('raf', String(s.rafId)); else p.delete('raf');
     // Bütün raflardan rafa girmek geri tuşuna bir adım ekler; raftan rafa geçmek eklemez.
-    void git({ pathname, search: p.toString() }, { replace: pathname === konum.pathname && adresteki !== null });
+    void git({ pathname, search: p.toString() }, { replace: pathname === konum.pathname && rafId !== null });
   }, [adresteki, rafId, git, konum.pathname, konum.search]);
   return { secim, sec, donulen: secim === null ? donulen.current : null };
 }

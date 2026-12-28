@@ -82,9 +82,9 @@ export function TopluRaflar({ bolumler, ac, bolumEylemi, bosBolumler = false, do
     else if (kap) kap.scrollTop += d.getBoundingClientRect().top - donulen.ust;
     d.focus({ preventScroll: true });
   }, [donulen, olcu.olculdu]);
-  const icerik = (id: number): Icerik | null => (stok.okur ? stok.raflar.get(id) ?? null : null);
+  const icerik = (id: number): Icerik | null => (stok.okur ? stok.bakiyeler.get(id) ?? null : null);
 
-  if (gruplar.length === 0) return <DurumKutusu durum="bos" mesaj="Haritada raf yok. Rafı yerleşim düzenleyicisinde ekleyin." />;
+  if (gruplar.length === 0) return <DurumKutusu durum="bos" mesaj={`${bolumler.length === 1 ? 'Bu bölümde' : 'Haritada'} raf yok. Rafı yerleşim düzenleyicisinde ekleyin.`} />;
   const toplam = gruplar.reduce((t, g) => t + g.raflar.reduce((a, r) => a + gozSayisi(r), 0), 0);
   const dolu = !stok.okur || stok.okunuyor || stok.hata ? null : gruplar.reduce((t, g) => t + g.raflar.reduce((a, r) => a + (icerik(r.id)?.size ?? 0), 0), 0);
   return (
@@ -102,7 +102,7 @@ export function TopluRaflar({ bolumler, ac, bolumEylemi, bosBolumler = false, do
           {g.raflar.length === 0 && <p className="tc-atolye-ipucu">Bu bölümde raf yok.</p>}
           <ul className="tc-atolye-toplu-raflar">
             {g.raflar.map((r) => (
-              <TopluRaf key={r.id} salonId={g.salon.id} raf={r} icerik={icerik(r.id)} okunamadi={stok.okur && stok.hata && !stok.okunuyor && !stok.raflar.has(r.id)} hucre={olcu.hucre} enCok={olcu.en - RAF_KENARI} bakilan={bakilan?.raf.id === r.id ? bakilan : null} bak={bak} birak={birak} kapat={kapat} ac={acSabit} />
+              <TopluRaf key={r.id} salonId={g.salon.id} raf={r} icerik={icerik(r.id)} okunamadi={stok.okur && stok.hata && !stok.okunuyor && !stok.bakiyeler.has(r.id)} hucre={olcu.hucre} enCok={olcu.en - RAF_KENARI} bakilan={bakilan?.raf.id === r.id ? bakilan : null} bak={bak} birak={birak} kapat={kapat} ac={acSabit} />
             ))}
           </ul>
         </section>

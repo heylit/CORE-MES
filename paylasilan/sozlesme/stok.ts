@@ -3026,7 +3026,8 @@ export const acilisIptalCevabi = z.object({ oturum: acilisOturumu, geriAlinan: z
 export type AcilisIptalCevabi = z.output<typeof acilisIptalCevabi>;
 
 // 3202 B: Fabrika Haritası raf sahnesi gözdeki malzemeleri gerçek biçimiyle çizer. Göz başına malzeme toplamı (bakiyeler malzemeye
-// göre toplanır, miktar numeric metin); ambalaj malzemenin ilk ambalajlı bakiyesindendir, yoksa null. Stoksuz göz cevapta yoktur.
+// göre toplanır, miktar numeric metin); ambalaj malzemenin ilk ambalajlı bakiyesindendir, yoksa null. Eksiye
+// düşen bakiye aynı malzemenin artısından düşülmez, eksi miktarlı ayrı satırdır. Stoksuz göz cevapta yoktur.
 export const gozOzetleriCevabi = z.object({
   gozler: z.array(z.object({
     gozId: z.number().int(), konumId: z.number().int(),

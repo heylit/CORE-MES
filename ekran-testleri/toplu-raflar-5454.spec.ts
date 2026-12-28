@@ -42,6 +42,8 @@ for (const yol of YOLLAR) {
       await expect.poll(() => tasma(page), { message: `${String(g)} px'te ana içerik yatay taşıyor` }).toBeLessThanOrEqual(0);
       // Geniş rafın bölmeleri alt satıra iner: raf kendi içinde de kaymaz.
       expect(await raflar.evaluateAll((l) => l.filter((r) => r.scrollWidth > r.clientWidth + 1).length), `${String(g)} px'te gözleri kesilen raf`).toBe(0);
+      const boylar = await raflar.locator('rect[data-hucre="1-1-1"]').evaluateAll((l) => l.map((e) => { const k = e.getBoundingClientRect(); return [k.width, k.height]; }));
+      for (const b of [0, 1]) expect(Math.max(...boylar.map((k) => k[b]!)) - Math.min(...boylar.map((k) => k[b]!)), `${String(g)} px'te göz boyu raftan rafa değişiyor`).toBeLessThan(0.1);
     }
     const dugme = raflar.nth(33).getByRole('button');
     await dugme.scrollIntoViewIfNeeded();
