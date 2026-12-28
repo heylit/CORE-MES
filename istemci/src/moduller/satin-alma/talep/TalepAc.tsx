@@ -865,7 +865,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       tekrarKorumaliGonder((deneme) => cagri.post('/satin-alma-talepleri/hizli-ac', { govde, ...deneme, ...SURE }), { ...SURE, istekKimligi: govde.id }),
     onSuccess: async (t) => {
       await cizimleriBagla(t.id, t.no);
-      bildir('tamam', `${t.no} açıldı; ${t.durum === 'talep_onayda' ? 'talep onayı bekliyor' : 'satın almaya düştü'}.`);
+      bildir('tamam', `${t.no} açıldı; ${t.durum === 'talep_onayda' ? 'talep onayı bekliyor' : 'satın almaya düştü'}.${sirada.length > 0 ? ` Sırada ${TUR_ADI[digerTur].toLocaleLowerCase('tr-TR')} talebi var.` : ''}`);
       void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
       void istemci.invalidateQueries({ queryKey: anahtarlar.ozet });
       void istemci.invalidateQueries({ queryKey: anahtarlar.onTalepler });
@@ -916,12 +916,12 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const hizmetOnerisiEkle = (o: FasonOnTalep) => kalemleriEkle('hizmet', (l) => (l.some((k) => k.isEmriId === o.isEmriId) || l.length >= AZAMI_KALEM ? l
     : [...l, { ...ontalepKalemi(o), termin: o.gerekenTarih ?? tarih, oneri: { emirId: String(o.uretimEmriId), miktar: o.miktar } }]));
   const hepsiniEkle = () => {
-    if (emirOnerileri.data?.malzeme.durum !== 'hesaplandi') return;
+    if (emirOnerileri.data?.malzeme.durum !== 'hesaplandi') return null;
     const acik = emirOnerileri.data.malzeme.satirlar.filter((s) => eklenecek(s.miktar, formdaki(kalemler, emirId, s.malzeme.no, miktarSayisi)) > 0);
     const eklenen = acik.filter((s) => !topluAtlanir(s));
     malzemeOnerisiEkle(eklenen);
     const atlanan = acik.length - eklenen.length;
-    bildir(atlanan === 0 ? 'tamam' : 'uyari', `${String(eklenen.length)} malzeme eklendi${atlanan === 0 ? '.' : `; ${String(atlanan)} malzeme atlandı, emre bağlı olmayan ya da başka birimle verilmiş açık alımı var.`}`);
+    return `${String(eklenen.length)} malzeme eklendi${atlanan === 0 ? '.' : `; ${String(atlanan)} malzeme atlandı: emre bağlı olmayan ya da başka birimle verilmiş açık alımı var.`}`;
   };
   const formdaOlan = (kosul: (k: KalemTaslagi) => boolean) => (sirada.some(kosul) ? 'bekliyor' as const : kalemler.some(kosul) ? 'formda' as const : 'yok' as const);
   const oncekiEmrin = (k: KalemTaslagi) => k.oneri !== null && k.oneri.emirId !== emirId;
@@ -931,6 +931,11 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   };
   // Gönder'e basılınca öneri yeniden okunur: bu arada azaldıysa bir kez söylenir, ikinci basış aynı kimlikle gönderir. Okunamazsa gönderim durmaz.
   const [azalma, azalmaYaz] = useState<{ kimlik: string; metin: string } | null>(null);
+  const azalmaNotu = useRef<HTMLParagraphElement>(null);
+  const kalemBolumu = useRef<HTMLElement>(null);
+  // Gönderme çubuğu her yerden basılır; yazı ve yeni türün kalemleri görünür alana gelsin.
+  useEffect(() => { if (azalma !== null) azalmaNotu.current?.scrollIntoView?.({ block: 'center' }); }, [azalma]);
+  useEffect(() => { if (acilan !== null) kalemBolumu.current?.scrollIntoView?.({ block: 'start' }); }, [acilan]);
   const [bakiliyor, bakiliyorYaz] = useState(false);
   const bakiliyorRef = useRef(false);
   const kimlikRef = useRef(kimlik);
@@ -1156,7 +1161,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
               cizimEkle={(o) => cizimlerYaz((l) => (l.some((c) => secimAnahtari(c) === secimAnahtari(o.secim)) ? l : [...l, o.secim]))}
               oncekiEmirden={[...kalemler, ...sirada].filter(oncekiEmrin).length} oncekileriKaldir={() => kalemleriSil(oncekiEmrin)} />
           )}
-          <section className="sa-talep-kalemler" aria-label="Kalemler">
+          <section className="sa-talep-kalemler" aria-label="Kalemler" ref={kalemBolumu}>
+          {acilan !== null && <p className="sa-talep-sirada" role="status"><b>{acilan} açıldı.</b> Şimdi {TUR_ADI[tur].toLocaleLowerCase('tr-TR')} talebini gönderin; gönderilmeden kapatılırsa açılmaz.</p>}
           <div className="sa-talep-serit">
             <span className="sa-talep-serit-ad">Kalemler <span className="sa-talep-not">Tarih ve emir üstten gelir; kalemde değiştirilebilir.</span></span>
             <span className="sa-talep-serit-eylem">
@@ -1203,8 +1209,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
             oku={miktarSayisi} kapat={() => bolunenYaz(null)} bol={(l) => bol(bolunenKalem.anahtar, l)} />
         )}
         {sirada.length > 0 && <p className="sa-talep-sirada" role="status"><b>{kalemAdlari(digerTur, sirada.length)} sırada bekliyor.</b> {TUR_ADI[digerTur]} ayrı taleptir; bu talep gönderilince form aynı emirle {digerTur === 'hizmet' ? "Hizmet'e" : "Malzeme'ye"} geçer.</p>}
-        {acilan !== null && <p className="sa-talep-sirada" role="status"><b>{acilan} açıldı.</b> Şimdi {TUR_ADI[tur].toLocaleLowerCase('tr-TR')} talebini gönderin; gönderilmeden kapatılırsa açılmaz.</p>}
-        <FormEylemleri hatalar={ozetHatalari} genelHata={hata ?? (azalma?.kimlik === kimlik ? azalma.metin : null)}>
+        {azalma?.kimlik === kimlik && <p className="sa-talep-sirada sa-talep-azaldi" role="alert" ref={azalmaNotu}>{azalma.metin}</p>}
+        <FormEylemleri hatalar={ozetHatalari} genelHata={hata}>
           {vazgec !== null && <Dugme onClick={vazgec}>Vazgeç</Dugme>}
           {yenidenGider && <Dugme disabled={duzenleme.isPending} onClick={() => gonderTikla()}>Kaydet</Dugme>}
           <Dugme tur="birincil" simge="check" type="submit" yukleniyor={bakiliyor || gonder.isPending || duzenleme.isPending}>{duzenlenen === null ? 'Talebi gönder' : guncelleme ? 'Güncelleme talebini gönder'

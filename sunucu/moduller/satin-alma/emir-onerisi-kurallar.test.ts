@@ -19,6 +19,7 @@ describe('emir önerisi kuralları (5442)', () => {
     }]);
     assert.equal(miktar({ ...g, alimlar: [] }), 60);
     assert.equal(miktar({ ...g, alimlar: [alim(B, 90)] }), 0, 'eksiye düşmez');
+    assert.equal(miktar({ ihtiyaclar: [ihtiyac(A, 50), ihtiyac(B, 60)], alimlar: [alim(B, 60)] }), 0, 'başka emrin eksiği bu emrin alımını yeniden istetmez');
   });
   test('4, 5: bağsız ve başka birimli alım düşülmez, ayrı yazar', () => {
     const m = oneri({ ihtiyaclar: [ihtiyac(B, 60)], alimlar: [alim(null, 40), alim(B, 3, { birim: 'adet' }), alim(A, 5, { birim: 'boy' })] }).malzemeler[0]!;

@@ -25,3 +25,4 @@
 }
 /* Sıradaki talep, gönderme çubuğunun hemen üstünde her türde aynı yerde okunur. */
 .sa-talep-sirada { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border-left: 3px solid var(--done); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-s); }
+.sa-talep-sirada.sa-talep-azaldi { border-left-color: var(--hold); }
