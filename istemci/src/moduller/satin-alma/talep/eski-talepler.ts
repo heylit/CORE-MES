@@ -14,7 +14,8 @@ export interface EskiTalepler {
   // İlk okuma ya da yarıda kalan okumanın sürdürülmesi.
   oku: () => void;
 }
-interface Okunan { talepler: Talebim[]; kalanYer: string | undefined }
+// `ilkSayfa`: okuma başlarken en yeni taleplerdi.
+interface Okunan { talepler: Talebim[]; kalanYer: string | undefined; ilkSayfa: readonly Talebim[] }
 
 // Okunan eski talep sayısı. Yalnız ilerlemeyi yazan satır dinler: sayfa dinleseydi her sayfada bütün tablo yeniden çizilirdi.
 const OKUNAN_SAYISI = ['satin-alma', 'eski-talep-okunan'];
@@ -47,21 +48,28 @@ export function useEskiTalepler(ilk: TaleplerimCevabi | undefined): EskiTalepler
           break;
         }
       }
-      return { talepler, kalanYer: sonra };
+      return { talepler, kalanYer: sonra, ilkSayfa: ilk?.talepler ?? BOS };
     },
     enabled: istendi && yer !== undefined,
     placeholderData: keepPreviousData,
   });
 
   const okunan = istendi && yer !== undefined ? sorgu.data : undefined;
+  const oncekiOkuma = sorgu.isPlaceholderData;
   const yeniler = ilk?.talepler;
-  // Okunurken açılan ya da silinen talep sınırı kaydırır; aynı talep iki kez yazılmaz.
+  // Açılan ya da silinen talep sınırı kaydırır. Eskiler yeniden okunana kadar ilk sayfadan kayan talep önceki hâliyle durur (açık sayfası
+  // kapanmasın); aynı talep iki kez yazılmaz.
   const talepler = useMemo(() => {
     if (okunan === undefined) return BOS;
     const gorulen = new Set((yeniler ?? []).map((t) => t.id));
-    return okunan.talepler.filter((t) => { if (gorulen.has(t.id)) return false; gorulen.add(t.id); return true; });
-  }, [okunan, yeniler]);
-  const hal = yer === undefined ? 'yok' : !istendi ? 'okunmadi' : okunan === undefined ? 'okunuyor' : okunan.kalanYer === undefined ? 'tamam' : sorgu.isFetching ? 'okunuyor' : 'eksik';
+    // İlk sayfanın sonundan eski olan kaymıştır; ondan yeni olup ilk sayfada bulunmayan silinmiştir.
+    const son = yeniler?.at(-1);
+    const kayanlar = !oncekiOkuma || son === undefined ? BOS
+      : okunan.ilkSayfa.filter((t) => t.olusturma < son.olusturma || (t.olusturma === son.olusturma && t.no < son.no));
+    return [...kayanlar, ...okunan.talepler].filter((t) => { if (gorulen.has(t.id)) return false; gorulen.add(t.id); return true; });
+  }, [okunan, oncekiOkuma, yeniler]);
+  // Yeniden okurken de "okunuyor": eldeki eskiler o sırada önceki hâlleridir.
+  const hal = yer === undefined ? 'yok' : !istendi ? 'okunmadi' : okunan === undefined || sorgu.isFetching ? 'okunuyor' : okunan.kalanYer === undefined ? 'tamam' : 'eksik';
   return {
     talepler, hal, yeni: yeniler?.length ?? 0, toplam: ilk?.toplam ?? 0,
     oku: () => { if (!istendi) istendiYaz(true); else { surdur.current = true; void sorgu.refetch(); } },
