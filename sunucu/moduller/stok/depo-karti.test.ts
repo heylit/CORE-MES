@@ -50,6 +50,10 @@ describe('okutulan kartın satırları: sırada ne var (gerçek PostgreSQL)', ()
     assert.ok(c.yerler.length >= 3);
     for (const y of c.yerler) assert.deepEqual(y.siradaki, c.kartSatirlari?.find((x) => x.konumId === y.konumId && x.statuId === y.statuId)?.siradaki);
     assert.deepEqual(c.depoKarti, { atanmis: false, emirDurumu: 'planli', engel: null });
+    // 5415 D10: satır fason işine adım kimliğiyle bağlanır; işlenmemişte ve OP 30'u bekleyende kimlik gelmez. Başlamamış emrin bekleyen işi yoktur.
+    const adimi = (statuId: number | null) => c.kartSatirlari!.find((x) => x.konumId === raf && x.statuId === statuId)!.siradaki!.adimlar.map((a) => a.isEmriId);
+    assert.deepEqual([adimi(e.statu), adimi(null), adimi(statu.get(20)!)], [[e.op20], [undefined], [undefined]]);
+    assert.equal(c.fasonIsleri, undefined);
   });
 
   test('son adımı biten parçada adımlar bitti; rotada adımı olmayan statüde ad uydurulmaz', async () => {

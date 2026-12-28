@@ -1607,7 +1607,8 @@ export type RefakatLotaBaglaCevabi = z.output<typeof refakatLotaBaglaCevabi>;
 // (işlenmemiş malzemeyi alan adımların hepsi bitti) ya da bilinmiyor. opNo ve ad,
 // malzemeyi rotada adımı olmayan istasyon istediyse null.
 export const kartSiradaki = z.object({
-  adimlar: z.array(z.object({ opNo: z.number().int().nullable(), ad: z.string().nullable(), istasyon: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(), fason: z.boolean() })),
+  // isEmriId: fason adımının kimliği; satırın fason işi (`fasonIsleri`) onunla bulunur.
+  adimlar: z.array(z.object({ isEmriId: z.number().int().optional(), opNo: z.number().int().nullable(), ad: z.string().nullable(), istasyon: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(), fason: z.boolean() })),
   neden: z.enum(['bitti', 'bilinmiyor', 'artan']).nullable(),
 });
 export type KartSiradaki = z.output<typeof kartSiradaki>;
@@ -2156,6 +2157,9 @@ const baskaSepetler = z.array(z.object({ konumId: z.number().int(), malzemeId: z
 // nedeni (kalite kararı bekleyen ya da kapanan lot).
 const okutulanKartEmri = kartEmriSemasi.extend({ kartAdedi: z.number().nullable(), hedefAdimlar: z.array(z.number().int()).min(1), engel: z.string().nullable() }).optional();
 const lotSecenegi = z.object({ acik: z.boolean(), metin: z.string() });
+// 5415 D10: okutulan parçanın sırası fasondaysa Depo işlerindeki gidiş satırı (yer, adet, firma, neyi beklediği, düğmeler). Kartta, malzeme
+// etiketinde ve üretim etiketinde gelir. Bekleyen iş yoksa, kişi Depo işlerini okuyamıyorsa ya da okuma düştüyse gelmez.
+const okutulanFasonIsleri = z.array(z.lazy(() => fasonIsi)).optional();
 export const okutCozCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('yer'), yer: okutYeri, satirlar: yerdekiStokCevabi.shape.satirlar.nullable(), stok: kodCozCevabi.optional(), baskaSepetler }),
   z.object({
@@ -2169,6 +2173,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     // Refakat kartı okutulduysa (kart #123): kartın partisi ve kişinin alabileceği, o kartla yoldaki teslimler (Soru 118 a).
     refakat: refakatPartisi.optional(),
     gelenler: z.array(teslim).optional(),
+    fasonIsleri: okutulanFasonIsleri,
     // Kartın satırları (Soru 128): kart okutulunca gelir; okutma yetkisi olan herkes görür (stok okuması gerekmez).
     kartSatirlari: z.array(refakatKartSatiri).optional(),
     // 5417: depo işlemi olanın okuttuğu geçerli kart. atanmis: kartın adımı kişinin atandığı istasyonda (kendi işi ona 4704 ekranıyla açılır);
@@ -2206,6 +2211,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     adim: z.object({ opNo: z.number().int(), isEmriId: z.number().int() }).nullable().optional(),
     siradaki: z.object({ opNo: z.number().int(), ad: z.string() }).optional(),
     kartEmri: okutulanKartEmri,
+    fasonIsleri: okutulanFasonIsleri,
   }),
   // Eski refakat kartı (UE:<emir>, 614 3a): teslimde geçmez; depodan refakat kartı istenir.
   z.object({ tur: z.literal('eski-kart'), kod: z.string(), uretimEmriId: z.number().int() }),
@@ -3170,6 +3176,9 @@ export const islerCevabi = z.object({
 });
 export type IslerCevabi = z.output<typeof islerCevabi>;
 export type IsSatiri = IslerCevabi['satirlar'][number];
+// 5415 D10: Depo işlerinin fason gidiş satırı, adımının kimliğiyle (okutulan parçanın `siradaki.adimlar[].isEmriId` değeri).
+export const fasonIsi = islerCevabi.shape.satirlar.element.extend({ isEmriId: z.number().int() });
+export type FasonIsi = z.output<typeof fasonIsi>;
 // 4596 M7: sayımdan gelen onay bekleyen kartlar (bütün oturumların bekleyen paletleriyle). Kart ya Malzemeler'de onaylanır ya da var olan
 // aktif kartla birleştirilir: bekleyen paletler hedef karta geçer (lot no, dolayısıyla etiketin QR'ı değişmez), taslak kart iptal edilir.
 export const acilisTaslakKarti = z.object({
