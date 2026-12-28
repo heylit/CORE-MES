@@ -489,3 +489,5 @@
 .sa-tl-onay > [data-ton="hata"] { color: var(--stop); font-weight: 700; }
 .sa-tl-onay > [data-ton="pasif"] { color: var(--muted); }
 .sa-okunan { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+/* 5450: şeritte onayı verenin adı, vekalet ve gün üç noktayla kesilmez, alt satıra iner (tablette ipucu yok). */
+.sa-ts .tc-asama-bilgi { white-space: normal; overflow-wrap: anywhere; }

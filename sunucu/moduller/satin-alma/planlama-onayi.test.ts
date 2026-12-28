@@ -297,6 +297,17 @@ describe('talebin 1. onayı (planlama) ve 2. onayı (gerçek PostgreSQL)', () =>
     tamam(await karar('mudur', tek));
     hata(await kategoriYaz(tek, baska), 422, ILETILER.kategoriPlanlamaIster);
     tamam(await kategoriYaz(iki, baska));
+    // Birleştirmek kuralı atlatmaz: onay kaynakların defterinden okunur.
+    const bir = await ac('talep');
+    tamam(await karar('mudur', bir));
+    await planlamaIster('KLT', true);
+    const ikiOnayli = [await ac('talep'), await ac('talep'), await ac('talep')] as const;
+    for (const id of ikiOnayli) { tamam(await ilk('planlama', id)); tamam(await ikinci('mudur', id)); }
+    await planlamaIster('KLT', false);
+    const birlestir = async (talepIdleri: string[]) => tamam<Talep>(await istek('satinalma', 'POST', '/satin-alma-talepleri/birlestir', { id: randomUUID(), talepIdleri })).id;
+    const no = (await oku(bir)).no;
+    hata(await kategoriYaz(await birlestir([ikiOnayli[0], bir]), baska), 422, ILETILER.kaynakPlanlamaIster(no));
+    tamam(await kategoriYaz(await birlestir([ikiOnayli[1], ikiOnayli[2]]), baska));
     await planlamaIster('SRF', false);
     try { tamam(await kategoriYaz(tek, baska)); } finally { await planlamaIster('SRF', true); }
   });

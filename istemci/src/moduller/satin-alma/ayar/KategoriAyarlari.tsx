@@ -52,6 +52,8 @@ export function KategoriAyarlari() {
     void istemci.invalidateQueries({ queryKey: anahtarlar.kategoriSecenekleri });
   };
   const hucreYaz = (k: string, sutun: string, deger: string) => {
+    // Boş seçim vazgeçmektir: 1. onayın "seçilmedi" hâli yoktur, boş değer onayı kaldırırdı.
+    if (sutun === 'onay' && deger === '') return;
     const yer = `${k}:${sutun}`;
     hatalarYaz((h) => Object.fromEntries(Object.entries(h).filter(([a]) => !a.startsWith(`${k}:`))));
     kuyruk.current = kuyruk.current.then(async () => {
@@ -103,7 +105,7 @@ export function KategoriAyarlari() {
     ...duzen.map(hucre),
     { anahtar: 'acan', baslik: 'Kim açar', sirala: false, kartta: true,
       hucre: (s) => (s.kural === null ? 'Yeni talepte seçilmez' : acanlar(s.kural) || 'Yalnız satın alma ve onaylayanlar') },
-    { anahtar: 'duzenle', baslik: '', eylem: true, sirala: false, csv: false, hucre: (s) => (s.kural === null ? null
+    { anahtar: 'duzenle', baslik: '', eylem: true, sirala: false, csv: false, kartta: true, hucre: (s) => (s.kural === null ? null
       : <Dugme simge="edit" aria-label={`${s.ad} kategorisini düzenle`} title="Düzenle" onClick={() => { ac(s.kural); }} />) },
   ];
   const ac = (kayit: KategoriAyari | null) => { h.kapat(); pencereYaz((p) => ({ no: (p?.no ?? 0) + 1, kayit })); };
@@ -115,7 +117,7 @@ export function KategoriAyarlari() {
       {v !== undefined && (
         <div className="sa-kat">
           <p className="sa-kat-not">Onaydan geçen talebin görevi sorumluya gider; o izinliyse yedeğe, o da yoksa bütün satın almaya. Öteki satın almacılar da talebi
-            işleyebilir. Hücrede seçilen değer hemen kaydedilir.{v.hepsiniAcanRoller.length > 0 && ` Her kategoriyi açanlar: ${v.hepsiniAcanRoller.join(', ')}.`}</p>
+            işleyebilir. Seçilen değer hücreden çıkınca kaydedilir.{v.hepsiniAcanRoller.length > 0 && ` Her kategoriyi açanlar: ${v.hepsiniAcanRoller.join(', ')}.`}</p>
           {!v.onKodNumarada && <Bant ton="uyari">Ön kod kullanılmıyor: talep numarası kalıbı elle değiştirilmiş ve içinde {'{ONKOD}'} alanı yok. Sistem Ayarları &gt; Belge ve numaralar'dan eklenir.</Bant>}
           <div className="sa-kat-tablo">
             <Tablo<Satir> etiket="Talep kategorileri" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.k} sabitSira
