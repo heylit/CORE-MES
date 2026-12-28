@@ -11,6 +11,7 @@ import type { AkisDuzeltBilgisi, AkisDuzeltEylemi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
+import { kararAlaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { hataliyiKoru } from './hatali-koruma.ts';
@@ -147,6 +148,7 @@ async function baglamiDuzelt(db: Db, k: Kullanici, { h, bilgi, teslimId, isEmriI
   if ((await sorgular.hareketBul(db, h.id))?.geriAlindi !== false) throw cakisma('Bu hareket bu arada düzeltildi; listeyi yenileyin.');
   const yeni = tersFarklari({ ...h, kaynakKonumId: y.kaynak, hedefKonumId: y.hedef, miktar: y.miktar }).map((x) => ({ ...x, fark: -x.fark }));
   await yoldakiniKoru(db, [...tersFarklari(h), ...yeni]);
+  await kararAlaniKoru(db, [h], yeni);
   return korumali(async () => {
     const ters = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, 'uretim-akisi');
     if (teslimId === null) {

@@ -11,9 +11,9 @@ import { siraliKilitle } from './ortak.ts';
 export interface SatirFarki { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; fark: bigint }
 
 const anahtar = (x: SatirFarki): string => [x.malzemeId, x.konumId, x.partiId, x.statuId, x.kaliteDurumu].join('|');
-const okunan = async (db: Db, x: SatirFarki): Promise<string> => (await sorgular.bakiyeKilitle(db, x.malzemeId, x.konumId, x.partiId, x.statuId, x.kaliteDurumu))?.miktar ?? '0';
+export const okunan = async (db: Db, x: SatirFarki): Promise<string> => (await sorgular.bakiyeKilitle(db, x.malzemeId, x.konumId, x.partiId, x.statuId, x.kaliteDurumu))?.miktar ?? '0';
 
-function topla(farklar: readonly SatirFarki[]): SatirFarki[] {
+export function netFarklar(farklar: readonly SatirFarki[]): SatirFarki[] {
   const t = new Map<string, SatirFarki>();
   for (const x of farklar) t.set(anahtar(x), { ...x, fark: x.fark + (t.get(anahtar(x))?.fark ?? 0n) });
   return [...t.values()];
@@ -38,7 +38,7 @@ export function tersFarklari(h: HareketHam): SatirFarki[] {
 }
 // İşlemden önce, bilinen net etkiyle. Hiçbir satırı azaltmayan işlem (çıkışın geri alınması) kilit almaz: iadenin kilit sırası değişmez.
 export async function yoldakiEngeli(db: Db, farklar: readonly SatirFarki[]): Promise<string | null> {
-  const satirlar = topla(farklar);
+  const satirlar = netFarklar(farklar);
   if (satirlar.every((x) => x.fark >= 0n)) return null;
   await siraliKilitle(db, ...satirlar);
   for (const x of satirlar) {
@@ -53,7 +53,7 @@ export async function yoldakiniKoru(db: Db, farklar: readonly SatirFarki[]): Pro
 }
 // Net etkisi ancak yazılınca bilinen işlem: satırların önceki miktarı okunur, dönen işlev sonda gerçek değişime bakar.
 export async function yoldakiniSondaKoru(db: Db, farklar: readonly SatirFarki[]): Promise<() => Promise<void>> {
-  const satirlar = topla(farklar);
+  const satirlar = netFarklar(farklar);
   await siraliKilitle(db, ...satirlar);
   const oncekiler: string[] = [];
   for (const x of satirlar) oncekiler.push(await okunan(db, x));
