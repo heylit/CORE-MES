@@ -1,6 +1,7 @@
 // 5270: kararı onaylanmış, siparişi verilmiş ya da iptal edilmiş talepte kalemler ve kararın teklifleri talep kaydında salt okunurdur.
 // Değişikliğin yolu onaylıda "Düzenle", siparişte "Siparişi düzenle" ya da "Düzenlemeye aç", iptalde önce "İptali geri al"dır.
 import type { TalepDurumu, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { kalemVadesi } from '#paylasilan/teklif-kosulu.ts';
 import { ILETILER, kararDegistiMi, kararGecerliOnayliMi, kararTeklifIdleri, kilitliDurum, ondalikKiyas, ondalikTopla, teklifKuru } from './kurallar.ts';
 
 export const ONAYLI_TEKLIF_ILETILERI = {
@@ -12,7 +13,7 @@ export const ONAYLI_TEKLIF_ILETILERI = {
 
 // Kaydın değiştirebildiği alanlar adıyla yazılır; burada yazmayan alan (sözleşmeye sonradan eklenen de) kilitlidir.
 const TEKLIFTE_ACIK = ['terminGun', 'teslimSekli', 'odemeYontemi', 'notlar'] as const;
-const FIYATTA_ACIK = ['terminGun'] as const;
+const FIYATTA_ACIK = ['terminGun', 'teslimSekli'] as const;
 // Sunucunun alanları: gövdede gelen değer yazılmaz (ilk toplam ve revizyon SAT-13), bu yüzden kıyaslanmaz.
 const TEKLIFTE_SUNUCUNUN = ['kaynak', 'ilkToplam', 'revizyon'] as const;
 const FIYATTA_SUNUCUNUN = ['alternatifSonucu', 'talepDegisimi'] as const;
@@ -36,11 +37,13 @@ function ayniMi(a: unknown, b: unknown, alan = '', kiyassiz = HICBIRI): boolean 
 }
 
 const basamaklari = (f: Fiyat) => [...(f.basamaklar ?? [])].sort((a, b) => ondalikKiyas(a.esik, b.esik));
-function fiyatlarAyniMi(eski: readonly Fiyat[], yeni: readonly Fiyat[]): boolean {
-  const yeniler = new Map(yeni.map((f) => [f.kalemId, f]));
-  return eski.length === yeni.length && eski.every((e) => {
+// Kalemin vadesi geçerli değeriyle kıyaslanır: boş ile genelin aynısı farklı sayılmaz.
+function fiyatlarAyniMi(eski: Teklif, yeni: Teklif): boolean {
+  const yeniler = new Map(yeni.fiyatlar.map((f) => [f.kalemId, f]));
+  const ozu = (q: Teklif, f: Fiyat) => ({ ...f, basamaklar: basamaklari(f), vadeGun: kalemVadesi(q, f) });
+  return eski.fiyatlar.length === yeni.fiyatlar.length && eski.fiyatlar.every((e) => {
     const y = yeniler.get(e.kalemId);
-    return y !== undefined && ayniMi({ ...e, basamaklar: basamaklari(e) }, { ...y, basamaklar: basamaklari(y) }, '', FIYATTA_KIYASSIZ);
+    return y !== undefined && ayniMi(ozu(eski, e), ozu(yeni, y), '', FIYATTA_KIYASSIZ);
   });
 }
 // Gönderilmeyen kur saklanan kurdur (teklifKuru); TL teklifte kurun anlamı yoktur.
@@ -53,7 +56,7 @@ const masraflari = (q: Teklif, tasinir: boolean) =>
   (tasinir ? { digerMasraf: ondalikTopla([q.digerMasraf, q.baskaMasraf ?? '0']), baskaMasraf: null } : {});
 const teklifAyniMi = (eski: Teklif, yeni: readonly Teklif[], masrafTasinir: boolean): boolean => {
   const [y, ...fazla] = yeni.filter((q) => q.id === eski.id);
-  return y !== undefined && fazla.length === 0 && fiyatlarAyniMi(eski.fiyatlar, y.fiyatlar)
+  return y !== undefined && fazla.length === 0 && fiyatlarAyniMi(eski, y)
     && ayniMi({ ...eski, ...masraflari(eski, masrafTasinir), kur: kuru(eski, eski), fiyatlar: null },
       { ...y, ...masraflari(y, masrafTasinir), kur: kuru(y, eski), fiyatlar: null }, '', TEKLIFTE_KIYASSIZ);
 };
