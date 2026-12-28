@@ -31,12 +31,13 @@ const TUSLAR = '.tc-ie-eylemler button, .tc-ie-sayi > b, .tc-ay1-simdi button, .
 
 test.describe('çok haneli adet', () => {
   test.use({ hesap: 'ornek.operator1' });
-  for (const [iyi, hatali, hedef] of [[100, 10, 300], [1000, 100, 1250], [1200, 12, 5000], [12000, 150, 45000]] as const) for (const buyuk of [false, true]) test(`hedef ${String(hedef)}: iyi, hatalı, kalan ve toplam birbirine binmez${buyuk ? '; %130 yazıda da' : ''}`, async ({ page, ac }, bilgi) => {
+  for (const [iyi, hatali, hedef] of [[100, 10, 300], [1000, 100, 1250], [1200, 120, 5000], [12000, 1150, 45000]] as const) for (const buyuk of [false, true]) test(`hedef ${String(hedef)}: iyi, hatalı, kalan ve toplam birbirine binmez${buyuk ? '; %130 yazıda da' : ''}`, async ({ page, ac }, bilgi) => {
     if (buyuk) await yazi130(page);
-    await calisan(page, { target: hedef }, 'running', { good: iyi, scrap: hatali });
+    await calisan(page, { target: hedef, tmi: { ...paket.tmi, hatali } }, 'running', { good: iyi, scrap: hatali });
     await ac('/uretim-terminali');
     await expect(page.locator('.tc-ie-sayi > b')).toHaveText(iyi.toLocaleString('tr-TR'), { timeout: 20_000 });
-    await expect(page.locator('.tc-ie-adetler')).toContainText(hedef.toLocaleString('tr-TR'));
+    await expect(page.locator('.tc-ie-adetler dd').first()).toHaveText(hatali.toLocaleString('tr-TR'));
+    await expect(page.locator('.tc-ie-adetler')).toContainText((hedef + hatali).toLocaleString('tr-TR'));
     // "Geri al" çıkınca da yer kalır.
     await page.locator('.tc-ie-ana button').first().click();
     await expect(page.locator('.tc-ie-geri')).toBeVisible();
