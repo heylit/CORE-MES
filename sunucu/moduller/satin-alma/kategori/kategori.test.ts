@@ -28,6 +28,8 @@ const ROL_TABLOSU: Record<string, readonly string[]> = {
 describe('satin-alma talep kategorisi kuralları (5450, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;
   let app: FastifyInstance;
+  // Proje kategorisi olmayan talepte zorunludur; kuralın kendisi genel-proje.test.ts'tedir.
+  let projeId = 0;
   let yoneticiId = 0;
   const c: Record<string, string> = {};
   const kisi: Record<string, number> = {};
@@ -53,7 +55,7 @@ describe('satin-alma talep kategorisi kuralları (5450, gerçek PostgreSQL)', ()
     c[kullaniciAdi] = await giris(kullaniciAdi);
   }
   const ac = (kim: string, kategori?: string | null, ek: Record<string, unknown> = {}) => istek(kim, 'POST', '/satin-alma-talepleri/hizli-ac', {
-    id: randomUUID(), ...(kategori === undefined ? {} : { kategori }), kalemler: [{ ad: 'ORN eldiven', birim: 'çift', miktar: '2' }], ...ek,
+    id: randomUUID(), projeId, ...(kategori === undefined ? {} : { kategori }), kalemler: [{ ad: 'ORN eldiven', birim: 'çift', miktar: '2' }], ...ek,
   });
   const acilan = async (kim: string, kategori: string, ek?: Record<string, unknown>): Promise<Talebim> => tamam<Talebim>(await ac(kim, kategori, ek));
   const secenekler = async (kim: string) => tamam<TalepKategorileriCevabi>(await istek(kim, 'GET', '/satin-alma-talepleri/kategori-secenekleri'));
@@ -85,6 +87,7 @@ describe('satin-alma talep kategorisi kuralları (5450, gerçek PostgreSQL)', ()
     await rolluKisi('ikirol', 'depo', 'kalite');
     await rolluKisi('operator', 'operator');
     await onayAyari(false);
+    projeId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, kategori, olusturan_id) VALUES ('ORN-PROJE', 'ORN proje', 'YAT', $1) RETURNING id", [yoneticiId]))!.id;
   });
   after(async () => { await ortam?.kaldir(); });
 

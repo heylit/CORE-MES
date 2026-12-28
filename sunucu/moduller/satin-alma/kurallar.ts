@@ -116,7 +116,9 @@ export const ILETILER = {
   eslemeIptal: 'İptal edilmiş fatura eşlenemez.',
   eslemeSurum: 'Bu fatura başka biri tarafından değiştirildi, yeniden yükleyin.',
   eslemeliSatir: 'Bu satır bir faturayla eşlendi (kaldırılmış eşleme dahil); siparişten çıkarılamaz.',
+  projeZorunlu: 'Proje seçin. Proje yoksa Planlama açar; sarf, takım ve kalite taleplerinde yılın genel projesi hazır gelir.',
   projeAktifDegil: 'Proje aktif değil: yalnız aktif proje seçilir.',
+  birlesmeGenelProje: 'Taleplerden biri genel projeye eski kuralla, öteki yeni kuralla yazılmış; bedelleri ayrı yerlere gider, birleştirilemez.',
   birlesmeProjesi: 'Talepler farklı projelere bağlı; aynı projenin talepleri birleştirilir.',
   idariCevrildi: (no: string) => `Bu idari talep daha önce ${no} satın alma talebine çevrildi.`,
   tedarikciYok: 'Tedarikçi bulunamadı.',
@@ -3001,8 +3003,9 @@ export const BIRLESIK_KALEM_SINIRI = 200;
 // 2414 a madde 4: birleşik talebin alanları kaynaklardan türetilir. İhtiyaç tarihi en erken, öncelik en yüksek olandır; birim boştur
 // (V4 a: harcama kalemin kaynak birimine yazılır). Üretim emri yalnız bütün kaynaklar aynı emre bağlıysa taşınır.
 // 2611 a (Veri 2): kaynaklar aynı projeye bağlıdır (hepsi projesiz de olabilir); birleşik talep ortak projeyi taşır.
-export function birlesmeProjesiReddi(kaynaklar: readonly Partial<Pick<Talep, 'proje'>>[]): string | null {
-  return new Set(kaynaklar.map((t) => t.proje?.id ?? null)).size > 1 ? ILETILER.birlesmeProjesi : null;
+export function birlesmeProjesiReddi(kaynaklar: readonly Partial<Pick<Talep, 'proje' | 'genelProje'>>[]): string | null {
+  if (new Set(kaynaklar.map((t) => t.proje?.id ?? null)).size > 1) return ILETILER.birlesmeProjesi;
+  return new Set(kaynaklar.map((t) => t.genelProje === true)).size > 1 ? ILETILER.birlesmeGenelProje : null;
 }
 // 4543 a: kaynakların hepsi aynı kategorideyse birleşik talep onu alır, değilse kategorisizdir.
 export function birlesikTalep(id: string, kaynaklar: readonly (Pick<Talep, 'no' | 'ihtiyacTarihi' | 'oncelik' | 'uretimEmriId'> & Partial<Pick<Talep, 'proje' | 'kategori'>>)[]): TalepYazimi {

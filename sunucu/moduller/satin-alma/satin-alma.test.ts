@@ -957,7 +957,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const satirA = siparisi(s, a).satirlar[0]!.id, satirB = siparisi(s, b).satirlar[0]!.id;
     assert.equal((await vt().tx((db) => siparisSatirlarininEmri(db, [satirA, satirB]))).size, 0);
     const emir = await emirAc();
-    await ortam!.sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [s.id, emir]);
+    await ortam!.sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2, proje_id = NULL, genel_proje = false WHERE id = $1', [s.id, emir]);
     const harita = await vt().tx((db) => siparisSatirlarininEmri(db, [satirA, satirB, satirA, 2147483000]));
     assert.deepEqual([...harita].sort(([x], [y]) => x - y), [[satirA, emir], [satirB, emir]].sort(([x], [y]) => x! - y!));
     assert.equal((await vt().tx((db) => siparisSatirlarininEmri(db, []))).size, 0);
@@ -1674,7 +1674,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       const katalog = randomUUID();
       await db.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, yeni]);
       await db.sorgu('UPDATE satin_alma_talep_kalemi SET katalog_id = $3 WHERE talep_id = $1 AND id = $2', [s.id, k2, katalog]);
-      await db.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [s.id, e]);
+      await db.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2, proje_id = NULL, genel_proje = false WHERE id = $1', [s.id, e]);
     });
     await vt().tx((db) => teslimIsle(db, depocu(), { siparisSatirId: satir, miktar: '240', stokMiktar: '10', malKabulSatirId: 79801 }));
     assert.equal((await vt().tx((db) => ortalamaAlisFiyatlari(db, [yeni]))).get(yeni)?.tryBirimFiyat, '192', 'ortalama stok birimi başına');
@@ -2277,7 +2277,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   test('#489 pano: onay bekleyen onaylayana, açık talep ve teslim bekleyen satır yazana, açık sipariş okuyana sayılır; yetkisiz sayı null', async () => {
     const ozet = async (cerez: string) => tamam<SatinAlmaOzetiCevabi>(await istek(cerez, 'GET', '/satin-alma/ozet'));
     const BOS = {
-      onayBekleyen: null, acikTalep: null, teslimBekleyenSatir: null, acikSiparis: null, acikSiparisTutari: null, gecikenTeslim: null, buHaftaGelecekTeslim: null,
+      onayBekleyen: null, planlamaBekleyen: null, acikTalep: null, teslimBekleyenSatir: null, acikSiparis: null, acikSiparisTutari: null, gecikenTeslim: null, buHaftaGelecekTeslim: null,
       siparisVerilecek: null, kararVerilecek: null, ihtiyaciGecen: null, gecikenEnEskiGun: null, ihtiyaciGecenEnEskiGun: null,
     };
     const [sa0, md0] = [await ozet(c.sa), await ozet(c.mudur)];
@@ -5102,6 +5102,21 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Hizmetin yarısı: 10 + 12 x 20 / 120 = 12.
     await teslimEt(satir(k2), '2', 261102);
     assert.deepEqual(await tutar(), [{ tutar: '12.00', paraBirimi: 'TRY' }]);
+    // Aynı sipariş genel projeye yeni kuralla yazılmışsa: projeye bir kuruş gitmez, genel gider oranı ve satır yolları projesiz siparişinkiyle aynıdır.
+    const okuma = () => vt().tx(async (db) => {
+      const siparisler = [{ talepId: t.id, teklifId: q.id }];
+      const [d] = await servis.dagitilmisSiparisler(db, { siparisler });
+      return { oran: (await servis.siparisGenelGiderOranlari(db, siparisler)).get(`${t.id}:${q.id}`), yollar: d!.satirlar.map((r) => r.yol), hedefler: d!.dagilim.hedefler };
+    });
+    const projeli = await okuma();
+    const ayarla = (projeId: number | null, genel: boolean) => ortam!.sahip.sorgu('UPDATE satin_alma_talep SET proje_id = $2, genel_proje = $3 WHERE id = $1', [t.id, projeId, genel]);
+    await ayarla(null, false);
+    const projesiz = await okuma();
+    assert.deepEqual(projesiz.yollar, ['stok', 'genel_gider']);
+    await ayarla(p, true);
+    assert.deepEqual([await okuma(), await tutar()], [projesiz, []]);
+    await ayarla(p, false);
+    assert.deepEqual([await okuma(), await tutar()], [projeli, [{ tutar: '12.00', paraBirimi: 'TRY' }]]);
     // Farklı projeli ya da projesiz kaynak birleşmez; aynı projeli kaynaklar birleşince yalnız birleşik talep sayılır.
     const ac = async (projeId: number | null) => tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ projeId })));
     const [a1, a2, bos] = [await ac(p), await ac(p), await ac(null)];

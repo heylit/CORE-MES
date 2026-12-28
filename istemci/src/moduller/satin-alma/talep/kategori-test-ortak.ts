@@ -6,8 +6,10 @@ export const kategoriSecenegi = (onKod: string, ad: string, tur: AcilabilirKateg
   ({ onKod, ad, aciklama: '', tur, siradakiNo: `${onKod}-2026-001`, sorumlu: null, ...ek });
 export const URT = kategoriSecenegi('URT', 'Üretim', 'malzeme');
 export const DOP = kategoriSecenegi('DOP', 'Hizmet', 'hizmet');
-export const TKM = kategoriSecenegi('TKM', 'Takımhane', 'malzeme');
-export const KLT = kategoriSecenegi('KLT', 'Kalite', 'ikisi');
+// Yılın genel projesi daha açılmamış: seçili gelir, kimliği olmadığı için istekte projeId null gider.
+export const GENEL_PROJE = { id: null, kod: '26-URT-GEN', ad: 'Üretim ve fabrika genel' };
+export const TKM = kategoriSecenegi('TKM', 'Takımhane', 'malzeme', { genelProje: GENEL_PROJE });
+export const KLT = kategoriSecenegi('KLT', 'Kalite', 'ikisi', { genelProje: GENEL_PROJE });
 export const kategoriCevabi = (...kategoriler: AcilabilirKategori[]): TalepKategorileriCevabi =>
   ({ kategoriler, acilamaNedeni: kategoriler.length === 0 ? 'Rolünüze açık talep kategorisi yok; Satın alma ayarlarından açılır.' : null });
 // Kalite rolünün cevabı: tek kategori seçili gelir ve iki türü de açar; kategoriyi sınamayan form testleri bunu kullanır.

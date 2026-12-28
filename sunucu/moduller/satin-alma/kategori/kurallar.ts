@@ -1,4 +1,5 @@
 import { KATEGORISIZ_ON_KOD, type KategoriTuru, type KategoriYazimi } from '#paylasilan/sozlesme/satin-alma-kategori.ts';
+import type { ProjeKategorisi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import type { TalepTuru } from '#paylasilan/sozlesme/satin-alma.ts';
 import { ISLEM, kendiYetkisi } from '../kurallar.ts';
 
@@ -26,6 +27,10 @@ export const KATEGORI_ILETILERI = {
 // Satın alma ve talebi kendi yetkisiyle onaylayanlar her kategoriyi açar; vekaleten gelen onay yetkisi açma hakkı vermez.
 export const hepsiniAcarMi = (k: { islemler: readonly string[]; vekaletIslemleri?: readonly string[] | undefined }): boolean =>
   kendiYetkisi(k, ISLEM.yaz) || kendiYetkisi(k, ISLEM.onayla);
+
+// Projesi olmayan alım kategorileri ve yazıldıkları yıllık genel projenin kategorisi; öteki kategorilerde proje elle seçilir.
+const GENEL_PROJESI: Readonly<Record<string, ProjeKategorisi>> = { SRF: 'URT', TKM: 'URT', KLT: 'URT', IDR: 'IDR' };
+export const genelProjeKategorisi = (kodu: string): ProjeKategorisi | null => GENEL_PROJESI[kodu] ?? null;
 
 // Eski talep adı değişmiş kategoriyi eski adıyla taşır.
 export const kategoriBul = (kurallar: readonly KategoriKurali[], ad: string | null | undefined): KategoriKurali | null =>

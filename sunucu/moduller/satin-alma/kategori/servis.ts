@@ -10,10 +10,11 @@ import { siradakiNumara, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { izinliKisiler } from '../../ik/disari.ts';
 import { islemleriTasiyanRoller, kisiAdlari, kisilerinIslemleri, kisininRolleri, rolIslemiVar, rollerVeBayraklari } from '../../kisiler/disari.ts';
+import { genelProjeHazirla, genelProjeOzeti } from '../../projeler/disari.ts';
 import { ISLEM } from '../kurallar.ts';
 import { bugun, kategoriKalemleriOku, talepNoVarMi } from '../sorgular.ts';
 import {
-  KATEGORI_ILETILERI, acabilirMi, gorevHedefi, hepsiniAcarMi, kategoriBul, kategoriSecimiReddi, kategoriTuruReddi, kategoriYazimiReddi, onKodu, yeniEskiAdlar,
+  KATEGORI_ILETILERI, acabilirMi, gorevHedefi, hepsiniAcarMi, kategoriBul, kategoriSecimiReddi, kategoriTuruReddi, kategoriYazimiReddi, genelProjeKategorisi, onKodu, yeniEskiAdlar,
   type KategoriKurali, type KategoriReddi, type TalepAcan,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -39,6 +40,12 @@ export async function talepOnKodu(db: Db, ad: string | null): Promise<string> {
   return onKodu(ad === null ? [] : await s.kategoriKurallariOku(db), ad);
 }
 
+// Projesi seçilmemiş talebin yazılacağı yıllık genel proje; kategorisi proje istiyorsa null.
+export async function kategorininGenelProjesi(db: Db, kisiId: number, ad: string | null): Promise<number | null> {
+  const genel = genelProjeKategorisi(await talepOnKodu(db, ad));
+  return genel === null ? null : genelProjeHazirla(db, kisiId, genel);
+}
+
 // Talep 1. onayı (planlama) ister mi; kuralı olmayan ya da kategorisiz talep ister.
 export const planlamaOnayiIster = async (db: Db, ad: string | null): Promise<boolean> => kategoriBul(await s.kategoriKurallariOku(db), ad)?.planlamaOnayi ?? true;
 
@@ -49,9 +56,11 @@ export async function acilabilirKategoriler(db: Db, k: Kullanici): Promise<{ kat
   const adlar = await kisiAdlari(db, acik.flatMap((x) => (x.sorumluKisiId === null ? [] : [x.sorumluKisiId])));
   const kategoriler: AcilabilirKategori[] = [];
   for (const x of acik) {
+    const genel = genelProjeKategorisi(x.onKod);
     kategoriler.push({
       onKod: x.onKod, ad: x.ad, aciklama: x.aciklama, tur: x.tur, sorumlu: adi(adlar, x.sorumluKisiId),
       siradakiNo: await siradakiNumara(db, 'satin-alma.talep-no', { alanlar: { ONKOD: x.onKod }, varMi: (no) => talepNoVarMi(db, no) }),
+      genelProje: genel === null ? null : await genelProjeOzeti(db, genel),
     });
   }
   return { kategoriler, acilamaNedeni: acik.length === 0 ? KATEGORI_ILETILERI.hicYok : null };

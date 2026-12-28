@@ -17,6 +17,8 @@ const kategoriAdi = z.string().trim().min(1, 'Kategori adı yazın.').max(60, 'K
 // Talep formunun seçeneği: yalnız kişinin açabildikleri gelir. siradakiNo bilgidir, numara talep kaydedilince verilir.
 export const acilabilirKategoriSemasi = z.object({
   onKod: z.string(), ad: z.string(), aciklama: z.string(), tur: z.enum(KATEGORI_TURLERI), siradakiNo: z.string().nullable(), sorumlu: z.string().nullable(),
+  // Projesi olmayan alımın (sarf, takım, kalibrasyon) yazıldığı yıllık genel proje; id null ise talep kaydedilince açılır. Yoksa proje elle seçilir.
+  genelProje: z.object({ id: z.number().int().nullable(), kod: z.string(), ad: z.string() }).nullable().optional(),
 });
 export type AcilabilirKategori = z.output<typeof acilabilirKategoriSemasi>;
 

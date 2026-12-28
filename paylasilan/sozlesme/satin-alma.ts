@@ -814,6 +814,8 @@ export const talepSemasi = z.object({
   no: z.string(),
   uretimEmriNo: z.string().nullable(),
   proje: projeSecenegiSemasi.nullable().optional(),
+  // Yılın genel projesine yeni kuralla yazılmış talep: bedeli projeye değil genel gidere gider. Eski talepte alan gelmez.
+  genelProje: z.boolean().optional(),
   talepEdenAdi: z.string().nullable(),
   acanKisiId: z.number().int(),
   surum: surumSemasi,

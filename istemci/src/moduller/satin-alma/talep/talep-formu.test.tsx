@@ -321,11 +321,11 @@ describe('4507 madde 1: talebin projesi', () => {
     await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(2));
     expect(gonderilen[1]).toMatchObject({ uretimEmriId: 31, projeId: null });
-    // Emir kalkınca proje seçimi boş gelir; önce seçilen proje geri gelmez ve gönderilmez.
+    // Emir kalkınca kategorinin genel projesi gelir; önce seçilen proje geri gelmez ve gönderilmez.
     await listedenSec(within(bilgi).getByLabelText('Proje'), 'ORN-PRJ-6 · ORN diğer proje');
     await listedenSec(within(bilgi).getByLabelText('Üretim emri'), /^ORN-UE-0031/);
     await listedenSec(within(bilgi).getByLabelText('Üretim emri'), 'Üretim emrine bağlı değil');
-    expect(within(bilgi).getByLabelText('Proje').textContent).toBe('Projeye bağlı değil');
+    expect(within(bilgi).getByLabelText('Proje').textContent).toBe('26-URT-GEN · Üretim ve fabrika genel');
     adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
