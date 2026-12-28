@@ -96,7 +96,7 @@ export const emirNoHaritasi = (db: Db, idler: readonly (number | null | undefine
   emirNolari(db, idler.filter((x): x is number => x !== null && x !== undefined));
 // Sayılacak göz: satırlar, satırdan yola çıkan miktarla. Son hareket satırlardan önce okunur: arada yazılan hareket sayımda "sonradan"
 // sayılır, tersi kaçardı.
-interface SayilacakSatirEki { yolda?: string; sayilmazNedeni?: string | null }
+interface SayilacakSatirEki { yolda?: string; goturulen?: string; sayilmazNedeni?: string | null }
 export async function gozBakiyeleri(db: Db, konumId: number): Promise<{ sonHareketId: number; bakiyeler: (BakiyeHam & SayilacakSatirEki)[] }> {
   const sonHareketId = await sorgular.sonHareketKimligi(db);
   const b = await sorgular.konumBakiyeleri(db, konumId);
@@ -116,7 +116,7 @@ export function bakiyeSatiri(b: BakiyeHam & SayilacakSatirEki, ad: Map<number, s
     partiEtiketi: b.partiId === null ? null : partiEtiketi({ lotNo: b.lotNo, tedarikciPartiNo: b.tedarikciPartiNo, dokumNo: b.dokumNo, uretimEmriId: b.uretimEmriId }, emirNoDe(nolar, b.uretimEmriId)),
     miktar: b.miktar, ilkGiris: b.ilkGiris,
     ambalaj: b.ambalajTur === null ? null : { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', adet: b.ambalajAdet }, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu,
-    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis, ...(b.yolda === undefined ? {} : { yolda: b.yolda }), ...(b.sayilmazNedeni === undefined ? {} : { sayilmazNedeni: b.sayilmazNedeni }),
+    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis, ...(b.yolda === undefined ? {} : { yolda: b.yolda }), ...(b.goturulen === undefined ? {} : { goturulen: b.goturulen }), ...(b.sayilmazNedeni === undefined ? {} : { sayilmazNedeni: b.sayilmazNedeni }),
   };
 }
 export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<Hareket[]> {

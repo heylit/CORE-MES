@@ -1,46 +1,50 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Dugme, DurumKutusu, Orb, OrbGrubu, Pencere, Sekmeler, Simge, type MakineDurumu } from '../../../../ortak/arayuz/index.ts';
+import { useEffect, useState, type ReactNode } from 'react';
+import { DurumKutusu, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayi } from '../cekirdek/bicim.ts';
 import { yerel } from '../cekirdek/yerel.ts';
-import { GecenSure } from './DurumSuresi.tsx';
-import { ISI_BITIR } from './kurallar.ts';
-import { SayacKadrani, SayimTuslari, type CevrimOlcer, type SayimTusu } from './Parcalar.tsx';
-import type { Is } from './tipler.ts';
+import { DepoAdimlari, DepoTopluGiris } from './DepoParcalari.tsx';
+import { DepoBandi, DepoSayaci } from './DepoEkrani.tsx';
+import { depoEkraniDuzeni } from './depo-ekrani.ts';
+import { BuyukTus, SeyrekTuslar, SikTuslar } from './IsEkrani.tsx';
+import { useAltPayi } from './kancalar.ts';
+import type { DurumDugmesi } from './kurallar.ts';
+import type { SayimTusu } from './Parcalar.tsx';
+import { YanPanel } from './YanPanel.tsx';
 
-// 3388 a, 3389 a: depo işleri (mal kabul, yükleme) üretim terminalinin standart düzenindedir: üstte sıradaki işler, işin alanları,
-// durum şeridi, kadran ve sayım tuşları, Başlat / Durdur / Duraklat / Bitir, sağda sekmeler. "Üretim girişi yerine kabul" (kullanıcı
-// 17.11 14:50): İyi +1 yerine Kabul +1 (ya da Yüklendi +1), Hurda +1 yerine Eksik +1 (yalnız yüklemede); mal kabulde yan sayı yoktur, ret GKK'nindir (kullanıcı 17.11 17:34). Kayıt Stok'un ve Sevkiyat'ındır; terminal
-// iş kaydına (sr) yazmaz. İşin durumu (başladı, duraklatıldı) ve terminalde tutulan sayım bu cihazdadır (VARSAYIM: depo işinin sunucuda
-// durum kaydı yok; kayıt Bitir'de yazılır).
+// Depo işleri (mal kabul, yükleme) ortak iş ekranının düzenindedir: durum bandı, büyük sayı, tek büyük tuş, yanında en çok iki sık tuş,
+// altında seyrek olanlar; sıradaki işler ve ayrıntılar sağ panelde ya da sekmededir. Kayıt Stok'un ve Sevkiyat'ındır; terminal iş
+// kaydına (sr) yazmaz. İşin durumu ve sayımı bu cihazdadır, kayıt "İşi bitir"de yazılır.
 
 export type DepoDurumu = 'queued' | 'running' | 'paused' | 'stopped' | 'done';
-export interface DepoSayimi { durum: DepoDurumu; since: number | null; sayilan: number; yan: number }
+// yan: eksik işaretlenen kalem sayısı; eksikler o kalemlerin anahtarlarıdır. Yalnız sayı taşıyan eski kayıt ilk okunuşta anahtara çevrilir.
+export interface DepoSayimi { durum: DepoDurumu; since: number | null; sayilan: number; yan: number; eksikler?: readonly string[] }
 export const BOS_SAYIM: DepoSayimi = { durum: 'queued', since: null, sayilan: 0, yan: 0 };
 
 export interface DepoAlani { etiket: string; deger: string | null; mono?: boolean }
 export interface DepoAdimi { t: string; d: string; r: boolean }
+export interface DepoOlcusu { ad: string; deger: string }
 export interface DepoIsi {
-  anahtar: string;
-  no: string;
-  ad: string;
-  tur: string;
+  anahtar: string; no: string; ad: string; tur: string;
+  // Bantta emir numarasının yanındaki yazılar (firma, durak).
+  kimlik: readonly string[];
   alanlar: readonly DepoAlani[];
-  // Sayılabilecek en çok adet; bilinmiyorsa null (kadranda "—").
+  // Sayılabilecek en çok adet; bilinmiyorsa null.
   hedef: number | null;
   // Sayı sunucudaysa (yüklemede çıkışı yazılan kalem) o; değilse terminalin sayımı.
   sunucuSayisi: number | null;
-  sunucuYan?: number | null;
-  // Sunucuya göre iş bitti (örn. durağın bütün kalemleri çıktı, irsaliye yazıldı); terminalin durumundan önce gelir.
   bitti?: boolean;
+  // Kalem kalem yüklenen işte çıkışı bekleyenler, sırasıyla: eksik işareti bunlara bağlıdır.
+  bekleyenler?: readonly string[];
   adimlar: readonly DepoAdimi[];
-  // Şeritteki iş kartının alt satırı (örn. termin ve kalan); yoksa çizilmez.
   kartSatiri?: string | null;
+  // Terminalde sayılmayan iş (satın alma): sayaçta sayım yerine siparişin miktarları durur.
+  miktar?: { ad: string; deger: string; birim: string; yanlar: readonly DepoOlcusu[] } | null;
+  // Sayacın altındaki küçük satır; eksikler: bu cihazda eksik işaretlenen kalemler.
+  olculer?: (eksikler: readonly string[]) => readonly DepoOlcusu[];
 }
 export interface DepoMetinleri {
-  // birim: şeritteki iş birimi (kabul, durak); olcu: sayılanın birimi (adet, kalem). eksi: terminalde tutulan sayımı bir azaltan tuş;
-  // hedefi aşabilen sayımda yanlış basılan artı onsuz geri alınamaz.
-  serit: string; birim: string; olcu: string; calisiyor: string; sayac: string; arti: string; eksi?: string; yan?: string; yanArti?: string; basla: string; bos: string;
+  birim: string; olcu: string; calisiyor: string; sayac: string; arti: string; eksi?: string; yan?: string; yanArti?: string; basla: string; bos: string;
 }
 export interface DepoBaglami {
   is: DepoIsi; sayim: DepoSayimi; guncelle: (p: Partial<DepoSayimi>) => void;
@@ -48,48 +52,16 @@ export interface DepoBaglami {
   // İş bitti; acikKalir: kayıt yazıldı ama iş listede sürer (kısmi kabul), sayım sıfırlanır ve iş sıraya döner.
   bitti: (acikKalir?: boolean) => void;
 }
-export interface DepoSekmesi { anahtar: string; baslik: string; simge: SimgeAdi; icerik: ReactNode }
-// 3583 Y3: sayacın altında iki sabit düğme yuvası (örn. Kabul et, Etiket bas). null: yuva ayrılmış ama bu işte yok (görünmez, yer tutar);
-// tikla null: yuva görünür ve pasif; birincil: sıradaki eylem dolu çizilir.
-// 3584: alt, düğmenin ikinci satırıdır (örn. bekleyen sayısı ve lot kodu; yuva boyu değişmez); ad, erişilebilir ad (görünen adı içerir);
-// neden, yuvanın işi yapamama nedenidir ve ileti satırında kapalı nedeninden önce gelir.
-export interface DepoYuvasi {
-  etiket: string; simge: SimgeAdi; tikla: (() => void) | null; birincil?: boolean;
-  alt?: string | null; ad?: string; neden?: string | null; yukleniyor?: boolean;
-}
+export interface DepoSekmesi { anahtar: string; baslik: string; simge: SimgeAdi; n?: number; icerik: ReactNode }
+export interface DepoTusu { etiket: string; simge: SimgeAdi; tikla: (() => void) | null; alt?: string | null; ad?: string; neden?: string | null }
 
-// Durum düğmeleri üretimdekinin aynısıdır; Duraklat ve Bitir basılı tutulur (2000 b). Durdur depo işinde neden sormaz (VARSAYIM).
-interface DepoDugmesi { eylem: 'start' | 'stop' | 'pause' | 'resume' | 'finish'; simge: SimgeAdi; etiket: string; ton: MakineDurumu; ana?: boolean; tut?: boolean; kapali?: true }
-export function depoDugmeleri(durum: DepoDurumu, basla: string): DepoDugmesi[] {
-  const bitir: DepoDugmesi = { eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'bitti', tut: true };
-  if (durum === 'queued') return [{ eylem: 'start', simge: 'play', etiket: basla, ton: 'calisiyor', ana: true }];
-  if (durum === 'running') return [{ eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'durdu', ana: true }, { eylem: 'pause', simge: 'pause', etiket: 'Duraklat', ton: 'durakli', tut: true }, bitir];
-  if (durum === 'paused') return [{ eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'durdu' }, { eylem: 'resume', simge: 'play', etiket: 'Devam Et', ton: 'calisiyor', ana: true }, bitir];
-  if (durum === 'stopped') return [{ eylem: 'resume', simge: 'rotate', etiket: 'Yeniden Başlat', ton: 'calisiyor', ana: true }, bitir];
-  return [];
+// İşin güncel sayımı: işaretli kalem yüklenmişse (başka cihazdan da olsa) işareti düşer.
+export function isSayimi(x: DepoIsi, kayit: DepoSayimi | undefined): DepoSayimi {
+  const s = kayit ?? BOS_SAYIM, durum = x.bitti ? 'done' : s.durum;
+  if (x.bekleyenler === undefined) return { ...s, durum };
+  const eksikler = s.eksikler === undefined ? x.bekleyenler.slice(0, s.yan) : s.eksikler.filter((a) => x.bekleyenler!.includes(a));
+  return { ...s, durum, eksikler, yan: eksikler.length };
 }
-// 3583 Y4: üretim terminaliyle aynı üç sabit yuva (Başlat ya da Durdur · Duraklat ya da Durdur · Bitir); durumun düğmesi olmayan yuva pasif ve yerinde kalır.
-export type DepoYuvaAdi = 'ana' | 'ara' | 'bitir';
-export function sabitDepoDugmeleri(durum: DepoDurumu, basla: string): (DepoDugmesi & { yuva: DepoYuvaAdi })[] {
-  const l = depoDugmeleri(durum, basla);
-  const ana: DepoDugmesi = l.find((d) => d.ana) ?? { eylem: 'start', simge: 'play', etiket: basla, ton: 'calisiyor', ana: true, kapali: true };
-  const bitir: DepoDugmesi = l.find((d) => d.eylem === 'finish') ?? { eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'bitti', tut: true, kapali: true };
-  const ara: DepoDugmesi = l.find((d) => d !== ana && d.eylem !== 'finish') ?? { eylem: 'pause', simge: 'pause', etiket: 'Duraklat', ton: 'durakli', tut: true, kapali: true };
-  return [{ ...ana, yuva: 'ana' }, { ...ara, yuva: 'ara' }, { ...bitir, yuva: 'bitir' }];
-}
-const BOS_IS: DepoIsi = { anahtar: '', no: '', ad: '', tur: '', alanlar: [], hedef: null, sunucuSayisi: null, adimlar: [] };
-const SONRAKI: Record<DepoDugmesi['eylem'], DepoDurumu | null> = { start: 'running', resume: 'running', pause: 'paused', stop: 'stopped', finish: null };
-const DURUM_RENGI: Record<DepoDurumu, MakineDurumu> = { queued: 'sirada', running: 'calisiyor', paused: 'ayar', stopped: 'durdu', done: 'calisiyor' };
-const durumKelimesi = (d: DepoDurumu, m: DepoMetinleri): string =>
-  ({ queued: 'Başlamadı', running: m.calisiyor, paused: 'Duraklatıldı', stopped: 'Duruş', done: 'Tamamlandı' })[d];
-const DURUM_SIMGESI: Record<DepoDurumu, SimgeAdi> = { queued: 'clock', running: 'play', paused: 'pause', stopped: 'stop', done: 'check' };
-// Kadran, üretimdeki İş biçimini okur (iyi, yan, hedef, durum); döngü halkası çizilmez. Hedef bilinmiyorsa (satın alma kabulü) kadran
-// "—" gösterir; 0 yazmak "/ 0 adet" diye yanlış sayı olurdu.
-const CEVRIMSIZ: CevrimOlcer = { gecen: () => 0, son: () => 0, sayac: () => 0, sureler: () => [] };
-export const kadranIsi = (is: DepoIsi, sayilan: number, yan: number, durum: DepoDurumu): Is =>
-  ({ no: is.no, part: is.ad, op: is.tur, target: is.hedef ?? 0, good: sayilan, scrap: yan, state: durum, cycle: 0, empty: is.hedef === null }) as unknown as Is;
-
-// Sayım, sayılabilecek en çok adedi aşmaz (hedef bilinmiyorsa sınır yok).
 export const sayimEklenir = (sayilan: number, hedef: number | null, n = 1): boolean => n > 0 && (hedef === null || sayilan + n <= hedef);
 
 function useDepoSayimlari(kip: string) {
@@ -97,296 +69,186 @@ function useDepoSayimlari(kip: string) {
   const [hepsi, hepsiYaz] = useState<Record<string, DepoSayimi>>(() => yerel.oku<Record<string, DepoSayimi>>(anahtar) ?? {});
   useEffect(() => { yerel.yaz(anahtar, Object.keys(hepsi).length ? hepsi : null); }, [anahtar, hepsi]);
   const guncelle = (is: string, p: Partial<DepoSayimi>) => hepsiYaz((h) => ({ ...h, [is]: { ...BOS_SAYIM, ...h[is], ...p } }));
-  // Listeden düşen işin sayımı silinir (kayıt yazıldı ya da iş kapandı).
-  const temizle = (kalan: ReadonlySet<string>) => hepsiYaz((h) => {
-    const yeni = Object.fromEntries(Object.entries(h).filter(([k]) => kalan.has(k)));
-    return Object.keys(yeni).length === Object.keys(h).length ? h : yeni;
+  // Listeden düşen işin sayımı silinir; eksik işaretleri güncel kalemlere göre yazılır (yüklenip geri alınan kalem işaretli dönmesin).
+  const esitle = (isler: readonly DepoIsi[]) => hepsiYaz((h) => {
+    const yeni = Object.fromEntries(isler.flatMap((x) => {
+      const s = h[x.anahtar];
+      return s === undefined ? [] : [[x.anahtar, x.bekleyenler === undefined ? s : { ...isSayimi(x, s), durum: s.durum }]];
+    })) as Record<string, DepoSayimi>;
+    return JSON.stringify(yeni) === JSON.stringify(h) ? h : yeni;
   });
-  return { hepsi, guncelle, temizle };
+  return { hepsi, guncelle, esitle };
 }
+const DURUM: Record<DepoDurumu, { renk: 'sirada' | 'calisiyor' | 'ayar' | 'durdu'; simge: SimgeAdi; kelime: string }> = {
+  queued: { renk: 'sirada', simge: 'clock', kelime: 'Başlamadı' }, running: { renk: 'calisiyor', simge: 'play', kelime: '' }, paused: { renk: 'ayar', simge: 'pause', kelime: 'Duraklatıldı' },
+  stopped: { renk: 'durdu', simge: 'stop', kelime: 'Duruş' }, done: { renk: 'calisiyor', simge: 'check', kelime: 'Tamamlandı' },
+};
 
-export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile, arti, yanArti, bitir, artiKapali, fazlasiSayilir, toplu, sekmeler, yuvalar, rozet }: {
-  kip: string; dar: boolean; metin: DepoMetinleri; isler: readonly DepoIsi[] | null; yukleniyor: boolean; hata: string | null; yenile: () => void;
-  arti: (b: DepoBaglami) => void; yanArti?: (b: DepoBaglami) => void; bitir: (b: DepoBaglami) => void;
-  // Sayım tuşu kapalıysa nedeni (örn. okutmayla kabul edilen satın alma).
-  artiKapali?: (is: DepoIsi) => string | null; toplu?: boolean;
-  // Hedeften çok sayılabilir (fason dönüşü: firma fazla göndermiş olabilir, yazarken sorulur).
+export function DepoTerminali({ kip, dar, yan: yanVar, metin, isler, yukleniyor, hata, yenile, arti, yanArti, bitir, kabulTusu, fazlasiSayilir, toplu, sekmeler, ekTus, rozet, ilkPanel, listeBasligi }: {
+  kip: string; dar: boolean; yan: boolean; metin: DepoMetinleri; isler: readonly DepoIsi[] | null; yukleniyor: boolean; hata: string | null; yenile: () => void;
+  // yanArti: eksik işaretlediği kalemin anahtarını verir.
+  arti: (b: DepoBaglami) => void; yanArti?: (b: DepoBaglami) => string | null; bitir: (b: DepoBaglami) => void;
+  // Sayımla değil pencereyle alınan işte büyük tuş (satın alma: Kabul et).
+  kabulTusu?: (b: DepoBaglami) => DepoTusu | null; toplu?: boolean;
   fazlasiSayilir?: (is: DepoIsi) => boolean;
-  sekmeler: (b: DepoBaglami) => DepoSekmesi[]; yuvalar?: (b: DepoBaglami) => readonly [DepoYuvasi | null, DepoYuvasi | null];
-  // Durum şeridindeki rozet (3584 Y3: örn. "Etiket bekliyor"); metin ve simge, yalnız renk değil.
+  sekmeler: (b: DepoBaglami) => DepoSekmesi[]; ekTus?: (b: DepoBaglami) => DepoTusu | null;
   rozet?: (is: DepoIsi) => { metin: string; simge: SimgeAdi } | null;
+  ilkPanel: string; listeBasligi: string;
 }) {
   const s = useDepoSayimlari(kip);
+  const altOlc = useAltPayi();
   const [secili, seciliYaz] = useState<string | null>(null);
   const [pencere, pencereYaz] = useState<{ baslik: string; icerik: ReactNode } | null>(null);
-  const [ileti, iletiYaz] = useState<{ metin: string; ton: 'iyi' | 'kotu' } | null>(null);
-  const [sekme, sekmeYaz] = useState<string>('adimlar');
-  const [gorunum, gorunumYaz] = useState<string>('is');
-  const anahtarlar = useMemo(() => new Set((isler ?? []).map((x) => x.anahtar)), [isler]);
-  useEffect(() => { if (isler) s.temizle(anahtarlar); }, [anahtarlar]);
-  // 3583: yükleniyor, hata ve iş yok durumunda da iskelet çizilir; bölgeler yerinde kalır, yalnız içerikleri değişir.
+  const [ileti, iletiYaz] = useState<{ metin: string; ton: 'iyi' | 'kotu'; is?: DepoIsi } | null>(null);
+  const [panel, panelYaz] = useState(ilkPanel);
+  const [acikPanel, acikPanelYaz] = useState<string | null>(null);
+  const [gorunum, gorunumYaz] = useState('is');
+  const [son, sonYaz] = useState<{ is: string; metin: string; eksik: string | null } | null>(null);
+  const isImzasi = isler === null ? null : isler.map((x) => [x.anahtar, ...(x.bekleyenler ?? [])].join(',')).join('|');
+  useEffect(() => { if (isler) s.esitle(isler); }, [isImzasi]);
   const liste = isler ?? [];
-  const sayimi = (x: DepoIsi): DepoSayimi => (x.bitti ? { ...BOS_SAYIM, ...s.hepsi[x.anahtar], durum: 'done' } : s.hepsi[x.anahtar] ?? BOS_SAYIM);
-  const ilkAcik = liste.find((x) => sayimi(x).durum === 'running') ?? liste.find((x) => sayimi(x).durum !== 'done') ?? liste[0] ?? null;
-  const secilen = liste.find((x) => x.anahtar === secili) ?? ilkAcik;
-  // Liste henüz gelmediyse (isler null) iş yok demek yanlış olur: o da yükleniyor sayılır.
+  const sayimi = (x: DepoIsi): DepoSayimi => isSayimi(x, s.hepsi[x.anahtar]);
+  const acikMi = (x: DepoIsi) => sayimi(x).durum !== 'done';
+  const secilen = liste.find((x) => x.anahtar === secili) ?? liste.find((x) => sayimi(x).durum === 'running') ?? liste.find(acikMi) ?? liste[0] ?? null;
   const bekliyor = yukleniyor || (isler === null && !hata);
-  const bos = bekliyor || !!hata || !secilen;
-  const is = secilen ?? BOS_IS;
-  const sayim = bos ? BOS_SAYIM : sayimi(is);
-  const sayilan = is.sunucuSayisi ?? sayim.sayilan;
-  const yan = is.sunucuYan ?? sayim.yan;
-  const sira = liste.indexOf(is);
-  const b: DepoBaglami = {
-    is, sayim, guncelle: (p) => s.guncelle(is.anahtar, p),
-    ac: (baslik, icerik) => pencereYaz({ baslik, icerik }), kapat: () => pencereYaz(null),
-    bildir: (m, ton = 'iyi') => iletiYaz({ metin: m, ton }),
+  const is = bekliyor || hata ? null : secilen;
+  const sec = (anahtar: string) => { iletiYaz(null); sonYaz(null); seciliYaz(anahtar); gorunumYaz('is'); acikPanelYaz(null); };
+  const bagla = (x: DepoIsi): DepoBaglami => ({
+    is: x, sayim: sayimi(x), guncelle: (p) => s.guncelle(x.anahtar, p),
+    ac: (baslik, icerik) => { sonYaz(null); pencereYaz({ baslik, icerik }); }, kapat: () => pencereYaz(null),
+    bildir: (m, ton = 'iyi') => iletiYaz({ metin: m, ton, is: x }),
     bitti: (acikKalir = false) => {
-      pencereYaz(null);
-      s.guncelle(is.anahtar, acikKalir ? BOS_SAYIM : { durum: 'done', since: Date.now() });
+      pencereYaz(null); sonYaz(null);
+      s.guncelle(x.anahtar, acikKalir ? BOS_SAYIM : { durum: 'done', since: Date.now() });
       if (acikKalir) return;
-      const sonraki = liste.find((x, i) => i > sira && sayimi(x).durum !== 'done') ?? liste.find((x) => x !== is && sayimi(x).durum !== 'done');
+      const sira = liste.indexOf(x);
+      const sonraki = liste.find((y, i) => i > sira && acikMi(y)) ?? liste.find((y) => y !== x && acikMi(y));
       if (sonraki) seciliYaz(sonraki.anahtar);
     },
+  });
+  const kart = (x: DepoIsi) => {
+    const d = sayimi(x).durum, n = x.sunucuSayisi ?? sayimi(x).sayilan;
+    return (
+      <button key={x.anahtar} type="button" className="tc-sk" aria-pressed={x === is} onClick={() => sec(x.anahtar)}>
+        <span className="tc-sk-ad"><b title={x.ad}>{x.ad}</b>{d === 'queued' ? null : <em data-ton={d === 'stopped' ? 'durdu' : d === 'paused' ? 'uyari' : 'iyi'}><Simge ad={DURUM[d].simge} boyut="k" />{d === 'running' ? metin.calisiyor : DURUM[d].kelime}</em>}</span>
+        <span className="tc-sk-emir" title={[x.no, ...x.kimlik].join(' · ')}>{[x.no, ...x.kimlik].join(' · ')}</span>
+        <span className="tc-sk-olgu">{x.tur ? <span className="tc-sk-op">{x.tur}</span> : null}{x.miktar ? <b>{x.miktar.deger} {x.miktar.birim}</b> : x.hedef === null ? null : <b>{sayi(n)} / {sayi(x.hedef)} {metin.olcu}</b>}</span>
+        {x.kartSatiri ? <em>{x.kartSatiri}</em> : null}
+      </button>
+    );
   };
-  const calisiyor = !bos && sayim.durum === 'running';
-  const sinir = !bos && fazlasiSayilir?.(is) === true ? null : is.hedef;
-  const kapaliNeden = bos ? null : artiKapali?.(is) ?? null;
-  const tuslar: SayimTusu[] = [
-    { etiket: metin.arti, simge: 'plus', ton: 'iyi', kapali: !calisiyor || kapaliNeden !== null || !sayimEklenir(sayilan, sinir), bas: () => { iletiYaz(null); arti(b); } },
-    ...(metin.eksi ? [{ etiket: metin.eksi, simge: 'minus' as const, ton: 'duz' as const, aria: `${metin.sayac} eksi bir`, kapali: !calisiyor || kapaliNeden !== null || sayim.sayilan <= 0,
-      bas: () => { iletiYaz(null); s.guncelle(is.anahtar, { sayilan: Math.max(0, sayim.sayilan - 1) }); } }] : []),
-    ...(metin.yanArti && yanArti ? [{ etiket: metin.yanArti, simge: 'trash' as const, ton: 'hurda' as const, kapali: !calisiyor || kapaliNeden !== null, bas: () => { iletiYaz(null); yanArti(b); } }] : []),
-    ...(toplu ? [{ etiket: 'Toplu giriş', simge: 'layers' as const, ton: 'duz' as const, kapali: !calisiyor || kapaliNeden !== null, bas: () => pencereYaz({
-      baslik: 'Toplu giriş', icerik: <DepoTopluGiris metin={metin} kalan={sinir === null ? null : sinir - sayilan} kaydet={(n, r) => { s.guncelle(is.anahtar, { sayilan: sayim.sayilan + n, yan: sayim.yan + r }); pencereYaz(null); }} />,
-    }) }] : []),
-  ];
-  const eylem = (d: DepoDugmesi) => {
-    iletiYaz(null);
-    if (d.eylem === 'finish') { bitir(b); return; }
-    s.guncelle(is.anahtar, { durum: SONRAKI[d.eylem]!, since: Date.now() });
-  };
-  const dugmeler = sabitDepoDugmeleri(sayim.durum, metin.basla);
-  const seritCizgisi = (
-    <section className="tc-ay1-sira" aria-label={metin.serit} data-depo="">
-      <span className="tc-ay1-sira-ust">
-        <Simge ad="list" boyut="k" /><b>{metin.serit}</b>
-        <small className="tc-ay1-mono">{liste.filter((x) => sayimi(x).durum !== 'done').length} {metin.birim}{bos ? '' : ` · ${String(sira + 1)}/${String(liste.length)}`}</small>
-      </span>
-      <div className="tc-ay1-sira-govde">
-        {bos ? <p className="tc-ay1-soluk tc-ay1-sira-bos" role="status">{bekliyor ? 'Yükleniyor…' : hata ? 'Okunamadı' : metin.bos}</p> : null}
-        <ol>
-          {liste.map((x) => {
-            const d = sayimi(x).durum;
-            const n = x.sunucuSayisi ?? sayimi(x).sayilan;
-            return (
-              <li key={x.anahtar} data-bitti={d === 'done' ? '' : undefined}>
-                <button type="button" aria-pressed={x === is} aria-label={`${x.no} · ${x.ad}${x === is ? ' · ekranda' : ''}`} onClick={() => { iletiYaz(null); seciliYaz(x.anahtar); }}>
-                  <article className="tc-ay1-tcark-kart" data-durum={DURUM_RENGI[d]} data-ekranda={x === is || undefined}>
-                    <span className="tc-ay1-tcark-etiketler">
-                      <span className="tc-ay1-cip" data-durum={DURUM_RENGI[d]}><i aria-hidden="true" />{d === 'queued' ? 'Sırada' : durumKelimesi(d, metin)}</span>
-                      {x === is ? <span className="tc-ay1-etiket tc-ay1-tcark-ekranda">Ekranda</span> : null}
-                    </span>
-                    <b className="tc-ay1-mono" title={x.no}>{x.no}</b>
-                    <span className="tc-ay1-tcark-ad" title={x.ad}>{x.ad}</span>
-                    {/* 3584: termin satırı addan hemen sonra; kart kısa pencerede kesilirse önce alttaki tür ve adet gider. */}
-                    {x.kartSatiri ? <span className="tc-ay1-tcark-satir">{x.kartSatiri}</span> : null}
-                    <small>{x.tur}</small>
-                    {x.hedef !== null ? <progress className="tc-ay1-tcark-ilerleme" max={1} value={x.hedef > 0 ? Math.min(1, n / x.hedef) : 0} aria-label="İlerleme" /> : null}
-                    <small className="tc-ay1-mono">{x.hedef === null ? x.tur : `${sayi(n)} / ${sayi(x.hedef)} ${metin.olcu}`}</small>
-                  </article>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+  const siraListesi = (
+    <div className="tc-ay1-kuyruk"><div className="tc-ay1-kuyruk-liste" role="region" aria-label={listeBasligi}>
+      <div className="tc-ay1-kuyruk-grup">
+        {liste.map(kart)}{is === null && !bekliyor && !hata ? <p className="tc-ay1-soluk">{metin.bos}</p> : null}
       </div>
-    </section>
+    </div></div>
   );
-  const alanlar = (
-    <section className="tc-ay1-aktif tc-ay1-kimlik" aria-label="Aktif iş">
-      <div>
-        <span className="tc-ay1-is-alanlari">
-          {is.alanlar.map((a, i) => (
-            <span key={a.etiket} className={a.mono ? 'tc-ay1-is-alan tc-ay1-mono' : 'tc-ay1-is-alan'}>
-              <span className="tc-ay1-ust-yazi">{a.etiket}</span>
-              {i === 0 ? <h2 className="tc-ay1-is-baslik" title={a.deger ?? undefined}>{a.deger || '—'}</h2> : <b title={a.deger ?? undefined}>{a.deger || '—'}</b>}
-            </span>
-          ))}
-          {bos ? <span className="tc-ay1-is-alan"><span className="tc-ay1-ust-yazi">Aktif iş</span><h2 className="tc-ay1-is-baslik">—</h2></span> : null}
-        </span>
-      </div>
-    </section>
-  );
-  const durumRozeti = bos || !rozet ? null : rozet(is);
-  const kelime = bos ? (bekliyor ? 'Yükleniyor' : hata ? 'Okunamadı' : 'İş yok') : durumKelimesi(sayim.durum, metin);
-  const durumSeridi = (
-    <div className="tc-ay1-ds" data-durum={bos ? 'sirada' : DURUM_RENGI[sayim.durum]} role="status" aria-label={[kelime, is.tur, is.hedef === null ? null : `${sayi(sayilan)} / ${sayi(is.hedef)}`].filter(Boolean).join(' · ')}>
-      <span className="tc-ay1-ds-durum">
-        <Simge ad={bos ? 'clock' : DURUM_SIMGESI[sayim.durum]} /><b>{kelime}</b>
-        <span className="tc-ay1-ds-alt">
-          {bos ? null : sayim.durum === 'queued' ? <small>sırada</small> : <GecenSure since={sayim.since} />}
-          <span className="tc-ay1-ds-adim"><span data-uzun="">{is.tur}</span><span data-kisa="">{is.tur}</span></span>
-          {durumRozeti ? <span className="tc-ay1-etiket tc-ay1-ds-rozet"><Simge ad={durumRozeti.simge} boyut="k" />{durumRozeti.metin}</span> : null}
-        </span>
-      </span>
-      {is.hedef === null ? null : <span className="tc-ay1-ds-adet"><b>{sayi(sayilan)} / {sayi(is.hedef)}</b><small>{sayi(Math.max(0, is.hedef - sayilan))} kaldı{yan > 0 && metin.yan ? ` · ${sayi(yan)} ${metin.yan.toLocaleLowerCase('tr')}` : ''}</small></span>}
-    </div>
-  );
-  const yuvaDizisi = bos || !yuvalar ? (yuvalar ? ([null, null] as const) : null) : yuvalar(b);
-  const yuvaNedeni = yuvaDizisi?.find((y) => y?.neden)?.neden ?? null;
-  // 3583 Y3: ileti bölgesi tek satır ve yalnız metindir (öncelik: bu işin iletisi, yükleniyor ya da hata, yuvanın nedeni (3584 K1), kapalı
-  // nedeni); hep vardır, yükseklik sabittir.
-  const iletiMetni = ileti ? ileti.metin : bekliyor ? null : hata ? hata : yuvaNedeni ? yuvaNedeni : kapaliNeden && sayim.durum !== 'done' ? kapaliNeden : null;
-  const iletiSimgesi: SimgeAdi | null = ileti ? (ileti.ton === 'iyi' ? 'check' : 'alert') : bekliyor ? null : hata ? 'alert' : yuvaNedeni ? 'printer' : kapaliNeden && sayim.durum !== 'done' ? 'scan' : null;
-  const iletiSatiri = (
-    <div className="tc-ay1-depo-ileti" data-ton={ileti?.ton} data-bos={iletiMetni === null ? '' : undefined} role="status">
-      {iletiSimgesi ? <Simge ad={iletiSimgesi} /> : null}<span role={ileti?.ton === 'kotu' ? 'alert' : undefined}>{iletiMetni}</span>
-    </div>
-  );
-  const yuvaSatiri = yuvaDizisi ? (
-    <div className="tc-ay1-yuvalar" role="group" aria-label="İş adımları">
-      {yuvaDizisi.map((y, i) => (y
-        ? <Dugme key={i} tur={y.birincil ? 'birincil' : 'ikincil'} simge={y.simge} disabled={y.tikla === null} yukleniyor={!!y.yukleniyor} aria-label={y.ad ?? y.etiket}
-            onClick={() => { iletiYaz(null); y.tikla?.(); }}>
-            {y.alt ? <span className="tc-ay1-yuva-yazi"><span>{y.etiket}</span><small className="tc-ay1-mono">{y.alt}</small></span> : y.etiket}
-          </Dugme>
-        : <span key={i} className="tc-ay1-yuva-bos" aria-hidden="true" />))}
-    </div>
-  ) : null;
-  const sayac = (
-    <div className="tc-ay1-sayac" data-depo="">
-      <div className="tc-ay1-kadran-kanat">
-        <SayacKadrani is={kadranIsi(is, sayilan, yan, sayim.durum)} etiket={metin.sayac} birim={metin.olcu} cevrim={CEVRIMSIZ} duzelt={null} yanEtiket={metin.yan ?? null} />
-      </div>
-      <SayimTuslari tuslar={dar ? tuslar.filter((t) => t.ton === 'duz') : tuslar} />
-    </div>
-  );
-  const orblar = (yuvaAdlari?: readonly DepoYuvaAdi[]) => (
-    <OrbGrubu etiket="İş durumu">
-      {dugmeler.filter((d) => !yuvaAdlari || yuvaAdlari.includes(d.yuva)).map((d) => (
-        <Orb key={d.yuva} simge={d.simge} etiket={d.etiket} ton={d.ton} ana={!!d.ana} disabled={bos || !!d.kapali} {...(d.tut ? { basiliTutMs: 1200 } : {})}
-          tetikle={() => eylem(d)} erkenBirakinca={() => iletiYaz({ metin: `${d.etiket} için 1,2 sn basılı tut`, ton: 'kotu' })} />
-      ))}
-    </OrbGrubu>
-  );
+  const b = is === null ? null : bagla(is);
   const tumSekmeler: DepoSekmesi[] = [
-    { anahtar: 'adimlar', baslik: `Adımlar (${String(is.adimlar.filter((a) => a.r).length)})`, simge: 'list', icerik: <DepoAdimlari adimlar={is.adimlar} /> },
-    ...sekmeler(b),
-    { anahtar: 'bilgi', baslik: 'Bilgi', simge: 'file', icerik: (
-      <dl className="tc-ay1-depo-bilgi">{is.alanlar.map((a) => <div key={a.etiket}><dt>{a.etiket}</dt><dd>{a.deger || '—'}</dd></div>)}</dl>
-    ) },
+    { anahtar: 'sira', baslik: 'Sıradaki', simge: 'list', n: liste.filter(acikMi).length, icerik: siraListesi },
+    ...(b === null ? [] : [...sekmeler(b), { anahtar: 'bilgi', baslik: 'Bilgi', simge: 'file' as const, icerik: <>
+      <dl className="tc-ay1-depo-bilgi">{b.is.alanlar.map((a) => <div key={a.etiket}><dt>{a.etiket}</dt><dd>{a.deger || '—'}</dd></div>)}</dl>
+      <DepoAdimlari adimlar={b.is.adimlar} />
+    </> }]),
   ];
-  const bolmeIcerigi = (anahtar: string): ReactNode => (bekliyor ? <DurumKutusu durum="yukleniyor" /> : hata ? <DurumKutusu durum="hata" mesaj={hata} yenile={yenile} /> : tumSekmeler.find((t) => t.anahtar === anahtar)?.icerik);
+  const sekmesi = (a: string) => tumSekmeler.find((t) => t.anahtar === a) ?? tumSekmeler[0]!;
+  // Yan panelde "Yeniden dene" yoktur: solundaki kutuda zaten durur.
+  const bolme = (a: string): ReactNode => (bekliyor ? <DurumKutusu durum="yukleniyor" /> : hata ? <DurumKutusu durum="hata" mesaj={hata} {...(dar || !yanVar ? { yenile } : {})} /> : sekmesi(a).icerik);
+  const bilgiAc = () => { if (dar) gorunumYaz('bilgi'); else if (yanVar) panelYaz('bilgi'); else acikPanelYaz('bilgi'); };
+
+  const sayim = b?.sayim ?? BOS_SAYIM, durum = sayim.durum;
+  const sayilan = is?.sunucuSayisi ?? sayim.sayilan, yanSayi = sayim.yan;
+  const kabul = b && kabulTusu ? kabulTusu(b) : null, ek = b && ekTus ? ekTus(b) : null;
+  const calisiyor = durum === 'running';
+  const sinir = is !== null && fazlasiSayilir?.(is) === true ? null : is?.hedef ?? null;
+  const duzen = depoEkraniDuzeni({
+    durum, basla: metin.basla, pencereli: kabul !== null, yan: metin.yanArti !== undefined, toplu: !!toplu, eksi: metin.eksi !== undefined,
+    // Yüklemede depodan çıkacak kalemi olmayan durakta (hedef 0) sayılacak bir şey yoktur; fasonda 0, adedin bilinmediğidir.
+    hedefDolu: is !== null && is.hedef !== null && (is.hedef > 0 || is.bekleyenler !== undefined) && sayilan + yanSayi >= is.hedef, fazla: sinir === null, sonraki: liste.some((x) => x !== is && acikMi(x)),
+  });
+  const bas = (f: () => void) => () => { iletiYaz(null); f(); };
+  const iyi: SayimTusu | null = b === null ? null : kabul !== null
+    ? { etiket: kabul.etiket, simge: kabul.simge, ton: 'iyi', kapali: kabul.tikla === null, bas: bas(() => kabul.tikla?.()) }
+    : { etiket: metin.arti, simge: 'plus', ton: 'iyi', kapali: !calisiyor || !sayimEklenir(sayilan, sinir), bas: bas(() => { if (is!.sunucuSayisi === null) sonYaz({ is: is!.anahtar, metin: metin.arti, eksik: null }); arti(b); }) };
+  const hurda: SayimTusu | null = b && metin.yanArti && yanArti ? { etiket: metin.yanArti, simge: 'alert', ton: 'hurda', kapali: !calisiyor, bas: bas(() => { const eksik = yanArti(b); if (eksik !== null) sonYaz({ is: is!.anahtar, metin: metin.yanArti!, eksik }); }) } : null;
+  const eksi: SayimTusu[] = b && metin.eksi ? [{ etiket: metin.eksi, simge: 'minus', ton: 'duz', aria: `${metin.sayac} eksi bir`, kapali: sayim.sayilan <= 0, bas: bas(() => { sonYaz(null); b.guncelle({ sayilan: Math.max(0, sayim.sayilan - 1) }); }) }] : [];
+  const topluTus: SayimTusu | null = b && toplu ? { etiket: 'Toplu giriş', simge: 'layers', ton: 'duz', kapali: !calisiyor, bas: bas(() => b.ac('Toplu giriş',
+    <DepoTopluGiris metin={metin} kalan={sinir === null ? null : sinir - sayilan} kaydet={(n) => { b.guncelle({ sayilan: sayim.sayilan + n }); b.kapat(); }} />)) } : null;
+  const eylem = (d: DurumDugmesi) => {
+    iletiYaz(null);
+    if (b === null) return;
+    if (d.eylem === 'finish') { bitir(b); return; }
+    if (d.eylem === 'next') { const y = liste.find((x) => x !== is && acikMi(x)); if (y) sec(y.anahtar); return; }
+    sonYaz(null);
+    b.guncelle({ durum: d.eylem === 'stop' ? 'stopped' : 'running', since: Date.now() });
+  };
+  const geriAl = b === null || son === null || son.is !== is!.anahtar || !calisiyor || (son.eksik === null ? sayim.sayilan <= 0 : !sayim.eksikler?.includes(son.eksik)) ? null
+    : { metin: son.metin, yap: () => { iletiYaz(null); sonYaz(null); b.guncelle(son.eksik === null ? { sayilan: Math.max(0, sayim.sayilan - 1) } : { eksikler: (sayim.eksikler ?? []).filter((a) => a !== son.eksik) }); } };
+  const neden = ek?.neden ?? null;
+  // Kayıt yazılınca ekran sıradaki işe geçer: ileti orada, biten işin numarasıyla okunur.
+  const iletiMetni = ileti === null ? null : ileti.is && ileti.is.anahtar !== is?.anahtar ? `${ileti.is.no} · ${ileti.metin}` : ileti.metin;
+  const not = ileti && iletiMetni ? { metin: iletiMetni, uyari: ileti.ton === 'kotu' } : neden ? { metin: neden, uyari: false } : null;
+  const hal = DURUM[durum];
+  const bant = (
+    <DepoBandi durum={is === null ? 'sirada' : hal.renk} simge={is === null ? 'clock' : hal.simge} kelime={bekliyor ? 'Yükleniyor' : hata ? 'Okunamadı' : is === null ? 'İş yok' : calisiyor ? metin.calisiyor : hal.kelime}
+      since={is === null || durum === 'queued' ? null : sayim.since} ad={is?.ad ?? (bekliyor || hata ? '—' : metin.bos)} no={is?.no ?? null} tur={is?.tur ?? null} kimlik={is?.kimlik ?? []} rozet={is && rozet && !dar ? rozet(is) : null} ac={is === null ? null : bilgiAc} />
+  );
+  const sayac = is === null ? null : is.miktar
+    ? <DepoSayaci etiket={is.miktar.ad} deger={is.miktar.deger} birim={is.miktar.birim} adetler={is.miktar.yanlar} oran={null} olculer={is.olculer?.(sayim.eksikler ?? []) ?? []} not={not} geriAl={null} />
+    : <DepoSayaci etiket={metin.sayac} deger={sayi(sayilan)} olculer={is.olculer?.(sayim.eksikler ?? []) ?? []} not={not} geriAl={geriAl}
+        adetler={[...(metin.yan ? [{ ad: metin.yan, deger: sayi(yanSayi), ...(yanSayi > 0 ? { uyari: true } : {}) }] : []), { ad: 'Kalan', deger: is.hedef === null ? '—' : sayi(Math.max(0, is.hedef - sayilan - yanSayi)) }, { ad: 'Toplam', deger: is.hedef === null ? '—' : sayi(is.hedef) }]}
+        oran={is.hedef ? { iyi: Math.min(100, sayilan * 100 / is.hedef), yan: Math.min(100, yanSayi * 100 / is.hedef) } : null} />;
+  const erken = (etiket: string) => iletiYaz({ metin: `${etiket} için 1,2 sn basılı tut`, ton: 'kotu' });
+  const isAnahtari = is?.anahtar ?? '';
+  const buyuk = is === null ? null : <BuyukTus duzen={duzen} isAnahtari={isAnahtari} iyi={iyi} eylem={eylem} erken={erken} bilgi={null} not={null} altYazi={null} />;
+  const sik = is === null ? null : (
+    <SikTuslar duzen={duzen} iyi={null} hurda={hurda} eylem={eylem} cagir={() => undefined}
+      ek={ek === null ? null : <button key="ek" type="button" className="tc-ie-tus" disabled={ek.tikla === null} aria-label={ek.ad ?? ek.etiket} onClick={bas(() => ek.tikla?.())}><Simge ad={ek.simge} /><span>{ek.etiket}{ek.alt && !dar ? <small>{ek.alt}</small> : null}</span></button>} />
+  );
+  const seyrek = is === null ? null : <SeyrekTuslar duzen={duzen} isAnahtari={isAnahtari} isHali={durum} iyi={iyi} toplu={topluTus} eksiler={eksi} eylem={eylem} erken={erken} sayiYaz={null} />;
+  const bosluk = is !== null ? null : <div className="tc-ay1-bolme">{bekliyor ? <DurumKutusu durum="yukleniyor" /> : hata ? <DurumKutusu durum="hata" mesaj={hata} yenile={yenile} /> : iletiMetni ? <p className="tc-ie-not" role="status"><Simge ad="flag" boyut="k" /><span>{iletiMetni}</span></p> : null}</div>;
   const pencereOgesi = <Pencere acik={pencere !== null} kapat={() => pencereYaz(null)} baslik={pencere?.baslik ?? ''}>{pencere?.icerik}</Pencere>;
 
   if (dar) {
     const gor = gorunum === 'is' || tumSekmeler.some((t) => t.anahtar === gorunum) ? gorunum : 'is';
-    const cubukYuvalari = dugmeler.filter((d) => d.yuva !== 'bitir');
     return (
       <>
+        <nav className="tc-ay1-alt-gezinme" data-ust="" aria-label="Terminal görünümleri">
+          {[{ anahtar: 'is', baslik: 'İşim', simge: 'gauge' as SimgeAdi, n: 0 }, ...tumSekmeler].map((t) => (
+            <button key={t.anahtar} type="button" aria-label={t.baslik} aria-current={gor === t.anahtar ? 'page' : undefined} onClick={() => gorunumYaz(t.anahtar)}>
+              <span className="tc-ay1-alt-simge"><Simge ad={t.simge} />{t.n ? <em>{t.n}</em> : null}</span>{t.baslik}
+            </button>
+          ))}
+        </nav>
         <div className="tc-ay1-gorunum">
-          {gor === 'is' ? (
-            <div className="tc-ay1-uretim">
-              {seritCizgisi}
-              <div className="tc-ay1-is-baslik">
-                <button type="button" className="tc-ay1-is-satiri" disabled={bos} onClick={() => gorunumYaz('bilgi')} aria-label={bos ? 'Aktif iş yok' : `Aktif iş: ${is.no} · ${is.ad} · bilgileri aç`}>
-                  <span>
-                    <span className="tc-ay1-ust-yazi">Aktif iş</span>
-                    <b className="tc-ay1-is-ozet-satir" title={bos ? undefined : [is.no, is.ad].join(' · ')}>{bos ? '—' : [is.no, is.ad].join(' · ')}</b>
-                  </span>
-                  <Simge ad="layers" boyut="k" />
-                </button>
-              </div>
-              {durumSeridi}
-              {iletiSatiri}
-              {yuvaSatiri}
-              {sayac}
-              {orblar(['bitir'])}
-            </div>
-          ) : <div className="tc-ay1-bolme" role="region" tabIndex={0} aria-label="İş ayrıntısı içeriği">{bolmeIcerigi(gor)}</div>}
+          {gor === 'is' ? <div className="tc-ay1-uretim">{bant}{sayac}{seyrek}{bosluk}</div> : <div className="tc-ay1-bolme">{bolme(gor)}</div>}
         </div>
-        <div className="tc-ay1-alt">
-          {gor === 'is' ? (
-            <div className="tc-ay1-cubuk" role="group" aria-label="İş eylemleri">
-              {cubukYuvalari.map((d) => (
-                <button key={d.yuva} type="button" className="tc-ay1-cubuk-dugme" data-durum={d.ton} data-ana={d.ana || undefined} disabled={bos || !!d.kapali} onClick={() => eylem(d)}><Simge ad={d.simge} />{d.etiket}</button>
-              ))}
-              {tuslar.filter((t) => t.ton !== 'duz').map((t) => (
-                <button key={t.etiket} type="button" className="tc-ay1-cubuk-dugme" data-tur={t.ton} disabled={t.kapali} onClick={t.bas}><Simge ad={t.simge} />{t.etiket}</button>
-              ))}
-            </div>
-          ) : null}
-          <nav className="tc-ay1-alt-gezinme" aria-label="Terminal görünümleri">
-            {[{ anahtar: 'is', baslik: metin.sayac, simge: 'gauge' as SimgeAdi }, ...tumSekmeler].map((t) => (
-              <button key={t.anahtar} type="button" aria-current={gor === t.anahtar ? 'page' : undefined} onClick={() => gorunumYaz(t.anahtar)}>
-                <span className="tc-ay1-alt-simge"><Simge ad={t.simge} /></span>{t.baslik.replace(/ \(\d+\)$/, '')}
-              </button>
-            ))}
-          </nav>
-        </div>
+        {gor === 'is' && is !== null ? <div className="tc-ay1-alt" ref={altOlc}><div className="tc-ie-eylemler" role="group" aria-label="İş eylemleri">{sik}{buyuk}</div></div> : <div className="tc-ay1-alt" data-bos="" ref={altOlc} />}
         {pencereOgesi}
       </>
     );
   }
-  const acikSekme = tumSekmeler.some((t) => t.anahtar === sekme) ? sekme : tumSekmeler[0]!.anahtar;
+  const secilenPanel = sekmesi(panel);
   return (
     <>
-      {seritCizgisi}
-      {alanlar}
-      {durumSeridi}
-      <div className="tc-ay1-izgara">
-        <div className="tc-ay1-orta tc-ay1-sutun">
-          <section className="tc-ay1-sahne" aria-label={metin.sayac}>
-            {iletiSatiri}
-            {yuvaSatiri}
-            {sayac}
-            {orblar()}
-          </section>
-        </div>
-        <div className="tc-ay1-sag tc-ay1-sutun">
-          <Sekmeler etiket="İş ayrıntısı" secili={acikSekme} sec={sekmeYaz} sekmeler={tumSekmeler.map((t) => ({ anahtar: t.anahtar, baslik: t.baslik, simge: t.simge }))} />
-          <div className="tc-ay1-bolme" role="tabpanel" tabIndex={0} aria-label="İş ayrıntısı içeriği">{bolmeIcerigi(acikSekme)}</div>
-        </div>
+      {bant}
+      <nav className="tc-ay1-acilir-sekmeler tc-ay1-ritim" aria-label="İş ayrıntısı">
+        {tumSekmeler.map((t) => (
+          <button key={t.anahtar} type="button" {...(yanVar ? { 'aria-pressed': secilenPanel.anahtar === t.anahtar } : { 'aria-expanded': acikPanel === t.anahtar })} onClick={() => { if (yanVar) panelYaz(t.anahtar); else acikPanelYaz(t.anahtar); }}>
+            <Simge ad={t.simge} /><span>{t.baslik}</span>{t.n ? <em>{t.n}</em> : null}
+          </button>
+        ))}
+      </nav>
+      <div className="tc-ay1-f" data-is-ekrani="">
+        <section className="tc-ie" aria-label={metin.sayac}><div className="tc-ie-ic">
+          <div className="tc-ie-sol">{sayac}{bosluk}</div>
+          {is === null ? null : <div className="tc-ie-eylemler" data-depo="" role="group" aria-label="İş durumu">{buyuk}{sik}{seyrek}</div>}
+        </div></section>
       </div>
+      {yanVar ? <YanPanel baslik={secilenPanel.baslik} isAdi={is === null || secilenPanel.anahtar === 'sira' ? null : { no: is.no, op: is.ad }} buyut={null} kapat={null}>{bolme(secilenPanel.anahtar)}</YanPanel>
+        : <Pencere acik={acikPanel !== null} kapat={() => acikPanelYaz(null)} baslik={acikPanel === null ? '' : sekmesi(acikPanel).baslik}>{acikPanel === null ? null : bolme(acikPanel)}</Pencere>}
       {pencereOgesi}
     </>
-  );
-}
-
-function DepoAdimlari({ adimlar }: { adimlar: readonly DepoAdimi[] }) {
-  return (
-    <ol className="tc-ay1-depo-adimlar" aria-label="Adımlar">
-      {adimlar.map((a, i) => (
-        <li key={a.t}><span className="tc-ay1-depo-adim-no">{i + 1}</span><span><b>{a.t}</b>{a.d ? <small>{a.d}</small> : null}</span>{a.r ? <em className="tc-ay1-etiket">Zorunlu</em> : null}</li>
-      ))}
-    </ol>
-  );
-}
-
-// Toplu giriş: sayılan (ve varsa yan) adet bir seferde; sayılan kalan adedi aşamaz.
-function DepoTopluGiris({ metin, kalan, kaydet }: { metin: DepoMetinleri; kalan: number | null; kaydet: (n: number, r: number) => void }) {
-  const [n, nYaz] = useState('');
-  const [r, rYaz] = useState('');
-  const sayiOku = (v: string) => (v.trim() === '' ? 0 : Number(v));
-  const a = sayiOku(n);
-  const y = sayiOku(r);
-  const hata = !Number.isInteger(a) || !Number.isInteger(y) || a < 0 || y < 0 ? 'Tam sayı girin.'
-    : kalan !== null && a > kalan ? `En çok ${sayi(Math.max(0, kalan))} ${metin.sayac.toLocaleLowerCase('tr')} girilir.` : null;
-  const alan = (l: string, v: string, yaz: (s: string) => void, tur: 'iyi' | 'hurda') => (
-    <label className="tc-ay1-toplu-alan" data-tur={tur}>
-      <span className="tc-ay1-ust-yazi">{l}</span>
-      <input className="tc-ay1-mono" inputMode="numeric" pattern="[0-9]*" value={v} placeholder="0" aria-label={`Toplu ${l.toLocaleLowerCase('tr-TR')}`} onChange={(e) => yaz(e.target.value)} />
-    </label>
-  );
-  return (
-    <div className="tc-ay1-toplu" role="group" aria-label="Toplu giriş">
-      <div className="tc-ay1-toplu-ust"><Simge ad="layers" boyut="k" /><span className="tc-ay1-ust-yazi">Toplu giriş</span>{kalan !== null ? <small className="tc-ay1-soluk">{metin.sayac} en çok {sayi(Math.max(0, kalan))}</small> : null}</div>
-      <div className="tc-ay1-toplu-satir">
-        {alan(metin.sayac, n, nYaz, 'iyi')}{metin.yan ? alan(metin.yan, r, rYaz, 'hurda') : null}
-        <button type="button" className="tc-ay1-tus" data-tur="iyi" disabled={!!hata || a + y === 0} onClick={() => kaydet(a, y)}><Simge ad="check" />Kaydet</button>
-      </div>
-      {hata ? <small className="tc-ay1-hata" role="alert">{hata}</small> : null}
-    </div>
   );
 }

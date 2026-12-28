@@ -8,7 +8,8 @@ import { AcilirBolum, Dugme, DurumKutusu, okutmaSesi, Rozet, useBildirim, useMik
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { FasonTasimaPenceresi, type FasonTasimaYeri } from './FasonTasima.tsx';
+import { FasonBirakma, FasonBirakmaPenceresi, type FasonIslemi } from './FasonBirakma.tsx';
+import { useHataliBekleyen } from './HataliBekleyen.tsx';
 import { gelecekSepetAnahtari, istasyonSepetiAnahtari, isMalzemeleriAnahtari, TESLIM_KUTUSU, yerdenAlinacak } from './is-malzeme-durumu.ts';
 import { isimKur, malzemeIsleri, okutulanParcalar, topluya, type GirdiBasligi, type IsimGorunumu, type MalzemeEylemi, type Parca, type ParcaEylemi } from './isim-kurallar.ts';
 import { malzemeIsiMetni, parcaAdi, parcaEtiketi, parcaIsi, parcaMiktari, parcaNotu } from './isim-metinleri.ts';
@@ -22,14 +23,13 @@ import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { adetGirdisi, adetMetni } from './parca-adedi.ts';
 import { SayiKutusu } from './SayiKutusu.tsx';
 import { cekIsi, gonderIsi, TeslimYeriSecimi, useIstasyonAdi, useOncekiCek, yerAdi, yerCoz, yerDegeri } from './sepet-satirlari.tsx';
-import { fasonIsEmri, kaliteGovdesi } from './sepet-kalitesi.ts';
+import { fasonAdimi, kaliteGovdesi } from './sepet-kalitesi.ts';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { tasinanSayi, type TeslimSonucu } from './teslim-onayi-kurallar.ts';
 import { siraCevabi, useTeslimOnayi, type OkutmaCevabi } from './teslim-onayi.tsx';
 
-// `al` teslim onayının kutusunu, `fason-alana` deponun taşıma penceresini açar, `bildir` stok yazmadığından sorulmadan gider; ötekiler aşağıdaki
-// tek kutudan sorulur.
-type KutuEylemi = Exclude<ParcaEylemi, 'al' | 'bildir' | 'fason-alana'>;
+// `al` teslim onayının kutusunu açar, `bildir` stok yazmadığından sorulmadan gider; ötekiler aşağıdaki tek kutudan sorulur.
+type KutuEylemi = Exclude<ParcaEylemi, 'al' | 'bildir'>;
 const DUGME: Record<ParcaEylemi, { ad: string; simge: SimgeAdi; ikincil?: true }> = {
   al: { ad: 'Teslim al', simge: 'check' },
   cek: { ad: 'Teslim al', simge: 'check' },
@@ -38,7 +38,6 @@ const DUGME: Record<ParcaEylemi, { ad: string; simge: SimgeAdi; ikincil?: true }
   geri: { ad: 'Geri ver', simge: 'back', ikincil: true },
   'geri-cek': { ad: 'Geri çek', simge: 'back', ikincil: true },
   bildir: { ad: 'Planlamaya bildir', simge: 'bell', ikincil: true },
-  'fason-alana': { ad: 'Sevkiyat alanına götür', simge: 'pallet', ikincil: true },
 };
 const KUTU: Record<KutuEylemi, { baslik: string; dugme: string }> = {
   cek: { baslik: 'Teslim alıyor musun?', dugme: 'Teslim al' },
@@ -106,9 +105,12 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   const [eylem, setEylem] = useState<KutuEylemi>('gonder');
   const [sayilar, setSayilar] = useState<Readonly<Record<string, string>>>({});
   const [yerler, setYerler] = useState<Readonly<Record<string, string>>>({});
-  const [alanaGiden, setAlanaGiden] = useState<{ isEmriId: number; yer: FasonTasimaYeri } | null>(null);
-  const alanaGidenRef = useRef(alanaGiden);
-  alanaGidenRef.current = alanaGiden;
+  const [fasonIslemi, setFasonIslemi] = useState<FasonIslemi | null>(null);
+  const fasonIslemiRef = useRef(fasonIslemi);
+  fasonIslemiRef.current = fasonIslemi;
+  const hatali = useHataliBekleyen(istasyonId);
+  const hataliRef = useRef(hatali);
+  hataliRef.current = hatali;
   const { serit, soyle } = useSerit();
   // Tek satırın iletisi komutun kendisindedir (ikinci onay isteyebilir); çok satırda tek toplu ileti verilir.
   const toplu = useRef(false);
@@ -133,7 +135,7 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   // Kutunun satırı: kişinin yazdığı sayı ve seçtiği yerle. Gösterilen, yazılacak olandır.
   const isi = (p: Parca, girdi: string | undefined, secilenYer: string | undefined): KontrolIsi | null => {
     const k = p.kaynak;
-    if (p.eylem === null || k.tur === 'artan' || p.eylem === 'al' || p.eylem === 'bildir' || p.eylem === 'fason-alana') return null;
+    if (p.eylem === null || k.tur === 'artan' || p.eylem === 'al' || p.eylem === 'bildir') return null;
     const burasi = { istasyonId: id };
     if (k.tur === 'girdi') return { ...depodanIsteIsi(id, buradaki, k.is, k.m, (g) => iste.komut.mutateAsync(g)), anahtar: p.anahtar, hedefYer: burasi };
     if (k.tur === 'kabul') {
@@ -161,7 +163,7 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
       }),
     };
   };
-  const parcalar = gorunum === null ? [] : [...gorunum.girdiler.flatMap((g) => g.parcalar), ...gorunum.girdisiz, ...gorunum.gonder, ...gorunum.oteki, ...gorunum.artan, ...gorunum.belirsiz, ...gorunum.alinmadi];
+  const parcalar = gorunum === null ? [] : [...gorunum.girdiler.flatMap((g) => g.parcalar), ...gorunum.girdisiz, ...gorunum.gonder, ...gorunum.oteki, ...gorunum.artan, ...gorunum.ayrilan, ...gorunum.belirsiz, ...gorunum.alinmadi];
   const satir = (y: KontrolIsi, kilitli: boolean, satirSayisi: number) => {
     const p = parcalar.find((z) => z.anahtar === y.anahtar);
     // Kalan tek satır tek gönderim gibi yazılır: ikinci onay isteyebilir, iletisi komutundadır.
@@ -200,10 +202,10 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   const kim = `${istasyonKodu ?? ''}|${String(kisiId)}|${String(uretimEmriId)}|${String(opNo)}`;
   const kapatRef = useRef(kontrol.kapat);
   kapatRef.current = kontrol.kapat;
-  useEffect(() => () => { kapatRef.current(); setAlanaGiden(null); }, [kim]);
+  useEffect(() => () => { kapatRef.current(); hataliRef.current.kapat(); setFasonIslemi(null); }, [kim]);
 
   // Yazılan kayıt satırlara yansıyana kadar yeni kutu açılmaz; eski miktarla ikinci kez gönderilirdi.
-  const eski = kontrol.yenileniyor || teslim.yenileniyor || [cek, iste, kabulden, gonderim, iptal].some((k) => k.komut.isPending);
+  const eski = kontrol.yenileniyor || teslim.yenileniyor || hatali.suruyor || [cek, iste, kabulden, gonderim, iptal].some((k) => k.komut.isPending);
   const bas = (l: readonly Parca[]) => {
     const e = l[0]?.eylem ?? null;
     if (e === null || eski) return;
@@ -211,12 +213,6 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     if (e === 'bildir') {
       const k = l[0]!.kaynak;
       if (k.tur === 'artan' && !bildirim.komut.isPending) bildirim.komut.mutate({ istasyonId: id, uretimEmriId: k.is.uretimEmriId, opNo: k.is.opNo, malzemeId: k.m.malzemeId });
-      return;
-    }
-    if (e === 'fason-alana') {
-      const k = l[0]!.kaynak;
-      const isEmriId = k.tur === 'sepet' ? fasonIsEmri(k.x) : null;
-      if (k.tur === 'sepet' && isEmriId !== null) setAlanaGiden({ isEmriId, yer: { istasyonId: id, malzemeId: k.x.malzemeId, statuId: k.x.statuId } });
       return;
     }
     toplu.current = l.length > 1;
@@ -248,11 +244,16 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   const sirala = useOkutmaSirasi({
     acikNo: () => kontrol.acikNo() ?? teslimRef.current.acikNo(), yazilarakKapandi: (no) => kontrol.yazilarakKapandi(no) || teslimRef.current.yazilarakKapandi(no), kim: `${istasyonKodu ?? ''}|${String(kisiId)}`,
   });
-  const okut = (kod: string): Promise<OkutmaCevabi> => sirala(kod, async (k) => (alanaGidenRef.current !== null ? { hal: 'once-malzeme', ileti: 'Etiket işlenmedi: önce sevkiyat alanı penceresini bitir ya da kapat.' } : null) ?? siraCevabi(k) ?? (kontrol.acikNo() === null ? teslimRef.current.okut(kod) : { hal: 'kutu', ton: await kutudaOku(kod) }));
+  // Bu pencereler etiket okumaz; açıkken okutulan etiket işlenmez, neden söylenir.
+  const onunde = (): OkutmaCevabi | null => {
+    const ad = hataliRef.current.acik ? 'hatalı parça teslimi penceresini' : fasonIslemiRef.current !== null ? 'açık pencereyi' : null;
+    return ad === null ? null : { hal: 'once-malzeme', ileti: `Etiket işlenmedi: önce ${ad} bitir ya da kapat.` };
+  };
+  const okut = (kod: string): Promise<OkutmaCevabi> => sirala(kod, async (k) => onunde() ?? siraCevabi(k) ?? (kontrol.acikNo() === null ? teslimRef.current.okut(kod) : { hal: 'kutu', ton: await kutudaOku(kod) }));
   // Kutudaki sayı ya da neden alanı odaktayken okutulan etiket alana yazılmaz, kutuya gelir. Öteki tuşları terminalin okuyucusu dinler.
   useMiktardaOkutma((kod) => {
-    if (!teslim.acik && !kontrol.acik && alanaGiden === null) return false;
-    void okut(kod).then((c) => { if (c.hal === 'kutu') okutmaSesi(c.ton); else if (c.hal === 'once-malzeme' && alanaGidenRef.current !== null) { okutmaSesi('hata'); bildir('uyari', c.ileti); } });
+    if (!teslim.acik && !kontrol.acik && !hatali.acik && fasonIslemi === null) return false;
+    void okut(kod).then((c) => { if (c.hal === 'kutu') okutmaSesi(c.ton); else if (c.hal === 'once-malzeme' && onunde() !== null) { okutmaSesi('hata'); bildir('uyari', c.ileti); } });
     return true;
   });
   // Okumalar terminal açık kaldıkça sürer; bölüm ya da kutu açılınca bayatlayan liste yeniden okunur ki eski sayıyla eksik gönderilmesin. Kutu
@@ -268,31 +269,35 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
       case 'var': return ciz(okuma.gorunum);
     }
   };
+  const fason: FasonAc = { istasyonId: id, ac: setFasonIslemi };
   const isler = okuma.hal === 'var' && !eski ? malzemeIsleri(okuma.gorunum) : [];
   return {
-    okut, acik: teslim.acik || kontrol.acik || alanaGiden !== null, kapat: () => { teslim.kapat(); kontrol.kapat(); setAlanaGiden(null); },
+    okut, acik: teslim.acik || kontrol.acik || hatali.acik || fasonIslemi !== null, kapat: () => { teslim.kapat(); kontrol.kapat(); hatali.kapat(); setFasonIslemi(null); },
     siradaki: okuma.hal !== 'var' ? { hal: okuma.hal === 'kapsam-disi' ? 'yetki-yok' : okuma.hal }
       : eski ? { hal: 'bekliyor' } : { hal: 'var', isler: isler.map((x) => ({ eylem: x.eylem, n: x.parcalar.length, metin: malzemeIsiMetni(x) })) },
-    yap: (e) => { const x = isler.find((y) => y.eylem === e); if (x && !teslim.acik && !kontrol.acik && alanaGiden === null) { bas(x.parcalar); tazele(); } }, tazele,
+    yap: (e) => { const x = isler.find((y) => y.eylem === e); if (x && !teslim.acik && !kontrol.acik && !hatali.acik && fasonIslemi === null) { bas(x.parcalar); tazele(); } }, tazele,
     // "Diğer" bölümünde bekleyen satırlar; liste okunamadıysa null.
-    digerSayisi: okuma.hal === 'var' ? okuma.gorunum.belirsiz.length + okuma.gorunum.oteki.length + okuma.gorunum.artan.length : null,
-    malzeme: govde((g) => <Malzeme girdiler={g.girdiler} girdisiz={g.girdisiz} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
-    gonder: govde((g) => <Gonder parcalar={g.gonder} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
+    digerSayisi: okuma.hal === 'var' ? okuma.gorunum.belirsiz.length + okuma.gorunum.oteki.length + okuma.gorunum.artan.length + (hatali.bekleyen ?? 0) : null,
+    malzeme: govde((g) => <Malzeme girdiler={g.girdiler} girdisiz={g.girdisiz} isVar={uretimEmriId !== null} bas={bas} kapali={eski} fason={fason} />),
+    gonder: govde((g) => <Gonder parcalar={g.gonder} isVar={uretimEmriId !== null} bas={bas} kapali={eski} fason={fason} />),
     // Okunamadıysa nedeni yukarıdaki bölümde yazar.
-    digerGelen: okuma.hal === 'var' ? <Diger bolumler={digerBolumleri(okuma.gorunum).gelen} bas={bas} kapali={eski} /> : null,
-    digerGiden: okuma.hal === 'var' ? <Diger bolumler={digerBolumleri(okuma.gorunum).giden} bas={bas} kapali={eski} /> : null,
-    pencere: <>{alanaGiden !== null && <FasonTasimaPenceresi soz="götür" {...alanaGiden} kapat={() => { setAlanaGiden(null); }} />}{teslim.pencere}{kontrol.pencere}{cek.onayPenceresi}{iste.onayPenceresi}{kabulden.onayPenceresi}{gonderim.onayPenceresi}{iptal.onayPenceresi}</>,
+    digerGelen: okuma.hal === 'var' ? <>{hatali.bolum}<Diger bolumler={digerBolumleri(okuma.gorunum).gelen} bas={bas} kapali={eski} fason={fason} /></> : null,
+    digerGiden: okuma.hal === 'var' ? <Diger bolumler={digerBolumleri(okuma.gorunum).giden} bas={bas} kapali={eski} fason={fason} /> : null,
+    pencere: <>{fasonIslemi !== null && <FasonBirakmaPenceresi islem={fasonIslemi} kapat={() => { setFasonIslemi(null); }} />}{teslim.pencere}{kontrol.pencere}{hatali.pencere}{cek.onayPenceresi}{iste.onayPenceresi}{kabulden.onayPenceresi}{gonderim.onayPenceresi}{iptal.onayPenceresi}</>,
   };
 }
 
 type Bas = (l: readonly Parca[]) => void;
-interface Basma { bas: Bas; kapali: boolean }
+interface Basma { bas: Bas; kapali: boolean; fason: FasonAc }
+// Fasona gidecek satırın düğmelerinin açtığı pencere ve satırın istasyonu.
+interface FasonAc { istasyonId: number; ac: (i: FasonIslemi) => void }
 // Satır üç sütundur: kaç, ne durumda, tek düğme. Ad malzeme başlığında yazıyorsa yinelenmez.
-function Satir({ p, ad, bas, kapali, isli = false }: Basma & { p: Parca; ad: boolean; isli?: boolean }) {
+function Satir({ p, ad, bas, kapali, fason, isli = false }: Basma & { p: Parca; ad: boolean; isli?: boolean }) {
   const miktar = parcaMiktari(p), [sayi, ...birim] = miktar.split(' ');
   // Ürün adı başlıkta yazıyorsa iş yalnız numarasıyla söylenir.
   const isAdi = isli ? parcaIsi(p, ad ? parcaAdi(p) : null) : null;
   const d = p.eylem === null ? null : DUGME[p.eylem], etiket = parcaEtiketi(p);
+  const f = p.kaynak.tur === 'sepet' ? fasonAdimi(p.kaynak.x) : null;
   return (
     <li className="tc-isim-satir" data-ton={p.ton} data-uzun={d !== null && d.ad.length > UZUN_DUGME ? '' : undefined}>
       <span className="tc-isim-kac"><b>{sayi}</b> <small>{birim.join(' ')}</small></span>
@@ -303,6 +308,7 @@ function Satir({ p, ad, bas, kapali, isli = false }: Basma & { p: Parca; ad: boo
         {isAdi !== null && <small>İş: {isAdi}</small>}
       </span>
       {d && <Dugme tur={d.ikincil ? 'ikincil' : 'birincil'} simge={d.simge} disabled={kapali} aria-label={`${d.ad}: ${parcaAdi(p)}, ${miktar}`} onClick={() => bas([p])}>{d.ad}</Dugme>}
+      {f !== null && p.kaynak.tur === 'sepet' && <FasonBirakma istasyonId={fason.istasyonId} x={p.kaynak.x} f={f} kilitli={kapali} ac={fason.ac} kim={`${parcaAdi(p)}, ${miktar}`} />}
     </li>
   );
 }
@@ -311,11 +317,11 @@ const TOPLU: readonly { eylem: ParcaEylemi; metin: string; simge: SimgeAdi }[] =
   { eylem: 'iste', metin: 'Eksiklerin hepsini iste', simge: 'plus' },
   { eylem: 'gonder', metin: 'Sonraki istasyona teslim et', simge: 'tag' },
 ];
-function Toplu({ parcalar, bas, kapali }: Basma & { parcalar: readonly Parca[] }) {
+function Toplu({ parcalar, bas, kapali }: Omit<Basma, 'fason'> & { parcalar: readonly Parca[] }) {
   const l = TOPLU.map((t) => ({ ...t, parcalar: parcalar.filter((p) => p.eylem === t.eylem && topluya(p)) })).filter((t) => t.parcalar.length > 1);
   return l.length === 0 ? null : <div className="tc-isim-toplu">{l.map((t) => <Dugme key={t.eylem} simge={t.simge} disabled={kapali} onClick={() => bas(t.parcalar)}>{t.metin} ({t.parcalar.length})</Dugme>)}</div>;
 }
-function Malzeme({ girdiler, girdisiz, isVar, bas, kapali }: Basma & { girdiler: readonly GirdiBasligi[]; girdisiz: readonly Parca[]; isVar: boolean }) {
+function Malzeme({ girdiler, girdisiz, isVar, bas, kapali, fason }: Basma & { girdiler: readonly GirdiBasligi[]; girdisiz: readonly Parca[]; isVar: boolean }) {
   if (!isVar) return <p className="tc-stok-not">Başlamış iş yok.</p>;
   return (
     <div className="tc-isim">
@@ -327,19 +333,19 @@ function Malzeme({ girdiler, girdisiz, isVar, bas, kapali }: Basma & { girdiler:
               <strong>{g.m.ad ?? g.m.kod ?? `Malzeme #${String(g.m.malzemeId)}`}</strong>
               <span>burada <b>{adetMetni(g.burada, {})}</b> / {adetMetni(g.m.gereken, { birim: g.m.birim ?? undefined })} {g.parcalar.length === 0 && <Rozet ton="tamam">Tamam</Rozet>}</span>
             </span>
-            {g.parcalar.length > 0 && <ul className="tc-isim-liste">{g.parcalar.map((p) => <Satir key={p.anahtar} p={p} ad={false} bas={bas} kapali={kapali} />)}</ul>}
+            {g.parcalar.length > 0 && <ul className="tc-isim-liste">{g.parcalar.map((p) => <Satir key={p.anahtar} p={p} ad={false} bas={bas} kapali={kapali} fason={fason} />)}</ul>}
           </li>
         ))}
       </ul>}
-      {girdisiz.length > 0 && <Bolum ad="Bu işe gelen, girdisi olmayan" l={girdisiz} bas={bas} kapali={kapali} />}
+      {girdisiz.length > 0 && <Bolum ad="Bu işe gelen, girdisi olmayan" l={girdisiz} bas={bas} kapali={kapali} fason={fason} />}
       <Toplu parcalar={[...girdiler.flatMap((g) => g.parcalar), ...girdisiz]} bas={bas} kapali={kapali} />
     </div>
   );
 }
-function Gonder({ parcalar, isVar, bas, kapali }: Basma & { parcalar: readonly Parca[]; isVar: boolean }) {
+function Gonder({ parcalar, isVar, bas, kapali, fason }: Basma & { parcalar: readonly Parca[]; isVar: boolean }) {
   if (!isVar) return <p className="tc-stok-not">Başlamış iş yok.</p>;
   if (parcalar.length === 0) return <p className="tc-stok-not">Bu işten teslim edilecek parça yok.</p>;
-  return <div className="tc-isim"><ul className="tc-isim-liste" aria-label="Teslim edilecek parça">{parcalar.map((p) => <Satir key={p.anahtar} p={p} ad bas={bas} kapali={kapali} />)}</ul><Toplu parcalar={parcalar} bas={bas} kapali={kapali} /></div>;
+  return <div className="tc-isim"><ul className="tc-isim-liste" aria-label="Teslim edilecek parça">{parcalar.map((p) => <Satir key={p.anahtar} p={p} ad bas={bas} kapali={kapali} fason={fason} />)}</ul><Toplu parcalar={parcalar} bas={bas} kapali={kapali} /></div>;
 }
 // Seçili işin olmayan her şey sayısıyla, kapalı satırda; boş bölüm yazılmaz. Sahibi belli olmayan gelen açık durur, karar ister.
 interface DigerBolumu { ad: string; l: readonly Parca[]; simge: SimgeAdi; acik?: true }
@@ -348,36 +354,37 @@ const digerBolumleri = (g: IsimGorunumu): { gelen: DigerBolumu[]; giden: DigerBo
     { ad: 'İşi belli olmayan gelen', l: g.belirsiz, simge: 'help', acik: true },
     { ad: 'Öteki işler', l: g.oteki.filter((p) => p.kaynak.tur !== 'sepet'), simge: 'layers' },
     { ad: 'Artan malzeme', l: g.artan, simge: 'back' },
+    { ad: 'Red ya da karar bekleyen', l: g.ayrilan, simge: 'lock' },
   ],
   giden: [
     { ad: 'Öteki işler', l: g.oteki.filter((p) => p.kaynak.tur === 'sepet'), simge: 'layers' },
     { ad: 'Gönderdim, alınmadı', l: g.alinmadi, simge: 'truck' },
   ],
 });
-function Diger({ bolumler, bas, kapali }: Basma & { bolumler: readonly DigerBolumu[] }) {
+function Diger({ bolumler, bas, kapali, fason }: Basma & { bolumler: readonly DigerBolumu[] }) {
   const dolu = bolumler.filter((b) => b.l.length > 0);
   if (dolu.length === 0) return null;
   return (
     <div className="tc-isim">
-      {dolu.map((b) => (b.acik ? <Bolum key={b.ad} ad={b.ad} l={b.l} isli bas={bas} kapali={kapali} />
-        : <AcilirBolum key={b.ad} baslik={b.ad} sayi={b.l.length} simge={b.simge}><Liste ad={b.ad} l={b.l} isli bas={bas} kapali={kapali} /></AcilirBolum>))}
+      {dolu.map((b) => (b.acik ? <Bolum key={b.ad} ad={b.ad} l={b.l} isli bas={bas} kapali={kapali} fason={fason} />
+        : <AcilirBolum key={b.ad} baslik={b.ad} sayi={b.l.length} simge={b.simge}><Liste ad={b.ad} l={b.l} isli bas={bas} kapali={kapali} fason={fason} /></AcilirBolum>))}
     </div>
   );
 }
-function Liste({ ad, l, bas, kapali, isli = false }: Basma & { ad: string; l: readonly Parca[]; isli?: boolean }) {
+function Liste({ ad, l, bas, kapali, fason, isli = false }: Basma & { ad: string; l: readonly Parca[]; isli?: boolean }) {
   const [hepsi, setHepsi] = useState(false);
   return (
     <>
-      <ul className="tc-isim-liste" aria-label={ad}>{(hepsi ? l : l.slice(0, ILK)).map((p) => <Satir key={p.anahtar} p={p} ad isli={isli} bas={bas} kapali={kapali} />)}</ul>
+      <ul className="tc-isim-liste" aria-label={ad}>{(hepsi ? l : l.slice(0, ILK)).map((p) => <Satir key={p.anahtar} p={p} ad isli={isli} bas={bas} kapali={kapali} fason={fason} />)}</ul>
       {!hepsi && l.length > ILK && <Dugme simge="down" onClick={() => setHepsi(true)}>{l.length - ILK} satır daha</Dugme>}
     </>
   );
 }
-function Bolum({ ad, l, bas, kapali, isli = false }: Basma & { ad: string; l: readonly Parca[]; isli?: boolean }) {
+function Bolum({ ad, l, bas, kapali, fason, isli = false }: Basma & { ad: string; l: readonly Parca[]; isli?: boolean }) {
   return (
     <section aria-label={ad} className="tc-isim-bolum">
       <h4>{ad} <span className="tc-stok-elimde-sayi">{l.length}</span></h4>
-      <Liste ad={ad} l={l} isli={isli} bas={bas} kapali={kapali} />
+      <Liste ad={ad} l={l} isli={isli} bas={bas} kapali={kapali} fason={fason} />
     </section>
   );
 }

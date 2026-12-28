@@ -88,8 +88,8 @@ export function kararEksisiOrtami(onek: string) {
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
   const ekle = async (sql: string, p: readonly unknown[] = []): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, [...p]))!.id;
 
-  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: object): Promise<Cevap<T>> {
-    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) };
+  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: object, istekKimligi: string = randomUUID()): Promise<Cevap<T>> {
+    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: istekKimligi } : {}) };
     const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(govde === undefined ? {} : { payload: govde }) });
     return { durum: c.statusCode, govde: (c.body ? c.json() : {}) as Cevap<T>['govde'] };
   }
@@ -136,8 +136,8 @@ export function kararEksisiOrtami(onek: string) {
   const makineEkle = async (istasyonId: number): Promise<number> => ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`KEK${sira += 1}`, 'Tezgah', istasyonId]);
   const yeniFreze = async (): Promise<void> => { hm = await kart('hammadde'); freze = await istasyon('talasli'); };
   // Emir açılır; hammaddesi `hamYeri`ne satın alma lotuyla girer. Freze parçayı kendi yerinden alır: teslim alınmadan sayılan parça eksiye düşer.
-  // oncekiIstasyondan: giriş yeri seçilmez, taşınmamış parça önceki istasyondan alınıp sayılır.
-  async function emirAc(adet: number, g: { ist?: Yer; parti?: number; hamYeri?: Yer; op30?: Yer; adimlar?: 2 | 4; birim?: string; oncekiIstasyondan?: true; op20Ham?: true } = {}): Promise<Emir> {
+  // girdisiz: hiçbir adımın girdisi yoktur, ürün son adımın sayımıyla girer. oncekiIstasyondan: giriş yeri seçilmez, taşınmamış parça önceki istasyondan alınıp sayılır.
+  async function emirAc(adet: number, g: { ist?: Yer; parti?: number; hamYeri?: Yer; op30?: Yer; adimlar?: 2 | 4; birim?: string; oncekiIstasyondan?: true; girdisiz?: true; op20Ham?: true } = {}): Promise<Emir> {
     const ist = g.ist ?? await istasyon('talasli');
     const adim = (s: number, makine: number, bilesenler: IsEmriGirdisi['bilesenler'] = []): IsEmriGirdisi => ({
       sira: s, opNo: s * 10, ad: `Adım ${String(s * 10)}`, operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, bilesenler, ayarSuresiDk: '10', birimSureDk: '1',
@@ -146,7 +146,7 @@ export function kararEksisiOrtami(onek: string) {
     const planlamaci = await kisi('planlama_proje');
     const { uretimEmriId: id } = await tx(async (db) => uretimEmriAc(db, planlamaci, {
       projeId, malzemeNo: urun, adet, teslim: null, kaynakRotaRevizyonId: await ekle('SELECT id FROM rota_revizyonu WHERE malzeme_id = $1', [urun]),
-      isEmirleri: [adim(1, ist.makine, [{ malzemeNo: hm, miktar: g.birim ?? '1' }]), adim(2, freze.makine, g.op20Ham === true ? [{ malzemeNo: hm, miktar: '1' }] : []), adim(3, (g.op30 ?? freze).makine), adim(4, freze.makine)].slice(0, g.adimlar ?? 3),
+      isEmirleri: [adim(1, ist.makine, g.girdisiz === true ? [] : [{ malzemeNo: hm, miktar: g.birim ?? '1' }]), adim(2, freze.makine, g.op20Ham === true ? [{ malzemeNo: hm, miktar: '1' }] : []), adim(3, (g.op30 ?? freze).makine), adim(4, freze.makine)].slice(0, g.adimlar ?? 3),
     }));
     let parti = g.parti;
     if (parti === undefined) {

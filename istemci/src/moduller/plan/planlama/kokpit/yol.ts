@@ -68,7 +68,8 @@ const ILGI: Record<SiraKarti['durum'], number> = { plansiz: 0, gec: 0, risk: 0, 
 export const listeSirasi = (kartlar: readonly SiraKarti[]): SiraKarti[] => kartlar.map((k, i) => [k, i] as const).sort((a, b) => ILGI[a[0].durum] - ILGI[b[0].durum] || a[1] - b[1]).map(([k]) => k);
 
 // Yeniden planlamaya giden emirler. Eksik adımları planlamak yalnız kısmen planlı emirleri verir (tam planlı emir yerinde kalır);
-// seçili siparişi yeniden planlamak planda adımı olan her emri verir (hiç planlanmamış emir plana alınır, burada yoktur).
+// seçili siparişi yeniden planlamak planda adımı olan her emri verir (hiç planlanmamış emir plana alınır, burada yoktur). Plandan
+// çıkarılmış emir seçilince geri konur (5388).
 type Isli = Pick<KokpitModeli, 'isler'>;
-export const eksikPlanlanacaklar = (m: Isli, kart: SiraKarti): string[] => kart.emirler.filter((e) => kismiPlanli(m, e)).map((e) => e.id);
-export const yenidenPlanlanacaklar = (m: Isli, kart: SiraKarti): string[] => kart.emirler.filter((e) => e.durum !== 'plansiz' || kismiPlanli(m, e)).map((e) => e.id);
+export const eksikPlanlanacaklar = (m: Isli, kart: SiraKarti): string[] => kart.emirler.filter((e) => e.cikarildi === undefined && kismiPlanli(m, e)).map((e) => e.id);
+export const yenidenPlanlanacaklar = (m: Isli, kart: SiraKarti): string[] => kart.emirler.filter((e) => e.durum !== 'plansiz' || e.cikarildi !== undefined || kismiPlanli(m, e)).map((e) => e.id);

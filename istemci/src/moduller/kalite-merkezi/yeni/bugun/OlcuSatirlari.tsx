@@ -5,7 +5,7 @@ import { OlcuGirisi, type OlcuKarari } from '../../../../ortak/cizim/OlcuGirisi.
 import { ondalikYazi } from '../../../../ortak/cizim/kurallar.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
-import { useOlcumCevabi } from './OlcumCevabi.tsx';
+import { OnizlemeDugmeleri, OnizlemeGovdesi, onizlemeMetni, useAyirmaOnizlemesi, useOlcumCevabi } from './OlcumCevabi.tsx';
 import { girisOlcusu, KAYNAK_ADI, kayitEngeli, olcumSatiri, olculenMetni, olculenTonu, olcuSiniri, sonrakiEksik, type OlcumSatiri, type YazimDurumu } from './olcum-kurallari.ts';
 
 interface Yazim { karar: OlcuKarari; durum: YazimDurumu; ileti: string | null }
@@ -102,17 +102,31 @@ export function OlcuSatirlari({ olculer, bosMesaj, y }: { olculer: readonly KmIs
 
 // Sınır dışı değer yazılır yazılmaz sorulur; cevap verilmeden de devam edilir, ölçü o zaman Kalite işleri'nde bekler.
 function CevapSorusu({ o, son, y }: { o: KmIsOlcusu; son: NonNullable<KmIsOlcusu['son']>; y: ReturnType<typeof useOlcuYazimi> }) {
-  const { gonder, giden } = useOlcumCevabi(async (cevap) => {
+  const { bildir } = useBildirim();
+  const onizleme = useAyirmaOnizlemesi(son.olcumId);
+  const { gonder, giden } = useOlcumCevabi(async (cevap, { ileti, ton }) => {
+    if (ton === 'uyari') bildir(ton, `Balon ${String(o.no)}: ${ileti}`);
     await y.yenile();
     if (cevap === 'yanlis-yazim' && y.yazilabilir) y.acikYaz(o.balonId);
   });
   if (!son.cevaplayabilir) return <p className="tc-km1-olcu-govde tc-km1-panel-etki">Sınır dışı; doğru mu, ölçenin ya da kalitenin cevabı bekleniyor.</p>;
+  if (onizleme.acik) {
+    return (
+      <div className="tc-km1-olcu-govde tc-km1-panel" role="group" aria-label={`Balon ${String(o.no)}: ayrılacak parça`}>
+        <p className="tc-km1-panel-not" role="status">{onizlemeMetni(onizleme.sorgu)}</p>
+        <OnizlemeGovdesi sorgu={onizleme.sorgu} />
+        <span className="tc-km1-gorev-eylem">
+          <OnizlemeDugmeleri sorgu={onizleme.sorgu} gidiyor={giden !== null} vazgec={onizleme.vazgec} onayla={(g) => { gonder(son.olcumId, 'dogru', g); }} />
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="tc-km1-olcu-govde tc-km1-olcu-hata" role="group" aria-label={`Balon ${String(o.no)} sınır dışı, değer doğru mu?`}>
       <span>Sınır dışı. Değer doğru mu?</span>
       <span className="tc-km1-gorev-eylem">
         <Dugme disabled={giden !== null} yukleniyor={giden === 'yanlis-yazim'} onClick={() => { gonder(son.olcumId, 'yanlis-yazim'); }}>Yanlış yazıldı</Dugme>
-        <Dugme disabled={giden !== null} yukleniyor={giden === 'dogru'} onClick={() => { gonder(son.olcumId, 'dogru'); }}>Değer doğru</Dugme>
+        <Dugme disabled={giden !== null} onClick={onizleme.sor}>Değer doğru</Dugme>
       </span>
     </div>
   );

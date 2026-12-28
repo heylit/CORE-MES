@@ -1,4 +1,5 @@
 import { isle, simdiSaati, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
+import { cikanlarsiz, geriKoy } from './cikarma-kurallar.ts';
 import { istasyonSiralari, istasyonSirasiYaz } from './planlama-kurallar.ts';
 
 // 4818: istasyonda elle verilen kalıcı sıra (w.istSira: tezgâh -> iş kimlikleri). Komut saat kilitlemez, işin tezgâhtaki yerini ve tezgâhını
@@ -73,25 +74,27 @@ const emirleri = (d: Nesne, idler: readonly string[]): string[] => {
   const ops = opsOf(d);
   return [...new Set(idler.map((id) => { const r = ops[id]; return nesne(r) && typeof r.job === 'string' ? r.job : emirOf(id); }))];
 };
-function yaz(d: Nesne, yeniSira: ReadonlyMap<string, readonly string[]>, s: { ne: string; ayrinti: string; isler: string[] }, k: KomutKisisi): KomutSonucu {
-  const w = nesne(d.w) ? d.w : {};
+function yaz(d: Nesne, yeniSira: ReadonlyMap<string, readonly string[]>, s: { ne: string; ayrinti: string; isler: string[] }, k: KomutKisisi, geriKonacak: readonly string[] = []): KomutSonucu {
+  const w = nesne(d.w) ? d.w : {}, geriKonan = geriKoy(d, geriKonacak);
   const yeni = structuredClone(d);
-  yeni.w = istasyonSirasiYaz(w, yeniSira);
-  const geri: GeriYama[] = [w.istSira === undefined ? { yol: ['w'], id: 'istSira' } : { yol: ['w'], id: 'istSira', once: w.istSira }];
+  yeni.w = istasyonSirasiYaz(geriKonan?.w ?? w, yeniSira);
+  const geri: GeriYama[] = [w.istSira === undefined ? { yol: ['w'], id: 'istSira' } : { yol: ['w'], id: 'istSira', once: w.istSira }, ...(geriKonan === null ? [] : [geriKonan.geri])];
   return { deger: isle(d, yeni, { ...s, geri, kilitsiz: true }, k), degisti: true };
 }
 
 // oynatma: taslak yeniden oynatılırken iş bu arada başlamış, bitmiş ya da kilitlenmişse komut sessizce etkisizdir; taslağın öteki satırları
 // bozulmaz. sira: tezgâhın bırakma sonrası elle sırası, baştan sona; artık geçersiz satırları düşer.
-export function istasyonSiraUygula(deger: unknown, g: { tezgah: string; isId: string; sira: readonly string[] }, k: KomutKisisi, oynatma = false): KomutSonucu {
-  if (!nesne(deger)) return cakisma(OKUNAMADI);
+export function istasyonSiraUygula(kayitli: unknown, g: { tezgah: string; isId: string; sira: readonly string[] }, k: KomutKisisi, oynatma = false): KomutSonucu {
+  if (!nesne(kayitli)) return cakisma(OKUNAMADI);
+  // 5388: çıkarılmış emrin eski yeri sırayı tutmaz; taşınan işin kendi emri bu komutla geri konur.
+  const geriKonan = geriKoy(kayitli, [emirOf(g.isId)]), deger = geriKonan === null ? cikanlarsiz(kayitli) : cikanlarsiz({ ...kayitli, w: geriKonan.w });
   if (!nesne(deger.plan)) return cakisma('Henüz plan yok; önce planı kurun.');
   if (!dizi(nesne(deger.D) ? deger.D.tezgahlar : null).some((t) => nesne(t) && String(t.id) === g.tezgah)) return dogrulama('Tezgâh çalışmada yok.', 'tezgah');
   if (!g.sira.includes(g.isId)) return dogrulama('Taşınan iş sırada yok.', 'sira');
   const simdi = simdiSaati(deger, k.t);
   if (simdi === null) return cakisma('Çalışmada başlangıç günü yok; sayfada planı kurup kaydedin.');
   const neden = sirayaAlinmazNedeni(deger, g.isId, simdi);
-  if (neden !== null) return oynatma ? { deger, degisti: false } : cakisma(neden);
+  if (neden !== null) return oynatma ? { deger: kayitli, degisti: false } : cakisma(neden);
   const rotalar = new Map<string, Map<string, RotaAdimi>>();
   const rota = (id: string): Map<string, RotaAdimi> => { const e = emirOf(id); let r = rotalar.get(e); if (r === undefined) { r = rotaOf(deger, e); rotalar.set(e, r); } return r; };
   const uygun = (id: string): boolean => rota(id).get(id)?.tezgahlar.has(g.tezgah) ?? false;
@@ -105,7 +108,7 @@ export function istasyonSiraUygula(deger: unknown, g: { tezgah: string; isId: st
   const kalir = (id: string): boolean => { const r = ops[id]; return id === g.isId || ((gorunenler.has(id) || (eskiListe.has(id) && nesne(r) && !bitti(r) && !r.act)) && uygun(id)); };
   const liste = [...new Set(g.sira)].filter(kalir);
   const listede = new Set(liste), yeniGorunen = [...liste, ...gorunen.filter((id) => !listede.has(id))];
-  if (gorunenler.has(g.isId) && yeniGorunen.length === gorunen.length && yeniGorunen.every((id, i) => id === gorunen[i])) return { deger, degisti: false };
+  if (geriKonan === null && gorunenler.has(g.isId) && yeniGorunen.length === gorunen.length && yeniGorunen.every((id, i) => id === gorunen[i])) return { deger: kayitli, degisti: false };
 
   const onde = new Map<string, string[]>();
   for (const id of yeniGorunen) onde.set(emirOf(id), [...(onde.get(emirOf(id)) ?? []), id]);
@@ -122,7 +125,7 @@ export function istasyonSiraUygula(deger: unknown, g: { tezgah: string; isId: st
   yeniSira.set(g.tezgah, liste);
   const r = ops[g.isId], once = nesne(r) ? String(r.m) : g.tezgah;
   const ayrinti = `${g.isId}: ${once === g.tezgah ? '' : `${tezgahAdi(deger, once)} tezgâhından `}${tezgahAdi(deger, g.tezgah)} tezgâhında ${String(b + 1)}. sıraya`;
-  return yaz(deger, yeniSira, { ne: 'İstasyon sırası değişti', ayrinti, isler }, k);
+  return yaz(kayitli, yeniSira, { ne: 'İstasyon sırası değişti', ayrinti, isler }, k, [emirOf(g.isId)]);
 }
 
 export function istasyonSiraKaldirUygula(deger: unknown, g: { tezgahlar: readonly string[] }, k: KomutKisisi): KomutSonucu {

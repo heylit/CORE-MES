@@ -16,6 +16,8 @@ export interface KmYetkisi {
   ayar: boolean;
   kaynak: (kol: KmKoleksiyonu) => boolean;
   kapat: boolean;
+  // Denetim bulgusunun DÖF'ünü kapatma (4881): yazma işlemi istemez.
+  denetimDofuKapat: boolean;
   geriYukle: boolean;
 }
 
@@ -26,7 +28,7 @@ const KAYNAK: ReadonlySet<KmKoleksiyonu> = new Set(['sup', 'tpl']);
 
 // Uygulamanın rol seviyeleri TMI yetkisinden: yönetici Kalite yöneticisi, onay işlemi olan Kalite mühendisi, öteki Muayeneci (#313).
 // Ekran yalnız gizler; asıl denetim sunucudadır (229 a, 260 a, 261 a: silme ve arşiv yönetici, muayeneci bunları yapamaz).
-export function kmYetkisiKur(islemler: { oku: boolean; yaz: boolean; onayla: boolean; geriYukle: boolean }, yonetici: boolean, hazir = true): KmYetkisi {
+export function kmYetkisiKur(islemler: { oku: boolean; yaz: boolean; onayla: boolean; geriYukle: boolean; denetimDofuKapat?: boolean }, yonetici: boolean, hazir = true): KmYetkisi {
   const { oku, yaz, onayla, geriYukle } = islemler;
   // Kayıt onayı (kapatma, MRB, form onayı) sunucuda onay ve yazma işlemini birlikte ister (K3 a): yazamayan onay sahibi
   // mühendis sayılmaz; onay işlemi ona yalnız ilk parça, hatalı parça ve giriş kontrolü kararlarını açar.
@@ -39,6 +41,7 @@ export function kmYetkisiKur(islemler: { oku: boolean; yaz: boolean; onayla: boo
     ayar: yaz && yonetici,
     kaynak: (kol) => yaz && (KAYNAK.has(kol) ? onayla || yonetici : kol !== 'dev'),
     kapat: muhendis,
+    denetimDofuKapat: islemler.denetimDofuKapat === true,
     geriYukle: geriYukle && yonetici,
   };
 }
@@ -47,7 +50,7 @@ export function useKmYetkisi(): KmYetkisi {
   const y = useYetki();
   const kimlik = useKmKimligi();
   return kmYetkisiKur(
-    { oku: y.var('kalite-merkezi.oku'), yaz: y.var('kalite-merkezi.yaz'), onayla: y.var('kalite-merkezi.onayla'), geriYukle: y.var('kalite-merkezi.geri-yukle') },
+    { oku: y.var('kalite-merkezi.oku'), yaz: y.var('kalite-merkezi.yaz'), onayla: y.var('kalite-merkezi.onayla'), geriYukle: y.var('kalite-merkezi.geri-yukle'), denetimDofuKapat: y.var('kalite-merkezi.denetim-dofu-kapat') },
     kimlik.data?.yonetici === true,
     y.hazir && !kimlik.isPending,
   );

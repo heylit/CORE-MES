@@ -835,9 +835,9 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
         ['kapatma', await post(`${adim}/fason-tamamla`), 409, 'Fasona gönderilecek 15 parça var; hepsi gidip dönmeden fason adımı tamamlanmaz.'],
       ] as const) assert.deepEqual([c.durum, c.govde.mesaj], [durum, mesaj], ad);
       assert.deepEqual([await hareket(), await fasonNet(f), await firmasizda()], [once, net, 5]);
-      const donecek = async () => (await istek<{ satirlar: { anahtar: string; aciklama: string; eylemler: unknown[] }[] }>('yonetici', 'GET', '/stok/isler')).govde.satirlar.find((s) => s.anahtar === `fasonda:${String(f)}`);
+      const donecek = async () => (await istek<{ satirlar: { anahtar: string; aciklama: string; neden?: string; eylemler: unknown[] }[] }>('yonetici', 'GET', '/stok/isler')).govde.satirlar.find((s) => s.anahtar === `fasonda:${String(f)}`);
       const d = await donecek();
-      assert.deepEqual([d?.aciklama, d?.eylemler], ['Firma seçilmedi. Dönüşünü üretim girişi tablosundan yazın ya da operasyonun firmasını seçin.', []]);
+      assert.deepEqual([d?.neden, d?.eylemler], ['Firma seçilmedi. Dönüşünü üretim girişi tablosundan yazın ya da operasyonun firmasını seçin.', []]);
       // Üretim akışında firma seçilerek yazılan gidiş öncekini de o firmaya geçirir.
       const firma = await firmaAc();
       const c = await istek('yonetici', 'POST', `${adim}/fason-gidis`, { adet: 3, firmaId: firma });

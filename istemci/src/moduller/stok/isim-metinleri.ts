@@ -53,5 +53,5 @@ export function parcaNotu(p: Parca): string {
   if (p.durum === 'Karar bekliyor') return 'Kalite karar verince teslim edilir';
   if (p.durum === 'Yolda') return 'Sonraki yer alınca düşer';
   const yolda = Number(x.yolda) > 0 ? `; ${adetMetni(x.yolda, x)} yolda` : '';
-  return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${yolda}`;
+  return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x, { dugmeli: true }) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${yolda}`;
 }

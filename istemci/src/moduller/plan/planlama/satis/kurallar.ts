@@ -1,3 +1,4 @@
+import { cikarmaOku, type CikarmaOkumasi } from '#paylasilan/plan-cikarilan.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { sureYaz as kokpitSuresi } from '../kokpit/kurallar.ts';
 import { takvimMetni } from '../kokpit/plan-sirasi.ts';
@@ -34,6 +35,8 @@ export function sureYaz(saat: number): string {
 export interface EmirKaydi {
   // Kök emrin kimliği; alt düğümler ("-Y1") `isler`dedir, ayrı emir sayılmaz.
   id: string; isler: string[]; no: string; urun: string; adet: number | null; termin: number | null; bitis: number | null; gec: number | null;
+  // 5388: planda yeri, planlamacı emri Kokpit'te plandan çıkardığı için yok.
+  cikarildi: boolean;
   hal: EmirHali; ton: Ton; durum: string; nedenler: Neden[]; takvim: string | null;
   // Emrin sıradaki adımına sağlam parça kalmadı: 'hepsi' plan ne derse desin yapılacak iş yok, 'dal' yalnız bir dal kesildi. rotaBekliyor: plana
   // almanın engeli ürünün yürürlükte rotası olmaması.
@@ -60,7 +63,7 @@ export interface SatisGirdisi extends NedenGirdisi {
   emirler: KaynakEmirleri | null; bag: SiparisBaglari | null | undefined; isaret?: EmirIsaretleri | null | undefined; biten: Bitenler; emirNo: (id: string) => string;
 }
 
-function emirKur(g: SatisGirdisi, id: string, isler: readonly Siparis[]): EmirKaydi {
+function emirKur(g: SatisGirdisi, id: string, isler: readonly Siparis[], cikarma: CikarmaOkumasi): EmirKaydi {
   const D = g.c.D; const kok = isler.find((s) => s.id === id) ?? (isler[0] as Siparis);
   const acik = isler.filter((s) => !g.biten.siparis.has(s.id));
   // Bitişi kök emir belirler (alt düğümler onu besler); kök bitmiş ya da gelmemişse kalanlar.
@@ -74,13 +77,15 @@ function emirKur(g: SatisGirdisi, id: string, isler: readonly Siparis[]): EmirKa
   const isaret = g.isaret?.[id]; const parcaKalmadi = isaret?.parcaKalmadi ?? null; const parcasiz = parcaKalmadi === 'hepsi';
   const terminGecti = termin !== null && termin < g.simdi;
   const hal: EmirHali = parcasiz ? 'yersiz' : kok.havuz === true ? 'disi' : acik.length === 0 ? 'bitti' : !yerlesti ? 'yersiz' : gec !== null ? 'gec' : pay === null ? 'terminsiz' : pay < SON_GUN_SAATI ? 'sinirda' : 'iyi';
+  const cikarildi = hal === 'yersiz' && !parcasiz && ana.some((s) => cikarma.disarida(s.id));
+  const kalani = cikarildi && Object.keys(g.kayitli?.ops ?? {}).some((x) => !cikarma.cikan(x) && ana.some((s) => x.startsWith(`${s.id}.`)));
   const planda = hal !== 'disi' && hal !== 'yersiz' && hal !== 'bitti'; const t = g.bag?.[id]?.takvim ?? null;
   const u = D.urunler.find((x) => x.id === kok.urun);
   return {
     id, isler: isler.map((s) => s.id), no: g.emirNo(id), urun: u?.ad ?? kok.ad ?? '', adet: Number.isFinite(kok.adet) ? kok.adet : null, termin, bitis: planda ? bitis : null, gec: planda ? gec : null,
-    parcaKalmadi, rotaBekliyor: hal === 'disi' && isaret?.rotaBekliyor === true, terminGecti,
+    parcaKalmadi, rotaBekliyor: hal === 'disi' && isaret?.rotaBekliyor === true, terminGecti, cikarildi,
     hal, ton: parcasiz || (hal === 'disi' && terminGecti) ? 'hata' : HAL_TONU[hal],
-    durum: parcasiz ? PARCA_KALMADI : hal === 'gec' ? `${sureYaz(gec ?? 0)} geç` : hal === 'disi' ? 'Plana alınmamış' : hal === 'yersiz' ? 'Planda yeri yok' : hal === 'sinirda' ? 'Son gününde' : hal === 'iyi' ? `${sureYaz(pay ?? 0)} erken` : hal === 'terminsiz' ? 'Termin yok' : 'Adımları bitti',
+    durum: parcasiz ? PARCA_KALMADI : hal === 'gec' ? `${sureYaz(gec ?? 0)} geç` : hal === 'disi' ? 'Plana alınmamış' : hal === 'yersiz' ? (kalani ? 'Kalanı çıkarıldı' : cikarildi ? 'Plandan çıkarıldı' : 'Planda yeri yok') : hal === 'sinirda' ? 'Son gününde' : hal === 'iyi' ? `${sureYaz(pay ?? 0)} erken` : hal === 'terminsiz' ? 'Termin yok' : 'Adımları bitti',
     nedenler: planda ? emirNedenleri(g, isler.map((s) => s.id), ana[0]?.id ?? id, gec) : [], takvim: t === null ? null : takvimMetni(t), besler: null,
   };
 }
@@ -99,7 +104,8 @@ export function satisKayitlari(g: SatisGirdisi): SatisKaydi[] {
     if (g.emirler === null && !planDisi(s) && g.biten.siparis.has(s.id)) continue;
     const l = oge.get(k); if (l) l.push(s); else oge.set(k, [s]);
   }
-  const emirler = [...oge].map(([id, l]) => emirKur(g, id, l));
+  const cikarma = cikarmaOku(g.c);
+  const emirler = [...oge].map(([id, l]) => emirKur(g, id, l, cikarma));
   // Biten ve kapanan emirler de çözücüye girer: partinin kökü listede olmasa da kardeşleri aynı satırda kalır.
   const kokBul = kokCozucu([...emirler, ...(g.emirler?.orders ?? []).filter((o) => !oge.has(o.id)).map((o) => ({ id: o.id, no: g.emirNo(o.id) }))]);
   const bagi = (id: string) => g.bag?.[kokBul(id)] ?? g.bag?.[id] ?? null;
@@ -160,10 +166,10 @@ export function dagilim(x: SatisKaydi): string[] {
   const besleyenGec = x.besleyen.filter((e) => e.hal === 'gec').length;
   // Satırın durumu en ağır emrinkidir; onunki nedende yazar, ötekilerin kesildiği burada.
   const parcasiz = [...x.emirler, ...x.besleyen].filter((e) => e !== x.agir && e.parcaKalmadi !== null).length;
-  const yersiz = x.emirler.filter((e) => e.hal === 'yersiz' && e.parcaKalmadi !== 'hepsi').length;
+  const yersiz = x.emirler.filter((e) => e.hal === 'yersiz' && e.parcaKalmadi !== 'hepsi' && !e.cikarildi).length, cikan = x.emirler.filter((e) => e.cikarildi).length;
   return [
     cok && n('gec') > 0 ? `${String(n('gec'))}/${String(x.emirler.length)} iş emri geç` : '',
-    cok && n('disi') > 0 ? `${String(n('disi'))} tanesi plana alınmamış` : '', cok && yersiz > 0 ? `${String(yersiz)} tanesinin planda yeri yok` : '',
+    cok && n('disi') > 0 ? `${String(n('disi'))} tanesi plana alınmamış` : '', cok && yersiz > 0 ? `${String(yersiz)} tanesinin planda yeri yok` : '', cok && cikan > 0 ? `${String(cikan)} tanesi plandan çıkarıldı` : '',
     cok && n('sinirda') > 0 && x.agir.hal !== 'sinirda' ? `${String(n('sinirda'))} tanesi son gününde` : '', besleyenGec > 0 ? `besleyen ${String(besleyenGec)} emir geç` : '',
     parcasiz > 0 ? `${String(parcasiz)} iş emrinde parça kalmadı` : '',
   ].filter((s) => s !== '');

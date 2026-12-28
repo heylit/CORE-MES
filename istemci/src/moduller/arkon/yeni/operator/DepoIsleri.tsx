@@ -35,9 +35,9 @@ export function DepoSekmeleri({ secili, sec, kabulModu = false }: { secili: Depo
   );
 }
 
-export function DepoIsi({ sekme, dar }: { sekme: Exclude<DepoSekmesi, 'toplama'>; dar: boolean }) {
+export function DepoIsi({ sekme, dar, yan }: { sekme: Exclude<DepoSekmesi, 'toplama'>; dar: boolean; yan: boolean }) {
   const islemler = useOturum().data?.islemler ?? [];
-  if (sekme === 'mal-kabul' && islemler.includes('stok.giris')) return <MalKabulTerminali dar={dar} />;
-  if (sekme === 'yukle' && islemler.includes('stok.cikis')) return <YuklemeTerminali dar={dar} />;
+  if (sekme === 'mal-kabul' && islemler.includes('stok.giris')) return <MalKabulTerminali dar={dar} yan={yan} />;
+  if (sekme === 'yukle' && islemler.includes('stok.cikis')) return <YuklemeTerminali dar={dar} yan={yan} />;
   return null;
 }

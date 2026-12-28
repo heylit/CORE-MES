@@ -5,10 +5,11 @@ export const rehber: readonly SayfaRehberi[] = [
     yol: '/kalite-merkezi',
     ozet: 'Muayene, uygunsuzluk (NCR), DÖF / 8D, ölçüm analizi ve kalite belgelerinin tek merkezi.',
     nasil: [
-      'Başlığın altındaki sekmelerden bölümü seçin: Kalite işleri, Parçalar, Muayeneler, Uygunsuzluklar (NCR), DÖF / 8D, Raporlar.',
-      'Karar bekleyen hatalı parça Kalite işleri listesindedir: satırında "Karar ver"e basın, karar ve ciddiyeti seçip yazın.',
-      'Giriş, ara ve son kontrol kaydını Muayeneler bölümünde girin.',
-      'Uygunsuz parça çıktıysa Uygunsuzluklar (NCR) bölümünden kayıt açın; düzeltici faaliyet için DÖF / 8D.',
+      'Beş bölüm vardır: İşler, Parça ve resim, Uygunsuzluk, Ölçü aletleri, Kayıtlar ve raporlar. Bölümün öteki sayfaları başlığın üstündeki sekmelerdedir.',
+      'Bekleyen iş İşler bölümündedir. Giriş, ara ve son kontrol kaydını Bekleyen muayeneler sayfasında girin; sonuçlanınca Kayıtlar ve raporlar bölümüne geçer.',
+      'Karar bekleyen hatalı parça İşler listesindedir: satırında "Karar ver"e basın, karar ve ciddiyeti seçip yazın.',
+      '"Hatalı parçalar" listesindeki "Parçanın yeri" parçanın istasyonda mı, yolda mı, karantinada mı olduğunu yazar; rework istasyonu seçilen parçayı "Karar verilen" listesinden gönderin.',
+      'Uygunsuz parça çıktıysa Uygunsuzluk bölümünden kayıt açın; düzeltici faaliyet aynı bölümdeki DÖF / 8D sayfasındadır.',
     ],
     sinirlar: [
       'Görmek kalite okuma, kayıt girmek kalite yazma yetkisi ister; yedekten geri yükleme ayrı yetkidir.',

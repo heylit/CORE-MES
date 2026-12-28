@@ -10,6 +10,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Malzeme kartını ya da etiketini okutunca yoldaki malzeme alınır ve o işin adımı açılır. Malzeme istasyondaysa iş kart okutmadan da başlar; aynı malzemeden iki lot varsa hangisi olduğu sorulur.',
       'Parça saymak için "İyi +1"; hatalı çıkan parça için "Hatalı" (nedeni sorulur); çok adet için "Toplu giriş".',
       'Hatalı parçanın kırmızı etiketi çıkmadıysa "Etiketler" penceresindeki "Hatalı parçalar" bölümünden "Hatalı etiketini yazdır"a basın.',
+      'Hatalı parçayı kaliteye götürürken sayaç kartındaki "kaliteye teslim edilmedi" yazısına dokunup "Kaliteye teslim et"e basın; kalite karantina alanını seçerek teslim alır.',
       'Makine durunca "Durdur"a, sonra nedene dokunun; hemen kaydedilir, yanlışsa bildirimden "Geri al". Makine çalışınca "Devam et".',
       'Yardım için zil düğmesiyle "Andon çağrısı" açın; çözülünce "Çözüldü · kapat".',
       'Vardiya sonunda sağ üstteki adınıza dokunun: "Vardiya özeti ve devir" > "Vardiyayı devret".',

@@ -55,7 +55,6 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/stok/mal-kabuller': { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 20 },
   '/cizimler/kucuk-resimler': { resimler: [] },
   '/satin-alma-menu-sayaclari': { 'dis-operasyonlar': null, talepler: null, onaylar: null, malzemeler: null, tedarikciler: null, raporlar: null, ayarlar: null },
-  '/profil/mini-pano': { kapali: [], acilistaOner: false, surum: 0 },
   '/bildirimler/ortada': { satirlar: [] },
 };
 

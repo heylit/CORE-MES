@@ -47,7 +47,7 @@ describe('1476-F emir açılışında çok katmanlı seçim: izinli', () => {
     expect((kutu as HTMLInputElement).checked).toBe(false);
     fireEvent.click(kutu);
     expect((within(form).getByRole('combobox', { name: 'Durum' }) as HTMLSelectElement).disabled).toBe(false);
-    expect(within(form).getByText(/açılırken bölünmez/)).toBeTruthy();
+    expect(within(form).getByText(/partilere bölünemez; açıldıktan sonra da bölünemez/)).toBeTruthy();
     fireEvent.click(within(within(form).getByRole('group', { name: 'K1 karşılama' })).getByRole('button', { name: /Stoktan/ }));
     expect(within(form).getByText('Üst parça stoktan; bu parça da emre girmez')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));

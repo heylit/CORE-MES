@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { bakimKademeKayitlari, dofKademeKayitlari, hataliParcaKademeKayitlari, kalibrasyonKademeKayitlari, siparisOnayKademeKayitlari, siparisTerminKademeKayitlari, siparisTerminRiskiKademeKayitlari } from './kablolama.ts';
+import { bakimKademeKayitlari, dofKademeKayitlari, fasonTeslimKademeKayitlari, hataliParcaKademeKayitlari, kalibrasyonKademeKayitlari, siparisOnayKademeKayitlari, siparisTerminKademeKayitlari, siparisTerminRiskiKademeKayitlari } from './kablolama.ts';
 
 // Kablolamadaki kademe okuyucularının eşlemesi: açık kayıt kimliği, son günü ve alıcılarıyla döner; kapanma koşulundaki kayıt dönmez.
 const SAHIPLER: Partial<Record<Islem, number[]>> = {
@@ -50,9 +50,32 @@ test('satış siparişi onayı: kayıt sipariş ve açılış anıyla; bekleme a
   ]);
 });
 
+test('DÖF termini sorumluya da gider: Kalite sayfasını gören yapanlara eklenir, görmeyen kendi türünü alır (4881)', () => {
+  const dof = (sorumluId: number | null) => ({ kimlik: 'capa_1', no: 'ORN-DOF-1', termin: '2030-01-20', sorumluId });
+  const gorenler = (islem: string): number[] => ({ 'kalite-merkezi.yaz': [41], 'kalite-merkezi.oku': [41, 50] })[islem] ?? [];
+  const al = (id: number | null) => dofKademeKayitlari([dof(id)], gorenler).map((k) => [k.yapanlar, k.gormeyenSorumlu ?? null]);
+  assert.deepEqual(al(50), [[[41, 50], null]]);
+  assert.deepEqual(al(41), [[[41], null]]);
+  assert.deepEqual(al(60), [[[41], { kisi: 60, tur: 'kalite-merkezi.dof-termini', kaynakKimlik: 'capa_1' }]]);
+  assert.deepEqual(al(null), [[[41], null]]);
+});
+
 test('DÖF termini ve hatalı parça kararı: kayıt kimlik ve tarihle; yapan yazan ya da karar veren (3478)', () => {
-  assert.deepEqual(dofKademeKayitlari([{ kimlik: 'capa_1', no: 'ORN-DOF-1', termin: '2030-01-20' }], sahip).map((k) => [k.kayit, k.no, k.sonGun, k.yol, k.yapanlar]),
+  assert.deepEqual(dofKademeKayitlari([{ kimlik: 'capa_1', no: 'ORN-DOF-1', termin: '2030-01-20', sorumluId: null }], sahip).map((k) => [k.kayit, k.no, k.sonGun, k.yol, k.yapanlar]),
     [['capa_1:2030-01-20', 'ORN-DOF-1', '2030-01-20', '/kalite-merkezi/dof?ac=capa_1', [41]]]);
   assert.deepEqual(hataliParcaKademeKayitlari([{ kimlik: 'ncr_1', no: 'ORN-NCR-1', tarih: '2030-01-10' }], sahip).map((k) => [k.kayit, k.baslangic, k.yol, k.yapanlar]),
     [['ncr_1:2030-01-10', '2030-01-10', '/kalite-merkezi/uygunsuzluklar?ac=ncr_1', [42]]]);
+});
+
+test('fason teslimi: depo işlemi olup istasyonu kapsamında olana gider; alacak yer yoksa yapan yoktur, yönetici alır (5415)', () => {
+  const b = { birakmaKimligi: '9:ORN-K', no: 'FD-000007', uretimEmriId: 9, emirNo: 'ORN-UE-9', opNo: 20, adim: 'ORN Kaplama', yer: 'ORN Torna', adet: 3, zaman: '2030-01-14T21:30:00.000Z', isMerkeziId: 5, alinabilir: true };
+  const depo = (i: Islem): number[] => (i === 'stok.transfer' ? [51, 52, 53] : []);
+  const kisitlar = new Map([[52, [5]], [53, [6]]]);
+  const l = fasonTeslimKademeKayitlari([b, { ...b, isMerkeziId: null }, { ...b, alinabilir: false }, { ...b, adim: null }], depo, kisitlar);
+  assert.deepEqual(l.map((k) => k.yapanlar), [[51, 52], [51, 52, 53], [], [51, 52]]);
+  assert.deepEqual(l[0], {
+    kayit: '9:ORN-K', no: 'FD-000007', baslik: 'ORN-UE-9 OP 20 ORN Kaplama: ORN Torna istasyonundan 3 adet teslim alınmadı', yol: '/stok?tur=fason&emir=9',
+    baslangic: '2030-01-15', baslangicAni: '2030-01-14T21:30:00.000Z', yapanlar: [51, 52], yoneticiler: [],
+  });
+  assert.equal(l[3]!.baslik, 'ORN-UE-9 OP 20: ORN Torna istasyonundan 3 adet teslim alınmadı');
 });

@@ -15,6 +15,7 @@ import {
   kararSecenekleri, kararZamani, kurulAciklamasi, kurulBilgisi, makineMetni, sokmeUyarisi,
   type Ciddiyet, type HataliKarari as Karar,
 } from './ortak.ts';
+import { yerCumlesi } from './yer.ts';
 
 const CIDDIYET_SECENEKLERI = [...CIDDIYETLER].reverse().map((x) => ({ deger: x, baslik: x }));
 
@@ -32,6 +33,7 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
   const [adet, adetYaz] = useState<string | null>(null);
   const ayrinti = useQuery({ queryKey: hataliKayitAnahtari(satir.id), queryFn: () => api.get<KmHataliIncelemeCevabi>(`/kalite-merkezi/hatali/${String(satir.id)}`) });
   const k = ayrinti.data?.kayit ?? satir;
+  const yeri = yerCumlesi(k);
   const yaz = useMutation({
     mutationFn: (g: KmHataliKararGovdesi) => tekrarKorumaliGonder((d) => api.post<KmHataliKararCevabi>(
       `/kalite-merkezi/hatali/${String(k.id)}/karar`, g, { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
@@ -105,6 +107,7 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
             ['Parça', `${k.uretimEmri.parcaNo} ${k.uretimEmri.parcaAd}`.trim()],
             ['Hatalı', <b key="h">{k.adet} adet, {k.hurdaNedeni.ad}</b>],
             ['Çıktığı yer', [`Op ${String(k.isEmri.opNo)} ${k.isEmri.ad}`, k.makine && makineMetni(k)].filter(Boolean).join(', ')],
+            ...(yeri === null ? [] : [['Parçanın yeri', yeri] as const]),
             ['Ayıran', [k.kisi.ad, zamanKisa(k.zaman)].filter(Boolean).join(', ')],
             ...(k.lot?.karantina ? [['Lot', k.lot.karantina] as const] : []),
             ...(k.aciklama ? [['Operatörün notu', k.aciklama] as const] : []),

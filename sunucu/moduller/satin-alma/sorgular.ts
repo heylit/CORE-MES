@@ -1,3 +1,4 @@
+import type { MasrafKopyasi, MasrafYazimi } from './bolunen-masraf-kurallar.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
@@ -701,6 +702,9 @@ export async function talepKilitle(db: Db, id: string): Promise<boolean> {
 }
 export function talepSurumuArttir(db: Db, id: string, surum: number): Promise<{ id: string } | null> {
   return db.tek<{ id: string }>('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
+}
+export async function talepSurumunuYurut(db: Db, id: string): Promise<void> {
+  await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1', [id]);
 }
 export async function siparisKalemiYaz(db: Db, talepId: string, kalemId: string, miktar: string, birim: string): Promise<void> {
   await db.sorgu('UPDATE satin_alma_talep_kalemi SET miktar = $3, birim = $4 WHERE talep_id = $1 AND id = $2', [talepId, kalemId, miktar, birim]);
@@ -2329,6 +2333,59 @@ export function emreBagliSiparisMiktarlari(db: Db, malzemeNolar: readonly number
     [[...malzemeNolar]],
   );
 }
+// 5442: talepte emir seçilince önerilen malzeme için açık alımların tek tek satırları: verilen kartların ve verilen emirlere bağlı kalemlerin
+// açık talebi ve siparişin gelmemiş kalanı. Süzgeç acikTalepMiktarlari ve malzemeGelisleriOku ile aynıdır; siparişe dönen talep yalnız
+// siparişiyle gelir. `kartNo` alınan kart (alternatif verildiyse o), `istenenKartNo` kalemin kartı; kartsız kalemde ikisi de null.
+export interface AcikAlimSatiri { tur: 'talep' | 'siparis'; no: string; kartNo: number | null; istenenKartNo: number | null; birim: string; emirId: number | null; miktar: string }
+export function acikAlimlar(db: Db, malzemeNolar: readonly number[], emirIdleri: readonly number[]): Promise<AcikAlimSatiri[]> {
+  return db.sorgu<AcikAlimSatiri>(
+    `WITH sayilan AS (
+       SELECT DISTINCT ON (coalesce(guncellenen_talep_id, id)) id FROM satin_alma_talep
+        WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')
+        ORDER BY coalesce(guncellenen_talep_id, id), olusturma DESC, id DESC)
+     SELECT 'talep' AS tur, t.no, c.malzeme_no AS "kartNo", c.malzeme_no AS "istenenKartNo", k.birim, ${KALEM_EMRI} AS "emirId", k.miktar::text AS miktar
+       FROM satin_alma_talep_kalemi k JOIN sayilan s ON s.id = k.talep_id JOIN satin_alma_talep t ON t.id = k.talep_id
+       LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE k.miktar IS NOT NULL AND k.satis_siparis_satiri_id IS NULL AND k.is_emri_id IS NULL AND k.uygulanan_malzeme_no IS NULL
+        AND (c.malzeme_no = ANY($1::int[]) OR ${KALEM_EMRI} = ANY($2::int[]))
+     UNION ALL
+     SELECT 'siparis', coalesce(p.no, p.siparis_no), ${ALTERNATIF_KARTI('s')}, c.malzeme_no, s.birim, ${KALEM_EMRI}, (s.miktar - coalesce(m.toplam, 0))::text
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+       LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true
+      WHERE t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND coalesce(m.toplam, 0) < s.miktar
+        AND k.satis_siparis_satiri_id IS NULL AND k.is_emri_id IS NULL AND s.is_emri_id IS NULL AND k.uygulanan_malzeme_no IS NULL
+        AND (${ALTERNATIF_KARTI('s')} = ANY($1::int[]) OR ${KALEM_EMRI} = ANY($2::int[]))
+      ORDER BY 1, 2, 3`,
+    [[...malzemeNolar], [...emirIdleri]],
+  );
+}
+// 5442: girişte kalite kararı bekleyen mal kabul satırlarının siparişi ve emri. Sipariş bütünüyle gelmişse talebi kapanmış olabilir; mal yine
+// de stokta kullanılamaz. `net` satırın bu siparişe yazılan payı, stok biriminde.
+export interface GiristeBekleyenAlim { malKabulSatirId: number; no: string; kartNo: number | null; istenenKartNo: number | null; emirId: number | null; net: string }
+export function giristeBekleyenAlimlar(db: Db, malKabulSatirIdleri: readonly number[]): Promise<GiristeBekleyenAlim[]> {
+  if (malKabulSatirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<GiristeBekleyenAlim>(
+    `SELECT n.mal_kabul_satiri_id::int AS "malKabulSatirId", coalesce(p.no, p.siparis_no) AS no, ${ALTERNATIF_KARTI('s')} AS "kartNo", c.malzeme_no AS "istenenKartNo",
+            CASE WHEN k.satis_siparis_satiri_id IS NULL THEN ${KALEM_EMRI} END AS "emirId", n.net::text AS net
+       FROM (SELECT mal_kabul_satiri_id, siparis_satiri_id, sum(coalesce(stok_miktar, miktar)) AS net FROM satin_alma_teslim
+              WHERE mal_kabul_satiri_id = ANY($1::int[]) GROUP BY 1, 2 HAVING sum(miktar) > 0) n
+       JOIN satin_alma_siparis_satiri s ON s.id = n.siparis_satiri_id
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE k.is_emri_id IS NULL AND s.is_emri_id IS NULL
+      ORDER BY 1, 2`,
+    [[...malKabulSatirIdleri]],
+  );
+}
 export interface PlanYoksaySatiri { id: number; malzemeNo: number; miktar: string; neden: string; kisiId: number; zaman: string }
 export function planYoksaylari(db: Db): Promise<PlanYoksaySatiri[]> {
   return db.sorgu<PlanYoksaySatiri>(
@@ -3143,23 +3200,29 @@ export async function ayrilanTalepEkle(db: Db, kaynakId: string, yeniId: string,
 // 3590 (S3, S4): kalem taşınır, kopyalanmaz (kimlik, sayı kimliği, emir ve satış bağı, alternatif kartı kalemle gider). Kaleme fiyat vermiş teklifin
 // başlığı yeni kimlikle kopyalanır; satırları, basamakları ve senaryo payları yeni talebe geçer. İlk toplam iki tarafta kalem payıyla bölünür:
 // ayırma revizyon saymaz, tasarruf şişmez. Kaynağın kararı silinir; komut yeni kararı aynı işlemde yazar. Dönen eşleme: eski teklif -> yeni teklif.
-export async function kalemleriAyrilanTalebeTasi(db: Db, kaynakId: string, yeniId: string, kalemIdleri: readonly string[]): Promise<{ eski: string; yeni: string }[]> {
+// Nakliye ve masraf teklifin bütünü içindir, tedarikçi bir kez alır: teklif kaynakta seçildiyse orada kalır, kopyası sıfırlanır; seçilmediyse
+// kopya tam taşır (karşılaştırma eksik kalmasın). Orana bölünmez: kalan başka tedarikçiye giderse pay hiçbir siparişte görünmezdi.
+export async function kalemleriAyrilanTalebeTasi(
+  db: Db, kaynakId: string, yeniId: string, kalemIdleri: readonly string[], secilenTeklifler: readonly string[],
+): Promise<{ eski: string; yeni: string; masrafKaldi: boolean }[]> {
   await db.sorgu('DELETE FROM satin_alma_karar WHERE talep_id = $1', [kaynakId]);
-  const teklifler = await db.sorgu<{ eski: string; yeni: string; ilk: string | null; toplam: string | null }>(
-    `SELECT t.id AS eski, gen_random_uuid() AS yeni, t.ilk_toplam AS ilk, satin_alma_teklif_toplami(t.talep_id, t.id) AS toplam
+  const teklifler = await db.sorgu<{ eski: string; yeni: string; ilk: string | null; toplam: string | null; masrafKaldi: boolean }>(
+    `SELECT t.id AS eski, gen_random_uuid() AS yeni, t.ilk_toplam AS ilk, satin_alma_teklif_toplami(t.talep_id, t.id) AS toplam,
+            t.id = ANY($3::uuid[]) AND (CASE WHEN t.nakliye_dahil THEN 0 ELSE t.nakliye END) + t.diger_masraf + COALESCE(t.baska_masraf, 0) > 0 AS "masrafKaldi"
        FROM satin_alma_teklif t WHERE t.talep_id = $1
         AND EXISTS (SELECT 1 FROM satin_alma_teklif_satiri x WHERE x.talep_id = t.talep_id AND x.teklif_id = t.id AND x.kalem_id = ANY($2::uuid[]))
-      ORDER BY t.sira, t.id`, [kaynakId, kalemIdleri]);
+      ORDER BY t.sira, t.id`, [kaynakId, kalemIdleri, secilenTeklifler]);
   const eslem = [teklifler.map((t) => t.eski), teklifler.map((t) => t.yeni)];
   await db.sorgu(
     `INSERT INTO satin_alma_teklif (talep_id, id, sira, firma_id, tedarikci_adi, teklif_tarihi, gecerlilik, para_birimi, kur, iskonto_yuzdesi, nakliye,
        diger_masraf, teslim_sekli, nakliye_dahil, termin_gun, vade_gun, avans_yuzdesi, garanti_ay, teknik_uygun, notlar, ilk_toplam, revizyon, olusturma,
        odeme_yontemi, kaynak, baska_masraf)
-     SELECT $2, m.yeni, t.sira, t.firma_id, t.tedarikci_adi, t.teklif_tarihi, t.gecerlilik, t.para_birimi, t.kur, t.iskonto_yuzdesi, t.nakliye,
-       t.diger_masraf, t.teslim_sekli, t.nakliye_dahil, t.termin_gun, t.vade_gun, t.avans_yuzdesi, t.garanti_ay, t.teknik_uygun, t.notlar, t.ilk_toplam,
-       t.revizyon, t.olusturma, t.odeme_yontemi, t.kaynak, t.baska_masraf
-       FROM unnest($3::uuid[], $4::uuid[]) AS m(eski, yeni) JOIN satin_alma_teklif t ON t.talep_id = $1 AND t.id = m.eski`,
-    [kaynakId, yeniId, ...eslem]);
+     SELECT $2, m.yeni, t.sira, t.firma_id, t.tedarikci_adi, t.teklif_tarihi, t.gecerlilik, t.para_birimi, t.kur, t.iskonto_yuzdesi,
+       CASE WHEN m.kaldi THEN 0 ELSE t.nakliye END, CASE WHEN m.kaldi THEN 0 ELSE t.diger_masraf END, t.teslim_sekli, t.nakliye_dahil, t.termin_gun, t.vade_gun, t.avans_yuzdesi, t.garanti_ay, t.teknik_uygun, t.notlar, t.ilk_toplam,
+       t.revizyon, t.olusturma, t.odeme_yontemi, t.kaynak,
+       CASE WHEN m.kaldi AND t.baska_masraf IS NOT NULL THEN 0 ELSE t.baska_masraf END
+       FROM unnest($3::uuid[], $4::uuid[], $5::boolean[]) AS m(eski, yeni, kaldi) JOIN satin_alma_teklif t ON t.talep_id = $1 AND t.id = m.eski`,
+    [kaynakId, yeniId, ...eslem, teklifler.map((t) => t.masrafKaldi)]);
   const satirlar = await db.sorgu<Record<string, unknown>>(
     `SELECT * FROM satin_alma_teklif_satiri WHERE talep_id = $1 AND kalem_id = ANY($2::uuid[])`, [kaynakId, kalemIdleri]);
   const basamaklar = await db.sorgu<{ teklifId: string; kalemId: string; esik: string; birimFiyat: string }>(
@@ -3220,7 +3283,7 @@ export async function kalemleriAyrilanTalebeTasi(db: Db, kaynakId: string, yeniI
        FROM unnest($2::uuid[], $3::uuid[], $4::numeric[], $5::numeric[]) AS m(eski, yeni, ilk, toplam)
       WHERE m.ilk IS NOT NULL AND m.toplam > 0 AND ((t.talep_id = $1 AND t.id = m.eski) OR (t.talep_id = $6 AND t.id = m.yeni))`,
     [kaynakId, ...eslem, teklifler.map((t) => t.ilk), teklifler.map((t) => t.toplam), yeniId]);
-  return teklifler.map((t) => ({ eski: t.eski, yeni: t.yeni }));
+  return teklifler.map((t) => ({ eski: t.eski, yeni: t.yeni, masrafKaldi: t.masrafKaldi }));
 }
 
 // 3590: ayırma ailesi (kök ve ondan ayrılanlar, zincir dahil); tek üyeli aile dönmez. Onay basamağı ailenin karar toplamından (S5).
@@ -3232,6 +3295,25 @@ export async function ayrilmaAilesi(db: Db, id: string): Promise<{ id: string; n
           asagi AS (SELECT id FROM kok UNION ALL SELECT t.id FROM satin_alma_talep t JOIN asagi a ON t.ayrildigi_talep_id = a.id)
      SELECT t.id, t.no, t.durum FROM satin_alma_talep t WHERE t.id IN (SELECT id FROM asagi) AND (SELECT count(*) FROM asagi) > 1
       ORDER BY t.olusturma, t.no`, [id]);
+}
+
+// Bölünen talebin parçalarındaki teklifler ve taşıdıkları masraf; parça yoksa boş. Ayırma `olusturma`yı aynen kopyalar, kayıt onu değiştirmez.
+export function bolunenMasraflar(db: Db, aile: readonly string[]): Promise<MasrafKopyasi[]> {
+  return db.sorgu<MasrafKopyasi>(
+    `SELECT t.id AS "talepId", t.no AS "talepNo", t.durum, q.id AS "teklifId", q.sira,
+            concat_ws('|', q.olusturma, q.para_birimi, coalesce(q.firma_id::text, q.tedarikci_adi)) AS iz,
+            t.durum IN ('onayda', 'siparis_verildi') AND (EXISTS (SELECT 1 FROM satin_alma_karar k WHERE k.talep_id = t.id AND k.teklif_id = q.id)
+              OR EXISTS (SELECT 1 FROM satin_alma_karar_kalemi k WHERE k.talep_id = t.id AND k.teklif_id = q.id)) AS kararda,
+            q.nakliye_dahil AS "nakliyeDahil", q.nakliye, q.diger_masraf AS "digerMasraf", q.baska_masraf AS "baskaMasraf"
+       FROM satin_alma_talep t JOIN satin_alma_teklif q ON q.talep_id = t.id WHERE t.id = ANY($1::uuid[]) ORDER BY t.olusturma, t.no, q.sira, q.id`, [aile]);
+}
+// Masraf pazarlık değildir: ilk toplam aynı oranla kayar, revizyon artmaz. Sürüm artar ki açık formdaki eski masraf geri yazılmasın.
+export async function bolunenMasrafiYaz(db: Db, m: MasrafYazimi): Promise<void> {
+  const once = await db.tek<{ toplam: string | null }>('SELECT satin_alma_teklif_toplami(talep_id, id) AS toplam FROM satin_alma_teklif WHERE talep_id = $1 AND id = $2', [m.talepId, m.teklifId]);
+  await db.sorgu('UPDATE satin_alma_teklif SET nakliye = $3, diger_masraf = $4, baska_masraf = $5 WHERE talep_id = $1 AND id = $2', [m.talepId, m.teklifId, m.nakliye, m.digerMasraf, m.baskaMasraf]);
+  await db.sorgu(
+    `UPDATE satin_alma_teklif SET ilk_toplam = round(ilk_toplam * satin_alma_teklif_toplami(talep_id, id) / $3::numeric, 4)
+      WHERE talep_id = $1 AND id = $2 AND ilk_toplam IS NOT NULL AND $3::numeric > 0`, [m.talepId, m.teklifId, once?.toplam ?? null]);
 }
 
 // 3590 (S9): talebin ayrıldığı talep ve ondan ayrılanlar (kalem sayısıyla); tutar taşımaz.

@@ -14,6 +14,19 @@ export interface KayitSorunu {
   agirlik: number;
 }
 
+const MIKTAR = /^\d{1,11}(\.\d{1,3})?$/;
+
+// Etkilenen miktar stok miktarıdır. Eski kayıtta duran okunamayan miktar yalnız kendisi ya da stoğun arandığı bir alan değişince sorulur;
+// kapanışı ve not düzeltmesini durdurmaz (sunucu da aynı kuralı koşar).
+export function etkilenenMiktarHatasi(d: NcrAlanlari, onceki: NcrAlanlari | null): string | undefined {
+  const metin = (v: unknown): string => String(v ?? '').trim();
+  const miktar = metin(d.miktar).replace(',', '.');
+  if (miktar === '' || MIKTAR.test(miktar)) return undefined;
+  const degisen = (k: 'miktar' | 'lot' | 'emir' | 'parcaNo'): boolean => onceki === null || metin(d[k]) !== metin(onceki[k]);
+  const aranir = d.durum !== KAPALI && (metin(d.lot) !== '' || metin(d.emir) !== '') && (degisen('lot') || degisen('emir') || degisen('parcaNo'));
+  return degisen('miktar') || aranir ? 'Miktar 0 ya da daha büyük olmalı, en çok üç ondalıkla yazılır.' : undefined;
+}
+
 // Kontrol adımındaki uyarılar ve kaydı durduran kurallar (uygulamadaki iki ileti).
 export function ncrSorunlari(d: NcrAlanlari): KayitSorunu[] {
   const sorun: KayitSorunu[] = [];
@@ -79,11 +92,9 @@ export function tespitYerleri(liste: readonly NcrAlanlari[]): { etiket: string; 
 // DÖF açarken öndeğerler (capaFromNcr).
 export const dofOnDegerleri = (n: Ncr) => ({ ncrRef: n._id, baslik: `${n.parcaNo ?? ''}: ${n.hataTipi ?? ''}`, sorumlu: n.sorumlu ?? '' });
 
-const MIKTAR = /^\d{1,11}(\.\d{1,3})?$/;
-
-// Serbest bırakılan miktar: sıfırdan büyük, red miktarından büyük olmayan, en çok üç ondalık.
+// Serbest bırakılan miktar red miktarını geçmez, en çok üç ondalıktır. Sıfır da adettir: kayıt kapanır, lot kırmızı kalır (5383).
 export function serbestMiktarHatasi(girilen: string, red: number | string): string | null {
   const v = girilen.trim().replace(',', '.');
-  if (!MIKTAR.test(v) || !(Number(v) > 0) || Number(v) > Number(red)) return 'Miktar sıfırdan büyük ve red miktarından az ya da eşit olmalı.';
+  if (!MIKTAR.test(v) || Number(v) > Number(red)) return `Miktarı 0 ile ${String(red)} arasında, en çok üç ondalıkla yazın.`;
   return null;
 }

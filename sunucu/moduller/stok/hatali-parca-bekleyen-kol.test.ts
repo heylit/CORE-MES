@@ -166,13 +166,14 @@ describe('5161, 5164 işin bekleyen kolu (gerçek PostgreSQL)', () => {
     assert.deepEqual(t.uyarilar, []);
   });
 
-  test('önceki adımın kalitesi ya da rework\'ü açıkken kol başlamaz, tekrarı bitince başlar', async () => {
+  test('önceki adımın kalitesi açıkken iş bölünmez; rework\'ü açıkken kol başlamaz, tekrarı bitince başlar', async () => {
     const x = await t.kur({ adet: 3, stok: '15' });
     const kok = await t.hataliylaKolsuz(x.id, 3);
     assert.equal(kok.kolAcildi, false);
-    const kol = await t.kolAyir(x.id, (await oplar(x.id)).indexOf(20) + 1, 1);
-    await assert.rejects(t.basla(kol), /bölündüğü adımdan önceki adım bitmeden/);
+    const ayir = async () => t.kolAyir(x.id, (await oplar(x.id)).indexOf(20) + 1, 1);
+    await assert.rejects(ayir, /3 parça kalite kararı bekliyor; iş karardan önce bölünmez/);
     await karar(kok, 'rework');
+    const kol = await ayir();
     await assert.rejects(t.basla(kol), /bölündüğü adımdan önceki adım bitmeden/);
     await t.say(x.id, 3); await t.say(x.id, 3);
     await t.say(kol, 1); await t.say(x.id, 2);

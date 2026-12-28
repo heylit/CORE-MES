@@ -45,7 +45,7 @@ test('İstasyon formunda üretim kaynağı: SmartES eklenince önizleme; süren 
   await expect(uygula).toBeEnabled();
   if (GORUNTU) await page.screenshot({ path: `${GORUNTU}/k1-pencere-${bilgi.project.name.replace('g', '')}.png`, fullPage: true });
 
-  for (const ad of ['Terminal', 'SmartES', 'Elle (Üretim akışında Üretim ekle)']) {
+  for (const ad of ['Terminal', 'SmartES', 'Elle (Kayıtlar sayfasında Üretim ekle)']) {
     const kutu = pencere.getByRole('checkbox', { name: ad });
     if (await kutu.isChecked()) await kutu.click();
   }

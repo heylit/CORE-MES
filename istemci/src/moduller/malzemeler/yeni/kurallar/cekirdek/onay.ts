@@ -135,7 +135,8 @@ export function gradeKimlik(d: Taslak): Set<string> {
 }
 export function olcuEsit(a: Taslak, b: Taslak): boolean { const fa = FORMS[String(a.form)]; if (!fa || a.form !== b.form)
     return false; return fa.dims.every(([k]) => { const x = a.dims && a.dims[k], y = b.dims && b.dims[k]; return isNum(x) && isNum(y) && Math.abs(x - y) <= Math.max(0.01, Math.abs(x) * 0.005); }); }
-export function _gImza(d: Taslak, haric: string[]): string { const g = d.g || {}; return JSON.stringify(Object.keys(g).filter(k => !haric.includes(k)).sort().map(k => [k, Array.isArray(g[k]) ? [...g[k]].sort() : _nm(g[k])])); }
+// Tedarik tipi malzemeyi değil nereden geldiğini söyler; iki kartı ayırmaz.
+export function _gImza(d: Taslak, haric: string[]): string { const g = d.g || {}; return JSON.stringify(Object.keys(g).filter(k => k !== 'tedarik' && !haric.includes(k)).sort().map(k => [k, Array.isArray(g[k]) ? [...g[k]].sort() : _nm(g[k])])); }
 function _cMetin(v: unknown): string { return typeof v === 'string' || typeof v === 'number' ? String(v) : ''; }
 function _cCoklu(v: unknown): string { return Array.isArray(v) ? v.map(_cMetin).sort().join(',') : _cMetin(v); }
 // Hammaddenin kalite, form, ölçü, durum ve yüzeyi kartın kendisindedir; sunucunun `cakismaDegeri` ile aynı kural (1879).

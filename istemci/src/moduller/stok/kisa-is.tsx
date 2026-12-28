@@ -31,7 +31,7 @@ export const kisaIs: KisaTarif<IsSatiri> = (s, sutun) => {
       // Tarihi bilinmeyen işte sütun "Ayrıntı"da "Tarihi yok" der.
       s.zaman === null ? [kisaParca(kimden)] : [kisaParca(<time dateTime={s.zaman}>{kisaAnMetni(s.zaman)}</time>, 'zaman'), kisaParca(kimden, 'zaman')],
     ],
-    not: kisaParca(s.aciklama, 'aciklama'),
+    not: s.neden ? kisaParca(s.neden, 'neden') : kisaParca(s.aciklama, 'aciklama'),
     // Depodan yapılacak bir şey yoksa işlem hücresi yalnız çizgidir; kapalı kayıtta tek başına durmaz.
     ...(yapilir.length === 0 ? { sag: null } : {}),
   };

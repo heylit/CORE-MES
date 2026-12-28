@@ -68,7 +68,7 @@ function ac(paket: Pkg = PAKET, kart: number | null = null) {
   const okundu: { f: ((kod: string) => void) | null } = { f: null };
   const sunucuSaydi = vi.fn((f: IsDegisikligi) => { is = { ...is, ...f(is) }; });
   const api: PanelArayuzu = {
-    is, paket, ayar: AYAR, kayit: {}, yap, sessiz, sunucuSaydi, soyle, sonIleti, okut: (o) => { okundu.f = o.okundu; },
+    is, paket, ayar: AYAR, kayit: {}, yap, sessiz, sunucuSaydi, soyle, sonIleti, okut: (o) => { okundu.f = o.okundu; }, kusurluAyir: vi.fn(), adetler: { kusurlu: 0, kalan: 0 },
   };
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={istemci}><MarkaPaneli api={api} /></QueryClientProvider>);

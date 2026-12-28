@@ -171,6 +171,12 @@ test.describe('saydamlık', () => {
         await page.locator('html').evaluate((h, t) => { h.setAttribute('data-theme', t); }, tema);
         await panel(page).evaluate((p) => { p.style.setProperty('--tc-wg-dolu', '50%'); (document.activeElement as HTMLElement).blur(); });
         await page.mouse.move(1200, 780);
+        // Performans kipinde bulanıklık yoktur: arkadaki yazı karışmasın diye yüzey, üstüne gelince de, tam doludur.
+        const doluMu = () => panel(page).evaluate((p) => !/rgba|\//.test(getComputedStyle(p).backgroundColor));
+        await expect.poll(doluMu).toBe(performans === 'acik');
+        await panel(page).hover();
+        await expect.poll(doluMu).toBe(performans === 'acik');
+        await page.mouse.move(1200, 780);
         const olculer: Record<string, { oran: number; metin: string }> = {};
         for (const arka of ARKALAR) {
           await page.evaluate((a) => {
@@ -181,6 +187,10 @@ test.describe('saydamlık', () => {
         }
         await bilgi.attach('karsitlik', { body: JSON.stringify(olculer, null, 1), contentType: 'application/json' });
         expect(Object.entries(olculer).filter(([, o]) => o.oran < 4.5)).toEqual([]);
+        // Yüzey dolu kaldığında kaydırıcı bozuk sanılmasın.
+        await page.locator('#deneme-arka').evaluate((e) => { e.remove(); });
+        await panel(page).getByRole('button', { name: 'Düzenle', exact: true }).click();
+        await expect(panel(page).getByText(/yüzey dolu kalır/)).toBeVisible({ visible: performans === 'acik' });
       });
     }
   }

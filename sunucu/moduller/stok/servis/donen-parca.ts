@@ -2,9 +2,9 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type EmirAilesi, emirAilesi } from './kol-emri.ts';
+import { type EmirAilesi, emirAilesi, paylaraBol } from './kol-emri.ts';
 import { emirlerinIsEmriIdleri, emirlerinKatildigi, kabulEdilenKaliteAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, type DonenPayi, enKotuKalite, RAFA_HEDEF_TURLERI, sayilmamisDonen } from '../kurallar.ts';
+import { bekleyenCevirmeler, binde, bindenMetin, type CevirmeKaynagi, type DonenPayi, enKotuKalite, RAFA_HEDEF_TURLERI, sayilmamisDonen } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
@@ -171,7 +171,41 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
       await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), art(b.pay - bitmis)));
     }
   }
+  // 5422: kalanı, işin bölünmeden önce üst işin adıyla bu istasyona teslim edilmiş parçasıdır; yerinde sayılır, sayımın hâli işin adıyla yazılır.
+  // Kardeşlerin ondan harcadığı düşülür, kendi adlarıyla getirdikleri üst işin payına girmez.
+  for (const statuId of ustler.length === 0 ? [] : new Set([d.statuId, null])) {
+    for (const b of (await sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, statuId, FASON_KALITELERI)).filter(lotlari(soy))) {
+      if (kalan === 0n) return miktar;
+      const paylar = await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: b.partiId, statuId, kaliteDurumu: b.kaliteDurumu }));
+      const al = enAz(kalan, binde(b.miktar) - binde(b.ayrilan), ustler.reduce((t, u) => t + (paylar.get(u) ?? 0n), 0n));
+      if (al <= 0n) continue;
+      const hedefKalite = enKotuKalite(d.kalite, b.kaliteDurumu);
+      if (statuId !== d.statuId || hedefKalite !== b.kaliteDurumu) {
+        await statuCevir(db, kisiId, { ...d, partiId: b.partiId!, kaynakStatuId: statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: al });
+      }
+      kalan -= al;
+    }
+  }
   return miktar;
+}
+
+// 5420: istasyonda bir hâle çevrilip hâlâ bekleyen parçanın geldiği hâller; oncekiHaller verilen miktarı, yerinde çevrildiği hâllere böler (en son
+// çevrilen önce). kalan: önceki hâli bilinmeyen.
+type IstasyonHali = { partiId: number; statuId: number | null; kalite: KaliteDurumu };
+type SayimYeri = Pick<DonenSayimi, 'malzemeId' | 'konumId' | 'emirler'>;
+const istasyondaBekleyen = async (db: Db, d: SayimYeri, hal: IstasyonHali): Promise<CevirmeKaynagi[]> =>
+  bekleyenCevirmeler((await sorgular.istasyondakiCevirmeler(db, { malzemeId: d.malzemeId, konumId: d.konumId, emirler: d.emirler, ...hal })).map((h) => ({ ...h, miktar: binde(h.miktar) })), hal.statuId);
+export async function oncekiHaller(
+  db: Db, d: SayimYeri, hal: IstasyonHali, miktar: bigint, uyan: (statuId: number | null) => boolean,
+): Promise<{ haller: Pick<CevirmeKaynagi, 'statuId' | 'kalite' | 'miktar'>[]; kalan: bigint }> {
+  let kalan = miktar;
+  const haller: Pick<CevirmeKaynagi, 'statuId' | 'kalite' | 'miktar'>[] = [];
+  for (const x of (await istasyondaBekleyen(db, d, hal)).filter((y) => !y.alinan && uyan(y.statuId))) {
+    const m = enAz(x.miktar, kalan);
+    if (m > 0n) haller.push({ statuId: x.statuId, kalite: x.kalite, miktar: m });
+    kalan -= m;
+  }
+  return { haller, kalan };
 }
 
 // 3888 a: son adım sayımı geri alınınca (eksi fark) başka yerden alınan fason dönüşü önce alındığı yere geri taşınır: istasyonda adımın statüsü ve
@@ -183,14 +217,28 @@ export async function donenParcayiGeriTasi(db: Db, kisiId: number, d: DonenSayim
   let kalan = miktar;
   const yerinde = await yerindeSayilan(db, d);
   const aciklama = `${d.aciklama}${sorgular.DONEN_GERI}`;
-  const istasyonda = async (kalite: KaliteDurumu) => sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, d.statuId, [kalite]);
+  // Bekleyen parçadan yalnız işin kendi saydığı ve istasyonda duran geri döner. Kendi parçası gönderilmişken azaltma kardeşin saydığından düşseydi
+  // gönderilen parça sayımı ve kararı olmadan beklerdi.
+  const bekleyen = d.kalite === 'karar_bekliyor';
+  const duranlar = async (kaliteler: readonly KaliteDurumu[]): Promise<{ partiId: number | null; partiEmriId: number | null; kaliteDurumu: KaliteDurumu; duran: bigint; ayrilan: bigint }[]> => {
+    const kendi = bekleyen ? await sorgular.emrinKonumdakiNeti(db, d.emirler, [], d.konumId, d.malzemeId, d.statuId) : null;
+    return (await sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, d.statuId, kaliteler)).map((b) => {
+      const bos = binde(b.miktar) - binde(b.ayrilan);
+      const net = kendi?.find((n) => n.partiId === b.partiId && n.kaliteDurumu === b.kaliteDurumu)?.miktar ?? '0';
+      return { partiId: b.partiId, partiEmriId: b.partiEmriId, kaliteDurumu: b.kaliteDurumu, duran: kendi === null ? bos : enAz(bos, binde(net)), ayrilan: binde(b.ayrilan) };
+    });
+  };
   for (const a of await sorgular.alinmisDonenler(db, d.malzemeId, d.emirler)) {
     if (kalan === 0n) break;
     const istasyonKalitesi = enKotuKalite(d.kalite, a.kaliteDurumu);
-    const yerde = (await istasyonda(istasyonKalitesi)).filter((b) => b.partiId === a.partiId).reduce((t, b) => t + binde(b.miktar) - binde(b.ayrilan), 0n);
-    const tasinacak = enAz(binde(a.miktar), kalan, yerde);
+    const yerde = (await duranlar([istasyonKalitesi])).filter((b) => b.partiId === a.partiId).reduce((t, b) => t + b.duran, 0n);
+    // 5420: karar bekleyen ile beklemeyen sayım ayrı ayrı alır; azaltma yalnız kendi kalitesindekinin aldığını geri taşır.
+    const cevrildi = d.statuId !== a.statuId || istasyonKalitesi !== a.kaliteDurumu;
+    const cevrilen = (await istasyondaBekleyen(db, d, { partiId: a.partiId, statuId: d.statuId, kalite: cevrildi ? istasyonKalitesi : 'karar_bekliyor' }))
+      .filter((x) => x.alinan && x.statuId === a.statuId && x.kalite === a.kaliteDurumu).reduce((t, x) => t + x.miktar, 0n);
+    const tasinacak = enAz(cevrildi ? cevrilen : art(binde(a.miktar) - cevrilen), kalan, yerde);
     if (tasinacak <= 0n) continue;
-    if (d.statuId !== a.statuId || istasyonKalitesi !== a.kaliteDurumu) {
+    if (cevrildi) {
       await statuCevir(db, kisiId, { ...d, aciklama, partiId: a.partiId, kaynakStatuId: d.statuId, hedefStatuId: a.statuId, kaynakKalite: istasyonKalitesi, hedefKalite: a.kaliteDurumu, miktar: tasinacak });
     }
     const anahtar = { malzemeId: d.malzemeId, partiId: a.partiId, statuId: a.statuId, kaliteDurumu: a.kaliteDurumu };
@@ -210,16 +258,26 @@ export async function donenParcayiGeriTasi(db: Db, kisiId: number, d: DonenSayim
   const yerindeki = art(kalan - cevrilen);
   if (yerindeki === 0n || yerindeki > yerinde) return tasinan;
   const { ustleri } = await emirAilesi(db, d.emirler);
-  const satirlar = (await istasyonda(d.kalite)).filter(lotlari([...d.emirler, ...ustleri(d.uretimEmriId)]));
-  const duran = satirlar.reduce((t, b) => t + binde(b.miktar) - binde(b.ayrilan), 0n);
+  // Karar beklemeyen sayım kaliteyi değil, yalnız son adımın kendi statüsü varsa statüyü çevirmiştir: şartlı dönen parça da sayılmıştır (5435).
+  const yalnizStatu = d.kalite === 'serbest';
+  const satirlar = (await duranlar(yalnizStatu ? FASON_KALITELERI : [d.kalite])).filter(lotlari([...d.emirler, ...ustleri(d.uretimEmriId)]));
+  // 5420: parça sayımdan önceki hâline döner; şartlı dönen serbest kalmaz. İşin yeni girişi olan bekleyenin önceki hâli yoktur, burada dönmez.
+  const donecek: (IstasyonHali & { onceki: Pick<CevirmeKaynagi, 'statuId' | 'kalite'>; miktar: bigint })[] = [];
+  if (!yalnizStatu || d.statuId !== null) for (const b of satirlar) {
+    const hal = { partiId: b.partiId!, statuId: d.statuId, kalite: b.kaliteDurumu };
+    for (const k of (await oncekiHaller(db, d, hal, b.duran, (statuId) => !yalnizStatu || statuId !== d.statuId)).haller) donecek.push({ ...hal, onceki: k, miktar: k.miktar });
+  }
+  const duran = (bekleyen ? donecek.map((x) => x.miktar) : satirlar.map((b) => b.duran)).reduce((t, x) => t + x, 0n);
   // İstasyondan çıkmış bitmiş parça geri alınamaz; istasyona henüz gelmemiş (yoldaki) parçanın sayımı geri alınır.
   const giden = (await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, d.emirler)).reduce((t, x) => t + binde(x.giden), 0n);
-  if (duran < yerindeki && giden > 0n) return tasinan;
-  let cevrilecek = d.kalite === 'serbest' ? 0n : yerindeki;
-  for (const b of satirlar) {
-    const m = enAz(cevrilecek, binde(b.miktar) - binde(b.ayrilan));
+  // 5423: istasyondan yola çıkmış, kararını bekleyen parça da çıkmıştır; sayımı silinirse kararı verilemezdi.
+  const yolaCikan = yalnizStatu ? 0n : satirlar.reduce((t, b) => t + b.ayrilan, 0n);
+  if (duran < yerindeki && giden + yolaCikan > 0n) return tasinan;
+  let cevrilecek = yerindeki;
+  for (const x of donecek) {
+    const m = enAz(cevrilecek, x.miktar);
     if (m <= 0n) continue;
-    await statuCevir(db, kisiId, { ...d, aciklama, partiId: b.partiId!, kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKalite: d.kalite, hedefKalite: 'serbest', miktar: m });
+    await statuCevir(db, kisiId, { ...d, aciklama, partiId: x.partiId, kaynakStatuId: x.statuId, hedefStatuId: x.onceki.statuId, kaynakKalite: x.kalite, hedefKalite: x.onceki.kalite, miktar: m });
     cevrilecek -= m;
   }
   return { geri: miktar - kalan + yerindeki, havuzda };

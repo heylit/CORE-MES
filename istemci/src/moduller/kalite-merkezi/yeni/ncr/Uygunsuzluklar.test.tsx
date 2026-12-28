@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { KAPALI, MRB, NCR_DURUM } from '../sabitler.ts';
 import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKullanicisi } from '../test-ortak.tsx';
 import { kmYetkisiKur } from '../yetki.ts';
 import { ncrAlanlari } from './NcrFormu.tsx';
 import type { KmVerisi } from '../veri.ts';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const ACIK = { _id: 'n1', no: 'NCR-2026-0001', tarih: '2026-10-01', durum: 'Açık', parcaNo: 'P-1', tanim: 'Çap ölçü dışı', mrb: 'Karar bekliyor' };
 const KAPALI_KAYIT = { _id: 'n2', no: 'NCR-2026-0002', tarih: '2026-09-01', durum: KAPALI, parcaNo: 'P-2', tanim: 'Çapak', mrb: 'Hurda' };
@@ -86,6 +86,101 @@ describe('Uygunsuzluk kaydı', () => {
     const y = kayitYazmalari(yazmalar, 'ncr')[0]!;
     expect(y.yol).toContain('/kayitlar/ncr/n1/');
     expect(JSON.stringify(y.govde)).toContain('L-7');
+  });
+
+  // 5399: eksi miktar sunucuya gitmez, neden alanın altında yazar; eski kayıtta duran eksi miktar not düzeltmesini durdurmaz.
+  it('eksi etkilenen miktar kaydedilmez, nedeni alanın altında yazar; düzeltilince kaydedilir', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+    const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [ACIK] });
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    const alan = await screen.findByLabelText(/Etkilenen miktar/);
+    fireEvent.change(alan, { target: { value: '-3' } });
+    const ileti = 'Miktar 0 ya da daha büyük olmalı, en çok üç ondalıkla yazılır.';
+    expect(alan.getAttribute('aria-describedby')?.split(' ').map((k) => document.getElementById(k)?.textContent).join(' ')).toContain(ileti);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(document.activeElement).toBe(alan));
+    expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(0);
+    fireEvent.change(alan, { target: { value: '3' } });
+    expect(screen.queryByText(ileti)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(1));
+  });
+
+  it('"Tek tek sor" kipinde özetten kaydedince yanlış miktarın sorusuna döner', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));
+    const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [{ ...ACIK, miktar: '3' }] });
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    const ozet = await screen.findByText('Yanıtlarınız');
+    fireEvent.click(within(ozet.parentElement!).getByRole('button', { name: /Etkilenen miktar/ }));
+    fireEvent.change(await screen.findByLabelText(/Etkilenen miktar/), { target: { value: '-3' } });
+    const gizli = () => screen.getByLabelText(/Etkilenen miktar/).closest('[hidden]') !== null;
+    for (let i = 0; i < 40 && screen.queryByText('Yanıtlarınız') === null; i += 1) fireEvent.click(screen.getByRole('button', { name: /^(İleri|Özete geç)/ }));
+    expect(gizli()).toBe(true);
+    expect(screen.getByText(/Etkilenen miktar geçersiz/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gizli()).toBe(false));
+    expect(screen.getByText(/Miktar 0 ya da daha büyük olmalı/)).toBeTruthy();
+    expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(0);
+  });
+
+  it('eski kayıtta duran eksi miktar not düzeltmesini durdurmaz; lot değişince sorulur', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+    const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [{ ...ACIK, lot: 'L-1', miktar: '-3' }] });
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    fireEvent.change(await screen.findByLabelText(/Lot \/ seri no/), { target: { value: 'L-7' } });
+    expect(screen.getByText(/Miktar 0 ya da daha büyük olmalı/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Lot \/ seri no/), { target: { value: 'L-1' } });
+    fireEvent.change(screen.getByLabelText(/Uygunsuzluk tanımı/), { target: { value: 'ORN çizik' } });
+    expect(screen.queryByText(/Miktar 0 ya da daha büyük olmalı/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(1));
+  });
+
+  // 5399: stoktan ne ayrıldığını sunucu söyler. Sorun söyleyen ileti kapatılana dek durur, olağanı okunacak kadar kalır.
+  describe('stoktan ayrılanın iletisi', () => {
+    const kaydet = async (ileti: { uyari?: string; bilgi?: string }, ac: { rec: boolean }) => {
+      localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+      kmAc('uygunsuzluklar', MUAYENECI, { ncr: [ACIK] }, {
+        uc: (_yontem, yol) => (/\/kayitlar\/ncr\/[^/]+\/yaz$/.test(yol) ? new Response(JSON.stringify({ surum: 9, ...ileti }), { status: 200 }) : null),
+      });
+      const s = await satir('NCR-2026-0001');
+      fireEvent.click(ac.rec ? within(s).getByRole('button', { name: /Düzenle/ }) : screen.getByRole('button', { name: /Uygunsuzluk kaydet/ }));
+      if (!ac.rec) {
+        fireEvent.change(await screen.findByLabelText(/Parça no/), { target: { value: 'ORN-HM-1' } });
+        fireEvent.change(screen.getByLabelText(/Uygunsuzluk tanımı/), { target: { value: 'ORN çizik' } });
+      }
+      fireEvent.change(await screen.findByLabelText(/Lot \/ seri no/), { target: { value: 'LT-000001' } });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    };
+    const gecer = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it('ayrılan parça yeşil bildirimde yazar ve 8 saniye kalır', async () => {
+      await kaydet({ bilgi: 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.' }, { rec: false });
+      const metin = 'NCR kaydedildi. Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.';
+      await screen.findByText(metin);
+      await gecer(6000);
+      expect(screen.queryByText(metin)).toBeTruthy();
+      await gecer(3000);
+      expect(screen.queryByText(metin)).toBeNull();
+    });
+
+    it('sorun kırmızı bildirimde kapatılana dek durur; kaydedildiği ayrıca söylenir', async () => {
+      const uyari = 'Stoktan hiçbir parça ayrılmadı: LT-000001 numaralı lot stokta yok.';
+      await kaydet({ uyari }, { rec: true });
+      expect((await screen.findByText(uyari)).closest('[role="alert"]')).toBeTruthy();
+      expect(screen.getByText('NCR güncellendi')).toBeTruthy();
+      await gecer(60_000);
+      expect(screen.queryByText('NCR güncellendi')).toBeNull();
+      expect(screen.queryByText(uyari)).toBeTruthy();
+    });
+
+    it('ileti yoksa bildirim bugünkü gibidir', async () => {
+      await kaydet({}, { rec: true });
+      await screen.findByText('NCR güncellendi');
+      await gecer(5000);
+      expect(screen.queryByText('NCR güncellendi')).toBeNull();
+    });
   });
 
   it('düzenleme "Tek tek sor" kipinde özetten açılır, özetten kaydedilir', async () => {

@@ -124,12 +124,19 @@ export const test = temel.extend<TestFixture, IsciFixture>({
   // Araya giren testin `route.fetch`'i de aynı havuzdandır, yukarıdaki neden onda da geçerlidir.
   page: async ({ page }, kullan) => {
     const ozgun = page.route.bind(page);
-    page.route = (adres, isle, secenek) => ozgun(adres, (yol, istek) => {
+    let testBitti = false;
+    page.route = (adres, isle, secenek) => ozgun(adres, async (yol, istek) => {
       const al = yol.fetch.bind(yol);
       yol.fetch = (s) => al({ maxRetries: 2, ...s });
-      return isle(yol, istek);
+      try {
+        await isle(yol, istek);
+      } catch (hata) {
+        // Test bitince sayfa kapanır, yoldaki isteğin işleyicisi yarıda kalır: sonuç o ana kadar belli olmuştur. İşleyicinin düşen `expect`'i yutulmaz.
+        if (!testBitti || (hata as { matcherResult?: unknown } | null)?.matcherResult !== undefined) throw hata;
+      }
     }, secenek);
     await kullan(page);
+    testBitti = true;
   },
   ag: async ({ page }, kullan) => {
     const ag: Ag = {
@@ -191,6 +198,16 @@ export async function kutusundanTasanlar(page: Page, secici: string): Promise<st
   return page.evaluate((s) => [...document.querySelectorAll(s)]
     .filter((e) => e instanceof HTMLElement && e.offsetParent !== null && e.parentElement !== null && e.getBoundingClientRect().width > e.parentElement.clientWidth + 1)
     .map((e) => `${e.className}: ${(e.textContent ?? '').trim().slice(0, 40)}`), secici);
+}
+
+// Yazıları birbirinin üstüne binen ya da `kap`tan taşan öğeler; kutu değil, yazının kendi yeri ölçülür.
+export async function binenYazilar(page: Page, kap: string, secici: string): Promise<string[]> {
+  return page.evaluate(([k, s]) => {
+    const dis = document.querySelector(k)!.getBoundingClientRect();
+    const l = [...document.querySelectorAll(`${k} :is(${s})`)].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return { ad: (e.textContent ?? '').trim(), y: r.getBoundingClientRect() }; }).filter((x) => x.y.width > 0);
+    const biner = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
+    return [...l.filter((x) => x.y.right > dis.right + 1 || x.y.left < dis.left - 1).map((x) => `${x.ad} taşıyor`), ...l.flatMap((a, i) => l.slice(i + 1).filter((b) => biner(a.y, b.y)).map((b) => `${a.ad} / ${b.ad}`))];
+  }, [kap, secici] as const);
 }
 
 // Görünür başlıkların metni kesiliyor mu (üç nokta ya da gizlenen taşma): kesilenlerin metni döner.

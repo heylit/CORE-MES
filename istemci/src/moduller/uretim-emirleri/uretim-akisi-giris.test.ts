@@ -61,7 +61,7 @@ describe('Üretim akışı elle giriş taslağı (4248 E1)', () => {
 
   it('eksik hücreler işaretlenir; hurda varsa neden zorunlu; bitiş ileri ya da başlangıçtan önce olamaz', () => {
     expect(taslakHatalari(BOS_TASLAK, SIMDI)).toEqual({
-      emir: 'Emir seçin', adim: 'Adım seçin', ureten: 'Üreteni seçin', saglam: 'Sağlam ya da hurda girin',
+      emir: 'Emir seçin', adim: 'Operasyon seçin', ureten: 'Üreteni seçin', saglam: 'Sağlam ya da hurda girin',
     });
     const dolu = { ...BOS_TASLAK, emir: '7', adim: '21', ureten: '3', baslangic: '08:00', bitis: '10:00', saglam: '40' };
     expect(taslakHatalari(dolu, SIMDI)).toEqual({});

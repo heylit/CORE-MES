@@ -627,7 +627,7 @@ export function App({ preview }) {
         ${mv === 'st' && Panel ? html`<div className="mpane mscroll"><${Panel} key=${o.no} api=${stApi} RL=${RL} /></div>` : null}
         <div className="mpane" style=${{ display: mv === 'draw' ? 'flex' : 'none' }}><${BlueprintM} say=${say} theme=${theme} ctl=${ctl} yuklemeYok=${true} /></div>
         ${mv === 'queue' ? html`<div className="mpane mscroll"><${Queue} orders=${orders} active=${ai} nextNo=${nextOrder && nextOrder.no} aheadNo=${ondeNo} kartlar=${kartlar} onKart=${preview ? null : kartlaAc} onPick=${i => { isGec(i); setSince(Date.now()); setOrders(l => l.map((x, j) => j === i ? Object.assign({}, x, { fresh: false }) : x)); setMv('prod'); }} /></div>` : null}
-        ${mv === 'steps' ? html`<div className="mpane mscroll"><${Steps} key=${o.no} steps=${o.pkg && o.pkg.steps} emirId=${tmiEmirId(o.pkg)} preview=${preview} /></div>` : null}
+        ${mv === 'steps' ? html`<div className="mpane mscroll"><${Steps} key=${o.no} steps=${o.pkg && o.pkg.steps} emirId=${tmiEmirId(o.pkg)} isEmriId=${o.pkg?.tmi?.isEmriId ?? null} preview=${preview} /></div>` : null}
         ${mv === 'ana' ? html`<div className="mpane mscroll"><${ToolsCard} tools=${RL.prod.tools} o=${o} onChange=${changeTool} /><${Analytics} c=${SC} now=${now} o=${o} st=${MACHINE} /></div>` : null}
       </div>
       <nav className="mnav">${MV.map(t => html`<button key=${t.id} className=${mv === t.id ? 'on' : ''} onClick=${() => setMv(t.id)}><span className="ni"><${I} n=${t.i} s=${22} />${t.n ? html`<em className=${t.id === 'draw' ? 'hot' : ''}>${t.n}</em>` : null}</span>${t.l}</button>`)}</nav>
@@ -676,7 +676,7 @@ export function App({ preview }) {
         <section className="col">
           <div className="tabs" role="tablist"><span className="tabind" style=${{ left: 'calc(5px + ' + Math.max(0, ti) + ' * (100% - 10px) / ' + tabs.length + ')', width: 'calc((100% - 10px) / ' + tabs.length + ')' }}></span>
             ${tabs.map(t => html`<button key=${t.id} role="tab" aria-selected=${tab === t.id} className=${'tab ' + (tab === t.id ? 'on' : '')} onClick=${() => setTab(t.id)}><${I} n=${t.i} s=${20} />${t.l}${t.n ? html`<span className=${'n ' + (t.id === 'draw' && D.due.length ? 'hot' : '')}>${t.n}</span>` : null}</button>`)}</div>
-          <div className="pane">${tab === 'st' && Panel ? html`<${Panel} key=${o.no} api=${stApi} RL=${RL} />` : null}<div className="panewrap" style=${{ display: tab === 'draw' ? 'flex' : 'none' }}><${BlueprintM} say=${say} theme=${theme} ctl=${ctl} yuklemeYok=${true} /></div>${tab === 'steps' ? html`<${Steps} key=${o.no} steps=${o.pkg && o.pkg.steps} emirId=${tmiEmirId(o.pkg)} preview=${preview} />` : tab === 'ana' ? html`<div className="anawrap"><${ToolsCard} tools=${RL.prod.tools} o=${o} onChange=${changeTool} /><${Analytics} c=${SC} now=${now} o=${o} st=${MACHINE} /></div>` : null}</div>
+          <div className="pane">${tab === 'st' && Panel ? html`<${Panel} key=${o.no} api=${stApi} RL=${RL} />` : null}<div className="panewrap" style=${{ display: tab === 'draw' ? 'flex' : 'none' }}><${BlueprintM} say=${say} theme=${theme} ctl=${ctl} yuklemeYok=${true} /></div>${tab === 'steps' ? html`<${Steps} key=${o.no} steps=${o.pkg && o.pkg.steps} emirId=${tmiEmirId(o.pkg)} isEmriId=${o.pkg?.tmi?.isEmriId ?? null} preview=${preview} />` : tab === 'ana' ? html`<div className="anawrap"><${ToolsCard} tools=${RL.prod.tools} o=${o} onChange=${changeTool} /><${Analytics} c=${SC} now=${now} o=${o} st=${MACHINE} /></div>` : null}</div>
         </section>
       </main>
     </div>

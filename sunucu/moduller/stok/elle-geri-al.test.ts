@@ -17,9 +17,9 @@ describe('5024 sayımda kullanılmış elle malzemenin geri alınması (gerçek 
   const hareketSayisi = async (k: Dizi): Promise<number> => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE malzeme_id = $1', [k.ham]))!.n;
   // Denetimden önce, kullanılmışken azaltılmış çıkış.
   const eskidenAzalt = (id: number, miktar: number): Promise<void> => o().sahip.tx(async (db) => {
-    await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
     await db.sorgu('UPDATE stok_hareketi SET miktar = $2 WHERE id = $1', [id, miktar]);
-    await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+    await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
   });
   // Üç parça sayılmış, iş sürüyor.
   const ucSayili = async (k: Dizi): Promise<void> => { await basla(k.id); await sayimYaz(k.id, 2); };

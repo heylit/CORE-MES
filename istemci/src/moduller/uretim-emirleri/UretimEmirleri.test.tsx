@@ -607,7 +607,7 @@ describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
     ac(ekran, '/uretim-emirleri?gorunum=smartes');
     await screen.findByText('EM-1');
     // 4626: okuyucu Adım durumu sekmesini de görür (adımlı okuma yetkisi).
-    await waitFor(() => { expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Açık emirler', 'Bitenler', 'Üretim akışı', 'Adım durumu']); });
+    await waitFor(() => { expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Açık emirler', 'Bitenler', 'Adım durumu']); });
     expect(screen.queryByRole('tab', { name: /SmartES/ })).toBeNull();
   });
   // 4597: arama öteki listeler gibi adreste; sekme açılınca adresteki arama sunucuya gider.
@@ -650,7 +650,7 @@ describe('4626 Adım Durumu Üretim Emirleri sayfasında', () => {
     const istekler = sunucuKur({ id: 11, ad: 'Deneme Yetkisiz', islemler: [] }, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
     ac(ekran, '/uretim-emirleri?gorunum=adim-durumu');
     await screen.findByText('EM-1');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Açık emirler', 'Bitenler', 'Üretim akışı']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Açık emirler', 'Bitenler']);
     expect(screen.getByRole('tab', { name: 'Açık emirler' }).getAttribute('aria-selected')).toBe('true');
     const satir = screen.getByText('EM-1').closest('tr')!;
     expect(satir.querySelector('td[data-sutun="adimDurumu"]')).toBeNull();

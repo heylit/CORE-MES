@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
 
 // 5124: talebin bütün alanlarını düzenleyen form. Kişi, kart ve emir uydurmadır (ORN-).
@@ -53,8 +54,7 @@ describe('5124 bütün alanları düzenleme', () => {
   it('üst alanlar ve kalemin kartı değişir; Kaydet onaya göndermez, kalem kimliğini korur', async () => {
     const gonderilen = kur(talep());
     await screen.findByRole('option', { name: 'Kalite' });
-    await screen.findByRole('option', { name: /ORN-PRJ-6/ });
-    yaz(/^Başlık/, 'ORN yeni başlık'); yaz('Bölüm', 'Kalite'); yaz('Öncelik', 'acil'); yaz('Proje', '6'); yaz('İhtiyaç tarihi', '2099-01-05'); yaz('Açıklama', 'ORN not');
+    yaz(/^Başlık/, 'ORN yeni başlık'); yaz('Bölüm', 'Kalite'); yaz('Öncelik', 'acil'); await listedenSec(screen.getByLabelText('Proje'), /^ORN-PRJ-6/); yaz('İhtiyaç tarihi', '2099-01-05'); yaz('Açıklama', 'ORN not');
     bas('Kalem 1: kartı değiştir');
     fireEvent.focus(screen.getByRole('combobox', { name: 'Malzeme' }));
     fireEvent.click(await screen.findByRole('option', { name: /ORN yeni rulman/ }));
@@ -121,9 +121,11 @@ describe('5124 bütün alanları düzenleme', () => {
 
   it('açık listede olmayan emir numarasıyla seçili gelir ve projesi kayıttan okunur', async () => {
     kur(talep({ kalemler: [FASON], proje: { id: 3, kod: 'ORN-PRJ-3', ad: 'ORN eski proje' } } as unknown as Partial<Talebim>, { tur: 'hizmet', uretimEmriId: 40 }));
-    await screen.findAllByRole('option', { name: /ORN-UE-0031/ });
-    const emir = screen.getByLabelText('Üretim emri', { selector: '.sa-talep-ust select' }) as HTMLSelectElement;
-    expect(emir.selectedOptions[0]!.textContent).toBe('ORN-UE-0040');
+    const emir = screen.getByLabelText('Üretim emri', { selector: '.sa-talep-ust button' });
+    expect(emir.textContent).toBe('ORN-UE-0040');
+    fireEvent.click(emir);
+    expect(await screen.findByRole('option', { name: /^ORN-UE-0031/ })).toBeTruthy();
+    fireEvent.click(emir);
     expect((screen.getByLabelText('Proje') as HTMLInputElement).value).toBe('ORN-PRJ-3 · ORN eski proje');
   });
 

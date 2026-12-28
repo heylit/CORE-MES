@@ -266,12 +266,15 @@ export async function onaysizKartDurumlari(db: Db, nolar: readonly number[]): Pr
   return new Map((await s.onaysizKartlar(db, benzersiz)).map((k) => [k.no, k.durum]));
 }
 export async function onayBekleyenKartAra(
-  db: Db, g: { metin: string; turler: readonly KatalogTuru[]; hizmetYonu?: HizmetYonu | undefined; sinir: number },
+  db: Db, g: { metin: string; turler: readonly KatalogTuru[]; hizmetYonu?: HizmetYonu | undefined; once?: readonly number[]; sinir: number },
 ): Promise<KatalogMalzemeOzeti[]> {
   const metin = g.metin.trim();
   if (metin === '') return [];
-  return s.onayBekleyenKartAra(db, { metin, turler: g.turler, hizmetYonu: g.hizmetYonu ?? null, gizli: await denemeIsaretliKimlikler(db, 'malzeme'), sinir: g.sinir });
+  return s.onayBekleyenKartAra(db, { metin, turler: g.turler, hizmetYonu: g.hizmetYonu ?? null, gizli: await denemeIsaretliKimlikler(db, 'malzeme'), once: g.once ?? [], sinir: g.sinir });
 }
+
+// 5441: yazılan kodun aynısını taşıyan kartların kimlikleri, stok kodu tutan önde (`malzemeAra` ve `onayBekleyenKartAra` için "once").
+export const tamKodluKartlar = (db: Db, kod: string): Promise<number[]> => (kod.trim() === '' ? Promise.resolve([]) : s.tamKodluKartlar(db, kod.trim()));
 
 // Ortak seçici (kart #1319): aktif kart onaylanmış ve kullanımdaki karttır; taslak, onayda, pasif ve iptal yalnız istenirse gelir.
 export async function malzemeSecimAra(

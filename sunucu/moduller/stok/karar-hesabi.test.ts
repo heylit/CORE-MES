@@ -3,7 +3,8 @@ import { before, describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { emirlerinIsEmriIdleri, hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
-import { hesapKapsaminda } from './servis/adim-okumasi.ts';
+import { hurdaSayimiYansitUyarili, uretimSayimiYansitUyarili } from './disari.ts';
+import { cozumKapsaminda, emirOzeti, emirOzetiniTazele, hesapKapsaminda } from './servis/adim-okumasi.ts';
 import { adimBilgileri, adimBilgisi } from './servis/adim-plani.ts';
 
 // 5300: bölünmüş işte hatalıya hurda kararı, eksiği kardeşin fazlasına bakarak bulur. Aynı adımlar hesap boyunca bir kez okunur; yoksa karar üç bin
@@ -59,5 +60,51 @@ describe('5300 kararın hesabı adımları bir kez okur (gerçek PostgreSQL)', {
       await db.sorgu('UPDATE uretim_emirleri_is_emri SET op_no = 15 WHERE id = $1', [idler[1]]);
       assert.equal((await adimBilgisi(db, idler[1]!))?.opNo, 15);
     });
+  });
+
+  // 5309, 5334: hurdanın yeri her sayımda denetlenir; o denetim emri yeniden okutmaz.
+  const emirOkuyan = (sorgular: readonly string[]): number => sorgular.filter((x) => /^SELECT e\.id, e\.emir_no .*WHERE e\.id = \$1/su.test(x.trim())).length;
+  test('sayımın stoğa yansımasında emri stok bir kez, rota bir kez okur; hurdası olan işte de', async (c) => {
+    const k = await t.kur({ adimlar: [{ op: 10, ham: '5' }, { op: 20 }], adet: 5, stok: '25' });
+    await t.verildi(k, '25');
+    await t.basla(k.id, 10);
+    await t.sayimYaz(k.id, 2);
+    await t.sayimYaz(k.id, 1, 'hurda');
+    const satir = (await t.tx((db) => db.tek<{ isEmriId: number; istasyonId: number; kisiId: number; hurdaNedeniId: number }>(
+      'SELECT is_emri_id AS "isEmriId", istasyon_id AS "istasyonId", kisi_id AS "kisiId", hurda_nedeni_id AS "hurdaNedeniId" FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id DESC LIMIT 1', [k.id])))!;
+    for (const yansit of [uretimSayimiYansitUyarili, hurdaSayimiYansitUyarili]) {
+      const sorgular = await t.tx(async (db) => {
+        const l = sayilan(db);
+        await yansit(db, { uretimEmriId: k.id, ...satir, fark: '1' });
+        return l;
+      });
+      c.diagnostic(`${String(sorgular.length)} sorgu`);
+      assert.equal(emirOkuyan(sorgular), 2);
+    }
+  });
+  test('sayım, dıştaki kapsamda önceden okunmuş emri değil güncelini kullanır', async () => {
+    const k = await t.kur({ adimlar: [{ op: 10, ham: '5' }], adet: 2, stok: '10' });
+    await t.tx((db) => cozumKapsaminda(db, async () => {
+      assert.equal((await emirOzeti(db, k.id))?.adet, 2);
+      await db.sorgu('UPDATE uretim_emri SET adet = 3 WHERE id = $1', [k.id]);
+      assert.equal((await emirOzeti(db, k.id))?.adet, 2);
+      await emirOzetiniTazele(db, k.id);
+      assert.equal((await emirOzeti(db, k.id))?.adet, 3);
+    }));
+  });
+  test('dıştaki kapsamda okunduktan sonra değişen emri sayımın yansıması başta yeniden okur', async () => {
+    const k = await t.kur({ adimlar: [{ op: 10, ham: '5' }, { op: 20 }], adet: 5, stok: '60' });
+    await t.verildi(k, '60');
+    await t.basla(k.id, 10);
+    await t.sayimYaz(k.id, 2);
+    await t.sayimYaz(k.id, 1, 'hurda');
+    const satir = (await t.tx((db) => db.tek<{ isEmriId: number; istasyonId: number; kisiId: number; hurdaNedeniId: number }>(
+      'SELECT is_emri_id AS "isEmriId", istasyon_id AS "istasyonId", kisi_id AS "kisiId", hurda_nedeni_id AS "hurdaNedeniId" FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id DESC LIMIT 1', [k.id])))!;
+    for (const yansit of [uretimSayimiYansitUyarili, hurdaSayimiYansitUyarili]) await t.tx((db) => cozumKapsaminda(db, async () => {
+      const adet = (await emirOzeti(db, k.id))!.adet;
+      await db.sorgu('UPDATE uretim_emri SET adet = adet + 1 WHERE id = $1', [k.id]);
+      await yansit(db, { uretimEmriId: k.id, ...satir, fark: '1' });
+      assert.equal((await emirOzeti(db, k.id))?.adet, adet + 1);
+    }));
   });
 });

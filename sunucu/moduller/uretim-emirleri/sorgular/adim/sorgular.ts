@@ -37,8 +37,11 @@ export function isEmriMaddeleri(db: Db, isEmriId: number): Promise<{ id: number;
   );
 }
 
+// Verilen iş emrinin, verilmezse terminalin sıradaki iş emrinin maddeleri.
+const TALIMAT_IS_EMRI = (emir: string, isEmri: string) => `COALESCE(${isEmri}::int, ${TERMINAL_IS_EMRI(emir)})`;
+
 // Güncel durum son olaydan türer; geri alınmış adımda tamamlayan ve zaman yoktur.
-export function adimlariGetir(db: Db, emirId: number): Promise<AdimSatiri[]> {
+export function adimlariGetir(db: Db, emirId: number, isEmriId: number | null = null): Promise<AdimSatiri[]> {
   return db.sorgu<AdimSatiri>(
     `SELECT a.id, a.sira, a.ad, a.aciklama, a.asama, a.zorunlu, a.kontrol, COALESCE(o.olay = 'tamamla', false) AS tamam,
             CASE WHEN o.olay = 'tamamla' THEN o.kisi_id END AS "tamamlayanId",
@@ -47,8 +50,8 @@ export function adimlariGetir(db: Db, emirId: number): Promise<AdimSatiri[]> {
        FROM emir_adimi a
        LEFT JOIN LATERAL (SELECT id, olay, kisi_id, zaman FROM emir_adimi_olayi WHERE adim_id = a.id ORDER BY id DESC LIMIT 1) o ON true
        LEFT JOIN emir_adimi_kaniti k ON k.olay_id = o.id AND o.olay = 'tamamla'
-      WHERE a.emir_id = $1 AND a.is_emri_id IS NOT DISTINCT FROM ${TERMINAL_IS_EMRI('$1')} AND ${KALDIRILMAMIS('a')} ORDER BY a.sira`,
-    [emirId],
+      WHERE a.emir_id = $1 AND a.is_emri_id IS NOT DISTINCT FROM ${TALIMAT_IS_EMRI('$1', '$2')} AND ${KALDIRILMAMIS('a')} ORDER BY a.sira`,
+    [emirId, isEmriId],
   );
 }
 
@@ -64,10 +67,15 @@ export function talimatHazirlikSayilari(db: Db, isEmriIdleri: readonly number[])
   );
 }
 
-export async function adimEmirdeVarMi(db: Db, emirId: number, adimId: number): Promise<boolean> {
+export async function adimEmirdeVarMi(db: Db, emirId: number, adimId: number, isEmriId: number | null = null): Promise<boolean> {
   return (await db.tek(
-    `SELECT 1 AS var FROM emir_adimi a WHERE a.id = $1 AND a.emir_id = $2 AND a.is_emri_id IS NOT DISTINCT FROM ${TERMINAL_IS_EMRI('$2')} AND ${KALDIRILMAMIS('a')}`, [adimId, emirId],
+    `SELECT 1 AS var FROM emir_adimi a WHERE a.id = $1 AND a.emir_id = $2 AND a.is_emri_id IS NOT DISTINCT FROM ${TALIMAT_IS_EMRI('$2', '$3')} AND ${KALDIRILMAMIS('a')}`, [adimId, emirId, isEmriId],
   )) !== null;
+}
+
+// Emrin kaldırılmamış maddesinin iş emri; madde bu emirde yoksa boş döner.
+export function maddeninIsEmri(db: Db, emirId: number, adimId: number): Promise<{ isEmriId: number | null } | null> {
+  return db.tek(`SELECT a.is_emri_id AS "isEmriId" FROM emir_adimi a WHERE a.id = $1 AND a.emir_id = $2 AND ${KALDIRILMAMIS('a')}`, [adimId, emirId]);
 }
 
 export async function adimOlayiEkle(db: Db, adimId: number, kisiId: number, olay: 'tamamla' | 'geri-al', an: string): Promise<number> {

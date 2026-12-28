@@ -12,7 +12,7 @@ export const YON_ADLARI: Record<KalemYonu, string> = { gidis: 'Gidecek', gelis: 
 export const YON_SIMGESI = { gidis: 'upload', gelis: 'download' } as const satisfies Record<KalemYonu, SimgeAdi>;
 export const tasimaAdi = (tasima: Tasima | null, yon: KalemYonu): string =>
   tasima === 'firma' ? (yon === 'gelis' ? 'Firma getirir' : 'Firma alır') : 'Bizim araç';
-export const YER_ADI: Record<SonYazanYeri, string> = { 'tum-isler': 'Sevkiyat işleri', 'satin-alma': 'Satın alma siparişi teslim yöntemi', sevkiyat: 'Sevkiyat', otomatik: 'Otomatik (eski kayıt)' };
+export const YER_ADI: Record<SonYazanYeri, string> = { 'tum-isler': 'Sevkiyat işleri', 'satin-alma': 'Satın alma siparişi teslim yöntemi', sevkiyat: 'Sevkiyat', depo: 'Depo işleri', otomatik: 'Otomatik (eski kayıt)' };
 
 // Kalemi kimin serbest bıraktığı (941 c): sahibi modülün yazma işlemi ya da sevkiyat.is-yaz.
 export const KAYNAK: Record<KalemKaynagi, { tur: string; sahip: string; islem: string }> = {

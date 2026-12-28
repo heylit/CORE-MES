@@ -24,6 +24,8 @@ export const isKalemiSemasi = z.object({
   neden: z.string().nullable(),
   // Başlıktaki kayıt sayısı: aynı kalemi sayı olarak gösteren yer (pratik tuşun köşesi) metinden okumaz. Tek kayıtlık kalemde verilmez.
   adet: z.number().int().nonnegative().optional(),
+  // Başlıkta firma ya da kişi adı varsa adsız hâli (kayıt no'yla): öteki programların üstünde duran pencerede yalnız bu yazılır.
+  sade: z.string().min(1).optional(),
 });
 export type IsKalemi = z.infer<typeof isKalemiSemasi>;
 

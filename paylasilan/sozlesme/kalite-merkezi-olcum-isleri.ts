@@ -51,6 +51,8 @@ export const kmOlcumIsiCevabi = z.object({ is: kmOlcumIsi, olculer: z.array(kmIs
 export const kmIlkParcaOlculeriCevabi = z.object({
   malzemeNo: z.number().int().positive().nullable(), opNo: z.number().int().nullable(), numuneId: z.number().int().positive().nullable(),
   olculer: z.array(kmIsOlcusu), sonOlcumId: z.number().int().nullable(),
+  // Sınır dışı ölçüm aralığında sayılmış bekleyen: onay onu sağlama geçirmez, ayrı karara ayırır.
+  onaydaAyrilacak: z.number().int().nonnegative().optional(),
 });
 
 export type KmOlcumIsi = z.output<typeof kmOlcumIsi>;

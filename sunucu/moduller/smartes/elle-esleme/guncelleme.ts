@@ -20,7 +20,8 @@ async function isleriBul(db: Db, bugun: string, simdi: Date): Promise<Is[]> {
   const gidenler = new Map((await gidenSatirlari(db, liste.map((i) => i.isEmriId))).map((g) => [g.isEmriId, g]));
   const kapatilan = await kapatilanlar(db, [...gidenler.keys()]);
   const isler: Is[] = [];
-  for (const { isEmriId, adet } of liste) {
+  for (const { isEmriId, adet, beklemede } of liste) {
+    if (beklemede) continue;
     const g = gidenler.get(isEmriId);
     if (g === undefined || g.smartesId === null || !((otomatik && !kapatilan.has(isEmriId)) || istekler.has(isEmriId))) continue;
     const eylem = gonderimEylemi(g, bagOzeti(adet), simdi);

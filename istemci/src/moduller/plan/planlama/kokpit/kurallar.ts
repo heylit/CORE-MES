@@ -1,4 +1,5 @@
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
+import { cikarmaOku } from '#paylasilan/plan-cikarilan.ts';
 import { donemSecici, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
 import type { EmirNo } from '../ortak/emir-no.ts';
 import { acikSaat, saatOku, zamanTanisiYazisi, type Bitenler, type BolmeNedenleri, type Derleme, type OkunanPlan, type PlanPayi } from '../motor/kurallar.ts';
@@ -110,6 +111,7 @@ export function bagimlilik(e: Pick<KokpitEmri, 'adimlar'>, a: KokpitAdimi): { uz
 }
 export { okYolu, okUcu } from '../../../../ortak/gantt/ok-yolu.ts';
 export type { BagTuru, OkKutusu, OkEngeli } from '../../../../ortak/gantt/ok-yolu.ts';
+export type Cikarilma = 'tam' | 'kalan';
 export interface KokpitEmri {
   id: string; no: string; urun: string; adet: number;
   termin: number | null; bitis: number | null;
@@ -118,6 +120,8 @@ export interface KokpitEmri {
   gecikme: number | null;
   // 3457: adımlarının ufkun dışında kalan saati; ufka sığan emirde yok. Böyle emir geç sayılır.
   ufukEksik?: number;
+  // 5388: emri planlamacı plandan çıkardı. kalan: bir bölümü başlamış, yalnız başlamamış adımları çıktı. Durumu plansızdır.
+  cikarildi?: Cikarilma;
   adimlar: KokpitAdimi[];
 }
 // grup: planın istasyon kimliği; grupAdi istasyonun adı (yoksa kodu), 3B istasyona göre toplarken başlık olur.
@@ -168,6 +172,8 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
   const isler: Record<string, KokpitIsi> = {};
   const bekleyen = durdurmaBekleyenler(c);
   const std = standartSureler(c as { gercek?: unknown });
+  // Çıkarılan adımın eski yeri, plan yeniden dizilene kadar kayıtta durur; ekranda yeri yoktur.
+  const cikarma = cikarmaOku(c);
   const emirler: KokpitEmri[] = [];
   const digerPaylar = new Map<string, [string, NonNullable<OkunanPlan>['ops'][string]][]>();
   for (const [id, x] of Object.entries(p?.ops ?? {})) if (x.pay && x.pay.no > 1 && id.includes('~')) { const k = id.split('~')[0]!; digerPaylar.set(k, [...(digerPaylar.get(k) ?? []), [id, x]]); }
@@ -177,7 +183,7 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
     let yerlesen = 0, bitis: number | null = null, ufukEksik = 0;
     j.ops.forEach((a, sira) => {
       const x = p?.ops[a.id];
-      if (!x || !Number.isFinite(x.S) || !Number.isFinite(x.C)) return;
+      if (!x || !Number.isFinite(x.S) || !Number.isFinite(x.C) || cikarma.cikan(a.id)) return;
       yerlesen++;
       isler[a.id] = { id: a.id, job: j.id, ad: a.ad, m: x.m, S: x.S, C: x.C, basladi: x.act, fason: x.fas || fasonMu(x.m), kilitli: !!c.locks[a.id], sira, ...(x.bitti ? { bitti: true } : {}), ...(bekleyen.has(a.id) ? { durdurmaBekliyor: true } : {}), ...(x.ufukDisi ? { ufukDisi: x.ufukDisi } : {}), ...(x.pay ? { pay: x.pay } : {}), ...(x.sayilan !== undefined ? { sayilan: x.sayilan } : {}), ...(x.act && !x.bitti && std.get(a.id) ? { std: std.get(a.id)! } : {}) };
       ufukEksik += x.ufukDisi ?? 0;
@@ -196,7 +202,7 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
     const durum: EmirDurumu = plansiz ? 'plansiz' : gecikme === null ? 'iyi' : gecikme > 0.01 ? 'gec' : gecikme > -RISK_SAATI ? 'risk' : 'iyi';
     if (!j.ops.length) continue;
     emirler.push({
-      id: j.id, no: emirNo(j.id), urun: urunAdi.get(s?.urun ?? '') ?? s?.ad ?? '', adet: j.adet, termin: j.due, bitis: plansiz ? null : bitis, durum, gecikme, ...(ufukEksik > 0 ? { ufukEksik } : {}),
+      id: j.id, no: emirNo(j.id), urun: urunAdi.get(s?.urun ?? '') ?? s?.ad ?? '', adet: j.adet, termin: j.due, bitis: plansiz ? null : bitis, durum, gecikme, ...(ufukEksik > 0 ? { ufukEksik } : {}), ...(plansiz && cikarma.disarida(j.id) ? { cikarildi: yerlesen > 0 ? 'kalan' as const : 'tam' as const } : {}),
       adimlar: j.ops.map((a) => { const aql = adimAqlsi(c.D, a.id); return { id: a.id, ad: a.ad, adaylar: a.c, ...(a.pr.length ? { onculler: a.pr.map(([q, t]) => [q, t === 'o' ? 'o' : 'b'] as const) } : {}), ...(aql ? { aql } : {}) }; }),
     });
   }
@@ -242,9 +248,10 @@ export function sayim(emirler: readonly KokpitEmri[]): Sayim {
 }
 
 const AGIRLIK: Record<EmirDurumu, number> = { gec: 0, risk: 1, plansiz: 2, iyi: 3 };
-// Sorunlu emirler: en ağırı önce (geç, riskli, plansız), aynı durumda en çok geciken, sonra termini yakın olan.
+// Sorunlu emirler: en ağırı önce (geç, riskli, plansız), aynı durumda en çok geciken, sonra termini yakın olan. Planlamacının plandan
+// çıkardığı emir sorun değildir.
 export function sorunlular(emirler: readonly KokpitEmri[]): KokpitEmri[] {
-  return emirler.filter((e) => e.durum !== 'iyi').sort((a, b) =>
+  return emirler.filter((e) => e.durum !== 'iyi' && e.cikarildi === undefined).sort((a, b) =>
     AGIRLIK[a.durum] - AGIRLIK[b.durum] || (b.gecikme ?? 0) - (a.gecikme ?? 0) || (a.termin ?? Infinity) - (b.termin ?? Infinity));
 }
 // Matris sırası: sorunlular üstte, sonra termin.
@@ -475,7 +482,7 @@ export const eksikAdimlar = (m: Pick<KokpitModeli, 'isler'>, e: KokpitEmri): Kok
 // Planda yeri olmayan adımın nedeni: motor denediyse onun bildirdiği; denemediyse adım son planlamadan sonra gelmiştir.
 const EKSIK_NEDENI = {
   aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'ufuk içinde tezgâh, vardiya, kaynak ya da malzeme yeri bulunamadı',
-  ayarci: 'bu istasyonun açık saatlerinde ayarcı yok',
+  ayarci: 'bu istasyonun açık saatlerinde ayarcı yok', cikarildi: 'emir plandan çıkarıldı; Yerleştir ile geri konur',
 } as const;
 export function eksikNedeni(p: Pick<OkunanPlan, 'fail' | 'failNeden'> | null, id: string): string {
   const n = p?.failNeden?.[id];
@@ -494,8 +501,17 @@ export function engelleyenAdim(p: Pick<OkunanPlan, 'failNeden'> | null, isler: R
   }
   return null;
 }
+// Emirlerin ortak çıkarma hâli: yerleşmesi eksik olanların hepsi plandan çıkarıldıysa; biri yalnız yer bulamadıysa null.
+export function cikarilma(l: readonly Pick<KokpitEmri, 'durum' | 'cikarildi'>[]): Cikarilma | null {
+  const eksik = l.filter((e) => e.durum === 'plansiz');
+  if (eksik.length === 0 || eksik.some((e) => e.cikarildi === undefined)) return null;
+  return eksik.length < l.length || eksik.some((e) => e.cikarildi === 'kalan') ? 'kalan' : 'tam';
+}
+export const CIKARILMA_ADI: Readonly<Record<Cikarilma, string>> = { tam: 'Plandan çıkarıldı', kalan: 'Kalanı çıkarıldı' };
+// Plansızın rozeti: planlamacının çıkardığı emir yer bulamayandan ayrı yazılır.
+export const plansizAdi = (x: Cikarilma | null | undefined): string => (x ? CIKARILMA_ADI[x] : 'Plansız');
 export function durumYazisi(e: KokpitEmri): string {
-  if (e.durum === 'plansiz') return 'plansız';
+  if (e.durum === 'plansiz') return plansizAdi(e.cikarildi).toLocaleLowerCase('tr-TR');
   if (e.gecikme === null) return 'termin yok';
   return e.gecikme > 0.01 ? `${sureYaz(e.gecikme)} geç` : e.durum === 'risk' ? `termine ${sureYaz(-e.gecikme)}` : 'zamanında';
 }

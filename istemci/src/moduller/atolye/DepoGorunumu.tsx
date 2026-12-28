@@ -5,6 +5,7 @@ import type { GozKalemi, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 
 type Raf = YerlesimCevabi['raflar'][number];
 import { Dugme, DurumKutusu, Rozet, Secim } from '../../ortak/arayuz/index.ts';
+import type { DepoSecimi } from './depo-secimi.ts';
 import { GozPaneli } from './GozPaneli.tsx';
 import { RAF_TURU_ADI, gozOzetleri, hucreAnahtari, sayiMetni } from './kurallar.ts';
 import type { GozOzeti } from './kurallar.ts';
@@ -15,13 +16,6 @@ import { useRafStoklari } from './veri.ts';
 // Depo: raflar, bölmeler ve gözler; gözün içi ve doluluk Stok'tan (3012 a), burada salt okunur. Raf listeden seçilir, şeritten
 // bölme seçilir; bölme önden çizilir, göze basınca içi açılır. "3B" düğmesi aynı bölmeyi sahnede tam karşıdan gösterir.
 
-export interface DepoSecimi {
-  rafId: number;
-  bolme: number;
-  kat: number | null;
-  goz: number | null;
-}
-
 interface Ozellikler {
   // Gösterilen bölümlerin rafları (fabrikada hepsi).
   raflar: readonly Raf[];
@@ -31,8 +25,8 @@ interface Ozellikler {
   hata: string | null;
   yenile: () => void;
   yazabilir: boolean;
-  secim: DepoSecimi | null;
-  secimYaz: (s: DepoSecimi | null) => void;
+  secim: DepoSecimi;
+  secimYaz: (s: DepoSecimi) => void;
   ucBoyut: ((rafId: number, bolme: number) => void) | null;
 }
 
@@ -44,16 +38,14 @@ export function DepoGorunumu({ raflar: hamRaflar, bolumKodlari, gozKalemleri, ha
   const raflar = useMemo(() => [...hamRaflar].sort((a, b) => a.kod.localeCompare(b.kod, 'tr')), [hamRaflar]);
   const rafIdler = useMemo(() => raflar.map((r) => r.id), [raflar]);
   const stok = useRafStoklari(rafIdler);
-  const raf = raflar.find((r) => r.id === secim?.rafId) ?? raflar[0];
+  const raf = raflar.find((r) => r.id === secim.rafId);
   const ozetler = useMemo(() => (raf ? rafOzetleri(gozKalemleri ?? [], raf.id) : new Map<string, GozOzeti>()), [gozKalemleri, raf]);
   // Stok görme yetkisi yoksa ya da raf henüz okunmadıysa doluluk bilinmez (null): sayaç ve renk gösterilmez.
   const rafStogu = (id: number) => (stok.okur ? stok.raflar.get(id) ?? null : null);
   const stokluSayi = (id: number): string | null => { const m = rafStogu(id); return m === null ? null : sayiMetni(m.size); };
-  if (raflar.length === 0) return <DurumKutusu durum="bos" mesaj="Bu bölümde raf yok. Rafı yerleşim düzenleyicisinde ekleyin." />;
   if (!raf) return null;
-  const bolme = Math.min(raf.bolmeSayisi, Math.max(1, secim?.rafId === raf.id ? secim.bolme : 1));
-  const kat = secim?.rafId === raf.id ? secim.kat : null;
-  const goz = secim?.rafId === raf.id ? secim.goz : null;
+  const bolme = Math.min(raf.bolmeSayisi, Math.max(1, secim.bolme));
+  const { kat, goz } = secim;
   const bolmeSec = (b: number) => secimYaz({ rafId: raf.id, bolme: Math.min(raf.bolmeSayisi, Math.max(1, b)), kat: null, goz: null });
   const seciliOzet = kat !== null && goz !== null ? ozetler.get(hucreAnahtari(bolme, kat, goz)) : undefined;
   const toplamGoz = raf.bolmeSayisi * raf.katSayisi * raf.gozSayisi;

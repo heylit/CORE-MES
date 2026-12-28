@@ -74,7 +74,7 @@ export const BOLUMLER: readonly Bolum[] = [
   ] },
   { anahtar: 'stok', ad: 'Stok ve malzeme', simge: 'box', grup: 'İş kuralları', aciklama: 'Lot, sayım, raf ve etiket kuralları; malzeme kataloğunun tanımları.', konular: [
     { anahtar: 'lot', ad: 'Lot ve teslim', sozcukler: 'parti malzeme kartı refakat yolda', ayarlar: ['stok.uretim-lotu-akisi', 'stok.recete-disi-lot', 'stok.yolda-suresi-dk', 'etiket-merkezi.ilk-teslimde-refakat-karti'] },
-    { anahtar: 'sayim', ad: 'Sayım', sozcukler: 'envanter açılış sayımı fark gece', ayarlar: ['stok.acilis-sayimi-baski', 'stok.gece-is-karsilastirmasi'] },
+    { anahtar: 'sayim', ad: 'Sayım', sozcukler: 'envanter açılış sayımı fark gece', ayarlar: ['stok.acilis-sayimi-baski', 'stok.gece-is-karsilastirmasi', 'stok.parca-sahibi'] },
     { anahtar: 'raf', ad: 'Raf kodlama ve harita', sozcukler: 'göz adres depo kroki yerleşim', ayarlar: ['atolye.kroki-saydamligi'], ekran: 'stok', paneldeki: ['atolye.raf-kodlama'] },
     { anahtar: 'malzeme-katalogu', ad: 'Malzeme kataloğu', sozcukler: 'kalite birim özellik logo karşılığı', ekran: 'malzemeler' },
     { anahtar: 'ham-olcu', ad: '3D Atölyesi ölçü önerisi', sozcukler: 'ham malzeme matkap diş işleme payı', ayarlar: ['geometri.ham-payi-mm', 'geometri.dis-matkap-tablosu'] },
@@ -107,7 +107,7 @@ export const BOLUMLER: readonly Bolum[] = [
     { anahtar: 'logo-ambar', ad: 'Logo ambarları', sozcukler: 'depo eşleme', ekran: 'logo' },
   ] },
   { anahtar: 'smartes', ad: 'SmartES', simge: 'bolt', grup: 'Sistem', aciklama: 'Makinelerden gelen üretim, duruş ve alarm bilgisi.', konular: [
-    { anahtar: 'smartes-genel', ad: 'Bağlantı ve gönderim', sozcukler: 'mes makine iş emri', ayarlar: ['smartes.baglanti', 'smartes.gonderim-kipi', 'smartes.is-emri-senkronu', 'smartes.sure-gonderimi', 'smartes.tanim-gonderimi', 'smartes.proje-gonderimi', 'smartes.yeni-emir-sahibi', 'smartes.devralinan-guncelleme'] },
+    { anahtar: 'smartes-genel', ad: 'Bağlantı ve gönderim', sozcukler: 'mes makine iş emri', ayarlar: ['smartes.baglanti', 'smartes.gonderim-kipi', 'smartes.is-emri-senkronu', 'smartes.sure-gonderimi', 'smartes.tanim-gonderimi', 'smartes.proje-gonderimi', 'smartes.yeni-emir-sahibi', 'smartes.devralinan-guncelleme', 'smartes.bekletme-yansitma'] },
     { anahtar: 'smartes-okuma', ad: 'Okuma ve sayım', sozcukler: 'sıklık duruş alarm oee', ayarlar: ['smartes.makine-okumasi', 'smartes.kalite-ambar-okumasi', 'smartes.sayim-aktarimi', 'smartes.sayim-yazimi', 'smartes.eslenmemis-kisi'], ileri: ['smartes.is-emri-durumu-sikligi', 'smartes.durus-sikligi', 'smartes.alarm-sikligi', 'smartes.ilerleme-sikligi', 'smartes.hesap-sikligi', 'smartes.liste-sikligi'] },
     { anahtar: 'smartes-durum', ad: 'Durum ve kod eşlemeleri', sozcukler: 'eşleme alarm duruş listesi', ekran: 'smartes' },
   ] },

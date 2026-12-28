@@ -49,7 +49,7 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, hazirlikDevam, hazirlikDurdur, hazirlikHali, hazirligiDuranAdimlar, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  bitmisAdimHedefleri, calismaDevral, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
+  bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari, ayariYapilanAdimlar,
@@ -63,7 +63,7 @@ import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, cagriIletisi, cagriIletisiMi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir, cagriAmiriMi, cagriUstlenmesi,
   GERI_ALMA_NEDENI, yenidenAcilanSonuc, sayimiDusenSonuc,
-  adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
+  adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, payYolu, payinHali, paySayimMakineleri, PARCA_OTEKI_CALISIYOR, makineSecimi, type PayBaglami, type PayKaydi, type PayYolu, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, ayarAlaniniEkle, hazirlikDurusuAlaniniEkle, hataliAlaniniEkle, parcaHatalisiEkle, saglamAlaniniEkle, halAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
   plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, oncekiLotKararlari, yenidenSunumNotu, yenidenSunumAlaniniEkle, type YenidenSunum, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
@@ -1629,17 +1629,37 @@ async function katilimDurumu(db: Db, kisiId: number, emirId: number, onbellek?: 
 
 // Reddedilen durum kaydından sonra işin TMI'deki hâli (kişinin gözünden): ekran duraklamış, TMI çalışıyor kalmasın.
 // Paralel adımda (639) hâl adımındır: emrin öteki adımı çalışırken duran ya da başlamamış adım çalışıyor görünmez.
-async function tmidekiHal(db: Db, kisiId: number, emirId: number, isEmriId: number | null, onbellek: OkumaOnbellegi): Promise<ArkonDurumu | null> {
+async function tmidekiHal(db: Db, kisiId: number, emirId: number, isEmriId: number | null, payNo: number | null, onbellek: OkumaOnbellegi): Promise<ArkonDurumu | null> {
   const ozet = await emirOzetiOku(db, onbellek, emirId);
   if (ozet === null) return null;
   const adim = isEmriId === null ? null : await isEmriOzetiOku(db, onbellek, isEmriId);
   const durum = adimEmirDurumu(ozet.durum, adim?.durum ?? null);
   if (durum !== 'basladi') return tmidekiDurum(durum, null, 'yok');
+  if (payNo !== null && isEmriId !== null) return payinHali(await payBaglami(db, kisiId, emirId, isEmriId, payNo, onbellek));
   const calisma = emrinCalismasi(await acikEmirOku(db, onbellek, emirId), adim?.id ?? null);
   return tmidekiDurum(durum, calisma, calisma === 'calisiyor' ? (await katilimDurumu(db, kisiId, emirId, onbellek, adim?.id ?? null)).benim : 'yok');
 }
 const emrinCalismasi = (acik: Emir | null | undefined, isEmriId: number | null): string | null =>
   (isEmriId === null ? acik?.canli?.calisma : acik?.acikAdimlar?.find((a) => a.isEmriId === isEmriId)?.calisma) ?? null;
+
+// 5438: bölünmüş işin payının bağlamı. Kayıt işlenirken okunur: emir kilidi altındaki hâl, kaydın yazıldığı andakinden yeni olabilir.
+async function payBaglami(db: Db, kisiId: number, emirId: number, isEmriId: number, no: number, onbellek: OkumaOnbellegi): Promise<PayBaglami> {
+  const { paylar, acik } = await payHalleri(db, isEmriId);
+  const onek = `${isEmriPaketKimligi(isEmriId)}-p`;
+  const paketler = paylar.length === 0 ? await sorgular.payPaketleri(db, onek) : [...new Set([...paylar.map((p) => p.no), no])].map((n) => `${onek}${String(n)}`);
+  const kayitlar: PayKaydi[] = [];
+  for (const k of await sorgular.payKayitlari(db, paketler)) {
+    const payNo = paketParcasi(k.paketId)?.no ?? null;
+    if (payNo === null) continue;
+    // Kişiye verilen payda terminal öteki payın makinesini yollayabilir; yalnız seçilen makine sayılır.
+    const kisiPayi = paylar.some((p) => p.no === payNo && p.makineId === null);
+    const kod = k.secilen ?? (kisiPayi ? null : k.varsayilan);
+    const makine = kod === null || kod === '' ? null : await makineKodlariniCoz(db, [kod], onbellek);
+    kayitlar.push({ no: payNo, durum: k.durum, eskiBicim: k.neden === PARCA_OTEKI_CALISIYOR, makineId: makine !== null && 'idler' in makine ? makine.idler[0] ?? null : null });
+  }
+  const { benim, emirCalisiyor } = await katilimDurumu(db, kisiId, emirId, undefined, isEmriId);
+  return { no, kisiId, adimCalisiyor: emirCalisiyor === true, paylar, acik, kayitlar, benim };
+}
 
 // Komutu yürütür. Kural reddi sonuç olarak döner; geçici hata fırlar (çağıran satırı bekliyor bırakır).
 // Denetim #25: TMI satırları Arkon kaydının zamanıyla yazılır (çevrimdışı kuyruktan gelen kayıt sunucunun aldığı ana yığılmaz).
@@ -1671,12 +1691,26 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
   // Ertelemeden önce: başka adımın ya da istasyonun paketinden gelen sayım bekletilirse sonraki adım başlayınca ona yazılırdı.
   const ret = karar.isEmriId === null ? await emirPaketiReddi(db, emirId, emir.istasyonId, onbellek) : await adimSirasiReddi(db, karar.isEmriId, karar.komut, onbellek);
   if (ret !== null) return { sonuc: 'eslenemedi', neden: ret };
-  const komut = await isDegisimiDususu(db, karar.komut, onbellek);
+  let komut = await isDegisimiDususu(db, karar.komut, onbellek);
+  const pay = karar.payNo === undefined || adimKimligi === null ? null : await payBaglami(db, kullanici.id, emir.id, adimKimligi, karar.payNo, onbellek);
   if ((komut.komut === 'saglam' || komut.komut === 'hurda') && emir.durum === 'planli') return { sonuc: 'ertelendi', neden: null };
   if (komut.komut === 'durdur' && komut.hazirlik && emir.durum === 'basladi') return { sonuc: 'reddedildi', neden: HAZIRLIK_BITTI };
   // Aynı işte birden çok kişi: kişi yalnız kendi çalışmasını duraklatır ve bitirir; insanlı istasyonda çalışan işe başlatma katılımdır.
   let yol: KatilimYolu = { yol: 'emir' };
-  if (emir.durum === 'basladi' && (komut.komut === 'basla-ya-da-devam' || komut.komut === 'duraklat' || komut.komut === 'kuyruga-al' || komut.komut === 'durdur' || komut.komut === 'bitir')) {
+  let payAdimi: PayYolu = { yol: 'adim' };
+  if (pay !== null && emir.durum !== 'bitti') {
+    const secim = komut.komut === 'basla-ya-da-devam' ? await makineKodlariniCoz(db, komut.makineKodlari.slice(0, 1), onbellek) : { idler: [] };
+    if ('neden' in secim) return { sonuc: 'reddedildi', neden: secim.neden };
+    if (komut.komut === 'basla-ya-da-devam' && komut.makineKodlari.length > 1) return { sonuc: 'reddedildi', neden: TEK_MAKINE };
+    payAdimi = payYolu(komut.komut, secim.idler[0] ?? null, pay);
+    if (payAdimi.yol === 'ret') {
+      const calismaDevral = payAdimi.devralinabilir === undefined ? undefined : { emirId: emir.id, isEmriId: adimKimligi, adlar: [...payAdimi.devralinabilir] };
+      return { sonuc: 'reddedildi', neden: payAdimi.neden, ...(calismaDevral === undefined ? {} : { calismaDevral }) };
+    }
+    if (payAdimi.yol === 'degisiklik-yok') return { sonuc: 'eslenemedi', neden: payAdimi.neden };
+    if (payAdimi.yol === 'adim' && payAdimi.duraklat === true) komut = { komut: 'duraklat' };
+  }
+  if (payAdimi.yol === 'adim' && emir.durum === 'basladi' && (komut.komut === 'basla-ya-da-devam' || komut.komut === 'duraklat' || komut.komut === 'kuyruga-al' || komut.komut === 'durdur' || komut.komut === 'bitir')) {
     const kaynak = komut.komut === 'basla-ya-da-devam' ? ((await onbellek.oku(`istasyonKapasitesi:${emir.istasyonId}`, () => istasyonKapasitesi(db, emir.istasyonId)))?.kaynak ?? 'makine') : 'makine';
     yol = katilimYolu(komut.komut, emir.durum, kaynak, await katilimDurumu(db, kullanici.id, emir.id, undefined, adimKimligi));
     if (yol.yol === 'ret') {
@@ -1688,17 +1722,24 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
   const ek: YansimaEki = {};
   let is: () => Promise<unknown>;
   let hazirligaDonus = false;
+  const payBirakma = payAdimi.yol === 'birak' ? payAdimi : null;
+  const payMakineleri = pay === null ? {} : { payMakineleri: paySayimMakineleri(pay.no, pay.paylar, pay.kayitlar) };
   switch (komut.komut) {
     // Planlı emir başlar; başlamış emir (duraklamış ya da durmuş) devam eder: çalışan emre devam TMI'de reddedilir.
     case 'basla-ya-da-devam': {
-      if (yol.yol === 'katil') {
+      if (payAdimi.yol === 'basla' && adimKimligi !== null) {
+        const { makineId } = payAdimi, gecis = komut.kuralGecisi;
+        is = () => kayitAniyla(db, kayitAni, (an) => payBaslat(db, kullanici, emir.id, adimKimligi, makineId, an, gecis));
+        break;
+      }
+      if (yol.yol === 'katil' || payAdimi.yol === 'katil') {
         is = async () => { ek.uyari = (await kayitAniyla(db, kayitAni, (an) => katil(db, kullanici, emir.id, an, adimli))).uyari; };
         break;
       }
       if (komut.makineKodlari.length > 1) return { sonuc: 'reddedildi', neden: TEK_MAKINE };
       const secim = await makineKodlariniCoz(db, komut.makineKodlari, onbellek);
       if ('neden' in secim) return { sonuc: 'reddedildi', neden: secim.neden };
-      const makineler = secim.idler.length === 0 ? undefined : secim.idler;
+      const makineler = secim.idler.length > 0 ? secim.idler : payAdimi.yol === 'adim' ? payAdimi.makineler : undefined;
       // 626 a: sıra dışı başlatmanın uyarısı operatöre kaydın uyarısı olarak döner.
       is = async () => {
         const gecis = komut.kuralGecisi;
@@ -1730,7 +1771,7 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
       const uyariyla = async (c: Promise<{ uyari: string | null }>) => { ek.uyari = uyariBirlestir(ek.uyari, (await c).uyari); };
       // 744 a: iş emri paketinde TMI kilidi adımındır ve rotadaki seçimle; emir paketinde emrin ilk sağlamıdır (eski davranış).
       const ilkParca = adimKimligi === null ? undefined : await adimIlkParcaGereksinimi(db, onbellek, adimKimligi, adim?.istasyonId ?? null);
-      const secenek = { isEmriId: adimli, ...(ilkParca === undefined ? {} : { ilkParca }) };
+      const secenek = { isEmriId: adimli, ...payMakineleri, ...(ilkParca === undefined ? {} : { ilkParca }) };
       if (komut.kararBekliyor === 0 || !bekleyen.success) {
         if (!saglam.success) return { sonuc: 'reddedildi', neden: saglam.error.issues[0]?.message ?? 'Sayım geçersiz.' };
         is = () => kayitAniyla(db, kayitAni, (an) => uyariyla(emirSayim(db, kullanici, emir.id, saglam.data, { an, ...secenek })));
@@ -1738,7 +1779,7 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
       }
       is = () => kayitAniyla(db, kayitAni, async (an) => {
         if (saglam.success) await uyariyla(emirSayim(db, kullanici, emir.id, saglam.data, { an, ...secenek }));
-        await uyariyla(emirSayim(db, kullanici, emir.id, bekleyen.data, { kararBekliyor: true, an, isEmriId: adimli }));
+        await uyariyla(emirSayim(db, kullanici, emir.id, bekleyen.data, { kararBekliyor: true, an, isEmriId: adimli, ...payMakineleri }));
       });
       break;
     }
@@ -1763,9 +1804,12 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
       });
       if (!govde.success) return { sonuc: 'reddedildi', neden: govde.error.issues[0]?.message ?? 'Sayım geçersiz.' };
       // 647 a: adıma girenden fazla hurda sayımı da uyarır.
-      is = async () => { ek.uyari = uyariBirlestir(ek.uyari, (await kayitAniyla(db, kayitAni, (an) => emirSayim(db, kullanici, emir.id, govde.data, { an, isEmriId: adimli }))).uyari); };
+      is = async () => { ek.uyari = uyariBirlestir(ek.uyari, (await kayitAniyla(db, kayitAni, (an) => emirSayim(db, kullanici, emir.id, govde.data, { an, isEmriId: adimli, ...payMakineleri }))).uyari); };
       break;
     }
+  }
+  if (payBirakma !== null && adimKimligi !== null) {
+    is = () => kayitAniyla(db, kayitAni, (an) => payBirak(db, kullanici, emir.id, adimKimligi, payBirakma.makineId, payBirakma.kapanis, an, payBirakma.kisiKalir));
   }
   // Bitmiş emre yeniden gelen bitirme (Arkon ekranı sonucu yeniden gönderir): yapılacak değişiklik yoktur, ret değildir.
   if (komut.komut === 'bitir' && emir.durum === 'bitti') return { sonuc: 'eslenemedi', neden: BITMIS_BITIR };
@@ -1860,38 +1904,50 @@ export async function refakatKartlari(db: Db, kullanici: Kullanici, istasyonKodu
   }
   return { kartlar };
 }
-// 393 d sonrası makine seçicisi: emrin istasyonundaki makinelerin ayrımı, başlatma denetimiyle aynı kuraldan (uretim-emirleri). Ayrım başka
-// emrin numarasını ve saatini taşır: kapsam dışındaki istasyonun ayrımı okunmaz. Emir yoksa ya da istasyonsuzsa seçici bugünkü gibi kalır.
+// 393 d sonrası makine seçicisi: işin istasyonundaki makinelerin ayrımı, başlatma denetimiyle aynı kuraldan (uretim-emirleri). Ayrım başka
+// emrin numarasını ve saatini taşır: kapsam dışındaki istasyonun ayrımı okunmaz. İş, terminaldeki paketin operasyonudur: emir sonraki
+// operasyona geçmiş ya da iki operasyon birlikte açık olabilir. Paket verilmemişse ya da bu emrin değilse emrin operasyonudur. Emir yoksa ya
+// da iş istasyonsuzsa seçici ekrandaki paketin makinesiyle kalır.
 export async function makineAyrimlari(db: Db, kullanici: Kullanici, { emirId, paket }: { emirId: number; paket?: string | undefined }): Promise<MakineAyrimlariCevabi> {
   await rolGerekli(db, kullanici);
-  const emir = await emirOzeti(db, emirId);
-  const istasyon = emir === null ? null : await istasyonGetir(db, emir.istasyonId);
-  if (istasyon === null) return { planMakinesi: null, ayrimlar: [], bozuklar: [] };
-  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
-  const kodlar = new Map((await istasyondakiMakineler(db, istasyon.id)).map((m) => [m.id, m.kod]));
-  const { atanan, ayrimlar } = await emrinMakineAyrimlari(db, emirId, [...kodlar.keys()]);
-  return {
-    planMakinesi: atanan === null ? null : kodlar.get(atanan) ?? null,
-    ayrimlar: ayrimlar.flatMap((a) => { const mc = kodlar.get(a.makineId); return mc === undefined ? [] : [{ mc, emirNo: a.emirNo, opNo: a.opNo, baslangic: a.baslangic }]; }),
-    bozuklar: await isinBozukMakineleri(db, kullanici, async () => (await paketIstasyonu(db, emirId, paket)) ?? istasyon.id),
-  };
-}
-
-// Terminaldeki işin istasyonu; paket verilmemişse, bu emrin değilse ya da yeri yoksa null.
-async function paketIstasyonu(db: Db, emirId: number, paket: string | undefined): Promise<number | null> {
+  const bos: MakineAyrimlariCevabi = { planMakinesi: null, ayrimlar: [], bozuklar: [] };
   const parca = paketParcasi(paket);
-  if (paket === undefined || parca === null || (await isEmriOzeti(db, parca.isEmriId))?.uretimEmriId !== emirId) return null;
-  const yer = await paketYeri(db, paket);
-  return yer === null ? null : (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === yer.machine)?.id ?? null;
+  const ozet = parca === null ? null : await isEmriOzeti(db, parca.isEmriId);
+  const is = ozet?.uretimEmriId === emirId ? ozet : null;
+  // Emrin istasyonu yalnız iş bilinmiyorsa sorulur: sıradaki operasyon fasonsa emrin istasyonu yoktur, biten işinki vardır.
+  const emir = is === null ? await emirOzeti(db, emirId) : null;
+  if (is === null && emir === null) return bos;
+  // Payın yeri plandaki parçadandır. Biten işin parçası okunamaz: plan makinesi boş kalır, ekran paketinkini yazar.
+  const pay = is !== null && parca?.no != null;
+  const payYeri = pay ? await paketYeri(db, paket!) : null;
+  let istasyon: Awaited<ReturnType<typeof istasyonGetir>> = null;
+  let kodlar = new Map<number, string>();
+  const { atanan, ayrimlar } = await emrinMakineAyrimlari(db, emirId, async (atananId) => {
+    if (payYeri !== null) istasyon = (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === payYeri.machine) ?? null;
+    else {
+      const makine = is === null || atananId === null ? null : await makineGetir(db, atananId);
+      const istasyonId = is === null ? emir!.istasyonId : makine?.istasyonId ?? is.istasyonId;
+      istasyon = istasyonId === null ? null : await istasyonGetir(db, istasyonId);
+    }
+    if (istasyon === null) return [];
+    if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
+    kodlar = new Map((await istasyondakiMakineler(db, istasyon.id)).map((m) => [m.id, m.kod]));
+    return [...kodlar.keys()];
+  }, is?.id ?? null);
+  const yer = istasyon as Awaited<ReturnType<typeof istasyonGetir>>;
+  if (yer === null) return bos;
+  return {
+    planMakinesi: pay ? payYeri?.mc || null : atanan === null ? null : kodlar.get(atanan) ?? null,
+    ayrimlar: ayrimlar.flatMap((a) => { const mc = kodlar.get(a.makineId); return mc === undefined ? [] : [{ mc, emirNo: a.emirNo, opNo: a.opNo, baslangic: a.baslangic }]; }),
+    bozuklar: await isinBozukMakineleri(db, kullanici, yer.id),
+  };
 }
 
 // Makine durumu operatöre yalnız işi başlatabildiği istasyonda açıktır: terminalin ona sunduğu istasyonlar (yetkiliIstasyonKodlari). Yönetici
 // ve Fabrika Haritası'nı açabilen kişi durumu zaten okur. Durumu yazılmamış makine çalışır sayılır, listede yoktur.
-// Paketin yerini bulmak pahalıdır ve terminal bunu dakikada bir sorar: bozuk makine yokken istasyon okunmaz.
-async function isinBozukMakineleri(db: Db, kullanici: Kullanici, istasyonBul: () => Promise<number>): Promise<MakineAyrimlariCevabi['bozuklar']> {
+async function isinBozukMakineleri(db: Db, kullanici: Kullanici, istasyonId: number): Promise<MakineAyrimlariCevabi['bozuklar']> {
   const durumlar = new Map((await makineDurumlari(db)).flatMap((d) => (d.durum === 'calisir' ? [] : [[d.makineId, { durum: d.durum, aciklama: d.aciklama }]])));
   if (durumlar.size === 0) return [];
-  const istasyonId = await istasyonBul();
   const bozuklar = (await istasyondakiMakineler(db, istasyonId)).flatMap((m) => {
     const d = durumlar.get(m.id);
     return d === undefined ? [] : [{ mc: m.kod, ...d }];
@@ -2410,8 +2466,7 @@ async function numuneKarariniYansit(db: Db, kisiId: number, kimlik: string, pake
     // kararıyla ikisi de ötekini bekleyip parçayı ortada bırakmaz.
     const bekleyen = await kararBekleyenAdimlariKilitle(db, emirId, isEmriId);
     if (karar !== 'ret' && bekleyen.length > 0 && (await acikIlkParcaKapisi(db, paketId, okumaOnbellegiKur())) !== null) return KM_UYARILARI.ilkParcaBekliyor;
-    await kararliSayimiSonuclandir(db, kisiId, emirId, karar === 'ret' ? 'ret' : 'onay', isEmriId);
-    return null;
+    return (await kararliSayimiSonuclandir(db, kisiId, emirId, karar === 'ret' ? 'ret' : 'onay', isEmriId)).uyari ?? null;
   });
   return s.tamam ? s.deger : null;
 }
@@ -2803,11 +2858,7 @@ export async function kayitEkle(
     if (tur === 'calls' && cagriIletisiMi(govde)) await cagriIletisiGonder(db, kullanici, govde, sinir, kaynak, `satirlar.${sira}.note`);
     if (cagri !== null && await ekipCagrisiBildir(db, { ...cagri, haric: kullanici.id }) === 0) ekler.set(sutunlar.cid, { ...ekler.get(sutunlar.cid), uyari: ILETILER.cagriAlicisiYok });
     // Sayımın kararı kaydedilen gövdeden yeniden kurulur: karar bekleyen kısmı yalnız sunucu yazar (istemcinin alanı `kayitGovdesi`nde atılır).
-    let karar = kararlar[sira] !== undefined && tur === 'counts' ? yansimaKarari(tur, govde) : kararlar[sira];
-    if (karar !== undefined && tur === 'events' && parca?.no != null) {
-      const kardesler = await sorgular.kardesParcaDurumlari(db, `${isEmriPaketKimligi(parca.isEmriId)}-p`, String(satir['pkgId']));
-      karar = parcaOlayKarari(karar, parcaBilgisi?.toplam ?? kardesler.length + 1, kardesler.map((k) => k.durum));
-    }
+    const karar = kararlar[sira] !== undefined && tur === 'counts' ? yansimaKarari(tur, govde) : kararlar[sira];
     if (karar !== undefined) await tmiyeKuyrugaAl(db, kullanici, kayitId, karar, kararinEmri(karar), okunamadi(karar), gunluk, onbellek);
   }
   if (eklenen > 0) await sorgular.iletiEkle(db, kaynak, { type: '$log', kind: tur, ...(makinesiz ? {} : { machines: [...makineler].sort() }) });
@@ -2823,7 +2874,7 @@ export async function kayitEkle(
     // Eşlenemeyen sayımın adedi TMI'ye girmedi: ekran onu geri çevirsin diye ret olarak döner; sıfır sayım gibi beklenenler dönmez.
     if (r.sonuc === 'eslenemedi' && gizliYansimaTuru(r.sonuc, r.neden) !== null) continue;
     const { makineDolu, calismaDevral, kuralGecisi } = ekler.get(r.cid) ?? {};
-    const tmiDurum = r.tur === 'events' && r.emirId !== null ? await tmidekiHal(db, kullanici.id, r.emirId, paketIsEmri(r.paket), onbellek) : null;
+    const tmiDurum = r.tur === 'events' && r.emirId !== null ? await tmidekiHal(db, kullanici.id, r.emirId, paketIsEmri(r.paket), paketParcasi(r.paket)?.no ?? null, onbellek) : null;
     const isEmriId = paketIsEmri(r.paket), adim = `${String(r.emirId)}|${String(isEmriId)}`;
     if (tmiDurum === 'queued' && r.emirId !== null && !hazirliklar.has(adim)) hazirliklar.set(adim, await hazirlikHali(db, r.emirId, isEmriId));
     const tmiHazirlik = tmiDurum === 'queued' ? hazirliklar.get(adim) ?? 'yok' : 'yok';
@@ -2850,7 +2901,7 @@ export async function makineDevralOnayla(db: Db, kullanici: Kullanici, g: Makine
   await operatorTerminaliyle(db, () => makineDevral(db, kullanici, g.emirId, g.kullanimId, undefined, g.isEmriId, {
     refakatPartisiId: g.refakatPartisiId ?? kayittaki.refakatPartisiId, gerekce: g.kartsizGerekce ?? kayittaki.gerekce, ...(izinId === undefined ? {} : { izinId }),
     ...(g.refakatPartisiId === undefined && kayittaki.sistemden === true ? { sistemden: true } : {}),
-  }, kuralGecisi));
+  }, kuralGecisi, kayit !== null && paketParcasi(kayit['pkgId'])?.no != null));
   if (g.cid !== undefined) await sorgular.yansimaDevralindi(db, g.cid, kullanici.id, g.emirId);
   await devralmaHaliniYay(db, { emirId: g.emirId, isEmriId: g.isEmriId ?? null },
     g.durdurulanEmirId === undefined ? null : { emirId: g.durdurulanEmirId, isEmriId: g.durdurulanIsEmriId ?? null });
@@ -2878,11 +2929,25 @@ export async function kuralGecisiOnayla(db: Db, kullanici: Kullanici, g: KuralGe
   await devralmaHaliniYay(db, { emirId: g.emirId, isEmriId: karar.isEmriId }, null);
 }
 
+// Payın başkasında açık olan makinesi: reddi doğuran kuralla (payYolu) aynı sıradan; açık değilse null.
+async function payinDevralinacakMakinesi(db: Db, pay: PayBaglami, kayit: Readonly<Record<string, unknown>>): Promise<number | null> {
+  const secim = await makineKodlariniCoz(db, (makineSecimi(kayit['mcs']) ?? []).slice(0, 1), okumaOnbellegiKur());
+  const planda = pay.paylar.find((p) => p.no === pay.no)?.makineId ?? null;
+  const adaylar = [...paySayimMakineleri(pay.no, pay.paylar, pay.kayitlar), ...('idler' in secim ? secim.idler : []), planda];
+  return adaylar.find((m) => pay.acik.some((a) => a.makineId === m && a.kisiId !== pay.kisiId)) ?? null;
+}
+
 // ARK-5 b: aynı iş başkasının açık çalışmasıyla sürerken reddedilen başlatmadan sonra kullanıcının onayı. Rol ve yansıma çözümü makine
 // devralmadaki gibidir; kapsam ve durum kuralı TMI komutundadır. İşin hâli değişmez (çalışıyor kalır), bu yüzden `$durum` yayılmaz.
 export async function calismaDevralOnayla(db: Db, kullanici: Kullanici, g: CalismaDevralGovdesi): Promise<void> {
   if (kayitRoluReddi('events', {}, await rolGerekli(db, kullanici)) !== null) throw yetkiYok(ILETILER.kayitRolYetmez);
-  await calismaDevral(db, kullanici, g.emirId, undefined, g.isEmriId);
+  // 5438: bölünmüş işte yalnız reddedilen başlatmanın payı devralınır.
+  const kayit = g.cid === undefined ? null : await sorgular.reddedilenBaslatmaGovdesi(db, g.cid, kullanici.id, g.emirId);
+  const parca = kayit === null ? null : paketParcasi(kayit['pkgId']);
+  const pay = parca?.no == null ? null : await payBaglami(db, kullanici.id, g.emirId, parca.isEmriId, parca.no, okumaOnbellegiKur());
+  const makineId = pay === null || kayit === null ? null : await payinDevralinacakMakinesi(db, pay, kayit);
+  if (parca !== null && makineId !== null) await payCalismasiDevral(db, kullanici, g.emirId, parca.isEmriId, makineId);
+  else await calismaDevral(db, kullanici, g.emirId, undefined, g.isEmriId);
   if (g.cid !== undefined) await sorgular.yansimaDevralindi(db, g.cid, kullanici.id, g.emirId);
 }
 

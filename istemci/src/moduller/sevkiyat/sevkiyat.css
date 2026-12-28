@@ -391,7 +391,8 @@
 .tc-sevkiyat-ty-okut input { flex: 1; min-inline-size: 0; min-block-size: var(--dokunma); font: inherit; color: var(--ink); background: none; border: 0; }
 .tc-sevkiyat-ty-kalemler { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
 .tc-sevkiyat-ty-kalemler > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); background: var(--panel-solid); border: thin solid var(--edge); border-radius: var(--yari-2); }
-.tc-sevkiyat-ty-kalemler > li > span:first-child { flex: 1; display: grid; min-width: 0; }
+/* Dar panelde ad kendi satırında durur, durum ve düğme altına iner. */
+.tc-sevkiyat-ty-kalemler > li > span:first-child { flex: 1 1 min(100%, calc(var(--dokunma) * 5)); display: grid; min-width: 0; }
 .tc-sevkiyat-ty-kalemler small { color: var(--muted); }
 .tc-sevkiyat-ty-onay { display: grid; gap: var(--b-3); padding: var(--b-3); border: thin solid var(--hold); border-radius: var(--yari-2); background: var(--panel2); }
 .tc-sevkiyat-ty-onay p { margin: 0; font-size: var(--yazi-l); }

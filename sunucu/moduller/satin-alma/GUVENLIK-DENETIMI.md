@@ -119,3 +119,6 @@ VARSAYIM: yoksayma ve geri alma sürümsüzdür (kayıt yalnız eklenir ya da si
 
 ## Fason kalemin şartnamesi (5314)
 - `kalemBaglari[].fason.sartnameler` iş emrine sabitlenen şartnamenin tedarikçi belgesine basılan metnidir; `satin-alma.oku` taşıyan talep verisinde görür, belgeyi `satin-alma.yaz` üretir. Yalnız kendi talebini görene gitmez (`talepEdenGorunumu`, `kurallar.test.ts` 2429-ekran b; `belge-pdf-uc.test.ts` "5314"). Terminal notu, değişiklik notu, müşteri ve müşteri belge no bu alana hiç girmez (`kalem-sartnamesi-kurallar.ts`).
+
+## Talepte proje araması (5441)
+- `GET /satin-alma-talepleri/proje-secenekleri` müşteriyi ve siparişteki malzemeleri yalnız `sayfa.projeler` ya da `projeler.oku` taşıyana verir (`GET /projeler` ve `/projeler/:id/siparis-kalemleri` ile aynı yetki). Süzgeç sunucudadır: yetkisiz kişinin cevabında müşteri hiç yoktur, aramayla da bulunmaz. Ona gelen malzemeler açık emir seçeneğinde zaten gördüğü parçalardır (`satin-alma.test.ts` 5441).

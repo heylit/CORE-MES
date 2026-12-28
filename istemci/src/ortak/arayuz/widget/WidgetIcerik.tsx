@@ -1,14 +1,14 @@
-import { useState, type DragEvent, type ReactNode } from 'react';
+import { useContext, useState, type DragEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Aciliyet, GidisatOlcusu, IsKalemi } from '#paylasilan/sozlesme/pano.ts';
 import { islerSirala, type IsSatiri } from '../../rota/ana-sayfa.ts';
 import type { Komut } from '../../rota/komutlar.ts';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
-import { Egilim, Halka, KucukCubuklar, KucukDurum, SeritSayisi, type SayiTonu } from '../grafik/kucuk.tsx';
+import { Egilim, Halka, KucukCubuklar, KucukDurum, MasaustuBaglami, SeritSayisi, type SayiTonu } from '../grafik/kucuk.tsx';
 import { birimli, kiyasYonu } from '../olcu-bicimi.ts';
 import type { KaynakVerisi } from '../pano-baglami.ts';
 import { Simge } from '../Simge.tsx';
-import { DIKKAT, TUS_SINIRI, tusSayisi, type WidgetTanimi } from './dizilim.ts';
+import { DIKKAT, TUS_SINIRI, masaustuKalemleri, tusSayisi, type WidgetTanimi } from './dizilim.ts';
 import { KaynakYeri, MiniPanoYeri, type KaynakDurumu, type KaynakVerileri } from './kaynak-verisi.tsx';
 
 const saatMetni = (zaman: number): string => new Date(zaman).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -16,8 +16,11 @@ const EN_COK_IS = 4;
 const ACIL_ADI: Readonly<Record<Aciliyet, string>> = { gecikmis: 'Gecikmiş', bekliyor: 'Bekliyor', bugun: 'Bugün', hafta: 'Bu hafta' };
 type Veriler = KaynakVerileri['veriler'];
 
-const isSatirlari = (tanim: WidgetTanimi, veriler: Veriler): IsSatiri[] =>
-  islerSirala(tanim.kaynaklar.flatMap((kaynak) => ((veriler.get(kaynak.anahtar) ?? []) as readonly IsKalemi[]).map((kalem) => ({ kalem, kaynak }))));
+const isSatirlari = (tanim: WidgetTanimi, veriler: Veriler, masaustu: boolean): IsSatiri[] =>
+  islerSirala(tanim.kaynaklar.flatMap((kaynak) => {
+    const kalemler = (veriler.get(kaynak.anahtar) ?? []) as readonly IsKalemi[];
+    return (masaustu ? masaustuKalemleri(kaynak, kalemler) : kalemler).map((kalem) => ({ kalem, kaynak }));
+  }));
 // Hepsi gelmeden "iş yok" denmez; hepsi düştüyse alınamadı.
 function isDurumu(tanim: WidgetTanimi, veriler: Veriler): null | undefined | true {
   const gelen = tanim.kaynaklar.map((k) => veriler.get(k.anahtar));
@@ -25,7 +28,7 @@ function isDurumu(tanim: WidgetTanimi, veriler: Veriler): null | undefined | tru
 }
 
 function Isler({ tanim, veriler }: { tanim: WidgetTanimi; veriler: Veriler }) {
-  const satirlar = isSatirlari(tanim, veriler);
+  const satirlar = isSatirlari(tanim, veriler, useContext(MasaustuBaglami));
   const durum = isDurumu(tanim, veriler);
   if (satirlar.length === 0) return durum === true ? <p className="tc-kg-durum">Şu an dikkat isteyen iş yok.</p> : <KucukDurum durum={durum} kip="widget" />;
   const kalan = satirlar.length - EN_COK_IS;
@@ -94,10 +97,11 @@ function Govde({ tanim, genis, veri }: { tanim: WidgetTanimi; genis: boolean; ve
 const TONU: Readonly<Partial<Record<Aciliyet, SayiTonu>>> = { gecikmis: 'dikkat', bekliyor: 'uyari' };
 // Şeritteki tek sayı. Mini panonun tek sayısı yoktur, şeride çıkmaz.
 export function SeritOgesi({ tanim, veri }: { tanim: WidgetTanimi; veri: KaynakVerileri }) {
+  const masaustu = useContext(MasaustuBaglami);
   const [kaynak] = tanim.kaynaklar;
   let ic: ReactNode;
   if (tanim.anahtar === DIKKAT) {
-    const satirlar = isSatirlari(tanim, veri.veriler);
+    const satirlar = isSatirlari(tanim, veri.veriler, masaustu);
     const durum = isDurumu(tanim, veri.veriler);
     const [enAcil] = satirlar;
     ic = durum === true || enAcil !== undefined ? <SeritSayisi deger={String(satirlar.length)} birim="iş" ton={enAcil && TONU[enAcil.kalem.aciliyet]} /> : <KucukDurum durum={durum} kip="serit" />;

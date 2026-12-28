@@ -586,6 +586,24 @@ export function katildigiEmirler(db: Db, emirIdleri: readonly number[]): Promise
   );
 }
 
+// 5247: duran parçanın sahibini bulan kural için işlerin soyu, tek sorguda. ustleri: ust_emir_id zinciri, en yakından en üste. ana: işin katıldığı en üst iş;
+// üstüne katılmak üzere ayrılmış kol kapanınca da üstünündür. ayrildiklari: hatalı parçasıyla bu kolu açan işler. kapanis: kapanma anı (saniye), açık işte 0.
+export interface EmirSoyu { id: number; ustleri: number[]; ana: number; ayrildiklari: number[]; kapali: boolean; kapanis: number }
+export const emirSoylari = (db: Db, emirIdleri: readonly number[]): Promise<EmirSoyu[]> => emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `WITH RECURSIVE u(id, ust, sira) AS (
+     SELECT e.id, e.ust_emir_id, 1 FROM uretim_emri e WHERE e.id = ANY($1::int[]) AND e.ust_emir_id IS NOT NULL
+     UNION ALL
+     SELECT u.id, e.ust_emir_id, u.sira + 1 FROM u JOIN uretim_emri e ON e.id = u.ust WHERE e.ust_emir_id IS NOT NULL AND u.sira < 20),
+   k(id, ana, sira) AS (
+     SELECT e.id, e.id, 0 FROM uretim_emri e WHERE e.id = ANY($1::int[])
+     UNION ALL
+     SELECT k.id, COALESCE(e.birlestigi_emir_id, e.ust_emir_id), k.sira + 1 FROM k JOIN uretim_emri e ON e.id = k.ana
+      WHERE k.sira < 20 AND (e.birlestigi_emir_id IS NOT NULL OR (e.durum IN ('bitti', 'iptal') AND e.birlesme_op_no IS NOT NULL AND e.ust_emir_id IS NOT NULL)))
+   SELECT e.id, ARRAY(SELECT u.ust FROM u WHERE u.id = e.id ORDER BY u.sira) AS ustleri, (SELECT k.ana FROM k WHERE k.id = e.id ORDER BY k.sira DESC LIMIT 1) AS ana,
+          ARRAY(SELECT DISTINCT h.uretim_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = e.id AND h.uretim_emri_id <> e.id) AS ayrildiklari,
+          e.durum IN ('bitti', 'iptal') AS kapali, COALESCE(extract(epoch FROM COALESCE(e.bitis, e.iptal)), 0)::float8 AS kapanis
+     FROM uretim_emri e WHERE e.id = ANY($1::int[])`, [[...new Set(emirIdleri)]]);
+
 export async function ustEmirVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM uretim_emri WHERE id = $1', [id])) !== null;
 }
@@ -727,6 +745,9 @@ export async function emirleriUstleriyleKilitle(db: Db, emirIdler: readonly numb
 // kilitler. Aynı emre yazan stok işlemleri birbirini beklemez.
 export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {
   if (emirId !== null) await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR KEY SHARE', [emirId]);
+}
+export async function emirleriStoktanOnceKilitle(db: Db, emirIdler: readonly number[]): Promise<void> {
+  if (emirIdler.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR KEY SHARE', [[...emirIdler]]);
 }
 // 4862: emirler, üstleri ve katıldıkları emirlerle (zincirle) birlikte tek sırada kilitlenir; birleşme ve sayım da üstten kola kilitler. Kolun
 // parçasını katıldığı emir kullanır: kolun eksisi kapanırken o emrin çıkışı yeniden yazılabilir. Dönen: kilitlenen emir ve katıldığı.

@@ -8,6 +8,7 @@ const ZODSUZ = [
   'atolye-sabitleri',
   'bakim-isleri',
   'denetim-adlari',
+  'denetim-dofu',
   'durum-gecis',
   'ekran-yollari',
   'etiket-kodu',
@@ -37,6 +38,7 @@ const ZODSUZ = [
   'islemler',
   'istek-kimligi',
   'izin-basamaklari',
+  'kapanan-kalite-formlari',
   'kayit-aramasi',
   'kimlik-no',
   'km-operasyon',
@@ -56,6 +58,7 @@ const ZODSUZ = [
   'pdf/belge-pdf',
   'pfmea',
   'plaka',
+  'plan-cikarilan',
   'plan-farki',
   'rol-gorunumleri',
   'sartname-degeri',
@@ -63,6 +66,7 @@ const ZODSUZ = [
   'satin-alma-form-pdf',
   'sayfa-tanimi',
   'sayfalar',
+  'sayfalar/kalite-merkezi',
   'sayim-yigini',
   'sevk-duragi',
   'sevk-yuku',
@@ -299,7 +303,7 @@ export default [
   // Kural seçicileri dosya girdisine göre yer değiştirir, birleşmez: her ağacın kendi seçicileri burada yeniden verilir. Saf
   // dosyada db yoktur; eşzamanlı db seçicisi burada hata düzeyindedir.
   {
-    files: ['sunucu/**/kurallar.ts'],
+    files: ['sunucu/**/kurallar.ts', 'sunucu/**/kurallar/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...ESZAMANLI_DB, ...DETERMINISTIK] },
   },
   {

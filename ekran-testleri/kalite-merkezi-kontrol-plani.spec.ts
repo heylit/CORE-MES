@@ -124,6 +124,32 @@ test.describe('yönetici', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  test('düzenlemede tablonun sonundaki düğme widget şeridinin altında kalmaz (5371 P7)', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name === 'g360', 'telefonda şerit yok');
+    await sahte(page, PFMEA, { ...PARCA, resimler: [{ ...RESIM, prosesKarakteristikleri: PROSES }] });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await expect(page.getByRole('region', { name: 'Widget şeridi' })).toBeVisible();
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    const ekle = p.getByRole('button', { name: 'Proses satırı ekle' });
+    await expect(ekle).toBeVisible();
+    // Panel kendi içinde, dar ekranda sayfa da kayar. Sona inilip yerler oturunca düğmenin ortasında şerit ya da yapışkan çubuk değil düğmenin kendisi durur.
+    let onceki = '';
+    await expect(async () => {
+      const [yer, ustteki] = await ekle.evaluate((d) => {
+        for (let k = d.parentElement; k !== null; k = k.parentElement) k.scrollTop = k.scrollHeight;
+        const r = d.getBoundingClientRect(), s = document.querySelector('.tc-wg-serit')?.getBoundingClientRect();
+        const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return [`${String(r.top)} ${String(s?.top)}`, el !== null && d.contains(el) ? 'düğme' : el?.closest('.tc-wg-serit') ? 'şerit' : 'başka'] as const;
+      });
+      const oturdu = yer === onceki;
+      onceki = yer;
+      expect(oturdu, 'yerler oturdu').toBe(true);
+      expect(ustteki).toBe('düğme');
+    }).toPass({ intervals: [400], timeout: 10_000 });
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-serit.png') });
+  });
+
   test('3970 a: PFMEA bağlı plan: yöntem ve zincir sütunu, proses satırı, eksik satırı; proses satırı düzenlemesi taşmaz', async ({ page, ag, ac }, bilgi) => {
     await sahte(page, PFMEA, { ...PARCA, resimler: [{ ...RESIM, prosesKarakteristikleri: PROSES }] });
     await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');

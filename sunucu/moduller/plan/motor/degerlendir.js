@@ -666,7 +666,8 @@ function yeniEmirler() {
   for (const r of Object.values(p.ops)) izli.add(r.job);
   if (!J) for (const id of p.fail || []) { const i = String(id).lastIndexOf('.'); if (i > 0) izli.add(String(id).slice(0, i)); }
   const biten = (DG_BITEN && DG_BITEN.siparis) || {};
-  return new Set((S.D.siparisler || []).map(s => s.id).filter(id => !izli.has(id) && !biten[id] && !(J && Object.hasOwn(J, id))));
+  const disarida = cikarmaOku(S); /* 5388: çıkarılmış emrin sonradan ayrılan partisi yerleşmez, ayrı adım istemez */
+  return new Set((S.D.siparisler || []).map(s => s.id).filter(id => !izli.has(id) && !biten[id] && !(J && Object.hasOwn(J, id)) && !disarida(String(id))));
 }
 /* Bekleyen değişikliği uygula. 4402: istekte yeni emir öteki değişikliklerle birlikteyse iki adımda çözülür. Önce yeni emirler çalışmadan
    geçici çıkarılıp öteki işler bugünkü kuralla dizilir; sonra o plan taban olur, öteki bütün işler yerinde kalır ve yeni emirler

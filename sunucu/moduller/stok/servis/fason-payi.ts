@@ -35,7 +35,7 @@ export async function fazlaninUstleri(db: Db, a: FasonAdimi): Promise<number[]> 
   return istemeyenUstler(db, [...new Set(hepsi)].filter((e) => !kendi.includes(e)), kendi);
 }
 
-// İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
+// İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça fasona gitmez (5432).
 export const FASON_KALITELERI: readonly KaliteDurumu[] = ['serbest', 'sartli'];
 const BUTUN_KALITELER: readonly KaliteDurumu[] = [...FASON_KALITELERI, 'karar_bekliyor', 'red'];
 

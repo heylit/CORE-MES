@@ -543,13 +543,15 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     // OP20 25 fazla sayılınca önündeki 40'ın 25'i fazladır; biri başka yere alınmışsa düşülemez.
     const f = await al('ORN-Y3B', await duzUrun('ORN-DZ-Y3'), DUZ);
     await ilerlet(f, [100, 85, 20]);
-    await o().sahip.sorgu("UPDATE stok_bakiye b SET miktar = 15 FROM stok_parti p WHERE p.id = b.parti_id AND p.uretim_emri_id = $1 AND b.konum_id = (SELECT id FROM stok_konum WHERE istasyon_id = $2)", [f.id, istasyon.b]);
+    const araMiktar = (miktar: number) => o().sahip.sorgu('UPDATE stok_bakiye b SET miktar = $3 FROM stok_parti p WHERE p.id = b.parti_id AND p.uretim_emri_id = $1 AND b.konum_id = (SELECT id FROM stok_konum WHERE istasyon_id = $2)', [f.id, istasyon.b, miktar]);
+    await araMiktar(15);
     const g = await govde(f, { girdiler: `${String(adimi(f, 10))}:${String(hammadde)}:0`, hammadde: null });
     const once2 = await yazilanlar();
     const r2 = await gonder(f, g);
     assert.equal(r2.statusCode, 409);
     assert.match(r2.body, /OP 20 · .*CORE stoğunda 10 .*eksik/);
     assert.deepEqual(await yazilanlar(), once2);
+    await araMiktar(40);
   });
 
   test('fazla ara parça emirli çıkıştır: üretime sarf sayılmaz, emrin sarfına ve olağan fişine girmez; eksik parça aynı yazımda girer', async () => {
@@ -1318,6 +1320,27 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id), await stokta(u.urun)], [80, 30, 0]);
     assert.ok((await fisNeti(id)).every((x) => x.m === 0), JSON.stringify(await fisNeti(id)));
     await satirReddi(g, { miktar: '10' }, 409, /geri alınmış/);
+  });
+
+  test('düzeltme yola çıkmış malzemeyi ve parçayı yerinden almaz; serbest kalan kadar düzeltilir', async () => {
+    const u = await kendiUrunu('ORN-F-Y');
+    const e = await al('ORN-FY', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const id = await yaz(e, { bitmisKarari: 'gir' });
+    const yolaCikar = async (malzemeId: number, miktar: string) => {
+      const b = (await o().sahip.tek<{ k: number; p: number | null }>('SELECT konum_id AS k, parti_id AS p FROM stok_bakiye WHERE malzeme_id = $1 AND miktar >= $2 LIMIT 1', [malzemeId, miktar]))!;
+      const hedef = await rafAc(`ORN-RFY${String(malzemeId)}`);
+      return (await tamam<{ teslim: { id: number; surum: number } }>(c.yazan, 'POST', '/stok/teslimler/gonder', { malzemeId, partiId: b.p, statuId: null, miktar, not: null, kaynakKimligi: randomUUID(), kaynak: { konumId: b.k }, hedef: { konumId: hedef } })).teslim;
+    };
+    assert.equal(await stokta(u.hm), 30, '80 in 50 si düşer');
+    await yolaCikar(u.hm, '25');
+    const h = await satiri(id, 'devreye_sarf');
+    await satirReddi(h, { miktar: '56' }, 409, /5 serbest var \(25 yolda\).*teslimi iptal edin/);
+    await duzeltildi(h, { miktar: '55' });
+    await yolaCikar(u.urun, '15');
+    const g = await satiri(id, 'devreye_giris');
+    await satirReddi(g, { miktar: '14' }, 409, /5 serbest var \(15 yolda\).*teslimi iptal edin/);
+    await duzeltildi(g, { miktar: '15' });
   });
 
   test('T69: bitmiş ve ara parça girişi karara bağlanan miktarı aşamaz, düşürülüp yeniden o miktara çıkabilir; yerinde olmayan parça düşürülemez', async () => {

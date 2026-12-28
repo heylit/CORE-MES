@@ -52,7 +52,7 @@ export async function fasonGkkKarariVer(
   if (son === null) throw dogrulama('Karar adedi sıfırdan büyük olmalı.', 'serbest');
   const adim = await fasonGkkKarariniIsle(db, kullanici.id, isEmriId, { saglamToplam: son.kabulAdet, bekleyen: son.bekleyenAdet });
   if (son.bekleyenAdet === 0) await fasonGkkBildir(db, kullanici, isEmriId);
-  return { bekleyenAdet: son.bekleyenAdet, adimKapandi: adim.kapandi };
+  return { bekleyenAdet: son.bekleyenAdet, adimKapandi: adim.kapandi, acikKaldi: adim.acikKaldi };
 }
 
 // Fason adımı "Fasonu tamamla" ile kapandı: dönüşlerin hepsine karar önceden verildiyse (bekleyen 0) arkadaki GKK adımı burada kapanır.

@@ -25,7 +25,7 @@ import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firma
 import type { FirmaDegistiOlayi, FirmaKonumu } from '../musteri-tedarikci/disari.ts';
 import type { AyarDegistiOlayi } from '../ayarlar/disari.ts';
 import { sevkEdilecekKalemler, siparisinSatirOzetleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { donmusFasonGidisleri, emirNolari, fasonDonusAcigi, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import type { EmirBittiOlayi, FasonHareketiOlayi, FasonTamamlandiOlayi } from '../uretim-emirleri/disari.ts';
 import { talepNolari } from '../satin-alma/disari.ts';
 import type { AlimOlayi } from '../satin-alma/disari.ts';
@@ -715,7 +715,7 @@ export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<voi
 export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Promise<void> {
   const h = await fasonHareketiOzeti(db, olay.hareketId);
   if (h?.yon === 'donus') {
-    await sorgu.fasonKalemleriniKapat(db, h.isEmriId, olay.kisiId, 'gonderilen');
+    await sorgu.fasonKalemleriniKapat(db, h.isEmriId, olay.kisiId, { donmeyen: await fasonDonusAcigi(db, h.uretimEmriId, h.isEmriId) ?? 0 });
     return;
   }
   if (h === null || h.yon !== 'gidis' || h.adet <= 0) return;
@@ -810,7 +810,7 @@ export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
     if (a.siparisSatiriId !== undefined && eskiIstekiler.has(a.firmaId)) continue;
     const alan = alimAlanlari(a);
     const gidisBekleyenId = alan.isEmriId === null || a.siparisSatiriId === undefined ? null
-      : await fasonAlimininGidisi(db, { isEmriId: alan.isEmriId, firmaId: a.firmaId, tasima: a.tasima ?? 'biz', kisiId: olay.kisiId });
+      : await fasonAlimininGidisi(db, { isEmriId: alan.isEmriId, firmaId: a.firmaId });
     await sorgu.bekleyenEkle(db, {
       kaynak: 'alim', yon: 'gelis', uretimEmriId: alan.uretimEmriId, fasonHareketId: null, talepId: olay.talepId, firmaId: a.firmaId, malzemeNo: alan.malzemeNo,
       adet: alan.adet, istenenTarih: a.istenenTarih, isId: null, isEmriId: alan.isEmriId, siparisSatiriId: a.siparisSatiriId ?? null, gidisBekleyenId,

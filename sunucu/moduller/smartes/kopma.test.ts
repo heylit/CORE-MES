@@ -402,8 +402,10 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
       `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, ust_emir_id, bolunme_sira) VALUES ('ORN-KOL', 'ORN-P', 'ORN', 1, $1, $2, $3, $4, 1)`, [k.urun.a.istasyonId, yoneticiId, k.kart, k.id]));
     await durur('kol', k, /^Emrin açık kolu ya da partisi var/, null);
     const a = await al(await duzUrun());
-    await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'karar_bekliyor' WHERE konum_id IN (SELECT id FROM stok_konum WHERE istasyon_id = $1) AND statu_id IS NOT NULL", [a.urun.b.istasyonId]);
+    const araDurumu = (durum: string) => o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $2 WHERE konum_id IN (SELECT id FROM stok_konum WHERE istasyon_id = $1) AND statu_id IS NOT NULL', [a.urun.b.istasyonId, durum]);
+    await araDurumu('karar_bekliyor');
     await durur('ara parça', a, /çıktısının 40.* kadarı kullanılabilir stokta değil/, 'stok');
+    await araDurumu('serbest');
     const silinmis = await al(await duzUrun());
     await o().sahip.sorgu('UPDATE smartes_is_emri SET silindi = true WHERE smartes_id = $1', [silinmis.satirlar[1]!.id]);
     await durur('silinmiş', silinmis, YENIDEN_SATIR_YOK, 'eksik-emirler');

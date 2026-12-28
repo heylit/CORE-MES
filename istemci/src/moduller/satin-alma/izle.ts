@@ -4,7 +4,7 @@ const kapali: Beklenti = { pencere: 0 };
 const acik: Beklenti = { pencere: 1 };
 // Talep açma: kartı olan malzeme ve kartı olmayan malzeme.
 const YENI: Hedef = { dugme: 'Yeni talep', tam: true };
-const MALZEME: Extract<Hedef, { alan: string }> = { alan: 'Malzeme', pencere: true }, MIKTAR: Extract<Hedef, { alan: string }> = { alan: 'Miktar', pencere: true };
+const MALZEME: Extract<Hedef, { alan: string }> = { alan: 'Malzeme', tam: true, pencere: true }, MIKTAR: Extract<Hedef, { alan: string }> = { alan: 'Miktar', pencere: true };
 const BULUNAN = '.sa-talep-sonuc', KALEM = '.sa-talep-malzeme', LISTE = '.sa-taleplerim tbody';
 const SON = `${LISTE} tr[data-satir]:first-child`;
 // Telefonda satır kısa kayıttır: durum rozette, ad başlıktadır.

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
 import { malzemeLogoParcalariniKur } from '../../../ortak/arayuz/index.ts';
 import { MALZEME_LOGO_PARCALARI } from '../../malzemeler/disari.ts';
@@ -72,17 +73,16 @@ describe('4088 Yeni talep formu düzeni', () => {
       { id: 72, emirNo: 'ORN-UE-72', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: null },
     ] } });
     const ust = within(bolum('Talep bilgisi'));
-    await ust.findByRole('option', { name: /ORN-UE-71/ });
     const tarih = ust.getByLabelText('İhtiyaç tarihi') as HTMLInputElement;
     const g = new Date('2027-02-10T00:00:00').toLocaleDateString('tr-TR');
-    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '71' } });
+    await listedenSec(ust.getByLabelText('Üretim emri'), /^ORN-UE-71/);
     expect(ust.getByText(`Sipariş termini ${g}`)).toBeTruthy();
     expect(tarih.value).toBe('');
     fireEvent.change(tarih, { target: { value: '2027-02-10' } });
     expect(ust.getByText(`Sipariş termini ${g}; ihtiyaç tarihi aynı gün, üretime süre kalmaz`)).toBeTruthy();
     fireEvent.change(tarih, { target: { value: '2027-02-12' } });
     expect(ust.getByText(`Sipariş termini ${g}; ihtiyaç tarihi 2 gün sonra`)).toBeTruthy();
-    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '72' } });
+    await listedenSec(ust.getByLabelText('Üretim emri'), /^ORN-UE-72/);
     expect(ust.queryByText(/Sipariş termini/)).toBeNull();
   });
 
@@ -92,15 +92,14 @@ describe('4088 Yeni talep formu düzeni', () => {
       { id: 72, emirNo: 'ORN-UE-72', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: null },
     ] } });
     const ust = within(bolum('Talep bilgisi')), kalem = within(bolum('Kalemler'));
-    await ust.findByRole('option', { name: /ORN-UE-71/ });
     const not = `Sipariş termini ${new Date('2027-02-10T00:00:00').toLocaleDateString('tr-TR')}`;
     const sayi = () => [ust.queryAllByText(not).length, kalem.queryAllByText(not).length];
-    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '72' } });
-    fireEvent.change(kalem.getByLabelText('Kalemin üretim emri'), { target: { value: '71' } });
+    await listedenSec(ust.getByLabelText('Üretim emri'), /^ORN-UE-72/);
+    await listedenSec(kalem.getByLabelText('Kalemin üretim emri'), /^ORN-UE-71/);
     expect(sayi()).toEqual([0, 1]);
-    fireEvent.change(kalem.getByLabelText('Kalemin üretim emri'), { target: { value: '72' } });
+    await listedenSec(kalem.getByLabelText('Kalemin üretim emri'), /^ORN-UE-72/);
     expect(sayi()).toEqual([0, 0]);
-    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '71' } });
+    await listedenSec(ust.getByLabelText('Üretim emri'), /^ORN-UE-71/);
     expect(sayi()).toEqual([1, 0]);
     fireEvent.change(kalem.getByLabelText('Kalemin ihtiyaç tarihi'), { target: { value: '2027-01-20' } });
     expect(sayi()).toEqual([1, 1]);
@@ -123,7 +122,7 @@ describe('4088 Yeni talep formu düzeni', () => {
     kur();
     expect(screen.getAllByText('zorunlu alan')).toHaveLength(1);
     const basliklar = [...bolum('Kalemler').querySelectorAll('.tc-kt-baslik > .tc-kt-hucre')].filter((h) => h.querySelector('.tc-alan-zorunlu') !== null).map((h) => h.textContent?.replace('*', '').trim());
-    expect(basliklar).toEqual(['Malzeme', 'Miktar']);
+    expect(basliklar).toEqual(['Malzeme adı', 'Miktar']);
     expect(within(bolum('Talep bilgisi')).getByText(/Talep türü/).querySelector('.tc-alan-zorunlu')).not.toBeNull();
   });
 
@@ -301,8 +300,7 @@ describe('4507 madde 1: talebin projesi', () => {
   it('emirsiz talepte proje seçilir ve gönderilir; emir seçilince proje emirden gelir, salt okunurdur, önce seçilen proje gönderilmez', async () => {
     const gonderilen = kur({ basarili: true });
     const bilgi = bolum('Talep bilgisi');
-    await waitFor(() => expect(within(bilgi).getAllByRole('option').some((o) => o.textContent === 'ORN-PRJ-6 · ORN diğer proje')).toBe(true));
-    fireEvent.change(within(bilgi).getByLabelText(/^Proje/), { target: { value: '6' } });
+    await listedenSec(within(bilgi).getByLabelText('Proje'), 'ORN-PRJ-6 · ORN diğer proje');
     adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
@@ -310,10 +308,9 @@ describe('4507 madde 1: talebin projesi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toMatchObject({ uretimEmriId: null, projeId: 6 });
-    await waitFor(() => expect(within(bilgi).getAllByRole('option').some((o) => o.textContent === 'ORN-UE-0031 · ORN-P-31 ORN parça')).toBe(true));
     // Önce proje seçilir, sonra emir: emrin projesi geçerlidir, seçilen proje gönderilmez.
-    fireEvent.change(within(bilgi).getByLabelText(/^Proje/), { target: { value: '6' } });
-    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '31' } });
+    await listedenSec(within(bilgi).getByLabelText('Proje'), 'ORN-PRJ-6 · ORN diğer proje');
+    await listedenSec(within(bilgi).getByLabelText('Üretim emri'), /^ORN-UE-0031/);
     const proje = within(bilgi).getByLabelText(/^Proje/) as HTMLInputElement;
     expect([proje.tagName, proje.value, proje.readOnly]).toEqual(['INPUT', 'ORN-PRJ-5 · ORN proje', true]);
     adiylaYaz();
@@ -324,11 +321,10 @@ describe('4507 madde 1: talebin projesi', () => {
     await waitFor(() => expect(gonderilen).toHaveLength(2));
     expect(gonderilen[1]).toMatchObject({ uretimEmriId: 31, projeId: null });
     // Emir kalkınca proje seçimi boş gelir; önce seçilen proje geri gelmez ve gönderilmez.
-    await waitFor(() => expect(within(bilgi).getAllByRole('option').some((o) => o.textContent === 'ORN-UE-0031 · ORN-P-31 ORN parça')).toBe(true));
-    fireEvent.change(within(bilgi).getByLabelText(/^Proje/), { target: { value: '6' } });
-    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '31' } });
-    fireEvent.change(within(bilgi).getByLabelText('Üretim emri'), { target: { value: '' } });
-    expect((within(bilgi).getByLabelText(/^Proje/) as HTMLSelectElement).value).toBe('');
+    await listedenSec(within(bilgi).getByLabelText('Proje'), 'ORN-PRJ-6 · ORN diğer proje');
+    await listedenSec(within(bilgi).getByLabelText('Üretim emri'), /^ORN-UE-0031/);
+    await listedenSec(within(bilgi).getByLabelText('Üretim emri'), 'Üretim emrine bağlı değil');
+    expect(within(bilgi).getByLabelText('Proje').textContent).toBe('Projeye bağlı değil');
     adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });

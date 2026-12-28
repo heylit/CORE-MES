@@ -41,7 +41,9 @@ export async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId:
     ? (kendi.uretimLotNo === null ? kendi : await sorgular.refakatPartisiBul(db, await bugunkuLot(db, uretimEmriId, kendi.id)))
     : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
   const ustEmirId = r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
-  const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimEmriId === ustEmirId && r.uretimLotNo !== null;
+  // Kolda yeniden hatalı bulunan parça ayrı bir kola geçer; ayrıldığı lot kardeş kolundur.
+  const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && ustEmirId !== null
+    && (r.uretimEmriId === ustEmirId || (await uretimEmriOzeti(db, r.uretimEmriId))?.ustEmirId === ustEmirId);
   // 4620 D7c2: emre katılmış kolun numaralı lotu (kolda doğan -W) emrin kendi lotu gibi okutulur.
   const kolLotu = r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && (await emrinBirlesmisKollari(db, uretimEmriId)).includes(r.uretimEmriId);
   const engel = ustLotu || kolLotu ? (r.durum === 'iptal' ? iptalKartIletisi(r) : null) : refakatSayimEngeli(r, uretimEmriId, ustEmirId);
@@ -120,6 +122,8 @@ export interface HurdaSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; hurdaNedeniId: number; fark: string; refakatPartisiId?: number | null;
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
+  // Rework ve tekrar adımında orada olmayan parçanın hurdası (5334): kabul edilmiş parçadan düşer, düşülen miktar döner.
+  fazlasi?: (db: Db, y: UretimYazimi, isEmriId: number, fark: bigint, miktar: bigint) => Promise<bigint>;
 }
 export const SAYIM_ACIKLAMASI = 'Üretim sayımı';
 export type HurdaYansimasi = Omit<HurdaSayimiYansimasi, 'hurdaNedeniId'>;
@@ -129,6 +133,10 @@ export interface KararBorcu { sayim: HurdaYansimasi; saglam: bigint; hurda: bigi
 // bekleyen: kararı verilmemiş, sayımı yansımamış adet.
 export interface KararBorclari { adet: bigint; bekleyen: bigint; borclar: KararBorcu[] }
 // kalite: sayımın kalite durumu; ürün bununla tüketilen girdinin en kötüsünü alır (138 a).
+// adet: azaltılan, kalan: azaltmadan sonra adımda kalan sayı (binde); istenen: azaltılanın malzeme karşılığı.
+export interface Azalis { adet: bigint; kalan: bigint; durdurmaz: boolean }
+export type AzalisIstegi = Azalis & { istenen: bigint };
+export interface DonenParca { malzemeId: number; statuId: number | null; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 export interface UretimYazimi {
   uretimEmriId: number; kisiId: number; konumId: number; malzemeId: number; aciklama: string; kalite?: KaliteDurumu; isEmriId?: number | null; kart?: SayimKarti;
   // Kalite kararında hurdanın parçasını işleyen adım (4694): kolda parçayı üst emir bırakmıştır, yeri ve partisi oradan aranır.
@@ -137,8 +145,12 @@ export interface UretimYazimi {
   uyarilar?: Set<string>;
   // Adımın düştüğü lotsuz ara parçaların kartları (4748): emrin açık eksisi bunlarla kapanabilir.
   lotsuzDusen?: Set<number>;
+  // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.
+  azalma?: { azalis: AzalisIstegi; tavan?: (kalite: KaliteDurumu, istenen: bigint) => bigint };
   // Fason dönüşü: dönen parça firmada gerçek stoktur (5020), elle verilenden mahsup edilmez.
   tasinanStokta?: true;
+  // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
+  donenler?: readonly DonenParca[];
 }
 // İş 558, 562: girdi yalnız bu istasyondan düşülür (kartın partileri önce); depo, kabul (fason dönüşü dahil) ve başka istasyon
 // aranmaz. Yetmeyen varsa sayım yazılmaz (kart 3340).

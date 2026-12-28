@@ -66,7 +66,8 @@ export interface TaslakYazici {
   mesgul: boolean;
   diziliyor: boolean;
   hata: string | null;
-  yaz: (k: TaslakKomutu, dizme?: boolean) => Promise<boolean>;
+  // yazilinca: komutun yazıldığı cevap, dizmeden önce (neyin yapıldığı ve yapılmadığı oradan okunur).
+  yaz: (k: TaslakKomutu, dizme?: boolean, yazilinca?: (r: TaslakCevabi) => void) => Promise<boolean>;
   diz: () => Promise<boolean>;
   dizIsler: (isler: readonly string[]) => Promise<boolean>;
   degerlendir: (istek: DegerlendirmeIstegi) => Promise<{ is: string; cevap: DegerlendirmeCevabi }>;
@@ -137,15 +138,16 @@ export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u
   }, [calis, degerlendir, dizmeyiYaz, bildir]);
   const diz = useCallback((): Promise<boolean> => dizIsler(dizmeIsleri(calismaOku(son.current?.calisma ?? null))), [dizIsler]);
 
-  const komutYaz = useCallback(async (k: TaslakKomutu, dizme: boolean): Promise<boolean> => {
+  const komutYaz = useCallback(async (k: TaslakKomutu, dizme: boolean, yazilinca?: (r: TaslakCevabi) => void): Promise<boolean> => {
     const r = await calis(() => u.post<TaslakCevabi>(`${YOL}/komut`, { taslakSurumu: surum(), komut: k }), 'Değişiklik yazılamadı');
     if (r === null) return false;
     koy(r);
+    yazilinca?.(r);
     if (dizme) await diz();
     return true;
   }, [calis, u, koy, diz]);
-  const yaz = useCallback(async (k: TaslakKomutu, dizme = true): Promise<boolean> => {
-    const tamam = await komutYaz(k, dizme);
+  const yaz = useCallback(async (k: TaslakKomutu, dizme = true, yazilinca?: (r: TaslakCevabi) => void): Promise<boolean> => {
+    const tamam = await komutYaz(k, dizme, yazilinca);
     if (tamam) ileriKur([]);
     return tamam;
   }, [komutYaz, ileriKur]);

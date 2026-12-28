@@ -219,7 +219,7 @@ export const isDurumuGovdesi = z.object({ durum: z.enum(['tamamlandi', 'yapilama
 // biz: sevkiyat aracı götürür ya da alır. firma: firma kendisi alır ya da getirir; iş açılmaz, depo hareketi yine yapılır.
 export const TASIMA = z.enum(['biz', 'firma']);
 // Taşımayı son yazanın yeri (959 b): Tüm işler, satın alma siparişinin teslim yöntemi, sevkiyat ekranı; göç öncesi kayıtlar otomatik.
-export const SON_YAZAN_YERI = z.enum(['tum-isler', 'satin-alma', 'sevkiyat', 'otomatik']);
+export const SON_YAZAN_YERI = z.enum(['tum-isler', 'satin-alma', 'sevkiyat', 'otomatik', 'depo']);
 // fason (4731): üretim emri olmayan parçanın fasona gönderimi; yalnız stokun Depo işleri komutu açar, elle iş formu açmaz.
 // malzeme, evrak, arac: siparişsiz malzeme alma, evrak ve araç bakımı. Depo işi doğurmaz, stok yazmaz; işin sonucu girilince kapanır.
 export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'diger', 'fason', 'malzeme', 'evrak', 'arac']);
@@ -248,7 +248,8 @@ export const tumIsSatiri = z.object({
   tasima: TASIMA.nullable(), elleTuru: ELLE_TURU.nullable(), aciklama: z.string().nullable(),
   is: z.object({ id: z.number().int(), tarih, durum: IS_DURUMU, tetiklendi: zamanSemasi.nullable() }).nullable(),
   // Depo son çıkışı ya da kabulü; kısmi kabulde kabulAdet gelen toplamıdır, kalem açık kalır.
-  depo: z.object({ zaman: zamanSemasi.nullable(), kisiAd: z.string().nullable(), kabulAdet: ondalikMetinSemasi.nullable() }).nullable(),
+  // arac, sofor: onaylı araç planı olmadan giden "Bizim araç" gönderimde seçilenler; soforCakismasi: şoförün o gün planında olduğu öteki araçlar (5416).
+  depo: z.object({ zaman: zamanSemasi.nullable(), kisiAd: z.string().nullable(), kabulAdet: ondalikMetinSemasi.nullable(), arac: z.string().nullable().optional(), sofor: z.string().nullable().optional(), soforCakismasi: z.string().optional() }).nullable(),
   erken: z.object({ zaman: zamanSemasi, kisiAd: z.string().nullable(), gerekce: z.string() }).nullable(),
   sonYazan: z.object({ zaman: zamanSemasi, kisiAd: z.string().nullable(), yer: SON_YAZAN_YERI }).nullable(),
   // Gidişin dönüşü ya da dönüşün gidişi (fason ve dönüşlü elle iş).

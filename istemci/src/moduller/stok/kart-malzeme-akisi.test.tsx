@@ -96,7 +96,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama' } })] })),
     });
     ciz(cevap());
-    await waitFor(async () => expect(await cumle()).toMatch(/Sıradaki: OP 30 Kaplama, fason\. Parçayı istasyonda bırakın; depo alacak\./));
+    await waitFor(async () => expect(await cumle()).toMatch(/Sıradaki: OP 30 Kaplama, fason\. Parçayı istasyonun çıkış alanına bırakın; depo alacak\./));
     expect(within(await blok()).queryByRole('button')).toBeNull();
     cleanup();
     sunucuKur(OPERATOR, { ...AKIS,

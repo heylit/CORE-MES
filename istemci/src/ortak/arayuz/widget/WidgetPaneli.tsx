@@ -1,26 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
-import type { RolGorunumu } from '#paylasilan/rol-gorunumleri.ts';
 import type { Komut } from '../../rota/komutlar.ts';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
 import { yaziAlani } from '../KisayolYardimi.tsx';
 import { Simge } from '../Simge.tsx';
 import { useTelefon } from '../telefon.ts';
-import { EN_COK_TUS, TUS_SINIRI, WIDGET_SINIRI, cizilecekler, hazirWidgetlar, kaydedilecek, kaydir, tusSecenekleri, yerineBirak, type PanelYeri, type WidgetTanimi } from './dizilim.ts';
-import { KaynakYeri, useKaynakDurumlari, useKaynakVerileri, type KaynakDurumu } from './kaynak-verisi.tsx';
+import { TUS_SINIRI, WIDGET_SINIRI, kaydedilecek, kaydir, seritWidgetlari, yerineBirak, type Dizilim, type PanelYeri, type WidgetSecimi, type WidgetTanimi } from './dizilim.ts';
+import { GizliKaynaklar, enYeni, useKaynakDurumlari, useKaynakVerileri, widgetDurumu } from './kaynak-verisi.tsx';
 import { EN_COK_SAYDAM, usePanelAyari, type PanelDurumu } from './panel-ayari.ts';
 import { useYer } from './yer.ts';
 import { SeritOgesi, Tuslar, Widget, saatMetni, type TusEylemleri, type WidgetEylemleri } from './WidgetIcerik.tsx';
-import { WidgetYenileyici } from './yenileme.ts';
 import './widget.css';
-
-// null: kişi hiç seçmedi, rolünün hazır dizilimi çizilir; o durumda genis okunmaz, genişliği kaynağın bildirimi verir.
-export interface WidgetSecimi { secim: readonly string[] | null; tuslar: readonly string[] | null; genis: readonly string[] }
 
 interface Ozellikler {
   kisiId: number;
-  roller: readonly RolGorunumu[];
+  dizilim: Dizilim;
   widgetlar: readonly WidgetTanimi[];
   komutlar: readonly Komut[];
   // Programda duran bütün anahtarlar (yetkiden bağımsız): kayıttan yalnız kalkmış olan atılır.
@@ -28,10 +22,9 @@ interface Ozellikler {
   secim: WidgetSecimi;
   secimYaz: (secim: WidgetSecimi) => void;
   yer: Exclude<PanelYeri, 'yok'>;
-  oturumuYenile: () => Promise<unknown>;
+  // Verilmezse bu tarayıcıda masaüstü penceresi yoktur (telefon, Firefox, Safari) ya da oraya çıkacak bir şey yoktur.
+  masaustu?: { acik: boolean; degistir: () => void };
 }
-
-const SERIT_SAYISI = 3;
 
 export const seritVarMi = (yer: PanelYeri, telefon: boolean): boolean => yer === 'tam' && !telefon;
 export const gorunurMu = (durum: PanelDurumu, seritVar: boolean): boolean => durum === 'acik' || (durum === 'serit' && seritVar);
@@ -45,15 +38,7 @@ function Arac({ simge, ad, basili, yap }: { simge: SimgeAdi; ad: string; basili?
   return <button type="button" className="tc-wg-arac" aria-label={ad} title={ad} aria-pressed={basili} onClick={yap}><Simge ad={simge} boyut="k" /></button>;
 }
 
-const enYeni = (durumlar: ReadonlyMap<string, KaynakDurumu>): number => Math.max(0, ...[...durumlar.values()].map((d) => d.saat));
-function widgetDurumu(tanim: WidgetTanimi, durumlar: ReadonlyMap<string, KaynakDurumu>): KaynakDurumu | undefined {
-  const l = (tanim.mini === undefined ? tanim.kaynaklar.map((k) => k.anahtar) : [tanim.anahtar]).flatMap((a) => durumlar.get(a) ?? []);
-  const hatali = l.filter((d) => d.hata);
-  return hatali.length === 0 ? undefined : { hata: true, saat: Math.min(...hatali.map((d) => d.saat)) };
-}
-
-export function WidgetPaneli({ kisiId, roller, widgetlar, komutlar, bilinen, secim, secimYaz, yer, oturumuYenile }: Ozellikler) {
-  const ana = useQueryClient();
+export function WidgetPaneli({ kisiId, dizilim, widgetlar, komutlar, bilinen, secim, secimYaz, yer, masaustu }: Ozellikler) {
   const telefon = useTelefon();
   const konum = useLocation();
   const [ayar, ayarla] = usePanelAyari(kisiId);
@@ -66,17 +51,8 @@ export function WidgetPaneli({ kisiId, roller, widgetlar, komutlar, bilinen, sec
   const acik = ayar.durum === 'acik';
   const serit = ayar.durum === 'serit' && seritVar;
 
-  const cizilen = cizilecekler(secim.secim, hazirWidgetlar(roller, widgetlar), widgetlar);
-  const secenekler = tusSecenekleri(roller, komutlar);
-  const tuslar = cizilecekler(secim.tuslar, secenekler.slice(0, EN_COK_TUS).map((k) => k.anahtar), komutlar.filter((k) => k.kisa !== undefined)).slice(0, TUS_SINIRI);
-  const genisler = new Set(secim.secim === null ? widgetlar.filter((w) => w.genis).map((w) => w.anahtar) : secim.genis);
-  const seritte = cizilen.filter((w) => w.mini === undefined).slice(0, SERIT_SAYISI);
-  const gorunen = acik ? cizilen : serit ? seritte : [];
-
-  // Yetki listesi değişince yenileyici baştan kurulur: reddedilen kaynak yeni yetkiyle yeniden denenir.
-  const yetkiIzi = widgetlar.map((w) => w.anahtar).join();
-  const etkin = gorunen.length > 0;
-  useEffect(() => (etkin ? new WidgetYenileyici(ana, { oturumuYenile }).basla() : undefined), [ana, oturumuYenile, etkin, yetkiIzi]);
+  const { cizilen, genisler, tuslar, tusSecenekleri: secenekler } = dizilim;
+  const seritte = seritWidgetlari(cizilen);
 
   const { tutamak, tus } = useYer(kutu, {
     yer: ayar.yer, yerYaz: (y) => { ayarla({ yer: y }); }, sabit: telefon, altlik: serit && ayar.yer === null, iz: `${konum.pathname}|${ayar.durum}|${String(duzenle)}`,
@@ -120,8 +96,7 @@ export function WidgetPaneli({ kisiId, roller, widgetlar, komutlar, bilinen, sec
   useLayoutEffect(() => { kutu.current?.style.setProperty('--tc-wg-dolu', `${String(100 - ayar.saydam)}%`); });
 
   if (!acik && !serit) return null;
-  const kaynaklar = [...new Map(gorunen.flatMap((w) => w.kaynaklar).filter((k) => k.tur !== 'grafik').map((k) => [k.anahtar, k])).values()];
-  const gizliKaynaklar = <div hidden>{kaynaklar.map((k) => <KaynakYeri key={k.anahtar} kaynak={k} kip="widget" bildir={veri.bildir} />)}</div>;
+  const gizliKaynaklar = <GizliKaynaklar widgetlar={acik ? cizilen : seritte} bildir={veri.bildir} />;
 
   if (serit) {
     const kapat = (o: KeyboardEvent) => { if (o.key === 'Escape' && tusAcik) { o.stopPropagation(); tusAcikYaz(false); kutu.current?.querySelector<HTMLElement>('.tc-wg-tus-ac')?.focus(); } };
@@ -132,7 +107,7 @@ export function WidgetPaneli({ kisiId, roller, widgetlar, komutlar, bilinen, sec
         <button type="button" className="tc-wg-serit-ac" aria-expanded={false} title="Widget panelini aç (Alt W)" onClick={() => { gec('acik'); }}>
           {seritte.map((w) => <SeritOgesi key={w.anahtar} tanim={w} veri={veri} />)}
           {seritte.length === 0 && <span>Widget’lar</span>}
-          <span className="tc-wg-okunur">Widget panelini aç</span><Simge ad="up" boyut="k" />
+          <span className="tc-wg-okunur">Widget panelini aç</span><Simge ad="chev-down" boyut="k" />
         </button>
         {tuslar.length > 0 && <button type="button" className="tc-wg-arac tc-wg-tus-ac" aria-label="Pratik tuşlar" title="Pratik tuşlar" aria-expanded={tusAcik} onClick={() => { tusAcikYaz(!tusAcik); }}><Simge ad="plus" boyut="k" /></button>}
         {tusAcik && <div className="tc-wg-cam tc-wg-tus-kutusu"><Tuslar tuslar={tuslar} veriler={veri.veriler} gidince={() => { tusAcikYaz(false); }} /></div>}
@@ -181,6 +156,7 @@ export function WidgetPaneli({ kisiId, roller, widgetlar, komutlar, bilinen, sec
         <h2>Widget paneli</h2>
         <small className="mono" title="Son yenileme">{saat > 0 ? saatMetni(saat) : ''}</small>
         <Arac simge={duzenle ? 'check' : 'edit'} ad={duzenle ? 'Düzenlemeyi bitir' : 'Düzenle'} basili={duzenle} yap={() => { duzenleYaz(!duzenle); }} />
+        {masaustu !== undefined && !telefon && <Arac simge="laptop" ad={masaustu.acik ? 'Masaüstünden kaldır' : 'Masaüstüne al'} basili={masaustu.acik} yap={masaustu.degistir} />}
         <Arac simge="minus" ad="Küçült" yap={() => { gec('serit'); }} />
       </div>
       <div className="tc-wg-kayan">
@@ -206,6 +182,7 @@ export function WidgetPaneli({ kisiId, roller, widgetlar, komutlar, bilinen, sec
               <input type="range" min={0} max={EN_COK_SAYDAM} step={5} value={ayar.saydam} onChange={(o) => { ayarla({ saydam: Number(o.target.value) }); }} />
               <b className="mono">%{ayar.saydam}</b>
             </label>
+            <small className="tc-wg-dolu-notu">Performans kipinde, yüksek kontrastta ve saydamlığı azaltılmış ekranda yüzey dolu kalır.</small>
             {(secim.secim !== null || secim.tuslar !== null || ayar.yer !== null) && (
               <button type="button" className="tc-wg-sifirla" onClick={() => { ayarla({ yer: null }); secimYaz({ secim: null, tuslar: null, genis: [] }); }}><Simge ad="rotate" boyut="k" />Hazır dizilime dön</button>
             )}

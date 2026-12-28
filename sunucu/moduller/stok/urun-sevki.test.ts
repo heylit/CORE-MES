@@ -406,7 +406,7 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     const c = await istek<{ is: { id: number } }>('depo', 'POST', `/sevkiyat/bekleyenler/${kalemId}/ise-cevir`, isGovdesi(tarih, nokta));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const isId = c.govde.is.id;
-    assert.equal((await depoListesi()).some((x) => x.kalemId === kalemId), false, 'tetiklenmeden depoya düşmez');
+    assert.match((await depoListesi()).find((x) => x.kalemId === kalemId)?.neden ?? '', /^Araca verilmesi bekleniyor/, 'araca verilmeden de listededir (5416); araç yüklemesinin çıkışı planı bekler');
     assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${kalemId}/cikis`)).durum, 409);
 
     assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${isId}/tetikle`)).durum, 200);
@@ -488,13 +488,15 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.deepEqual((await ikisi())[1], [b], 'red parça çıktıysa lotu yazılır');
   });
 
-  test('5313: çıkıştan önce karar bekleyen lot sayılmaz; iki lottan çıkan sevk ikisini de verir; stoğu ve lotu olmayan emir boştur', async () => {
+  test('5313: çıkıştan önce karar bekleyen lot yalnız serbest parça yetmiyorsa sayılır; iki lottan çıkan sevk ikisini de verir; stoğu ve lotu olmayan emir boştur', async () => {
     const id = await bitenEmir(6);
     const [a, b] = [await ilkLot(id), await ikinciLot(id, '4')];
     const kalem = { kalemId: 2147483001, uretimEmriId: id };
     assert.deepEqual(await etiketLotlari({ ...kalem, adet: '5' }), [a, b].toSorted());
     await kaliteYap(b, 'karar_bekliyor');
-    assert.deepEqual(await etiketLotlari({ ...kalem, adet: '10' }), [a]);
+    const emrinki = (await o().sahip.tek<{ id: number }>('SELECT id::int AS id FROM sevkiyat_bekleyen WHERE uretim_emri_id = $1', [id]))!.id;
+    assert.deepEqual(await etiketLotlari({ kalemId: emrinki, uretimEmriId: id, adet: '6' }), [a]);
+    assert.deepEqual(await etiketLotlari({ ...kalem, adet: '4' }), [a, b].toSorted(), 'iki sevk 10 adet bekliyor: eksik 4 adet kararı bekleyen lottan tamamlanabilir');
     await kaliteYap(b, 'serbest');
     const s: UrunSevkSatiri = { isId: ++isNo, uretimEmriId: id, adet: '8', firmaId: await musteriKur() };
     await gecis(s, 'planlandi', 'yolda');
@@ -546,6 +548,43 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.deepEqual(await etiketLotlari({ kalemId, uretimEmriId: id, adet: '6' }), [a]);
   });
 
+  test('5313: etikette yalnız emrin gerçekten bekleyen sevkleri toplanır: kaldırılan, işi iptal edilen, yola çıkmış ve başka emrin sevki sayılmaz; adedi bilinmeyen sayılır', async () => {
+    const [id, baska] = [await bitenEmir(6), await bitenEmir(9)];
+    const [a, b] = [await ilkLot(id), await ikinciLot(id, '4')];
+    const alan = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT min(id), 'ORN-SEVK-5313-C', 'sevkiyat' FROM stok_depo RETURNING id::int AS id"))!.id;
+    await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $1 FROM stok_parti p WHERE p.id = parti_id AND p.lot_no = $2', [alan, a]);
+    const ana = (await o().sahip.tek<{ id: number }>("UPDATE sevkiyat_bekleyen SET adet = 6 WHERE kaynak = 'urun' AND uretim_emri_id = $1 RETURNING id", [id]))!.id;
+    const etiket = async () => {
+      const m = await o().vt.tx((db) => sevkKalemlerininLotlari(db, [{ kalemId: ana, isId: null, uretimEmriId: id, adet: '6' }, { kalemId: 2147483007, isId: null, uretimEmriId: baska, adet: '9' }]));
+      return m.get(ana)!.toSorted();
+    };
+    assert.deepEqual(await etiket(), [a], 'öteki emrin 9 adedi bu emrin beklediğine katılmaz');
+    const kalem = async (adet: string | null, isId: number | null = null, kaldiran: number | null = null) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO sevkiyat_bekleyen (kaynak, uretim_emri_id, adet, ust_bekleyen_id, yon, is_id, kaldiran_kisi_id, kaldirildi, serbest_zamani, tasima, son_yazan_yer, son_yazan_zamani)
+       SELECT 'urun', $1, $2, $3, 'gidis', $4, $5::int, CASE WHEN $5::int IS NULL THEN NULL ELSE now() END, hazir_zamani, 'biz', 'otomatik', hazir_zamani FROM sevkiyat_bekleyen WHERE id = $3 RETURNING id`,
+      [id, adet, ana, isId, kaldiran]))!.id;
+    const nokta = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) SELECT 'ORN Nokta 5313', 'musteri', 39.95, 32.75, min(id) FROM musteri_tedarikci_firma RETURNING id"))!.id;
+    const yeniIs = async () => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi) VALUES ('2026-11-10', '2026-11-10', 'teslimat', $1, 10, 1) RETURNING id", [nokta]))!.id;
+    await kalem('4', null, yoneticiId);
+    assert.deepEqual(await etiket(), [a], 'listeden kaldırılan');
+    const iptalIs = await yeniIs();
+    await kalem('4', iptalIs);
+    await o().sahip.sorgu('UPDATE sevkiyat_isi SET iptal_edildi = now() WHERE id = $1', [iptalIs]);
+    assert.deepEqual(await etiket(), [a], 'işi iptal edilen');
+    const son = await kalem(null);
+    assert.deepEqual(await etiket(), [a, b].toSorted(), 'adedi bilinmeyen sevk');
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = 4 WHERE id = $1', [son]);
+    assert.deepEqual(await etiket(), [a, b].toSorted(), 'bekleyen ikinci sevk');
+    // Eski düzende yola çıkan sevkin parçası hareketle çıkar, depo çıkışı yazılmaz.
+    const yolaIs = await yeniIs();
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET is_id = $2 WHERE id = $1', [son, yolaIs]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $1 FROM stok_parti p WHERE p.id = parti_id AND p.lot_no = $2', ['karar_bekliyor', a]);
+    await gecis({ isId: yolaIs, uretimEmriId: id, adet: '3', firmaId: null }, 'planlandi', 'tamamlandi');
+    await o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $1 FROM stok_parti p WHERE p.id = parti_id AND p.lot_no = $2', ['serbest', a]);
+    assert.deepEqual(await etiket(), [a], 'hareketi olan sevk artık beklemez');
+  });
+
   test('5313: yola çıkışta stok taşınmamış sevkin lotu teslim hareketinden okunur', async () => {
     const id = await bitenEmir(6);
     const [a, b] = [await ilkLot(id), await ikinciLot(id, '4')];
@@ -579,21 +618,21 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
   const istasyonAdi = async (emirId: number) => (await o().sahip.tek<{ ad: string }>(
     'SELECT COALESCE(k.ad, k.kod) AS ad FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id WHERE p.uretim_emri_id = $1 AND b.miktar > 0', [emirId]))!.ad;
 
-  test('4746: biten ürün bırakılana ve depoya düşene kadar iki listede de yeriyle durur; bırakınca düğme kalkar, tetiklenince çıkış satırı olur', async () => {
+  test('4746, 5416: biten ürün çıkana kadar iki listede de yeriyle ve gönderme düğmesiyle durur; araca verilince neyi beklediği değişir, satır tek kalır', async () => {
     const id = await bitenEmir(5);
     const kalem = await urunKalemi(id);
     const yer = `${await istasyonAdi(id)} 5`;
     const once = await ikiListede(id);
     const alanlar = (l: typeof once.depo) => l.map((x) => [x.anahtar, x.durum, x.nereden, x.miktar, x.birak, x.eylemler.map((e) => e.anahtar)]);
-    const birakilacak = [[`urun-sevki:${String(kalem)}`, 'Bırakılacak', yer, '5', `kalem:${String(kalem)}`, ['sevkiyata-birak']]];
+    const birakilacak = [[`urun-sevki:${String(kalem)}`, 'Gidecek', yer, '5', `kalem:${String(kalem)}`, ['sevkiyata-birak']]];
     assert.deepEqual([alanlar(once.depo), alanlar(once.isler)], [birakilacak, birakilacak]);
     assert.deepEqual(once.konumlar, [{ yer: await istasyonAdi(id), adet: 5 }], 'lotsuz emirde de adetlerin yeri yazar');
 
     assert.equal((await istek('depo', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [once.depo[0]!.birak], tasima: 'biz' })).durum, 200);
     const sonra = await ikiListede(id);
-    const bekleyen = [[`urun-sevki:${String(kalem)}`, 'Sevk bekliyor', yer, '5', null, []]];
+    const bekleyen = [[`sevk:${String(kalem)}`, 'Gidecek', yer, '5.0000', undefined, ['sevk-et']]];
     assert.deepEqual([alanlar(sonra.depo), alanlar(sonra.isler)], [bekleyen, bekleyen]);
-    assert.match(sonra.depo[0]!.aciklama, /Araç planlanmadı/);
+    assert.equal(sonra.depo[0]!.neden, 'Araca verilemiyor: firmanın haritada yeri yok. Beklenen: sevkiyat.');
 
     const firmaId = await musteriKur();
     const nokta = (await o().sahip.tek<{ id: number }>(
@@ -601,7 +640,7 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     const c = await istek<{ is: { id: number } }>('depo', 'POST', `/sevkiyat/bekleyenler/${kalem}/ise-cevir`, isGovdesi(await bugun(), nokta));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const planli = await ikiListede(id);
-    assert.match(planli.depo[0]!.aciklama, new RegExp(`Sevk günü ${await bugun()}`));
+    assert.deepEqual([planli.depo.length, planli.depo[0]!.neden], [1, 'Araca verilmesi bekleniyor. Beklenen: sevkiyat.']);
     assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${c.govde.is.id}/tetikle`)).durum, 200);
     const depoda = await ikiListede(id);
     const cikis = [[`sevk:${String(kalem)}`, yer, ['sevk-et']]];
@@ -619,11 +658,17 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.deepEqual([l.depo, l.isler].map((x) => x.map((s) => s.nereden)), [[`${istasyondaki} 3`], [`${istasyondaki} 3`]]);
   });
 
-  test('4746: iptal edilen emrin ürünü bırakılacak iş olmaz', async () => {
-    const id = await bitenEmir(2);
-    assert.equal((await ikiListede(id)).depo.length, 1);
-    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [id]);
-    assert.deepEqual((await ikiListede(id)).depo, []);
+  test('4746, 5416: iptal edilen emrin ürünü bırakılacak iş olmaz; araç bekleyen bırakılmış ürünü de depodan istenmez', async () => {
+    for (const birakilmis of [false, true]) {
+      const id = await bitenEmir(2);
+      if (birakilmis) {
+        const c = await istek<{ kalemIdleri: number[] }>('depo', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`kalem:${String(await urunKalemi(id))}`], tasima: 'biz' });
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      }
+      assert.equal((await ikiListede(id)).depo.length, 1);
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [id]);
+      assert.deepEqual((await ikiListede(id)).depo, []);
+    }
   });
 
   test('4746 Risk: iki listeden aynı anda "Sevkiyata bırak" tek kalem bırakır; ikincisi kilitte bekler ve reddedilir', async () => {

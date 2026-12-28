@@ -17,6 +17,7 @@ import { YOK, zamanKisa } from '../bicim.ts';
 import { Ekler, belgeleri } from '../Ekler.tsx';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { yeniKimlik } from '../veri.ts';
+import { yerCumlesi } from './yer.ts';
 import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
 import { olcumSinirHatasi } from '../giris/ortak.ts';
 import { EtiketDugmesi } from './EtiketDugmesi.tsx';
@@ -211,6 +212,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
             <div><dt>Çıktığı makine</dt><dd>{k.makine ? makineMetni(k) : 'Bilinmiyor'}</dd></div>
             <div><dt>Operatör</dt><dd>{k.kisi.ad ?? YOK}</dd></div>
             <Bilgi ad="Geldiği lot" deger={k.lot?.kaynak ?? null} mono />
+            <Bilgi ad="Parçanın yeri" deger={yerCumlesi(k)} />
             <Bilgi ad="Hatalının lotu" deger={lotNo} mono />
             <Bilgi ad="Sağlamların lotu" deger={c.saglam?.lotNo ?? null} mono />
             <Bilgi ad="Lottaki sağlam" deger={c.saglam?.adet == null ? null : `${String(c.saglam.adet)} adet`} />

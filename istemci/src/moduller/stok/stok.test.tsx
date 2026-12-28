@@ -400,6 +400,19 @@ describe('Çıkış ve onaylı eksi', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/cikis')).toHaveLength(1));
     expect((istekler.find((i) => i.yol === '/stok/cikis')!.govde as { miktar: string }).miktar).toBe('1.250');
   });
+  it('5427: reddedilen parça satırından yalnız fire ile düşülür; hâli ve kalitesi gövdeye yazılır, karar bekleyende düğme yoktur', async () => {
+    const b = AYRINTI.bakiyeler[0]!;
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, bakiyeler: [{ ...b, statuId: 7, kaliteDurumu: 'red' }, { ...b, partiId: 77, statuId: 7, kaliteDurumu: 'karar_bekliyor' }] }),
+      'POST /stok/cikis': () => json(200, { hareketIdler: [99], onayliEksi: false }),
+    });
+    ac('/stok/malzemeler/901');
+    fireEvent.click(await screen.findByRole('button', { name: 'Çıkış' }));
+    expect([...screen.getByLabelText<HTMLSelectElement>(/Neden/).options].map((o) => o.value)).toEqual(['fire']);
+    fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Stoktan düş' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, partiId: b.partiId, miktar: '2', cikisNedeni: 'fire', kaliteDurumu: 'red', statuId: 7 }));
+  });
   it('DEP-59: stok ayarında varsayılan konum seçilir ve gövdeye yazılır', async () => {
     const konumlar = { satirlar: [{ id: 5, kod: 'D-Z1', ad: null }], toplam: 1, sayfa: 1, sayfaBoyu: 200 } as unknown as KonumlarCevabi;
     const istekler = sunucuKur(MUDUR, {
@@ -1582,8 +1595,11 @@ describe('Depo', () => {
   it('haritadaki depo bölümünün raflarını gösterir; depo olmayan bölümün rafı görünmez, okuyan düzenleyemez', async () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.atolye'] }, haritaYollari());
     ac('/stok/depo?bolum=harita');
-    expect(await screen.findByRole('button', { name: /D1 D1 rafı/ })).toBeTruthy();
+    const raf = await screen.findByRole('button', { name: /^Raf D1, D1 rafı, / });
     expect(screen.queryByRole('button', { name: /U1/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Raf ekle ve düzenle' })).toBeNull();
+    fireEvent.click(raf);
+    expect(await screen.findByRole('group', { name: 'D1 bölme 1 önden' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Raf ekle ve düzenle' })).toBeNull();
     expect(istekler.some((i) => i.yol === '/atolye/goz-kalemleri?salonId=2')).toBe(true);
   });
@@ -1594,7 +1610,7 @@ describe('Depo', () => {
       'GET /stok/konumlar/55': () => json(200, { bakiyeler: [{ id: 9, malzemeId: 4, malzemeAd: 'Deneme çubuk', konumId: 55, konumKod: 'D1-01-1-1', partiId: 1, partiEtiketi: 'LT-000001 · S1', miktar: '12.000', ilkGiris: '2026-11-01T08:00:00.000Z', ambalaj: null, statuId: null, kaliteDurumu: 'serbest', sonKullanma: null, konumaGelis: null }] }),
       'GET /stok/malzemeler/4': () => json(200, { id: 4, birim: 'kg' }),
     });
-    ac('/stok/depo?bolum=harita');
+    ac('/stok/depo?bolum=harita&raf=20');
     expect(await screen.findByRole('button', { name: 'Raf ekle ve düzenle' })).toBeTruthy();
     const cephe = await screen.findByRole('group', { name: 'D1 bölme 1 önden' });
     fireEvent.click(await within(cephe).findByRole('button', { name: 'Kat 1 göz 1: stokta 1 kalem' }));

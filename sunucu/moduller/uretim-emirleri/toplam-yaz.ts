@@ -7,7 +7,7 @@ import { elleAsimIletisi, ELLE_HURDA_NEDENI, elleDuzeltmeIhlali, elleZamanlari }
 import { duzeltmeHazirla, duzeltmeUygula, duzeltmeYaz, elleGirdiDenetle, elleHareketYaz, girenAsimlari, ilkParcaBekliyor, netDenetle } from './elle-hareket.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
 import { hammaddeOnceSorusu } from './hammadde-once.ts';
-import { acikFasonSaglami, adimaGiren, emirdenGiren, fasonaGidenleKoru, fasonBaglami, fasonOzeti, fasonTamamla, oncekiAdim } from './is-emri-servis.ts';
+import { acikFasonSaglami, adimaGiren, emirdenGiren, fasonaGidenleKoru, fasonBaglami, fasonOzeti, fasonTamamla, kararBeklerkenDenetle, oncekiAdim } from './is-emri-servis.ts';
 import { katilacakKollar } from './katilacak-kollar.ts';
 import {
   adimTuketimi, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, fasonAcigi, fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, karantinaGkkFasonu, kolBekleyenFason, kontrolAdimiMi, UST_KAYIT_ISLEM,
@@ -366,6 +366,7 @@ async function tasi(
   const hurdaNedeniId = tur === 'hurda' ? g.hurdaNedeniId : null;
   const giris = { saglam: tur === 'saglam' ? adet : 0, hurda: tur === 'hurda' ? adet : 0, hurdaNedeniId, operatorId: g.operatorId!, baslangic: null, bitis: g.tarih };
   await servis.kapsaminda(db, kullanici.id, istasyonId);
+  if (adet > 0) await kararBeklerkenDenetle(db, emirId, d.adim.id, 'say', adet);
   const { zaman, ureten } = await elleGirdiDenetle(db, giris);
   const an = new Date(zaman.sayim).toISOString();
   const kararBekliyor = tur === 'saglam' && await ilkParcaBekliyor(db, emirId, d.adim);

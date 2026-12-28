@@ -2,11 +2,12 @@ import type { EmirCevabi, FaiSarti, KararSatiri, TalepCevabi } from '#paylasilan
 import {
   ECN_BOLUMLERI, ECN_BOLUM_ADLARI, GEREKCEYLE_KAPANIS_ILETISI, GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type EcnBolumu, type GecerlilikTuru, type KararKodu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
-import { FormPenceresi, Girdi, IsaretKutusu, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, FormPenceresi, Girdi, IsaretKutusu, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { ImzaKutusu } from '../ortak/ImzaKutusu.tsx';
 import { birDahaBaslamaz, kararUcu, kosulMetni, topluOnaylanabilir, tutarMetni } from './emir-adimlari.ts';
 import { useEmirKomutu, useTalep } from './emir-veri.ts';
+import { acikUygunsuzluklar, kararOncesi } from './stok-etkisi.ts';
 
 // Prototipin signDlg pencereleri: her onay imzalıdır (imzalayan, anlam, açıklama); kişi ve zaman sunucuda yazılır.
 
@@ -140,6 +141,8 @@ interface KararIstegi { karar: KararSatiri; kod: KararKodu; sapmaReferansi: stri
 export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIstegi }) {
   const { karar, kod, sapmaReferansi } = istek;
   const mrb = kararUcu(karar, kod) === 'mrb-karar';
+  const beklet = kod === 'beklet';
+  const uyarilar = kararOncesi(karar, kod);
   const komut = useEmirKomutu(emir.id, mrb ? 'mrbKarar' : 'karar');
   const { bildir } = useBildirim();
   const form = useForm<{ aciklama: string }>({
@@ -150,7 +153,7 @@ export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIst
   });
   return (
     <FormPenceresi acik kapat={kapat} baslik={`${mrb ? 'Uygunsuzluk kararı' : 'Etki kararı'}: ${hedefMetni(karar)}`} form={form}
-      kaydetMetni="İmzala ve uygula">
+      kaydetMetni={beklet ? 'Karantinada beklet' : 'İmzala ve uygula'}>
       <dl className="dy-tanim">
         <dt>Hedef</dt><dd>{hedefMetni(karar)}</dd>
         <dt>Karar</dt>
@@ -161,8 +164,17 @@ export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIst
         {sapmaReferansi && <><dt>Sapma referansı</dt><dd>{sapmaReferansi}</dd></>}
       </dl>
       <BirDahaBaslamaz adet={birDahaBaslamaz([{ hedef: karar.hedef, kod }])} />
-      <ImzaKutusu anlam={mrb ? IMZA_ANLAMLARI.mrb_karar : IMZA_ANLAMLARI.karar} aciklama={form.degerler.aciklama}
-        degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
+      {uyarilar.length > 0 && <div className="dy-not dy-not-uyari" role="note">{uyarilar.map((u) => <div key={u}>{u}</div>)}</div>}
+      {beklet ? (
+        <>
+          <p className="dy-not">Karar açık kalır; sonra yeniden verilir.</p>
+          {/* Sunucu ertelenen kararın notuna önek ekler; ikisi birlikte 1000 karakteri geçemez. */}
+          <CokSatir etiket="Açıklama" placeholder="İsteğe bağlı" maxLength={900} value={form.degerler.aciklama} onChange={(o) => form.degistir({ aciklama: o.target.value })} hata={form.hata('aciklama')} />
+        </>
+      ) : (
+        <ImzaKutusu anlam={mrb ? IMZA_ANLAMLARI.mrb_karar : IMZA_ANLAMLARI.karar} aciklama={form.degerler.aciklama}
+          degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
+      )}
     </FormPenceresi>
   );
 }
@@ -233,6 +245,7 @@ export const kanitMetni = (kanit: boolean | null) =>
 // gerekceyle: bölüm teyidi eksikken ya da kanıt artık oluşamazken yöneticinin kapatması (3832, 4944 a); doğrulanmayan koşullar geçmişte kalır.
 export function KapatPenceresi({ emir, kapat, gerekceyle = false }: Ortak & { gerekceyle?: boolean }) {
   const kapatKomutu = useEmirKomutu(emir.id, 'kapat');
+  const acikUygunsuzluk = acikUygunsuzluklar(emir.kararlar);
   const { bildir } = useBildirim();
   const form = useForm<{ aciklama: string }>({
     ilk: { aciklama: '' },
@@ -245,6 +258,7 @@ export function KapatPenceresi({ emir, kapat, gerekceyle = false }: Ortak & { ge
     <FormPenceresi acik kapat={kapat} baslik={gerekceyle ? `Gerekçeyle kapanış: ${emir.no}` : `Kapanış: ${emir.no}`} form={form}
       kaydetMetni={gerekceyle ? 'Gerekçeyle imzala ve kapat' : 'İmzala ve kapat'}>
       <KosulListesi emir={emir} />
+      {acikUygunsuzluk > 0 && <p className="dy-not dy-not-uyari">{acikUygunsuzluk} bağlı uygunsuzluk açık. Değişiklik emrini kapatmak onları kapatmaz.</p>}
       {gerekceyle && (
         <p className="dy-not dy-not-uyari">
           Tamam olmayan koşullar doğrulanmadan kapanır ve geçmişte öyle kalır. Yönetici olarak kapatıyorsunuz; gerekçe ve adınız da yazılır, geri alınmaz.

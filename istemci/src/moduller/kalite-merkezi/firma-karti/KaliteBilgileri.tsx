@@ -1,5 +1,6 @@
 import './kalite-bilgileri.css';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmKaliteBilgisi, KmKaliteBilgisiCevabi, KmKaliteBilgisiGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import {
@@ -7,6 +8,7 @@ import {
 } from '../../../ortak/arayuz/index.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
+import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { tarihMetni, zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { SERTS } from '../yeni/sabitler.ts';
 
@@ -76,6 +78,7 @@ function DuzenlePenceresi({ firmaId, bilgi, kapat }: { firmaId: number; bilgi: K
 
 export function KaliteBilgileri({ firmaId }: { firmaId: number }) {
   const [duzenle, duzenleYaz] = useState(false);
+  const kayitAcar = useYetki().var('sayfa.kalite-merkezi');
   const q = useQuery({ queryKey: kaliteBilgisiAnahtari(firmaId), queryFn: () => api.get<KmKaliteBilgisiCevabi>(`/kalite-merkezi/firmalar/${firmaId}/kalite-bilgisi`) });
   if (q.isError) return <DurumKutusu durum="hata" hata={q.error} yenile={() => void q.refetch()} />;
   if (!q.data) return <DurumKutusu durum="yukleniyor" />;
@@ -98,7 +101,12 @@ export function KaliteBilgileri({ firmaId }: { firmaId: number }) {
         ['Not / şartlar (flow-down)', bilgi?.flowDownNotu ?? null],
       ]} />
       {eskiKayitlar.length > 0 && (
-        <p className="km-fk-not">Eski Kalite Merkezi kaydı (salt okunur): {eskiKayitlar.map((k) => k.ad).join(', ')}</p>
+        <div className="km-fk-kayit">
+          <p className="km-fk-not">Skor, risk ve onayların Kalite Merkezi kaydı:{kayitAcar ? '' : ` ${eskiKayitlar.map((k) => k.ad).join(', ')}`}</p>
+          {kayitAcar && eskiKayitlar.map((k) => (
+            <Link key={k.kimlik} className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/kalite-merkezi/tedarikciler?ac=${encodeURIComponent(k.kimlik)}`}>{k.ad}</Link>
+          ))}
+        </div>
       )}
       {duzenle && <DuzenlePenceresi firmaId={firmaId} bilgi={bilgi} kapat={() => duzenleYaz(false)} />}
     </section>

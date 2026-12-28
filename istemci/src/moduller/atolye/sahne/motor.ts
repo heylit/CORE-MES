@@ -343,6 +343,7 @@ export class SahneMotoru {
   private readonly hale = haleDokusu();
   private readonly ok = okDokusu();
   private readonly rotaMalzemesi: MeshBasicMaterial;
+  private readonly isaretMalzemesi: MeshBasicMaterial;
   private yapi = new Group();
   private izgaralar: Mesh[] = [];
   // Yürüyüşte açılan bina kabukları (ön ve sağ duvar, çatı, tavan, lambalar).
@@ -350,6 +351,7 @@ export class SahneMotoru {
   // Her yeniden kurulumda artar: geç gelen model yüklemesi eski sahneye yazılmaz.
   private kurulumNo = 0;
   private rotaGrubu = new Group();
+  private isaretGrubu = new Group();
   // Yürüyüşte gidilen yol: yeşil şerit ve varış halkası.
   private yuruyusIzi = new Group();
   private istasyonlar = new Map<string, IstasyonNesnesi>();
@@ -479,7 +481,8 @@ export class SahneMotoru {
     this.gunes.shadow.normalBias = 0.035;
     this.gunes.shadow.radius = 3;
     this.rotaMalzemesi = new MeshBasicMaterial({ map: this.ok, color: this.palet.rota.clone(), transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide });
-    this.sahne.add(this.gok, this.gunes, this.gunes.target, this.yapi, this.yukGrubu, this.rotaGrubu, this.yuruyusIzi);
+    this.isaretMalzemesi = new MeshBasicMaterial({ color: this.palet.rota.clone(), depthWrite: false, toneMapped: false, side: DoubleSide });
+    this.sahne.add(this.gok, this.gunes, this.gunes.target, this.yapi, this.yukGrubu, this.rotaGrubu, this.isaretGrubu, this.yuruyusIzi);
 
     // Tema değişince yalnız arka plan değişir; malzeme renkleri değiştiyse sahne yeniden kurulur.
     this.temaGozcusu = new MutationObserver(() => this.temaDegisti());
@@ -624,6 +627,7 @@ export class SahneMotoru {
   private temizle(o: Object3D, ertele = false): void {
     const ana = new Set<Material>(Object.values(this.malzeme ?? {}) as Material[]);
     ana.add(this.rotaMalzemesi);
+    ana.add(this.isaretMalzemesi);
     const geometriler = new Set<BufferGeometry>();
     const malzemeler = new Set<Material>();
     o.traverse((c) => {
@@ -1537,6 +1541,7 @@ export class SahneMotoru {
     this.yapi.visible = !gizli;
     this.yukGrubu.visible = !gizli;
     this.rotaGrubu.visible = !gizli;
+    this.isaretGrubu.visible = !gizli;
     this.yuruyusIzi.visible = !gizli;
     for (const e of this.etiketler) e.el.classList.toggle('tc-atolye-etiket-odakta', gizli);
     for (const k of this.kumeler.values()) k.etiket.el.classList.toggle('tc-atolye-etiket-odakta', gizli);
@@ -1736,6 +1741,18 @@ export class SahneMotoru {
     const m = new Mesh(geo, this.rotaMalzemesi);
     m.renderOrder = 4;
     this.rotaGrubu.add(m);
+  }
+
+  // Bir yerin zemindeki çerçevesi: makinesi olmayan istasyon çıkış alanı sahnede başka türlü görünmez.
+  isaretYaz(koseler: readonly { x: number; z: number }[] | null, salonId: number | null = null): void {
+    this.kirli = true;
+    this.temizle(this.isaretGrubu);
+    const ilk = koseler?.[0];
+    if (!koseler || !ilk) return;
+    const { geo } = serit([...koseler, ilk].map((n) => this.dunyaNoktasi(salonId, n.x, 0, n.z).setY(0)), 0.2);
+    const m = new Mesh(geo, this.isaretMalzemesi);
+    m.renderOrder = 4;
+    this.isaretGrubu.add(m);
   }
 
   // ---------- yürüyüş ----------
@@ -2503,6 +2520,7 @@ export class SahneMotoru {
     if (this.odak) this.temizle(this.odak.grup);
     this.temizle(this.yapi);
     this.temizle(this.rotaGrubu);
+    this.temizle(this.isaretGrubu);
     this.temizle(this.yuruyusIzi);
     this.ortamDokusu?.dispose();
     for (const d of this.dokular) d.dispose();
@@ -2514,6 +2532,7 @@ export class SahneMotoru {
     this.hale.dispose();
     this.ok.dispose();
     this.rotaMalzemesi.dispose();
+    this.isaretMalzemesi.dispose();
     for (const mat of Object.values(this.malzeme ?? {})) (mat as Material).dispose();
     onbellegiBosalt();
     this.parcaSahneleri.clear();

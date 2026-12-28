@@ -14,6 +14,8 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { bilesenIkameleri, emirMalzemeIhtiyaci, uretimEmriOzeti, refakatKarti, refakatEmirOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, girdiSec, kartAdediEngeli, kartAdediOnerisi, receteDisiLot, receteDisiMetni, refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli } from '../kurallar.ts';
 import { isStokKarsilastirmasi } from '../gece-karsilastirma.ts';
+import { ilkParcaKararIzleri } from '../karar-izi.ts';
+import { parcaSahibiKarsilastirmasi } from '../pay-gece.ts';
 import * as sorgular from '../sorgular.ts';
 import { seriEklemeleri } from '../kurallar.ts';
 import { SERI_SATIR_SINIRI, type SeriEkleKomutu, type SeriListeCevabi, type SeriListelerCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -349,9 +351,10 @@ export async function defterDenetle(db: Db, sureMs = DEFTER_DENETIMI_SURESI_MS):
   }
   return { ...(await defterFarklari(db)), kostu };
 }
-export async function defterFarklari(db: Db): Promise<DefterFarklariCevabi> {
+// İşler listesi yalnız farkları okur; karar izi hareket defterini tarar, sayfası açılınca hesaplanır.
+export async function defterFarklari(db: Db, kararIzi = true): Promise<DefterFarklariCevabi> {
   const k = await sorgular.sonDefterKarsilastirmasi(db);
-  return { isler: await isStokKarsilastirmasi(db), karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id), stokSatiri: await sorgular.stokSatiriSay(db) };
+  return { kararIzleri: kararIzi ? await ilkParcaKararIzleri(db) : [], isler: await isStokKarsilastirmasi(db), parcaSahibi: await parcaSahibiKarsilastirmasi(db), karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id), stokSatiri: await sorgular.stokSatiriSay(db) };
 }
 
 // Sorunlar'daki stok uyuşmazlığının geliştirme paketi (5110): paket dışarı çıkabilir, dönen kayıtta ad ve numara yoktur.

@@ -47,7 +47,7 @@ describe('4283 yeni emir formu', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === KOPYA)).toBeDefined());
     expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull();
-    expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ projeId: 5 });
+    expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ projeId: 5, siparisSatiriId: 51 });
   });
 
   // 4924: kendiliğinden dolu gelen ürün ve 100 adetle yanlış emir açılabiliyordu.
@@ -118,6 +118,7 @@ describe('4283 yeni emir formu', () => {
     const b = await within(form).findByRole('region', { name: 'Proje ve sipariş' });
     expect(within(b).getByText(/Bu ürün için açık proje yok/)).toBeTruthy();
     expect(within(b).getByRole('link', { name: 'Projeler' }).getAttribute('href')).toBe('/projeler');
+    expect(within(b).getByText(/Projesiz açmak için emir türünü Stoğa üretim seçin\./)).toBeTruthy();
     expect((within(form).getByRole('button', { name: 'Emri oluştur' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -177,6 +178,90 @@ describe('4283 yeni emir formu', () => {
     expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toBe('ORN_PRJ.06 · Örnek proje iki');
     fireEvent.change(within(form).getByRole('combobox', { name: 'Emir türü' }), { target: { value: 'fai' } });
     await waitFor(() => expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toBe('Proje seçin'));
+  });
+
+  const SATIRSIZ = { id: 8, kod: 'ORN_PRJ.08', ad: 'Örnek siparişsiz', satirlar: [] };
+  const SIPARISSIZ = 'Bu projede bu ürünün onaylı siparişi yok. Emir projeye bağlanır, siparişe bağlanmaz.';
+  const miktarYaz = (form: HTMLElement, deger: string) => { fireEvent.change(within(form).getByLabelText('Miktar *'), { target: { value: deger } }); };
+
+  it('5463: tek açık projede ürünün siparişi yoksa form bunu söyler, satır istemez; emir projeye bağlı, satırsız açılır', async () => {
+    const istekler = sunucu(() => json(200, { ...TEK, projeler: [SATIRSIZ] }));
+    yeniEmirAc();
+    const form = await formAc();
+    expect(await within(form).findByText(SIPARISSIZ)).toBeTruthy();
+    expect(within(form).getByRole('group', { name: 'Seçilen proje ve sipariş' }).textContent).toMatch(/Bu ürünün onaylı siparişi yok$/);
+    expect(within(form).queryByRole('button', { name: 'Sipariş satırı' })).toBeNull();
+    miktarYaz(form, '7');
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ projeId: 8, adet: 7 }));
+    expect(istekler.find((i) => i.yol === KOPYA)?.govde).not.toHaveProperty('siparisSatiriId');
+    expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull();
+  });
+
+  it('5463: iki satırlı projede satır yine zorunlu; satırsız projeye geçip dönünce satır seçimi boştur', async () => {
+    const istekler = sunucu(() => json(200, { ...TEK, projeler: [COK_SATIR.projeler[0]!, SATIRSIZ] }));
+    yeniEmirAc();
+    const form = await formAc();
+    expect(await within(form).findByText('Projesiz açmak için emir türünü Stoğa üretim seçin.')).toBeTruthy();
+    await aramaliSec(form, 'Proje', 'ORN_PRJ.05');
+    expect(within(form).queryByText(/Projesiz açmak için/)).toBeNull();
+    await aramaliSec(form, 'Sipariş satırı', 'Satır 2');
+    await aramaliSec(form, 'Proje', 'ORN_PRJ.08');
+    expect(within(form).getByText(SIPARISSIZ)).toBeTruthy();
+    await aramaliSec(form, 'Proje', 'ORN_PRJ.05');
+    expect(within(form).queryByText(SIPARISSIZ)).toBeNull();
+    expect(within(form).getByRole('button', { name: 'Sipariş satırı' }).textContent).toBe('Satır seçin');
+    miktarYaz(form, '7');
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    expect(within(form).getByRole('alert').textContent).toBe('Sipariş satırını seçin.');
+    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+  });
+
+  it('5463: hiçbir projede satır yokken de tür değişince proje boşalır, yazılan miktar kalır', async () => {
+    sunucu(() => json(200, { ...TEK, projeler: [SATIRSIZ, { ...SATIRSIZ, id: 9, kod: 'ORN_PRJ.09' }] }));
+    yeniEmirAc();
+    const form = await formAc();
+    await aramaliSec(form, 'Proje', 'ORN_PRJ.08');
+    miktarYaz(form, '7');
+    fireEvent.change(within(form).getByRole('combobox', { name: 'Emir türü' }), { target: { value: 'fai' } });
+    await waitFor(() => expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toBe('Proje seçin'));
+    expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('7');
+  });
+
+  it('5463: form satırsız derken satır oluştuysa pencere formdaki projeyle açılır; vazgeçince emir açılmaz', async () => {
+    const iki = [TEK.projeler[0]!, SATIRSIZ];
+    const istekler = sunucu(() => json(200, { ...TEK, projeler: iki }), () => json(200, { ...TEK, projeler: [iki[0]!, { ...SATIRSIZ, satirlar: [satir(81, '2030-05-01')] }] }));
+    yeniEmirAc();
+    const form = await formAc();
+    await aramaliSec(form, 'Proje', 'ORN_PRJ.08');
+    miktarYaz(form, '7');
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Üretim emri için proje' });
+    expect((within(pencere).getByRole('radio', { name: /ORN_PRJ\.08/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull());
+    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+    expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('7');
+  });
+
+  it('5463: sunucu taslak sipariş yüzünden reddederse ileti görünür, form dolu kalır', async () => {
+    sunucuKur(kisi, {
+      durum: rotaDurumu(),
+      yazmalar: {
+        'GET /rota/urunler/11': () => json(200, { revizyonlar: [{ id: 71, rotaId: 1, harf: 'A', durum: 'yururlukte' }], rotalar: [{ id: 1, ad: 'Standart', standart: true, surum: 1, emirTurleri: [], taslakAcilabilir: false }] }),
+        'GET /rota/revizyonlar/71/patlatma-onizleme': () => json(200, onizlemeOrnegi({ dugumler: onizlemeOrnegi().dugumler.slice(0, 1) })),
+        'GET /adimli-emirler/acilis-secenekleri': () => json(200, { ...TEK, projeler: [SATIRSIZ, IKI.projeler[1]!] }),
+        [`POST ${KOPYA}`]: () => json(409, { kod: 'CAKISMA', mesaj: 'Projenin siparişinin onayı geri alındı; sipariş yeniden onaylanınca emir açılır.' }),
+      },
+    });
+    yeniEmirAc();
+    const form = await formAc();
+    await aramaliSec(form, 'Proje', 'ORN_PRJ.08');
+    miktarYaz(form, '7');
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    expect(await within(form).findByText(/onayı geri alındı/)).toBeTruthy();
+    expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('7');
+    expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toContain('ORN_PRJ.08');
   });
 
   it('Vazgeç pencereyi kapatır, emir açılmaz', async () => {

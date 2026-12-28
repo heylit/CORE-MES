@@ -11,6 +11,7 @@ const BEKLENEN = [
   'uretim-emirleri.kaynakta-muayene-bekliyor', 'projeler.gorev-kontrol-bekliyor',
   'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor', 'formlar.kayit-onay-bekliyor', 'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
   'belge-merkezi.yonetim-onay-bekliyor', 'kalite-merkezi.kurul-imza-bekliyor', 'kalite-merkezi.kurul-ret-kabulu-bekliyor',
+  'kalite-merkezi.dof-kapanis-bekliyor',
 ];
 
 test('ONY-1 onay türleri: beklenen liste, GKK içeride', () => {

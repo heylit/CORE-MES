@@ -607,6 +607,7 @@ export function ekMesaiFarki(a: PlanCevabi, b: PlanCevabi | null): ['clock' | 'm
 // ve öncülü yerleşmeyen adım derlemeden bilinir, öteki durumda kaynak ya da ufuk yetmemiştir.
 const NEDEN_METNI: Readonly<Record<FailNedeni['kod'], string>> = {
   aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'kaynak ya da ufuk yetmedi', ayarci: 'bu istasyonun açık saatlerinde ayarcı yok',
+  cikarildi: 'plandan çıkarıldı',
 };
 // 3891: adım ve sipariş kimliği kişiye emir no ile yazılır (2693 a); numarası bilinmeyen kimlik olduğu gibi kalır.
 const adimEmirNo = (cx: Pick<Derleme, 'byId'>, emirNo: EmirNo, id: string): string => isAdi(emirNo, id, cx.byId[id]?.job ?? id.split('.')[0] ?? id);
@@ -633,12 +634,12 @@ export function yerlesmeyenAyrintisi(
 
 export const PLAN_GUNCEL = 'Plan güncel veriyle kuruldu';
 // Kişi tezgâhına yerleşen iş motorda yerleşmiştir ama canlı planın makine kuyruğuna yazılmaz (B-2500-2); "Bütün işler yerleşti" denmez.
-export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: boolean, bekleyen = 0, planDisi = 0, ayrinti = '', kisiTezgah = 0): KontrolMaddesi[] {
+export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: boolean, bekleyen = 0, planDisi = 0, ayrinti = '', kisiTezgah = 0, cikarilan = 0): KontrolMaddesi[] {
   const eksik = [...(yerlesmeyen ? [`${yerlesmeyen} iş`] : []), ...(planDisi ? [`${planDisi} sipariş`] : [])];
   const L: (KontrolMaddesi | null)[] = [
     guncel ? ['ok', PLAN_GUNCEL]
       : ['red', bekleyen > 0 ? `${String(bekleyen)} bekleyen değişiklik var; aşağıda uygulayın ya da reddedin` : 'Veri plandan sonra değişti; önce planı yeniden çözün'],
-    eksik.length ? ['uyari', `${eksik.join(', ')} yerleşmedi${ayrinti ? `: ${ayrinti}` : ''}`] : kisiTezgah ? null : ['ok', 'Bütün işler yerleşti'],
+    eksik.length ? ['uyari', `${eksik.join(', ')} yerleşmedi${ayrinti ? `: ${ayrinti}` : ''}`] : kisiTezgah ? null : ['ok', cikarilan > 0 ? 'Öteki bütün işler yerleşti' : 'Bütün işler yerleşti'],
     kisiTezgah ? ['uyari', `${String(kisiTezgah)} iş kişi tezgâhında; canlı planın makine kuyruğuna yazılmaz`] : null,
   ];
   const K = L.filter((k): k is KontrolMaddesi => k !== null);

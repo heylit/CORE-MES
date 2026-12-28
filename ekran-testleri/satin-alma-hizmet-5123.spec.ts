@@ -10,7 +10,7 @@ test('5123 yeni hizmet talebi: hizmet kutusu boş, istenen işlem ayrı, uygulan
   await ac('/satin-alma/talepler');
   await page.getByRole('button', { name: 'Talebe çevir' }).first().click();
   const kalem = page.getByRole('listitem', { name: 'Kalem 1' });
-  const hizmet = kalem.getByRole('combobox', { name: 'Hizmet' });
+  const hizmet = kalem.getByRole('combobox', { name: 'Hizmet', exact: true });
   await expect(hizmet).toHaveValue('');
   await expect(kalem.getByText('İstenen işlem:')).toBeVisible();
   await expect(kalem.getByText('Kart seçilmedi')).toBeVisible();

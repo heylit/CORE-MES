@@ -65,6 +65,24 @@ describe('toplu malzeme ekleme', () => {
     expect(await screen.findByText('Bu bölümü görme yetkin yok.')).toBeTruthy();
   });
 
+  it('yerlilikte yazılan yüzde işareti düşer (5430)', async () => {
+    sunucu();
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme türü', 'Tür\tAd\tYerlilik\nMamul\tORN kapak\t%72,5\nMamul\tORN gövde\t60 %');
+    expect([0, 1].map((r) => hucre(r, 'Yerlilik %').textContent)).toEqual(['72,5', '60']);
+  });
+  it('hücrelerden yazılan hammadde kaydolur; ölçüsü ad sütununda, hatalı satırda ve kayıttan sonra da görünür (5430)', async () => {
+    const { istekler } = sunucu();
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme türü', 'Tür\tCins\tForm\tKalite\tÖlçü\tDurum\tBirim\nHammadde\tAlüminyum\tYuvarlak çubuk\t6082\tØ41x3000\tT6\tadet\nHammadde\tPaslanmaz\tYuvarlak çubuk\t6082\tØ42x3000');
+    const kisa = '6082 Ø41x3000 T6 Yuvarlak çubuk';
+    expect([hucre(0, 'Oluşacak ad').textContent, hucre(0, 'Birim').textContent, hucre(0, 'Malzeme / ad').textContent]).toEqual([expect.stringContaining('6082'), 'adet', kisa]);
+    expect([hucre(1, 'Kontrol').textContent, hucre(1, 'Malzeme / ad').textContent]).toEqual(['Cins ve kalite uymuyor', '6082 Ø42x3000 Yuvarlak çubuk']);
+    fireEvent.click(dugme('Taslağa kaydet (1)'));
+    await screen.findByText('1 malzeme taslağa düştü.');
+    expect(hucre(0, 'Malzeme / ad').textContent).toBe(kisa);
+    expect(kayitlar(istekler)[0]!.kayit).toMatchObject({ grade: '6082', form: 'cubuk', dims: { d: 41, l: 3000 }, com: { birim: 'adet' } });
+  });
   it('başlıklı karışık liste bir kerede yapışır, hazır satırlar taslak kart olur, eksik satır tabloda kalır (K2)', async () => {
     const { istekler } = sunucu((_s, g) => (JSON.stringify(g.kayit).includes('ORN gövde') ? json(400, { kod: 'DOGRULAMA', mesaj: 'ORN ret nedeni.' }) : null));
     yeniEkranAc(ADRES);
@@ -224,7 +242,7 @@ describe('toplu malzeme ekleme', () => {
   it('aynı çeşidin adı farklı sarfları: neden bir kez yazılır, hepsine geçer; adı da aynı olan ayrı sorulur', async () => {
     const { istekler } = sunucu();
     yeniEkranAc(ADRES);
-    await yapistir(0, 'Malzeme türü', ['ORN freze 6', 'ORN freze 8', 'ORN freze 10', 'ORN freze 6'].map((ad) => `Sarf\t${ad}\tKesici takım\tParmak freze\tadet`).join('\n'));
+    await yapistir(0, 'Malzeme türü', ['ORN freze 6', 'ORN freze 8', 'ORN freze 10', 'ORN freze 6'].map((ad) => `Sarf\t${ad}\tKesici takım\tParmak freze`).join('\n'));
     expect([0, 1, 2, 3].map((r) => hucre(r, 'Kontrol').textContent)).toEqual(['Hazır', 'Çeşidi aynı: 1. satır', 'Çeşidi aynı: 1. satır', 'Aynısı: 1. satır']);
     fireEvent.click(within(hucre(1, 'Kontrol')).getByRole('button'));
     const p = await screen.findByRole('dialog', { name: 'Kategorisi ve çeşidi aynı malzeme var' });
@@ -240,7 +258,7 @@ describe('toplu malzeme ekleme', () => {
   it('işaretlenmezse neden yalnız sorulan satıra yazılır', async () => {
     sunucu();
     yeniEkranAc(ADRES);
-    await yapistir(0, 'Malzeme türü', ['ORN freze 6', 'ORN freze 8', 'ORN freze 10'].map((ad) => `Sarf\t${ad}\tKesici takım\tParmak freze\tadet`).join('\n'));
+    await yapistir(0, 'Malzeme türü', ['ORN freze 6', 'ORN freze 8', 'ORN freze 10'].map((ad) => `Sarf\t${ad}\tKesici takım\tParmak freze`).join('\n'));
     fireEvent.click(within(hucre(1, 'Kontrol')).getByRole('button'));
     const p = await screen.findByRole('dialog', { name: 'Kategorisi ve çeşidi aynı malzeme var' });
     fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN çapları farklı' } });

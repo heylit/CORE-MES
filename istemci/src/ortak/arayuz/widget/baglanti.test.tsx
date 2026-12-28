@@ -10,7 +10,7 @@ import { IKINCI_MENULER, SAYFALAR } from '#paylasilan/sayfalar.ts';
 import { anaSayfaKaynaklari, rolKaynaklari } from '../../rota/ana-sayfa.ts';
 import { gorunenKomutlar, komutlar } from '../../rota/komutlar.ts';
 import { miniPanolar } from '../../rota/mini-pano.ts';
-import { DIKKAT, EN_COK_TUS, acikWidgetlar, bilinenWidgetlar, hazirWidgetlar, tusSecenekleri } from './dizilim.ts';
+import { DIKKAT, EN_COK_TUS, acikWidgetlar, bilinenWidgetlar, hazirWidgetlar, masaustuKalemleri, masaustuWidgetlari, tusSecenekleri } from './dizilim.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -95,4 +95,31 @@ describe('okuma tablosu kaynağın kendisiyle aynıdır (K3)', () => {
 it('iş kaynakları panelde yalnız "Bugün dikkat"ta görünür', () => {
   expect(anaSayfaKaynaklari.filter((k) => k.tur === 'is' && k.widget !== undefined)).toEqual([]);
   expect(bilinenWidgetlar(anaSayfaKaynaklari, miniPanolar).has(DIKKAT)).toBe(true);
+});
+
+describe('masaüstüne çıkan kaynaklar (T22)', () => {
+  const degeri = (d: string) => [...anaSayfaKaynaklari, ...miniPanolar.map((p) => ({ ...p, anahtar: `mini-${p.anahtar}` }))].filter((k) => k.masaustu === d).map((k) => k.anahtar).sort();
+  // Yeni kaynak bu listeye bilerek yazılır: ad, tutar ya da elle yazılmış metin taşımadığına bakılmadan masaüstüne çıkmaz.
+  it('liste adıyla bellidir', () => {
+    expect(degeri('sade')).toEqual(['istasyonlar-makine-grafik', 'siparisler-onay-is']);
+    expect(degeri('evet')).toEqual([
+      'arkon-bakim-is', 'arkon-hazirlik-is', 'arkon-kalite-is', 'idari-isler-is', 'istasyonlar-duran-is', 'kalibrasyon-is', 'kalite-merkezi-giris-is', 'kalite-merkezi-hatali-is',
+      'kalite-merkezi-ilk-parca-is', 'kalite-merkezi-karar-olcu', 'kalite-merkezi-uygunsuzluk-is', 'kalite-merkezi-uygunsuzluk-olcu', 'kisiler-eksik-is', 'malzemeler-onay-is', 'mini-satin-alma', 'mini-stok',
+      'nizamiye-is', 'oee-olcu', 'plan-doluluk-olcu', 'plan-is', 'rota-onay-is', 'rota-revizyon-is', 'satin-alma-akis-grafik', 'satin-alma-is', 'satin-alma-mal-kabul-is', 'satin-alma-mal-kabul-olcu',
+      'satin-alma-onay-is', 'sevkiyat-is', 'siparisler-aylik-olcu', 'siparisler-teklif-is', 'siparisler-termin-grafik', 'siparisler-termin-is', 'stok-dusuk-is', 'stok-eksik-emir-is', 'stok-hareket-olcu',
+      'stok-istek-is', 'stok-istek-olcu', 'stok-kritik-olcu', 'stok-sayim-is', 'uretim-emirleri-durus-olcu', 'uretim-emirleri-hurda-grafik', 'uretim-emirleri-kuyrugum-is', 'uretim-emirleri-planlanacak-is',
+      'uretim-emirleri-uretim-olcu', 'vardiya-vardiyasiz-is',
+    ]);
+  });
+  it('bildirmeyen kaynak ve kalem çıkmaz; dikkat listesi kaynak kaynak süzülür', () => {
+    const yeni = { ...kaynak.get('stok-dusuk-is')!, masaustu: undefined };
+    const evet = kaynak.get('plan-is')!;
+    const w = { anahtar: DIKKAT, ad: 'Bugün dikkat', simge: 'bolt' as const, yol: '/', genis: true };
+    expect(masaustuWidgetlari([{ ...w, kaynaklar: [yeni, evet, kaynak.get('finans-is')!] }]).map((x) => x.kaynaklar)).toEqual([[evet]]);
+    expect(masaustuWidgetlari([{ ...w, kaynaklar: [yeni] }])).toEqual([]);
+    const kalem = { anahtar: 'a', baslik: 'ORN Firma', ayrinti: 'ORN Kişi', aciliyet: 'bugun' as const, sonTarih: null, yol: '/x', eylem: 'Aç', neden: 'ORN Kişi' };
+    expect(masaustuKalemleri({ masaustu: 'sade' }, [kalem])).toEqual([]);
+    expect(masaustuKalemleri({ masaustu: 'sade' }, [{ ...kalem, sade: 'ORN-1' }])).toEqual([{ ...kalem, sade: 'ORN-1', baslik: 'ORN-1', ayrinti: null, neden: null }]);
+    expect(masaustuKalemleri({}, [kalem])).toEqual([]);
+  });
 });

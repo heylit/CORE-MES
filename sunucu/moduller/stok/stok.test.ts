@@ -27,9 +27,9 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { parcaRevizyonuCozucusu, malzemePartiBakiyeleri, statuListesiCozucusu, degerGrubuToplamlari, dusukStokSayisi, partiKaliteDurumuYap, partilerinRedBakiyeleri, karantinadanBirak, karantinaDisiKonumlar, hareketPartileri, partilerinRedGirisleri, partileriBul, emrinAkisHareketleri, emrinPartileri, partiGirisZamanlari, sonPartiler, konumAdlari, malzemeIstegiAc, malzemeIstekleri, malzemeStokDurumlari, stokMiktarlari, stokYokIstekleri, lotEtiketleri, partilerinMalzemeleri, haritaStokluMalzemeleri, gozSilmeEngelleri } from './disari.ts';
+import { parcaRevizyonuCozucusu, malzemePartiBakiyeleri, statuListesiCozucusu, degerGrubuToplamlari, dusukStokSayisi, partiKaliteDurumuYap, lotlarinRedPaylari, karantinadanBirak, karantinaDisiKonumlar, hareketPartileri, partileriBul, emrinAkisHareketleri, emrinPartileri, partiGirisZamanlari, sonPartiler, konumAdlari, malzemeIstegiAc, malzemeIstekleri, malzemeStokDurumlari, stokMiktarlari, stokYokIstekleri, lotEtiketleri, partilerinMalzemeleri, haritaStokluMalzemeleri, gozSilmeEngelleri } from './disari.ts';
 import * as sorgular from './sorgular.ts';
-import { bakiyeDegistir, cikisYap, hareket, kaliteDegistir } from './servis.ts';
+import { bakiyeDegistir, cikisYap, hareket, kaliteDegistir, karantinaSahibiCozucusuKaydet } from './servis.ts';
 import { acikEmirler, UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -534,22 +534,22 @@ describe('stok (gerçek PostgreSQL)', () => {
     const krn = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, $1, 'karantina' FROM stok_konum WHERE kod = 'KABUL' RETURNING id", [`KRN-RB-${kartSira}`]))!.id;
     assert.equal((await depo('POST', '/stok/tasima', { malzemeId: k, partiId: p, kaynakKonumId: kabul, hedefKonumId: krn, miktar: '6' })).durum, 200);
-    const oku = (idler: number[]) => o().vt.tx((db) => partilerinRedBakiyeleri(db, idler));
-    assert.deepEqual([...(await oku([p]))], [[p, []]], 'red olmayan bakiye listede yok');
+    const oku = async (idler: number[]) => [...(await o().vt.tx((db) => lotlarinRedPaylari(db, idler)))].map(([id, r]) => [id, r.satirlar]);
+    assert.deepEqual(await oku([p]), [[p, []]], 'red olmayan bakiye listede yok');
     const kisi = kisiler.get('depo')!;
     await o().vt.tx((db) => partiKaliteDurumuYap(db, kisi, { partiId: p, hedef: 'red', aciklama: 'NCR açıldı' }));
     await o().sahip.sorgu(
       `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, parti_id, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id, durum, kalite_durumu)
        VALUES ($1, $1, $2, 1, $3, $4, $5, $6, 'yolda', 'red')`, [`TS-RB-${kartSira}`, k, p, kabul, krn, kisi]);
     const yok = 2147483000;
-    assert.deepEqual([...(await oku([p, yok]))], [
+    assert.deepEqual(await oku([p, yok]), [
       [p, [
-        { konumId: krn, statuId: null, kaliteDurumu: 'red', kullanilabilir: '6', ayrilan: '0', karantinaKonumuMu: true },
-        { konumId: kabul, statuId: null, kaliteDurumu: 'red', kullanilabilir: '3', ayrilan: '1', karantinaKonumuMu: false },
+        { konumId: krn, statuId: null, karantina: true, kullanilabilir: 6000n, ayrilan: 0n },
+        { konumId: kabul, statuId: null, karantina: false, kullanilabilir: 3000n, ayrilan: 1000n },
       ]],
       [yok, []],
     ]);
-    assert.deepEqual([...(await oku([]))], []);
+    assert.deepEqual(await oku([]), []);
   });
 
   test('320 a kaliteyle serbest bırakma: aynı karantinada red ve serbest satır varken kalite verilen çağrı yalnız o kaliteyi taşır, aşım da yalnız ondan hesaplanır', async () => {
@@ -574,21 +574,25 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.deepEqual((await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db))).filter((f) => f.malzemeId === k), []);
   });
 
-  test('Kalite #1971: partinin şu anki red bakiyesini oluşturan redde giriş hareketleri; red sıfıra inince eskiler düşer', async () => {
+  test('Kalite #1971: partinin şu anki red bakiyesinin sahibi onu kırmızı yapan harekettir; red sıfıra inince eskisi düşer', async (t) => {
     const k = await kart('sarf');
     assert.equal((await malKabul(k, '5')).durum, 200);
     const p = (await o().vt.tek<{ id: number }>('SELECT parti_id AS id FROM stok_bakiye WHERE malzeme_id = $1', [k]))!.id;
     const kisi = kisiler.get('depo')!;
     const yap = (hedef: 'red' | 'serbest') => o().vt.tx((db) => partiKaliteDurumuYap(db, kisi, { partiId: p, hedef, aciklama: 'Kalite deneme' }));
-    const oku = async () => [...(await o().vt.tx((db) => partilerinRedGirisleri(db, [p, 2147483000])))];
+    // Her karar hareketinin sahibi kendisidir.
+    karantinaSahibiCozucusuKaydet(async (_db, idler) => new Map(idler.map((id) => [id, { kimlik: String(id), birakmaz: false }])));
+    t.after(() => { karantinaSahibiCozucusuKaydet(null); });
+    const oku = async () => [...(await o().vt.tx((db) => lotlarinRedPaylari(db, [p, 2147483000])))].map(([id, r]) => [id, r.paylar.map((x) => [x.sahip, x.miktar])]);
+    const redYap = async () => String((await yap('red'))[0]!.hareketId);
     assert.deepEqual(await oku(), [[p, []], [2147483000, []]], 'red bakiyesi yoksa boş dizi');
-    const ilk = (await yap('red')).map((x) => x.hareketId);
-    assert.deepEqual(await oku(), [[p, ilk], [2147483000, []]]);
+    const ilk = await redYap();
+    assert.deepEqual(await oku(), [[p, [[ilk, 5000n]]], [2147483000, []]]);
     await yap('serbest');
-    assert.deepEqual(await oku(), [[p, []], [2147483000, []]], 'red sıfıra inince giriş kalmaz');
-    const ikinci = (await yap('red')).map((x) => x.hareketId);
-    assert.deepEqual(await oku(), [[p, ikinci], [2147483000, []]], 'yalnız son sıfırdan sonraki giriş');
-    // Red parçanın konum değiştirmesi yeni giriş sayılmaz.
+    assert.deepEqual(await oku(), [[p, []], [2147483000, []]], 'red sıfıra inince pay kalmaz');
+    const ikinci = await redYap();
+    assert.deepEqual(await oku(), [[p, [[ikinci, 5000n]]], [2147483000, []]], 'yalnız son sıfırdan sonraki giriş');
+    // Red parçanın konum değiştirmesi sahibini değiştirmez.
     const zemin = await mudur<{ konum: { id: number } }>('POST', '/stok/konumlar', { tur: 'depo_zemini', kod: `ZMN-RED-${kartSira}`, ad: null });
     assert.equal(zemin.durum, 200, JSON.stringify(zemin.govde));
     // Elle taşıma yalnız serbest parçayı taşır; red parçanın gidip dönen yer değiştirmesi hareket defterine doğrudan yazılır (bakiye değişmez).
@@ -598,8 +602,8 @@ describe('stok (gerçek PostgreSQL)', () => {
          h AS (INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, kaynak_kalite_durumu, hedef_kalite_durumu)
                VALUES ('transfer', $1, $2, 'kisi', $3, $4, 2, $5, 'red', 'red') RETURNING id)
        INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [k, p, kaynak, hedef, kisi]);
-    assert.deepEqual((await oku())[0], [p, ikinci]);
-    assert.deepEqual([...(await o().vt.tx((db) => partilerinRedGirisleri(db, [])))], []);
+    assert.deepEqual(new Map((await oku())[0]![1] as [string, bigint][]).get(ikinci), 5000n);
+    assert.deepEqual([...(await o().vt.tx((db) => lotlarinRedPaylari(db, [])))], []);
   });
 
   test('DEP-29 sürüm: eski sürümle düzenleme 409 eski-surum', async () => {
@@ -1692,8 +1696,8 @@ describe('stok (gerçek PostgreSQL)', () => {
       const x = await hazirla('5');
       assert.equal((await degistir(x, null, st, '5')).durum, 200);
       const red = await depo<Hata>('POST', '/stok/cikis', { malzemeId: x.k, konumId: x.konumId, partiId: x.partiId, miktar: '1', cikisNedeni: 'sevk' });
-      assert.equal(red.durum, 409, JSON.stringify(red.govde));
-      assert.equal(red.govde.ayrinti?.mevcut, '0');
+      assert.equal(red.durum, 400, JSON.stringify(red.govde));
+      assert.match(red.govde.mesaj ?? '', /^Bu parça işlem gördü;/);
       const oneri = await depo<{ oneriler: unknown[]; mevcut: string }>('GET', `/stok/malzemeler/${x.k}/cikis-onerisi?miktar=1`);
       assert.deepEqual([oneri.govde.oneriler.length, oneri.govde.mevcut], [0, '0']);
       const m = (await o().vt.tx((db) => stokMiktarlari(db, [x.k]))).get(x.k);
@@ -2691,6 +2695,17 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal(go.durum, 200, JSON.stringify(go.govde));
     assert.deepEqual(go.govde.gozler.map((g) => [g.gozId, g.konumId, g.malzemeler.map((x) => [x.malzemeId, x.stokKodu, Number(x.miktar), typeof x.ad, x.ambalaj])]),
       [[gozIdleri[0], ilkGoz!.id, [[m, (await o().sahip.tek<{ kod: string }>('SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = $1', [m]))!.kod, 2, 'string', null]]]]);
+    // 5454: onaylı eksiye düşen bakiye özetten düşmez (göz boş sayılmaz), eldeki malzemeden sonra eksi miktarıyla gelir.
+    const eksiye = await kart('sarf');
+    const raftaki = async (miktar: string) => {
+      await malKabul(eksiye, miktar);
+      assert.equal((await depo('POST', '/stok/tasima', { malzemeId: eksiye, kaynakKonumId: await konumId('KABUL'), hedefKonumId: ilkGoz!.id, miktar })).durum, 200);
+    };
+    await raftaki('1');
+    assert.equal((await depo('POST', '/stok/cikis', { malzemeId: eksiye, konumId: ilkGoz!.id, miktar: '4', cikisNedeni: 'fire', eksiOnay: true })).durum, 200);
+    const eksili = await depo<GozOzetleriCevabi>('GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri.join(',')}`);
+    assert.deepEqual(eksili.govde.gozler.map((g) => g.malzemeler.map((x) => [x.malzemeId, x.miktar])), [[[m, '2.000'], [eksiye, '-3.000']]]);
+    await raftaki('3');
     assert.equal((await depo('GET', '/stok/goz-ozetleri?gozIdler=1,x')).durum, 400);
     assert.equal((await istek('operator', 'GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri[0]}`)).durum, 403);
     assert.equal((await istek(null, 'GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri[0]}`)).durum, 401);

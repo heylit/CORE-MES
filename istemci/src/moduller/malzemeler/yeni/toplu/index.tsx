@@ -16,10 +16,11 @@ import { butunKartlar, kartGonder, MALZEMELER_YENI, useKartlar } from '../veri.t
 import { AyniPenceresi } from './AyniPenceresi.tsx';
 import { Denetim, kaydedilirMi } from './denetim.ts';
 import { kartlardakiTedarikciler, useFirmaEslesmeleri } from './firma.ts';
+import { hammaddeOzeti } from './hammadde.ts';
 import { useLogoKodlari } from './logo-kodu.ts';
 import { sirayiKaydet } from './kaydet.ts';
 import {
-  ayniKodlariYaz, bosluEkle, bosSatir, doluMu, logoKoduIsle, sadeKod, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
+  ayniKodlariYaz, bosluEkle, bosSatir, doluMu, logoKoduIsle, sadeKod, kartHazirla, kullanilirMi, olayUygula, oneriler, SATIR_SINIRI, satirTuru, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
   type Alan, type Sonuc, type SonucTuru, type TopluSatir,
 } from './kurallar.ts';
 import { useYarimTablo, type SaklamaHali } from './yarim-tablo.ts';
@@ -31,7 +32,7 @@ const SAKLAMA_SOZU: Readonly<Record<SaklamaHali, string>> = {
 };
 const BEKLEYEN: ReadonlySet<SonucTuru> = new Set(['eksik', 'hata', 'ayni']);
 const SATIR_HALI: Readonly<Partial<Record<SonucTuru, SatirHali['tur']>>> = { hazir: 'iyi', uyari: 'uyari', eksik: 'uyari', ayni: 'hata', hata: 'hata', kayitli: 'bitti' };
-const EN: Readonly<Record<Alan, number>> = { tur: 118, metin: 240, kat: 170, cesit: 140, birim: 72, ted: 150, erp: 110, resim: 130 };
+const EN: Readonly<Record<Alan, number>> = { tur: 118, metin: 220, kat: 170, cesit: 130, kalite: 100, olcu: 130, durum: 120, birim: 72, ted: 150, erp: 110, resim: 130, rev: 86, musteri: 150, yerli: 90 };
 const AD_IPUCU = 'Hammaddeyi aklındaki gibi yaz: 6082 T6 Ø50x3000. Ötekilerde kartın adını yaz.';
 
 export function TopluEkle({ ortam, yetki }: EkranOzellikleri) {
@@ -176,23 +177,25 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
     if (sutun === '_kontrol') return x?.kisa ?? '';
     if (sutun === '_ad') return x?.ad ?? '';
     if (sutun === 'tur') return s.h.tur ?? (x?.okunanTur ? TUR_ADI[x.okunanTur] : '');
-    return s.h[sutun as Alan] ?? '';
+    return s.h[sutun as Alan] ?? x?.okunan[sutun as Alan] ?? '';
   }, [sonuclar]);
   const hucreHali = (s: TopluSatir, sutun: string): HucreHali | null => {
     const x = sonuclar.get(s.id);
     if (!x || s.kod !== undefined || !(sutun in SUTUNLAR)) return null;
     const alan = sutun as Alan;
     if (x.hucre === alan && x.neden !== '') return { tur: x.tur === 'hata' ? 'hata' : 'eksik', neden: x.neden };
+    if (alan === 'metin' && !s.h.metin && hammaddeOzeti(satirTuru(s, x), s.h, x.okunan) !== null) return { tur: 'turetilen', neden: 'Bu satırın hücrelerinden derlendi' };
     if (alan === 'tur' && !s.h.tur && x.okunanTur) return { tur: 'turetilen', neden: 'Malzemeden anlaşıldı' };
+    if (s.h[alan] === undefined && x.okunan[alan]) return { tur: 'turetilen', neden: alan === 'birim' || alan === 'durum' ? 'Yazılmadı; malzemeden okunan ya da varsayılan değer' : 'Malzemeden anlaşıldı' };
     return s.h[alan] !== undefined && !kullanilirMi(satirTuru(s, x), alan) ? { tur: 'eksik', neden: `${TUR_ADI[satirTuru(s, x)!]} kartında bu alan yok; yazılan karta geçmez` } : null;
   };
 
   const kontrol: HucreTabloSutunu<TopluSatir> = { anahtar: '_kontrol', baslik: 'Kontrol', en: 170, kilitli: true, ciz: (s) => <Kontrol sonuc={sonuclar.get(s.id)} sor={() => { soruYaz(s.id); }} /> };
   const alanSutunu = (a: Alan, ek: Partial<HucreTabloSutunu<TopluSatir>> = {}): HucreTabloSutunu<TopluSatir> => ({ ...SUTUNLAR[a], en: EN[a], ...ek });
   const sutunlar = [
-    ...(telefon ? [] : [kontrol]), alanSutunu('tur', { serbest: true }), alanSutunu('metin', { sabit: true, serbest: true, ipucu: AD_IPUCU }),
-    { anahtar: '_ad', baslik: 'Oluşacak ad', en: 300, kilitli: true }, alanSutunu('kat', { serbest: true }), alanSutunu('cesit', { serbest: true }), alanSutunu('birim', { serbest: true }),
-    alanSutunu('ted', { serbest: true }), alanSutunu('erp', { serbest: true }), alanSutunu('resim', { serbest: true }),
+    ...(telefon ? [] : [kontrol]), alanSutunu('tur', { serbest: true }), alanSutunu('metin', { sabit: true, serbest: true, ipucu: AD_IPUCU, ciz: (s) => (s.h.metin ? null : hammaddeOzeti(satirTuru(s, sonuclar.get(s.id)), s.h, sonuclar.get(s.id)?.okunan ?? {})) }),
+    ...(['kat', 'cesit', 'kalite', 'olcu', 'durum', 'birim'] as const).map((a) => alanSutunu(a, { serbest: true })), { anahtar: '_ad', baslik: 'Oluşacak ad', en: 340, kilitli: true },
+    ...(['resim', 'rev', 'musteri', 'yerli', 'ted', 'erp'] as const).map((a) => alanSutunu(a, { serbest: true })),
   ];
   const soruSatiri = satirlar.find((s) => s.id === soru);
   const soruSonucu = soruSatiri ? sonuclar.get(soruSatiri.id) : undefined;
@@ -232,12 +235,15 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
           oneriler={(s, sutun) => {
             const x = sonuclar.get(s.id); const alan = sutun as Alan;
             if (alan === 'ted') { const e = firmalar.get(s.h.ted?.trim() ?? ''); return [...new Set([...(e?.durum === 'yok' ? e.adaylar.map((f) => f.ad) : []), ...tedarikciler])].map((ad) => ({ metin: ad, ad })); }
-            return secenekler(satirTuru(s, x), s, alan, b).map((ad) => ({ metin: ad, ad }));
+            return oneriler(satirTuru(s, x), s, alan, b);
           }}
           coz={(_s, sutun, metin) => { const y = sutun === 'tur' ? turBul(metin) : null; return { deger: y === null ? metin : TUR_ADI[y] }; }}
           hucreHali={hucreHali}
           satirHali={(s) => { const x = sonuclar.get(s.id)!; const tur = SATIR_HALI[x.tur]; return tur === undefined ? null : { tur, ...(x.neden === '' ? {} : { neden: x.neden }) }; }}
-          ornek={(s, sutun) => (sutun === 'metin' && s.id === satirlar.find((y) => !doluMu(y) && y.kod === undefined)?.id ? 'Yaz: 6082 T6 Ø50x3000' : sutun in SUTUNLAR && doluMu(s) && !kullanilirMi(satirTuru(s, sonuclar.get(s.id)), sutun as Alan) ? '–' : null)}
+          ornek={(s, sutun) => {
+            if (sutun === 'metin') return s.id === satirlar.find((y) => !doluMu(y) && y.kod === undefined)?.id ? 'Yaz: 6082 T6 Ø50x3000' : null;
+            return sutun in SUTUNLAR && doluMu(s) && !kullanilirMi(satirTuru(s, sonuclar.get(s.id)), sutun as Alan) ? '–' : null;
+          }}
           geriAl={suruyor ? null : t.geri} yinele={suruyor ? null : t.ileri} mesaj={mesaj} bildir={mesajYaz} etkinDegisti={(id) => { etkinYaz(id); }}
           ozet={<>
             <span><b>{yeniler.length}</b> hazır{uyarili > 0 && `, ${String(uyarili)} uyarılı`}</span>

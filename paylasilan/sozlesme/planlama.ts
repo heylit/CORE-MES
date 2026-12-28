@@ -94,6 +94,9 @@ export const canliFarkiCevabi = z.object({
     bozuk: z.array(z.object({ ne: z.string(), hata: z.string() })), secim: z.boolean(),
   }).optional(),
   yazilamaz: z.array(z.string()),
+  // 5388: planlamacının plandan çıkardığı işlerden canlıda yeri olanlar (anahtar). isler: canlıya alınınca kalkar, "eksik" farkıdır; kilitli:
+  // canlıda kilitli, okuyanın kaldırma yetkisi yok, yerinde kalır ve fark sayılmaz (emir adıyla).
+  cikarilan: z.object({ isler: z.array(z.string()), kilitli: z.array(z.string()) }).optional(),
 }).nullable();
 
 // 505 a, 506 a: taban plan (adımın ilk canlıya alınan yeri, 33 a) ve son canlı plan, sayfanın anahtarlarıyla ("Plan ve gerçekleşen" sekmesi).
@@ -532,6 +535,8 @@ export const taslakKomutu = z.discriminatedUnion('tur', [
   isTasiGovdesi.omit({ calismaSurumu: true }).extend({ tur: z.literal('tasi') }).strict(),
   planaAlGovdesi.omit({ calismaSurumu: true }).extend({ tur: z.literal('plana-al') }).strict(),
   z.object({ tur: z.literal('ayar'), ayar: taslakAyarlari, ayrinti: z.string().trim().max(500) }).strict(),
+  // 5388: emirler, kendileri geri konana kadar plan dışında kalır (alt emirleriyle); başlamış adım yerinde kalır.
+  z.object({ tur: z.literal('plandan-cikar'), emirler: z.array(taslakKimlik).min(1).max(5000) }).strict(),
   z.object({ tur: z.literal('yon'), emirId: taslakKimlik, yon: z.enum(['plan', 'ileri', 'geri']) }).strict(),
   // 4211 (karar 1 A, 2 a): planlamacının elle verdiği plan sırası. sira emir kimlikleridir, baştan sona; listede olan emir listede olmayandan ve
   // kendisinden sonra gelenden önce dağıtılır (kesin sıra; termin ve öncelik kuralının önüne geçer). Boş liste elle sırayı kaldırır. isler
@@ -585,8 +590,8 @@ export const taslakDizGovdesi = z.object({ taslakSurumu: z.number().int(), is: z
 // Satırdaki komut: kişinin gönderdikleri ve sunucunun yazdığı dizme (planı satırda gösterilmez).
 export const taslakSatirKomutu = z.union([taslakKomutu, z.object({ tur: z.literal('diz'), isler: z.array(z.string()) }).strict()]);
 // Komut satırı: sunucunun yazdığı ad ve zamanla. hata: güncel ortak çalışmaya artık uygulanamıyorsa nedeni (başladı, emir kalktı, plan
-// yeniden dizilmeli...).
-export const taslakSatiri = z.object({ komut: taslakSatirKomutu, ne: z.string(), t: z.number(), hata: z.string().nullable() });
+// yeniden dizilmeli...). uyari: komut uygulandı, bir bölümü yapılmadı.
+export const taslakSatiri = z.object({ komut: taslakSatirKomutu, ne: z.string(), t: z.number(), hata: z.string().nullable(), uyari: z.string().optional() });
 export const taslakCevabi = z.object({
   taslak: z.object({ surum: z.number().int(), tabanSurum: z.number().int(), satirlar: z.array(taslakSatiri) }).nullable(),
   // Taslağın uygulanmış görünümü; taslak yoksa ortak çalışma. surum ortak çalışmanın sürümüdür.
@@ -602,7 +607,7 @@ export const taslakCatismaKaynagi = z.object({
 export const taslakCatismasi = z.object({ anahtar: z.string(), ad: z.string(), komutlar: z.array(z.string()), kaynaklar: z.array(taslakCatismaKaynagi).optional() });
 const taslakSecimi = z.object({ durum: z.literal('secim'), catismalar: z.array(taslakCatismasi) });
 export const taslakUygulaCevabi = z.discriminatedUnion('durum', [
-  z.object({ durum: z.literal('uygulandi'), calismaSurumu: z.number().int(), uygulanan: z.number().int(), dusen: z.number().int() }),
+  z.object({ durum: z.literal('uygulandi'), calismaSurumu: z.number().int(), uygulanan: z.number().int(), dusen: z.number().int(), uyarilar: z.array(z.string()).optional() }),
   taslakSecimi,
 ]);
 // Taslakla gönderimde seçim gerekiyorsa hiçbir şey yazılmaz; ekran seçimle ve yeni istek kimliğiyle yeniden yollar.

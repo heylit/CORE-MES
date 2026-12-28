@@ -581,7 +581,7 @@ export async function onayKaldir(db: Db, planId: number, aracIdleri: readonly nu
 // ---------- bekleme listesi (kart #1310) ----------
 
 export type KalemKaynagi = 'urun' | 'fason' | 'fason-donus' | 'alim' | 'elle' | 'siparis';
-export type SonYazanYeri = 'tum-isler' | 'satin-alma' | 'sevkiyat' | 'otomatik';
+export type SonYazanYeri = 'tum-isler' | 'satin-alma' | 'sevkiyat' | 'otomatik' | 'depo';
 export interface BekleyenSatiri {
   id: number; kaynak: KalemKaynagi; yon: 'gidis' | 'gelis'; uretimEmriId: number | null; fasonHareketId: number | null; talepId: string | null;
   firmaId: number | null; malzemeNo: number | null; adet: string | null; istenenTarih: string | null; hazirZamani: string;
@@ -597,6 +597,8 @@ export interface BekleyenSatiri {
   partiId: number | null; cikisKonumId: number | null;
   // Elle yazılan adres ve haritada işaretlenen aktif noktası.
   yerMetni: string | null; noktaId: number | null;
+  // 5416: depo çıkışı geri alındı, parça yine depoda; onaylı araç planı olmadan çıkanın aracı ve şoförü.
+  cikisGeriAlindi: boolean; cikisAracId: number | null; cikisSoforKisiId: number | null;
 }
 const bekleyenAlanlari = (t: string) => `${t}.id, ${t}.kaynak, ${t}.yon, ${t}.uretim_emri_id AS "uretimEmriId", ${t}.fason_hareket_id AS "fasonHareketId",
   ${t}.talep_id AS "talepId", ${t}.firma_id AS "firmaId", ${t}.malzeme_no AS "malzemeNo", ${t}.adet::text AS adet, ${t}.istenen_tarih AS "istenenTarih",
@@ -605,7 +607,7 @@ const bekleyenAlanlari = (t: string) => `${t}.id, ${t}.kaynak, ${t}.yon, ${t}.ur
   ${t}.aciklama, ${zamanMetni(`${t}.serbest_zamani`)} AS "serbestZamani", ${t}.tasima, ${t}.son_yazan_kisi_id AS "sonYazanKisiId",
   ${t}.son_yazan_yer AS "sonYazanYer", ${zamanMetni(`${t}.son_yazan_zamani`)} AS "sonYazanZamani", ${zamanMetni(`${t}.erken_zamani`)} AS "erkenZamani",
   ${t}.erken_kisi_id AS "erkenKisiId", ${t}.erken_gerekce AS "erkenGerekce", ${zamanMetni(`${t}.depo_zamani`)} AS "depoZamani", ${t}.depo_kisi_id AS "depoKisiId",
-  ${t}.kabul_adet::text AS "kabulAdet", ${t}.satis_siparis_satiri_id AS "satisSiparisSatiriId", ${t}.parti_id AS "partiId", ${t}.cikis_konum_id AS "cikisKonumId", ${t}.yer_metni AS "yerMetni",
+  ${t}.kabul_adet::text AS "kabulAdet", ${t}.satis_siparis_satiri_id AS "satisSiparisSatiriId", ${t}.parti_id AS "partiId", ${t}.cikis_konum_id AS "cikisKonumId", ${t}.yer_metni AS "yerMetni", ${t}.cikis_geri_alindi IS NOT NULL AS "cikisGeriAlindi", ${t}.cikis_arac_id AS "cikisAracId", ${t}.cikis_sofor_kisi_id AS "cikisSoforKisiId",
   (SELECT yn.id FROM sevkiyat_noktasi yn WHERE yn.id = ${t}.nokta_id AND yn.aktif) AS "noktaId"`;
 const BEKLEYEN_ALANLARI = bekleyenAlanlari('sevkiyat_bekleyen');
 // Serbest bırakma (960): taşıma, yazan ve yeri; erken çıkışta kişi ve gerekçe. Boşsa kalem serbest değildir (Tüm işlerde bekler).
@@ -726,12 +728,15 @@ export function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promise<unk
 // 4037: firmaya ulaşmış fason gönderiminin işe çevrilmemiş gidiş kalemi kapanır. Dönüşte gönderimi yazılmış gidişler (parça firmaya
 // varmıştır; Tüm işlerden bırakılıp henüz gönderilmemiş kalem kalır); adım tamamlanınca adımın işsiz bütün fason kalemleri (dönüş kalemi
 // dahil). İşe çevrilmiş kalem işin kaydıdır; ona dokunulmaz, iş yola çıkarken uyarılır.
-export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: 'gonderilen' | 'hepsi'): Promise<unknown> {
+// 5421: çıkışı geri alınan kalemin parçası depodadır; dönmeyen (donmeyen: gidişi yazılmış, dönüşü yazılmamış adet) ona yettikçe açık kalır.
+export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: { donmeyen: number } | 'hepsi'): Promise<unknown> {
   return db.sorgu(
-    `UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2
-      WHERE is_emri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL AND depo_zamani IS NULL
-        AND (CASE WHEN $3 = 'hepsi' THEN kaynak IN ('fason', 'fason-donus') ELSE kaynak = 'fason' AND fason_hareket_id IS NOT NULL END)`,
-    [isEmriId, kisiId, kapsam],
+    `UPDATE sevkiyat_bekleyen b SET kaldirildi = now(), kaldiran_kisi_id = $2
+      WHERE b.is_emri_id = $1 AND b.is_id IS NULL AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
+        AND (CASE WHEN $3::int IS NULL THEN b.kaynak IN ('fason', 'fason-donus') ELSE b.kaynak = 'fason' AND b.fason_hareket_id IS NOT NULL
+          AND (b.cikis_geri_alindi IS NULL OR $3 < (SELECT sum(g.adet) FROM sevkiyat_bekleyen g WHERE g.is_emri_id = b.is_emri_id AND g.kaynak = 'fason'
+            AND g.cikis_geri_alindi IS NOT NULL AND g.depo_zamani IS NULL AND g.kaldirildi IS NULL AND g.id <= b.id)) END)`,
+    [isEmriId, kisiId, kapsam === 'hepsi' ? null : kapsam.donmeyen],
   );
 }
 // 4037: işin depo çıkışı olmadan gönderilmiş fason gidişleri (hareketi Üretim akışından yazılmış kalemler) ve emirleri.
@@ -769,8 +774,10 @@ export async function bugun(db: Db): Promise<string> {
   return (await db.tek<{ gun: string }>(`SELECT to_char(current_date, 'YYYY-MM-DD') AS gun`))!.gun;
 }
 
-// 4720: firma taşımasında (Firma alır) sevkiyat işi açılmaz; kalemi depo çıkışı kapatır ve o an teslim edilmiş sevktir.
+// 4720: firma taşımasında (Firma alır) sevkiyat işi açılmaz; kalemi depo çıkışı kapatır ve o an teslim edilmiş sevktir. 5416: araç planı olmadan
+// bizim araçla giden kalem de böyledir; onu taşıması ayırır (BIZIM_ARAC).
 export const FIRMA_ALDI = "(b.is_id IS NULL AND b.depo_zamani IS NOT NULL AND b.kaldirildi IS NULL AND b.yon = 'gidis')";
+export const BIZIM_ARAC = `(b.is_id IS NULL AND b.tasima IS NOT DISTINCT FROM 'biz') AS "bizimArac"`;
 const SEVK_TARIHI = "COALESCE(i.tarih, (b.depo_zamani AT TIME ZONE 'Europe/Istanbul')::date)::text";
 // 4934: siparişin gördüğü sevk ürünün hareketidir, işin planı değil. Depodan çıkan kalem, planı onaylanmasa da yoldadır; çıkmayan kalem işi yola
 // çıkmış görünse de planlıdır. Tek istisna otomatik düşmüş tetiksiz ürün kalemi: stoğunu plan onayı oynatır (islerinUrunSatirlari), durumu işinkidir.
@@ -826,12 +833,12 @@ export function emirlerinSevkDurumu(db: Db, emirIdleri: readonly number[]): Prom
 // İleri izlenebilirlik (E-12): emrin ürününü taşıyan iptal edilmemiş işler, bırakış noktası ve firması; firmanın aldığı kalem işsizdir.
 export interface EmirSevkiSatiri {
   uretimEmriId: number; isId: number | null; kalemId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; durumZamani: string;
-  adet: string | null; noktaId: number | null; noktaAdi: string | null; firmaId: number | null;
+  adet: string | null; noktaId: number | null; noktaAdi: string | null; firmaId: number | null; bizimArac: boolean;
 }
 export function emirlerinSevkleri(db: Db, emirIdleri: readonly number[]): Promise<EmirSevkiSatiri[]> {
   return db.sorgu<EmirSevkiSatiri>(
     `SELECT b.uretim_emri_id AS "uretimEmriId", i.id AS "isId", b.id AS "kalemId", ${SEVK_TARIHI} AS tarih, ${SEVK_DURUMU} AS durum,
-       ${zamanMetni(`(${SEVK_ZAMANI})`)} AS "durumZamani", b.adet::text AS adet, n.id AS "noktaId", n.ad AS "noktaAdi", COALESCE(b.firma_id, n.firma_id) AS "firmaId"
+       ${zamanMetni(`(${SEVK_ZAMANI})`)} AS "durumZamani", b.adet::text AS adet, n.id AS "noktaId", n.ad AS "noktaAdi", COALESCE(b.firma_id, n.firma_id) AS "firmaId", ${BIZIM_ARAC}
      FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id LEFT JOIN sevkiyat_noktasi n ON n.id = i.birakis_noktasi_id
      WHERE b.kaynak = 'urun' AND b.uretim_emri_id = ANY($1::int[]) AND ((i.id IS NOT NULL AND i.iptal_edildi IS NULL) OR ${FIRMA_ALDI})
      ORDER BY b.uretim_emri_id, i.id, b.id`,
@@ -887,10 +894,10 @@ export const isIptalMi = async (db: Db, isId: number): Promise<boolean> =>
 // anında yazılan firma, yoksa bırakış noktasınınki. Firmanın aldığı kalem işsiz satırdır; adedi bilinmiyorsa (emir bitmeden erken çıkış) gelmez.
 export interface EmirIsiSatiri {
   isId: number | null; kalemId: number; uretimEmriId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; durumZamani: string;
-  adet: string | null; firmaId: number | null; belgeNo: string | null; malzemeNo: number | null; iptal: boolean;
+  adet: string | null; firmaId: number | null; belgeNo: string | null; malzemeNo: number | null; iptal: boolean; bizimArac: boolean;
 }
 const SIPARIS_SEVKI = `i.id AS "isId", b.id AS "kalemId", ${SEVK_TARIHI} AS tarih, ${SEVK_DURUMU} AS durum, ${zamanMetni(`(${SEVK_ZAMANI})`)} AS "durumZamani",
-       b.adet::text AS adet, COALESCE(b.firma_id, n.firma_id) AS "firmaId", i.belge_no AS "belgeNo", b.malzeme_no AS "malzemeNo", i.iptal_edildi IS NOT NULL AS iptal
+       b.adet::text AS adet, COALESCE(b.firma_id, n.firma_id) AS "firmaId", i.belge_no AS "belgeNo", b.malzeme_no AS "malzemeNo", i.iptal_edildi IS NOT NULL AS iptal, ${BIZIM_ARAC}
      FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id LEFT JOIN sevkiyat_noktasi n ON n.id = i.birakis_noktasi_id`;
 const SIPARIS_SEVKI_KOSULU = `(i.tur = 'teslimat' OR (${FIRMA_ALDI} AND b.adet IS NOT NULL))`;
 export function emirlerinIsleri(db: Db, emirIdleri: readonly number[]): Promise<EmirIsiSatiri[]> {
@@ -1284,11 +1291,11 @@ export function serbestYaz(db: Db, id: number, s: SerbestYazisi): Promise<unknow
     [id, s.tasima, s.kisiId, s.yer, s.erken?.kisiId ?? null, s.erken?.gerekce ?? null],
   );
 }
-// Firma taşımasına geçen kalem işten çözülür (iş sevkiyatın kaydıdır, kalemsiz kalırsa planlayıcı iptal eder).
+export const kalemiIstenAyir = (db: Db, id: number): Promise<unknown> => db.sorgu('UPDATE sevkiyat_bekleyen SET is_id = NULL WHERE id = $1', [id]);
+// Firma taşımasının işi yoktur; işteki kalem önce işinden ayrılır (is-ayirma.ts).
 export function tasimaYaz(db: Db, id: number, tasima: 'biz' | 'firma', yer: SonYazanYeri, kisiId: number | null): Promise<unknown> {
   return db.sorgu(
-    `UPDATE sevkiyat_bekleyen SET tasima = $2, son_yazan_kisi_id = $3, son_yazan_yer = $4, son_yazan_zamani = now(),
-       is_id = CASE WHEN $2 = 'firma' THEN NULL ELSE is_id END WHERE id = $1`, [id, tasima, kisiId, yer],
+    `UPDATE sevkiyat_bekleyen SET tasima = $2, son_yazan_kisi_id = $3, son_yazan_yer = $4, son_yazan_zamani = now() WHERE id = $1`, [id, tasima, kisiId, yer],
   );
 }
 export function tetikYaz(db: Db, isId: number, kisiId: number | null): Promise<unknown> {
@@ -1299,12 +1306,13 @@ export function tetikYaz(db: Db, isId: number, kisiId: number | null): Promise<u
 export function isTetigi(db: Db, isId: number): Promise<{ durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; tetiklendi: string | null; iptal: boolean } | null> {
   return db.tek(`SELECT durum, ${zamanMetni('tetiklendi')} AS tetiklendi, iptal_edildi IS NOT NULL AS iptal FROM sevkiyat_isi WHERE id = $1 FOR UPDATE`, [isId]);
 }
-// Depo: son çıkış ya da kabul bekleyen kalemler. Firma taşımasında serbest bırakma, araçla taşımada işin tetiği depoya düşürür (966 b).
+// Depo: kabul bekleyen kalemler ve bırakılmış, çıkmamış gidişler. Gelişte firma taşımasında serbest bırakma, araçla taşımada işin tetiği depoya
+// düşürür (966 b); gidiş araç planını beklemeden de çıkabilir (5416), hangisinin çıkacağını depodanGonderilebilir söyler.
 export function depodakiKalemler(db: Db): Promise<KalemSatiri[]> {
   return db.sorgu<KalemSatiri>(
     `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI}
       WHERE b.serbest_zamani IS NOT NULL AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL
-        AND ((b.tasima = 'firma') OR (i.tetiklendi IS NOT NULL AND i.iptal_edildi IS NULL) OR (${EMIRSIZ_DONUS} AND i.durum = 'tamamlandi' AND i.iptal_edildi IS NULL))
+        AND ((b.yon = 'gidis' AND i.iptal_edildi IS NULL) OR (b.tasima = 'firma') OR (i.tetiklendi IS NOT NULL AND i.iptal_edildi IS NULL) OR (${EMIRSIZ_DONUS} AND i.durum = 'tamamlandi' AND i.iptal_edildi IS NULL))
       ORDER BY COALESCE(i.tetiklendi, b.serbest_zamani), b.id`,
   );
 }
@@ -1393,7 +1401,22 @@ export async function gidisKalemiDuzelt(db: Db, id: number, net: number, kisiId:
     : db.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2, is_id = NULL WHERE id = $1', [id, kisiId]);
 }
 export function depoGeriAl(db: Db, id: number): Promise<unknown> {
-  return db.sorgu('UPDATE sevkiyat_bekleyen SET depo_zamani = NULL, depo_kisi_id = NULL WHERE id = $1', [id]);
+  return db.sorgu('UPDATE sevkiyat_bekleyen SET depo_zamani = NULL, depo_kisi_id = NULL, cikis_arac_id = NULL, cikis_sofor_kisi_id = NULL, cikis_geri_alindi = now() WHERE id = $1', [id]);
+}
+export const cikisAraciYaz = (db: Db, id: number, aracId: number | null, soforKisiId: number | null): Promise<unknown> =>
+  db.sorgu('UPDATE sevkiyat_bekleyen SET cikis_arac_id = $2, cikis_sofor_kisi_id = $3 WHERE id = $1', [id, aracId, soforKisiId]);
+// Plansız çıkışın şoförü o gün başka aracın planında da var mı; plan düzelince kendiliğinden kalkar.
+export async function cikisSoforuCakismalari(db: Db, idler: readonly number[]): Promise<Map<number, string>> {
+  if (idler.length === 0) return new Map();
+  const l = await db.sorgu<{ id: number; araclar: string }>(
+    `SELECT b.id, string_agg(DISTINCT a.ad, ', ' ORDER BY a.ad) AS araclar
+       FROM sevkiyat_bekleyen b JOIN sevkiyat_plani p ON p.tarih = (b.depo_zamani AT TIME ZONE 'Europe/Istanbul')::date
+       JOIN sevkiyat_plan_araci pa ON pa.plan_id = p.id AND pa.sofor_kisi_id = b.cikis_sofor_kisi_id AND pa.arac_id IS DISTINCT FROM b.cikis_arac_id
+       JOIN sevkiyat_araci a ON a.id = pa.arac_id
+      WHERE b.id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM sevkiyat_plan_duragi d WHERE d.plan_id = pa.plan_id AND d.arac_id = pa.arac_id AND d.sefer_no = pa.sefer_no AND d.is_id IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM sevkiyat_plan_duragi d WHERE d.plan_id = pa.plan_id AND d.arac_id = pa.arac_id AND d.is_id = b.is_id)
+      GROUP BY b.id`, [idler]);
+  return new Map(l.map((x) => [x.id, x.araclar]));
 }
 export function kalemlerGetir(db: Db, idler: readonly number[]): Promise<KalemSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);

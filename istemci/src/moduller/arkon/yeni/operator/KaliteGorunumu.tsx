@@ -368,6 +368,7 @@ function LotKarti({ is: o, sonuc, bekler, izinli, sayim, ver }: {
               </label>
             ))}
           </div>
+          {yeniden === null && sayim !== null && sayim.ayrilan > 0 ? <small className="tc-ay1-soluk" role="note">{sayi(sayim.ayrilan)} parça {sayim.hataliAdi === 'Hatalı' ? 'hatalı' : 'hurda'} ayrıldı; bulunan kusurlu sayısına onları da yazın.</small> : null}
           <textarea className="tc-ay1-kalite-not" rows={2} value={not} placeholder="Gerekçe (Red için zorunlu)" aria-label="Lot kararı gerekçesi" onChange={(e) => notYaz(e.target.value)} />
           {adetSorulur ? (
             <>

@@ -67,10 +67,35 @@ function varsayilanYer(en: number): Yer {
   return { sol, alt: window.innerHeight - alt };
 }
 
-// Şerit kayan sayfanın son satırını örtmesin: içerik kayıyorsa sonuna şerit boyu kadar boşluk eklenir (widget.css).
-function altlikKur(icerik: HTMLElement, acik: boolean): void {
-  const boy = icerik.hasAttribute('data-widget-altligi') ? parseFloat(getComputedStyle(icerik, '::after').height) || 0 : 0;
-  icerik.toggleAttribute('data-widget-altligi', acik && icerik.scrollHeight - boy > icerik.clientHeight + 1);
+const ALTLIK = 'data-widget-altligi';
+// Eklenen boşluk sayılmadan kayıyor mu: sayılsaydı boşluk kendi kendini ayakta tutardı.
+function boslukKayarMi(el: Element): boolean {
+  const boy = el.hasAttribute(ALTLIK) ? parseFloat(getComputedStyle(el, '::after').height) || 0 : 0;
+  return el.scrollHeight - boy > el.clientHeight + 1;
+}
+
+// Şeridin altında kalan iç kaplardan en dıştaki kayanlar. Şeridin üstünde açılan liste sayılmaz.
+function alttakiKaplar(icerik: Element, serit: Element): Set<Element> {
+  const kaplar = new Set<Element>();
+  if (typeof document.elementsFromPoint !== 'function') return kaplar;
+  const r = serit.getBoundingClientRect();
+  for (let x = r.left + 4; x < r.right; x += ORNEK_ARASI) {
+    const yigin = document.elementsFromPoint(x, r.top + r.height / 2);
+    for (const oge of yigin.slice(yigin.indexOf(serit) + 1)) {
+      let dis: Element | null = null;
+      for (let el: Element | null = oge; el !== null && el !== icerik; el = el.parentElement) if (kayarMi(el) && boslukKayarMi(el)) dis = el;
+      if (dis !== null && icerik.contains(dis)) kaplar.add(dis);
+    }
+  }
+  return kaplar;
+}
+
+// Şerit kayan yerin son satırını örtmesin: sonuna şerit boyu kadar boşluk eklenir (widget.css). Sayfa kayıyorsa sayfaya, kaymıyorsa
+// içinde kayan kaba (çalışma alanı, tablo). serit null: boşluk kalkar.
+function altlikKur(icerik: Element, serit: Element | null): void {
+  const kaplar = serit === null ? new Set<Element>() : boslukKayarMi(icerik) ? new Set([icerik]) : alttakiKaplar(icerik, serit);
+  for (const el of [icerik, ...icerik.querySelectorAll(`[${ALTLIK}]`)]) if (!kaplar.has(el)) el.removeAttribute(ALTLIK);
+  for (const el of kaplar) el.setAttribute(ALTLIK, '');
 }
 
 // Kutunun yerini tasarım değişkeniyle yazar. sabit: yer css'indir (telefon). altlik: kapalı şerit ekranda.
@@ -95,13 +120,14 @@ export function useYer(kutu: RefObject<HTMLElement | null>, { yer, yerYaz, sabit
   useLayoutEffect(() => {
     yerlestir();
     const icerik = document.querySelector<HTMLElement>(ICERIK);
-    if (icerik !== null) altlikKur(icerik, altlik);
+    const altlikla = () => { if (icerik !== null) altlikKur(icerik, altlik ? kutu.current : null); };
+    altlikla();
     let bekleyen: number | undefined;
     const sonra = () => {
       bekleyen ??= window.setTimeout(() => {
         bekleyen = undefined;
         yerlestir();
-        if (icerik !== null) altlikKur(icerik, altlik);
+        altlikla();
       }, OLCUM_ARASI_MS);
     };
     window.addEventListener('resize', yerlestir);
@@ -111,15 +137,15 @@ export function useYer(kutu: RefObject<HTMLElement | null>, { yer, yerYaz, sabit
     // Alt çubuk sayfa açıldıktan sonra da gelir (form açılınca, kayıt değişince).
     const degisim = new MutationObserver(sonra);
     if (icerik !== null) degisim.observe(icerik, { childList: true, subtree: true });
-    // Sayfanın sonunda çubuk kendi yerine yükselir, altında şeride yer açılır.
-    icerik?.addEventListener('scroll', sonra, { passive: true });
+    // Sayfanın sonunda çubuk kendi yerine yükselir, altında şeride yer açılır. İç kabın kayması yukarı çıkmaz, yakalama evresinde duyulur.
+    icerik?.addEventListener('scroll', sonra, { passive: true, capture: true });
     return () => {
       window.clearTimeout(bekleyen);
       window.removeEventListener('resize', yerlestir);
-      icerik?.removeEventListener('scroll', sonra);
+      icerik?.removeEventListener('scroll', sonra, { capture: true });
       boyut?.disconnect();
       degisim.disconnect();
-      icerik?.removeAttribute('data-widget-altligi');
+      if (icerik !== null) altlikKur(icerik, null);
     };
   }, [kutu, yerlestir, altlik, iz]);
 

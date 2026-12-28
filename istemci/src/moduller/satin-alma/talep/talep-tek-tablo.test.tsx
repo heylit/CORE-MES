@@ -142,7 +142,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
   it('5123: hizmette uygulanacak malzeme ayrıntı açılmadan kalem satırında; seçilen gövdeye girer, malzeme talebinde yok', async () => {
     const { container, gonderilen } = kur();
     fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
-    expect(container.querySelector('.tc-kt-baslik')!.textContent).toMatch(/^#Hizmet \*Uygulanacak malzemeMiktar/);
+    expect(container.querySelector('.tc-kt-baslik')!.textContent).toMatch(/^#Hizmet koduHizmet adı \*Uygulanacak malzemeMiktar/);
     const parca = within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme' });
     fireEvent.focus(parca);
     fireEvent.click(await screen.findByRole('option', { name: /ORN-MLZ-0007/ }));

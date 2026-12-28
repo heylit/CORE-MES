@@ -1,21 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useBekleyenEtiketler, useDogrudanBasim } from '../../../etiket-merkezi/disari.ts';
-import { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type YazilanKabul } from '../../../stok/disari.ts';
+import { birimliMiktar, FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type YazilanKabul } from '../../../stok/disari.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { DepoTerminali, type DepoIsi, type DepoMetinleri } from './DepoTerminali.tsx';
-import { YAZICI_NEDENI, etiketBekliyor, tarihYazisi, etiketYuvasi, kabulIletisi, kabulKartSatiri, type KabulEtiketi } from './kabul-etiketi.ts';
+import { YAZICI_NEDENI, etiketBekliyor, tarihYazisi, etiketYuvasi, kabulIletisi, type KabulEtiketi } from './kabul-etiketi.ts';
 
 // 3388 a: mal kabul standart terminal düzeninde. Fason dönüşü Kabul +1 ve Kabul −1 ile sayılır (en çok firmada kalan), Bitir'de dönen kart
-// karantinaya tek kayıtla yazılır. Ret yoktur: uygunsuzluk GKK'nin kararıdır, mal kabul yalnız sayar. Satın alma kabulü "Kabul et" ile ekrandaki sipariş satırından açılır, okutma isteğe bağlıdır (parti, raf Stok'un hızlı kabulünde); sayım tuşu kapalıdır.
+// karantinaya tek kayıtla yazılır. Ret yoktur: uygunsuzluk GKK'nin kararıdır, mal kabul yalnız sayar. Satın alma kabulü "Kabul et" ile ekrandaki sipariş satırından açılır, okutma isteğe bağlıdır (parti, raf Stok'un hızlı kabulünde); sayılmaz, kalanı kabul edilince listeden düşer.
 export const KABUL_METINLERI: DepoMetinleri = {
-  serit: 'Bekleyen kabuller', birim: 'kabul', olcu: 'adet', calisiyor: 'Kabulde', sayac: 'Kabul', arti: 'Kabul +1', eksi: 'Kabul −1', basla: 'Kabulü başlat',
+  birim: 'kabul', olcu: 'adet', calisiyor: 'Kabulde', sayac: 'Kabul', arti: 'Kabul +1', eksi: 'Kabul −1', basla: 'Kabulü başlat',
   bos: 'Bekleyen kabul yok; siparişsiz mal diğer giriş olarak alınır.',
 };
-// 3584: satın alma kabulü ekrandaki sipariş satırıyla açılır; okutma isteğe bağlıdır (gelen malın üstünde bizim kodumuz yok).
-const OKUTMA_NEDENI = 'Satın alma "Kabul et" ile: sipariş satırı seçili gelir, okutma isteğe bağlı.';
 
-// Satın almada kadranın hedefi siparişin kalanıdır (iş satırındaki "Beklenen" ile aynı sayı); yalnız adet birimli ve tam sayıysa,
-// başka birimde (kg, m) adet kadranına yazılmaz, kadran "—" gösterir.
+// Satın almada adet hedefi siparişin kalanıdır; yalnız adet birimli ve tam sayıysa, başka birimde (kg, m) yoktur.
 export const adetKalani = (kalan: string, birim: string): number | null => {
   const n = Number(kalan);
   return birim.trim().toLocaleLowerCase('tr') === 'adet' && Number.isInteger(n) && n >= 0 ? n : null;
@@ -30,7 +27,10 @@ export function kabulDepoIsi(k: KabulIsi): DepoIsi {
     no: (fason ? x.emirNo : null) || x.siparisNo || x.talepNo,
     ad: x.kalemAdi,
     tur: fason ? 'Fason dönüşü' : 'Satın alma',
-    hedef: fason ? k.hedef : adetKalani(x.kalanMiktar, x.birim),
+    kimlik: [x.tedarikciAdi],
+    miktar: fason ? null : { ad: 'Beklenen', deger: birimliMiktar(x.kalanMiktar, null), birim: x.birim, yanlar: [{ ad: 'Siparişte', deger: birimliMiktar(x.miktar, x.birim) }, { ad: 'Gelen', deger: birimliMiktar((Number(x.miktar) - Number(x.kalanMiktar)).toFixed(3), x.birim) }] },
+    olculer: () => [...(fason && k.fason ? [{ ad: 'Adım', deger: `Op ${String(k.fason.opNo)} ${k.fason.adim}` }] : []), { ad: 'Termin', deger: x.beklenenTeslim ? tarihYazisi(x.beklenenTeslim) : '—' }],
+    hedef: fason ? k.hedef || null : adetKalani(x.kalanMiktar, x.birim),
     sunucuSayisi: null,
     alanlar: fason ? [
       { etiket: 'İş emri', deger: x.emirNo ?? null, mono: true },
@@ -46,7 +46,7 @@ export function kabulDepoIsi(k: KabulIsi): DepoIsi {
       { etiket: 'Beklenen', deger: kabulKalani(k), mono: true },
       { etiket: 'Termin', deger: x.beklenenTeslim === null ? null : tarihYazisi(x.beklenenTeslim), mono: true },
     ],
-    kartSatiri: kabulKartSatiri(fason, x.beklenenTeslim, fason ? (k.hedef === null ? null : `${String(k.hedef)} adet`) : kabulKalani(k)),
+    kartSatiri: `Termin ${x.beklenenTeslim ? tarihYazisi(x.beklenenTeslim) : '—'}`,
     adimlar: fason ? [
       { t: 'Dönen malzemeyi doğrula', d: `${donen ?? 'Dönen kart'} · ${x.tedarikciAdi}`, r: true },
       { t: 'Adedi say', d: k.hedef === null ? 'Firmadaki adet bilinmiyor' : `Firmada ${String(k.hedef)} adet görünüyor; fazlası yazarken sorulur`, r: true },
@@ -72,7 +72,7 @@ function useKabulEtiketleri() {
   };
 }
 
-export function MalKabulTerminali({ dar }: { dar: boolean }) {
+export function MalKabulTerminali({ dar, yan }: { dar: boolean; yan: boolean }) {
   const v = useKabulIsleri();
   const et = useKabulEtiketleri();
   const lotlar = useKabulLotlari(et.kayitlar);
@@ -88,33 +88,26 @@ export function MalKabulTerminali({ dar }: { dar: boolean }) {
   const isler = v.isler ? kabuller.map(kabulDepoIsi) : null;
   const kaynak = (anahtar: string) => kabuller.find((k) => `kabul:${String(k.satir.id)}` === anahtar) ?? null;
   return (
-    <DepoTerminali kip="kabul" dar={dar} metin={KABUL_METINLERI} isler={isler} yukleniyor={v.yukleniyor} hata={v.hata} yenile={v.yenile} toplu
-      artiKapali={(is) => (kaynak(is.anahtar)?.tur === 'satin-alma' ? OKUTMA_NEDENI : null)}
+    <DepoTerminali kip="kabul" dar={dar} yan={yan} metin={KABUL_METINLERI} isler={isler} yukleniyor={v.yukleniyor} hata={v.hata} yenile={v.yenile} toplu ilkPanel="sira" listeBasligi="Bekleyen kabuller"
       fazlasiSayilir={(is) => kaynak(is.anahtar)?.tur === 'fason'}
       arti={(b) => { b.guncelle({ sayilan: b.sayim.sayilan + 1 }); }}
       bitir={(b) => {
         const k = kaynak(b.is.anahtar);
-        if (!k) return;
-        if (k.tur === 'satin-alma') { b.bitti(true); return; }
+        if (k?.tur !== 'fason') return;
         b.ac('Fason dönüşünü bitir', <FasonKabulOnayi is={k} kabul={b.sayim.sayilan} vazgec={b.kapat} yazildi={(m, acikKaldi) => { b.bitti(acikKaldi || (k.hedef !== null && b.sayim.sayilan < k.hedef)); b.bildir(m); }} />);
       }}
       rozet={(is) => (kaynak(is.anahtar)?.tur === 'satin-alma' && bekleyenler.length > 0 ? { metin: 'Etiket bekliyor', simge: 'tag' } : null)}
-      yuvalar={(b) => {
-        // 3583 Y3, 3584 Y1: iki sabit yuva [Kabul et] [Etiket bas]; ikisi de hep yerinde, durum gereği pasif. Etiket bas bu cihazın
-        // bekleyen bütün lot etiketlerini tek dokunuşla basar (K2); yazıcı yoksa pasif ve nedeni ileti satırında (K1). Fasonda yuvalar ayrılmış, boş.
-        if (kaynak(b.is.anahtar)?.tur !== 'satin-alma') return [null, null];
+      kabulTusu={(b) => {
+        if (kaynak(b.is.anahtar)?.tur !== 'satin-alma') return null;
         const kabulEdildi = (k: YazilanKabul) => { et.ekle(k); b.kapat(); b.bildir(kabulIletisi(basim.eksik)); };
+        return { etiket: 'Kabul et', simge: 'check', tikla: () => b.ac('Mal kabul', <SatinAlmaKabulu kabulEdildi={kabulEdildi} satir={kaynak(b.is.anahtar)!.satir} />) };
+      }}
+      ekTus={(b) => {
+        if (kaynak(b.is.anahtar)?.tur !== 'satin-alma' || bekleyenler.length === 0) return null;
         const bas = () => basim.bas(bekleyenler.map((k) => k.belgeId), (gitti, idler) => {
           if (gitti) { et.birak(idler); b.bildir('Etiket yazıcıya gönderildi'); } else b.bildir('Etiket basılamadı; kabul geçerli, etiket bekliyor', 'kotu');
         });
-        return [
-          { etiket: 'Kabul et', simge: 'check', tikla: b.sayim.durum === 'running' ? () => b.ac('Mal kabul', <SatinAlmaKabulu kabulEdildi={kabulEdildi} satir={kaynak(b.is.anahtar)!.satir} />) : null, birincil: true },
-          {
-            etiket: yuva.etiket, alt: yuva.alt, ad: yuva.ad, simge: 'printer', yukleniyor: basim.basiyor,
-            tikla: bekleyenler.length > 0 && basim.yazici !== null && !basim.basiyor ? bas : null,
-            neden: bekleyenler.length > 0 && basim.eksik !== null ? YAZICI_NEDENI[basim.eksik] : null,
-          },
-        ];
+        return { etiket: yuva.etiket, alt: yuva.alt, ad: yuva.ad, simge: 'printer', tikla: basim.yazici !== null && !basim.basiyor ? bas : null, neden: basim.eksik === null ? null : YAZICI_NEDENI[basim.eksik] };
       }}
       sekmeler={() => []} />
   );

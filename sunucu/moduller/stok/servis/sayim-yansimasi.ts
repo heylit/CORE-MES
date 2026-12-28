@@ -11,6 +11,7 @@ import {
 } from '../../uretim-emirleri/disari.ts';
 import {
   LOT_PARCASI_YERINDE_DEGIL,
+  ayrilanEngeli,
   binde,
   bindenMetin,
   gkkBekleyenDonusEngeli,
@@ -26,6 +27,7 @@ import {
   donenAilesiniKilitle,
   donenParcayiAl,
   donenParcayiGeriTasi,
+  oncekiHaller,
 } from './donen-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { geriDonenAyirmayiSinirla } from './verilen.ts';
@@ -40,9 +42,12 @@ import {
   emrindekiKarsiligi,
   oncekiSayilan,
 } from './adim-plani.ts';
+import { azalanGirisSatirlari } from './azalis-kalitesi.ts';
+import { emirOzeti } from './adim-okumasi.ts';
 import { kararKabulleri, uretimAdiminiGeriAl, uretimAdiminiYaz } from './adim-yazimi.ts';
 import { artanPayiGecir } from './emir-kapanisi.ts';
 import {
+  hatalininAdimi,
   type HurdaDuzeltmesi,
   donenHurdasi,
   hurdayiYaz,
@@ -94,7 +99,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     ...(g.yalnizKendiLotu === true && sayilan.id !== null && fark < 0n ? { yalniz: true as const } : {}),
   };
   const kalite: KaliteDurumu = g.kaliteDurumu ?? 'serbest';
-  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
+  const emir = await emirOzeti(db, g.uretimEmriId);
   if (!emir) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   // Adımsız eski emrin kartı yok; mamul ve yarı mamul dışı kart stoğa üretimle girmez (üretim girişiyle aynı kural).
   if (emir.malzemeNo === null) return yok;
@@ -135,7 +140,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
       }
       await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => {
         const hurda: HurdaYansimasi = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
-        const duzeltme = parca === undefined ? await hurdayiYerineKoy(db, hurda, -fark) : null;
+        // Hatalı parçanın döndüğü adımda hurdanın yeri toplamdan bulunmuştur (reworkHurdalariniYerlestir); ikinci kez taşınmaz.
+        const dondugu = parca === undefined && g.isEmriId !== null && bilgi !== null && await hatalininAdimi(db, g.isEmriId, bilgi) !== null;
+        const duzeltme = parca === undefined && !dondugu ? await hurdayiYerineKoy(db, hurda, -fark) : null;
         // İlk adımın girdisi hammaddedir: hatalının parçası önceki adımdan gelmediği için dönen, kararın payı değildir.
         const gelenVar = plan.cevirme?.tasinan === true || plan.sarflar.some((x) => x.tasinan === true);
         const kararlar: KararBorclari = parca !== undefined || g.isEmriId === null || bilgi === null || !gelenVar ? { adet: 0n, bekleyen: 0n, borclar: [] }
@@ -225,19 +232,29 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     // 3888 a: son adımın geri alınan sayımı önce kabulden aldığı fason dönüşünü kabule geri taşır; kalanı eski yoldan düşer.
     const { geri, havuzda } = bilgi?.sonAdim === true ? await donenParcayiGeriTasi(db, g.kisiId, donen, -fark) : { geri: 0n, havuzda: false };
     if (geri === -fark) return;
-    const kalanBakiyeler = geriAlmaAdaylari(geri === 0n ? bakiyeler : await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, emirler), kart);
+    const duranlar = await azalanGirisSatirlari(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konumId, kalite, ...(parca === undefined ? {} : { parcaninAdimi: parca }) }, { malzemeId, statuId }, emirler,
+      { adet: -fark - geri, kalan: onceki, durdurmaz: false, istenen: -fark - geri });
+    const kalanBakiyeler = geriAlmaAdaylari(duranlar.satirlar, kart);
     // 5231: dönen parça üst işin ya da işin kartsız lotundadır; yeni giriş sayımın lotundan düşer.
     if (havuzda) {
       const girisliler = await sorgular.sayimGirisliPartiler(db, malzemeId, emirler);
       kalanBakiyeler.sort((a, b) => Number(girisliler.includes(b.partiId)) - Number(girisliler.includes(a.partiId)));
     }
-    const plan = sayimAzalisPlani(-fark - geri, statuId, kalanBakiyeler, await sorgular.netStatuDonusumleri(db, konumId, malzemeId, emirler, statuId), kalite);
+    const plan = sayimAzalisPlani(-fark - geri, statuId, kalanBakiyeler, await sorgular.netStatuDonusumleri(db, konumId, malzemeId, emirler, statuId), kalite, duranlar.kalite?.tavanlar);
     if (plan === null) {
+      if (duranlar.kalite?.engel != null) throw dogrulama(ayrilanEngeli(bilgi?.opNo ?? null, duranlar.kalite.engel), 'saglamAdet');
       if (kart.yalniz === true) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
-      const edilen = await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId);
-      throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
+      // 5423: üst işin lotundaki parça partinin teslim toplamında görünmez; yanlış adet söylenmez.
+      const edilen = binde(await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId));
+      throw dogrulama(`${edilen > 0n ? `${bindenMetin(edilen)} adet teslim edildi` : 'Sayılan parçanın bir bölümü bu istasyondan ayrıldı'}; sayı bunun altına düşürülemez.`, 'saglamAdet');
     }
-    for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
+    // 5420: önceki statüsüne dönen parça sayımdan önceki kalitesine de döner.
+    for (const d of plan.donusumler) {
+      const { haller, kalan } = await oncekiHaller(db, donen, { partiId: d.partiId, statuId: d.kaynakStatuId, kalite: d.kaynakKalite }, d.miktar, (x) => x === d.hedefStatuId);
+      for (const k of [...haller, { kalite: d.hedefKalite, miktar: kalan }]) {
+        if (k.miktar > 0n) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, hedefKalite: k.kalite, miktar: k.miktar, aciklama, uretimEmriId: g.uretimEmriId });
+      }
+    }
     for (const x of plan.geriAlinacaklar) await uretimGirisiniDus(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, ...x, aciklama });
   });
   const dusen = await hurdasiniDus();

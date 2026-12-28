@@ -44,7 +44,7 @@ import { oturumBaglari } from './kablolama/oturum.ts';
 
 export { bag } from './kablolama/bag.ts';
 export type { Bag } from './kablolama/bag.ts';
-export { kalibrasyonKademeKayitlari, bakimKademeKayitlari, siparisTerminKademeKayitlari, siparisOnayKademeKayitlari, dofKademeKayitlari, hataliParcaKademeKayitlari, siparisTerminRiskiKademeKayitlari } from './kablolama/bildirim.ts';
+export { kalibrasyonKademeKayitlari, bakimKademeKayitlari, siparisTerminKademeKayitlari, siparisOnayKademeKayitlari, dofKademeKayitlari, hataliParcaKademeKayitlari, siparisTerminRiskiKademeKayitlari, fasonTeslimKademeKayitlari } from './kablolama/bildirim.ts';
 export { URETIM_EMRI_KAYNAKLARI, SATIN_ALMA_KAYNAKLARI, uretimEmriSaglayicisi, satinAlmaSaglayicisi, ortakDosyalarMusteriProjeKaynagi } from './kablolama/ortak-dosyalar.ts';
 
 // Ters yöndeki bütün bağlar burada (ADR 0006): haberi veren modül dinleyeni ithal edemez, dinleyen de kendini yükleme anında

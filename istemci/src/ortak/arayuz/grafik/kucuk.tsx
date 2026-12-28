@@ -1,4 +1,4 @@
-import { createContext, useId, type ReactNode } from 'react';
+import { createContext, useContext, useId, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
 import type { GrafikDurumu } from './GrafikCercevesi.tsx';
@@ -8,6 +8,9 @@ import './kucuk.css';
 // serit: yalnız bir sayı. Çerçeve, başlık ve tablo widget'ın kendisindedir.
 export type GrafikKipi = 'tam' | 'widget' | 'serit';
 export const GrafikKipiBaglami = createContext<GrafikKipi>('tam');
+
+// Masaüstü penceresinde (herkesin göreceği yerde) çizilen küçük grafik elle yazılmış metni göstermez.
+export const MasaustuBaglami = createContext(false);
 
 export type SayiTonu = 'dikkat' | 'uyari' | 'iyi';
 
@@ -120,6 +123,7 @@ export function KucukMakineler<T extends string>({ makineler, sayilar, adlar, ki
   adlar: Readonly<Record<T, { ad: string; simge: SimgeAdi; durur: boolean }>>;
   kip: GrafikKipi;
 }) {
+  const masaustu = useContext(MasaustuBaglami);
   if (kip === 'serit') {
     const duran = sayilar.filter((s) => adlar[s.t].durur).reduce((t, s) => t + s.n, 0);
     return <SeritSayisi deger={String(duran)} birim="duran" ton={duran > 0 ? 'dikkat' : 'iyi'} />;
@@ -135,7 +139,7 @@ export function KucukMakineler<T extends string>({ makineler, sayilar, adlar, ki
       <p>{sayilar.map((s) => <span key={s.t} data-ton={s.t}><b className="mono">{s.n}</b> {adlar[s.t].ad.toLocaleLowerCase('tr-TR')}</span>)}</p>
       <ul>
         {makineler.map((m) => {
-          const metin = `${m.kod}, ${adlar[m.ton].ad}${m.aciklama === null ? '' : `, ${m.aciklama}`}`;
+          const metin = `${m.kod}, ${adlar[m.ton].ad}${m.aciklama === null || masaustu ? '' : `, ${m.aciklama}`}`;
           return (
             <li key={m.anahtar} data-ton={m.ton}>
               {m.yol === undefined ? <span title={metin}>{m.kod}</span> : <Link to={m.yol} title={metin} aria-label={metin}>{m.kod}</Link>}

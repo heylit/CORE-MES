@@ -2,7 +2,7 @@ import { yetkiYok } from '#cekirdek/hata.ts';
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import {
-  ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, girenSiniriCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
+  ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, girenSiniriCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirAyrintiSorgusu, emirCevabi,
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
   adimKaynagiGovdesi, adimAdaylariGovdesi, isEmriDuzenleGovdesi, emirDuzenleGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, fasonFirmalariSorgusu, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, kismiFasonGovdesi, kismiFasonCevabi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
@@ -100,8 +100,9 @@ const emirUclari = [
     yol: '/uretim-emirleri/:id',
     yetki: KATILIM_OKUMA,
     parametre: emirParametresi,
+    sorgu: emirAyrintiSorgusu,
     cevap: emirAyrintiCevabi,
-    isle: ({ db, parametre }) => emirAyrintisi(db, parametre.id),
+    isle: ({ db, parametre, sorgu }) => emirAyrintisi(db, parametre.id, sorgu.isEmriId ?? null),
   }),
   // 3050 a: emri düzenleyebilen kişi bekletir ve bekletmeyi kaldırır (yeni yetki yok). Emrin durumu değişmez.
   // 3771 a: kartı olmayan operatör yetkiliyi çağırır; yetkili telefondan izin verir ya da reddeder. İzinle başlatma terminal yolundadır.
@@ -206,7 +207,7 @@ const emirUclari = [
     parametre: adimParametresi,
     govde: adimTamamlaGovdesi,
     cevap: adimCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => adimTamamla(db, kullanici.id, parametre.id, parametre.adimId, govde.tamam, govde.kanit),
+    isle: ({ db, kullanici, parametre, govde }) => adimTamamla(db, kullanici.id, parametre.id, parametre.adimId, govde.tamam, govde.kanit, govde.isEmriId),
   }),
   uc({
     yontem: 'POST',
@@ -226,7 +227,7 @@ const emirUclari = [
     parametre: emirParametresi,
     govde: talimatAtlamaGovdesi,
     cevap: talimatAtlamaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => talimatAtlamaYaz(db, kullanici.id, parametre.id, govde.eylem, govde.adimIdler),
+    isle: ({ db, kullanici, parametre, govde }) => talimatAtlamaYaz(db, kullanici.id, parametre.id, govde.eylem, govde.adimIdler, govde.isEmriId),
   }),
   uc({
     yontem: 'POST',
