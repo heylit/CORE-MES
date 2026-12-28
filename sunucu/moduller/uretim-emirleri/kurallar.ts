@@ -2,6 +2,7 @@ import { KONTROL_TIPI_KODU, donusKontroluOku, eskiKontrolAyariIletisi, fasonYolu
 import type { DonusKontrolu, FasonKontrol, FasonYolu, KontrolModeli } from '#paylasilan/fason-kontrol.ts';
 import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
+import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -707,11 +708,12 @@ export function telafiEngeli(
 export const telafiOnceligi = (oncelik: number): number => Math.max(1, oncelik - 1);
 // 4322 (Risk n3): telafinin partisi ve kolu telafi kalır; başka türe ayrılan parti telafi sayımından ve kaynağından kopardı.
 export const partiTuruIhlali = (anaTur: string, partiTur: string | undefined): string | null =>
-  partiTur !== undefined && partiTur !== anaTur && (anaTur === 'telafi' || partiTur === 'telafi') ? TUR_TELAFI : null;
+  partiTur === undefined || partiTur === anaTur ? null : anaTur === 'telafi' || partiTur === 'telafi' ? TUR_TELAFI : partiTur === 'rework' ? REWORK_TURU_KAPALI : null;
 export function turDegisimIhlali(
   e: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null; projeId: number | null; emirTuru?: string }, yeniTur: string,
 ): string | null {
   if (yeniTur === 'telafi' || e.emirTuru === 'telafi') return TUR_TELAFI;
+  if (yeniTur === 'rework' && e.emirTuru !== 'rework') return REWORK_TURU_KAPALI;
   if (e.ustEmirId === null) return TUR_ANA_EMIR;
   const acik = acikEmirIhlali(e.durum, e.arsiv);
   if (acik !== null) return acik;
