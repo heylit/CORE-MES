@@ -162,6 +162,13 @@ describe('1257 a: dal çarpanı', () => {
       assert.equal(rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 1), tekrar(1, 1)), 0);
       assert.equal(rafta(kok(kayit(1, 2, 'rework'), kayit(2, 2, 'rework')), tekrar(1, 3), tekrar(2, 0)), 2);
     });
+    test('5451: rework adımında hurda olan ya da orada yeniden hatalı olup hurda kararı alan parça bir kez düşer', () => {
+      const rework = (kayitId: number, islenen: number, ...kayitlar: ReturnType<typeof kayit>[]) => ({ ...tekrar(kayitId, islenen, ...kayitlar), rework: true });
+      const k = kok(kayit(1, 3, 'rework'));
+      assert.deepEqual([rafta(k, rework(1, 1)), rafta(k, rework(1, 1), tekrar(1, 2)), rafta(k, rework(1, 3))], [2, 0, 0]);
+      assert.deepEqual([null, 'red', 'rework', 'hurda', 'kabul'].map((karar) => rafta(k, rework(1, 0, kayit(2, 3, karar)))), [3, 3, 3, 0, 3]);
+      assert.deepEqual([rafta(k, rework(1, 0, kayit(2, 3, 'rework')), rework(2, 1)), rafta(k, rework(1, 0, kayit(2, 3, 'rework')), rework(2, 1), tekrar(1, 2))], [2, 0]);
+    });
     test('tekrar adımında yeniden hatalı parça kendi kararıyla izlenir, kolun kolunda da', () => {
       const l = (karar: string | null) => rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 0, kayit(2, 1, karar)));
       assert.deepEqual([null, 'red', 'rework', 'hurda', 'kabul'].map(l), [2, 2, 2, 1, 1]);
