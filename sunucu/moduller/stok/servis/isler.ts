@@ -5,7 +5,7 @@ import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { IS_TURLERI, malzemeIstekleriSorgusu, toplamalarSorgusu, type AcikSiparisSatiri, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  birakilaniYaz, IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
@@ -23,6 +23,7 @@ import { sayimFarklari } from './hareket.ts';
 import { gelisleriOku } from './is-gelisi.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { parcaIsleri } from './parca-hazirla.ts';
+import { bekleyenBirakmalar } from './fason-devri.ts';
 import { fasonaGidecekYerleri, urunYerMetinleri, yazilmisGidisYerleri } from './parca-yeri.ts';
 import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
@@ -211,6 +212,21 @@ async function emirBaglari(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Pr
   }
 }
 
+// 5415: bırakılan parça adımın gidiş satırına yazılır; adet ve düğme aynı işin iki satırı olmaz. Gidişi yazılmış (adedi sabit) kalem ayrı iştir.
+async function birakilanlariYaz(db: Db, k: Kullanici, duz: readonly KaynakIsi[], satirlar: IsSatiri[], gunluk?: Gunluk): Promise<boolean> {
+  if (!duz.some((s) => s.fasonGidisi === true)) return true;
+  try {
+    for (const [isEmriId, b] of await bekleyenBirakmalar(db, k)) {
+      const n = duz.findIndex((s) => s.fasonGidisi === true && s.isEmriId === isEmriId && s.adetSabit !== true);
+      if (n >= 0) satirlar[n] = birakilaniYaz(satirlar[n]!, b, isEmriId);
+    }
+    return true;
+  } catch (hata) {
+    gunluk?.uyar('stok işleri: bırakılan parçalar okunamadı', hata);
+    return false;
+  }
+}
+
 // gelisli: sayaç yalnız satır sayar, kimden ve ne zaman okunmaz (menü bu yolu sık yoklar).
 export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, Okuyucu> = IS_OKUYUCULARI, gunluk?: Gunluk, gelisli = true): Promise<IslerCevabi> {
   const parcalar: { satirlar: IsSatiri[] }[] = [];
@@ -236,6 +252,7 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
   // En son okunur: veritabanı hatası işlemi iptal eder, projeler ve emirler boş kalmasın.
   const gelisler = gelisli ? await gelisleriOku(db, duz, gunluk) : null;
   const projeli = gelisler === null ? sade : sade.map((s, n) => ({ ...s, ...gelisler[n]! }));
+  if (gelisli && !await birakilanlariYaz(db, k, duz, projeli, gunluk)) okunamayanlar.push('fason');
   let i = 0;
   for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
   return { ...isleriBirlestir(parcalar, okunamayanlar, k.islemler), sinirAsan: IS_TURLERI.filter((t) => sinirAsan.includes(t)) };

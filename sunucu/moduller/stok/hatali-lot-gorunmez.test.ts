@@ -54,7 +54,7 @@ describe('stok: hatalı lotun stoğu öteki okumalarda görünmez (gerçek Postg
     'istasyondan giden listesi': async (db, s) => (await sorgular.konumdanEmirTeslimListesi(db, s.konum, s.x.e, 50)).map((t) => t.id),
     'istasyona yoldaki': (db, s) => sorgular.istasyonlaraYoldaki(db, [s.hedefIst]),
     'istasyonlardan çıkan': (db, s) => sorgular.istasyonlardanEmirTeslimleri(db, [s.x.e]),
-    'basılacak malzeme etiketi': (db) => sorgular.etiketTeslimleri(db, '2000-01-01T00:00:00Z'),
+    'basılacak malzeme etiketi': (db) => sorgular.etiketTeslimleri(db, '2000-01-01T00:00:00Z', 'ORN'),
     'istasyondan teslim edilen toplam': (db, s) => sorgular.konumdanTeslimEdilen(db, s.konum, s.x.e),
     'gelecek hammadde': (db, s) => sorgular.emrinGelecekHammaddesi(db, { malzemeId: s.x.hm, konumId: s.hedef, uretimEmriId: s.x.e }),
     'net teslim': (db, s) => sorgular.emrinNetTeslimi(db, s.x.e, [s.x.hm]),

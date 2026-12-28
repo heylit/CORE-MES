@@ -1,29 +1,23 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
-import { kapsamdaMi } from '#cekirdek/kapsam.ts';
-import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import type { FasonTasimaCevabi, FasonTasiGovdesi, FasonTasiCevabi, KaliteDurumu, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { istasyonlar as tumIstasyonlar } from '../../istasyonlar/disari.ts';
+import { bulunamadi, dogrulama } from '#cekirdek/hata.ts';
+import type { KaliteDurumu, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
-import { bolunmeAilesi, emriStoktanOnceKilitle, fasonGonderimleri, fasonIsEmirleri } from '../../uretim-emirleri/disari.ts';
-import { adetMiktari, binde, bindenMetin, CIZILI_ALAN_DEGIL, FASON_ICIN_TASINDI, type OrtakPay, ortakPayiBol, tamAdetSayisi } from '../kurallar.ts';
+import { bolunmeAilesi, fasonGonderimleri, fasonIsEmirleri } from '../../uretim-emirleri/disari.ts';
+import { adetMiktari, binde, bindenMetin, type OrtakPay, ortakPayiBol, tamAdetSayisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
-import { sevkiyatAlanlari } from './depo.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
 import { fasonaAyrilanlar, type FasonPayi, fasonuKalkanlariOku } from './fason-korumasi.ts';
 import { FASON_KALITELERI, fasonPartiEmirleri, fasonYariSatirlari } from './fason-payi.ts';
 import { emirNoHaritasi } from './ortak.ts';
 import { adimRotaYerleri, birakilanYerler } from './rota-yeri.ts';
-import { kapsamOku, teslimOku } from './teslim.ts';
-import { teslimGonder } from './uretim.ts';
 
 // 5031: önceki adımı biten parça firmaya gitmeden sevkiyat alanında bekler. Depo ya da operatör aynı komutla taşır; ekranın kaynağı ile
 // komutun aldığı satır aynı okumadandır. Taşıma teslim kaydıdır (bırakılır, yolda kalmaz) ve fason adımına bağlanır.
-interface Durus { konumId: number; malzemeId: number; statuId: number | null; birim: string; dallar: number[]; lotlar: { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }[] }
-interface FasonIsi { isEmriId: number; uretimEmriId: number; malzemeNo: number; adet: number; emirNo: string; opNo: number; adim: string | null; firmaId: number | null }
+export interface Durus { konumId: number; malzemeId: number; statuId: number | null; birim: string; dallar: number[]; lotlar: { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }[] }
+export interface FasonIsi { isEmriId: number; uretimEmriId: number; malzemeNo: number; adet: number; emirNo: string; opNo: number; adim: string | null; firmaId: number | null }
 
-async function fasonIsi(db: Db, isEmriId: number): Promise<FasonIsi> {
+export async function fasonIsi(db: Db, isEmriId: number): Promise<FasonIsi> {
   const f = (await fasonIsEmirleri(db)).find((x) => x.isEmriId === isEmriId);
   if (f === undefined) throw bulunamadi('Bu iş fasonda beklemiyor; sayfayı yenileyin.');
   if (f.malzemeNo === null) throw dogrulama('Üretim emrinin malzemesi yok; parça stokta izlenmiyor.');
@@ -97,9 +91,9 @@ export async function duruslar(db: Db, f: Pick<FasonIsi, 'isEmriId' | 'uretimEmr
   }
   return sonuc;
 }
-interface Kaynak extends Durus { kalan: number; hepsi: boolean }
+export interface Kaynak extends Durus { kalan: number; hepsi: boolean }
 // Taşınabilecek adet, üretilip firmaya gitmemiş adedin alanda olmayan kadarıdır; ortak satırda sahipsiz duran parça onu aşırmaz.
-async function kaynaklariOku(db: Db, f: FasonIsi): Promise<{ kaynaklar: Kaynak[]; alanda: number }> {
+export async function kaynaklariOku(db: Db, f: FasonIsi): Promise<{ kaynaklar: Kaynak[]; alanda: number }> {
   const sevkiyat = await sorgular.sevkiyatKonumlari(db);
   const alanlar = sevkiyat.filter((a) => a.alanId !== null).map((a) => a.id);
   const g = (await fasonGonderimleri(db, [f])).get(f.isEmriId);
@@ -118,65 +112,6 @@ async function kaynaklariOku(db: Db, f: FasonIsi): Promise<{ kaynaklar: Kaynak[]
   const parcalar = duran.filter((d, i) => duran.findIndex((x) => ayni(x, d)) === i);
   return { kaynaklar, alanda: parcalar.length === 0 ? 0 : Math.min(gidecek, ...parcalar.map(alandaki)) };
 }
-export async function fasonTasimaOku(db: Db, k: Kullanici, isEmriId: number): Promise<FasonTasimaCevabi> {
-  const f = await fasonIsi(db, isEmriId);
-  const { kaynaklar, alanda } = await kaynaklariOku(db, f);
-  const uclar = new Map((await sorgular.teslimUclari(db, kaynaklar.map((x) => x.konumId))).map((u) => [u.konumId, u]));
-  const kapsam = await kapsamOku(db, k.id);
-  const isMerkezi = new Map((await tumIstasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
-  return {
-    isEmriId, emirNo: f.emirNo, opNo: f.opNo, adim: f.adim, firmaAd: f.firmaId === null ? null : (await firmaAdlari(db, [f.firmaId])).get(f.firmaId) ?? null, alanda,
-    kaynaklar: kaynaklar.map((x) => {
-      const u = uclar.get(x.konumId)!;
-      const alinir = u.istasyonId !== null ? kapsamdaMi(kapsam, isMerkezi.get(u.istasyonId) ?? null) : u.tur === 'ara_alan' || islemVarMi(k, 'stok.transfer');
-      return { konumId: x.konumId, istasyonId: u.istasyonId, ad: `${u.ad ?? u.kod}${u.tur === 'sevkiyat' ? ' (haritada çizili değil)' : ''}`, malzemeId: x.malzemeId, statuId: x.statuId, dallar: x.dallar, kalan: x.kalan, alinir };
-    }),
-    alanlar: await sevkiyatAlanlari(db),
-  };
-}
-// Çok lotlu taşımanın her lotu ayrı teslimdir; kimlik sırayla türetilir, yinelenen istek ilk lotundan tanınır.
-export async function fasonuAlanaTasi(db: Db, k: Kullanici, isEmriId: number, g: FasonTasiGovdesi): Promise<FasonTasiCevabi> {
-  const kimlik = (i: number): string => `${g.kaynakKimligi}:f${String(i + 1)}`;
-  const yazilan = async (): Promise<FasonTasiCevabi | null> => {
-    const teslimler: FasonTasiCevabi['teslimler'] = [];
-    for (;;) {
-      const t = await sorgular.teslimKaynaktan(db, `kisi:${k.id}:${kimlik(teslimler.length)}`.slice(0, 120));
-      if (!t) break;
-      teslimler.push((await teslimOku(db, t.id)).teslim);
-    }
-    return teslimler.length === 0 ? null : { teslimler };
-  };
-  const onceki = await yazilan();
-  if (onceki !== null) return onceki;
-  const f = await fasonIsi(db, isEmriId);
-  const hedef = (await sorgular.sevkiyatKonumlari(db)).find((a) => a.id === Number(g.hedefKonumId));
-  if (hedef === undefined) throw dogrulama('Sevkiyat alanı bulunamadı ya da kapalı.', 'hedefKonumId');
-  if (hedef.alanId === null) throw dogrulama(CIZILI_ALAN_DEGIL, 'hedefKonumId');
-  await emriStoktanOnceKilitle(db, f.uretimEmriId);
-  await sorgular.parcaSatirlariniKilitle(db, (await fasonaGidenParcalar(db, f.uretimEmriId, f.malzemeNo, f.isEmriId)).map((p) => ({ malzemeId: p.malzemeId, statuId: p.statuId })), null);
-  const beklerken = await yazilan();
-  if (beklerken !== null) return beklerken;
-  const kaynak = (await kaynaklariOku(db, await fasonIsi(db, isEmriId))).kaynaklar
-    .find((x) => x.konumId === Number(g.kaynakKonumId) && x.malzemeId === Number(g.malzemeId) && x.statuId === (g.statuId === null ? null : Number(g.statuId)));
-  if (kaynak === undefined) throw cakisma('Bu yerde fasona gidecek parça kalmadı; parça az önce taşınmış ya da gönderilmiş olabilir.');
-  // İki kişinin aynı parçayı ayrı ayrı yazması miktardan anlaşılmaz; ekranın gördüğü adetle karşılaştırılır.
-  if (kaynak.kalan !== g.gorulenKalan) throw cakisma(`Burada şimdi ${String(kaynak.kalan)} adet var, ekranınızda ${String(g.gorulenKalan)} yazıyordu. Adedi yeniden bakıp yazın.`);
-  if (g.adet > kaynak.kalan) throw dogrulama(`Burada ${String(kaynak.kalan)} adet var; fazlası taşınamaz.`, 'adet');
-  let kalan = kaynak.hepsi && g.adet === kaynak.kalan ? kaynak.lotlar.reduce((t, l) => t + l.miktar, 0n) : adetMiktari(BigInt(g.adet) * 1000n, kaynak.birim);
-  const teslimler: FasonTasiCevabi['teslimler'] = [];
-  for (const l of kaynak.lotlar) {
-    const miktar = l.miktar < kalan ? l.miktar : kalan;
-    if (miktar <= 0n) break;
-    const c = await teslimGonder(db, k, {
-      malzemeId: kaynak.malzemeId, miktar: bindenMetin(miktar), partiId: l.partiId, statuId: kaynak.statuId, kaliteDurumu: l.kaliteDurumu, kaynak: { konumId: kaynak.konumId },
-      hedef: { konumId: Number(g.hedefKonumId) }, uretimEmriId: f.uretimEmriId, isEmriId, birak: true, kartOnayi: true, not: FASON_ICIN_TASINDI, kaynakKimligi: kimlik(teslimler.length),
-    });
-    teslimler.push(c.teslim, ...c.ekTeslimler ?? []);
-    kalan -= miktar;
-  }
-  return { teslimler };
-}
-
 // Sevkiyat alanındaki satırların fasona gidecek kısmı: gönderimin orada bulacağı parça ve fasonu kalkmış, geri alınmayı bekleyen.
 export async function alandakiFasonlar(db: Db, konumId: number, satirlar: readonly BakiyeHam[]): Promise<NonNullable<KonumAyrintiCevabi['fasonlar']>> {
   const emirleri = await sorgular.konumaGelenEmirler(db, konumId);

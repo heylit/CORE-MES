@@ -398,15 +398,16 @@ export const konumdanEmirTeslimListesi = (db: Db, konumId: number, uretimEmriId:
 // 4404: malzeme etiketi bekleyen teslimler: istasyona ya da depoya giden, yoldaki ve aralık içinde gönderilen (alınan teslimin etiketi
 // beklemez). 4871: depoya giden de bekler; yazıcı basmadıysa parça rafa etiketsiz girerdi. Sevk ve fason ucu beklemez.
 // 4570: tamamı teslimsiz üretim etiketiyle etiketli teslim beklemez (etiketi zaten basılı). 4706: lotun kartıyla giden teslim de,
-// kaliteye giden hatalı parça da (kendi hatalı etiketiyle gider) beklemez.
+// kaliteye giden hatalı parça da (kendi hatalı etiketiyle gider) beklemez. 5415: fason için sevkiyat alanına alınan parça aynı anda alınmış
+// yazılır; etiketi yine basılacaktır.
 export interface EtiketTeslimiHam { id: number; no: string; malzemeId: number; miktar: string; uretimEmriId: number | null; gonderim: string }
-export const etiketTeslimleri = (db: Db, baslangic: string): Promise<EtiketTeslimiHam[]> =>
+export const etiketTeslimleri = (db: Db, baslangic: string, fasonNotu: string): Promise<EtiketTeslimiHam[]> =>
   db.sorgu(
     `SELECT t.id, t.no, t.malzeme_id AS "malzemeId", t.miktar::text AS miktar, t.uretim_emri_id AS "uretimEmriId", ${zamanMetni('t.gonderim')} AS gonderim
        FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id
-      WHERE t.durum = 'yolda' AND h.tur IN ('istasyon', 'raf_gozu', 'kabul', 'depo_zemini') AND t.gonderim >= $1::timestamptz AND NOT ${KARTLA_GIDER} AND ${HATALI_TESLIMI_DEGIL_SQL('t')}
+      WHERE ((t.durum = 'yolda' AND h.tur IN ('istasyon', 'raf_gozu', 'kabul', 'depo_zemini')) OR (t.durum = 'teslim' AND h.tur = 'sevkiyat' AND strpos(COALESCE(t.aciklama, ''), $2) > 0)) AND t.gonderim >= $1::timestamptz AND NOT ${KARTLA_GIDER} AND ${HATALI_TESLIMI_DEGIL_SQL('t')}
         AND t.miktar > COALESCE((SELECT sum(b.miktar) FROM stok_uretim_etiketi_teslim b WHERE b.teslim_id = t.id), 0)
-      ORDER BY t.gonderim, t.id`, [baslangic]);
+      ORDER BY t.gonderim, t.id`, [baslangic, fasonNotu]);
 // Kalite kararını yolda bekleyen teslimler, kararla kapanış çakışmasın diye kilitli. Sahibi: teslimin işi; yazılmamışsa lotu üreten iş.
 export const kararBekleyenTeslimler = (
   db: Db, malzemeId: number, statuId: number | null,

@@ -115,6 +115,8 @@ export const bakiyeSatiri = z.object({
   konumaGelis: zamanSemasi.nullable().optional(),
   // 4997: gözden gönderilmiş, karşıda alınmamış miktar (yalnız konum ayrıntısı ve göz okutma); yoksa alan gelmez.
   yolda: ondalikMetinSemasi.optional(),
+  // 5415: satırdan sevkiyat alanına götürülmüş, deponun teslim almadığı miktar (yalnız konum ayrıntısında); yoksa alan gelmez.
+  goturulen: ondalikMetinSemasi.optional(),
   // 5013: eksiye düşmüş işlem görmüş satır neden sayılmaz (aynı iki okumada); null: sayılabilir. Öteki satırlarda alan gelmez.
   sayilmazNedeni: z.string().nullable().optional(),
   // Satır kartın serbest sayısına giriyor mu (yalnız malzeme ayrıntısında gelir): konumun türü cevapta olmadığı için ekran bunu kendisi çıkaramaz.
@@ -1087,6 +1089,11 @@ export type EmirTamamlaKomutu = z.output<typeof emirTamamlaGovdesi>;
 
 // ---- Taşıma, çıkış, sayım, geri alma -----------------------------------------------------------------------------------
 // `partiId` verilmezse gözdeki tek parti kullanılır, birden çok parti varsa seçim istenir (DEP-23); null partisiz satırdır.
+// 5415: yazılan işlem, sevkiyat alanına götürülmüş ve deponun teslim almadığı parçayı da azaltıyorsa sunucu ONAY_GEREKLI döner; onaylanan
+// gövde goturulenOnayi ile yinelenir.
+export const goturulenAyrintisi = z.object({ goturulen: z.object({ adet: z.number().int() }) });
+export type GoturulenAyrintisi = z.infer<typeof goturulenAyrintisi>;
+const goturulenOnayi = z.boolean().optional();
 export const tasimaGovdesi = z.object({
   malzemeId: kimlik,
   kaynakKonumId: kimlik,
@@ -1094,6 +1101,7 @@ export const tasimaGovdesi = z.object({
   hedefKonumId: kimlik,
   miktar: miktarSemasi,
   eksiOnay: z.boolean().optional(),
+  goturulenOnayi,
   aciklama: bosOlabilir(200),
 });
 export type TasimaGovdesi = z.input<typeof tasimaGovdesi>;
@@ -1171,6 +1179,7 @@ export const cikisGovdesi = z.object({
   statuId: kimlik.nullable().optional(),
   // 2099-5 a: SKT'si geçmiş lotun çıkış onayı; yalnız stok.skt-onayla taşıyan verir.
   sktOnay: z.boolean().optional(),
+  goturulenOnayi,
 });
 export type CikisGovdesi = z.input<typeof cikisGovdesi>;
 export const sayimGovdesi = z.object({
@@ -1185,6 +1194,7 @@ export const sayimGovdesi = z.object({
     beklenenMiktar: z.string().trim().regex(/^-?\d{1,11}(\.\d{1,3})?$/).optional(), beklenenYolda: z.string().trim().regex(/^\d{1,11}(\.\d{1,3})?$/).optional(),
     sayilanMiktar: sifirOlabilirMiktar,
   })).max(200),
+  goturulenOnayi,
 });
 export type SayimGovdesi = z.input<typeof sayimGovdesi>;
 export const geriAlGovdesi = z.object({ eksiOnay: z.boolean().optional(), aciklama: bosOlabilir(200) });
@@ -1884,6 +1894,7 @@ export const teslimGonderGovdesi = z.object({
   emirsiz: z.literal(true).optional(),
   // Emre giden malzeme kartla gider (632 a): kartsız ilk gönderim ONAY_GEREKLI döner; depocu onaylayınca aynı gövde bununla yinelenir.
   kartOnayi: z.boolean().optional(),
+  goturulenOnayi,
   // Bırakınca teslim (Soru 133): taşıyan varışta bırakır; teslim anında kapanır, yolda olmaz. Hedef taraf süre içinde itiraz eder.
   // Depo rafına yalnız depo bırakır; başkasının depoya bıraktığı kabul alanına düşer.
   birak: z.boolean().optional(),
@@ -1974,22 +1985,49 @@ export type SevkiyatAlani = z.output<typeof sevkiyatAlani>;
 // ---- 5031: fasona gidecek parça sevkiyat alanına ---------------------------------------------------------------------------------------
 // Kaynak, parçanın alan dışında durduğu yerdir; kalan ve alanda adettir. dallar: birleştirmede parçayı veren dalın son adımları (OP no).
 // alinir: kişi bu yerden taşıyabilir (istasyonda kapsamı, depoda stok.transfer). istasyonId: yer bir istasyonunsa; terminal kendi yerini bununla bulur.
+// 5415: birakilabilir, kalanın henüz bırakılmamış kısmıdır; yer istasyon değilse bırakma yoktur, kalana eşittir.
+// birakmalar: bırakılmış, deponun teslim almadığı parça. id ilk lotun kaydıdır, bütün bırakmayı gösterir; hedef null ise çıkış alanındadır.
+export const fasonBirakmasi = z.object({
+  id: z.number().int(), no: z.string(), konumId: z.number().int(), istasyonId: z.number().int().nullable(), yerAd: z.string(), malzemeId: z.number().int(), statuId: z.number().int().nullable(),
+  hedef: z.object({ konumId: z.number().int(), ad: z.string(), yer: z.string().nullable() }).nullable(), ilkAdet: z.number().int(), adet: z.number().int(), alinan: z.number().int(),
+  eksikNedeni: z.string().nullable(), kisiAd: z.string().nullable(), zaman: zamanSemasi, etiketler: z.array(z.string()), geriCekilir: z.boolean(), alinir: z.boolean(),
+});
+export type FasonBirakmasi = z.output<typeof fasonBirakmasi>;
 export const fasonTasimaCevabi = z.object({
-  isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adim: z.string().nullable(), firmaAd: z.string().nullable(), alanda: z.number().int(),
+  isEmriId: z.number().int(), uretimEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adim: z.string().nullable(), firmaAd: z.string().nullable(), alanda: z.number().int(),
   kaynaklar: z.array(z.object({
-    konumId: z.number().int(), istasyonId: z.number().int().nullable(), ad: z.string(), malzemeId: z.number().int(), statuId: z.number().int().nullable(), dallar: z.array(z.number().int()), kalan: z.number().int(), alinir: z.boolean(),
+    konumId: z.number().int(), istasyonId: z.number().int().nullable(), ad: z.string(), malzemeId: z.number().int(), statuId: z.number().int().nullable(), dallar: z.array(z.number().int()), kalan: z.number().int(),
+    birakilabilir: z.number().int(), alinir: z.boolean(),
   })),
   alanlar: z.array(sevkiyatAlani),
+  // lotlar: parçanın etiketinde yazan lot numaraları; okutulan etiketin hangi bırakma olduğu bununla bulunur.
+  birakmalar: z.array(fasonBirakmasi.extend({ lotlar: z.array(z.string()) })),
+  // Kişi teslim alabiliyorsa götürdüğü parça aynı anda teslim alınır.
+  teslimAlir: z.boolean(),
 });
 export type FasonTasimaCevabi = z.output<typeof fasonTasimaCevabi>;
-// gorulenKalan: ekranın o yerde gösterdiği adet; değiştiyse taşıma reddedilir.
-export const fasonTasiGovdesi = z.object({
-  kaynakKonumId: kimlik, malzemeId: kimlik, statuId: kimlik.nullable(), hedefKonumId: kimlik, adet: z.number().int().positive().max(1_000_000), gorulenKalan: z.number().int().nonnegative(),
+const fasonParcasi = { kaynakKonumId: kimlik, malzemeId: kimlik, statuId: kimlik.nullable(), adet: z.number().int().positive().max(1_000_000), gorulenKalan: z.number().int().nonnegative(), kaynakKimligi: z.string().trim().min(3).max(80) };
+// gorulenKalan: ekranın o yerde gösterdiği adet; değiştiyse taşıma reddedilir. birakilmislar: depo, bırakılmış parçayı da alır; gorulenKalan
+// o zaman yerin bütün kalanı, yoksa yalnız bırakılmamış kısmıdır.
+export const fasonTasiGovdesi = z.object({ ...fasonParcasi, hedefKonumId: kimlik, birakilmislar: z.boolean().optional() }).strict();
+export type FasonTasiGovdesi = z.input<typeof fasonTasiGovdesi>;
+export const fasonBirakGovdesi = z.object(fasonParcasi).strict();
+export type FasonBirakGovdesi = z.input<typeof fasonBirakGovdesi>;
+// etiketler: bu istekle açılan, basılacak üretim etiketleri. teslimler: aynı anda teslim alındıysa.
+export const fasonTasiCevabi = z.object({
+  teslimler: z.array(teslim), birakmaId: z.number().int().nullable(), etiketler: z.array(z.object({ id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi })), uyari: z.string().nullable(),
+});
+export type FasonTasiCevabi = z.output<typeof fasonTasiCevabi>;
+export const fasonGeriCekGovdesi = z.object({ gorulenKalan: z.number().int().positive(), kaynakKimligi: z.string().trim().min(3).max(80) }).strict();
+export type FasonGeriCekGovdesi = z.input<typeof fasonGeriCekGovdesi>;
+export const fasonGeriCekCevabi = z.object({ adet: z.number().int() });
+// alinan: depocunun gördüğü adet; bırakılandan azsa neden zorunludur, kalan operatörde açık kalır. okutuldu yalnız kayda düşer.
+export const FASON_EKSIK_NEDENLERI = ['Yerinde eksik', 'Yerinde yok', 'Hatalı parça var', 'Yanlış yere bırakılmış'] as const;
+export const fasonTeslimAlGovdesi = z.object({
+  alinan: z.number().int().nonnegative().max(1_000_000), gorulenKalan: z.number().int().positive(), neden: z.string().trim().min(3).max(200).nullable(), okutuldu: z.boolean(), hedefKonumId: kimlik,
   kaynakKimligi: z.string().trim().min(3).max(80),
 }).strict();
-export type FasonTasiGovdesi = z.input<typeof fasonTasiGovdesi>;
-export const fasonTasiCevabi = z.object({ teslimler: z.array(teslim) });
-export type FasonTasiCevabi = z.output<typeof fasonTasiCevabi>;
+export type FasonTeslimAlGovdesi = z.input<typeof fasonTeslimAlGovdesi>;
 
 // ---- 3187 a: teslim penceresi (öneri kartları ve hızlı liste) -----------------------------------------------------------------------
 // Verilebilecek lotlar çıkış önerisinin sırasıyla (2099-4 a, 2099-5 a): konum, lot, depoya giriş ve son kullanma tarihi. `onerilen`
@@ -2209,7 +2247,10 @@ export const istasyonSepetiCevabi = z.object({
     // fason (5031): gidecek parçanın adımı, istasyonun haritada çıkış alanı çizili mi ve götürülebilecek çizili sevkiyat alanları (5415: yoksa
     // götürme sunulmaz); yalnız sonrakiYok fason iken gelir.
     sonrakiAdim: z.object({
-      opNo: z.number().int(), ad: z.string().nullable(), fason: z.object({ isEmriId: z.number().int(), cikisAlani: z.boolean(), alanlar: z.array(sevkiyatAlani) }).optional(),
+      opNo: z.number().int(), ad: z.string().nullable(), // birakilabilir ve birakmalar yalnız satırın yerinde bırakılmış, teslim alınmamış parça varken gelir; birakilabilir yerin bırakılmamış adedidir.
+      fason: z.object({
+        isEmriId: z.number().int(), cikisAlani: z.boolean(), alanlar: z.array(sevkiyatAlani), birakilabilir: z.number().int().optional(), birakmalar: z.array(fasonBirakmasi).optional(),
+      }).optional(),
     }).nullable().optional(),
     // 5340: parçayı üreten adım; aynı istasyonda iki adımı olan işte parça kendi adımında gösterilir. Bilinmiyorsa gelmez.
     uretenOpNo: z.number().int().optional(),
@@ -3072,7 +3113,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // 4827: 'fazla' siparişten fazla gelen, kimsenin "doğru" demediği kalemdir.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim', 'fazla'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'alana-al', 'sevkiyata-birak', 'parca-hazirla', 'fason-hurda'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'alana-al', 'sevkiyata-birak', 'parca-hazirla', 'fason-hurda', 'fason-teslim-al'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({
@@ -3117,6 +3158,8 @@ export const islerCevabi = z.object({
     // 5416: 'sevk-et' stoktan giden sipariş kaleminin çıkışıdır (miktar birimiyle yazılır) ya da üretim emri olmayan fason gidişidir (miktarı bölünmez).
     siparisCikisi: z.object({ birim: z.string().nullable() }).optional(),
     emirsizGidis: z.boolean().optional(),
+    // 5415: fasona gidecek parçadan bırakılıp depoya teslim edilmemiş adet; bilgi eksik almanın ya da alınamamanın nedenidir.
+    birakilan: z.object({ adet: z.number().int(), bilgi: z.string().nullable() }).optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   // 5136: kaynağında okunabilenden çok işi olan türler; `sayilar` bu türde okunan kadardır, gerçek sayı daha çoktur.

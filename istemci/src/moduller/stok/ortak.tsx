@@ -13,6 +13,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BelirsizMiktarHatasi, belirsizMiktarVar, miktarMetni } from './gorunum.ts';
 import { BaskaIsPenceresi, baskaIsBilgisi, baskaIsOnayla, type BaskaIsSorusu } from './BaskaIsOnayi.tsx';
+import { GoturulenPenceresi, goturulenSorusu } from './GoturulenOnayi.tsx';
 import { KartOnayiPenceresi, kartOnayiBilgisi } from './KartOnayi.tsx';
 import type { KartOnayi } from './KartOnayi.tsx';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
@@ -159,6 +160,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   const [asim, setAsim] = useState<{ govde: G; asimlar: readonly KabulAsimi[] } | null>(null);
   const [miktarSorusu, setMiktarSorusu] = useState<{ govde: G; satirlar: readonly OlagandisiMiktar[] } | null>(null);
   const [baskaIs, setBaskaIs] = useState<{ govde: G; soru: BaskaIsSorusu } | null>(null);
+  const [goturulen, setGoturulen] = useState<{ govde: G; soru: string } | null>(null);
   const komut = useMutation({
     onMutate: eskiHatayiKapat,
     mutationFn: (govde: G) => (belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : gonder(govde)),
@@ -171,6 +173,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       setAsim(null);
       setMiktarSorusu(null);
       setBaskaIs(null);
+      setGoturulen(null);
       const fazla = fasonFazlasiSonucu((cevap as Partial<MalKabulCevabi> | null | undefined)?.fasonFazlalari);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', fazla === null ? basarili : `${basarili} ${fazla}`);
       for (const u of kabulUyarilari(cevap)) bildir('uyari', u);
@@ -193,6 +196,9 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       const baskasinin = baskaIsBilgisi(hata);
       if (baskasinin) { setOnay(null); setKartOnayi(null); setEmirSecimi(null); setSkt(null); setBaskaIs({ govde, soru: baskasinin }); return; }
       setBaskaIs(null);
+      const soru = goturulenSorusu(hata);
+      if (soru !== null) { setGoturulen({ govde, soru }); return; }
+      setGoturulen(null);
       const kart = kartOnayiBilgisi(hata);
       if (kart) { setKartOnayi({ govde, bilgi: kart }); return; }
       setKartOnayi(null);
@@ -271,9 +277,13 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       <p>{baskaIs?.soru.metin}</p>
     </BaskaIsPenceresi>
   );
+  const goturulenPenceresi = (
+    <GoturulenPenceresi soru={goturulen?.soru ?? null} yukleniyor={komut.isPending} vazgec={() => { setGoturulen(null); komut.reset(); }}
+      onayla={() => { if (goturulen) komut.mutate({ ...goturulen.govde, goturulenOnayi: true }); }} />
+  );
   return {
     komut, soruBekliyor: asim !== null || miktarSorusu !== null || fasonFazlasi !== null,
-    onayPenceresi: <>{onayPenceresi}{kartPenceresi}{fasonFazlasiPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}{miktarPenceresi}{baskaIsPenceresi}</>,
+    onayPenceresi: <>{onayPenceresi}{kartPenceresi}{fasonFazlasiPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}{miktarPenceresi}{baskaIsPenceresi}{goturulenPenceresi}</>,
   };
 }
 
