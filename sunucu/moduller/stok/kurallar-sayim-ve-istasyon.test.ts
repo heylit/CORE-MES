@@ -10,6 +10,7 @@ import {
   etiketsizKalan,
   girdiSec,
   hammaddeninSonrakiYeri,
+  islenmemisinSiradakisi,
   islenmemisGirdi,
   kolunSonrakiYeri,
   sartliHareketPaylari,
@@ -340,6 +341,24 @@ test('4750 işlenmemiş girdi: teslim alınmış, statüsüz ve ürün olmayan s
     islenmemisGirdi(x, 5, adimlar, 1), islenmemisGirdi(x, 9, adimlar, 2), islenmemisGirdi(x, 9, adimlar, 3)], [false, false, false, false, false, false]);
   const reworklu = [...adimlar, { sira: 4, opNo: 21, istasyonId: 1, statuId: null, ugramaz: true }];
   assert.equal(islenmemisGirdi(x, 9, reworklu, 1), true, 'uğranmayan rework adımı istasyonun son adımı değildir');
+});
+
+test('5417: okutulan kartta işlenmemiş malzemenin gideceği adım', () => {
+  const a = (opNo: number, istasyonId: number | null, ek: object = {}) => ({ sira: opNo / 10, opNo, istasyonId, statuId: null, ad: `Adım ${String(opNo)}`, ...ek });
+  const ops = (...n: number[]) => new Set(n);
+  const rota = [a(10, 1), a(20, 2), a(30, null), a(40, 1)];
+  const coz = (g: Partial<Parameters<typeof islenmemisinSiradakisi>[1]>, r = rota) => islenmemisinSiradakisi(r, { istasyonId: null, istek: null, urunMu: false, alanlar: ops(10), acik: ops(10, 20, 30, 40), ...g });
+  assert.deepEqual(coz({}), { opNo: 10, istasyonId: 1 }, 'depodan onu alan adıma');
+  assert.deepEqual(coz({ istek: 2 }), { opNo: 20, istasyonId: 2 }, 'açık istek önce gelir');
+  assert.deepEqual(coz({ istek: 9 }), { opNo: null, istasyonId: 9 }, 'rotada adımı olmayan istasyonun isteği');
+  assert.deepEqual(coz({ istasyonId: 1, alanlar: ops(40) }), { opNo: 40, istasyonId: 1 }, 'aynı istasyonda malzemeyi alan adım, ilk adım değil');
+  assert.deepEqual(coz({ istasyonId: 1, alanlar: ops(10, 40), acik: ops(40) }), { opNo: 40, istasyonId: 1 }, 'biten adım atlanır');
+  assert.equal(coz({ istasyonId: 1, acik: ops(20, 30, 40) }), 'artan', 'istasyonda artan sonraki istasyona gitmez');
+  assert.equal(coz({ acik: ops(20, 30, 40) }), 'artan', 'depoda artan biten adıma gitmez');
+  assert.equal(coz({ istek: 1, acik: ops(20, 30, 40) }), 'artan', 'biten adımın kapanmamış isteği');
+  assert.deepEqual(coz({ istek: 2, acik: ops(20, 30, 40) }), { opNo: 20, istasyonId: 2 }, 'artanı isteyen başka istasyon');
+  assert.notEqual(coz({ istasyonId: 1, alanlar: ops(), acik: ops(20, 30, 40) }), 'artan', 'girdisi yazılmamış rotada artan denmez');
+  assert.equal(coz({ urunMu: true, alanlar: ops() }), null, 'depodaki statüsüz ürün');
 });
 
 test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; ondan sonra fason varsa daha sonraki istasyon yazılmaz', () => {

@@ -32,7 +32,7 @@ import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, baskasininTeslimi, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli, kapananEmrinIstegiDuserMi,
   istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, ciktininSonrakiYeri, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
-  iptalKartIletisi, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi, notuBasa, siradakiAdimMetni, yersizIslenmisEngeli, type IslenmisParcaIslemi,
+  iptalKartIletisi, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi, notuBasa, yersizIslenmisEngeli, type IslenmisParcaIslemi,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import { baskaIsAyrintisi } from '#paylasilan/sozlesme/stok.ts';
@@ -42,7 +42,8 @@ import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { konumunAcikEtiketleri } from './etiket-payi.ts';
 import { istasyondakiHatalilar, teslimBekleyenHatalilar } from './hatali-parcalar.ts';
-import { islenmislerinSiradakisi, islenmisParcaNedeni } from './islenmis-parca.ts';
+import { islenmisParcaNedeni } from './islenmis-parca.ts';
+import { kartSiradakileri, lotunSiradakisi } from './kart-siradaki.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import { hataliTeslimininKaydi } from '../hatali-pay-kurallar.ts';
@@ -125,23 +126,6 @@ async function sepetHedefOnerisi(db: Db, malzemeId: number, kaynakKonumId: numbe
   const sonraki = malzemeId === e.urun.id && buradaki !== null ? sonrakiIstasyon(rota, buradaki, null)
     : hammaddeninSonrakiYeri(rota, buradaki, new Set(e.isEmirleri.filter((i) => i.bilesenler.some((b) => b.malzeme.id === malzemeId)).map((i) => i.opNo)));
   return 'yok' in sonraki ? null : sonraki.istasyonId;
-}
-// 5418: okutulan lotta "Teslim et"in sıradaki yeri. İşlem görmüş parçada bitirdiği adımdan sonraki adım, işlenmemişte sepet önerisi. Yerler ayrı
-// adımı bekliyorsa ya da parça işleneceği istasyondaysa null.
-async function lotunSiradakisi(db: Db, r: RefakatPartisiHam, yerler: readonly { konumId: number; istasyonId: number | null; statuId: number | null }[]): Promise<string | null> {
-  const istasyonAdi = async (id: number): Promise<string | null> => (await istasyonGetir(db, id))?.ad ?? null;
-  const metinler = new Set<string | null>();
-  const islenmemis = yerler.find((y) => y.statuId === null);
-  if (islenmemis !== undefined) {
-    const oneri = await sepetHedefOnerisi(db, r.malzemeId, islenmemis.konumId, r, false);
-    metinler.add(oneri === null ? null : await istasyonAdi(oneri));
-  }
-  const statuler = [...new Set(yerler.flatMap((y) => (y.statuId === null ? [] : [y.statuId])))];
-  for (const [statuId, a] of statuler.length === 0 ? [] : await islenmislerinSiradakisi(db, r.uretimEmriId, statuler)) {
-    const burada = a !== null && a.istasyonId !== null && yerler.some((y) => y.statuId === statuId && y.istasyonId === a.istasyonId);
-    metinler.add(a === null || burada ? null : a.istasyonId !== null ? await istasyonAdi(a.istasyonId) : a.fason === true ? `${siradakiAdimMetni(a)}, Depo işleri'nden gönderilir` : siradakiAdimMetni(a));
-  }
-  return metinler.size === 1 ? [...metinler][0]! : null;
 }
 // Arabaya alma ve miktar artırma (4868): isteğin kilidi çağırandadır; başkasının arabasındaki ve yoldaki pay ikinci kez alınmaz.
 async function arabayiDenetle(db: Db, istek: IstekHam, kisiId: number, eklenen: bigint, haricSatirId: number | null = null): Promise<void> {
@@ -1221,6 +1205,9 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     }
     return { tur: 'malzeme', malzeme: { id: o.id, kod: o.kod, ad: o.ad, birim: o.birim, tur: o.tur }, parti, yerler, digerIstasyonlar: await digerIstasyonlar(malzemeId, parti) };
   };
+  // Kişinin istasyon atamaları kart ve teslim cevabında sorulur; bir kez okunur.
+  let atama: Promise<number[]> | undefined;
+  const atananlar = (): Promise<number[]> => (atama ??= atananIstasyonlar(db, k.id));
   // Soru 93 a: kapsam dışı istasyonlardaki serbest miktar yalnız gösterilir; teslim akışına girmez (Malzeme iste ile alınır).
   const digerIstasyonlar = async (malzemeId: number, parti: { id: number } | null) =>
     (await malzemeninIstasyonlari(db, malzemeId, parti?.id)).filter((x) => !istasyonlar.has(x.istasyonId))
@@ -1235,7 +1222,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     for (const x of g.gelenler) gelenIstasyonlari.push(await sorgular.konumIstasyonu(db, x.hedefKonumId));
     const hedefAdimlar = kartHedefAdimlari({
       adimlar: emir.adimlar, etiketAdimi: g.etiketAdimi, kapsam: istasyonlar, sinirsiz: kapsamSuzgeci(kapsam) === null, gelenIstasyonlari,
-      acikIstasyon: await acikIstasyon(db, k.id), atananlar: await atananIstasyonlar(db, k.id), parcaIstasyonlari: g.parcaIstasyonlari,
+      acikIstasyon: await acikIstasyon(db, k.id), atananlar: await atananlar(), parcaIstasyonlari: g.parcaIstasyonlari,
     });
     return hedefAdimlar.length === 0 ? {} : { kartEmri: { ...emir, kartAdedi: g.kartAdedi, hedefAdimlar, engel: g.engel } };
   };
@@ -1271,8 +1258,21 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         : await malzemeCevabi(r.malzemeId, { id: lotId, etiket: refakat.etiket, uretimEmriId: null }, await sorgular.lotBakiyeleri(db, lotId), numarasizLotluKart(r) ? await kartPaylari(db, r) : null);
       if (r && refakat && m?.tur === 'malzeme') {
         const gelenler: TeslimHam[] = [];
-        if (lotId !== null) for (const x of await banaGelenler(db, k, await sorgular.refakatYoldakiTeslimleri(db, r.uretimEmriId, lotId))) if (await teslimAlabilir(db, k, x)) gelenler.push(x);
-        const kartSatirlari = await refakatKartSatirlari(db, r.id);
+        const yoldakiler = lotId === null ? [] : await sorgular.refakatYoldakiTeslimleri(db, r.uretimEmriId, lotId);
+        for (const x of await banaGelenler(db, k, yoldakiler)) if (await teslimAlabilir(db, k, x)) gelenler.push(x);
+        const okunanSatirlar = await refakatKartSatirlari(db, r.id);
+        // 5417: sıradaki adımı depocunun kartı ve numaralı lotun "Teslim et"i okur; ötekilerde rota okunmaz.
+        const depoKarti = depocu && refakat.durum !== 'iptal';
+        const siradakiOku = depoKarti || (r.uretimLotNo !== null && m.yerler.length > 0) ? await kartSiradakileri(db, r, [...m.yerler, ...okunanSatirlar]) : null;
+        const yoldaYerleri = depoKarti && yoldakiler.length > 0 ? await yerOku(yoldakiler.flatMap((x) => [x.kaynakKonumId, x.hedefKonumId])) : null;
+        const yerAdi = (konumId: number): string[] => { const y = yoldaYerleri?.get(konumId); return y === undefined ? [] : [y.ad ?? y.kod]; };
+        const satirdanMi = (t: TeslimHam, x: (typeof okunanSatirlar)[number]): boolean => t.kaynakKonumId === x.konumId && t.malzemeId === x.malzemeId && t.partiId === x.partiId && t.statuId === x.statuId;
+        // Numarasız kartın depodaki malzemesi kart satırı değildir; oradan yola çıkanı kart başka yerden bilemez.
+        const satirsizYoldakiler = yoldakiler.filter((t) => !gelenler.some((g) => g.id === t.id) && !okunanSatirlar.some((x) => satirdanMi(t, x)));
+        const kartSatirlari = okunanSatirlar.map((x) => (!depoKarti ? x : {
+          ...x, siradaki: siradakiOku!(x),
+          ...(yoldaYerleri === null ? {} : { yoldaHedefler: [...new Set(yoldakiler.filter((t) => satirdanMi(t, x)).flatMap((t) => yerAdi(t.hedefKonumId)))] }),
+        }));
         const kaliteEngeli = await okutulanKaliteEngeli(db, r);
         const kalan = m.yerler.some((y) => !kartPayliSatir(y.tur, y.statuId)) ? (await kartKalanlari(db, [r])).get(r.id) : undefined;
         // 3744: kartın emrinde başlamış (çalışan) adımın istasyonu; orada iş yeniden açılmaz, işe gidilir.
@@ -1294,14 +1294,26 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
             yoldaki: yoldaki === null ? null : { hedef: adlar.get(yoldaki.hedefKonumId)?.ad ?? null },
             yerVar: m.yerler.length > 0, stoklu, islendi,
             istasyonda: buradakiler.length > 0, baslamis: buradakiler.some((i) => baslamisIstasyonlar.has(i)),
-            siradaki: m.yerler.length === 0 || yoldaki !== null ? null : await lotunSiradakisi(db, r, m.yerler),
+            siradaki: m.yerler.length === 0 || yoldaki !== null ? null : lotunSiradakisi(m.yerler.map((y) => ({ istasyonId: y.istasyonId, siradaki: siradakiOku!(y) }))),
           });
         }
-        bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}), refakat, gelenler: await satirlariOlc(db, await teslimleriAdlandir(db, gelenler)), kartSatirlari, ...(kalan === undefined ? {} : { kartKalani: kalanCevabi(kalan) }), anaEylem, ...(lotSecenekleri ? { lotSecenekleri } : {}),
-          ...(refakat.durum === 'iptal' ? {} : await kartinEmri(r.uretimEmriId, {
-            kartAdedi: refakat.adet, etiketAdimi: null, gelenler, parcaIstasyonlari: kartSatirlari.map((x) => x.istasyonId),
-            engel: kaliteEngeli,
-          })) };
+        const emri = refakat.durum === 'iptal' ? {} : await kartinEmri(r.uretimEmriId, {
+          kartAdedi: refakat.adet, etiketAdimi: null, gelenler, parcaIstasyonlari: kartSatirlari.map((x) => x.istasyonId), engel: kaliteEngeli,
+        });
+        const isIstasyonlari = emri.kartEmri?.adimlar.flatMap((a) => (emri.kartEmri!.hedefAdimlar.includes(a.isEmriId) && a.istasyon !== null ? [a.istasyon.id] : [])) ?? [];
+        bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}),
+          ...(!depoKarti ? {} : {
+            yerler: m.yerler.map((y) => ({ ...y, siradaki: siradakiOku!(y) })),
+            depoKarti: {
+              atanmis: (await atananlar()).some((i) => isIstasyonlari.includes(i)), emirDurumu: (await uretimEmriOzeti(db, r.uretimEmriId))?.durum ?? null, engel: kaliteEngeli,
+              ...(satirsizYoldakiler.length === 0 ? {} : { yoldakiler: satirsizYoldakiler.flatMap((t) => {
+                const kaynak = yoldaYerleri?.get(t.kaynakKonumId);
+                return kaynak === undefined ? [] : [{ malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu, miktar: t.miktar, kaynak, hedef: yerAdi(t.hedefKonumId)[0] ?? null }];
+              }) }),
+            },
+          }),
+          refakat, gelenler: await satirlariOlc(db, await teslimleriAdlandir(db, gelenler)), kartSatirlari, ...(kalan === undefined ? {} : { kartKalani: kalanCevabi(kalan) }), anaEylem, ...(lotSecenekleri ? { lotSecenekleri } : {}),
+          ...emri };
       }
     } else if (t.tur === 'raf') {
       const raf = await sorgular.rafKoduyla(db, t.deger);

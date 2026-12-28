@@ -1138,7 +1138,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 /* Pencere gövdesinin payı (ortak pencere.css: 767 px altında b-4); şerit ve gezinme bu payla kenara yaslanır. */
 @media (max-width: 767px) { .tc-stok-teslim-panel[data-terminal] { --okut-pay: var(--b-4); } }
 @media (max-width: 759px) {
-  .tc-stok-teslim-panel[data-terminal] .tc-stok-sepet-bolme { inset-block-end: calc(var(--alt-cubuk) - var(--b-5) + var(--b-2)); }
+  .tc-stok-teslim-panel[data-terminal] .tc-stok-sepet-bolme { inset-block-end: calc(var(--dokunma-x16) + var(--b-4)); }
 }
 
 /* Kartlar: kalın ad, büyük adet, koyu tek durum satırı, uzun ana düğme (al: yeşil, reddet: kırmızı kenar). */

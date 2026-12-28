@@ -1,16 +1,24 @@
 import type { Db } from '#cekirdek/db.ts';
 import { parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
-import { ayniAdim, binde, bindenMetin, islenmisParcaEngeli, parcaninSiradakiAdimi, type IslenmisParcaIslemi, type TeslimRotaAdimi } from '../kurallar.ts';
+import { ayniAdim, binde, bindenMetin, islenmisParcaEngeli, parcaninCiktigiAdim, rotadaHemenSonrakiler, type IslenmisParcaIslemi, type TeslimRotaAdimi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { katildigiEmir } from './kol-emri.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 
-// İşlem görmüş parçanın (adım statüsü taşıyan) emrin rotasındaki sıradaki adımı, statü başına. Parçanın uğramadığı adım ve yeri
-// olmayan kontrol adımı (GKK; Kalite kararıyla kapanır) atlanır; statüsü rotada bulunmayan ya da son adımdan çıkan parçada null.
-export async function islenmislerinSiradakisi(db: Db, uretimEmriId: number, statuIdler: readonly number[]): Promise<Map<number, TeslimRotaAdimi | null>> {
+// İşlem görmüş parçanın (adım statüsü taşıyan) emrin rotasında bitirdiği adımın hemen ardı, statü başına; dallı rotada birden çok. Parçanın
+// uğramadığı adım ve yeri olmayan kontrol adımı (GKK; Kalite kararıyla kapanır) atlanır. Son adımdan çıkan parçada boş, statüsü rotada
+// bulunmayan parçada null.
+export async function islenmislerinSonrakileri(db: Db, uretimEmriId: number, statuIdler: readonly number[]): Promise<Map<number, TeslimRotaAdimi[] | null>> {
   const ugramaz = await parcaninUgramadigiAdimlar(db, [uretimEmriId]);
   const rota = (await teslimRotasi(db, uretimEmriId)).map((a) => (ugramaz.has(a.id) || a.kontrol === true ? { ...a, durum: 'iptal' } : a));
-  return new Map(statuIdler.map((s) => [s, parcaninSiradakiAdimi(rota, s)]));
+  return new Map(statuIdler.map((s) => {
+    const cikti = parcaninCiktigiAdim(rota, s);
+    return [s, cikti === null ? null : rotadaHemenSonrakiler(rota, cikti)];
+  }));
+}
+// Yalnız ilk sıradaki adım; belli değilse ya da adımlar bittiyse null.
+export async function islenmislerinSiradakisi(db: Db, uretimEmriId: number, statuIdler: readonly number[]): Promise<Map<number, TeslimRotaAdimi | null>> {
+  return new Map([...await islenmislerinSonrakileri(db, uretimEmriId, statuIdler)].map(([s, a]) => [s, a?.[0] ?? null]));
 }
 
 // 5419: sepet satırı, elle taşıma ve elle çıkış statü taşımaz, yalnız işlenmemiş malzemeyi düşer. Yerde aynı lottan işlem görmüş parça varken

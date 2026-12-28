@@ -182,6 +182,25 @@ export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiI
   return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[baskaAlan === undefined ? i : Math.max(0, i - 1)]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
+// 5417: okutulan kartta işlenmemiş malzemenin gideceği adım. Açık isteğin istasyonu önce gelir; istasyondaki malzeme orada onu alan bitmemiş
+// adım varsa orada işlenir. Malzemeyi alan adımların hepsi bittiyse artandır, sonraki adıma gitmez. Depodaki statüsüz ürünün hangi adımdan
+// çıktığı bilinmez, adım uydurulmaz.
+export function islenmemisinSiradakisi(rota: readonly SepetAdimi[], g: {
+  istasyonId: number | null; istek: number | null; urunMu: boolean; alanlar: ReadonlySet<number>; acik: ReadonlySet<number>;
+}): { opNo: number | null; istasyonId: number | null } | 'artan' | null {
+  const yol = rota.filter((a) => a.ugramaz !== true).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  const alan = yol.filter((a) => g.alanlar.has(a.opNo));
+  const artan = alan.length > 0 && !alan.some((a) => g.acik.has(a.opNo));
+  // Bitmiş adımın kapanmamış isteği malzemeyi oraya çağırmaz.
+  if (artan && (g.istek === null || alan.some((a) => a.istasyonId === g.istek))) return 'artan';
+  if (g.istek !== null) return { opNo: yol.find((a) => a.istasyonId === g.istek && g.acik.has(a.opNo))?.opNo ?? null, istasyonId: g.istek };
+  const burada = g.istasyonId === null ? undefined : yol.find((a) => a.istasyonId === g.istasyonId && g.acik.has(a.opNo) && (g.alanlar.size === 0 || g.alanlar.has(a.opNo)));
+  if (burada !== undefined) return { opNo: burada.opNo, istasyonId: burada.istasyonId };
+  if (g.urunMu && g.istasyonId === null) return null;
+  const s = g.urunMu ? sonrakiIstasyon(rota, g.istasyonId!, null) : hammaddeninSonrakiYeri(rota, g.istasyonId, g.alanlar);
+  return !('yok' in s) ? { opNo: s.opNo, istasyonId: s.istasyonId } : 'adim' in s && s.yok === 'fason' ? { opNo: s.adim.opNo, istasyonId: null } : null;
+}
+
 // Dallı rotada adımın ardı, onu öncül gösteren adımdır; öncül listesi olmayan adım (null) rotada kendinden hemen önceki adımı izler.
 // Uğramadığı adımın yerine onun ardı gelir. Birden çok ardıl varsa sırası önde olan yazılır.
 function ardil(adimlar: readonly SepetAdimi[], a: SepetAdimi): SepetAdimi | undefined {

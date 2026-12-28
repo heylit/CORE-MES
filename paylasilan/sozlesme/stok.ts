@@ -13,7 +13,7 @@ import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma } from './sevkiyat-kontrol.ts';
 import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
-import { HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
+import { emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
 // Kart türleri malzemelerin sözleşmesinden okunur (sahibi malzemeler); stok kopya tutmaz.
@@ -1564,11 +1564,22 @@ export type RefakatLotaBaglaCevabi = z.output<typeof refakatLotaBaglaCevabi>;
 // Kartın satırları (Soru 128): kartın malzemesi rota boyunca nerede. Hammadde satırı kartla verilen lotun bakiyesi, adım satırı kartın
 // üretim partisinin bakiyesi (statü adımı söyler). miktar konumdaki bakiye; yolda, oradan gönderilmiş ama alınmamış kısım.
 // alinabilir: kalitesi serbest ve yoldaki düşülünce artı kalan (okutarak alınır, sepete eklenir, bırakılır).
+// 5417: satırdaki parçanın sıradaki adımı; dallı rotada birden çok. Adım yoksa neden: bitti (son adımdan çıktı), artan
+// (işlenmemiş malzemeyi alan adımların hepsi bitti) ya da bilinmiyor. opNo ve ad,
+// malzemeyi rotada adımı olmayan istasyon istediyse null.
+export const kartSiradaki = z.object({
+  adimlar: z.array(z.object({ opNo: z.number().int().nullable(), ad: z.string().nullable(), istasyon: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(), fason: z.boolean() })),
+  neden: z.enum(['bitti', 'bilinmiyor', 'artan']).nullable(),
+});
+export type KartSiradaki = z.output<typeof kartSiradaki>;
 export const refakatKartSatiri = z.object({
   konumId: z.number().int(), konumKod: z.string(), konumAd: z.string().nullable(), konumTur: z.enum(KONUM_TURLERI), istasyonId: z.number().int().nullable(),
   malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
   partiId: z.number().int(), partiEtiketi: z.string(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI),
   miktar: ondalikMetinSemasi, yolda: ondalikMetinSemasi, alinabilir: ondalikMetinSemasi,
+  siradaki: kartSiradaki.optional(),
+  // Yoldaki miktarın gittiği yerler.
+  yoldaHedefler: z.array(z.string()).optional(),
 });
 export type RefakatKartSatiri = z.output<typeof refakatKartSatiri>;
 export const refakatKartSatirlariCevabi = z.object({ refakat: refakatPartisi, satirlar: z.array(refakatKartSatiri) });
@@ -2081,7 +2092,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     // tur ve partinin emri (kart #95): panel Teslim et'te mamul ve yarı mamulü sevke, emri fasona yönlendirir; stok okuması gerektirmez.
     malzeme: z.object({ id: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), tur: z.enum(MALZEME_TURLERI).optional() }),
     parti: z.object({ id: z.number().int(), etiket: z.string(), uretimEmriId: z.number().int().nullable().optional() }).nullable(),
-    yerler: z.array(okutYeri.extend({ partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi })),
+    yerler: z.array(okutYeri.extend({ partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi, siradaki: kartSiradaki.optional() })),
     // Soru 93 a: kapsam dışı istasyonlardaki serbest miktar; buradan teslim gönderilmez, Malzeme iste ile istenir ya da okutarak alınır.
     digerIstasyonlar: z.array(z.object({ istasyonId: z.number().int(), kod: z.string(), ad: z.string(), miktar: ondalikMetinSemasi })).optional(),
     // Refakat kartı okutulduysa (kart #123): kartın partisi ve kişinin alabileceği, o kartla yoldaki teslimler (Soru 118 a).
@@ -2089,6 +2100,15 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     gelenler: z.array(teslim).optional(),
     // Kartın satırları (Soru 128): kart okutulunca gelir; okutma yetkisi olan herkes görür (stok okuması gerekmez).
     kartSatirlari: z.array(refakatKartSatiri).optional(),
+    // 5417: depo işlemi olanın okuttuğu geçerli kart. atanmis: kartın adımı kişinin atandığı istasyonda (kendi işi ona 4704 ekranıyla açılır);
+    // engel: lotun kalite kararı; emirDurumu: emir okunamıyorsa null. yoldakiler: kart satırı olmayan (depodan numarasız kartla gönderilmiş)
+    // yoldaki teslimler; okutana gelenler `gelenler`dedir.
+    depoKarti: z.object({
+      atanmis: z.boolean(), emirDurumu: emirDurumu.nullable(), engel: z.string().nullable(),
+      yoldakiler: z.array(z.object({
+        malzemeId: z.number().int(), partiId: z.number().int().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi, kaynak: okutYeri, hedef: z.string().nullable(),
+      })).optional(),
+    }).optional(),
     // 4703: depodaki serbest satırdan kartla verilecek kalan; `yerler` satırın serbest miktarını taşımayı sürdürür.
     kartKalani: kartKalani.optional(),
     // 4703: lot etiketi okutuldu; lotun bu miktarı refakat kartıyla okutana yolda, kartla teslim alınır. Etiket: kart kapandıysa null.
