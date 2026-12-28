@@ -37,6 +37,13 @@ async function aracDenetle(db: Db, { aracId, soforKisiId }: CikisAraci): Promise
   aracAcikOlmali(secilen.arac, secilen.durumlar);
 }
 
+// Mal kabulde malı getiren araç: kayda yazılır, plan değişmez.
+export async function getirenAraciDenetle(db: Db, yazan: Yazan, a: CikisAraci): Promise<void> {
+  if (a.aracId === null && a.soforKisiId === null) return;
+  if (!yazan.yetkili('sevkiyat.plan-yaz')) throw yetkiYok(ARAC_SECME_YETKISI);
+  await aracDenetle(db, a);
+}
+
 // Onaylı ya da onaysız araçtaki kalem "Bizim araç" gönderimde işinde kalır ve yüklenir; onaysızken başka araç seçilirse ayrılır. Araca verilmemiş iş
 // kapanır: parça bugün gidiyor, sonradan plana konmaz. Faturalı işin yükü işinden ayrılmaz.
 const istenAyrilir = async (db: Db, is: Pick<sorgu.IsSatiri, 'id' | 'durum'>, tasima: Tasima, baskaArac = false): Promise<boolean> =>

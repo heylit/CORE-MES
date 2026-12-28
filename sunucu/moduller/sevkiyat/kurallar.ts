@@ -468,6 +468,9 @@ export const faturaliIsIhlali = (faturaNolari: readonly string[]): string | null
 export const ARAC_ONAYLI_AYRILMAZ = 'Araç onaylı; firma alacaksa önce planın onayını kaldırın.';
 export const KALEM_ISI_DEGISTI = 'İş bu sırada değişti; yeniden açıp deneyin.';
 export const KALEM_ISI_IPTAL = 'Bu kalemin sevkiyat işi iptal edildi; listeyi yenileyin.';
+export const ALMA_ISI_DEGISTI = 'Bu malın alma işi bu sırada araca verildi; kabulü yeniden kaydedin.';
+export const almaIsiOnayli = (aracAd: string | null): string => `Alma işi onaylı araçta duruyor${aracAd === null ? '' : ` (${aracAd})`}; sevkiyat kaldırsın.`;
+export const almaIsiKapanmadi = (neden: string): string => `Mal kabul edildi ama alma işi açık kaldı: ${neden}`;
 export const istenAyirmaIhlali = (is: { durum: string }, faturaNolari: readonly string[]): string | null =>
   (is.durum === 'yolda' ? ARAC_ONAYLI_AYRILMAZ : is.durum === 'tamamlandi' ? DUZENLENEMEZ_IS : faturaliIsIhlali(faturaNolari));
 

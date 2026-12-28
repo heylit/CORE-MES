@@ -795,6 +795,8 @@ export const olagandisiMiktarAyrintisi = z.object({ olagandisiMiktar: z.array(ol
 export const miktarOnayi = z.object({ malzemeId: kimlik, miktar: ondalikMetinSemasi }).strict();
 export type MiktarOnayi = z.output<typeof miktarOnayi>;
 const miktarOnaylari = z.array(miktarOnayi).max(50).optional();
+// 5416: malı kim getirdi. Kabulü durdurmaz, boş olabilir; araç ve şoför yalnız bizim aldığımız malda, o da isteğe bağlı.
+const getirenAlanlari = { getiren: TASIMA.nullable().optional(), getirenAracId: kimlik.nullable().optional(), getirenSoforKisiId: kimlik.nullable().optional() };
 export const malKabulGovdesi = z.object({
   tur: z.enum(MAL_KABUL_TURLERI),
   irsaliyeNo: bosOlabilir(30),
@@ -809,6 +811,7 @@ export const malKabulGovdesi = z.object({
   taslakSil: z.boolean().optional(),
   asimOnayi: asimOnaylari,
   miktarOnayi: miktarOnaylari,
+  ...getirenAlanlari,
 });
 export type MalKabulGovdesi = z.input<typeof malKabulGovdesi>;
 
@@ -931,6 +934,8 @@ export const malKabulDuzeltGovdesi = z.object({
   eksiOnay: z.boolean().optional(),
   asimOnayi: asimOnaylari,
   miktarOnayi: miktarOnaylari,
+  // 5416: getiren verilmezse düzeltilen belgedeki kalır.
+  ...getirenAlanlari,
 });
 export type MalKabulDuzeltGovdesi = z.input<typeof malKabulDuzeltGovdesi>;
 
@@ -976,6 +981,10 @@ export const malKabulOzeti = z.object({
   malzemeSayisi: z.number().int().optional(),
   // 4892: iadeyi gönderen müşteri; öteki türlerde ve önceki iadelerde null. Yalnız belge ayrıntısı ve yazma cevabı doldurur.
   musteri: z.object({ id: z.number().int(), ad: z.string() }).nullable().optional(),
+  // 5416: malı kim getirdi; yazılmadıysa null. Yalnız belge ayrıntısı ve yazma cevabı doldurur.
+  getiren: z.object({
+    kim: TASIMA, arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable() }).nullable(), sofor: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
+  }).nullable().optional(),
 });
 export type MalKabulOzeti = z.output<typeof malKabulOzeti>;
 export const malKabulSatiri = z.object({
@@ -1030,6 +1039,8 @@ export const acikSiparisSatiri = z.object({
   kalanMiktar: ondalikMetinSemasi,
   birim: z.string(),
   beklenenTeslim: z.string().nullable(),
+  // 5416: siparişte yazılı getiren; seçilmediyse null.
+  getiren: TASIMA.nullable().optional(),
   // 3332: kartın stok birimi ve sipariş birimiyle dönüşümü (stok kurallar malKabulDonusumu). Sipariş katsayısı 1 sipariş biriminin kaç
   // stok birimi olduğu, kgBasina stok biriminin kg'ı, parcaKg kg stoklu kartta bir parçanın kg'ı; bilinmeyen null. Kartsız satırda donusum null.
   stokBirimi: z.string().nullable().optional(),

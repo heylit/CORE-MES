@@ -27,6 +27,7 @@ import {
   depoCikisiniGeriAl,
   depoKabuluYaz,
   depoKalemiAl,
+  geriAlinanGidisAdedi,
   hareketsizFasonAdimi,
   kalemlerinSatirlariniKilitle,
   ortakIrsaliyeUyarisi,
@@ -92,6 +93,7 @@ import {
   bulunamayanKararIletisi,
   dalYolu,
   fasonDonusParcaGitmedi,
+  gidisiGeriAlinmis,
   fasonDonusPayi,
   fasonGkkKaynagi,
   fasonRedDondu,
@@ -1047,6 +1049,8 @@ export async function fasonIsindenDonus(
     firmadakiler.push(tamAdet(bulunan, p));
   }
   const olan = Number(enAz(firmadakiler) / 1000n);
+  const depoda = await geriAlinanGidisAdedi(db, is.uretimEmriId, d.isEmriId);
+  if (depoda > 0 && Number(istenen / 1000n) > olan - depoda) throw dogrulama(gidisiGeriAlinmis(depoda, Math.max(0, olan - depoda)), `${d.alan}.fasonIsi`);
   const parcaGitmedi = async (): Promise<string> => fasonDonusParcaGitmedi(plan.yari.statuId !== null && (await adimBilgileri(db, [d.isEmriId])).get(d.isEmriId)?.onculOpNolari == null);
   if (olan <= 0 && d.onceki === undefined) {
     const o = (await fasonIsEmirleri(db)).find((x) => x.isEmriId === d.isEmriId);

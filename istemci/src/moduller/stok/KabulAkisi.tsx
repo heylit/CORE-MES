@@ -24,6 +24,7 @@ interface Ozellikler {
   miktarYaz: (anahtar: number, miktar: string) => void;
   irsaliye: string;
   irsaliyeYaz: (no: string) => void;
+  kimGetirdi: ReactNode;
   // Gelmedi denen ve miktarı girilmeyen kalemlerin anahtarları gönderimden çıkarılır.
   gonder: (atlanan: readonly number[]) => void;
   sonuc: AkisSonucu;
@@ -38,7 +39,7 @@ const sayiOf = (v: string): number => Number(miktarGirdisi(v === '' ? '0' : v));
 const TUSLAR = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'sil'] as const;
 const ENCOK_UZUNLUK = 9;
 
-export function KabulAkisi({ kalemler, miktarYaz, irsaliye, irsaliyeYaz, gonder, sonuc, hataMetni, kapat, ayrintili, etiketEylemi }: Ozellikler) {
+export function KabulAkisi({ kalemler, miktarYaz, irsaliye, irsaliyeYaz, kimGetirdi, gonder, sonuc, hataMetni, kapat, ayrintili, etiketEylemi }: Ozellikler) {
   const [adim, adimYaz] = useState(0);
   const [atlanan, atlananYaz] = useState<readonly number[]>([]);
   const [soruluyor, soruluyorYaz] = useState(false);
@@ -137,6 +138,7 @@ export function KabulAkisi({ kalemler, miktarYaz, irsaliye, irsaliyeYaz, gonder,
               })}
             </ul>
             <Girdi etiket="İrsaliye no (isteğe bağlı)" ipucu="Boş bırakılırsa irsaliyesiz kaydedilir." value={irsaliye} onChange={(e) => { irsaliyeYaz(e.target.value); }} />
+            {kimGetirdi}
             {sonuc === 'hata' && (
               <div className="tc-kabul-akisi-hata">
                 <p role="alert">Kabul kaydedilemedi. Girdiğiniz miktarlar korundu.{hataMetni ? ` ${hataMetni}` : ''}</p>

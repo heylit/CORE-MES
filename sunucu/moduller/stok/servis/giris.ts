@@ -1,6 +1,6 @@
 import { type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz, onayGerekli } from '#cekirdek/hata.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
@@ -12,14 +12,14 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, malzemeMaliyetBilgileri, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, onaylananFazlalariYaz, siparisNetTeslimleri, stokBirimiBasinaKg, siparisTeslimleriniKilitle, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
-import { depoKabulunuGeriAl, emirsizKabulKalemleri, emirsizKabulKaydiYaz } from '../../sevkiyat/disari.ts';
+import { almaIsleriniKapat, almaIsleriniKilitle, aracKunyesi, depoKabulunuGeriAl, emirsizKabulKalemleri, emirsizKabulKaydiYaz, getirenAraciDenetle, type AlmaKilidi, type AlmaSuzgeci } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
 import { donmemisParcaHali, fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonParcaHalleri, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
   rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, girisKontrolundenGecer, iadeSatiriEngeli, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
-  KALITE_DURUMU_ADI, kaliteDokumu, elleDonusPaylari, ELLE_DONUS_ETIKETE_BAKIN, EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI,
+  KALITE_DURUMU_ADI, kaliteDokumu, elleDonusPaylari, ELLE_DONUS_ETIKETE_BAKIN, EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI, GETIREN_ARACI_BIZDEN, GETIREN_TURU,
 } from '../kurallar.ts';
 import { donusBaglanmadi, FIRMASIZ_DONUS_TABLODAN, FASON_DONUS_HEPSI_DONDU, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, islenenPayi, malKabulDonusumu, sevkAdediBinde, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import { bagsizSatirlar, miktarOnaylandi, olagandisiMiktarlar } from '../olagandisi-miktar-kurallar.ts';
@@ -242,7 +242,6 @@ async function malKabulSatirlariniYaz(
     if (teslim !== null) await teslimIle(teslim, yazilan.satirId, miktar, s.siparisMiktari === undefined);
     // Gelen parça emirsiz dönüşe yazıldıysa başka kaleme ikinci kez yazılmaz; aynı siparişin alım kalemi teslimle kapanır.
     if (donusBagi === null) await sevkKalemiKabulu(db, kisiId, s, alan, yazilan.satirId);
-    else if (donusBagi.donus.acikIs) uyarilar.push(DONUS_ISI_ACIK);
     girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, tedarikci: ss?.tedarikciAdi ?? null, iade: tur === 'iade', sikayetKimligi: s.iade?.sikayetKimligi ?? null,
       siparisNo: ss?.siparisNo ?? null, siparisMiktari: ss?.miktar ?? null, siparisBirimi: ss?.birim ?? null });
     idler.push(yazilan.id, ...(yazilan.fasonCikisHareketId === null ? [] : [yazilan.fasonCikisHareketId]));
@@ -321,12 +320,13 @@ function donusuBol(
 }
 async function malKabulOzetiCevir(db: Db, b: sorgular.MalKabulHam): Promise<MalKabulOzeti> {
   const kisi = await kisiAdlari(db, [b.kisiId]);
-  const { kisiId, musteriFirmaId, ...geri } = b;
+  const { kisiId, musteriFirmaId, getiren, getirenAracId, getirenSoforKisiId, ...geri } = b;
+  const soforAd = getirenSoforKisiId === null ? null : (await kisiAdlari(db, [getirenSoforKisiId])).get(getirenSoforKisiId) ?? `#${getirenSoforKisiId}`;
   const musteriAdi = musteriFirmaId === null ? undefined : (await firmaAdlari(db, [musteriFirmaId])).get(musteriFirmaId);
-  return { ...geri, kisiAd: kisi.get(kisiId) ?? null, musteri: musteriFirmaId === null ? null : { id: musteriFirmaId, ad: musteriAdi ?? `#${musteriFirmaId}` } };
+  return { ...geri, kisiAd: kisi.get(kisiId) ?? null, musteri: musteriFirmaId === null ? null : { id: musteriFirmaId, ad: musteriAdi ?? `#${musteriFirmaId}` },
+    getiren: getiren === null ? null : { kim: getiren, arac: getirenAracId === null ? null : await aracKunyesi(db, getirenAracId), sofor: soforAd === null ? null : { id: getirenSoforKisiId!, ad: soforAd } } };
 }
 const kabulAnahtari = (siparisSatirId: number, malzemeId: number): string => `${siparisSatirId}:${malzemeId}`;
-const DONUS_ISI_ACIK = 'Bu dönüşü almaya gidecek açık bir sevkiyat işi var; parça geldi, işi iptal edin.';
 const FASON_KARARLI_LOT = (k: KaliteDurumu): string => `Firmadaki parça ${KALITE_DURUMU_ADI[k]}; kendi lotuyla döner, başka parti yazılmaz.`;
 const fasonKaliteUyarisi = (ad: string, miktar: string, k: KaliteDurumu, gkk: boolean): string =>
   gkk ? `${ad}: firmadaki parça ${KALITE_DURUMU_ADI[k]}; dönen ${miktar} karantinada giriş kontrolünü bekliyor.` : `${ad}: ${miktar} ${KALITE_DURUMU_ADI[k]} olarak girdi; kalite kararı değişmedi.`;
@@ -334,15 +334,36 @@ const SERTIFIKA_PARTISIZ = 'Sertifika dosyası partiye bağlanır; satıra parti
 function denetimiYaz(denetim: DenetimDefteri, denetimEki: (s: readonly DenetimSecimi[]) => void): void {
   if (denetim.length > 0) denetimEki(denetim);
 }
+// 5416: malı kim getirdi. eski: düzeltilen belgedeki; komut bir şey yazmadıysa o kalır.
+async function getireniBelirle(db: Db, k: Kullanici, tur: string, g: Pick<MalKabulKomutu, 'getiren' | 'getirenAracId' | 'getirenSoforKisiId'>, eski: sorgular.Getiren | null = null): Promise<sorgular.Getiren> {
+  const aracId = g.getirenAracId == null ? null : Number(g.getirenAracId), soforKisiId = g.getirenSoforKisiId == null ? null : Number(g.getirenSoforKisiId);
+  if (g.getiren === undefined && aracId === null && soforKisiId === null) return { getiren: eski?.getiren ?? null, getirenAracId: eski?.getirenAracId ?? null, getirenSoforKisiId: eski?.getirenSoforKisiId ?? null };
+  if (g.getiren != null && tur !== 'satin_alma' && tur !== 'diger') throw dogrulama(GETIREN_TURU, 'getiren');
+  if (g.getiren !== 'biz' && (aracId !== null || soforKisiId !== null)) throw dogrulama(GETIREN_ARACI_BIZDEN, 'getirenAracId');
+  if (aracId !== (eski?.getirenAracId ?? null) || soforKisiId !== (eski?.getirenSoforKisiId ?? null)) await getirenAraciDenetle(db, { kisiId: k.id, yetkili: (i) => islemVarMi(k, i) }, { aracId, soforKisiId });
+  return { getiren: g.getiren ?? null, getirenAracId: aracId, getirenSoforKisiId: soforKisiId };
+}
+// 5416: belgenin malını almaya gidecek sevkiyat işleri bu bağlarla bulunur.
+export async function almaSuzgeci(db: Db, satirlar: readonly Pick<MalKabulKomutu['satirlar'][number], 'siparisSatirId' | 'fasonIsi' | 'fason'>[]): Promise<AlmaSuzgeci> {
+  const siparisler = [...new Set(satirlar.flatMap((s) => (s.siparisSatirId === undefined ? [] : [Number(s.siparisSatirId)])))];
+  const okunan = siparisler.length === 0 ? [] : await siparisSatirlari(db, siparisler);
+  return {
+    siparisSatirIdleri: siparisler, talepIdleri: [...new Set(okunan.map((x) => x.talepId))], isEmriIdleri: [...new Set(satirlar.flatMap((s) => (s.fasonIsi === undefined ? [] : [Number(s.fasonIsi.isEmriId)])))],
+    gidenMalzemeler: [...new Set(satirlar.flatMap((s) => (s.fason === undefined ? [] : [Number(s.fason.malzemeId)])))],
+  };
+}
+const aractanGelenler = (satirlar: readonly Pick<MalKabulKomutu['satirlar'][number], 'sevkKalemiId'>[]): Set<number> => new Set(satirlar.flatMap((s) => (s.sevkKalemiId === undefined ? [] : [Number(s.sevkKalemiId)])));
 export const malKabulNosuAl = (db: Db): Promise<string> => belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul');
 // 4770 D3: no önceden alınmışsa (sayaç emirlerden önce kilitlenir) o kullanılır. donus: fason dönüşü verilen anla ve adedi kırpılmadan yazılır;
 // belge ve stok hareketi kayıt anındadır.
 export async function malKabulYap(
-  db: Db, k: Kullanici, g: MalKabulKomutu, denetimEki: (s: readonly DenetimSecimi[]) => void, secenek: { no?: string; donus?: { an: string } } = {},
+  db: Db, k: Kullanici, g: MalKabulKomutu, denetimEki: (s: readonly DenetimSecimi[]) => void, secenek: { no?: string; donus?: { an: string }; almaKilidi?: AlmaKilidi } = {},
 ): Promise<MalKabulCevabi> {
   const musteriFirmaId = g.musteriFirmaId === undefined ? null : Number(g.musteriFirmaId);
   await iadeMusterisiniDenetle(db, g.tur, musteriFirmaId);
-  const id = await sorgular.malKabulAc(db, { no: secenek.no ?? await malKabulNosuAl(db), tur: g.tur, irsaliyeNo: g.irsaliyeNo ?? null, irsaliyeTarihi: g.irsaliyeTarihi ?? null, duzeltilenId: null, kisiId: k.id, musteriFirmaId });
+  const getiren = await getireniBelirle(db, k, g.tur, g);
+  const alma = await almaSuzgeci(db, g.satirlar), almaKilidi = secenek.almaKilidi ?? await almaIsleriniKilitle(db, alma);
+  const id = await sorgular.malKabulAc(db, { no: secenek.no ?? await malKabulNosuAl(db), tur: g.tur, irsaliyeNo: g.irsaliyeNo ?? null, irsaliyeTarihi: g.irsaliyeTarihi ?? null, duzeltilenId: null, kisiId: k.id, musteriFirmaId, getiren });
   const denetim: DenetimDefteri = [];
   const girenler: GirenSatir[] = [];
   const teslimler: KabulTeslimi[] = [];
@@ -351,6 +372,7 @@ export async function malKabulYap(
   if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler);
   await kabulAsiminiDenetle(db, k.id, teslimler, g.asimOnayi);
   await olagandisiMiktariDenetle(db, id, g.satirlar, g.miktarOnayi);
+  uyarilar.push(...await almaIsleriniKapat(db, almaKilidi, alma, aractanGelenler(g.satirlar)));
   // Gelen serbest malzeme bekleyen emirlere sırayla ayrılır (fason dönüşü emrin kendi parçasıdır, ayrılmaz); talepte seçilen emir öne geçer,
   // talepte rezerve işareti kaldırılan emir bu kabulde ayırma almaz (4680).
   const serbest = g.satirlar.filter((x) => x.fason === undefined && x.fasonIsi === undefined);
@@ -386,6 +408,8 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const satirlar = await sorgular.malKabulSatirlari(db, id);
   const engel = await malKabulDuzeltmeEngeli(db, eski, satirlar);
   if (engel) throw cakisma(engel);
+  const getiren = await getireniBelirle(db, k, eski.tur, g, eski);
+  const alma = await almaSuzgeci(db, g.satirlar), almaKilidi = await almaIsleriniKilitle(db, alma);
   // Müşterisi yazılmamış eski iadede müşteri istenir; satırsız düzeltme (iptal) istemez.
   const musteriFirmaId = g.musteriFirmaId !== undefined ? Number(g.musteriFirmaId) : eski.musteriFirmaId;
   if (musteriFirmaId !== null || g.satirlar.some((s) => binde(s.miktar) !== 0n)) await iadeMusterisiniDenetle(db, eski.tur, musteriFirmaId);
@@ -423,7 +447,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const duzeltme = await teslimleriGeriAl(db, k, satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [s.id])));
   // 3596: ters çevrilen GKK satırının görevi kalkar; doğru satır GKK isterse yeni görev açılır. Düzeltme "mal kabul yapıldı" yaymaz.
   for (const satirId of gkkSatirlari) await gkkGoreviniKapat(db, satirId, kisiId, 'geri-cekildi');
-  const yeni = await korumali(async () => sorgular.malKabulAc(db, { no: await belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul'), tur: eski.tur, irsaliyeNo: eski.irsaliyeNo, irsaliyeTarihi: eski.irsaliyeTarihi, duzeltilenId: id, kisiId, musteriFirmaId }));
+  const yeni = await korumali(async () => sorgular.malKabulAc(db, { no: await belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul'), tur: eski.tur, irsaliyeNo: eski.irsaliyeNo, irsaliyeTarihi: eski.irsaliyeTarihi, duzeltilenId: id, kisiId, musteriFirmaId, getiren }));
   const denetim: DenetimDefteri = [];
   const girenler: GirenSatir[] = [];
   const uyarilar: string[] = [...kararli.uyarilar];
@@ -440,6 +464,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   await kabulAsiminiDenetle(db, kisiId, teslimler, g.asimOnayi, { geriAlinan: duzeltme.geriAlinan, satirlar });
   await olagandisiMiktariDenetle(db, yeni, g.satirlar, g.miktarOnayi, satirlar);
   await teslimDuzeltmesiniBitir(db, k, duzeltme);
+  uyarilar.push(...await almaIsleriniKapat(db, almaKilidi, alma, aractanGelenler(g.satirlar)));
   denetimiYaz(denetim, denetimEki);
   const belge = (await sorgular.malKabulBul(db, yeni))!;
   await gkkBekliyorBildir(db, belge, girenler);
@@ -530,7 +555,7 @@ export async function acikSiparisSatirlari(db: Db): Promise<AcikSiparisSatirlari
     return {
       id: x.id, siparisNo: x.siparisNo, talepNo: x.talepNo, tedarikciAdi: x.tedarikciAdi, malzemeId: x.malzemeNo,
       malzemeTur: (x.malzemeNo === null ? null : (kartlar.get(x.malzemeNo)?.tur as MalzemeTuru | undefined)) ?? null, kalemAdi: x.kalemAdi,
-      miktar: x.miktar, kalanMiktar: x.kalanMiktar, birim: x.birim, beklenenTeslim: x.beklenenTeslim,
+      miktar: x.miktar, kalanMiktar: x.kalanMiktar, birim: x.birim, beklenenTeslim: x.beklenenTeslim, getiren: x.teslimYontemi === null ? null : x.teslimYontemi === 'biz_alacagiz' ? 'biz' : 'firma',
       stokBirimi: x.malzemeNo === null ? null : bilgiler.get(x.malzemeNo)?.stokBirimi ?? null, donusum: donusumu(x),
       uretimEmriId: emirId, emirNo: emirNoDe(nolar, emirId), projeId, projeAdi: projeId === null ? null : projeAdi.get(projeId) ?? null,
       isEmriId: x.isEmriId, parcaRevizyonu: x.parcaRevizyonu, yururlukRevizyonu: yur,
@@ -545,7 +570,7 @@ export async function malKabulListesi(db: Db, s: MalKabullerListesi): Promise<Sa
   const suzgec = { asil: s.asil === '1', tur: s.tur, logoDurumu: s.logoDurumu, baslangic: s.baslangic, bitis: s.bitis, metin: s.metin };
   const l = await sayfaliListe(s, { say: () => sorgular.malKabulSay(db, suzgec), satirlar: (d) => sorgular.malKabuller(db, suzgec, s, d) });
   const kisiler = await kisiAdlari(db, [...new Set(l.satirlar.map((b) => b.kisiId))]);
-  return { ...l, satirlar: l.satirlar.map(({ kisiId, musteriFirmaId: _musteri, ...b }) => ({ ...b, kisiAd: kisiler.get(kisiId) ?? null })) };
+  return { ...l, satirlar: l.satirlar.map(({ kisiId, musteriFirmaId: _musteri, getiren: _getiren, getirenAracId: _arac, getirenSoforKisiId: _sofor, ...b }) => ({ ...b, kisiAd: kisiler.get(kisiId) ?? null })) };
 }
 export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyrintiCevabi> {
   const b = await sorgular.malKabulBul(db, id);

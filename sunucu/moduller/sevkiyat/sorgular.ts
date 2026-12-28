@@ -740,15 +740,13 @@ export function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promise<unk
 // 4037: firmaya ulaşmış fason gönderiminin işe çevrilmemiş gidiş kalemi kapanır. Dönüşte gönderimi yazılmış gidişler (parça firmaya
 // varmıştır; Tüm işlerden bırakılıp henüz gönderilmemiş kalem kalır); adım tamamlanınca adımın işsiz bütün fason kalemleri (dönüş kalemi
 // dahil). İşe çevrilmiş kalem işin kaydıdır; ona dokunulmaz, iş yola çıkarken uyarılır.
-// 5421: çıkışı geri alınan kalemin parçası depodadır; dönmeyen (donmeyen: gidişi yazılmış, dönüşü yazılmamış adet) ona yettikçe açık kalır.
-export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: { donmeyen: number } | 'hepsi'): Promise<unknown> {
+// 5421: çıkışı geri alınan kalemin parçası depodadır, dönüşte açık kalır.
+export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: 'donus' | 'hepsi'): Promise<unknown> {
   return db.sorgu(
     `UPDATE sevkiyat_bekleyen b SET kaldirildi = now(), kaldiran_kisi_id = $2
       WHERE b.is_emri_id = $1 AND b.is_id IS NULL AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
-        AND (CASE WHEN $3::int IS NULL THEN b.kaynak IN ('fason', 'fason-donus') ELSE b.kaynak = 'fason' AND b.fason_hareket_id IS NOT NULL
-          AND (b.cikis_geri_alindi IS NULL OR $3 < (SELECT sum(g.adet) FROM sevkiyat_bekleyen g WHERE g.is_emri_id = b.is_emri_id AND g.kaynak = 'fason'
-            AND g.cikis_geri_alindi IS NOT NULL AND g.depo_zamani IS NULL AND g.kaldirildi IS NULL AND g.id <= b.id)) END)`,
-    [isEmriId, kisiId, kapsam === 'hepsi' ? null : kapsam.donmeyen],
+        AND (CASE WHEN $3 THEN b.kaynak IN ('fason', 'fason-donus') ELSE b.kaynak = 'fason' AND b.fason_hareket_id IS NOT NULL AND b.cikis_geri_alindi IS NULL END)`,
+    [isEmriId, kisiId, kapsam === 'hepsi'],
   );
 }
 // 4037: işin depo çıkışı olmadan gönderilmiş fason gidişleri (hareketi Üretim akışından yazılmış kalemler) ve emirleri.
@@ -1306,6 +1304,13 @@ export function serbestYaz(db: Db, id: number, s: SerbestYazisi): Promise<unknow
     [id, s.tasima, s.kisiId, s.yer, s.erken?.kisiId ?? null, s.erken?.gerekce ?? null],
   );
 }
+// 5416: bir kabulün malını almaya gidecek, bitmemiş işler. Alım kalemi sipariş satırına ya da talebe, fason dönüşü işine, emirsiz dönüş giden karta bağlıdır.
+export interface AlmaSuzgeci { siparisSatirIdleri: readonly number[]; talepIdleri: readonly string[]; isEmriIdleri: readonly number[]; gidenMalzemeler: readonly number[] }
+export const acikAlmaKalemleri = (db: Db, s: AlmaSuzgeci): Promise<{ kalemId: number; isId: number }[]> => db.sorgu(
+  `SELECT b.id AS "kalemId", b.is_id AS "isId" FROM sevkiyat_bekleyen b JOIN sevkiyat_isi i ON i.id = b.is_id
+    WHERE b.yon = 'gelis' AND b.kaldirildi IS NULL AND i.iptal_edildi IS NULL AND i.durum <> 'tamamlandi'
+      AND (b.siparis_satiri_id = ANY($1::int[]) OR (b.siparis_satiri_id IS NULL AND b.talep_id = ANY($2::uuid[])) OR b.is_emri_id = ANY($3::int[]) OR (${EMIRSIZ_DONUS} AND b.malzeme_no = ANY($4::int[])))
+    ORDER BY b.id`, [s.siparisSatirIdleri, s.talepIdleri, s.isEmriIdleri, s.gidenMalzemeler]);
 export const kalemiIstenAyir = (db: Db, id: number): Promise<unknown> => db.sorgu('UPDATE sevkiyat_bekleyen SET is_id = NULL WHERE id = $1', [id]);
 // Firma taşımasının işi yoktur; işteki kalem önce işinden ayrılır (is-ayirma.ts).
 export function tasimaYaz(db: Db, id: number, tasima: 'biz' | 'firma', yer: SonYazanYeri, kisiId: number | null): Promise<unknown> {

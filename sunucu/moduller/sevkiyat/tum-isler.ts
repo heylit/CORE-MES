@@ -316,6 +316,12 @@ const gidisiDepoda = (k: KalemSatiri, h: Hazirlik): boolean => {
   const asama = asamaOf(k, h);
   return asama === 'depoda' || (k.cikisGeriAlindi && asama !== 'tamamlandi');
 };
+// Çıkışı geri alınıp yeniden gönderilmemiş adet: parça depodadır, firmadan dönmüş gibi kabul edilmez.
+export async function geriAlinanGidisAdedi(db: Db, emirId: number, isEmriId: number): Promise<number> {
+  const kalemler = (await sorgu.emirlerinKalemleri(db, [emirId], 10000)).filter((k) => k.kaynak === 'fason' && k.isEmriId === isEmriId && k.cikisGeriAlindi);
+  const h = await hazirliklar(db, kalemler);
+  return kalemler.reduce((t, k) => t + (gidisiDepoda(k, h.get(k.id)!) ? Number(k.adet ?? 0) : 0), 0);
+}
 // 4708: emirlerin yazılmış fason gidişleri: depodan henüz çıkmayan adet (fasonGidisDurumlari'nın cikacak'ı) ve sevk işinin belge numarası.
 export interface FasonGidisCikisi { hareketId: number; isEmriId: number; depoda: number; belgeNo: string | null }
 export async function fasonGidisCikislari(db: Db, emirIdleri: readonly number[]): Promise<FasonGidisCikisi[]> {

@@ -25,7 +25,7 @@ import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firma
 import type { FirmaDegistiOlayi, FirmaKonumu } from '../musteri-tedarikci/disari.ts';
 import type { AyarDegistiOlayi } from '../ayarlar/disari.ts';
 import { sevkEdilecekKalemler, siparisinSatirOzetleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { donmusFasonGidisleri, emirNolari, fasonDonusAcigi, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import type { EmirBittiOlayi, FasonHareketiOlayi, FasonTamamlandiOlayi } from '../uretim-emirleri/disari.ts';
 import { talepNolari } from '../satin-alma/disari.ts';
 import type { AlimOlayi } from '../satin-alma/disari.ts';
@@ -715,7 +715,7 @@ export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<voi
 export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Promise<void> {
   const h = await fasonHareketiOzeti(db, olay.hareketId);
   if (h?.yon === 'donus') {
-    await sorgu.fasonKalemleriniKapat(db, h.isEmriId, olay.kisiId, { donmeyen: await fasonDonusAcigi(db, h.uretimEmriId, h.isEmriId) ?? 0 });
+    await sorgu.fasonKalemleriniKapat(db, h.isEmriId, olay.kisiId, 'donus');
     return;
   }
   if (h === null || h.yon !== 'gidis' || h.adet <= 0) return;
