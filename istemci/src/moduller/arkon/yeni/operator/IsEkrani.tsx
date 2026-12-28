@@ -109,7 +109,7 @@ export function BuyukTus({ duzen, isAnahtari, iyi, eylem, erken, bilgi, not, alt
   );
 }
 
-export function SikTuslar({ duzen, iyi, hurda, eylem, cagir }: Omit<TusGirdisi, 'erken' | 'isAnahtari'>) {
+export function SikTuslar({ duzen, iyi, hurda, eylem, cagir, ek = null }: Omit<TusGirdisi, 'erken' | 'isAnahtari'> & { ek?: ReactNode }) {
   const tus = (key: string, ad: string, simge: SimgeAdi, tur: string, kapali: boolean, bas: () => void, aria?: string, ipucu?: string) => (
     <button key={key} type="button" className="tc-ie-tus" data-tur={tur} disabled={kapali} aria-label={aria} title={ipucu} onClick={bas}><Simge ad={simge} />{ad}</button>
   );
@@ -117,7 +117,7 @@ export function SikTuslar({ duzen, iyi, hurda, eylem, cagir }: Omit<TusGirdisi, 
     : x.tur === 'hurda' ? hurda && tus('hurda', hurda.etiket, hurda.simge, 'hurda', hurda.kapali, hurda.bas, hurda.aria, hurda.etiket === 'Hatalı' ? 'Hatalı parça kaydı (emre yazılır)' : undefined)
       : x.tur === 'iyi' ? iyi && tus('iyi', iyi.etiket, iyi.simge, 'duz', iyi.kapali, iyi.bas, iyi.aria)
         : x.tur === 'durum' ? tus(x.d.key, x.d.etiket, x.d.simge, x.d.eylem === 'stop' ? 'dur' : 'duz', !!x.d.kapali, () => { eylem(x.d); }) : null)).filter(Boolean);
-  return l.length ? <div className="tc-ie-sik" role="group" aria-label="Sık işler">{l}</div> : null;
+  return l.length || ek ? <div className="tc-ie-sik" role="group" aria-label="Sık işler">{ek}{l}</div> : null;
 }
 
 // Düzelt, kendi satırının yerine açılır: büyük tuşu örtmez, dışarı basınca, Esc ile ve iş değişince kapanır.

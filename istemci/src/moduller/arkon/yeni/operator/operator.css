@@ -148,7 +148,6 @@
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel);
 }
 .tc-ay1-sahne > * { align-self: stretch; }
-.tc-ay1-sahne > .tc-ay1-sayac { align-self: center; }
 .tc-ay1-izin { text-align: center; }
 .tc-ay1-bekletme-notu { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); font-weight: 700; overflow-wrap: anywhere; }
 .tc-ay1-bekletme-notu > svg { flex: none; }
@@ -182,51 +181,6 @@
 .tc-ay1-yapilacak .tc-ay1-gorev-metin b { font-size: var(--yazi-m); }
 .tc-ay1-yapilacak .tc-ay1-ust-yazi { display: none; }
 .tc-ay1-gorev-ertele { display: inline-grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma); border: 0; border-radius: var(--yari-2); background: none; color: var(--muted); cursor: pointer; }
-
-/* sayaç kadranı */
-.tc-ay1-sayac { display: flex; flex-direction: column; align-items: center; gap: var(--b-4); inline-size: 100%; min-width: 0; }
-.tc-ay1-kadran {
-  --kadran-sinir: clamp(var(--kadran-enaz), calc(var(--tc-ay-vh, 100vh) - var(--kadran-dusey-pay)), var(--kadran-encok));
-  position: relative; inline-size: 100%; max-inline-size: var(--kadran-sinir); aspect-ratio: 1; margin-block-end: var(--dokunma-x14); container-type: size;
-}
-.tc-ay1-kadran svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
-.tc-ay1-cizgi { stroke: var(--edge2); stroke-width: var(--cizgi); stroke-linecap: round; transition: stroke var(--hareket-panel); }
-.tc-ay1-cizgi-yanik { stroke: var(--sig); }
-.tc-ay1-cizgi-buyuk { stroke-width: var(--cizgi-kalin); }
-.tc-ay1-kadran-yol { stroke: var(--panel2); }
-.tc-ay1-kadran-yay { stroke: var(--sig); filter: drop-shadow(0 0 var(--isik) var(--sig)); transition: stroke-dasharray var(--hareket-panel); }
-.tc-ay1-kadran-hurda { stroke: var(--stop); }
-.tc-ay1-kadran-cekirdek {
-  position: absolute; inset: var(--kadran-cekirdek-pay); border-radius: var(--yari-tam); padding: 0; font: inherit;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-  background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge); color: var(--ink);
-  box-shadow: inset 0 var(--cizgi-ince) 0 var(--hi), 0 0 var(--isik-genis) calc(var(--isik) * -1) color-mix(in srgb, var(--sig) 45%, transparent);
-}
-button.tc-ay1-kadran-cekirdek { cursor: pointer; }
-.tc-ay1-kadran-sayi { font-weight: 800; font-size: var(--yazi-3xl); font-size: 20cqh; line-height: .9; font-variant-numeric: tabular-nums; }
-.tc-ay1-kadran-hedef { font-size: var(--yazi-s); color: var(--muted); margin-block-start: var(--b-2); }
-.tc-ay1-kadran-yuzde { margin-block-start: var(--b-2); font-size: var(--yazi-xs); font-weight: 700; color: var(--sig-yazi); }
-/* Küçük halkada (dar ekran, alçak pencere) çekirdeğin yazısı daireden taşıp çizgilere biniyordu (664): çekirdek, çevrim ışığının
-   içine kadar büyür ve satır araları daralır. */
-@container (max-width: 320px) {
-  .tc-ay1-kadran-cekirdek { inset: 17%; }
-  .tc-ay1-kadran-hedef, .tc-ay1-kadran-yuzde { margin-block-start: var(--b-1); }
-}
-.tc-ay1-zipla { animation: tc-ay1-zipla var(--hareket-panel) ease-out; }
-.tc-ay1-kadran-yan { position: absolute; inset-block-start: 100%; display: grid; gap: var(--b-1); }
-.tc-ay1-kadran-sol { inset-inline-start: 0; text-align: start; }
-.tc-ay1-kadran-etiket { display: block; font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; color: var(--muted); }
-.tc-ay1-kadran-etiket b { display: block; font-size: var(--yazi-l); letter-spacing: 0; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tc-ay1-kadran-etiket[data-durum] b { color: var(--sig-yazi); }
-@container sahne (min-width: 680px) {
-  .tc-ay1-kadran { margin-block-end: 0; }
-  .tc-ay1-kadran-yan { inset-block-start: auto; inset-block-end: 4%; }
-  .tc-ay1-kadran-sol { inset-inline-start: auto; inset-inline-end: calc(100% + var(--b-1)); text-align: end; }
-  .tc-ay1-kadran-etiket b { font-size: var(--yazi-xl); }
-}
-
-/* sayım tuşları ve toplu giriş */
-.tc-ay1-tuslar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--dokunma-x20) + var(--b-4))), 1fr)); gap: var(--b-2); inline-size: 100%; }
 .tc-ay1-tus {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--b-2); min-block-size: var(--dokunma-ana); padding: 0 var(--b-3);
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2); color: var(--ink); font: inherit; font-weight: 800; cursor: pointer;
@@ -582,19 +536,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-sutun { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .tc-ay1-genis .tc-ay1-orta { overflow-y: auto; }
 .tc-ay1-genis .tc-ay1-sahne { flex: 1 0 auto; justify-content: center; gap: var(--b-3); padding: var(--b-3) var(--b-4); }
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac {
-  flex: 1 1 0; align-self: stretch; flex-direction: row; justify-content: center; gap: var(--b-4); min-block-size: var(--kadran-enaz); container-type: size;
-}
-/* Hurda halkanın altındaki şeritte durur: küçük halkada köşeye konunca çekirdeğin yazısını örtüyordu (664). */
-.tc-ay1-genis .tc-ay1-kadran {
-  flex: none; inline-size: min(100cqh - var(--dokunma-x14), 100cqw - var(--dokunma-x20) * 2 - var(--b-6) - var(--b-4), var(--kadran-encok));
-  max-inline-size: none; margin-block-end: var(--dokunma-x14);
-}
-.tc-ay1-genis .tc-ay1-kadran-yan { inset-block-start: 100%; inset-block-end: auto; }
-.tc-ay1-genis .tc-ay1-kadran-sol { inset-inline-start: 0; inset-inline-end: auto; text-align: start; }
-.tc-ay1-genis .tc-ay1-kadran-etiket b { font-size: var(--yazi-l); }
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tuslar { flex: none; grid-template-columns: repeat(2, calc(var(--dokunma-x20) + var(--b-2))); inline-size: auto; gap: var(--b-2); }
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus { flex-direction: column; gap: var(--b-1); min-block-size: var(--orb-2); padding: 0 var(--b-1); border-radius: var(--yari-3); font-size: var(--yazi-s); }
 .tc-ay1-genis .tc-ay1-sag .tc-ay1-bolme { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
 /* Sekme şeridi yatay kaydığı için (overflow-x) esnek sütunda en küçük yüksekliği sıfırdır; uzun bölme (Hazırlık listesi) onu
    çizgi kalınlığına ezer, öteki sekmeler görünmez olur. Şerit büzülmez; uzun içerik sütunun kendi kaydırmasıyla okunur. */
@@ -618,7 +559,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-genis .tc-ay1-gorev-metin { flex: 1 1 0; }
 .tc-ay1-istasyon b { white-space: nowrap; }
 
-@keyframes tc-ay1-zipla { 30% { transform: scale(1.06); } }
 @keyframes tc-ay1-nabiz { 50% { opacity: var(--saydam-28); } }
 @keyframes tc-ay1-tus-hale {
   0% { opacity: .7; inset: 0; border-radius: var(--yari-3); }
@@ -638,31 +578,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
   .tc-ay1-is-alanlari { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tc-ay1-is-alan-emir { grid-column: 1 / -1; }
 }
-/* Dönen çevrim ışığı (eski .dial .sweep, .cyca, .cycd): bir tur = planlı çevrim süresi; yalnız iş çalışırken döner. */
-.tc-ay1-tarama {
-  position: absolute; inset: 9%; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity var(--hareket-panel);
-  background: conic-gradient(from 0deg, transparent 0 290deg, color-mix(in srgb, var(--sig) 45%, transparent) 360deg);
-  mask-image: radial-gradient(circle, transparent 62%, var(--ink) 63%, var(--ink) 98%, transparent 99%);
-  animation: tc-ay1-don var(--tc-ay1-cevrim-sure) linear var(--tc-ay1-cevrim-baslangic) 1 forwards paused;
-}
-.tc-ay1-cevrim { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; pointer-events: none; }
-.tc-ay1-cevrim-yol { stroke: var(--edge); }
-.tc-ay1-cevrim-yay {
-  stroke: color-mix(in srgb, var(--sig) 75%, transparent); stroke-dashoffset: var(--tc-ay1-cevrim-cevre);
-  animation: tc-ay1-cevrim-dol var(--tc-ay1-cevrim-sure) steps(var(--tc-ay1-cevrim-adim), end) var(--tc-ay1-cevrim-baslangic) 1 forwards paused;
-}
-.tc-ay1-cevrim-nokta {
-  transform-box: view-box; transform-origin: 50% 50%;
-  animation: tc-ay1-don var(--tc-ay1-cevrim-sure) steps(var(--tc-ay1-cevrim-adim), end) var(--tc-ay1-cevrim-baslangic) 1 forwards paused;
-}
-.tc-ay1-cevrim-nokta circle { fill: var(--sig); filter: drop-shadow(0 0 var(--nokta) var(--sig)); }
-.tc-ay1-kadran[data-calisiyor] .tc-ay1-tarama { opacity: 1; }
-.tc-ay1-kadran[data-calisiyor] .tc-ay1-tarama, .tc-ay1-kadran[data-calisiyor] .tc-ay1-cevrim-yay, .tc-ay1-kadran[data-calisiyor] .tc-ay1-cevrim-nokta { animation-play-state: running; }
-.tc-ay1-kadran[data-calisiyor] .tc-ay1-tarama[data-gec] { opacity: 0; }
-.tc-ay1-cevrim-yay[data-gec] { stroke: var(--uyari); animation: none; stroke-dashoffset: 0; }
-.tc-ay1-cevrim-nokta[data-gec] circle { fill: var(--uyari); filter: drop-shadow(0 0 var(--b-2) var(--uyari)); }
-@keyframes tc-ay1-don { to { transform: rotate(360deg); } }
-@keyframes tc-ay1-cevrim-dol { to { stroke-dashoffset: 0; } }
 
 /* İş bitince konfeti (eski .confetti): özet katmanının üstünde, tıklamayı geçirir. */
 .tc-ay1-konfeti { position: fixed; inset: 0; z-index: calc(var(--z-ozet) + 1); overflow: hidden; pointer-events: none; }
@@ -677,10 +592,9 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 @keyframes tc-ay1-dus { to { transform: translateY(110vh) rotate(720deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .tc-ay1-tarama, .tc-ay1-konfeti { display: none; }
-  .tc-ay1-cevrim-yay, .tc-ay1-cevrim-nokta { animation: none; }
-  .tc-ay1-zipla, .tc-ay1-gorev-nabiz, .tc-ay1-cagri-cip > i, .tc-ay1-genis :is(.tc-ay1-sahne, .tc-ay1-f-sag) .tc-orb-ana::after { animation: none; }
-  .tc-ay1-cizgi, .tc-ay1-kadran-yay, .tc-ay1-halka-yay, .tc-ay1-oee-yay, .tc-ay1-is { transition: none; }
+  .tc-ay1-konfeti { display: none; }
+  .tc-ay1-gorev-nabiz, .tc-ay1-cagri-cip > i, .tc-ay1-genis :is(.tc-ay1-sahne, .tc-ay1-f-sag) .tc-orb-ana::after { animation: none; }
+  .tc-ay1-halka-yay, .tc-ay1-oee-yay, .tc-ay1-is { transition: none; }
 }
 
 /* 702: orta panel ve sayfa kaymaz. İş çarkı ekrandaki işin kartını içine alır; Şimdi kartı ve numune şeridi tek şerittir;
@@ -717,8 +631,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-simdi .tc-ay1-numune-cizgi { display: flex; align-items: center; gap: var(--b-2); flex: 1 1 0; }
 .tc-ay1-simdi .tc-ay1-numune-cizgi svg { flex: 1 1 var(--dokunma); min-inline-size: var(--dokunma); }
 .tc-ay1-simdi .tc-ay1-numune-cizgi small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-ay1-sayac .tc-ay1-tus[data-tur="duz"] { background: var(--panel-solid); }
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; min-block-size: var(--dokunma); }
 /* Sahne içeriğinden kısa olamaz: sayaç en az boyuna inince kısalan içerik ortalanıp yukarı taşar ve iş kartının üstüne biniyordu
    (888 b); yer yetmezse sütun kayar. */
 .tc-ay1-genis .tc-ay1-sahne { flex: 1 1 0; min-block-size: auto; }
@@ -729,26 +641,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-genis .tc-ay1-aktif .tc-ay1-is-alan-emir { grid-column: auto; }
 .tc-ay1-genis .tc-ay1-aktif .tc-ay1-is-alan > :is(b, .tc-ay1-is-baslik) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .tc-ay1-genis .tc-ay1-aktif .tc-ay1-is-baslik { font-size: var(--yazi-l); }
-/* Halka sayacın bütün yüksekliğini alır: hurda halkanın altında tek satırlık şeritte durur. */
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac { min-block-size: var(--orb-3); }
-/* Sayaç boyunu içeriğinden almaz (kadran yüksekliğe göre çizilir), bu yüzden tuş ızgarasının boyu en az boya yazılır: yazılmayınca
-   iki ya da üç sıra tuş sayaçtan taşıp Şimdi şeridine biniyor, kadran küçülüp yazıları üst üste geliyordu (888). Sıra boyu: tam
-   tuş orb-2, tek kalan son tuş dokunma. */
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus:nth-child(3)) { min-block-size: calc(var(--orb-2) + var(--dokunma) + var(--b-2)); }
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus:nth-child(4)) { min-block-size: calc(var(--orb-2) * 2 + var(--b-2)); }
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus:nth-child(5)) { min-block-size: calc(var(--orb-2) * 2 + var(--dokunma) + var(--b-2) * 2); }
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus:nth-child(6)) { min-block-size: calc(var(--orb-2) * 3 + var(--b-2) * 2); }
-/* 1046 a: düzeltme (−1) tuşları iki büyük sayım tuşunun altında tek kısa sıradadır; iki tam sıra düzeltmeyle birlikte ~1000 px
-   pencerede Durdur, Duraklat ve Bitir'i ekranın altına itiyordu. Sayaç kadranın okunur kaldığı boydan (888) kısa olmaz. */
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus[data-duzeltme] { flex-direction: row; min-block-size: var(--dokunma); }
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus[data-duzeltme]):has(.tc-ay1-tus:nth-child(5)) {
-  min-block-size: max(calc(var(--orb-2) + var(--dokunma) * 2 + var(--b-2) * 2), calc(var(--orb-3) + var(--dokunma) * 2));
-}
-.tc-ay1-genis .tc-ay1-kadran {
-  inline-size: min(100cqh - var(--dokunma), 100cqw - var(--dokunma-x20) * 2 - var(--b-6) - var(--b-4), var(--kadran-encok)); margin-block-end: var(--dokunma);
-}
-.tc-ay1-genis .tc-ay1-kadran-etiket { white-space: nowrap; }
-.tc-ay1-genis .tc-ay1-kadran-etiket b { display: inline; margin-inline-start: var(--b-1); }
 .tc-ay1-genis :is(.tc-ay1-sahne, .tc-ay1-f-sag) .tc-orblar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; gap: var(--b-3); }
 .tc-ay1-genis :is(.tc-ay1-sahne, .tc-ay1-f-sag) .tc-orb {
   --s: var(--dokunma);
@@ -799,11 +691,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
   .tc-ay1-genis .tc-ay1-aktif .tc-ay1-is-alanlari { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Küçük halkada çekirdek yalnız etiketi, sayıyı ve hedefi taşır; yüzde ve kalan sayının çevresindeki yayda zaten görünür. */
-@container (max-width: 180px) {
-  .tc-ay1-kadran-yuzde { display: none; }
-  .tc-ay1-kadran-cekirdek { inset: 14%; }
-  .tc-ay1-kadran-cekirdek > .tc-ay1-ust-yazi { font-size: var(--yazi-xs); }
-}
 .tc-ay1-genis .tc-ay1-aktif .tc-ay1-is-alan > .tc-ay1-ust-yazi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Durdur, Duraklat ve Bitir sütun kaysa da görünür kalır (1063): pencere üretim bölümüne yetmeyince düğmeler sütunun alt kenarında
    durur, sayaç arkalarından kayar. Yer yeterken yerleri değişmez; dolgu eksi kenar boşluğuyla karşılanır. */
@@ -829,8 +716,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
   .tc-ay1-genis .tc-ay1-simdi .tc-ay1-gorev:not(:has(.tc-ay1-numune-serit)) .tc-ay1-gorev-metin > :is(b, small) { grid-column: 2 / 4; }
   .tc-ay1-genis .tc-ay1-aktif { padding-block: var(--b-2); }
 }
-/* Kısa düzeltme tuşunda simge ve yazı tek satırdır; "Hurda −1" iki satıra kırılınca tuş sıradan uzuyordu. */
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus[data-duzeltme] { gap: var(--pay-ince); white-space: nowrap; }
 /* 1999 a: malzeme ve sepet çipleri tek satırda; çark varken iş kimliği çarktaki karttadır, kart tek satırlık şeride iner. */
 .tc-ay1-genis .tc-ay1-aktif[data-cark] { padding: var(--b-2) var(--b-3); align-items: center; }
 .tc-ay1-genis .tc-ay1-aktif[data-cark] > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
@@ -838,8 +723,6 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-cip-satiri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-ay1-cip-satiri:empty { display: none; }
 .tc-ay1-gizli { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* 1999 a: düzeltme (−1) tuşları sık kullanılmaz; ikincil boyda ve yazıda durur, sayım tuşlarıyla karışmaz. */
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus[data-duzeltme] { font-size: var(--yazi-xs); font-weight: 600; }
 .tc-ay1-adim-sayfa { display: flex; align-items: center; justify-content: center; gap: var(--b-3); }
 .tc-ay1-adimlar { touch-action: pan-y; }
 /* 2052-1 a: şerit kabuğun üst çubuğundayken çerçevesiz ve tek satırdır; yalnız saat vardiyayla alt alta kalır. Izgara yüksekliğin tamamını alır. */
@@ -968,11 +851,6 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-dar .tc-ay1-uretim { block-size: 100%; min-block-size: 0; gap: var(--b-2); }
 .tc-ay1-dar .tc-ay1-uretim > * { flex: none; }
 .tc-ay1-dar .tc-ay1-kimlik-alt > button.tc-ay1-rota-seridi { display: grid; gap: var(--b-1); }
-.tc-ay1-dar .tc-ay1-uretim > .tc-ay1-sayac { flex: 1 1 0; min-block-size: 0; justify-content: center; gap: var(--b-2); container-type: size; }
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-kadran { flex: none; inline-size: min(100cqh - var(--dokunma) - var(--b-2), 100cqw - var(--dokunma-x20) * 2, var(--kadran-encok)); max-inline-size: none; margin-block-end: 0; }
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-kadran-yan { inset-block-start: auto; inset-block-end: 4%; }
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-kadran-sol { inset-inline-start: auto; inset-inline-end: calc(100% + var(--b-1)); text-align: end; }
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-tuslar { flex: none; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
 .tc-ay1-dar .tc-ay1-uretim .tc-ay1-tus { min-block-size: var(--dokunma); white-space: nowrap; }
 .tc-ay1-dar .tc-ay1-uretim .tc-orblar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; gap: var(--b-2); }
 .tc-ay1-dar .tc-ay1-uretim .tc-orblar:empty { display: none; }
@@ -1084,8 +962,6 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-dar .tc-ay1-ds-adim [data-kisa] { display: inline; }
 .tc-ay1-dar .tc-ay1-ds-durum .tc-ay1-mono { font-size: var(--yazi-s); }
 .tc-ay1-dar .tc-ay1-ds-adet b { font-size: var(--yazi-l); }
-/* Kadranın içindeki "İyi parça" ile üstteki durum tekrar olur: kadran sayıda kalır. */
-.tc-ay1 .tc-ay1-kadran-cekirdek .tc-ay1-ust-yazi { display: none; }
 /* Anlık durum (rotada bu adımın kartında ya da başlığında): simge, kelime, süre. */
 .tc-ay1-kd { display: inline-flex; align-items: center; justify-content: center; gap: var(--b-1); color: var(--sig-yazi); font-size: var(--yazi-s); font-weight: 900; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .tc-ay1-kd .tc-ay1-mono { color: var(--muted); font-weight: 700; letter-spacing: 0; }
@@ -1113,8 +989,6 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
   .tc-ay1-kabukta .tc-ay1-yer [data-uzun] { display: none; }
   .tc-ay1-kabukta .tc-ay1-yer [data-kisa] { display: inline; }
 }
-/* Test N2: genişte sahnenin içi 800 boyda birkaç piksel taşıyordu (sol sütun kayıyordu); kadran sınırı bir aralık payı daha düşer. */
-.tc-ay1-genis .tc-ay1-kadran { --kadran-sinir: clamp(var(--kadran-enaz), calc(var(--tc-ay-vh, 100vh) - var(--kadran-dusey-pay) - var(--b-2)), var(--kadran-encok)); }
 /* Alçak telefonda üst kutu tek satır: istasyon kodu tam, makine uyarısı simgede; Şimdi kartı tek satır. */
 @media (max-height: 700px) {
   .tc-ay1-dar .tc-ay1-mobil-ust .tc-ay1-istasyon b { flex: none; }
@@ -1127,7 +1001,6 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
   .tc-ay1-kd { font-size: var(--yazi-xs); letter-spacing: 0; }
   .tc-ay1-kd > svg, .tc-ay1-kd .tc-ay1-mono { display: none; }
 }
-.tc-ay1-genis .tc-ay1-kadran { --kadran-sinir: clamp(calc(var(--kadran-enaz) * .75), calc(var(--tc-ay-vh, 100vh) - var(--kadran-dusey-pay) - var(--b-6) - var(--dokunma-ana)), var(--kadran-encok)); }
 /* Durum şeridi: durum kelimesinin yanında neden, süre ve bu adım; telefonda kelimenin altında ikinci satır. */
 .tc-ay1-ds-alt { display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-ay1-ds-alt .tc-ay1-ds-adim { margin-inline-start: var(--b-2); }
@@ -1149,7 +1022,6 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-genis { display: flex; flex-direction: column; }
 .tc-ay1-genis > * { flex: none; }
 .tc-ay1-genis > .tc-ay1-izgara { flex: 1 1 0; min-block-size: 0; }
-.tc-ay1-genis:has(> .tc-ra) .tc-ay1-kadran { --kadran-sinir: clamp(calc(var(--kadran-enaz) * .6), calc(var(--tc-ay-vh, 100vh) - var(--kadran-dusey-pay) - var(--b-6) - var(--dokunma-ana) * 2.4), var(--kadran-encok)); }
 /* Telefonda: kartlar daha dar, ad küçük yazıyla iki satıra kadar; ok düğmesi yok, şerit parmakla kayar. */
 .tc-ay1-dar .tc-ra { --tc-ra-kart: calc(var(--dokunma) * 2.75); flex: none; gap: var(--b-1); padding: var(--b-1) var(--b-2); }
 .tc-ay1-dar .tc-ra-ust { font-size: var(--yazi-s); }
@@ -1162,7 +1034,6 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-dar .tc-ra-yuzde small { font-size: var(--yazi-xs); }
 .tc-ay1-dar .tc-ra li { padding: var(--b-1); }
 .tc-ay1-dar .tc-ay1-uretim > .tc-ra { flex: none; }
-.tc-ay1-genis:has(> .tc-ra) .tc-ay1-sahne > .tc-ay1-sayac { min-block-size: 0; }
 .tc-ay1-uretim:has(> .tc-ra) .tc-ay1-is-baslik > .tc-ay1-kimlik-alt { flex: none; }
 /* Genişte tek sıra: başlık (Rota, biten adım, toplam yüzde) solda dikey, adımlar sağda; durum adı kartta yazmaz (simge ve renkte, üstüne gelince yazar). */
 .tc-ay1-genis .tc-ra { grid-template-columns: calc(var(--dokunma-ana) * 2.6) minmax(0, 1fr); align-items: center; column-gap: var(--b-3); }
@@ -1227,11 +1098,6 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-genis:has(> .tc-ra) .tc-ay1-resim .tc-ay5-ayrac { display: none; }
 /* 3173: sayımı SmartES'ten gelen istasyon; tuşlar kapalıdır, neden kalıcı yazılır. */
 .tc-ay1-smartes { display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: var(--panel2); color: var(--muted); font-size: var(--yazi-s); }
-
-/* Sayacın iki yanında dikey gösterge: solda malzeme (istasyondakinin kalan işe yetmesi), sağda üretilen. Kadran ortada kalsın diye
-   veri yokken de yer tutulur. Dolgu SVG'dir; renk tonun değişkeninden. */
-.tc-ay1-kadran-kanat { display: flex; align-items: stretch; justify-content: center; gap: var(--b-3); inline-size: 100%; min-width: 0; }
-.tc-ay1-kadran-kanat > .tc-ay1-kadran { flex: 0 1 auto; min-width: 0; align-self: center; }
 .tc-ay1-gosterge {
   --c: var(--done); flex: none; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: center; gap: var(--b-1); inline-size: calc(var(--dokunma) * 1.5);
   padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: center;
@@ -1253,22 +1119,9 @@ button.tc-ay1-gosterge { cursor: pointer; min-block-size: var(--dokunma); }
 .tc-ay1-gosterge > small[data-eksik] { color: var(--hold); font-weight: 700; }
 .tc-ay1-dar .tc-ay1-gosterge { inline-size: calc(var(--dokunma) * 1.5); }
 .tc-ay1-dar .tc-ay1-gosterge-cubuk { inline-size: var(--b-5); }
-/* Telefonda kadranın solu malzeme göstergesinindir: Hatalı yazısı kadranın altına, halkanın dışına geçer (köşede halkaya biniyordu). */
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-kadran-kanat:has(button.tc-ay1-gosterge, .tc-ay1-kanat-cift) .tc-ay1-kadran-sol {
-  display: flex; align-items: baseline; gap: var(--b-1); inset-inline: 0; inset-block-start: 100%; inset-block-end: auto; justify-content: center; text-align: center;
-}
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-kadran-kanat:has(button.tc-ay1-gosterge, .tc-ay1-kanat-cift) .tc-ay1-kadran-sol b { font-size: var(--yazi-s); }
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-kadran-kanat:has(button.tc-ay1-gosterge, .tc-ay1-kanat-cift) .tc-ay1-kadran { margin-block-end: var(--b-5); }
 .tc-ay1-dar .tc-ay1-gosterge > b { font-size: var(--yazi-s); }
-.tc-ay1-dar .tc-ay1-kadran-kanat { gap: var(--b-2); }
 /* Geniş düzende sayaç dar kalınca (kabuk menüleri açık, 1280 px) iki gösterge kadranı 150 px'in altına eziyordu: gösterge yalnız
    çubuk kalır; ad ve değer çubuğun ipucunda ve okunan adında (meter) durur, Malzeme yine dokununca açılır. */
-@container (max-width: 528px) {
-  .tc-ay1-genis .tc-ay1-kadran-kanat { gap: var(--b-2); }
-  .tc-ay1-genis .tc-ay1-kadran-kanat > .tc-ay1-gosterge { grid-template-rows: minmax(0, 1fr); inline-size: var(--b-6); }
-  .tc-ay1-genis .tc-ay1-kadran-kanat > .tc-ay1-gosterge > :not(.tc-ay1-gosterge-cubuk) { display: none; }
-  .tc-ay1-genis .tc-ay1-kadran-kanat > .tc-ay1-gosterge > .tc-ay1-gosterge-cubuk { inline-size: var(--b-5); }
-}
 
 /* 3338-4 a: operatör talimatları üç grup; açık grup işin durumundan gelir. Kutu büyük dokunma hedefi; zorunlu etiket işaretlenince de okunur. */
 .tc-ay1-talimatlar { display: grid; gap: var(--b-2); }
@@ -1368,8 +1221,6 @@ button.tc-ay1-gosterge { cursor: pointer; min-block-size: var(--dokunma); }
 .tc-ay1-yer-secimi h3 { margin: 0; font-size: var(--yazi-m); }
 .tc-ay1-yer-satiri { display: grid; gap: var(--b-2); padding: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2); }
 button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: pointer; }
-/* Şerit, iş satırı ve rota üstte yer kaplar: sayaç (göstergeler ve kadran) bu boydan kısa olmaz, sığmazsa görünüm kayar, üst üste binmez. */
-.tc-ay1-dar .tc-ay1-uretim:has(> .tc-ay1-sira) > .tc-ay1-sayac { min-block-size: calc(var(--dokunma) * 5.5); }
 /* 3353: geniş düzende iki sütun da kaymadan sığar. Izgaranın boyu sorgulanır: kısa pencerede sol sütunda tuşlar ve durum düğmeleri
    alçalır, sağda araç çubuğu kendi içinde kaymak yerine yan yana ikinci sütuna geçer. */
 .tc-ay1-genis:has(> :is(.tc-ra, .tc-ay1-ds)) > .tc-ay1-izgara { container: tc-izgara / size; }
@@ -1384,11 +1235,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-genis .tc-ay1-resim .tc-ay5-ayrac { display: none; }
 @container tc-izgara (max-height: 560px) {
   .tc-ay1-genis .tc-ay1-sahne { gap: var(--b-2); padding: var(--b-2) var(--b-3); }
-  .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus { min-block-size: var(--orb-1); }
-  .tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus:nth-child(3)) { min-block-size: calc(var(--orb-1) + var(--dokunma) + var(--b-2)); }
-  .tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus:nth-child(4)) { min-block-size: calc(var(--orb-1) * 2 + var(--b-2)); }
-  .tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus:nth-child(5)) { min-block-size: calc(var(--orb-1) * 2 + var(--dokunma) + var(--b-2) * 2); }
-  .tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus[data-duzeltme]):has(.tc-ay1-tus:nth-child(5)) { min-block-size: calc(var(--orb-1) + var(--dokunma) * 2 + var(--b-2) * 2); }
   .tc-ay1-genis :is(.tc-ay1-sahne, .tc-ay1-f-sag) .tc-orb { --s: calc(var(--dokunma) - var(--b-2)); min-block-size: var(--dokunma); padding-block: var(--pay-ince); }
 }
 /* Basılı tutulmayan düğmenin ipucu satırı boştur; yazı simgenin yanında dikeyde ortalanır. */
@@ -1402,13 +1248,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 @container tc-izgara (max-height: 320px) {
   .tc-ay1-genis .tc-ay1-sahne { gap: var(--b-1); padding-block: var(--pay-ince); }
   .tc-ay1-genis .tc-ay1-simdi { padding-block: 0; }
-  .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tuslar { gap: var(--b-1); }
-  .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus { flex-direction: row; min-block-size: var(--dokunma); }
-  .tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:is(:has(.tc-ay1-tus:nth-child(3)), :has(.tc-ay1-tus:nth-child(4)), :has(.tc-ay1-tus:nth-child(5)), :has(.tc-ay1-tus:nth-child(6))) {
-    min-block-size: calc(var(--dokunma) * 3 + var(--b-1) * 2);
-  }
-  .tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:has(.tc-ay1-tus[data-duzeltme]):has(.tc-ay1-tus:nth-child(5)) { min-block-size: calc(var(--dokunma) * 3 + var(--b-1) * 2); }
-  .tc-ay1-genis .tc-ay1-kadran { margin-block-end: var(--dokunma-x14); }
   .tc-ay1-genis .tc-ay1-simdi .tc-ay1-gorev-metin > small { display: none; }
   .tc-ay1-genis .tc-ay1-sahne > .tc-orblar { padding-block: var(--pay-ince); margin-block: calc(var(--pay-ince) * -1); }
 }
@@ -1421,10 +1260,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
   /* Acil etiketi iş satırının üstünde ayrı sıra açmaz, alanların solunda durur. */
   .tc-ay1-genis > .tc-ay1-aktif.tc-ay1-kimlik > div:first-child:has(> .tc-ay1-etiket) { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--b-3); }
   .tc-ay1-genis > .tc-ay1-aktif.tc-ay1-kimlik > div:first-child > .tc-ay1-etiket { align-self: center; }
-}
-
-@container tc-izgara (max-height: 320px) {
-  .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus { white-space: nowrap; }
 }
 
 /* Cihazın istasyonu: istasyon listesi. */
@@ -1480,7 +1315,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-depo-ileti { display: flex; gap: var(--b-2); align-items: center; margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: var(--panel2); border: thin solid var(--edge2); }
 .tc-ay1-depo-ileti[data-ton="iyi"] { border-color: var(--run); }
 .tc-ay1-depo-ileti[data-ton="kotu"] { border-color: var(--stop); }
-.tc-ay1-depo-bos { display: flex; gap: var(--b-2); align-items: center; padding: var(--b-4); }
 .tc-ay1-depo-adimlar { list-style: none; margin: 0; padding: 0; display: grid; }
 .tc-ay1-depo-adimlar > li { display: flex; align-items: center; gap: var(--b-3); min-block-size: var(--dokunma); padding: var(--b-2) 0; border-bottom: thin solid var(--edge); }
 .tc-ay1-depo-adimlar > li > span:nth-child(2) { display: grid; gap: var(--b-1); flex: 1 1 auto; min-width: 0; }
@@ -1520,18 +1354,10 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-dar .tc-ay1-is-satiri .tc-ay1-ust-yazi { display: none; }
 .tc-ay1-dar .tc-ay1-ds { min-block-size: var(--dokunma); }
 .tc-ay1-dar .tc-ay1-simdi { min-block-size: calc(var(--dokunma) * 1.75); }
-.tc-ay1-dar .tc-ay1-uretim:has(> .tc-ay1-sira) > .tc-ay1-sayac { min-block-size: calc(var(--dokunma) * 4); }
 /* Depo ileti bölgesi tek satır ve yalnız metindir; hep vardır. Altındaki iki düğme yuvası tür başına sabittir (ayrılmış ama kullanılmayan yuva görünmez, yer tutar). */
 .tc-ay1-depo-ileti { block-size: var(--dokunma); box-sizing: border-box; }
 .tc-ay1-depo-ileti > span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .tc-ay1-depo-ileti[data-bos] { border-color: transparent; background: none; }
-.tc-ay1-yuvalar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
-.tc-ay1-yuvalar > :is(.tc-dugme, .tc-ay1-yuva-bos) { min-block-size: var(--dokunma); inline-size: 100%; min-width: 0; }
-.tc-ay1-yuvalar > .tc-dugme { white-space: normal; text-wrap: balance; }
-.tc-ay1-yuvalar > .tc-dugme:disabled { opacity: var(--saydam-50); }
-.tc-ay1-yuvalar > .tc-ay1-yuva-bos { visibility: hidden; }
-.tc-ay1-yuva-yazi { display: inline-flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1.15; }
-.tc-ay1-yuva-yazi > small { font-size: var(--yazi-xs); font-weight: 600; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-ay1-ds-rozet { --sig: var(--uyari); flex: 0 0 auto; white-space: nowrap; }
 /* 3584 Y2: dar genislikte rozet durum seridinin alt satirina sigmaz; kendi satirina iner. */
 .tc-ay1-dar .tc-ay1-ds-alt:has(> .tc-ay1-ds-rozet) { flex-wrap: wrap; }
@@ -1549,7 +1375,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-alt-gezinme button { min-inline-size: var(--dokunma); }
 .tc-ay1-dar .tc-ay1-depo-ileti { block-size: var(--dokunma); padding-block: 0; }
 .tc-ay1-dar .tc-ay1-ds { padding-block: var(--pay-ince); }
-.tc-ay1-dar .tc-ay1-uretim:has(> .tc-ay1-yuvalar) > .tc-ay1-sayac { min-block-size: calc(var(--dokunma) * 3.5); }
 /* Kısa pencere (dizüstü, kiosk): sabit bölgeler orta sütundan boy almasın; sütun kaydırmasız kalır. */
 @media (max-height: 820px) {
   .tc-ay1-genis .tc-ay1-sira { block-size: max(calc(var(--dokunma) * 2.5), calc(var(--yazi-m) * 6.75)); }
@@ -1596,11 +1421,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-genis > .tc-ay1-aktif .tc-ay1-is-alanlari[data-sikisik] > .tc-ay1-is-alan-kisa > :is(b, .tc-ay1-is-baslik) { font-size: var(--yazi-xs); }
 .tc-ay1-genis > .tc-ay1-aktif.tc-ay1-kimlik:not([data-bos]) .tc-ay1-is-alanlari:is([data-tasar], [data-tam]) { flex-wrap: wrap; }
 .tc-ay1-genis > .tc-ay1-aktif .tc-ay1-is-alanlari[role="button"] { cursor: pointer; }
-/* Sayım tuşları kadranın ortasıyla hizalıdır (kadranın altında yan sayı yuvası kadar pay vardır); tek sayım tuşu ve Toplu giriş,
-   üretimdeki iki tuş ve Toplu giriş ile aynı iki sıralık alanı kaplar. */
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tuslar { margin-block-end: var(--dokunma); }
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus:first-child:nth-last-child(2):has(+ .tc-ay1-tus[data-tur="duz"]) { grid-column: 1 / -1; }
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus[data-tur="duz"]:last-child { grid-column: 1 / -1; flex-direction: row; min-block-size: var(--dokunma); }
 /* Kısa pencerede önce tür, ilerleme ve adet düşer; işin yeri (istasyon ve makine) ve termin satırı (kabulde en değerli bilgi) kalır. */
 @media (max-height: 820px) {
   .tc-ay1-genis .tc-ay1-sira .tc-ay1-tcark-kart > :is(small:not(.tc-ay1-tcark-satir), .tc-ay1-tcark-ilerleme) { display: none; }
@@ -1672,25 +1492,6 @@ body:has(.tc-ay1-dar) .tc-bildirimler { top: var(--b-3); bottom: auto; }
 body:has(.tc-ay1-dar) .tc-bildirim { pointer-events: none; }
 body:has(.tc-ay1-dar) .tc-bildirim :is(button, a) { pointer-events: auto; }
 body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-
-/* 3883 A3: geniş düzende sayaç kartı; üstte kadran ve iki yanında ikişer yatay tüp (solda Elde, Gelen; sağda Üretilen, Teslim), altında
-   Teslim al / Teslim et; en altta tek satır sayım tuşları (İyi +1, Hatalı, Toplu giriş). Tüpün adı ve adedi tüpün içinde yatay yazar, dolgu
-   soldan dolar. Düzeltme tuşlu sayaçta (beş tuş, 1046 a) üç tuş sırası bu düzene sığmaz; orada önceki yan yana düzen ve dikey tüpler kalır.
-   Depo sayacında (data-depo) tüp yoktur ve kadran yüksekliğin tamamını alır: tuşlar alta inerse durum düğmelerinin arkasında kalıp basılamaz, bu yüzden yanda durur. */
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--b-3); }
-@container (min-width: 701px) {
-  .tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: var(--b-3); flex: none;
-  }
-}
-.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran {
-  justify-self: center; inline-size: min(100cqh - var(--dokunma) - var(--b-3) - var(--b-5), 100%, var(--kadran-encok));
-  margin-block-end: var(--b-5);
-}
-.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar { align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); inline-size: auto; }
-.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar > .tc-ay1-tus { flex-direction: row; min-block-size: var(--dokunma); }
-.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) > .tc-ay1-tus:last-child { grid-column: auto; }
 /* Geniş düzende boş Şimdi yuvası yer tutmaz: işin bildirimleri üstteki panelde, sıradaki işi başlatmak alttaki ana düğmededir. */
 .tc-ay1-genis .tc-ay1-simdi:is([data-bos], :empty) { display: none; }
 
@@ -1698,62 +1499,18 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
    kendisi düğmedir (Teslim al, Teslim et); ad her düzende görünür, dolgu soldan dolar. Dar düzende (telefon, sayaç sütunu 700 px altı)
    kadran üst satırda tek başına durur, haplar altında iki sütundur ki kadran ezilmesin; orada kısa ad ve kısa eylem yazar, ok simgesi düşer (%130 yazıda ad kesilmesin). */
 .tc-ay1-dolgu-yatay { display: none; }
-.tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--b-3); }
-.tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran { justify-self: center; max-inline-size: 100%; }
-.tc-ay1-sayac .tc-ay1-kanat-cift { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; row-gap: var(--b-2); inline-size: 100%; min-width: 0; }
-.tc-ay1-sayac .tc-ay1-kanat-cift > .tc-ay1-gosterge {
-  position: relative; display: flex; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: var(--dokunma); padding: 0 var(--b-3);
-  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam); background: var(--panel2); overflow: hidden; text-align: start;
-}
-.tc-ay1-sayac .tc-ay1-kanat-cift > .tc-ay1-gosterge > .tc-ay1-gosterge-cubuk { position: absolute; inset: 0; display: block; inline-size: auto; min-block-size: 0; border: 0; border-radius: 0; background: none; }
-.tc-ay1-sayac .tc-ay1-kanat-cift .tc-ay1-dolgu-dikey { display: none; }
-.tc-ay1-sayac .tc-ay1-kanat-cift .tc-ay1-dolgu-yatay { display: inline; fill: color-mix(in srgb, var(--c) 30%, transparent); }
-.tc-ay1-sayac .tc-ay1-kanat-cift > .tc-ay1-gosterge > :not(.tc-ay1-gosterge-cubuk) { position: relative; display: block; white-space: nowrap; }
-.tc-ay1-sayac .tc-ay1-kanat-cift .tc-ay1-gosterge-ad { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-size: var(--yazi-s); font-weight: 700; letter-spacing: 0; text-transform: none; }
-.tc-ay1-sayac .tc-ay1-kanat-cift .tc-ay1-gosterge > b { flex: none; font-size: var(--yazi-m); }
-.tc-ay1-sayac .tc-ay1-kanat-cift .tc-ay1-gosterge > small { flex: none; font-size: var(--yazi-xs); }
-.tc-ay1-sayac .tc-ay1-kanat-cift .tc-ay1-gosterge > small:not([data-eksik]) { display: none; }
 .tc-ay1-tup-eylem { display: inline-flex; flex: none; align-items: center; gap: var(--b-1); color: var(--c); font-size: var(--yazi-s); font-weight: 800; }
 .tc-ay1-tup[data-ton] { border-color: var(--c); }
-.tc-ay1-sayac .tc-ay1-kanat-cift > .tc-ay1-gosterge > .tc-ay1-tup-eylem { display: inline-flex; }
 .tc-ay1-tup-kisa { display: none; }
-.tc-ay1-dar .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
-.tc-ay1-dar .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran { grid-column: 1 / -1; grid-row: 1; }
 .tc-ay1-dar .tc-ay1-kanat-cift > .tc-ay1-gosterge { padding: 0 var(--b-2); gap: var(--b-1); }
 .tc-ay1-dar .tc-ay1-kanat-cift .tc-ay1-tup-uzun { display: none; }
 .tc-ay1-dar .tc-ay1-kanat-cift .tc-ay1-tup-kisa { display: inline; }
 .tc-ay1-dar .tc-ay1-kanat-cift .tc-ay1-tup-eylem > svg { display: none; }
-.tc-ay1-dar .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran { margin-block-end: var(--b-6); }
-.tc-ay1-dar .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol {
-  display: flex; inset-inline: 0; inset-block-start: 100%; inset-block-end: auto; justify-content: center; text-align: center;
-}
-.tc-ay1-dar .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol .tc-ay1-kadran-etiket { display: flex; align-items: baseline; gap: var(--b-1); }
-.tc-ay1-dar .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol b { display: inline; font-size: var(--yazi-s); }
 @container (max-width: 700px) {
-  .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
-  .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran { grid-column: 1 / -1; grid-row: 1; }
   .tc-ay1-genis .tc-ay1-kanat-cift > .tc-ay1-gosterge { padding: 0 var(--b-2); gap: var(--b-1); }
   .tc-ay1-genis .tc-ay1-kanat-cift .tc-ay1-tup-uzun { display: none; }
   .tc-ay1-genis .tc-ay1-kanat-cift .tc-ay1-tup-kisa { display: inline; }
   .tc-ay1-genis .tc-ay1-kanat-cift .tc-ay1-tup-eylem > svg { display: none; }
-  .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran {
-    inline-size: min(100cqh - var(--b-6) - var(--dokunma) * 2 - var(--b-2) * 3, 100cqw - var(--dokunma-x20) * 2 - var(--b-6) - var(--b-4), var(--kadran-encok));
-    margin-block-end: var(--b-6);
-  }
-  /* Sayım tuşları altta tek satırken (sayaç dikey) sayacın boyu kısadır: haplar kadranın iki yanında kalır, kısa adla; kadran
-     yanlara yer açacak kadar küçülür, durum düğmeleri yerinde kalır. Düzeltme tuşlu (yan yana) sayaçta haplar altta kalır. */
-  .tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) {
-    grid-template-columns: minmax(calc(var(--dokunma) * 3), 1fr) auto minmax(calc(var(--dokunma) * 3), 1fr); gap: var(--b-3);
-  }
-  .tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran {
-    grid-column: auto; grid-row: auto;
-    inline-size: min(100cqh - var(--dokunma) - var(--b-3) - var(--b-6), 100cqw - var(--dokunma) * 6 - var(--b-3) * 2, var(--kadran-encok));
-  }
-  .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol {
-    display: flex; inset-inline: 0; inset-block-start: 100%; inset-block-end: auto; justify-content: center; text-align: center;
-  }
-  .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol .tc-ay1-kadran-etiket { display: flex; align-items: baseline; gap: var(--b-1); }
-  .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol b { display: inline; font-size: var(--yazi-s); }
 }
 /* 4271: alışma kipi işareti (dar: üst çubuğun altında tam yazı). Uyarı tonu: kip güvenlik engellerini geçirir. */
 .tc-ay1-alisma-serit { display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-1) var(--b-3); border-radius: var(--yari-3); font-size: var(--yazi-s); font-weight: 700; color: var(--hold); background: color-mix(in srgb, var(--hold) 14%, transparent); }
@@ -1856,10 +1613,6 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 }
 .tc-ay1-dar[data-uygulama] .tc-ay1-simdi .tc-ay1-gorev > :not(.tc-ay1-gorev-simge, .tc-ay1-gorev-metin) { grid-row: 1; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-simdi .tc-ay1-gorev button { min-block-size: var(--dokunma); padding-inline: var(--b-2); font-size: var(--yazi-s); }
-.tc-ay1-dar[data-uygulama] .tc-ay1-sayac { display: flex; flex-direction: column; flex: none; align-items: stretch; gap: var(--b-2); }
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar { display: flex; gap: var(--b-2); }
-/* Düzeltme satırı: düğme yazısı kadar yer alır, kalan pay eşit dağılır; eksi yazıda var, simge ikinci eksi olmaz. */
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar > .tc-ay1-tus { flex: 1 1 auto; min-inline-size: 0; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-tus[data-duzeltme] > .tc-simge { display: none; }
 /* %130 yazıda düğme yazısı iki satıra iner, kutudan taşmaz. */
 .tc-ay1-dar[data-uygulama] .tc-ay1-tus { justify-content: center; min-block-size: var(--dokunma); padding-inline: var(--b-2); font-size: var(--yazi-s); line-height: 1.1; text-align: center; white-space: normal; }
@@ -1869,10 +1622,6 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
    Bu durumda sayaç esnemez, iki tam ve bir kısa tuş sırası boyundadır; Şimdi şeridi yalnız başlıktır. Sütun kayar, Durdur/Duraklat/Bitir alt
    kenarda kalır (1063); ilk ekranda sayı, İyi +1 ve Hatalı görünür. */
 @container tc-izgara (max-height: 340px) {
-  .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) > .tc-ay1-sayac,
-  .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) > .tc-ay1-sayac:has(.tc-ay1-tus[data-duzeltme]):has(.tc-ay1-tus:nth-child(5)) {
-    flex: none; block-size: calc(var(--orb-2) * 2 + var(--dokunma) + var(--b-2)); min-block-size: calc(var(--orb-2) * 2 + var(--dokunma) + var(--b-2));
-  }
   .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) .tc-ay1-simdi { padding-block: 0; }
   .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) .tc-ay1-simdi .tc-ay1-gorev-metin > small { display: none; }
 }
@@ -1925,21 +1674,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-acilir-govde { display: flex; flex-direction: column; gap: var(--b-2); block-size: min(78vh, 100%); min-block-size: 0; }
 .tc-ay1-acilir-govde > .tc-ay1-bolme { flex: 1 1 auto; min-block-size: 0; overflow: auto; }
 .tc-ay1-acilir-govde .tc-ay1-resim { block-size: 100%; min-block-size: 60vh; }
-/* Sayım tuşları sağ sütunu doldurur, İyi +1 en büyük tuştur. Sayaç şeridin hemen altında başlar. Alçak ekranda (1280x800 ve altı)
-   sayaç tüpleri ilk ekranda kalsın ve tezgâh şeridi gelince kaymasın diye (4399, 4491) tuşların yüksekliği eski ölçüdedir. */
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tuslar { grid-template-columns: repeat(2, minmax(0, 1fr)); inline-size: clamp(14rem, 34%, 30rem); }
-.tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus:not([data-duzeltme]) { font-size: var(--yazi-xl); }
 @media (min-height: 801px) {
-  .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus:not([data-duzeltme]) { min-block-size: var(--dokunma-x24); }
-  .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus[data-duzeltme] { min-block-size: var(--dokunma-x14); }
   .tc-ay1-genis :is(.tc-ay1-sahne, .tc-ay1-f-sag) .tc-orb { min-block-size: var(--dokunma-tus); --s: var(--b-6); }
   .tc-ay1-genis :is(.tc-ay1-sahne, .tc-ay1-f-sag) .tc-orb .tc-orb-etiket { font-size: var(--yazi-xl); }
 }
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac { align-items: flex-start; align-content: flex-start; }
 .tc-ay1 .tc-orblar { gap: var(--b-3); }
-@media (max-height: 800px) {
-  .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus:not([data-duzeltme]) { font-size: var(--yazi-l); }
-}
 /* Telefonda sayaç, tüpler ve Toplu giriş ilk ekranda kalır (M15): kişi şeridi tek ince satır; büyük tuş alt çubuktaki tek tuştur. */
 @media (min-width: 768px) {
   .tc-ay1-alt-gezinme button { min-block-size: var(--dokunma-x14); }
@@ -2000,9 +1739,6 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 
 /* 4637 telefonda tek zil: terminal şeridi üst çubuktayken kabuğun sistem zili gizlenir (kurulu kalır, Bildirim > Sistem bildirimleri açar). */
 .tc-kabuk:has(.tc-ay1-kabukta.tc-ay1-dar) .tc-bildirim-zil { display: none; }
-/* Telefonda "Düzelt" başlığı satır yemesin (sayaç ve Toplu giriş ilk ekranda, M15): grup adı ekran okuyucuda, ayrım kesik çizgiyle. */
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { padding-block-start: var(--cizgi-orta); border-block-start: var(--cizgi-ince) dashed var(--edge2); }
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tuslar-baslik { display: none; }
 
 /* Alçak pencerede tuş iki satır sığdırır: simge kalkar, yazı ve "Basılı tut" kalır. */
 .tc-ay1-geri-al { display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-1) var(--b-2); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-3); background: var(--panel-solid); font-size: var(--yazi-s); }
@@ -2043,20 +1779,6 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-bitir-ozet dd { margin: 0; font-size: var(--yazi-2xl); font-weight: 800; }
 .tc-ay1-bitir-ozet > [data-tur="hurda"] dd { color: var(--stop); }
 .tc-ay1-bitir-ozet > [data-tur="eksik"] { border-color: var(--hazard); }
-
-/* 4637 D6b: Hatalı −1 tuşunun altındaki kısa satır (geri alınacak kaydın nedeni ya da "Kaliteden düzeltilir"); tuş tek satırlıksa yanda. */
-/* Uzun neden iki satıra iner: tek satırda ilk sözcükte kesiliyor, hangi kaydın silineceği okunmuyordu. */
-.tc-ay1-tus-alt {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal;
-  color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; line-height: 1.2;
-}
-.tc-ay1-tus:has(.tc-ay1-tus-alt) { flex-wrap: wrap; row-gap: 0; padding-block: var(--b-1); }
-.tc-ay1-tus:has(.tc-ay1-tus-alt) .tc-ay1-tus-alt { flex-basis: 100%; text-align: center; }
-.tc-ay1-tuslar[data-grup] > .tc-ay1-tus .tc-ay1-tus-alt { flex-basis: auto; inline-size: 100%; min-inline-size: 0; }
-.tc-ay1-tuslar[data-grup] > .tc-ay1-tus:has(.tc-ay1-tus-alt) { overflow: hidden; }
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tus { min-inline-size: 0; padding-inline: var(--b-1); white-space: nowrap; font-size: var(--yazi-s); }
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tus > .tc-simge { display: none; }
 
 /* 4646: telefonun adım listesinde her adımın altında iki ince tüp (Giren, Çıkan) yan yana; kutusuz, adı tüpün başında. */
 .tc-ay1-adim-malzeme { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--b-3); flex-basis: 100%; padding-block-end: var(--b-2); }

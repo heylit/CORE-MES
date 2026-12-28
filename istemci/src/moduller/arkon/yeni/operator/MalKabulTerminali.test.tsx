@@ -4,10 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
-import { depoDugmeleri, sabitDepoDugmeleri, sayimEklenir } from './DepoTerminali.tsx';
+import { adet, bas, buyukSayi, hal, ileti, isNo, listeHazir, olcu, tus, tusYok } from './depo-deneme.ts';
+import { sayimEklenir } from './DepoTerminali.tsx';
 import { MalKabulTerminali, adetKalani } from './MalKabulTerminali.tsx';
 
-// 3388 a: mal kabul üretim terminalinin düzeninde; Kabul +1 sayar, Bitir'de tek kayıt; firmada kalandan fazlası yazarken sorulur (4827). Değerler uydurmadır.
+// Mal kabul ortak iş ekranının düzeninde; büyük tuş Kabul +1 sayar, İşi bitir tek kayıt yazar; firmada kalandan fazlası yazarken sorulur (4827). Değerler uydurmadır.
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const json = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { status: durum });
@@ -34,215 +35,228 @@ function ac(dar = false, islemler: string[] = ['stok.giris'], ek: Isleyici = () 
     return json({}, 404);
   }));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-    <BildirimSaglayici><MemoryRouter><div className="tc-ay1">{<MalKabulTerminali dar={dar} />}</div></MemoryRouter></BildirimSaglayici>
+    <BildirimSaglayici><MemoryRouter><div className="tc-ay1"><MalKabulTerminali dar={dar} yan={!dar} /></div></MemoryRouter></BildirimSaglayici>
   </QueryClientProvider>);
   return istekler;
 }
-const durum = () => screen.getByRole('group', { name: 'İş durumu' });
-// 3583: iskelet yüklenirken de çizilir; şerit dolana dek beklenir.
-const seritHazir = async (ad: string) => {
-  const r = await screen.findByRole('region', { name: ad });
-  await waitFor(() => { expect(within(r).getAllByRole('listitem').length).toBeGreaterThan(0); });
-  return r;
-};
-const tus = (ad: string) => screen.getByRole('button', { name: ad }) as HTMLButtonElement;
+const LISTE = 'Bekleyen kabuller';
+const KAYIT = 'arkon:depo:kabul';
+const posts = (l: { yontem: string }[]) => l.filter((i) => i.yontem === 'POST');
+const satinAlma = async (no = /ORN-S-31/) => { fireEvent.click(within(await listeHazir(LISTE)).getByRole('button', { name: no })); };
 
 describe('mal kabul terminali (3388 a)', () => {
-  it('satın almada kadran hedefi yalnız adet birimli tam sayı kalandır; başka birimde "—"', () => {
+  it('satın almada adet hedefi yalnız adet birimli tam sayı kalandır; başka birimde yoktur', () => {
     expect(adetKalani('5.000', 'adet')).toBe(5);
     expect(adetKalani('5', 'Adet')).toBe(5);
     expect(adetKalani('2.500', 'kg')).toBeNull();
     expect(adetKalani('2.500', 'adet')).toBeNull();
   });
-
-  it('kurallar: düğmeler üretimdeki sırada, sayım hedefi aşmaz', () => {
-    expect(depoDugmeleri('queued', 'Kabulü başlat').map((d) => d.etiket)).toEqual(['Kabulü başlat']);
-    expect(depoDugmeleri('running', 'x').map((d) => d.etiket)).toEqual(['Durdur', 'Duraklat', 'İşi bitir']);
-    expect(depoDugmeleri('paused', 'x').map((d) => d.etiket)).toEqual(['Durdur', 'Devam Et', 'İşi bitir']);
+  it('sayım hedefi aşmaz; hedef bilinmiyorsa sınır yoktur', () => {
     expect(sayimEklenir(2, 3)).toBe(true);
     expect(sayimEklenir(3, 3)).toBe(false);
     expect(sayimEklenir(500, null)).toBe(true);
   });
 
-  it('bekleyen kabuller şeritte; Başlat ile Kabulde, Kabul +1 firmada kalanı aşabilir (4827), ret tuşu yok (ret GKK işidir); Bitir tek kayıt yazar', async () => {
+  it('başlat, say, hedef dolunca bitir: büyük tuş aynı yerde; ret tuşu yok (ret GKK işidir); fazlası Düzelt\'ten sayılır (4827), Bitir tek kayıt yazar', async () => {
     const istekler = ac();
-    const serit = await seritHazir('Bekleyen kabuller');
-    expect(within(serit).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('heading', { name: 'ORN-UE-1' })).toBeTruthy();
-    expect(tus('Kabul +1').disabled).toBe(true);
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    expect(screen.getByRole('status', { name: /Kabulde/ })).toBeTruthy();
-    for (let i = 0; i < 4; i += 1) fireEvent.click(tus('Kabul +1'));
-    // Firmada 5 - 1 - 1 = 3 adet: fazlası sayılır, yazmayı sunucu sorar.
-    expect(screen.getByRole('status', { name: /4 \/ 3/ })).toBeTruthy();
-    expect(tus('Kabul +1').disabled).toBe(false);
-    expect(screen.queryByRole('button', { name: /Ret/ })).toBeNull();
-    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
-    const bitir = within(durum()).getByRole('button', { name: /İşi bitir/ });
-    fireEvent.click(bitir);
-    fireEvent.click(bitir);
+    expect(within(await listeHazir(LISTE)).getAllByRole('button')).toHaveLength(2);
+    expect(isNo()).toBe('ORN-UE-1');
+    expect(tusYok('Kabul +1')).toBe(true);
+    await bas('Kabulü başlat');
+    expect(hal()).toBe('Kabulde');
+    // Firmada 5 - 1 - 1 = 3 adet. Hedef dolunca aynı yerdeki tuş bitirir: üçüncüden sonraki dokunuş sayılmaz, kayıt da açmaz.
+    await bas('Kabul +1', 3);
+    const dolu = tus('Hedef doldu, işi bitir, basılı tutun');
+    expect(dolu.disabled).toBe(true);
+    fireEvent.click(dolu);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect([buyukSayi(), adet('Kalan'), adet('Toplam')]).toEqual(['3', '0', '3']);
+    expect(tusYok(/Ret/)).toBe(true);
+    await bas('Düzelt');
+    await bas('Kabul +1');
+    expect(buyukSayi()).toBe('4');
+    expect(posts(istekler)).toHaveLength(0);
+    await bas(/işi bitir/, 2);
     const p = await screen.findByRole('dialog', { name: 'Fason dönüşünü bitir' });
     const yaz = within(p).getByRole('button', { name: /Kabulü yaz/ });
     fireEvent.click(yaz);
     fireEvent.click(yaz);
-    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1));
+    await waitFor(() => expect(posts(istekler)).toHaveLength(1));
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 960, miktar: '4', parti: null, siparisSatirId: 41, fasonIsi: { isEmriId: 77 }, ambalaj: null }] });
-    expect(await screen.findByText(/4 adet karantinaya girdi/)).toBeTruthy();
+    // Ekran sıradaki işe geçer; yazılan kaydın sonucu orada, biten işin numarasıyla okunur.
+    await waitFor(() => expect(isNo()).toBe('ORN-S-31'));
+    expect(ileti()).toMatch(/^ORN-UE-1 · .*4 adet karantinaya girdi/);
   });
 
-  it('4827: Kabul −1 yanlış basılan artıyı geri alır, sıfırın altına inmez; satın almada kapalı', async () => {
+  it('sayım yokken bitirmek "malzeme dönmedi" yolunu açar; kayıt kendiliğinden yazılmaz', async () => {
+    const istekler = ac();
+    await listeHazir(LISTE);
+    await bas('Kabulü başlat');
+    await bas(/İşi bitir/, 2);
+    expect(await screen.findByRole('dialog', { name: 'Fason dönüşünü bitir' })).toBeTruthy();
+    expect(posts(istekler)).toHaveLength(0);
+  });
+
+  it('4827: Düzelt\'teki Kabul −1 yanlış basılan artıyı geri alır, sıfırın altına inmez', async () => {
     ac();
-    const serit = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    expect(tus('Kabul eksi bir').disabled).toBe(true);
-    for (let i = 0; i < 4; i += 1) fireEvent.click(tus('Kabul +1'));
-    fireEvent.click(tus('Kabul eksi bir'));
-    expect(screen.getByRole('status', { name: /3 \/ 3/ })).toBeTruthy();
-    for (let i = 0; i < 3; i += 1) fireEvent.click(tus('Kabul eksi bir'));
-    expect(screen.getByRole('status', { name: /0 \/ 3/ })).toBeTruthy();
-    expect(tus('Kabul eksi bir').disabled).toBe(true);
-    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-31/ }));
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
+    await listeHazir(LISTE);
+    await bas('Kabulü başlat');
+    await bas('Kabul +1', 2);
+    await bas('Düzelt');
+    await bas('Kabul eksi bir', 2);
+    expect(buyukSayi()).toBe('0');
     expect(tus('Kabul eksi bir').disabled).toBe(true);
   });
 
-  it('4827: telefonda Kabul −1 sayacın altında, çubukta Kabul +1 tek başına', async () => {
-    ac(true);
-    await seritHazir('Bekleyen kabuller');
-    const cubuk = await screen.findByRole('group', { name: 'İş eylemleri' });
-    expect(within(cubuk).queryByRole('button', { name: 'Kabul eksi bir' })).toBeNull();
-    fireEvent.click(within(cubuk).getByRole('button', { name: /Kabulü başlat/ }));
-    fireEvent.click(within(cubuk).getByRole('button', { name: 'Kabul +1' }));
-    fireEvent.click(tus('Kabul eksi bir'));
-    expect(screen.getByRole('status', { name: /0 \/ 3/ })).toBeTruthy();
+  it('Geri al yalnız son dokunuşu ve yalnız kendi işini geri alır; toplu girişten sonra görünmez', async () => {
+    ac(false, ['stok.giris'], (yol) => (yol.startsWith('/stok/fason-isleri') ? json({ isler: [{ ...IS, gonderilen: 42 }] }) : null));
+    const liste = await listeHazir(LISTE);
+    await bas('Kabulü başlat');
+    await bas('Kabul +1', 2);
+    await bas('Geri al: Kabul +1');
+    expect(buyukSayi()).toBe('1');
+    expect(tusYok(/^Geri al/)).toBe(true);
+    await bas('Kabul +1');
+    fireEvent.click(within(liste).getByRole('button', { name: /ORN-S-31/ }));
+    expect(tusYok(/^Geri al/)).toBe(true);
+    fireEvent.click(within(liste).getByRole('button', { name: /ORN-UE-1/ }));
+    expect(buyukSayi()).toBe('2');
+    expect(tusYok(/^Geri al/)).toBe(true);
+    await bas('Kabul +1');
+    await bas('Toplu giriş');
+    const p = await screen.findByRole('dialog', { name: 'Toplu giriş' });
+    fireEvent.change(within(p).getByLabelText('Toplu kabul'), { target: { value: '10' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    expect(buyukSayi()).toBe('13');
+    expect(tusYok(/^Geri al/)).toBe(true);
+  });
+
+  it('firmadaki adet sıfır görünürken hedef yoktur: sayım açık kalır, "Hedef doldu" yazmaz', async () => {
+    ac(false, ['stok.giris'], (yol) => (yol.startsWith('/stok/fason-isleri') ? json({ isler: [{ ...IS, gonderilen: 2 }] }) : null));
+    await listeHazir(LISTE);
+    await bas('Kabulü başlat');
+    await bas('Kabul +1', 2);
+    expect([buyukSayi(), adet('Kalan'), adet('Toplam')]).toEqual(['2', '—', '—']);
+    expect(tusYok(/Hedef doldu/)).toBe(true);
   });
 
   it('4827: stokta görünmeyen adet açıkta kalınca iş bu cihazda Tamamlandı olmaz, sıraya döner', async () => {
     const kalem = { satir: 0, isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 20, firmaAd: null, firmada: 3, girilen: 3, islenecek: 2, fazla: 0, tasinmamis: 1 };
     ac(false, ['stok.giris'], (yol) => (yol === '/stok/mal-kabul' ? json({ belge: BELGE, hareketIdler: [1], fasonFazlalari: [kalem] }) : null));
-    await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    for (let i = 0; i < 3; i += 1) fireEvent.click(tus('Kabul +1'));
-    const bitir = within(durum()).getByRole('button', { name: /İşi bitir/ });
-    fireEvent.click(bitir);
-    fireEvent.click(bitir);
+    await listeHazir(LISTE);
+    await bas('Kabulü başlat');
+    await bas('Kabul +1', 3);
+    await bas(/Hedef doldu/, 2);
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Fason dönüşünü bitir' })).getByRole('button', { name: /Kabulü yaz/ }));
     expect(await screen.findByText(/1 adet firmada açık kaldı/)).toBeTruthy();
-    expect(document.querySelectorAll('li[data-bitti]')).toHaveLength(0);
-    expect(screen.getByRole('heading', { name: 'ORN-UE-1' })).toBeTruthy();
+    expect([isNo(), hal(), buyukSayi()]).toEqual(['ORN-UE-1', 'Başlamadı', '0']);
+    expect(tusYok(/^Geri al/)).toBe(true);
+    expect(screen.queryByText('Tamamlandı')).toBeNull();
   });
 
-  it('sayım cihazda saklanır: ekran yeniden açılınca iş Kabulde ve sayısıyla gelir', async () => {
+  it('sayım cihazda saklanır; önceki sürümde duraklatılmış iş sayısıyla gelir, "Devam et" ile sürer', async () => {
     ac();
-    await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    fireEvent.click(tus('Kabul +1'));
+    await listeHazir(LISTE);
+    await bas('Kabulü başlat');
+    await bas('Kabul +1');
+    const kayit = JSON.parse(localStorage.getItem(KAYIT)!) as Record<string, { durum: string }>;
     cleanup();
     ac();
-    expect(await screen.findByRole('status', { name: /Kabulde.*1 \/ 3/ })).toBeTruthy();
+    await listeHazir(LISTE);
+    expect([hal(), buyukSayi()]).toEqual(['Kabulde', '1']);
+    cleanup();
+    localStorage.setItem(KAYIT, JSON.stringify(Object.fromEntries(Object.entries(kayit).map(([a, k]) => [a, { ...k, durum: 'paused' }]))));
+    ac();
+    await listeHazir(LISTE);
+    expect([hal(), buyukSayi()]).toEqual(['Duraklatıldı', '1']);
+    expect(tusYok(/Duraklat$/)).toBe(true);
+    await bas('Devam et');
+    await bas('Kabul +1');
+    expect(buyukSayi()).toBe('2');
   });
 
-  it('satın alma satırında sayım tuşu kapalı; "Kabul et" Stok\'un kabulünü açar, okutma isteğe bağlı', async () => {
+  it('satın almada sayım ve "İşi bitir" yoktur; "Kabul et" Stok\'un kabulünü açar, büyük sayı siparişin kalanıdır', async () => {
     ac();
-    const serit = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-31/ }));
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    expect(tus('Kabul +1').disabled).toBe(true);
-    expect(document.querySelector('.tc-ay1-depo-ileti')?.textContent).toContain('okutma isteğe bağlı');
-    // Satın almada kadranın hedefi siparişin kalanıdır (Beklenen ile aynı sayı).
-    expect(document.querySelector('.tc-ay1-kadran-hedef')?.textContent).toBe('/ 3 adet');
-    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await satinAlma();
+    await bas('Kabulü başlat');
+    expect([tusYok('Kabul +1'), tusYok(/İşi bitir/), tusYok('Düzelt'), tusYok('Toplu giriş'), tusYok(/^Etiket bas/)]).toEqual([true, true, true, true, true]);
+    expect([buyukSayi(), adet('Siparişte'), adet('Gelen')]).toEqual(['3adet', '3 adet', '0 adet']);
+    await bas('Kabul et');
     const p = await screen.findByRole('dialog', { name: 'Mal kabul' });
     expect(within(p).getAllByLabelText(/^Kod/).length).toBeGreaterThan(0);
+    cleanup();
+    ac();
+    await satinAlma();
+    await bas('Durdur');
+    expect(hal()).toBe('Duruş');
+    expect([tusYok('Devam et'), tusYok(/İşi bitir/)]).toEqual([false, true]);
   });
 
-  it('telefonda Kabul +1 alttaki eylem çubuğunda, ret yok; görünümler Kabul, Adımlar, Bilgi', async () => {
+  it('satın alma miktarı birimiyle ve yuvarlanmadan yazar: Gelen ile Beklenen siparişi tamamlar', async () => {
+    ac(false, ['stok.giris'], (yol) => (yol.startsWith('/stok/acik-siparis-satirlari') ? json({ satirlar: [satir(31, 'ORN Çubuk', 'hammadde', { miktar: '1500.000', kalanMiktar: '1250.500', birim: 'kg' }), satir(32, 'ORN Lama', 'hammadde', { miktar: '12.500', kalanMiktar: '12.500', birim: 'kg' })] }) : null));
+    await satinAlma();
+    expect([buyukSayi(), adet('Siparişte'), adet('Gelen')]).toEqual(['1.250,5kg', '1.500 kg', '249,5 kg']);
+    await satinAlma(/ORN-S-32/);
+    expect([buyukSayi(), adet('Siparişte'), adet('Gelen')]).toEqual(['12,5kg', '12,5 kg', '0 kg']);
+  });
+
+  it('telefonda Kabul +1 alttaki eylem çubuğunda, Kabul −1 onun üstündeki Düzelt\'te; görünümler İşim, Sıradaki, Bilgi', async () => {
     ac(true);
-    await seritHazir('Bekleyen kabuller');
-    const cubuk = await screen.findByRole('group', { name: 'İş eylemleri' });
-    expect(within(cubuk).getByRole('button', { name: /Kabulü başlat/ })).toBeTruthy();
-    expect(within(cubuk).getByRole('button', { name: 'Kabul +1' })).toBeTruthy();
-    expect(within(cubuk).queryByRole('button', { name: /Ret/ })).toBeNull();
+    await screen.findByRole('heading', { name: 'ORN-UE-1' });
+    const cubuk = screen.getByRole('group', { name: 'İş eylemleri' });
+    expect(within(cubuk).getByRole('button', { name: 'Kabulü başlat' })).toBeTruthy();
+    await bas('Kabulü başlat');
+    expect(within(cubuk).getAllByRole('button').map((b) => b.textContent)).toEqual(['Durdur', 'Kabul +1']);
+    await bas('Kabul +1');
+    await bas('Düzelt');
+    await bas('Kabul eksi bir');
+    expect(buyukSayi()).toBe('0');
     const nav = screen.getByRole('navigation', { name: 'Terminal görünümleri' });
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Kabul', 'Adımlar', 'Bilgi']);
-    fireEvent.click(within(nav).getByRole('button', { name: 'Adımlar' }));
+    expect(within(nav).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['İşim', 'Sıradaki', 'Bilgi']);
+    fireEvent.click(within(nav).getByRole('button', { name: 'Bilgi' }));
     expect(screen.getByRole('list', { name: 'Adımlar' }).textContent).toContain('Dönen malzemeyi doğrula');
   });
 
-  it('3583: sabit yuvalar: yükleniyorken de iskelet çizilir; üç eylem yuvası ve iki düğme yuvası her durumda yerinde', async () => {
-    for (const d of ['queued', 'running', 'paused', 'stopped', 'done'] as const) expect(sabitDepoDugmeleri(d, 'Kabulü başlat').map((x) => x.yuva)).toEqual(['ana', 'ara', 'bitir']);
-    expect(sabitDepoDugmeleri('queued', 'Kabulü başlat').map((x) => !!x.kapali)).toEqual([false, true, true]);
-    expect(sabitDepoDugmeleri('running', 'x').map((x) => x.etiket)).toEqual(['Durdur', 'Duraklat', 'İşi bitir']);
-    expect(sabitDepoDugmeleri('paused', 'x').map((x) => x.etiket)).toEqual(['Devam Et', 'Durdur', 'İşi bitir']);
-    expect(sabitDepoDugmeleri('done', 'Kabulü başlat').map((x) => !!x.kapali)).toEqual([true, true, true]);
-    ac();
-    // Yüklenirken: şerit, durum, ileti bölgeleri ve üç pasif eylem yuvası var; DurumKutusu yalnız sağ bölmede.
-    expect(screen.getByRole('region', { name: 'Bekleyen kabuller' })).toBeTruthy();
-    expect(screen.getByRole('status', { name: /Yükleniyor/ })).toBeTruthy();
-    const yuvalar = within(durum()).getAllByRole('button') as HTMLButtonElement[];
-    expect(yuvalar).toHaveLength(3);
-    expect(yuvalar.every((b) => b.disabled)).toBe(true);
-    await seritHazir('Bekleyen kabuller');
-    // Yüklenince aynı üç yuva; yalnız ilki (Kabulü başlat) açık.
-    const sonra = within(durum()).getAllByRole('button') as HTMLButtonElement[];
-    expect(sonra.map((b) => b.disabled)).toEqual([false, true, true]);
-    fireEvent.click(sonra[0]!);
-    expect((within(durum()).getAllByRole('button') as HTMLButtonElement[]).map((b) => b.disabled)).toEqual([false, false, false]);
-  });
-
-  it('3583, 3584 Y1: satın alma satırında iki yuva hep yerinde: "Kabul et" başlamadan pasif, Kabulde açılır; Etiket bas bekleyen yokken pasif', async () => {
-    ac();
-    const serit = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-31/ }));
-    const okut = screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement;
-    expect(okut.disabled).toBe(true);
-    const yuvalar = okut.closest('.tc-ay1-yuvalar')!;
-    expect(yuvalar.children).toHaveLength(2);
-    expect((screen.getByRole('button', { name: 'Etiket bas · bekleyen etiket yok' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    expect((screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement).disabled).toBe(false);
-    expect(yuvalar.children).toHaveLength(2);
-  });
-
-  it('3583: fason satırında düğme yuvaları ayrılmıştır ama görünmez; ileti satırı hep vardır', async () => {
-    ac();
-    await seritHazir('Bekleyen kabuller');
-    expect(screen.queryByRole('button', { name: 'Kabul et' })).toBeNull();
-    const yuvalar = document.querySelector('.tc-ay1-yuvalar')!;
-    expect(yuvalar.children).toHaveLength(2);
-    expect([...yuvalar.children].every((c) => c.getAttribute('aria-hidden') === 'true')).toBe(true);
-    expect(document.querySelector('.tc-ay1-depo-ileti')).toBeTruthy();
+  it('yüklenirken iş ve tuş yoktur; liste okunamayınca "Yenile" yeniden okur', async () => {
+    let bozuk = true;
+    ac(false, ['stok.giris'], (yol) => (bozuk && yol.startsWith('/stok/acik-siparis-satirlari') ? json({ kod: 'HATA', mesaj: 'Okunamadı' }, 500) : null));
+    expect(hal()).toBe('Yükleniyor');
+    expect(screen.queryByRole('group', { name: 'İş durumu' })).toBeNull();
+    await waitFor(() => expect(hal()).toBe('Okunamadı'));
+    bozuk = false;
+    fireEvent.click(screen.getAllByRole('button', { name: /Yenile|Yeniden dene/ })[0]!);
+    await waitFor(() => expect(isNo()).toBe('ORN-UE-1'));
   });
 
   it('3584: mal kabulde Başlat refakat kartı ya da başka kart istemez; pencere açılmaz, istek gitmez', async () => {
     const istekler = ac();
-    const serit = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-31/ }));
+    await satinAlma();
     const once = istekler.length;
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    expect(screen.getByRole('status', { name: /Kabulde/ })).toBeTruthy();
+    await bas('Kabulü başlat');
+    expect(hal()).toBe('Kabulde');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(istekler.slice(once).filter((i) => i.yontem !== 'GET' || /kart/.test(i.yol))).toEqual([]);
   });
 
-  it('3584 iş kartı: satın almada termin ve kalan, fasonda firmadaki adet; sıra termine göre', async () => {
+  it('3584 iş kartı: satın almada termin ve kalan, fasonda sayılan ve firmadaki adet', async () => {
     ac();
-    const serit = await seritHazir('Bekleyen kabuller');
-    const kartlar = within(serit).getAllByRole('listitem').map((l) => l.querySelector('.tc-ay1-tcark-satir')?.textContent);
-    expect(kartlar).toEqual(['Termin — · firmada 3 adet · sıra termine göre', 'Termin — · kalan 3 adet · sıra termine göre']);
+    const kartlar = within(await listeHazir(LISTE)).getAllByRole('button').map((l) => l.textContent);
+    expect(kartlar[0]).toContain('0 / 3 adet');
+    expect(kartlar[1]).toContain('3 adet');
+    expect(kartlar.every((k) => k?.includes('Termin —'))).toBe(true);
+    expect(olcu('Adım')).toBe('Op 20 Isıl işlem');
   });
 });
 
-// 3584 a: kapı çıkışta. Kabul kartsız başlar; kabulden sonra lot etiketi yuvadan tek dokunuşla basılır, basılmayan "Etiket bekliyor" kalır.
+// 3584 a: kapı çıkışta. Kabul kartsız başlar; kabulden sonra lot etiketi tek dokunuşla basılır, basılmayan "Etiket bekliyor" kalır.
 describe('mal kabulde etiket kapısı (3584)', () => {
   const OZET = { id: 31, tur: 'hammadde', kod: 'ORN-HM-31', ad: 'ORN Çubuk', onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' };
   const LOT = { yaziciId: 4, yaziciAd: 'ORN Depo yazıcısı', sablonAnahtar: 'malzeme-etiketi-100x50', sablonAd: 'Lot 100x50' };
   const kabulSatiri = (yerler: unknown[]) => ({ satirlar: [{ malKabulId: 12, partiId: 70, lotNo: 'ORN-LT-70', yerler }], toplam: 1, sayfa: 1, sayfaBoyu: 100 });
   const kabulEt = async () => {
-    const serit = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-31/ }));
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await satinAlma();
+    await bas('Kabulü başlat');
+    await bas('Kabul et');
     const p = await screen.findByRole('dialog', { name: 'Mal kabul' });
     // Okutma yok: ekrandaki sipariş satırının malzemesi kimlikle açılır, satır seçili gelir.
     fireEvent.change(await within(p).findByLabelText(/^Sayılan miktar/), { target: { value: '3' } });
@@ -251,19 +265,19 @@ describe('mal kabulde etiket kapısı (3584)', () => {
     fireEvent.click(gonder);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Mal kabul' })).toBeNull());
   };
-  const ileti = () => document.querySelector('.tc-ay1-depo-ileti')?.textContent ?? '';
-  const etiketYuvasi = () => screen.getByRole('button', { name: /^Etiket bas/ }) as HTMLButtonElement;
+  const rozet = () => document.querySelector('.tc-ie-kimlik strong')?.textContent ?? null;
+  const etiketTusu = () => screen.getByRole('button', { name: /^Etiket bas/ }) as HTMLButtonElement;
   const kodCoz: Isleyici = (yol) => (yol === '/stok/malzemeler/31/ozet' ? json({ ozet: OZET }) : null);
 
-  it('yazıcı yokken: kabulden sonra pencere kapanır, ileti nedeni öne alır (K1), yuva pasif ve bekleyen sayısı ile lot kodunu taşır (K2), rozet çıkar', async () => {
+  it('yazıcı yokken: kabulden sonra pencere kapanır, ileti nedeni öne alır (K1), tuş pasif ve bekleyen sayısı ile lot kodunu taşır (K2), rozet çıkar', async () => {
     ac(false, ['stok.giris'], (yol, g) => kodCoz(yol, g) ?? (yol.startsWith('/stok/mal-kabul-satirlari') ? json(kabulSatiri([{ konumId: 1 }])) : null));
     await kabulEt();
     expect(ileti()).toBe("Kabul edildi · Etiket basma yetkisi yok; etiket Basılacaklar'da bekler");
-    await waitFor(() => expect(etiketYuvasi().getAttribute('aria-label')).toBe('Etiket bas · 1 bekliyor · ORN-LT-70'));
-    expect(etiketYuvasi().disabled).toBe(true);
-    expect(screen.getByRole('status', { name: /Kabulde/ }).textContent).toContain('Etiket bekliyor');
+    await waitFor(() => expect(etiketTusu().getAttribute('aria-label')).toBe('Etiket bas · 1 bekliyor · ORN-LT-70'));
+    expect(etiketTusu().disabled).toBe(true);
+    expect(rozet()).toBe('Etiket bekliyor');
     // Başka dokunuş iletiyi silse de neden ileti satırında kalır (kapalı nedeninden önce).
-    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await bas('Kabul et');
     fireEvent.click(within(await screen.findByRole('dialog')).getAllByRole('button').find((b) => /Kapat/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!);
     expect(ileti()).toBe("Etiket basma yetkisi yok; etiket Basılacaklar'da bekler");
   });
@@ -279,26 +293,25 @@ describe('mal kabulde etiket kapısı (3584)', () => {
     const kabul = istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')!.govde as { satirlar: { malzemeId: number; siparisSatirId: number }[] };
     expect(kabul.satirlar[0]).toMatchObject({ malzemeId: 31, siparisSatirId: 31, miktar: '3' });
     expect(istekler.some((i) => i.yol.startsWith('/stok/kod-coz'))).toBe(false);
-    await waitFor(() => expect(etiketYuvasi().disabled).toBe(false));
-    fireEvent.click(etiketYuvasi());
+    await waitFor(() => expect(etiketTusu().disabled).toBe(false));
+    fireEvent.click(etiketTusu());
     await waitFor(() => expect(ileti()).toBe('Etiket basılamadı; kabul geçerli, etiket bekliyor'));
-    expect(etiketYuvasi().getAttribute('aria-label')).toBe('Etiket bas · 1 bekliyor · ORN-LT-70');
+    expect(etiketTusu().getAttribute('aria-label')).toBe('Etiket bas · 1 bekliyor · ORN-LT-70');
     sonuc = 'gonderildi';
-    await waitFor(() => expect(etiketYuvasi().disabled).toBe(false));
-    fireEvent.click(etiketYuvasi());
-    await waitFor(() => expect(etiketYuvasi().getAttribute('aria-label')).toBe('Etiket bas · bekleyen etiket yok'));
+    await waitFor(() => expect(etiketTusu().disabled).toBe(false));
+    fireEvent.click(etiketTusu());
+    await waitFor(() => expect(tusYok(/^Etiket bas/)).toBe(true));
     expect(istekler.filter((i) => i.yol.endsWith('/bas')).map((i) => i.govde)).toEqual([
       { yaziciId: 4, adet: 1, kayit: { tur: 'mal-kabul', idler: [12] } }, { yaziciId: 4, adet: 1, kayit: { tur: 'mal-kabul', idler: [12] } },
     ]);
-    expect(screen.getByRole('status', { name: /Kabulde/ }).textContent).not.toContain('Etiket bekliyor');
+    expect(rozet()).toBeNull();
   });
 
   it('Y4: malzemesi tanımlı olmayan satırda pencere okutmayı zorunlu söyler; tanımlıda okutma isteğe bağlı', async () => {
     ac(false, ['stok.giris'], (yol, g) => kodCoz(yol, g) ?? (yol.startsWith('/stok/acik-siparis-satirlari') ? json({ satirlar: [satir(31, 'ORN Çubuk', 'hammadde'), satir(32, 'ORN Kalem', 'hammadde', { malzemeId: null })] }) : null));
-    const serit = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-32/ }));
-    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await satinAlma(/ORN-S-32/);
+    await bas('Kabulü başlat');
+    await bas('Kabul et');
     const p = await screen.findByRole('dialog', { name: 'Mal kabul' });
     expect(p.textContent).toContain('Bu satırın malzemesi tanımlı değil: malzemenin kodunu okutun.');
     expect(within(p).queryByLabelText(/^Sayılan miktar/)).toBeNull();
@@ -309,15 +322,13 @@ describe('mal kabulde etiket kapısı (3584)', () => {
     const bekleyenler = () => json({ gun: 30, bekleyenler: [] });
     yaz(31);
     ac(false, ['stok.giris', 'etiket-merkezi.oku'], (yol) => (yol.startsWith('/stok/mal-kabul-satirlari') ? json(kabulSatiri([{ konumId: 1 }])) : yol === '/etiket-merkezi/bekleyenler' ? bekleyenler() : null));
-    const serit = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-31/ }));
-    await waitFor(() => expect(etiketYuvasi().getAttribute('aria-label')).toBe('Etiket bas · 1 bekliyor · ORN-LT-70'));
+    await satinAlma();
+    await waitFor(() => expect(etiketTusu().getAttribute('aria-label')).toBe('Etiket bas · 1 bekliyor · ORN-LT-70'));
     cleanup();
     // Lot stokta değil: kayıt düşer.
     ac(false, ['stok.giris'], (yol) => (yol.startsWith('/stok/mal-kabul-satirlari') ? json(kabulSatiri([])) : null));
-    const s2 = await seritHazir('Bekleyen kabuller');
-    fireEvent.click(within(s2).getByRole('button', { name: /ORN-S-31/ }));
-    await waitFor(() => expect(etiketYuvasi().getAttribute('aria-label')).toBe('Etiket bas · bekleyen etiket yok'));
+    await satinAlma();
+    await waitFor(() => expect(tusYok(/^Etiket bas/)).toBe(true));
     await waitFor(() => expect(localStorage.getItem('arkon:depo:kabul-etiketleri')).toBeNull());
   });
 });
