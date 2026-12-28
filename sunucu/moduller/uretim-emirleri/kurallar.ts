@@ -1633,8 +1633,8 @@ function kolOrtak(k: KolDurumu): string | null {
 
 // Emir seçerek ek adım açma: yeri formda seçilir, burada yalnız emrin kendisi sorulur (kolOrtak ile aynı kural). Açık partisi olanda iş
 // partide açılır.
-export function ekAdimAcilisi(k: KolDurumu, acikPartiVar: boolean): { yol: IsAcmaYolu; engel: string | null } {
-  const engel = kolOrtak(k);
+export function ekAdimAcilisi(k: KolDurumu, acikPartiVar: boolean, smartesEngeli: string | null): { yol: IsAcmaYolu; engel: string | null } {
+  const engel = kolOrtak(k) ?? smartesEngeli;
   if (engel === null) return { yol: 'form', engel: null };
   return engel === KOL_ALT_PARTILI && acikPartiVar ? { yol: 'parti', engel: null } : { yol: 'yok', engel };
 }

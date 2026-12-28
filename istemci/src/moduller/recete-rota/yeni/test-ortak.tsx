@@ -189,11 +189,11 @@ function GidilenAdres() {
 }
 
 // Pencere siparişten ya da öneriden gelmiş gibi ürünü ve adediyle açılır; boş pencere için ikisine de null verilir.
-export function yeniEmirAc(ilkUrun: string | null = '11', kapat: () => void = () => undefined, ilkAdet: string | null = '100') {
+export function yeniEmirAc(ilkUrun: string | null = '11', kapat: () => void = () => undefined, ilkAdet: string | null = '100', ilkTur: string | null = null) {
   return ueSar('/uretim-emirleri', (
     <EmirAlani>
       <section aria-label="Üretim emirleri">
-        <Pencere acik kapat={kapat} baslik="Yeni üretim emri" tur="yan"><YeniEmirAlani kapat={kapat} ilkUrun={ilkUrun} ilkAdet={ilkAdet} /></Pencere>
+        <Pencere acik kapat={kapat} baslik="Yeni üretim emri" tur="yan"><YeniEmirAlani kapat={kapat} ilkUrun={ilkUrun} ilkAdet={ilkAdet} ilkTur={ilkTur} /></Pencere>
       </section>
     </EmirAlani>
   ));

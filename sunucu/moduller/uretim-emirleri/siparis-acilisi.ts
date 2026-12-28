@@ -196,7 +196,9 @@ async function ac(
   const d = await durumOku(db, siparisId);
   const on = acilisEslesmesi(d, d.proje?.id ?? null, yalnizKalemler);
   const uyarilar = on.reworkler.map((p) => reworkPartisiUyarisi(p.kalemSira, p.adet));
-  if (d.proje !== null && on.ac.length === 0 && on.bagla.length === 0) return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar };
+  // Partisi "Rework" diye emirsiz geçen siparişin karşılıksız kalan taslağı yine iptal edilir.
+  const bosta = on.reworkler.length > 0 && on.iptal.length > 0;
+  if (d.proje !== null && on.ac.length === 0 && on.bagla.length === 0 && !bosta) return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar };
   const eksik = eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem));
   if (eksik.length > 0) throw yetkiYok(yetkiEksikIletisi(eksik));
   let projeId = d.proje?.id ?? null;

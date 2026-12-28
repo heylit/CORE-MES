@@ -136,6 +136,29 @@ describe('5453 iş açma penceresi', () => {
     await waitFor(() => { expect((within(p).getByLabelText(alan('Hatalı adet')) as HTMLInputElement).value).toBe(''); });
   });
 
+  it('rework: sayılmayan parça sorulunca neden alanı açılır; kısa neden gönderilmeden alanında yazar, yeterli neden gider', async () => {
+    const istekler = sunucuKur(AYIRAN_KALITE, {
+      'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap()),
+      'POST /uretim-emirleri/1/hatali': (g) => ((g as { sayilmayanNedeni?: string }).sayilmayanNedeni === undefined
+        ? json(409, { kod: 'CAKISMA', mesaj: 'Neden yazın.', ayrinti: { neden: 'onceki-operasyonda-sayilmadi', fazla: 1, gelen: 1, onceki: { opNo: 10, ad: 'Tornalama' } } })
+        : (g as { sayilmayanNedeni: string }).sayilmayanNedeni.length < 10 ? json(400, { kod: 'GECERSIZ', mesaj: 'Gerekçe en az 10 harf olmalı.' }) : json(200, HATALI)),
+    });
+    const p = await pencereAc({ ilk: 'rework', emirId: 1, yeni: false });
+    const gonder = await within(p).findByRole('button', { name: 'Parçaları ayır, kaliteye gönder' });
+    sec(p, 'Hatalı adet', '2'); sec(p, 'Neden', 'OLC'); sec(p, 'Parça sayıldı mı?', 'hayir');
+    fireEvent.click(gonder);
+    const neden = await within(p).findByLabelText(alan('Önceki operasyonda sayılmamış parçanın nedeni'));
+    expect(within(p).queryByText('Neden yazın.')).toBeNull();
+    fireEvent.change(neden, { target: { value: 'kısa' } });
+    fireEvent.click(gonder);
+    await waitFor(() => { expect(neden.getAttribute('aria-invalid')).toBe('true'); });
+    expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
+    fireEvent.change(neden, { target: { value: 'Etiketi düşmüş, sayılmadan geldi' } });
+    fireEvent.click(gonder);
+    await screen.findByText(/hatalıya ayrıldı/);
+    expect(istekler.filter((i) => i.yontem === 'POST').at(-1)!.govde).toEqual({ isEmriId: 71, hurdaNedeniKodu: 'OLC', adet: 2, aciklama: null, lotSorulur: true, sayilmayanNedeni: 'Etiketi düşmüş, sayılmadan geldi' });
+  });
+
   it('karar bekleyen kayıt kaliteciyi kararına götürür; kararı rework olan boş adımı planlama doldurur', async () => {
     const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false };
     const cevap = isAcmaCevabiYap({ rework: { kayitlar: [kayit, { ...kayit, id: 6, karar: 'rework', reworkIsEmriId: 92 }] } });
