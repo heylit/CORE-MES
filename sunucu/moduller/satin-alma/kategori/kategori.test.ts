@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { AcilisCevabi, Talebim, TaleplerimCevabi, TalepKategorileriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, Talebim, Talep, TaleplerimCevabi, TalepKategorileriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KategoriAyarlariCevabi, KategoriYazimi } from '#paylasilan/sozlesme/satin-alma-kategori.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
@@ -216,6 +216,9 @@ describe('satin-alma talep kategorisi kuralları (5450, gerçek PostgreSQL)', ()
     tamam(await kaydet('SRF', { sorumluKisiId: kisi['alim2']!, yedekKisiId: kisi['alim3']! }));
     const t = await acilan('depo', SRF);
     assert.deepEqual(await gorevliler(t.id), ['alim2']);
+    const sorumlusu = async (kim: string) => tamam<TaleplerimCevabi>(await istek(kim, 'GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi')).talepler.find((x) => x.id === t.id)?.satinAlmaSorumlusu;
+    assert.deepEqual(await sorumlusu('alim2'), { ad: 'Deneme alim2', benim: true });
+    assert.deepEqual(await sorumlusu('cam'), { ad: 'Deneme alim2', benim: false }, 'talebi açmayan da kimin baktığını görür');
     tamam(await istek('alim1', 'POST', `/satin-alma-talepleri/${t.id}/incele`));
     assert.deepEqual(await gorevliler(t.id), ['alim2'], 'başka satın almacının bakması sorumlunun görevini kapatmaz');
     tamam(await istek('alim2', 'POST', `/satin-alma-talepleri/${t.id}/incele`));
@@ -235,7 +238,10 @@ describe('satin-alma talep kategorisi kuralları (5450, gerçek PostgreSQL)', ()
       const t = await acilan('depo', SRF);
       assert.equal(t.durum, 'talep_onayda');
       assert.deepEqual(await gorevliler(t.id), []);
-      tamam(await istek('onaysorumlu', 'POST', `/satin-alma-talepleri/${t.id}/talep-onayi`, { surum: t.surum, sonuc: 'onay', notlar: '' }));
+      await rolluKisi('planlayan', 'planlama_muduru');
+      const planli = tamam<Talep>(await istek('planlayan', 'POST', `/satin-alma-talepleri/${t.id}/talep-onayi`, { surum: t.surum, sonuc: 'onay', notlar: '', asama: 'planlama' }));
+      assert.deepEqual([planli.durum, await gorevliler(t.id)], ['talep_onayda', []], '1. onay talebi satın almaya geçirmez');
+      tamam(await istek('onaysorumlu', 'POST', `/satin-alma-talepleri/${t.id}/talep-onayi`, { surum: planli.surum, sonuc: 'onay', notlar: '', asama: 'onay' }));
       assert.deepEqual(await gorevliler(t.id), ['onaysorumlu']);
     } finally { await onayAyari(false); }
   });

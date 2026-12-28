@@ -39,7 +39,7 @@ describe('4420 talep onayı: hâl ve yetki', () => {
     expect(talepOnayiHali(talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x'), kayit(3, 'gonder', 3)] }))).toBe('bekliyor');
     expect(talepOnayiHali(talep('a', { status: 'draft', talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'onay', 7)] }))).toBeNull();
     const guncellenen = talep('a', { statu: 'onay_bekliyor', talepOnaylari: [kayit(1, 'gonder', 3), { ...kayit(2, 'ret', 8, 'çizim'), onayKaldirma: 'duzenleme' }] });
-    expect([talepOnayiHali(guncellenen), talepiOnaylayabilir(guncellenen, '7'), durumEtiketi(guncellenen)]).toEqual(['bekliyor', true, 'Talep onayı bekliyor']);
+    expect([talepOnayiHali(guncellenen), talepiOnaylayabilir(guncellenen, '7'), durumEtiketi(guncellenen)]).toEqual(['bekliyor', true, '2. onay bekliyor']);
   });
 
   it('açan onaylayamaz; reddedilmiş talep onaylanamaz; oturum yoksa onay yok', () => {
@@ -93,7 +93,7 @@ describe('4420 talep onayı: Onaylar ekranı', () => {
 describe('4420 statü ve satın almanın ekranı', () => {
   it('etiket sunucunun statüsüdür; reddedilen talep "Reddedildi, sahibinde"; statü yoksa merkezin durumu', () => {
     expect(durumEtiketi(talep('a', { status: 'ordered', statu: 'kismi_sipariste' }))).toBe('Kısmi siparişte');
-    expect(durumEtiketi(talep('a', { statu: 'onay_bekliyor' }))).toBe('Talep onayı bekliyor');
+    expect(durumEtiketi(talep('a', { statu: 'onay_bekliyor' }))).toBe('2. onay bekliyor');
     expect(durumEtiketi(talep('a', { statu: 'onay_bekliyor', talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x')] }))).toBe('Reddedildi, sahibinde');
     expect(durumEtiketi(talep('a', { status: 'rfq' }))).toBe('Teklif toplanıyor');
     expect(durumEtiketi(talep('a'))).toBe('Talep onayı bekliyor');

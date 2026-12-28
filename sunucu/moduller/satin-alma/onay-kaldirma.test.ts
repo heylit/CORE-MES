@@ -15,7 +15,7 @@ import { talepAra } from './arama/sorgular.ts';
 import { hatirlatmaTalepleriOku, menuSayilari, talepOnayiEkle } from './sorgular.ts';
 import { emirTedarikDurumlari, onayliTalepGelisleri, talepLogoSonucu, terminDinle } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
-import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
+import { KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 5124: talep onayını kaldırma, bütün alanları düzenleme ve yeniden onay. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır.
 const PAROLA = 'dogru-parola-1';
@@ -130,6 +130,7 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     kablola();
     ortam = await testVeritabaniKur('satin_alma_onay_kaldirma');
     await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
+    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     c.yonetici = await giris('yonetici');

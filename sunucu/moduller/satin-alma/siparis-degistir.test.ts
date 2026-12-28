@@ -15,7 +15,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { onayKarari } from '../../test-ortak.ts';
 import { DEGISIKLIK_ILETILERI } from './siparis-kurallar.ts';
 import { ILETILER, logodanAlinanSiparisReddi } from './kurallar.ts';
-import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 3574-2a: siparişi değiştir (onaysız sınıf, onaya düşen öneri, dört göz, ret, geri alma, kilitler, geçmiş ve fiyat görünürlüğü).
 const PAROLA = 'dogru-parola-1';
@@ -96,6 +96,7 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_degisikligi');
     await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
+    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });

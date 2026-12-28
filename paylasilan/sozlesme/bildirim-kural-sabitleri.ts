@@ -22,11 +22,14 @@ const proje: KuralAlani = { ad: 'proje', etiket: 'Proje kodu', tip: 'metin' };
 // 3596: belgede tek malzeme varsa onun kodu; birden çok malzemede değer yoktur (koşul tutmaz).
 const malzemeKodu: KuralAlani = { ad: 'malzeme_kodu', etiket: 'Malzeme kodu', tip: 'metin' };
 
+const talepOnayi: readonly KuralAlani[] = [
+  { ad: 'oncelik', etiket: 'Öncelik', tip: 'secim', secenekler: [{ deger: 'dusuk', etiket: 'Düşük' }, { deger: 'normal', etiket: 'Normal' }, { deger: 'acil', etiket: 'Acil' }] },
+  { ad: 'ihtiyaca_kalan_gun', etiket: 'İhtiyaca kalan gün', tip: 'sayi' },
+];
+
 export const KURAL_ALANLARI = {
-  'satin-alma.talep-onay-bekliyor': [
-    { ad: 'oncelik', etiket: 'Öncelik', tip: 'secim', secenekler: [{ deger: 'dusuk', etiket: 'Düşük' }, { deger: 'normal', etiket: 'Normal' }, { deger: 'acil', etiket: 'Acil' }] },
-    { ad: 'ihtiyaca_kalan_gun', etiket: 'İhtiyaca kalan gün', tip: 'sayi' },
-  ],
+  'satin-alma.planlama-onayi-bekliyor': talepOnayi,
+  'satin-alma.talep-onay-bekliyor': talepOnayi,
   'siparisler.onay-bekliyor': [firma, tutar, paraBirimi, termineKalan],
   'siparisler.iskonto-onay-bekliyor': [{ ad: 'iskonto_orani', etiket: 'İskonto oranı (%)', tip: 'sayi' }],
   'siparisler.termin-onay-bekliyor': [termineKalan],

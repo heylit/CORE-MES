@@ -15,7 +15,7 @@ import { ILETILER } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { onayKarari } from '../../test-ortak.ts';
-import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
+import { KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 4420 E1 (4416 a): tek adımlı talep onayı. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır (2020-2099).
 const PAROLA = 'dogru-parola-1';
@@ -87,6 +87,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_talep_onayi');
     await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
+    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4577: dört göz varsayılanı kapalı; dosyanın çoğu kuralın açık hâlini sınar, kapalı hâl kendi testinde açıkça kapatılır.
@@ -205,7 +206,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     assert.equal((await sahip.sorgu("SELECT 1 FROM kisi k JOIN kisi_rolu kr ON kr.kisi_id = k.id JOIN rol_islemi ri ON ri.rol_id = kr.rol_id WHERE k.kullanici_adi = 'vekil' AND ri.islem = 'satin-alma.onayla'")).length, 0);
     assert.ok(alan.some((x) => x.k === 'vekil'), JSON.stringify(alan));
     assert.equal(new Set(alan.map((x) => x.k)).size, alan.length, 'kişi başına tek olay');
-    assert.match(alan[0]!.baslik, /iş günüdür talep onayı bekliyor$/);
+    assert.match(alan[0]!.baslik, /iş günüdür 2. onay bekliyor$/);
     assert.equal(alan[0]!.yol, `/satin-alma/talepler?talep=${t.id}&donus=onaylar`);
     // Okunsa da yinelenmez (2432).
     await sahip.sorgu("UPDATE bildirim_kaydi SET okundu = now() WHERE tur = 'satin-alma.hatirlatma-taslak-bekliyor'");

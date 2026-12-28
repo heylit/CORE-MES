@@ -46,6 +46,14 @@ export function onayKalemi(o: SatinAlmaOzetiCevabi): IsKalemi[] {
     sonTarih: null, yol: '/satin-alma/onaylar', eylem: 'Onayla', neden: 'Onaysız talebe sipariş verilemez.', adet: o.onayBekleyen }];
 }
 
+// Planlama Müdürü'nün işi: 1. onayı verilmeyen talep 2. onaya gitmez.
+export function planlamaOnayiKalemi(o: SatinAlmaOzetiCevabi): IsKalemi[] {
+  const n = o.planlamaBekleyen ?? null;
+  if (!dolu(n)) return [];
+  return [{ anahtar: 'planlama-onayi', baslik: `${sayi(n)} satın alma talebi 1. onayınızı bekliyor`, ayrinti: 'Planlama onayı', aciliyet: 'bekliyor',
+    sonTarih: null, yol: '/satin-alma/talepler?durum=talep-onayi', eylem: 'Onayla', neden: '1. onay gelmeden talep satın almaya düşmez.', adet: n }];
+}
+
 // Depo için aynı sayı mal kabule götürür; depo satın alma sayfasını görmez.
 export function malKabulKalemi(o: SatinAlmaOzetiCevabi): IsKalemi[] {
   if (!dolu(o.teslimBekleyenSatir)) return [];
@@ -87,6 +95,7 @@ function bildirici(uret: (o: SatinAlmaOzetiCevabi) => IsKalemi[] | GidisatOlcusu
 }
 const Isler = bildirici(satinAlmaKalemleri);
 const Onay = bildirici(onayKalemi);
+const PlanlamaOnayi = bildirici(planlamaOnayiKalemi);
 const MalKabul = bildirici(malKabulKalemi);
 const Olcu = bildirici(tedarikOlculeri);
 const MalKabulOlcu = bildirici(malKabulOlcusu);
@@ -102,6 +111,7 @@ function AkisGrafigi() {
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
   { anahtar: 'satin-alma-is', tur: 'is', baslik: 'Satın alma', simge: 'tag', sira: 310, islem: 'satin-alma.yaz', yolunda: 'Bekleyen satın alma işi yok', masaustu: 'evet', kaynak: Isler },
   { anahtar: 'satin-alma-onay-is', tur: 'is', baslik: 'Satın alma onayı', simge: 'check', sira: 300, islem: 'satin-alma.onayla', yolunda: 'Onay bekleyen talep yok', masaustu: 'evet', kaynak: Onay },
+  { anahtar: 'satin-alma-planlama-onayi-is', tur: 'is', baslik: 'Talebin 1. onayı', simge: 'check', sira: 305, islem: 'satin-alma.planlama-onayi', yolunda: '1. onay bekleyen talep yok', masaustu: 'evet', kaynak: PlanlamaOnayi },
   { anahtar: 'satin-alma-mal-kabul-is', tur: 'is', baslik: 'Mal kabul', simge: 'truck', sira: 330, islem: 'stok.giris', yolunda: 'Mal kabul bekleyen satır yok', masaustu: 'evet', kaynak: MalKabul },
   { anahtar: 'satin-alma-olcu', tur: 'gidisat', baslik: 'Tedarik', simge: 'truck', sira: 300, islem: 'satin-alma.oku', veya: ['satin-alma.yaz'], kaynak: Olcu },
   { anahtar: 'satin-alma-mal-kabul-olcu', tur: 'gidisat', baslik: 'Mal kabul', simge: 'truck', sira: 310, islem: 'stok.giris', widget: { yol: '/satin-alma' }, masaustu: 'evet', kaynak: MalKabulOlcu },

@@ -79,6 +79,7 @@ export const kendiSatiriAlirMi = (tur: string, gonderen: number | null | undefin
 // bekleyen sayısı içindir. 'yasak': modül gönderenin kararını hiç kabul etmez; ayar anahtarı: dört göz ayarı açıkken yasak.
 type KendiOnayi = 'serbest' | 'yasak' | AyarAnahtari;
 export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
+  'satin-alma.planlama-onayi-bekliyor': 'satin-alma.dort-goz',
   'satin-alma.talep-onay-bekliyor': 'satin-alma.dort-goz',
   'malzemeler.kart-onay-bekliyor': 'malzemeler.dort-goz',
   'malzemeler.degisiklik-talebi-bekliyor': 'malzemeler.dort-goz',
