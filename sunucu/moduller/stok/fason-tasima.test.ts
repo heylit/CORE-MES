@@ -245,23 +245,28 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     await assert.rejects(sevk(e, 3), /fasona gidecek/);
   });
 
-  test('elle öteki alana geçip istasyona geri alınan parça sayılmaz; sonra konan ürün müşteriye çıkar', async () => {
-    const [a, b] = [await alanAc(), await alanAc()];
-    const e = await uretilen({ firma: await firma(), rota: 'girdisiz' }, 7, 0);
-    const elle = async (kaynak: number, hedef: number): Promise<void> => {
-      const c = await istek('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: e.malzeme, miktar: '5', statuId: e.statu, partiId: e.parti, kaynak: { konumId: kaynak }, hedef: { konumId: hedef }, uretimEmriId: e.id, birak: true, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
-      assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    };
-    assert.equal((await tasi(e, a, 5, 7)).durum, 200);
-    await elle(a, b);
-    await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
-    assert.deepEqual((await bolum(b)).fasona, [[5, null, false, true]]);
-    await elle(b, e.ist.konum);
-    await elle(e.ist.konum, b);
-    assert.deepEqual(await bolum(b), { fasona: [], bakiye: 5 });
-    await sevk(e, 3);
-    assert.equal((await bolum(b)).bakiye, 2);
-  });
+  // Depo taşıması ve emri seçilmemiş teslim hareketi emirsiz yazar; parçanın işi lotundan okunur.
+  for (const yol of ['emirli teslim', 'emirsiz teslim', 'taşıma'] as const) {
+    test(`elle öteki alana geçip istasyona geri alınan parça sayılmaz; sonra konan ürün müşteriye çıkar (${yol})`, async () => {
+      const [a, b] = [await alanAc(), await alanAc()];
+      const e = await uretilen({ firma: await firma(), rota: 'girdisiz' }, 7, 0);
+      const elle = async (kaynak: number, hedef: number): Promise<void> => {
+        const c = yol === 'taşıma'
+          ? await istek('yonetici', 'POST', '/stok/tasima', { malzemeId: e.malzeme, miktar: '5', partiId: e.parti, kaynakKonumId: kaynak, hedefKonumId: hedef })
+          : await istek('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: e.malzeme, miktar: '5', statuId: e.statu, partiId: e.parti, kaynak: { konumId: kaynak }, hedef: { konumId: hedef }, ...(yol === 'emirli teslim' ? { uretimEmriId: e.id } : {}), birak: true, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+        assert.ok(c.durum === 200 || c.durum === 201, JSON.stringify(c.govde));
+      };
+      assert.equal((await tasi(e, a, 5, 7)).durum, 200);
+      await elle(a, b);
+      await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+      await assert.rejects(sevk(e, 3), /fasona gidecek/);
+      await elle(b, e.ist.konum);
+      await elle(e.ist.konum, b);
+      assert.deepEqual(await bolum(b), { fasona: [], bakiye: 5 });
+      await sevk(e, 3);
+      assert.equal((await bolum(b)).bakiye, 2);
+    });
+  }
 
   // 5415: haritada çizili olmayan (eski depodan kalan) sevkiyat alanı hedef olmaz; içindeki parça bulunur ve çizili alana taşınır.
   describe('çizili olmayan sevkiyat alanı', () => {

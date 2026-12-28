@@ -737,9 +737,9 @@ export const alanGecisleri = (db: Db, malzemeId: number, emirIdler: readonly num
      SELECT emir AS "uretimEmriId", statu AS "statuId", nereden, nereye, m::text AS miktar, notlu, kapali FROM (
        SELECT COALESCE(hareket_id, 0) AS sira, emir, statu, nereden, nereye, m, true AS notlu, kapali FROM notlu
        UNION ALL
-       SELECT h.id, h.uretim_emri_id, h.kaynak_statu_id, k.id, CASE WHEN v.tur = 'sevkiyat' THEN v.id END, h.miktar, false, false
-         FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id JOIN stok_konum v ON v.id = h.hedef_konum_id
-        WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'transfer' AND k.tur = 'sevkiyat' AND strpos(COALESCE(h.aciklama, ''), $5) <> 1
+       SELECT h.id, COALESCE(h.uretim_emri_id, p.uretim_emri_id), h.kaynak_statu_id, k.id, CASE WHEN v.tur = 'sevkiyat' THEN v.id END, h.miktar, false, false
+         FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id JOIN stok_konum v ON v.id = h.hedef_konum_id LEFT JOIN stok_parti p ON p.id = h.parti_id
+        WHERE h.malzeme_id = $1 AND COALESCE(h.uretim_emri_id, p.uretim_emri_id) = ANY($2::int[]) AND h.tur = 'transfer' AND k.tur = 'sevkiyat' AND strpos(COALESCE(h.aciklama, ''), $5) <> 1
           AND NOT EXISTS (SELECT 1 FROM stok_hareketi x WHERE x.geri_alinan_id = h.id) AND NOT EXISTS (SELECT 1 FROM notlu n WHERE n.hareket_id = h.id)) y
       ORDER BY sira`, [malzemeId, emirIdler, acikAdimlar, not, sevkAciklamasi]);
 // Konuma emriyle gelmiş parçanın işleri, malzeme başına; bugün orada bakiyesi olan malzemeler.
