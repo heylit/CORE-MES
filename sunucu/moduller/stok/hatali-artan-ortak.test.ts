@@ -36,6 +36,8 @@ export function hataliArtanOrtami(ortam: HataliLotOrtami, onceden?: ReturnType<t
     await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
   });
   const depo = (): Promise<number> => ekle("SELECT id FROM stok_konum WHERE kod = 'ORN-HZR'");
+  let sevkiyatKonumu: number | undefined;
+  const sevkiyat = async (): Promise<number> => (sevkiyatKonumu ??= await ekle("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT depo_id, 'ORN-SVK', 'ORN sevkiyat', 'sevkiyat' FROM stok_konum WHERE kod = 'KABUL' RETURNING id"));
   // Kuraldan önce depoya (ya da başka yere) verilmiş parça.
   const oncedenVer = async (k: Pick<HataliArtan, 'x' | 'parti' | 'statu'>, miktar: string, hedefKonumId: number, konumId = k.x.ist[1]!.konum): Promise<void> => {
     await o().vt.tx((db) => lotaDevret(db, kisiler.get('yonetici')!, {
@@ -52,6 +54,8 @@ export function hataliArtanOrtami(ortam: HataliLotOrtami, onceden?: ReturnType<t
     { ad: 'emirsiz geri verme', eylem: 'gönderilir', iste: async (k, m) => gonder('operator', k, m, { hedef: { konumId: await depo() } }) },
     { ad: 'emirli geri verme', eylem: 'gönderilir', iste: async (k, m) => gonder('operator', k, m, { hedef: { konumId: await depo() }, ek: { uretimEmriId: k.x.e } }) },
     { ad: 'sonraki istasyona', eylem: 'gönderilir', iste: async (k, m) => gonder('operator', k, m, { hedef: { istasyonId: k.x.ist[2]!.id }, ek: { uretimEmriId: k.x.e } }) },
+    { ad: 'sevkiyat alanına bırakma', eylem: 'gönderilir', iste: async (k, m) => gonder('operator', k, m, { hedef: { konumId: await sevkiyat() }, ek: { uretimEmriId: k.x.e, birak: true } }) },
+    { ad: 'depo rafa koysun', eylem: 'gönderilir', iste: async (k, m) => gonder('operator', k, m, { hedef: { konumId: await ekle("SELECT id FROM stok_konum WHERE kod = 'KABUL'") }, ek: { uretimEmriId: k.x.e, birak: true } }) },
     { ad: 'lot kartıyla sonraki istasyona', eylem: 'gönderilir', iste: async (k, m) => gonder('operator', k, m, { hedef: { istasyonId: k.x.ist[2]!.id }, ek: { partiId: undefined, refakatPartisiId: k.lot.id } }) },
     { ad: 'kartla alma', eylem: 'alınır', iste: (k, m) => istek('operator', 'POST', `/stok/refakat-partileri/${k.lot.id}/serbest-al`, { konumId: k.x.ist[1]!.konum, partiId: k.parti, statuId: k.statu, miktar: m, istasyonId: k.x.ist[2]!.id, kaynakKimligi: randomUUID() }) },
     { ad: 'önceki istasyonun sepetinden çekme', halsiz: true, eylem: 'çekilir', iste: (k, m) => istek('operator', 'POST', '/stok/teslim-kutusu/sepet/cek', { malzemeId: k.x.hm, partiId: k.parti, statuId: k.statu, miktar: m, uretimEmriId: k.x.e, kaynakIstasyonId: k.x.ist[1]!.id, istasyonId: k.x.ist[2]!.id, kaynakKimligi: randomUUID() }) },
