@@ -110,7 +110,8 @@ export const fasonGkkSatirlari = (db: Db, a: Parameters<typeof servis.fasonGkkSa
 export const fasonGkkDurumu = (db: Db, isEmriId: number) => servis.fasonGkkDurumu(db, isEmriId);
 // 4825: uygunsuzluk fasondan dönmüş partiye dokununca hesabı açık fason adımları (kilit sırası için önceden okunur) ve hesabın yeniden okunması.
 export const partilerinFasonAdimlari = (db: Db, partiIdler: readonly number[]): Promise<number[]> => servis.partilerinFasonAdimlari(db, partiIdler);
-export const fasonDonusunuIsle = (db: Db, kisiId: number, isEmriId: number): Promise<void> => servis.fasonDonusunuIsle(db, kisiId, isEmriId);
+export const fasonAcikKaldi = servis.fasonAcikKaldi;
+export const fasonDonusunuIsle = (db: Db, kisiId: number, isEmriId: number): Promise<string | null> => servis.fasonDonusunuIsle(db, kisiId, isEmriId);
 export const fasonGidisiDuzeltilinceBitir = (db: Db, olay: Parameters<typeof servis.fasonGidisiDuzeltilinceBitir>[1]): Promise<void> =>
   akistan(db, 'fason', () => servis.fasonGidisiDuzeltilinceBitir(db, olay));
 export const fasonGkkOzeti = (db: Db, isEmriId: number) => servis.fasonGkkOzeti(db, isEmriId);

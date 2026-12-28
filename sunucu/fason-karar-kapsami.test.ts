@@ -87,7 +87,7 @@ describe('fason kalite kararının çözüm kapsamı (gerçek PostgreSQL)', { ti
     const x = await donmus(g);
     let olcum: Awaited<ReturnType<typeof kiyasla>> | undefined;
     for (const karar of kararlar) olcum = await kiyasla(x, karar);
-    assert.deepEqual(olcum!.cevap, { bekleyenAdet: 0, adimKapandi: true });
+    assert.deepEqual(olcum!.cevap, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
     assert.ok(olcum!.bellekli < olcum!.belleksiz, JSON.stringify(olcum));
   });
 
@@ -98,7 +98,7 @@ describe('fason kalite kararının çözüm kapsamı (gerçek PostgreSQL)', { ti
     assert.equal(await gidis(x, 9), 0);
     await donusYazildi(x, 9);
     await kiyasla(x, { serbest: 5 });
-    assert.deepEqual((await kiyasla(x, { sartli: 2, red: 2 })).cevap, { bekleyenAdet: 0, adimKapandi: true });
+    assert.deepEqual((await kiyasla(x, { sartli: 2, red: 2 })).cevap, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
   });
   test('KA-4 partilere dağıtılmış işin her partisi', async () => {
     const x = await t.isKur({ kontrol: 'karantina' });
@@ -108,7 +108,7 @@ describe('fason kalite kararının çözüm kapsamı (gerçek PostgreSQL)', { ti
       assert.equal(await gidis(y, adet), 0);
       await donusYazildi(y, adet);
       await kiyasla(y, { serbest: 2 });
-      assert.deepEqual((await kiyasla(y, { serbest: adet - 3, red: 1 })).cevap, { bekleyenAdet: 0, adimKapandi: true });
+      assert.deepEqual((await kiyasla(y, { serbest: adet - 3, red: 1 })).cevap, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
     }
   });
   test('KA-5 malzemesi elle verilmiş iş', async () => {
@@ -118,13 +118,13 @@ describe('fason kalite kararının çözüm kapsamı (gerçek PostgreSQL)', { ti
     assert.equal(await gidis(x, 9), 0);
     await donusYazildi(x, 9);
     await kiyasla(x, { serbest: 4 });
-    assert.deepEqual((await kiyasla(x, { serbest: 3, red: 2 })).cevap, { bekleyenAdet: 0, adimKapandi: true });
+    assert.deepEqual((await kiyasla(x, { serbest: 3, red: 2 })).cevap, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
   });
   test('KA-6 ayrı GKK adımı olan eski emir: karar tamamlanmadan önce ve sonra', async () => {
     const x = await donmus({ kontrol: 'eski' });
-    assert.deepEqual((await kiyasla(x, { serbest: 5 })).cevap, { bekleyenAdet: 4, adimKapandi: false });
+    assert.deepEqual((await kiyasla(x, { serbest: 5 })).cevap, { bekleyenAdet: 4, adimKapandi: false, acikKaldi: null });
     assert.equal(await t.tamamla(x), 200);
-    assert.deepEqual((await kiyasla(x, { serbest: 3, red: 1 })).cevap, { bekleyenAdet: 0, adimKapandi: true });
+    assert.deepEqual((await kiyasla(x, { serbest: 3, red: 1 })).cevap, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
   });
   test('KA-7, KA-13 bekleyeni aşan karar reddedilir, hiçbir satır yazılmaz; aynı işlemde sonraki okuma günceldir', async () => {
     const x = await donmus();
@@ -190,7 +190,7 @@ describe('fason kalite kararının çözüm kapsamı (gerçek PostgreSQL)', { ti
     await dondu(y, 4);
     await kiyasla(x, { serbest: 5 });
     await kiyasla(y, { serbest: 2 });
-    assert.deepEqual((await kiyasla(x, { serbest: 2, red: 2 })).cevap, { bekleyenAdet: 0, adimKapandi: true });
-    assert.deepEqual((await kiyasla(y, { serbest: 1, red: 1 })).cevap, { bekleyenAdet: 0, adimKapandi: true });
+    assert.deepEqual((await kiyasla(x, { serbest: 2, red: 2 })).cevap, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
+    assert.deepEqual((await kiyasla(y, { serbest: 1, red: 1 })).cevap, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
   });
 });

@@ -62,10 +62,10 @@ export async function fasonEmirleriniKilitle(db: Db, fasonIsEmriIdleri: readonly
 // biter; sağlamı adımın bütün serbest ve şartlı kararıdır (stok defterinden). Fason adımının arkasında otomatik GKK adımı yoksa (3809 öncesi emir) yazılacak bir şey yoktur.
 export async function fasonGkkKarariniIsle(
   db: Db, kisiId: number, fasonIsEmriId: number, g: { saglamToplam: number; bekleyen: number },
-): Promise<{ adimId: number | null; kapandi: boolean }> {
+): Promise<{ adimId: number | null; kapandi: boolean; acikKaldi: string | null }> {
   // 4477: 'karantina' emirde GKK adımı yoktur; karar fason adımının kabulünü yazar ve adımı son kararla bitirir.
   const k = await karantinaGkkKarariniIsle(db, kisiId, fasonIsEmriId, g);
-  if (k.islendi) return { adimId: null, kapandi: k.kapandi };
+  if (k.islendi) return { adimId: null, kapandi: k.kapandi, acikKaldi: k.acikKaldi };
   const fason = await s.isEmriBul(db, fasonIsEmriId);
   if (fason === null) throw bulunamadi(IS_EMRI_YOK);
   const emirId = fason.uretimEmriId;
@@ -77,13 +77,13 @@ export async function fasonGkkKarariniIsle(
   for (const a of hepsi.filter((i) => (otomatikGkkMi(i) || i.kontrolDisi) && i.durum !== 'tamam')) {
     if ((await gkkFasonuBul(db, hepsi, a))?.id === fasonIsEmriId) { adim = a; break; }
   }
-  if (adim === undefined) return { adimId: null, kapandi: false };
+  if (adim === undefined) return { adimId: null, kapandi: false, acikKaldi: null };
   const an = await s.anAl(db);
   if (adim.durum === 'bekliyor') await s.isEmriBaslat(db, adim.id, an);
   const guncelFason = hepsi.find((i) => i.id === fasonIsEmriId);
-  if (g.bekleyen > 0 || guncelFason?.durum !== 'tamam') return { adimId: adim.id, kapandi: false };
+  if (g.bekleyen > 0 || guncelFason?.durum !== 'tamam') return { adimId: adim.id, kapandi: false, acikKaldi: null };
   await kontrolAdiminiBitir(db, kisiId, emirId, adim, g.saglamToplam, an);
-  return { adimId: adim.id, kapandi: true };
+  return { adimId: adim.id, kapandi: true, acikKaldi: null };
 }
 
 // 4825: fason adımının dönüş hesabı açık mı: adım bitmemiş ya da arkasındaki GKK adımı kararı bekliyor. Kapanmış hesaba sonradan serbest kalan
