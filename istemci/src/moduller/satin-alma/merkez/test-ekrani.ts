@@ -112,13 +112,6 @@ export function reactYaz(el: HTMLInputElement | HTMLSelectElement, deger: string
 export const etiketli = <T extends HTMLElement = HTMLInputElement>(kok: ParentNode, etiket: string) => kok.querySelector<T>(`[aria-label="${etiket}"]`);
 /** Ad ile düğme (tam metin ya da aria-label). */
 export const dugmesi = (kok: ParentNode, ad: string) => [...kok.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === ad) ?? null;
-/** 4451: teklif tablosunda tedarikçinin giriş düğmesi (teklifi yoksa "teklif gir", varsa "teklifini düzenle"). */
-export const girisDugmesi = (kok: ParentNode, firma: string) => dugmesi(kok, `${firma} teklif gir`) ?? dugmesi(kok, `${firma} teklifini düzenle`);
-/** 4451: kapalı "Diğer ayrıntılar" satırını açar (açıksa dokunmaz; açık/kapalı oturum boyunca kalır). */
-export function digerAyrintilariAc(kok: ParentNode): void {
-  const b = kok.querySelector<HTMLButtonElement>('button.sa-tt-diger');
-  if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
-}
 export function bas(el: HTMLElement): void { act(() => { el.click(); }); }
 // 4508 D3: Tedarikçi ekle penceresinde tedarikçi aranarak eklenir; liste body altında açılır. Seçenek: [ad, ikinci satır].
 const tedarikciListesi = (pencere: ParentNode) => {
@@ -132,7 +125,33 @@ export function tedarikciSec(pencere: ParentNode, ad: string): void {
   if (!s) throw new Error(`Tedarikçi seçeneği yok: ${ad}`);
   bas(s);
 }
-/** 4438: tek sayfada karar teklif tablosunun seçim kartındadır (gerekçe, Onay formu, Onaya gönder); katlı karar tablosunda çubuk yok. */
-export const secimKarti = (kok: ParentNode) => kok.querySelector<HTMLElement>('.sa-teklif-toplama .sa-tt-karar');
-export const kartGerekcesi = (kok: ParentNode) => secimKarti(kok)?.querySelector<HTMLTextAreaElement>('textarea') ?? null;
-export const kartGonder = (kok: ParentNode) => secimKarti(kok)?.querySelector<HTMLButtonElement>('.tc-dugme-birincil') ?? null;
+/** Açık menünün öğesi (menü gövdeye çizilir). */
+export const menuOgesi = (baslik: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === baslik) ?? null;
+/** Karşılaştırmada tedarikçinin menüsünden işlem seçer. */
+export function firmaIslemi(kok: ParentNode, firma: string, baslik: string): void {
+  bas(dugmesi(kok, `${firma} işlemleri`)!);
+  const oge = menuOgesi(baslik);
+  if (!oge) throw new Error(`Menüde yok: ${baslik}`);
+  bas(oge);
+}
+/** Karşılaştırma tablosu ve kutuları: gövde formu açar, daire seçer. */
+export const karsilastirma = (kok: ParentNode) => kok.querySelector<HTMLTableElement>('table[aria-label="Teklif karşılaştırma"]');
+export const secDugmesi = (kok: ParentNode, kalem: string, firma: string) => dugmesi(kok, `${kalem}: ${firma} seç`);
+/** Hücrenin formunu açar: fiyatı olan hücre "teklifi aç", boş hücre "teklif gir". */
+export function hucreyiAc(kok: ParentNode, kalem: string, firma: string): void {
+  const b = [...kok.querySelectorAll<HTMLButtonElement>('button.tk-hucre')].find((x) => { const e = x.getAttribute('aria-label') ?? ''; return e.startsWith(`${kalem}: ${firma}`) && /teklifi aç$|teklif gir$/.test(e); });
+  if (!b) throw new Error(`Açılan hücre yok: ${kalem}, ${firma}`);
+  bas(b);
+}
+export const acikPencere = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1) ?? null;
+/** Etiketiyle (label) form alanı. */
+export const alan = <T extends HTMLElement = HTMLInputElement>(kok: ParentNode, etiket: string): T | null => {
+  const l = [...kok.querySelectorAll('label')].find((x) => x.textContent?.replace(/[\s*]+$/, '').startsWith(etiket));
+  return (l?.htmlFor ? document.getElementById(l.htmlFor) : l?.querySelector('input,select,textarea') ?? null) as T | null;
+};
+/** Seçim çubuğu, gerekçesi ve gönderme düğmesi. */
+export const secimCubugu = (kok: ParentNode) => kok.querySelector<HTMLElement>('.tk-cubuk[aria-label="Seçim ve onay"]');
+export const secimGerekcesi = (kok: ParentNode) => secimCubugu(kok)?.querySelector<HTMLInputElement>('[aria-label="Gerekçe"]') ?? null;
+export const gonderDugmesi = (kok: ParentNode) => secimCubugu(kok)?.querySelector<HTMLButtonElement>('.tc-dugme-birincil') ?? null;
+/** Çubuktan gönderir ve pencereyi onaylar. */
+export function onayaGonderBas(kok: ParentNode): void { bas(gonderDugmesi(kok)!); bas(dugmesi(acikPencere()!, 'Onaya gönder')!); }

@@ -8,11 +8,11 @@ import type { OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { OPEN, PRIO } from "./constants.ts";
 import { nameOf } from "./store.ts";
-import { approvalState, awardOrders, awardTotals, evaluate, kurKilitli, payText, requiredApprover, siparisKalemFiyati, supName } from "./calc.ts";
+import { teklifTermini, approvalState, awardOrders, awardTotals, evaluate, kurKilitli, payText, requiredApprover, siparisKalemFiyati, supName } from "./calc.ts";
 import { odemeHucreleri } from "./docs.ts";
 import { PRESETS } from "./views.ts";
 import { altBilgi, bilgi, kunye, kutu, satirlar, tutarMetni, ustBant } from "./belge-parcalari.ts";
-import { esc, fmtTs, money, nf0, numIn, parseNum } from "./util.ts";
+import { esc, fmtTs, money, nf0, numIn } from "./util.ts";
 import "./onay-formu.css";
 
 export const ONAY_FORMU_BASLIGI = "SATINALMA ONAY FORMU";
@@ -73,7 +73,7 @@ export function onayFormuHTML(r: PurchaseRequest, k: OnayFormuKaynagi): string {
   const teklifler = ev ? ev.ranking.map((x) => {
     const o = orders.find((y) => y.qid === x.q.id), od = odemeHucreleri(r, o, tt), sec = secilen.has(x.q.id);
     return `<tr${sec ? ' class="ekf-sec"' : ""}><td>${sec ? "&#10003; " : ""}${esc(supName(x.q))}${sec ? " <small>(seçildi)</small>" : ""}${x.c.covered < (r.items || []).length ? " <small>(eksik kalemli)</small>" : ""}</td>`
-      + `<td class="r">${money(x.c.pvTRY, "TRY", 0)}</td><td class="c">${parseNum(x.q.leadDays) ?? "–"} gün</td><td>${esc(payText(x.q))}${x.q.deliveryTerm ? `<div class="ekf-ek">${esc(x.q.deliveryTerm)}</div>` : ""}</td>`
+      + `<td class="r">${money(x.c.pvTRY, "TRY", 0)}</td><td class="c">${teklifTermini(x.q) ?? "–"} gün</td><td>${esc(payText(x.q))}${x.q.deliveryTerm ? `<div class="ekf-ek">${esc(x.q.deliveryTerm)}</div>` : ""}</td>`
       + `<td class="c">${nf0.format(x.score)}</td><td class="r">${sec ? `<b>${od.tutar}</b>` : ""}</td><td class="ekf-ek">${od.odeme}</td></tr>`;
   }).join("") + ev.all.filter((x) => !ev.elig.includes(x)).map((x) => `<tr><td>${esc(supName(x.q))} <small>(değerlendirme dışı)</small></td><td class="r">${money(x.c.totalTRY, "TRY", 0)}</td><td colspan="5"></td></tr>`).join("") : "";
   const dipnot = `* Tedarikçinin bütün kalemleri tek başına aldığındaki net maliyet; bu kararın tutarı "Bu karar" sütunundadır. Tutarlar KDV hariç.${faizsiz ? " Faiz Finans'ta girilmediği için vade etkisi hesaba katılmadı." : ""}${dovizli ? ` Döviz teklifler ${kurKilitli(r) ? "onaya gönderimde sabitlenen kurla" : OPEN.includes(r.status) ? "güncel kurla" : a?.fx ? "sipariş günü sabitlenen kurla" : "teklif günündeki kurla"} TL'ye çevrilmiştir.` : ""} Ödeme günleri tahminidir (vadeli kısım ${a?.vadeBaslangici === "siparis" ? "siparişten" : "beklenen teslimden"} sayılır).`;

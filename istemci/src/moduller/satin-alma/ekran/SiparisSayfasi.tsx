@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { vadeAraligi } from '#paylasilan/teklif-kosulu.ts';
 import type { SiparisFasonu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, AyrintiliRozet, BilgiListesi, type BilgiSatiri, Dugme, LogodanIsareti, OzetSeridi, Pencere, Rozet, SayfaBasligi, SayiKarti, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
+import { kalemVadeleri } from '../merkez/calc.ts';
 import type { OrderInfo, SiparisSatiri } from '../merkez/calc.ts';
 import { V } from '../merkez/store.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
@@ -60,6 +62,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
   const donus = donusEtiketi();
   const qid = s.anahtar.slice(r.id.length + 1);
   const d = siparisSayfasiVerisi(r, qid);
+  const vade = d ? vadeAraligi(kalemVadeleri(d.o.q, d.o.items.map((it) => it.id))) : '';
   const durum = s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : s.teslimVar ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif">Bekleniyor</Rozet>;
   // Kaynak başlıkta işaretlidir; alttaki satır yalnız Logo kayıt numarasını yazar.
   const logo = s.logo?.logodanAlindi ? { ...logoDurumu(s.logo)!, metin: s.logo.kayitNo ?? '—' } : logoDurumu(s.logo);
@@ -102,7 +105,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
         <SayiKarti baslik="Teslim" simge="truck" metin={`${String(s.gelenKalem)}/${String(s.kalem)} kalem`} altMetin={s.teslim ? `Tamamlandı ${fmtDate(s.teslim)}` : s.teslimVar ? 'Kısmi teslim var' : 'Teslim yok'} />
         <SayiKarti baslik="Beklenen teslim" simge="calendar" {...(s.termin ? { metin: fmtDate(s.termin) } : { sayi: null })} altMetin={s.teslim ? 'Teslim edildi' : s.gecikme !== null ? `${String(s.gecikme)} gün gecikti` : s.termin ? (s.iadeler.length > 0 && s.termin < todayStr() ? 'İade edilenin yenisi bekleniyor' : kalanGun(dayDiff(todayStr(), s.termin))) : 'Termin yok'} {...(s.gecikme !== null && !s.teslim ? { ton: 'hata' as const, sayi: s.gecikme } : {})} />
         {fiyatGorur && <SayiKarti baslik="Tutar" simge="lira" {...(s.tutar === null ? { sayi: null } : { metin: money(s.tutar, 'TRY', 0) })} altMetin="KDV hariç" />}
-        <SayiKarti baslik="Ödeme" simge="clock" {...(d ? { metin: d.o.q.payDays ? `${String(d.o.q.payDays)} gün` : 'Peşin', altMetin: `${d.o.q.payDays ? 'Vade' : 'Teslimde'}, ${d.o.q.advancePct ? `%${String(d.o.q.advancePct)} avans` : 'avanssız'}` } : { sayi: null })} />
+        <SayiKarti baslik="Ödeme" simge="clock" {...(d ? { metin: vade === 'peşin' ? 'Peşin' : vade, altMetin: `${vade === 'peşin' ? 'Teslimde' : 'Vade'}, ${d.o.q.advancePct ? `%${String(d.o.q.advancePct)} avans` : 'avanssız'}` } : { sayi: null })} />
       </OzetSeridi>
       <div className="sa-ts-bilgi">
         <BilgiListesi satirlar={[

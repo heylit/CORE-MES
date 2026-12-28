@@ -3,7 +3,6 @@ import type { PurchaseRequest, Quote } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { S, bump } from './store.ts';
 import { evaluate, quoteCalc } from './calc.ts';
-import { faizUyarisi } from './views.ts';
 
 const q = (payDays: number, advancePct = 0): Quote => ({
   id: 'q', supplierId: 'f1', supplierName: 'f1', date: '2026-11-01', validUntil: '', currency: 'TRY', fxRate: null, prices: { k1: 100 },
@@ -21,15 +20,13 @@ describe('vade ve finans faizi', () => {
     expect(quoteCalc(r, q(90)).pvTRY).toBeLessThan(quoteCalc(r, q(0)).pvTRY);
     expect(quoteCalc(r, q(90)).faizYok).toBe(false);
   });
-  it('finansta faiz yoksa vade hesaba katılamaz ve bu söylenir; sıfır faiz uydurulmaz', () => {
+  it('finansta faiz yoksa vade hesaba katılamaz ve işaretlenir; sıfır faiz uydurulmaz', () => {
     faiz(null);
     const c = quoteCalc(r, q(90));
     expect(c.pvTRY).toBe(c.totalTRY);
     expect(c.faizYok).toBe(true);
     expect(quoteCalc(r, q(0)).faizYok).toBe(false);
     expect(quoteCalc(r, q(90, 100)).faizYok).toBe(false);
-    expect(faizUyarisi(['TRY', 'TRY'])).toContain('TRY faizi Finans');
-    expect(faizUyarisi([])).toBe('');
   });
   it('bir para biriminde faiz yoksa karşılaştırmada hiçbir vadeli teklif indirgenmez (sunucuyla aynı eşit taban)', () => {
     S.settings = { ...DEFAULT_SETTINGS, currencies: { ...DEFAULT_SETTINGS.currencies, TRY: { rate: 1, monthly: 3 }, EUR: { rate: 36, monthly: null } } };

@@ -1,8 +1,9 @@
+import { vadeAraligi } from "#paylasilan/teklif-kosulu.ts";
 import { aylikFaizdenYillik, vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import { benzerFirmaOku } from "../../../ortak/arayuz/index.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import type {
-  Award, AwardMode, Currency, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, Quality, Quote, RequestItem,
+  Currency, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, Quality, Quote, RequestItem,
   Settings, Supplier, Weights,
 } from "./tipler.ts";
 import { CURRENCIES as CURS } from "./tipler.ts";
@@ -13,19 +14,20 @@ import {
   type Page, type ViewState,
 } from "./store.ts";
 import {
-  awardOrders, awardTotals, birimUyusmaz, siparisEtiketi, evaluate, orderDue, planCost, matOf, matStats, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
+  kalemVadeleri, vadeGunleri, teklifTermini,
+  awardOrders, birimUyusmaz, siparisEtiketi, evaluate, orderDue, matOf, matStats, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
   supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
   siparisKalemTutari,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
   nf1, pct, sum, todayStr, toCSV, uid, kokIcinde, type FormEl } from "./util.ts";
-import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, PRESETS, rankHTML, readSplitAssign, render, summaryText, UI, updateSplitSum, verdictHTML } from "./views.ts";
+import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, render, summaryText } from "./views.ts";
 import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./memory.ts";
 import { partileriUnut } from "./partiler.ts";
 import { kartEslesmesi, kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
 import { oneriPenceresiHTML } from "./onay-onerisi.ts";
-import { KENDI_ONAYI_METNI, kararFirmalari, kararOnayiKaydi, kendiKarariMi } from "./karar-onayi.ts";
+import { kararOnayiKaydi } from "./karar-onayi.ts";
 import { rehberSirasi } from "./onayli.ts";
 import { ODEME_SEKLI, siparisTakibi, takibiUnut, takipGuncelle } from "./takip.ts";
 import { printDoc, siparisMetniGovdesi } from "./docs.ts";
@@ -53,7 +55,6 @@ import "../../../ortak/arayuz/simge.css";
 // 4418 D5: teklif isteme formu kağıdı eski form düzenindeki belge stilini kullanır.
 import "../ekran/belge.css";
 import { belgeEpostasiAc, belgePenceresiAc } from "./belge-epostasi-kopru.ts";
-import { kayitsizsaDurdur } from "./kayitsiz-firma-kopru.ts";
 import { BOS_KALAN_ALANLAR, basamakHatasi, basamakTemiz, baskasininMasrafi, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 import { siparisDuzenleAc } from "./siparis-penceresi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
@@ -908,17 +909,6 @@ function bulkSave(): void {
   toast(`${added} yeni teklif eklendi${updated ? `, ${updated} teklif güncellendi` : ""}.`);
 }
 
-/* ================= karar tablosu, kalem bazlı karar, siparişler, teslimatlar ================= */
-/** Karar tablosunda bir teklifi seçer; önerilenden ayrılınca gerekçe kutusu açılır (kart #956). */
-function teklifSec(qid: string): void {
-  const tablo = document.querySelector<HTMLElement>(".sa-karar"); if (!tablo) return;
-  const rad = tablo.querySelector<HTMLInputElement>(`input[name=d-sec][value="${qid}"]`);
-  if (!rad || rad.disabled) return;
-  rad.checked = true;
-  $("#d-quote").value = qid;
-  tablo.querySelectorAll<HTMLElement>("tr[data-qid]").forEach(tr => tr.classList.toggle("sel", tr.dataset.qid === qid));
-  const wrap = document.getElementById("d-reason-wrap"); if (wrap) wrap.hidden = qid === tablo.dataset.top;
-}
 function orderRow(tr: Element, f: string): string { const i = tr.querySelector<FormEl>(`[data-of="${f}"]`); return i ? i.value.trim() : ""; }
 const QRANK: Record<string, number> = { rejected: 3, partial: 2, ok: 1 };
 function receiveSplitOrders(r: PurchaseRequest): void {
@@ -953,10 +943,10 @@ export function registerUIHooks(): void { onAfterRender(() => { if (BULK && $("#
 
 /* ================= hesap dökümü ================= */
 function calcModal(r: PurchaseRequest, qid: string | undefined): void {
-  const ev = evaluate(r, UI_WD(r));
+  const ev = evaluate(r);
   const x = ev.all.find(y => y.q.id === qid) || ev.ranking[0]; if (!x) return;
   const q = x.q, c = x.c, cur = q.currency;
-  const adv = clamp((parseNum(q.advancePct) || 0) / 100, 0, 1), days = parseNum(q.payDays) || 0;
+  const adv = clamp((parseNum(q.advancePct) || 0) / 100, 0, 1), vadeler = vadeGunleri(q, c), days = vadeler.at(-1)!;
   const tw = sum(CRIT.map(k => +ev.w[k.k] || 0)) || 1;
   const elig = ev.elig.includes(x);
   const minPV = ev.elig.length ? Math.min(...ev.elig.map(y => y.scorePV)) : 0;
@@ -964,8 +954,8 @@ function calcModal(r: PurchaseRequest, qid: string | undefined): void {
   const line = (k: string, v: string, how: string, cls = "") => `<tr class="${cls}"><td>${k}${how ? `<div class="how">${how}</div>` : ""}</td><td class="r">${v}</td></tr>`;
   const items = (r.items || []).map(it => { const l = c.lines[it.id]; return line(esc(it.name), l ? money(l.line, cur) : '<span class="faint">teklif yok</span>', l ? `${numIn(parseNum(it.qty))} ${esc(it.unit)} × ${money(l.unit, cur)}` : ""); }).join("");
   const rateHow = cur === "TRY" ? "" : kurKilitli(r) && r.award?.fx?.[cur] ? "onaya gönderimde sabitlenen kur" : OPEN.includes(r.status) ? "en üstteki güncel kur" : (r.award?.fx?.[cur] ? "sipariş günü sabitlenen kur" : "teklif günü kuru");
-  const ld = parseNum(q.leadDays);
-  const leadHow = ld === null ? "termin belirtilmemiş, 0 puan" : r.needDate ? (x.late ? `ihtiyaç tarihini ${x.late} gün kaçırıyor: 100 − ${x.late} × ${nf1.format(100 / 15)}` : "ihtiyaç tarihine yetişiyor: 100") : `en kısa termine göre ${ld - Math.min(...ev.elig.map(y => parseNum(y.q.leadDays)).filter((v): v is number => v !== null))} gün fazla: her gün ${nf1.format(100 / 30)} puan düşer`;
+  const ld = teklifTermini(q);
+  const leadHow = ld === null ? "termin belirtilmemiş, 0 puan" : r.needDate ? (x.late ? `ihtiyaç tarihini ${x.late} gün kaçırıyor: 100 − ${x.late} × ${nf1.format(100 / 15)}` : "ihtiyaç tarihine yetişiyor: 100") : `en kısa termine göre ${ld - Math.min(...ev.elig.map(y => teklifTermini(y.q)).filter((v): v is number => v !== null))} gün fazla: her gün ${nf1.format(100 / 30)} puan düşer`;
   const sup = S.suppliers[q.supplierId], sst = supplierStats()[q.supplierId];
   const supR = supRating(sup);
   const supHow = `${supR === null ? "puan verilmemiş" : `puanınız ${supR}/5`}${sst && sst.deliveries ? `, zamanında teslim ${pct(sst.onTimeRate)}` : ""}${sst && sst.qualityN ? `, kalite ${pct(sst.qualityRate)}` : ""}`;
@@ -985,7 +975,7 @@ function calcModal(r: PurchaseRequest, qid: string | undefined): void {
       ${cur !== "TRY" ? line("Kur", nfx.format(c.rate), rateHow) : ""}
       ${line("Toplam TL", money(c.totalTRY), cur !== "TRY" ? `${money(c.total, cur)} × ${nfx.format(c.rate)}` : "")}
       ${adv ? line("Avans (peşin ödenen)", money(c.totalTRY * adv), `%${nf0.format(adv * 100)}${c.third ? ", başkasına ödenen masraf dahil" : ""}`) : ""}
-      ${c.faizYok ? line("Vadeli kısmın bugünkü değeri", money(c.totalTRY * (1 - adv)), `${cur} faizi Finans'ta girilmemiş; ${days} gün vade hesaba katılmadı`) : days ? line("Vadeli kısmın bugünkü değeri", money(c.totalTRY * (1 - adv) * vadeIndirimCarpani(c.monthly * 100, days)), `${money(c.totalTRY * (1 - adv))} ÷ (1 + %${nfx.format(aylikFaizdenYillik(c.monthly * 100))} × ${days} ÷ 365); ${cur} yıllık fırsat maliyeti, basit faiz`) : line("Ödeme", "Peşin", "indirgeme yok")}
+      ${c.faizYok ? line("Vadeli kısmın bugünkü değeri", money(c.totalTRY * (1 - adv)), `${cur} faizi Finans'ta girilmemiş; ${vadeAraligi(vadeler)} vade hesaba katılmadı`) : vadeler.length > 1 ? line("Vadeli kısmın bugünkü değeri", money(c.pvTRY - c.totalTRY * adv), `her kalem kendi vadesiyle (${vadeAraligi(vadeler)}); ${cur} yıllık fırsat maliyeti %${nfx.format(aylikFaizdenYillik(c.monthly * 100))}, basit faiz`) : days ? line("Vadeli kısmın bugünkü değeri", money(c.totalTRY * (1 - adv) * vadeIndirimCarpani(c.monthly * 100, days)), `${money(c.totalTRY * (1 - adv))} ÷ (1 + %${nfx.format(aylikFaizdenYillik(c.monthly * 100))} × ${days} ÷ 365); ${cur} yıllık fırsat maliyeti, basit faiz`) : line("Ödeme", "Peşin", "indirgeme yok")}
       ${line("Net bugünkü maliyet", money(c.pvTRY), c.vadeGain > 0.5 ? `vade avantajı ${money(c.vadeGain)}` : "", "tot")}
       ${elig && x.fill > 0 ? line("Eksik kalemler için ekleme", "+ " + money(x.fill), "eksik kalemler diğer tekliflerin en yüksek fiyatıyla tamamlanır (yalnızca puanlamada)") : ""}
       ${elig ? `<tr class="sec"><td colspan="2"><b>3. Puan</b></td></tr>
@@ -998,7 +988,6 @@ function calcModal(r: PurchaseRequest, qid: string | undefined): void {
   </div>
   <div class="mf"><button class="btn ghost" data-act="close">Kapat</button></div>`, true);
 }
-const UI_WD = (r: PurchaseRequest) => (UI.wDraft && UI.wDraft.id === r.id ? UI.wDraft.w : null);
 
 /* ================= CSV ================= */
 function csvFor(r: PurchaseRequest): string {
@@ -1014,7 +1003,7 @@ function csvFor(r: PurchaseRequest): string {
   rows.push(["Toplam TL", ...cols.map(x => n2(x.c.totalTRY))]);
   rows.push(["Ödeme", ...cols.map(x => payText(x.q))]);
   rows.push(["Net bugünkü maliyet TL", ...cols.map(x => n2(x.c.pvTRY))]);
-  rows.push(["Termin (gün)", ...cols.map(x => parseNum(x.q.leadDays) ?? "")]);
+  rows.push(["Termin (gün)", ...cols.map(x => teklifTermini(x.q) ?? "")]);
   rows.push(["Teslim şekli", ...cols.map(x => x.q.deliveryTerm || "")]);
   rows.push(["Garanti (ay)", ...cols.map(x => parseNum(x.q.warrantyMonths) ?? "")]);
   rows.push(["Geçerlilik", ...cols.map(x => fmtDate(x.q.validUntil))]);
@@ -1062,7 +1051,7 @@ export function go(page: Page, id?: string | null, tab?: string | null): void {
   sayfayaGit(page, id, tab);
 }
 // Açık pencerenin düğmeleri V.id'deki talebe yazar: pencere öteki talebe geçince kapanır (yazılan gerekçe onu reddetmesin).
-function sayfayaGit(page: Page, id?: string | null, tab?: string | null, siparis: string | null = null): void { if ((V.page !== page || V.id !== (id || null)) && document.querySelector("#modal-root")?.firstChild) closeModal(); partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = siparis; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); }
+function sayfayaGit(page: Page, id?: string | null, tab?: string | null, siparis: string | null = null): void { if ((V.page !== page || V.id !== (id || null)) && document.querySelector("#modal-root")?.firstChild) closeModal(); partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = siparis; V.siparisSekme = "kalemler"; $("#gres").hidden = true; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); }
 /** 4453: Siparişler listesinden tek siparişin sayfası (talebin içinde, yalnız o tedarikçinin siparişi). */
 export function siparisAc(talepId: string, teklifId: string): void { sayfayaGit("request", talepId, "order", teklifId); }
 document.addEventListener("click", (e) => {
@@ -1243,54 +1232,7 @@ const ACTIONS: Record<string, Action> = {
   },
 
   /* karşılaştırma ve karar */
-  "reset-weights": (el, r) => { if (r && canWrite()) { const n = clone(r); delete n.weights; UI.wDraft = null; saveRequest(n); } },
-  "pick": (el, r) => { if (!r) return; V.tab = "compare"; render(); teklifSec(el.dataset.qid!); $<HTMLElement>(".sa-karar")?.scrollIntoView({ block: "center" }); },
-  "sec-teklif": el => { if (canWrite()) teklifSec(el.dataset.qid!); },
-  "split-review": (el, r) => { if (!r) return; V.tab = "compare"; UI.adv.detay = true; render(); $<HTMLElement>("#d-split-panel")?.scrollIntoView({ block: "start" }); },
-  "split-optimal": (el, r) => { if (!r) return; const ev = evaluate(r); if (!ev.split) return; $$("[data-split]").forEach(s => { const v = ev.split!.plan.assign[s.dataset.split!]; if (v) s.value = v; }); updateSplitSum(); },
-  "save-decision": (el, r) => {
-    if (!canWrite() || !r) return;
-    const ev = evaluate(r);
-    const mode = (el.dataset.mode || "single") as AwardMode;
-    const gerekceAlani = mode === "split" ? "#d-reason-split" : "#d-reason";
-    const qid = $("#d-quote").value, reason = $(gerekceAlani).value.trim();
-    if (mode === "single" && ev.ranking[0] && qid !== ev.ranking[0].q.id && !reason) { $("#d-reason-wrap").hidden = false; toast("Önerilen teklif seçilmedi; kısa bir gerekçe yazın."); $("#d-reason").focus(); return; }
-    let plan = null;
-    if (mode === "split") {
-      if (!ev.split) { toast("Kalemleri dağıtmak için en az iki teklif ve iki kalem gerekiyor."); return; }
-      plan = planCost(r, ev.all, readSplitAssign());
-      if (!plan.ok) { toast("Her kaleme bir tedarikçi atayın."); return; }
-      if (plan.total > ev.split.plan.total + 0.5 && !reason) { toast("En uygun dağılım seçilmedi; kısa bir gerekçe yazın."); $(gerekceAlani).focus(); return; }
-    }
-    if (OPEN.includes(r.status) && kayitsizsaDurdur(r, mode === "split" && plan ? plan.groups.map((g) => g.x.q.id) : [qid])) return;
-    const n = clone(r); const old: Partial<Award> = n.award || {};
-    const award: Award = Object.assign({ mode, quoteId: null, reason: "", by: "", decidedAt: todayStr() } as Award, old, { mode, quoteId: mode === "single" ? qid : null, reason, by: $("#d-by").value.trim(), decidedAt: old.decidedAt || todayStr() });
-    if (mode === "split" && plan) award.splits = Object.assign({}, plan.assign); else delete award.splits;
-    const changed = old.mode !== award.mode || old.quoteId !== award.quoteId || JSON.stringify(old.splits || {}) !== JSON.stringify(award.splits || {});
-    if (changed && (old.approvals || []).length) award.approvals = [];
-    if (changed) delete award.orders;
-    n.award = award;
-    if (OPEN.includes(n.status)) n.status = "approval";
-    const tt = awardTotals(n);
-    V.tab = "decision";
-    saveRequest(n, mode === "split" && plan ? `Kalem bazlı karar: ${plan.groups.map(g => supName(g.x.q)).join(", ")}, ${tt ? money(tt.totalTRY, "TRY", 0) : ""}. Onaya gönderildi.` : `Karar: ${supName((r.quotes || []).find(q => q.id === qid)!)}, ${tt ? money(tt.totalTRY, "TRY", 0) : ""}. Onaya gönderildi.`);
-    toast("Karar kaydedildi, onay bekliyor");
-  },
   "clear-decision": (el, r) => { if (!canWrite() || !r) return; const n = clone(r); delete n.award; if (["approval", "ordered", "received"].includes(n.status)) n.status = "eval"; saveRequestUndoable(n, "Karar kaldırıldı", "Karar ve onaylar kaldırıldı"); },
-  "approve": (el, r) => {
-    if (!r) return;
-    const not = $("#ap-note")?.value ?? "";
-    if (kendiKarariMi(r, S.me?.id)) { confirmModal(KENDI_ONAYI_METNI, () => { kararaOnayVer(r, "onay", not); }, "Onayla", `<p>${esc(kararFirmalari(r))}${(() => { const tt = awardTotals(r); return tt ? `, ${money(tt.totalTRY, "TRY", 0)}` : ""; })()}</p>`); return; }
-    kararaOnayVer(r, "onay", not);
-  },
-  "reject": (el, r) => {
-    if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
-    // Telefondaki ret penceresi (3466-1) kendi not alanını data-not ile söyler; sayfadaki not alanı varsayılandır.
-    const alan = $(el.dataset.not ? `#${el.dataset.not}` : "#ap-note");
-    if (!alan.value.trim()) { toast("Ret gerekçesini not alanına yazın."); alan.focus(); return; }
-    if (el.dataset.not) closeModal();
-    kararaOnayVer(r, "ret", alan.value);
-  },
   "oneri-penceresi": (_el, r) => {
     if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
     openModal(oneriPenceresiHTML(r), true, true);
@@ -1306,15 +1248,6 @@ const ACTIONS: Record<string, Action> = {
     const n = clone(r); const aw = n.award!; aw.approvals = aw.approvals || [];
     aw.approvals.push({ id: uid(), at: Date.now(), by: S.me?.id ?? "", name: S.me?.name ?? "", decision: "rejected", note: gerekce, oneri: { atama, gerekce } });
     closeModal(); n.status = "eval"; saveRequest(n, `Öneriyle geri gönderildi: ${gerekce}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Öneriyle geri gönderildi, değerlendirmeye döndü"); });
-  },
-  "ret-penceresi": (_el, r) => {
-    if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
-    const tt = awardTotals(r);
-    const sayfaNotu = document.querySelector<HTMLInputElement>("#ap-note"), onceki = sayfaNotu ? sayfaNotu.value : "";
-    openModal(`<div class="mh"><h2>Kararı reddet</h2></div><div class="mb stack"><p class="small muted">${esc(r.no)}, ${tt ? money(tt.totalTRY, "TRY", 0) : ""}. Ret notu satın almaya gider; talep değerlendirmeye döner.</p>
-      <label class="f"><span>Ret nedeni <small>— zorunlu</small></span><textarea id="ap-ret-notu" rows="3" placeholder="Örn. vade kısa, tekrar pazarlık edin">${esc(onceki)}</textarea></label></div>
-      <div class="mf"><button class="btn" data-act="close">Vazgeç</button><button class="btn bad" data-act="reject" data-not="ap-ret-notu">Reddet</button></div>`, true, true);
-    $("#ap-ret-notu").focus();
   },
   "receive": (el, r) => {
     if (!canWrite() || !r || !r.award) return;
@@ -1435,14 +1368,7 @@ const ACTIONS: Record<string, Action> = {
     s.departments = s.departments.filter(d => d.name); s.approvalLimits = s.approvalLimits.filter(l => l.role);
     SET_DRAFT = null; persist("settings", "main", s); toast("Ayarlar kaydedildi");
   },
-  // TMI: paylaştırma karşılaştırmanın içindedir; eski "dağıtım denemesi" bağlantıları oraya kaydırır.
-  "paylastir-git": () => { document.getElementById("sa-paylastir")?.scrollIntoView({ block: "start", behavior: "smooth" }); },
   // TMI: JSON yedek, geri yükleme, örnek veri ve TCMB kaldırıldı (kırmızı çizgi, V-30); işleyicileri de yok.
-  "preset": (el, r) => {
-    if (!r || !canWrite()) return;
-    const p = PRESETS[el.dataset.k ?? ""]; if (!p) return;
-    UI.wDraft = null; const n = clone(r); n.weights = Object.assign({}, p.w); saveRequest(n, `Değerlendirme ağırlıkları: ${p.l}`);
-  },
   "calc": (el, r) => { if (r) calcModal(r, el.dataset.qid); },
   "undo": () => undoLast(),
   "approval-form": (_el, gercek) => {
@@ -1498,7 +1424,6 @@ const ACTIONS: Record<string, Action> = {
   "bulk-rm": el => { bulkRead(); BULK!.cols.splice(+el.dataset.col!, 1); if (!BULK!.cols.length) BULK!.cols.push(bulkBlank("")); bulkCiz(); },
   "bulk-save": () => bulkSave(),
   "bulk-close": () => bulkClose(),
-  "pick-top": (el, r) => { if (!r) return; const top = evaluate(r).ranking[0]; if (!top) return; V.tab = "compare"; render(); teklifSec(top.q.id); $<HTMLElement>(".sa-karar")?.scrollIntoView({ block: "center" }); },
   "export-report": () => offerFile(`satin-alma-harcama-${todayStr()}.csv`, reportCSV())
 };
 // Kaydı durduran eksik uyarı tonunda bildirilir ve satırın altında kalır: bildirim kapanınca da hangi alanın eksik olduğu görünür.
@@ -1575,17 +1500,6 @@ document.addEventListener("input", (e) => {
   if (t.closest("#qform") && t.dataset.alt && draftQ) alternatifDegisti(draftQ, t.dataset.alt);
   if (t.closest("#qform")) { terminEsle(t); readQuoteForm(); updateQuoteLive(); if (t.dataset.alt) altOnDenetim(); return; }
   if (t.closest("#ifo")) { istekFormuOku(); return; }
-  if (t.dataset.w) {
-    const r = S.requests[V.id ?? ""]; if (!r) return;
-    const base: Weights = (UI.wDraft && UI.wDraft.id === r.id) ? UI.wDraft.w : Object.assign({}, r.weights || settings().weights);
-    base[t.dataset.w as keyof Weights] = +t.value; UI.wDraft = { id: r.id, w: base };
-    const tw = sum(CRIT.map(c => +base[c.k] || 0)) || 1;
-    CRIT.forEach(c => { const lab = $("#wv-" + c.k); if (lab) lab.textContent = "%" + nf0.format((+base[c.k] || 0) / tw * 100); });
-    $$(".presets .chip").forEach(b => b.setAttribute("aria-pressed", "false"));
-    const ev2 = evaluate(r, base);
-    const rp = document.getElementById("rank-panel"); if (rp) rp.innerHTML = rankHTML(r, ev2);
-    const vd = $("#verdict"); if (vd) vd.innerHTML = verdictHTML(r, ev2);
-  }
 });
 document.addEventListener("change", (e) => {
   if (!kokIcinde(e)) return;
@@ -1594,8 +1508,6 @@ document.addEventListener("change", (e) => {
   const filt = t.dataset.ch ? ({ "status-filter": "status", "prio-filter": "prio", "dept-filter": "dept", "mcat": "mcat" } as Record<string, "status" | "prio" | "dept" | "mcat">)[t.dataset.ch] : undefined;
   if (filt) { V[filt] = t.value; render(); return; }
   if (t.closest && t.closest("#bulk")) { BULK!.dirty = true; if (t.dataset.bf === "supplierId") bulkRerender(); else { bulkRead(); bulkLive(); } return; }
-  if (t.name === "d-sec") { teklifSec(t.value); return; }
-  if (t.dataset.split) { updateSplitSum(); return; }
   if (t.id === "calc-q") { const r = S.requests[V.id ?? ""]; if (r) calcModal(r, t.value); return; }
   if (t.closest("#qform") && (t.dataset.altAc || t.dataset.altKart)) {
     const r = S.requests[V.id ?? ""]; const id = t.dataset.altAc ?? t.dataset.altKart!;
@@ -1605,7 +1517,6 @@ document.addEventListener("change", (e) => {
   if (t.id === "rfq-gun" || t.id === "rfq-due") sonCevapSenkron(t.id === "rfq-gun" ? "gun" : "tarih");
   if (t.dataset.rfq !== undefined || t.id === "rfq-due" || t.id === "rfq-gun" || t.id === "rfq-prev") { syncRfqPreview(t.id === "rfq-prev"); return; }
   if (t.closest("#ifo")) { istekFormuOku(); return; }
-  if (t.dataset.w && UI.wDraft) { const r = S.requests[V.id ?? ""]; if (r && canWrite()) { const n = clone(r); n.weights = Object.assign({}, UI.wDraft.w); saveRequest(n); } }
 });
 // #205 S2 b: Logo'ya gitmiş siparişin teslim alınmamış kalanı gerekçeyle kapatılır; kapatılan siparişe teslim yazılmaz.
 ACTIONS["order-close"] = (_el, r) => {
@@ -1767,17 +1678,36 @@ ACTIONS["order-invoices"] = (el, r) => {
 // oranıdır (2132-7). Oran bilinmiyorsa KDV hariç kalır. Oran değişince öneri yeniden kurulur; yalnız değişen oran sunucuya gider.
 let planDuzeni: { talepId: string; teklifId: string; paraBirimi: string; satirlar: OdemePlaniSatiri[]; kdvOrani: string | null; kdvSecenekleri: string[]; kdvDegisti: boolean } | null = null;
 const kdvli = (x: number, oran: string | null) => oran === null ? x : Number(belgeToplami(x.toFixed(2), oran).toplam);
-function onerilenPlan(r: PurchaseRequest, o: ReturnType<typeof awardOrders>[number], oran: string | null): OdemePlaniSatiri[] {
+export function onerilenPlan(r: PurchaseRequest, o: ReturnType<typeof awardOrders>[number], oran: string | null): OdemePlaniSatiri[] {
   const toplam = o.items.reduce((t, it) => t + (siparisKalemTutari(r, o, it) ?? 0), 0)
     + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0);
   const avansHaric = siparisSatirTutari(toplam, clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1));
   const avans = kdvli(avansHaric, oran);
   const kalan = Math.round((kdvli(Math.round(toplam * 100) / 100, oran) - avans) * 100) / 100;
-  const baslangic = o.orderDate || todayStr();
-  const yontem = o.q.payMethod ?? "banka";
+  const baslangic = o.orderDate || todayStr(), teslim = o.expectedDate || baslangic;
+  const yontem = o.q.payMethod ?? "banka", genelVade = parseNum(o.q.payDays) || 0;
+  // Sunucudaki varsayılan planla aynı: kalem kendi teslimine ve kendi vadesine düşer, masraf genel vadededir; kuruş birikerek yuvarlanır.
+  const gunler = new Map<string, number>();
+  const ekle = (gun: string, vade: number, tutar: number) => { const v = addDays(gun, vade); gunler.set(v, (gunler.get(v) ?? 0) + tutar); };
+  if (kalemVadeleri(o.q, o.items.map((it) => it.id)).every((v) => v === genelVade)) ekle(teslim, genelVade, 1);
+  else {
+    const mal = o.items.map((it) => ({ it, tutar: siparisKalemTutari(r, o, it) ?? 0 }));
+    for (const { it, tutar } of mal) ekle((r.award?.lines ?? []).find((l) => l.itemId === it.id && l.quoteId === o.qid)?.expectedDate || teslim, o.q.lineTerms?.[it.id]?.pay ?? genelVade, tutar);
+    const masraf = toplam - sum(mal.map((x) => x.tutar));
+    if (masraf > 0) ekle(teslim, genelVade, masraf);
+  }
+  const sirali = [...gunler].sort(([a], [b]) => a.localeCompare(b)), payda = sum(sirali.map(([, x]) => x)) || 1;
+  let birikim = 0, yazilan = 0;
+  const vadeli = sirali.map(([vade, pay], i) => {
+    birikim += pay;
+    const buraya = i === sirali.length - 1 ? kalan : Math.round(kalan * 100 * (birikim / payda)) / 100;
+    const tutar = Math.round((buraya - yazilan) * 100) / 100;
+    yazilan = buraya;
+    return { tur: "vade" as const, vade, yontem, tutar: tutar.toFixed(2) };
+  });
   return [
     ...(avans > 0 ? [{ tur: "avans" as const, vade: baslangic, yontem, tutar: avans.toFixed(2) }] : []),
-    ...(kalan > 0 ? [{ tur: "vade" as const, vade: addDays(o.expectedDate || baslangic, parseNum(o.q.payDays) || 0), yontem, tutar: kalan.toFixed(2) }] : []),
+    ...(kalan > 0 ? vadeli.filter((x) => Number(x.tutar) > 0) : []),
   ];
 }
 function planSatirlariHTML(p: NonNullable<typeof planDuzeni>): string {
@@ -1971,12 +1901,6 @@ ACTIONS["uncancel-req"] = (el, r) => {
   });
 };
 ACTIONS["cancel-req"] = (_el, r) => { if (!r) return; const n = clone(r); n.status = "cancelled"; n.cancelReason = $("#cx-reason").value.trim(); saveRequest(n, "Talep iptal edildi" + (n.cancelReason ? ": " + n.cancelReason : "")); closeModal(); };
-// açılır gelişmiş bölümlerin (ağırlıklar, ayrıntılı tablo) açık/kapalı durumu yeniden çizimde korunur
-document.addEventListener("toggle", (e) => {
-  if (!kokIcinde(e)) return;
-  const d = e.target as HTMLDetailsElement;
-  if (d instanceof HTMLDetailsElement && d.dataset.adv) UI.adv[d.dataset.adv] = d.open;
-}, true);
 document.addEventListener("paste", (e) => {
   if (!kokIcinde(e)) return; if (BULK && (e.target as HTMLElement).closest?.("#bulk")) bulkPaste(e); });
 document.addEventListener("keydown", (e) => {
