@@ -11,13 +11,13 @@ import { toplamEmirleriniKilitle, toplamlariYaz, uretimGirisiEmirleri, YENI_ENGE
 import { refakatEtiketi } from '../kurallar.ts';
 import { emirlerinNetDegisimi, ertelenenKisitlariKos, refakatPartileriBul, sonHareketNo } from '../sorgular.ts';
 import { kalan } from '../uretim-girisi-kurallar.ts';
-import { donulenYer, donusBelgeleri, donusYaz } from './uretim-girisi-fason.ts';
+import { donulenYer, donusBelgeleri, donusYaz, type DonusBelgesi } from './uretim-girisi-fason.ts';
 
 // 4770 D2: kontrol ile kayıt aynı yazmayı koşar; kontrol sonucu okuyup ara noktaya döner, hiçbir satır kalmaz (yalnız kimlik sayaçları ilerler).
 // Stoğun fiş ve bakiye denetimleri işlem sonuna ertelenmiştir: sonuç okunmadan önce koşturulur, yoksa kontrol "olur" der, kayıt reddedilirdi.
 const GERI_AL = cakisma('Üretim girişi kontrolü geri alındı.');
 
-async function yaz(db: Db, kullanici: Kullanici, g: UretimGirisiKontrolGirdisi, belgeler: ReadonlyMap<number, string>, denetimEki: DefterEki): Promise<ToplamSonucu> {
+async function yaz(db: Db, kullanici: Kullanici, g: UretimGirisiKontrolGirdisi, belgeler: ReadonlyMap<number, DonusBelgesi>, denetimEki: DefterEki): Promise<ToplamSonucu> {
   const kayitAdi = async (k: DusulenKayit): Promise<string> => {
     const [kisi, lot] = [await kisiAdlari(db, [k.kisiId]), await lotAdlari(db, [k])];
     const lotAdi = k.refakatPartisiId === null ? null : lot.get(k.refakatPartisiId) ?? null;

@@ -14,7 +14,7 @@ export interface Yuk { birak: string; firmaId: number; noktaId: number; satirlar
 // 5416: depodan gönderim testlerinin ortağı (kendi testi yoktur): üç tür yük, plan ve onay gerçek uçlarla kurulur. describe içinde çağrılır.
 export function depoGonderimOrtami() {
   const {
-    o, istek, cerezler, kisiEkle, yeniSayi, makineKur, adim, kullanici, ilkParcaOnay, terminal, fason, fasonFirmaKur, fasonKabulu, adimaSiparis, karantina, revizyon, surenEmir, bakiye, cikisYap, degerler,
+    o, istek, cerezler, kisiEkle, yeniSayi, makineKur, adim, kullanici, ilkParcaOnay, terminal, fason, fasonFirmaKur, fasonKabulu, adimaSiparis, hizmetSiparisi, karantina, revizyon, surenEmir, bakiye, cikisYap, degerler,
   } = fasonIkiAdimOrtami();
   let yoneticiId = 0, urunNo = 0, projeId = 0, arac = 0, arac2 = 0, sofor = 0, gunNo = 0;
   const tek = async (sql: string, p: unknown[] = []): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
@@ -79,9 +79,10 @@ export function depoGonderimOrtami() {
   }
   const duraklar = async (gun: string, aracId = arac): Promise<number[]> => (await planOku(gun)).rotalar.find((r) => r.aracId === aracId)?.ogeler.flatMap((x) => ('isId' in x ? [x.isId] : [])) ?? [];
 
-  async function fasonYuku(adet: number): Promise<Yuk> {
-    const { firmaId } = await fasonFirmaKur(false);
-    const noktaId = await nokta(firmaId);
+  // ayni: aynı firmaya giden ikinci yük.
+  async function fasonYuku(adet: number, ayni?: Pick<Yuk, 'firmaId' | 'noktaId'>): Promise<Yuk> {
+    const firmaId = ayni?.firmaId ?? (await fasonFirmaKur(false)).firmaId;
+    const noktaId = ayni?.noktaId ?? await nokta(firmaId);
     const e = await surenEmir(firmaId);
     await e.uret(adet);
     return {
@@ -144,9 +145,9 @@ export function depoGonderimOrtami() {
     };
   }
 
-  const TURLER = [['fason', fasonYuku], ['ürün', urunYuku], ['sipariş kalemi', kalemYuku]] as const;
+  const TURLER = [['fason', (adet: number) => fasonYuku(adet)], ['ürün', urunYuku], ['sipariş kalemi', kalemYuku]] as const;
   return {
-    o, istek, kisiEkle, yeniSayi, terminal, fason, fasonFirmaKur, fasonKabulu, adimaSiparis, bakiye, cikisYap, TURLER, fasonYuku, urunYuku, kalemYuku, tek, say, tamam, red, bugun, yeniGun, rol, isler, kalem, isi, gonder, bilgi, geriAl, birak, bosIs, izi,
+    o, istek, kisiEkle, yeniSayi, terminal, fason, fasonFirmaKur, fasonKabulu, adimaSiparis, hizmetSiparisi, bakiye, cikisYap, TURLER, fasonYuku, urunYuku, kalemYuku, tek, say, tamam, red, bugun, yeniGun, rol, isler, kalem, isi, gonder, bilgi, geriAl, birak, bosIs, izi,
     nokta, planOku, plana, planKomutu, yeniArac, onayla, duraklar, urunKalemi, surenUrunEmri, sevkEdilen, siparisSatiri, stokluKart, elde, degerler: () => ({ yoneticiId, urunNo, projeId, arac, arac2, sofor }),
   };
 }

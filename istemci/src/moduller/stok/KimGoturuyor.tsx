@@ -4,13 +4,13 @@ import type { DepoGonderimBilgisi } from '#paylasilan/sozlesme/stok.ts';
 import { Secim } from '../../ortak/arayuz/index.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { bugun, useSoforler, YER_ADI } from '../sevkiyat/disari.ts';
+import { aracAdi } from './getiren.ts';
 import { aracindaKalir, type GonderimSecimi } from './gonderim.ts';
 import { useIslem } from './ortak.tsx';
 
 const SECENEKLER = [{ tasima: 'firma', ad: 'Firma alır' }, { tasima: 'biz', ad: 'Bizim araç' }] as const;
 const kimlikMetni = (id: number | null): string => (id === null ? '' : String(id));
 const kimlikOku = (deger: string): number | null => (deger === '' ? null : Number(deger));
-const aracAdi = (a: { ad: string; plaka: string | null }): string => [a.ad, a.plaka].filter(Boolean).join(' · ');
 
 // Taşımayı önceden kimin, nerede seçtiği. Kişi pencerede başkasını işaretlediyse satır önceki seçimi söyler; işareti o kişi koymuş gibi okunmaz.
 function oncekiMetni({ tasima, secen }: DepoGonderimBilgisi, secim: GonderimSecimi): string | null {

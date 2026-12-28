@@ -117,6 +117,11 @@ export const fasonFazlasiMetni = (k: { emirNo: string; opNo: number; firmada: nu
 export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı dönüş yazılır.';
 export const yalnizFasonDonusuMu = (g: { tur: string; taslakSil?: boolean; satirlar: readonly { fasonIsi?: unknown }[] }): boolean =>
   g.tur === 'satin_alma' && g.taslakSil !== true && g.satirlar.length > 0 && g.satirlar.every((x) => x.fasonIsi !== undefined);
+// 5416: çıkışı geri alınan parça depodadır; firmadan dönmüş gibi kabul edilirse aynı parça hem gidecek hem gelmiş görünür.
+export const gidisiGeriAlinmis = (depoda: number, firmada: number): string =>
+  `${String(depoda)} parça depoda duruyor, çıkışı geri alındı; önce gönderilir. ${firmada === 0 ? 'Firmada kabul edilecek parça yok.' : `Firmadan en çok ${String(firmada)} parça kabul edilir.`}`;
+export const GETIREN_TURU = 'Malı kimin getirdiği yalnız satın alma, fason dönüşü ve diğer girişte yazılır.';
+export const GETIREN_ARACI_BIZDEN = 'Araç ve şoför yalnız malı biz aldığımızda seçilir.';
 // 4560 D3: sonradan bağlamada bağlanacak satır yok, düzeltilmiş ya da zaten bağlı.
 export const SIPARIS_BAGI_BEKLEMIYOR = 'Bu mal kabul satırı sipariş bağı beklemiyor (zaten bağlı ya da belgesi düzeltilmiş).';
 export const SIPARIS_BAGI_HIZMET_DEGIL = 'Fason dönüşü yalnız hizmet sipariş satırına bağlanır.';

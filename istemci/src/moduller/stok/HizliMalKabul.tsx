@@ -8,7 +8,9 @@ import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AMBALAJ_KATALOGU } from './ambalaj.ts';
 import { AmbalajIkonu } from './AmbalajIkonu.tsx';
+import { gecerliGetiren, getirenAlanlari, type GetirenSecimi } from './getiren.ts';
 import { AMBALAJ_TURLERI, lotluMu, LOT_IPUCU, miktarGirdisi } from './gorunum.ts';
+import { KimGetirdi } from './KimGetirdi.tsx';
 import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 import { BirimKarsiligi, IkinciBirimGirdisi, ikinciBirim, kalanMetni, SiparisMiktariGirdisi } from './birim-donusumu.tsx';
 
@@ -23,6 +25,8 @@ export interface BekleyenGiris {
   siparisSatirId: number | null;
   // 3332-2: siparişe sipariş biriminde yazılacak miktar (tartılan kg ya da dönüşümsüz kartta elle).
   siparisMiktari?: string;
+  // 5416: malı kim getirdi; siparişte yazan ya da kişinin seçtiği.
+  getiren?: GetirenSecimi;
 }
 type OkunanMalzeme = Extract<KodCozCevabi, { tur: 'malzeme' }>['ozet'];
 
@@ -30,7 +34,7 @@ type OkunanMalzeme = Extract<KodCozCevabi, { tur: 'malzeme' }>['ozet'];
 export const kopyaSayisi = (sayi: string): number => (Number(sayi) > 0 ? Math.min(99, Math.trunc(Number(sayi))) : 1);
 export function kabulGovdesi(b: BekleyenGiris, konumId: number | null): MalKabulGovdesi {
   return {
-    tur: b.siparisSatirId === null ? 'diger' : 'satin_alma',
+    tur: b.siparisSatirId === null ? 'diger' : 'satin_alma', ...(b.getiren === undefined ? {} : getirenAlanlari(b.getiren)),
     satirlar: [{
       malzemeId: b.malzemeId, miktar: miktarGirdisi(b.miktar), ...(konumId ? { konumId } : {}), parti: b.parti ? { tedarikciPartiNo: b.parti } : null,
       ...(b.siparisSatirId === null ? {} : { siparisSatirId: b.siparisSatirId }),
@@ -70,16 +74,18 @@ export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSati
   const [ambalaj, setAmbalaj] = useState<AmbalajSecimi>('oto');
   const [sayi, setSayi] = useState('');
   const [siparis, setSiparis] = useState(siparisSatirId === undefined ? '' : String(siparisSatirId));
+  const [getirenSecimi, setGetirenSecimi] = useState<GetirenSecimi | null>(null);
   const ad = malzeme.ad ?? malzeme.kod;
   const { komut, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then((c) => { bitti(c.belge.id, kopyaSayisi(sayi), c.belge.no); return c; }), `Mal kabul edildi: ${ad}`);
   // Çift tık tek istek ve tek bildirim (STK-7).
   const kilitli = useGonderimKilidi();
-  const giris = (): BekleyenGiris => ({ malzemeId: malzeme.id, ad, miktar, parti, ambalaj, ambalajSayisi: sayi, siparisSatirId: siparis === SIPARISSIZ ? null : Number(siparis), ...(siparisMiktari ? { siparisMiktari } : {}) });
+  const giris = (): BekleyenGiris => ({ malzemeId: malzeme.id, ad, miktar, parti, ambalaj, ambalajSayisi: sayi, siparisSatirId: siparis === SIPARISSIZ ? null : Number(siparis), ...(siparisMiktari ? { siparisMiktari } : {}), getiren: gecerliGetiren(getirenSecimi, oneri) });
   const secildi = siparis !== '';
   // 3332: seçili sipariş satırının dönüşümü (SiparisSecimi ile aynı sorgu, ikinci istek gitmez).
   const acik = useQuery({ queryKey: anahtarlar.liste('acik-siparis-satirlari', {}), queryFn: () => api.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari') });
   const secilen = acik.data?.satirlar.find((x) => String(x.id) === siparis);
   const d = secilen ? { ...secilen, stokBirimi: secilen.stokBirimi ?? null, donusum: secilen.donusum ?? null } : null;
+  const oneri = secilen?.getiren ?? null;
   const sec = (v: string) => { setSiparis(v); setSiparisMiktari(''); };
   // 4682: GKK isteyen kart yalnız karantinaya girer; raf gönderilirse sunucu kabulü reddeder.
   const hedefKonum = malzeme.gkk ? null : konumId;
@@ -98,6 +104,7 @@ export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSati
         {ambalaj !== 'oto' && <Girdi etiket="Ambalaj sayısı" inputMode="numeric" value={sayi} onChange={(e) => setSayi(e.target.value)} />}
         {malzeme.tur !== 'demirbas' && <Girdi etiket="Tedarikçi parti no" value={parti} onChange={(e) => setParti(e.target.value)} {...(lotluMu(malzeme.tur) ? { ipucu: LOT_IPUCU } : {})} />}
       </div>
+      <KimGetirdi oneri={oneri} secim={getirenSecimi} sec={setGetirenSecimi} kapali={komut.isPending} />
       <div className="tc-stok-eylem">
         <Dugme tur="birincil" type="submit" yukleniyor={komut.isPending} disabled={!secildi}>{malzeme.gkk ? 'Karantinaya teslim al' : konumId ? 'Aktif konuma teslim al' : 'Mal kabul alanına teslim al'}</Dugme>
         {!konumId && !malzeme.gkk && <Dugme tur="ikincil" simge="scan" disabled={!miktar || !secildi} onClick={() => bekleyenAc(giris())}>Rafı okut</Dugme>}

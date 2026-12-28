@@ -6,8 +6,10 @@ import type { BaslangicGeriAlmaDurumu, MalKabulAyrintiCevabi, MalKabulCevabi, Ma
 import { Dugme, DurumKutusu, FazlaRozeti, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { getirenAlanlari, getirenMetni, yazilanSecim, type GetirenSecimi } from './getiren.ts';
 import { CIKIS_NEDENI, HAREKET_ETIKETI, IADE_NEDENI, LOGO_ETIKETI, miktarMetni, zamanMetni } from './gorunum.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
+import { KimGetirdi } from './KimGetirdi.tsx';
 import { SatirListesi, bosSatir, satirGovdesi, type Satir } from './MalKabul.tsx';
 import { IadeMusterisiSecici, SEVK_YOK, iadeEksigi, sevkBilgisi, type IadeMusterisi } from './MusteriIadesi.tsx';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
@@ -98,12 +100,14 @@ export function MalKabulAyrinti() {
   const [duzeltmelerAcik, setDuzeltmelerAcik] = useState(false);
   const [satirlar, setSatirlar] = useState<Satir[]>([]);
   const [musteri, setMusteri] = useState<IadeMusterisi | null>(null);
+  const [getirenSecimi, setGetirenSecimi] = useState<GetirenSecimi | null>(null);
   const b = useQuery({ queryKey: anahtarlar.ayrinti('mal-kabul', id), queryFn: () => api.get<MalKabulAyrintiCevabi>(`/stok/mal-kabuller/${id}`) });
   const { komut, onayPenceresi } = useStokKomutu(
     (g: MalKabulDuzeltGovdesi) => korumaliPost<MalKabulCevabi>(`/stok/mal-kabuller/${id}/duzelt`, g), 'Düzeltme belgesi açıldı; eski belgenin hareketleri ters çevrildi.', () => setAcik(false));
   const duzeltAc = () => {
     if (!b.data) return;
     setMusteri(b.data.belge.musteri ?? null);
+    setGetirenSecimi(b.data.belge.getiren ? yazilanSecim(b.data.belge.getiren) : null);
     setSatirlar(b.data.satirlar.map((s) => ({ ...bosSatir(), kart: String(s.malzemeId), miktar: miktarMetni(s.sayilanMiktar).replace(/\./g, ''),
       ...(s.hedefKonum === null ? {} : { hedefKonumId: String(s.hedefKonum.konumId) }),
       ...(s.iade ? { iadeNedeni: s.iade.neden, iadeSevki: s.iade.sevk === null ? SEVK_YOK : String(s.iade.sevk.hareketId), iadeAciklama: s.iade.aciklama ?? '', iadeSikayeti: s.iade.sikayet?.kimlik ?? '' } : {}),
@@ -133,7 +137,7 @@ export function MalKabulAyrinti() {
             {duzeltebilir && <BaslangicGeriAl id={id} kapali={belge.duzeltenId !== null || belge.duzeltilenId !== null} />}
           </>} />
       ) : (
-        <SayfaBasi baslik={`Mal kabul ${belge.no}`} alt={`${zamanMetni(belge.zaman)} · ${belge.kisiAd ?? '—'}${iade ? ` · müşteri iadesi${belge.musteri ? `: ${belge.musteri.ad}` : ''}` : ''}${belge.irsaliyeNo ? ` · irsaliye ${belge.irsaliyeNo}` : ''}${belge.irsaliyeTarihi ? ` · irsaliye tarihi ${tarihMetni(belge.irsaliyeTarihi)}` : ''}`}
+        <SayfaBasi baslik={`Mal kabul ${belge.no}`} alt={`${zamanMetni(belge.zaman)} · ${belge.kisiAd ?? '—'}${iade ? ` · müşteri iadesi${belge.musteri ? `: ${belge.musteri.ad}` : ''}` : ''}${belge.irsaliyeNo ? ` · irsaliye ${belge.irsaliyeNo}` : ''}${belge.irsaliyeTarihi ? ` · irsaliye tarihi ${tarihMetni(belge.irsaliyeTarihi)}` : ''}${belge.getiren ? ` · ${getirenMetni(belge.getiren)}` : ''}`}
           sag={<>
             {b.data.satirlar.some((s) => s.partiId !== null) && <EtiketMerkeziDugmesi tur="mal-kabul" idler={[id]}>Lot etiketlerini bas</EtiketMerkeziDugmesi>}
             {duzeltebilir && belge.duzeltenId === null && <Dugme simge="edit" onClick={duzeltAc}>Düzelt</Dugme>}
@@ -148,11 +152,13 @@ export function MalKabulAyrinti() {
       <Pencere acik={acik} kapat={() => setAcik(false)} baslik={`${belge.no} düzeltmesi`} tur="yan"
         alt={<>
           <Dugme tur="tehlike" simge="trash" yukleniyor={komut.isPending} onClick={() => komut.mutate({ satirlar: [] })}>Belgeyi tamamen iptal et</Dugme>
-          <Dugme tur="birincil" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor) || eksik !== null} onClick={() => komut.mutate({ satirlar: satirlar.map(satirGovdesi), ...(iade && musteri !== null ? { musteriFirmaId: musteri.id } : {}) })}>Düzeltme belgesi aç</Dugme>
+          <Dugme tur="birincil" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor) || eksik !== null} onClick={() => komut.mutate({ satirlar: satirlar.map(satirGovdesi), ...(iade && musteri !== null ? { musteriFirmaId: musteri.id } : {}), ...(iade || getirenSecimi === null ? {} : getirenAlanlari(getirenSecimi)) })}>Düzeltme belgesi aç</Dugme>
         </>}>
-        <p className="tc-stok-not">Belge değişmez. Eski belgenin bütün hareketleri ters çevrilir ve doğru satırlarla yeni belge açılır. Gelmeyen kalemin miktarını 0 yazın; tamamen iptalde yeni belge satırsız açılır. Eski satırların Logo durumu olduğu gibi kalır.</p>
-        {iade && <IadeMusterisiSecici deger={musteri} degistir={setMusteri} />}
-        <div className="tc-stok-form"><SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={belge.tur} iade={{ musteri, duzeltilenId: id }} /></div>
+        <div className="tc-stok-form">
+          <p className="tc-stok-not">Belge değişmez. Eski belgenin bütün hareketleri ters çevrilir ve doğru satırlarla yeni belge açılır. Gelmeyen kalemin miktarını 0 yazın; tamamen iptalde yeni belge satırsız açılır. Eski satırların Logo durumu olduğu gibi kalır.</p>
+          {iade ? <IadeMusterisiSecici deger={musteri} degistir={setMusteri} /> : <KimGetirdi secim={getirenSecimi} sec={setGetirenSecimi} kapali={komut.isPending} yazilan={belge.getiren ?? null} />}
+          <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={belge.tur} iade={{ musteri, duzeltilenId: id }} />
+        </div>
         {eksik && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{eksik}</p>}
       </Pencere>
       {baslangic && (

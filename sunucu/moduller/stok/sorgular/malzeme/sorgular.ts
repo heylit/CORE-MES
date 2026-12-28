@@ -207,9 +207,10 @@ export const emirlerinSerbestHareketleri = (db: Db, emirIdler: readonly number[]
    SELECT emir AS "emirId", malzeme AS "malzemeId", COALESCE(sum(miktar) FILTER (WHERE girer), 0) - COALESCE(sum(miktar) FILTER (WHERE cikar), 0) AS net,
           COALESCE(sum(miktar) FILTER (WHERE girer AND giris_kaynagi = 'uretim'), 0) AS uretim, COALESCE(sum(miktar) FILTER (WHERE cikar AND hedef_turu IN ('fason', 'yolda')), 0) AS fasona
      FROM y GROUP BY 1, 2`, [emirIdler, malzemeIdler]);
-export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null }): Promise<number> =>
-  (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
-    [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null]))!.id;
+export type Getiren = Pick<MalKabulHam, 'getiren' | 'getirenAracId' | 'getirenSoforKisiId'>;
+export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null; getiren?: Getiren }): Promise<number> =>
+  (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id, getiren, getiren_arac_id, getiren_sofor_kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id',
+    [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null, b.getiren?.getiren ?? null, b.getiren?.getirenAracId ?? null, b.getiren?.getirenSoforKisiId ?? null]))!.id;
 export const malKabulBul = (db: Db, id: number, kilit = false): Promise<MalKabulHam | null> =>
   db.tek(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = $1${kilit ? ' FOR UPDATE OF m' : ''}`, [id]);
 export const satirinMalKabulu = async (db: Db, satirId: number): Promise<number | null> =>
