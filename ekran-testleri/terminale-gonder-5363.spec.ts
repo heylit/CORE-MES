@@ -27,15 +27,16 @@ async function emirAc(page: Page): Promise<{ emirNo: string; isler: Pano['isler'
   throw new Error('atlandı');
 }
 
+// Öteki sayfa ortak sarmalamanın (ortak.ts) dışında açılır; kapanan sokete giden okuma burada yeniden gönderilir.
 async function maddeleriKapat(page: Page): Promise<void> {
   const kapali = <T extends { maddeler: object[] }>(k: T): T => ({ ...k, maddeler: k.maddeler.map((m) => ({ ...m, hal: 'gerekmez' })) });
   await page.route('**/api/arkon/uretim-panosu*', async (r) => {
-    const c = await r.fetch();
+    const c = await r.fetch({ maxRetries: 2 });
     const g = await c.json() as { hazirlik: { isler: { maddeler: object[] }[] } };
     await r.fulfill({ response: c, json: { ...g, hazirlik: { isler: g.hazirlik.isler.map((h) => ({ ...kapali(h), eksik: 0, uyari: 0, tamam: 0, gerekli: 0 })) } } });
   });
   await page.route('**/api/adimli-emirler/adim-matrisi*', async (r) => {
-    const c = await r.fetch();
+    const c = await r.fetch({ maxRetries: 2 });
     const g = await c.json() as { emirler: { adimlar: { maddeler: object[] }[] }[] };
     await r.fulfill({ response: c, json: { ...g, emirler: g.emirler.map((e) => ({ ...e, adimlar: e.adimlar.map(kapali) })) } });
   });
