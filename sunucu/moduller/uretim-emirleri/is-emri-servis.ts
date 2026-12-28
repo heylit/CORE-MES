@@ -2688,9 +2688,9 @@ const kopyalandiBildir = (db: Db, kisiId: number, emirId: number, kopyalar: read
     isEmirleri: kopyalar.map((k) => ({ kaynakIsEmriId: k.kaynak.id, yeniIsEmriId: k.yeniId, kaynakOpNo: k.kaynak.opNo, rotaAdimi: k.kaynak.tur === 'rota' })),
   });
 
-const acikAltPartiVar = async (db: Db, id: number): Promise<boolean> => (await s.altPartilerGetir(db, [id])).some((a) => a.ustEmirId === id && a.durum !== 'iptal');
+export const acikAltPartiVar = async (db: Db, id: number): Promise<boolean> => (await s.altPartilerGetir(db, [id])).some((a) => a.ustEmirId === id && a.durum !== 'iptal');
 
-const kolDurumu = (e: UstEmirSatiri, isEmirleri: readonly IsEmriSatiri[], altPartili: boolean): KolDurumu => ({
+export const kolDurumu = (e: UstEmirSatiri, isEmirleri: readonly IsEmriSatiri[], altPartili: boolean): KolDurumu => ({
   ustEmirId: e.ustEmirId, birlesmeOpNo: e.birlesmeOpNo, durum: e.durum, arsiv: e.arsiv, acikAltPartiVar: altPartili, isEmirleri,
 });
 
