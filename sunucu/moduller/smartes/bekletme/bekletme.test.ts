@@ -13,12 +13,13 @@ import { degisiklikKarariCozucusuKaydet, emirIptalEt, emirAdimlari, smartesHarek
 import { VARSAYILAN_AD_ALANI } from '../ayar.ts';
 import { esle } from '../elle-esleme/servis.ts';
 import { gonderimIste, gonderimOnizle } from '../elle-gonderim/servis.ts';
+import { eskiAcikKapat, eskiAcikListesi } from '../eski-acik/servis.ts';
 import { smartesIstemcisiKur } from '../istemci.ts';
 import { gonderimTetiginiSifirla, gonderimTiki } from '../isler.ts';
 import { kapatmaIste } from '../kapatma/servis.ts';
 import { ROZET_NEDENI_AZAMI } from '../kurallar.ts';
 import { sahteSmartesAc, type SahteSmartes } from '../sahte-smartes.ts';
-import { emirDurumlari, gidenEmirleri, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
+import { duranlariYenidenGonder, emirDurumlari, gidenEmirleri, gidenIzleme, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
 import { smartesTarihi } from '../soap.ts';
 import { BEKLETME_AYARI, bekletmeRozeti, BULUNAMADI, CALISMA_SURUYOR, ZATEN_BITMIS, ZATEN_PASIF } from './kurallar.ts';
 
@@ -75,6 +76,7 @@ describe('5410 beklemedeki emir SmartES\'te (gerçek PostgreSQL, sahte SmartES)'
   let [yoneticiId, projeId, tipId, merkezId, sayac] = [0, 0, 0, 0, 0];
   let oncekiCozucu: ReturnType<typeof degisiklikKarariCozucusuKaydet> = null;
   let simdi = Date.parse('2026-11-02T08:00:00Z');
+  interface Emir { id: number; adim: number }
   interface IsEmri { id: number; no: string; stok: string; adet: number; pasif: boolean; bitti: boolean; erp: string; tarih: Date }
   let isler: IsEmri[] = [];
   let calismalar: Satir[] = [];
@@ -177,7 +179,8 @@ describe('5410 beklemedeki emir SmartES\'te (gerçek PostgreSQL, sahte SmartES)'
       return { tur: 'skaler', etkilenen: 1 };
     });
     sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(calismalar));
-    simdi += GUN;
+    // Her test sabah başlar: gün dönümü teste denk gelirse otomatik kipte plan tarihi değişir ve gönderilmiş işler yeniden gider.
+    simdi = (Math.floor(simdi / GUN) + 1) * GUN + 8 * SAAT;
     await ayar('smartes.baglanti', true);
     await ayar(BEKLETME_AYARI, true);
   });
@@ -836,5 +839,375 @@ describe('5410 beklemedeki emir SmartES\'te (gerçek PostgreSQL, sahte SmartES)'
     await tur();
     const liste = await o().vt.tx((db) => gidenEmirleri(db, { sayfa: 1 }, istemci()));
     assert.deepEqual(liste.emirler.find((x) => x.emirId === g.id)?.adimlar.map((a) => [a.durum, a.neden]), [['pasif', 'Emir beklemede; bekletme kalkınca açılır']]);
+  });
+
+  // 5424: SmartES listesi planlanan başlangıçla süzülür ve bugünde biter; kapanış ve değişiklik listede çıkmayan işe de gider.
+  const adimBitir = (isEmriId: number) => o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 40 WHERE id = $1", [isEmriId]);
+  const iptalEt = (emirId: number) => o().vt.tx(async (db) => emirIptalEt(db, (await kullaniciYukle(db, yoneticiId))!, emirId));
+  const numarayla = (no: string) => sahte.cagrilar.filter((c) => c.metot === 'WorkordersList' && c.parametreler['WorkOrderNo'] === no).length;
+  for (const kip of ['elle', 'otomatik'] as const) for (const [ad, gun] of [['yarına', 1], ['haftaya', 7], ['geçen ay', -45]] as const) {
+    test(`5424 (${kip}): ${ad} planlı iş iptalde pasif olur, bitince biter, adedi değişince güncellenir`, async () => {
+      await ayar('smartes.gonderim-kipi', kip);
+      const [iptal, biten, degisen, bugunku] = [await gonderilmis(), await gonderilmis(), await gonderilmis(), await gonderilmis()].map((e) => ({ id: e.id, adim: e.adimlar[0]! })) as [Emir, Emir, Emir, Emir];
+      for (const e of [iptal, biten, degisen]) kayitli(e.adim).tarih = new Date(simdi + gun * GUN);
+      await iptalEt(iptal.id);
+      await adimBitir(biten.adim);
+      await adimBitir(bugunku.adim);
+      await adetYaz(degisen.id, 50);
+      if (kip === 'elle') await gonder([degisen.adim]);
+      sahte.cagrilar.length = 0;
+      await tur();
+      assert.deepEqual([iptal, biten, degisen, bugunku].map((e) => { const x = kayitli(e.adim); return [x.pasif, x.bitti, x.adet]; }), [[true, false, 40], [false, true, 40], [false, false, 50], [false, true, 40]]);
+      assert.deepEqual([iptal, biten, degisen, bugunku].map((e) => numarayla(kayitli(e.adim).no)), [1, 1, 1, 0]);
+    });
+  }
+
+  test('5424: beklerken pasife alınan ileri tarihli iş bitince SmartES\'te de biter', async () => {
+    const e = await gonderilmis();
+    kayitli(e.adimlar[0]!).tarih = new Date(simdi + 7 * GUN);
+    await beklet(e.id);
+    await tur();
+    assert.equal(kayitli(e.adimlar[0]!).pasif, true);
+    await adimBitir(e.adimlar[0]!);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, kayitli(e.adimlar[0]!).bitti], [false, true]);
+  });
+
+  test('5424: SmartES\'te bulunamayan işin kapanışı nedenini yazar, her tur yeniden okunmaz ve ötekilerin kapanmasını durdurmaz', async () => {
+    const yok = await gonderilmis(11);
+    const numaralar = yok.adimlar.map((a) => kayitli(a).no);
+    isler = [];
+    const var_ = await gonderilmis();
+    await iptalEt(yok.id);
+    await tur();
+    assert.deepEqual([yazmalar(), numaralar.filter((no) => numarayla(no) > 0).length], [[], 10]);
+    const g = await o().sahip.tek<{ durum: string; hata: string; bekler: boolean }>("SELECT durum, son_hata AS hata, sonraki_deneme IS NOT NULL AS bekler FROM smartes_giden WHERE is_emri_id = $1", [yok.adimlar[0]]);
+    assert.deepEqual([g?.durum, g?.bekler], ['hata', true]);
+    assert.match(g?.hata ?? '', /bulunamadı/);
+    await adimBitir(var_.adimlar[0]!);
+    sahte.cagrilar.length = 0;
+    simdi += 20_000;
+    gonderimTetiginiSifirla(() => new Date(simdi));
+    await gonderimTiki(o().vt, () => new Date(simdi), turOrtami);
+    assert.equal(kayitli(var_.adimlar[0]!).bitti, true);
+    assert.equal(numaralar.filter((no) => numarayla(no) > 0).length, 1);
+  });
+
+  test('5424: listede çıkmayan işler okunurken SmartES cevap vermezse aynı turda bir daha sorulmaz; sonraki turda hepsi kapanır', async () => {
+    const e = await gonderilmis(8);
+    for (const a of e.adimlar) kayitli(a).tarih = new Date(simdi + 7 * GUN);
+    await iptalEt(e.id);
+    const asil = turOrtami.istemci!;
+    let sorulan = 0;
+    turOrtami.istemci = { ...asil, liste: async (metot, p, ...kalan) => {
+      if (!p.some(([ad, deger]) => ad === 'WorkOrderNo' && deger !== '')) return asil.liste(metot, p, ...kalan);
+      sorulan += 1;
+      return { tur: 'zaman-asimi', ileti: 'ORN cevap yok' };
+    } };
+    await tur();
+    turOrtami.istemci = asil;
+    assert.deepEqual([sorulan, yazmalar()], [1, []]);
+    assert.match((await rozet(e.id)).toplam.neden ?? '', /süre okunamadı/);
+    await tur();
+    assert.deepEqual([e.adimlar.map((a) => kayitli(a).pasif), new Set(await adimRozetleri(e.id))], [Array.from({ length: 8 }, () => true), new Set(['gonderildi'])]);
+  });
+
+  test('5424: SmartES\'te bulunamayan işin rozeti "SmartES\'te var" demez; bağ koparılınca iptal emrin adımı bir daha sorulmaz', async () => {
+    const e = await gonderilmis();
+    const [adim] = e.adimlar;
+    const { no } = kayitli(adim!);
+    // Numarayla okuma OP 10 sorulunca OP 100'ü de getirir; onun süresi bu işin sayılmaz.
+    isler = [{ ...kayitli(adim!), no: `${no}0`, erp: '' }];
+    await iptalEt(e.id);
+    await tur();
+    assert.deepEqual(yazmalar(), []);
+    const [a] = (await rozet(e.id)).adimlar;
+    assert.equal(a!.durum, 'guncelleme-bekliyor');
+    assert.match(a!.neden ?? '', /^SmartES'te bulunamadı: /);
+    await tamam('/smartes/bag-kopar', { isEmriId: adim, no, gerekce: 'ORN silindi' });
+    simdi += 2 * SAAT;
+    sahte.cagrilar.length = 0;
+    await tur();
+    assert.deepEqual([numarayla(no), await adimRozetleri(e.id)], [0, ['adim-disi']]);
+  });
+
+  test('5424: bulunamayan 25 iş varken yeni biten iş sıra bulur', async () => {
+    const [x, y, yeni] = [await gonderilmis(12), await gonderilmis(13), await gonderilmis()];
+    const is_ = kayitli(yeni.adimlar[0]!);
+    isler = [is_];
+    await iptalEt(x.id);
+    await iptalEt(y.id);
+    await adimBitir(yeni.adimlar[0]!);
+    for (let n = 0; n < 3; n += 1) await tur();
+    assert.equal(is_.bitti, true);
+  });
+
+  for (const kip of ['elle', 'otomatik'] as const) test(`5424 (${kip}): kapanışı okunamadığı için bekleyen iş geri açılırsa SmartES'te açık kalır`, async () => {
+    await ayar('smartes.gonderim-kipi', kip);
+    const e = await gonderilmis();
+    await adimBitir(e.adimlar[0]!);
+    const asil = sahte.isleyiciler.get('WorkordersList')!;
+    sahte.isleyiciler.set('WorkordersList', () => ({ tur: 'fault', ileti: 'ORN' }));
+    await tur();
+    sahte.isleyiciler.set('WorkordersList', asil);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', bitis = NULL, saglam_adet = NULL WHERE id = $1", [e.adimlar[0]]);
+    await tur();
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).bitti, kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id)], [false, false, ['gonderildi']]);
+  });
+
+  // 5424: sürüm kurulurken birikmiş kapanış kişiyi bekler. Göçteki gibi o anda açık olan her iş imlenir.
+  const kurulum = () => o().sahip.sorgu("INSERT INTO smartes_eski_acik (is_emri_id) SELECT is_emri_id FROM smartes_giden WHERE durum <> 'kapandi' AND ozet IS NOT NULL AND smartes_id IS NULL");
+  const imliler = async () => (await o().sahip.sorgu<{ id: number }>('SELECT is_emri_id AS id FROM smartes_eski_acik ORDER BY 1')).map((x) => x.id);
+  const eskiler = async () => (await o().vt.tx((db) => eskiAcikListesi(db, new Date(simdi)))).satirlar;
+  const kapatIste = (idler: number[]) => o().vt.tx((db) => eskiAcikKapat(db, idler, istemci(), new Date(simdi)));
+  const hal = (isEmriId: number) => { const x = kayitli(isEmriId); return x.bitti ? 'bitti' : x.pasif ? 'pasif' : 'acik'; };
+  const adimSil = (emirId: number) => o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [emirId]);
+  for (const kip of ['elle', 'otomatik'] as const) test(`5424 K1-K4 (${kip}): kurulumda birikmiş iş kendiliğinden kapanmaz, seçilen kapanır; kurulumdan sonra biten kendiliğinden kapanır`, async () => {
+    await ayar('smartes.gonderim-kipi', kip);
+    const [biten, iptal, silinen, sonra, secilmeyen] = [await gonderilmis(), await gonderilmis(), await gonderilmis(), await gonderilmis(), await gonderilmis()].map((e) => ({ id: e.id, adim: e.adimlar[0]! })) as [Emir, Emir, Emir, Emir, Emir];
+    for (const e of [biten, iptal, silinen, secilmeyen]) kayitli(e.adim).tarih = new Date(simdi + 2 * GUN);
+    await adimBitir(biten.adim);
+    await adimBitir(secilmeyen.adim);
+    await iptalEt(iptal.id);
+    await adimSil(silinen.id);
+    await kurulum();
+    await tur();
+    assert.deepEqual([yazmalar(), await imliler()], [[], [biten, iptal, silinen, secilmeyen].map((e) => e.adim).sort((a, b) => a - b)]);
+    assert.deepEqual((await eskiler()).map((x) => [x.isEmriId, x.neden, x.durum]), [[biten.adim, 'bitti', 'bekliyor'], [iptal.adim, 'iptal', 'bekliyor'], [silinen.adim, 'silindi', 'bekliyor'], [secilmeyen.adim, 'bitti', 'bekliyor']]);
+    await iptalEt(sonra.id);
+    // Planlı günü gelip SmartES listesine girince de kapanmaz.
+    simdi += 3 * GUN;
+    await tur();
+    await tur();
+    assert.deepEqual([biten, iptal, silinen, secilmeyen, sonra].map((e) => hal(e.adim)), ['acik', 'acik', 'acik', 'acik', 'pasif']);
+    await kapatIste([biten.adim, iptal.adim, silinen.adim]);
+    assert.deepEqual((await eskiler()).map((x) => x.durum), ['sirada', 'sirada', 'sirada', 'bekliyor']);
+    await tur();
+    assert.deepEqual([biten, iptal, silinen, secilmeyen].map((e) => hal(e.adim)), ['bitti', 'pasif', 'pasif', 'acik']);
+    assert.deepEqual((await eskiler()).map((x) => x.isEmriId), [secilmeyen.adim]);
+    await tur();
+    assert.deepEqual(await imliler(), [secilmeyen.adim]);
+  });
+
+  test('5424 K4, K8: SmartES\'te bulunamayan iş nedeniyle listede kalır; yeniden gönderme imli işi kapatmaz, yeniden seçilince beklemeden denenir', async () => {
+    const e = await gonderilmis();
+    const is_ = kayitli(e.adimlar[0]!);
+    await adimBitir(e.adimlar[0]!);
+    isler = [];
+    await tur();
+    await kurulum();
+    await o().vt.tx((db) => duranlariYenidenGonder(db, yoneticiId, e.adimlar));
+    isler = [is_];
+    await tur();
+    assert.equal(is_.bitti, false);
+    isler = [];
+    await kapatIste(e.adimlar);
+    await tur();
+    const [satir] = await eskiler();
+    assert.deepEqual([satir!.durum, satir!.sonrakiDeneme !== null], ['olmadi', true]);
+    assert.match(satir!.hata ?? '', /bulunamadı/);
+    isler = [is_];
+    await kapatIste(e.adimlar);
+    assert.equal((await eskiler())[0]!.durum, 'sirada');
+    simdi += 20_000;
+    await tur();
+    assert.deepEqual([is_.bitti, await eskiler()], [true, []]);
+  });
+
+  test('5424 K5, K7: geri açılan işin imi bağlantı kapalıyken de kalkar, sonra bitince kendiliğinden kapanır; bağlantı kapalıyken istek reddedilir', async () => {
+    const [geri, eski] = [await gonderilmis(), await gonderilmis()];
+    await adimBitir(geri.adimlar[0]!);
+    await adimBitir(eski.adimlar[0]!);
+    await kurulum();
+    await tur();
+    await ayar('smartes.baglanti', false);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', bitis = NULL, saglam_adet = NULL WHERE id = $1", [geri.adimlar[0]]);
+    await tur();
+    assert.deepEqual([await imliler(), (await eskiler()).length], [eski.adimlar, 1]);
+    await assert.rejects(kapatIste(eski.adimlar), /bağlantısı kapalı/);
+    await ayar('smartes.baglanti', true);
+    await adimBitir(geri.adimlar[0]!);
+    await tur();
+    assert.deepEqual([hal(geri.adimlar[0]!), hal(eski.adimlar[0]!)], ['bitti', 'acik']);
+  });
+
+  test('5424 K6: listede olmayan iş seçilirse hiçbiri istenmez; iki istek tek kapanış yazar', async () => {
+    const [eski, yuruyen] = [await gonderilmis(), await gonderilmis()];
+    await adimBitir(eski.adimlar[0]!);
+    await kurulum();
+    await assert.rejects(kapatIste([eski.adimlar[0]!, yuruyen.adimlar[0]!]), /1 tanesi artık bu listede değil/);
+    assert.equal((await eskiler())[0]!.durum, 'bekliyor');
+    await Promise.all([kapatIste(eski.adimlar), kapatIste(eski.adimlar)]);
+    await tur();
+    await tur();
+    assert.equal(yazmalar().length, 1);
+    await assert.rejects(kapatIste(eski.adimlar), /artık bu listede değil/);
+  });
+
+  test('5424 K9, K10: numarası yeniden kullanılan silinmiş adım ve elle eşlenen kayıt listeye girmez, kapanmaz', async () => {
+    const [silinen, yeni, eslenen] = [await gonderilmis(), await gonderilmis(), await gonderilmis()];
+    const { no } = kayitli(silinen.adimlar[0]!);
+    await adimSil(silinen.id);
+    await o().sahip.sorgu('UPDATE smartes_giden SET smartes_is_emri_no = $2 WHERE is_emri_id = $1', [yeni.adimlar[0], no]);
+    await o().sahip.sorgu('UPDATE smartes_giden SET smartes_id = 123, bag_zamani = now() WHERE is_emri_id = $1', [eslenen.adimlar[0]]);
+    await adimBitir(eslenen.adimlar[0]!);
+    await kurulum();
+    assert.deepEqual(await eskiler(), []);
+    await tur();
+    await tur();
+    assert.deepEqual([yazmalar(), await imliler(), await o().sahip.tek('SELECT 1 FROM smartes_giden WHERE is_emri_id = $1', [silinen.adimlar[0]])], [[], [], null]);
+  });
+
+  test('5424: SmartES\'te açık mı ve çalışma sürüyor mu son okumadan yazılır; uç yetkisi ve denetim kaydı', async () => {
+    const e = await gonderilmis();
+    const { no, id } = kayitli(e.adimlar[0]!);
+    await adimBitir(e.adimlar[0]!);
+    await kurulum();
+    assert.deepEqual((await eskiler()).map((x) => [x.smartesNo, x.smartesAcik, x.calisiyor, x.opNo, x.planli !== null]), [[no, null, false, 10, true]]);
+    await o().sahip.sorgu("INSERT INTO smartes_is_emri (smartes_id, smartes_no, pasif, bitti, ham, durum, is_emri_id, ilk_okuma, son_okuma) VALUES ($1, $2, false, false, '{}', 'core', $3, now(), now())", [id, no, e.adimlar[0]]);
+    assert.equal((await eskiler())[0]!.smartesAcik, true);
+    await o().sahip.sorgu('DELETE FROM smartes_is_emri');
+    const liste = await app.inject({ method: 'GET', url: '/api/smartes/eski-acik', headers: { cookie: yonetici } });
+    assert.equal(liste.statusCode, 200);
+    assert.equal((liste.json() as { toplam: number }).toplam, 1);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/smartes/eski-acik' })).statusCode, 401);
+  });
+
+  for (const kip of ['elle', 'otomatik'] as const) test(`5424 P1, P2 (${kip}): 25 eski iş yeni biteni bekletmez; hepsi seçilince turlar beklemeden sürer`, async () => {
+    await ayar('smartes.gonderim-kipi', kip);
+    const [x, y, yeni] = [await gonderilmis(12), await gonderilmis(13), await gonderilmis()];
+    await iptalEt(x.id);
+    await iptalEt(y.id);
+    await kurulum();
+    await adimBitir(yeni.adimlar[0]!);
+    // İlk turdan önce biten iş eskisinden ayrılamaz: listeye düşer.
+    await tur();
+    assert.deepEqual([hal(yeni.adimlar[0]!), (await eskiler()).length], ['acik', 26]);
+    const sonra = await gonderilmis();
+    await adimBitir(sonra.adimlar[0]!);
+    await tur();
+    const eski = [...x.adimlar, ...y.adimlar];
+    assert.deepEqual([hal(sonra.adimlar[0]!), eski.filter((a) => hal(a) !== 'acik').length], ['bitti', 0]);
+    await kapatIste(eski);
+    await tur();
+    assert.equal(eski.filter((a) => hal(a) === 'pasif').length, 10);
+    await tetikli();
+    await tetikli();
+    assert.equal(eski.filter((a) => hal(a) === 'pasif').length, 25);
+    const okunan = okumalar();
+    await tetikli();
+    assert.equal(okumalar(), okunan);
+  });
+
+  for (const kip of ['elle', 'otomatik'] as const) test(`5424 P3, P5, P6 (${kip}): vakti gelmiş ve durmuş hata satırı da bekler, izlemede görünmez; ilk seçimde denenir; seçilmişken geri açılan iş kapanmaz`, async () => {
+    await ayar('smartes.gonderim-kipi', kip);
+    const [vakti, durmus, geri] = [await gonderilmis(), await gonderilmis(), await gonderilmis()];
+    for (const e of [vakti, durmus, geri]) await adimBitir(e.adimlar[0]!);
+    await o().sahip.sorgu("UPDATE smartes_giden SET durum = 'hata', son_hata = 'ORN ret', ardisik_hata = 4, sonraki_deneme = CASE WHEN is_emri_id = $1 THEN son_deneme END WHERE is_emri_id = ANY($2)", [vakti.adimlar[0], [...vakti.adimlar, ...durmus.adimlar]]);
+    await kurulum();
+    for (let n = 0; n < 3; n += 1) await tur();
+    assert.deepEqual([vakti, durmus, geri].map((e) => hal(e.adimlar[0]!)), ['acik', 'acik', 'acik']);
+    assert.deepEqual((await o().vt.tx((db) => gidenIzleme(db))).belgeler, []);
+    assert.deepEqual([await adimRozetleri(vakti.id), await adimRozetleri(geri.id)], [['acik-kaldi'], ['acik-kaldi']]);
+    await kapatIste([vakti, durmus, geri].map((e) => e.adimlar[0]!));
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', bitis = NULL, saglam_adet = NULL WHERE id = $1", [geri.adimlar[0]]);
+    await tur();
+    assert.deepEqual([[vakti, durmus, geri].map((e) => hal(e.adimlar[0]!)), await eskiler()], [['bitti', 'bitti', 'acik'], []]);
+  });
+
+  test('5424 P4: gönderilen değerleri okunamayan iş "Sırada" kalmaz, nedenini yazar; eski biçim kayıt listeye girmez', async () => {
+    const [bozuk, eskiBicim] = [await gonderilmis(), await gonderilmis()];
+    for (const e of [bozuk, eskiBicim]) await adimBitir(e.adimlar[0]!);
+    await o().sahip.sorgu("UPDATE smartes_giden SET ozet = '[[1]]' WHERE is_emri_id = $1", [bozuk.adimlar[0]]);
+    await o().sahip.sorgu('UPDATE smartes_giden SET ozet = $2 WHERE is_emri_id = $1', [eskiBicim.adimlar[0], '[["WorkOrderNo","ORN"]]']);
+    await kurulum();
+    assert.deepEqual((await eskiler()).map((x) => x.isEmriId), bozuk.adimlar);
+    await assert.rejects(kapatIste(eskiBicim.adimlar), /artık bu listede değil/);
+    await kapatIste(bozuk.adimlar);
+    await tur();
+    const [satir] = await eskiler();
+    assert.deepEqual([satir!.durum, yazmalar()], ['olmadi', []]);
+    assert.match(satir!.hata ?? '', /elle kapatın/);
+  });
+
+  test('5424 P8: otomatik kipte listeye düşen taslak iş, kip elleye alınınca "Sırada" kalmaz: listeden düşer ve SmartES\'te açık kalır', async () => {
+    await ayar('smartes.gonderim-kipi', 'otomatik');
+    const e = await gonderilmis();
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak' WHERE id = $1", [e.id]);
+    await kurulum();
+    await tur();
+    assert.deepEqual((await eskiler()).map((x) => x.neden), ['liste-disi']);
+    await kapatIste(e.adimlar);
+    await ayar('smartes.gonderim-kipi', 'elle');
+    await tur();
+    assert.deepEqual([hal(e.adimlar[0]!), await imliler()], ['acik', []]);
+  });
+
+  test('5424 K11: SmartES sayfasını gören ama emir açamayan listeyi okur, kapatamaz', async () => {
+    const e = await gonderilmis();
+    await adimBitir(e.adimlar[0]!);
+    await kurulum();
+    const kisi = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN okur', kullaniciAdi: 'eb-okur', parola: PAROLA }));
+    await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('orn_smartes_okur', 'ORN SmartES okur')");
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'sayfa.smartes' FROM rol WHERE kod = 'orn_smartes_okur'");
+    await o().sahip.sorgu("UPDATE kisi_rolu SET rol_id = (SELECT id FROM rol WHERE kod = 'orn_smartes_okur') WHERE kisi_id = $1", [kisi]);
+    const okur = String((await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'eb-okur', parola: PAROLA } })).headers['set-cookie']).split(';')[0] ?? '';
+    assert.equal((await app.inject({ method: 'GET', url: '/api/smartes/eski-acik', headers: { cookie: okur } })).statusCode, 200);
+    const c = await app.inject({ method: 'POST', url: '/api/smartes/eski-acik/kapat', headers: { cookie: okur, 'istek-kimligi': randomUUID() }, payload: { isEmirleri: e.adimlar } });
+    assert.deepEqual([c.statusCode, (await eskiler())[0]!.durum], [403, 'bekliyor']);
+  });
+  test('5424: süren çalışma ve son okumanın saati satırda yazar', async () => {
+    const e = await gonderilmis();
+    await adimBitir(e.adimlar[0]!);
+    await kurulum();
+    const { no } = kayitli(e.adimlar[0]!);
+    await o().sahip.sorgu("INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, baslangic, ham, ilk_okuma, son_okuma) VALUES (999001, $1, now(), '{}', now(), now())", [no]);
+    assert.equal((await eskiler())[0]!.calisiyor, true);
+    await o().sahip.sorgu('UPDATE smartes_is_emri_durumu SET bitis = now() WHERE smartes_id = 999001');
+    assert.equal((await eskiler())[0]!.calisiyor, false);
+  });
+  test('5424 P9: 200 satır döner, toplam gerçek sayıdır; sonradan elle eşlenen iş listeden düşer', async () => {
+    const e = await gonderilmis();
+    await adimBitir(e.adimlar[0]!);
+    await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, ozet, durum, son_deneme) SELECT 5000000 + n, 'ORNZ-' || n, (SELECT ozet FROM smartes_giden WHERE is_emri_id = $1), 'gonderildi', now() FROM generate_series(1, 200) n", [e.adimlar[0]]);
+    await kurulum();
+    const say = async () => { const l = await o().vt.tx((db) => eskiAcikListesi(db, new Date(simdi))); return [l.toplam, l.satirlar.length]; };
+    assert.deepEqual(await say(), [201, 200]);
+    await o().sahip.sorgu('UPDATE smartes_giden SET smartes_id = 123, bag_zamani = now() WHERE is_emri_id = $1', [e.adimlar[0]]);
+    assert.deepEqual(await say(), [200, 200]);
+  });
+  test('5424: seçilen işler SmartES\'te bulunamasa da turlar beklemeden sürer, yeniden seçilenin beklemesi baştan başlar', async () => {
+    const e = await gonderilmis(13);
+    await iptalEt(e.id);
+    await kurulum();
+    isler = [];
+    await o().sahip.sorgu("UPDATE smartes_giden SET durum = 'hata', son_hata = 'ORN', ardisik_hata = 5, sonraki_deneme = NULL");
+    await kapatIste(e.adimlar);
+    await tur();
+    await tetikli();
+    const l = await eskiler();
+    assert.deepEqual(l.map((x) => x.durum), e.adimlar.map(() => 'olmadi'));
+    for (const x of l) assert.ok(Date.parse(x.sonrakiDeneme!) - simdi <= DK);
+  });
+  test('5424: SmartES cevap vermezken seçilen işler için yalnız yedek turda denenir', async () => {
+    await ayar('smartes.sure-gonderimi', true);
+    try {
+      const e = await gonderilmis(12);
+      await iptalEt(e.id);
+      await kurulum();
+      await tur();
+      await kapatIste(e.adimlar);
+      const gercek = turOrtami.istemci!;
+      let cagri = 0;
+      turOrtami = { ...turOrtami, istemci: { ...gercek, skaler: async () => { cagri += 1; return { tur: 'ag', ileti: 'ORN' } as never; } } };
+      await tur();
+      for (let n = 0; n < 10; n += 1) await tetikli();
+      assert.equal(cagri, 1);
+      turOrtami = { ...turOrtami, istemci: gercek };
+      await tur();
+      await tetikli();
+      assert.deepEqual([...new Set(e.adimlar.map(hal))], ['pasif']);
+    } finally { await ayar('smartes.sure-gonderimi', false); }
   });
 });

@@ -5,7 +5,7 @@
 .tc-et-satir b { font-variant-numeric: tabular-nums; }
 .tc-et-satir small { display: inline-flex; align-items: center; gap: var(--pay-ince); font-size: var(--yazi-s); font-weight: 700; white-space: nowrap; color: var(--hold); }
 .tc-et-satir[data-durum='tamam'] small { color: var(--sig-yazi); }
-.tc-et-satir:is([data-durum='bos'], [data-durum='yetkisiz'], [data-durum='okunmadi']) small:not([data-hatali]) { color: var(--muted); font-weight: 400; }
+.tc-et-satir:is([data-durum='bos'], [data-durum='yetkisiz'], [data-durum='okunmadi'], [data-durum='gitti']) small:not([data-hatali]) { color: var(--muted); font-weight: 400; }
 .tc-et-satir[data-durum='bos'] { cursor: default; }
 .tc-et-satir small[data-hatali] { display: inline; white-space: normal; text-align: end; color: var(--stop); }
 .tc-et-satir small[data-hatali] > .tc-simge { display: inline-block; margin-inline-end: var(--pay-ince); vertical-align: middle; }
@@ -30,6 +30,8 @@
 .tc-et-hatali .tc-dugme { min-block-size: var(--dokunma); }
 .tc-et-hatali :is(.tc-et-rozetler, .tc-et-dugmeler) { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--b-2); }
 .tc-et-hatali .tc-et-kod { white-space: nowrap; }
+/* 5429: alınmış teslimin etiketi ve işi biten hatalı kapalı durur. */
+.tc-et-onceki > .tc-acilir-bolum-icerik { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); }
 .tc-et-bos { margin: 0; padding: var(--b-3); border: var(--cizgi-ince) dashed var(--edge); border-radius: var(--yari-2); color: var(--muted); font-size: var(--yazi-s); }
 /* Baskı iletisi pencerenin içinde: pencere ekranı kapladığında köşedeki bildirim arkada kalırdı. Yapışkan: düğme aşağıdayken de görünür. */
 .tc-et-iletiler { position: sticky; inset-block-start: 0; z-index: 1; display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; background: var(--panel-solid); box-shadow: 0 calc(var(--b-5) * -1) 0 0 var(--panel-solid); }

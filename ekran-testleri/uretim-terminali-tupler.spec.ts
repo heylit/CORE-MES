@@ -590,7 +590,7 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
     await expect(isAdimi(page, 'et')).toContainText('3 hazır', { timeout: 15_000 });
     const malzeme = await malzemeAc(page);
     await expect(malzeme.locator('.tc-sp-giden p')).toHaveText(/Gitti\s*15\s*Burada\s*3/);
-    await expect(malzeme.getByRole('button', { name: 'Etiketler: 15 / 18 etiketli, 3 basılacak' })).toBeVisible();
+    await expect(malzeme.getByRole('button', { name: 'Etiketler: 0 / 3 etiketli, 3 basılacak' })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
     // D4: Teslim et de parça sayar; 2 parça yazınca sunucuya 1 kg gider.
     const giden: unknown[] = [];
@@ -605,7 +605,8 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
 });
 
 // 4569 a (B): Çıkan tüpünün altında etiket satırı (etiketli / toplam, basılacak); dokununca Etiketler penceresi: basılacak sepet kartları ve
-// basılan etiketler. Satır tüplere binmez, kesilmez; pencere yatay taşmaz. Toplam teslim edilen 3 + çıkan 4 adet; etiketli 3 + üretim etiketli 1.
+// basılan etiketler. Satır tüplere binmez, kesilmez; pencere yatay taşmaz. Sayı burada duran 4 adettir, giden 3 sayılmaz;
+// alınmış teslimin etiketi kapalı "Önceki etiketler" bölümündedir (5429).
 test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
   test.use({ hesap: 'ornek.operator1' });
   test('satır giden özetiyle birlikte, pencere basılacak ve basılanı gösterir; taşma yok', async ({ page, ag, ac }) => {
@@ -622,7 +623,7 @@ test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
     ] } }));
     await ac('/uretim-terminali');
     const malzeme = await malzemeAc(page);
-    const satir = malzeme.getByRole('button', { name: 'Etiketler: 4 / 7 etiketli, 3 basılacak' });
+    const satir = malzeme.getByRole('button', { name: 'Etiketler: 1 / 4 etiketli, 3 basılacak' });
     await expect(satir).toBeVisible({ timeout: 15_000 });
     const [s, ozet] = [(await satir.boundingBox())!, (await malzeme.locator('.tc-sp-giden p').boundingBox())!];
     expect(kesisir(s, ozet), 'etiket satırı özete biniyor').toBe(false);
@@ -630,7 +631,14 @@ test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
     await satir.click();
     const pencere = page.getByRole('dialog', { name: 'Etiketler' });
     await expect(pencere.getByRole('region', { name: 'Basılacak' }).getByRole('button', { name: 'Etiket bas' })).toBeVisible();
-    await expect(pencere.getByRole('region', { name: 'Basılan' }).getByRole('listitem')).toHaveCount(2);
+    await expect(pencere.getByRole('region', { name: 'Basılan' }).getByRole('listitem')).toHaveCount(1);
+    const eski = pencere.getByText('TS-000021');
+    await expect(eski).toBeHidden();
+    const baslik = pencere.locator('summary').filter({ hasText: 'Önceki etiketler' });
+    expect((await baslik.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await baslik.click();
+    await expect(eski).toBeVisible();
+    await expect(pencere.getByRole('button', { name: 'Yeniden bas' })).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(await pencere.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     expect(ag.hatalar).toEqual([]);
@@ -667,14 +675,16 @@ test.describe('5346 terminalde hatalı parça etiketi', () => {
     });
     await ac('/uretim-terminali');
     const malzeme = await malzemeAc(page);
-    const satir = malzeme.getByRole('button', { name: 'Etiketler: 4 / 7 etiketli, 3 basılacak, 1 hatalı etiketi basılacak' });
+    const satir = malzeme.getByRole('button', { name: 'Etiketler: 1 / 4 etiketli, 3 basılacak, 1 hatalı etiketi basılacak' });
     await expect(satir).toBeVisible({ timeout: 15_000 });
     const kesilen = () => satir.evaluate((e) => [e, ...e.querySelectorAll('*')].filter((c) => !(c instanceof SVGElement) && c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).display !== 'inline').length);
     expect(await kesilen(), 'satır yazısı kesiliyor').toBe(0);
     await satir.click();
     const pencere = page.getByRole('dialog', { name: 'Etiketler' });
     const bolum = pencere.getByRole('region', { name: 'Hatalı parçalar' });
-    await expect(bolum.getByRole('listitem')).toHaveCount(2);
+    await expect(bolum.getByRole('listitem')).toHaveCount(1);
+    await pencere.locator('summary').filter({ hasText: 'Önceki etiketler' }).click();
+    await expect(pencere.getByRole('region', { name: 'Önceki hatalı parçalar' }).getByRole('listitem')).toHaveCount(1);
     const dugme = bolum.getByRole('button', { name: 'UL-2600091-H02: hatalı etiketini yazdır' });
     expect((await dugme.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

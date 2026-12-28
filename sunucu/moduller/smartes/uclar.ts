@@ -31,6 +31,8 @@ import { bagiKopar, bagOku, esle, eslemeAdaylari } from './elle-esleme/servis.ts
 import { gonderimiTetikle } from './isler.ts';
 import { smartesKapatmaCevabi, smartesKapatmaDurumu, smartesKapatmaOnizlemesi, smartesKapatmaParametresi, smartesPasifGovdesi, smartesSilGovdesi } from '#paylasilan/sozlesme/smartes-kapatma.ts';
 import { kapatmaDurumu, kapatmaIste, kapatmaOnizle } from './kapatma/servis.ts';
+import { smartesEskiAcikCevabi, smartesEskiAcikKapatCevabi, smartesEskiAcikKapatGovdesi } from '#paylasilan/sozlesme/smartes-eski-acik.ts';
+import { eskiAcikKapat, eskiAcikListesi } from './eski-acik/servis.ts';
 import { surenIsler } from './suren-isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { aynayiBastanOku, baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
@@ -464,6 +466,29 @@ export const uclar = [
     isle: async ({ db, kullanici, govde, denetimEki }) => {
       const { satirlar, istenen } = await kapatmaIste(db, kullanici.id, { islem: 'sil', ...govde }, ortamIstemcisi);
       denetimEki(satirlar.map((x) => ({ olay: 'SmartES\'ten silme istendi', ...x, gerekce: govde.gerekce })));
+      gonderimiTetikle();
+      return { istenen };
+    },
+  }),
+  // 5424: sürüm kurulurken birikmiş kapanışlar kişi seçince gider.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/eski-acik',
+    yetki: { biri: ['sayfa.smartes'] },
+    cevap: smartesEskiAcikCevabi,
+    isle: ({ db }) => eskiAcikListesi(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/eski-acik/kapat',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    govde: smartesEskiAcikKapatGovdesi,
+    cevap: smartesEskiAcikKapatCevabi,
+    isle: async ({ db, govde, denetimEki }) => {
+      const { satirlar, istenen } = await eskiAcikKapat(db, govde.isEmirleri, ortamIstemcisi);
+      denetimEki(satirlar.map((x) => ({ olay: 'SmartES\'te açık kalan eski işin kapatılması istendi', ...x })));
       gonderimiTetikle();
       return { istenen };
     },

@@ -39,7 +39,7 @@ const ozetle = (b: Pick<SmartesEmirBilgisi, 'adimlar'>, durumlar: readonly (read
 export const gidecekOzeti = (b: Pick<SmartesEmirBilgisi, 'adimlar'>): string => ozetle(b, [['degisti', 'değişti'], ['gonderilmedi', 'gönderilmedi']]);
 const menuOzeti = (b: Pick<SmartesEmirBilgisi, 'adimlar'>): string => ozetle(b, [
   ['gonderildi', 'güncel'], ['degisti', 'değişti'], ['gonderilmedi', 'gönderilmedi'], ['sirada', 'sırada'], ['proje-bekliyor', 'proje bekliyor'], ['yeniden-denenecek', 'yeniden denenecek'],
-  ['guncelleme-bekliyor', 'güncelleme bekliyor'], ['durdu', 'durdu'], ['pasif', 'pasif'], ['kopuk', 'bağı kopuk'], ['acik-kaldi', 'SmartES\'te açık kaldı, pasife alın'],
+  ['guncelleme-bekliyor', 'güncelleme bekliyor'], ['durdu', 'durdu'], ['pasif', 'pasif'], ['kopuk', 'bağı kopuk'], ['acik-kaldi', 'SmartES\'te açık kaldı'],
 ]);
 export const gonderilmeyiBekler = (a: Pick<SmartesAdimBilgisi, 'durum'>): boolean => a.durum === 'gonderilmedi' || a.durum === 'degisti';
 
