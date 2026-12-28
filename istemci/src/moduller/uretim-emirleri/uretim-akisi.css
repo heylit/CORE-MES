@@ -64,6 +64,8 @@
 /* Telefon kartının köşesinde sonuç rozeti zaten vardır. */
 @media (max-width: 767px) { .tc-ua-hareket .tc-rozet { display: none; } }
 .tc-ua-parca, .tc-ua-op small { display: block; color: var(--muted); font-family: var(--font-ana); font-size: var(--yazi-xs); white-space: normal; }
+/* Uzun parça, operasyon ve malzeme adı sütunu açmaz, alt satıra iner: 1280'de Süre sabit İşlem sütununun altında kalmasın. */
+.tc-ua-liste [data-kaydir] .tc-tablo:not([data-genislikli]) :is(.tc-ua-parca, .tc-ua-op small, .tc-ua-hareket small) { max-inline-size: calc(var(--menu-sabit) * .55); white-space: normal; overflow-wrap: break-word; }
 
 /* 4248 D6: Nereden/Nereye hücresi; seçim satırda onaylanır. */
 .tc-ua-yer { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); min-width: 0; }

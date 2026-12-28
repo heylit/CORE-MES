@@ -1774,6 +1774,13 @@ test('Üretim ekle 4668: kayıtsız tedarikçi adıyla; işaretsiz tedarikçi ar
   await page.getByRole('combobox', { name: 'Firma ara' }).fill('ORN Ted');
   await page.getByRole('option', { name: /ORN Tedarik/ }).click();
   await expect(form.getByText('Fason olarak işaretleme onayı gerekir')).toBeVisible();
+  // Yalnız firma seçilmişken de kapatma sorar.
+  await form.getByLabel('Fasona giden', { exact: true }).fill('');
+  await form.getByRole('button', { name: 'Vazgeç' }).click();
+  const soru = page.getByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' });
+  await soru.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(soru).toHaveCount(0);
+  await form.getByLabel('Fasona giden', { exact: true }).fill('5');
   await formuKaydet(page);
   expect(gidisler).toEqual([]);
   await sayfaTasmaz(page);
@@ -1813,4 +1820,30 @@ test('Üretim ekle 4668: siparişin kayıtlı tedarikçisi öneri olarak seçili
   await formuKaydet(page);
   await expect(uretimFormu(page)).toHaveCount(0);
   expect(gidisler.at(-1)).toEqual({ adet: 2, engelOnayi: false });
+});
+
+test('Üretim ekle: kayıt sürerken alanlar kilitlidir; sıradaki giriş eksik basamakla gitmez', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const giden: { saglam: number }[] = [];
+  let birak = () => { /* istek gelince dolar */ };
+  await page.route('**/api/adimli-emirler/7/elle-hareket', async (r) => {
+    giden.push(r.request().postDataJSON() as { saglam: number });
+    if (giden.length === 1) await new Promise<void>((x) => { birak = x; });
+    await r.fulfill({ json: { hareketId: 1, uyari: null } });
+  });
+  await ac('/uretim-emirleri/kayitlar');
+  const form = await uretimFormuAc(page);
+  await uretimFormuDoldur(page, { ...UE7, saglam: '40', ureten: 'ORN Operatör' });
+  await form.getByRole('button', { name: 'Kaydet ve yeni' }).click();
+  await expect.poll(() => giden.length).toBe(1);
+  const saglam = form.getByLabel('Sağlam', { exact: true });
+  await expect(saglam).toBeDisabled();
+  await expect(form.getByLabel('Operasyon', { exact: true })).toBeDisabled();
+  birak();
+  await expect(saglam).toBeEnabled();
+  await expect(saglam).toBeFocused();
+  await page.keyboard.type('125');
+  await formuKaydet(page);
+  await expect.poll(() => giden.map((x) => x.saglam)).toEqual([40, 125]);
 });
