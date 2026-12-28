@@ -680,6 +680,19 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')] },
   },
   {
+    ad: 'K3, K5: 10 parçalık işin OP 10\'u 11 sayıldı, frezede 1 ve taşlamada 1 parça duruyor; fazla sayılan parça yalnız bir satırı açıklar',
+    boz(v) {
+      fazlaSayildi(v, 2);
+      yaz(v, 'stok_hareketi', 101, { hedef_konum_id: 5 });
+      yaz(v, 'stok_bakiye', 11, { miktar: 2.5 });
+      ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 1, kalite_durumu: S, miktar: 2.5 });
+    },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'kalan 1 (giren 11, işlenen sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 1', '0', '2.5')],
+    },
+  },
+  {
     ad: 'K3, K5: 1 adetlik kol iptal edildi ama istasyonda 2 parça duruyor; yalnız açıklanmayanı yazılır',
     boz(v) { iptalKolunParcasi(v, 2); },
     yanan: {
