@@ -137,7 +137,7 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     assert.equal(await istenen(ham), 1.5, 'artan 0,25 çubuk ikinci işe sayılır');
     // Talep kesirli açılabilir: satın alan bütün çubuğa kendisi çıkarır.
     await tamam(c.yonetici, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      id: randomUUID(), tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
       kalemler: [{ ad: '', birim: '', miktar: '1.5', malzemeNo: ham, uygulananMalzemeNo: null, isEmriId: null }],
     });
     assert.equal(await istenen(ham), null);
