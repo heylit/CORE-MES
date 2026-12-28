@@ -157,6 +157,26 @@ describe('5459 yan özette malzemenin sahibi', () => {
     expect(sahipSatiri()).toBe('Müşterinin malı');
     expect(istekler.some((i) => i.yol === '/malzeme-musterileri')).toBe(false);
   });
+  test('değişiklik talebinde onaycı eski ve yeni sahibi adıyla okur; müşterileri görmeyen numara görmez', async () => {
+    const talep = { durum: 'beklemede', by: 9, byAd: 'Örnek Yazan', yeni: {}, farklar: [{ f: 'g.sahipId', a: '42', b: '41' }, { f: 'com.not', a: '—', b: '41' }] };
+    const degerler = async (k: Kullanici, a: string) => {
+      const x = kart(1, 'hammadde', { g: { tedarik: ['Müşteri malzemesi'], sahipId: 42 }, talep: { ...talep, farklar: [{ ...talep.farklar[0]!, a }, talep.farklar[1]!] } });
+      sunucuKur(k, {
+        'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [x], toplam: 1 }),
+        'GET /malzeme-musterileri': () => json(200, { musteriler: [{ id: 41, ad: 'ORN Müşteri A', kod: null }, { id: 42, ad: 'ORN Müşteri B', kod: null }] }),
+      });
+      yeniEkranAc(`/malzemeler/kart/${x.kimlik}`);
+      const panel = await screen.findByRole('region', { name: 'Değişiklik talebi' });
+      const oku = () => within(panel).getAllByRole('row').slice(1).map((r) => [...r.querySelectorAll('td')].slice(1).map((h) => h.textContent));
+      await waitFor(() => { expect(oku().flat()).not.toContain('Müşteri okunuyor'); });
+      return oku();
+    };
+    expect(await degerler(YAZAN, '42')).toEqual([['ORN Müşteri B', 'ORN Müşteri A'], ['—', '41']]);
+    cleanup();
+    expect((await degerler(YAZAN, '—'))[0]).toEqual(['—', 'ORN Müşteri A']);
+    cleanup();
+    expect((await degerler(OKUYAN, '—'))[0]).toEqual(['—', 'Müşteri (adı yetkinizde değil)']);
+  });
   test('sahibi yazılmamış kart ve birlikte seçilen kart söylenir; seçim yoksa satır yoktur', async () => {
     await gor(OKUYAN, { tedarik: ['Müşteri malzemesi'] });
     expect(sahipSatiri()).toBe('Sahibi yazılmamış');

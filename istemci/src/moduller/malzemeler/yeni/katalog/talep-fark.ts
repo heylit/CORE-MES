@@ -49,6 +49,7 @@ export function farkAlanAdi(yol: string, x: KartKaydi, b: KuralBaglami): string 
   return yol;
 }
 
+export const SAHIP_YOLU = 'g.sahipId';
 // Bayrak alanları "true/false" metniyle gelir.
 const BAYRAKLAR = new Set(['kodManual', 'adManual']);
 export function farkDegeri(yol: string, deger: string): string {

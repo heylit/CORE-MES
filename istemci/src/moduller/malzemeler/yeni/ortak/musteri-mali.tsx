@@ -23,14 +23,28 @@ export function sahibiEksikMi(d: Pick<KartKaydi, 'id' | 'g'>, kartlar: readonly 
   return kayitli === undefined || !sahipsiz(kayitli);
 }
 
+const useMusterileriGorur = (): boolean => {
+  const yetki = useYetki();
+  return yetki.var('malzemeler.yaz') || yetki.var('musteri-tedarikci.oku');
+};
+// Değişiklik talebinde sunucu sahibi numarasıyla yazar; onaycı kime yazıldığını adıyla okur.
+export function SahipDegeri({ deger }: { deger: string }) {
+  const id = Number(deger);
+  const sahip = Number.isInteger(id) && id > 0;
+  const gorur = useMusterileriGorur();
+  const l = useMalzemeMusterileri(sahip && gorur);
+  if (!sahip) return deger;
+  if (!gorur) return 'Müşteri (adı yetkinizde değil)';
+  return l.data?.find((f) => f.id === id)?.ad ?? (l.data === undefined && !l.isError ? 'Müşteri okunuyor' : `Adı okunamayan müşteri (${deger})`);
+}
+
 // Kartın müşteri malı olduğu ve kimin olduğu. Müşterileri görmeyen rol adı görmez, kartın müşteri malı olduğunu görür.
 export function KiminMalzemesi({ x, satir = (ad, deger) => <p className="tc-ms-not"><b>{ad}:</b> {deger}</p> }: {
   x: KartKaydi; satir?: (ad: string, deger: ReactNode) => ReactNode;
 }) {
-  const yetki = useYetki();
   const goster = musteriMalzemesiMi(x.g?.['tedarik']);
   const sahip = kartinSahibi(x);
-  const gorur = yetki.var('malzemeler.yaz') || yetki.var('musteri-tedarikci.oku');
+  const gorur = useMusterileriGorur();
   const l = useMalzemeMusterileri(goster && sahip !== null && gorur);
   if (!goster) return null;
   const yalniz = yalnizMusteriMalzemesiMi(x.g?.['tedarik']);

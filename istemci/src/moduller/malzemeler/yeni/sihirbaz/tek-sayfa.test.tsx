@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { YAZAN, bolumAc, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
-beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
+beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const genel = (tur: string, g: Record<string, unknown>, ek: Record<string, unknown> = {}) => ({
@@ -190,6 +190,7 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
       expect(await screen.findByText(EKSIK, { selector: '.tc-bildirim-mesaj' })).toBeTruthy();
       expect(vi.mocked(fetch).mock.calls.slice(istek).filter(([, x]) => (x?.method ?? 'GET') !== 'GET')).toEqual([]);
+      await waitFor(() => { expect(document.activeElement).toBe(sahip()); });
       await listeli();
       sahipSec(/Müşteri A/);
       expect(screen.queryByRole('region', { name: 'Eksikler' })).toBeNull();

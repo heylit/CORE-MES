@@ -17,13 +17,15 @@ export function yeniKimlik(on: string, ek = ''): string {
 
 // Odak, adım çizildikten sonra verilir (prototipte setTimeout ile). Sayfa bu arada kapanmış olabilir (test ortamı da kapanınca
 // belgeyi kaldırır): belge yoksa odak verilmez.
-export function odakla(id: string, kaydir = false): void {
+// icinde: kaydırılan bölümde odağın gideceği öğe.
+export function odakla(id: string, kaydir = false, icinde?: string): void {
   window.setTimeout(() => {
     if (typeof document === 'undefined') return;
     const e = document.getElementById(id);
     if (!e) return;
     if (kaydir) e.scrollIntoView({ block: 'center', behavior: 'smooth' });
     else e.focus();
+    if (icinde) e.querySelector<HTMLElement>(icinde)?.focus({ preventScroll: true });
   }, 80);
 }
 
@@ -44,7 +46,7 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
     if (!sahibiEksikMi(D, kartlar)) return false;
     bildir(SAHIP_EKSIGI);
     adimaGec(ticariAdimi());
-    odakla('tc-my-sahip', true);
+    odakla('tc-my-sahip', true, 'button');
     return true;
   };
 
