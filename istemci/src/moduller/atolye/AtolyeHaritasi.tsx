@@ -14,9 +14,11 @@ import { useEkranaSigdir } from './sigdir.ts';
 import { ISTASYON_TIPI_ADI, istasyonNesnesi, nesneCanlilari, olayNesnesi, turSirasi, depoMerkezi, ilerleme, istasyonGorunumu, istasyonParcalari, parcaYerleri, ozetle, sayi, sayiMetni, siradakiEmirler, depoYukleri, yerlesmemisCalisanlar } from './kurallar.ts';
 import { DepoGorunumu } from './DepoGorunumu.tsx';
 import { DijitalIkiz } from './DijitalIkiz.tsx';
-import type { DepoSecimi } from './DepoGorunumu.tsx';
+import { useDepoSecimi } from './depo-secimi.ts';
+import { TopluRaflar } from './TopluRaflar.tsx';
 import { OgeKarti } from './OgeKarti.tsx';
 import { ParcaListesi } from './ParcaListesi.tsx';
+import { RafAyrintisi } from './RafAyrintisi.tsx';
 import { RafOdagi } from './RafOdagi.tsx';
 import type { RafOdakSecimi } from './RafOdagi.tsx';
 import { SalonPenceresi } from './SalonPenceresi.tsx';
@@ -124,10 +126,12 @@ export function AtolyeHaritasi() {
   // Yeni eklenen bölüm listede henüz yokken de seçilebilsin diye kod doğrudan da verilebilir.
   const kapsamSecimiYaz = useCallback((secim: number | 'fabrika' | { kod: string }) => {
     const kod = secim === 'fabrika' ? 'fabrika' : typeof secim === 'number' ? tumBolumler.find((b) => b.salon.id === secim)?.salon.kod : secim.kod;
-    sonBolumYaz(kod ?? null);
+    // Adrese yazılan bölümü yukarıdaki etki belleğe alır; burada da yazılsaydı aynı anda ikinci bir adres yazımı rafı geri getirirdi.
+    if (!kod) sonBolumYaz(null);
     adresYaz((a) => {
       const yeni = new URLSearchParams(a);
       if (kod) yeni.set('bolum', kod); else yeni.delete('bolum');
+      yeni.delete('raf');
       return yeni;
     }, { replace: true });
   }, [adresYaz, tumBolumler]);
@@ -222,7 +226,7 @@ export function AtolyeHaritasi() {
   const [ozetAyrinti, ozetAyrintiYaz] = useState(false);
   const git = useNavigate();
   const sekmeYaz = (s: SayfaSekmesi) => { if (s !== sekme) void git({ pathname: SEKME_YOLLARI[s], search: konum.search }); };
-  const [depoSecimi, depoSecimiYaz] = useState<DepoSecimi | null>(null);
+  const { secim: depoSecimi, sec: depoSecimiYaz, donulen: donulenRaf } = useDepoSecimi(raflar);
   // Bölmeye karşıdan bakış: sahne yalnız o raf bölmesini gösterir (öbür her şey gizlenir).
   const [rafOdak, rafOdakYaz] = useState<RafOdakSecimi | null>(null);
   // Bölmeye karşıdan bakış yalnız haritada; başka bölüme geçince kapanır.
@@ -245,7 +249,7 @@ export function AtolyeHaritasi() {
   const seciliBolum = secili ? ogeninBolumu(gorunen, secili) : undefined;
 
   // Kapsam değişince seçim, rota ve yürüyüş sıfırlanır.
-  useEffect(() => { seciliYaz(null); vurguAdresYaz(null); rotaYaz(null); yuruyusYaz(false); depoSecimiYaz(null); rafOdakYaz(null); }, [kapsam]);
+  useEffect(() => { seciliYaz(null); vurguAdresYaz(null); rotaYaz(null); yuruyusYaz(false); rafOdakYaz(null); }, [kapsam]);
   useEffect(() => {
     const b = bekleyenSecim ? gorunen.find((o) => o.salon.id === bekleyenSecim.salon.id) : undefined;
     if (!bekleyenSecim || !b) return;
@@ -356,10 +360,9 @@ export function AtolyeHaritasi() {
   });
 
   const depodaAc = (rafId: number, bolme: number, kat: number | null, goz: number | null) => {
-    depoSecimiYaz({ rafId, bolme, kat, goz });
     rafOdakYaz(null);
     tamEkran.kapat();
-    sekmeYaz('depo');
+    depoSecimiYaz({ rafId, bolme, kat, goz }, SEKME_YOLLARI.depo);
   };
   const ucBoyut = (rafId: number, bolme: number) => {
     yuruyusYaz(false);
@@ -748,19 +751,23 @@ export function AtolyeHaritasi() {
       {!tamEkran.acik && sekme === 'ikiz' && (
         <DijitalIkiz bolumler={gorunen} fabrika={fabrikaGorunumu} baslik={baslik} canli={canliHaritasi} tumEmirler={tumEmirler.data?.emirler ?? null} />
       )}
-      {!tamEkran.acik && sekme === 'depo' && (
-        <DepoGorunumu
-          raflar={raflar}
-          bolumKodlari={bolumKodlari}
-          gozKalemleri={gozKalemListesi}
-          hata={gozKalemleri.isError ? hataIletisi(gozKalemleri.error, 'Göz kalemleri alınamadı') : null}
-          yenile={() => { void gozKalemleri.refetch(); }}
-          yazabilir={kalemYazar}
-          secim={depoSecimi}
-          secimYaz={depoSecimiYaz}
-          ucBoyut={ucBoyut}
-        />
-      )}
+      {!tamEkran.acik && sekme === 'depo' && (depoSecimi === null ? (
+        <TopluRaflar bolumler={gorunen} donulen={donulenRaf} ac={(_, rafId, yer) => depoSecimiYaz({ rafId, bolme: yer?.bolme ?? 1, kat: yer?.kat ?? null, goz: yer?.goz ?? null })} />
+      ) : (
+        <RafAyrintisi geri={() => depoSecimiYaz(null)}>
+          <DepoGorunumu
+            raflar={raflar}
+            bolumKodlari={bolumKodlari}
+            gozKalemleri={gozKalemListesi}
+            hata={gozKalemleri.isError ? hataIletisi(gozKalemleri.error, 'Göz kalemleri alınamadı') : null}
+            yenile={() => { void gozKalemleri.refetch(); }}
+            yazabilir={kalemYazar}
+            secim={depoSecimi}
+            secimYaz={depoSecimiYaz}
+            ucBoyut={ucBoyut}
+          />
+        </RafAyrintisi>
+      ))}
       {!tamEkran.acik && sekme === 'parcalar' && (
         kalemGorunumleri.isPending
           ? <DurumKutusu durum="yukleniyor" />

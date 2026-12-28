@@ -1595,8 +1595,11 @@ describe('Depo', () => {
   it('haritadaki depo bölümünün raflarını gösterir; depo olmayan bölümün rafı görünmez, okuyan düzenleyemez', async () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.atolye'] }, haritaYollari());
     ac('/stok/depo?bolum=harita');
-    expect(await screen.findByRole('button', { name: /D1 D1 rafı/ })).toBeTruthy();
+    const raf = await screen.findByRole('button', { name: /^Raf D1, D1 rafı, / });
     expect(screen.queryByRole('button', { name: /U1/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Raf ekle ve düzenle' })).toBeNull();
+    fireEvent.click(raf);
+    expect(await screen.findByRole('group', { name: 'D1 bölme 1 önden' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Raf ekle ve düzenle' })).toBeNull();
     expect(istekler.some((i) => i.yol === '/atolye/goz-kalemleri?salonId=2')).toBe(true);
   });
@@ -1607,7 +1610,7 @@ describe('Depo', () => {
       'GET /stok/konumlar/55': () => json(200, { bakiyeler: [{ id: 9, malzemeId: 4, malzemeAd: 'Deneme çubuk', konumId: 55, konumKod: 'D1-01-1-1', partiId: 1, partiEtiketi: 'LT-000001 · S1', miktar: '12.000', ilkGiris: '2026-11-01T08:00:00.000Z', ambalaj: null, statuId: null, kaliteDurumu: 'serbest', sonKullanma: null, konumaGelis: null }] }),
       'GET /stok/malzemeler/4': () => json(200, { id: 4, birim: 'kg' }),
     });
-    ac('/stok/depo?bolum=harita');
+    ac('/stok/depo?bolum=harita&raf=20');
     expect(await screen.findByRole('button', { name: 'Raf ekle ve düzenle' })).toBeTruthy();
     const cephe = await screen.findByRole('group', { name: 'D1 bölme 1 önden' });
     fireEvent.click(await within(cephe).findByRole('button', { name: 'Kat 1 göz 1: stokta 1 kalem' }));
