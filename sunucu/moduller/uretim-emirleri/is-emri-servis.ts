@@ -71,7 +71,7 @@ import {
   makineler,
   operasyonTipleri,
 } from '../istasyonlar/disari.ts';
-import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ, REWORK_CESIDI_KAPALI, REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { dosyaTutamagi, denetimSatiri } from '../dosya/disari.ts';
@@ -498,6 +498,8 @@ export interface UretimEmriGirdisi {
   eskiRevizyonGerekcesi?: string | null;
   // 4322 a: yalnız telafi açılışı verir (telafi.ts); kaynak kök emir, proje kaynağınkidir.
   telafiKaynakEmirId?: number | null;
+  // Var olan emrin partisi ayrı emir olarak ayrılırken: parçası zaten işte olan türü taşır, yeni malzeme istemez.
+  bolunenTuru?: boolean;
   // 4309 D2: kesilen alt parça emri; beslediği emir ve onun patlamış rotasındaki düğüm birlikte verilir. Verilirse emir siparişe kendiliğinden bağlanmaz.
   besledigiEmirId?: number | null;
   besledigiDugum?: string | null;
@@ -766,6 +768,7 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
     if (ihlal !== null) throw dogrulama(ihlal, 'siparisPartiId');
     emirTuru = satir?.partiler.find((p) => p.id === siparisPartiId)?.emirTuru ?? emirTuru;
   }
+  if (emirTuru === 'rework' && g.bolunenTuru !== true) throw dogrulama(siparisPartiId === null ? REWORK_TURU_KAPALI : REWORK_CESIDI_KAPALI, 'emirTuru');
   const fazlaUyarisi = satir === null ? null
     : fazlaAcilisUyarisi(Number(satir.miktar), Number((await s.satirlarinGelirAdetleri(db, [satir.id]))[0]?.adet ?? 0), g.adet, emirTuru);
   const uyarilar = [fazlaUyarisi, kalemProjesiFarkiUyarisi(satir?.projeId ?? null, projeId)].filter((u): u is string => u !== null);
@@ -2738,7 +2741,7 @@ export interface BolmeRotasi {
   revizyonunRotasi: (db: Db, revizyonId: number) => Promise<number | null>;
   emreKopyala: (db: Db, kullanici: Kullanici, revizyonId: number, g: {
     adet: number; teslim: string | null; baslangic?: string | null; oncelik: number; taslak: boolean; projeId: number | null; siparisSatiriId: number | null;
-    siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null; telafiKaynakEmirId?: number | null;
+    siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null; telafiKaynakEmirId?: number | null; bolunenTuru?: boolean;
   }) => Promise<{ uretimEmriId: number }>;
   rezervesiVar?: (db: Db, emirId: number) => Promise<boolean>;
 }
@@ -2923,7 +2926,7 @@ async function dagit(
         adet: k.adet, teslim: e.teslim, baslangic: e.baslangic, oncelik: e.oncelik, taslak: e.durum === 'taslak', projeId: e.projeId,
         siparisSatiriId: e.siparisSatiriId, siparisPartiId: null, emirTuru: k.emirTuru, aciklama: e.aciklama,
         // 4322 (Risk n4): rotası seçilen telafi partisi de aynı kaynağın telafisidir (telafi türü kaynaksız yazılmaz).
-        telafiKaynakEmirId: k.emirTuru === 'telafi' ? e.telafiKaynakEmirId : null,
+        telafiKaynakEmirId: k.emirTuru === 'telafi' ? e.telafiKaynakEmirId : null, bolunenTuru: true,
       });
       ayriEmirIdleri.push(uretimEmriId);
       partiEmirleri.push(uretimEmriId);
