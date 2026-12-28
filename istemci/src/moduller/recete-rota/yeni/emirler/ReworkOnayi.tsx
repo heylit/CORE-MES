@@ -31,7 +31,7 @@ export function ReworkOnayi({ is, rework: r, oneri, durum, kapat }: { is: Bekley
   const onay = useKorumaliKomut<ReworkOnerisiOnaylaGovdesi, ReworkOnerisiOnaylaCevabi>({
     gonder: (g, deneme) => api.post<ReworkOnerisiOnaylaCevabi>(`/rework-onerileri/${String(oneri.id)}/onayla`, g, deneme),
     onSuccess: (c, g) => {
-      bildir('tamam', `${c.hedefEmir.emirNo}: ${adet(is.adet)} için rework açıldı${g.adim.kaynak === null ? '; makinesi ya da firması seçilince plana girer.' : ', plana düştü.'}`);
+      bildir('tamam', `${c.hedefEmir.emirNo}: ${adet(is.adet)} için ${!c.isYazildi ? 'rework kararı verildi.' : g.adim.kaynak === null ? 'rework açıldı; makinesi ya da firması seçilince plana girer.' : 'rework açıldı, plana düştü.'}`);
       if (c.uyari !== null) bildir('uyari', c.uyari);
       bitti();
     },

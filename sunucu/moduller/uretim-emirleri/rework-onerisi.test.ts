@@ -9,7 +9,7 @@ import { emirBaslat, emirBitir, emirSayim } from './disari.ts';
 import { hataliOrtami } from './hatali-ortak.test.ts';
 import { hataliKarariVer } from './hatali-parca.ts';
 import { reworkAdimiYaz } from './is-emri-servis.ts';
-import { HATALI_ONERIDE, ONERI_DEGISTI, ONERI_KAPANDI } from './kurallar.ts';
+import { HATALI_ONERIDE, ONERI_DEGISTI, ONERI_KAPANDI, REWORK_ONCEDEN_BASLAMIS } from './kurallar.ts';
 
 // 5453: kalitenin rework kararı öneridir, planlama onaylayınca uygulanır. Kurul imzalı yolun denemeleri kurul.test.ts'tedir.
 interface Hata { mesaj: string }
@@ -30,7 +30,7 @@ describe('rework önerisi ve planlama onayı (gerçek PostgreSQL)', () => {
     return c.govde.oneri!;
   };
   const komut = (kisi: string, oneri: { id: number }, ad: string, govde: Record<string, unknown>) =>
-    istek<{ oneri: ReworkOnerisi } & Hata>(kisi, 'POST', `/rework-onerileri/${oneri.id}/${ad}`, govde);
+    istek<{ oneri: ReworkOnerisi; isYazildi?: boolean; uyari?: string | null } & Hata>(kisi, 'POST', `/rework-onerileri/${oneri.id}/${ad}`, govde);
   const adim = (makine: number | null = null) => ({
     ad: 'ORN rework', operasyonTipiId: tipId, kaynak: makine === null ? null : { tur: 'makine' as const, id: makine }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: 'ORN çapak',
   });
@@ -228,6 +228,31 @@ describe('rework önerisi ve planlama onayı (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.deepEqual([await tekrarSayimi(x.h.hedefEmir.id), await hal(x.id)], [1, await hal(r.id)]);
   });
+
+  for (const yol of ['kol', 'kok'] as const) for (const kalan of ['başlamış', 'sayılmış', 'fasona gitmiş', 'bitmiş'] as const) {
+    test(`K28 (${yol}): karar gelmeden ${kalan} rework adımı onayı engellemez, adım olduğu gibi kalır`, async () => {
+      const adet = yol === 'kol' ? 2 : 10;
+      const { id } = await ikinciAdimda(10, yol === 'kol' ? 3 : 0);
+      const h = await hatali(id, adet);
+      const yer = await istasyon();
+      const isEmri = (await o().sahip.tek<{ id: number }>('SELECT rework_is_emri_id AS id FROM uretim_emirleri_hatali_kaydi WHERE id = $1', [h.kayitId]))!.id;
+      if (kalan === 'fasona gitmiş') await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now(), fason_firmasiz = true WHERE id = $1", [isEmri]);
+      else {
+        await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now(), istasyon_id = $2, makine_id = $3 WHERE id = $1", [isEmri, yer.ist, yer.makine]);
+        if (kalan !== 'başlamış') {
+          await o().sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id) VALUES ($1, $2, $3, 'saglam', $4, $5)",
+            [h.hedefEmir.id, kim('operator').id, yer.ist, kalan === 'bitmiş' ? adet : 1, isEmri]);
+        }
+        if (kalan === 'bitmiş') await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = now(), saglam_adet = $2 WHERE id = $1", [isEmri, adet]);
+      }
+      const adimi = () => o().sahip.tek('SELECT ad, durum, baslama, bitis, istasyon_id, makine_id, fason_firmasiz, saglam_adet, birim_sure_dk FROM uretim_emirleri_is_emri WHERE id = $1', [isEmri]);
+      const once = await adimi();
+      const c = await onayla(await oner(h.kayitId));
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual([c.govde.isYazildi, c.govde.uyari?.startsWith(REWORK_ONCEDEN_BASLAMIS), await adimi()], [false, true, once]);
+      assert.deepEqual([(await kayitlar(id)).map((k) => [k.adet, k.karar]), (await oneriler(h.kayitId)).map((x) => x.durum)], [[[adet, 'rework']], ['acildi']]);
+    });
+  }
 
   test('K24: öneri bekleyen kol bölünmez; ana emrin bölünmesi öneriye dokunmaz, onay yalnız kendi parçasını açar', async () => {
     const { id } = await ikinciAdimda();

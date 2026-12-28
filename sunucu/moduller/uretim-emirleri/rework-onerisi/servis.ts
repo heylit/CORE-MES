@@ -6,7 +6,7 @@ import type { ReworkOnerisiOnaylaCevabi, ReworkOnerisiOnaylaYazimi } from '#payl
 import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hataliKaydiKilitle, onerilenReworkuUygula } from '../hatali-parca.ts';
 import { islemDenetle, reworkAdimiYaz } from '../is-emri-servis.ts';
-import { ONERI_YOK, oneriIhlali } from '../kurallar.ts';
+import { ONERI_YOK, oneriIhlali, REWORK_ONCEDEN_BASLAMIS } from '../kurallar.ts';
 import * as ue from '../sorgular.ts';
 import { geriDonduBildir, onayaDustuBildir, onayGoreviniKapat } from './bildirim.ts';
 import { onerileriOzetle } from './ozet.ts';
@@ -92,10 +92,13 @@ export async function oneriOnayla(db: Db, kullanici: Kullanici, id: number, g: R
   const { hedefEmir, reworkIsEmriId } = sonuc.kayit;
   if (reworkIsEmriId === null) throw cakisma(ONERI_YOK);
   const surum = async (): Promise<number> => (await ue.ustEmirBul(db, hedefEmir.id))!.surum;
-  await reworkAdimiYaz(db, kullanici, hedefEmir.id, reworkIsEmriId, { ...g.adim, surum: await surum() });
-  if (g.sartnameler.length > 0) await sartnameCozucusu?.(db, kullanici, hedefEmir.id, reworkIsEmriId, { surum: await surum(), sartnameler: g.sartnameler });
+  // Karar gelmeden başlamış adım değişmez ama kararı engellemez: engellerse o parçaya rework hiç verilemez.
+  const isYazildi = (await ue.isEmirleriGetir(db, [hedefEmir.id])).find((i) => i.id === reworkIsEmriId)?.durum === 'bekliyor';
+  if (isYazildi) await reworkAdimiYaz(db, kullanici, hedefEmir.id, reworkIsEmriId, { ...g.adim, surum: await surum() });
+  if (isYazildi && g.sartnameler.length > 0) await sartnameCozucusu?.(db, kullanici, hedefEmir.id, reworkIsEmriId, { surum: await surum(), sartnameler: g.sartnameler });
   await s.oneriKapat(db, id, { durum: 'acildi', kisiId, neden: null });
   await onayGoreviniKapat(db, id);
   await uygulandiCozucusu?.(db, oneri, sonuc.kayit);
-  return { oneri: await ozeti(db, id), hedefEmir, uyari: sonuc.uyari };
+  const uyari = [isYazildi ? null : REWORK_ONCEDEN_BASLAMIS, sonuc.uyari].filter((u) => u !== null).join(' ');
+  return { oneri: await ozeti(db, id), hedefEmir, isYazildi, uyari: uyari === '' ? null : uyari };
 }

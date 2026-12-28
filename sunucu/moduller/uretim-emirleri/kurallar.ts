@@ -3224,6 +3224,7 @@ export const hataliKararNotuIhlali = (karar: string, not: string | null): string
   karar === 'sartli_kabul' && (not === null || not.trim() === '') ? SARTLI_KABUL_NOTSUZ : null;
 export const REWORK_KARARSIZ = 'Rework adımı yalnız kalite rework kararı verdikten sonra seçilir.';
 export const REWORK_BASLAMIS = 'Rework adımı başlamış ya da bitmiş; değiştirilemez.';
+export const REWORK_ONCEDEN_BASLAMIS = 'Rework adımı kalite kararından önce başlamış; burada yazdığınız iş adıma işlenmedi.';
 
 // Kalite kararı adımının tipi: görsel muayene, yoksa ilk aktif kalite tipi (VARSAYIM: karar formu ölçüm değil, ayırma kararıdır).
 export const KALITE_KARARI_TIPI = 'GM';

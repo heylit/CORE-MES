@@ -33,7 +33,7 @@ for (const buyuk of [false, true]) {
     const yazilan: unknown[] = [];
     await page.route('**/api/rework-onerileri/11/onayla', (r) => {
       yazilan.push(r.request().postDataJSON());
-      return r.fulfill({ json: { oneri: { ...ONERI, durum: 'acildi', kapanis: { kisi: { id: 1, ad: 'Deneme' }, zaman: ONERI.onerildi, neden: null } }, hedefEmir: { id: 911, emirNo: 'MM-ORN-UZUN-0011/1' }, uyari: null } });
+      return r.fulfill({ json: { oneri: { ...ONERI, durum: 'acildi', kapanis: { kisi: { id: 1, ad: 'Deneme' }, zaman: ONERI.onerildi, neden: null } }, hedefEmir: { id: 911, emirNo: 'MM-ORN-UZUN-0011/1' }, isYazildi: true, uyari: null } });
     });
     await ac('/uretim-emirleri?gorunum=bekleyen');
     const ilk = satir(page, 'MM-ORN-UZUN-0011').getByRole('button', { name: 'İncele ve onayla' });

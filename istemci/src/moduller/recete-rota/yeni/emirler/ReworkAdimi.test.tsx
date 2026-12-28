@@ -124,7 +124,7 @@ describe('5453 rework önerisinin onayı', () => {
   const REWORK = {
     hataliKaydiId: 5, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', aciklama: 'Çap büyük', oncekiGeriVerme: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91,
   };
-  const oneriKur = (oneri: Partial<ReworkOnerisi> = {}, is: Partial<BekleyenIs> = {}, cevap: () => Response = () => json(200, { oneri: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1' }, uyari: null })) => {
+  const oneriKur = (oneri: Partial<ReworkOnerisi> = {}, is: Partial<BekleyenIs> = {}, cevap: () => Response = () => json(200, { oneri: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1' }, isYazildi: true, uyari: null })) => {
     const rework = { ...REWORK, oneri: { ...ONERI, ...oneri } };
     const temel: BekleyenIs = { tur: 'oneri', emir: EMIR, adet: 2, rework, telafi: null, kisi: 'Deneme Kalite', bekliyor: '2030-01-02T07:00:00Z', gecikti: false, musteriTermini: null, ...is };
     const istekler = sartnameliSunucu(cevap);
@@ -190,6 +190,16 @@ describe('5453 rework önerisinin onayı', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Geri ver' }));
     await waitFor(() => { expect(kapat).toHaveBeenCalled(); });
     expect(istekler).toEqual([{ yol: '/api/rework-onerileri/40/geri-ver', govde: { surum: 3, neden: 'Ölçü yazılmamış' } }]);
+  });
+
+  it('K28: karar gelmeden başlamış adımda iş açıldı denmez, işin işlenmediği söylenir', async () => {
+    const uyari = 'Rework adımı kalite kararından önce başlamış; burada yazdığınız iş adıma işlenmedi.';
+    const { kapat } = oneriKur({}, {}, () => json(200, { oneri: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1' }, isYazildi: false, uyari }));
+    await screen.findByRole('button', { name: 'Onayla ve aç' });
+    onayla();
+    expect(await screen.findByText('ORN-1/1: 2 adet için rework kararı verildi.')).toBeTruthy();
+    expect(screen.getByText(uyari)).toBeTruthy();
+    expect(kapat).toHaveBeenCalled();
   });
 
   it('K31: kalite öneriyi değiştirdiyse pencere açık kalır ve ileti yazar', async () => {

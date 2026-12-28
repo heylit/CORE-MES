@@ -102,6 +102,14 @@ describe('kalite kararı bekleyen rework adımı görünmez (gerçek PostgreSQL)
     });
   }
 
+  test('istasyon kapatma onayı kararı bekleyen adımı da sayar', async () => {
+    const x = await kur('kol');
+    const yerler = await o().sahip.sorgu<{ id: number; emir: string }>(
+      'SELECT i.istasyon_id AS id, e.emir_no AS emir FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = ANY($1::int[]) AND i.istasyon_id IS NOT NULL', [x.gizli]);
+    assert.ok(yerler.length > 0);
+    for (const y of yerler) assert.ok(JSON.stringify((await istek('bakan', 'GET', `/istasyonlar/acik-isler?idler=${y.id}`)).govde).includes(y.emir));
+  });
+
   test('5458 öncesinden başlamış, sayılmış ya da fasona gitmiş adım görünür kalır; yalnız başlamamış olan gizlenir', async () => {
     const x = await kur('kok');
     const [rework, tekrar] = x.gizli as [number, number];
