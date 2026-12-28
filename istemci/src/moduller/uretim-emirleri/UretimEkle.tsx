@@ -237,6 +237,8 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
       ),
     });
   }
+  // Siparişten gelen öneri kişinin yazdığı bilgi sayılmaz; seçtiği firma ve hizmet satırı sayılır.
+  const firmaSecildi = t.fason.firma != null && t.fason.firma.id !== String(fasonFirma?.siparis?.firmaId ?? '');
   const gidisNotu = t.fason.gidisYazildi ? 'Gidiş yazıldı.' : undefined;
   return (
     <>
@@ -246,7 +248,7 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
         adimlar={(emir?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: `${adimBasligi(a)}${turEki(a)}` }))}
         uretenler={uretenler(t.d.emir, t.d.adim)} makineler={(adim?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: makineBasligi(m) }))}
         nedenler={(sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad }))} atananMakine={String(adim?.makineId ?? '')}
-        tur={fason ? 'fason' : sayilmaz ? 'sayilmaz' : 'uretim'} fasonGidis={fasonYetkisi.gidis && !t.fason.gidisYazildi} fasonDonus={fasonYetkisi.donus}
+        tur={fason ? 'fason' : sayilmaz ? 'sayilmaz' : 'uretim'} fasonGidis={fasonYetkisi.gidis && !t.fason.gidisYazildi} fasonDonus={fasonYetkisi.donus} ekDolu={firmaSecildi || t.fason.hizmet !== ''}
         bilgi={emir === undefined || adim === undefined ? null : (
           <>
             {kalan !== null && (
@@ -262,7 +264,7 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
           <div className="tc-ua-taslak-onay" role="alert">
             <Rozet ton="uyari">Onay bekliyor</Rozet>
             <ul aria-label="Uyarıyla geçilecek engeller">{t.engeller.map((e) => <li key={`${e.kod}-${e.metin}`}><b>{ELLE_ENGEL_ADI[e.kod]}</b> {e.metin}</li>)}</ul>
-            <Dugme simge="check" disabled={kaydediliyor} onClick={() => { void kaydet(sonraYeni, { engel: true }); }}>Onaylayıp yaz</Dugme>
+            <Dugme tur="birincil" simge="check" disabled={kaydediliyor} onClick={() => { void kaydet(sonraYeni, { engel: true }); }}>Onaylayıp yaz</Dugme>
           </div>
         )}
         kaydet={(yeni) => { void kaydet(yeni); }} kapat={formuKapat} />

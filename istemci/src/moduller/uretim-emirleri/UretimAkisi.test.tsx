@@ -156,6 +156,8 @@ describe('Üretim ekle formu (5425)', () => {
     await f.findByRole('alert', {}, { timeout: 5000 });
     kaydet();
     expect(await f.findByText('ORN emir bitti')).toBeTruthy();
+    // Ret formun başındadır, Kaydet sonunda: odak rete gider.
+    expect(document.activeElement?.textContent).toBe('ORN emir bitti');
     expect(alan('Sağlam').value).toBe('4');
     kaydet();
     await waitFor(() => { expect(gonderilen()).toHaveLength(5); });
@@ -170,6 +172,8 @@ describe('Üretim ekle formu (5425)', () => {
     const f = await doldur();
     kaydet('Kaydet ve yeni');
     expect((await f.findByRole('list', { name: 'Uyarıyla geçilecek engeller' })).textContent).toContain('ORN önceki adım bitmedi');
+    expect(document.activeElement?.textContent).toContain('ORN önceki adım bitmedi');
+    for (const ad of ['Kaydet', 'Kaydet ve yeni']) expect(f.getByRole<HTMLButtonElement>('button', { name: ad }).disabled, ad).toBe(true);
     fireEvent.click(f.getByRole('button', { name: 'Onaylayıp yaz' }));
     await waitFor(() => { expect(alan('Sağlam').value).toBe(''); });
     expect((gonderilen()[0]!.govde as { engelOnayi?: boolean }).engelOnayi).toBeUndefined();

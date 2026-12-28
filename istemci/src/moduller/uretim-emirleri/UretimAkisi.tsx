@@ -9,7 +9,7 @@ import {
   type UretimAkisiAraligi, type UretimAkisiSuzulenSutun, type UretimAkisiAsamasi, type UretimAkisiKaynagi, type UretimAkisiSahibi, type UretimAkisiSonucu,
 } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import {
-  DurumKutusu, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, tabloCsvSatirlari, Yenile, useBildirim, useHucreDuzeni, useTelefon,
+  DurumKutusu, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, tabloCsvSatirlari, Yenile, useBildirim, useGenisEkran, useHucreDuzeni, useTelefon,
   type DuzenSutunu, type RozetTonu, type Sutun, type TabloGrubu,
 } from '../../ortak/arayuz/index.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
@@ -204,6 +204,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
     istek: yetki.var('stok.istek'), fason: yetki.var('uretim-emirleri.fason'), geriAl: yetki.var('stok.geri-al'), istekIptal: yetki.var('stok.transfer'),
   };
   const telefon = useTelefon();
+  const genisEkran = useGenisEkran();
   const bildirim = useBildirim();
   const istemci = useQueryClient();
   const [taslaklar, setTaslaklar] = useState<readonly Taslak[]>([]);
@@ -352,8 +353,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     },
   };
   const durdur = (o: { stopPropagation: () => void }) => { o.stopPropagation(); };
-  // Düzeltilebilen sayım satırında Düzelt ve yanındaki menü (4401: Kaydı düzelt, Nötrle) satırın sağındaki sabit sütundadır; tablo yana
-  // kaysa da görünür, satıra tık (ayrıntı) onlara geçmez. Telefon kartında altta, yazılıdır.
+  // Düzeltilebilen sayım satırında Düzelt ve yanındaki menü (4401: Kaydı düzelt, Nötrle) geniş ekranda satırın sağındaki sabit sütundadır,
+  // tablette Zaman'ın yanında sabittir; satıra tık (ayrıntı) onlara geçmez. Telefon kartında altta, yazılıdır.
   const duzeltDugmesi = (r: UretimAkisiSatiri): ReactNode => {
     const aday = taslakBul(r.id) === undefined ? duzeltmeAdayi(r, sayimDuzeltebilir) : null;
     if (aday === null) return null;
@@ -378,13 +379,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
     { anahtar: 'nereden', kartta: true, baslik: 'Nereden', csv: (r) => yerYazisi(r.nereden), hucre: yerHucresi('nereden') },
     { anahtar: 'nereye', kartta: true, baslik: 'Nereye', csv: (r) => yerYazisi(r.nereye), hucre: yerHucresi('nereye') },
   ];
-  // Düzeltme sırasında sabit durmaz: yazılan hücrenin üstünü örterdi.
-  const islemSutunu: Sutun<UretimAkisiSatiri> = { anahtar: 'eylem', baslik: 'İşlem', ...(taslakVar ? {} : { sabit: 'sag' }), eylem: true, csv: false, suzgecsiz: true, hucre: duzeltDugmesi };
+  // Ortak tablo sağdaki sabit sütunu 1024 altında satırla akıtır; orada İşlem sona değil Zaman'ın yanına gelir. 'sol' kişinin kayıtlı
+  // sütun sırasından da önce gelir. Düzeltme sırasında hiçbiri sabit durmaz: yazılan hücrenin üstünü örterdi.
+  const tablet = !telefon && !genisEkran;
+  const islemSutunu: Sutun<UretimAkisiSatiri> = { anahtar: 'eylem', baslik: 'İşlem', ...(taslakVar ? {} : { sabit: tablet ? 'sol' : 'sag' }), eylem: true, csv: false, suzgecsiz: true, hucre: duzeltDugmesi };
   // 4276-3: başlık menüsündeki süzgeç yalnız sunucunun süzdüğü sütunlarda çıkar.
-  const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = [
-    ...SUTUNLAR.flatMap((x) => (x.anahtar === 'neden' ? [...stokSutunlari, x] : [x])).map((x) => (SUZULEN.has(x.anahtar) ? x : { ...x, suzgecsiz: true })),
-    ...(girebilir ? [islemSutunu] : []),
-  ];
+  const [zamanSutunu, ...otekiSutunlar] = SUTUNLAR.flatMap((x) => (x.anahtar === 'neden' ? [...stokSutunlari, x] : [x])).map((x) => (SUZULEN.has(x.anahtar) ? x : { ...x, suzgecsiz: true }));
+  const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? [zamanSutunu!, ...otekiSutunlar]
+    : tablet ? [{ ...zamanSutunu!, ...(taslakVar ? {} : { sabit: 'sol' }) }, islemSutunu, ...otekiSutunlar]
+      : [zamanSutunu!, ...otekiSutunlar, islemSutunu];
   const duzenliHucre = (t: Taslak, r: UretimAkisiSatiri, d: DuzenSutunu, hata: string | undefined): ReactNode => {
     const hucre = duzen.hucre(r, d, { hata });
     return (
