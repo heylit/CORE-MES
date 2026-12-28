@@ -779,6 +779,15 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     assert.equal(c.uyarilar, undefined);
     assert.deepEqual([await f.gelen(), await f.firmada()], [{ serbest: 6 }, { serbest: -2 }]);
   });
+  test('gönderimi kayıtlı olmayan, firmadakinden çok yazılmış dönüşün iptali: firmanın eksisi sorulur, onaylanınca red firmadadır', async () => {
+    const f = await kayitsiz({ serbest: 6 }, 'ayni');
+    const c = tamam(await kabulEt([f.satir(8, { partiId: f.partiId })], { eksiOnay: true }));
+    await kararVer({ partiId: f.partiId } as Gonderim, 'red', 8);
+    red(await duzelt(c, []), 409, /Yetersiz stok/);
+    assert.deepEqual([await f.gelen(), await f.firmada()], [{ red: 8 }, { serbest: -2 }]);
+    tamam(await istek('POST', `/stok/mal-kabuller/${String(c.belge.id)}/duzelt`, { satirlar: [], eksiOnay: true }));
+    assert.deepEqual([await f.gelen(), await f.firmada(), await toplam(f.malzemeId)], [{}, { red: 8, serbest: -2 }, 6]);
+  });
   test('dönen parçanın lotu sonradan karar aldıysa düzeltme lotu korur; firmada kalan red onun yerine geçmez', async () => {
     const f = await kayitsiz({ serbest: 10 }, 'baska');
     const c = tamam(await kabulEt([f.satir(5)]));

@@ -30,7 +30,7 @@ import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sev
 import { emirsizDonusBagi, emirsizDonusuYaz, firmadakiPaylar, type DonusBagi } from './emirsiz-fason.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
-import { kararliLotuKoru } from './kabul-kalite.ts';
+import { donusuKalitesiyleGeriVer, firmadaKalanUyarilari, kararliLotuKoru, type FirmayaVerilen } from './kabul-kalite.ts';
 import { tersFarklari, yoldakiniKoru, yoldakiniSondaKoru } from './yoldaki.ts';
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
@@ -440,9 +440,16 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const kararli = await kararliLotuKoru(db, satirlar, g.satirlar);
   // Bırakılıp taşınmış parça ara adımda eksiye düşebilir; bütün terslerden sonra net sonuç yalnız girişin kendisidir.
   for (const h of kararli.kararTersleri) hareketIdler.push(await tersCevir(db, kisiId, h, true, `Düzeltme: ${eski.no}`, true));
+  const firmaya: FirmayaVerilen[] = [];
+  const girisiCevir = async (s: sorgular.MalKabulSatirHam, hareketId: number): Promise<void> => {
+    const { hareketIdler: tasinan, verilen } = await donusuKalitesiyleGeriVer(db, kisiId, s, eski.no, g.eksiOnay === true);
+    firmaya.push(...verilen);
+    hareketIdler.push(...tasinan, await tersCevir(db, kisiId, hareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
+  };
   for (const s of satirlar) {
-    if (s.hareketId !== null && !kararli.sonraTersler.has(s.hareketId)) hareketIdler.push(await tersCevir(db, kisiId, s.hareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
+    // Kendi lotuna dönen satırda önce çıkış çevrilir: firmada parça kalmamışken de karar almış parçanın karşılığı oradadır.
     if (s.fasonCikisHareketId !== null) hareketIdler.push(await tersCevir(db, kisiId, s.fasonCikisHareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
+    if (s.hareketId !== null && !kararli.sonraTersler.has(s.hareketId)) await girisiCevir(s, s.hareketId);
   }
   const duzeltme = await teslimleriGeriAl(db, k, satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [s.id])));
   // 3596: ters çevrilen GKK satırının görevi kalkar; doğru satır GKK isterse yeni görev açılır. Düzeltme "mal kabul yapıldı" yaymaz.
@@ -454,7 +461,8 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const oncedenKabul = new Set(satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [kabulAnahtari(s.siparisSatirId, s.malzemeId)])));
   const teslimler: KabulTeslimi[] = [];
   const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, kararli.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId), kararli.donusKalitesi);
-  for (const id of kararli.sonraTersler) hareketIdler.push(await tersCevir(db, kisiId, id, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
+  for (const s of satirlar) if (s.hareketId !== null && kararli.sonraTersler.has(s.hareketId)) await girisiCevir(s, s.hareketId);
+  uyarilar.push(...await firmadaKalanUyarilari(db, firmaya, idler));
   await yoldakiDuruyorMu();
   hareketIdler.push(...idler);
   if (eski.tur === 'iade') {
