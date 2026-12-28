@@ -16,7 +16,7 @@ async function api<T>(hesap: 'ornek.satinalma' | 'ornek.mudur', yol: string, gov
 async function onayliTalep(): Promise<{ id: string; no: string; baslik: string }> {
   const { malzemeler } = await api<{ malzemeler: { no: number }[] }>('ornek.satinalma', '/satin-alma-malzeme-secenekleri?tur=malzeme');
   const t = await api<{ id: string; no: string; surum: number; baslik: string }>('ornek.satinalma', '/satin-alma-talepleri/hizli-ac', {
-    id: randomUUID(), tur: 'malzeme', aciklama: 'ORN deneme', uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '3', aciklama: '' }],
+    id: randomUUID(), tur: 'malzeme', kategori: 'Üretim', aciklama: 'ORN deneme', uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '3', aciklama: '' }],
   });
   await api('ornek.mudur', `/satin-alma-talepleri/${t.id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: t.surum });
   return t;

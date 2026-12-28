@@ -10,6 +10,9 @@ import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
 import { ALIM_KALEMLERI, SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import type { KisiSecimCevabi, KisiSecimSorgusu } from './kisiler.ts';
+import {
+  acilabilirKategoriSemasi, type eskiKategoriKalemiGovdesi, type KategoriAyarlariCevabi, type kategoriEkleGovdesi, type kategoriKaydetGovdesi,
+} from './satin-alma-kategori.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
 import { TD_DURUMLARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
@@ -825,9 +828,11 @@ export const projeSecenekleriCevabi = z.object({
   })),
 });
 export type ProjeSecenekleriCevabi = z.output<typeof projeSecenekleriCevabi>;
-// 4543 a: talep formunun kategori önerileri (satın alma ayarındaki liste); talep açan satın alma ayarlarını okumayabilir.
+// 5450: talep formunun kategorileri; yalnız kişinin açabildikleri. Liste boşsa acilamaNedeni formun yerine yazılır.
 // 5124: birimler talebin bölümü için seçilebilen adlardır (satın alma ayarındaki liste).
-export const talepKategorileriCevabi = z.object({ kategoriler: z.array(z.string()), birimler: z.array(z.string()).optional() });
+export const talepKategorileriCevabi = z.object({
+  kategoriler: z.array(acilabilirKategoriSemasi), acilamaNedeni: z.string().nullable(), birimler: z.array(z.string()).optional(),
+});
 export type TalepKategorileriCevabi = z.output<typeof talepKategorileriCevabi>;
 export const acikEmirlerCevabi = z.object({
   // 4507 (madde 1): emrin projesi; talep formu emri seçince projeyi salt okunur gösterir. Projesiz emirde null.
@@ -1674,6 +1679,10 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-acik-emirler': { cevap: AcikEmirlerCevabi };
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'GET /satin-alma-talepleri/kategori-secenekleri': { cevap: TalepKategorileriCevabi };
+  'GET /satin-alma-kategorileri': { cevap: KategoriAyarlariCevabi };
+  'POST /satin-alma-kategorileri/ekle': { govde: z.input<typeof kategoriEkleGovdesi>; cevap: KategoriAyarlariCevabi };
+  'POST /satin-alma-kategorileri/eski-ad': { govde: z.input<typeof eskiKategoriKalemiGovdesi>; cevap: KategoriAyarlariCevabi };
+  'POST /satin-alma-kategorileri/:onKod/kaydet': { govde: z.input<typeof kategoriKaydetGovdesi>; cevap: KategoriAyarlariCevabi };
   'GET /satin-alma-talepleri/emir-onerileri': { sorgu: z.input<typeof emirOnerileriSorgusu>; cevap: EmirOnerileriCevabi };
   'GET /satin-alma-talepleri/talep-eden-ara': { sorgu: KisiSecimSorgusu; cevap: KisiSecimCevabi };
   'POST /satin-alma-talepleri/ac': { govde: z.input<typeof talepGovdesi>; cevap: Talep };

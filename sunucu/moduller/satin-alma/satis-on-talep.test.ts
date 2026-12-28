@@ -15,6 +15,7 @@ import { ILETILER } from './kurallar.ts';
 import { malzemeGelisTarihleri, onayliTalepGelisleri } from './disari.ts';
 import { acikTalepMiktarlari } from './sorgular.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 3429-3 F3: satış siparişinin "Satın al" kalemi onayda satın almanın ön talebidir; talebe çevrilen kalem siparişte kilitli, açık talep
 // siparişin iptalini durdurur. Bağlar kablolamadadır (uygulamaKur kurar). Veriler uydurmadır (ORN- kodlu).
@@ -73,11 +74,12 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
   };
   const talepAc = (kalemler: { malzemeNo: number; miktar: string; satisSiparisSatiriId?: number }[], tur = 'malzeme', kim = cerezTalep) =>
     istek<Hata & { id: string; no: string }>('POST', '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), tur, ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: kalemler.map((k) => ({ aciklama: '', ...k })),
+      kategori: 'Kalite', id: randomUUID(), tur, ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: kalemler.map((k) => ({ aciklama: '', ...k })),
     }, kim);
 
   before(async () => {
     ortam = await testVeritabaniKur('satin_alma_satis_on_talep');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.

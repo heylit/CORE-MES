@@ -14,6 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER, VARSAYILAN_KABUL, kabulReddi, kabulYazimi, kabulZarfi } from './kurallar.ts';
 import { uclar } from './uclar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -97,12 +98,13 @@ describe('3437-2: talep formu ve Taleplerim kabul sınırı (gerçek PostgreSQL)
   };
   let kart = 0;
   let sarf = 0;
-  const ac = (kalemler: unknown[]) => post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler });
+  const ac = (kalemler: unknown[]) => post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler });
   const kalemAlani = (r: { body: string }) => (JSON.parse(r.body) as { alan?: string }).alan;
 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_kabul_siniri');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.

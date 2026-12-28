@@ -35,7 +35,7 @@ import { tesisGunu } from '#paylasilan/zaman.ts';
 import { acikTalepMiktarlari, siparisOdemeKosullari, terminKalemleriOku } from './sorgular.ts';
 import * as sorgu from './sorgular.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
@@ -82,7 +82,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   let KATALOG = '';
   const kalem = (adi: string, miktar = '10', katalogId: string | null = KATALOG) => ({ id: randomUUID(), katalogId, ad: adi, ozellik: '', miktar, birim: 'adet', kategori: '' });
   const yeniTalep = (alan: Partial<TalepGovdesi> = {}): TalepGovdesi => ({
-    id: randomUUID(), baslik: 'Deneme talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
+    id: randomUUID(), baslik: 'Deneme talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
     durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler: [kalem('Deneme rulman'), kalem('Deneme kayış', '4')], teklifIstekleri: [],
     teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }],
     senaryolar: [], ...alan,
@@ -168,6 +168,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     kablola();
     // Rol x işlem satırları kisiler göçünden gelir (kart #223); test hiçbir role işlem eklemez.
     ortam = await testVeritabaniKur('satin_alma6');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     // 3478: olaylar varsayılan kapalıdır; bu dosya 3478'den önceki gibi açık olaylarla çalışır.
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
@@ -224,9 +225,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('SAT-01 SAT-06: talep eden taslak açar; numara sunucuda ST-yıl-sıra; başkası adına açılır, kişi var olmalı', async () => {
+  test('SAT-01 SAT-06: talep eden taslak açar; numara sunucuda kategorinin ön koduyla (KLT-yıl-sıra); başkası adına açılır, kişi var olmalı', async () => {
     const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
-    assert.match(t.no, /^ST-\d{4}-\d{3,}$/);
+    assert.match(t.no, /^KLT-\d{4}-\d{3,}$/);
     assert.equal(t.talepEdenKisiId, kisi.talep);
     assert.equal(t.hareketler[0]?.kisiId, kisi.talep);
     const baskasi = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ talepEdenKisiId: kisi.talep2! })));
@@ -698,7 +699,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   test('#375: ana sayfadan hızlı talep yalnız oturumdaki kişi adına açılır; kart kataloğa bağlanır, kartsız kalem kart bekler', async () => {
     const no1 = await kartNo('HM-SAT-00001');
     const r = await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), ihtiyacTarihi: '2026-10-30', aciklama: 'Deneme hızlı', talepEdenKisiId: kisi.talep2, acanKisiId: kisi.talep2,
+      kategori: 'Kalite', id: randomUUID(), ihtiyacTarihi: '2026-10-30', aciklama: 'Deneme hızlı', talepEdenKisiId: kisi.talep2, acanKisiId: kisi.talep2,
       kalemler: [{ malzemeNo: no1, miktar: '3', aciklama: 'Deneme not' }, { ad: 'Deneme serbest', birim: 'adet', miktar: '2' }],
     });
     const h = tamam<Talebim>(r);
@@ -711,13 +712,13 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual([t.talepEdenKisiId, t.acanKisiId, bagli.malzemeNo, t.kalemler[1]!.katalogId], [kisi.talep, kisi.talep, no1, null]);
     assert.equal(tamam<TaleplerimCevabi>(await istek(c.talep2, 'GET', '/satin-alma-taleplerim')).talepler.some((x) => x.id === h.id), false);
     // Geçersiz kalemler ve kart: kayıt yok.
-    const dene = async (kalemler: unknown[]) => istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler });
+    const dene = async (kalemler: unknown[]) => istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler });
     for (const kalemler of [[], [{ miktar: '1' }], [{ ad: 'Deneme', miktar: '1' }], [{ ad: 'Deneme', birim: 'adet', miktar: '0' }],
       [{ malzemeNo: await kartNo('HM-SAT-00003', false), miktar: '1' }], [{ malzemeNo: 2147483000, miktar: '1' }]]) {
       assert.equal((await dene(kalemler)).statusCode, 400, JSON.stringify(kalemler));
     }
-    assert.equal((await istek(c.operator, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ ad: 'D', birim: 'adet', miktar: '1' }] })).statusCode, 403);
-    assert.equal((await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ ad: 'D', birim: 'adet', miktar: '1' }] }, null)).statusCode, 400);
+    assert.equal((await istek(c.operator, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ ad: 'D', birim: 'adet', miktar: '1' }] })).statusCode, 403);
+    assert.equal((await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ ad: 'D', birim: 'adet', miktar: '1' }] }, null)).statusCode, 400);
   });
 
   test('SAT-75 #1192: hizmet talebi yalnız alınan hizmet kartını listeler ve kabul eder; malzeme talebi hizmeti, hizmet talebi malzemeyi reddeder', async () => {
@@ -738,7 +739,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual([malzemeler.includes(await kartNo('HM-SAT-00001')), malzemeler.includes(alinan)], [true, false]);
     assert.equal((await istek(c.talep, 'GET', '/satin-alma-malzeme-secenekleri?tur=urun')).statusCode, 400);
 
-    const ac = (tur: string | undefined, kalemler: unknown[]) => istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), ...(tur ? { tur } : {}), kalemler });
+    const ac = (tur: string | undefined, kalemler: unknown[]) => istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), ...(tur ? { tur } : {}), kalemler });
     const h = tamam<Talebim>(await ac('hizmet', [{ malzemeNo: alinan, miktar: '4' }, { ad: 'Deneme serbest hizmet', birim: 'saat', miktar: '1' }]));
     const t = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === h.id)!;
     assert.deepEqual(t.kalemler.map((k) => [k.ad, k.birim, k.kategori]), [['Deneme hizmet Alınan', 'saat', 'Fason işçilik'], ['Deneme serbest hizmet', 'saat', 'Hizmet']]);
@@ -784,7 +785,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   test('KD-012: aynı yeni kart iki hızlı talepte aynı anda: ikisi de açılır, kart tek katalog kalemine bağlanır', async () => {
     const no5 = await kartNo('HM-SAT-00005');
     const talepEden: Kullanici = { id: kisi.talep!, ad: 'Deneme talep', islemler: ['satin-alma.talep-ac'] };
-    const govde = () => ({ id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: [{ malzemeNo: no5, ad: '', birim: '', miktar: '1', aciklama: '', uygulananMalzemeNo: null, isEmriId: null, partiId: null, konumId: null }] });
+    const govde = () => ({ kategori: 'Kalite', id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: [{ malzemeNo: no5, ad: '', birim: '', miktar: '1', aciklama: '', uygulananMalzemeNo: null, isEmriId: null, partiId: null, konumId: null }] });
     // İlk talep kartın katalog kalemini açar ve işlemi açık tutar; ikinci istek bu sırada gelir.
     let ikinci: ReturnType<typeof istek> | null = null;
     await ortam!.vt.tx(async (db) => {
@@ -836,7 +837,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       assert.match(r.body, new RegExp(UST_KAYIT_ISLEM));
     }
     // Hızlı açılışta kalem emri de aynı denetimden geçer.
-    const hizli = await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+    const hizli = await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
       kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '', uretimEmriId: ust }] });
     assert.equal(hizli.statusCode, 409, hizli.body);
     // Dağıtımdan önce bağlanan talep, emir üst kayıt olduktan sonra aynı bağla kaydedilir (bağ değişmedikçe denetim yok).
@@ -863,7 +864,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
 
   test('talep üretim emri: hızlı açma emri taşır, kapalı emri reddeder; açık emir listesi yalnız açık emirleri verir', async () => {
     const acik = await emirAc(), kapali = await emirAc('iptal');
-    const g = (uretimEmriId: number | null) => ({ id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }] });
+    const g = (uretimEmriId: number | null) => ({ kategori: 'Kalite', id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }] });
     const tamTalep = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g(acik)));
     assert.match(tamTalep.uretimEmriNo ?? '', /^UE-\d+$/);
     assert.equal(tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g(null))).uretimEmriNo, null);
@@ -885,7 +886,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
 
     const kalemi = (uretimEmriId: number) => ({ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '', uretimEmriId });
     const t = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac',
-      { id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2027-02-10', aciklama: '', uretimEmriId: null, kalemler: [kalemi(siparisli), kalemi(siparissiz)] }));
+      { kategori: 'Kalite', id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2027-02-10', aciklama: '', uretimEmriId: null, kalemler: [kalemi(siparisli), kalemi(siparissiz)] }));
     assert.deepEqual(t.kalemler.map((k) => k.musteriTermini), ['2027-02-10', undefined]);
     const gorulen = async (cerez: string) =>
       tamam<TaleplerimCevabi>(await istek(cerez, 'GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi')).talepler.find((x) => x.id === t.id)?.kalemler.map((k) => k.musteriTermini);
@@ -897,7 +898,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const e1 = await emirAc(), e2 = await emirAc(), kapali = await emirAc('iptal');
     const k = (ad: string, ihtiyacTarihi: string | null | undefined, uretimEmriId: number | null | undefined) => ({ ad, birim: 'adet', miktar: '1', aciklama: '',
       ...(ihtiyacTarihi === undefined ? {} : { ihtiyacTarihi }), ...(uretimEmriId === undefined ? {} : { uretimEmriId }) });
-    const g = (kalemler: unknown[], uretimEmriId: number | null = null) => ({ id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: '2026-12-20', aciklama: '', uretimEmriId, kalemler });
+    const g = (kalemler: unknown[], uretimEmriId: number | null = null) => ({ kategori: 'Kalite', id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: '2026-12-20', aciklama: '', uretimEmriId, kalemler });
     const karisik = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g([k('Deneme A', '2026-12-10', e1), k('Deneme B', undefined, e2)])));
     assert.deepEqual([karisik.ihtiyacTarihi, karisik.uretimEmriNo], ['2026-12-10', null]);
     assert.deepEqual(karisik.kalemler.map((x) => [x.ihtiyacTarihi, x.uretimEmriId]), [['2026-12-10', e1], ['2026-12-20', e2]]);
@@ -4201,10 +4202,10 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal(await girdiMi(giden.s.id), true);
   });
 
-  test('#855 numara kuralları: talep ve sipariş numarası ayardaki kalıptan gelir, katalog kodu kartındır; çakışan numara atlanır; Logo\'ya sığmayan kalıp kayıt açtırmaz', async () => {
+  test('#855 numara kuralları: talep ve sipariş numarası ayardaki kalıptan gelir, katalog kodu kartındır; çakışan numara atlanır; Logo\'ya sığmayan kalıp kaydedilmez', async () => {
     const kalip = async (anahtar: string, deger: string) => tamam(await istek(c.yonetici, 'POST', `/ayarlar/${anahtar}/degistir`, { deger }));
     const eski = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
-    assert.match(eski.no, /^ST-\d{4}-\d{3,}$/);
+    assert.match(eski.no, /^KLT-\d{4}-\d{3,}$/);
     try {
       // Kalıp değişince eski bir numarayla çakışan numara atlanır.
       await ortam!.sahip.tx((db) => db.sorgu("UPDATE satin_alma_talep SET no = 'DT-001' WHERE id = $1", [eski.id]));
@@ -4227,12 +4228,15 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       const sutunlar = await ortam!.sahip.tx((db) => db.sorgu<{ ad: string }>(
         "SELECT column_name AS ad FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'satin_alma_katalog' AND column_name IN ('kod', 'ad', 'birim', 'kategori') ORDER BY 1"));
       assert.deepEqual(sutunlar.map((x) => x.ad), ['kategori']);
-      await kalip('satin-alma.talep-no', 'UZUN-TALEP-{YYYY}-{SAYAC:6}');
-      const uzun = await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep());
-      assert.equal(uzun.statusCode, 422);
-      assert.match(uzun.body, /numara kuralını kısaltın/);
+      // Uzun kalıp ayar kaydında reddedilir: Logo fiş no 16 karakterdir, ikisi ayrılan talebin ekine ("-2") kalır.
+      for (const deger of ['UZUN-TALEP-{YYYY}-{SAYAC:6}', 'TALEP-{YYYY}-{SAYAC:5}']) {
+        const uzun = await istek(c.yonetici, 'POST', '/ayarlar/satin-alma.talep-no/degistir', { deger });
+        assert.equal(uzun.statusCode, 400, uzun.body);
+        assert.match(uzun.body, /en çok 14 olabilir/);
+      }
+      assert.match(tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep())).no, /^DT-\d{3}$/, 'reddedilen kalıp yazılmaz');
     } finally {
-      for (const [anahtar, deger] of [['satin-alma.talep-no', 'ST-{YYYY}-{SAYAC:3}'], ['satin-alma.siparis-no', 'SP-{YYYY}-{SAYAC:3}']] as const) {
+      for (const [anahtar, deger] of [['satin-alma.talep-no', '{ONKOD}-{YYYY}-{SAYAC:3}'], ['satin-alma.siparis-no', 'SP-{YYYY}-{SAYAC:3}']] as const) {
         await kalip(anahtar, deger);
       }
     }
@@ -5047,7 +5051,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await ortam!.sahip.sorgu('UPDATE uretim_emri SET proje_id = $2 WHERE id = $1', [e, p]);
     const emirler = tamam<{ emirler: { id: number; proje?: { kod: string } | null }[] }>(await istek(c.talep, 'GET', '/satin-alma-acik-emirler')).emirler;
     assert.deepEqual([emirler.find((x) => x.id === e)?.proje?.kod, emirler.find((x) => x.id === projesiz)?.proje ?? null], ['P4507A', null]);
-    const g = (uretimEmriId: number | null, projeId?: number | null, kalemEmri?: number) => ({ id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId,
+    const g = (uretimEmriId: number | null, projeId?: number | null, kalemEmri?: number) => ({ kategori: 'Kalite', id: randomUUID(), tur: 'malzeme' as const, ihtiyacTarihi: null, aciklama: '', uretimEmriId,
       ...(projeId === undefined ? {} : { projeId }), kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '', ...(kalemEmri === undefined ? {} : { uretimEmriId: kalemEmri }) }] });
     const emirli = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g(e)));
     assert.equal(emirli.proje?.kod, 'P4507A');
@@ -5548,7 +5552,7 @@ describe('satin-alma SA3 a: ayarlar hiç kaydedilmemiş kurulum (gerçek Postgre
     assert.equal(await sayi('satin_alma_kur', "para_birimi = 'USD'"), 0);
     const finansSatiri = await sayi('finans_kur_cifti');
     const kalemId = randomUUID();
-    const talep = { id: randomUUID(), baslik: 'Deneme', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
+    const talep = { id: randomUUID(), baslik: 'Deneme', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
       kalemler: [{ id: kalemId, katalogId: null, ad: 'Kalem', ozellik: '', miktar: '1', birim: 'adet', kategori: '' }], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [] };
     const teklifi = (paraBirimi: string) => ({ id: randomUUID(), firmaId: null, tedarikciAdi: 'Deneme', teklifTarihi: '2026-01-05', gecerlilik: null, paraBirimi, kur: '40', iskontoYuzdesi: '0', nakliye: '0',
       digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: null, vadeGun: 0, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId, birimFiyat: '1' }] });

@@ -13,7 +13,7 @@ const SATIN_ALMA = 'ornek.satinalma';
 async function siparisVer(a: Atolye, malzemeNo: number, miktar: string): Promise<number> {
   const id = randomUUID();
   const kaydet = `/api/satin-alma-talepleri/${id}/kaydet`;
-  await a.tamam(DEPO, 'talep aç', 'POST', '/api/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', ihtiyacTarihi: null, aciklama: a.kod('talep'),
+  await a.tamam(DEPO, 'talep aç', 'POST', '/api/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: a.kod('talep'),
     kalemler: [{ malzemeNo, ad: '', birim: '', miktar, aciklama: '' }] });
   const oku = async (): Promise<Talep> => talepBul(await a.oku(MUDUR, '/api/satin-alma-acilis'), id);
   await a.tamam(MUDUR, 'talebi onayla', 'POST', `/api/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: (await oku()).surum });

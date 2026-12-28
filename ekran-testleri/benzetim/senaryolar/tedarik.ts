@@ -215,7 +215,7 @@ export default senaryo({
     // En az 2: depocu önce bir eksik sayar, sonra düzeltir.
     const miktar = String(r.aralik(2, 40));
     const acilan = await cagir(b, TALEP_EDEN, 'talep aç', 'POST', '/api/satin-alma-talepleri/hizli-ac', {
-      id: talepId, tur: 'malzeme', ihtiyacTarihi: null, aciklama: r.kod('talep'),
+      id: talepId, tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: r.kod('talep'),
       kalemler: [{ malzemeNo: kart.no, ad: '', birim: '', miktar, aciklama: '' }],
     }, (g) => {
       const t = nesne(g, 'talebim');

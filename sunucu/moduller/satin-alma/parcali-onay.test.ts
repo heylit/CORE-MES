@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER } from './kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 3590 (P1): seçilen kalemler onaya gider, kalanlar teklif fiyatlarıyla yeni talebe ayrılır (S1-S9).
 const PAROLA = 'dogru-parola-1';
@@ -64,7 +65,7 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
   // Değerlendirmedeki talep: K1 10, K2 4, K3 6 adet; A 10/5/3 TL, B 12/5/2 TL. A pazarlıkla K1'i 9'a indirdi (ilk toplam 138, şimdi 128, revizyon 1).
   async function degerlendirmede(): Promise<{ t: Talep; k: [string, string, string]; a: string; b: string }> {
     const g = {
-      id: randomUUID(), baslik: 'ORN parçalı talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN parçalı talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4'), kalem('ORN-VIDA-6', '6')], teklifIstekleri: [], teklifler: [],
       karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -188,6 +189,7 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_parcali_onay');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
