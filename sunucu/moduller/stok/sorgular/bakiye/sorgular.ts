@@ -521,6 +521,15 @@ export const kartSktOzetleri = (db: Db, idler: readonly number[], bugun: string)
             COALESCE(sum(b.miktar) FILTER (WHERE b.miktar > 0 AND sk.son_kullanma < $2::date), 0)::text AS "gecmisMiktar"
        FROM stok_bakiye b LEFT JOIN stok_parti_son_kullanma sk ON sk.parti_id = b.parti_id
       WHERE b.malzeme_id = ANY($1::int[]) GROUP BY b.malzeme_id`, [idler, bugun]);
+// Düzeltmeyle yazılan doğru hareket, ters çevrilenin yerine geçer: verilen hareketlerin düzeltme zincirindeki ilk hareketi. Aralarında yazılı bağ
+// yoktur; ters ve doğru hareket aynı işlemde, bu yüzden aynı zamanla yazılır.
+export const ilkHareket = async (db: Db, idler: readonly number[]): Promise<number> =>
+  (await db.tek<{ ilk: number }>(
+    `WITH RECURSIVE zincir (id) AS (
+       SELECT unnest($1::bigint[])
+        UNION SELECT t.geri_alinan_id FROM zincir z JOIN stok_hareketi y ON y.id = z.id AND y.geri_alinan_id IS NULL
+          JOIN stok_hareketi t ON t.malzeme_id = y.malzeme_id AND t.parti_id IS NOT DISTINCT FROM y.parti_id AND t.zaman = y.zaman AND t.id < y.id AND t.geri_alinan_id IS NOT NULL)
+     SELECT min(id) AS ilk FROM zincir`, [idler]))!.ilk;
 // Lotun ve verilen hareketten sonra ondan ayrılan lotların serbest olmayan parçaya dokunan hareketleri (lotsuz stokta yalnız o yerdekiler).
 // Olmayan ucun kalitesi null'dur; kalitesi yazılmamış uç serbesttir.
 export const kaliteHareketleri = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number }, sonra: number):

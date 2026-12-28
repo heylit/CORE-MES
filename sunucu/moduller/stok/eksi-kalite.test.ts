@@ -196,6 +196,19 @@ describe('stok: eksi onayı ve kalite (gerçek PostgreSQL)', { timeout: 480_000 
     const yeni = (await o().sahip.tek<{ p: number }>('SELECT max(parti_id) AS p FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [yer.hm, a]))!.p;
     assert.deepEqual([await stok(a, parti), await stok(a, yeni)], ['serbest -3, red 3', 'serbest 8']);
   });
+  test('miktar iki adımda azaltılınca da reddedilen parça sağlam dönmez', async () => {
+    const [a, b, c] = [await yerAc(), await yerAc(), await yerAc()];
+    const { parti } = await girsin(a, 10);
+    const h = await tasi(a, b, parti, 5);
+    await tasi(b, c, parti, 3);
+    await cevir(c, parti, 'serbest', 'red', 3);
+    const y = await gecer(duzelt(h), { eylem: 'miktar', miktar: '3', neden, eksiOnay: true });
+    assert.deepEqual([await stok(a, parti), await stok(b, parti), await stok(c, parti)], ['serbest 7', '', 'red 3']);
+    await reddedilir(duzelt(y.hareketIdler!.at(-1)!), { eylem: 'miktar', miktar: '1', neden }, KARAR);
+    await reddedilir(geriAl(y.hareketIdler!.at(-1)!), {}, KARAR);
+    assert.deepEqual([await stok(a, parti), await stok(b, parti), await stok(c, parti)], ['serbest 7', '', 'red 3']);
+    await tutar();
+  });
   test('zincir taşıma: son yerde reddedilen parça ilk taşımanın geri alınmasıyla da dönmez; ikisi birlikte de', async () => {
     const [a, b, c] = [await yerAc(), await yerAc(), await yerAc()];
     const { parti } = await girsin(a, 5);

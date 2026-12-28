@@ -17,8 +17,8 @@ export async function serbestOlmayaniKoru(db: Db, malzemeId: number, kalite: Kal
 
 // Elle geri alınan ya da düzeltilen hareketin parçası sonradan kalite kararı aldıysa onaylı eksi onu ilk yerine sağlam olarak koyar. Ölçü net
 // etkidir: satırı daha eksiye düşürmeyen işlem durmaz. Kararı alan parça başka yere, başka lota ya da stoktan çıkmış olabilir; bu yüzden lotun
-// geçmişine bakılır. Düzeltmenin yeni kaynağı geri alınan harekette yoktur, orada bugün duran sayılır. Yoldaki teslim denetiminden sonra
-// çağrılır: satırları o kilitler.
+// geçmişine bakılır. Düzeltilmiş harekette geçmiş ilk yazılışından başlar: doğrusu karardan sonra yazılmış olsa da parça karardan önce gelmiştir.
+// Düzeltmenin yeni kaynağı geri alınan harekette yoktur, orada bugün duran sayılır. Yoldaki teslim denetiminden sonra çağrılır: satırları o kilitler.
 export async function kararAlaniKoru(db: Db, hareketler: readonly HareketHam[], yeni: readonly SatirFarki[] = []): Promise<void> {
   for (const x of netFarklar([...hareketler.flatMap(tersFarklari), ...yeni])) {
     if (x.fark >= 0n) continue;
@@ -27,7 +27,7 @@ export async function kararAlaniKoru(db: Db, hareketler: readonly HareketHam[], 
     await serbestOlmayaniKoru(db, x.malzemeId, x.kaliteDurumu, mevcut, bindenMetin(-x.fark), 'geri alınamaz');
     const gelenler = hareketler.filter((h) => h.malzemeId === x.malzemeId && h.hedefKonumId === x.konumId && (h.hedefPartiId ?? h.partiId) === x.partiId);
     if (gelenler.length > 0) {
-      const sonra = Math.min(...gelenler.map((h) => h.id));
+      const sonra = await sorgular.ilkHareket(db, gelenler.map((h) => h.id));
       const engel = kararAlanEngeli(sonradanKararAlan(await sorgular.kaliteHareketleri(db, x, sonra), sonra), await birimi(db, x.malzemeId));
       if (engel !== null) throw gecersiz(engel);
     }
