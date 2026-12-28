@@ -1193,6 +1193,7 @@ export const SATIR_BASKASINDA = 'Satır başkasına geçti; liste yenilendi.';
 const kismiMetni = (k: { yolda: string; kalan: string }): string => `${k.yolda} yolda, ${k.kalan} kaldı`;
 // Yoldaki teslim kaynağında ayrılmıştır (kart #1410): gönderilen ya da kullanılan miktar bakiyeden yoldakiler düşülünce kalanı aşamaz;
 // yoksa aynı parça iki kez gönderilir ve hata ancak alan teslim alırken çıkar.
+export const YOLDAKI_NE_YAPMALI = '; önce teslim alınsın ya da teslimi iptal edin';
 export function serbestMiktarEngeli(bakiye: string, yolda: string, miktar: string, eylem: string): string | null {
   const serbest = binde(bakiye) - binde(yolda);
   if (binde(miktar) <= serbest) return null;

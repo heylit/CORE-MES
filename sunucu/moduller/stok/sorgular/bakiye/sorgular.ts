@@ -374,6 +374,8 @@ const hareketSatiriYaz = async (db: Db, h: HareketYeni): Promise<number> => (awa
     h.kaynakStatuId, h.hedefStatuId, h.kaynakKaliteDurumu, h.hedefKaliteDurumu, h.isEmriId, h.dogrudanSevk === true, h.hedefPartiId ?? null],
 ))!.id;
 export const hareketBul = (db: Db, id: number): Promise<HareketHam | null> => db.tek(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id = $1`, [id]);
+export const hareketleriBul = (db: Db, idler: readonly number[]): Promise<HareketHam[]> => (
+  idler.length === 0 ? Promise.resolve([]) : db.sorgu(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id = ANY($1::bigint[]) ORDER BY h.id`, [idler]));
 // 4298: hareket doğrudan sevk komutunun parçası mı: kendisi ya da aynı işlemin (hareket fişinin işlem kimliği) bir hareketi işaretli.
 // Dönüşü statü ya da kart çeviren fasonda giriş, çevirme ve sarf satırları da aynı işlemdedir.
 export const dogrudanSevkMi = async (db: Db, id: number): Promise<boolean> =>
