@@ -31,7 +31,7 @@ export interface DepoAkisi {
 
 const EYLEM_SIMGESI = { al: 'download', 'teslim-et': 'upload', 'depo-isleri': 'building' } as const satisfies Record<NonNullable<ParcaIsi['eylem']>['tur'], SimgeAdi>;
 const yerSimgesi = (p: DepoParcasi): SimgeAdi => (p.gelen ? 'truck' : p.istasyonId !== null ? 'cpu' : p.yerTuru === 'fason' ? 'building' : 'box');
-const miktari = (p: DepoParcasi): string => (p.gelen ? adetMetni(p.gelen.miktar, { ...p.gelen, birim: p.birim ?? undefined }) : birimliMiktar(Number(p.miktar) > 0 ? p.miktar : p.yolda, p.birim));
+const miktari = (p: DepoParcasi): string => (p.gelen ? adetMetni(p.gelen.miktar, { ...p.gelen, birim: p.birim ?? undefined }) : birimliMiktar(Number(p.miktar) > 0 ? p.miktar : Number(p.hatali) > 0 ? p.hatali : p.yolda, p.birim));
 
 // 5417 (karar a, 28.12): depocunun okuttuğu kart tek ekrana sığar. Üstte tek blok (kaç, nerede, hangi adım bitti, sırada ne var), altta
 // tek ana düğme; ilerleme, teslim geçmişi ve öteki işlemler kapalı başlar.
@@ -113,7 +113,8 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
             {p.gelen && <Rozet ton="uyari">Sana yolda</Rozet>}
             {p.yerTuru === 'kabul' && <Rozet ton="uyari">Kabulde, rafa kaldırılmadı</Rozet>}
             <KaliteRozeti durum={p.kaliteDurumu} />
-            {!p.gelen && Number(p.miktar) > 0 && Number(p.yolda) > 0 && <Rozet ton="bilgi">Ayrıca {birimliMiktar(p.yolda, p.birim)} yolda</Rozet>}
+            {Number(p.miktar) > 0 && Number(p.hatali) > 0 && <Rozet ton="uyari">Ayrıca {birimliMiktar(p.hatali, p.birim)} hatalı</Rozet>}
+            {!p.gelen && (Number(p.miktar) > 0 || Number(p.hatali) > 0) && Number(p.yolda) > 0 && <Rozet ton="bilgi">Ayrıca {birimliMiktar(p.yolda, p.birim)} yolda</Rozet>}
           </div>
           {(secilen.is.sirada !== null || secilen.is.siradaYeri !== null) && (
             <p className="tc-dk-sirada"><Simge ad="next" /><span><small>{p.gelen ? 'Nereye' : 'Sırada'}</small>
@@ -141,7 +142,7 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
                 <li key={x.anahtar}>
                   <button type="button" {...(is.eylem ? { 'data-isli': '' } : {})} onClick={() => sec(x.anahtar)}>
                     <Simge ad={yerSimgesi(x)} />
-                    <span><strong>{x.yer}</strong><small>{biten(x)}{x.gelen ? ' · sana yolda' : Number(x.miktar) <= 0 && Number(x.yolda) > 0 ? ' · yolda' : ''} <KaliteRozeti durum={x.kaliteDurumu} /></small></span>
+                    <span><strong>{x.yer}</strong><small>{biten(x)}{x.gelen ? ' · sana yolda' : Number(x.miktar) > 0 ? '' : Number(x.hatali) > 0 ? ' · hatalı' : Number(x.yolda) > 0 ? ' · yolda' : ''} <KaliteRozeti durum={x.kaliteDurumu} /></small></span>
                     <b>{miktari(x)}</b><Simge ad="chev-right" boyut="k" />
                   </button>
                 </li>

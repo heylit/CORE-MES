@@ -140,6 +140,21 @@ describe('5417: depocunun malzeme kartı', () => {
     expect(within(await kart(panel)).queryByRole('button', { name: /^Teslim et/ })).toBeNull();
   });
 
+  it('hatalı ayrılan parça sağlamın adedine girmez, yanında ve kendi satırında hatalı yazar', async () => {
+    const { panel } = await ac({ 'RP:1': kartCevabi([{ yer: 'raf', miktar: '5', hatali: '2', statuId: 25, siradaki: SIRADAKI.op30 }, { yer: 'torna', miktar: '4', hatali: '1', yolda: '3', statuId: 25, siradaki: SIRADAKI.op30 }]) });
+    await okut(panel, 'RP:1');
+    const b = await blok(panel);
+    expect(b.textContent).toMatch(/^3 adet/);
+    expect(b.textContent).toContain('Ayrıca 2 adet hatalı');
+    const k = await kart(panel);
+    const satir = within(within(k).getByRole('region', { name: 'Lotun parçaları' })).getByRole('button');
+    expect(satir.textContent).toMatch(/SFS5.* · hatalı.*1 adet$/);
+    fireEvent.click(satir);
+    const secili = await blok(panel);
+    expect(secili.textContent).toMatch(/^1 adet.*Ayrıca 3 adet yolda.*Hatalı ayrıldı; gönderilmez, kaliteye teslim edilir\./);
+    expect(within(k).queryByRole('button', { name: /^Teslim et/ })).toBeNull();
+  });
+
   it('kabul 3, 17: iki işli kartta seçilmeden düğme yok; seçilince blok odakta', async () => {
     const { panel } = await ac({ 'RP:1': kartCevabi([{ yer: 'raf', miktar: '4', statuId: 21, siradaki: SIRADAKI.op20 }, { yer: 'raf', miktar: '3', statuId: 25, siradaki: SIRADAKI.op30 }]) });
     await okut(panel, 'RP:1');

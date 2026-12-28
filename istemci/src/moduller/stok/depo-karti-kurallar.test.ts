@@ -71,6 +71,20 @@ describe('5417: parçanın tek işi ve yapılamıyorsa nedeni', () => {
     expect(neden(SIRADAKI.yersiz)).toEqual(['OP 30 Adım 3', null, 'Bu adımın istasyonu seçilmemiş.']);
     expect(neden(SIRADAKI.op30, 'taslama')).toEqual(['OP 30 Adım 3', 'Burada işlenecek', null]);
   });
+  it('hatalı ayrılan adede girmez; yerde yalnız hatalı kaldıysa düğme yok, neden yazar', () => {
+    const kalan = ({ p, is }: ReturnType<typeof isler>[number]) => [p.miktar, p.hatali, p.yolda, is.eylem?.tur ?? null, is.neden];
+    const HATALI = 'Hatalı ayrıldı; gönderilmez, kaliteye teslim edilir.';
+    expect(isler(kartCevabi([
+      { yer: 'raf', miktar: '5', hatali: '2', statuId: 25, siradaki: SIRADAKI.op30 },
+      { yer: 'torna', miktar: '2', hatali: '2', statuId: 25, siradaki: SIRADAKI.op30 },
+      { yer: 'raf2', miktar: '5', hatali: '2', yolda: '3', statuId: 25, siradaki: SIRADAKI.op30 },
+      { yer: 'taslama', miktar: '2', hatali: '2', statuId: 25, siradaki: SIRADAKI.artan },
+    ])).map(kalan)).toEqual([['3', '2', '0', 'teslim-et', null], ['0', '2', '0', null, HATALI], ['0', '2', '3', null, HATALI], ['0', '2', '0', null, HATALI]]);
+    expect(tek({ yer: 'taslama', miktar: '2', hatali: '2', statuId: 25, siradaki: SIRADAKI.op30 })).toMatchObject({ sirada: null, siradaYeri: null, baskaYer: false });
+    // Yolda olanın içindeki hatalı burada kalan sayılmaz.
+    expect(kalan(isler(kartCevabi([{ yer: 'raf', miktar: '5', hatali: '2', yolda: '4', hedefler: ['ORN taşlama'], statuId: 25, siradaki: SIRADAKI.op30 }]))[0]!)).toEqual(['0', '1', '4', null, HATALI]);
+    expect(secilenParca(isler(kartCevabi([{ yer: 'torna', miktar: '2', hatali: '2', statuId: 25, siradaki: SIRADAKI.op30 }, { yer: 'raf', miktar: '3', statuId: 25, siradaki: SIRADAKI.op30 }])), null)?.p.yer).toBe('ORN-R-1');
+  });
   it('kabul 16: taslak, bitmiş ve iptal emir; kalite engeli; firmadaki parça', () => {
     const s: Satir = { yer: 'raf', miktar: '5', statuId: 25, siradaki: SIRADAKI.op30 };
     expect(tek(s, EMIR('taslak'))).toMatchObject({ eylem: null, neden: 'Emir henüz yayında değil.' });
