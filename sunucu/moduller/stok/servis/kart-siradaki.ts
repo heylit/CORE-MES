@@ -17,8 +17,9 @@ interface HamSiradaki { adimlar: HamAdim[]; neden: KartSiradaki['neden'] }
 async function islenmemisOku(db: Db, r: Pick<RefakatPartisiHam, 'uretimEmriId' | 'malzemeId'>): Promise<(istasyonId: number | null) => HamSiradaki> {
   const belirsiz: HamSiradaki = { adimlar: [], neden: 'bilinmiyor' };
   const e = await adimliEmirAyrintisi(db, r.uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi) return null; throw h; });
-  if (e === null) return () => belirsiz;
   const istek = (await sorgular.emrinAcikIstekleri(db, r.uretimEmriId, false)).find((i) => i.malzemeId === r.malzemeId && i.istasyonId !== null)?.istasyonId ?? null;
+  // Adımsız emirde rota yoktur; malzemeyi isteyen istasyon yine bellidir.
+  if (e === null) return () => (istek === null ? belirsiz : { adimlar: [{ opNo: null, ad: null, istasyonId: istek, fason: false }], neden: null });
   const ugramaz = await parcaninUgramadigiAdimlar(db, [r.uretimEmriId]);
   const rota: SepetAdimi[] = e.isEmirleri.map((i) => ({ sira: i.sira, opNo: i.opNo, istasyonId: i.istasyon?.id ?? null, statuId: null, ugramaz: ugramaz.has(i.id) || i.durum === 'iptal' }));
   const alanlar = new Set(e.isEmirleri.filter((i) => i.bilesenler.some((b) => b.malzeme.id === r.malzemeId)).map((i) => i.opNo));
