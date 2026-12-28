@@ -6,6 +6,7 @@ import type { AcikSiparisSatiri, DepoSevkSatiri, MalKabulAyrintiCevabi, MalKabul
 import { gecerliGetiren, getirenAlanlari, getirenMetni, getirenOnerisi } from './getiren.ts';
 import { HizliMalKabul, kabulGovdesi } from './HizliMalKabul.tsx';
 import { MalKabul } from './MalKabul.tsx';
+import { PanelMalKabul } from './PanelMalKabul.tsx';
 import { FasonKabulOnayi, type KabulIsi } from './TerminalKabul.tsx';
 import { DEPOCU, MUDUR, ac, acEkran, json, sunucuKur, type Istek } from './test-ortak.tsx';
 
@@ -23,6 +24,8 @@ const BELGE = { id: 12, no: 'MK-000012', tur: 'satin_alma', irsaliyeNo: null, za
 const TAMAM = { 'POST /stok/mal-kabul': () => json(200, { belge: BELGE, hareketIdler: [1] }) };
 const secenek = (ad: string) => screen.getByRole<HTMLInputElement>('radio', { name: ad });
 const isaretli = () => ['Firma getirdi', 'Bizim araç'].map((x) => secenek(x).checked);
+const UYARI = 'Araç bu malı almaya gidecek görünüyor (ORN Kamyonet). Sevkiyata haber verin, plandan çıkarsın.';
+const UYARILI = { 'POST /stok/mal-kabul': () => json(200, { belge: BELGE, hareketIdler: [31], uyarilar: [UYARI] }) };
 const gidenler = (l: Istek[], yol = '/stok/mal-kabul') => l.filter((i) => i.yontem === 'POST' && i.yol === yol).map((i) => i.govde as Record<string, unknown>);
 const getirenleri = (l: Istek[], yol?: string) => gidenler(l, yol).map((g) => Object.fromEntries(Object.entries(g).filter(([k]) => k.startsWith('getiren'))));
 const BOS = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
@@ -35,7 +38,7 @@ describe('5416 kim getirdi: kararlar', () => {
   it('araç ve şoför yalnız "Bizim araç"ta gönderilir; bilinmeyen getiren hiç gönderilmez', () => {
     expect([getirenAlanlari({ kim: null, aracId: 1, soforKisiId: 7 }), getirenAlanlari({ kim: 'firma', aracId: 1, soforKisiId: 7 }), getirenAlanlari({ kim: 'biz', aracId: 1, soforKisiId: null })])
       .toEqual([{}, { getiren: 'firma' }, { getiren: 'biz', getirenAracId: 1, getirenSoforKisiId: null }]);
-    expect(getirenMetni({ kim: 'biz', arac: { id: 1, ad: 'ORN Araç 1', plaka: 'ORN 01' }, sofor: { id: 7, ad: 'ORN Şoför A' } })).toBe('Bizim araç · ORN Araç 1 · ORN 01 · şoför ORN Şoför A');
+    expect(getirenMetni({ kim: 'biz', arac: { id: 1, ad: 'ORN Araç 1', plaka: 'ORN 01' }, sofor: { id: 7, ad: 'ORN Şoför A' } })).toBe('Getiren: bizim araç (ORN Araç 1, ORN 01), şoför ORN Şoför A');
   });
 });
 
@@ -59,7 +62,7 @@ describe('5416 kim getirdi: mal kabul formu', () => {
   it('27: siparişte yazan değer işaretli ve kaynağıyla gelir, dokunulmadan kabul edilir; onay istenmez', async () => {
     const istekler = formAc();
     await waitFor(() => expect(isaretli()).toEqual([false, true]));
-    expect(screen.getByText('Siparişten geldi')).toBeTruthy();
+    expect(screen.getByText('Siparişte böyle yazıyor')).toBeTruthy();
     await kabulEt();
     await waitFor(() => expect(getirenleri(istekler)).toEqual([{ getiren: 'biz', getirenAracId: null, getirenSoforKisiId: null }]));
   });
@@ -71,7 +74,7 @@ describe('5416 kim getirdi: mal kabul formu', () => {
     fireEvent.click(secenek('Bizim araç'));
     expect(screen.getByText('Siparişte: Firma getirdi')).toBeTruthy();
     const kutu = (ad: string) => screen.getByRole<HTMLSelectElement>('combobox', { name: ad });
-    await waitFor(() => expect([...kutu('Araç').options].map((o) => o.textContent)).toEqual(['Seçilmedi', 'ORN Araç 1 · ORN 01', 'ORN Araç 2 · ORN 02']));
+    await waitFor(() => expect([...kutu('Araç').options].map((o) => o.textContent)).toEqual(['Seçilmedi', 'ORN 01 · ORN Araç 1', 'ORN 02 · ORN Araç 2']));
     fireEvent.change(kutu('Araç'), { target: { value: '1' } });
     expect([kutu('Şoför').value, [...kutu('Şoför').options].map((o) => o.textContent)]).toEqual(['', ['Seçilmedi', 'ORN Şoför A', 'ORN Şoför B (son şoför)']]);
     fireEvent.change(kutu('Şoför'), { target: { value: '8' } });
@@ -85,6 +88,24 @@ describe('5416 kim getirdi: mal kabul formu', () => {
     expect([isaretli(), screen.queryByText(/Siparişte/)]).toEqual([[false, false], null]);
     await kabulEt();
     await waitFor(() => expect(getirenleri(istekler)).toEqual([{}]));
+  });
+
+  it('işaretli gelen değer "Bilmiyorum" ile bırakılır; siparişteki yine yazar', async () => {
+    const istekler = formAc();
+    await waitFor(() => expect(isaretli()).toEqual([false, true]));
+    fireEvent.click(secenek('Bilmiyorum'));
+    expect([isaretli(), secenek('Bilmiyorum').checked]).toEqual([[false, false], true]);
+    expect(screen.getByText('Siparişte: Bizim araç')).toBeTruthy();
+    await kabulEt();
+    await waitFor(() => expect(getirenleri(istekler)).toEqual([{}]));
+  });
+
+  it('alma işi uyarısı sonucun yanında kalır, bildirim olarak ayrıca çıkmaz', async () => {
+    formAc({ ek: UYARILI });
+    await waitFor(() => expect(isaretli()).toEqual([false, true]));
+    await kabulEt();
+    const uyari = await screen.findByText(UYARI);
+    expect([uyari.closest('form') !== null, uyari.closest('.tc-bildirimler')]).toEqual([true, null]);
   });
 
   it('araç yetkisi ya da listesi yoksa kabul durmaz', async () => {
@@ -105,6 +126,13 @@ describe('5416 kim getirdi: mal kabul formu', () => {
     await waitFor(() => expect(isaretli()).toEqual([false, true]));
   });
 
+  it('sipariş bağı kaldırılan satırda siparişin getireni de kalkar', async () => {
+    formAc({ satirlar: [siparis(41, { malzemeTur: 'hizmet', getiren: 'biz' })] });
+    await waitFor(() => expect(isaretli()).toEqual([false, true]));
+    fireEvent.click(screen.getByRole('button', { name: 'Bağı kaldır' }));
+    await waitFor(() => expect([isaretli(), screen.queryByText('Siparişte böyle yazıyor')]).toEqual([[false, false], null]));
+  });
+
   it('yarım kalan kabulde seçim saklanır ve geri gelir; müşteri iadesinde soru yoktur', async () => {
     const istekler = formAc({ satirlar: [siparis(41)] });
     await screen.findByRole('group', { name: 'Kalem 1' });
@@ -121,7 +149,7 @@ describe('5416 kim getirdi: mal kabul formu', () => {
 
   it('telefonda kalem kalem sayımda soru özet adımındadır ve cevabı aynı kabulle gider', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
-    const istekler = formAc();
+    const istekler = formAc({ ek: UYARILI });
     fireEvent.click(await screen.findByRole('button', { name: 'Kalem kalem say ve kabul et' }));
     const akis = within(await screen.findByRole('dialog'));
     expect(akis.queryByRole('radio', { name: 'Bizim araç' })).toBeNull();
@@ -130,6 +158,9 @@ describe('5416 kim getirdi: mal kabul formu', () => {
     fireEvent.click(akis.getByRole('radio', { name: 'Firma getirdi' }));
     fireEvent.click(akis.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(getirenleri(istekler)).toEqual([{ getiren: 'firma' }]));
+    expect(await akis.findByText('1 kalem kabul edildi.')).toBeTruthy();
+    expect(akis.getByText(UYARI)).toBeTruthy();
+    expect(document.querySelector('.tc-bildirimler')?.textContent ?? '').not.toContain(UYARI);
   });
 });
 
@@ -145,6 +176,21 @@ describe('5416 kim getirdi: hızlı kabul, terminal ve düzeltme', () => {
     fireEvent.click(secenek('Firma getirdi'));
     fireEvent.click(screen.getByRole('button', { name: 'Mal kabul alanına teslim al' }));
     await waitFor(() => expect(getirenleri(istekler)).toEqual([{ getiren: 'firma' }]));
+  });
+
+  it('terminal ve Okut: uyarı kabulün sonucuyla gelir', async () => {
+    const panel = { ...UYARILI, 'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [siparis(41, { malzemeId: 901, getiren: 'biz' })] }),
+      'GET /stok/malzemeler/901/ozet': () => json(200, { ozet: { id: 901, kod: 'ORN-901', ad: 'ORN sac', birim: 'adet', tur: 'ticari_mal', gkk: false } }) };
+    const kabulEdildi = vi.fn();
+    for (const ek of [{}, { kabulEdildi }]) {
+      cleanup();
+      sunucuKur(DEPOCU, panel);
+      acEkran(<PanelMalKabul kod="" satir={{ malzemeId: 901, siparisSatirId: 41 }} {...ek} />);
+      fireEvent.change(await screen.findByLabelText(/^Sayılan miktar/), { target: { value: '7' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Mal kabul alanına teslim al' }));
+      if ('kabulEdildi' in ek) await waitFor(() => expect(kabulEdildi).toHaveBeenCalledWith({ belgeId: BELGE.id, belgeNo: BELGE.no, uyarilar: [UYARI] }));
+      else expect((await screen.findAllByText(UYARI)).map((e) => e.closest('.tc-bildirimler'))).toEqual([null]);
+    }
   });
 
   it('terminalde fason dönüşü siparişteki değerle yazılır; "Malzeme dönmedi" getiren yazmaz', async () => {
@@ -174,8 +220,8 @@ describe('5416 kim getirdi: hızlı kabul, terminal ve düzeltme', () => {
       return istekler;
     };
     const istekler = await duzelt(getiren);
-    expect(screen.getByText(/Bizim araç · ORN Araç 3 · ORN 03 · şoför ORN Şoför A/)).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Araç' }).selectedOptions[0]?.textContent).toBe('ORN Araç 3 · ORN 03'));
+    expect(screen.getByText(/Getiren: bizim araç \(ORN Araç 3, ORN 03\), şoför ORN Şoför A/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Araç' }).selectedOptions[0]?.textContent).toBe('ORN 03 · ORN Araç 3'));
     fireEvent.click(screen.getByRole('button', { name: 'Düzeltme belgesi aç' }));
     await waitFor(() => expect(getirenleri(istekler, '/stok/mal-kabuller/12/duzelt')).toEqual([{ getiren: 'biz', getirenAracId: 3, getirenSoforKisiId: 7 }]));
     cleanup();
@@ -183,5 +229,11 @@ describe('5416 kim getirdi: hızlı kabul, terminal ve düzeltme', () => {
     expect(isaretli()).toEqual([false, false]);
     fireEvent.click(screen.getByRole('button', { name: 'Düzeltme belgesi aç' }));
     await waitFor(() => expect(getirenleri(eski, '/stok/mal-kabuller/12/duzelt')).toEqual([{}]));
+    cleanup();
+    const silinen = await duzelt(getiren);
+    await waitFor(() => expect(isaretli()).toEqual([false, true]));
+    fireEvent.click(secenek('Bilmiyorum'));
+    fireEvent.click(screen.getByRole('button', { name: 'Düzeltme belgesi aç' }));
+    await waitFor(() => expect(getirenleri(silinen, '/stok/mal-kabuller/12/duzelt')).toEqual([{ getiren: null }]));
   });
 });

@@ -130,7 +130,7 @@ export function SatinAlmaKabulu({ kabulEdildi, satir }: { kabulEdildi?: (k: Yazi
   const [kod, kodYaz] = useState<string | null>(null);
   const satirdan = satir && satir.malzemeId !== null ? { malzemeId: satir.malzemeId, siparisSatirId: satir.id } : null;
   return (
-    <div className="tc-stok-form">
+    <div className="tc-stok-form tc-stok-tkabul">
       <KodOkuyucu okundu={(k) => kodYaz(k.trim() || null)} sik
         ipucu={satirdan ? 'İsteğe bağlı: tedarikçi barkodu ya da malzeme kodu okutulursa o malzeme açılır.'
           : satir ? 'Bu satırın malzemesi tanımlı değil: malzemenin kodunu okutun.' : 'Malzemenin ya da kolinin kodunu okutun.'} />
@@ -143,7 +143,7 @@ export function SatinAlmaKabulu({ kabulEdildi, satir }: { kabulEdildi?: (k: Yazi
 // 3584 R1: terminalin kabul ettiği belgelerin lot kodları ve lotun bugün stokta olup olmadığı (Mal kabulü yapılanlar listesi, belge noyla
 // aranır; yeni uç yok). Belge bulunamazsa ya da okunamazsa o belge haritada yoktur: "bilinmiyor" sayılır, stokta değil denmez.
 export interface KabulLotu { lotlar: string[]; stokta: boolean }
-export function useKabulLotlari(belgeler: readonly YazilanKabul[]): ReadonlyMap<number, KabulLotu> {
+export function useKabulLotlari(belgeler: readonly Pick<YazilanKabul, 'belgeId' | 'belgeNo'>[]): ReadonlyMap<number, KabulLotu> {
   const sorgular = useQueries({
     queries: belgeler.map((b) => ({
       queryKey: anahtarlar.liste('mal-kabul-satirlari', { metin: b.belgeNo }),

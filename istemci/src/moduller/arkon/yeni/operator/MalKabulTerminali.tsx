@@ -67,7 +67,7 @@ function useKabulEtiketleri() {
   useEffect(() => { yerel.yaz(ETIKET_ANAHTARI, kayitlar.length ? kayitlar : null); }, [kayitlar]);
   return {
     kayitlar,
-    ekle: (k: YazilanKabul) => kayitlarYaz((l) => [...l.filter((x) => x.belgeId !== k.belgeId), { ...k, zaman: Date.now() }]),
+    ekle: ({ belgeId, belgeNo }: YazilanKabul) => kayitlarYaz((l) => [...l.filter((x) => x.belgeId !== belgeId), { belgeId, belgeNo, zaman: Date.now() }]),
     birak: (idler: readonly number[]) => kayitlarYaz((l) => (l.some((x) => idler.includes(x.belgeId)) ? l.filter((x) => !idler.includes(x.belgeId)) : l)),
   };
 }
@@ -99,7 +99,7 @@ export function MalKabulTerminali({ dar, yan }: { dar: boolean; yan: boolean }) 
       rozet={(is) => (kaynak(is.anahtar)?.tur === 'satin-alma' && bekleyenler.length > 0 ? { metin: 'Etiket bekliyor', simge: 'tag' } : null)}
       kabulTusu={(b) => {
         if (kaynak(b.is.anahtar)?.tur !== 'satin-alma') return null;
-        const kabulEdildi = (k: YazilanKabul) => { et.ekle(k); b.kapat(); b.bildir(kabulIletisi(basim.eksik)); };
+        const kabulEdildi = (k: YazilanKabul) => { et.ekle(k); b.kapat(); b.bildir([kabulIletisi(basim.eksik), ...k.uyarilar].join(' · '), k.uyarilar.length > 0 ? 'kotu' : 'iyi'); };
         return { etiket: 'Kabul et', simge: 'check', tikla: () => b.ac('Mal kabul', <SatinAlmaKabulu kabulEdildi={kabulEdildi} satir={kaynak(b.is.anahtar)!.satir} />) };
       }}
       ekTus={(b) => {

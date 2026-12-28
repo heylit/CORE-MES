@@ -8,11 +8,17 @@ import * as sorgu from './sorgular.ts';
 
 export interface KilitliIs { is: sorgu.IsSatiri; plan: sorgu.PlanSatiri | null }
 export async function planiylaKilitle(db: Db, isId: number): Promise<KilitliIs> {
+  const kilitli = await acikIsiKilitle(db, isId);
+  if (kilitli === null) throw cakisma(KALEM_ISI_IPTAL);
+  return kilitli;
+}
+// null: iş iptal edilmiş.
+export async function acikIsiKilitle(db: Db, isId: number): Promise<KilitliIs | null> {
   const ilk = await sorgu.isGetir(db, isId);
-  if (ilk === null || ilk.iptalEdildi) throw cakisma(KALEM_ISI_IPTAL);
+  if (ilk === null || ilk.iptalEdildi) return null;
   const plan = await sorgu.planKilitle(db, ilk.tarih);
   const is = await sorgu.isKilitle(db, isId);
-  if (is === null || is.iptalEdildi) throw cakisma(KALEM_ISI_IPTAL);
+  if (is === null || is.iptalEdildi) return null;
   if (is.tarih !== ilk.tarih) throw cakisma(KALEM_ISI_DEGISTI);
   return { is, plan };
 }
