@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { OnTalep, Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
+import { kalemNerede, talepTermini } from './nerede.ts';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 
 vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
@@ -88,5 +89,28 @@ describe('5449 açık kalemler seçimi ve dışa aktarmayı değiştirmez', () =
     const alan = (baslik: string) => satirlari.map((s) => s[basliklar.indexOf(baslik)]);
     expect(alan('Talep no').filter((n) => String(n).startsWith('ST-'))).toEqual(['ST-ORN-1', 'ST-ORN-2']);
     expect([satirlari.length, alan('Termin tarihi')[0], alan('Termin tarihi')[1] ?? null]).toEqual([3, '2027-01-14', null]);
+  });
+});
+
+describe('5449 ikinci tur: gelen ve siparişteki kalem', () => {
+  it('miktarı yazılmamış kalem gelmiş sayılmaz', () => {
+    const t = talep(1, { kalemler: [kalem('ORN kaplama', { miktar: null, siparisTermini: '2027-01-14' })] });
+    expect(kalemNerede(t, t.kalemler[0]!).metin).toBe('Siparişte');
+    expect(talepTermini(t)).toMatchObject({ geldi: false, gecGun: 3 });
+  });
+
+  it('şartlı alternatif izni bekleyen siparişteki kalem siparişsiz sayılmaz', () => {
+    const izinli = kalem('ORN mil', { siparisTermini: '2027-01-14', sartliAlternatifler: [{ izin: null }] as unknown as NonNullable<Kalem['sartliAlternatifler']> });
+    expect(talepTermini(talep(1, { kalemler: [izinli, kalem('ORN burç', { siparisTermini: '2027-01-10' })] }))).toMatchObject({ gun: '2027-01-14', siparisli: 2, gecKalem: 1 });
+  });
+
+  it('öteki durumlarda kaç talep olduğu seçili kaynağa göre sayılır', async () => {
+    LISTE = [talep(1), talep(2, { baslik: 'ORN konu 2' })];
+    await ac();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kaynak' })).getByRole('button', { name: 'Logo\'dan gelen' }));
+    fireEvent.click(screen.getByRole('button', { name: /^İptal/ }));
+    fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'ORN pul' } });
+    expect(await screen.findByText(/süzge.* talep yok\.$/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hepsinde göster' })).toBeNull();
   });
 });
