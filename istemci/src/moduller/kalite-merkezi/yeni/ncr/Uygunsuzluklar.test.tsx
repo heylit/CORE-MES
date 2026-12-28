@@ -116,6 +116,7 @@ describe('Uygunsuzluk kaydı', () => {
     const gizli = () => screen.getByLabelText(/Etkilenen miktar/).closest('[hidden]') !== null;
     for (let i = 0; i < 40 && screen.queryByText('Yanıtlarınız') === null; i += 1) fireEvent.click(screen.getByRole('button', { name: /^(İleri|Özete geç)/ }));
     expect(gizli()).toBe(true);
+    expect(screen.getByText(/Etkilenen miktar geçersiz/)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(gizli()).toBe(false));
     expect(screen.getByText(/Miktar 0 ya da daha büyük olmalı/)).toBeTruthy();
