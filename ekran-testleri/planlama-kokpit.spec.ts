@@ -974,8 +974,13 @@ test('Kokpit 3318-3: odaklı tezgâh paneli; uygun tezgâhlar, dolu işler ve bo
   await expect(panel.locator('[data-odak-satir]')).toHaveCount(2);
   await expect(panel.locator('[data-odak-yer]')).toHaveCount(2);
   await expect(panel.locator('[data-odak-yer="M2"]')).toHaveAttribute('data-ilk', '');
-  // Panel yerleşimi bir kare sonra oturur; ölçüm hizalanma bitince alınır.
-  const tablo = await kutu(bolum.locator('.tc-pyq-optablo')), pk = await kutu(panel), bk = await kutu(bolum);
+  // Tahta boş yere düzgün kayarken sayfa da kayar; ayrı ayrı ölçülen kutular başka anların yeridir, bu yüzden hepsi tek anda ölçülür.
+  const { bk, tablo, pk, satir } = await bolum.evaluate((b) => {
+    const olc = (e: Element | null) => { if (!e) throw new Error('kutu'); const { x, y, width, height } = e.getBoundingClientRect(); return { x, y, width, height }; };
+    return {
+      bk: olc(b), tablo: olc(b.querySelector('.tc-pyq-optablo')), pk: olc(b.querySelector('[aria-label="Torna için tezgâhlar"]')), satir: olc(b.querySelector('[data-adim-satir="S4.a1"]')),
+    };
+  });
   if (genis) {
     // Geniş ekranda panel tablonun altında, boydan boya; tablo bütün sütunlarıyla durur.
     await expect(bolum.locator('[data-satir-odagi]')).toHaveCount(0);
@@ -985,7 +990,6 @@ test('Kokpit 3318-3: odaklı tezgâh paneli; uygun tezgâhlar, dolu işler ve bo
   } else {
     // Dar ekranda panel seçili satırın hemen altında, tam genişlikte.
     await expect(bolum.locator('[data-satir-odagi="S4.a1"]')).toBeVisible();
-    const satir = await kutu(bolum.locator('[data-adim-satir="S4.a1"]'));
     expect(pk.y).toBeGreaterThanOrEqual(satir.y + satir.height - 1);
     expect(pk.width).toBeGreaterThanOrEqual(tablo.width * 0.9);
   }
