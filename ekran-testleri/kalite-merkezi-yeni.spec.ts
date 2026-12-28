@@ -273,7 +273,7 @@ async function tedarikciKarti(page: Page, ac: (yol: string) => Promise<void>): P
   await ac('/musteri-tedarikci');
   await page.getByText('ORN-TED-01').filter({ visible: true }).first().click();
   const kart = page.getByRole('dialog');
-  await expect(kart.getByRole('tab', { name: 'Kart', exact: true })).toBeVisible();
+  await expect(kart.getByRole('tab', { name: 'Genel', exact: true })).toBeVisible();
   return kart;
 }
 test.describe('firma kartından Kalite Merkezi kaydı · kaliteci', () => {
