@@ -47,6 +47,9 @@ export const teslimUclari = (db: Db, konumIdler: number[]): Promise<{ konumId: n
 export const turdekiAktifKonumlar = (db: Db, turler: readonly string[]): Promise<{ id: number; kod: string; ad: string | null; tur: KonumTuru }[]> =>
   turler.length === 0 ? Promise.resolve([]) : db.sorgu(
     'SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur = ANY($1::text[]) ORDER BY array_position($1::text[], tur), kod, id', [[...turler]]);
+// Kullanımdaki sevkiyat konumları; alanId Fabrika Haritası'nda çizili alanıdır, çizilmemişse null.
+export const sevkiyatKonumlari = (db: Db): Promise<{ id: number; kod: string; ad: string | null; alanId: number | null }[]> =>
+  db.sorgu("SELECT id, kod, ad, atolye_alan_id AS \"alanId\" FROM stok_konum WHERE aktif AND tur = 'sevkiyat' ORDER BY kod, id");
 // İstek seçicisi: depo konumlarındaki (raf, kabul, zemin) kullanılabilir ve statülü miktar.
 export const istekStoklari = (db: Db, malzemeIdler: number[]): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
   malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(

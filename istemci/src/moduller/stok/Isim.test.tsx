@@ -135,15 +135,15 @@ describe('4868 İşim ekranı', () => {
   });
 
   it('5031: fasona gidecek parça sevkiyat alanına götürülür; "Sıradaki"ye girmez, pencere açıkken okutulan etiket işlenmez', async () => {
-    sepet = [s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama', fason: { isEmriId: 70, cikisAlani: true } } })];
+    sepet = [s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' }] } } })];
     const i = await kur({
       'GET /stok/fason-adimlari/70/tasima': () => json(200, {
-        isEmriId: 70, emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }],
+        isEmriId: 70, emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' }],
         kaynaklar: [{ konumId: 21, istasyonId: 1, ad: 'Freze 1', malzemeId: 9, statuId: 2, dallar: [], kalan: 5, alinir: true }, { konumId: 23, istasyonId: 3, ad: 'Freze 3', malzemeId: 9, statuId: 2, dallar: [], kalan: 12, alinir: true }],
       }),
       'POST /stok/fason-adimlari/70/alana-tasi': () => json(200, { teslimler: [] }),
     });
-    expect(bolge('Teslim et').textContent).toContain('Sıradaki: OP 30 Kaplama, fason. Parçayı istasyonun çıkış alanına koyun; depo alacak.');
+    expect(bolge('Teslim et').textContent).toContain('Sıradaki: OP 30 Kaplama, fason. Parçayı istasyonun çıkış alanına bırakın; depo alacak. Götürülecek yer: Sevkiyat alanı, ORN-B1 L2-M3');
     expect(ekran!.siradaki).toMatchObject({ hal: 'var' });
     expect(ekran!.siradaki.hal === 'var' && ekran!.siradaki.isler.some((x) => x.eylem === 'gonder')).toBe(false);
     // Uzun adlı düğme dar ekranda satırın altına iner; kısası yanında kalır.
@@ -165,10 +165,10 @@ describe('4868 İşim ekranı', () => {
   });
 
   it('5031: iş değişince sevkiyat alanı penceresi kapanır', async () => {
-    sepet = [s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama', fason: { isEmriId: 70, cikisAlani: false } } })];
+    sepet = [s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama', fason: { isEmriId: 70, cikisAlani: false, alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' }] } } })];
     await kur({ 'GET /stok/fason-adimlari/70/tasima': () => json(200, { isEmriId: 70, emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAd: null, alanda: 0, alanlar: [], kaynaklar: [] }) });
     bas(/^Sevkiyat alanına götür/, 'Teslim et');
-    expect((await screen.findByRole('alert')).textContent).toContain('sevkiyat alanı tanımlı değil');
+    expect((await screen.findByRole('alert')).textContent).toContain('çizili sevkiyat alanı yok');
     act(() => { isSec(2); });
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     expect(ekran!.acik).toBe(false);

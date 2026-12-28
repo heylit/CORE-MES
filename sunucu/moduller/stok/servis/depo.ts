@@ -6,7 +6,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
   DepolarCevabi, LogoAmbarCevabi, Konum, KonumAyrintiCevabi, KonumListeSatiri, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, KonumPasifKomutu, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
-  YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi,
+  YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi, SevkiyatAlani,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { GozKalemi, GozKalemiKaydi, KayitCevabi, RafKaydi, RafKodlamaOnizlemeCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import { AMBALAJ_TURLERI, type AmbalajTuru, type ElleKonumTuru, type RafKodGecisiListesiCevabi, type RafKodlamaDurumuCevabi, type ZeminCevabi, rafKodGecisiListesiCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -21,6 +21,7 @@ import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { kayitIzleri } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { alandakiFasonlar } from './fason-tasima.ts';
+import { sevkiyatAlaniUyarisi } from './sevkiyat-alani-uyarisi.ts';
 import * as sorgular from '../sorgular.ts';
 import { istasyonKonumunuSil } from '../sorgular/depo/sorgular.ts';
 import { korumali, adlar, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri } from './ortak.ts';
@@ -91,6 +92,17 @@ export async function zeminDurumu(db: Db) {
       : k.istasyonId !== null ? kareler.get(`istasyon:${k.istasyonId}`) : k.kare !== null ? kareYeri(k.kare) : undefined) ?? null;
   const konumKaresi = new Map(konumlar.flatMap((k) => { const y = kare(k); return y ? [[k.id, y] as const] : []; }));
   return { z, konumlar, konumKaresi, zeminMetni: (konumId: number) => { const y = konumKaresi.get(konumId); return y ? `${y.bolumKod} ${y.hucre}` : null; } };
+}
+
+// 5415: fasona gidecek parçanın taşınabileceği alanlar: Fabrika Haritası'nda çizili ve kullanımda olan sevkiyat alanları, yeriyle.
+export async function sevkiyatAlanlari(db: Db): Promise<SevkiyatAlani[]> {
+  const cizili = (await sorgular.sevkiyatKonumlari(db)).flatMap((k) => (k.alanId === null ? [] : [{ ...k, alanId: k.alanId }]));
+  if (cizili.length === 0) return [];
+  const { konumKaresi } = await zeminDurumu(db);
+  return cizili.map((k) => {
+    const y = konumKaresi.get(k.id);
+    return { konumId: k.id, alanId: k.alanId, ad: k.ad ?? k.kod, kod: k.kod, yer: y === undefined ? null : `${y.bolumKod} ${y.aralik}` };
+  });
 }
 
 export async function zeminIzgarasi(db: Db): Promise<ZeminCevabi> {
@@ -314,6 +326,7 @@ export async function haritaKaydiYansit(db: Db): Promise<{ koduDegisenler: Harit
     ogeler: [] as string[],
   }];
   // 4604 D4 (Risk not 3): alan çizilene kadar her kayıtta söylenir; mal kabul o zamana kadar durur.
+  await sevkiyatAlaniUyarisi(db);
   if ((await sorgular.haritaKabulKonumu(db)) === null) uyarilar.push({ kural: 'Mal kabul alanı', mesaj: HARITADA_KABUL_YOK_UYARISI, ogeler: [] });
   return { koduDegisenler: e.koduDegisenler, uyarilar };
 }

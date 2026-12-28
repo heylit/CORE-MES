@@ -130,8 +130,9 @@ describe('4868 İşim: Gönder ve kaybolmaması gerekenler', () => {
       expect(topluya(gonderParcasi(son(1)))).toBe(false);
     });
     it('fasona giden (5031: sevkiyat alanına götürme düğmesi olsa da), kararı bekleyen ve red parça gönderme işi değildir', () => {
-      const fasona = s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true } } });
-      expect([fasona, { ...fasona, kaliteDurumu: 'red' as const }].map((x) => gonderParcasi(x).eylem)).toEqual(['fason-alana', null]);
+      const fasona = s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' }] } } });
+      const alansiz = { ...fasona, sonrakiAdim: { opNo: 30, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [] } } };
+      expect([fasona, { ...fasona, kaliteDurumu: 'red' as const }, alansiz].map((x) => gonderParcasi(x).eylem)).toEqual(['fason-alana', null, null]);
       expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [fasona, s({ kaliteDurumu: 'red' }), s({ kaliteDurumu: 'karar_bekliyor' })] } })).toEqual([]);
     });
   });

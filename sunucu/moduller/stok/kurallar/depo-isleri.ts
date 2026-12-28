@@ -206,7 +206,7 @@ const FASON_GIDIS_DURUMU = {
 // 4699: önceki adımın ürettiği sağlamdan gönderilmeyen kadarı "Fasona gidecek" satırıdır; sipariş yoksa da görünür. Depoda son çıkış
 // bekleyen kısım sevk listesinin satırıdır, burada ikinci satır olmaz. Hiç parça gitmemiş ve henüz üretilmemiş adımda satır yalnız
 // siparişin dönüş satırıyla birleşmek içindir (fasonBekliyor).
-// alanDisinda (5031): gidecek parçadan sevkiyat alanında olmayan var; aynı satırdan alana alınır.
+// alanDisinda (5031): gidecek parçadan çizili sevkiyat alanında olmayan var; aynı satırdan alana alınır.
 export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo', alanDisinda = false): (IsSatiri & FasonEsi) | null {
   const bekliyor = g.gidecek === 0 && g.gonderilen === 0;
   if (!bekliyor && (g.gidecek === 0 || g.asama === null || g.asama === 'depoda')) return null;

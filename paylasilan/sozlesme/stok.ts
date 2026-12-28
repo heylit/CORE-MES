@@ -1926,6 +1926,11 @@ export type KarantinaAlanlariCevabi = z.output<typeof karantinaAlanlariCevabi>;
 export interface KarantinaSecimi extends KarantinaAlanlariCevabi { neden: 'karantina-secilmeli' }
 export interface KaliteIstasyonuSecimi { neden: 'kalite-istasyonu-secilmeli'; istasyonlar: { id: number; ad: string }[] }
 
+// 5415: Fabrika Haritası'nda çizili sevkiyat alanı. yer: bölüm kodu ve kare aralığı ("ORN1 A4-B5"); karesi okunamıyorsa null. alanId harita
+// adresinindir ("Haritada göster").
+export const sevkiyatAlani = z.object({ konumId: z.number().int(), alanId: z.number().int(), ad: z.string(), kod: z.string(), yer: z.string().nullable() });
+export type SevkiyatAlani = z.output<typeof sevkiyatAlani>;
+
 // ---- 5031: fasona gidecek parça sevkiyat alanına ---------------------------------------------------------------------------------------
 // Kaynak, parçanın alan dışında durduğu yerdir; kalan ve alanda adettir. dallar: birleştirmede parçayı veren dalın son adımları (OP no).
 // alinir: kişi bu yerden taşıyabilir (istasyonda kapsamı, depoda stok.transfer). istasyonId: yer bir istasyonunsa; terminal kendi yerini bununla bulur.
@@ -1934,7 +1939,7 @@ export const fasonTasimaCevabi = z.object({
   kaynaklar: z.array(z.object({
     konumId: z.number().int(), istasyonId: z.number().int().nullable(), ad: z.string(), malzemeId: z.number().int(), statuId: z.number().int().nullable(), dallar: z.array(z.number().int()), kalan: z.number().int(), alinir: z.boolean(),
   })),
-  alanlar: z.array(z.object({ konumId: z.number().int(), ad: z.string() })),
+  alanlar: z.array(sevkiyatAlani),
 });
 export type FasonTasimaCevabi = z.output<typeof fasonTasimaCevabi>;
 // gorulenKalan: ekranın o yerde gösterdiği adet; değiştiyse taşıma reddedilir.
@@ -2150,9 +2155,10 @@ export const istasyonSepetiCevabi = z.object({
     sonraki: z.object({ istasyonId: z.number().int(), kod: z.string().nullable(), ad: z.string(), opNo: z.number().int() }).nullable(),
     sonrakiYok: z.enum(SONRAKI_YOK_NEDENLERI).nullable(),
     // 4565: sonrakiYok fason ya da ayni-istasyon iken rotada hemen sonraki adım; ileti onu OP no ve adıyla yazar.
-    // fason (5031): gidecek parçanın adımı ve istasyonun haritada çıkış alanı çizili mi; yalnız sonrakiYok fason iken gelir.
+    // fason (5031): gidecek parçanın adımı, istasyonun haritada çıkış alanı çizili mi ve götürülebilecek çizili sevkiyat alanları (5415: yoksa
+    // götürme sunulmaz); yalnız sonrakiYok fason iken gelir.
     sonrakiAdim: z.object({
-      opNo: z.number().int(), ad: z.string().nullable(), fason: z.object({ isEmriId: z.number().int(), cikisAlani: z.boolean() }).optional(),
+      opNo: z.number().int(), ad: z.string().nullable(), fason: z.object({ isEmriId: z.number().int(), cikisAlani: z.boolean(), alanlar: z.array(sevkiyatAlani) }).optional(),
     }).nullable().optional(),
     // 5340: parçayı üreten adım; aynı istasyonda iki adımı olan işte parça kendi adımında gösterilir. Bilinmiyorsa gelmez.
     uretenOpNo: z.number().int().optional(),

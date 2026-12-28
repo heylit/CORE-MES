@@ -12,7 +12,17 @@ import { teslimEtiketleri } from './servis/teslim-etiketi.ts';
 describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQL)', () => {
   const { d, o, ekle, istek, kisiler, uretilen, istasyon, firma, gonder, yerde, istasyonda, denge, oda, rafaKoy } = sartliFasonOrtami('stok_fason_tasima');
   let n = 0;
-  const alanAc = (): Promise<number> => ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-TSM-' || $1::int, 'sevkiyat' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [n += 1]);
+  let salon: number | null = null;
+  const salonAc = async (): Promise<number> => salon ??= await ekle("INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, kaydeden_kisi_id) VALUES ('ORN-TSM', 'ORN Salon', 20, 20, 2, $1) RETURNING id", [kisiler.get('yonetici')!]);
+  const ciz = async (konumId: number): Promise<number> => {
+    const alanId = await ekle("INSERT INTO atolye_alan (salon_id, tur, ad, x, z, donus, genislik, derinlik) VALUES ($1, 'sevkiyat', 'Sevkiyat alanı', 3, 3, 0, 4, 2) RETURNING id", [await salonAc()]);
+    await o().sahip.sorgu('UPDATE stok_konum SET atolye_alan_id = $2 WHERE id = $1', [konumId, alanId]);
+    return alanId;
+  };
+  // Alan haritadan silinince konumun bağı kalkar, stoğu varsa konum açık kalır.
+  const sil = (konumId: number) => o().sahip.sorgu('DELETE FROM atolye_alan WHERE id = (SELECT atolye_alan_id FROM stok_konum WHERE id = $1)', [konumId]);
+  const cizilmemis = (): Promise<number> => ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-TSM-' || $1::int, 'sevkiyat' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [n += 1]);
+  const alanAc = async (): Promise<number> => { const id = await cizilmemis(); await ciz(id); return id; };
   const oku = async (e: Emir, kim = 'yonetici'): Promise<FasonTasimaCevabi> => {
     const c = await istek<FasonTasimaCevabi>(kim, 'GET', `/stok/fason-adimlari/${String(e.op20)}/tasima`);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -109,7 +119,7 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     assert.deepEqual(await kalanlar(e), [[4], 3]);
   });
 
-  test('madde 1: istasyon sepeti fason adımını ve çıkış alanının haritada çizili olup olmadığını söyler; operatör o adımla taşır', async () => {
+  test('madde 1: istasyon sepeti fason adımını, çıkış alanının çizili olup olmadığını ve çizili sevkiyat alanlarını söyler; operatör o adımla taşır', async () => {
     const alan = await alanAc();
     const e = await uretilen({ firma: await firma() }, 7, 0);
     const adim = async () => {
@@ -121,8 +131,8 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       assert.deepEqual(yerler, satirlar.map((x) => [c.govde.istasyon.id, x.malzemeId, x.statuId]));
       return satirlar.map((x) => [x.sonrakiYok, x.sonrakiAdim]);
     };
-    const beklenen = (cikisAlani: boolean) => [['fason', { opNo: 20, ad: beklenenAd, fason: { isEmriId: e.op20, cikisAlani } }]];
-    const beklenenAd = (await oku(e)).adim;
+    const { adim: beklenenAd, alanlar } = await oku(e);
+    const beklenen = (cikisAlani: boolean) => [['fason', { opNo: 20, ad: beklenenAd, fason: { isEmriId: e.op20, cikisAlani, alanlar } }]];
     assert.deepEqual(await adim(), beklenen(false));
     const salon = await ekle("INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, kaydeden_kisi_id) VALUES ('ORN-S' || $1::int, 'ORN Salon', 20, 20, 2, $2) RETURNING id", [n += 1, kisiler.get('yonetici')!]);
     const ciz = (yon: 'giris' | 'cikis') => o().sahip.sorgu('INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, $3, 1, 1, 2, 2)', [e.ist.id, yon, salon]);
@@ -232,5 +242,82 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
     assert.deepEqual([await bolum(a), await bolum(b)], [{ fasona: [], bakiye: 0 }, { fasona: [[5, null, false, true]], bakiye: 5 }]);
     await assert.rejects(sevk(e, 3), /fasona gidecek/);
+  });
+
+  // 5415: haritada çizili olmayan (eski depodan kalan) sevkiyat alanı hedef olmaz; içindeki parça bulunur ve çizili alana taşınır.
+  describe('çizili olmayan sevkiyat alanı', () => {
+    // Taşınmış parça, alanın çizimi silinince çizili olmayan alanda kalır.
+    async function eskiAlanda(e: Emir, adet: number, kalan: number): Promise<number> {
+      const eski = await alanAc();
+      const c = await tasi(e, eski, adet, kalan);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      await sil(eski);
+      return eski;
+    }
+    for (const tur of ['girdili', 'girdisiz', 'yarimamul'] as const) {
+      test(`(${tur}) içindeki 4 ile istasyondaki 3 iki ayrı kaynaktır; depo işinden çizili alana taşınır, fasona gider`, async () => {
+        const [f, alan] = [await firma(), await alanAc()];
+        try {
+          const e = await turlu(tur, f, 7);
+          const eski = await eskiAlanda(e, 4, 7);
+          const ilk = await oku(e);
+          assert.deepEqual(ilk.kaynaklar.map((k) => [k.konumId, k.kalan]).sort((a, b) => a[1]! - b[1]!), [[e.ist.konum, 3], [eski, 4]]);
+          assert.match(ilk.kaynaklar.find((k) => k.konumId === eski)?.ad ?? '', /haritada çizili değil/);
+          assert.deepEqual([ilk.alanda, ilk.alanlar.some((a) => a.konumId === eski), ilk.alanlar.some((a) => a.konumId === alan)], [0, false, true]);
+          const ucu = await tasi(e, alan, 3, 3);
+          assert.equal(ucu.durum, 200, JSON.stringify(ucu.govde));
+          assert.deepEqual((await depoIsi(e))[2], ['fasona-gonder', 'alana-al'], 'yalnız eski alanda parça kalınca da alınabilir');
+          const eskiden = await tasi(e, alan, 4, 4, 'yonetici', { kaynakKonumId: eski });
+          assert.equal(eskiden.durum, 200, JSON.stringify(eskiden.govde));
+          assert.deepEqual([await kalanlar(e), await alanda(e, eski)], [[[], 7], []]);
+          assert.deepEqual((await depoIsi(e))[2], ['fasona-gonder']);
+          assert.equal((await gonder(e, 7))[0], 0);
+          assert.deepEqual(await yerde(e, { firma: f }), { serbest: 7 * e.birim });
+          await denge();
+        } finally { adimCiktisiCozucusuKaydet(async () => null); }
+      });
+    }
+    test('içinden doğrudan fasona gönderilir', async () => {
+      const f = await firma();
+      const e = await uretilen({ firma: f }, 7, 0);
+      const eski = await eskiAlanda(e, 7, 7);
+      assert.equal((await gonder(e, 7))[0], 0);
+      assert.deepEqual([await alanda(e, eski), await yerde(e, { firma: f })], [[], { serbest: 7 * e.birim }]);
+      await denge();
+    });
+    test('çizili alana geçen parça, fason işi kalkınca bir kez sayılır', async () => {
+      const alan = await alanAc();
+      const e = await uretilen({ firma: await firma() }, 7, 0);
+      const eski = await eskiAlanda(e, 7, 7);
+      assert.equal((await tasi(e, alan, 7, 7, 'yonetici', { kaynakKonumId: eski })).durum, 200);
+      // Ortak lotta başka işin payı alanda durur; geri alınacak sayılmamalı.
+      await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar * 2 WHERE malzeme_id = $1 AND konum_id = $2', [e.malzeme, alan]);
+      await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+      assert.deepEqual((await bolum(alan)).fasona, [[7 * e.birim, null, false, true]]);
+    });
+    test('pencere açıkken alan silinirse taşıma nedeniyle reddedilir; yazılmış isteğin yinelenmesi ilk sonucu döner', async () => {
+      const alan = await alanAc();
+      const e = await uretilen({ firma: await firma() }, 7, 0);
+      const kaynakKimligi = randomUUID();
+      const ilk = await tasi(e, alan, 3, 7, 'operator', { kaynakKimligi });
+      assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+      await sil(alan);
+      const red = await tasi(e, alan, 4, 4, 'operator');
+      assert.deepEqual([red.durum, /çizili değil/.test(red.govde.mesaj ?? '')], [400, true], JSON.stringify(red.govde));
+      const yine = await tasi(e, alan, 3, 7, 'operator', { kaynakKimligi });
+      assert.deepEqual([yine.durum, yine.govde.teslimler.map((t) => t.id)], [200, ilk.govde.teslimler.map((t) => t.id)]);
+    });
+    test('hiç çizili alan yoksa seçenek ve "Sevkiyat alanına al" çıkmaz; yer, ad ve kare haritadan gelir', async () => {
+      const e = await uretilen({ firma: await firma() }, 7, 0);
+      await o().sahip.sorgu("DELETE FROM atolye_alan WHERE tur = 'sevkiyat'");
+      assert.deepEqual([(await oku(e)).alanlar, (await depoIsi(e))[2]], [[], ['fasona-gonder']]);
+      const alan = await cizilmemis();
+      await o().sahip.sorgu("UPDATE stok_konum SET ad = 'Sevkiyat alanı' WHERE id = $1", [alan]);
+      const alanId = await ciz(alan);
+      const kod = `ORN-TSM-${String(n)}`;
+      assert.deepEqual((await oku(e, 'operator')).alanlar, [{ konumId: alan, alanId, ad: 'Sevkiyat alanı', kod, yer: 'ORN-TSM A2-C2' }]);
+      await o().sahip.sorgu('UPDATE stok_konum SET aktif = false WHERE id = $1', [alan]);
+      assert.deepEqual((await oku(e)).alanlar, [], 'kapatılmış alan sunulmaz');
+    });
   });
 });

@@ -18,7 +18,9 @@ import { useKontrol } from './kontrol.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { urunSatiri, useAraStok } from './statu.ts';
 import { AraStokRozeti, StatuGosterimi } from './ara-stok.tsx';
+import { HaritadaGoster } from '../atolye/disari.ts';
 import { FasonTasimaPenceresi } from './FasonTasima.tsx';
+import { alanlarMetni } from './sevkiyat-alani-metni.ts';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { teslimsizEtiketlenir, UretimEtiketiEylemi } from './uretim-etiketi.tsx';
 import { fasonaHazir, fasonIsEmri, kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
@@ -189,7 +191,7 @@ export function sonrakiYokIletisi(x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | '
   switch (x.sonrakiYok) {
     case 'son-adim': return 'Rotanın son adımı: depoya ya da sevke teslim edin.';
     case 'ayni-istasyon': return `Sonraki: ${adim ?? 'sonraki adım'}, aynı istasyonda. Teslim gerekmez; ${x.sonrakiAdim ? `OP ${x.sonrakiAdim.opNo}` : 'sonraki adımı'} bu istasyonda başlatın.`;
-    case 'fason': return `Sıradaki: ${adim === null ? 'fason' : `${adim}, fason`}.${!fasonaHazir(x) ? '' : x.sonrakiAdim?.fason?.cikisAlani ? ' Parçayı istasyonun çıkış alanına koyun; depo alacak.' : ' Parçayı istasyonda bırakın; depo alacak.'}`;
+    case 'fason': return `Sıradaki: ${adim === null ? 'fason' : `${adim}, fason`}.${fasonaHazir(x) ? ' Parçayı istasyonun çıkış alanına bırakın; depo alacak.' : ''}`;
     case 'rota-disi': case null: return null;
   }
 }
@@ -239,7 +241,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   const not = sonrakiYokIletisi(x);
   const baskaYer = baskaYerIletisi(x);
   const kapali = kapaliIsNotu(x);
-  const alana = fasonIsEmri(x) !== null && <FasonAlanaGotur istasyonId={istasyonId} x={x} kilitli={kilitli} />;
+  const alana = fasonaHazir(x) && (x.sonrakiAdim?.fason?.cikisAlani === true || fasonIsEmri(x) !== null) && <FasonYeri istasyonId={istasyonId} x={x} kilitli={kilitli} />;
   const serbestVar = Number(x.miktar) > 0;
   const hedef = yerCoz(yer);
   const [degistir, setDegistir] = useState(false);
@@ -340,14 +342,22 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
 }
 
 // 5031: operatör gerekirse parçayı sevkiyat alanına kendi götürür; asıl yol deponundur, bu yüzden düğme ikincildir.
-function FasonAlanaGotur({ istasyonId, x, kilitli }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli: boolean }) {
+// 5415: iki yerin de nerede olduğu yazar ve haritada açılır. Haritada çizili sevkiyat alanı yoksa götürme seçeneği çıkmaz.
+function FasonYeri({ istasyonId, x, kilitli }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli: boolean }) {
   const [acik, setAcik] = useState(false);
   const isEmriId = fasonIsEmri(x);
-  if (isEmriId === null) return null;
+  const alanlar = x.sonrakiAdim?.fason?.alanlar ?? [];
   return (
     <>
-      <Dugme tur="ikincil" simge="pallet" disabled={kilitli} onClick={() => { setAcik(true); }}>Sevkiyat alanına götür</Dugme>
-      {acik && <FasonTasimaPenceresi soz="götür" isEmriId={isEmriId} yer={{ istasyonId, malzemeId: x.malzemeId, statuId: x.statuId }} kapat={() => { setAcik(false); }} />}
+      {x.sonrakiAdim?.fason?.cikisAlani === true && <HaritadaGoster yer={{ cikisIstasyonId: istasyonId }}>Çıkış alanını haritada göster</HaritadaGoster>}
+      {isEmriId !== null && (
+        <div className="tc-stok-fason-yeri">
+          <Dugme tur="ikincil" simge="pallet" disabled={kilitli} onClick={() => { setAcik(true); }}>Sevkiyat alanına götür</Dugme>
+          <span className="tc-stok-not">{alanlarMetni(alanlar)}</span>
+          {alanlar.length === 1 && <HaritadaGoster yer={{ alanId: alanlar[0]!.alanId }} />}
+        </div>
+      )}
+      {acik && isEmriId !== null && <FasonTasimaPenceresi soz="götür" isEmriId={isEmriId} yer={{ istasyonId, malzemeId: x.malzemeId, statuId: x.statuId }} kapat={() => { setAcik(false); }} />}
     </>
   );
 }

@@ -124,15 +124,17 @@ test.describe('işin malzemesi', () => {
       test.skip(bilgi.project.name !== (en === 1280 ? 'g1280' : 'g360'), 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) await yazi130(page);
-      await sahteTerminal(page, {}, { gelen: false, eksik: false, cikan: [{ ...parca, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 20, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true } } }] });
-      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 3, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }],
+      const ALAN = { konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' };
+      await sahteTerminal(page, {}, { gelen: false, eksik: false, cikan: [{ ...parca, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 20, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [ALAN] } } }] });
+      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 3, alanlar: [ALAN],
         kaynaklar: [39, 40].map((konumId) => ({ konumId, istasyonId: konumId - 29, ad: konumId === 40 ? 'ORN Torna' : 'ORN Freze', malzemeId: 905, statuId: 2, dallar: [], kalan: konumId === 40 ? 4 : 9, alinir: true })) } }));
       const govdeler: unknown[] = [];
       await page.route('**/api/stok/fason-adimlari/70/alana-tasi', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { teslimler: [] } }); });
       await ac('/uretim-terminali');
       await malzemeAc(page);
       const bolum = page.getByRole('region', { name: 'Teslim et', exact: true }).filter({ visible: true });
-      await expect(bolum).toContainText('Sıradaki: OP 20 ORN Kaplama, fason. Parçayı istasyonun çıkış alanına koyun; depo alacak.');
+      await expect(bolum).toContainText('Sıradaki: OP 20 ORN Kaplama, fason. Parçayı istasyonun çıkış alanına bırakın; depo alacak.');
+      await expect(bolum).toContainText('Götürülecek yer: Sevkiyat alanı, ORN-B1 L2-M3');
       const dugme = bolum.getByRole('button', { name: /^Sevkiyat alanına götür/ });
       await dugme.scrollIntoViewIfNeeded();
       const tasma = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

@@ -269,6 +269,8 @@ export function sevkAdediBinde(adet: string): bigint | null {
 export interface FasonKaynakYerleri { turler: readonly KonumTuru[]; istasyonlar: readonly number[]; konumlar: readonly number[] }
 // Alana taşıma kaydının notu; adım rotadan silinse de taşınanın bitmemiş parça olduğu buradan okunur.
 export const FASON_ICIN_TASINDI = 'Fasona gidecek parça';
+// 5415: haritada çizili olmayan (eski depodan kalan) alan taşımanın hedefi olmaz.
+export const CIZILI_ALAN_DEGIL = 'Bu sevkiyat alanı Fabrika Haritası’nda çizili değil; pencereyi yenileyip çizili bir alan seçin.';
 export const FASON_ALANI: FasonKaynakYerleri = { turler: ['sevkiyat'], istasyonlar: [], konumlar: [] };
 
 // 5031: açık fason adımının gideceği parça müşteriye çıkmaz. gidecek: önceki adımın sağlamından firmaya gitmeyen (stok miktarı, binde). Satırlar

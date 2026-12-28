@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
-import { bolumIcinde, bolumeCevir, fabrikaKutusu, fabrikayaCevir, ogeninBolumu } from './fabrika.ts';
+import { bolumIcinde, bolumeCevir, fabrikaKutusu, fabrikayaCevir, isaretliYer, ogeninBolumu } from './fabrika.ts';
 import { dondur, fabrikaGovdesi, fabrikaTaslagiKur, tasi } from './duzenleyici-durumu.ts';
 import { uygula, yerelle, yerlestir } from './kroki.ts';
 
@@ -27,6 +27,20 @@ describe('fabrika koordinatı', () => {
     expect(bolumIcinde(k, 20, 10, { x: 65, z: 19 })).toBe(true);
     expect(bolumIcinde(k, 20, 10, { x: 71, z: 5 })).toBe(false);
     expect(fabrikaKutusu([{ konum: k, g: 20, d: 10 }])).toEqual({ x0: 60, z0: 0, x1: 70, z1: 20 });
+  });
+
+  it('5415: adresin gösterdiği alan ve çıkış alanı bölümü ve köşeleriyle bulunur; çıkış alanında istasyon seçilir, çizili olmayan yer yoktur', () => {
+    const [a, b] = [bolum(1, { x: '0.00', z: '0.00', donus: '0.0' }), bolum(2, { x: '30.00', z: '0.00', donus: '90.0' })];
+    b.alanlar = [{ id: 15, tur: 'sevkiyat', ad: 'Sevkiyat alanı', x: '6.00', z: '4.00', donus: '90.0', genislik: '4.00', derinlik: '2.00', kapi: null, hucre: 'B1' }];
+    b.istasyonAlanlari = [{ istasyonId: 12, yon: 'giris', x: '1.00', z: '1.00', genislik: '1.00', derinlik: '1.00' }, { istasyonId: 12, yon: 'cikis', x: '9.00', z: '3.00', genislik: '2.00', derinlik: '2.00' }];
+    const kutu = (y: ReturnType<typeof isaretliYer>) => y && [Math.min(...y.koseler.map((k) => k.x)), Math.min(...y.koseler.map((k) => k.z)), Math.max(...y.koseler.map((k) => k.x)), Math.max(...y.koseler.map((k) => k.z))].map((n) => Math.round(n * 100) / 100);
+    const alan = isaretliYer([a, b], 'alan:15');
+    expect(alan).toMatchObject({ salonId: 2, anahtar: 'alan:15', x: 6, z: 4 });
+    expect(kutu(alan)).toEqual([5, 2, 7, 6]);
+    const cikis = isaretliYer([a, b], 'cikis:12');
+    expect(cikis).toMatchObject({ salonId: 2, anahtar: 'istasyon:12', x: 9, z: 3 });
+    expect(kutu(cikis)).toEqual([8, 2, 10, 4]);
+    for (const yok of ['alan:16', 'cikis:11', 'raf:15', 'alan:', 'x']) expect(isaretliYer([a, b], yok), yok).toBeNull();
   });
 
   it('bölüm krokisinin hizalaması fabrikaya taşınır; fabrika krokisi bölüme getirilir (aynı nokta)', () => {

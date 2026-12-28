@@ -731,8 +731,8 @@ export const kapananFasonaTasinan = (db: Db, malzemeId: number, emirIdler: reado
     `WITH giren AS (
        SELECT t.uretim_emri_id AS emir, t.statu_id AS statu, sum(COALESCE(t.alinan, t.miktar)) AS hepsi,
               sum(COALESCE(t.alinan, t.miktar)) FILTER (WHERE t.is_emri_id IS NULL OR NOT t.is_emri_id = ANY($3::int[])) AS kapanan
-         FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id
-        WHERE t.malzeme_id = $1 AND t.uretim_emri_id = ANY($2::int[]) AND t.durum = 'teslim' AND k.tur = 'sevkiyat' AND strpos(t.aciklama, $4) > 0
+         FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id JOIN stok_konum n ON n.id = t.kaynak_konum_id
+        WHERE t.malzeme_id = $1 AND t.uretim_emri_id = ANY($2::int[]) AND t.durum = 'teslim' AND k.tur = 'sevkiyat' AND n.tur <> 'sevkiyat' AND strpos(t.aciklama, $4) > 0
         GROUP BY 1, 2)
      SELECT g.emir AS "uretimEmriId", g.statu AS "statuId", LEAST(g.kapanan, g.hepsi - COALESCE(c.m, 0))::text AS miktar
        FROM giren g LEFT JOIN LATERAL (

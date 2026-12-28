@@ -43,7 +43,7 @@ export async function urunYerMetinleri(db: Db, l: readonly { uretimEmriId: numbe
 
 // Fasona gidecek parçanın yeri, adım başına: gidişin aradığı parça (önceki adımın çıktı kartı ya da statüsü). Statüsü çözülemeyen satın
 // alma malında yer yazılmaz: ham malzemenin yeri parçanınmış gibi görünürdü.
-// alanDisinda (5031): taşınabilir parçadan sevkiyat alanında olmayan var.
+// alanDisinda (5031): taşınabilir parçadan haritada çizili sevkiyat alanında olmayan var. Çizili alan yoksa taşınacak yer de yoktur (5415).
 export interface FasonaGidecekYeri { metin: string; alanDisinda: boolean }
 export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: number; isEmriId: number; gidecek: number }[]): Promise<Map<number, FasonaGidecekYeri>> {
   if (l.length === 0) return new Map();
@@ -52,6 +52,7 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
   const yerler = await emirYerleri(db, emirIdleri);
   const birimler = await emirlerinParcaBirimleri(db, emirIdleri);
   const sonuc = new Map<number, FasonaGidecekYeri>();
+  const cizili = new Set((await sorgular.sevkiyatKonumlari(db)).flatMap((k) => (k.alanId === null ? [] : [k.id])));
   for (const x of l) {
     let alanDisinda = false;
     const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
@@ -61,7 +62,7 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
       const birAdet = (p.dallar.length > 0 ? null : parcaBirimi(p, birimler.get(x.uretimEmriId) ?? [])) ?? birimSayisi(p.birim);
       const yerleri = gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
         .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && !y.firmada && !y.hataliPayi).map((y) => ({ ...y, birAdet })), x.gidecek);
-      alanDisinda ||= yerleri.some((y) => y.konumTur !== 'sevkiyat' && FASON_KALITELERI.includes(y.kalite) && Number(y.miktar) > Number(y.yolda));
+      alanDisinda ||= cizili.size > 0 && yerleri.some((y) => !cizili.has(y.konumId) && FASON_KALITELERI.includes(y.kalite) && Number(y.miktar) > Number(y.yolda));
       const yer = yerMetni(yerleri);
       return p.dallar.length === 0 ? yer : `OP ${p.dallar.join(', ')}: ${yer}`;
     });

@@ -18,6 +18,7 @@ import {
   bolunmeAilesi,
   emirDurumlari,
   emirNolari,
+  emrinBirlesmisKollari,
   uretimEmriOzeti,
   uretimEmriOzetleri,
   ustleriyleStoktanOnceKilitle,
@@ -126,7 +127,14 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
     }) : await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, miktar);
   const kendiParcasiMi = async (): Promise<boolean> => yer?.kalite === 'serbest' && statuId !== null && uretimEmriId !== null
     && miktar <= await biraktigiPay(db, { malzemeId, statuId, konumId: yer.konumId, partiId: yer.partiId }, uretimEmriId);
-  if (kullanilabilir < miktar && !await kendiParcasiMi()) {
+  // 5415: sevkiyat alanı serbest stok toplamına girmez. İşin kendi lotundan orada duran statüsüz parça yer değiştirince kimsenin
+  // ayrılanından yemez; satırda duran miktarı `serbestDenetle` sınırlar.
+  const alandakiKendiLotuMu = async (): Promise<boolean> => {
+    if (yer === undefined || statuId !== null || uretimEmriId === null || yer.partiId === null || (await sorgular.konumBul(db, yer.konumId))?.tur !== 'sevkiyat') return false;
+    const sahibi = (await sorgular.partiBul(db, yer.partiId))?.uretimEmriId ?? null;
+    return sahibi !== null && (sahibi === uretimEmriId || (await emrinBirlesmisKollari(db, uretimEmriId)).includes(sahibi));
+  };
+  if (kullanilabilir < miktar && !await kendiParcasiMi() && !await alandakiKendiLotuMu()) {
     const hal = statuId === null ? 'Serbest stokta' : 'Bu statüde';
     throw dogrulama(`${hal} ${uretimEmriId === null ? 'emirlere' : 'başka emirlere'} ayrılmamış ${bindenMetin(kullanilabilir)} var; fazlası rezerveli; rezerveyi Stok Merkezi'nde depo ya da müdür kaldırır.`, 'miktar');
   }

@@ -51,7 +51,7 @@ import { elleVerilebilirMi } from './elle-payi.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
 import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
-import { zeminDurumu, say, anaDepo } from './depo.ts';
+import { zeminDurumu, say, anaDepo, sevkiyatAlanlari } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
 import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
@@ -1527,9 +1527,10 @@ async function fasonBilgisiEkle(db: Db, istasyonId: number, satirlar: IstasyonSe
   const gidecek = satirlar.filter((x) => x.sonrakiYok === 'fason' && x.sonrakiAdim);
   if (gidecek.length === 0) return;
   const cikisAlani = await cikisAlaniCiziliMi(db, istasyonId);
+  const alanlar = await sevkiyatAlanlari(db);
   for (const x of gidecek) {
     const adim = bellek.adimlar.get(x.uretimEmriId!)?.adimlar.find((a) => a.opNo === x.sonrakiAdim!.opNo);
-    if (adim) x.sonrakiAdim = { ...x.sonrakiAdim!, fason: { isEmriId: adim.id, cikisAlani } };
+    if (adim) x.sonrakiAdim = { ...x.sonrakiAdim!, fason: { isEmriId: adim.id, cikisAlani, alanlar } };
   }
 }
 async function istasyonEmirleri(db: Db, istasyonId: number, bellek?: SepetBellegi): Promise<{ id: number; emirNo: string }[]> {

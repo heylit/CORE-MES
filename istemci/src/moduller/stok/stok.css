@@ -1084,6 +1084,8 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-kart-eylem > .tc-dugme + .tc-dugme { flex: none; }
 .tc-stok-kart-eylem > .tc-stok-eylem-sar { flex: 1 1 100%; }
 @media (max-width: 359px) { .tc-stok-kart-eylem > .tc-dugme:nth-child(n) { flex: 1 1 100%; } }
+.tc-stok-fason-yeri, .tc-stok-is div.tc-stok-fason-yeri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-inline-size: 0; }
+.tc-stok-fason-yeri > .tc-stok-not { overflow-wrap: anywhere; }
 .tc-stok-kart-ayrinti > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-m); }
 .tc-stok-kart-ayrinti-ic { display: grid; gap: var(--b-1); padding-block-start: var(--b-1); color: var(--muted); font-size: var(--yazi-m); overflow-wrap: anywhere; }
 .tc-stok-teslim-geri .tc-stok-konum-satiri { flex: 1; min-inline-size: 0; }
