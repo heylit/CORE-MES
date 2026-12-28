@@ -391,6 +391,32 @@ describe('işin terminaldeki yeri (5363, gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, c.metin);
   });
 
+  test('5439: parçalar ayrı zamanlarda gelir: her biri kendi adediyle terminale düşer, önceki sayım daha önce gelenleri de içerir', { timeout: 60_000 }, async () => {
+    const e = await makineliEmir();
+    for (const is of e.isler) await paketYaz(is, 'g');
+    await tx((db) => emirBaslat(db, kisi, e.id, [bosMakine], undefined, e.isler[0]));
+    const [a, b] = [await ayir(e.id, e.isler[0]!, 1), await ayir(e.id, e.isler[0]!, 3)];
+    await tx((db) => emirSayim(db, kisi, e.id, { tur: 'saglam', adet: 6 }, { isEmriId: e.isler[0], ilkParca: 'gerekmez' }));
+    await tx((db) => emirBitir(db, kisi, e.id, undefined, undefined, e.isler[0]));
+    await yap(e.id, e.isler[1]!, 6);
+    await yap(e.id, e.isler[2]!, 6);
+    const kart = async (is: number): Promise<unknown[] | undefined> => {
+      const p = await terminaldeki(is);
+      return p === undefined ? undefined : [p['target'], ((p['tmi'] as Record<string, unknown>)['devam'] as { onceki: number } | undefined)?.onceki];
+    };
+    await kabul(a.kayitId);
+    const [a20, a30] = [await adimiOl(a.kol, 20), await adimiOl(a.kol, 30)];
+    assert.deepEqual(await kart(a20), [1, 6]);
+    await yap(a.kol, a20, 1);
+    assert.deepEqual([await kart(a30), [...await tx((db) => isEmriTerminalHalleri(db, [a30]))]], [[1, 6], [[a30, true]]], 'son adım da aynı kuralla gelir');
+    await kabul(b.kayitId);
+    const b20 = await adimiOl(b.kol, 20);
+    assert.deepEqual(await kart(b20), [3, 7]);
+    await yap(a.kol, a30, 1);
+    await yap(b.kol, b20, 3);
+    assert.deepEqual(await kart(await adimiOl(b.kol, 30)), [3, 7]);
+  });
+
   test('5439: terminale hiç gönderilmeden bitmiş operasyona gelen parça da gönderilmemiştir, başlatılamaz', { timeout: 60_000 }, async () => {
     const e = await makineliEmir();
     await tx((db) => emirBaslat(db, kisi, e.id, [bosMakine], undefined, e.isler[0]));
