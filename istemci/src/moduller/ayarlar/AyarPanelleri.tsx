@@ -13,6 +13,7 @@ import { KurumLogosu, SurumBilgisi } from './KurumAyarlari.tsx';
 import { MesaiDisiKarti } from './MesaiDisiKarti.tsx';
 import { NumaraKurallari } from './NumaraKurallari.tsx';
 import { OrtakCihazlar } from './OrtakCihazlar.tsx';
+import { PanelKorumasi } from './PanelKorumasi.tsx';
 import { SayfaAyarlari } from './SayfaAyarlari.tsx';
 import { SayfaYetkileri } from './SayfaYetkileri.tsx';
 import type { AyarKaydi } from './useAyarKaydi.tsx';
@@ -99,10 +100,10 @@ export function KonuPaneli({ bolum, konu, kayit, ekranlar }: { bolum: string; ko
   const Panel = konu.panel !== undefined ? PANELLER[konu.panel] : ekranlar.find((e) => e.anahtar === konu.ekran)?.ekran;
   if (Panel === undefined) return null;
   return (
-    <div className="tc-ayd-panel" data-ayar-ekrani={konu.ekran}>
+    <PanelKorumasi ad={konu.ad} ekran={konu.ekran}>
       <PanelGezinmesi bolum={bolum} konu={konu.anahtar}>
         <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Panel /></Suspense>
       </PanelGezinmesi>
-    </div>
+    </PanelKorumasi>
   );
 }

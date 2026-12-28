@@ -61,6 +61,20 @@ test('Satın alma: modülün ekranı açılınca üstteki konular açık, yazıl
   expect(ag.yazmalar).toEqual([]);
 });
 
+test('modülün kendi formunda yazılan değer: arama ve bölüm değişimi sorar, "Burada kal" yerinde bırakır', async ({ page, ag, ac }) => {
+  await ac('/ayarlar?bolum=satin-alma&konu=basamaklar');
+  const kutu = page.getByRole('spinbutton', { name: 'Net maliyet ağırlığı' });
+  const soru = page.getByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
+  await kutu.fill('77');
+  // Bu ekran her basışta kendini baştan çizer.
+  await page.getByRole('button', { name: 'Basamak ekle' }).click();
+  await page.getByRole('searchbox', { name: 'Ayar ara' }).fill('kdv');
+  await expect(soru).toContainText('Onay basamakları ve onaylı tedarikçiler');
+  await soru.getByRole('button', { name: 'Burada kal' }).click();
+  await expect(kutu).toHaveValue('77');
+  expect(ag.yazmalar).toEqual([]);
+});
+
 test('bölüm seçimi adrestedir: geri ve ileri tuşu, yenileme aynı yere getirir', async ({ page, ag, ac }) => {
   await ac('/ayarlar');
   await expect(bolumListesi(page)).toBeVisible();

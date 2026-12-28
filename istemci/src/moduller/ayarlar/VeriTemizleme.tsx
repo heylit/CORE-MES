@@ -454,7 +454,7 @@ function HizliTemizlik() {
     <div className="tc-temizlik-hizli">
       <h3 className="tc-ayar-baslik">Neyi temizleyelim?</h3>
       <div className="tc-temizlik-suzgec">
-        <Secim etiket="Kapsam" value={secenek} disabled={ozet?.isaretlendi === true} onChange={(e) => { setSecenek(e.target.value === 'isaretli' ? 'isaretli' : 'tarih'); setOzet(null); }}
+        <Secim data-yazi-degil="" etiket="Kapsam" value={secenek} disabled={ozet?.isaretlendi === true} onChange={(e) => { setSecenek(e.target.value === 'isaretli' ? 'isaretli' : 'tarih'); setOzet(null); }}
           secenekler={[{ deger: 'tarih', baslik: 'Bu tarihe kadar girilen her şey' }, { deger: 'isaretli', baslik: 'Yalnız "Deneme" işaretlediklerim' }]} />
         {secenek === 'tarih' && <Girdi etiket="Son gün (dahil)" type="date" required value={bitis} disabled={ozet?.isaretlendi === true} onChange={(e) => { setBitis(e.target.value); setOzet(null); }} />}
       </div>

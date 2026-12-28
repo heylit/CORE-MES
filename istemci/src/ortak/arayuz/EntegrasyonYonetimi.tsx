@@ -92,6 +92,7 @@ function Gunluk({ kok, akis, baslik }: { kok: string; akis?: string; baslik: str
       <div className="tc-ey-gunluk-ust">
         <h3 className="tc-ey-altbaslik"><Simge ad="list" />{baslik}</h3>
         <Secim
+          data-yazi-degil=""
           etiket="Süzgeç"
           value={yalnizHata ? 'hata' : 'hepsi'}
           onChange={(e) => setYalnizHata(e.target.value === 'hata')}

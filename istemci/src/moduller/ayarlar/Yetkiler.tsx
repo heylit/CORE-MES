@@ -89,6 +89,7 @@ export function Yetkiler() {
       <div className="tc-yetki-arac">
         <Girdi etiket="İşlem ara" type="search" value={arama} onChange={(o) => aramaYaz(o.target.value)} placeholder="Örnek: stok girişi" />
         <Secim
+          data-yazi-degil=""
           etiket="Rol"
           value={secili === undefined ? '' : rolSecimi}
           onChange={(o) => rolSecimiYaz(o.target.value)}
