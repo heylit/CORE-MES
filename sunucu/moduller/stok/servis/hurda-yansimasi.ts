@@ -509,7 +509,7 @@ async function hurdaHmDus(
     }
   };
   const yuvarlamasiz = (eksik: bigint): Promise<bigint> =>
-    hesapKapsaminda(db, () => yuvarlamaDisi(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, birim: hurda.birim }, eksik, { akis: 'hurda', sayilan: hurda.sayilan }));
+    hesapKapsaminda(db, () => yuvarlamaDisi(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, birim: hurda.birim, tasinan: true }, eksik, { akis: 'hurda', sayilan: hurda.sayilan }));
   let mirasSoruldu = miras === undefined;
   const mirassiz = async (): Promise<void> => {
     if (mirasSoruldu) return;
