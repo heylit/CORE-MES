@@ -27,7 +27,7 @@ const kayarMi = (el: Element): boolean => el.scrollHeight > el.clientHeight + 1 
 // Şerit alt kenarı `alt` olacak biçimde durursa örteceği şeyin üst kenarı; örtmüyorsa null. İki şey örtülmez: sayfanın altına
 // yapışan çubuk ("Kaydet") ve kaymayan bir yerde duran düğme (Hazırlık'ın "İleri"si), çünkü o kaydırılarak kurtarılamaz.
 // Düğmenin ortası açıktaysa basılabilir, sayılmaz.
-function ortulen(icerik: Element, sol: number, en: number, alt: number): number | null {
+function ortulen(icerik: Element, sol: number, en: number, alt: number, sayfaKayar: boolean): number | null {
   let ust: number | null = null;
   const dikey = [0, SERIT_BOY / 2, SERIT_BOY].map((y) => alt - y);
   const yatay = Array.from({ length: Math.ceil(en / ORNEK_ARASI) + 1 }, (_, i) => Math.min(sol + 4 + i * ORNEK_ARASI, sol + en, window.innerWidth - 2));
@@ -35,7 +35,7 @@ function ortulen(icerik: Element, sol: number, en: number, alt: number): number 
   for (const oge of yatay.flatMap((x) => dikey.flatMap((y) => document.elementsFromPoint(x, y)))) {
     if (bakilan.has(oge) || !icerik.contains(oge)) continue;
     bakilan.add(oge);
-    let kayan = kayarMi(icerik), dugme: number | null = null;
+    let kayan = sayfaKayar, dugme: number | null = null;
     for (let el: Element | null = oge; el !== null && el !== icerik; el = el.parentElement) {
       const r = el.getBoundingClientRect();
       if (r.height < window.innerHeight / 3) {
@@ -50,28 +50,47 @@ function ortulen(icerik: Element, sol: number, en: number, alt: number): number 
   return ust;
 }
 
-function varsayilanYer(en: number): Yer {
-  const icerik = document.querySelector(ICERIK);
-  if (icerik === null) return { sol: PAY, alt: PAY };
-  const r = icerik.getBoundingClientRect();
-  const sol = r.left + PAY;
-  let alt = r.bottom - PAY;
-  if (typeof document.elementsFromPoint === 'function') {
-    // Çubuğun üstünde bir sıra düğme daha olabilir; sayfanın ortasına kadar çıkılmaz.
-    for (let i = 0; i < 3; i++) {
-      const ust = ortulen(icerik, sol, en, alt);
-      if (ust === null || ust - KENAR < window.innerHeight / 2) break;
-      alt = ust - KENAR;
-    }
-  }
-  return { sol, alt: window.innerHeight - alt };
-}
-
 const ALTLIK = 'data-widget-altligi';
 // Eklenen boşluk sayılmadan kayıyor mu: sayılsaydı boşluk kendi kendini ayakta tutardı.
 function boslukKayarMi(el: Element): boolean {
   const boy = el.hasAttribute(ALTLIK) ? parseFloat(getComputedStyle(el, '::after').height) || 0 : 0;
   return el.scrollHeight - boy > el.clientHeight + 1;
+}
+
+// Şeridin örtmeden duracağı alt kenar. Çubuğun üstünde bir sıra düğme daha olabilir; sayfanın ortasına kadar çıkılmaz.
+// bos: orada hiçbir şey örtülmüyor.
+function altKenar(icerik: Element, en: number, sayfaKayar: boolean): { sol: number; alt: number; bos: boolean } {
+  const r = icerik.getBoundingClientRect();
+  const sol = r.left + PAY;
+  let alt = r.bottom - PAY;
+  if (typeof document.elementsFromPoint !== 'function') return { sol, alt, bos: true };
+  for (let i = 0; ; i++) {
+    const ust = ortulen(icerik, sol, en, alt, sayfaKayar);
+    if (ust === null) return { sol, alt, bos: true };
+    if (i === 3 || ust - KENAR < window.innerHeight / 2) return { sol, alt, bos: false };
+    alt = ust - KENAR;
+  }
+}
+
+// Sayfa kaymıyor ve düğmeler sonuna kadar iniyor: şeride boş yer yok (alt alta gün satırları). O zaman şerit altta durur, sayfaya
+// boşluk eklenip kaydırılır yapılır. Boşluk ölçümü değiştirir, bu yüzden ölçerken kalkar; kaydırılan yer korunur.
+function yerYokMu(icerik: HTMLElement, en: number): boolean {
+  if (boslukKayarMi(icerik)) return false;
+  const altlikli = icerik.hasAttribute(ALTLIK), kayma = icerik.scrollTop;
+  icerik.removeAttribute(ALTLIK);
+  const bos = altKenar(icerik, en, false).bos;
+  if (altlikli) {
+    icerik.setAttribute(ALTLIK, '');
+    icerik.scrollTop = kayma;
+  }
+  return !bos;
+}
+
+function varsayilanYer(en: number, yerYok: boolean): Yer {
+  const icerik = document.querySelector(ICERIK);
+  if (icerik === null) return { sol: PAY, alt: PAY };
+  const { sol, alt } = altKenar(icerik, en, yerYok || boslukKayarMi(icerik));
+  return { sol, alt: window.innerHeight - alt };
 }
 
 // Şeridin altında kalan iç kaplardan en dıştaki kayanlar. Şeridin üstünde açılan liste sayılmaz.
@@ -91,9 +110,10 @@ function alttakiKaplar(icerik: Element, serit: Element): Set<Element> {
 }
 
 // Şerit kayan yerin son satırını örtmesin: sonuna şerit boyu kadar boşluk eklenir (widget.css). Sayfa kayıyorsa sayfaya, kaymıyorsa
-// içinde kayan kaba (çalışma alanı, tablo). serit null: boşluk kalkar.
-function altlikKur(icerik: Element, serit: Element | null): void {
+// içinde kayan kaba (çalışma alanı, tablo); şeride boş yer yoksa sayfaya da. serit null: boşluk kalkar.
+function altlikKur(icerik: Element, serit: Element | null, yerYok: boolean): void {
   const kaplar = serit === null ? new Set<Element>() : boslukKayarMi(icerik) ? new Set([icerik]) : alttakiKaplar(icerik, serit);
+  if (serit !== null && yerYok) kaplar.add(icerik);
   for (const el of [icerik, ...icerik.querySelectorAll(`[${ALTLIK}]`)]) if (!kaplar.has(el)) el.removeAttribute(ALTLIK);
   for (const el of kaplar) el.setAttribute(ALTLIK, '');
 }
@@ -107,47 +127,56 @@ export function useYer(kutu: RefObject<HTMLElement | null>, { yer, yerYaz, sabit
   const [suruklenen, suruklenenYaz] = useState<Yer | null>(null);
   const tut = useRef<{ dx: number; dy: number } | null>(null);
   const istenen = suruklenen ?? yer;
+  const yerYok = useRef(false);
 
   const yerlestir = useCallback(() => {
     const el = kutu.current;
     if (el === null || sabit) return;
     const { width: en, height: boy } = el.getBoundingClientRect();
-    const son = iceriCek(istenen ?? varsayilanYer(en), { en, boy }, { en: window.innerWidth, boy: window.innerHeight });
+    const son = iceriCek(istenen ?? varsayilanYer(en, yerYok.current), { en, boy }, { en: window.innerWidth, boy: window.innerHeight });
     el.style.setProperty('--tc-wg-sol', `${String(son.sol)}px`);
     el.style.setProperty('--tc-wg-alt', `${String(son.alt)}px`);
   }, [kutu, istenen, sabit]);
 
   useLayoutEffect(() => {
-    yerlestir();
     const icerik = document.querySelector<HTMLElement>(ICERIK);
-    const altlikla = () => { if (icerik !== null) altlikKur(icerik, altlik ? kutu.current : null); };
-    altlikla();
-    let bekleyen: number | undefined;
-    const sonra = () => {
+    const kur = (olc: boolean) => {
+      const el = kutu.current;
+      if (olc) yerYok.current = icerik !== null && el !== null && !sabit && istenen === null && yerYokMu(icerik, el.getBoundingClientRect().width);
+      yerlestir();
+      if (icerik !== null) altlikKur(icerik, altlik ? el : null, yerYok.current);
+    };
+    kur(true);
+    let bekleyen: number | undefined, olculecek = false;
+    const sonra = (olc: boolean) => {
+      olculecek ||= olc;
       bekleyen ??= window.setTimeout(() => {
         bekleyen = undefined;
-        yerlestir();
-        altlikla();
+        kur(olculecek);
+        olculecek = false;
       }, OLCUM_ARASI_MS);
     };
+    const degisince = () => { sonra(true); };
+    // Kaydırırken boş yer yeniden aranmaz: arama boşluğu kaldırıp koyar, süren kaydırma kesilir.
+    const kayinca = () => { sonra(false); };
     window.addEventListener('resize', yerlestir);
-    const boyut = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sonra);
+    const boyut = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(degisince);
     if (kutu.current !== null) boyut?.observe(kutu.current);
     if (icerik !== null) boyut?.observe(icerik);
     // Alt çubuk sayfa açıldıktan sonra da gelir (form açılınca, kayıt değişince).
-    const degisim = new MutationObserver(sonra);
+    const degisim = new MutationObserver(degisince);
     if (icerik !== null) degisim.observe(icerik, { childList: true, subtree: true });
     // Sayfanın sonunda çubuk kendi yerine yükselir, altında şeride yer açılır. İç kabın kayması yukarı çıkmaz, yakalama evresinde duyulur.
-    icerik?.addEventListener('scroll', sonra, { passive: true, capture: true });
+    icerik?.addEventListener('scroll', kayinca, { passive: true, capture: true });
     return () => {
       window.clearTimeout(bekleyen);
       window.removeEventListener('resize', yerlestir);
-      icerik?.removeEventListener('scroll', sonra, { capture: true });
+      icerik?.removeEventListener('scroll', kayinca, { capture: true });
       boyut?.disconnect();
       degisim.disconnect();
-      if (icerik !== null) altlikKur(icerik, null);
+      if (icerik !== null) altlikKur(icerik, null, false);
     };
-  }, [kutu, yerlestir, altlik, iz]);
+  }, [kutu, yerlestir, altlik, iz, istenen, sabit]);
 
   const olc = (sol: number, alt: number): Yer => {
     const r = kutu.current?.getBoundingClientRect();

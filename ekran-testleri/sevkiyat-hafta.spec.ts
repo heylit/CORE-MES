@@ -66,8 +66,7 @@ test.describe('Sevkiyat · Hafta', () => {
     if ((page.viewportSize()?.width ?? 1280) >= 900) await pano.locator('.tc-hf-sutun').nth(3).locator('.tc-hf-gun-baslik').click();
     else {
       const per = pano.locator('.tc-hf-gun').nth(3);
-      // Widget şeridi satırın sol yarısını örtebilir; satırın her yerine basılabilir, açık duran sağ ucuna basılır.
-      await per.locator('summary').getByText('Plan yok', { exact: true }).click();
+      await per.locator('summary').click();
       await per.getByRole('button', { name: 'Günün planı' }).click();
     }
     await expect(page).toHaveURL(new RegExp(`tarih=${per}`));
@@ -126,8 +125,7 @@ test.describe('Sevkiyat · Hafta', () => {
       await kart.dragTo(pano.locator('.tc-hf-sutun').nth(4));
     } else {
       const per = pano.locator('.tc-hf-gun').nth(3);
-      // Widget şeridi satırın sol yarısını örtebilir; satırın her yerine basılabilir, açık duran sağ ucuna basılır.
-      await per.locator('summary').getByText('Plan yok', { exact: true }).click();
+      await per.locator('summary').click();
       await per.getByRole('button', { name: 'ORN-P3: başka güne taşı' }).click();
       await page.getByRole('menu', { name: 'ORN-P3: başka güne taşı' }).getByRole('menuitem', { name: /^Cum / }).click();
     }
@@ -135,5 +133,47 @@ test.describe('Sevkiyat · Hafta', () => {
     expect(yazilan[0]).toMatchObject({ yol: '/api/sevkiyat/isler/3/guncelle', govde: { tarih: gun(istenen[0]!, 4), surum: 5 } });
     await expect(page.getByText(/ORN-P3 Cum .* gününe taşındı/)).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
+
+  // 5467: gün satırları sayfanın sonuna kadar iner ama sayfa kaymaz; şeride boş yer kalmaz. Kur satırı sayfayı kısaltır, ağda sabitlenir.
+  test('dar ekranda sayfa kaymasa da her gün satırı widget şeridinin altından çıkarılabilir', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
+    await page.route('**/api/finans/oran-ozeti', (r) => r.fulfill({ json: { bugun: '2026-01-07', kurlar: [], faizler: [], sonGiris: null } }));
+    await ac(page, git);
+    const satirlar = page.locator('.tc-hf-gun > summary');
+    await expect(satirlar).toHaveCount(7, { timeout: 20_000 });
+    await expect(page.getByText('Bugünün kuru girilmedi')).toBeVisible();
+    const serit = page.getByRole('region', { name: 'Widget şeridi' });
+    await expect(serit).toBeVisible();
+    const ust = () => serit.evaluate((s) => Math.round(s.getBoundingClientRect().top));
+    const main = page.locator('main.tc-kabuk-icerik');
+    // Listenin ortasına çıkmaz, sayfanın altında kalır.
+    await expect.poll(ust).toBeGreaterThan((page.viewportSize()?.height ?? 0) - 80);
+    await main.evaluate((m) => { m.scrollTo(0, m.scrollHeight); });
+    const altta = () => satirlar.evaluateAll((l) => l.filter((d) => {
+      const r = d.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 4, r.top + r.height / 2)?.closest('.tc-wg-serit') !== null;
+    }).map((d) => d.textContent));
+    await expect.poll(altta).toEqual([]);
+    // Yer aranırken eklenen boşluk kalkar; kaydırırken aranmaz, yoksa süren kaydırma kesilir.
+    const arama = await main.evaluateHandle((m) => {
+      const sayac = { n: 0 };
+      new MutationObserver((l) => { sayac.n += l.filter((k) => k.oldValue === null).length; }).observe(m, { attributeFilter: ['data-widget-altligi'], attributeOldValue: true });
+      m.scrollTop -= 4;
+      return sayac;
+    });
+    await page.waitForTimeout(700);
+    expect(await arama.evaluate((s) => s.n)).toBe(0);
+    // Kaydırılmış sayfanın içi değişince yer yeniden aranır; sayfa başa atmaz, şerit yerinde kalır.
+    const hal = async () => [await ust(), await main.evaluate((m) => Math.round(m.scrollTop))];
+    const once = await hal();
+    expect(once[1]).toBeGreaterThan(0);
+    await main.evaluate((m) => { m.append(document.createElement('i')); });
+    await expect.poll(() => arama.evaluate((s) => s.n)).toBeGreaterThan(0);
+    await page.waitForTimeout(600);
+    expect(await hal()).toEqual(once);
+    expect(await altta()).toEqual([]);
+    for (let i = 3; i < 7; i++) await satirlar.nth(i).click({ position: { x: 40, y: 20 } });
+    await expect(page.locator('.tc-hf-gun[open]')).toHaveCount(5);
   });
 });
