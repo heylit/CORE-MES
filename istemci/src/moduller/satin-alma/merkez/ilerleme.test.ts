@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, sekme, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, firmaIslemi, sekme, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { adimSirasi, ilerlemeNoktalari } from './views.ts';
 import type { PurchaseRequest, RequestStatus } from './tipler.ts';
 
@@ -87,9 +87,8 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     await vi.waitFor(() => expect(yazilan.length).toBeGreaterThan(0));
     expect(JSON.stringify(yazilan.map((y) => y.govde))).toContain('"firmaId":41');
     // 3589: firmanın taslağı kendiliğinden o firmanındır: alıcı, konu ve gövde (konu satırı gövdede yok), e-posta programı bağlantısı.
-    const eposta = () => dugmesi(kok, `${TED.ad} teklif isteme e-postası`);
-    await vi.waitFor(() => expect(eposta()).not.toBeNull());
-    bas(eposta()!);
+    await vi.waitFor(() => expect(dugmesi(kok, `${TED.ad} işlemleri`)).not.toBeNull());
+    firmaIslemi(kok, TED.ad, 'Teklif isteme e-postası');
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('Alıcı: orn@ornek.invalid'));
     expect(pencere()!.textContent).toContain('Konu: Fiyat teklifi talebi, ST-2026-001 Deneme talep');
     expect(pencere()!.querySelector('pre')?.textContent).toContain('Sayın ORN- Yetkili,');

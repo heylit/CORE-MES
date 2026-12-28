@@ -102,6 +102,22 @@ describe('5398: kırmızı ürünün uygunsuzluğu', () => {
     assert.deepEqual(ret.ozet(11), ['1 ret', '4 A+C']);
   });
 
+  test('taşınan, hâli olan malzemedir: iki uygunsuzluğu adet adet verir, hâli olmayan yan malzemeninki ikisine de eklenir', () => {
+    const d = deneyle((x) => { x.ayir('A', 1, 2n, ISLENMIS); x.ayir('B', 2, 3n, ISLENMIS); x.ayir('C', 5, 5n); x.say('s1', [[1, 10, ISLENMIS, 2n, 0n], [2, 10, ISLENMIS, 3n, 0n], [5, 60, null, 5n, 0n]], [{ parti: 11, miktar: 5n }]); });
+    assert.deepEqual(d.ozet(11), ['2 A+C', '3 B+C']);
+  });
+
+  test('aynı uygunsuzluk iki malzemeden gelirse sonra sayılanın lotu ve anı geçerlidir, malzemenin sırası ne olursa olsun', () => {
+    for (const ters of [false, true]) {
+      const d = deneyle((x) => {
+        x.ayir('A', 1, 5n); x.ayir('A', 5, 5n); x.say('s1', [[1, 10, null, 5n, 0n]], [{ parti: 11, miktar: 5n }]);
+        const malzemeler: [number, number, null, bigint, bigint][] = [[11, 100, null, 5n, 0n], [5, 60, null, 5n, 0n]];
+        x.say('s2', ters ? malzemeler.reverse() : malzemeler, [{ parti: 21, miktar: 5n }], { is: 2 });
+      });
+      assert.deepEqual(d.oku().get(21)!.paylar.map((p) => p.turetilen), [[{ sahip: 'A', partiId: 5, statuId: null, zaman: 7n }]], `ters ${String(ters)}`);
+    }
+  });
+
   test('hangisinin taşınan olduğu bilinmiyorsa uygunsuzlukların hepsi parçanın tamamınındır', () => {
     assert.deepEqual(deneyle((x) => { x.ayir('A', 1, 3n); x.ayir('C', 2, 2n); x.say('s1', [[1, 10, null, 3n, 2n], [2, 60, null, 2n, 3n]], [{ parti: 11, miktar: 5n }]); }).ozet(11), ['5 A+C']);
   });
@@ -166,6 +182,24 @@ describe('5398: kırmızı ürünün uygunsuzluğu', () => {
       }
     });
     assert.deepEqual([d.ozet(11), d.ozet(1)], [['1 A', '1 ret'], ['8 (A)']]);
+  });
+
+  test('iki kez azaltılan sayım iki kez de kendi ürününü eksiltir, aynı lota girmiş öteki sayımınkini değil', () => {
+    const d = deneyle((x) => {
+      x.ayir('A', 1, 5n); x.ayir('C', 2, 5n);
+      x.say('s2', [[2, 10, null, 5n, 0n]], [{ parti: 11, miktar: 5n }]);
+      const s = x.say('s1', [[1, 10, null, 5n, 0n]], [{ parti: 11, miktar: 5n }]);
+      let [giren, cikan, kalan] = [s.giren[0]!, s.cikan[0]!, 5n];
+      for (const [islem, eksik] of [['g1', 2n], ['g2', 1n]] as const) {
+        const eski = kalan; kalan -= eksik;
+        const yeni = x.yaz({ islem, miktar: kalan, tur: 'giris', uretimGirisi: true, uretimEmriId: 1 }, null, [11, null, 'red']);
+        x.yaz({ islem, miktar: eski, tur: 'geri_alma', uretimEmriId: 1, geriAlinanId: giren }, [11, null, 'red'], null);
+        x.yaz({ islem, miktar: eski, tur: 'geri_alma', uretimEmriId: 1, geriAlinanId: cikan }, null, [1, null, 'red']);
+        cikan = x.yaz({ islem, miktar: kalan, tur: 'cikis', uretimEmriId: 1 }, [1, null, 'red'], null);
+        giren = yeni;
+      }
+    });
+    assert.deepEqual(d.ozet(11), ['2 A', '5 C']);
   });
 
   test('geri alınmış çıkış lotun gideni değildir: parça geri gelmiştir, sayılan payı eksiltmez', () => {

@@ -5,9 +5,10 @@
  * hesaplanır (5257), finansla aynıdır.
  * Para birimi siparişinkidir, TL'ye çevrilmez. Değeri olmayan alan boş hücredir; sıfır ya da tarih uydurulmaz.
  */
+import { kalemKosulSatirlari, odemeMetni } from "#paylasilan/teklif-kosulu.ts";
 import { belgeMasrafi, eksikBelgeUyarisi, kalemSartnameSatirlari, siparisEmriBasligi, siparisEmriToplami } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { KalemSartnamesi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
-import { siparisKalemFiyati, type OrderInfo } from "./calc.ts";
+import { kalemVadeleri, siparisKalemFiyati, type OrderInfo } from "./calc.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { altBilgi, bilgi, kunye, kutu, paraAdi, sartnameAyrintilari, satirlar, tutarMetni, ustBant, yuvarla2, type BelgeBandi } from "./belge-parcalari.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
@@ -103,24 +104,29 @@ export interface SiparisEmriKaynagi {
  * teslimi ya da talebin ihtiyaç tarihi. KDV: siparişte seçilen oran, yoksa finansın sipariş
  * günündeki genel oranı, o da yoksa şablondaki oran. Teslim yeri: siparişin, yoksa şablonun.
  */
-export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: string, odeme: string, k: SiparisEmriKaynagi): SiparisEmriGirdisi {
+export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: string, k: SiparisEmriKaynagi): SiparisEmriGirdisi {
   const a = r.award;
   const baslik = a?.mode === "split" ? a.orders?.[o.qid] : a;
   const isk = (parseNum(o.q.discountPct) ?? 0) / 100;
   const satirlar = (a?.lines ?? []).filter((l) => l.quoteId === o.qid);
+  // Sipariş metniyle aynı (poText): nakliye fiyata dahil değilse yazılır.
+  const masraf = o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) ?? 0;
+  const digerMasraf = belgeMasrafi(parseNum(o.q.otherCost), o.q.thirdPartyCost);
+  // Vade ve teslimat türü sunucunun PDF'iyle aynı yazılır (belge-pdf.ts siparisEmriGirdisi).
+  const vadeGun = parseNum(o.q.payDays) ?? 0, vadeler = kalemVadeleri(o.q, o.items.map((it) => it.id)), masrafVar = masraf > 0 || digerMasraf !== null;
+  const vadeFarkli = vadeler.length > 1 || (masrafVar && vadeler[0] !== vadeGun);
+  const kosul = (id: string) => ({ vadeGun: o.q.lineTerms?.[id]?.pay, teslimSekli: o.q.lineTerms?.[id]?.term });
   const kalemler = o.items.map((it): SiparisEmriKalemi => {
     const satir = satirlar.find((l) => l.itemId === it.id);
     const { miktar, fiyat } = siparisKalemFiyati(r, o, it);
     const kod = [it.malzeme?.kart?.com.kod ?? "", it.malzeme?.olcu ?? "", it.spec].filter(Boolean).join(" · ");
     return {
-      ad: it.name, kod, ek: teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), miktar, birim: it.unit,
+      ad: it.name, kod, ek: [...teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), ...kalemKosulSatirlari({ vadeGun }, kosul(it.id), vadeFarkli)], miktar, birim: it.unit,
       ...(it.sartnameler ? { sartnameler: it.sartnameler } : {}),
       net: fiyat === null ? null : fiyat * (1 - isk),
       teslim: satir?.expectedDate || beklenen || it.istenenTermin || r.needDate || "",
     };
   });
-  // Sipariş metniyle aynı (poText): nakliye fiyata dahil değilse yazılır.
-  const masraf = o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) ?? 0;
   const kdvMetni = r.siparisGecmisi?.[o.qid]?.kdvOrani ?? r.siparisGecmisi?.[o.qid]?.genelKdvOrani ?? k.ayar.kdvOrani;
   const kdv = kdvMetni ? parseNum(kdvMetni.replace(",", ".")) : null;
   const son = (a?.approvals ?? []).slice(-1)[0];
@@ -128,8 +134,8 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
     siparisNo: o.orderNo || null, siparisTarihi: o.orderDate, rfqNo: r.rfqNo ?? null, talepNo: r.no,
     tedarikci: { ad: k.tedarikci.ad, kod: k.tedarikci.kod ?? "", eposta: k.tedarikci.eposta },
     veren: { kurum: k.kurum.unvan, birim: "Satın Alma", hazirlayan: a?.by ?? "", eposta: k.kurum.eposta },
-    odeme, paraBirimi: o.q.currency, teslimYeri: baslik?.teslimYeri || k.ayar.teslimYeri, not: baslik?.tedarikciNotu ?? "",
-    kalemler, nakliye: masraf > 0 ? masraf : null, digerMasraf: belgeMasrafi(parseNum(o.q.otherCost), o.q.thirdPartyCost), kdvOrani: kdv,
+    odeme: odemeMetni(parseNum(o.q.advancePct) ?? 0, vadeGun, vadeler, masrafVar), paraBirimi: o.q.currency, teslimYeri: baslik?.teslimYeri || k.ayar.teslimYeri, not: baslik?.tedarikciNotu ?? "",
+    kalemler, nakliye: masraf > 0 ? masraf : null, digerMasraf, kdvOrani: kdv,
     onaylayan: son?.decision === "approved" ? { ad: son.name || son.by, zaman: son.at } : null,
   };
 }

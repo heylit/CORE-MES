@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, dugmesi, ekranliBagla, firmaIslemi, testOturumuYaz } from './test-ekrani.ts';
 import { merkezAc } from './bagla.ts';
 import type { BelgeEpostasiAcilisi } from './belge-epostasi-kopru.ts';
 
-// 4425 E6: teklif istenmiş tedarikçinin E-posta düğmesi köprü kuruluyken (satın almayı yazan, belge e-postası açık) belge e-postası
-// penceresini o talep ve firmayla açar. 4442: düğme teklif tablosunun firma satırındadır; köprü yokken e-posta taslağını açar.
+// 4425 E6: teklif istenmiş tedarikçinin e-posta işlemi köprü kuruluyken (satın almayı yazan, belge e-postası açık) belge e-postası
+// penceresini o talep ve firmayla açar. İşlem karşılaştırmada tedarikçinin menüsündedir; köprü yokken e-posta taslağını açar.
 const ted = (firmaId: number, ad: string) => ({
   firmaId, ad, vergiNo: null, yetkili: null, telefon: null, eposta: 'orn@ornek.invalid', sehir: null, firmaAktif: true, firmaSurum: null,
   durum: 'aktif', kaliteDurumu: null, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: 1, olusturma: '2026-10-12T08:00:00.000Z',
@@ -30,7 +30,7 @@ const ACILIS = {
 afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; });
 
 describe('4425 E6 teklif toplamada belge e-postası', () => {
-  it.each([[false], [true]])('köprü kurulu: %s; düğme köprüyle pencereyi talep ve firmayla açar, köprüsüz taslağı açar', async (kurulu) => {
+  it.each([[false], [true]])('köprü kurulu: %s; işlem köprüyle pencereyi talep ve firmayla açar, köprüsüz taslağı açar', async (kurulu) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(ACILIS), { status: 200, headers: { 'content-type': 'application/json' } })));
     Element.prototype.scrollIntoView = () => undefined;
     window.scrollTo = () => undefined;
@@ -42,9 +42,8 @@ describe('4425 E6 teklif toplamada belge e-postası', () => {
       rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, ...(kurulu ? { belgeEpostasi: (a: BelgeEpostasiAcilisi) => { acilanlar.push(a); } } : {}),
     });
     merkezAc({ talep: TALEP.id, bolum: 'rfq' });
-    const dugme = () => dugmesi(kok, 'ORN- Tedarik A teklif isteme e-postası');
-    await vi.waitFor(() => expect(dugme()).not.toBeNull());
-    bas(dugme()!);
+    await vi.waitFor(() => expect(dugmesi(kok, 'ORN- Tedarik A işlemleri')).not.toBeNull());
+    firmaIslemi(kok, 'ORN- Tedarik A', 'Teklif isteme e-postası');
     if (!kurulu) {
       expect(acilanlar).toEqual([]);
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Alıcı: orn@ornek.invalid'));

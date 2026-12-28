@@ -32,6 +32,9 @@ const ALTERNATIF_KARTI = (satir: string): string => `coalesce(${satir}.alternati
 export async function talepNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM satin_alma_talep WHERE no = $1', [no])) !== null;
 }
+export async function kokluTalepNolari(db: Db, kokNo: string): Promise<string[]> {
+  return (await db.sorgu<{ no: string }>("SELECT no FROM satin_alma_talep WHERE starts_with(no, $1 || '-')", [kokNo])).map((x) => x.no);
+}
 export async function siparisNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM satin_alma_siparis WHERE no = $1', [no])) !== null;
 }
@@ -62,6 +65,20 @@ export function talepSatirlariOku(db: Db, kisiId: number | null, id: string | nu
       ORDER BY olusturma DESC, no DESC`,
     [kisiId, id],
   );
+}
+// 5449: Talepler listesinin bir sayfası, yeniden eskiye. `sonra` verilirse sıradaki o yerden eskileri; sayım bütün listenindir.
+export async function talepSayfasiOku(
+  db: Db, kisiId: number | null, sinir: number, sonra: { olusturma: string; no: string } | null,
+): Promise<{ satirlar: TalepSatiri[]; toplam: number; devamVar: boolean }> {
+  const KAPSAM = '($1::int IS NULL OR acan_kisi_id = $1 OR talep_eden_kisi_id = $1)';
+  const satirlar = await db.sorgu<TalepSatiri>(
+    `SELECT ${TALEP} FROM satin_alma_talep
+      WHERE ${KAPSAM} AND ($2::timestamptz IS NULL OR (olusturma, no) < ($2::timestamptz, $3::text))
+      ORDER BY olusturma DESC, no DESC LIMIT $4`,
+    [kisiId, sonra?.olusturma ?? null, sonra?.no ?? null, sinir + 1],
+  );
+  const { n } = (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM satin_alma_talep WHERE ${KAPSAM}`, [kisiId]))!;
+  return { satirlar: satirlar.slice(0, sinir), toplam: n, devamVar: satirlar.length > sinir };
 }
 
 // 4540 (6): talep kimliğinden sayı kimliği (Logo rozeti ve giden kutusu belgeyi sayıyla tutar).
@@ -126,7 +143,7 @@ export interface AltKayitlar {
   istekler: (Talep['teklifIstekleri'][number] & { talepId: string })[];
   teklifler: (Omit<Teklif, 'fiyatlar'> & { talepId: string })[];
   fiyatlar: {
-    talepId: string; teklifId: string; kalemId: string; birimFiyat: string; iskontoYuzdesi: string | null; terminGun: number | null; enAzMiktar: string | null;
+    talepId: string; teklifId: string; kalemId: string; birimFiyat: string; iskontoYuzdesi: string | null; terminGun: number | null; enAzMiktar: string | null; vadeGun: number | null; teslimSekli: string | null;
     alternatif: TeklifAlternatifi | null; alternatifSonuc: ZarfSonucu | null; alternatifNedenler: string[] | null; alternatifIzin: AlternatifIzni | null;
     alternatifIzinKisiId: number | null; alternatifIzinZaman: string | null; alternatifIzinNotu: string | null; alternatifKartNo: number | null;
     alternatifSetiId: number | null; alternatifSiniri: Omit<TeklifAlternatifKarti, 'setId'> | null;
@@ -135,6 +152,7 @@ export interface AltKayitlar {
   basamaklar: { talepId: string; teklifId: string; kalemId: string; esik: string; birimFiyat: string }[];
   kararlar: { talepId: string; mod: 'tek' | 'bolunmus'; teklifId: string | null; gerekce: string; kararVerenKisiId: number | null; kararTarihi: string; ogrenilenler: string; kurKilidi: string | null }[];
   bolunmeler: { talepId: string; kalemId: string; teklifId: string }[];
+  oneriler: { talepId: string; kalemId: string; teklifId: string }[];
   sabitKurlar: { talepId: string; paraBirimi: string; kur: string; aylikFaizYuzdesi: string | null }[];
   siparisler: {
     id: number; grupId: string | null; grupNo: string | null; grupLogo: SiparisGrubuLogosu | null;
@@ -178,7 +196,7 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
       FROM satin_alma_teklif WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, sira, id`),
     // Satırlar silinip yeniden yazıldığı için sıra veritabanına bırakılmaz: kalemin sırası esastır.
     fiyatlar: await q(`SELECT s.talep_id AS "talepId", s.teklif_id AS "teklifId", s.kalem_id AS "kalemId", s.birim_fiyat AS "birimFiyat",
-      s.iskonto_yuzdesi AS "iskontoYuzdesi", s.termin_gun AS "terminGun", s.en_az_miktar AS "enAzMiktar",
+      s.iskonto_yuzdesi AS "iskontoYuzdesi", s.termin_gun AS "terminGun", s.en_az_miktar AS "enAzMiktar", s.vade_gun AS "vadeGun", s.teslim_sekli AS "teslimSekli",
       s.alternatif, s.alternatif_sonuc AS "alternatifSonuc", s.alternatif_nedenler AS "alternatifNedenler", s.alternatif_izin AS "alternatifIzin",
       s.alternatif_izin_kisi_id AS "alternatifIzinKisiId", ${ISO('s.alternatif_izin_zaman')} AS "alternatifIzinZaman", s.alternatif_izin_notu AS "alternatifIzinNotu",
       s.alternatif_kart_no AS "alternatifKartNo", s.alternatif_seti_id AS "alternatifSetiId", s.alternatif_siniri AS "alternatifSiniri", s.talep_degisimi AS "talepDegisimi"
@@ -190,6 +208,9 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
       karar_tarihi AS "kararTarihi", ogrenilenler, ${ISO('kur_kilidi')} AS "kurKilidi" FROM satin_alma_karar WHERE talep_id = ANY($1::uuid[])`),
     bolunmeler: await q(`SELECT b.talep_id AS "talepId", b.kalem_id AS "kalemId", b.teklif_id AS "teklifId"
       FROM satin_alma_karar_kalemi b JOIN satin_alma_talep_kalemi k ON k.talep_id = b.talep_id AND k.id = b.kalem_id
+      WHERE b.talep_id = ANY($1::uuid[]) ORDER BY b.talep_id, k.sira`),
+    oneriler: await q(`SELECT b.talep_id AS "talepId", b.kalem_id AS "kalemId", b.teklif_id AS "teklifId"
+      FROM satin_alma_karar_onerisi b JOIN satin_alma_talep_kalemi k ON k.talep_id = b.talep_id AND k.id = b.kalem_id
       WHERE b.talep_id = ANY($1::uuid[]) ORDER BY b.talep_id, k.sira`),
     sabitKurlar: await q(`SELECT talep_id AS "talepId", para_birimi AS "paraBirimi", kur, aylik_faiz_yuzdesi AS "aylikFaizYuzdesi"
       FROM satin_alma_sabit_kur WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, para_birimi`),
@@ -582,12 +603,12 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
     await db.sorgu(
       `INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat, iskonto_yuzdesi, termin_gun, en_az_miktar,
          alternatif, alternatif_sonuc, alternatif_nedenler, alternatif_izin, alternatif_izin_kisi_id, alternatif_izin_zaman, alternatif_izin_notu, alternatif_kart_no,
-         alternatif_seti_id, alternatif_siniri, talep_degisimi)
+         alternatif_seti_id, alternatif_siniri, talep_degisimi, vade_gun, teslim_sekli)
        SELECT $1, $2, u.k, u.f, u.i, u.t, u.e, u.a, u.s, CASE WHEN u.s IS NULL THEN NULL ELSE ARRAY(SELECT jsonb_array_elements_text(u.n)) END, u.z,
-           u.ik, u.iz, u.inot, u.kn, u.si, u.sn, u.td
+           u.ik, u.iz, u.inot, u.kn, u.si, u.sn, u.td, u.vg, u.ts
          FROM unnest($3::uuid[], $4::numeric[], $5::numeric[], $6::int[], $7::numeric[], $8::jsonb[], $9::text[], $10::jsonb[], $11::text[],
-           $12::int[], $13::timestamptz[], $14::text[], $15::int[], $16::int[], $17::jsonb[], $18::text[])
-           AS u(k, f, i, t, e, a, s, n, z, ik, iz, inot, kn, si, sn, td)`,
+           $12::int[], $13::timestamptz[], $14::text[], $15::int[], $16::int[], $17::jsonb[], $18::text[], $19::int[], $20::text[])
+           AS u(k, f, i, t, e, a, s, n, z, ik, iz, inot, kn, si, sn, td, vg, ts)`,
       [id, q.id, q.fiyatlar.map((f) => f.kalemId), q.fiyatlar.map((f) => f.birimFiyat), q.fiyatlar.map((f) => f.iskontoYuzdesi ?? null),
         q.fiyatlar.map((f) => f.terminGun ?? null), q.fiyatlar.map((f) => f.enAzMiktar ?? null),
         q.fiyatlar.map((f) => (f.alternatif ? alternatifJsonu(f.alternatif) : null)), q.fiyatlar.map((f) => (f.alternatif ? f.alternatifSonucu?.sonuc ?? null : null)),
@@ -597,7 +618,7 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
         q.fiyatlar.map((f) => (f.alternatif ? f.alternatifSonucu?.kartNo ?? null : null)),
         q.fiyatlar.map((f) => (f.alternatif && f.alternatifSonucu?.kart ? f.alternatifSonucu.kart.setId : null)),
         q.fiyatlar.map((f) => (f.alternatif && f.alternatifSonucu?.kart ? JSON.stringify((({ setId: _s, ...x }) => x)(f.alternatifSonucu.kart)) : null)),
-        q.fiyatlar.map((f) => f.talepDegisimi ?? null)]);
+        q.fiyatlar.map((f) => f.talepDegisimi ?? null), q.fiyatlar.map((f) => f.vadeGun ?? null), q.fiyatlar.map((f) => f.teslimSekli ?? null)]);
     // Basamaklar satırla birlikte silinir (yabancı anahtar, CASCADE) ve yeniden yazılır.
     const basamaklar = q.fiyatlar.flatMap((f) => (f.basamaklar ?? []).map((b) => ({ kalemId: f.kalemId, ...b })));
     if (basamaklar.length > 0) {
@@ -627,6 +648,13 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
     await db.sorgu('DELETE FROM satin_alma_karar_kalemi WHERE talep_id = $1', [id]);
     await db.sorgu('INSERT INTO satin_alma_karar_kalemi (talep_id, kalem_id, teklif_id) SELECT $1, * FROM unnest($2::uuid[], $3::uuid[])',
       [id, k.bolunme.map((b) => b.kalemId), k.bolunme.map((b) => b.teklifId)]);
+    await db.sorgu('DELETE FROM satin_alma_karar_onerisi WHERE talep_id = $1', [id]);
+    // Kaydın sonunda duran kalem ve teklifler: aynı kayıtta silinenin önerisi yazılmaz, seçim ondan etkilenmez.
+    await db.sorgu(
+      `INSERT INTO satin_alma_karar_onerisi (talep_id, kalem_id, teklif_id)
+       SELECT $1, x.kalem, x.teklif FROM unnest($2::uuid[], $3::uuid[]) AS x(kalem, teklif)
+         JOIN satin_alma_talep_kalemi k ON k.talep_id = $1 AND k.id = x.kalem JOIN satin_alma_teklif t ON t.talep_id = $1 AND t.id = x.teklif
+       ON CONFLICT DO NOTHING`, [id, (k.oneriler ?? []).map((b) => b.kalemId), (k.oneriler ?? []).map((b) => b.teklifId)]);
     await db.sorgu('DELETE FROM satin_alma_sabit_kur WHERE talep_id = $1', [id]);
     await db.sorgu('INSERT INTO satin_alma_sabit_kur (talep_id, para_birimi, kur, aylik_faiz_yuzdesi) SELECT $1, * FROM unnest($2::text[], $3::numeric[], $4::numeric[])',
       [id, k.sabitKurlar.map((s) => s.paraBirimi), k.sabitKurlar.map((s) => s.kur), k.sabitKurlar.map((s) => s.aylikFaizYuzdesi ?? null)]);
@@ -1789,7 +1817,9 @@ export interface SiparisOdemeKosulu {
   vadeBaslangici: 'teslim' | 'siparis'; partiler: { gun: string; oran: string }[]; tamTeslim: boolean;
   // 2472: kalanı kapatılmış (Logo kapatma durumu dolu) siparişin gerçekleşen değeri kuralda hesaplanır; SQL satır değerlerini verir:
   // satırın genel iskontolu mal tutarı, sipariş miktarı ve net teslimi; masraf nakliye (hariçse) ve tedarikçiye ödenen masraf.
-  kapali: boolean; satirlar: { mal: string; miktar: string; teslim: string }[]; masraf: string;
+  // Satırın vadesi (boş: genel), kendi beklenen teslimi ve gün başına net teslimi; kalemlerin vadesi farklıysa plan bunlardan kurulur.
+  kapali: boolean; masraf: string;
+  satirlar: { mal: string; miktar: string; teslim: string; vadeGun: number | null; beklenenTeslim: string | null; partiler: { gun: string; miktar: string }[] }[];
   odemeYontemi: OdemeYontemi | null;
 }
 export function siparisOdemeKosullari(db: Db, talepId: string): Promise<SiparisOdemeKosulu[]> {
@@ -1804,7 +1834,11 @@ export function siparisOdemeKosullari(db: Db, talepId: string): Promise<SiparisO
          (SELECT COALESCE(json_agg(json_build_object(
                    'mal', ${satirTutari('ss', 'ts')}::text,
                    'miktar', ss.miktar::text,
-                   'teslim', coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = ss.id), 0)::text) ORDER BY ss.id), '[]'::json)
+                   'teslim', coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = ss.id), 0)::text,
+                   'vadeGun', ts.vade_gun, 'beklenenTeslim', to_char(coalesce(ss.beklenen_teslim, o.beklenen_teslim), 'YYYY-MM-DD'),
+                   'partiler', (SELECT coalesce(json_agg(json_build_object('gun', to_char(g.gun, 'YYYY-MM-DD'), 'miktar', g.miktar::text) ORDER BY g.gun), '[]'::json)
+                      FROM (SELECT (x.zaman AT TIME ZONE 'Europe/Istanbul')::date AS gun, sum(x.miktar) AS miktar
+                              FROM satin_alma_teslim x WHERE x.siparis_satiri_id = ss.id GROUP BY 1) g WHERE g.miktar <> 0)) ORDER BY ss.id), '[]'::json)
             FROM satin_alma_siparis_satiri ss
             JOIN satin_alma_teklif_satiri ts ON ts.talep_id = ss.talep_id AND ts.teklif_id = ss.teklif_id AND ts.kalem_id = ss.kalem_id
            WHERE ss.talep_id = o.talep_id AND ss.teklif_id = o.teklif_id) AS satirlar,
@@ -2708,6 +2742,7 @@ export interface HatirlatmaTalebiOkuma {
   teklifler: { teklifId: string; tedarikci: string; gecerlilik: string | null }[];
   siparisler: { teklifId: string; siparisNo: string | null; beklenenTeslim: string | null }[];
 }
+// Teslim günü takvimle aynıdır: açık satırların en erken günü. Başlık en geç kalemin günüdür; ona bakan uyarı erken kalemin gecikmesini saklar.
 export function hatirlatmaTalepleriOku(db: Db): Promise<HatirlatmaTalebiOkuma[]> {
   return db.sorgu<HatirlatmaTalebiOkuma>(
     `SELECT t.id AS "talepId", t.no, t.durum, to_char(t.ihtiyac_tarihi, 'YYYY-MM-DD') AS "ihtiyacTarihi", t.durum_zamani AS "durumZamani",
@@ -2723,9 +2758,9 @@ export function hatirlatmaTalepleriOku(db: Db): Promise<HatirlatmaTalebiOkuma[]>
           WHERE r.talep_id = t.id AND r.gonderim IS NOT NULL), '[]') AS istekler,
         coalesce((SELECT json_agg(json_build_object('teklifId', q.id, 'tedarikci', q.tedarikci_adi, 'gecerlilik', to_char(q.gecerlilik, 'YYYY-MM-DD')) ORDER BY q.sira, q.id)
           FROM satin_alma_teklif q WHERE q.talep_id = t.id AND q.kaynak = 'teklif'), '[]') AS teklifler,
-        coalesce((SELECT json_agg(json_build_object('teklifId', p.teklif_id, 'siparisNo', coalesce(p.no, p.siparis_no), 'beklenenTeslim', to_char(greatest(p.beklenen_teslim,
-              (SELECT min(coalesce(${IADE_BEKLEME_GUNU}, p.beklenen_teslim)) FROM satin_alma_siparis_satiri s WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id
-                 AND coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0) < s.miktar)), 'YYYY-MM-DD'))
+        coalesce((SELECT json_agg(json_build_object('teklifId', p.teklif_id, 'siparisNo', coalesce(p.no, p.siparis_no), 'beklenenTeslim', to_char(
+              (SELECT min(greatest(${SIPARIS_SATIRI_TERMINI}, ${IADE_BEKLEME_GUNU})) FROM satin_alma_siparis_satiri s WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id
+                 AND coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0) < s.miktar), 'YYYY-MM-DD'))
             ORDER BY p.teklif_id)
           FROM satin_alma_siparis p
           WHERE p.talep_id = t.id AND p.logo_kapatma_durumu IS NULL AND EXISTS (
@@ -3125,6 +3160,15 @@ export async function teklifFiyatlariYaz(db: Db, talepId: string, teklifId: stri
       WHERE s.talep_id = $1 AND s.teklif_id = $2 AND s.kalem_id = f.kalem`,
     [talepId, teklifId, fiyatlar.map((x) => x.kalemId), fiyatlar.map((x) => x.birimFiyat)]);
 }
+export async function teklifKalemKosullariYaz(
+  db: Db, talepId: string, teklifId: string, kosullar: readonly { kalemId: string; vadeGun: number | null; teslimSekli: string | null }[],
+): Promise<void> {
+  if (kosullar.length === 0) return;
+  await db.sorgu(
+    `UPDATE satin_alma_teklif_satiri s SET vade_gun = f.vade, teslim_sekli = f.sekil FROM unnest($3::uuid[], $4::int[], $5::text[]) AS f(kalem, vade, sekil)
+      WHERE s.talep_id = $1 AND s.teklif_id = $2 AND s.kalem_id = f.kalem`,
+    [talepId, teklifId, kosullar.map((x) => x.kalemId), kosullar.map((x) => x.vadeGun), kosullar.map((x) => x.teslimSekli)]);
+}
 export async function teklifVadesiYaz(db: Db, talepId: string, teklifId: string, vadeGun: number): Promise<void> {
   await db.sorgu('UPDATE satin_alma_teklif SET vade_gun = $3 WHERE talep_id = $1 AND id = $2', [talepId, teklifId, vadeGun]);
 }
@@ -3204,10 +3248,17 @@ export async function ayrilanTalepEkle(db: Db, kaynakId: string, yeniId: string,
 // ayırma revizyon saymaz, tasarruf şişmez. Kaynağın kararı silinir; komut yeni kararı aynı işlemde yazar. Dönen eşleme: eski teklif -> yeni teklif.
 // Nakliye ve masraf teklifin bütünü içindir, tedarikçi bir kez alır: teklif kaynakta seçildiyse orada kalır, kopyası sıfırlanır; seçilmediyse
 // kopya tam taşır (karşılaştırma eksik kalmasın). Orana bölünmez: kalan başka tedarikçiye giderse pay hiçbir siparişte görünmezdi.
+// `kararKalir` (kısmi onay): kaynağın kararı silinmez (seçen, tarih, gerekçe ve kilitli kur onaylananla aynı kalsın); ayrılan kalemlerin
+// seçimi ve gönderim anındaki önerisi yeni teklif kimlikleriyle yeni talebin kararına yazılır.
 export async function kalemleriAyrilanTalebeTasi(
-  db: Db, kaynakId: string, yeniId: string, kalemIdleri: readonly string[], secilenTeklifler: readonly string[],
+  db: Db, kaynakId: string, yeniId: string, kalemIdleri: readonly string[], secilenTeklifler: readonly string[], kararKalir = false,
 ): Promise<{ eski: string; yeni: string; masrafKaldi: boolean }[]> {
-  await db.sorgu('DELETE FROM satin_alma_karar WHERE talep_id = $1', [kaynakId]);
+  type Secim = { kalemId: string; teklifId: string };
+  const secimAl = (tablo: string): Promise<Secim[]> => db.sorgu<Secim>(
+    `DELETE FROM ${tablo} WHERE talep_id = $1 AND kalem_id = ANY($2::uuid[]) RETURNING kalem_id AS "kalemId", teklif_id AS "teklifId"`, [kaynakId, kalemIdleri]);
+  const secimler = kararKalir ? await secimAl('satin_alma_karar_kalemi') : [];
+  const oneriler = kararKalir ? await secimAl('satin_alma_karar_onerisi') : [];
+  if (!kararKalir) await db.sorgu('DELETE FROM satin_alma_karar WHERE talep_id = $1', [kaynakId]);
   const teklifler = await db.sorgu<{ eski: string; yeni: string; ilk: string | null; toplam: string | null; masrafKaldi: boolean }>(
     `SELECT t.id AS eski, gen_random_uuid() AS yeni, t.ilk_toplam AS ilk, satin_alma_teklif_toplami(t.talep_id, t.id) AS toplam,
             t.id = ANY($3::uuid[]) AND (CASE WHEN t.nakliye_dahil THEN 0 ELSE t.nakliye END) + t.diger_masraf + COALESCE(t.baska_masraf, 0) > 0 AS "masrafKaldi"
@@ -3285,6 +3336,19 @@ export async function kalemleriAyrilanTalebeTasi(
        FROM unnest($2::uuid[], $3::uuid[], $4::numeric[], $5::numeric[]) AS m(eski, yeni, ilk, toplam)
       WHERE m.ilk IS NOT NULL AND m.toplam > 0 AND ((t.talep_id = $1 AND t.id = m.eski) OR (t.talep_id = $6 AND t.id = m.yeni))`,
     [kaynakId, ...eslem, teklifler.map((t) => t.ilk), teklifler.map((t) => t.toplam), yeniId]);
+  if (kararKalir) {
+    await db.sorgu(
+      `INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, gerekce, karar_veren_kisi_id, karar_tarihi, ogrenilenler)
+       SELECT $2, k.mod, m.yeni, k.gerekce, k.karar_veren_kisi_id, k.karar_tarihi, k.ogrenilenler
+         FROM satin_alma_karar k LEFT JOIN unnest($3::uuid[], $4::uuid[]) AS m(eski, yeni) ON m.eski = k.teklif_id
+        WHERE k.talep_id = $1 AND (m.yeni IS NOT NULL OR (k.mod = 'bolunmus' AND $5::boolean))`, [kaynakId, yeniId, ...eslem, secimler.length > 0]);
+    for (const [tablo, liste] of [['satin_alma_karar_kalemi', secimler], ['satin_alma_karar_onerisi', oneriler]] as const) {
+      const tasinan = liste.flatMap((x) => (yeniTeklif.has(x.teklifId) ? [{ kalemId: x.kalemId, teklifId: yeniTeklif.get(x.teklifId)! }] : []));
+      await db.sorgu(
+        `INSERT INTO ${tablo} (talep_id, kalem_id, teklif_id) SELECT $1, * FROM unnest($2::uuid[], $3::uuid[]) WHERE EXISTS (SELECT 1 FROM satin_alma_karar WHERE talep_id = $1)`,
+        [yeniId, tasinan.map((x) => x.kalemId), tasinan.map((x) => x.teklifId)]);
+    }
+  }
   return teklifler.map((t) => ({ eski: t.eski, yeni: t.yeni, masrafKaldi: t.masrafKaldi }));
 }
 
@@ -3299,6 +3363,12 @@ export async function ayrilmaAilesi(db: Db, id: string): Promise<{ id: string; n
       ORDER BY t.olusturma, t.no`, [id]);
 }
 
+// Dönen parçada retin sahibi, vekaleti ve dört göz işareti aynı işlemde yazılan onayınkidir.
+export async function donenParcayaRetYaz(db: Db, onayId: string, talepId: string, notlar: string): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO satin_alma_onay (id, talep_id, kisi_id, sonuc, dort_gozsuz, notlar, vekalet_id)
+     SELECT gen_random_uuid(), $2, kisi_id, 'ret', dort_gozsuz, $3, vekalet_id FROM satin_alma_onay WHERE id = $1`, [onayId, talepId, notlar]);
+}
 // Bölünen talebin parçalarındaki teklifler ve taşıdıkları masraf; parça yoksa boş. Ayırma `olusturma`yı aynen kopyalar, kayıt onu değiştirmez.
 export function bolunenMasraflar(db: Db, aile: readonly string[]): Promise<MasrafKopyasi[]> {
   return db.sorgu<MasrafKopyasi>(

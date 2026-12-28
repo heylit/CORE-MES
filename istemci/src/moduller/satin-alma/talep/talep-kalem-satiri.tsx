@@ -3,7 +3,7 @@ import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Rozet, type RozetTonu } from '../../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { logoHucresi, logoKalemSatirlari } from '../ekran/logo-satiri.tsx';
-import { gecikmeMetni, kalemNerede, miktarMetni, talepTermini, type Kalem, type NeredeGrubu } from './nerede.ts';
+import { gecikmeMetni, kalemNerede, miktarMetni, talepTermini, type Kalem, type NeredeGrubu, type TalepTermini } from './nerede.ts';
 import type { TalepSatiri } from './TalepListesi.tsx';
 import '../ekran/siparis-grubu.css';
 
@@ -20,6 +20,7 @@ export function TalepGecikmesi({ t }: { t: Talebim }) {
   const metin = n === null ? null : gecikmeMetni(t, n);
   return n === null || n.gecGun === null || metin === null ? null : <GecRozeti gun={n.gecGun} metin={metin} geldi={n.geldi} />;
 }
+export const TerminsizKalem = ({ n }: { n: TalepTermini }) => (n.terminsiz > 0 ? <span className="sa-talep-not">{`${String(n.terminsiz)} kalemin termini yok`}</span> : null);
 export function TerminHucresi({ t }: { t: Talebim }) {
   const n = talepTermini(t);
   if (n === null) return null;
@@ -28,7 +29,7 @@ export function TerminHucresi({ t }: { t: Talebim }) {
       <span>{tarihMetni(n.gun)}</span>
       <TalepGecikmesi t={t} />
       {n.siparisli < n.kalem && <span className="sa-talep-not">{`${String(n.siparisli)}/${String(n.kalem)} siparişte`}</span>}
-      {n.terminsiz > 0 && <span className="sa-talep-not">{`${String(n.terminsiz)} kalemin termini yok`}</span>}
+      <TerminsizKalem n={n} />
     </span>
   );
 }

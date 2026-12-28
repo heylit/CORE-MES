@@ -6,7 +6,7 @@
 import type { PurchaseRequest, RequestItem } from "./tipler.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { S } from "./store.ts";
-import { lateBy, payText, terminMetni, supName, supplierStats, validity, vsLast, type EvalRow, type Evaluation } from "./calc.ts";
+import { teklifTermini, lateBy, payText, terminMetni, supName, supplierStats, validity, vsLast, type EvalRow, type Evaluation } from "./calc.ts";
 import { kilitMetni, kurFarkiHTML, odemeAyrintisi } from "./karar-ayrintisi.ts";
 import { secilemezSatir } from "./alternatif.ts";
 import { addDays, deltaHTML, esc, fmtDate, isNum, money, nf0, nfx, numIn, parseNum, pct, todayStr } from "./util.ts";
@@ -94,7 +94,7 @@ function bolumler(r: PurchaseRequest, kartlar: EvalRow[]): Bolum[] {
         { ad: "Ödeme koşulu", hucreler: kartlar.map((x) => esc(payText(x.q))) },
         { ad: "Ödeme yöntemi", hucreler: od.map((o) => esc(o.yontem)) },
         { ad: "Avans", hucreler: od.map((o) => (o.avans ? `${money(o.avans.tl, "TRY", 0)}${sub(`%${nfx.format(o.avans.yuzde)}, sipariş günü`)}` : "–")) },
-        { ad: "Vadeli ödeme", hucreler: od.map((o) => (o.kalan ? `${money(o.kalan.tl, "TRY", 0)}${sub(o.kalan.vadeGun ? (o.kalan.gun ? `${fmtDate(o.kalan.gun)}, tahmini` : "teslim günü bilinmiyor") : "teslimde")}` : "–")) },
+        { ad: "Vadeli ödeme", hucreler: od.map((o) => (o.kalan ? `${money(o.kalan.tl, "TRY", 0)}${sub(o.kalan.aralik ? `${o.kalan.aralik}, kaleme göre` : o.kalan.vadeGun ? (o.kalan.gun ? `${fmtDate(o.kalan.gun)}, tahmini` : "teslim günü bilinmiyor") : "teslimde")}` : "–")) },
         ...(od.some((o) => o.baskasina > 0) ? [{ ad: "Başkasına ödenen masraf", hucreler: od.map((o) => (o.baskasina > 0 ? money(o.baskasina, "TRY", 0) : "–")) }] : []),
         { ad: "Aylık faiz", hucreler: od.map((o) => (o.aylikFaiz === null ? "girilmedi" : "%" + nfx.format(o.aylikFaiz))) },
         { ad: "Vade etkisi", yon: "max", degerler: kartlar.map((x) => (x.c.faizYok ? null : x.c.vadeGain)), hucreler: kartlar.map((x) => (x.c.faizYok ? "hesaba katılmadı" : x.c.vadeGain > 0.5 ? `−${money(x.c.vadeGain, "TRY", 0)}` : "–")) },
@@ -103,8 +103,8 @@ function bolumler(r: PurchaseRequest, kartlar: EvalRow[]): Bolum[] {
     },
     {
       ad: "Teslimat", simge: "truck", satirlar: [
-        { ad: "Termin", yon: "min", degerler: kartlar.map((x) => parseNum(x.q.leadDays)), hucreler: kartlar.map((x) => { const l = parseNum(x.q.leadDays), g = lateBy(r, x.q); return l === null ? "–" : `${terminMetni(x.q)}${g ? sub(`<span class="flag bad">${g} gün geç</span>`) : ""}`; }) },
-        { ad: "Tahmini teslim", hucreler: kartlar.map((x) => { const l = parseNum(x.q.leadDays); return l === null ? "–" : fmtDate(addDays(r.award?.orderDate || todayStr(), l)); }) },
+        { ad: "Termin", yon: "min", degerler: kartlar.map((x) => teklifTermini(x.q)), hucreler: kartlar.map((x) => { const l = teklifTermini(x.q), g = lateBy(r, x.q); return l === null ? "–" : `${terminMetni(x.q)}${g ? sub(`<span class="flag bad">${g} gün geç</span>`) : ""}`; }) },
+        { ad: "Tahmini teslim", hucreler: kartlar.map((x) => { const l = teklifTermini(x.q); return l === null ? "–" : fmtDate(addDays(r.award?.orderDate || todayStr(), l)); }) },
         { ad: "Teslim şekli", hucreler: kartlar.map((x) => esc(x.q.deliveryTerm || "–")) },
         { ad: "Garanti", yon: "max", degerler: kartlar.map((x) => parseNum(x.q.warrantyMonths)), hucreler: kartlar.map((x) => { const g = parseNum(x.q.warrantyMonths); return g === null ? "–" : `${g} ay`; }) },
         { ad: "Teklif geçerliliği", hucreler: kartlar.map((x) => { const v = validity(x.q); return v === null ? "–" : v < 0 ? '<span class="flag bad">doldu</span>' : v <= 5 ? `<span class="flag warn">${fmtDate(x.q.validUntil)}, ${v} gün</span>` : fmtDate(x.q.validUntil); }) },
@@ -125,7 +125,7 @@ function bolumler(r: PurchaseRequest, kartlar: EvalRow[]): Bolum[] {
 export function kararaGoreFark(r: PurchaseRequest, x: EvalRow, kararNet: number, kararTermin: number | null, secilen: ReadonlySet<string>): string {
   if (secilen.has(x.q.id)) return "Kararda seçilen teklif";
   if (x.c.covered < (r.items || []).length) return "Eksik kalemli; tek başına seçilemez";
-  const d = x.c.pvTRY - kararNet, l = parseNum(x.q.leadDays);
+  const d = x.c.pvTRY - kararNet, l = teklifTermini(x.q);
   const p: string[] = [Math.abs(d) < 1 ? "Net maliyet karara eşit" : d > 0 ? `Karardan ${money(d, "TRY", 0)} pahalı` : `Karardan ${money(-d, "TRY", 0)} ucuz`];
   if (kararTermin !== null && l !== null && l !== kararTermin) p.push(l > kararTermin ? `${l - kararTermin} gün yavaş` : `${kararTermin - l} gün hızlı`);
   return p.join(", ");
@@ -138,7 +138,7 @@ export function teklifKartlariHTML(r: PurchaseRequest, ev: Evaluation, secilen: 
   const uygun = kartlar.map(() => true);
   const bl = bolumler(r, kartlar);
   const tek = r.award?.mode !== "split" ? kartlar.find((x) => secilen.has(x.q.id)) : undefined;
-  const kararTermin = tek ? parseNum(tek.q.leadDays) : null;
+  const kararTermin = tek ? teklifTermini(tek.q) : null;
   const sira = new Map(ev.ranking.map((x, i) => [x.q.id, i + 1]));
   // Her kartın çocuk sayısı aynı: baş + her bölümde başlık ve satırlar. Izgara bu sayıyla satır açar (alt ızgara hizası).
   const satirSayisi = 1 + bl.reduce((t, b) => t + 1 + b.satirlar.length, 0);

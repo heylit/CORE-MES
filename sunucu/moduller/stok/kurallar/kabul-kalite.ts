@@ -1,7 +1,7 @@
 // Mal kabul ve kalite kararı: kararı sonradan verilmiş lot düzeltmede yerini yeni lota bırakmaz; elle yazılan fason dönüşü firmadaki kaliteyle girer.
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { birimli } from './eksi-kalite.ts';
-import { kaliteyeDagit } from './fason.ts';
+import { KALITE_DURUMU_ADI, kaliteyeDagit } from './fason.ts';
 import { binde } from './ortak.ts';
 
 export interface EskiKabulSatiri {
@@ -9,6 +9,8 @@ export interface EskiKabulSatiri {
   tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
   // Lottan girişten sonra karar almış ve serbest bırakılmamış miktar; lota bugüne kadar giren toplam.
   kararAlan: bigint; lotaGiren: bigint;
+  // Fasondan kendi lotuna dönen satır: kabulü kalkınca parça lottan çıkmaz, kararıyla firmaya döner (geriVerilecekler).
+  kendiLotu: boolean;
 }
 interface PartiBilgisi { tedarikciPartiNo?: string | null | undefined; dokumNo?: string | null | undefined; sertifikaNo?: string | null | undefined }
 export interface DogruKabulSatiri { malzemeId: number; miktar: string; konumId: number | null; partiId: number | null; parti: PartiBilgisi | null }
@@ -31,7 +33,7 @@ export function kararliSatirEslemesi(eski: readonly EskiKabulSatiri[], dogru: re
     for (const [sira, i] of eskiler.entries()) {
       const e = eski[i]!, d = dogrular[sira];
       if (e.kararAlan <= 0n || e.partiId === null) continue;
-      kalan.set(e.partiId, (kalan.get(e.partiId) ?? e.lotaGiren) - binde(e.miktar) + binde(d === undefined ? '0' : dogru[d]!.miktar));
+      if (!e.kendiLotu) kalan.set(e.partiId, (kalan.get(e.partiId) ?? e.lotaGiren) - binde(e.miktar) + binde(d === undefined ? '0' : dogru[d]!.miktar));
       if (d === undefined) continue;
       const y = dogru[d]!, alan = `satirlar.${String(d)}`;
       if (y.partiId !== null && y.partiId !== e.partiId) return { engel: { ileti: `${kararliLot(e)}; satır başka lota yazılamaz.`, alan: `${alan}.partiId` } };
@@ -68,3 +70,63 @@ export function elleDonusPaylari(satirlar: readonly { kaliteDurumu: KaliteDurumu
   return [...kaliteyeDagit(kusurlu, toplam)!, { kaliteDurumu: 'serbest', miktar: miktar - toplam }];
 }
 export const ELLE_DONUS_ETIKETE_BAKIN = 'Dönen parçanın etiketine bakın; sağlamsa Kalite Merkezi\'nde serbest bırakılır.';
+
+// Kendi lotuna dönen parçanın kabulü kalkarken geri giden. Girişin tersi, parçayı girdiği kalitede arar; o arada karar almış parça ise
+// bugünkü kalitesindedir ve onunla firmaya döner.
+export const kendiLotunaDonduMu = (s: { malzemeId: number; partiId: number | null; fasonCikisHareketId: number | null; fasonMalzemeId: number | null; fasonPartiId: number | null }): boolean =>
+  s.fasonCikisHareketId !== null && s.fasonMalzemeId === s.malzemeId && s.fasonPartiId === s.partiId;
+
+// Parçanın kabul yerinden bakınca hâli: başka kalitede olan kalitesiyle, girdiği kalitede karantinaya taşınmış olan 'karantinada' ile anılır.
+export type DonenHal = KaliteDurumu | 'karantinada';
+export interface DonenHareketi { id: number; miktar: string; kaynak: DonenHal | null; hedef: DonenHal | null }
+// Bu girişle gelip girdiği hâlden çıkmış parça, bugünkü hâline göre. Hareketin ucu depo dışındaysa (firma, stoktan çıkış) null'dur: girişten önce
+// kusurlu duran, firmada karar alan ve sonradan kararıyla giren parça bu girişin değildir. Bir hâlden çıkan önce eskiden sayılır.
+export function giristenSonraCevrilen(hareketler: readonly DonenHareketi[], giris: number, girdigi: KaliteDurumu): Map<DonenHal, bigint> {
+  const eski = new Map<DonenHal, bigint>(), yeni = new Map<DonenHal, bigint>();
+  const ekle = (m: Map<DonenHal, bigint>, k: DonenHal, x: bigint) => m.set(k, (m.get(k) ?? 0n) + x);
+  const al = (m: Map<DonenHal, bigint>, k: DonenHal, enCok: bigint): bigint => {
+    const olan = m.get(k) ?? 0n, x = olan < enCok ? olan : enCok;
+    ekle(m, k, -x);
+    return x;
+  };
+  for (const h of [...hareketler].sort((a, b) => a.id - b.id)) {
+    if (h.kaynak === h.hedef) continue;
+    const m = binde(h.miktar);
+    let buGiristen = 0n;
+    if (h.kaynak === girdigi) buGiristen = h.id > giris ? m : 0n;
+    else if (h.kaynak !== null) buGiristen = al(yeni, h.kaynak, m - al(eski, h.kaynak, m));
+    if (h.hedef === null || h.hedef === girdigi) continue;
+    ekle(yeni, h.hedef, buGiristen);
+    ekle(eski, h.hedef, m - buGiristen);
+  }
+  return yeni;
+}
+
+// yolda: satırın yoldaki teslime ayrılmış bölümü; miktarın içindedir.
+export interface DonusYeri { konumId: number; kaliteDurumu: KaliteDurumu; miktar: string; yolda: string }
+export interface GeriVerilen { konumId: number; kaliteDurumu: KaliteDurumu; miktar: bigint }
+// Kabul yerinde eksik kalan kadarı, en sıkı kaliteden başlayarak. Yetmeyen kısım için girişin tersi eksi onayını sorar.
+export function geriVerilecekler(yerler: readonly DonusYeri[], g: { konumId: number; kalite: KaliteDurumu; miktar: bigint }, cevrilen: ReadonlyMap<DonenHal, bigint>, yoldakiDahil = false): GeriVerilen[] {
+  const olan = (y: DonusYeri): bigint => binde(y.miktar) - (yoldakiDahil ? 0n : binde(y.yolda));
+  const eldeki = yerler.filter((y) => y.konumId === g.konumId && y.kaliteDurumu === g.kalite).reduce((t, y) => t + olan(y), 0n);
+  let eksik = g.miktar - (eldeki > 0n ? eldeki : 0n);
+  const sonuc: GeriVerilen[] = [];
+  for (const k of ['red', 'karar_bekliyor', 'sartli', 'serbest'] as const) {
+    let kalan = cevrilen.get(k === g.kalite ? 'karantinada' : k) ?? 0n;
+    for (const y of yerler.filter((x) => x.kaliteDurumu === k && !(k === g.kalite && x.konumId === g.konumId))) {
+      const miktar = [eksik, kalan, olan(y)].reduce((a, b) => (a < b ? a : b));
+      if (miktar <= 0n) continue;
+      sonuc.push({ konumId: y.konumId, kaliteDurumu: k, miktar });
+      eksik -= miktar;
+      kalan -= miktar;
+    }
+  }
+  return sonuc;
+}
+const KALITE_SIKILIGI: Record<KaliteDurumu, number> = { red: 0, karar_bekliyor: 1, sartli: 2, serbest: 3 };
+// Düzeltilen satır girdiği kaliteyle yazılır: artan adet firmadaki kusurludan gelirse o parça depoya sağlam girerdi.
+export const firmadaKarariOlanVar = (firmada: readonly { kaliteDurumu: KaliteDurumu; miktar: string }[], girdigi: KaliteDurumu): boolean =>
+  firmada.some((s) => binde(s.miktar) > 0n && KALITE_SIKILIGI[s.kaliteDurumu] < KALITE_SIKILIGI[girdigi]);
+export const ARTIRMA_YERINE_YENIDEN_KABUL = (malzeme: string): string => `${malzeme}: firmada kalite kararı verilmiş parça var, adet bu belgede artırılamaz. Belgeyi iptal edip doğru adetle yeniden kabul edin; parça kararıyla girer.`;
+export const firmayaDonduUyarisi = (malzeme: string, birim: string | null, l: readonly GeriVerilen[]): string =>
+  `${malzeme}: ${[...new Set(l.map((x) => x.kaliteDurumu))].map((k) => `${birimli(l.filter((x) => x.kaliteDurumu === k).reduce((t, x) => t + x.miktar, 0n), birim)} ${KALITE_DURUMU_ADI[k]}`).join(', ')} olarak firmaya döndü; yeniden kabulde aynı durumla girer.`;

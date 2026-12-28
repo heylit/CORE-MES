@@ -127,7 +127,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
               <FiyatNotu parcalar={[t.currency, t.iskonto ? `%${numIn(t.iskonto)} isk.` : '', kademe?.tier === undefined ? '' : `${numIn(kademe.tier)}+ ${s.unit}: ${numIn(kademe.unit)}`]} />
             </span>
           );
-          case 'tutar': { const n = degisenSatirTutari({ qty: s.iptal ? s.received : s.qty, price: s.price, basamaklar: s.basamaklar }, t.iskonto); return <span className="num">{n === null ? '–' : money(n, t.currency)}</span>; }
+          case 'tutar': { const n = degisenSatirTutari({ qty: s.iptal ? s.received : s.qty, price: s.price, basamaklar: s.basamaklar, iskonto: s.iskonto }, t.iskonto); return <span className="num">{n === null ? '–' : money(n, t.currency)}</span>; }
           case 'termin': return (
             <span className="sa-sv-kalem">
               <input id={`sd-t-${n}`} type="date" className="sa-sv-tarih" aria-label={`${s.name} termin`} value={s.exp} disabled={kilit || s.iptal}
