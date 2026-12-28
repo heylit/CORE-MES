@@ -7,6 +7,7 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
@@ -28,6 +29,7 @@ import { adimaGiren, adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmir
 import { bekleyenHatalilar, emirKapat, kapanis, kapanisGeriAc, kapanislar, kapanisMuafTut, kapanisOnayla } from './kapanis.ts';
 import { haftaninSayimi } from './haftalik-rapor/sorgular.ts';
 import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
+import { uretimGirisiEmirleri } from './uretim-girisi-okumasi.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
   ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, HATALI_SAYILMAMIS, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ, SAYIM_KATILIMSIZ,
@@ -566,6 +568,17 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual([await asamalar(), await listede('acik', id, kol)], [['belge', 'belge'], [[id, 10]]]);
   });
 
+  test('5439: karar beklerken ana emir, parçası bitince kolu üretim girişi tablosunda kalır; sayı düzeltilebilir', async () => {
+    const { id, kol, kayit } = await karariBekleyen(3);
+    await sonAdimiBitir(id, 8);
+    const tablo = async () => (await tx((db) => uretimGirisiEmirleri(db))).filter((e) => [id, kol].includes(e.id)).map((e) => [e.id === id ? 'ana' : 'kol', e.kapanista]);
+    assert.ok((await tablo()).some((e) => e[0] === 'ana'), 'karar beklerken');
+    await tx((db) => hataliKarariVer(db, yonetici, kayit, { karar: 'kabul', not: null, ncrKimlik: null }));
+    assert.ok((await tablo()).some((e) => e[0] === 'ana'), 'kabulden sonra');
+    await adimiYap(kol, 2);
+    assert.deepEqual((await tablo()).map((e) => e[0]).toSorted(), ['ana', 'kol'], 'kapanış onayına kadar ikisi de düzeltilebilir');
+  });
+
   test('5439: hurda ve red ana emri kapatır, listeye iş dönmez; tekrar işlemede kol tekrarı ve kalan adımları yapar, yeniden hatalı çıkan yine beklenir', async () => {
     for (const karar of ['hurda', 'red'] as const) {
       const { id, kol, kayit } = await karariBekleyen(3);
@@ -646,15 +659,30 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual([await kolunOplari(kol), await bekleyen(id)], [oplar, { bitti: 8, karar: 2, islenen: 0 }]);
   });
 
-  test('5439: son adım biterken aynı anda karar verilir; hangisi önce olursa olsun parça bir kez ve kendi adımlarıyla sürer', async () => {
-    for (const [karar, beklenen] of [['kabul', [[15, 'tamam'], [30, 'bekliyor']]], ['hurda', [[15, 'tamam']]], ['rework', [[15, 'tamam'], [16, 'bekliyor'], [20, 'bekliyor'], [30, 'bekliyor']]]] as const) for (const once of ['bitiş', 'karar'] as const) {
+  test('5439: son adım biterken aynı anda karar verilir; bitiş öndeyse parça kendi adımlarıyla sürer, karar öndeyse kabul edilen parça ana emre katılmıştır', async () => {
+    const kendisi = [[15, 'tamam'], [16, 'bekliyor'], [20, 'bekliyor'], [30, 'bekliyor']];
+    const suruyor = { bitti: 8, karar: 0, islenen: 2 };
+    for (const [karar, once, birlesme, kolun, bekler] of [
+      ['kabul', 'bitiş', null, [[15, 'tamam'], [30, 'bekliyor']], suruyor], ['hurda', 'bitiş', null, [[15, 'tamam']], undefined], ['rework', 'bitiş', null, kendisi, suruyor],
+      ['kabul', 'karar', 30, [[15, 'tamam']], undefined], ['hurda', 'karar', 30, [[15, 'tamam']], undefined], ['rework', 'karar', null, kendisi, suruyor],
+    ] as const) {
       const { id, kol, kayit } = await karariBekleyen(3);
       await tx((db) => emirBaslat(db, op(), id));
       await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 8 }));
-      const isler = [() => tx((db) => emirBitir(db, op(), id)), () => tx((db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null }))];
-      await Promise.all((once === 'karar' ? isler.toReversed() : isler).map((f) => f()));
+      const bitis = (db: Db) => emirBitir(db, op(), id);
+      const kararVer = (db: Db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null });
+      const [ilk, ikinci] = once === 'karar' ? [kararVer, bitis] : [bitis, kararVer];
+      // İlk iş, ikincisi kilidinde bekleyene kadar bırakılmaz: hangisinin önce olduğu makinenin hızına bağlı kalmaz.
+      let ikincisi: Promise<unknown> = Promise.resolve();
+      await tx(async (db) => {
+        await ilk(db);
+        const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+        ikincisi = tx<unknown>(ikinci);
+        await Promise.race([kilitteBekleyenler(o().sahip, pid, 1), ikincisi]);
+      });
+      await ikincisi;
       assert.deepEqual([(await ayrinti(id)).durum, (await adimlari(id)).at(-1)?.saglam, await birlesmeOpu(kol), await kolunOplari(kol), await bekleyen(id)],
-        ['bitti', 8, null, beklenen, karar === 'hurda' ? undefined : { bitti: 8, karar: 0, islenen: 2 }], `${karar}, önce ${once}`);
+        ['bitti', 8, birlesme, kolun, bekler], `${karar}, önce ${once}`);
     }
   });
 

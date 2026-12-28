@@ -156,6 +156,8 @@ export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adım
 export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
 export const GERI_AL_HURDAYLA_KAPANDI = 'Bu hatalı parçanın hepsi hurda sayılıp kapandı; adım yeniden açılmaz. Parça kurtulduysa planlamaya bildirin.';
 // SmartES panelinde eski numara seçilmiştir: parça ayrılan iştedir, burada sayılsa ürün ve hammadde iki kez yazılırdı (5439).
+// Eski numarada bekleyen satır, parçası kendi işinde sayıldıktan sonra kendiliğinden yazılmaz: aynı parça mı, yeni üretim mi kişi bilir.
+export const smartesKoldaSayildi = (nolar: readonly string[]): string => `Bu adımın kalan parçası ${nolar.join(', ')} numaralı işte sayıldı; aynı parçaysa bu satırı reddedin.`;
 export const smartesKolNumarasi = (nolar: readonly string[]): string => `Bu adımın kalan parçası ${nolar.join(', ')} numaralı işte; SmartES’te o iş emrini açıp orada sayın.`;
 export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
