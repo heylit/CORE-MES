@@ -369,6 +369,8 @@ export const kmGirisKaydi = z.object({
   partiId: z.number().int(),
   partiEtiketi: z.string().nullable(),
   sertifikaVar: z.boolean(),
+  // 5472: reddedilip kabulü kalkmış parça yeniden girildiyse önceki kabulün bilgisi; yalnız kontrolü verilmemiş satırda. Eski sunucu göndermez.
+  yenidenGiris: z.string().nullable().optional(),
   tedarikciAdi: z.string().nullable(),
   siparisNo: z.string().nullable(),
   miktar: ondalikMetinSemasi,
