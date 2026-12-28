@@ -936,3 +936,6 @@ export const defterFarkiSayisi = async (db: Db): Promise<number> => (await sorgu
 export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
 
 export { parcaSahibiAyariDegisti } from './pay-gece.ts';
+// 5415: deponun teslim almadığı bırakmalar; kademeli uyarı kablolamadan okur.
+export type { TeslimBekleyenBirakma } from './servis.ts';
+export const teslimBekleyenBirakmalar = (db: Db): Promise<servis.TeslimBekleyenBirakma[]> => servis.teslimBekleyenBirakmalar(db);
