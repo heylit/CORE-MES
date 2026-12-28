@@ -3425,7 +3425,8 @@ export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: Readonly
     const kaynaklar = [anahtar(p.makineId, p.kisiId), p.plan ? anahtar(p.plan.makineId, p.plan.kisiId) : null].filter((a): a is string => a !== null);
     if (kaynaklar.length === 0) return { ...p, sayilan: null, fazla: null, cakisma: false };
     const benim = [...new Set(kaynaklar)].filter((a) => sahip.get(a)?.no === p.no);
-    const sayilan = benim.reduce((t, a) => t + say(a), 0);
+    // Adedi başka makineye yazılmış pay sonradan azaltılırsa kendi makinesinin toplamı eksiye iner; ilerleme eksi gösterilmez.
+    const sayilan = Math.max(0, benim.reduce((t, a) => t + say(a), 0));
     return { ...p, sayilan, fazla: Math.max(0, sayilan - p.adet), cakisma: benim.length < new Set(kaynaklar).size };
   });
 }

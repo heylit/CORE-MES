@@ -232,10 +232,10 @@ export const emirBaslat = (
     db, uretenKisi(kullanici), id, makineIdleri, isEmriId, await servis.baslatmaKartiniDenetle(db, kullanici, kart), kuralGecisi,
   ));
 export const makineDevral = (
-  db: Db, kullanici: Kullanici, id: number, kullanimId: number, an?: string, isEmriId?: number, kart?: BaslatmaKarti, kuralGecisi?: KuralGecisi,
+  db: Db, kullanici: Kullanici, id: number, kullanimId: number, an?: string, isEmriId?: number, kart?: BaslatmaKarti, kuralGecisi?: KuralGecisi, payla?: boolean,
 ): Promise<{ emir: Emir }> =>
   servis.kayitAniyla(db, an, async () => servis.makineDevral(
-    db, uretenKisi(kullanici), id, kullanimId, isEmriId, await servis.baslatmaKartiniDenetle(db, kullanici, kart), kuralGecisi,
+    db, uretenKisi(kullanici), id, kullanimId, isEmriId, await servis.baslatmaKartiniDenetle(db, kullanici, kart), kuralGecisi, payla,
   ));
 // 4851: SmartES'in başlattığı adımı makineden (verilmezse bütün makinelerinden) ayırır; üretim kaydı, sayım ve duruş yazmaz, adımın durumunu
 // değiştirmez. Yetki denetlemez.
@@ -263,10 +263,10 @@ export const emirBitir = (
 export type { IlkParcaGereksinimi } from './servis.ts';
 export const emirSayim = (
   db: Db, kullanici: Kullanici, id: number, govde: SayimKaydi,
-  secenek?: { kararBekliyor?: boolean; an?: string; isEmriId?: number; ilkParca?: servis.IlkParcaGereksinimi },
+  secenek?: { kararBekliyor?: boolean; an?: string; isEmriId?: number; ilkParca?: servis.IlkParcaGereksinimi; payMakineleri?: readonly number[] },
 ): Promise<{ emir: Emir; uyari: string | null }> => servis.sayimKanaliyla(db, 'terminal', () => servis.kayitAniyla(db, secenek?.an, () => servis.emirSayim(
   db, uretenKisi(kullanici), id, govde,
-  { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca },
+  { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca, payMakineleri: secenek?.payMakineleri },
 )));
 // Hatalı markalanan parçanın hurdası (4959): terminal sayımıyla aynı komut, tek adet. Terminal yetkisi istemez: seri verme yetkisini çağıran
 // markalama denetler; iş merkezi kapsamı, adımın hâli ve lot kuralları terminaldekiyle aynıdır, ret seri verilmeden döner.
@@ -441,6 +441,14 @@ export const katilimAyril = (db: Db, kullanici: Kullanici, id: number, an?: stri
   servis.kayitAniyla(db, an, () => servis.katilimAyril(db, uretenKisi(kullanici), id, isEmriId));
 export const calismaDevral = (db: Db, kullanici: Kullanici, id: number, an?: string, isEmriId?: number): Promise<KatilimCevabi> =>
   servis.kayitAniyla(db, an, () => servis.calismaDevral(db, uretenKisi(kullanici), id, isEmriId));
+// 5438: bölünmüş işin payı (Arkon paketi). Adım öteki payla sürerken pay yalnız kendi makinesini ve kişisini açar, kapatır, devralır.
+export { payHalleri, type PayMakinesi } from './servis.ts';
+export const payBaslat = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number, an?: string, kuralGecisi?: KuralGecisi): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.payBaslat(db, uretenKisi(kullanici), id, isEmriId, makineId, kuralGecisi));
+export const payBirak = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number | null, kapanis: 'duraklat' | 'ayril', an?: string, kisiKalir?: boolean): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.payBirak(db, uretenKisi(kullanici), id, isEmriId, makineId, kapanis, kisiKalir));
+export const payCalismasiDevral = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number): Promise<KatilimCevabi> =>
+  servis.payCalismasiDevral(db, uretenKisi(kullanici), id, isEmriId, makineId);
 // 647 a: adımın sayım aşımı izi; salt okuma.
 export const asimlar = (db: Db, emirId: number, isEmriId: number): Promise<AsimlarCevabi> => servis.asimlar(db, emirId, isEmriId);
 export const katilimlar = (db: Db, id: number): Promise<KatilimCevabi> => servis.katilimlar(db, id);

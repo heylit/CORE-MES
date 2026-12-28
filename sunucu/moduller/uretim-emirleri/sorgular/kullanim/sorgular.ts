@@ -383,8 +383,8 @@ export function kullanimKapat(db: Db, id: number, kapatanId: number, an: string)
 }
 
 // 4851: adımın açık makine kullanımları, kimliğiyle.
-export const adiminAcikKullanimlari = (db: Db, isEmriId: number): Promise<{ id: number; makineId: number | null }[]> =>
-  db.sorgu('SELECT id, makine_id AS "makineId" FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND bitis IS NULL ORDER BY id', [isEmriId]);
+export const adiminAcikKullanimlari = (db: Db, isEmriId: number): Promise<{ id: number; makineId: number | null; kisiId: number }[]> =>
+  db.sorgu('SELECT id, makine_id AS "makineId", kisi_id AS "kisiId" FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND bitis IS NULL ORDER BY id', [isEmriId]);
 
 // 4851: makinelerin, adımı son olarak SmartES'in başlattığı açık kullanımları.
 // 4851: SmartES'in başlattığı adımların hiçbir makinede açık olmadığı aralıklar: bir kullanımın bitişinden sonrakinin başlamasına, son kullanımdan
