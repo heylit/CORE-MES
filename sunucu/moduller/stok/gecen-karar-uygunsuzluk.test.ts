@@ -5,7 +5,7 @@ import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 
 // 5401: kararını beklerken sonraki adıma geçmiş parça uygunsuzluğa alınınca. Adetler [serbest, bekleyen, red].
 describe('5401 sonraki adıma geçmiş parçanın uygunsuzluğu (gerçek PostgreSQL)', () => {
-  const { ac, adimaSay, defter, denge, gecir, isEmriNo, istasyon, karisik, kararVer, kisi, lotun, o, sorulan, statu, tamir, urunLotu, urunu, uygunsuzlukAc, yer } = gecenKararOrtami('stok_gecen_uygunsuzluk');
+  const { ac, adimaSay, defter, denge, gecir, isEmriNo, istasyon, karisik, kararVer, kisi, lotun, o, sorulan, statu, tamir, urunLotu, urunu, ustEmir, uygunsuzlukAc, yer } = gecenKararOrtami('stok_gecen_uygunsuzluk');
   let no = 0;
   const yeniNo = (): string => `NCR-ORN-54${String(no += 1).padStart(2, '0')}`;
   // OP 10'da 4 parça karar bekler, OP 20 üçünü sayar.
@@ -170,6 +170,37 @@ describe('5401 sonraki adıma geçmiş parçanın uygunsuzluğu (gerçek Postgre
     await tamir(n);
     assert.deepEqual(await halleri(e), [[0, 0, 1], [2, 0, 2]]);
     await denge();
+  });
+  test('sağlam parça OP 10\'da uygunsuzlukta dururken OP 20\'nin onayı, OP 10\'un kararını da bekleyen parçayı serbest bırakmaz', async () => {
+    const e = await ac(), n = yeniNo();
+    await adimaSay(e, 10, 3);
+    await adimaSay(e, 10, 2, true);
+    await gecir(e, 2, 'karar_bekliyor');
+    await adimaSay(e, 20, 2, true);
+    await uygunsuzlukAc(n, e.parti);
+    assert.deepEqual(await halleri(e), [[0, 0, 3], [0, 0, 2]]);
+    assert.match(await kararVer(e, 20, 'onay'), /^2 adet başka adımın kararını da bekliyor \(OP 10\)/u);
+    await tamir(n);
+    assert.deepEqual(await halleri(e), [[3, 0, 0], [0, 2, 0]]);
+    await kararVer(e, 10, 'ret');
+    assert.deepEqual(await halleri(e), [[3, 0, 0], [0, 0, 2]]);
+    await denge();
+  });
+  test('uygunsuzlukta duran ürün onaylanınca üst emre ayrılmaz, onun yerine başka işin serbest ürünü de ayrılmaz', async () => {
+    const urunSay = async (bekler: boolean): Promise<Emir> => {
+      const e = await ac({ girdisiz: true, adimlar: 4, opler: [10, 40] });
+      await adimaSay(e, 10, 3, bekler);
+      await adimaSay(e, 40, 3);
+      return e;
+    };
+    await urunSay(false);
+    const e = await urunSay(true), ayrilan = await ustEmir(e, 3), n = yeniNo();
+    await uygunsuzlukAc(n, await urunLotu(e));
+    await kararVer(e, 10, 'onay');
+    assert.deepEqual([await urunu(e), await ayrilan()], [[0, 0, 3], 0]);
+    await tamir(n);
+    assert.deepEqual(await urunu(e), [3, 0, 0]);
+    await defter();
   });
   // OP 20 sayılmadan OP 30 sayar: 1 sağlam 3 bekleyen parça hem OP 10'da hem ürün olarak görünür.
   const araAdimsiz = async (): Promise<Emir> => {

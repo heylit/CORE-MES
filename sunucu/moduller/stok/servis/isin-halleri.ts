@@ -54,7 +54,8 @@ export async function disaridanGirenler(
   const orayaKadar = (hangi: 'bekleyen' | 'sartli'): number[] => haller.map((h) => parcalar.reduce((t, p) => (p.yeri <= Math.max(...h.adimlar.map((a) => sira.indexOf(a))) ? t + p[hangi] : t), 0));
   return { bekleyenVar: girenler.some((x) => Number(x.bekleyen) > 0), bekleyen: orayaKadar('bekleyen'), sartli: orayaKadar('sartli') };
 }
-// Hepsi kilitlenir: bekleyen teslimler, sonra satırlar. Sırası hep aynıdır, iki iş birbirini ters sırada beklemez.
+// Hepsi kilitlenir: bekleyen teslimler, sonra satırlar; aynı işin iki kararı birbirini ters sırada beklemez. Aynı malzemeyi o anda yazan başka iş ters
+// sırada beklerse veritabanı birini keser, komut yeniden denenir (kilitlenmedeYinele).
 export async function halleriKilitle(db: Db, haller: readonly Hal[]): Promise<Map<Hal, YoldakiBekleyen[]>> {
   const teslimler = new Map<Hal, YoldakiBekleyen[]>();
   for (const h of [...haller].sort((a, b) => a.malzemeId - b.malzemeId || (a.statuId ?? 0) - (b.statuId ?? 0))) teslimler.set(h, await sorgular.kararBekleyenTeslimler(db, h.malzemeId, h.statuId));

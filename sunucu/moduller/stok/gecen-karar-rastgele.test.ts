@@ -60,13 +60,14 @@ describe('5401 rastgele sıra, izlenen rota (gerçek PostgreSQL)', { timeout: 30
         } };
       },
       azalt: async () => {
-        const i = 1 + zar(2), op = OPLER[i]!, [saglam, bekleyen] = await sayimi(e, op), kendi = bekleyen! > 0 && zar(2) === 0;
+        const i = zar(3), op = OPLER[i]!, [saglam, bekleyen] = await sayimi(e, op), kendi = bekleyen! > 0 && zar(2) === 0;
         // Sonraki adımın teslim almadan saydığı parça satırda durur ama ilerlemiştir; azaltılmaz.
-        const h = (await halleri(e))[i]!, yerinde = i === 2 ? adedi(h) : Math.min(h[kendi ? 1 : 0], await yerdeki(e, yer.freze.konum, 20, kendi ? 'karar_bekliyor' : 'serbest')), enCok = Math.min(kendi ? bekleyen! : saglam!, yerinde);
+        const h = (await halleri(e))[i]!, yerinde = i === 2 ? adedi(h) : Math.min(h[kendi ? 1 : 0], await yerdeki(e, istasyonu[op]!.konum, op, kendi ? 'karar_bekliyor' : 'serbest')), enCok = Math.min(kendi ? bekleyen! : saglam!, yerinde);
         if (enCok <= 0) return null;
         const n = 1 + zar(enCok);
         await adimaSay(e, op, -n, kendi);
         return { ad: `${op}${kendi ? '?' : ''}-${n}`, beklenen: (onc, son) => {
+          if (i === 0) { assert.deepEqual(son, [topla([onc[0]!, kendi ? [0, -n, 0] : [-n, 0, 0]]), onc[1], onc[2]], 'azaltılan parça hammaddeye döner'); return; }
           assert.deepEqual([adedi(son[i]!), adedi(son[i - 1]!)], [adedi(onc[i]!) - n, adedi(onc[i - 1]!) + n]);
           if (!kendi) assert.deepEqual(topla(son), topla(onc), 'parça bugünkü hâliyle döner');
           else assert.equal(topla(son)[2], topla(onc)[2], 'kırmızı kırmızı kalır');
@@ -160,13 +161,13 @@ describe('5401 rastgele sıra, izlenmeyen rota (gerçek PostgreSQL)', { timeout:
         return `${op}${bekle ? '?' : '+'}${n}`;
       },
       azalt: async () => {
-        const i = 1 + zar(2), op = OPLER[i]!, [saglam, bekleyen] = await sayimi(e, op), kendi = bekleyen! > 0 && zar(2) === 0;
+        const i = zar(3), op = OPLER[i]!, [saglam, bekleyen] = await sayimi(e, op), kendi = bekleyen! > 0 && zar(2) === 0;
         const yerinde = (await sayimi(e, op)).reduce((t, n) => t + n, 0) - adedi(i === 2 ? [0] : await gecen(i + 1)), enCok = Math.min(kendi ? bekleyen! : saglam!, yerinde, kendi || bekleyen === 0 ? 99 : duran[i]![0]);
         if (enCok <= 0) return null;
         const n = 1 + zar(enCok);
         await adimaSay(e, op, -n, kendi);
         const [s, b, r] = al(i, n, kendi ? [1, 2, 0] : [0, 1, 2]);
-        koy(i - 1, kendi ? [s + b, 0, r] : [s, b, r]);
+        if (i > 0) koy(i - 1, kendi ? [s + b, 0, r] : [s, b, r]);
         return `${op}${kendi ? '?' : ''}-${n}`;
       },
       hurda: async () => {
