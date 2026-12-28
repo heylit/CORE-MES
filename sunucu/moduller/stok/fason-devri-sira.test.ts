@@ -47,8 +47,8 @@ describe('fasona gidecek parçanın bırakılması, rastgele sıra (gerçek Post
         const alinan = Math.max(1, b.adet - rastgele(2));
         olur(await istek('alan', 'POST', `/stok/fason-devirleri/${String(b.id)}/teslim-al`, { alinan, gorulenKalan: b.adet, neden: alinan < b.adet ? 'ORN yerinde eksik' : null, okutuldu: true, hedefKonumId: alan, kaynakKimligi: randomUUID() }));
         beklenen.istasyon -= alinan; beklenen.alanda += alinan;
-      } else if (is === 'gonder' && beklenen.alanda + beklenen.istasyon > adet && (rota === 'girdili' || beklenen.bekleyen === 0)) {
-        // Gönderim önce sevkiyat alanından alır. Girdisiz rotada karar bekleyen parça da gider; hangisinin gideceği bu işin konusu değildir.
+      } else if (is === 'gonder' && beklenen.alanda + beklenen.istasyon > adet) {
+        // Gönderim önce sevkiyat alanından alır; sağlam parça karar bekleyenden önce gider.
         assert.equal((await gonder(e, adet))[0], 0, `${iz.join(' ')} gonder`);
         const alandan = Math.min(adet, beklenen.alanda);
         beklenen.alanda -= alandan; beklenen.istasyon -= adet - alandan; beklenen.firmada += adet;
