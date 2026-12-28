@@ -1,5 +1,5 @@
 import type { KmEtkilenenSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { RedPayi, UygunsuzlukAdayi } from '../stok/disari.ts';
+import type { RedPayi, UretimdekiAday, UygunsuzlukAdayi } from '../stok/disari.ts';
 import { kirmiziNedeni } from './karantina-kurallar.ts';
 import { bindeMetni, binde, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU } from './kurallar.ts';
 
@@ -18,6 +18,8 @@ export interface EtkilenenAday extends Yer {
   // Seçilemeyenler. yolda: yoldaki teslime ayrılmış. kendi: bu kaydın ayırdığı. hatali: ayrılmış hatalı parça; kırmızıya alınsa kararı stokta
   // yazacak parça bulamazdı.
   yolda: boolean; kendi: boolean; hatali: boolean;
+  // Üretimdeki parçada payın emri; lottan bulunan satırda null.
+  uretimEmriId: number | null;
   miktar: bigint;
 }
 export interface SecilenParca { aday: EtkilenenAday; miktar: bigint }
@@ -33,7 +35,7 @@ export const secilebilir = (a: EtkilenenAday): boolean => !a.yolda && !a.kendi &
 // Bu kayda sayılan ama başka nedenle zaten kırmızı olan parça: stok hareketi yazılmaz, kayıtta sunucunun alanı olarak durur.
 export const KIRMIZI_SAYILAN_ALANI = 'kirmiziSayilan';
 // sayildi, kapandi: parça sayıldığında ve kayıt kapandığında stoktaki son hareket; sonra çıkan kırmızı onlardan ayrılır.
-export interface SayilanKirmizi extends Yer, KirmiziKaynagi { miktar: bigint; sayildi?: number; kapandi?: number }
+export interface SayilanKirmizi extends Yer, KirmiziKaynagi { miktar: bigint; uretimEmriId?: number; sayildi?: number; kapandi?: number }
 
 export function sayilanKirmizilar(govde: Govde | null): SayilanKirmizi[] {
   const l = govde?.[KIRMIZI_SAYILAN_ALANI];
@@ -55,10 +57,10 @@ export function sayilaniKapat(govde: Govde, sonHareket: number): Record<string, 
 }
 export function sayilanaEkle(sayilan: readonly SayilanKirmizi[], secilenler: readonly SecilenParca[], sonHareket: number): SayilanKirmizi[] {
   const sonuc = sayilan.map((x) => ({ ...x }));
-  for (const { aday: { partiId, konumId, statuId, kirmizi }, miktar } of secilenler) {
+  for (const { aday: { partiId, konumId, statuId, uretimEmriId, kirmizi }, miktar } of secilenler) {
     if (kirmizi === null || miktar <= 0n) continue;
-    const yeni = { partiId, konumId, statuId, ...kirmizi, miktar, sayildi: sonHareket };
-    const ayni = sonuc.find((x) => ayniYer(x, yeni) && ayniKaynak(x, yeni));
+    const yeni = { partiId, konumId, statuId, ...kirmizi, miktar, ...(uretimEmriId === null ? {} : { uretimEmriId }), sayildi: sonHareket };
+    const ayni = sonuc.find((x) => ayniYer(x, yeni) && ayniKaynak(x, yeni) && x.uretimEmriId === yeni.uretimEmriId);
     if (ayni === undefined) sonuc.push(yeni); else ayni.miktar += miktar;
   }
   return sonuc;
@@ -68,23 +70,32 @@ export function sayilanaEkle(sayilan: readonly SayilanKirmizi[], secilenler: rea
 // Sıra stoğunkidir. satirlar: lotların stok satırları; redler: aynı lotların kırmızısı, nereden geldiğiyle. sayilan: bu kayda daha önce sayılan kırmızı yeniden seçilemez;
 // parça sonradan yer değiştirdiyse yeni yerinden düşer.
 export function etkilenenAdaylar(
-  satirlar: readonly UygunsuzlukAdayi[], redler: ReadonlyMap<number, { paylar: readonly RedPayi[] }>, sayilan: readonly SayilanKirmizi[], kimlik: string,
+  satirlar: readonly (UygunsuzlukAdayi | UretimdekiAday)[], redler: ReadonlyMap<number, { paylar: readonly RedPayi[] }>, sayilan: readonly SayilanKirmizi[], kimlik: string,
 ): EtkilenenAday[] {
   const adaylar: EtkilenenAday[] = [];
+  const paylar = new Map([...redler].map(([partiId, r]) => [partiId, r.paylar.map((p) => ({ ...p }))]));
   for (const s of satirlar) {
-    const yer = { partiId: s.partiId, konumId: s.konumId, statuId: s.statuId, parca: s.statuAdi, konum: s.konum, kalite: s.kalite, hatali: s.hatali };
+    const uretimEmriId = 'uretimEmriId' in s ? s.uretimEmriId : null;
+    const yer = { partiId: s.partiId, konumId: s.konumId, statuId: s.statuId, parca: s.statuAdi, konum: s.konum, kalite: s.kalite, hatali: s.hatali, uretimEmriId };
     if (s.kalite !== 'red') {
       adaylar.push({ ...yer, kirmizi: null, yolda: false, kendi: false, miktar: s.miktar - s.yolda }, { ...yer, kirmizi: null, yolda: true, kendi: false, miktar: s.yolda });
       continue;
     }
-    for (const { tur, sahip, neden, miktar } of (redler.get(s.partiId)?.paylar ?? []).filter((p) => p.konumId === s.konumId && p.statuId === s.statuId)) {
-      const kirmizi = { tur, sahip, neden };
-      const ayni = adaylar.find((a) => a.kirmizi !== null && ayniYer(a, yer) && ayniKaynak(a.kirmizi, kirmizi));
+    // Emrin payı, lottaki kırmızının önce onun adına yazılmış olanı, sonra adı yazılmamış olanıdır.
+    const kimin = (p: RedPayi): number => (uretimEmriId === null || p.uretimEmriId === uretimEmriId ? 0 : p.uretimEmriId === null ? 1 : 2);
+    let kalan = s.miktar;
+    for (const p of (paylar.get(s.partiId) ?? []).filter((x) => x.konumId === s.konumId && x.statuId === s.statuId).sort((a, b) => kimin(a) - kimin(b))) {
+      const { tur, sahip, neden } = p, kirmizi = { tur, sahip, neden }, miktar = uretimEmriId === null ? p.miktar : enAz(kalan, p.miktar);
+      p.miktar -= miktar;
+      kalan -= miktar;
+      if (miktar <= 0n) continue;
+      const ayni = adaylar.find((a) => a.kirmizi !== null && ayniYer(a, yer) && a.uretimEmriId === uretimEmriId && ayniKaynak(a.kirmizi, kirmizi));
       if (ayni === undefined) adaylar.push({ ...yer, kirmizi, yolda: false, kendi: sahip === kimlik, miktar }); else ayni.miktar += miktar;
     }
   }
   const dus = (x: SayilanKirmizi, uyar: (a: EtkilenenAday) => boolean): void => {
-    for (const a of adaylar.filter((y) => y.partiId === x.partiId && y.kirmizi !== null && ayniKaynak(y.kirmizi, x) && uyar(y))) {
+    const onun = (y: EtkilenenAday): boolean => y.uretimEmriId === null || x.uretimEmriId === undefined || y.uretimEmriId === x.uretimEmriId;
+    for (const a of adaylar.filter((y) => y.partiId === x.partiId && y.kirmizi !== null && ayniKaynak(y.kirmizi, x) && onun(y) && uyar(y))) {
       const m = enAz(a.miktar, x.miktar);
       a.miktar -= m;
       x.miktar -= m;
@@ -95,7 +106,24 @@ export function etkilenenAdaylar(
   for (const x of eski) dus(x, () => true);
   return adaylar.filter((a) => a.miktar > 0n);
 }
-const anahtari = (a: EtkilenenAday): string => [a.partiId, a.konumId, a.statuId, a.kalite, a.kirmizi?.tur, a.kirmizi?.neden, a.kirmizi?.sahip, a.yolda ? 'yolda' : ''].map((x) => String(x ?? '')).join('|');
+
+// ---- Üretimdeki parça -----------------------------------------------------------------------------------------------------------
+// lotun: kaydın bütünüyle uyan lotları, parçası zaten lottan bulunur. lotlar: kayıtta lot yazılıysa yalnız onlar. malzemeNo: parça no ürünün değilse
+// parçanın bugünkü malzemesi.
+interface UretimSuzgeci { lotun: readonly number[]; lotlar: readonly number[] | null }
+const uretimLotuMu = (partiId: number, { lotun, lotlar }: UretimSuzgeci): boolean => !lotun.includes(partiId) && (lotlar === null || lotlar.includes(partiId));
+export const urununParcalari = (l: readonly UretimdekiAday[], g: UretimSuzgeci & { malzemeNo: number | null }): UretimdekiAday[] =>
+  l.filter((x) => uretimLotuMu(x.partiId, g) && (g.malzemeNo === null || x.malzemeId === g.malzemeNo));
+// Kaydın üretimdeki parçayı ayırdığı ya da saydığı lotlar; bunlardaki miktar, parça sonradan çıksa da ayrılmış sayılır.
+export const kendiUretimLotlari = (l: readonly { partiId: number; uretimEmriId?: number | null }[], g: UretimSuzgeci & { emirler: readonly number[] }): number[] =>
+  l.filter((x) => uretimLotuMu(x.partiId, g) && typeof x.uretimEmriId === 'number' && g.emirler.includes(x.uretimEmriId)).map((x) => x.partiId);
+
+// Lot bütünüyle kaydın değilse oradan başka emir adına ayrılan ya da sayılan parça bu kaydın miktarına sayılmaz: iş emri aynı lottaki öteki emre
+// çevrilince onun parçası ayrılmadan kalırdı. Emri yazılmamış olan sayılır.
+export const kaydaSayilir = (x: { partiId: number; uretimEmriId?: number | null }, g: { lotun: readonly number[]; emirler: readonly number[] }): boolean =>
+  g.lotun.includes(x.partiId) || g.emirler.length === 0 || typeof x.uretimEmriId !== 'number' || g.emirler.includes(x.uretimEmriId);
+
+const anahtari = (a: EtkilenenAday): string => [a.partiId, a.konumId, a.statuId, a.kalite, a.kirmizi?.tur, a.kirmizi?.neden, a.kirmizi?.sahip, a.yolda ? 'yolda' : '', a.uretimEmriId].map((x) => String(x ?? '')).join('|');
 
 // ---- Seçim ----------------------------------------------------------------------------------------------------------------------
 export interface EtkilenenCevabi { anahtar: string; miktar: string }
@@ -150,10 +178,11 @@ const sorulacakSira = (l: readonly EtkilenenAday[]): EtkilenenAday[] =>
 export function etkilenenSorusu(
   adaylar: readonly EtkilenenAday[], istenen: bigint, onceki: bigint,
   // kod: parçanın malzeme kodu; adımdan geçmiş parçası olmayan lotta satırın adı odur. uygunsuzlukNo: silinmişse null.
-  lotlar: ReadonlyMap<number, { lotNo: string; birim: string; kod: string }>, uygunsuzlukNo: (kimlik: string) => string | null,
+  lotlar: ReadonlyMap<number, { lotNo: string; birim: string; kod: string }>, uygunsuzlukNo: (kimlik: string) => string | null, emirNo: (uretimEmriId: number) => string | null,
 ): KmEtkilenenSorusu {
   const lotu = (a: EtkilenenAday) => lotlar.get(a.partiId)!;
   const partiler = [...new Set(adaylar.map((a) => a.partiId))], birimler = new Set(partiler.map((p) => lotlar.get(p)!.birim));
+  const emirler = new Set(adaylar.map((a) => a.uretimEmriId));
   const islenmisVar = new Set(adaylar.filter((a) => a.parca !== null).map((a) => a.partiId));
   return {
     etkilenenParcalar: {
@@ -161,7 +190,7 @@ export function etkilenenSorusu(
       satirlar: sorulacakSira(adaylar).map((a) => ({
         anahtar: anahtari(a), hal: hali(a), enCok: bindeMetni(a.miktar), birim: lotu(a).birim,
         parca: a.parca !== null ? `${a.parca} bitmiş` : islenmisVar.has(a.partiId) ? 'İşlenmemiş malzeme' : lotu(a).kod,
-        aciklama: [...(partiler.length > 1 ? [lotu(a).lotNo] : []), a.konum, ...(a.kirmizi === null || a.kendi ? [] : [kirmiziNedeni(a.kirmizi, uygunsuzlukNo)])].join(', '),
+        aciklama: [...(partiler.length > 1 ? [lotu(a).lotNo] : []), a.konum, ...(a.uretimEmriId === null || emirler.size === 1 ? [] : [`iş emri ${emirNo(a.uretimEmriId) ?? '?'}`]), ...(a.kirmizi === null || a.kendi ? [] : [kirmiziNedeni(a.kirmizi, uygunsuzlukNo)])].join(', '),
       })),
     },
   };

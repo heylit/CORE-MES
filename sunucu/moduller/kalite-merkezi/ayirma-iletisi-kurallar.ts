@@ -11,6 +11,8 @@ export interface AyirmaLotu {
   iade: boolean;
   // Ayrılmış hatalı parçanın lotu: kararı hatalı parça kaydındadır, uygunsuzlukla ayrılmaz.
   hatali: boolean;
+  // Lotta yalnız emrin payına bakıldı (üretimdeki parça); lotun gerisi kaydın değildir.
+  uretimde: boolean;
   // Bu kaydın lottan bugüne kadar ayırdığı; simdi: bu kayıtta ayrılanlar.
   ayrilan: bigint; simdi: readonly AyrilanParca[];
   // Lotta kırmızı olmayan parça ve bunun yoldaki teslime ayrılmış bölümü. sayilan: zaten kırmızıyken bu kayda sayılan; baskaKirmizi: sayılmayanı (5385).
@@ -22,12 +24,15 @@ export type EslesmemeNedeni =
   | { tur: 'lot_uymuyor'; emrinDegil: true; malzeme: string | null }
   | { tur: 'lot_uymuyor'; emrinDegil: false; malzeme: string }
   | { tur: 'emir_yok' }
+  | { tur: 'miktar_bos' }
   | { tur: 'emrin_lotu_yok' }
   | { tur: 'emrin_malzemesi_baska'; malzeme: string };
 export interface AyirmaDurumu {
   ilk: boolean;
   lotNo: string | null; emirNo: string | null; parcaNo: string | null; miktar: unknown;
   neden: EslesmemeNedeni | null;
+  // Miktarı boş kaydın ayırmadığı, üretimdeki parça.
+  uretimde: { miktar: bigint; birim: string } | null;
   // Lot bulundu ama kayıttaki iş emri ya da parça no tanınmadı.
   emirTaninmadi: boolean; parcaTaninmadi: boolean;
   lotlar: readonly AyirmaLotu[];
@@ -58,6 +63,7 @@ function nedenMetni(d: AyirmaDurumu, neden: EslesmemeNedeni): string {
       if (neden.malzeme === null) return `${lot} lotu ${emir} iş emrinin değil. Hammadde lotunda iş emri boş bırakılır.`;
       return neden.emrinDegil ? `${lot} lotu ${emir} iş emrinin değil, ${neden.malzeme} malzemesinin. İş emrini boşaltın, parça no'ya ${neden.malzeme} yazın.`
         : `${lot} lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Parça no'ya ${neden.malzeme} yazın.`;
+    case 'miktar_bos': return `üretimde ${sayi(d.uretimde?.miktar ?? 0n)} ${d.uretimde?.birim ?? ''} var ama miktar boş. Etkilenen miktarı yazın, hangileri olduğu sorulur.`;
     case 'emir_yok': return `${emir} iş emri bulunamadı.`;
     case 'emrin_lotu_yok': return `${emir} iş emrinin stokta lotu yok. Üretimdeki parça hammaddesinin lotunda durur; lot no'yu yazın.`;
     case 'emrin_malzemesi_baska': return `${emir} iş emrinin lotu ${neden.malzeme} malzemesinin, kayıtta ${parca} yazıyor. Hatalı parçanın lot no'sunu yazın.`;
@@ -121,12 +127,13 @@ export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
       uyar(`Kayıtta ${adet(istenen)} yazıyor.`);
       const lottaki = tekLot ? 'Lotta' : 'Lotlarda';
       if (kalan + kirmizi > 0n) uyar(`${adet(enAz(eksik, kalan + kirmizi))} ayrılmadı; ${lotta} başka hatalı parça varsa ayrı uygunsuzluk açın.`);
-      else if (yolda === 0n) bilgi(`${lottaki} başka parça yok.`);
+      else if (yolda === 0n) bilgi(olagan.every((l) => l.uretimde) ? 'Üretimde başka parçası yok.' : `${lottaki} başka parça yok.`);
     }
     if (yolda > 0n && (istenen === null || eksik > 0n)) uyar(yoldaKaldi);
   }
   for (const l of d.lotlar.filter((x) => x.iade)) bilgi(`${l.lotNo} lotu müşteri iadesi, kararı Giriş kontrolde verilir.`);
   for (const l of d.lotlar.filter((x) => x.hatali)) bilgi(`${l.lotNo} lotu ayrılmış hatalı parça, bu kayıtla ayrılmadı; kararı Hatalı parçalar'da verilir.`);
+  if (d.uretimde !== null && d.neden === null) uyar(`Üretimdeki ${sayi(d.uretimde.miktar)} ${d.uretimde.birim} ayrılmadı; ayrılması için etkilenen miktarı yazın.`);
   if (d.emirTaninmadi) uyar(`${d.emirNo ?? ''} iş emri bulunamadı.`);
   if (d.parcaTaninmadi) uyar(`${d.parcaNo ?? ''} parça no'su Malzemeler'de yok, lotun hepsine bakıldı.`);
   for (const e of d.eskiler) uyar(`${e.lotNo} lotundan önce ayrılan ${sayi(e.ayrilan)} ${e.birim} kırmızı kaldı, kapanışta sorulur.`);

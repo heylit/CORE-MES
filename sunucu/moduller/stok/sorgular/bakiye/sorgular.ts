@@ -72,8 +72,8 @@ export const partilerinUretimLotlari = (db: Db, partiIdler: readonly number[]): 
 // kırmızıya olan ve tersi yazılmış hareket dönmez.
 export const kirmiziyaCevirenler = (
   db: Db, hareketIdler: readonly number[],
-): Promise<{ id: number; partiId: number; statuId: number | null; miktar: string; ayiran: boolean; aciklama: string | null }[]> =>
-  db.sorgu(`SELECT h.id, h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text AS miktar, h.hedef_kalite_durumu = 'red' AS ayiran, h.aciklama
+): Promise<{ id: number; partiId: number; uretimEmriId: number | null; statuId: number | null; miktar: string; ayiran: boolean; aciklama: string | null }[]> =>
+  db.sorgu(`SELECT h.id, h.parti_id AS "partiId", h.uretim_emri_id AS "uretimEmriId", h.kaynak_statu_id AS "statuId", h.miktar::text AS miktar, h.hedef_kalite_durumu = 'red' AS ayiran, h.aciklama
               FROM stok_hareketi h WHERE h.id = ANY($1::bigint[]) AND h.tur = 'transfer' AND h.parti_id IS NOT NULL AND h.geri_alinan_id IS NULL
                AND (COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'red') <> (COALESCE(h.hedef_kalite_durumu, 'serbest') = 'red')
                AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id`, [hareketIdler]);
@@ -163,6 +163,11 @@ export const partilerinKararEmirleri = async (db: Db, partiIdler: readonly numbe
     `SELECT h.uretim_emri_id AS id FROM stok_hareketi h
       WHERE h.parti_id = ANY($1::bigint[]) AND h.uretim_emri_id IS NOT NULL AND (h.kaynak_kalite_durumu <> 'serbest' OR h.hedef_kalite_durumu <> 'serbest')
      UNION SELECT p.uretim_emri_id FROM stok_parti p WHERE p.id = ANY($1::bigint[]) AND p.uretim_emri_id IS NOT NULL`, [partiIdler])).map((x) => x.id);
+// Lotların adımdan geçmiş parçasının hareketlerinde adı geçen emirler.
+export const lotlardanIsleyenEmirler = async (db: Db, partiIdler: readonly number[]): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT h.uretim_emri_id AS id FROM stok_hareketi h
+      WHERE h.parti_id = ANY($1::bigint[]) AND h.uretim_emri_id IS NOT NULL AND h.hedef_statu_id IS NOT NULL ORDER BY 1`, [partiIdler])).map((x) => x.id);
 export async function hareketPartileri(db: Db, hareketIdler: readonly number[]): Promise<Map<number, number>> {
   if (hareketIdler.length === 0) return new Map();
   const l = await db.sorgu<{ id: number; partiId: number }>(

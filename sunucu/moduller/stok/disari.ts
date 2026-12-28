@@ -102,6 +102,10 @@ export const lotlardaKalan = (db: Db, partiIdler: readonly number[]): Promise<se
 export type { UygunsuzlukAdayi } from './servis.ts';
 export const karariBekleyenHataliLotlar = (db: Db, partiIdler: readonly number[]): Promise<ReadonlySet<number>> => servis.karariBekleyenHataliLotlar(db, partiIdler);
 export const uygunsuzlukAdaylari = (db: Db, partiIdler: readonly number[]): Promise<servis.UygunsuzlukAdayi[]> => servis.uygunsuzlukAdaylari(db, partiIdler);
+// Emirlerin hammadde lotunda duran işlenmiş parçaları, emrin payı kadar; lotlardaki parçayı işleyen emirler.
+export type { UretimdekiAday } from './servis.ts';
+export const uretimdekiAdaylar = (db: Db, emirIdler: readonly number[]): Promise<servis.UretimdekiAday[]> => servis.uretimdekiAdaylar(db, emirIdler);
+export const lotlardanIsleyenEmirler = (db: Db, partiIdler: readonly number[]): Promise<number[]> => sorgular.lotlardanIsleyenEmirler(db, partiIdler);
 export const benzerLotNo = async (db: Db, lotNo: string): Promise<string | null> => (await sorgular.lotNoylaParti(db, lotNo))?.lotNo ?? null;
 // Uygunsuzluğun açılışı ve kapanışı lotları okumadan önce emirleriyle birlikte kilitler; uretimEmriId: açılışın hareketine yazılacak emir.
 export const uygunsuzlukLotlariniKilitle = (db: Db, partiIdler: readonly number[], ekEmirler: readonly number[] = []): Promise<void> =>

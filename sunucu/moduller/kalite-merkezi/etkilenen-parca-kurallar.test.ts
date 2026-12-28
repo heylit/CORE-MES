@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { RedPayi, UygunsuzlukAdayi } from '../stok/disari.ts';
-import {
-  type EtkilenenAday, etkilenenAdaylar, etkilenenSecimi, etkilenenSorusu, KIRMIZI_SAYILAN_ALANI, sayilanaEkle, sayilaniYaz, type SayilanKirmizi, sayilanKirmizilar, siraylaSecim,
-} from './etkilenen-parca-kurallar.ts';
+import { etkilenenAdaylar, etkilenenSecimi, etkilenenSorusu, kaydaSayilir, kendiUretimLotlari, KIRMIZI_SAYILAN_ALANI, sayilanaEkle, sayilaniYaz, sayilanKirmizilar, siraylaSecim, type EtkilenenAday, type SayilanKirmizi, urununParcalari } from './etkilenen-parca-kurallar.ts';
 
 // 5385: uygunsuzlukta hangi parçanın etkilendiği (saf). G ve T numaraları planın kabul tablosudur. Miktarlar binde tam sayıdır.
 const adet = (n: number): bigint => BigInt(Math.round(n * 1000));
@@ -15,14 +13,14 @@ const OP10 = { statuId: 110, statuAdi: 'OP 10 Torna' }, OP20 = { statuId: 120, s
 type Red = Partial<Omit<RedPayi, 'miktar'>> & { miktar: number };
 const red = ({ miktar, ...o }: Red): RedPayi => ({ tur: 'baska', sahip: null, onceki: null, uretimEmriId: null, neden: 'ilk_parca', konumId: 10, statuId: null, ...o, miktar: adet(miktar) });
 const redler = (l: RedPayi[], partiId = 1): Map<number, { paylar: RedPayi[] }> => new Map([[partiId, { paylar: l }]]);
-const adaylar = (satirlar: UygunsuzlukAdayi[], r: Map<number, { paylar: RedPayi[] }> = new Map(), sayilan: SayilanKirmizi[] = []): EtkilenenAday[] => etkilenenAdaylar(satirlar, r, sayilan, NCR);
+const adaylar = (satirlar: (UygunsuzlukAdayi & { uretimEmriId?: number })[], r: Map<number, { paylar: RedPayi[] }> = new Map(), sayilan: SayilanKirmizi[] = []): EtkilenenAday[] => etkilenenAdaylar(satirlar, r, sayilan, NCR);
 const oz = (l: readonly { aday: EtkilenenAday; miktar: bigint }[]): [string, number][] => l.map(({ aday, miktar }) => [aday.kirmizi === null ? aday.parca ?? 'ham' : `kırmızı ${String(aday.kirmizi.neden ?? aday.kirmizi.sahip)}`, Number(miktar) / 1000]);
 const secilen = (a: EtkilenenAday[], istenen: number | null, cevap?: { anahtar: string; miktar: string }[]): [string, number][] | string => {
   const s = etkilenenSecimi(a, istenen === null ? null : adet(istenen), cevap);
   return 'soru' in s ? s.soru : oz(s.secilen);
 };
 const LOTLAR = new Map([[1, { lotNo: 'LT-000001', birim: 'adet', kod: 'ORN-HM-1' }], [2, { lotNo: 'LT-000002', birim: 'adet', kod: 'ORN-HM-1' }]]);
-const soru = (a: EtkilenenAday[], istenen = 5, onceki = 0) => etkilenenSorusu(a, adet(istenen), adet(onceki), LOTLAR, (k) => (k === 'orn-a' ? 'NCR-A' : null)).etkilenenParcalar;
+const soru = (a: EtkilenenAday[], istenen = 5, onceki = 0) => etkilenenSorusu(a, adet(istenen), adet(onceki), LOTLAR, (k) => (k === 'orn-a' ? 'NCR-A' : null), (e) => `ORN-IE-${e}`).etkilenenParcalar;
 const anahtar = (a: EtkilenenAday[], n: number): string => soru(a).satirlar[n]!.anahtar;
 
 describe('sorulur mu', () => {
@@ -109,6 +107,43 @@ describe('soru', () => {
       ['ORN-HM-1', 'LT-000001, RAF-1'], ['ORN-HM-1', 'LT-000002, RAF-1, başka bir kararla ayrılmış'], ['ORN-HM-1', 'LT-000002, RAF-1, silinmiş bir uygunsuzluktan'],
     ]);
     assert.equal(s.onceki, null);
+  });
+});
+
+describe('üretimdeki parça (ikinci dilim)', () => {
+  const payli = (uretimEmriId: number, miktar: number, o: Partial<Satir> = {}) => ({ ...satir({ miktar, ...OP10, ...o }), uretimEmriId });
+  test('kırmızının önce emrin adına yazılmış olanı sonra adsızı emrin payıdır; ötekinin kırmızısı satır olmaz', () => {
+    const r = redler([red({ miktar: 4, statuId: 110, neden: 'olcum', uretimEmriId: 8 }), red({ miktar: 3, statuId: 110 }), red({ miktar: 2, statuId: 110, tur: 'uygunsuzluk', sahip: 'orn-a', neden: null, uretimEmriId: 7 })]);
+    const kirmizilar = (l: EtkilenenAday[]) => l.map((a) => [a.uretimEmriId, a.kirmizi?.neden ?? a.kirmizi?.sahip, Number(a.miktar) / 1000]);
+    assert.deepEqual(kirmizilar(adaylar([payli(7, 4, { kalite: 'red' })], r)), [[7, 'orn-a', 2], [7, 'ilk_parca', 2]]);
+    assert.deepEqual(kirmizilar(adaylar([payli(7, 4, { kalite: 'red' }), payli(8, 6, { kalite: 'red' })], r)), [[7, 'orn-a', 2], [7, 'ilk_parca', 2], [8, 'olcum', 4], [8, 'ilk_parca', 1]], 'aynı parça iki emre yazılmaz');
+  });
+  test('iki emrin parçası ayrı satırdır ve iş emriyle ayrılır; tek emirde numara yazmaz', () => {
+    const iki = adaylar([payli(7, 6), payli(8, 5)]);
+    assert.deepEqual(soru(iki).satirlar.map((x) => [x.parca, x.aciklama, x.enCok]), [['OP 10 Torna bitmiş', 'RAF-1, iş emri ORN-IE-7', '6'], ['OP 10 Torna bitmiş', 'RAF-1, iş emri ORN-IE-8', '5']]);
+    assert.equal(new Set(soru(iki).satirlar.map((x) => x.anahtar)).size, 2);
+    assert.deepEqual(soru(adaylar([payli(7, 6), payli(7, 1, { kalite: 'karar_bekliyor' })])).satirlar.map((x) => x.aciklama), ['RAF-1', 'RAF-1']);
+  });
+  test('sayılan kırmızı emriyle yazılır ve o emrin satırından düşer', () => {
+    const r = redler([red({ miktar: 3, statuId: 110, uretimEmriId: 7 }), red({ miktar: 3, statuId: 110, uretimEmriId: 8 })]);
+    const satirlar = [payli(7, 3, { kalite: 'red' }), payli(8, 3, { kalite: 'red' })], a = adaylar(satirlar, r);
+    const sayilan = sayilanaEkle([], [{ aday: a.find((x) => x.uretimEmriId === 8)!, miktar: adet(2) }], 41);
+    assert.deepEqual(sayilan.map((x) => [x.uretimEmriId, Number(x.miktar)]), [[8, 2000]]);
+    assert.deepEqual(adaylar(satirlar, r, sayilan).map((x) => [x.uretimEmriId, Number(x.miktar)]), [[7, 3000], [8, 1000]]);
+  });
+  test('lottan bulunan lot ve yazılmayan lot süzülür; ayrılmış parçanın lotu parça çıksa da kaydındır', () => {
+    const l = [payli(7, 5), payli(7, 5, { partiId: 2 }), payli(7, 5, { partiId: 3, malzemeId: 9 })];
+    const lotlari = (g: { lotun?: number[]; lotlar?: number[] | null; malzemeNo?: number | null }): number[] => urununParcalari(l, { lotun: [], lotlar: null, malzemeNo: null, ...g }).map((x) => x.partiId);
+    assert.deepEqual([lotlari({}), lotlari({ lotun: [1] }), lotlari({ lotlar: [2] }), lotlari({ malzemeNo: 9 })], [[1, 2, 3], [2, 3], [2], [3]]);
+    const kendi = [{ partiId: 1, uretimEmriId: 7 }, { partiId: 2, uretimEmriId: 8 }, { partiId: 3, uretimEmriId: null }, { partiId: 4 }];
+    assert.deepEqual(kendiUretimLotlari(kendi, { lotun: [], lotlar: null, emirler: [7] }), [1]);
+    assert.deepEqual(kendiUretimLotlari(kendi, { lotun: [], lotlar: [2, 3], emirler: [7, 8] }), [2]);
+    assert.deepEqual(kendiUretimLotlari(kendi, { lotun: [1], lotlar: null, emirler: [7] }), []);
+  });
+  test('üretimdeki lotta başka emrin parçası kaydın miktarına sayılmaz; emri yazılmamış olan ve kaydın kendi lotu sayılır', () => {
+    const say = (uretimEmriId: number | null | undefined, g: { lotun?: number[]; emirler?: number[] } = {}): boolean => kaydaSayilir({ partiId: 1, uretimEmriId }, { lotun: [], emirler: [7, 71], ...g });
+    assert.deepEqual([say(7), say(71), say(8), say(null), say(undefined)], [true, true, false, true, true]);
+    assert.deepEqual([say(8, { lotun: [1] }), say(8, { emirler: [] })], [true, true]);
   });
 });
 

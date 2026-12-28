@@ -9,16 +9,18 @@ const toplam = (l: readonly AyrilanParca[]): bigint => l.reduce((t, p) => t + p.
 type Lot = Partial<Omit<AyirmaLotu, 'yolda' | 'sayilan' | 'baskaKirmizi' | 'ayrilan'>> & { yolda?: number; sayilan?: number; baskaKirmizi?: number; ayrilan?: number };
 // ayrilan verilmezse yalnız bu kayıtta ayrılandır.
 const lot = ({ yolda = 0, sayilan = 0, baskaKirmizi = 0, ayrilan, ...o }: Lot = {}): AyirmaLotu => ({
-  lotNo: 'LT-000001', birim: 'adet', iade: false, hatali: false, simdi: [], kalan: [], ...o,
+  lotNo: 'LT-000001', birim: 'adet', iade: false, hatali: false, uretimde: false, simdi: [], kalan: [], ...o,
   ayrilan: ayrilan === undefined ? toplam(o.simdi ?? []) : adet(ayrilan), yolda: adet(yolda), sayilan: adet(sayilan), baskaKirmizi: adet(baskaKirmizi),
 });
 const durum = (lotlar: AyirmaLotu[], o: Partial<AyirmaDurumu> = {}): AyirmaDurumu => ({
-  ilk: true, lotNo: 'LT-000001', emirNo: null, parcaNo: 'ORN-HM-1', miktar: '5', neden: null, emirTaninmadi: false, parcaTaninmadi: false, lotlar, eskiler: [], ...o,
+  ilk: true, lotNo: 'LT-000001', emirNo: null, parcaNo: 'ORN-HM-1', miktar: '5', neden: null, uretimde: null, emirTaninmadi: false, parcaTaninmadi: false, lotlar, eskiler: [], ...o,
 });
 const duzeltme = { ilk: false } as const;
 
 const BILGI: [string, AyirmaDurumu, string][] = [
   ['K10 miktar tam, lotta yalnız işlenmemiş parça', durum([lot({ simdi: [parca(5)], kalan: [parca(35)] })]), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.'],
+  ['5385 yalnız iş emrinin payı, parça adıyla', durum([lot({ simdi: [parca(4, 'OP 10')], kalan: [parca(16, 'OP 10')], uretimde: true })], { lotNo: null, emirNo: '2026-0012', miktar: 4 }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 4 adet (OP 10).'],
   ['K10 lotun hepsi, işlenmiş ve işlenmemiş ayrı adla', durum([lot({ simdi: [parca(20), parca(5, 'OP 10')] })], { miktar: 25 }),
     'Stokta bu kayıtla ayrılan: LT-000001 lotundan 25 adet (20 işlenmemiş, 5 OP 10).'],
   ['aynı parça iki yerden ayrıldıysa adı bir kez yazılır', durum([lot({ simdi: [parca(2, 'OP 10'), parca(3, 'OP 10')] })]), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet (OP 10).'],
@@ -50,6 +52,12 @@ const BILGI: [string, AyirmaDurumu, string][] = [
 ];
 
 const UYARI: [string, AyirmaDurumu, string][] = [
+  ['5385 üretimdeki parça bulundu ama miktar boş', durum([], { lotNo: null, emirNo: '2026-0012', miktar: '', neden: { tur: 'miktar_bos' }, uretimde: { miktar: adet(20), birim: 'adet' } }),
+    'Stoktan hiçbir parça ayrılmadı: üretimde 20 adet var ama miktar boş. Etkilenen miktarı yazın, hangileri olduğu sorulur.'],
+  ['5385 iş emrinin lotu ayrıldı, üretimdeki kaldı', durum([lot({ simdi: [parca(12)] })], { lotNo: null, emirNo: '2026-0012', miktar: '', uretimde: { miktar: adet(8), birim: 'adet' } }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 12 adet. Miktar boş, lotun hepsi ayrıldı. Üretimdeki 8 adet ayrılmadı; ayrılması için etkilenen miktarı yazın.'],
+  ['5385 üretimde yazılan kadar parça yok', durum([lot({ simdi: [parca(20, 'OP 10')], uretimde: true })], { lotNo: null, emirNo: '2026-0012', miktar: 30 }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 20 adet (OP 10). Kayıtta 30 adet yazıyor. Üretimde başka parçası yok.'],
   ['K1 lot yok', durum([], { lotNo: 'LT-999999', neden: { tur: 'lot_yok', benzer: null } }), 'Stoktan hiçbir parça ayrılmadı: LT-999999 numaralı lot stokta yok.'],
   ['K29 lot no küçük harfle', durum([], { lotNo: 'lt-000001', neden: { tur: 'lot_yok', benzer: 'LT-000001' } }),
     'Stoktan hiçbir parça ayrılmadı: lt-000001 numaralı lot stokta yok. Stokta LT-000001 var, lot no\'yu öyle yazın.'],

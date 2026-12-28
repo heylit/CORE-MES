@@ -53,6 +53,12 @@ describe('Etkilenen parça: soracak yeri olmayan yazma ve sorgu sayısı (gerçe
     assert.deepEqual([await ham(e.parti), await ham(y)], [[0, 0, 40], [0, 0, 8]]);
   });
 
+  test('sistemin yazdığı kayıt iş emriyle üretimdeki parçayı aramaz: parçasını açan iş zaten bilir', async () => {
+    const { e, parti } = await reddedilmis(), once = await hal(parti);
+    await sistem('orn-sistem-emir', { emir: await emirNo(e.id), miktar: '2' });
+    assert.deepEqual([await hal(parti), await sayilan('orn-sistem-emir')], [once, []]);
+  });
+
   test('sorgu sayısı lottaki satır sayısıyla artmaz', async () => {
     const { e, parti, lot } = await reddedilmis(), y = await kisi('yonetici');
     const sayisi = async (): Promise<number> => {
