@@ -123,6 +123,9 @@ function Panel({ kullanici, yol, acmaIstegi }: { kullanici: Kullanici; yol: stri
     () => (kapali ? undefined : new WidgetYenileyici(istemci, { oturumuYenile, masaustu: masa.pencere, terkEdildi: masa.kapat }).basla()),
     [istemci, oturumuYenile, kapali, yetkiIzi, masa.pencere, masa.kapat],
   );
+  // Yetkileri alınan kişinin penceresi boş açık kalmasın.
+  const { pencere, kapat } = masa;
+  useEffect(() => { if (kapali && pencere !== null) kapat(); }, [kapali, pencere, kapat]);
   if (kapali || tercih === undefined) return null;
   const dizilim = dizilimKur({ roller, widgetlar, komutlar: acikKomutlar, secim: tercih });
   const masaustuneAl = () => {

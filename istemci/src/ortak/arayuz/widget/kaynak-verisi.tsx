@@ -73,9 +73,15 @@ export function useKaynakDurumlari(): ReadonlyMap<string, KaynakDurumu> {
 }
 
 export const enYeni = (durumlar: ReadonlyMap<string, KaynakDurumu>): number => Math.max(0, ...[...durumlar.values()].map((d) => d.saat));
+const kaynakDurumlari = (tanim: WidgetTanimi, durumlar: ReadonlyMap<string, KaynakDurumu>): KaynakDurumu[] =>
+  (tanim.mini === undefined ? tanim.kaynaklar.map((k) => k.anahtar) : [tanim.anahtar]).flatMap((a) => durumlar.get(a) ?? []);
+// Okunabilen kaynakların en eskisi; düşen kaynağın eskiliğini kendi kutusu yazar.
+export const enEski = (widgetlar: readonly WidgetTanimi[], durumlar: ReadonlyMap<string, KaynakDurumu>): number => {
+  const saatler = widgetlar.flatMap((w) => kaynakDurumlari(w, durumlar)).filter((d) => !d.hata && d.saat > 0).map((d) => d.saat);
+  return saatler.length === 0 ? 0 : Math.min(...saatler);
+};
 export function widgetDurumu(tanim: WidgetTanimi, durumlar: ReadonlyMap<string, KaynakDurumu>): KaynakDurumu | undefined {
-  const l = (tanim.mini === undefined ? tanim.kaynaklar.map((k) => k.anahtar) : [tanim.anahtar]).flatMap((a) => durumlar.get(a) ?? []);
-  const hatali = l.filter((d) => d.hata);
+  const hatali = kaynakDurumlari(tanim, durumlar).filter((d) => d.hata);
   return hatali.length === 0 ? undefined : { hata: true, saat: Math.min(...hatali.map((d) => d.saat)) };
 }
 

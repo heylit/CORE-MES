@@ -7,9 +7,8 @@
 }
 /* Üstüne gelince okumak için koyulaşır; saydamlık ayarlanırken sonucu görünsün diye koyulaşmaz. */
 .tc-wg-cam:not(:has(.tc-wg-saydam)):is(:hover, :focus-within) { background: color-mix(in srgb, var(--panel-solid) max(var(--tc-wg-dolu, 60%), 88%), transparent); }
-/* Performans kipinde bulanıklık kapalıdır: arkadaki yazı okunur kalıp panele karışmasın. */
-[data-performans] .tc-wg-cam { background: color-mix(in srgb, var(--panel-solid) max(var(--tc-wg-dolu, 60%), 94%), transparent); }
-[data-kontrast] .tc-wg-cam, [data-kontrast] .tc-wg-cam:is(:hover, :focus-within) { background: var(--panel-solid); backdrop-filter: none; }
+/* Performans kipinde bulanıklık kapalıdır: en ince saydamlıkta bile arkadaki yazı panelin yazısına karışır, yüzey dolu kalır. */
+:is([data-performans], [data-kontrast]) .tc-wg-cam, :is([data-performans], [data-kontrast]) .tc-wg-cam:is(:hover, :focus-within) { background: var(--panel-solid); backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) { .tc-wg-cam, .tc-wg-cam:is(:hover, :focus-within) { background: var(--panel-solid); backdrop-filter: none; } }
 
 .tc-wg-panel, .tc-wg-serit { position: fixed; z-index: calc(var(--z-ust) + 10); left: var(--tc-wg-sol, var(--b-4)); bottom: var(--tc-wg-alt, var(--b-4)); font-size: var(--yazi-s); }
@@ -150,12 +149,14 @@
 .tc-wg-masa { --muted: var(--ink); --faint: var(--ink); --hazard-ink: var(--ink); padding: var(--b-2); font-size: var(--yazi-s); }
 .tc-wg-masa .tc-wg-tuslar { grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); }
 .tc-wg-masa :focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: 1px; }
+.tc-wg-masa-eski { position: sticky; inset-block-start: 0; z-index: 1; display: flex; align-items: center; gap: var(--b-1); margin: 0 0 var(--b-2); padding: var(--b-1) var(--b-2); border: 1px solid var(--hold); border-radius: var(--yari-1); background: var(--panel-solid); font-size: var(--yazi-xs); font-weight: 600; }
+.tc-wg-masa-eski .tc-simge { flex: none; color: var(--hold); }
+.tc-wg-masa[data-tek-satir] .tc-wg-masa-eski { position: static; flex: none; margin: 0; }
 .tc-wg-masa-alt { display: flex; justify-content: space-between; gap: var(--b-2); margin: var(--b-2) 0 0; font-size: var(--yazi-xs); }
 .tc-wg-masa[data-tek-satir] { display: flex; align-items: center; gap: var(--b-2); block-size: 100dvh; padding-block: 0; overflow-x: auto; box-sizing: border-box; }
 .tc-wg-masa-oge { flex: 1 0 auto; padding: var(--b-1); border-radius: var(--yari-1); color: var(--ink); text-decoration: none; }
 .tc-wg-masa-oge:hover { background: var(--panel2); }
 @media (pointer: fine) {
-  .tc-wg-masa .tc-wg-arac { inline-size: var(--dokunma-yogun); block-size: var(--dokunma-yogun); }
   .tc-wg-masa .tc-wg-ac { inline-size: 24px; block-size: 24px; margin: 0; }
 }
 @media (min-width: 620px) { .tc-wg-masa .tc-wg-izgara { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tc-wg-masa .tc-wg-kutu[data-genis] { grid-column: span 2; } }

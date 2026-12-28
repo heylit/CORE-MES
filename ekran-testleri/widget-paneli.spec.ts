@@ -171,6 +171,12 @@ test.describe('saydamlık', () => {
         await page.locator('html').evaluate((h, t) => { h.setAttribute('data-theme', t); }, tema);
         await panel(page).evaluate((p) => { p.style.setProperty('--tc-wg-dolu', '50%'); (document.activeElement as HTMLElement).blur(); });
         await page.mouse.move(1200, 780);
+        // Performans kipinde bulanıklık yoktur: arkadaki yazı karışmasın diye yüzey, üstüne gelince de, tam doludur.
+        const doluMu = () => panel(page).evaluate((p) => !/rgba|\//.test(getComputedStyle(p).backgroundColor));
+        await expect.poll(doluMu).toBe(performans === 'acik');
+        await panel(page).hover();
+        await expect.poll(doluMu).toBe(performans === 'acik');
+        await page.mouse.move(1200, 780);
         const olculer: Record<string, { oran: number; metin: string }> = {};
         for (const arka of ARKALAR) {
           await page.evaluate((a) => {

@@ -26,12 +26,16 @@ const mudur = (ek: Partial<Kullanici> = {}): Kullanici => ({ id: 7, ad: KISI, ro
 interface Sahte extends Window { kapandi: boolean; boyutla: (boy: number) => void }
 // Tarayıcının penceresi yerine ayrı belgesi olan bir çerçeve: kapanışı gerçek olayla bildirir.
 const api = { window: null as Window | null, reddet: false, istek: 0, requestWindow: vi.fn<() => Promise<Window>>() };
+// Pencerenin zamanlayıcısı elle vurulur.
+let nabizlar: (() => void)[] = [];
+const nabiz = () => act(async () => { nabizlar.forEach((n) => { n(); }); await new Promise<void>((r) => { setTimeout(r, 20); }); });
 function pencereAc(): Promise<Window> {
   api.istek += 1;
   if (api.reddet) return Promise.reject(new DOMException('izin yok', 'NotAllowedError'));
   const p = document.body.appendChild(document.createElement('iframe')).contentWindow as unknown as Sahte;
   p.kapandi = false;
   p.close = () => { if (p.kapandi) return; p.kapandi = true; api.window = null; p.dispatchEvent(new Event('pagehide')); };
+  p.setInterval = ((is: () => void) => { nabizlar.push(is); return nabizlar.length; }) as unknown as typeof p.setInterval;
   p.boyutla = (boy) => { Object.defineProperty(p, 'innerHeight', { value: boy, configurable: true }); p.dispatchEvent(new Event('resize')); };
   api.window = p;
   return Promise.resolve(p);
@@ -47,6 +51,7 @@ beforeEach(() => {
   Object.assign(api, { window: null, reddet: false, istek: 0 });
   api.requestWindow.mockImplementation(pencereAc);
   istekler = [];
+  nabizlar = [];
   vi.stubGlobal('documentPictureInPicture', api);
   vi.stubGlobal('BroadcastChannel', undefined);
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
@@ -113,8 +118,41 @@ describe('masaüstü penceresi', () => {
     const satir = pencere()!.document.querySelector('.tc-wg-masa')!;
     expect(satir.hasAttribute('data-tek-satir')).toBe(true);
     expect(within(satir as HTMLElement).queryAllByRole('heading')).toEqual([]);
+    // Yalnız sayılar: tuşların adına yer yoktur.
+    expect(satir.querySelectorAll('a').length).toBe(satir.querySelectorAll('.tc-wg-masa-oge').length);
+    expect(satir.querySelectorAll('.tc-wg-masa-oge').length).toBeGreaterThan(0);
     act(() => { pencere()!.boyutla(500); });
     expect(within(satir as HTMLElement).getAllByRole('heading').length).toBeGreaterThan(2);
+  });
+
+  it('yenileme durunca sayının eski olduğu ve saati yazar; pencereye basınca yenilenir ve yazı kalkar', async () => {
+    ac();
+    const icerik = await masaustuneAl();
+    await icerik.findByRole('link', { name: 'ORN-CNC-1, Arızalı' });
+    await nabiz();
+    expect(icerik.queryByText(/Son yenileme/)).toBeNull();
+    const simdi = Date.now();
+    const saat = vi.spyOn(Date, 'now').mockReturnValue(simdi + 2 * 60 * 60_000);
+    const once = istekler.length;
+    await nabiz();
+    expect(istekler.length).toBe(once);
+    expect(icerik.getByText(/^Son yenileme \d\d:\d\d\. Yenilemek için basın\.$/)).toBeTruthy();
+    act(() => { pencere()!.boyutla(90); });
+    expect(icerik.getByRole('status').firstElementChild?.nextElementSibling?.textContent).toMatch(/^\d\d:\d\d$/);
+    expect(icerik.getByText(/^Son yenileme \d\d:\d\d\. Yenilemek için basın\.$/)).toBeTruthy();
+    act(() => { pencere()!.boyutla(500); });
+    fireEvent.pointerDown(pencere()!.document.body);
+    await waitFor(async () => { await nabiz(); expect(icerik.queryByText(/Son yenileme/)).toBeNull(); });
+    expect(istekler.length).toBeGreaterThan(once);
+    saat.mockRestore();
+  });
+
+  it('bütün yetkileri alınan kişinin penceresi kapanır', async () => {
+    const { istemci } = ac();
+    await masaustuneAl();
+    act(() => { istemci.setQueryData(['oturum'], mudur({ islemler: [] })); });
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+    expect(niyet()).toBeNull();
   });
 
   it('penceredeki basış ana pencerede sayfayı açar ve onu öne getirir (P4)', async () => {

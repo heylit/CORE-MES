@@ -11,6 +11,8 @@ export const HAREKETSIZ_MS = 60 * 60_000;
 // Başında bu kadar süre kimsenin olmadığı masaüstü penceresi kapanır: eski sayılar ortada kalmasın.
 export const TERK_MS = ISTASYON_BOSTA_MS;
 export const NABIZ_MS = 5_000;
+// En seyrek kaynak bile iki tur kaçırdı: yenileme durmuştur, sayı güncel sanılmasın.
+export const ESKI_MS = 2 * SEYREK_ARALIK_MS;
 
 interface WidgetMeta extends Record<string, unknown> { widget: string; aralik: number; istenir: boolean; masaustu: boolean }
 const metaOf = (o: { meta?: Record<string, unknown> }): WidgetMeta | null => (typeof o.meta?.['widget'] === 'string' ? o.meta as WidgetMeta : null);
