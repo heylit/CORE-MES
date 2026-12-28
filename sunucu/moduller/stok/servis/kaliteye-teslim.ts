@@ -15,7 +15,7 @@ import { duranPay, hataliPayiYok, payAyir } from './hatali-pay.ts';
 import { belgeNo, siraliKilitle, teslimYaz } from './ortak.ts';
 import { istasyonKonumuBul, kapsamOku, teslimleriAdlandir, yerCoz } from './teslim.ts';
 import { teslimYoldaBildir, yoldaGoreviniKapat } from './teslim-komutlari.ts';
-import { karantinaKaynagi, lotaDevret, lotKilitle } from './uretim-lotu.ts';
+import { karantinaKaynagi, lotaDevret, lotKilitle, sayilanPayiGetir } from './uretim-lotu.ts';
 
 // 5349: hatalı parça kaliteye bugünkü teslimle gider; yolda yalnız -H'nin payı taşınır. Payın her girdisi ayrı teslim satırıdır, biri alınınca,
 // reddedilince ya da geri çekilince hepsi birlikte kapanır: parça tektir. Kapanan teslimde pay olduğu yerde "karar bekliyor" kalır.
@@ -72,20 +72,21 @@ const anahtarlar = (p: PayKalemi, konumlar: readonly (number | null)[]) => [p.ko
 
 type HataliLot = RefakatPartisiHam & { uretimLotNo: string };
 // Kaydın lotu ve payı, kilitli. Payı ayrılmamışsa (eski kayıt, stoksuz doğmuş lot) o anda ayrılır; lotta pay yoksa nedeni söylenir.
-async function hataliLotPayi(db: Db, k: Kullanici, kayitId: number, b: HataliTeslimBilgisi): Promise<{ lot: HataliLot; pay: PayKalemi[]; ayrildi: boolean }> {
+async function hataliLotPayi(db: Db, k: Kullanici, kayitId: number, b: HataliTeslimBilgisi): Promise<{ lot: HataliLot; pay: PayKalemi[]; ayrildi: boolean; uyari: string | null }> {
   const lotId = await sorgular.karantinaLotuBul(db, kayitId);
   const lot = lotId === null ? null : await lotKilitle(db, lotId);
   if (lot === null || lot.uretimLotNo === null || lot.durum !== 'acik') throw cakisma(LOTSUZ_HATALI);
   const hatali = { ...lot, uretimLotNo: lot.uretimLotNo };
+  const duzeltme = (await duranPay(db, lot.id)).length === 0 ? await sayilanPayiGetir(db, k.id, hatali) : null;
   const pay = await duranPay(db, lot.id);
-  if (pay.length > 0) return { lot: hatali, pay, ayrildi: false };
+  if (pay.length > 0) return { lot: hatali, pay, ayrildi: false, uyari: duzeltme };
   const kaynak = await karantinaKaynagi(db, lot.id);
   if (kaynak === null || b.istasyonId === null) throw cakisma(LOTSUZ_HATALI);
   await sorgular.refakatPartisiBul(db, kaynak.id, true);
   const uyari = await payAyir(db, { kisiId: k.id, uretimEmriId: b.uretimEmriId, isEmriId: b.isEmriId, istasyonId: b.istasyonId, adet: b.adet, hataliKaydiId: kayitId, hedefEmirId: b.hedefEmirId }, kaynak, { id: lot.id, lotNo: lot.uretimLotNo, uretimEmriId: lot.uretimEmriId });
   const ayrilan = await duranPay(db, lot.id);
   if (ayrilan.length === 0) throw cakisma(uyari === null ? LOTSUZ_HATALI : hataliPayiYok(lot.uretimLotNo, kaynak.lotNo));
-  return { lot: hatali, pay: ayrilan, ayrildi: true };
+  return { lot: hatali, pay: ayrilan, ayrildi: true, uyari: duzeltme };
 }
 async function kaynakIstasyonunuDenetle(db: Db, k: Kullanici, b: HataliTeslimBilgisi): Promise<void> {
   if (b.istasyonId !== null) await yerCoz(db, k, { istasyonId: b.istasyonId }, 'kayitId', true, await kapsamOku(db, k.id));
@@ -100,8 +101,8 @@ const yeri = async (db: Db, kayitId: number): Promise<HataliYeri> => {
 export async function hataliPayiniAyir(db: Db, k: Kullanici, kayitId: number): Promise<HataliTeslimCevabi> {
   const b = await hataliTeslimeKilitle(db, kayitId);
   await kaynakIstasyonunuDenetle(db, k, b);
-  await hataliLotPayi(db, k, kayitId, b);
-  return { teslimler: [], yer: await yeri(db, kayitId), uyari: null };
+  const { uyari } = await hataliLotPayi(db, k, kayitId, b);
+  return { teslimler: [], yer: await yeri(db, kayitId), uyari };
 }
 
 // Payın verilen satırları tek seferde yola çıkar. Sıra, kaydın önceki teslimleri kapandıkça artar: iki basış aynı teslimi görür, geri dönen
@@ -130,7 +131,7 @@ export async function kaliteyeTeslimEt(db: Db, k: Kullanici, kayitId: number, g:
   await kaynakIstasyonunuDenetle(db, k, b);
   const yoldaki = await sorgular.hataliYoldakiTeslimler(db, kayitId);
   if (yoldaki.length > 0) return { teslimler: await teslimleriAdlandir(db, yoldaki), yer: await yeri(db, kayitId), uyari: null };
-  const { lot, pay } = await hataliLotPayi(db, k, kayitId, b);
+  const { lot, pay, uyari } = await hataliLotPayi(db, k, kayitId, b);
   const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(pay.map((p) => p.konumId))])).map((u) => [u.konumId, u]));
   const karantinada = (p: PayKalemi): boolean => uclar.get(p.konumId)?.tur === 'karantina';
   const kalitede = (p: PayKalemi): boolean => b.kaliteIstasyonlari.some((i) => i.id === uclar.get(p.konumId)?.istasyonId);
@@ -140,10 +141,10 @@ export async function kaliteyeTeslimEt(db: Db, k: Kullanici, kayitId: number, g:
     const bekleyen = pay.filter((p) => !karantinada(p));
     if (bekleyen.length === 0) throw cakisma(KALITEDE);
     const alan = await karantinaSec(db, k, g.karantinaKonumId);
-    if (alan === null) return { teslimler: [], yer: await yeri(db, kayitId), uyari: KARANTINA_ALANI_YOK };
+    if (alan === null) return { teslimler: [], yer: await yeri(db, kayitId), uyari: [uyari, KARANTINA_ALANI_YOK].filter((u) => u !== null).join(' ') };
     await siraliKilitle(db, ...bekleyen.flatMap((p) => anahtarlar(p, [alan])));
     for (const p of bekleyen) await tasi(db, k.id, p, lot.uretimEmriId, alan, `${HATALI_KARANTINA} · ${lot.uretimLotNo}`);
-    return { teslimler: [], yer: await yeri(db, kayitId), uyari: null };
+    return { teslimler: [], yer: await yeri(db, kayitId), uyari };
   }
   if (b.kaliteIstasyonlari.length === 0) throw cakisma(KALITE_ISTASYONU_YOK);
   const hedef = g.hedefIstasyonId ?? b.hedefIstasyonId;
@@ -152,7 +153,7 @@ export async function kaliteyeTeslimEt(db: Db, k: Kullanici, kayitId: number, g:
   const idler = await yolaCikar(db, { kayitId, lot: { lotNo: lot.uretimLotNo, uretimEmriId: lot.uretimEmriId }, pay: gidecek, hedefKonumId: await istasyonKonumuBul(db, hedef, 'hedefIstasyonId'), kisiId: k.id });
   const teslimler: TeslimHam[] = [];
   for (const id of idler) teslimler.push((await sorgular.teslimBul(db, id))!);
-  return { teslimler: await teslimleriAdlandir(db, teslimler), yer: await yeri(db, kayitId), uyari: null };
+  return { teslimler: await teslimleriAdlandir(db, teslimler), yer: await yeri(db, kayitId), uyari };
 }
 
 // Alınan parça aynı işlemde kalite istasyonuna, oradan karantina alanına geçer. Çağıran teslimin satırını kilitlemiş, alma hakkını denetlemiştir.
