@@ -29,7 +29,8 @@ export default kural({
               AND ((h.kaynak_konum_id = y.konum_id AND h.kaynak_statu_id IS NOT DISTINCT FROM y.statu_id AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'serbest'
                   AND ((h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
                     OR (h.tur = 'transfer' AND h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)))
-                OR (h.tur = 'transfer' AND h.hedef_konum_id = y.konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM y.statu_id AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id))))) ELSE 0 END AS sayilan
+                OR (h.tur = 'transfer' AND h.hedef_konum_id = y.konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM y.statu_id
+                  AND (h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id OR h.aciklama LIKE '%eksiyi kapattı%')))))) ELSE 0 END AS sayilan
         FROM yolda y
       )
       SELECT 'istek ' || i.no AS yer, 'karşılanan ' || ${giden("'teslim'")}::float8 AS beklenen, i.karsilanan::float8::text AS gelen FROM stok_malzeme_istegi i
