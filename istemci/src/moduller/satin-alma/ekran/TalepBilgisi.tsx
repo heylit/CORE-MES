@@ -7,6 +7,7 @@ import { revYaz } from '../rev-yaz.ts';
 import { CIZIM_CAPASI, useDarEkran } from '../talep/Cizimler.tsx';
 import { UYGULANACAK } from '../talep/KalemSutunlari.tsx';
 import { fasonAdimiYaz } from '../talep/satin-alma-kalemi.tsx';
+import { ParcaHali } from './ParcaHali.tsx';
 import { kalemKisaOzeti } from './MalzemeSeridi.tsx';
 
 // Teklif toplanırken neyin istendiği sayfadan ayrılmadan okunur: teklif tablosu yalnız kalem adını ve miktarını taşır.
@@ -29,7 +30,7 @@ export function TalepBilgisi({ r }: { r: PurchaseRequest }) {
   ];
   const sutunlar: Sutun<RequestItem>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', kartta: true, hucre: (k) => (k.spec.trim() ? <span className="sa-tb-kalem"><b>{k.name}</b><small>{k.spec.trim()}</small></span> : <b>{k.name}</b>) },
-    { anahtar: 'uygulanan', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true, hucre: (k) => uygulanan(k) ?? (hizmetMi(k) ? <Rozet ton="uyari" gorunum="cizgi">Belirtilmedi</Rozet> : null) },
+    { anahtar: 'uygulanan', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true, hucre: (k) => (uygulanan(k) !== null ? <span className="sa-tb-kalem"><span>{uygulanan(k)}</span><ParcaHali h={k.fason?.parcaHali} /></span> : hizmetMi(k) ? <Rozet ton="uyari" gorunum="cizgi">Belirtilmedi</Rozet> : null) },
     { anahtar: 'fason', baslik: 'Fason adım', kartta: true, bossaGizle: true, hucre: (k) => (k.fason ? fasonAdimiYaz(k.fason) || null : null) },
     { anahtar: 'kart', baslik: 'Kart bilgisi', kartta: true, bossaGizle: true, hucre: (k) => kalemKisaOzeti(k) || null },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.qty === null ? null : [`${numIn(k.qty)} ${k.unit}`.trim(), k.karsilik].filter(Boolean).join(' ')) },

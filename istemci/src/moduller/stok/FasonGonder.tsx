@@ -2,6 +2,8 @@
 // götürdüğü burada seçilir; gönderim taşımaya ve araç planına bağlı değildir. Bırakma, işten ayrılma ve stok çıkışı tek istektir.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import { isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { SerbestBirakCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoCikisCevabi, DepoGonderimBilgisi, DepoGonderimGovdesi, DepoSevkSatiri, IsSatiri } from '#paylasilan/sozlesme/stok.ts';
@@ -17,6 +19,8 @@ export interface FasonGonderimi {
   // Bırakılmamış gidişin anahtarı ya da bırakılmış kalem; biri doludur.
   birak: string | null; kalemId: number | null;
   emir: string | null; parca: string | null; firma: string | null;
+  // 5455: parçanın hangi operasyondan çıktığı; fason dışı çıkışta yoktur.
+  parcaHali?: FasonParcaHali | undefined;
   // undefined: açan listenin siparişten haberi yok, satır çizilmez. null: siparişi yok.
   siparis?: string | null;
   // null: gidecek adet bilinmiyor; alan çizilmez, sunucu o an gidecek adedi yazar.
@@ -35,14 +39,14 @@ const adetSayisi = (m: string | null): number | null => (m === null || !(Number(
 export function isSatirindanGonderim(s: IsSatiri, kalemId: number | null): FasonGonderimi | null {
   if (kalemId === null && s.birak == null) return null;
   return {
-    birak: kalemId === null ? s.birak ?? null : null, kalemId, emir: s.emir ? emirAdi(s.emir.no, s.emir.opNo) : null, parca: s.malzeme, firma: s.nereye,
+    birak: kalemId === null ? s.birak ?? null : null, kalemId, emir: s.emir ? emirAdi(s.emir.no, s.emir.opNo) : null, parca: s.malzeme, parcaHali: s.parcaHali, firma: s.nereye,
     ...(s.siparisCikisi ? { siparisKalemi: true, birim: s.siparisCikisi.birim } : s.emirsizGidis === true ? { emirsiz: true }
       : s.urunCikisi === true || s.tur === 'sevk' ? { urun: true } : { siparis: s.no === s.emir?.no ? null : s.no }),
     adet: adetSayisi(s.miktar), adetSabit: s.adetSabit === true, erken: s.durum === 'Erken',
   };
 }
 export const sevkSatirindanGonderim = (s: DepoSevkSatiri): FasonGonderimi => ({
-  birak: null, kalemId: s.kalemId, emir: emirAdi(s.emirNo, s.opNo), parca: s.malzemeAd, firma: s.firmaAd, adet: adetSayisi(s.adet), adetSabit: s.adetSabit === true, erken: s.erken,
+  birak: null, kalemId: s.kalemId, emir: emirAdi(s.emirNo, s.opNo), parca: s.malzemeAd, parcaHali: s.parcaHali, firma: s.firmaAd, adet: adetSayisi(s.adet), adetSabit: s.adetSabit === true, erken: s.erken,
   ...(s.emirsizGidis ? { emirsiz: true } : s.kaynak === 'urun' ? { urun: true } : s.kaynak === 'siparis' ? { siparisKalemi: true, birim: s.birim ?? null } : {}),
 });
 
@@ -146,7 +150,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
     <Pencere acik kapat={kapat} baslik={urun || siparis ? 'Sevk et' : 'Fasona gönder'}>
       <div className="tc-stok-form">
         <BilgiListesi satirlar={[
-          ...(siparis || g.emirsiz === true ? [] : [['Emir', g.emir] as const]), ['Parça', g.parca], ['Firma', g.firma],
+          ...(siparis || g.emirsiz === true ? [] : [['Emir', g.emir] as const]), ['Parça', g.parca], ...(g.parcaHali === undefined ? [] : [['Statü', parcaStatusuMetni(g.parcaHali)] as const]), ['Firma', g.firma],
           ...(g.siparis === undefined ? [] : [['Sipariş', g.siparis ?? 'Sipariş yok'] as const]),
           ...(!adetYazilir && enCok !== null ? [['Gidecek adet', tamMiktar(enCok, birim)] as const] : []),
         ]} />

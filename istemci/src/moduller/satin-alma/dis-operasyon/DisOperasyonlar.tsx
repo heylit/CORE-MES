@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { DisOperasyon } from '#paylasilan/sozlesme/satin-alma.ts';
 import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
@@ -8,6 +9,7 @@ import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { SURE, anahtarlar, cagri } from '../talep/ortak.ts';
 import { FasonSureGrafikleri } from './FasonSureGrafikleri.tsx';
+import { ParcaHali } from '../ekran/ParcaHali.tsx';
 import { GidisGecikti, gidisGeciktiMi } from '../gidis/gidis.tsx';
 import './dis-operasyonlar.css';
 import { useSaIzgara } from '../ekran/izgara.tsx';
@@ -33,8 +35,8 @@ const DURUM_TONU = { Gidecek: 'pasif', Dışarıda: 'bilgi', Döndü: 'tamam' } 
 const SUTUNLAR: Sutun<DisOperasyon>[] = [
   // Ürün ayrı sütun değil, emrin altında adımla birlikte: uzun ürün ve firma adıyla da 1280'de tablo kalır (Arayüz, 2449).
   { anahtar: 'emir', baslik: 'Emir, ürün ve adım', sirala: true, sabit: 'sol',
-    hucre: (x) => ikili(<span className="sa-mono sa-nowrap">{x.emirNo}</span>, [x.urun, `Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`].filter(Boolean).join(' · ')),
-    csv: (x) => [x.emirNo, x.urun, `Op ${x.opNo}`, x.adim].filter(Boolean).join(' / ') },
+    hucre: (x) => <span className="sa-gecikme"><span className="sa-mono sa-nowrap">{x.emirNo}</span><small>{[x.urun, `Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`].filter(Boolean).join(' · ')}</small><ParcaHali h={x.parcaHali} durumsuz /></span>,
+    csv: (x) => [x.emirNo, x.urun, `Op ${x.opNo}`, x.adim, x.parcaHali && parcaStatusuMetni(x.parcaHali)].filter(Boolean).join(' / ') },
   // Takipte ilk sorulan: iş nerede, dışarıda kaç adet kaldı. Telefonda da kaydırmadan görünsün diye ikinci sütundur.
   { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, csv: durumMetni,
     hucre: (x) => <span className="sa-gecikme"><Rozet ton={DURUM_TONU[durumMetni(x)]}>{durumMetni(x)}</Rozet>{disarida(x) > 0 && <small>{adet(disarida(x))} adet</small>}</span> },

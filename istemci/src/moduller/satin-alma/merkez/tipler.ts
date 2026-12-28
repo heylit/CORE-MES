@@ -1,6 +1,7 @@
 import type { KalemSartnamesi, OnaysizTedarikci, IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepDegisimi, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { AlimKalemi, SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
@@ -138,7 +139,7 @@ export interface RequestItem {
   category?: string;
   /** Hizmet kaleminin bağları (2429): uygulanan parça ve fason adımı; yalnız okunur, kayıtta gönderilmez. */
   parca?: { no: number; kod: string | null; ad: string | null; revizyon?: string | null } | null;
-  fason?: { emirNo: string | null; opNo: number | null; adim: string | null; firmaAdi: string | null } | null;
+  fason?: { emirNo: string | null; opNo: number | null; adim: string | null; firmaAdi: string | null; parcaHali?: FasonParcaHali } | null;
   /** 5314: fason adımın iş emrine sabitlenen şartnameleri, belgeye basılan metniyle (Sipariş Emri, Teklif Talep Formu); yalnız okunur. */
   sartnameler?: KalemSartnamesi[];
   /** 3100: yaklaşık karşılık metni ("≈ 4 adet", "≈ 12,5 kg"); sunucu hesaplar, yalnız okunur, kayıtta gönderilmez. */

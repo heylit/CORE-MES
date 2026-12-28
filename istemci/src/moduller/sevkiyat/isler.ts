@@ -1,5 +1,6 @@
 // Sevkiyat işleri tablosunun saf görünüm hesapları (5104): gün çipi, durum ve iş türü adı, depo ve kalem metinleri. Aşama ve görünen
 // durum sunucudandır; burada yalnız gösterilir.
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { IsGovdesi, KalemKaynagi, KalemYonu, SevkiyatIsi, SevkiyatIsiDurumu, SonYazanYeri, Tasima, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -30,6 +31,8 @@ export const deposuzMu = (r: Pick<TumIsSatiri, 'elleTuru'>): boolean => r.elleTu
 export const isTuru = (r: SevkiyatIsi): string => (r.elleTuru ? ELLE_ADI[r.elleTuru] : KAYNAK[r.kaynak].tur);
 
 export const parcaAdi = (r: SevkiyatIsi): string => r.malzemeAd ?? (r.malzemeNo === null ? (r.aciklama ?? '—') : `Malzeme ${r.malzemeNo}`);
+// 5455: fason işinde parçanın hangi operasyondan çıktığı.
+export const parcaStatusu = (r: SevkiyatIsi): string | null => (r.parcaHali === undefined ? null : parcaStatusuMetni(r.parcaHali));
 export const ilgiliNo = (r: SevkiyatIsi): string | null => r.emirNo ?? r.siparisNo;
 export const isBasligi = (r: SevkiyatIsi): string => ilgiliNo(r) ?? parcaAdi(r);
 export const adimAdi = (r: SevkiyatIsi): string | null => (r.opNo === null ? null : `OP ${r.opNo}${r.adim ? ` ${r.adim}` : ''}`);

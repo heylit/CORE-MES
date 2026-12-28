@@ -1,4 +1,5 @@
 // Satın alma kuralları: saf fonksiyonlar ve sabitler; veritabanı ve saat yok.
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type KalemBagiCikisi, type OnayFormuBandi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -1743,7 +1744,7 @@ export function emirleKapatilirMi(
   return (t.durum === 'taslak' || t.durum === 'talep_onayda') && t.birlesme == null && t.teklifler.length === 0 && t.teklifIstekleri.length === 0
     && haller.length > 0 && haller.every((h) => h !== undefined && (h.iptal || kapananEmirler.has(h.id)));
 }
-export interface KalemBagi { uygulananNo?: number | null; kilit?: KalemKilidi; uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; musteriTermini?: string; rezerveEdilmez?: boolean; emir?: KalemEmirHali }
+export interface KalemBagi { uygulananNo?: number | null; kilit?: KalemKilidi; uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; parcaHali?: FasonParcaHali; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; musteriTermini?: string; rezerveEdilmez?: boolean; emir?: KalemEmirHali }
 // 3121: kalemin kartından kalite, durum, işlem ve ölçü; kartsız kalemde null.
 // 3133: kalem satırında kartın dört sütunu (kalite, durum, işlem, ölçü), açıklaması ve kart föyündeki ayrıntı listesi.
 export interface KalemOzelligi {
@@ -1825,7 +1826,7 @@ export function talebim(
     kaynak: t.kalemler.some((k) => bag(k.id).fasonAdim !== null) ? 'fason' : 'elle',
     ...(t.logodanAlindi === undefined ? {} : { logodanAlindi: t.logodanAlindi }),
     kalemler: t.kalemler.map((k) => ({ id: k.id, aciklama: k.ozellik, ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.katalogId === null,
-      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananNo == null ? {} : { uygulananMalzemeNo: bag(k.id).uygulananNo! }), ...(kaynakta.has(k.id) ? { kilit: 'birlesik' as const } : bag(k.id).kilit === undefined ? {} : { kilit: bag(k.id).kilit! }), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
+      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananNo == null ? {} : { uygulananMalzemeNo: bag(k.id).uygulananNo! }), ...(kaynakta.has(k.id) ? { kilit: 'birlesik' as const } : bag(k.id).kilit === undefined ? {} : { kilit: bag(k.id).kilit! }), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), ...(bag(k.id).parcaHali === undefined ? {} : { parcaHali: bag(k.id).parcaHali }), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
       ...(bag(k.id).rezerveEdilmez === true ? { emreRezerve: false } : {}),
       ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no } : {}),
