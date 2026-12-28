@@ -54,6 +54,6 @@ export function parcaNotu(p: Parca): string {
   if (p.durum === 'Karar bekliyor') return 'Kalite karar verince teslim edilir';
   if (p.durum === 'Yolda') return 'Sonraki yer alınca düşer';
   const yolda = Number(x.yolda) > 0 ? `; ${adetMetni(x.yolda, x)} yolda` : '';
-  const alan = p.eylem === 'fason-alana' ? ` Götürülecek yer: ${alanlarMetni(x.sonrakiAdim?.fason?.alanlar ?? [])}` : '';
+  const alan = p.eylem === 'fason-alana' ? ` Siz götürürseniz: ${alanlarMetni(x.sonrakiAdim?.fason?.alanlar ?? [])}` : '';
   return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${alan}${yolda}`;
 }

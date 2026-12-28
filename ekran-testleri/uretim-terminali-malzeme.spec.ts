@@ -134,7 +134,7 @@ test.describe('işin malzemesi', () => {
       await malzemeAc(page);
       const bolum = page.getByRole('region', { name: 'Teslim et', exact: true }).filter({ visible: true });
       await expect(bolum).toContainText('Sıradaki: OP 20 ORN Kaplama, fason. Parçayı istasyonun çıkış alanına bırakın; depo alacak.');
-      await expect(bolum).toContainText('Götürülecek yer: Sevkiyat alanı, ORN-B1 L2-M3');
+      await expect(bolum).toContainText('Siz götürürseniz: Sevkiyat alanı, ORN-B1 L2-M3');
       const dugme = bolum.getByRole('button', { name: /^Sevkiyat alanına götür/ });
       await dugme.scrollIntoViewIfNeeded();
       const tasma = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -200,4 +200,40 @@ test.describe('işin malzemesi', () => {
     expect(await tus.evaluate((e) => { const k = e.getBoundingClientRect(); return [...e.querySelectorAll<HTMLElement>('.tc-orb-yuz, .tc-orb-etiket, .tc-orb-ipucu')].filter((c) => c.offsetParent !== null)
       .filter((c) => { const r = c.getBoundingClientRect(); return r.top < k.top - 0.5 || r.bottom > k.bottom + 0.5; }).map((c) => c.className); })).toEqual([]);
   });
+});
+
+// 5415: terminal başka sayfada da kurulu kalır; haritaya giden bağlantıdan sonra onun penceresi haritayı örtmez, dönünce yerindedir.
+test.describe('fasona gidecek parçanın yeri haritada', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  for (const [en, boy] of [[1280, 800], [768, 1024], [360, 780]] as const) {
+    test(`${String(en)}x${String(boy)}: "Haritada göster" haritayı öne getirir, geri dönünce pencere yerindedir`, async ({ page, ac }, bilgi) => {
+      test.skip(bilgi.project.name !== (en === 1280 ? 'g1280' : 'g360'), 'pencere boyu testin kendisinde');
+      await page.setViewportSize({ width: en, height: boy });
+      const ALAN = { konumId: 90, alanId: 8, ad: 'Sevkiyat alanı', kod: 'ALAN-8', yer: 'ORN-B1 L2-M3' };
+      await sahteTerminal(page, {}, { gelen: false, eksik: false, cikan: [{ ...parca, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 20, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [ALAN] } } }] });
+      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, alanlar: [ALAN],
+        kaynaklar: [{ konumId: 40, istasyonId: 11, ad: 'ORN Torna', malzemeId: 905, statuId: 2, dallar: [], kalan: 4, alinir: true }] } }));
+      const acikPencere = page.getByRole('dialog').filter({ visible: true });
+      const haritayaGitVeDon = async (pencere: Locator, resim: string) => {
+        await pencere.getByRole('link', { name: 'Haritada göster', exact: true }).click();
+        await expect(page).toHaveURL(/\/atolye\?oge=alan:8$/);
+        await expect(acikPencere).toHaveCount(0);
+        await expect(page.locator('.tc-atolye-ust-baslik').filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
+        await page.screenshot({ path: bilgi.outputPath(resim) });
+        await page.goBack();
+        await expect(pencere).toBeVisible();
+      };
+      await ac('/uretim-terminali');
+      const malzeme = await malzemeAc(page);
+      await malzeme.getByRole('button', { name: /^Sevkiyat alanına götür/ }).click();
+      const tasima = page.getByRole('dialog', { name: /^Sevkiyat alanına götür/ });
+      await expect(tasima.getByLabel('Adet')).toHaveValue('4');
+      await tasima.getByLabel('Adet').fill('3');
+      await haritayaGitVeDon(tasima, `harita-${String(en)}.png`);
+      await expect(tasima.getByLabel('Adet')).toHaveValue('3');
+      await tasima.getByRole('button', { name: 'Kapat', exact: true }).click();
+      await malzeme.getByRole('button', { name: /^Etiketler/ }).click();
+      await haritayaGitVeDon(page.getByRole('dialog', { name: 'Etiketler' }), `harita-etiketler-${String(en)}.png`);
+    });
+  }
 });

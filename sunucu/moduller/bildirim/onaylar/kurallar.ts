@@ -32,6 +32,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'stok.artan-onayi-istendi',
   // 4881: denetim bulgusunun düzeltmesi sorumlunun işidir, onay değil; DÖF kapanınca kapanır.
   'kalite-merkezi.dof-verildi',
+  // 5415: sevkiyat alanını haritada çizmek iş görevidir, onay değil; alan çizilince kapanır.
+  'stok.sevkiyat-alani-cizili-degil',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).

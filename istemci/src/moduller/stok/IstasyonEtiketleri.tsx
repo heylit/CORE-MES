@@ -5,6 +5,7 @@ import { AcilirBolum, BildirimSaglayici, Dugme, DurumKutusu, Pencere, Rozet, Sim
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useEkranGorunur } from '../../ortak/rota/kalici.tsx';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { HataliParcalar, guncelHatali } from './HataliParcalar.tsx';
@@ -125,8 +126,10 @@ export function HataliTeslimSatiri({ istasyonKodu, uretimEmriId, urunKodu }: { i
 }
 
 function EtiketlerYanPenceresi({ kapat, ...o }: { istasyonId: number; uretimEmriId: number | null; urunKodu: string | null; kapat: () => void }) {
+  // Terminal başka sayfaya geçince kurulu kalır; haritaya giden bağlantıdan sonra pencere öndeki sayfayı örtmez, dönünce yerindedir.
+  const gorunur = useEkranGorunur();
   return (
-    <Pencere acik kapat={kapat} baslik="Etiketler" tur="yan">
+    <Pencere acik={gorunur} kapat={kapat} baslik="Etiketler" tur="yan">
       <BildirimSaglayici yerinde>
         <EtiketBasilamadiMetni.Provider value={PENCEREDE_BASILAMADI}>
           <EtiketlerPenceresi {...o} />

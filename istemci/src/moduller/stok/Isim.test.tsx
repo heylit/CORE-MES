@@ -143,7 +143,7 @@ describe('4868 İşim ekranı', () => {
       }),
       'POST /stok/fason-adimlari/70/alana-tasi': () => json(200, { teslimler: [] }),
     });
-    expect(bolge('Teslim et').textContent).toContain('Sıradaki: OP 30 Kaplama, fason. Parçayı istasyonun çıkış alanına bırakın; depo alacak. Götürülecek yer: Sevkiyat alanı, ORN-B1 L2-M3');
+    expect(bolge('Teslim et').textContent).toContain('Sıradaki: OP 30 Kaplama, fason. Parçayı istasyonun çıkış alanına bırakın; depo alacak. Siz götürürseniz: Sevkiyat alanı, ORN-B1 L2-M3');
     expect(ekran!.siradaki).toMatchObject({ hal: 'var' });
     expect(ekran!.siradaki.hal === 'var' && ekran!.siradaki.isler.some((x) => x.eylem === 'gonder')).toBe(false);
     // Uzun adlı düğme dar ekranda satırın altına iner; kısası yanında kalır.
