@@ -52,7 +52,7 @@ describe('işin malzeme özeti (5114)', () => {
     ['aynı malzeme ama başka emrin', [{ bekleyen: [{ ...bekleyen(8, '5.000'), uretimEmriId: 43 }] }, [onceki({ istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
   ])('önceki istasyonda bekleyen yalnız alınacaksa gelendir: %s', (_ad, [d, m], gelen) => {
     expect(ozet(d, m).gelen).toEqual(gelen);
-    const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [] });
+    const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [], simdi: 0 });
     const cekilen = malzemeIsleri(g).filter((x) => x.eylem === 'cek').flatMap((x) => x.parcalar);
     expect(cekilen.length).toBe(gelen.satir - (d!.yolda?.length ?? 0));
   });

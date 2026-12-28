@@ -11,10 +11,13 @@ import type {
   LogoFisDurumu,
   MalzemeFisiTuru,
   MalzemeIstegiDurumu,
+  SevkiyatAlani,
+  SonAdimYeri,
   TeslimDurumu,
 } from '#paylasilan/sozlesme/stok.ts';
 import { sadeMiktar } from '../kabul-asimi-kurallar.ts';
 import { ISTEK_GECIS_KAYNAKLARI } from './deger.ts';
+import { planaSayilirMi } from './depo.ts';
 import { binde, bindenMetin } from './ortak.ts';
 
 // ---- Malzeme · Teslim (kart #1208) ------------------------------------------------------------------------------------------
@@ -160,6 +163,20 @@ export function serbestMiktarEngeli(bakiye: string, yolda: string, miktar: strin
   if (binde(miktar) <= serbest) return null;
   const s = bindenMetin(serbest > 0n ? serbest : 0n);
   return binde(yolda) > 0n ? `Burada ${s} serbest var (${bindenMetin(binde(yolda))} yolda); fazlası ${eylem}.` : `Burada ${s} var; fazlası ${eylem}.`;
+}
+
+// 5440: bırakılan parça teslim alan beklemeden yerine geçer; kararı bekleyen ya da red parça bu yolla sevke ve rafa karışmaz, kaliteye teslim edilir.
+export const KARARSIZ_BIRAKILMAZ = 'Kalite kararı bekleyen ya da red parça sevkiyat alanına ya da depoya bırakılmaz; kaliteye teslim edin.';
+export function birakilanKaliteEngeli(g: { kalite: KaliteDurumu; hedefTuru: string | null; birak: boolean }): string | null {
+  if (planaSayilirMi(g.kalite)) return null;
+  return g.hedefTuru === 'sevkiyat' || (g.birak && ['kabul', 'raf_gozu', 'depo_zemini'].includes(g.hedefTuru ?? '')) ? KARARSIZ_BIRAKILMAZ : null;
+}
+// Bırakan kişi, yanlış yere bıraktığını itiraz süresi içinde kendisi geri alır; istasyona bırakılanda itiraz hedef istasyonundur.
+export function birakmaGeriAlEngeli(t: { okutarak: boolean; durum: string; itirazNedeni: string | null; itirazSonu: string | null }, y: { kaynakIstasyonId: number | null; hedefIstasyonId: number | null }, simdi: number): string | null {
+  if (t.durum !== 'teslim' || !t.okutarak || y.kaynakIstasyonId === null || y.hedefIstasyonId !== null) return 'Yalnız istasyondan sevkiyat alanına ya da depoya bırakılan geri alınır.';
+  if (t.itirazNedeni !== null) return 'Bu bırakma geri alınmış ya da itiraz edilmiş.';
+  if (t.itirazSonu === null || Date.parse(t.itirazSonu) <= simdi) return 'Geri alma süresi bitti; depoya söyleyin, parçayı depo taşır.';
+  return null;
 }
 
 // ---- Malzeme iste: istasyondan istek ve okutarak alma (kart #95, soru 96) ---------------------------------------------------------
@@ -564,4 +581,15 @@ export function ayirmaGeriAcilisi(g: { teslimler: readonly TeslimAyirmasi[]; cik
   }
   const yer = g.satirMiktari === null ? 0 : Math.max(0, miktarOnBinde(g.satirMiktari) - miktarOnBinde(g.cikmis) - miktarOnBinde(g.acik));
   return { dusen, acilan: Math.min(geri, yer) / 10000 };
+}
+
+// ---- 5440: rotası biten parçanın bırakılacağı yerler ----
+type YerAdi = { id: number; kod: string; ad: string | null };
+// Mal kabul alanı seçenek değildir: parça "raf" ile depoya geçer ve gözünü depocu seçer. Depo girişi yoksa o seçenek de yoktur.
+export function sonAdimYerleri(g: { sevkiyat: readonly SevkiyatAlani[]; depoGirisi: YerAdi | null; zemin: readonly YerAdi[]; araAlanlar: readonly YerAdi[] }): SonAdimYeri[] {
+  const yer = (tur: SonAdimYeri['tur']) => (k: YerAdi): SonAdimYeri => ({ konumId: k.id, tur, kod: k.kod, ad: k.ad, yer: null });
+  return [
+    ...g.sevkiyat.map((a): SonAdimYeri => ({ konumId: a.konumId, tur: 'sevkiyat', kod: a.kod, ad: a.ad, yer: a.yer })),
+    ...(g.depoGirisi === null ? [] : [yer('raf')(g.depoGirisi)]), ...g.zemin.map(yer('zemin')), ...g.araAlanlar.map(yer('ara')),
+  ];
 }

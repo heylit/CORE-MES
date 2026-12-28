@@ -16,10 +16,13 @@ export const istasyonKonumu = async (db: Db, istasyonId: number): Promise<number
 // Köken (soru 89, sepet süzgeci): giriş ve statü dönüşümü üretimdir (4728: sayım parçayı önceki istasyondan tek hareketle dönüştürerek
 // çeker); başka yerden statüsüyle gelen transfer teslim alınandır. Yerini ve statüsünü değiştirmeyen hareket (lot numarası ya da kalite
 // değişimi) giriş değildir: kişi, zaman ve köken, malın buraya önceki lotuyla son girişinden okunur (4750).
+// Geri alınan ya da itirazla dönen parça da yeni giriş değildir: burada işlenmiş parça işlenmiş kalır, yeniden teslim edilebilir (5440).
 export const konumaSonGirisler = (db: Db, konumId: number): Promise<{ malzemeId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; kisiId: number; zaman: string; koken: 'uretim' | 'teslim' }[]> => db.sorgu(
-  `WITH RECURSIVE son AS (
+  `WITH RECURSIVE iade AS MATERIALIZED (
+     SELECT hareket_id AS id FROM stok_teslim WHERE hedef_konum_id = $1 AND kaynak_kimligi LIKE 'itiraz:%' AND hareket_id IS NOT NULL
+   ), son AS (
      SELECT DISTINCT ON (h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest')) h.*, COALESCE(h.hedef_parti_id, h.parti_id) AS son_parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS son_kalite
-     FROM stok_hareketi h WHERE h.hedef_konum_id = $1 AND h.tur <> 'geri_alma'
+     FROM stok_hareketi h WHERE h.hedef_konum_id = $1 AND h.tur <> 'geri_alma' AND h.id NOT IN (SELECT id FROM iade)
      ORDER BY h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest'), h.zaman DESC, h.id DESC
    ), zincir AS (
      SELECT 0 AS derinlik, malzeme_id, son_parti_id, son_kalite, hedef_statu_id, id, zaman, kisi_id, parti_id, kaynak_konum_id, kaynak_statu_id, kaynak_kalite_durumu FROM son
@@ -27,7 +30,7 @@ export const konumaSonGirisler = (db: Db, konumId: number): Promise<{ malzemeId:
      SELECT z.derinlik + 1, z.malzeme_id, z.son_parti_id, z.son_kalite, z.hedef_statu_id, o.id, o.zaman, o.kisi_id, o.parti_id, o.kaynak_konum_id, o.kaynak_statu_id, o.kaynak_kalite_durumu
        FROM zincir z CROSS JOIN LATERAL (
          SELECT h.* FROM stok_hareketi h
-          WHERE h.hedef_konum_id = $1 AND h.tur <> 'geri_alma' AND h.malzeme_id = z.malzeme_id AND h.hedef_statu_id IS NOT DISTINCT FROM z.hedef_statu_id
+          WHERE h.hedef_konum_id = $1 AND h.tur <> 'geri_alma' AND h.id NOT IN (SELECT id FROM iade) AND h.malzeme_id = z.malzeme_id AND h.hedef_statu_id IS NOT DISTINCT FROM z.hedef_statu_id
             AND (h.hedef_parti_id = z.parti_id OR (h.hedef_parti_id IS NULL AND h.parti_id = z.parti_id) OR (z.parti_id IS NULL AND h.hedef_parti_id IS NULL AND h.parti_id IS NULL))
             AND COALESCE(h.hedef_kalite_durumu, 'serbest') = COALESCE(z.kaynak_kalite_durumu, 'serbest') AND (h.zaman, h.id) < (z.zaman, z.id)
           ORDER BY h.zaman DESC, h.id DESC LIMIT 1) o
@@ -100,8 +103,9 @@ export const teslimKaynaktan = (db: Db, kaynakKimligi: string): Promise<TeslimHa
 export const adiGecenKonumlar = (db: Db, sozcuk: string): Promise<{ id: number; kod: string; ad: string; tur: KonumTuru }[]> =>
   db.sorgu(`SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur NOT IN ('istasyon', ${TAKIM_YERI_SQL}) AND ${S('ad')} LIKE $1 ORDER BY id`, [icindeDeseni(sozcuk)]);
 // Teslim hedefi olabilen depo konumları: rafsız depo alanları (kabul, depo zemini); raf gözüne yerleştirme depo işidir.
-export const teslimDepoKonumlari = (db: Db): Promise<{ id: number; kod: string; ad: string | null }[]> =>
-  db.sorgu("SELECT id, kod, ad FROM stok_konum WHERE aktif AND tur IN ('kabul', 'depo_zemini') ORDER BY kod");
+export interface TeslimDepoKonumu { id: number; kod: string; ad: string | null; tur: 'kabul' | 'depo_zemini' }
+export const teslimDepoKonumlari = (db: Db): Promise<TeslimDepoKonumu[]> =>
+  db.sorgu("SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur IN ('kabul', 'depo_zemini') ORDER BY kod");
 // 4604 D4: mal kabul alanı Fabrika Haritası'ndaki kabul alanının konumudur (KABUL bağlıysa o, değilse en eski alanınki).
 export const haritaKabulKonumu = async (db: Db): Promise<number | null> =>
   (await db.tek<{ id: number }>(`SELECT id FROM stok_konum WHERE aktif AND tur = 'kabul' AND atolye_alan_id IS NOT NULL
