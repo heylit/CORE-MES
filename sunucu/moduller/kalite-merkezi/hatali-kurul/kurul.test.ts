@@ -582,6 +582,23 @@ describe('hatalı parça kurulu (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('5458: imza beklerken karardan önce sayılmış tekrar operasyonu ara imzada da durdurur; karar geri çekilince rework verilir', async () => {
+    const x = await calisan('kol');
+    const h = await hatali(x, 2);
+    const id = await kurulAc(h, 'hurda', { ciddiyet: 'Kritik' });
+    const kol = (await kayitlar(x.e))[0]!.hedef;
+    // Kurulumdan önce sayılmış iş: komut bugün reddedildiği için satır doğrudan yazılır.
+    await o().sahip.sorgu(`INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id)
+      SELECT $1, $2, (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $3 AND istasyon_id IS NOT NULL LIMIT 1), 'saglam', 2, i.id
+        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira DESC LIMIT 1`, [kol, kisiler.get('operator'), x.e]);
+    const c = await imza('uretim', id, 'uretim');
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    assert.match(c.govde.mesaj, /2 parça kalite kararı gelmeden sayılmış.*Kurul isteği geri çekilince karar değiştirilebilir\./);
+    assert.equal(await imzaSayisi(id), 1);
+    assert.equal((await istek('kalite', 'POST', `/kalite-merkezi/kurullar/${id}/geri-cek`, { gerekce: 'ORN rework verilecek' })).durum, 200);
+    assert.equal((await kararVer(h, 'rework', { ciddiyet: 'Minör' })).kayit.karar, 'rework');
+  });
+
   test('KR-10: imza beklerken emir ilerleyip birleşme adımını geçtiyse son imza, o anda verilen tek kişi kararıyla aynı sonucu verir', async () => {
     const ilerlet = async (x: Kurulum) => { await bitir(x.e, 8); await basla(x.e); await bitir(x.e, 8); };
     for (const karar of ['kabul', 'rework', 'hurda'] as const) {

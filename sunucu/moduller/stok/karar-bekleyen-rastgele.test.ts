@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { adimAciklari } from '../uretim-emirleri/is-emri-servis.ts';
-import * as emirler from '../uretim-emirleri/sorgular.ts';
+import { adimGirenSiniri } from '../uretim-emirleri/disari.ts';
 import { kararBekleyenOrtami } from './karar-bekleyen-ortak.test.ts';
 
 // 5458: karar beklerken rastgele sırayla başlatılır, sayılır, eksiltilir, yeniden hatalı ayrılır ve karar verilir; reddedilen komut yazmaz.
@@ -16,7 +15,7 @@ describe('5458 rastgele sıra (gerçek PostgreSQL)', () => {
   const isler = (kok: number) => o().sahip.sorgu<{ id: number }>("WITH RECURSIVE a AS (SELECT id, durum FROM uretim_emri WHERE id = $1 UNION ALL SELECT e.id, e.durum FROM uretim_emri e JOIN a ON e.ust_emir_id = a.id) SELECT id FROM a WHERE durum IN ('planli', 'basladi') ORDER BY id DESC", [kok]);
   const kararsizlar = (kok: number) => o().sahip.sorgu<{ kayit: number; kol: number }>(
     'WITH RECURSIVE a AS (SELECT id FROM uretim_emri WHERE id = $1 UNION ALL SELECT e.id FROM uretim_emri e JOIN a ON e.ust_emir_id = a.id) SELECT h.id AS kayit, h.hedef_emir_id AS kol FROM uretim_emirleri_hatali_kaydi h JOIN a ON a.id = h.uretim_emri_id WHERE h.karar IS NULL AND h.iptal_zamani IS NULL ORDER BY h.id DESC', [kok]);
-  const kalan = (e: number, id: number) => tx(async (db) => { const hepsi = await emirler.isEmirleriGetir(db, [e]); const a = (await adimAciklari(db, hepsi, hepsi.filter((i) => i.id === id))).get(id); return a === undefined || a.giren === null ? 0 : a.giren - a.tuketim; });
+  const kalan = async (e: number, id: number) => { const s = await tx((db) => adimGirenSiniri(db, e, id)); return s.giren === null || s.ilkAdim === true ? 0 : s.giren - s.sayilan; };
 
   for (let tohum = ilk; tohum <= son; tohum += 1) test(`dizi ${String(tohum)}`, async () => {
     const r = uretec(tohum), izi: string[] = [];
