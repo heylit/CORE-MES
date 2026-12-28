@@ -156,6 +156,9 @@ export const teklifSemasi = z.object({
     iskontoYuzdesi: yuzde.nullable().optional(),
     terminGun: z.number().int().min(0).max(3650).nullable().optional(),
     enAzMiktar: eksiOlmayan.refine((d) => !/^0*(\.0*)?$/.test(d), 'En az miktar sıfırdan büyük olur.').nullable().optional(),
+    // Kalemin kendi vadesi (0 peşin) ve teslimat türü; boş olan teklifin genelidir.
+    vadeGun: z.number().int().min(0).max(3650).nullable().optional(),
+    teslimSekli: z.string().trim().max(200).nullable().optional(),
     // Kademeli fiyat (2975): "eşik ve üstü -> birim fiyat"; ilk basamak satırın kendisidir, burada en çok dört ek basamak.
     basamaklar: z.array(z.object({
       esik: eksiOlmayan.refine((d) => !/^0*(\.0*)?$/.test(d), 'Basamak eşiği sıfırdan büyük olur.'),
@@ -365,6 +368,8 @@ export const kararSemasi = z.object({
   sabitKurlar: z.array(z.object({ paraBirimi: z.enum(PARA_BIRIMLERI), kur: ondalikMetinSemasi, aylikFaizYuzdesi: ondalikMetinSemasi.nullable().optional() })).max(4),
   siparisler: z.array(siparisSemasi).max(100),
   kurKilidi: z.string().nullable().optional(),
+  // Onaya gönderildiği andaki öneri (kalem -> teklif); yalnız gönderirken yazılır, sonraki kayıtta gelen değer yok sayılır. Eski kararda boştur.
+  oneriler: z.array(z.object({ kalemId: uuid, teklifId: uuid })).max(500).optional(),
 });
 
 // Onay ve geçmiş yalnız eklenir: kayıtta yeni kimlikler eklenir, var olanlar değişmez; kişi ve zaman sunucunundur.
@@ -480,6 +485,13 @@ export const parcaliOnayaGonderGovdesi = z.object({
   karar: kararSemasi,
   ...beklenenSurum,
 });
+// Onaylayan kalemlerin bir kısmını onaylar; kalanlar notla ve seçimleriyle satın almaya döner (tek işlem).
+export const kismiOnayGovdesi = z.object({
+  ayrilanTalepId: uuid,
+  donenKalemIdleri: z.array(uuid).min(1, 'Geri dönecek kalem seçin.').max(200).refine((l) => new Set(l).size === l.length, 'Aynı kalem iki kez seçilemez.'),
+  notlar: metin(1000).refine((x) => x.trim() !== '', 'Geri dönen kalemler için neden yazın.'),
+  ...beklenenSurum,
+});
 
 export const iptaliGeriAlGovdesi = z.object({ gerekce: z.string().trim().min(1, 'Gerekçe zorunlu.').max(500), ...beklenenSurum });
 // Borç 36: siparişi verilmiş kalemin miktarı ya da birimi onay yetkilisince, gerekçeyle değişir; değişiklik talebin hareketine yazılır.
@@ -551,6 +563,9 @@ export const siparisDegistirGovdesi = z.object({
     birimFiyat: eksiOlmayan,
     beklenenTeslim: tarih.nullable().prefault(null),
     notlar: metin(500),
+    // Kalemin kendi vadesi ve teslimat türü; gönderilmeyen değişmez, boş gelen teklifin geneline döner.
+    vadeGun: z.number().int().min(0).max(3650).nullable().optional(),
+    teslimSekli: z.string().trim().max(200).nullable().optional(),
     // Satırı iptal et: teslimi olmayan satır siparişten çıkar, teslimi olan teslim alınana iner (kalan kapanır).
     iptal: z.boolean().prefault(false),
   })).min(1).max(500),
@@ -1361,6 +1376,10 @@ export const talebimSemasi = z.object({
   // 5050: talep Logo'dan alınarak açıldı; eski sunucu göndermez.
   logodanAlindi: z.boolean().optional(),
   talepEdenAdi: z.string().nullable().optional(),
+  // 5449: talebin teklif istenen, teklif veren ve sipariş verilen firmaları; alan yalnız süreç penceresinde firmayı görene gelir.
+  tedarikciler: z.array(z.string()).optional(),
+  // 5449: talebin projesinin müşterisi; alan yalnız projeleri okuyana gelir (müşterisi yoksa null).
+  musteri: z.string().nullable().optional(),
   // 4543 a: talebin kategorisi; kategorisiz talepte null, eski sunucu göndermez.
   kategori: z.string().nullable().optional(),
   benim: z.boolean().optional(),
@@ -1444,7 +1463,12 @@ export const talebimiDuzenleGovdesi = z.object({
 export const talebimGuncellemeGovdesi = talebimiDuzenleGovdesi.extend({ id: uuid });
 // 4414: kapsam "benim" kişinin kendi talepleri (ana sayfa ve sayaç), "hepsi" bütün talepler (Talepler tablosu).
 export const TALEPLERIM_KAPSAMLARI = ['benim', 'hepsi'] as const;
-export const taleplerimSorgusu = z.object({ sinir: z.coerce.number<number>().int().min(1).max(500).prefault(10), kapsam: z.enum(TALEPLERIM_KAPSAMLARI).prefault('benim') });
+// 5449: `sonra` önceki cevabın `sonraki` değeridir ("açılış zamanı|talep no"); o talepten eskileri getirir. Kimlik değil sıranın kendisi
+// gelir: sınırdaki talep arada silinse de gerisi eksiksiz okunur.
+const listeYeri = z.string().max(200).refine((x) => { const i = x.indexOf('|'); return i > 0 && i < x.length - 1 && z.iso.datetime({ offset: true }).safeParse(x.slice(0, i)).success; }, 'Liste yeri okunamadı.');
+export const taleplerimSorgusu = z.object({
+  sinir: z.coerce.number<number>().int().min(1).max(500).prefault(10), kapsam: z.enum(TALEPLERIM_KAPSAMLARI).prefault('benim'), sonra: listeYeri.optional(),
+});
 // 4414: talebin süreci (Talepler'de talep açılınca). Firma, fiyat, tutar ve onay notu yalnız satin-alma.oku (firma, not) ve
 // fiyat görende (fiyat, tutar) dolar; öteki okuyucuda alan null gelir. Geçmiş olaylar kayıttan türetilir; serbest hareket metni yalnız satın almaya.
 export const TALEP_OLAYLARI = ['acildi', 'onaya_gitti', 'onaylandi', 'reddedildi', 'teklif_istendi', 'fiyat_geldi', 'siparis_verildi', 'mal_kabul', 'iptal', 'iptal_geri', 'onay_kaldirildi', 'not'] as const;
@@ -1467,7 +1491,8 @@ export const talepSureciSemasi = z.object({
 });
 export type TalepSureci = z.output<typeof talepSureciSemasi>;
 export type TalepSebebi = (typeof TALEP_SEBEPLERI)[number];
-export const taleplerimCevabi = z.object({ talepler: z.array(talebimSemasi), toplam: z.number().int() });
+// `sonraki`: daha eski talep varsa onların okunacağı yer; yoksa alan gelmez.
+export const taleplerimCevabi = z.object({ talepler: z.array(talebimSemasi), toplam: z.number().int(), sonraki: z.string().optional() });
 
 // 898 a: ön talep. Fason: açık emrin, siparişe ve açık talebe bağlanmamış, yoksayılmamış fason iş emri. Gereken tarih adımın
 // canlı plandaki bitişidir (4702); planda değilse null, müşteri termini yalnız bilgidir. Firma rotadaki fason firmadır. Miktar emrin adedi, birim adet.
@@ -1681,6 +1706,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/siparis-ver': { govde: z.input<typeof siparisVerGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/teklifler/:teklifId/firma-bagla': { govde: z.input<typeof teklifFirmasiBaglaGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/parcali-onaya-gonder': { govde: z.input<typeof parcaliOnayaGonderGovdesi>; cevap: ParcaliOnayaGonderCevabi };
+  'POST /satin-alma-talepleri/:id/kismi-onay': { govde: z.input<typeof kismiOnayGovdesi>; cevap: ParcaliOnayaGonderCevabi };
   'POST /satin-alma-talepleri/:id/siparis-onerisi-karari': { govde: z.input<typeof siparisOnerisiKararGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/talep-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/onayi-kaldir': { govde: z.input<typeof onayiKaldirGovdesi>; cevap: Talep };
@@ -2142,6 +2168,7 @@ export type IptaliGeriAlYazimi = z.infer<typeof iptaliGeriAlGovdesi>;
 export type TalepBirlestirYazimi = z.output<typeof talepBirlestirGovdesi>;
 export type TalepAyirYazimi = z.output<typeof talepAyirGovdesi>;
 export type ParcaliOnayaGonderYazimi = z.output<typeof parcaliOnayaGonderGovdesi>;
+export type KismiOnayYazimi = z.output<typeof kismiOnayGovdesi>;
 export type ParcaliOnayaGonderGirdisi = z.input<typeof parcaliOnayaGonderGovdesi>;
 export type ParcaliOnayaGonderCevabi = z.output<typeof parcaliOnayaGonderCevabi>;
 

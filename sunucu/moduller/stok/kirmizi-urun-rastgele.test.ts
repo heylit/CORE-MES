@@ -20,7 +20,7 @@ describe('Uygunsuz malzemeden yapılmış ürün rastgele sırayla (gerçek Post
   };
   const sayilan = (i: Is): number => i.saglam + i.bekleyen + i.ret;
 
-  const yurut = async (tohum: number, izin: { hurda: boolean; fire: boolean }): Promise<void> => {
+  const yurut = async (tohum: number, izin: { hurda: boolean; fire: boolean; yeniden?: false }): Promise<void> => {
     let x = tohum * 7919;
     const zar = (n: number): number => { x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; return Math.floor((x / 2147483648) * n); };
     await yeniFreze();
@@ -76,7 +76,7 @@ describe('Uygunsuz malzemeden yapılmış ürün rastgele sırayla (gerçek Post
       },
       kapat: async () => {
         if (acik.length === 0) return null;
-        const [k] = acik.splice(zar(acik.length), 1), mrb = zar(3) === 0 ? YENIDEN : TAMIR;
+        const [k] = acik.splice(zar(acik.length), 1), mrb = zar(3) === 0 && izin.yeniden !== false ? YENIDEN : TAMIR;
         return `${mrb} ${await kapatan(k!, mrb, (n) => (zar(3) === 0 ? zar(n + 1) : n))}`;
       },
       hurda: async () => { if (!izin.hurda || acik.length === 0) return null; const [k] = acik.splice(zar(acik.length), 1), u = urunun.get(k!); await kapat(k!, 'Hurda'); if (u === undefined) hurdali = true; else u.hurda += (await kalite(u.urun))[2]; return u === undefined ? 'hurda' : `hurda, ürünü ${String(isler.indexOf(u))}`; },
@@ -120,6 +120,13 @@ describe('Uygunsuz malzemeden yapılmış ürün rastgele sırayla (gerçek Post
       // Açıklar en çok adetle kapanır, sonra her lota son bir uygunsuzluk açılıp yine en çok adetle kapanır.
       siradaki = 'hepsi tamir';
       for (const k of acik.splice(0)) await kapatan(k, TAMIR, enCok);
+      // 5471: malzemenin son kapanışı, onu hangi uygunsuzluk almış olursa olsun ondan yapılan ürünü de sorar; kendi uygunsuzluğu hiç açılmamış ürün kırmızı kalmaz.
+      if (izin.yeniden === false && topla(await kalite(malzeme)) > 0) {
+        siradaki = 'malzemenin son kapanışı';
+        await ac(`orn-kr-${String(tohum)}-malzeme`, malzeme);
+        await kapatan(`orn-kr-${String(tohum)}-malzeme`, TAMIR, enCok);
+        for (const [n, i] of isler.entries()) if (![...urunun.values()].includes(i)) assert.equal((await kalite(i.urun))[2], i.ret, `iş ${String(n)}: sorulmamış ürün kırmızı kaldı`);
+      }
       for (const [n, parti] of lotlar().entries()) {
         if (topla(await kalite(parti)) === 0) continue;
         const k = `orn-kr-${String(tohum)}-son-${String(n)}`;
@@ -146,6 +153,7 @@ describe('Uygunsuz malzemeden yapılmış ürün rastgele sırayla (gerçek Post
     ['hurda kararı ve çıkış yokken sonunda ürün sayaçlarla aynıdır', { hurda: false, fire: false }, 1],
     ['kırmızı ürün hurdaya çıkarken', { hurda: false, fire: true }, 1001],
     ['Hurda kararı ve çıkış varken', { hurda: true, fire: true }, 2001],
+    ['bütün uygunsuzluklar Tamir ile kapanırken', { hurda: false, fire: false, yeniden: false }, 3021],
   ] as const) {
     for (let n = ilk || 1; n <= (son ?? 4); n += 1) test(`U32 ${ad}, sıra ${String(bas + n - 1)}`, () => yurut(bas + n - 1, izin));
   }

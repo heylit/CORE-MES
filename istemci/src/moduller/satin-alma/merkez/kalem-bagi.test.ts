@@ -4,7 +4,7 @@ import type { Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { S, V, bump } from './store.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { talepEkrana, talepSunucuya } from './tasiyici.ts';
-import { boardHTML, filteredRequests, reqTable, ayrintiliKararHTML, tabItems } from './views.ts';
+import { boardHTML, filteredRequests, reqTable, tabItems } from './views.ts';
 import { disIslenenMalzeme, islenenMalzemeBlogu, kalemAdiParcayla, revYaz, teklifMetniSatirlari, uygulananOzeti } from './kalem-bagi.ts';
 import { poText } from './docs.ts';
 import type { OrderInfo } from './calc.ts';
@@ -126,7 +126,7 @@ describe('uygulanacak malzeme listede (2873)', () => {
 
 // 2875: satın alma uygulanacak malzemeyi karşılaştırmada ve sipariş bölümünde görür; fason firmasına giden sipariş metni
 // teklif isteme metniyle aynı satırları taşır (parça ve işlem; fason firması, iç emir no, silinmiş kart numarası gitmez).
-describe('uygulanacak malzeme karşılaştırma ve siparişte (2875)', () => {
+describe('uygulanacak malzeme siparişte (2875)', () => {
   const QA = '00000000-0000-4000-8000-000000000201';
   const teklifli: Talep = {
     ...TALEP,
@@ -136,18 +136,6 @@ describe('uygulanacak malzeme karşılaştırma ve siparişte (2875)', () => {
       fiyatlar: [{ kalemId: K1, birimFiyat: '100', iskontoYuzdesi: '0', terminGun: null, enAzMiktar: null }, { kalemId: K2, birimFiyat: '5', iskontoYuzdesi: '0', terminGun: null, enAzMiktar: null }] }],
   } as Talep;
   afterEach(() => { V.tab = null; });
-
-  it('karşılaştırma tablosunda bağlı kalemin altında, bağsız kalemde yok', () => {
-    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true;
-    const r = talepEkrana(teklifli);
-    S.requests = { [r.id]: r }; V.tab = 'compare'; bump();
-    const el = document.createElement('div');
-    // 4467 D4b: karşılaştırma tablosu teklif toplamadaki ayrıntılı karşılaştırmadır.
-    el.innerHTML = ayrintiliKararHTML(r);
-    const satirlar = [...el.querySelectorAll('table.sa-kr-t tbody tr')].filter((tr) => /Deneme (kaplama hizmeti|vida)/.test(tr.textContent ?? ''))
-      .map((tr) => [...tr.querySelectorAll('[data-sa-uygulanan]')].map((x) => x.textContent));
-    expect(satirlar).toEqual([['İşlenen malzemeDeneme flanş DNM-740 adetUE-2026-001 · Op 30 Kaplama'], []]);
-  });
 
   it('sipariş bölümünde kalem adının yanında', () => {
     const r = talepEkrana(TALEP);

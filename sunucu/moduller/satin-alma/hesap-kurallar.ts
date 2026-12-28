@@ -2,6 +2,7 @@
 // karşılığıdır (1094 b): onaya, siparişe ve rapora giden sayı tek yerde hesaplanır. Kalem ayrıntısı 1099 a ile gelir.
 import { vadeIndirimCarpani } from '#paylasilan/sozlesme/finans.ts';
 import type { Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
+import { kalemVadesi } from '#paylasilan/teklif-kosulu.ts';
 
 export type Kriter = 'maliyet' | 'termin' | 'tedarikci' | 'garanti';
 export type Agirliklar = Readonly<Record<Kriter, number>>;
@@ -58,6 +59,7 @@ export interface TeklifHesabi {
   digerMasraf: number;
   toplam: number;
   tlToplam: number | null;
+  // Teklifin genel vadesiyle; nakliye ve masraf bununla indirgenir. Kalem kendi vadesiyle indirgenir.
   carpan: number;
   bugunkuDeger: number | null;
   vadeKazanci: number | null;
@@ -87,18 +89,19 @@ export function teklifHesabi(q: HesapTeklifi, kalemler: readonly HesapKalemi[], 
   const genel = kirp((sayi(q.iskontoYuzdesi) ?? 0) / 100, 0, 1);
   const faiz = o.aylikFaiz(q.paraBirimi);
   const avans = kirp((sayi(q.avansYuzdesi) ?? 0) / 100, 0, 1);
-  const vadeli = q.vadeGun > 0 && avans < 1;
+  const vadeli = enUzunVade(q) > 0 && avans < 1;
   // 1383 a: vadeli kısım basit faizle, 365 günlük yılla indirgenir (finansmanın tek tanımı).
-  const carpan = avans + (1 - avans) * vadeIndirimCarpani(faiz ?? 0, q.vadeGun);
+  const vadeCarpani = (gun: number) => avans + (1 - avans) * vadeIndirimCarpani(faiz ?? 0, gun);
+  const carpan = vadeCarpani(q.vadeGun);
   const fiyat = new Map(q.fiyatlar.map((f) => [f.kalemId, f]));
-  const ham: { kalemId: string; birimFiyat: number; alinanMiktar: number; satirTutari: number; termin: number | null }[] = [];
+  const ham: { kalemId: string; birimFiyat: number; alinanMiktar: number; satirTutari: number; termin: number | null; carpan: number }[] = [];
   for (const k of kalemler) {
     const f = fiyat.get(k.id);
     if (f === undefined) continue;
     const alinanMiktar = Math.max(sayi(k.miktar) ?? 0, sayi(f.enAzMiktar) ?? 0);
     const birimFiyat = etkinBirimFiyat(f, alinanMiktar);
     const satir = kirp((sayi(f.iskontoYuzdesi) ?? 0) / 100, 0, 1);
-    ham.push({ kalemId: k.id, birimFiyat, alinanMiktar, satirTutari: birimFiyat * alinanMiktar * (1 - satir), termin: f.terminGun ?? q.terminGun });
+    ham.push({ kalemId: k.id, birimFiyat, alinanMiktar, satirTutari: birimFiyat * alinanMiktar * (1 - satir), termin: f.terminGun ?? q.terminGun, carpan: vadeCarpani(kalemVadesi(q, f)) });
   }
   const araToplam = ham.reduce((t, x) => t + x.satirTutari, 0);
   const net = araToplam * (1 - genel);
@@ -106,7 +109,9 @@ export function teklifHesabi(q: HesapTeklifi, kalemler: readonly HesapKalemi[], 
   const digerMasraf = Number(q.digerMasraf) + (sayi(q.baskaMasraf) ?? 0);
   const toplam = net + nakliye + digerMasraf;
   const tlToplam = kur === null ? null : toplam * kur;
-  const bugunkuDeger = tlToplam === null ? null : tlToplam * carpan;
+  // Vadesi genelden ayrılan kalemler yalnız kendi farkını getirir; ayrılan yoksa sonuç tek vadeli hesabın aynısıdır.
+  const vadeFarki = ham.reduce((t, x) => t + x.satirTutari * (1 - genel) * (x.carpan - carpan), 0);
+  const bugunkuDeger = tlToplam === null || kur === null ? null : tlToplam * carpan + vadeFarki * kur;
   const terminler = ham.flatMap((x) => (x.termin === null ? [] : [x.termin]));
   return {
     teklifId: q.id, kur, araToplam, net, nakliye, digerMasraf, toplam, tlToplam, carpan, bugunkuDeger,
@@ -115,7 +120,7 @@ export function teklifHesabi(q: HesapTeklifi, kalemler: readonly HesapKalemi[], 
     kapsanan: ham.length,
     satirlar: ham.map((x) => ({
       kalemId: x.kalemId, birimFiyat: x.birimFiyat, alinanMiktar: x.alinanMiktar, tutar: x.satirTutari * (1 - genel),
-      bugunkuDegerTl: kur === null ? Number.NaN : x.satirTutari * (1 - genel) * kur * carpan, termin: x.termin,
+      bugunkuDegerTl: kur === null ? Number.NaN : x.satirTutari * (1 - genel) * kur * x.carpan, termin: x.termin,
     })),
     termin: terminler.length > 0 ? Math.max(...terminler) : null,
   };
@@ -208,10 +213,17 @@ export function enIyiBolme(kalemler: readonly HesapKalemi[], hesaplar: readonly 
   return enIyi;
 }
 
+// Teklifin indirgenen en uzun vadesi: fiyatlı kalemlerin, masraf varsa genelin. Kendi vadesi olan kalem yoksa geneldir.
+export function enUzunVade(q: Pick<HesapTeklifi, 'vadeGun' | 'fiyatlar' | 'nakliye' | 'nakliyeDahil' | 'digerMasraf' | 'baskaMasraf'>): number {
+  if (q.fiyatlar.every((f) => f.vadeGun == null)) return q.vadeGun;
+  const masraf = (q.nakliyeDahil ? 0 : Number(q.nakliye)) + Number(q.digerMasraf) + (sayi(q.baskaMasraf) ?? 0);
+  return Math.max(...q.fiyatlar.map((f) => kalemVadesi(q, f)), masraf > 0 ? q.vadeGun : 0);
+}
+
 // Bir vadeli teklifin para biriminde faiz yoksa o teklif indirgenemez; ötekiler indirgenirse vade yalnız onlara avantaj olur.
 // Karşılaştırma eşit tabanda kalsın diye o durumda hiçbir teklif indirgenmez (her biri vadeHesabaKatilmadi ile söylenir).
-export function esitVadeOrtami<T extends Pick<HesapOrtami, 'aylikFaiz'>>(teklifler: readonly Pick<HesapTeklifi, 'paraBirimi' | 'vadeGun' | 'avansYuzdesi'>[], o: T): T {
-  const eksik = teklifler.some((q) => q.vadeGun > 0 && (sayi(q.avansYuzdesi) ?? 0) < 100 && o.aylikFaiz(q.paraBirimi) === null);
+export function esitVadeOrtami<T extends Pick<HesapOrtami, 'aylikFaiz'>>(teklifler: readonly (Pick<HesapTeklifi, 'paraBirimi' | 'avansYuzdesi'> & Parameters<typeof enUzunVade>[0])[], o: T): T {
+  const eksik = teklifler.some((q) => enUzunVade(q) > 0 && (sayi(q.avansYuzdesi) ?? 0) < 100 && o.aylikFaiz(q.paraBirimi) === null);
   return eksik ? { ...o, aylikFaiz: () => null } : o;
 }
 

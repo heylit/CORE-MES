@@ -2,7 +2,7 @@ import type { SiparisLogoOzeti } from "#paylasilan/sozlesme/logo.ts";
 import type { OdemePlaniSatiri, SiparisTakibiCevabi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi } from "#paylasilan/sozlesme/stok.ts";
 import type { OrderInfo } from "./calc.ts";
-import { siparisEtiketi, supName } from "./calc.ts";
+import { kalemVadeleri, siparisEtiketi, supName } from "./calc.ts";
 import { backend, scheduleRender } from "./store.ts";
 import { ApiHatasi } from "../../../ortak/veri/api.ts";
 import { farkMetni, faturaOzeti, irsaliyeOzeti, logoOzetleriniOku, miktarMetni, type LogoOzetleri } from "./logo-ozeti.ts";
@@ -101,7 +101,7 @@ function logoKalemTablosu(o: OrderInfo, logo: LogoOzetleri | null): string {
 // 3766: vadesiz (peşin) teklifin kalan ödemesi teslimde ödenir; "Vadeli" yazılmaz. Teklifte yöntem yoksa plan banka havalesi varsayar
 // (ui.ts teklif formu); bu varsayım ekranda söylenir, teklifte yazılmış gibi görünmez.
 function odemeTuru(o: OrderInfo, p: OdemePlaniSatiri): string {
-  return p.tur === "avans" ? "Avans" : o.q.payDays ? "Vadeli" : "Peşin (teslimde)";
+  return p.tur === "avans" ? "Avans" : kalemVadeleri(o.q, o.items.map((it) => it.id)).at(-1) ? "Vadeli" : "Peşin (teslimde)";
 }
 function odemeSekli(o: OrderInfo, p: OdemePlaniSatiri): string {
   return !o.q.payMethod && p.yontem === "banka" ? `${ODEME_SEKLI.banka} (teklifte belirtilmedi)` : ODEME_SEKLI[p.yontem];

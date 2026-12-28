@@ -27,7 +27,7 @@ const siparis = (satirlar: readonly Satir[], ek: { iskonto?: number; nakliye?: n
   } as unknown as PurchaseRequest;
 };
 const KAYNAK = { ayar: { teslimYeri: '', kdvOrani: '' }, tedarikci: { ad: '', eposta: '' }, kurum: { unvan: '', eposta: '' } } as unknown as SiparisEmriKaynagi;
-const belgeToplami = (r: PurchaseRequest): number | null => siparisEmriToplami(siparisEmriGirdisi(r, awardOrders(r)[0]!, '', '', KAYNAK)).ara;
+const belgeToplami = (r: PurchaseRequest): number | null => siparisEmriToplami(siparisEmriGirdisi(r, awardOrders(r)[0]!, '', KAYNAK)).ara;
 const kaydet = (...l: PurchaseRequest[]) => { S.requests = Object.fromEntries(l.map((r) => [r.id, r])); bump(); };
 
 afterEach(() => { S.requests = {}; bump(); });
@@ -98,7 +98,7 @@ describe('5264: siparişin tutarı tek hesaptan', () => {
 // Mal 120, tedarikçiye 50, başkasına (ör. gümrükçü) 120.
 describe('5259: tedarikçiye ödenen masraf siparişin, başkasına ödenen yalnız maliyetindir', () => {
   const ORNEK = [{ fiyat: 10, miktar: 10 }, { fiyat: 5, miktar: 4 }];
-  const belgesi = (r: PurchaseRequest) => { const kutu = document.createElement('div'); kutu.innerHTML = siparisEmriHTML(siparisEmriGirdisi(r, awardOrders(r)[0]!, '', '', { ...KAYNAK, ayar: { ...BOS_SIPARIS_EMRI_AYARI, kdvOrani: '20' } }), BOS_SIPARIS_EMRI_AYARI, null); return [...kutu.querySelectorAll('tfoot tr')].map((x) => [x.children[0]!.textContent, x.children[1]!.textContent]); };
+  const belgesi = (r: PurchaseRequest) => { const kutu = document.createElement('div'); kutu.innerHTML = siparisEmriHTML(siparisEmriGirdisi(r, awardOrders(r)[0]!, '', { ...KAYNAK, ayar: { ...BOS_SIPARIS_EMRI_AYARI, kdvOrani: '20' } }), BOS_SIPARIS_EMRI_AYARI, null); return [...kutu.querySelectorAll('tfoot tr')].map((x) => [x.children[0]!.textContent, x.children[1]!.textContent]); };
 
   it('Sipariş Emri, metin, liste ve açık sipariş 170; teklif toplamı, onay ve harcama 290', () => {
     const r = siparis(ORNEK, { tedarikciye: 50, baskasina: 120 });

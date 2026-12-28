@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { S, V } from './store.ts';
-import { evaluate } from './calc.ts';
-import { secimFormu, taslak } from './karar-matrisi.ts';
+import { kalemiSec, secimFormu } from './karar-matrisi.ts';
 import { closeModal } from './ui.ts';
 import { YAZAN_OTURUM, ekranliBagla, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 
@@ -45,8 +44,8 @@ it('5284: onay formu ilk basışta açılır; logo okunamazsa logosuz açılır 
   const form = () => document.querySelector<HTMLElement>('#modal-root .doc-onay-formu');
   const ac = async () => { closeModal(); secimFormu(S.requests[T]!); await vi.waitFor(() => expect(form()).not.toBeNull()); return form()!; };
 
-  // Karara girmeyen kalem forma yazılmaz ama kaldığı söylenir.
-  taslak(S.requests[T]!, evaluate(S.requests[T]!)).dahil[K2] = false;
+  // Seçilmeyen kalem forma yazılmaz ama kaldığı söylenir.
+  kalemiSec(S.requests[T]!, K, Q);
   const logosuz = await ac();
   expect(logosuz.textContent).toContain('Kalan 1 kalem bu karara girmiyor');
   expect(logosuz.textContent).toContain('ORN-MIL-20');

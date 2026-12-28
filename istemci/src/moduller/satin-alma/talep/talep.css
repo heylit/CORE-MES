@@ -405,11 +405,14 @@
 .sa-tl-kalem > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Uzun malzeme adının sonundaki ölçü (M8x20) kesilmesin diye ad iki satıra iner. */
 .sa-tl-kalem > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.sa-tl-kalem > span:last-child { white-space: normal; overflow-wrap: anywhere; }
 .sa-taleplerim .tc-tablo tr[data-tur~="eslesen"] > td[data-sutun="talep"] { font-weight: 600; box-shadow: inset 2px 0 0 var(--hazard); }
 /* Menü açıkken 1280'de, menü daralınca 985'te Talep, Durum ve termin kaydırmadan görünsün diye Talep daralır. */
 @media (min-width: 768px) and (max-width: 1439px) {
   .sa-taleplerim [data-kaydir] td[data-sutun="talep"] .tc-tablo-kes { max-inline-size: calc(var(--menu-genis) * .65); }
 }
+/* Listenin en yeni taleplerden kurulduğunu söyleyen satır. */
+.sa-tl-eski { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-start: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 /* Kart görünümünde kalemin alanı talebin sütun adıyla değil kendi adıyla okunur. */
 .sa-taleplerim [data-kip="kart"] .sa-tl-kalem { justify-items: end; text-align: end; }
 .sa-taleplerim [data-kip="kart"] td[data-sutun="termin"] .sa-tl-termin { justify-content: flex-end; max-inline-size: none; }

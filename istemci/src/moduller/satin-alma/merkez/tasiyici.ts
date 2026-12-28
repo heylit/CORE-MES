@@ -16,7 +16,7 @@ import { ucCagrisi } from '../../../ortak/veri/uc-cagrisi.ts';
 import { ayrintiyiBirlestir, kartSatirlariniHazirla } from './kart-satirlari.ts';
 import { FIRMA_KARTLARI, S, applyLocal, notify, scheduleRender, type Backend, type Coll, type Entity, type Transport } from './store.ts';
 import type {
-  AppUser, ApprovalLimit, Approval, Award, AwardOrder, Currency, ExcessLine, Material, Priority, PurchaseRequest, Quality, Quote, RequestStatus, Settings, SimScenario,
+  AppUser, ApprovalLimit, Approval, Award, AwardOrder, Currency, ExcessLine, Material, Priority, LineTerms, PurchaseRequest, Quality, Quote, RequestStatus, Settings, SimScenario,
   Supplier, SupplierStatus,
 } from './tipler.ts';
 
@@ -52,6 +52,14 @@ const ond = (n: number, basamak = 4): string => {
 };
 const ondN = (n: number | null | undefined, basamak = 4): string | null => (n === null || n === undefined || Number.isNaN(n) ? null : ond(n, basamak));
 const sayi = (d: string | null | undefined): number | null => (d === null || d === undefined ? null : Number(d));
+type FiyatSatiri = TalepGovdesi['teklifler'][number]['fiyatlar'][number];
+const kosulluMu = (f: Pick<FiyatSatiri, 'iskontoYuzdesi' | 'terminGun' | 'vadeGun' | 'teslimSekli'>): boolean =>
+  [f.iskontoYuzdesi, f.terminGun, f.vadeGun, f.teslimSekli].some((x) => x !== null && x !== undefined);
+// Yalnız ekranın tuttuğu alan gider: gönderilmeyen saklananı korur, boş (null) kalemi teklifin geneline döndürür.
+const kosulGovdesi = (k: LineTerms | undefined): Pick<FiyatSatiri, 'iskontoYuzdesi' | 'terminGun' | 'vadeGun' | 'teslimSekli'> => ({
+  ...(k?.disc !== undefined ? { iskontoYuzdesi: ondN(k.disc, 3) } : {}), ...(k?.lead !== undefined ? { terminGun: k.lead } : {}),
+  ...(k?.pay !== undefined ? { vadeGun: k.pay } : {}), ...(k?.term !== undefined ? { teslimSekli: k.term } : {}),
+});
 const tarihN = (d: string | undefined | null): string | null => (d ? d : null);
 const ms = (iso: string): number => (iso ? Date.parse(iso) : Date.now());
 
@@ -89,6 +97,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       ...(o.oneri ? { oneri: { atama: Object.fromEntries(o.oneri.atama.map((x) => [x.kalemId, x.teklifId])), gerekce: o.oneri.gerekce } } : {}),
     })),
     lessons: k.ogrenilenler,
+    ...(k.oneriler?.length ? { suggested: Object.fromEntries(k.oneriler.map((o) => [o.kalemId, o.teklifId])) } : {}),
     fx: Object.fromEntries(k.sabitKurlar.map((s) => [s.paraBirimi, Number(s.kur)])),
     kurKilidi: k.kurKilidi ?? null,
     sabitFaiz: Object.fromEntries(k.sabitKurlar.map((s) => [s.paraBirimi, s.aylikFaizYuzdesi == null ? null : Number(s.aylikFaizYuzdesi)])),
@@ -153,6 +162,8 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       id: q.id, supplierId: q.firmaId === null ? '' : String(q.firmaId), supplierName: q.tedarikciAdi, date: q.teklifTarihi, validUntil: q.gecerlilik ?? '',
       currency: q.paraBirimi, fxRate: sayi(q.kur), prices: Object.fromEntries(q.fiyatlar.map((f) => [f.kalemId, Number(f.birimFiyat)])),
       ...(q.fiyatlar.some((f) => f.enAzMiktar) ? { minQty: Object.fromEntries(q.fiyatlar.filter((f) => f.enAzMiktar).map((f) => [f.kalemId, Number(f.enAzMiktar)])) } : {}),
+      ...(q.fiyatlar.some(kosulluMu) ? { lineTerms: Object.fromEntries(q.fiyatlar.filter(kosulluMu).map((f) => [f.kalemId,
+        { disc: sayi(f.iskontoYuzdesi ?? null), lead: f.terminGun ?? null, pay: f.vadeGun ?? null, term: f.teslimSekli ?? null }])) } : {}),
       ...(q.fiyatlar.some((f) => f.alternatif) ? { alternatives: Object.fromEntries(q.fiyatlar.filter((f) => f.alternatif).map((f) => [f.kalemId, f.alternatif!])) } : {}),
       ...(q.fiyatlar.some((f) => f.talepDegisimi) ? { talepDegisimi: Object.fromEntries(q.fiyatlar.flatMap((f) => (f.talepDegisimi ? [[f.kalemId, f.talepDegisimi]] : []))) } : {}),
       ...(q.fiyatlar.some((f) => f.alternatifSonucu) ? { altResults: Object.fromEntries(q.fiyatlar.filter((f) => f.alternatifSonucu).map((f) => [f.kalemId, f.alternatifSonucu!])) } : {}),
@@ -272,6 +283,7 @@ export function talepSunucuya(r: PurchaseRequest): TalepGovdesi {
         kalemId, birimFiyat: ond(p),
         // Basamak yalnız ekran tuttuysa gider; gönderilmeyen alan sunucuda saklananı korur.
         ...(q.minQty && kalemId in q.minQty ? { enAzMiktar: ondN(q.minQty[kalemId] ?? null) } : {}),
+        ...kosulGovdesi(q.lineTerms?.[kalemId]),
         // 3437 a: alternatif yalnız ekran tuttuysa gider (null siler); gönderilmeyen alan sunucuda saklananı korur.
         ...(q.alternatives && kalemId in q.alternatives ? { alternatif: q.alternatives[kalemId] ?? null } : {}),
         ...(q.tiers?.[kalemId] ? { basamaklar: q.tiers[kalemId]!.filter((t) => t.min > 0 && t.price >= 0).map((t) => ({ esik: ond(t.min), birimFiyat: ond(t.price) })) } : {}),
@@ -283,6 +295,7 @@ export function talepSunucuya(r: PurchaseRequest): TalepGovdesi {
       gerekce: a.reason ?? '', kararVerenKisiId: sun?.kararVeren ?? benim, kararTarihi: a.decidedAt, ogrenilenler: a.lessons ?? '',
       sabitKurlar: Object.entries(a.fx ?? {}).filter(([c]) => c !== 'TRY').map(([c, k]) => ({ paraBirimi: c as Currency, kur: ond(k, 6) })),
       siparisler,
+      ...(a.suggested ? { oneriler: Object.entries(a.suggested).map(([kalemId, teklifId]) => ({ kalemId, teklifId })) } : {}),
     },
     // Onay ve geçmiş yalnız eklenir: kişi ve zaman sunucunun.
     onaylar: (a?.approvals ?? []).map((o) => ({
@@ -583,6 +596,24 @@ const backend: Backend = {
         const ayrilanTalepId = yeniIstekKimligi();
         const c = await korumali((deneme) => uc.post('/satin-alma-talepleri/:id/parcali-onaya-gonder', {
           ...deneme, parametre: { id }, govde: { ayrilanTalepId, kalanKalemIdleri: [...kalanKalemIdleri], karar, surum: sun.surum },
+        }));
+        applyLocal('requests', c.ayrilan.id, talepEkrana(c.ayrilan));
+        applyLocal('requests', id, talepEkrana(c.kaynak));
+        return { ayrilanId: c.ayrilan.id, ayrilanNo: c.ayrilan.no };
+      } catch (h) {
+        await hata(h);
+        return null;
+      }
+    });
+  },
+  kismiOnayVer(id, donenKalemIdleri, notlar) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return null;
+      try {
+        const ayrilanTalepId = yeniIstekKimligi();
+        const c = await korumali((deneme) => uc.post('/satin-alma-talepleri/:id/kismi-onay', {
+          ...deneme, parametre: { id }, govde: { ayrilanTalepId, donenKalemIdleri: [...donenKalemIdleri], notlar, surum: sun.surum },
         }));
         applyLocal('requests', c.ayrilan.id, talepEkrana(c.ayrilan));
         applyLocal('requests', id, talepEkrana(c.kaynak));

@@ -3,7 +3,7 @@ import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alm
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
 import { talepEkrana } from './tasiyici.ts';
-import { ekranliBagla, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
+import { ekranliBagla, karsilastirma, sekme, talebiAc, talepYuklendi } from './test-ekrani.ts';
 
 // 3100: kg stoklu çubukta sunucunun verdiği yaklaşık adet merkezde kalem satırının altında görünür; karşılığı olmayan kalemde görünmez.
 const K1 = '00000000-0000-4000-8000-0000000003c1';
@@ -36,10 +36,7 @@ const acilis: AcilisCevabi = {
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
-// Kalemin miktar satırı ("10 kg ...") hangi öğede yazıyorsa onlar; karşılık aynı öğenin içindedir.
-// Paylaştırma tablosu (.simt) kapsam dışıdır: Kurgu ve ön izlemede orada karşılık yok.
-const miktarSatirlari = (kok: ParentNode, miktar: string) =>
-  [...kok.querySelectorAll<HTMLElement>('.sub')].filter((e) => !e.closest('table.simt')).map((e) => e.textContent ?? '').filter((s) => s.startsWith(miktar));
+const kalemHucresi = (kok: ParentNode, kalem: string) => karsilastirma(kok)!.querySelector(`b[title="${kalem}"]`)?.parentElement?.textContent;
 
 describe('3100 merkezde kalem karşılığı', () => {
   it('taşıyıcı sunucunun karşılığını yalnız kendi kalemine yazar', () => {
@@ -48,7 +45,7 @@ describe('3100 merkezde kalem karşılığı', () => {
     expect(talepEkrana({ ...t, kalemKarsiliklari: undefined }).items.every((i) => i.karsilik === undefined)).toBe(true);
   });
 
-  it('teklif karşılaştırma ve karar dağılımı satırında karşılığı olan kalemde "≈ 4 adet" görünür, olmayanda görünmez', async () => {
+  it('karşılaştırma tablosunda karşılığı olan kalemde "≈ 4 adet" görünür, olmayanda görünmez', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(acilis), { status: 200, headers: { 'content-type': 'application/json' } })));
     const kok = document.createElement('div');
     document.body.append(kok);
@@ -57,15 +54,9 @@ describe('3100 merkezde kalem karşılığı', () => {
     talebiAc(t.id);
     await vi.waitFor(() => expect(sekme(kok, 'compare')).not.toBeNull());
     sekme(kok, 'compare')!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
-
-    // Tek tablo (geniş) ve telefon listesi (dar): ikisi de kalemin miktar satırını yazar.
-    const cubuk = miktarSatirlari(kok, '10 kg');
-    expect(cubuk.length).toBeGreaterThanOrEqual(2);
-    expect(cubuk.every((s) => s.includes('(≈ 4 adet)'))).toBe(true);
-    const levha = miktarSatirlari(kok, '7 kg');
-    expect(levha.length).toBeGreaterThanOrEqual(2);
-    expect(levha.some((s) => s.includes('≈'))).toBe(false);
+    await vi.waitFor(() => expect(karsilastirma(kok)).not.toBeNull());
+    expect(kalemHucresi(kok, 'Deneme çubuk')).toBe('Deneme çubuk10 kg (≈ 4 adet)');
+    expect(kalemHucresi(kok, 'Deneme levha')).toBe('Deneme levha7 kg');
     kapat();
   });
 });

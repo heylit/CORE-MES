@@ -1,0 +1,81 @@
+import type { ReactNode } from 'react';
+import { Simge } from '../../../ortak/arayuz/index.ts';
+import { secilemezAlternatif } from '../merkez/alternatif.ts';
+import { basamakFiyati, itemLineCost, kiyaslanamaz, kurVar, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
+import { birimTL, fiyatSapmasi, kalemGecikmesi, type TeklifSutunu } from '../merkez/teklif-sutunlari.ts';
+import { gecerliKosul, istenmedi } from '../merkez/teklif-yazimi.ts';
+import type { Currency, PurchaseRequest, Quote, RequestItem } from '../merkez/tipler.ts';
+import { money, numIn } from '../merkez/util.ts';
+
+export const yuzdeMetni = (n: number) => `${n > 0 ? '+' : '−'}%${Math.min(Math.abs(n), 999).toLocaleString('tr-TR', { maximumFractionDigits: 0 })}`;
+/** Karşılaştırma para birimi: TL tutar bu kura bölünür; kur yoksa çağıran TL'ye döner. */
+export interface HedefPara { birim: Currency; kur: number }
+export const hedefTutar = (tl: number, h: HedefPara) => money(tl / h.kur, h.birim, 0);
+
+function KosulSatiri({ q, id, gecikme }: { q: Quote; id: string; gecikme: number | null }) {
+  const k = gecerliKosul(q, id), baska = k.term !== '' && k.term !== q.deliveryTerm;
+  const aciklama = [k.lead === null ? 'Teslim süresi yok' : `Teslim ${String(k.lead)} gün`, k.pay ? `${String(k.pay)} gün vade` : 'peşin', k.term || 'teslimat türü yok', k.disc ? `satır iskontosu %${numIn(k.disc)}` : '', gecikme === null ? '' : `bugün sipariş verilirse ihtiyaç tarihini ${String(gecikme)} gün geçer`].filter(Boolean).join(', ');
+  return <small className="tk-kosul" title={aciklama}>{baska && <Simge ad="truck" />}{gecikme !== null && <Simge ad="alert" />}<span data-gec={gecikme === null ? undefined : ''}>{k.lead === null ? 'termin yok' : `${String(k.lead)} g`}</span><span>{`· ${k.pay ? `${String(k.pay)} g vade` : 'peşin'}`}</span></small>;
+}
+
+/** Kutudaki küçük etiketler: fiyatın olduğu gibi okunmaması gereken durumlar; ayrıntı ipucunda ve formdadır. */
+function etiketler(q: Quote, it: RequestItem): { ad: string; aciklama: string }[] {
+  const l: { ad: string; aciklama: string }[] = [], alt = q.altResults?.[it.id], basamak = q.tiers?.[it.id]?.length ?? 0, enAz = q.minQty?.[it.id] ?? null, degisen = q.talepDegisimi?.[it.id];
+  if (degisen === 'fiyat') l.push({ ad: 'Talep değişti', aciklama: 'Fiyat talebin eski hâline verildi; yenileyin ya da geçerli sayın' });
+  if (degisen === 'termin') l.push({ ad: 'Tarih değişti', aciklama: 'İhtiyaç tarihi değişti; teslim süresi eski' });
+  if (alt && alt.sonuc !== 'ayni') l.push({ ad: 'Alternatif', aciklama: secilemezAlternatif(alt) ? 'Alternatif ürün, onaylanmadı' : 'İstenenden farklı ürün teklif edildi' });
+  if (basamak) l.push({ ad: 'Kademeli', aciklama: 'Fiyat miktara göre değişir; bu miktarın fiyatı yazılıdır' });
+  if (enAz !== null && enAz > (it.qty ?? 0)) l.push({ ad: `En az ${numIn(enAz)}`, aciklama: `En az ${numIn(enAz)} ${it.unit} alınır; tutar bununla hesaplanır` });
+  return l;
+}
+
+export interface HucreGirdisi {
+  r: PurchaseRequest; s: TeklifSutunu; x: EvalRow | undefined; it: RequestItem; hedef: HedefPara; son: PriceEntry | undefined;
+  fiyatGorur: boolean; secili: boolean; oneri: boolean;
+  /** Verilirse kutu formu açar ya da boş hücre teklif girer. */
+  ac?: (() => void) | undefined;
+  /** Verilirse sağdaki daire seçer; `secilmez` dolu ise daire pasiftir ve nedenini söyler. */
+  sec?: (() => void) | undefined; secilmez?: string | null;
+  /** Kutunun içinde tedarikçi adı da yazılsın (telefon). */
+  adli?: boolean;
+}
+/** Kalem ile teklifin kesiştiği kutu. Gövdesi teklif formunu açar, sağındaki daire kalemi bu tedarikçiye verir. */
+export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, oneri, ac, sec, secilmez = null, adli = false }: HucreGirdisi) {
+  const ad = adli ? <span className="tk-ad" title={s.ad}>{s.kisa}</span> : null, q = s.q, bos = (metin: ReactNode) => <span className="tk-hucre tk-duz tk-bos">{ad}<span>{metin}</span></span>;
+  if (istenmedi(r, s.firmaId, it.id) && q?.prices[it.id] === undefined) return bos('istenmedi');
+  if (!fiyatGorur) return q ? <span className="tk-hucre tk-duz">{ad}<span>Teklif verdi</span><KosulSatiri q={q} id={it.id} gecikme={kalemGecikmesi(r, q, it)} /></span> : bos('teklif yok');
+  const fiyat = q?.prices[it.id], satir = x?.c.lines[it.id];
+  if (!q || !x || fiyat === undefined || !satir) {
+    return ac ? <button type="button" className="tk-hucre tk-bos" aria-label={`${it.name}: ${s.ad} teklif gir`} onClick={ac}>{ad}<span className="tk-gir"><Simge ad="plus" />Teklif gir</span></button> : bos('teklif yok');
+  }
+  const kurlu = kurVar(r, q), net = kurlu ? birimTL(x, it.id) : null, notlar = etiketler(q, it), gecikme = kalemGecikmesi(r, q, it);
+  // Alternatif ürünün, başka birimden ya da kuru bilinmeyen alışın fiyatı kıyaslanmaz.
+  const sonTL = son && son.unitTRY > 0 && kiyaslanamaz(it, son) === null && !notlar.some((n) => n.ad === 'Alternatif') ? son.unitTRY : null, fark = net !== null && sonTL !== null ? ((net - sonTL) / sonTL) * 100 : null;
+  const sapma = fiyatSapmasi(net, sonTL);
+  if (sapma !== null) notlar.unshift({ ad: 'Fiyatı kontrol edin', aciklama: sapma });
+  const gecerli = basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat, tutar = itemLineCost(x, it);
+  const govde = <>{ad}
+    <span className="tk-ust"><b>{money(gecerli, q.currency)}</b>{fark !== null && Math.abs(fark) >= 0.5 && <small title="Son alışa göre" data-artis={fark > 0 ? '' : undefined}>{yuzdeMetni(fark)}</small>}</span>
+    <small className="tk-tutar">{kurlu && tutar !== null ? hedefTutar(tutar, hedef) : 'kur yok'}</small>
+    <KosulSatiri q={q} id={it.id} gecikme={gecikme} />
+    {notlar.length > 0 && <small className="tk-etiketler">{notlar.map((n) => <span key={n.ad} title={n.aciklama}>{n.ad}</span>)}</small>}</>;
+  const isaret = secili ? '' : undefined, oneriIsareti = oneri ? '' : undefined;
+  const okunan = `${it.name}: ${s.ad}, ${money(gecerli, q.currency)}${oneri ? ', öneri' : ''}${secili ? ', seçili' : ''}${gecikme === null ? '' : `, ${String(gecikme)} gün geç`}${notlar.map((n) => `, ${n.ad}`).join('')}`;
+  return (
+    <span className="tk-kutu" data-secili={isaret} data-oneri={oneriIsareti}>
+      {ac ? <button type="button" className="tk-hucre" title="Teklifi aç" aria-label={`${okunan}, teklifi aç`} onClick={ac}>{govde}</button> : <span className="tk-hucre" aria-label={okunan} role="group">{govde}</span>}
+      {sec ? <button type="button" className="tk-sec" aria-pressed={secili} disabled={secilmez !== null && !secili} title={secilmez !== null && !secili ? secilmez : secili ? 'Seçimi kaldır' : 'Bu tedarikçiyi seç'}
+        aria-label={`${it.name}: ${s.ad} ${secilmez !== null && !secili ? `seçilemez, ${secilmez}` : 'seç'}`} onClick={sec}>{oneri && <small>Öneri</small>}<span><Simge ad={secilmez !== null && !secili ? 'lock' : 'check'} /></span></button>
+        : (secili || oneri) && <span className="tk-sec" data-duz="">{oneri && <small>Öneri</small>}{secili && <span><Simge ad="check" /></span>}</span>}
+    </span>
+  );
+}
+
+/** Aynı talepten ayrılmış parçanın hücresi: yalnız okunur. */
+export function GidenHucre({ q, x, it, hedef, fiyatGorur, secili, kurlu }: { q: Quote | null; x: EvalRow | undefined; it: RequestItem; hedef: HedefPara; fiyatGorur: boolean; secili: boolean; kurlu: boolean }) {
+  const fiyat = q?.prices[it.id], tutar = x ? itemLineCost(x, it) : null;
+  if (!q || (fiyatGorur && fiyat === undefined)) return <span className="tk-hucre tk-duz tk-bos"><span>teklif yok</span></span>;
+  return <span className="tk-hucre tk-duz" data-giden-secili={secili ? '' : undefined}>
+    {fiyatGorur && fiyat !== undefined ? <><span className="tk-ust"><b>{money(basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat, q.currency)}</b>{secili && <span className="tk-secili"><Simge ad="check" /></span>}</span><small>{kurlu && tutar !== null ? hedefTutar(tutar, hedef) : 'kur yok'}</small></> : <span>Teklif verdi</span>}
+    <KosulSatiri q={q} id={it.id} gecikme={null} /></span>;
+}

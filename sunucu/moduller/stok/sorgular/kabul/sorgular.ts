@@ -5,6 +5,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru, MalKabulBelgeTuru } from '#paylasilan/sozlesme/stok.ts';
 import { MAL_KABUL_BELGE_TURLERI } from '#paylasilan/sozlesme/stok.ts';
 import type { MalKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
+import type { DonenHareketi, DonusYeri } from '../../kurallar.ts';
 import { S, icinde } from '../ortak/sorgular.ts';
 
 // ---- Mal kabulü yapılanlar (2890): satır düzeyi liste ve lotların bugünkü bakiyeleri -----------------------------------------
@@ -160,3 +161,26 @@ export function fasonIsiKabulleri(db: Db, isEmriIdleri: readonly number[]): Prom
        FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul b ON b.id = s.mal_kabul_id
       WHERE s.fason_is_emri_id = ANY($1::int[]) ORDER BY 1, 2`, [[...isEmriIdleri]]);
 }
+// Lotun (lotsuzda kartın) depodaki parçasının hâl geçmişi, kabul yerinden bakınca (DonenHal). Uç firmada, stok dışında ya da başka lottaysa null'dur;
+// kalitesi yazılmamış uç serbesttir. Yalnız girdiği hâlden başkasına dokunan hareketler döner.
+export const depodakiHalGecmisi = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number; girdigi: KaliteDurumu }): Promise<DonenHareketi[]> => {
+  const uc = (konum: string, tur: string, parti: string, kalite: string): string => `CASE WHEN ${tur} <> 'fason' AND ${parti} IS NOT DISTINCT FROM $2::bigint THEN
+                CASE WHEN COALESCE(${kalite}, 'serbest') = $4 AND ${tur} = 'karantina' AND ${konum} <> $3 THEN 'karantinada' ELSE COALESCE(${kalite}, 'serbest') END END`;
+  return db.sorgu(
+    `SELECT u.id, u.miktar, u.kaynak, u.hedef FROM (
+       SELECT h.id, h.miktar::text AS miktar,
+              ${uc('h.kaynak_konum_id', 'kk.tur', 'h.parti_id', 'h.kaynak_kalite_durumu')} AS kaynak,
+              ${uc('h.hedef_konum_id', 'hk.tur', 'COALESCE(h.hedef_parti_id, h.parti_id)', 'h.hedef_kalite_durumu')} AS hedef
+         FROM stok_hareketi h LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
+        WHERE h.malzeme_id = $1 AND CASE WHEN $2::bigint IS NULL THEN h.parti_id IS NULL ELSE h.parti_id = $2 OR h.hedef_parti_id = $2 END) u
+      WHERE u.kaynak <> $4 OR u.hedef <> $4 ORDER BY u.id`, [x.malzemeId, x.partiId, x.konumId, x.girdigi]);
+};
+// Kabul yerinde ve karantinada lotun statüsüz satırları, kilitli; önce kabul yeri. Yoldaki teslime ayrılan ayrı döner.
+export const donusYerleri = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number }): Promise<DonusYeri[]> =>
+  db.sorgu(
+    `SELECT b.konum_id AS "konumId", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar, y.yolda::text AS yolda
+       FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+       CROSS JOIN LATERAL (SELECT LEAST(b.miktar, COALESCE(sum(t.miktar), 0)) AS yolda FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id
+         AND t.malzeme_id = b.malzeme_id AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NULL AND t.kalite_durumu = b.kalite_durumu) y
+      WHERE b.malzeme_id = $1 AND b.parti_id IS NOT DISTINCT FROM $2 AND b.statu_id IS NULL AND b.miktar > 0 AND (b.konum_id = $3 OR k.tur = 'karantina')
+      ORDER BY b.konum_id <> $3, b.id FOR UPDATE OF b`, [x.malzemeId, x.partiId, x.konumId]);

@@ -44,7 +44,7 @@ async function kur(page: Page, asimiOnaylar: boolean): Promise<void> {
   await page.route('**/api/satin-alma-onay-butcesi', (r) => r.fulfill({ json: butce(asimiOnaylar) }));
   await page.route('**/api/kalite-merkezi/tedarikci-degerlendirmeleri', (r) => r.fulfill({ json: { firmalar: [{ id: 90, durum: 'onayli' }] } }));
 }
-const karar = (page: Page) => ((page.viewportSize()?.width ?? 0) <= 560 ? page.locator('.sa-oy-alt') : page.locator('.sa-oi-karar'));
+const karar = (page: Page) => page.getByRole('region', { name: 'Onay' });
 
 test('onay içi: bütçe satırı ve neden yazılı, müdürde Onayla kapalı, Reddet açık; aşımı onaylayanda Onayla açık', async ({ page, ag, ac }) => {
   await kur(page, false);
@@ -54,7 +54,7 @@ test('onay içi: bütçe satırı ve neden yazılı, müdürde Onayla kapalı, R
   await expect(on.locator('[data-butce-satiri]')).toContainText('1.200,50');
   await expect(page.getByText('Bütçe aşımı: Genel Müdür onaylar.')).toBeVisible();
   await expect(karar(page).getByRole('button', { name: /Onayla/ })).toBeDisabled();
-  await expect(karar(page).getByRole('button', { name: 'Reddet' })).toBeEnabled();
+  await expect(karar(page).getByRole('button', { name: /^Reddet/ })).toBeEnabled();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
   await page.unrouteAll();

@@ -42,6 +42,9 @@ export function birakmaEngeli(p: RedPayi, kendiLotu: boolean, sahipleri: PaySahi
 }
 // Kapanan uygunsuzluğun parçası mı, ya da onun malzemesinden mi yapılmış.
 export const uygunsuzlugunMu = (p: RedPayi, kimlik: string): boolean => p.sahip === kimlik || p.turetilen?.some((s) => s.sahip === kimlik) === true;
+// 5471: bu lotların malzemesinden mi yapılmış, malzemeyi hangi uygunsuzluk almış olursa olsun. Lotu en son bırakan kayıt, lottaki öteki kayıtların
+// parçasını da sorar; ondan yapılan da o zaman sorulur.
+export const malzemesindenYapilmis = (p: RedPayi, lotlar: readonly number[]): boolean => p.turetilen?.some((s) => s.partiId !== null && lotlar.includes(s.partiId)) === true;
 // Kontrol edilmeden ya da ürüne bakılmadan bırakılmasın diye adedi hazır yazılmayan pay.
 export const adediYazilir = (p: RedPayi, sahipleri: PaySahipleri): boolean => p.turetilen !== undefined || (p.sahip !== null && sahipleri(p.sahip).hal === 'yeniden_isle');
 
@@ -58,7 +61,7 @@ export function kalanCumlesi(p: RedPayi, engel: Engel | null, sahipleri: PaySahi
     case 'acik': return `${s.no} açık olduğu için kırmızı ${son}; o kapanırken sorulur.`;
     case 'karardan_sonra': return `${adiyla(s)} kararından sonra bu malzemeden yapıldı, kırmızı ${son}.`;
     case 'an_bilinmiyor': return `${malzemesi} yapıldı; karardan önce mi sonra mı bilinmiyor, kırmızı ${son}.`;
-    case 'lota_uygunsuzluk': return p.turetilen === undefined ? null : `${malzemesi} yapıldı, kırmızı ${son}. ${LOTA_AC}`;
+    case 'lota_uygunsuzluk': return p.turetilen === undefined ? `${adiyla(s)} ile ayrılmış, kırmızı ${son}. ${KONTROL_YOLU}` : `${malzemesi} yapıldı, kırmızı ${son}. ${LOTA_AC}`;
     case 'sayan': return `${adiyla(s)} ${p.turetilen === undefined ? 'kaydında da sayılı' : 'kaydının saydığı lottan yapıldı'}, kırmızı ${son}. ${LOTA_AC}`;
     case 'karar': return null;
   }
@@ -76,6 +79,7 @@ export function kaynakCumlesi(p: RedPayi, sahipleri: PaySahipleri, lotAdi: (part
   const s = p.sahip === null ? null : sahipleri(p.sahip);
   return s?.hal === 'yeniden_isle' ? `${adiyla(s)} ile ayrılmış; kontrolü geçtiyse yazın.` : null;
 }
+export const ayrilmisCumlesi = (s: PaySahibi): string => `${adiyla(s)} ile ayrılmıştı.`;
 // Lotta sağlam parça da kontrolü beklenen de varsa tek alana ikisinin toplamı yazılır.
 // yenidenIslenen: "Yeniden işle" ile kapanmış kayıtlarda da sayılan, kontrolü beklenen adet.
 export function toplamCumlesi(l: readonly BirakmaPayi[], sahipleri: PaySahipleri, enCok: bigint, metin: (m: bigint) => string, yenidenIslenen = 0n): string | null {
@@ -86,5 +90,10 @@ export function toplamCumlesi(l: readonly BirakmaPayi[], sahipleri: PaySahipleri
 }
 // Bırakmayan kararla kapanışta: bu malzemeden yapılmış ve kontrolünü bekleyen parça.
 export const yapilmisKaldi = `bu malzemeden yapılmış, kırmızı kaldı. ${LOTA_AC}`;
+// Aynı lotun öteki kaydının malzemesinden yapılmışsa o kaydın kararına göre: karardan sonra yapılanı ürünün kendi uygunsuzluğu da bırakmaz.
+export function yapilmisKalanCumlesi(p: RedPayi, sahipleri: PaySahipleri): string {
+  const engel = birakmaEngeli(p, true, sahipleri);
+  return (engel === null ? null : kalanCumlesi(p, engel, sahipleri, 'kaldı')) ?? yapilmisKaldi;
+}
 export const kontrolBekler = (s: PaySahibi): string => `${adiyla(s)} ile ayrılmış, kırmızı kaldı. ${KONTROL_YOLU}`;
 export const KONTROL_YOLU = `Kontrolü geçince bu lota yeni uygunsuzluk açıp "${YENIDEN_ISLE}" ile kapatın.`;
