@@ -53,7 +53,7 @@ import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
 import * as sorgular from './sorgular.ts';
-import { bitisiGeriAlIhlali, smartesKolNumarasi, GERI_AL_AYIRMA, GERI_AL_HURDAYLA_KAPANDI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
+import { bitisiGeriAlIhlali, smartesKolNumarasi, smartesKoldaSayildi, GERI_AL_AYIRMA, GERI_AL_HURDAYLA_KAPANDI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import { isGunuSayaci, surenBeklemeler } from './bekleme-kademe.ts';
 import { emirBeklemeleri, emreKatilanHurdaKararlari, kararBeklemesiniDenetle, musteriOnayiBekleyenler } from './karar-bekleyen.ts';
@@ -1660,6 +1660,8 @@ export async function bitisiGeriAl(
   if (smartesten && sayac.saglam + sayac.kararBekliyor >= hedef) {
     const kollar = await sorgular.operasyonuBekleyenKollar(db, id, adim.opNo);
     if (kollar.length > 0) throw cakisma(smartesKolNumarasi(kollar));
+    const sayan = await sorgular.operasyonuSayanKollar(db, id, adim.opNo);
+    if (sayan.length > 0) throw cakisma(smartesKoldaSayildi(sayan));
   }
   const kayit = await sorgular.sonBitirmeKaydi(db, adim.id);
   if (kayit === null || adim.bitis === null || adim.baslama === null) throw cakisma(GERI_AL_TERMINALDEN_DEGIL);

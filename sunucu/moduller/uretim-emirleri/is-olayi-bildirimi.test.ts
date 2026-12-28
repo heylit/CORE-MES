@@ -13,7 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, uretimEmriAc } from './disari.ts';
 import { acilanEmirEpostasi, tamamlananEmirEpostasi } from './emir-epostasi-kurallar.ts';
 import { hataliKarariVer, hataliKaydet } from './hatali-parca.ts';
-import { partiyiBol, rotaBekleyenEmirAc, rotasizEmirAc } from './is-emri-servis.ts';
+import { birlesmePlani, partiyiBol, rotaBekleyenEmirAc, rotasizEmirAc } from './is-emri-servis.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 
@@ -146,6 +146,37 @@ describe('uretim-emirleri gerçekleşen iş olayları bildirimi (gerçek Postgre
       const gelen = (await satirlar('uretim-emirleri.emir-tamamlandi')).filter((x) => x.kisiId === planlama.id);
       assert.deepEqual(gelen.map((x) => x.metin), ['3 / 5 sağlam, proje ORN.IOB.']);
     }
+  });
+
+  test('5439: planlamanın ayırdığı kolun içinde hatalı parça beklerken biten ana emrin haberi parça sonuçlanınca gider', async () => {
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IOB-HN2', 'ORN neden', 901) ON CONFLICT DO NOTHING");
+    await makine([], 'kalite');
+    const yonetici = (await tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    const e = await emir();
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [e.id]))!.surum;
+    await tx((db) => partiyiBol(db, planlama, e.id, { adimSira: 1, adet: 2, birlesmeOpNo: 20, surum }));
+    const kolu = (await o().sahip.tek<{ id: number; surum: number }>('SELECT id, surum FROM uretim_emri WHERE ust_emir_id = $1', [e.id]))!;
+    const kol = kolu.id;
+    await tx((db) => birlesmePlani(db, planlama, kol, { birlesmeOpNo: null, surum: kolu.surum }));
+    const isler = async (id: number) => o().sahip.sorgu<{ id: number; op: number }>("SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND tur = 'rota' ORDER BY sira", [id]);
+    const [k1, k2] = await isler(kol);
+    await o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri k SET istasyon_id = a.istasyon_id, makine_id = a.makine_id FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = $1 AND k.uretim_emri_id = $2 AND k.op_no = a.op_no`, [e.id, kol]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1) WHERE id = $1', [kol]);
+    await tabanAl();
+    await tx((db) => emirBaslat(db, operator, kol, undefined, undefined, k1!.id));
+    await tx((db) => emirBitir(db, operator, kol, 2, undefined, k1!.id));
+    await tx((db) => emirBaslat(db, sonrakiOperator, kol, undefined, undefined, k2!.id));
+    const h = await tx((db) => hataliKaydet(db, operator.id, kol, { isEmriId: k2!.id, hurdaNedeniKodu: 'IOB-HN2', adet: 1, aciklama: null }));
+    await tx((db) => emirBitir(db, sonrakiOperator, kol, 1, undefined, k2!.id));
+    await tx((db) => emirBaslat(db, operator, e.id, undefined, undefined, e.ie1));
+    await tx((db) => emirBitir(db, operator, e.id, 3, undefined, e.ie1));
+    await tx((db) => emirBaslat(db, sonrakiOperator, e.id, undefined, undefined, e.ie2));
+    await tx((db) => emirBitir(db, sonrakiOperator, e.id, 3, undefined, e.ie2));
+    await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+    const gelen = JSON.stringify((await satirlar('uretim-emirleri.emir-tamamlandi')).filter((x) => x.kisiId === planlama.id));
+    const { emir_no: no } = (await o().sahip.tek<{ emir_no: string }>('SELECT emir_no FROM uretim_emri WHERE id = $1', [e.id]))!;
+    assert.match(gelen, new RegExp(`${no}(?!/)`), gelen);
   });
 
   test('UE-EP-1 (4686): açılan emir üç yolda da planlamaya bir kez haberdir; açan almaz; kol ve SmartES emri haber vermez; tamamlanan emrin e-postası istenen ve sağlam adedi taşır', async () => {

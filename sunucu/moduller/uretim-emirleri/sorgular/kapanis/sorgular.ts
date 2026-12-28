@@ -760,6 +760,10 @@ const TAMAM_KAPANIS_SIRALAMASI: SiralamaTanimi<KapanisSiralamasi | 'asama'> = {
 export function acikKapanislar(db: Db, ara: string | null, sira: SiralamaIstegi<KapanisSiralamasi> = {}): Promise<KapanisEmirSatiri[]> {
   return db.sorgu<KapanisEmirSatiri>(`SELECT ${KAPANIS_EMIR} WHERE k.durum = 'acik' AND e.durum = 'bitti' AND ${KAPALI} AND NOT ${EMRIYLE_KAPANIR} AND ${ARAMA('1')} ORDER BY ${siralamaSql(ACIK_KAPANIS_SIRALAMASI, sira)}`, [ara]);
 }
+// Son adımı bitmiş, kapanışı onaylanmamış emirler: onaya hazır olmayan (parça bekleyen) ve kapanışı ana emriyle verilen kol da sayısı
+// düzeltilebilsin diye buradadır.
+export const kapanisiAcikEmirler = async (db: Db): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  "SELECT k.uretim_emri_id AS id FROM uretim_emirleri_kapanis k JOIN uretim_emri e ON e.id = k.uretim_emri_id WHERE k.durum = 'acik' AND e.durum = 'bitti' ORDER BY e.bitis, e.id")).map((x) => x.id);
 export async function tamamKapanisSay(db: Db, ara: string | null): Promise<number> {
   return (await db.tek<{ n: number }>(
     `SELECT count(*)::int AS n FROM uretim_emirleri_kapanis k JOIN uretim_emri e ON e.id = k.uretim_emri_id WHERE k.durum = 'tamam' AND NOT ${EMRIYLE_KAPANIR} AND ${ARAMA('1')}`, [ara],
@@ -792,14 +796,27 @@ export function bekleyenHatalilar(db: Db, emirIdleri: readonly number[]): Promis
       WHERE x.emir = ANY($1::int[]) GROUP BY e.id, x.emir`, [[...emirIdleri]],
   );
 }
+// Hatalı parça kolunun bitirdiği operasyon: emrin hangi numaralı kollarında sayıldı.
+export const operasyonuSayanKollar = async (db: Db, emirId: number, opNo: number): Promise<string[]> => (await db.sorgu<{ no: string }>(
+  `WITH RECURSIVE a(id) AS (
+     SELECT k.id FROM uretim_emri k WHERE k.ust_emir_id = $1 AND ${HATALI_KOLU('k')}
+     UNION
+     SELECT k.id FROM a JOIN uretim_emri k ON k.ust_emir_id = a.id WHERE ${HATALI_KOLU('k')})
+   SELECT k.emir_no AS no FROM a JOIN uretim_emri k ON k.id = a.id
+    WHERE EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = k.id AND i.op_no = $2 AND i.tur = 'rota' AND i.durum = 'tamam' AND i.saglam_adet > 0)
+    ORDER BY k.id`, [emirId, opNo])).map((x) => x.no);
 // Emirden ayrılıp rotanın kalanını kendisi yapan hatalı kollardan, bu operasyonu bitirmemiş olanların numaraları.
 export const operasyonuBekleyenKollar = async (db: Db, emirId: number, opNo: number): Promise<string[]> => (await db.sorgu<{ no: string }>(
   `SELECT k.emir_no AS no FROM (${ACIK_HATALI_KOLLAR}) x JOIN uretim_emri k ON k.id = x.kol
     WHERE x.emir = $1 AND k.birlesme_op_no IS NULL AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = k.id AND i.op_no = $2 AND i.durum <> 'tamam')
     ORDER BY k.id`, [emirId, opNo])).map((x) => x.no);
-// Kolun üstündeki emirler, en üstten aşağı.
-export const hataliKolunUstleri = async (db: Db, id: number): Promise<number[]> =>
-  (await db.sorgu<{ id: number }>(`${HATALI_ZINCIRI('$1::int')} SELECT id FROM a WHERE n > 0 ORDER BY n DESC`, [id])).map((x) => x.id);
+// Emrin sonuçlanmasını bekleyen üst emirler (ACIK_HATALI_KOLLAR ile aynı kural), en üstten aşağı: aradaki kollardan biri hatalı parçanındır.
+export const bekleyenUstler = async (db: Db, id: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `WITH RECURSIVE a(id, hatali, n) AS (
+     SELECT k.ust_emir_id, ${HATALI_KOLU('k')}, 1 FROM uretim_emri k WHERE k.id = $1 AND k.ust_emir_id IS NOT NULL
+     UNION ALL
+     SELECT u.ust_emir_id, a.hatali OR ${HATALI_KOLU('u')}, a.n + 1 FROM a JOIN uretim_emri u ON u.id = a.id WHERE u.ust_emir_id IS NOT NULL
+   ) SELECT id FROM a WHERE hatali ORDER BY n DESC`, [id])).map((x) => x.id);
 export async function hataliKolunEmri(db: Db, id: number): Promise<number> {
   return (await db.tek<{ id: number }>(`SELECT ${ANA_EMIR('$1::int')} AS id`, [id]))?.id ?? id;
 }
