@@ -1,3 +1,4 @@
+import { emirAyrintiCevabi, izlemeEmirSemasi, izlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { expect, test, yazi130 } from './ortak.ts';
 import { EMIR, sahteTerminal } from './sahte-terminal.ts';
 
@@ -35,3 +36,36 @@ for (const buyuk of [false, true]) {
     expect(ag.hatalar).toEqual([]);
   });
 }
+
+// Emir listesi ve ayrıntısı: son adımı biten, hatalı parçası sonuçlanmamış emir. Cevaplar sabittir, sözleşmeye karşı doğrulanır.
+test.describe('emir ekranı', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  const emir = izlemeEmirSemasi.parse({
+    id: 2, emirNo: 'UE-ORN-000123', parcaNo: 'ORN-BURC-100', parcaAd: 'ORN burç', adet: 6, istasyon: { id: 1, ad: 'ORN Taşlama' }, durum: 'bitti', acan: { id: 1, ad: 'ORN Planlamacı' },
+    acilma: '2026-11-10T08:00:00.000Z', baslama: '2026-11-11T08:00:00.000Z', bitis: '2026-11-12T08:00:00.000Z', iptal: null, saglamAdet: 6, canli: null, malzemeNo: null, surum: 1,
+    acikAdimlar: [], baslatilabilirAdimlar: [], kapanisSonucu: null, bekletme: null, rotaBekliyor: false, parcaRevizyonu: null, parcaRevizyonuSecimGerekli: false, birlestigiEmir: null,
+    bekleyenHatali: { bitti: 7, karar: 3, islenen: 1 }, bitenUrun: { adet: 6, opNo: 30 },
+  });
+  for (const buyuk of [false, true]) test(`liste ve ayrıntı bekleyen parçayı yazar${buyuk ? ' (büyük yazı)' : ''}`, async ({ page, ac, ag }, bilgi) => {
+    if (buyuk) await yazi130(page);
+    const resim = (ad: string) => page.screenshot({ path: `/tmp/tmiv2-ekran/5439-${ad}${buyuk ? '-130' : ''}-${bilgi.project.name}.png` });
+    const tasma = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await page.route(/\/api\/uretim-emirleri\?/, (r) => r.fulfill({ json: izlemeListeCevabi.parse({ emirler: [emir] }) }));
+    await page.route(/\/api\/uretim-emirleri\/2$/, (r) => r.fulfill({ json: emirAyrintiCevabi.parse({ emir, kayitlar: [], adimlar: [], kolHurdasi: null, ilerleme: null, bekletmeler: [] }) }));
+    await ac('/uretim-emirleri');
+    const baglanti = page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: 'UE-ORN-000123' });
+    await expect(baglanti).toBeVisible();
+    await expect(page.getByText('7 bitti, 3 karar bekliyor, 1 işleniyor').filter({ visible: true }).first()).toBeVisible();
+    expect(await tasma()).toBe(0);
+    await resim('3-emir-listesi');
+    await baglanti.click();
+    const ozet = page.getByRole('group', { name: 'Emrin özeti' });
+    await expect(ozet).toContainText('7 bitti, 3 karar bekliyor, 1 işleniyor');
+    await expect(ozet).toContainText('Emir hepsi sonuçlanınca kapanır');
+    await expect(ozet).not.toContainText('Bütün adımlar bitti');
+    expect(await tasma()).toBe(0);
+    await resim('4-emir-ayrintisi');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    expect(ag.hatalar).toEqual([]);
+  });
+});
