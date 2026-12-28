@@ -59,7 +59,10 @@ function lottakiMetni(e: StokEtkisi): string {
   const kalan = topla(e.ayrilmayan);
   if (kalan === 0) return 'Lotta ayrılacak parça yok.';
   const hepsiHam = e.ayrilmayan.every((p) => p.parca === null);
-  return `Lotta ${adet(e, kalan)} var${hepsiHam ? '' : `: ${e.ayrilmayan.map((p) => `${adet(e, p.miktar)} ${p.parca ?? 'işlenmemiş'}`).join(', ')}`}.`;
+  const dokum = hepsiHam ? '' : `: ${e.ayrilmayan.map((p) => `${adet(e, p.miktar)} ${p.parca ?? 'işlenmemiş'}`).join(', ')}`;
+  // Lotun bir kısmı yolda ya da başka kayıttaysa bu sayı lotun tamamı değildir.
+  const birKismi = varMi(e.yolda) || e.baskaKayitlar.length > 0;
+  return birKismi ? `Ayrılacak ${adet(e, kalan)}${dokum}.` : `Lotta ${adet(e, kalan)} var${dokum}.`;
 }
 
 // Karar verilmeden önce pencerede söylenenler. Bağlı uygunsuzluk açıkken yeni kayıt yalnız ayrılmamış parça için açılır.
@@ -71,7 +74,7 @@ export function kararOncesi(k: Karar, kod: KararKodu): string[] {
   if (k.hedef !== 'stok') return [];
   if (kod !== 'hurda' && kod !== 'beklet') {
     if (acik) return [`Karar ${acik.no} kaydına yazılır, lot ayrılmış kalır. Lotu bırakmak için uygunsuzluğu kapatın.`];
-    return kod === 'rework' ? ['Lot ayrılmaz; ayırmak için önce Karantinada beklet’i seçin.'] : [];
+    return kod === 'rework' ? ["Lot ayrılmaz; ayırmak için önce Karantinada beklet'i seçin."] : [];
   }
   if (!varMi(e.toplam)) return [PARCA_YOK, ...(acik ? [`Karar ${acik.no} kaydına yazılır.`] : [])];
   const kalan = topla(e.ayrilmayan);

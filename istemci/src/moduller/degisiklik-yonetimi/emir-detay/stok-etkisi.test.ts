@@ -63,7 +63,9 @@ describe('karar penceresinin söyledikleri (5411)', () => {
   it('hurda ve bekletme: lottaki adet, başka işin işlenmişi ayrı', () => {
     expect(pencere(etki({ ayrilmayan: HAM }), 'hurda')).toEqual(['İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta 10 adet var.', SON]);
     expect(pencere(etki({ ayrilmayan: [...HAM, { parca: 'OP 10', miktar: '6' }], yolda: '3' }), 'beklet'))
-      .toEqual(['Lot ayrılır ve uygunsuzluk açılır. Lotta 16 adet var: 10 adet işlenmemiş, 6 adet OP 10.', '3 adet yolda; teslim alınınca serbest girer.', SON]);
+      .toEqual(['Lot ayrılır ve uygunsuzluk açılır. Ayrılacak 16 adet: 10 adet işlenmemiş, 6 adet OP 10.', '3 adet yolda; teslim alınınca serbest girer.', SON]);
+    expect(pencere(etki({ ayrilmayan: [...HAM, { parca: 'OP 10', miktar: '6' }] }), 'beklet')[0]).toBe('Lot ayrılır ve uygunsuzluk açılır. Lotta 16 adet var: 10 adet işlenmemiş, 6 adet OP 10.');
+    expect(pencere(etki({ ayrilmayan: HAM, baskaKayitlar: [{ kimlik: 'x', no: 'NCR-9', miktar: '6' }] }), 'beklet')[0]).toBe('Lot ayrılır ve uygunsuzluk açılır. Ayrılacak 10 adet.');
     expect(pencere(etki({ baskaKayitlar: [{ kimlik: 'x', no: 'NCR-9', miktar: '10' }] }), 'hurda'))
       .toEqual(['İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta ayrılacak parça yok.', '10 adet NCR-9 kaydında; o kayıt da Hurda ile kapanmazsa serbest kalır.', SON]);
   });
@@ -75,7 +77,7 @@ describe('karar penceresinin söyledikleri (5411)', () => {
   });
 
   it('yeniden işlem, tükenmiş lot, iade ve lotsuz stok', () => {
-    expect(pencere(etki({ ayrilmayan: HAM }), 'rework')).toEqual(['Lot ayrılmaz; ayırmak için önce Karantinada beklet’i seçin.']);
+    expect(pencere(etki({ ayrilmayan: HAM }), 'rework')).toEqual(["Lot ayrılmaz; ayırmak için önce Karantinada beklet'i seçin."]);
     expect(pencere(etki({ toplam: '0' }), 'hurda')).toEqual(['Bu lotta parça yok. Parça üretilmiş ya da lot numarası değişmiş olabilir, stoktan bakın.']);
     expect(pencere(etki({ iadeBekliyor: true, ayrilmayan: HAM }), 'hurda')[0]).toBe('Uygunsuzluk açılır. Lot müşteri iadesi kararını zaten karantinada bekliyor.');
     expect(pencere(etki(), 'hurda', 'partisiz_stok')).toEqual(['Uygunsuzluk açılır. Lotu olmayan parça ayrılamaz, depoda elle ayırın.']);
