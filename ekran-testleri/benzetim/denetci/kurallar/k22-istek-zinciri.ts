@@ -8,6 +8,7 @@ const EMRI_ACIK = `(i.uretim_emri_id IS NULL OR EXISTS (SELECT FROM uretim_emri 
 
 // Ayrılan yalnız depodan verilen malzemede bakılır, eldeki yalnız duran parçadır: onaylı eksi ayrılanı yerinden götürmez. Yarı mamulde bir iş
 // parçası gelmeden sayınca eksisi öteki işin aynı satırda duran parçasıyla birleşir; orada her işin payını K5 denetler.
+// Depocu bir isteği arabasında birkaç lottan toplar; birlikte çıkan satırlar tek gönderimdir, fazlası ürünün izniyle notlanır (kart 1413).
 // Lotsuz parça yoldayken aynı işin saydığı o satırdan düşer, teslim alınınca alınandan yerine döner (5252): yoldakinden o kadarı eksik durabilir.
 export default kural({
   no: 'K22', ad: 'İsteğin karşılanan ve kalan miktarı teslimleriyle birdir, istek iki kez gönderilmez, yoldaki parça yerinde durur', an: 'her-adim',
@@ -43,8 +44,9 @@ export default kural({
         FROM stok_malzeme_istegi i LEFT JOIN stok_malzeme_istegi k ON k.kaynak_kimligi LIKE '%~k' || i.id
         WHERE i.durum = 'teslim' AND i.karsilanan < i.miktar AND ${EMRI_ACIK} GROUP BY i.id, i.no, i.miktar, i.karsilanan HAVING count(k.id) <> 1 OR sum(k.miktar) <> i.miktar - i.karsilanan
       UNION ALL
-      SELECT 'istek ' || i.no, 'gönderilen istenene varınca yenisi çıkmaz: istenen ' || i.miktar::float8, 'son teslimden önce ' || (${giden("'teslim', 'yolda'")} - s.miktar)::float8 || ' gitmiş'
-        FROM stok_malzeme_istegi i JOIN LATERAL (SELECT CASE t.durum WHEN 'teslim' THEN t.alinan ELSE t.miktar END AS miktar FROM stok_teslim t WHERE t.istek_id = i.id AND t.durum IN ('teslim', 'yolda') ORDER BY t.id DESC LIMIT 1) s ON true
+      SELECT 'istek ' || i.no, 'gönderilen istenene varınca yenisi çıkmaz: istenen ' || i.miktar::float8, 'son gönderimden önce ' || (${giden("'teslim', 'yolda'")} - s.miktar)::float8 || ' gitmiş'
+        FROM stok_malzeme_istegi i JOIN LATERAL (SELECT sum(CASE t.durum WHEN 'teslim' THEN t.alinan ELSE t.miktar END) AS miktar FROM stok_teslim t
+          WHERE t.istek_id = i.id AND t.durum IN ('teslim', 'yolda') GROUP BY t.gonderim ORDER BY t.gonderim DESC NULLS LAST LIMIT 1) s ON true
         WHERE ${giden("'teslim', 'yolda'")} - s.miktar >= i.miktar
       UNION ALL
       SELECT ${YER('y')}, 'yoldaki ' || y.yolda::float8 || CASE WHEN y.sayilan > 0 THEN ', yoldayken sayılan ' || y.sayilan::float8 || ' dışında' ELSE '' END || ' yerinde durur', COALESCE(b.miktar, 0)::float8::text FROM (
