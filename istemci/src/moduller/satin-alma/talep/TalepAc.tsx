@@ -1121,7 +1121,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     }
     const govde: HizliAcGovdesi = {
       id: kimlik, tur, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(), uretimEmriId: emirId === '' ? null : Number(emirId),
-      projeId: projeEmri !== '' ? null : projeId !== '' ? Number(projeId) : genelProje?.id ?? null, kategori: kategori.trim(),
+      // Hazır gelen genel projeyi sunucu yazar: form yılbaşında açık kaldıysa talep numarası ve projesi aynı yılı alır.
+      projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null, kategori: kategori.trim(),
       kalemler: kalemler.map((k) => ({
         malzemeNo: k.kart?.no ?? null, ad: k.kart ? '' : kartsizAd(k), birim: k.kart ? '' : k.birim.trim(), miktar: miktarOku(k.miktar)!, aciklama: k.aciklama.trim(),
         uygulananMalzemeNo: tur === 'hizmet' ? (k.uygulanan?.no ?? null) : null, isEmriId: tur === 'hizmet' ? k.isEmriId : null, ...kabulAlani(tur, k), ...alternatifAlani(tur, k), ...rezerveAlani(tur, k, false),
