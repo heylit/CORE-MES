@@ -22,7 +22,7 @@ import { bildirimGonder, bildirimKapat, kararMetni, enYuksekKademeler } from '..
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kayitIzleri, kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekleri as rolListesi, rollerdekiKisiler } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
+import { kalemMalzemeleri, projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
 import {
   FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_ARSIVDE_DEGIL, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
@@ -1222,6 +1222,16 @@ export async function projeSecenekleri(
   db: Db, secenek: { yalnizAktif?: boolean; firmaId?: number } = {},
 ): Promise<ProjeOzeti[]> {
   return (await sorgular.projeSecenekleri(db, { yalnizAktif: secenek.yalnizAktif ?? true, firmaId: secenek.firmaId ?? null })).map(ozetle);
+}
+
+// 5441: projelerin siparişlerindeki malzeme kartları; malzemesi olmayan proje haritada yoktur.
+export async function projeSiparisMalzemeleri(db: Db, projeler: readonly Pick<ProjeOzeti, 'id' | 'siparisIdleri'>[]): Promise<Map<number, number[]>> {
+  if (projeler.length === 0) return new Map();
+  const kalemler = await kalemMalzemeleri(db, projeler.flatMap((p) => p.siparisIdleri), projeler.map((p) => p.id));
+  return new Map(projeler.flatMap((p) => {
+    const l = kalemler.filter((k) => (k.projeId === null ? p.siparisIdleri.includes(k.siparisId) : k.projeId === p.id));
+    return l.length === 0 ? [] : [[p.id, [...new Set(l.map((k) => k.malzemeNo))]] as const];
+  }));
 }
 
 // kisiAdlari kalıbı: tek sorgu; boş dizide sorgu yok; olmayan kimlik haritada yok.

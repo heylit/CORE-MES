@@ -547,7 +547,7 @@ export const uclar = [
   // 2611 a: talep formunun isteğe bağlı proje seçimi (yalnız aktif projeler); talep açan projeler.oku taşımayabilir.
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/proje-secenekleri', yetki: { biri: ['satin-alma.talep-ac', 'satin-alma.yaz'] }, cevap: projeSecenekleriCevabi,
-    isle: ({ db }) => servis.talepProjeSecenekleri(db),
+    isle: ({ db, kullanici }) => servis.talepProjeSecenekleri(db, kullanici),
   }),
   // 4543 a: talep formunun kategori önerileri; seçim zorunlu değil, serbest ad da yazılır.
   uc({
