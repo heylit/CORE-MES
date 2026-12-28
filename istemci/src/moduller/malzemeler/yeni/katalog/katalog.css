@@ -282,7 +282,7 @@
 .tc-mk-tablo-yan { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--b-3); min-width: 0; }
 .tc-mk-tablo-kutu { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
 .tc-mk-tablo-yan[data-ozet] { grid-template-columns: minmax(0, 1fr) 18rem; }
-.tc-mk-ana .tc-mk-tablo-yan[data-ozet] .tc-tablo-kap[data-kaydir] td[data-sutun="ad"] .tc-tablo-kes { max-inline-size: 9rem; }
+.tc-mk-ana .tc-mk-tablo-yan[data-ozet] .tc-tablo-kap[data-kaydir] td[data-sutun="ad"] .tc-tablo-kes { max-inline-size: 14rem; }
 .tc-mk-ozet { position: sticky; top: 0; display: grid; align-content: start; gap: var(--b-3); min-width: 0; max-height: calc(100dvh - var(--ust-cubuk) - var(--b-5)); overflow-y: auto; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
 .tc-mk-ozet > header { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-mk-ozet > h2 { margin: 0; font-size: var(--yazi-l); overflow-wrap: anywhere; }
