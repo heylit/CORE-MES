@@ -135,6 +135,10 @@ describe('iş panosu kuralları', () => {
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, istasyonId: 9, biten: 4 }), adim({ isEmriId: 2, istasyonId: 9 })], t([]))], [[1, null], [2, 0]]);
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, biten: 8 }), adim({ isEmriId: 2, istasyonId: null, fason: true, gonderilen: 6 })], t([]))], [[1, 6], [2, null]]);
     });
+    test('5430: işlenmiş parça binde bir az dursa da tam sayılır; çubuğun kendisinde eksik pay parça sayılmaz', () => {
+      const elde = (tasinan: boolean) => girenElde({ elde: null, satirlar: [{ tasinan, birAdet: '0.0175', elde: '0.437' }] } as unknown as Parameters<typeof girenElde>[0]);
+      assert.deepEqual([elde(true), elde(false)], [25, 24]);
+    });
     test('5430: teslimin parça sayısı; çubuğun payı kadar duran parça çubukla değil parçayla sayılır', () => {
       const p = (g: Partial<Parameters<typeof cikanParca>[0]>) => cikanParca({ malzemeId: 2, statuId: 5, miktar: '1.750', birim: 'Adet', birAdet: 0.0175, ...g }, 9);
       assert.deepEqual([p({}), p({ miktar: '0.438' }), p({ miktar: '0.017' }), p({ miktar: '0.990', birAdet: 0.0033 }), p({ miktar: '20', birAdet: 1 }), p({ malzemeId: 9, statuId: null, miktar: '7', birAdet: undefined })], [100, 25, 1, 300, 20, 7]);
