@@ -1,14 +1,14 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { type BekleyenKararSatiri, bekleyenKararlar, emirleriStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin } from '../kurallar.ts';
+import { binde, bindenMetin, type KararNeti } from '../kurallar.ts';
 import { ayniLot, ILK_PARCA_RETI, type LotPayi, OLCUM_KARARI, type RedPayi, type RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasondanKirmizi, islereBol, stoktaBulunamayan } from '../uygunsuzluk-kapanisi-kurallar.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { karantinadakiFasonPaylari } from './fason-gkk.ts';
 import { kaliteDegistir, karantinadanBirak } from './hareket.ts';
-import type { LotunRedi } from './uygunsuzluk-karari.ts';
+import { type BekleyenHal, bekleyenPaylar, type LotunRedi, type Parca, uygunsuzluksuzOku } from './uygunsuzluk-karari.ts';
 
 // 5383: kapanan uygunsuzluğun bırakabileceği kırmızı parça hangi hâle döner, oraya nasıl yazılır. Hangi uygunsuzluğun bıraktığını, kaç adet
 // bırakılacağını ve yetkiyi Kalite Merkezi bilir.
@@ -80,44 +80,62 @@ export async function birakilacakHaller(
   return sonuc;
 }
 
-// Aynı parçanın kararını beklerken alınmış payları. Kararı stokta karşılıksız duran kadarı yeniden bekler; ondan artanın kararı uygunsuzluk sürerken
-// verilmiştir: parçaya işlenmemiş ret kadarı kırmızı kalır, gerisi onaylanmıştır.
-async function uretimdeBekleyenler(
-  db: Db, { malzemeId, statuId }: Pick<BirakmaPayi, 'malzemeId' | 'statuId'>, paylar: readonly BirakmaPayi[], lotunIsi: ReadonlyMap<number, number | null>,
-): Promise<BirakmaPayi[]> {
-  const netler = await sorgular.kaliteNetleri(db, malzemeId, statuId, 'karar_bekliyor');
-  const isler = [...netler.map((n) => n.uretimEmriId), ...paylar.flatMap((p) => [p.uretimEmriId, lotunIsi.get(p.partiId) ?? null])].filter((is) => is !== null);
-  const adimlar = await bekleyenKararlar(db, [...new Set(isler)]);
+// Parçayı veren adımların kararları, iş başına: beklenen ama hâlde bulunmayan miktar (kapanmis: işi kapandığından karar verilemez) ve reddedilip
+// parçaya işlenmemiş miktar.
+interface AdimKararlari { acik: Map<number, bigint>; kapanmis: Map<number, bigint>; retler: Map<number, bigint>; beklenen: Map<number, BeklenenKarar> }
+async function adimKararlari(db: Db, parca: Parca, { satirlar, netler, tasimalar }: BekleyenHal, isler: readonly number[], retIsleri: readonly number[]): Promise<AdimKararlari> {
+  const acik = new Map<number, bigint>(), kapanmis = new Map<number, bigint>(), retler = new Map<number, bigint>(), beklenen = new Map<number, BeklenenKarar>();
   // Adımın parçası bu değilse adedi başka stoğundur.
   const miktari = async (a: BekleyenKararSatiri, adet: number): Promise<bigint> => {
-    const parca = adet <= 0 ? null : await adimParcasi(db, a.uretimEmriId, a.isEmriId, binde(String(adet)));
-    return parca !== null && parca.malzemeId === malzemeId && parca.statuId === statuId ? parca.miktar : 0n;
+    const p = adet <= 0 ? null : await adimParcasi(db, a.uretimEmriId, a.isEmriId, binde(String(adet)));
+    return p !== null && p.malzemeId === parca.malzemeId && p.statuId === parca.statuId ? p.miktar : 0n;
   };
-  const acik = new Map<number, bigint>(), kapanmis = new Map<number, bigint>(), kararlar = new Map<number, BeklenenKarar>();
-  for (const a of adimlar) {
+  for (const a of await bekleyenKararlar(db, isler)) {
+    if (retIsleri.includes(a.uretimEmriId)) ekle(retler, a.uretimEmriId, await miktari(a, a.ret));
     const miktar = await miktari(a, a.bekleyen);
     if (miktar <= 0n) continue;
     ekle(a.verilebilir ? acik : kapanmis, a.uretimEmriId, miktar);
     const karar = a.ayrilan <= 0 ? 'ilk_parca' : a.ayrilan >= a.bekleyen ? 'olcum' : 'kalite';
-    kararlar.set(a.uretimEmriId, (kararlar.get(a.uretimEmriId) ?? karar) === karar ? karar : 'kalite');
+    beklenen.set(a.uretimEmriId, (beklenen.get(a.uretimEmriId) ?? karar) === karar ? karar : 'kalite');
   }
-  const satirlar = await sorgular.kaliteBakiyeleri(db, malzemeId, statuId, ['karar_bekliyor'], null);
-  const bekler = islereBol(paylar, stoktaBulunamayan(satirlar, netler, await sorgular.kaliteTasimalari(db, malzemeId, statuId, 'karar_bekliyor'), acik), netler, lotunIsi);
-
-  const retler = new Map<number, bigint>();
-  const ilgili = (is: number): boolean => bekler.kalan.some((p) => p.uretimEmriId === is || lotunIsi.get(p.partiId) === is || netler.some((n) => n.uretimEmriId === is && n.partiId === p.partiId));
-  for (const a of adimlar.filter((x) => ilgili(x.uretimEmriId))) ekle(retler, a.uretimEmriId, await miktari(a, a.ret));
   if (retler.size > 0) {
-    for (const r of await sorgular.islenmisRetler(db, malzemeId, statuId, [...retler.keys()], [ILK_PARCA_RETI, OLCUM_KARARI])) ekle(retler, r.uretimEmriId, -binde(r.miktar));
+    for (const r of await sorgular.islenmisRetler(db, parca.malzemeId, parca.statuId, [...retler.keys()], [ILK_PARCA_RETI, OLCUM_KARARI])) ekle(retler, r.uretimEmriId, -binde(r.miktar));
   }
-  const reddedilmis = islereBol(bekler.kalan, retler, netler, lotunIsi);
-  const verilemez = islereBol(reddedilmis.kalan, kapanmis, netler, lotunIsi);
-  return [
-    ...bekler.verilen.map((p) => ({ ...p, karar: kararlar.get(p.is) ?? null })),
-    ...reddedilmis.verilen.map((p) => ({ ...p, hal: 'reddedilmis' as const })),
-    ...verilemez.verilen.map((p) => ({ ...p, hal: 'serbest' as const, kararVerilemez: true })),
-    ...verilemez.kalan.map((p) => ({ ...p, hal: 'serbest' as const })),
-  ];
+  const bulunmayan = (m: ReadonlyMap<number, bigint>): Map<number, bigint> => stoktaBulunamayan(satirlar, netler, tasimalar, m);
+  return { acik: bulunmayan(acik), kapanmis: bulunmayan(kapanmis), retler, beklenen };
+}
+
+// Aynı parçanın kararını beklerken alınmış payları. Kararı stokta karşılıksız duran kadarı yeniden bekler; ondan artanın kararı uygunsuzluk sürerken
+// verilmiştir: parçaya işlenmemiş ret kadarı kırmızı kalır, gerisi onaylanmıştır.
+// Kararını beklerken sonraki adıma geçmiş parçanın kararı önceki adımın sayımındadır ve yalnız orada duran parçaya işlenir; orada bulunmayanın kararı buradakinindir.
+async function uretimdeBekleyenler(
+  db: Db, { malzemeId, statuId }: Parca, paylar: readonly BirakmaPayi[], lotunIsi: ReadonlyMap<number, number | null>,
+): Promise<BirakmaPayi[]> {
+  const sonuc: BirakmaPayi[] = [], kapanmislar: ReadonlyMap<number, bigint>[] = [];
+  const kendi = await uygunsuzluksuzOku(db, { malzemeId, statuId }, [], null);
+  let kalan = [...paylar];
+  const ver = (haklar: ReadonlyMap<number, bigint>, yeni: (is: number) => Partial<BirakmaPayi>): void => {
+    const bolunen = islereBol(kalan, haklar, kendi.netler, lotunIsi);
+    sonuc.push(...bolunen.verilen.map((p) => ({ ...p, ...yeni(p.is) })));
+    kalan = bolunen.kalan;
+  };
+  const isleri = (l: readonly KararNeti[]): number[] =>
+    [...new Set([...l.map((n) => n.uretimEmriId), ...paylar.flatMap((p) => [p.uretimEmriId, lotunIsi.get(p.partiId) ?? null])])].filter((is) => is !== null);
+  const lotlardakiler = (l: readonly KararNeti[]): number[] => isleri(l.filter((n) => paylar.some((p) => p.partiId === n.partiId)));
+  const isle = async (hal: number | null, duran: BekleyenHal, isler: readonly number[]): Promise<void> => {
+    const kararlar = await adimKararlari(db, { malzemeId, statuId: hal }, duran, isler, lotlardakiler(duran.netler));
+    ver(kararlar.acik, (is) => ({ karar: kararlar.beklenen.get(is) ?? null }));
+    ver(kararlar.retler, () => ({ hal: 'reddedilmis' }));
+    kapanmislar.push(kararlar.kapanmis);
+  };
+  await isle(statuId, kendi, isleri(kendi.netler));
+  for (const hal of kalan.length === 0 ? [] : await sorgular.oncekiHaller(db, malzemeId, statuId, kalan.map((p) => p.partiId))) {
+    // Önceki adımda duranın uygunsuzluktaki payı da oradadır.
+    const duran = await uygunsuzluksuzOku(db, { malzemeId, statuId: hal }, await bekleyenPaylar(db, { malzemeId, statuId: hal }), null);
+    await isle(hal, duran, lotlardakiler(duran.netler));
+  }
+  for (const haklar of kapanmislar) ver(haklar, () => ({ hal: 'serbest', kararVerilemez: true }));
+  return [...sonuc, ...kalan.map((p) => ({ ...p, hal: 'serbest' as const }))];
 }
 
 // Dönen hareket payın işini taşır ki işin neti uygunsuzluktan önceki hâline gelsin. İşi yazılmadan alınmış bekleyenin neti eski yerinde durur: oraya

@@ -178,6 +178,19 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
     assert.deepEqual(adimda([ret(5n)], [say(bekler, 3n)]), ['ilk_parca null null 3'], 'kararı verilmiş parça yeniden karar beklemez');
   });
 
+  test('işi yazılmadan alınmış bekleyen, onu sonraki adımda sayan ya da sayısını azaltan işin olur; taşınınca olmaz', () => {
+    const hal = (statuId: number | null, konumId = YER): RedUcu => uc('red', { statuId, konumId });
+    const kalan = (statuId: number, uretimEmriId: number | null, hedef: RedUcu, geriCevirme = false): string[] => pay([
+      [{ ...ac('A', 3n, 'karar_bekliyor', uretimEmriId), kaynak: uc('karar_bekliyor', { statuId }), hedef: hal(statuId) }],
+      [cevir('red', 'red', 3n, { kaynak: hal(statuId), hedef, uretimEmriId: EMIR, geriCevirme })],
+    ]);
+    assert.deepEqual(kalan(7, null, hal(8)), [`A karar_bekliyor 3 emir ${EMIR}`], 'sonraki adımda sayıldı');
+    assert.deepEqual(kalan(8, null, hal(7), true), [`A karar_bekliyor 3 emir ${EMIR}`], 'sonraki adımın sayısı azaltıldı');
+    assert.deepEqual(kalan(7, OTEKI_EMIR, hal(8)), [`A karar_bekliyor 3 emir ${OTEKI_EMIR}`], 'işin adıyla alınmış parça o işin kalır');
+    assert.deepEqual(kalan(7, null, hal(7, KARANTINA)), [`A karar_bekliyor 3 yer ${KARANTINA}`], 'yer değişti, adım değişmedi');
+    assert.deepEqual(kalan(7, null, hal(null), true), ['A serbest 3'], 'malzemeye döndü');
+  });
+
   test('başka lota giden kırmızı lottan çıkmıştır, başka lottan gelenin kaynağı bilinmez', () => {
     const oteki = uc('red', { partiId: OTEKI_LOT });
     assert.deepEqual(oku([[ret(1n)], [ac('A', 5n)], [cevir('red', 'red', 2n, { hedef: oteki })]]), { paylar: ['A serbest 4'], belirsiz: 1 });
@@ -192,6 +205,8 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
     const donus = (miktar: bigint): Satir[] => [giris(miktar, { hedef: uc('red', { konumId: KARANTINA }), donenCikisId: 4 }), cikis(5n, 'cikis', firmada)];
     assert.deepEqual(oku([...acilis, donus(5n)]), { paylar: [`ilk_parca 1 yer ${KARANTINA}`, `A serbest 4 yer ${KARANTINA}`], belirsiz: 0 });
     assert.deepEqual(oku([...acilis, donus(3n)]).paylar.reduce((t, p) => t + Number(/ (\d+) yer/.exec(p)![1]), 0), 3);
+    const firmadaKalan = [[{ ...ac('A', 9n), kaynak: uc('serbest', { konumId: FIRMA }), hedef: firmada }], [{ ...donus(5n)[0]!, donenCikisId: 3 }, donus(5n)[1]!]];
+    assert.deepEqual(pay(firmadaKalan).sort(), [`A serbest 4 yer ${FIRMA}`, `A serbest 5 yer ${KARANTINA}`], 'dönen parça, firmada kalan öteki parçanın payını eksiltmez');
     const baskaLottan = giris(3n, { donenCikisId: 1 });
     assert.deepEqual(pay([[cikis(3n, 'cikis', uc('red', { partiId: OTEKI_LOT, konumId: FIRMA })), baskaLottan]]), ['diger 3']);
   });
