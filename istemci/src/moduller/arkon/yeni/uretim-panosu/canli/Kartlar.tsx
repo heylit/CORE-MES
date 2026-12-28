@@ -62,7 +62,7 @@ export function KisiKarti({ c, k, simdi, sik, tv, ac }: KartOzellikleri & { k: K
   return (
     <button type="button" className="tc-cn-kart tc-cn-kisi" data-grup={k.grup} data-hal={k.durakli ? 'durakli' : undefined} onClick={ac} disabled={tv || is === null} aria-label={seslendir([k.kisi.ad, k.band, k.bandNotu, yerler, isSesi(is)])}>
       <span className="tc-cn-bant"><Simge ad={k.simge} boyut="k" /><b>{k.band}</b>{k.bandNotu === null ? null : <span className="tc-cn-bant-not" title={k.bandNotu}>{k.bandNotu}</span>}</span>
-      <span className="tc-cn-ust tc-cn-kisi-ust"><Damga ad={k.kisi.ad} /><span><b className="tc-cn-tek" title={k.kisi.ad}>{k.kisi.ad}</b><span className="tc-cn-kisi-alt"><small className="tc-cn-tek">{k.kisi.gorev}</small>{yeri === '' ? null : <b className="tc-cn-tek" title={yerler}>{yeri}</b>}</span></span></span>
+      <span className="tc-cn-ust tc-cn-kisi-ust"><Damga ad={k.kisi.ad} /><span><b className="tc-cn-tek" title={k.kisi.ad}>{k.kisi.ad}</b><span className="tc-cn-kisi-alt"><small className="tc-cn-tek" title={k.kisi.gorev ?? undefined}>{k.kisi.gorev}</small>{yeri === '' ? null : <b className="tc-cn-tek" title={yerler}>{yeri}</b>}</span></span></span>
       {is === null ? null : sik ? (
         <span className="tc-cn-sikis"><span className="tc-cn-tek">{isAdi(is)}</span><span className="tc-cn-ilerle"><Cubuk is={is} /><b>{is.biten}/{is.adet}</b></span></span>
       ) : (
