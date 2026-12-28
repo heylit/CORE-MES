@@ -272,14 +272,8 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
 }
 
 // KM-11 a (kart 1848): partilerin malzeme kartı numarası; olmayan parti haritada yok.
-export async function partilerinMalzemeleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> {
-  const sonuc = new Map<number, number>();
-  for (const id of new Set(partiIdler)) {
-    const p = await sorgular.partiKaynagi(db, id);
-    if (p !== null) sonuc.set(id, p.malzemeId);
-  }
-  return sonuc;
-}
+export const partilerinMalzemeleri = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> =>
+  new Map([...await sorgular.partilerinKaynagi(db, partiIdler)].map(([id, p]) => [id, p.malzemeId]));
 
 // Denetim #15: karantinadan serbest bırakma yalnız Kalite Merkezi kararıyla (stok/disari); depo karantinadaki parçayı yalnız imha eder.
 // Partinin karantina konumlarındaki bakiyesi statü ve kalitesi korunarak hedefe geçer (kaliteyi Kalite Merkezi ayrıca yazar); yoldaki

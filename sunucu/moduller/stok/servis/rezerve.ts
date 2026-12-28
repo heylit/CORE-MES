@@ -219,7 +219,7 @@ export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: re
 // 4309 D2 (Risk r1): kesilen alt parça emrinin çıktısı önce beslediği emre ayrılır; o emir açılışta rezerve istemese de. Yalnız onun
 // bekleyeni kadar ve yalnız bu girişin miktarı kadar ayrılır (3977 b: depodaki başka serbest parça kendiliğinden seçilmez); fazlası
 // serbest kalır. Üretimden giriş öteki bekleyen emirlere dağıtılmaz (bugünkü gibi).
-async function bolunmeAltlari(db: Db, emirId: number): Promise<Set<number>> {
+export async function bolunmeAltlari(db: Db, emirId: number): Promise<Set<number>> {
   const aile = await bolunmeAileleri(db, [emirId], true);
   const altlar = new Set([emirId]);
   // Aile kimlik sırasıyla gelir ve bölünen her zaman bölündüğünden sonra açılmıştır.
