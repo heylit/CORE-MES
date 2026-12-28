@@ -62,13 +62,14 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ birak: 'fason:77', gorulenIsId: null, tasima: 'biz', eylem: 'plana-birak' });
     expect(istekler.filter((i) => i.yol === '/stok/isler').length).toBeGreaterThan(once);
   });
-  it('5415: bırakılan parçanın satırında yeri önce, eksik almanın nedeni ve firma ardından yazar; "Teslim al" o adımın penceresini açar', async () => {
+  it('5415: bırakılan parçanın yeri ve eksik almanın nedeni düğmenin altında yazar; "Teslim al" o adımın penceresini açar', async () => {
     const S = isSatiri({ anahtar: 'fasona:70', tur: 'fason', no: 'ORN-SA-70', malzeme: 'ORN Flanş', miktar: '4', birim: 'adet', nereden: 'Çıkış alanı: ORN Torna (4)', nereye: 'ORN Kaplama', durum: 'Teslim alınacak',
       eylemler: [{ anahtar: 'fason-teslim-al', kayitId: 70 }], birakilan: { adet: 4, bilgi: '2/6 alındı: Yerinde eksik' } });
     const istekler = sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([S])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/fason-adimlari/70/tasima': () => json(404, { hata: 'BULUNAMADI', mesaj: 'ORN yok' }) });
     ac('/stok');
     const satir = (await screen.findByText('ORN-SA-70')).closest('tr')!;
-    expect(satir.querySelector('td[data-sutun="malzeme"] small')?.textContent).toBe('Çıkış alanı: ORN Torna (4) · 2/6 alındı: Yerinde eksik · ORN Kaplama');
+    expect(satir.querySelector('td[data-sutun="islem"] .tc-stok-neden')?.textContent).toBe('Çıkış alanı: ORN Torna (4) · 2/6 alındı: Yerinde eksik');
+    expect(satir.querySelector('td[data-sutun="malzeme"] small')?.textContent).toBe('ORN Kaplama');
     fireEvent.click(within(satir).getByRole('button', { name: 'Teslim al' }));
     expect(await screen.findByRole('dialog', { name: 'Teslim al' })).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/stok/fason-adimlari/70/tasima')).toBe(true);
