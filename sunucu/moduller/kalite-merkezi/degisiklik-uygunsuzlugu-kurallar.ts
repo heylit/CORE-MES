@@ -32,13 +32,13 @@ export function kararPlani(kararId: number, g: { ayirir: boolean; kayitlar: read
 }
 
 const miktarMetni = (m: bigint, birim: string): string => `${bindeMetni(m).replace('.', ',')} ${birim}`;
-// "Yeniden işle" ile kapanan uygunsuzluğun parçası bir daha serbest kalmaz.
-const YENIDEN_ISLEM_NOTU = "Parça işlenip kontrol edilmeden kapatmayın; 'Yeniden işle' ile kapanan parça kırmızı kalır.";
+const YENIDEN_ISLEM_NOTU = "Parça işlenip kontrolü geçince 'Yeniden işle' ile kapatın";
+const lotluIslemNotu = (kod: KararKodu): string[] => (kod === 'rework' ? [`${YENIDEN_ISLEM_NOTU}; geçen adet o zaman yazılır.`] : []);
 
 const kararCumlesi = (k: { emirNo: string; kod: KararKodu }): string => `${k.emirNo} kararı: ${KARAR_KODU_ADLARI[k.kod]}.`;
 export interface KararMetni { emirNo: string; kod: KararKodu; not: string | null }
 export const kararNotu = (k: KararMetni): string =>
-  [kararCumlesi(k), ...(k.kod === 'rework' ? [YENIDEN_ISLEM_NOTU] : []), ...(k.not === null ? [] : [`Not: ${k.not}`])].join(' ');
+  [kararCumlesi(k), ...lotluIslemNotu(k.kod), ...(k.not === null ? [] : [`Not: ${k.not}`])].join(' ');
 
 export interface DegisiklikNcrGirdisi extends KararMetni {
   malzemeKod: string; malzemeAd: string; revizyon: string | null; birim: string;
@@ -56,7 +56,7 @@ export function degisiklikNcrGovdesi(g: DegisiklikNcrGirdisi, ncrNo: string, sor
   return {
     no: ncrNo, tarih: gun, kaynak: DEGISIKLIK_NCR_KAYNAGI, ciddiyet: 'Majör', parcaNo: g.malzemeKod, parcaAdi: g.malzemeAd, rev: g.revizyon ?? '', lot: g.lotNo ?? '', proje: '', emir: '',
     miktar: g.lotNo === null ? Number(bindeMetni(g.toplam)) : '', hataTipi: 'Doküman / konfigürasyon', sorumlu, durum: 'Açık',
-    tanim: [kararCumlesi(g), durum, ...(g.not === null ? [] : [`Not: ${g.not}`])].join(' '), mrb: 'Karar bekliyor', mrbGerekce: '',
+    tanim: [kararCumlesi(g), durum, ...(g.lotNo !== null ? lotluIslemNotu(g.kod) : g.kod === 'rework' ? [`${YENIDEN_ISLEM_NOTU}.`] : []), ...(g.not === null ? [] : [`Not: ${g.not}`])].join(' '), mrb: 'Karar bekliyor', mrbGerekce: '',
   };
 }
 export const kararNotuEkle = (onceki: Govde, k: KararMetni): Govde => ({ ...onceki, tanim: tanimaEkle(onceki, kararNotu(k)) });

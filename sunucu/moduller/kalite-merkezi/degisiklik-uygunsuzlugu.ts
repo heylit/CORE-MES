@@ -8,6 +8,7 @@ import { degisiklikNcrGovdesi, kararNotuEkle, kararPlani, kimlikSirasi } from '.
 import { binde, bindeMetni, kapanmisKayitMi, serbestBirakanMrb, UYGUNSUZLUK_KOLEKSIYONU } from './kurallar.ts';
 import { iadeKarariBekleyenPartiler, ncrNo, sistemNcrYaz, yeniNcrNo } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { yenidenIsleMi } from './yapilmis-parca-kurallar.ts';
 
 // 5411: değişiklik emrindeki stok kararı lotu kendisi ayırmaz, bağlı uygunsuzluk açar; lotu uygunsuzluğun kendi yolu ayırır. Değişiklik
 // yönetimi kararla aynı işlemde çağırır (bağ kablolamada). Yetkiyi kararın ucu denetler.
@@ -18,6 +19,8 @@ export interface StokKarari { emirNo: string; kod: KararKodu; not: string | null
 const metin = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const topla = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
 const kapali = (govde: Record<string, unknown>): boolean => kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, govde);
+// "Yeniden işle" ile kapanan kaydın bırakılmayan parçasını sonraki kaydın kapanışı sorar; "Hurda" ve iadeninkini hiçbir kayıt bırakmaz.
+const birakir = (govde: Record<string, unknown>): boolean => serbestBirakanMrb(govde) !== null || yenidenIsleMi(govde);
 
 // Açılan uygunsuzluğun numarası; yeni kayıt gerekmediyse null.
 export async function degisiklikKarariniIsle(db: Db, kullanici: Kullanici, k: StokKarari): Promise<string | null> {
@@ -30,7 +33,7 @@ export async function degisiklikKarariniIsle(db: Db, kullanici: Kullanici, k: St
   const ayrilmamis = k.partiId === null || iade ? 0n : topla(await lotlardaKalan(db, [k.partiId]));
   const plan = kararPlani(k.kararId, {
     ayirir: k.ayirir, toplam, ayrilmamis,
-    kayitlar: kayitlar.map((x) => ({ kimlik: x.kimlik, acik: !kapali(x.govde), birakir: serbestBirakanMrb(x.govde) !== null })),
+    kayitlar: kayitlar.map((x) => ({ kimlik: x.kimlik, acik: !kapali(x.govde), birakir: birakir(x.govde) })),
   });
   for (const x of kayitlar.filter((y) => plan.notlar.includes(y.kimlik))) await sistemNcrYaz(db, kullanici, { kimlik: x.kimlik, surum: x.surum, govde: kararNotuEkle(x.govde, k) });
   if (plan.ac === null || hedef === undefined) return null;
@@ -77,6 +80,7 @@ export async function degisiklikStokEtkileri(db: Db, malzemeIdler: readonly numb
         const lot = metin(k.govde.lot);
         return [{
           kimlik: k.kimlik, no: ncrNo(k.kimlik, k.govde), acik: !kapali(k.govde), sonuc: kapali(k.govde) ? metin(k.govde.mrb) || null : null,
+          tutuyor: !kapali(k.govde) || !birakir(k.govde),
           ayrilan: bindeMetni(topla(lotun.filter((a) => a.miktar > 0n))), birakilan: bindeMetni(-topla(lotun.filter((a) => a.miktar < 0n))),
           baskaLot: h.partiId !== null && b !== undefined && b.lotNo !== lot ? lot : null,
         }];

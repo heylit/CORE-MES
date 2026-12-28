@@ -186,7 +186,7 @@ describe('ECO detay', () => {
   });
 
   const ETKI: StokEtkisi = { birim: 'adet', toplam: '10', ayrilmayan: [{ parca: null, miktar: '10' }], yolda: '0', iadeBekliyor: false, silinen: false, uygunsuzluklar: [], baskaKayitlar: [] };
-  const NCR = { kimlik: 'ncr-degisiklik-32', no: 'NCR-2026-0012', acik: true, sonuc: null, ayrilan: '10', birakilan: '0', baskaLot: null };
+  const NCR = { kimlik: 'ncr-degisiklik-32', no: 'NCR-2026-0012', acik: true, sonuc: null, tutuyor: true, ayrilan: '10', birakilan: '0', baskaLot: null };
 
   it('5411: stok kararının uygunsuzluğu kararın altındadır; numara yalnız Kalite Merkezi\'ni açabilene bağlantıdır', async () => {
     const karar: KararSatiri = { ...KARAR_MRB, verilenKod: 'hurda', veren: kisi, stokEtkisi: { ...ETKI, ayrilmayan: [], uygunsuzluklar: [NCR] } };

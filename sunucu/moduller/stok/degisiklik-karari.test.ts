@@ -26,7 +26,7 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
       ['Mühendislik değişikliği', 'Majör', 'Doküman / konfigürasyon', kod, lot, '', '', 'Açık', 'Karar bekliyor', 'Deneme depo']);
     assert.deepEqual(s, {
       birim: 'adet', toplam: '40', ayrilmayan: [], yolda: '0', iadeBekliyor: false, silinen: false, baskaKayitlar: [],
-      uygunsuzluklar: [{ kimlik: k!.kimlik, no, acik: true, sonuc: null, ayrilan: '40', birakilan: '0', baskaLot: null }],
+      uygunsuzluklar: [{ kimlik: k!.kimlik, no, acik: true, sonuc: null, tutuyor: true, ayrilan: '40', birakilan: '0', baskaLot: null }],
     });
     const x = await emri(d);
     assert.equal(x.kararlar[0]?.verilenKod, 'hurda');
@@ -64,7 +64,7 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
   });
 
   test('beklet, sonra "İşlem yok", "Eski yedek" ya da "Yeniden işlem": not düşer, lot kırmızı kalır', async () => {
-    for (const [kod, metin] of [['islem_yok', 'İşlem yok.'], ['eski_yedek', ''], ['rework', "Parça işlenip kontrol edilmeden kapatmayın; 'Yeniden işle' ile kapanan parça kırmızı kalır."]] as const) {
+    for (const [kod, metin] of [['islem_yok', 'İşlem yok.'], ['eski_yedek', ''], ['rework', "Parça işlenip kontrolü geçince 'Yeniden işle' ile kapatın; geçen adet o zaman yazılır."]] as const) {
       const e = await lotluEmir(), d = await lotEco(e.parti);
       await karar(d, 'beklet');
       const once = await hareketSayisi();
@@ -75,8 +75,8 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
     }
   });
 
-  test('bekletilmemiş lotta "Yeniden işlem", "İşlem yok" ve "Eski yedek" uygunsuzluk açmaz, stok değişmez', async () => {
-    for (const kod of ['rework', 'islem_yok', 'eski_yedek'] as const) {
+  test('bekletilmemiş lotta "İşlem yok" ve "Eski yedek" uygunsuzluk açmaz, stok değişmez', async () => {
+    for (const kod of ['islem_yok', 'eski_yedek'] as const) {
       const e = await lotluEmir(), d = await lotEco(e.parti), once = await hareketSayisi();
       assert.deepEqual([(await karar(d, kod)).uygunsuzluklar, await kayitlari(d), await lotta(e.parti), await hareketSayisi()], [[], [], [40, 0, 0], once], kod);
     }
@@ -210,21 +210,25 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
     assert.deepEqual(await lotta(kesirli), [0, 0, 2.345]);
   });
 
-  test('lotsuz stokta hurda uygunsuzluk açar, parça ayrılmaz; yeniden işlem açmaz', async () => {
+  test('lotsuz stokta hurda ve yeniden işlem uygunsuzluk açar, parça ayrılmaz; "İşlem yok" açmaz', async () => {
     const e = await lotluEmir();
     await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, 5, now())", [yer.hm, e.ist.konum]);
     const once = await hareketSayisi();
-    const d = await eco([{ hedef: 'partisiz_stok', hedefId: yer.hm }]), s = await karar(d, 'hurda'), [k] = await kayitlari(d);
-    assert.deepEqual([await hareketSayisi(), s.toplam, s.uygunsuzluklar[0]?.ayrilan, k!.govde!.lot, k!.govde!.miktar], [once, '5', '0', '', 5]);
-    assert.ok(String(k!.govde!.tanim).includes('Lotu olmayan 5 adet; stokta ayrılmadı, depoda elle ayırın.'));
+    for (const kod of ['hurda', 'rework'] as const) {
+      const d = await eco([{ hedef: 'partisiz_stok', hedefId: yer.hm }]), s = await karar(d, kod), [k] = await kayitlari(d);
+      assert.deepEqual([await hareketSayisi(), s.toplam, s.uygunsuzluklar[0]?.ayrilan, k!.govde!.lot, k!.govde!.miktar], [once, '5', '0', '', 5], kod);
+      assert.ok(String(k!.govde!.tanim).includes('Lotu olmayan 5 adet; stokta ayrılmadı, depoda elle ayırın.'));
+      await kaliteKapatir(k!.kimlik, kod === 'hurda' ? 'Hurda' : 'Yeniden işle');
+      assert.deepEqual([await hareketSayisi(), (await etki(d)).uygunsuzluklar[0]?.acik], [once, false], 'kapanış adet sormaz, stoğa dokunmaz');
+    }
     const r = await eco([{ hedef: 'partisiz_stok', hedefId: yer.hm }]);
-    assert.deepEqual([(await karar(r, 'rework')).uygunsuzluklar, await kayitlari(r)], [[], []]);
+    assert.deepEqual([(await karar(r, 'islem_yok')).uygunsuzluklar, await kayitlari(r)], [[], []]);
     await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL', [yer.hm]);
   });
 
   test('yetki: uygunsuzluk kararı yetkisi olmayan 403 alır, hiçbir şey yazılmaz; yanlış uçtan da', async () => {
     const e = await lotluEmir(), d = await lotEco(e.parti), once = await hareketSayisi();
-    for (const kod of ['hurda', 'beklet'] as const) {
+    for (const kod of ['hurda', 'rework', 'beklet'] as const) {
       for (const uc of ['mrb-karar', 'karar'] as const) assert.equal((await kararIste(d, kod, { kim: 'planlama_proje', uc })).durum, 403, `${kod} ${uc}`);
     }
     assert.equal((await kararIste(d, 'hurda', { kim: 'operator' })).durum, 403);
@@ -232,11 +236,12 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
   });
 
   test('toplu onay uygunsuzluk açmaz; emir ve sipariş kararı da', async () => {
-    const e = await lotluEmir(), d = await eco([{ hedef: 'stok', hedefId: e.parti, mod: 'onayli', oneri: 'islem_yok' }, { hedef: 'emir', hedefId: e.id, izinli: ['hurda', 'beklet'] }]);
+    const e = await lotluEmir(), d = await eco([{ hedef: 'stok', hedefId: e.parti, mod: 'onayli', oneri: 'islem_yok' }, { hedef: 'emir', hedefId: e.id, izinli: ['hurda', 'beklet'] }, { hedef: 'emir', hedefId: (await lotluEmir()).id, izinli: ['rework'] }]);
     const once = await hareketSayisi();
     await olur(istek('planlama_proje', 'POST', `/degisiklik-yonetimi/emirler/${String(d.id)}/toplu-karar`, { surum: 1 }));
     await olur(kararIste(d, 'hurda', { sira: 1 }));
-    assert.deepEqual([(await emri(d)).kararlar.map((k) => k.verilenKod), await kayitlari(d), await kayitlari(d, 1), await hareketSayisi(), await lotta(e.parti)], [['islem_yok', 'hurda'], [], [], once, [40, 0, 0]]);
+    await olur(kararIste(d, 'rework', { sira: 2 }));
+    assert.deepEqual([(await emri(d)).kararlar.map((k) => k.verilenKod), await kayitlari(d), await kayitlari(d, 1), await kayitlari(d, 2), await hareketSayisi(), await lotta(e.parti)], [['islem_yok', 'hurda', 'rework'], [], [], [], once, [40, 0, 0]]);
   });
 
   test('bu sürümden önce verilmiş karar işlenmez ve kayıt göstermez; önce yayınlanmış açık kararda hurda yeni yolla işler, beklet yoktur', async () => {
