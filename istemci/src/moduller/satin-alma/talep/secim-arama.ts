@@ -23,9 +23,13 @@ const tamUstte = <T>(l: readonly T[], no: (x: T) => string, ara: string): T[] =>
   return a === '' ? [...l] : [...l.filter((x) => aramaSade(no(x)) === a), ...l.filter((x) => aramaSade(no(x)) !== a)];
 };
 
-export function emirAra(emirler: readonly EmirSecenegi[], ara: string): AramaSonucu {
+// Liste ilk 150 satırı çizer; aranmıyorken seçili başta durmazsa sınırın dışında kalır ve Enter seçimi boşaltır.
+const seciliUstte = <T>(l: readonly T[], ara: string, secili: (x: T) => boolean): T[] =>
+  (ara.trim() !== '' ? [...l] : [...l.filter(secili), ...l.filter((x) => !secili(x))]);
+
+export function emirAra(emirler: readonly EmirSecenegi[], ara: string, deger = ''): AramaSonucu {
   const l = sozcukler(ara);
-  const sirali = tamUstte(emirler, (e) => e.no, ara);
+  const sirali = seciliUstte(tamUstte(emirler, (e) => e.no, ara), ara, (e) => e.deger === deger);
   const alt = (e: EmirSecenegi) => [e.parca, e.proje].filter(Boolean).join(' · ');
   return {
     secenekler: sirali.map((e) => ({ deger: e.deger, baslik: e.no, ...(alt(e) === '' ? {} : { alt: alt(e) }) })),
@@ -36,10 +40,10 @@ export function emirAra(emirler: readonly EmirSecenegi[], ara: string): AramaSon
 const GOSTERILEN_MALZEME = 2;
 
 // Proje kod, ad ve müşteriyle; bunlarda geçmeyen sözcükler tek bir malzemede birlikte aranır. Eşleşen malzeme satırda önce yazar.
-export function projeAra(projeler: readonly ProjeSecenegi[], ara: string): AramaSonucu {
+export function projeAra(projeler: readonly ProjeSecenegi[], ara: string, deger = ''): AramaSonucu {
   const l = sozcukler(ara);
   const uyanlar = new Set<string>();
-  const secenekler = tamUstte(projeler, (p) => p.kod, ara).map((p) => {
+  const secenekler = seciliUstte(tamUstte(projeler, (p) => p.kod, ara), ara, (p) => String(p.id) === deger).map((p) => {
     const kalan = eksikler(l, `${p.kod} ${p.ad} ${p.musteri ?? ''}`);
     const malzemeler = (p.malzemeler ?? []).map((m) => `${m.kod} ${m.ad}`.trim());
     const eslesen = kalan.length === 0 ? [] : malzemeler.filter((m) => eksikler(kalan, m).length === 0);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { MalzemeSecenekleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -17,7 +17,7 @@ let ariza = false;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); ariza = false; });
 
 const ac = async (tur: 'Malzeme' | 'Hizmet' = 'Malzeme') => {
-  const gonderilen: { kalemler: { malzemeNo: number | null }[] }[] = [];
+  const gonderilen: { kalemler: { malzemeNo: number | null; ad: string }[] }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const u = new URL(adres, 'http://ornek');
     if (u.pathname.endsWith('/satin-alma-malzeme-secenekleri')) {
@@ -124,5 +124,67 @@ describe('5441 kod alanı', () => {
     expect((screen.getByRole('combobox', { name: 'Kalem adı' }) as HTMLInputElement).value).toBe('');
     yapistir(screen.getByRole('combobox', { name: 'Malzeme kodu' }), 'ORN-M-1');
     await waitFor(() => { expect([kod(), ad()]).toEqual(['ORN-M-1', 'ORN kapak']); });
+  });
+
+  it('bulunmayan koddan sonra Tab ve Enter ilgisiz ilk kartı seçmez; yazınca ya da okla işaretlenen seçilir', async () => {
+    const { kutu } = await ac();
+    yaz(kutu, 'ORN-YOK-9');
+    fireEvent.keyDown(kutu, { key: 'Tab' });
+    const adla = screen.getByRole('combobox', { name: 'Malzeme' });
+    act(() => { adla.focus(); });
+    expect(await screen.findAllByRole('option')).toHaveLength(4);
+    expect(adla.getAttribute('aria-activedescendant')).toBeNull();
+    fireEvent.keyDown(adla, { key: 'Enter' });
+    expect([kod(), kutu.value]).toEqual([null, 'ORN-YOK-9']);
+    expect(screen.getByText('Bu kodla malzeme kartı yok.')).toBeTruthy();
+    fireEvent.keyDown(adla, { key: 'ArrowDown' });
+    fireEvent.keyDown(adla, { key: 'Enter' });
+    expect(kod()).toBe('ORN-M-1');
+  });
+
+  it('kod listesinden "Adıyla yazın" imleci ad alanına götürür; kod talebe adın başında gider ve önceden görünür', async () => {
+    const { kutu, gonderilen } = await ac();
+    yaz(kutu, 'ORN-TED-7788');
+    act(() => { kutu.focus(); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Adıyla yazın' }));
+    const adla = screen.getByRole('combobox', { name: 'Kalem adı' });
+    expect(document.activeElement).toBe(adla);
+    yaz(adla, 'Örnek segman');
+    expect(screen.getByText('ORN-TED-7788 Örnek segman')).toBeTruthy();
+    yaz(screen.getByLabelText('Birim'), 'adet');
+    yaz(screen.getByLabelText('Miktar'), '3');
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => { expect(gonderilen.map((g) => g.kalemler.map((k) => [k.malzemeNo, k.ad]))).toEqual([[[null, 'ORN-TED-7788 Örnek segman']]]); });
+  });
+
+  it('adın içinde zaten yazan kod yinelenmez; kod ve ad birlikte 160 karakteri aşarsa gönderilmez', async () => {
+    const { kutu, gonderilen } = await ac();
+    yaz(kutu, 'ORN-TED-7788');
+    act(() => { kutu.focus(); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Adıyla yazın' }));
+    const adla = screen.getByRole('combobox', { name: 'Kalem adı' });
+    yaz(adla, 'Segman orn-ted-7788');
+    expect(screen.getByText('Yazdığınız adla gider.')).toBeTruthy();
+    yaz(screen.getByLabelText('Birim'), 'adet');
+    yaz(screen.getByLabelText('Miktar'), '3');
+    yaz(adla, 'x'.repeat(148));
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    expect(screen.getAllByText(/kod ve ad birlikte en çok 160 karakter/)).not.toHaveLength(0);
+    expect(gonderilen).toEqual([]);
+    yaz(adla, 'x'.repeat(147));
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => { expect(gonderilen[0]?.kalemler[0]?.ad).toHaveLength(160); });
+  });
+
+  it('kart bırakılınca kod boşalır ve imleç kod alanına geçer', async () => {
+    const { kutu } = await ac();
+    yapistir(kutu, 'ORN-M-12');
+    const birak = await screen.findByRole('button', { name: 'Kalem 1: kartı değiştir' });
+    await waitFor(() => { expect(document.activeElement).toBe(screen.getByLabelText('Miktar (kg)')); });
+    act(() => { birak.focus(); });
+    fireEvent.click(birak);
+    const yeni = screen.getByRole('combobox', { name: 'Malzeme kodu' }) as HTMLInputElement;
+    await waitFor(() => { expect(document.activeElement).toBe(yeni); });
+    expect(yeni.value).toBe('');
   });
 });

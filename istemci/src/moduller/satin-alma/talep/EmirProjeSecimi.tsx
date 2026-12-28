@@ -22,14 +22,14 @@ export function EmirSecimi({ emirler, alan = false, listedeYok, ...geri }: Ortak
   const [ara, araYaz] = useState('');
   const sonuc = useMemo(() => {
     const eksik = listedeYok !== undefined && geri.deger !== '' && !emirler.some((e) => e.deger === geri.deger);
-    return emirAra(eksik ? [{ deger: geri.deger, baslik: listedeYok, no: listedeYok, parca: '', proje: null, musteriTermini: null }, ...emirler] : emirler, ara);
+    return emirAra(eksik ? [{ deger: geri.deger, baslik: listedeYok, no: listedeYok, parca: '', proje: null, musteriTermini: null }, ...emirler] : emirler, ara, geri.deger);
   }, [emirler, ara, listedeYok, geri.deger]);
   return <Secici {...geri} alan={alan} sonuc={sonuc} araYaz={araYaz} araYerTutucu="Emir no, malzeme ya da proje" />;
 }
 
 export function ProjeSecimi({ projeler, ...geri }: Ortak & { projeler: readonly ProjeSecenegi[] }) {
   const [ara, araYaz] = useState('');
-  const sonuc = useMemo(() => projeAra(projeler, ara), [projeler, ara]);
+  const sonuc = useMemo(() => projeAra(projeler, ara, geri.deger), [projeler, ara, geri.deger]);
   // Müşteri alanı yalnız projeleri okuyabilene gelir; ötekine müşteriyle aranır denmez.
   const musterili = projeler.some((p) => p.musteri !== undefined);
   return <Secici {...geri} alan sonuc={sonuc} araYaz={araYaz} araYerTutucu={musterili ? 'Proje, müşteri ya da malzeme' : 'Proje ya da malzeme'} />;

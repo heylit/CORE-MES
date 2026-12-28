@@ -62,6 +62,21 @@ describe('5441 üretim emri araması', () => {
     render(<EmirSecimi etiket="Kalemin üretim emri" bos="Bağlı değil" emirler={EMIRLER} deger="90" listedeYok="ORN-26-090" sec={sec} />);
     expect(screen.getByRole('button', { name: 'Kalemin üretim emri' }).textContent).toBe('ORN-26-090');
   });
+
+  it('çizilen ilk 150 satırın dışında kalan seçim listenin başındadır: açıp Enter seçimi boşaltmaz', () => {
+    const cok = Array.from({ length: 220 }, (_, i) => emir(String(i + 1), `ORN-26-${String(i + 1).padStart(3, '0')}`, 'ORN-MIL-002', null));
+    const sec = vi.fn();
+    render(<EmirSecimi etiket="Üretim emri" bos="Bağlı değil" emirler={cok} deger="200" sec={sec} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Üretim emri' }));
+    expect(satirlar().slice(0, 3)).toEqual(['Bağlı değil', 'ORN-26-200ORN-MIL-002', 'ORN-26-001ORN-MIL-002']);
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Üretim emri ara' }), { key: 'Enter' });
+    cleanup();
+    render(<ProjeSecimi etiket="Proje" bos="Bağlı değil" projeler={cok.map((e) => ({ id: Number(e.deger), kod: e.no, ad: 'ORN proje', malzemeler: [] }))} deger="200" sec={sec} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Proje' }));
+    expect(satirlar()[1]).toBe('ORN-26-200 · ORN proje');
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Proje ara' }), { key: 'Enter' });
+    expect(sec).not.toHaveBeenCalled();
+  });
 });
 
 describe('5441 proje araması', () => {

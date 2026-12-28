@@ -223,7 +223,9 @@
 .sa-talep-istenen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-1); min-width: 0; overflow-wrap: anywhere; }
 .sa-talep-secili-ad { display: flex; align-items: center; gap: var(--b-2); min-height: var(--alan-boy); min-width: 0; }
 .sa-talep-secili-metin { min-width: 0; overflow-wrap: anywhere; }
-.sa-talep-kod { min-width: 0; overflow-wrap: anywhere; }
+.sa-talep-kod, .sa-talep-malzeme .sa-talep-kaynak > .sa-talep-not { min-width: 0; overflow-wrap: anywhere; }
+/* Dar ekranda odaklanan kutu yukarı alınır; iki benzer kutuda hangisi olduğu etiketinden belli olsun. */
+.sa-talep .sa-talep-acilir > .tc-alan-kutu { scroll-margin-block-start: var(--b-6); }
 /* Hizmette yedi sütun yan yanadır: tarih kutusu simgesinin altında kalmasın. */
 .sa-talep-kalemler .tc-kt-satir > [data-sutun='termin'] { flex: 0 0 10rem; }
 /* Dar kartta kod tam satırdadır: uzun kod yarım hücrede kesilir. */
