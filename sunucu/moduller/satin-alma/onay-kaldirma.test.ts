@@ -174,7 +174,7 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     assert.deepEqual([s.statu, s.duzenlenebilir, s.talepOnayiReddi, s.onayiKaldirildi?.gerekce, s.onayiKaldirildi?.kisiAdi, s.onayiKaldirildi?.kaydedildi],
       ['onayi_kaldirildi', true, null, 'ORN ölçü yanlış', 'Deneme satinalma', false]);
     const r = tamam<Talebim>(await duzenle('satinalma', id, { 0: { malzemeNo: kart.b, miktar: '7', aciklama: 'ORN yeni', ihtiyacTarihi: '2026-12-28' }, 1: null }, {
-      baslik: 'ORN yeni başlık', birim: null, talepEdenKisiId: kisi.baska, oncelik: 'acil', ihtiyacTarihi: '2026-12-29', uretimEmriId: e, aciklama: 'ORN yeni not', kategori: 'Sarf',
+      baslik: 'ORN yeni başlık', birim: null, talepEdenKisiId: kisi.baska, oncelik: 'acil', ihtiyacTarihi: '2026-12-29', uretimEmriId: e, projeId: null, aciklama: 'ORN yeni not', kategori: 'Sarf',
     }, [{ id: null, ...yeniKalem(kart.a, '3') }, { id: null, malzemeNo: null, ad: 'ORN eldiven', birim: 'çift', miktar: '2', aciklama: '' }]));
     assert.equal(r.onayiKaldirildi?.kaydedildi, true);
     const t = await oku(id);

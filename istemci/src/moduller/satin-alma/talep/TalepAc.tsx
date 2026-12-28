@@ -10,6 +10,7 @@ import {
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../ortak/veri/miktar.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
+import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { useAyrilmaUyarisi } from '../../../ortak/rota/kaydedilmemis-is.ts';
 import { CizimSecici, TalepCizimleri, cizimBagla, type OneriBaglari, type SecilenCizim } from './Cizimler.tsx';
 import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
@@ -18,7 +19,7 @@ import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
 import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
 import { UYGULANACAK, uygulananMetni } from './KalemSutunlari.tsx';
-import { EmirSecimi, ProjeSecimi } from './EmirProjeSecimi.tsx';
+import { EmirSecimi, ProjeSecimi, ZorunluProjeSecimi } from './EmirProjeSecimi.tsx';
 import { EmirOnerileri } from './EmirOnerileri.tsx';
 import { ONERI_ANAHTARI, ayniKalem, azalanOneriler, azalmaMetni, eklenecek, formdaki, topluAtlanir, type OneriBilgisi } from './emir-onerisi.ts';
 import { KategoriSecimi, hazirKategori, turuneUyar } from './KategoriSecimi.tsx';
@@ -711,6 +712,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
 } = {}) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const projeAcabilir = useOturum().data?.islemler.includes('projeler.yaz') === true;
   const [tur, turYaz] = useState<TalepTuru>('malzeme');
   const [kalemler, kalemlerYaz] = useState<KalemTaslagi[]>(() => [bosKalem()]);
   const [tarih, tarihYaz] = useState('');
@@ -850,7 +852,9 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   });
   const kategoriEksik = duzenlenen === null && kategori === '' && !bagli;
   const emirler = useQuery({ queryKey: anahtarlar.acikEmirler, queryFn: () => cagri.get('/satin-alma-acik-emirler', SURE) });
-  const projeler = useQuery({ queryKey: ['satin-alma', 'proje-secenekleri'], queryFn: () => cagri.get('/satin-alma-talepleri/proje-secenekleri', SURE), enabled: duzenlenen === null || tam !== null });
+  const projeler = useQuery({ queryKey: ['satin-alma', 'proje-secenekleri'], queryFn: () => cagri.get('/satin-alma-talepleri/proje-secenekleri', SURE), enabled: duzenlenen === null || tam !== null,
+    // Listede olmayan proje yeni sekmede açılır; dönünce burada olmalıdır.
+    ...(duzenlenen === null ? { staleTime: 0, refetchOnWindowFocus: true } : {}) });
   // Taslak bir üretim emrinden geldiyse (3364) emir seçili gelir; eksiklerin hepsi istenmişse boş forma da bağ taşınır. Görünen gönderilendir:
   // emir açık emirler listesinde yoksa (planlı ya da başlamış değil) seçim boş kalır.
   // Bir kez yazılır: liste yeniden okununca kullanıcının elle değiştirdiği seçim geri alınmaz.
@@ -883,6 +887,9 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   // Talebin kendi emri kapanmış ya da daha başlamamış olabilir; açık listede yoksa projesi kayıttan okunur.
   const kayitliEmir = duzenlenen?.kalemler.some((x) => String(x.uretimEmriId) === projeEmri) === true;
   const emirProjesi = bagliEmir?.proje ?? (bagliEmir === undefined && kayitliEmir ? duzenlenen?.proje ?? null : null);
+  const genelProje = duzenlenen === null ? seciliKategori?.genelProje ?? null : null;
+  // Emirli talebin projesi emirdedir; üretim adımından ve satıştan gelen ihtiyacı projesizlik durdurmaz (sunucu da böyle karar verir).
+  const projeEksik = duzenlenen === null && !kategoriEksik && !bagli && projeEmri === '' && projeId === '' && genelProje === null;
   const kalemEmirleri = new Set(kalemler.map((x) => x.emirId));
   const yeniCizim = duzenlenen === null || guncelleme;
   const oneriBaglari: OneriBaglari = {
@@ -1067,7 +1074,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const kalemHatalari = new Map(kalemler.map((k) => [k.anahtar, kalemHatasi(k)]));
   const buyukHarf = (m: string) => m.charAt(0).toLocaleUpperCase('tr-TR') + m.slice(1);
   const basliksiz = tam !== null && ust.baslik.trim() === '';
-  const ozetHatalari: FormHatasi[] = denendi ? [...(kategoriEksik ? [{ metin: 'Kategori seçin.', hedef: 'talep-kategori' }] : []), ...(basliksiz ? [{ metin: 'Başlık yazın.', hedef: 'talep-baslik' }] : []), ...kalemler.flatMap((k, i) => {
+  const ozetHatalari: FormHatasi[] = denendi ? [...(kategoriEksik ? [{ metin: 'Kategori seçin.', hedef: 'talep-kategori' }] : []), ...(projeEksik ? [{ metin: 'Proje seçin.', hedef: 'talep-proje' }] : []), ...(basliksiz ? [{ metin: 'Başlık yazın.', hedef: 'talep-baslik' }] : []), ...kalemler.flatMap((k, i) => {
     const h = kalemHatalari.get(k.anahtar) ?? {};
     const ad = k.mevcut?.id ?? k.anahtar;
     return [
@@ -1082,7 +1089,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       hataYaz('Kabul sınırındaki ölçü payını düzeltin ya da boş bırakın.');
       return;
     }
-    if (kategoriEksik || basliksiz || [...kalemHatalari.values()].some((h) => h.malzeme !== undefined || h.miktar !== undefined)) {
+    if (kategoriEksik || projeEksik || basliksiz || [...kalemHatalari.values()].some((h) => h.malzeme !== undefined || h.miktar !== undefined)) {
       hataYaz(null);
       return;
     }
@@ -1114,7 +1121,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     }
     const govde: HizliAcGovdesi = {
       id: kimlik, tur, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(), uretimEmriId: emirId === '' ? null : Number(emirId),
-      projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null, kategori: kategori.trim(),
+      projeId: projeEmri !== '' ? null : projeId !== '' ? Number(projeId) : genelProje?.id ?? null, kategori: kategori.trim(),
       kalemler: kalemler.map((k) => ({
         malzemeNo: k.kart?.no ?? null, ad: k.kart ? '' : kartsizAd(k), birim: k.kart ? '' : k.birim.trim(), miktar: miktarOku(k.miktar)!, aciklama: k.aciklama.trim(),
         uygulananMalzemeNo: tur === 'hizmet' ? (k.uygulanan?.no ?? null) : null, isEmriId: tur === 'hizmet' ? k.isEmriId : null, ...kabulAlani(tur, k), ...alternatifAlani(tur, k), ...rezerveAlani(tur, k, false),
@@ -1190,11 +1197,13 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
                     : [emirSecenekleri.find((e) => e.deger === emirId)?.parca, kalemEmirleri.size > 1 ? 'Kalemlerin emri farklı; tabloda görünür.' : null].filter(Boolean).join(' · ')} />
               </FormHucre>
             )}
-            {/* 4543 Arayüz: dört kısa alan bir satır, Proje tek başına tam satır; düzenlemede Başlık tam satır, sekiz kısa alan iki satır. İki sütunda da boş hücre kalmaz. */}
+            {/* 4543 Arayüz: kategorinin altında dört kısa alan bir satır; düzenlemede Başlık tam satır, sekiz kısa alan iki satır. İki sütunda da boş hücre kalmaz. */}
             {(duzenlenen === null || tam !== null) && (
-              <FormHucre genislik={tam === null ? 'tam' : 'kisa'}>
+              <FormHucre genislik="kisa">
                 {projeEmri !== ''
-                  ? <Girdi etiket="Proje" readOnly value={emirProjesi ? `${emirProjesi.kod} · ${emirProjesi.ad}` : bagliEmir === undefined && !kayitliEmir ? 'Emrin projesi' : 'Emrin projesi yok'} ipucu="Üretim emrinden gelir; emir değişince değişir." />
+                  ? <Girdi etiket="Proje" readOnly value={emirProjesi ? `${emirProjesi.kod} · ${emirProjesi.ad}` : bagliEmir === undefined && !kayitliEmir ? 'Emrin projesi' : 'Emrin projesi yok'}
+                      ipucu={emirProjesi === null && (bagliEmir !== undefined || kayitliEmir) ? 'Talep projesiz gider; emre projeyi Planlama bağlar.' : 'Üretim emrinden gelir; emir değişince değişir.'} />
+                  : duzenlenen === null && !bagli ? <ZorunluProjeSecimi projeler={projeSecenekleri} genel={genelProje} deger={projeId} sec={projeIdYaz} acabilir={projeAcabilir} okunamadi={projeler.isError} hatali={denendi && projeEksik} />
                   : <ProjeSecimi etiket="Proje" bos="Projeye bağlı değil" projeler={projeSecenekleri} deger={projeId} sec={projeIdYaz}
                       ipucu={projeler.isError ? 'Projeler okunamadı; projeye bağlamadan gönderebilirsiniz.' : 'Yalnız aktif projeler.'} />}
               </FormHucre>
