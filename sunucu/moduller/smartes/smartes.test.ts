@@ -1722,6 +1722,8 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
   });
 
   test('borç 405: istekten sonra sonuç yazılamazsa sonraki tur sonucu isteği yinelemeden yazar; son durum kesintisiz turla aynıdır', async () => {
+    // Önceki testlerin iptal ettiği, sahte serviste olmayan işlerin kapanışı beklemeye girer; sayıları bu turlara karışmaz.
+    await gonderimTuru(vt(), turOrtami());
     const { uretimEmriId, ilk } = await emirKur();
     let kes = false;
     const kesintili = txSarmali((is) => {

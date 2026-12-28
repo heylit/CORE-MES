@@ -75,6 +75,7 @@ describe('5410 beklemedeki emir SmartES\'te (gerçek PostgreSQL, sahte SmartES)'
   let [yoneticiId, projeId, tipId, merkezId, sayac] = [0, 0, 0, 0, 0];
   let oncekiCozucu: ReturnType<typeof degisiklikKarariCozucusuKaydet> = null;
   let simdi = Date.parse('2026-11-02T08:00:00Z');
+  interface Emir { id: number; adim: number }
   interface IsEmri { id: number; no: string; stok: string; adet: number; pasif: boolean; bitti: boolean; erp: string; tarih: Date }
   let isler: IsEmri[] = [];
   let calismalar: Satir[] = [];
@@ -836,5 +837,57 @@ describe('5410 beklemedeki emir SmartES\'te (gerçek PostgreSQL, sahte SmartES)'
     await tur();
     const liste = await o().vt.tx((db) => gidenEmirleri(db, { sayfa: 1 }, istemci()));
     assert.deepEqual(liste.emirler.find((x) => x.emirId === g.id)?.adimlar.map((a) => [a.durum, a.neden]), [['pasif', 'Emir beklemede; bekletme kalkınca açılır']]);
+  });
+
+  // 5424: SmartES listesi planlanan başlangıçla süzülür ve bugünde biter; kapanış ve değişiklik listede çıkmayan işe de gider.
+  const adimBitir = (isEmriId: number) => o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 40 WHERE id = $1", [isEmriId]);
+  const iptalEt = (emirId: number) => o().vt.tx(async (db) => emirIptalEt(db, (await kullaniciYukle(db, yoneticiId))!, emirId));
+  const numarayla = (no: string) => sahte.cagrilar.filter((c) => c.metot === 'WorkordersList' && c.parametreler['WorkOrderNo'] === no).length;
+  for (const kip of ['elle', 'otomatik'] as const) for (const [ad, gun] of [['yarına', 1], ['haftaya', 7], ['geçen ay', -45]] as const) {
+    test(`5424 (${kip}): ${ad} planlı iş iptalde pasif olur, bitince biter, adedi değişince güncellenir`, async () => {
+      await ayar('smartes.gonderim-kipi', kip);
+      const [iptal, biten, degisen, bugunku] = [await gonderilmis(), await gonderilmis(), await gonderilmis(), await gonderilmis()].map((e) => ({ id: e.id, adim: e.adimlar[0]! })) as [Emir, Emir, Emir, Emir];
+      for (const e of [iptal, biten, degisen]) kayitli(e.adim).tarih = new Date(simdi + gun * GUN);
+      await iptalEt(iptal.id);
+      await adimBitir(biten.adim);
+      await adimBitir(bugunku.adim);
+      await adetYaz(degisen.id, 50);
+      if (kip === 'elle') await gonder([degisen.adim]);
+      sahte.cagrilar.length = 0;
+      await tur();
+      assert.deepEqual([iptal, biten, degisen, bugunku].map((e) => { const x = kayitli(e.adim); return [x.pasif, x.bitti, x.adet]; }), [[true, false, 40], [false, true, 40], [false, false, 50], [false, true, 40]]);
+      assert.deepEqual([iptal, biten, degisen, bugunku].map((e) => numarayla(kayitli(e.adim).no)), [1, 1, 1, 0]);
+    });
+  }
+
+  test('5424: beklerken pasife alınan ileri tarihli iş bitince SmartES\'te de biter', async () => {
+    const e = await gonderilmis();
+    kayitli(e.adimlar[0]!).tarih = new Date(simdi + 7 * GUN);
+    await beklet(e.id);
+    await tur();
+    assert.equal(kayitli(e.adimlar[0]!).pasif, true);
+    await adimBitir(e.adimlar[0]!);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, kayitli(e.adimlar[0]!).bitti], [false, true]);
+  });
+
+  test('5424: SmartES\'te bulunamayan işin kapanışı nedenini yazar, her tur yeniden okunmaz ve ötekilerin kapanmasını durdurmaz', async () => {
+    const yok = await gonderilmis(11);
+    const numaralar = yok.adimlar.map((a) => kayitli(a).no);
+    isler = [];
+    const var_ = await gonderilmis();
+    await iptalEt(yok.id);
+    await tur();
+    assert.deepEqual([yazmalar(), numaralar.filter((no) => numarayla(no) > 0).length], [[], 10]);
+    const g = await o().sahip.tek<{ durum: string; hata: string; bekler: boolean }>("SELECT durum, son_hata AS hata, sonraki_deneme IS NOT NULL AS bekler FROM smartes_giden WHERE is_emri_id = $1", [yok.adimlar[0]]);
+    assert.deepEqual([g?.durum, g?.bekler], ['hata', true]);
+    assert.match(g?.hata ?? '', /bulunamadı/);
+    await adimBitir(var_.adimlar[0]!);
+    sahte.cagrilar.length = 0;
+    simdi += 20_000;
+    gonderimTetiginiSifirla(() => new Date(simdi));
+    await gonderimTiki(o().vt, () => new Date(simdi), turOrtami);
+    assert.equal(kayitli(var_.adimlar[0]!).bitti, true);
+    assert.equal(numaralar.filter((no) => numarayla(no) > 0).length, 1);
   });
 });
