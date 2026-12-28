@@ -12,6 +12,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER } from './kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -44,12 +45,13 @@ describe('3593: talep kaleminde alternatif kartı işaretleme (gerçek PostgreSQ
   };
   let kart = 0;
   const ak: number[] = [];
-  const ac = (kalemler: unknown[]) => post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler });
+  const ac = (kalemler: unknown[]) => post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler });
   const govde = (r: { body: string }) => JSON.parse(r.body) as { alan?: string; mesaj?: string };
 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_talep_alternatif_karti');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.

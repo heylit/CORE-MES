@@ -15,7 +15,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { malzemeGelisTarihleri } from './disari.ts';
 import { SIPARIS_ILETILERI } from './siparis-kurallar.ts';
 import { ILETILER } from './kurallar.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 3574-1: sipariş satırları (siparis-ver komutu, onaya düşen sipariş, R1 plan gelişi, R2 sipariş kaynaklı teklif, S2 kalem azaltma).
 const PAROLA = 'dogru-parola-1';
@@ -69,7 +69,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
   // Satın almanın karar verdiği, müdürün onayladığı talep: K1 10 adet, K2 4 adet; A 10 ve 5 TL, B 12 ve 5 TL; karar A (toplam 120 TL).
   async function onayli(talepEdenKisiId: number | null = null): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, talepEdenKisiId, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, kategori: 'Kalite', talepEdenKisiId, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -101,6 +101,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_satirlari');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
@@ -226,7 +227,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
       for (const [sonuc, beklenen] of [['onay', 'Satın alma talebin onaylandı'], ['ret', 'Satın alma talebin reddedildi']] as const) {
         const id = randomUUID();
         const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', {
-          id, baslik: 'ORN talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
+          id, baslik: 'ORN talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
           kalemler: [kalem('ORN-MIL-20', '10')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
         }));
         tamam(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc, notlar: 'ORN gizli gerekçe', surum: t.surum }));
@@ -412,7 +413,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
 
   test('4661 D1: kayıtsız teklif girilir; tek ya da bölünmüş kararla onaya gitmez; kayıtlı firmaya bağlanınca fiyat aynı kalır ve onaya gider', async () => {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN kayıtsız talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN kayıtsız talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;

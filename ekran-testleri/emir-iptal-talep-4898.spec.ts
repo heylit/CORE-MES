@@ -25,7 +25,7 @@ async function emirAc(page: Page): Promise<number> {
 async function talepAc(page: Page, uretimEmriId: number): Promise<{ id: string; no: string }> {
   const { malzemeler } = await (await page.request.get(`${ADRES}/api/satin-alma-malzeme-secenekleri?tur=malzeme`)).json() as { malzemeler: { no: number }[] };
   const c = await yaz(page, '/satin-alma-talepleri/hizli-ac', {
-    id: randomUUID(), tur: 'malzeme', aciklama: 'ORN deneme', uretimEmriId, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '3', aciklama: '' }],
+    id: randomUUID(), tur: 'malzeme', kategori: 'Üretim', aciklama: 'ORN deneme', uretimEmriId, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '3', aciklama: '' }],
   });
   expect(c.status(), await c.text()).toBe(200);
   return c.json() as Promise<{ id: string; no: string }>;

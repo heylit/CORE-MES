@@ -1,0 +1,8 @@
+.sa-kat { display: grid; gap: var(--b-3); min-inline-size: 0; }
+.sa-kat-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.sa-kat-hata { margin: 0; color: var(--stop); font-size: var(--yazi-s); }
+.sa-kat-tablo { min-inline-size: 0; }
+.sa-kat-ad { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.sa-kat-roller { display: grid; gap: var(--b-1); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.sa-kat-roller > legend { padding: 0; margin-block-end: var(--b-1); font-size: var(--yazi-s); font-weight: 600; }
+.sa-kat-eksik { display: grid; justify-items: start; gap: var(--b-1); }

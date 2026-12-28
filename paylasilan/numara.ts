@@ -91,11 +91,12 @@ export function numaraKur(kalip: string, g: NumaraGirdisi): string {
   return metin.replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
 }
 
-// 3399 a: kalıbın verebileceği en uzun numara; yalnız belge alanı {FIRMA} olan kalıpta ölçülür (firma kodu en çok 5 karakter).
+// 3399 a: kalıbın verebileceği en uzun numara. Uzunluğu sınırlı belge alanları: {FIRMA} en çok 5, {ONKOD} (talep kategorisi) en çok 4 karakter.
 // Diğer belge alanlarının uzunluğu kalıptan bilinmez; o kalıpta ölçü yapılmaz (null).
+const EN_UZUN_ALANLAR: Readonly<Record<string, string>> = { FIRMA: 'XXXXX', ONKOD: 'XXXX' };
 export function enUzunNumara(kalip: string): number | null {
   const parcalar = parcala(kalip);
-  if (parcalar.some((p) => p.tur === 'alan' && p.ad !== 'SAYAC' && p.ad !== 'FIRMA' && !(ZAMAN_ALANLARI as readonly string[]).includes(p.ad))) return null;
+  if (parcalar.some((p) => p.tur === 'alan' && p.ad !== 'SAYAC' && !Object.hasOwn(EN_UZUN_ALANLAR, p.ad) && !(ZAMAN_ALANLARI as readonly string[]).includes(p.ad))) return null;
   const hane = parcalar.find((p): p is AlanParcasi => p.tur === 'alan' && p.ad === 'SAYAC')?.hane ?? 1;
-  return numaraKur(kalip, { yil: 2026, ay: 12, sira: Number('9'.repeat(hane)), alanlar: { FIRMA: 'XXXXX' } }).length;
+  return numaraKur(kalip, { yil: 2026, ay: 12, sira: Number('9'.repeat(hane)), alanlar: EN_UZUN_ALANLAR }).length;
 }

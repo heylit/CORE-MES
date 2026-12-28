@@ -7,6 +7,7 @@ import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, Talebim } from '#payl
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
+import { TEK_KATEGORI, kategoriGeldi } from './kategori-test-ortak.ts';
 import { malzemeLogoParcalariniKur } from '../../../ortak/arayuz/index.ts';
 import { MALZEME_LOGO_PARCALARI } from '../../malzemeler/disari.ts';
 
@@ -41,7 +42,7 @@ function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler =
     if (yol === '/malzeme-logo-kartlari/40/al') return json(200, { id: 'k40', stok_kodu: 'SR-ORN-00040', eslendi: false });
     if (yol.startsWith('/malzeme-secici-logo?')) return json(200, LOGO);
     if (yol.startsWith('/satin-alma-cizim') || yol.startsWith('/cizim')) return json(200, { cizimler: [] });
-    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { kategoriler: ['Malzeme', 'Takımhane'] });
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol.endsWith('/talebimi-duzenle')) { gonderilen.push(JSON.parse(String(istek?.body))); return json(200, TALEP); }
     if (yol === '/satin-alma-talepleri/hizli-ac' && basarili) { gonderilen.push(JSON.parse(String(istek?.body))); return json(200, TALEP); }
     if (yol === '/satin-alma-talepleri/hizli-ac') { gonderilen.push(JSON.parse(String(istek?.body))); return json(409, { kod: 'CAKISMA', mesaj: 'ORN sunucu reddetti.' }); }
@@ -58,6 +59,7 @@ const bolum = (ad: string) => screen.getAllByRole('region', { name: ad }).find((
 const miktar = () => screen.getByLabelText(/^Miktar/) as HTMLInputElement;
 
 // 4439: "Adıyla yazın" kart arama listesinin altındadır; liste kalemin arama kutusuna odaklanınca açılır.
+const gonderBas = async () => { await kategoriGeldi(); fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' })); };
 const adiylaYaz = () => {
   fireEvent.focus(screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!);
   fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
@@ -118,12 +120,12 @@ describe('4088 Yeni talep formu düzeni', () => {
     expect(within(bolum('Kalemler')).getByRole('button', { name: 'Tümüne uygula' })).toBeTruthy();
   });
 
-  it('zorunlu alanlar işaretlidir: talep türü, malzeme ve miktar sütunu; formun başında tek not', () => {
+  it('zorunlu alanlar işaretlidir: kategori, malzeme ve miktar sütunu; formun başında tek not', () => {
     kur();
     expect(screen.getAllByText('zorunlu alan')).toHaveLength(1);
     const basliklar = [...bolum('Kalemler').querySelectorAll('.tc-kt-baslik > .tc-kt-hucre')].filter((h) => h.querySelector('.tc-alan-zorunlu') !== null).map((h) => h.textContent?.replace('*', '').trim());
     expect(basliklar).toEqual(['Malzeme adı', 'Miktar']);
-    expect(within(bolum('Talep bilgisi')).getByText(/Talep türü/).querySelector('.tc-alan-zorunlu')).not.toBeNull();
+    expect(within(bolum('Talep bilgisi')).getByText(/^Kategori/, { selector: '.tc-alan-etiket' }).querySelector('.tc-alan-zorunlu')).not.toBeNull();
   });
 
   it('kalemin üretim emri ana satırdadır; açıklaması Ayrıntı açılınca etiketiyle görünür', () => {
@@ -138,7 +140,7 @@ describe('4088 Yeni talep formu düzeni', () => {
   it('eksik kalem: hata alanın altında yazar, kutu hatalı işaretlenir, özet alana götürür; gönderilmez', async () => {
     const gonderilen = kur();
     expect(miktar().getAttribute('aria-invalid')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     const ozet = await screen.findByRole('alert');
     expect(ozet.textContent).toContain('Gönderilmedi: 2 alanı düzeltin.');
     expect(miktar().getAttribute('aria-invalid')).toBe('true');
@@ -150,7 +152,7 @@ describe('4088 Yeni talep formu düzeni', () => {
 
   it('eksik düzelince özetteki madde düşer', async () => {
     kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await screen.findByRole('alert');
     fireEvent.change(miktar(), { target: { value: '3' } });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Gönderilmedi: bir alanı düzeltin.'));
@@ -163,7 +165,7 @@ describe('4088 Yeni talep formu düzeni', () => {
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(miktar(), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     const ozet = await screen.findByRole('alert');
     expect(ozet.textContent).toContain('ORN sunucu reddetti.');
@@ -180,10 +182,10 @@ describe('4088 Yeni talep formu düzeni', () => {
 
   it('başarılı gönderimden sonra boş formda hata ve özet görünmez', async () => {
     const gonderilen = kur({ basarili: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await screen.findByRole('alert');
     serbestDoldur('2');
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     await waitFor(() => expect(miktar().value).toBe(''));
     expect(screen.queryByText(/Gönderilmedi/)).toBeNull();
@@ -200,16 +202,16 @@ describe('4088 Yeni talep formu düzeni', () => {
   it('kalem iletileri: serbest kalemde ad ve birim, hizmette hizmet, malzemede malzeme', async () => {
     kur();
     adiylaYaz();
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: kart seçin ya da adını ve birimini yazın.');
     cleanup();
     kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
+    await gonderBas();
     expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: hizmeti seçin ya da adıyla yazın.');
     cleanup();
     kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: malzemeyi seçin ya da adıyla yazın.');
   });
 });
@@ -217,8 +219,7 @@ describe('4088 Yeni talep formu düzeni', () => {
 describe('4543 düzenlemede kategori', () => {
   it('kategorili talep düzenlenince alan dolu gelir ve kayıt aynı kategoriyi gönderir (boş gidip silinmez)', async () => {
     const gonderilen = kur({ duzenlenen: { ...TALEP, kategori: 'Takımhane' } as Talebim });
-    const alan = screen.getByLabelText(/^Kategori/) as HTMLInputElement;
-    expect(alan.value).toBe('Takımhane');
+    expect(await screen.findByRole('button', { name: 'Takımhane', pressed: true })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect((gonderilen[0] as { kategori?: unknown }).kategori).toBe('Takımhane');
@@ -228,7 +229,7 @@ describe('4543 düzenlemede kategori', () => {
 describe('4540 kalem arama listesi', () => {
   it('(2) hizmet kalemindeki "Uygulanacak malzeme" listesi formun içinde değil gövdede açılır; (5) seçenekte malzeme cinsi yazar', async () => {
     kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
+    fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
     const kutu = screen.getByRole('combobox', { name: 'Uygulanacak malzeme' });
     fireEvent.focus(kutu);
     const liste = await screen.findByRole('listbox', { name: /Bulunan uygulanacak malzeme/ });
@@ -271,7 +272,7 @@ describe('4463 talep kalem seçicisinde Logo bölümü', () => {
     expect(screen.getByText('Kart onay bekliyor')).toBeTruthy();
     expect(screen.queryByLabelText('Kalem adı')).toBeNull();
     fireEvent.change(miktar(), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toMatchObject({ kalemler: [{ malzemeNo: 40, miktar: '2' }] });
   });
@@ -305,7 +306,7 @@ describe('4507 madde 1: talebin projesi', () => {
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(miktar(), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toMatchObject({ uretimEmriId: null, projeId: 6 });
     // Önce proje seçilir, sonra emir: emrin projesi geçerlidir, seçilen proje gönderilmez.
@@ -317,7 +318,7 @@ describe('4507 madde 1: talebin projesi', () => {
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(miktar(), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(2));
     expect(gonderilen[1]).toMatchObject({ uretimEmriId: 31, projeId: null });
     // Emir kalkınca proje seçimi boş gelir; önce seçilen proje geri gelmez ve gönderilmez.
@@ -329,7 +330,7 @@ describe('4507 madde 1: talebin projesi', () => {
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(miktar(), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(3));
     expect(gonderilen[2]).toMatchObject({ uretimEmriId: null, projeId: null });
   });

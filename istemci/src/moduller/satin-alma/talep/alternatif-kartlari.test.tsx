@@ -7,6 +7,7 @@ import type { KabulZarfiCevabi, MalzemeSecenekleriCevabi, Talebim } from '#payla
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { AlternatifKartlari } from './AlternatifKartlari.tsx';
 import { TalepAc } from './TalepAc.tsx';
+import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // 3593: talep formunda kalemin alternatif kartları; tam ve üst varsayılan işaretli, şartlı işaretsiz; gövdede işaretli kartların kimliği.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -28,6 +29,7 @@ function sunucuKur() {
     const yol = adres.replace('/api', '');
     cagrilar.push({ yol, govde: istek?.body ? JSON.parse(String(istek.body)) : null });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
     if (yol === '/satin-alma-kabul-zarfi/21') return json(200, ZARF_CEVABI);
     if (yol === '/satin-alma-talepleri/hizli-ac') return json(200, talep([]));

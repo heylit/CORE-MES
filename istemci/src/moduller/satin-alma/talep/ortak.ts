@@ -12,6 +12,7 @@ export const anahtarlar = {
   taleplerimHepsi: ['satin-alma', 'taleplerim'] as const,
   onTalepler: ['satin-alma', 'on-talepler'] as const,
   ozet: ['satin-alma', 'ozet'] as const,
+  kategoriSecenekleri: ['satin-alma', 'kategori-secenekleri'] as const,
   acikEmirler: ['satin-alma', 'acik-emirler'] as const,
   disOperasyonlar: ['satin-alma', 'dis-operasyonlar'] as const,
   fasonSureleri: (sonGun: number) => ['satin-alma', 'fason-sureleri', sonGun] as const,

@@ -337,7 +337,7 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     type Talep = Record<string, unknown> & { id: string; durum: string; onaylar: unknown[]; karar: Record<string, unknown> | null };
     const kalemId = randomUUID();
     const t = tamam(await yaz<Talep>('planlama', '/satin-alma-talepleri/ac', {
-      id: randomUUID(), baslik: 'ORN hammadde talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: S.ileri, notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN hammadde talebi', kategori: 'Üretim', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: S.ileri, notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [{ id: kalemId, katalogId: kat.id, ad: 'ORN celik cubuk', ozellik: '', miktar: String(MIKTAR), birim: 'adet', kategori: '' }],
       teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
       uretimEmriId: null,
