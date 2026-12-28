@@ -1,4 +1,6 @@
+import { exec } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { cpus, loadavg } from 'node:os';
 import type { Page } from '@playwright/test';
 import { EskimisSenaryo, SayiHatasi, bekleGorunsun, sayfaAc } from '../../tiklama/ekran.ts';
 import { terminaldeEmir } from '../../tiklama/hazirlik.ts';
@@ -11,11 +13,38 @@ const GEZ = 'Menüdeki her sayfa açılır, ölçülür', SON = 'Ekran hatası y
 const ANA = 'main.tc-kabuk-icerik';
 const AYNI_ANDA = 3, EN_AZ_SAYFA = 20;
 
+const T0 = Date.now();
+const an = (): string => ((Date.now() - T0) / 1000).toFixed(1);
+const yavaslar: string[] = [], ornekler: string[] = [];
+let ornekleyen = false;
+function ornekle(): void {
+  if (ornekleyen) return;
+  ornekleyen = true;
+  setInterval(() => {
+    const t = an();
+    exec("top -b -n2 -d0.7 -w 200 -c | awk '/^top/{n++} n==2 && $1 ~ /^[0-9]+$/ && ($9+0)>=25 {printf \"%s%%\", $9; m=\"\"; for(i=12;i<=NF;i++){ if($i ~ /--type=|--utility-sub-type|postgres|sunucu|vite|playwright/) m=m\" \"$i } print \" \"$12 m}' | cut -c1-90 | head -6", (_h, c) => {
+      ornekler.push(`${t} yuk ${(loadavg()[0] ?? 0).toFixed(1)} [${c.trim().replaceAll('\n', ' ; ').replaceAll('--type=', '')}]`);
+    });
+  }, 3_000).unref();
+}
 async function sayfaOlc(s: Page, yol: string): Promise<string[]> {
-  await sayfaAc(s, yol);
+  ornekle();
+  const genislik = String(s.viewportSize()?.width), bas = Date.now(), t = an();
+  const olcu: number[] = [];
+  const isaret = (): void => { olcu.push(Date.now() - bas); };
+  try { return await sayfaOlcIc(s, yol, isaret); } finally {
+    isaret();
+    if (Date.now() - bas > 6_000) yavaslar.push(`${t} ${genislik} ${yol} ac/govde/sus/olc ${olcu.join('/')}`);
+  }
+}
+async function sayfaOlcIc(s: Page, yol: string, isaret: () => void): Promise<string[]> {
+  await s.goto(yol, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+  isaret();
   await bekleGorunsun(yol, s.locator(ANA), 30_000);
+  isaret();
   // Sayfa kendi isteklerini bitirince ölçülür; canlı yenilenen sayfa hiç susmaz, o yüzden süre sınırlıdır.
   await s.waitForLoadState('networkidle', { timeout: 4_000 }).catch(() => undefined);
+  isaret();
   return (await yerlesimKusurlari(s)).map((k) => `${yol}: ${k}`);
 }
 
@@ -46,6 +75,8 @@ const y15 = (ad: string, genislik: string, ek: object): TiklamaSenaryosu => ({
         }
       }));
       console.log([`${ad}: ${String(yollar.size)} sayfa, ${String(kusurlar.length)} kusur`, ...kusurlar].join('\n  '));
+      console.log(`OLCU ${ad} bitti ${an()} cekirdek ${String(cpus().length)} YAVAS ${yavaslar.join(' | ')}`);
+      console.log(`ORNEK ${ornekler.join(' | ')}`);
       if (kusurlar.length > 0) throw new SayiHatasi(kusurlar.join('; '), '0 kusur', `${String(kusurlar.length)} kusur, ${String(yollar.size)} sayfa`);
     });
     await s.adim(SON, () => { s.hataYok(); return Promise.resolve(); });
