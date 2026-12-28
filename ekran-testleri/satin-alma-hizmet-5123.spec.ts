@@ -1,3 +1,4 @@
+import { karsilastirmaAcik } from './teklif-ekrani.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 import { HIZMET_TALEBI, hizmetVerisi } from './satin-alma-hizmet-5123.veri.ts';
 
@@ -36,11 +37,14 @@ test('5123 talep sayfası: uygulanacak malzeme üst bilgide ve her kalemde; seç
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
 
-test('5125 teklif sayfası: talep ve kalem bilgisi teklif tablosunun üstünde, kapatılabilir', async ({ page, ac }) => {
+test('5125 teklif sayfası: talep ve kalem bilgisi karşılaştırmanın altında, kapalı gelir ve açılır', async ({ page, ac }) => {
   await ac(`/satin-alma/teklifler?talep=${HIZMET_TALEBI}`);
   const kart = page.getByRole('region', { name: 'Talep ve kalem bilgisi' });
-  await expect(kart.getByRole('link', { name: '2 çizim' })).toBeVisible({ timeout: 15_000 });
-  // Telefonda kalemler kapalı gelir; teklif tablosu aşağı itilmez.
+  await expect(kart.getByText('Talep ve kalem bilgisi')).toBeVisible({ timeout: 15_000 });
+  await expect(kart.getByText('Deneme talep')).toBeHidden();
+  await kart.getByText('Talep ve kalem bilgisi').click();
+  await expect(kart.getByRole('link', { name: '2 çizim' })).toBeVisible();
+  // Telefonda kalemler ayrı bölümde kapalı gelir.
   if ((page.viewportSize()?.width ?? 0) < 480) {
     await expect(kart.getByText('ORN bağlantı flanşı · ORN-YM-0009 · Rev B')).toBeHidden();
     await kart.getByText('Kalemler', { exact: true }).click();
@@ -50,7 +54,7 @@ test('5125 teklif sayfası: talep ve kalem bilgisi teklif tablosunun üstünde, 
   // Kartın tablosu tablette de yana kaymaz: miktar görünür kalır.
   expect(await kart.locator('.tc-tablo-kap').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
   const ust = async (l: typeof kart) => (await l.boundingBox())?.y ?? -1;
-  expect(await ust(kart)).toBeLessThan(await ust(page.getByRole('table', { name: 'Teklif tablosu' })));
+  expect(await ust(kart)).toBeGreaterThan(await ust(await karsilastirmaAcik(page)));
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await kart.getByText('Talep ve kalem bilgisi').click();
   await expect(kart.getByText('Deneme talep')).toBeHidden();

@@ -125,6 +125,7 @@ const ZODSUZ = [
   'sozlesme/yonetim-belgesi-sabitleri',
   'tarih-araligi',
   'tedarikci-degerlendirme-sorulari',
+  'teklif-kosulu',
   'teklif-uyarisi',
   'tesis-zamani',
   'teslim-takvimi',

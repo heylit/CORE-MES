@@ -22,8 +22,9 @@ export const rehber: readonly SayfaRehberi[] = [
     ozet: 'Gelen talepler için teklif toplar, karşılaştırır, onaya gönderir ve siparişi izler.',
     nasil: [
       'Talepleri "Talepler"de görün; her talebin yanında o adımın tuşu durur ("Teklif al", "Teklifi onayla", "Siparişe çevir").',
-      '"Teklif iste", sonra "Teklifleri gir" (ya da "Excel\'den yapıştır").',
-      '"Karşılaştır ve karar ver" ile teklifi seçin; onaylayan "Onaylar"da "Onayla" ya da "Reddet".',
+      '"Teklif al" karşılaştırma tablosunu açar. Tedarikçi ekleyin; gelen fiyatı, terminini, vadesini ve teslimat türünü kalemin kutusuna dokunup formda girin. Çok kalemde "Toplu giriş" Excel gibidir, kopyalanan blok yapışır.',
+      'CORE öneriyi gösterir, seçmez. Kutunun dairesine dokunup seçin; kalemleri tek tek ya da hep birlikte onaya gönderin. Ayrı giden kalem aynı numaranın ekini alır (örnek: 041-2).',
+      'Onaylayan hepsini onaylar, işaretini kaldırdığı kalemi notuyla geri gönderir ya da hepsini reddeder.',
       'Onaylanmış talepte yanlış varsa talebin üç nokta menüsünden "Onayı kaldır"a basıp gerekçe yazın. Sonra "Düzenle" ile düzeltip "Kaydet ve yeniden onaya gönder"e basın.',
       'Fason işleri "Dış operasyonlar"da izleyin.',
     ],

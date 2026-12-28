@@ -3,9 +3,8 @@
 // her kalem satırında işaretlidir, önceki kararlar ön tabloda yazılır.
 import type { PurchaseRequest, RequestItem } from "./tipler.ts";
 import type { EvalRow, Evaluation } from "./calc.ts";
-import { payText, supName, supplierStats, validity, vsLast } from "./calc.ts";
+import { kalemVadeleri, teklifTermini, payText, supName, supplierStats, validity, vsLast } from "./calc.ts";
 import { deltaHTML, esc, fmtDate, fmtTs, money, nf1, numIn, parseNum, pct } from "./util.ts";
-import { faizUyarisi } from "./views.ts";
 import { simge } from "./onay-karsilastirma.ts";
 import { kararVeren } from "./onaylayan.ts";
 import { nameOf } from "./store.ts";
@@ -13,7 +12,6 @@ import {
   AVANS_FARKI, GARANTI_FARKI, ORAN_FARKI, PUAN_FARKI, SURE_FARKI, VADE_FARKI, agirlikAdi, farkRozeti, gecikme, istenenFarki, oneriDurumu, puanKuraliNotu, puanSatirlari,
   teslimGunu, teslimHucresi, tutarFarki, veriEksik, type FarkOlcusu,
 } from "./onay-farki.ts";
-import { BASKA_ONAY_BEKLENIYOR } from "./karar-onayi.ts";
 import { butceHucresi, type ButceSatiri } from "./onay-butcesi.ts";
 
 export interface OnayIciGirdisi {
@@ -21,13 +19,8 @@ export interface OnayIciGirdisi {
   ev: Evaluation;
   toplamTL: number;
   netTL: number;
-  bekliyor: boolean;
-  /** 4661 D2: dört göz açık ve kararı bu kişi verdi; Onayla yerine bekleme yazısı çıkar. */
-  baskaOnayBekler?: boolean;
   /** 4947: alımın onaylı yıl bütçesindeki yeri; bütçe yoksa boş. */
   butce?: readonly ButceSatiri[];
-  /** Aşımı bu kişi onaylayamıyorsa nedeni: Onayla kapalı, Reddet açık kalır. */
-  butceEngeli?: string | null;
   gerekenOnay: string;
   onaylayanlar: string | null;
   /** Talebin onaya geliş günü (YYYY-MM-DD); bilinmiyorsa null. */
@@ -52,6 +45,7 @@ function gecmisHTML(r: PurchaseRequest, sonuAtla = false): string {
     : '<p class="small muted">Henüz karar yok.</p>';
 }
 
+/** Karşılaştırma tablosunun altındaki bilgi paneli ve kapalı gelen puan tablosu; tablo ve karar çubuğu ortak ekrandadır (KararOnayi). */
 export function onayIciHTML(g: OnayIciGirdisi): string {
   const { r, ev } = g;
   const tekTeklif = r.award?.mode === "split" ? null : ev.all.find((y) => y.q.id === r.award?.quoteId) ?? null;
@@ -103,8 +97,8 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
     alt("Teklif toplamı", (x) => adet(x, () => `${tl(x.c.totalTRY)}${tam(x) ? "" : `<div class="xs muted">eksik kalemli: ${(r.items ?? []).length - x.c.covered} kaleme teklif yok</div>`}${toplamFarki(x, (y) => y.c.totalTRY)}`)),
     alt('Net bugünkü maliyet<div class="xs muted">vade etkisi düşülmüş; puan buna bakar</div>', (x) => adet(x, () => `${tl(x.c.pvTRY)}${toplamFarki(x, (y) => y.c.pvTRY)}`)),
     dovizVar ? alt("Kur", kurHucresi) : "",
-    alt("Ödeme", (x) => `${esc(payText(x.q))}${fark(x, tekTeklif, (y) => parseNum(y.q.payDays) ?? 0, VADE_FARKI)}${(parseNum(x.q.advancePct) ?? 0) === (parseNum(tekTeklif?.q.advancePct) ?? 0) ? "" : fark(x, tekTeklif, (y) => parseNum(y.q.advancePct) ?? 0, AVANS_FARKI)}`),
-    alt("Termin", (x) => { const g = parseNum(x.q.leadDays); return `${g === null ? "–" : `${g} gün`}${fark(x, tekTeklif, (y) => parseNum(y.q.leadDays), SURE_FARKI)}`; }),
+    alt("Ödeme", (x) => `${esc(payText(x.q))}${fark(x, tekTeklif, (y) => kalemVadeleri(y.q).at(-1) ?? 0, VADE_FARKI)}${(parseNum(x.q.advancePct) ?? 0) === (parseNum(tekTeklif?.q.advancePct) ?? 0) ? "" : fark(x, tekTeklif, (y) => parseNum(y.q.advancePct) ?? 0, AVANS_FARKI)}`),
+    alt("Termin", (x) => { const g = teklifTermini(x.q); return `${g === null ? "–" : `${g} gün`}${fark(x, tekTeklif, (y) => teklifTermini(y.q), SURE_FARKI)}`; }),
     alt(`Teslim tarihi<div class="xs muted">${r.needDate ? `istenen ${fmtDate(r.needDate)}` : "istenen termin yok"}</div>`, (x) => `${teslimHucresi(r, x)}${istenenFarki(r, x)}`, "sa-oi-teslim"),
     sutunlar.some((x) => x.q.deliveryTerm) ? alt("Teslim şekli", (x) => esc(x.q.deliveryTerm || "–")) : "",
     sutunlar.some((x) => garanti(x) !== null) ? alt("Garanti", (x) => `${garanti(x) === null ? "–" : `${garanti(x)} ay`}${fark(x, tekTeklif, garanti, GARANTI_FARKI)}`) : "",
@@ -122,14 +116,9 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
     <tfoot>${satirlar}</tfoot></table></div>
     <p class="xs muted">Hücrede birim fiyat ve altında kalem tutarı; KDV hariç TL. Teklif toplamı tedarikçinin bütün kalemleri aldığındaki tutardır (nakliye, masraf dahil); bu kararın tutarı "Bu karar" satırındadır. Puanlar yuvarlanarak yazılır.</p>
     <p class="xs muted sa-oi-tel">Net bugünkü maliyetten vade etkisi düşülmüştür; puan buna bakar. ${puanKuraliNotu(r, ev)}.</p>`;
-  const engel = g.butceEngeli ? ' disabled aria-describedby="ap-butce-engeli"' : "";
-  const karar = g.bekliyor ? `<div class="sa-oi-karar">
-      <label class="f sa-oi-not"><span>Not <small>ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa" data-onay-eylemi="reddet"></label>
-      ${g.baskaOnayBekler ? `<p class="small muted" role="status">${esc(BASKA_ONAY_BEKLENIYOR)}</p>` : `<div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla"${engel}>${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>${g.butceEngeli ? `<p class="small sa-oi-uyari" id="ap-butce-engeli" role="status">${esc(g.butceEngeli)}</p>` : ""}`}
-      ${(r.award?.approvals ?? []).length ? `<div class="sa-oi-gecmis">${gecmisHTML(r)}</div>` : ""}
-    </div>` : g.sonOnayUstte && (r.award?.approvals ?? []).length <= 1 ? "" : `<div class="sa-oi-karar sa-oi-gecmis">${gecmisHTML(r, g.sonOnayUstte)}</div>`;
+  const kararSayisi = (r.award?.approvals ?? []).length;
+  const karar = kararSayisi > (g.sonOnayUstte ? 1 : 0) ? `<div class="sa-oi-gecmis">${gecmisHTML(r, g.sonOnayUstte)}</div>` : "";
   const disarida = ev.all.filter((x) => !ev.elig.includes(x));
-  const altCubuk = g.bekliyor && !g.baskaOnayBekler ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve"${engel}>${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")} Geri gönder</button></div>` : "";
   const firmalar = r.award?.mode === "split" ? [...new Set((r.items ?? []).map((it) => kalemTeklifi(r, ev, it)).filter((x): x is EvalRow => !!x).map((x) => supName(x.q)))] : [];
   const bilgi = (k: string, v: string) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`;
   const sol = [
@@ -146,7 +135,7 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
     bilgi("Sipariş tutarı", `<b class="num">${tl(g.toplamTL)}</b> <span class="xs muted">KDV hariç</span>${Math.round(g.netTL) !== Math.round(g.toplamTL) ? `<div class="xs muted">net bugünkü maliyet ${tl(g.netTL)}</div>` : ""}`),
     bilgi("Ödeme", tekTeklif ? esc(payText(tekTeklif.q)) : "tedarikçiye göre, tabloda"),
     bilgi("Sipariş termini", siparisTermini),
-    bilgi("Teslim", tekTeklif ? `${parseNum(tekTeklif.q.leadDays) ?? "?"} gün${tekTeklif.q.deliveryTerm ? `, ${esc(tekTeklif.q.deliveryTerm)}` : ""}` : "tedarikçiye göre, tabloda"),
+    bilgi("Teslim", tekTeklif ? `${teklifTermini(tekTeklif.q) ?? "?"} gün${tekTeklif.q.deliveryTerm ? `, ${esc(tekTeklif.q.deliveryTerm)}` : ""}` : "tedarikçiye göre, tabloda"),
     bilgi("Gereken onay", `<b>${esc(g.gerekenOnay)}</b>${g.onaylayanlar ? `<div class="xs muted sa-onaylayan">${esc(g.onaylayanlar)}</div>` : ""}`),
     ...(g.butce?.length ? [bilgi("Bütçe", butceHucresi(g.butce))] : []),
     bilgi("Gerekçe", r.award?.reason ? esc(r.award.reason) : oneri?.tur === "secilmedi" ? '<span class="sa-oi-uyari">Yazılmamış</span>' : '<span class="muted">–</span>'),
@@ -154,8 +143,8 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
   const onPanel = `<section class="panel sa-oi sa-oi-on-panel"><div class="panel-b stack">
     <div class="sa-oi-on"><table class="sa-oi-bilgi"><caption class="sr-only">Talep</caption><tbody>${sol}</tbody></table><table class="sa-oi-bilgi"><caption class="sr-only">Sipariş</caption><tbody>${sag}</tbody></table>${karar}</div>
   </div></section>`;
-  const karsPanel = `<section class="panel sa-oi sa-oi-kars-panel"><div class="panel-h"><h2>Karşılaştırma</h2><span class="cnt">${sutunlar.length} teklif</span></div><div class="panel-b stack">${karsTablo}
+  const karsPanel = `<details class="adv sa-oi-olcut"><summary>Puan ve ölçüt tablosu (${sutunlar.length} teklif)</summary><section class="panel sa-oi sa-oi-kars-panel"><div class="panel-b stack">${karsTablo}
     ${disarida.length ? `<p class="xs muted">Değerlendirme dışı: ${disarida.map((x) => esc(supName(x.q)) + (x.q.compliant === false ? " (teknik uygun değil)" : " (fiyat girilmemiş)")).join(", ")}</p>` : ""}
-    ${faizUyarisi(ev.elig.filter((x) => x.c.faizYok).map((x) => x.q.currency))}</div></section>`;
-  return `<div class="sa-oi-yan">${onPanel}${karsPanel}</div>${altCubuk}`;
+</div></section></details>`;
+  return onPanel + karsPanel;
 }

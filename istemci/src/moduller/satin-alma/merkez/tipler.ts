@@ -175,6 +175,8 @@ export interface MalzemeOzelligi {
 export interface Rfq { supplierId: string; sentAt: DateStr | null; dueDate: DateStr; items?: string[] | null; yenidenGonderilecek?: boolean; kalemleriGonderildi?: true }
 
 export interface PriceTier { min: number; price: number }
+/** Kalemin kendi koşulu. Boş (null) teklifin geneline uyar; 0 gün vade peşindir. Olmayan alan gönderilmez, sunucu saklananı korur. */
+export interface LineTerms { disc?: number | null; lead?: number | null; pay?: number | null; term?: string | null }
 
 export interface Quote {
   id: string;
@@ -186,6 +188,7 @@ export interface Quote {
   fxRate: number | null;
   /** kalem kimliği → birim fiyat (teklif para biriminde, KDV hariç) */
   prices: Record<string, number>;
+  lineTerms?: Record<string, LineTerms>;
   /** Kademeli fiyat (2975): kalem kimliği → "eşik ve üstü" ek basamaklar; taban basamak `prices`'tır. */
   tiers?: Record<string, PriceTier[]>;
   /** 2974-1 a: ilk basamağın eşiği satırın en az miktarıdır; talep altında kalırsa alınan miktar eşiğe yükselir.
@@ -271,6 +274,8 @@ export interface Award {
   quoteId: string | null;
   /** kalem kimliği → teklif kimliği (kalem bazlı kararda) */
   splits?: Record<string, string>;
+  /** Onaya gönderildiği andaki öneri (kalem kimliği → teklif kimliği); eski kararda yok. */
+  suggested?: Record<string, string>;
   reason: string;
   by: string;
   /** 4661 D2: kararı verenin kişi kimliği (sunucudan); kendi kararını onaylayana ayrı onay penceresi açılır. */

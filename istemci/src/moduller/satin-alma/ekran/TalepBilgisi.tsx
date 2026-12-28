@@ -15,7 +15,7 @@ const uygulanan = (k: RequestItem): string | null =>
   (k.parca ? [k.parca.ad, k.parca.kod, revYaz(k.parca.revizyon)].filter(Boolean).join(' · ') || `kart ${String(k.parca.no)}` : null);
 const hizmetMi = (k: RequestItem): boolean => k.malzeme?.kart?.tur === 'hizmet' || !!k.fason;
 
-export function TalepBilgisi({ r }: { r: PurchaseRequest }) {
+export function TalepBilgisi({ r, ilkAcik }: { r: PurchaseRequest; ilkAcik: boolean }) {
   const kalemler = r.items ?? [];
   const telefon = useDarEkran();
   const bilgiler: [string, ReactNode][] = [
@@ -39,7 +39,7 @@ export function TalepBilgisi({ r }: { r: PurchaseRequest }) {
   const tablo = <Tablo kip="kayit" etiket="Talebin kalemleri" sutunlar={sutunlar} satirlar={kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />;
   return (
     <section className="sa-tb" aria-label="Talep ve kalem bilgisi">
-      <AcilirBolum baslik="Talep ve kalem bilgisi" simge="list" sayi={kalemler.length} ilkAcik>
+      <AcilirBolum baslik="Talep ve kalem bilgisi" simge="list" sayi={kalemler.length} ilkAcik={ilkAcik}>
         <div className="sa-tb-ic">
           <dl className="sa-tb-ust">
             {bilgiler.map(([ad, deger]) => (deger === '' ? null : <div key={ad}><dt>{ad}</dt><dd>{deger}</dd></div>))}

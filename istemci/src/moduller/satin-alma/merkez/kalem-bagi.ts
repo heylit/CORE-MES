@@ -6,7 +6,7 @@ export { revYaz };
 
 // 2429: hizmet kaleminin parçası ve fason adımı kalemin altında yazılır; etiket Taleplerim formundaki sözcüktür (2873). Ad ya da
 // kod boşsa (silinmiş kart) kart numarası yazılır.
-const parcaAdi = (p: NonNullable<RequestItem["parca"]>): string => [p.kod, p.ad].filter(Boolean).join(" ") || `kart ${p.no}`;
+export const parcaAdi = (p: NonNullable<RequestItem["parca"]>): string => [p.kod, p.ad].filter(Boolean).join(" ") || `kart ${p.no}`;
 export function parcaMetni(it: RequestItem): string | null {
   return it.parca ? `Uygulanacak malzeme: ${parcaAdi(it.parca)}` : null;
 }
