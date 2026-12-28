@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { REWORK_CESIDI_KAPALI, REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -212,7 +212,7 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
 
   test('5453: "Rework" çeşitli sipariş satırından emir açılmaz; açık "Rework" emri farklı rotalı partiye ayrılırken türünü taşır', async () => {
     const { urun, fai, faiRota } = await ikiRotaliUrun();
-    await assert.rejects(siparisOnayla(urun, [{ tur: 'rework', adet: 4 }]), (h: Error) => h.message.includes(REWORK_CESIDI_KAPALI.slice(0, 30).replaceAll('"', '\\"')));
+    assert.deepEqual(await emirler(await siparisOnayla(urun, [{ tur: 'rework', adet: 4 }])), []);
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
     await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [ana.id]);
