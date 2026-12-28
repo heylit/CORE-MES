@@ -173,14 +173,17 @@ describe('depodan gönderim (gerçek PostgreSQL)', () => {
     }
   });
 
-  test('26 yetki: yalnız stok.transfer gönderemez, bilgisini okur; yalnız stok.cikis bırakılmamış parçayı gönderir', async () => {
+  test('26 yetki: yalnız stok.transfer gönderemez, bilgisini okur; yalnız stok.cikis istasyondaki parçayı gönderemez, ikisi olan gönderir (5415)', async () => {
     await rol('transferci', ['sayfa.stok', 'stok.oku', 'stok.transfer']);
     await rol('okuyan', ['sayfa.stok', 'stok.oku']);
     const y = await fasonYuku(5);
     assert.deepEqual([(await istek('transferci', 'GET', `/stok/depo-gonderim?birak=${y.birak}`)).durum, (await istek('okuyan', 'GET', `/stok/depo-gonderim?birak=${y.birak}`)).durum], [200, 403]);
     for (const kim of ['transferci', 'okuyan']) assert.equal((await gonder({ birak: y.birak, adet: 5 }, kim)).durum, 403);
     assert.equal(await y.giden(), 0);
-    tamam(await gonder({ birak: y.birak, adet: 5 }, 'cikisci'));
+    red(await gonder({ birak: y.birak, adet: 5 }, 'cikisci'), 409, /önce depo teslim almalı/);
+    assert.equal(await y.giden(), 0);
+    await rol('alan_gonderen', ['sayfa.stok', 'stok.oku', 'stok.cikis', 'stok.transfer']);
+    tamam(await gonder({ birak: y.birak, adet: 5 }, 'alan_gonderen'));
     assert.equal(await y.giden(), 5);
   });
 
