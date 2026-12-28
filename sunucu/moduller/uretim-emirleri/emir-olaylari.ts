@@ -114,6 +114,9 @@ export interface FasonHareketiOlayi {
   statuOpNo?: number;
   // 4560: onaylı gidişte önceki adımda sayılmamış adet; stok istasyonda bulamadığı parçayı en çok bu kadar onaylı eksiden gönderir.
   asimEksi?: number;
+  // 5415: gidişi yazan kişi depo adına teslim alabiliyor mu. İstasyondan giden parça alabilende aynı kayıtta teslim alınmış yazılır, alamayanda
+  // gidiş reddedilir. Verilmeyen gidiş teslim sormaz: üretim girişi tablosu olmuş gidişi yazar, doğrudan sevk istasyona uğramaz.
+  depoTeslimAlir?: boolean;
   // 4770 D3: gidiş geçmişe yazıldı ya da parçası aynı kayıtta döndü; taşınacak yük yoktur, sevkiyat iş ve kalem açmaz.
   geriyeDonuk?: boolean;
 }

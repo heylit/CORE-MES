@@ -668,7 +668,7 @@ async function depodanTasi(
     if (kalan <= 0n) break;
     const kaynaklar = p.emirPartisi
       ? await sorgular.emrinDepodakiKonumlari(db, p.malzemeId, p.statuId, emirId, d.yerler, d.kaliteDurumu)
-      : await sartliPayla(db, p, emirId, d.kaliteDurumu, await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, emirId, d.yerler, d.kaliteDurumu));
+      : await emrinPayi(db, p, emirId, d.yerler, d.kaliteDurumu);
     if (kaynaklar.length === 0) continue;
     kalan -= (await korumali(() => yariParcayiTasi(db, kisiId, p, { ...d, kaynaklar, miktar: kalan, kaliteler: [d.kaliteDurumu] }))).tasinan;
   }
@@ -678,10 +678,35 @@ async function depodanTasi(
   if (p.emirPartisi) kalan -= await kendiAdiylaTasi(db, kisiId, p, { ...d, miktar: kalan });
   return d.miktar - kalan;
 }
+const emrinPayi = async (db: Db, p: YariParca, emirId: number, yerler: FasonKaynakYerleri, kalite: KaliteDurumu): Promise<ParcaSatiri[]> =>
+  sartliPayla(db, p, emirId, kalite, await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, emirId, yerler, kalite));
+// Gidişin bu yerlerde bulacağı miktar: depodanTasi'nın okumaları, taşımadan. Aynı lot birkaç emrin payında görünürse satırın boşunu aşmaz.
+export async function fasonunDepodaki(db: Db, p: YariParca, adim: FasonAdimi, yerler: FasonKaynakYerleri, kalite: KaliteDurumu): Promise<bigint> {
+  const satirlar: ParcaSatiri[] = [];
+  const emirler = await fasonPartiEmirleri(db, adim);
+  if (p.emirPartisi) {
+    const konumlar = new Set<number>();
+    for (const e of emirler) for (const k of await sorgular.emrinDepodakiKonumlari(db, p.malzemeId, p.statuId, e, yerler, kalite)) konumlar.add(k);
+    for (const konumId of konumlar) satirlar.push(...(await fasonYariSatirlari(db, konumId, p, adim, [kalite])).map((b) => ({ ...b, konumId })));
+    for (const e of await kendiEmirleri(db, adim)) satirlar.push(...await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, e, yerler, kalite));
+  } else for (const e of emirler) satirlar.push(...await emrinPayi(db, p, e, yerler, kalite));
+  const lotlar = new Map<string, bigint>();
+  for (const b of satirlar) {
+    const lot = [b.konumId, b.partiId].join(':'), bos = binde(b.miktar) - binde(b.ayrilan);
+    const toplam = (lotlar.get(lot) ?? 0n) + (b.pay === undefined ? bos : binde(b.pay));
+    lotlar.set(lot, toplam < bos ? toplam : bos);
+  }
+  return [...lotlar.values()].reduce((t, m) => (m > 0n ? t + m : t), 0n);
+}
 // Depo yerleri ve rotada seçilen bırakma yeri (çıkış yeri ya da akıştan bırakılan ara alan); önceki adımın istasyonu ayrıca okunur.
 async function fasonDepoYerleri(db: Db, adim: FasonAdimi, istasyonKonumu: number | null): Promise<FasonKaynakYerleri> {
   const konumlar = (await birakilanYerler(db, adim)).filter((k) => k !== istasyonKonumu);
   return { turler: RAFA_HEDEF_TURLERI, istasyonlar: await depoIstasyonlari(db), konumlar };
+}
+// 5415: deponun elindeki yerler. Bırakma yeri bir üretim istasyonuysa oradaki parçayı depo henüz almamıştır.
+export async function deponunYerleri(db: Db, adim: FasonAdimi): Promise<FasonKaynakYerleri> {
+  const y = await fasonDepoYerleri(db, adim, null);
+  return { ...y, konumlar: (await sorgular.teslimUclari(db, [...y.konumlar])).filter((k) => k.istasyonId === null).map((k) => k.konumId) };
 }
 // Şartlı parçanın payı, emri yazılmamış çıkışı da gören hesabı aşmaz (4835).
 async function sartliPayla<T extends { konumId: number; partiId: number | null; pay: string }>(db: Db, p: YariParca, emirId: number, kalite: KaliteDurumu, kaynaklar: readonly T[]): Promise<T[]> {
@@ -937,7 +962,10 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
   }
   // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) istasyondan parça taşınmaz; 4657 D4 depoya bakar, kalan eksik sayılır.
   // Şartlı kabul edilen parça serbest parça istasyonda ve depoda bitince gider. Karar bekleyen ve red parça gitmez (5432).
+  // 5415: depo adına teslim alamayan kişi yalnız deponun elindekini gönderir; istasyona ancak o yetmeyince gelinir ve gidiş orada reddedilir.
+  const depodakiler = olay.depoTeslimAlir === false ? [FASON_ALANI, await deponunYerleri(db, adim)] : [];
   for (const t of turlar) {
+    for (const k of FASON_KALITELERI) for (const yer of depodakiler) await yerden(yer, t, p, k);
     await yerden(FASON_ALANI, t, p, 'serbest');
     for (const k of FASON_KALITELERI) {
       if (k !== 'serbest') await yerden(FASON_ALANI, t, p, k);
@@ -1766,7 +1794,7 @@ export async function urunSevkiYansit(db: Db, olay: UrunSevkiOlayi): Promise<str
 // Sevkiyatın tetiklediği kalemde stok depoda oynar: ürün sevk çıkışıyla düşer, fason gidişi parçayı firmanın fason konumuna geçirir,
 // geliş mal kabulle girer (satır kalemi taşır). Emirsiz fason gönderimi (4731) emirsiz-fason.ts'dedir. Öteki elle kalemde stok oynamaz:
 // malzemesi ve lotu belli değildir, gerekirse elle çıkış yazılır.
-export type FasonGidisYazici = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number }) => Promise<{ hareketId: number; tasinamayan: number | null }>;
+export type FasonGidisYazici = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number; depoTeslimAlir: boolean }) => Promise<{ hareketId: number; tasinamayan: number | null }>;
 let fasonGidisYazici: FasonGidisYazici | null = null;
 // Fason gidiş kaydı üretim emrinindir; bağ sunucu/kablolama.ts'de kurulur (bugün Dış operasyonlar yazar).
 export function fasonGidisYaziciKaydet(y: FasonGidisYazici): void { fasonGidisYazici = y; }
@@ -1829,8 +1857,8 @@ export async function gidisKaynaklariniKilitle(db: Db, kalemIdleri: readonly num
   for (const id of [...urun].sort((a, b) => a - b)) await sevkIcinEmriKilitle(db, id);
   await kalemlerinSatirlariniKilitle(db, kalemIdleri);
 }
-// beklemeden: gönderim penceresinin çıkışı araç planını beklemez (5416, depo-gonderim.ts).
-export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk, beklemeden = false): Promise<DepoCikisCevabi> {
+// beklemeden: gönderim penceresinin çıkışı araç planını beklemez (5416, depo-gonderim.ts). teslimAlir: kişi istasyondaki parçayı depo adına teslim alabilir (5415).
+export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk, { beklemeden = false, teslimAlir = false }: { beklemeden?: boolean; teslimAlir?: boolean } = {}): Promise<DepoCikisCevabi> {
   const gorulenAdet = g.adet;
   await gidisKaynaginiKilitle(db, kalemId);
   const k = await depoKalemiAl(db, kalemId, 'cikis', beklemeden);
@@ -1846,7 +1874,7 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: 
       if (fasonGidisYazici === null || k.uretimEmriId === null || k.isEmriId === null || k.adet === null) throw gecersiz('Fason gidişi bu kalemden yazılamıyor; Dış operasyonlardan gönderin.');
       const adet = gorulenAdet ?? Number(k.adet);
       if (adet > Number(k.adet)) throw cakisma(CIKIS_ADEDI_AZALDI(String(adet), String(Number(k.adet))));
-      const g = await fasonGidisYazici(db, kisiId, { uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, adet, sevkKalemiId: k.kalemId });
+      const g = await fasonGidisYazici(db, kisiId, { uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, adet, sevkKalemiId: k.kalemId, depoTeslimAlir: teslimAlir });
       hareketId = g.hareketId;
       if (g.tasinamayan !== null && g.tasinamayan > 0) sonuc.uyarilar.push(FASON_CIKIS_TASINMADI(String(g.tasinamayan)));
     } else if (gorulenAdet !== undefined && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(FASON_CIKIS_SABIT(String(gorulenAdet), String(Number(k.adet))));

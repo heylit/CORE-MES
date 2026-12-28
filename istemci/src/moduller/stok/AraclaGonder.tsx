@@ -8,6 +8,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { cikistanKalan, gonderilenMiktar, miktarEtiketi, tamMiktar, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useAraclaGonderim } from './AraclaSecim.tsx';
+import { istasyondanAlinacak, teslimEngeli } from './gonderim.ts';
 import { bilgiYolu, cikacakMiktar, hedefi, kalanBirakilir, kalanNotu, kayitHatasi, ilkMiktar, type FasonGonderimi } from './FasonGonder.tsx';
 
 const satirAnahtari = (g: FasonGonderimi): string => g.birak ?? `kalem:${String(g.kalemId)}`;
@@ -50,12 +51,13 @@ export function AraclaGonderPenceresi({ gonderimler, kapat }: { gonderimler: rea
   });
   const okunamayan = bilgiler.find((b) => b.isError);
   const hazir = bilgiler.every((b) => b.data !== undefined) && satirlar.every((x) => x.hata === null);
-  const engelliler = satirlar.filter((x) => nedenler.has(x.anahtar)).map((x) => x.anahtar);
+  const teslimler = satirlar.map((x, i) => { const b = bilgiler[i]?.data, alinacak = b === undefined ? 0 : istasyondanAlinacak(b, x.cikacak); return { alinacak, engel: b === undefined ? null : teslimEngeli(b, alinacak) }; });
+  const engelliler = satirlar.filter((x, i) => nedenler.has(x.anahtar) || teslimler[i]!.engel !== null).map((x) => x.anahtar);
   return (
     <Pencere acik kapat={kapat} baslik={`Araçla gönder (${String(satirlar.length)})`} alt={(
       <>
         {satirlar.length > 0 && aracla.altBilgi}
-        <Dugme tur="birincil" simge="truck" yukleniyor={k.isPending} disabled={k.isPending || satirlar.length === 0 || !hazir || aracla.engel !== null} onClick={() => k.mutate()}>Aracı onayla ve gönder</Dugme>
+        <Dugme tur="birincil" simge="truck" yukleniyor={k.isPending} disabled={k.isPending || satirlar.length === 0 || !hazir || teslimler.some((t) => t.engel !== null) || aracla.engel !== null} onClick={() => k.mutate()}>Aracı onayla ve gönder</Dugme>
         {engelliler.length > 0 && engelliler.length < satirlar.length && <Dugme simge="x" disabled={k.isPending} onClick={() => cikar(engelliler)}>{`Gönderilemeyen ${String(engelliler.length)} satırı çıkar`}</Dugme>}
       </>
     )}>
@@ -64,7 +66,7 @@ export function AraclaGonderPenceresi({ gonderimler, kapat }: { gonderimler: rea
           <ul className="tc-stok-yukler tc-stok-yukler-adetli" aria-label="Gönderilecek satırlar">
             {satirlar.map((x, i) => {
               const kalan = x.g.adet === null || x.cikacak === null || !kalanBirakilir(x.g, isIdleri[i] != null) ? null : cikistanKalan(x.cikacak, x.g.adet);
-              const ad = [x.g.parca, x.g.emir].filter(Boolean).join(' · ') || 'Kalem', neden = nedenler.get(x.anahtar);
+              const ad = [x.g.parca, x.g.emir].filter(Boolean).join(' · ') || 'Kalem', teslim = teslimler[i]!, neden = nedenler.get(x.anahtar) ?? teslim.engel ?? undefined;
               return (
                 <li key={x.anahtar} data-engelli={neden === undefined ? undefined : ''}>
                   <span><b>{x.g.parca ?? 'Kalem'}</b><small>{[x.g.firma, x.g.emir].filter(Boolean).join(' · ')}</small></span>
@@ -74,6 +76,7 @@ export function AraclaGonderPenceresi({ gonderimler, kapat }: { gonderimler: rea
                   ) : <b>{x.g.adet === null ? 'Eldeki kadar' : tamMiktar(x.g.adet, x.g.birim ?? null)}</b>}
                   <Dugme simge="x" aria-label={`${ad} satırını çıkar`} title="Bu gönderimden çıkar" disabled={yaziyor} onClick={() => cikar([x.anahtar])} />
                   {kalan !== null && <p className="tc-stok-not">{kalanNotu(kalan, x.g.birim ?? null)}</p>}
+                  {teslim.alinacak > 0 && neden === undefined && <p className="tc-stok-not">{`${String(teslim.alinacak)} parça istasyonda; gönderince teslim alınmış yazılır.`}</p>}
                   {neden !== undefined && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{neden}</p>}
                 </li>
               );

@@ -560,7 +560,7 @@ export async function emreMalzemeCiktiMi(db: Db, emirId: number, malzemeIdleri: 
 export const emirBittiYansit = (db: Db, olay: Ilk<typeof servis.emirBittiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBittiYansit(db, olay));
 export const ayirmayiGeriVer = (db: Db, olay: Ilk<typeof servis.ayirmayiGeriVer>): ReturnType<typeof servis.ayirmayiGeriVer> => akistan(db, 'emir', () => servis.ayirmayiGeriVer(db, olay));
 export const emirIptalYansit = (db: Db, olay: Ilk<typeof servis.emirIptalYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirIptalYansit(db, olay));
-export const fasonHareketiYansit = (db: Db, olay: Ilk<typeof servis.fasonHareketiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonHareketiYansit(db, olay));
+export const fasonHareketiYansit = (db: Db, olay: Ilk<typeof servis.fasonHareketiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonHareketiniTeslimleYansit(db, olay));
 export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonSevkiYansit(db, olay));
 // 4410: gidiş düzeltmesinin stok reddi iletileri (düzelten modülün testleri ve ekranı aynı metni bekler).
 // 4708: siparişin fason sekmesi (kablolama): dönüş kaydının mal kabul numarası; yetki denetlemez.

@@ -423,7 +423,7 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
     assert.deepEqual((await ozet(e)).acik, []);
     await denge();
   });
-  test('teslim alınmadan depodan gönderilen parça bırakmadan düşer (5416 penceresi); çıkışı geri alınan parça yazılmış gidişinde bekler, bırakmaya dönmez', async () => {
+  test('teslim alınmadan depodan gönderilen parça aynı kayıtta alınmış olur, bırakmadan düşer (5416 penceresi); çıkışı geri alınan parça yazılmış gidişinde bekler, bırakmaya dönmez', async () => {
     const e = await uretilen({ firma: await firma() }, 7, 0);
     tamam(await birak(e, 7, 7));
     const c = await depodanGonder(e, 5);
@@ -473,7 +473,7 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
       await denge();
     }
   });
-  test('Test E10: ortak lotta bir işin tamamı, ötekinin bırakılmamışı gönderilir: bırakılmış adet durur', async () => {
+  test('Test E10: ortak lotta bir işin tamamı, ötekinden 3 adet gönderilir: yalnız o işin bırakması 3 küçülür', async () => {
     const alan = await alanAc();
     for (const once of ['a', 'b'] as const) {
       const a = await uretilen({ firma: await firma() }, 8, 0);
@@ -482,8 +482,8 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
       for (const e of once === 'a' ? [a, b] : [b, a]) idler.set(e, tamam(await birak(e, 5, 8)).birakmaId!);
       await depodanGonder(a, 8);
       await depodanGonder(b, 3);
-      assert.deepEqual([(await ozet(a)).acik, await ozet(b)], [[], { kalan: [5], bosta: [0], acik: [5], alanda: 0 }], once);
-      tamam(await teslimAl(idler.get(b)!, 5, 5, alan));
+      assert.deepEqual([(await ozet(a)).acik, await ozet(b)], [[], { kalan: [5], bosta: [3], acik: [2], alanda: 0 }], once);
+      tamam(await teslimAl(idler.get(b)!, 2, 2, alan));
       await denge();
     }
   });
@@ -493,7 +493,7 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
     tamam(await birak(e, 5, 5));
     await cevir(e, e.ist.konum, 'karar_bekliyor', 'serbest', 2);
     await depodanGonder(e, 2);
-    assert.deepEqual(await ozet(e), { kalan: [5], bosta: [0], acik: [5], alanda: 0 });
+    assert.deepEqual(await ozet(e), { kalan: [5], bosta: [2], acik: [3], alanda: 0 });
   });
   test('Test G2: iki lotlu bırakmadan eksik alınınca okutulan etiketin lotu gider; okutulmazsa ilk lot, yabancı kod sırayı değiştirmez', async () => {
     const alan = await alanAc();

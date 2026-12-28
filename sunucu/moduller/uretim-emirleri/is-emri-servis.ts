@@ -2219,7 +2219,7 @@ export async function fasonGidis(
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.fason']);
   if (firma !== undefined) await gidisFirmasiniYaz(db, kullanici, emirId, isEmriId, firma);
-  return fasonGidisiKaydet(db, kisiId, emirId, isEmriId, adet, null, undefined, engelOnayi === undefined ? undefined : { engelOnayi });
+  return fasonGidisiKaydet(db, kisiId, emirId, isEmriId, adet, null, undefined, engelOnayi === undefined ? undefined : { engelOnayi }, { depoTeslimAlir: islemVarMi(kullanici, 'stok.transfer') });
 }
 
 // Firma yazımı üretim yeri değişimidir (uretim-emirleri.duzenle); işaretsiz tedarikçinin işaretlenmesi müşteri-tedarikçi yazısıdır. İki yetki de
@@ -2303,8 +2303,8 @@ export async function kismiFason(
 
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini bu yoldan yazar; yetki çağıranın ucunda, kurallar elle gidişle aynı.
 // Olay sevk kalemini taşır: sevkiyat yeni kalem açmaz, var olan kaleme hareketi yazar.
-export const fasonGidisYaz = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number }): Promise<{ hareketId: number; tasinamayan: number | null }> =>
-  fasonGidisiKaydet(db, kisiId, g.uretimEmriId, g.isEmriId, g.adet, g.sevkKalemiId);
+export const fasonGidisYaz = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number; depoTeslimAlir: boolean }): Promise<{ hareketId: number; tasinamayan: number | null }> =>
+  fasonGidisiKaydet(db, kisiId, g.uretimEmriId, g.isEmriId, g.adet, g.sevkKalemiId, undefined, undefined, { depoTeslimAlir: g.depoTeslimAlir });
 
 // 4298 (D4 f): doğrudan sevkin hedefi: 'rota' emirde bu fasonun TMI girişini alan sonraki fason (arada GKK yok), firması seçili; yoksa null.
 // Okuma yoludur, kilitlemez; gidişin kendisi bugünkü kurallarla denetlenir.
@@ -2327,13 +2327,13 @@ export const fasonGidisiDogrudan = (db: Db, kisiId: number, g: { uretimEmriId: n
 
 export async function fasonGidisiKaydet(
   db: Db, kisiId: number, emirId: number, isEmriId: number, adet: number, sevkKalemiId: number | null, dogrudanSevk?: FasonHareketiOlayi['dogrudanSevk'],
-  elle?: { engelOnayi: boolean }, gecmis: { an?: string; geriyeDonuk?: boolean; firmasiz?: boolean } = {},
+  elle?: { engelOnayi: boolean }, ek: { an?: string; geriyeDonuk?: boolean; firmasiz?: boolean; depoTeslimAlir?: boolean } = {},
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   await s.ustleriPaylas(db, emirId);
   const { e, isEmri, hepsi, durum: okunan, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
   await kararBeklerkenDenetle(db, emirId, isEmriId, 'gonder', adet);
   // Firmayı kişi açıkça boş geçti (yalnız üretim girişi tablosu); öteki yollar firmayı bekler.
-  const durum = gecmis.firmasiz === true ? { ...okunan, firmaBekleniyor: false } : okunan;
+  const durum = ek.firmasiz === true ? { ...okunan, firmaBekleniyor: false } : okunan;
   const kipler = elle === undefined ? null : await elleEngelKipleri(db);
   // 4668 D2: Üretim akışında (elle yol) önceki adım başlamadan gidiş de elle engeldir; ayar Uyarıyla geç'se sıra geçilmiş sayılır ve gidiş
   // gönderilebilir sınırıyla yeniden denetlenir (önceki adımın sağlamı 0'dır: giden parça 4560 aşımı olarak da onay ister).
@@ -2355,10 +2355,10 @@ export async function fasonGidisiKaydet(
   await otomatikGkkKoy(db, kisiId, emirId, isEmri.fasonFirmasiz ? isEmriId : null);
   if (isEmri.durum === 'bekliyor') {
     // 4943: ilk gidiş adımı başlatır. Başlamış fason adımın sonraki gidişi ve dönüşü serbesttir.
-    await kararBeklemesiniDenetle(db, emirId, gecmis.an ?? null);
+    await kararBeklemesiniDenetle(db, emirId, ek.an ?? null);
     await kolAdimiBaslarMi(db, e, isEmri, kisiId);
   }
-  const an = gecmis.an ?? await s.anAl(db);
+  const an = ek.an ?? await s.anAl(db);
   // İlk gidiş fason iş emrini başlatır.
   if (isEmri.durum === 'bekliyor') {
     await s.isEmriBaslat(db, isEmriId, an);
@@ -2368,7 +2368,8 @@ export async function fasonGidisiKaydet(
   const statuFasonu = rotaKontrollu(e.kontrolModeli) ? disKontrolunFasonu(hepsi, isEmri) : undefined;
   const olay: FasonHareketiOlayi = {
     hareketId, oncekiIsEmriId, kisiId, sevkKalemiId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }), ...(statuFasonu === undefined ? {} : { statuOpNo: statuFasonu.opNo }),
-    ...(asim > 0 ? { asimEksi: asim } : {}), ...(gecmis.geriyeDonuk === true ? { geriyeDonuk: true } : {}),
+    ...(asim > 0 ? { asimEksi: asim } : {}), ...(ek.geriyeDonuk === true ? { geriyeDonuk: true } : {}),
+    ...(ek.depoTeslimAlir === undefined ? {} : { depoTeslimAlir: ek.depoTeslimAlir }),
   };
   await fasonHareketiBildir(db, olay);
   // 5057: dalların parçası bilinmiyorsa birleştirmenin gidişi stoksuz kalır. Yazılsaydı ne dönebilir ne ekrandan geri alınabilirdi; bu

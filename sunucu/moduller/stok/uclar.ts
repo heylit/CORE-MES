@@ -308,9 +308,9 @@ export const uclar = [
   // Depo sevk (944, 962 a): sevkiyatın tetiklediği gidişin son çıkışı; gelişler mal kabul satırıyla (sevkKalemiId) kapanır.
   uc({ yontem: 'GET', yol: '/stok/depo-sevk', yetki: { biri: ['stok.cikis', 'stok.giris'] }, cevap: depoSevkCevabi, isle: ({ db }) => s.depoSevkListesi(db) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/cikis', yetki: 'stok.cikis', parametre: kimlikParametresi, govde: depoCikisGovdesi, cevap: depoCikisCevabi,
-    isle: ({ db, kullanici, parametre, govde, gunluk }) => s.depoCikisiYap(db, kullanici.id, parametre.id, govde, gunluk) }),
+    isle: ({ db, kullanici, parametre, govde, gunluk }) => s.depoCikisiYap(db, kullanici.id, parametre.id, govde, gunluk, { teslimAlir: islemVarMi(kullanici, 'stok.transfer') }) }),
   // 5416: araç planını beklemeden gönderim; bilgi pencerenin açılışıdır. Yalnız bırakabilen kişi (stok.transfer) bugünkü bırakma ucunu kullanır.
-  uc({ yontem: 'GET', yol: '/stok/depo-gonderim', yetki: { biri: ['stok.cikis', 'stok.transfer'] }, sorgu: depoGonderimSorgusu, cevap: depoGonderimBilgisi, isle: ({ db, sorgu }) => s.depoGonderimBilgisiOku(db, sorgu) }),
+  uc({ yontem: 'GET', yol: '/stok/depo-gonderim', yetki: { biri: ['stok.cikis', 'stok.transfer'] }, sorgu: depoGonderimSorgusu, cevap: depoGonderimBilgisi, isle: ({ db, kullanici, sorgu }) => s.depoGonderimBilgisiOku(db, sorgu, islemVarMi(kullanici, 'stok.transfer')) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-gonderim', yetki: 'stok.cikis', govde: depoGonderimGovdesi, cevap: depoCikisCevabi,
     isle: ({ db, kullanici, govde, gunluk }) => s.depodanGonder(db, { kisiId: kullanici.id, yetkili: (i) => islemVarMi(kullanici, i) }, govde, gunluk) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-gonderim/aracla', yetki: 'stok.cikis', govde: araclaGonderimGovdesi, cevap: araclaGonderimCevabi,

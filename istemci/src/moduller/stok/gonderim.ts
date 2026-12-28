@@ -26,6 +26,22 @@ const istenAyrilir = (b: Bilgi, s: GonderimSecimi): boolean => b.is !== null && 
 export const gonderimEngeli = (b: Bilgi, s: GonderimSecimi): string | null =>
   s.tasima === null ? 'Önce kimin götürdüğünü seçin.' : istenAyrilir(b, s) ? b.is!.firmaEngeli : null;
 
+// 5415: yazılan adedin istasyondan alınacak kısmı; depo onu aynı gönderimde teslim alır. Sırayı sunucu verir. cikacak null: gidecek adedi sunucu
+// yazar, sıradakinin hepsi sayılır.
+export function istasyondanAlinacak(b: Pick<DepoGonderimBilgisi, 'teslim'>, cikacak: number | null): number {
+  return Math.max(0, ...(b.teslim?.siralar ?? []).map((sira) => {
+    let [kalan, istasyondan] = [cikacak ?? Infinity, 0];
+    for (const y of sira) {
+      const alinan = Math.min(kalan, y.adet);
+      if (y.istasyonda) istasyondan += alinan;
+      kalan -= alinan;
+    }
+    return istasyondan;
+  }));
+}
+export const teslimEngeli = (b: Pick<DepoGonderimBilgisi, 'teslim'>, alinacak: number): string | null =>
+  alinacak === 0 || b.teslim?.alir !== false ? null : `Bu ${String(alinacak)} parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.`;
+
 // kalan: yazılan adetten sonra kalemde kalan, birimiyle; hepsi çıkıyorsa null.
 export function gonderimUyarilari(b: Bilgi, s: GonderimSecimi, kalan: string | null): string[] {
   const is = b.is;

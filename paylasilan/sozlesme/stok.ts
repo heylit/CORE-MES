@@ -904,6 +904,11 @@ export const depoGonderimBilgisi = z.object({
   araclar: z.array(z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable() })),
   // Kontrol listesi yalnız yükü araç planında olmayan gönderimde sorulur; planlı yükünki durakta doldurulur.
   maddeler: z.array(kontrolMaddesiSemasi),
+  // 5415: fasona gidecek parçanın depo teslim almadan istasyonda duranı; yoksa null. alir: kişi istasyondakini aynı gönderimde teslim alabilir.
+  // siralar: gidişin parçayı alacağı yerler sırasıyla; birleştirmede dal başına bir sıradır, bir adet her daldan bir parça alır.
+  teslim: z.object({
+    alir: z.boolean(), siralar: z.array(z.array(z.object({ istasyonda: z.boolean(), adet: z.number().int() }))), yerler: z.array(z.object({ yer: z.string(), adet: z.number().int(), birakan: z.string().nullable() })),
+  }).nullable(),
 });
 export type DepoGonderimBilgisi = z.output<typeof depoGonderimBilgisi>;
 // 5416: araç, şoför ve onayla gönderim. Satırlar tek işlemde gider: biri gönderilemezse hiçbiri yazılmaz. surum: pencerenin gördüğü gün planı.

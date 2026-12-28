@@ -30,7 +30,7 @@ export async function araclaGonder(db: Db, yazan: SevkYazan, g: AraclaGonderimKo
   await gidisKaynaklariniKilitle(db, yukler.map((y) => y.kalemId));
   const fazla = new Map<string, FazlaSevkSatiri>();
   for (const y of yukler) {
-    const cikis = await kayitNoktasi(db, () => depoCikisiYap(db, yazan.kisiId, y.kalemId, { adet: g.satirlar[y.sira]!.adet, fazlaOnayi: g.fazlaOnayi }, gunluk, true));
+    const cikis = await kayitNoktasi(db, () => depoCikisiYap(db, yazan.kisiId, y.kalemId, { adet: g.satirlar[y.sira]!.adet, fazlaOnayi: g.fazlaOnayi }, gunluk, { beklemeden: true, teslimAlir: yazan.yetkili('stok.transfer') }));
     if (cikis.tamam) uyarilar.push(...cikis.deger.uyarilar ?? []);
     else if (cikis.hata.kod === 'ONAY_GEREKLI') for (const f of (cikis.hata.ayrinti as { fazlaSevk: FazlaSevkSatiri[] }).fazlaSevk) fazla.set(`${String(f.satirId)}:${String(f.takvimId)}`, f);
     else engeller.set(y.sira, cikis.hata.message);

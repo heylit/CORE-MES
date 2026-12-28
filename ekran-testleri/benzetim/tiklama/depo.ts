@@ -19,12 +19,12 @@ export class DepoIsleri {
   }
 
   // Gönderim penceresinde firmanın aldığı seçilir. Eski sürümde taşıma düğmedir; kısa tur eski sürümde de aynı senaryoyu koşar (E1).
-  private async firmayaVer(p: Locator, ad: string, eskiAd: string): Promise<void> {
+  private async firmayaVer(p: Locator, ad: string, eskiAd: string, dugmeAdi: string | RegExp = ad): Promise<void> {
     const firma = p.getByRole('radio', { name: 'Firma alır' });
     await bekleGorunsun('Gönderim seçimi', firma.or(dugme(p, eskiAd)));
     const yeni = await firma.count() > 0;
     if (yeni) await firma.check();
-    await yazmayiBekle(ad, this.sayfa, /\/stok\/(depo-gonderim|depo-sevk\/\d+\/cikis)$/, () => tikla(ad, dugme(p, yeni ? ad : eskiAd)));
+    await yazmayiBekle(ad, this.sayfa, /\/stok\/(depo-gonderim|depo-sevk\/\d+\/cikis)$/, () => tikla(ad, dugme(p, yeni ? dugmeAdi : eskiAd)));
   }
 
   // Üretilip gönderilmemiş adedin hepsi çıkar; firma kendisi alır.
@@ -33,7 +33,8 @@ export class DepoIsleri {
     await tikla('Fasona gönder', this.satirDugmesi(emirNo, /^(Gönder|Fasona gönder)$/), 30_000);
     const p = await bekleGorunsun('Fasona gönder penceresi', this.sayfa.getByRole('dialog', { name: 'Fasona gönder' }));
     await sayiyiBekle('Fasona gidecek adet', String(adet), () => p.getByRole('textbox', { name: /Gidecek adet/ }).inputValue(), BULMA_SURESI);
-    await this.firmayaVer(p, 'Gönder', 'Firma alır');
+    // İstasyonda duran parçayı gönderen depocu aynı düğmeyle teslim alır (5415).
+    await this.firmayaVer(p, 'Gönder', 'Firma alır', /^(Teslim al ve gönder|Gönder)$/);
   }
 
   // Emrin hammaddesi depodan ilk adımın istasyonuna verilir.
