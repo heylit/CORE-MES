@@ -268,6 +268,7 @@ export function hataliLotOrtami(onek: string) {
 }
 export type HataliLotOrtami = ReturnType<typeof hataliLotOrtami>;
 export type Kurulum = Awaited<ReturnType<HataliLotOrtami['kur']>>;
+export type KaliteOrtami = ReturnType<typeof kaliteOrtami>;
 
 // Kalite istasyonu, karantina alanı ve kaliteye teslim: parça karardan önce kaliteye gider.
 export function kaliteOrtami({ basla, ekle, hatali, istasyon, istek, kur, o, tamam }: HataliLotOrtami) {
