@@ -66,7 +66,7 @@ const GERI_CEVIRME = `(h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'red' AND
             AND COALESCE((SELECT sum(CASE WHEN o.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id THEN o.miktar ELSE -o.miktar END) FROM stok_hareketi o
               WHERE o.parti_id = h.parti_id AND o.id < h.id AND o.tur = 'transfer' AND o.hedef_konum_id = h.kaynak_konum_id
                 AND ((o.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND o.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id)
-                  OR (o.kaynak_konum_id = o.hedef_konum_id AND o.kaynak_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id AND o.hedef_statu_id IS NOT DISTINCT FROM h.hedef_statu_id))), 0) > 0)`;
+                  OR (o.kaynak_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id AND o.hedef_statu_id IS NOT DISTINCT FROM h.hedef_statu_id))), 0) > 0)`;
 // 5383: lotların kırmızıya giren ve kırmızıdan çıkan hareketleri, yazıldığı sırayla (redPaylari okur); boş kalite serbesttir. islem: hareketin yazıldığı
 // veritabanı işlemi. Fişi olmayan eski hareket kendi başınadır.
 export interface RedHareketiHam {

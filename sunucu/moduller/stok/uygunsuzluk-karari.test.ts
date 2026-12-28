@@ -9,7 +9,7 @@ import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
 
 describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan sonra (5383; gerçek PostgreSQL)', { timeout: 300_000 }, () => {
   const t = uygunsuzlukKarariOrtami('uygunsuzluk_karari');
-  const { ac, alindi, ayrinti, basla, baslayan, bekler, bitir, denge, dogru, dus, emirAc, gonder, ham, ilkParca, isEmriNo, kalite, kapat, kisi, kolAyir, lotun, makineEkle, malKabul, o, olc, olur, op10, ret, say, sayim, sorulan, statu, tamir, tx, yeniFreze, yer } = t;
+  const { ac, adimaBasla, adimaSay, alindi, ayrinti, basla, baslayan, bekler, bitir, denge, dogru, dus, emirAc, gonder, ham, ilkParca, isEmriNo, istek, kalite, kapat, kisi, kolAyir, lotun, makineEkle, malKabul, o, olc, olur, op10, ret, say, sayim, sorulan, statu, tamir, tx, yeniFreze, yer } = t;
 
   // D13: ölçümle ayrılıp uygunsuzluğa giren parçaya "hatalı" kararı verilebilmeli; parça yerindedir, "ilerlemiş" değildir.
   const HATALI = { karar: 'hatali', adet: 3, hurdaNedeniKodu: 'ORN-HN' } as const;
@@ -45,6 +45,24 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
       assert.deepEqual([await kalite(), await sayim(e)], [[0, 0, 8], [8, 0, 0, 0, 0]]);
       assert.equal(await tamir(k), '');
       assert.deepEqual(await kalite(), [8, 0, 0]);
+      await denge();
+    });
+    test('T28 ayrılan 8 parçanın 3 tanesi uygunsuzluktan önce sayımda eksik çıkmış, "sağlam" 3: uygunsuzluktaki 5 parça kararını beklemeyi sürdürür', async () => {
+      await yeniFreze();
+      const e = await baslayan(), k = `orn-t28d${ek}`;
+      await say(e.id, 8);
+      const a = await dogru(await olc(e, false));
+      if (bitmis) await bitir(e.id);
+      const satir = (statuId: number | null, kaliteDurumu: string, beklenenMiktar: string, sayilanMiktar: string) => ({ malzemeId: yer.hm, partiId: e.parti, statuId, kaliteDurumu, beklenenMiktar, sayilanMiktar });
+      await olur(istek('yonetici', 'POST', '/stok/sayim', { konumId: e.ist.konum, satirlar: [satir(null, 'serbest', '32', '32'), satir(statu.get(10)!, 'karar_bekliyor', '8', '5')] }));
+      const fark = (await o().vt.tek<{ id: number }>("SELECT id::int AS id FROM stok_sayim_farki WHERE malzeme_id = $1 AND durum = 'bekliyor'", [yer.hm]))!.id;
+      await olur(istek('yonetici', 'POST', `/stok/sayim-farklari/${fark}/onayla`, { surum: 1 }));
+      await ac(k, e.parti);
+      assert.deepEqual(await kalite(), [0, 0, 5]);
+      assert.equal((await olur(t.karar(a.id, { karar: 'saglam', adet: 3 }))).acik, 5);
+      assert.match(await tamir(k), /5 adet ölçüm kararını yeniden bekliyor\./);
+      assert.deepEqual(await kalite(), [0, 5, 0]);
+      assert.equal((await olur(t.karar(a.id, { ...HATALI, adet: 5 }))).acik, 0);
       await denge();
     });
     test('T28 kapanışta bırakılmayan parçaya "hatalı" yazılmaz, yol gösterilir', async () => {
@@ -227,6 +245,18 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     await denge();
   });
 
+  test('T33 OP 20\'nin bekleyen sayısı uygunsuzluk açıkken azaltıldı: azalan, önceki adımın sağlam parçasıdır; serbest döner, OP 20\'nin kararını beklemez', async () => {
+    await yeniFreze();
+    const e = await emirAc(35, { oncekiIstasyondan: true });
+    for (const adet of [8, 5]) { await basla(e.id); await say(e.id, adet); if (adet === 8) await bitir(e.id); }
+    await bekler(e, 3);
+    await ac('orn-t33-p', e.parti);
+    await bekler(e, -1);
+    assert.match(await tamir('orn-t33-p'), /2 adet ilk parça kararını yeniden bekliyor\./);
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await sayim(e, 20)], [[1, 0, 0], [5, 2, 0], [5, 2, 0, 0, 0]]);
+    await denge();
+  });
+
   test('T33 eski kararın izi: uygunsuzluk sürerken verilen onay parçayı geri verirken elle düzeltme yapmış sayılmaz, satır listede kalır', async () => {
     await yeniFreze();
     const b = await emirAc(35, { parti: 0 }), lot = await malKabul(b, '7');
@@ -269,6 +299,119 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
       await denge();
     });
   }
+
+  // OP 20'nin parçası önceki istasyondan alınmıştı; sayısı azaltılınca parça OP 20'nin yerinde kalır ve oradan yeniden sayılır.
+  for (const karar of ['ret', 'onay'] as const) for (const once of ['karar', 'kapanış'] as const) {
+    test(`T38 OP 20'de azaltılan 3 parça uygunsuzluktayken bekleyen olarak yeniden sayıldı, "${karar}" ${once === 'karar' ? 'açıkken' : 'kapanıştan sonra'}: kararını bulur`, async () => {
+      await yeniFreze();
+      const e = await emirAc(35, { oncekiIstasyondan: true }), k = `orn-t38-y-${karar}-${once === 'karar' ? 'a' : 'k'}`;
+      for (const adet of [8, 5]) { await basla(e.id); await say(e.id, adet); if (adet === 8) await bitir(e.id); }
+      await dus(e.id, 3);
+      await ac(k, e.parti);
+      await bekler(e, 3);
+      const karari = async () => (await ilkParca(e, karar, await isEmriNo(e.id, 20))).adet;
+      if (once === 'karar') assert.equal(await karari(), 3);
+      assert.match(await tamir(k), once === 'kapanış' ? /3 adet ilk parça kararını yeniden bekliyor\./ : karar === 'ret' ? /3 adet ilk parçada reddedildi, kırmızı kaldı\./ : /^$/);
+      if (once === 'kapanış') { assert.deepEqual(await lotun(e.parti, 20), [2, 3, 0]); assert.equal(await karari(), 3); }
+      assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await ham(e.parti)], [[3, 0, 0], karar === 'ret' ? [2, 0, 3] : [5, 0, 0], [32, 0, 0]]);
+      await denge();
+    });
+  }
+
+  // OP 10 sürerken OP 20 başlamış: OP 10'un bekleyen 4 parçası teslim edilmiş, 3'ü OP 20'de sayılmış. Kararı OP 10'un sayımındadır.
+  const ACILIS = { sayilmadan: 'OP 20 saymadan', sayilinca: 'OP 20 saydıktan sonra', karardan: 'karardan sonra' } as const;
+  for (const karar of ['ret', 'onay', null] as const) for (const acilis of ['sayilmadan', 'sayilinca', 'karardan'] as const) {
+    if (karar === null && acilis === 'karardan') continue;
+    test(`T40 bekleyen parça sonraki adıma geçmiş, uygunsuzluk ${ACILIS[acilis]} açılmış, ${karar === null ? 'karar yok: yeniden bekler' : karar === 'ret' ? 'OP 10 reddedildi: kırmızı kalır' : 'OP 10 onaylandı: serbest olur'}`, async () => {
+      await yeniFreze();
+      const e = await baslayan(), k = `orn-t40-${karar ?? 'yok'}-${acilis}`, is10 = await isEmriNo(e.id, 10);
+      await bekler(e, 4);
+      await alindi(await gonder(e, 4, { kaliteDurumu: 'karar_bekliyor' }), 4);
+      await adimaBasla(e, 20);
+      if (acilis === 'sayilmadan') await ac(k, e.parti);
+      await adimaSay(e, 20, 3);
+      if (acilis === 'sayilinca') await ac(k, e.parti);
+      if (karar !== null) assert.equal((await ilkParca(e, karar, is10)).adet, 4);
+      if (acilis === 'karardan') await ac(k, e.parti);
+      const [soru] = await sorulan(k), uyari = await tamir(k);
+      if (karar === 'ret') {
+        assert.equal(soru!.redMiktar, '36', 'sorulan yalnız işlenmemiş malzemedir');
+        assert.match(soru!.notlar!.join(' '), /3 adet reddedilmişti, kırmızı kalır\./);
+        assert.match(uyari, /3 adet reddedilmişti, kırmızı kaldı\./);
+      } else assert.match(uyari, karar === null ? /4 adet ilk parça kararını yeniden bekliyor\./ : /^$/);
+      const son = karar === 'ret' ? [[0, 0, 1], [0, 0, 3]] : karar === 'onay' ? [[1, 0, 0], [3, 0, 0]] : [[0, 1, 0], [0, 3, 0]];
+      assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await ham(e.parti)], [...son, [36, 0, 0]]);
+      await denge();
+    });
+  }
+
+  test('T40 OP 20\'de 2 sağlam, 2 bekleyen sayılmış; uygunsuzluk açıkken 3\'ü azaltıldı, OP 10 reddedildi: bekleyen 4\'ü de kırmızı kalır, sağlam 2 serbesttir', async () => {
+    await yeniFreze();
+    const e = await baslayan();
+    await say(e.id, 2);
+    await alindi(await gonder(e, 2), 2);
+    await bekler(e, 4);
+    await alindi(await gonder(e, 2, { kaliteDurumu: 'karar_bekliyor' }), 2);
+    await adimaBasla(e, 20);
+    await adimaSay(e, 20, 4);
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20)], [[0, 2, 0], [2, 2, 0]]);
+    await ac('orn-t40-azalt', e.parti);
+    await adimaSay(e, 20, -3);
+    assert.equal((await ilkParca(e, 'ret', await isEmriNo(e.id, 10))).adet, 4);
+    await tamir('orn-t40-azalt');
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await ham(e.parti)], [[2, 0, 3], [0, 0, 1], [34, 0, 0]]);
+    await denge();
+  });
+
+  test('T40 retten sonra uygunsuzluk açılıp OP 20\'nin sayısı azaltıldı: OP 10\'a dönen parça reddini bulur', async () => {
+    await yeniFreze();
+    const e = await baslayan();
+    await bekler(e, 4);
+    await alindi(await gonder(e, 4, { kaliteDurumu: 'karar_bekliyor' }), 4);
+    await adimaBasla(e, 20);
+    await adimaSay(e, 20, 2);
+    assert.equal((await ilkParca(e, 'ret', await isEmriNo(e.id, 10))).adet, 4);
+    await ac('orn-t40-don', e.parti);
+    await adimaSay(e, 20, -1);
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20)], [[0, 0, 3], [0, 0, 1]]);
+    assert.match(await tamir('orn-t40-don'), /2 adet reddedilmişti, kırmızı kaldı\./);
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await ham(e.parti)], [[0, 0, 3], [0, 0, 1], [36, 0, 0]]);
+    await denge();
+  });
+
+  test('T40 üç adım aynı anda: OP 30 saymışken OP 20 reddedildi; OP 30\'daki parça da kırmızı kalır, sayısı azaltılıp OP 10\'a dönmüş parça OP 20\'nin reddini almaz', async () => {
+    await yeniFreze();
+    const e = await emirAc(35, { adimlar: 4, op30: { ...yer.freze, makine: await makineEkle(yer.freze.id) } });
+    await basla(e.id);
+    await bekler(e, 5);
+    await alindi(await gonder(e, 5, { kaliteDurumu: 'karar_bekliyor' }), 5);
+    await adimaBasla(e, 20);
+    await adimaSay(e, 20, 4, true);
+    await adimaSay(e, 20, 1);
+    await adimaBasla(e, 30);
+    await adimaSay(e, 30, 2);
+    await ac('orn-t40-uc', e.parti);
+    assert.equal((await ilkParca(e, 'onay', await isEmriNo(e.id, 10))).adet, 5);
+    await adimaSay(e, 20, -1);
+    assert.equal((await ilkParca(e, 'ret', await isEmriNo(e.id, 20))).adet, 4);
+    assert.match(await tamir('orn-t40-uc'), /2 adet reddedilmişti, kırmızı kaldı\./);
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await lotun(e.parti, 30), await ham(e.parti)], [[1, 0, 0], [0, 0, 2], [0, 0, 2], [35, 0, 0]]);
+    await denge();
+  });
+
+  test('T40 OP 10\'un kararı verilmeden emir iki onayla kapandı: sonraki adıma geçmiş parça da kararı verilemeyenler arasında söylenir', async () => {
+    await yeniFreze();
+    const e = await baslayan();
+    await bekler(e, 4);
+    await alindi(await gonder(e, 4, { kaliteDurumu: 'karar_bekliyor' }), 4);
+    await adimaBasla(e, 20);
+    await adimaSay(e, 20, 3);
+    await ac('orn-t40-kapali', e.parti);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum, eski, tamamlanma) VALUES ($1, 'tamam', true, now())", [e.id]);
+    assert.match(await tamir('orn-t40-kapali'), /4 adet kararını bekliyordu; iş emri kapandığı için karar verilemez, serbest bırakıldı\./);
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20)], [[1, 0, 0], [3, 0, 0]]);
+    await denge();
+  });
 
   // Karar beklerken bitirme engeli ayarla kapatılınca iki adımın parçası aynı lotta, aynı anda karar bekler.
   for (const [ilk, op10] of [['ret', [2, 0, 4]], ['onay', [6, 0, 0]]] as const) {
