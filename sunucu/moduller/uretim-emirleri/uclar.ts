@@ -18,6 +18,7 @@ import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, SAYIM_DUZELTME_IS
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
 import { adimDurumu, adimDurumuTerminal, adimMatrisi, sonDurumGecmisiOku, sonDurumYaz, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
+import { isAcmaUclari } from './is-acma/uclar.ts';
 import { alternatifSecimiUclari } from './alternatif-secimi/uclar.ts';
 import { haftalikRaporUclari } from './haftalik-rapor/uclar.ts';
 import { ogrenilenUclari } from './ogrenilenler/uclar.ts';
@@ -1671,6 +1672,6 @@ const terminalKuraliUclari = [
 ];
 
 export const uclar = [
-  ...aramaUclari, ...alternatifSecimiUclari, ...haftalikRaporUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...kapanisUclari, ...disIslemEmriUclari,
+  ...aramaUclari, ...isAcmaUclari, ...alternatifSecimiUclari, ...haftalikRaporUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...kapanisUclari, ...disIslemEmriUclari,
   ...terminalKuraliUclari, ...ogrenilenUclari,
 ];

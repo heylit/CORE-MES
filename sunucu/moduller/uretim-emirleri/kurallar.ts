@@ -13,6 +13,7 @@ import type {
   AdimStatusu, BeklemeNedeni, AdimTedariki, CalismaDurumu, EmirDurumu, EmirIlerlemesi, EmirTuru, HataliKarari, HazirlikCevabi, HazirlikMaddesi, IlerlemeEsasi, KapanisAsamasi, KapanisMaddeBilgisi, KapanisMaddeHali, KapanisMaddesi, KapanisOnayi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
+import type { IsAcmaYolu } from '#paylasilan/sozlesme/is-acma.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { AyirmaSonucu } from './emir-olaylari.ts';
 
@@ -1628,6 +1629,14 @@ function kolOrtak(k: KolDurumu): string | null {
   const acik = acikEmirIhlali(k.durum, k.arsiv);
   if (acik !== null) return acik;
   return k.acikAltPartiVar ? KOL_ALT_PARTILI : null;
+}
+
+// Emir seçerek ek adım açma: yeri formda seçilir, burada yalnız emrin kendisi sorulur (kolOrtak ile aynı kural). Açık partisi olanda iş
+// partide açılır.
+export function ekAdimAcilisi(k: KolDurumu, acikPartiVar: boolean): { yol: IsAcmaYolu; engel: string | null } {
+  const engel = kolOrtak(k);
+  if (engel === null) return { yol: 'form', engel: null };
+  return engel === KOL_ALT_PARTILI && acikPartiVar ? { yol: 'parti', engel: null } : { yol: 'yok', engel };
 }
 
 // UE-PB4: ek adım bölünmemiş emre ya da kola, başlamamış bölgeye girer; op numarası tekildir ve komşularının arasındadır (sıra op sırasını izler).
@@ -3268,6 +3277,41 @@ export function hataliIhlali(d: BolmeDurumu, adimSira: number, adet: number, rot
   if (!Number.isInteger(adet) || adet < 1 || adet > elde - Math.max(d.bolunenIslenen ?? 0, 0)) return HATALI_ADET;
   if ((d.kolIcin ?? 0) > 0 && adet > hataliPayi(d, adimSira)) return hataliPayIletisi(hataliPayi(d, adimSira));
   return adet < elde && !rotali ? HATALI_ROTASIZ : null;
+}
+
+// Emir seçerek yeniden işleme: hatalı parça yalnız süren iç operasyondan ayrılır. Kilit altındaki asıl denetim hataliIhlali'dir; burada kişiye
+// göndermeden önce hangi operasyonun neden kapalı olduğu söylenir.
+export const REWORK_IPTAL = 'Emir iptal edilmiş; yeniden işleme açılmaz. Karar bekleyen parçanın kararı Kalite Merkezi\'nde verilir.';
+export const REWORK_ARSIV = 'Emir arşivde; yeniden işleme buradan açılmaz. Stoktaki parça için uygunsuzluk, karar bekleyen parçanın kararı Kalite Merkezi\'ndedir.';
+export const REWORK_BASLAMADI = 'Emir başlamadı; yeniden işlenecek parça yok.';
+export const REWORK_BITTI = 'Emrin üretimi bitti. Stoktaki parça için uygunsuzluk açılır, kararı "Yeniden işle" olur; sevk edilen parça önce müşteri iadesiyle döner.';
+export const REWORK_SUREN_YOK = 'Hatalı parça yalnız süren operasyondan ayrılır; şu an uygun operasyon yok.';
+export const REWORK_OP_FASON = 'Fason operasyon: hatalı parça döndükten sonra giriş kontrolünde ayrılır.';
+export const REWORK_OP_BEKLIYOR = 'Operasyon başlamadı.';
+export const REWORK_OP_BITTI = 'Operasyon bitti; hatalı parça sonraki operasyonda ayrılır.';
+// calismaEngeli: duraklatılmış operasyonda sayım gibi hatalı ayırma da kapalıdır (sayimIhlali).
+export type ReworkAdayi = Parameters<typeof ardiliBasladi>[0][number]
+  & { fasonFirmaId: number | null; fasonFirmasiz?: boolean; istasyonId: number | null; calismaEngeli?: string | null };
+export function reworkAdimiEngeli(adimlar: readonly ReworkAdayi[], a: ReworkAdayi): string | null {
+  if (fasonMu(a)) return REWORK_OP_FASON;
+  if (a.durum === 'bekliyor') return REWORK_OP_BEKLIYOR;
+  if (a.durum !== 'calisiyor') return REWORK_OP_BITTI;
+  if (a.istasyonId === null) return ISTASYONSUZ_ADIM;
+  return ardiliBasladi(adimlar, a.sira) ? HATALI_AYRILAMAZ : a.calismaEngeli ?? null;
+}
+export function reworkAcilisi(
+  e: { durum: EmirDurumu; arsiv: boolean; ustKayit: boolean; smartesEngeli: string | null; acikAltPartiVar: boolean }, adimlar: readonly ReworkAdayi[],
+): { yol: IsAcmaYolu; engel: string | null } {
+  const yok = (engel: string) => ({ yol: 'yok' as const, engel });
+  if (e.durum === 'iptal') return yok(REWORK_IPTAL);
+  if (e.arsiv) return yok(REWORK_ARSIV);
+  if (e.smartesEngeli !== null) return yok(e.smartesEngeli);
+  if (e.ustKayit && e.acikAltPartiVar) return { yol: 'parti', engel: null };
+  if (e.durum === 'bitti') return { yol: 'uygunsuzluk', engel: REWORK_BITTI };
+  if (adimlar.length === 0) return yok(HATALI_ADIMSIZ);
+  if (adimlar.every((a) => a.durum === 'bekliyor')) return e.acikAltPartiVar ? { yol: 'parti', engel: null } : yok(REWORK_BASLAMADI);
+  if (adimlar.some((a) => reworkAdimiEngeli(adimlar, a) === null)) return { yol: 'form', engel: null };
+  return e.acikAltPartiVar ? { yol: 'parti', engel: null } : yok(REWORK_SUREN_YOK);
 }
 
 // Ayrılmış partinin payı hatalıya buradan geçmez: hangi partinin eksileceğini planlama belirler. Parça kolunun adedi hatalı kadar düşer, sıfıra inemez.
