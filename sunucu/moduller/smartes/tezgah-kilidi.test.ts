@@ -269,6 +269,20 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.equal(await saglam(y), 5, 'yeniden okunan satır ikinci kez sayılmaz');
     });
 
+    test('5439: işin kendi eksiği varken eski numarayla açılan satır biten adımı açar; parça ayrılmış olsa da sayı kaybolmaz', async () => {
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TKH', 'ORN neden', 900) ON CONFLICT DO NOTHING");
+      const [a, bas] = [yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 1, aciklama: null }, 1));
+      await oku([st(k, y, a, 3, bas, simdi)]);
+      assert.deepEqual([(await adim(y)).durum, await saglam(y)], ['tamam', 3]);
+      await oku([st(k, y, yeniId(), 1, simdi)]);
+      assert.deepEqual([(await adim(y)).durum, await saglam(y)], ['calisiyor', 4]);
+    });
+
     test('5439: eski numarayla sayılıp reddedilen parça kendi numarasında sayıldıktan sonra ana emre yazılmaz', async () => {
       const k = await kur();
       const y = coreIsi(k);
