@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, type CikanAdimi, type TakipGirdisi,
+  adimCikanlari, adimDurumu, benimMi, cikanParca, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, type CikanAdimi, type TakipGirdisi,
 } from './is-takibi-kurallar.ts';
 
 const girdi = (g: Partial<TakipGirdisi> = {}): TakipGirdisi => ({ malzemeId: 1, kod: 'HM-1', ad: 'Çubuk', birim: 'kg', birAdet: '2.500', gereken: '100.000', istasyonda: '0', tasinan: false, istek: null, yerler: [], ...g });
@@ -134,6 +134,11 @@ describe('iş panosu kuralları', () => {
     test('sonraki adımı aynı istasyondaysa parça ayrılmaz: null; fasona gönderilen çıkandır; fason adımda null', () => {
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, istasyonId: 9, biten: 4 }), adim({ isEmriId: 2, istasyonId: 9 })], t([]))], [[1, null], [2, 0]]);
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, biten: 8 }), adim({ isEmriId: 2, istasyonId: null, fason: true, gonderilen: 6 })], t([]))], [[1, 6], [2, null]]);
+    });
+    test('5430: teslimin parça sayısı; çubuğun payı kadar duran parça çubukla değil parçayla sayılır', () => {
+      const p = (g: Partial<Parameters<typeof cikanParca>[0]>) => cikanParca({ malzemeId: 2, statuId: 5, miktar: '1.750', birim: 'Adet', birAdet: 0.0175, ...g }, 9);
+      assert.deepEqual([p({}), p({ miktar: '0.438' }), p({ miktar: '0.017' }), p({ miktar: '0.990', birAdet: 0.0033 }), p({ miktar: '20', birAdet: 1 }), p({ malzemeId: 9, statuId: null, miktar: '7', birAdet: undefined })], [100, 25, 1, 300, 20, 7]);
+      assert.deepEqual([p({ statuId: null }), p({ birAdet: undefined }), p({ birim: 'kg' }), p({ birim: null })], [null, null, null, null], 'çubuğun kendisi, oranı bilinmeyen ve kilogram: sayı uydurulmaz');
     });
     test('istasyondan yalnız başka malzeme çıkmışsa adet bilinmez: null', () => {
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, biten: 4 })], t([[1, 0]], true))], [[1, null]]);

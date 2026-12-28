@@ -1,4 +1,4 @@
-import { D, DEFBIRIM, DKEY, FAMS, FORMS, MODS, PROPS, Store, ayarla_draftT, draftT, step } from './durum.ts';
+import { BIRIMSIZ_KG, D, DEFBIRIM, DKEY, FAMS, FORMS, MODS, PROPS, Store, ayarla_draftT, draftT, step } from './durum.ts';
 import { STANDART_SECENEKLERI } from './metal-standartlari.ts';
 import { standartTercihi, tarafSirala } from '../../standart-adlari.ts';
 import { autoKod, turKurali } from './kod-yapisi.ts';
@@ -184,7 +184,8 @@ export function kayitliKod(d: Taslak | null | undefined): string { if (!Host.on 
 export function finalKod(d: Taslak = D): string { return ((d.kodManual && d.com.kod) ? d.com.kod : (kayitliKod(d) || autoKod(d))); }
 export function finalAd(d: Taslak = D): string { return ((d.adManual && d.com.ad) ? d.com.ad : autoAd(d)); }
 export function finalStd(d: Taslak = D): string { return (d.com.std || autoStd(d)); }
-export function finalBirim__0(d: Taslak = D): string { const db: Sozluk<string> = DEFBIRIM; return (d.com.birim || db[d.form as string] || 'adet'); }
+export function finalBirim__0(d: Taslak = D): string { const db: Sozluk<string> = DEFBIRIM; if (d.com.birim)
+    return d.com.birim; return BIRIMSIZ_KG.has(d.form as string) && birimIstenir(d) ? 'kg' : (db[d.form as string] || 'adet'); }
 export function birimIstenir(d: Taslak = D): boolean { if (!d || !d.id || String((d.com && d.com.birim) || '').trim())
     return false; const k = Store.items.find(x => x && x.id === d.id); return !!k && !String((k.com && k.com.birim) || '').trim(); }
 export function uygulanmayanZorunlu(d: Taslak): string[] { const z = turKurali(d.tur).zorunlu || {}; const gorunur = new Set<string>(); try {

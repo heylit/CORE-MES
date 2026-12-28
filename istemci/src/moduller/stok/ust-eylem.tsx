@@ -34,7 +34,7 @@ import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, type PanelIstemi, type PanelTeslimi } from './panel-olayi.ts';
 import { baglantiylaGidildi, OkutPenceresiniKapat } from './panelden-git.ts';
 import { adetMiktari } from './adet-miktari.ts';
-import { adetMetni } from './parca-adedi.ts';
+import { adetMetni, adetSayisi, girdiOlcusu } from './parca-adedi.ts';
 import { PanelMalKabul } from './PanelMalKabul.tsx';
 import { PanelSevk } from './PanelSevk.tsx';
 import { SepetBolmesi, SepetIkonu, useTasimaSepeti } from './TasimaSepeti.tsx';
@@ -605,22 +605,23 @@ type IsSatiri = IsMalzemeleriCevabi['isler'][number];
 function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; is: IsSatiri; m: IsSatiri['malzemeler'][number]; secili: boolean }) {
   const satir = useRef<HTMLLIElement | null>(null);
   useEffect(() => { if (secili) satir.current?.scrollIntoView?.({ block: 'center' }); }, [secili]);
+  const olcu = girdiOlcusu(m);
   // 4562: terminal kartı. Ad solda, istasyondaki / gereken sağda büyük; tek durum satırı (emir, OP, yer); tek eylem.
-  const yer = m.yerler.slice(0, 4).map((y) => `${y.konum} · ${miktarMetni(y.miktar)}`).join(', ');
-  const verilen = m.emreVerilen === undefined ? '' : `, emre verilen ${birimliMiktar(m.emreVerilen, m.birim)}`;
+  const yer = m.yerler.slice(0, 4).map((y) => `${y.konum} · ${adetSayisi(y.miktar, olcu)}`).join(', ');
+  const verilen = m.emreVerilen === undefined ? '' : `, emre verilen ${adetMetni(m.emreVerilen, olcu)}`;
   const eldeki = m.emreVerilen === undefined ? m.istasyonda : eldekiMalzeme(m).toFixed(3);
   const yolda = m.eksik && Number(isteMiktari(m)) === 0;
   return (
     <li className="tc-stok-kart tc-stok-is-kart" data-eksik={m.eksik && !yolda ? '' : undefined} data-yolda={yolda ? '' : undefined} aria-current={secili ? 'true' : undefined} ref={satir}>
       <span className="tc-stok-kart-ust">
         <strong className="tc-stok-kart-ad">{m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`}</strong>
-        <span className="tc-stok-kart-adet" aria-label={`İstasyonda ${birimliMiktar(m.istasyonda, m.birim)}${verilen}, gereken ${birimliMiktar(m.gereken, m.birim)}`}>
-          {miktarMetni(eldeki)}<small>/{miktarMetni(m.gereken)}</small>
+        <span className="tc-stok-kart-adet" aria-label={`İstasyonda ${adetMetni(m.istasyonda, olcu)}${verilen}, gereken ${adetMetni(m.gereken, olcu)}`}>
+          {adetSayisi(eldeki, olcu)}<small>/{adetSayisi(m.gereken, olcu)}</small>
         </span>
       </span>
       <span className="tc-stok-kart-durum">
         {yolda ? <Rozet ton="bilgi">Yolda</Rozet> : m.eksik ? <Rozet ton="hata">Eksik</Rozet> : (m.emreVerilen === undefined || Number(m.istasyonda) > 0) && <Rozet ton="tamam">İstasyonda</Rozet>}
-        {m.emreVerilen !== undefined && <Rozet ton="tamam">{Number(m.emreVerilen) < Number(m.gereken) ? `Emre verilen ${miktarMetni(m.emreVerilen)}` : 'Emre verildi'}</Rozet>}
+        {m.emreVerilen !== undefined && <Rozet ton="tamam">{Number(m.emreVerilen) < Number(m.gereken) ? `Emre verilen ${adetSayisi(m.emreVerilen, olcu)}` : 'Emre verildi'}</Rozet>}
         {/* 3987: önceki adımın parçası rotada hammaddenin adım statülü hâlidir; kart adı tek başına "hammadde istiyor" diye okunuyordu. */}
         {m.tasinan && <Rozet ton="bilgi" gorunum="cizgi">Önceki adımın parçası</Rozet>}
         <span className="tc-stok-mono">{is.emirNo} · OP {is.opNo}</span>
@@ -630,7 +631,7 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
       {(yer !== '' || m.istek || m.yolda !== undefined) && (
         <span className="tc-stok-kart-durum">
           {yer !== '' && <span><Simge ad="pin" boyut="k" /> {yer}</span>}
-          {m.yolda !== undefined && <span>Yolda {birimliMiktar(m.yolda, m.birim)}</span>}
+          {m.yolda !== undefined && <span>Yolda {adetMetni(m.yolda, olcu)}</span>}
           {m.istek && <span>İstek {m.istek.no} · {istekDurumu(m.istek).etiket}</span>}
         </span>
       )}
@@ -661,7 +662,7 @@ function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalz
   const depodan = yeter || istekAcik || m.tasinan ? [] : [depodanIsteIsi(istasyonId, buradaki, is, m, (g) => iste.komut.mutateAsync(g))];
   const alma = (konumId: number, konum: string, buEmrin: boolean | null): KontrolIsi => {
     const miktar = yerdenAlinacak(m, konumId, buEmrin);
-    return { ...isKalemi(is, m), anahtar: `y${konumId}-${String(buEmrin)}`, miktar: birimliMiktar(miktar, m.birim), nereden: konum, nereye: buradaki,
+    return { ...isKalemi(is, m), anahtar: `y${konumId}-${String(buEmrin)}`, miktar: adetMetni(miktar, girdiOlcusu(m)), nereden: konum, nereye: buradaki,
       yaz: (kaynakKimligi) => al.komut.mutateAsync({ istasyonId, uretimEmriId: is.uretimEmriId, opNo: is.opNo, malzemeId: m.malzemeId, kaynakKonumId: konumId, buEmrin, beklenenMiktar: miktar, kaynakKimligi }) };
   };
   // 3919: fasondan dönen önceki adım parçası GKK'dan sonra mal kabuldedir; oradan statüsüyle alınır (sunucu yalnız mal kabulü kabul eder).
@@ -746,7 +747,7 @@ function girdiKartlari(isler: IsMalzemeleriCevabi['isler'], istasyonId: number, 
     const isi = hal === 'eksik' && !m.tasinan ? depodanIsteIsi(istasyonId, buradaki, is, m) : null;
     return [{
       anahtar: `g${is.uretimEmriId}-${is.opNo}-${m.malzemeId}`, ...isBilgisi(is.uretimEmriId, is), yer: m.yerler[0]?.konum ?? '', ad: m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`,
-      miktar: birimliMiktar(m.gereken, m.birim), ...GIRDI_ROZETI[hal],
+      miktar: adetMetni(m.gereken, girdiOlcusu(m)), ...GIRDI_ROZETI[hal],
       eylem: isi === null ? null : 'iste', isi: isi === null || m.yolda === undefined ? isi : { ...isi, not: `Yolda ${birimliMiktar(m.yolda, m.birim)} daha var; bu sayıya katılmadı` },
       ciz: () => <IsMalzemesiSatiri istasyonId={istasyonId} is={is} m={m} secili={false} />,
     }];
@@ -1242,7 +1243,7 @@ function MalzemeIste({ kutu, okunan, istasyonId, istem = null }: { kutu: TeslimK
             {istasyondan && istasyon === '' && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">İstasyondan istemek için üstten bulunduğun istasyonu seç.</p>}
             {adetli && (
               <Girdi etiket="Adet" inputMode="numeric" value={adet} onChange={(o) => adetDegisti(o.target.value)}
-                ipucu={`Kaç parça için · 1 adet = ${birimliMiktar(istem.birAdet, secili.birim)}`} />
+                ipucu={`Kaç parça için · 1 parça = ${birimliMiktar(String(Math.round(Number(istem.birAdet) * 1e4) / 1e4), secili.birim)}`} />
             )}
             <Girdi etiket={`Miktar${secili.birim ? ` (${secili.birim})` : ''}`} inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required
               ipucu={`Teslim yeri: ${kutu.istasyonlar.find((i) => String(i.id) === istasyon)?.ad ?? 'Bana (istasyonsuz)'}`} />

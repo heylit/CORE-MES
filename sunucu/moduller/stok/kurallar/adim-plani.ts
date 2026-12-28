@@ -66,6 +66,15 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
 }
 // Adım girdisinin satırları; aynı malzeme iki satırdaysa sayım satır başına ayrı düşer.
 export interface GirdiPayi { miktar: string; bolen?: number | undefined; oran?: GelenOrani | undefined }
+// Bir parçanın yuvarlanmamış stok miktarı (0,0175 çubuk). Stok üç ondalıktır; yuvarlanmışına (0,018) bölünen 1,75 çubuk 97 parça çıkar.
+export const birParca = (p: GirdiPayi): number => (Number(p.miktar) * (p.oran?.pay ?? 1)) / ((p.oran?.payda ?? 1) * Math.max(1, p.bolen ?? 1));
+export const birParcaMetni = (paylar: readonly GirdiPayi[]): string => paylar.reduce((t, p) => t + birParca(p), 0).toFixed(9).replace(/\.?0+$/, '');
+// Stoktaki miktar (binde) kaç parça. Üç ondalığa yuvarlamanın farkı tam parçayı bozmaz: 25 parça 0,437 ya da 0,438 durur, son parça 0,017.
+export function parcaSayisi(miktar: bigint, birAdet: number): number {
+  if (birAdet === 1) return Number(miktar) / 1000;
+  const n = Number(miktar) / 1000 / birAdet, tam = Math.round(n);
+  return Math.abs(n - tam) <= Math.min(0.49, Math.max(0.01, 0.0011 / birAdet)) ? tam : Math.round(n * 1000) / 1000;
+}
 // `onceki` adet sayıldıktan sonra gelen `adet` parçanın stok miktarı. Parça başına yuvarlanıp çarpılmaz: 0,0175 x 100 öyle 1,8 çıkar,
 // sayım 1,75 düşer.
 export const girdiMiktari = (paylar: readonly GirdiPayi[], adet: bigint, onceki: bigint): bigint =>

@@ -22,9 +22,15 @@ export function birimPaylari(emirler: readonly number[], paylar: readonly EllePa
 }
 export const payToplami = (paylar: ReadonlyMap<number | null, bigint>): bigint => [...paylar.values()].reduce((t, x) => t + x, 0n);
 
+// Adetle sayılan malzeme bölünen işlere tam parça olarak geçer. Reçetede bir ürüne bütün parça düşmüyorsa (bir çubuktan çok parça) binde birle
+// bölünür: tam sayıya inen pay ilk partileri malzemesiz bırakırdı. Fire payı ve partinin büyüklüğü karara girmez, kesirli ihtiyaç bütün parçayı
+// bölmez. birUrunluk: malzemenin bu işlerin reçetesindeki bir ürünlük miktarları.
+export const tamBolunur = (birim: string | null, birUrunluk: readonly string[]): boolean =>
+  birim?.toLocaleLowerCase('tr') === 'adet' && birUrunluk.every((m) => Number.isInteger(Number(m)));
+
 // Bölmede stoktan beklenen önce bölünür, elle payı parçanın ihtiyacından kalandır: iki ayrı yuvarlama bir partide 0,001 eksik bırakırdı.
 // ayrica: ana işte kalan ihtiyaç (kolda; stoktaki parça önce kola gider). Elle verilenin ihtiyacı aşan kısmı ana işte kalır.
-// Pay stok birimi hassasiyetindedir (adette tam sayı); hiçbir parça ihtiyacını aşan pay almaz. Yuvarlamadan artan sondan başa birer birim verilir.
+// Pay tamSayi ise bütün parçadır (tamBolunur); hiçbir parça ihtiyacını aşan pay almaz. Yuvarlamadan artan sondan başa birer birim verilir.
 export function ellePaylariBol(
   g: { ihtiyaclar: readonly bigint[]; agirliklar: readonly number[]; elle: bigint; ayrica: bigint; tamSayi: boolean },
 ): { elle: bigint; stok: bigint }[] {
@@ -94,15 +100,15 @@ export function partilerdeKalan(g: { kullanilan: bigint; kayip: bigint; partiler
   }, 0n);
   return { kalan: g.kullanilan * (g.kayip + adet(g.partiler, false)) / toplam, partilerde: karsilanan(g.partiler) };
 }
-// 5024: bu işlemde geri alınabilecek miktar; adet sayılan malzemede tam sayıya iner.
-function enCokMetni(miktar: bigint, birim: string | null): string {
-  const enCok = birim?.toLocaleLowerCase('tr') === 'adet' ? (sifirdan(miktar) / 1000n) * 1000n : sifirdan(miktar);
+// 5024: bu işlemde geri alınabilecek miktar; bütün parçayla sayılan malzemede (tamBolunur) tam sayıya iner.
+function enCokMetni(miktar: bigint, birim: string | null, tamSayi: boolean): string {
+  const enCok = tamSayi ? (sifirdan(miktar) / 1000n) * 1000n : sifirdan(miktar);
   return enCok === 0n ? 'geri alınamaz' : `en çok ${bindenMetin(enCok)}${birim === null ? '' : ` ${birim}`} geri alınabilir`;
 }
-export const ellePayiKullanildi = (g: { kullananlar: readonly { emirNo: string; miktar: string }[]; enCok: bigint; birim: string | null }): string =>
-  `Bu malzeme bölünen işlerin sayımında kullanıldı (${g.kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}); ${enCokMetni(g.enCok, g.birim)}. Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;
-export function elleSayimdaKullanildi(g: { kullanilan: bigint; enCok: bigint; birim: string | null; iptal: boolean; dagitilmis: boolean }): string {
-  const ilk = `Bu malzemenin ${bindenMetin(g.kullanilan)}${g.birim === null ? '' : ` ${g.birim}`} kadarı sayımda kullanıldı; ${enCokMetni(g.enCok, g.birim)}.`;
+export const ellePayiKullanildi = (g: { kullananlar: readonly { emirNo: string; miktar: string }[]; enCok: bigint; birim: string | null; tamSayi: boolean }): string =>
+  `Bu malzeme bölünen işlerin sayımında kullanıldı (${g.kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}); ${enCokMetni(g.enCok, g.birim, g.tamSayi)}. Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;
+export function elleSayimdaKullanildi(g: { kullanilan: bigint; enCok: bigint; birim: string | null; tamSayi: boolean; iptal: boolean; dagitilmis: boolean }): string {
+  const ilk = `Bu malzemenin ${bindenMetin(g.kullanilan)}${g.birim === null ? '' : ` ${g.birim}`} kadarı sayımda kullanıldı; ${enCokMetni(g.enCok, g.birim, g.tamSayi)}.`;
   if (!g.iptal && g.dagitilmis) return `${ilk} İş partilere dağıtılmış: lot yanlışsa önce doğrusu partilere verilir, sonra bu çıkış geri alınır.`;
   return g.iptal ? ilk : `${ilk} Lot yanlışsa önce doğrusu verilir, sonra bu çıkış geri alınır; fazla sayıldıysa önce sayım geri alınır.`;
 }

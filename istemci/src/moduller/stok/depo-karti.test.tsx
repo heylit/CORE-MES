@@ -66,6 +66,28 @@ const RAFTA = kartCevabi([{ yer: 'raf', miktar: '5', statuId: 25, siradaki: SIRA
 const HAMMADDE = kartCevabi([{ yer: 'raf', miktar: '7', siradaki: SIRADAKI.op10 }]);
 
 describe('5417: depocunun malzeme kartı', () => {
+  it('5430: çubuktan kesilmiş parça parçayla yazar, çubuğun kendisi çubukla', async () => {
+    const kesik = kartCevabi([{ yer: 'raf', miktar: '0.875', yolda: '0.4375', statuId: 25, birAdet: 0.0175, siradaki: SIRADAKI.op30 }]);
+    const { panel } = await ac({ KESIK: kesik, CUBUK: kartCevabi([{ yer: 'raf', miktar: '1.75', siradaki: SIRADAKI.op10 }]) });
+    await okut(panel, 'KESIK');
+    const b = await blok(panel);
+    expect(b.textContent).toContain('25 adet');
+    expect(b.textContent).toContain('Ayrıca 25 adet yolda');
+    expect(b.textContent).not.toContain('0,4');
+    await okut(panel, 'CUBUK');
+    await waitFor(async () => { expect((await blok(panel)).textContent).toContain('1,75 adet'); });
+  });
+  it('5430: çubuktan kesilmiş parçanın hatalısı ve yoldakisi de, düğmesi de parçayla yazar', async () => {
+    const satir = { yer: 'raf', statuId: 25, birAdet: 0.0175, siradaki: SIRADAKI.op30 } as const;
+    const { panel } = await ac({ KARISIK: kartCevabi([{ ...satir, miktar: '1.313', yolda: '0.438', hatali: '0.175' }]), HATALI: kartCevabi([{ ...satir, miktar: '0.175', hatali: '0.175' }]) });
+    await okut(panel, 'KARISIK');
+    const b = await blok(panel);
+    for (const x of ['40 adet', 'Ayrıca 10 adet hatalı', 'Ayrıca 25 adet yolda']) expect(b.textContent).toContain(x);
+    expect((await within(panel).findByRole('button', { name: /^Teslim et/ })).textContent).toContain('40 adet');
+    await okut(panel, 'HATALI');
+    await waitFor(async () => { expect((await blok(panel)).textContent).toContain('10 adet'); });
+    expect((await blok(panel)).textContent).not.toContain('0,175');
+  });
   it('kamera yer sorulurken ve "Yeni okut"ta açılır, onayda ve sonuçta açılmaz; her adımın bölümü başa gelir, "Karta dön"de odak sorudadır', async () => {
     const kamera = vi.fn(() => Promise.reject(new Error('kamera yok')));
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: kamera }, configurable: true });

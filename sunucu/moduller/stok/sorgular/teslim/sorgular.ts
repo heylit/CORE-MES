@@ -387,11 +387,11 @@ export const yoldakiGirdiler = (db: Db, istasyonIdleri: readonly number[]): Prom
        FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id LEFT JOIN stok_parti p ON p.id = t.parti_id
       WHERE t.durum = 'yolda' AND t.kalite_durumu = 'serbest' AND COALESCE(t.uretim_emri_id, p.uretim_emri_id) IS NOT NULL AND h.istasyon_id = ANY($1::int[])
       GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [[...istasyonIdleri]]);
-// statulu: parça rota statüsüyle çıkmış (işlenmiş); statüsüz satır istasyona verilip işlenmeden dönen girdi de olabilir.
-export type IstasyondanCikanTeslim = IstasyonEmirTeslimi & { statulu: boolean };
+// statuId: parça rota statüsüyle çıkmış (işlenmiş); statüsüz (null) satır istasyona verilip işlenmeden dönen girdi de olabilir.
+export type IstasyondanCikanTeslim = IstasyonEmirTeslimi & { statuId: number | null };
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<IstasyondanCikanTeslim[]> =>
   db.sorgu(
-    `SELECT k.istasyon_id AS "istasyonId", t.uretim_emri_id AS "uretimEmriId", t.malzeme_id AS "malzemeId", t.statu_id IS NOT NULL AS statulu,
+    `SELECT k.istasyon_id AS "istasyonId", t.uretim_emri_id AS "uretimEmriId", t.malzeme_id AS "malzemeId", t.statu_id AS "statuId",
             sum(CASE WHEN t.durum = 'teslim' THEN t.alinan ELSE t.miktar END)::text AS miktar, count(*)::int AS sayi
        FROM stok_teslim t JOIN stok_konum k ON k.id = t.kaynak_konum_id
       WHERE t.durum IN ('yolda', 'teslim') AND t.uretim_emri_id = ANY($1::int[]) AND k.istasyon_id IS NOT NULL AND ${HATALI_TESLIMI_DEGIL_SQL('t')}

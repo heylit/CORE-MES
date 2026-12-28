@@ -107,7 +107,7 @@ describe('5024 sayımda kullanılmış elle malzemenin geri alınması (gerçek 
       assert.equal(await toplam(k.ikinci), 8);
     });
 
-    test('K12, K21: kesirli tüketimde iletide yazan miktar gerçekten geri alınır; adetli malzemede tam sayıdır', async () => {
+    test('K12, K21: kesirli tüketimde iletide yazan miktar gerçekten geri alınır; çubuktan pay alınan adetli malzemede de kesirlidir', async () => {
       const k = await kur({ birAdet: '0.3333', stok: '10' });
       const h = await verildi(k, '3');
       await basla(k.id); await sayimYaz(k.id, 1);
@@ -119,8 +119,9 @@ describe('5024 sayımda kullanılmış elle malzemenin geri alınması (gerçek 
       const m = await kur({ birAdet: '0.4', stok: '4', birim: 'adet' });
       const dort = await verildi(m, '4');
       await ucSayili(m);
-      uyar(await geriAl(dort), /en çok 2 adet geri alınabilir/);
-      tamam(await duzelt(dort, '2'));
+      uyar(await geriAl(dort), /en çok 2\.8 adet geri alınabilir/);
+      uyar(await duzelt(dort, '1.199'), /en çok/);
+      tamam(await duzelt(dort, '1.2'));
     });
 
     test('K14: stoktakiyle birlikte kullanılan; sayım önce stoktan alır, elle verilen kullanılmadıysa geri alınır', async () => {
