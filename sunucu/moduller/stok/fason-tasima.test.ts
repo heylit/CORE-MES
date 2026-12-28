@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import type { FasonTasiCevabi, FasonTasimaCevabi, IslerCevabi, IstasyonSepetiCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonTasiCevabi, FasonTasimaCevabi, IslerCevabi, IstasyonSepetiCevabi, KonumAyrintiCevabi, OkutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { UrunSevkSatiri } from '../sevkiyat/disari.ts';
 import { urunSevkiYansit } from './disari.ts';
 import { type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
@@ -462,6 +462,21 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar * 2 WHERE malzeme_id = $1 AND konum_id = $2', [e.malzeme, alan]);
       await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
       assert.deepEqual((await bolum(alan)).fasona, [[7 * e.birim, null, false, true]]);
+    });
+    test('5415 kabul 23: çizili olmayan alandaki parçanın kartı çizili alana almayı verir; alınınca emir, lot ve operasyon durumu aynıdır', async () => {
+      const alan = await alanAc();
+      const e = await uretilen({ firma: await firma() }, 7, 0);
+      const kart = await ekle('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, parti_id) VALUES ($1, 1, $2, $3, $4) RETURNING id', [e.id, e.malzeme, kisiler.get('yonetici'), e.parti]);
+      const eski = await eskiAlanda(e, 7, 7);
+      const okut = async (): Promise<unknown[]> => {
+        const { govde: c } = await istek<OkutCozCevabi>('yonetici', 'GET', `/stok/teslim-kutusu/kod-coz?kod=RP%3A${String(kart)}`);
+        assert.ok(c.tur === 'malzeme', JSON.stringify(c));
+        return [c.refakat?.uretimEmriId, c.yerler.filter((y) => y.statuId !== null).map((y) => [y.konumId, y.partiId, y.statuId, Number(y.miktar), y.siradaki?.adimlar[0]?.isEmriId]), c.fasonIsleri?.map((i) => [i.isEmriId, i.miktar, i.eylemler.map((y) => y.anahtar)])];
+      };
+      const beklenen = (konum: number, eylemler: string[]): unknown[] => [e.id, [[konum, e.parti, e.statu, 7 * e.birim, e.op20]], [[e.op20, '7', eylemler]]];
+      assert.deepEqual(await okut(), beklenen(eski, ['fasona-gonder', 'alana-al']));
+      assert.equal((await tasi(e, alan, 7, 7, 'yonetici', { kaynakKonumId: eski })).durum, 200);
+      assert.deepEqual(await okut(), beklenen(alan, ['fasona-gonder']));
     });
     // Alana fason notu olmadan konan parça ilk kez çizili alana geçerken sayılır; notlu girmiş kısmı ikinci kez sayılmaz.
     const notsuz = async (e: Emir, kaynak: number, hedef: number, adet: number): Promise<void> => {

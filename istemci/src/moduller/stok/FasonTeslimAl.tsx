@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { FasonTasiCevabi, FasonTasimaCevabi, FasonTeslimAlGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, KodOkuyucu, Pencere, Rozet, Secim, useBildirim, useOkutmaGecmisi } from '../../ortak/arayuz/index.ts';
@@ -17,7 +17,9 @@ const secenek = (b: Birakma): string => `${b.yerAd} · ${String(b.adet)} adet ·
 
 // 5415: depo, operatörün bıraktığı ya da götürdüğü parçayı etiketini okutup gördüğü adetle teslim alır. Etiket okunmuyorsa elle seçer; elle
 // alındığı kayda yazılır. Eksik alınanın kalanı operatörde açık kalır, nedeni zorunludur.
-export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; kapat: () => void }) {
+// konumId: depocunun okuttuğu parçanın yeri; o yerin bırakmasıyla açılır, başka yerinki kendiliğinden seçilmez.
+// okutulanKod: pencereden önce okutulan etiket; bırakmaya uyuyorsa ikinci kez okutulmaz.
+export function FasonTeslimAlPenceresi({ isEmriId, konumId, okutulanKod, kapat }: { isEmriId: number; konumId?: number; okutulanKod?: string; kapat: () => void }) {
   const b = useQuery({ queryKey: anahtarlar.ayrinti('fason-tasima', isEmriId), queryFn: () => api.get<FasonTasimaCevabi>(`/stok/fason-adimlari/${String(isEmriId)}/tasima`) });
   const [secilen, setSecilen] = useState<number | null>(null);
   const [okutulan, setOkutulan] = useState<number | null>(null);
@@ -35,7 +37,8 @@ export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; 
   const birakmalar = d?.birakmalar.filter((x) => x.alinir) ?? [];
   // Tek bırakma kendiliğinden seçilir; kişi bir şey yazınca seçim sabitlenir. Sabitlenen kalkarsa öteki kendiliğinden seçilmez: kişi görmediği
   // yerin parçasını alırdı.
-  const x = secilen === null ? (birakmalar.length === 1 ? birakmalar[0] : undefined) : birakmalar.find((y) => y.id === secilen);
+  const buradakiler = konumId === undefined ? birakmalar : birakmalar.filter((y) => y.konumId === konumId);
+  const x = secilen === null ? (buradakiler.length === 1 ? buradakiler[0] : undefined) : birakmalar.find((y) => y.id === secilen);
   const sabitle = () => { if (x !== undefined) setSecilen(x.id); };
   const { komut, onayPenceresi } = useStokKomutu(
     ({ id, ...g }: FasonTeslimAlGovdesi & { id: number }) => korumaliPost<FasonTasiCevabi>(`/stok/fason-devirleri/${String(id)}/teslim-al`, g).then((c) => { yazilan.current = c; return c; })
@@ -61,6 +64,13 @@ export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; 
     if (parca !== null) setParcalar((l) => (l.includes(parca) ? l : [...l, parca]));
     gecmis.bildir(kod, 'tamam', `Etiket doğru: ${String(y.adet)} adet, ${y.yerAd}.`);
   };
+  const ilkKod = useRef(okutulanKod);
+  useEffect(() => {
+    const kod = ilkKod.current;
+    if (d === undefined || kod === undefined) return;
+    ilkKod.current = undefined;
+    if (okutulanBirakmalar(kod, { ...d, birakmalar }).length === 1) okundu(kod);
+  }, [d]);
   const girilen = adet ?? (x === undefined ? '' : String(x.adet));
   const alinan = /^\d+$/.test(girilen.trim()) ? Number(girilen) : null;
   const fazla = x !== undefined && alinan !== null && alinan > x.adet;

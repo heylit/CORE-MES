@@ -305,7 +305,7 @@ export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: r
 // 5415: adımın teslim alınmamış bırakmaları. Alınabilir: haritada çizili sevkiyat alanı var.
 // Birleştirmede parca dalı ayırır; bir adet her daldan bir parçadır, adet en çok bırakılan dalınkidir.
 export interface AdimBirakmalari {
-  birakmalar: readonly { parca: string; yer: string; hedefYeri: string | null; adet: number; ilkAdet: number; alinan: number; eksikNedeni: string | null; kisiAd: string | null; zaman: string }[];
+  birakmalar: readonly { parca: string; konumId: number; yer: string; hedefYeri: string | null; adet: number; ilkAdet: number; alinan: number; eksikNedeni: string | null; kisiAd: string | null; zaman: string }[];
   bosta: readonly { parca: string; adet: number }[]; alinabilir: boolean; firmaVar: boolean;
 }
 const dalinEnCogu = (l: readonly { parca: string; adet: number }[]): number => Math.max(0, ...[...new Set(l.map((x) => x.parca))].map((p) => l.reduce((t, x) => t + (x.parca === p ? x.adet : 0), 0)));
@@ -324,6 +324,7 @@ export function birakilaniYaz(s: IsSatiri, b: AdimBirakmalari, isEmriId: number)
     eylemler: [...(b.alinabilir ? [{ anahtar: 'fason-teslim-al' as const, kayitId: isEmriId }] : []), ...s.eylemler.filter((e) => e.anahtar !== 'alana-al' || bosta > 0)],
     birakilan: {
       adet, bilgi: [...(alinamaz ? [TESLIM_ALINAMAZ] : []), ...b.birakmalar.filter((x) => x.alinan > 0 || x.eksikNedeni !== null).map((x) => `${String(x.alinan)}/${String(x.ilkAdet)} alındı${x.eksikNedeni === null ? '' : `: ${x.eksikNedeni}`}`)].join(' · ') || null,
+      yerler: [...new Set(b.birakmalar.map((x) => x.konumId))].map((konumId) => ({ konumId, adet: dalinEnCogu(b.birakmalar.filter((x) => x.konumId === konumId)) })),
     },
   };
 }

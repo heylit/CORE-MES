@@ -26,10 +26,14 @@ function inceIsaretci(): boolean {
 function yaziAlaniMi(hedef: EventTarget | null): boolean {
   return hedef instanceof HTMLElement && (hedef.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(hedef.tagName));
 }
+// Kapalıyken sayfada gizli duran pencere sayılmaz.
+const acikPencereler = (): Element[] => [...document.querySelectorAll('[role="dialog"]')].filter((p) => p.closest('[hidden]') === null);
+const disinda = (pencere: Element, kok: HTMLElement | null): boolean => kok === null || !pencere.contains(kok);
 // Okuyucunun dışında bir pencere (onay gibi) açıkken tuşlar o pencerenindir.
-function baskaPencereAcik(kok: HTMLElement | null): boolean {
-  return [...document.querySelectorAll('[role="dialog"]')].some((p) => kok === null || !p.contains(kok));
-}
+const baskaPencereAcik = (kok: HTMLElement | null): boolean => acikPencereler().some((p) => disinda(p, kok));
+// Kameraya tutulan kod en üstteki pencerenindir: arkadaki ekranın kamerası okumaz, pencere üstünde açılan pencereninki okur. Pencereler
+// açılış sırasıyla eklenir, sonuncusu en üsttekidir.
+const ustundePencereVar = (kok: HTMLElement | null): boolean => { const ust = acikPencereler().at(-1); return ust !== undefined && disinda(ust, kok); };
 const PARLAMA_MS = 1200;
 const TON_ADI: Readonly<Record<OkutmaTonu, string>> = { tamam: 'doğru', uyari: 'uyarı', hata: 'yanlış' };
 
@@ -84,13 +88,13 @@ export function KodOkuyucu({ okundu: kodOkundu, bekliyor = false, ipucu, kendili
   const [elle, setElleDurumu] = useState('');
   const elleSon = useRef('');
   const setElle = (deger: string) => { elleSon.current = deger; setElleDurumu(deger); };
-  const kamera = useKamera(okundu);
+  const kok = useRef<HTMLDivElement | null>(null);
+  const kamera = useKamera((kod) => { if (!ustundePencereVar(kok.current)) okundu(kod); });
   const { ac, kapat } = kamera;
   useEffect(() => { if (kendiliginden) void ac(); }, [kendiliginden, ac]);
   useEffect(() => { if (!alansiz) return; if (kameraAcik) void ac(); else kapat(); }, [alansiz, kameraAcik, ac, kapat]);
   const [acilistaOdak] = useState(() => !alansiz && (!dokunmatikteOdakYok || inceIsaretci()));
   const form = useRef<HTMLFormElement | null>(null);
-  const kok = useRef<HTMLDivElement | null>(null);
   useEffect(() => { if (dokunmatikteOdakYok && kamera.hata) form.current?.querySelector('input')?.focus(); }, [dokunmatikteOdakYok, kamera.hata]);
   // Alan odaksızken (tablet) el okuyucunun fiziksel tuşları hiçbir yere yazılmazdı. Odak bir yazı alanında değilse yazdırılabilir tuşlar
   // koda eklenir, Enter gönderir; alan odak almadığı için ekran klavyesi yine açılmaz. Yakalama aşamasında dinlenir: odaktaki düğme

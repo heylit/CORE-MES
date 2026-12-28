@@ -13,7 +13,7 @@ import { useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { useBirakmaEtiketi } from './uretim-etiketi.tsx';
 
 type Kaynak = FasonTasimaCevabi['kaynaklar'][number];
-export type FasonTasimaYeri = Pick<Kaynak, 'malzemeId' | 'statuId'> & { istasyonId: number };
+export type FasonTasimaYeri = Pick<Kaynak, 'malzemeId' | 'statuId'> & ({ istasyonId: number } | { konumId: number });
 const kaynakAnahtari = (k: Kaynak): string => `${String(k.konumId)}:${String(k.malzemeId)}:${String(k.statuId ?? '')}`;
 const kaynakAdi = (k: Kaynak, adet: number): string => `${k.ad}${k.dallar.length > 0 ? ` · OP ${k.dallar.join(', ')} parçası` : ''} · ${String(adet)} adet`;
 type Soz = 'al' | 'bırak' | 'götür';
@@ -23,7 +23,7 @@ const BASLIK: Record<Soz, string> = { al: 'Sevkiyat alanına al', 'bırak': 'Ç�
 // o arada başkası taşıdıysa sunucu reddeder ve pencere yeni kalanı gösterir.
 // soz: açan düğmenin sözü. Depo parçayı alana alır, bırakılmışı da alır. Operatör çıkış alanına bırakır (stok yerinden oynamaz) ya da alana
 // götürür; ikisinde de yalnız henüz bırakmadığını verir ve depo teslim alana kadar sorumlusu odur (5415).
-// yer: terminalde basılan satırın yeri. Parça başka istasyonda da durabilir; satırınki seçili gelir, listede yoksa kişi kendi seçer, yoksa stok
+// yer: terminalde basılan satırın ya da depoda okutulan parçanın yeri. Parça başka istasyonda da durabilir; satırınki seçili gelir, listede yoksa kişi kendi seçer, yoksa stok
 // okumadan onaylayanın başka istasyonundan düşerdi.
 export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isEmriId: number; kapat: () => void; soz?: Soz; yer?: FasonTasimaYeri }) {
   const ad = BASLIK[soz];
@@ -54,7 +54,7 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
   const yerler = d?.kaynaklar.filter((k) => adedi(k) > 0) ?? [];
   const kaynaklar = yerler.filter((k) => k.alinir);
   const kaynak = kaynaklar.find((k) => kaynakAnahtari(k) === secilen)
-    ?? (yer === undefined ? kaynaklar[0] : kaynaklar.find((k) => k.istasyonId === yer.istasyonId && k.malzemeId === yer.malzemeId && k.statuId === yer.statuId));
+    ?? (yer === undefined ? kaynaklar[0] : kaynaklar.find((k) => ('konumId' in yer ? k.konumId === yer.konumId : k.istasyonId === yer.istasyonId) && k.malzemeId === yer.malzemeId && k.statuId === yer.statuId));
   const hedef = alan ?? (d?.alanlar.length === 1 ? String(d.alanlar[0]!.konumId) : '');
   const hedefAlani = d?.alanlar.find((a) => String(a.konumId) === hedef);
   const girilen = adet ?? (kaynak ? String(adedi(kaynak)) : '');
