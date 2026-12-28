@@ -26,7 +26,7 @@ const kayarMi = (el: Element): boolean => el.scrollHeight > el.clientHeight + 1 
 
 // Şerit alt kenarı `alt` olacak biçimde durursa örteceği şeyin üst kenarı; örtmüyorsa null. İki şey örtülmez: sayfanın altına
 // yapışan çubuk ("Kaydet") ve kaymayan bir yerde duran düğme (Hazırlık'ın "İleri"si), çünkü o kaydırılarak kurtarılamaz.
-// Düğmenin ortası açıktaysa basılabilir, sayılmaz.
+// Düğmenin ortası açıktaysa basılabilir, sayılmaz; şeritten geniş satırda ise başı da açık olmalı, çünkü adı oradadır.
 function ortulen(icerik: Element, sol: number, en: number, alt: number, sayfaKayar: boolean): number | null {
   let ust: number | null = null;
   const dikey = [0, SERIT_BOY / 2, SERIT_BOY].map((y) => alt - y);
@@ -40,8 +40,8 @@ function ortulen(icerik: Element, sol: number, en: number, alt: number, sayfaKay
       const r = el.getBoundingClientRect();
       if (r.height < window.innerHeight / 3) {
         if (altaYapisikMi(el)) ust = Math.min(ust ?? r.top, r.top);
-        const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        if (el.matches(BASILAN) && x >= sol && x <= sol + en && y <= alt && y >= alt - SERIT_BOY) dugme = Math.min(dugme ?? r.top, r.top);
+        const orta = r.left + r.width / 2, bakilacak = r.width > en ? [orta, r.left + en / 2] : [orta], y = r.top + r.height / 2;
+        if (el.matches(BASILAN) && bakilacak.some((x) => x >= sol && x <= sol + en) && y <= alt && y >= alt - SERIT_BOY) dugme = Math.min(dugme ?? r.top, r.top);
       }
       kayan ||= kayarMi(el);
     }
