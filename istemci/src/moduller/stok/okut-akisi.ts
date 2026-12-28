@@ -16,6 +16,8 @@ export interface OkutKaynagi {
   kaliteDurumu?: KaliteDurumu | undefined;
   // Alınabilecek serbest miktar (yoldaki düşülmüş); numarasız refakat kartında depodan kartın kalanı kadar (4703).
   miktar: string;
+  // Çubuktan kesilmiş bir parçanın kaç birim olduğu; ekran parçayla yazar ve okur, sunucuya stok miktarı gider.
+  birAdet?: number | undefined;
   // Refakat kartı okutulduysa (kart #123): teslim kartla, emre gider.
   refakatPartisiId?: number;
 }
@@ -115,7 +117,7 @@ const ALINMAZ_ILETISI = (ne: string, l: readonly { kaliteDurumu?: KaliteDurumu |
 const malzemeAdi = (c: Extract<OkutCozCevabi, { tur: 'malzeme' }>): string => c.malzeme.ad ?? c.malzeme.kod ?? `Malzeme #${c.malzeme.id}`;
 export function malzemeKaynaklari(c: Extract<OkutCozCevabi, { tur: 'malzeme' }>): OkutKaynagi[] {
   const kart = c.refakat ? { refakatPartisiId: c.refakat.id } : {};
-  return c.yerler.map(({ partiId, partiEtiketi, statuId, kaliteDurumu, miktar, siradaki: _siradaki, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: malzemeAdi(c), birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, kaliteDurumu, miktar: kartinKaynakMiktari(yer.tur, statuId, miktar, c.kartKalani), ...kart }));
+  return c.yerler.map(({ partiId, partiEtiketi, statuId, kaliteDurumu, miktar, birAdet, siradaki: _siradaki, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: malzemeAdi(c), birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, kaliteDurumu, miktar: kartinKaynakMiktari(yer.tur, statuId, miktar, c.kartKalani), birAdet, ...kart }));
 }
 function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.tur === 'bilinmiyor') return `Kod tanınmadı: ${c.kod}`;

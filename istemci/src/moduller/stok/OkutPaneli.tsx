@@ -8,7 +8,8 @@ import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
-import { KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
+import { KONUM_ETIKETI, miktarMetni } from './gorunum.ts';
+import { adetGirdisi, adetMetni, stokMiktari } from './parca-adedi.ts';
 import {
   ELDEN_NOTU, OKUT_BASI, kisiHedefiMi, lotunSatiri, okutYolu, okutuldu, panelOkutuldu, sepetEkleGovdesi, sepeteAtilir, sepetliOkutuldu, tasimaGovdesi, teslimGovdesi, zatenSepetteki,
   type OkutDurumu, type OkutHedefi, type OkutKaynagi, type OkutulanHedef,
@@ -504,7 +505,7 @@ const statuYazilir = (s: Pick<OkutKaynagi, 'statuId' | 'kaliteDurumu'>): boolean
 function KaynakSatiri({ k }: { k: OkutKaynagi }) {
   return (
     <>
-      <strong>{k.malzemeAd} · {miktarMetni(k.miktar)}{k.birim ? ` ${k.birim}` : ''}</strong>
+      <strong>{k.malzemeAd} · {adetMetni(k.miktar, { birAdet: k.birAdet, birim: k.birim ?? undefined })}</strong>
       <span>{yerMetni(k.yer)}{statuYazilir(k) && <> · <StatuGosterimi statuId={k.statuId} /></>}{k.partiEtiketi ? ` · ${k.partiEtiketi}` : ''} <KaliteRozeti durum={k.kaliteDurumu} /></span>
     </>
   );
@@ -567,7 +568,7 @@ function KaynakOzeti({ kaynak }: { kaynak: OkutKaynagi }) {
 function Onay({ kaynak, hedef, geri, bitti }: { kaynak: OkutKaynagi; hedef: OkutHedefi; geri: () => void; bitti: (sonuc: IslemSonucu) => void }) {
   const depocu = useIslem('stok.transfer');
   const yol = okutYolu(kaynak, hedef, depocu);
-  const [miktar, setMiktar] = useState(miktarMetni(kaynak.miktar).replace(/\./g, ''));
+  const [miktar, setMiktar] = useState(adetGirdisi(kaynak.miktar, { birAdet: kaynak.birAdet }));
   // Kaynak kimliği bu onay için bir kez üretilir: "Yeniden gönder" aynı kaydı gönderir, ikinci teslim açılmaz (karar 95 a).
   const [kimlik] = useState(yeniIstekKimligi);
   const cevrimdisi = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -585,8 +586,9 @@ function Onay({ kaynak, hedef, geri, bitti }: { kaynak: OkutKaynagi; hedef: Okut
   // Bırakınca teslim (Soru 133): ayrı kimlik; aynı onayda Teslim et ile karışmaz.
   const [birakKimligi] = useState(yeniIstekKimligi);
   const komut = yol === 'tasima' ? tasima.komut : teslim.komut;
+  const gidecek = (): string => stokMiktari(miktar, kaynak.miktar, { birAdet: kaynak.birAdet });
   const gonder = () => {
-    const m = miktarGirdisi(miktar);
+    const m = gidecek();
     if (yol === 'tasima' && !kisiHedefiMi(hedef)) tasima.komut.mutate(tasimaGovdesi(kaynak, hedef, m));
     else teslim.komut.mutate(teslimGovdesi(kaynak, hedef, m, kimlik));
   };
@@ -595,7 +597,7 @@ function Onay({ kaynak, hedef, geri, bitti }: { kaynak: OkutKaynagi; hedef: Okut
       <div className="tc-stok-is tc-stok-okut-kaynak"><div><span>Nereye</span><strong>{hedefMetni(hedef)}</strong></div></div>
       {kisiHedefiMi(hedef) && <p className="tc-stok-bilgi" role="status">{ELDEN_NOTU(hedef.alici.ad)}</p>}
       {yol === 'teslim' && !kisiHedefiMi(hedef) && <p className="tc-stok-not">Teslim et yolda açar, karşı taraf alır. Bıraktım teslimi hemen kapatır; karşı taraf vardiya sonuna kadar itiraz eder.</p>}
-      <div className="tc-stok-iki"><Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required autoFocus /></div>
+      <div className="tc-stok-iki"><Girdi etiket={kaynak.birAdet === undefined ? 'Miktar' : 'Miktar (adet)'} inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required autoFocus /></div>
       {cevrimdisi && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Bağlantı yok; kayıt yalnız bağlantı varken yapılır.</p>}
       {komut.isError && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(komut.error)}</p>}
       <div className="tc-stok-eylem">
@@ -603,7 +605,7 @@ function Onay({ kaynak, hedef, geri, bitti }: { kaynak: OkutKaynagi; hedef: Okut
           {komut.isError ? 'Yeniden gönder' : yol === 'tasima' ? 'Yerleştir' : 'Teslim et'}
         </Dugme>
         {yol === 'teslim' && !kisiHedefiMi(hedef) && (
-          <Dugme simge="check" disabled={cevrimdisi || miktar.trim() === '' || komut.isPending} onClick={() => teslim.komut.mutate(teslimGovdesi(kaynak, hedef, miktarGirdisi(miktar), birakKimligi, true))}>Bıraktım</Dugme>
+          <Dugme simge="check" disabled={cevrimdisi || miktar.trim() === '' || komut.isPending} onClick={() => teslim.komut.mutate(teslimGovdesi(kaynak, hedef, gidecek(), birakKimligi, true))}>Bıraktım</Dugme>
         )}
         <Dugme simge="back" onClick={geri}>Başka yer okut</Dugme>
       </div>

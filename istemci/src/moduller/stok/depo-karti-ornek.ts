@@ -33,7 +33,7 @@ export function kartCevabi(satirlar: readonly Satir[], ek: Partial<Extract<OkutC
     // Sunucu gönderilebilen yerleri verir: yoldaki ve hatalı düşülmüş, karantina ve firma yok.
     yerler: satirlar.filter((s) => s.elde ?? (kalan(s) > 0 && s.yer !== 'karantina' && s.yer !== 'firma')).map((s) => {
       const [konumId, kod, tur, istasyonId] = YERLER[s.yer];
-      return { konumId, kod, ad: null, tur, istasyonId, partiEtiketi: 'ORN-LOT-1', miktar: String(kalan(s)), ...ortak(s) };
+      return { konumId, kod, ad: null, tur, istasyonId, partiEtiketi: 'ORN-LOT-1', miktar: String(kalan(s)), ...(s.birAdet === undefined ? {} : { birAdet: s.birAdet }), ...ortak(s) };
     }),
     refakat: REFAKAT, gelenler: [], anaEylem: 'teslim-et', depoKarti: { atanmis: false, emirDurumu: 'planli', engel: null },
     kartSatirlari: satirlar.map((s) => {

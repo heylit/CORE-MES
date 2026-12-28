@@ -235,6 +235,30 @@ describe('5430 çubuktan kesilmiş parça depoda (gerçek PostgreSQL)', { timeou
     const h = await istek<{ eksikler: unknown[] }>('yonetici', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: k.id, istasyonId: hedef });
     assert.deepEqual(h.govde.eksikler, []);
   });
+  test('numarasız kartın depodaki parçası ve yoldakisi okutma cevabında payını taşır', async () => {
+    const k = await kur({ adet: 100, birAdet: '0.0175', stok: '2', birim: 'adet' });
+    await basla(k.id);
+    await sayimYaz(k.id, 99);
+    await bitir(k.id);
+    await baskaIstasyona(k.id);
+    const hedef = (await o().sahip.tek<{ i: number }>('SELECT istasyon_id AS i FROM uretim_emri WHERE id = $1', [k.id]))!.i;
+    const lot = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no) VALUES ($1, $2, 'ORN-CUBUK-2') RETURNING id::int AS id", [k.ham, yonetici()]))!.id;
+    const kart = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, parti_id, adet) VALUES ($1, 99, $2, $3, $4, 100) RETURNING id::int AS id', [k.id, k.ham, yonetici(), lot]))!.id;
+    const b = (await o().sahip.tek<{ konum: number; statu: number }>(
+      `UPDATE stok_bakiye SET konum_id = (SELECT id FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1), parti_id = $2, kalite_durumu = 'serbest'
+        WHERE malzeme_id = $1 AND statu_id IS NOT NULL AND miktar > 0 RETURNING konum_id::int AS konum, statu_id AS statu`, [k.ham, lot]))!;
+    type Pay = { miktar: string; birAdet?: number };
+    const okut = async () => {
+      const c = (await istek<{ yerler: Pay[]; kartSatirlari: unknown[]; depoKarti: { yoldakiler?: Pay[] } }>('yonetici', 'GET', `/stok/teslim-kutusu/kod-coz?kod=RP:${String(kart)}`)).govde;
+      assert.deepEqual(c.kartSatirlari, []);
+      return [c.yerler, c.depoKarti.yoldakiler ?? []].map((l) => l.map((x) => [x.miktar, x.birAdet]));
+    };
+    assert.deepEqual(await okut(), [[['1.750', 0.0175]], []]);
+    assert.equal((await istek('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: k.ham, miktar: '0.455', statuId: b.statu, partiId: lot, kaynak: { konumId: b.konum }, hedef: { istasyonId: hedef }, refakatPartisiId: kart, uretimEmriId: k.id, kaynakKimligi: randomUUID(),
+    })).durum, 200);
+    assert.deepEqual(await okut(), [[['1.295', 0.0175]], [['0.455', 0.0175]]]);
+  });
 });
 
 describe('tamBolunur', () => {

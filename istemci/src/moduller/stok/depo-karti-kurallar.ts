@@ -55,7 +55,7 @@ export function depoParcalari(c: DepoKartiCevabi): DepoParcasi[] {
   }
   for (const [anahtar, { k, siradaki }] of kaynaklar) {
     parcalar.push({
-      anahtar, konumId: k.yer.konumId, malzemeId: k.malzemeId, yer: k.yer.ad ?? k.yer.kod, yerTuru: k.yer.tur, istasyonId: k.yer.istasyonId, miktar: k.miktar, yolda: '0', hatali: '0', yoldaHedefler: [], birim: k.birim,
+      anahtar, konumId: k.yer.konumId, malzemeId: k.malzemeId, yer: k.yer.ad ?? k.yer.kod, yerTuru: k.yer.tur, istasyonId: k.yer.istasyonId, miktar: k.miktar, yolda: '0', hatali: '0', yoldaHedefler: [], birim: k.birim, birAdet: k.birAdet,
       statuId: k.statuId, kaliteDurumu: k.kaliteDurumu, siradaki, kaynak: k, gelen: null, fazla: karttanFazla(k.yer.tur, k.statuId, c.kartKalani),
     });
   }
@@ -63,7 +63,7 @@ export function depoParcalari(c: DepoKartiCevabi): DepoParcasi[] {
     const anahtar = yerAnahtari({ ...t, konumId: t.kaynak.konumId });
     const varOlan = parcalar.find((p) => p.anahtar === anahtar);
     const p = varOlan ?? {
-      anahtar, konumId: t.kaynak.konumId, malzemeId: t.malzemeId, yer: t.kaynak.ad ?? t.kaynak.kod, yerTuru: t.kaynak.tur, istasyonId: t.kaynak.istasyonId, miktar: '0', yolda: '0', hatali: '0', yoldaHedefler: [], birim: c.malzeme.birim,
+      anahtar, konumId: t.kaynak.konumId, malzemeId: t.malzemeId, yer: t.kaynak.ad ?? t.kaynak.kod, yerTuru: t.kaynak.tur, istasyonId: t.kaynak.istasyonId, miktar: '0', yolda: '0', hatali: '0', yoldaHedefler: [], birim: c.malzeme.birim, birAdet: t.birAdet,
       statuId: t.statuId, kaliteDurumu: t.kaliteDurumu, siradaki: null, kaynak: null, gelen: null, fazla: false,
     };
     p.yolda = String((bin(p.yolda) + bin(t.miktar)) / 1000);
