@@ -47,7 +47,7 @@ export function Depo({ gomulu = false, ilk = null }: { gomulu?: boolean; ilk?: {
       {salonIdler && salonIdler.length === 0 && (
         <>
           <DurumKutusu durum="bos" mesaj="Fabrika Haritası'nda stok deposu yapılmış bölüm yok." />
-          {haritaYazar && <Link to="/ayarlar?sekme=moduller&modul=stok"><Dugme simge="tool">Sistem Ayarları'nda bölümü depo yap</Dugme></Link>}
+          {haritaYazar && <Link to="/ayarlar?bolum=stok&konu=raf"><Dugme simge="tool">Sistem Ayarları'nda bölümü depo yap</Dugme></Link>}
         </>
       )}
       {salonIdler && salonIdler.length > 0 && <DepoPaneli salonIdler={salonIdler} depoYazimi={depoYazimi} ilk={ilk} />}

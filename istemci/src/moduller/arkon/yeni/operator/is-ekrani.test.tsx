@@ -20,7 +20,7 @@ const gec = (ms: number) => { act(() => { vi.advanceTimersByTime(ms); }); };
 describe('tuş düzeni', () => {
   it.each([
     ['queued', 'İşi Başlat', ['Hazırlık', 'cagri'], null],
-    ['setup', 'İşi Başlat', ['hurda', 'cagri'], null],
+    ['setup', 'İşi Başlat', ['hurda', 'Durdur'], null],
     ['running', 'iyi', ['hurda', 'Durdur'], 'İşi bitir'],
     ['paused', 'Devam et', ['hurda', 'cagri'], 'İşi bitir'],
     ['stopped', 'Devam et', ['cagri'], 'İşi bitir'],

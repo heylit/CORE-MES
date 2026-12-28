@@ -45,8 +45,9 @@ export interface AsinmaKaydi {
   demo?: 1;
   // Kişi değişim ya da yenileme yaptı; ekranın takibi olmayan cebe bakarken açtığı kayıtta yoktur.
   elle?: true;
-  // Değişim onaylanırken yedeğin depodan düşmesi istendi; `since` ile aynı andır. Sonraki yenileme `since`i değiştirir, istek düşer.
-  depodan?: number;
+  // Depodan düşmesi istenen değişimler, işlem anıyla: takımın yedeği ya da (uc) takılan uç seti. Kayıt gidene dek yapılan sonraki işlem
+  // isteği silmez; geri alma siler.
+  dusen?: { an: number; uc?: true }[];
   ed?: number;
   rg?: number;
   lf?: number;

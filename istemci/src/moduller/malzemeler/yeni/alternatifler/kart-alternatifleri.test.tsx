@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { KartAlternatifleriCevabi, KartZarfiCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { YETKISIZ, type MalzemeYetkisi } from '../yetki.ts';
@@ -280,4 +281,22 @@ describe('Kart föyünde koşul özeti ve kullanım izi (4280 D6a)', () => {
     expect(screen.queryByRole('button', { name: 'Kullanım izi' })).toBeNull();
     expect(istekler.some((i) => i.yol.startsWith('/uretim-emirleri/alternatif-kullanimlari'))).toBe(false);
   });
+});
+
+acikFormSinavi('Kabul sınırı penceresi', {
+  ac: async () => {
+    sunucuKur(YONETICI, yollar());
+    // Sınır iki okumadan gelir: değerler zarftan, sürüm kartın sınırlarından.
+    const yeniZarf: KartZarfiCevabi = { ...ZARF, zarf: { ...ZARF.zarf!, olcu: [{ ...ZARF.zarf!.olcu[0]!, enCok: 58 }] } };
+    const zarf = cakismaSunucusu({ oku: (y) => y === '/malzeme-alternatifleri/zarf/1', yeni: yeniZarf, yaz: /asla$/, yeniSurum: 0 });
+    const d = cakismaSunucusu({
+      oku: (y) => y === '/malzeme-alternatifleri/kart/1', yeni: { ...BOLUM, siniri: [BOLUM.siniri[0]!, { ...BOLUM.siniri[1]!, ust: 58, surum: 4 }] }, yaz: /siniri\/kaydet$/, yeniSurum: 4,
+    });
+    ac(TANIM);
+    fireEvent.click(await screen.findByRole('button', { name: 'Çap sınırını düzenle' }));
+    return { istekler: d.istekler, get okunan() { return Math.min(d.okunan, zarf.okunan); }, baskasiYazar: () => { zarf.baskasiYazar(); d.baskasiYazar(); } };
+  },
+  yaz: () => { fireEvent.change(screen.getByLabelText('En az (mm)'), { target: { value: '49' } }); },
+  kaydet: () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(screen.getByLabelText<HTMLInputElement>('En çok (mm)').value).toBe('58'); },
 });

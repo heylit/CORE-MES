@@ -79,9 +79,9 @@ describe('Takip paneli yetkisi', () => {
 });
 
 describe('Yenileme paneli yetkisi', () => {
-  const ciz = (izin: boolean, yazabilir = izin, kart = 0) => {
+  const ciz = (izin: boolean, kart = 0) => {
     const defs = lwDefs(), degisti = vi.fn();
-    render(<YenilemePaneli d={defs[0]} c={defs[0]!.cards[kart] as CarkKarti} takimDegistirebilir={izin} yazabilir={yazabilir} kartSec={vi.fn()} degisti={degisti} />);
+    render(<YenilemePaneli d={defs[0]} c={defs[0]!.cards[kart] as CarkKarti} takimDegistirebilir={izin} kartSec={vi.fn()} degisti={degisti} />);
     return degisti;
   };
   it('bileme ve yeni takım düğmeleri takım değiştirme yetkisiyle görünür ve uygulanır', () => {
@@ -97,23 +97,62 @@ describe('Yenileme paneli yetkisi', () => {
     expect(dugme('Yeni takım takıldı (sıfırla)')).toBeNull();
     expect(dugme('Düzeltildi')).toBeNull();
   });
-  it('yeni uç seti: yazma yetkisiyle kutu işaretliyken depodan düşer; Bakım\'da kutu yoktur, adet değişmez, not yazar (5322)', () => {
-    const UC = 'Yeni uç setinde depodan 5 uç düş', NOT = 'Yedek stoktan ayrıca düşülür.';
-    state.inv = { 'ins-sekn': { qty: 20 } };
-    ciz(true, true, 1);
+  const UC = 'Yeni uç setinde depodan 4 uç düş', TAKILDI = 'Yeni uç seti takıldı (kenar 1)', ESLESMEZ = 'Bu takımın ucu kütüphanede eşleşmiyor; stoktan ayrıca düşülür.';
+  const kayitli = () => state.wear['m1']![1]!;
+  const uclu = () => { state.wear = { m1: { 1: { id: 'fm50', used: 30, parts: 12, since: 1 } } }; state.inv = { i_sekt: { qty: 20 } }; };
+  it('yeni uç seti: takımı değiştirebilen herkeste kutu işaretli gelir, onay kaç ve hangi ucun düşeceğini yazar; ekran adedi önceden azaltmaz (5333)', () => {
+    uclu();
+    const degisti = ciz(true, 1);
     expect(screen.getByLabelText(UC)).toHaveProperty('checked', true);
-    expect(screen.queryByText(NOT)).toBeNull();
-    fireEvent.click(dugme('Yeni uç seti takıldı (kenar 1)')!);
-    expect(state.inv['ins-sekn']!.qty).toBe(15);
+    fireEvent.click(dugme(TAKILDI)!);
+    expect(screen.getByRole('dialog', { name: 'Yeni uç seti' }).textContent).toContain('T02 · Uçlu alın frezesi Ø50: yeni uç seti takıldı mı? Depodan 4 uç (SEKT 1204AFSN) düşer.');
+    expect(kayitli()).toMatchObject({ used: 30 });
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect([kayitli().used, kayitli().dusen, degisti.mock.calls.length]).toEqual([30, undefined, 0]);
+    fireEvent.click(dugme(TAKILDI)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect(kayitli()).toMatchObject({ used: 0, ed: 1, dusen: [{ an: kayitli().since, uc: true }] });
+    expect([state.inv['i_sekt']!.qty, degisti.mock.calls.length]).toEqual([20, 1]);
+  });
+  it('kutu işaretsizse sormadan sıfırlar, düşme istemez; geri alma stoğun dönmediğini yalnız düşüşte yazar', () => {
+    const NOT = 'Uçlar stoktan düştüyse geri alınca geri verilmez.';
+    uclu();
+    ciz(true, 1);
+    fireEvent.click(screen.getByLabelText(UC));
+    fireEvent.click(dugme(TAKILDI)!);
+    expect(screen.queryByRole('dialog', { name: 'Yeni uç seti' })).toBeNull();
+    expect(kayitli().used).toBe(0);
+    expect(kayitli()).not.toHaveProperty('dusen');
     cleanup();
-    state.wear = { m1: { 1: { id: 'fm50', used: 30, parts: 12, since: 1 } } };
-    const degisti = ciz(true, false, 1);
-    expect(screen.queryByLabelText(UC)).toBeNull();
+    ciz(true, 1);
+    expect(screen.queryByText(NOT)).toBeNull();
+    fireEvent.click(dugme(TAKILDI)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    cleanup();
+    ciz(true, 1);
     expect(screen.getByText(NOT)).toBeTruthy();
-    fireEvent.click(dugme('Yeni uç seti takıldı (kenar 1)')!);
-    expect(state.wear['m1']![1]).toMatchObject({ used: 0 });
-    expect(state.inv['ins-sekn']!.qty).toBe(15);
-    expect(degisti).toHaveBeenCalled();
+    // Kayıt gitmeden "Yeni takım takıldı" denirse istek yeni kayda taşınır.
+    const istek = kayitli().dusen;
+    fireEvent.click(dugme('Yeni takım takıldı (sıfırla)')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect([kayitli().log?.[0]?.a, kayitli().dusen]).toEqual(['new', istek]);
+  });
+  it('ucu eşleşmeyen takımda kutu yerine not vardır; yetkisizde ikisi de yoktur', () => {
+    uclu();
+    const t = TAKIMLAR[1]!, id = t.id;
+    t.id = 'u1700'; state.tools['m1']![1] = 'u1700';
+    try {
+      ciz(true, 1);
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(screen.getByText(ESLESMEZ)).toBeTruthy();
+      fireEvent.click(dugme(TAKILDI)!);
+      expect(kayitli()).toMatchObject({ id: 'u1700', used: 0 });
+      expect(kayitli()).not.toHaveProperty('dusen');
+    } finally { t.id = id; }
+    cleanup();
+    uclu(); state.tools['m1']![1] = id;
+    ciz(false, 1);
+    expect([screen.queryByLabelText(UC), screen.queryByText(ESLESMEZ), dugme(TAKILDI)]).toEqual([null, null, null]);
   });
 });
 

@@ -298,6 +298,7 @@ import {
   partiTuruIhlali,
   planaAlIhlali,
   projeZorunluMu,
+  netHazirlikMs,
   raftakiHatali,
   refakatIhlali,
   refakatQrMetni,
@@ -4559,7 +4560,11 @@ export async function projeninIsEmirleri(db: Db, projeId: number): Promise<Proje
 export interface IsEmriSuresi { islemeSn: number; ayarSn: number | null; katilim: { kisiId: number; saniye: number }[] }
 export async function isEmriSureleri(db: Db, idler: readonly number[]): Promise<Map<number, IsEmriSuresi>> {
   if (idler.length === 0) return new Map();
-  return new Map((await s.isEmriSureleriGetir(db, idler)).map(({ isEmriId, ...x }) => [isEmriId, x]));
+  const sureler = await s.isEmriSureleriGetir(db, idler);
+  const duruslar = await s.hazirlikDuruslariGetir(db, idler);
+  return new Map(sureler.map(({ isEmriId, ayarBasi, ayarSonu, ...x }) => [isEmriId, {
+    ...x, ayarSn: ayarBasi === null ? null : Math.round(netHazirlikMs(Date.parse(ayarBasi), Date.parse(ayarSonu), duruslar.filter((d) => d.isEmriId === isEmriId)) / 1000),
+  }]));
 }
 
 

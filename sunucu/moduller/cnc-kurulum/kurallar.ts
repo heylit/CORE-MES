@@ -1,8 +1,9 @@
 import { MODEL_DOSYA_TURLERI, PARA_ALANLARI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { CncModel, ModelBelgesi, ModelHedefi, Tezgah, TezgahAyari } from '#paylasilan/sozlesme/cnc-kurulum.ts';
-import { alanFarki, alanOku, alanYaz, ayniMi, hesapGirdisiMi } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import { alanFarki, alanOku, alanYaz, ayniMi, hesapGirdisiMi, kalemKimligi } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import type { Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import { GOMULU_TEZGAHLAR, tezgahKimligi, tezgahUyumu } from '#paylasilan/sozlesme/cnc-tezgah-kurali.ts';
+import { ucSeti } from '#paylasilan/sozlesme/cnc-uc-seti.ts';
 
 // CNC kurulum kayıt deposunun saf kuralları.
 
@@ -327,8 +328,21 @@ export function sayimKullanimi(yuk: Pick<TakimYuku, 'parcaBasiDk'>, fark: number
 // yazılır). Cepte o takım yüklü değilse olay yazılmaz: ömür yalnız yüklü takımda tutulur. Aynı cebe sıradaki olaylar öncekinin
 // üstüne kurulur. Fark binde bire yuvarlanır: kayan nokta kalıntısı deftere birikmez.
 export type TakimOlayi =
-  | { tur: 'degisim'; cep: number; takimKimligi: string; depodanDus?: boolean | undefined }
+  | { tur: 'degisim'; cep: number; takimKimligi: string; depodanDus?: boolean | undefined; ucDepodanDus?: boolean | undefined }
   | { tur: 'duzeltme'; cep: number; takimKimligi: string; farkDk: number; farkAdet: number };
+
+// Bir değişimin depodan düşmesi istenen kalemi: takımın kendisi (1 adet) ya da takılan uç seti. kimlik null: takımın ucu bilinmiyor.
+export interface DususIstegi { cep: number; takimKimligi: string; kimlik: string | null; adet: number; uc: boolean }
+export function dususIstekleri(olaylar: readonly TakimOlayi[]): DususIstegi[] {
+  return olaylar.flatMap((o): DususIstegi[] => {
+    if (o.tur !== 'degisim') return [];
+    const temel = { cep: o.cep, takimKimligi: o.takimKimligi }, kalem = kalemKimligi(o.takimKimligi);
+    if (o.depodanDus === true) return [{ ...temel, kimlik: kalem, adet: 1, uc: false }];
+    if (o.ucDepodanDus !== true) return [];
+    const set = ucSeti(kalem);
+    return [{ ...temel, kimlik: set?.ucKimligi ?? null, adet: set?.adet ?? 0, uc: true }];
+  });
+}
 
 const bindeYuvarla = (n: number): number => Math.round(n * 1000) / 1000;
 

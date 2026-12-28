@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { Yetkiler } from './Yetkiler.tsx';
@@ -194,4 +195,19 @@ describe('rolü ekrandan açma, düzenleme, silme (4692)', () => {
     expect(gonderilen.map((g) => g.yol)).toEqual(['/roller/3/sil', '/roller/3/sil']);
     expect(within(await matrisGelsin()).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['İşlem', 'Depo', 'Yönetici']);
   });
+});
+
+acikFormSinavi('Rol penceresi', {
+  ac: async () => {
+    const m = matris(DEPO, YONETICI, YARDIMCI);
+    ac(m);
+    const d = cakismaSunucusu({ oku: (y) => y === '/rol-islemleri', yeni: matris(DEPO, YONETICI, { ...YARDIMCI, acilisSayfasi: '/stok', surum: 5 }), yaz: /roller\/3\/duzenle$/, yeniSurum: 5 });
+    await matrisGelsin();
+    rolSec(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
+    return d;
+  },
+  yaz: () => { yaz(/^Ad/, 'ORN-Yeni ad'); },
+  kaydet: () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(alan(/^Açılış sayfası/).value).toBe('/stok'); },
 });

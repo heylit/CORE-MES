@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KisiSecenekleriCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { ApqpCevabi, KapiKarari, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { CokSatir, Dugme, Girdi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FAZ_ADLARI, KARAR_METNI, TESLIMAT_METNI, acikMi, kararSonucu, oncekiAcikSartlar } from './apqp-gorunum.ts';
 import { bosIseNull, useIstekKimligi } from './komut.ts';
@@ -17,7 +17,10 @@ export function useApqpKomutu<D>(projeId: number, yol: string, bitti: () => void
   return useMutation({
     mutationFn: (govde: D) => api.post<ApqpCevabi>(`/projeler/${String(projeId)}/apqp${yol}`, govde, { istekKimligi: kimlik.al() }),
     onSuccess: (cevap) => { istemci.setQueryData(anahtarlar.apqp(projeId), cevap); bitti(); },
-    onError: kimlik.hataSonrasi,
+    onError: (hata) => {
+      kimlik.hataSonrasi(hata);
+      if (eskiSurumHatasiMi(hata)) void istemci.invalidateQueries({ queryKey: anahtarlar.apqp(projeId) });
+    },
   });
 }
 

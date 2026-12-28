@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, GitBaglantisi, Girdi, KalemTablosu, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -124,12 +125,12 @@ const GECMIS_TARIH = 'Tarih geçmiş; yanlış yazılmadıysa kaydedebilirsiniz.
 
 // 3829 dilim 2a: RFQ girişi (müşteri, konu, tarihler, kalemler). Belgeler RFQ klasöründedir (dilim 2b).
 // Yeni RFQ kendi sayfasında açılır; kayıtlı RFQ'nun bilgileri ve kalemleri RFQ sekmesinde yerinde düzenlenir (4001-1 a, `kapat` verilir).
-export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: () => void }) {
+export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kapat?: () => void }) {
   const gezin = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ekle = useKorumaliGonderim();
-  const [acilisSurumu] = useState(rfq?.surum ?? null);
+  const { kayit: rfq, yeni, al } = useAcilisKaydi(canli);
   const birimler = useQuery({
     queryKey: anahtarlar.birimSecenekleri,
     queryFn: () => api.get<BirimSecenekleriCevabi>('/siparisler/birim-secenekleri'),
@@ -146,8 +147,8 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
     hataIletisi: 'RFQ kaydedilemedi.',
     kaydet: (d) => {
       const govde = govdeKur(d);
-      if (rfq === null || acilisSurumu === null) return ekle<RfqAyrintisi>('/siparisler/rfq/ekle', firmaKodu === null ? govde : { ...govde, firmaKodu });
-      return api.post<RfqAyrintisi>(`/siparisler/rfq/${String(rfq.id)}/guncelle`, { ...govde, surum: acilisSurumu });
+      if (rfq === null) return ekle<RfqAyrintisi>('/siparisler/rfq/ekle', firmaKodu === null ? govde : { ...govde, firmaKodu });
+      return api.post<RfqAyrintisi>(`/siparisler/rfq/${String(rfq.id)}/guncelle`, { ...govde, surum: rfq.surum });
     },
     basarili: (cevap) => {
       istemci.setQueryData(anahtarlar.rfq(cevap.id), cevap);
@@ -286,9 +287,9 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
   );
   if (kapat !== undefined && rfq !== null) {
     return (
-      <YerindeForm baslik="RFQ bilgileri" form={form} vazgec={kapat} uyari={gecmisAsamaUyarisi(rfq, 'rfq')}>
+      <YerindeForm baslik="RFQ bilgileri" form={form} vazgec={kapat} uyari={gecmisAsamaUyarisi(rfq, 'rfq')} {...(yeni ? { yenile: () => { al(yeni); form.sifirla(ilkDegerler(yeni)); } } : {})}>
         {kartlar}
-        <GonderimHatasi form={form} etiket={kalemAdi} />
+        <GonderimHatasi form={form} etiket={kalemAdi} cubuklu />
       </YerindeForm>
     );
   }

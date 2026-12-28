@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HAZIRLIK_DURDU } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import type { IsinMalzemeOzeti, IsinMalzemesi } from '../../../stok/disari.ts';
 import { akisKarari, type AkisGirdisi } from './is-akisi.ts';
 
@@ -44,6 +45,7 @@ describe('adımların durum yazısı', () => {
   it.each<[string, Partial<AkisGirdisi>, string, string]>([
     ['okunamadı sürüyorken de', { durum: 'setup', hazirlik: { hal: 'okunamadi' } }, 'Okunmadı', 'simdi'],
     ['sürüyor', { durum: 'setup' }, 'Sürüyor', 'simdi'],
+    ['makine hazırlıkta durdu', { durum: HAZIRLIK_DURDU }, 'Durdu', 'simdi'],
     ['okunuyor', { hazirlik: { hal: 'okunuyor' } }, 'Okunuyor', 'sonra'],
     ['başlamadan eksik', { durum: 'queued', hazirlik: { hal: 'okundu', eksik: 2 } }, '2 madde', 'simdi'],
     ['başlamışken eksik', { hazirlik: { hal: 'okundu', eksik: 2 } }, '2 madde', 'uyari'],
@@ -91,6 +93,7 @@ describe('şimdiki adım', () => {
     ['başlamadan elde hiç yok', { durum: 'queued', hazirlik: { hal: 'okundu', eksik: 2 }, malzeme: ozet({ elde: 0, eksik: 30, bekleyen: 'istendi' }) }, 'al'],
     ['başlamadan bir kısmı var', { durum: 'queued', malzeme: ozet({ elde: 5, eksik: 25 }) }, 'uretim'],
     ['başlamışken elde yok', { malzeme: ozet({ elde: 0, eksik: 27 }) }, 'uretim'],
+    ['hazırlık durmuşken', { durum: HAZIRLIK_DURDU }, 'hazirlik'],
     ['üretim sürerken hazır parça', { malzeme: ozet({ hazir: pay(3) }) }, 'uretim'],
     ['hedef dolunca önce teslim', { iyi: 30, malzeme: ozet({ hazir: pay(30) }) }, 'et'],
     ['bitmiş işte teslim edilecek', { durum: 'done', iyi: 30, malzeme: ozet({ hazir: pay(30) }) }, 'et'],

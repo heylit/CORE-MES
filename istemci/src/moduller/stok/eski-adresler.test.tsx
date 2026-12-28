@@ -36,7 +36,7 @@ describe('Stok eski adresleri (4470)', () => {
     // 4604: Raflar ve Ayarlar sekmeleri kalktı; raf Depo haritası'nda, stok ayarları Sistem Ayarları'nda.
     ['/stok/raflar', '/stok/depo?bolum=harita'],
     ['/stok/raflar?bolum=liste', '/stok/depo?bolum=harita'],
-    ['/stok/ayarlar', '/ayarlar?sekme=moduller&modul=stok'],
+    ['/stok/ayarlar', '/ayarlar?bolum=stok&konu=raf'],
     ['/stok/kontrol', '/stok/malzemeler?bolum=olcu'],
     ['/stok/mal-kabul', '/stok?pencere=mal-kabul'],
     ['/stok/mal-kabul?emir=7', '/stok?pencere=mal-kabul&emir=7'],

@@ -93,5 +93,5 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/raflar', ekran: yonlen('/stok/depo?bolum=harita') },
   { yol: '/stok/depo/raflar/:id', ekran: Raflar },
   { yol: '/stok/raflar/:id', ekran: altinaYonlen('/stok/depo/raflar') },
-  { yol: '/stok/ayarlar', ekran: yonlen('/ayarlar?sekme=moduller&modul=stok') },
+  { yol: '/stok/ayarlar', ekran: yonlen('/ayarlar?bolum=stok&konu=raf') },
 ];

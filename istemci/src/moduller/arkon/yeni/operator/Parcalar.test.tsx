@@ -247,6 +247,15 @@ describe('Aynı emrin iki adımı kuyrukta (639f)', () => {
     expect([...container.querySelectorAll('.tc-sk')].map((k) => k.textContent?.includes('Eksikle gönderildi'))).toEqual([true, false, false]);
   });
 
+  it('5340: başlatılabilen kart beklediği adımı ve terminini yazar; açılan kartta beklenen yazılmaz', () => {
+    const eylemler = { dugme: (i: number) => (i === 0 ? { tur: 'baslat' as const, engel: null } : { tur: 'ac' as const, not: null }), bakilan: null, malzeme: () => null, bekleyen: () => 'Op 5 Kesim bitmedi', baslat: () => {}, ac: () => {} };
+    const { container } = render(<IsKuyrugu isler={[{ ...adim('tmi-ie-10', 'Op 10', 'queued'), due: '2026-10-14' }, { ...adim('tmi-ie-20', 'Op 20', 'queued'), due: '' }]} aktif={0} sec={() => {}}
+      siradaki={undefined} onde={null} kartlar={[]} kartla={null} eylemler={eylemler as never} />);
+    const kartlar = [...container.querySelectorAll('.tc-sk')];
+    expect(kartlar.map((k) => k.textContent?.includes('Op 5 Kesim bitmedi'))).toEqual([true, false]);
+    expect(kartlar.map((k) => k.querySelector('[aria-label^="Termin "]')?.textContent ?? null)).toEqual(['14.10', null]);
+  });
+
   it('639h: fazla sayan adımın kartında eksi bakiye; öteki adımda ve biten işte yok', () => {
     const eksili = (id: string, op: string, state: string, eksi: number) => ({ ...adim(id, op, state), pkg: { id, rev: 'A', tmi: { eksi } } as never });
     const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'running'), eksili('tmi-ie-20', 'Op 20', 'running', 2), eksili('tmi-ie-30', 'Op 30', 'done', 1)]}

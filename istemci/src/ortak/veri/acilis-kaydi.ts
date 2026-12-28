@@ -24,3 +24,28 @@ export function useAcilisKaydi<T>(
   const yeni = canli !== null && canli !== undefined && kayit !== null && kayit !== undefined && surumu(canli) !== surumu(kayit) ? canli : null;
   return { kayit, yeni, al: (k) => { kopyaYaz({ kayit: k, acik }); } };
 }
+
+// Kaydın yalnız bir parçasını yazan ekran için. Kaydın başka yerini başkası değiştirdiyse yazılan korunur ve güncel sürümle gider;
+// yalnız bu ekranın yazdığı parça değiştiyse açılıştaki kayıt kalır, sunucu reddeder. `acik`: ekranda kaydedilmemiş taslak var.
+export function useAcilisParcasi<T>(canli: T, parca: (kayit: T) => unknown, acik = true): AcilisKaydi<T> {
+  const [kopya, kopyaYaz] = useState(canli);
+  if (!acik && kopya !== canli) kopyaYaz(canli);
+  const ayni = !acik || kopya === canli || JSON.stringify(parca(kopya)) === JSON.stringify(parca(canli));
+  return { kayit: ayni ? canli : kopya, yeni: ayni ? null : canli ?? null, al: kopyaYaz };
+}
+
+export interface AcilisFormu<T> {
+  kayit: T;
+  anahtar: number;
+  yenile: (() => void) | undefined;
+  // İki adımlı kayıtta ilk adımın cevabı: alanlar durur, sonraki adım bu sürümle gider.
+  al: (kayit: T) => void;
+}
+
+// Alanlarını tek tek `useState` ile tutan form için: "Kaydı yenile" formu `anahtar` ile güncel kayıttan yeniden kurar.
+// `yenile` yalnız kayıt değişmişse vardır; formun hata iletisinin yanında gösterilir.
+export function useAcilisFormu<T>(canli: T, secenek?: Parameters<typeof useAcilisKaydi<T>>[1]): AcilisFormu<T> {
+  const { kayit, yeni, al } = useAcilisKaydi(canli, secenek);
+  const [anahtar, anahtarYaz] = useState(0);
+  return { kayit, anahtar, al, yenile: yeni === null ? undefined : () => { al(yeni); anahtarYaz((n) => n + 1); } };
+}

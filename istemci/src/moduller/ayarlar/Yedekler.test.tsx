@@ -71,7 +71,7 @@ function ac(islemler: Islem[]) {
   istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler });
   render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><MemoryRouter><SistemAyarlari ekranlar={[]} /></MemoryRouter></BildirimSaglayici>
+      <BildirimSaglayici><MemoryRouter initialEntries={['/ayarlar?bolum=bakim']}><SistemAyarlari ekranlar={[]} /></MemoryRouter></BildirimSaglayici>
     </QueryClientProvider>,
   );
 }
@@ -81,15 +81,15 @@ const YONETICI: Islem[] = ['sayfa.ayarlar', 'ayarlar.yaz', 'ayarlar.yedek-indir'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Sistem Ayarları, yedekler', () => {
-  it('sekme yalnız yedek işlemi olana görünür; olmayanın ekranı yedek listesini istemez', async () => {
+  it('konu yalnız yedek işlemi olana görünür; olmayanın ekranı yedek listesini istemez', async () => {
     const istekler = sunucuKur(ACIK);
     ac(['sayfa.ayarlar', 'ayarlar.yaz']);
-    await screen.findByRole('tab', { name: 'Genel' });
-    expect(screen.queryByRole('tab', { name: 'Yedekler' })).toBeNull();
+    await screen.findByRole('navigation', { name: 'Ayar bölümleri' });
+    expect(screen.queryByRole('button', { name: /^Yedekler/ })).toBeNull();
     expect(istekler.some((i) => i.yol === '/yedekler')).toBe(false);
     cleanup();
     ac(YONETICI);
-    expect(await screen.findByRole('tab', { name: 'Yedekler' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Yedekler/ })).toBeTruthy();
   });
 
   it('yedekleri tesis saatiyle listeler; indirme önce izin komutu gönderir, sonra o izinle kendi adresini indirir', async () => {
@@ -99,7 +99,7 @@ describe('Sistem Ayarları, yedekler', () => {
       tiklanan.push({ href: this.getAttribute('href') ?? '', download: this.download });
     });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('Yedek açık')).toBeTruthy();
     expect(screen.getByText(/her gece 02:00'den sonra/)).toBeTruthy();
     expect(screen.getByText('14.10.2026 02:00')).toBeTruthy();
@@ -113,7 +113,7 @@ describe('Sistem Ayarları, yedekler', () => {
   it('PostgreSQL sürümü yalnız okunur gösterilir: sunucu ve pg_dump ana sürümü, sürüm metni ve araç yolu; seçim kutusu yoktur', async () => {
     sunucuKur(ACIK);
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('Uyumlu')).toBeTruthy();
     expect(screen.getByText(/Veritabanı sunucusu 18, yedek aracı \(pg_dump\) 18\./)).toBeTruthy();
     expect(screen.getByText('PostgreSQL 18.1, compiled by Visual C++')).toBeTruthy();
@@ -125,13 +125,13 @@ describe('Sistem Ayarları, yedekler', () => {
     const ileti = 'pg_dump ana sürümü 16, veritabanı sunucusu 18: uyuşmuyor, yedek alınmadı.';
     sunucuKur({ ...ACIK, pgSurumu: { ...PG_SURUMU, pgDump: 16, uyumlu: false, ileti } });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('Uyuşmuyor')).toBeTruthy();
     expect(screen.getByText(ileti)).toBeTruthy();
     cleanup();
     sunucuKur({ ...ACIK, pgSurumu: { ...PG_SURUMU, sunucu: null, sunucuMetni: null, uyumlu: false, ileti: 'Veritabanı sunucusunun sürümü okunamadı.' } });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('Denetlenemedi')).toBeTruthy();
     expect(screen.getByText(/Veritabanı sunucusu okunamadı/)).toBeTruthy();
   });
@@ -139,7 +139,7 @@ describe('Sistem Ayarları, yedekler', () => {
   it('şimdi yedek al komutu gönderir; sunucunun reddi bildirilir', async () => {
     const istekler = sunucuKur(ACIK, () => json(409, CAKISMA));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Şimdi yedek al/ }));
     expect(await screen.findByText(CAKISMA.mesaj)).toBeTruthy();
     expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/yedekler/al']);
@@ -148,7 +148,7 @@ describe('Sistem Ayarları, yedekler', () => {
   it('kapalı yedekte nedeni yazar ve düğme kapalıdır; süren yedekte düğme kapalı, son hata görünür', async () => {
     sunucuKur({ ...ACIK, durum: 'dizin-yok', dizin: null, kaynak: null, yedekler: [] });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText(/yedek klasörü seçilmedi/)).toBeTruthy();
     expect(screen.getByText(/TMIV2_YEDEK_DIZINI/).closest('details')?.open).toBe(false);
     expect((screen.getByRole('button', { name: /Şimdi yedek al/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -157,7 +157,7 @@ describe('Sistem Ayarları, yedekler', () => {
     // Anahtarsız sunucu yedek almaz (145 a): neden yazılır, değişken adı Kurulum bilgisindedir.
     sunucuKur({ ...ACIK, durum: 'anahtar-yok' });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText(/şifreleme anahtarı yok ya da geçersiz/)).toBeTruthy();
     expect(screen.getByText(/TMIV2_YEDEK_ANAHTARI/).closest('details')?.open).toBe(false);
     expect((screen.getByRole('button', { name: /Şimdi yedek al/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -168,7 +168,7 @@ describe('Sistem Ayarları, yedekler', () => {
       sonHata: { zaman: '2026-10-13T23:00:00.000Z', ileti: 'pg_dump bulunamadı (pg_dump); tam yolu TMIV2_PG_DUMP ile verin.' },
     });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('Yedek alınıyor')).toBeTruthy();
     await waitFor(() => { expect((screen.getByRole('button', { name: /Şimdi yedek al/ }) as HTMLButtonElement).disabled).toBe(true); });
     expect(screen.getByRole('alert').textContent).toMatch(/Son yedek alınamadı.*TMIV2_PG_DUMP/);
@@ -178,7 +178,7 @@ describe('Sistem Ayarları, yedekler', () => {
     const RED = { kod: 'DOGRULAMA', mesaj: 'Klasör sunucuda bulunamadı.' } satisfies HataGovdesi;
     let istekler = sunucuKur(ACIK, undefined, () => json(400, RED));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText(/D:\\TMIV2-YEDEK · Sunucu ayarından/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Sunucu ayarına dön/ })).toBeNull();
     const kutu = screen.getByLabelText('Yedek klasörü');
@@ -189,7 +189,7 @@ describe('Sistem Ayarları, yedekler', () => {
     cleanup();
     istekler = sunucuKur({ ...ACIK, dizin: 'E:\\YEDEK', kaynak: 'ayar' }, undefined, () => json(200, { dizin: 'D:\\TMIV2-YEDEK', kaynak: 'ortam' }));
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText(/E:\\YEDEK · Bu ekrandan seçildi/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Sunucu ayarına dön/ }));
@@ -200,7 +200,7 @@ describe('Sistem Ayarları, yedekler', () => {
   it('yedek alanı tahmini, boş yer ve dosya deposu yazılır; yetmeyen alan ve dolan depo uyarılır', async () => {
     sunucuKur(ACIK);
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText(/Tahmini yedek alanı 75 MB \(son yedek 5 MB × 15 yedek\)\. Şimdiki yedekler 5 MB\. Yedek diskinde boş 10 GB\./)).toBeTruthy();
     expect(screen.getByText(/Dosya deposu 2 GB \/ 50 GB/)).toBeTruthy();
     expect(screen.queryByText('Yedek alanı yetmeyecek')).toBeNull();
@@ -213,19 +213,19 @@ describe('Sistem Ayarları, yedekler', () => {
       yedekler: [],
     });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText(/Henüz yedek yok; gereken yer ilk yedekten sonra hesaplanır\..*boş yeri okunamadı/)).toBeTruthy();
     expect(screen.getByText('Dosya deposu dolmak üzere')).toBeTruthy();
     cleanup();
     sunucuKur({ ...ACIK, alan: { ...ACIK.alan!, yetmiyor: true } });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('Yedek alanı yetmeyecek')).toBeTruthy();
     cleanup();
     // Yedek kapalıyken yer tahmini yoktur; depo yine yazılır.
     sunucuKur({ ...ACIK, durum: 'dizin-yok', dizin: null, kaynak: null, yedekler: [], alan: null });
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText(/Dosya deposu 2 GB/)).toBeTruthy();
     expect(screen.queryByText(/Tahmini yedek alanı/)).toBeNull();
   });
@@ -233,7 +233,7 @@ describe('Sistem Ayarları, yedekler', () => {
   it('gün içi koruma: son arşiv, hata, son taban ve dış kopya tesis saatiyle yazılır; takılan arşiv ve eski dış kopya uyarılır', async () => {
     sunucuKur(ACIK, undefined, undefined, TAKILDI);
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('WAL arşivi takıldı')).toBeTruthy();
     expect(screen.getByText('Dış kopya eski ya da eksik')).toBeTruthy();
     expect(screen.getByText('Son arşiv 08.11.2026 10:00. Arşiv hatası 4, sonuncusu 08.11.2026 10:05.')).toBeTruthy();
@@ -250,7 +250,7 @@ describe('Sistem Ayarları, yedekler', () => {
       sonDisKopya: null, sonBasariliDisKopya: null, walUyarisi: null, disKopyaUyarisi: null,
     });
     ac([...YONETICI, 'saglik.ayrinti-oku']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('WAL arşivi kapalı')).toBeTruthy();
     expect(screen.getByText(/gün içi kayıt yalnız gece yedeğiyle korunur/)).toBeTruthy();
     expect(screen.getByText('Şifreli dış kopya hiç alınmamış.')).toBeTruthy();
@@ -258,7 +258,7 @@ describe('Sistem Ayarları, yedekler', () => {
     cleanup();
     const istekler = sunucuKur(ACIK, undefined, undefined, TAKILDI);
     ac(YONETICI);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yedekler/ }));
     expect(await screen.findByText('Yedek açık')).toBeTruthy();
     expect(screen.queryByText(/Gün içi koruma/)).toBeNull();
     expect(istekler.some((i) => i.yol === '/saglik/ayrinti')).toBe(false);

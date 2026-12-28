@@ -59,7 +59,7 @@ test.describe('R0 iskelet', () => {
     await expect(page.getByRole('region', { name: 'Planlanamayan emirler' })).toBeVisible({ timeout: 15_000 });
     // 4108 a: elle statü tanımı ekranı kalktı; eski adres Stok ayarlarını açar.
     await ac('/recete-rota/ayarlar');
-    await expect(page).toHaveURL(/\/ayarlar\?sekme=moduller&modul=stok$/);
+    await expect(page).toHaveURL(/\/ayarlar\?bolum=stok&konu=raf$/);
     expect(ag.hatalar).toEqual([]);
   });
 

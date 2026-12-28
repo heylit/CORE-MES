@@ -22,6 +22,8 @@ export function useParcaDuzeni({ tumu, satirlar, yazabilir, sutunlar }: {
   const bildirim = useBildirim();
   const telefon = useTelefon();
   const [taslak, taslakYaz] = useState<ReadonlyMap<number, ParcaTaslagi>>(new Map());
+  // Yazmaya başlandığı andaki satır: aynı alanları bu sırada başkası değiştirdiyse onun sürümüyle gidilir, sunucu reddeder.
+  const [acilis, acilisYaz] = useState<ReadonlyMap<number, Satir>>(new Map());
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [excel, excelYaz] = useState(false);
   const bul = (r: Satir) => taslak.get(r.id) ?? parcaTaslagi(r);
@@ -40,6 +42,7 @@ export function useParcaDuzeni({ tumu, satirlar, yazabilir, sutunlar }: {
     yaz: (k, s, deger) => {
       const r = tumu.find((x) => String(x.id) === k);
       if (r === undefined) return;
+      if (!taslak.has(r.id)) acilisYaz((m) => new Map(m).set(r.id, r));
       taslakYaz((m) => new Map(m).set(r.id, parcaYaz(m.get(r.id) ?? parcaTaslagi(r), s, deger)));
     },
   });
@@ -54,7 +57,9 @@ export function useParcaDuzeni({ tumu, satirlar, yazabilir, sutunlar }: {
     for (const r of gidecek) {
       try {
         const d = await api.get<OnRotaCevabi>(`/proses/on-rotalar/${String(r.id)}`);
-        const govde = parcaGovdesi(d.onRota, taslak.get(r.id)!, r.surum);
+        const ilk = acilis.get(r.id) ?? r;
+        const degismis = JSON.stringify(parcaTaslagi(ilk)) !== JSON.stringify(parcaTaslagi(r));
+        const govde = parcaGovdesi(d.onRota, taslak.get(r.id)!, degismis ? ilk.surum : r.surum);
         await tekrarKorumaliGonder((g) => api.post<OnRotaYazmaCevabi>(`/proses/on-rotalar/${String(r.id)}/kaydet`, govde,
           { istekKimligi: g.istekKimligi, zamanAsimiMs: g.zamanAsimiMs, ...(g.sinyal ? { sinyal: g.sinyal } : {}) }), { istekKimligi: yeniIstekKimligi() });
         kalan.delete(r.id);

@@ -26,7 +26,7 @@ import { yerel } from './cekirdek/yerel.ts';
 import { IS_TURLERI } from './hazirlik/kurallar.ts';
 import { ONIZLEME_SEKME_OLAYI } from './operator/onizleme-olay.ts';
 import { sayfaGorunur, yetkiVar } from './cekirdek/yetki.ts';
-import { ArkonBaglamiKaynagi, ArkonDarAlanKaynagi, useCakismaUyarisi, type ArkonBaglami, type TmiHedefi } from './veri/baglam.ts';
+import { ArkonAyarParcasiKaynagi, ArkonBaglamiKaynagi, ArkonDarAlanKaynagi, useCakismaUyarisi, type ArkonBaglami, type TmiHedefi } from './veri/baglam.ts';
 import { depoyuBaslat, type ArkonDeposu, type ArkonDurumu } from './veri/depo.ts';
 import { tasiyiciYap } from './veri/tasiyici.ts';
 import { SAYFALAR, SEKMELI_SAYFALAR, arkonGirisSayfasi, arkonIslemleri, sayfaAdresi, sayfaMi, sekmeAcikMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
@@ -64,7 +64,7 @@ export const yalnizYukle = (islemler: readonly string[]): boolean =>
 // Sistem Ayarları'ndaki Arkon bölümü: Üretim Hazırlık > Ayarlar'ın kendisi, aynı görünürlük ve aynı kayıt. Adres Sistem Ayarları'nındır;
 // sayfa açık değilse giriş sayfasına götürülmez, yerinde "açık değil" yazar.
 export function ArkonAyarBolumu() {
-  return <ArkonYeniEkrani sabitSayfa="ayarlar" />;
+  return <ArkonAyarParcasiKaynagi.Provider value><ArkonYeniEkrani sabitSayfa="ayarlar" /></ArkonAyarParcasiKaynagi.Provider>;
 }
 
 type SabitSayfa = TasinanSayfa | 'ayarlar';

@@ -258,7 +258,7 @@ async function guncelleyiciVarMi(dizin: string | null): Promise<boolean> {
 }
 
 // Güncelleyici yedeksiz kurmaz (dogrula adımı); aynı denetim burada yapılır ki istek kabul edilip sonra düşmesin.
-const YEDEK_YOK_ILETISI = 'Yedek klasörü yok: Sistem Ayarları > Yedekler bölümünden klasör seçin; yedeksiz güncelleme yapılmaz.';
+const YEDEK_YOK_ILETISI = 'Yedek klasörü yok: Sistem Ayarları > Bakım > Yedekler bölümünden klasör seçin; yedeksiz güncelleme yapılmaz.';
 async function yedekDurumu(guncellemeDizini: string | null): Promise<{ dizin: string | null; hazir: boolean }> {
   if (guncellemeDizini === null) return { dizin: null, hazir: false };
   const dizin = await yedekDizini(guncellemeDizini);

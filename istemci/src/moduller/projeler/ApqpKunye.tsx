@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { KisiSecenekleriCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { ApqpCevabi, EkipAlani } from '#paylasilan/sozlesme/projeler-apqp.ts';
-import { Dugme, Girdi, IsaretKutusu, Kart, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, IsaretKutusu, Kart, KayitHatasi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useApqpKomutu } from './KapiPenceresi.tsx';
@@ -54,7 +55,14 @@ export function KunyeKarti({ projeId, kayit, yazar, acik, gun }: { projeId: numb
 
 interface Uye { alan: EkipAlani | ''; kisi: string; lider: boolean }
 
-function KunyePenceresi({ projeId, kayit, kapat }: { projeId: number; kayit: Kayit; kapat: () => void }) {
+interface KunyeOzellikleri { projeId: number; kayit: Kayit; kapat: () => void }
+
+function KunyePenceresi({ kayit: canli, ...z }: KunyeOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(canli);
+  return <KunyeFormu key={anahtar} kayit={kayit} yenile={yenile} {...z} />;
+}
+
+function KunyeFormu({ projeId, kayit, kapat, yenile }: KunyeOzellikleri & { yenile: (() => void) | undefined }) {
   const kimlik = useId();
   const [sop, sopYaz] = useState(kayit.sopTarihi ?? '');
   const [ppap, ppapYaz] = useState(kayit.ppapSunumTarihi ?? '');
@@ -133,9 +141,8 @@ function KunyePenceresi({ projeId, kayit, kapat }: { projeId: number; kayit: Kay
           <Dugme simge="user-plus"
             onClick={() => { eklenen.current = true; ekipYaz((l) => [...l, { alan: '', kisi: '', lider: false }]); hataYaz(null); }}>Üye ekle</Dugme>
         </fieldset>
-        {(hata ?? (komut.isError ? hataIletisi(komut.error, 'Künye kaydedilemedi') : null)) !== null && (
-          <p ref={hataYeri} className="tc-form-tam tc-prj-hata" role="alert">{hata ?? hataIletisi(komut.error, 'Künye kaydedilemedi')}</p>
-        )}
+        {hata !== null && <p ref={hataYeri} className="tc-form-tam tc-prj-hata" role="alert">{hata}</p>}
+        {hata === null && komut.isError && <div className="tc-form-tam"><KayitHatasi ileti={hataIletisi(komut.error, 'Künye kaydedilemedi')} yenile={yenile} /></div>}
       </form>
     </Pencere>
   );

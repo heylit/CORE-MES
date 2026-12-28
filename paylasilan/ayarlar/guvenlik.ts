@@ -5,7 +5,7 @@ import type { AyarSecenegi, AyarTanimi } from '../ayar-tanimi.ts';
 // aralığı ve son etkin yöneticinin açık oturumlu cihazı cihaz engelinden muaftır (4119 eki 2); her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller
 // bölümünden tek tuşla kaldırılır. Bu dosya yalnız ayar tanımı dışarı verir (paylasilan/ayarlar.test.ts).
 // Mesai dışı üç ayarı birlikte yazılır (pencere, muaf roller, kip): genel ayar ucu tek tek yazamaz (3168 deseni; 4119-13 Risk N3).
-const MESAI_EKRANI = 'Sistem Ayarları > Otomatik engel: mesai dışı kullanım';
+const MESAI_EKRANI = 'Sistem Ayarları > Yetki ve güvenlik > Mesai dışı kullanım';
 
 const ENGEL_SECENEKLERI: readonly AyarSecenegi[] = [
   { deger: 'kapali', etiket: 'Kapalı' },

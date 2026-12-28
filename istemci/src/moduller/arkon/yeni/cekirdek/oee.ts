@@ -6,19 +6,19 @@ import { birlesimSuresi, type Aralik, type DurusGerceklesmesi } from './vardiya.
 // OEE çekirdeği (ortak-ayarlar.ts oeeCalc): bir istasyonun [from, to) aralığı. Planlı süre = vardiya süresi − molalar − planlı duruşlar
 // (takvim + planlı nedenli duruşlar); planlı kayıp yalnız vardiya içinde sayılır. Vardiya penceresi yoksa planlı süre ve OEE yoktur.
 
-export interface DurumOlayi { at: number; state: string; reason?: string | null; orderNo?: string | null; pkgId?: string | null }
+export interface DurumOlayi { at: number; state: string; reason?: string | null; orderNo?: string | null; pkgId?: string | null; hazirlik?: boolean }
 
 // 684: istasyonda aynı anda birden çok iş açık olabilir. İstasyonun hâli işlerin son hâllerinden çıkar: biri çalışıyorsa istasyon
 // çalışıyordur (sonra ayar, duruş, duraklatma); hiçbiri bunlardan değilse son olayın hâli. İş nosuz eski olaylar tek iş sayılır,
 // tek işte sonuç eski kuralla (son olay kazanır) aynıdır.
 const ONCELIK = ['running', 'setup', 'stopped', 'paused'];
-function istasyonHali(isler: ReadonlyMap<string, { state: string; reason?: string | null }>, son: { state: string; reason?: string | null }) {
+function istasyonHali(isler: ReadonlyMap<string, DurumOlayi>, son: DurumOlayi): DurumOlayi {
   for (const s of ONCELIK) for (const h of isler.values()) if (h.state === s) return h;
   return son;
 }
 export interface SayimKaydi { kind: string; delta: number; planMs?: number | null; cycleMs?: number | null; reason?: string | null; pkgId?: string | null; orderNo?: string | null }
 export interface OeePenceresi extends Aralik { breaks?: Aralik[] }
-export interface ZamanParcasi { f: number; t: number; s: string; n: string | null | undefined }
+export interface ZamanParcasi { f: number; t: number; s: string; n: string | null | undefined; hazirlik?: boolean }
 
 export interface OeeGirdisi {
   ev: readonly DurumOlayi[] | null | undefined;
@@ -46,29 +46,32 @@ export function oeeHesapla(g: OeeGirdisi, o: OeeOrtami): OeeSonucu {
   const isler = new Map<string, DurumOlayi>();
   let durum = 'none';
   let not: string | null | undefined = null;
-  const isle = (e: DurumOlayi) => { isler.set(e.orderNo ?? '', e); const h = istasyonHali(isler, e); durum = h.state; not = h.reason; };
+  let hazirlik = false;
+  const isle = (e: DurumOlayi) => { isler.set(e.orderNo ?? '', e); const h = istasyonHali(isler, e); durum = h.state; not = h.reason; hazirlik = h.state === 'stopped' && h.hazirlik === true; };
   for (const e of ev) if (e.at <= from) isle(e);
   const ham: ZamanParcasi[] = [];
   let t = from;
-  const ekle = (x: number, s: string, n: string | null | undefined) => {
+  const ekle = (x: number) => {
+    const s = durum, n = not;
     if (x <= t) return;
     const son = ham[ham.length - 1];
-    if (son && son.s === s && son.n === n) son.t = x;
-    else ham.push({ f: t, t: x, s, n });
+    if (son && son.s === s && son.n === n && !!son.hazirlik === hazirlik) son.t = x;
+    else ham.push({ f: t, t: x, s, n, ...(hazirlik ? { hazirlik } : null) });
     t = x;
   };
   for (const e of ev) {
     if (e.at <= from || e.at > to) continue;
-    ekle(e.at, durum, not);
+    ekle(e.at);
     isle(e);
   }
-  ekle(to, durum, not);
+  ekle(to);
   const segs = isDegisiminiDurusSay(ham);
   const wins: readonly OeePenceresi[] = g.windows ?? [{ s: from, e: to, breaks: [] }];
   const shiftMs = wins.reduce((a, w) => a + Math.max(0, Math.min(to, w.e) - Math.max(from, w.s)), 0);
   const brks = wins.flatMap((w) => w.breaks ?? []);
   const dws = o.durusPencereleri(from, to);
-  const pstops = segs.filter((x) => x.s === 'stopped' && o.planliMi(x.n)).map((x) => ({ s: x.f, e: x.t }));
+  // Hazırlık planlı süredir; hazırlıkta açılan planlı duruş da planlı süreyi kısaltmaz, OEE hazırlık durmamış gibi çıkar.
+  const pstops = segs.filter((x) => x.s === 'stopped' && !x.hazirlik && o.planliMi(x.n)).map((x) => ({ s: x.f, e: x.t }));
   const vardiyada = (l: readonly Aralik[]) => l.flatMap((x) => wins.map((w) => ({ s: Math.max(x.s, w.s), e: Math.min(x.e, w.e) })).filter((y) => y.e > y.s));
   const plannedOff = birlesimSuresi(vardiyada([...brks, ...dws, ...pstops]), from, to);
   const breakMs = birlesimSuresi(vardiyada(brks), from, to);

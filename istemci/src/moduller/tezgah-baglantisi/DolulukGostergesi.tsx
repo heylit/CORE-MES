@@ -24,7 +24,7 @@ export function DolulukGostergesi({ doluluk: d, simdi }: { doluluk: TezgahDolulu
         <>
           <p className="tc-tzb-dol-uyari" role="status">
             <Simge ad="alert" boyut="k" />
-            <span>Dolunca en eski kayıtlar silinir; sınırı <Link to="/ayarlar">Sistem Ayarları</Link>’nda (“Tezgâh değer geçmişi satır sınırı”) yükseltin.</span>
+            <span>Dolunca en eski kayıtlar silinir; sınırı <Link to="/ayarlar?ayar=tezgah-baglantisi.satir-siniri">Sistem Ayarları</Link>’nda (“Tezgâh değer geçmişi satır sınırı”) yükseltin.</span>
           </p>
           <dl className="tc-tzb-dol-karolar">
             <div><dt>Yazılan (son 60 dk)</dt><dd>{olcum === null ? 'Ölçüm başlıyor' : dakikadaMetni(olcum.yazilanDakikada)}</dd></div>

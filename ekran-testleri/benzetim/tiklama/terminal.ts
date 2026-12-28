@@ -16,19 +16,16 @@ const OLCME_SURESI = 3_000;
 
 const makineDolu = (red: unknown): boolean => alan(red, 'makineDolu') !== undefined;
 
-// null: ekran sayıyı "okunamadı" diye gösteriyor.
-export interface MalzemeSayilari { elde: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null }
-
 const sayiBul = (metin: string, desen: RegExp, ne: string): number => {
   const m = desen.exec(metin)?.[1];
   if (m === undefined) throw new EskimisSenaryo(`"${ne}" okunamadı: ${metin.slice(0, 120)}`);
   return Number(m.replace(/\./g, '').replace(',', '.'));
 };
 
-// Tüpün adı: "Giren: elde 10 (2 eksik), gelecek 0".
-export function tupSayisi(ad: string, alan: string): number | null {
-  if (new RegExp(`${alan} okunamadı`).test(ad)) return null;
-  return sayiBul(ad, new RegExp(`${alan} (-?[\\d.,]*\\d)`), alan);
+// Malzeme sayfalarındaki adet: Teslim al "burada 4 / 6 m", Teslim et "Gitti 3 Burada 4". null: ekran sayıyı okuyamadı, "—" yazıyor.
+export function sayfadakiAdet(metin: string, etiket: string): number | null {
+  if (new RegExp(`${etiket}\\s*—`).test(metin)) return null;
+  return sayiBul(metin, new RegExp(`${etiket}\\s*(-?[\\d.,]*\\d)`), etiket);
 }
 
 export class Terminal {
@@ -53,11 +50,13 @@ export class Terminal {
     return sayiBul(await (await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-ie-sayi > b'))).innerText(), /(-?[\d.,]+)/, 'İyi parça');
   }
 
-  // Tüpler ve malzeme satırları işin Malzeme görünümündedir. Teslim et adımı onu her zaman açar; Teslim al tek teslim varken onay sorar.
-  async malzemeGorunumu(): Promise<Locator> {
-    const gorunum = this.sayfa.locator('.tc-ay1-malzeme');
-    if (await gorunum.filter({ visible: true }).count() === 0) await tikla('Teslim et adımı', this.adim('et'));
-    return await bekleGorunsun('Malzeme görünümü', gorunum);
+  private readonly sayfalar = (): Locator => this.sayfa.locator('.tc-ay1-malzeme');
+
+  // Alınacak ile verilecek ayrı sayfadadır. Teslim et adımı sayfasını her zaman açar.
+  async teslimEtSayfasi(): Promise<Locator> {
+    const bolum = this.sayfalar().getByRole('region', { name: 'Teslim et', exact: true });
+    if (await bolum.filter({ visible: true }).count() === 0) await tikla('Teslim et adımı', this.adim('et'));
+    return await bekleGorunsun('Teslim et sayfası', bolum);
   }
 
   private async malzemeKapat(): Promise<void> {
@@ -65,18 +64,19 @@ export class Terminal {
     await tikla('Üretim adımı', this.adim('uretim'));
   }
 
-  private adim(id: 'uretim' | 'et'): Locator { return this.sayfa.locator(`.tc-akis [data-adim="${id}"]`); }
+  private adim(id: 'uretim' | 'al' | 'et'): Locator { return this.sayfa.locator(`.tc-akis [data-adim="${id}"]`); }
 
-  private async tupler(): Promise<MalzemeSayilari> {
-    const g = await this.malzemeGorunumu();
-    const [al, et] = await Promise.all([this.ad('Giren', g.getByRole('group', { name: /^Giren: / })), this.ad('Çıkan', g.getByRole('group', { name: /^Çıkan: / }))]);
-    return { elde: tupSayisi(al, 'elde'), gelecek: tupSayisi(al, 'gelecek'), edildi: tupSayisi(et, 'edildi'), bekliyor: tupSayisi(et, 'bekliyor') };
+  // İşin girdisinden istasyonda duran, Teslim al sayfasından.
+  async buradakiGirdi(): Promise<number | null> {
+    await tikla('Teslim al adımı', this.adim('al'));
+    const girdi = await bekleGorunsun('İşin malzemesi', this.sayfalar().getByRole('list', { name: 'İşin malzemesi' }).locator('.tc-isim-ust'));
+    const adet = sayfadakiAdet(await girdi.innerText(), 'burada');
+    await this.malzemeKapat();
+    return adet;
   }
 
-  async malzemeSayilari(): Promise<MalzemeSayilari> {
-    const s = await this.tupler();
-    await this.malzemeKapat();
-    return s;
+  private async verilecek(): Promise<number | null> {
+    return sayfadakiAdet(await (await bekleGorunsun('Giden özeti', (await this.teslimEtSayfasi()).locator('.tc-sp-giden p'))).innerText(), 'Burada');
   }
 
   // Sayacın yanındaki Hatalı, Kalan ve Toplam. Hatalı parça da işlenmiştir: girilince Kalan iner, Toplam durur.
@@ -168,20 +168,29 @@ export class Terminal {
     });
   }
 
+  // Nedenler kendi sayfasında açılır; ekrana sığmazsa önce grup seçilir. Seçince sayfa kapanır, yazılan adetler yerinde durur.
+  private async hataliNedeniSec(p: Locator): Promise<void> {
+    await tikla('Hatalı nedenini seç', dugme(p, 'Hatalı nedenini seç'));
+    const nedenler = await bekleGorunsun('Hatalı nedeni sayfası', this.sayfa.getByRole('radiogroup', { name: 'Hatalı nedeni' }));
+    const neden = nedenler.getByRole('radio'), grup = nedenler.getByRole('group', { name: 'Gruplar' }).getByRole('button');
+    if (await neden.filter({ visible: true }).count() === 0) await tikla('Neden grubu', grup);
+    await tikla('Hatalı nedeni', neden);
+  }
+
   // Hatalı parça sayım kuyruğundan geçmez, kaliteye ayrılır; bir giriş bir hatalı kaydıdır.
   async hataliGir(adet: number, saglam = 0): Promise<void> {
     const p = await this.topluAc();
     if (saglam > 0) await yaz('Sağlam', p.getByLabel('Toplu sağlam'), String(saglam));
     await yaz('Hatalı', p.getByLabel('Toplu hatalı'), String(adet));
-    await tikla('Hatalı nedeni', p.getByRole('radiogroup', { name: 'Hatalı nedeni' }).getByRole('radio'));
+    await this.hataliNedeniSec(p);
     await yazmayiBekle('Hatalı kaydı', this.sayfa, HATALI, () => tikla('Kaydet', dugme(p, 'Kaydet')));
     await pencereleriKapat(this.sayfa);
   }
 
-  // Bekleyen parçanın hepsi teslim edilir. Sayım çıkana birkaç saniyede düşer; operatör kutudaki adedi görmeden basmaz. Teslim yeri döner.
+  // Bekleyen parçanın hepsi teslim edilir. Sayım verilecek adede birkaç saniyede düşer; operatör kutudaki adedi görmeden basmaz. Teslim yeri döner.
   async teslimEt(adet: number): Promise<string> {
-    await sayiyiBekle('Teslim et: bekliyor', adet, async () => (await this.tupler()).bekliyor);
-    await tikla('Teslim et', dugme(await this.malzemeGorunumu(), /^Teslim et: /));
+    await sayiyiBekle('Teslim et: burada', adet, () => this.verilecek());
+    await tikla('Teslim et', dugme(await this.teslimEtSayfasi(), /^Teslim et: /));
     const p = await bekleGorunsun('Teslim ediyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musun?' }));
     await sayiyiBekle('Teslim edilen adet', String(adet), () => p.getByRole('textbox').first().inputValue(), BULMA_SURESI);
     const yer = await this.ad('Teslim yeri', dugme(p, /^Teslim yeri: /));
@@ -190,9 +199,13 @@ export class Terminal {
     return yer.replace(/^Teslim yeri: /, '');
   }
 
+  // Alınacak tek teslim varsa adım doğrudan onayını sorar; birden çoksa ya da liste henüz okunmadıysa sayfa açılır, satırından alınır.
   async teslimAl(): Promise<void> {
-    const al = await bekleGorunsun('Teslim al satırı', dugme(await this.malzemeGorunumu(), /^Teslim al: /));
-    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => { await tikla('Teslim al', al); await teslimiOnayla(this.sayfa); });
+    await tikla('Teslim al adımı', this.adim('al'));
+    const onay = this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musun?' }), satir = dugme(this.sayfalar(), /^Teslim al: /);
+    await bekleGorunsun('Teslim al onayı ya da satırı', onay.or(satir));
+    if (await onay.count() === 0) await tikla('Teslim al', satir);
+    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, () => teslimiOnayla(this.sayfa));
     await this.malzemeKapat();
   }
 

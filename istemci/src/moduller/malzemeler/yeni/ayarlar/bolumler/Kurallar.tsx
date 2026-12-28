@@ -21,7 +21,7 @@ export function FirmaKodu({ d }: { d: Duzen; kilitli?: boolean }) {
   const turler = firmaKodluTurler(d.b).map(turAdi).join(', ') || 'hiçbiri';
   return (
     <p className="tc-ma-yardim">
-      Firma kodları <a href="/ayarlar">Sistem Ayarları &gt; Firma kodları</a>'nda tanımlanır{varsayilan ? <>; varsayılan <b>{varsayilan}</b>{kodlar ? `, seçilebilenler ${kodlar}` : ''}</> : ': henüz kod yok'}.
+      Firma kodları <a href="/ayarlar?bolum=belge&konu=firma-kodlari">Sistem Ayarları &gt; Belge ve numaralar &gt; Firma kodları</a>'nda tanımlanır{varsayilan ? <>; varsayılan <b>{varsayilan}</b>{kodlar ? `, seçilebilenler ${kodlar}` : ''}</> : ': henüz kod yok'}.
       Firma kodlu türlerin ({turler}) yeni kartı açılırken kod seçilir ve {varsayilan || 'FİRMA'}-MM-00001 biçiminde kod alır (her firma ve tür kendi sırasıyla);
       kod yoksa tür-grup-sıra (MM-GRP-00001). Var olan kodlar değişmez.
     </p>
@@ -111,7 +111,7 @@ export function TurKurallari({ d }: { d: Duzen }) {
       <Kutu baslik="Kod düzeni">
         <IsaretKutusu etiket="Şirket kodu + tür + numara" checked={fk} disabled={d.ro} onChange={(e) => firmaTuru(e.target.checked)} />
         <p className="tc-ma-yardim">
-          Yeni kartın kodu: <b>{ornekKod}</b>. {firmaKodu ? '' : 'Firma kodu yok; Sistem Ayarları > Firma kodları\'na eklenince seçili türler bu düzene geçer. '}Numara her tür için ayrı sıradır; var olan kodlar değişmez.
+          Yeni kartın kodu: <b>{ornekKod}</b>. {firmaKodu ? '' : 'Firma kodu yok; Sistem Ayarları > Belge ve numaralar > Firma kodları\'na eklenince seçili türler bu düzene geçer. '}Numara her tür için ayrı sıradır; var olan kodlar değişmez.
         </p>
         <FirmaKodu d={d} kilitli={d.ro} />
       </Kutu>

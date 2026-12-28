@@ -6,7 +6,7 @@ import { gosterimSatiri } from './gosterim-raporcusu.ts';
 import { HazirlikHatasi } from './istemci.ts';
 import { hatayiYorumla } from './sahne.ts';
 import { KISA_TUR } from './senaryolar/liste.ts';
-import { tupSayisi } from './terminal.ts';
+import { sayfadakiAdet } from './terminal.ts';
 import { senaryoSec, sinirli } from './tur.ts';
 
 describe('tıklama: hatanın yorumu', () => {
@@ -23,12 +23,11 @@ describe('tıklama: hatanın yorumu', () => {
   });
 });
 
-describe('tıklama: tüpteki sayı', () => {
+describe('tıklama: malzeme sayfasındaki adet', () => {
   it('eksi, ondalık ve binlik okunur; okunamayan sayı null döner, eksik alan senaryoyu eskitir', () => {
-    const ad = 'Giren: elde -12,5 (3 eksik), gelecek 1.250';
-    assert.deepEqual([tupSayisi(ad, 'elde'), tupSayisi(ad, 'gelecek')], [-12.5, 1250]);
-    assert.equal(tupSayisi('Giren: elde okunamadı, gelecek 0', 'elde'), null);
-    assert.throws(() => tupSayisi('Giren', 'elde'), EskimisSenaryo);
+    assert.deepEqual([sayfadakiAdet('Gitti 3\nBurada 1.250', 'Burada'), sayfadakiAdet('burada -12,5 / 60 kg', 'burada')], [1250, -12.5]);
+    assert.equal(sayfadakiAdet('Gitti 3\nBurada —', 'Burada'), null);
+    assert.throws(() => sayfadakiAdet('Gitti 3', 'Burada'), EskimisSenaryo);
   });
 });
 

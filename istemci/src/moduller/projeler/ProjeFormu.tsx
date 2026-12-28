@@ -5,8 +5,9 @@ import type {
   ACIK_GOREVLER_DEGISTI, FirmaSecenekleriCevabi, Proje, ProjeDurumu, ProjeGuncelleGovdesi, ProjeOlusturGovdesi, SablonSecenekleriCevabi, SiparisProjeleriCevabi, SiparisSecenekleriCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import { GENEL_PROJE_EKI, MUSTERI_KATEGORISI, PROJE_KATEGORILERI, genelOlurMu, kategoriAdi, type ProjeKategorisi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
-import { CokSatir, Dugme, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
-import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { CokSatir, Dugme, Girdi, IsaretKutusu, KayitHatasi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
+import { ApiHatasi, api, eskiSurumHatasiMi, hataIletisi } from '../../ortak/veri/api.ts';
 import { useHataOdagi } from '../../ortak/veri/form.ts';
 import { FirmaKoduSecimi } from '../../ortak/veri/firma-kodlari.tsx';
 import { yenidenDenenebilirMi, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -120,7 +121,14 @@ const gerekceReddiMi = (h: unknown): h is ApiHatasi => h instanceof ApiHatasi
   && (h.govde.alan === 'acikGorevIptalGerekcesi' || (h.govde.ayrinti as { neden?: unknown } | null | undefined)?.neden === GOREVLER_DEGISTI);
 
 // acildi: şablon seçildiyse (boş: varsayılan) Görevleri dağıt ekranına, "Şablonsuz"da null ile projeye gidilir.
-export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapat: () => void; acildi?: (p: Proje, sablon: string | null) => void }) {
+interface ProjeFormuOzellikleri { proje: Proje | null; kapat: () => void; acildi?: (p: Proje, sablon: string | null) => void }
+
+export function ProjeFormu({ proje, ...z }: ProjeFormuOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(proje);
+  return <ProjeAlanlari key={anahtar} proje={kayit} yenile={yenile} {...z} />;
+}
+
+function ProjeAlanlari({ proje, kapat, acildi, yenile }: ProjeFormuOzellikleri & { yenile: (() => void) | undefined }) {
   const kimlik = useId();
   const istemci = useQueryClient();
   // 4613 a: yeni projede kategori seçilir; kod kaydedince kategoriden ve müşteriden verilir (4612 a).
@@ -199,6 +207,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
         void istemci.invalidateQueries({ queryKey: anahtarlar.kok });
         return;
       }
+      if (eskiSurumHatasiMi(hata)) void istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       if (!tamamlaniyor) return;
       // Liste eski kalmış olabilir (araya görev eklendi): yenilenince gerekçe alanı ekrana gelir, sonra odaklanılır.
       await istemci.invalidateQueries({ queryKey: anahtarlar.yonetim(proje.id) });
@@ -318,11 +327,14 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
           <CokSatir etiket="Açıklama" value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} />
         </div>
         {komut.isError && !(gerekceReddiMi(komut.error) && iptalEdilecek) && (
-          <p className="tc-form-tam tc-prj-hata" role="alert">
-            {acilmisOlabilir && !yenidenDenenebilirMi(komut.error)
-              ? 'Proje açılmış olabilir. Bu pencereyi kapatıp Projeler listesine bakın; yoksa yeniden açın.'
-              : hataIletisi(komut.error, 'Proje kaydedilemedi')}
-          </p>
+          <div className="tc-form-tam">
+            <KayitHatasi
+              ileti={acilmisOlabilir && !yenidenDenenebilirMi(komut.error)
+                ? 'Proje açılmış olabilir. Bu pencereyi kapatıp Projeler listesine bakın; yoksa yeniden açın.'
+                : hataIletisi(komut.error, 'Proje kaydedilemedi')}
+              yenile={yenile}
+            />
+          </div>
         )}
       </form>
     </Pencere>

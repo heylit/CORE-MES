@@ -53,15 +53,16 @@ test('Sayım: sayaç sağlığı işaretleri görünür, sarar, taşmaz', async 
   expect(ag.hatalar).toEqual([]);
 });
 
-// 4347 D4: Sistem Ayarları > Genel'deki "sayılmayan programlar" satırı boş ve uzun ORN- listeyle; kutu ve sayfa taşmaz. Liste yazılır
+// 4347 D4: Sistem Ayarları > Cihazlar ve e-posta'daki "sayılmayan programlar" satırı boş ve uzun ORN- listeyle; kutu ve sayfa taşmaz. Liste yazılır
 // ama kaydedilmez (öteki testlerin ayarı değişmesin).
 const AYAR = 'Tezgâh: sayılmayan programlar';
 const UZUN_LISTE = Array.from({ length: 14 }, (_, i) => `ORN-ISINMA-${String(i + 1).padStart(2, '0')}.H`).join(', ');
 async function ayarSatiri(page: Page, ac: (yol: string) => Promise<void>, ad: string): Promise<void> {
-  await ac('/ayarlar');
-  const kutu = page.getByLabel(AYAR, { exact: true });
+  await ac('/ayarlar?ayar=tezgah-baglantisi.sayilmayan-programlar');
+  const kutu = page.getByRole('textbox', { name: AYAR, exact: true });
   await kutu.evaluate((e) => { e.scrollIntoView({ block: 'center' }); });
   await expect(kutu).toBeVisible();
+  await page.getByRole('button', { name: `${AYAR}: ayrıntı` }).click();
   await expect(page.getByText(/geçmiş günlerin deneme sayfasını da yeniden hesaplar/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath(`${ad}-bos.png`) });
   await kutu.fill(UZUN_LISTE);

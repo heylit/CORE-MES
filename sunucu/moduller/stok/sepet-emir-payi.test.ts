@@ -20,6 +20,7 @@ import { lotuBagla, sahipsizBirak } from './karar-eksisi-ortak.test.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { alinabilirDonenler, hareketYaz } from './sorgular.ts';
 import { ilerleyinceEksiyiKapat } from './servis/eksi-kapat.ts';
+import { konumunAcikEtiketleri } from './servis/etiket-payi.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { hareket } from './servis/ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
@@ -1411,6 +1412,22 @@ export const sepetTakimi = (paket: SepetPaketi): void => [0, 1].forEach((bolum) 
     await denge();
   });
 
+  test('5348: kapanış kaynakta kalan etiketli parçayı götürünce etiketin açık payı da biter', async () => {
+    const { y } = await ortakIstasyon();
+    await terminalKipi('gec');
+    await terminalSay(y, { tur: 'saglam', adet: 1 });
+    const kaynak = y.ist.konum;
+    await o().sahip.sorgu(
+      `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, parti_id, statu_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
+       SELECT $6, $1, b.konum_id, b.malzeme_id, b.parti_id, b.statu_id, $2, 10, 20, NULL, false, 6, $3 FROM stok_bakiye b WHERE b.konum_id = $4 AND b.malzeme_id = $5 AND b.miktar = 6`,
+      [randomUUID(), y.id, kisiler.get('yonetici'), kaynak, hm, `ORN-UET-${String(sira += 1)}`]);
+    const durum = async () => [await yerde(kaynak), (await konumunAcikEtiketleri(o().vt, kaynak)).map((e) => Number(e.acik))];
+    assert.deepEqual(await durum(), [[6, 0], [6]]);
+    await teslimAlindi(await yolla(y, 5), 5);
+    assert.deepEqual(await durum(), [[0, 0], [0]]);
+    await terminalKipi('durdur');
+  });
+
   // X, parçası önceki istasyonda dururken sayılır: eksi, sonradan gönderilen teslimden önce yazılmıştır. Y aynı lotta, aynı önceki istasyondadır.
   // yolda: sayımdan önce X'in yola çıkan parçası.
   const gondermedenSay = async (sayilan: number, yolda = 0) => {
@@ -1861,9 +1878,9 @@ export const sepetTakimi = (paket: SepetPaketi): void => [0, 1].forEach((bolum) 
 
   // D1b ikinci dilim: lot geldiğinde ürün ilerleyemeyecek yerdedir (yolda, etiketli, fasonda); eksi açık kalır, ürün ilerleyince kapanır.
   if (paket === 'sonradan' || paket === 'bekleyen') {
-  const etiketle = (e: Emir, miktar: number) => o().sahip.sorgu(
+  const etiketle = (e: Emir, miktar: number, konumId = freze.konum) => o().sahip.sorgu(
     `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, parti_id, statu_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
-     VALUES ($1, $2, $3, $4, NULL, $5, $6, 20, 30, NULL, false, $7, $8)`, [`ORN-UET-${String(sira += 1)}`, randomUUID(), freze.konum, hm, statu.get(20), e.id, miktar, kisiler.get('yonetici')]);
+     VALUES ($1, $2, $3, $4, NULL, $5, $6, 20, 30, NULL, false, $7, $8)`, [`ORN-UET-${String(sira += 1)}`, randomUUID(), konumId, hm, statu.get(20), e.id, miktar, kisiler.get('yonetici')]);
   const kapanmalar = async () => Number((await o().vt.tek<{ n: string }>("SELECT count(*)::text AS n FROM stok_hareketi WHERE malzeme_id = $1 AND aciklama LIKE 'İlerleyen parça eksiyi kapattı%'", [hm]))!.n);
   const durum3 = async () => ({ girdi: await yerde(freze.konum), frezede: await urunu(freze.konum), depoda: await urunu(depo.konum) });
 
@@ -1935,6 +1952,22 @@ export const sepetTakimi = (paket: SepetPaketi): void => [0, 1].forEach((bolum) 
     assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [0, 0], cikis: [['fire', 30, 'lotlu', 2], ['uretime_sarf', 30, 'lotlu', 1]] });
     assert.deepEqual(await etiketler(), once);
     assert.match((await denge()).fis, /sarf:1/);
+  });
+
+  // 5348: eksinin kapanışı parçayı lotuna yazar, parça yerinden çıkmaz: etiketli pay yalnız gerçekten sayılan ya da hurda olan kadar düşer.
+  test('5348: eksi kapanırken etiketsiz parçanın lotuna geçmesi etiketli payı düşürmez; işlenen etiketli parça kapanıştan sonra da düşmüş kalır', async () => {
+    const acik = async (e: Emir, konumId: number) => (await konumunAcikEtiketleri(o().vt, konumId)).filter((y) => y.uretimEmriId === e.id).map((y) => Number(y.acik));
+    const { x, t } = await yoldaSay(SON30);
+    await teslimAlindi(await urunuYolla(x, 2), 2);
+    await etiketle(x, 1, depo.konum);
+    await teslimAlindi(t, 3);
+    assert.deepEqual([await urunu(depo.konum), await acik(x, depo.konum)], [[1, 1], [1]], 'etiketli 1 lotsuz kalır');
+    const y = await yoldaSay(SON30);
+    await etiketle(y.x, 3);
+    await teslimAlindi(y.t, 3);
+    await op30Say(y.x, { tur: 'saglam', adet: 1 });
+    assert.deepEqual([await hepsi(y.x), await acik(y.x, freze.konum)], [{ girdi: [2, -2], urun: [0, 2], cikis: [['uretime_sarf', 30, 'lotlu', 1]] }, [2]]);
+    await denge();
   });
 
   for (const cevirir of [false, true]) {

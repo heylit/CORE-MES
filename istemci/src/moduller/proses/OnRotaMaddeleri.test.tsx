@@ -5,6 +5,7 @@ import type { OnRotaMaddeleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { OnRotaMaddeleri } from './OnRotaMaddeleri.tsx';
+import { acikFormSinavi, baskaYerSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 
 vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
@@ -257,3 +258,23 @@ describe('eBOM madde listesi (4187 a)', () => {
     expect(screen.queryByRole('button', { name: /^Madde 1 Açıklama/ })).toBeNull();
   });
 });
+
+const maddeAc = async (yeni: OnRotaMaddeleriCevabi) => {
+  sunucuKur();
+  const d = cakismaSunucusu({ oku: (y) => y === '/proses/on-rotalar/10/maddeler', yeni, yaz: /maddeler\/kaydet$/, yeniSurum: 5, cevap: () => ({ id: 10, surum: 6 }) });
+  cizdir(true);
+  await tablo();
+  return d;
+};
+const maddeYaz = () => {
+  fireEvent.click(hucre(1, 'İşlem türü'));
+  const g = screen.getByRole('textbox', { name: 'Madde 1 İşlem türü' });
+  fireEvent.change(g, { target: { value: 'Üretim' } });
+  fireEvent.keyDown(g, { key: 'Enter' });
+};
+const maddeKaydet = () => { fireEvent.click(screen.getByRole('button', { name: /^Kaydet \(/ })); };
+acikFormSinavi('eBOM madde listesi', {
+  ac: () => maddeAc({ ...CEVAP, surum: 5, maddeler: [CEVAP.maddeler[0]!, { ...CEVAP.maddeler[1]!, aciklama: 'ORN- başkasının maddesi' }] }),
+  yaz: maddeYaz, kaydet: maddeKaydet, gorur: () => { expect(hucre(2, 'Açıklama').textContent).toContain('ORN- başkasının maddesi'); },
+});
+baskaYerSinavi('eBOM madde listesi', { ac: () => maddeAc({ ...CEVAP, surum: 5 }), yaz: maddeYaz, kaydet: maddeKaydet });

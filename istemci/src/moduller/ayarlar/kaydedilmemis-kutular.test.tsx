@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -14,11 +14,11 @@ import { BildirimYonetimi } from './BildirimYonetimi.tsx';
 import { SistemAyarlari } from './SistemAyarlari.tsx';
 
 // Kart 4970 AYR-1: yazılanı Kaydet'le giden her kutu, sekmesinden ayrılırken adıyla sorulur.
-const METIN: Ayar = { anahtar: 'deneme.metin', baslik: 'Deneme metni', aciklama: 'A', tur: 'metin', deger: 'eski', enUzun: 50 };
-const LOGO: Ayar = { anahtar: 'logo.deneme', baslik: 'Deneme Logo ayarı', aciklama: 'A', tur: 'metin', deger: 'eski', enUzun: 50 };
+const METIN: Ayar = { anahtar: 'kabuk.kurum-adi', baslik: 'Deneme metni', aciklama: 'A', tur: 'metin', deger: 'eski', enUzun: 50 };
+const LOGO: Ayar = { anahtar: 'logo.kdv-orani', baslik: 'Deneme Logo ayarı', aciklama: 'A', tur: 'metin', deger: 'eski', enUzun: 50 };
 const EPOSTA: Ayar = { anahtar: 'bildirim.eposta-deneme', baslik: 'Deneme gönderen', aciklama: 'A', tur: 'metin', deger: 'eski', enUzun: 50 };
 const NUMARA: Ayar = { anahtar: 'deneme.no', baslik: 'Deneme no', aciklama: 'A', tur: 'numara', deger: 'ORN-{SAYAC:3}', alanlar: [] };
-const LSV2: Ayar = { anahtar: 'tezgah-baglantisi.lsv2-makineler', baslik: 'Heidenhain makineleri', aciklama: 'A', tur: 'metin', deger: '', enUzun: 500, bosOlabilir: true, bicim: 'lsv2-makineleri' };
+const LSV2: Ayar = { anahtar: 'tezgah-baglantisi.lsv2-makineleri', baslik: 'Heidenhain makineleri', aciklama: 'A', tur: 'metin', deger: '', enUzun: 500, bosOlabilir: true, bicim: 'lsv2-makineleri' };
 const MESAI: MesaiDisiCevabi = { kip: 'kaydet', pencere: '07:00-19:00', muafRoller: [], roller: [] };
 const sablon = (tur: BelgeSablonu['tur']): BelgeSablonu => ({ tur, konu: 'Deneme konusu', metin: 'Deneme metni', cc: ['a@ornek.local', 'b@ornek.local'], ekler: [], surum: null });
 const YEDEKLER = {
@@ -49,39 +49,39 @@ function ac(adres: string, ekran: ReactElement) {
 }
 
 const soru = () => screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
-const sekmeyeGec = (ad: string) => { fireEvent.click(screen.getByRole('tab', { name: ad })); };
+const bolumeGec = (ad: string) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Ayar bölümleri' })).getByRole('button', { name: ad })); };
 const maddeyeGec = (ad: string) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
 const yaz = async (kutu: string | RegExp, deger: string) => { fireEvent.change(await screen.findByLabelText(kutu), { target: { value: deger } }); };
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
 
 describe('Sistem Ayarları: Kaydet isteyen her kutu ayrılırken sorulur', () => {
-  const KUTULAR: readonly { ad: string; sekme: string; degistir: () => Promise<void>; yazan: string }[] = [
-    { ad: 'metin satırı', sekme: 'genel', degistir: () => yaz('Deneme metni', 'yeni'), yazan: 'Deneme metni' },
-    { ad: 'mesai dışı kart', sekme: 'genel', degistir: async () => { fireEvent.click(await screen.findByRole('radio', { name: 'Engelle' })); }, yazan: 'Mesai dışı kullanım' },
-    { ad: 'makine listesi', sekme: 'genel', degistir: async () => { fireEvent.click(await screen.findByRole('button', { name: 'Makine ekle' })); await yaz('Makine kodu', 'ORN-1'); }, yazan: 'Heidenhain makineleri' },
-    { ad: 'numara kalıbı', sekme: 'numara', degistir: () => yaz('Deneme no kalıbı', 'ORN2-{SAYAC:3}'), yazan: 'Deneme no' },
-    { ad: 'firma kodu formu', sekme: 'firma', degistir: async () => { fireEvent.click(await screen.findByText('Firma kodu ekle')); await yaz(/^Ad/, 'ORN'); }, yazan: 'Yeni firma kodu' },
-    { ad: 'yedek klasörü', sekme: 'yedek', degistir: () => yaz('Yedek klasörü', 'E:\\ORN'), yazan: 'Yedek klasörü' },
+  const KUTULAR: readonly { ad: string; yer: string; degistir: () => Promise<void>; yazan: string }[] = [
+    { ad: 'metin satırı', yer: 'ayar=kabuk.kurum-adi', degistir: () => yaz('Deneme metni', 'yeni'), yazan: 'Deneme metni' },
+    { ad: 'mesai dışı kart', yer: 'bolum=yetki&konu=mesai', degistir: async () => { fireEvent.click(await screen.findByRole('radio', { name: 'Engelle' })); }, yazan: 'Mesai dışı kullanım' },
+    { ad: 'makine listesi', yer: 'bolum=baglanti&konu=tezgah', degistir: async () => { fireEvent.click(await screen.findByRole('button', { name: 'Makine ekle' })); await yaz('Makine kodu', 'ORN-1'); }, yazan: 'Heidenhain makineleri' },
+    { ad: 'numara kalıbı', yer: 'sekme=numara', degistir: () => yaz('Deneme no kalıbı', 'ORN2-{SAYAC:3}'), yazan: 'Deneme no' },
+    { ad: 'firma kodu formu', yer: 'sekme=firma', degistir: async () => { fireEvent.click(await screen.findByText('Firma kodu ekle')); await yaz(/^Ad/, 'ORN'); }, yazan: 'Yeni firma kodu' },
+    { ad: 'yedek klasörü', yer: 'sekme=yedek', degistir: () => yaz('Yedek klasörü', 'E:\\ORN'), yazan: 'Yedek klasörü' },
   ];
-  it.each(KUTULAR)('$ad', async ({ sekme, degistir, yazan }) => {
-    ac(`/ayarlar?sekme=${sekme}`, <SistemAyarlari ekranlar={[]} />);
+  it.each(KUTULAR)('$ad', async ({ yer, degistir, yazan }) => {
+    ac(`/ayarlar?${yer}`, <SistemAyarlari ekranlar={[]} />);
     await degistir();
-    sekmeyeGec('Onay kuralları');
+    bolumeGec('Onaylar');
     expect(soru()?.textContent).toContain(`Kaydedilmedi: ${yazan}.`);
   });
 
-  it('bağlantılar arasında geçerken de sorar', async () => {
-    ac('/ayarlar?sekme=baglanti', <SistemAyarlari ekranlar={[]} />);
+  it('bir bağlantının bölümünden ötekine geçerken de sorar', async () => {
+    ac('/ayarlar?bolum=logo', <SistemAyarlari ekranlar={[]} />);
     await yaz('Deneme Logo ayarı', 'yeni');
-    sekmeyeGec('SmartES');
+    bolumeGec('SmartES');
     expect(soru()?.textContent).toContain('Kaydedilmedi: Deneme Logo ayarı.');
   });
 
   it('dokunulmayan yedek klasörü ve yalnız boşluğu değişen CC sorulmaz', async () => {
     ac('/ayarlar?sekme=yedek', <SistemAyarlari ekranlar={[]} />);
     await screen.findByLabelText('Yedek klasörü');
-    sekmeyeGec('Onay kuralları');
+    bolumeGec('Onaylar');
     expect(soru()).toBeNull();
     cleanup();
     ac('/bildirim-merkezi/yonetim?sekme=belge', <BildirimYonetimi />);

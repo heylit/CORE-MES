@@ -29,7 +29,7 @@ test('Teklif formu: satış hesabı şablonla formu açar, toplamlar ve kâğıt
   await page.route(`**/api/siparisler/teklifler/${String(t.id)}/form?**`, (r) => r.fulfill({
     json: teklifFormuVerisiCevabi.parse({
       musteri: { ad: 'ORN-Müşteri A', adres: 'ORN OSB 1. Cad. No: 1', vergiDairesi: 'ORN Vergi Dairesi', vergiNo: '0000000000' },
-      araToplam: '400.00', iskontoTutari: '0.00', kdvHaric: '400.00', kdvOrani: '20', kdvTutari: '80.00', genelToplam: '480.00', metin: null,
+      araToplam: '400.00', iskontoTutari: '0.00', kdvHaric: '400.00', kdvOrani: '20', kdvTutari: '80.00', genelToplam: '480.00', metin: null, surum: 1,
       hazirlayan: 'ORN Hazırlayan', musteriReferansi: 'ORN-MRFQ-1',
     }),
   }));

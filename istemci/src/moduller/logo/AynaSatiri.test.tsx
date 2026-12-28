@@ -118,7 +118,7 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     const kapali = screen.getByRole('button', { name: 'Logo senkronu: kapalı' });
     expect(kapali.getAttribute('data-ton')).toBe('kapali');
     fireEvent.click(kapali);
-    expect(screen.getByText(/Logo senkronu kapalı\. Açmak için Sistem Ayarları > Logo\./)).toBeTruthy();
+    expect(screen.getByText(/Logo senkronu kapalı\. Açmak için Sistem Ayarları > Logo \(muhasebe\)\./)).toBeTruthy();
   });
 
   it('4434 güncellik: tamam yalnız açık, bekleyensiz ve son tur 15 dakika içindeyse; gecikme, durdu ve eski yardımcı renk değiştirir', () => {

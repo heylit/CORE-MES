@@ -204,7 +204,7 @@ describe('P3 hesaplamalar ve maliyet planı', () => {
 describe('P3 ayarlar', () => {
   it('1942 a: şirket adı alanı yoktur; ad Sistem Ayarları\'ndan gelir, İK ayarındaki eski ad okunmaz', async () => {
     ikAc('/ik/ayarlar');
-    expect(await screen.findByText("Şirket adı Sistem Ayarları > Firma adı'ndan gelir: Deneme Firma.")).toBeTruthy();
+    expect(await screen.findByText("Şirket adı Sistem Ayarları > Firma bilgileri'nden gelir: Deneme Firma.")).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Şirket adı' })).toBeNull();
   });
 

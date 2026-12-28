@@ -86,6 +86,8 @@ export function Bildirdiklerim({ hal }: { hal: BildirdiklerimHali }) {
   }, [hal.yeni, okundu]);
   const bozuk = [okuma.hatali === 'okunamadi' ? 'Hatalı parçaların sonucu' : null, okuma.cagri === 'okunamadi' ? 'Çağrıların sonucu' : null].filter((x) => x !== null);
   const bekliyor = okuma.hatali === 'bekliyor' || okuma.cagri === 'bekliyor';
+  // Bildirilen yoksa bölüm yazılmaz; okunamayan ve yetkisiz hâl susmaz.
+  if (liste.length === 0 && bozuk.length === 0 && !bekliyor && okuma.hatali !== 'yetki-yok') return null;
   const gun = (an: number) => (Date.now() - an < 18 * 3600e3 ? SAAT : GUN_SAAT).format(an);
   return (
     <section className="tc-ay1-bildirdiklerim" aria-label="Bildirdiklerim">
@@ -101,7 +103,7 @@ export function Bildirdiklerim({ hal }: { hal: BildirdiklerimHali }) {
             </li>
           ))}
         </ul>
-      ) : bekliyor ? <p>Okunuyor</p> : bozuk.length === 0 ? <p>{okuma.hatali === 'var' ? 'Bu işte bildirdiğin bir şey yok.' : 'Bu vardiyada çağrın yok.'}</p> : null}
+      ) : bekliyor ? <p>Okunuyor</p> : null}
     </section>
   );
 }

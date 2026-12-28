@@ -94,7 +94,7 @@ export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster, kaydedildi, 
       </p>
       {kalemler}
       <p className="sa-belge-duzenle-not">
-        Giriş, kapanış ve istenen bilgiler formun ayarındadır: <Link to="/ayarlar?sekme=formlar">Sistem Ayarları &gt; Formlar</Link>
+        Giriş, kapanış ve istenen bilgiler formun ayarındadır: <Link to="/ayarlar?bolum=belge&konu=teklif-isteme-formu">Sistem Ayarları &gt; Belge ve numaralar</Link>
       </p>
       {eylem}
     </form>

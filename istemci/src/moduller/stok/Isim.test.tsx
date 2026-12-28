@@ -33,7 +33,7 @@ function Terminal() {
   isSec = setEmir;
   const x = useIsim({ istasyonKodu: 'IST-3', uretimEmriId: emir, opNo: 20, bitti });
   ekran = x;
-  return <><section aria-label="Malzeme">{x.malzeme}</section><section aria-label="Teslim et">{x.gonder}</section><section aria-label="Diğer">{x.diger}</section>{x.pencere}</>;
+  return <><section aria-label="Malzeme">{x.malzeme}</section><section aria-label="Teslim et">{x.gonder}</section><section aria-label="Diğer"><section aria-label="Gelen">{x.digerGelen}</section><section aria-label="Giden">{x.digerGiden}</section></section>{x.pencere}</>;
 }
 type Yollar = Parameters<typeof sunucuKur>[1];
 async function kur(ek: Yollar = {}, kisi = OPERATOR, bekle = 'İşin malzemesi'): Promise<Istek[]> {
@@ -146,6 +146,8 @@ describe('4868 İşim ekranı', () => {
     expect(bolge('Teslim et').textContent).toContain('Sıradaki: OP 30 Kaplama, fason. Parçayı istasyonun çıkış alanına koyun; depo alacak.');
     expect(ekran!.siradaki).toMatchObject({ hal: 'var' });
     expect(ekran!.siradaki.hal === 'var' && ekran!.siradaki.isler.some((x) => x.eylem === 'gonder')).toBe(false);
+    // Uzun adlı düğme dar ekranda satırın altına iner; kısası yanında kalır.
+    expect(dugme(/^Sevkiyat alanına götür/, 'Teslim et').closest('li')!.hasAttribute('data-uzun')).toBe(true);
     bas(/^Sevkiyat alanına götür/, 'Teslim et');
     const p = within(await screen.findByRole('dialog'));
     const adet = await p.findByLabelText<HTMLInputElement>('Adet');
@@ -276,13 +278,23 @@ describe('4868 İşim ekranı', () => {
     isler = [is([m()]), is([m()], { uretimEmriId: 2, emirNo: 'ORN-UE-2' })];
     gelenler = [t(1, { uretimEmriId: null }), t(2, { uretimEmriId: 2, emirNo: 'ORN-UE-2' })]; gonderdiklerim = [t(4, { kaynak: uc(3), hedef: uc(4) })];
     const i = await kur();
-    expect(within(bolge('Diğer')).getAllByRole('heading').map((h) => h.textContent)).toEqual(['İşi belli olmayan gelen 1', 'Öteki işler 1']);
-    expect(within(bolge('Diğer')).getByRole('group').textContent).toContain('Gönderdim, alınmadı1');
-    expect(bolge('Öteki işler').textContent).toContain('ORN-UE-2');
+    expect(within(bolge('Diğer')).getAllByRole('heading').map((h) => h.textContent)).toEqual(['İşi belli olmayan gelen 1']);
+    // İşin olmayan parça kapalı satırda, sayısıyla durur; gelen Teslim al'ın, giden Teslim et'in altındadır.
+    expect(within(bolge('Diğer')).getAllByRole('group').map((g) => [g.querySelector('summary')?.textContent, (g as HTMLDetailsElement).open])).toEqual([['Öteki işler1', false], ['Gönderdim, alınmadı1', false]]);
+    expect(screen.getByRole('list', { name: 'Öteki işler', hidden: true }).textContent).toContain('ORN-UE-2');
     bas(/^Geri çek/, 'Diğer');
     await onayla('Geri çek');
     await kapandi();
     expect(yazilan(i)).toEqual([['/stok/teslimler/4/iptal-et', { surum: 3 }]]);
+  });
+
+  it('5341: öteki işin burada duran parçası Teslim et sayfasındadır, Teslim al sayfasına yazılmaz', async () => {
+    isler = [is([m()]), is([m()], { uretimEmriId: 2, emirNo: 'ORN-UE-2' })];
+    sepet = [s(), s({ partiId: 6, uretimEmriId: 2, emirNo: 'ORN-UE-2' })];
+    await kur();
+    expect(bolge('Gelen').textContent).not.toContain('Öteki işler');
+    expect(within(bolge('Giden')).getByRole('list', { name: 'Öteki işler', hidden: true }).textContent).toContain('ORN-UE-2');
+    expect(dugme(/^Teslim et/, 'Teslim et').closest('li')!.hasAttribute('data-uzun')).toBe(false);
   });
 
   it('eksiklerin hepsi tek kutuda istenir ve tek ileti verir', async () => {

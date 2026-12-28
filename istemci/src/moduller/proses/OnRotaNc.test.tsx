@@ -6,6 +6,8 @@ import type { NcKutuphaneCevabi, NcProgramCevabi } from '#paylasilan/sozlesme/pr
 import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaOzeti } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { NcSayfasi } from './NcSayfasi.tsx';
+import { ProgramDuzenle } from './OnRotaNc.tsx';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 
 const islemler = vi.hoisted(() => ({ liste: ['proses.oku'] as string[] }));
 vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
@@ -177,5 +179,29 @@ describe('NC/CAM eBOM görünümü (4077 a)', () => {
     fireEvent.change(within(pencere).getByLabelText(/Program kimliği/), { target: { value: 'O9000' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     expect(await within(pencere).findByText('Parça seçin.')).toBeTruthy();
+  });
+});
+
+describe('NC programı formu', () => {
+  beforeEach(() => { islemler.liste = ['proses.oku', 'proses.nc-yaz']; });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  acikFormSinavi('NC programı', {
+    ac: async () => {
+      sunucuKur();
+      const d = cakismaSunucusu({
+        oku: (y) => y === '/proses/nc-programlari/2', yeni: { program: { ...PROGRAM2.program, surum: 7, sifirNoktasi: 'ORN başkasının sıfırı' } }, yaz: /nc-programlari\/2\/kaydet$/, yeniSurum: 7, cevap: () => ({ id: 2, surum: 8 }),
+      });
+      const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici>
+          <ProgramDuzenle id={2} hedef={{ malzemeNo: 7, operasyonId: null, onRota: null, baslik: 'ORN mil' }} kapat={vi.fn()} />
+        </BildirimSaglayici></QueryClientProvider></MemoryRouter>,
+      );
+      await screen.findByRole('dialog', { name: 'O4131 düzenle' });
+      return d;
+    },
+    yaz: () => { fireEvent.change(screen.getByLabelText(/^CAM yazılımı/), { target: { value: 'ORN-CAM' } }); },
+    kaydet: () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); },
+    gorur: () => { expect(screen.getByLabelText<HTMLInputElement>(/^Sıfır noktası/).value).toBe('ORN başkasının sıfırı'); },
   });
 });

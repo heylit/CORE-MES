@@ -23,7 +23,7 @@ describe('Ayarlar (izinli: yönetici)', () => {
     await baglamlaAc(<Ayarlar />, 'profil');
     const tesis = await screen.findByLabelText('Tesis / saha');
     expect(screen.queryByLabelText('Firma adı')).toBeNull();
-    expect(screen.getByText("Firma adı Sistem Ayarları > Firma adı'ndan gelir; henüz girilmedi.")).toBeTruthy();
+    expect(screen.getByText("Firma adı Sistem Ayarları > Firma bilgileri'nden gelir; henüz girilmedi.")).toBeTruthy();
     fireEvent.change(tesis, { target: { value: 'Deneme Saha' } });
     expect((screen.getByLabelText('Tesis / saha') as HTMLInputElement).value).toBe('Deneme Saha');
     fireEvent.click(screen.getByRole('button', { name: 'Yeni profil' }));

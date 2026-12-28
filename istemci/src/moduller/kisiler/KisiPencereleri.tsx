@@ -1,14 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type {
   HesapAcCevabi, HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, KisiZimmetleriCevabi, PersonelCevabi, ParolaGovdesi, PinVerCevabi, PinVerGovdesi, RollerCevabi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import type { KendiParolaGovdesi } from '#paylasilan/sozlesme/oturum.ts';
 import { Bant, BilgiListesi, Dugme, DurumKutusu, Girdi, KayitHatasi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
-import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, eskiSurumHatasiMi, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
@@ -26,7 +25,6 @@ export function listeyeYaz(istemci: ReturnType<typeof useQueryClient>, guncel: K
   });
 }
 
-const eskiSurumHatasiMi = (hata: unknown): boolean => hata instanceof ApiHatasi && eskiSurumMu(hata.govde);
 // Kayıt başkası tarafından değiştirilmişse (409, eski sürüm) liste yenilenir: kullanıcı güncel kaydı görüp yeniden dener.
 export function eskiyseYenile(istemci: ReturnType<typeof useQueryClient>, hata: unknown): void {
   if (eskiSurumHatasiMi(hata)) void istemci.invalidateQueries({ queryKey: anahtarlar.kisiler });

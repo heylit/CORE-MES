@@ -40,6 +40,7 @@ import { hurdaLotuMu, islenmisLotMetni, kaliteLotu, kaliteLotuEngeli, KURUL_SECE
 import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { konumunAcikEtiketleri } from './etiket-payi.ts';
 import { istasyondakiHatalilar } from './hatali-parcalar.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
@@ -1411,7 +1412,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   const emirler = await istasyonEmirleri(db, ist.id, bellek);
   if (konumId === null) return { cevap: { istasyon, emirler, satirlar: [] }, sonuclar: [], islenmemisler: [], konumId };
   const b = await ortuluPaylarla(db, konumId, await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId))));
-  const etiketler = await emirleriyle(db, await sorgular.konumunAcikEtiketPaylari(db, konumId));
+  const etiketler = await emirleriyle(db, await konumunAcikEtiketleri(db, konumId));
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   const sepettekiEmirler = [...new Set(b.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
   await bellektenEmirAdimlari(db, sepettekiEmirler, bellek);

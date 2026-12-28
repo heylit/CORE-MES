@@ -407,7 +407,7 @@ export type Bulunan = z.infer<typeof bulunanSemasi>;
 export type BulCevabi = z.infer<typeof bulCevabi>;
 
 // 5353: Seçerek bas. Türün etiketi basılabilen kayıtları; liste bir baskının sınırı kadardır (EN_COK_KAYIT), kalanı toplam gösterir.
-export const SECILEBILIR_TURLER = ['raf', 'konum', 'istasyon', 'malzeme', 'lot'] as const satisfies readonly KayitTuru[];
+export const SECILEBILIR_TURLER = ['raf', 'konum', 'istasyon', 'malzeme', 'lot', 'malzeme-karti', 'hatali-parca', 'sevk-koli'] as const satisfies readonly KayitTuru[];
 export type SecilebilirTur = (typeof SECILEBILIR_TURLER)[number];
 export const secimSorgusu = z.object({
   tur: z.enum(SECILEBILIR_TURLER),
@@ -416,8 +416,8 @@ export const secimSorgusu = z.object({
   basilmamis: z.enum(['true', 'false']).optional().transform((d) => d === 'true'),
 });
 export type SecimSorgusu = z.output<typeof secimSorgusu>;
-// basim: basılmış sayılan son basım; yoksa null. grup: kaydın bölümü, deposu, iş merkezi ya da malzeme türü.
-export const secimKaydiSemasi = z.object({ id: z.number().int(), baslik: z.string(), ayrinti: z.string(), grup: z.string().nullable(), basim: z.string().nullable() });
+// basim: basılmış sayılan son basım; yoksa null. grup: kaydın bölümü, deposu, iş merkezi, malzeme türü, durduğu yer, kararı ya da müşterisi. engel: etiketi basılamıyorsa nedeni.
+export const secimKaydiSemasi = z.object({ id: z.number().int(), baslik: z.string(), ayrinti: z.string(), grup: z.string().nullable(), basim: z.string().nullable(), engel: z.string().nullable() });
 // gruplar türün bütün kayıtlarındandır: süzgeç boş dönse de başka grup seçilebilir.
 export const secimListesiCevabi = z.object({ satirlar: z.array(secimKaydiSemasi), toplam: z.number().int(), gruplar: z.array(z.string()) });
 export type SecimKaydi = z.infer<typeof secimKaydiSemasi>;
