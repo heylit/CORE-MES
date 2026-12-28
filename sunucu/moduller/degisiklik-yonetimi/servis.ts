@@ -34,6 +34,7 @@ import { etkiOzeti, kurulGorevleri, yayiniIzlenirMi } from './kurallar.ts';
 import type { EMIR_ADIMLARI, EtkilenenEmir, EtkiVerisi, GorevAdimi, OgeDegisikligi, TALEP_ADIMLARI } from './kurallar.ts';
 import { konununKurulu, kurulBildirimleriAc, kurulBildirimleriniKapat, kurulCevabi, kurulImzala, kurulKisisi, kurulOku, yoneticiMi } from './kurul.ts';
 import type { KurulBildirimi, KurulKonusu } from './kurul.ts';
+import { stokEtkileri, uygunsuzlugaIsle } from './bagli-uygunsuzluk.ts';
 import { emirYayinlandi, yururlukGorevleri } from './yururluk/servis.ts';
 import { kapanisKaniti } from './kapanis-kaniti.ts';
 import * as s from './sorgular.ts';
@@ -399,6 +400,7 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
   };
   const emirDurumu = await emirDurumlari(db, kararlar.filter((k) => k.hedef === 'emir').map((k) => k.hedefId));
   const hedefEtiketi = await hedefEtiketleri(db, kararlar, ozet);
+  const etkiler = await stokEtkileri(db, kararlar, kalemler.map((k) => k.malzemeId));
   const adlar = await kisiAdlari(db, [
     e.koordinatorKisiId, ...kararlar.flatMap((k) => k.verenKisiId ?? []), ...fai.flatMap((f) => f.onaylayanKisiId ?? []),
     ...teyitler.flatMap((t) => [t.okuyanKisiId, t.uygulayanKisiId].filter((x): x is number => x !== null)),
@@ -431,7 +433,7 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
       id: k.id, hedef: k.hedef, hedefId: k.hedefId, hedefEtiketi: hedefEtiketi(k), hedefDurumu: k.hedef === 'emir' ? emirDurumu.get(k.hedefId) ?? null : null, onerilenKod: k.onerilenKod, mod: k.mod, gerekce: k.gerekce,
       izinliKodlar: k.izinliKodlar, verilenKod: k.verilenKod,
       veren: k.verenKisiId === null || k.verilme === null ? null : kisi(k.verenKisiId, k.verilme),
-      sapmaReferansi: k.sapmaReferansi, not: k.not,
+      sapmaReferansi: k.sapmaReferansi, not: k.not, stokEtkisi: etkiler.get(k.id) ?? null,
     })),
     yayinBekleyen: await yayinBekleyenler(db, e, kalemler, ogeler, ozet, etiket),
     fai: fai.map((f) => ({
@@ -773,12 +775,12 @@ async function kararSonrasi(db: Db, e: EmirSatiri, surum: number, kisiId: number
   }
 }
 
-async function kararOlayi(db: Db, e: EmirSatiri, k: KararSatiriHam, kod: KararGovdesi['kod'], kisiAdi: string): Promise<void> {
+async function kararOlayi(db: Db, e: EmirSatiri, k: KararSatiriHam, kod: KararGovdesi['kod'], kisiAdi: string, uygunsuzluk: string | null = null): Promise<void> {
   await s.olayEkle(db, {
     // Sipariş satırı kararının ilgilisi satın almadır; olay ilgili listesinde yok (UYUM-BORCU 30): ilgili boş, hedef alanda.
     tur: k.hedef === 'emir' ? 'emir_karari' : 'stok_karari',
     ilgili: k.hedef === 'emir' ? 'uretim-emirleri' : k.hedef === 'siparis_satiri' ? null : 'stok', kayitNo: e.no,
-    alanlar: { hedef: k.hedef, hedefId: String(k.hedefId), karar: KARAR_KODU_ADLARI[kod], mod: k.mod, kararVeren: kisiAdi },
+    alanlar: { hedef: k.hedef, hedefId: String(k.hedefId), karar: KARAR_KODU_ADLARI[kod], mod: k.mod, kararVeren: kisiAdi, ...(uygunsuzluk === null ? {} : { uygunsuzluk }) },
   });
   if (kod === 'rework') await s.olayEkle(db, { tur: 'rework_istendi', ilgili: 'kalite-merkezi', kayitNo: e.no, alanlar: { hedef: k.hedef, hedefId: String(k.hedefId) } });
   if (kod === 'eskiyle_tamamla_sapma') await s.olayEkle(db, { tur: 'sapma_acildi', ilgili: 'kalite-merkezi', kayitNo: e.no, alanlar: { hedefId: String(k.hedefId) } });
@@ -803,16 +805,18 @@ export async function kararVer(
   const aciklama = g.aciklama ?? null;
   const ad = (await hedefEtiketleri(db, [k], await malzemeOzetHaritasi(db, k.hedef === 'partisiz_stok' ? [k.hedefId] : [])))(k);
   const hedef = `${KARAR_HEDEFI_ADLARI[k.hedef]} ${ad ?? '(adı bulunamadı)'}`;
+  const acilan = await uygunsuzlugaIsle(db, kullanici, k, { emirNo: e.no, kod: g.kod, not: aciklama, malzemeIdler: (await s.emirKalemleri(db, id)).map((x) => x.malzemeId) });
+  const acildi = acilan === null ? '' : `. ${acilan} açıldı`;
   if (g.kod === 'beklet') {
     await s.kararNotuYaz(db, id, k.id, aciklama === null ? 'Uygunsuzluk kararı için ertelendi' : `Uygunsuzluk kararı için ertelendi: ${aciklama}`);
     await emirYaz(db, e, g.surum, { durum: e.durum });
-    await emirGecmisiYaz(db, id, kullanici.id, 'karar_ertelendi', `Karar ertelendi: ${hedef}`, aciklama);
+    await emirGecmisiYaz(db, id, kullanici.id, 'karar_ertelendi', `Karar ertelendi: ${hedef}${acildi}`, aciklama);
     return emirCevabi(db, id, kullanici);
   }
   await s.kararVer(db, { emirId: id, kararId: k.id, kod: g.kod, kisiId: kullanici.id, sapmaReferansi: g.sapmaReferansi ?? null, not: aciklama });
   const olay = islem === 'degisiklik-yonetimi.mrb-karar' ? 'mrb_karar' : 'karar';
-  await emirGecmisiYaz(db, id, kullanici.id, olay, `Karar: ${hedef}, ${KARAR_KODU_ADLARI[g.kod]}`, aciklama);
-  await kararOlayi(db, e, k, g.kod, kullanici.ad);
+  await emirGecmisiYaz(db, id, kullanici.id, olay, `Karar: ${hedef}, ${KARAR_KODU_ADLARI[g.kod]}${acildi}`, aciklama);
+  await kararOlayi(db, e, k, g.kod, kullanici.ad, acilan);
   await kararSonrasi(db, e, g.surum, kullanici.id);
   return emirCevabi(db, id, kullanici);
 }

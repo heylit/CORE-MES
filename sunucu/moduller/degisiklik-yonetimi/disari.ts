@@ -27,6 +27,8 @@ export { kontrolPlaniCozucusuKaydet, type KontrolPlaniCozucusu, type KontrolPlan
 export { markalamaCozucusuKaydet, type MarkalamaCozucusu, type MarkalamaSurumu } from './servis.ts';
 // 4944: ECO kapanışının seri kanıtı markalamadan; bağı kablolama kurar.
 export { seriOzetiCozucusuKaydet, type SeriOzetiCozucusu } from './kapanis-kaniti.ts';
+// 5411: stok kararını uygunsuzluğa işleyen ve etkisini okuyan Kalite Merkezi'dir; bağı kablolama kurar.
+export { stokEtkisiOkuyucusuKaydet, stokKarariIsleyicisiKaydet, type StokEtkisiOkuyucusu, type StokKarariIsleyicisi } from './bagli-uygunsuzluk.ts';
 // 4943: kararı bekleyen üretim emri atölyede durur; üretim emirleri bunu çözücüyle okur, bağı kablolama kurar. Yetki denetlemez.
 export const uretimEmirlerininKararlari = async (db: Db, uretimEmriIdleri: readonly number[]): Promise<DegisiklikKarari[]> =>
   (await uretimEmriKararlari(db, uretimEmriIdleri)).map(({ verilenKod, ...k }) => ({ ...k, etki: kararinEmreEtkisi(verilenKod) }));
