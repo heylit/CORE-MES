@@ -207,7 +207,7 @@ export function DepoTerminali({ kip, dar, yan: yanVar, metin, isler, yukleniyor,
       ek={ek === null ? null : <button key="ek" type="button" className="tc-ie-tus" disabled={ek.tikla === null} aria-label={ek.ad ?? ek.etiket} onClick={bas(() => ek.tikla?.())}><Simge ad={ek.simge} /><span>{ek.etiket}{ek.alt && !dar ? <small>{ek.alt}</small> : null}</span></button>} />
   );
   const seyrek = is === null ? null : <SeyrekTuslar duzen={duzen} isAnahtari={isAnahtari} isHali={durum} iyi={iyi} toplu={topluTus} eksiler={eksi} eylem={eylem} erken={erken} sayiYaz={null} />;
-  const bosluk = is !== null ? null : <div className="tc-ay1-bolme">{bekliyor ? <DurumKutusu durum="yukleniyor" /> : hata ? <DurumKutusu durum="hata" mesaj={hata} yenile={yenile} /> : iletiMetni ? <p className="tc-ie-not" role="status"><Simge ad="flag" boyut="k" /><span>{iletiMetni}</span></p> : null}</div>;
+  const bosluk = is !== null ? null : <div className="tc-ay1-bolme">{bekliyor ? <DurumKutusu durum="yukleniyor" /> : hata ? <DurumKutusu durum="hata" mesaj={hata} yenile={yenile} /> : iletiMetni ? <p className="tc-ie-not" data-uyari={ileti?.ton === 'kotu' || undefined} role={ileti?.ton === 'kotu' ? 'alert' : 'status'}><Simge ad={ileti?.ton === 'kotu' ? 'alert' : 'flag'} boyut="k" /><span>{iletiMetni}</span></p> : null}</div>;
   const pencereOgesi = <Pencere acik={pencere !== null} kapat={() => pencereYaz(null)} baslik={pencere?.baslik ?? ''}>{pencere?.icerik}</Pencere>;
 
   if (dar) {

@@ -183,6 +183,27 @@ describe('mal kabul terminali (3388 a)', () => {
     expect(screen.queryByText('Tamamlandı')).toBeNull();
   });
 
+  it('5416: kabulün uyarısı sıradaki işe geçince de, liste boşalınca da uyarı rengindedir', async () => {
+    const UYARI = 'Araç bu malı almaya gidecek görünüyor (ORN Kamyonet).';
+    const fason = satir(41, 'ORN Flanş', 'hizmet', { isEmriId: 77, emirNo: 'ORN-UE-1' });
+    for (const kalan of [[satir(31, 'ORN Çubuk', 'hammadde')], []]) {
+      cleanup();
+      localStorage.clear();
+      let yazildi = false;
+      ac(false, ['stok.giris'], (yol) => {
+        if (yol === '/stok/mal-kabul') { yazildi = true; return json({ belge: BELGE, hareketIdler: [1], uyarilar: [UYARI] }); }
+        return yol.startsWith('/stok/acik-siparis-satirlari') ? json({ satirlar: yazildi ? kalan : [fason, ...kalan] }) : null;
+      });
+      await listeHazir(LISTE);
+      await bas('Kabulü başlat');
+      await bas('Kabul +1', 3);
+      await bas(/Hedef doldu/, 2);
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Fason dönüşünü bitir' })).getByRole('button', { name: /Kabulü yaz/ }));
+      await waitFor(() => expect(screen.queryByText('ORN Flanş')).toBeNull());
+      expect((await screen.findByText(new RegExp('almaya gidecek görünüyor'))).closest('.tc-ie-not')?.hasAttribute('data-uyari')).toBe(true);
+    }
+  });
+
   it('sayım cihazda saklanır; önceki sürümde duraklatılmış iş sayısıyla gelir, "Devam et" ile sürer', async () => {
     ac();
     await listeHazir(LISTE);

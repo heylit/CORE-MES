@@ -94,7 +94,7 @@ export function MalKabulTerminali({ dar, yan }: { dar: boolean; yan: boolean }) 
       bitir={(b) => {
         const k = kaynak(b.is.anahtar);
         if (k?.tur !== 'fason') return;
-        b.ac('Fason dönüşünü bitir', <FasonKabulOnayi is={k} kabul={b.sayim.sayilan} vazgec={b.kapat} yazildi={(m, acikKaldi) => { b.bitti(acikKaldi || (k.hedef !== null && b.sayim.sayilan < k.hedef)); b.bildir(m); }} />);
+        b.ac('Fason dönüşünü bitir', <FasonKabulOnayi is={k} kabul={b.sayim.sayilan} vazgec={b.kapat} yazildi={(m, acikKaldi, uyarili) => { b.bitti(acikKaldi || (k.hedef !== null && b.sayim.sayilan < k.hedef)); b.bildir(m, uyarili ? 'kotu' : 'iyi'); }} />);
       }}
       rozet={(is) => (kaynak(is.anahtar)?.tur === 'satin-alma' && bekleyenler.length > 0 ? { metin: 'Etiket bekliyor', simge: 'tag' } : null)}
       kabulTusu={(b) => {
