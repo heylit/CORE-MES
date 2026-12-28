@@ -2,6 +2,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { durumOku } from './durum.ts';
 import type { Durum, Emir, Is } from './durum.ts';
+import { hazirlikEksik } from './hazirlik.ts';
 import { islemBul } from './islemler.ts';
 import type { Istek } from './islemler.ts';
 import type { KopyaVt } from './kopya.ts';
@@ -43,7 +44,8 @@ function yollar(tur: Karsilastirma, d: Durum, sec: (n: number) => number): Yolla
     case 'tek-tek-say': return isId === undefined ? null : { ilk: [say(isId, 1), say(isId, 1)], ikinci: [say(isId, 2)] };
     case 'hatali-ayir-iptal': return isId === undefined ? null : { ilk: [(b) => kur('hatali-ayir', { ...b, d: adimda(b.d, isId) }), (b) => kur('hatali-iptal', { ...b, d: { ...b.d, hatalilar: b.d.hatalilar.filter((h) => !hatali.has(h.id)) } })], ikinci: [] };
     case 'bitir-geri-al': {
-      const x = calisan[sec(calisan.length)]?.i.id;
+      const biten = calisan.filter(({ e, i }) => e.isler.every((o) => o.sira >= i.sira || o.durum === 'tamam'));
+      const x = biten[sec(biten.length)]?.i.id;
       return x === undefined ? null : { ilk: [(b) => kur('bitir', { ...b, d: adimda(b.d, x) }), (b) => kur('bitisi-geri-al', { ...b, d: { ...b.d, emirler: b.d.emirler.map((e) => ({ ...e, isler: e.isler.filter((i) => i.id === x) })) } })], ikinci: [] };
     }
     case 'gonder-geri-cek': {
@@ -54,7 +56,11 @@ function yollar(tur: Karsilastirma, d: Durum, sec: (n: number) => number): Yolla
     case 'iki-sirayla-teslim': {
       const [x, y] = d.yoldakiler.map((t) => t.id);
       if (x === undefined || y === undefined) return null;
-      const al = (id: number): Komut => (b) => kur('teslim-al', { ...b, d: { ...b.d, yoldakiler: b.d.yoldakiler.filter((t) => t.id === id) } });
+      // Depoya geleni operatör alamaz; müdür ikisini de alır.
+      const al = (id: number): Komut => (b) => {
+        const i = kur('teslim-al', { ...b, d: { ...b.d, yoldakiler: b.d.yoldakiler.filter((t) => t.id === id) } });
+        return i === null ? null : { ...i, hesap: 'ornek.mudur' };
+      };
       return { ilk: [al(x), al(y)], ikinci: [al(y), al(x)] };
     }
   }
@@ -69,10 +75,14 @@ export function beklenenFark(tur: Karsilastirma, f: { yer: string; beklenen: str
   return f.yer === kol || f.gelen === 'bekliyor, sağlam 0, firmada 0';
 }
 
-export interface KarsilikSonucu { tur: Karsilastirma; tohum: number; ihlaller: Ihlal[]; iz: string[]; denenmedi: string | null; sureMs: number }
+export interface KarsilikSonucu { tur: Karsilastirma; tohum: number; ihlaller: Ihlal[]; iz: string[]; denenmedi: string | null; hazirlikEksik: boolean; sureMs: number }
 
+// Rastgele dizi iki teslimi aynı anda yolda pek bırakmaz; kaydı eksikse iki adımdan biri onu yapar.
+const HAZIRLAYAN: Partial<Record<Karsilastirma, string>> = { 'iki-sirayla-teslim': 'teslim-gonder' };
+
+interface Kosmadi { neden: string; hazirlik: boolean }
 // Kayıt bulunana kadar dizi uzar; iki yol aynı tohumla, ayrı temiz kopyalarda aynı noktaya gelir.
-async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number }, yol: keyof Yollar, iz: string[]): Promise<Record<string, string> | string> {
+async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number }, yol: keyof Yollar, iz: string[]): Promise<{ ozet: Record<string, string> } | Kosmadi> {
   const r = rastgeleUret(a.tohum ^ 0x2c1b3c6d);
   const uretici = ureticiAc(a.tohum);
   const bugun = tesisGunu(Date.now());
@@ -83,32 +93,36 @@ async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number }, yol: 
     const d = await durumOku(o.vt);
     const y = i < enAz ? null : yollar(a.tur, d, (n) => (n <= 0 ? 0 : r.aralik(0, n - 1)));
     if (y !== null) {
-      for (const k of y[yol]) {
+      for (const [sirasi, k] of y[yol].entries()) {
+        // Yalnız birinci yolun ilk komutu hazırlığa bakar; sonrakinin reddi karşı işlemin bulgusudur.
+        const hazirlik = yol === 'ilk' && sirasi === 0;
         const istek = k({ d: await durumOku(o.vt), kimlik, bugun });
-        if (istek === null) return 'karşı işlemin kaydı bulunamadı';
+        if (istek === null) return { neden: 'karşı işlemin kaydı bulunamadı', hazirlik };
         const c = await gonder(o.istemci, istek);
         iz.push(`${yol} ${istek.yol} ${c.sonuc} ${c.ileti}`.trim());
-        if (c.sonuc !== 'kabul') return `işlem kabul edilmedi: ${c.ileti}`;
+        if (c.sonuc !== 'kabul') return { neden: `işlem kabul edilmedi: ${c.ileti}`, hazirlik: hazirlik && c.sonuc === 'ret' };
       }
-      return durumOzeti(await durumOku(o.vt));
+      return { ozet: durumOzeti(await durumOku(o.vt)) };
     }
-    const x = uretici.sonraki({ d, kimlik, bugun });
-    if (x === null) break;
-    await gonder(o.istemci, x.istek);
+    const b = { d, kimlik, bugun };
+    const ad = i >= enAz && i % 2 === 1 ? HAZIRLAYAN[a.tur] : undefined;
+    const istek = (ad === undefined ? null : kur(ad, b, [r.aralik(0, 999), r.aralik(0, 999), r.aralik(0, 999), r.aralik(0, 999)])) ?? uretici.sonraki(b)?.istek ?? null;
+    if (istek === null) break;
+    await gonder(o.istemci, istek);
   }
-  return 'uygun kayıt oluşmadı';
+  return { neden: 'uygun kayıt oluşmadı', hazirlik: true };
 }
 
 export async function karsilikKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: Karsilastirma; tohum: number }): Promise<KarsilikSonucu> {
   const bas = Date.now();
-  const s: KarsilikSonucu = { tur: a.tur, tohum: a.tohum, ihlaller: [], iz: [], denenmedi: null, sureMs: 0 };
+  const s: KarsilikSonucu = { tur: a.tur, tohum: a.tohum, ihlaller: [], iz: [], denenmedi: null, hazirlikEksik: false, sureMs: 0 };
   const sonuc: Record<string, string>[] = [];
   for (const yol of ['ilk', 'ikinci'] as const) {
     const o = await ortamAc(a.sinanan, a.kopya, a.ad);
     try {
       const x = await yoluKos(o, a, yol, s.iz);
-      if (typeof x === 'string') { s.denenmedi = x; break; }
-      sonuc.push(x);
+      if ('neden' in x) { if (x.hazirlik) hazirlikEksik(s, x.neden); else s.denenmedi = x.neden; break; }
+      sonuc.push(x.ozet);
     } finally { await o.kapat(); }
   }
   const [ilk, ikinci] = sonuc;
