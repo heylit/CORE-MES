@@ -249,6 +249,9 @@ export const acikAdimSemasi = z.object({
 });
 
 // Onaylı kapanışın sonucu (1082 a); emir okumaları da taşıdığı için burada.
+// Emrin sonucu belli olmamış hatalı parçaları. bitti: emrin ve bitmiş hatalı kollarının sağlamı.
+export const bekleyenHataliSemasi = z.object({ bitti: z.number().int().nonnegative(), karar: z.number().int().nonnegative(), islenen: z.number().int().nonnegative() });
+export type BekleyenHatali = z.infer<typeof bekleyenHataliSemasi>;
 export const KAPANIS_SONUCLARI = ['tamamlandi', 'saglamsiz'] as const;
 
 // 3050 a: emri bekletmenin nedenleri. Bekletme emrin durumu değildir, üstünde bir işarettir (emrin durumu ve sayıları değişmez).
@@ -300,6 +303,8 @@ export const emirSemasi = z.object({
   baslatilabilirAdimlar: z.array(KIMLIK).optional(),
   // Kapanış iki onayla tamamlandıysa dolu; açık kapanışta ve kapanışa girmeyen emirde null. İsteğe bağlı: yalnız izleme ve biten listeleri doldurur.
   kapanisSonucu: z.enum(KAPANIS_SONUCLARI).nullable().optional(),
+  // 5439: bitmiş emrin sonucu belli olmamış hatalı parçaları; yoksa alan gelmez. Emir hepsi sonuçlanana kadar açık listededir.
+  bekleyenHatali: bekleyenHataliSemasi.optional(),
   // 3050 a: emir beklemedeyse neden, not, kim, ne zaman; değilse null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   bekletme: bekletmeSemasi.nullable().optional(),
   // Önceki adımlarda parçaların hepsi hurda ya da red olduğu için sıradaki adıma sağlam parça kalmadı: 'hepsi' emrin yapacağı iş yok, 'dal'
@@ -426,6 +431,8 @@ export const emirAyrintiCevabi = z.object({
 });
 export const ILERLEME_ESASLARI = ['sure', 'adet', 'adim'] as const;
 const yuzdeSemasi = z.number().int().min(0).max(100);
+// 5439: aynı operasyonda sonradan bitirilen hatalı parçalar (kabul edilen ya da tekrar işlenen); adımın kendi sayımına girmez. Yoksa gelmez.
+const sonradanSemasi = z.number().int().positive().optional();
 // hedef: adımın işleyeceği adet (önceki biten adımın kaybı düşülmüş); yapilan: biten adımda kapanış sağlamı, çalışanda canlı sağlam sayacı.
 // dal: çok katmanlı emirde alt parçanın dal adı ("K1"); kök adımında null.
 export const emirIlerlemesiSemasi = z.object({
@@ -433,7 +440,7 @@ export const emirIlerlemesiSemasi = z.object({
   rota: yuzdeSemasi,
   adimlar: z.array(z.object({
     opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), durum: z.lazy(() => isEmriDurumu),
-    hedef: z.number().int().nonnegative(), yapilan: z.number().int().nonnegative(), yuzde: yuzdeSemasi,
+    hedef: z.number().int().nonnegative(), yapilan: z.number().int().nonnegative(), yuzde: yuzdeSemasi, sonradan: sonradanSemasi,
   })),
 });
 export type EmirIlerlemesi = z.output<typeof emirIlerlemesiSemasi>;
@@ -1943,6 +1950,7 @@ export const adimDurumuCevabi = z.object({
     hedef: z.number().int().nonnegative(),
     yapilan: z.number().int().nonnegative(),
     yuzde: yuzdeSemasi,
+    sonradan: sonradanSemasi,
     sistemStatusu: adimStatusu,
     // Sistem statüsünün nedenleri, önce gelen önce; boş olabilir.
     nedenler: z.array(z.string()),
@@ -2033,6 +2041,7 @@ export const adimMatrisiCevabi = z.object({
       hedef: z.number().int().nonnegative(),
       yapilan: z.number().int().nonnegative(),
       yuzde: yuzdeSemasi,
+      sonradan: sonradanSemasi,
       sistemStatusu: adimStatusu,
       elle: z.object({ statu: adimStatusu, not: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: zamanSemasi }).nullable(),
       // 3741: hücrede "şablondan N fark": bu operasyona özel şablon farkları ile elle eklenen (şablon dışı) hazırlık maddelerinin toplamı.

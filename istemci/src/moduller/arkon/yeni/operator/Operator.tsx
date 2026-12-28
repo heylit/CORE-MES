@@ -89,6 +89,7 @@ import {
   acilisIsSirasi, acilistaKisininIsi, emirdeSeciliMakineler, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, tekilIletiler, yuzenBildirimVarMi,
   cubukDugmeleri, devirBasligi, devirNotuAnahtari, sunucuIsEmriId, tmiOpNo, vardiyaBasiKayittan, vardiyaHedefiSatiri, DEVAM_ET, eksikBittiMi, tmiIsEmriId, telefonSekmeleri, gorunumSekmesi, BOS_ISTASYON,
+  devamBilgisi, devamToplami, gelenParcaMetni,
 } from './kurallar.ts';
 import {
   CagriDugmesi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, Konfeti, numuneBildirimleri, PlanBandi,
@@ -1731,10 +1732,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const sayiyiAc = eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null;
   // 5349: iş kartı yokken (iş bitti, kalite görünümü) satır kendi başına durur.
   const hataliSatiri = pv ? null : <HataliTeslimSatiri istasyonKodu={MACHINE || null} uretimEmriId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} />;
+  const devam = devamBilgisi(o.pkg);
   // İş yokken sayılacak bir şey yoktur; uydurma 0 ve kapalı düzeltme tuşları çizilmez.
   const sayacKarti = o.empty ? null : (
     <SayacKarti is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} yanEtiket={hataliSayisi === undefined ? 'Hurda' : 'Hatalı'} hatali={hataliSayisi === undefined ? o.scrap : hataliSayisi}
-      kalan={hedefVar ? kalanIs : null} toplam={isToplami} cevrim={cevrim} not={hatalininNotu !== null ? { metin: hatalininNotu, uyari: false } : parcaYok ? { metin: 'Önceki adımdan sağlam parça gelmedi', uyari: true } : vHedef === null ? null : { metin: vHedef.metin, uyari: vHedef.geride }}
+      kalan={hedefVar ? kalanIs : null} toplam={isToplami} cevrim={cevrim} not={hatalininNotu !== null ? { metin: hatalininNotu, uyari: false } : parcaYok ? { metin: 'Önceki adımdan sağlam parça gelmedi', uyari: true } : devam !== null ? { metin: `${gelenParcaMetni(o.target)}. ${devamToplami(devam, o.good)}`, uyari: false } : vHedef === null ? null : { metin: vHedef.metin, uyari: vHedef.geride }}
       hataliSatiri={hataliSatiri} duzelt={sayiyiAc} geriAl={tusGeriAl === null ? null : { metin: tusGeriAl.metin, is: o.no, yap: tusGeriAl.yap }} />
   );
   // 4695: eksik adetle bitirilmiş işin büyük tuşu "Devam et"tir; sıradaki iş ikincil sıradadır.
@@ -1743,7 +1745,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const hurdaTusu = tuslar.find((t) => t.simge === 'trash') ?? null;
   const isDuzeni = isEkraniDuzeni(gorunenHal(o), {
     beklemede: bekletmeKilitli || (eksikBitti && yenidenAciliyor), hedefDolu, hedefKipi, iyiVar: iyiTusu !== null, hurdaVar: hurdaTusu !== null, smartesSayim: smartesSayimi(o), smartesIs,
-    eksikBitti, eksikAdet: kalanIs, parcaYok, hedefsiz: !(o.target > 0) && !parcaYok,
+    gelen: devam !== null, eksikBitti, eksikAdet: kalanIs, parcaYok, hedefsiz: !(o.target > 0) && !parcaYok,
   });
   const toplu = eylemVar('toplu') ? (
     <TopluGiris key={taslakAnahtari} taslak={{ oku: () => taslakOku('toplu'), yaz: (t) => taslakYaz('toplu', t) }} kalan={hedefKipi !== 'durdur' || (o.target <= 0 && !parcaYok) ? null : kalanIs} oneri={o.target > 0 ? kalanIs : null} kapali={kapali} nedenler={hataliTmi ? hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg) : ayarlar.hurdaNedenleri} hurdaEtiketi={hataliTmi ? 'Hatalı' : 'Hurda'}

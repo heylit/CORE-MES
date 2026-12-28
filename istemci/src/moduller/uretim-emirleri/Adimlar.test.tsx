@@ -4,6 +4,9 @@ import type { Canli, Emir, EmirAyrintiCevabi, EmirAdimi, IzlemeEmri, IzlemeListe
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { bekleyenHataliMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { asamaSirasi } from './EmirAyrintisi.tsx';
+import { adimAdedi } from './gorunum.ts';
 
 const IST = { id: 3, ad: 'Deneme Tezgah 1' };
 const TEMEL = {
@@ -81,6 +84,15 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
     expect(screen.getByText('Üretimi bitti', { selector: '.tc-rozet' })).toBeTruthy();
     expect(kutu('Biten ürün')).toEqual({ deger: '12 / 10', alt: 'Hurda 3' });
     expect(kutu('Şu an')).toEqual({ deger: 'Bütün adımlar bitti', alt: 'Emir adedinden 2 fazla' });
+  });
+
+  it('5439: hatalı parçası sonuçlanmamış emir bitmiş görünmez; bekleyen adetler yazar, kapanış onayına geçmez', async () => {
+    const bitti = { ...basladi(4, { ...CANLI, calisma: null, saglam: 6, hurda: 0 }), durum: 'bitti' as const, bitis: '2026-10-06T11:00:00+00:00', saglamAdet: 6, bitenUrun: { adet: 6, opNo: null } };
+    await ayrintiAc({ ...bitti, bekleyenHatali: { bitti: 6, karar: 4, islenen: 1 } });
+    expect(kutu('Şu an')).toEqual({ deger: bekleyenHataliMetni({ bitti: 6, karar: 4, islenen: 1 }), alt: 'Emir hepsi sonuçlanınca kapanır' });
+    expect(screen.queryByText('Bütün adımlar bitti')).toBeNull();
+    expect([asamaSirasi({ durum: 'bitti', bekleyenHatali: { bitti: 6, karar: 1, islenen: 0 } }), asamaSirasi({ durum: 'bitti' })]).toEqual([3, 4]);
+    expect([adimAdedi({ yapilan: 6, hedef: 6 }), adimAdedi({ yapilan: 6, hedef: 6, sonradan: 1 })]).toEqual(['6 / 6', '6 + 1 = 7']);
   });
 
   it('planlı: sayaç ve duruş yok, sağlam adet "—"', async () => {

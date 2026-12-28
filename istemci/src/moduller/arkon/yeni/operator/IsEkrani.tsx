@@ -7,6 +7,7 @@ import type { DurumOzeti } from './DurumGostergesi.tsx';
 import { GecenSure } from './DurumSuresi.tsx';
 import { biterAni, parcaSuresi, tempo, uzunSayi, type IsEkraniDuzeni } from './is-ekrani.ts';
 import { BOS_ISTASYON, tonDurumu, type DurumDugmesi, type TekTusOgesi } from './kurallar.ts';
+import { IsNo } from './IsNo.tsx';
 import type { CevrimOlcer, SayimTusu } from './Parcalar.tsx';
 import type { Is } from './tipler.ts';
 import { DUZELT_KILIDI_MS, TUS_KILIDI_MS, useTusKilidi } from './tus-kilidi.ts';
@@ -27,7 +28,7 @@ export function DurumBandi({ is, oz, since, adim, makine, ac, rotaAc, children }
           <b>{is.part || is.no}</b>{is.urgent ? <strong className="tc-ie-acil">Acil</strong> : null}<small>{[is.pkg?.partNo, rev].filter(Boolean).join(' ')}</small>
         </button>
         <div className="tc-ie-kimlik">
-          <h2>{is.no}</h2>
+          <h2><IsNo is={is} /></h2>
           <button type="button" onClick={rotaAc} aria-label={`Operasyon ${is.op || '—'} · rotayı aç`}>{is.op || '—'}{adim ? <span> · adım {adim.sira}/{adim.toplam}</span> : null}</button>
           {makine ? <span>{makine}</span> : null}{is.pkg?.proje ? <span className="tc-ie-proje">Proje {is.pkg.proje}</span> : null}
         </div>

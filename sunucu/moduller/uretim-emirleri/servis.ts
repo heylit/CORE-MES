@@ -26,7 +26,7 @@ import {
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimKalani, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
-  KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
+  bitisteBekleyenUyarisi, KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payHatalilariBul, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, ayrilanKol, bitenUrun, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
@@ -53,7 +53,7 @@ import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
 import * as sorgular from './sorgular.ts';
-import { bitisiGeriAlIhlali, GERI_AL_AYIRMA, GERI_AL_HURDAYLA_KAPANDI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
+import { bitisiGeriAlIhlali, smartesKolNumarasi, GERI_AL_AYIRMA, GERI_AL_HURDAYLA_KAPANDI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import { isGunuSayaci, surenBeklemeler } from './bekleme-kademe.ts';
 import { emirBeklemeleri, emreKatilanHurdaKararlari, kararBeklemesiniDenetle, musteriOnayiBekleyenler } from './karar-bekleyen.ts';
@@ -457,6 +457,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
   const adimlar = new Map<number, sorgular.IsEmriSatiri[]>();
   for (const i of await sorgular.isEmirleriGetir(db, satirlar.map((s) => s.id))) adimlar.set(i.uretimEmriId, [...(adimlar.get(i.uretimEmriId) ?? []), i]);
   const kapanislar = new Map((await sorgular.kapanisDurumlari(db, satirlar.map((s) => s.id))).map((k) => [k.uretimEmriId, kapanisSonucu(k.durum, k.saglamAdet)]));
+  const bekleyenler = new Map((await sorgular.bekleyenHatalilar(db, satirlar.filter((s) => s.durum === 'bitti').map((s) => s.id))).map(({ emirId, ...b }) => [emirId, b]));
   const birlesmeler = new Map((await sorgular.birlesmeHedefleri(db, satirlar.map((s) => s.id))).map((b) => [b.id, { id: b.hedefId, emirNo: b.hedefNo, hurda: b.hurda, ayrilan: ayrilanKol(b) }]));
   const bekletmeler = await bekletmeHaritasi(db, satirlar);
   const parcaRevizyonlari = await listeParcaRevizyonlari(db, satirlar.filter((s) => s.malzemeNo !== null).map((s) => s.id));
@@ -472,6 +473,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
       ...(parcaRevizyonlari.get(s.id) ?? {}),
       ...adimlardanGorunum(s, adimlar.get(s.id) ?? []),
       kapanisSonucu: kapanislar.get(s.id) ?? null,
+      ...(bekleyenler.has(s.id) ? { bekleyenHatali: bekleyenler.get(s.id)! } : {}),
       birlestigiEmir: birlesmeler.get(s.id) ?? null,
       istasyon: istasyonId === null ? null : adli(adlar.istasyon, istasyonId, 'İstasyon'),
       acan: adli(adlar.kisi, acanId, 'Kişi'),
@@ -909,10 +911,11 @@ export async function emrinIlerlemesi(db: Db, emirId: number, adet: number) {
 // Adımı olmayan emir haritada yoktur. Sorgu sayısı emir sayısıyla büyümez.
 export async function emirlerinIlerlemesi(db: Db, emirler: readonly { id: number; adet: number }[]) {
   const girdiler = await ilerlemeGirdileri(db, emirler.map((e) => e.id));
+  const sonradan = await sorgular.hataliKollarinSaglami(db, [...girdiler.keys()]);
   const sonuc = new Map<number, ReturnType<typeof emirIlerlemesi>>();
   for (const { id, adet } of emirler) {
     const g = girdiler.get(id);
-    if (g !== undefined) sonuc.set(id, emirIlerlemesi(adet, g.adimlar, ILERLEME_ESASI, g.kollar));
+    if (g !== undefined) sonuc.set(id, emirIlerlemesi(adet, g.adimlar, ILERLEME_ESASI, g.kollar, new Map(sonradan.flatMap((x) => (x.emirId === id ? [[x.opNo, x.adet] as const] : [])))));
   }
   return sonuc;
 }
@@ -1624,7 +1627,8 @@ export async function emirBitir(
   await sorgular.bitisiYaz(db, id, emirKapanis, an);
   await emirBittiBildir(db, { uretimEmriId: id, saglamAdet: emirKapanis, kisiId });
   await ustKaydiKapat(db, id);
-  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...uyarilar, await emirEksiBitisUyarisi(db, emir)) };
+  const bekleyen = (await sorgular.bekleyenHatalilar(db, [id]))[0];
+  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(bekleyen === undefined ? null : bitisteBekleyenUyarisi(bekleyen), ...uyarilar, await emirEksiBitisUyarisi(db, emir)) };
 }
 
 // 4695: eksik adetle bitirilmiş adım yeniden açılır. Sayım, stok hareketi ve bitirme kaydı değişmez; iş duraklamış döner, makine ve kişi
@@ -1653,6 +1657,10 @@ export async function bitisiGeriAl(
     smartesten ? null : { hedef, sayilan: sayac.saglam + sayac.kararBekliyor },
     emir.durum === 'bitti' ? await geriAlinanKapanis(db, id, emir.bitis, hepsi, adim) : null);
   if (ihlal !== null) throw cakisma(ihlal);
+  if (smartesten && sayac.saglam + sayac.kararBekliyor >= hedef) {
+    const kollar = await sorgular.operasyonuBekleyenKollar(db, id, adim.opNo);
+    if (kollar.length > 0) throw cakisma(smartesKolNumarasi(kollar));
+  }
   const kayit = await sorgular.sonBitirmeKaydi(db, adim.id);
   if (kayit === null || adim.bitis === null || adim.baslama === null) throw cakisma(GERI_AL_TERMINALDEN_DEGIL);
   const telafi = await sorgular.acikTelafi(db, id);
@@ -1685,9 +1693,9 @@ export async function bitisiGeriAl(
 // Kapanış kaydı kilitlenir ve sürümü artar: açık onay ekranı eski sürümle yazamaz. Emir son adımının bitiş anıyla bitmediyse planlamadan
 // kapatılmıştır.
 async function geriAlinanKapanis(db: Db, id: number, bitis: string | null, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<GeriAlinanKapanis> {
-  const k = await sorgular.kapanisBul(db, id, true);
+  const k = await sorgular.kapanisBul(db, await sorgular.hataliKolunEmri(db, id), true) ?? await sorgular.kapanisBul(db, id, true);
   const onayVar = k !== null && (k.durum === 'tamam' || k.kaliteKisiId !== null || k.mudurKisiId !== null);
-  if (k !== null && !onayVar) await sorgular.kapanisSurumuArtir(db, id, k.surum);
+  if (k !== null && !onayVar) await sorgular.kapanisSurumuArtir(db, k.uretimEmriId, k.surum);
   const kontrol = hepsi.find((i) => i.sira > adim.sira && i.durum === 'tamam' && kontrolAdimiMi(i));
   return { onayVar, elleKapandi: !hepsi.some((i) => i.bitis === bitis), bitenKontrolOpNo: kontrol?.opNo ?? null };
 }
