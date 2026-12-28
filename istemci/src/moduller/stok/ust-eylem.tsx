@@ -422,7 +422,7 @@ function Kutucuk({ simge, baslik, kisa, alt = null, gizliAlt = null, sayi, vurgu
 // Bu arada alınmışsa geri çekilemez: neden söylenir, liste yenilenir.
 function GonderilenTeslim({ t }: { t: Teslim }) {
   const iptal = useStokKomutu((g: { surum: number }) => api.post(`/stok/teslimler/${t.id}/iptal-et`, g), `${t.no} geri çekildi.`);
-  const geriAl = useStokKomutu((g: { surum: number }) => api.post(`/stok/teslimler/${t.id}/geri-al`, g), `${t.no} geri alındı.`);
+  const geriAl = useStokKomutu((g: { surum: number }) => korumaliPost(`/stok/teslimler/${t.id}/geri-al`, g), `${t.no} geri alındı.`);
   const istemci = useQueryClient();
   return (
     <TeslimSatiri t={t} sade>
