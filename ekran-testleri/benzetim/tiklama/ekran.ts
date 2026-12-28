@@ -59,8 +59,8 @@ export async function cihazAc(tarayici: Browser, hesap: Hesap, secenek: { istasy
   return { sayfa, baglam, hatalar };
 }
 
-export async function sayfaAc(sayfa: Page, yol: string): Promise<void> {
-  await sayfa.goto(yol, { waitUntil: 'domcontentloaded' });
+export async function sayfaAc(sayfa: Page, yol: string, sure?: number): Promise<void> {
+  await sayfa.goto(yol, { waitUntil: 'domcontentloaded', ...(sure === undefined ? {} : { timeout: sure }) });
 }
 
 // Bir süre dokunulmayan terminal uzak görünüme geçer ve düğmeleri örter; operatör ekrana dokunup döner.
