@@ -90,19 +90,19 @@ export function KategoriAyarlari() {
   const hucre = (sutun: DuzenSutunu): Sutun<Satir> => ({
     anahtar: sutun.anahtar, baslik: sutun.baslik, sirala: false, kartta: true, hucre: (s) => {
       const icerik = h.hucre(s, sutun, { hata: hatalar[`${s.k}:${sutun.anahtar}`] });
-      return sutun.anahtar === 'kalem' && s.butceKalemi === null ? <span className="sa-kat-eksik">{icerik}<Rozet ton="uyari" gorunum="cizgi">Seçilmedi</Rozet></span> : icerik;
+      return sutun.anahtar === 'kalem' && s.butceKalemi === null ? <span className="sa-kat-eksik">{icerik}<small>Seçilmedi</small></span> : icerik;
     },
   });
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'ad', baslik: 'Kategori', sirala: false, hucre: (s) => (
-      <span className="sa-kat-ad"><b>{s.ad}</b>{s.kural === null ? <Rozet ton="pasif">Eski ad</Rozet> : s.kural.kapali ? <Rozet ton="pasif">Kapalı</Rozet> : null}</span>
+      <span className="sa-kat-ad">
+        <b>{s.ad}</b>{s.kural === null ? <Rozet ton="pasif">Eski ad</Rozet> : s.kural.kapali ? <Rozet ton="pasif">Kapalı</Rozet> : null}
+        {s.kural !== null && <small><code>{s.kural.onKod}</code> · <span>{TUR_ADLARI[s.kural.tur]}</span></small>}
+      </span>
     ) },
-    { anahtar: 'kod', baslik: 'Ön kod', mono: true, kirilmaz: true, sirala: false, kartta: true, hucre: (s) => s.kural?.onKod ?? null },
-    // Burada seçilen sütunlar önde: dar ekranda yana kayan, pencereden değişen iki sütundur.
     ...duzen.map(hucre),
     { anahtar: 'acan', baslik: 'Kim açar', sirala: false, kartta: true,
       hucre: (s) => (s.kural === null ? 'Yeni talepte seçilmez' : acanlar(s.kural) || 'Yalnız satın alma ve onaylayanlar') },
-    { anahtar: 'tur', baslik: 'Tür', sirala: false, kartta: true, hucre: (s) => (s.kural === null ? null : TUR_ADLARI[s.kural.tur]) },
     { anahtar: 'duzenle', baslik: '', eylem: true, sirala: false, csv: false, hucre: (s) => (s.kural === null ? null
       : <Dugme simge="edit" aria-label={`${s.ad} kategorisini düzenle`} title="Düzenle" onClick={() => { ac(s.kural); }} />) },
   ];

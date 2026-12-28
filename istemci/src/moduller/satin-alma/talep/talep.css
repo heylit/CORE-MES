@@ -412,9 +412,11 @@
 .sa-tl-kalem > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .sa-tl-kalem > span:last-child { white-space: normal; overflow-wrap: anywhere; }
 .sa-taleplerim .tc-tablo tr[data-tur~="eslesen"] > td[data-sutun="talep"] { font-weight: 600; box-shadow: inset 2px 0 0 var(--hazard); }
-/* Menü açıkken 1280'de, menü daralınca 985'te Talep, Durum ve termin kaydırmadan görünsün diye Talep daralır. */
+/* Menü açıkken 1280'de Talep, Durum, tarihler ve iki onay kaydırmadan görünsün: Talep daralır, tarih başlıkları ve uzun durum iki satıra iner. */
 @media (min-width: 768px) and (max-width: 1439px) {
-  .sa-taleplerim [data-kaydir] td[data-sutun="talep"] .tc-tablo-kes { max-inline-size: calc(var(--menu-genis) * .65); }
+  .sa-taleplerim [data-kaydir] td[data-sutun="talep"] .tc-tablo-kes { max-inline-size: calc(var(--menu-genis) * .6); }
+  .sa-taleplerim [data-kaydir] th:is([data-sutun="ihtiyac"], [data-sutun="termin"]) .tc-tablo-sirala { inline-size: min-content; white-space: normal; text-align: start; }
+  .sa-taleplerim [data-kaydir] td[data-sutun="durum"] .tc-rozet { max-inline-size: calc(var(--menu-genis) * .5); white-space: normal; }
 }
 /* Listenin en yeni taleplerden kurulduğunu söyleyen satır. */
 .sa-tl-eski { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-start: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
