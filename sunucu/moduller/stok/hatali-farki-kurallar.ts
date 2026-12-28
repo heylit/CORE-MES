@@ -47,8 +47,8 @@ export function payMetni(miktar: bigint, p: { beklenen: bigint; adet: number; bi
 }
 export const cikisEngeli = (lotNo: string, pay: string, tarih: string): string =>
   `${lotNo} parçasından ${pay} ${tarih} tarihinde stoktan çıkarılmış. Stok Merkezi, Hareketler'den o çıkışı geri alın, sonra yeniden karar verin. Çıkış geri alınamıyorsa karar hurda olmalı.`;
-export const eksikDuzeldi = (lotNo: string, pay: string): string => `${lotNo} sayımda ${pay} eksik yazılmıştı; karar stokta düzeltti.`;
-export const fazlaDuzeldi = (lotNo: string, pay: string): string => `${lotNo} sayımda ${pay} fazla yazılmıştı; karar stokta düzeltti.`;
+export const eksikDuzeldi = (lotNo: string, pay: string): string => `${lotNo} sayımda ${pay} eksik yazılmıştı; stokta düzeltildi.`;
+export const fazlaDuzeldi = (lotNo: string, pay: string): string => `${lotNo} sayımda ${pay} fazla yazılmıştı; stokta düzeltildi.`;
 export const karsilikIlerledi = (lotNo: string, ustNo: string, pay: string): string =>
   `${lotNo} parçasının ${pay} kadarı sayımda ${ustNo} lotuna yazılmış ve ilerlemiş; stokta ayrıca aranmadı.`;
 export const cikisBirlesti = (pay: string, karar: KaliteKarariLotu): string =>

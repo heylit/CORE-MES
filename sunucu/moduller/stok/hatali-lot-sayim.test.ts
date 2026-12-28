@@ -79,7 +79,7 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
         await sayVeOnayla(x, x.ist[0]!.konum, [...(saglam === null ? [] : [[h.lot, saglam] as const]), [h.hLot!, hataliSayilan]]);
         const r = await karar(h.kayit, k);
         assert.equal(await stok(x), await beklenen(k));
-        assert.match(r.uyari ?? '', /sayımda 1 adet (eksik|fazla) yazılmıştı; karar stokta düzeltti\./);
+        assert.match(r.uyari ?? '', /sayımda 1 adet (eksik|fazla) yazılmıştı; stokta düzeltildi\./);
         await defterTutar(x);
         await eksiYok(x);
       });
@@ -90,7 +90,7 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
       await sayVeOnayla(x, x.ist[0]!.konum, [[h.hLot!, '3']]);
       const r = await karar(h.kayit, k);
       assert.equal(await stok(x), await beklenen(k, { hataliAdet: 3 }));
-      assert.doesNotMatch(r.uyari ?? '', /düzeltti/);
+      assert.doesNotMatch(r.uyari ?? '', /düzeltildi/);
     });
     test(`A13: istasyonda 2 sayıldı, ikisi de kaliteye gitti, ${k}`, async () => {
       const { x, h } = await hataliKur();
@@ -213,6 +213,51 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
     assert.equal((await geriAl(c)).durum, 200);
     assert.equal((await kaliteye(h.kayit)).teslimler.length, 1);
   });
+  for (const k of KARARLAR) {
+    test(`yanlış sayım sonradan düzeltildi, sonra ${k}: ilk sayım karşılık sayılmaz; yeniden aynı yanlış yazıldıysa sayılır`, async () => {
+      for (const [m, ...saglamlar] of [['0', '10', '9'], ['2', '8', '9'], ['0', '10', '9', '10'], ['2', '8', '9', '8']] as const) for (const kalitede of [false, true]) {
+        if (kalitede && m === '2') continue;
+        const [{ x, h }, sade] = [await hataliKur(), await hataliKur()];
+        await sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, saglamlar[0]], [h.hLot!, m]]);
+        for (const s of saglamlar.slice(1)) await sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, s]]);
+        for (const y of [h, sade.h]) {
+          if (kalitede) for (const t of (await kaliteye(y.kayit)).teslimler) await al(t);
+          await karar(y.kayit, k);
+        }
+        assert.equal(await stok(x), await stok(sade.x), `-H ${m}, sağlam ${saglamlar.join(', ')}${kalitede ? ', kaliteye götürüldü' : ''}`);
+        await defterTutar(x);
+        await eksiYok(x);
+      }
+    });
+  }
+  test('kardeş hatalının sayımı ötekinin karşılığını geri almış sayılmaz', async () => {
+    const kur2 = async () => { const { x, h } = await hataliKur({ hataliAdet: 2 }); return { x, h, h2: await hatali(x.e, 1, h.lot) }; };
+    const [a, sade] = [await kur2(), await kur2()];
+    // Sağlam 7: ilk hatalının iki parçası sağlamda sayıldı; sonra sağlamdan bir parça ikinci hatalının yanında sayıldı.
+    await sayVeOnayla(a.x, a.x.ist[0]!.konum, [[a.h2.lot, '9'], [a.h.hLot!, '0']]);
+    await sayVeOnayla(a.x, a.x.ist[0]!.konum, [[a.h2.lot, '8'], [a.h2.hLot!, '2']]);
+    for (const y of [a, sade]) { await karar(y.h.kayit, 'hurda'); await karar(y.h2.kayit, 'hurda'); }
+    assert.equal(await stok(a.x), await stok(sade.x));
+    await defterTutar(a.x);
+    await eksiYok(a.x);
+  });
+  test('bölünen lotun bekleyen farkı sonradan onaylanmaz; düzeltme kısmi kararda ve kaliteye teslimde söylenir', async () => {
+    const a = await hataliKur({ hataliAdet: 3 });
+    await sayGonder(a.x, a.x.ist[0]!.konum, [[a.h.hLot!, '4']]);
+    await karar(a.h.kayit, 'hurda', { adet: 1, beklenenAdet: 3 });
+    const once = await stok(a.x);
+    const c = await onayla(a.x.ist[0]!.konum);
+    assert.deepEqual(c.map((y) => y.durum), [409]);
+    assert.equal(await stok(a.x), once);
+
+    const b = await hataliKur({ hataliAdet: 3 });
+    await sayVeOnayla(b.x, b.x.ist[0]!.konum, [[b.h.hLot!, '2']]);
+    assert.match((await karar(b.h.kayit, 'hurda', { adet: 1, beklenenAdet: 3 })).uyari ?? '', /sayımda 1 adet eksik yazılmıştı; stokta düzeltildi\./);
+
+    const d = await hataliKur();
+    await sayVeOnayla(d.x, d.x.ist[0]!.konum, [[d.h.hLot!, '0']]);
+    assert.match((await kaliteye(d.h.kayit)).uyari ?? '', /sayımda 1 adet eksik yazılmıştı/);
+  });
   test('A3: üç hatalıdan biri eksik sayıldı, 1 hurda ve 2 kabul', async () => {
     const [a, b] = [await hataliKur({ hataliAdet: 3 }), await hataliKur({ hataliAdet: 3 })];
     await sayVeOnayla(a.x, a.x.ist[0]!.konum, [[a.h.hLot!, '2']]);
@@ -315,7 +360,7 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
       await ortam.eskiKayitYap(x, h);
       await sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, '9']]);
       const r = await karar(h.kayit, k);
-      assert.doesNotMatch(r.uyari ?? '', /düzeltti/);
+      assert.doesNotMatch(r.uyari ?? '', /düzeltildi/);
       await defterTutar(x);
     }
   });
@@ -331,7 +376,7 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
       const y = await hataliKur();
       await sayVeOnayla(y.x, y.x.ist[0]!.konum, [[y.h.hLot!, '0']]);
       assert.equal((await geriAl(await sonHareket(y.h.hLot!, 'sayim_eksik'))).durum, 200);
-      assert.doesNotMatch((await karar(y.h.kayit, k)).uyari ?? '', /düzeltti/);
+      assert.doesNotMatch((await karar(y.h.kayit, k)).uyari ?? '', /düzeltildi/);
       assert.equal(await stok(y.x), await beklenen(k));
     }
   });

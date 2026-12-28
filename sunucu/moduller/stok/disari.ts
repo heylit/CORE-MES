@@ -413,7 +413,7 @@ export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: numbe
   return sonuc;
 });
 // 4877: kısmi kararda hatalı lotu ikiye bölünür (stok yazılmaz); çağıranın işleminde.
-export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<void> => akistan(db, 'kalite', () => servis.karantinaBol(db, g));
+export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<string | null> => akistan(db, 'kalite', () => servis.karantinaBol(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
 export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarariVeIlerleme> => akistan(db, 'kalite', async () => {
   const { ilerlet, ...sonuc } = await servis.karantinaKarariVeIlerleme(db, g);
