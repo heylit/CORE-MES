@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { DepoGonderimBilgisi } from '#paylasilan/sozlesme/stok.ts';
+import { AraclaGonderPenceresi } from './AraclaGonder.tsx';
+import { useFasonGonder, type FasonGonderimi } from './FasonGonder.tsx';
+import { istasyondanAlinacak, teslimEngeli } from './gonderim.ts';
+import { useIslem } from './ortak.tsx';
+import { DEPOCU, acEkran, json, ornekGonderim, sunucuKur } from './test-ortak.tsx';
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+// 5415 D8.7: teslim alınmamış parça gönderim penceresinde teslim alınır. Veriler uydurmadır.
+const TESLIM: NonNullable<DepoGonderimBilgisi['teslim']> = {
+  alir: true, siralar: [[{ istasyonda: false, adet: 4 }, { istasyonda: true, adet: 3 }]], yerler: [{ yer: 'Çıkış alanı: ORN Torna 1', adet: 2, birakan: 'ORN Operatör' }, { yer: 'ORN Torna 1 (bırakılmadı)', adet: 1, birakan: null }],
+};
+const G: FasonGonderimi = { birak: 'fason:9', kalemId: null, emir: 'ORN-UE-9-30', parca: 'ORN Flanş', firma: 'ORN Kaplama', siparis: null, adet: 7, adetSabit: false, erken: false };
+const SEVKIYATCI = { ...DEPOCU, islemler: DEPOCU.islemler.filter((i) => i !== 'stok.transfer') };
+
+function Ekran({ g }: { g: FasonGonderimi }) {
+  const f = useFasonGonder();
+  return <>{useIslem('sayfa.stok') && <button onClick={() => f.ac(g)}>Aç</button>}{f.pencere}</>;
+}
+async function pencereAc(ek: Partial<DepoGonderimBilgisi>, kisi: typeof DEPOCU = DEPOCU) {
+  const istekler = sunucuKur(kisi, {
+    'GET /stok/depo-gonderim': () => json(200, ornekGonderim({ tasima: 'firma', teslim: TESLIM, ...ek })), 'GET /sevkiyat/soforler': () => json(200, { soforler: [], sonSoforler: [] }),
+    'POST /stok/depo-gonderim': () => json(200, { kalemId: 77, hareketIdler: [7] }),
+  });
+  acEkran(<Ekran g={G} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Aç' }));
+  const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
+  await within(p).findByRole('radio', { name: 'Firma alır' });
+  return {
+    p, yazilan: () => istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde), dugmeler: () => [...p.querySelectorAll('.tc-pencere-alt button')].map((b) => b.textContent),
+    dugme: (ad: string) => within(p).getByRole<HTMLButtonElement>('button', { name: ad }), yaz: (m: string) => fireEvent.change(within(p).getByRole('textbox', { name: /Gidecek adet/ }), { target: { value: m } }),
+  };
+}
+
+describe('teslim al ve gönder', () => {
+  it('istasyondan alınacak adet: sunucunun verdiği sırayla, önündeki yetiyorsa sıfır, adet bilinmiyorsa istasyondakinin hepsi', () => {
+    const b = { teslim: TESLIM };
+    expect([4, 5, 7, 9, null].map((n) => istasyondanAlinacak(b, n))).toEqual([0, 1, 3, 3, 3]);
+    expect(istasyondanAlinacak({ teslim: null }, 5)).toBe(0);
+    // Sağlam parça istasyondayken alandaki şartlı sonra gider; birleştirmede en çok istasyondan alan dal sayılır.
+    const [ist, depo] = [{ istasyonda: true, adet: 3 }, { istasyonda: false, adet: 4 }];
+    expect([2, 4, null].map((n) => istasyondanAlinacak({ teslim: { ...TESLIM, siralar: [[ist, depo]] } }, n))).toEqual([2, 3, 3]);
+    expect(istasyondanAlinacak({ teslim: { ...TESLIM, siralar: [[depo, ist], [ist, depo]] } }, 5)).toBe(3);
+    expect([teslimEngeli(b, 3), teslimEngeli({ teslim: { ...TESLIM, alir: false } }, 0), teslimEngeli({ teslim: null }, 0)]).toEqual([null, null, null]);
+  });
+  it('düğme "Teslim al ve gönder" olur, parçanın yeri ve bırakan yazar; adet alandakine inince soru kalkar; tek istek gider', async () => {
+    const x = await pencereAc({});
+    expect(x.dugmeler()).toEqual(['Teslim al ve gönder']);
+    expect(x.p.textContent).toContain('3 parça henüz teslim alınmadı.');
+    expect(within(x.p).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Çıkış alanı: ORN Torna 1: 2 adet · bırakan ORN Operatör', 'ORN Torna 1 (bırakılmadı): 1 adet']);
+    x.yaz('4');
+    expect(x.dugmeler()).toEqual(['Gönder']);
+    expect(x.p.textContent).not.toContain('teslim alınmadı');
+    x.yaz('5');
+    expect(x.p.textContent).toContain('1 parça henüz teslim alınmadı.');
+    fireEvent.click(x.dugme('Teslim al ve gönder'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(x.yazilan()).toEqual([{ birak: 'fason:9', gorulenIsId: null, tasima: 'firma', eylem: 'gonder', adet: 5 }]);
+  });
+  it('plan 47: pencere kapatılırsa hiçbir istek yazılmaz; bizim araçta plansız gönderim de teslim alır', async () => {
+    const x = await pencereAc({ tasima: 'biz' });
+    expect(x.dugmeler()).toEqual(['Teslim al ve plansız gönder']);
+    fireEvent.click(within(x.p).getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(x.yazilan()).toEqual([]);
+  });
+  it('plan 42: teslim alma yetkisi olmayan istasyondakini gönderemez, nedeni yazar; alandakini gönderir', async () => {
+    const x = await pencereAc({ teslim: { ...TESLIM, alir: false } }, SEVKIYATCI);
+    expect([x.dugmeler(), x.dugme('Gönder').disabled]).toEqual([['Gönder'], true]);
+    expect(x.p.textContent).toContain('Bu 3 parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.');
+    x.yaz('4');
+    expect(x.dugme('Gönder').disabled).toBe(false);
+  });
+  it('birlikte gönderimde her satır istasyondan alınacağını yazar; alınamayan satır çıkarılınca gönderim açılır', async () => {
+    const ikinci: FasonGonderimi = { ...G, birak: 'fason:10', parca: 'ORN Kapak', adet: 2 };
+    sunucuKur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, {
+      'GET /stok/depo-gonderim?birak=fason%3A9': () => json(200, ornekGonderim({ teslim: TESLIM })), 'GET /stok/depo-gonderim?birak=fason%3A10': () => json(200, ornekGonderim({ teslim: { alir: false, siralar: [[{ istasyonda: true, adet: 2 }]], yerler: [] } })),
+    });
+    acEkran(<AraclaGonderPenceresi gonderimler={[G, ikinci]} kapat={() => undefined} />);
+    const satirlar = within(await screen.findByRole('list', { name: 'Gönderilecek satırlar' }));
+    await waitFor(() => expect(satirlar.getAllByRole('listitem')[0]!.textContent).toContain('3 parça istasyonda; gönderince teslim alınmış yazılır.'));
+    expect(satirlar.getAllByRole('listitem')[1]!.textContent).toContain('Bu 2 parçayı önce depo teslim almalı.');
+    fireEvent.click(screen.getByRole('button', { name: 'Gönderilemeyen 1 satırı çıkar' }));
+    expect(satirlar.getAllByRole('listitem')).toHaveLength(1);
+  });
+});

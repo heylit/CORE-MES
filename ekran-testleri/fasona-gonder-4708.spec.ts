@@ -13,7 +13,7 @@ const isler = (gidecek: number) => islerCevabi.parse({
   sayilar: { mal_kabul: 0, sevk: 0, transfer: 0, istek: 0, teslim: 0, fason: gidecek === 0 ? 0 : 1, sayim: 0, uyari: 0, uretim: 0, fazla: 0 }, okunamayanlar: [],
 });
 
-const BILGI = depoGonderimBilgisi.parse({ tasima: null, secen: null, is: null, araclar: [{ id: 1, ad: 'ORN Uzun Adlı Kapalı Kasa Kamyonet', plaka: 'ORN 0001' }], maddeler: [] });
+const BILGI = depoGonderimBilgisi.parse({ tasima: null, secen: null, is: null, araclar: [{ id: 1, ad: 'ORN Uzun Adlı Kapalı Kasa Kamyonet', plaka: 'ORN 0001' }], maddeler: [], teslim: null });
 
 test('4708, 5416: 15 üretilmişken 10 yazılıp firma alır denince 10 çıkar, kalan 5 listede bekler; pencere taşmaz', async ({ page, ac }) => {
   let gidecek = 15;

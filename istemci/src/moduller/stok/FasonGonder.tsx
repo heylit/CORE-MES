@@ -12,7 +12,8 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar, useCikisListesi, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useAraclaGonderim } from './AraclaSecim.tsx';
-import { ADET_KILIDI_MS, aracindaKalir, gonderimEngeli, gonderimUyarilari, hazirAdet, ilkSecim, planaBirakilir, secilenArac, type GonderimSecimi } from './gonderim.ts';
+import { ADET_KILIDI_MS, aracindaKalir, gonderimEngeli, gonderimUyarilari, hazirAdet, ilkSecim, istasyondanAlinacak, planaBirakilir, secilenArac, teslimEngeli, type GonderimSecimi } from './gonderim.ts';
+import { TeslimNotu } from './TeslimNotu.tsx';
 import { KimGoturuyor } from './KimGoturuyor.tsx';
 import { korumaliPost, useIslem } from './ortak.tsx';
 
@@ -118,6 +119,8 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   const { adetYazilir, hata: miktarHatasi, cikacak } = cikacakMiktar(g, metin, cikisYapar);
   const kalan = enCok === null || !adetYazilir ? null : cikistanKalan(cikacak, enCok);
   const engel = bilgi.data ? gonderimEngeli(bilgi.data, secim) : null;
+  const alinacak = bilgi.data && cikisYapar ? istasyondanAlinacak(bilgi.data, cikacak) : 0;
+  const alinamaz = bilgi.data ? teslimEngeli(bilgi.data, alinacak) : null;
   const fazla = useFazlaSevkOnayi('Vazgeçerseniz çıkış yapılmaz.');
   const liste = useCikisListesi();
   const k = useMutation({
@@ -182,14 +185,15 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   );
   // Onaylı araçtaki yük planıyla gider; öteki "Bizim araç" gönderimi planı beklemez.
   const planiyla = b !== undefined && aracindaKalir(b, secim) && b.is?.onayli === true;
-  const gonderAdi = secim.tasima !== 'biz' || planiyla ? (urun || siparis ? 'Sevk et' : 'Gönder') : 'Plansız gönder';
+  const plansiz = secim.tasima === 'biz' && !planiyla;
+  const gonderAdi = alinacak > 0 && alinamaz === null ? (plansiz ? 'Teslim al ve plansız gönder' : 'Teslim al ve gönder') : plansiz ? 'Plansız gönder' : urun || siparis ? 'Sevk et' : 'Gönder';
   const plansizNotlari = b === undefined ? [] : gonderimUyarilari(b, secim, kalan === null ? null : tamMiktar(kalan, birim));
   return (
     <Pencere acik kapat={kapat} baslik={urun || siparis ? 'Sevk et' : 'Fasona gönder'} alt={cikisYapar ? (
       <>
         {araclaAcik && aracla.altBilgi}
-        {araclaAcik && eylemDugmesi('aracla', 'Aracı onayla ve gönder', 'truck', aracla.engel === null, aracla.engel !== null || miktarHatasi !== null)}
-        {eylemDugmesi('gonder', gonderAdi, 'upload', !araclaAcik || aracla.engel !== null, engel !== null || miktarHatasi !== null)}
+        {araclaAcik && eylemDugmesi('aracla', 'Aracı onayla ve gönder', 'truck', aracla.engel === null, aracla.engel !== null || alinamaz !== null || miktarHatasi !== null)}
+        {eylemDugmesi('gonder', gonderAdi, 'upload', !araclaAcik || aracla.engel !== null, engel !== null || alinamaz !== null || miktarHatasi !== null)}
         {b !== undefined && planaBirakilir(b, secim) && eylemDugmesi('plana-birak', 'Araç planına bırak', 'route', false, false)}
       </>
     ) : g.kalemId === null ? eylemDugmesi('birak', secim.tasima === 'biz' ? 'Araç planına bırak' : 'Sevkiyata bırak', 'route', true, false) : undefined}>
@@ -204,6 +208,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
             ipucu={miktarIpucu(g, kalan, bilgi.data?.is != null)} hata={miktarHatasi ?? undefined} />
         )}
         {inen !== null && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{inen.neden} Adet {metin} yapıldı; yeniden gönderin.</p>}
+        {b?.teslim != null && alinacak > 0 && (alinamaz === null ? <TeslimNotu teslim={b.teslim} alinacak={alinacak} /> : <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{alinamaz}</p>)}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
         {g.emirsiz === true && <p className="tc-stok-bilgi">Üretim emri olmayan gönderim bölünmez; hepsi birlikte çıkar.</p>}
         {eskidi ? (
