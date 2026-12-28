@@ -190,7 +190,7 @@ function hataliHali(h: BekleyenHatali): Pick<HataliSatiri, 'durum' | 'ton' | 'ka
   if (h.karar === 'red') return { durum: kaliteye ? 'Red, kaliteye teslim edilmedi' : h.yer?.durum === 'yolda' ? 'Red, kaliteye yolda' : 'Red', ton: 'hata', kaliteye };
   if (kaliteye) return { durum: 'Kaliteye teslim edilmedi', ton: 'hata', kaliteye };
   if (h.yer?.durum === 'yolda') return { durum: 'Kaliteye yolda', ton: 'bilgi', kaliteye };
-  return { durum: h.yer?.durum === 'karantinada' ? 'Karantinada' : 'Kalitede', ton: 'tamam', kaliteye };
+  return { durum: h.yer?.durum === 'karantinada' ? 'Karantinada' : 'Kalitede', ton: 'bilgi', kaliteye };
 }
 export function hataliSatirlari(l: readonly BekleyenHatali[]): HataliSatiri[] {
   const m = new Map<string, HataliSatiri>();
@@ -201,9 +201,16 @@ export function hataliSatirlari(l: readonly BekleyenHatali[]): HataliSatiri[] {
     if (s === undefined) m.set(anahtar, { ...hal, anahtar, hatalilar: [h], adet: h.adet });
     else { s.hatalilar.push(h); s.adet += h.adet; }
   }
-  const sira = (s: HataliSatiri): number => (s.kaliteye ? 0 : s.ton === 'bilgi' ? 1 : 2);
+  const sira = (s: HataliSatiri): number => (s.kaliteye ? 0 : s.hatalilar[0]!.yer?.durum === 'yolda' ? 1 : 2);
   return [...m.values()].sort((a, b) => sira(a) - sira(b));
 }
 export const teslimBekleyen = (l: readonly HataliSatiri[]): number => l.filter((s) => s.kaliteye).length;
 // Etiketteki numaranın ayırt eden sonu ("H05"); lotun tek hatalısında (-H) numaranın tamamı.
 export const hataliNo = (lotNo: string): string => /-(H\d+)$/u.exec(lotNo)?.[1] ?? lotNo;
+// Aynı lotun birden çok hatalısında ortak baş bir kez yazar; aradaki numaralar satırın başlığındadır. Başlıkla aynıysa yazılmaz.
+export function etiketMetni(lotNolar: readonly string[]): string | null {
+  const m = new Map<string, string[]>();
+  for (const l of lotNolar) { const no = hataliNo(l), bas = l.slice(0, l.length - no.length); m.set(bas, [...(m.get(bas) ?? []), no]); }
+  if (m.size === 1 && m.has('')) return null;
+  return [...m].map(([bas, l]) => (l.length < 3 ? `${bas}${l.join(', ')}` : `${bas}${l[0]!} … ${l.at(-1)!}`)).join(', ');
+}

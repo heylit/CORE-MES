@@ -6,7 +6,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { miktarMetni } from './gorunum.ts';
 import { adi, GeriCek, useHataliGonderimi } from './HataliParcalar.tsx';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
-import { hataliNo, hataliSatirlari, teslimBekleyen, type HataliSatiri } from './isim-kurallar.ts';
+import { etiketMetni, hataliNo, hataliSatirlari, teslimBekleyen, type HataliSatiri } from './isim-kurallar.ts';
 import { isMetni } from './kontrol-kurallar.ts';
 import { hataMetni } from './ortak.tsx';
 
@@ -41,8 +41,8 @@ export function useHataliBekleyen(istasyonId: number | null): { bolum: ReactNode
 
 function Satir({ s, kapali, teslimEt }: { s: HataliSatiri; kapali: boolean; teslimEt: () => void }) {
   const h = s.hatalilar[0]!, lotlar = s.hatalilar.map(adi);
-  const kisa = lotlar.map(hataliNo).join(', '), tam = lotlar.join(', ');
-  const yer = s.ton === 'tamam' ? h.yer?.ad ?? null : null;
+  const kisa = lotlar.map(hataliNo).join(', '), etiket = etiketMetni(lotlar);
+  const yer = h.karar !== 'red' && (h.yer?.durum === 'kalitede' || h.yer?.durum === 'karantinada') ? h.yer.ad : null;
   const is = isMetni({ urunAd: h.urunAd, emirNo: h.uretimEmri.emirNo });
   const adet = miktarMetni(String(s.adet));
   return (
@@ -52,7 +52,7 @@ function Satir({ s, kapali, teslimEt }: { s: HataliSatiri; kapali: boolean; tesl
         <strong>{kisa}</strong>
         <span>OP {h.opNo}{h.adimAd ? ` ${h.adimAd}` : ''}</span>
         <span><b className="tc-isim-hal" data-ton={s.ton}>{s.durum}</b>{yer === null ? null : <> <small>{yer}</small></>}</span>
-        {tam === kisa ? null : <small>Etiket: {tam}</small>}
+        {etiket === null ? null : <small>Etiket: {etiket}</small>}
         {is === null ? null : <small>İş: {is}</small>}
       </span>
       {s.kaliteye ? <Dugme tur="birincil" simge="truck" disabled={kapali} aria-label={`Kaliteye teslim et: ${kisa}, ${adet} adet`} onClick={teslimEt}>Kaliteye teslim et</Dugme>

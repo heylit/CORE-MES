@@ -145,7 +145,7 @@ export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void })
         ...(kalite === 'serbest' ? {} : { kaliteDurumu: kalite, statuId: b.statuId }),
       })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
-        <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.</p>
+        <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.{kalite === 'red' ? ' Red parça, yalnız fire ile çıkar.' : ''}</p>
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
         <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} ipucu="Sarf emre bağlanır; otomatik düşüm üretim kaydı gelince açılır." />}

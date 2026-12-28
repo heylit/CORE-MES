@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BekleyenHatali, IsMalzemeleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { gonderParcasi, hataliNo, hataliSatirlari, isimKur, teslimBekleyen, okutulanParcalar, malzemeIsleri, topluya, type IsimVerisi, type Parca } from './isim-kurallar.ts';
+import { gonderParcasi, etiketMetni, hataliNo, hataliSatirlari, isimKur, teslimBekleyen, okutulanParcalar, malzemeIsleri, topluya, type IsimVerisi, type Parca } from './isim-kurallar.ts';
 import { parcaNotu } from './isim-metinleri.ts';
 import { ornekTeslim } from './test-ortak.tsx';
 
@@ -173,6 +173,11 @@ describe('5427 Hatalı, kalite bekliyor', () => {
   it('reddedilen karar bekleyenle aynı satıra girmez', () => {
     expect(satir([h(1), h(2, { karar: 'red' })])).toEqual([['Kaliteye teslim edilmedi', 1, [1], true], ['Red, kaliteye teslim edilmedi', 1, [2], true]]);
     expect(satir([h(3, { karar: 'red', yer: yolda(3).yer })])).toEqual([['Red, kaliteye yolda', 1, [3], false]]);
+  });
+  it('ortak baş bir kez yazar, uzun liste kısalır; başlıkla aynı olan yazılmaz', () => {
+    const lot = (n: number) => Array.from({ length: n }, (_, i) => `ORN-L-H0${String(i + 1)}`);
+    expect([lot(1), lot(2), lot(9), ['ORN-L-H01', 'ORN-M-H02'], ['ORN-L-H'], ['ORN-L-H', 'ORN-M-H01']].map(etiketMetni))
+      .toEqual(['ORN-L-H01', 'ORN-L-H01, H02', 'ORN-L-H01 … H09', 'ORN-L-H01, ORN-M-H02', null, 'ORN-L-H, ORN-M-H01']);
   });
   it('etiketteki numaranın ayırt eden sonu yazar; lotun tek hatalısında numaranın tamamı', () => {
     expect(['ORN-L-H05', 'ORN-L-H12', 'ORN-L-H', 'OP 50 hatalısı'].map(hataliNo)).toEqual(['H05', 'H12', 'ORN-L-H', 'OP 50 hatalısı']);

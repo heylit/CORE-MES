@@ -63,11 +63,11 @@ export function useHataliGonderimi(hatalilar: readonly IstasyonHataliParcasi[]) 
     baslik: gidis === 'kalite' ? 'Kaliteye teslim ediyor musun?' : 'Gönderiyor musun?', dugme: gidis === 'kalite' ? 'Teslim et' : 'Gönder',
     isler: hatalilar.filter((h) => kutudakiGidisi(h) !== null).map((h) => isi(h, soru)), kapandi: () => setSoru(null),
     ust: soru === null ? null : (
-      <GrupluSecim etiket={soru.soru} secili={soru.secilen} sec={(secilen) => {
+      <div className="tc-stok-onay-ust"><GrupluSecim etiket={soru.soru} secili={soru.secilen} sec={(secilen) => {
         const yeni = { ...soru, secilen }, kutuda = new Set(kontrol.satirlar().map((x) => x.anahtar));
         setSoru(yeni);
         for (const y of hatalilar.map((h) => isi(h, yeni))) if (kutuda.has(y.anahtar)) kontrol.guncelle(y);
-      }} gruplar={[{ anahtar: soru.alan, baslik: soru.soru, secenekler: soru.secenekler.map((x) => ({ deger: x.id, baslik: x.ad, simge: 'pin' as const })) }]} />
+      }} gruplar={[{ anahtar: soru.alan, baslik: soru.soru, secenekler: soru.secenekler.map((x) => ({ deger: x.id, baslik: x.ad, simge: 'pin' as const })) }]} /></div>
     ),
   });
   return {

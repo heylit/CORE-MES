@@ -584,7 +584,7 @@ describe('5427 Hatalı, kalite bekliyor', () => {
     hatalilar = [h(5), h(6)];
     const i = await kur(teslimUclari());
     const satir = await screen.findByRole('region', { name: BOLUM });
-    for (const metin of ['2 adet', 'H05, H06', 'OP 50 Görsel muayene', 'Kaliteye teslim edilmedi', 'ORN-L-H05, ORN-L-H06', 'Örnek mil · ORN-UE-1']) expect(satir.textContent).toContain(metin);
+    for (const metin of ['2 adet', 'H05, H06', 'OP 50 Görsel muayene', 'Kaliteye teslim edilmedi', 'ORN-L-H05, H06', 'Örnek mil · ORN-UE-1']) expect(satir.textContent).toContain(metin);
     expect(within(bolge('Diğer')).queryByRole('button', { name: /^Geri ver/ })).toBeNull();
     expect(ekran!.digerSayisi).toBe(1);
     bas('Kaliteye teslim et: H05, H06, 2 adet', 'Diğer');
