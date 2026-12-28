@@ -909,6 +909,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
   }
 
   let kapanisKaldi = false;
+  let cevapYok = false;
   if (kalan > 0) {
     const sinir = kalan;
     const { sonuc: kapanislar, yeniSahipli, secilen, dolu } = await vt.tx(async (db) => {
@@ -959,12 +960,12 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
         if (secilen.has(g.isEmriId)) await kapatilamadi(g, ad.ileti);
         continue;
       }
-      if (!(await gonder(g.isEmriId, g.smartesIsEmriNo, p, { tur: 'kapandi' }, g.ardisikHata))) break;
+      if (!(await gonder(g.isEmriId, g.smartesIsEmriNo, p, { tur: 'kapandi' }, g.ardisikHata))) { cevapYok = true; break; }
     }
   }
   // Tur sınırı dolduysa kalan istekler 5 dakikalık yedek turu beklemez.
-  // Kişinin seçtiği eski işler de beklemez; kapanan ya da nedeni yazılan iş sıradan çıktığı için turlar biter.
-  const devam = (elle && kalan <= 0 && gidecekler.some((a) => istekler.has(a.isEmriId))) || ((kalan <= 0 || kapanisKaldi) && await vt.tx((db) => istenenKapanisVarMi(db, o.saat())));
+  // Kişinin seçtiği eski işler de beklemez; kapanan ya da nedeni yazılan iş sıradan çıktığı için turlar biter. SmartES cevap vermiyorsa yedek tur beklenir.
+  const devam = (elle && kalan <= 0 && gidecekler.some((a) => istekler.has(a.isEmriId))) || (!cevapYok && (kalan <= 0 || kapanisKaldi) && await vt.tx((db) => istenenKapanisVarMi(db, o.saat())));
   return { tur: 'islendi', gonderilen, kapanan, hatali, ...(cevrilen > 0 ? { cevrilen } : {}), ...(devam ? { devam } : {}) };
 }
 
