@@ -13,13 +13,13 @@ function yaz(basta: number, isler: readonly Is[]) {
   let bakiye = basta;
   isler.forEach(([tur, n], i) => {
     const islem = `i${String(i)}`;
-    if (tur === 'birak') devirler.push({ id: devirler.length + 1, satir: SATIR, miktar: BigInt(n), hareketSirasi: hareket, islem, an: i });
+    if (tur === 'birak') devirler.push({ id: devirler.length + 1, uretimEmriId: 1, satir: SATIR, miktar: BigInt(n), hareketSirasi: hareket, islem, an: i });
     if (tur === 'al' || tur === 'cek') olaylar.push({ id: olaylar.length + 1, devirId: 1, miktar: BigInt(n), hareketSirasi: hareket, islem, an: i });
     if (tur === 'al' || tur === 'stok') {
       const net = tur === 'al' ? -n : n;
       hareket += 1;
       bakiye += net;
-      if (devirler.length > 0) islemler.push({ satir: SATIR, islem, sira: hareket, net: BigInt(net) });
+      if (devirler.length > 0) islemler.push({ satir: SATIR, islem, sira: hareket, net: BigInt(net), azaltanlar: net < 0 ? [1] : [] });
     }
   });
   const acik = acikMiktarlar(devirler, olaylar, islemler, new Map([[SATIR, BigInt(bakiye)]]));
@@ -43,12 +43,20 @@ describe('fason devri: açık adet (5415)', () => {
     assert.deepEqual(yaz(7, [['birak', 4], ['birak', 3], ['stok', -5]]).acik, [2, 0]);
   });
   it('geri alıp yeniden yazan tek işlemde ara değer sayılmaz', () => {
-    const devir = { id: 1, satir: SATIR, miktar: 7n, hareketSirasi: 10, islem: 'a', an: 0 };
-    const tek = [{ satir: SATIR, islem: 'b', sira: 12, net: -7n }, { satir: SATIR, islem: 'b', sira: 13, net: 6n }];
+    const devir = { id: 1, uretimEmriId: 1, satir: SATIR, miktar: 7n, hareketSirasi: 10, islem: 'a', an: 0 };
+    const tek = [{ satir: SATIR, islem: 'b', sira: 12, net: -7n, azaltanlar: [1] }, { satir: SATIR, islem: 'b', sira: 13, net: 6n, azaltanlar: [] }];
     const iki = [tek[0]!, { ...tek[1]!, islem: 'c' }];
     const bakiye = new Map([[SATIR, 6n]]);
     assert.equal(acikMiktarlar([devir], [], tek, bakiye).get(1), 6n);
     assert.equal(acikMiktarlar([devir], [], iki, bakiye).get(1), 0n);
+  });
+  it('aynı satırdaki iki işte, parçayı çıkaran işin bırakması düşer; sahibi belirsiz azalmada en yeni düşer', () => {
+    const devir = (id: number, uretimEmriId: number): IzlenenDevir => ({ id, uretimEmriId, satir: SATIR, miktar: 5n, hareketSirasi: 10, islem: `d${String(id)}`, an: id });
+    const kalan = (miktar: bigint, azaltanlar: number[]): (bigint | undefined)[] => {
+      const acik = acikMiktarlar([devir(1, 101), devir(2, 102)], [], [{ satir: SATIR, islem: 'x', sira: 12, net: -miktar, azaltanlar }], new Map([[SATIR, 10n - miktar]]));
+      return [acik.get(1), acik.get(2)];
+    };
+    assert.deepEqual([kalan(5n, [101]), kalan(5n, [102]), kalan(5n, []), kalan(5n, [999]), kalan(7n, [101])], [[0n, 5n], [5n, 0n], [5n, 0n], [5n, 0n], [0n, 3n]]);
   });
   it('bakiyesi kalmayan ya da eksiye düşen satırda açık adet sıfırdır', () => {
     assert.deepEqual(yaz(7, [['birak', 7], ['stok', -7]]).acik, [0]);

@@ -1,9 +1,9 @@
 // 5415: bırakılıp depo teslim almamış adedin saf kuralı. Adet saklanmaz; bırakma, alma, geri çekme ve stok hareketlerinden işlem sırasıyla
 // izlenir. Sıra önemlidir: sayımda düşen parça, aynı satıra sonradan yazılan parçayla geri canlanmaz.
-export interface IzlenenDevir { id: number; satir: string; miktar: bigint; hareketSirasi: number; islem: string; an: number }
+export interface IzlenenDevir { id: number; satir: string; miktar: bigint; hareketSirasi: number; islem: string; an: number; uretimEmriId: number }
 export interface IzlenenOlay { id: number; devirId: number; miktar: bigint; hareketSirasi: number; islem: string; an: number }
-// Bir işlemin satırdaki net etkisi; sira o işlemin satırdaki son hareketidir.
-export interface SatirIslemi { satir: string; islem: string; sira: number; net: bigint }
+// Bir işlemin satırdaki net etkisi; sira o işlemin satırdaki son hareketidir. azaltanlar: satırdan parça çıkaran hareketlerin üretim emirleri.
+export interface SatirIslemi { satir: string; islem: string; sira: number; net: bigint; azaltanlar: readonly number[] }
 
 // Devirler eskiden yeniye verilir; sığmayan kısım en yeni kayıttan düşer, en eski kayıt önce dolar.
 export function sigdir(aciklar: Map<number, bigint>, sirali: readonly number[], sinir: bigint): void {
@@ -16,7 +16,7 @@ export function sigdir(aciklar: Map<number, bigint>, sirali: readonly number[], 
   }
 }
 
-interface Adim { sira: number; an: number; yeni: IzlenenDevir[]; olaylar: IzlenenOlay[]; net: bigint }
+interface Adim { sira: number; an: number; yeni: IzlenenDevir[]; olaylar: IzlenenOlay[]; net: bigint; azaltanlar: Set<number> }
 // bakiyeler: satırın bugünkü miktarı, bütün kaliteleri toplanmış. Bakiye her işlemin sonunda ölçülür: geri alıp yeniden yazan işlemin
 // ara değeri kaydı düşürmez.
 export function acikMiktarlar(devirler: readonly IzlenenDevir[], olaylar: readonly IzlenenOlay[], islemler: readonly SatirIslemi[], bakiyeler: ReadonlyMap<string, bigint>): Map<number, bigint> {
@@ -26,7 +26,7 @@ export function acikMiktarlar(devirler: readonly IzlenenDevir[], olaylar: readon
     const adimlar = new Map<string, Adim>();
     // Hareketsiz kayıt, gördüğü son hareketin hemen ardındadır; aynı hareketi görenler yazıldıkları anla sıralanır.
     const adim = (islem: string, sira: number, an = 0): Adim => {
-      const a = adimlar.get(islem) ?? { sira: 0, an: 0, yeni: [], olaylar: [], net: 0n };
+      const a = adimlar.get(islem) ?? { sira: 0, an: 0, yeni: [], olaylar: [], net: 0n, azaltanlar: new Set<number>() };
       a.sira = Math.max(a.sira, sira);
       a.an = Math.max(a.an, an);
       adimlar.set(islem, a);
@@ -34,7 +34,12 @@ export function acikMiktarlar(devirler: readonly IzlenenDevir[], olaylar: readon
     };
     for (const d of buradaki) adim(d.islem, d.hareketSirasi + 0.5, d.an).yeni.push(d);
     for (const o of olaylar) if (buradaki.some((d) => d.id === o.devirId)) adim(o.islem, o.hareketSirasi + 0.5, o.an).olaylar.push(o);
-    for (const i of islemler) if (i.satir === satir) adim(i.islem, i.sira).net += i.net;
+    for (const i of islemler) {
+      if (i.satir !== satir) continue;
+      const a = adim(i.islem, i.sira);
+      a.net += i.net;
+      for (const e of i.azaltanlar) a.azaltanlar.add(e);
+    }
     const sirali = [...adimlar.values()].sort((a, b) => a.sira - b.sira || a.an - b.an);
     let bakiye = (bakiyeler.get(satir) ?? 0n) - sirali.reduce((t, a) => t + a.net, 0n);
     const kimlikler: number[] = [];
@@ -42,7 +47,9 @@ export function acikMiktarlar(devirler: readonly IzlenenDevir[], olaylar: readon
       bakiye += a.net;
       for (const d of a.yeni) { acik.set(d.id, d.miktar); kimlikler.push(d.id); }
       for (const o of a.olaylar) { const k = (acik.get(o.devirId) ?? 0n) - o.miktar; acik.set(o.devirId, k > 0n ? k : 0n); }
-      sigdir(acik, kimlikler, bakiye);
+      // Ortak lotun satırında iki işin bırakması durabilir: parçayı çıkaran işinki önce düşer.
+      const azaltanin = new Set(buradaki.filter((d) => a.azaltanlar.has(d.uretimEmriId)).map((d) => d.id));
+      sigdir(acik, [...kimlikler.filter((id) => !azaltanin.has(id)), ...kimlikler.filter((id) => azaltanin.has(id))], bakiye);
     }
   }
   return acik;
