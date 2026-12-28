@@ -122,3 +122,7 @@ VARSAYIM: yoksayma ve geri alma sürümsüzdür (kayıt yalnız eklenir ya da si
 
 ## Talepte proje araması (5441)
 - `GET /satin-alma-talepleri/proje-secenekleri` müşteriyi ve siparişteki malzemeleri yalnız `sayfa.projeler` ya da `projeler.oku` taşıyana verir (`GET /projeler` ve `/projeler/:id/siparis-kalemleri` ile aynı yetki). Süzgeç sunucudadır: yetkisiz kişinin cevabında müşteri hiç yoktur, aramayla da bulunmaz. Ona gelen malzemeler açık emir seçeneğinde zaten gördüğü parçalardır (`satin-alma.test.ts` 5441).
+
+## Kısmi onay ve kalem koşulları (5448)
+- `POST /satin-alma-talepleri/:id/kismi-onay` yetkisi `satin-alma.onayla`dır; dört göz, onay sınırı ve sürüm denetimi bütün onayla aynı işlevden geçer. Sınır, ayırmadan önceki tutara bakar: kalem çıkararak sınır altına inilemez. Yeni talep açtığı için tekrar korumalıdır (`kismi-onay.test.ts` "basamak", "yetki, dört göz").
+- Gönderirken saklanan öneri fiyat bilgisi sayılır: fiyat görmeyene gitmez (`kismi-onay.test.ts` "fiyat görmeyen"). Kalemin vadesi ve teslimat türü teklifin öteki alanlarıyla aynı kapıdan geçer.
