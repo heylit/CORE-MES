@@ -576,9 +576,13 @@ export function payAdedi(pay: bigint, birAdet: number): bigint {
   return tam === 0n ? adet : tam;
 }
 // İstenen adedin stoktaki miktarı; tamamı isteniyorsa payın kendisi (yuvarlama artığı yerde kalmaz), hiçbir durumda payı aşmaz.
+// Pay tam parçaysa geride kalanın miktarı aşağı yuvarlanıp fark gider: her gönderme ayrı yuvarlansaydı son parçalara miktar yetmezdi.
 export function adedinMiktari(istenen: bigint, aday: { adet: bigint; pay: bigint; birAdet: number }): bigint {
-  const miktar = parcaMiktari(istenen, aday.birAdet);
-  return istenen === aday.adet || miktar > aday.pay ? aday.pay : miktar;
+  if (istenen === aday.adet) return aday.pay;
+  const tamParca = aday.adet % 1000n === 0n && Math.abs(Number(aday.pay) - Number(aday.adet) * aday.birAdet) <= 1.1;
+  const kalan = BigInt(Math.floor(Number(aday.adet - istenen) * aday.birAdet + 0.001));
+  const miktar = tamParca && istenen < aday.adet && kalan < aday.pay ? aday.pay - kalan : parcaMiktari(istenen, aday.birAdet);
+  return miktar > aday.pay ? aday.pay : miktar;
 }
 // Aynı yerdeki lotun "Rafa yerleştir" satırı, tamamı düğmeli parça satırlarındaysa düşer (düğmesi o satırlardadır); artan varsa kalır.
 export function rafaSatirlariniSadelestir<T extends Pick<IsSatiri, 'anahtar' | 'miktar'> & { parcaMiktari?: bigint }>(l: readonly T[]): T[] {

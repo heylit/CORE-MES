@@ -50,7 +50,7 @@ describe('4868 kutudaki sayı', () => {
     expect(kutuSayisi('1,5', t(1, { miktar: '1.750' }))).toMatchObject({ engel: null, not: 'Gönderilen 1,75; 0,25 gönderende kalır.' });
     const parca = t(1, { miktar: '0.438', birAdet: 0.0175 });
     expect(kutuSayisi('25', parca)).toEqual({ miktar: '0.438', engel: null, not: null, fazla: false });
-    expect(kutuSayisi('24', parca)).toMatchObject({ miktar: '0.420', engel: null, not: 'Gönderilen 25 adet; 1 adet gönderende kalır.' });
+    expect(kutuSayisi('24', parca)).toMatchObject({ miktar: '0.421', engel: null, not: 'Gönderilen 25 adet; 1 adet gönderende kalır.' });
     expect(kutuSayisi('24,5', parca).engel).toBe('Adet tam sayı olmalı.');
   });
   it('eksi ve artı 1 ile gönderilen arasında kalır, sınırda ve okunmayan sayıda sönüktür', () => {

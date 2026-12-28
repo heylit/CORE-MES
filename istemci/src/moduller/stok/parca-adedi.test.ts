@@ -37,5 +37,19 @@ describe('parça adedi ile stok miktarı', () => {
     expect(stokMiktari('3', '0.900', { birAdet: 0.3 }), 'kayan nokta bir binde eklemez').toBe('0.900');
     expect(stokMiktari('7', '3.000', { birAdet: 0.3 })).toBe('2.100');
     expect(stokMiktari('0', '1.500', { birAdet: 0.5 })).toBe('0');
+    expect(stokMiktari('2', '7.600', { birAdet: 2.5 }), 'tam parça tutmayan satırın artığı gitmez').toBe('5.000');
+    expect(stokMiktari('2', '0.037', { birAdet: 0.0175 }), 'tam parçadan 2 binde sapan satırda eski hesap kalır').toBe('0.035');
+  });
+  it('azar azar gönderilen satırda kalan hep tam parça okunur, son parçaya da miktar kalır', () => {
+    for (const [birAdet, adet, grup] of [[0.0175, 5700, 300], [0.0175, 100, 1], [0.0033, 300, 1], [1 / 57, 57, 1], [0.4, 10, 3]] as const) {
+      let duran = (Math.ceil(adet * birAdet * 1000 - 0.001) / 1000).toFixed(3);
+      for (let kalan = adet; kalan > 0; kalan -= Math.min(grup, kalan)) {
+        expect(adetGirdisi(duran, { birAdet }), `${String(birAdet)} payında kalan`).toBe(String(kalan));
+        const giden = stokMiktari(String(Math.min(grup, kalan)), duran, { birAdet });
+        expect(Number(giden)).toBeGreaterThan(0);
+        duran = (Number(duran) - Number(giden)).toFixed(3);
+      }
+      expect(duran).toBe('0.000');
+    }
   });
 });

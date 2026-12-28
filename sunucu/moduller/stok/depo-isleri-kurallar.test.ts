@@ -206,6 +206,17 @@ test('4746: pay adede çevrilir; tamamı gönderilince artık kalmaz, istenen pa
   const cubuk = { adet: 100_000n, pay: 1750n, birAdet: 0.0175 };
   assert.deepEqual([payAdedi(1750n, 0.0175), payAdedi(438n, 0.0175), payAdedi(17n, 0.0175), payAdedi(990n, 0.0033)], [100_000n, 25_000n, 1000n, 300_000n]);
   assert.deepEqual([adedinMiktari(25_000n, cubuk), adedinMiktari(40_000n, cubuk), adedinMiktari(100_000n, cubuk)], [438n, 700n, 1750n]);
+  // 5475: teker teker gönderilince her parçaya miktar yeter, son parça da eksik kalmaz.
+  for (const [birAdet, n] of [[0.0175, 100], [0.0033, 300], [1 / 57, 57], [0.4, 10]] as const) {
+    let pay = BigInt(Math.ceil(n * birAdet * 1000 - 0.001));
+    for (let kalan = n; kalan > 0; kalan -= 1) {
+      const giden = adedinMiktari(1000n, { adet: BigInt(kalan) * 1000n, pay, birAdet });
+      assert.ok(giden > 0n && Math.abs(Number(giden) - birAdet * 1000) <= 2, `${String(birAdet)}: ${String(kalan)} kala ${String(giden)} gitti`);
+      pay -= giden;
+      assert.equal(payAdedi(pay, birAdet), BigInt(kalan - 1) * 1000n);
+    }
+    assert.equal(pay, 0n);
+  }
   assert.equal(parcaHazirlaEngeli(undefined, 1000n), PARCA_ARTIK_YOK);
   assert.equal(parcaHazirlaEngeli({ istasyonId: null, adet: 3000n }, 1000n), PARCA_ISTASYONU_YOK);
   assert.match(parcaHazirlaEngeli({ istasyonId: 1, adet: 3000n }, 4000n) ?? '', /3 adedi var; fazlası gönderilmez/);
