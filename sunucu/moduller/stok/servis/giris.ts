@@ -40,7 +40,7 @@ import { partiBelgeleri } from './pano.ts';
 import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
 import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
-import { fasonDonusunuIsle } from './fason-gkk.ts';
+import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -153,7 +153,10 @@ async function malKabulSatirlariniYaz(
       idler.push(hareketId);
       if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, bindenMetin(giren.miktar), verilen === undefined || verilen !== s.siparisMiktari);
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId, giren.adet);
-      if (giren.saglam < giren.adet || karantinasiz) await korumali(() => fasonDonusunuIsle(db, kisiId, Number(s.fasonIsi!.isEmriId)));
+      if (giren.saglam < giren.adet || karantinasiz) {
+        const acikKaldi = await korumali(() => fasonDonusunuIsle(db, kisiId, Number(s.fasonIsi!.isEmriId)));
+        if (acikKaldi !== null) uyarilar.push(fasonAcikKaldi(acikKaldi));
+      }
       if (giren.lotsuzKart !== null) await ilerleyinceEksiyiKapat(db, kisiId, isOzeti!.uretimEmriId, giren.lotsuzKart);
       continue;
     }

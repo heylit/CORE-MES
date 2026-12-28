@@ -35,7 +35,7 @@ function ac(tek = false, { gorunum = '', bozuk = '', ncr = [] as Record<string, 
     if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: verildi ? [] : [FASON], kaynakta: tek ? [] : [MUAYENE] });
     if (yol === '/kalite-merkezi/giris/fason/71/karar') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
-      return json(200, { bekleyenAdet: 0, adimKapandi: true });
+      return json(200, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
     }
     if (yol === '/adimli-emirler/8/is-emirleri/82/muayene-belgeleri') return json(200, { zorunlu: ['Test raporu'], eksik: [], belgeler: [] });
     return asil ? asil(adres, istek) : json(404, {});

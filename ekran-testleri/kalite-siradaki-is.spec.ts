@@ -66,7 +66,7 @@ export async function siradakiSahte(page: Page): Promise<Record<string, unknown>
     const { serbest, sartli, red } = r.request().postDataJSON() as Record<string, unknown>;
     kararlar.push({ is: 'fason', serbest, sartli, red });
     fason = [];
-    return r.fulfill({ json: { bekleyenAdet: 0, adimKapandi: true } });
+    return r.fulfill({ json: { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null } });
   });
   return kararlar;
 }

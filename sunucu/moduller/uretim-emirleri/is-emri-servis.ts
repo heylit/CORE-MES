@@ -268,6 +268,7 @@ import {
   kolBaslamaIhlali,
   kolEmirNo,
   kolaAyrilan,
+  KATILACAK_BEKLENIYOR,
   kolBekleyenFason,
   kolunGetirdigi,
   kontrolAdimiMi,
@@ -2515,6 +2516,7 @@ export async function fasonTamamla(db: Db, kullanici: Kullanici, emirId: number,
   // 4477: GKK'ya dönen fasonun sağlamı kararın kabulüdür; GKK'sız dönüşte red parça geldiyse kabul onu düşer (4825). Karar
   // bekleyen varsa Kalite Merkezi tamamlamayı reddeder (aynı işlem geri alınır).
   const karantina = karantinaGkkFasonu(e.kontrolModeli, await s.isEmirleriGetir(db, [emirId]), isEmri);
+  await birlesmeAdimiBiterMi(db, emirId, isEmri, kisiId);
   await fasonAdiminiBitir(db, kisiId, e, isEmri, isEmri.gkkKabulAdet ?? (karantina ? 0 : durum.donenSaglam));
 }
 
@@ -2529,7 +2531,6 @@ export async function karantinaGkkAdimiMi(db: Db, isEmriId: number): Promise<boo
 // Fason adımı biter: sıradaki adıma geçilir, kolsa üstüne katılır, son adımsa emir biter; ardından fason tamamlandı olayı.
 async function fasonAdiminiBitir(db: Db, kisiId: number, e: UstEmirSatiri, isEmri: IsEmriSatiri, saglam: number): Promise<void> {
   const emirId = e.id;
-  await birlesmeAdimiBiterMi(db, emirId, isEmri, kisiId);
   const an = await s.anAl(db);
   await s.isEmriBitir(db, isEmri.id, saglam, an);
   // 4514 b: ardılın gireni fasonun dönen sağlamından kapanış sağlamına geçer; sınırlı ardıl uzlaşır (uyarısı ardılın sayımında görünür).
@@ -2549,7 +2550,7 @@ async function fasonAdiminiBitir(db: Db, kisiId: number, e: UstEmirSatiri, isEmr
 // kabulü düşüren yazım reddedilir. GKK'ya dönmeyen fasonda false (çağıran eski yolu yürütür).
 export async function karantinaGkkKarariniIsle(
   db: Db, kisiId: number, fasonIsEmriId: number, g: { saglamToplam: number; bekleyen: number },
-): Promise<{ islendi: boolean; kapandi: boolean }> {
+): Promise<{ islendi: boolean; kapandi: boolean; acikKaldi: string | null }> {
   const ilk = await s.isEmriBul(db, fasonIsEmriId);
   if (ilk === null) throw bulunamadi(IS_EMRI_YOK);
   await ustuOnceKilitle(db, ilk.uretimEmriId);
@@ -2558,19 +2559,21 @@ export async function karantinaGkkKarariniIsle(
   await s.isEmriKilitle(db, fasonIsEmriId, e.id);
   const hepsi = await s.isEmirleriGetir(db, [e.id]);
   const fason = hepsi.find((i) => i.id === fasonIsEmriId);
-  if (fason === undefined || !karantinaGkkFasonu(e.kontrolModeli, hepsi, fason)) return { islendi: false, kapandi: false };
+  if (fason === undefined || !karantinaGkkFasonu(e.kontrolModeli, hepsi, fason)) return { islendi: false, kapandi: false, acikKaldi: null };
   const ozet = fasonOzeti(await s.fasonHareketleriGetir(db, [fasonIsEmriId]));
   if (g.saglamToplam > ozet.donenSaglam) throw cakisma(fasonGkkKabulAsimi(g.saglamToplam, ozet.donenSaglam));
   if (fason.durum === 'tamam') {
     if (g.saglamToplam < (fason.gkkKabulAdet ?? 0)) throw cakisma(FASON_KARARLA_BITTI);
     if (g.saglamToplam !== fason.gkkKabulAdet) await s.gkkKabulAdediYaz(db, fasonIsEmriId, g.saglamToplam);
-    return { islendi: true, kapandi: false };
+    return { islendi: true, kapandi: false, acikKaldi: null };
   }
   await s.gkkKabulAdediYaz(db, fasonIsEmriId, g.saglamToplam);
   const { durum } = await fasonBaglami(db, e.id, fasonIsEmriId, true);
-  if (g.bekleyen > 0 || fasonTamamIhlali(durum) !== null) return { islendi: true, kapandi: false };
+  if (g.bekleyen > 0 || fasonTamamIhlali(durum) !== null) return { islendi: true, kapandi: false, acikKaldi: null };
+  // 5389: katılacak parça beklenirken karar yine yazılır, yalnız adım açık kalır.
+  if ((await birlesmeyiKaydir(db, e.id, fason, kisiId)) !== null) return { islendi: true, kapandi: false, acikKaldi: KATILACAK_BEKLENIYOR };
   await fasonAdiminiBitir(db, kisiId, e, { ...fason, gkkKabulAdet: g.saglamToplam }, g.saglamToplam);
-  return { islendi: true, kapandi: true };
+  return { islendi: true, kapandi: true, acikKaldi: null };
 }
 
 /* ---------------- parti bölme ve birleştirme (kart #262, kullanıcı kararları A ve PB-K1..K6) ---------------- */
