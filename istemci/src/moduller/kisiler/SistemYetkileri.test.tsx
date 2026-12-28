@@ -20,7 +20,7 @@ const MATRIS: RolIslemleriCevabi = {
   roller: [
     { id: 1, ad: 'Yönetici', yonetici: true, islemler: [...VERI_ISLEMLERI], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
     { id: 5, ad: 'Satın alma', yonetici: false, islemler: ['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.yaz'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
-    { id: 6, ad: 'Üretim müdürü', yonetici: false, islemler: ['satin-alma.onayla', 'satin-alma.talep-ac', 'rota.onayla'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
+    { id: 6, ad: 'Üretim müdürü', yonetici: false, islemler: ['satin-alma.onayla', 'satin-alma.planlama-onayi', 'satin-alma.talep-ac', 'rota.onayla'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
     { id: 7, ad: 'Operatör', yonetici: false, islemler: ['terminal.uret'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
   ],
 };
@@ -174,7 +174,7 @@ describe('Sistem yetkileri (RACI)', () => {
     sunucuKur(GOREN);
     ac();
     await screen.findByRole('table', { name: 'Sistem yetkileri matrisi' });
-    expect(screen.getByRole('status').textContent).toMatch(new RegExp(`^${String(ONAY_ISLEMLERI.length - 2)} onaylama işinde onaylayan rol yok`));
+    expect(screen.getByRole('status').textContent).toMatch(new RegExp(`^${String(ONAY_ISLEMLERI.length - 3)} onaylama işinde onaylayan rol yok`));
     fireEvent.change(screen.getByLabelText('Modül'), { target: { value: 'satin-alma' } });
     await waitFor(() => { expect(screen.queryByRole('status')).toBeNull(); });
     expect(screen.queryByText('Rotayı onaylama')).toBeNull();
