@@ -55,8 +55,18 @@ export const TERMINAL_IS_EMRI = (emir: string) => `(SELECT ie.id FROM uretim_emi
   ORDER BY CASE ie.durum WHEN 'calisiyor' THEN 0 WHEN 'bekliyor' THEN 1 ELSE 2 END, CASE WHEN ie.durum = 'tamam' THEN -ie.sira ELSE ie.sira END
   LIMIT 1)`;
 
-// Bitmiş ve iptal emir kapalıdır; listeler varsayılan olarak yalnız açıkları döner (kart #1323).
-export const KAPALI = "e.durum IN ('bitti', 'iptal')";
+// 5439: hatalı parçanın kolu: hatalı kaydı parçayı ayrıldığı emirden bu kola taşımıştır. Planlamanın böldüğü kol değildir.
+export const HATALI_KOLU = (kol: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi hk WHERE hk.hedef_emir_id = ${kol}.id AND hk.uretim_emri_id <> hk.hedef_emir_id AND hk.iptal_zamani IS NULL)`;
+// Bitmemiş her hatalı parça kolundan yukarı, bütün üst emirlere: (kol, kolun üstündeki emir). Hatalı kolun içinde bölünen kol da sayılır.
+// Açık kollardan başlar, bitmiş emir sayısıyla büyümez.
+export const ACIK_HATALI_KOLLAR = `WITH RECURSIVE yukari(kol, emir, hatali) AS (
+    SELECT k.id, k.ust_emir_id, ${HATALI_KOLU('k')} FROM uretim_emri k WHERE k.ust_emir_id IS NOT NULL AND k.durum NOT IN ('bitti', 'iptal') AND NOT k.arsiv
+    UNION
+    SELECT y.kol, u.ust_emir_id, y.hatali OR ${HATALI_KOLU('u')} FROM yukari y JOIN uretim_emri u ON u.id = y.emir WHERE u.ust_emir_id IS NOT NULL
+  ) SELECT kol, emir FROM yukari WHERE hatali`;
+// Bitmiş ve iptal emir kapalıdır; listeler varsayılan olarak yalnız açıkları döner (kart #1323). Hatalı parçası sonuçlanmamış emir, bütün
+// adımları bitmiş olsa da açıktır (5439).
+export const KAPALI = `(e.durum = 'iptal' OR (e.durum = 'bitti' AND e.id NOT IN (SELECT x.emir FROM (${ACIK_HATALI_KOLLAR}) x)))`;
 // Arama metni LIKE kalıbı olarak değil düz metin olarak aranır (% ve _ joker sayılmaz).
 export const ARAMA = (p: string) => `($${p}::text IS NULL OR strpos(lower(e.emir_no || ' ' || e.parca_no || ' ' || e.parca_ad), lower($${p}::text)) > 0)`;
 
