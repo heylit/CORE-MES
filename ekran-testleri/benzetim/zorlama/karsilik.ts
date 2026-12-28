@@ -44,7 +44,8 @@ function yollar(tur: Karsilastirma, d: Durum, sec: (n: number) => number): Yolla
     case 'tek-tek-say': return isId === undefined ? null : { ilk: [say(isId, 1), say(isId, 1)], ikinci: [say(isId, 2)] };
     case 'hatali-ayir-iptal': return isId === undefined ? null : { ilk: [(b) => kur('hatali-ayir', { ...b, d: adimda(b.d, isId) }), (b) => kur('hatali-iptal', { ...b, d: { ...b.d, hatalilar: b.d.hatalilar.filter((h) => !hatali.has(h.id)) } })], ikinci: [] };
     case 'bitir-geri-al': {
-      const biten = calisan.filter(({ e, i }) => e.isler.every((o) => o.sira >= i.sira || o.durum === 'tamam'));
+      // Hedefi tamamlanan adımın bitişi geri alınmaz: devam edilecek eksik yoktur.
+      const biten = calisan.filter(({ e, i }) => i.islenen < e.adet && e.isler.every((o) => o.sira >= i.sira || o.durum === 'tamam'));
       const x = biten[sec(biten.length)]?.i.id;
       return x === undefined ? null : { ilk: [(b) => kur('bitir', { ...b, d: adimda(b.d, x) }), (b) => kur('bitisi-geri-al', { ...b, d: { ...b.d, emirler: b.d.emirler.map((e) => ({ ...e, isler: e.isler.filter((i) => i.id === x) })) } })], ikinci: [] };
     }
@@ -73,6 +74,20 @@ export function beklenenFark(tur: Karsilastirma, f: { yer: string; beklenen: str
   const kol = /^emir \d+ kolu \d+/.exec(f.yer)?.[0];
   if (tur !== 'hatali-ayir-iptal' || kol === undefined || f.beklenen !== 'yok' || sonra[kol]?.endsWith(' adet, iptal') !== true) return false;
   return f.yer === kol || f.gelen === 'bekliyor, sağlam 0, firmada 0';
+}
+
+// Önceki istasyondan sayılan yarı mamul geri sayılınca sayıldığı istasyonda önceki hâline döner (4728): yeri değişir, istasyonların toplamı değişmez.
+export function yeriDegisen(tur: Karsilastirma, farklar: readonly { yer: string; beklenen: string; gelen: string }[]): Set<string> {
+  const toplam = new Map<string, { yerler: string[]; net: number }>();
+  if (tur === 'say-geri-say') for (const f of farklar) {
+    const ad = /^stok \d+, (konum \d+, )OP \d+, /.exec(f.yer);
+    if (ad === null) continue;
+    const x = toplam.get(f.yer.replace(ad[1] ?? '', '')) ?? { yerler: [], net: 0 };
+    x.yerler.push(f.yer);
+    x.net += (f.gelen === 'yok' ? 0 : Number(f.gelen)) - (f.beklenen === 'yok' ? 0 : Number(f.beklenen));
+    toplam.set(f.yer.replace(ad[1] ?? '', ''), x);
+  }
+  return new Set([...toplam.values()].filter((x) => Math.abs(x.net) < 0.001).flatMap((x) => x.yerler));
 }
 
 export interface KarsilikSonucu { tur: Karsilastirma; tohum: number; ihlaller: Ihlal[]; iz: string[]; denenmedi: string | null; hazirlikEksik: boolean; sureMs: number }
@@ -126,7 +141,9 @@ export async function karsilikKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: str
     } finally { await o.kapat(); }
   }
   const [ilk, ikinci] = sonuc;
-  if (ilk !== undefined && ikinci !== undefined) s.ihlaller = ozetFarki(ikinci, ilk).filter((f) => !beklenenFark(a.tur, f, ilk)).map((f) => ({ kural: KARSILIK, yer: `${a.tur}, ${f.yer}`, beklenen: f.beklenen, gelen: f.gelen }));
+  const farklar = ilk === undefined || ikinci === undefined ? [] : ozetFarki(ikinci, ilk);
+  const tasinan = yeriDegisen(a.tur, farklar);
+  s.ihlaller = farklar.filter((f) => !tasinan.has(f.yer) && !beklenenFark(a.tur, f, ilk ?? {})).map((f) => ({ kural: KARSILIK, yer: `${a.tur}, ${f.yer}`, beklenen: f.beklenen, gelen: f.gelen }));
   s.sureMs = Date.now() - bas;
   return s;
 }

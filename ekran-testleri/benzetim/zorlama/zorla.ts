@@ -43,8 +43,8 @@ const KUCULTME_SURESI_MS = 6 * DAKIKA;
 const KESINTI_TOHUMU = 4;
 const KARSILIK_TOHUMU = 3;
 const LOGO_TOHUMU = 4;
-const OZEL_TOHUMU = 18;
-const OZEL_KESINTI_TOHUMU = 3;
+const OZEL_TOHUMU = 16;
+const OZEL_KESINTI_TOHUMU = 2;
 const GUN_MS = 86_400_000;
 
 function sayiOku(ad: string, varsayilan: number, enCok: number): number {
@@ -121,7 +121,7 @@ const kesintiler = (c: Calisma): Promise<void> => {
 
 // Rastgele üretim dizisinin varamadığı işler (`dunyalar.ts`): kendi fabrikasından başlayan diziler, sonra kesinti ve aynı anda iki komut.
 type OzelDunya = (typeof OZEL_ADLAR)[number];
-async function ozelDiziler(c: Calisma, dunya: OzelDunya): Promise<void> {
+async function ozelDiziler(c: Calisma, dunya: OzelDunya): Promise<Bulgu[]> {
   const bulgular: Bulgu[] = [];
   const tohumlar = Array.from({ length: OZEL_TOHUMU }, (_, i) => c.tohum * 1000 + i);
   await deneyler(c, dunya, tohumlar, (t) => `tohum ${String(t)}`, async (tohum, n) => {
@@ -140,7 +140,7 @@ async function ozelDiziler(c: Calisma, dunya: OzelDunya): Promise<void> {
     const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => kesintiKos({ sinanan, kopya: c.kopya, ad: `${dunya}_${String(n)}`, islemler: dunyaIslemleri(dunya, tohum), tur: x.tur, tohum }));
     c.y.deney(dunya, `${x.tur} tohum ${String(s.tohum)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
   });
-  for (const b of bulgular) await kisalt(c, b);
+  return bulgular;
 }
 const ozelKaynak = (dunya: OzelDunya, tohum: number): Kaynak => ({ uretici: ureticiAc(tohum, dunyaIslemleri(dunya, tohum)), adimSayisi: OZEL_DUNYALAR[dunya].uzunluk });
 
@@ -182,7 +182,7 @@ async function sinirDegerler(c: Calisma): Promise<void> {
 
 interface Bulgu { tohum: number; ihlal: Ihlal; dizi: Adim[]; bitir: boolean; dunya: DunyaAdi }
 // Yeni tohumlar süre bitene kadar; her ihlal türünden ilki kısaltılıp üç kez doğrulanır, dosyası `diziler/` için hazır yazılır.
-async function yeniTohumlar(c: Calisma, sureMs: number): Promise<void> {
+async function yeniTohumlar(c: Calisma, sureMs: number, ozelBulgular: readonly Bulgu[]): Promise<void> {
   const uretimSonu = c.sonMs - sureMs * KUCULTME_PAYI;
   const bulgular: Bulgu[] = [];
   let n = 0;
@@ -207,7 +207,8 @@ async function yeniTohumlar(c: Calisma, sureMs: number): Promise<void> {
   }));
   if (n === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'denenmedi', { ileti: 'süre doldu, hiç yeni dizi koşmadı' });
   for (const [no, k] of [...c.bakilan].sort()) if (k === 0) c.y.yaz('yeni-diziler', `kural ${no}`, 'denenmedi', { ileti: 'bu gece hiçbir dizide bakacak kayıt bulmadı' });
-  for (const b of bulgular) await kisalt(c, b);
+  // Kısaltma en sonda: bir bulgu dakikalar alır, önde olursa yeni tohumlara süre kalmaz.
+  for (const b of [...bulgular, ...ozelBulgular]) await kisalt(c, b);
   c.y.bitti('yeni-diziler');
 }
 
@@ -274,10 +275,11 @@ async function kos(kip: Kip, arg: string | undefined): Promise<number> {
         await kayitliDizi(c, kayitli);
         await kesintiler(c);
         await karsiliklar(c);
-        for (const d of OZEL_ADLAR) await ozelDiziler(c, d);
+        const ozelBulgular: Bulgu[] = [];
+        for (const d of OZEL_ADLAR) ozelBulgular.push(...await ozelDiziler(c, d));
         await disVeri(c);
         await sinirDegerler(c);
-        await yeniTohumlar(c, sureMs);
+        await yeniTohumlar(c, sureMs, ozelBulgular);
       }
     } finally { await dunyalar.sil(); await sinanan.birak(); }
     kayit.bitir('bitti');
