@@ -7,6 +7,7 @@ import {
   emrinBirlesmisKollari,
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
+import type { DonenHaller, UrunGirisi } from '../gecen-karar-kurallar.ts';
 import { binde, iptalKartIletisi, refakatSayimEngeli } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import { bugunkuLot } from './uretim-lotu.ts';
@@ -137,6 +138,21 @@ export interface KararBorclari { adet: bigint; bekleyen: bigint; borclar: KararB
 export interface Azalis { adet: bigint; kalan: bigint; durdurmaz: boolean }
 export type AzalisIstegi = Azalis & { istenen: bigint };
 export interface DonenParca { malzemeId: number; statuId: number | null; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
+// Dönen parçaların, döndükleri hâldeki bugünkü kararı. null: bilinmiyor, parça yazıldığı gibi döner.
+export type DonenHali = (hal: { malzemeId: number; statuId: number | null }) => DonenKarari | null;
+export interface KusurluMiktar { bekleyen: bigint; red: bigint }
+// gelmeyen: bekleyen ya da reddedilmiş dönmesi gerekirken, serbest yazılmış çıkıştan döndüğü için serbest olan; gelen: kendi hâlinde dönen.
+export type DonenKarari = DonenHaller & {
+  readonly tamamla: (y: Pick<UretimYazimi, 'kisiId' | 'aciklama'>, gelen: KusurluMiktar, gelmeyen: KusurluMiktar) => Promise<void>;
+};
+// Azaltmada dönen parçalar (5401). alindi: stoğun adımdan aldığı; hali ve fazla ondan sonra sorulur. fazla: alınanın hepsi kendi hâlinde dönse işin
+// stokta fazladan bekler ve kırmızı görünecek parçası; null: bilinmiyor. yerineKonan: azaltmadan önce yerine konan hurdanınki.
+export interface AzaltmaDonusu {
+  alindi: (kalite: KaliteDurumu, miktar: bigint) => void;
+  hali: DonenHali;
+  fazla: () => KusurluMiktar | null;
+  yerineKonan: (adet: bigint) => DonenHali;
+}
 export interface UretimYazimi {
   uretimEmriId: number; kisiId: number; konumId: number; malzemeId: number; aciklama: string; kalite?: KaliteDurumu; isEmriId?: number | null; kart?: SayimKarti;
   // Kalite kararında hurdanın parçasını işleyen adım (4694): kolda parçayı üst emir bırakmıştır, yeri ve partisi oradan aranır.
@@ -145,8 +161,13 @@ export interface UretimYazimi {
   uyarilar?: Set<string>;
   // Adımın düştüğü lotsuz ara parçaların kartları (4748): emrin açık eksisi bunlarla kapanabilir.
   lotsuzDusen?: Set<number>;
+  // Yazılan ürün girişinin hâlleri: üst işe yalnız serbest giren ayrılır.
+  girisler?: UrunGirisi[];
   // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.
   azalma?: { azalis: AzalisIstegi; tavan?: (kalite: KaliteDurumu, istenen: bigint) => bigint };
+  // Azaltmada geri dönen parçanın bugünkü kararı; karar beklerken ilerlemiş parça geri alınırken okunur. Verilmezse parça yazıldığı gibi döner.
+  donenHali?: DonenHali;
+  azaltmaDonusu?: AzaltmaDonusu;
   // Fason dönüşü: dönen parça firmada gerçek stoktur (5020), elle verilenden mahsup edilmez.
   tasinanStokta?: true;
   // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.

@@ -61,6 +61,12 @@ describe('stok kuralları: kalite durumu üretimde (131 b, 135, 138 a)', () => {
     assert.deepEqual(sayimAzalisPlani(3000n, 20, bakiyeler, [], 'karar_bekliyor')?.geriAlinacaklar.map((g) => [g.kaliteDurumu, g.miktar]),
       [['karar_bekliyor', 2000n], ['serbest', 1000n]]);
   });
+  test('5401: sağlam düzeltmede bekleyen ve kırmızı en son düşer; bekler bulunmayan bekleyen önce kırmızıda aranır', () => {
+    const bakiyeler = (['red', 'karar_bekliyor', 'sartli', 'serbest'] as const).map((kaliteDurumu) => ({ partiId: 1, statuId: 20, kaliteDurumu, miktar: '1.000', ayrilan: '0' }));
+    const dusen = (adet: bigint, kalite: 'serbest' | 'karar_bekliyor') => sayimAzalisPlani(adet, 20, bakiyeler, [], kalite)?.geriAlinacaklar.map((g) => g.kaliteDurumu);
+    assert.deepEqual(dusen(4000n, 'serbest'), ['serbest', 'sartli', 'karar_bekliyor', 'red']);
+    assert.deepEqual(dusen(2000n, 'karar_bekliyor'), ['karar_bekliyor', 'red'], 'uygunsuzluğa alınmış bekleyen');
+  });
   test('135: istasyondaki red ve karar bekleyen girdi rezerve dışı alınır; serbestten yalnız emrin hakkı kadar', () => {
     const kaynaklar = [{ k: 'a', kaliteDurumu: 'serbest' as const, serbest: '5.000' }, { k: 'b', kaliteDurumu: 'red' as const, serbest: '2.000' }, { k: 'c', kaliteDurumu: 'serbest' as const, serbest: '4.000' }];
     assert.deepEqual(girdiSec(kaynaklar, 6000n, 3000n).map((x) => [x.k, x.miktar]), [['a', 3000n], ['b', 2000n]], 'serbest hakkı 3; kalan red');

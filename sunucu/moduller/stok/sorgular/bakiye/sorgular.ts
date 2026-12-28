@@ -77,6 +77,7 @@ export const kirmiziyaCevirenler = (
               FROM stok_hareketi h WHERE h.id = ANY($1::bigint[]) AND h.tur = 'transfer' AND h.parti_id IS NOT NULL AND h.geri_alinan_id IS NULL
                AND (COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'red') <> (COALESCE(h.hedef_kalite_durumu, 'serbest') = 'red')
                AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id`, [hareketIdler]);
+export const karantinaKonumlari = async (db: Db): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'karantina'")).map((x) => x.id));
 // Partinin bu karantina konumuna son geldiği (geri alınmamış) taşımanın kaynağı; kaynağı karantina olan ya da mal kabulde doğrudan
 // karantinaya giren parti için null. Konumun türü de döner (fasondan dönen parçada kaynak firmadır) ve bugün açık olup olmadığı.
 export const karantinaOncesiKonumu = (db: Db, partiId: number, konumId: number): Promise<{ id: number; tur: KonumTuru; aktif: boolean } | null> =>
@@ -150,7 +151,7 @@ export const kirmizidanGirenLotlar = async (db: Db, partiIdler: readonly number[
 export const bekleyeniKirmiziPartiler = async (db: Db, malzemeId: number, statuId: number | null): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
     `SELECT DISTINCT b.parti_id::int AS id FROM stok_bakiye b
-      WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.kalite_durumu = 'red' AND b.miktar > 0
+      WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.kalite_durumu = 'red' AND b.miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')}
         AND EXISTS (SELECT 1 FROM stok_hareketi h
                      WHERE h.parti_id = b.parti_id AND h.hedef_kalite_durumu = 'red' AND (h.kaynak_kalite_durumu = 'karar_bekliyor' OR h.aciklama LIKE '%${KARARINI_BEKLER}'))
       ORDER BY 1`, [malzemeId, statuId])).map((x) => x.id);
@@ -450,6 +451,8 @@ export const hareketYaz = async (db: Db, h: HareketYeni): Promise<number> => {
 // Akış adı işlem boyunca geçerli ayardır (set_config yerel): başka modülün çağırdığı stok yazıcısı onu `akistan` ile koyar.
 const AKIS_AYARI = 'tmiv2.stok_akis';
 export async function akisAyarla(db: Db, akis: string): Promise<void> { await db.sorgu("SELECT set_config($1, $2, true)", [AKIS_AYARI, akis]); }
+export const akisOku = async (db: Db): Promise<string> =>
+  (await db.tek<{ akis: string }>("SELECT COALESCE(current_setting($1, true), '') AS akis", [AKIS_AYARI]))!.akis;
 // Komut (işlem) ve akış başına, tür grubu başına tek fiş. Fiş değişmez; ikinci hareket var olan fişe satır olarak eklenir.
 async function hareketFisineBagla(db: Db, hareketId: number, h: HareketYeni): Promise<void> {
   await db.sorgu(

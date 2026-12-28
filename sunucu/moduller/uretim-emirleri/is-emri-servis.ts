@@ -2056,22 +2056,20 @@ export async function adimaGiren(
   const model = onculler.length === 1 ? await okuma.kontrolModeli(emirId) : null;
   const parcaKollari = await okuma.parcaKollari(emirId);
   const verdigi = (o: IsEmriSatiri, saglam: number): number => onculdenGelen(saglam + kolunGetirdigi(parcaKollari, isEmri, o), o, isEmri);
-  const bolunenler = async (): Promise<number> => (await okuma.altPartiler(emirId)).filter((p) => !p.parcaKolu && p.bolunmeSira === isEmri.sira).reduce((t, p) => t + p.adet, 0)
-    + await okuma.kardeseAyrilan(isEmri.id) + kolaAyrilan(parcaKollari, isEmri);
-  const birlesen = (): Promise<number> => birlesenGelen(db, emirId, isEmri, okuma);
+  const kol = await adimKolAkisi(emirId, isEmri, okuma, parcaKollari);
   // 4477: 'karantina' emirde GKK'ya dönen fasonun ardılına (fason ya da iç adım, fason bitmeden de) yalnız serbest ve şartlı karar girer.
   if (model === 'karantina' && karantinaGkkFasonu(model, hepsi, onceki)) {
-    return verdigi(onceki, onceki.gkkKabulAdet ?? 0) + (await birlesen()) - (await bolunenler());
+    return verdigi(onceki, onceki.gkkKabulAdet ?? 0) + kol.getirilen - kol.ayrilan;
   }
   const girisli = fasonMu(isEmri) && onculler.length === 1 && rotaKontrollu(model)
     ? girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, gkkTipiDegeri)) : undefined;
   if (girisli !== undefined) {
-    return (girisli.gkkKabulAdet ?? fasonOzeti(await okuma.fasonHareketleri(girisli.id)).donenSaglam) + verdigi(onceki, 0) + (await birlesen()) - (await bolunenler());
+    return (girisli.gkkKabulAdet ?? fasonOzeti(await okuma.fasonHareketleri(girisli.id)).donenSaglam) + verdigi(onceki, 0) + kol.getirilen - kol.ayrilan;
   }
-  if (gkk) return fasonOzeti(await okuma.fasonHareketleri(onceki.id)).gonderilen + (await birlesen()) - (await bolunenler());
+  if (gkk) return fasonOzeti(await okuma.fasonHareketleri(onceki.id)).gonderilen + kol.getirilen - kol.ayrilan;
   const saglami = deger ?? await onculSaglami(db, emirId, hepsi, onculler, okuma);
   const oncekiSaglam = Math.min(...onculler.map((o) => verdigi(o, saglami(o))));
-  return oncekiSaglam + (await birlesen()) - (await bolunenler());
+  return oncekiSaglam + kol.getirilen - kol.ayrilan;
 }
 
 // 4657 (Risk k1, k5): fasona giden, öncülün sağlamından gelir; sağlamı düşüren her yol (terminal ve SmartES eksi sayımı, elle düzeltme,
@@ -2626,8 +2624,23 @@ const kolIcinYapilan = (partiler: readonly DogrudanAltParti[], ustIsEmirleri: re
 // UE-PB7: bu adımda emre katılmış kolların getirdiği sağlam. Hiç adım bitirmemiş kol parçalarını olduğu gibi getirir. Bu emirden bu
 // sırada bölünmüş kolun adedi önceki adımın sağlamından çıkmıştı; kol nerede katılmış olursa olsun düşer (4694: katılınca geri gelmez).
 async function birlesenGelen(db: Db, emirId: number, adim: { sira: number; opNo: number }, okuma = tekilGirenOkumasi(db)): Promise<number> {
-  return (await okuma.birlesenKollar(emirId)).filter((k) => !k.parcaKolu).reduce((t, k) => t + (k.birlesmeOpNo === adim.opNo ? k.cikis ?? k.adet : 0)
-    - (k.ustEmirId === emirId && k.bolunmeSira === adim.sira ? k.adet : 0), 0);
+  const { getirilen, ayrilan } = await birlesenAkisi(emirId, adim, okuma);
+  return getirilen - ayrilan;
+}
+async function birlesenAkisi(emirId: number, adim: { sira: number; opNo: number }, okuma: GirenOkumasi): Promise<{ getirilen: number; ayrilan: number }> {
+  const kollar = (await okuma.birlesenKollar(emirId)).filter((k) => !k.parcaKolu);
+  return {
+    getirilen: kollar.reduce((t, k) => t + (k.birlesmeOpNo === adim.opNo ? k.cikis ?? k.adet : 0), 0),
+    ayrilan: kollar.reduce((t, k) => t + (k.ustEmirId === emirId && k.bolunmeSira === adim.sira ? k.adet : 0), 0),
+  };
+}
+// Adımda katılan kolların getirdiği ve adıma girmeden emirden ayrılan, adımın adediyle. Parça kolunun getirdiği (kolunGetirdigi) ayrıdır.
+export async function adimKolAkisi(
+  emirId: number, isEmri: { id: number; sira: number; opNo: number }, okuma: GirenOkumasi, parcaKollari: readonly s.ParcaKoluSatiri[],
+): Promise<{ getirilen: number; ayrilan: number }> {
+  const birlesen = await birlesenAkisi(emirId, isEmri, okuma);
+  const bolunen = (await okuma.altPartiler(emirId)).filter((p) => !p.parcaKolu && p.bolunmeSira === isEmri.sira).reduce((t, p) => t + p.adet, 0);
+  return { getirilen: birlesen.getirilen, ayrilan: birlesen.ayrilan + bolunen + await okuma.kardeseAyrilan(isEmri.id) + kolaAyrilan(parcaKollari, isEmri) };
 }
 
 // Kopyanın kaynağı: 'atama' makine, kişi ve istasyonuyla kalır; 'istasyon' makinesi seçilmemiş iştir, istasyonun bütün terminallerinde

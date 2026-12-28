@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { binde, kararPayi, type KararNeti, type KararTasimasi } from './kurallar.ts';
 import type { LotPayi } from './red-paylari-kurallar.ts';
-import { type BekleyenSatiri, fasondanKirmizi, gkkRediHaric, islereBol, retSonrasiCikan, stoktaBulunamayan } from './uygunsuzluk-kapanisi-kurallar.ts';
+import {
+  type BekleyenSatiri, fasondanKirmizi, gkkRediHaric, islereBol, type KaliteliNet, kirmiziNedenleri, retSonrasiCikan, stoktaBulunamayan,
+} from './uygunsuzluk-kapanisi-kurallar.ts';
 
 // 5383 T20: kapanan uygunsuzluğun parçasından ne kadarı yeniden karar bekler (saf).
 const [A, B] = [1, 2];
@@ -82,8 +84,60 @@ describe('Uygunsuzluktaki payların işlere bölünmesi (saf)', () => {
     assert.deepEqual(bol([pay('a', null, 5)], { [B]: 9 }, [net(20, B, 5)]), [['a 5 iş 2'], []], 'lotun başka yerinde sayılmış');
     assert.deepEqual(bol([pay('a', null, 5)], { [B]: 9 }, [net(10, B, -5)]), [[], ['a 5']]);
   });
+  test('parça başına yuvarlamadan artan kırıntı paydan ayrılmaz', () => {
+    const p = { ...pay('a', A, 5), miktar: 5001n };
+    const bolunen = (kirinti: bigint) => islereBol([p], new Map([[A, adet(5)]]), [], new Map(), kirinti);
+    assert.deepEqual([bolunen(2n).verilen.map((x) => x.miktar), bolunen(2n).kalan], [[5001n], []]);
+    assert.deepEqual([bolunen(0n).verilen.map((x) => x.miktar), bolunen(0n).kalan.map((x) => x.miktar)], [[5000n], [1n]]);
+  });
   test('adı yazılı pay, hakkı ona gelmeyen işsiz paydan önce karşılanır', () => {
     assert.deepEqual(bol([pay('işsiz', null, 3), pay('adlı', A, 3)], { [A]: 4 }, [net(10, A, 6)]), [['adlı 3 iş 1', 'işsiz 1 iş 1'], ['işsiz 2']]);
+  });
+});
+
+describe('İşin kırmızı payı neden kırmızı (saf; 5401)', () => {
+  const [KENDI, ALIS] = [1, 2];
+  const pay = (n: number, o: Partial<LotPayi> = {}): LotPayi => ({ tur: 'baska', sahip: null, onceki: null, uretimEmriId: null, neden: 'diger', konumId: 10, statuId: 5, partiId: ALIS, miktar: adet(n), ...o });
+  const uygunsuz = (n: number, onceki: LotPayi['onceki'], o: Partial<LotPayi> = {}): LotPayi => pay(n, { tur: 'uygunsuzluk', sahip: 'orn', onceki, neden: null, ...o });
+  const net = (n: Partial<KaliteliNet> & { adet: number }): KaliteliNet => ({ konumId: 10, partiId: ALIS, uretimEmriId: A, kalite: 'red', net: String(n.adet), yurutulen: '0', yolda: '0', yerinde: false, ...n });
+  interface Burada { adina?: number; duran?: number; konumId?: number; partiId?: number }
+  const neden = (yerler: Burada[], paylar: LotPayi[], netler: KaliteliNet[] = [], bekleyen: { satirlar: number; netler: KaliteliNet[] } = { satirlar: 0, netler: [] }) => {
+    const x = kirmiziNedenleri(yerler.map((y) => ({ konumId: y.konumId ?? 10, partiId: y.partiId ?? ALIS, adina: adet(y.adina ?? 0), duran: adet(y.duran ?? 0) })), paylar, netler,
+      { satirlar: [{ konumId: 10, partiId: ALIS, miktar: String(bekleyen.satirlar), serbest: '0' }], netler: bekleyen.netler }, A, new Map([[KENDI, A], [ALIS, null]]));
+    return [x.kararli, x.kararla, x.girerken, x.uygunsuzlukta].map((m) => Number(m) / 1000);
+  };
+
+  test('kararla, girerken ve başka nedenle kırmızı olan ayrılır; uygunsuzluktaki payı bunların içinde değildir', () => {
+    assert.deepEqual(neden([{ adina: 8 }], [uygunsuz(2, 'serbest', { uretimEmriId: A }), pay(2, { neden: 'ilk_parca' }), pay(1, { neden: 'olcum' }), pay(1), pay(2, { neden: 'lot_reddi' })]), [6, 3, 1, 2]);
+    assert.deepEqual(neden([{ adina: 3 }], [pay(3, { tur: 'sayim', neden: null })]), [3, 0, 0, 0], 'sayımda bulunan');
+    assert.deepEqual(neden([{ adina: 5, duran: 3 }], [uygunsuz(2, 'sartli', { uretimEmriId: A }), uygunsuz(3, 'karar_bekliyor', { uretimEmriId: A })]), [0, 0, 0, 2], 'beklerken alınan bekleyendedir');
+  });
+  test('teslim alınmadan sayıldığı için lotsuz duran kırmızı, kararla kırmızıdır: uygunsuzluk lotla açılır', () => {
+    assert.deepEqual(kirmiziNedenleri([{ konumId: 10, partiId: null, adina: adet(3), duran: 0n }], [], [], { satirlar: [], netler: [] }, A, new Map()), { kararli: adet(3), kararla: adet(3), girerken: 0n, uygunsuzlukta: 0n });
+  });
+  test('işi yazılmadan uygunsuzluğa alınan, işin orada duran bütün payından bulunur', () => {
+    assert.deepEqual(neden([{}], [uygunsuz(3, 'serbest')], [net({ adet: 3, kalite: 'serbest' })]), [0, 0, 0, 3]);
+    assert.deepEqual(neden([{}], [uygunsuz(5, 'serbest')], [net({ adet: 2, kalite: 'serbest' }), net({ adet: 3, kalite: 'serbest', uretimEmriId: B })]), [0, 0, 0, 2], 'ötekiler başka işindir');
+    assert.deepEqual(neden([{ adina: 1 }], [uygunsuz(1, 'serbest', { uretimEmriId: A }), uygunsuz(5, 'serbest')], [net({ adet: 3, kalite: 'serbest' }), net({ adet: 1 })]), [0, 0, 0, 4], 'adı yazılı olanla birlikte');
+    assert.deepEqual(neden([{ partiId: KENDI }], [uygunsuz(5, 'serbest', { partiId: KENDI })]), [0, 0, 0, 5], 'işin kendi lotunda hepsi onundur');
+  });
+  test('sayım azaltılınca işin adıyla yer değiştirmiş işsiz pay işin kendi kırmızısı sayılmaz', () => {
+    const paylar = [uygunsuz(2, 'serbest'), uygunsuz(1, 'karar_bekliyor'), pay(1, { neden: 'ilk_parca' })];
+    assert.deepEqual(neden([{ adina: 4, duran: 1 }], paylar, [net({ adet: 4 })]), [1, 1, 0, 2]);
+    assert.deepEqual(neden([{ adina: 2, duran: 0 }], paylar, [net({ adet: 2 })]), [1, 1, 0, 1]);
+  });
+  test('kimin olduğu bilinmeyen bekleyen ya da reddedilmiş varken işsiz pay işin serbesti sayılmaz', () => {
+    const sayan = [net({ adet: 7, kalite: 'karar_bekliyor' }), net({ adet: -5 })];
+    assert.deepEqual(neden([{}], [uygunsuz(5, 'serbest'), uygunsuz(2, 'karar_bekliyor')], sayan, { satirlar: 2, netler: [net({ adet: -1 })] }), [0, 0, 0, 0], 'kalan ikisi bekleyendir');
+    assert.deepEqual(neden([{}], [uygunsuz(5, 'serbest'), uygunsuz(2, 'karar_bekliyor')], sayan, { satirlar: 2, netler: [net({ adet: 2, uretimEmriId: B })] }), [0, 0, 0, 2], 'bekleyen öteki işindir');
+    assert.deepEqual(neden([{}], [uygunsuz(5, 'serbest'), pay(2, { neden: 'ilk_parca' })], sayan), [0, 0, 0, 0], 'kalan ikisi reddedilmiştir');
+    assert.deepEqual(neden([{}], [uygunsuz(5, 'serbest'), pay(2, { neden: 'ilk_parca' })], [...sayan, net({ adet: 2, uretimEmriId: B })]), [0, 0, 0, 2], 'reddedilen öteki işindir');
+  });
+  test('başka yerin ve başka işin kırmızısı sayılmaz', () => {
+    const red = pay(3, { neden: 'ilk_parca' });
+    assert.deepEqual(neden([{ adina: 1 }], [red]), [1, 1, 0, 0]);
+    assert.deepEqual(neden([{ adina: 3, konumId: 20 }], [red, uygunsuz(3, 'serbest')], [net({ adet: 3, konumId: 20 })]), [0, 0, 0, 0]);
+    assert.deepEqual(neden([{ adina: 1 }, { adina: 2, konumId: 20 }], [red, pay(2, { konumId: 20 })]), [3, 1, 2, 0]);
   });
 });
 
