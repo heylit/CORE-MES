@@ -96,7 +96,7 @@ function UretimKaynagiPaneli({ istasyonId, makineId, kod, kaynak, elle, istasyon
           <legend>Üretim girişi nereden gelir</legend>
           <IsaretKutusu etiket="Terminal" checked={kutular.terminal} onChange={kutu('terminal')} />
           <IsaretKutusu etiket="SmartES" checked={kutular.smartes} onChange={kutu('smartes')} />
-          <IsaretKutusu etiket="Elle (Üretim akışında Üretim ekle)" checked={kutular.elle} onChange={kutu('elle')} />
+          <IsaretKutusu etiket="Elle (Kayıtlar sayfasında Üretim ekle)" checked={kutular.elle} onChange={kutu('elle')} />
         </fieldset>
         <p className="tc-ist-kaynak-not">
           Terminal ve SmartES birlikte seçilirse bir çalışmanın sayımı tek kaynaktan gelir; öteki kaynağın sayımı reddedilir.

@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import { URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import { UretimAkisi } from './UretimAkisi.tsx';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
-// 4809: Üretim ekle'de emir numarası elle yazılınca (listeden seçmeden) emir bağlanır ve adımları gelir.
 const adim = (id: number, opNo: number, ad: string) => ({ id, opNo, ad, makineId: null, makineler: [], operatorIdleri: [2], giren: 40, girilen: 0, tur: 'uretim', fason: null, fasonFirma: null });
 // Emir 12'nin iç kimliği, öteki emrin numarasıyla aynı rakamlardır: yazılan numara iç kimlikle eşlenmez.
 const EMIRLER = [
@@ -16,94 +16,203 @@ const EMIRLER = [
 ];
 const ASAMALAR = Object.fromEntries(URETIM_AKISI_ASAMALARI.map((a) => [a, { toplam: 0, sorunlu: 0 }]));
 const SECENEKLER = { emirler: EMIRLER, operatorler: [{ id: 2, ad: 'ORN Operatör' }], hurdaNedenleri: [] };
-function kur(secenekler: () => Response = () => json(200, SECENEKLER)) {
-  sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.uretim-ekle'] }, {
+let istekler: Istek[] = [];
+const Adres = () => <output data-testid="adres">{useLocation().search}</output>;
+function kur(secenekler: () => Response = () => json(200, SECENEKLER), yollar: Parameters<typeof sunucuKur>[1] = {}, adres = '/') {
+  istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.uretim-ekle'] }, {
     'GET /akis/uretim-akisi': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, asamalar: ASAMALAR }),
     'GET /adimli-emirler/elle-hareket/secenekler': secenekler,
+    ...yollar,
   });
-  return ac([{ yol: '/', ekran: () => <UretimAkisi ara="" /> }], '/');
+  ac([{ yol: '/', ekran: () => <><UretimAkisi ara="" /><Adres /></> }], adres);
 }
-const emirYaz = async (metin: string, liste = 3) => {
-  fireEvent.click(await screen.findByRole('button', { name: /Üretim ekle/ }));
-  const g = await screen.findByRole('combobox', { name: 'Yeni üretim Emir' });
-  await waitFor(() => { expect(document.querySelectorAll('datalist option')).toHaveLength(liste); });
-  fireEvent.change(g, { target: { value: metin } });
-  fireEvent.keyDown(g, { key: 'Tab' });
+const form = () => screen.getByRole('dialog', { name: /Üretim ekle|Fason hareketi ekle/ });
+const formAc = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Üretim ekle' })); return within(form()); };
+const emirAra = async (metin: string) => {
+  const f = await formAc();
+  fireEvent.click(f.getByRole('button', { name: 'Emir' }));
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Emir ara' }), { target: { value: metin } });
+  return f;
 };
-const adimlar = () => Array.from((screen.getByRole('combobox', { name: 'Yeni üretim Adım' }) as HTMLSelectElement).options).map((o) => o.textContent);
+const emirSec = async (metin: string) => {
+  const f = await emirAra(metin);
+  await waitFor(() => { expect(screen.getAllByRole('option', { name: /adet$/ }).length).toBeGreaterThan(0); });
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Emir ara' }), { key: 'Enter' });
+  return f;
+};
+const alan = (ad: string) => within(form()).getByLabelText<HTMLInputElement | HTMLSelectElement>(ad);
+const yaz = (ad: string, deger: string) => { fireEvent.change(alan(ad), { target: { value: deger } }); };
+const adimlar = () => Array.from((alan('Operasyon') as HTMLSelectElement).options).map((o) => o.textContent);
+const kaydet = (ad = 'Kaydet') => { fireEvent.click(within(form()).getByRole('button', { name: ad })); };
 
 describe('Üretim ekle: emir numarası elle yazılır (4809)', () => {
-  it('yalnız numara yazılınca emir bağlanır ve adımları gelir', async () => {
+  it('numara yazılıp Enter\'a basılınca emir bağlanır ve operasyonları gelir', async () => {
     kur();
-    await emirYaz('orn-ue-7');
-    expect(adimlar()).toEqual(['—', 'OP 30 ORN Taşlama', 'OP 40 ORN Çapak']);
+    await emirSec('orn-ue-7');
+    expect(adimlar()).toEqual(['Seçin', 'OP 30 ORN Taşlama', 'OP 40 ORN Çapak']);
   });
-  it('yazılan rakam başka emrin iç kimliğiyle eşlenmez', async () => {
+  it('yazılan rakam başka emrin iç kimliğiyle eşlenmez; numarası aynı olan emir üste gelir', async () => {
+    // "12" başka emrin numarasının içinde de geçer ve o emir listede önce durur.
+    kur(() => json(200, { ...SECENEKLER, emirler: [{ ...EMIRLER[0]!, no: 'ORN-UE-127' }, ...EMIRLER.slice(1)] }));
+    await emirSec('12');
+    expect(adimlar()).toEqual(['Seçin', 'OP 10 ORN Kesme', 'OP 20 ORN Delme']);
+  });
+  it('listede olmayan numara bağlanmaz; kaydedince emir istenir ve odak emre gider', async () => {
     kur();
-    await emirYaz('12');
-    expect(adimlar()).toEqual(['—', 'OP 10 ORN Kesme', 'OP 20 ORN Delme']);
+    const f = await emirAra('ORN-UE-99');
+    expect(await screen.findByText('Aramaya uyan yok.')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Emir ara' }), { key: 'Escape' });
+    kaydet();
+    expect(f.getByText('Emir seçin', { selector: 'small' })).toBeTruthy();
+    await waitFor(() => { expect(document.activeElement).toBe(f.getByRole('button', { name: 'Emir' })); });
   });
-  it('listeden seçilen başlık bugünkü gibi bağlanır', async () => {
+  it('emir değişince önceki emrin operasyonu, üreteni ve makinesi bırakılır', async () => {
+    kur(() => json(200, { ...SECENEKLER, operatorler: [{ id: 2, ad: 'ORN Operatör' }, { id: 3, ad: 'ORN Operatör 3' }], emirler: [EMIRLER[0]!, { ...EMIRLER[1]!, adimlar: EMIRLER[1]!.adimlar.map((a) => ({ ...a, operatorIdleri: [3, 4] })) }] }));
+    await emirSec('ORN-UE-7');
+    yaz('Operasyon', '31');
+    expect(alan('Üreten').value).toBe('2');
+    const f = within(form());
+    fireEvent.click(f.getByRole('button', { name: 'Emir' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Emir ara' }), { target: { value: '4500' } });
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Emir ara' }), { key: 'Enter' });
+    expect(alan('Operasyon').value).toBe('');
+    yaz('Operasyon', '41');
+    expect(alan('Üreten').value, 'önceki emrin üreteni bırakılır, bu operasyonun tek uygun kişisi seçilir').toBe('3');
+  });
+});
+
+describe('Üretim ekle formu (5425)', () => {
+  const gonderilen = () => istekler.filter((i) => i.yontem === 'POST');
+  let cevap: (n: number) => Response = () => json(200, { uyari: null });
+  let emirler: readonly unknown[] = EMIRLER;
+  beforeEach(() => { cevap = () => json(200, { uyari: null }); emirler = EMIRLER; });
+  const formluKur = () => kur(() => json(200, { ...SECENEKLER, emirler, hurdaNedenleri: [{ id: 5, ad: 'ORN Ölçü' }] }), {
+    'POST /adimli-emirler/7/elle-hareket': () => cevap(gonderilen().length),
+  });
+  const doldur = async () => { const f = await emirSec('ORN-UE-7'); yaz('Operasyon', '31'); yaz('Sağlam', '4'); return f; };
+
+  it('hatalar Kaydet\'e basınca çıkar ve ilk hatalı alana gidilir; hurda yazılınca neden istenir', async () => {
+    formluKur();
+    const f = await emirSec('ORN-UE-7');
+    expect(form().querySelector('[aria-invalid="true"]')).toBeNull();
+    yaz('Operasyon', '31');
+    kaydet();
+    expect(f.getByText('1 alan eksik ya da hatalı')).toBeTruthy();
+    await waitFor(() => { expect(document.activeElement).toBe(alan('Sağlam')); });
+    expect(f.queryByLabelText('Hurda nedeni')).toBeNull();
+    yaz('Hurda', '2');
+    expect(f.getByText('Hurda nedeni seçin')).toBeTruthy();
+    yaz('Hurda nedeni', '5');
+    kaydet();
+    await waitFor(() => { expect(gonderilen()).toHaveLength(1); });
+    expect(gonderilen()[0]!.govde).toEqual({ isEmriId: 31, baslangic: null, bitis: null, saglam: 0, hurda: 2, hurdaNedeniId: 5, operatorId: 2, makineId: null, not: null });
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('yalnız tarih gün olarak, tarih ve saat an olarak gider', async () => {
+    formluKur();
+    await doldur();
+    yaz('Başlangıç tarihi', '2026-01-05');
+    yaz('Bitiş tarihi', '2026-01-05');
+    yaz('Bitiş saati', '08:30');
+    kaydet();
+    await waitFor(() => { expect(gonderilen()).toHaveLength(1); });
+    expect(gonderilen()[0]!.govde).toMatchObject({ baslangic: '2026-01-05', bitis: new Date(2026, 0, 5, 8, 30).toISOString() });
+  });
+
+  it('"Kaydet ve yeni" emir, operasyon, üreten ve makineyi tutar, adet ve zamanı boşaltır; ikinci kayıt yeni istek kimliğiyle gider', async () => {
+    formluKur();
+    await doldur();
+    yaz('Bitiş tarihi', '2026-01-05');
+    kaydet('Kaydet ve yeni');
+    await waitFor(() => { expect(alan('Sağlam').value).toBe(''); });
+    expect([alan('Operasyon').value, alan('Üreten').value, alan('Bitiş tarihi').value]).toEqual(['31', '2', '']);
+    await waitFor(() => { expect(document.activeElement).toBe(alan('Sağlam')); });
+    yaz('Sağlam', '4');
+    kaydet();
+    await waitFor(() => { expect(gonderilen()).toHaveLength(2); });
+    expect(gonderilen()[0]!.kimlik).toBeTruthy();
+    expect(gonderilen()[1]!.kimlik).not.toBe(gonderilen()[0]!.kimlik);
+  });
+
+  it('"Kaydet ve yeni"den sonra biten operasyon seçili kalmış sayılmaz: yeniden seçilmesi istenir', async () => {
+    formluKur();
+    const f = await doldur();
+    emirler = [{ ...EMIRLER[0]!, adimlar: EMIRLER[0]!.adimlar.slice(1) }];
+    kaydet('Kaydet ve yeni');
+    await waitFor(() => { expect(adimlar()).toEqual(['Seçin', 'OP 40 ORN Çapak']); });
+    yaz('Sağlam', '1');
+    kaydet();
+    expect(await f.findByText('Listede yok; listeden seçin')).toBeTruthy();
+    expect(gonderilen()).toHaveLength(1);
+  });
+
+  it('ret formda yazar ve yazılanlar durur; sonucu bilinmeyen hatada aynı kimlik, kesin retten sonra yeni kimlik gider', async () => {
+    // Sonucu bilinmeyen istek önce kendiliğinden iki kez yinelenir.
+    cevap = (n) => (n <= 3 ? json(503, { kod: 'GECICI', mesaj: 'ORN geçici' }) : n === 4 ? json(409, { kod: 'CAKISMA', mesaj: 'ORN emir bitti' }) : json(200, { uyari: null }));
+    formluKur();
+    const f = await doldur();
+    kaydet();
+    await f.findByRole('alert', {}, { timeout: 5000 });
+    kaydet();
+    expect(await f.findByText('ORN emir bitti')).toBeTruthy();
+    expect(alan('Sağlam').value).toBe('4');
+    kaydet();
+    await waitFor(() => { expect(gonderilen()).toHaveLength(5); });
+    const kimlikler = gonderilen().map((i) => i.kimlik);
+    expect(new Set(kimlikler.slice(0, 4)).size).toBe(1);
+    expect(kimlikler[4]).not.toBe(kimlikler[3]);
+  }, 10_000);
+
+  it('"Uyarıyla geç" engeli formda listelenir; "Onaylayıp yaz" basılan düğmenin işini sürdürür', async () => {
+    cevap = (n) => (n === 1 ? json(409, { kod: 'CAKISMA', mesaj: 'ORN onay ister', ayrinti: { elleEngelleri: [{ kod: 'hazirlik', metin: 'ORN önceki adım bitmedi' }] } }) : json(200, { uyari: null }));
+    formluKur();
+    const f = await doldur();
+    kaydet('Kaydet ve yeni');
+    expect((await f.findByRole('list', { name: 'Uyarıyla geçilecek engeller' })).textContent).toContain('ORN önceki adım bitmedi');
+    fireEvent.click(f.getByRole('button', { name: 'Onaylayıp yaz' }));
+    await waitFor(() => { expect(alan('Sağlam').value).toBe(''); });
+    expect((gonderilen()[0]!.govde as { engelOnayi?: boolean }).engelOnayi).toBeUndefined();
+    expect(gonderilen()[1]!.govde).toMatchObject({ saglam: 4, engelOnayi: true });
+  });
+
+  it('doluyken Vazgeç ve Escape sorar, vazgeçilirse yazılanlar durur; boşken sormadan kapanır', async () => {
+    formluKur();
+    const f = await doldur();
+    for (const kapat of [() => { fireEvent.click(f.getByRole('button', { name: 'Vazgeç' })); }, () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); }]) {
+      kapat();
+      const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' });
+      fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
+      await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).toBeNull(); });
+      expect(alan('Sağlam').value).toBe('4');
+    }
+    yaz('Sağlam', '');
+    fireEvent.click(f.getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(gonderilen()).toHaveLength(0);
+  });
+});
+
+describe('Kayıtlar: zaman aralığı (5425 K6)', () => {
+  const aralik = (istek: string | undefined) => new URLSearchParams(istek?.split('?')[1]).get('aralik');
+  const adres = () => new URLSearchParams(screen.getByTestId('adres').textContent);
+  const son = () => istekler.filter((i) => i.yol.startsWith('/akis/uretim-akisi')).at(-1)?.yol;
+  it('adreste aralık yoksa Tümü ile açılır; seçim adrese yazılır, Tümü adresten kalkar', async () => {
     kur();
-    await emirYaz('ORN-UE-7 · ORN Flanş · 50 adet');
-    expect(adimlar()).toEqual(['—', 'OP 30 ORN Taşlama', 'OP 40 ORN Çapak']);
+    await waitFor(() => { expect(aralik(son())).toBe('tumu'); });
+    fireEvent.change(await screen.findByLabelText('Zaman'), { target: { value: '24s' } });
+    await waitFor(() => { expect(aralik(son())).toBe('24s'); });
+    expect(adres().get('aralik')).toBe('24s');
+    fireEvent.change(screen.getByLabelText('Zaman'), { target: { value: 'tumu' } });
+    await waitFor(() => { expect(aralik(son())).toBe('tumu'); });
+    expect(adres().get('aralik')).toBeNull();
   });
-  it('listede olmayan numara hücrede durur, nedenini yazar ve kaydedilmez', async () => {
-    kur();
-    await emirYaz('ORN-UE-99');
-    expect(adimlar()).toEqual(['—']);
-    const hucre = screen.getByRole('button', { name: /^Yeni üretim Emir: ORN-UE-99/ });
-    expect(hucre.textContent).toContain('Listede yok; listeden seçin');
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (1)' }));
-    expect(await screen.findByText(/hücre eksik; işaretli hücreleri doldurun/)).toBeTruthy();
-    // Numara düzeltilince uyarı kalkar.
-    fireEvent.click(hucre);
-    const g = await screen.findByRole('combobox', { name: 'Yeni üretim Emir' });
-    fireEvent.change(g, { target: { value: 'ORN-UE-7' } });
-    fireEvent.keyDown(g, { key: 'Tab' });
-    expect(adimlar()).toHaveLength(3);
-    expect(screen.queryByText('Listede yok; listeden seçin')).toBeNull();
-  });
-  it('liste okunmadan yazılan numara liste gelince bağlanır; beklerken "yok" denmez', async () => {
-    let ver: (r: Response) => void = () => undefined;
-    kur(() => new Promise<Response>((r) => { ver = r; }) as unknown as Response);
-    await emirYaz('ORN-UE-7', 0);
-    expect(screen.queryByText('Listede yok; listeden seçin')).toBeNull();
-    ver(json(200, SECENEKLER));
-    expect(await screen.findByRole('button', { name: 'Yeni üretim Emir: ORN-UE-7 · ORN Flanş · 50 adet' })).toBeTruthy();
-    await waitFor(() => { expect(adimlar()).toHaveLength(3); });
-  });
-  it('eşleşmeyen numara satırın başka hücresi yazılınca silinmez', async () => {
-    kur();
-    await emirYaz('ORN-UE-99');
-    fireEvent.click(screen.getByRole('button', { name: /^Yeni üretim Sağlam/ }));
-    const g = await screen.findByRole('textbox', { name: 'Yeni üretim Sağlam' });
-    fireEvent.change(g, { target: { value: '4' } });
-    fireEvent.keyDown(g, { key: 'Enter' });
-    expect(await screen.findByRole('button', { name: /^Yeni üretim Sağlam: 4/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Yeni üretim Emir: ORN-UE-99/ }).textContent).toContain('Listede yok; listeden seçin');
-  });
-  it('seçilen emir listeden düşünce (kapandı) hücre nedenini yazar', async () => {
-    let emirler = EMIRLER;
-    const istemci = kur(() => json(200, { ...SECENEKLER, emirler }));
-    await emirYaz('ORN-UE-7');
-    emirler = EMIRLER.slice(1);
-    await istemci.invalidateQueries();
-    await waitFor(() => { expect(screen.getByRole('button', { name: /^Yeni üretim Emir/ }).textContent).toContain('Listede yok; listeden seçin'); });
-  });
-  it('emir değişince önceki emrin adımı bırakılır', async () => {
-    kur();
-    await emirYaz('ORN-UE-7');
-    const a = screen.getByRole('combobox', { name: 'Yeni üretim Adım' });
-    fireEvent.change(a, { target: { value: 'OP 30 ORN Taşlama' } });
-    fireEvent.keyDown(a, { key: 'Tab' });
-    expect(await screen.findByRole('button', { name: 'Yeni üretim Adım: OP 30 ORN Taşlama' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Yeni üretim Emir: ORN-UE-7/ }));
-    const g = await screen.findByRole('combobox', { name: 'Yeni üretim Emir' });
-    fireEvent.change(g, { target: { value: '4500' } });
-    fireEvent.keyDown(g, { key: 'Tab' });
-    // Adım hücresi dokunulmadan geçilir: önceki emrin adımı satırda kalmaz.
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Yeni üretim Adım' }), { key: 'Tab' });
-    expect(await screen.findByRole('button', { name: /^Yeni üretim Adım: boş/ })).toBeTruthy();
+  it('adresteki aralık ve tarihler açılışta geçerlidir; tanınmayan aralık Tümü sayılır', async () => {
+    kur(undefined, {}, '/?aralik=ozel&bas=2026-01-02&bit=2026-01-05');
+    await waitFor(() => { expect(son()).toContain('aralik=ozel'); });
+    expect(son()).toContain('bas=2026-01-02&bit=2026-01-05');
+    cleanup();
+    kur(undefined, {}, '/?aralik=yarin');
+    await waitFor(() => { expect(aralik(son())).toBe('tumu'); });
   });
 });

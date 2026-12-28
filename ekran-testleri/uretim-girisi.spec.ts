@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4770 D1: Üretim akışı > Üretim girişi. Örnek veride sayımı çelişen emir olmadığından yalnız bu ekranın okuma uçları sabit cevapla beslenir.
+// 4770 D1: Üretim emirleri > Üretim girişi. Örnek veride sayımı çelişen emir olmadığından yalnız bu ekranın okuma uçları sabit cevapla beslenir.
 const YOL = '/uretim-emirleri?gorunum=akis&akis=giris';
 const op = (opNo: number, ad: string, ek: Record<string, unknown> = {}) => ({
   isEmriId: opNo, opNo, ad, yer: 'ORN CNC Freze istasyonu', makine: 'ORN Tezgâh 1', fason: false, smartes: false, durum: 'calisiyor',
@@ -90,9 +90,6 @@ test('sorunlu emir, operasyonları ve kayıt penceresi; taşma yok, yazma yok', 
   await expect(page).toHaveURL(/\/smartes\/onay-bekleyenler\?emir=3/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await ac(YOL);
-  await page.getByRole('tab', { name: 'Kayıtlar' }).click();
-  await expect(page.getByRole('table', { name: 'Üretim girişi' })).toHaveCount(0);
-  // Üretim akışı Üretim girişi ile açılır.
   await ac('/uretim-emirleri?gorunum=akis');
   await expect(page.getByRole('table', { name: 'Üretim girişi' })).toBeVisible();
   expect(ag.yazmalar).toEqual([]);
