@@ -11,6 +11,7 @@ import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut } from '../../../ortak/veri/korumali-komut.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
+import { FasonFirmaAlani, fasonFirmaHatasi, type FasonFirmaSecimi } from '../../uretim-emirleri/disari.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { KonumSecici, type KonumSecimi } from '../KonumSecici.tsx';
 import { bitirebilir, hucreAdi } from './hucre.ts';
@@ -40,6 +41,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const [hurdaNedeni, hurdaNedeniYaz] = useState('');
   const [denendi, denendiYaz] = useState(false);
   const [secilen, secilenYaz] = useState<Readonly<Record<number, Secilen>>>({});
+  const [firmalar, firmalarYaz] = useState<Readonly<Record<number, SorulanFirma>>>({});
   // "Beklemeden bitir" işaretli operasyonlar; kutu her açılışta boştur. Deneme reddedilse de işaret kaldırılabilsin diye satırıyla durur.
   const [beklemeden, beklemedenYaz] = useState<Readonly<Record<number, Bekleyen>>>({});
   const yetki = useYetki();
@@ -59,7 +61,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
 
   const secenekler = useQuery({ queryKey: anahtarlar.liste('uretim-girisi-secenekleri', {}), queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler') });
   const govde: UretimGirisiKontrolGirdisi = {
-    operasyonlar: taslakGovdesi(taslak, new Set(Object.keys(beklemeden).map(Number))).map((o) => ({ ...o, ...secimGovdesi(secilen[o.isEmriId]) })), operatorId: artis ? kimlik(ureten) : null, tarih: !gunlu || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
+    operasyonlar: taslakGovdesi(taslak, new Set(Object.keys(beklemeden).map(Number))).map((o) => ({ ...o, ...secimGovdesi(secilen[o.isEmriId]), ...firmaGovdesi(firmalar[o.isEmriId]) })), operatorId: artis ? kimlik(ureten) : null, tarih: !gunlu || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
   };
   const denenir = !eksik.ureten && !eksik.hurda && !eksik.tarih;
   // Anahtarı stoktan ayrıdır: kayıttan sonra stok yenilenirken deneme bir daha koşmasın.
@@ -78,9 +80,12 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const degisen = ayrinti?.degisen;
   // Ret, kişinin seçmesi gerekeni söylüyorsa hata değil sorudur; seçilen alan sonraki denemelerde de değiştirilebilsin diye durur.
   const sorulan = ayrinti?.secim;
-  const secimler = [...Object.values(secilen).flatMap((x) => [x.siparis, x.yer, x.telafi]).filter((x) => x !== undefined).filter((x) => taslak[x.secim.isEmriId] !== undefined && !ayniSecim(x.secim, sorulan)),
-    ...(sorulan === undefined ? [] : [{ secim: sorulan, deger: null }])];
-  const sec = (secim: UretimGirisiSecimi, deger: KonumSecimi | null): void => {
+  const secimler: { secim: YerliSecim; deger: KonumSecimi | null }[] = [...Object.values(secilen).flatMap((x) => [x.siparis, x.yer, x.telafi]).filter((x) => x !== undefined).filter((x) => taslak[x.secim.isEmriId] !== undefined && !ayniSecim(x.secim, sorulan)),
+    ...(sorulan === undefined || sorulan.tur === 'firma' ? [] : [{ secim: sorulan, deger: null }])];
+  // Seçilen firma onay beklerken ya da sunucu siparişi yeniden okurken soru yinelenir; seçim yerinde kalır.
+  const firmaSorulari = Object.values(sorulan?.tur === 'firma' ? { ...firmalar, [sorulan.isEmriId]: { secim: sorulan, deger: firmalar[sorulan.isEmriId]?.deger } } : firmalar)
+    .filter((x) => taslak[x.secim.isEmriId] !== undefined).sort((a, b) => a.secim.isEmriId - b.secim.isEmriId);
+  const sec = (secim: YerliSecim, deger: KonumSecimi | null): void => {
     secilenYaz((e) => { const { [secim.tur]: _, ...oteki } = e[secim.isEmriId] ?? {}; return { ...e, [secim.isEmriId]: deger === null ? oteki : { ...oteki, [secim.tur]: { secim, deger } } }; });
   };
   const degisenAdim = degisen === undefined ? undefined : taslak[degisen.isEmriId];
@@ -123,6 +128,17 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
           {artis && <Secim etiket="Üreten" required value={ureten} onChange={(o) => { uretenYaz(o.target.value); }} secenekler={secenek(secenekler.data?.operatorler)} bosSecenek="Seçin" {...hata(eksik.ureten)} />}
           {gunlu && <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />}
           {hurdaArtisi && <Secim etiket="Hurda nedeni" required value={hurdaNedeni} onChange={(o) => { hurdaNedeniYaz(o.target.value); }} secenekler={secenek(secenekler.data?.hurdaNedenleri)} bosSecenek="Seçin" {...hata(eksik.hurda)} />}
+          {firmaSorulari.map(({ secim, deger }) => {
+            const firmaYaz = (y: SorulanFirma['deger']): void => { firmalarYaz((e) => ({ ...e, [secim.isEmriId]: { secim, deger: y } })); };
+            const op = `OP ${String(taslak[secim.isEmriId]!.opNo)}`;
+            const eksikOnay = onayEksigi(deger);
+            return (
+              <div key={`firma${String(secim.isEmriId)}`} className="ug-firma">
+                {deger !== BELLI_DEGIL && <FasonFirmaAlani etiket={`${op}, fason firması`} f={{ id: null, ad: null, siparis: secim.siparis }} secim={deger} yazabilir={yetki.var('uretim-emirleri.duzenle')} sec={firmaYaz} {...(eksikOnay === null ? {} : { hata: eksikOnay })} />}
+                <IsaretKutusu etiket={`${op}: firma henüz belli değil`} checked={deger === BELLI_DEGIL} onChange={(o) => { firmaYaz(o.target.checked ? BELLI_DEGIL : undefined); }} />
+              </div>
+            );
+          })}
           {secimler.map(({ secim, deger }) => <EksikSecim key={`${secim.tur}${String(secim.isEmriId)}`} secim={secim} deger={deger} adim={taslak[secim.isEmriId]!} sec={(y) => { sec(secim, y); }} />)}
           <Secim etiket={nedenli ? 'Neden' : 'Neden (isteğe bağlı)'} required={nedenli} value={neden} onChange={(o) => { nedenYaz(o.target.value); }} secenekler={NEDENLER} bosSecenek="Seçin" {...hata(eksik.neden)} />
           {neden === DIGER && <Girdi etiket="Açıklama" required maxLength={EN_COK_NEDEN} value={aciklama} onChange={(o) => { aciklamaYaz(o.target.value); }} {...hata(eksik.aciklama, 'Yazın.')} />}
@@ -135,7 +151,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
             {degisenAdim === undefined ? '' : `${degisenAdim.emirNo} OP ${String(degisenAdim.opNo)}: `}{hataIletisi(kontrol.error, 'Kontrol yapılamadı.')}
           </Bant>
         )}
-        {denenir && sorulan !== undefined && !kontrol.isFetching && <Bant ton="bilgi">{hataIletisi(kontrol.error, 'Seçim gerekiyor.')}</Bant>}
+        {denenir && sorulan !== undefined && !kontrol.isFetching && onayEksigi(firmalar[sorulan.isEmriId]?.deger) === null && <Bant ton="bilgi">{hataIletisi(kontrol.error, 'Seçim gerekiyor.')}</Bant>}
         {bekleyenler.map((b) => (
           <div key={b.isEmriId} className="ug-bekleme">
             <IsaretKutusu etiket={`${emirler.length > 1 ? `${taslak[b.isEmriId]!.emirNo} ` : ''}OP ${String(b.opNo)}: ${sayiYaz(b.adet)} parçayı beklemeden bitir`} checked={beklemeden[b.isEmriId] !== undefined}
@@ -153,7 +169,19 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
 }
 
 type Bekleyen = UretimGirisiKontrolCevabi['bekleyen'][number];
-type Secilen = Partial<Record<UretimGirisiSecimi['tur'], { secim: UretimGirisiSecimi; deger: KonumSecimi }>>;
+type FirmaSecimi = Extract<UretimGirisiSecimi, { tur: 'firma' }>;
+type YerliSecim = Exclude<UretimGirisiSecimi, FirmaSecimi>;
+const BELLI_DEGIL = 'belli-degil';
+// deger undefined: kişi henüz seçmedi, siparişin kayıtlı tedarikçisi önerilebilir. BELLI_DEGIL: kişi firmayı boş geçti.
+interface SorulanFirma { secim: FirmaSecimi; deger: FasonFirmaSecimi | typeof BELLI_DEGIL | null | undefined }
+type Secilen = Partial<Record<YerliSecim['tur'], { secim: YerliSecim; deger: KonumSecimi }>>;
+// İşaretsiz firma, "Fason olarak işaretle ve kullan" onayı verilmeden gönderilmez; eksik olan firma değil onaydır, alanın altında yazar.
+const onayEksigi = (f: SorulanFirma['deger']): string | null => (f == null || f === BELLI_DEGIL ? null : fasonFirmaHatasi(1, f));
+const firmaGovdesi = (x: SorulanFirma | undefined): Pick<UretimGirisiKontrolGirdisi['operasyonlar'][number], 'firmaId' | 'fasonIsaretle' | 'firmasiz'> => {
+  const f = x?.deger ?? null;
+  if (f === BELLI_DEGIL) return { firmasiz: true };
+  return f === null || onayEksigi(f) !== null ? {} : { firmaId: Number(f.id), ...(f.isaretle ? { fasonIsaretle: true } : {}) };
+};
 const ayniSecim = (a: UretimGirisiSecimi, b: UretimGirisiSecimi | undefined): boolean => a.tur === b?.tur && a.isEmriId === b.isEmriId;
 const secimGovdesi = (s: Secilen | undefined): Pick<UretimGirisiKontrolGirdisi['operasyonlar'][number], 'siparisSatirId' | 'hedefKonumId' | 'telafi'> => ({
   ...(s?.siparis === undefined ? {} : { siparisSatirId: s.siparis.deger.id }), ...(s?.yer === undefined ? {} : { hedefKonumId: s.yer.deger.id }),
@@ -170,7 +198,7 @@ const TELAFI_SONUCU = {
     azalis: 'SmartES bu düzeltmeyi yine de yaparsa CORE’da ikinci kez düşülebilir.',
   },
 } as const;
-function EksikSecim({ secim, deger, adim, sec }: { secim: UretimGirisiSecimi; deger: KonumSecimi | null; adim: TaslakAdimi; sec: (y: KonumSecimi | null) => void }) {
+function EksikSecim({ secim, deger, adim, sec }: { secim: YerliSecim; deger: KonumSecimi | null; adim: TaslakAdimi; sec: (y: KonumSecimi | null) => void }) {
   const { opNo } = adim;
   if (secim.tur === 'yer') return <KonumSecici etiket={`OP ${String(opNo)}, parçanın döneceği yer`} zorunlu deger={deger} degistir={sec} />;
   const telafi = secim.tur === 'telafi';

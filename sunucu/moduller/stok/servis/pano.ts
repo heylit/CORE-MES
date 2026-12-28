@@ -52,12 +52,12 @@ async function fasondaEksikSayisi(db: Db): Promise<number> {
 // Açık fason işlerinde istasyonda yeterli parça olmadığı için gönderimi eksik giden (emir, firma, kart) sayısı (borç #440, kullanıcı kararı 16.10):
 // gönderim reddedilmez; gönderilen adet ile "Yolda" konumuna giren taşıma karşılaştırılır. İlk adımda önceki istasyon yoktur, stok taşınmaz ve sayılmaz.
 export async function fasonEksikGonderimSayisi(db: Db): Promise<number> {
-  const beklenen = new Map<string, { emirId: number; firmaId: number; malzemeId: number; miktar: bigint }>();
+  const beklenen = new Map<string, { emirId: number; firmaId: number | null; malzemeId: number; miktar: bigint }>();
   // Bir emrin birden çok fason işi ve aynı ürün kartı olur: emir ve kart özeti bir kez okunur.
   const emirler = new Map<number, Awaited<ReturnType<typeof uretimEmriOzeti>>>();
   const kartlar = new Map<number, Awaited<ReturnType<typeof malzemeOzeti>>>();
   for (const x of await fasonIsEmirleri(db)) {
-    if (x.firmaId === null || (x.gonderilen ?? 0) <= 0) continue;
+    if ((x.gonderilen ?? 0) <= 0) continue;
     if (!emirler.has(x.uretimEmriId)) emirler.set(x.uretimEmriId, await uretimEmriOzeti(db, x.uretimEmriId));
     const emir = emirler.get(x.uretimEmriId)!;
     const bilgi = await adimBilgisi(db, x.isEmriId);
@@ -73,11 +73,11 @@ export async function fasonEksikGonderimSayisi(db: Db): Promise<number> {
     }
   }
   let n = 0;
-  const yoldalar = new Map<number, Awaited<ReturnType<typeof sorgular.firmaKonumu>>>();
+  const yoldalar = new Map<number | null, Awaited<ReturnType<typeof sorgular.firmaKonumu>>>();
   for (const b of beklenen.values()) {
-    if (!yoldalar.has(b.firmaId)) yoldalar.set(b.firmaId, await sorgular.firmaKonumu(db, b.firmaId, 'yolda'));
+    if (!yoldalar.has(b.firmaId)) yoldalar.set(b.firmaId, b.firmaId === null ? null : await sorgular.firmaKonumu(db, b.firmaId, 'yolda'));
     const yolda = yoldalar.get(b.firmaId)!;
-    const tasinan = yolda === null ? 0n : binde(await sorgular.fasonaTasinan(db, b.emirId, b.malzemeId, yolda));
+    const tasinan = binde(await sorgular.fasonaTasinan(db, b.emirId, b.malzemeId, yolda));
     if (fasonGonderimiEksikMi(b.miktar, tasinan)) n += 1;
   }
   return n;

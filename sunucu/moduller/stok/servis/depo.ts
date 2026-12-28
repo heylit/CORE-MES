@@ -15,7 +15,7 @@ import {
   rafYenidenNumarala as haritaRafYenidenNumarala, type RafKodlamasi, gozKaleminBolumu, gozKalemiSil as haritaGozKalemiSil, gozKalemiYaz as haritaGozKalemiYaz, gozler as haritaGozleri, rafYerlesimiKaydet,
   zemin as haritaZemini, bolumHucreBoylari,
 } from '../../atolye/disari.ts';
-import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI } from '../kurallar.ts';
+import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI, FIRMASIZ_FASON_SABIT } from '../kurallar.ts';
 import { defterIzleri } from '../../denetim/disari.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { kayitIzleri } from '../../kisiler/disari.ts';
@@ -143,6 +143,7 @@ export async function konumDuzenle(db: Db, id: number, g: { surum: number; kod: 
   const k = await sorgular.konumBul(db, id);
   if (k && k.tur === 'raf_gozu' && k.kod !== g.kod) throw dogrulama('Raf gözünün kodu raftan gelir; rafı düzenleyin.', 'kod');
   if (k && ['KABUL', 'URETIM'].includes(k.kod) && k.kod !== g.kod) throw dogrulama('Sabit konumun kodu değişmez.', 'kod');
+  if (k !== null && k.tur === 'fason' && id === await sorgular.firmasizFasonKonumu(db)) throw cakisma(FIRMASIZ_FASON_SABIT);
   const turEngeli = k && g.tur !== undefined ? konumTurDegisimEngeli(k, g.tur) : null;
   if (turEngeli !== null) throw dogrulama(turEngeli, 'tur');
   await korumali(() => surumluGuncelle({ guncelle: () => sorgular.konumGuncelle(db, id, g.surum, { kod: g.kod, ad: g.ad ?? null, tur: g.tur ?? null }), varMi: () => sorgular.konumVarMi(db, id), bulunamadiIletisi: 'Konum bulunamadı.' }));
@@ -150,7 +151,7 @@ export async function konumDuzenle(db: Db, id: number, g: { surum: number; kod: 
 }
 // 4684: ekranın düğmesi ve ucun reddi aynı kuraldan okur; kapatılamayan türde null döner (düğme yok).
 async function konumPasifDurumu(db: Db, k: Konum): Promise<KonumAyrintiCevabi['pasif']> {
-  if (konumKapatmaRetNedeni(k) !== null) return null;
+  if (konumKapatmaRetNedeni(k) !== null || (k.tur === 'fason' && k.id === await sorgular.firmasizFasonKonumu(db))) return null;
   const engel = konumPasifEngeli({ satirSayisi: k.satirSayisi, ...(await sorgular.konumAcikIsleri(db, k.id)) });
   return { engel, uyari: engel === null && k.tur === 'karantina' && !(await sorgular.baskaKarantinaVarMi(db, k.id)) ? SON_KARANTINA_UYARISI : null };
 }
@@ -164,6 +165,7 @@ export async function konumPasif(
   const k = (await sorgular.konumBul(db, id))!;
   const ret = konumKapatmaRetNedeni(k);
   if (ret !== null) throw gecersiz(ret);
+  if (k.tur === 'fason' && id === await sorgular.firmasizFasonKonumu(db)) throw cakisma(FIRMASIZ_FASON_SABIT);
   const { engel, uyari } = (await konumPasifDurumu(db, k))!;
   if (engel !== null) throw cakisma(engel);
   if (uyari !== null && g.uyariOnay !== true) throw cakisma(`${uyari} Sayfayı yenileyip uyarıyla birlikte onaylayın.`);

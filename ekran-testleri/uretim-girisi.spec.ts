@@ -249,6 +249,55 @@ test('katılacak parça satırda yazar; Bitir ve beklemeden bitir aynı pencered
   expect(ag.hatalar).toEqual([]);
 });
 
+// 5382: firması seçilmemiş fason: giden yazılınca pencere firmayı sorar; işaretsiz firma onayla gider.
+const FIRMASIZ = [{ emirId: 6, emirNo: 'ORN-UE-0006', parca: 'ORN Gövde', adet: 20, smartes: false, kapanista: false, biten: null, sorunSayisi: 0, operasyonlar: [
+  op(10, 'Torna', { isEmriId: 610, durum: 'tamam', gelen: 20, saglam: 20, hurda: 0, ayrilan: 0, kalan: 0 }),
+  op(20, 'Kaplama', { isEmriId: 620, fason: true, yer: null, makine: null, gelen: 20, kalan: 20, durum: 'bekliyor' }),
+] }];
+const FIRMA_SORUSU = { kod: 'DOGRULAMA', mesaj: "OP 20: Fason firmasını seçin ya da henüz belli değil'i işaretleyin.", alan: 'firmaId',
+  ayrinti: { secim: { tur: 'firma', isEmriId: 620, siparis: { no: 'ORN-SP-0003', firmaId: null, tedarikciAdi: 'ORN Isıl İşlem Atölyesi' } } } };
+const FIRMA_KONTROL = {
+  bekleyen: [], yenidenAcilan: [], engeller: [], dusulen: [], stok: [], uyarilar: ['OP 20: Fason firması ORN Kaplama Sanayi olarak yazılır; firma fason olarak işaretlenir.'],
+  operasyonlar: [{ emirId: 6, emirNo: 'ORN-UE-0006', parca: 'ORN Gövde', isEmriId: 620, opNo: 20, ad: 'Kaplama', once: { gelen: 20, saglam: null, hurda: null, kalan: 20, bitti: false }, sonra: { gelen: 20, saglam: null, hurda: null, kalan: 0, bitti: false } }],
+};
+const FIRMASIZ_UYARISI = 'OP 20: Firma seçilmediği için sevkiyat işi açılmaz.';
+test('firması seçilmemiş fasonun gideni yazılır, firma pencerede seçilir ya da belli değil denir; taşma yok', async ({ page, ac }) => {
+  await besle(page, tablo(FIRMASIZ, { sorun: 0 }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: { emirler: [], operatorler: [], hurdaNedenleri: [] } }));
+  await page.route('**/api/adimli-emirler/fason-firmalari**', (r) => r.fulfill({ json: { firmalar: [{ id: 7, kod: null, ad: 'ORN Fasoncu', fason: true }, ...(r.request().url().includes('ara=') ? [{ id: 9, kod: null, ad: 'ORN Kaplama Sanayi', fason: false }] : [])] } }));
+  type Istek = { operasyonlar: { firmaId?: number; firmasiz?: true }[] };
+  await page.route('**/api/stok/uretim-girisi-tablosu/kontrol', (r) => {
+    const { firmaId, firmasiz } = (r.request().postDataJSON() as Istek).operasyonlar[0]!;
+    if (firmaId === undefined && firmasiz === undefined) return r.fulfill({ status: 400, json: FIRMA_SORUSU });
+    return r.fulfill({ json: firmasiz === true ? { ...FIRMA_KONTROL, uyarilar: [FIRMASIZ_UYARISI] } : FIRMA_KONTROL });
+  });
+  const kaydedilen: unknown[] = [];
+  await page.route('**/api/stok/uretim-girisi-tablosu/kaydet', (r) => { kaydedilen.push(r.request().postDataJSON()); return r.fulfill({ json: { yazilan: 1, bitirilen: 0, uyarilar: [] } }); });
+  await ac(YOL);
+  await expect(page.getByText('Firma seçilmedi')).toBeVisible();
+  await page.getByRole('textbox', { name: 'ORN-UE-0006 OP 20 giden' }).fill('20');
+  await page.getByRole('button', { name: 'Kontrol et' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Kontrol et ve kaydet' });
+  await expect(pencere.getByText("ORN-SP-0003 tedarikçisi 'ORN Isıl İşlem Atölyesi' kayıtlı firma değil.")).toBeVisible();
+  await expect(pencere.getByRole('button', { name: 'Hepsini kaydet' })).toBeDisabled();
+  const belliDegil = pencere.getByRole('checkbox', { name: 'OP 20: firma henüz belli değil' });
+  await belliDegil.check();
+  await expect(pencere.getByText(FIRMASIZ_UYARISI)).toBeVisible();
+  await expect(pencere.getByRole('button', { name: /^OP 20, fason firması/ })).toHaveCount(0);
+  await expect(pencere.getByRole('button', { name: 'Hepsini kaydet' })).toBeEnabled();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma, firma belli değil').toBeLessThanOrEqual(0);
+  await belliDegil.uncheck();
+  await pencere.getByRole('button', { name: /^OP 20, fason firması/ }).click();
+  await page.getByRole('combobox', { name: 'OP 20, fason firması ara' }).fill('ORN Kap');
+  await page.getByRole('option', { name: /ORN Kaplama Sanayi/ }).click();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma, firma seçimi').toBeLessThanOrEqual(0);
+  await pencere.getByRole('checkbox', { name: 'Fason olarak işaretle ve kullan' }).check();
+  await expect(pencere.getByText('OP 20: Fason firması ORN Kaplama Sanayi olarak yazılır; firma fason olarak işaretlenir.')).toBeVisible();
+  await pencere.getByRole('button', { name: 'Hepsini kaydet' }).click();
+  await expect(page.getByText('1 değişiklik kaydedildi.')).toBeVisible();
+  expect(kaydedilen).toMatchObject([{ operasyonlar: [{ isEmriId: 620, giden: { eski: null, yeni: 20 }, firmaId: 9, fasonIsaretle: true }] }]);
+});
+
 test('sorun yoksa söyler ve denetlenemeyenin sayısını yazar; gerçek sunucu cevabı da açılır', async ({ page, ac, ag }) => {
   await ac(YOL);
   await expect(page.getByRole('group', { name: 'Göster' }).getByRole('button', { name: /^Hepsi \(\d/ })).toBeVisible();

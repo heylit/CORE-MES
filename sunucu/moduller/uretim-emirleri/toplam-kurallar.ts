@@ -4,7 +4,8 @@ import type { GirisBagi } from './uretim-girisi-okumasi.ts';
 
 // 4770 D2: üretim girişi tablosunda yazılan doğru toplamın saf kuralları.
 
-export const TOPLAM_FASON_FIRMASIZ = 'Fason firması seçilmemiş.';
+export const TOPLAM_FIRMA_SEC = "Fason firmasını seçin ya da henüz belli değil'i işaretleyin.";
+export const firmaYazilir = (ad: string, isaretlenir: boolean): string => `Fason firması ${ad} olarak yazılır${isaretlenir ? '; firma fason olarak işaretlenir' : ''}.`;
 export const TOPLAM_FASON_BITTI = 'Fason operasyonu kapanmış; gideni ve döneni değiştirilmez.';
 export const TOPLAM_FASON_DONMEZ = 'Parça buradan doğrudan sonraki firmaya gidiyor; atölyeye dönüş yazılmaz.';
 export const TOPLAM_FASON_HASARLI = 'Hatalı kararını kalite kontrol verir; hasarlı adet buradan girilmez.';
@@ -12,11 +13,11 @@ export const TOPLAM_KONTROL = 'Kontrol operasyonunun adedi kalite kararıyla yaz
 export const TOPLAM_ISTASYONSUZ = 'İstasyonu atanmamış operasyona üretim girilmez; önce operasyonun kaynağını seçin.';
 export const TOPLAM_KOL = 'Bölünmüş emrin kolu; adedi buradan değiştirilmez.';
 export const TOPLAM_DAL = 'Dallı rotada adet buradan değiştirilmez.';
-export function toplamKilidi(a: { fason: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; bitmis: boolean; firmasiz: boolean }): string | null {
+export function toplamKilidi(a: { fason: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; bitmis: boolean }): string | null {
   if (a.kol) return TOPLAM_KOL;
   if (!a.fason && a.kontrol) return TOPLAM_KONTROL;
   if (a.bag === 'dal') return TOPLAM_DAL;
-  if (a.fason) return a.firmasiz ? TOPLAM_FASON_FIRMASIZ : a.bitmis ? TOPLAM_FASON_BITTI : null;
+  if (a.fason) return a.bitmis ? TOPLAM_FASON_BITTI : null;
   return a.istasyonId === null ? TOPLAM_ISTASYONSUZ : null;
 }
 
@@ -65,6 +66,8 @@ export const firmadaYetmez = (firmada: number): string => `Firmada ${String(firm
 export const gidenBulunamadi = (adet: number): string => `Gidecek parçanın ${String(adet)} adedi önceki istasyonda ve depoda bulunamadı; stoksuz gidiş Üretim akışı'ndan yazılır.`;
 export const kontrolEklenir = (opNo: number, ad: string): string => `Gidişle rotaya OP ${String(opNo)} ${ad} eklenir.`;
 export const TOPLAM_SEVKIYAT = 'Sevkiyatta teslimat bekleyen kalem açılır.';
+export const TOPLAM_FIRMASIZ = 'Firma seçilmediği için sevkiyat işi açılmaz.';
+export const firmayaGecer = (adet: number): string => `Fasondaki ${String(adet)} parça seçilen firmaya geçer.`;
 export const kalitedeBekler = (opNo: number): string => `OP ${String(opNo)}: dönen parça kalite kararı bekler; operasyon kararla kapanır.`;
 // Fasonun ardındaki operasyona parça, fason kapanınca ya da kalite kabul edince girer.
 export const fasonArdiKapali = (opNo: number, karantina: boolean): string => (karantina ? `OP ${String(opNo)} kalite kararı bekliyor.` : `OP ${String(opNo)} kapanınca yazılır.`);

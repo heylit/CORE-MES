@@ -15,7 +15,8 @@ import * as sorgular from '../sorgular.ts';
 export async function disFirmalar(db: Db, k: Kullanici, bugun: string = tesisGunu(Date.now())): Promise<DisFirmalarCevabi> {
   const terminOkur = islemVarMi(k, 'satin-alma.oku');
   const konumOkur = islemVarMi(k, 'musteri-tedarikci.oku');
-  const stok = await sorgular.firmalardakiStok(db);
+  // Firması seçilmemiş fasonun haritada yeri yoktur.
+  const stok = (await sorgular.firmalardakiStok(db)).flatMap((x) => (x.firmaId === null ? [] : [{ ...x, firmaId: x.firmaId }]));
   const gidisler = await fasonGidisDurumlari(db);
   const adimlar = (await fasonIsEmirleri(db)).map((a) => ({
     ...a, termin: terminOkur ? a.termin : null,

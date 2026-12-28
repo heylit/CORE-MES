@@ -2562,6 +2562,14 @@ export const emirsizFasonHareketiMi = (h: { akis: string | null; aciklama: strin
   h.akis === 'fason' && h.aciklama !== null && (/ · emirsiz fason$/.test(h.aciklama) || /^Firmada hurda( \/ kayıp| geri alındı) · kalem \d+/.test(h.aciklama));
 // Firmada kayıtlı gönderimin parçası, kaydı kapanmadan fason konumundan eksilemez; aynı yerdeki kayıtsız fazlası düşebilir.
 export const kayitliFasonEngeli = (firmada: bigint, dusen: bigint, kayitli: bigint): string | null => (kayitli > 0n && firmada - dusen < kayitli ? FASONDA_KAYITLI : null);
+// 5382: firması seçilmeden fasona gönderilen parçanın yeri ve firma seçilince yazılan geçiş.
+export const FIRMASIZ_FASON_YERI = 'Fasonda, firma seçilmedi';
+export const FIRMA_SECILDI = 'Fason firması seçildi';
+export const firmaSecimiGecisiMi = (aciklama: string | null): boolean => aciklama !== null && aciklama.startsWith(`${FIRMA_SECILDI} · `);
+export const FIRMA_GECISI_KALIR = 'Bu taşıma fason firması seçilince yazıldı; geri alınmaz ve düzeltilmez. Parça firmada görünür, dönüşü oradan yazılır.';
+export const FIRMASIZ_FASON_ELLE = 'Bu parça firması seçilmeden fasona gitti; dönüşünü üretim girişi tablosundan yazın ya da operasyonun firmasını seçin.';
+export const FIRMASIZ_FASON_SABIT = 'Firması seçilmemiş fason parçalarının yeridir; adı, türü ve durumu değiştirilmez.';
+export const FIRMASIZ_DONUS_TABLODAN = 'Bu operasyonun fason firması seçilmedi; dönüşü üretim girişi tablosundan yazın ya da önce firmayı seçin.';
 // 1205, 1206: fason işinden dönen parça GKK kararına kadar karantinada karar bekliyor durur; konum seçilirse karantina türündedir.
 // 4000: gönderim istasyonda parça yokken de yazılır (borç #440, 16.10); firmada parça yoksa depocuya hangisi olduğu söylenir.
 // 4298 (D4 f, madde 9): doğrudan sevk (giriş + sonraki firmaya çıkış tek işlem) iletileri.
@@ -4141,6 +4149,8 @@ const fasonSiparisNo = (l: readonly FasonSiparisi[]): string | null => {
 const fasonFirmasi = (firma: string | null, l: readonly FasonSiparisi[]): string | null => firma ?? ([...new Set(l.flatMap((s) => (s.firma === null ? [] : [s.firma])))].join(' / ') || null);
 export interface FasonGidisGirdisi {
   isEmriId: number; emirNo: string; malzemeAd: string | null; firmaAd: string | null; siparisler: readonly FasonSiparisi[];
+  // null: firması seçilmemiş adım.
+  firmaId?: number | null;
   gonderilen: number; gidecek: number; cikacak: number; fasonda: number; asama: 'birakilir' | 'depoda' | 'sevkiyatta' | 'firma-yok' | null; birak: string | null;
 }
 const FASON_GIDIS_DURUMU = {
@@ -4162,13 +4172,16 @@ export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo',
     birak: g.birak, etiket: null, isEmriId: g.isEmriId, fasonGidisi: true, fasonda: g.fasonda, ...(bekliyor ? { fasonBekliyor: true } : {}),
   };
 }
+export const FIRMASIZ_DONECEK = 'Firma seçilmedi. Dönüşünü üretim girişi tablosundan yazın ya da operasyonun firmasını seçin.';
 // 4746: firmada duran parçanın dönüşü siparişe ya da sevkiyat kalemine bağlı olmasa da depo işidir; "Kabul et" mal kabulü o fason işiyle açar.
-export function fasondanDonecekIsi(g: Pick<FasonGidisGirdisi, 'isEmriId' | 'emirNo' | 'malzemeAd' | 'firmaAd' | 'siparisler' | 'fasonda'>): (IsSatiri & FasonEsi) | null {
+// Firması seçilmeden giden parçanın dönüşü mal kabulden alınmaz (5382): düğme yerine çaresi yazar.
+export function fasondanDonecekIsi(g: Pick<FasonGidisGirdisi, 'isEmriId' | 'emirNo' | 'malzemeAd' | 'firmaAd' | 'firmaId' | 'siparisler' | 'fasonda'>): (IsSatiri & FasonEsi) | null {
   if (g.fasonda <= 0) return null;
   return {
     anahtar: `fasonda:${String(g.isEmriId)}`, tur: 'fason', no: fasonSiparisNo(g.siparisler) ?? g.emirNo, ozet: 'Fasondan dönecek',
     malzeme: g.malzemeAd, miktar: String(g.fasonda), birim: 'adet', nereden: fasonFirmasi(g.firmaAd, g.siparisler), nereye: 'Depo',
-    aciklama: fasonSiparisMetni(g.siparisler), durum: 'Fasonda', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'kabul-et', kayitId: null }], etiket: null,
+    aciklama: g.firmaId === null ? FIRMASIZ_DONECEK : fasonSiparisMetni(g.siparisler), durum: 'Fasonda', ton: 'bilgi', zaman: null,
+    eylemler: g.firmaId === null ? [] : [{ anahtar: 'kabul-et', kayitId: null }], etiket: null,
     isEmriId: g.isEmriId, fasonDonecek: true,
   };
 }

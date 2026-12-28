@@ -1397,6 +1397,9 @@ export {
 } from './emir-olaylari.ts';
 // 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
 export { fasonGidisiDuzeltildiDinle } from './emir-olaylari.ts';
+// Firması seçilmeden gidişi yazılmış fasonun firması seçildi; stok aynı işlemde yansıtır, reddi firma seçimini geri alır.
+export { fasonFirmasiSecildiDinle } from './emir-olaylari.ts';
+export type { FasonFirmasiSecildiOlayi } from './emir-olaylari.ts';
 export type {
   FasonGidisiDuzeltildiDinleyicisi,
   FasonGidisiDuzeltildiOlayi,

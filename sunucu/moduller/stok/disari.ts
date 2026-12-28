@@ -491,6 +491,8 @@ export {
   FASON_TERS_HEDEF_YOK,
   FASON_TERS_LOT_YOK,
 } from './servis/dis-akis.ts';
+export const fasonFirmasiSecildiYansit = (db: Db, olay: Ilk<typeof servis.fasonFirmasiSecildiYansit>): Promise<void> =>
+  akistan(db, 'fason', () => servis.fasonFirmasiSecildiYansit(db, olay));
 export const fasonGidisiDuzeltildiYansit = (db: Db, olay: Ilk<typeof servis.fasonGidisiDuzeltildiYansit>): Promise<void> =>
   akistan(db, 'fason', () => servis.fasonGidisiDuzeltildiYansit(db, olay));
 export const urunSevkiYansit = (db: Db, olay: Ilk<typeof servis.urunSevkiYansit>): Promise<string[]> => akistan(db, 'sevk', () => servis.urunSevkiYansit(db, olay));

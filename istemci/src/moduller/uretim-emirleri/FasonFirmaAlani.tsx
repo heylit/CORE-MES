@@ -7,6 +7,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TEDARIKCILER } from './FasonaGonder.tsx';
 import { siparisFirmaNotu, type FasonFirmaSecimi } from './fason-satiri.ts';
+import './uretim-akisi.css';
 
 type ElleAdimi = ElleHareketSecenekleri['emirler'][number]['adimlar'][number];
 type FasonFirma = NonNullable<ElleAdimi['fasonFirma']>;
@@ -61,7 +62,8 @@ export const useFasonFirmalari = (acik: boolean) => useQuery({
 
 // 4668 D1: Üretim akışının fason satırında adımın firması. Doluysa salt okunur yazı; boşsa FasonFirmaSecici; firma ve gidiş Kaydet'te tek
 // işlemde yazılır. Siparişin kayıtlı tedarikçisi öneridir; kayıtsızsa adıyla yazılır, ad benzerliğiyle seçim yoktur.
-export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata }: {
+// etiket: pencere formunda öteki alanlar gibi üstte yazılır; tablo hücresinde verilmez.
+export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata, etiket }: {
   f: FasonFirma;
   // undefined: kişi henüz seçmedi; siparişin kayıtlı ve fason işaretli tedarikçisi öneri olarak seçilir.
   secim: FasonFirmaSecimi | null | undefined;
@@ -69,6 +71,7 @@ export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata }: {
   // Firma yazımı üretim yeri değişimidir (uretim-emirleri.duzenle); yetkisi olmayan yalnız notu görür.
   yazabilir: boolean;
   hata?: string;
+  etiket?: string;
 }) {
   const firmalar = useFasonFirmalari(yazabilir && f.id === null);
   const siparisFirmasi = f.siparis?.firmaId ?? null;
@@ -90,7 +93,7 @@ export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata }: {
       {siparisFirmasi !== null && firmalar.data !== undefined && oneri === undefined && (
         <span className="tc-ua-ipucu-hucre" data-bos="">{f.siparis?.no ?? 'Sipariş'} tedarikçisi fason işaretli değil; aramadan seçip işaretleyin.</span>
       )}
-      <FasonFirmaSecici etiket="Firma" secim={secili} sec={sec} {...(hata === undefined ? {} : { hata })} />
+      <FasonFirmaSecici etiket={etiket ?? 'Firma'} gorunurEtiket={etiket !== undefined} secim={secili} sec={sec} {...(hata === undefined ? {} : { hata })} />
       {farkli && f.siparis !== null && <small className="tc-ua-ipucu-hucre" data-bos="">Seçilen firma {f.siparis.no ?? 'siparişin'} tedarikçisinden farklı.</small>}
     </span>
   );
