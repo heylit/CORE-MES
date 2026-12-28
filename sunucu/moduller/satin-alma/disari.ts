@@ -200,6 +200,8 @@ export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void =>
 export const fasonKonumuCozucusu = (cozucu: servis.FasonKonumuCozucusu): void => servis.fasonKonumuCozucusuKaydet(cozucu);
 // 4708: siparişin fason sekmesi: gidişin depodan çıkışı ve belgesi (sevkiyat), dönüşün mal kabul numarası (stok).
 export { fasonCikisCozucusuKaydet as fasonCikisCozucusu, fasonKabulCozucusuKaydet as fasonKabulCozucusu } from './siparis-fason.ts';
+// 5442: talepte emir seçilince önerilen malzeme: emirlerin ihtiyacı Reçete ve Rota'da, girişte karar bekleyen mal stoktadır; ikisi de satın almayı ithal eder.
+export { emirIhtiyaciCozucusuKaydet as emirIhtiyaciCozucusu, giristeBekleyenCozucusuKaydet as giristeBekleyenCozucusu } from './emir-onerileri.ts';
 // 4763: siparişin Logo'da kalmış satır sayısı (Logo tarafı; satın alma logoyu ithal etmez).
 export { logodaKalanSatirOkuyucuKaydet } from './belge-pdf.ts';
 export const planlananGidisCozucusu = (cozucu: servis.PlanlananGidisCozucusu): void => servis.planlananGidisCozucusuKaydet(cozucu);

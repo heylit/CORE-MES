@@ -12,7 +12,7 @@ import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { Cubuk } from '../hazirlik/index.tsx';
+import { Cubuk, type KusurluParca } from '../hazirlik/index.tsx';
 import type { NumuneIstegi } from '../kalite/index.tsx';
 import { CAGRI_ASAMALARI, CAGRI_ILETISI_HALLERI, HIZLI_YANITLAR, cagriTonu, type HizliYanit, simgeSec, tonDurumu, type VardiyaOzeti, yuzde as oranYaz } from './kurallar.ts';
 import type { IsHazirligi } from './operator-hazirligi.ts';
@@ -105,8 +105,10 @@ export function hataliSayilmayanSorusu(h: unknown): HataliSayilmayanSorusu | nul
 // İyi sayılmış parça hatalı çıktı (4870): ayrılırken iyi sayısından da düşer. engel doluysa seçenek kapalıdır ve nedeni yazar.
 export interface SayilmisParca { iyi: number; engel: string | null }
 
-export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kaydet, enCok = null, lotlar = null, ilk, sayilmis = null, olcu = null }: {
+export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kaydet, enCok = null, lotlar = null, ilk, sayilmis = null, olcu = null, kusurlu = null }: {
   // olcu: sınır dışı ölçünün metni; not olarak hazır gelir.
+  // kusurlu: istasyon panelinde bulunan parça; notu hazır gelir, tek parçaysa adet değişmez.
+  kusurlu?: Pick<KusurluParca, 'not' | 'tek'> | null;
   sayim?: SikNedenlerCevabi['hatali'] | null; sayilmis?: SayilmisParca | null; olcu?: string | null;
   // ilk: lot sorusu pencere kapalıyken geldiyse girilmiş neden, adet ve not.
   lotlar?: HataliLotSecimi['lotlar'] | null; ilk?: HataliGirdisi | undefined; nedenler: readonly ScrapReason[]; yukleniyor: boolean; kapat: () => void; kaydet: (g: HataliGirdisi) => void; enCok?: number | null;
@@ -123,7 +125,7 @@ export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kay
   const [grup, grupYaz] = useState<HataliGrubu | null>(null);
   const acikGrup = gruplar.find((x) => x.id === grup) ?? null;
   const [adetMetni, adetYaz] = useState(String(ilk?.adet ?? 1));
-  const [not, notYaz] = useState(ilk?.aciklama ?? olcu ?? '');
+  const [not, notYaz] = useState(ilk?.aciklama ?? olcu ?? (ilk ? '' : kusurlu?.not ?? ''));
   // Pencere açıkken ölçüm geri alınırsa ölçüden gelen not da kalkar; kişinin yazdığı not kalır.
   const [notOlcusu, notOlcusuYaz] = useState(olcu);
   if (notOlcusu !== olcu) { notOlcusuYaz(olcu); if (not === notOlcusu) notYaz(olcu ?? ''); }
@@ -174,14 +176,14 @@ export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kay
             </div>
           )}
           <div className="tc-hp-adet">
-            <button type="button" aria-label="Hatalı adedi azalt" disabled={adetBicimsiz || adet <= 1} onClick={() => adetYaz(String(adet - 1))}><Simge ad="minus" /></button>
+            <button type="button" aria-label="Hatalı adedi azalt" disabled={kusurlu?.tek === true || adetBicimsiz || adet <= 1} onClick={() => adetYaz(String(adet - 1))}><Simge ad="minus" /></button>
             <label>
               <span className="tc-ay1-ust-yazi">Adet</span>
-              <input className="tc-ay1-mono" inputMode="numeric" pattern="[0-9]*" value={adetMetni} aria-label="Hatalı adet"
+              <input className="tc-ay1-mono" inputMode="numeric" pattern="[0-9]*" value={adetMetni} aria-label="Hatalı adet" readOnly={kusurlu?.tek === true}
                 {...(sinir === null ? {} : { max: sinir })}
                 onChange={(e) => adetYaz(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') gonder(); }} />
             </label>
-            <button type="button" aria-label="Hatalı adedi artır" disabled={!adetBicimsiz && sinir !== null && adet >= sinir} onClick={() => adetYaz(String(adetBicimsiz ? 1 : adet + 1))}><Simge ad="plus" /></button>
+            <button type="button" aria-label="Hatalı adedi artır" disabled={kusurlu?.tek === true || (!adetBicimsiz && sinir !== null && adet >= sinir)} onClick={() => adetYaz(String(adetBicimsiz ? 1 : adet + 1))}><Simge ad="plus" /></button>
           </div>
           <label className="tc-hp-not">
             <span className="tc-ay1-ust-yazi">Not</span>

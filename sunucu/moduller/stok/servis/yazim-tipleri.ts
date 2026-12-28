@@ -136,6 +136,7 @@ export interface KararBorclari { adet: bigint; bekleyen: bigint; borclar: KararB
 // adet: azaltılan, kalan: azaltmadan sonra adımda kalan sayı (binde); istenen: azaltılanın malzeme karşılığı.
 export interface Azalis { adet: bigint; kalan: bigint; durdurmaz: boolean }
 export type AzalisIstegi = Azalis & { istenen: bigint };
+export interface DonenParca { malzemeId: number; statuId: number | null; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 export interface UretimYazimi {
   uretimEmriId: number; kisiId: number; konumId: number; malzemeId: number; aciklama: string; kalite?: KaliteDurumu; isEmriId?: number | null; kart?: SayimKarti;
   // Kalite kararında hurdanın parçasını işleyen adım (4694): kolda parçayı üst emir bırakmıştır, yeri ve partisi oradan aranır.
@@ -148,6 +149,8 @@ export interface UretimYazimi {
   azalma?: { azalis: AzalisIstegi; tavan?: (kalite: KaliteDurumu, istenen: bigint) => bigint };
   // Fason dönüşü: dönen parça firmada gerçek stoktur (5020), elle verilenden mahsup edilmez.
   tasinanStokta?: true;
+  // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
+  donenler?: readonly DonenParca[];
 }
 // İş 558, 562: girdi yalnız bu istasyondan düşülür (kartın partileri önce); depo, kabul (fason dönüşü dahil) ve başka istasyon
 // aranmaz. Yetmeyen varsa sayım yazılmaz (kart 3340).

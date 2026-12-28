@@ -567,7 +567,7 @@ async function kabuldenTasi(db: Db, kisiId: number, d: {
 // şartlı kısmı döner. Hedef kalite verilirse parça hedefte o kaliteyle durur (fason dönüşü karar bekliyor). `pay` verilen satırdan o
 // kadarı alınır; konumla verilen kaynakta istenen kalitelerin satırları okunur.
 interface ParcaSatiri { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay?: string }
-interface YariTasima { tasinan: bigint; sartli: bigint; sonHareketId: number | null; lotlar: { partiId: number | null; miktar: bigint }[]; lotsuz: boolean }
+interface YariTasima { tasinan: bigint; sartli: bigint; sonHareketId: number | null; lotlar: { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }[]; lotsuz: boolean }
 async function yariParcayiTasi(
   db: Db, kisiId: number, p: YariParca,
   d: FasonAdimi & { kaynaklar: (number | ParcaSatiri)[]; hedef: number; miktar: bigint; aciklama: string; kaliteler?: readonly KaliteDurumu[]; hedefKalite?: KaliteDurumu; dogrudanSevk?: boolean },
@@ -600,7 +600,7 @@ async function yariParcayiTasi(
       await bakiyeDegistir(db, { ...anahtar, konumId: d.hedef, kaliteDurumu: hedefKalite, fark: tasinan, ilkGiris: new Date().toISOString() });
       if (b.kaliteDurumu === 'sartli') sartli += tasinan;
       if (b.partiId === null && p.statuId !== null) lotsuz = true;
-      lotlar.push({ partiId: b.partiId, miktar: tasinan });
+      lotlar.push({ partiId: b.partiId, kaliteDurumu: hedefKalite, miktar: tasinan });
       kalan -= tasinan;
     }
   }
@@ -1141,7 +1141,10 @@ export async function fasonIsindenDonus(
   for (const x of tasinanlar) p = tasinanlaYaz(p, x.p, x.t.tasinan, hareketSayisi);
   // 3919: emre eklenen fason adımı parçayı çevirmez (statüsü önceki adımınki); dönüş yalnız taşımadır, parça statüsüyle girer.
   if (p.giris === null && p.cevirme === null && p.sarflar.length === 0 && sonTasima.t.sonHareketId !== null) return tasima();
-  const hareketId = await uretimAdiminiYaz(db, { uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite: gkkli ? 'karar_bekliyor' : 'serbest', tasinanStokta: true }, p);
+  const hareketId = await uretimAdiminiYaz(db, {
+    uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite: gkkli ? 'karar_bekliyor' : 'serbest', tasinanStokta: true,
+    donenler: tasinanlar.flatMap((x) => x.t.lotlar.map((l) => ({ ...l, malzemeId: x.p.malzemeId, statuId: x.p.statuId }))),
+  }, p);
   if (hareketId === null) throw dogrulama('Bu fason işinin adımı stoğa parça çıkarmıyor.', `${d.alan}.fasonIsi`);
   return { miktar: toplam ?? (p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim))), hareketId, adet, saglam, uyarilar, lotsuzKart, firmada, pay };
 }

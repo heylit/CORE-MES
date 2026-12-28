@@ -1,6 +1,7 @@
 import { kayitNoktasi, type Db, type Veritabani } from '#cekirdek/db.ts';
 import { TD_DURUM_ADLARI, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
@@ -31,7 +32,7 @@ import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, birimMaliyetl
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
 import { firmaAra, firmaKategoriAnahtarlari, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, onayBekleyenKartAra, onaysizKartDurumlari, type OnaysizKartDurumu, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
+import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, onayBekleyenKartAra, onaysizKartDurumlari, type OnaysizKartDurumu, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari, tamKodluKartlar } from '../malzemeler/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
@@ -52,7 +53,7 @@ import { siparisIzleri, talepIzleri, teklifIzleri } from './kayit-izi.ts';
 import { bildirimGonder, bildirimKapat, kalanGun, kararMetni, kisiIsEpostalari, type EpostaEki, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { departmanListesi, resmiTatilGunleri } from '../ik/disari.ts';
-import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
+import { projeGetir, projeSecenekleri, projeSiparisMalzemeleri } from '../projeler/disari.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import { iadeDusumu, iadeSonucu, type IadeLotu } from '#paylasilan/iade-beklentisi.ts';
@@ -73,11 +74,12 @@ import {
 import type { FiyatGecerliYazimi, OnayiKaldirYazimi, TalepDegisimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
 import { LOGODAN_TALEP_ONEKI, talepLogodanMi } from './kurallar.ts';
-import { SIPARIS_RET_ONEKI, firmaKartiSec, siparisBekliyorMu, talepOnayiYolu, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
+import { SIPARIS_RET_ONEKI, firmaKartiSec, siparisBekliyorMu, talepOnayiYolu, kendiYetkisi, onTalepBagiVar, onTalepGorur, PROJE_OKUMA_ISLEMLERI, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { PROJE_CIZIMI_EN_COK, projeCizimiMi, talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import { gecerliBirimFiyat, type EmirSatinAlmaDurumu, type FasonSiparisTarihi, type GecerliBirimFiyat } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni, type SiparisKosulu } from './siparis-kurallar.ts';
+import { MASRAF_ILETILERI, kararliTeklifler, kopyaGruplari, masrafiEsitle } from './bolunen-masraf-kurallar.ts';
 import { MASRAF_TASINDI, masrafTasindiMi, onayliTeklifReddi, siparisListesiReddi } from './onayli-teklif-kurallar.ts';
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
 import { birimDepartmanlari, butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBasamak, kalemHarcamalari, kararTutari, tedarikciBasarimi, teklifHesabi, type ButceSatiri } from './hesap-kurallar.ts';
@@ -361,8 +363,23 @@ async function projeyiDenetle(db: Db, t: TalepYazimi, eskiProjeId: number | null
   if (red !== null) throw dogrulama(red, 'projeId');
 }
 
-export async function talepProjeSecenekleri(db: Db): Promise<ProjeSecenekleriCevabi> {
-  return { projeler: (await projeSecenekleri(db, { yalnizAktif: true })).map((p) => ({ id: p.id, kod: p.kod, ad: p.ad })) };
+// 5441: proje müşterisi ve malzemesiyle de aranır. Müşteri ve siparişin malzemeleri proje listesinin okuma yetkisini ister
+// (`GET /projeler` ile aynı); süzgeç sunucudadır, yetkisiz kişi görmediği müşteriyi aramayla da bulamaz.
+export async function talepProjeSecenekleri(db: Db, k: Kullanici): Promise<ProjeSecenekleriCevabi> {
+  const projeler = await projeSecenekleri(db, { yalnizAktif: true });
+  const okur = PROJE_OKUMA_ISLEMLERI.some((i) => islemVarMi(k, i));
+  const musteriler = okur ? await firmaAdlari(db, projeler.flatMap((p) => (p.firmaId === null ? [] : [p.firmaId]))) : null;
+  const siparisten = okur ? await projeSiparisMalzemeleri(db, projeler) : new Map<number, number[]>();
+  const kartlar = await malzemeOzetleri(db, [...siparisten.values()].flat());
+  const emirler = await talepEmirSecenekleri(db);
+  const emirProjeleri = await emirlerinProjeleri(db, emirler.map((e) => e.id));
+  const malzemeler = new Map(projeler.map((p) => [p.id, new Map<string, string>()]));
+  for (const e of emirler) malzemeler.get(emirProjeleri.get(e.id) ?? 0)?.set(e.parcaNo, e.parcaAd);
+  for (const [projeId, l] of siparisten) for (const no of l) { const m = kartlar.get(no); if (m) malzemeler.get(projeId)?.set(m.kod, m.ad ?? ''); }
+  return { projeler: projeler.map((p) => ({
+    id: p.id, kod: p.kod, ad: p.ad, ...(musteriler === null ? {} : { musteri: p.firmaId === null ? null : musteriler.get(p.firmaId) ?? null }),
+    malzemeler: [...malzemeler.get(p.id)!].map(([kod, ad]) => ({ kod, ad })),
+  })) };
 }
 
 export async function talepKategoriSecenekleri(db: Db): Promise<TalepKategorileriCevabi> {
@@ -1752,7 +1769,27 @@ async function acikFasonlar(db: Db) {
 // görür (903 a: yeni işlem yok); fiyat ve tedarikçi seçimi yoktur, firma rotadakidir; firmasız adım (2874) firma bekler. Dal 2: plan ihtiyacı fason adımların ardından gelir.
 export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCevabi> {
   if (!onTalepGorur(k.islemler)) return { onTalepler: [], yoksayilanlar: [] };
-  const adaylar = await acikFasonlar(db);
+  const fason = await fasonOnTalepleri(db);
+  const plan = await planOnTalepleri(db);
+  const kartlar = await malzemeOzetleri(db, plan.yoksaylar.map((y) => y.malzemeNo));
+  const kisiler = await kisiAdlari(db, [...fason.yoksaylar, ...plan.yoksaylar].map((y) => y.kisiId));
+  const ad = (x: { emirNo: string; opNo: number; adim: string | null }) => `${x.emirNo} · Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`;
+  const kartAdi = (no: number) => { const k = kartlar.get(no); return k ? `${k.kod}${k.ad ? ` ${k.ad}` : ''}` : String(no); };
+  return {
+    onTalepler: [...fason.onTalepler, ...plan.onTalepler, ...(await siparisOnTalepleri(db))],
+    yoksayilanlar: [
+      ...fason.yoksaylar.map((y) => ({
+        id: y.id, kaynak: 'fason' as const, baslik: ad(fason.acik.get(y.isEmriId)!), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
+      })),
+      ...plan.yoksaylar.map((y) => ({
+        id: y.id, kaynak: 'plan' as const, baslik: kartAdi(y.malzemeNo), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
+      })),
+    ],
+  };
+}
+// Emir verilirse yalnız o emrin adımları (5442: talepte emir seçilince önerilen hizmet). Yetkiyi çağıran denetler.
+export async function fasonOnTalepleri(db: Db, emirId?: number) {
+  const adaylar = (await acikFasonlar(db)).filter((x) => emirId === undefined || x.uretimEmriId === emirId);
   const acik = new Map(adaylar.map((x) => [x.isEmriId, x]));
   const bagli = await s.fasonBagliIsEmirleri(db, [...acik.keys()]);
   const yoksaylar = (await s.fasonYoksaylari(db)).filter((y) => acik.has(y.isEmriId));
@@ -1761,39 +1798,22 @@ export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCeva
   const planGunleri = await fasonPlanGunleriOku(db, adaylar.map((x) => x.isEmriId));
   const liste = fasonOnTalepAdaylari(adaylar, bagli, new Set(yoksaylar.map((y) => y.isEmriId)), planGunleri)
     .map((x) => ({ ...x, malzemeNo: donenler.get(x.isEmriId) ?? x.malzemeNo }));
-  const plan = await planOnTalepleri(db);
   const terminler = await emirMusteriTerminleri(db, liste.map((x) => x.uretimEmriId));
-  const kartlar = await malzemeOzetleri(db, [...liste.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])), ...plan.yoksaylar.map((y) => y.malzemeNo)]);
+  const kartlar = await malzemeOzetleri(db, liste.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])));
   const firmalar = await firmaOzetleri(db, [...new Set(liste.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))]);
-  const kisiler = await kisiAdlari(db, [...yoksaylar, ...plan.yoksaylar].map((y) => y.kisiId));
-  const ad = (x: { emirNo: string; opNo: number; adim: string | null }) => `${x.emirNo} · Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`;
-  const kartAdi = (no: number) => { const k = kartlar.get(no); return k ? `${k.kod}${k.ad ? ` ${k.ad}` : ''}` : String(no); };
-  return {
-    onTalepler: [
-      ...liste.map((x) => {
-        const kart = x.malzemeNo === null ? undefined : kartlar.get(x.malzemeNo);
-        const musteriTermini = terminler.get(x.uretimEmriId);
-        return {
-          kaynak: 'fason' as const, isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim,
-          parca: kart && x.malzemeNo !== null ? { no: x.malzemeNo, kod: kart.kod, ad: kart.ad ?? '' } : null, urun: x.urun,
-          miktar: x.adet, birim: 'adet', gerekenTarih: planGunleri.get(x.isEmriId)?.donus ?? null, terminGun: x.terminGun,
-          gidis: planGunleri.get(x.isEmriId)?.gidis ?? null, ...(musteriTermini === undefined ? {} : { musteriTermini }),
-          firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
-          firmada: x.gonderilen !== null && x.gonderilen > 0 ? Math.max(0, x.gonderilen - (x.donen ?? 0) - (x.hurda ?? 0)) : null,
-        };
-      }),
-      ...plan.onTalepler,
-      ...(await siparisOnTalepleri(db)),
-    ],
-    yoksayilanlar: [
-      ...yoksaylar.map((y) => ({
-        id: y.id, kaynak: 'fason' as const, baslik: ad(acik.get(y.isEmriId)!), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
-      })),
-      ...plan.yoksaylar.map((y) => ({
-        id: y.id, kaynak: 'plan' as const, baslik: kartAdi(y.malzemeNo), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
-      })),
-    ],
-  };
+  const onTalepler = liste.map((x) => {
+    const kart = x.malzemeNo === null ? undefined : kartlar.get(x.malzemeNo);
+    const musteriTermini = terminler.get(x.uretimEmriId);
+    return {
+      kaynak: 'fason' as const, isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim,
+      parca: kart && x.malzemeNo !== null ? { no: x.malzemeNo, kod: kart.kod, ad: kart.ad ?? '' } : null, urun: x.urun,
+      miktar: x.adet, birim: 'adet', gerekenTarih: planGunleri.get(x.isEmriId)?.donus ?? null, terminGun: x.terminGun,
+      gidis: planGunleri.get(x.isEmriId)?.gidis ?? null, ...(musteriTermini === undefined ? {} : { musteriTermini }),
+      firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
+      firmada: x.gonderilen !== null && x.gonderilen > 0 ? Math.max(0, x.gonderilen - (x.donen ?? 0) - (x.hurda ?? 0)) : null,
+    };
+  });
+  return { onTalepler, yoksaylar, acik };
 }
 // 3429-3 F3: satış siparişinin "Satın al" kalemleri. Siparişler satın almayı ithal etmez, satın alma da siparişleri; kaynak kablolamada
 // kaydedilir. Kayıtsız süreçte satış ön talebi yoktur ve hızlı açma satış kalemini reddeder (ön talepte değil).
@@ -2088,6 +2108,8 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
 export type PlanlananGidisCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<readonly { isEmriId: number; baslangic: string; bitis: string }[]>;
 let planlananGidisCozucu: PlanlananGidisCozucusu | null = null;
 export function planlananGidisCozucusuKaydet(cozucu: PlanlananGidisCozucusu | null): void { planlananGidisCozucu = cozucu; }
+export const canliYerlesimler = async (db: Db, isEmriIdleri: readonly number[]): Promise<readonly { isEmriId: number; baslangic: string; bitis: string }[]> =>
+  (planlananGidisCozucu === null || isEmriIdleri.length === 0 ? [] : planlananGidisCozucu(db, isEmriIdleri));
 async function fasonPlanGunleriOku(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, FasonPlanGunleri>> {
   if (planlananGidisCozucu === null || isEmriIdleri.length === 0) return new Map();
   return fasonPlanGunleri(await planlananGidisCozucu(db, isEmriIdleri), (z) => tesisGunu(new Date(z)));
@@ -2376,6 +2398,10 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const teklifRed = siparisDuzeni === undefined ? onayliTeklifReddi(eski, temel) ?? siparisListesiReddi(eski, temel) : null;
   if (teklifRed !== null) throw gecersiz(teklifRed);
   const gelislerOnce = await gelisOncesi(db, id), taahhutOnce = await oncekiTaahhut(db, id);
+  const onceKararli = kararliTeklifler(eski), sonraKararli = kararliTeklifler(yazilacak);
+  const kararliDegisti = onceKararli.length !== sonraKararli.length || onceKararli.some((x) => !sonraKararli.includes(x));
+  // İptaldeki parçaya masraf geri yazılmaz; dönünce kararı değişmese de yeniden bakılır.
+  const parcalar = kararliDegisti || iptaldenDonus !== undefined ? await bolunenParcalariKilitle(db, id) : [];
   await surumluGuncelle({
     guncelle: () => s.talepGuncelle(db, yazilacak, talepEden, surum),
     varMi: () => s.talepVarMi(db, id),
@@ -2401,6 +2427,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const iptaleGirdi = yazilacak.durum === 'iptal' && eski.durum !== 'iptal';
   const kapanacakDieler = (await s.kalemBaglariOku(db, [id])).filter((b) => iptaleGirdi || !kalanKalemler.has(b.kalemId)).map((b) => b.dieId);
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.altKayitlariYaz(db, yazilacak, siparisNoVerici(db), rfqNoVerici(db)));
+  // Bütçe, onay basamağı ve ödeme planı aşağıda bu masrafla okunur.
+  await bolunenMasrafiEsitle(db, k, id, parcalar, onceKararli, sonraKararli, iptaldenDonus !== undefined);
   // 4508 D5: form yeniden verilince gitmemiş kalemler (ve hiç gitmemiş istek) bugünün gönderimini alır; ilk günler kalır (e-posta yoluyla aynı).
   await istekSecimIziniYaz(db, k, id, yazilacak.teklifIstekleri, eski.teklifIstekleri);
   if (icerikDuzeni !== undefined) {
@@ -3071,6 +3099,7 @@ const onaysizDegistirenler = async (db: Db, id: string): Promise<number[]> =>
 // kaldığı yere döner. Yetki kişinin kendi rolünden gelir (vekaletle kaldırılmaz, talebin sahibi olmak yetmez).
 export async function onayiKaldir(db: Db, k: Kullanici, id: string, g: OnayiKaldirYazimi): Promise<TalepCikisi> {
   if (!onayiKaldirir(k)) throw yetkiYok(ILETILER.vekaletleYazilmaz);
+  const parcalar = await bolunenParcalariKilitle(db, id);
   await surumluGuncelle({ guncelle: () => s.talepSurumuArttir(db, id, g.surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok });
   const eski = (await talepOku(db, id))!;
   const red = onayKaldirmaReddi(eski, {
@@ -3080,6 +3109,7 @@ export async function onayiKaldir(db: Db, k: Kullanici, id: string, g: OnayiKald
   const gelislerOnce = await gelisOncesi(db, id);
   await s.talepOnayiEkle(db, id, 'ret', k.id, g.gerekce, null, false, 'kaldirma');
   await s.onayiKaldirildiYaz(db, id);
+  await bolunenMasrafiEsitle(db, k, id, parcalar, kararliTeklifler(eski), []);
   await s.bekleyenTalepFisiniKaldir(db, id);
   if (eski.durum === 'onayda') await bildirimKapat(db, { tur: 'satin-alma.talep-onay-bekliyor', kaynakKimlik: id, karar: { sonuc: 'geri-cekildi', kisiId: k.id } });
   if (eski.durum === 'taslak') await bildirimKapat(db, { tur: 'satin-alma.talep-acildi', kaynakKimlik: id });
@@ -3491,6 +3521,27 @@ function enDusukKalemToplami(d: DegerlendirmeCevabi): number {
   }
   return [...enAz.values()].reduce((a, v) => a + v, 0);
 }
+// Parçaların kararı aynı anda değişirse ikisi de masrafı ötekinde sanmasın: aile tek sıradan geçer (kilit talep satırından önce alınır).
+async function bolunenParcalariKilitle(db: Db, id: string): Promise<string[]> {
+  const kok = (await s.ayrilmaAilesi(db, id))[0]?.id;
+  if (kok === undefined) return [];
+  await islemKilidiAl(db, `satin-alma-bolunen:${kok}`);
+  return (await s.ayrilmaAilesi(db, id)).map((x) => x.id);
+}
+async function bolunenMasrafiEsitle(db: Db, k: Kullanici, id: string, parcalar: readonly string[], once: readonly string[], sonra: readonly string[], iptaldenDondu = false): Promise<void> {
+  if (parcalar.length === 0) return;
+  const giren = sonra.filter((x) => !once.includes(x)), cikti = iptaldenDondu || once.some((x) => !sonra.includes(x));
+  const sonuclar = kopyaGruplari(await s.bolunenMasraflar(db, parcalar)).map((g) => masrafiEsitle(id, g, giren, cikti));
+  const yazimlar = sonuclar.flatMap((x) => x.yazimlar);
+  for (const m of yazimlar) await s.bolunenMasrafiYaz(db, m);
+  for (const t of new Set(yazimlar.map((m) => m.talepId))) if (t !== id) await s.talepSurumunuYurut(db, t);
+  const yazilan = new Set<string>();
+  for (const h of sonuclar.flatMap((x) => x.hareketler)) {
+    if (yazilan.has(`${h.talepId} ${h.metin}`)) continue;
+    yazilan.add(`${h.talepId} ${h.metin}`);
+    await s.hareketEkle(db, h.talepId, randomUUID(), h.metin, k.id);
+  }
+}
 async function kararTlToplami(db: Db, talepId: string): Promise<number | null> {
   const k = (await degerlendirme(db, talepId)).karar;
   if (k === null) return null;
@@ -3769,14 +3820,17 @@ const FIRMA_SECENEK_SINIRI = 50;
 // #1192: talep türüne göre (malzeme: fiziksel kartlar, hizmet: alınan hizmet); boş arama ilk sayfayı verir.
 export async function malzemeSecenekleri(db: Db, ara: string, tur: TalepTuru = 'malzeme'): Promise<MalzemeSecenekleriCevabi['malzemeler']> {
   const izin = TALEP_TURU_KARTLARI[tur];
+  // 5441: kodu yazılanın aynısı olan kart listenin sınırına takılmaz ve işaretli gelir; form yalnız onu kendiliğinden seçer.
+  const once = await tamKodluKartlar(db, ara);
   const aktifler = (await malzemeAra(db, {
-    metin: ara === '' ? null : ara, turler: izin.turler, ...(izin.hizmetYonu ? { hizmetYonu: izin.hizmetYonu } : {}), sayfa: 1, sayfaBoyu: FIRMA_SECENEK_SINIRI, yalnizAktif: true,
+    metin: ara === '' ? null : ara, turler: izin.turler, ...(izin.hizmetYonu ? { hizmetYonu: izin.hizmetYonu } : {}), sayfa: 1, sayfaBoyu: FIRMA_SECENEK_SINIRI, yalnizAktif: true, once,
   })).satirlar;
   // 4533 a, 4701 a: Logo'dan alınıp onay bekleyen kart ve onaydaki hizmet kartı da seçilir (talep onayı kart onayını bekler). Fason talebi
   // aynı anda dış işlem emri açar; parça onaysız hizmetle firmaya gidebileceği için orada aranmaz.
-  const bekleyenler = tur === 'fason' ? [] : await onayBekleyenKartAra(db, { metin: ara, turler: izin.turler, hizmetYonu: izin.hizmetYonu, sinir: FIRMA_SECENEK_SINIRI });
+  const bekleyenler = tur === 'fason' ? [] : await onayBekleyenKartAra(db, { metin: ara, turler: izin.turler, hizmetYonu: izin.hizmetYonu, once, sinir: FIRMA_SECENEK_SINIRI });
   const onayBekleyen = new Set(bekleyenler.map((m) => m.id));
-  const bulunan = [...aktifler, ...bekleyenler.filter((m) => !aktifler.some((x) => x.id === m.id))];
+  const hepsi = [...aktifler, ...bekleyenler.filter((m) => !aktifler.some((x) => x.id === m.id))];
+  const bulunan = [...once.flatMap((no) => hepsi.filter((m) => m.id === no)), ...hepsi.filter((m) => !once.includes(m.id))];
   const baglar = new Map((await s.katalogBaglari(db, bulunan.map((m) => m.id))).map((b) => [b.no, b.id]));
   const agirliklar = await malzemeMaliyetBilgileri(db, bulunan.map((m) => m.id));
   const foyler = await malzemeSatinAlmaAyrintilari(db, bulunan.map((m) => m.id));
@@ -3786,7 +3840,7 @@ export async function malzemeSecenekleri(db: Db, ara: string, tur: TalepTuru = '
     // Aile yalnız hammadde kartında dolu gelir (malzemeler katalogMaliyetSatirlari).
     hammadde: (agirliklar.get(m.id)?.aile ?? null) !== null,
     ayrinti: ((f) => (f === undefined ? [] : kopyaOzelligi(f).ayrinti))(foyler.get(m.id)),
-    ...(onayBekleyen.has(m.id) ? { onayBekliyor: true } : {}),
+    ...(onayBekleyen.has(m.id) ? { onayBekliyor: true } : {}), ...(once.includes(m.id) ? { tamKod: true } : {}),
   }));
 }
 
@@ -5253,10 +5307,11 @@ export async function parcaliOnayaGonder(db: Db, k: Kullanici, id: string, g: Pa
   if (g.surum !== eski.surum) throw eskiSurum();
   const red = parcaliGonderimReddi(eski, g.kalanKalemIdleri, g.karar, await s.talepLogoyaGirdiMi(db, id));
   if (red !== null) throw gecersiz(red);
+  await bolunenParcalariKilitle(db, id);
   await surumluGuncelle({ guncelle: () => s.talepSurumuArttir(db, id, g.surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok });
   const no = await talepNoAyir(db);
   await kisitKorumali({}, () => s.ayrilanTalepEkle(db, id, g.ayrilanTalepId, no), { CAKISMA: ILETILER.talepVar });
-  const eslem = await s.kalemleriAyrilanTalebeTasi(db, id, g.ayrilanTalepId, g.kalanKalemIdleri);
+  const eslem = await s.kalemleriAyrilanTalebeTasi(db, id, g.ayrilanTalepId, g.kalanKalemIdleri, kararTeklifIdleri(g.karar));
   for (const m of eslem) {
     for (const b of await teklifTutamagi.bagliDosyalar(db, teklifEkiKaydi(id, m.eski))) {
       await teklifTutamagi.kayittanKaydaBagla(db, teklifEkiKaydi(id, m.eski), teklifEkiKaydi(g.ayrilanTalepId, m.yeni), b.ozet, b.ekleyenId);
@@ -5268,6 +5323,7 @@ export async function parcaliOnayaGonder(db: Db, k: Kullanici, id: string, g: Pa
   const ad = (x: Talep) => x.kalemler.map((y) => y.ad).join(', ');
   const ayrilan = (await talepOku(db, g.ayrilanTalepId))!;
   await s.hareketEkle(db, g.ayrilanTalepId, randomUUID(), `${eski.no} talebinden ayrıldı (${g.kalanKalemIdleri.length} kalem: ${ad(ayrilan)}).`, k.id);
+  if (eslem.some((m) => m.masrafKaldi)) await s.hareketEkle(db, g.ayrilanTalepId, randomUUID(), MASRAF_ILETILERI.baskaKararda(eski.no), k.id);
   const kaynak = (await talepOku(db, id))!;
   const hareket = { id: randomUUID(), zaman: new Date().toISOString(), kisiId: k.id, kisiAdi: null,
     metin: `Kalan ${g.kalanKalemIdleri.length} kalem ${no} talebine ayrıldı; ${kaynak.kalemler.length} kalem onaya gönderildi.` };

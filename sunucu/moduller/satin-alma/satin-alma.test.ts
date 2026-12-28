@@ -4981,6 +4981,66 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       kisitla('satin_alma_talep_proje_emirsiz'));
   });
 
+  test('5441: yazılanın aynısı olan kod işaretli ve önde gelir (stok, eski, tedarikçi ve önceki kod); benzer kod, ad ve kart no işaretlenmez; listenin sınırına takılmaz', async () => {
+    const sahip = ortam!.sahip;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-KOD-', 0), ('ORN-AKOD-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kartAc = async (onek: string, sira: number, com: object, onceki: string[] = []) => (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, onceki_kodlar)
+       VALUES ($1, 'sarf', $2, $3, 'aktif', $4, $5, $5, $6) RETURNING no`,
+      [`${onek}${String(sira)}`, onek, sira, JSON.stringify({ id: `${onek}${String(sira)}`, com: { ad: `ORN sarf ${String(sira)}`, birim: 'adet', ...com } }), yoneticiId, onceki]))!.no;
+    // Kodunda "XK-7" geçen 60 kart, stok kodu sırasında aranandan öndedir; sınır 50.
+    for (let i = 1; i <= 60; i += 1) await kartAc('ORN-AKOD-', i, { eskiKod: `XK-7-${String(i)}` });
+    const eski = await kartAc('ORN-KOD-', 1, { eskiKod: ' XK-7 ' });
+    const tedarikci = await kartAc('ORN-KOD-', 2, { tkod: 'xk-8' });
+    const eski2 = await kartAc('ORN-KOD-', 3, { eskiKod: 'XK-8' }, ['XK-9', 'XK-10']);
+    await kartAc('ORN-KOD-', 4, { ad: 'XK-9' });
+    const tam = async (ara: string) => {
+      const l = tamam<MalzemeSecenekleriCevabi>(await istek(c.talep, 'GET', `/satin-alma-malzeme-secenekleri?ara=${encodeURIComponent(ara)}`)).malzemeler;
+      const isaretli = l.filter((m) => m.tamKod === true).map((m) => m.no);
+      assert.deepEqual(l.slice(0, isaretli.length).map((m) => m.no), isaretli, 'işaretli kart öndedir');
+      return isaretli;
+    };
+    assert.deepEqual(await tam('xk-7'), [eski]);
+    assert.deepEqual(await tam(' orn-kod-00002 '), [tedarikci]);
+    assert.deepEqual((await tam('XK-8')).sort((a, b) => a - b), [tedarikci, eski2].sort((a, b) => a - b));
+    assert.deepEqual(await tam('XK-9'), [eski2]);
+    for (const ara of ['ORN-KOD-0000', 'XK', String(eski), '']) assert.deepEqual(await tam(ara), [], ara);
+  });
+
+  test('5441: proje seçeneğinde müşteri ve siparişin malzemeleri yalnız projeleri okuyana gelir; okumayan yalnız açık emrin parçasını görür; iptal sipariş sayılmaz, kalemin kendi projesi önce gelir', async () => {
+    const sahip = ortam!.sahip;
+    const tek = async (sql: string, d: unknown[]) => (await sahip.tek<{ id: number }>(sql, d))!.id;
+    const [ana, oteki, bos] = [await projeEkle('P5441A'), await projeEkle('P5441B'), await projeEkle('P5441C')];
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-5441-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = (sira: number) => tek(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'mamul', 'ORN-5441-', $2, 'aktif', $3, $4, $4) RETURNING no AS id`,
+      [`orn-5441-${String(sira)}`, sira, JSON.stringify({ id: `orn-5441-${String(sira)}`, com: { ad: `ORN mamul ${String(sira)}`, birim: 'adet' } }), yoneticiId]);
+    const siparis = async (no: string, durum: string, satirlar: [number, number | null][]) => {
+      const id = await tek(
+        `INSERT INTO siparisler_siparis (no, firma_id, durum, siparis_tarihi, termin, para_birimi, kdv_orani, olusturan_id, iptal_nedeni)
+        VALUES ($1, $2, $3, current_date, current_date + 10, 'TRY', 20, $4, $5) RETURNING id`, [no, firmaA, durum, yoneticiId, durum === 'iptal' ? 'Deneme' : null]);
+      for (const [i, [malzemeNo, projeId]] of satirlar.entries()) {
+        await sahip.sorgu('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, proje_id) VALUES ($1, $2, $3, 1, 5, $4)', [id, i + 1, malzemeNo, projeId]);
+      }
+      await sahip.sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id) VALUES ($1, $2)', [ana, id]);
+      return id;
+    };
+    await sahip.sorgu('UPDATE projeler_proje SET firma_id = $2 WHERE id = $1', [ana, firmaA]);
+    await siparis('S-5441-1', 'taslak', [[await kart(1), null], [await kart(2), oteki]]);
+    await siparis('S-5441-2', 'iptal', [[await kart(3), null]]);
+    const e = await emirAc();
+    await sahip.sorgu("UPDATE uretim_emri SET proje_id = $2, parca_no = 'ORN-5441-E' WHERE id = $1", [e, ana]);
+    type Secenek = { id: number; musteri?: string | null; malzemeler?: { kod: string; ad: string }[] };
+    const gelen = async (cerez: string) => {
+      const l = tamam<{ projeler: Secenek[] }>(await istek(cerez, 'GET', '/satin-alma-talepleri/proje-secenekleri')).projeler;
+      return [ana, oteki, bos].map((id) => { const p = l.find((x) => x.id === id)!; return ['musteri' in p ? p.musteri : 'alan yok', (p.malzemeler ?? []).map((m) => `${m.kod} ${m.ad}`).sort()]; });
+    };
+    const firmaAdi = (await sahip.tek<{ ad: string }>('SELECT ad FROM musteri_tedarikci_firma WHERE id = $1', [firmaA]))!.ad;
+    assert.deepEqual(await gelen(c.yonetici), [[firmaAdi, ['ORN-5441-00001 ORN mamul 1', 'ORN-5441-E Deneme']], [null, ['ORN-5441-00002 ORN mamul 2']], [null, []]]);
+    assert.deepEqual(await gelen(await rolluKisi('talep5441', 'bakim')), [['alan yok', ['ORN-5441-E Deneme']], ['alan yok', []], ['alan yok', []]]);
+  });
+
   test('4507 madde 1: açık emir projesini taşır; emirli hızlı talebin projesi emirden gelir, emirsizde seçilir; emirli talepte seçilen proje 400; Talepler listesinde başkası da görür', async () => {
     const p = await projeEkle('P4507A'), secilen = await projeEkle('P4507B');
     const e = await emirAc(), projesiz = await emirAc();

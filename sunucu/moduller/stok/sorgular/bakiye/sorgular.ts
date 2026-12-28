@@ -521,3 +521,27 @@ export const kartSktOzetleri = (db: Db, idler: readonly number[], bugun: string)
             COALESCE(sum(b.miktar) FILTER (WHERE b.miktar > 0 AND sk.son_kullanma < $2::date), 0)::text AS "gecmisMiktar"
        FROM stok_bakiye b LEFT JOIN stok_parti_son_kullanma sk ON sk.parti_id = b.parti_id
       WHERE b.malzeme_id = ANY($1::int[]) GROUP BY b.malzeme_id`, [idler, bugun]);
+// Düzeltmeyle yazılan doğru hareket, ters çevrilenin yerine geçer: verilen hareketlerin düzeltme zincirindeki ilk hareketi. Aralarında yazılı bağ
+// yoktur; ters ve doğru hareket aynı işlemde, bu yüzden aynı zamanla yazılır.
+export const ilkHareket = async (db: Db, idler: readonly number[]): Promise<number> =>
+  (await db.tek<{ ilk: number }>(
+    `WITH RECURSIVE zincir (id) AS (
+       SELECT unnest($1::bigint[])
+        UNION SELECT t.geri_alinan_id FROM zincir z JOIN stok_hareketi y ON y.id = z.id AND y.geri_alinan_id IS NULL
+          JOIN stok_hareketi t ON t.malzeme_id = y.malzeme_id AND t.parti_id IS NOT DISTINCT FROM y.parti_id AND t.zaman = y.zaman AND t.id < y.id AND t.geri_alinan_id IS NOT NULL)
+     SELECT min(id) AS ilk FROM zincir`, [idler]))!.ilk;
+// Lotun ve verilen hareketten sonra ondan ayrılan lotların serbest olmayan parçaya dokunan hareketleri (lotsuz stokta yalnız o yerdekiler).
+// Olmayan ucun kalitesi null'dur; kalitesi yazılmamış uç serbesttir.
+export const kaliteHareketleri = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number }, sonra: number):
+  Promise<{ id: number; geriAlinanId: number | null; miktar: string; kaynak: KaliteDurumu | null; hedef: KaliteDurumu | null }[]> =>
+  db.sorgu(
+    `WITH RECURSIVE aile (parti_id) AS (
+       SELECT $2::bigint WHERE $2::bigint IS NOT NULL
+        UNION SELECT h.hedef_parti_id FROM aile a JOIN stok_hareketi h ON h.parti_id = a.parti_id AND h.id > $4 AND h.hedef_parti_id IS NOT NULL)
+     SELECT h.id, h.geri_alinan_id AS "geriAlinanId", h.miktar::text AS miktar, CASE WHEN h.kaynak_konum_id IS NOT NULL THEN COALESCE(h.kaynak_kalite_durumu, 'serbest') END AS kaynak,
+            CASE WHEN h.hedef_konum_id IS NOT NULL THEN COALESCE(h.hedef_kalite_durumu, 'serbest') END AS hedef
+       FROM stok_hareketi h
+      WHERE h.malzeme_id = $1 AND (h.kaynak_kalite_durumu <> 'serbest' OR h.hedef_kalite_durumu <> 'serbest')
+        AND CASE WHEN $2::bigint IS NULL THEN h.parti_id IS NULL AND $3::bigint IN (h.kaynak_konum_id, h.hedef_konum_id)
+                 ELSE h.parti_id IN (SELECT parti_id FROM aile) OR h.hedef_parti_id IN (SELECT parti_id FROM aile) END
+      ORDER BY h.id`, [x.malzemeId, x.partiId, x.konumId, sonra]);

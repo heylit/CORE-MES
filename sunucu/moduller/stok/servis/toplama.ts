@@ -13,7 +13,7 @@ import { binde, bindenMetin, cikisOnerisi, partiEtiketi, rotaSirala, ISTEK_GECIS
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam } from '../sorgular.ts';
 import { hataliyiKoru } from './hatali-koruma.ts';
-import { dusumDenetle } from './hareket.ts';
+import { dusumDenetle, eksiKaliteDenetle } from './hareket.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, elleHedefKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { emriKapananIstekMi, ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
 import { rezerveyiAsmasin } from './uretim.ts';
@@ -163,6 +163,7 @@ export async function adimTopla(db: Db, k: IstekKisisi, toplamaId: number, adimI
   await korumali(async () => {
     const b = await sorgular.bakiyeKilitle(db, a.malzemeId, a.konumId, a.partiId);
     await hataliyiKoru(db, { malzemeId: a.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: null, kaliteDurumu: 'serbest' }, binde(miktar), 'alınamaz', hedef?.konumId ?? null);
+    await eksiKaliteDenetle(db, a, b?.miktar ?? '0', miktar, hedef === null ? 'cikis' : 'gonderme');
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
     if (hedef === null) await rezerveyiAsmasin(db, a.malzemeId, null, null, binde(miktar));
     const ortak = { malzemeId: a.malzemeId, miktar, kisiId, partiId: a.partiId, partiSecimi: a.partiId === null ? null : 'en_eski' as const, kaynakKonumId: a.konumId, onayliEksi, aciklama: `Toplama ${t.no}` };

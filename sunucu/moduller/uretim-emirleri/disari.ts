@@ -1201,6 +1201,7 @@ export { sayimDusmeYolu, type SayimDusmeYolu } from './sayim-yolu.ts';
 export const isEmriSureOzeti = (db: Db, isEmriId: number): Promise<SureOzetiCevabi> => servis.isEmriSureOzeti(db, isEmriId);
 export const partiKomutuReddi = isEmri.partiKomutuReddi;
 export const uretimEmriOzeti = isEmri.uretimEmriOzeti;
+export const emrinParcaRevizyonu = isEmri.emrinParcaRevizyonu;
 export const uretimEmriOzetleri = isEmri.uretimEmriOzetleri;
 export const emirHurdalari = isEmri.emirHurdalari;
 export type { EmirHurdasi } from './is-emri-servis.ts';

@@ -27,7 +27,7 @@ export function DepoSayaci({ etiket, deger, birim = null, adetler, oran, olculer
 }) {
   return (
     <section className="tc-ie-sayac" aria-label="Sayım"><div className="tc-ie-sayac-ic" data-adet={String(adetler.length)} data-miktar={birim === null ? undefined : ''}
-      data-uzun={(birim === null && uzunSayi([deger, ...adetler.map((x) => x.deger)])) || undefined}>
+      data-uzun={birim === null ? uzunSayi([deger, ...adetler.map((x) => x.deger)]) : undefined}>
       <div className="tc-ie-sayi"><small>{etiket}</small><b>{deger}{birim === null ? null : <small>{birim}</small>}</b></div>
       {geriAl ? <button type="button" className="tc-ie-geri" onClick={geriAl.yap} aria-label={`Geri al: ${geriAl.metin}`}><b><Simge ad="rotate" boyut="k" />Geri al</b><small>{geriAl.metin}</small></button> : null}
       <dl className="tc-ie-adetler" aria-label="Adetler">{adetler.map((x) => <div key={x.ad} data-var={x.uyari ? '' : undefined}><dt>{x.ad}</dt><dd>{x.deger}</dd></div>)}</dl>

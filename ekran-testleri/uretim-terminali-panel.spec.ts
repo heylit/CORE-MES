@@ -29,20 +29,27 @@ const gorunmeyen = (page: Page, secici: string) => page.locator(secici).evaluate
 }));
 const TUSLAR = '.tc-ie-eylemler button, .tc-ie-sayi > b, .tc-ay1-simdi button, .tc-ay1-ritim button';
 
-test.describe('dört haneli adet', () => {
+test.describe('çok haneli adet', () => {
   test.use({ hesap: 'ornek.operator1' });
-  for (const buyuk of [false, true]) test(`iyi, hatalı, kalan ve toplam birbirine binmez${buyuk ? '; %130 yazıda da' : ''}`, async ({ page, ac }, bilgi) => {
+  for (const [iyi, hatali, hedef] of [[100, 10, 300], [1000, 100, 1250], [1200, 120, 5000], [12000, 1150, 45000]] as const) for (const buyuk of [false, true]) test(`hedef ${String(hedef)}: iyi, hatalı, kalan ve toplam birbirine binmez${buyuk ? '; %130 yazıda da' : ''}`, async ({ page, ac }, bilgi) => {
     if (buyuk) await yazi130(page);
-    await calisan(page, { target: 1250 }, 'running', { good: 1000, scrap: 100 });
+    await calisan(page, { target: hedef, tmi: { ...paket.tmi, hatali } }, 'running', { good: iyi, scrap: hatali });
     await ac('/uretim-terminali');
-    await expect(page.locator('.tc-ie-sayi > b')).toHaveText('1.000', { timeout: 20_000 });
-    await expect(page.locator('.tc-ie-adetler')).toContainText('1.250');
-    const boylar: readonly (readonly [number, number])[] = bilgi.project.name === 'g1280' ? [[1280, 800], [1280, 1000], [1366, 768], [985, 740], [985, 615]] : [[page.viewportSize()!.width, page.viewportSize()!.height]];
+    await expect(page.locator('.tc-ie-sayi > b')).toHaveText(iyi.toLocaleString('tr-TR'), { timeout: 20_000 });
+    await expect(page.locator('.tc-ie-adetler dd').first()).toHaveText(hatali.toLocaleString('tr-TR'));
+    await expect(page.locator('.tc-ie-adetler')).toContainText((hedef + hatali).toLocaleString('tr-TR'));
+    // "Geri al" çıkınca da yer kalır.
+    await page.locator('.tc-ie-ana button').first().click();
+    await expect(page.locator('.tc-ie-geri')).toBeVisible();
+    const boylar: readonly (readonly [number, number])[] = bilgi.project.name === 'g1280' ? [[1280, 800], [1280, 1000], [1280, 720], [1366, 768], [1366, 700], [1280, 768], [1180, 820], [985, 740], [985, 615]] : [[page.viewportSize()!.width, page.viewportSize()!.height]];
     for (const [width, height] of boylar) {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(500);
       const ad = `${String(width)}x${String(height)}`;
       expect.soft(await binenYazilar(page, '.tc-ie-sayac', '.tc-ie-sayi > b, .tc-ie-adetler dt, .tc-ie-adetler dd, .tc-ie-geri > *'), ad).toEqual([]);
+      // Değmemek yetmez: iki sayının arası boşluk olarak görünür.
+      const aralar = await page.locator('.tc-ie-adetler dd').evaluateAll((l) => { const k = l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }); return k.slice(1).map((x, i) => Math.round(x.left - k[i]!.right)); });
+      expect.soft(Math.min(...aralar), `${ad} ara ${aralar.join(' ')}`).toBeGreaterThanOrEqual(12);
       expect.soft(await gorunmeyen(page, '.tc-ie-sayi > b, .tc-ie-adetler dd, .tc-ie-ana button'), ad).toEqual([]);
     }
   });

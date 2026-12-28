@@ -8,6 +8,7 @@ import {
   siparisGrubuAyirGovdesi, siparisGrubuBirlestirGovdesi, siparisGrubuParametresi, siparisGrubuSemasi,
   tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, ertelemeNotuGovdesi, ertelemeNotuCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, talepOnayiKararGovdesi, teklifFirmasiBaglaGovdesi, kalemFormBilgileriGovdesi, onayaGonderGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
+  emirOnerileriCevabi, emirOnerileriSorgusu,
   faturaEslemesiCevabi, faturaEslemesiKaydetGovdesi, faturaEslemesiParametresi, onayliListeCevabi,
   talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi, sartnameEkiCevabi, sartnameEkiParametresi,
   kdvSecenekleriCevabi, kdvSecenekleriSorgusu,
@@ -18,6 +19,7 @@ import { z } from 'zod';
 import { kisiSecimAra } from '../kisiler/disari.ts';
 import { satinAlmaAnalizi } from './analiz.ts';
 import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_FIYATI_OKUR } from './kurallar.ts';
+import { emirOnerileri } from './emir-onerileri.ts';
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
 import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, siparisSartnamesi, teklifFormuKaydet } from './belge-pdf.ts';
@@ -541,13 +543,17 @@ export const uclar = [
   }),
   // Talep formunun isteğe bağlı üretim emri seçimi: açık emirler; talep eden de görür.
   uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/emir-onerileri', yetki: 'satin-alma.talep-ac', sorgu: emirOnerileriSorgusu, cevap: emirOnerileriCevabi,
+    isle: ({ db, kullanici, sorgu }) => emirOnerileri(db, kullanici, Number(sorgu.emir)),
+  }),
+  uc({
     yontem: 'GET', yol: '/satin-alma-acik-emirler', yetki: 'satin-alma.talep-ac', cevap: acikEmirlerCevabi,
     isle: ({ db }) => servis.acikEmirSecenekleri(db),
   }),
   // 2611 a: talep formunun isteğe bağlı proje seçimi (yalnız aktif projeler); talep açan projeler.oku taşımayabilir.
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/proje-secenekleri', yetki: { biri: ['satin-alma.talep-ac', 'satin-alma.yaz'] }, cevap: projeSecenekleriCevabi,
-    isle: ({ db }) => servis.talepProjeSecenekleri(db),
+    isle: ({ db, kullanici }) => servis.talepProjeSecenekleri(db, kullanici),
   }),
   // 4543 a: talep formunun kategori önerileri; seçim zorunlu değil, serbest ad da yazılır.
   uc({

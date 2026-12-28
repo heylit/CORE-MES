@@ -312,6 +312,7 @@ test('Malzeme sekmesi: "Satın alma talebi aç" Talepler yeni talep penceresine 
   await ac('/uretim-emirleri/2?sekme=malzeme');
   const panel = page.getByRole('tabpanel', { name: 'Malzeme' });
   await expect(panel.getByText(/1 kalem eksik/)).toBeVisible();
+  const emirNo = (await page.getByRole('heading', { name: /^MM-ORN-/ }).filter({ visible: true }).first().innerText()).trim();
   await panel.getByRole('button', { name: 'Satın alma talebi aç' }).click();
   // 4414: Taleplerim adresi Satın Alma > Talepler'e yönlenir; yeni talep formu orada yan penceredir.
   await expect(page).toHaveURL(/\/satin-alma\/talepler(\?|$)/);
@@ -320,7 +321,7 @@ test('Malzeme sekmesi: "Satın alma talebi aç" Talepler yeni talep penceresine 
   // Kalemin miktarı eksik miktardır (yoldaki işaret 7).
   await expect(form.locator('input[value="7"]:visible').first()).toBeVisible();
   // Talep emirden açılır: emir seçili gelir, yeniden seçtirilmez (3329).
-  await expect(form.getByLabel(/Üretim emri/)).toHaveValue('2');
+  await expect(form.getByRole('button', { name: 'Üretim emri', exact: true })).toContainText(emirNo);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yalnız taslak doldurur, talep göndermez').toEqual([]);

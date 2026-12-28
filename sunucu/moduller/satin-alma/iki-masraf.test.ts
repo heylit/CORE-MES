@@ -256,7 +256,7 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
     assert.deepEqual([kutular(s, o.a), s.hareketler.some((h) => h.metin === MASRAF_TASINDI)], [['50', '120'], false]);
   });
 
-  test('ayrılan talebin teklifi iki kutuyu da taşır; eski kayıtta boşu da', async () => {
+  test('masraf seçilen teklifle kaynakta kalır, ayrılan talepte iki kutu da sıfırlanır; eski kayıtta boş boş kalır', async () => {
     for (const eski of [false, true]) {
       const o = await degerlendirmede();
       if (eski) await eskit(o);
@@ -265,7 +265,7 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
         ayrilanTalepId: randomUUID(), kalanKalemIdleri: [o.k2], karar: karar(o), surum: t.surum,
       }));
       const q = r.ayrilan.teklifler.find((x) => x.firmaId === firmaA)!;
-      assert.deepEqual([q.digerMasraf, q.baskaMasraf, kutular(r.kaynak, o.a)], ['50', eski ? null : '120', ['50', eski ? null : '120']]);
+      assert.deepEqual([q.digerMasraf, q.baskaMasraf, kutular(r.kaynak, o.a)], ['0', eski ? null : '0', ['50', eski ? null : '120']]);
     }
   });
 });

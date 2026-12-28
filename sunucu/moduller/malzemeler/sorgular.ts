@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
+import { aramaSade, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import { GKK_VARSAYILAN_TURLER, LOGO_TUR_KARSILIGI_TURLERI, type ErpKoduSonucu } from '#paylasilan/sozlesme/malzemeler.ts';
 import type {
   DemirbasOzelligi, DemirbasTeknikAlanlari, HizmetYonu, KatalogKartDurumu, KatalogMalzemeOzeti, KatalogTuru, LogoGonderimDurumu, LogoKarsilikCesidi, LogoKarsiligi,
@@ -304,6 +304,16 @@ const ARAMA_KOSULU = `k.onay_durumu <> 'iptal'
         AND (NOT $4::boolean OR k.onay_durumu = 'aktif')
         AND ($5::text IS NULL OR k.hizmet_yonu = $5) AND NOT (k.no = ANY($6::int[]))`;
 
+// Kodlarından biri (stok, eski / ERP, tedarikçi, önceki) yazılanın aynısı olan kartlar; harf büyüklüğü ayırmaz. Stok kodu tektir, ötekiler
+// birden çok kartta olabilir. Ada ve kart no'suna bakılmaz.
+export async function tamKodluKartlar(db: Db, kod: string): Promise<number[]> {
+  return (await db.sorgu<{ no: number }>(
+    `SELECT k.no FROM malzeme_katalog_karti k
+      WHERE k.onay_durumu <> 'iptal' AND (${SADE('k.stok_kodu')} = $1 OR ${SADE(`btrim(${COM_METNI('eskiKod')})`)} = $1 OR ${SADE(`btrim(${COM_METNI('tkod')})`)} = $1
+            OR EXISTS (SELECT 1 FROM unnest(k.onceki_kodlar) o WHERE ${SADE('o')} = $1))
+      ORDER BY (${SADE('k.stok_kodu')} = $1) DESC, k.no`, [aramaSade(kod)])).map((x) => x.no);
+}
+
 export function katalogMalzemeOzeti(db: Db, no: number): Promise<KatalogMalzemeOzeti | null> {
   return db.tek<KatalogMalzemeOzeti>(`SELECT ${OZET_SECIMI} WHERE k.no = $1`, [no]);
 }
@@ -426,12 +436,13 @@ export function onaysizKartlar(db: Db, nolar: readonly number[]): Promise<{ no: 
        FROM malzeme_katalog_karti k WHERE k.no = ANY($1::int[]) AND NOT k.aktif_oldu AND k.onay_durumu IN ('taslak', 'onayda')`, [[...nolar]]);
 }
 export function onayBekleyenKartAra(
-  db: Db, g: { metin: string; turler: readonly string[]; hizmetYonu: string | null; gizli: readonly number[]; sinir: number },
+  db: Db, g: { metin: string; turler: readonly string[]; hizmetYonu: string | null; gizli: readonly number[]; once: readonly number[]; sinir: number },
 ): Promise<KatalogMalzemeOzeti[]> {
   const no = /^\d{1,9}$/.test(g.metin) ? Number(g.metin) : null;
   return db.sorgu<KatalogMalzemeOzeti>(
-    `SELECT ${OZET_SECIMI} WHERE ${ARAMA_KOSULU} AND ((${LOGO_TASLAGI}) OR (${ONAYDAKI_HIZMET})) AND NOT ${REDDEDILDI} ORDER BY k.stok_kodu, k.no LIMIT $7`,
-    [icindeDeseni(g.metin), no, g.turler, false, g.hizmetYonu, [...g.gizli], g.sinir]);
+    `SELECT ${OZET_SECIMI} WHERE ${ARAMA_KOSULU} AND ((${LOGO_TASLAGI}) OR (${ONAYDAKI_HIZMET})) AND NOT ${REDDEDILDI}
+      ORDER BY k.no = ANY($8::int[]) DESC, k.stok_kodu, k.no LIMIT $7`,
+    [icindeDeseni(g.metin), no, g.turler, false, g.hizmetYonu, [...g.gizli], g.sinir, [...g.once]]);
 }
 
 // Genel arama (1233 sözleşmesi): seçicilerle aynı koşul (trigram indeksi), sıra tam kod, kart no, koddan başlayan, yeniden eskiye.

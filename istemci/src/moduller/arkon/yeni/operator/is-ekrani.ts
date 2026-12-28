@@ -70,5 +70,5 @@ export function parcaSuresi(sn: number): string {
   return s >= 3600 ? `${String(Math.floor(s / 3600))}:${iki(Math.floor(s / 60) % 60)}:${iki(s % 60)}` : `${String(Math.floor(s / 60))}:${iki(s % 60)}`;
 }
 
-// Dört ve daha çok haneli adet büyük sayının yanına sığmaz; adetler alt satıra iner.
-export const uzunSayi = (degerler: readonly string[]): boolean => degerler.some((d) => d.length > 4);
+// Üç ve daha çok haneli adetler büyük sayının yanında birbirine değer: alt satıra iner. Yer yoksa yazı hane sayısına göre küçülür (5: on bin ve üstü).
+export const uzunSayi = (degerler: readonly string[]): 3 | 4 | 5 | undefined => { const n = Math.max(0, ...degerler.map((d) => d.replace(/\D/g, '').length)); return n > 4 ? 5 : n > 3 ? 4 : n > 2 ? 3 : undefined; };
