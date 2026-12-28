@@ -36,8 +36,15 @@ adimBittiDinle(async (db, olay) => {
 // Emir bitti (son adım, elle kapanış, hatalı parçanın dönüşü): planlamaya. Tekil anahtar emir başınadır: yeniden açılıp biten emir
 // ikinci satır açmaz, var olan satır tekrar sayısını artırır.
 // Hatalı parçası sonuçlanmamış emir tamamlanmış değildir (5439): bildirim ana emrindir ve son parça sonuçlanınca gider.
+// Bekleyen parça planlamanın ayırdığı kolun içindeyse beklemesi biten birden çok emir olabilir: her birine ayrıca bakılır.
+async function bekleyeniSonuclandi(db: Db, olay: { uretimEmriId: number; kisiId: number }, emirler: readonly number[]): Promise<void> {
+  const analar = new Set<number>();
+  // Partilere dağıtılmış emrin haberini partileri verir.
+  for (const id of emirler) if (id === olay.uretimEmriId || (await s.ustEmirBul(db, id))?.ustKayit === false) analar.add(await s.hataliKolunEmri(db, id));
+  for (const id of analar) await emirTamamlandi(db, { uretimEmriId: id, kisiId: olay.kisiId });
+}
 async function emirTamamlandi(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
-  const emir = await s.ustEmirBul(db, await s.hataliKolunEmri(db, olay.uretimEmriId));
+  const emir = await s.ustEmirBul(db, olay.uretimEmriId);
   if (emir === null || emir.malzemeNo === null || emir.durum !== 'bitti' || (await s.bekleyenHatalilar(db, [emir.id])).length > 0) return;
   const { adet, saglamAdet } = (await s.kapanisToplami(db, emir.id))!;
   const proje = emir.projeId === null ? null : await projeNo(db, emir.projeId);
@@ -50,11 +57,10 @@ async function emirTamamlandi(db: Db, olay: { uretimEmriId: number; kisiId: numb
     eposta: { ayrinti: tamamlananEmirEpostasi(await emirEpostaBilgisi(db, emir, olay.kisiId), saglamAdet) },
   });
 }
-emirBittiDinle(emirTamamlandi);
+emirBittiDinle(async (db, olay) => { await bekleyeniSonuclandi(db, olay, [olay.uretimEmriId, ...await s.bekleyenUstler(db, olay.uretimEmriId)]); });
 // Son bekleyen parça kararla değil iptalle de (kol iptali, arşiv) sonuçlanabilir.
 emirIptalDinle(async (db, olay) => {
-  const kol = await s.ustEmirBul(db, olay.uretimEmriId);
-  if (kol !== null && kol.ustEmirId !== null && (await s.hataliKolunEmri(db, kol.id)) !== kol.id) await emirTamamlandi(db, olay);
+  await bekleyeniSonuclandi(db, olay, await s.bekleyenUstler(db, olay.uretimEmriId));
 });
 
 // 3809: kaynağında muayene seçili fason adımın gidişi Kalite Merkezi'ne görevdir (muayene firmada yapılır, rapor yüklenip onaylanır).

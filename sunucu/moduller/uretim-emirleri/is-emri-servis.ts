@@ -3702,7 +3702,7 @@ const acikKolBirlesmeleri = async (db: Db, emirId: number): Promise<number[]> =>
 // 5439: üste katılmayacak hatalı kol da ana emri sonuçlandırır. Zincir en üstten kilitlenmezse aynı anda biten iki son kol ötekini açık görür
 // ve emrin tamamlandığı hiç bildirilmez.
 export const hataliZinciriKilitle = async (db: Db, emirId: number): Promise<void> => {
-  for (const id of await s.hataliKolunUstleri(db, emirId)) await s.ustEmirBul(db, id, true);
+  for (const id of await s.bekleyenUstler(db, emirId)) await s.ustEmirBul(db, id, true);
 };
 export async function ustuOnceKilitle(db: Db, emirId: number): Promise<void> {
   await hataliZinciriKilitle(db, emirId);
