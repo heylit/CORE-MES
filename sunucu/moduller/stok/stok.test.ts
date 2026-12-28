@@ -1692,8 +1692,8 @@ describe('stok (gerçek PostgreSQL)', () => {
       const x = await hazirla('5');
       assert.equal((await degistir(x, null, st, '5')).durum, 200);
       const red = await depo<Hata>('POST', '/stok/cikis', { malzemeId: x.k, konumId: x.konumId, partiId: x.partiId, miktar: '1', cikisNedeni: 'sevk' });
-      assert.equal(red.durum, 409, JSON.stringify(red.govde));
-      assert.equal(red.govde.ayrinti?.mevcut, '0');
+      assert.equal(red.durum, 400, JSON.stringify(red.govde));
+      assert.match(red.govde.mesaj ?? '', /^Bu parça işlem gördü;/);
       const oneri = await depo<{ oneriler: unknown[]; mevcut: string }>('GET', `/stok/malzemeler/${x.k}/cikis-onerisi?miktar=1`);
       assert.deepEqual([oneri.govde.oneriler.length, oneri.govde.mevcut], [0, '0']);
       const m = (await o().vt.tx((db) => stokMiktarlari(db, [x.k]))).get(x.k);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baskaIsMetni, baskaIsNotu, notuBasa, onaydanCokMu, sayiyaIyelik, enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, aileNetleri, payindanGidenler, type HamOlayi, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { baskaIsMetni, baskaIsNotu, notuBasa, onaydanCokMu, sayiyaIyelik, enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, aileNetleri, payindanGidenler, type HamOlayi, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, ayniAdim, siradakiAdimMetni, islenmisParcaEngeli, yersizIslenmisEngeli, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1821,6 +1821,23 @@ describe('4666 teslimin adımı parçanın rotadaki yerinden', () => {
     assert.equal(teslimAdimiBul(dogrusal, 999, DEPO), null);
     assert.equal(parcaninSiradakiAdimi(dogrusal, 999), null);
     assert.deepEqual(rotadaHemenSonrakiler(dogrusal, dogrusal[4]!), []);
+  });
+  test('5418: iki parça ayrı adım bekliyorsa ya da biri belli değilse sistem adım seçmez', () => {
+    assert.equal(ayniAdim([dogrusal[1]!, { ...dogrusal[1]! }])?.opNo, 20);
+    assert.equal(ayniAdim([dogrusal[1]!, dogrusal[2]!]), null);
+    assert.equal(ayniAdim([dogrusal[1]!, null]), null);
+    assert.equal(ayniAdim([]), null);
+  });
+  test('5419: işlem görmüş parçanın nedeni kalan işlenmemişi ve nasıl gönderileceğini söyler', () => {
+    const op20 = { opNo: 20, ad: 'Kaplama' };
+    assert.equal(siradakiAdimMetni(op20), 'OP 20 Kaplama');
+    const neden = 'Bu parça işlem gördü; işlenmemiş malzeme olarak sepete girmez, taşınmaz, düşülmez.';
+    const eldeki = 'Elinizdeki parça işlenmemişse önce buraya getirilişini (taşıma ya da teslim) yazın ya da sayım girin.';
+    assert.equal(islenmisParcaEngeli(null, op20), `${neden} Sırada OP 20 Kaplama: kartını okutup Teslim et ile gönderin. ${eldeki}`);
+    assert.equal(islenmisParcaEngeli(null, { ...op20, fason: true }), `${neden} Sırada OP 20 Kaplama (fason): Depo işleri'nden gönderin. ${eldeki}`);
+    assert.equal(islenmisParcaEngeli('5', null), `Burada 5 işlenmemiş var, gerisi işlem gördü; miktarı azaltın. İşlem görmüş parçanın kartını okutup Teslim et ile gönderin. ${eldeki}`);
+    assert.equal(islenmisParcaEngeli(null, op20, 'cikis'), `${neden} ${eldeki}`, 'çıkışta gönderme yolu yazılmaz');
+    assert.match(yersizIslenmisEngeli('ORN mil', '0', ['A1', 'B2']), /^ORN mil: depoda 0 işlenmemiş var; A1, B2 yerindeki parça işlem gördü\./);
   });
   test('4475 adıma teslim engeli: adım emrin olmalı, yer adımın istasyonu olmalı; istasyonsuz adımda yer denetlenmez', () => {
     assert.equal(hedefAdimEngeli(undefined, 1), 'Seçilen adım bu emrin adımı değil.');

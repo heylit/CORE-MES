@@ -7,8 +7,10 @@ import { kaliteAdi, korumaliPost, useStokKomutu } from './ortak.tsx';
 // Önizlemedeki "Sepete ekle" penceresi: kaynak (en eski giriş ya da belirli göz), miktar ve hızlı adetler.
 // `otomatikYok`: okutulan lot gibi kaynak belli olduğunda en eski giriş seçeneği sunulmaz; düşüm seçilen gözden ve lottan olur.
 export function SepeteEklePenceresi({ malzemeId, ad, bakiyeler, kaynakKonumId, otomatikYok = false, kapat, eklendi }: { malzemeId: number; ad: string; bakiyeler: BakiyeSatiri[]; kaynakKonumId?: number; otomatikYok?: boolean; kapat: () => void; eklendi?: (c: SepetCevabi, g: SepetEkleGovdesi) => void }) {
-  // Sepet satırı kaliteyi tutmaz ve serbest satırdan düşer; öteki kaliteler seçeneklere girmez.
-  const uygun = bakiyeler.filter((b) => !b.miktar.startsWith('-') && kaliteAdi(b.kaliteDurumu) === null);
+  // Sepet satırı kaliteyi ve statüyü tutmaz, serbest ve işlenmemiş satırdan düşer; öteki kaliteler ve işlem görmüş parça seçeneklere girmez.
+  const serbest = bakiyeler.filter((b) => !b.miktar.startsWith('-') && kaliteAdi(b.kaliteDurumu) === null);
+  const uygun = serbest.filter((b) => b.statuId === null);
+  const islenmisVar = uygun.length < serbest.length;
   const ilk = kaynakKonumId ? uygun.find((b) => b.konumId === kaynakKonumId) : undefined;
   const [kaynak, setKaynak] = useState<string>(String(ilk?.id ?? (otomatikYok ? uygun[0]?.id ?? '' : 'oto')));
   const [miktar, setMiktar] = useState('1');
@@ -22,7 +24,8 @@ export function SepeteEklePenceresi({ malzemeId, ad, bakiyeler, kaynakKonumId, o
         <fieldset className="tc-stok-kaynaklar">
           <legend>Nereden alınıyor?</legend>
           {!otomatikYok && <label className="tc-stok-kaynak"><input type="radio" name="kaynak" checked={kaynak === 'oto'} onChange={() => setKaynak('oto')} /><strong>Otomatik</strong><span>En eski girişten · depoda {miktarMetni(String(toplam))}</span></label>}
-          {otomatikYok && uygun.length === 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Bu lotun kullanılabilir bakiyesi yok.</p>}
+          {uygun.length === 0 && islenmisVar && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Bu parça işlem gördü, depo sepetine girmez. Sıradaki yeri kartında yazar.</p>}
+          {otomatikYok && uygun.length === 0 && !islenmisVar && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Bu lotun kullanılabilir bakiyesi yok.</p>}
           {uygun.map((b) => (
             <label key={b.id} className="tc-stok-kaynak"><input type="radio" name="kaynak" checked={kaynak === String(b.id)} onChange={() => setKaynak(String(b.id))} />
               <strong className="tc-stok-mono">{b.konumKod}</strong><span>{miktarMetni(b.miktar)}{b.partiEtiketi ? ` · ${b.partiEtiketi}` : ''}</span></label>
