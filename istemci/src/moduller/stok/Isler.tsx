@@ -74,7 +74,7 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
     const ek: Record<string, string> = s.anahtar.startsWith('sevk:') ? { sevkKalemi: s.anahtar.slice(5) } : s.anahtar.startsWith('fasonda:') ? { fasonIsEmri: s.anahtar.slice(8) } : id === null ? {} : { kabulSatiri: String(id) };
     return { pencere: 'mal-kabul', ek };
   } },
-  'sevk-et': { etiket: 'Sevk et', simge: 'route', birincil: true, hedef: (s, id) => {
+  'sevk-et': { etiket: 'Sevk et', simge: 'upload', birincil: true, hedef: (s, id) => {
     // Stok taşıyan her gidiş gönderim penceresini açar; elle iş Depo sevk listesinden çıkar.
     const g = (s.tur === 'fason' || s.urunCikisi === true || s.siparisCikisi !== undefined || s.emirsizGidis === true) && id !== null ? isSatirindanGonderim(s, id) : null;
     return g === null ? { pencere: 'sevk' } : { gonder: g };
@@ -91,13 +91,13 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   // 4682: aynı lot rafa konmadan üretime; "Rafa yerleştir"in yanında ikinci düğmedir.
   'uretime-ver': { etiket: 'Üretime ver', simge: 'box', hedef: (_s, id) => (id === null ? null : { pencere: 'uretime', ek: { bakiye: String(id) } }) },
   // 4699, 4708: önceki adımın ürettiği fasona gönderilir; adet yazılır, taşıma seçilir (Üretim emri işleriyle aynı pencere).
-  'fasona-gonder': { etiket: 'Gönder', simge: 'building', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
+  'fasona-gonder': { etiket: 'Gönder', simge: 'upload', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
   // 5031: fasona gidecek parça firmaya gitmeden sevkiyat alanında bekler; gönderimin yanında ikinci düğmedir.
   'alana-al': { etiket: 'Sevkiyat alanına al', simge: 'pallet', hedef: (_s, id) => (id === null ? null : { pencere: 'fason-alana', ek: { fasonIsEmri: String(id) } }) },
   // 4731: firmada kalan parçanın gelmeyecek kısmı.
   'fason-hurda': { etiket: 'Firmada hurda / kayıp', kisa: 'Hurda', simge: 'trash', hedef: (s, id) => (id === null ? null : { hurda: hurdaSatiri(s, id) }) },
   // 4746: biten ürün sevkiyat planlamayı beklemeden gönderilir; taşıma seçilir.
-  'sevkiyata-birak': { etiket: 'Sevk et', simge: 'route', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
+  'sevkiyata-birak': { etiket: 'Sevk et', simge: 'upload', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
 };
 
 export const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
@@ -317,20 +317,23 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
   const tanimlar = useEsleyebilir();
   const harita = useQuery({ queryKey: [...anahtarlar.hepsi, 'harita-ozeti'], queryFn: () => api.get<HaritaOzetiCevabi>('/stok/harita-ozeti'), enabled: tanimlar });
   const eslenmemis = tanimlar ? harita.data?.eslenmemis ?? 0 : 0;
+  const telefon = useTelefon();
   // İşlem sütununda tek yazılı düğme: satırın ilk birincil eylemi (yoksa ilki); öbürleri yalnız simge, adı ipucunda.
   const eylemDugmeleri = (s: IsSatiri) => {
     const l = s.eylemler.flatMap((e) => { const t = EYLEM[e.anahtar]; const h = t.hedef(s, e.kayitId); return h === null ? [] : [{ e, t, h }]; });
     const ana = l.find((x) => x.t.birincil) ?? l[0];
     // Depodan yapılacak bir şey yoksa (or. istek hazırlanıyor, toplama listesinde) boş hücre yerine çizgi.
-    // Düğmesi olmayan satır nedenini düğmenin yerinde yazar: sütunu 768'de kayarak görünür.
-    if (ana === undefined) return s.neden === undefined ? <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span> : nedenHucresi(s.neden);
-    return (
+    // 5416: beklemenin nedeni düğmenin altındadır; yalnız bu sütun 768'de ve 1280'de hep görünür. Telefonda kartın kendi satırıdır.
+    const neden = telefon ? null : nedenHucresi(s.neden);
+    if (ana === undefined) return neden ?? <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
+    const dugmeler = (
       <span className="tc-stok-eylem">
         {l.map((x) => (x === ana
           ? <Dugme key={x.e.anahtar} tur={x.t.birincil ? 'birincil' : undefined} simge={x.t.simge} onClick={() => git(x.h)}>{eylemEtiketi(s, x.e.anahtar)}</Dugme>
           : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)}>{x.t.kisa}</Dugme>))}
       </span>
     );
+    return neden === null ? dugmeler : <>{dugmeler}{neden}</>;
   };
   const sutunlar: Sutun<IsSatiri>[] = [
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
@@ -364,8 +367,8 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       csv: (s) => (s.lotKalite == null ? null : LOT_KALITESI[s.lotKalite].ad),
       hucre: (s) => (s.lotKalite == null ? null : <span title={LOT_KALITESI[s.lotKalite].ipucu}><Rozet ton={LOT_KALITESI[s.lotKalite].ton} gorunum="cizgi">{LOT_KALITESI[s.lotKalite].ad}</Rozet></span>) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
-    // 5416: işin neyi, kimden beklediği; bekleyen iş yoksa sütun çizilmez.
-    { anahtar: 'neden', baslik: 'Neyi bekliyor', sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.neden ?? null, hucre: (s) => nedenHucresi(s.neden) },
+    // 5416: işin neyi, kimden beklediği. Tabloda İşlem sütununda yazar; bu sütun telefonun kartı, arama ve CSV içindir.
+    { anahtar: 'neden', baslik: 'Neyi bekliyor', kartta: true, bossaGizle: true, csv: (s) => s.neden ?? null, hucre: (s) => (telefon ? nedenHucresi(s.neden) : null) },
     // Malzeme, kalite, ölçü ve miktardan sonra: 1280'de bunlar ilk ekranda kalsın, 768'de İş ve Durum görünsün (aramada ikisi de bulunur).
     // 4638/4643: işin üretim emri (emir satırında da) ve adımın iş emri numarası (emir no-OP); ipucunda ürün. Emirsiz işte boş,
     // listede emirli iş yoksa sütunlar çizilmez.

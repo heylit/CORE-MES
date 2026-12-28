@@ -304,8 +304,13 @@ export interface FasonGidisDurumu {
   gonderilen: number; gidecek: number; cikacak: number; cikacakKalemleri: number[]; fasonda: number;
   asama: 'birakilir' | 'depoda' | 'sevkiyatta' | 'firma-yok' | null; birak: string | null;
 }
-// 5416: çıkışı geri alınan parça, taşıması sonradan değişse de depodadır; Üretim akışından yazılan gidişin parçası depoya düşene kadar firmada sayılır.
-const gidisiDepoda = (k: KalemSatiri, h: Hazirlik): boolean => k.fasonHareketId !== null && k.depoZamani === null && (k.cikisGeriAlindi || asamaOf(k, h) === 'depoda');
+// 5416: çıkışı geri alınan parça, taşıması sonradan değişse de depodadır; işi elle tamamlanınca stok firmaya geçer. Üretim akışından yazılan gidişin
+// parçası depoya düşene kadar firmada sayılır.
+const gidisiDepoda = (k: KalemSatiri, h: Hazirlik): boolean => {
+  if (k.fasonHareketId === null || k.depoZamani !== null) return false;
+  const asama = asamaOf(k, h);
+  return asama === 'depoda' || (k.cikisGeriAlindi && asama !== 'tamamlandi');
+};
 // 4708: emirlerin yazılmış fason gidişleri: depodan henüz çıkmayan adet (fasonGidisDurumlari'nın cikacak'ı) ve sevk işinin belge numarası.
 export interface FasonGidisCikisi { hareketId: number; isEmriId: number; depoda: number; belgeNo: string | null }
 export async function fasonGidisCikislari(db: Db, emirIdleri: readonly number[]): Promise<FasonGidisCikisi[]> {
