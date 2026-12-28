@@ -303,7 +303,7 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
   const ncrSayisi = async (): Promise<number> => (await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND govde IS NOT NULL"))!.n;
   const ncrYaz = async (kimlik: string, degisen: Record<string, unknown>, kim = 'yonetici') => {
     const k = (await o().sahip.tek<{ govde: Record<string, unknown>; surum: number }>("SELECT govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [kimlik]))!;
-    return istek<Hata>('POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, { govde: { ...k.govde, ...degisen }, surum: k.surum }, kim);
+    return istek<Hata & { bilgi?: string }>('POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, { govde: { ...k.govde, ...degisen }, surum: k.surum }, kim);
   };
 
   test('hatalı iade sevkine bağlanır: uygunsuzluk kabulle açılır, asıl lot ve sipariş yazılır, depodaki asıl lota dokunulmaz', async () => {
@@ -505,11 +505,20 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     const i = await iadeEt(m, '2', 'yonetici', { neden: 'hatali', sevkHareketId: sevk });
     assert.equal((await gkk(i.satir, '0', '2')).durum, 200);
     const y = await ncrYaz(`ncr-iade-${i.satir}`, { lot: l!.partiEtiketi });
-    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    assert.deepEqual([y.durum, y.govde.bilgi], [200, `Stokta bu kayıtla ayrılan: ${l!.partiEtiketi!} lotundan 2 adet.`], JSON.stringify(y.govde));
     const r = await kararVer(i.satir, [['kabul', '2']]);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     const n = await ncr(i.satir);
     assert.deepEqual([n?.durum, n?.mrb], ['Açık', 'Olduğu gibi kabul']);
+  });
+
+  test('5399 K17: uygunsuzluğa iadenin kendi lotu yazılırsa parça ayrılmaz, ileti kararın nerede verileceğini söyler', async () => {
+    const { m, sevk } = await sevkli();
+    const i = await iadeEt(m, '2', 'yonetici', { neden: 'hatali', sevkHareketId: sevk });
+    const lot = (await o().sahip.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [i.parti]))!.l, once = await bakiye(m, i.parti);
+    const y = await ncrYaz(`ncr-iade-${i.satir}`, { lot });
+    assert.deepEqual([y.durum, y.govde.bilgi], [200, `${lot} lotu müşteri iadesi, kararı Giriş kontrolde verilir.`], JSON.stringify(y.govde));
+    assert.deepEqual(await bakiye(m, i.parti), once);
   });
 
   test('iade kabulü ile başka iadenin kalite kararı aynı anda yazılır', async () => {

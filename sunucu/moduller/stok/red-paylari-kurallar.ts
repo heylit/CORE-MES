@@ -16,6 +16,11 @@ export const LOT_REDDI = 'Lot reddi';
 export const LOT_REDDI_KALKTI = 'Lot reddi kalktı';
 // Kırmızı malzemeden sayılan parça kırmızı girer; kararı bekleniyorsa sayımın hareketi sonunda bunu söyler.
 export const KARARINI_BEKLER = ' · kararını bekler';
+// Uygunsuzluk sürerken verilen karar parçayı uygunsuzluktan çeker, serbest kalanı geri verir. Bu iki hareket uygunsuzluğun ayırması ya da bırakması
+// değildir.
+export const KARAR_ICIN_ALINDI = `${KALITE_KARARI} için uygunsuzluktan alındı`;
+export const UYGUNSUZLUK_SURUYOR = ' · uygunsuzluk sürüyor';
+export const kararinHareketiMi = (aciklama: string | null): boolean => aciklama?.startsWith(KARAR_ICIN_ALINDI) === true || aciklama?.includes(UYGUNSUZLUK_SURUYOR) === true;
 // 5383'ten önce yazılmış kapanışın hareketi defterde yoktur, açıklamasından tanınır.
 const ESKI_KAPANIS = /^Uygunsuzluk .+ MRB kararı/;
 

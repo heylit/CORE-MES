@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { KAPALI, MRB, NCR_DURUM } from '../sabitler.ts';
 import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKullanicisi } from '../test-ortak.tsx';
 import { kmYetkisiKur } from '../yetki.ts';
 import { ncrAlanlari } from './NcrFormu.tsx';
 import type { KmVerisi } from '../veri.ts';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const ACIK = { _id: 'n1', no: 'NCR-2026-0001', tarih: '2026-10-01', durum: 'Açık', parcaNo: 'P-1', tanim: 'Çap ölçü dışı', mrb: 'Karar bekliyor' };
 const KAPALI_KAYIT = { _id: 'n2', no: 'NCR-2026-0002', tarih: '2026-09-01', durum: KAPALI, parcaNo: 'P-2', tanim: 'Çapak', mrb: 'Hurda' };
@@ -86,6 +86,53 @@ describe('Uygunsuzluk kaydı', () => {
     const y = kayitYazmalari(yazmalar, 'ncr')[0]!;
     expect(y.yol).toContain('/kayitlar/ncr/n1/');
     expect(JSON.stringify(y.govde)).toContain('L-7');
+  });
+
+  // 5399: stoktan ne ayrıldığını sunucu söyler. Sorun söyleyen ileti kapatılana dek durur, olağanı okunacak kadar kalır.
+  describe('stoktan ayrılanın iletisi', () => {
+    const kaydet = async (ileti: { uyari?: string; bilgi?: string }, ac: { rec: boolean }) => {
+      localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+      kmAc('uygunsuzluklar', MUAYENECI, { ncr: [ACIK] }, {
+        uc: (_yontem, yol) => (/\/kayitlar\/ncr\/[^/]+\/yaz$/.test(yol) ? new Response(JSON.stringify({ surum: 9, ...ileti }), { status: 200 }) : null),
+      });
+      const s = await satir('NCR-2026-0001');
+      fireEvent.click(ac.rec ? within(s).getByRole('button', { name: /Düzenle/ }) : screen.getByRole('button', { name: /Uygunsuzluk kaydet/ }));
+      if (!ac.rec) {
+        fireEvent.change(await screen.findByLabelText(/Parça no/), { target: { value: 'ORN-HM-1' } });
+        fireEvent.change(screen.getByLabelText(/Uygunsuzluk tanımı/), { target: { value: 'ORN çizik' } });
+      }
+      fireEvent.change(await screen.findByLabelText(/Lot \/ seri no/), { target: { value: 'LT-000001' } });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    };
+    const gecer = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it('ayrılan parça yeşil bildirimde yazar ve 8 saniye kalır', async () => {
+      await kaydet({ bilgi: 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.' }, { rec: false });
+      const metin = 'NCR kaydedildi. Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.';
+      await screen.findByText(metin);
+      await gecer(6000);
+      expect(screen.queryByText(metin)).toBeTruthy();
+      await gecer(3000);
+      expect(screen.queryByText(metin)).toBeNull();
+    });
+
+    it('sorun kırmızı bildirimde kapatılana dek durur; kaydedildiği ayrıca söylenir', async () => {
+      const uyari = 'Stoktan hiçbir parça ayrılmadı: LT-000001 numaralı lot stokta yok.';
+      await kaydet({ uyari }, { rec: true });
+      expect((await screen.findByText(uyari)).closest('[role="alert"]')).toBeTruthy();
+      expect(screen.getByText('NCR güncellendi')).toBeTruthy();
+      await gecer(60_000);
+      expect(screen.queryByText('NCR güncellendi')).toBeNull();
+      expect(screen.queryByText(uyari)).toBeTruthy();
+    });
+
+    it('ileti yoksa bildirim bugünkü gibidir', async () => {
+      await kaydet({}, { rec: true });
+      await screen.findByText('NCR güncellendi');
+      await gecer(5000);
+      expect(screen.queryByText('NCR güncellendi')).toBeNull();
+    });
   });
 
   it('düzenleme "Tek tek sor" kipinde özetten açılır, özetten kaydedilir', async () => {
