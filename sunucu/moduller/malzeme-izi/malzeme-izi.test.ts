@@ -78,6 +78,7 @@ describe('malzeme-izi uçları (gerçek PostgreSQL)', () => {
   test('MIZ-U2 olmayan kart ve hizmet kartı 404; arama hizmeti listelemez', async () => {
     assert.equal((await oku('yonetici', '/malzeme-izi/malzemeler/999999')).durum, 404);
     assert.equal((await oku('yonetici', `/malzeme-izi/malzemeler/${String(hizmetNo)}`)).durum, 404);
+    assert.equal((await oku('yonetici', `/malzeme-izi/malzemeler/${String(hizmetNo)}/gidecek`)).durum, 404);
     const c = await oku('yonetici', '/malzeme-izi/malzemeler?metin=Deneme');
     assert.equal(c.durum, 200);
     const l = malzemeAramaCevabi.parse(c.govde);
