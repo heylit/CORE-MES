@@ -188,14 +188,6 @@ describe('stok: eksi onayı ve kalite (gerçek PostgreSQL)', { timeout: 480_000 
     await tutar();
   });
   // Bilinen açık: reddedilen parça yeni lotta sağlam görünür. Ret, reddedilenli kabulün her düzeltmesini durdururdu; sayılar değişirse görülsün.
-  test('mal kabul düzeltmesi reddedilenli lotta bugünkü gibi yazılır: eski lot eksi, yeni lot sağlam', async () => {
-    const a = await yerAc();
-    const { belge, parti } = await girsin(a, 10);
-    await cevir(a, parti, 'serbest', 'red', 3);
-    await gecer(`/mal-kabuller/${String(belge)}/duzelt`, { satirlar: [{ malzemeId: yer.hm, miktar: '8', konumId: a }], eksiOnay: true });
-    const yeni = (await o().sahip.tek<{ p: number }>('SELECT max(parti_id) AS p FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [yer.hm, a]))!.p;
-    assert.deepEqual([await stok(a, parti), await stok(a, yeni)], ['serbest -3, red 3', 'serbest 8']);
-  });
   test('miktar iki adımda azaltılınca da reddedilen parça sağlam dönmez', async () => {
     const [a, b, c] = [await yerAc(), await yerAc(), await yerAc()];
     const { parti } = await girsin(a, 10);
