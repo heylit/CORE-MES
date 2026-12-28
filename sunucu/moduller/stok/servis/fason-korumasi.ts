@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bolunmeAilesi, emirYoluEmirleri, fasonGonderimleri, fasonIsEmirleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
-import { adetMiktari, binde, FASON_ICIN_TASINDI, fasonaAyir, sevkKaynaklariSec, type SevkBakiyesi, URUN_SEVKI } from '../kurallar.ts';
+import { adetMiktari, alandakiKapananlar, binde, FASON_ICIN_TASINDI, fasonaAyir, sevkKaynaklariSec, type SevkBakiyesi, URUN_SEVKI } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
 import { fasonPartiEmirleri } from './fason-payi.ts';
@@ -39,7 +39,7 @@ export async function fasonaAyrilanlar(db: Db, malzemeId: number, emirIdler: rea
   const aile = new Set(emirIdler);
   for (const id of emirIdler) for (const e of await bolunmeAilesi(db, id)) aile.add(e.emirId);
   const fasonlar = acikFasonlar.filter((f) => aile.has(f.uretimEmriId));
-  const kapananlar = await sorgular.kapananFasonaTasinan(db, malzemeId, [...aile], fasonlar.map((f) => f.isEmriId), FASON_ICIN_TASINDI, URUN_SEVKI);
+  const kapananlar = alandakiKapananlar(await sorgular.alanGecisleri(db, malzemeId, [...aile], fasonlar.map((f) => f.isEmriId), FASON_ICIN_TASINDI, URUN_SEVKI));
   if (fasonlar.length === 0 && kapananlar.length === 0) return [];
   const isler = await emirYoluEmirleri(db, [...aile]);
   const acik = fasonlar.filter((f) => isler.some((e) => e.adimlar.some((a) => a.isEmriId === f.isEmriId)));
@@ -77,7 +77,7 @@ export async function fasonaAyrilanlar(db: Db, malzemeId: number, emirIdler: rea
   }
   for (const t of kapananlar) {
     const partiler = [t.uretimEmriId, ...[...aile].filter((id) => id !== t.uretimEmriId)];
-    await ayir({ uretimEmriId: t.uretimEmriId, isEmriId: null, urunNo: isler.find((e) => e.id === t.uretimEmriId)?.malzemeNo ?? null, statuId: t.statuId, partiler, gidecek: binde(t.miktar) },
+    await ayir({ uretimEmriId: t.uretimEmriId, isEmriId: null, urunNo: isler.find((e) => e.id === t.uretimEmriId)?.malzemeNo ?? null, statuId: t.statuId, partiler, gidecek: t.miktar },
       (b) => (b.konumTuru === 'sevkiyat' ? 1 : null));
   }
   return sonuc;

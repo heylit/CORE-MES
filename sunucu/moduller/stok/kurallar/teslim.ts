@@ -269,6 +269,42 @@ export function sevkAdediBinde(adet: string): bigint | null {
 export interface FasonKaynakYerleri { turler: readonly KonumTuru[]; istasyonlar: readonly number[]; konumlar: readonly number[] }
 // Alana taşıma kaydının notu; adım rotadan silinse de taşınanın bitmemiş parça olduğu buradan okunur.
 export const FASON_ICIN_TASINDI = 'Fasona gidecek parça';
+// Sevkiyat alanında fason için duran, adımı artık açık fason olmayan miktar, iş ve hâl başına. Alanın notlu miktarı geçişlerin sırasıyla
+// izlenir: alandan çıkan önce notludur ve elle öteki alana geçerken notunu taşır; notsuz girmiş parça yeniden fason için taşınınca notlanır.
+export interface AlanGecisi { uretimEmriId: number; statuId: number | null; nereden: number | null; nereye: number | null; miktar: string; notlu: boolean; kapali: boolean }
+export function alandakiKapananlar(gecisler: readonly AlanGecisi[]): { uretimEmriId: number; statuId: number | null; miktar: bigint }[] {
+  const alanlar = new Map<string, { uretimEmriId: number; statuId: number | null; acik: bigint; kapali: bigint }>();
+  const alan = (g: AlanGecisi, konumId: number) => {
+    const anahtar = `${String(g.uretimEmriId)}:${String(g.statuId ?? 0)}:${String(konumId)}`;
+    const a = alanlar.get(anahtar) ?? { uretimEmriId: g.uretimEmriId, statuId: g.statuId, acik: 0n, kapali: 0n };
+    alanlar.set(anahtar, a);
+    return a;
+  };
+  const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+  for (const g of gecisler) {
+    const miktar = binde(g.miktar);
+    let tasinan = { acik: 0n, kapali: 0n };
+    if (g.nereden !== null) {
+      const a = alan(g, g.nereden);
+      const acik = kucuk(a.acik, miktar);
+      tasinan = { acik, kapali: kucuk(a.kapali, miktar - acik) };
+      a.acik -= tasinan.acik;
+      a.kapali -= tasinan.kapali;
+    }
+    if (g.nereye === null) continue;
+    if (g.notlu) tasinan = g.kapali ? { acik: 0n, kapali: miktar } : { acik: miktar, kapali: 0n };
+    const h = alan(g, g.nereye);
+    h.acik += tasinan.acik;
+    h.kapali += tasinan.kapali;
+  }
+  const sonuc: { uretimEmriId: number; statuId: number | null; miktar: bigint }[] = [];
+  for (const a of alanlar.values()) {
+    if (a.kapali === 0n) continue;
+    const ayni = sonuc.find((x) => x.uretimEmriId === a.uretimEmriId && x.statuId === a.statuId);
+    if (ayni === undefined) sonuc.push({ uretimEmriId: a.uretimEmriId, statuId: a.statuId, miktar: a.kapali }); else ayni.miktar += a.kapali;
+  }
+  return sonuc.sort((x, y) => x.uretimEmriId - y.uretimEmriId || (x.statuId ?? 0) - (y.statuId ?? 0));
+}
 // 5415: haritada çizili olmayan (eski depodan kalan) alan taşımanın hedefi olmaz.
 export const CIZILI_ALAN_DEGIL = 'Bu sevkiyat alanı Fabrika Haritası’nda çizili değil; pencereyi yenileyip çizili bir alan seçin.';
 export const FASON_ALANI: FasonKaynakYerleri = { turler: ['sevkiyat'], istasyonlar: [], konumlar: [] };

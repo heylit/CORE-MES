@@ -6,7 +6,7 @@ import type { FasonTasimaCevabi, FasonTasiGovdesi, FasonTasiCevabi, KaliteDurumu
 import { istasyonlar as tumIstasyonlar } from '../../istasyonlar/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { emriStoktanOnceKilitle, fasonGonderimleri, fasonIsEmirleri } from '../../uretim-emirleri/disari.ts';
-import { adetMiktari, binde, bindenMetin, CIZILI_ALAN_DEGIL, FASON_ICIN_TASINDI, tamAdetSayisi, URUN_SEVKI } from '../kurallar.ts';
+import { adetMiktari, alandakiKapananlar, binde, bindenMetin, CIZILI_ALAN_DEGIL, FASON_ICIN_TASINDI, tamAdetSayisi, URUN_SEVKI } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { sevkiyatAlanlari } from './depo.ts';
@@ -157,8 +157,8 @@ export async function alandakiFasonlar(db: Db, konumId: number, satirlar: readon
         for (const b of await fasonYariSatirlari(db, konumId, p, f, FASON_KALITELERI)) ekle({ ...b, malzemeId, statuId: p.statuId }, { uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId, miktar: binde(b.pay) });
       }
     }
-    for (const t of await sorgular.kapananFasonaTasinan(db, malzemeId, gelen, fasonlar.map((f) => f.isEmriId), FASON_ICIN_TASINDI, URUN_SEVKI)) {
-      let kalan = binde(t.miktar);
+    for (const t of alandakiKapananlar(await sorgular.alanGecisleri(db, malzemeId, gelen, fasonlar.map((f) => f.isEmriId), FASON_ICIN_TASINDI, URUN_SEVKI))) {
+      let kalan = t.miktar;
       for (const s of satirlar.filter((x) => x.malzemeId === malzemeId && x.statuId === t.statuId && x.uretimEmriId === null)) {
         const m = binde(s.miktar) < kalan ? binde(s.miktar) : kalan;
         ekle(s, { uretimEmriId: t.uretimEmriId, isEmriId: null, miktar: m });
