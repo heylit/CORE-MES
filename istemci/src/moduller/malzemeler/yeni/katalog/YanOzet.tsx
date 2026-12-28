@@ -5,7 +5,7 @@ import { KartKesiti } from '../olcu-modeli/OlcuModeli.tsx';
 import { TurluKod } from '../ortak/TurKunyesi.tsx';
 import type { StokMiktarlari } from '../stok-miktari.tsx';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
-import { ELDE_BASLIGI, eldeDokumu, EldeMiktari } from './elde.tsx';
+import { ELDE_BASLIGI, eldeDokumu, EldeMiktari, type DokumSatiri } from './elde.tsx';
 import { erpKodu, turAdi, turKisa, turOf } from './kategori.ts';
 import { OnayRozeti } from './paneller.tsx';
 
@@ -17,6 +17,8 @@ export function ozetSatirlari(x: KartKaydi, b: KuralBaglami): FoySatiri[] {
   const erp = erpKodu(x);
   return [...l.slice(0, EN_COK - 1), ...(erp ? [{ ad: 'ERP kodu', deger: erp }] : [])];
 }
+
+const dokumSatiri = (d: DokumSatiri) => <div key={d.ad}><dt>{d.ad}</dt><dd>{d.miktar}</dd></div>;
 
 // 4715: satıra basınca listenin yanında açılan özet; liste, arama ve seçim yerinde kalır.
 export function YanOzet({ kart, b, stok, yazabilir, kapat, ac, duzenle, kopyala }: {
@@ -36,9 +38,14 @@ export function YanOzet({ kart, b, stok, yazabilir, kapat, ac, duzenle, kopyala 
       <div className="tc-mk-ozet-durum">
         <OnayRozeti x={x} b={b} />
         {K.talepVar(x, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
-        {stok.okur && <span className="tc-mk-ozet-stok"><small>{ELDE_BASLIGI}</small><EldeMiktari stok={stok} no={kart.no} bosta="hep" /></span>}
+        {stok.okur && <span className="tc-mk-ozet-stok"><small>{ELDE_BASLIGI}</small><EldeMiktari stok={stok} no={kart.no} yer="ozet" /></span>}
       </div>
-      {dokum.length > 0 && <dl aria-label="Eldeki miktarın dökümü">{dokum.map((d) => <div key={d.ad}><dt>{d.ad}</dt><dd>{d.miktar}</dd></div>)}</dl>}
+      {dokum && (
+        <>
+          <dl aria-label="Eldeki miktarın yerleri">{dokum.yerler.map(dokumSatiri)}</dl>
+          <dl className="tc-elde-hesap" aria-label="Boştaki miktarın hesabı">{dokum.hesap.map(dokumSatiri)}</dl>
+        </>
+      )}
       <div className="tc-mk-ozet-eylem">
         <Dugme tur="birincil" onClick={ac}>Kartı aç<Simge ad="chev-right" boyut="k" /></Dugme>
         {yazabilir && !K.pasifKilitli(x, b) && <Dugme simge="edit" onClick={duzenle}>Düzenle</Dugme>}

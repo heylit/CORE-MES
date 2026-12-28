@@ -28,7 +28,7 @@ const miktarlar: Yanit = (_g, yol) => json(200, {
 });
 const tablo = () => screen.findByRole('table', { name: 'Malzeme kataloğu' });
 const basliklar = (t: HTMLElement) => within(t).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim());
-const hucre = (t: HTMLElement, no: number, sutun: 'stok' | 'bosta') => satirOf(t, `Örnek kart ${String(no).padStart(3, '0')}`).querySelector<HTMLElement>(`td[data-sutun="${sutun}"]`)!;
+const hucre = (t: HTMLElement, no: number, sutun: 'stok' | 'bosta' | 'depoda') => satirOf(t, `Örnek kart ${String(no).padStart(3, '0')}`).querySelector<HTMLElement>(`td[data-sutun="${sutun}"]`)!;
 const satirOf = (t: HTMLElement, ad: string) => within(t).getByText(ad).closest('tr')!;
 const telefonda = (telefon: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: telefon && q.includes('max-width'), addEventListener: () => undefined, removeEventListener: () => undefined }));
 
@@ -64,7 +64,7 @@ describe('4715 Katalog: stok sütunu', () => {
     const t = await tablo();
     await waitFor(() => { expect(hucre(t, 4, 'stok').textContent).toBe('1.180 kg'); });
     expect(hucre(t, 4, 'bosta').textContent).toBe('659,6 kg');
-    expect(hucre(t, 4, 'stok').querySelector('[title]')?.getAttribute('title')).toBe('Fasonda: 280 kg\nÜretimde ve diğer: 900 kg\nAçık işlere ayrılan: 240,4 kg');
+    expect(hucre(t, 4, 'stok').querySelector('[title]')?.getAttribute('title')).toBe('Fasonda: 280 kg\nÜretimde ve diğer: 900 kg\n\nAçık işlere ayrılan: 240,4 kg\nBoşta: 659,6 kg');
     expect(hucre(t, 1, 'stok').querySelector('[title]')).toBeNull();
     expect([hucre(t, 5, 'stok').textContent, hucre(t, 5, 'bosta').textContent]).toEqual(['40 kg', 'yok']);
     expect([hucre(t, 6, 'stok').textContent, hucre(t, 6, 'bosta').textContent]).toEqual(['-3 kg', 'yok']);
@@ -75,8 +75,8 @@ describe('4715 Katalog: stok sütunu', () => {
     sunucuKur(STOKCU, { ...kartlar([satir(1), satir(4)]), [`GET ${MIKTAR_YOLU}`]: miktarlar });
     yeniEkranAc('/malzemeler');
     const t = await tablo();
-    await waitFor(() => { expect(hucre(t, 4, 'stok').textContent).toBe('1.180 kgboşta 659,6 kg'); });
-    expect(hucre(t, 1, 'stok').textContent).toBe('12,5 kg');
+    await waitFor(() => { expect(hucre(t, 4, 'stok').textContent).toBe('Elde1.180 kgboşta 659,6 kg'); });
+    expect(hucre(t, 1, 'stok').textContent).toBe('Elde12,5 kg');
     expect(t.querySelector('[data-sutun="bosta"]')).toBeNull();
   });
 
@@ -87,7 +87,7 @@ describe('4715 Katalog: stok sütunu', () => {
       return tablo();
     };
     const GIZLI = 'tmi-malzemeler-katalog-gizli-sutunlar';
-    const oteki = GIZLENEBILIR_SUTUNLAR.map((x) => x.anahtar).filter((a) => !['ad', 'stok', 'bosta', 'onay', 'olcu'].includes(a));
+    const oteki = GIZLENEBILIR_SUTUNLAR.map((x) => x.anahtar).filter((a) => !['ad', 'stok', 'bosta', 'depoda', 'onay', 'olcu'].includes(a));
     localStorage.setItem('tmi:tablo:duzen:malzeme-katalogu', JSON.stringify({ sira: ['onay', 'stok', 'ad', 'olcu'], genislik: {}, sabit: {} }));
     localStorage.setItem(GIZLI, JSON.stringify(oteki));
     const t = await ac();
@@ -105,6 +105,27 @@ describe('4715 Katalog: stok sütunu', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Elde' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Elde' }));
     expect(basliklar(await tablo())).toEqual(['Malzeme kodu', 'Onay', 'Boşta', 'Malzeme adı', 'Ölçü']);
+  });
+
+  test('5457: "Depoda" kapalı gelir, eski tercihi olan kişide de kendiliğinden açılmaz; açılınca Boşta\'nın yanında yalnız depodaki yazar', async () => {
+    const ac = async () => {
+      sunucuKur(STOKCU, { ...kartlar([satir(1), satir(4)]), [`GET ${MIKTAR_YOLU}`]: miktarlar });
+      yeniEkranAc('/malzemeler');
+      return tablo();
+    };
+    expect(basliklar(await ac())).not.toContain('Depoda');
+    cleanup();
+    tabloTercihleriniSifirla();
+    localStorage.setItem('tmi:tablo:duzen:malzeme-katalogu', JSON.stringify({ sira: ['malzeme', 'stok', 'ad'], genislik: {}, sabit: {} }));
+    localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(GIZLENEBILIR_SUTUNLAR.map((x) => x.anahtar).filter((a) => !['ad', 'stok', 'bosta', 'depoda'].includes(a))));
+    expect(basliklar(await ac())).toEqual(['Malzeme kodu', 'Elde', 'Boşta', 'Malzeme adı']);
+    fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Depoda' }));
+    const t = await tablo();
+    expect(basliklar(t)).toEqual(['Malzeme kodu', 'Elde', 'Boşta', 'Depoda', 'Malzeme adı']);
+    await waitFor(() => { expect([1, 4].map((n) => hucre(t, n, 'depoda').textContent)).toEqual(['12,5 kg', 'stok yok']); });
+    cleanup();
+    expect(basliklar(await ac())).toContain('Depoda');
   });
 
   test('okunamayınca sayı uydurulmaz: hücrede "–", altta tek ileti ve Yenile; Yenile yeniden okur', async () => {

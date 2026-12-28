@@ -17,14 +17,14 @@ import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { standartAdlari } from '../standart-adlari.ts';
 import { useGenis } from '../genis.ts';
-import { bostayiYerlestir, gizliCoz, gizliDegistir, useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
+import { gizliCoz, gizliDegistir, miktarlariYerlestir, useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
-import { StokOkumaBilgisi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
+import { StokMiktari, StokOkumaBilgisi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { katalogCsvMetni, katalogJsonMetni } from './disa-aktarma.ts';
 import { dosyaIndir } from './dosya.ts';
 import { ETIKET_SECIM_SINIRI } from '../../gorunumler.ts';
-import { BOSTA_BASLIGI, BostaMiktari, ELDE_BASLIGI, ELDE_TANIMI, EldeMiktari } from './elde.tsx';
+import { BOSTA_BASLIGI, BostaMiktari, DEPODA_BASLIGI, ELDE_BASLIGI, ELDE_TANIMI, EldeMiktari } from './elde.tsx';
 import { ExcelPenceresi } from './ExcelPenceresi.tsx';
 import { Karsilastirma } from './Karsilastirma.tsx';
 import { katalogDurumunuAl, katalogDurumunuSakla } from './donus.ts';
@@ -91,6 +91,7 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'ad', baslik: 'Malzeme adı' },
   { anahtar: 'stok', baslik: ELDE_BASLIGI },
   { anahtar: 'bosta', baslik: BOSTA_BASLIGI },
+  { anahtar: 'depoda', baslik: DEPODA_BASLIGI },
   { anahtar: 'tur', baslik: 'Tür' },
   { anahtar: 'aile', baslik: 'Aile' },
   { anahtar: 'kalite', baslik: 'Kalite' },
@@ -106,20 +107,20 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'agirlik', baslik: 'Birim ağırlık' },
   { anahtar: 'dogrusal', baslik: 'Metre / m² ağırlığı' },
   { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
-  { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'kayitIzi', baslik: KAYIT_IZI_BASLIGI },
+  { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'onaylayan', baslik: ONAYLAYAN_BASLIGI },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
   { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
 ];
 
 const SUTUN_ANAHTARLARI = GIZLENEBILIR_SUTUNLAR.map((s) => s.anahtar);
-const STOK_SUTUNLARI: readonly string[] = ['stok', 'bosta'];
+const STOK_SUTUNLARI: readonly string[] = ['stok', 'bosta', 'depoda'];
 const ONAYLAYAN = onaylayanSutunu<KatalogKarti>((k) => k.onaylar);
 const KART_SUTUNLARI: readonly string[] = ['ad', 'stok', 'onay'];
-// Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır.
-const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'bosta', 'onay'];
+// Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır; onay özette yazar, yeri ada verilir.
+const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'bosta'];
 const YENI_KART_EN_AZ = 3;
 const YENI_KART_LISTE_SINIRI = 8;
 
@@ -164,10 +165,13 @@ function sutunlar(
     // Değer listeyle gelmez, görünen sayfa için ayrı okunur: sıralanmaz, süzülmez ve CSV'ye girmez.
     ...(stok?.okur ? [{
       anahtar: 'stok', baslik: ELDE_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
-      hucre: (k: KatalogKarti) => <EldeMiktari stok={stok} no={k.no} bosta={telefon ? 'farkliysa' : undefined} />,
+      hucre: (k: KatalogKarti) => <EldeMiktari stok={stok} no={k.no} yer={telefon ? 'telefon' : 'tablo'} />,
     }, {
       anahtar: 'bosta', baslik: BOSTA_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: false,
       hucre: (k: KatalogKarti) => <BostaMiktari stok={stok} no={k.no} />,
+    }, {
+      anahtar: 'depoda', baslik: DEPODA_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: false,
+      hucre: (k: KatalogKarti) => <StokMiktari stok={stok} no={k.no} />,
     }] : []),
     {
       anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true, kartta: true,
@@ -279,7 +283,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
   useEffect(() => {
-    const sira = bostayiYerlestir(duzen.sira);
+    const sira = miktarlariYerlestir(duzen.sira);
     if (sira !== duzen.sira) duzenYaz({ ...duzen, sira });
   }, [duzen, duzenYaz]);
 

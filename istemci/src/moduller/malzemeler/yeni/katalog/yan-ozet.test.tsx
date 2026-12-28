@@ -44,8 +44,10 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     for (const m of ['150.01', 'Örnek tedarikçi']) expect(within(o).getByText(m)).toBeTruthy();
     await waitFor(() => { expect(within(o).getByText('60 KG')).toBeTruthy(); });
     expect(within(o).getByText(/^boşta/).textContent).toBe('boşta 30 KG');
-    for (const [ad, miktar] of [['Depoda', '42 KG'], ['Üretimde ve diğer', '8 KG'], ['Fasonda', '10 KG'], ['Açık işlere ayrılan', '20 KG']] as const) expect(within(o).getByText(ad).nextElementSibling?.textContent).toBe(miktar);
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Elde', 'Boşta', 'Onay']);
+    for (const [ad, miktar] of [['Depoda', '42 KG'], ['Üretimde ve diğer', '8 KG'], ['Fasonda', '10 KG'], ['Açık işlere ayrılan', '20 KG'], ['Boşta', '30 KG']] as const) expect(within(o).getByText(ad).nextElementSibling?.textContent).toBe(miktar);
+    // Yerler ile hesap ayrı listelerdir; tek listede toplam eldekinden büyük çıkardı.
+    expect(within(within(o).getByLabelText('Eldeki miktarın yerleri')).queryByText('Açık işlere ayrılan')).toBeNull();
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Elde', 'Boşta']);
     expect(satir(1).dataset['tur']).toBe('ozet');
     fireEvent.click(satir(3));
     expect(within(ozet()!).getByRole('heading', { name: 'Örnek sarf 3' })).toBeTruthy();
@@ -97,12 +99,12 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     expect(ozet()).toBeNull();
   });
 
-  test('aktif olmayan kartın rozeti özette ve daralan tabloda görünür', async () => {
+  test('aktif olmayan kartın rozeti özettedir; daralan tabloda onay sütunu yoktur, yeri ada kalır', async () => {
     ekran(true);
     await tabloAc();
     fireEvent.click(satir(2));
     expect(within(ozet()!).getByText('Onay bekliyor')).toBeTruthy();
-    expect(within(satir(2)).getByText('Onay bekliyor')).toBeTruthy();
+    expect(within(satir(2)).queryByText('Onay bekliyor')).toBeNull();
   });
 
   test('Düzenle ve Kopyala yalnız yazana; stok yalnız okuyana', async () => {
