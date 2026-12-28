@@ -4012,9 +4012,8 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
   const kapaliSaatKaydi = kapaliSaat.length > 0 ? `Kapalı saatte yayınlanan iş (${String(kapaliSaat.length)}): ${kapaliSaatOzeti(kapaliSaat, 3)}`.slice(0, 240) : null;
   await s.canliyaYaz(db, id, idler, k.id);
   // Planlanandan önce başlamış iş taslaktan geçmez; canlı satırı gerçek yerine çekilir ki satırı doğrudan okuyan ekranlar da onu görsün.
-  for (const y of canli) {
-    if (gecen.has(y.isEmriId)) continue;
-    const a = gerceklesenAralik(b, y);
+  for (const y of [...canli.filter((x) => !gecen.has(x.isEmriId)), ...taslak.filter((x) => gecen.has(x.isEmriId))]) {
+    const a = ayniKaynak(kaynakOf(b, y), y.kaynak) ? gerceklesenAralik(b, y) : null;
     if (a !== null && dk(b, y.baslangic) > a.baslangic + ILERI_SIRA_DK) await s.canliYeriniYaz(db, y.isEmriId, { baslangic: tarih(b, a.baslangic), bitis: tarih(b, a.bitis) }, k.id);
   }
   await s.fasonDonusleriniCanliyaYaz(db, id);
