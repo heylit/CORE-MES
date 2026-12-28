@@ -1713,7 +1713,7 @@ export async function sevkiyatinDepoSatirlari(db: Db): Promise<DepoSevkSatiri[]>
     malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.ad ?? null, birim: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.birim ?? null,
     adet: k.adet, kabulAdet: k.kabulAdet,
     firmaId: k.firmaId, firmaAd: k.firmaId === null ? k.yerMetni : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
-    siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}),
+    siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), neden: k.neden, ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}),
   }));
 }
 
@@ -1733,13 +1733,17 @@ async function urunEmriniKilitle(db: Db, kalemId: number): Promise<void> {
   if (emirId !== null) await sevkIcinEmriKilitle(db, emirId);
 }
 // 4819: satış satırının kilidi kalemden ve stoktan önce alınır; sipariş düzenlemesi de aynı sırayla yürür (kablolama/siparisler.ts).
-export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk): Promise<DepoCikisCevabi> {
-  const gorulenAdet = g.adet;
+export async function gidisKaynaginiKilitle(db: Db, kalemId: number): Promise<void> {
   const fasonAdimi = await hareketsizFasonAdimi(db, kalemId);
   if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
   await urunEmriniKilitle(db, kalemId);
   await kalemlerinSatirlariniKilitle(db, [kalemId]);
-  const k = await depoKalemiAl(db, kalemId, 'cikis');
+}
+// beklemeden: gönderim penceresinin çıkışı araç planını beklemez (5416, depo-gonderim.ts).
+export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk, beklemeden = false): Promise<DepoCikisCevabi> {
+  const gorulenAdet = g.adet;
+  await gidisKaynaginiKilitle(db, kalemId);
+  const k = await depoKalemiAl(db, kalemId, 'cikis', beklemeden);
   const sonuc: { hareketIdler: number[]; uyarilar: string[]; cikan?: string } = { hareketIdler: [], uyarilar: [] };
   if (gorulenAdet !== undefined && (k.kaynak === 'urun' || k.kaynak === 'fason') && !Number.isInteger(gorulenAdet)) throw dogrulama(CIKIS_ADEDI_TAM, 'adet');
   if (gorulenAdet !== undefined && k.kaynak !== 'urun' && k.kaynak !== 'fason' && k.kaynak !== 'siparis' && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(CIKIS_ADEDI_YAZILMAZ(String(Number(k.adet))));
@@ -1758,7 +1762,7 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: 
     } else if (gorulenAdet !== undefined && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(FASON_CIKIS_SABIT(String(gorulenAdet), String(Number(k.adet))));
     await fasonGidisiniTasi(db, kisiId, hareketId, true, 'Depo çıkışı, fasona');
   }
-  await depoCikisiYaz(db, kisiId, kalemId, sonuc.cikan ?? null, g.fazlaOnayi, g.kontrol, gunluk);
+  await depoCikisiYaz(db, kisiId, kalemId, sonuc.cikan ?? null, g.fazlaOnayi, g.kontrol, gunluk, beklemeden);
   return { kalemId, hareketIdler: sonuc.hareketIdler, ...(sonuc.uyarilar.length ? { uyarilar: sonuc.uyarilar } : {}) };
 }
 

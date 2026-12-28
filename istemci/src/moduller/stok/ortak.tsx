@@ -43,6 +43,8 @@ export async function korumaliPost<T>(yol: string, govde: unknown, secenek: Pick
 export function useIslem(islem: Islem): boolean {
   return (useOturum().data?.islemler ?? []).includes(islem);
 }
+// 5416: işin neyi, kimden beklediği (Depo işleri, Depo sevk).
+export const nedenHucresi = (neden: string | null | undefined): ReactNode => (neden == null ? null : <span className="tc-stok-neden">{neden}</span>);
 // Emir numarası; emir sayfasını açamayan kişide (depocu) düz yazıdır, bağlantı yetki hatasına götürmez.
 export function EmirBagi({ id, no }: { id: number; no: string | null }) {
   const acar = useIslem('sayfa.uretim-emirleri');

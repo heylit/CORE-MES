@@ -20,7 +20,7 @@ export function EksikListeler({ veri, yazar, kapat }: { veri: EksikListelerCevab
               const doldurur = yazar && veri.maddeler.length > 0;
               return (
                 <li key={e.anahtar}>
-                  <span><b>{yer(e)}</b><small>{[tarihMetni(e.gun), e.kalemIdleri.length > 0 ? 'firma aldı' : '', e.irsaliyeler.length > 0 ? `irsaliye ${e.irsaliyeler.join(', ')}` : ''].filter(Boolean).join(' · ')}</small></span>
+                  <span><b>{yer(e)}</b><small>{[tarihMetni(e.gun), ...e.goturenler.map((g) => (g === 'biz' ? 'bizim araç' : 'firma aldı')), e.irsaliyeler.length > 0 ? `irsaliye ${e.irsaliyeler.join(', ')}` : ''].filter(Boolean).join(' · ')}</small></span>
                   <Rozet ton={r.ton}>{r.metin}</Rozet>
                   {(doldurur || e.kayit !== null) && <Dugme simge="clipboard-check" aria-label={`${doldurur ? 'Listeyi tamamla' : 'Listeyi aç'}: ${yer(e)}`} onClick={() => acikYaz(e)}>{doldurur ? 'Listeyi tamamla' : 'Listeyi aç'}</Dugme>}
                 </li>

@@ -406,7 +406,7 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     const c = await istek<{ is: { id: number } }>('depo', 'POST', `/sevkiyat/bekleyenler/${kalemId}/ise-cevir`, isGovdesi(tarih, nokta));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const isId = c.govde.is.id;
-    assert.equal((await depoListesi()).some((x) => x.kalemId === kalemId), false, 'tetiklenmeden depoya düşmez');
+    assert.match((await depoListesi()).find((x) => x.kalemId === kalemId)?.neden ?? '', /^Araca verilmesi bekleniyor/, 'araca verilmeden de listededir (5416); araç yüklemesinin çıkışı planı bekler');
     assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${kalemId}/cikis`)).durum, 409);
 
     assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${isId}/tetikle`)).durum, 200);
@@ -618,21 +618,21 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
   const istasyonAdi = async (emirId: number) => (await o().sahip.tek<{ ad: string }>(
     'SELECT COALESCE(k.ad, k.kod) AS ad FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id WHERE p.uretim_emri_id = $1 AND b.miktar > 0', [emirId]))!.ad;
 
-  test('4746: biten ürün bırakılana ve depoya düşene kadar iki listede de yeriyle durur; bırakınca düğme kalkar, tetiklenince çıkış satırı olur', async () => {
+  test('4746, 5416: biten ürün çıkana kadar iki listede de yeriyle ve gönderme düğmesiyle durur; araca verilince neyi beklediği değişir, satır tek kalır', async () => {
     const id = await bitenEmir(5);
     const kalem = await urunKalemi(id);
     const yer = `${await istasyonAdi(id)} 5`;
     const once = await ikiListede(id);
     const alanlar = (l: typeof once.depo) => l.map((x) => [x.anahtar, x.durum, x.nereden, x.miktar, x.birak, x.eylemler.map((e) => e.anahtar)]);
-    const birakilacak = [[`urun-sevki:${String(kalem)}`, 'Bırakılacak', yer, '5', `kalem:${String(kalem)}`, ['sevkiyata-birak']]];
+    const birakilacak = [[`urun-sevki:${String(kalem)}`, 'Gidecek', yer, '5', `kalem:${String(kalem)}`, ['sevkiyata-birak']]];
     assert.deepEqual([alanlar(once.depo), alanlar(once.isler)], [birakilacak, birakilacak]);
     assert.deepEqual(once.konumlar, [{ yer: await istasyonAdi(id), adet: 5 }], 'lotsuz emirde de adetlerin yeri yazar');
 
     assert.equal((await istek('depo', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [once.depo[0]!.birak], tasima: 'biz' })).durum, 200);
     const sonra = await ikiListede(id);
-    const bekleyen = [[`urun-sevki:${String(kalem)}`, 'Sevk bekliyor', yer, '5', null, []]];
+    const bekleyen = [[`sevk:${String(kalem)}`, 'Gidecek', yer, '5.0000', undefined, ['sevk-et']]];
     assert.deepEqual([alanlar(sonra.depo), alanlar(sonra.isler)], [bekleyen, bekleyen]);
-    assert.match(sonra.depo[0]!.aciklama, /Araç planlanmadı/);
+    assert.equal(sonra.depo[0]!.neden, 'Araca verilemiyor: firmanın haritada yeri yok. Beklenen: sevkiyat.');
 
     const firmaId = await musteriKur();
     const nokta = (await o().sahip.tek<{ id: number }>(
@@ -640,7 +640,7 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     const c = await istek<{ is: { id: number } }>('depo', 'POST', `/sevkiyat/bekleyenler/${kalem}/ise-cevir`, isGovdesi(await bugun(), nokta));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const planli = await ikiListede(id);
-    assert.match(planli.depo[0]!.aciklama, new RegExp(`Sevk günü ${await bugun()}`));
+    assert.deepEqual([planli.depo.length, planli.depo[0]!.neden], [1, 'Araca verilmesi bekleniyor. Beklenen: sevkiyat.']);
     assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${c.govde.is.id}/tetikle`)).durum, 200);
     const depoda = await ikiListede(id);
     const cikis = [[`sevk:${String(kalem)}`, yer, ['sevk-et']]];

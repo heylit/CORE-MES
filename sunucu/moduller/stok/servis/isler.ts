@@ -68,13 +68,15 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     const urunYeri = await urunYerMetinleri(db, satirlar.filter(urunCikisi).map((d) => ({ uretimEmriId: d.uretimEmriId, malzemeNo: d.malzemeId })));
     return satirlar.map((d) => {
       const g = fasonGidisi(d) && d.isEmriId !== null ? adimlar.get(d.isEmriId) : undefined;
-      const s = sevkIsi(d, d.emirsizGidis !== undefined ? d.emirsizGidis.konumKod ?? undefined : d.adetSabit === true ? gidisYeri.get(d.kalemId) : fasonGidisi(d) && d.isEmriId !== null ? fasonYeri.get(d.isEmriId)?.metin : urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
+      const fason = fasonGidisi(d) && d.adetSabit !== true && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : undefined;
+      const yer = fason ?? (urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
+      const s = sevkIsi(d, d.emirsizGidis !== undefined ? d.emirsizGidis.konumKod ?? undefined : d.adetSabit === true ? gidisYeri.get(d.kalemId) : yer?.metin, yer?.kararBekleyen, fason?.alanDisinda);
       return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d), gelis: [{ tur: 'sevk', id: d.kalemId }] };
     });
   },
   // 4731: üretim emri olmayan gönderimin dönüşü.
   'emirsiz-donus': async (db) => (await emirsizDonusSatirlari(db)).map((d) => ({ ...emirsizDonusIsi(d), malzemeId: d.malzemeNo, gelis: [{ tur: 'sevk', id: d.kalemId }] })),
-  // 4746: biten ürün, son çıkış listesine düşene kadar (bırakılacak, sonra sevkiyatı bekleyen).
+  // 4746: biten ürün, bırakılana kadar; bırakılmışı sevk satırıdır (5416).
   'urun-sevki': async (db) => {
     const l = await urunSevkBekleyenleri(db);
     if (l.length === 0) return [];
@@ -86,8 +88,8 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
       ...urunSevkiIsi({
         ...u, emirNo: nolar.get(u.uretimEmriId) ?? `Kalem ${String(u.kalemId)}`, malzemeAd: u.malzemeNo === null ? null : adlar.get(u.malzemeNo) ?? null,
         firmaAd: u.firmaId === null ? null : firmalar.get(u.firmaId) ?? null,
-      }, yer.get(u.uretimEmriId) ?? YERI_BILINMIYOR),
-      emirId: u.uretimEmriId, malzemeId: u.malzemeNo, gelis: [u.asama === 'birakilir' ? { tur: 'emir', id: u.uretimEmriId } : { tur: 'sevk', id: u.kalemId }],
+      }, yer.get(u.uretimEmriId)?.metin ?? YERI_BILINMIYOR, yer.get(u.uretimEmriId)?.kararBekleyen),
+      emirId: u.uretimEmriId, malzemeId: u.malzemeNo, gelis: [{ tur: 'emir', id: u.uretimEmriId }],
     }));
   },
   // 4699: önceki adım ürettikçe fasona gidecek parça; bırakılınca ve depoya düşünce yerini sevk satırına bırakır.
@@ -95,7 +97,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     const l = await fasonGidisleri(db);
     const yer = await fasonaGidecekYerleri(db, l.filter((g) => g.gidecek > 0 && g.asama !== null && g.asama !== 'depoda'));
     return l.flatMap((g) => {
-      const s = fasonaIsi(g, yer.get(g.isEmriId)?.metin ?? null, yer.get(g.isEmriId)?.alanDisinda);
+      const s = fasonaIsi(g, yer.get(g.isEmriId)?.metin ?? null, yer.get(g.isEmriId)?.alanDisinda, yer.get(g.isEmriId)?.kararBekleyen);
       const bag = { emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo };
       const d = fasondanDonecekIsi(g);
       return [...(s === null ? [] : [{ ...s, ...bag, gelis: [{ tur: 'fasona' as const, id: g.isEmriId, emirId: g.uretimEmriId }] }]),

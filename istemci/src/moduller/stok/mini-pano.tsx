@@ -65,7 +65,7 @@ const duzeltilecek = (k: StokPanoVerisi['kutu']) =>
   k === undefined || k === null ? k : toplam(k.eksiBakiye, k.defterFarki ?? null, k.isStokFarki ?? null, k.logoHatasi);
 
 function SevkeCikacak({ v }: { v: StokPanoVerisi }) {
-  return <MiniPanoKutucugu baslik="Sevke çıkacak" simge="truck" sayi={sevkSayisi(v.sevk, 'cikis')} altMetin={enEskiMetni(v.sevk, 'cikis', 'son çıkış bekliyor')} ton="uyari" yol="/stok/depo-sevk" />;
+  return <MiniPanoKutucugu baslik="Sevke çıkacak" simge="truck" sayi={sevkSayisi(v.sevk, 'cikis')} altMetin={enEskiMetni(v.sevk, 'cikis', 'gönderilmeyi bekliyor')} ton="uyari" yol="/stok/depo-sevk" />;
 }
 function GelenKabul({ v }: { v: StokPanoVerisi }) {
   return <MiniPanoKutucugu baslik="Gelen sevk" simge="down" sayi={sevkSayisi(v.sevk, 'kabul')} altMetin={enEskiMetni(v.sevk, 'kabul', 'kabul bekliyor')} yol="/stok/depo-sevk" />;

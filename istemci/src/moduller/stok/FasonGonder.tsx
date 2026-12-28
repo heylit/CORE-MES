@@ -1,20 +1,20 @@
-// 4708: fasona gönderme penceresi. Depo işleri, Üretim emri işleri ve Depo sevk listesi aynı pencereyi açar; adet burada yazılır.
-// 4746: biten ürünün son çıkışı da bu penceredir; az yazılan adedin kalanı sevkiyata bırakılacak olarak bekler.
-// 4935: stoktan giden sipariş kaleminin son çıkışı da; az yazılanın kalanı yeniden sevk talebi olur.
-// Bırakılmamış gidişte taşıma da seçilir: firma alırsa yazılan adet aynı hamlede çıkar, biz götürürsek araç beklenir.
+// Depodan gönderme penceresi (4708, 4746, 4935, 5416): Depo işleri, Üretim emri işleri ve Depo sevk listesi aynı pencereyi açar. Miktar ve kimin
+// götürdüğü burada seçilir; gönderim taşımaya ve araç planına bağlı değildir. Bırakma, işten ayrılma ve stok çıkışı tek istektir.
 import { useState, type ReactNode } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { SerbestBirakCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
-import type { DepoCikisCevabi, DepoSevkSatiri, IsSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { BilgiListesi, Dugme, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
-import { ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
+import type { DepoCikisCevabi, DepoGonderimBilgisi, DepoGonderimGovdesi, DepoSevkSatiri, IsSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { BilgiListesi, Dugme, DurumKutusu, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar, useCikisListesi, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { aracindaKalir, gonderimEngeli, gonderimUyarilari, ilkSecim, planaBirakilir, secilenArac, type GonderimSecimi } from './gonderim.ts';
+import { KimGoturuyor } from './KimGoturuyor.tsx';
 import { korumaliPost, useIslem } from './ortak.tsx';
 
 export interface FasonGonderimi {
-  // Bırakma anahtarı ya da son çıkış bekleyen kalem; biri doludur.
+  // Bırakılmamış gidişin anahtarı ya da bırakılmış kalem; biri doludur.
   birak: string | null; kalemId: number | null;
   emir: string | null; parca: string | null; firma: string | null;
   // undefined: açan listenin siparişten haberi yok, satır çizilmez. null: siparişi yok.
@@ -25,6 +25,8 @@ export interface FasonGonderimi {
   urun?: boolean;
   // Sipariş kaleminin çıkışı ve miktarının birimi; birim verilmezse adet sayılır.
   siparisKalemi?: boolean; birim?: string | null;
+  // Üretim emri olmayan fason gidişi: gidişi ve beklenen dönüşü tek kayıttır, miktarı bölünmez.
+  emirsiz?: boolean;
 }
 
 const emirAdi = (no: string | null, opNo: number | null): string | null => (no === null ? null : opNo === null ? no : isEmriNumarasi(no, opNo));
@@ -34,12 +36,14 @@ export function isSatirindanGonderim(s: IsSatiri, kalemId: number | null): Fason
   if (kalemId === null && s.birak == null) return null;
   return {
     birak: kalemId === null ? s.birak ?? null : null, kalemId, emir: s.emir ? emirAdi(s.emir.no, s.emir.opNo) : null, parca: s.malzeme, firma: s.nereye,
-    ...(s.urunCikisi === true ? { urun: true } : { siparis: s.no === s.emir?.no ? null : s.no }), adet: adetSayisi(s.miktar), adetSabit: s.adetSabit === true, erken: s.durum === 'Erken',
+    ...(s.siparisCikisi ? { siparisKalemi: true, birim: s.siparisCikisi.birim } : s.emirsizGidis === true ? { emirsiz: true }
+      : s.urunCikisi === true || s.tur === 'sevk' ? { urun: true } : { siparis: s.no === s.emir?.no ? null : s.no }),
+    adet: adetSayisi(s.miktar), adetSabit: s.adetSabit === true, erken: s.durum === 'Erken',
   };
 }
 export const sevkSatirindanGonderim = (s: DepoSevkSatiri): FasonGonderimi => ({
-  birak: null, kalemId: s.kalemId, emir: emirAdi(s.emirNo, s.opNo), parca: s.malzemeAd, firma: s.firmaAd,
-  adet: adetSayisi(s.adet), adetSabit: s.adetSabit === true, erken: s.erken, ...(s.kaynak === 'urun' ? { urun: true } : s.kaynak === 'siparis' ? { siparisKalemi: true, birim: s.birim ?? null } : {}),
+  birak: null, kalemId: s.kalemId, emir: emirAdi(s.emirNo, s.opNo), parca: s.malzemeAd, firma: s.firmaAd, adet: adetSayisi(s.adet), adetSabit: s.adetSabit === true, erken: s.erken,
+  ...(s.emirsizGidis ? { emirsiz: true } : s.kaynak === 'urun' ? { urun: true } : s.kaynak === 'siparis' ? { siparisKalemi: true, birim: s.birim ?? null } : {}),
 });
 
 export function useFasonGonder(): { ac: (g: FasonGonderimi) => void; pencere: ReactNode } {
@@ -47,94 +51,116 @@ export function useFasonGonder(): { ac: (g: FasonGonderimi) => void; pencere: Re
   return { ac: setG, pencere: g && <FasonGonderPenceresi g={g} kapat={() => setG(null)} /> };
 }
 
-type Tasima = 'biz' | 'firma';
-// Bırakma yazılıp çıkış yazılamadıysa satır artık son çıkış bekler; kişi bunu bilmeden yeniden bırakmaya çalışmasın.
-class CikisYazilamadi extends Error {}
-// vazgecildi: kontrol listesinde ya da siparişten fazla çıkış sorusunda vazgeçildi, çıkış yazılmadı.
-interface GonderimSonucu { cikis: DepoCikisCevabi | null; vazgecildi?: true }
+type Eylem = 'gonder' | 'plana-birak' | 'birak';
+// vazgecildi: kontrol listesinde ya da siparişten fazla çıkış sorusunda vazgeçildi, hiçbir şey yazılmadı.
+type GonderimSonucu = { cikis: DepoCikisCevabi | null } | { vazgecildi: true };
+const SECIMSIZ: GonderimSecimi = { tasima: null, aracId: null, soforKisiId: null };
 const kayitHatasi = (h: unknown): string => hataIletisi(h, 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.');
+const hedefi = (g: FasonGonderimi): { kalemId: number } | { birak: string } => (g.kalemId === null ? { birak: g.birak! } : { kalemId: g.kalemId });
+const bilgiYolu = (g: FasonGonderimi): string => `/stok/depo-gonderim?${g.kalemId === null ? `birak=${encodeURIComponent(g.birak!)}` : `kalemId=${String(g.kalemId)}`}`;
+
+function miktarIpucu(g: FasonGonderimi, kalan: number | null): string {
+  const enCok = g.adet, birim = g.birim ?? null;
+  if (g.siparisKalemi === true && enCok !== null) return kalan !== null ? `Kalan ${tamMiktar(kalan, birim)} yeniden sevk talebi olur.` : `Çıkmayı bekleyen ${tamMiktar(enCok, birim)}. Azaltabilirsiniz.`;
+  if (g.urun === true && enCok === null) return 'Emir bitmedi. Boş bırakılırsa eldeki kadarı çıkar.';
+  if (kalan !== null) return `Kalan ${String(kalan)} adet bu listede bekler.`;
+  if (g.urun === true) return `Çıkmayı bekleyen ${String(enCok)} adet. Azaltabilirsiniz.`;
+  return `${g.erken ? 'Erken bırakılan' : 'Üretilip henüz gönderilmeyen'} ${String(enCok ?? 0)} adet. Azaltabilirsiniz.`;
+}
 
 function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const cikisYapar = useIslem('stok.cikis');
+  const bilgi = useQuery({ queryKey: [...anahtarlar.hepsi, 'depo-gonderim', g.birak, g.kalemId], queryFn: () => api.get<DepoGonderimBilgisi>(bilgiYolu(g)), staleTime: 0, gcTime: 0, retry: false });
+  const [degisen, setDegisen] = useState<GonderimSecimi | null>(null);
+  const secim = degisen ?? (bilgi.data ? ilkSecim(bilgi.data) : SECIMSIZ);
   const [metin, setMetin] = useState(g.adet === null ? '' : miktarGirdisi(g.adet));
   const enCok = g.adet;
   const urun = g.urun === true;
   const siparis = g.siparisKalemi === true;
   const birim = g.birim ?? null;
-  const adetYazilir = cikisYapar && (enCok !== null || urun) && !g.adetSabit;
+  const adetYazilir = cikisYapar && (enCok !== null || urun) && !g.adetSabit && g.emirsiz !== true;
   // Adedi bilinmeyen erken çıkışta boş bırakılabilir; üst sınırı sunucu söyler.
   const okunan = enCok === null && metin.trim() === '' ? { deger: null, hata: null } : cikisMiktariOku(metin, enCok ?? Number.MAX_SAFE_INTEGER, birim);
-  const yazilan = okunan.deger;
-  const gecerli = !adetYazilir || okunan.hata === null;
-  const kalan = enCok === null ? null : cikistanKalan(yazilan, enCok);
-  const cikacak = adetYazilir ? yazilan : enCok;
-  const fazla = useFazlaSevkOnayi(g.kalemId === null ? 'Vazgeçerseniz çıkış yapılmaz; parça sevkiyata bırakılmış kalır.' : 'Vazgeçerseniz çıkış yapılmaz.');
+  const kalan = enCok === null || !adetYazilir ? null : cikistanKalan(okunan.deger, enCok);
+  const cikacak = adetYazilir ? okunan.deger : enCok;
+  const engel = bilgi.data ? gonderimEngeli(bilgi.data, secim) : null;
+  const fazla = useFazlaSevkOnayi('Vazgeçerseniz çıkış yapılmaz.');
   const liste = useCikisListesi();
   const k = useMutation({
-    mutationFn: async (tasima: Tasima | null): Promise<GonderimSonucu> => {
-      // Onaydan sonra yalnız çıkış yinelenir; bırakma yazılmıştır.
-      const cikis = async (kalemId: number): Promise<GonderimSonucu> => {
-        const c = await liste.sor(kalemId, (kontrol) => fazla.sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`,
-          { ...(cikacak === null ? {} : gonderilenMiktar(cikacak)), ...(kontrol ? { kontrol } : {}), ...(fazlaOnayi ? { fazlaOnayi } : {}) })));
-        return c === null ? { cikis: null, vazgecildi: true } : { cikis: c };
-      };
-      if (g.kalemId !== null) return cikis(g.kalemId);
-      const { kalemIdleri: [kalemId] } = await korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [g.birak], tasima });
-      if (tasima !== 'firma' || !cikisYapar || kalemId === undefined) return { cikis: null };
-      return cikis(kalemId).catch((h: unknown) => { throw new CikisYazilamadi(`Sevkiyata bırakıldı, ${h instanceof ApiHatasi ? `çıkış yazılamadı: ${kayitHatasi(h)}` : 'çıkışın yazıldığı doğrulanamadı.'} Satırda Gönder duruyorsa oradan deneyin.`); });
-    },
-    onSuccess: ({ cikis: c, vazgecildi }) => {
-      if (vazgecildi) {
-        // Son çıkışta pencere açık kalır: kişi adedi azaltıp yeniden deneyebilir. Bırakılan kalemin penceresi eskidi, satırdan yeniden açılır.
-        if (g.kalemId === null) { bildir('bilgi', 'Sevkiyata bırakıldı, çıkış yapılmadı. Satırdaki "Gönder" ile çıkarabilirsiniz.'); kapat(); }
-        return;
+    mutationFn: async ({ eylem, b }: { eylem: Eylem; b: DepoGonderimBilgisi }): Promise<GonderimSonucu> => {
+      const tasima = secim.tasima!;
+      if (eylem === 'birak') {
+        await korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [g.birak], tasima });
+        return { cikis: null };
       }
-      bildir('tamam', c === null ? 'Sevkiyata bırakıldı.' : [urun || siparis ? (cikacak === null ? 'Son çıkış yapıldı' : `${tamMiktar(cikacak, birim)} sevk edildi`) : cikacak === null ? 'Fasona gönderildi' : `${cikacak} adet fasona gönderildi`, g.firma].filter(Boolean).join(' · '));
-      for (const u of c?.uyarilar ?? []) bildir('bilgi', u);
+      const yaz = (ek: Partial<DepoGonderimGovdesi>) => korumaliPost<DepoCikisCevabi>('/stok/depo-gonderim', { ...hedefi(g), gorulenIsId: b.is?.id ?? null, tasima, eylem, ...ek } satisfies DepoGonderimGovdesi);
+      if (eylem === 'plana-birak') {
+        await yaz({});
+        return { cikis: null };
+      }
+      const cikis = (kontrol?: DepoGonderimGovdesi['kontrol']) => fazla.sor((fazlaOnayi) => yaz({
+        ...secilenArac(b, secim), ...(cikacak === null ? {} : gonderilenMiktar(cikacak)), ...(kontrol ? { kontrol } : {}), ...(fazlaOnayi ? { fazlaOnayi } : {}),
+      }));
+      // Aracıyla giden yükün listesi durakta doldurulur. Maddeler arada değiştiyse yeniden okunur.
+      const c = aracindaKalir(b, secim) ? await cikis() : await liste.sor(async () => ({ maddeler: (await api.get<DepoGonderimBilgisi>(bilgiYolu(g))).maddeler, firmaAd: g.firma }), cikis);
+      return c === null ? { vazgecildi: true } : { cikis: c };
+    },
+    onSuccess: (sonuc, { eylem }) => {
+      // Pencere açık kalır: kişi adedi azaltıp yeniden deneyebilir.
+      if ('vazgecildi' in sonuc) return;
+      const cikan = urun || siparis ? (cikacak === null ? 'Son çıkış yapıldı' : `${tamMiktar(cikacak, birim)} sevk edildi`) : cikacak === null ? 'Fasona gönderildi' : `${tamMiktar(cikacak, birim)} fasona gönderildi`;
+      bildir('tamam', eylem === 'birak' ? 'Sevkiyata bırakıldı.' : eylem === 'plana-birak' ? 'Araç planına bırakıldı; stok değişmedi.' : [cikan, g.firma].filter(Boolean).join(' · '));
+      for (const u of sonuc.cikis?.uyarilar ?? []) bildir('bilgi', u);
       kapat();
     },
     onError: (h) => {
-      bildir('hata', h instanceof CikisYazilamadi ? h.message : kayitHatasi(h));
-      // Penceredeki adet eskidiyse yenilenen listeden yeniden açılır; bağlantı hatasında yazılan adet kaybolmaz.
-      if (h instanceof CikisYazilamadi || (h instanceof ApiHatasi && h.durum === 409)) kapat();
+      bildir('hata', kayitHatasi(h));
+      // Penceredeki adet ya da iş eskidiyse yenilenen listeden yeniden açılır; bağlantı hatasında yazılan kaybolmaz.
+      if (h instanceof ApiHatasi && h.durum === 409) kapat();
     },
     onSettled: () => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
-      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat'] });
     },
   });
-  const ipucu = siparis && enCok !== null ? (kalan !== null ? `Kalan ${tamMiktar(kalan, birim)} yeniden sevk talebi olur.` : `Çıkmayı bekleyen ${tamMiktar(enCok, birim)}. Azaltabilirsiniz.`)
-    : urun ? (enCok === null ? 'Emir bitmedi. Boş bırakılırsa eldeki kadarı çıkar.'
-    : kalan !== null ? `Kalan ${kalan} adet "Sevkiyata bırakılacak" olarak bu listede bekler.` : `Çıkmayı bekleyen ${enCok} adet. Azaltabilirsiniz.`)
-    : kalan !== null ? `Kalan ${kalan} adet bu listede bekler.`
-    : g.erken ? `Erken bırakılan ${enCok ?? 0} adet. Azaltabilirsiniz.` : `Üretilip henüz gönderilmeyen ${enCok ?? 0} adet. Azaltabilirsiniz.`;
-  const secenek = (tasima: Tasima, simge: 'truck' | 'building', ad: string) => (
-    <Dugme simge={simge} yukleniyor={k.isPending && k.variables === tasima} disabled={k.isPending || (tasima === 'firma' && !gecerli)} onClick={() => k.mutate(tasima)}>{ad}</Dugme>
+  const b = bilgi.data;
+  const eylemDugmesi = (eylem: Eylem, ad: string, simge: 'upload' | 'route', birincil: boolean, kapali: boolean) => (
+    <Dugme tur={birincil ? 'birincil' : undefined} simge={simge} yukleniyor={k.isPending && k.variables.eylem === eylem} disabled={kapali || k.isPending || b === undefined || secim.tasima === null}
+      onClick={() => { if (b !== undefined) k.mutate({ eylem, b }); }}>{ad}</Dugme>
   );
+  // Onaylı araçtaki yük planıyla gider; öteki "Bizim araç" gönderimi planı beklemez.
+  const gonderAdi = secim.tasima !== 'biz' || (b !== undefined && aracindaKalir(b, secim) && b.is?.onayli === true) ? (urun || siparis ? 'Sevk et' : 'Gönder') : 'Plansız gönder';
   return (
     <Pencere acik kapat={kapat} baslik={urun || siparis ? 'Sevk et' : 'Fasona gönder'}>
       <div className="tc-stok-form">
         <BilgiListesi satirlar={[
-          ...(siparis ? [] : [['Emir', g.emir] as const]), ['Parça', g.parca], ['Firma', g.firma],
+          ...(siparis || g.emirsiz === true ? [] : [['Emir', g.emir] as const]), ['Parça', g.parca], ['Firma', g.firma],
           ...(g.siparis === undefined ? [] : [['Sipariş', g.siparis ?? 'Sipariş yok'] as const]),
           ...(!adetYazilir && enCok !== null ? [['Gidecek adet', tamMiktar(enCok, birim)] as const] : []),
         ]} />
         {adetYazilir && (
           <Girdi etiket={siparis ? miktarEtiketi('Gidecek miktar', birim) : 'Gidecek adet'} inputMode={siparis ? 'decimal' : 'numeric'} value={metin} onChange={(e) => setMetin(e.target.value)} required={enCok !== null}
-            ipucu={ipucu} hata={okunan.hata === null ? undefined : enCok === null ? 'Tam sayı yazın ya da boş bırakın.' : okunan.hata} />
+            ipucu={miktarIpucu(g, kalan)} hata={okunan.hata === null ? undefined : enCok === null ? 'Tam sayı yazın ya da boş bırakın.' : okunan.hata} />
         )}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
-        {g.kalemId === null && (
-          <p className="tc-stok-bilgi">{cikisYapar ? 'Firma alırsa yazdığınız adet şimdi çıkar.' : 'Firma alırsa satır son çıkış bekler.'} Biz götürürsek satır "Sevk bekliyor" olur; araç yüklenince aynı satırdan Gönder denir, adet orada kesinleşir.</p>
-        )}
+        {g.emirsiz === true && <p className="tc-stok-bilgi">Üretim emri olmayan gönderim bölünmez; hepsi birlikte çıkar.</p>}
+        {bilgi.isError ? <DurumKutusu durum="hata" mesaj={kayitHatasi(bilgi.error)} yenile={() => void bilgi.refetch()} />
+          : b === undefined ? <DurumKutusu durum="yukleniyor" />
+          : <KimGoturuyor bilgi={b} secim={secim} sec={setDegisen} aracYazilir={cikisYapar} kapali={k.isPending} />}
+        {b !== undefined && gonderimUyarilari(b, secim, kalan === null ? null : tamMiktar(kalan, birim)).map((u) => <p key={u} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{u}</p>)}
+        {engel !== null && <p className={secim.tasima === null ? 'tc-stok-not' : 'tc-stok-bilgi tc-stok-bilgi-uyari'} role="status">{engel}</p>}
         <div className="tc-stok-eylem">
-          {/* Taşımanın varsayılanı yok: iki seçenek eşit ağırlıkta (yanlış seçim sevkiyatı yanıltır). */}
-          {g.kalemId === null
-            ? <>{secenek('biz', 'truck', 'Biz götürürüz')}{secenek('firma', 'building', 'Firma alır')}</>
-            : <Dugme tur="birincil" simge="upload" yukleniyor={k.isPending} disabled={!gecerli || !cikisYapar} onClick={() => k.mutate(null)}>{urun || siparis ? 'Sevk et' : 'Gönder'}</Dugme>}
+          {cikisYapar ? (
+            <>
+              {eylemDugmesi('gonder', gonderAdi, 'upload', true, engel !== null || (adetYazilir && okunan.hata !== null))}
+              {b !== undefined && planaBirakilir(b, secim) && eylemDugmesi('plana-birak', 'Araç planına bırak', 'route', false, false)}
+            </>
+          ) : g.kalemId === null ? eylemDugmesi('birak', secim.tasima === 'biz' ? 'Araç planına bırak' : 'Sevkiyata bırak', 'route', true, false)
+            : <p className="tc-stok-not">Çıkış yazma yetkiniz yok; çıkışı depo yazar.</p>}
         </div>
+        {!cikisYapar && g.kalemId === null && <p className="tc-stok-not">Çıkış yazma yetkiniz yok: parça bırakılır, çıkışı depo yazar.</p>}
       </div>
       {liste.pencere}
       {fazla.pencere}

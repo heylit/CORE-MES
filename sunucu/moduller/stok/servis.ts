@@ -18,6 +18,7 @@ export { ihtiyacaVerilen } from './servis/verilen.ts';
 export * from './servis/rezerve-paylastir.ts';
 export { kolAdimlariDegistiYansit } from './servis/kol-adimlari.ts';
 export * from './servis/dis-akis.ts';
+export * from './servis/depo-gonderim.ts';
 export * from './servis/uygunsuzluk-karari.ts';
 export * from './servis/uygunsuzluk-kapanisi.ts';
 export * from './servis/uygunsuzluk-ayirma.ts';
