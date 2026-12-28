@@ -3542,10 +3542,10 @@ async function kolBaslamaEngeli(
 }
 
 // UE-PB6, 6a, 6b: birleşme adımı, ona katılacak açık kol varken bitmez. 4694-1 a: bekleyen kolların hepsi hatalı parçaysa ve birleşme ileri
-// kayabiliyorsa biter; planlamanın kurduğu birleşme her zaman bekler.
+// kayabiliyorsa biter; arkada bitmemiş adım yoksa kol son adımı da kendisi yapar (5439). Planlamanın kurduğu birleşme her zaman bekler.
 async function birlesmeBitisi(
   db: Db, emirId: number, isEmri: IsEmriSatiri,
-): Promise<{ ihlal: string | null; kayma: { kolIdleri: number[]; hedef: IsEmriSatiri; kopya: IsEmriSatiri[]; adimlar: IsEmriSatiri[] } | null }> {
+): Promise<{ ihlal: string | null; kayma: { kolIdleri: number[]; hedef: IsEmriSatiri | null; kopya: IsEmriSatiri[]; adimlar: IsEmriSatiri[] } | null }> {
   const bekleyen = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).filter((p) => p.birlesmeOpNo === isEmri.opNo).map((p) => p.id);
   const ihlal = birlesmeBeklemeIhlali(isEmri, bekleyen.map(() => isEmri.opNo), 'bitir');
   if (ihlal === null) return { ihlal: null, kayma: null };
@@ -3573,7 +3573,7 @@ export async function birlesmeyiKaydir(db: Db, emirId: number, isEmri: IsEmriSat
   return null;
 }
 async function birlesmeyiYaz(
-  db: Db, emirId: number, eskiOpNo: number, kayma: { kolIdleri: readonly number[]; hedef: IsEmriSatiri; kopya: IsEmriSatiri[]; adimlar: readonly IsEmriSatiri[] }, kisiId: number,
+  db: Db, emirId: number, eskiOpNo: number, kayma: { kolIdleri: readonly number[]; hedef: IsEmriSatiri | null; kopya: IsEmriSatiri[]; adimlar: readonly IsEmriSatiri[] }, kisiId: number,
 ): Promise<void> {
   const opNo = new Map(kayma.adimlar.map((i) => [i.id, i.opNo]));
   for (const kolId of kayma.kolIdleri) {
@@ -3582,13 +3582,16 @@ async function birlesmeyiYaz(
     const kendi = [...await s.isEmirleriGetir(db, [kolId])].sort((a, b) => a.sira - b.sira);
     // Kopyanın üstteki öncülü kolda aynı OP'nin adımıdır (rework tekrarı); kolda yoksa kolun son adımı.
     const oncul = new Map([...opNo].flatMap(([id, op]) => { const a = kendi.find((i) => i.opNo === op) ?? kendi.at(-1); return a === undefined ? [] : [[id, a.id] as const]; }));
-    await adimlariKopyala(db, kisiId, kolId, kayma.kopya, (kendi.at(-1)?.sira ?? 0) + 1, 'atama', oncul);
-    if ((await s.birlesmePlaniYaz(db, kolId, kayma.hedef.opNo, kol.surum)) === null) throw eskiSurum();
+    // Son adımı kolda da bulunan parça (rework tekrarı) onu zaten yapacaktır; ikinci kopya açılmaz.
+    const kopya = kayma.hedef === null ? kayma.kopya.filter((i) => !kendi.some((k) => k.opNo === i.opNo)) : kayma.kopya;
+    await adimlariKopyala(db, kisiId, kolId, kopya, (kendi.at(-1)?.sira ?? 0) + 1, 'atama', oncul);
+    if ((await s.birlesmePlaniYaz(db, kolId, kayma.hedef?.opNo ?? null, kol.surum)) === null) throw eskiSurum();
     // 5058: parça bu adımları kendi kolunda yapacak; malzemeleri de kola geçer ("Ayrı ilerler"deki gibi, 5022).
-    await kolAdimlariDegistiBildir(db, { uretimEmriId: emirId, kolEmirId: kolId, opNolari: kayma.kopya.map((i) => i.opNo), geri: false, kisiId });
+    await kolAdimlariDegistiBildir(db, { uretimEmriId: emirId, kolEmirId: kolId, opNolari: kopya.map((i) => i.opNo), geri: false, kisiId });
+    if (kayma.hedef === null) await siradakiIstasyonuYaz(db, kolId);
     await denetimYaz(db, {
       kisiId, yontem: 'POST', yol: '/uretim-emirleri/birlesme-kaydi', parametre: {}, modul: 'uretim-emirleri',
-      govde: { uretimEmriId: emirId, isEmriId: kayma.adimlar.find((i) => i.opNo === eskiOpNo)?.id ?? null, kolEmirId: kolId, eskiBirlesmeOpNo: eskiOpNo, yeniBirlesmeOpNo: kayma.hedef.opNo, neden: 'hatalı parça gelmeden adım bitti' },
+      govde: { uretimEmriId: emirId, isEmriId: kayma.adimlar.find((i) => i.opNo === eskiOpNo)?.id ?? null, kolEmirId: kolId, eskiBirlesmeOpNo: eskiOpNo, yeniBirlesmeOpNo: kayma.hedef?.opNo ?? null, neden: 'hatalı parça gelmeden adım bitti' },
     });
   }
   await isEmirleriDegistiBildir(db, { uretimEmriId: emirId, kisiId });
@@ -3738,7 +3741,13 @@ const acikKolBirlesmeleri = async (db: Db, emirId: number): Promise<number[]> =>
 // Kolun katılması üstü de yazar: komut kolu kilitlemeden önce üstü kilitler (bölme, birleştirme ve plan da üst, sonra kol sırasıyla
 // kilitler; ters sıra karşılıklı beklemeye yol açardı).
 // 4282: son partinin bitişi üst kaydı da yazar (ustKaydiKapat); aynı sırayla üst kayıt partiden önce kilitlenir.
+// 5439: üste katılmayacak hatalı kol da ana emri sonuçlandırır. Zincir en üstten kilitlenmezse aynı anda biten iki son kol ötekini açık görür
+// ve emrin tamamlandığı hiç bildirilmez.
+export const hataliZinciriKilitle = async (db: Db, emirId: number): Promise<void> => {
+  for (const id of await s.hataliKolunUstleri(db, emirId)) await s.ustEmirBul(db, id, true);
+};
 export async function ustuOnceKilitle(db: Db, emirId: number): Promise<void> {
+  await hataliZinciriKilitle(db, emirId);
   const e = await s.ustEmirBul(db, emirId);
   if (e === null || e.ustEmirId === null) return;
   if (e.birlesmeOpNo !== null || (await s.ustEmirBul(db, e.ustEmirId))?.ustKayit === true) await s.ustEmirBul(db, e.ustEmirId, true);
@@ -3747,6 +3756,7 @@ export async function ustuOnceKilitle(db: Db, emirId: number): Promise<void> {
 // 4976: iptal (arşive alma dahil) kolun ayrılanını birleşme planı olmasa da üstüne taşır, üst emri orada kilitler. Üst burada kilitlenmezse
 // ayrılan satırını tutup üstü beklerken, üstü tutup ayrılanı bekleyen sayımla karşılıklı beklerdi.
 export async function iptaldeUstuKilitle(db: Db, emirId: number): Promise<void> {
+  await hataliZinciriKilitle(db, emirId);
   const e = await s.ustEmirBul(db, emirId);
   if (e !== null && e.ustEmirId !== null) await s.ustEmirBul(db, e.ustEmirId, true);
   if (e !== null && e.parcaEmirId !== null && e.parcaEmirId !== e.ustEmirId) await s.ustEmirBul(db, e.parcaEmirId, true);
