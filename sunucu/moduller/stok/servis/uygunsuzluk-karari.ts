@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { binde, type KararNeti, type KararTasimasi } from '../kurallar.ts';
+import { binde, bindenMetin, type KararNeti, type KararTasimasi } from '../kurallar.ts';
 import { ayniLot, type KararYeri, type LotPayi, type LotYeri, type RedHareketi, type RedPayi, redPaylari, type RedUcu, type RedYeri, uygunsuzluksuzHal } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { kaliteDegistir } from './hareket.ts';
@@ -59,7 +59,15 @@ export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, p
   if (paylar.some((p) => p.uretimEmriId === null)) {
     tasimalar.push(...(await sorgular.kaliteTasimalari(db, malzemeId, statuId, 'red')).map((t) => ({ ...t, uretimEmriId: null })));
   }
-  return { ...uygunsuzluksuzHal(satirlar, await sorgular.kaliteNetleri(db, malzemeId, statuId, 'karar_bekliyor'), paylar), tasimalar };
+  const netler = await sorgular.kaliteNetleri(db, malzemeId, statuId, 'karar_bekliyor');
+  // İşsiz payın önünden sonraki adımda sayılan, sayan işin netinden düşer: sayım kırmızıdan yazılmıştır, işin kırmızı neti eksidedir.
+  if (paylar.some((p) => p.uretimEmriId === null)) {
+    for (const k of (await sorgular.kaliteNetleri(db, malzemeId, statuId, 'red')).filter((x) => binde(x.net) < 0n)) {
+      const n = netler.find((x) => x.uretimEmriId === k.uretimEmriId && ayniLot(x, k));
+      if (n !== undefined) n.net = bindenMetin(binde(n.net) + binde(k.net));
+    }
+  }
+  return { ...uygunsuzluksuzHal(satirlar, netler, paylar), tasimalar };
 }
 
 // Karar işlenirken stokta bekler görünmesi gereken parça uygunsuzluktaysa önce oradan çekilir, karar bugünkü yoluyla yazılır, serbest kalan aynı
