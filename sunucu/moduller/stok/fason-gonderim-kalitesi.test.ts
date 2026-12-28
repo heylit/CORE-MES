@@ -4,11 +4,11 @@ import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 
-// 5432: fasona önce serbest, sonra şartlı parça gider. Uygunsuz ve kararını bekleyen parça hammaddesi rotada yazılı işte (girdili) hiç gitmez,
-// yazılı olmayanda (girdisiz) ancak ikisi de yetmeyince gider (4800 K2). Veriler uydurmadır (ORN-).
+// 5432: fasona önce serbest, sonra şartlı parça gider; uygunsuz ve kararını bekleyen parça hiç gitmez. Sağlam yetmeyince olan
+// fason-kotu-parca.test.ts'tedir. Veriler uydurmadır (ORN-).
 type Adet = Partial<Record<KaliteDurumu, number>>;
 describe('fasona giden parçanın kalitesi (gerçek PostgreSQL)', { timeout: 200_000 }, () => {
-  const { o, istek, olur, uretilen, cevir, firma, gidis, gonder, duzelt, yerde, istasyonda, denge, oda, rafaKoy, donus } = sartliFasonOrtami('stok_fason_gonderim_kalitesi');
+  const { o, istek, olur, uretilen, cevir, firma, firmaKonumu, gidis, gonder, duzelt, yerde, istasyonda, denge, oda, rafaKoy, donus } = sartliFasonOrtami('stok_fason_gonderim_kalitesi');
   const adet = (e: Emir, a: Adet): Adet => Object.fromEntries(Object.entries(a).map(([k, n]) => [k, n / e.birim]));
   const yerler = async (e: Emir, f: number): Promise<{ istasyon: Adet; firma: Adet }> => ({ istasyon: adet(e, await istasyonda(e)), firma: adet(e, await yerde(e, { firma: f }, e.parti)) });
 
@@ -24,8 +24,8 @@ describe('fasona giden parçanın kalitesi (gerçek PostgreSQL)', { timeout: 200
         assert.deepEqual(await yerler(e, f), { istasyon: { serbest: 5, [kalite]: 3 }, firma: { serbest: 2 } });
         assert.equal((await gonder(e, 5))[0], 0);
         assert.deepEqual(await yerler(e, f), { istasyon: { [kalite]: 3 }, firma: { serbest: 7 } });
-        assert.equal((await gonder(e, 2))[0], rota === 'girdili' ? 2 : 0);
-        assert.deepEqual(await yerler(e, f), rota === 'girdili' ? { istasyon: { [kalite]: 3 }, firma: { serbest: 7 } } : { istasyon: { [kalite]: 1 }, firma: { serbest: 7, [kalite]: 2 } });
+        assert.equal((await gidis(e, 2)).durum, 409);
+        assert.deepEqual(await yerler(e, f), { istasyon: { [kalite]: 3 }, firma: { serbest: 7 } });
         await denge();
       });
       test(`${kalite} parça kararla serbest kalınca öteki sağlam gibi gider: ${rota}`, async () => {
@@ -77,7 +77,7 @@ describe('fasona giden parçanın kalitesi (gerçek PostgreSQL)', { timeout: 200
       await denge();
     });
   }
-  test('kırmızı, depodaki şartlıdan da sonra gider; parça parça gönderimde de sıra aynıdır', async () => {
+  test('depodaki şartlı da giderken kırmızı gitmez; parça parça gönderimde de aynıdır', async () => {
     for (const gidisler of [[7], [2, 5]]) {
       const f = await firma();
       const e = await uretilen({ firma: f, rota: 'girdisiz' }, 5, 2, { red: 3 });
@@ -85,8 +85,8 @@ describe('fasona giden parçanın kalitesi (gerçek PostgreSQL)', { timeout: 200
       await rafaKoy(e, raf, 2, 'sartli');
       for (const n of gidisler) assert.equal((await gonder(e, n))[0], 0);
       assert.deepEqual(await yerler(e, f), { istasyon: { red: 3 }, firma: { serbest: 5, sartli: 2 } });
-      assert.equal((await gonder(e, 1))[0], 0);
-      assert.deepEqual(await yerler(e, f), { istasyon: { red: 2 }, firma: { serbest: 5, sartli: 2, red: 1 } });
+      assert.equal((await gidis(e, 1)).durum, 409);
+      assert.deepEqual(await yerler(e, f), { istasyon: { red: 3 }, firma: { serbest: 5, sartli: 2 } });
     }
     await denge();
   });
@@ -104,15 +104,21 @@ describe('fasona giden parçanın kalitesi (gerçek PostgreSQL)', { timeout: 200
       await cevir(kabuldeki, yer.konum, 'serbest', kalite, 3);
       assert.equal((await gonder(e, 2, {}, e.op30))[0], 0);
       assert.deepEqual(adet(e, await yerde(e, { firma: f2 })), { serbest: 2 });
-      assert.equal((await gonder(e, 8, {}, e.op30))[0], kalite === 'sartli' ? 0 : 3);
+      if (kalite !== 'sartli') {
+        const c = await gidis(e, 8, {}, e.op30);
+        assert.deepEqual([c.durum, (c.govde as { ayrinti?: { hazirAdet?: number } }).ayrinti?.hazirAdet], [409, 5]);
+      }
+      assert.equal((await gonder(e, kalite === 'sartli' ? 8 : 5, {}, e.op30))[0], 0);
       assert.deepEqual(adet(e, await yerde(e, { firma: f2 })), kalite === 'sartli' ? { serbest: 7, sartli: 3 } : { serbest: 7 });
       await denge();
     });
   }
-  test('karar bekleyenle giden parçanın dönüşü: hepsi kalitesiyle karantinaya girer, istasyonda parça kalmaz', async () => {
+  // Kırmızı parça bu kuraldan önce gitmiş ya da firmadayken kırmızı olmuş olabilir.
+  test('firmada kırmızısı olan işin dönüşü: hepsi kalitesiyle karantinaya girer, istasyonda parça kalmaz', async () => {
     const f = await firma();
-    const e = await uretilen({ firma: f, rota: 'girdisiz', model: 'karantina' }, 7, 0, { red: 3 });
+    const e = await uretilen({ firma: f, rota: 'girdisiz', model: 'karantina' }, 10, 0);
     assert.equal((await gonder(e, 10))[0], 0);
+    await cevir(e, await firmaKonumu(f, 'yolda'), 'serbest', 'red', 3);
     await olur(donus(e, 10));
     assert.deepEqual([await yerde(e, { firma: f }), await yerde(e, { tur: 'karantina' }, e.parti), await istasyonda(e)], [{}, { karar_bekliyor: 7, red: 3 }, {}]);
     await denge();
@@ -152,14 +158,5 @@ describe('fasona giden parçanın kalitesi (gerçek PostgreSQL)', { timeout: 200
     assert.equal((await gidis({ ...e, id, op20 }, 6)).govde.tasinamayan, 0);
     assert.deepEqual(await yerler(e, f), { istasyon: { sartli: 1, red: 3 }, firma: { serbest: 4, sartli: 2 } });
     await denge();
-  });
-  // En sonda: onaylı eksi satır bırakır, `denge` bundan sonra çağrılmaz.
-  for (const rota of ['girdisiz', 'girdili'] as const) test(`onaylı fazla gönderimde fazlası eksiye yazılır, girdisizde kırmızı eksiden önce gider: ${rota}`, async () => {
-    const f = await firma();
-    const e = await uretilen({ firma: f, rota }, 5, 0, { red: 3 });
-    const [tasinamayan] = await gonder(e, 10, { engelOnayi: true });
-    const giden = adet(e, await yerde(e, { firma: f }));
-    assert.deepEqual([tasinamayan, giden, (await istasyonda(e)).red ?? 0], rota === 'girdili' ? [3, { serbest: 7 }, 3 * e.birim] : [0, { serbest: 7, red: 3 }, 0]);
-    assert.equal((await istasyonda(e)).serbest, -2 * e.birim);
   });
 });

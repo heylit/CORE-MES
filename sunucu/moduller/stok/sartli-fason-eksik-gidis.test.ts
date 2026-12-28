@@ -4,13 +4,13 @@ import { sartliFasonOrtami, type Emir, type EmirGirdisi } from './sartli-fason-o
 import { FASON_TERS_LOT_YOK } from './servis/dis-akis.ts';
 
 // 4844: gidiş kaydı istasyonda parça yetmeyince taşınandan fazla yazılır. Düzeltme önce o taşınmamış adedi düşürür.
-// Girdili rotada gitmeyen parça istasyonda karar bekler; girdisiz rotada her kalite gittiği için parça stoğa hiç girmemiştir.
+// Girdili rotada gitmeyen parça istasyonda karar bekler (eski kayıt, 5432); girdisiz rotada parça stoğa hiç girmemiştir.
 describe('stok: eksik taşınmış fason gidişinin düzeltilmesi (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { o, ekle, istek, kisiler, uretilen, urunGir, cevir, firma, firmaKonumu, gonder, duzelt, olur, donus, muayene, yerde, istasyonda, denge } = sartliFasonOrtami('stok_sartli_fason_eksik');
+  const { o, ekle, istek, kisiler, uretilen, urunGir, cevir, firma, firmaKonumu, gonder, eskiEksikGidis, duzelt, olur, donus, muayene, yerde, istasyonda, denge } = sartliFasonOrtami('stok_sartli_fason_eksik');
 
   const eksikGiden = async (g: Partial<EmirGirdisi> & { firma: number }, serbest = 3, sartli = 0): Promise<[Emir, number]> => {
     const e = g.rota === 'girdisiz' ? await uretilen({ ...g, stoksuz: 1 }, serbest, sartli) : await uretilen(g, serbest, sartli, { karar_bekliyor: 1 });
-    const [eksik, h] = await gonder(e, serbest + sartli + 1);
+    const [eksik, h] = await (g.rota === 'girdisiz' ? gonder : eskiEksikGidis)(e, serbest + sartli + 1);
     assert.equal(eksik, 1);
     return [e, h];
   };
@@ -99,12 +99,12 @@ describe('stok: eksik taşınmış fason gidişinin düzeltilmesi (gerçek Postg
 
   test('4844 T7: etiketsiz eski gidişin taşınmamış adedi de önce düşer; taşımanın gidişi bilinemiyorsa durur', async () => {
     const f = await firma();
-    const [e, g] = await eksikGiden({ firma: f });
+    const [e, g] = await eksikGiden({ rota: 'girdisiz', firma: f });
     await etiketsiz(g);
     await olur(duzelt(e, g, 3));
-    assert.deepEqual([await yerde(e, { firma: f }), await kayit(g)], [{ serbest: 7.5 }, 3]);
+    assert.deepEqual([await yerde(e, { firma: f }), await kayit(g)], [{ serbest: 3 }, 3]);
     await olur(duzelt(e, g, 2));
-    assert.deepEqual(await yerde(e, { firma: f }), { serbest: 5 });
+    assert.deepEqual(await yerde(e, { firma: f }), { serbest: 2 });
     await degistir('stok_hareket_fisi', `UPDATE stok_hareket_fisi f SET islem_kimligi = (f.islem_kimligi::text::bigint + 1000000)::text::xid8 FROM stok_hareket_fisi_satiri hs JOIN stok_hareketi h ON h.id = hs.hareket_id
       WHERE hs.fis_id = f.id AND h.uretim_emri_id = $1 AND h.tur = 'transfer'`, [e.id]);
     const r = await duzelt(e, g, 1);
@@ -140,7 +140,7 @@ describe('stok: eksik taşınmış fason gidişinin düzeltilmesi (gerçek Postg
     const a = await uretilen({ firma: f }, 2, 0);
     await etiketsiz((await gonder(a, 2))[1]);
     const b = await uretilen({ firma: f, ist: a.ist, parti: a.parti }, 0, 0, { karar_bekliyor: 4 });
-    const [eksik, g] = await gonder(b, 4);
+    const [eksik, g] = await eskiEksikGidis(b, 4);
     const once = await hareketSayisi();
     await olur(duzelt(b, g, 0));
     assert.deepEqual([eksik, await kayit(g), await hareketSayisi() - once, await yerde(a, { firma: f })], [4, 0, 0, { serbest: 5 }]);
@@ -150,7 +150,7 @@ describe('stok: eksik taşınmış fason gidişinin düzeltilmesi (gerçek Postg
   test('4844 T12: aynı emrin iki gidişinden yalnız düzeltilenin taşınanına bakılır', async () => {
     const f = await firma();
     const e = await uretilen({ firma: f }, 3, 0, { karar_bekliyor: 3 });
-    const [eksik, ilk] = await gonder(e, 4);
+    const [eksik, ilk] = await eskiEksikGidis(e, 4);
     await cevir(e, e.ist.konum, 'karar_bekliyor', 'serbest', 2);
     const [tam, ikinci] = await gonder(e, 2);
     assert.deepEqual([eksik, tam, await yerde(e, { firma: f })], [1, 0, { serbest: 12.5 }]);

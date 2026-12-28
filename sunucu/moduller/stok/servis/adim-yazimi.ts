@@ -465,7 +465,7 @@ export async function uretimAdiminiGeriAl(db: Db, yazim: UretimYazimi, plan: Ure
       continue;
     }
     if (geri <= 0n) continue;
-    const alinan = await sarfiGeriAl(db, y, s.malzemeId, geri);
+    const alinan = await sarfiGeriAl(db, y, s, geri);
     if (s.tasinan === true && z?.malzemeId === s.malzemeId) await otekiSayiminEksisiniGeriAl(db, y, zincirinYeri(z, s.statuId, await kalanIstegi(s.miktar)), geri - alinan);
   }
   for (const [malzemeId, geri] of await dalParcalariniGeriAl(db, y, istekler, (m) => sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, m), 'uretime_sarf')) gelenler.set(malzemeId, (gelenler.get(malzemeId) ?? 0n) + geri);

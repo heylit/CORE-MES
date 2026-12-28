@@ -233,8 +233,11 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       "INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, 'ORN-D4-YM') RETURNING id", [baskaKart, e.id, yoneticiId]))!.id;
     await o().sahip.sorgu(
       "INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris, statu_id, kalite_durumu) VALUES ($1, $2, $3, 4, now(), NULL, 'serbest')", [baskaKart, b, baskaKartPartisi]);
-    const g = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 9 });
-    assert.deepEqual([g.durum, g.govde.tasinamayan], [200, 2], JSON.stringify(g.govde));
+    const gidis = (adet: number) => istek<{ tasinamayan?: number | null; ayrinti?: { hazirAdet?: number } }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet });
+    const ret = await gidis(9);
+    assert.deepEqual([ret.durum, ret.govde.ayrinti?.hazirAdet], [409, 7], 'karar bekleyen 2 parça varken 9 yazılmaz (5432)');
+    const g = await gidis(7);
+    assert.deepEqual([g.durum, g.govde.tasinamayan], [200, 0], JSON.stringify(g.govde));
     assert.equal(await bakiye('k.kod', `YLD-${String(f.firmaId)}`, e.id), 7, 'istasyondan 4, depodan 3');
     assert.deepEqual([await bakiye('k.tur', 'istasyon', e.id), await bakiye('k.id', b, e.id), await bakiye('k.id', a, e.id)], [0, 8, 2], 'B\'de yalnız başka statü ve başka kart (4 + 4) kalır; karar bekleyen depoda kalır');
     assert.equal(await bakiye('k.id', b, e2.id), 5, 'başka emrin parçası alınmaz');
