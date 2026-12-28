@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import { tamBolunur } from './elle-payi-kurallar.ts';
 import { ellePayiOrtami } from './elle-payi-ortak.test.ts';
+import { parcaIsleri } from './servis/parca-hazirla.ts';
 
 // 5430: adetle izlenen çubuktan birden çok parça çıkar; reçetedeki miktar çubuğun payıdır. A numaraları kabul maddeleridir. Veriler uydurmadır.
 describe('5430 çubuğun payıyla üretim (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
@@ -198,6 +200,40 @@ describe('5430 çubuğun payıyla üretim (gerçek PostgreSQL)', { timeout: 600_
       await dagit(butun.id, [3, 3, 4]);
       assert.deepEqual(await statuluAyrilan(butun), [2, 2, 3]);
     });
+  });
+});
+
+describe('5430 çubuktan kesilmiş parça depoda (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
+  const { o, istek, kur, basla, bitir, sayimYaz, tx, baskaIstasyona, yonetici } = ellePayiOrtami('stok_cubuk_depoda');
+  test('depocu parçayı adetle görür ve gönderir; istasyondaki son parça binde bir az dursa da eksik sayılmaz', async () => {
+    const k = await kur({ adet: 100, birAdet: '0.0175', stok: '2', birim: 'adet' });
+    await basla(k.id);
+    await sayimYaz(k.id, 99);
+    await bitir(k.id);
+    await baskaIstasyona(k.id);
+    const hedef = (await o().sahip.tek<{ i: number }>('SELECT istasyon_id AS i FROM uretim_emri WHERE id = $1', [k.id]))!.i;
+    const kart = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, 99, $2, $3, 'ORN-UL-CUBUK', 100) RETURNING id::int AS id", [k.id, k.ham, yonetici()]))!.id;
+    const lot = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no, refakat_partisi_id) VALUES ($1, $2, $3, $4, $5) RETURNING id::int AS id', [k.ham, k.id, yonetici(), 'ORN-CUBUK', kart]))!.id;
+    const bakiye = async (kalite: string): Promise<number> => (await o().sahip.tek<{ id: number }>(
+      `UPDATE stok_bakiye SET konum_id = (SELECT id FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1), parti_id = $2, kalite_durumu = $3
+        WHERE malzeme_id = $1 AND statu_id IS NOT NULL AND miktar > 0 RETURNING id::int AS id`, [k.ham, lot, kalite]))!.id;
+    await bakiye('karar_bekliyor');
+    assert.deepEqual((await tx((db) => parcaIsleri(db))).filter((x) => x.emirId === k.id).map((x) => x.miktar), ['100'], 'karar bekleyen de parçayla');
+    const bakiyeId = await bakiye('serbest');
+    const gorunen = async (): Promise<string> => (await istek<{ adet: string }>('yonetici', 'GET', `/stok/parca-hazirla/${String(bakiyeId)}?emir=${String(k.id)}`)).govde.adet;
+    assert.equal(await gorunen(), '100');
+    const okutulan = await istek<{ kartSatirlari: { miktar: string; birAdet?: number }[] }>('yonetici', 'GET', `/stok/teslim-kutusu/kod-coz?kod=RP:${String(kart)}`);
+    assert.deepEqual(okutulan.govde.kartSatirlari.map((x) => [x.miktar, x.birAdet]), [['1.750', 0.0175]], 'okutma cevabı parçanın payını taşır');
+    const { teslim } = (await istek<{ teslim: { id: number; surum: number; miktar: string } }>('yonetici', 'POST', '/stok/parca-hazirla', { bakiyeId, emirId: k.id, adet: '26', kaynakKimligi: randomUUID() })).govde;
+    assert.deepEqual([teslim.miktar, await gorunen()], ['0.455', '74']);
+    assert.equal((await istek('yonetici', 'POST', `/stok/teslimler/${String(teslim.id)}/teslim-al`, { surum: teslim.surum, alinan: teslim.miktar })).durum, 200);
+    await basla(k.id);
+    await sayimYaz(k.id, 24);
+    const duran = (await o().sahip.tek<{ m: string }>(
+      'SELECT b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum n ON n.id = b.konum_id WHERE b.malzeme_id = $1 AND n.istasyon_id = $2 ORDER BY b.statu_id LIMIT 1', [k.ham, hedef]))!.m;
+    assert.equal(duran, '0.017', '26. parça');
+    const h = await istek<{ eksikler: unknown[] }>('yonetici', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: k.id, istasyonId: hedef });
+    assert.deepEqual(h.govde.eksikler, []);
   });
 });
 
