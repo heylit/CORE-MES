@@ -81,15 +81,16 @@ test('karışık liste bir kerede yapışır, taslak kart olur; yeni kart redded
   } finally { await temizle(page, l); }
 });
 
-test('hammadde hücrelerden, parça revizyon, müşteri kodu ve yerlilikle açılır (5430)', async ({ page, ag, ac }, bilgi) => {
+test('hammadde hücrelerden, parça revizyon, müşteri kodu ve yerlilikle açılır; yeni hammadde adettir (5430)', async ({ page, ag, ac }, bilgi) => {
   const iz = izi(bilgi.project.name);
   const cap = String(CAP[bilgi.project.name]! + 400 + Number.parseInt(iz.slice(-4), 16) % 100);
   await ac('/malzemeler/toplu');
   await yapistir(page, 0, 'Malzeme türü', [
-    'Malzeme türü\tMalzeme / ad\tMalzeme cinsi\tForm\tKalite\tÖlçü\tDurum\tBirim\tResim no\tRevizyon\tMüşteri parça kodu\tYerlilik\tERP kodu',
-    `Hammadde\t\tPaslanmaz çelik\tYuvarlak çubuk\t1.4301\tØ${cap}x3000\t\tadet\t\t\t\t\t${iz}`,
-    `Mamul\t${iz} gövde\t\t\t\t\t\t\t${iz}-R\tB\t${iz}-M\t%60,5\t`,
+    'Malzeme türü\tMalzeme / ad\tMalzeme cinsi\tForm\tKalite\tÖlçü\tDurum\tResim no\tRevizyon\tMüşteri parça kodu\tYerlilik\tERP kodu',
+    `Hammadde\t\tPaslanmaz çelik\tYuvarlak çubuk\t1.4301\tØ${cap}x3000\t\t\t\t\t\t${iz}`,
+    `Mamul\t${iz} gövde\t\t\t\t\t\t${iz}-R\tB\t${iz}-M\t%60,5\t`,
   ].join('\n'));
+  await expect(await hucre(page, 0, 'Birim')).toContainText('adet');
   await page.getByRole('button', { name: 'Taslağa kaydet (2)' }).click();
   await expect(page.getByText('2 malzeme taslağa düştü.')).toBeVisible();
   const l = await kartlar(page, iz);

@@ -2,6 +2,8 @@
 export const YOK = '—';
 
 const sayiBicimi = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
+// Reçete miktarı dört ondalık tutulur; üçe yuvarlanan pay (0,0147) yanlış okunur.
+const miktarBicimi = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 });
 const tarihBicimi = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const zamanBicimi = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -9,7 +11,7 @@ export const sayi = (v: number | null | undefined): string => (v === null || v =
 
 // Miktar ve birim ("12,5 kg"); birim yoksa yalnız sayı.
 export const miktar = (v: number | null | undefined, birim: string | null | undefined): string =>
-  (v === null || v === undefined || !Number.isFinite(v) ? YOK : `${sayiBicimi.format(v)}${birim ? ` ${birim}` : ''}`);
+  (v === null || v === undefined || !Number.isFinite(v) ? YOK : `${miktarBicimi.format(v)}${birim ? ` ${birim}` : ''}`);
 
 // Dakika ("90 dk"); süreler sunucuda dakikadır.
 export const dakika = (v: number | null | undefined): string => (v === null || v === undefined || !Number.isFinite(v) ? YOK : `${sayiBicimi.format(v)} dk`);

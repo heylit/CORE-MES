@@ -1295,7 +1295,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         const gelenler: TeslimHam[] = [];
         const yoldakiler = lotId === null ? [] : await sorgular.refakatYoldakiTeslimleri(db, r.uretimEmriId, lotId);
         for (const x of await banaGelenler(db, k, yoldakiler)) if (await teslimAlabilir(db, k, x)) gelenler.push(x);
-        const okunanSatirlar = await refakatKartSatirlari(db, r.id);
+        const okunanSatirlar = await satirlariOlc(db, (await refakatKartSatirlari(db, r.id)).map((x) => ({ ...x, uretimEmriId: r.uretimEmriId })));
         // 5417: sıradaki adımı depocunun kartı ve numaralı lotun "Teslim et"i okur; ötekilerde rota okunmaz.
         const depoKarti = depocu && refakat.durum !== 'iptal';
         const siradakiOku = depoKarti || (r.uretimLotNo !== null && m.yerler.length > 0) ? await kartSiradakileri(db, r, [...m.yerler, ...okunanSatirlar]) : null;

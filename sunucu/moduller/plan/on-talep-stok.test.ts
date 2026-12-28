@@ -120,6 +120,29 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     assert.equal(await istenen(ham2), null);
   });
 
+  test('5430: çubuğun payıyla ihtiyaç kesirli istenir; bütün çubuk siparişi ve kabulü kapatır, artan sonraki işe düşer', async () => {
+    const ham = await kartAc('hammadde');
+    const isAc = async (): Promise<void> => {
+      await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 0.0175, fireYuzde: 0 }] })], 100);
+      await canliyaAl(await taslaktaOner());
+    };
+    await isAc();
+    const o = await onTalep(ham);
+    assert.deepEqual([o?.miktar, o?.birim, o?.dagilim?.map((d) => d.miktar)], [1.75, 'adet', [1.75]]);
+    const satir = await siparisVer(ham, '2');
+    assert.equal(await istenen(ham), null, 'yoldaki 2 çubuk 1,75 ihtiyacı karşılar');
+    await malKabul(ham, '2', satir);
+    assert.equal(await istenen(ham), null);
+    await isAc();
+    assert.equal(await istenen(ham), 1.5, 'artan 0,25 çubuk ikinci işe sayılır');
+    // Talep kesirli açılabilir: satın alan bütün çubuğa kendisi çıkarır.
+    await tamam(c.yonetici, 'POST', '/satin-alma-talepleri/hizli-ac', {
+      id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      kalemler: [{ ad: '', birim: '', miktar: '1.5', malzemeNo: ham, uygulananMalzemeNo: null, isEmriId: null }],
+    });
+    assert.equal(await istenen(ham), null);
+  });
+
   test('K7: stok önce erken emre düşer, kırılım kalan emri gösterir', async () => {
     const ham = await kartAc('hammadde');
     const adim = () => yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 10, fireYuzde: 0 }] });

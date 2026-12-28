@@ -7,7 +7,7 @@ type BirAdet = number | undefined;
 export interface Olcu { birAdet?: number | undefined; birim?: string | undefined }
 
 // Stok üç ondalığa yukarı yuvarlanır; o kadarlık fark tam parçayı "2,997 adet" göstermesin.
-function parcaSayisi(miktar: string, birAdet: number): number {
+export function parcaSayisi(miktar: string | number, birAdet: number): number {
   const n = Number(miktar) / birAdet;
   const tam = Math.round(n);
   return Math.abs(n - tam) <= Math.min(0.49, Math.max(0.01, 0.0011 / birAdet)) ? tam : Math.round(n * 1000) / 1000;
@@ -18,6 +18,11 @@ export const adetSayisi = (miktar: string, { birAdet }: Olcu): string => miktarM
 export const adetMetni = (miktar: string, x: Olcu): string => {
   const birim = x.birAdet === undefined ? x.birim : 'adet';
   return birim === undefined ? adetSayisi(miktar, x) : `${adetSayisi(miktar, x)} ${birim}`;
+};
+// İşin girdisi: adetle izlenen çubuktan yapılmış ara adım parçası çubukla değil parçayla sayılır (1,75 çubuk 100 parça); ötekiler kendi biriminde.
+export const girdiOlcusu = (m: { birim: string | null; birAdet: string; tasinan: boolean }): Olcu => {
+  const bir = Number(m.birAdet);
+  return m.tasinan && bir > 0 && bir !== 1 && m.birim?.trim().toLocaleLowerCase('tr') === 'adet' ? { birAdet: bir } : { birim: m.birim || undefined };
 };
 export const kutuAdi = (on: string, x: Olcu): string => (x.birAdet === undefined && x.birim !== undefined ? `${on} miktar (${x.birim})` : `${on} adet`);
 // Kutuya binlik ayırıcısız yazılır ("2.000" değil "2000"); stokMiktari geri çevirir.
