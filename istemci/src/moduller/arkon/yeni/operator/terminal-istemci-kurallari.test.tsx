@@ -45,7 +45,7 @@ function kur(kipler: Record<string, string> | null, target: number, talimat: unk
     }
     if (a.endsWith('/oturum/cihaz')) return new Response(JSON.stringify({ ortak: false }), { status: 200 });
     if (a.endsWith('/uretim-emirleri/79/talimat-atlama')) { atlama.push(JSON.parse(String(istek?.body))); return new Response(JSON.stringify({ kayitId: 1 }), { status: 200 }); }
-    if (/\/uretim-emirleri\/79$/.test(a)) return new Response(JSON.stringify({ adimlar: talimat }), { status: 200 });
+    if (/\/uretim-emirleri\/79(\?isEmriId=\d+)?$/.test(a)) return new Response(JSON.stringify({ adimlar: talimat }), { status: 200 });
     return asil(adres, istek);
   });
   arkonAc('/uretim-terminali');
@@ -197,8 +197,44 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
     await baslat(istekler);
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
-    await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]); }, { timeout: 10000 });
+    await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1], isEmriId: 790 }]); }, { timeout: 10000 });
   }, 40000);
+
+  // 5428: emrin sıradaki operasyonu değişince ekrandaki işin talimatı değişmez. Sahte sunucu, iş emri göndermeyen isteğe gerçeği gibi
+  // sıradaki operasyonun maddelerini verir.
+  it('operasyon bitince ekranda kendi maddeleri kalır; sonraki operasyonunki ne listede ne "Şimdi"de, sayfa yenilenince de', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec', [TALIMAT]: 'sor' }, 20);
+    const biten = [{ ...adim(1, 'ORN aparatı bağla', 'on_hazirlik'), tamam: true }, { ...adim(2, 'ORN talaşı temizle', 'bitis'), tamam: true }];
+    const sonraki = [adim(3, 'ORN kutula', 'on_hazirlik'), adim(4, 'ORN etiketle', 'bitis')];
+    const istenen: string[] = [];
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      const m = /\/uretim-emirleri\/79(?:\?isEmriId=(\d+))?$/.exec(String(adres));
+      if (m === null) return asil(adres, istek);
+      istenen.push(m[1] ?? 'yok');
+      const bitti = olaylar(istekler).some((e) => e.state === 'done');
+      return new Response(JSON.stringify({ adimlar: m[1] === '790' || (m[1] === undefined && !bitti) ? biten : sonraki }), { status: 200 });
+    });
+    const denetle = async (acikMadde: string) => {
+      const akis = within(await screen.findByRole('navigation', { name: /^İşin adımları: / }, { timeout: 10000 }));
+      fireEvent.click(await akis.findByRole('button', { name: /^Hazırlık/ }, { timeout: 10000 }));
+      expect(await screen.findByText(acikMadde, undefined, { timeout: 10000 })).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/ORN kutula|ORN etiketle/);
+      expect(screen.getAllByRole('button', { name: /işareti kaldır/ }).length).toBeGreaterThan(0);
+    };
+    await baslat(istekler);
+    await bitir();
+    await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => { expect(olaylar(istekler).at(-1)?.state).toBe('done'); }, { timeout: 10000 });
+    await denetle('ORN talaşı temizle');
+    cleanup();
+    arkonAc('/uretim-terminali');
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-79/ }, { timeout: 10000 })).toBeTruthy();
+    // Sahte sunucu işin sonucunu saklamaz: yenilenen ekranda iş başlamamış görünür, "Başlamadan önce" grubu açıktır.
+    await denetle('ORN aparatı bağla');
+    expect(new Set(istenen)).toEqual(new Set(['790']));
+  }, 60000);
 
   it('Durdur: pencerede "Yine de başlat" yok, iş başlamaz', async () => {
     const { istekler, atlama } = kur({ [TALIMAT]: 'durdur' }, 20, ONCE);
@@ -230,7 +266,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'İşi başlat' }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'baslat', gerekce: 'ORN aparat başka tezgahta', ayrinti: 'ORN aparatı bağla' }]);
-    expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]);
+    expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1], isEmriId: 790 }]);
   }, 40000);
 
   it('Gerekçeyle geç: bitirirken eksik "Bitince" maddesi gerekçe ister (talimat-eksigi, bitir)', async () => {
