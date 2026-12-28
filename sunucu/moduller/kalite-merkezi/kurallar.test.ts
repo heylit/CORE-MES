@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KM_KIMLIK_BICIMI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { onayAlaniDegisiyor as ekranOnayDegisiyor } from '../../../istemci/src/moduller/kalite-merkezi/yeni/kurallar.ts';
-import { GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu } from './kurallar.ts';
+import { ayrilacakMiktar, GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, icerikReddi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu } from './kurallar.ts';
 import { IADE_KARARI_ADI } from './iade-karari-kurallar.ts';
 
 describe('Kalite Merkezi kuralları', () => {
@@ -208,6 +208,26 @@ describe('Kalite Merkezi kuralları', () => {
     assert.deepEqual(karantinaIstegi('ncr', n('L-1', ''), n('L-2', '')), { lotNo: 'L-2', emirNo: null }, 'lot değişti');
     assert.deepEqual(karantinaIstegi('ncr', n('L-1', '', 'Kapalı'), n('L-1', '')), { lotNo: 'L-1', emirNo: null }, 'yeniden açıldı');
     assert.equal(karantinaIstegi('insp', null, n('L-1', 'E-7')), null, 'başka koleksiyon');
+    for (const degisen of [{ parcaNo: 'P-2' }, { miktar: '8' }, { miktar: '' }]) {
+      assert.deepEqual(karantinaIstegi('ncr', { ...n('L-1', ''), miktar: '5' }, { ...n('L-1', ''), miktar: '5', ...degisen }), { lotNo: 'L-1', emirNo: null }, JSON.stringify(degisen));
+    }
+    assert.equal(karantinaIstegi('ncr', { ...n('L-1', ''), miktar: '5' }, { ...n('L-1', ''), miktar: 5, durum: 'DÖF açıldı' }), null, 'miktarın yalnız yazılışı değişti');
+  });
+
+  test('KM-5399-2 daha ayrılacak miktar: kayıttaki eksi bu kaydın ayırdığı; eksiye düşmez, boşsa ve daha önce ayrılmadıysa lotun hepsi', () => {
+    for (const [miktar, ayrilan, beklenen] of [
+      ['5', 0n, 5000n], ['8', 5000n, 3000n], ['12,5', 12_000n, 500n], ['5', 5000n, 0n], ['5', 13_000n, 0n], [0, 0n, 0n], ['0', 5000n, 0n],
+      ['', 0n, null], [null, 0n, null], [undefined, 5000n, 0n], ['-3', 0n, 0n], ['5 adet', 0n, 0n],
+    ] as const) assert.equal(ayrilacakMiktar(miktar, ayrilan), beklenen, `${String(miktar)} / ${String(ayrilan)}`);
+  });
+
+  test('KM-5399-2 okunamayan miktar yazılırken ve stok yeniden aranacakken reddedilir; not, durum, kapanış ve arşivde eski kayıt geçer', () => {
+    const ret = (onceki: Record<string, unknown> | null, g: Record<string, unknown>) => icerikReddi('ncr', onceki, g, '2026-12-28')?.alan ?? null;
+    const eski = { durum: 'Açık', lot: 'L-1', emir: '', parcaNo: 'P-1', miktar: '-3' };
+    for (const miktar of ['-3', -1, '5.1234', '5 adet', '1.2.3']) assert.equal(ret(null, { ...eski, miktar }), 'miktar', String(miktar));
+    for (const miktar of ['', null, undefined, 0, '0', 5, '5', '5,125', '12.5']) assert.equal(ret(null, { ...eski, miktar }), null, String(miktar));
+    for (const degisen of [{ lot: 'L-2' }, { emir: 'E-7' }, { parcaNo: 'P-2' }, { miktar: '-4' }]) assert.equal(ret(eski, { ...eski, ...degisen }), 'miktar', JSON.stringify(degisen));
+    for (const degisen of [{ tanim: 'çizik' }, { durum: 'DÖF açıldı' }, { lot: '' }, { arsiv: true }, { durum: 'Kapalı', mrb: 'Hurda' }]) assert.equal(ret(eski, { ...eski, ...degisen }), null, JSON.stringify(degisen));
   });
 
   // 329 a: ölçü aletlerinin tek kaynağı Kalibrasyon; uygulamanın cihaz listesi ondan gelir, eski `dev` kayıtları silinmez.
