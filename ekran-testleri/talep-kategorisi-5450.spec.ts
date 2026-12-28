@@ -1,4 +1,4 @@
-import type { Talebim, TalepOnayAdimi, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { ProjeSecenekleriCevabi, Talebim, TalepOnayAdimi, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KategoriAyarlariCevabi } from '#paylasilan/sozlesme/satin-alma-kategori.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
@@ -53,6 +53,8 @@ test.describe('Talep formu', () => {
   test.use({ hesap: 'ornek.planlama' });
 
   test('gönderilmeyince neden ekranda: eksik alan ve sunucunun reddi', async ({ page, ac }) => {
+    // Örnek veride aktif proje yoktur; seçenek cevaptan gelir ki başka testin açtığı projeye bağlı kalınmasın.
+    await page.route('**/api/satin-alma-talepleri/proje-secenekleri', (r) => r.fulfill({ json: { projeler: [{ id: 5450, kod: '26-ORN-005', ad: 'ORN gövde' }] } satisfies ProjeSecenekleriCevabi }));
     await page.route('**/api/satin-alma-talepleri/hizli-ac', (r) => r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN sunucu talebi reddetti.' } }));
     await ac('/taleplerim?bolum=yeni');
     const gonder = page.getByRole('button', { name: 'Talebi gönder' });
