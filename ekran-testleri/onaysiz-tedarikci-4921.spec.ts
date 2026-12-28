@@ -40,7 +40,7 @@ async function onayliTalep(sa: APIRequestContext): Promise<{ id: string; no: str
       const a = await (await sa.get('/api/satin-alma-acilis')).json() as AcilisCevabi;
       return { t: a.talepler.find((x) => x.id === id)!, a };
     };
-    await yaz(mudur, `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: (await oku()).t.surum });
+    await yaz(mudur, `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: (await oku()).t.surum });
     const { t, a } = await oku();
     const f = await tedarikci(sa);
     const teklif = {

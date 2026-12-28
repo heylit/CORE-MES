@@ -64,7 +64,7 @@ async function talepVer({ i, r }: Kurulum, malzemeNo: number, miktar: number) {
   const id = randomUUID();
   await i.yaz('ornek.depo', '/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: r.kod('talep'), kalemler: [{ malzemeNo, ad: '', birim: '', miktar: String(miktar), aciklama: '' }] });
   const t = talepBul(await i.oku('ornek.satinalma', '/satin-alma-acilis'), id);
-  return t.durum === 'talep_onayda' ? talepOku(await i.yaz('ornek.mudur', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: t.surum })) : t;
+  return t.durum === 'talep_onayda' ? talepOku(await i.yaz('ornek.mudur', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: t.surum })) : t;
 }
 
 async function teklifiOnaylat(kurulum: Kurulum, malzemeNo: number, miktar: number, tedarikci: Tedarikci) {

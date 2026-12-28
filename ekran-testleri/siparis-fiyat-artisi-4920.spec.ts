@@ -40,7 +40,7 @@ test('fiyat onayı ve sipariş fiyat artışı aynı pencereden onaylanır; sat�
       const a = await (await sa.get('/api/satin-alma-acilis')).json() as AcilisCevabi;
       return { t: a.talepler.find((x) => x.id === id)!, a };
     };
-    await yaz(page.request, `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: (await oku()).t.surum });
+    await yaz(page.request, `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: (await oku()).t.surum });
     const { t, a } = await oku();
     const firmalar = [await tedarikci(sa), await tedarikci(sa)];
     const kalemId = t.kalemler[0]!.id;

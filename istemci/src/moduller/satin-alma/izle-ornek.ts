@@ -24,9 +24,9 @@ const kalem = (ad: string, miktar: string, birim: string, kartBekliyor: boolean)
 
 const SABIT: Readonly<Record<string, unknown>> = {
   '/satin-alma-acik-emirler': { emirler: [] },
-  // Tek kategorisi olan kişide kategori seçili gelir.
+  // Tek kategorisi olan kişide kategori, takımhane talebinde yılın genel projesi seçili gelir.
   '/satin-alma-talepleri/kategori-secenekleri': {
-    kategoriler: [{ onKod: 'TKM', ad: 'Takımhane', aciklama: 'Kesici takım, tutucu, aparat', tur: 'malzeme', siradakiNo: 'TKM-2026-001', sorumlu: null }], acilamaNedeni: null,
+    kategoriler: [{ onKod: 'TKM', ad: 'Takımhane', aciklama: 'Kesici takım, tutucu, aparat', tur: 'malzeme', siradakiNo: 'TKM-2026-001', sorumlu: null, genelProje: { id: 21, kod: 'ORN-GEN', ad: 'ORN genel giderler' } }], acilamaNedeni: null,
   } satisfies TalepKategorileriCevabi,
   '/satin-alma-talepleri/proje-secenekleri': { projeler: [] },
   '/satin-alma-menu-sayaclari': { 'dis-operasyonlar': null, talepler: null, onaylar: null, malzemeler: null, tedarikciler: null, raporlar: null, ayarlar: null },
