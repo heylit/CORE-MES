@@ -13,6 +13,7 @@ import { DEVREYE_STOK_DEGISTI, girdiAdaylari, istasyonKonumu, yerAdlari } from '
 import { tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
 import { rezerveDegistir, rezerveyiAsmasin } from './uretim.ts';
+import { yoldakiniKoru } from './yoldaki.ts';
 
 // 4760 D4: devreye almanın yazdığı stok satırının düzeltmesi. Eski hareket geri alınır, yenisi aynı fişe yazılır; karara bağlanan adet değişmez.
 export const DUZELTME_YALNIZ_YONETICI = 'Devreye alma fişini yalnız yönetici düzeltir.';
@@ -89,8 +90,13 @@ export async function devreyeHareketiDuzelt(db: Db, kisiId: number, id: number, 
   const hareketId = await korumali(async () => {
     for (const m of [...new Set([h.malzemeId, yer.malzemeId])].sort((a, b) => a - b)) await sorgular.rezerveKilidi(db, m);
     await siraliKilitle(db, { malzemeId: h.malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId }, { malzemeId: yer.malzemeId, konumId: yer.konumId, partiId: yer.partiId, statuId: h.statuId });
+    const cikis = h.tur === 'cikis';
+    await yoldakiniKoru(db, [
+      { malzemeId: h.malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: 'serbest', fark: cikis ? eski : -eski },
+      { ...yer, statuId: h.statuId, kaliteDurumu: 'serbest', fark: cikis ? -yeni : yeni },
+    ]);
     const geriAl = (): Promise<number> => tersCevir(db, kisiId, h.id, false, `Devreye alma düzeltmesi · ${malzemeFisiNo({ id: h.fisId, tur: h.fisTuru })}`);
-    return h.tur === 'cikis' ? cikisDuzelt(db, { h, yer, miktar: g.miktar, kisiId, acik, geriAl }) : girisDuzelt(db, { h, miktar: g.miktar, kisiId, geriAl });
+    return cikis ? cikisDuzelt(db, { h, yer, miktar: g.miktar, kisiId, acik, geriAl }) : girisDuzelt(db, { h, miktar: g.miktar, kisiId, geriAl });
   });
   await sorgular.akisAyarla(db, '');
   await sorgular.devreyeDuzeltmesiYaz(db, { eskiHareketId: h.id, yeniHareketId: hareketId, asilHareketId: h.asilId, gerekce: g.gerekce, kisiId });

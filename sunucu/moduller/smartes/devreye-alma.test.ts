@@ -1320,6 +1320,27 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     await satirReddi(g, { miktar: '10' }, 409, /geri alınmış/);
   });
 
+  test('düzeltme yola çıkmış malzemeyi ve parçayı yerinden almaz; serbest kalan kadar düzeltilir', async () => {
+    const u = await kendiUrunu('ORN-F-Y');
+    const e = await al('ORN-FY', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const id = await yaz(e, { bitmisKarari: 'gir' });
+    const yolaCikar = async (malzemeId: number, miktar: string) => {
+      const b = (await o().sahip.tek<{ k: number; p: number | null }>('SELECT konum_id AS k, parti_id AS p FROM stok_bakiye WHERE malzeme_id = $1 AND miktar >= $2 LIMIT 1', [malzemeId, miktar]))!;
+      const hedef = await rafAc(`ORN-RFY${String(malzemeId)}`);
+      return (await tamam<{ teslim: { id: number; surum: number } }>(c.yazan, 'POST', '/stok/teslimler/gonder', { malzemeId, partiId: b.p, statuId: null, miktar, not: null, kaynakKimligi: randomUUID(), kaynak: { konumId: b.k }, hedef: { konumId: hedef } })).teslim;
+    };
+    assert.equal(await stokta(u.hm), 30, '80 in 50 si düşer');
+    await yolaCikar(u.hm, '25');
+    const h = await satiri(id, 'devreye_sarf');
+    await satirReddi(h, { miktar: '56' }, 409, /5 serbest var \(25 yolda\).*teslimi iptal edin/);
+    await duzeltildi(h, { miktar: '55' });
+    await yolaCikar(u.urun, '15');
+    const g = await satiri(id, 'devreye_giris');
+    await satirReddi(g, { miktar: '14' }, 409, /5 serbest var \(15 yolda\).*teslimi iptal edin/);
+    await duzeltildi(g, { miktar: '15' });
+  });
+
   test('T69: bitmiş ve ara parça girişi karara bağlanan miktarı aşamaz, düşürülüp yeniden o miktara çıkabilir; yerinde olmayan parça düşürülemez', async () => {
     const u = await kendiUrunu('ORN-F-5');
     const e = await al('ORN-F5', u.kod, DUZ);

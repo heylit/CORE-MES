@@ -30,6 +30,7 @@ import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sev
 import { emirsizDonusBagi, emirsizDonusuYaz, firmadakiPaylar, type DonusBagi } from './emirsiz-fason.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
+import { tersFarklari, yoldakiniKoru, yoldakiniSondaKoru } from './yoldaki.ts';
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import { isFazlaOzetleri, malKabulDuzeltmeEngeli, siparisFazlaOzetleri } from './fazla.ts';
@@ -400,6 +401,11 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   });
   if (kopan >= 0) throw dogrulama(EMIRSIZ_DONUS_BAGI_KOPMAZ, `satirlar.${String(kopan)}.fason`);
   await depoKabulunuGeriAl(db, kisiId, satirIdler);
+  // Lotlu malın doğrusu yeni lota yazılır: eski lotun yoldaki parçası düzeltmeyle yerinden gider.
+  const eskiGirisler = (await sorgular.hareketleriBul(db, satirlar.flatMap((s) => (s.hareketId === null ? [] : [s.hareketId])))).flatMap(tersFarklari);
+  // İptalin net etkisi baştan bellidir: eksi onayı sorulmadan bakılır.
+  if (g.satirlar.length === 0) await yoldakiniKoru(db, eskiGirisler);
+  const yoldakiDuruyorMu = await yoldakiniSondaKoru(db, eskiGirisler);
   for (const s of satirlar) {
     if (s.hareketId !== null) hareketIdler.push(await tersCevir(db, kisiId, s.hareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
     if (s.fasonCikisHareketId !== null) hareketIdler.push(await tersCevir(db, kisiId, s.fasonCikisHareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
@@ -414,6 +420,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const oncedenKabul = new Set(satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [kabulAnahtari(s.siparisSatirId, s.malzemeId)])));
   const teslimler: KabulTeslimi[] = [];
   const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId));
+  await yoldakiDuruyorMu();
   hareketIdler.push(...idler);
   if (eski.tur === 'iade') {
     await iadeDuzeltmesiniBildir(db, k, { satirIdler: satirlar.map((s) => s.id), eskiNo: eski.no, yeniNo: (await sorgular.malKabulBul(db, yeni))!.no });

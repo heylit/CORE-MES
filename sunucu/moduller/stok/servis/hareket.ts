@@ -16,13 +16,14 @@ import {
   binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, FIRMA_GECISI_KALIR, firmaSecimiGecisiMi, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, kendiSayimiOnayaGiderMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
   sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu, fasonRedBolumleri,
-  SAYIM_FAZLASI_ONAY_ENGELI,
+  SAYIM_FAZLASI_ONAY_ENGELI, YOLDAKI_NE_YAPMALI,
 } from '../kurallar.ts';
 import {
   azOnceCiktiEngeli, bekleyenFarkEngeli, birlikteSayimEngeli, durumKaymasi, EKSI_DEGISTI_ENGELI, eksiOnayEngeli, eksiYiginEngeli, FASON_SAYIM_ENGELI, fasonFazlasiEngeli, KARAR_DEGISTI_ENGELI, ONAYDA_YETMEZ_ENGELI, onaydaYetmezMi,
   SAYIM_DEGISTI, sayimFarkiNotlari, yiginAdi, YALNIZ_RET_ENGELI, type SayimOlayi,
 } from '../sayim-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
@@ -35,6 +36,7 @@ import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
+import { tersFarklari, yoldakiEngeli } from './yoldaki.ts';
 
 // ---- Düşüm: çıkış ve taşıma (DEP-02…DEP-06, DEP-09, DEP-23) ---------------------------------------------------------------------
 export async function kaynakPartisi(db: Db, malzemeId: number, konumId: number, istenen: number | null | undefined, alan = 'partiId', kalite: KaliteDurumu | null = 'serbest') {
@@ -179,7 +181,7 @@ export async function statuDegistir(db: Db, kisiId: number, g: StatuDegistirKomu
     const b = await sorgular.bakiyeKilitle(db, malzemeId, konumId, partiId, kaynakStatuId);
     const engel = statuDegisimiEngeli(kaynakStatuId, hedefStatuId, b?.miktar ?? '0', miktar);
     if (engel) throw dogrulama(engel, kaynakStatuId === hedefStatuId ? 'hedefStatuId' : 'miktar');
-    await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId, partiId, statuId: kaynakStatuId, kalite: 'serbest' }, miktar, '; önce teslim alınsın ya da teslimi iptal edin');
+    await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId, partiId, statuId: kaynakStatuId, kalite: 'serbest' }, miktar, YOLDAKI_NE_YAPMALI);
     await rezerveyiAsmasin(db, malzemeId, kaynakStatuId, null, binde(miktar));
     const id = await sorgular.hareketYaz(db, hareket({
       tur: 'transfer', malzemeId, miktar, kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', kaynakKonumId: konumId, hedefKonumId: konumId,
@@ -655,12 +657,13 @@ export function eksiOnayiDenetle(k: Kullanici, g: { eksiOnay?: boolean | undefin
 // Geri almayı isteyen. stok-merkezi akışın yazdığı hareketi almaz (1388 a); kişinin iki yolu da (stok-merkezi, uretim-akisi) sayımın dayandığı
 // hareketi almaz (5007). kendi: akışların ve belge düzeltmesinin kendi geri alması.
 export type GeriAlan = 'kendi' | 'stok-merkezi' | 'uretim-akisi';
+const geriAlinmazNedeni = (h: HareketHam, belgeden: boolean, geriAlan: GeriAlan): string | null => geriAlmaEngeli({
+  tur: h.tur, geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi && !belgeden, disCagriMi: kaliteKarariHareketiMi(h), elleAkis: geriAlan === 'stok-merkezi' ? h.akis : null,
+});
 export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiOnay: boolean, aciklama: string | null, malKabulDuzeltmesi = false, geriAlan: GeriAlan = 'kendi'): Promise<number> {
   const h = await sorgular.hareketBul(db, hareketId);
   if (!h) throw bulunamadi('Hareket bulunamadı.');
-  const engel = geriAlmaEngeli({
-    tur: h.tur, geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi && !malKabulDuzeltmesi, disCagriMi: kaliteKarariHareketiMi(h), elleAkis: geriAlan === 'stok-merkezi' ? h.akis : null,
-  });
+  const engel = geriAlinmazNedeni(h, malKabulDuzeltmesi, geriAlan);
   if (geriAlan !== 'kendi' && h.tur !== 'geri_alma' && !h.geriAlindi) await eksiKapanisiDenetle(db, h);
   if (geriAlan !== 'kendi' && firmaSecimiGecisiMi(h.aciklama)) throw cakisma(FIRMA_GECISI_KALIR);
   if (engel) throw cakisma(engel);
@@ -704,9 +707,25 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
     return id;
   });
 }
+export async function geriAlinandaYoldakiniKoru(db: Db, hareketler: readonly HareketHam[], geriAlan: GeriAlan): Promise<void> {
+  const yoldaki = await yoldakiEngeli(db, hareketler.flatMap(tersFarklari));
+  if (yoldaki === null) return;
+  // Yoldaki teslim kapanınca da geri alınmayacak hareket kendi nedenini söyler.
+  for (const h of hareketler) {
+    const engel = geriAlinmazNedeni(h, geriAlan === 'kendi', geriAlan);
+    if (engel !== null) throw cakisma(engel);
+    if (geriAlan === 'kendi') continue;
+    await eksiKapanisiDenetle(db, h);
+    await teslimParcasiDenetle(db, h, true);
+  }
+  throw cakisma(yoldaki);
+}
 export async function geriAl(db: Db, kisiId: number, hareketId: number, g: { eksiOnay?: boolean | undefined; aciklama?: string | null | undefined }): Promise<HareketCevabi> {
   const eski = await sorgular.hareketBul(db, hareketId);
-  const id = await elleGeriAlmayla(db, kisiId, eski === null ? [] : [eski], () => tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi'));
+  const id = await elleGeriAlmayla(db, kisiId, eski === null ? [] : [eski], async () => {
+    if (eski !== null) await geriAlinandaYoldakiniKoru(db, [eski], 'stok-merkezi');
+    return tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi');
+  });
   const h = await sorgular.hareketBul(db, id);
   return { hareketIdler: [id], onayliEksi: h?.onayliEksi ?? false };
 }
@@ -723,6 +742,7 @@ export async function topluGeriAl(db: Db, kisiId: number, g: TopluGeriAlKomutu):
       { malzemeId: h.malzemeId, konumId: h.kaynakKonumId, partiId: h.partiId, statuId: h.kaynakStatuId },
       { malzemeId: h.malzemeId, konumId: h.hedefKonumId, partiId: h.partiId, statuId: h.hedefStatuId },
     ]));
+    await geriAlinandaYoldakiniKoru(db, hareketler, 'stok-merkezi');
     for (const id of [...idler].sort((a, b) => b - a)) yazilan.push(await tersCevir(db, kisiId, id, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi'));
   });
   // İşlem tek bağlantıdadır: sorgular sırayla gider (pg aynı istemcide eşzamanlı sorguyu reddedecek).
