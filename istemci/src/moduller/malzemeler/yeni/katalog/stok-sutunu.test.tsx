@@ -16,12 +16,13 @@ const kartlar = (satirlar: ReturnType<typeof satir>[]): Record<string, Yanit> =>
   'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar, toplam: satirlar.length }),
 });
 const nolar = (yol: string) => (new URLSearchParams(yol.split('?')[1]).get('idler') ?? '').split(',').map(Number);
-// 1: hepsi depoda ve boşta; 2: takip dışı; 4: depoda yok, istasyonda ve fasonda var, bir kısmı ayrılı; 5: eldekinin hepsi ayrılı; 6: eksi;
+// 1: hepsi depoda ve boşta; 2: takip dışı; 4: depoda yok, istasyonda ve fasonda var, bir kısmı ayrılı; 5: eldekinin hepsi ayrılı; 6: eksi; 7: rafta eksi, fasonda o kadar artı;
 // ötekiler sıfır.
 const elde = (toplam: string, serbest: string, ayrilan: string, gruplar: [string, string][]) => ({ toplam, serbest, ayrilan, gruplar: gruplar.map(([grup, miktar]) => ({ grup, miktar })) });
 const ELDE: Record<number, ReturnType<typeof elde> | null> = {
   1: elde('12.5', '12.5', '0', [['kullanilabilir', '12.5']]), 2: null, 4: elde('1180', '900', '240.4', [['fason', '280'], ['diger', '900']]),
   5: elde('40', '40', '55', [['kullanilabilir', '40']]), 6: elde('-3', '-3', '0', [['diger', '-3']]),
+  7: elde('0', '-5', '0', [['kullanilabilir', '-5'], ['fason', '5']]),
 };
 const miktarlar: Yanit = (_g, yol) => json(200, {
   satirlar: nolar(yol).map((malzemeId) => ({ malzemeId, kullanilabilir: malzemeId === 1 ? '12.5' : malzemeId === 2 ? null : '0', birim: 'kg', statuler: [], elde: malzemeId in ELDE ? ELDE[malzemeId]! : elde('0', '0', '0', []) })),
@@ -59,7 +60,7 @@ describe('4715 Katalog: stok sütunu', () => {
   });
 
   test('5457: Elde her yerdeki toplam, Boşta serbestten ayrılan düşülmüş miktardır; dökümü ipucundadır', async () => {
-    sunucuKur(STOKCU, { ...kartlar([1, 4, 5, 6].map((n) => satir(n))), [`GET ${MIKTAR_YOLU}`]: miktarlar });
+    sunucuKur(STOKCU, { ...kartlar([1, 4, 5, 6, 7].map((n) => satir(n))), [`GET ${MIKTAR_YOLU}`]: miktarlar });
     yeniEkranAc('/malzemeler');
     const t = await tablo();
     await waitFor(() => { expect(hucre(t, 4, 'stok').textContent).toBe('1.180 kg'); });
@@ -68,6 +69,11 @@ describe('4715 Katalog: stok sütunu', () => {
     expect(hucre(t, 1, 'stok').querySelector('[title]')).toBeNull();
     expect([hucre(t, 5, 'stok').textContent, hucre(t, 5, 'bosta').textContent]).toEqual(['40 kg', 'yok']);
     expect([hucre(t, 6, 'stok').textContent, hucre(t, 6, 'bosta').textContent]).toEqual(['-3 kg', 'yok']);
+    // Fazla ayrılan ve toplamı sıfırlayan eksi bakiye gizlenmez.
+    const ipucu = (no: number) => hucre(t, no, 'stok').querySelector('[title]')?.getAttribute('title');
+    expect(ipucu(5)).toBe('Depoda: 40 kg\n\nAçık işlere ayrılan: 55 kg\nAyrılan serbestten fazla: 15 kg');
+    expect(hucre(t, 7, 'stok').textContent).toBe('0 kg');
+    expect(ipucu(7)).toBe('Depoda: -5 kg\nFasonda: 5 kg\n\nBoşta: yok');
   });
 
   test('5457: telefonda Boşta ayrı sütun değildir, Elde ile aynı satırda adıyla yazar', async () => {
