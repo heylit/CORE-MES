@@ -1,7 +1,6 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
-import { islenenMalzemeBlogu } from '../merkez/kalem-bagi.ts';
 import { ParcaHali } from './ParcaHali.tsx';
 
 const HAL: FasonParcaHali = { adim: { opNo: 20, ad: 'Kaplama' }, gectigi: [{ opNo: 10, ad: 'Torna' }], cikti: true, durum: 'firmada', adet: 9 };
