@@ -31,7 +31,8 @@ const AYNI_YER = (a: string, b: string): string => `${a}.malzeme = ${b}.malzeme 
 // Bir sayımın bütün satırları tek işlemde yazılır: onaya giden farkın sayım zamanı ile doğrudan yazılan hareketin zamanı aynıdır.
 const AYNI_SAYIM = (a: string, b: string): string => `${a}.sayim AND ${b}.sayim AND ${AYNI_YER(a, b)} AND ${a}.zaman = ${b}.zaman AND ${a}.sayan = ${b}.sayan`;
 // Aynı sayımda üst lota ters yönde yazılan farklar. Üst lot sonradan yeniden sayılıp fark geri alındıysa karşılık kalmaz: miktar, o sayımdan bugüne
-// aynı yerdeki net farkı aşmaz. Kardeş hatalı lotun karşılığı olan sayım bu farkı geri almış sayılmaz.
+// kalan net farkı aşmaz. Lot numarasıyla ilerlediği için düzeltme sonraki istasyonda da aranır. Kardeş hatalı lotun karşılığı olan sayım bu farkı
+// geri almış sayılmaz.
 export interface SayimKarsiligiHam {
   hataliHareketId: number; hataliMiktar: string; fazla: boolean; hareketId: number; malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu; miktar: string; kullanilan: string;
 }
@@ -46,7 +47,7 @@ export const sayimKarsiliklari = (db: Db, lotId: number): Promise<SayimKarsiligi
       SELECT n.id, n.tur, n.malzeme, n.konum, n.statu,
              GREATEST(n.miktar - (SELECT COALESCE(sum(y.miktar), 0) FROM s y WHERE y.kim = 'kardes' AND y.tur <> n.tur AND ${AYNI_SAYIM('y', 'n')}), 0) AS miktar FROM s n WHERE n.kim = 'ust')
     SELECT a.id::int AS "hataliHareketId", a.miktar::text AS "hataliMiktar", a.tur = 'sayim_fazla' AS fazla, k.id::int AS "hareketId", k.malzeme AS "malzemeId", k.statu AS "statuId", k.konum AS "konumId", k.kalite,
-           LEAST(k.miktar, GREATEST(k.miktar + (SELECT COALESCE(sum(CASE WHEN n.tur = k.tur THEN n.miktar ELSE -n.miktar END), 0) FROM sonraki n WHERE n.id > k.id AND ${AYNI_YER('n', 'k')}), 0))::text AS miktar,
+           LEAST(k.miktar, GREATEST(k.miktar + (SELECT COALESCE(sum(CASE WHEN n.tur = k.tur THEN n.miktar ELSE -n.miktar END), 0) FROM sonraki n WHERE n.id > k.id AND n.malzeme = k.malzeme), 0))::text AS miktar,
            (SELECT COALESCE(sum(t.miktar), 0) FROM stok_hareketi t WHERE t.malzeme_id = k.malzeme AND t.tur = 'transfer' AND t.id > k.id AND starts_with(t.aciklama, $2::text || k.id || ' '))::text AS kullanilan
       FROM s a JOIN s k ON a.kim = 'hatali' AND k.kim = 'ust' AND a.tur <> k.tur AND ${AYNI_SAYIM('a', 'k')}
      ORDER BY a.id DESC, k.id`, [lotId, KARSILIK_ONEKI]);
