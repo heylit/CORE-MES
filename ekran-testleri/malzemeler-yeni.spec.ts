@@ -186,10 +186,10 @@ test.describe('M2 katalog', () => {
     await tasmaz(page);
   });
 
-  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Stok, Onay, Kalite, Ölçü, Açan / düzenleyen ve Onaylayan (5047 a)
-  // (telefonda kartta ilk dördü; 4715);
-  // kod hücresinde seçim kutusu ve tek tür rozeti, renk şeridi yok; 1280'de ilk altısı kaymadan sığar, yalnız Açan / düzenleyen ile Onaylayan sağa taşabilir.
-  test('sade tablo: düz liste, sekiz sütun, kod hücresinde seçim kutusu ve tek rozet (4520 a)', async ({ page, ac }) => {
+  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Elde, Boşta, Kalite, Ölçü, Açan / düzenleyen, Onay ve Onaylayan
+  // (5047 a, 5457; telefonda kartta Kod, Ad, Elde ve Onay; 4715);
+  // kod hücresinde seçim kutusu ve tek tür rozeti, renk şeridi yok; 1280'de ilk altısı kaymadan sığar, yalnız kaydın durumu (Açan / düzenleyen, Onay, Onaylayan) sağa taşabilir.
+  test('sade tablo: düz liste, dokuz sütun, kod hücresinde seçim kutusu ve tek rozet (4520 a)', async ({ page, ac }) => {
     await ac('/malzemeler');
     const tablo = page.locator('.tc-mk-ana .tc-tablo');
     await expect(tablo.locator('tbody tr[data-satir]').first()).toBeVisible();
@@ -201,7 +201,7 @@ test.describe('M2 katalog', () => {
       kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
     }));
     const telefon = (page.viewportSize()?.width ?? 0) < 768;
-    expect(olcu.sutunlar).toEqual(['malzeme', 'ad', 'stok', 'onay', ...(telefon ? [] : ['kalite', 'olcu', 'kayitIzi', 'onaylayan'])]);
+    expect(olcu.sutunlar).toEqual(telefon ? ['malzeme', 'ad', 'stok', 'onay'] : ['malzeme', 'ad', 'stok', 'bosta', 'kalite', 'olcu', 'kayitIzi', 'onay', 'onaylayan']);
     expect(olcu.serit).toBe(0);
     expect(olcu.rozet).toBe(true);
     expect(olcu.kutu).toBe(true);
@@ -211,7 +211,7 @@ test.describe('M2 katalog', () => {
         const sag = el.getBoundingClientRect().right;
         return [...el.querySelector('tbody tr[data-satir]')!.querySelectorAll<HTMLElement>('td[data-sutun]')].filter((td) => td.getBoundingClientRect().right > sag + 1).map((td) => td.dataset['sutun']);
       });
-      expect(tasan.filter((s) => s !== 'kayitIzi' && s !== 'onaylayan'), '1280de yalnız Açan / düzenleyen ile Onaylayan sağa taşabilir').toEqual([]);
+      expect(tasan.filter((s) => !['kayitIzi', 'onay', 'onaylayan'].includes(s ?? '')), '1280de yalnız kaydın durumu sağa taşabilir').toEqual([]);
     }
     await tasmaz(page);
   });

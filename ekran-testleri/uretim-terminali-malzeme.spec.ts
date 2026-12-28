@@ -126,15 +126,20 @@ test.describe('işin malzemesi', () => {
       if (buyuk) await yazi130(page);
       const ALAN = { konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' };
       await sahteTerminal(page, {}, { gelen: false, eksik: false, cikan: [{ ...parca, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 20, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [ALAN] } } }] });
-      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 3, alanlar: [ALAN],
-        kaynaklar: [39, 40].map((konumId) => ({ konumId, istasyonId: konumId - 29, ad: konumId === 40 ? 'ORN Torna' : 'ORN Freze', malzemeId: 905, statuId: 2, dallar: [], kalan: konumId === 40 ? 4 : 9, alinir: true })) } }));
+      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 3, alanlar: [ALAN], birakmalar: [], teslimAlir: false,
+        kaynaklar: [39, 40].map((konumId) => ({ konumId, istasyonId: konumId - 29, ad: konumId === 40 ? 'ORN Torna' : 'ORN Freze', malzemeId: 905, statuId: 2, dallar: [], kalan: konumId === 40 ? 4 : 9, birakilabilir: konumId === 40 ? 4 : 9, alinir: true })) } }));
       const govdeler: unknown[] = [];
-      await page.route('**/api/stok/fason-adimlari/70/alana-tasi', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { teslimler: [] } }); });
+      for (const yol of ['birak', 'alana-tasi']) await page.route(`**/api/stok/fason-adimlari/70/${yol}`, (r) => { govdeler.push([yol, r.request().postDataJSON()]); return r.fulfill({ json: { teslimler: [], birakmaId: 5, etiketler: [], uyari: null } }); });
       await ac('/uretim-terminali');
       await malzemeAc(page);
       const bolum = page.getByRole('region', { name: 'Teslim et', exact: true }).filter({ visible: true });
-      await expect(bolum).toContainText('Sıradaki: OP 20 ORN Kaplama, fason. Parçayı istasyonun çıkış alanına bırakın; depo alacak.');
-      await expect(bolum).toContainText('Siz götürürseniz: Sevkiyat alanı, ORN-B1 L2-M3');
+      await expect(bolum).toContainText('İstasyonun çıkış alanına bırakın; depo alacak.');
+      await expect(bolum).toContainText('Sevkiyat alanı, ORN-B1 L2-M3');
+      await bolum.getByRole('button', { name: /^Çıkış alanına bırak/ }).click();
+      const birakma = page.getByRole('dialog', { name: /^Çıkış alanına bırak/ });
+      await expect(birakma.getByLabel('Adet')).toHaveValue('4');
+      await birakma.getByRole('button', { name: 'Çıkış alanına bırak' }).click();
+      await expect(birakma).toHaveCount(0);
       const dugme = bolum.getByRole('button', { name: /^Sevkiyat alanına götür/ });
       await dugme.scrollIntoViewIfNeeded();
       const tasma = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -149,7 +154,7 @@ test.describe('işin malzemesi', () => {
       await page.screenshot({ path: bilgi.outputPath(`${ad}-pencere.png`) });
       await pencere.getByRole('button', { name: 'Sevkiyat alanına götür' }).click();
       await expect(pencere).toHaveCount(0);
-      expect(govdeler).toMatchObject([{ kaynakKonumId: 40, hedefKonumId: 90, adet: 4, gorulenKalan: 4 }]);
+      expect(govdeler).toMatchObject([['birak', { kaynakKonumId: 40, adet: 4, gorulenKalan: 4 }], ['alana-tasi', { kaynakKonumId: 40, hedefKonumId: 90, adet: 4, gorulenKalan: 4 }]]);
     });
   }
 
@@ -212,14 +217,14 @@ test.describe('fasona gidecek parçanın yeri haritada', () => {
       await page.setViewportSize({ width: en, height: boy });
       const ALAN = { konumId: 90, alanId: 8, ad: 'Sevkiyat alanı', kod: 'ALAN-8', yer: 'ORN-B1 L2-M3' };
       await sahteTerminal(page, {}, { gelen: false, eksik: false, cikan: [{ ...parca, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 20, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [ALAN] } } }] });
-      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, alanlar: [ALAN],
-        kaynaklar: [{ konumId: 40, istasyonId: 11, ad: 'ORN Torna', malzemeId: 905, statuId: 2, dallar: [], kalan: 4, alinir: true }] } }));
+      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, alanlar: [ALAN], birakmalar: [], teslimAlir: false,
+        kaynaklar: [{ konumId: 40, istasyonId: 11, ad: 'ORN Torna', malzemeId: 905, statuId: 2, dallar: [], kalan: 4, birakilabilir: 4, alinir: true }] } }));
       const acikPencere = page.getByRole('dialog').filter({ visible: true });
-      const haritayaGitVeDon = async (pencere: Locator, resim: string) => {
-        await pencere.getByRole('link', { name: 'Haritada göster', exact: true }).click();
-        await expect(page).toHaveURL(/\/atolye\?oge=alan:8$/);
+      const haritayaGitVeDon = async (pencere: Locator, baglanti: string, adres: RegExp, onde: string, resim: string) => {
+        await pencere.getByRole('link', { name: baglanti, exact: true }).click();
+        await expect(page).toHaveURL(adres);
         await expect(acikPencere).toHaveCount(0);
-        await expect(page.locator('.tc-atolye-ust-baslik').filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator(onde).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
         await page.screenshot({ path: bilgi.outputPath(resim) });
         await page.goBack();
         await expect(pencere).toBeVisible();
@@ -228,14 +233,15 @@ test.describe('fasona gidecek parçanın yeri haritada', () => {
       const malzeme = await malzemeAc(page);
       if (hangi === 'Etiketler') {
         await malzeme.getByRole('button', { name: /^Etiketler/ }).click();
-        await haritayaGitVeDon(page.getByRole('dialog', { name: 'Etiketler' }), `harita-etiketler-${String(en)}.png`);
+        // Sahte terminalin istasyonu örnek haritada yoktur; öğe kartı açılmaz, haritanın öne gelmesine bakılır.
+        await haritayaGitVeDon(page.getByRole('dialog', { name: 'Etiketler' }), 'Çıkış alanını haritada göster', /\/atolye\?oge=cikis:\d+$/, 'canvas', `harita-etiketler-${String(en)}.png`);
         return;
       }
       await malzeme.getByRole('button', { name: /^Sevkiyat alanına götür/ }).click();
       const tasima = page.getByRole('dialog', { name: /^Sevkiyat alanına götür/ });
       await expect(tasima.getByLabel('Adet')).toHaveValue('4');
       await tasima.getByLabel('Adet').fill('3');
-      await haritayaGitVeDon(tasima, `harita-${String(en)}.png`);
+      await haritayaGitVeDon(tasima, 'Haritada göster', /\/atolye\?oge=alan:8$/, '.tc-atolye-ust-baslik', `harita-${String(en)}.png`);
       await expect(tasima.getByLabel('Adet')).toHaveValue('3');
       await tasima.getByRole('button', { name: 'Kapat', exact: true }).click();
       await expect(malzeme.getByRole('button', { name: /^Etiketler/ })).toBeVisible();

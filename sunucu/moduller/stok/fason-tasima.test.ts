@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import type { FasonTasimaCevabi, IslerCevabi, IstasyonSepetiCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonTasiCevabi, FasonTasimaCevabi, IslerCevabi, IstasyonSepetiCevabi, KonumAyrintiCevabi, OkutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { UrunSevkSatiri } from '../sevkiyat/disari.ts';
 import { urunSevkiYansit } from './disari.ts';
 import { type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
@@ -33,6 +33,14 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     istek<{ teslimler: { id: number; miktar: string; durum: string }[] }>(kim, 'POST', `/stok/fason-adimlari/${String(e.op20)}/alana-tasi`, {
       kaynakKonumId: e.ist.konum, malzemeId: e.malzeme, statuId: e.statu, hedefKonumId, adet, gorulenKalan, kaynakKimligi: randomUUID(), ...ek,
     });
+  // Operatörün götürdüğünü depo teslim alır.
+  const goturulupAlinan = async (e: Emir, hedefKonumId: number, adet: number, gorulenKalan: number) => {
+    const c = await istek<FasonTasiCevabi>('operator', 'POST', `/stok/fason-adimlari/${String(e.op20)}/alana-tasi`, {
+      kaynakKonumId: e.ist.konum, malzemeId: e.malzeme, statuId: e.statu, hedefKonumId, adet, gorulenKalan, kaynakKimligi: randomUUID(),
+    });
+    assert.deepEqual([c.durum, c.govde.teslimler], [200, []], JSON.stringify(c.govde));
+    return istek<{ teslimler: { id: number; miktar: string; durum: string }[] }>('alan', 'POST', `/stok/fason-devirleri/${String(c.govde.birakmaId)}/teslim-al`, { alinan: adet, gorulenKalan: adet, neden: null, okutuldu: true, hedefKonumId, kaynakKimligi: randomUUID() });
+  };
   const kalanlar = async (e: Emir): Promise<[number[], number]> => { const c = await oku(e); return [c.kaynaklar.map((k) => k.kalan), c.alanda]; };
   const sevk = (e: Emir, adet: number) => {
     const s: UrunSevkSatiri = { isId: 710000 + (n += 1), uretimEmriId: e.id, adet: `${String(adet)}.0000`, firmaId: null };
@@ -62,17 +70,17 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
   }
 
   for (const tur of ['girdili', 'girdisiz', 'yarimamul'] as const) {
-    test(`madde 2 (${tur}): operatör 3, depo 4 taşır; parça hâliyle alana geçer, istasyon boşalır, gönderim alandan alır`, async () => {
+    test(`madde 2 (${tur}): operatörün götürdüğü 3 teslim alınır, 4'ü depo taşır; parça hâliyle alana geçer, istasyon boşalır, gönderim alandan alır`, async () => {
       const [f, alan] = [await firma(), await alanAc()];
       try {
         const e = await turlu(tur, f, 7);
         const ilk = await oku(e, 'operator');
-        assert.deepEqual(ilk.kaynaklar, [{ konumId: e.ist.konum, istasyonId: e.ist.id, ad: ilk.kaynaklar[0]?.ad, malzemeId: e.malzeme, statuId: e.statu, dallar: [], kalan: 7, alinir: true }]);
+        assert.deepEqual(ilk.kaynaklar, [{ konumId: e.ist.konum, istasyonId: e.ist.id, ad: ilk.kaynaklar[0]?.ad, malzemeId: e.malzeme, statuId: e.statu, dallar: [], kalan: 7, birakilabilir: 7, alinir: true }]);
         assert.deepEqual([ilk.opNo, ilk.alanda, ilk.alanlar.some((a) => a.konumId === alan)], [20, 0, true]);
-        const c = await tasi(e, alan, 3, 7, 'operator');
+        const c = await goturulupAlinan(e, alan, 3, 7);
         assert.deepEqual([c.durum, c.govde.teslimler?.map((t) => t.durum)], [200, ['teslim']], JSON.stringify(c.govde));
         const [etiket] = await o().vt.okumaTx((db) => teslimEtiketleri(db, c.govde.teslimler.map((t) => t.id)));
-        assert.deepEqual(etiket?.hedef, { ad: 'Adım 2', opNo: 20, depo: false, sevk: false, fason: true });
+        assert.deepEqual(etiket?.hedef, { ad: 'Adım 2', opNo: 20, depo: false, sevk: false, fason: true, firma: (await o().sahip.tek<{ ad: string }>('SELECT ad FROM musteri_tedarikci_firma WHERE id = $1', [f]))!.ad });
         assert.deepEqual(await kalanlar(e), [[4], 3]);
         assert.deepEqual(await bolum(alan), { fasona: [[3 * e.birim, 20, true, false]], bakiye: 3 * e.birim });
         const [adet, yer, dugmeler] = await depoIsi(e);
@@ -93,7 +101,7 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
   test('madde 18, 19: ekranın gördüğü adet değiştiyse istenen kalana sığsa da reddedilir ve kalan söylenir', async () => {
     const alan = await alanAc();
     const e = await uretilen({ firma: await firma() }, 7, 0);
-    assert.equal((await tasi(e, alan, 3, 7, 'operator')).durum, 200);
+    assert.equal((await tasi(e, alan, 3, 7, 'alan')).durum, 200);
     const eski = await tasi(e, alan, 3, 7);
     assert.equal(eski.durum, 409);
     assert.match(eski.govde.mesaj ?? '', /şimdi 4 adet var, ekranınızda 7/);
@@ -105,7 +113,7 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
   test('madde 17: aynı anda iki kişi 7 taşırsa yalnız biri yazılır', async () => {
     const alan = await alanAc();
     const e = await uretilen({ firma: await firma() }, 7, 0);
-    const c = await Promise.all([tasi(e, alan, 7, 7, 'operator'), tasi(e, alan, 7, 7)]);
+    const c = await Promise.all([tasi(e, alan, 7, 7, 'alan'), tasi(e, alan, 7, 7)]);
     assert.deepEqual(c.map((x) => x.durum).sort(), [200, 409], JSON.stringify(c.map((x) => x.govde)));
     assert.deepEqual([await kalanlar(e), await yerde(e, { konum: alan })], [[[], 7], { serbest: 17.5 }]);
     await denge();
@@ -115,13 +123,13 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     const alan = await alanAc();
     const e = await uretilen({ firma: await firma() }, 7, 0);
     const kaynakKimligi = randomUUID();
-    const [ilk, ikinci] = [await tasi(e, alan, 3, 7, 'operator', { kaynakKimligi }), await tasi(e, alan, 3, 7, 'operator', { kaynakKimligi })];
+    const [ilk, ikinci] = [await tasi(e, alan, 3, 7, 'yonetici', { kaynakKimligi }), await tasi(e, alan, 3, 7, 'yonetici', { kaynakKimligi })];
     assert.deepEqual([ilk.durum, ikinci.durum], [200, 200], JSON.stringify(ikinci.govde));
     assert.deepEqual(ikinci.govde.teslimler.map((t) => t.id), ilk.govde.teslimler.map((t) => t.id));
     assert.deepEqual(await kalanlar(e), [[4], 3]);
   });
 
-  test('madde 1: istasyon sepeti fason adımını, çıkış alanının çizili olup olmadığını ve çizili sevkiyat alanlarını söyler; operatör o adımla taşır', async () => {
+  test('madde 1: istasyon sepeti fason adımını, çıkış alanının çizili olup olmadığını ve çizili sevkiyat alanlarını söyler; operatörün o adımla götürdüğü alınınca satır kalkar', async () => {
     const alan = await alanAc();
     const e = await uretilen({ firma: await firma() }, 7, 0);
     const adim = async () => {
@@ -142,14 +150,14 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     assert.deepEqual(await adim(), beklenen(false), 'giriş alanı çıkış sayılmaz');
     await ciz('cikis');
     assert.deepEqual(await adim(), beklenen(true));
-    assert.equal((await tasi(e, alan, 7, 7, 'operator')).durum, 200);
+    assert.equal((await goturulupAlinan(e, alan, 7, 7)).durum, 200);
     assert.deepEqual(await adim(), []);
   });
 
   test('iki lottan gelen parça tek istekle taşınır; her lot kendi kaydıyla gider', async () => {
     const alan = await alanAc();
     const e = await uretilen({ firma: await firma(), ikiLot: true }, 7, 0);
-    const c = await tasi(e, alan, 7, 7, 'operator');
+    const c = await goturulupAlinan(e, alan, 7, 7);
     assert.deepEqual([c.durum, c.govde.teslimler?.map((t) => Number(t.miktar))], [200, [5, 12.5]], JSON.stringify(c.govde));
     assert.deepEqual(await kalanlar(e), [[], 7]);
     await denge();
@@ -174,7 +182,7 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     assert.deepEqual(k, [[e.ist.konum, 4, true], [raf, 2, false]]);
     assert.equal((await tasi(e, alan, 2, 2, 'operator', { kaynakKonumId: raf })).durum, 403);
     assert.equal((await tasi(e, alan, 2, 2, 'yonetici', { kaynakKonumId: raf })).durum, 200);
-    assert.equal((await tasi(e, alan, 4, 4, 'operator')).durum, 200);
+    assert.equal((await goturulupAlinan(e, alan, 4, 4)).durum, 200);
     assert.deepEqual([await yerde(e, { konum: alan }), await istasyonda(e)], [{ serbest: 5, sartli: 1 }, { karar_bekliyor: 1, red: 1 }]);
     await denge();
   });
@@ -454,6 +462,21 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar * 2 WHERE malzeme_id = $1 AND konum_id = $2', [e.malzeme, alan]);
       await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
       assert.deepEqual((await bolum(alan)).fasona, [[7 * e.birim, null, false, true]]);
+    });
+    test('5415 kabul 23: çizili olmayan alandaki parçanın kartı çizili alana almayı verir; alınınca emir, lot ve operasyon durumu aynıdır', async () => {
+      const alan = await alanAc();
+      const e = await uretilen({ firma: await firma() }, 7, 0);
+      const kart = await ekle('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, parti_id) VALUES ($1, 1, $2, $3, $4) RETURNING id', [e.id, e.malzeme, kisiler.get('yonetici'), e.parti]);
+      const eski = await eskiAlanda(e, 7, 7);
+      const okut = async (): Promise<unknown[]> => {
+        const { govde: c } = await istek<OkutCozCevabi>('yonetici', 'GET', `/stok/teslim-kutusu/kod-coz?kod=RP%3A${String(kart)}`);
+        assert.ok(c.tur === 'malzeme', JSON.stringify(c));
+        return [c.refakat?.uretimEmriId, c.yerler.filter((y) => y.statuId !== null).map((y) => [y.konumId, y.partiId, y.statuId, Number(y.miktar), y.siradaki?.adimlar[0]?.isEmriId]), c.fasonIsleri?.map((i) => [i.isEmriId, i.miktar, i.eylemler.map((y) => y.anahtar)])];
+      };
+      const beklenen = (konum: number, eylemler: string[]): unknown[] => [e.id, [[konum, e.parti, e.statu, 7 * e.birim, e.op20]], [[e.op20, '7', eylemler]]];
+      assert.deepEqual(await okut(), beklenen(eski, ['fasona-gonder', 'alana-al']));
+      assert.equal((await tasi(e, alan, 7, 7, 'yonetici', { kaynakKonumId: eski })).durum, 200);
+      assert.deepEqual(await okut(), beklenen(alan, ['fasona-gonder']));
     });
     // Alana fason notu olmadan konan parça ilk kez çizili alana geçerken sayılır; notlu girmiş kısmı ikinci kez sayılmaz.
     const notsuz = async (e: Emir, kaynak: number, hedef: number, adet: number): Promise<void> => {

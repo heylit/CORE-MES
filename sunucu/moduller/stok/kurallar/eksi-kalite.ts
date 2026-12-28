@@ -3,7 +3,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { binde, bindenMetin } from './ortak.ts';
 
 const KALITE_ADI: Readonly<Record<KaliteDurumu, string>> = { serbest: 'serbest', karar_bekliyor: 'kalite kararı bekleyen', sartli: 'şartlı kabul', red: 'red' };
-const birimli = (miktar: bigint, birim: string | null): string => `${bindenMetin(miktar).replace('.', ',')} ${birim ?? 'adet'}`;
+export const birimli = (miktar: bigint, birim: string | null): string => `${bindenMetin(miktar).replace('.', ',')} ${birim ?? 'adet'}`;
 const KARARI_ASMAZ = 'Eksi onayı kalite kararını aşmaz; serbest bırakma Kalite Merkezi kararıyla olur.';
 
 // Red, karar bekleyen ve şartlı satırda sayı kararın sayısıdır; kararda olmayan parça oradan düşmez.
@@ -35,6 +35,11 @@ export function sonradanKararAlan(hareketler: readonly KaliteHareketi[], sonra: 
     }
   }
   return yeni;
+}
+// Bu hareketten sonra yazılmış, geri alınmamış kalite hareketleri; ucu olmayan, parçanın stoktan çıktığını ya da döndüğünü gösterir.
+export function kararHareketleri(hareketler: readonly KaliteHareketi[], sonra: number): KaliteHareketi[] {
+  const geriAlinan = new Set(hareketler.map((h) => h.geriAlinanId));
+  return hareketler.filter((h) => h.id > sonra && h.geriAlinanId === null && !geriAlinan.has(h.id));
 }
 export const kararAlanEngeli = (miktar: bigint, birim: string | null): string | null => (miktar <= 0n ? null
   : `Bu hareketten sonra bu lottan ${birimli(miktar, birim)} reddedildi, karar bekliyor ya da şartlı kabul edildi; geri alma onu sağlam olarak geri koyardı. ${KARARI_ASMAZ}`);

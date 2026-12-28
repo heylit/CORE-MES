@@ -7,7 +7,7 @@ import { onaylayabilir } from '../merkez/roles.ts';
 import {
   degisenSatirTutari, degisiklikGovdesi, degisiklikHatalari, degisiklikTahmini, degisiklikTaslagiKur, type DSatir, type DTaslak,
 } from '../merkez/siparis-degistir.ts';
-import { siparisSekliKorunur, yonteminSekli } from '../merkez/teslim-sekli.ts';
+import { siparisSekliKorunur, teslimYontemiEtiketi, yonteminSekli } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisDuzenleKapat } from '../merkez/siparis-penceresi.ts';
 import { clone, fmtDate, money, numIn, parseNum } from '../merkez/util.ts';
 import { Bolum, FiyatNotu, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
@@ -187,7 +187,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
           onChange={(e) => degis(() => { t.baslik.kdv = e.target.value.trim(); })} />
         <Sabit etiket="Beklenen teslim" deger={o?.expectedDate ? fmtDate(o.expectedDate) : ''} />
         <div className="sa-sv-iki"><Girdi etiket="Teslim yeri" name="sd-yer" maxLength={200} value={t.baslik.teslimYeri} disabled={ro} onChange={(e) => degis(() => { t.baslik.teslimYeri = e.target.value; })} /></div>
-        <Secim etiket="Teslim yöntemi" value={yontem} disabled={ro}
+        <Secim etiket={teslimYontemiEtiketi(r)} value={yontem} disabled={ro}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
           onChange={(e) => { yontemSec(e.target.value as typeof kayitliYontem); }} />
         <Girdi etiket="Teslim şekli" name="sd-sekil" maxLength={200} value={t.baslik.teslimSekli} disabled={sekilKilitli} placeholder="Örn. DAP"

@@ -19,6 +19,7 @@ import {
   statuKirilimi,
   stokDurumu,
   stoklanirMi,
+  FASON_ICIN_TASINDI,
 } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
@@ -858,7 +859,7 @@ export {
   malzemeKartlari,
 } from './servis/malzeme-karti.ts';
 // 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona ya da (4871) depoya giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
-export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic);
+export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic, FASON_ICIN_TASINDI);
 // 4652 D2: etiketi Basılacaklar'da bekleyebilecek teslimsiz üretim etiketleri (`baslangic`tan sonra açılan). Yetki denetlemez.
 export const etiketUretimEtiketleri = (db: Db, baslangic: string): Promise<sorgular.UretimEtiketiHam[]> => sorgular.etiketUretimEtiketleri(db, baslangic);
 // 4596 D2: malzeme kartı onaylanınca açılış sayımının o karttaki bekleyen palet satırları stoğa girer (kart onayıyla aynı işlem; bağ
@@ -935,3 +936,6 @@ export const defterFarkiSayisi = async (db: Db): Promise<number> => (await sorgu
 export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
 
 export { parcaSahibiAyariDegisti } from './pay-gece.ts';
+// 5415: deponun teslim almadığı bırakmalar; kademeli uyarı kablolamadan okur.
+export type { TeslimBekleyenBirakma } from './servis.ts';
+export const teslimBekleyenBirakmalar = (db: Db): Promise<servis.TeslimBekleyenBirakma[]> => servis.teslimBekleyenBirakmalar(db);

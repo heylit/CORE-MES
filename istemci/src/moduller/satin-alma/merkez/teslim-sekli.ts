@@ -11,6 +11,9 @@ export function teslimSekliSecenekleri(deger: string): string {
   return `<option value="">Belirtilmedi</option>${liste.map((x) => `<option value="${kac(x)}"${x === d ? ' selected' : ''}>${kac(x)}</option>`).join('')}`;
 }
 
+// Fason siparişinde alan yalnız dönüşü anlatır: gidişi kimin götüreceği depoda gönderirken seçilir (5416).
+export const teslimYontemiEtiketi = (r: Pick<PurchaseRequest, 'items'>): string => (r.items.some((k) => k.fason) ? 'Dönüşte malı kim getirecek?' : 'Teslim yöntemi');
+
 // Teslim yöntemi seçilince yazılan şekil. Teklifteki şekil yönteme uyuyorsa o kalır; uymuyorsa yöntemin kendi metni yazılır.
 // Nakliyenin dahil olup olmadığı metne yazılmaz: nakliye siparişte ayrı alandır ve sonradan değişebilir.
 const DEPODAN_TESLIM = 'Tedarikçi deposundan teslim (EXW)';

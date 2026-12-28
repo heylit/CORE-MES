@@ -678,7 +678,7 @@ export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null 
   }
   if (tur === 'sarf') {
     if (!varMi(g['kat'])) return null;
-    const imza = JSON.stringify(Object.keys(g).filter((k) => !['depoYeri', 'marka', 'urunKodu'].includes(k)).sort()
+    const imza = JSON.stringify(Object.keys(g).filter((k) => !['depoYeri', 'marka', 'tedarik', 'urunKodu'].includes(k)).sort()
       .map((k) => [k, Array.isArray(g[k]) ? [...(g[k] as unknown[])].sort() : nm(g[k])]));
     return `SF|${String(g['kat'])}|${imza}`;
   }

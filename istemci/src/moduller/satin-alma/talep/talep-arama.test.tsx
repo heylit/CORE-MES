@@ -37,7 +37,7 @@ async function ac(liste: readonly Talebim[] = LISTE) {
   await within(tablo).findByText('HM-00007 · Deneme rulman');
   return async (yazilan: string, beklenen: readonly string[]) => {
     fireEvent.change(screen.getByLabelText('Ara'), { target: { value: yazilan } });
-    const gorunen = () => [...document.querySelectorAll('td[data-sutun="no"]')].map((h) => h.textContent === '—' ? 'ön talep' : h.textContent).sort();
+    const gorunen = () => [...document.querySelectorAll('tr:not([data-tur~="kalem"]) > td[data-sutun="no"]')].map((h) => h.textContent === '—' ? 'ön talep' : h.textContent).sort();
     await waitFor(() => { expect(gorunen(), yazilan).toEqual([...beklenen].sort()); });
   };
 }

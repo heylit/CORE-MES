@@ -76,23 +76,24 @@ export function KontrolPenceresi({ baslik, maddeler, hedef, kayit, yazar, kapat 
   );
 }
 
-// Firmanın kapıdan aldığı kalemin çıkışından önce sorulan liste. sor: vazgeçilirse null döner, çıkış yazılmaz. Sorulacak liste yoksa ya da
+// Araç planında olmayan kalemin çıkışından önce sorulan liste. Maddeler kalemden ya da çağıranın verdiği okumadan gelir. sor: vazgeçilirse null döner, çıkış yazılmaz. Sorulacak liste yoksa ya da
 // okunamadıysa çıkış doğrudan gönderilir: liste malı durdurmaz, eksiği sunucu işaretler.
 interface Soru { maddeler: KontrolMaddesi[]; firmaAd: string | null; onceki: KontrolDoldurma | null; hata: string | null; cevapla: (d: KontrolDoldurma | null) => void }
-export function useCikisListesi(): { sor: <T>(kalemId: number, gonder: (kontrol?: KontrolDoldurma) => Promise<T | null>) => Promise<T | null>; pencere: ReactNode } {
+type MaddeKaynagi = number | (() => Promise<KontrolMaddeleriCevabi>);
+export function useCikisListesi(): { sor: <T>(kaynak: MaddeKaynagi, gonder: (kontrol?: KontrolDoldurma) => Promise<T | null>) => Promise<T | null>; pencere: ReactNode } {
   const istemci = useQueryClient();
   const [sorular, sorularYaz] = useState<readonly Soru[]>([]);
-  const maddeOku = (kalemId: number) => istemci.fetchQuery({
-    queryKey: [...anahtarlar.kontrolMaddeleri, kalemId], staleTime: 0, retry: false, queryFn: () => api.get<KontrolMaddeleriCevabi>(`/sevkiyat/kontrol-maddeleri?kalemId=${String(kalemId)}`),
-  }).catch((): KontrolMaddeleriCevabi => ({ maddeler: [], firmaAd: null }));
+  const maddeOku = (kaynak: MaddeKaynagi) => (typeof kaynak === 'function' ? kaynak() : istemci.fetchQuery({
+    queryKey: [...anahtarlar.kontrolMaddeleri, kaynak], staleTime: 0, retry: false, queryFn: () => api.get<KontrolMaddeleriCevabi>(`/sevkiyat/kontrol-maddeleri?kalemId=${String(kaynak)}`),
+  })).catch((): KontrolMaddeleriCevabi => ({ maddeler: [], firmaAd: null }));
   const doldurt = ({ maddeler, firmaAd }: KontrolMaddeleriCevabi, onceki: KontrolDoldurma | null, hata: string | null) => new Promise<KontrolDoldurma | null>((coz) => {
     const soru: Soru = { maddeler, firmaAd, onceki, hata, cevapla: (d) => { sorularYaz((l) => l.filter((s) => s !== soru)); coz(d); } };
     sorularYaz((l) => [...l, soru]);
   });
-  const sor = async <T,>(kalemId: number, gonder: (kontrol?: KontrolDoldurma) => Promise<T | null>): Promise<T | null> => {
+  const sor = async <T,>(kaynak: MaddeKaynagi, gonder: (kontrol?: KontrolDoldurma) => Promise<T | null>): Promise<T | null> => {
     let onceki: KontrolDoldurma | null = null, hata: string | null = null;
     for (;;) {
-      const liste = await maddeOku(kalemId);
+      const liste = await maddeOku(kaynak);
       if (liste.maddeler.length === 0) return gonder();
       const doldurma = await doldurt(liste, onceki, hata);
       if (doldurma === null) return null;
@@ -107,8 +108,8 @@ export function useCikisListesi(): { sor: <T>(kalemId: number, gonder: (kontrol?
   };
   const soru = sorular[0];
   const pencere = soru === undefined ? null : (
-    <Pencere acik tur="yan" kapat={() => soru.cevapla(null)} baslik={`Kontrol listesi · ${soru.firmaAd ?? 'firma alıyor'}`}>
-      <p className="tc-sevkiyat-ince">Malı firmaya vermeden önce maddeleri işaretleyin. Vazgeçerseniz çıkış yapılmaz.</p>
+    <Pencere acik tur="yan" kapat={() => soru.cevapla(null)} baslik={`Kontrol listesi · ${soru.firmaAd ?? 'depodan çıkış'}`}>
+      <p className="tc-sevkiyat-ince">Mal çıkmadan önce maddeleri işaretleyin. Vazgeçerseniz çıkış yapılmaz.</p>
       <KontrolFormu maddeler={soru.maddeler} isaretliler={(soru.onceki?.isaretler ?? []).filter((x) => x.isaretli).map((x) => x.maddeId)} not={soru.onceki?.not ?? ''}
         tamMetni="Kaydet, çıkışı yaz" eksikMetni="Eksik listeyle çıkışı yaz" mesgul={false} hata={soru.hata} vazgec={() => soru.cevapla(null)} kaydet={soru.cevapla} />
     </Pencere>

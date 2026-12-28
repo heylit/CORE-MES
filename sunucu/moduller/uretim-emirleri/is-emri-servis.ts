@@ -173,6 +173,10 @@ import {
   adimOnculleri,
   adimSonKurulumAni,
   adimTuketimi,
+  kararBeklerkenBolme,
+  kararBeklerkenMetni,
+  kararBekleyenAdimlar,
+  type KararBeklerkenEylem,
   adimliIptalIhlali,
   adimliOzetSay,
   aktarimIhlali,
@@ -2311,6 +2315,7 @@ export async function fasonGidisiKaydet(
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   await s.ustleriPaylas(db, emirId);
   const { e, isEmri, hepsi, durum: okunan, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
+  await kararBeklerkenDenetle(db, emirId, isEmriId, 'gonder', adet);
   // Firmayı kişi açıkça boş geçti (yalnız üretim girişi tablosu); öteki yollar firmayı bekler.
   const durum = gecmis.firmasiz === true ? { ...okunan, firmaBekleniyor: false } : okunan;
   const kipler = elle === undefined ? null : await elleEngelKipleri(db);
@@ -2771,6 +2776,7 @@ export async function partiyiBol(
       })!);
     }
   }
+  await kararBeklerkenBolunmez(db, id, await s.isEmirleriGetir(db, [id]), g.adimSira);
   const altEmirId = await kilitliEmriBol(db, acanId, e, g);
   const kol = await s.ustEmirBul(db, altEmirId);
   if (kol === null) throw bulunamadi(EMIR_YOK);
@@ -2878,6 +2884,7 @@ async function dagit(
   const sirali = [...kendi].sort((a, b) => a.sira - b.sira);
   const adim = sirali.find((a) => a.durum !== 'tamam') ?? sirali.at(-1);
   if (adim === undefined) throw cakisma('Emrin adımı yok; önce adım ekleyin.');
+  await kararBeklerkenBolunmez(db, id, kendi, adim.sira);
   const durum = await bolmeDurumu(db, e, kendi, adim.sira);
   const adetler = g.partiler.map((p) => p.adet);
   const ihlal = dagitimIhlali(durum, adim.sira, adetler);
@@ -3476,9 +3483,44 @@ export async function kolAdimiBaslarMi(
   return uyari;
 }
 
+// 5458: kalite kararı bekleyen parça karardan önce işlenmez; ayarla geçilmez, çünkü sonradan verilen hurda ya da kabul parçayı stoktan ikinci
+// kez düşer. 'say' ve 'gonder' eklenecek adedi ister. Başlamış işi toplamak (duraklat, durdur, eksi sayım, fason dönüşü) buradan geçmez.
+export async function kararBeklerkenIhlali(db: Db, emirId: number, isEmriId: number, eylem: KararBeklerkenEylem, adet = 0): Promise<string | null> {
+  const kayitlar = await s.adimiKapaliHatalilar(db, emirId);
+  if (kayitlar.length === 0) return null;
+  const hepsi = await s.isEmirleriGetir(db, [emirId]);
+  const adim = hepsi.find((i) => i.id === isEmriId);
+  const b = kararBekleyenAdimlar(emirId, hepsi, kayitlar).get(isEmriId);
+  if (adim === undefined || b === undefined) return null;
+  // Parçası kalmamış adım sürdürülüp 0 adetle bitirilebilir.
+  if (b.tur === 'cikti') return eylem === 'baslat' ? null : kararBeklerkenMetni(b, adim.opNo, eylem);
+  if (b.tur === 'parca') return kararBeklerkenMetni(b, adim.opNo, eylem);
+  const giren = Math.max(0, (await adimaGiren(db, emirId, hepsi, adim)) ?? 0);
+  const islenen = eylem === 'baslat' ? 0
+    : eylem === 'gonder' ? fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId])).gonderilen
+    : adimTuketimi((await s.adimSayaclariGetir(db, [isEmriId]))[0]);
+  return giren > 0 && islenen + adet <= giren ? null : kararBeklerkenMetni(b, adim.opNo, eylem, giren);
+}
+export async function kararBeklerkenDenetle(db: Db, emirId: number, isEmriId: number | null, eylem: KararBeklerkenEylem, adet = 0): Promise<void> {
+  const ihlal = isEmriId === null ? null : await kararBeklerkenIhlali(db, emirId, isEmriId, eylem, adet);
+  if (ihlal !== null) throw cakisma(ihlal);
+}
+// Kararı bekleyen parçanın işi bölünürse karar bölünen parçaya uygulanmaz: yeni iş karardan sonra sahipsiz kalır.
+async function kararBeklerkenBolunmez(db: Db, emirId: number, hepsi: readonly IsEmriSatiri[], adimSira: number): Promise<void> {
+  const kayitlar = (await s.adimiKapaliHatalilar(db, emirId)).filter((k) => k.karar === null);
+  if (kayitlar.length === 0) return;
+  const adim = hepsi.find((i) => i.sira === adimSira);
+  const bekleyen = kararBekleyenAdimlar(emirId, hepsi, kayitlar);
+  const kendi = kayitlar.find((k) => k.uretimEmriId !== emirId || k.kaliteIsEmriId === adim?.id);
+  const adet = kendi?.adet ?? (adim === undefined ? undefined : bekleyen.get(adim.id)?.adet);
+  if (adet !== undefined) throw cakisma(kararBeklerkenBolme(adet));
+}
+
 async function kolBaslamaEngeli(
   db: Db, e: Pick<UstEmirSatiri, 'id' | 'ustEmirId' | 'bolunmeSira'>, isEmri: Pick<IsEmriSatiri, 'id' | 'opNo' | 'bagimlilik'>,
 ): Promise<ReturnType<typeof hataliKolBeklemesi>> {
+  const karar = await kararBeklerkenIhlali(db, e.id, isEmri.id, 'baslat');
+  if (karar !== null) return { ihlal: karar, gecilebilir: null };
   const ust = e.ustEmirId === null ? null : await s.ustEmirBul(db, e.ustEmirId);
   const ustIsEmirleri = ust === null || ust.durum === 'iptal' ? null : await s.isEmirleriGetir(db, [ust.id]);
   const ihlal = kolBaslamaIhlali(e.bolunmeSira, ustIsEmirleri, ustIsEmirleri === null ? [] : await s.isEmirleriGetir(db, [e.id]));

@@ -575,6 +575,14 @@ describe('4467 sipariş penceresi', () => {
       bitir();
     });
 
+    it('5416: fason siparişinde alan yalnız dönüşü sorar; seçim yine kaydedilir', async () => {
+      const bitir = await ac({ ...TALEP, kalemBaglari: [{ kalemId: K1, uygulanan: null, fason: { isEmriId: 91, uretimEmriId: 90, emirNo: 'UE-ORN-5416', opNo: 20, adim: 'ORN kaplama', firmaId: 3, firmaAdi: 'ORN Tedarik' } }] });
+      expect(alan('Teslim yöntemi')).toBeUndefined();
+      reactYaz(alan('Dönüşte malı kim getirecek?'), 'biz_alacagiz');
+      await vi.waitFor(() => expect(alan('Dönüşte malı kim getirecek?').value).toBe('biz_alacagiz'));
+      bitir();
+    });
+
     it('sunucu yöntemi reddederse şekil değişmez', async () => {
       yontemReddi = true;
       const bitir = await ac();

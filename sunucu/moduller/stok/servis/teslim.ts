@@ -1980,6 +1980,7 @@ export async function refakatKartSatirlari(db: Db, kartId: number): Promise<Refa
     return {
       konumId: x.konumId, konumKod: x.konumKod, konumAd: x.konumAd, konumTur: x.konumTur, istasyonId: x.istasyonId, malzemeId: x.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
       birim: m?.birim ?? null, partiId: x.partiId, partiEtiketi: x.lotNo, statuId: x.statuId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, yolda: x.yolda, alinabilir: bindenMetin(kalan > 0n ? kalan : 0n),
+      ...(hatalisi[n]! > 0n ? { hatali: bindenMetin(hatalisi[n]!) } : {}),
     };
   });
 }

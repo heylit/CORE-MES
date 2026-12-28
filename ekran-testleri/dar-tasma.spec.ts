@@ -1,4 +1,5 @@
 import { expect, test } from './ortak.ts';
+import type { Page } from '@playwright/test';
 
 // 4008, 4009, 4011: kart başlığındaki düğmeler dar ekranda ana içeriği yatay taşırmaz. Ana içerik kendi kaydırır; belge genişliği
 // bu taşmayı göstermez, ölçü main.tc-kabuk-icerik'tedir. 277 px = 360 px'te %130 yazı. Güvenlik grafiği (4010) birim testtedir:
@@ -6,7 +7,7 @@ import { expect, test } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 
 // /ortak-dosyalar/ayarlar: "Onay kurallarında değiştir" düğmesi tek satırda sığmaz; dar ekranda ortak düğme metni sarar.
-// /atolye/depo (4031): raf başlığı kabı daralmıyordu.
+// /atolye/depo (4031): raf ayrıntısının başlığı daralmıyordu; ayrıntı bütün raflardan açılır (5454).
 // /ik/hesaplamalar (4032): hesap kutusu geniş tabloyla genişliyordu (1280'de de).
 // /smartes/hazirlik (4033): açıklamadaki uzun servis adı bölünmüyordu.
 // /logo, /smartes (4238): bağlantı şeridinin başlığı (ad ve durum rozeti) daralmıyordu.
@@ -23,10 +24,14 @@ const SAYFALAR: [string, string][] = [
   ['/smartes', '.tc-ey-serit-baglanti'],
 ];
 
+// İlk basış içini gösterir (dokunma); ayrıntıyı klavye her ölçüde tek adımda açar.
+const ilkRafiAc = (page: Page) => page.locator('.tc-atolye-toplu-bas').first().press('Enter');
+
 for (const [yol, hazir] of SAYFALAR) {
   test(`${yol} dar ekranda ana içeriği yatay taşırmaz (360 px %130 yazı dahil)`, async ({ page, ag, ac }) => {
     const ilk = page.viewportSize()!;
     await ac(yol);
+    if (yol === '/atolye/depo') await ilkRafiAc(page);
     await expect(page.locator(`main.tc-kabuk-icerik ${hazir}`).first()).toBeVisible();
     for (const g of ilk.width === 360 ? [360, 277] : [ilk.width]) {
       await page.setViewportSize({ width: g, height: ilk.height });
@@ -58,6 +63,7 @@ test('/ortak-dosyalar/ayarlar açılamayan klasör satırı uzun etiketle telefo
 test('/atolye/depo raf düğmesi telefonda raf şeridine sığar', async ({ page, ag, ac }) => {
   test.skip(page.viewportSize()!.width > 1023, 'şerit yalnız 1023 px altında yatay');
   await ac('/atolye/depo');
+  await ilkRafiAc(page);
   const serit = page.locator('main.tc-kabuk-icerik .tc-atolye-depo-raflar');
   await expect(serit.locator('.tc-atolye-depo-raf').first()).toBeVisible();
   const [s, d] = await Promise.all([serit.boundingBox(), serit.locator('.tc-atolye-depo-raf').first().boundingBox()]);

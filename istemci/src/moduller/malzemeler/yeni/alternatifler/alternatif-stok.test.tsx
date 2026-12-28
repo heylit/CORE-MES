@@ -51,11 +51,11 @@ const BOLUM: KartAlternatifleriCevabi = {
 };
 const MIKTAR: MalzemeMiktarlariCevabi = {
   satirlar: [
-    { malzemeId: 3, birim: 'kg', kullanilabilir: '312.5', statuler: [{ statuId: 2, ad: 'ORN OP 10', miktar: '80' }] },
-    { malzemeId: 4, birim: 'kg', kullanilabilir: '0', statuler: [] },
-    { malzemeId: 6, birim: null, kullanilabilir: null, statuler: [] },
-    { malzemeId: 7, birim: 'kg', kullanilabilir: '1240', statuler: [] },
-    { malzemeId: 9, birim: 'kg', kullanilabilir: '96', statuler: [] },
+    { malzemeId: 3, birim: 'kg', kullanilabilir: '312.5', statuler: [{ statuId: 2, ad: 'ORN OP 10', miktar: '80' }], elde: null },
+    { malzemeId: 4, birim: 'kg', kullanilabilir: '0', statuler: [], elde: null },
+    { malzemeId: 6, birim: null, kullanilabilir: null, statuler: [], elde: null },
+    { malzemeId: 7, birim: 'kg', kullanilabilir: '1240', statuler: [], elde: null },
+    { malzemeId: 9, birim: 'kg', kullanilabilir: '96', statuler: [], elde: null },
   ],
 };
 const yollar = (ek: Record<string, Yanit> = {}) => ({

@@ -4,6 +4,7 @@ export * from './kurallar/ortak.ts';
 export * from './kurallar/depo.ts';
 export * from './kurallar/geri-alma.ts';
 export * from './kurallar/eksi-kalite.ts';
+export * from './kurallar/kabul-kalite.ts';
 export * from './kurallar/deger.ts';
 export * from './kurallar/harita.ts';
 export * from './kurallar/teslim.ts';

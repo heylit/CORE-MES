@@ -399,6 +399,26 @@
 .tc-kisa-baslik .sa-tl-tek { display: inline; white-space: normal; }
 .tc-kisa-rozet .sa-tl-durum { align-items: flex-end; }
 [data-kompakt] tr[data-kisa] .sa-tl-ayrinti { flex-wrap: wrap; white-space: normal; }
+/* 5449: gecikme rozeti terminin yanında; sığmazsa altına iner ve sütunu genişletmez. */
+.sa-tl-termin { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--cizgi-kalin) var(--b-1); max-inline-size: calc(var(--menu-sabit) * .65); }
+.sa-tl-kalem { display: grid; gap: var(--cizgi-kalin); line-height: 1.3; }
+.sa-tl-kalem > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Uzun malzeme adının sonundaki ölçü (M8x20) kesilmesin diye ad iki satıra iner. */
+.sa-tl-kalem > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.sa-taleplerim .tc-tablo tr[data-tur~="eslesen"] > td[data-sutun="talep"] { font-weight: 600; box-shadow: inset 2px 0 0 var(--hazard); }
+/* Menü açıkken 1280'de, menü daralınca 985'te Talep, Durum ve termin kaydırmadan görünsün diye Talep daralır. */
+@media (min-width: 768px) and (max-width: 1439px) {
+  .sa-taleplerim [data-kaydir] td[data-sutun="talep"] .tc-tablo-kes { max-inline-size: calc(var(--menu-genis) * .65); }
+}
+/* Kart görünümünde kalemin alanı talebin sütun adıyla değil kendi adıyla okunur. */
+.sa-taleplerim [data-kip="kart"] .sa-tl-kalem { justify-items: end; text-align: end; }
+.sa-taleplerim [data-kip="kart"] td[data-sutun="termin"] .sa-tl-termin { justify-content: flex-end; max-inline-size: none; }
+.sa-taleplerim [data-kip="kart"][data-kompakt] .tc-tablo tr[data-tur~="kalem"] > td[data-sutun="durum"] { grid-column: 1; justify-content: space-between; }
+.sa-taleplerim [data-kip="kart"][data-kompakt] .tc-tablo tr[data-tur~="kalem"] > td[data-sutun="durum"]::before { display: block; }
+.sa-taleplerim [data-kip="kart"] tr[data-tur~="kalem"] > td[data-sutun="talep"]::before { content: "Malzeme"; }
+.sa-taleplerim [data-kip="kart"] tr[data-tur~="kalem"] > td[data-sutun="sebep"]::before { content: "Üretim emri"; }
+.sa-taleplerim [data-kip="kart"] tr[data-tur~="eslesen"] { box-shadow: inset 2px 0 0 var(--hazard); }
+.sa-taleplerim [data-kip="kart"] tr[data-tur~="eslesen"] > td[data-sutun="talep"] { box-shadow: none; }
 
 /* 4439: tek çerçeve, tek tablo. Hücreler arasındaki çizgi ızgaranın kendi zemininden gelir (1 çizgilik boşluk), kutu ve yarıçap yok. */
 .sa-talep-belge { display: grid; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); overflow: clip; background: var(--edge); gap: var(--cizgi-ince); min-width: 0; }

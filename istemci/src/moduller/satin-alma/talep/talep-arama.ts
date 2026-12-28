@@ -12,27 +12,42 @@ export interface AramaAlani { metin: string; gunler: string }
 
 // Gün yalnız noktalı yazılınca aranır ("14.02", "02.2027"); "12" yazan, ayın 12'sindeki bütün talepleri görmesin.
 const TARIH = /^\d{1,2}\.[\d.]*$/;
+// Tam yazılmış gün tek haneli ya da eğik çizgili de olabilir ("5.3.2027", "05/03/2027").
+const TAM_GUN = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/;
+const gunYazimi = (s: string): string | null => {
+  const m = TAM_GUN.exec(s);
+  return m ? `${m[1]!.padStart(2, '0')}.${m[2]!.padStart(2, '0')}.${m[3]!}` : TARIH.test(s) ? s : null;
+};
 const birlestir = (l: readonly Metin[]): string => sadelestir(l.filter(Boolean).join(' '));
 
-export const aramaSozcukleri = (ara: string): string[] => sadelestir(ara).split(' ').filter(Boolean);
+// Ekrandan kopyalanan "KOD · ad" ve virgülle ayrılan sözcükler de bulunsun: harfi ve rakamı olmayan parça sözcük değildir.
+export const aramaSozcukleri = (ara: string): string[] =>
+  sadelestir(ara).split(' ').map((s) => s.replace(/^[,;]+|[,;]+$/g, '')).filter((s) => /[\p{L}\p{N}]/u.test(s));
 export const aramaAlani = (k: AramaKaynagi, ekrandaYazan: readonly Metin[]): AramaAlani =>
   ({ metin: birlestir([...k.metinler, ...ekrandaYazan]), gunler: birlestir(k.gunler.map((g) => (g ? tarihMetni(g.slice(0, 10)) : null))) });
 export const aramadaVar = (sozcukler: readonly string[], a: AramaAlani): boolean =>
-  sozcukler.every((s) => a.metin.includes(s) || (TARIH.test(s) && a.gunler.includes(s)));
+  sozcukler.every((s) => { const g = gunYazimi(s); return a.metin.includes(s) || (g !== null && a.gunler.includes(g)); });
 
 export const kalemAramasi = (k: Kalem): AramaKaynagi => ({
   metinler: [k.ad, k.malzeme?.kod, k.aciklama, k.uygulanan, k.uygulananKod, k.uygulananAd, k.fasonAdim, k.uretimEmriNo, k.iptalEmirNo],
   gunler: [k.ihtiyacTarihi, k.siparisTermini],
 });
 
-// `acilis`: talebin açıldığı günün tesisteki tarihi.
+// Talebin kendi satırında yazanlar; `acilis`: talebin açıldığı günün tesisteki tarihi.
+export const talepBasiAramasi = (t: Talebim, acilis: string): AramaKaynagi => ({
+  metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no,
+    ...(t.siparisler ?? []).map((s) => s.no), ...(t.onaylar ?? []).map((o) => o.ad)],
+  gunler: [acilis, t.ihtiyacTarihi],
+});
 export function talepAramasi(t: Talebim, acilis: string): AramaKaynagi {
-  const kalemler = t.kalemler.map(kalemAramasi);
-  return {
-    metinler: [t.no, t.baslik, t.aciklama, t.talepEdenAdi, t.kategori, t.proje?.kod, t.proje?.ad, t.uretimEmriNo, t.rfqNo, t.birlesme?.no,
-      ...(t.siparisler ?? []).map((s) => s.no), ...(t.onaylar ?? []).map((o) => o.ad), ...kalemler.flatMap((k) => k.metinler)],
-    gunler: [acilis, t.ihtiyacTarihi, ...kalemler.flatMap((k) => k.gunler)],
-  };
+  const hepsi = [talepBasiAramasi(t, acilis), ...t.kalemler.map(kalemAramasi)];
+  return { metinler: hepsi.flatMap((x) => x.metinler), gunler: hepsi.flatMap((x) => x.gunler) };
+}
+
+// Talep satırında görünmeyen sözcüğü taşıyan kalemler: talep bu yüzden listededir, kalemleri açılıp bunlar işaretlenir.
+export function eslesenKalemler(sozcukler: readonly string[], basi: AramaAlani, kalemler: readonly Kalem[]): ReadonlySet<Kalem> {
+  const kalan = sozcukler.filter((s) => !aramadaVar([s], basi));
+  return new Set(kalan.length === 0 ? [] : kalemler.filter((k) => { const a = aramaAlani(kalemAramasi(k), []); return kalan.some((s) => aramadaVar([s], a)); }));
 }
 
 export const onTalepAramasi = (o: OnTalep): AramaKaynagi => ({

@@ -27,7 +27,7 @@ const KAT: Record<Nesne['tur'], number> = { alan: 0, istasyon: 1, raf: 2, makine
 // 4604: fabrika zemini salt okunur. Kareler Fabrika Haritası'nın bölüm ızgarasıdır; raf, makine, istasyon ve alan kapladığı bütün
 // karelerde tek çerçeve olarak çizilir. Burada atama ve konum açma yoktur: yer Fabrika Haritası'nda çizilir, konum oradan gelir.
 // Seçilen raf "Raflar ve gözler" görünümünde açılır (`rafAc`).
-export function ZeminIzgarasi({ rafAc }: { rafAc?: (salonId: number, rafId: number) => void } = {}) {
+export function ZeminIzgarasi({ rafAc }: { rafAc?: (rafId: number) => void } = {}) {
   const haritaYazar = useIslem('atolye.salon-yaz');
   const [salonId, setSalonId] = useState<number | null>(null);
   const [secili, setSecili] = useState<Secili | null>(null);
@@ -55,7 +55,7 @@ export function ZeminIzgarasi({ rafAc }: { rafAc?: (salonId: number, rafId: numb
           {secili === null
             ? <p className="tc-stok-not">Bir kareye ya da öğeye dokun: içindeki konumları ve stoğu gör.</p>
             : <SeciliPaneli key={`${bolum.salonId}-${secili.tur === 'kare' ? secili.hucre : secili.anahtar}`} bolum={bolum} secili={secili}
-              rafAc={rafAc && ((rafId) => rafAc(bolum.salonId, rafId))} />}
+              rafAc={rafAc} />}
         </Kart>
       </div>
     </div>

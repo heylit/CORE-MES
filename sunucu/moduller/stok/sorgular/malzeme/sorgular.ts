@@ -65,6 +65,10 @@ export const kartStoklari = (db: Db, idler: readonly number[]): Promise<MalzemeS
      (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = m.id) AS "kritikSeviye", t.konumlar AS "konumSayisi",
      ${KONUM_ETIKETLERI('m.id')} AS konumlar, ${TABLO_ALANLARI('m.id')}
    FROM unnest($1::int[]) WITH ORDINALITY AS m(id, sira) CROSS JOIN LATERAL ${KART_TOPLAMI_SQL('m.id')} t ORDER BY m.sira`, [idler]);
+// Uzun listede sayfa başına okunur: konum etiketi ve son hareket istenmez.
+export const kartToplamlari = (db: Db, idler: readonly number[]): Promise<{ malzemeId: number; toplam: string; serbest: string }[]> => db.sorgu(
+  `SELECT m.id AS "malzemeId", t.toplam::text AS toplam, t.serbest::text AS serbest
+   FROM unnest($1::int[]) AS m(id) CROSS JOIN LATERAL ${KART_TOPLAMI_SQL('m.id')} t`, [idler]);
 export const malzemeStoku = async (db: Db, malzemeId: number): Promise<MalzemeStokHam | null> => (await kartStoklari(db, [malzemeId]))[0] ?? null;
 export interface AyarHam {
   kritikSeviye: string | null; varsayilanAmbalajTur: 'kasa' | 'koli' | 'palet' | 'bidon' | 'makara' | null; varsayilanAmbalajOlcu: string | null;

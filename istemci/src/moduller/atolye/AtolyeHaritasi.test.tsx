@@ -482,7 +482,7 @@ describe('fabrika haritası', () => {
 
   it('depo: raf cephesinde göze basınca panel açılır; 3012 a: elle kalem koyma yok, eski kayıtlar yalnız görünür', async () => {
     const cagrilar = sunucuKur(YAZAN);
-    goster(<AtolyeHaritasi />, '/atolye/depo');
+    goster(<AtolyeHaritasi />, '/atolye/depo?raf=7');
     const cephe = await screen.findByRole('group', { name: 'R1 bölme 1 önden' });
     fireEvent.click(within(cephe).getByRole('button', { name: 'Kat 1 göz 1: stok bilgisi yok' }));
     const panel = await screen.findByRole('region', { name: 'Göz R1-01-1-1' });
@@ -494,7 +494,7 @@ describe('fabrika haritası', () => {
 
   it('3012 a: depoda raf sayacı ve göz durumu Stok\'tan; stok yetkisi yoksa sayaç ve renk yok, göz "—"', async () => {
     sunucuKur({ ...OKUYAN, islemler: ['sayfa.atolye', 'sayfa.stok'] });
-    goster(<AtolyeHaritasi />, '/atolye/depo');
+    goster(<AtolyeHaritasi />, '/atolye/depo?raf=7');
     const cephe = await screen.findByRole('group', { name: 'R1 bölme 1 önden' });
     expect(await within(cephe).findByRole('button', { name: 'Kat 1 göz 1: stokta 3 kalem' })).toBeTruthy();
     expect(within(cephe).getByRole('button', { name: 'Kat 1 göz 2: boş' })).toBeTruthy();
@@ -502,7 +502,7 @@ describe('fabrika haritası', () => {
     cleanup();
 
     const cagrilar = sunucuKur(OKUYAN);
-    goster(<AtolyeHaritasi />, '/atolye/depo');
+    goster(<AtolyeHaritasi />, '/atolye/depo?raf=7');
     const cephe2 = await screen.findByRole('group', { name: 'R1 bölme 1 önden' });
     expect(within(cephe2).getByRole('button', { name: 'Kat 1 göz 1: stok bilgisi yok' })).toBeTruthy();
     expect(within(cephe2).queryByText('boş')).toBeNull();
@@ -540,6 +540,9 @@ describe('fabrika haritası', () => {
     expect((await ayrintiAc(OKUYAN, undefined)).getByText('Bilinmiyor (stok görme yetkisi gerekir).')).toBeTruthy();
     expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 500, govde: { kod: 'HATA', mesaj: 'x' } })).findByText('Bilinmiyor (Stok okunamadı).')).toBeTruthy();
     expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 200, govde: { gozler: [] } })).findByText('Haritadaki raflarda stoğu yok.')).toBeTruthy();
+    // Eksiye düşen bakiye rafta duran parça değildir.
+    const eksi = { gozler: RAFTAKI.gozler.map((g) => ({ ...g, malzemeler: g.malzemeler.map((m) => ({ ...m, miktar: '-5.000' })) })) };
+    expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 200, govde: eksi })).findByText('Haritadaki raflarda stoğu yok.')).toBeTruthy();
   });
 
   it('4963: stok daha okunurken parça için "stoğu yok" denmez', async () => {
@@ -570,7 +573,7 @@ describe('fabrika haritası', () => {
 
   it('bölmeye karşıdan bakış: yalnız bölme çizilir, oklar bölme değiştirir, göz seçilir, Escape çıkar', async () => {
     sunucuKur(OKUYAN);
-    goster(<AtolyeHaritasi />, '/atolye/depo');
+    goster(<AtolyeHaritasi />, '/atolye/depo?raf=7');
     fireEvent.click(await screen.findByRole('button', { name: '3B karşıdan bak' }));
     const cubuk = await screen.findByRole('toolbar', { name: 'Bölme görünümü' });
     expect(screen.queryByRole('img', { name: 'Atölye planı' })).toBeNull();
@@ -744,7 +747,7 @@ describe('fabrika haritası', () => {
   it('3165 a: depoda eski kaydın rafta görünümü yalnız kalem eylemiyle düzenlenir; öteki eylemlerde salt okunur', async () => {
     for (const eylem of EYLEMLER) {
       const cagrilar = sunucuKur(tekEylemli(eylem));
-      const { unmount } = goster(<AtolyeHaritasi />, '/atolye/depo');
+      const { unmount } = goster(<AtolyeHaritasi />, '/atolye/depo?raf=7');
       const cephe = await screen.findByRole('group', { name: 'R1 bölme 1 önden' });
       fireEvent.click(within(cephe).getByRole('button', { name: 'Kat 1 göz 1: stok bilgisi yok' }));
       const panel = await screen.findByRole('region', { name: 'Göz R1-01-1-1' });

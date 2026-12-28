@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { depoBekleyenleri } from '../../sevkiyat/disari.ts';
 import { bolunmeAileleri, emirMalzemeleri, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { bindenMetin, birimSayisi, YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
+import { bindenMetin, birimSayisi, kararBekleyenAdet, YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
@@ -35,11 +35,16 @@ async function sartliPayiyla(db: Db, yerler: readonly EmirParcaYeri[]): Promise<
   });
 }
 
+// kararBekleyen (5416): bu yerlerde kalite kararı bekleyen adet.
+export interface ParcaYeriOzeti { metin: string; kararBekleyen: number }
 // Biten ürünün yeri, emir başına. Firmaya bağlı yerdeki (yolda, fason) ürün depodan çıkacak ürün değildir.
-export async function urunYerMetinleri(db: Db, l: readonly { uretimEmriId: number | null; malzemeNo: number | null }[]): Promise<Map<number, string>> {
+export async function urunYerMetinleri(db: Db, l: readonly { uretimEmriId: number | null; malzemeNo: number | null }[]): Promise<Map<number, ParcaYeriOzeti>> {
   const urunler = new Map(l.flatMap((x) => (x.uretimEmriId === null || x.malzemeNo === null ? [] : [[x.uretimEmriId, x.malzemeNo] as const])));
   const yerler = await emirYerleri(db, [...urunler.keys()]);
-  return new Map([...urunler].map(([emir, urun]) => [emir, yerMetni((yerler.get(emir) ?? []).filter((y) => y.malzemeId === urun && !y.firmada))]));
+  return new Map([...urunler].map(([emir, urun]) => {
+    const l = (yerler.get(emir) ?? []).filter((y) => y.malzemeId === urun && !y.firmada);
+    return [emir, { metin: yerMetni(l), kararBekleyen: kararBekleyenAdet(l) }];
+  }));
 }
 
 type PayYeri = Pick<EmirParcaYeri, 'malzemeId' | 'statuId' | 'kalite' | 'konumId' | 'yer' | 'miktar' | 'yolda' | 'hedef'>;
@@ -55,7 +60,7 @@ async function payYerleri(db: Db, f: { uretimEmriId: number; isEmriId: number; m
 // Fasona gidecek parçanın yeri, adım başına: gidişin aradığı parça (önceki adımın çıktı kartı ya da statüsü). Statüsü çözülemeyen satın
 // alma malında yer yazılmaz: ham malzemenin yeri parçanınmış gibi görünürdü.
 // alanDisinda (5031): taşınabilir parçadan haritada çizili sevkiyat alanında olmayan var. Çizili alan yoksa taşınacak yer de yoktur (5415).
-export interface FasonaGidecekYeri { metin: string; alanDisinda: boolean }
+export interface FasonaGidecekYeri extends ParcaYeriOzeti { alanDisinda: boolean }
 export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: number; isEmriId: number; gidecek: number }[]): Promise<Map<number, FasonaGidecekYeri>> {
   if (l.length === 0) return new Map();
   const emirIdleri = [...new Set(l.map((x) => x.uretimEmriId))];
@@ -69,6 +74,7 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
   const cizili = new Set(sevkiyat.flatMap((k) => (k.alanId === null ? [] : [k.id])));
   for (const x of l) {
     let alanDisinda = false;
+    let kararBekleyen = 0;
     const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
     const parcalar = urun === null ? [] : await fasonaGidenParcalar(db, x.uretimEmriId, urun, x.isEmriId);
     // 5415: bölünen işte parça üst işin lotunda ya da adındadır; payı, gönderimin alacağı satırlardan okunur.
@@ -89,9 +95,10 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
       const yerleri = payi.length > 0 && Math.abs(kendi.reduce((t, y) => t + Number(y.miktar) / birAdet, 0) - x.gidecek) > 0.001 ? payi : kendi;
       alanDisinda ||= cizili.size > 0 && yerleri.some((y) => !cizili.has(y.konumId) && FASON_KALITELERI.includes(y.kalite) && Number(y.miktar) > Number(y.yolda));
       const yer = yerMetni(yerleri);
+      kararBekleyen += kararBekleyenAdet(yerleri);
       return p.dallar.length === 0 ? yer : `OP ${p.dallar.join(', ')}: ${yer}`;
     });
-    sonuc.set(x.isEmriId, { metin: metinler.join(' · ') || YERI_BILINMIYOR, alanDisinda });
+    sonuc.set(x.isEmriId, { metin: metinler.join(' · ') || YERI_BILINMIYOR, alanDisinda, kararBekleyen });
   }
   return sonuc;
 }

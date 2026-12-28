@@ -62,6 +62,29 @@ describe('emir önerisi (3657)', () => {
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
   });
 
+  // 5463: siparişi olmayan projede öneri yoktur; elle yazılan kalır, önceki projenin önerisi kalmaz.
+  it('satırsız projeye geçince elle yazılan miktar ve teslim kalır, öneriden gelen silinir; siparişliye geçince öneri gelir', async () => {
+    const form = await formAc({ projeZorunlu: true, rotasizAcik: true, projeler: [
+      { id: 7, kod: 'ORN-P-0007', ad: 'ORN proje', satirlar: [satir(1, 1, '12', '0', '2030-12-18')] },
+      { id: 8, kod: 'ORN-P-0008', ad: 'ORN siparişsiz', satirlar: [] },
+    ] });
+    const deger = (ad: string) => (within(form).getByLabelText(ad) as HTMLInputElement).value;
+    await within(form).findByRole('button', { name: 'Proje' });
+    const ilkTeslim = deger('Teslim');
+    await aramaliSec(form, 'Proje', 'ORN-P-0007');
+    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim')]).toEqual(['12', '2030-12-18']); });
+    await aramaliSec(form, 'Proje', 'ORN-P-0008');
+    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim')]).toEqual(['', ilkTeslim]); });
+    await aramaliSec(form, 'Proje', 'ORN-P-0007');
+    await waitFor(() => { expect(deger('Miktar *')).toBe('12'); });
+    fireEvent.change(within(form).getByLabelText('Miktar *'), { target: { value: '7' } });
+    fireEvent.change(within(form).getByLabelText('Teslim'), { target: { value: '2030-12-30' } });
+    await aramaliSec(form, 'Proje', 'ORN-P-0008');
+    expect([deger('Miktar *'), deger('Teslim')]).toEqual(['7', '2030-12-30']);
+    await aramaliSec(form, 'Proje', 'ORN-P-0007');
+    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim')]).toEqual(['12', '2030-12-18']); });
+  });
+
   it('aday yoksa miktar boş kalır (4924)', async () => {
     const form = await formAc({ projeZorunlu: false, rotasizAcik: true, projeler: [] });
     await waitFor(() => { expect(within(form).getByLabelText('Miktar *')).toBeTruthy(); });

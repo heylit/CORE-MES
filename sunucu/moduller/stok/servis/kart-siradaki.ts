@@ -12,6 +12,7 @@ import { islenmislerinSonrakileri } from './islenmis-parca.ts';
 // onu alan adım. Rota, istek ve istasyonlar bir kez okunur; satır sayısı okuma sayısını artırmaz.
 export interface KartYeri { istasyonId: number | null; statuId: number | null }
 type HamAdim = Omit<KartSiradaki['adimlar'][number], 'istasyon'> & { istasyonId: number | null };
+const fasonAdimi = (fason: boolean, isEmriId: number | undefined): Pick<HamAdim, 'fason' | 'isEmriId'> => ({ fason, ...(fason && isEmriId !== undefined ? { isEmriId } : {}) });
 interface HamSiradaki { adimlar: HamAdim[]; neden: KartSiradaki['neden'] }
 
 async function islenmemisOku(db: Db, r: Pick<RefakatPartisiHam, 'uretimEmriId' | 'malzemeId'>): Promise<(istasyonId: number | null) => HamSiradaki> {
@@ -29,7 +30,7 @@ async function islenmemisOku(db: Db, r: Pick<RefakatPartisiHam, 'uretimEmriId' |
     if (s === null) return belirsiz;
     if (s === 'artan') return { adimlar: [], neden: 'artan' };
     const i = s.opNo === null ? undefined : e.isEmirleri.find((x) => x.opNo === s.opNo);
-    return { adimlar: [{ opNo: s.opNo, ad: i?.ad ?? null, istasyonId: s.istasyonId, fason: i !== undefined && (i.kaynak?.tur === 'fason' || i.fasonFirmasiz === true) }], neden: null };
+    return { adimlar: [{ opNo: s.opNo, ad: i?.ad ?? null, istasyonId: s.istasyonId, ...fasonAdimi(i !== undefined && (i.kaynak?.tur === 'fason' || i.fasonFirmasiz === true), i?.id) }], neden: null };
   };
 }
 
@@ -42,7 +43,7 @@ export async function kartSiradakileri(db: Db, r: Pick<RefakatPartisiHam, 'ureti
     const s: HamSiradaki = y.statuId === null ? islenmemis!(y.istasyonId) : (() => {
       const a = islenmis!.get(y.statuId) ?? null;
       return a === null ? { adimlar: [], neden: 'bilinmiyor' as const }
-        : { adimlar: a.map((x) => ({ opNo: x.opNo, ad: x.ad, istasyonId: x.istasyonId, fason: x.fason === true })), neden: a.length === 0 ? 'bitti' as const : null };
+        : { adimlar: a.map((x) => ({ opNo: x.opNo, ad: x.ad, istasyonId: x.istasyonId, ...fasonAdimi(x.fason === true, x.id) })), neden: a.length === 0 ? 'bitti' as const : null };
     })();
     return { neden: s.neden, adimlar: s.adimlar.map(({ istasyonId, ...a }) => ({ ...a, istasyon: istasyonId === null ? null : istasyonlar.get(istasyonId) ?? null })) };
   };

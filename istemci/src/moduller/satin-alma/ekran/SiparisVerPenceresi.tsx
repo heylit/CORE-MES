@@ -9,7 +9,7 @@ import {
   beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, teslimYontemiYazildi, type Baslik, type Kosul, type Pay, type Taslak,
 } from '../merkez/siparis-satirlari.ts';
 import { siparisEmriAyari } from '../merkez/siparis-emri.ts';
-import { sekilElleYazildi } from '../merkez/teslim-sekli.ts';
+import { sekilElleYazildi, teslimYontemiEtiketi } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisVerKapat } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiAc, belgeEpostasiVar, belgePenceresiAc, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { siparisAc } from '../merkez/ui.ts';
@@ -315,7 +315,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
       <Bolum baslik="Teslimat">
         <Girdi etiket="Teslim yeri" maxLength={200} value={h.teslimYeri} placeholder={ayar?.teslimYeri || 'Örn. ORN fabrika ambarı'}
           onChange={(e) => baslikYaz(h, 'teslimYeri', e.target.value)} />
-        <Secim etiket="Teslim yöntemi" value={r.teslimYontemi ?? 'firma_getirir'}
+        <Secim etiket={teslimYontemiEtiketi(r)} value={r.teslimYontemi ?? 'firma_getirir'}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
           onChange={(e) => { yontemYaz(e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />
         <Girdi etiket="Teslim şekli" maxLength={40} className={dk('teslimSekli')} value={f.teslimSekli} placeholder="Örn. DAP" disabled={!!h.yeni}

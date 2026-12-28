@@ -15,11 +15,12 @@ import {
   rafYenidenNumarala as haritaRafYenidenNumarala, type RafKodlamasi, gozKaleminBolumu, gozKalemiSil as haritaGozKalemiSil, gozKalemiYaz as haritaGozKalemiYaz, gozler as haritaGozleri, rafYerlesimiKaydet,
   zemin as haritaZemini, bolumHucreBoylari,
 } from '../../atolye/disari.ts';
-import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI, FIRMASIZ_FASON_SABIT } from '../kurallar.ts';
+import { bindenMetin, bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI, FIRMASIZ_FASON_SABIT } from '../kurallar.ts';
 import { defterIzleri } from '../../denetim/disari.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { kayitIzleri } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { goturulenler } from './fason-devri.ts';
 import { alandakiFasonlar } from './fason-tasima.ts';
 import { sevkiyatAlaniUyarisi } from './sevkiyat-alani-uyarisi.ts';
 import * as sorgular from '../sorgular.ts';
@@ -124,9 +125,13 @@ export async function konumAyrintisi(db: Db, id: number): Promise<KonumAyrintiCe
   const ad = await adlar(db, b.map((x) => x.malzemeId));
   const zemin = (await zeminDurumu(db)).zeminMetni(id);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
+  const goturulen = new Map((await goturulenler(db, id)).flatMap((g) => {
+    const satir = b.find((x) => x.malzemeId === g.malzemeId && x.statuId === g.statuId && x.partiId === g.partiId);
+    return satir === undefined ? [] : [[satir.id, bindenMetin(g.miktar)] as const];
+  }));
   return {
     konum, raf: konum.rafId === null ? null : await sorgular.konumunRafOlcusu(db, id), zemin, sonHareketId,
-    bakiyeler: b.map((x) => ({ ...bakiyeSatiri(x, ad, nolar), zemin })),
+    bakiyeler: b.map((x) => { const g = goturulen.get(x.id); return { ...bakiyeSatiri(g === undefined ? x : { ...x, goturulen: g }, ad, nolar), zemin }; }),
     haritaYeri: konum.haritaGozId !== null ? (await haritaGozAdresi(db, konum.haritaGozId))?.adres ?? null
       : konum.haritaAlanId !== null ? (await haritaAlanlari(db)).find((a) => a.id === konum.haritaAlanId)?.ad ?? null : null,
     pasif: await konumPasifDurumu(db, konum),

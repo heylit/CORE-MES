@@ -36,7 +36,7 @@ export const STOK_METNI = {
 // Uç bir istekte en çok bu kadar kart alır (paylasilan/sozlesme/stok.ts MALZEME_MIKTARLARI_EN_COK; değer ithali zod'u pakete sokar).
 const PARCA = 50 as const satisfies typeof MALZEME_MIKTARLARI_EN_COK;
 const sayi = (m: string): string => Number(m).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
-const birimli = (m: string, birim: string | null): string => `${sayi(m)}${birim ? ` ${birim}` : ''}`;
+export const birimliMiktar = (m: string, birim: string | null): string => `${sayi(m)}${birim ? ` ${birim}` : ''}`;
 export const stokVarMi = (s: MalzemeMiktari | undefined): boolean => s?.kullanilabilir != null && Number(s.kullanilabilir) > 0;
 
 export interface StokMiktarlari {
@@ -91,24 +91,24 @@ export function StokMiktari({ stok, no, ayrintili = false }: { stok: StokMiktarl
   return (
     <span className="tc-stokm">
       {stokta
-        ? <span className="tc-stokm-deger"><Simge ad="box" boyut="k" />{birimli(s.kullanilabilir, s.birim)}</span>
+        ? <span className="tc-stokm-deger"><Simge ad="box" boyut="k" />{birimliMiktar(s.kullanilabilir, s.birim)}</span>
         : <span className="tc-stokm-yok">{STOK_METNI.yok}</span>}
       {ayrintili && s.statuler.map((t) => (
-        <span key={t.statuId} className="tc-stokm-statu">{STOK_METNI.statude(birimli(t.miktar, s.birim), t.ad)}</span>
+        <span key={t.statuId} className="tc-stokm-statu">{STOK_METNI.statude(birimliMiktar(t.miktar, s.birim), t.ad)}</span>
       ))}
     </span>
   );
 }
 
 // Bölüm başlığındaki tek satır: okuma saati ve tanım ya da tek hata iletisi; ikisinde de Yenile.
-export function StokOkumaBilgisi({ stok }: { stok: StokMiktarlari }) {
+export function StokOkumaBilgisi({ stok, tanim = STOK_METNI.tanim }: { stok: StokMiktarlari; tanim?: string }) {
   if (!stok.okur) return null;
   return (
     <p className="tc-stokm-bilgi" role="status">
       {stok.durum === 'hata' ? <span className="tc-stokm-hata">{STOK_METNI.okunamadi}</span> : (
         <span>
           {stok.durum === 'hazir' && stok.okunma ? `${STOK_METNI.okundu(saatMetni(stok.okunma))} · ` : ''}
-          {STOK_METNI.tanim}
+          {tanim}
         </span>
       )}
       {stok.durum !== 'yukleniyor' && <Dugme simge="rotate" yukleniyor={stok.yenileniyor} onClick={stok.yenile}>Yenile</Dugme>}

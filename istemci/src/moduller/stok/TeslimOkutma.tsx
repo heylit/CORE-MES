@@ -1,5 +1,7 @@
 import type { OkutCozCevabi, TeslimAlGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
+import { FasonIsleri } from './FasonIsleri.tsx';
+import { okutulanFasonIsleri } from './fason-isi-kurallar.ts';
 import { teslimOkutIletisi } from './okut-akisi.ts';
 import { useKontrol } from './kontrol.tsx';
 import { korumaliPost, useStokKomutu } from './ortak.tsx';
@@ -44,6 +46,7 @@ export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevab
             {c.eylem === 'ise-git' ? 'İşe git' : 'İşi aç'} · {adimMetni}
           </Dugme>
         )}
+        <FasonIsleri isler={okutulanFasonIsleri(c)} salt={salt} kod={c.kod} />
         <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Malzeme etiketinin teslimi">
           {c.eylem === 'teslim-al' && !salt ? <GelenTeslim t={t} bitti={kapat} /> : <TeslimSatiri t={t} />}
         </ul>

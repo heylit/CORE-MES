@@ -4,6 +4,8 @@ import { AcilirBolum, Dugme, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { KartEmirOzeti, useEmirParcaAdi } from '../uretim-emirleri/disari.ts';
 import { depoParcalari, parcaIsi, secilenParca, type DepoKartiCevabi, type DepoParcasi, type ParcaIsi } from './depo-karti-kurallar.ts';
+import { fasonDugmesi, fasonDugmeYazisi, type FasonEylemi } from './fason-isi-kurallar.ts';
+import { useFasonIsiPenceresi } from './FasonIsleri.tsx';
 import { birimliMiktar, miktarMetni } from './gorunum.ts';
 import { useKontrol } from './kontrol.tsx';
 import type { OkutHedefi, OkutKaynagi } from './okut-akisi.ts';
@@ -29,9 +31,9 @@ export interface DepoAkisi {
   donuldu: boolean;
 }
 
-const EYLEM_SIMGESI = { al: 'download', 'teslim-et': 'upload', 'depo-isleri': 'building' } as const satisfies Record<NonNullable<ParcaIsi['eylem']>['tur'], SimgeAdi>;
+const EYLEM_SIMGESI = { al: 'download', 'teslim-et': 'upload', 'depo-isleri': 'building' } as const satisfies Record<Exclude<NonNullable<ParcaIsi['eylem']>['tur'], 'fason'>, SimgeAdi>;
 const yerSimgesi = (p: DepoParcasi): SimgeAdi => (p.gelen ? 'truck' : p.istasyonId !== null ? 'cpu' : p.yerTuru === 'fason' ? 'building' : 'box');
-const miktari = (p: DepoParcasi): string => (p.gelen ? adetMetni(p.gelen.miktar, { ...p.gelen, birim: p.birim ?? undefined }) : birimliMiktar(Number(p.miktar) > 0 ? p.miktar : p.yolda, p.birim));
+const miktari = (p: DepoParcasi): string => (p.gelen ? adetMetni(p.gelen.miktar, { ...p.gelen, birim: p.birim ?? undefined }) : birimliMiktar(Number(p.miktar) > 0 ? p.miktar : Number(p.hatali) > 0 ? p.hatali : p.yolda, p.birim));
 
 // 5417 (karar a, 28.12): depocunun okuttuğu kart tek ekrana sığar. Üstte tek blok (kaç, nerede, hangi adım bitti, sırada ne var), altta
 // tek ana düğme; ilerleme, teslim geçmişi ve öteki işlemler kapalı başlar.
@@ -43,7 +45,8 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
   const okunanAd = useEmirParcaAdi(r.uretimEmriId, c.kartEmri === undefined);
   const araStok = useAraStok();
   const biten = (p: DepoParcasi): string => (p.statuId === null ? 'İşlenmedi' : araStok(p.statuId)?.rozet ?? `Statü #${String(p.statuId)}`);
-  const liste = depoParcalari(c).map((p) => ({ p, is: parcaIsi(p, { emirDurumu: c.depoKarti.emirDurumu, engel: c.depoKarti.engel, fasoncu }) }));
+  const parcalar = depoParcalari(c);
+  const liste = parcalar.map((p) => ({ p, is: parcaIsi(p, { parcalar, emirDurumu: c.depoKarti.emirDurumu, engel: c.depoKarti.engel, fasoncu, fasonIsleri: c.fasonIsleri ?? [] }) }));
   const secilen = secilenParca(liste, depo.secili);
   const p = secilen?.p ?? null;
   const digerleri = liste.filter((x) => x.p !== p);
@@ -80,13 +83,17 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
 
   const sepetteki = kaynak === null ? null : depo.sepetteki(kaynak);
   const eylem = secilen?.is.eylem ?? null;
+  const fason = useFasonIsiPenceresi();
+  const fasonAc = (e: FasonEylemi) => fason.ac(e, { konumId: p!.konumId, malzemeId: p!.malzemeId, statuId: p!.statuId });
   const yap = () => {
     if (eylem === null) return;
     if (eylem.tur === 'al') kontrol.sor();
+    else if (eylem.tur === 'fason') fasonAc(eylem);
     else if (eylem.tur === 'depo-isleri') git(`/stok?emir=${String(r.uretimEmriId)}`);
     else depo.gonder(kaynak!, eylem.hedef);
   };
   const dugmeMetni = (): { ad: string; alt: string } => {
+    if (eylem!.tur === 'fason') return fasonDugmesi(eylem!, p!.konumId);
     const kac = p!.gelen ? miktari(p!) : birimliMiktar(sepetteki ?? p!.miktar, p!.birim);
     if (eylem!.tur === 'al') return { ad: 'Teslim al', alt: kac };
     if (eylem!.tur === 'depo-isleri') return { ad: "Depo işleri'nde aç", alt: `${kac} firmaya oradan gönderilir` };
@@ -113,18 +120,21 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
             {p.gelen && <Rozet ton="uyari">Sana yolda</Rozet>}
             {p.yerTuru === 'kabul' && <Rozet ton="uyari">Kabulde, rafa kaldırılmadı</Rozet>}
             <KaliteRozeti durum={p.kaliteDurumu} />
-            {!p.gelen && Number(p.miktar) > 0 && Number(p.yolda) > 0 && <Rozet ton="bilgi">Ayrıca {birimliMiktar(p.yolda, p.birim)} yolda</Rozet>}
+            {Number(p.miktar) > 0 && Number(p.hatali) > 0 && <Rozet ton="uyari">Ayrıca {birimliMiktar(p.hatali, p.birim)} hatalı</Rozet>}
+            {!p.gelen && (Number(p.miktar) > 0 || Number(p.hatali) > 0) && Number(p.yolda) > 0 && <Rozet ton="bilgi">Ayrıca {birimliMiktar(p.yolda, p.birim)} yolda</Rozet>}
           </div>
           {(secilen.is.sirada !== null || secilen.is.siradaYeri !== null) && (
             <p className="tc-dk-sirada"><Simge ad="next" /><span><small>{p.gelen ? 'Nereye' : 'Sırada'}</small>
               <strong>{secilen.is.sirada ?? secilen.is.siradaYeri}</strong>{secilen.is.sirada !== null && secilen.is.siradaYeri !== null && <span>{secilen.is.siradaYeri}</span>}</span></p>
           )}
+          {secilen.is.bilgi && <p className="tc-stok-not">{secilen.is.bilgi}</p>}
           {secilen.is.neden && <p className="tc-ke-neden" role="status">{secilen.is.neden}</p>}
           {depo.bildirim}
           {depo.baska}
           {p.gelen && (duzeltAcik
             ? <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Sayı farklı ya da reddet"><GelenTeslim t={p.gelen} bitti={() => setDuzelt(null)} /></ul>
             : <Dugme simge="edit" onClick={() => setDuzelt(p.anahtar)}>Sayı farklı ya da reddet</Dugme>)}
+          {depo.baska === null && secilen.is.yanlar.map((e) => { const d = fasonDugmesi(e); return <Dugme key={`${e.ne}-${String(e.kalemId)}`} simge={d.simge} onClick={() => fasonAc(e)}>{fasonDugmeYazisi(e)}</Dugme>; })}
           {secilen.is.baskaYer && kaynak !== null && (
             <Dugme disabled={depo.bekliyor} aria-expanded={depo.baska !== null} {...(depo.baska === null ? {} : { simge: 'back' as const })} onClick={() => (depo.baska === null ? depo.baskaAc(kaynak) : depo.baskaKapat())}>{depo.baska === null ? 'Başka yere koy' : 'Vazgeç'}</Dugme>
           )}
@@ -141,7 +151,7 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
                 <li key={x.anahtar}>
                   <button type="button" {...(is.eylem ? { 'data-isli': '' } : {})} onClick={() => sec(x.anahtar)}>
                     <Simge ad={yerSimgesi(x)} />
-                    <span><strong>{x.yer}</strong><small>{biten(x)}{x.gelen ? ' · sana yolda' : Number(x.miktar) <= 0 && Number(x.yolda) > 0 ? ' · yolda' : ''} <KaliteRozeti durum={x.kaliteDurumu} /></small></span>
+                    <span><strong>{x.yer}</strong><small>{biten(x)}{x.gelen ? ' · sana yolda' : Number(x.miktar) > 0 ? '' : Number(x.hatali) > 0 ? ' · hatalı' : Number(x.yolda) > 0 ? ' · yolda' : ''} <KaliteRozeti durum={x.kaliteDurumu} /></small></span>
                     <b>{miktari(x)}</b><Simge ad="chev-right" boyut="k" />
                   </button>
                 </li>
@@ -159,11 +169,12 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
       </div>
       {eylem !== null && depo.baska === null && !duzeltAcik && (
         <div className="tc-ke-eylem">
-          <Dugme tur="birincil" className="tc-ke-dugme" simge={EYLEM_SIMGESI[eylem.tur]} yukleniyor={al.komut.isPending || depo.bekliyor} onClick={yap}>
+          <Dugme tur="birincil" className="tc-ke-dugme" simge={eylem.tur === 'fason' ? fasonDugmesi(eylem).simge : EYLEM_SIMGESI[eylem.tur]} yukleniyor={al.komut.isPending || depo.bekliyor} onClick={yap}>
             <span className="tc-ke-dugme-yazi"><strong>{dugmeMetni().ad}</strong><small>{dugmeMetni().alt}</small></span>
           </Dugme>
         </div>
       )}
+      {fason.pencere}
       {kontrol.pencere}
       {al.onayPenceresi}
     </article>
