@@ -13,6 +13,8 @@ import { saatMetni } from './yol-agi.ts';
 
 export const ARAC_YOLDA = 'Araç yola çıkmış; şoför ve çıkış saati değişmez. Yanlış basıldıysa önce yola çıkışı geri alın.';
 
+export const SONUCLU_ARACTA_GERI = 'Araçta sonucu girilmiş iş var; önce sonuçları geri alın. Malı gelip kapanan işin sonucu geri alınmaz: kalan işlere "Yapılamadı" yazıp yeni sefer açın.';
+
 export const SONUCLU_ARACTA_SAAT = 'Araçta sonucu girilmiş iş var; çıkış saati değişmez.';
 
 // Etkin kişiler: yalnız kimlik, ad ve o gün izinli ya da raporlu olduğu; izin türü verilmez.
@@ -87,7 +89,7 @@ export async function yolaCikti(db: Db, kisiId: number, tarih: string, aracId: n
 export async function yolaCikisiGeriAl(db: Db, tarih: string, aracId: number, surum: number, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
   const { plan, arac } = await onayliAracKilitle(db, tarih, aracId, surum);
   if (arac.yolaCikis === null) throw gecersiz('Araç yola çıkmamış.');
-  if (await sorgu.aractaSonucVarMi(db, plan.id, [aracId])) throw gecersiz('Araçta sonucu girilmiş iş var; önce sonuçları geri alın.');
+  if (await sorgu.aractaSonucVarMi(db, plan.id, [aracId])) throw gecersiz(SONUCLU_ARACTA_GERI);
   await sorgu.yolaCikisYaz(db, plan.id, aracId, null);
   await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
   return gunPlani(db, tarih, kaynak);
