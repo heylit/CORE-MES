@@ -41,7 +41,7 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunlerinVardiyaTanimlari, gu
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, EmirSonu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  DORT_SAAT_GEREKCE_EN_COK, enUzunZincir, isiksizTezgahlar, kapaliKisitlar, kapaliSaatte, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, sirayaAykiri, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi, gercegeGoreTahmin,
+  DORT_SAAT_GEREKCE_EN_COK, enUzunZincir, isiksizTezgahlar, kapaliKisitlar, kapaliSaatte, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, sirayaAykiri, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBasi, calismaBitisi, gercegeGoreTahmin,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -138,6 +138,8 @@ interface Baglam {
   // Denetim #23: çalışan adımın gerçekleşeni, iş emri kimliğiyle (dakikalar simdi'ye göre): başladığı an, kalan sürenin sayıldığı an (son
   // sayım, yoksa başlama) ve kalan adedin süresi (parça sayılmışsa ayar bitmiştir, düşülür). Yer okunurken saklı aralığın yerine geçer.
   gercek: Map<number, { baslangic: number | null; cikis: number | null; kalanDk: number; ayarDk: number }>;
+  // Son başladığı (durdurulduysa döndüğü) andan sonra elle sıralanan süren işler (A4). Önceki sıra başlamadan yapılmış plandır.
+  sureninSirasi: ReadonlySet<number>;
   // 393 d: çalışan adımın terminalde çalıştığı makine (açık kullanım), iş emri kimliğiyle. Yer okunurken saklı kaynağın yerine geçer.
   fiili: Map<number, Kaynak>;
   // 3050 a: bekletilmiş emirler (üretim emri kimliği). Motor önerisi bekleyen emrin başlamamış adımını taşımaz: yeri ileride ise yerinde sabit
@@ -650,6 +652,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
       : await ekMesaiTakvimde(db, hedef, simdi, await bir('vardiya', () => vardiyaOku(db, simdi, okunanKaynaklar))),
     izinli: kullanici ? await bir('izinli', () => kisininIzinliIsMerkezleri(db, kullanici.id)) : [],
     fiyatGorur: kullanici !== null && islemVarMi(kullanici, 'siparisler.fiyat-oku'), katkilar: new Map(), gercek: gerceklesenler(simdi, acik, oranlar), fiili: fiiliKaynaklar(acik),
+    sureninSirasi: await surenSiralananlar(db, hedef, acik),
     bekleyenEmirler: await bekleyenEmirler(db, [...new Set([...isler.values()].map((i) => i.uretimEmriId))]), kapali,
     gelirAdetleri: await bir(`gelir-adetleri:${t}`, () => gelirAdetleriOku(db, [...acik, ...sonlar].flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId])))),
     takvimIsaretleri: await bir(`takvim-isareti:${t}`, () => dagitilmamisTakvimler(db, [...new Set(acik.map((i) => i.uretimEmriId))])),
@@ -787,6 +790,12 @@ function gerceklesenler(simdi: number, acik: readonly PlanIsEmri[], oranlar: Rea
     h.set(i.id, { baslangic: an(i.adimBaslama), cikis: an(kalanBaslangici(i)), ...k });
   }
   return h;
+}
+
+async function surenSiralananlar(db: Db, hedef: Hedef, acik: readonly PlanIsEmri[]): Promise<ReadonlySet<number>> {
+  const an = new Map(acik.flatMap((i) => (i.durum === 'basladi' && i.adimDurumu === 'calisiyor' && i.adimBaslama
+    ? [[i.id, Math.max(Date.parse(i.adimBaslama), i.sonKurulumAni ? Date.parse(i.sonKurulumAni) : 0)] as const] : [])));
+  return new Set((await s.sonElleSiralamalar(db, hedef, [...an.keys()])).filter((x) => x.zaman.getTime() > an.get(x.isEmriId)!).map((x) => x.isEmriId));
 }
 
 // Reçete ve Rota'nın ortak motoru (ADR 0018, 391 a) çalışan adımın kalanını buradan alır, kendisi hesaplamaz. Anahtar emir no|op no;
@@ -1280,9 +1289,12 @@ function calisanAraligi(b: Baglam, isEmriId: number, kaynak: Kaynak, yedekBaslan
   const kalan = verimliSure(g.kalanDk, g.ayarDk, verimi(b)(kaynak));
   return { baslangic: Math.min(g.baslangic ?? yedekBaslangic, 0), bitis: calismaBitisi(takvim(b)(kaynak), cikis, kalan) ?? cikis + kalan };
 }
-// Motor çalışan işi şimdiye koyar; bundan ileride başlayan çalışan iş elle arkaya sıralanmıştır.
+// Süren iş yalnız başladıktan sonra elle arkaya sıralanmışsa ileride durur (A4). Öteki ileri yer, işin planlanandan önce başladığını gösterir:
+// gerçeği geçerlidir. Vardiya arasında kuyruğun başı ilk çalışma anıdır, arkaya alınmış sayılmaz.
 const ILERI_SIRA_DK = 1;
-const ileriSirali = (b: Pick<Baglam, 'simdi' | 'okumaDk'>, y: Pick<YerlesimSatiri, 'baslangic'>): boolean => dk(b, y.baslangic) > b.okumaDk + ILERI_SIRA_DK;
+const ileriSirali = (b: Baglam, y: YerlesimSatiri): boolean => y.elleSira !== null && b.sureninSirasi.has(y.isEmriId)
+  && dk(b, y.baslangic) > b.okumaDk + ILERI_SIRA_DK
+  && dk(b, y.baslangic) > (calismaBasi(isTakvimi(b)(kaynakOf(b, y), y.isEmriId), b.okumaDk) ?? b.okumaDk) + ILERI_SIRA_DK;
 const cevapAraligi = (b: Baglam, y: YerlesimSatiri): { baslangic: string; bitis: string } => {
   const a = gerceklesenAralik(b, y);
   if (a === null) return { baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString() };
@@ -3999,6 +4011,12 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
   }
   const kapaliSaatKaydi = kapaliSaat.length > 0 ? `Kapalı saatte yayınlanan iş (${String(kapaliSaat.length)}): ${kapaliSaatOzeti(kapaliSaat, 3)}`.slice(0, 240) : null;
   await s.canliyaYaz(db, id, idler, k.id);
+  // Planlanandan önce başlamış iş taslaktan geçmez; canlı satırı gerçek yerine çekilir ki satırı doğrudan okuyan ekranlar da onu görsün.
+  for (const y of canli) {
+    if (gecen.has(y.isEmriId)) continue;
+    const a = gerceklesenAralik(b, y);
+    if (a !== null && dk(b, y.baslangic) > a.baslangic + ILERI_SIRA_DK) await s.canliYeriniYaz(db, y.isEmriId, { baslangic: tarih(b, a.baslangic), bitis: tarih(b, a.bitis) }, k.id);
+  }
   await s.fasonDonusleriniCanliyaYaz(db, id);
   // 4531 D3: SmartES'in yönettiği emir salt okunurdur (kaynağı ve önceliği SmartES'te); plan yerini tutar, emre yazmaz.
   const oncelikler = defter.filter((x) => x.tur === 'oncelik').map((d) => d.veri as unknown as { emirId: number; oncelik: number });
