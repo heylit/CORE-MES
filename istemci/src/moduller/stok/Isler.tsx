@@ -371,7 +371,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       csv: (s) => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
       hucre: (s) => {
         const alt = malzemeAltYazisi(telefon ? s : { ...s, birakilan: undefined }), statu = parcaStatusu(s);
-        return alt === null && statu === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}{statu !== null && <small title={statu}>{statu}</small>}{alt !== null && <small title={alt.ipucu}>{alt.metin}</small>}</span>;
+        return alt === null && statu === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}{statu !== null && <small className="tc-stok-parca-statusu">{statu}</small>}{alt !== null && <small title={alt.ipucu}>{alt.metin}</small>}</span>;
       } },
     // 4643: malzemenin kalitesi ve ölçüsü (karttan); hiçbir işte yoksa sütun çizilmez.
     { anahtar: 'kalite', baslik: 'Kalite', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.kalite ?? null, hucre: (s) => s.kalite ?? null },

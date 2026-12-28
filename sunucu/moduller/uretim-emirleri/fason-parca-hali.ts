@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
-import { adimOnculleri, fasondaAdet, fasonMu, kontrolAdimiMi } from './kurallar.ts';
-import { fasonOzeti } from './is-emri-servis.ts';
+import { adimOnculleri, fasondaAdet, fasonMu, fasonParcaDurumu, grupla, kontrolAdimiMi } from './kurallar.ts';
+import { fasonGonderimleri, fasonOzeti } from './is-emri-servis.ts';
 import * as s from './sorgular.ts';
 import { mirasOnculleri } from './stok-zinciri-kurallar.ts';
 
@@ -24,7 +24,8 @@ export async function fasonParcaHalleri(db: Db, isEmriIdleri: readonly number[],
   const adim = new Map(adimlar.map((a) => [a.id, a]));
   // Kabul edilmiş hatalı kaydın kalite adımından parça geçmez; parça hatalı adımdan çıkmıştır.
   const hatali = new Map(kabuller.map((k) => [k.kaliteIsEmriId, k.hataliIsEmriId]));
-  const emrin = (a: Adim): Adim[] => adimlar.filter((x) => x.uretimEmriId === a.uretimEmriId);
+  const emrinAdimlari = grupla(adimlar, (x) => x.uretimEmriId);
+  const emrin = (a: Adim): Adim[] => emrinAdimlari.get(a.uretimEmriId) ?? [];
   // Kontrol adımı ile iptal edilen adım parçayı işlemez; parça ondan öncekinden çıkar.
   const isleyen = (o: Adim, gorulen: Set<number>): Adim[] => {
     const p = adim.get(hatali.get(o.id) ?? o.id) ?? o;
@@ -34,7 +35,17 @@ export async function fasonParcaHalleri(db: Db, isEmriIdleri: readonly number[],
   };
   const verenler = (a: Adim, gorulen: Set<number>): Adim[] => adimOnculleri(emrin(a), a).flatMap((o) => isleyen(o.adim, gorulen));
   const ustEmir = new Map((await s.ustEmirlerBul(db, [...new Set(ilk.map((i) => i.uretimEmriId))])).map((e) => [e.id, e]));
-  const hareketler = await s.fasonHareketleriGetir(db, idler);
+  const hareketler = grupla(await s.fasonHareketleriGetir(db, idler), (h) => h.isEmriId);
+  // Firmada parça kalmamış ama adım bitmemişse içeride gönderilmeyi bekleyen olabilir; gidiş kaydıyla aynı hesaptan okunur.
+  const firmadaki = (id: number) => {
+    const o = fasonOzeti(hareketler.get(id) ?? []);
+    const icerde = depoda.get(id) ?? 0;
+    return { ...o, cikan: o.gonderilen - icerde, firmada: fasondaAdet({ gonderilen: o.gonderilen, donen: o.donenSaglam, hurda: o.donenHurda }, icerde) };
+  };
+  const gonderimler = await fasonGonderimleri(db, ilk.flatMap((i) => {
+    const e = ustEmir.get(i.uretimEmriId), f = firmadaki(i.id);
+    return e === undefined || e.ustKayit || !fasonMu(i) || i.durum === 'tamam' || i.durum === 'iptal' || f.cikan <= 0 || f.firmada > 0 ? [] : [{ isEmriId: i.id, uretimEmriId: e.id, adet: e.adet }];
+  }));
   return new Map(ilk.flatMap((i) => {
     const a = adim.get(i.id);
     if (a === undefined || !fasonMu(a) || a.durum === 'iptal') return [];
@@ -46,12 +57,14 @@ export async function fasonParcaHalleri(db: Db, isEmriIdleri: readonly number[],
       ...ustten.filter((u) => u.id === a.id).flatMap((u) => bul(u.oncul.isEmriId)).flatMap((x) => isleyen(x, gorulen)),
     ];
     const gectigi = [...new Map(gecilen.map((x) => [`${String(x.opNo)}:${x.ad}`, { opNo: x.opNo, ad: x.ad }])).values()].toSorted((x, y) => x.opNo - y.opNo);
-    const o = fasonOzeti(hareketler.filter((h) => h.isEmriId === a.id));
-    const firmada = Math.max(0, fasondaAdet({ gonderilen: o.gonderilen, donen: o.donenSaglam, hurda: o.donenHurda }, depoda.get(a.id) ?? 0));
-    const gitti = o.gonderilen - (depoda.get(a.id) ?? 0) > 0;
-    const durum = a.durum === 'tamam' ? 'dondu' as const : ustEmir.get(a.uretimEmriId)?.ustKayit === true ? null : !gitti ? 'gidecek' as const : firmada > 0 ? 'firmada' as const : 'dondu' as const;
+    const f = firmadaki(a.id), g = gonderimler.get(a.id);
+    const onceki = gecilen.every((x) => x.durum === 'tamam');
+    const durum = fasonParcaDurumu({
+      tamam: a.durum === 'tamam', ustKayit: ustEmir.get(a.uretimEmriId)?.ustKayit === true, cikan: f.cikan, firmada: f.firmada, donen: f.donenSaglam, hurda: f.donenHurda,
+      gidecekVar: !onceki || (g !== undefined && g.gonderilebilir > f.cikan),
+    });
     return [[a.id, {
-      adim: { opNo: a.opNo, ad: a.ad }, gectigi, cikti: durum === 'firmada' || durum === 'dondu' || (gecilen.length > 0 && gecilen.every((x) => x.durum === 'tamam')), durum, adet: durum === 'firmada' ? firmada : null,
+      adim: { opNo: a.opNo, ad: a.ad }, gectigi, cikti: (durum !== null && durum !== 'gidecek') || (gecilen.length > 0 && onceki), durum, adet: durum === 'firmada' ? f.firmada : null,
     }] as const];
   }));
 }

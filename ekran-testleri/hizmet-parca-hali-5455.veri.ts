@@ -11,9 +11,11 @@ const HAM = 'ORN HM Yuvarlak çubuk 40';
 const FIRMA = 'ORN Isıl İşlem Sanayi';
 const KAPLAMA = { opNo: 30, ad: 'Isıl işlem' };
 const TORNA = [{ opNo: 20, ad: 'Torna (CNC)' }];
+// Dallı rotada parça iki operasyondan çıkıp birleşir; statü satırının en uzun hâli.
+const IKI_DAL = [{ opNo: 20, ad: 'CNC torna ve freze işleme' }, { opNo: 25, ad: '5 eksen dik işleme merkezi' }];
 export const HALLER: { emir: string; hal: FasonParcaHali; statu: string; durum: string }[] = [
   { emir: 'ORN-UE-0101', hal: { adim: KAPLAMA, gectigi: TORNA, cikti: true, durum: 'gidecek', adet: null }, statu: 'OP 20 ✓ Torna (CNC) bitti', durum: 'Gidecek' },
-  { emir: 'ORN-UE-0102', hal: { adim: KAPLAMA, gectigi: TORNA, cikti: true, durum: 'firmada', adet: 14 }, statu: 'OP 20 ✓ Torna (CNC) bitti', durum: 'Firmada 14 adet' },
+  { emir: 'ORN-UE-0102', hal: { adim: KAPLAMA, gectigi: IKI_DAL, cikti: true, durum: 'firmada', adet: 14 }, statu: 'OP 20 ✓ CNC torna ve freze işleme bitti + OP 25 ✓ 5 eksen dik işleme merkezi bitti', durum: 'Fasonda 14 adet' },
   { emir: 'ORN-UE-0103', hal: { adim: { opNo: 10, ad: 'Lazer kesim' }, gectigi: [], cikti: false, durum: 'gidecek', adet: null }, statu: 'Operasyon görmedi', durum: 'Gidecek' },
 ];
 const talepKimligi = (n: number): string => `00000000-0000-4000-8000-${String(545500 + n).padStart(12, '0')}`;

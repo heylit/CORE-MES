@@ -570,9 +570,10 @@ function UygulananHucresi({ sira, k, emirDegisir, degistir }: KalemOrtak) {
           <span className="sa-talep-secili-ad">
             <span className="sa-talep-secili-im" title="Malzeme seçildi"><Simge ad="check" /></span>
             <span className="sa-talep-secili-metin"><b>{k.uygulanan.ad}</b> <span className="sa-talep-no">{k.uygulanan.kod}</span></span>
-            <Dugme simge="edit" aria-label={`Kalem ${String(sira)}: uygulanacak malzemeyi değiştir`} title="Uygulanacak malzemeyi değiştir" onClick={() => degistir({ uygulanan: null })} />
+            <Dugme simge="edit" aria-label={`Kalem ${String(sira)}: uygulanacak malzemeyi değiştir`} title="Uygulanacak malzemeyi değiştir" onClick={() => degistir({ uygulanan: null, parcaHali: undefined })} />
           </span>
         )}
+      <ParcaHali h={k.parcaHali} />
     </div>
   );
 }

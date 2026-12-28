@@ -5,6 +5,7 @@ import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { BekleyenHatali, ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
@@ -1140,6 +1141,19 @@ export function muayeneSonucu(kontrol: FasonKontrol, sonrakiFason: boolean): Mua
 // 4708: firmadaki parça. depoda: gidişi yazılmış, henüz depodan çıkmamış adet. Depo işleri, Üretim emri işleri ve siparişin fason sekmesi bununla yazar.
 export const fasondaAdet = (h: { gonderilen: number; donen: number; hurda: number }, depoda: number): number =>
   Math.max(0, h.gonderilen - h.donen - h.hurda - depoda);
+// 5455: fason adımındaki parçanın durumu. Döndü yalnız adım bitince ya da gönderilecek parça kalmayınca; bir kısmı dönmüşken içerideki kalan gidecektir.
+export function fasonParcaDurumu(f: { tamam: boolean; ustKayit: boolean; cikan: number; firmada: number; donen: number; hurda: number; gidecekVar: boolean }): FasonParcaHali['durum'] {
+  if (!f.tamam) {
+    if (f.ustKayit) return null;
+    if (f.cikan <= 0) return 'gidecek';
+    if (f.firmada > 0) return 'firmada';
+    if (f.gidecekVar) return 'gidecek';
+  }
+  return f.donen === 0 && f.hurda > 0 ? 'hurda' : 'dondu';
+}
+// Satır adımın bütününü değil tek gönderimi anlatıyorsa: dönmemiş parça önceki operasyondan çıkmış hâldedir, dönen bu adımdan.
+export const donmemisParcaHali = (h: FasonParcaHali): FasonParcaHali => (h.durum === 'dondu' || h.durum === 'hurda' ? { ...h, durum: null } : h);
+export const donenParcaHali = (h: FasonParcaHali): FasonParcaHali => (h.durum === 'hurda' ? h : { ...h, cikti: true, durum: 'dondu', adet: null });
 export const fasonDonusPayiMs = (kontrol: FasonKontrol, sonrakiFason: boolean, payMs: number): number => (fasonYolu(kontrol, sonrakiFason).donusPayi ? payMs : 0);
 
 // GKK adımı fason adımının hemen arkasındaki GKK tipli adımdır; girdisi fasona gönderilendir, dönen değil (1207 c). Fason adımı döner.
