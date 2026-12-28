@@ -720,9 +720,9 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
 
   it('4489 ve 4475 D7: son adım kartında neden yazılı, depo seçimi baştan açık, Değiştir yok; seçilen depoya gider', async () => {
     const sonAdim = { ...SEPET.satirlar[0]!, sonraki: null, sonrakiYok: 'son-adim' as const };
-    const kutu = { ...KUTU_ISTASYONLU, depoKonumlari: [{ id: 55, kod: 'ORN-ZEMIN-1', ad: 'Örnek zemin 1' }] };
+    const kutu = { ...KUTU_ISTASYONLU, sonAdimYerleri: [{ konumId: 90, tur: 'sevkiyat' as const, kod: 'ORN-SVK', ad: 'Sevkiyat alanı', yer: 'ORN-B1 L2-M3' }, { konumId: 55, tur: 'zemin' as const, kod: 'ORN-ZEMIN-1', ad: 'Örnek zemin 1', yer: null }] };
     const { istekler, liste } = await elimdekiler({ 'GET /stok/teslim-kutusu/sepet': () => json(200, { ...SEPET, satirlar: [sonAdim] }), 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) }, kutu);
-    expect(within(liste).getByText('Rotanın son adımı: depoya ya da sevke teslim edin.')).toBeTruthy();
+    expect(within(liste).getByText('Rotanın son adımı: sevkiyat alanına ya da depoya teslim edin.')).toBeTruthy();
     expect(within(liste).queryByRole('button', { name: 'Adet ya da yeri değiştir' })).toBeNull();
     const dugme = within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
     expect(dugme.disabled).toBe(true);

@@ -1,15 +1,18 @@
 import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { BirakmaPayi, LotunRedi, RedPayi } from '../stok/disari.ts';
+import type { KapanisPayi, SayanMiktar } from './sayilan-kirmizi-kurallar.ts';
 import { bindeMetni } from './kurallar.ts';
 
 // Uygunsuzluk kapanınca lottan ne kadar kırmızı parça bırakılabilir, istenen adet hangi parçadan düşer, kişiye ne söylenir (KM-K90, KM-K91; 5383).
 // Kırmızı lotta hangi parçanın hangisi olduğu bilinmez, hesap adetledir. Miktarlar stok biriminde, binde tam sayıdır.
-export interface KapanisLotu extends Omit<LotunRedi, 'yapilmisCikan'> {
+export interface KapanisLotu extends Omit<LotunRedi, 'yapilmisCikan' | 'gidenler'> {
   partiId: number; lotNo: string | null; birim: string;
   // Kapanışın bırakabileceği paylar, dönecekleri hâlle.
   birakilan: BirakmaPayi[];
   // Başka kararla kırmızı olanlar.
-  kalan: RedPayi[];
+  kalan: KapanisPayi[];
+  // Bırakılabileceklerin "Yeniden işle" ile kapanmış kayıtlarda sayılanı.
+  yenidenIslenen?: readonly SayanMiktar[];
   // Lotun giriş kontrolünde hatalı parça çıkmış.
   kontrolHatali: boolean;
   // 5398, 5414: uygunsuz malzemeden yapılmış ya da "Yeniden işle" ile ayrılmış parça; adedi kişi yazar, hazır gelmez.
@@ -68,6 +71,13 @@ const NEDENLER: Readonly<Record<NonNullable<RedPayi['neden']>, string>> = {
   ilk_parca: 'ilk parçada reddedildi', olcum: 'ölçümle ayrılıp reddedildi', lot_reddi: 'lot reddiyle ayrıldı', numune: 'numunede reddedildi',
   giris_kontrolu: 'giriş kontrolünde hatalı çıktı', diger: 'başka bir kararla ayrılmış',
 };
+// Kırmızının nereden geldiği, etkilenen parça sorusunun satırında.
+export function kirmiziNedeni(p: Pick<RedPayi, 'tur' | 'sahip' | 'neden'>, uygunsuzlukNo: (kimlik: string) => string | null): string {
+  if (p.tur === 'sayim') return 'sayımda bulundu';
+  if (p.tur === 'baska' || p.sahip === null) return NEDENLER[p.neden ?? 'diger'];
+  const no = uygunsuzlukNo(p.sahip);
+  return no === null ? 'silinmiş bir uygunsuzluktan' : `${no} ile ayrıldı`;
+}
 const KARARLAR: Readonly<Record<NonNullable<BirakmaPayi['karar']>, string>> = { ilk_parca: 'ilk parça kararını', olcum: 'ölçüm kararını', kalite: 'kalite kararını' };
 
 // Aynı cümleye düşen paylar tek satırda toplanır.
@@ -76,8 +86,10 @@ function cumleler<P extends { miktar: bigint }>(birim: string, l: readonly P[], 
   for (const p of l) { const c = cumle(p); if (c !== null) toplam.set(c, (toplam.get(c) ?? 0n) + p.miktar); }
   return [...toplam].map(([c, m]) => `${bindeMetni(m)} ${birim} ${c}`);
 }
+const sayanAdi = (kimlik: string, adi: UygunsuzlukAdi): string => { const u = adi(kimlik); return u === null ? kimlik : `${u.no} (${u.mrb})`; };
 const kirmiziKalan = (lot: KapanisLotu, adi: UygunsuzlukAdi, son: 'kalır' | 'kaldı'): string[] => [
-  ...cumleler(lot.birim, lot.kalan.filter((p) => p.tur !== 'sayim' || p.turetilen !== undefined), (p) => {
+  ...cumleler(lot.birim, lot.kalan.filter((p) => p.tur !== 'sayim' || p.turetilen !== undefined || p.sayan !== undefined), (p) => {
+    if (p.sayan !== undefined) return `${sayanAdi(p.sayan, adi)} kaydında da sayılı, kırmızı ${son}.`;
     const kendi = lot.kalanCumlesi?.(p, son) ?? null;
     if (kendi !== null) return kendi;
     const u = p.sahip === null ? null : adi(p.sahip);
@@ -91,6 +103,7 @@ const kirmiziKalan = (lot: KapanisLotu, adi: UygunsuzlukAdi, son: 'kalır' | 'ka
 export const lotNotlari = (lot: KapanisLotu, adi: UygunsuzlukAdi): string[] => [
   ...lot.kaynakNotlari ?? [],
   ...kirmiziKalan(lot, adi, 'kalır'),
+  ...cumleler(lot.birim, lot.yenidenIslenen ?? [], (x) => `${sayanAdi(x.sayan, adi)} ${x.urun === true ? 'kaydının saydığı lottan yapıldı' : 'kaydında da sayılı'}; kontrolü geçtiyse yazın.`),
   ...cumleler(lot.birim, lot.birakilan, (p) => (p.hal === 'karar_bekliyor' ? `${KARARLAR[p.karar ?? 'kalite']} bekliyordu, yeniden bekler.` : null)),
   ...cumleler(lot.birim, lot.birakilan, (p) => (p.hal === 'giris_kontrolu' ? 'giriş kontrolünü bekler.' : null)),
   ...cumleler(lot.birim, lot.birakilan, (p) => (p.hal !== 'kontrolsuz' ? null : lot.kontrolHatali ? 'giriş kontrolü görmedi; lotun kontrolünde hatalı parça çıkmıştı.' : 'giriş kontrolü görmedi.')),
@@ -138,7 +151,8 @@ export const lotAdi = (lot: { partiId: number; lotNo: string | null }): string =
 export function birakmaAciklamasi(karar: string, lot: KapanisLotu, birakilan: readonly BirakilanMiktar[], { pay, miktar }: BirakilanMiktar): string {
   if (pay.tur === 'sayim') return `${karar} (${bindeMetni(miktar)} parça sayımda bulundu)`;
   if (pay.hal === 'kontrolsuz') return `${karar} · giriş kontrolsüz ${bindeMetni(miktar)}`;
-  const belirsiz = enAz(lot.belirsiz, topla(birakilan) - (enCokBirakilir(lot) - lot.belirsiz));
+  const birakilanMiktar = topla(birakilan);
+  const belirsiz = enAz(enAz(lot.belirsiz, birakilanMiktar), birakilanMiktar - (enCokBirakilir(lot) - lot.belirsiz));
   return belirsiz > 0n ? `${karar} · çıkışı ayırt edilemeyen ${bindeMetni(belirsiz)} ${lot.birim} dahil` : karar;
 }
 

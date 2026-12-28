@@ -143,7 +143,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
         ...((a) => (a && a.kartlar.length > 0 ? { alternatifler: a.kartlar } : {}))(t.kalemAlternatifleri?.find((x) => x.kalemId === i.id)),
         ...((k) => (k ? { istenenTermin: k.ihtiyacTarihi.slice(0, 10) } : {}))(t.kalemTerminleri?.find((x) => x.kalemId === i.id)),
         ...((f) => (f ? { ...(f.istenenTeslim ? { formTeslim: f.istenenTeslim } : {}), ...(f.aciklama ? { formAciklama: f.aciklama } : {}) } : {}))(t.kalemFormBilgileri?.find((x) => x.kalemId === i.id)),
-        ...(bag?.fason ? { fason: { emirNo: bag.fason.emirNo, opNo: bag.fason.opNo, adim: bag.fason.adim, firmaAdi: bag.fason.firmaAdi }, ...(bag.fason.sartnameler ? { sartnameler: bag.fason.sartnameler } : {}) } : {}),
+        ...(bag?.fason ? { fason: { emirNo: bag.fason.emirNo, opNo: bag.fason.opNo, adim: bag.fason.adim, firmaAdi: bag.fason.firmaAdi, ...(bag.fason.parcaHali ? { parcaHali: bag.fason.parcaHali } : {}) }, ...(bag.fason.sartnameler ? { sartnameler: bag.fason.sartnameler } : {}) } : {}),
         // Bağ satırı her bağ türünde gelir (satış siparişi ve die yalnız kimlikle); kalem bölünürse bağ yeni satıra geçmez.
         ...(bag ? { sabit: 'bag' as const } : t.kaynaklar?.some((x) => x.kalemIdleri.includes(i.id)) ? { sabit: 'kaynak' as const } : {}),
       };

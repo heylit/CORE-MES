@@ -1217,6 +1217,8 @@ export interface SiparisSatiriOkuma {
   uygulananMalzemeNo: number | null;
   // 4615: talebin kendi projesi (emirsiz talep); emirli talepte proje emirdedir, burada null (projeEmirli kuralı).
   talepProjeId: number | null;
+  // 5416: malı kimin getireceği; mal kabulde "Kim getirdi?" bununla işaretli gelir.
+  teslimYontemi: 'firma_getirir' | 'biz_alacagiz' | null;
 }
 export function siparisSatirlariOku(db: Db, idler: readonly number[] | null): Promise<SiparisSatiriOkuma[]> {
   return db.sorgu<SiparisSatiriOkuma>(
@@ -1224,7 +1226,7 @@ export function siparisSatirlariOku(db: Db, idler: readonly number[] | null): Pr
         ${ALTERNATIF_KARTI('s')} AS "malzemeNo", k.ad AS "kalemAdi", s.miktar, greatest(s.miktar - coalesce(m.toplam, 0), 0)::text AS "kalanMiktar", s.birim,
         CASE WHEN coalesce(m.toplam, 0) < s.miktar THEN ${SIPARIS_SATIRI_GELISI} ELSE ${SIPARIS_SATIRI_TERMINI} END AS "beklenenTeslim", coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", s.parca_revizyonu AS "parcaRevizyonu",
         coalesce(k.uygulanan_malzeme_no, ${ALTERNATIF_KARTI('s')}) AS "revizyonMalzemeNo", k.uygulanan_malzeme_no AS "uygulananMalzemeNo",
-        t.proje_id AS "talepProjeId"
+        t.proje_id AS "talepProjeId", t.teslim_yontemi AS "teslimYontemi"
        FROM satin_alma_siparis_satiri s
        JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
        JOIN satin_alma_talep t ON t.id = s.talep_id

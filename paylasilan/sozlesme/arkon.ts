@@ -121,7 +121,8 @@ export const kayitEkleCevabi = z.object({
     tmiHazirlik: z.enum(['suruyor', 'durdu']).optional(),
   })),
   // TMI'nin yazdığı ama kullanıcıya söylenmesi gereken kayıtlar (insanlı istasyonda başkası da çalışıyor).
-  uyarilar: z.array(z.object({ cid: z.string(), ileti: z.string() })),
+  // bitenEmirId: emrin son adımı bitti ama sonucu beklenen parçası var; terminal bunu bitiş özetinde yazar, bildirim gibi silinmez.
+  uyarilar: z.array(z.object({ cid: z.string(), ileti: z.string(), bitenEmirId: z.number().int().positive().optional() })),
 });
 // cid: devralmayı doğuran reddedilmiş başlatma kaydı; devralma yazılınca o yansıma satırı çözülmüş sayılır.
 // durdurulanEmirId: makineyi tutan iş (`doluOlan.emir.id`); verilirse onun yeni hâli de istasyonun tabletlerine iletilir.

@@ -14,7 +14,7 @@ const s = (ek: Partial<IstasyonSepetiSatiri> = {}): IstasyonSepetiSatiri => ({
   malzemeId: 9, kod: 'ORN-9', ad: 'Örnek mil', partiId: 5, partiEtiketi: 'ORN-L', statuId: 2, miktar: '12.000', yolda: '0.000', uretimEmriId: 1, emirNo: 'ORN-UE-1', getiren: null, gelis: null, koken: 'uretim',
   sonraki: { istasyonId: 4, kod: 'IST-4', ad: 'Taşlama', opNo: 30 }, sonrakiYok: null, ...ek,
 });
-const kur = (ek: Partial<IsimVerisi> = {}) => isimKur({ istasyonId: 3, uretimEmriId: 1, opNo: 20, isler: [is([m()])], gelenler: [], gelecek: [], sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [], ...ek });
+const kur = (ek: Partial<IsimVerisi> = {}) => isimKur({ istasyonId: 3, uretimEmriId: 1, opNo: 20, isler: [is([m()])], gelenler: [], gelecek: [], sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [], simdi: 0, ...ek });
 const ozet = (l: Parca[]) => l.map((p) => [p.durum, Number(p.miktar), p.eylem]);
 const parcalar = (malzeme: M, ek: Partial<IsimVerisi> = {}) => ozet(kur({ isler: [is([malzeme])], ...ek }).girdiler[0]!.parcalar);
 

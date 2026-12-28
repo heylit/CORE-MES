@@ -40,6 +40,7 @@ import { kapanisCozucusuKaydet } from './kapanis.ts';
 import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
+export { birlesmeyleSonuclandi, iptalleSonuclandi } from './is-olayi-bildirimi.ts';
 import {
   type CalisilanMakine,
   calisilanMakineleriGetir,
@@ -253,7 +254,7 @@ export { uretimAkisiKuralGecisleri, type KuralGecisiAkisSatiri } from './sorgula
 // İlk parça kararı bekleyen parça varken adım bitmez (CAKISMA, 2521 b).
 export const emirBitir = (
   db: Db, kullanici: Kullanici, id: number, saglamAdet?: number, an?: string, isEmriId?: number,
-): Promise<{ emir: Emir; uyari: string | null }> =>
+): Promise<{ emir: Emir; uyari: string | null; parcaBekliyor?: boolean }> =>
   servis.sayimKanaliyla(db, 'terminal', () => servis.kayitAniyla(db, an, () => servis.emirBitir(
     db, uretenKisi(kullanici), id, saglamAdet, null, islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId,
   )));
@@ -382,6 +383,8 @@ export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: numb
   servis.kararBekleyenAdimlariKilitle(db, id, isEmriId ?? null);
 // 3894: adım başına sağlam ve karar bekleyen toplamı (terminal sayacı); sayımı olmayan adım 0 ile gelir.
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
+// 5439: biten ya da süren operasyona sonradan gelen hatalı parçanın adımları; önündeki adımlar bitmeden burada yoktur. Yetki denetlemez.
+export { gelenParcaAdimlari, type GelenParcaAdimi } from './sorgular.ts';
 export const hazirligiDuranAdimlar = servis.hazirligiDuranAdimlar;
 // 5347: verilen adımlardan Hazırlık'tan (ayardan) geçmiş olanlar; terminal şeridinin Hazırlık tiki bundandır.
 export const ayariYapilanAdimlar = servis.ayariYapilanAdimlar;
@@ -428,8 +431,8 @@ export const emirDevam = (
   db: Db, kullanici: Kullanici, id: number, makineIdleri?: readonly number[], an?: string, isEmriId?: number, kuralGecisi?: KuralGecisi,
 ): Promise<{ emir: Emir }> =>
   servis.kayitAniyla(db, an, () => servis.emirDevam(db, uretenKisi(kullanici), id, makineIdleri, isEmriId, kuralGecisi));
-export const emirDurdur = (db: Db, kullanici: Kullanici, id: number, durusNedeniId: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
-  servis.kayitAniyla(db, an, () => servis.emirDurdur(db, uretenKisi(kullanici), id, durusNedeniId, isEmriId));
+export const emirDurdur = (db: Db, kullanici: Kullanici, id: number, durusNedeniId: number, an?: string, isEmriId?: number, payKisiId?: number | null): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.emirDurdur(db, uretenKisi(kullanici), id, durusNedeniId, isEmriId, payKisiId));
 
 // Aynı işe katılım (kart #1144): kişi kendi çalışmasını açar, duraklatır, bitirir. Başka çalışan varken katılım uyarı döner.
 // Katılım adım başınadır (648 a).
@@ -445,8 +448,12 @@ export const calismaDevral = (db: Db, kullanici: Kullanici, id: number, an?: str
 export { payHalleri, type PayMakinesi } from './servis.ts';
 export const payBaslat = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number, an?: string, kuralGecisi?: KuralGecisi): Promise<{ emir: Emir }> =>
   servis.kayitAniyla(db, an, () => servis.payBaslat(db, uretenKisi(kullanici), id, isEmriId, makineId, kuralGecisi));
-export const payBirak = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number | null, kapanis: 'duraklat' | 'ayril', an?: string, kisiKalir?: boolean): Promise<{ emir: Emir }> =>
-  servis.kayitAniyla(db, an, () => servis.payBirak(db, uretenKisi(kullanici), id, isEmriId, makineId, kapanis, kisiKalir));
+export const payBirak = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number | null, kapanis: 'duraklat' | 'ayril', an?: string, kisiKalir?: boolean, durus?: { nedenId: number; payKisiId: number | null } | null): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.payBirak(db, uretenKisi(kullanici), id, isEmriId, makineId, kapanis, kisiKalir, durus));
+// 5445: duran pay bitirilince ya da başka makinede sürünce eski yerindeki duruşu biter; plan ve Hazırlık payı taşıyınca da.
+export const payDurusunuBitir = (db: Db, id: number, isEmriId: number, yer: { makineIdleri: readonly number[]; kisiIdleri: readonly number[] }, an?: string): Promise<void> =>
+  servis.kayitAniyla(db, an, () => servis.payDurusunuBitir(db, id, isEmriId, yer));
+export const payYerleriDegisirken = (db: Db, isEmriIdleri: readonly number[], degistir: () => Promise<void>): Promise<void> => servis.payYerleriDegisirken(db, isEmriIdleri, degistir);
 export const payCalismasiDevral = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number): Promise<KatilimCevabi> =>
   servis.payCalismasiDevral(db, uretenKisi(kullanici), id, isEmriId, makineId);
 // 647 a: adımın sayım aşımı izi; salt okuma.
@@ -1194,7 +1201,8 @@ export const sevkiyatKapanisCozucusu = (c: KapanisCozucusu | null): void => { ka
 export const ncrKapanisCozucusu = (c: KapanisCozucusu | null): void => { kapanisCozucusuKaydet('ncr', c); };
 export type { KapanisCozucusu };
 // Kapanış sonucu (1082 a): reçete-rota ve etiket kendi emir okumalarına buradan alır; yetki denetlemez, çağıran korur.
-export { kapanisSonuclari } from './kapanis.ts';
+export { bekleyenHatalilar, kapanisSonuclari } from './kapanis.ts';
+export type { BekleyenHatali } from './kurallar.ts';
 // 5007: sayılmış parçanın sayımının düşürüleceği yer ve sıra; yalnız okur, yetki denetlemez.
 export { sayimDusmeYolu, type SayimDusmeYolu } from './sayim-yolu.ts';
 // Gerçekleşen süreler (plan ve rota karşılaştırması için): brüt ve net birim süre, hazırlık, 1'er giriş dizisi.
@@ -1263,6 +1271,8 @@ export { fazlaBildirimiOzeti } from './kurallar.ts';
 export type { FasonGonderimi } from './is-emri-servis.ts';
 // 4708: siparişin fason sekmesi ve stokun dönüş belgesi eşliği; yetki denetlemez, çağıran korur.
 export { fasondaAdet, siradakiIsEmri } from './kurallar.ts';
+export { fasonParcaHalleri } from './fason-parca-hali.ts';
+export { donenParcaHali, donmemisParcaHali } from './kurallar.ts';
 export {
   type SonKayit,
   adimaGelenSonUretim,

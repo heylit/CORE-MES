@@ -27,6 +27,10 @@ describe('işin malzeme özeti (5114)', () => {
     ] });
     expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => [p.satir, p.adet])).toEqual([[2, 5], [1, 4], [1, 5], [2, 13], [2, 9]]);
   });
+  it('5440: depoda biten parça ne teslim bekler ne yeri belirsizdir', () => {
+    const o = ozet({ cikan: [satir({ sonraki: null, sonrakiYok: 'son-adim', depoda: { sevkiyatAlani: true } })] });
+    expect([o.hazir, o.belirsiz, o.depoda].map((p) => p.adet ?? p.satir)).toEqual([0, 0, 3]);
+  });
   it('teslim alınıp burada duran girdi ve sıfırlanmış satır üretilen parça değildir', () => {
     const o = ozet({ cikan: [satir({ koken: 'teslim' }), satir({ miktar: '0.000' })] });
     expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => p.satir)).toEqual([0, 0, 0, 0, 0]);
@@ -52,7 +56,7 @@ describe('işin malzeme özeti (5114)', () => {
     ['aynı malzeme ama başka emrin', [{ bekleyen: [{ ...bekleyen(8, '5.000'), uretimEmriId: 43 }] }, [onceki({ istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
   ])('önceki istasyonda bekleyen yalnız alınacaksa gelendir: %s', (_ad, [d, m], gelen) => {
     expect(ozet(d, m).gelen).toEqual(gelen);
-    const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [] });
+    const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [], simdi: 0 });
     const cekilen = malzemeIsleri(g).filter((x) => x.eylem === 'cek').flatMap((x) => x.parcalar);
     expect(cekilen.length).toBe(gelen.satir - (d!.yolda?.length ?? 0));
   });

@@ -24,7 +24,7 @@ import {
   fasonBirakGovdesi, fasonGeriCekCevabi, fasonGeriCekGovdesi, fasonTasiCevabi, fasonTasiGovdesi, fasonTasimaCevabi, fasonTeslimAlGovdesi, istasyonSepetiCevabi, istasyonSepetiSorgusu, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, istasyonSepetleriSorgusu, gelecekSepetCevabi, isMalzemeleriCevabi, isMalzemesiIsteGovdesi, sepettenCekGovdesi, uretimHazirligiCevabi, uretimHazirligiGovdesi, istekAcGovdesi, istekMalzemeleriCevabi, istekMalzemeSorgusu, teslimAlGovdesi, teslimCevabi, teslimGonderGovdesi, teslimKutusuCevabi, teslimReddetGovdesi, yerdekiStokCevabi, yerdekiStokSorgusu,
   istekKabulGovdesi, istekReddetGovdesi, malzemeYerleriSorgusu, malzemeYerleriCevabi, okutarakAlSorgusu, okutarakAlCevabi, okutarakAlGovdesi, itirazGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoGonderimBilgisi, depoGonderimGovdesi, depoGonderimSorgusu, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, araclaGonderimCevabi, araclaGonderimGovdesi, depoGonderimBilgisi, depoGonderimGovdesi, depoGonderimSorgusu, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { hataliGonderCevabi, hataliTeslimCevabi, hataliTeslimGovdesi, hataliTeslimParametresi, karantinaAlanlariCevabi, teslimBekleyenHatalilarCevabi, teslimBekleyenHatalilarSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi, teslimLotlariCevabi, teslimLotlariSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
@@ -313,6 +313,8 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/depo-gonderim', yetki: { biri: ['stok.cikis', 'stok.transfer'] }, sorgu: depoGonderimSorgusu, cevap: depoGonderimBilgisi, isle: ({ db, sorgu }) => s.depoGonderimBilgisiOku(db, sorgu) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-gonderim', yetki: 'stok.cikis', govde: depoGonderimGovdesi, cevap: depoCikisCevabi,
     isle: ({ db, kullanici, govde, gunluk }) => s.depodanGonder(db, { kisiId: kullanici.id, yetkili: (i) => islemVarMi(kullanici, i) }, govde, gunluk) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-gonderim/aracla', yetki: 'stok.cikis', govde: araclaGonderimGovdesi, cevap: araclaGonderimCevabi,
+    isle: ({ db, kullanici, govde, gunluk }) => s.araclaGonder(db, { kisiId: kullanici.id, yetkili: (i) => islemVarMi(kullanici, i) }, govde, gunluk) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, cevap: depoCikisCevabi, isle: ({ db, kullanici, parametre }) => s.depoCikisiniGeriAlYap(db, kullanici.id, parametre.id) }),
   // 4731: üretim emri olmayan parçanın fasona gönderimi ve firmada hurda ya da kayıp; dönüş mal kabulle yazılır, çıkış kalemin geri almasıyla döner.
   uc({ yontem: 'GET', yol: '/stok/emirsiz-fason/secenekler', yetki: 'stok.transfer', sorgu: emirsizFasonSecenekleriSorgusu, cevap: emirsizFasonSecenekleriCevabi,
@@ -503,6 +505,7 @@ export const uclar = [
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslim-kutusu/okutarak-al', yetki: 'stok.istek', govde: okutarakAlGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, govde }) => s.okutarakAl(db, kullanici, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/itiraz', yetki: 'stok.istek', parametre: kimlikParametresi, govde: itirazGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimItiraz(db, kullanici, parametre.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/iptal-et', yetki: 'stok.istek', parametre: kimlikParametresi, govde: surumGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimIptal(db, kullanici, parametre.id, govde) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/geri-al', yetki: 'stok.istek', parametre: kimlikParametresi, govde: surumGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.birakilaniGeriAl(db, kullanici, parametre.id, govde) }),
 
   // Depo yerleşimi: düzenleyici tek komutla kaydeder (raf tanımı işlemi). Kare adı dama tahtası içindir.
   uc({ yontem: 'GET', yol: '/stok/yerlesim', yetki: OKUMA, cevap: yerlesimCevabi, isle: ({ db }) => s.yerlesimOku(db) }),

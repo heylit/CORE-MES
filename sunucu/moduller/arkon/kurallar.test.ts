@@ -5,7 +5,7 @@ import {
   belgeBicimiHatasi, bitenIsBeklenen, eskiOnayiKoru,
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
   guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
-  girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, payinHali, paySayimMakineleri, payYolu, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari, ZATEN_CALISIYOR,
+  girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, payinDurduguYer, payinHali, paySayimMakineleri, payYolu, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari, ZATEN_CALISIYOR,
   planYokDamgala, eksikleReddi, gondermeUyarisiDamgala, gondermeIziniKoru, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
   cagriBildirimi, cagriIletisi, cagriIletisiMi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
@@ -1102,6 +1102,22 @@ test('parça sayım sınırı: sağlam parça adedini aşamaz; düzeltme, hurda 
   assert.equal(parcaSayimReddi({ kind: 'scrap', delta: 50 }, parca, 12), null, 'hurda');
   assert.equal(parcaSayimReddi({ kind: 'good', delta: 1 }, null, 0), PARCA_PLANDA_YOK);
   assert.equal(parcaSayimReddi({ kind: 'good', delta: -1 }, null, 0), null);
+});
+
+test('5445: payın duruşu en son çalıştığı makinededir; o makinede bitmemiş başka pay varsa onundur; kişiye verilen payda kişinin', () => {
+  const [M1, M2, BEN, O] = [11, 12, 1, 2];
+  const yer = (kayitlar: [no: number, durum: string, makineId: number | null][], kisiId: number | null = null) => payinDurduguYer({
+    no: 2, kisiId: BEN, adimCalisiyor: true, acik: [], benim: 'yok',
+    paylar: [{ no: 1, makineId: M1, kisiId: null }, { no: 2, makineId: kisiId === null ? M2 : null, kisiId }], kayitlar: kayitlar.map(([no, durum, makineId]) => ({ no, durum, makineId, eskiBicim: false })),
+  });
+  assert.deepEqual(yer([]), { makineIdleri: [M2], kisiIdleri: [] }, 'masaüstünden başlamış');
+  assert.equal(yer([[1, 'stopped', M2]]), null, 'planın makinesini öteki pay kullanıyor');
+  const g = { no: 2, kisiId: BEN, adimCalisiyor: true, acik: [], benim: 'yok' as const, kayitlar: [], paylar: [1, 2].map((no) => ({ no, makineId: M1, kisiId: null })) };
+  assert.equal(payinDurduguYer(g), null, 'planda aynı makinede iki pay');
+  assert.deepEqual(yer([[1, 'running', M1], [2, 'stopped', null]]), { makineIdleri: [M2], kisiIdleri: [] });
+  assert.equal(yer([[1, 'stopped', M1], [2, 'stopped', M1]]), null);
+  assert.deepEqual(yer([[1, 'done', M1], [2, 'stopped', M1]]), { makineIdleri: [M1], kisiIdleri: [] });
+  assert.deepEqual(yer([[2, 'stopped', null]], O), { makineIdleri: [], kisiIdleri: [O] }, 'gelenin değil payın kişisi');
 });
 
 test('5438: payın olayı: öteki pay sürerken yalnız payın makinesi, tek kalınca adım; biten pay ötekiler bitmeden adımı bitirmez', () => {

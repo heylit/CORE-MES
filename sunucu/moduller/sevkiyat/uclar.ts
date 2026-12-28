@@ -1,5 +1,3 @@
-import { fileURLToPath } from 'node:url';
-import { haritaDiziniOku } from '#cekirdek/ayar.ts';
 import { uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -7,7 +5,7 @@ import {
   aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, belgeNolariCevabi, belgeNolariGovdesi, dagitGovdesi, durakPaletiGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, iseCevirGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi, yerGovdesi,
-  tumIslerCevabi, sevkiyatIsleriCevabi, aracaVerGovdesi, aracParametresi, seferGovdesi, soforlerCevabi, soforlerSorgusu, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
+  tumIslerCevabi, sevkiyatIsleriCevabi, aracaVerGovdesi, aracParametresi, aracSecimiCevabi, seferGovdesi, soforlerCevabi, soforlerSorgusu, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { fazlaAyrintisiCevabi, satisFazlaDogruGovdesi, satisFazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -21,7 +19,9 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
 import { satisFazlaAyrintisi, satisFazlaDogru } from './fazla.ts';
 import { hafta } from './hafta.ts';
+import { haritaKaynagi } from './harita-kaynagi.ts';
 import { aracaVer } from './araca-ver.ts';
+import { aracSecimi } from './arac-secimi.ts';
 import { idariAraclar } from './arac-bagi.ts';
 import * as sefer from './sefer.ts';
 import { elleKalemAc, yerIsaretle } from './elle-is.ts';
@@ -265,6 +265,11 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       yontem: 'GET', yol: '/sevkiyat/soforler', yetki: { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, sorgu: soforlerSorgusu, cevap: soforlerCevabi,
       isle: ({ db, sorgu }) => sefer.soforler(db, sorgu.tarih),
     }),
+    // 5416: depodan araçla gönderim penceresinin okuması; rota hesaplanmaz.
+    uc({
+      yontem: 'GET', yol: '/sevkiyat/planlar/:tarih/arac-secimi', yetki: { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, parametre: tarihParametresi, cevap: aracSecimiCevabi,
+      isle: ({ db, parametre }) => aracSecimi(db, parametre.tarih, kaynak),
+    }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/sofor', yetki: { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, tekrarKorumali: true, parametre: aracParametresi, govde: seferGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.seferYaz(db, yazan(kullanici), parametre.tarih, parametre.aracId, govde, kaynak)),
@@ -312,7 +317,4 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
   ];
 }
 
-// Depodaki Ankara paketi varsayılandır ki `git pull` sonrası `.env` gerekmesin; başka bölge için değişken paketin yerini alır.
-export const DEPODAKI_PAKET = fileURLToPath(new URL('./harita-paketi/', import.meta.url));
-
-export const uclar = sevkiyatUclari(servis.dosyadanHaritaKaynagi(haritaDiziniOku() ?? DEPODAKI_PAKET));
+export const uclar = sevkiyatUclari(haritaKaynagi);

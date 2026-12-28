@@ -27,6 +27,7 @@ import {
   depoCikisiniGeriAl,
   depoKabuluYaz,
   depoKalemiAl,
+  geriAlinanGidisAdedi,
   hareketsizFasonAdimi,
   kalemlerinSatirlariniKilitle,
   ortakIrsaliyeUyarisi,
@@ -48,6 +49,7 @@ import {
   fasonAktarimiKaydet,
   fasonDonusAcigi,
   fasonDonusuKaydet,
+  fasonEmirleriniKilitle,
   fasonEmriniKilitle,
   fasonFirmadaki,
   fasonGidisiDogrudan,
@@ -59,6 +61,7 @@ import {
   isEmriOzetleri,
   sevkIcinEmriKilitle,
   uretimEmriOzeti,
+  donmemisParcaHali, fasonParcaHalleri,
 } from '../../uretim-emirleri/disari.ts';
 import type {
   FasonFirmasiSecildiOlayi,
@@ -90,6 +93,7 @@ import {
   bulunamayanKararIletisi,
   dalYolu,
   fasonDonusParcaGitmedi,
+  gidisiGeriAlinmis,
   fasonDonusPayi,
   fasonGkkKaynagi,
   fasonRedDondu,
@@ -1045,6 +1049,8 @@ export async function fasonIsindenDonus(
     firmadakiler.push(tamAdet(bulunan, p));
   }
   const olan = Number(enAz(firmadakiler) / 1000n);
+  const depoda = await geriAlinanGidisAdedi(db, is.uretimEmriId, d.isEmriId);
+  if (depoda > 0 && Number(istenen / 1000n) > olan - depoda) throw dogrulama(gidisiGeriAlinmis(depoda, Math.max(0, olan - depoda)), `${d.alan}.fasonIsi`);
   const parcaGitmedi = async (): Promise<string> => fasonDonusParcaGitmedi(plan.yari.statuId !== null && (await adimBilgileri(db, [d.isEmriId])).get(d.isEmriId)?.onculOpNolari == null);
   if (olan <= 0 && d.onceki === undefined) {
     const o = (await fasonIsEmirleri(db)).find((x) => x.isEmriId === d.isEmriId);
@@ -1710,13 +1716,15 @@ export async function sevkiyatinDepoSatirlari(db: Db): Promise<DepoSevkSatiri[]>
   const adimlar = new Map(fasonIsler.map((f) => [f.isEmriId, f.opNo]));
   const cikisYeriIdler = [...new Set(kalemler.flatMap((k) => (k.cikisKonumId === null ? [] : [k.cikisKonumId])))];
   const cikisYerleri = new Map(cikisYeriIdler.length === 0 ? [] : (await sorgular.konumKodlari(db, cikisYeriIdler)).map((k) => [k.id, k.kod]));
+  const haller = await fasonParcaHalleri(db, kalemler.flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId])));
+  const hali = (id: number | null) => { const h = id === null ? undefined : haller.get(id); return h === undefined ? {} : { parcaHali: donmemisParcaHali(h) }; };
   return kalemler.map((k): DepoSevkSatiri => ({
     kalemId: k.kalemId, is: k.is, kaynak: k.kaynak, uretimEmriId: k.uretimEmriId, emirNo: k.uretimEmriId === null ? null : emirler.get(k.uretimEmriId) ?? null,
     isEmriId: k.isEmriId, opNo: k.isEmriId === null ? null : adimlar.get(k.isEmriId) ?? null, malzemeId: k.malzemeNo,
     malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.ad ?? null, birim: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.birim ?? null,
     adet: k.adet, kabulAdet: k.kabulAdet,
     firmaId: k.firmaId, firmaAd: k.firmaId === null ? k.yerMetni : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
-    siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), neden: k.neden, ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}),
+    siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), neden: k.neden, ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}), ...hali(k.isEmriId),
   }));
 }
 
@@ -1741,6 +1749,18 @@ export async function gidisKaynaginiKilitle(db: Db, kalemId: number): Promise<vo
   if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
   await urunEmriniKilitle(db, kalemId);
   await kalemlerinSatirlariniKilitle(db, [kalemId]);
+}
+// Birlikte çıkan kalemler (5416): önce bütün emirler, sonra bütün satış satırları, her biri kimlik sırasıyla. fasonAdimlari: kalemi daha açılmamış gidişler.
+export async function gidisKaynaklariniKilitle(db: Db, kalemIdleri: readonly number[], fasonAdimlari: readonly number[] = []): Promise<void> {
+  const fason = [...fasonAdimlari], urun = new Set<number>();
+  for (const id of kalemIdleri) {
+    const adim = await hareketsizFasonAdimi(db, id), emir = await urunKalemininEmri(db, id);
+    if (adim !== null) fason.push(adim);
+    if (emir !== null) urun.add(emir);
+  }
+  await fasonEmirleriniKilitle(db, fason);
+  for (const id of [...urun].sort((a, b) => a - b)) await sevkIcinEmriKilitle(db, id);
+  await kalemlerinSatirlariniKilitle(db, kalemIdleri);
 }
 // beklemeden: gönderim penceresinin çıkışı araç planını beklemez (5416, depo-gonderim.ts).
 export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk, beklemeden = false): Promise<DepoCikisCevabi> {

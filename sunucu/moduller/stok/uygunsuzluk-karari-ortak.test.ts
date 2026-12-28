@@ -1,6 +1,7 @@
 // 5383'ün stok denemelerinin ortak kurulumu: uygunsuzluk açma ve kapatma, kararı beklenen sayım, ilk parça kararı. Veriler uydurmadır (ORN-).
-import type { KmKarantinaPartileriCevabi, KmOnaylaCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { kmEtkilenenSorusu, type KmKarantinaPartileriCevabi, type KmOnaylaCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { type EtkilenenSecim, type EtkilenenSoru, ilkSatirlar } from './etkilenen-cevap-ortak.test.ts';
 import { emirBaslat, emirNolari, emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { olcumAyirmasiOrtami } from './olcum-ayirmasi-ortak.test.ts';
@@ -12,16 +13,26 @@ export function uygunsuzlukKarariOrtami(onek: string) {
   const kayitlar = new Map<string, { govde: Record<string, unknown>; surum: number }>();
   const lotNo = async (parti: number): Promise<string> => (await o().vt.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [parti]))!.l;
   const emirNo = async (id: number): Promise<string> => (await tx((db) => emirNolari(db, [id]))).get(id)!;
-  // Uygunsuzluğu açar ya da verilen alanlarını değiştirir; ekrana dönen ileti döner.
-  const yaz = async (kimlik: string, alanlar: Record<string, unknown>): Promise<Omit<KmOnaylaCevabi, 'surum'>> => {
+  // Uygunsuzluğu bir kez kaydetmeyi dener; hangi parçaların etkilendiği sorulursa kayıt yazılmaz, soru döner.
+  const dene = async (kimlik: string, alanlar: Record<string, unknown>, etkilenenParcalar?: EtkilenenSecim) => {
     const onceki = kayitlar.get(kimlik), govde = { ...(onceki?.govde ?? { no: kimlik, durum: 'Açık' }), ...alanlar };
-    const { surum, ...ileti } = await olur(istek<KmOnaylaCevabi>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: onceki?.surum ?? null }));
-    kayitlar.set(kimlik, { govde, surum });
+    const c = await istek<KmOnaylaCevabi>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: onceki?.surum ?? null, ...(etkilenenParcalar === undefined ? {} : { etkilenenParcalar }) });
+    if (c.durum === 200) kayitlar.set(kimlik, { govde, surum: c.govde.surum });
+    const hata = c.govde as { mesaj?: string; ayrinti?: unknown };
+    const soru = kmEtkilenenSorusu.safeParse(hata.ayrinti);
+    return { durum: c.durum, govde: c.govde, mesaj: hata.mesaj ?? '', soru: soru.success ? soru.data.etkilenenParcalar : null };
+  };
+  // Uygunsuzluğu açar ya da verilen alanlarını değiştirir; ekrana dönen ileti döner. Hangi parça olduğu sorulursa sec cevaplar; verilmezse
+  // işlenmemişten başlayarak kırmızı olmayan parça yazılır.
+  const yaz = async (kimlik: string, alanlar: Record<string, unknown>, sec: (s: EtkilenenSoru) => EtkilenenSecim = ilkSatirlar): Promise<Omit<KmOnaylaCevabi, 'surum'>> => {
+    let c = await dene(kimlik, alanlar);
+    if (c.soru !== null) c = await dene(kimlik, alanlar, sec(c.soru));
+    const { surum: _surum, ...ileti } = await olur(Promise.resolve(c));
     return ileti;
   };
   // Emir verilirse (lotun emri) açılışın hareketi onu taşır; verilmezse uygunsuzluk yalnız lot numarasıyla açılır.
-  const ac = async (kimlik: string, parti: number, miktar?: number, emir?: Emir): Promise<void> => {
-    await yaz(kimlik, { lot: await lotNo(parti), emir: emir === undefined ? '' : await emirNo(emir.id), ...(miktar === undefined ? {} : { miktar }) });
+  const ac = async (kimlik: string, parti: number, miktar?: number, emir?: Emir, sec?: (s: EtkilenenSoru) => EtkilenenSecim): Promise<void> => {
+    await yaz(kimlik, { lot: await lotNo(parti), emir: emir === undefined ? '' : await emirNo(emir.id), ...(miktar === undefined ? {} : { miktar }) }, sec);
   };
   const sil = async (kimlik: string): Promise<void> => {
     await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/sil`, { surum: kayitlar.get(kimlik)!.surum }));
@@ -69,5 +80,5 @@ export function uygunsuzlukKarariOrtami(onek: string) {
   };
   // Lotun işlenmemiş malzemesi: [serbest, bekleyen, red].
   const ham = async (parti: number): Promise<number[]> => dagilim(await o().vt.sorgu<{ q: string; m: number }>('SELECT kalite_durumu AS q, sum(miktar)::float AS m FROM stok_bakiye WHERE parti_id = $1 AND statu_id IS NULL GROUP BY 1', [parti]));
-  return { ...t, ac, adimaBasla, adimaSay, baslayan, bekler, emirNo, ham, ilkParca, kapanisSorusu, kapat, kapatmayiDene, lotNo, lotun, malKabul, sil, sorulan, tamir, yaz };
+  return { ...t, ac, adimaBasla, adimaSay, baslayan, bekler, dene, emirNo, ham, ilkParca, kapanisSorusu, kapat, kapatmayiDene, lotNo, lotun, malKabul, sil, sorulan, tamir, yaz };
 }

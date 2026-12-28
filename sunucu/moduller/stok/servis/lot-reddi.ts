@@ -4,7 +4,8 @@ import { adimdaAyrilanHatalilar, emriStoktanOnceKilitle, kollarVeAltlari, uretim
 import { binde, bindenMetin, birikimliMiktar, lotReddiAdedi, lotReddiDagit, lotReddindenDus, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { LotReddiKalani } from '../sorgular/lot-reddi/sorgular.ts';
-import { acikNcrPartileri, adimParcasi } from './dis-akis.ts';
+import { adimParcasi } from './dis-akis.ts';
+import { acikUygunsuzlukTutar } from './uygunsuzluk-tutar.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { korumali, siraliKilitle } from './ortak.ts';
 import { sinirAilesi } from './sinir-ailesi.ts';
@@ -147,7 +148,7 @@ async function redKalksin(
 ): Promise<{ plan: ReturnType<typeof lotReddiDagit<LotReddiKalani>>; ncr: boolean }> {
   const adaylar = await oku();
   if (adaylar.length === 0) return { plan: [], ncr: false };
-  const ncr = await acikNcrPartileri(db, adaylar);
+  const ncr = await acikUygunsuzlukTutar(db, adaylar);
   const serbestKalabilir = adaylar.filter((x) => x.partiId === null || !ncr.has(x.partiId));
   const kilitli = new Set(serbestKalabilir.map(satirAnahtari));
   return korumali(async () => {

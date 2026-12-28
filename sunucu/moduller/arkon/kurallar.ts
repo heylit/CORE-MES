@@ -2183,6 +2183,27 @@ export function payYolu(komut: YansimaKomutu['komut'], secilen: number | null, g
   return { yol: 'birak', makineId: kendi.makineId, kapanis, ...(kisiKalir ? { kisiKalir } : {}) };
 }
 
+// 5445: kişiye verilen (makinesiz) payda planın kişisi; makineli payda null.
+export function payinKisisi(g: PayBaglami): number | null {
+  const p = g.paylar.find((x) => x.no === g.no);
+  return p === undefined || p.makineId !== null ? null : p.kisiId;
+}
+
+// 5445: payın en son çalıştığı yer; orada duruşu açık olabilir. Terminalde kaydı yoksa masaüstünden planın makinesinde başlatılmıştır.
+// Makineyi bitmemiş başka pay da kullandıysa duruş onundur.
+export function payinDurduguYer(g: PayBaglami): { makineIdleri: number[]; kisiIdleri: number[] } | null {
+  const kayit = (no: number) => g.kayitlar.find((x) => x.no === no);
+  const kendi = kayit(g.no), kisi = payinKisisi(g);
+  const makineId = kendi?.makineId ?? g.paylar.find((x) => x.no === g.no)?.makineId ?? null;
+  if (makineId === null) return kisi === null ? null : { makineIdleri: [], kisiIdleri: [kisi] };
+  // İkisinin de kaydı yoksa makineyi plan paylaştırmıştır.
+  const oteki = g.paylar.some((x) => {
+    const k = kayit(x.no);
+    return x.no !== g.no && (k === undefined ? kendi === undefined && x.makineId === makineId : k.durum !== 'done' && k.makineId === makineId);
+  });
+  return oteki ? null : { makineIdleri: [makineId], kisiIdleri: [] };
+}
+
 // Ret sonrası terminale dönen hâl payındır: adım öteki payla sürüyor olabilir.
 export function payinHali(g: PayBaglami): ArkonDurumu {
   const durum = g.kayitlar.find((k) => k.no === g.no)?.durum ?? null;
@@ -3796,6 +3817,11 @@ export function parcaHatalisiEkle(govde: Record<string, unknown>, parcaNo: numbe
 // 4816: son lot kararı ret olan pakette lotun yeniden sunulacak adedi ve o adedin planı. onceki, adedin hesaplandığı ret kaydıdır: terminal
 // yeniden kararı yalnız gördüğü ret bu ise verir. Adet sunucunundur; bölünmüş işte ve ilk parça kararında terminal onu bilemez.
 export interface YenidenSunum { onceki: string; N: number; aql: TmiAqlPlani | null }
+// 5439: biten ya da süren operasyona sonradan gelen parça `tmi.devam` taşır: kart ana emrin numarasını ve o operasyonda daha önce sayılanı
+// yazar, "Başlat" yerine "Devam et" der. Paketin kendi emri, adedi ve sayımı gelen parçanınkidir.
+export interface DevamAlani { anaEmirNo: string; onceki: number }
+export const devamAlaniniEkle = (govde: Record<string, unknown>, devam: DevamAlani | null): Record<string, unknown> =>
+  (devam === null ? govde : { ...govde, tmi: { ...(kayitMi(govde['tmi']) ? govde['tmi'] : {}), devam } });
 export const yenidenSunumAlaniniEkle = (govde: Record<string, unknown>, y: YenidenSunum | undefined): Record<string, unknown> =>
   (y === undefined ? govde : { ...govde, tmi: { ...(kayitMi(govde['tmi']) ? govde['tmi'] : {}), yenidenSunum: y } });
 

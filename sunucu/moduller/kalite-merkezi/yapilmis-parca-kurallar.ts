@@ -26,7 +26,7 @@ export function sahipHali(kimlik: string, govde: Record<string, unknown> | null,
 
 // Payı bırakmaya engel olan uygunsuzluk; null: bırakılabilir. kendiLotu: kapanan uygunsuzluğun kendi lotu; değilse lota malzemesinden gelinmiştir.
 // Uygunsuzluğun kendi aldığı parçada açık duran başka kayıt engel değildir: lotu tutan açık kayıt ayrıca aranır.
-export type Engel = { sahip: string; neden: 'acik' | 'karardan_sonra' | 'an_bilinmiyor' | 'lota_uygunsuzluk' | 'karar' | 'hatali' };
+export type Engel = { sahip: string; neden: 'acik' | 'karardan_sonra' | 'an_bilinmiyor' | 'lota_uygunsuzluk' | 'karar' | 'hatali' | 'sayan' };
 export function birakmaEngeli(p: RedPayi, kendiLotu: boolean, sahipleri: PaySahipleri): Engel | null {
   if (p.tur !== 'uygunsuzluk' || p.sahip === null) return null;
   const engeller = (p.turetilen ?? [{ sahip: p.sahip, partiId: null, zaman: 0n }]).map(({ sahip, partiId, zaman }): Engel | null => {
@@ -59,6 +59,7 @@ export function kalanCumlesi(p: RedPayi, engel: Engel | null, sahipleri: PaySahi
     case 'karardan_sonra': return `${adiyla(s)} kararından sonra bu malzemeden yapıldı, kırmızı ${son}.`;
     case 'an_bilinmiyor': return `${malzemesi} yapıldı; karardan önce mi sonra mı bilinmiyor, kırmızı ${son}.`;
     case 'lota_uygunsuzluk': return p.turetilen === undefined ? null : `${malzemesi} yapıldı, kırmızı ${son}. ${LOTA_AC}`;
+    case 'sayan': return `${adiyla(s)} ${p.turetilen === undefined ? 'kaydında da sayılı' : 'kaydının saydığı lottan yapıldı'}, kırmızı ${son}. ${LOTA_AC}`;
     case 'karar': return null;
   }
 }
@@ -76,10 +77,11 @@ export function kaynakCumlesi(p: RedPayi, sahipleri: PaySahipleri, lotAdi: (part
   return s?.hal === 'yeniden_isle' ? `${adiyla(s)} ile ayrılmış; kontrolü geçtiyse yazın.` : null;
 }
 // Lotta sağlam parça da kontrolü beklenen de varsa tek alana ikisinin toplamı yazılır.
-export function toplamCumlesi(l: readonly BirakmaPayi[], sahipleri: PaySahipleri, enCok: bigint, metin: (m: bigint) => string): string | null {
+// yenidenIslenen: "Yeniden işle" ile kapanmış kayıtlarda da sayılan, kontrolü beklenen adet.
+export function toplamCumlesi(l: readonly BirakmaPayi[], sahipleri: PaySahipleri, enCok: bigint, metin: (m: bigint) => string, yenidenIslenen = 0n): string | null {
   const birakilan = l.filter((p) => p.hal !== 'reddedilmis');
-  const saglam = birakilan.filter((p) => !adediYazilir(p, sahipleri)).reduce((t, p) => t + p.miktar, 0n);
-  if (saglam === 0n || birakilan.every((p) => !adediYazilir(p, sahipleri)) || saglam >= enCok) return null;
+  const saglam = birakilan.filter((p) => !adediYazilir(p, sahipleri)).reduce((t, p) => t + p.miktar, 0n) - yenidenIslenen;
+  if (saglam <= 0n || saglam >= enCok) return null;
   return `${metin(saglam)} sağlam + kontrolü geçeni yazın; hepsi geçtiyse ${metin(enCok)}.`;
 }
 // Bırakmayan kararla kapanışta: bu malzemeden yapılmış ve kontrolünü bekleyen parça.

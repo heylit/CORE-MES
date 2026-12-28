@@ -351,16 +351,17 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     red(await gonder(await parca(), await firma(), 10, { siparisSatirId: s1 }), 400, /başka bir firmanın/);
   });
 
-  test('T8 bizim alacağımız dönüşü firma getirirse kabul geçer; açık araç işi uyarılır', async () => {
+  test('T8 bizim alacağımız dönüşü firma getirirse kabul geçer; alma işi kapanır', async () => {
     const g = await giden({ istek: { tasima: 'biz', donusTarihi: bugun() } });
     await isAc(g.kalemId, g.firmaId, true);
     tamam(await cikis(g.kalemId));
     const fasonKonumId = await fasonKonumu(g.firmaId);
     const once = tamam(await kabul({ ...g, fasonKonumId }, 4));
     assert.equal(once.uyarilar, undefined);
-    await isAc(g.donusId, g.firmaId, false, 'alim');
-    assert.match(tamam(await kabul({ ...g, fasonKonumId }, 6)).uyarilar?.join(' ') ?? '', /açık bir sevkiyat işi var/);
+    const is = await isAc(g.donusId, g.firmaId, false, 'alim');
+    assert.equal(tamam(await kabul({ ...g, fasonKonumId }, 6)).uyarilar, undefined);
     assert.deepEqual(await kalem(g.donusId), { kabul: 10, kapali: true, kalkti: false });
+    assert.deepEqual(await o().sahip.tek('SELECT iptal_edildi IS NOT NULL AS iptal, (SELECT is_id FROM sevkiyat_bekleyen WHERE id = $2) AS kalem FROM sevkiyat_isi WHERE id = $1', [is, g.donusId]), { iptal: true, kalem: null });
   });
 
   test('T9 çıkmamış gönderim varken firmadaki eski stok bugünkü gibi kabul edilir; T10 fazlası yalnız kayıtsız stoktan düşer', async () => {

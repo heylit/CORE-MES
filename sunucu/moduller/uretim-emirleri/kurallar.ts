@@ -5,8 +5,9 @@ import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
-import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { BekleyenHatali, ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimStatusu, BeklemeNedeni, AdimTedariki, CalismaDurumu, EmirDurumu, EmirIlerlemesi, EmirTuru, HataliKarari, HazirlikCevabi, HazirlikMaddesi, IlerlemeEsasi, KapanisAsamasi, KapanisMaddeBilgisi, KapanisMaddeHali, KapanisMaddesi, KapanisOnayi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -155,6 +156,10 @@ export const GERI_AL_AYIRMA: Record<AyirmaSonucu, string> = {
 export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adımı yeniden açılmaz.';
 export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
 export const GERI_AL_HURDAYLA_KAPANDI = 'Bu hatalı parçanın hepsi hurda sayılıp kapandı; adım yeniden açılmaz. Parça kurtulduysa planlamaya bildirin.';
+// SmartES panelinde eski numara seçilmiştir: parça ayrılan iştedir, burada sayılsa ürün ve hammadde iki kez yazılırdı (5439).
+// Eski numarada bekleyen satır, parçası kendi işinde sayıldıktan sonra kendiliğinden yazılmaz: aynı parça mı, yeni üretim mi kişi bilir.
+export const smartesKoldaSayildi = (nolar: readonly string[]): string => `Bu adımın kalan parçası ${nolar.join(', ')} numaralı işte sayıldı; aynı parçaysa bu satırı reddedin.`;
+export const smartesKolNumarasi = (nolar: readonly string[]): string => `Bu adımın kalan parçası ${nolar.join(', ')} numaralı işte; SmartES’te o iş emrini açıp orada sayın.`;
 export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
 export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
@@ -1136,6 +1141,19 @@ export function muayeneSonucu(kontrol: FasonKontrol, sonrakiFason: boolean): Mua
 // 4708: firmadaki parça. depoda: gidişi yazılmış, henüz depodan çıkmamış adet. Depo işleri, Üretim emri işleri ve siparişin fason sekmesi bununla yazar.
 export const fasondaAdet = (h: { gonderilen: number; donen: number; hurda: number }, depoda: number): number =>
   Math.max(0, h.gonderilen - h.donen - h.hurda - depoda);
+// 5455: fason adımındaki parçanın durumu. Döndü yalnız adım bitince ya da gönderilecek parça kalmayınca; bir kısmı dönmüşken içerideki kalan gidecektir.
+export function fasonParcaDurumu(f: { tamam: boolean; ustKayit: boolean; cikan: number; firmada: number; donen: number; hurda: number; gidecekVar: boolean }): FasonParcaHali['durum'] {
+  if (!f.tamam) {
+    if (f.ustKayit) return null;
+    if (f.cikan <= 0) return 'gidecek';
+    if (f.firmada > 0) return 'firmada';
+    if (f.gidecekVar) return 'gidecek';
+  }
+  return f.donen === 0 && f.hurda > 0 ? 'hurda' : 'dondu';
+}
+// Satır adımın bütününü değil tek gönderimi anlatıyorsa: dönmemiş parça önceki operasyondan çıkmış hâldedir, dönen bu adımdan.
+export const donmemisParcaHali = (h: FasonParcaHali): FasonParcaHali => (h.durum === 'dondu' || h.durum === 'hurda' ? { ...h, durum: null } : h);
+export const donenParcaHali = (h: FasonParcaHali): FasonParcaHali => (h.durum === 'hurda' ? h : { ...h, cikti: true, durum: 'dondu', adet: null });
 export const fasonDonusPayiMs = (kontrol: FasonKontrol, sonrakiFason: boolean, payMs: number): number => (fasonYolu(kontrol, sonrakiFason).donusPayi ? payMs : 0);
 
 // GKK adımı fason adımının hemen arkasındaki GKK tipli adımdır; girdisi fasona gönderilendir, dönen değil (1207 c). Fason adımı döner.
@@ -1753,23 +1771,33 @@ export function hataliBeklerkenUyarisi(b: { karar: number; rework: number }): st
   const parcalar = [...(b.karar > 0 ? [`${b.karar} parça kalite kararı`] : []), ...(b.rework > 0 ? [`${b.rework} parça rework`] : [])];
   return `Önceki adımda ${parcalar.join(', ')} bekliyor; iş sağlam parçalarla başladı.`;
 }
+// 5439: emrin sonucu belli olmamış hatalı parçaları. karar: kalite kararı bekleyen; islenen: rework'te ya da kabul edilip kalan adımlarını yapan.
+// bitti: emrin ve sonuçlanmış hatalı kollarının sağlamı.
+export type { BekleyenHatali };
+const bekleyenler = (b: BekleyenHatali): string => [...(b.karar > 0 ? [`${b.karar} parça kalite kararı bekliyor`] : []), ...(b.islenen > 0 ? [`${b.islenen} parça işleniyor`] : [])].join(', ');
+export const bitisteBekleyenUyarisi = (b: BekleyenHatali): string => `${b.bitti} parça bitti. ${bekleyenler(b)}; gelirse bu adım devam eder.`;
+export const bekleyenHataliKapanisIhlali = (b: BekleyenHatali | undefined): string | null => (b === undefined ? null : `${bekleyenler(b)}; emir hepsi sonuçlanınca kapanır.`);
 export const TESLIMSIZ_BASLATMA_UYARISI = 'Önceki adımın parçası bu istasyonda teslim alınmadan iş başladı; parça gelince teslim alın.';
 
 // 4694-1 a: kalitede (ya da rework'te) bekleyen hatalı parçanın birleşeceği adım parça gelmeden biterse birleşme sıradaki bitmemiş adıma
-// kayar ve parça aradaki adımları (kopya) kendi kolunda yapar. null: kaymaz, adım parçayı bekler (BIRLESME_GELMEDI): son adım, dallı
+// kayar ve parça aradaki adımları (kopya) kendi kolunda yapar. hedef null: arkada bitmemiş adım yok; kol son adımı da kendisi yapar, üste
+// katılmaz (5439). null: kaymaz, adım parçayı bekler (BIRLESME_GELMEDI): dallı
 // rota (sıradaki adım başka dalın olabilir), arada ya da hedefte kontrol adımı (kararı fasonun gidişine bağlıdır) ve kolda aynı OP'nin varlığı.
 // kararAdimlari (5161): emrin kendisindeki hatalı parçanın kalite, rework ve tekrar adımları, yerine geçtikleri hatalı adımla. Onlar emrin kendi
 // parçasınındır: kalite adımı kararla kapanır ve kolu beklemez. Birleşme onları atlar; arkalarında adım yoksa oraya konur, kol rotayı kendisi bitirir (5096).
 export function birlesmeKaymasi<T extends {
   id: number; opNo: number; sira: number; durum: string; tur: string; ekAciklama: string | null; kontrolDisi?: boolean; onculler: readonly { id: number }[] | null;
-}>(adimlar: readonly T[], adim: { sira: number }, kolOplari: ReadonlySet<number>, kararAdimlari: ReadonlyMap<number, number> = new Map()): { hedef: T; kopya: T[] } | null {
+}>(adimlar: readonly T[], adim: { sira: number }, kolOplari: ReadonlySet<number>, kararAdimlari: ReadonlyMap<number, number> = new Map()): { hedef: T | null; kopya: T[] } | null {
   const asil = (id: number): number => { const a = kararAdimlari.get(id); return a === undefined ? id : asil(a); };
   const butun = [...adimlar].sort((a, b) => a.sira - b.sira);
   const sirali = butun.filter((i) => !kararAdimlari.has(i.id));
   if (sirali.some((i, n) => i.onculler !== null && (n === 0 ? i.onculler.length > 0 : i.onculler.length !== 1 || asil(i.onculler[0]!.id) !== sirali[n - 1]!.id))) return null;
   const bekler = (i: T): boolean => i.sira > adim.sira && i.durum !== 'tamam';
   const hedef = sirali.find(bekler) ?? butun.find(bekler);
-  if (hedef === undefined) return null;
+  if (hedef === undefined) {
+    const kalan = sirali.filter((i) => i.sira >= adim.sira);
+    return kalan.some((i) => kontrolAdimiMi(i)) ? null : { hedef: null, kopya: kalan };
+  }
   const kopya = sirali.filter((i) => i.sira >= adim.sira && i.sira < hedef.sira);
   return [...kopya, hedef].some((i) => kontrolAdimiMi(i)) || kopya.some((i) => kolOplari.has(i.opNo)) ? null : { hedef, kopya };
 }
@@ -3325,6 +3353,7 @@ export const reworkTermini = <T extends { kaynak: { tur: IsEmriKaynakTuru } | nu
 
 // Onaylı kapanış (UE-KP, 1072 a, 1074 a, 1075 a, 1076 a, 1077 b, 1079 a, 1080 a).
 export const KAPANIS_YOK = 'Bu emrin kapanış kaydı yok: emrin üretimi bitmemiş.';
+export const KAPANIS_ANA_EMIRLE = 'Hatalı parçanın kapanışı ana emriyle verilir; ana emrin kapanışını açın.';
 export const KAPANIS_EMIR_ACIK = 'Emrin bir adımı yeniden açıldı; kapanış emir bitince sürer.';
 export const KAPANIS_TAMAM = 'Kapanış tamamlandı; değişiklik için müdür gerekçeyle geri açar.';
 export const KAPANIS_TAMAM_DEGIL = 'Kapanış tamamlanmamış; geri açılacak bir şey yok.';
@@ -3431,6 +3460,7 @@ export function adimIlerlemeleri(adet: number, adimlar: readonly IlerlemeAdimi[]
 }
 export function emirIlerlemesi(
   adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI, katilanlar: readonly KatilanKol[] = [],
+  sonradan: ReadonlyMap<number, number> = new Map(),
 ): EmirIlerlemesi | null {
   if (adimlar.length === 0) return null;
   const satirlar = adimIlerlemeleri(adet, adimlar, katilanlar);
@@ -3451,7 +3481,7 @@ export function emirIlerlemesi(
   })();
   return {
     esas, rota,
-    adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde })),
+    adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
   };
 }
 // 4924: birleşen kolun bütün adedi ayrıldıysa ana emre parça dönmemiştir; kol "birleşti" değil hurda (hepsi reddedildiyse red) sayılır.
@@ -3481,6 +3511,19 @@ export interface PlanPayi {
 }
 export const payiVarMi = (paylar: readonly PlanPayi[], k: { kisiId?: number; makineId?: number }): boolean =>
   paylar.some((p) => (k.kisiId !== undefined && p.kisiId === k.kisiId) || (k.makineId !== undefined && p.makineId === k.makineId));
+// 5445: adım dururken çalışan kişi payları, plandaki kişileriyle. Payı ekipten başkası çalıştırıyorsa ya terminal hangi pay olduğunu söyler
+// (payKisiId) ya da makinesiz çalışması tek boştaki paydır. Yalnız işe katılmış olan (calisanlar) yardımcıdır, onun çıkması duruş değildir.
+export function duranKisiPaylari(paylar: readonly PlanPayi[], calisanlar: readonly number[], makinesizCalistiranlar: readonly number[], payKisiId: number | null, durduran: number | null = null): number[] {
+  const kisiler = [...new Set(paylar.flatMap((p) => (p.makineId === null && p.kisiId !== null ? [p.kisiId] : [])))];
+  // Terminalin söylediği payı durduran, planda kendi payı da olsa o payı çalıştırıyordu.
+  const duran = kisiler.filter((k) => k === payKisiId || (calisanlar.includes(k) && (payKisiId === null || k !== durduran))), kalan = kisiler.filter((k) => !duran.includes(k));
+  return payKisiId === null && kalan.length === 1 && makinesizCalistiranlar.some((k) => !kisiler.includes(k)) ? [...duran, ...kalan] : duran;
+}
+// 5445: yerin (makine ya da makinesiz çalışan kişi) değişiklikten önce payı vardı, sonra kalmadı. Planın vermediği yerde duran pay değişmemiştir.
+export const payiAlindi = (yer: { makineId: number | null; kisiId: number }, once: readonly PlanPayi[], sonra: readonly PlanPayi[]): boolean => {
+  const k = yer.makineId === null ? { kisiId: yer.kisiId } : { makineId: yer.makineId };
+  return payiVarMi(once, k) && !payiVarMi(sonra, k);
+};
 // 3784 (Risk D4): Hazırlık'ın verdiği payda sayılan, atananın ve planın kaynağının sayımıdır: eski yerde sayılan adet payda kalır.
 // Atama, başka payın planındaki ya da bugünkü yerine verilmez (arkon), iki pay aynı kaynağı saymaz.
 export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: ReadonlyMap<number, number>, makineSaglami: ReadonlyMap<number, number>) {

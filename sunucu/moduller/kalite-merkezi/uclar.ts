@@ -114,7 +114,7 @@ export const uclar: Uc[] = [
     // Kaydın içeriği (fotoğraflar dahil) deftere kopyalanmaz; kayıt adresle, beklenen sürüm seçimle kalır (kullanıcı kararı 16.10.2026).
     denetim: 'govdesiz',
     denetimOzeti: (g) => ({ surum: g.surum }),
-    isle: ({ db, kullanici, parametre, govde }) => servis.yaz(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => servis.yaz(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, { cevap: govde.etkilenenParcalar }),
   }),
   uc({
     yontem: 'POST',
@@ -126,7 +126,7 @@ export const uclar: Uc[] = [
     cevap: kmOnaylaCevabi,
     // Onaylanan içerik deftere tam girer: neyin onaylandığı ve kapandığı izlenir (kayıt yazmanın gövdesiz kararı onay ucunu kapsamaz).
     isle: ({ db, kullanici, parametre, govde }) =>
-      servis.onayla(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, govde.karantinaHedefKonumId, govde.serbestMiktarlar),
+      servis.onayla(db, kullanici, parametre.koleksiyon, parametre.kimlik, govde.govde, govde.surum, govde.karantinaHedefKonumId, govde.serbestMiktarlar, null, { cevap: govde.etkilenenParcalar }),
   }),
   uc({
     yontem: 'POST', yol: '/kalite-merkezi/dof/:kimlik/kapat', yetki: 'kalite-merkezi.denetim-dofu-kapat', tekrarKorumali: true, kilitlenmedeYinele: true,

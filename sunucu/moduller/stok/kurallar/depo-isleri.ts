@@ -396,6 +396,8 @@ export interface KabuldekiLot {
   teslimNo?: string | null;
   // 4685: bakiye tipi "depo" olan istasyonun konumunda duruyor.
   depoIstasyonunda?: boolean;
+  // 5440: mal kabulden değil bir istasyondan geldi. birakildi: gönderen kendi bıraktı, depo teslim almadı; parça istasyonun yanından alınır.
+  gelis?: { istasyonAd: string; birakildi: boolean } | null;
   // 4682: rafa konmadan üretime de verilebilir (uretimeVerilirMi).
   uretimeVerilir?: boolean;
 }
@@ -405,11 +407,11 @@ export const RAFA_ISI_OZETI = 'Rafa yerleştir';
 export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oneriKod: string | null, hedefKod: string | null = null): IsSatiri {
   const sartli = l.kaliteDurumu === 'sartli';
   const hatali = gkk?.hataliMiktar !== null && gkk?.hataliMiktar !== undefined && binde(gkk.hataliMiktar) > 0n ? `, ${sadeMiktar(gkk.hataliMiktar)} hatalı` : '';
-  const kontrol = l.teslimNo != null ? `${l.teslimNo} ile depoya teslim edildi.` : l.depoIstasyonunda === true ? 'Depo istasyonunda duruyor.' : gkk === null ? 'GKK kaydı yok.'
+  const kontrol = l.teslimNo != null ? `${l.teslimNo} ile depoya teslim edildi.` : l.depoIstasyonunda === true ? 'Depo istasyonunda duruyor.' : gkk === null ? (l.gelis ? `${l.gelis.istasyonAd} istasyonundan geldi.` : 'GKK kaydı yok.')
     : `${gkk.gkkNo ?? 'GKK'}: ${gkk.kabulMiktar === null ? 'kabul' : `${sadeMiktar(gkk.kabulMiktar)} kabul`}${hatali}${gkk.karar === 'sartli_kabul' ? ' (şartlı kabul)' : ''}.`;
   return {
     anahtar: `rafa:${l.bakiyeId}`, tur: 'mal_kabul', no: l.lotNo ?? l.belgeNo ?? `Bakiye ${l.bakiyeId}`, ozet: RAFA_ISI_OZETI,
-    malzeme: l.malzemeAd, miktar: l.miktar, birim: l.birim, nereden: l.konumKod, nereye: hedefKod ?? oneriKod,
+    malzeme: l.malzemeAd, miktar: l.miktar, birim: l.birim, nereden: gkk === null && l.gelis?.birakildi === true ? l.gelis.istasyonAd : l.konumKod, nereye: hedefKod ?? oneriKod,
     aciklama: `${kontrol}${sartli ? ' Şartlı lot rafta da şartlı kalır.' : ''}${hedefKod !== null ? ' Hedef raf mal kabulde seçildi.' : oneriKod === null ? ' Göz önerisi yok; gözü seçin.' : ''}`,
     durum: sartli ? 'Şartlı' : 'Rafa yerleşecek', ton: sartli ? 'uyari' : 'bilgi', zaman: l.konumaGelis,
     eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: l.bakiyeId }, ...(l.uretimeVerilir === true ? [{ anahtar: 'uretime-ver' as const, kayitId: l.bakiyeId }] : [])],

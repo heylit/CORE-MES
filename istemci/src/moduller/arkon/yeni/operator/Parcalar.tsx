@@ -20,7 +20,8 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, yuzde, type DurumDugmesi } from './kurallar.ts';
+import { DEVAM_ET, devamBilgisi, devamToplami, gelenParcaMetni, CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, yuzde, type DurumDugmesi } from './kurallar.ts';
+import { IsNo } from './IsNo.tsx';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { gorevKimligi } from './simdi.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
@@ -320,6 +321,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const liste = kartla && o.state !== 'done' ? istasyondakiKartlar(kartlar, tmiEmirId(o.pkg)) : [];
     const at = adimTuru(o.pkg);
     const pe = parcaEtiketi(o.pkg);
+    const devam = o.state === 'done' ? null : devamBilgisi(o.pkg);
     const eksi = o.state !== 'done' ? eksiBakiye(o.pkg) : null;
     const neden = nedenler?.get(o), ilk = siraAnahtari(o) === siradaki;
     const eylem = eylemler?.dugme(i) ?? null, bakiliyor = eylemler?.bakilan === siraAnahtari(o);
@@ -327,6 +329,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const engel = eylem === null ? null : eylem.tur === 'baslat' ? eylem.engel : eylem.not;
     const isaretler: { metin: string; ton?: 'durdu' | 'uyari' | 'iyi' | 'sira'; simge?: SimgeAdi }[] = [
       ...(o.state === 'queued' || (gruplu && (o.state === 'running' || o.state === 'done')) ? [] : [{ metin: durumAdi(gorunenHal(o)), ton: o.state === 'running' || o.state === 'done' ? 'iyi' as const : kayitHali(o) === 'stopped' ? 'durdu' as const : 'uyari' as const }]),
+      ...(devam ? [{ metin: gelenParcaMetni(o.target), ton: 'sira' as const, simge: 'box' as const }, { metin: devamToplami(devam, o.good) }] : []),
       ...(ilk ? [{ metin: hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`, ton: 'sira' as const, simge: 'next' as const }] : []),
       ...(siraAnahtari(o) === onde ? [{ metin: 'Öne alındı', ton: 'sira' as const, simge: 'up' as const }] : []),
       ...(at ? [{ metin: at.etiket }] : []),
@@ -339,7 +342,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const dugme = (
       <button key={siraAnahtari(o)} type="button" className="tc-sk" title={[o.pkg?.partNo, o.pkg ? `Rev ${o.pkg.rev}` : null, o.pkg?.proje, o.op, o.due ? `Termin ${tarihMetni(o.due)}` : null, neden].filter(Boolean).join(' · ')} data-durum={durumRengi(o.state)} aria-pressed={i === aktif} onClick={() => sec(i)}>
         <span className="tc-sk-ad"><b>{o.part}</b>{o.urgent ? <em data-ton="durdu"><Simge ad="alert" boyut="k" />Acil</em> : null}{pe ? <em>{pe}</em> : null}{o.fresh ? <em data-ton="sira">Yeni</em> : null}</span>
-        <span className="tc-sk-emir">{o.no}</span>
+        <span className="tc-sk-emir" data-gelen={devam ? '' : undefined}><IsNo is={o} /></span>
         <span className="tc-sk-olgu">
           {o.op ? <span className="tc-sk-op">{o.op}</span> : null}
           {o.empty ? null : <span><b>{sayi(o.good)} / {sayi(o.target)}</b> adet</span>}
@@ -356,8 +359,8 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const eylemDugmesi = eylem === null || !eylemler ? null : (
       <div className="tc-sk-eylem">
         <button type="button" data-tur={eylem.tur} disabled={bakiliyor || (eylem.tur === 'baslat' && eylem.engel !== null)}
-          aria-label={`${o.no} · ${eylem.tur === 'baslat' ? 'başlat' : 'aç'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
-          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}
+          aria-label={`${o.no} · ${eylem.tur !== 'baslat' ? 'aç' : devam ? 'devam et' : 'başlat'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
+          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur !== 'baslat' ? 'Aç' : devam ? DEVAM_ET : 'Başlat'}
         </button>
       </div>
     );

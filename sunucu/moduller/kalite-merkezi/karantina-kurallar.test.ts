@@ -118,11 +118,19 @@ describe('Uygunsuzluk kapanışının söyledikleri (saf)', () => {
     assert.deepEqual(uyarilar(lot([pay('serbest', 5)], { ayrilan: { [YER]: 2 } }), 3), ['Lot ORN-L1: yoldaki teslime ayrılmış 2 red parça bırakılamadı, red kaldı.']);
   });
 
+  test('5385: bırakmayan kararla kapanmış kaydın saydığı kırmızı kalır ve söylenir; "Yeniden işle" ile sayılan bırakılabilir, kontrolü sorulur', () => {
+    const l = lot([pay('serbest', 5)], { kalan: [{ ...red(3), sayan: 'h' }, { ...red(1, { tur: 'sayim', sahip: null }), sayan: 'h' }], yenidenIslenen: [{ sayan: 'y', miktar: adet(2) }], belirsiz: adet(1) });
+    assert.deepEqual([sayi(enCokBirakilir(l)), sayi(hazirAdet(l))], [5, 4]);
+    assert.deepEqual(lotNotlari(l, adi).slice(0, 2), ['4 adet NCR-H (Hurda) kaydında da sayılı, kırmızı kalır.', '2 adet y kaydında da sayılı; kontrolü geçtiyse yazın.']);
+    assert.deepEqual(uyarilar(l, 5), ['Lot ORN-L1: 4 adet NCR-H (Hurda) kaydında da sayılı, kırmızı kaldı.']);
+  });
+
   test('stok hareketi, parçanın sonradan sorulacak hâlini yazar', () => {
     const yazi = (l: KapanisLotu, n: number) => { const b = birakmaDagilimi(l, adet(n), 'a'); return b.map((x) => birakmaAciklamasi('Karar', l, b, x)); };
     assert.deepEqual(yazi(lot([pay('serbest', 5), pay('kontrolsuz', 2), sayimda(1)]), 8), ['Karar', 'Karar · giriş kontrolsüz 2', 'Karar (1 parça sayımda bulundu)']);
     const l = lot([pay('serbest', 5)], { belirsiz: adet(2) });
     assert.deepEqual([3, 4, 5].map((n) => yazi(l, n)), [['Karar'], ['Karar · çıkışı ayırt edilemeyen 1 adet dahil'], ['Karar · çıkışı ayırt edilemeyen 2 adet dahil']]);
+    assert.deepEqual(yazi({ ...l, belirsiz: adet(9) }, 3), ['Karar · çıkışı ayırt edilemeyen 3 adet dahil'], 'bırakılandan çok olmaz');
   });
 
   test('serbest bırakmayan kararla kapanışta, tamir kararıyla kapanmış başka uygunsuzluğun bırakılmamış parçası söylenir', () => {

@@ -5,7 +5,7 @@ import { S, V, bump } from './store.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { talepEkrana, talepSunucuya } from './tasiyici.ts';
 import { boardHTML, filteredRequests, reqTable, ayrintiliKararHTML, tabItems } from './views.ts';
-import { disIslenenMalzeme, islenenMalzemeBlogu, kalemAdiParcayla, revYaz, teklifMetniSatirlari } from './kalem-bagi.ts';
+import { disIslenenMalzeme, islenenMalzemeBlogu, kalemAdiParcayla, revYaz, teklifMetniSatirlari, uygulananOzeti } from './kalem-bagi.ts';
 import { poText } from './docs.ts';
 import type { OrderInfo } from './calc.ts';
 import { rfqText } from './ui.ts';
@@ -50,6 +50,27 @@ describe('kalem bağları (2429)', () => {
     el.innerHTML = tabItems(talepEkrana(TALEP));
     const satirlar = [...el.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('[data-sa-kalem-bagi]')].map((s) => s.textContent));
     expect(satirlar).toEqual([['Uygulanacak malzeme: DNM-7 Deneme flanş', 'Fason: UE-2026-001, Op 30 Kaplama, Deneme Kaplama'], []]);
+  });
+
+  it('5455: giden parçanın statüsü ve durumu iç gösterimde yazar, tedarikçiye giden blokta ve teklif metninde yazmaz', () => {
+    const bag = TALEP.kalemBaglari![0]!;
+    const parcaHali = { adim: { opNo: 30, ad: 'Kaplama' }, gectigi: [{ opNo: 20, ad: 'Freze' }], cikti: true, durum: 'firmada' as const, adet: 40 };
+    const r = talepEkrana({ ...TALEP, kalemBaglari: [{ ...bag, fason: { ...bag.fason!, parcaHali } }] });
+    const el = document.createElement('div');
+    el.innerHTML = islenenMalzemeBlogu(r.items[0]!);
+    expect(el.querySelector('.sa-islenen-hal')!.textContent).toBe('OP 20 ✓ Freze bitti · Fasonda 40 adet');
+    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+    for (const dis of [islenenMalzemeBlogu(r.items[0]!, false), rfqText(r, '', '2026-10-20')]) expect(dis).not.toMatch(/Freze|Fasonda/);
+  });
+
+  it('5455: talebin özetinde statü yalnız bütün kalemlerde aynıysa yazar', () => {
+    const bag = TALEP.kalemBaglari![0]!;
+    const ozet = (...oplar: (number | null)[]) => uygulananOzeti(talepEkrana({
+      ...TALEP, kalemBaglari: oplar.map((op, i) => ({ ...bag, kalemId: [K1, K2][i]!, fason: { ...bag.fason!, ...(op === null ? {} : { parcaHali: { adim: { opNo: 30, ad: 'Kaplama' }, gectigi: [{ opNo: op, ad: 'Freze' }], cikti: true, durum: 'gidecek' as const, adet: null } }) } })),
+    }));
+    expect(ozet(20)).toBe('Uygulanacak malzeme: DNM-7 Deneme flanş · OP 20 ✓ Freze bitti');
+    expect(ozet(20, 20)).toBe('Uygulanacak malzeme: DNM-7 Deneme flanş · OP 20 ✓ Freze bitti');
+    for (const farkli of [ozet(20, 40), ozet(20, null)]) expect(farkli).toBe('Uygulanacak malzeme: DNM-7 Deneme flanş');
   });
 
   it('teklif isteme metninde parça ve yapılacak işlem; fason firması, iç emir no ve silinmiş kart numarası gitmez', () => {

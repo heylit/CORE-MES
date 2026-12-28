@@ -42,7 +42,7 @@ class Defter {
     const id = this.yaz({ islem, uretimEmriId: is, miktar, aciklama }, [parti, null, kaynak], [parti, ISLENMIS, 'red']);
     this.sayimlar.push({ id, islem, uretimEmriId: is, aciklama, giren: true, cevirme: true, malzemeId: 50, statuId: ISLENMIS, partiId: parti, kirmizi: true, miktar });
   }
-  oku(birakmayan: readonly string[] = [], sayimlar: readonly SayimHareketi[] = this.sayimlar): Map<number, { paylar: RedPayi[]; belirsiz: bigint }> {
+  oku(birakmayan: readonly string[] = [], sayimlar: readonly SayimHareketi[] = this.sayimlar): Map<number, { paylar: RedPayi[]; belirsiz: bigint; gidenler: ReadonlyMap<number, readonly RedPayi[]> }> {
     const partiler = [...new Set(this.hareketler.flatMap((h) => [h.kaynak?.partiId, h.hedef?.partiId]))].filter((p) => p != null);
     const kirmizi = this.hareketler.filter((h) => h.kaynak?.kalite === 'red' || h.hedef?.kalite === 'red');
     return soyluRedler(new Map(partiler.map((p) => {
@@ -166,6 +166,16 @@ describe('5398: kırmızı ürünün uygunsuzluğu', () => {
       }
     });
     assert.deepEqual([d.ozet(11), d.ozet(1)], [['1 A', '1 ret'], ['8 (A)']]);
+  });
+
+  test('geri alınmış çıkış lotun gideni değildir: parça geri gelmiştir, sayılan payı eksiltmez', () => {
+    const d = new Defter();
+    d.ayir('A', 1, 5n);
+    const alinan = d.yaz({ miktar: 2n, tur: 'cikis' }, [1, null, 'red'], null);
+    d.yaz({ miktar: 2n, tur: 'geri_alma', geriAlinanId: alinan }, null, [1, null, 'red']);
+    const cikan = d.yaz({ miktar: 1n, tur: 'cikis' }, [1, null, 'red'], null);
+    assert.deepEqual([...d.oku().get(1)!.gidenler].map(([id, l]) => [id, l.map((p) => [p.sahip, p.miktar])]), [[cikan, [['A', 1n]]]]);
+    assert.deepEqual(d.ozet(1), ['4 (A)']);
   });
 
   test('iki uygunsuzluğu olan parçaya karar yazılınca ikisi de kalır', () => {

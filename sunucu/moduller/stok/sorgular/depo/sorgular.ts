@@ -46,6 +46,7 @@ export interface PartiHam {
 export interface MalKabulHam {
   id: number; no: string; tur: MalKabulBelgeTuru; irsaliyeNo: string | null; irsaliyeTarihi: string | null; zaman: string; kisiId: number;
   satirSayisi: number; farkSayisi: number; duzeltilenId: number | null; duzeltenId: number | null; malzemeSayisi: number; musteriFirmaId: number | null;
+  getiren: 'biz' | 'firma' | null; getirenAracId: number | null; getirenSoforKisiId: number | null;
 }
 
 // ---- Depo ve konum ------------------------------------------------------------------------------------------------

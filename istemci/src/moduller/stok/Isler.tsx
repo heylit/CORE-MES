@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import { FASON_SIPARISI_YOK, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { EN_COK_ARACLA } from '#paylasilan/toplu.ts';
 import type { EmirMalzemeHazirlaCevabi, KaliteDurumu, HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, FazlaPenceresi, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FazlaPenceresi, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useBildirim, useIzgaraListesi, useTelefon, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -31,6 +33,7 @@ import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
 import { UretimeVerPenceresi } from './UretimeVer.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { Sepet } from './Sepet.tsx';
+import { AraclaGonderPenceresi } from './AraclaGonder.tsx';
 import { isSatirindanGonderim, useFasonGonder, type FasonGonderimi } from './FasonGonder.tsx';
 import { FasonTasimaPenceresi } from './FasonTasima.tsx';
 import { FasonTeslimAlPenceresi } from './FasonTeslimAl.tsx';
@@ -154,6 +157,13 @@ export function IstekTeslimPenceresi({ id, kapat, lot }: { id: number; kapat: ()
 
 // 4638: fason satırında depo sevk çıkışı "Gönder"dir (gidiş ve dönüş tek satır); eylem ve kayıt aynıdır.
 export const eylemEtiketi = (s: IsSatiri, e: IsEylemiAnahtari): string => ((s.tur === 'fason' || s.emirsizGidis === true) && e === 'sevk-et' ? 'Gönder' : EYLEM[e].etiket);
+
+// 5416: satırın gönderim düğmesi hangi yükü açıyorsa araçla toplu gönderim de onu alır; elle iş ve gönderilemeyen satır seçilmez.
+export function satirinGonderimi(s: IsSatiri): FasonGonderimi | null {
+  for (const e of s.eylemler) { const h = EYLEM[e.anahtar].hedef(s, e.kayitId); if (h !== null && 'gonder' in h) return h.gonder; }
+  return null;
+}
+const aracaSecilmez = (s: IsSatiri): string | null => (satirinGonderimi(s) !== null ? null : s.neden ?? 'Bu satır araçla gönderilecek iş değil.');
 
 // Özet satırının (pano:) "no"su kayıt sayısıdır ve özet metninde zaten yazar; belge no gibi gösterilmez.
 export const ozetSatiri = (s: IsSatiri): boolean => s.anahtar.startsWith('pano:');
@@ -299,6 +309,9 @@ const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
   s.islenen ? { metin: `İşlenen: ${s.islenen}`, ipucu: `İşlenen malzeme: ${s.islenen}` }
     : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
 
+// 5455: fason satırında parçanın hangi operasyondan çıktığı; kart adı ve kodu bunu söylemez.
+export const parcaStatusu = (s: IsSatiri): string | null => (s.parcaHali === undefined ? null : parcaStatusuMetni(s.parcaHali));
+
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : birimliMiktar(s.miktar, s.birim));
 const isEmriMetni = (s: IsSatiri): string | null => (s.emir && s.emir.opNo !== null ? isEmriNumarasi(s.emir.no, s.emir.opNo) : null);
 
@@ -327,6 +340,16 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
   const harita = useQuery({ queryKey: [...anahtarlar.hepsi, 'harita-ozeti'], queryFn: () => api.get<HaritaOzetiCevabi>('/stok/harita-ozeti'), enabled: tanimlar });
   const eslenmemis = tanimlar ? harita.data?.eslenmemis ?? 0 : 0;
   const telefon = useTelefon();
+  // Aracı onaylayabilen kişi satırları işaretleyip araç ve şoförü bir kez seçer. Telefonda seçim kartları uzatır; tablo menüsünden açılır.
+  const cikisYapar = useIslem('stok.cikis'), planYazar = useIslem('sevkiyat.plan-yaz'), aracOnaylar = useIslem('sevkiyat.onayla');
+  const topluVar = cikisYapar && planYazar && aracOnaylar;
+  const [topluSecim, setTopluSecim] = useState(false);
+  const [araclaGidenler, setAraclaGidenler] = useState<readonly FasonGonderimi[]>([]);
+  const { bildir } = useBildirim();
+  const araclaGonder = (secili: readonly IsSatiri[]) => {
+    if (secili.length > EN_COK_ARACLA) bildir('uyari', `Bir seferde en çok ${String(EN_COK_ARACLA)} satır gönderilir; ${String(secili.length)} satır seçili.`);
+    else setAraclaGidenler(secili.flatMap((s) => satirinGonderimi(s) ?? []));
+  };
   // İşlem sütununda tek yazılı düğme: satırın ilk birincil eylemi (yoksa ilki); öbürleri yalnız simge, adı ipucunda.
   const eylemDugmeleri = (s: IsSatiri) => {
     const l = s.eylemler.flatMap((e) => { const t = EYLEM[e.anahtar]; const h = t.hedef(s, e.kayitId); return h === null ? [] : [{ e, t, h }]; });
@@ -364,10 +387,10 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
-      csv: (s) => [s.malzeme, malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
+      csv: (s) => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
       hucre: (s) => {
-        const alt = malzemeAltYazisi(telefon ? s : { ...s, birakilan: undefined });
-        return alt === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}<small title={alt.ipucu}>{alt.metin}</small></span>;
+        const alt = malzemeAltYazisi(telefon ? s : { ...s, birakilan: undefined }), statu = parcaStatusu(s);
+        return alt === null && statu === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}{statu !== null && <small className="tc-stok-parca-statusu">{statu}</small>}{alt !== null && <small title={alt.ipucu}>{alt.metin}</small>}</span>;
       } },
     // 4643: malzemenin kalitesi ve ölçüsü (karttan); hiçbir işte yoksa sütun çizilmez.
     { anahtar: 'kalite', baslik: 'Kalite', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.kalite ?? null, hucre: (s) => s.kalite ?? null },
@@ -427,7 +450,9 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       <Tablo etiket="Bekleyen depo işleri" kip="kayit" kisa={kisaIs} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
         bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : emirId !== null ? 'Bu emrin burada bekleyen işi yok.' : tur ? 'Bu türde bekleyen iş yok.' : 'Bekleyen depo işi yok.'}
-        arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum }} />
+        {...(topluVar && (!telefon || topluSecim) ? { toplu: { secilmez: { neden: aracaSecilmez, bildir: (_s: IsSatiri, neden: string) => bildir('bilgi', neden) }, eylemler: [{ anahtar: 'aracla-gonder', baslik: 'Araçla gönder', simge: 'truck' as const, ton: 'birincil' as const, yap: araclaGonder }] } } : {})}
+        arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum, ...(topluVar && telefon ? { topluSec: () => setTopluSecim((x) => !x) } : {}) }} />
+      {araclaGidenler.length > 0 && <AraclaGonderPenceresi gonderimler={araclaGidenler} kapat={() => setAraclaGidenler([])} />}
     </>
   );
 }

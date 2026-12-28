@@ -2,7 +2,7 @@ import type { IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { kisaParca, type KisaTarif } from '../../ortak/arayuz/index.ts';
 import { kisaAnMetni } from '../../ortak/veri/zaman-metni.ts';
 import { birimliMiktar } from './gorunum.ts';
-import { EYLEM, TUR, malzemeAltYazisi, ozetSatiri } from './Isler.tsx';
+import { EYLEM, TUR, malzemeAltYazisi, ozetSatiri, parcaStatusu } from './Isler.tsx';
 
 const yeri = (nereden: string | null, nereye: string | null): string | null =>
   (nereden && nereye ? `${nereden} → ${nereye}` : nereden ? `Nereden: ${nereden}` : nereye ? `Nereye: ${nereye}` : null);
@@ -23,6 +23,7 @@ export const kisaIs: KisaTarif<IsSatiri> = (s, sutun) => {
     rozet: sutun('durum'),
     alt: s.malzeme === null ? [tur, no && konu] : [tur, sutun('kalite'), sutun('olcu'), no],
     satirlar: [
+      [kisaParca(parcaStatusu(s))],
       [
         s.lotKalite === 'serbest' ? null : sutun('lotKalite'),
         kisaParca(s.miktar === null ? null : s.birim ? birimliMiktar(s.miktar, s.birim) : `Miktar ${birimliMiktar(s.miktar, null)}`, 'miktar'),

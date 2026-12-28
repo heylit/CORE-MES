@@ -48,7 +48,7 @@ import {
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
 import { siparisFazlalari } from './fazla.ts';
-import { siparisFasonlari, siparisFasonToplamlari } from './siparis-fason.ts';
+import { hizmetParcaHalleri, siparisFasonlari, siparisFasonToplamlari } from './siparis-fason.ts';
 import { siparisIzleri, talepIzleri, teklifIzleri } from './kayit-izi.ts';
 import { bildirimGonder, bildirimKapat, kalanGun, kararMetni, kisiIsEpostalari, type EpostaEki, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
@@ -1633,12 +1633,14 @@ async function kalemBaglariKur(db: Db, satirlar: Awaited<ReturnType<typeof s.kal
   const firmaId = (id: number) => { const k = isler.get(id)?.kaynak; return k?.tur === 'fason' ? k.id : null; };
   const firmalar = await firmaOzetleri(db, [...new Set([...isler.keys()].flatMap((id) => { const f = firmaId(id); return f === null ? [] : [f]; }))]);
   const sartnameler = isler.size === 0 ? new Map<number, IsEmriSartnamesi[]>() : await isEmriSartnamesiCozucu(db, [...isler.keys()]);
+  const haller = await hizmetParcaHalleri(db, [...isler.keys()]);
   const m = new Map<string, KalemBagiCikisi[]>();
   for (const r of satirlar) {
     const kart = r.uygulananMalzemeNo === null ? undefined : kartlar.get(r.uygulananMalzemeNo);
     const ie = r.isEmriId === null ? null : (isler.get(r.isEmriId) ?? null);
     const f = r.isEmriId === null ? null : firmaId(r.isEmriId);
     const sartname = r.isEmriId === null ? [] : sartnameler.get(r.isEmriId) ?? [];
+    const hal = r.isEmriId === null ? undefined : haller.get(r.isEmriId);
     const bag: KalemBagiCikisi = {
       kalemId: r.kalemId,
       uygulanan: r.uygulananMalzemeNo === null ? null
@@ -1647,6 +1649,7 @@ async function kalemBaglariKur(db: Db, satirlar: Awaited<ReturnType<typeof s.kal
         isEmriId: r.isEmriId, uretimEmriId: ie?.uretimEmriId ?? null, emirNo: ie?.emirNo || null, opNo: ie?.opNo ?? null, adim: ie?.ad ?? null,
         firmaId: f, firmaAdi: f === null ? null : (firmalar.get(f)?.ad ?? null),
         ...(sartname.length === 0 ? {} : { sartnameler: sartname.map(kalemSartnamesi) }),
+        ...(hal === undefined ? {} : { parcaHali: hal }),
       },
     };
     m.set(r.talepId, [...(m.get(r.talepId) ?? []), bag]);
@@ -1726,13 +1729,16 @@ async function kalemBagGorunumu(db: Db, talepIdleri: readonly string[]): Promise
     const o = ozetler.get(id);
     return [id, o === undefined ? `#${id}` : `${o.emirNo} · Op ${o.opNo}`] as const;
   }));
+  const haller = await hizmetParcaHalleri(db, [...ozetler.keys()]);
   const m = new Map<string, KalemBagi>(satirlar.map((r) => {
     const kart = r.uygulananMalzemeNo === null ? undefined : kartlar.get(r.uygulananMalzemeNo);
+    const hal = r.isEmriId === null ? undefined : haller.get(r.isEmriId);
     return [r.kalemId, {
       uygulanan: r.uygulananMalzemeNo === null ? null : kart ? `${kart.kod} · ${kart.ad ?? ''}`.trim() : `#${r.uygulananMalzemeNo}`,
       uygulananRevizyon: r.uygulananMalzemeNo === null ? null : revizyonlar.get(r.uygulananMalzemeNo) ?? null,
       uygulananKod: kart?.kod ?? null, uygulananAd: kart?.ad ?? null, uygulananNo: r.uygulananMalzemeNo,
       ...((x) => (x === null ? {} : { kilit: x }))(kalemKilidi(r, false)),
+      ...(hal === undefined ? {} : { parcaHali: hal }),
       fasonAdim: r.isEmriId === null ? null : isler.get(r.isEmriId)!,
       satis: r.satisSiparisSatiriId !== null,
     }];
@@ -1798,6 +1804,7 @@ export async function fasonOnTalepleri(db: Db, emirId?: number) {
   const planGunleri = await fasonPlanGunleriOku(db, adaylar.map((x) => x.isEmriId));
   const liste = fasonOnTalepAdaylari(adaylar, bagli, new Set(yoksaylar.map((y) => y.isEmriId)), planGunleri)
     .map((x) => ({ ...x, malzemeNo: donenler.get(x.isEmriId) ?? x.malzemeNo }));
+  const haller = await hizmetParcaHalleri(db, liste.map((x) => x.isEmriId));
   const terminler = await emirMusteriTerminleri(db, liste.map((x) => x.uretimEmriId));
   const kartlar = await malzemeOzetleri(db, liste.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])));
   const firmalar = await firmaOzetleri(db, [...new Set(liste.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))]);
@@ -1807,6 +1814,7 @@ export async function fasonOnTalepleri(db: Db, emirId?: number) {
     return {
       kaynak: 'fason' as const, isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim,
       parca: kart && x.malzemeNo !== null ? { no: x.malzemeNo, kod: kart.kod, ad: kart.ad ?? '' } : null, urun: x.urun,
+      ...((h) => (h === undefined ? {} : { parcaHali: h }))(haller.get(x.isEmriId)),
       miktar: x.adet, birim: 'adet', gerekenTarih: planGunleri.get(x.isEmriId)?.donus ?? null, terminGun: x.terminGun,
       gidis: planGunleri.get(x.isEmriId)?.gidis ?? null, ...(musteriTermini === undefined ? {} : { musteriTermini }),
       firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
@@ -4460,6 +4468,7 @@ export async function disOperasyonlar(db: Db): Promise<DisOperasyonlarCevabi> {
   const partiSatirlari = new Map((await s.dieSiparisSatirIdleri(db, partiler.map((d) => d.id))).map((r) => [r.dieId, r.id]));
   const firmaIdleri = [...new Set(liste.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))];
   const kutular = fasonKonumuCozucu === null || firmaIdleri.length === 0 ? new Map<number, number>() : await fasonKonumuCozucu(db, firmaIdleri);
+  const haller = await hizmetParcaHalleri(db, liste.map((x) => x.isEmriId));
   return {
     hazir: true,
     operasyonlar: liste.map(({ ilkGidis, donusler, kontrolTuru, sonrakiFason, sonrakiFirmaId, ...x }) => {
@@ -4476,6 +4485,7 @@ export async function disOperasyonlar(db: Db): Promise<DisOperasyonlarCevabi> {
         gecikmeGun: gecikmeGunu(x.termin, x.ilkDonus, gun), gecikmeSonDonus: sonDonusGecikmesi(x.termin, x.sonDonus, kalan, gun),
         gecikmeAgirlikli: agirlikliGecikme(x.termin, donusler, kalan, gun), sirada: gonderim.get(x.isEmriId)?.siradaki ?? false,
         dieId: belge?.id ?? null, dieNo: belge?.no ?? null, durum: belge?.durum ?? null,
+        ...((h) => (h === undefined ? {} : { parcaHali: h }))(haller.get(x.isEmriId)),
       };
     }),
     partiOperasyonlari: partiler.map((d) => {

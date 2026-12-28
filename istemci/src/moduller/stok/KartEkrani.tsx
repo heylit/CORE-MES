@@ -17,6 +17,7 @@ import { isMetni, type AlmaEki, type KontrolIsi } from './kontrol-kurallar.ts';
 import { usePaneldenGit } from './panelden-git.ts';
 import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { cekIsi, GelenTeslim, gonderIsi, OncekiSepetSatiri, SepetSatiri, sonrakiYokIletisi, teslimAlIsi, useOncekiCek } from './sepet-satirlari.tsx';
+import { birakilir, degerinYeri, konumDegeri, satirinYerleri, sonAdimMi, sonAdimYeriAdi, YER_YOK, yerSecenegi } from './son-adim-yeri.ts';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 import './kart-ekrani.css';
 
@@ -63,14 +64,17 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
   const giden = cikan.find((x) => Number(x.miktar) === 0 && Number(x.yolda) > 0) ?? null;
   const bekleyenler = kartinSatiri(sepetler.data?.gelen.bekleyen ?? [], emir.uretimEmriId, partiler);
   const bekleyen = bekleyenler[0] ?? null;
-  const depolar = kutu.data?.depoKonumlari ?? [];
-  const [depo, setDepo] = useState('');
-  const depoYeri = depolar.find((d) => String(d.id) === depo) ?? depolar[0] ?? null;
-  const depoya = benim?.sonrakiYok === 'son-adim';
-  const hal = kartHali({
-    emir, gelenVar: gelenler.length > 0, uretir, bekleyenVar: bekleyen !== null, gonderilir: benim !== null && (benim.sonraki !== null || (depoya && depoYeri !== null)),
+  const yerler = benim ? satirinYerleri(kutu.data, benim) : [];
+  const [secilenYer, setSecilenYer] = useState('');
+  const sonYer = degerinYeri(yerler, secilenYer) ?? yerler[0];
+  // Depodaki parçanın işi rafa yerleştirmedir; sevkiyat alanına taşımak yalnız ikinci düğmedir.
+  const depoda = benim?.depoda !== undefined;
+  const okunan = kartHali({
+    emir, gelenVar: gelenler.length > 0, uretir, bekleyenVar: bekleyen !== null, gonderilir: benim !== null && !depoda && (benim.sonraki !== null || sonYer !== undefined),
     burada: c.tur === 'teslim' ? c.eylem !== 'teslim-al' : kartSatirlari.some((x) => x.istasyonId === istasyonId && Number(x.miktar) > Number(x.yolda)),
   });
+
+  const hal: KartHali = depoda && sonYer && okunan.ikinci === null ? { ...okunan, ikinci: { tur: 'gonder', adim } } : okunan;
 
   const isiAc = (a: KartAdimi) => git(terminalAdresi(emir.uretimEmriId, a.isEmriId, refakat?.id ?? null));
   // Birden çok teslim sırayla alınır; onay isteyende durur, onaylanınca kalanından sürer. İş yalnız hepsi alınınca açılır.
@@ -100,7 +104,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
   const birimle = (malzemeId: number, kod: string | null, miktar: string): string => birimliMiktar(miktar, birimi(malzemeId, kod));
   const kontrolIsleri = (tur: KartEylemi['tur']): KontrolIsi[] => {
     const bu = { is: isMetni({ urunAd: emir.parcaAd }) };
-    if (tur === 'gonder') return !benim ? [] : [{ ...gonderIsi(benim, benim.miktar, adim.istasyon!.ad, benim.sonraki?.ad ?? depoYeri?.ad ?? depoYeri?.kod ?? 'Depo'), ...bu, miktar: birimle(benim.malzemeId, benim.kod, benim.miktar), yaz: kendiKomutu }];
+    if (tur === 'gonder') return !benim ? [] : [{ ...gonderIsi(benim, benim.miktar, adim.istasyon!.ad, benim.sonraki?.ad ?? (sonYer ? sonAdimYeriAdi(sonYer) : '')), ...bu, miktar: birimle(benim.malzemeId, benim.kod, benim.miktar), yaz: kendiKomutu }];
     if (tur === 'onceki-al') return !bekleyen ? [] : [{ ...cekIsi(bekleyen, bekleyen.miktar, adim.istasyon!.ad, kendiKomutu), ...bu, miktar: birimle(bekleyen.malzemeId, bekleyen.kod, bekleyen.miktar) }];
     return gelenler.filter((t) => !alinanlar.current.has(t.id)).map((t) => ({ ...teslimAlIsi(t, t.miktar, kendiKomutu), ...bu, miktar: birimle(t.malzemeId, null, t.miktar) }));
   };
@@ -113,7 +117,8 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
   const yazdir = (e: KartEylemi, ek: AlmaEki) => {
     if (e.tur === 'al' || e.tur === 'al-ac') al.komut.mutate({ ac: e.tur === 'al' ? null : e.adim, ...ek });
     else if (e.tur === 'onceki-al') cekGonder(bekleyen!, bekleyen!.miktar);
-    else gonder.gonder(benim!, istasyonId, benim!.sonraki ? { istasyonId: benim!.sonraki.istasyonId } : { konumId: depoYeri!.id });
+    else if (benim!.sonraki) gonder.gonder(benim!, istasyonId, { istasyonId: benim!.sonraki.istasyonId });
+    else gonder.gonder(benim!, istasyonId, { konumId: sonYer!.konumId }, birakilir(sonYer));
   };
   const metin = (e: KartEylemi, ana: boolean): EylemMetni => {
     switch (e.tur) {
@@ -122,8 +127,8 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
       case 'isi-ac': return e.adim!.durum === 'calisiyor' ? { simge: 'next', ad: `${opAdi(e.adim!)} işine geç`, alt: null } : { simge: 'play', ad: `${opAdi(e.adim!)} işini aç`, alt: 'Terminalde açılır' };
       case 'onceki-al': return { simge: 'download', ad: birlestir(`Teslim al: ${birimliMiktar(bekleyen!.miktar, birimi(bekleyen!.malzemeId, bekleyen!.kod))}`, kaliteAdi(bekleyen!.kaliteDurumu)), alt: `${bekleyen!.kaynak.ad} yerinde hazır` };
       case 'gonder': return {
-        simge: 'truck', ad: birlestir(`Teslim et: ${birimliMiktar(benim!.miktar, birimi(benim!.malzemeId, benim!.kod))}`, kaliteAdi(benim!.kaliteDurumu)),
-        alt: benim!.sonraki ? birlestir(benim!.sonraki.ad, `sırada OP ${String(benim!.sonraki.opNo)}`) : birlestir('Depoya', depoYeri?.ad ?? depoYeri?.kod),
+        simge: 'truck', ad: birlestir(`${depoda ? 'Sevkiyat alanına taşı' : 'Teslim et'}: ${birimliMiktar(benim!.miktar, birimi(benim!.malzemeId, benim!.kod))}`, kaliteAdi(benim!.kaliteDurumu)),
+        alt: benim!.sonraki ? birlestir(benim!.sonraki.ad, `sırada OP ${String(benim!.sonraki.opNo)}`) : sonAdimYeriAdi(sonYer!),
       };
     }
   };
@@ -138,12 +143,12 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
     );
   };
   const gonderilir = [...hal.ana, ...(hal.ikinci ? [hal.ikinci] : [])].some((e) => e.tur === 'gonder');
-  const depoSecimi = gonderilir && depoya && depolar.length > 1 && (
-    <Secim etiket="Depo yeri" value={String(depoYeri?.id ?? '')} onChange={(e) => setDepo(e.target.value)} secenekler={depolar.map((d) => ({ deger: String(d.id), baslik: d.ad ? `${d.ad} (${d.kod})` : d.kod }))} />
+  const yerSecimi = gonderilir && sonYer && yerler.length > 1 && (
+    <Secim etiket="Teslim yeri" value={konumDegeri(sonYer)} onChange={(e) => setSecilenYer(e.target.value)} secenekler={yerler.map((y) => ({ deger: konumDegeri(y), baslik: yerSecenegi(y) }))} />
   );
   const eksikler = malzemeler.filter((m) => !m.tasinan && !malzemeYetiyor(m));
   const gonderildi = giden && `Gönderildi: ${miktarMetni(giden.yolda)} adet yolda${giden.sonraki ? `, ${giden.sonraki.ad} istasyonuna` : ''}. Alan taraf onaylayınca taşınır.`;
-  const neden = hal.ana.length > 0 || emir.engel !== null ? hal.neden : (benim && sonrakiYokIletisi(benim)) ?? gonderildi ?? hal.neden;
+  const neden = hal.ana.length > 0 || emir.engel !== null ? hal.neden : (benim && (sonAdimMi(benim) && !depoda && kutu.data && !sonYer ? YER_YOK : sonrakiYokIletisi(benim))) ?? gonderildi ?? hal.neden;
   const duzeltilecek = gelenler.length + bekleyenler.length + (hal.hal === 'gonder' || hal.hal === 'suruyor' ? cikan.length : 0);
   const kimlikNo = c.tur === 'teslim' ? c.teslim.no : refakat?.etiket ?? c.parti?.etiket ?? '';
   const azAdet = emir.kartAdedi !== null && emir.kartAdedi < emir.adet;
@@ -162,11 +167,11 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
           <span className="tc-ke-op-ad"><strong>{adim.ad}</strong><small>{adim.istasyon!.ad}</small>
             <DurumHapi adim={adim} hal={hal} gelen={gelenler.length > 0 ? gelenMetni(gelenler, birimi) : null} bekledigi={bekleyen?.kaynak.ad ?? null} eksik={eksikler.length} /></span>
         </div>
-        <Sayilar a={adim} giren={girenAdet(adim, elde)} cikan={sepetler.data ? adetToplami(sepetler.data.edilen, birimi) : null} bekleyen={adetToplami(cikan.filter((x) => x.koken === 'uretim'), birimi) ?? 0} />
+        <Sayilar a={adim} giren={girenAdet(adim, elde)} cikan={sepetler.data ? adetToplami(sepetler.data.edilen, birimi) : null} bekleyen={adetToplami(cikan.filter((x) => x.koken === 'uretim' && x.depoda === undefined), birimi) ?? 0} />
         <Komsular adimlar={emir.adimlar} adim={adim} />
         {neden && <p className="tc-ke-neden" role="status">{neden}</p>}
       </section>
-      {hal.ikinci && <div className="tc-ke-ikinci">{hal.ikinci.tur === 'gonder' && depoSecimi}{dugme(hal.ikinci, false)}</div>}
+      {hal.ikinci && <div className="tc-ke-ikinci">{hal.ikinci.tur === 'gonder' && yerSecimi}{dugme(hal.ikinci, false)}</div>}
       <div className="tc-ke-sag">
         {isler.isError ? <p className="tc-stok-not" role="status">Malzemeler okunamadı.</p> : malzemeler.length > 0 && (
           <section className="tc-ke-bolum" aria-label="Malzemeler">
@@ -193,7 +198,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
         {sepet && <AcilirBolum baslik="Taşıma sepeti" simge="cart">{sepet}</AcilirBolum>}
         {islemler && <AcilirBolum baslik="Kart, lot ve diğer işlemler" simge="tag"><div className="tc-stok-form">{islemler}</div></AcilirBolum>}
       </div>
-      {hal.ana.length > 0 && <div className="tc-ke-eylem">{hal.ana[0]!.tur === 'gonder' && depoSecimi}{hal.ana.map((e) => dugme(e, true))}</div>}
+      {hal.ana.length > 0 && <div className="tc-ke-eylem">{hal.ana[0]!.tur === 'gonder' && yerSecimi}{hal.ana.map((e) => dugme(e, true))}</div>}
       {kontrol.pencere}{al.onayPenceresi}{gonder.onayPenceresi}{cek.onayPenceresi}
     </article>
   );
