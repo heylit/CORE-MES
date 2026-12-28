@@ -42,7 +42,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
-  HATALI_NCR_KAYNAGI, binde, bindeMetni, ayrilacakMiktar, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
+  HATALI_NCR_KAYNAGI, binde, bindeMetni, ayrilacakMiktar, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { type AyirmaIletisi, ayirmaIletisi, ayirmaSoylenir, type EslesmemeNedeni } from './ayirma-iletisi-kurallar.ts';
@@ -299,7 +299,7 @@ async function kayitYaz(
   await dofKapaninca(db, koleksiyon, onceki, govde);
   await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, govde);
   const istek = karantinaIstegi(koleksiyon, onceki, govde);
-  const ayrilanlar = istek === null ? [] : await karantinayaAl(db, kullanici.id, kimlik, govde, istek);
+  const ayrilanlar = istek === null ? [] : await karantinayaAl(db, kullanici.id, kimlik, govde, istek, onceki === null);
   const kapandi = koleksiyon === UYGUNSUZLUK_KOLEKSIYONU && kapanmisKayitMi(koleksiyon, govde) && !kapanmisKayitMi(koleksiyon, onceki);
   const uyari = serbestBirakmaIstegi(koleksiyon, onceki, govde)
     ? await karantinadanSerbestBirak(db, kullanici.id, kimlik, govde, karantinaHedefKonumId, serbestMiktarlar)
@@ -355,14 +355,15 @@ export const uygunsuzlukDurumlari = async (db: Db, kimlikler: readonly string[])
 // kalır (135); her hareket defterde NCR'ye bağlanır. Hiç parti uymazsa stok değişmez. Kararı bekleyen müşteri iadesi zaten karantinadadır;
 // onu yalnız giriş kararı çevirir (4892).
 async function karantinayaAl(
-  db: Db, kisiId: number, kimlik: string, govde: Govde, istek: { lotNo: string | null; emirNo: string | null },
+  db: Db, kisiId: number, kimlik: string, govde: Govde, istek: { lotNo: string | null; emirNo: string | null }, ilk: boolean,
 ): Promise<number[]> {
   const { partiler, uretimEmriId } = await ncrPartileri(db, { ...istek, parcaNo: metinAlani(govde.parcaNo) });
   const fasonAdimlari = await fasonAdimlariniKilitle(db, partiler);
   await uygunsuzlukLotlariniKilitle(db, partiler, uretimEmriId);
   // Defter kilitten sonra okunur: o arada verilen ilk parça kararının yazdığı da görülür.
   const ayrilan = (await uygunsuzlukAyirmalari(db, await sorgular.karantinaHareketleri(db, kimlik))).filter((a) => partiler.includes(a.partiId)).reduce((t, a) => t + a.miktar, 0n);
-  let kalan = ayrilacakMiktar(govde.miktar, ayrilan);
+  // Silinip aynı kimlikle yeniden açılan kayıtta defter doludur ama boş miktar yine "lotun hepsi" demektir (5411).
+  let kalan = ilk && ncrKarantinaMiktari(govde.miktar) === null ? null : ayrilacakMiktar(govde.miktar, ayrilan);
   const yazilan: number[] = [];
   const iadeler = await iadeKarariBekleyenPartiler(db, partiler);
   for (const partiId of partiler.filter((p) => !iadeler.has(p))) {
