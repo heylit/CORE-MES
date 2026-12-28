@@ -4,6 +4,7 @@ import type { AracSecimiCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { AraclaGonderimCevabi, AraclaGonderimGovdesi, AraclaGonderimReddi } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { araciHazirla, araclaKilitle, haritaKaynagi, type AraclaIstegi } from '../sevkiyat/disari.ts';
 import { araclaGonder } from './servis.ts';
 import type { Cevap } from './fason-iki-adim-ortak.test.ts';
 import { depoGonderimOrtami, type Hata, type Yuk } from './depo-gonderim-ortak.test.ts';
@@ -90,8 +91,9 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     const [ku, kf] = [await birak(u.birak, 'biz'), await birak(f.birak, 'biz')];
     const [iu, jf] = [await plana(ku, gun, kendi), await plana(kf, gun, kendi)];
     const adet = (await kalem(ku)).adet;
-    // Onayı yalnız kimsenin bırakmadığı eski kayıt durdurur (sorgular.islerinUrunSatirlari).
+    // Onayı yalnız kimsenin bırakmadığı eski ürün kaydı durdurur (sorgular.islerinUrunSatirlari); fason kaydı otomatik açılmış olsa da durdurmaz.
     await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET adet = NULL, son_yazan_yer = 'otomatik' WHERE id = $1", [ku]);
+    await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET son_yazan_yer = 'otomatik' WHERE id = $1", [kf]);
     assert.equal((await terminal(f.emirId!, 'sayim', { tur: 'saglam', adet: -3 })).durum, 200);
     const s = await secim(gun, kendi);
     assert.deepEqual([s.engel, s.arac.durum, s.arac.engel, s.arac.soforKisiId, s.arac.yukler.map((x) => [x.isId, x.hazir, x.onayiDurdurur, x.cikti]).sort()], [null, 'taslak', null, null, [[iu, false, true, false], [jf, false, false, false]].sort()]);
@@ -186,6 +188,14 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     assert.deepEqual(retler(await aracla({ tarih: gun, aracId: kendi, soforKisiId: sofor, satirlar: [{ kalemId: elle, gorulenIsId: null, adet: 1 }] })), [0]);
     await o().sahip.sorgu('DELETE FROM sevkiyat_bekleyen WHERE id = $1', [elle]);
     assert.deepEqual(await tamIz(), once);
+    // Onayla depoya düşmüş elle iş de bu pencereden gitmez: çıkışı Depo sevk listesindedir.
+    const elleOnayli = await tek("INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, adet, istenen_tarih, elle_turu, aciklama, tasima, serbest_zamani) VALUES ('elle', 'gidis', $1, 1, current_date, 'kalibrasyon', 'ORN elle', 'biz', now()) RETURNING id", [z.firmaId]);
+    const [elleGun, elleArac] = [yeniGun(), await yeniArac()], elleIs = await plana(elleOnayli, elleGun, elleArac);
+    await onayla(elleGun, elleArac);
+    const elleOnce = await tamIz();
+    const elleRet = await aracla({ tarih: elleGun, aracId: elleArac, soforKisiId: sofor, satirlar: [{ kalemId: elleOnayli, gorulenIsId: elleIs, adet: 1 }] });
+    assert.match(elleRet.govde.ayrinti?.satirlar[0]?.neden ?? '', /Elle açılan iş/, JSON.stringify(elleRet.govde));
+    assert.deepEqual(await tamIz(), elleOnce);
     const ilk = await onay(gun, oteki);
     tamam(await aracla({ tarih: gun, aracId: oteki, soforKisiId: sofor, satirlar: [{ kalemId: k, gorulenIsId: is, adet: 5 }] }));
     assert.deepEqual([await onay(gun, oteki), await y.giden()], [{ ...ilk, sofor }, 5]);
@@ -195,7 +205,7 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     const [a, y, z] = [await urunYuku(2), await fasonYuku(5), await fasonYuku(4)];
     const [gun, kendi, sofor] = [bugun(), await yeniArac(), await yeniSofor()];
     const g = { tarih: gun, aracId: kendi, soforKisiId: sofor };
-    const [k] = tamam(await aracla({ ...g, satirlar: [yeniSatir(a, 2)] })).kalemIdler;
+    const [k] = tamam(await aracla({ ...g, cikisSaati: '08:00', satirlar: [yeniSatir(a, 2)] })).kalemIdler;
     await yolaCikti(gun, kendi);
     const yolda = (await secim(gun, kendi)).arac;
     assert.deepEqual([yolda.durum, yolda.yeniSefer], ['yolda', false]);
@@ -212,7 +222,18 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     await sonucYaz((await kalem(k!)).is!, gun);
     const dondu = (await secim(gun, kendi)).arac;
     assert.deepEqual([dondu.durum, dondu.engel, dondu.yeniSefer, dondu.yukler], ['dondu', null, true, []]);
-    tamam(await aracla({ ...g, yeniSefer: true, satirlar: [yeniSatir(y, 5)] }));
+    // Saat yazılmadıysa yeni seferin önerilen çıkışı onaydan sonra da kalır; an dışarıdan verilir, işlem geri alınır.
+    const ky = await birak(y.birak, 'biz'), iy = await plana(ky, gun, null);
+    const yazan = { kisiId: degerler().yoneticiId, yetkili: () => true }, oneri: AraclaIstegi = { ...g, cikisSaati: null, surum: (await planOku(gun)).surum, yeniSefer: true, satirlar: [{ birak: null, kalemId: ky, gorulenIsId: iy, adet: 5 }] };
+    let saat: string | null | undefined;
+    await assert.rejects(o().vt.tx(async (db) => {
+      const { isler } = await araclaKilitle(db, yazan, oneri), kilit = { plan: (await db.tek<Awaited<ReturnType<typeof araclaKilitle>>['plan']>('SELECT * FROM sevkiyat_plani WHERE tarih = $1', [gun]))!, isler };
+      await araciHazirla(db, yazan, kilit, oneri, [iy], haritaKaynagi, { bugun: gun, simdi: 12 * 60 + 2 });
+      saat = (await db.tek<{ saat: string | null }>('SELECT to_char(cikis_saati, \'HH24:MI\') AS saat FROM sevkiyat_plan_araci a JOIN sevkiyat_plani p ON p.id = a.plan_id WHERE p.tarih = $1 AND a.arac_id = $2 ORDER BY a.sefer_no DESC LIMIT 1', [gun, kendi]))?.saat;
+      throw new Error('geri al');
+    }), /geri al/);
+    assert.equal(saat, '12:05');
+    tamam(await aracla({ ...g, yeniSefer: true, satirlar: [{ kalemId: ky, gorulenIsId: iy, adet: 5 }] }));
     assert.deepEqual([await y.giden(), await say('SELECT count(*) AS n FROM sevkiyat_plan_araci a JOIN sevkiyat_plani p ON p.id = a.plan_id WHERE p.tarih = $1 AND a.arac_id = $2 AND a.onaylandi IS NOT NULL', [gun, kendi])], [5, 2]);
   });
 
@@ -246,6 +267,20 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     const z = await fasonYuku(2);
     tamam(await gonder({ birak: z.birak, adet: 2 }, 'onaysiz'));
     assert.deepEqual([await y.giden(), await z.giden()], [5, 2]);
+  });
+
+  test('günün onayı bütün araçlara birlikte verilmişse pencere engeli yazar ve komut hiçbir şey yazmaz; bırakmanın uyarısı gönderene ulaşır', async () => {
+    const [y, u, ana] = [await fasonYuku(5), await urunYuku(2), await urunYuku(2)], [gun, kendi, sofor] = [yeniGun(), await yeniArac(), await yeniSofor()];
+    const g = { tarih: gun, aracId: kendi, soforKisiId: sofor };
+    // Partinin ana emrinde de açık ürün kalemi var: iki kez sevk edilmesin diye uyarılır, gönderim durmaz.
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true WHERE id = $1', [ana.emirId]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = 1 WHERE id = $1', [u.emirId, ana.emirId]);
+    assert.match(tamam(await aracla({ ...g, satirlar: [yeniSatir(u, 2)] })).uyarilar?.join() ?? '', /çift sevke dikkat/);
+    await o().sahip.sorgu('UPDATE sevkiyat_plani SET onaylandi = now() WHERE tarih = $1', [gun]);
+    assert.match((await secim(gun, kendi)).engel ?? '', /bütün araçlara birlikte/);
+    const once = await tamIz();
+    assert.equal((await aracla({ ...g, satirlar: [yeniSatir(y, 5)] })).durum, 422);
+    assert.deepEqual(await tamIz(), once);
   });
 
   test('50 yarının ve dünün onaysız aracındaki kalem bugün araçla gider; eski günün aracında durağı kalmaz', async () => {

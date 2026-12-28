@@ -75,8 +75,12 @@ export function cikacakMiktar(g: FasonGonderimi, metin: string, yazar: boolean):
   return { adetYazilir, hata: okunan.hata === null ? null : g.adet === null ? 'Tam sayı yazın ya da boş bırakın.' : okunan.hata, cikacak: okunan.deger };
 }
 
-function miktarIpucu(g: FasonGonderimi, kalan: number | null): string {
+// Sevkiyat işine alınmış sipariş kalemi ya da ürün bölünürse kalanı işte ve listede kalmaz.
+export const kalanBirakilir = (g: FasonGonderimi, isli: boolean): boolean => isli && (g.siparisKalemi === true || g.urun === true);
+export const kalanNotu = (kalan: number, birim: string | null): string => `Kalan ${tamMiktar(kalan, birim)} araca bağlı kalmaz; yeniden sevkiyata bırakılınca gider.`;
+function miktarIpucu(g: FasonGonderimi, kalan: number | null, isli: boolean): string {
   const enCok = g.adet, birim = g.birim ?? null;
+  if (kalan !== null && kalanBirakilir(g, isli)) return kalanNotu(kalan, birim);
   if (g.siparisKalemi === true && enCok !== null) return kalan !== null ? `Kalan ${tamMiktar(kalan, birim)} yeniden sevk talebi olur.` : `Çıkmayı bekleyen ${tamMiktar(enCok, birim)}. Azaltabilirsiniz.`;
   if (g.urun === true && enCok === null) return 'Emir bitmedi. Boş bırakılırsa eldeki kadarı çıkar.';
   if (kalan !== null) return `Kalan ${String(kalan)} adet bu listede bekler.`;
@@ -140,9 +144,9 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
       kapat();
     },
     onError: (h, { eylem }) => {
-      bildir('hata', kayitHatasi(h));
-      // Araç onaylanmadıysa pencere ve seçim kalır: kişi nedeni okur, düzeltir ya da plansız gönderir.
+      // Araç onaylanmadıysa pencere ve seçim kalır: kişi nedeni düğmelerin üstünde okur, düzeltir ya da plansız gönderir. Bildirim düğmeyi örterdi.
       if (eylem === 'aracla') { aracla.reddet(h); return; }
+      bildir('hata', kayitHatasi(h));
       // Penceredeki adet ya da iş eskidiyse yenilenen listeden yeniden açılır; bağlantı hatasında yazılan kaybolmaz.
       if (h instanceof ApiHatasi && h.durum === 409) kapat();
     },
@@ -173,6 +177,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   return (
     <Pencere acik kapat={kapat} baslik={urun || siparis ? 'Sevk et' : 'Fasona gönder'} alt={cikisYapar ? (
       <>
+        {araclaAcik && aracla.altBilgi}
         {araclaAcik && eylemDugmesi('aracla', 'Aracı onayla ve gönder', 'truck', aracla.engel === null, aracla.engel !== null || miktarHatasi !== null)}
         {eylemDugmesi('gonder', gonderAdi, 'upload', !araclaAcik || aracla.engel !== null, engel !== null || miktarHatasi !== null)}
         {b !== undefined && planaBirakilir(b, secim) && eylemDugmesi('plana-birak', 'Araç planına bırak', 'route', false, false)}
@@ -185,8 +190,8 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
           ...(!adetYazilir && enCok !== null ? [['Gidecek adet', tamMiktar(enCok, birim)] as const] : []),
         ]} />
         {adetYazilir && (
-          <Girdi etiket={siparis ? miktarEtiketi('Gidecek miktar', birim) : 'Gidecek adet'} inputMode={siparis ? 'decimal' : 'numeric'} value={metin} onChange={(e) => setMetin(e.target.value)} required={enCok !== null}
-            ipucu={miktarIpucu(g, kalan)} hata={miktarHatasi ?? undefined} />
+          <Girdi etiket={siparis ? miktarEtiketi('Gidecek miktar', birim) : 'Gidecek adet'} inputMode={siparis ? 'decimal' : 'numeric'} value={metin} onChange={(e) => { setMetin(e.target.value); aracla.reddiKaldir(); }} required={enCok !== null}
+            ipucu={miktarIpucu(g, kalan, bilgi.data?.is != null)} hata={miktarHatasi ?? undefined} />
         )}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
         {g.emirsiz === true && <p className="tc-stok-bilgi">Üretim emri olmayan gönderim bölünmez; hepsi birlikte çıkar.</p>}
@@ -197,7 +202,6 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
         ) : bilgi.isError ? <DurumKutusu durum="hata" mesaj={okumaHatasi(bilgi.error)} yenile={() => void bilgi.refetch()} />
           : b === undefined ? <DurumKutusu durum="yukleniyor" />
           : <KimGoturuyor bilgi={b} secim={secim} sec={setDegisen} aracYazilir={cikisYapar} kapali={k.isPending} arac={araclaAcik ? aracla.panel : null} />}
-        {aracla.ret?.satirlar.map((x) => <p key={x.neden} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Gönderilmedi: {x.neden}</p>)}
         {plansizNotlari.map((u) => (araclaAcik ? <p key={u} className="tc-stok-not">Plansız gönderilirse: {u}</p> : <p key={u} className={planiyla ? 'tc-stok-bilgi' : 'tc-stok-bilgi tc-stok-bilgi-uyari'} role="status">{u}</p>))}
         {engel !== null && <p className={secim.tasima === null ? 'tc-stok-not' : 'tc-stok-bilgi tc-stok-bilgi-uyari'} role="status">{engel}</p>}
         {!cikisYapar && g.kalemId !== null && <p className="tc-stok-not">Çıkış yazma yetkiniz yok; çıkışı depo yazar.</p>}

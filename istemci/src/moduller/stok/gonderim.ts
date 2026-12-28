@@ -75,12 +75,11 @@ export function araclaEngeli(v: AracSecimiCevabi | undefined, d: AraclaDegerleri
   if (duran !== undefined) return `${duran.ad ?? 'Araçtaki bir iş'} hazır değil; araçtan alınmadan araç onaylanmaz.`;
   return d.soforKisiId === null ? ARAC_SECIN : null;
 }
-export function araclaNotlari(s: AraclaSecimi, d: AraclaDegerleri, secilenIsler: readonly (number | null)[], bugun: string, gunMetni: string): string[] {
-  const oteki = otekiYukler(d.arac, secilenIsler).length;
-  return [
-    ...(d.arac !== null && s.tarih > bugun ? [`Stok bugün çıkar, araç ${gunMetni} gider.`] : []),
-    ...(oteki === 0 ? [] : [d.arac!.durum === 'onayli' ? `Araçta ${String(oteki)} iş daha var; onayı yenilenir, onların durumu değişmez.` : `Araçtaki öteki ${String(oteki)} iş de onaylanır.`]),
-  ];
+// Düğmenin başka neyi onayladığı; düğmeyle birlikte görünür.
+export function otekiIslerNotu(arac: AraclaDegerleri['arac'], secilenIsler: readonly (number | null)[]): string | null {
+  const oteki = otekiYukler(arac, secilenIsler).length;
+  if (arac === null || oteki === 0) return null;
+  return arac.durum === 'onayli' ? `${arac.ad}: araçta ${String(oteki)} iş daha var; onayı yenilenir, onların durumu değişmez.` : `${arac.ad}: araçtaki öteki ${String(oteki)} iş de onaylanır.`;
 }
 export const araclaGovdesi = (s: AraclaSecimi, v: AracSecimiCevabi, d: AraclaDegerleri, satirlar: AraclaGonderimGovdesi['satirlar']): AraclaGonderimGovdesi => ({
   tarih: s.tarih, aracId: d.arac!.id, soforKisiId: d.soforKisiId!, cikisSaati: d.cikisSaati, surum: v.surum, yeniSefer: d.arac!.yeniSefer, satirlar,
