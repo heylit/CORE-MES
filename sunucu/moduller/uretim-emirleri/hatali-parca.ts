@@ -334,17 +334,18 @@ export async function hataliKaydiKilitle(db: Db, kayitId: number): Promise<void>
 
 // 5349: kaliteye teslimin bilmesi gereken. hedefIstasyonId kalite adımının istasyonudur; pasifse, kalite istasyonu değilse ya da adım istasyonsuz
 // doğduysa bugünkü tek kalite istasyonu, birden çoksa null (kişi seçer). Kayıt ve emirleri çağıranın işleminde kilitli kalır.
-export interface HataliTeslimBilgisi { uretimEmriId: number; hedefEmirId: number; isEmriId: number; adet: number; istasyonId: number | null; hedefIstasyonId: number | null; kaliteIstasyonlari: { id: number; ad: string }[] }
+export interface HataliTeslimBilgisi { uretimEmriId: number; hedefEmirId: number; isEmriId: number; adet: number; karar: 'red' | null; istasyonId: number | null; hedefIstasyonId: number | null; kaliteIstasyonlari: { id: number; ad: string }[] }
 export async function hataliTeslimeKilitle(db: Db, kayitId: number): Promise<HataliTeslimBilgisi> {
   await hataliKaydiKilitle(db, kayitId);
   const kayit = (await s.hataliKaydiBul(db, kayitId))!;
   if (kayit.iptalZamani !== null) throw bulunamadi(HATALI_KAYIT_YOK);
-  if (kayit.karar !== null) throw cakisma(HATALI_TESLIM_KARARLI);
+  // Reddedilen parça hattına dönmez; istasyonda kalmışsa o da kaliteye, oradan karantinaya gider.
+  if (kayit.karar !== null && kayit.karar !== 'red') throw cakisma(HATALI_TESLIM_KARARLI);
   const kaliteIstasyonlari = (await aktifIstasyonlar(db)).filter((i) => i.tip === 'kalite').map((i) => ({ id: i.id, ad: i.ad }));
   const adiminki = (await s.isEmriBul(db, kayit.kaliteIsEmriId))?.istasyonId ?? null;
   const tek = kaliteIstasyonlari.length === 1 ? kaliteIstasyonlari[0]!.id : null;
   return {
-    uretimEmriId: kayit.uretimEmriId, hedefEmirId: kayit.hedefEmirId, isEmriId: kayit.isEmriId, adet: kayit.adet, istasyonId: (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId ?? null,
+    uretimEmriId: kayit.uretimEmriId, hedefEmirId: kayit.hedefEmirId, isEmriId: kayit.isEmriId, adet: kayit.adet, karar: kayit.karar, istasyonId: (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId ?? null,
     hedefIstasyonId: kaliteIstasyonlari.find((i) => i.id === adiminki)?.id ?? tek, kaliteIstasyonlari,
   };
 }
@@ -685,6 +686,7 @@ export async function hataliKayitlari(db: Db, secim: { acik: boolean; emirId: nu
 
 export const istasyonunBekleyenHatalilari = async (db: Db, istasyonId: number): Promise<HataliKaydiOzeti[]> => ozetle(db, await s.istasyonunBekleyenHatalilari(db, istasyonId));
 
+export const hataliKayitlariOku = async (db: Db, idler: readonly number[]): Promise<HataliKaydiOzeti[]> => (idler.length === 0 ? [] : ozetle(db, await s.hataliKayitlariniBul(db, idler)));
 export async function hataliKaydi(db: Db, id: number): Promise<HataliKaydiOzeti | null> {
   const satir = await s.hataliKaydiBul(db, id);
   return satir === null ? null : (await ozetle(db, [satir]))[0] ?? null;

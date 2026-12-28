@@ -13,6 +13,7 @@ import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
+import { hataliyiKoru } from './hatali-koruma.ts';
 import { dusumDenetle, geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { tersFarklari, yoldakiniKoru } from './yoldaki.ts';
@@ -102,6 +103,7 @@ async function dogrusunuYaz(db: Db, kisiId: number, h: HareketHam, isEmriId: num
   if (y.kaynak !== null) {
     const b = await sorgular.bakiyeKilitle(db, h.malzemeId, y.kaynak, h.partiId, statu, kalite);
     if (b === null) throw cakisma(AKIS_DUZELT_PARTI_YOK);
+    await hataliyiKoru(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: h.partiId, statuId: statu, kaliteDurumu: kalite }, binde(y.miktar), y.hedef === null ? 'çıkarılamaz' : 'taşınamaz', y.hedef);
     onayliEksi = dusumDenetle(b.miktar, y.miktar, eksiOnay);
   }
   const id = await sorgular.hareketYaz(db, hareket({

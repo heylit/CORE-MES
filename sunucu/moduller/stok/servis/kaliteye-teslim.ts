@@ -49,8 +49,9 @@ async function karantinaSec(db: Db, k: Kullanici, istenen: number | undefined): 
   return alanlar[0]?.id ?? null;
 }
 
-export async function hataliYerleri(db: Db, kayitIdler: readonly number[]): Promise<Map<number, HataliYeri>> {
-  const satirlar = (await sorgular.hataliPayYerleri(db, kayitIdler)).filter((r) => !r.kararli);
+// redDahil: reddedilen parça da kaliteye gider; ortak listelerde yeri kararın sonraki yerinden okunur.
+export async function hataliYerleri(db: Db, kayitIdler: readonly number[], redDahil = false): Promise<Map<number, HataliYeri>> {
+  const satirlar = (await sorgular.hataliPayYerleri(db, kayitIdler)).filter((r) => r.karar === null || (redDahil && r.karar === 'red'));
   const sonuc = new Map<number, HataliYeri>();
   if (satirlar.length === 0) return sonuc;
   const ist = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
@@ -83,7 +84,7 @@ async function hataliLotPayi(db: Db, k: Kullanici, kayitId: number, b: HataliTes
   const kaynak = await karantinaKaynagi(db, lot.id);
   if (kaynak === null || b.istasyonId === null) throw cakisma(LOTSUZ_HATALI);
   await sorgular.refakatPartisiBul(db, kaynak.id, true);
-  const uyari = await payAyir(db, { kisiId: k.id, uretimEmriId: b.uretimEmriId, isEmriId: b.isEmriId, istasyonId: b.istasyonId, adet: b.adet, hataliKaydiId: kayitId, hedefEmirId: b.hedefEmirId }, kaynak, { id: lot.id, lotNo: lot.uretimLotNo, uretimEmriId: lot.uretimEmriId });
+  const uyari = await payAyir(db, { kisiId: k.id, uretimEmriId: b.uretimEmriId, isEmriId: b.isEmriId, istasyonId: b.istasyonId, adet: b.adet, hataliKaydiId: kayitId, hedefEmirId: b.hedefEmirId, karar: b.karar }, kaynak, { id: lot.id, lotNo: lot.uretimLotNo, uretimEmriId: lot.uretimEmriId });
   const ayrilan = await duranPay(db, lot.id);
   if (ayrilan.length === 0) throw cakisma(uyari === null ? LOTSUZ_HATALI : hataliPayiYok(lot.uretimLotNo, kaynak.lotNo));
   return { lot: hatali, pay: ayrilan, ayrildi: true, uyari: duzeltme };
@@ -92,7 +93,7 @@ async function kaynakIstasyonunuDenetle(db: Db, k: Kullanici, b: HataliTeslimBil
   if (b.istasyonId !== null) await yerCoz(db, k, { istasyonId: b.istasyonId }, 'kayitId', true, await kapsamOku(db, k.id));
 }
 const yeri = async (db: Db, kayitId: number): Promise<HataliYeri> => {
-  const yer = (await hataliYerleri(db, [kayitId])).get(kayitId);
+  const yer = (await hataliYerleri(db, [kayitId], true)).get(kayitId);
   if (yer === undefined) throw bulunamadi('Hatalı parçanın lotu bulunamadı.');
   return yer;
 };

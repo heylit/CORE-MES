@@ -93,21 +93,21 @@ export function hataliLotOrtami(onek: string) {
   }
 
   // Rotanın her adımı kendi istasyonunda. statulu: adım parçaya hâl verir. girdiler: hammadde başına bir adede giden miktar. onculler: adım
-  // öncekini rota sırasıyla değil öncül listesiyle izler.
-  interface Secenek { adet?: number; adim?: number; statulu?: boolean; girdiler?: string[]; verilen?: number; onculler?: boolean }
+  // öncekini rota sırasıyla değil öncül listesiyle izler. urun: aynı ürünün yeni işi, aynı istasyonlarda.
+  interface Secenek { urun?: { mm: number; hmler: number[]; ist: Ist[]; revizyon: number }; adet?: number; adim?: number; statulu?: boolean; girdiler?: string[]; verilen?: number; onculler?: boolean }
   async function kur(g: Secenek = {}) {
     const [adet, adim, girdiler] = [g.adet ?? 10, g.adim ?? 2, g.girdiler ?? ['1']];
-    const mm = await kart('mamul');
-    const hmler: number[] = [];
-    for (let i = 0; i < girdiler.length; i += 1) hmler.push(await kart('hammadde'));
-    const ist: Ist[] = [];
-    for (let i = 0; i < adim; i += 1) ist.push(await istasyon());
-    if (g.statulu) {
+    const mm = g.urun?.mm ?? await kart('mamul');
+    const hmler: number[] = [...g.urun?.hmler ?? []];
+    for (let i = hmler.length; i < girdiler.length; i += 1) hmler.push(await kart('hammadde'));
+    const ist: Ist[] = [...g.urun?.ist ?? []];
+    for (let i = ist.length; i < adim; i += 1) ist.push(await istasyon());
+    if (g.statulu && g.urun === undefined) {
       for (let i = 1; i <= adim; i += 1) {
         statuler.set(`${mm}|${i * 10}`, await ekle("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('ORN-HM', $1, $2, '#2F6FDE', 'HM') RETURNING id", [`OP ${i * 10}`, `orn-hl-${mm}-${i * 10}`]));
       }
     }
-    const revizyon = await ekle(
+    const revizyon = g.urun?.revizyon ?? await ekle(
       `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
        VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id`, [mm, kisiler.get('yonetici')]);
     const planlamaci = await kisi('planlama_proje');
@@ -133,7 +133,7 @@ export function hataliLotOrtami(onek: string) {
     await tamam(istek('depo', 'POST', `/stok/toplamalar/${t.toplama.id}/kapat`, { surum: t.toplama.surum, durum: 'bitti' }));
     const l = uretimLotlariCevabi.parse(await tamam(istek('depo', 'GET', '/stok/uretim-lotlari'))).lotlar.find((x) => x.uretimEmriId === e)!;
     const lot: Lot = { id: l.id, lotNo: l.lotNo };
-    const x = { e, mm, hm: hmler[0]!, hmler, partiler, ist, lot, statu: (op: number): number | null => statuler.get(`${mm}|${op}`) ?? null };
+    const x = { e, mm, hm: hmler[0]!, hmler, partiler, ist, lot, revizyon, statu: (op: number): number | null => statuler.get(`${mm}|${op}`) ?? null };
     await teslim('operator', await gonder('depo', { malzemeId: x.hm, miktar, kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: ist[0]!.id }, refakatPartisiId: lot.id }), miktar);
     const kabul = await ekle("SELECT id FROM stok_konum WHERE kod = 'KABUL'");
     for (const [n, hm] of hmler.entries()) {
@@ -196,7 +196,7 @@ export function hataliLotOrtami(onek: string) {
     // Parti tablosu yalnız eklemelidir; eski kaydı kurmak için tetik bu tek satırda kapatılır.
     await o().sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
     try {
-      await o().sahip.sorgu(`UPDATE stok_parti SET refakat_partisi_id = NULL, lot_no = lot_no || '-ESKI' WHERE refakat_partisi_id = $1`, [h.hLot!.id]);
+      await o().sahip.sorgu(`UPDATE stok_parti SET refakat_partisi_id = NULL, uretim_emri_id = NULL, lot_no = lot_no || '-ESKI' WHERE refakat_partisi_id = $1`, [h.hLot!.id]);
     } finally { await o().sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
     assert.equal(await lotStogu(x, h.hLot!), '', 'eski kayıtta -H stoksuz');
   }

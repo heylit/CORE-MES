@@ -10,6 +10,7 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { paylaraBol } from './kol-emri.ts';
+import { hataliyiKoru } from './hatali-koruma.ts';
 import { bakiyeDegistir, elleHedefKonumu, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -130,6 +131,7 @@ export async function rafaYerlestir(db: Db, kisiId: number, g: { bakiyeId: numbe
     if (!b || b.id !== once.id) throw cakisma(RAFA_KABULDE_DEGIL);
     const engel = rafaMiktarEngeli(await rafKullanilabilir(db, b), miktar);
     if (engel) throw gecersiz(engel);
+    await hataliyiKoru(db, b, miktar, 'taşınamaz', hedef);
     const kalite = b.kaliteDurumu === 'serbest' ? {} : { kaynakKaliteDurumu: b.kaliteDurumu, hedefKaliteDurumu: b.kaliteDurumu };
     // Netler bakiye kilidinden sonra okunur (Risk K1): aynı satırı aynı anda yerleştiren ikinci depocu kalan payı görür.
     // Emirsiz lottaki statülü şartlı parçada kimin olduğu bilinmeyen pay emirsiz taşınır (4835).

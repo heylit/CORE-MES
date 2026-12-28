@@ -860,6 +860,10 @@ export function cikisKaliteKarari(kalite: KaliteDurumu, cikisNedeni: string): { 
   }
   return { uyari: kalite === 'red' ? 'Red parça düşüldü.' : 'Karar bekleyen parça düşüldü.', not: null };
 }
+// Hâlli parçanın stoğunu üretim sayımı düşer; reddedilenin sayımı olmayacağı için imhası elle yazılır.
+export const HALLI_CIKIS_ENGELI = 'İşlenmiş parça elle düşülmez; yalnız reddedilen parça fire nedeniyle çıkar.';
+export const halliCikisEngeli = (statuId: number | null, kalite: KaliteDurumu, cikisNedeni: string): string | null =>
+  (statuId === null || (kalite === 'red' && cikisNedeni === 'fire') ? null : HALLI_CIKIS_ENGELI);
 // Denetim #15 (229 a, 147 b): karantinadaki parça depoda yalnız imha edilir; hurdaya taşınır ya da fire nedeniyle çıkar. Serbest bırakma
 // Kalite Merkezi'nin kararıyla olur (stok/disari karantinadanBirak). Karantinaya taşıma serbesttir.
 export const KARANTINA_ENGELI = 'Karantinadaki parça yalnız hurdaya taşınır ya da fire nedeniyle çıkar; serbest bırakma Kalite Merkezi kararıyla olur.';
