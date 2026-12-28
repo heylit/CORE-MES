@@ -38,7 +38,7 @@ async function sartliPayiyla(db: Db, yerler: readonly EmirParcaYeri[]): Promise<
 export async function urunYerMetinleri(db: Db, l: readonly { uretimEmriId: number | null; malzemeNo: number | null }[]): Promise<Map<number, string>> {
   const urunler = new Map(l.flatMap((x) => (x.uretimEmriId === null || x.malzemeNo === null ? [] : [[x.uretimEmriId, x.malzemeNo] as const])));
   const yerler = await emirYerleri(db, [...urunler.keys()]);
-  return new Map([...urunler].map(([emir, urun]) => [emir, yerMetni((yerler.get(emir) ?? []).filter((y) => y.malzemeId === urun && y.firmaId === null))]));
+  return new Map([...urunler].map(([emir, urun]) => [emir, yerMetni((yerler.get(emir) ?? []).filter((y) => y.malzemeId === urun && !y.firmada))]));
 }
 
 // Fasona gidecek parçanın yeri, adım başına: gidişin aradığı parça (önceki adımın çıktı kartı ya da statüsü). Statüsü çözülemeyen satın
@@ -60,7 +60,7 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
       // Birleştirmede adet, birleşen adettir: iki parça veren dalın 18'i 9 yazılır.
       const birAdet = (p.dallar.length > 0 ? null : parcaBirimi(p, birimler.get(x.uretimEmriId) ?? [])) ?? birimSayisi(p.birim);
       const yerleri = gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
-        .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && y.firmaId === null).map((y) => ({ ...y, birAdet })), x.gidecek);
+        .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && !y.firmada).map((y) => ({ ...y, birAdet })), x.gidecek);
       alanDisinda ||= yerleri.some((y) => y.konumTur !== 'sevkiyat' && FASON_KALITELERI.includes(y.kalite) && Number(y.miktar) > Number(y.yolda));
       const yer = yerMetni(yerleri);
       return p.dallar.length === 0 ? yer : `OP ${p.dallar.join(', ')}: ${yer}`;

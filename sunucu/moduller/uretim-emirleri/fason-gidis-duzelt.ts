@@ -6,7 +6,7 @@ import { bildirimGonder } from '../bildirim/disari.ts';
 import { fasonGidisiDuzeltildiBildir } from './emir-olaylari.ts';
 import type { FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';
 import { fasonBaglami, fasonKarnesiniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { FASON_TERS_DIS_ISLEM, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonTersIhlali } from './kurallar.ts';
+import { FASON_TERS_DIS_ISLEM, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonMu, fasonTersIhlali } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 export const FASON_TERS_YETKI = 'Gidişi düzeltmek için fason gidiş ve stok geri alma yetkisi gerekir.';
@@ -30,7 +30,7 @@ export async function fasonGidisDuzelt(
   if ((h.isEmriId as number | null) === null) throw cakisma(FASON_TERS_DIS_ISLEM);
   if (h.tersHareketId !== null) throw cakisma(FASON_TERS_TERSE);
   if (h.isEmriId !== isEmriId || h.yon !== 'gidis') throw cakisma(FASON_TERS_GIDIS_DEGIL);
-  if (isEmri.fasonFirmaId === null) throw cakisma(FASON_TERS_GIDIS_DEGIL);
+  if (!fasonMu(isEmri)) throw cakisma(FASON_TERS_GIDIS_DEGIL);
   const net = (await s.gidisNetAdedi(db, hareketId)) ?? 0;
   const ihlal = fasonTersIhlali(durum, net, g.dogruAdet);
   if (ihlal !== null) throw 'alan' in ihlal ? dogrulama(ihlal.alan, 'dogruAdet') : cakisma(ihlal.cakisma);

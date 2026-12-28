@@ -64,7 +64,7 @@ const redDonenAdedi = async (db: Db, uretimEmriId: number, opNo: number, isEmriI
 // miktar bulunamazsa bekleyen null.
 export async function fasonGkkDurumu(db: Db, isEmriId: number): Promise<{ bekleyenAdet: number | null; kabulAdet: number; redAdet: number }> {
   const is = await isEmriOzeti(db, isEmriId);
-  if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, kabulAdet: 0, redAdet: 0 };
+  if (is === null || !is.fason) return { bekleyenAdet: null, kabulAdet: 0, redAdet: 0 };
   const anahtarlar = await sorgular.fasonGkkAnahtarlari(db, is.uretimEmriId, is.opNo);
   const bekleyen = anahtarlar.reduce((t, x) => t + fasonGkkBekleyeni(x.giren, x.kararlanan, x.bakiye), 0n);
   const kabul = await saglamToplami(db, is.uretimEmriId, is.opNo, anahtarlar);
@@ -82,7 +82,7 @@ const saglamToplami = async (db: Db, uretimEmriId: number, opNo: number, anahtar
 // sağlamı yeniden yazılır. GKK'sız dönüşte sağlam, dönenden red bölüm düşülerek yazılır. Kapanmış adım değişmez.
 export async function fasonDonusunuIsle(db: Db, kisiId: number, isEmriId: number): Promise<void> {
   const is = await isEmriOzeti(db, isEmriId);
-  if (is === null || is.kaynak?.tur !== 'fason' || !(await fasonKarariAcikMi(db, isEmriId))) return;
+  if (is === null || !is.fason || !(await fasonKarariAcikMi(db, isEmriId))) return;
   if ((await fasonYoluOku(db, is.uretimEmriId, isEmriId)).malKabul === 'adet-hasar') {
     const red = await redDonenAdedi(db, is.uretimEmriId, is.opNo, isEmriId) ?? 0;
     if (red === 0) return;
@@ -136,7 +136,7 @@ export async function fasonGkkOzeti(db: Db, isEmriId: number): Promise<{
   bekleyenAdet: number | null; serbest: number | null; sartli: number | null; red: number | null; redDonen: number | null; ncrSerbest: number | null; son: { kisiId: number; zaman: string } | null;
 }> {
   const is = await isEmriOzeti(db, isEmriId);
-  if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, serbest: null, sartli: null, red: null, redDonen: null, ncrSerbest: null, son: null };
+  if (is === null || !is.fason) return { bekleyenAdet: null, serbest: null, sartli: null, red: null, redDonen: null, ncrSerbest: null, son: null };
   const { bekleyenAdet } = await fasonGkkDurumu(db, isEmriId);
   const kararlar = await sorgular.fasonGkkAdimKararlari(db, is.uretimEmriId, is.opNo);
   const adetBasina = await fasonDonusMiktari(db, isEmriId, FASON_OLCEK);
@@ -164,7 +164,7 @@ export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: 
 export async function fasonGkkKarari(db: Db, kisiId: number, g: { isEmriId: number; adet: number; sonuc: FasonGkkSonucu; not: string | null }):
   Promise<{ uretimEmriId: number; opNo: number; bekleyenAdet: number; kabulAdet: number; hareketIdler: number[] }> {
   const is = await isEmriOzeti(db, g.isEmriId);
-  if (is === null || is.kaynak?.tur !== 'fason') throw dogrulama('Fason işi bulunamadı.', 'isEmriId');
+  if (is === null || !is.fason) throw dogrulama('Fason işi bulunamadı.', 'isEmriId');
   const hedefKonumId = g.sonuc === 'red' ? null : await kabulKonumu(db);
   if (hedefKonumId !== null) await aktifKonum(db, hedefKonumId, 'hedefKonumId');
   const ilk = await sorgular.fasonGkkAnahtarlari(db, is.uretimEmriId, is.opNo);
