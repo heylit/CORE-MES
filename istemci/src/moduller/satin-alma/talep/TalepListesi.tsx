@@ -13,6 +13,7 @@ import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { kisaTalep } from './kisa-talep.tsx';
 import { kalemNerede } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
+import { aramaAlani, aramadaVar, aramaSozcukleri, logoAramasi, onTalepAramasi, talepAramasi } from './talep-arama.ts';
 import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti, talepMusteriTermini } from './ortak.ts';
 import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -99,16 +100,14 @@ export type TalepSatiri = { tur: 'talep'; t: Talebim } | { tur: 'on'; o: OnTalep
 const miktarYaz = (m: number | string) => (typeof m === 'string' ? m.replace('.', ',') : m.toLocaleString('tr-TR', { maximumFractionDigits: 4 }));
 // 4473 (kullanıcı 14.12): tarihler tam yazılır (20.12.2026); talep tarihi açılış anının tesisteki günüdür.
 const gunYaz = tarihMetni;
-const talepGunu = (t: Talebim) => tarihMetni(tesisSaati(Date.parse(t.olusturma)).slice(0, 10));
+const acilisGunu = (t: Talebim) => tesisSaati(Date.parse(t.olusturma)).slice(0, 10);
+const talepGunu = (t: Talebim) => tarihMetni(acilisGunu(t));
 const onBaslik = (o: OnTalep) => (o.kaynak === 'fason' ? `${o.emirNo} Op ${String(o.opNo)}${o.adim ? ` ${o.adim}` : ''}` : `${o.malzeme.kod} · ${o.malzeme.ad}`);
 // 4702: ihtiyaç tarihi plandan gelir; boşsa sipariş termini tarih yerine geçmez, yalnız bilgi olarak yazılır.
 export const onTermini = (o: OnTalep): string | null => (o.kaynak === 'plan' ? null : o.musteriTermini ?? null);
 export const siparisReferansi = (termin: string | null): string | null => (termin === null ? null : `Sipariş termini ${gunYaz(termin)}`);
 const ihtiyacHucresi = (gun: string | null | undefined, termin: string | null): ReactNode =>
   (gun ? gunYaz(gun) : termin === null ? null : <small title="Müşteri siparişinin termini; ihtiyaç tarihi boş">{siparisReferansi(termin)}</small>);
-const onAlt = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`, o.gerekenTarih ? `gereken ${gunYaz(o.gerekenTarih)}` : siparisReferansi(onTermini(o)),
-  o.kaynak === 'fason' ? (o.parca ? o.parca.kod : null) : o.kaynak === 'plan' ? (o.emirler.length ? o.emirler.slice(0, 2).join(', ') + (o.emirler.length > 2 ? ` +${String(o.emirler.length - 2)}` : '') : null) : o.siparisNo,
-].filter(Boolean).join(' · ');
 // 4433: ön talebin Kalemler hücresi miktar ve kaynağın numarası; gereken tarih İhtiyaç tarihi sütunundadır.
 const onKalem = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`,
   o.kaynak === 'fason' ? (o.parca ? o.parca.kod : null) : o.kaynak === 'plan' ? (o.emirler.length ? o.emirler[0]! + (o.emirler.length > 1 ? ` +${String(o.emirler.length - 1)}` : '') : null) : o.siparisNo,
@@ -217,12 +216,12 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     const t = x.t;
     return d === 'hepsi' ? true : d === 'on' ? false : d === 'acik' ? ['sizde', 'talep-onayi', 'satin', 'yolda'].includes(durumGrubu(t)) : durumGrubu(t) === d;
   };
-  const metin = ara.trim().toLocaleLowerCase('tr');
-  const aranan = (x: TalepSatiri) => (x.tur === 'logo' ? [x.b.no ?? '', x.b.logoNo, logoCsv('konu', x.b)] : x.tur === 'on'
-    ? [onBaslik(x.o), onAlt(x.o), SEBEP_ADI[x.o.kaynak]]
-    : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], x.t.uretimEmriNo ?? '', emirIptaliMetni(x.t.emirIptali) ?? '', ...x.t.kalemler.flatMap((k) => [k.ad, k.uretimEmriNo ?? '', k.iptalEmirNo ?? '']), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
-  ).join(' ').toLocaleLowerCase('tr');
-  const satirlar = kapsamda.filter((x) => uyar(x, durum) && (kaynak === '' || kaynagi(x) === kaynak) && (metin === '' || aranan(x).includes(metin)));
+  // Ekranda yazan durum, sebep ve öncelik adları da aranır; kayıttaki değerleri `talep-arama.ts` verir.
+  const sozcukler = aramaSozcukleri(ara);
+  const aranan = (x: TalepSatiri) => (x.tur === 'logo' ? aramaAlani(logoAramasi(x.b), [logoCsv('durum', x.b)])
+    : x.tur === 'on' ? aramaAlani(onTalepAramasi(x.o), [onBaslik(x.o), 'Ön talep', SEBEP_ADI[x.o.kaynak]])
+      : aramaAlani(talepAramasi(x.t, acilisGunu(x.t)), [statuMetni(x.t), incelemeRozeti(x.t)?.metin, x.t.oncelik ? ONCELIK[x.t.oncelik].metin : null, SEBEP_ADI[talepSebebi(x.t)], emirIptaliMetni(x.t.emirIptali)]));
+  const satirlar = kapsamda.filter((x) => uyar(x, durum) && (kaynak === '' || kaynagi(x) === kaynak) && (sozcukler.length === 0 || aramadaVar(sozcukler, aranan(x))));
   // "Benim"de yalnız kişinin kendi talepleri sayılır; öteki kaynakların eksiği o sayıyı değiştirmez.
   const bilinir = (l: readonly TalepKaynagi[]) => !l.some((k) => gelmeyen.has(k) && (kapsam === 'herkes' || k === 'talep'));
   const say = (d: Durum): number | null => (!bilinir(DURUM_KAYNAKLARI[d]) ? null : d === 'logo-gecmis' ? logoVerisi?.senkronOncesi ?? 0 : kapsamda.filter((x) => uyar(x, d)).length);
@@ -349,7 +348,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
         serit={(x) => (x.tur === 'on' ? null : x.tur === 'logo' ? BEKLEYEN_HALI[x.b.hal].ton : bekleyenIzin(x.t) > 0 ? 'uyari' : x.t.durum === 'iptal' ? 'pasif' : x.t.oncelik === 'acil' ? 'hata' : x.t.durum === 'onayda' ? 'uyari' : null)}
         satirSec={ac}
         arac={{
-          arama: { deger: ara, degistir: araYaz, yerTutucu: 'Talep, kalem, kişi, emir, sipariş no' },
+          arama: { deger: ara, degistir: araYaz, yerTutucu: 'Talep, proje, kalem, kişi, emir, sipariş no' },
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: durumlar },
           sol: <><FiltreCipleri etiket="Kimin" secenekler={kapsamlar} secili={kapsam} sec={kapsamYaz} /><KaynakSuzgeci dardaPencerede secili={kaynak} sec={kaynakYaz} /></>,
           csv: { ad: 'talepler' },

@@ -28,9 +28,9 @@ describe('Satın Alma ikinci menüsü', () => {
     expect(SAYFALAR.find((s) => s.yol === '/tedarikci-degerlendirme')?.islem).toBe('sayfa.tedarikci-degerlendirme');
   });
 
-  it('rol setleri: "Bugün" maddesi yok (4417 T7), müdür onayları görür; finans yalnız okur, planlama fiyat sayfalarını görmez; yalnız talep açan Satın Alma menüsünde yalnız Talepler maddesini görür (4414 T21)', () => {
+  it('rol setleri: "Bugün" maddesi yok (4417 T7), müdür Onaylar maddesini Teklifler ile Siparişler arasında görür (5449); finans yalnız okur, planlama fiyat sayfalarını görmez; yalnız talep açan Satın Alma menüsünde yalnız Talepler maddesini görür (4414 T21)', () => {
     expect(gorunen(ROL_ISLEMLERI['satin_alma']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'dis-operasyonlar', 'logoya-gitmeyen', 'malzemeler', 'tedarikciler', 'raporlar']);
-    expect(gorunen(ROL_ISLEMLERI['mudur']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'onaylar', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
+    expect(gorunen(ROL_ISLEMLERI['mudur']!)).toEqual(['talepler', 'teklifler', 'onaylar', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
     // 3401-1 a: yalnız okuyan planlama içeriği bütünüyle fiyat olan Raporlar'ı (Analiz sekmesiyle) menüde görmez; Kg fiyatları sekmesi de ona çizilmez.
     expect(gorunen(ROL_ISLEMLERI['planlama_proje']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler']);
     // 4921: talep listesi talep açma yetkisiyle okunur; muhasebe o maddeyi görmez.
