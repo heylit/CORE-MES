@@ -330,6 +330,7 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5', 'OP 20, serbest')]).size, 0, 'hâli değişti');
     assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5', 'OP 10, red')]).size, 0, 'kalitesi değişti');
     assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5', 'hammadde, serbest'), f(129, 'yok', '2.5', 'hammadde, serbest')]).size, 0, 'hammadde yerine döner');
+    assert.equal(yeriDegisen('say-geri-say', [f(128, 'yok', '-2.5'), f(129, 'yok', '2.5')]).size, 0, 'bir istasyonda eksi, ötekinde fazla kaldı');
     assert.equal(yeriDegisen('tek-tek-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5')]).size, 0);
   });
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
