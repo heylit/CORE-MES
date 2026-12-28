@@ -19,7 +19,7 @@ import { kimlikCozucu } from '../../oturum/disari.ts';
 // Var olan kurulumda göç: eski talep numarasını ve kategorisini korur, yolda olan talep yalnız 2. onayı bekler, sayaçlar geriye dönmez.
 // Veriler uydurmadır.
 const GOC_KLASORU = fileURLToPath(new URL('../../../gocler/', import.meta.url));
-const ILK_GOC = '20261228160000_satin_alma_kategori_kurallari.sql';
+const ILK_GOC = '20261228210414_satin_alma_kategori_kurallari.sql';
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
 

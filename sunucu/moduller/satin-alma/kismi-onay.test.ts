@@ -65,7 +65,7 @@ describe('satin-alma kısmi onay ve numara eki (gerçek PostgreSQL)', () => {
   // Değerlendirmedeki talep: K1 10, K2 4, K3 6 adet; A 9/5/3 TL (128), B 12/5/2 TL.
   async function degerlendirmede(nakliyeB = '0'): Promise<{ t: Talep; k: [string, string, string]; a: string; b: string }> {
     const g = {
-      id: randomUUID(), baslik: 'ORN parçalı talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN parçalı talep', kategori: 'Kalite', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4'), kalem('ORN-VIDA-6', '6')], teklifIstekleri: [], teklifler: [],
       karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -131,7 +131,7 @@ describe('satin-alma kısmi onay ve numara eki (gerçek PostgreSQL)', () => {
     await ortam!.sahip.sorgu('UPDATE satin_alma_talep SET no = $2 WHERE id = $1', [t.id, uzun]);
     const r = tamam<Ikisi>(await parcali(c.sa, t, [k[2]], kararTek(a)));
     assert.ok(!r.ayrilan.no.startsWith(uzun), r.ayrilan.no);
-    assert.match(r.ayrilan.no, /^ST-\d{4}-\d{3}$/);
+    assert.match(r.ayrilan.no, /^KLT-\d{4}-\d{3}$/);
   });
 
   test('kısmi onay: işaretliler onaylanır, kalan seçimi, önerisi ve ret notuyla döner; seçen, tarih, gerekçe ve kur değişmez', async () => {
