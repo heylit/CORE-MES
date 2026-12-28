@@ -154,6 +154,7 @@ export const ILETILER = {
   beklemedenGerekce: '1. onay gelmeden onaylamak için gerekçe yazın.',
   planlayanOnaylayamaz: '1. onayı veren 2. onayı veremez.',
   kategoriPlanlamaIster: 'Seçilen kategori planlama onayı ister, talep o onayı almadı; önce onayı kaldırın.',
+  kaynakPlanlamaIster: (no: string) => `Seçilen kategori planlama onayı ister, ${no} o onayı almadı; önce o talebi birleşik talepten ayırın.`,
   kararOnayiSirasi: 'Bu talepte onay bekleyen bir fiyat kararı yok.',
   talepOnayiDuzenleme: 'Onaya gönderilen talep onay ya da ret gelene kadar değiştirilemez.',
   talepOnayiDortGoz: 'Talebi açan ya da talep eden onu onaylayamaz.',
