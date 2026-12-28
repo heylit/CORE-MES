@@ -19,18 +19,21 @@ const birakilan = {
 
 async function kur(page: Page, satir: object, yerler: readonly object[] = YERLER): Promise<{ yol: string; govde: Record<string, unknown> }[]> {
   const yazilan: { yol: string; govde: Record<string, unknown> }[] = [];
-  let durum: 'burada' | 'birakildi' = 'burada';
+  let durum: 'burada' | 'birakildi' = 'burada', hedef: object = birakilan.hedef;
   await sahteTerminal(page, {}, { gelen: false, eksik: false, durum: 'running', iyi: 30, cikan: [satir] });
   const cikan = () => (durum === 'burada' ? [satir] : []);
   await page.route((u) => u.pathname === '/api/stok/teslim-kutusu', (r) => r.fulfill({ json: {
-    gelenler: [], gonderdiklerim: durum === 'birakildi' ? [birakilan] : [], isteklerim: [], istasyonlar: [IST], hedefIstasyonlar: [], depoKonumlari: [{ id: 72, kod: 'KABUL', ad: 'Mal kabul alanı' }], araAlanlar: [], sonAdimYerleri: yerler, buradakiIstasyonId: 11, harita: null, zemin: null,
+    gelenler: [], gonderdiklerim: durum === 'birakildi' ? [{ ...birakilan, hedef }] : [], isteklerim: [], istasyonlar: [IST], hedefIstasyonlar: [], depoKonumlari: [{ id: 72, kod: 'KABUL', ad: 'Mal kabul alanı' }], araAlanlar: [], sonAdimYerleri: yerler, buradakiIstasyonId: 11, harita: null, zemin: null,
   } }));
   await page.route((u) => u.pathname === '/api/stok/teslim-kutusu/sepet', (r) => r.fulfill({ json: { istasyon: IST, emirler: [], satirlar: cikan() } }));
   await page.route((u) => u.pathname === '/api/stok/teslim-kutusu/istasyon-sepetleri', (r) => r.fulfill({ json: { istasyon: IST, gelen: { bekleyen: [], yolda: [] }, cikan: cikan(), edilen: [] } }));
   await page.route('**/api/stok/teslimler/gonder', (r) => {
-    yazilan.push({ yol: 'gonder', govde: r.request().postDataJSON() as Record<string, unknown> });
+    const govde = r.request().postDataJSON() as { hedef: { konumId: number } };
+    yazilan.push({ yol: 'gonder', govde });
     durum = 'birakildi';
-    return r.fulfill({ json: { teslim: birakilan } });
+    // Depoya geçen parçanın yerini sunucu böyle adlandırır.
+    if (govde.hedef.konumId === 72) hedef = { konumId: 72, kod: 'KABUL', ad: 'Depo (rafa konacak)', istasyonId: null };
+    return r.fulfill({ json: { teslim: { ...birakilan, hedef } } });
   });
   await page.route('**/api/stok/teslimler/82/geri-al', (r) => {
     yazilan.push({ yol: 'geri-al', govde: r.request().postDataJSON() as Record<string, unknown> });
@@ -84,6 +87,30 @@ test.describe('5440 son adımda teslim yeri', () => {
       expect(ag.hatalar).toEqual([]);
     });
   }
+  test('"Depo rafa koysun" ile bırakılan parça hiçbir yerde mal kabul alanında görünmez', async ({ page, ac, ag }, bilgi) => {
+    const yazilan = await kur(page, biten);
+    await ac('/uretim-terminali');
+    await isAdimi(page, 'et').click({ timeout: 20_000 });
+    const malzeme = page.locator('.tc-ay1-malzeme').filter({ visible: true });
+    await malzeme.getByRole('button', { name: /^Teslim et/ }).first().click();
+    const kutu = kontrolKutusu(page);
+    await kutu.getByRole('button', { name: /^Teslim yeri: / }).first().click();
+    await kutu.getByRole('group', { name: 'Teslim yeri' }).getByRole('button').filter({ hasText: 'Depo rafa koysun' }).click();
+    await expect(kutu.getByText('Onay: düğmeye bas.')).toBeVisible();
+    await kutu.locator('.tc-pencere-alt').getByRole('button').last().click();
+    await expect.poll(() => yazilan.map((y) => y.govde)).toMatchObject([{ hedef: { konumId: 72 }, birak: true }]);
+    await page.keyboard.press('Escape');
+    await malzeme.getByLabel(/^Bıraktım 1/).or(malzeme.locator('summary', { hasText: 'Bıraktım' })).first().click();
+    await expect(malzeme.getByText('Yeri: Depo (rafa konacak)')).toBeVisible();
+    const geriAl = malzeme.getByRole('button', { name: /^Geri al/ });
+    await geriAl.scrollIntoViewIfNeeded();
+    expect(await tasma(page)).toBe(0);
+    await page.screenshot({ path: `/tmp/tmiv2-ekran/5440-7-rafa-${bilgi.project.name}.png` });
+    await geriAl.click();
+    await expect(kontrolKutusu(page).getByText('Depo (rafa konacak)').first()).toBeVisible();
+    await expect(page.getByText('Mal kabul alanı')).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  });
   test('depo istasyonunda teslim istenmez, sevkiyat alanına taşıma ikinci düğmedir; yer yoksa ne yapılacağı yazar', async ({ page, ac, ag }, bilgi) => {
     await kur(page, { ...biten, depoda: { sevkiyatAlani: true } });
     await ac('/uretim-terminali');

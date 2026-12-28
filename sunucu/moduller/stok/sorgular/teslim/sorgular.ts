@@ -178,16 +178,16 @@ export const gonderdiklerim = (db: Db, kisiId: number): Promise<TeslimHam[]> =>
 // Teslimin kabulünde yazılan hareket teslim satırıdır, taşıma sayılmaz; aynı yerde statü dönüşümü taşıma değildir.
 export interface SonIslemHam {
   tur: 'teslim' | 'tasima'; id: number; no: string | null; malzemeId: number; lotNo: string | null; miktar: string; hedefKonumId: number;
-  aliciKisiId: number | null; durum: 'yapildi' | TeslimDurumu; redNedeni: string | null; zaman: string; surum: number | null;
+  kaynakKonumId: number | null; uretimEmriId: number | null; okutarak: boolean; aliciKisiId: number | null; durum: 'yapildi' | TeslimDurumu; redNedeni: string | null; zaman: string; surum: number | null;
 }
 export const sonIslemlerim = (db: Db, kisiId: number): Promise<SonIslemHam[]> =>
-  db.sorgu(`SELECT tur, id, no, "malzemeId", "lotNo", miktar, "hedefKonumId", "aliciKisiId", durum, "redNedeni", ${zamanMetni('z')} AS zaman, surum FROM (
+  db.sorgu(`SELECT tur, id, no, "malzemeId", "lotNo", miktar, "hedefKonumId", "kaynakKonumId", "uretimEmriId", okutarak, "aliciKisiId", durum, "redNedeni", ${zamanMetni('z')} AS zaman, surum FROM (
       SELECT 'teslim' AS tur, t.id::int AS id, t.no, t.malzeme_id AS "malzemeId", p.lot_no AS "lotNo", t.miktar::text AS miktar, t.hedef_konum_id AS "hedefKonumId",
-             t.alici_kisi_id AS "aliciKisiId", t.durum, t.red_nedeni AS "redNedeni", t.gonderim AS z, t.surum
+             t.kaynak_konum_id AS "kaynakKonumId", t.uretim_emri_id AS "uretimEmriId", t.okutarak, t.alici_kisi_id AS "aliciKisiId", t.durum, t.red_nedeni AS "redNedeni", t.gonderim AS z, t.surum
         FROM stok_teslim t LEFT JOIN stok_parti p ON p.id = t.parti_id
        WHERE t.gonderen_kisi_id = $1 AND t.gonderim >= current_date
       UNION ALL
-      SELECT 'tasima', h.id::int, NULL, h.malzeme_id, p.lot_no, h.miktar::text, h.hedef_konum_id, NULL, 'yapildi', NULL, h.zaman, NULL
+      SELECT 'tasima', h.id::int, NULL, h.malzeme_id, p.lot_no, h.miktar::text, h.hedef_konum_id, h.kaynak_konum_id, NULL, false, NULL, 'yapildi', NULL, h.zaman, NULL
         FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
        WHERE h.kisi_id = $1 AND h.tur = 'transfer' AND h.zaman >= current_date AND h.kaynak_konum_id IS DISTINCT FROM h.hedef_konum_id
          AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
