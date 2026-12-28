@@ -47,6 +47,26 @@ describe('hızlı yazıp Enter (5396)', () => {
     await waitFor(() => { enter(kutu); expect(secilenler(sec)).toEqual(['ORN Gama']); });
   });
 
+  it('firma: yazma durulmuş ama cevap gelmemişken Enter ekranda duran önceki listeden seçmez', async () => {
+    const sec = vi.fn();
+    ac(<FirmaSecimi noktaId={null} sec={sec} />);
+    const kutu = screen.getByLabelText('Firmadan al');
+    fireEvent.focus(kutu);
+    await screen.findByText('ORN Alfa');
+    const asil = globalThis.fetch;
+    let birak = (): void => undefined;
+    const bekle = new Promise<void>((b) => { birak = b; });
+    const soruldu = vi.fn();
+    vi.stubGlobal('fetch', async (adres: string) => { soruldu(adres); await bekle; return asil(adres); });
+    fireEvent.change(kutu, { target: { value: 'gama' } });
+    await waitFor(() => { expect(soruldu).toHaveBeenCalled(); });
+    expect(screen.getByText('ORN Alfa')).toBeTruthy();
+    expect(enter(kutu)).toBe(false);
+    expect(secilenler(sec)).toEqual([]);
+    birak();
+    await waitFor(() => { enter(kutu); expect(secilenler(sec)).toEqual(['ORN Gama']); });
+  });
+
   it('yer: Enter önceki aramanın yerini seçmez, formu da göndermez; liste yetişince yazılan yeri seçer', async () => {
     const sec = vi.fn();
     ac(<AdresArama etiket="Konum ara" baslangic="birinci" sec={sec} />);

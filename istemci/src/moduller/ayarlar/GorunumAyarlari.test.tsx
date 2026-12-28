@@ -125,6 +125,31 @@ describe('görünüm ve hareket', () => {
       expect(yazilanlar).toEqual([]);
     });
 
+    it('satırın üstüne gelince yalnız o sahne oynar', async () => {
+      kur();
+      await screen.findByRole('switch', { name: 'Düğme dalgası' });
+      fireEvent.mouseEnter(satir('Düğme dalgası'));
+      expect(sahne('Düğme dalgası').hasAttribute('data-oynar')).toBe(true);
+      expect(sahne('Etki kopyala').hasAttribute('data-oynar')).toBe(false);
+    });
+
+    it('kapalı etkinin satırı soluk işaretlenir, açılınca işaret kalkar', async () => {
+      kur();
+      fireEvent.click(await screen.findByRole('switch', { name: 'Etki kopyala' }));
+      expect(satir('Düğme dalgası').hasAttribute('data-kapali')).toBe(false);
+      expect(satir('Etki kopyala').hasAttribute('data-kapali')).toBe(true);
+      await waitFor(() => { expect(satir('Etki kopyala').hasAttribute('data-kapali')).toBe(false); });
+    });
+
+    it('hiç kaydedilmemiş etki açık görünür', async () => {
+      const ayar = AYARLAR.ayarlar.find((x) => x.anahtar === 'kabuk.etki-dalga') as Extract<Ayar, { tur: 'boolean' }>;
+      ayar.deger = null;
+      try {
+        kur();
+        expect((await screen.findByRole('switch', { name: 'Düğme dalgası' })).getAttribute('aria-checked')).toBe('true');
+      } finally { ayar.deger = true; }
+    });
+
     it('sahne ekran okuyucuya ve klavye sırasına girmez', async () => {
       kur();
       await screen.findByRole('switch', { name: 'Düğme dalgası' });
@@ -139,6 +164,7 @@ describe('görünüm ve hareket', () => {
       kur();
       await screen.findByRole('switch', { name: 'Düğme dalgası' });
       expect(screen.getAllByText(NEDEN)).toHaveLength(2);
+      expect(screen.queryByText(/Dene yine oynatır/)).toBeNull();
       expect(within(satir('Düğme dalgası')).queryByText(NEDEN)).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Dene: Düğme dalgası' }));
       expect(within(satir('Düğme dalgası')).getByRole('status').textContent).toMatch(NEDEN);
@@ -159,6 +185,7 @@ describe('görünüm ve hareket', () => {
       kur();
       fireEvent.click(await screen.findByRole('button', { name: 'Dene: Düğme dalgası' }));
       expect(screen.queryByText(NEDEN)).toBeNull();
+      expect(screen.getByText(/Dene yine oynatır/)).toBeTruthy();
       expect(screen.getAllByText(/performans modu açık/)).toHaveLength(1);
       expect(sahne('Düğme dalgası').hasAttribute('data-oynar')).toBe(true);
     });
