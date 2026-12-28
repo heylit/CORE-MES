@@ -417,6 +417,41 @@ describe('işin terminaldeki yeri (5363, gerçek PostgreSQL)', () => {
     assert.deepEqual(await kart(await adimiOl(b.kol, 30)), [3, 7]);
   });
 
+  test('5439: terminalden biten son adım, parça beklerken cümleyi emriyle döner (bitiş özetinde durur); bekleyen yoksa ve ara adımda dönmez', { timeout: 60_000 }, async () => {
+    const e = await makineliEmir();
+    for (const is of e.isler) await paketYaz(is, 'g');
+    const terminaldenBitir = async (is: number): Promise<{ ileti: string; bitenEmirId?: number }[]> => {
+      const c = await istek('POST', '/arkon/kayitlar/events/ekle', { satirlar: [{ cid: randomUUID(), at: Date.now(), pkgId: kimlik(is), state: 'done', machine: 'THLI' }], kaynak: 'thl' });
+      assert.equal(c.durum, 200, c.metin);
+      const g = c.govde() as { reddedilen: unknown[]; uyarilar: { ileti: string; bitenEmirId?: number }[] };
+      assert.deepEqual(g.reddedilen, []);
+      return g.uyarilar;
+    };
+    const say = async (is: number): Promise<void> => {
+      await tx((db) => emirBaslat(db, kisi, e.id, [bosMakine], undefined, is));
+      await tx((db) => emirSayim(db, kisi, e.id, { tur: 'saglam', adet: 6 }, { isEmriId: is, ilkParca: 'gerekmez' }));
+    };
+    await tx((db) => emirBaslat(db, kisi, e.id, [bosMakine], undefined, e.isler[0]));
+    await ayir(e.id, e.isler[0]!, 4);
+    await tx((db) => emirSayim(db, kisi, e.id, { tur: 'saglam', adet: 6 }, { isEmriId: e.isler[0], ilkParca: 'gerekmez' }));
+    assert.equal((await terminaldenBitir(e.isler[0]!)).some((u) => u.bitenEmirId !== undefined), false);
+    await say(e.isler[1]!);
+    assert.equal((await terminaldenBitir(e.isler[1]!)).some((u) => u.bitenEmirId !== undefined), false);
+    await say(e.isler[2]!);
+    const son = (await terminaldenBitir(e.isler[2]!)).filter((u) => u.bitenEmirId !== undefined);
+    assert.equal(son.length, 1);
+    assert.equal(son[0]!.bitenEmirId, e.id);
+    assert.ok(son[0]!.ileti.startsWith('6 parça bitti. 4 parça kalite kararı bekliyor; gelirse bu adım devam eder.'), son[0]!.ileti);
+
+    const t = await makineliEmir();
+    await yap(t.id, t.isler[0]!, 10);
+    await yap(t.id, t.isler[1]!, 10);
+    await paketYaz(t.isler[2]!, 'g');
+    await tx((db) => emirBaslat(db, kisi, t.id, [bosMakine], undefined, t.isler[2]));
+    await tx((db) => emirSayim(db, kisi, t.id, { tur: 'saglam', adet: 10 }, { isEmriId: t.isler[2], ilkParca: 'gerekmez' }));
+    assert.equal((await terminaldenBitir(t.isler[2]!)).some((u) => u.bitenEmirId !== undefined), false);
+  });
+
   test('5439: terminale hiç gönderilmeden bitmiş operasyona gelen parça da gönderilmemiştir, başlatılamaz', { timeout: 60_000 }, async () => {
     const e = await makineliEmir();
     await tx((db) => emirBaslat(db, kisi, e.id, [bosMakine], undefined, e.isler[0]));
