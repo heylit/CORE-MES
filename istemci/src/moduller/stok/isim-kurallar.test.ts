@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { IsMalzemeleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { gonderParcasi, isimKur, okutulanParcalar, malzemeIsleri, topluya, type IsimVerisi, type Parca } from './isim-kurallar.ts';
+import type { BekleyenHatali, IsMalzemeleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { gonderParcasi, hataliNo, hataliSatirlari, isimKur, teslimBekleyen, okutulanParcalar, malzemeIsleri, topluya, type IsimVerisi, type Parca } from './isim-kurallar.ts';
 import { parcaNotu } from './isim-metinleri.ts';
 import { ornekTeslim } from './test-ortak.tsx';
 
@@ -96,7 +96,8 @@ describe('4868 İşim: Gönder ve kaybolmaması gerekenler', () => {
   it('artanın kararı bekleyen ve red olanı geri verilmez, hâli yazar', () => {
     const artan = (ek: Partial<IstasyonSepetiSatiri>) => s({ koken: 'teslim', uretimEmriId: 8, statuId: null, ...ek });
     const g = kur({ sepet: { emirler: [], satirlar: [artan({ kaliteDurumu: 'karar_bekliyor' }), artan({ kaliteDurumu: 'red' }), artan({ kaliteDurumu: 'sartli' })] } });
-    expect(ozet(g.artan)).toEqual([['Karar bekliyor', 12, null], ['Red', 12, null], ['Arttı', 12, 'geri']]);
+    expect(ozet(g.artan)).toEqual([['Arttı', 12, 'geri']]);
+    expect(ozet(g.ayrilan), '5427: artan sayılmaz, ayrı bölümdedir').toEqual([['Karar bekliyor', 12, null], ['Red', 12, null]]);
   });
   it('işi belli olmayan gelen, öteki işin parçası ve alınmayan gönderim görünür', () => {
     const g = kur({
@@ -145,5 +146,35 @@ describe('4868 okutulan etiketin satırı', () => {
     expect(okutulanParcalar(malzeme(6), parcalari)).toEqual([parcalari[1]]);
     expect(okutulanParcalar(malzeme(null), parcalari)).toEqual(parcalari.slice(0, 2));
     expect(okutulanParcalar({ tur: 'bilinmiyor', kod: 'ORN' }, parcalari)).toEqual([]);
+  });
+});
+
+describe('5427 Hatalı, kalite bekliyor', () => {
+  const YER = { ad: 'Freze 3', hedef: null, teslimNo: null, zaman: null, teslim: null };
+  const h = (id: number, ek: Partial<BekleyenHatali> = {}): BekleyenHatali => ({
+    id, lotNo: `ORN-L-H0${String(id)}`, opNo: 50, adet: 1, neden: 'ORN çizik', karar: null, zaman: '2026-12-28T10:00:00+03:00', etiket: 'basildi', uretimEmri: { id: 1, emirNo: 'ORN-UE-1' },
+    yer: { ...YER, durum: 'ayrilmadi' }, sonraki: null, adimAd: 'Görsel muayene', ...ek,
+  });
+  const yolda = (id: number) => h(id, { yer: { ...YER, durum: 'yolda', hedef: 'Kalite', teslimNo: `TS-${String(id)}`, teslim: { id, surum: 1 } } });
+  const satir = (l: BekleyenHatali[]) => hataliSatirlari(l).map((x) => [x.durum, x.adet, x.hatalilar.map((y) => y.id), x.kaliteye]);
+
+  it('aynı işin aynı operasyonundakiler tek satırdır; başka iş ve operasyon ayrıdır', () => {
+    expect(satir([h(5), h(6, { adet: 2 }), h(7, { opNo: 60 }), h(8, { uretimEmri: { id: 2, emirNo: 'ORN-UE-2' } })])).toEqual([
+      ['Kaliteye teslim edilmedi', 3, [5, 6], true], ['Kaliteye teslim edilmedi', 1, [7], true], ['Kaliteye teslim edilmedi', 1, [8], true],
+    ]);
+  });
+  it('teslim bekleyen önce yazar; yoldaki her teslim ayrı satırdır; kalitedeki ve karantinadaki düğmesizdir', () => {
+    const l = [h(1, { yer: { ...YER, durum: 'kalitede', ad: 'Kalite' } }), h(2, { yer: { ...YER, durum: 'karantinada', ad: 'Karantina' } }), yolda(3), yolda(4), h(5, { yer: { ...YER, durum: 'istasyonda' } })];
+    expect(satir(l)).toEqual([
+      ['Kaliteye teslim edilmedi', 1, [5], true], ['Kaliteye yolda', 1, [3], false], ['Kaliteye yolda', 1, [4], false], ['Kalitede', 1, [1], false], ['Karantinada', 1, [2], false],
+    ]);
+    expect(teslimBekleyen(hataliSatirlari(l))).toBe(1);
+  });
+  it('reddedilen karar bekleyenle aynı satıra girmez', () => {
+    expect(satir([h(1), h(2, { karar: 'red' })])).toEqual([['Kaliteye teslim edilmedi', 1, [1], true], ['Red, kaliteye teslim edilmedi', 1, [2], true]]);
+    expect(satir([h(3, { karar: 'red', yer: yolda(3).yer })])).toEqual([['Red, kaliteye yolda', 1, [3], false]]);
+  });
+  it('etiketteki numaranın ayırt eden sonu yazar; lotun tek hatalısında numaranın tamamı', () => {
+    expect(['ORN-L-H05', 'ORN-L-H12', 'ORN-L-H', 'OP 50 hatalısı'].map(hataliNo)).toEqual(['H05', 'H12', 'ORN-L-H', 'OP 50 hatalısı']);
   });
 });

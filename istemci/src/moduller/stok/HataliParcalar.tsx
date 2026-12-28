@@ -19,62 +19,64 @@ const ETIKET: Record<NonNullable<IstasyonHataliParcasi['etiket']>, { ad: string;
   bekliyor: { ad: 'Etiket bekliyor', ton: 'uyari' }, basildi: { ad: 'Basıldı', ton: 'pasif' }, basilmadi: { ad: 'Basılmadı', ton: 'pasif' },
 };
 export const MERKEZDE_BEKLIYOR = "Etiket Merkezi > Basılacaklar'da bekliyor";
-const adi = (h: IstasyonHataliParcasi): string => h.lotNo ?? `OP ${String(h.opNo)} hatalısı`;
+export const adi = (h: IstasyonHataliParcasi): string => h.lotNo ?? `OP ${String(h.opNo)} hatalısı`;
 type Gidis = 'kalite' | 'rework';
 const gidisi = (h: IstasyonHataliParcasi): Gidis | null => (h.karar === null && kaliteyeVerilmedi(h.yer) ? 'kalite' : h.sonraki?.durum === 'gonderilebilir' ? 'rework' : null);
 // 5429: terminalde işi süren hatalı. Kararı verilmiş, etiketi beklemeyen ve gideceği yer kalmayan (hurda, red, reworkünü alan istasyonda) önceki sayılır.
 const YOLU_SUREN: ReadonlySet<string> = new Set<NonNullable<IstasyonHataliParcasi['sonraki']>['durum']>(['istasyon-bekliyor', 'fason', 'gonderilebilir', 'yolda']);
 export const guncelHatali = (h: IstasyonHataliParcasi): boolean => h.karar === null || h.etiket === 'bekliyor' || (h.sonraki !== null && YOLU_SUREN.has(h.sonraki.durum));
 // Sunucu gideceği yeri bilemezse seçenekleriyle geri çevirir; kişi aynı kutuda seçer.
-interface YerSorusu { id: number; alan: keyof HataliTeslimGovdesi; soru: string; secenekler: readonly { id: number; ad: string }[]; secilen: number | null }
-function yerSorusu(id: number, h: unknown): YerSorusu | null {
+interface YerSorusu { alan: keyof HataliTeslimGovdesi; soru: string; secenekler: readonly { id: number; ad: string }[]; secilen: number | null }
+function yerSorusu(h: unknown): YerSorusu | null {
   const a = h instanceof ApiHatasi ? (h.govde.ayrinti as KaliteIstasyonuSecimi | KarantinaSecimi | undefined) : undefined;
-  if (a?.neden === 'kalite-istasyonu-secilmeli') return { id, alan: 'hedefIstasyonId', soru: 'Hangi kalite istasyonuna gidiyor?', secenekler: a.istasyonlar, secilen: null };
-  return a?.neden === 'karantina-secilmeli' ? { id, alan: 'karantinaKonumId', soru: KARANTINA_SORUSU, secenekler: a.alanlar, secilen: a.onerilenId } : null;
+  if (a?.neden === 'kalite-istasyonu-secilmeli') return { alan: 'hedefIstasyonId', soru: 'Hangi kalite istasyonuna gidiyor?', secenekler: a.istasyonlar, secilen: null };
+  return a?.neden === 'karantina-secilmeli' ? { alan: 'karantinaKonumId', soru: KARANTINA_SORUSU, secenekler: a.alanlar, secilen: a.onerilenId } : null;
 }
 
 // 5349: parçayı kaliteye ya da kararından sonra rework istasyonuna yollar. Öteki teslimler gibi önce ne, kaç, nereden nereye sorulur (4843).
-function useHataliGonderimi(hatalilar: readonly IstasyonHataliParcasi[]) {
+// Birlikte sorulanlar tek kutudadır; gidilecek yer bir kez seçilir. İşim ekranı reddedilip burada kalanı da yollar; o da kaliteye gider.
+const kutudakiGidisi = (h: IstasyonHataliParcasi): Gidis | null => (h.karar === 'red' && kaliteyeVerilmedi(h.yer) ? 'kalite' : gidisi(h));
+export function useHataliGonderimi(hatalilar: readonly IstasyonHataliParcasi[]) {
   const { bildir } = useBildirim();
   const [gidis, setGidis] = useState<Gidis>('kalite');
   const [soru, setSoru] = useState<YerSorusu | null>(null);
   const isi = (h: IstasyonHataliParcasi, s: YerSorusu | null): KontrolIsi => {
-    const secim = s !== null && s.id === h.id && s.secilen !== null ? { [s.alan]: s.secilen } : {};
-    if (gidisi(h) === 'rework') {
+    const secim = s !== null && s.secilen !== null ? { [s.alan]: s.secilen } : {};
+    if (kutudakiGidisi(h) === 'rework') {
       const r = reworkIsi({ id: h.id, ad: adi(h), emirNo: h.uretimEmri.emirNo, adet: h.adet, sonraki: h.sonraki });
       return { ...r, yaz: async () => { await r.yaz(); bildir('tamam', `${adi(h)} yola çıktı.`); } };
     }
     return {
       anahtar: `h${String(h.id)}`, ad: adi(h), bolunmez: adi(h), is: h.uretimEmri.emirNo, miktar: `${miktarMetni(String(h.adet))} adet`,
-      nereden: h.yer?.ad ?? 'İstasyon', nereye: 'Kalite', not: 'Hatalı parça', uyari: true,
-      engel: s !== null && s.id === h.id && s.secilen === null ? s.soru : null,
+      nereden: h.yer?.ad ?? 'İstasyon', nereye: 'Kalite', not: h.karar === 'red' ? 'Red parça' : 'Hatalı parça', uyari: true,
+      engel: s !== null && s.secilen === null ? s.soru : null,
       yaz: async () => {
         try {
           const c = await korumaliPost<HataliTeslimCevabi>(`/stok/hatali-parcalar/${String(h.id)}/kaliteye-teslim`, secim);
           bildir('tamam', c.yer.durum === 'yolda' ? `${adi(h)} kaliteye yolda.` : `${adi(h)}: ${terminalYerRozeti(c.yer).ad}.`);
           if (c.uyari !== null) bildir('uyari', c.uyari);
-        } catch (e) { setSoru(yerSorusu(h.id, e)); throw e; }
+        } catch (e) { setSoru(yerSorusu(e)); throw e; }
       },
     };
   };
   const kontrol = useKontrol({
     baslik: gidis === 'kalite' ? 'Kaliteye teslim ediyor musun?' : 'Gönderiyor musun?', dugme: gidis === 'kalite' ? 'Teslim et' : 'Gönder',
-    isler: hatalilar.filter((h) => gidisi(h) !== null).map((h) => isi(h, soru)), kapandi: () => setSoru(null),
+    isler: hatalilar.filter((h) => kutudakiGidisi(h) !== null).map((h) => isi(h, soru)), kapandi: () => setSoru(null),
     ust: soru === null ? null : (
       <GrupluSecim etiket={soru.soru} secili={soru.secilen} sec={(secilen) => {
-        const yeni = { ...soru, secilen }, h = hatalilar.find((x) => x.id === soru.id);
+        const yeni = { ...soru, secilen }, kutuda = new Set(kontrol.satirlar().map((x) => x.anahtar));
         setSoru(yeni);
-        if (h) kontrol.guncelle(isi(h, yeni));
+        for (const y of hatalilar.map((h) => isi(h, yeni))) if (kutuda.has(y.anahtar)) kontrol.guncelle(y);
       }} gruplar={[{ anahtar: soru.alan, baslik: soru.soru, secenekler: soru.secenekler.map((x) => ({ deger: x.id, baslik: x.ad, simge: 'pin' as const })) }]} />
     ),
   });
   return {
-    pencere: kontrol.pencere, suruyor: kontrol.suruyor || kontrol.yenileniyor,
-    sor: (h: IstasyonHataliParcasi) => { setGidis(gidisi(h) ?? 'kalite'); setSoru(null); kontrol.sor([isi(h, null)]); },
+    pencere: kontrol.pencere, suruyor: kontrol.suruyor || kontrol.yenileniyor, acik: kontrol.acik, kapat: kontrol.kapat,
+    sor: (h: IstasyonHataliParcasi, ...birlikte: IstasyonHataliParcasi[]) => { setGidis(kutudakiGidisi(h) ?? 'kalite'); setSoru(null); kontrol.sor([h, ...birlikte].map((x) => isi(x, null))); },
   };
 }
 
-function GeriCek({ h, teslim }: { h: IstasyonHataliParcasi; teslim: { id: number; surum: number } }) {
+export function GeriCek({ h, teslim }: { h: IstasyonHataliParcasi; teslim: { id: number; surum: number } }) {
   const { komut } = useStokKomutu((g: { surum: number }) => korumaliPost(`/stok/teslimler/${String(teslim.id)}/iptal-et`, g), `${adi(h)} geri çekildi.`);
   return <Dugme simge="back" yukleniyor={komut.isPending} aria-label={`${adi(h)}: geri çek`} onClick={() => komut.mutate({ surum: teslim.surum })}>Geri çek</Dugme>;
 }
