@@ -146,6 +146,22 @@ describe('toplu ekleme: hammadde hücreleri (5430)', () => {
     expect(biri({ ...hucreli, cesit: 'ORNYOK' })).toMatchObject({ tur: 'hata', hucre: 'cesit', kisa: 'Form bilinmiyor' });
     expect(biri({ ...hucreli, kat: 'Paslanmaz çelik' })).toMatchObject({ tur: 'hata', hucre: 'kalite', kisa: 'Cins ve kalite uymuyor' });
   });
+  it('formun istediğinden çok ölçü yazılınca kart açılmaz; hangi sayının atılacağı uydurulmaz', () => {
+    expect(biri({ ...hucreli, olcu: '50x20x3000' })).toMatchObject({ tur: 'hata', hucre: 'olcu', kisa: 'Ölçü sayısı fazla' });
+    expect(biri({ metin: '6082 lama 50x20x10x3000' })).toMatchObject({ tur: 'hata', hucre: 'metin', kisa: 'Ölçü sayısı fazla' });
+    expect(biri({ ...hucreli, cesit: 'Lama / kare', olcu: '50 x 20 x 3000 mm' }).tur).toBe('hazir');
+  });
+  it('listeden seçilen her durum ve kalite olduğu gibi yazılır; yarım sert çeyrek sert olmaz, tek harfli kalite tanınır', () => {
+    for (const durum of ['¼ sert (ASTM A666)', '½ sert (ASTM A666)', '¾ sert (ASTM A666)']) expect(biri({ tur: 'Hammadde', kat: 'Paslanmaz çelik', cesit: 'levha', kalite: '304', olcu: '3x1500x3000', durum }).plan!.kayit!.opts['durum']).toBe(durum);
+    expect(biri({ tur: 'Hammadde', cesit: 'Yuvarlak çubuk', kalite: 'W', olcu: 'Ø10x300' })).toMatchObject({ tur: 'hazir', okunan: { kalite: 'W' } });
+  });
+  it('hücredeki kalite yazıdakinden başkaysa yazının durumu taşınmaz; kalite hücresine yazılan durum okunur', () => {
+    const durumu = (h: Partial<Record<Alan, string>>) => biri({ tur: 'Hammadde', metin: '6082 T6 Ø40x3000', ...h }).plan!.kayit!.opts['durum'];
+    expect([durumu({}), durumu({ kalite: '7075' }), durumu({ kalite: '7075 T651' }), durumu({ durum: 't651' })]).toEqual(['T6', undefined, 'T651', 'T651']);
+  });
+  it('yerlilik 0 yazılınca karta 0 geçer', () => {
+    expect(biri({ tur: 'Mamul', metin: 'Örnek gövde', yerli: '0' }).plan!.kayit!.g.yerlilik).toBe(0);
+  });
   it('cins kısa yazılabilir; W.Nr. ve AISI karşılığı kaliteye çevrilir; tür yazılmadıysa kaliteden anlaşılır', () => {
     expect(cinsBul('alüminyum', b).length).toBeGreaterThan(1);
     expect(biri({ kat: 'Paslanmaz', cesit: 'levha', kalite: '1.4301', olcu: '3x1500x3000' })).toMatchObject({ tur: 'hazir', okunanTur: 'hammadde', okunan: { kat: 'Paslanmaz çelik', kalite: '304' } });

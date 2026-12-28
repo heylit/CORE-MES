@@ -49,7 +49,15 @@ const formBul = (metin: string, b: KuralBaglami): { form: string; soz: string } 
   const okunan = K.metinAyristir(metin, b).form;
   return okunan === null ? null : { form: okunan, soz: metin };
 };
-export const kaliteHucresi = (metin: string, b: KuralBaglami) => K.metinAyristir(metin, b);
+// Tek harfli kod ("W") yazıda kalite sayılmaz; kendi hücresinde listeden seçilen koddur.
+export const kaliteHucresi = (metin: string, b: KuralBaglami) => {
+  const p = K.metinAyristir(metin, b);
+  if (p.grade !== null) return p;
+  const adaylar = siniflar(b).flatMap((s) => b.t.FAMS[s.fam]!.classes[s.cls]!.grades.filter((g) => !g.gizli && g.kod.trim().toLocaleLowerCase('tr') === metin.trim().toLocaleLowerCase('tr')).map((g) => ({ fam: s.fam, cls: s.cls, kod: g.kod })));
+  return adaylar.length === 0 ? p : { ...p, grade: adaylar[0]!.kod, adaylar };
+};
+// "50x20x3000" dizisindeki ölçü sayısı; formun istediğinden çoksa hangisinin atılacağı bilinmez.
+const olcuSayisi = (m: string): number => (/\d[\d.,]*(?:\s*[xX×*]\s*[øØ⌀]?\s*\d[\d.,]*)+/.exec(m)?.[0] ?? '').split(/[xX×*]/).length;
 
 export function hammaddeCoz(h: Hucreler, b: KuralBaglami): HammaddeCozumu {
   const r: Record<string, unknown> = {};
@@ -85,6 +93,7 @@ export function hammaddeCoz(h: Hucreler, b: KuralBaglami): HammaddeCozumu {
   const form = formu === null ? undefined : b.t.FORMS[formu];
   if (!form) return olcu === '' && h.metin && !h.kalite ? eksik('metin', 'Form anlaşılmadı', 'çubuk için Ø50x3000, ötekiler için lama, levha, boru gibi adını yaz') : eksik('cesit', 'Form seçilmedi');
   if (olcu !== '' && q.kalan.length > 0) return hatali('olcu', 'Ölçü okunamadı', `"${q.kalan.join(' ')}" ölçü değil; örnek: Ø50x3000 ya da 50x20x3000`);
+  if (olcuSayisi(olculu) > form.dims.length) return hatali(olcu === '' ? 'metin' : 'olcu', 'Ölçü sayısı fazla', `${form.ad} için ${form.dims.map(([, ad]) => ad).join(' x ')} yazılır; "${olculu}" içinde ${String(olcuSayisi(olculu))} ölçü var`);
   // Üç sayıdan çıkarılan "levha" yazılmış form değildir; yalnız sözcükle yazılan form çelişir.
   const sozleForm = K.metinAyristir(metin.replace(/\S*\d\S*/g, ' '), b).form;
   if (yazilanForm !== null && sozleForm !== null && sozleForm !== formu) uyarilar.push(`Malzeme yazısından ${b.t.FORMS[sozleForm]!.ad} okunuyor; Form hücresindeki ${form.ad} geçerli`);
@@ -103,9 +112,9 @@ export function hammaddeCoz(h: Hucreler, b: KuralBaglami): HammaddeCozumu {
   if (h.durum) {
     const l = durumlar(secilen, b);
     const okunan = K.metinAyristir(`${secilen.kod} ${h.durum}`, b).opts['durum'];
-    r['opts.durum'] = l.find((x) => sade(x) === sade(h.durum!)) ?? (typeof okunan === 'string' && okunan !== '' ? okunan : h.durum);
+    r['opts.durum'] = l.find((x) => x === h.durum) ?? l.find((x) => sade(x) === sade(h.durum!)) ?? (typeof okunan === 'string' && okunan !== '' ? okunan : h.durum);
   }
-  const okunmayan = (p.grade === null ? K.metinAyristir(`${secilen.kod} ${metin}`, b) : p).kalan;
+  const okunmayan = metin === '' ? [] : (p.grade === null ? K.metinAyristir(`${secilen.kod} ${metin}`, b) : p).kalan;
   if (okunmayan.length > 0) uyarilar.push(`Okunamayan yazı: ${okunmayan.join(' ')}`);
   return son(null);
 }
