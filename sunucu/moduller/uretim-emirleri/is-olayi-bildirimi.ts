@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { istasyonAdlari, istasyondakiKisiler } from '../istasyonlar/disari.ts';
 import { projeNo } from '../projeler/disari.ts';
-import { adimBittiDinle, emirBittiDinle, emirIptalDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
+import { adimBittiDinle, emirBittiDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
 import { kymTipiId } from './is-emri-servis.ts';
 import { disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import { emirEpostaBilgisi } from './emir-acildi-bildirimi.ts';
@@ -58,10 +58,14 @@ async function emirTamamlandi(db: Db, olay: { uretimEmriId: number; kisiId: numb
   });
 }
 emirBittiDinle(async (db, olay) => { await bekleyeniSonuclandi(db, olay, [olay.uretimEmriId, ...await s.bekleyenUstler(db, olay.uretimEmriId)]); });
-// Son bekleyen parça kararla değil iptalle de (kol iptali, arşiv) sonuçlanabilir.
-emirIptalDinle(async (db, olay) => {
+// Son bekleyen parça iptalle (kol iptali, arşiv) ya da hepsi hurda olan kolun bitmiş emre dönmesiyle de sonuçlanabilir. Bunları dinleyen
+// kendini kaydetmez, kablolanır (ADR 0006).
+export async function iptalleSonuclandi(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
   await bekleyeniSonuclandi(db, olay, await s.bekleyenUstler(db, olay.uretimEmriId));
-});
+}
+export async function birlesmeyleSonuclandi(db: Db, olay: { hedefEmirId: number; kisiId: number }): Promise<void> {
+  await bekleyeniSonuclandi(db, { uretimEmriId: olay.hedefEmirId, kisiId: olay.kisiId }, [olay.hedefEmirId, ...await s.bekleyenUstler(db, olay.hedefEmirId)]);
+}
 
 // 3809: kaynağında muayene seçili fason adımın gidişi Kalite Merkezi'ne görevdir (muayene firmada yapılır, rapor yüklenip onaylanır).
 // Görev muayene adımı başınadır: sonraki gidişler aynı görevi tazeler; onayla kapanır.
