@@ -9,7 +9,7 @@ import { hedefKayit } from '../kapatma/kurallar.ts';
 import { kayitlariOku } from '../kapatma/servis.ts';
 import { acikKapatmalar, baskasindaMi, kapatilanlar } from '../kapatma/sorgular.ts';
 import {
-  acikIsMi, type AynaSatiri, eskiBicimOzetMi, gecmisSayimParametreleri, geriCekilmeMs, GONDERIM_TUR_SINIRI, isEmriDurumuOku, kirp, OKUMA_METOTLARI, PROJE_AYARI, SURE_AYARI,
+  acikIsMi, eskiBicimOzetMi, gecmisSayimParametreleri, geriCekilmeMs, GONDERIM_TUR_SINIRI, isEmriDurumuOku, kirp, OKUMA_METOTLARI, PROJE_AYARI, SURE_AYARI,
 } from '../kurallar.ts';
 import { satirGondericisi } from '../satir-guncelleme.ts';
 import { engel, farkGunu, gidecekIsEmirleri, gonderimDegeri, type GonderimSonucu, hataMetni, okumaCagrisi, sonucYaz, turBasi, type TurOrtami } from '../servis.ts';
@@ -107,22 +107,16 @@ export async function bekletmeTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     if (kapat) await bekletmeKapatti(db, g.isEmriId);
   } });
 
-  const okunanlar: { is: Is; satir: AynaSatiri }[] = [];
   for (const is of bas.isler.slice(0, GONDERIM_TUR_SINIRI)) {
-    const no = is.g.smartesIsEmriNo;
+    const { g, kapat } = is;
+    const no = g.smartesIsEmriNo;
     const kayitlar = await kayitlariOku(istemci, no, o.saat(), istemci.liste);
     if (typeof kayitlar === 'string') { await olmadi(is, kayitlar); return sonuc(); }
-    const x = hedefKayit({ kayitlar, smartesId: null, baskasinda: await baskasindaMi(vt, { isEmriId: is.g.isEmriId, no, smartesId: null }) });
+    const x = hedefKayit({ kayitlar, smartesId: null, baskasinda: await baskasindaMi(vt, { isEmriId: g.isEmriId, no, smartesId: null }) });
     if (typeof x === 'string') { await olmadi(is, x); continue; }
     const satir = kayitlar[0]!;
     if (satir.bitti) { await olmadi(is, ZATEN_BITMIS); continue; }
-    if (is.kapat && satir.pasif && is.iz?.kapatti == null) { await olmadi(is, ZATEN_PASIF); continue; }
-    okunanlar.push({ is, satir });
-  }
-  const gonder = satirGondericisi(istemci, o, okunanlar.map((x) => x.satir.isEmriTarihi));
-  for (const { is, satir } of okunanlar) {
-    const { g, kapat } = is;
-    const no = g.smartesIsEmriNo;
+    if (kapat && satir.pasif && is.iz?.kapatti == null) { await olmadi(is, ZATEN_PASIF); continue; }
     if (satir.pasif !== kapat) {
       if (kapat) {
         const suruyor = await calismaSuruyorMu(istemci, no, o.saat());
@@ -130,7 +124,8 @@ export async function bekletmeTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
         if (suruyor) { await olmadi(is, CALISMA_SURUYOR); continue; }
       }
       if (!await vt.tx((db) => (kapat ? kapatmayiYaz(db, g.isEmriId, o.saat()) : halaAyni(db, g.isEmriId, false)))) continue;
-      const r = await gonder({ smartesId: satir.smartesId, yer: { no, silindi: false, ayniNo: 1 }, ozet: '', adet: null, beklenen: null, kapanis: kapat ? 'pasif' : null, neden: null, ac: !kapat });
+      // Tur birçok çağrı sürer: her iş kendi okumasıyla yazılır, yoksa arada değişen adet ya da bitiş eski değerle ezilir.
+      const r = await satirGondericisi(istemci, o, [satir.isEmriTarihi])({ smartesId: satir.smartesId, yer: { no, silindi: false, ayniNo: 1 }, ozet: '', adet: null, beklenen: null, kapanis: kapat ? 'pasif' : null, neden: null, ac: !kapat });
       if (r.hata !== null) { await olmadi(is, r.hata); if (r.ulasildi) continue; return sonuc(); }
       const sonra = await kayitlariOku(istemci, no, o.saat(), istemci.liste);
       if (typeof sonra === 'string') { await olmadi(is, `sonucu doğrulanamadı. ${sonra}`); return sonuc(); }

@@ -564,6 +564,24 @@ describe('5410 beklemedeki emir SmartES\'te (gerçek PostgreSQL, sahte SmartES)'
     assert.equal(isler.filter((x) => x.pasif).length, 12);
   });
 
+  test('D1: tur sürerken SmartES\'te değişen sonraki iş eski değerle yazılmaz: adedi korunur, biten iş yeniden açılmaz', async () => {
+    const e = await gonderilmis(2);
+    const [ilk, ikinci] = e.adimlar.map(kayitli) as [IsEmri, IsEmri];
+    const asil = sahte.isleyiciler.get('WorkOrdersCreateUpdate')!;
+    const ilkYazilirken = (degis: () => void) => { sahte.isleyiciler.set('WorkOrdersCreateUpdate', (p, c) => { if (p['WorkOrdersNo'] === ilk.no) degis(); return asil(p, c); }); };
+    ilkYazilirken(() => { ikinci.adet = 55; });
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([ilk.pasif, ikinci.pasif, ikinci.adet], [true, true, 55]);
+    ilkYazilirken(() => { ikinci.bitti = true; });
+    sahte.cagrilar.length = 0;
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual([ilk.pasif, ikinci.pasif, ikinci.bitti], [false, true, true]);
+    assert.deepEqual(yazmalar().map((y) => y[0]), [ilk.no]);
+    assert.match((await rozet(e.id)).adimlar[1]?.neden ?? '', /bitmiş|bitirilmiş|bitti/);
+  });
+
   test('A17: bağlantı kapalıyken çağrı atılmaz, rozet işin açık olduğunu yazar', async () => {
     const e = await gonderilmis();
     await ayar('smartes.baglanti', false);
