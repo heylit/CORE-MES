@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { parcaHaliMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
-import { fasonParcaHalleri } from '../uretim-emirleri/disari.ts';
+import { fasonDonusuKaydet, fasonParcaHalleri } from '../uretim-emirleri/disari.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
 
@@ -14,7 +14,7 @@ type Satir = { isEmriId?: number | null; fasonIsEmriId?: number; anahtar?: strin
 
 describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
   const t = fasonOrtami('stok_fason_parca_hali');
-  const { o, istek, say, basla, sayimYaz, gidis, donusYazildi, gidisDuzelt, isKur, adimi, dagit } = t;
+  const { o, istek, say, basla, sayimYaz, gidis, donusYazildi, gidisDuzelt, isKur, adimi, dagit, kolAyir } = t;
   before(() => t.karantinaAc());
   const hal = async (isEmriId: number): Promise<string | null> => {
     const h = (await t.tx((db) => fasonParcaHalleri(db, [isEmriId]))).get(isEmriId);
@@ -86,6 +86,39 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
     assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Gidecek');
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [x.isEmriId]);
     assert.equal(await hal(x.isEmriId), null);
+  });
+
+  test('firmada hurda olan ve depodan henüz çıkmamış adet firmada sayılmaz', async () => {
+    const x = await isKur({ adimlar: UC });
+    await say(x.k.id, 9, 0, 10);
+    await gidis(x, 9);
+    const depoda = async (n: number) => parcaHaliMetni((await t.tx((db) => fasonParcaHalleri(db, [x.isEmriId], new Map([[x.isEmriId, n]])))).get(x.isEmriId)!);
+    assert.deepEqual([await depoda(9), await depoda(4)], ['OP 10 ✓ Adım 1 bitti · Gidecek', 'OP 10 ✓ Adım 1 bitti · Firmada 5 adet']);
+    await t.tx((db) => fasonDonusuKaydet(db, t.yonetici(), x.k.id, x.isEmriId, 3, 2));
+    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Firmada 4 adet', '9 gitti, 3 sağlam 2 hurda döndü');
+  });
+
+  test('ayrılan iş: ilk adımı fason olan kol, parçanın üst işte gördüğü operasyonu yazar', async () => {
+    const x = await isKur({ adimlar: UC });
+    await say(x.k.id, 9, 0, 10);
+    const kol = await kolAyir(x.k.id, 2, 4);
+    assert.equal(await hal(await adimi(kol, 20)), 'OP 10 ✓ Adım 1 bitti · Gidecek');
+  });
+
+  test('sorgu sayısı iş sayısıyla artmaz', async () => {
+    const isler = [await isKur({ adimlar: UC }), await isKur({ adimlar: UC }), await isKur({ adimlar: UC })].map((x) => x.isEmriId);
+    const sorguSayisi = (idler: number[]) => t.tx(async (db) => {
+      let n = 0;
+      const sayan = new Proxy(db, { get: (h, ad) => {
+        const d: unknown = Reflect.get(h, ad);
+        return typeof d !== 'function' ? d : (...a: unknown[]): unknown => { if (ad === 'sorgu' || ad === 'tek') n += 1; return Reflect.apply(d, h, a); };
+      } });
+      assert.equal((await fasonParcaHalleri(sayan, idler)).size, idler.length);
+      return n;
+    });
+    const tek = await sorguSayisi(isler.slice(0, 1));
+    assert.ok(tek > 0);
+    assert.equal(await sorguSayisi(isler), tek);
   });
 
   test('depo işleri, sevkiyat işleri, dış operasyonlar ve giriş kontrolü aynı hâli taşır', async () => {
