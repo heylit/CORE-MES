@@ -97,6 +97,7 @@ export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<Smartes
   const bagli = durumlu.some((a) => ACILMIS.includes(a.durum!));
   if (!gonderir && !bagli) return <>{rozet(false)}</>;
   const yalnizPasif = durumlu.every((a) => a.durum === 'pasif');
+  const beklemede = durumlu.every((a) => a.beklemede === true);
   const hepsiKaldi = durumlu.every((a) => a.durum === 'acik-kaldi');
   const eslenen = adimlari(bilgi, ESLENIR);
   const koparilan = adimlari(bilgi, KOPARILIR);
@@ -107,7 +108,7 @@ export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<Smartes
   const kapat = () => { acikYaz(null); };
   const ogeler: MenuOgesi[] = [...(gonderir ? [{
     anahtar: 'gonder', baslik: yalnizPasif ? 'SmartES\'te yeniden aç' : bagli ? 'Değişikliği gönder' : 'SmartES\'e gönder', simge: 'upload' as const, sec: () => { acikYaz('gonder'); },
-    pasif: yalnizSirada || hepsiKaldi, ...(yalnizSirada ? { pasifNedeni: 'Zaten sırada, birazdan gider' } : hepsiKaldi ? { pasifNedeni: 'Adım CORE\'da bitti' } : {}),
+    pasif: beklemede || yalnizSirada || hepsiKaldi, ...(beklemede ? { pasifNedeni: 'Emir beklemede' } : yalnizSirada ? { pasifNedeni: 'Zaten sırada, birazdan gider' } : hepsiKaldi ? { pasifNedeni: 'Adım CORE\'da bitti' } : {}),
   }] : []), {
     anahtar: 'sayilar', baslik: 'Üretim sayılarını göster', simge: 'download', sec: () => { acikYaz('sayilar'); },
     pasif: !bagli, ...(bagli ? {} : { pasifNedeni: kopukVar ? 'Bağı koparıldı' : 'SmartES\'te iş emri yok' }),

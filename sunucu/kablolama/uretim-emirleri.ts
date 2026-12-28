@@ -209,6 +209,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir iptal -> SmartES gönderim tetiği', uretimEmirleri.emirIptalDinle, smartesGonderimTetigi),
     bag('emir bitti -> SmartES gönderim tetiği', uretimEmirleri.emirBittiDinle, smartesGonderimTetigi),
     bag('adım bitti -> SmartES gönderim tetiği', uretimEmirleri.adimBittiDinle, smartesGonderimTetigi),
+    bag('emir bekletmesi değişti -> SmartES gönderim tetiği', uretimEmirleri.emirBekletmesiDegistiDinle, smartesGonderimTetigi),
     // Hazırlık durdurucuları (120-122 a, denetim #14): sahipler üretim emirlerini okur, durumları ters yönde bağlanır.
     bag('CNC kurulumu (iş emri) -> başlatma hazırlığı', uretimEmirleri.cncHazirlikCozucusu, cncKurulum.isEmriHazirlikDurumlari),
     bag('çizim revizyonu -> başlatma hazırlığı', uretimEmirleri.cizimHazirlikCozucusu, arkon.emirCizimDurumlari),

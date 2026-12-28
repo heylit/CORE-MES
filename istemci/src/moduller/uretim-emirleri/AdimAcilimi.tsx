@@ -188,6 +188,8 @@ function DurumKutusuAcilim({ g }: { g: AcilimGirdisi }) {
   const gecerli = gecerliStatu(adim);
   const nedenler = [...adim.nedenler, ...adim.tedarik.map(tedarikMetni)];
   const sm = g.bilgi.smartes;
+  // Bekletme, pasife alma ve sıra SmartES'in reddi değildir.
+  const bekletme = sm?.beklemede === true || sm?.durum === 'pasif' || sm?.durum === 'sirada';
   return (
     <section className="tc-at-kutu" aria-label={`OP ${String(adim.opNo)} durum`}>
       <header className="tc-at-kutu-bas">
@@ -216,13 +218,13 @@ function DurumKutusuAcilim({ g }: { g: AcilimGirdisi }) {
           <>
             <dt>SmartES</dt>
             <dd>
-              {sm !== null && sm.durum !== null ? SMARTES_DURUM_ADI[sm.durum] : sm !== null ? gonderilmezMetni(sm.gonderilmez) : g.smartesOkunamadi ? 'Okunamadı' : 'Bilgi yok'}
+              {sm !== null && sm.durum !== null ? `${SMARTES_DURUM_ADI[sm.durum]}${bekletme && sm.neden !== null ? ` · ${sm.neden}` : ''}` : sm !== null ? gonderilmezMetni(sm.gonderilmez) : g.smartesOkunamadi ? 'Okunamadı' : 'Bilgi yok'}
             </dd>
           </>
         )}
       </dl>
       {paketiAcilir(adim, g.islemler) && <p><Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/arkon/hazirlik/tmi-ie-${String(adim.isEmriId)}`}><Simge ad="box" boyut="k" />İş paketini aç</Link></p>}
-      {sm !== null && sm.durum !== null && sm.durum !== 'gonderildi' && sm.neden !== null && (
+      {sm !== null && sm.durum !== null && sm.durum !== 'gonderildi' && !bekletme && sm.neden !== null && (
         <div className="tc-at-smartes-hata" role="note">
           <b><Simge ad="alert" boyut="k" />SmartES bu adımı almadı</b>
           <span>{sm.neden}</span>

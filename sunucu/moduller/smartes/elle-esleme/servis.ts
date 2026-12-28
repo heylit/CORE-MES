@@ -17,6 +17,7 @@ import { acikKapatmalar, numaraninKapatmasi } from '../kapatma/sorgular.ts';
 import { baglantiDurumu, gidecekIsEmirleri, type GidecekAday, gonderimDegeri, hataMetni, istenenSayimlariAl, okumaCagrisi, smartesStoklari } from '../servis.ts';
 import { smartesTarihi, type TabloSatiri } from '../soap.ts';
 import { aktarimSirasiAl, alimGrubuKilidi, eksikKarariYaz, sonEksikKararlari } from '../sorgular.ts';
+import { bekleyenIstegiBirak } from '../bekletme/servis.ts';
 import { adayEngeli, adaySirasi, adayUyarilari, arananiTasir, ayniIs, bagOzeti, type EslenecekAdim } from './kurallar.ts';
 import {
   acikKuyruk, aynadakiTekKayit, aynayiBagla, aynayiCoz, bagiSil, bagYaz, emirOlanNolar, gideniKilitle, kapananSayimlariAc, kayitSahipleri, kuyruguKapat, olayYaz, oncekiSayimlariBeklet,
@@ -50,6 +51,7 @@ async function bagsizMi(db: Db, isEmriId: number): Promise<void> {
   const g = await gideniKilitle(db, isEmriId);
   if (g !== null && eskiBicimOzetMi(g.eskiBicimOzeti)) throw cakisma(`${ESLESMEMIS_ILETISI}.`);
   if (g?.kabul === true) throw cakisma(`Adım zaten SmartES'teki ${g.no} kaydına bağlı; önce bağı koparın.`);
+  await bekleyenIstegiBirak(db, isEmriId);
   if ((await acikIstekler(db, [isEmriId])).size > 0) throw cakisma('Adım SmartES\'e gönderilmek üzere sırada; sonucunu bekleyin.');
   await kapatmaSurmuyorMu(db, isEmriId);
 }

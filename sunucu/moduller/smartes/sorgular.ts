@@ -190,9 +190,9 @@ const GIDEN_ALANLARI = `is_emri_id AS "isEmriId", smartes_is_emri_no AS "smartes
   ardisik_hata AS "ardisikHata", sonraki_deneme AS "sonrakiDeneme", son_hata AS "sonHata", fark,
   smartes_id::float8 AS "smartesId", operasyon, smartes_tarihi AS "smartesTarihi"`;
 
-export function gidenSatirlari(db: Db, idler: readonly number[]): Promise<GidenSatiri[]> {
+export function gidenSatirlari(db: Db, idler: readonly number[], kilit = false): Promise<GidenSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);
-  return db.sorgu<GidenSatiri>(`SELECT ${GIDEN_ALANLARI} FROM smartes_giden WHERE is_emri_id = ANY($1::int[])`, [idler]);
+  return db.sorgu<GidenSatiri>(`SELECT ${GIDEN_ALANLARI} FROM smartes_giden WHERE is_emri_id = ANY($1::int[])${kilit ? ' FOR UPDATE' : ''}`, [idler]);
 }
 
 // Gönderilmiş ama artık gönderim listesinde olmayan (bitmiş, iptal, taslağa dönmüş) iş emirleri: kapanış bildirimi bekler.
@@ -255,6 +255,8 @@ export async function gidenDenemesiYaz(db: Db, d: GidenDenemesi): Promise<void> 
     [d.isEmriId, d.smartesIsEmriNo, s.tur === 'gonderildi' ? s.ozet : null, s.tur, d.zaman, s.tur === 'hata' ? s.hata : null,
       s.tur === 'hata' ? s.sonraki : null, s.tur === 'hata' ? s.denenen : null],
   );
+  // Kabul edilen iş SmartES'te açıktır: bekletme için kapatıldığı izi biter.
+  if (s.tur === 'gonderildi') await db.sorgu('DELETE FROM smartes_bekletme WHERE is_emri_id = $1', [d.isEmriId]);
 }
 
 // 4651: proje beklemesi deneme değildir: deneme ve ardışık hata sayısı artmaz, sonraki tur yeniden bakılır. Satır yoksa sayılar 0 açılır.

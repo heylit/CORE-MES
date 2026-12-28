@@ -1,0 +1,631 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import { denetimYaz } from '../../denetim/disari.ts';
+import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
+import { kullaniciYukle, yoneticiOlustur } from '../../kisiler/disari.ts';
+import { kimlikCozucu } from '../../oturum/disari.ts';
+import { degisiklikKarariCozucusuKaydet, emirIptalEt, emirAdimlari, smartesHareketi, uretimEmriAc } from '../../uretim-emirleri/disari.ts';
+import { VARSAYILAN_AD_ALANI } from '../ayar.ts';
+import { esle } from '../elle-esleme/servis.ts';
+import { gonderimIste, gonderimOnizle } from '../elle-gonderim/servis.ts';
+import { smartesIstemcisiKur } from '../istemci.ts';
+import { gonderimTetiginiSifirla, gonderimTiki } from '../isler.ts';
+import { kapatmaIste } from '../kapatma/servis.ts';
+import { ROZET_NEDENI_AZAMI } from '../kurallar.ts';
+import { sahteSmartesAc, type SahteSmartes } from '../sahte-smartes.ts';
+import { emirDurumlari, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
+import { smartesTarihi } from '../soap.ts';
+import { BEKLETME_AYARI, bekletmeRozeti, BULUNAMADI, CALISMA_SURUYOR, ZATEN_BITMIS, ZATEN_PASIF } from './kurallar.ts';
+
+// 5410: beklemedeki emrin başlamamış işi SmartES'e gitmez, gönderilmişi orada pasife alınır. Veriler uydurmadır (ORN-).
+const PAROLA = 'dogru-parola-1';
+const [DK, SAAT, GUN] = [60_000, 3_600_000, 86_400_000];
+type Satir = Record<string, string>;
+const tablo = (satirlar: Satir[]) => ({ tur: 'tablo' as const, satirlar });
+
+describe('5410 bekletme rozeti', () => {
+  const an = new Date('2026-12-01T08:00:00Z');
+  const iz = (ek: object = {}) => ({ kapatti: null, hata: null, ardisikHata: 0, sonrakiDeneme: null, ...ek });
+  const r = (b: object, g: object | null = {}, o: object = {}) =>
+    bekletmeRozeti({ beklemede: true, yansir: true, iz: null, ...b }, g === null ? null : { durum: 'gonderildi', ozet: '[]', smartesId: null, ...g }, { baglantiAcik: true, istek: false, anaFark: null, ...o });
+  const kisa = (x: ReturnType<typeof r>) => (typeof x === 'object' && x !== null ? `${x.durum}: ${x.neden}` : x);
+  test('beklerken: açık kalan iş her nedeniyle uyarır, kapanan pasif yazar', () => {
+    assert.equal(kisa(r({}, null)), 'gitmez');
+    assert.equal(kisa(r({}, { durum: 'hata', ozet: null })), 'gitmez');
+    assert.match(kisa(r({}))!, /^sirada: .*pasife alınacak/);
+    assert.match(kisa(r({ yansir: false }))!, /^acik-kaldi: .*başlatılabilir/);
+    assert.match(kisa(r({}, { smartesId: 5 }))!, /^acik-kaldi: .*elle eşlenen/);
+    assert.match(kisa(r({}, {}, { baglantiAcik: false }))!, /^acik-kaldi: .*bağlantısı kapalı/);
+    assert.match(kisa(r({ iz: iz({ hata: CALISMA_SURUYOR, sonrakiDeneme: an }) }))!, /^acik-kaldi: .*çalışma sürüyor/);
+    assert.match(kisa(r({ iz: iz({ hata: 'ORN ret', sonrakiDeneme: an }) }))!, /^acik-kaldi: .*pasife alınamadı: ORN ret/);
+    assert.match(kisa(r({ iz: iz({ hata: ZATEN_BITMIS, sonrakiDeneme: an }) }))!, /^durdu: /);
+    const yanitsiz = { durum: 'hata', ozet: null, sonrakiDeneme: an };
+    assert.match(kisa(r({}, yanitsiz))!, /^sirada: /);
+    assert.match(kisa(r({ yansir: false }, yanitsiz))!, /^acik-kaldi: .*açılmış olabilir/);
+    assert.match(kisa(r({}, yanitsiz, { baglantiAcik: false }))!, /^acik-kaldi: .*açılmış olabilir/);
+    assert.equal(kisa(r({ iz: iz({ hata: BULUNAMADI }) }, yanitsiz)), 'gitmez');
+    assert.match(kisa(r({ iz: iz({ hata: ZATEN_PASIF, sonrakiDeneme: an }) }))!, /^pasif: /);
+    assert.match(kisa(r({ iz: iz({ kapatti: an }) }, { durum: 'kapandi' }))!, /^pasif: .*kalkınca açılır/);
+    assert.equal(kisa(r({}, { durum: 'kapandi' })), 'pasif: Emir beklemede');
+  });
+  test('kalkınca: yalnız bekletmenin kapattığı iş için söz söyler', () => {
+    const b = (ek: object = {}) => ({ beklemede: false, iz: iz({ kapatti: an, ...ek }) });
+    assert.equal(r({ beklemede: false }), null);
+    assert.equal(r({ beklemede: false, iz: iz({ hata: 'ORN', sonrakiDeneme: an }) }), null);
+    assert.match(kisa(r(b()))!, /^sirada: .*açılacak/);
+    assert.match(kisa(r(b(), {}, { baglantiAcik: false }))!, /^sirada: .*bağlantısı açılınca/);
+    assert.match(kisa(r(b({ hata: 'ORN ret', sonrakiDeneme: an })))!, /^guncelleme-bekliyor: .*açılamadı: ORN ret/);
+    assert.match(kisa(r(b(), {}, { anaFark: 'Adet 40 → 50' }))!, /^degisti: Adet 40 → 50/);
+    assert.match(kisa(r(b(), {}, { anaFark: 'Adet 40 → 50', istek: true }))!, /^sirada: /);
+    assert.equal(kisa(r(b(), { durum: 'hata', sonHata: 'ORN ret' }, { anaFark: 'Adet 40 → 50' })), "durdu: Bekletme kalktı, SmartES'te açılamadı: ORN ret");
+    assert.match(kisa(r(b(), { durum: 'hata', sonHata: 'ORN ağ', sonrakiDeneme: an }))!, /^guncelleme-bekliyor: .*ORN ağ/);
+  });
+});
+
+describe('5410 beklemedeki emir SmartES\'te (gerçek PostgreSQL, sahte SmartES)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let sahte: SahteSmartes;
+  let [yonetici, kararliEmir] = ['', 0];
+  let [yoneticiId, projeId, tipId, merkezId, sayac] = [0, 0, 0, 0, 0];
+  let oncekiCozucu: ReturnType<typeof degisiklikKarariCozucusuKaydet> = null;
+  let simdi = Date.parse('2026-11-02T08:00:00Z');
+  interface IsEmri { id: number; no: string; stok: string; adet: number; pasif: boolean; bitti: boolean; erp: string; tarih: Date }
+  let isler: IsEmri[] = [];
+  let calismalar: Satir[] = [];
+  const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
+  const kimlik = async <T extends object = { id: number }>(sql: string, deger: unknown[] = []): Promise<T> => (await o().sahip.tek<T>(sql, deger))!;
+  async function tamam<T = unknown>(yol: string, govde: unknown = {}): Promise<T> {
+    const c = await app.inject({ method: 'POST', url: `/api${yol}`, headers: { cookie: yonetici, 'istek-kimligi': randomUUID() }, payload: govde as object });
+    assert.equal(c.statusCode, 200, `${yol}: ${c.body}`);
+    return c.json();
+  }
+  const ayar = (anahtar: string, deger: unknown) => tamam(`/ayarlar/${anahtar}/degistir`, { deger });
+  let turOrtami: TurOrtami;
+  const istemci = () => turOrtami.istemci;
+  // Bütün gönderim işi: kapatma, bekletme, gönderim ve bağ güncellemesi canlıdaki sırasıyla.
+  const tur = async (): Promise<void> => {
+    simdi += 6 * DK;
+    gonderimTetiginiSifirla(() => new Date(simdi));
+    await gonderimTiki(o().vt, () => new Date(simdi), turOrtami);
+  };
+  // Yalnız olay ya da tur tetiklediyse koşar; 5 dakikalık yedek aralık dolmamıştır.
+  const tetikli = async (): Promise<void> => { simdi += 20_000; await gonderimTiki(o().vt, () => new Date(simdi), turOrtami); };
+  const yazmalar = () => sahte.cagrilar.filter((c) => /Create|Update|Delete/.test(c.metot)).map((c) => [c.parametreler['WorkOrdersNo'], c.parametreler['IsPassive'], c.parametreler['Quantity']]);
+  // Dokunulmayacak iş için SmartES her turda yeniden okunmaz.
+  const okumalar = () => sahte.cagrilar.filter((c) => c.metot === 'WorkordersList').length;
+  const gonder = (isEmirleri: number[]) => o().vt.tx((db) => gonderimIste(db, yoneticiId, isEmirleri, istemci(), new Date(simdi)));
+  const onizle = async (emirId: number) => (await o().vt.tx((db) => gonderimOnizle(db, emirId, istemci(), new Date(simdi)))).adimlar;
+  const rozet = async (emirId: number): Promise<SmartesEmirDurumlariCevabi['emirler'][number]> => (await o().vt.tx((db) => emirDurumlari(db, [emirId], istemci()))).emirler[0]!;
+  const adimRozetleri = async (emirId: number) => (await rozet(emirId)).adimlar.map((a) => a.durum ?? a.gonderilmez);
+  const beklet = (emirId: number) => tamam(`/uretim-emirleri/${String(emirId)}/beklet`, { neden: 'malzeme' });
+  const kaldir = (emirId: number) => tamam(`/uretim-emirleri/${String(emirId)}/bekletme-kaldir`);
+  const kaldirVarsa = async (emirId: number) => { if ((await rozet(emirId)).adimlar.some((a) => a.beklemede)) await kaldir(emirId); };
+  const adetYaz = (emirId: number, adet: number) => o().sahip.sorgu('UPDATE uretim_emri SET adet = $2 WHERE id = $1', [emirId, adet]);
+  const iz = (isEmriId: number) => o().sahip.tek<{ kapatti: Date | null; hata: string | null }>('SELECT kapatti, hata FROM smartes_bekletme WHERE is_emri_id = $1', [isEmriId]);
+  const istekDurumu = async (isEmriId: number) => (await o().sahip.tek<{ durum: string }>("SELECT durum FROM smartes_istek WHERE is_emri_id = $1 AND islem = 'gonder' ORDER BY id DESC LIMIT 1", [isEmriId]))?.durum;
+  const kayitli = (isEmriId: number): IsEmri => isler.find((x) => x.erp === String(isEmriId))!;
+  const baslat = (emirId: number, isEmriId: number) => o().vt.tx((db) => smartesHareketi(db, yoneticiId, emirId, isEmriId, { tur: 'baslat', an: new Date(simdi - SAAT).toISOString() }, ++sayac));
+
+  async function kur(adimSayisi = 1): Promise<{ id: number; adimlar: number[] }> {
+    sayac += 1;
+    const istasyonId = (await tamam<{ id: number }>('/istasyonlar', { kod: `ORBI${String(sayac)}`, ad: 'ORN istasyon', isMerkeziId: merkezId, tip: 'talasli' })).id;
+    const makineId = (await kimlik('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $1, $2) RETURNING id', [`ORBM${String(sayac)}`, istasyonId])).id;
+    await tamam('/smartes/eslemeler/ata', { tur: 'istasyon', tmiId: istasyonId, smartesKod: `ORBS${String(sayac)}`, surum: null });
+    await o().sahip.sorgu("UPDATE istasyon SET sayim_kaynagi = 'smartes', sayim_kaynagi_gecerlilik = '2026-01-01' WHERE id = $1", [istasyonId]);
+    const kart = (await kimlik<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'mamul', 'ORB-', $2, 'aktif', $3, $4, $4) RETURNING no`, [`orb-${String(sayac)}`, sayac, JSON.stringify({ id: `orb-${String(sayac)}`, com: { ad: 'ORN flanş' } }), yoneticiId])).no;
+    const revizyon = (await kimlik("INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', 'A', $2) RETURNING id", [kart, yoneticiId])).id;
+    const { uretimEmriId, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, (await kullaniciYukle(db, yoneticiId))!, {
+      projeId, malzemeNo: kart, adet: 40, teslim: '2027-01-20', kaynakRotaRevizyonId: revizyon,
+      isEmirleri: Array.from({ length: adimSayisi }, (_, n) => ({
+        sira: n + 1, opNo: (n + 1) * 10, ad: `Adım ${String(n + 1)}`, operasyonTipiId: tipId, kaynak: { tur: 'makine' as const, id: makineId }, ayarSuresiDk: '12.5', birimSureDk: '1.5',
+        terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+      })),
+    }));
+    return { id: uretimEmriId, adimlar: [...isEmriIdleri] };
+  }
+  async function gonderilmis(adimSayisi = 1) {
+    const e = await kur(adimSayisi);
+    await gonder(e.adimlar);
+    for (let n = 0; n < adimSayisi; n += 10) await tur();
+    assert.deepEqual(new Set(await adimRozetleri(e.id)), new Set(['gonderildi']));
+    sahte.cagrilar.length = 0;
+    return e;
+  }
+
+  before(async () => {
+    ortam = await testVeritabaniKur('smartes_bekletme');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN yönetici', kullaniciAdi: 'eb-yonetici', parola: PAROLA }));
+    yonetici = String((await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'eb-yonetici', parola: PAROLA } })).headers['set-cookie']).split(';')[0] ?? '';
+    projeId = (await kimlik("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORNEB.1', 'ORN proje', $1) RETURNING id", [yoneticiId])).id;
+    merkezId = (await tamam<{ id: number }>('/is-merkezleri', { kod: 'ORNEB', ad: 'ORN merkez' })).id;
+    tipId = (await kimlik("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('ORBFR', 'ORN frezeleme', 'TAL') RETURNING id")).id;
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORB-', 0) ON CONFLICT (onek) DO NOTHING");
+    oncekiCozucu = degisiklikKarariCozucusuKaydet(async (_db, idler) => (idler.includes(kararliEmir) ? [{ uretimEmriId: kararliEmir, no: 'ORN-DE-1', yayin: new Date(simdi).toISOString(), kisiId: yoneticiId, etki: 'bekliyor' }] : []));
+  });
+  after(async () => { degisiklikKarariCozucusuKaydet(oncekiCozucu); await app?.close(); await ortam?.kaldir(); });
+  beforeEach(async () => {
+    sahte = await sahteSmartesAc();
+    [isler, calismalar, kararliEmir] = [[], [], 0];
+    turOrtami = {
+      istemci: smartesIstemcisiKur({ adres: sahte.adres, adAlani: VARSAYILAN_AD_ALANI }, { bekle: async () => {}, istekSuresiMs: 5000, listeSuresiMs: 5000, anlikSuresiMs: 5000 }),
+      saat: () => new Date(simdi), okumalar: yeniOkumaBellegi(), bekleyenler: yeniBekleyenBellegi(),
+    };
+    sahte.isleyiciler.set('OperationList', () => tablo(Array.from({ length: 30 }, (_, n) => ({ CODE: `ORBFR${String((n + 1) * 10)}`, NAME: 'ORN' }))));
+    sahte.isleyiciler.set('StocksList', () => tablo([{ ID: '1', STOCK_NO: 'ORN-SK', STOCK_DESCRIPTION: 'ORN' }, ...isler.map((x) => ({ ID: String(x.id), STOCK_NO: x.stok, STOCK_DESCRIPTION: 'ORN mil' }))]));
+    // Canlıdaki gibi listeyi planlanan başlangıcıyla süzer.
+    sahte.isleyiciler.set('WorkordersList', (p) => tablo(isler.filter((x) => (p['WorkOrderNo'] ?? '') === '' || x.no.includes(p['WorkOrderNo']!))
+      .filter((x) => smartesTarihi(x.tarih) >= p['StartDate']! && smartesTarihi(x.tarih) <= p['EndDate']!).map((x) => ({
+        ID: String(x.id), WORKORDER_NO: x.no, TRACKING_NO: 'ORN-TAKIP', STOCK_ID: String(x.id), STOCK_INFORMATION: `${x.stok} - ORN mil`, WORKSTATION_INFORMATION: 'ORNS - ORN istasyon', OPERATION_INFORMATION: 'ORBFR10 - ORN op',
+        MACHINE_INFORMATION: 'ORNM1 - ORN tezgah', WORKORDER_DATE: smartesTarihi(x.tarih), DELIVERY_DATETIME: '2027-01-20T00:00:00+03:00', TOTAL_QUANTITY: String(x.adet), PRODUCED_QUANTITY: '0',
+        MULTIPLIER: '2', DESCRIPTION: 'ORN açıklama', PRIORITY: '3', PRIORITY2: '1', ISQUALITYCONTROL: 'true', ERP_ID: x.erp, ROUTE_CODE: 'ORN-R', ESTIMATED_PREPARATION_TIME: '60', ESTIMATED_RUN_TIME: '30', ESTIMATED_RESET_TIME: '5',
+        ISDONE: String(x.bitti), ISPASSIVE: String(x.pasif),
+      }))));
+    sahte.isleyiciler.set('WorkOrdersCreateUpdate', (p) => {
+      const x = isler.find((y) => y.no === p['WorkOrdersNo']);
+      const g = { adet: Number(p['Quantity']), bitti: p['IsDone'] === 'true', pasif: p['IsPassive'] === 'true' };
+      if (x === undefined) isler.push({ id: 90_000 + isler.length, no: p['WorkOrdersNo']!, stok: p['StockNo']!, erp: p['ErpID'] ?? '', tarih: new Date(simdi), ...g });
+      else Object.assign(x, g);
+      return { tur: 'skaler', etkilenen: 1 };
+    });
+    sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(calismalar));
+    simdi += GUN;
+    await ayar('smartes.baglanti', true);
+    await ayar(BEKLETME_AYARI, true);
+  });
+  // Bir testin emri ötekinin turuna girmesin.
+  afterEach(async () => {
+    await sahte.kapat();
+    await ayar('smartes.gonderim-kipi', 'elle');
+    await o().sahip.sorgu("DELETE FROM smartes_esleme WHERE tur = 'istasyon'");
+    await o().sahip.sorgu('DELETE FROM smartes_giden');
+    await o().sahip.sorgu('DELETE FROM smartes_istek');
+  });
+
+  for (const yansir of [true, false]) {
+    test(`A1, A2: beklemedeki emrin gitmemiş adımı gönderilemez; önceden verilmiş istek açık kalır, bekletme kalkınca gider (ayar ${yansir ? 'açık' : 'kapalı'})`, async () => {
+      await ayar(BEKLETME_AYARI, yansir);
+      const e = await kur(2);
+      await gonder([e.adimlar[0]!]);
+      await beklet(e.id);
+      await tur();
+      assert.deepEqual([yazmalar(), await istekDurumu(e.adimlar[0]!)], [[], 'bekliyor']);
+      const r = await rozet(e.id);
+      assert.deepEqual([r.toplam.gonderilmez, r.adimlar.map((a) => [a.durum, a.gonderilmez, a.beklemede, a.neden])],
+        ['beklemede', [[null, 'beklemede', true, 'Emir beklemede; bekletme kalkınca gider'], [null, 'beklemede', true, 'Emir beklemede; bekletme kalkınca gönderin']]]);
+      assert.deepEqual((await onizle(e.id)).map((a) => [a.hal, a.neden]), [['gitmez', 'Emir beklemede; bekletme kalkınca gider'], ['gitmez', 'Emir beklemede; bekletme kalkınca gönderin']]);
+      await assert.rejects(gonder([e.adimlar[1]!]), /Emir beklemede/);
+      await kaldir(e.id);
+      await tur();
+      assert.deepEqual([yazmalar().length, await istekDurumu(e.adimlar[0]!), await adimRozetleri(e.id)], [1, 'tamam', ['gonderildi', 'gonderilmedi']]);
+    });
+  }
+
+  test('A3: otomatik kipte beklemedeki emir gitmez, bekletme kalkınca gider', async () => {
+    await ayar('smartes.gonderim-kipi', 'otomatik');
+    const e = await kur();
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([yazmalar(), await adimRozetleri(e.id)], [[], ['beklemede']]);
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual([yazmalar().length, await adimRozetleri(e.id)], [1, ['gonderildi']]);
+  });
+
+  for (const kip of ['elle', 'otomatik']) {
+    test(`A4, A13 (${kip}): gönderilmiş iş SmartES'in o anki değerleriyle pasif olur, bekletme kalkınca açılır; her geçişte tek çağrı`, async () => {
+      const e = await gonderilmis();
+      await ayar('smartes.gonderim-kipi', kip);
+      kayitli(e.adimlar[0]!).adet = 38;
+      const { no } = kayitli(e.adimlar[0]!);
+      for (const _ of [1, 2]) {
+        sahte.cagrilar.length = 0;
+        await beklet(e.id);
+        assert.deepEqual(await adimRozetleri(e.id), ['sirada']);
+        await tur();
+        await tur();
+        assert.deepEqual(yazmalar(), [[no, 'true', '38']]);
+        const [a] = (await rozet(e.id)).adimlar;
+        assert.deepEqual([a!.durum, a!.neden, a!.beklemede], ['pasif', 'Emir beklemede; bekletme kalkınca açılır', true]);
+        await kaldir(e.id);
+        assert.match((await rozet(e.id)).adimlar[0]!.neden ?? '', /açılacak/);
+        await tur();
+        await tur();
+        assert.deepEqual(yazmalar(), [[no, 'true', '38'], [no, 'false', '38']]);
+        assert.deepEqual([await adimRozetleri(e.id), await iz(e.adimlar[0]!)], [['gonderildi'], null]);
+      }
+    });
+  }
+
+  test('ayar kapalıyken gönderilmiş işe dokunulmaz, rozet açık kaldığını yazar; ayar açılınca bekleyen emir pasif olur', async () => {
+    await ayar(BEKLETME_AYARI, false);
+    const e = await gonderilmis();
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([yazmalar(), await adimRozetleri(e.id)], [[], ['acik-kaldi']]);
+    await ayar(BEKLETME_AYARI, true);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id)], [true, ['pasif']]);
+    // Ayar kapatılınca yeni bekletmeye dokunulmaz, CORE'un kapattığı iş yine açılır.
+    await ayar(BEKLETME_AYARI, false);
+    const yeni = await kur();
+    await gonder(yeni.adimlar);
+    await tur();
+    await beklet(yeni.id);
+    await tur();
+    assert.equal(kayitli(yeni.adimlar[0]!).pasif, false);
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id)], [false, ['gonderildi']]);
+  });
+
+  test('Ş1: haftaya ve geçen ay planlı iş de pasif olur', async () => {
+    const e = await gonderilmis(2);
+    kayitli(e.adimlar[0]!).tarih = new Date(simdi + 7 * GUN);
+    kayitli(e.adimlar[1]!).tarih = new Date(simdi - 45 * GUN);
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([isler.map((x) => x.pasif), await adimRozetleri(e.id)], [[true, true], ['pasif', 'pasif']]);
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual([isler.map((x) => x.pasif), await adimRozetleri(e.id)], [[false, false], ['gonderildi', 'gonderildi']]);
+  });
+
+  test('Ş1: SmartES\'te bitmiş, önceden pasif, bulunamayan ya da çift kayda dokunulmaz; önceden pasif olan kalkınca açılmaz', async () => {
+    const e = await gonderilmis(4);
+    const [bitmis, pasif, yok, cift] = e.adimlar.map(kayitli);
+    bitmis!.bitti = true;
+    pasif!.pasif = true;
+    isler.push({ ...cift!, id: 95_000, erp: '' });
+    isler = isler.filter((x) => x !== yok);
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual(yazmalar(), []);
+    assert.deepEqual(await adimRozetleri(e.id), ['durdu', 'pasif', 'acik-kaldi', 'acik-kaldi']);
+    assert.deepEqual((await rozet(e.id)).adimlar.slice(2).map((a) => a.neden), [
+      'Emir beklemede; SmartES\'te pasife alınamadı: SmartES\'te bulunamadı', 'Emir beklemede; SmartES\'te pasife alınamadı: SmartES\'te aynı numaralı birden çok kayıt var']);
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual([yazmalar(), pasif!.pasif, await iz(e.adimlar[1]!), await adimRozetleri(e.id)], [[], true, null, ['gonderildi', 'gonderildi', 'gonderildi', 'gonderildi']]);
+  });
+
+  test('A5, A14: başlamış adıma dokunulmaz; beklerken başlayan adım yeniden açılır', async () => {
+    const e = await gonderilmis(2);
+    await baslat(e.id, e.adimlar[0]!);
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([isler.map((x) => x.pasif), await adimRozetleri(e.id)], [[false, true], ['gonderildi', 'pasif']]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [e.adimlar[1]]);
+    await tur();
+    assert.deepEqual([isler.map((x) => x.pasif), await adimRozetleri(e.id)], [[false, false], ['gonderildi', 'gonderildi']]);
+  });
+
+  test('A6, Ş2: SmartES\'te çalışma sürerken pasife alınmaz, bitince alınır; CORE\'daki eski açık satır engel olmaz, okunamazsa atlanır', async () => {
+    const e = await gonderilmis();
+    const { no } = kayitli(e.adimlar[0]!);
+    await o().sahip.sorgu("INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, baslangic, ham, ilk_okuma, son_okuma) VALUES (7001, $1, now() - interval '9 days', '{}', now(), now())", [no]);
+    const surer: Satir = { WORKORDER_STATUS_ID: '7002', WORKORDER_NO: no, MACHINE_CODE: 'ORNM', START_DATETIME: smartesTarihi(new Date(simdi - SAAT)) };
+    calismalar = [surer];
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([yazmalar(), (await rozet(e.id)).adimlar.map((a) => [a.durum, a.neden])], [[], [['acik-kaldi', `Emir beklemede; ${CALISMA_SURUYOR}`]]]);
+    sahte.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'fault', ileti: 'ORN çalışma' }));
+    await tur();
+    assert.deepEqual(yazmalar(), []);
+    assert.match((await rozet(e.id)).toplam.neden ?? '', /ORN çalışma/);
+    sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo([{ ...surer, END_DATETIME: smartesTarihi(new Date(simdi)) }]));
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id)], [true, ['pasif']]);
+  });
+
+  test('A7: beklerken adedi değişen iş elle kipte eski adetle açılmaz, "Değişti" yazar; gönderince yeni adetle açılır', async () => {
+    const e = await gonderilmis();
+    await beklet(e.id);
+    await tur();
+    await adetYaz(e.id, 50);
+    await kaldir(e.id);
+    await tur();
+    const r = await rozet(e.id);
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, r.toplam.durum, r.toplam.neden], [true, 'degisti', 'Adet 40 → 50; bekletmede pasife alındı, gönderince açılır']);
+    assert.ok(r.toplam.neden!.length <= ROZET_NEDENI_AZAMI);
+    await gonder(e.adimlar);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, kayitli(e.adimlar[0]!).adet, await adimRozetleri(e.id), await iz(e.adimlar[0]!)], [false, 50, ['gonderildi'], null]);
+  });
+
+  test('A8: otomatik kipte beklerken adedi değişen iş yeni adediyle, tek çağrıyla açılır', async () => {
+    const e = await gonderilmis();
+    await ayar('smartes.gonderim-kipi', 'otomatik');
+    await beklet(e.id);
+    await adetYaz(e.id, 50);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, kayitli(e.adimlar[0]!).adet], [true, 40]);
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual(yazmalar().map(([, pasif, adet]) => [pasif, adet]), [['true', '40'], ['false', '50']]);
+    assert.deepEqual([await adimRozetleri(e.id), await iz(e.adimlar[0]!)], [['gonderildi'], null]);
+  });
+
+  for (const kip of ['elle', 'otomatik']) {
+    test(`A9 (${kip}): cevabı gelmeyen pasife alma SmartES'te işlediyse iş açılır, işlemediyse çağrı atılmaz, bekletme sürüyorsa ikinci kez yazılmaz`, async () => {
+      const asil = sahte.isleyiciler.get('WorkOrdersCreateUpdate')!;
+      for (const [isledi, surer] of [[true, false], [false, false], [true, true]]) {
+        const e = await gonderilmis();
+        await ayar('smartes.gonderim-kipi', kip);
+        const is = kayitli(e.adimlar[0]!);
+        sahte.isleyiciler.set('WorkOrdersCreateUpdate', (p, ek) => { if (isledi) asil(p, ek); return { tur: 'http', durum: 500, govde: 'x' }; });
+        await beklet(e.id);
+        await tur();
+        assert.deepEqual([is.pasif, await adimRozetleri(e.id)], [isledi, ['acik-kaldi']]);
+        sahte.isleyiciler.set('WorkOrdersCreateUpdate', asil);
+        sahte.cagrilar.length = 0;
+        if (!surer) await kaldir(e.id);
+        simdi += SAAT;
+        await tur();
+        const beklenen = surer ? [[], true, ['pasif']] : [isledi ? [[is.no, 'false', '40']] : [], false, ['gonderildi']];
+        assert.deepEqual([yazmalar().filter(([no]) => no === is.no), is.pasif, await adimRozetleri(e.id)], beklenen);
+        assert.equal(await iz(e.adimlar[0]!) !== null, surer);
+        await kaldirVarsa(e.id);
+        await tur();
+        await ayar('smartes.gonderim-kipi', 'elle');
+      }
+    });
+  }
+
+  test('T1: SmartES açmazsa (ret, "tamam" deyip pasif bırakma, cevapsız) iz durur, nedeni yazılır, yeniden denenir', async () => {
+    const asil = sahte.isleyiciler.get('WorkOrdersCreateUpdate')!;
+    const e = await gonderilmis();
+    await beklet(e.id);
+    await tur();
+    await kaldir(e.id);
+    for (const [cevap, neden] of [
+      [{ tur: 'skaler', etkilenen: 0, hata: 'ORN ret' }, /açılamadı: .*ORN ret/], [{ tur: 'skaler', etkilenen: 1 }, /açılamadı: .*pasif kaldı/], [{ tur: 'http', durum: 500, govde: 'x' }, /açılamadı: /],
+    ] as const) {
+      sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => cevap);
+      simdi += SAAT;
+      await tur();
+      const { toplam } = await rozet(e.id);
+      assert.equal(toplam.durum, 'guncelleme-bekliyor');
+      assert.match(toplam.neden ?? '', neden);
+      assert.notEqual((await iz(e.adimlar[0]!))?.kapatti ?? null, null);
+    }
+    sahte.isleyiciler.set('WorkOrdersCreateUpdate', asil);
+    simdi += SAAT;
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id)], [false, ['gonderildi']]);
+  });
+
+  for (const kip of ['elle', 'otomatik']) {
+    test(`T2 (${kip}): rotasız emrin gönderilmiş işi de pasif olur ve bekletme kalkınca açılır`, async () => {
+      const e = await gonderilmis();
+      await o().sahip.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = NULL WHERE id = $1', [e.id]);
+      await ayar('smartes.gonderim-kipi', kip);
+      assert.deepEqual((await emirAdimlari(o().vt, [e.id])).map((a) => a.rotasiz), [true]);
+      await beklet(e.id);
+      await tur();
+      assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id), (await onizle(e.id)).map((a) => a.neden)], [true, ['pasif'], [`Emir beklemede; bekletme kalkınca ${kip === 'elle' ? 'gönderin' : 'gider'}`]]);
+      await kaldir(e.id);
+      await tur();
+      assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id)], [false, ['gonderildi']]);
+    });
+
+    test(`T3 (${kip}): haftaya planlı işin adedi beklerken değiştiyse yeni adetle açılır, SmartES'teki süresi korunur`, async () => {
+      const e = await gonderilmis();
+      kayitli(e.adimlar[0]!).tarih = new Date(simdi + 7 * GUN);
+      await ayar('smartes.gonderim-kipi', kip);
+      await beklet(e.id);
+      await tur();
+      await adetYaz(e.id, 50);
+      await kaldir(e.id);
+      if (kip === 'elle') await gonder(e.adimlar);
+      sahte.cagrilar.length = 0;
+      await tur();
+      assert.deepEqual([kayitli(e.adimlar[0]!).pasif, kayitli(e.adimlar[0]!).adet, await adimRozetleri(e.id)], [false, 50, ['gonderildi']]);
+      const yazma = sahte.cagrilar.find((c) => c.metot === 'WorkOrdersCreateUpdate')!;
+      assert.ok(Object.entries(yazma.parametreler).some(([ad, d]) => /Time|Duration/.test(ad) && Number(d) === 30), JSON.stringify(yazma.parametreler));
+    });
+  }
+
+  test('T5: ilk gönderimi cevapsız kalmış iş SmartES\'te açıldıysa pasife alınır, açılmadıysa beklemede yazar; kalkınca istekle açılır', async () => {
+    const asil = sahte.isleyiciler.get('WorkOrdersCreateUpdate')!;
+    for (const acildi of [true, false]) {
+      const e = await kur();
+      await gonder(e.adimlar);
+      sahte.isleyiciler.set('WorkOrdersCreateUpdate', (p, ek) => { if (acildi) asil(p, ek); return { tur: 'http', durum: 500, govde: 'x' }; });
+      await tur();
+      sahte.isleyiciler.set('WorkOrdersCreateUpdate', asil);
+      await beklet(e.id);
+      sahte.cagrilar.length = 0;
+      await tur();
+      assert.deepEqual([yazmalar().map(([, p]) => p), await adimRozetleri(e.id)], acildi ? [['true'], ['pasif']] : [[], ['beklemede']]);
+      await kaldir(e.id);
+      simdi += SAAT;
+      await tur();
+      assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id), await iz(e.adimlar[0]!)], [false, ['gonderildi'], null]);
+    }
+  });
+
+  test('gönderilen yeni değeri SmartES reddederse iş pasif kalır ve ret nedeni görünür', async () => {
+    const e = await gonderilmis();
+    await beklet(e.id);
+    await tur();
+    await adetYaz(e.id, 50);
+    await kaldir(e.id);
+    await gonder(e.adimlar);
+    sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'skaler', etkilenen: 0, hata: 'ORN ret' }));
+    await tur();
+    const { toplam } = await rozet(e.id);
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, toplam.durum], [true, 'durdu']);
+    assert.match(toplam.neden ?? '', /^Bekletme kalktı, SmartES'te açılamadı: .*ORN ret/);
+  });
+
+  test('beklerken biten adım SmartES\'te pasif kalmaz, bitmiş olarak kapanır', async () => {
+    const e = await gonderilmis(2);
+    await beklet(e.id);
+    await tur();
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 40 WHERE id = $1", [e.adimlar[0]]);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).bitti, kayitli(e.adimlar[1]!).bitti, await iz(e.adimlar[0]!)], [true, false, null]);
+  });
+
+  test('K4: SmartES reddeder ya da iş açık kalırsa nedeni yazılır, bekleyip yeniden denenir', async () => {
+    const e = await gonderilmis();
+    const asil = sahte.isleyiciler.get('WorkOrdersCreateUpdate')!;
+    sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'skaler', etkilenen: 0, hata: 'ORN ret' }));
+    await beklet(e.id);
+    await tur();
+    assert.match((await rozet(e.id)).toplam.neden ?? '', /ORN ret/);
+    sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'skaler', etkilenen: 1 }));
+    await tur();
+    assert.match((await rozet(e.id)).toplam.neden ?? '', /açık kaldı/);
+    sahte.isleyiciler.set('WorkOrdersCreateUpdate', asil);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id)], [true, ['pasif']]);
+  });
+
+  test('K6: bekletme ve kaldırma gönderim işini hemen tetikler', async () => {
+    const e = await gonderilmis();
+    await tetikli();
+    await beklet(e.id);
+    await tetikli();
+    assert.equal(kayitli(e.adimlar[0]!).pasif, true);
+    await kaldir(e.id);
+    await tetikli();
+    assert.equal(kayitli(e.adimlar[0]!).pasif, false);
+  });
+
+  test('A10: pasife alınmadan kalkan bekletme SmartES\'e yazmaz', async () => {
+    const e = await gonderilmis();
+    await beklet(e.id);
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual([yazmalar(), await adimRozetleri(e.id)], [[], ['gonderildi']]);
+  });
+
+  test('A11: kişinin pasife aldığı iş bekletme kalkınca açılmaz (iki kip)', async () => {
+    const e = await gonderilmis();
+    await o().vt.tx((db) => kapatmaIste(db, yoneticiId, { islem: 'pasif', adimlar: [{ isEmriId: e.adimlar[0]!, no: kayitli(e.adimlar[0]!).no }], gerekce: null }, istemci()));
+    await tur();
+    await beklet(e.id);
+    await tur();
+    await kaldir(e.id);
+    await tur();
+    await ayar('smartes.gonderim-kipi', 'otomatik');
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, yazmalar().length, await adimRozetleri(e.id)], [true, 1, ['pasif']]);
+  });
+
+  test('A12: beklerken iptal edilen emrin izi silinir; elle kipte iptali geri alınan iş kendiliğinden açılmaz', async () => {
+    const e = await gonderilmis();
+    await beklet(e.id);
+    await tur();
+    assert.notEqual(await iz(e.adimlar[0]!), null);
+    await o().vt.tx(async (db) => emirIptalEt(db, (await kullaniciYukle(db, yoneticiId))!, e.id));
+    await tur();
+    assert.equal(await iz(e.adimlar[0]!), null);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', iptal = NULL WHERE id = $1", [e.id]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor' WHERE uretim_emri_id = $1", [e.id]);
+    await tur();
+    assert.equal(kayitli(e.adimlar[0]!).pasif, true);
+    // Emir hâlâ beklemededir: otomatik kip de açmaz.
+    await ayar('smartes.gonderim-kipi', 'otomatik');
+    await tur();
+    assert.equal(kayitli(e.adimlar[0]!).pasif, true);
+    await kaldir(e.id);
+    await tur();
+    assert.equal(kayitli(e.adimlar[0]!).pasif, false);
+  });
+
+  test('A15: değişiklik emri kararı bekleyen emir de beklemededir', async () => {
+    const [yeni, eski] = [await kur(), await gonderilmis()];
+    await gonder(yeni.adimlar);
+    kararliEmir = eski.id;
+    await tur();
+    assert.deepEqual([kayitli(eski.adimlar[0]!).pasif, await adimRozetleri(eski.id), await adimRozetleri(yeni.id)], [true, ['pasif'], ['gonderildi']]);
+    kararliEmir = 0;
+    await tur();
+    assert.equal(kayitli(eski.adimlar[0]!).pasif, false);
+  });
+
+  test('A16: 10\'dan çok adım hemen yinelenen turlarla kapanır', async () => {
+    const e = await gonderilmis(12);
+    await beklet(e.id);
+    await tur();
+    assert.equal(isler.filter((x) => x.pasif).length, 10);
+    await tetikli();
+    assert.equal(isler.filter((x) => x.pasif).length, 12);
+  });
+
+  test('A17: bağlantı kapalıyken çağrı atılmaz, rozet işin açık olduğunu yazar', async () => {
+    const e = await gonderilmis();
+    await ayar('smartes.baglanti', false);
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([sahte.cagrilar.length, (await rozet(e.id)).toplam.neden], [0, 'Emir beklemede; SmartES bağlantısı kapalı, iş orada açık']);
+  });
+
+  test('A18: SmartES okunamıyorsa hiçbir şey yazılmaz, neden rozettedir', async () => {
+    const e = await gonderilmis();
+    sahte.isleyiciler.set('WorkordersList', () => ({ tur: 'fault', ileti: 'ORN liste' }));
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual(yazmalar(), []);
+    assert.match((await rozet(e.id)).toplam.neden ?? '', /ORN liste/);
+  });
+
+  test('Ş3: iz yazılırken bekletme kalkmışsa çağrı atılmaz', async () => {
+    const e = await gonderilmis();
+    await beklet(e.id);
+    sahte.cagriOncesi = async (c) => { if (c.metot === 'WorkOrdersStatusList') { delete (sahte as { cagriOncesi?: unknown }).cagriOncesi; await kaldir(e.id); } };
+    await tur();
+    assert.deepEqual([yazmalar(), await iz(e.adimlar[0]!), await adimRozetleri(e.id)], [[], null, ['gonderildi']]);
+  });
+
+  test('Ş5: açık Gönder isteği pasife almayla kapanmaz, kalkınca bugünkü adetle gider; kişinin başka işlemine yol verir', async () => {
+    const e = await gonderilmis();
+    await adetYaz(e.id, 50);
+    await gonder(e.adimlar);
+    await beklet(e.id);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await istekDurumu(e.adimlar[0]!)], [true, 'bekliyor']);
+    await kaldir(e.id);
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, kayitli(e.adimlar[0]!).adet, await istekDurumu(e.adimlar[0]!), await iz(e.adimlar[0]!)], [false, 50, 'tamam', null]);
+
+    await adetYaz(e.id, 60);
+    await gonder(e.adimlar);
+    await beklet(e.id);
+    await o().vt.tx((db) => kapatmaIste(db, yoneticiId, { islem: 'pasif', adimlar: [{ isEmriId: e.adimlar[0]!, no: kayitli(e.adimlar[0]!).no }], gerekce: null }, istemci()));
+    assert.equal(await istekDurumu(e.adimlar[0]!), 'dustu');
+    await tur();
+    await adetYaz(e.id, 50);
+    await kaldir(e.id);
+    sahte.cagrilar.length = 0;
+    await tur();
+    assert.deepEqual([kayitli(e.adimlar[0]!).pasif, await adimRozetleri(e.id), okumalar()], [true, ['pasif'], 0]);
+  });
+
+  test('elle eşlenen iş pasife alınmaz, adedi beklerken gitmez; rozet elle pasife alın der', async () => {
+    const e = await kur();
+    const stok = (await kimlik<{ kod: string }>("SELECT 'ORB-' || lpad(k.sira_no::text, 5, '0') AS kod FROM uretim_emri u JOIN malzeme_katalog_karti k ON k.no = u.malzeme_no WHERE u.id = $1", [e.id])).kod;
+    isler = [{ id: 501, no: 'ORN-SF-1', stok, adet: 40, pasif: false, bitti: false, erp: 'ORN-ERP', tarih: new Date(simdi) }];
+    await o().vt.tx((db) => esle(db, yoneticiId, { isEmriId: e.adimlar[0]!, smartesId: 501, no: 'ORN-SF-1' }, istemci(), () => new Date(simdi)));
+    await adetYaz(e.id, 50);
+    await gonder(e.adimlar);
+    await beklet(e.id);
+    sahte.cagrilar.length = 0;
+    await tur();
+    assert.deepEqual([yazmalar(), isler[0]!.pasif, await adimRozetleri(e.id), okumalar()], [[], false, ['acik-kaldi'], 0]);
+    await kaldir(e.id);
+    await tur();
+    assert.equal(isler[0]!.adet, 50);
+  });
+});

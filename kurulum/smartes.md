@@ -35,6 +35,7 @@ Değerler `.env` dosyasına (depoya girmez) ya da sunucu servisinin ortamına ya
 SmartES'teki üretim verisi silinmez, değiştirilmez. Yazılan yalnız: planlı iş emrinin açılması ve
 güncellenmesi, biten ya da iptal edilen işin SmartES'te kapatılması. Üretim emrindeki SmartES menüsünden, yalnız kişi isteyince,
 iş pasife alınır; CORE'un açtığı ve hiç üretimi olmayan iş yönetici isteğiyle silinir (ADR 0013).
+"SmartES: beklemedeki emrin işini pasife alma" ayarı açıksa beklemedeki emrin başlamamış işi de pasife alınır ve bekletme kalkınca açılır.
 
 ## İş emri gönderimi: elle ya da otomatik
 
@@ -43,6 +44,15 @@ listedeki "SmartES'e gitmeyen" süzgecinden Gönder demeden gitmez. Biten ve ipt
 
 - Sürüm kurulunca: gönderilmeyi bekleyen işler ve bekleyen değişiklikler artık kendiliğinden gitmez; "SmartES'e gitmeyen" süzgecinde durur, oradan topluca gönderilir. SmartES'te açık olan işler açık kalır.
 - `Otomatik`e dönünce: bekleyen bütün işler ve değişiklikler ilk turda (en geç 5 dakika) gider. Dönmeden önce o süzgece bakın.
+
+## Beklemedeki emir
+
+- Beklemedeki emrin başlamamış adımı iki kipte de gönderilmez. Bekletmeden önce verilmiş Gönder isteği bekletme kalkınca bugünkü değerle gider.
+- Gönderilmiş ama başlamamış işin SmartES'te de beklemesi bir ayardır ve kapalı gelir. Açmadan önce SmartES'e gönderilmiş bir deneme işini menüden pasife alın, sonra yeniden açın; SmartES iki seferde de doğru görünüyorsa ayarı açın.
+- Ayar açılınca o an beklemede olan bütün emirlerin başlamamış işleri en geç 5 dakikada pasif olur. Kapatılırsa yeni iş pasife alınmaz; pasife alınmış olanlar bekletme kalkınca yine açılır.
+- Dokunulmayanlar: başlamış adım, SmartES'te çalışması süren iş, SmartES'ten elle eşlenen ya da alınan iş, kişinin kendisinin pasife aldığı iş.
+- SmartES bir işi pasife almaz ya da açmazsa nedeni rozetin yanında yazar ve sistem yeniden dener. Acele iş SmartES'ten elle açılır.
+- Eski sürüme dönmeden önce ayarı kapatın ve beklemedeki emirleri devam ettirip işlerin SmartES'te açıldığına bakın: eski sürüm bekletme için pasife alınmış işi kendiliğinden açmaz.
 
 ## Eşleme, pasife alma ve silme
 

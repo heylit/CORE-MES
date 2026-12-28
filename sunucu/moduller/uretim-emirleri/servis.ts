@@ -47,7 +47,7 @@ import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { gorunurUyari } from './operator-uyarilari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
-import { adimBittiBildir, adimYenidenAcildiBildir, ayirmayiGeriVer, type AyirmaSonucu, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
+import { adimBittiBildir, adimYenidenAcildiBildir, ayirmayiGeriVer, type AyirmaSonucu, emirBekletmesiDegistiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-siniri.ts';
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
@@ -867,6 +867,7 @@ export async function emirBeklet(db: Db, kisiId: number, id: number, g: BekletGo
   if (ihlal !== null) throw cakisma(ihlal);
   const not = g.not === undefined || g.not === '' ? null : g.not;
   await sorgular.bekletmeOlayiEkle(db, { uretimEmriId: id, olay: 'beklet', neden: g.neden, not, kisiId, an: await sorgular.anAl(db) });
+  await emirBekletmesiDegistiBildir(db, { uretimEmriId: id });
   return emirAyrintisi(db, id);
 }
 
@@ -875,6 +876,7 @@ export async function emirBekletmeKaldir(db: Db, kisiId: number, id: number): Pr
   const ihlal = bekletmeKaldirmaIhlali((await sorgular.aktifBekletmeler(db, [id])).length > 0);
   if (ihlal !== null) throw cakisma(ihlal);
   await sorgular.bekletmeOlayiEkle(db, { uretimEmriId: id, olay: 'devam', neden: null, not: null, kisiId, an: await sorgular.anAl(db) });
+  await emirBekletmesiDegistiBildir(db, { uretimEmriId: id });
   return emirAyrintisi(db, id);
 }
 
