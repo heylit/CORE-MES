@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, RequestItem } from './tipler.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { bolmeKapaliNedeni, bolunemezNedeni, bolunmusKarar } from './kalem-kalem.ts';
-import { viewApproval } from './roles.ts';
+import { bolmeKapaliNedeni, bolunemezNedeni, bolunmusTalep } from './kalem-kalem.ts';
 
 const kalem = (ek: Partial<RequestItem> = {}): RequestItem => ({ id: 'k1', name: 'Deneme kalem', spec: '', qty: 10, unit: 'adet', ...ek } as RequestItem);
 const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
@@ -31,36 +30,25 @@ describe('3442-5 bölme kuralları', () => {
     expect(bolmeKapaliNedeni(talep({ status: 'eval' }))).toBeNull();
   });
 
-  it('bölme kararı yeniden onaya gönderir: eski onaylar taşınmaz', () => {
+  it('Böl karar vermez: eski karar düşer, bölünen satırlar kendi tedarikçisine atanır, öteki kalem atanmaz', () => {
     const r = talep({
-      award: { mode: 'single', quoteId: 'qa', reason: '', by: 'Deneme', decidedAt: '2026-10-12',
-        approvals: [{ id: 'o1', at: 1, by: '8', name: 'Deneme Onaylayan', decision: 'reject', note: '' }] } as unknown as PurchaseRequest['award'],
+      items: [kalem(), kalem({ id: 'k2', name: 'Öteki kalem', qty: 3 })],
+      award: { mode: 'single', quoteId: 'qa', reason: '', by: 'Deneme', decidedAt: '2026-10-12', approvals: [] } as unknown as PurchaseRequest['award'],
     });
-    const { talep: n, metin } = bolunmusKarar(r, 'k1', { qa: 6, qb: 4 }, '');
-    expect(n.award?.approvals).toEqual([]);
-    expect(n.award?.mode).toBe('split');
-    expect(n.status).toBe('approval');
-    expect(metin).toContain('Karar onaya gönderildi');
+    const { talep: n, atama, metin } = bolunmusTalep(r, 'k1', { qa: 6, qb: 4 });
+    expect(n.award).toBeNull();
+    const [a, b] = n.items;
+    expect(n.items.map((x) => x.qty)).toEqual([6, 4, 3]);
+    expect(atama).toEqual({ [a!.id]: 'qa', [b!.id]: 'qb' });
+    expect(metin).toContain('Deneme kalem 10 → 6');
   });
 
-  it('onay ekranında bölünmüş kalem miktarıyla yazılır; tek satırlı kalem yalnız adıyla', () => {
-    const r = talep({ items: [kalem(), kalem({ id: 'k2', name: 'Öteki kalem', qty: 3 })], quotes: [
-      { id: 'qa', supplierId: '3', date: '2026-10-05', currency: 'TRY', prices: { k1: 100, k2: 50 } },
-      { id: 'qb', supplierId: '4', date: '2026-10-05', currency: 'TRY', prices: { k1: 120, k2: 55 } },
-    ] } as unknown as Partial<PurchaseRequest>);
-    const { talep: n } = bolunmusKarar(r, 'k1', { qa: 6, qb: 4 }, '');
-    document.body.innerHTML = `<div>${viewApproval(n)}</div>`;
-    const satirlar = [...document.querySelectorAll('.sa-oi-kars tbody th.sa-oi-kalem')].map((td) => td.textContent ?? '');
-    expect(satirlar.some((t) => t.includes('Deneme kalem 6 adet'))).toBe(true);
-    expect(satirlar.some((t) => t.includes('Deneme kalem 4 adet'))).toBe(true);
-    expect(satirlar.join(' ')).not.toMatch(/Öteki kalem \d/);
-    document.body.innerHTML = '';
-  });
-
-  it('pay tek tedarikçide kalırsa karar tek teklifli olur, kalem bölünmez', () => {
-    const { talep: n } = bolunmusKarar(talep(), 'k1', { qa: 10, qb: 0 }, '');
-    expect(n.award?.mode).toBe('single');
-    expect(n.award?.quoteId).toBe('qa');
-    expect(n.items!.map((x) => x.id)).toEqual(['k1']);
+  it('bölünen kalemin vadesi, termini, teslimat türü ve satır iskontosu iki satırda da kalır (5448)', () => {
+    const r = talep();
+    r.quotes[0]!.lineTerms = { k1: { disc: 5, lead: 12, pay: 60, term: 'Fabrikada teslim' } };
+    const { talep: n } = bolunmusTalep(r, 'k1', { qa: 6, qb: 4 });
+    const q = n.quotes[0]!;
+    expect(n.items.map((x) => q.lineTerms?.[x.id])).toEqual(Array(2).fill({ disc: 5, lead: 12, pay: 60, term: 'Fabrikada teslim' }));
+    expect(q.lineTerms).not.toHaveProperty('k1');
   });
 });

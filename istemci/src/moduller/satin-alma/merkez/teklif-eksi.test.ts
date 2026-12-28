@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, digerAyrintilariAc, dugmesi, girisDugmesi, ekranliBagla, etiketli, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, acikPencere, alan, bas, dugmesi, ekranliBagla, firmaIslemi, hucreyiAc, karsilastirma, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 
 const talep: Talep = {
   id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
@@ -42,40 +42,37 @@ async function ac(durum: Talep['durum']): Promise<{ kok: HTMLElement; kapat: () 
   talebiAc(talep.id);
   await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
   sekme(kok, 'quotes')!.click();
-  // 4442: Teklif adımı ortak teklif tablosudur; teklifler tablonun giriş kipinde tek seferde girilir.
-  // 4451: giriş tedarikçinin kendi düğmesiyle açılır.
-  await vi.waitFor(() => expect(girisDugmesi(kok, 'Örnek Kartlı Firma')).not.toBeNull());
-  bas(girisDugmesi(kok, 'Örnek Kartlı Firma')!);
+  await vi.waitFor(() => expect(karsilastirma(kok)).not.toBeNull());
   return { kok, kapat };
 }
-const FIYAT = 'Deneme kalem: Örnek Kartlı Firma birim fiyat';
-const cubuk = (kok: HTMLElement) => kok.querySelector('[aria-label="Teklif girişi"]');
+const FIRMA = 'Örnek Kartlı Firma';
+const kaydet = async () => { bas(dugmesi(acikPencere()!, 'Kaydet')!); await new Promise((bitti) => { setTimeout(bitti, 0); }); };
 
-describe('teklif tablosu eksi değer (TMI A5)', () => {
-  it('eksi fiyat sunucuya gitmez; tablo açık kalır, girilen değerler durur, hatalı hücre işaretlenir', async () => {
+describe('teklif girişinde sınır dışı değer (TMI A5)', () => {
+  it('kalem formu: eksi fiyat ve 100\'ü aşan iskonto sunucuya gitmez; form açık kalır, yazılanlar durur, hatalı kutu işaretlenir', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await vi.waitFor(() => expect(etiketli(kok, FIYAT)).not.toBeNull());
-    reactYaz(etiketli(kok, FIYAT)!, '-5');
-    bas(dugmesi(kok, 'Teklifi kaydet')!);
-    await new Promise((bitti) => { setTimeout(bitti, 0); });
+    hucreyiAc(kok, 'Deneme kalem', FIRMA);
+    reactYaz(alan(acikPencere()!, 'Birim fiyat')!, '-5');
+    await kaydet();
+    const fiyat = alan(acikPencere()!, 'Birim fiyat')!;
+    expect([fiyat.value, fiyat.getAttribute('aria-invalid')]).toEqual(['-5', 'true']);
+    reactYaz(fiyat, '12');
+    reactYaz(alan(acikPencere()!, 'İskonto %')!, '150');
+    await kaydet();
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
-    const ayni = etiketli(kok, FIYAT)!;
-    expect([ayni.value, ayni.getAttribute('aria-invalid'), cubuk(kok) !== null]).toEqual(['-5', 'true', true]);
+    expect(acikPencere()!.textContent).toContain('İskonto 100’ü aşamaz.');
+    expect([alan(acikPencere()!, 'Birim fiyat')!.value, alan(acikPencere()!, 'İskonto %')!.value]).toEqual(['12', '150']);
     kapat();
   });
-  it('100\'ü aşan iskonto sunucuya gitmez; girilenler durur, ileti çıkar', async () => {
+  it('teklif koşulları: 100\'ü aşan genel iskonto sunucuya gitmez; pencere açık kalır, neden yazar', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await vi.waitFor(() => expect(etiketli(kok, FIYAT)).not.toBeNull());
-    reactYaz(etiketli(kok, FIYAT)!, '12');
-    digerAyrintilariAc(kok);
-    await vi.waitFor(() => expect(etiketli(kok, 'Örnek Kartlı Firma: İskonto %')).not.toBeNull());
-    reactYaz(etiketli(kok, 'Örnek Kartlı Firma: İskonto %')!, '150');
-    bas(dugmesi(kok, 'Teklifi kaydet')!);
-    await new Promise((bitti) => { setTimeout(bitti, 0); });
+    firmaIslemi(kok, FIRMA, 'Teklif gir');
+    reactYaz(alan(acikPencere()!, 'Deneme kalem')!, '12');
+    reactYaz(alan(acikPencere()!, 'Genel iskonto %')!, '150');
+    await kaydet();
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
-    // İleti kaydet çubuğunda firma adıyla yazar (giriş kipinde bildirim balonu kaydet düğmesini örtmesin diye yok).
-    expect(cubuk(kok)?.textContent).toContain('Örnek Kartlı Firma: Yüzde 0 ile 100 arasında olur.');
-    expect([etiketli(kok, 'Örnek Kartlı Firma: İskonto %')!.value, etiketli(kok, FIYAT)!.value]).toEqual(['150', '12']);
+    expect(acikPencere()!.textContent).toContain('Yüzde 0 ile 100 arasında olur.');
+    expect([alan(acikPencere()!, 'Deneme kalem')!.value, alan(acikPencere()!, 'Genel iskonto %')!.value]).toEqual(['12', '150']);
     kapat();
   });
 });

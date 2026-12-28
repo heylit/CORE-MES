@@ -22,16 +22,3 @@ export function oneriPenceresiHTML(r: PurchaseRequest): string {
     <label class="f"><span>Gerekçe <small>— zorunlu</small></span><textarea id="oy-oneri-gerekce" rows="3" maxlength="2000" placeholder="Örn. ikinci tedarikçi vade ve termin olarak daha uygun"></textarea></label></div>
     <div class="mf"><button class="btn" data-act="close">Vazgeç</button><button class="btn bad" data-act="oneri-gonder">Öneriyle geri gönder</button></div>`;
 }
-
-/** Karar ekranının üstündeki "Onaylayanın önerisi" şeridi. */
-export function oneriSeridiHTML(r: PurchaseRequest, gizli: ReadonlySet<string>): string {
-  const o = sonOneri(r);
-  if (!o?.oneri || gizli.has(o.id)) return "";
-  const satirlar = Object.entries(o.oneri.atama).flatMap(([kalemId, teklifId]) => {
-    const it = (r.items ?? []).find((x) => x.id === kalemId), q = r.quotes.find((x) => x.id === teklifId);
-    return it && q ? [`<li><b>${esc(it.name)}</b>: ${esc(supName(q))}</li>`] : [];
-  });
-  return `<section class="callout sa-oy-oneri" data-sa-onay-onerisi><div class="row"><b>Onaylayanın önerisi</b><span class="small muted">${esc(o.name || "Onaylayan")}</span></div>
-    <p>${esc(o.oneri.gerekce)}</p><ul>${satirlar.join("")}</ul>
-    <div class="row"><button class="btn sm primary" data-act="kr-oneri-uygula" data-oneri="${o.id}">Öneriyi uygula</button><button class="btn sm ghost" data-act="kr-oneri-yok" data-oneri="${o.id}">Yok say</button><span class="xs muted">Uygulama matrisi doldurur; göndermek sizin kararınızdır.</span></div></section>`;
-}

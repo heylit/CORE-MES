@@ -26,6 +26,7 @@ function kur(talepler: PurchaseRequest[], ben = '7'): void {
   S.me = { id: ben, email: '', name: 'Deneme Onaycı' };
   bump();
 }
+const onayMetni = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
 const ciz = (html: string): HTMLElement => { const k = document.createElement('div'); k.innerHTML = html; return k; };
 
 beforeEach(() => kur([]));
@@ -55,9 +56,9 @@ describe('4420 talep onayı: hâl ve yetki', () => {
 
   it('4577: dört gözsüz onay geçmişte rozetle görünür (reddedilmiş talebin merkez ekranında geçmiş)', () => {
     const r = talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), { ...kayit(2, 'onay', 3), dortGozsuz: true }, kayit(3, 'gonder', 3), kayit(4, 'ret', 7, 'x')] });
-    expect(ciz(viewApproval(r)).querySelector('.sa-oy-gecmis')?.textContent).toContain('dört gözsüz');
+    expect(ciz(onayMetni(r)).querySelector('.sa-oy-gecmis')?.textContent).toContain('dört gözsüz');
     const o = talep('b', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'onay', 7), kayit(3, 'gonder', 3), kayit(4, 'ret', 7, 'x')] });
-    expect(ciz(viewApproval(o)).querySelector('.sa-oy-gecmis')?.textContent).not.toContain('dört gözsüz');
+    expect(ciz(onayMetni(o)).querySelector('.sa-oy-gecmis')?.textContent).not.toContain('dört gözsüz');
   });
 });
 
@@ -75,13 +76,13 @@ describe('4420 talep onayı: Onaylar ekranı', () => {
     kur([r]);
     for (const ben of ['7', '3']) {
       kur([r], ben);
-      const k = ciz(viewApproval(r));
+      const k = ciz(onayMetni(r));
       expect(k.querySelector('[data-act="talep-onayla"], [data-act="talep-reddet"], #tap-note')).toBeNull();
       expect(k.querySelector('[role="status"]')?.textContent).toBe('Talep onayı talebin sayfasında verilir; sayfa açılıyor.');
     }
     const ret = talep('b', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 9, 'birim yok', 'Deneme Müdür')] });
     kur([ret]);
-    const rk = ciz(viewApproval(ret));
+    const rk = ciz(onayMetni(ret));
     expect(rk.querySelector('[data-act="talep-onayla"]')).toBeNull();
     expect(rk.textContent).toContain('talep sahibinde düzeltiliyor');
     expect(rk.querySelector('.sa-oy-gecmis')?.textContent).toContain('Deneme 9 (vekaleten Deneme Müdür adına), ');
