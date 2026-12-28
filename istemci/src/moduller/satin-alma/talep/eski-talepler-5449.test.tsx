@@ -141,6 +141,29 @@ describe('5449: 500\'den eski talepler', () => {
     expect(nolar()).toEqual(['002', '003', '004', '005', '006']);
   });
 
+  it('yeni talep açılınca eskilere kayan talep kaybolmaz: açık sayfası kapanmaz, yeniden okunurken not "okunuyor" der', async () => {
+    kayitlar = Array.from({ length: 6 }, (_, i) => talep(i + 1));
+    const q = await ac();
+    bas('Eskileri de getir');
+    await waitFor(() => { expect(not()).toBe('Bütün talepler listede.'); });
+    fireEvent.click(screen.getByText('ST-ORN-003'));
+    await screen.findByRole('button', { name: /Taleplere dön/ });
+    kayitlar = [talep(0), ...kayitlar.map((t) => (t.no === 'ST-ORN-003' ? { ...t, baslik: 'ORN yeni konu' } : t))];
+    let birak = (): void => { /* eski sayfa istenince dolar */ };
+    engel = (sonra) => (sonra === 'ST-ORN-002' ? new Promise((r) => { birak = () => { r(json(cevapla(sonra, BOY))); }; }) : null);
+    act(() => { void q.invalidateQueries({ queryKey: ['satin-alma', 'taleplerim'] }); });
+    await waitFor(() => { expect(istekler).toContain('ST-ORN-002'); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 50); }); });
+    expect(screen.queryByText(/Talep listede bulunamadı/)).toBeNull();
+    bas(/Taleplere dön/);
+    await waitFor(() => { expect(not()).toMatch(/^Eski talepler okunuyor/); });
+    expect(nolar()).toEqual(['000', '001', '002', '003', '004', '005', '006']);
+    await act(async () => { birak(); });
+    await waitFor(() => { expect(not()).toBe('Bütün talepler listede.'); });
+    expect(nolar()).toEqual(['000', '001', '002', '003', '004', '005', '006']);
+    expect(screen.getByText('ORN yeni konu')).toBeTruthy();
+  });
+
   it('eski talebin sayfası açılır ve listeye dönünce eskiler yerindedir', async () => {
     kayitlar = Array.from({ length: 5 }, (_, i) => talep(i + 1));
     await ac();
