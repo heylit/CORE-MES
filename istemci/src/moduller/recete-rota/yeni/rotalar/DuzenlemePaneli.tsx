@@ -512,7 +512,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
         { k: 'mz', baslik: 'Malzeme', kisa: 'Malzeme', simge: 'box', ozet: ozetMz, sayi: a.ins.length, uyari: eksikSekmede('mz'), icerik: (<>
         <Bolme baslik={`Girenler (${String(a.ins.length)})`}>
           {a.ins.length > 0 ? (
-            <div className={`tc-rr1-qt tc-rr1-girenler${duzen ? '' : ' tc-rr1-girenler-salt'}`}>
+            <div className={`tc-rr1-qt tc-rr1-kalemler tc-rr1-girenler${duzen ? '' : ' tc-rr1-girenler-salt'}`}>
               <div className="tc-rr1-qtr tc-rr1-qtbas" aria-hidden="true">
                 <span>Malzeme</span><span>Miktar / 1 {birim || 'adet'}</span><span>Fire %</span>{duzen && <span />}
               </div>
@@ -550,7 +550,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
         )}
         <Bolme baslik={`Yan ürünler (${String(a.outs.length)})`}>
           {a.outs.length > 0 ? (
-            <div className="tc-rr1-qt">
+            <div className="tc-rr1-qt tc-rr1-kalemler">
               {a.outs.map((x, sira) => {
                 const ym = h.malzeme.get(x.itemId);
                 return (

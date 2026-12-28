@@ -10,7 +10,7 @@ import {
 import { adimCarpani, adimOnculleri, birlesebilenDallar, birlesenYaz, carpanYaz, dalliRota, dalYaz } from './kurallar.ts';
 import { hazirlikBolumu, hazirlikYaz, sureYaz, toplamdanBolum } from './kurallar.ts';
 import { adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, makineCevrimi, makineCevrimiYaz } from './kurallar.ts';
-import { hamGirdisiVar, hamOneriMiktari, onerilebilirKartlar } from './kurallar.ts';
+import { hamGirdisiVar, hamOneriMiktari, kartaDusenParca, onerilebilirKartlar } from './kurallar.ts';
 import { hizliAdim, hizliCozumle, hizliOneriler } from './kurallar.ts';
 import { adimAdi, topluSil, topluTasi, turKisa, yerelTur } from './kurallar.ts';
 import { catalFarki, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalHatasi, kolaEkle, kollariBirlestir, dalYerlesimi, katilanDalEkle, serbestDal, seritteKaydir, seritteYerlestir } from './kurallar.ts';
@@ -423,17 +423,38 @@ describe('hazırlık bölümü (1310 a)', () => {
 });
 
 describe('1709 hammadde önerisi (1726 a, 1727 a)', () => {
-  const o = { hamHacimMm3: 100_000, kesimEnMm: null, eksen: 'a' as const, yogunluk: 7.85, kesimBoyuMm: 44 };
-  it('miktar kartın biriminden: kg hacim x yoğunluk, m ve mm kesim boyu, adet 1; bilinmeyende null', () => {
+  const o = { form: 'cubuk' as const, olcu: { d: 30, l: 3000 } as Record<string, number>, hamHacimMm3: 100_000, kesimEnMm: null, eksen: 'a' as const, yogunluk: 7.85, kesimBoyuMm: 44, kesmeMm: 3 };
+  it('miktar kartın biriminden: kg hacim x yoğunluk, m ve mm kesim boyu; bilinmeyende null', () => {
     expect(hamOneriMiktari(o, 'kg')).toBe(0.785);
     expect(hamOneriMiktari(o, ' KG ')).toBe(0.785);
     expect(hamOneriMiktari(o, 'm')).toBe(0.044);
     expect(hamOneriMiktari(o, 'mm')).toBe(44);
-    expect(hamOneriMiktari(o, 'adet')).toBe(1);
     expect(hamOneriMiktari({ ...o, yogunluk: null }, 'kg')).toBeNull();
     expect(hamOneriMiktari({ ...o, kesimBoyuMm: null }, 'm')).toBeNull();
     expect(hamOneriMiktari(o, 'm²')).toBeNull();
     expect(hamOneriMiktari(o, null)).toBeNull();
+  });
+
+  it('adetli kartta miktar, bir çubuktan çıkan parçanın payıdır (5430)', () => {
+    const adet = (ek: Partial<Parameters<typeof hamOneriMiktari>[0]>) => hamOneriMiktari({ ...o, ...ek }, 'adet');
+    expect(kartaDusenParca(o)).toBe(68);
+    expect(adet({})).toBe(0.0147);
+    expect(adet({ kesimBoyuMm: 52 })).toBe(0.0175);
+    for (const form of ['altigen', 'lama', 'boru'] as const) expect(adet({ form, kesimBoyuMm: 300 })).toBe(0.1);
+    expect(adet({ kesimBoyuMm: 3000 })).toBe(1);
+    expect(adet({ kesimBoyuMm: 1600 })).toBe(1);
+    // Son parçadan sonra kesim yok: 2997 + 3 mm'lik tek parça ve 1498,5 + 3 mm'lik iki parça 3000 mm'den çıkar.
+    expect(adet({ kesimBoyuMm: 3003 })).toBe(1);
+    expect(adet({ kesimBoyuMm: 1501.5 })).toBe(0.5);
+    // Bir çubuğun bütün parçaları bir çubuğu aşmaz.
+    for (let k = 3; k <= 3000; k += 7) expect(adet({ kesimBoyuMm: k })! * kartaDusenParca({ ...o, kesimBoyuMm: k })!).toBeLessThanOrEqual(1 + 1e-9);
+  });
+  it('blok ve disk 1 adettir; levhada, boyu yazılmamış ya da kısa çubukta miktarı kullanıcı yazar', () => {
+    for (const form of ['blok', 'disk'] as const) expect(hamOneriMiktari({ ...o, form, olcu: {}, kesimBoyuMm: null }, 'adet')).toBe(1);
+    expect(hamOneriMiktari({ ...o, form: 'levha', olcu: { t: 3, w: 1500, l: 3000 } }, 'adet')).toBeNull();
+    expect(hamOneriMiktari({ ...o, olcu: { d: 30 } }, 'adet')).toBeNull();
+    expect(hamOneriMiktari({ ...o, kesimBoyuMm: 3004 }, 'adet')).toBeNull();
+    expect(hamOneriMiktari({ ...o, kesimBoyuMm: null }, 'adet')).toBeNull();
   });
 
   it('öneri rotada ham girdi yokken; listede olmayan, pasif ya da girdi olamayan kart önerilmez', () => {

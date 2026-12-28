@@ -86,6 +86,20 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
     assert.deepEqual(await istekler(x.e, x.hm), [3]);
   });
 
+  test('5437 T7: rafta duran hatalı ve red parçanın kesirli payı sayımın düşeceği kadardır; ayrı yuvarlamanın binde biri eksik sayılmaz', async () => {
+    const x = await hazirla({ adim: 2, statulu: [10], miktar: '0.0175', stok: '1', teslim: '0.175' });
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 2 })).durum, 200);
+    assert.deepEqual(await isMalzemesi(x.a.id, x.e, 10), [0.14, 0.14, 8, false]);
+    const red = await hatali(x.e, 2);
+    assert.deepEqual(await isMalzemesi(x.a.id, x.e, 10), [0.105, 0.105, 6, false]);
+    await karar(red.kayit, 'red');
+    assert.deepEqual(await isMalzemesi(x.a.id, x.e, 10), [0.105, 0.105, 6, false]);
+    await hatali(x.e, 5);
+    // Kalan 1 parça 0,018 ister, rafta 0,017 kalır; fark ayrılan parçaların yuvarlanmasındandır, sayım durmaz.
+    assert.deepEqual(await isMalzemesi(x.a.id, x.e, 10), [0.017, 0.017, 1, false], '5 bekleyen ve 2 red');
+  });
+
   test('4772 önceki adımdan gelen parça: kararı bekleyen ve red hatalı istasyondakinden bir kez düşer', async () => {
     const x = await ayriKur();
     await x.yap(x.e, 10);

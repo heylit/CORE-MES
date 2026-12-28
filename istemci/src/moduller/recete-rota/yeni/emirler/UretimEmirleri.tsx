@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { ELLE_SECILEN_TUR_ADLARI, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { EMIR_TURU_ADLARI, YENI_KAYIT_TUR_ADLARI, yeniKayitTuruMu } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -26,7 +26,7 @@ import {
 } from './kurallar.ts';
 
 const PROJELER_YOLU = '/projeler';
-const TUR_SECENEKLERI = ELLE_SECILEN_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
+const TUR_SECENEKLERI = YENI_KAYIT_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
 
 const URUN_ONEKI = 'urun:';
 
@@ -279,7 +279,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
   // 4924: ürün ve miktar yalnız çağıran verdiyse (sipariş, öneri) dolu gelir; kendiliğinden dolu gelen ürünle yanlış emir açılıyordu.
   const [f, setF] = useState<YeniFormDurumu>({
     urun: ilkUrun !== null && urunler.some((u) => u.id === ilkUrun) ? ilkUrun : '', miktar: ilkAdet !== null && /^\d+$/.test(ilkAdet) ? ilkAdet : '', baslangic: ilk, teslim: isGunuEkle(ilk, 9, tatiller), oncelik: '3', durum: 'serbest',
-    tur: ilkTur !== null && ilkTur in EMIR_TURU_ADLARI ? ilkTur : 'seri', not: '', rezerve: true, rota: ilkRota !== null && /^\d+$/.test(ilkRota) ? ilkRota : '', revizyonGerekcesi: '', parcaRev: '',
+    tur: ilkTur !== null && yeniKayitTuruMu(ilkTur) ? ilkTur : 'seri', not: '', rezerve: true, rota: ilkRota !== null && /^\d+$/.test(ilkRota) ? ilkRota : '', revizyonGerekcesi: '', parcaRev: '',
   });
   // 3657: miktar ve teslim önerisi; elle değiştirilen alan öneriyle ezilmez. Birden çok aday satırda kullanıcı seçene kadar öneri yoktur.
   // 4283: proje, sipariş satırı ve üretim çeşidi formda seçilir; köprü pencere açmadan bu seçimle gönderir.

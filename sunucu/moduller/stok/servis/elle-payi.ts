@@ -7,7 +7,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, istekiAdimlar, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
-import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, type EllePayi } from '../elle-payi-kurallar.ts';
+import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, tamBolunur, type EllePayi } from '../elle-payi-kurallar.ts';
 import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -85,6 +85,16 @@ export async function emirdeKullanilan(db: Db, uretimEmriId: number, malzemeId: 
 // denetimi ve malzeme isteği fireli ihtiyaçladır.
 export const firesizIhtiyac = async (db: Db, uretimEmriId: number): Promise<Map<number, bigint>> =>
   ihtiyacToplami(((await emirlerinFiresizIhtiyaci(db, [uretimEmriId])).get(uretimEmriId) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
+// Malzeme bu işler arasında bütün parça olarak mı bölünür (tamBolunur)? emirler: bölünen ile ondan doğanlar; hammaddeyi geçmiş parti reçetesinde
+// onu taşımaz.
+export async function tamBolunenler(db: Db, emirler: readonly number[], malzemeler: readonly number[]): Promise<(malzemeId: number) => boolean> {
+  const kartlar = await malzemeOzetleri(db, [...malzemeler]);
+  const adetli = malzemeler.filter((m) => tamBolunur(kartlar.get(m)?.birim ?? null, []));
+  if (adetli.length === 0) return () => false;
+  const girdiler = [...(await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())).values()].flatMap((b) => b.girdiler);
+  const tam = new Set(adetli.filter((m) => tamBolunur('adet', girdiler.filter((x) => x.malzemeNo === m).map((x) => x.miktar))));
+  return (m) => tam.has(m);
+}
 const hamIhtiyaci = async (db: Db, uretimEmriId: number): Promise<Map<number, bigint>> =>
   ihtiyacToplami(((await emirMalzemeIhtiyaci(db, uretimEmriId)) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
 
@@ -524,7 +534,7 @@ export async function elleHamPaylastir(
   if ((await sorgular.elleMalzemeleri(db, birim)).length === 0) return sonuc;
   await elleHavuzuKilidi(db, [g.uretimEmriId]);
   const malzemeler = [...new Set((await sorgular.elleMalzemeleri(db, birim)).map((x) => x.malzemeId))].sort((a, b) => a - b);
-  const kartlar = await malzemeOzetleri(db, malzemeler);
+  const tamMi = await tamBolunenler(db, [g.uretimEmriId, ...g.bolunenler.map((b) => b.emirId)], malzemeler);
   for (const malzemeId of malzemeler) {
     const ust = await hamDurumu(db, g.uretimEmriId, malzemeId, false);
     const elle = hamKullanilmayan(ust);
@@ -534,7 +544,7 @@ export async function elleHamPaylastir(
     if (ihtiyaclar.every((n) => n === 0n)) continue;
     // Ana iş elinde yalnız kendi parçasının gerektirdiğini tutar; fire payını da tutsa kol o kadarını stoktan çekerdi (5029).
     const paylar = ellePaylariBol({
-      ihtiyaclar, agirliklar: g.bolunenler.map((b) => b.adet), elle, ayrica: sifirdan(ust.firesiz - ust.sayilan), tamSayi: kartlar.get(malzemeId)?.birim?.toLocaleLowerCase('tr') === 'adet',
+      ihtiyaclar, agirliklar: g.bolunenler.map((b) => b.adet), elle, ayrica: sifirdan(ust.firesiz - ust.sayilan), tamSayi: tamMi(malzemeId),
     });
     await paylariYaz(db, g.bolunenler.map((b, i) => ({
       malzemeId, statuId: null, kaynakEmirId: g.uretimEmriId, hedefEmirId: b.emirId, miktar: paylar[i]!.elle, geri: false, neden: g.neden ?? 'İş bölündü', kisiId: g.kisiId,

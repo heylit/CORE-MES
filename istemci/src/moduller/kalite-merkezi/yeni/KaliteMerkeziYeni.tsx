@@ -28,8 +28,9 @@ const YENI_ISLER: readonly { anahtar: string; baslik: string; gorunum: KmGorunum
 ];
 
 // Ctrl K komutu ve kayıt araması (1238, 1230 a) adresle gelir: `?ac=<kimlik>` kaydı açar, `?yeni=1` yeni kaydı açar. Ön değer yalnız
-// "Yeni" listesinin verdiği alanlardır (tur, kod); kayıt ekranda onaylanır. Görünüm geçişi işleyince adres sorgusuz kalır.
-const ADRES_ON_ALANLARI = ['tur', 'kod'] as const;
+// "Yeni" listesinin (tur, kod) ve üretim emrindeki "Uygunsuzluk aç"ın (parcaNo, parcaAdi) verdiği alanlardır; kayıt
+// ekranda onaylanır. Görünüm geçişi işleyince adres sorgusuz kalır.
+const ADRES_ON_ALANLARI = ['tur', 'kod', 'parcaNo', 'parcaAdi'] as const;
 export function adrestenGecis(sorgu: string): KmGecis | null {
   const a = new URLSearchParams(sorgu);
   const ac = a.get('ac');

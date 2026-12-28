@@ -351,6 +351,34 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     }));
   });
 
+  it('5430: çubuktan kesilmiş parça bu formda da parçayla sayılır; 1 yazınca bir parçanın stok miktarı gider', async () => {
+    const DEPO: Kullanici = { id: 11, ad: 'Deneme Depo', islemler: ['stok.istek', 'stok.transfer'] };
+    const istekler = ciz({
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [
+        { malzemeId: 901, kod: 'HM-1', ad: 'Deneme mil', partiId: 8, partiEtiketi: 'TP-8', statuId: 7, miktar: '1.750', birAdet: 0.0175, hatali: [{ istasyonId: 1, ad: 'Torna 1', miktar: '0.175' }] },
+        { malzemeId: 901, kod: 'HM-1', ad: 'Deneme mil', partiId: 9, partiEtiketi: 'TP-9', statuId: null, miktar: '1.750' },
+      ] }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }),
+    }, KUTU, DEPO);
+    paneliAc({ sekme: 'et', teslim: { konumId: 5, malzemeId: 901, partiId: 8, statuId: 7 } });
+    await waitFor(() => expect(secimDegeri('Malzeme')).toBe('0'));
+    fireEvent.click(screen.getByRole('button', { name: 'Bir yere' }));
+    const kutu = screen.getByLabelText(/^Miktar \(adet\)/);
+    const form = kutu.closest('form')!;
+    expect(form.textContent).toContain('en çok 100 gönderilir');
+    expect(form.textContent).toContain('10 hatalı: yalnız Torna 1');
+    await sec('Nereye', 'i:2');
+    fireEvent.change(kutu, { target: { value: '1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Teslim et' }));
+    expect(kontrolSatirlari(await kontrolKutusu())[0]![2]).toBe('1');
+    await onayla();
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ statuId: 7, miktar: '0.018' }));
+    // Çubuğun kendisi çubukla sayılır.
+    await sec('Malzeme', '1');
+    expect(form.textContent).toContain('Burada 1,75 var');
+    expect(screen.queryByLabelText(/^Miktar \(adet\)/)).toBeNull();
+  });
+
   it('4475 D3b: malzeme sayfasindan gelen istek Elimdekiler formunu o konum ve satirla acar; emir ve adim secilip gonderilir', async () => {
     const DEPO: Kullanici = { id: 11, ad: 'Deneme Depo', islemler: ['stok.istek', 'stok.transfer'] };
     const istekler = ciz({
