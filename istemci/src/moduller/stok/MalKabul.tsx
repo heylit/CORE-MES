@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type {
   AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, RezerveFisiOzeti, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
@@ -723,6 +724,7 @@ function AcikSiparisler({ sec, ara, araYaz, ekliler, liste }: { sec: (l: AcikSip
       <span className="tc-stok-mk-sonuc">
         <span><span>{x.kalemAdi}</span>{x.malzemeTur === 'hizmet' && <> {hizmetRozeti(x)}</>}{x.parcaRevizyonu && <span>{` · Rev ${x.parcaRevizyonu}`}</span>}{x.revizyonUyusmuyor === true && <> <Rozet ton="uyari">{`Yürürlükte ${x.yururlukRevizyonu ?? ''}`}</Rozet></>}</span>
         {x.uygulananMalzeme && <span className="tc-stok-mk-sonuc-alt">{[x.uygulananMalzeme.kod, x.uygulananMalzeme.ad].filter(Boolean).join(' · ')}</span>}
+        {x.parcaHali && <span className="tc-stok-mk-sonuc-alt">{parcaStatusuMetni(x.parcaHali)}</span>}
       </span>
     ) },
     { anahtar: 'tedarikci', kartta: true, baslik: 'Tedarikçi', kes: true, hucre: (x) => x.tedarikciAdi },

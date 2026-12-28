@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { kayitIziSemasi } from '../kayit-izi.ts';
 import { gizli } from '../gizli.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -241,6 +242,8 @@ export const tumIsSatiri = z.object({
   uretimEmriId: z.number().int().nullable(), emirNo: z.string().nullable(),
   // Fason gidiş ve dönüşte rotadaki adım; ilerleme kaynağın kısa durumudur ("OP 30 bitti", "3/5 adım").
   isEmriId: z.number().int().nullable(), opNo: z.number().int().nullable(), adim: z.string().nullable(), ilerleme: z.string().nullable(),
+  // 5455: fason gidiş ve dönüşünde parçanın hangi operasyondan çıktığı.
+  parcaHali: fasonParcaHaliSemasi.optional(),
   siparisNo: z.string().nullable(), malzemeNo: z.number().int().nullable(), malzemeAd: z.string().nullable(), adet: ondalikMetinSemasi.nullable(),
   // Bekleyen kayıttaki gibi: kartın birimi, yoksa null.
   birim: z.string().nullable(),

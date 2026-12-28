@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type {
   KmFasonGkkKarari, KmFasonGkkSatiri, KmGirisBekleyenCevabi, KmGirisKaydi, KmGirisKayitlariCevabi, KmKaynaktaMuayeneSatiri,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -95,9 +96,9 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
   {
     anahtar: 'malzeme', baslik: 'Malzeme', kartta: true, sirala: true, kes: true,
     hucre: (s) => (s.tur === 'fason'
-      ? <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-kod">{s.f.parcaNo}</b><small>{s.f.parcaAd}</small></span>
+      ? <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-kod">{s.f.parcaNo}</b><small>{s.f.parcaAd}</small>{s.f.parcaHali && <small>{parcaStatusuMetni(s.f.parcaHali)}</small>}</span>
       : malzemeHucresi(s.k)),
-    csv: (s) => (s.tur === 'fason' ? `${s.f.parcaNo} ${s.f.parcaAd}` : malzemeCsv(s.k)),
+    csv: (s) => (s.tur === 'fason' ? [s.f.parcaNo, s.f.parcaAd, s.f.parcaHali && parcaStatusuMetni(s.f.parcaHali)].filter(Boolean).join(' ') : malzemeCsv(s.k)),
   },
   {
     anahtar: 'lot', baslik: 'Lot / tedarikçi', sirala: true, kes: true,

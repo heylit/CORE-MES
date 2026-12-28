@@ -1263,6 +1263,7 @@ export { fazlaBildirimiOzeti } from './kurallar.ts';
 export type { FasonGonderimi } from './is-emri-servis.ts';
 // 4708: siparişin fason sekmesi ve stokun dönüş belgesi eşliği; yetki denetlemez, çağıran korur.
 export { fasondaAdet, siradakiIsEmri } from './kurallar.ts';
+export { fasonParcaHalleri } from './fason-parca-hali.ts';
 export {
   type SonKayit,
   adimaGelenSonUretim,

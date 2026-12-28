@@ -1,6 +1,7 @@
 // Depo sevk listesi (944, 957 a, 966 b, 5416): bırakılmış gidiş araç planını beklemeden buradan çıkar; geliş sevkiyat "Al" deyince (firma
 // getiriyorsa serbest bırakılınca) düşer, mal kabulle biter. Stok hareketi burada yazılır.
 import { useNavigate } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { KalemKaynagi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoSevkSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, useBildirim, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -65,7 +66,8 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   });
   // Düğme kalemin yanındadır: pencere 768'de dardır, sağa sabit sütun orada sabit kalmaz. Telefonda kartın altındadır.
   const sutunlar = (tur: 'cikis' | 'kabul'): Sutun<DepoSevkSatiri>[] => [
-    { anahtar: 'is', baslik: 'Kalem', sabit: 'sol', kes: true, csv: kalemAdi, hucre: (s) => <strong>{kalemAdi(s)}</strong> },
+    { anahtar: 'is', baslik: 'Kalem', sabit: 'sol', kes: true, csv: (s) => [kalemAdi(s), s.parcaHali && parcaStatusuMetni(s.parcaHali)].filter(Boolean).join(' · '),
+      hucre: (s) => (s.parcaHali === undefined ? <strong>{kalemAdi(s)}</strong> : <span className="tc-stok-islenen-hucre"><strong>{kalemAdi(s)}</strong><small>{parcaStatusuMetni(s.parcaHali)}</small></span>) },
     ...(telefon ? [] : [eylemSutunu(tur)]),
     { anahtar: 'kaynak', baslik: 'Kaynak', kartta: true, hucre: (s) => kaynakAdi(s) || '—' },
     { anahtar: 'emir', baslik: 'Emir', mono: true, kartta: true, hucre: (s) => emirMetni(s) || '—' },

@@ -10,7 +10,7 @@ import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { fasonGkkBildir } from './gkk-bildirimi.ts';
 import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari } from '../stok/disari.ts';
 import {
-  emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
+  emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, fasonParcaHalleri, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
 } from '../uretim-emirleri/disari.ts';
 
 // 3809: fason dönüşünün GKK'sı ve kaynağında muayene Kalite Merkezi'ndedir. Stok parçanın karantinadaki adedini ve kararın hareketini,
@@ -20,13 +20,17 @@ export async function fasonGkkBekleyenleri(db: Db): Promise<KmFasonGkkSatiri[]> 
   const satirlar = await fasonGkkSatirlari(db);
   const baglam = await fasonGkkBaglamlari(db, satirlar);
   const firmalar = await firmaAdlari(db, [...baglam.values()].flatMap((b) => (b.firmaId === null ? [] : [b.firmaId])));
+  const haller = await fasonParcaHalleri(db, satirlar.map((s) => s.fasonIsEmriId));
   return satirlar.flatMap((s) => {
+    const hal = haller.get(s.fasonIsEmriId);
     const b = baglam.get(fasonGkkAnahtari(s));
     if (b === undefined) return [];
     return [{
       fasonIsEmriId: s.fasonIsEmriId, uretimEmriId: s.uretimEmriId, emirNo: b.emirNo, opNo: s.opNo, parcaNo: b.parcaNo, parcaAd: b.parcaAd,
       firmaAdi: b.firmaId === null ? null : (firmalar.get(b.firmaId) ?? null), malzemeKod: s.malzemeKod, malzemeAd: s.malzemeAd, birim: s.birim,
       gelen: s.gelen, bekleyen: s.bekleyen, gelenAdet: s.gelenAdet, bekleyenAdet: s.bekleyenAdet, redDonenAdet: s.redDonenAdet, sonZaman: s.sonZaman, malKabulNo: s.malKabulNo, gkkAdimi: b.gkkAdimId !== null,
+      // Karar bekleyen parça dönmüştür; adımın kalanı firmada olsa da.
+      ...(hal === undefined ? {} : { parcaHali: { ...hal, cikti: true, durum: 'dondu' as const, adet: null } }),
     }];
   });
 }

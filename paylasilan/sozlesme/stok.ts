@@ -6,6 +6,7 @@ import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { KONTROL_MODELLERI } from '../fason-kontrol.ts';
 import { kayitIziSemasi } from '../kayit-izi.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { fazlaOzeti } from './fazla.ts';
 import { AZAMI_OGE, RAF_KODLAMALARI, rafGovdesi, yerlesimGovdesi } from './atolye.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -833,6 +834,8 @@ export const depoSevkSatiri = z.object({
   emirsizGidis: z.object({ konumKod: z.string().nullable() }).optional(),
   // 5416: gidişin neyi, kimden beklediği; beklenen yoksa null. Satır yine gönderilir.
   neden: z.string().nullable().optional(),
+  // 5455: fason gidiş ve dönüşünde parçanın hangi operasyondan çıktığı.
+  parcaHali: fasonParcaHaliSemasi.optional(),
 });
 export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
@@ -1030,6 +1033,8 @@ export const acikSiparisSatiri = z.object({
   revizyonUyusmuyor: z.boolean().nullable().optional(),
   // 3712: hizmet (fason) satırında işlenen parça; mal kabulde dönen kalem bununla eşleştirilir. Hizmet olmayan satırda null.
   uygulananMalzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable().optional(),
+  // 5455: işlenen parçanın hangi operasyondan çıktığı; fason iş emri olmayan satırda alan gelmez.
+  parcaHali: fasonParcaHaliSemasi.optional(),
 });
 export type AcikSiparisSatiri = z.output<typeof acikSiparisSatiri>;
 export const acikSiparisSatirlariCevabi = z.object({ satirlar: z.array(acikSiparisSatiri) });
@@ -3168,6 +3173,8 @@ export const islerCevabi = z.object({
     lotKalite: z.enum(KALITE_DURUMLARI).nullable().optional(),
     // 4661 D3: fason (hizmet) satırında işlenen malzemenin kodu ve adı (Mal kabul'deki "İşlenen malzeme" ile aynı kaynak); öbür işte null.
     islenen: z.string().nullable().optional(),
+    // 5455: fason satırında parçanın hangi operasyondan çıktığı.
+    parcaHali: fasonParcaHaliSemasi.optional(),
     // 4699, 4746: 'fasona-gonder' ve 'sevkiyata-birak' eylemlerinin sevkiyata bırakma anahtarı (serbest-birak); bırakılacak parçası olmayan işte null.
     birak: z.string().nullable().optional(),
     // 4708: 'sevk-et' eylemindeki fason gidişinin adedi değiştirilemez (depoSevkSatiri.adetSabit).

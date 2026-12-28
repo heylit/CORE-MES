@@ -16,6 +16,7 @@ const ZODSUZ = [
   'etiket-sabitleri',
   'fai-raporu',
   'fason-kontrol',
+  'fason-parca-metni',
   'fazla-miktari',
   'finans-motor/donustur',
   'finans-motor/kapanis',
