@@ -25,15 +25,17 @@ import { EmirDuzenle } from './EmirDuzenle.tsx';
 import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { STATU } from './adim-durumu.ts';
 import { adimOzeti } from './adim-ozeti.ts';
+import { BekleyenIsler, useBekleyenIsler } from './bekleyen-isler/BekleyenIsler.tsx';
 import { IsAcmaPenceresi } from './is-acma/IsAcmaPenceresi.tsx';
 import { useIsAcmaTurleri, type IsAcmaTuru, type IsAcmaYuvalari } from './is-acma/ortak.tsx';
 import { kisaEmir } from './kisa-emir.tsx';
 import './uretim-emirleri.css';
 
-type Gorunum = 'acik' | 'bitenler' | 'akis' | 'adim-durumu' | 'smartes';
-const GORUNUMLER = [
-  { anahtar: 'acik', baslik: 'Açık emirler', simge: 'list' }, { anahtar: 'bitenler', baslik: 'Bitenler', simge: 'check' },
-] as const;
+type Gorunum = 'acik' | 'bekleyen' | 'bitenler' | 'akis' | 'adim-durumu' | 'smartes';
+const ACIK_SEKMESI = { anahtar: 'acik', baslik: 'Açık emirler', simge: 'list' } as const;
+const BITENLER_SEKMESI = { anahtar: 'bitenler', baslik: 'Bitenler', simge: 'check' } as const;
+// Planlamanın onaylayacağı rework önerileri, dolduracağı adımlar ve açacağı telafiler; sayı liste gelince yazılır.
+const bekleyenSekmesi = (sayi: number | undefined) => ({ anahtar: 'bekleyen', baslik: 'Bekleyen işler', simge: 'clipboard-check', ...(sayi === undefined ? {} : { sayi }) }) as const;
 // 4770: operasyon toplamlarıyla girişin yapıldığı ve sorunları gösteren tablo (stok modülünden, yuvayla).
 const URETIM_GIRISI_SEKMESI = { anahtar: 'akis', baslik: 'Üretim girişi', simge: 'edit' } as const;
 // 4626: Adım Durumu ayrı sayfa değil, bu sayfanın sekmesidir (matris ve tek emrin adım tablosu); görmek için Adım Durumu okuma yetkisi yeter.
@@ -216,7 +218,8 @@ export interface EmirAcmaYuvasi {
   isAcma: IsAcmaYuvalari;
 }
 const YUVASIZ: IsAcmaYuvalari = {};
-interface AcikPencere { ilk: IsAcmaTuru | null; istek: YeniEmirIstegi }
+const icerigiVer = (icerik: ReactNode) => icerik;
+interface AcikPencere { ilk: IsAcmaTuru | null; istek: YeniEmirIstegi; emirId?: number }
 
 const ACIK_SAYFA_BOYU = 50;
 
@@ -261,11 +264,13 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const smartesEksik = smartesEksikSayisi(useSmartesEksik(1, adimliOkur).data);
   const adimDurumuOkur = adimliOkur || islemler.includes('sayfa.adim-durumu');
   const girisGorur = adimliOkur && uretimGirisiVarMi();
+  const bekleyen = useBekleyenIsler();
   const gorunum: Gorunum = adresGorunumu === 'bitenler' ? 'bitenler'
+    : adresGorunumu === 'bekleyen' && bekleyen.gorur ? 'bekleyen'
     : adresGorunumu === 'akis' && girisGorur ? 'akis'
     : adresGorunumu === 'adim-durumu' && adimDurumuOkur ? 'adim-durumu'
       : adresGorunumu === 'smartes' && smartesEksik !== null ? 'smartes' : 'acik';
-  const sekmeler = [...GORUNUMLER, ...(girisGorur ? [URETIM_GIRISI_SEKMESI] : []), ...(adimDurumuOkur ? [ADIM_DURUMU_SEKMESI] : []), ...(smartesEksik === null ? [] : [smartesSekmesi(smartesEksik)])];
+  const sekmeler = [ACIK_SEKMESI, ...(bekleyen.gorur ? [bekleyenSekmesi(bekleyen.sorgu.data?.isler.length)] : []), BITENLER_SEKMESI, ...(girisGorur ? [URETIM_GIRISI_SEKMESI] : []), ...(adimDurumuOkur ? [ADIM_DURUMU_SEKMESI] : []), ...(smartesEksik === null ? [] : [smartesSekmesi(smartesEksik)])];
   const [durum, setDurum] = useState<EmirDurumu | ''>('');
   const [sayfa, setSayfa] = useState(1);
   const [bitenSirasi, setBitenSirasi] = useState<Siralama | null>(null);
@@ -429,7 +434,7 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
                       {acabilir && emirAcma.ustDugmeler}
                       {pencere !== null && (
                         <IsAcmaPenceresi
-                          ilk={pencere.ilk} turler={isTurleri} kapat={pencereKapat}
+                          ilk={pencere.ilk} emirId={pencere.emirId ?? null} turler={isTurleri} kapat={pencereKapat}
                           yuvalar={{ ...emirAcma.isAcma, yeniEmir: (kapat) => emirAcma.yeniEmir(pencere.istek, kapat) }}
                         />
                       )}
@@ -446,6 +451,9 @@ function EmirListesi({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
         <Sekmeler etiket="Liste" sekmeler={sekmeler} secili={gorunum} sec={gorunumSec} />
       </div>
       {gorunum === 'akis' && <UretimGirisiYuvasi ara={araHam} />}
+      {gorunum === 'bekleyen' && (emirAcma?.sar ?? icerigiVer)(
+        <BekleyenIsler yuvalar={emirAcma?.isAcma ?? YUVASIZ} telafiAc={(emirId) => { setPencere({ ilk: 'telafi', istek: { urun: null }, emirId }); }} />,
+      )}
       {gorunum === 'smartes' && <SmartesEksikTablosu ara={araGirdi} araYaz={araYaz} />}
       {gorunum === 'adim-durumu' && <AdimDurumuSekmesi />}
       {(gorunum === 'acik' || gorunum === 'bitenler') && <Yenile sorgu={sorgu} ad="Üretim emirleri" />}

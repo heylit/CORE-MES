@@ -1315,6 +1315,16 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     expect(await screen.findByText('1 emir açıldı. Kalem 1: 5 adet Rework partisi için emir açılmadı.')).toBeTruthy();
   });
 
+  it('5453: birden çok kalemde uyarı varsa bildirim sayısını söyler, nedenler kartta kalır', async () => {
+    const ozel = kart({}, []);
+    sunucuKur(EMIRCI, (yontem, yol) => (yontem === 'POST' && yol === '/uretim-emirleri/siparis-acilisi/5/ac'
+      ? json(200, { projeId: 90, acilan: 1, baglanan: 0, uyarilar: ['Birinci uyarı.', 'İkinci uyarı.'] }) : ozel(yontem, yol)));
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    fireEvent.click(await screen.findByRole('button', { name: ACMA_DUGMESI }));
+    expect(await screen.findByText('1 emir açıldı. 2 kalemde uyarı var; nedeni kartta.')).toBeTruthy();
+  });
+
   it('5127: emir açma yetkisi olmayan, projesi olan siparişte eksik emir için düğme görmez', async () => {
     const istekler = sunucuKur(PROJECI, kart({ proje: ACIK_PROJE }, [PROJE]));
     ac('/siparisler/6');

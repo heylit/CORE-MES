@@ -51,26 +51,29 @@ function EmirSecimi({ secili, sec }: { secili: IsAcmaEmri | null; sec: (id: numb
   );
 }
 
-// Hatalı parçanın ayrıldığı parti sağlam partiyle karışmasın.
+// Hatalı parçanın ayrıldığı parti sağlam partiyle karışmasın. Dar ekranda kutunun sonu kesilir; hâl bu yüzden adetten önce yazılır.
 const partiHali = (d: IsAcmaCevabi, id: number): string | null => {
   const k = d.rework.kayitlar.find((x) => x.hedefEmir.id === id);
   return k === undefined ? null : k.karar === null ? 'hatalı, karar bekliyor' : 'hatalı, rework yapılacak';
 };
 
 // Bir işin alanı: emir seçilmeden, bölünmüş emirde parti seçilmeden ve kapalıysa nedeni yazılmadan form çizilmez.
-function IsAlani({ tur, d, partiId, partiSec, ilkYer, alt, yuvalar, kapat }: {
+function IsAlani({ tur, d, partiId, partiSec, ilkYer, alt, yuvalar, kapat, yazildi }: {
   tur: Exclude<IsAcmaTuru, 'yeni'>; d: IsAcmaCevabi; partiId: number | null; partiSec: (id: number | null) => void; ilkYer: number | null;
-  alt: HTMLElement | null; yuvalar: IsAcmaYuvalari; kapat: () => void;
+  alt: HTMLElement | null; yuvalar: IsAcmaYuvalari; kapat: () => void; yazildi: (dolu: boolean) => void;
 }) {
   const parti = useIsAcmaDurumu(partiId);
-  if (tur === 'telafi') return <TelafiAlani emirId={d.emir.id} alt={alt} kapat={kapat} yenile={yuvalar.yenile} />;
+  // Kayıttan sonra form boşalır.
+  const yenile = () => { yazildi(false); yuvalar.yenile?.(); };
+  const sar = (g: ReactNode) => <div className="tc-isa-alan" onChange={() => { yazildi(true); }}>{g}</div>;
+  if (tur === 'telafi') return sar(<TelafiAlani emirId={d.emir.id} alt={alt} kapat={kapat} yenile={yenile} />);
   const secim = (x: IsAcmaCevabi) => (tur === 'rework' ? x.rework : x.ekAdim);
   const partiSorulur = secim(d).yol === 'parti';
   const hedef = partiSorulur ? parti.data ?? null : d;
   let govde: ReactNode = null;
   if (partiSorulur && partiId === null) govde = null;
   else if (hedef === null) govde = parti.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(parti.error, 'Parti alınamadı.')} yenile={() => { void parti.refetch(); }} /> : <DurumKutusu durum="yukleniyor" />;
-  else if (tur === 'rework') govde = <ReworkAlani key={hedef.emir.id} d={hedef} alt={alt} kapat={kapat} yenile={yuvalar.yenile} />;
+  else if (tur === 'rework') govde = <ReworkAlani key={hedef.emir.id} d={hedef} alt={alt} kapat={kapat} yenile={yenile} />;
   else if (hedef.ekAdim.yol !== 'form') govde = <Bant ton="uyari" rol="note">{hedef.ekAdim.engel ?? 'Partinin partileri var; ek adım en alttaki partiye eklenir.'}</Bant>;
   else govde = yuvalar.ekAdim?.({ emirId: hedef.emir.id, ilkYer, alt, kapat }) ?? null;
   return (
@@ -84,11 +87,11 @@ function IsAlani({ tur, d, partiId, partiSec, ilkYer, alt, yuvalar, kapat }: {
       {partiSorulur && (
         <Secim
           etiket="Parti" required bosSecenek="Seçin" value={partiId === null ? '' : String(partiId)}
-          secenekler={d.partiler.map((p) => ({ deger: String(p.id), baslik: `${p.emirNo} · ${adetMetni(p.adet)} · ${partiHali(d, p.id) ?? emirDurumuGosterimi({ durum: p.durum }).etiket}` }))}
+          secenekler={d.partiler.map((p) => ({ deger: String(p.id), baslik: `${p.emirNo} · ${partiHali(d, p.id) ?? emirDurumuGosterimi({ durum: p.durum }).etiket} · ${adetMetni(p.adet)}` }))}
           onChange={(o) => { partiSec(o.target.value === '' ? null : Number(o.target.value)); }}
         />
       )}
-      {govde}
+      {govde !== null && sar(govde)}
     </>
   );
 }
@@ -104,9 +107,18 @@ export function IsAcmaPenceresi({ ilk, emirId = null, ilkYer = null, turler, yuv
   const [secilen, secilenYaz] = useState<number | null>(emirId);
   const [partiId, partiYaz] = useState<number | null>(null);
   const [alt, altYaz] = useState<HTMLElement | null>(null);
+  // Form emre ve partiye bağlıdır: değişince yazılan taşınmaz, silindiği söylenir. Telafi formu partiye bağlı değildir.
+  const [yazilan, yazilanYaz] = useState<ReadonlySet<IsAcmaTuru>>(new Set());
+  const [silinen, silinenYaz] = useState<string | null>(null);
   const durum = useIsAcmaDurumu(secilen);
   const d = durum.data;
   const turSec = (t: IsAcmaTuru) => { turYaz(t); acilanYaz((o) => new Set(o).add(t)); };
+  const partiNo = (id: number | null) => d?.partiler.find((p) => p.id === id)?.emirNo;
+  const formSil = (no: string, silinenler: readonly IsAcmaTuru[]) => {
+    silinenYaz(silinenler.some((t) => yazilan.has(t)) ? no : null);
+    yazilanYaz(new Set([...yazilan].filter((t) => !silinenler.includes(t))));
+  };
+  const partiSec = (id: number | null) => { formSil(partiNo(partiId) ?? '', ['rework', 'ek']); partiYaz(id); };
   const emirde = tur !== null && tur !== 'yeni';
   return (
     <Pencere acik tur="yan" baslik={tur === null ? 'Emre iş ekle' : IS_ACMA_BASLIGI[tur]} kapat={kapat} alt={emirde ? <div ref={altYaz} className="tc-isa-alt" /> : undefined}>
@@ -114,7 +126,12 @@ export function IsAcmaPenceresi({ ilk, emirId = null, ilkYer = null, turler, yuv
         <GrupluSecim etiket="Ne açılacak" secili={tur} sec={turSec} gruplar={[{ anahtar: 'tur', baslik: 'Ne açılacak', secenekler: TURLER.filter((t) => turler.includes(t.deger)) }]} />
         {acilan.has('yeni') && <div hidden={tur !== 'yeni'}>{yuvalar.yeniEmir?.(kapat)}</div>}
         <div className="tc-isa-emir" hidden={!emirde}>
-          <EmirSecimi secili={d?.emir ?? null} sec={(id) => { secilenYaz(id); partiYaz(null); }} />
+          <EmirSecimi secili={d?.emir ?? null} sec={(id) => {
+            if (id === secilen) return;
+            if (d !== undefined) formSil(partiNo(partiId) ?? d.emir.emirNo, ['rework', 'telafi', 'ek']);
+            secilenYaz(id); partiYaz(null);
+          }} />
+          {silinen !== null && <p className="tc-emir-not" role="status">{silinen} için yazdıklarınız silindi.</p>}
           {durum.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(durum.error, 'Emir alınamadı.')} yenile={() => { void durum.refetch(); }} />}
           {secilen !== null && durum.isPending && <DurumKutusu durum="yukleniyor" />}
           {d !== undefined && (
@@ -127,8 +144,9 @@ export function IsAcmaPenceresi({ ilk, emirId = null, ilkYer = null, turler, yuv
               {(['rework', 'telafi', 'ek'] as const).filter((t) => acilan.has(t)).map((t) => (
                 <div key={`${t}-${String(d.emir.id)}`} className="tc-isa-alan" hidden={tur !== t} role="group" aria-label={IS_ACMA_BASLIGI[t]}>
                   <IsAlani
-                    tur={t} d={d} partiId={partiId} partiSec={partiYaz} ilkYer={d.emir.id === emirId ? ilkYer : null}
+                    tur={t} d={d} partiId={partiId} partiSec={partiSec} ilkYer={d.emir.id === emirId ? ilkYer : null}
                     alt={tur === t ? alt : null} yuvalar={yuvalar} kapat={kapat}
+                    yazildi={(dolu) => { yazilanYaz((o) => (o.has(t) === dolu ? o : new Set(dolu ? [...o, t] : [...o].filter((x) => x !== t)))); if (dolu) silinenYaz(null); }}
                   />
                 </div>
               ))}

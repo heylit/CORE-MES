@@ -11,6 +11,7 @@ export const anahtarlar = {
   refakatKartlari: (id: number) => ['uretim-emirleri', 'refakat-kartlari', id] as const,
   adimli: (id: number) => ['uretim-emirleri', 'adimli', id] as const,
   isAcma: (id: number) => ['uretim-emirleri', 'is-acma', id] as const,
+  bekleyenIsler: ['uretim-emirleri', 'bekleyen-isler'] as const,
   isAcmaAramasi: (ara: string) => ['uretim-emirleri', 'is-acma-arama', ara] as const,
   telafi: (id: number) => ['uretim-emirleri', 'telafi', id] as const,
   fisler: (id: number) => ['uretim-emirleri', 'fisler', id] as const,

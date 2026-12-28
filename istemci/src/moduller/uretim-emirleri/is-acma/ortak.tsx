@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
+import type { BekleyenIs } from '#paylasilan/sozlesme/bekleyen-isler.ts';
 import type { IsAcmaAramaCevabi, IsAcmaCevabi } from '#paylasilan/sozlesme/is-acma.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -15,6 +16,7 @@ export interface IsAcmaYuvalari {
   yeniEmir?: (kapat: () => void) => ReactNode;
   ekAdim?: (g: { emirId: number; ilkYer: number | null; alt: HTMLElement | null; kapat: () => void }) => ReactNode;
   reworkDoldur?: (g: { emirId: number; isEmriId: number; kapat: () => void }) => ReactNode;
+  reworkOnayla?: (g: { is: BekleyenIs; kapat: () => void }) => ReactNode;
   // Aynı emri okuyan önbelleği yeniler.
   yenile?: () => void;
 }

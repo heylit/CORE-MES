@@ -605,7 +605,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
       <div className="tc-rr3-arac" data-alt="">
         {hata && <p className="tc-rr3-uyari" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
         {vazgec && <Dugme onClick={vazgec}>Vazgeç</Dugme>}
-        <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={komut.mesgul} disabled={projeYok || rotasizKapali} onClick={() => { void olustur(); }}>Emri oluştur</Dugme>
+        <Dugme tur="birincil" simge="check" yukleniyor={komut.mesgul} disabled={projeYok || rotasizKapali} onClick={() => { void olustur(); }}>Emri oluştur</Dugme>
       </div>
       {gecmisSorusu && (
         <Pencere acik kapat={() => { setGecmisSorusu(false); }} baslik="Teslim tarihi geçmişte" alt={(

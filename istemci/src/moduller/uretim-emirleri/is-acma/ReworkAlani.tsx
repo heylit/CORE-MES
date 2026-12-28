@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import type { BekleyenIs } from '#paylasilan/sozlesme/bekleyen-isler.ts';
 import type { IsAcmaCevabi } from '#paylasilan/sozlesme/is-acma.ts';
 import { KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { HataliCevabi, HataliGovdesi, HataliLotSecimi, HataliSayilmayanSorusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -9,10 +10,23 @@ import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../../ortak/veri/korumali-komut.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { anahtarlar } from '../anahtarlar.ts';
+import { useBekleyenIsler } from '../bekleyen-isler/BekleyenIsler.tsx';
 import { AltDugmeler, adetMetni, hataliAlanaGit, type IsAcmaYuvalari } from './ortak.tsx';
 
 type Kayit = IsAcmaCevabi['rework']['kayitlar'][number];
 const ILK_KAYIT = 3;
+
+function OneriDugmesi({ hataliKaydiId, yuva }: { hataliKaydiId: number; yuva: NonNullable<IsAcmaYuvalari['reworkOnayla']> }) {
+  const { sorgu } = useBekleyenIsler();
+  const [acilan, acilanYaz] = useState<BekleyenIs | null>(null);
+  const is = sorgu.data?.isler.find((i) => i.tur === 'oneri' && i.rework?.hataliKaydiId === hataliKaydiId);
+  return (
+    <>
+      <Dugme simge="check" disabled={is === undefined} onClick={() => { if (is !== undefined) acilanYaz(is); }}>İncele ve onayla</Dugme>
+      {acilan !== null && yuva({ is: acilan, kapat: () => { acilanYaz(null); } })}
+    </>
+  );
+}
 
 // Emrin sonuçlanmamış hatalı parçaları: karar kalitenin, karardan sonra rework adımını doldurmak planlamanındır.
 export function ReworkKayitlari({ kayitlar, yuvalar }: { kayitlar: readonly Kayit[]; yuvalar: IsAcmaYuvalari }) {
@@ -26,6 +40,16 @@ export function ReworkKayitlari({ kayitlar, yuvalar }: { kayitlar: readonly Kayi
     <>
       {kayitlar.slice(0, kayitlar.length - gizli).map((k) => {
         const yer = `OP ${String(k.opNo)} ${k.opAd}, ${k.neden}`;
+        if (k.oneri === 'imzada') {
+          return <Bant key={k.id} ton="uyari" rol="note">Kalite {adetMetni(k.adet)} için rework önerdi ({k.hedefEmir.emirNo}, {yer}). Kurul imzaları sürüyor; tamamlanınca planlamanın onayına düşer.</Bant>;
+        }
+        if (k.oneri === 'bekliyor') {
+          return (
+            <Bant key={k.id} ton="bilgi" rol="note" eylem={y.var('uretim-emirleri.adim-yaz') && yuvalar.reworkOnayla !== undefined ? <OneriDugmesi hataliKaydiId={k.id} yuva={yuvalar.reworkOnayla} /> : undefined}>
+              Kalite {adetMetni(k.adet)} için rework önerdi ({k.hedefEmir.emirNo}, {yer}). Planlama onaylayınca adım açılır.
+            </Bant>
+          );
+        }
         if (k.karar === null) {
           return (
             <Bant key={k.id} ton="uyari" rol="note" eylem={y.var('kalite-merkezi.onayla')

@@ -236,7 +236,8 @@ export function useEksikleriAc(siparisId: number) {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparisId) });
       const acilan = s.acilan + s.baglanan === 0 ? 'Eksikler tamamlandı; açılacak emir yok.' : `${String(s.acilan + s.baglanan)} emir açıldı.`;
       const uyarilar = s.uyarilar ?? [];
-      bildir(uyarilar.length > 0 ? 'bilgi' : 'tamam', [acilan, ...uyarilar].join(' '));
+      // Bildirim kısa süre durur; çok uyarı sığmaz, hepsi kartta da yazar.
+      bildir(uyarilar.length > 0 ? 'bilgi' : 'tamam', [acilan, ...(uyarilar.length > 1 ? [`${String(uyarilar.length)} kalemde uyarı var; nedeni kartta.`] : uyarilar)].join(' '));
     },
   });
 }
