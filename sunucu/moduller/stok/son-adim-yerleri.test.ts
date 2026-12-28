@@ -195,6 +195,19 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
     assert.equal(await bakiye(raf, e), 0);
   });
 
+  test('raftan kabule geri inen parça istasyondan gelmiş görünmez; iki istasyondan geçen lot son geldiği istasyonu yazar', async () => {
+    const [bir, iki] = [await istasyon('talasli'), await istasyon('talasli')], e = await bitenEmir(bir, 3), raf = await goz();
+    const x = (await satiri(bir, e))!;
+    const tasi = (kaynakKonumId: number, hedefKonumId: number) => istek('yonetici', 'POST', '/stok/tasima', { malzemeId: urun, partiId: x.partiId, kaynakKonumId, hedefKonumId, miktar: '3' });
+    assert.equal((await birak(bir, x, kabul, 3)).durum, 200);
+    for (const [a, b] of [[kabul, raf], [raf, kabul]] as const) { const c = await tasi(a, b); assert.equal(c.durum, 200, JSON.stringify(c.govde)); }
+    const [inen] = await rafIsleri(e);
+    assert.deepEqual([inen?.nereden, inen?.aciklama?.includes(bir.ad) ?? false], ['KABUL', false]);
+    const c = await tasi(kabul, iki.konum); assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((await birak(iki, { ...x }, kabul, 3)).durum, 200);
+    assert.equal((await rafIsleri(e))[0]?.nereden, iki.ad);
+  });
+
   test('depo bekleyerek aldığı parçayı kabul alanında arar: nereden konumdur, geldiği istasyon yine yazar', async () => {
     const ist = await istasyon('talasli');
     const e = await bitenEmir(ist, 3);
@@ -211,9 +224,9 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
   test('kabul 12, 13 ve D14: çizili sevkiyat alanları önce gelir; depo istasyonunda parça depodadır, tek raf işi vardır ve sevkiyat alanına gidince kalkar', async () => {
     const depoIst = await istasyon('depo'), ist = await istasyon('talasli');
     const e = await bitenEmir(depoIst, 5);
-    assert.deepEqual((await satiri(depoIst, e))?.depoda, { sevkiyatAlani: false });
-    const [bir, iki] = [await sevkiyatAlani('ORN Sevkiyat 1'), await sevkiyatAlani('ORN Sevkiyat 2')];
     await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-CIZILMEMIS', 'sevkiyat' FROM stok_depo WHERE kod = 'ANA' RETURNING id");
+    assert.deepEqual((await satiri(depoIst, e))?.depoda, { sevkiyatAlani: false }, 'haritada çizilmemiş alan sayılmaz');
+    const [bir, iki] = [await sevkiyatAlani('ORN Sevkiyat 1'), await sevkiyatAlani('ORN Sevkiyat 2')];
     const k = await kutu();
     assert.deepEqual(k.sonAdimYerleri!.map((y) => [y.konumId, y.tur]), [[bir, 'sevkiyat'], [iki, 'sevkiyat'], [kabul, 'raf']]);
     assert.ok(k.sonAdimYerleri![0]!.yer?.startsWith('TEST-KABUL '), 'alanın haritadaki yeri');
@@ -271,6 +284,7 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
     const g = await geriAl('operator', b.govde.teslim);
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
     assert.equal(g.govde.teslim.itiraz?.neden, 'Bırakan geri aldı');
+    assert.ok(g.govde.teslim.itiraz?.iadeTeslimId, 'geri dönüşün teslimi bırakmaya bağlanır');
     assert.deepEqual([await bakiye(ist.konum, e), await bakiye(kabul, e), await rafIsleri(e)], [5, 0, []]);
     assert.equal((await geriAl('operator', g.govde.teslim)).durum, 409, 'ikinci kez geri alınmaz');
     const x = (await satiri(ist, e))!;
@@ -292,7 +306,11 @@ describe('stok: son adımda teslim yerleri (gerçek PostgreSQL)', { timeout: 180
     assert.equal(await bakiye(ist.konum, e), 6);
     const sepet = istasyonSepetiCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(ist.id)}`)).govde).satirlar.filter((y) => y.uretimEmriId === e);
     assert.equal(sepet.reduce((t, y) => t + Number(y.miktar), 0), 6);
-    const iki = await birak(ist, sepet[0]!, kabul, Number(sepet[0]!.miktar));
+    // Dönen parçanın kalite durumu değişince de burada bitmiş ürün kalır, yeni gelen girdi sayılmaz.
+    await o().vt.tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, { malzemeId: urun, konumId: ist.konum, partiId: sepet[0]!.partiId, statuId: null, kaynak: 'serbest', hedef: 'sartli', miktar: 1000n, uretimEmriId: e, aciklama: 'ORN kalite' }));
+    const sonra = istasyonSepetiCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(ist.id)}`)).govde).satirlar.filter((y) => y.uretimEmriId === e);
+    assert.deepEqual(sonra.map((y) => [y.kaliteDurumu ?? 'serbest', Number(y.miktar), y.koken, y.sonrakiYok]).sort(), [['sartli', 1, 'uretim', 'son-adim'], ['serbest', 5, 'uretim', 'son-adim']]);
+    const iki = await birak(ist, sepet[0]!, kabul, 5);
     assert.equal(iki.durum, 200, JSON.stringify(iki.govde));
     await o().sahip.sorgu("UPDATE stok_teslim SET itiraz_sonu = now() - interval '1 minute' WHERE id = $1", [iki.govde.teslim.id]);
     const gec = await geriAl('operator', iki.govde.teslim);
