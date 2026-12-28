@@ -2998,7 +2998,7 @@ export function teslimHedefAdimi<A extends { isEmriId: number }>(adimlar: readon
 // ---- 4666: teslimin adımı parçanın rotadaki yerinden ------------------------------------------------------------------------------
 // statuId adımın çıktı statüsüdür (son adımda ve statü açmayan adımda null). onculOpNolari dallı rotanın öncül bağıdır; null ise rotada
 // sırayla önceki adım öncüldür.
-export interface TeslimRotaAdimi { id: number; sira: number; opNo: number; ad: string; istasyonId: number | null; durum: string; statuId: number | null; onculOpNolari: number[] | null }
+export interface TeslimRotaAdimi { id: number; sira: number; opNo: number; ad: string; istasyonId: number | null; durum: string; statuId: number | null; onculOpNolari: number[] | null; fason?: boolean; kontrol?: boolean }
 const rotaSirasi = <A extends TeslimRotaAdimi>(adimlar: readonly A[]): A[] => [...adimlar].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
 // Parçanın çıktısı olduğu adım: statüsü parçanınkiyle eşleşen ilk adım. Statüsüz parça hiçbir adımın çıktısı sayılmaz.
 export function parcaninCiktigiAdim<A extends TeslimRotaAdimi>(adimlar: readonly A[], parcaStatuId: number | null): A | null {
@@ -3042,6 +3042,22 @@ export function parcaninSiradakiAdimi<A extends TeslimRotaAdimi>(adimlar: readon
   const cikti = parcaninCiktigiAdim(adimlar, parcaStatuId);
   return cikti === null ? null : rotadaHemenSonrakiler(adimlar, cikti)[0] ?? null;
 }
+// Bütün parçaların beklediği tek adım; biri başka adımı bekliyorsa ya da belli değilse null (sistem seçmez).
+export const ayniAdim = <A extends { id: number }>(adimlar: readonly (A | null)[]): A | null =>
+  adimlar.length > 0 && adimlar.every((a) => a !== null && a.id === adimlar[0]?.id) ? adimlar[0]! : null;
+export const siradakiAdimMetni = (a: Pick<TeslimRotaAdimi, 'opNo' | 'ad' | 'fason'>): string => `OP ${String(a.opNo)} ${a.ad}${a.fason === true ? ' (fason)' : ''}`;
+// 5419: işlem görmüş parça işlenmemiş malzeme gibi sepete girmez, taşınmaz, düşülmez; eksi onayı da bunu açmaz. islenmemis yerde kalan işlenmemiş
+// miktardır, yoksa null. Eldeki parça gerçekten işlenmemişse eksik olan onun kaydıdır; çıkışta gönderme yolu yazılmaz.
+export type IslenmisParcaIslemi = 'gonderme' | 'cikis';
+export function islenmisParcaEngeli(islenmemis: string | null, siradaki: Pick<TeslimRotaAdimi, 'opNo' | 'ad' | 'fason'> | null, islem: IslenmisParcaIslemi = 'gonderme'): string {
+  const neden = islenmemis === null ? 'Bu parça işlem gördü; işlenmemiş malzeme olarak sepete girmez, taşınmaz, düşülmez.' : `Burada ${islenmemis} işlenmemiş var, gerisi işlem gördü; miktarı azaltın.`;
+  const yol = islem === 'cikis' ? [] : [siradaki === null ? 'İşlem görmüş parçanın kartını okutup Teslim et ile gönderin.'
+    : `Sırada ${siradakiAdimMetni(siradaki)}: ${siradaki.fason === true ? "Depo işleri'nden gönderin." : 'kartını okutup Teslim et ile gönderin.'}`];
+  return [neden, ...yol, 'Elinizdeki parça işlenmemişse önce buraya getirilişini (taşıma ya da teslim) yazın ya da sayım girin.'].join(' ');
+}
+// Yeri seçilmemiş sepet satırında eksik kalan miktar, depoda işlem görmüş parça dururken yazılmaz: eldeki o olabilir, yerini kişi seçer.
+export const yersizIslenmisEngeli = (ad: string, mevcut: string, yerler: readonly string[]): string =>
+  `${ad}: depoda ${mevcut} işlenmemiş var; ${yerler.join(', ')} yerindeki parça işlem gördü. Satırı çıkarıp malzemeyi durduğu yerden ekleyin.`;
 
 // 4404 D5 (Risk k3): iş malzeme etiketiyle (TS) başlar; terminal etiketi emrin refakat kartına çevirtir, başlatma kartla gider. Etiket alınmış
 // teslim olmalı (yoldaki önce alınır), bu istasyona gelmiş ve bu emrin ya da yakın emrin (üst, alt) teslimi olmalı.
