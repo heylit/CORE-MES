@@ -200,6 +200,39 @@ function lotunaKavusan(v: OrnekVeri, donen: OrnekSatir = {}): void {
   yaz(v, 'stok_bakiye', 1, { miktar: 7.5 });
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, statu_id: 1, kalite_durumu: donen['hedef_kalite_durumu'] ?? 'sartli', miktar: 2.5 });
 }
+// Fişli hareketler: akis boşsa elledir. Aynı çağrıdakiler tek işlemdir; acilis, akışı bilinmeyen eski kayıttır.
+function fisli(v: OrnekVeri, akis: string | null, hareketler: OrnekSatir[], acilis = false): void {
+  const fis = Number(hareketler[0]?.['id']);
+  ekle(v, 'stok_hareket_fisi', { id: fis, tur: acilis ? 'acilis' : 'transfer', akis, islem_kimligi: acilis ? null : String(fis) });
+  for (const h of hareketler) {
+    ekle(v, 'stok_hareketi', { tur: 'transfer', malzeme_id: 1, parti_id: 1, miktar: 1, onayli_eksi: false, zaman: SONRA, ...h });
+    ekle(v, 'stok_hareket_fisi_satiri', { hareket_id: h['id'] ?? null, fis_id: fis });
+  }
+}
+// Rafa bu hâlde 1 kg girdi, sonra yerinde hâl değiştirdi.
+const RAFTA = { kaynak_konum_id: 2, hedef_konum_id: 2 };
+function yerindeDegisen(v: OrnekVeri, akis: string | null, eski: string, yeni: string, acilis = false): void {
+  fisli(v, null, [{ id: 101, tur: 'giris', giris_kaynagi: 'mal_kabul', hedef_konum_id: 2, hedef_kalite_durumu: eski }]);
+  fisli(v, akis, [{ ...RAFTA, id: 102, kaynak_kalite_durumu: eski, hedef_kalite_durumu: yeni }], acilis);
+  if (yeni === S) yaz(v, 'stok_bakiye', 1, { miktar: 11 });
+  else ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, kalite_durumu: yeni, miktar: 1 });
+}
+// Terminal raftaki 1 kg'yi karar bekler yaptı, sayım azalınca geri çevirdi.
+function geriCevrilen(v: OrnekVeri, donen: number): void {
+  fisli(v, 'terminal', [{ ...RAFTA, id: 101, kaynak_kalite_durumu: S, hedef_kalite_durumu: 'karar_bekliyor' }]);
+  fisli(v, 'terminal', [{ ...RAFTA, id: 102, miktar: donen, kaynak_kalite_durumu: 'karar_bekliyor', hedef_kalite_durumu: S }]);
+}
+// Şartlı 1 kg hatalı kaydın lotuna ayrıldı, kayıt geri alınınca döndü.
+function hatalidanDonen(v: OrnekVeri, yeni: string): void {
+  v['stok_refakat_partisi'] = [{ id: 1 }, { id: 2, hatali_kaydi_id: 2 }];
+  yaz(v, 'stok_parti', 1, { refakat_partisi_id: 1 });
+  ekle(v, 'stok_parti', { id: 3, malzeme_id: 1, lot_no: 'L1-H', refakat_partisi_id: 2 });
+  fisli(v, null, [{ id: 101, tur: 'giris', giris_kaynagi: 'mal_kabul', hedef_konum_id: 2, hedef_kalite_durumu: 'sartli' }]);
+  fisli(v, 'terminal', [{ ...RAFTA, id: 102, hedef_parti_id: 3, kaynak_kalite_durumu: 'sartli', hedef_kalite_durumu: 'karar_bekliyor' }]);
+  fisli(v, 'terminal', [{ ...RAFTA, id: 103, parti_id: 3, hedef_parti_id: 1, kaynak_kalite_durumu: 'karar_bekliyor', hedef_kalite_durumu: yeni }]);
+  if (yeni === S) yaz(v, 'stok_bakiye', 1, { miktar: 11 });
+  else ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, kalite_durumu: yeni, miktar: 1 });
+}
 // Fasondan dönen 8 parça iki harekette karantinaya girdi (5 + 15 kg); kabul satırı sonuncusuna bağlıdır.
 function ikiHareketleDonen(v: OrnekVeri, sayilan: number, ilk: OrnekSatir = {}): void {
   const aciklama = 'Fason dönüşü · emir BNZ-2 · OP 20';
@@ -994,7 +1027,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'stok_hareketi', 13, { kaynak_kalite_durumu: 'karar_bekliyor' });
       yaz(v, 'stok_hareketi', 14, { kaynak_kalite_durumu: 'karar_bekliyor' });
     },
-    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'karar bekleyen parça çıktı')] },
+    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'karar bekleyen parça çıktı')], K23: [b('BNZ-URUN, SEVK, lot L2, 9', 'izinli geçiş', 'sevk: karar bekliyor iken stokta yok, sırada iken stokta yok')] },
   },
   {
     ad: 'K10: red parça sevk edildi, kayıtta not yok (T18)',
@@ -1170,7 +1203,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   {
     ad: 'K15: karar bekleyen lot rafa taşınırken kararsız serbest oldu',
     boz(v) { yaz(v, 'stok_hareketi', 2, { hedef_kalite_durumu: S }); sil(v, 'stok_hareketi', 3); ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 1, hedef_konum_id: 2, kaynak_statu_id: 4, hedef_statu_id: 4, kaynak_kalite_durumu: 'red', hedef_kalite_durumu: 'red', miktar: 1, onayli_eksi: false }, { id: 102, tur: 'geri_alma', geri_alinan_id: 101, malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, hedef_konum_id: 1, kaynak_statu_id: 4, hedef_statu_id: 4, kaynak_kalite_durumu: 'red', hedef_kalite_durumu: 'red', miktar: 1, onayli_eksi: false }); },
-    yanan: { K15: [b('BNZ-HAM, KABUL, lot L1 -> RAF, 60', 'karar_bekliyor', 'serbest')] },
+    yanan: { K15: [b('BNZ-HAM, KABUL, lot L1 -> RAF, 60', 'karar_bekliyor', 'serbest')], K23: [b('BNZ-HAM, KABUL, lot L1, 60', 'izinli geçiş', 'elle: karar bekliyor iken serbest')] },
   },
   {
     ad: 'K16: 5 kg taşındı, geri alma 4 kg yazdı (T20)',
@@ -1193,6 +1226,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {
       K1: [b('BNZ-HAM, TORNA, lot L1, serbest', '0 ya da fazlası', '-5.000')],
       K16: [b('hareket 22 (geri alınan 21)', 'hareketin tersi', 'kalite ters değil'), b('hareket 101 (geri alınan 21)', 'hareketin tersi', 'lot ters değil, ikinci kez geri alınmış')],
+      K23: [b('BNZ-HAM, TORNA, lot L1, 5', 'izinli geçiş', 'elle, geri dönüş: serbest iken karar bekliyor')],
     },
   },
   {
@@ -1619,5 +1653,54 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       c['/api/oee']?.['makineler']?.splice(1, 1);
     },
     yanan: { K17: [b('OEE BNZ-MAK-1', 'sağlam 20', '15'), b('OEE BNZ-MAK-2', 'listede', 'yok')] },
+  },
+  ...([[null, 'red', S, 'elle: red iken serbest'], ['sevk', 'sartli', S, 'sevk: şartlı iken serbest'], ['terminal', 'karar_bekliyor', S, 'terminal: karar bekliyor iken serbest'],
+    ['emir', 'red', 'sartli', 'iş emri: red iken şartlı']] as const).map(([akis, eski, yeni, gelen]): SinavDurumu => ({
+    ad: `K23: raftaki parça yerinde ${eski} iken ${yeni} oldu, yazan ${akis ?? 'elle'}`,
+    boz(v) { yerindeDegisen(v, akis, eski, yeni); },
+    yanan: { K23: [b('BNZ-HAM, RAF, lot L1, 1', 'izinli geçiş', gelen)] },
+  })),
+  {
+    ad: 'K23: aynı parçayı kalite kararı serbest bıraktı',
+    boz(v) { yerindeDegisen(v, 'kalite', 'red', S); },
+    yanan: {},
+  },
+  {
+    ad: 'K23: akışı bilinmeyen eski kayıt (açılış fişi) listelenmez',
+    boz(v) { yerindeDegisen(v, null, 'red', S, true); },
+    yanan: {},
+  },
+  {
+    ad: 'K23: sayım azalınca parça geldiği hâle döndü',
+    boz(v) { geriCevrilen(v, 1); },
+    yanan: {},
+  },
+  {
+    ad: 'K23: 1 kg karar bekledi, 3 kg serbest döndü',
+    boz(v) {
+      geriCevrilen(v, 3);
+      fisli(v, null, [{ id: 103, tur: 'giris', giris_kaynagi: 'mal_kabul', hedef_konum_id: 2, hedef_kalite_durumu: 'karar_bekliyor', miktar: 2 }]);
+      yaz(v, 'stok_bakiye', 1, { miktar: 12 });
+    },
+    yanan: { K23: [b('BNZ-HAM, RAF, lot L1, 2', 'izinli geçiş', 'terminal: karar bekliyor iken serbest')] },
+  },
+  {
+    ad: 'K23: hatalıya şartlı ayrılan parça şartlı döndü',
+    boz(v) { hatalidanDonen(v, 'sartli'); },
+    yanan: {},
+  },
+  {
+    ad: 'K23: hatalıya şartlı ayrılan parça serbest döndü',
+    boz(v) { hatalidanDonen(v, S); },
+    yanan: { K23: [b('BNZ-HAM, RAF, lot L1-H, 1', 'izinli geçiş', 'hatalı parça ayırma, geri dönüş: karar bekliyor iken serbest')] },
+  },
+  {
+    ad: 'K23: hurda yerindeki parça rafa döndü',
+    boz(v) {
+      ekle(v, 'stok_konum', { id: 10, kod: 'HURDA', tur: 'hurda' });
+      fisli(v, null, [{ id: 101, kaynak_konum_id: 2, hedef_konum_id: 10, kaynak_kalite_durumu: S, hedef_kalite_durumu: S }]);
+      fisli(v, null, [{ id: 102, kaynak_konum_id: 10, hedef_konum_id: 2, kaynak_kalite_durumu: S, hedef_kalite_durumu: S }]);
+    },
+    yanan: { K23: [b('BNZ-HAM, HURDA, lot L1, 1', 'izinli geçiş', 'elle: hurdada iken sırada')] },
   },
 ];
