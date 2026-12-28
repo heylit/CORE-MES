@@ -868,7 +868,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const bekletmeKilitli = bekletmeBaslatmayiKapatir(terminalKurallari, bekletme);
   const bekletmeNedeni = bekletmeNotu(gorunenHal(o), bekletme, bekletmeKilitli);
   // 3338-4 a: operatör talimatları; zorunlu eksik "Başlamadan önce" maddesi Başlat'ta, "Bitince" maddesi Bitir'de sorulur.
-  const tl = useTalimatlar(tmiEmirId(o.pkg), pv);
+  const tl = useTalimatlar(tmiEmirId(o.pkg), tmiIsEmriId(o.pkg), pv);
   const tlListe = tl.liste ?? [];
   const tlEksik = { once: zorunluEksikler(tlListe, 'once'), son: zorunluEksikler(tlListe, 'son') };
   // Satırdan işaretlenen madde reddedilirse neden orada yazar; Talimatlar açık değilken görünmezdi.
@@ -1176,7 +1176,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     talimatGecildi.current = `${siraAnahtari(o)}:${eylem}`;
     const emir = tmiEmirId(o.pkg);
     if (emir === null) return;
-    depo.Server.tmiTalimatAtlama(emir, eylem === 'start' ? 'baslat' : 'bitir', eksik.map((x) => x.id))
+    depo.Server.tmiTalimatAtlama(emir, tmiIsEmriId(o.pkg), eylem === 'start' ? 'baslat' : 'bitir', eksik.map((x) => x.id))
       .catch(() => say('Eksik talimat kaydı CORE\'a yazılamadı · sorumluya bildirin', 'alert', 'hold'));
   };
   const act = (a: GorevEylemi, t?: Gorev, warned?: boolean, hazir?: boolean, ekUyari?: string | null) => {
@@ -1456,7 +1456,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // 1190: TMI işindeyken ya da vardiyada hatalı girildiyse kutu "hatalı" der; TMI dışı istasyonda hurda kalır.
     ...(hataliTmi || (vardiyaSayilari.hatali ?? 0) > 0 ? { hatali: vardiyaSayilari.hatali } : {}),
   });
-  const onHazirlikTalimati = useTalimatlar(ov === 'prepnext' && nextOrder ? tmiEmirId(nextOrder.pkg) : null, pv);
+  const onHazirlikIsi = ov === 'prepnext' && nextOrder ? nextOrder.pkg : null;
+  const onHazirlikTalimati = useTalimatlar(tmiEmirId(onHazirlikIsi), tmiIsEmriId(onHazirlikIsi), pv);
   const isSec = (i: number, sonra?: () => void) => isGecIste(i, () => { iseYaz(isler[i]!, () => ({ fresh: false })); sonra?.(); });
   const ertele = (g: Gorev) => { if (!g.key) return; snoozeYaz((s) => ({ ...s, [g.key!]: Date.now() + 600000 })); say('10 dakika sonra tekrar hatırlatılacak', 'clock', 'idle'); };
   const izinli = (a: GorevEylemi) => !YAZAN.has(a) || (uretir && (a !== 'call' || !pv));

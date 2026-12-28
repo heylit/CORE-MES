@@ -28,7 +28,8 @@ async function kur(page: Page, kimlik: string): Promise<Array<Record<string, unk
     hal.set(Number(g.maddeId), { maddeId: g.maddeId, isaretli: g.isaretli, sonOlay: govdeler.length, kisi: 'ORN Operatör', zaman: '2026-12-07T08:05:00Z' });
     return r.fulfill({ json: { isEmriId: 99400, isaretler: [...hal.values()] } });
   });
-  await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [talimat] } }));
+  // İş emri göndermeyen istek emrin sıradaki operasyonunun talimatını alır; pencere kendi işininkini istemelidir (5428).
+  await page.route('**/api/uretim-emirleri/9904*', (r) => r.fulfill({ json: { adimlar: new URL(r.request().url()).searchParams.get('isEmriId') === '99400' ? [talimat] : [] } }));
   await page.route('**/api/adimli-emirler/9904/**', (r) => r.fulfill({ status: 404, json: { hata: 'BULUNAMADI', mesaj: 'yok' } }));
   return govdeler;
 }
