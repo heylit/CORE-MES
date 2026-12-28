@@ -44,7 +44,7 @@ import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } fr
 import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
-import { donenMalUyarisi } from './musteri-mali.ts';
+import { donenMalUyarisi, girdiMaliUyarisi } from './musteri-mali.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -148,6 +148,9 @@ async function malKabulSatirlariniYaz(
       }
       const hareketId = giren.hareketId;
       uyarilar.push(...giren.uyarilar);
+      // Dönüş, operasyonun malzemesini de düşürür: sayımdaki gibi yazılır, başka müşterinin malıysa söylenir.
+      const girdiMali = isOzeti === null ? null : await girdiMaliUyarisi(db, isOzeti.uretimEmriId, Number(s.fasonIsi.isEmriId));
+      if (girdiMali !== null && !uyarilar.includes(girdiMali)) uyarilar.push(girdiMali);
       if (dogrudan !== null && giren.saglam > 0n) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.saglam, konumId }));
       // 4828: sipariş birimindeki karşılığı bilinmeyen dönüş yine yazılır (parça geldi) ama siparişe bağlanmaz; satır bağ bekleyenlere düşer.
       // Yazılan sipariş miktarı girilen adedindir; işlenmeyen kısmı teslime girmez.
