@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import type { FasonBirakmasi, FasonTasimaCevabi, FasonTasiCevabi, IstasyonSepetiCevabi, IstasyonSepetleriCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { FasonBirakmasi, FasonIsi, FasonTasimaCevabi, FasonTasiCevabi, IstasyonSepetiCevabi, IsSatiri, IstasyonSepetleriCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim } from '../uretim-emirleri/disari.ts';
 import { type Cevap, type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
+import { fasonGidisSatirlari } from './servis/isler.ts';
 import { teslimEtiketleri, uretimEtiketleri } from './servis/teslim-etiketi.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import * as sorgular from './sorgular.ts';
@@ -232,6 +234,46 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
     await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
     const y = tamam(await istek<KonumAyrintiCevabi>('yonetici', 'GET', `/stok/konumlar/${String(b)}`));
     assert.deepEqual((y.fasonlar ?? []).map((f) => [Number(f.miktar), f.kapali]), [[5, true]]);
+  });
+  test('kabul 22: okutulan parçanın fason satırı Depo işlerindekinin aynısıdır; başka işin satırı, dönüş ve yetkisiz düğme gelmez', async () => {
+    const alan = await alanAc();
+    const [e, baska] = [await uretilen({ firma: await firma() }, 7, 0), await uretilen({ firma: await firma() }, 3, 0)];
+    tamam(await gotur(e, alan, 4, 7, 'yonetici'));
+    tamam(await birak(e, 3, 3));
+    const k = (islemler: string[]): Kullanici => ({ id: kisiler.get('yonetici')!, islemler }) as unknown as Kullanici;
+    const satir = (islemler: string[], adimlar = [e.op20]) => o().vt.okumaTx((db) => fasonGidisSatirlari(db, k(islemler), adimlar));
+    const hepsi = ['stok.oku', 'stok.transfer', 'stok.cikis'];
+    const [s, ...fazlasi] = (await satir(hepsi))!;
+    assert.equal(fazlasi.length, 0);
+    assert.deepEqual([s!.miktar, s!.durum, s!.birakilan?.adet, s!.eylemler.map((x) => x.anahtar)], ['7', 'Teslim alınacak', 3, ['fason-teslim-al', 'fasona-gonder']]);
+    assert.ok(s!.nereye !== null && s!.emir?.opNo === 20);
+    const depo = (await istek<{ satirlar: IsSatiri[] }>('yonetici', 'GET', '/stok/isler')).govde.satirlar.find((x) => x.emir?.id === e.id)!;
+    assert.deepEqual([s!.nereden, s!.neden, s!.nereye, s!.zaman], [depo.nereden, depo.neden, depo.nereye, depo.zaman]);
+    assert.deepEqual((await satir(['stok.oku']))!.map((x) => x.eylemler), [[]]);
+    assert.equal((await satir(hepsi, [e.op20, baska.op20]))!.length, 2);
+    // Hepsi gönderilince okutmada fason satırı kalmaz; firmadaki parçanın dönüşü bu satır değildir.
+    assert.equal((await gonder(e, 7))[0], 0);
+    assert.deepEqual(await satir(hepsi), []);
+  });
+  test('kabul 22: üretim etiketi, malzeme kartı ve malzeme etiketi okutulunca parçanın fason işi yazar; eski operasyonun etiketinde ve işi bitende yazmaz', async () => {
+    const alan = await alanAc();
+    const e = await uretilen({ firma: await firma() }, 7, 0);
+    const kagit = `CM1/MLZ:${String(e.malzeme)}/UE:${String(e.id)}/ADT:7/OP:`;
+    const okut = async (kod: string, kim = 'yonetici') => {
+      const c = tamam(await istek<{ tur: string; fasonIsleri?: FasonIsi[] }>(kim, 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`));
+      return [c.tur, c.fasonIsleri?.map((x) => [x.isEmriId, x.miktar, x.durum, x.eylemler[0]?.anahtar ?? null])];
+    };
+    tamam(await birak(e, 7, 7));
+    assert.deepEqual(await okut(`${kagit}20`), ['malzeme', [[e.op20, '7', 'Teslim alınacak', 'fason-teslim-al']]]);
+    assert.deepEqual(await okut(`${kagit}10`), ['malzeme', undefined]);
+    assert.deepEqual(await okut(`MLZ:${String(e.malzeme)}`), ['malzeme', undefined], 'kart kodu hangi işin parçası olduğunu söylemez');
+    const f = await uretilen({ firma: await firma() }, 7, 0);
+    const kart = await ekle('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, parti_id) VALUES ($1, 1, $2, $3, $4) RETURNING id', [f.id, f.malzeme, kisiler.get('yonetici'), f.parti]);
+    const [t] = tamam(await gotur(f, alan, 7, 7, 'yonetici')).teslimler;
+    const beklenen = [[f.op20, '7', 'Gidecek', 'fasona-gonder']];
+    assert.deepEqual([await okut(`RP:${String(kart)}`), await okut(`TS:${String(t!.id)}`)], [['malzeme', beklenen], ['teslim', beklenen]]);
+    assert.equal((await gonder(e, 7))[0], 0);
+    assert.deepEqual(await okut(`${kagit}20`), ['malzeme', undefined]);
   });
   test('hiç bulunamayan parça sıfır alınır: neden yazılır, bırakma açık kalır, stok oynamaz', async () => {
     const alan = await alanAc();

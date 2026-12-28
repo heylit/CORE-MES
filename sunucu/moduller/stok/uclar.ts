@@ -451,7 +451,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/sayac', yetki: 'stok.istek', cevap: z.object({ gelen: z.number().int() }), isle: async ({ db, kullanici }) => ({ gelen: await s.gelenTeslimSayisi(db, kullanici) }) }),
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/yerdeki-stok', yetki: 'stok.istek', sorgu: yerdekiStokSorgusu, cevap: yerdekiStokCevabi, isle: ({ db, kullanici, sorgu }) => s.yerdekiStok(db, kullanici, sorgu.istasyonId !== undefined ? { istasyonId: sorgu.istasyonId } : { konumId: sorgu.konumId! }) }),
   uc({ yontem: 'GET', yol: '/stok/teslimler/baslatma-karti', yetki: 'stok.istek', sorgu: baslatmaKartiSorgusu, cevap: baslatmaKartiCevabi, isle: ({ db, kullanici, sorgu }) => s.teslimBaslatmaKarti(db, kullanici, sorgu) }),
-  uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/kod-coz', yetki: 'stok.istek', sorgu: kodCozSorgusu, cevap: okutCozCevabi, isle: ({ db, kullanici, sorgu }) => s.okutCoz(db, kullanici, sorgu.kod) }),
+  uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/kod-coz', yetki: 'stok.istek', sorgu: kodCozSorgusu, cevap: okutCozCevabi, isle: ({ db, kullanici, sorgu, gunluk }) => s.okutCozFasonuyla(db, kullanici, sorgu.kod, gunluk) }),
   // Kişiye teslim (299 b): Teslim al'da gösterilen, imzalı ve kısa süreli kişi kodu; teslim eden okutur.
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/kisi-kodu', yetki: 'stok.istek', cevap: kisiKoduCevabi, isle: ({ kullanici }) => s.kisiKodu(kullanici) }),
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/sepet', yetki: 'stok.istek', sorgu: istasyonSepetiSorgusu, cevap: istasyonSepetiCevabi, isle: async ({ db, kullanici, sorgu }) => {

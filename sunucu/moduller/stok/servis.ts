@@ -35,6 +35,7 @@ export * from './servis/baslangic.ts';
 export * from './servis/kontrol.ts';
 export * from './servis/sayim-duzeltme.ts';
 export * from './servis/isler.ts';
+export { okutCozFasonuyla } from './servis/okutulan-fason.ts';
 export { fazlaAyrintisi, fazlaDogru } from './servis/fazla.ts';
 export * from './servis/akis-duzelt.ts';
 export * from './servis/acilis.ts';

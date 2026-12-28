@@ -3,7 +3,7 @@ import type { Gunluk } from '#cekirdek/gunluk.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { IS_TURLERI, malzemeIstekleriSorgusu, toplamalarSorgusu, type AcikSiparisSatiri, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
+import { IS_TURLERI, malzemeIstekleriSorgusu, toplamalarSorgusu, type AcikSiparisSatiri, type FasonIsi, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
   birakilaniYaz, IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
@@ -228,7 +228,7 @@ async function birakilanlariYaz(db: Db, k: Kullanici, duz: readonly KaynakIsi[],
 }
 
 // gelisli: sayaç yalnız satır sayar, kimden ve ne zaman okunmaz (menü bu yolu sık yoklar).
-export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, Okuyucu> = IS_OKUYUCULARI, gunluk?: Gunluk, gelisli = true): Promise<IslerCevabi> {
+export async function isler(db: Db, k: Kullanici, okuyucular: Partial<Record<IsKaynagi, Okuyucu>> = IS_OKUYUCULARI, gunluk?: Gunluk, gelisli = true): Promise<IslerCevabi> {
   const parcalar: { satirlar: IsSatiri[] }[] = [];
   const kaynaklar: KaynakIsi[][] = [];
   const okunamayanlar: IsTuru[] = [];
@@ -236,7 +236,7 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
   for (const kaynak of Object.keys(okuyucular) as IsKaynagi[]) {
     if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
     try {
-      kaynaklar.push(await okuyucular[kaynak](db, k, () => { sinirAsan.push(...IS_KAYNAK_TURLERI[kaynak]); }));
+      kaynaklar.push(await okuyucular[kaynak]!(db, k, () => { sinirAsan.push(...IS_KAYNAK_TURLERI[kaynak]); }));
     } catch (hata) {
       gunluk?.uyar(`stok işleri: ${kaynak} okunamadı`, hata);
       okunamayanlar.push(...IS_KAYNAK_TURLERI[kaynak]);
@@ -256,6 +256,20 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
   let i = 0;
   for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
   return { ...isleriBirlestir(parcalar, okunamayanlar, k.islemler), sinirAsan: IS_TURLERI.filter((t) => sinirAsan.includes(t)) };
+}
+// 5415 D10: okutulan parçanın fason adımları için Depo işlerinin gidiş satırları (yeri, adedi, firması, neyi beklediği ve düğmeleri). Okutma ile
+// Depo işleri aynı okumadandır, biri ötekinden ayrı söz söylemez. Okunamazsa null: "bekleyen yok" denmez.
+export async function fasonGidisSatirlari(db: Db, k: Kullanici, isEmirleri: readonly number[], gunluk?: Gunluk): Promise<FasonIsi[] | null> {
+  if (isEmirleri.length === 0) return [];
+  const istenen = new Set(isEmirleri);
+  const adimi = new Map<string, number>();
+  const suz = (oku: Okuyucu): Okuyucu => async (...g) => (await oku(...g)).filter((s) => {
+    if (s.fasonGidisi !== true || s.isEmriId == null || !istenen.has(s.isEmriId)) return false;
+    adimi.set(s.anahtar, s.isEmriId);
+    return true;
+  });
+  const c = await isler(db, k, { sevk: suz(IS_OKUYUCULARI.sevk), fasona: suz(IS_OKUYUCULARI.fasona) }, gunluk);
+  return c.okunamayanlar.length > 0 ? null : c.satirlar.map((s) => ({ ...s, isEmriId: adimi.get(s.anahtar)! }));
 }
 
 // Sayaç ucu: madde anahtarı -> sayı. Yetkisi olmayan maddenin sayısı null (kabuk göstermez); sayılamayan madde null.
