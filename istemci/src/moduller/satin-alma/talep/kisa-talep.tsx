@@ -5,7 +5,7 @@ import { logoBelgeNo } from '../ekran/logo-satiri.tsx';
 import { onTalepUyarilari } from './OnTalepler.tsx';
 import { talepMusteriTermini } from './ortak.ts';
 import { talepTermini, type Kalem } from './nerede.ts';
-import { kalemMiktari, TalepGecikmesi } from './talep-kalem-satiri.tsx';
+import { kalemMiktari, TalepGecikmesi, TerminsizKalem } from './talep-kalem-satiri.tsx';
 import { onTermini, SEBEP_ADI, siparisReferansi, type TalepSatiri } from './TalepListesi.tsx';
 
 // Logo'ya gidemeyen talep; gitmiş ya da sırada olanın rozeti "Ayrıntı"dadır.
@@ -34,7 +34,7 @@ export const kisaTalep = (logoBilgisi: (t: Talebim) => LogoRozetBilgisi | null, 
     satirlar: [
       [x.t.oncelik === 'acil' ? sutun('oncelik') : null, sutun('kalem')],
       [ihtiyac(x.t.ihtiyacTarihi, talepMusteriTermini(x.t)), x.t.talepEdenAdi || x.t.benim ? sutun('eden') : null],
-      [termin === null ? null : kisaParca(<span className="sa-tl-termin"><span>{`Termin ${tarihMetni(termin.gun)}`}</span><TalepGecikmesi t={x.t} /></span>, 'termin')],
+      [termin === null ? null : kisaParca(<span className="sa-tl-termin"><span>{`Termin ${tarihMetni(termin.gun)}`}</span><TalepGecikmesi t={x.t} /><TerminsizKalem n={termin} /></span>, 'termin')],
       bulunan.slice(0, 2).map((k) => kisaParca(<b>{[k.ad, kalemMiktari(k)].filter(Boolean).join(' · ')}</b>)),
       [sutun('emir-iptali'), sutun('eksik')],
     ],

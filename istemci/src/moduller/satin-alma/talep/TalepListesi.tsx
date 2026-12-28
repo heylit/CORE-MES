@@ -2,7 +2,7 @@
 // tabloda, hangi kısımdan geldiği "Talep sebebi" sütununda. Talebe basınca talebin sayfası açılır (TalepSayfasi); ön talep satırında
 // "Talebe çevir" ve "Yoksay" durur. RFQ ve sipariş numarası herkese görünür; bağlantı yalnız satın alma okuyabilene (satin-alma.oku).
 import { emirIptaliMetni } from './EmirIptali.tsx';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, FiltreCipleri, KaynakSuzgeci, kaynakSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Pencere, Rozet, Simge, Tablo, kayitIziSutunu, onaylayanSutunu, useBildirim, useIzgaraListesi, useLogoRozetleri, useTelefon, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
@@ -11,9 +11,11 @@ import { BEKLEYEN_HALI, LogoAynaTablosu, LogoBelgePenceresi, SiparisinLogoEksikl
 import { logoBelgeNo, logoCsv, logoHucresi, logoSatiri, type LogoSatiri } from '../ekran/logo-satiri.tsx';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { kisaTalep } from './kisa-talep.tsx';
+import type { EskiTalepler } from './eski-talepler.ts';
+import { EskiTalepNotu } from './EskiTalepNotu.tsx';
 import { kalemNerede, talepTermini } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
-import { aramaAlani, aramadaVar, aramaSozcukleri, eslesenKalemler, logoAramasi, onTalepAramasi, talepAramasi, talepBasiAramasi } from './talep-arama.ts';
+import { aramaAlani, aramadaVar, aramaSozcukleri, eslesenKalemler, logoAramasi, onTalepAramasi, talepAramasi, talepBasiAramasi, type AramaAlani } from './talep-arama.ts';
 import { kalemAdi, kalemHucresi, kalemSatiriMi, kalemSatirlari, TerminHucresi, type TalepKalemi } from './talep-kalem-satiri.tsx';
 import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti, talepMusteriTermini } from './ortak.ts';
 import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
@@ -69,6 +71,7 @@ export function kalemOzeti(t: Talebim): string {
     geldi > 0 ? `${String(geldi)} geldi` : null].filter(Boolean).join(' · ');
 }
 
+const tedarikciMetni = (t: Talebim): string | null => (t.tedarikciler?.length ? t.tedarikciler.join(', ') : null);
 const teklifAdresi = (t: Talebim) => `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}&bolum=quotes`;
 const siparisAdresi = (t: Talebim) => `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}&bolum=order`;
 
@@ -184,8 +187,24 @@ export function TalepDurumu({ t }: { t: Talebim }) {
 // Kalemleri birlikte açılan en çok talep: aramayla kendiliğinden ve menüden.
 const KENDILIGINDEN_ACILAN = 20;
 const TOPLU_ACILAN = 100;
+// Eski talepler de okununca binlerce satır bir arada çizilmesin diye liste sayfalanır; en yeni 500 talep tek sayfadır.
+const SAYFA_BOYU = 500;
 
-export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukleniyor, gelmeyen = HEPSI_GELDI, durum, durumYaz, sec, cevir, yoksay, birlestir }: {
+const talepteYazan = (t: Talebim) => [statuMetni(t), incelemeRozeti(t)?.metin, t.oncelik ? ONCELIK[t.oncelik].metin : null, SEBEP_ADI[talepSebebi(t)], emirIptaliMetni(t.emirIptali)];
+// Satırın aranan metni kayıt değişmedikçe bir kez kurulur: binlerce eski talepte her harfte yeniden kurmak yazmayı yavaşlatır.
+const aramaMetinleri = new WeakMap<object, AramaAlani>();
+function aranan(x: TalepSatiri): AramaAlani {
+  const kayit = x.tur === 'talep' ? x.t : x.tur === 'on' ? x.o : x.b;
+  const hazir = aramaMetinleri.get(kayit);
+  if (hazir !== undefined) return hazir;
+  const a = x.tur === 'logo' ? aramaAlani(logoAramasi(x.b), [logoCsv('durum', x.b)])
+    : x.tur === 'on' ? aramaAlani(onTalepAramasi(x.o), [onBaslik(x.o), 'Ön talep', SEBEP_ADI[x.o.kaynak]])
+      : aramaAlani(talepAramasi(x.t, acilisGunu(x.t)), talepteYazan(x.t));
+  aramaMetinleri.set(kayit, a);
+  return a;
+}
+
+export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukleniyor, gelmeyen = HEPSI_GELDI, durum, durumYaz, sec, cevir, yoksay, birlestir, eski }: {
   talepler: readonly Talebim[]; onTalepler: readonly OnTalep[]; yukleniyor: boolean; sec: (t: Talebim) => void;
   gelmeyen?: ReadonlySet<TalepKaynagi>;
   // 4763: eksiği yüzünden henüz talep olmamış Logo belgeleri ve taleplerin Logo'da kalan satırları; okuyamayanda null.
@@ -194,6 +213,8 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   cevir: ((l: readonly OnTalep[]) => void) | null; yoksay: ((o: FasonOnTalep | PlanOnTalep) => void) | null;
   // 2414 a: talepleri birleştirme satin-alma.yaz'dadır; yalnız "Satın almada" süzgecinde seçilir (birleşebilen durumlar).
   birlestir: ((l: readonly Talebim[]) => void) | null;
+  // En yeni 500'den eski talepler; okunmuş olanları `talepler`in içindedir.
+  eski?: EskiTalepler;
 }) {
   const satinAlma = useYetkiVarMi(SATIN_ALMA_OKUR) === true;
   const satinAlmaYazar = useYetkiVarMi(['satin-alma.yaz']) === true;
@@ -206,6 +227,8 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const malzemeYazar = useYetkiVarMi(['malzemeler.yaz']) === true;
   const [eksigiAcik, eksigiAcikYaz] = useState<TalepSatiri | null>(null);
   const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly TalepSatiri[] | null>(null);
+  // Basılan "Hepsinde göster" kalkınca odak arama kutusuna döner.
+  const kap = useRef<HTMLDivElement>(null);
   const [ara, araYaz] = useAdresAramasi();
   const [kaynak, kaynakYaz] = useState<KayitKaynagi | ''>('');
   const hepsi = useMemo<TalepSatiri[]>(() => [...onTalepler.map((o) => ({ tur: 'on' as const, o })), ...talepler.map((t) => ({ tur: 'talep' as const, t })),
@@ -225,10 +248,6 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   };
   // Ekranda yazan durum, sebep ve öncelik adları da aranır; kayıttaki değerleri `talep-arama.ts` verir.
   const sozcukler = aramaSozcukleri(ara);
-  const talepteYazan = (t: Talebim) => [statuMetni(t), incelemeRozeti(t)?.metin, t.oncelik ? ONCELIK[t.oncelik].metin : null, SEBEP_ADI[talepSebebi(t)], emirIptaliMetni(t.emirIptali)];
-  const aranan = (x: TalepSatiri) => (x.tur === 'logo' ? aramaAlani(logoAramasi(x.b), [logoCsv('durum', x.b)])
-    : x.tur === 'on' ? aramaAlani(onTalepAramasi(x.o), [onBaslik(x.o), 'Ön talep', SEBEP_ADI[x.o.kaynak]])
-      : aramaAlani(talepAramasi(x.t, acilisGunu(x.t)), talepteYazan(x.t)));
   const aramayaUyar = (x: TalepSatiri) => (kaynak === '' || kaynagi(x) === kaynak) && (sozcukler.length === 0 || aramadaVar(sozcukler, aranan(x)));
   const satirlar = kapsamda.filter((x) => uyar(x, durum) && aramayaUyar(x));
   // Aranan talep başka durumdaysa kişi "böyle talep yok" sanmasın.
@@ -254,9 +273,6 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     (x.tur === 'talep' ? f(x.t) : x.tur === 'on' ? on(x.o) : alan === undefined ? null : logoHucresi(alan, x.b));
   const talepteCsv = (f: (t: Talebim) => string | null, on: (o: OnTalep) => string | null, alan?: string) => (x: TalepSatiri): string | null =>
     (x.tur === 'talep' ? f(x.t) : x.tur === 'on' ? on(x.o) : alan === undefined ? null : logoCsv(alan, x.b));
-  // 4540 (6): Logo durumu (giden kutusu ya da Logo'dan alınan talep); rozet satın almayı görene, görünen satırlar için tek istek.
-  const logo = useLogoRozetleri('talep', satirlar.flatMap((x) => (x.tur === 'talep' && x.t.sayi !== undefined ? [x.t.sayi] : [])), satinAlma);
-  const logoBilgisi = (t: Talebim) => (t.sayi === undefined ? null : logo.durum(t.sayi));
   // 4763: neyin eksik olduğu; yalnız Logo'da eksiği olan varken çizilir.
   const eksikSutunu: Sutun<TalepSatiri> = { anahtar: 'eksik', baslik: 'Eksik', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: (x) => eksikHucreMetni(eksigi(x)),
     hucre: (x) => (x.tur === 'on' ? null
@@ -293,6 +309,11 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     { anahtar: 'emir-iptali', baslik: 'Emir durumu', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: talepteCsv((t) => emirIptaliMetni(t.emirIptali), () => null),
       hucre: talepte((t) => { const m = emirIptaliMetni(t.emirIptali); return m === null ? null : <Rozet ton="uyari">{m}</Rozet>; }, () => null) },
     ...(durum === 'logo-eksik' ? [] : [eksikSutunu]),
+    // Aramayla bulunan talebin firması görülebilsin diye; ikisi de yalnız alan geldiyse (sunucu yetkiliye yollar) vardır ve kapalı başlar.
+    ...(talepler.some((t) => t.tedarikciler !== undefined) ? [{ anahtar: 'tedarikci', baslik: 'Tedarikçiler', sirala: true, kes: true, kartta: true, ilkGizli: true, csv: talepteCsv((t) => tedarikciMetni(t), () => null),
+      hucre: talepte((t) => (tedarikciMetni(t) === null ? null : <span title={`Teklif istenen ve sipariş verilen firmalar: ${tedarikciMetni(t)!}`}>{tedarikciMetni(t)}</span>), () => null) }] : []),
+    ...(talepler.some((t) => t.musteri !== undefined) ? [{ anahtar: 'musteri', baslik: 'Müşteri', sirala: true, kes: true, kartta: true, ilkGizli: true, csv: talepteCsv((t) => t.musteri ?? null, () => null),
+      hucre: talepte((t) => t.musteri ?? null, () => null) }] : []),
     // 4507: emirli talepte emrin projesi; yalnız listede projeli talep varken çizilir.
     { anahtar: 'proje', baslik: 'Proje', sirala: true, kes: true, kartta: true, bossaGizle: true, csv: talepteCsv((t) => t.proje?.kod ?? null, () => null),
       hucre: talepte((t) => (t.proje ? <span title={t.proje.ad}>{t.proje.kod}</span> : null), () => null) },
@@ -317,9 +338,8 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
       hucre: talepte((t) => <GenelFormHucresi t={t} />, () => null) }] : []),
     { anahtar: 'siparis', baslik: 'Sipariş no', sirala: true, kirilmaz: true, kartta: true, csv: talepteCsv((t) => (t.siparisler ?? []).map((s) => s.no).filter(Boolean).join(' ') || null, () => null),
       hucre: talepte((t) => <SiparisHucresi t={t} baglanti={satinAlma} />, () => null) },
-    ...(satinAlma ? [{ anahtar: 'logo', baslik: 'Logo', kirilmaz: true, kartta: true, suzgecsiz: true,
-      csv: talepteCsv((t) => { const b = logoBilgisi(t); return b === null ? null : LOGO_DURUM_ADI[b.durum]; }, () => null, 'logo'),
-      hucre: talepte((t) => <LogoRozetHucresi bilgi={logoBilgisi(t)} hata={logo.hata} />, () => null, 'logo') }] : []),
+    // Rozet yalnız çizilen sayfanın taleplerine sorulur; hücre sayfa belli olunca dolar (cizilenSutunlar).
+    ...(satinAlma ? [{ anahtar: 'logo', baslik: 'Logo', kirilmaz: true, kartta: true, suzgecsiz: true, hucre: talepte(() => null, () => null, 'logo') }] : []),
     // 5047: ön talebi sistem önerir, Logo belgesinin açanı bilinmez; ikisinde çizgi.
     { ...IZ_SUTUNU, sirala: true }, { ...ONAYLAYAN, sirala: true },
     islemSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? talepIslemi(x.t, islemler, (a) => { void git(a); }, onay.ac) : x.tur === 'on' ? onIslemleri(x.o) : [])),
@@ -336,6 +356,23 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   // sütun genişliği, sırası, sabitleme ve gizleme (4070, 4284). Kimin/Durum çipleri ve arama ızgaradan önce süzer.
   const izgara = useIzgaraListesi<TalepSatiri>({ anahtar: 'satin-alma-talepler', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI,
     ilkSiralama: ILK_SIRALAMA });
+  // Arama ya da süzgeç değişince ilk sayfaya dönülür.
+  const suzgecImzasi = JSON.stringify([ara, durum, kapsam, kaynak, izgara.izgara.suzgec?.degerler, izgara.izgara.suzgec?.secim]);
+  const [sayfaYeri, sayfaYeriYaz] = useState({ imza: '', sayfa: 1 });
+  const sayfa = sayfaYeri.imza === suzgecImzasi ? Math.min(sayfaYeri.sayfa, Math.max(1, Math.ceil(izgara.satirlar.length / SAYFA_BOYU))) : 1;
+  const cizilen = izgara.satirlar.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU);
+  // 4540 (6): Logo durumu (giden kutusu ya da Logo'dan alınan talep); rozet satın almayı görene, çizilen satırlar için.
+  const sorulan = new Set(cizilen.flatMap((x) => (x.tur === 'talep' && x.t.sayi !== undefined ? [x.t.sayi] : [])));
+  const logo = useLogoRozetleri('talep', [...sorulan], satinAlma);
+  const logoBilgisi = (t: Talebim) => (t.sayi === undefined ? null : logo.durum(t.sayi));
+  const cizilenSutunlar = sutunlar.map((s): Sutun<TalepSatiri> => (s.anahtar !== 'logo' ? s : {
+    ...s, hucre: (x) => (kalemSatiriMi(x) || x.tur !== 'talep' ? s.hucre(x) : <LogoRozetHucresi bilgi={logoBilgisi(x.t)} hata={logo.hata} />),
+    // Dosya bütün sayfaları yazar; başka sayfadaki talebin rozeti sorulmamıştır, "gönderilmedi" gibi boş bırakılmaz.
+    csv: (x) => (kalemSatiriMi(x) ? null : talepteCsv((t) => {
+      const b = logoBilgisi(t);
+      return b !== null ? LOGO_DURUM_ADI[b.durum] : t.sayi !== undefined && !sorulan.has(t.sayi) ? 'Okunmadı' : null;
+    }, () => null, 'logo')(x)),
+  }));
   // Kalemler kapalı başlar. Aranan şey yalnız kalemde yazıyorsa talep kendiliğinden açılır; kullanıcının açıp kapattığı satır önce gelir ve
   // arama değişince unutulur.
   const eslesen = new Map(sozcukler.length === 0 ? [] : satirlar.flatMap((x) => {
@@ -348,10 +385,10 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const telefon = useTelefon();
   // İlk harfler çok talebin kalemiyle eşleşir; hepsi açılsa binlerce satır çizilir ve yazmak yavaşlar.
   const kendiliginden = !telefon && eslesen.size <= KENDILIGINDEN_ACILAN;
-  const hepsiAcik = elle.hepsi && satirlar.length <= TOPLU_ACILAN;
+  const hepsiAcik = elle.hepsi && izgara.satirlar.length <= TOPLU_ACILAN;
   const acikMi = (k: string) => elleAcilan?.get(k) ?? (hepsiAcik || (kendiliginden && eslesen.has(k)));
   const acikSatir = {
-    acik: new Set(izgara.satirlar.map(satirAnahtari).filter(acikMi)),
+    acik: new Set(cizilen.map(satirAnahtari).filter(acikMi)),
     degistir: (k: string) => { elleYaz({ ara, hepsi: elle.hepsi, satir: new Map(elleAcilan ?? []).set(k, !acikMi(k)) }); },
   };
   const kalemEslesti = (x: TalepSatiri) => x.tur === 'talep' && x.kalemi !== undefined && eslesen.get(x.t.id)?.has(x.kalemi.k) === true;
@@ -380,32 +417,34 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
         : undefined;
   const ac = (x: TalepSatiri) => { if (x.tur === 'talep') sec(x.t); else if (x.tur === 'logo') logodan?.belgeAc(x.b); else if (cevir) cevir([x.o]); };
   return (
-    <div className="sa-taleplerim">
+    <div className="sa-taleplerim" ref={kap}>
       {durum === 'logo-gecmis' ? (
         <>
           <div><Dugme simge="chev-left" onClick={() => { durumYaz('acik'); }}>Taleplere dön</Dugme></div>
           <LogoAynaTablosu tur="satin-alma-talebi" alabilir={satinAlmaYazar} />
         </>
       ) : <Tablo
-        etiket="Talepler" kip={toplu && durum !== 'logo-eksik' ? 'kaydir' : 'kayit'} kisa={kisaTalep(logoBilgisi, (t) => [...eslesen.get(t.id) ?? []])} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={satirAnahtari} yukleniyor={yukleniyor} izgara={izgara.izgara}
+        etiket="Talepler" kip={toplu && durum !== 'logo-eksik' ? 'kaydir' : 'kayit'} kisa={kisaTalep(logoBilgisi, (t) => [...eslesen.get(t.id) ?? []])} sutunlar={cizilenSutunlar} satirlar={cizilen} satirAnahtari={satirAnahtari} yukleniyor={yukleniyor} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} {...(toplu ? { toplu } : {})}
         bosMesaj={!bilinir(DURUM_KAYNAKLARI[durum]) ? (gelmeyen.has('talep') ? 'Talepler gösterilemiyor.' : 'Gelen kısımda bu süzgece uyan talep yok.') : izgara.suzuluyor ? 'Sütun süzgecine uyan talep yok.' : baskaDurumda > 0 ? `Bu durumda yok; öteki durumlarda ${String(baskaDurumda)} tane var.` : 'Bu süzgeçle talep yok.'}
-        bosEylem={baskaDurumda > 0 ? <Dugme simge="search" onClick={() => { durumYaz('hepsi'); }}>Hepsinde göster</Dugme> : undefined}
+        bosEylem={baskaDurumda > 0 ? <Dugme simge="search" onClick={() => { kap.current?.querySelector<HTMLInputElement>('input[type=search]')?.focus(); durumYaz('hepsi'); }}>Hepsinde göster</Dugme> : undefined}
         serit={(x) => (x.tur === 'on' ? null : x.tur === 'logo' ? BEKLEYEN_HALI[x.b.hal].ton : bekleyenIzin(x.t) > 0 ? 'uyari' : x.t.durum === 'iptal' ? 'pasif' : x.t.oncelik === 'acil' ? 'hata' : x.t.durum === 'onayda' ? 'uyari' : null)}
+        {...(izgara.satirlar.length > SAYFA_BOYU ? { sayfalama: { sayfa, sayfaBoyu: SAYFA_BOYU, toplam: izgara.satirlar.length, degistir: (n: number) => { sayfaYeriYaz({ imza: suzgecImzasi, sayfa: n }); } } } : {})}
         satirSec={ac} altSatirlar={kalemSatirlari} acikSatir={acikSatir}
         satirTuru={(x) => (kalemSatiriMi(x) ? (kalemEslesti(x) ? 'kalem eslesen' : 'kalem') : undefined)}
         arac={{
           arama: { deger: ara, degistir: (d) => { araYaz(d); elleYaz({ ara: d, hepsi: elle.hepsi, satir: new Map() }); }, yerTutucu: 'Talep, proje, kalem, kişi, emir, sipariş' },
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: durumlar },
           sol: <><FiltreCipleri etiket="Kimin" secenekler={kapsamlar} secili={kapsam} sec={kapsamYaz} /><KaynakSuzgeci dardaPencerede secili={kaynak} sec={kaynakYaz} /></>,
-          csv: { ad: 'talepler' },
+          csv: { ad: 'talepler', satirlar: izgara.satirlar },
           secenekler: [{ anahtar: 'kalemler', baslik: hepsiAcik ? 'Kalemleri kapat' : 'Kalemleri aç', simge: 'layers', sec: () => {
-            if (!hepsiAcik && satirlar.length > TOPLU_ACILAN) bildir('uyari', `En çok ${String(TOPLU_ACILAN)} talebin kalemleri birlikte açılır; önce arayın ya da süzün.`);
+            if (!hepsiAcik && izgara.satirlar.length > TOPLU_ACILAN) bildir('uyari', `En çok ${String(TOPLU_ACILAN)} talebin kalemleri birlikte açılır; önce arayın ya da süzün.`);
             else elleYaz({ ara, hepsi: !hepsiAcik, satir: new Map() });
           } }],
           gorunum: izgara.gorunum,
         }}
       />}
+      {eski !== undefined && DURUM_KAYNAKLARI[durum].includes('talep') && <EskiTalepNotu eski={eski} araniyor={sozcukler.length > 0 || kaynak !== '' || izgara.suzuluyor} sayili={kapsam === 'herkes'} />}
       {onay.pencere}
       {malzemesiEklenecek !== null && (
         <TopluMalzemePenceresi tur="satin-alma-talebi" kapat={() => { malzemesiEklenecekYaz(null); }} bitti={() => { logodan?.tazele(); }}
