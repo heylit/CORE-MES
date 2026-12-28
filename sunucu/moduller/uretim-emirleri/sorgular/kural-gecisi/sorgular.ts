@@ -95,7 +95,7 @@ export function uretimAkisiKuralGecisleri(db: Db, p: UretimAkisiPenceresi): Prom
        FROM emir_adimi_kural_gecisi g
        JOIN uretim_emri e ON e.id = g.uretim_emri_id
        LEFT JOIN uretim_emirleri_is_emri i ON i.id = g.is_emri_id
-      WHERE ${AKIS_KOLU('g.zaman', "'kg' || g.id")}`,
+      WHERE ${AKIS_KOLU('g.zaman', "'kg' || g.id", 'g.uretim_emri_id')}`,
     akisParametreleri(p),
   );
 }

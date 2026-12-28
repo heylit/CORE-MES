@@ -103,6 +103,11 @@ export const konumHareketiSemasi = z.object({
   kaynak: konumUcuSemasi.nullable(),
   hedef: konumUcuSemasi.nullable(),
 });
+// Emrin süresinin aşamalara dağılımı (dakika); ölçülemeyen aşama null. Üst üste binen operasyonlarda toplamı uçtan uca süreyi aşar.
+const sureDagilimiSemasi = z.object({
+  hammadde: dakika.nullable(), bekleme: dakika.nullable(), hazirlik: dakika.nullable(), isleme: dakika.nullable(),
+  duraklama: dakika.nullable(), durus: dakika.nullable(), fason: dakika.nullable(), sevk: dakika.nullable(),
+});
 export const emirAkisiCevabi = z.object({
   emir: z.object({
     id: KIMLIK,
@@ -139,6 +144,8 @@ export const emirAkisiCevabi = z.object({
   hammadde: z.array(hammaddePartisiSemasi),
   // 2224: isteğe bağlı; bu sözleşmeyi kuran öteki modüllerin örnek verisi bozulmasın diye. Sunucu her zaman yazar.
   konumHareketleri: z.array(konumHareketiSemasi).optional(),
+  // 5425: emir listesinin dağılımıyla aynı hesap; ekran operasyonları yeniden toplamaz. Yalnız tek emir ucunda gelir.
+  toplam: sureDagilimiSemasi.optional(),
 });
 
 // Refakat kartının akışı (kart #708): emir yolculuğuyla aynı hesap, kartın kapsamıyla (kartın lotu ve kartla sayılan partilerin
@@ -252,10 +259,7 @@ export const listeOzetiSemasi = z.object({
   uctanUca: olcuSemasi,
   uretimAkis: olcuSemasi,
   akisVerimi: z.number().min(0).max(1).nullable(),
-  dagilim: z.object({
-    hammadde: dakika.nullable(), bekleme: dakika.nullable(), hazirlik: dakika.nullable(), isleme: dakika.nullable(),
-    duraklama: dakika.nullable(), durus: dakika.nullable(), fason: dakika.nullable(), sevk: dakika.nullable(),
-  }),
+  dagilim: sureDagilimiSemasi,
   enUzunBekleme: z.object({ opNo: z.number().int(), istasyon: z.string().nullable(), dk: dakika }).nullable(),
 });
 // Özet sayfadaki her emir için ayrı hesaplanır; sayfa boyu bu sınırla kısılır.
