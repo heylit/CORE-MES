@@ -3497,6 +3497,19 @@ export interface PlanPayi {
 }
 export const payiVarMi = (paylar: readonly PlanPayi[], k: { kisiId?: number; makineId?: number }): boolean =>
   paylar.some((p) => (k.kisiId !== undefined && p.kisiId === k.kisiId) || (k.makineId !== undefined && p.makineId === k.makineId));
+// 5445: adım dururken çalışan kişi payları, plandaki kişileriyle. Payı ekipten başkası çalıştırıyorsa ya terminal hangi pay olduğunu söyler
+// (payKisiId) ya da makinesiz çalışması tek boştaki paydır. Yalnız işe katılmış olan (calisanlar) yardımcıdır, onun çıkması duruş değildir.
+export function duranKisiPaylari(paylar: readonly PlanPayi[], calisanlar: readonly number[], makinesizCalistiranlar: readonly number[], payKisiId: number | null, durduran: number | null = null): number[] {
+  const kisiler = [...new Set(paylar.flatMap((p) => (p.makineId === null && p.kisiId !== null ? [p.kisiId] : [])))];
+  // Terminalin söylediği payı durduran, planda kendi payı da olsa o payı çalıştırıyordu.
+  const duran = kisiler.filter((k) => k === payKisiId || (calisanlar.includes(k) && (payKisiId === null || k !== durduran))), kalan = kisiler.filter((k) => !duran.includes(k));
+  return payKisiId === null && kalan.length === 1 && makinesizCalistiranlar.some((k) => !kisiler.includes(k)) ? [...duran, ...kalan] : duran;
+}
+// 5445: yerin (makine ya da makinesiz çalışan kişi) değişiklikten önce payı vardı, sonra kalmadı. Planın vermediği yerde duran pay değişmemiştir.
+export const payiAlindi = (yer: { makineId: number | null; kisiId: number }, once: readonly PlanPayi[], sonra: readonly PlanPayi[]): boolean => {
+  const k = yer.makineId === null ? { kisiId: yer.kisiId } : { makineId: yer.makineId };
+  return payiVarMi(once, k) && !payiVarMi(sonra, k);
+};
 // 3784 (Risk D4): Hazırlık'ın verdiği payda sayılan, atananın ve planın kaynağının sayımıdır: eski yerde sayılan adet payda kalır.
 // Atama, başka payın planındaki ya da bugünkü yerine verilmez (arkon), iki pay aynı kaynağı saymaz.
 export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: ReadonlyMap<number, number>, makineSaglami: ReadonlyMap<number, number>) {
