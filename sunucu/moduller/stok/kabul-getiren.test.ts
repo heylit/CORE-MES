@@ -6,6 +6,7 @@ import { alimYansit } from '../sevkiyat/disari.ts';
 import type { Cevap } from './fason-iki-adim-ortak.test.ts';
 import { depoGonderimOrtami, type Hata, type Yuk } from './depo-gonderim-ortak.test.ts';
 import { GETIREN_ARACI_BIZDEN, GETIREN_TURU, gidisiGeriAlinmis } from './kurallar.ts';
+import { kaliteDegistir } from './servis.ts';
 
 type Getiren = Pick<MalKabulGovdesi, 'getiren' | 'getirenAracId' | 'getirenSoforKisiId'>;
 type Satir = MalKabulGovdesi['satirlar'][number];
@@ -121,6 +122,21 @@ describe('kim getirdi ve alma işinin kapanması (gerçek PostgreSQL)', () => {
     assert.equal((await isi(is)).iptal, false);
     tamam(await duzelt(ilk, [a.satir(5)]));
     await kapandi(a, is, gun);
+  });
+
+  test('27, 5460: parçası reddedilmiş lotun belgesi tamamlanınca ret aynı lotta kalır, alma işi kapanır, getiren durur', async () => {
+    const a = await alim(5), gun = yeniGun(), is = await plana(a.kalemId, gun);
+    const ilk = tamam(await kabul([a.satir(2)], { getiren: 'biz' })).belge.id;
+    const lot = (belgeId: number) => o().sahip.tek<{ parti: number; konum: number }>('SELECT parti_id AS parti, konum_id AS konum FROM stok_mal_kabul_satiri WHERE mal_kabul_id = $1', [belgeId]);
+    const { parti, konum } = (await lot(ilk))!;
+    await o().vt.tx(async (db) => kaliteDegistir(db, yoneticiId, {
+      malzemeId: Number(a.satir(1).malzemeId), konumId: konum, partiId: parti, statuId: null, kaynak: 'serbest', hedef: 'red', miktar: 1000n, uretimEmriId: null, aciklama: 'ORN kalite',
+    }));
+    const r = tamam(await duzelt(ilk, [a.satir(5)]));
+    await kapandi(a, is, gun);
+    assert.match(r.uyarilar!.join(), /Düzeltme aynı lota yazıldı/);
+    assert.deepEqual([(await lot(r.belge.id))!.parti, r.belge.getiren?.kim], [parti, 'biz']);
+    assert.deepEqual(await o().sahip.sorgu('SELECT kalite_durumu AS k, sum(miktar)::float8 AS m FROM stok_bakiye WHERE parti_id = $1 GROUP BY 1 HAVING sum(miktar) <> 0 ORDER BY 1', [parti]), [{ k: 'red', m: 1 }, { k: 'serbest', m: 4 }]);
   });
 
   test('27, D4: satın alma siparişinin alma işi malın hepsi kabul edilince kapanır; öteki siparişin işi kalır', async () => {
