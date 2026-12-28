@@ -8,6 +8,7 @@ import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { EskiAcikIsler } from './EskiAcikIsler.tsx';
 import { NumaraDuzeltme } from './NumaraDuzeltme.tsx';
 import { YOK, sayiMetni, zamanMetni } from './gosterim.ts';
 import { useGenis } from './genis.ts';
@@ -188,6 +189,7 @@ export function Giden() {
           Planlı iş emirleri, istasyonu SmartES’te eşlenmişse operasyon operasyon SmartES’e gönderilir; her adımın hangi istasyon ve operasyon koduyla,
           hangi eşlemeyle gittiği burada görünür. Plandan düşen emir SmartES’te kapatılır, silinmez. Sorunlu emirler üstte ve açıktır.
         </p>
+        {oturum.data && <EskiAcikIsler kapatir={oturum.data.islemler.includes('uretim-emirleri.emir-ac')} />}
         {gonderir && <NumaraDuzeltme />}
         {liste.isPending && <DurumKutusu durum="yukleniyor" />}
         {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Liste alınamadı')} yenile={() => { void liste.refetch(); }} />}
