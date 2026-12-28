@@ -205,6 +205,22 @@ export const konumdakiParcaBakiyeleri = (
        FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.konum_id = $1 AND b.malzeme_id = $2 AND b.statu_id IS NOT DISTINCT FROM $3 AND b.kalite_durumu = ANY($4::text[]) AND b.miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')}
       ORDER BY array_position($4::text[], b.kalite_durumu), b.ilk_giris, b.id`, [konumId, malzemeId, statuId, [...kaliteler]]);
+// 5464: ham maddenin kullanılabilir kalitedeki satırları, yeri ve lotuyla (en eski giriş önce); ayrilan: yoldaki teslime ve sepetlere verilen.
+export interface HammaddeBakiyesi {
+  id: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; uretimEmriId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null;
+  kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; ilkGiris: string; sonKullanma: string | null;
+}
+export const hammaddeBakiyeleri = (db: Db, malzemeId: number): Promise<HammaddeBakiyesi[]> =>
+  db.sorgu(
+    `SELECT b.id, b.konum_id AS "konumId", k.kod AS "konumKod", k.tur AS "konumTur", b.parti_id::int AS "partiId", p.uretim_emri_id AS "uretimEmriId", p.lot_no AS "lotNo",
+            p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar, ${zamanMetni('b.ilk_giris')} AS "ilkGiris", sk.son_kullanma AS "sonKullanma",
+            (COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
+                         AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NULL AND t.kalite_durumu = b.kalite_durumu), 0)
+             + CASE WHEN b.kalite_durumu <> 'serbest' THEN 0 ELSE COALESCE((SELECT sum(s.miktar) FROM stok_sepet_satiri s WHERE s.kaynak_konum_id = b.konum_id AND s.malzeme_id = b.malzeme_id
+                         AND s.parti_id IS NOT DISTINCT FROM b.parti_id), 0) END)::text AS ayrilan
+       FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id LEFT JOIN stok_parti_son_kullanma sk ON sk.parti_id = b.parti_id
+      WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.miktar > 0 AND b.${KULLANILABILIR_SQL} AND ${HATALI_PAYI_DEGIL_SQL('b')}
+      ORDER BY b.ilk_giris, b.id`, [malzemeId]);
 // 4657 D4 (Risk k4): fason gidişinin istasyonda bulamadığı parçanın aranacağı depo konumları: emrin kendi partisinde, aynı statüde, verilen
 // kalitede ve yoldaki teslime ayrılmamış bakiye taşıyan raf ve zemin konumları (en eski giriş önce). Partisiz ve başka emrin partisi girmez.
 // 4685: deponun kendi istasyonu (tipi "depo") da depodur. Bakılacak yerleri çağıran verir (FasonKaynakYerleri).

@@ -176,6 +176,20 @@ export async function kararKabulleri(db: Db, y: UretimYazimi, plan: UretimAdimPl
   }
   return { kullanilan, borc };
 }
+// Yazımla verilen girdi satırlarından sırayla alır; malzemenin satırı verilmemişse null, kaynak stokta aranır.
+type SecilenGirdiler = Awaited<ReturnType<typeof uretimKaynaklariSec>>;
+function verilenGirdiler(y: UretimYazimi): (malzemeId: number, istenen: bigint) => SecilenGirdiler | null {
+  const kalanlar = new Map([...(y.girdiSatirlari ?? [])].map(([no, l]) => [no, l.map((x) => ({ ...x }))]));
+  return (malzemeId, istenen) => {
+    let kalan = istenen;
+    return kalanlar.get(malzemeId)?.flatMap((x) => {
+      const miktar = x.miktar < kalan ? x.miktar : kalan;
+      kalan -= miktar;
+      x.miktar -= miktar;
+      return miktar <= 0n ? [] : [{ konumId: x.konumId, partiId: x.partiId, partiEmriId: null, donen: false, kaliteDurumu: x.kaliteDurumu, serbest: bindenMetin(miktar), miktar }];
+    }) ?? null;
+  };
+}
 const planSayilani = (plan: UretimAdimPlani): { akis: 'saglam'; sayilan: bigint } | null =>
   (plan.sayim === undefined ? null : { akis: 'saglam', sayilan: plan.sayim.onceki + plan.sayim.adet });
 interface DusulenGirdi { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint; ortulu?: bigint }
@@ -201,7 +215,9 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   const tasinanKalemler = plan.sarflar.filter((s) => s.tasinan === true).map((s) => ({ malzemeId: s.malzemeId, statuId: s.statuId, miktar: s.miktar }));
   if (plan.cevirme?.tasinan === true) tasinanKalemler.push({ malzemeId: plan.cevirme.malzemeId, statuId: plan.cevirme.kaynakStatuId, miktar: plan.cevirme.miktar });
   await ustPayiniGecir(db, kolunAdimi(y), tasinanKalemler);
-  const mahsup = planMahsubu(db, y, plan, z, 'ileri');
+  const verilen = verilenGirdiler(y);
+  const planinMahsubu = planMahsubu(db, y, plan, z, 'ileri');
+  const mahsup: typeof planinMahsubu = async (x) => (y.girdiSatirlari?.has(x.malzemeId) === true ? 0n : planinMahsubu(x));
   // Teslim alınmadan sayılan önceki adım parçası (5401).
   const teslimsiz = (s: { malzemeId: number; statuId: number | null; miktar: bigint }, eksik: bigint, dusulen: { bekleyen: bigint; red: bigint }): Promise<TeslimsizGirdi | null> => teslimsizGirdi(db, {
     uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, hal: { malzemeId: s.malzemeId, statuId: s.statuId }, eksik, kalem: { adet: plan.sayim?.adet ?? s.miktar, miktar: s.miktar }, dusulen, tekGirdi: tasinanKalemler.length === 1,
@@ -232,7 +248,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       pay(hedefPay, a.partiId, a.miktar);
       dusulen += a.miktar;
     };
-    const alinacak = await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, s.tasinan === true, mirasKabulu(db, y, { ...s, hedefStatuId: null }));
+    const alinacak = verilen(s.malzemeId, istenen) ?? await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, s.tasinan === true, mirasKabulu(db, y, { ...s, hedefStatuId: null }));
     if (s.tasinan === true) {
       const malzemeId = plan.giris?.malzemeId ?? y.malzemeId, urunu = plan.giris === null ? [] : await sorgular.istasyondakiEmirBakiyeleri(db, y.konumId, malzemeId, y.uretimEmriId);
       await satirlariBirlikteKilitle(db, y.konumId, s, alinacak, urunu.map(({ partiId, statuId }) => ({ malzemeId, statuId, partiId })));
@@ -286,7 +302,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       else if (a.kaliteDurumu === 'red') dusulen.red += a.miktar;
       else taban = enKotuKalite(taban, a.kaliteDurumu);
     };
-    const secilen = await uretimKaynaklariSec(db, y, c.malzemeId, c.kaynakStatuId, c.miktar, c.tasinan === true, mirasKabulu(db, y, { ...c, statuId: c.kaynakStatuId }));
+    const secilen = verilen(c.malzemeId, c.miktar) ?? await uretimKaynaklariSec(db, y, c.malzemeId, c.kaynakStatuId, c.miktar, c.tasinan === true, mirasKabulu(db, y, { ...c, statuId: c.kaynakStatuId }));
     await satirlariBirlikteKilitle(db, y.konumId, { malzemeId: c.malzemeId, statuId: c.kaynakStatuId }, secilen, secilen.map((a) => ({ malzemeId: c.malzemeId, statuId: c.hedefStatuId, partiId: a.partiId })));
     for (const a of [...secilen].sort((x, z) => kaliteSirasi(x.kaliteDurumu, z.kaliteDurumu))) {
       await kilitliYeter(db, { malzemeId: c.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: c.kaynakStatuId, kaliteDurumu: a.kaliteDurumu }, gorunenMiktar(a));

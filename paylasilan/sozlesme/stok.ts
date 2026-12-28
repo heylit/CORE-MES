@@ -214,6 +214,9 @@ export const hareket = z.object({
   malKabulNo: z.string().nullable().optional(),
   // 4615: hareketin projesi (emrin projesi; mal kabul girişinde siparişin emri ya da talebin projesi). Yalnız Yapılanlar listesi doldurur.
   proje: projeBagi.nullable().optional(),
+  // 5464: fason dönüşünde verilen malzeme cevabının düzeltmesi: 'dus' düşülmemişi sonradan düşer, 'geri_koy' düşüleni yerine koyar. kalan: henüz
+  // düzeltilmemiş miktar. Yalnız hareket listesi doldurur.
+  fasonMalzemesi: z.object({ eylem: z.enum(['dus', 'geri_koy']), kalan: ondalikMetinSemasi }).optional(),
 });
 export type Hareket = z.output<typeof hareket>;
 
@@ -670,6 +673,12 @@ export const sonPartilerCevabi = z.object({ partiler: z.array(sonParti) });
 export type SonPartilerCevabi = z.output<typeof sonPartilerCevabi>;
 
 // ---- Mal kabul ve üretim girişi ------------------------------------------------------------------------------------
+// 5464: "malzemesi stoktan düşsün mü" sorusunun cevabı, malzeme başına. satirlar: kişinin gördüğü yer ve lotlar; düşmeden önce değiştiyse yeniden sorulur.
+export const fasonMalzemeCevabi = z.object({
+  malzemeId: kimlik, karar: z.enum(['dussun', 'dusuldu']),
+  satirlar: z.array(z.object({ konumId: kimlik, partiId: buyukKimlik.nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: miktarSemasi }).strict()).max(500).optional(),
+}).strict();
+export type FasonMalzemeCevabi = z.output<typeof fasonMalzemeCevabi>;
 const malKabulSatirGirdisi = z.object({
   malzemeId: kimlik,
   miktar: miktarSemasi,
@@ -698,6 +707,7 @@ const malKabulSatirGirdisi = z.object({
   fasonIsi: z.object({
     isEmriId: kimlik, hasarAdet: z.number().int().min(0).max(1_000_000).optional(), dogrudanSevk: z.boolean().optional(),
     fazlaBildirimi: z.number().int().min(1).max(1_000_000).optional(), tasinmamisOnayi: z.number().int().min(1).max(1_000_000).optional(),
+    malzemeler: z.array(fasonMalzemeCevabi).max(50).optional(),
   }).strict().optional(),
   // 3712: hizmet siparişinin işlediği parçadan farklı kartın dönüşü, depocunun açık onayıyla kabul edilir; onay yoksa sunucu reddeder.
   farkliKartOnayi: z.boolean().optional(),
@@ -721,6 +731,21 @@ export const fasonFazlasiKalemi = z.object({
 });
 export type FasonFazlasiKalemi = z.output<typeof fasonFazlasiKalemi>;
 export const fasonFazlasiAyrintisi = z.object({ fasonFazlasi: z.array(fasonFazlasiKalemi).min(1) });
+// 5464: ilk operasyonu fason olan işin, gönderimle stoktan taşınmamış malzemesi. Sunucu neyin nereden düşeceğini 409 ONAY_GEREKLI ile sorar;
+// `satir` dönüşün belgedeki satırıdır (0'dan). eksik: stokta bu işe verilebilecek karşılığı bulunmayan miktar.
+// adet: dönen adet; yazılmış dönüşün cevabı düzeltilirken null.
+export const fasonMalzemeKalemi = z.object({
+  satir: z.number().int(), isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adet: z.number().int().nullable(),
+  malzemeler: z.array(z.object({
+    malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), gereken: z.string(), eksik: z.string(),
+    satirlar: z.array(z.object({ konumId: z.number().int(), konum: z.string(), partiId: z.number().int().nullable(), parti: z.string().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: z.string() })),
+  })).min(1),
+});
+export type FasonMalzemeKalemi = z.output<typeof fasonMalzemeKalemi>;
+export const fasonMalzemesiAyrintisi = z.object({ fasonMalzemesi: z.array(fasonMalzemeKalemi).min(1) });
+// Dönüşteki cevabın sonradan düzeltilmesi: düşerken neyin nereden düşeceği aynı soruyla sorulur. konumId: geri konacak yer; boşsa düştüğü yer.
+export const fasonMalzemesiDuzeltGovdesi = z.object({ malzemeler: z.array(fasonMalzemeCevabi).max(1).optional(), konumId: kimlik.optional() }).strict();
+export type FasonMalzemesiDuzeltGovdesi = z.output<typeof fasonMalzemesiDuzeltGovdesi>;
 // Mal kabulün fason kutusundaki açık fason işleri (kart #1289): rotaya göre dönecek kart; statülüyse yarı parça adımın statüsüne geçer.
 // Hizmet sipariş satırı fason iş emrini taşıdığında iş, kutu beklemeden emriyle okunur: firmanın fason kutusu ancak sevkiyat teslimiyle
 // açılır, dönüş ise kutusuz da yazılır (fasonIsi). İkisinden biri verilir.
@@ -749,9 +774,10 @@ export const fasonAktarimGovdesi = z.object({
   isEmriId: kimlik,
   saglamAdet: z.number().int().min(0).max(1_000_000),
   hurdaAdet: z.number().int().min(0).max(1_000_000),
+  malzemeler: z.array(fasonMalzemeCevabi).max(50).optional(),
 }).strict();
 export type FasonAktarimGovdesi = z.input<typeof fasonAktarimGovdesi>;
-export const fasonAktarimCevabi = z.object({ aktarimId: z.number().int() });
+export const fasonAktarimCevabi = z.object({ aktarimId: z.number().int(), uyarilar: z.array(z.string()).optional() });
 // 4560 D3 (tur 2 a): hizmet siparişi olmadan yazılmış fason dönüşleri ("Sipariş bağı bekliyor") ve sonradan bağlama.
 export const siparisBagiBekleyenlerCevabi = z.object({
   satirlar: z.array(z.object({

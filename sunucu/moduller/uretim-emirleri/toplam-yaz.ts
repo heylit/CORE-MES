@@ -127,7 +127,7 @@ function fasonDegisimi(
     if (tur !== 'giden' && fark[tur] !== 0 && kilit[tur] !== null) throw cakisma(`OP ${String(adim.opNo)}: ${kilit[tur]}`);
     if (tur !== 'giden' && fark[tur] < 0) throw cakisma(`OP ${String(adim.opNo)}: ${TOPLAM_DONEN_AZALMAZ}`);
   }
-  return { emirId, isEmriId: adim.id, opNo: adim.opNo, fark, siparisSatirId: o.siparisSatirId ?? null, hedefKonumId: o.hedefKonumId ?? null, firma: o.firmaId === undefined ? null : { firmaId: o.firmaId, fasonIsaretle: o.fasonIsaretle === true }, firmasiz: o.firmasiz === true };
+  return { emirId, isEmriId: adim.id, opNo: adim.opNo, fark, siparisSatirId: o.siparisSatirId ?? null, malzemeler: o.malzemeler, hedefKonumId: o.hedefKonumId ?? null, firma: o.firmaId === undefined ? null : { firmaId: o.firmaId, fasonIsaretle: o.fasonIsaretle === true }, firmasiz: o.firmasiz === true };
 }
 
 async function emriYaz(

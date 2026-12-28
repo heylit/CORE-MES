@@ -172,7 +172,10 @@ export interface UretimYazimi {
   tasinanStokta?: true;
   // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
   donenler?: readonly DonenParca[];
+  // 5464: ilk operasyonu fason olan işin dönüşünde ham madde seçilmiş satırlardan düşer; elle verilen, satırlar seçilirken sayılmıştır.
+  girdiSatirlari?: ReadonlyMap<number, readonly GirdiSatiri[]>;
 }
+export interface GirdiSatiri { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 // İş 558, 562: girdi yalnız bu istasyondan düşülür (kartın partileri önce); depo, kabul (fason dönüşü dahil) ve başka istasyon
 // aranmaz. Yetmeyen varsa sayım yazılmaz (kart 3340).
 // 4248 STK-UA6 (4218 ek 2 a): önceki adımın parçası (tasinan) istasyondan sonra aynı emrin akıştan bırakıldığı ara alanlardan da düşülür;

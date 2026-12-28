@@ -681,7 +681,7 @@ export async function bolunendenCek(db: Db, g: { uretimEmriId: number; malzemeId
 // firmaya giden, dönen, karantinaya giren ve hurdaya düşen parça stoktan izlenir. Fasona giden kısım bu yüzden gerçek stoğa döner: elle verme o
 // kadar geri alınır, parça geçtiği adımların hâlinden geçirilir.
 // sayimda: kendi içinde, dallı işin sayımında üst işlerin elle verileninden karşılanmış ama payı yazılmamış kısım.
-export interface ElleStogu { urunNo: number; z: ElleZinciri; statuId: number; kendi: bigint; sayimda: { emirId: number; olan: bigint }[]; ustte: { emirId: number; olan: bigint }[]; olan: bigint }
+export interface ElleStogu { urunNo: number; z: ElleZinciri; statuId: number | null; kendi: bigint; sayimda: { emirId: number; olan: bigint }[]; ustte: { emirId: number; olan: bigint }[]; olan: bigint }
 interface ElleLotu { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 
 // Adımın parçasının elle verileni varsa havuz kilidi bakiyelerden önce alınır.
@@ -689,20 +689,21 @@ export async function elleHavuzunuOnceKilitle(db: Db, uretimEmriId: number, malz
   const ustler = await ustEmirleri(db, uretimEmriId);
   if ((await sorgular.elleMalzemeleri(db, [...await birimi(db, uretimEmriId), ...ustler])).some((x) => x.malzemeId === malzemeId)) await elleHavuzuKilidi(db, [uretimEmriId, ...await saglayanEmirler(db, uretimEmriId, ustler)]);
 }
+// hammadde (5464): ilk operasyonun ham maddesi; öbür hâlsiz parça (çıktı kartı) elle verilenin zincirinde değildir.
 // Adımın çektiği hâlde kullanılmamış elle verilen: emrin kendisindeki ve üst işlerdeki. Kapanmış işin elle verileni geri alınmaz.
-export async function fasonaElleVerilen(db: Db, g: { uretimEmriId: number; isEmriId: number; malzemeId: number; statuId: number | null; yalnizKendi?: true; dalOp?: number }): Promise<ElleStogu | null> {
+export async function fasonaElleVerilen(db: Db, g: { uretimEmriId: number; isEmriId: number; malzemeId: number; statuId: number | null; hammadde?: true; yalnizKendi?: true; dalOp?: number }): Promise<ElleStogu | null> {
   const urunNo = (await uretimEmriOzeti(db, g.uretimEmriId))?.malzemeNo ?? null;
   const bilgi = (await adimBilgileri(db, [g.isEmriId])).get(g.isEmriId);
-  if (urunNo === null || g.statuId === null || bilgi === undefined) return null;
-  const e = await statudekiElle(db, await zinciriKur(db, g.uretimEmriId, urunNo, { bilgi, malzemeId: g.malzemeId, kilitle: true, yalnizOku: false, fasonda: true, ...(g.dalOp === undefined ? {} : { dalOp: g.dalOp }) }), { ...g, statuId: g.statuId, urunNo });
+  if (urunNo === null || (g.statuId === null && g.hammadde !== true) || bilgi === undefined) return null;
+  const e = await statudekiElle(db, await zinciriKur(db, g.uretimEmriId, urunNo, { bilgi, malzemeId: g.malzemeId, kilitle: true, yalnizOku: false, fasonda: true, ...(g.dalOp === undefined ? {} : { dalOp: g.dalOp }) }), { ...g, urunNo });
   return e === null || g.yalnizKendi !== true ? e : { ...e, ustte: [], olan: e.kendi };
 }
 const acikMi = (durum: string | undefined): boolean => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durum ?? '');
-async function statudekiElle(db: Db, z: ElleZinciri | null, g: { malzemeId: number; statuId: number; urunNo: number }): Promise<ElleStogu | null> {
+async function statudekiElle(db: Db, z: ElleZinciri | null, g: { malzemeId: number; statuId: number | null; urunNo: number }): Promise<ElleStogu | null> {
   if (z === null || z.malzemeId !== g.malzemeId) return null;
   const d = await havuzDurumu(db, z, g.statuId, true);
   if (d === null) return null;
-  const ustte = z.miras?.havuz === g.statuId ? await usttekiKullanilmayan(db, z, g.statuId, g.urunNo, false, true) : [];
+  const ustte = g.statuId !== null && z.miras?.havuz === g.statuId ? await usttekiKullanilmayan(db, z, g.statuId, g.urunNo, false, true) : [];
   const durumlar = await emirDurumlari(db, [z.uretimEmriId, ...z.ustler]);
   const acik = (id: number): boolean => acikMi(durumlar.get(id));
   // Kolun elle verileni üstlerden de gelmiş olabilir: kapalı üst varsa yalnız kendisine verilen sayılır.

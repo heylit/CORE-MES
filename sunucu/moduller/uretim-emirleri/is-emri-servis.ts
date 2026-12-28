@@ -1043,6 +1043,11 @@ export function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
 }
 
 // 4514 b: fason adımının sayım satırı yoktur; stok sınırında ardılına giren dönen sağlamdır (fason bitmeden de).
+// Gidişi sıfıra düzeltilen adımın hareket satırları durur ama firmada parçası yoktur; satırın varlığı gönderim sayılmaz (5464).
+export function gonderimiKaldi(hareketler: readonly FasonHareketiSatiri[]): boolean {
+  const o = fasonOzeti(hareketler);
+  return o.gonderilen !== 0 || o.donenSaglam !== 0 || o.donenHurda !== 0;
+}
 export const fasonDonenSaglami = async (db: Db, isEmriId: number): Promise<number> => fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId])).donenSaglam;
 // Bitmemiş fasonun kapanışta yazacağı sağlam (fasonTamamla): kalitenin kabul ettiği; karar yoksa dönen, dönüşü kalite kararına giren işte 0.
 export const acikFasonSaglami = (model: KontrolModeli | null, hepsi: readonly IsEmriSatiri[], f: IsEmriSatiri, hareketler: readonly FasonHareketiSatiri[]): number =>
@@ -1782,8 +1787,9 @@ export async function uretimYeriDegistir(
   if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
   if (isEmri.kontrolDisi) throw cakisma(URETIM_YERI_DIS_KONTROL);
   if (g.yer !== 'fason' && disKontrolArdili(await s.isEmirleriGetir(db, [id]), isEmri) !== undefined) throw cakisma(URETIM_YERI_DIS_KONTROL_ONCULU);
-  const fasonHareketiVar = (await s.fasonHareketleriGetir(db, [isEmri.id])).length > 0;
-  if (g.yer === 'fason' && g.firmaId !== null && fasonHareketiVar && isEmri.fasonFirmasiz) {
+  const hareketler = await s.fasonHareketleriGetir(db, [isEmri.id]);
+  const fasonHareketiVar = gonderimiKaldi(hareketler);
+  if (g.yer === 'fason' && g.firmaId !== null && hareketler.length > 0 && isEmri.fasonFirmasiz) {
     const eksik = uretimYeriIhlali({ durum: 'bekliyor', fasonHareketiVar: false }, g);
     if (eksik !== null) throw dogrulama(eksik, 'firmaId');
     if (g.fasonIsaretle === true) await firmayiFasonaHazirla(db, kullanici, g.firmaId, true, ek);
