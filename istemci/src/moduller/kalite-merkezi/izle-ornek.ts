@@ -49,6 +49,14 @@ const kaliteKarari: OrnekKur = (bolum) => {
   function kararYaz(g: KmHataliKararGovdesi): KmHataliKararCevabi {
     const adet = g.adet ?? bekleyen;
     bekleyen -= adet;
+    if (g.karar === 'rework') {
+      // Rework planlama onayına düşer: karar ve uygunsuzluk kaydı onayda yazılır.
+      const oneri: NonNullable<KmHataliKararCevabi['oneri']> = {
+        id: 1, hataliKaydiId: KAYIT, surum: 1, durum: 'bekliyor', ciddiyet: g.ciddiyet, not: g.not ?? null, sartnameId: null, operasyonTipiId: null, aciklama: null,
+        oneren: { id: KISI.id, ad: KISI.ad }, onerildi: an(0), onayaDustu: an(0), kapanis: null,
+      };
+      return { kayit: { ...kayit(adet), oneri }, uyari: null, ncrNo: null, kurul: null, oneri, kalan: bekleyen > 0 ? { kayitId: KAYIT, adet: bekleyen } : null };
+    }
     ncr += 1;
     return {
       kayit: { ...kayit(adet), id: bekleyen > 0 ? KAYIT + ncr : KAYIT, karar: g.karar, kararKisi: { id: KISI.id, ad: KISI.ad }, kararZamani: an(0), kararNotu: g.not ?? null, ncrKimlik: g.ncrKimlik },

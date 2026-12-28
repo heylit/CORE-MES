@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmFasonGkkSatiri, KmGirisAyrintisi, KmGirisKaydi, KmHataliIncelemeCevabi, KmHataliSatiri, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { ReworkOnerisi } from '#paylasilan/sozlesme/rework-onerisi.ts';
 import { kmAc, MUHENDIS, type TestKullanicisi } from '../test-ortak.tsx';
 
 // 4877 D2: iş listede biter ve sıradaki açılır. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
@@ -14,6 +15,10 @@ const hatali = (id: number, adet: number, ek: Partial<KmHataliSatiri> = {}): KmH
   hedefEmir: { id: id * 10 + 1, emirNo: `ORN-UE-000${String(id)}-K1` }, kaliteIsEmriId: 80, reworkIsEmriId: 81, hurdaNedeni: { id: 3, kod: 'TK', ad: 'Takım kırılması' },
   adet, aciklama: null, kisi: { id: 9, ad: 'Deneme Operatör' }, makine: null, zaman: `2026-03-04T0${String(id)}:00:00.000Z`,
   karar: null, kararKisi: null, kararZamani: null, kararNotu: null, ncrKimlik: null, arsivde: false, lot: { karantina: null, dogan: null, kaynak: null }, ...ek,
+});
+const oneri = (durum: ReworkOnerisi['durum'], neden: string | null = null): ReworkOnerisi => ({
+  id: 5, hataliKaydiId: 1, surum: 1, durum, ciddiyet: 'Minör', not: null, sartnameId: null, operasyonTipiId: null, aciklama: null, oneren: { id: 2, ad: 'Deneme Kalite' },
+  onerildi: '2026-03-04T06:00:00.000Z', onayaDustu: '2026-03-04T06:00:00.000Z', kapanis: neden === null ? null : { kisi: { id: 4, ad: 'Deneme Planlama' }, zaman: '2026-03-04T06:30:00.000Z', neden },
 });
 const GKK: KmGirisKaydi = {
   malKabulSatirId: 11, gkkNo: null, gkkTuru: 'hammadde', malKabulNo: 'MK-0001', zaman: '2026-03-03T08:00:00.000Z', malzemeId: 901, malzemeKod: 'ORN-HM-01', malzemeAd: 'Deneme çubuk', birim: 'kg',
@@ -46,8 +51,8 @@ function ac(v: Durum, ekIslem: string[] = []) {
       if (h) {
         const k = v.hatalilar?.find((x) => x.id === Number(h[1]));
         if (k === undefined) return json(404, {});
-        if (!h[2]) return json(200, { kayit: k, saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: { kayit: 0, adet: 0, sonZaman: null }, makineNeden: null }, incelemeler: [], ncrNo: null, kurulKipleri: { rework: 'uyar', kabul: 'uyar', sartli_kabul: 'uyar', hurda: 'uyar', red: 'uyar' } } satisfies KmHataliIncelemeCevabi);
-        return yaz(() => { k.karar = (govde as { karar: 'hurda' }).karar; return { kayit: k, uyari: null, ncrNo: `NCR-2026-000${String(k.id)}`, kurul: null }; });
+        if (!h[2]) return json(200, { kayit: k, saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: { kayit: 0, adet: 0, sonZaman: null }, makineNeden: null }, incelemeler: [], ncrNo: null, reworkSecenekleri: { operasyonlar: [{ id: 61, ad: 'FRZ Freze' }], sablonlar: [{ id: 71, ad: 'ORN-TKR Deneme tamiri' }] }, kurulKipleri: { rework: 'uyar', kabul: 'uyar', sartli_kabul: 'uyar', hurda: 'uyar', red: 'uyar' } } satisfies KmHataliIncelemeCevabi);
+        return yaz(() => { if ((govde as { karar: string }).karar === 'rework') { k.oneri = oneri('bekliyor'); return { kayit: k, uyari: null, ncrNo: null, kurul: null, oneri: k.oneri }; } k.karar = (govde as { karar: 'hurda' }).karar; return { kayit: k, uyari: null, ncrNo: `NCR-2026-000${String(k.id)}`, kurul: null }; });
       }
       if (yol.startsWith('/etiket-merkezi/') && yol.endsWith('/bas')) { s.yazmalar.push({ yol: 'etiket', govde }); return v.yazici!(); }
       if (yol === '/kalite-merkezi/hatali/bekleyenler') return json(200, { kayitlar: (v.hatalilar ?? []).filter((x) => x.karar === null) });
@@ -95,11 +100,31 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     expect(kapali(p2, 'Kararı yaz')).toBe(true);
     bas(p2, /^Rework/);
     bas(p2, 'Minör');
-    await waitFor(() => { expect(kapali(p2, 'Rework: 3 adet')).toBe(false); });
-    bas(p2, 'Rework: 3 adet');
-    expect(await screen.findByText(/ORN-UE-0002: 3 adet reworke gönderildi.*Burada bitirilecek başka iş kalmadı/)).toBeTruthy();
+    await waitFor(() => { expect(kapali(p2, 'Planlamaya öner: 3 adet')).toBe(false); });
+    bas(p2, 'Planlamaya öner: 3 adet');
+    expect(await screen.findByText(/ORN-UE-0002: 3 adet için rework önerildi, planlama onayını bekliyor.*Burada bitirilecek başka iş kalmadı/)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(adresler(s)).toEqual(['hatali/1/karar', 'hatali/2/karar']);
+  });
+
+  it('5453: geri verilen önerinin nedeni pencerenin başındadır; rework işi isteğe bağlı önerilir, majörde önce kurul imzası yazar', async () => {
+    const s = ac({ hatalilar: [hatali(1, 5, { oneri: oneri('geri_verildi', 'ORN makine arızalı') })] });
+    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
+    expect(within(p).getByRole('note').textContent).toMatch(/geri verdi: ORN makine arızalı \(Deneme Planlama, 04\.03\.2026 06:30\)/);
+    bas(p, /^Hurda/);
+    expect(within(p).queryByLabelText(/Önerilen operasyon/)).toBeNull();
+    bas(p, /^Rework/);
+    bas(p, 'Majör');
+    expect(within(p).getByText(/5 adet planlamanın onayını bekler.*stok ve plan değişmez\. Önce kurul imzası, sonra planlama onayı gerekir\.$/)).toBeTruthy();
+    bas(p, 'Minör');
+    expect(within(p).getByText('Tek imza yeter; planlama onaylayınca uygulanır.')).toBeTruthy();
+    fireEvent.change(within(p).getByLabelText(/Önerilen operasyon/), { target: { value: '61' } });
+    fireEvent.change(within(p).getByLabelText(/Rework şablonu/), { target: { value: '71' } });
+    fireEvent.change(within(p).getByLabelText(/Planlamaya not/), { target: { value: 'ORN çapak alınsın' } });
+    bas(p, 'Planlamaya öner: 5 adet');
+    await screen.findByText(/5 adet için rework önerildi/);
+    expect(s.yazmalar[0]!.govde).toMatchObject({ karar: 'rework', ciddiyet: 'Minör', not: 'ORN çapak alınsın', onerilenIs: { sartnameId: 71, operasyonTipiId: 61 } });
   });
 
   it('şartlı kabul şart ister; yazılan şart sorulmadan silinmez', async () => {

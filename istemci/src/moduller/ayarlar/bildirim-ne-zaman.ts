@@ -90,6 +90,8 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'kalite-merkezi.kurul-ret-kabulu-bekliyor': 'Hemen uygulanan kararı kurul reddedince (ayar Geçer ise), onaylayan birime; ret gerekçeyle kabul edilince ya da DÖF kapanınca kapanır',
   'kalite-merkezi.kurul-karari-onaylandi': 'Kurulun son imzası verilince, kararı yazana',
   'kalite-merkezi.kurul-karari-reddedildi': 'Kuruldan biri uygun değil deyince, kararı yazana',
+  'uretim-emirleri.rework-onay-bekliyor': 'Kalite hatalı parçaya rework önerince (kurul imzası gerekiyorsa son imzadan sonra), rework adımını dolduran planlamaya; onaylanınca, geri verilince ya da geri çekilince kapanır',
+  'uretim-emirleri.rework-onerisi-dondu': 'Planlama rework önerisini geri verince ya da emir durdurulunca, öneren kişiye',
   'kalite-merkezi.dof-verildi': 'İç denetim bitince, "uygun değil" cevabın sorumlusuna; DÖF kapanınca, silinince ya da başkasına verilince kapanır',
   'kalite-merkezi.dof-kapanis-bekliyor': 'Denetim bulgusunun DÖF\'ünde 8 adım, kök neden, faaliyet, etkinlik ve kanıt tamamlanınca, kapatma yetkililerine; kapanınca, silinince ya da eksiği doğunca kapanır',
   'kalite-merkezi.dof-termini': 'DÖF termini yaklaşınca ve geçince, Kalite sayfasını göremeyen sorumluya',
@@ -182,7 +184,7 @@ export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 export const BASLATAN_ALMAZ: ReadonlySet<string> = new Set([
   'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor', 'siparisler.termin-onay-bekliyor', 'satin-alma.planlama-onayi-bekliyor', 'satin-alma.talep-onay-bekliyor',
   'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'istasyonlar.makine-durdu', 'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor',
-  'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
+  'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor', 'uretim-emirleri.rework-onay-bekliyor',
 ]);
 
 // 4445: "Onaylar" süzgeci. Onaya giden kaydın bekliyor görevi ve kararın gönderene giden sonucu, modülünden bağımsız tek listede.
@@ -206,6 +208,7 @@ export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
   'formlar.kayit-onay-bekliyor', 'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi',
   'finans.onay-bekliyor', 'finans.onaylandi', 'finans.reddedildi',
   'stok.sayim-farki-onay-bekliyor', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
+  'uretim-emirleri.rework-onay-bekliyor', 'uretim-emirleri.rework-onerisi-dondu',
 ]);
 export const ONAYLAR_SUZGECI = ':onaylar';
 // 5046: bu listedeki olay kapalıyken de bekleyen iş ve kararın sonucu Bildirim Merkezi'ne düşer (sunucuda `olayYazimi`).

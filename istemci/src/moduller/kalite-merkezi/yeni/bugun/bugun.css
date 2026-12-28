@@ -114,3 +114,5 @@ button.tc-km1-olcu-satir:focus-visible { outline: var(--cizgi-orta) solid var(--
   .tc-km:not(.tc-km-atolye) .tc-km1-serit-oge { align-items: center; padding-block: 0; }
   .tc-km:not(.tc-km-atolye) .tc-km1-serit-oge b { font-size: var(--yazi-l); }
 }
+/* Telefon ve tablette alt yazı kendi satırını alır; yanında kalırsa düğme dar ve uzun bir kutuya döner. */
+@media (max-width: 1023px) { .tc-pencere-alt > .tc-km1-panel-alt-metin { flex: 1 0 100%; } }
