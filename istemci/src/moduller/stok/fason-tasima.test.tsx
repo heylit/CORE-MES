@@ -168,6 +168,31 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toMatchObject([{ alinan: 5, gorulenKalan: 7, neden: 'Yerinde eksik' }, { alinan: 5, gorulenKalan: 6, neden: 'Yerinde eksik' }]);
     });
 
+    it('seçilen bırakma ret sırasında kalkarsa öteki kendiliğinden seçilmez; kişi yeniden seçmeden hiçbir şey yazılmaz', async () => {
+      const [secilen, oteki] = [birakma({ adet: 3 }), birakma({ id: 302, adet: 3, yerAd: 'ORN Torna', etiketler: ['ORN-ET-2'], lotlar: ['ORN-LT-2'] })];
+      for (const ilk of [[secilen, oteki], [secilen]]) {
+        let kalan = ilk;
+        const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: kalan })), [AL]: () => { kalan = [oteki]; return json(409, { kod: 'CAKISMA', mesaj: 'Bu bırakmada bekleyen parça kalmadı.' }); } });
+        const p = await alPenceresi();
+        if (ilk.length > 1) fireEvent.change(await p.findByLabelText('Hangi parça'), { target: { value: String(secilen.id) } });
+        fireEvent.change(await p.findByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
+        fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde eksik' } });
+        fireEvent.click(p.getByRole('button', { name: '2 adedi elle al' }));
+        expect(await p.findByText(/Seçtiğiniz parça az önce alınmış ya da geri çekilmiş/)).toBeTruthy();
+        expect([p.getByLabelText<HTMLSelectElement>('Hangi parça').value, p.queryByLabelText('Gördüğünüz adet')]).toEqual(['', null]);
+        expect(p.getByRole('button', { name: 'Teslim al' }).hasAttribute('disabled')).toBe(true);
+        fireEvent.change(p.getByLabelText('Hangi parça'), { target: { value: '302' } });
+        expect(p.getByLabelText<HTMLInputElement>('Gördüğünüz adet').value).toBe('3');
+        expect([p.queryByLabelText('Neden eksik'), p.queryByText(/Seçtiğiniz parça az önce/)]).toEqual([null, null]);
+        expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
+        fireEvent.click(p.getByRole('button', { name: '3 adedi elle al' }));
+        await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(2));
+        const [once, sonra] = istekler.filter((i) => i.yontem === 'POST').map((i) => ({ yol: i.yol, ...(i.govde as { kaynakKimligi: string; alinan: number }) }));
+        expect([sonra!.yol.includes('/302/'), sonra!.alinan, sonra!.kaynakKimligi === once!.kaynakKimligi]).toEqual([true, 3, false]);
+        cleanup();
+      }
+    });
+
     it('alınacak parça kalmadıysa ve çizili alan yoksa neden yazar', async () => {
       for (const [o, metin] of [[{ birakmalar: [] }, /kalmadı/], [{ birakmalar: [birakma({ alinir: false })] }, /kalmadı/], [{ birakmalar: [birakma()], alanlar: [] }, /Teslim alınamaz/]] as [Partial<FasonTasimaCevabi>, RegExp][]) {
         sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi(o)) });
