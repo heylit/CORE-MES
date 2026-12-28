@@ -95,7 +95,8 @@ export function EkAdimAlani({ emirId, ilkYer, alt, kapat }: { emirId: number; il
   const { veri, durum, emir } = useEmir(emirId);
   if (!durum || emir === null) return <EmirYok veri={veri} />;
   if (emir.rotasiz) return <Bant ton="uyari" rol="note">Rotasız emirde adımlar emir sayfasının “İş emirleri” sekmesinde eklenir.</Bant>;
-  return <EkAdimFormu durum={durum} emir={emir} yerler={ekYerleri(durum, emir, emirAdimlari(durum, emir))} komut={komut} kapat={kapat} ilkYer={ilkYer} alt={alt} />;
+  // Parti değişince adımın yeri yeni partinin adımlarından seçilir.
+  return <EkAdimFormu key={emirId} durum={durum} emir={emir} yerler={ekYerleri(durum, emir, emirAdimlari(durum, emir))} komut={komut} kapat={kapat} ilkYer={ilkYer} alt={alt} />;
 }
 
 // Kalitenin rework kararından sonra boş duran adım.

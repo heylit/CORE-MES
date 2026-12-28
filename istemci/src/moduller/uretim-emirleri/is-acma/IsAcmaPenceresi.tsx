@@ -51,7 +51,11 @@ function EmirSecimi({ secili, sec }: { secili: IsAcmaEmri | null; sec: (id: numb
   );
 }
 
-const IS_ADI: Readonly<Record<'rework' | 'ek', string>> = { rework: 'Rework', ek: 'Ek adım' };
+// Hatalı parçanın ayrıldığı parti sağlam partiyle karışmasın.
+const partiHali = (d: IsAcmaCevabi, id: number): string | null => {
+  const k = d.rework.kayitlar.find((x) => x.hedefEmir.id === id);
+  return k === undefined ? null : k.karar === null ? 'hatalı, karar bekliyor' : 'hatalı, rework yapılacak';
+};
 
 // Bir işin alanı: emir seçilmeden, bölünmüş emirde parti seçilmeden ve kapalıysa nedeni yazılmadan form çizilmez.
 function IsAlani({ tur, d, partiId, partiSec, ilkYer, alt, yuvalar, kapat }: {
@@ -64,18 +68,23 @@ function IsAlani({ tur, d, partiId, partiSec, ilkYer, alt, yuvalar, kapat }: {
   const partiSorulur = secim(d).yol === 'parti';
   const hedef = partiSorulur ? parti.data ?? null : d;
   let govde: ReactNode = null;
-  if (partiSorulur && partiId === null) govde = <p className="tc-emir-not">Emir partilere bölünmüş; {IS_ADI[tur].toLocaleLowerCase('tr-TR')} hangi partiye açılacaksa onu seçin.</p>;
+  if (partiSorulur && partiId === null) govde = null;
   else if (hedef === null) govde = parti.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(parti.error, 'Parti alınamadı.')} yenile={() => { void parti.refetch(); }} /> : <DurumKutusu durum="yukleniyor" />;
   else if (tur === 'rework') govde = <ReworkAlani key={hedef.emir.id} d={hedef} alt={alt} kapat={kapat} yenile={yuvalar.yenile} />;
   else if (hedef.ekAdim.yol !== 'form') govde = <Bant ton="uyari" rol="note">{hedef.ekAdim.engel ?? 'Partinin partileri var; ek adım en alttaki partiye eklenir.'}</Bant>;
-  else govde = yuvalar.ekAdim?.({ emirId: hedef.emir.id, ilkYer: partiSorulur ? null : ilkYer, alt, kapat }) ?? null;
+  else govde = yuvalar.ekAdim?.({ emirId: hedef.emir.id, ilkYer, alt, kapat }) ?? null;
   return (
     <>
       {tur === 'rework' && <ReworkKayitlari kayitlar={d.rework.kayitlar} yuvalar={yuvalar} />}
       {partiSorulur && (
+        <p className="tc-emir-not">
+          {tur === 'rework' ? 'Emir partilere bölünmüş; rework hangi partiye açılacaksa onu seçin.' : 'Emirden ayrılmış parça var; ana emre ek adım eklenmez, adım seçtiğiniz partiye girer.'}
+        </p>
+      )}
+      {partiSorulur && (
         <Secim
           etiket="Parti" required bosSecenek="Seçin" value={partiId === null ? '' : String(partiId)}
-          secenekler={d.partiler.map((p) => ({ deger: String(p.id), baslik: `${p.emirNo} · ${adetMetni(p.adet)} · ${emirDurumuGosterimi({ durum: p.durum }).etiket}` }))}
+          secenekler={d.partiler.map((p) => ({ deger: String(p.id), baslik: `${p.emirNo} · ${adetMetni(p.adet)} · ${partiHali(d, p.id) ?? emirDurumuGosterimi({ durum: p.durum }).etiket}` }))}
           onChange={(o) => { partiSec(o.target.value === '' ? null : Number(o.target.value)); }}
         />
       )}
@@ -89,8 +98,9 @@ function IsAlani({ tur, d, partiId, partiSec, ilkYer, alt, yuvalar, kapat }: {
 export function IsAcmaPenceresi({ ilk, emirId = null, ilkYer = null, turler, yuvalar, kapat }: {
   ilk: IsAcmaTuru | null; emirId?: number | null; ilkYer?: number | null; turler: readonly IsAcmaTuru[]; yuvalar: IsAcmaYuvalari; kapat: () => void;
 }) {
-  const [tur, turYaz] = useState<IsAcmaTuru | null>(ilk);
-  const [acilan, acilanYaz] = useState<ReadonlySet<IsAcmaTuru>>(() => new Set(ilk === null ? [] : [ilk]));
+  const acilis = ilk ?? (turler.length === 1 ? turler[0]! : null);
+  const [tur, turYaz] = useState<IsAcmaTuru | null>(acilis);
+  const [acilan, acilanYaz] = useState<ReadonlySet<IsAcmaTuru>>(() => new Set(acilis === null ? [] : [acilis]));
   const [secilen, secilenYaz] = useState<number | null>(emirId);
   const [partiId, partiYaz] = useState<number | null>(null);
   const [alt, altYaz] = useState<HTMLElement | null>(null);

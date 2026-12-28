@@ -172,16 +172,41 @@ describe('5453 iş açma penceresi', () => {
   });
 
   it('bölünmüş emirde parti sorulur; iş seçilen partiye açılır', async () => {
+    const hatali = { id: 5, adet: 12, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 11, emirNo: 'ORN-1-P1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false };
     const partiler = [{ id: 11, emirNo: 'ORN-1-P1', adet: 12, durum: 'planli' as const }, { id: 12, emirNo: 'ORN-1-P2', adet: 8, durum: 'basladi' as const }];
     sunucuKur(YAZAR, {
-      'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap({ partiler, rework: { yol: 'parti', adimlar: [] }, ekAdim: { yol: 'parti', engel: null } })),
+      'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap({ partiler, rework: { yol: 'parti', adimlar: [], kayitlar: [hatali] }, ekAdim: { yol: 'parti', engel: null } })),
       'GET /adimli-emirler/12/is-acma': durumUcu(isAcmaCevabiYap({ emir: { id: 12, emirNo: 'ORN-1-P2', ustEmirNo: 'ORN-1' } })),
     });
     const p = await pencereAc({ ilk: 'ek', emirId: 1, ilkYer: 10 });
-    expect(await within(p).findByText('Emir partilere bölünmüş; ek adım hangi partiye açılacaksa onu seçin.')).toBeTruthy();
+    expect(await within(p).findByText('Emirden ayrılmış parça var; ana emre ek adım eklenmez, adım seçtiğiniz partiye girer.')).toBeTruthy();
+    expect([...(within(p).getByLabelText(alan('Parti')) as HTMLSelectElement).options].map((o) => o.text)).toEqual(['Seçin', 'ORN-1-P1 · 12 adet · hatalı, karar bekliyor', 'ORN-1-P2 · 8 adet · Başladı']);
     expect(within(p).queryByText(/Ek adım formu/)).toBeNull();
     sec(p, 'Parti', '12');
-    expect(await within(p).findByText('Ek adım formu 12 yer null açık')).toBeTruthy();
+    expect(await within(p).findByText('Ek adım formu 12 yer 10 açık')).toBeTruthy();
+  });
+
+  it('sunucu reddi formun içinde uyarı olarak yazar; telafide alan değişince ret kalkar', async () => {
+    const telafi = { kaynak: { id: 1, emirNo: 'ORN-1' }, hurda: 3, red: 1, fazla: 0, onceki: 0, onerilen: 4, kuruldaki: 0, engel: null, teslim: null, telafiler: [], telafiKaynagi: null };
+    sunucuKur(YAZAR, {
+      'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap()), 'GET /adimli-emirler/1/telafi': () => json(200, telafi),
+      'POST /adimli-emirler/1/telafi-ac': () => json(409, { kod: 'CAKISMA', mesaj: 'Emir başka yerde değişti.' }),
+    });
+    const p = await pencereAc({ ilk: 'telafi', emirId: 1 });
+    fireEvent.click(await within(p).findByRole('button', { name: 'Telafi emrini aç' }));
+    expect((await within(p).findByRole('alert')).textContent).toBe('Emir başka yerde değişti.');
+    fireEvent.change(within(p).getByLabelText('Adet'), { target: { value: '3' } });
+    await waitFor(() => { expect(within(p).queryByRole('alert')).toBeNull(); });
+  });
+
+  it('tek iş açabilen kişide o iş seçili gelir; çok kayıt kısaltılır, düğmeyle hepsi açılır', async () => {
+    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false };
+    sunucuKur(KALITE, { 'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap({ rework: { kayitlar: [1, 2, 3, 4, 5].map((id) => ({ ...kayit, id })) } })) });
+    const p = await pencereAc({ ilk: null, emirId: 1, yeni: false });
+    expect(await screen.findByRole('dialog', { name: 'Rework aç' })).toBeTruthy();
+    expect(await within(p).findAllByRole('button', { name: 'Karar ver' })).toHaveLength(3);
+    fireEvent.click(within(p).getByRole('button', { name: '2 kayıt daha' }));
+    expect(within(p).getAllByRole('button', { name: 'Karar ver' })).toHaveLength(5);
   });
 });
 

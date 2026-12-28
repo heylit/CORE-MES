@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { IsAcmaCevabi } from '#paylasilan/sozlesme/is-acma.ts';
 import { sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { HataliCevabi, HataliGovdesi, HataliLotSecimi, HataliSayilmayanSorusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Bant, CokSatir, Dugme, FormHucre, FormIzgara, Girdi, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { Bant, CokSatir, Dugme, FormHucre, FormIzgara, Girdi, KayitHatasi, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../../ortak/veri/korumali-komut.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -12,15 +12,19 @@ import { anahtarlar } from '../anahtarlar.ts';
 import { AltDugmeler, adetMetni, hataliAlanaGit, type IsAcmaYuvalari } from './ortak.tsx';
 
 type Kayit = IsAcmaCevabi['rework']['kayitlar'][number];
+const ILK_KAYIT = 3;
 
 // Emrin sonuçlanmamış hatalı parçaları: karar kalitenin, karardan sonra rework adımını doldurmak planlamanındır.
 export function ReworkKayitlari({ kayitlar, yuvalar }: { kayitlar: readonly Kayit[]; yuvalar: IsAcmaYuvalari }) {
   const yonlendir = useNavigate();
   const y = useYetki();
   const [dolan, dolanYaz] = useState<Kayit | null>(null);
+  const [hepsi, hepsiYaz] = useState(false);
+  // Tek kayıt fazlaysa düğme yerine kaydın kendisi yazar.
+  const gizli = hepsi || kayitlar.length <= ILK_KAYIT + 1 ? 0 : kayitlar.length - ILK_KAYIT;
   return (
     <>
-      {kayitlar.map((k) => {
+      {kayitlar.slice(0, kayitlar.length - gizli).map((k) => {
         const yer = `OP ${String(k.opNo)} ${k.opAd}, ${k.neden}`;
         if (k.karar === null) {
           return (
@@ -38,6 +42,7 @@ export function ReworkKayitlari({ kayitlar, yuvalar }: { kayitlar: readonly Kayi
           </Bant>
         );
       })}
+      {gizli > 0 && <div><Dugme onClick={() => { hepsiYaz(true); }}>{String(gizli)} kayıt daha</Dugme></div>}
       {dolan !== null && dolan.reworkIsEmriId !== null && yuvalar.reworkDoldur?.({ emirId: dolan.hedefEmir.id, isEmriId: dolan.reworkIsEmriId, kapat: () => { dolanYaz(null); } })}
     </>
   );
@@ -164,7 +169,7 @@ export function ReworkAlani({ d, alt, kapat, yenile }: { d: IsAcmaCevabi; alt: H
           {kapali.map((a) => <li key={a.isEmriId}>OP {a.opNo} {a.ad}: {a.engel}</li>)}
         </ul>
       )}
-      {ret && <Bant ton="hata">{hataIletisi(komut.error, 'Hatalı parça ayrılamadı.')}</Bant>}
+      <KayitHatasi ileti={ret ? hataIletisi(komut.error, 'Hatalı parça ayrılamadı.') : null} />
       <AltDugmeler alt={alt}>
         <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
         <Dugme tur="birincil" yukleniyor={komut.isPending} onClick={gonder}>Parçaları ayır, kaliteye gönder</Dugme>

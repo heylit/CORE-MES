@@ -51,7 +51,7 @@ describe('R3 Üretim emirleri: emre özel ek operasyon (2530 a)', () => {
     // Rework hatalı parçanın kalite kararıyla açılır, ek adım türü değildir.
     expect([...(within(p).getByLabelText('Tür') as HTMLSelectElement).options].map((o) => o.text)).toEqual(['Tamir', 'Ek adım']);
     fireEvent.change(within(p).getByLabelText('Tür'), { target: { value: 'tamir' } });
-    fireEvent.change(within(p).getByLabelText('Yeri'), { target: { value: '10' } });
+    fireEvent.change(within(p).getByLabelText(/^Yeri/), { target: { value: '10' } });
     fireEvent.change(within(p).getByLabelText(/^Operasyon/), { target: { value: '21' } });
     fireEvent.change(within(p).getByLabelText('Açıklama'), { target: { value: 'Çapak al' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Ek adımı ekle' }));
@@ -64,19 +64,33 @@ describe('R3 Üretim emirleri: emre özel ek operasyon (2530 a)', () => {
   });
 
   it('emrin başına konan adım ilk adımdan önceki numarayı, sona konan son adımdan 10 sonrasını alır', async () => {
-    for (const [yer, beklenen] of [['', { oncekiOpNo: null, opNo: 5 }], ['20', { oncekiOpNo: 20, opNo: 30 }]] as const) {
+    for (const [yer, beklenen] of [['0', { oncekiOpNo: null, opNo: 5 }], ['20', { oncekiOpNo: 20, opNo: 30 }]] as const) {
       const istekler = sunucuKur(YONETICI, {
         durum: durum(),
         yazmalar: { 'GET /adimli-emirler/61': () => json(200, sahip), 'POST /adimli-emirler/61/ek-adim': () => json(200, sahip) },
       });
       const p = await formAc();
-      fireEvent.change(within(p).getByLabelText('Yeri'), { target: { value: yer } });
+      fireEvent.change(within(p).getByLabelText(/^Yeri/), { target: { value: yer } });
       fireEvent.change(within(p).getByLabelText(/^Operasyon/), { target: { value: '21' } });
       fireEvent.click(within(p).getByRole('button', { name: 'Ek adımı ekle' }));
       await waitFor(() => { expect(istekler.find((i) => i.yol === '/adimli-emirler/61/ek-adim')?.govde).toMatchObject(beklenen); });
       cleanup();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('5453: basılan yer seçilen partide yoksa yer boş gelir ve sorulur, adım emrin başına kaymaz (reddedilen)', async () => {
+    const istekler = sunucuKur(YONETICI, { durum: durum(), yazmalar: { 'GET /adimli-emirler/61': () => json(200, sahip), 'POST /adimli-emirler/61/ek-adim': () => json(200, sahip) } });
+    const p = await formAc(40);
+    const yer = within(p).getByLabelText(/^Yeri/) as HTMLSelectElement;
+    expect(yer.value).toBe('');
+    fireEvent.change(within(p).getByLabelText(/^Operasyon/), { target: { value: '21' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Ek adımı ekle' }));
+    expect(within(p).getByText('Adımın yerini seçin.')).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    fireEvent.change(yer, { target: { value: '0' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Ek adımı ekle' }));
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/adimli-emirler/61/ek-adim')?.govde).toMatchObject({ oncekiOpNo: null }); });
   });
 
   it('operasyon seçilmeden gönderilmez, hata alanın yanında durur; sahibinin reddi iletisiyle görünür, form açık kalır (reddedilen)', async () => {
@@ -141,7 +155,7 @@ describe('R3 Üretim emirleri: emre özel ek operasyon (2530 a)', () => {
     expect(screen.getByLabelText('Adres sorgusu').textContent).toBe('?islem=ek&yer=10');
     cleanup();
     const p = await formAc(10);
-    expect((within(p).getByLabelText('Yeri') as HTMLSelectElement).value).toBe('10');
+    expect((within(p).getByLabelText(/^Yeri/) as HTMLSelectElement).value).toBe('10');
     fireEvent.change(within(p).getByLabelText(/^Operasyon/), { target: { value: '21' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Ek adımı ekle' }));
     await waitFor(() => { expect(istekler.find((i) => i.yol === '/adimli-emirler/61/ek-adim')?.govde).toMatchObject({ oncekiOpNo: 10, opNo: 15 }); });
