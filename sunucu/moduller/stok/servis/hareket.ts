@@ -36,6 +36,7 @@ import { hataliyiKoru } from './hatali-koruma.ts';
 import { eksiKapanisiDenetle, teslimParcasiDenetle } from './geri-alma-engeli.ts';
 import { islenmisParcaNedeni } from './islenmis-parca.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
+import { kararAlaniKoru, serbestOlmayaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
@@ -102,6 +103,7 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
     await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId, partiId: p.partiId, statuId, kalite }, miktar);
     await hataliyiKoru(db, { malzemeId, konumId, partiId: p.partiId, statuId, kaliteDurumu: kalite }, binde(miktar), 'çıkarılamaz', null);
     if (kalite === 'serbest') await eksiKaliteDenetle(db, { malzemeId, konumId, partiId: p.partiId }, b?.miktar ?? '0', miktar, 'cikis');
+    else await serbestOlmayaniKoru(db, malzemeId, kalite, b?.miktar ?? '0', miktar, 'çıkarılamaz');
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
     const emir = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId);
     // Karar bekleyen ve red parça rezerveye girmez (135): ayrılanı ne yer ne düşürür.
@@ -704,7 +706,10 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
 }
 export async function geriAlinandaYoldakiniKoru(db: Db, hareketler: readonly HareketHam[], geriAlan: GeriAlan): Promise<void> {
   const yoldaki = await yoldakiEngeli(db, hareketler.flatMap(tersFarklari));
-  if (yoldaki === null) return;
+  if (yoldaki === null) {
+    if (geriAlan !== 'kendi' && hareketler.every((h) => geriAlinmazNedeni(h, false, geriAlan) === null)) await kararAlaniKoru(db, hareketler);
+    return;
+  }
   // Yoldaki teslim kapanınca da geri alınmayacak hareket kendi nedenini söyler.
   for (const h of hareketler) {
     const engel = geriAlinmazNedeni(h, geriAlan === 'kendi', geriAlan);
