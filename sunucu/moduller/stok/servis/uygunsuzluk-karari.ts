@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { binde, bindenMetin, type KararNeti, type KararTasimasi } from '../kurallar.ts';
-import { ayniLot, type KararYeri, type LotPayi, type LotYeri, type RedHareketi, type RedPayi, redPaylari, type RedUcu, type RedYeri, uygunsuzluksuzHal } from '../red-paylari-kurallar.ts';
+import { ayniLot, KARAR_ICIN_ALINDI, type KararYeri, type LotPayi, type LotYeri, type RedHareketi, type RedPayi, redPaylari, type RedUcu, type RedYeri, UYGUNSUZLUK_SURUYOR, uygunsuzluksuzHal } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { kaliteDegistir } from './hareket.ts';
 
@@ -106,7 +106,7 @@ export async function kararIsleyicisi(db: Db, g: Parca & {
     for (const pay of paylar.filter((p) => ayniLot(p, yer)).sort((a, b) => sira(a) - sira(b))) {
       const m = kalan < pay.miktar ? kalan : pay.miktar;
       if (m <= 0n) continue;
-      await payiYaz(pay, 'red', 'karar_bekliyor', m, `Kalite kararı için uygunsuzluktan alındı${emirEki}`);
+      await payiYaz(pay, 'red', 'karar_bekliyor', m, `${KARAR_ICIN_ALINDI}${emirEki}`);
       pay.miktar -= m;
       kalan -= m;
       cekilen.push({ pay, miktar: m });
@@ -123,7 +123,7 @@ export async function kararIsleyicisi(db: Db, g: Parca & {
       });
       for (const c of cekilen) {
         uygunsuzluktan += c.miktar;
-        if (g.hedef !== 'red') await payiYaz(c.pay, g.hedef, 'red', c.miktar, `${g.aciklama} · uygunsuzluk sürüyor${emirEki}`);
+        if (g.hedef !== 'red') await payiYaz(c.pay, g.hedef, 'red', c.miktar, `${g.aciklama}${UYGUNSUZLUK_SURUYOR}${emirEki}`);
       }
       return id;
     },

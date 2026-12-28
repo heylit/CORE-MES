@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { type AyirmaDurumu, ayirmaIletisi, type AyirmaLotu, ayirmaSoylenir, type AyrilanParca } from './ayirma-iletisi-kurallar.ts';
+
+// 5399: açık uygunsuzluk kaydedilince stokta ne ayrıldığını söyleyen ileti (saf). K numaraları planın kabul tablosudur. Miktarlar binde tam sayıdır.
+const adet = (n: number): bigint => BigInt(Math.round(n * 1000));
+const parca = (n: number, ad: string | null = null): AyrilanParca => ({ parca: ad, miktar: adet(n) });
+const toplam = (l: readonly AyrilanParca[]): bigint => l.reduce((t, p) => t + p.miktar, 0n);
+type Lot = Partial<Omit<AyirmaLotu, 'yolda' | 'baskaKirmizi' | 'ayrilan'>> & { yolda?: number; baskaKirmizi?: number; ayrilan?: number };
+// ayrilan verilmezse yalnız bu kayıtta ayrılandır.
+const lot = ({ yolda = 0, baskaKirmizi = 0, ayrilan, ...o }: Lot = {}): AyirmaLotu => ({
+  lotNo: 'LT-000001', birim: 'adet', iade: false, simdi: [], kalan: [], ...o,
+  ayrilan: ayrilan === undefined ? toplam(o.simdi ?? []) : adet(ayrilan), yolda: adet(yolda), baskaKirmizi: adet(baskaKirmizi),
+});
+const durum = (lotlar: AyirmaLotu[], o: Partial<AyirmaDurumu> = {}): AyirmaDurumu => ({
+  ilk: true, lotNo: 'LT-000001', emirNo: null, parcaNo: 'ORN-HM-1', miktar: '5', arandi: true, neden: null, emirTaninmadi: false, parcaTaninmadi: false, lotlar, eskiler: [], ...o,
+});
+const duzeltme = { ilk: false, arandi: false } as const;
+
+const BILGI: [string, AyirmaDurumu, string][] = [
+  ['K10 miktar tam, lotta yalnız işlenmemiş parça', durum([lot({ simdi: [parca(5)], kalan: [parca(35)] })]), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.'],
+  ['K10 lotun hepsi, işlenmiş ve işlenmemiş ayrı adla', durum([lot({ simdi: [parca(20), parca(5, 'OP 10')] })], { miktar: 25 }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 25 adet (20 işlenmemiş, 5 OP 10).'],
+  ['aynı parça iki yerden ayrıldıysa adı bir kez yazılır', durum([lot({ simdi: [parca(2, 'OP 10'), parca(3, 'OP 10')] })]), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet (OP 10).'],
+  ['K11 miktar boş', durum([lot({ simdi: [parca(40)] })], { miktar: '' }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 40 adet. Miktar boş, lotun hepsi ayrıldı.'],
+  ['K21 kg, virgülle', durum([lot({ birim: 'kg', simdi: [parca(12.5)], kalan: [parca(7.25)] })], { miktar: '12.5' }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 12,5 kg.'],
+  ['K22 iş emriyle birkaç lot', durum([lot({ simdi: [parca(3)] }), lot({ lotNo: 'LT-000002', simdi: [parca(2)], kalan: [parca(1)] })], { lotNo: null, emirNo: '2026-0012' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 3 adet, LT-000002 lotundan 2 adet.'],
+  ['K22 üçten çok lot toplanır', durum([1, 2, 3, 4].map((n) => lot({ lotNo: `LT-00000${n}`, simdi: [parca(10)] })), { lotNo: null, emirNo: '2026-0012', miktar: '40' }), 'Stokta bu kayıtla ayrılan: 4 lottan 40 adet.'],
+  ['K22 miktar boş, birkaç lot', durum([lot({ simdi: [parca(3)] }), lot({ lotNo: 'LT-000002', simdi: [parca(2)] })], { lotNo: null, emirNo: '2026-0012', miktar: null }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 3 adet, LT-000002 lotundan 2 adet. Miktar boş, lotların hepsi ayrıldı.'],
+  ['K32 birimler ayrıysa miktarla karşılaştırılmaz', durum([lot({ simdi: [parca(3)] }), lot({ lotNo: 'LT-000002', birim: 'kg', simdi: [parca(1.5)] })], { lotNo: null, emirNo: '2026-0012', miktar: '60' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 3 adet, LT-000002 lotundan 1,5 kg.'],
+  ['K32 birimler ayrı ve üçten çok lot', durum([1, 2, 3, 4, 5].map((n) => lot({ lotNo: `LT-00000${n}`, birim: n === 2 ? 'kg' : 'adet', simdi: [parca(n)] })), { lotNo: null, emirNo: '2026-0012' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 1 adet, LT-000002 lotundan 2 kg, LT-000003 lotundan 3 adet ve 2 lottan daha.'],
+  ['K12 lot ve iş emri boş, ilk kayıt', durum([], { lotNo: null }), 'Lot ve iş emri boş, stoktan parça ayrılmadı.'],
+  ['K6 lotta parça kalmamış', durum([lot()]), 'LT-000001 lotunda stokta parça kalmamış (sevk edilmiş ya da kullanılmış).'],
+  ['K34 iş emrinin lotlarında parça kalmamış', durum([lot(), lot({ lotNo: 'LT-000002' })], { lotNo: null, emirNo: '2026-0012' }), '2 lotta stokta parça kalmamış (sevk edilmiş ya da kullanılmış).'],
+  ['K7 lotun hepsi başka kararla kırmızı', durum([lot({ baskaKirmizi: 40 })]), 'LT-000001 lotundaki 40 adet zaten kırmızı.'],
+  ['K7 birkaç lot', durum([lot({ baskaKirmizi: 40 }), lot({ lotNo: 'LT-000002', baskaKirmizi: 2 })], { lotNo: null, emirNo: '2026-0012' }), '2 lottaki 42 adet zaten kırmızı.'],
+  ['K17 müşteri iadesinin lotu', durum([lot({ iade: true, kalan: [parca(4)] })]), 'LT-000001 lotu müşteri iadesi, kararı Giriş kontrolde verilir.'],
+  ['K31 iade lotu ile olağan lot', durum([lot({ simdi: [parca(5)] }), lot({ lotNo: 'LT-000002', iade: true, kalan: [parca(4)] })], { lotNo: null, emirNo: '2026-0012' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. LT-000002 lotu müşteri iadesi, kararı Giriş kontrolde verilir.'],
+  ['düzeltmede önceden ayrılanın adı yazılmaz: parça o arada ilerlemiş olabilir', durum([lot({ ayrilan: 5, kalan: [parca(20), parca(5, 'OP 10')] })], duzeltme), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.'],
+];
+
+const UYARI: [string, AyirmaDurumu, string][] = [
+  ['K1 lot yok', durum([], { lotNo: 'LT-999999', neden: { tur: 'lot_yok', benzer: null } }), 'Stoktan hiçbir parça ayrılmadı: LT-999999 numaralı lot stokta yok.'],
+  ['K29 lot no küçük harfle', durum([], { lotNo: 'lt-000001', neden: { tur: 'lot_yok', benzer: 'LT-000001' } }),
+    'Stoktan hiçbir parça ayrılmadı: lt-000001 numaralı lot stokta yok. Stokta LT-000001 var, lot no\'yu öyle yazın.'],
+  ['K2 parça no ürünün, lot hammaddenin', durum([], { parcaNo: 'ORN-UR-1', neden: { tur: 'lot_uymuyor', emrinDegil: false, malzeme: 'ORN-HM-1' } }),
+    'Stoktan hiçbir parça ayrılmadı: LT-000001 lotu ORN-HM-1 malzemesinin, kayıtta ORN-UR-1 yazıyor. Üretimdeki parça hammaddesinin lotunda durur; ayırmak için parça no\'ya lotun malzemesini yazın.'],
+  ['K3 lot ve iş emri, hammadde lotu', durum([], { emirNo: '2026-0012', neden: { tur: 'lot_uymuyor', emrinDegil: true, malzeme: null } }),
+    'Stoktan hiçbir parça ayrılmadı: LT-000001 lotu 2026-0012 iş emrinin değil. Hammadde lotunda iş emri boş bırakılır.'],
+  ['K3 ile K2 birlikte: iki neden tek iletide', durum([], { emirNo: '2026-0012', parcaNo: 'ORN-UR-1', neden: { tur: 'lot_uymuyor', emrinDegil: true, malzeme: 'ORN-HM-1' } }),
+    'Stoktan hiçbir parça ayrılmadı: LT-000001 lotu 2026-0012 iş emrinin değil. Hammadde lotunda iş emri boş bırakılır. LT-000001 lotu ORN-HM-1 malzemesinin, kayıtta ORN-UR-1 yazıyor. Üretimdeki parça hammaddesinin lotunda durur; ayırmak için parça no\'ya lotun malzemesini yazın.'],
+  ['K4 yalnız iş emri, parça üretimde', durum([], { lotNo: null, emirNo: '2026-0012', neden: { tur: 'emrin_lotu_yok' } }),
+    'Stoktan hiçbir parça ayrılmadı: 2026-0012 iş emrinin stokta lotu yok. Üretimdeki parça hammaddesinin lotunda durur; lot no\'yu yazın.'],
+  ['iş emrinin lotu başka malzemenin', durum([], { lotNo: null, emirNo: '2026-0012', neden: { tur: 'emrin_malzemesi_baska', malzeme: 'ORN-UR-1' } }),
+    'Stoktan hiçbir parça ayrılmadı: 2026-0012 iş emrinin lotu ORN-UR-1 malzemesinin, kayıtta ORN-HM-1 yazıyor.'],
+  ['K5 iş emri yok', durum([], { lotNo: null, emirNo: '2099-9999', neden: { tur: 'emir_yok' } }), 'Stoktan hiçbir parça ayrılmadı: 2099-9999 iş emri bulunamadı.'],
+  ['K8 hepsi yolda', durum([lot({ yolda: 20 })]), 'Stoktan hiçbir parça ayrılmadı: 20 adet yolda. Teslim alınınca ayrı uygunsuzluk açın.'],
+  ['K8 bir bölümü yolda', durum([lot({ simdi: [parca(20)], yolda: 20 })], { miktar: '30' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 20 adet. Kayıtta 30 adet yazıyor. 20 adet yolda, ayrılmadı; teslim alınınca ayrı uygunsuzluk açın.'],
+  ['K8 bir bölümü yolda, miktar boş', durum([lot({ simdi: [parca(20)], yolda: 20 })], { miktar: undefined }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 20 adet. Miktar boş, lotta duranın hepsi ayrıldı. 20 adet yolda, ayrılmadı; teslim alınınca ayrı uygunsuzluk açın.'],
+  ['K9 miktar lottan çok', durum([lot({ simdi: [parca(40)] })], { miktar: '60' }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 40 adet. Kayıtta 60 adet yazıyor. Lotta başka parça yok.'],
+  ['K9 birkaç lotta', durum([lot({ simdi: [parca(3)] }), lot({ lotNo: 'LT-000002', simdi: [parca(2)] })], { lotNo: null, emirNo: '2026-0012', miktar: '60' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 3 adet, LT-000002 lotundan 2 adet. Kayıtta 60 adet yazıyor. Lotlarda başka parça yok.'],
+  ['K27 lotun 38\'i başka uygunsuzlukta', durum([lot({ simdi: [parca(2)], baskaKirmizi: 38 })], { miktar: '10' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 2 adet. Kayıtta 10 adet yazıyor. Lotta 38 adet zaten kırmızıydı.'],
+  ['K10 miktar tam ama başka adımın parçası da var', durum([lot({ simdi: [parca(5)], kalan: [parca(15), parca(20, 'OP 10')] })]),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet (işlenmemiş). Lotta başka adımın parçası da var; ayrılanın hatalı olan olduğuna bakın.'],
+  ['K14 parça no düzeltildi, lot uyuyor ama aranmadı', durum([lot({ kalan: [parca(40)] })], duzeltme),
+    'Stoktan hiçbir parça ayrılmadı: lot yeniden aranmadı. Lot no\'yu silip kaydedin, sonra yeniden yazın.'],
+  ['K14 yalnız iş emri', durum([lot({ kalan: [parca(40)] })], { ...duzeltme, lotNo: null, emirNo: '2026-0012' }),
+    'Stoktan hiçbir parça ayrılmadı: lot yeniden aranmadı. İş emrini silip kaydedin, sonra yeniden yazın.'],
+  ['K14 lot ve iş emri: yalnız lot silinirse emrin bütün lotları aranır', durum([lot({ kalan: [parca(40)] })], { ...duzeltme, emirNo: '2026-0012' }),
+    'Stoktan hiçbir parça ayrılmadı: lot yeniden aranmadı. Lot no\'yu ve iş emrini silip kaydedin, sonra yeniden yazın.'],
+  ['K15 miktar 5\'ten 8\'e', durum([lot({ ayrilan: 5, kalan: [parca(35)] })], { ...duzeltme, miktar: '8' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. Kayıtta 8 adet yazıyor. Kalan 3 adet için ayrı uygunsuzluk açın.'],
+  ['K15 artan 3 için lotta 1 kalmış', durum([lot({ ayrilan: 5, kalan: [parca(1)] })], { ...duzeltme, miktar: '8' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. Kayıtta 8 adet yazıyor. Kalan 1 adet için ayrı uygunsuzluk açın.'],
+  ['K15 miktar 8\'den 5\'e', durum([lot({ ayrilan: 8, kalan: [parca(32)] })], duzeltme),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 8 adet. Kayıtta 5 adet yazıyor; fazlası kapanışta bırakılır.'],
+  ['K15 lot silinip yeniden yazılmış, ikinci kez ayrılmış', durum([lot({ ayrilan: 13, simdi: [parca(8)], kalan: [parca(27)] })], { ilk: false, miktar: '8' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 13 adet. Kayıtta 8 adet yazıyor; fazlası kapanışta bırakılır.'],
+  ['K16 lot başka lota çevrildi', durum([lot({ lotNo: 'LT-000002', simdi: [parca(5)], kalan: [parca(5)] })], { ilk: false, lotNo: 'LT-000002', eskiler: [{ lotNo: 'LT-000001', birim: 'adet', ayrilan: adet(5) }] }),
+    'Stokta bu kayıtla ayrılan: LT-000002 lotundan 5 adet. LT-000001 lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.'],
+  ['K16 lot olmayan bir numaraya çevrildi', durum([], { ilk: false, lotNo: 'LT-999999', neden: { tur: 'lot_yok', benzer: null }, eskiler: [{ lotNo: 'LT-000001', birim: 'adet', ayrilan: adet(5) }] }),
+    'Stoktan yeni parça ayrılmadı: LT-999999 numaralı lot stokta yok. LT-000001 lotundan önce ayrılan 5 adet kırmızı kaldı, kapanışta sorulur.'],
+  ['K16 lot silindi', durum([], { ilk: false, lotNo: null, eskiler: [{ lotNo: 'LT-000001', birim: 'kg', ayrilan: adet(2.5) }] }), 'LT-000001 lotundan önce ayrılan 2,5 kg kırmızı kaldı, kapanışta sorulur.'],
+  ['K23 miktar 0', durum([lot({ simdi: [parca(40)] })], { miktar: '0' }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 40 adet. Kayıtta 0 yazıyor, lotun hepsi ayrıldı.'],
+  ['K23 miktar eksi', durum([lot({ simdi: [parca(40)] })], { miktar: -3 }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 40 adet. Kayıtta -3 yazıyor, lotun hepsi ayrıldı.'],
+  ['K23 miktar okunamıyor', durum([lot({ simdi: [parca(40)] })], { miktar: '5 adet' }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 40 adet. Kayıtta 5 adet yazıyor, lotun hepsi ayrıldı.'],
+  ['K24 dört ondalık', durum([lot({ simdi: [parca(40)] })], { miktar: '5.1234' }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 40 adet. Kayıtta 5,1234 yazıyor, lotun hepsi ayrıldı.'],
+  ['K23 miktar sonradan 0 yapıldı', durum([lot({ ayrilan: 5, kalan: [parca(35)] })], { ...duzeltme, miktar: '0' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. Kayıtta 0 yazıyor; ayrılan parça yalnız kapanışta bırakılır.'],
+  ['K25 lot doğru, iş emri yok', durum([lot({ simdi: [parca(5)], kalan: [parca(35)] })], { emirNo: '2099-9999', emirTaninmadi: true }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. 2099-9999 iş emri bulunamadı.'],
+  ['K26 parça no tanınmıyor', durum([lot({ simdi: [parca(5)], kalan: [parca(35)] })], { parcaNo: 'ORN-YOK', parcaTaninmadi: true }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. ORN-YOK parça no\'su Malzemeler\'de yok, lotun hepsine bakıldı.'],
+  ['K28 miktar sonradan boşaltıldı', durum([lot({ ayrilan: 5, kalan: [parca(35)] })], { ...duzeltme, miktar: '' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. Miktar boş ama lotta kalan 35 adet ayrılmadı; onlar için ayrı uygunsuzluk açın.'],
+];
+
+describe('ayirmaIletisi', () => {
+  for (const [ad, d, bilgi] of BILGI) test(ad, () => { assert.deepEqual(ayirmaIletisi(d), { bilgi }); });
+  for (const [ad, d, uyari] of UYARI) test(ad, () => { assert.deepEqual(ayirmaIletisi(d), { uyari }); });
+  test('K12 lot ve iş emri boş kayıt sonradan değişince ileti yok', () => { assert.equal(ayirmaIletisi(durum([], { ...duzeltme, lotNo: null })), null); });
+});
+
+describe('ayirmaSoylenir', () => {
+  const kayit = { durum: 'Açık', lot: 'LT-000001', emir: '', parcaNo: 'ORN-HM-1', miktar: '5', tanim: 'çizik' };
+  test('ilk kayıtta söylenir; kapalı açılan ve kapanan kayıtta söylenmez', () => {
+    assert.equal(ayirmaSoylenir(null, kayit), 'ilk');
+    assert.equal(ayirmaSoylenir(null, { ...kayit, durum: 'Kapalı' }), null);
+    assert.equal(ayirmaSoylenir(kayit, { ...kayit, durum: 'Kapalı', miktar: '8' }), null);
+    assert.equal(ayirmaSoylenir({ ...kayit, durum: 'Kapalı' }, kayit), 'ilk', 'yeniden açılan kayıtta lot yeniden aranır');
+  });
+  test('stoğu ilgilendiren alan değişince söylenir', () => {
+    for (const degisen of [{ lot: 'LT-000002' }, { lot: '' }, { emir: '2026-0012' }, { parcaNo: 'ORN-UR-1' }, { miktar: '8' }, { miktar: '' }, { miktar: '0' }, { miktar: '5 adet' }]) {
+      assert.equal(ayirmaSoylenir(kayit, { ...kayit, ...degisen }), 'degisti', JSON.stringify(degisen));
+    }
+  });
+  test('K13, K30: başka alan ya da yalnız yazılışı değişince söylenmez', () => {
+    for (const degisen of [{ tanim: 'derin çizik' }, { durum: 'DÖF açıldı' }, { mrb: 'Hurda' }, { miktar: 5 }, { miktar: '5,0' }, { lot: ' LT-000001 ' }, { emir: undefined }]) {
+      assert.equal(ayirmaSoylenir(kayit, { ...kayit, ...degisen }), null, JSON.stringify(degisen));
+    }
+  });
+  test('okunamayan miktarlar birbirinden ayrılır, eski kayıttaki sayı metniyle birdir', () => {
+    assert.equal(ayirmaSoylenir({ ...kayit, miktar: '0' }, { ...kayit, miktar: '-3' }), 'degisti');
+    assert.equal(ayirmaSoylenir({ ...kayit, miktar: 0 }, { ...kayit, miktar: '0' }), null);
+  });
+});

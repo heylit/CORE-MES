@@ -49,6 +49,22 @@ export const partilerinRedBakiyeleri = (db: Db, partiIdler: readonly number[]): 
                 AND t.malzeme_id = b.malzeme_id AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu) y
               WHERE b.parti_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0
               ORDER BY b.parti_id, (k.tur = 'karantina') DESC, b.konum_id, b.statu_id NULLS FIRST`, [partiIdler]);
+// Lotların kırmızı olmayan parçası, statü başına; yolda: bunun yoldaki teslime ayrılmış bölümü.
+export const partilerinRedOlmayani = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; statuId: number | null; miktar: string; yolda: string }[]> =>
+  db.sorgu(`SELECT b.parti_id AS "partiId", b.statu_id AS "statuId", sum(b.miktar)::text AS miktar, sum(y.ayrilan)::text AS yolda
+              FROM stok_bakiye b
+              CROSS JOIN LATERAL (SELECT LEAST(b.miktar, COALESCE(sum(t.miktar), 0)) AS ayrilan FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id
+                AND t.malzeme_id = b.malzeme_id AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu) y
+              WHERE b.parti_id = ANY($1::int[]) AND b.kalite_durumu <> 'red' AND b.miktar > 0 GROUP BY 1, 2 ORDER BY 1, 2 NULLS FIRST`, [partiIdler]);
+// Verilen hareketlerden parçayı kırmızıya çeviren (ayiran) ve kırmızıdan çıkaranlar, hareketin ilk lotu ve parçanın o andaki statüsüyle. Kırmızıdan
+// kırmızıya olan ve tersi yazılmış hareket dönmez.
+export const kirmiziyaCevirenler = (
+  db: Db, hareketIdler: readonly number[],
+): Promise<{ id: number; partiId: number; statuId: number | null; miktar: string; ayiran: boolean; aciklama: string | null }[]> =>
+  db.sorgu(`SELECT h.id, h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text AS miktar, h.hedef_kalite_durumu = 'red' AS ayiran, h.aciklama
+              FROM stok_hareketi h WHERE h.id = ANY($1::bigint[]) AND h.tur = 'transfer' AND h.parti_id IS NOT NULL AND h.geri_alinan_id IS NULL
+               AND (COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'red') <> (COALESCE(h.hedef_kalite_durumu, 'serbest') = 'red')
+               AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id`, [hareketIdler]);
 // Partinin bu karantina konumuna son geldiği (geri alınmamış) taşımanın kaynağı; kaynağı karantina olan ya da mal kabulde doğrudan
 // karantinaya giren parti için null. Konumun türü de döner (fasondan dönen parçada kaynak firmadır) ve bugün açık olup olmadığı.
 export const karantinaOncesiKonumu = (db: Db, partiId: number, konumId: number): Promise<{ id: number; tur: KonumTuru; aktif: boolean } | null> =>
