@@ -45,7 +45,7 @@ export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: nu
     return ortuluyleTamamla(db, y, malzemeId, statuId, istenen, async () => {
       const adaylar = await dusumAdaylari(db, y, malzemeId, statuId, tasinan, { tekIs: hak < istenen });
       return satirBasinaTek(girdiSec(donenler.length === 0 ? adaylar : donenAdaylar(adaylar, y.konumId, donenler), istenen, hak, statuId === null ? null : await aileSiniri(db, malzemeId, statuId, y.uretimEmriId)));
-    }, mirastan);
+    }, mirastan, donenler);
   });
   // İki dalın parçası aynı kart ve hâldeyse ikinci dalın sarfı kalanı alır.
   for (const a of secilen) donenlerdenDus(donenler, a, a.miktar);
@@ -123,13 +123,19 @@ async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, st
   }
   return 0n;
 }
-export async function ortuluyleTamamla(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, sec: () => Promise<SecilenGirdi[]>, mirastan: MirasKabulu): Promise<SecilenGirdi[]> {
+export async function ortuluyleTamamla(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, sec: () => Promise<SecilenGirdi[]>, mirastan: MirasKabulu, donenler: readonly DonenParca[] = []): Promise<SecilenGirdi[]> {
   const yer = { malzemeId, konumId: y.konumId, statuId };
   const satiri = (a: SecilenGirdi): boolean => a.konumId === y.konumId && a.partiId === null && a.kaliteDurumu === 'serbest';
+  // Fason dönüşünde parça yerindedir: eksi satır yalnız dönenlerin lotsuz ve serbest olanını örtebilir; kararını bekleyen dönenin yerine geçmez (5481).
+  const donus = donenler.length > 0;
   const kusurlu = (a: SecilenGirdi): boolean => a.kaliteDurumu === 'red' || a.kaliteDurumu === 'karar_bekliyor';
+  const ortulebilen = donenler.reduce((t, x) => (x.partiId === null && x.kaliteDurumu === 'serbest' ? t + x.miktar : t), 0n);
   const oku = async () => {
     const secilen = await sec();
-    const [eksik, once] = [secilen.reduce((t, a) => (kusurlu(a) ? t : t - a.miktar), istenen), secilen.find(satiri)];
+    const once = secilen.find(satiri);
+    const acik = secilen.reduce((t, a) => (kusurlu(a) ? t : t - a.miktar), istenen);
+    const tavan = donus ? ortulebilen - (once?.miktar ?? 0n) : acik;
+    const eksik = tavan < acik ? tavan : acik;
     if (eksik <= 0n) return { secilen, once, kollar: [], ortulu: 0n };
     const kollar = once?.payli ?? await parcaninEmirleri(db, y.uretimEmriId, [(y.parcaninAdimi ?? y).uretimEmriId]);
     return { secilen, once, kollar, ortulu: await gorunmeyenPay(db, y, yer, [y.uretimEmriId, ...kollar], once?.miktar ?? 0n, eksik, mirastan) };
