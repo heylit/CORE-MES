@@ -76,7 +76,7 @@ async function sevkHareketleri(db: Db, f: SatisFazlasi): Promise<FazlaHareketi[]
       sevk: {
         is: k.isId === null || k.isTarih === null || k.isDurumu === null ? null : { id: k.isId, tarih: k.isTarih, durum: k.isDurumu }, cikti: k.depoZamani !== null,
         emirNo: k.uretimEmriId === null ? null : emirler.get(k.uretimEmriId) ?? null,
-        teslim: teslim === null ? null : `${String(teslim)}/${String(f.satir.teslimTakvimi.length)}`,
+        teslim: teslim === null ? null : `${String(teslim)}/${String(f.satir.teslimTakvimi.length)}`, ...(k.isId === null && k.tasima === 'biz' ? { bizimArac: true } : {}),
       },
     };
   }).sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman));

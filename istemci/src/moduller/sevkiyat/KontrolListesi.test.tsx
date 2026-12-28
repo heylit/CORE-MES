@@ -164,7 +164,7 @@ describe('Yükleme: durağı bitirirken', () => {
 });
 
 describe('Sevkiyat işleri: eksik listeler', () => {
-  const eksik = (e: Partial<EksikListe>): EksikListe => ({ anahtar: 'durak:1', gun: '2026-10-08', yer: 'Örnek Müşteri A', irsaliyeler: ['ORN-IRS-1'], isIdleri: [6], kalemIdleri: [], durum: 'listesiz', eksik: 0, kayit: null, ...e });
+  const eksik = (e: Partial<EksikListe>): EksikListe => ({ anahtar: 'durak:1', gun: '2026-10-08', yer: 'Örnek Müşteri A', irsaliyeler: ['ORN-IRS-1'], isIdleri: [6], kalemIdleri: [], goturenler: [], durum: 'listesiz', eksik: 0, kayit: null, ...e });
   const satir = isSatiri({ anahtar: 'kalem:41', kalemId: 41, kaynak: 'urun', yon: 'gidis', asama: 'yolda', durum: 'onayli', emirNo: 'DENEME-UE-13', firmaAd: 'Örnek Müşteri A', tasima: 'biz',
     is: { id: 6, tarih: '2026-10-08', durum: 'yolda', tetiklendi: null } });
   const sayfa = (eksikler: EksikListe[], islemler?: Islem[], maddeler = M) => kur({
@@ -172,7 +172,7 @@ describe('Sevkiyat işleri: eksik listeler', () => {
   }, islemler);
 
   it('haberin bağlantısı eksik teslimleri açar; yazan tamamlar, eski işaretler dolu gelir', async () => {
-    const { govdeler } = sayfa([eksik({}), eksik({ anahtar: 'kapi:1', yer: 'Örnek Firma B', isIdleri: [], kalemIdleri: [51, 52], irsaliyeler: [], durum: 'eksik', eksik: 1, kayit: kayit([true, false], { not: 'Koli açık' }) })]);
+    const { govdeler } = sayfa([eksik({}), eksik({ anahtar: 'kapi:1', yer: 'Örnek Firma B', isIdleri: [], kalemIdleri: [51, 52], goturenler: ['firma'], irsaliyeler: [], durum: 'eksik', eksik: 1, kayit: kayit([true, false], { not: 'Koli açık' }) })]);
     ac(<SevkiyatIsleri />, '/sevkiyat/tum-isler?kontrol=eksik');
     const liste = await screen.findByRole('list', { name: 'Kontrol listesi eksik teslimler' });
     const satirlar = within(liste).getAllByRole('listitem').map((x) => x.textContent);

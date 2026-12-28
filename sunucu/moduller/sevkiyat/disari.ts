@@ -113,7 +113,7 @@ export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, dep
 export { cikmisKalemleriDuzelt, cikmisUrunKalemleri, urunKalemleriniKilitle } from './tum-isler.ts';
 export type { EmirUrunKalemi } from './sorgular.ts';
 export { kalanSevk } from './kurallar.ts';
-// 4746: biten ürünün bırakılacak ve sevkiyatta bekleyen kalemleri (anahtar Tüm işler serbest bırakma komutunundur).
+// 4746: biten ürünün bırakılacak kalemleri (anahtar Tüm işler serbest bırakma komutunundur).
 export { sevkKalemiGonderenleri, urunSevkBekleyenleri, type UrunSevkBekleyeni } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).
 export { fasonGidisDurumlari, type FasonGidisDurumu } from './tum-isler.ts';
@@ -122,6 +122,10 @@ export { fasonGidisCikislari, type FasonGidisCikisi } from './tum-isler.ts';
 // Mal kabul düzeltmesi (B-4, 1405 a): düzeltilen satırların kabulü kalemden düşer; stok kendi işlemiyle aynı transaction'da çağırır.
 export { depoKabulunuGeriAl } from './tum-isler.ts';
 export type { DepoKalemi } from './tum-isler.ts';
+// 5416: depodan gönderimin sevkiyat yarısı; stok kendi işleminde, stok yazısından önce çağırır.
+export type { Yazan as SevkYazan } from './tum-isler.ts';
+export { etkinMaddeler as kontrolListesiMaddeleri } from './sorgular/kontrol-listesi/sorgular.ts';
+export { cikisAraciniYaz, gonderimBilgisi, gonderimiHazirla, gonderimIsiniKilitle, type GonderimHedefi, type GonderimIstegi } from './depo-gonderimi.ts';
 
 // 4731: üretim emri olmayan fason gönderimi; kayıt sevkiyatta, stok hareketi ve komutları stoktadır.
 export {

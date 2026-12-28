@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { DepoGonderimBilgisi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 
@@ -18,6 +18,8 @@ export const ornekTeslim = (ek: Partial<Teslim> = {}): Teslim => ({
   uretimEmriId: null, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null, gonderenAd: 'Deneme Depocu', kapatanAd: null, aliciAd: null,
   gonderim: '2026-11-11T08:00:00Z', kapanis: null, surum: 1, ...ek,
 });
+// Gönderim penceresinin ön bilgisi (5416); işi olmayan, taşıması seçilmemiş kalem.
+export const ornekGonderim = (ek: Partial<DepoGonderimBilgisi> = {}): DepoGonderimBilgisi => ({ tasima: null, secen: null, is: null, araclar: [], maddeler: [], ...ek });
 export const OKUYUCU: Kullanici = { id: 6, ad: 'Deneme Okuyucu', islemler: ['sayfa.stok'] };
 export const MUDUR: Kullanici = { id: 7, ad: 'Deneme Müdür', islemler: ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'stok.geri-al', 'stok.toplama'] };
 

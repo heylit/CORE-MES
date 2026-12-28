@@ -24,7 +24,7 @@ import {
   fasonTasiCevabi, fasonTasiGovdesi, fasonTasimaCevabi, istasyonSepetiCevabi, istasyonSepetiSorgusu, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, istasyonSepetleriSorgusu, gelecekSepetCevabi, isMalzemeleriCevabi, isMalzemesiIsteGovdesi, sepettenCekGovdesi, uretimHazirligiCevabi, uretimHazirligiGovdesi, istekAcGovdesi, istekMalzemeleriCevabi, istekMalzemeSorgusu, teslimAlGovdesi, teslimCevabi, teslimGonderGovdesi, teslimKutusuCevabi, teslimReddetGovdesi, yerdekiStokCevabi, yerdekiStokSorgusu,
   istekKabulGovdesi, istekReddetGovdesi, malzemeYerleriSorgusu, malzemeYerleriCevabi, okutarakAlSorgusu, okutarakAlCevabi, okutarakAlGovdesi, itirazGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoGonderimBilgisi, depoGonderimGovdesi, depoGonderimSorgusu, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { hataliGonderCevabi, hataliTeslimCevabi, hataliTeslimGovdesi, hataliTeslimParametresi, karantinaAlanlariCevabi, teslimBekleyenHatalilarCevabi, teslimBekleyenHatalilarSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi, teslimLotlariCevabi, teslimLotlariSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
@@ -309,6 +309,10 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/depo-sevk', yetki: { biri: ['stok.cikis', 'stok.giris'] }, cevap: depoSevkCevabi, isle: ({ db }) => s.depoSevkListesi(db) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/cikis', yetki: 'stok.cikis', parametre: kimlikParametresi, govde: depoCikisGovdesi, cevap: depoCikisCevabi,
     isle: ({ db, kullanici, parametre, govde, gunluk }) => s.depoCikisiYap(db, kullanici.id, parametre.id, govde, gunluk) }),
+  // 5416: araç planını beklemeden gönderim; bilgi pencerenin açılışıdır. Yalnız bırakabilen kişi (stok.transfer) bugünkü bırakma ucunu kullanır.
+  uc({ yontem: 'GET', yol: '/stok/depo-gonderim', yetki: { biri: ['stok.cikis', 'stok.transfer'] }, sorgu: depoGonderimSorgusu, cevap: depoGonderimBilgisi, isle: ({ db, sorgu }) => s.depoGonderimBilgisiOku(db, sorgu) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-gonderim', yetki: 'stok.cikis', govde: depoGonderimGovdesi, cevap: depoCikisCevabi,
+    isle: ({ db, kullanici, govde, gunluk }) => s.depodanGonder(db, { kisiId: kullanici.id, yetkili: (i) => islemVarMi(kullanici, i) }, govde, gunluk) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, cevap: depoCikisCevabi, isle: ({ db, kullanici, parametre }) => s.depoCikisiniGeriAlYap(db, kullanici.id, parametre.id) }),
   // 4731: üretim emri olmayan parçanın fasona gönderimi ve firmada hurda ya da kayıp; dönüş mal kabulle yazılır, çıkış kalemin geri almasıyla döner.
   uc({ yontem: 'GET', yol: '/stok/emirsiz-fason/secenekler', yetki: 'stok.transfer', sorgu: emirsizFasonSecenekleriSorgusu, cevap: emirsizFasonSecenekleriCevabi,

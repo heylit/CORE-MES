@@ -1,5 +1,5 @@
-// Depo sevk listesi (944, 957 a, 966 b): sevkiyat "Sevk et" ya da "Al" deyince (firma taşımasında serbest bırakılınca) kalem buraya düşer.
-// Gidiş son çıkışla, geliş mal kabulle biter; stok hareketi burada yazılır.
+// Depo sevk listesi (944, 957 a, 966 b, 5416): bırakılmış gidiş araç planını beklemeden buradan çıkar; geliş sevkiyat "Al" deyince (firma
+// getiriyorsa serbest bırakılınca) düşer, mal kabulle biter. Stok hareketi burada yazılır.
 import { useNavigate } from 'react-router-dom';
 import type { KalemKaynagi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoSevkSatiri } from '#paylasilan/sozlesme/stok.ts';
@@ -7,7 +7,7 @@ import { Dugme, DurumKutusu, Kart, Rozet, useBildirim, type Sutun } from '../../
 import { useDepoCikisi } from '../sevkiyat/disari.ts';
 import { kabulYolu, useDepoSevk } from './depo-sevk.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
-import { hataMetni, SayfaBasi, useIslem } from './ortak.tsx';
+import { hataMetni, nedenHucresi, SayfaBasi, useIslem } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import { sevkSatirindanGonderim, useFasonGonder } from './FasonGonder.tsx';
 import './stok.css';
@@ -29,6 +29,9 @@ const kaynakAdi = (s: DepoSevkSatiri): string => (s.emirsizGidis ? KAYNAK_ADI.fa
 const cikisYeri = (s: DepoSevkSatiri): string => (s.emirsizGidis ? EMIRSIZ_GIDIS : CIKIS_YERI[s.kaynak]);
 const kabulFisi = (s: DepoSevkSatiri): string => (s.emirsizDonus ? EMIRSIZ_DONUS : KABUL_FISI[s.kaynak]);
 
+// Stok taşıyan gidiş gönderim penceresini açar; elle açılmış iş (kalibrasyon, iade, numune) tek düğmeyle çıkar.
+const stokTasir = (s: DepoSevkSatiri): boolean => s.kaynak !== 'elle' || s.emirsizGidis !== undefined;
+const cikisAdi = (s: DepoSevkSatiri): string => (!stokTasir(s) ? 'Çıkışı yap' : s.kaynak === 'urun' || s.kaynak === 'siparis' ? 'Sevk et' : 'Gönder');
 const kalemAdi = (s: DepoSevkSatiri): string => s.malzemeAd ?? (s.malzemeId === null ? 'Malzeme' : `#${s.malzemeId}`);
 const emirMetni = (s: DepoSevkSatiri): string => [s.emirNo, s.opNo === null ? null : `OP ${s.opNo}`].filter(Boolean).join(' · ');
 
@@ -42,8 +45,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const { bildir } = useBildirim();
   const yonlendir = useNavigate();
   const cikisYap = (s: DepoSevkSatiri) => {
-    // 4708, 4746, 4935: fason gidişinde, ürün ve sipariş kalemi çıkışında miktar pencerede yazılır.
-    if (s.kaynak !== 'elle') { fason.ac(sevkSatirindanGonderim(s)); return; }
+    if (stokTasir(s)) { fason.ac(sevkSatirindanGonderim(s)); return; }
     cikis.mutate(s.kalemId, {
       onSuccess: (c) => {
         if (c === null) return;
@@ -70,12 +72,13 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
       anahtar: 'tetik', baslik: 'Düştü', kirilmaz: true,
       hucre: (s) => zamanMetni(s.tetiklendi),
     },
+    { anahtar: 'neden', baslik: 'Neyi bekliyor', bossaGizle: true, csv: (s) => s.neden ?? null, hucre: (s) => nedenHucresi(s.neden) },
     { anahtar: 'erken', baslik: 'Erken', csv: (s) => (s.erken ? 'Erken çıkış' : ''), hucre: (s) => (s.erken ? <Rozet ton="uyari">Erken çıkış</Rozet> : '—') },
     { anahtar: 'ne', baslik: tur === 'cikis' ? 'Stok' : 'Fiş', kes: true, hucre: (s) => (tur === 'cikis' ? cikisYeri(s) : kabulFisi(s)) || '—' },
     {
       anahtar: 'eylem', baslik: '', hizala: 'sag', sabit: 'sag',
       hucre: (s) => (tur === 'cikis'
-        ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables === s.kalemId} onClick={() => cikisYap(s)}>Çıkışı yap</Dugme>
+        ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables === s.kalemId} onClick={() => cikisYap(s)}>{cikisAdi(s)}</Dugme>
         : kabulYapar && <Dugme tur="birincil" simge="download" onClick={() => { void yonlendir(kabulYolu(s.kalemId)); }}>Kabul et</Dugme>),
     },
   ];
@@ -85,9 +88,9 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const girecek = satirlar.filter((s) => s.is === 'kabul');
   return (
     <section className="tc-stok">
-      {!gomulu && <SayfaBasi baslik="Depo sevk" aciklama="Sevkiyatın tetiklediği gidişler son çıkış, gelişler kabul bekler. Firma kendisi alıyor ya da getiriyorsa kalem serbest bırakılınca düşer." />}
-      <Kart baslik={`Son çıkış bekleyen · ${cikacak.length}`}>
-        <StokIzgarasi anahtar="stok:sevk-cikis" etiket="Son çıkış bekleyen" sutunlar={sutunlar('cikis')} satirlar={cikacak} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Son çıkış bekleyen kalem yok." />
+      {!gomulu && <SayfaBasi baslik="Depo sevk" aciklama="Hazır gidişler araç planını beklemeden gönderilir; gelişler kabul bekler." />}
+      <Kart baslik={`Gönderilmeyi bekleyen · ${cikacak.length}`}>
+        <StokIzgarasi anahtar="stok:sevk-cikis" etiket="Gönderilmeyi bekleyen" sutunlar={sutunlar('cikis')} satirlar={cikacak} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Gönderilmeyi bekleyen kalem yok." />
       </Kart>
       <Kart baslik={`Kabul bekleyen · ${girecek.length}`}>
         <StokIzgarasi anahtar="stok:sevk-kabul" etiket="Kabul bekleyen" sutunlar={sutunlar('kabul')} satirlar={girecek} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Kabul bekleyen kalem yok." />

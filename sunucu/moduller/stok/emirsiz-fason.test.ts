@@ -861,7 +861,7 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     const satir = async (id: number) => (await depoIsleri()).find((x) => x.anahtar === `sevk:${String(id)}`);
     const gun = bugun().split('-').reverse().join('.');
     const bekleyen = await satir(g.donusKalemId);
-    assert.deepEqual([bekleyen?.tur, bekleyen?.durum, bekleyen?.miktar, bekleyen?.birim, bekleyen?.aciklama, bekleyen?.eylemler], ['fason', 'Araç bekliyor', '10', 'adet', `ORN kaplama · dönüş ${gun}`, []]);
+    assert.deepEqual([bekleyen?.tur, bekleyen?.durum, bekleyen?.miktar, bekleyen?.birim, bekleyen?.aciklama, bekleyen?.eylemler, bekleyen?.neden], ['fason', 'Önce gönderilir', '10', 'adet', `ORN kaplama · dönüş ${gun}`, [], 'Önce gönderilir.']);
     await isAc(g.kalemId, firmaId, true);
     const gidis = await satir(g.kalemId);
     assert.deepEqual([gidis?.nereden, gidis?.eylemler.map((e) => e.anahtar), gidis?.emirsizDonus], [yer, ['sevk-et'], undefined], 'gidiş parçanın durduğu yeri söyler');
@@ -883,7 +883,7 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     const satirId = await siparis(firmaId, p.malzemeId, 10);
     const liste = async () => tamam(await istek<DepoSevkCevabi>('GET', '/stok/depo-sevk')).satirlar.filter((x) => x.malzemeId === p.malzemeId);
     const arac = tamam(await gonder(p, firmaId, 5, { tasima: 'biz' }));
-    assert.deepEqual(await liste(), [], 'tetiklenmemiş gidiş ve dönüşü listede yoktur');
+    assert.deepEqual((await liste()).map((x) => [x.kalemId, x.is, x.neden]), [[arac.kalemId, 'cikis', 'Araca verilmesi bekleniyor. Beklenen: sevkiyat.']], 'araç bekleyen gidiş listededir (5416), dönüşü çıkana kadar yoktur');
     await isAc(arac.kalemId, firmaId, true);
     const yer = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [p.konumId]))!.kod;
     assert.deepEqual((await liste()).map((x) => [x.kalemId, x.is, x.emirsizGidis, x.emirsizDonus]), [[arac.kalemId, 'cikis', { konumKod: yer }, undefined]]);

@@ -810,7 +810,7 @@ export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
     if (a.siparisSatiriId !== undefined && eskiIstekiler.has(a.firmaId)) continue;
     const alan = alimAlanlari(a);
     const gidisBekleyenId = alan.isEmriId === null || a.siparisSatiriId === undefined ? null
-      : await fasonAlimininGidisi(db, { isEmriId: alan.isEmriId, firmaId: a.firmaId, tasima: a.tasima ?? 'biz', kisiId: olay.kisiId });
+      : await fasonAlimininGidisi(db, { isEmriId: alan.isEmriId, firmaId: a.firmaId });
     await sorgu.bekleyenEkle(db, {
       kaynak: 'alim', yon: 'gelis', uretimEmriId: alan.uretimEmriId, fasonHareketId: null, talepId: olay.talepId, firmaId: a.firmaId, malzemeNo: alan.malzemeNo,
       adet: alan.adet, istenenTarih: a.istenenTarih, isId: null, isEmriId: alan.isEmriId, siparisSatiriId: a.siparisSatiriId ?? null, gidisBekleyenId,
