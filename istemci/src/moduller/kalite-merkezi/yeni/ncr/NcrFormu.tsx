@@ -90,7 +90,11 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
     // Soru penceresi açıkken ekran yenilenir: cevap da ilk isteğin sürümüyle gider ki arada başkasının yazdığı ezilmesin.
     const surum = komut.beklenenSurum('ncr', rid);
     const sonuc = await sorular.sor(kayit.mrb, (cevap) => komut.kaydet('ncr', kayit, { ...cevap, surum }));
-    if (sonuc === null) { bildir('hata', 'Kapanış gönderilmedi.'); return false; }
+    if (sonuc === null) {
+      if (kayit.durum === KAPALI) bildir('hata', 'Kapanış gönderilmedi.');
+      else bildir('bilgi', 'Kaydedilmedi; yazdıklarınız formda duruyor.');
+      return false;
+    }
     if (sonuc.uyari) bildir('hata', sonuc.uyari);
     const yazildi = rec ? 'NCR güncellendi' : 'NCR kaydedildi';
     if (sonuc.bilgi) bildir('tamam', `${yazildi}. ${sonuc.bilgi}`, { sure: AYIRMA_BILGISI_MS });

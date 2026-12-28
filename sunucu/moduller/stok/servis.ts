@@ -23,6 +23,8 @@ export * from './servis/aracla-gonderim.ts';
 export * from './servis/uygunsuzluk-karari.ts';
 export * from './servis/uygunsuzluk-kapanisi.ts';
 export * from './servis/uygunsuzluk-ayirma.ts';
+export * from './servis/uygunsuzluk-adaylari.ts';
+export * from './servis/uygunsuzluk-tutar.ts';
 export * from './servis/lot-reddi.ts';
 export * from './servis/emirsiz-fason.ts';
 export * from './servis/fason-gkk.ts';

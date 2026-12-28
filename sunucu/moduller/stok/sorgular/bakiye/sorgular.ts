@@ -56,6 +56,18 @@ export const partilerinRedOlmayani = (db: Db, partiIdler: readonly number[]): Pr
               CROSS JOIN LATERAL (SELECT LEAST(b.miktar, COALESCE(sum(t.miktar), 0)) AS ayrilan FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id
                 AND t.malzeme_id = b.malzeme_id AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu) y
               WHERE b.parti_id = ANY($1::int[]) AND b.kalite_durumu <> 'red' AND b.miktar > 0 GROUP BY 1, 2 ORDER BY 1, 2 NULLS FIRST`, [partiIdler]);
+// Partilerin bütün satırları, yerin koduyla; yolda: yoldaki teslime ayrılan. Sıra, kalitesi değişecek parçanın alındığı sıradır (partininBakiyeleri).
+export const partilerinSatirlari = (
+  db: Db, partiIdler: readonly number[],
+): Promise<{ partiId: number; malzemeId: number; konumId: number; konum: string; statuId: number | null; kalite: KaliteDurumu; miktar: string; yolda: string; }[]> =>
+  db.sorgu(`SELECT b.parti_id AS "partiId", b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS konum, b.statu_id AS "statuId", b.kalite_durumu AS kalite, b.miktar::text AS miktar,
+                   LEAST(b.miktar, COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
+                     AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS yolda
+              FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.parti_id = ANY($1::int[]) AND b.miktar > 0 ORDER BY b.parti_id, b.id`, [partiIdler]);
+// Üretim lotu numarası ve hatalı parça kararıyla.
+export const partilerinUretimLotlari = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; lotNo: string | null; kaliteKarari: string | null }[]> =>
+  db.sorgu(`SELECT p.id AS "partiId", r.lot_no AS "lotNo", r.kalite_karari AS "kaliteKarari" FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+             WHERE p.id = ANY($1::int[])`, [partiIdler]);
 // Verilen hareketlerden parçayı kırmızıya çeviren (ayiran) ve kırmızıdan çıkaranlar, hareketin ilk lotu ve parçanın o andaki statüsüyle. Kırmızıdan
 // kırmızıya olan ve tersi yazılmış hareket dönmez.
 export const kirmiziyaCevirenler = (

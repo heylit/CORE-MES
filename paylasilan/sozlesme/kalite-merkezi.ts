@@ -45,7 +45,15 @@ export const kmDegisiklikCevabi = z.object({ surum: z.number().int().nonnegative
 // Beklenen sürüm zorunludur: istemcinin gördüğü kayıt sürümü, kaydı yok (ya da silinmiş) biliyorsa null. Arada başkası
 // yazdıysa ya da sildiyse yazma 409 alır, üzerine yazılmaz. Sürüm genel sayaçtandır (bigint), satır sürümü değildir.
 const beklenen = { surum: kayitSurumu.nullable() };
-export const kmYazGovdesi = z.object({ govde, ...beklenen });
+// 5385: açık uygunsuzlukta hangi parçaların etkilendiği. anahtar, sunucunun sorduğu satırınkidir; boş bırakılan satır gönderilmez.
+const etkilenenParca = z.object({
+  anahtar: z.string().min(1).max(300),
+  miktar: z.string().trim().regex(/^\d{1,11}(\.\d{1,3})?$/, 'Miktar en çok üç ondalıklı bir sayı olmalı (örnek: 12.5).'),
+});
+export const kmYazGovdesi = z.object({
+  govde, ...beklenen,
+  etkilenenParcalar: z.array(etkilenenParca).min(1).max(1000).refine((l) => new Set(l.map((x) => x.anahtar)).size === l.length, 'Her satır bir kez verilir.').optional(),
+});
 export const kmSilGovdesi = z.object(beklenen);
 // Onay ucu: NCR kapanışı karantinadaki partiyi serbest bırakıyorsa ve partinin önceki konumu bilinmiyorsa hedef konum burada gelir.
 // 320 a: kapanan NCR'nin parti başına serbest bıraktığı miktar; kalan red ve yerinde kalır. 5380: bırakılacak her partinin miktarı bildirilir.
@@ -67,6 +75,17 @@ export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantina
 // miktarları yazınca aynı istek `serbestMiktarlar` ile yinelenir. Liste boşsa bırakılacak parça kalmamıştır.
 export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi) });
 export type KmKarantinaSorusu = z.output<typeof kmKarantinaSorusu>;
+// 5385: lotta farklı durumda parça varsa kayıt yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi adetleri yazınca aynı istek `etkilenenParcalar`
+// ile yinelenir. miktar: seçilecek adet; onceki: kaydın daha önce ayırdığı ve saydığı. hal: kirmizi için stok değişmez, yalnız kayda sayılır; yolda ve
+// kendi (bu kayıtla ayrılmış) seçilemez. aciklama: lot (birden çoksa), yer ve kırmızının nedeni.
+export const KM_ETKILENEN_HALLERI = ['serbest', 'sartli', 'karar_bekliyor', 'kirmizi', 'yolda', 'hatali', 'kendi'] as const;
+export const kmEtkilenenSorusu = z.object({
+  etkilenenParcalar: z.object({
+    lotlar: z.array(z.string()), miktar: z.string(), onceki: z.string().nullable(), birim: z.string(),
+    satirlar: z.array(z.object({ anahtar: z.string(), parca: z.string(), hal: z.enum(KM_ETKILENEN_HALLERI), aciklama: z.string(), enCok: z.string(), birim: z.string() })),
+  }),
+});
+export type KmEtkilenenSorusu = z.output<typeof kmEtkilenenSorusu>;
 export type KmKarantinaPartileriCevabi = z.output<typeof kmKarantinaPartileriCevabi>;
 // Serbest bırakılacak konum seçimi: karantina, hurda, fason ve yolda dışındaki aktif konumlar.
 export const kmKarantinaKonumlariCevabi = z.object({ konumlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() })) });

@@ -59,15 +59,15 @@ describe('Değişiklik emrinin yeniden işlem kararı (gerçek PostgreSQL)', { t
     }
   });
 
-  // Hurda kararı önceki kayıttan kırmızı duran parçayı üstlenmez; 5385 ayırdığı kırmızıyı da sayınca bu sonuç "sorulmaz" olur.
-  test('önceki kayıttan kalan, sonraki "Hurda" ile kapansa da lota açılan uygunsuzlukla bırakılabiliyor', async () => {
+  // Hurda kararı lotun hepsini sayar: önceki kayıttan kırmızı duran parça da hurdadır (5385).
+  test('önceki kayıttan kalan, sonraki "Hurda" ile kapanınca lota açılan uygunsuzlukla da bırakılmaz', async () => {
     const e = await lotluEmir(), d = await lotEco(e.parti), k = `orn-elle-${String(d.id)}`;
     await karar(d, 'beklet');
     await adetleKapatir(await son(d), YENIDEN, {});
     await karar(d, 'hurda');
     assert.deepEqual([(await adetleKapatir(await son(d), 'Hurda', {})).soru, await lotta(e.parti)], [[], [0, 0, 40]]);
     await ac(k, e.parti);
-    assert.deepEqual([(await adetleKapatir(k, YENIDEN, { [e.parti]: 40 })).soru.map((p) => p.miktar), await lotta(e.parti)], [['40'], [40, 0, 0]]);
+    assert.deepEqual([(await adetleKapatir(k, YENIDEN, { [e.parti]: 40 })).soru.map((p) => p.miktar), await lotta(e.parti)], [[], [0, 0, 40]]);
   });
 
   test('bekletilip "Hurda" ile kapanan lotta yeniden işlem yeni kayıt açmaz; "Tamir" ile kapananda yeniden ayırır', async () => {
@@ -100,9 +100,8 @@ describe('Değişiklik emrinin yeniden işlem kararı (gerçek PostgreSQL)', { t
     assert.deepEqual([sonuncu.soru.map((p) => p.miktar), await lotta(e.parti), await adetler(a), await adetler(b)], [['40'], [40, 0, 0], [[false, '40', '40']], [[false, '0', '0']]]);
   });
 
-  // Aynı kök: sonradan verilen karar zaten kırmızı duran parçayı üstlenmez (5385).
-  test('biri hurda biri yeniden işlem: lotu ilk ayıran hurda ise sorulmaz, yeniden işlem ise yazılan adet serbest kalır', async () => {
-    for (const [ilk, ikinci, soru, beklenen] of [['hurda', 'rework', [], [0, 0, 40]], ['rework', 'hurda', ['40'], [40, 0, 0]]] as const) {
+  test('biri hurda biri yeniden işlem: lotu hangisi ayırmış olursa olsun parça sorulmaz, kırmızı kalır', async () => {
+    for (const [ilk, ikinci, soru, beklenen] of [['hurda', 'rework', [], [0, 0, 40]], ['rework', 'hurda', [], [0, 0, 40]]] as const) {
       const e = await lotluEmir(), x = await lotEco(e.parti), y = await lotEco(e.parti);
       await karar(x, ilk);
       await karar(y, ikinci);
@@ -133,14 +132,14 @@ describe('Değişiklik emrinin yeniden işlem kararı (gerçek PostgreSQL)', { t
     assert.deepEqual([c.soru.map((p) => [p.partiId, p.miktar]), await lotta(e.parti), await lotta(urun), await adetler(d)], [[[e.parti, '35'], [urun, '5']], [35, 0, 0], [4, 0, 1], [[false, '40', '35']]]);
   });
 
-  // İkinci değişikliğin "Hurda"sı lotu ayırmadığı için ürünü tutmaz; malzemeyi tutar (5385).
-  test('iki değişiklik açıkken sayılan ürün, yeniden işlem kaydı kapanınca bırakılabiliyor; malzeme öteki kayıtla kırmızı kalır', async () => {
+  test('iki değişiklik açıkken sayılan ürün, yeniden işlem kaydı kapanınca malzemesiyle birlikte öteki kayıtla kırmızı kalır', async () => {
     const e = await sayilanEmir(), a = await lotEco(e.parti), b = await lotEco(e.parti);
     await karar(a, 'rework');
     await karar(b, 'hurda');
     await say(e.id, 5);
     const urun = await urunLotu(e.id, e.parti), c = await adetleKapatir(await son(a), YENIDEN, { [urun]: 5 });
-    assert.deepEqual([c.soru.map((p) => [p.partiId, p.miktar]), await lotta(e.parti), await lotta(urun)], [[[urun, '5']], [0, 0, 35], [5, 0, 0]]);
+    assert.deepEqual([c.soru, await lotta(e.parti), await lotta(urun)], [[], [0, 0, 35], [0, 0, 5]]);
+    assert.match(c.uyari, /5 adet .+ açık olduğu için kırmızı kaldı; o kapanırken sorulur/);
   });
 
   test('tükenmiş lotta kayıt açılmaz; önceden verilmiş yeniden işlem kararı işlenmez', async () => {

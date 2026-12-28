@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { kmEtkilenenSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { UretimGirisiCevabi, UretimGirisiKaydetCevabi, UretimGirisiKontrolCevabi, UretimGirisiOperasyonu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -1079,7 +1080,10 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
         assert.deepEqual(await ozet(), [20, 0]);
         assert.ok((await karar(f, { serbest: 18 })).durum < 300);
         assert.deepEqual([await ozet(), (await sayilar(e.id))[1]![4]], [[2, 18], 'calisiyor']);
-        const ncr = await istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/orn-firmasiz-ncr/yaz', { govde: { no: 'orn-firmasiz-ncr', durum: 'Açık', emir: '', lot: 'ORN-LOT-URUN-2', miktar: '2' }, surum: null });
+        // Lotta serbest parça da var: hangi 2 parça olduğu sorulur (5385).
+        const ncrYaz = (ek: object = {}) => istek<{ ayrinti?: unknown }>('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/orn-firmasiz-ncr/yaz', { govde: { no: 'orn-firmasiz-ncr', durum: 'Açık', emir: '', lot: 'ORN-LOT-URUN-2', miktar: '2' }, surum: null, ...ek });
+        const { satirlar } = kmEtkilenenSorusu.parse((await ncrYaz()).govde.ayrinti).etkilenenParcalar;
+        const ncr = await ncrYaz({ etkilenenParcalar: [{ anahtar: satirlar.find((x) => x.hal === 'karar_bekliyor')!.anahtar, miktar: '2' }] });
         assert.equal(ncr.durum, 200, ncr.ham);
         assert.deepEqual([await ozet(), (await sayilar(e.id))[1]![4]], [[0, 18], 'tamam']);
       } finally { await statuler(); }

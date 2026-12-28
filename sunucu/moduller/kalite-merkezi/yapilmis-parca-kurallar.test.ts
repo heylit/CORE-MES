@@ -67,6 +67,13 @@ describe('5398, 5414: yapılmış ve yeniden işlenen parçanın kararı', () =>
     ]);
   });
 
+  test('kırmızı kalan payı "Hurda" ile kapanmış başka kayıt da saymışsa o söylenir', () => {
+    const s = sahipler({ b: 'birakmayan' }), engel = { sahip: 'b', neden: 'sayan' } as const;
+    assert.deepEqual([kalanCumlesi(pay(), engel, s, 'kaldı'), kalanCumlesi(yapilmis(['a', 5n]), engel, s, 'kalır')], [
+      'ORN-B (Hurda) kaydında da sayılı, kırmızı kaldı. Kararı için bu lota uygunsuzluk açın.', 'ORN-B (Hurda) kaydının saydığı lottan yapıldı, kırmızı kalır. Kararı için bu lota uygunsuzluk açın.',
+    ]);
+  });
+
   test('bırakılabilecek payın geldiği yer ve toplamı', () => {
     const s = sahipler({ a: 'kapanan', c: 'birakan', y: 'yeniden_isle' }), lot = (id: number): string => `ORN-L${String(id)}`;
     assert.deepEqual([kaynakCumlesi(yapilmis(['a', 5n], ['c', 6n]), s, lot), kaynakCumlesi(pay({ sahip: 'y' }), s, lot), kaynakCumlesi(pay({ sahip: 'c' }), s, lot)],
@@ -74,6 +81,8 @@ describe('5398, 5414: yapılmış ve yeniden işlenen parçanın kararı', () =>
     const birakilan = (sahip: string, miktar: bigint): BirakmaPayi => ({ ...pay({ sahip, miktar }), hal: 'serbest' } as BirakmaPayi);
     const metin = (m: bigint): string => String(m / 1000n), saglam = birakilan('c', 36_000n), kontrollu = birakilan('y', 4000n);
     assert.equal(toplamCumlesi([saglam, kontrollu], s, 40_000n, metin), '36 sağlam + kontrolü geçeni yazın; hepsi geçtiyse 40.');
+    // Aynı parçayı "Yeniden işle" ile kapanmış başka kayıt da saymış.
+    assert.deepEqual([toplamCumlesi([saglam], s, 36_000n, metin, 5000n), toplamCumlesi([saglam], s, 36_000n, metin, 36_000n)], ['31 sağlam + kontrolü geçeni yazın; hepsi geçtiyse 36.', null]);
     assert.deepEqual([toplamCumlesi([saglam], s, 36_000n, metin), toplamCumlesi([kontrollu], s, 4000n, metin)], [null, null]);
   });
 });

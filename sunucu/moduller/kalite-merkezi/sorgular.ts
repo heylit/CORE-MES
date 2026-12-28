@@ -41,6 +41,10 @@ export async function kayitGovdesi(db: Db, koleksiyon: string, kimlik: string): 
   return satir?.govde ?? null;
 }
 
+// Dolu kaydın sürümü; olmayan ya da silinmiş kayıtta null.
+export const kayitSurumu = async (db: Db, koleksiyon: string, kimlik: string): Promise<number | null> =>
+  (await db.tek<{ surum: number }>('SELECT surum FROM kalite_merkezi_belge WHERE koleksiyon = $1 AND kimlik = $2 AND govde IS NOT NULL', [koleksiyon, kimlik]))?.surum ?? null;
+
 export async function doluMu(db: Db, koleksiyon: string, kimlik: string): Promise<boolean> {
   const satir = await db.tek<{ dolu: boolean }>(
     'SELECT govde IS NOT NULL AS dolu FROM kalite_merkezi_belge WHERE koleksiyon = $1 AND kimlik = $2',
@@ -236,6 +240,28 @@ export const kapanisAnlari = (db: Db, kimlikler: readonly string[], kapali: stri
 export const lotlarinKapanmisNcrleri = (db: Db, lotNolari: readonly string[], kapali: string): Promise<{ kimlik: string; lotNo: string; govde: Record<string, unknown> }[]> => db.sorgu(
   `SELECT kimlik, btrim(govde->>'lot') AS "lotNo", govde FROM kalite_merkezi_belge
     WHERE koleksiyon = 'ncr' AND govde IS NOT NULL AND btrim(govde->>'lot') = ANY($1::text[]) AND btrim(coalesce(govde->>'durum', '')) = $2 ORDER BY surum`, [[...lotNolari], kapali]);
+
+// 5385: verilen lotlardan kırmızı parça saymış, silinmemiş uygunsuzluklar.
+export function lotlardanSayanlar(db: Db, partiIdler: readonly number[]): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> {
+  return db.sorgu(
+    `SELECT kimlik, govde FROM kalite_merkezi_belge
+      WHERE koleksiyon = 'ncr' AND jsonb_typeof(govde->'kirmiziSayilan') = 'array'
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(govde->'kirmiziSayilan') x WHERE x->>'partiId' = ANY($1::text[]))
+      ORDER BY kimlik`,
+    [partiIdler.map(String)],
+  );
+}
+
+// Verilen uygunsuzlukların ayırdığı parçayı kırmızı saymış, silinmemiş uygunsuzluklar; parça sonradan hangi lotta olursa olsun.
+export function ayrilaniSayanlar(db: Db, sahipler: readonly string[]): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> {
+  return db.sorgu(
+    `SELECT kimlik, govde FROM kalite_merkezi_belge
+      WHERE koleksiyon = 'ncr' AND jsonb_typeof(govde->'kirmiziSayilan') = 'array'
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(govde->'kirmiziSayilan') x WHERE x->>'sahip' = ANY($1::text[]))
+      ORDER BY kimlik`,
+    [[...sahipler]],
+  );
+}
 
 export interface GecmisSatiri {
   surum: number;

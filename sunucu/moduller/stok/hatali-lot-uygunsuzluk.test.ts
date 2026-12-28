@@ -65,4 +65,33 @@ describe('hatalı lot ile uygunsuzluk birlikte', () => {
     assert.deepEqual((await kapat(ilk)).sorulan, { [`${x.lot.lotNo}-A`]: '10' });
     assert.equal(await stok(x), SON.sartli_kabul);
   });
+  for (const mrb of ['Hurda', 'Yeniden işle', null]) {
+    test(`ikinci uygunsuzluğun saydığı parçanın lot numarası değişse de sayan unutulmaz: ikincisi ${mrb === null ? 'açık' : `"${mrb}"`} (5385)`, async () => {
+      const x = await kur({ adet: 10, statulu: true });
+      await basla(x.e, x.lot.id);
+      const ilk = await ac({ lot: x.lot.lotNo, emir: '' }), ikinci = await ac({ lot: x.lot.lotNo, emir: '' });
+      const { kayit } = await hatali(x.e, 1, x.lot);
+      await karar(kayit, 'sartli_kabul');
+      const yeniLot = `${x.lot.lotNo}-A`, KIRMIZI = 'A/hm1/-/red=9 A/hm1/10/red=1';
+      if (mrb !== null) await tamam(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${ikinci.kimlik}/onayla`, { govde: { ...ikinci.govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN-HU' }, surum: ikinci.surum, serbestMiktarlar: [] }));
+      const soru = async (k: string) => (await tamam(istek<KmKarantinaPartileriCevabi>('yonetici', 'GET', `/kalite-merkezi/ncr/${k}/karantina-partileri`))).partiler.map((p) => [p.lotNo, p.redMiktar, p.onerilen, p.notlar?.at(-1)]);
+      // Sayan söylenir, adet hazır yazmaz.
+      const sorulur = [[yeniLot, '10', '', `10 adet ${ikinci.kimlik} (${mrb ?? ''}) kaydında da sayılı; kontrolü geçtiyse yazın.`]];
+      const kirmiziKalir = async (k: Awaited<ReturnType<typeof ac>>): Promise<void> => {
+        const { sorulan: sorulanlar, uyari } = await kapat(k);
+        assert.deepEqual([sorulanlar, await stok(x)], [{}, KIRMIZI]);
+        assert.match(uyari, new RegExp(mrb === null ? `10 adet ${ikinci.kimlik} açık olduğu için kırmızı kaldı` : `10 adet ${ikinci.kimlik} \\(Hurda\\) kaydında da sayılı, kırmızı kaldı`));
+      };
+      if (mrb === 'Yeniden işle') {
+        assert.deepEqual(await soru(ilk.kimlik), sorulur);
+        await kapat(ilk);
+      } else {
+        await kirmiziKalir(ilk);
+        const ucuncu = await ac({ lot: yeniLot, emir: '' });
+        if (mrb === null) await kirmiziKalir(ucuncu); else assert.deepEqual(await soru(ucuncu.kimlik), sorulur);
+        assert.deepEqual((await kapat(mrb === null ? ikinci : ucuncu)).sorulan, { [yeniLot]: '10' });
+      }
+      assert.equal(await stok(x), SON.sartli_kabul);
+    });
+  }
 });

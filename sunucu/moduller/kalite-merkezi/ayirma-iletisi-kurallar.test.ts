@@ -6,11 +6,11 @@ import { type AyirmaDurumu, ayirmaIletisi, type AyirmaLotu, ayirmaSoylenir, type
 const adet = (n: number): bigint => BigInt(Math.round(n * 1000));
 const parca = (n: number, ad: string | null = null): AyrilanParca => ({ parca: ad, miktar: adet(n) });
 const toplam = (l: readonly AyrilanParca[]): bigint => l.reduce((t, p) => t + p.miktar, 0n);
-type Lot = Partial<Omit<AyirmaLotu, 'yolda' | 'baskaKirmizi' | 'ayrilan'>> & { yolda?: number; baskaKirmizi?: number; ayrilan?: number };
+type Lot = Partial<Omit<AyirmaLotu, 'yolda' | 'sayilan' | 'baskaKirmizi' | 'ayrilan'>> & { yolda?: number; sayilan?: number; baskaKirmizi?: number; ayrilan?: number };
 // ayrilan verilmezse yalnız bu kayıtta ayrılandır.
-const lot = ({ yolda = 0, baskaKirmizi = 0, ayrilan, ...o }: Lot = {}): AyirmaLotu => ({
-  lotNo: 'LT-000001', birim: 'adet', iade: false, simdi: [], kalan: [], ...o,
-  ayrilan: ayrilan === undefined ? toplam(o.simdi ?? []) : adet(ayrilan), yolda: adet(yolda), baskaKirmizi: adet(baskaKirmizi),
+const lot = ({ yolda = 0, sayilan = 0, baskaKirmizi = 0, ayrilan, ...o }: Lot = {}): AyirmaLotu => ({
+  lotNo: 'LT-000001', birim: 'adet', iade: false, hatali: false, simdi: [], kalan: [], ...o,
+  ayrilan: ayrilan === undefined ? toplam(o.simdi ?? []) : adet(ayrilan), yolda: adet(yolda), sayilan: adet(sayilan), baskaKirmizi: adet(baskaKirmizi),
 });
 const durum = (lotlar: AyirmaLotu[], o: Partial<AyirmaDurumu> = {}): AyirmaDurumu => ({
   ilk: true, lotNo: 'LT-000001', emirNo: null, parcaNo: 'ORN-HM-1', miktar: '5', neden: null, emirTaninmadi: false, parcaTaninmadi: false, lotlar, eskiler: [], ...o,
@@ -36,9 +36,14 @@ const BILGI: [string, AyirmaDurumu, string][] = [
   ['K12 lot ve iş emri boş, ilk kayıt', durum([], { lotNo: null }), 'Lot ve iş emri boş, stoktan parça ayrılmadı.'],
   ['K6 lotta parça kalmamış', durum([lot()]), 'LT-000001 lotunda stokta parça kalmamış (sevk edilmiş ya da kullanılmış).'],
   ['K34 iş emrinin lotlarında parça kalmamış', durum([lot(), lot({ lotNo: 'LT-000002' })], { lotNo: null, emirNo: '2026-0012' }), '2 lotta stokta parça kalmamış (sevk edilmiş ya da kullanılmış).'],
-  ['K7 lotun hepsi başka kararla kırmızı', durum([lot({ baskaKirmizi: 40 })]), 'LT-000001 lotundaki 40 adet zaten kırmızı.'],
-  ['K7 birkaç lot', durum([lot({ baskaKirmizi: 40 }), lot({ lotNo: 'LT-000002', baskaKirmizi: 2 })], { lotNo: null, emirNo: '2026-0012' }), '2 lottaki 42 adet zaten kırmızı.'],
+  ['K7 lotun hepsi başka kararla kırmızı', durum([lot({ sayilan: 40 })], { miktar: '' }), 'LT-000001 lotundaki 40 adet zaten kırmızıydı, bu kayda sayıldı; stok değişmedi.'],
+  ['K7 birkaç lot', durum([lot({ sayilan: 40 }), lot({ lotNo: 'LT-000002', sayilan: 2 })], { lotNo: null, emirNo: '2026-0012', miktar: '42' }), '2 lottaki 42 adet zaten kırmızıydı, bu kayda sayıldı; stok değişmedi.'],
+  ['5385 bir bölümü zaten kırmızı, toplam tam', durum([lot({ simdi: [parca(3)], sayilan: 2, kalan: [parca(35)], baskaKirmizi: 4 })]),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 3 adet. 2 adet zaten kırmızıydı, bu kayda sayıldı.'],
+  ['K10 miktar tam, seçilen başka adımın parçası', durum([lot({ simdi: [parca(5, 'OP 10')], kalan: [parca(15), parca(15, 'OP 10')] })]), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet (OP 10).'],
   ['K17 müşteri iadesinin lotu', durum([lot({ iade: true, kalan: [parca(4)] })]), 'LT-000001 lotu müşteri iadesi, kararı Giriş kontrolde verilir.'],
+  ['ayrılmış hatalı parçanın lotu yanında', durum([lot({ simdi: [parca(5)] }), lot({ lotNo: 'UL-1-H', hatali: true, kalan: [parca(1)] })], { lotNo: null, emirNo: '2026-0012' }),
+    "Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. UL-1-H lotu ayrılmış hatalı parça, bu kayıtla ayrılmadı; kararı Hatalı parçalar'da verilir."],
   ['K31 iade lotu ile olağan lot', durum([lot({ simdi: [parca(5)] }), lot({ lotNo: 'LT-000002', iade: true, kalan: [parca(4)] })], { lotNo: null, emirNo: '2026-0012' }),
     'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. LT-000002 lotu müşteri iadesi, kararı Giriş kontrolde verilir.'],
   ['düzeltmede önceden ayrılanın adı yazılmaz: parça o arada ilerlemiş olabilir', durum([lot({ ayrilan: 5, kalan: [parca(20), parca(5, 'OP 10')] })], duzeltme), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet.'],
@@ -69,21 +74,23 @@ const UYARI: [string, AyirmaDurumu, string][] = [
   ['K9 miktar lottan çok', durum([lot({ simdi: [parca(40)] })], { miktar: '60' }), 'Stokta bu kayıtla ayrılan: LT-000001 lotundan 40 adet. Kayıtta 60 adet yazıyor. Lotta başka parça yok.'],
   ['K9 birkaç lotta', durum([lot({ simdi: [parca(3)] }), lot({ lotNo: 'LT-000002', simdi: [parca(2)] })], { lotNo: null, emirNo: '2026-0012', miktar: '60' }),
     'Stokta bu kayıtla ayrılan: LT-000001 lotundan 3 adet, LT-000002 lotundan 2 adet. Kayıtta 60 adet yazıyor. Lotlarda başka parça yok.'],
-  ['K27 lotun 38\'i başka uygunsuzlukta', durum([lot({ simdi: [parca(2)], baskaKirmizi: 38 })], { miktar: '10' }),
-    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 2 adet. Kayıtta 10 adet yazıyor. Lotta 38 adet zaten kırmızıydı.'],
-  ['K27 kırmızı olan, eksiği kapatmıyor', durum([lot({ simdi: [parca(15)], baskaKirmizi: 5 })], { miktar: '30' }),
-    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 15 adet. Kayıtta 30 adet yazıyor. Lotta 5 adet zaten kırmızıydı, başka parça yok.'],
-  ['K27 kırmızı olan, eksik kadar', durum([lot({ simdi: [parca(15)], baskaKirmizi: 15 })], { miktar: '30' }),
-    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 15 adet. Kayıtta 30 adet yazıyor. Lotta 15 adet zaten kırmızıydı.'],
-  ['K27 kırmızı olan eksiği kapatmıyor, kalanı yolda', durum([lot({ simdi: [parca(15)], baskaKirmizi: 5, yolda: 10 })], { miktar: '30' }),
-    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 15 adet. Kayıtta 30 adet yazıyor. Lotta 5 adet zaten kırmızıydı. 10 adet yolda, ayrılmadı; teslim alınınca ayrı uygunsuzluk açın.'],
-  ['K10 miktar tam ama başka adımın parçası da var', durum([lot({ simdi: [parca(5)], kalan: [parca(15), parca(20, 'OP 10')] })]),
-    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet (işlenmemiş). Lotta başka adımın parçası da var; ayrılanın hatalı olan olduğuna bakın.'],
+  ['K27 lotun 38\'i başka uygunsuzlukta, 2\'si seçildi', durum([lot({ simdi: [parca(2)], baskaKirmizi: 38 })], { miktar: '10' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 2 adet. Kayıtta 10 adet yazıyor. 8 adet ayrılmadı; lotta başka hatalı parça varsa ayrı uygunsuzluk açın.'],
+  ['K27 lotun hepsi etkilenmiş, miktar lottan çok', durum([lot({ simdi: [parca(15)], sayilan: 5 })], { miktar: '30' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 15 adet. 5 adet zaten kırmızıydı, bu kayda sayıldı. Kayıtta 30 adet yazıyor. Lotta başka parça yok.'],
+  ['K27 yalnız kırmızı sayıldı, eksik var', durum([lot({ sayilan: 2, kalan: [parca(1)] })]),
+    'LT-000001 lotundaki 2 adet zaten kırmızıydı, bu kayda sayıldı; stok değişmedi. Kayıtta 5 adet yazıyor. 1 adet ayrılmadı; lotta başka hatalı parça varsa ayrı uygunsuzluk açın.'],
+  ['K27 lotta duranın hepsi, kalanı yolda', durum([lot({ simdi: [parca(15)], sayilan: 5, yolda: 10 })], { miktar: '30' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 15 adet. 5 adet zaten kırmızıydı, bu kayda sayıldı. Kayıtta 30 adet yazıyor. 10 adet yolda, ayrılmadı; teslim alınınca ayrı uygunsuzluk açın.'],
+  ['5385 hiçbir satır seçilmedi', durum([lot({ kalan: [parca(15)], baskaKirmizi: 2, yolda: 8 })]),
+    'Stoktan hiçbir parça ayrılmadı: lottan parça seçilmedi. 8 adet yolda, ayrılmadı; teslim alınınca ayrı uygunsuzluk açın.'],
+  ['5385 miktar azaldı, ayrılan tek başına geçmiyor', durum([lot({ ayrilan: 3, sayilan: 2, kalan: [parca(35)] })], { ...duzeltme, miktar: '4' }),
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 3 adet. 2 adet zaten kırmızıydı, bu kayda sayıldı. Kayıtta 4 adet yazıyor, ayrılan ve sayılan 5 adet. Sayılanı değiştirmek için kapatmadan önce lot no alanını boşaltıp kaydedin, sonra yeniden yazın.'],
   ['F20 miktar 0', durum([lot({ kalan: [parca(40)] })], { miktar: '0' }), 'Miktar 0, parça ayrılmadı; kayıt açıkken lot sevk edilmez.'],
   ['F20 miktar 0, birkaç lot', durum([lot({ kalan: [parca(4)] }), lot({ lotNo: 'LT-000002', kalan: [parca(2)] })], { lotNo: null, emirNo: '2026-0012', miktar: 0 }),
     'Miktar 0, parça ayrılmadı; kayıt açıkken lotlar sevk edilmez.'],
   ['parça no ürünün numarasına çevrilmiş, miktar artmış: lotun malzemesi başka, fark ayrılmaz', durum([lot({ ayrilan: 5, kalan: [parca(35)] })], { ...duzeltme, miktar: '8' }),
-    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. Kayıtta 8 adet yazıyor. Kalan 3 adet için ayrı uygunsuzluk açın.'],
+    'Stokta bu kayıtla ayrılan: LT-000001 lotundan 5 adet. Kayıtta 8 adet yazıyor. 3 adet ayrılmadı; lotta başka hatalı parça varsa ayrı uygunsuzluk açın.'],
   ['F16 artan 3 için lotta 1 kalmış', durum([lot({ ayrilan: 6, simdi: [parca(1)] })], { ...duzeltme, miktar: '8' }),
     'Stokta bu kayıtla ayrılan: LT-000001 lotundan 6 adet. Kayıtta 8 adet yazıyor. Lotta başka parça yok.'],
   ['K15 miktar 8\'den 5\'e', durum([lot({ ayrilan: 8, kalan: [parca(32)] })], duzeltme),
