@@ -108,18 +108,31 @@ export const alinabilirDonenler = (db: Db, malzemeId: number, emirler: readonly 
      )
      SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
        FROM h WHERE kalite IN ('serbest', 'sartli') GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0`, [malzemeId, emirler]);
-// 3888 a: son adımın kabulden alıp henüz geri taşımadığı fason dönüşü, kabuldeki anahtarıyla (en son alınan önce).
+// 3888 a: son adımın kabulden alıp henüz geri taşımadığı fason dönüşü, kabuldeki anahtarıyla (en son alınan önce). İstasyonda yerinde çevrilen
+// (statü, kalite) aynı açıklamayı taşır ama taşınmış değildir, girmez.
 export const alinmisDonenler = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
     `WITH h AS (
        SELECT h.kaynak_konum_id AS konum, h.parti_id AS parti, h.kaynak_statu_id AS statu, h.kaynak_kalite_durumu AS kalite, h.miktar AS m, h.id
-         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_ALINDI}'
+         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND h.kaynak_konum_id <> h.hedef_konum_id AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_ALINDI}'
        UNION ALL
        SELECT h.hedef_konum_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, h.hedef_kalite_durumu, -h.miktar, NULL
-         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_GERI}'
+         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND h.kaynak_konum_id <> h.hedef_konum_id AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_GERI}'
      )
      SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
        FROM h GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0 ORDER BY max(id) DESC NULLS LAST`, [malzemeId, emirler]);
+// 5420: emirlerin bu istasyonda bir hâle (statü ve kalite) çevirdiği (ileri) ve o hâlden çıkardığı parça, eskiden yeniye; statuId ve kalite öteki
+// uçtur. alinan: fason dönüşüyle başka yerden alınırken çevrildi ya da oraya geri taşınırken çıktı.
+export const istasyondakiCevirmeler = async (
+  db: Db, a: { malzemeId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; partiId: number; emirler: readonly number[] },
+): Promise<{ ileri: boolean; alinan: boolean; statuId: number | null; kalite: KaliteDurumu; miktar: string }[]> => db.sorgu(
+  `SELECT x.ileri, COALESCE(h.aciklama LIKE '%${DONEN_ALINDI}' OR h.aciklama LIKE '%${DONEN_GERI}', false) AS alinan, h.miktar::text AS miktar,
+          CASE WHEN x.ileri THEN h.kaynak_statu_id ELSE h.hedef_statu_id END AS "statuId", CASE WHEN x.ileri THEN h.kaynak_kalite_durumu ELSE h.hedef_kalite_durumu END AS kalite
+     FROM stok_hareketi h CROSS JOIN LATERAL (SELECT h.hedef_statu_id IS NOT DISTINCT FROM $3::int AND h.hedef_kalite_durumu = $4 AS ileri,
+                                                     h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.kaynak_kalite_durumu = $4 AS geri) x
+    WHERE h.malzeme_id = $1 AND h.kaynak_konum_id = $2 AND h.hedef_konum_id = $2 AND h.parti_id = ANY($5::int[]) AND h.uretim_emri_id = ANY($6::int[]) AND h.tur = 'transfer'
+      AND x.ileri <> x.geri AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+    ORDER BY h.id`, [a.malzemeId, a.konumId, a.statuId, a.kalite, await eskiPartileriyle(db, a.partiId), a.emirler]);
 // 5231: emirlerin istasyona başka yerlerden taşınan parçası, karşı konum başına. gelen: oradan ilk kez gelen (oraya gidip dönen bir kez sayılır);
 // giden: oraya gidip dönmeyen. Son adımın sayımının ve geri almasının taşıdığı girmez.
 export const istasyonaGelenler = (db: Db, malzemeId: number, konumId: number, emirler: readonly number[]): Promise<{ konumId: number; gelen: string; giden: string }[]> =>
