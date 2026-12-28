@@ -337,6 +337,9 @@ export const atlamaIhlali = (adimlar: readonly { isEmriId: number | null }[]): s
   const isEmirleri = new Set(adimlar.map((a) => a.isEmriId));
   return isEmirleri.size === 1 && !isEmirleri.has(null) ? null : ATLAMA_TEK_IS_EMRI;
 };
+// Madde başka operasyonunsa hangisinin olduğu söylenir: operatör yanlış listeye değil, doğru istasyona yönelir.
+export const baskaOperasyonunMaddesi = (op: { opNo: number; ad: string }): string =>
+  `Bu madde OP ${op.opNo} ${op.ad} operasyonunun; o operasyonun ekranından işaretlenir.`;
 export const ADIM_BASLAMAMIS = 'Adımlar yalnız başlamış emirde işaretlenir.';
 export const ON_HAZIRLIK_KAPALI = 'Ön hazırlık adımları yalnız planlı ya da başlamış emirde işaretlenir.';
 export const HAZIRLIK_AYARSIZ = 'Üretim hazırlığı adımları ayar başlayınca işaretlenir.';
@@ -349,6 +352,14 @@ export const adimIhlali = (durum: EmirDurumu, asama: TalimatAsamasi = 'uretim', 
   if (asama === 'on_hazirlik') return durum === 'planli' ? null : ON_HAZIRLIK_KAPALI;
   if (asama === 'hazirlik' && durum === 'planli') return ayarVar ? null : HAZIRLIK_AYARSIZ;
   return ADIM_BASLAMAMIS;
+};
+
+// Operasyonu belli maddede izin operasyonun durumundan okunur: emir iki operasyon arasında "planlı" görünür, biten operasyonun "Bitince"
+// maddesi o anda işaretlenir; başlamamış operasyonunki emir başka operasyonla sürerken açılmaz. Kapanmış emirde emrin durumu geçerlidir.
+export const talimatDurumu = (emir: EmirDurumu, isEmri: IsEmriDurumu): EmirDurumu => {
+  if (emir !== 'planli' && emir !== 'basladi') return emir;
+  if (isEmri === 'iptal') return 'iptal';
+  return isEmri === 'bekliyor' ? 'planli' : 'basladi';
 };
 
 export const NOT_ROTASIZ = 'Adım notu yalnız rotalı emirde bırakılır.';

@@ -293,22 +293,25 @@ export async function cevir(istemci: Istemci, g: IstekGirdisi, cikis?: () => voi
   if (ilk === 'tmi-adimlar' && ikinci !== undefined) {
     const emirId = Number(ikinci);
     if (!Number.isSafeInteger(emirId) || emirId <= 0) return ret(400, 'Geçersiz emir');
-    if (g.yontem === 'GET' && ucuncu === undefined) return tamam((await istemci.get<EmirAyrintiCevabi>(`/uretim-emirleri/${emirId}`)).adimlar ?? []);
+    if (g.yontem === 'GET' && ucuncu === undefined) {
+      const isEmriId = g.sorgu.get('isEmriId');
+      return tamam((await istemci.get<EmirAyrintiCevabi>(`/uretim-emirleri/${emirId}${isEmriId ? `?isEmriId=${encodeURIComponent(isEmriId)}` : ''}`)).adimlar ?? []);
+    }
     if (g.yontem === 'POST' && ucuncu !== undefined) {
-      const govde = govdeyiOku(g.govde) as { tamam?: unknown; kanit?: unknown } | undefined;
+      const govde = govdeyiOku(g.govde) as { tamam?: unknown; kanit?: unknown; isEmriId?: unknown } | undefined;
       const isaret = govde?.tamam;
       if (typeof isaret !== 'boolean') return ret(400, 'İşaret yok');
       // Kanıtın biçimini TMI ucu denetler; burada yalnız nesne olduğu bakılır.
       const kanit = govde?.kanit !== null && typeof govde?.kanit === 'object' ? { kanit: govde.kanit } : {};
-      return tamam((await istemci.post<AdimCevabi>(`/uretim-emirleri/${emirId}/adimlar/${yolParcasi(ucuncu)}/tamamla`, { tamam: isaret, ...kanit })).adimlar);
+      return tamam((await istemci.post<AdimCevabi>(`/uretim-emirleri/${emirId}/adimlar/${yolParcasi(ucuncu)}/tamamla`, { tamam: isaret, ...kanit, ...(govde?.isEmriId === undefined ? {} : { isEmriId: govde.isEmriId }) })).adimlar);
     }
   }
   // 3338-4 a: zorunlu talimat eksikken "Yine de" kaydı; eylem ve adım kimliklerini TMI ucu denetler.
   if (ilk === 'tmi-talimat-atlama' && ikinci !== undefined && g.yontem === 'POST') {
     const emirId = Number(ikinci);
     if (!Number.isSafeInteger(emirId) || emirId <= 0) return ret(400, 'Geçersiz emir');
-    const govde = govdeyiOku(g.govde) as { eylem?: unknown; adimIdler?: unknown } | undefined;
-    return tamam(await istemci.post<TalimatAtlamaCevabi>(`/uretim-emirleri/${emirId}/talimat-atlama`, { eylem: govde?.eylem, adimIdler: govde?.adimIdler }, { istekKimligi: yeniIstekKimligi() }));
+    const govde = govdeyiOku(g.govde) as { eylem?: unknown; adimIdler?: unknown; isEmriId?: unknown } | undefined;
+    return tamam(await istemci.post<TalimatAtlamaCevabi>(`/uretim-emirleri/${emirId}/talimat-atlama`, { eylem: govde?.eylem, adimIdler: govde?.adimIdler, ...(govde?.isEmriId === undefined ? {} : { isEmriId: govde.isEmriId }) }, { istekKimligi: yeniIstekKimligi() }));
   }
   // 3968 a: "Okudum, anladım"; iş emrini ve sürümü TMI ucu denetler.
   if (ilk === 'tmi-talimat-okundu' && ikinci !== undefined && g.yontem === 'POST') {

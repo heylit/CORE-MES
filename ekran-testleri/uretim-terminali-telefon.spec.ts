@@ -54,7 +54,7 @@ async function emirliAc(page: Page, git: (yol: string) => Promise<void>, buyuk =
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   await page.route('**/api/adimli-emirler/9904/adim-durumu/terminal', (r) => r.fulfill({ json: ADIMLAR }));
   await page.route('**/api/adimli-emirler/9904/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
-  await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/uretim-emirleri/9904*', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route(/\/api\/stok\/teslim-kutusu(\?.*)?$/, async (r) => {
     const c = await r.fetch(); const j = await c.json().catch(() => ({})) as { istasyonlar?: { kod: string }[]; gelenler?: unknown[] };
     return r.fulfill({ response: c, json: { ...j, istasyonlar: [...(j.istasyonlar ?? []).filter((i) => i.kod !== 'ORN-TORNA-1'), SEPET.istasyon], gelenler: j.gelenler ?? [] } });
@@ -461,6 +461,8 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await ac(page, git, buyuk);
     await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
     await expect(page.getByRole('button', { name: /İşi bitir/ }).first()).toBeVisible({ timeout: 10_000 });
+    // Hedef satırı başlatma kaydı okununca gelir ve düğmeleri aşağı iter: ölçü ondan sonra alınır.
+    await expect(page.locator('.tc-ie-sayac .tc-ie-not')).toBeVisible({ timeout: 10_000 });
     await ilkEkranda(page, page.locator('.tc-ie-sayi > b').first());
     const durdur = (await page.locator('.tc-ay1-alt').getByRole('button', { name: 'Durdur' }).boundingBox())!;
     expect(durdur.y + durdur.height).toBeLessThanOrEqual(page.viewportSize()!.height);

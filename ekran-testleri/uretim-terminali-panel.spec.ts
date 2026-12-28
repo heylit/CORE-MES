@@ -85,7 +85,7 @@ test.describe('sağdaki panel', () => {
     await calisan(page, {}, 'queued');
     const madde = (id: number, ad: string) => ({ id, sira: id, ad, aciklama: null, asama: 'on_hazirlik', zorunlu: true, kontrol: null, tamam: false, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null });
     await page.route('**/api/adimli-emirler/9907/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
-    await page.route('**/api/uretim-emirleri/9907', (r) => r.fulfill({ json: { adimlar: [madde(1, 'ORN aparatı bağla'), madde(2, 'ORN ikinci madde')] } }));
+    await page.route('**/api/uretim-emirleri/9907*', (r) => r.fulfill({ json: { adimlar: [madde(1, 'ORN aparatı bağla'), madde(2, 'ORN ikinci madde')] } }));
     await ac('/uretim-terminali');
     const gorev = page.locator('.tc-ie-sol .tc-ay1-gorev');
     await expect(gorev.getByText('ORN aparatı bağla')).toBeVisible({ timeout: 20_000 });
