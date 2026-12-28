@@ -52,6 +52,17 @@ describe('kalem bağları (2429)', () => {
     expect(satirlar).toEqual([['Uygulanacak malzeme: DNM-7 Deneme flanş', 'Fason: UE-2026-001, Op 30 Kaplama, Deneme Kaplama'], []]);
   });
 
+  it('5455: giden parçanın statüsü ve durumu iç gösterimde yazar, tedarikçiye giden blokta ve teklif metninde yazmaz', () => {
+    const bag = TALEP.kalemBaglari![0]!;
+    const parcaHali = { adim: { opNo: 30, ad: 'Kaplama' }, gectigi: [{ opNo: 20, ad: 'Freze' }], cikti: true, durum: 'firmada' as const, adet: 40 };
+    const r = talepEkrana({ ...TALEP, kalemBaglari: [{ ...bag, fason: { ...bag.fason!, parcaHali } }] });
+    const el = document.createElement('div');
+    el.innerHTML = islenenMalzemeBlogu(r.items[0]!);
+    expect(el.querySelector('.sa-islenen-hal')!.textContent).toBe('OP 20 ✓ Freze bitti · Firmada 40 adet');
+    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+    for (const dis of [islenenMalzemeBlogu(r.items[0]!, false), rfqText(r, '', '2026-10-20')]) expect(dis).not.toMatch(/Freze|Firmada/);
+  });
+
   it('teklif isteme metninde parça ve yapılacak işlem; fason firması, iç emir no ve silinmiş kart numarası gitmez', () => {
     S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
     const metin = rfqText(talepEkrana(TALEP), '', '2026-10-20');

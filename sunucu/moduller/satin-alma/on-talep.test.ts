@@ -238,7 +238,8 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     const [k1, k2] = t.kalemler.map((k) => k.id) as [string, string];
     assert.deepEqual(t.kalemBaglari, [
       { kalemId: k1, uygulanan: { no: parcaNo, kod: 'HM-SAT-00001', ad: 'Deneme mil' },
-        fason: { isEmriId, uretimEmriId: emirId, emirNo: t.uretimEmriNo, opNo: 30, adim: 'Deneme fason', firmaId, firmaAdi: 'Deneme Fason A' } },
+        fason: { isEmriId, uretimEmriId: emirId, emirNo: t.uretimEmriNo, opNo: 30, adim: 'Deneme fason', firmaId, firmaAdi: 'Deneme Fason A',
+          parcaHali: { adim: { opNo: 30, ad: 'Deneme fason' }, gectigi: [], cikti: false, durum: 'gidecek', adet: null } } },
       { kalemId: k2, uygulanan: { no: parcaNo, kod: 'HM-SAT-00001', ad: 'Deneme mil' }, fason: null },
     ]);
     // Satın almacı kaydeder (geri gönderilen kalemBaglari gövdede atılır): değişmeyen kalemin bağı korunur, çıkarılan kalemle bağı gider.

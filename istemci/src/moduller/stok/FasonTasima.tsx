@@ -9,13 +9,14 @@ import { anahtarlar } from './anahtarlar.ts';
 import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 import { HaritadaGoster } from '../atolye/disari.ts';
 import { alanMetni, alanSecenegi } from './sevkiyat-alani-metni.ts';
+import { useAraStok } from './statu.ts';
 import { useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { useBirakmaEtiketi } from './uretim-etiketi.tsx';
 
 type Kaynak = FasonTasimaCevabi['kaynaklar'][number];
 export type FasonTasimaYeri = Pick<Kaynak, 'malzemeId' | 'statuId'> & ({ istasyonId: number } | { konumId: number });
 const kaynakAnahtari = (k: Kaynak): string => `${String(k.konumId)}:${String(k.malzemeId)}:${String(k.statuId ?? '')}`;
-const kaynakAdi = (k: Kaynak, adet: number): string => `${k.ad}${k.dallar.length > 0 ? ` · OP ${k.dallar.join(', ')} parçası` : ''} · ${String(adet)} adet`;
+const kaynakAdi = (k: Kaynak, adet: number, statu: string | null): string => `${k.ad}${statu === null ? '' : ` · ${statu}`}${k.dallar.length > 0 ? ` · OP ${k.dallar.join(', ')} parçası` : ''} · ${String(adet)} adet`;
 type Soz = 'al' | 'bırak' | 'götür';
 const BASLIK: Record<Soz, string> = { al: 'Sevkiyat alanına al', 'bırak': 'Çıkış alanına bırak', 'götür': 'Sevkiyat alanına götür' };
 
@@ -39,6 +40,8 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
   const etiketle = useTeslimEtiketi();
   const birakmaEtiketi = useBirakmaEtiketi();
   const { bildir } = useBildirim();
+  const araStok = useAraStok();
+  const statusu = (k: Kaynak): string | null => araStok(k.statuId)?.rozet ?? null;
   const { komut, onayPenceresi } = useStokKomutu(
     (g: FasonBirakGovdesi | FasonTasiGovdesi) => korumaliPost<FasonTasiCevabi>(`/stok/fason-adimlari/${String(isEmriId)}/${soz === 'bırak' ? 'birak' : 'alana-tasi'}`, g).then((c) => { yazilan.current = c; return c; })
       // Yazılan adet reddedilince durur; kendiliğinden yerdekinin tamamına dönmez.
@@ -83,9 +86,9 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
               {soz !== 'bırak' && <div><dt>Sevkiyat alanında</dt><dd>{d.alanda} adet</dd></div>}
             </dl>
             {engel !== null ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{engel}</p> : <>
-              {kaynaklar.length === 1 && kaynak !== undefined ? <dl className="tc-stok-okunan-liste"><div><dt>Nereden</dt><dd>{kaynakAdi(kaynak, adedi(kaynak))}</dd></div></dl>
+              {kaynaklar.length === 1 && kaynak !== undefined ? <dl className="tc-stok-okunan-liste"><div><dt>Nereden</dt><dd>{kaynakAdi(kaynak, adedi(kaynak), statusu(kaynak))}</dd></div></dl>
                 : <Secim etiket="Nereden" value={kaynak === undefined ? '' : kaynakAnahtari(kaynak)} onChange={(e) => { setSecilen(e.target.value); setAdet(null); }}
-                  secenekler={[...(kaynak === undefined ? [{ deger: '', baslik: 'Yer seçin' }] : []), ...kaynaklar.map((k) => ({ deger: kaynakAnahtari(k), baslik: kaynakAdi(k, adedi(k)) }))]} />}
+                  secenekler={[...(kaynak === undefined ? [{ deger: '', baslik: 'Yer seçin' }] : []), ...kaynaklar.map((k) => ({ deger: kaynakAnahtari(k), baslik: kaynakAdi(k, adedi(k), statusu(k)) }))]} />}
               {soz === 'bırak' ? <dl className="tc-stok-okunan-liste"><div><dt>Nereye</dt><dd>İstasyonun çıkış alanı; depo alacak</dd></div></dl>
                 : d.alanlar.length === 1 ? <dl className="tc-stok-okunan-liste"><div><dt>Nereye</dt><dd>{alanMetni(d.alanlar[0]!)}</dd></div></dl>
                 : <Secim etiket="Nereye" value={hedef} onChange={(e) => setAlan(e.target.value)} secenekler={[{ deger: '', baslik: 'Sevkiyat alanı seçin' }, ...d.alanlar.map((a) => ({ deger: String(a.konumId), baslik: alanSecenegi(a) }))]} />}

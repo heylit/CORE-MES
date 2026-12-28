@@ -14,7 +14,7 @@ import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, ma
 import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, onaylananFazlalariYaz, siparisNetTeslimleri, stokBirimiBasinaKg, siparisTeslimleriniKilitle, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
 import { depoKabulunuGeriAl, emirsizKabulKalemleri, emirsizKabulKaydiYaz } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
-import { fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
+import { fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonParcaHalleri, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
@@ -520,7 +520,9 @@ export async function acikSiparisSatirlari(db: Db): Promise<AcikSiparisSatirlari
   const projeAdi = await projeAdlari(db, [...new Set(projeler.flatMap((p) => (p === null ? [] : [p])))]);
   // 2881: revizyonun kartı fasonda uygulanacak parçadır (satın almanın revizyonMalzemeNo'su); eşleşme malzemeNo ile kalır.
   const yururlukte = await yururluktekiRevizyonlar(db, l.flatMap((x) => (x.revizyonMalzemeNo === null || x.parcaRevizyonu === null ? [] : [x.revizyonMalzemeNo])));
+  const haller = await fasonParcaHalleri(db, l.flatMap((x) => (x.isEmriId === null || x.isEmriId === undefined ? [] : [x.isEmriId])));
   return { satirlar: l.map((x, i) => {
+    const hal = x.isEmriId == null ? undefined : haller.get(x.isEmriId);
     const emirId = emirler[i] ?? null;
     const projeId = projeler[i] ?? null;
     // Siparişte revizyon yoksa karşılaştırılacak bir şey yoktur; yürürlükteki de yazılmaz.
@@ -535,7 +537,7 @@ export async function acikSiparisSatirlari(db: Db): Promise<AcikSiparisSatirlari
       // Kartın özeti okunamazsa da bağ döner: sunucu denetimi ham numarayla çalışır, istemci onayı sunabilmeli.
       uygulananMalzeme: isTuru(x) !== 'hizmet' || x.uygulananMalzemeNo === null ? null
         : ((no, k) => (k ? { no, kod: k.kod, ad: k.ad } : { no, kod: `#${no}`, ad: null }))(x.uygulananMalzemeNo, uygulananKartlari.get(x.uygulananMalzemeNo)),
-      revizyonUyusmuyor: revizyonUyusmuyor(x.parcaRevizyonu, yur),
+      revizyonUyusmuyor: revizyonUyusmuyor(x.parcaRevizyonu, yur), ...(hal === undefined ? {} : { parcaHali: hal }),
     };
   }) };
 }

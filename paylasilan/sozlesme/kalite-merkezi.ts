@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
 import { KURUL_KIPLERI } from './hatali-kurul-sabitleri.ts';
@@ -429,6 +430,8 @@ export const kmFasonGkkSatiri = z.object({
   sonZaman: zamanSemasi,
   malKabulNo: z.string().nullable(),
   gkkAdimi: z.boolean(),
+  // 5455: dönen parçanın hangi operasyondan çıktığı.
+  parcaHali: fasonParcaHaliSemasi.optional(),
 });
 export type KmFasonGkkSatiri = z.output<typeof kmFasonGkkSatiri>;
 // 3809: kaynağında muayene görevi: fason adımı firmaya gitmiş, muayene adımı onaylanmamış.

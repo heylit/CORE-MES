@@ -4,6 +4,7 @@ import { EmirIptaliBandi } from './EmirIptali.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { Talebim, TalepSureci as Surec } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, LogodanIsareti, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -204,7 +205,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
   // Notu yalnız sahibi ve satın alma görür (başkasının talebinde sunucu göndermez, merkezin kaydından gelir).
   const not = t.benim || satinAlma ? t.aciklama || r?.notes || null : null;
   // Hizmetin yapılacağı malzeme kalem tablosuna inmeden üst bilgide de okunur; çok kalemde ilk ikisi yazılır.
-  const uygulananlar = [...new Set(satinAlmaKalemleri(t.kalemler, r).flatMap((k) => uygulananMetni(k) ?? []))];
+  const uygulananlar = [...new Set(satinAlmaKalemleri(t.kalemler, r).flatMap((k) => { const m = uygulananMetni(k); return m === null ? [] : [[m, k.parcaHali && parcaStatusuMetni(k.parcaHali)].filter(Boolean).join(' · ')]; }))];
   const eylemler = [
     ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => { void git(is.adres); } }] : []),
     ...(!is && satinAlma && siparisNolari.length > 0 ? [{ etiket: 'Siparişi aç', simge: 'cart' as const, yap: () => { void git(adres(t, 'order')); } }] : []),

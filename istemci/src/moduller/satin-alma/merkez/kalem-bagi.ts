@@ -1,3 +1,4 @@
+import { parcaDurumuMetni, parcaStatusuMetni } from "#paylasilan/fason-parca-metni.ts";
 import type { PurchaseRequest, RequestItem } from "./tipler.ts";
 import { esc } from "./util.ts";
 import "../islenen-malzeme.css";
@@ -14,7 +15,8 @@ export function parcaMetni(it: RequestItem): string | null {
 export function uygulananOzeti(r: PurchaseRequest): string | null {
   const nolar = [...new Map((r.items || []).flatMap((it) => (it.parca ? [[it.parca.no, it.parca] as const] : []))).values()];
   if (!nolar.length) return null;
-  return `Uygulanacak malzeme: ${parcaAdi(nolar[0]!)}${nolar.length > 1 ? ` +${nolar.length - 1}` : ""}`;
+  const h = nolar.length > 1 ? undefined : r.items.find((it) => it.parca && it.fason?.parcaHali)?.fason?.parcaHali;
+  return `Uygulanacak malzeme: ${parcaAdi(nolar[0]!)}${nolar.length > 1 ? ` +${nolar.length - 1}` : ""}${h ? ` · ${parcaStatusuMetni(h)}` : ""}`;
 }
 const islemMetni = (f: RequestItem["fason"]): string | null => (f ? [f.opNo === null ? "" : `Op ${f.opNo}`, f.adim ?? ""].filter(Boolean).join(" ") || null : null);
 // 3712: tedarikçiye giden alt küme. İç alan (emir no, firma, iş emri) tipte yoktur; üretilemez.
@@ -41,8 +43,11 @@ export function islenenMalzemeBlogu(it: RequestItem, ic = true): string {
   // İç gösterimde silinmiş kart numarasıyla; dış gösterimde (tedarikçi) iç numara yazılmaz: kod, o da yoksa "Adsız parça".
   const ad = m.ad || (ic ? (it.parca ? `kart ${it.parca.no}` : "") : (m.kod ? "" : "Adsız parça"));
   const adim = ic ? (m as { adim?: string | null }).adim ?? null : null;
+  // 5455: parçanın statüsü ve durumu iç bilgidir; tedarikçiye giden blokta yazılmaz.
+  const h = ic ? it.fason?.parcaHali : undefined;
+  const hal = h ? `<span class="sa-islenen-hal"><b>${esc(parcaStatusuMetni(h))}</b>${esc(["", parcaDurumuMetni(h)].filter((x) => x !== null).join(" · "))}</span>` : "";
   const bil = [m.rev, m.adet, adim ?? m.islem].filter(Boolean).map((x) => `<span>${esc(x as string)}</span>`).join("");
-  return `<div class="sa-islenen" data-sa-uygulanan=""><span class="sa-islenen-etk">İşlenen malzeme</span>${ad ? `<b>${esc(ad)}</b>${m.kod ? ` <span class="sub">${esc(m.kod)}</span>` : ""}` : `<b>${esc(m.kod ?? "")}</b>`}${bil ? `<span class="sa-islenen-bil">${bil}</span>` : ""}</div>`;
+  return `<div class="sa-islenen" data-sa-uygulanan=""><span class="sa-islenen-etk">İşlenen malzeme</span>${ad ? `<b>${esc(ad)}</b>${m.kod ? ` <span class="sub">${esc(m.kod)}</span>` : ""}` : `<b>${esc(m.kod ?? "")}</b>`}${bil ? `<span class="sa-islenen-bil">${bil}</span>` : ""}${hal}</div>`;
 }
 // 2875: karşılaştırmada kalemin alt satırı, sipariş bölümünde kalem adının yanında.
 export function parcaAltSatiri(it: RequestItem): string {
