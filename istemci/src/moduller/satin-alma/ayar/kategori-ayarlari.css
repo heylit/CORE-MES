@@ -10,12 +10,12 @@
 .sa-kat-tablo [data-kaydir] .tc-tablo :is(th, td) { white-space: normal; padding-inline: var(--b-2); }
 .sa-kat-tablo [data-kaydir] .tc-tablo td :is(.tc-tablo-kes, button, button > *) { max-inline-size: 100%; white-space: normal; overflow-wrap: break-word; text-align: start; }
 .sa-kat-tablo [data-kaydir] :is(th, td)[data-sutun="acan"] { inline-size: 26%; }
-.sa-kat-tablo [data-kaydir] .tc-tablo td:is([data-sutun="sorumlu"], [data-sutun="yedek"]) { min-inline-size: 7.5rem; }
+.sa-kat-tablo [data-kaydir] .tc-tablo td:is([data-sutun="sorumlu"], [data-sutun="yedek"]) { min-inline-size: 7.5rem; padding-inline: var(--b-1); }
 .sa-kat-tablo [data-kaydir] .tc-tablo td:is([data-sutun="sorumlu"], [data-sutun="yedek"]) button > * { overflow-wrap: anywhere; }
 @container (max-width: 44rem) {
   .sa-kat-tablo [data-kaydir] .tc-dt-deger > svg { display: none; }
   .sa-kat-tablo [data-kaydir] td[data-sutun="duzenle"] .tc-dugme { padding-inline: var(--b-2); }
-  .sa-kat-tablo [data-kaydir] .tc-tablo td:is([data-sutun="sorumlu"], [data-sutun="yedek"]) { min-inline-size: 6.25rem; padding-inline: var(--b-1); }
+  .sa-kat-tablo [data-kaydir] .tc-tablo td:is([data-sutun="sorumlu"], [data-sutun="yedek"]) { min-inline-size: 6.25rem; }
 }
 .sa-kat-roller { display: grid; gap: var(--b-1); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .sa-kat-roller > legend { padding: 0; margin-block-end: var(--b-1); font-size: var(--yazi-s); font-weight: 600; }
