@@ -67,7 +67,7 @@ describe('satin-alma kalem vadesi ve teslimat türü (gerçek PostgreSQL)', () =
   // K1 100 x 10 TL, K2 100 x 20 TL; teklif 30 gün, nakliye 100 TL, %10 avans.
   async function degerlendirmede(kosul2: Kosul = { vadeGun: 60, teslimSekli: 'ORN fabrikadan' }) {
     const g = {
-      id: randomUUID(), baslik: 'ORN vadeli talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN vadeli talep', kategori: 'Kalite', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '100'), kalem('ORN-PUL-8', '100')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;

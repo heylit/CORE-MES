@@ -5487,7 +5487,7 @@ export async function talepAyir(db: Db, k: Kullanici, id: string, g: TalepAyirYa
 
 // Ayrılan parça kök talebin numarasını ekiyle taşır, sayaçtan numara harcamaz. Ek Logo'nun sınırına sığmazsa yeni numara alınır, iş durmaz.
 // Çağıran aileyi kilitlemiştir: aynı ek iki kez verilmez.
-async function ayrilanTalepNo(db: Db, eski: Pick<Talep, 'id' | 'no'>): Promise<string> {
+async function ayrilanTalepNo(db: Db, eski: Pick<Talep, 'id' | 'no' | 'kategori'>): Promise<string> {
   const kokNo = (await s.ayrilmaAilesi(db, eski.id))[0]?.no ?? eski.no;
   const no = siradakiEkliNo(kokNo, await s.kokluTalepNolari(db, kokNo));
   return no.length > LOGO_FIS_NO_EN_COK ? talepNoAyir(db, eski.kategori ?? null) : no;
