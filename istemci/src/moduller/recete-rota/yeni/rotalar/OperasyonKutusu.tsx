@@ -31,7 +31,7 @@ export function OperasyonKutusu({ r, yer, baskaParca, odakIste, odaklandi, ekle 
   const [etkin, setEtkin] = useState(-1);
   const [grup, setGrup] = useState<string | null>(null);
   // Liste operasyon grubuna ya da iş merkezine göre dizilir (1110 a); istasyonu olmayan operasyon "İstasyonsuz" grubundadır.
-  const [merkeze, setMerkeze] = useState(() => tercihOku('palet-gruplama', 'grup') === 'merkez');
+  const [merkezTercihi, setMerkezTercihi] = useState(() => tercihOku('palet-gruplama', 'grup') === 'merkez');
   const [acik, setAcik] = useState(false);
   const girdi = useRef<HTMLInputElement>(null);
   // Eklemeden sonra odak kutuya döner ama liste kapalı kalır; yazınca ya da dokununca açılır.
@@ -42,6 +42,9 @@ export function OperasyonKutusu({ r, yer, baskaParca, odakIste, odaklandi, ekle 
   const c = hizliCozumle(metin);
   const araniyor = c.aranan !== '';
   const merkezi = (o: Operasyon) => r.duzen.h.isMerkezi.get(r.duzen.h.istasyon.get(o.stationId ?? '')?.wcId ?? '');
+  // Hiçbir operasyonun iş merkezi yoksa gruplama seçimi bir şey değiştirmez; gösterilmez.
+  const merkezVar = aktifler.some((o) => merkezi(o) !== undefined);
+  const merkeze = merkezTercihi && merkezVar;
   const grupAnahtari = (o: Operasyon) => (merkeze ? merkezi(o)?.id ?? '' : o.group);
   const grupAdi = (o: Operasyon) => { const w = merkezi(o); return merkeze ? (w ? `${w.code} ${w.name}` : 'İstasyonsuz') : o.groupName || o.group || 'Grupsuz'; };
   const gruplar = [...new Map(aktifler.map((o) => [grupAnahtari(o), grupAdi(o)]))]
@@ -130,10 +133,10 @@ export function OperasyonKutusu({ r, yer, baskaParca, odakIste, odaklandi, ekle 
             {hata ?? <><b>{yerAdi}</b>{araniyor && secili ? `: ${hizliOzet(secili, c)}` : ' eklenir. Süreyi de yazabilirsin: FRZ 30 5, dışarıda: ISI fason 5'}</>}
           </p>
           {yer.katilir !== undefined && <p className="tc-rr1-ipucu">Bu parça stoğa girecek ya da başka üründe de kullanılacaksa yarı mamul olarak açın.</p>}
-          {!araniyor && aktifler.length > 0 && (
+          {!araniyor && merkezVar && (
             <span className="tc-rr1-seg" role="group" aria-label="Gruplama">
               {([[false, 'Operasyon grubu'], [true, 'İş merkezi']] as const).map(([x, ad]) => (
-                <button key={ad} type="button" aria-pressed={merkeze === x} onClick={() => { setMerkeze(x); tercihYaz('palet-gruplama', x ? 'merkez' : 'grup'); setGrup(null); setEtkin(-1); girdi.current?.focus(); }}>{ad}</button>
+                <button key={ad} type="button" aria-pressed={merkeze === x} onClick={() => { setMerkezTercihi(x); tercihYaz('palet-gruplama', x ? 'merkez' : 'grup'); setGrup(null); setEtkin(-1); girdi.current?.focus(); }}>{ad}</button>
               ))}
             </span>
           )}

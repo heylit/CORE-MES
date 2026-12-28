@@ -179,6 +179,13 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     expect((document.activeElement as HTMLElement).dataset.hk).toBe('o30');
     odakta('z', { ctrlKey: true });
     await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o30', 'o10']); }, BEKLE);
+    // Art arda geri alma da klavyeden işler: iki taşıma sırayla döner, yinele de öyle.
+    odakta('z', { ctrlKey: true });
+    await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o10', 'o30']); }, BEKLE);
+    odakta('z', { ctrlKey: true });
+    await waitFor(() => { expect(kartlar()).toEqual(['o10', 'o20', 'o30']); }, BEKLE);
+    odakta('y', { ctrlKey: true });
+    await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o10', 'o30']); }, BEKLE);
   }, 30000);
 
   it('listeden satır bir adım kartının üstüne sürüklenip bırakılınca o adımın ardına eklenir', async () => {
@@ -295,6 +302,16 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     bolge = await ac();
     listeAc(bolge);
     expect(merkezler()).toEqual(['IM1 Talaşlı imalat', 'İstasyonsuz']);
+  }, 30000);
+
+  it('hiçbir operasyonun iş merkezi yoksa gruplama seçimi çıkmaz, saklı iş merkezi tercihi operasyon grubunu gizlemez', async () => {
+    try { localStorage.setItem('tc-rr1-palet-gruplama', 'merkez'); } catch { /* test ortamında depo yoksa */ }
+    const d = kaplamali();
+    sunucuKur(YONETICI, { durum: { ...d, opdefs: d.opdefs.map((o) => ({ ...o, stationId: null })) } });
+    const bolge = await ac();
+    listeAc(bolge);
+    expect(within(screen.getByRole('group', { name: 'Operasyon grubu' })).getByRole('button', { name: 'Kaplama' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Gruplama' })).toBeNull();
   }, 30000);
 
   it('yer düğmesi başa, sona ve yeni dala ekletir; son adımdan dal ayrılmaz, nedeni yazar', async () => {
