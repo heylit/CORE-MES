@@ -13,7 +13,7 @@ export const FASONA_ELLE_KAPALI = "Fasona gidecek parçayı Depo işleri'nden g�
 export const elleHedefEngeli = (tur: KonumTuru): string | null => (tur === 'fason' ? FASONA_ELLE_KAPALI : null);
 export const EMIRSIZ_FASON_KAYNAK = 'Parça zaten firmanın konumunda; çıkacağı depo yerini seçin.';
 export const EMIRSIZ_FASON_KARANTINA = 'Karantinadaki parça fasona çıkamaz; kalite kararını bekleyin.';
-export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim akışından gönderin.';
+export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim emirlerinin Kayıtlar sayfasından gönderin.';
 export const EMIRSIZ_FASON_NCR = 'Bu partinin açık uygunsuzluk (NCR) kaydı var; fasona çıkamaz.';
 export const EMIRSIZ_FASON_BAKIYE_YOK = 'fasona çıkamaz';
 // Gönderme penceresinin yerleri: çıkışta reddedilecek yer hiç önerilmez. ayrilmamis: malzemenin başka işe ayrılmamış toplamı.

@@ -68,7 +68,7 @@ async function siparisSatiriniDenetle(db: Db, siparisSatirId: number, firmaId: n
   const kart = s.malzemeNo === null ? null : await malzemeOzeti(db, s.malzemeNo);
   if (!kart || stoklanirMi(kart.tur)) throw dogrulama('Fasona gönderim yalnız hizmet sipariş satırına bağlanır.', 'siparisSatirId');
   if (s.firmaId !== null && s.firmaId !== firmaId) throw dogrulama('Sipariş satırı başka bir firmanın.', 'siparisSatirId');
-  if (s.isEmriId !== null) throw dogrulama('Bu sipariş satırı bir üretim emrinin fason işine bağlı; üretim akışından gönderin.', 'siparisSatirId');
+  if (s.isEmriId !== null) throw dogrulama('Bu sipariş satırı bir üretim emrinin fason işine bağlı; üretim emirlerinin Kayıtlar sayfasından gönderin.', 'siparisSatirId');
 }
 export async function emirsizFasonGonder(db: Db, kisiId: number, g: EmirsizFasonKomutu): Promise<EmirsizFasonCevabi> {
   const malzemeId = Number(g.malzemeId), konumId = Number(g.konumId), firmaId = Number(g.firmaId);
