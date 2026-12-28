@@ -385,11 +385,12 @@ async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boole
   const ayirmalar = await uygunsuzlukAyirmalari(db, await sorgular.karantinaHareketleri(db, kimlik));
   const hepsi = [...new Set([...uyanlar, ...ayirmalar.map((a) => a.partiId)])].sort((x, y) => x - y);
   const basliklar = new Map((await lotBasliklari(db, hepsi)).map((b) => [b.partiId, { lotNo: b.lotNo ?? '', birim: b.birim }]));
-  // Kayıtta yazan lottan daha önce ayrılmışsa parça no sonradan ürünün numarasına çevrilse de lot kaydındır.
-  const partiler = hepsi.filter((p) => uyanlar.includes(p) || (anahtar.lotNo !== null && basliklar.get(p)?.lotNo === anahtar.lotNo));
+  const topla = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
+  // Kayıtta yazan lottan ayrılmış parça duruyorsa parça no sonradan ürünün numarasına çevrilse de lot kaydındır; hepsi bırakıldıysa değildir.
+  const ayrilmis = (partiId: number): boolean => topla(ayirmalar.filter((a) => a.partiId === partiId)) > 0n;
+  const partiler = hepsi.filter((p) => uyanlar.includes(p) || (anahtar.lotNo !== null && basliklar.get(p)?.lotNo === anahtar.lotNo && ayrilmis(p)));
   const uyan = partiler.length > 0;
   const redler = await lotlarinRedPaylari(db, hepsi), kalanlar = await lotlardaKalan(db, partiler), iadeler = await iadeKarariBekleyenPartiler(db, partiler);
-  const topla = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
   const kirmizi = (partiId: number, kendi: boolean): bigint => topla((redler.get(partiId)?.paylar ?? []).filter((p) => (p.sahip === kimlik) === kendi));
   return ayirmaIletisi({
     ilk, ...anahtar, miktar: govde.miktar, arandi: ayrilanlar !== null,
@@ -414,7 +415,8 @@ async function eslesmemeNedeni(db: Db, { lotNo, emirNo, parcaNo }: NcrAnahtari, 
   const malzemeNo = parcaNo ? await malzemeNoKoddan(db, parcaNo) : null, lotun = [...(await partilerinMalzemeleri(db, bulunan)).values()];
   const malzeme = malzemeNo === null || lotun.includes(malzemeNo) ? null : (await malzemeOzetleri(db, [lotun[0]!])).get(lotun[0]!)?.kod ?? null;
   if (lotNo === null) return { tur: 'emrin_malzemesi_baska', malzeme: malzeme ?? '' };
-  return { tur: 'lot_uymuyor', emrinDegil: uretimEmriId !== null && (await partileriBul(db, { lotNo, uretimEmriId })).length === 0, malzeme };
+  const emrinDegil = uretimEmriId !== null && (await partileriBul(db, { lotNo, uretimEmriId })).length === 0;
+  return emrinDegil ? { tur: 'lot_uymuyor', emrinDegil, malzeme } : { tur: 'lot_uymuyor', emrinDegil, malzeme: malzeme ?? '' };
 }
 // 4825: fasondan dönmüş partinin kalitesi değişince fason adımının hesabı da değişir (karar bekleyen kalmayabilir). Emir stoktan önce
 // kilitlenir: dönüş ve GKK kararı da bu sırayla kilitler.
