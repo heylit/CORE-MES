@@ -77,17 +77,20 @@ export function beklenenFark(tur: Karsilastirma, f: { yer: string; beklenen: str
 }
 
 // Önceki istasyondan sayılan yarı mamul geri sayılınca sayıldığı istasyonda önceki hâline döner (4728): yeri değişir, istasyonların toplamı değişmez.
+// Bir yerde yeni eksi bırakan geri sayım yer değişimi değildir: eksi ile fazlanın toplamı da sıfırdır.
 export function yeriDegisen(tur: Karsilastirma, farklar: readonly { yer: string; beklenen: string; gelen: string }[]): Set<string> {
-  const toplam = new Map<string, { yerler: string[]; net: number }>();
+  const toplam = new Map<string, { yerler: string[]; net: number; eksi: boolean }>();
   if (tur === 'say-geri-say') for (const f of farklar) {
     const ad = /^stok \d+, (konum \d+, )OP \d+, /.exec(f.yer);
     if (ad === null) continue;
-    const x = toplam.get(f.yer.replace(ad[1] ?? '', '')) ?? { yerler: [], net: 0 };
+    const x = toplam.get(f.yer.replace(ad[1] ?? '', '')) ?? { yerler: [], net: 0, eksi: false };
+    const [once, sonra] = [f.beklenen, f.gelen].map((m) => (m === 'yok' ? 0 : Number(m))) as [number, number];
     x.yerler.push(f.yer);
-    x.net += (f.gelen === 'yok' ? 0 : Number(f.gelen)) - (f.beklenen === 'yok' ? 0 : Number(f.beklenen));
+    x.net += sonra - once;
+    x.eksi ||= sonra < Math.min(once, 0);
     toplam.set(f.yer.replace(ad[1] ?? '', ''), x);
   }
-  return new Set([...toplam.values()].filter((x) => Math.abs(x.net) < 0.001).flatMap((x) => x.yerler));
+  return new Set([...toplam.values()].filter((x) => !x.eksi && Math.abs(x.net) < 0.001).flatMap((x) => x.yerler));
 }
 
 export interface KarsilikSonucu { tur: Karsilastirma; tohum: number; ihlaller: Ihlal[]; iz: string[]; denenmedi: string | null; hazirlikEksik: boolean; sureMs: number }
@@ -125,7 +128,8 @@ async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number }, yol: 
     if (istek === null) break;
     await gonder(o.istemci, istek);
   }
-  return { neden: 'uygun kayıt oluşmadı', hazirlik: true };
+  // Birinci yolun bulduğu kaydı aynı tohumla ikinci yol bulamadıysa iki koşu ayrışmıştır; yeni tohum bunu gizlerdi.
+  return yol === 'ilk' ? { neden: 'uygun kayıt oluşmadı', hazirlik: true } : { neden: 'birinci yolun kaydı ikinci yolda oluşmadı', hazirlik: false };
 }
 
 export async function karsilikKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: Karsilastirma; tohum: number }): Promise<KarsilikSonucu> {
