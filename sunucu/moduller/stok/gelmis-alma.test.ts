@@ -117,6 +117,7 @@ describe('malı gelmiş alma işi planda kalmaz (gerçek PostgreSQL)', () => {
       const p = await planOku(bugun());
       assert.deepEqual([p.bekleyen.includes(is), rota(p, arac).dondu, p.sonuclar.find((s) => s.isId === is)?.sonuc], [false, true, 'yapilamadi']);
       red(await sonuc(is, 'yolda'), 404, /iptal edilmiş/);
+      red(await aracta(bugun(), arac, 'yola-cikisi-geri-al'), 422, /kapanan işin sonucu geri alınmaz.*yeni sefer açın/);
       assert.equal(rota(tamam(await aracta(bugun(), arac, 'yeni-sefer')), arac).seferNo, 2);
     }
   });

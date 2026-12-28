@@ -81,7 +81,7 @@ export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri
       {sonucBekler && <Dugme tur={satirdaSonuc ? 'ikincil' : 'birincil'} simge="check" disabled={engelli} title="Sefer kâğıdındaki sonuçlar tek pencerede girilir" onClick={() => { acikYaz('donus'); }}>Döndü, sonucu gir</Dugme>}
       {isVar && <Dugme simge="printer" aria-label={`${arac.ad} sefer kâğıdı`} onClick={() => { acikYaz('kagit'); }}>Sefer kâğıdı</Dugme>}
       {yolda && yetki.onayla && (
-        <Dugme simge="rotate" disabled={engelli || sonuclu} title={sonuclu ? 'Araçta sonucu girilmiş iş var; önce sonuçlar geri alınır' : 'Yanlış basıldıysa araç yeniden "yola çıkmadı" olur'}
+        <Dugme simge="rotate" disabled={engelli || sonuclu} title={sonuclu ? 'Araçta sonucu girilmiş iş var; önce sonuçlar geri alınır. Malı gelip kapanan işin sonucu geri alınmaz: kalan işlere "Yapılamadı" yazıp yeni sefer açın' : 'Yanlış basıldıysa araç yeniden "yola çıkmadı" olur'}
           onClick={() => { gonder({ tur: 'yola-cikisi-geri-al', govde: { surum: veri.surum! } }, 'Geri alınamadı'); }}>Çıkışı geri al</Dugme>
       )}
       {acik === 'kagit' && <SeferKagidi veri={veri} aracId={arac.id} kapat={() => { acikYaz(null); }} />}
