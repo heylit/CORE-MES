@@ -354,6 +354,23 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
       }
     });
   }
+  // Karşılık yalnız aynı sayımın ters farkıdır: başka sayımda üst lotta bulunan parça hatalının eksiğini kapatmaz.
+  for (const once of [true, false]) {
+    test(`sağlamda bulunan fazla ${once ? 'önceki' : 'sonraki'} sayımdadır, -H 0 ayrı sayıldı: karar sağlama dokunmaz`, async () => {
+      for (const k of ['hurda', 'kabul'] as const) {
+        const { x, h } = await hataliKur();
+        const saglam = async () => sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, '10']]), eksik = async () => sayVeOnayla(x, x.ist[0]!.konum, [[h.hLot!, '0']]);
+        await (once ? saglam() : eksik());
+        await (once ? eksik() : saglam());
+        await karar(h.kayit, k);
+        const c = await hataliKur();
+        await sayVeOnayla(c.x, c.x.ist[0]!.konum, [[c.h.lot, '10']]);
+        await karar(c.h.kayit, k);
+        assert.equal(await stok(x), await stok(c.x), k);
+        await defterTutar(x);
+      }
+    });
+  }
   test('A9: payı ayrılmamış eski kayıtta sonuç değişmez', async () => {
     for (const k of ['hurda', 'kabul', 'rework'] as const) {
       const { x, h } = await hataliKur();
