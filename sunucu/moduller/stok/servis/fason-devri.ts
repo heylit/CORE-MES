@@ -116,6 +116,31 @@ export async function bekleyenBirakmalar(db: Db, k: Kullanici): Promise<Map<numb
   }
   return sonuc;
 }
+// 5415 D8.8: teslim alınmayı bekleyen bırakmalar, kademeli uyarının kaydı olarak. Kimlik bırakmanınkidir: çok lotlu bırakma tek uyarıdır, eksik
+// alınanın kalanı aynı kayıtta sürer. alinabilir: çizili sevkiyat alanı ya da firma var; ikisi de yoksa depo bir şey yapamaz.
+export interface TeslimBekleyenBirakma {
+  birakmaKimligi: string; no: string; uretimEmriId: number; emirNo: string; opNo: number; adim: string | null; yer: string; adet: number; zaman: string; isMerkeziId: number | null; alinabilir: boolean;
+}
+export async function teslimBekleyenBirakmalar(db: Db): Promise<TeslimBekleyenBirakma[]> {
+  const izlenen = (await izlenenAcikDevirler(db)).filter((d) => d.acik > 0n);
+  if (izlenen.length === 0) return [];
+  const alanVar = (await sevkiyatAlanlari(db)).length > 0;
+  const isMerkezi = new Map((await tumIstasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
+  const sonuc: TeslimBekleyenBirakma[] = [];
+  for (const isEmriId of new Set(izlenen.map((d) => d.isEmriId))) {
+    const f = await fasonIsi(db, isEmriId);
+    const { yerler } = await fasonYerleri(db, f, izlenen);
+    const uclar = new Map((await sorgular.teslimUclari(db, yerler.map((y) => y.konumId))).map((u) => [u.konumId, u]));
+    for (const y of yerler) for (const b of birakmalaraAyir(y)) {
+      const d = b.devirler[0]!, u = uclar.get(y.konumId)!;
+      sonuc.push({
+        birakmaKimligi: d.birakmaKimligi, no: (await birakmaIdsi(db, d)).no, uretimEmriId: f.uretimEmriId, emirNo: f.emirNo, opNo: f.opNo, adim: f.adim, yer: u.ad ?? u.kod, adet: b.adet, zaman: d.zaman,
+        isMerkeziId: u.istasyonId === null ? null : isMerkezi.get(u.istasyonId) ?? null, alinabilir: alanVar || f.firmaId !== null,
+      });
+    }
+  }
+  return sonuc;
+}
 // İstasyon sepetinin satırlarına bırakılmış parçayı yazar. Bir bırakma birden çok lottan olabilir; ilk lotunun satırında durur, aynı parçanın
 // öteki satırı yalnız bırakılabilir adedi söyler.
 export async function sepeteBirakmaYaz(db: Db, k: Kullanici, istasyonId: number, satirlar: readonly IstasyonSepetiSatiri[]): Promise<IstasyonSepetiSatiri[]> {

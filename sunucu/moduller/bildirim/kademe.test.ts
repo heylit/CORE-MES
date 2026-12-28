@@ -27,10 +27,9 @@ const bk = (baslangic: string, bugun: string, yapanVar = true) => gerekenKademel
 
 // 3405 a: kural saf; 3396'nın son gün davranışı aynen korunur, bekleme sayacı eklenir.
 describe('kademeli uyarı kuralı (3405)', () => {
-  test('3478: bütün kademe kaynakları varsayılanda kapalı gelir (satış onayı, DÖF ve hatalı parça dahil)', () => {
-    for (const k of KADEME_KAYNAK_ANAHTARLARI) {
-      assert.equal(KADEME_KAYNAKLARI[k].varsayilan.acik, false, k);
-    }
+  test('3478: kademe kaynakları varsayılanda kapalı gelir (satış onayı, DÖF ve hatalı parça dahil); yalnız fasona teslim açıktır (5415)', () => {
+    assert.deepEqual(KADEME_KAYNAK_ANAHTARLARI.filter((k) => KADEME_KAYNAKLARI[k].varsayilan.acik), ['stok.fason-teslim']);
+    assert.deepEqual(KADEME_KAYNAKLARI['stok.fason-teslim'].varsayilan, { acik: true, k2Gun: null, k3Gun: 4, k3Birim: 'saat', k4Gun: 2, k5Gun: null, epostaKademe: 3, serit: true, kapatilamaz: true });
   });
   test('iş günü farkı: cuma→pazartesi 1, pazartesi→cuma 4, tatil düşer, geriye eksi', () => {
     assert.equal(isGunuFarki('2026-11-20', '2026-11-23', BOS), 1);
