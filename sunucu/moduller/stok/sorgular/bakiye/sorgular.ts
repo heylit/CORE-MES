@@ -528,8 +528,13 @@ export const ilkHareket = async (db: Db, idler: readonly number[]): Promise<numb
     `WITH RECURSIVE zincir (id) AS (
        SELECT unnest($1::bigint[])
         UNION SELECT t.geri_alinan_id FROM zincir z JOIN stok_hareketi y ON y.id = z.id AND y.geri_alinan_id IS NULL
-          JOIN stok_hareketi t ON t.malzeme_id = y.malzeme_id AND t.parti_id IS NOT DISTINCT FROM y.parti_id AND t.zaman = y.zaman AND t.id < y.id AND t.geri_alinan_id IS NOT NULL)
+          JOIN stok_hareketi t ON t.malzeme_id = y.malzeme_id AND t.parti_id IS NOT DISTINCT FROM y.parti_id AND t.zaman = y.zaman AND t.geri_alinan_id IS NOT NULL)
      SELECT min(id) AS ilk FROM zincir`, [idler]))!.ilk;
+// Lota dışarıdan giren net miktar: girişler ve sayım fazlası, geri alınanlar düşülerek.
+export const lotaGiren = async (db: Db, malzemeId: number, partiId: number): Promise<string> =>
+  (await db.tek<{ miktar: string }>(
+    `SELECT COALESCE(sum(h.miktar), 0)::text AS miktar FROM stok_hareketi h
+      WHERE h.malzeme_id = $1 AND h.parti_id = $2 AND h.tur IN ('giris', 'sayim_fazla') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, partiId]))!.miktar;
 // Lotun ve verilen hareketten sonra ondan ayrılan lotların serbest olmayan parçaya dokunan hareketleri (lotsuz stokta yalnız o yerdekiler).
 // Olmayan ucun kalitesi null'dur; kalitesi yazılmamış uç serbesttir.
 export const kaliteHareketleri = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number }, sonra: number):

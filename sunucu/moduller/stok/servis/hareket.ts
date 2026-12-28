@@ -654,7 +654,7 @@ export function eksiOnayiDenetle(k: Kullanici, g: { eksiOnay?: boolean | undefin
 // hareketi almaz (5007). kendi: akışların ve belge düzeltmesinin kendi geri alması.
 export type GeriAlan = 'kendi' | 'stok-merkezi' | 'uretim-akisi';
 const geriAlinmazNedeni = (h: HareketHam, belgeden: boolean, geriAlan: GeriAlan): string | null => geriAlmaEngeli({
-  tur: h.tur, geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi && !belgeden, disCagriMi: kaliteKarariHareketiMi(h), elleAkis: geriAlan === 'stok-merkezi' ? h.akis : null,
+  tur: h.tur, geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi && !belgeden, disCagriMi: kaliteKarariHareketiMi(h) && !belgeden, elleAkis: geriAlan === 'stok-merkezi' ? h.akis : null,
 });
 export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiOnay: boolean, aciklama: string | null, malKabulDuzeltmesi = false, geriAlan: GeriAlan = 'kendi'): Promise<number> {
   const h = await sorgular.hareketBul(db, hareketId);
