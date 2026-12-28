@@ -70,6 +70,10 @@ const ELLE_TANIMLI_TURLER = {
     // 4665: talep onayı talebin sayfasını (/satin-alma/talepler), karar ve sipariş değişikliği onayı Onaylar'ı açar; kök ikisini kapsar.
     baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma', varsayilan: { mesaj: false, eposta: true },
   },
+  // Talebin 1. onayı; 2. onayın görevi bu verilince açılır.
+  'satin-alma.planlama-onayi-bekliyor': {
+    baslik: 'Satın alma talebi 1. onay (planlama) bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.planlama-onayi'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true },
+  },
   // 4686: kararı onaylanan talebin siparişi verilecek. Görevdir: sipariş verilince, öneri onaya düşünce ya da talep onaydan çıkınca kapanır.
   'satin-alma.siparis-bekliyor': {
     baslik: 'Onaylanan talep sipariş bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
@@ -102,6 +106,7 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.hatirlatma-ihtiyac-yaklasiyor': { baslik: 'Talebin ihtiyaç tarihi yaklaşıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   // 4665: anahtar aynı (kişi tercihleri korunur); anlamı talep onayının süreyi aşması, alıcı onay yetkisi olanlar ve vekilleri.
   'satin-alma.hatirlatma-taslak-bekliyor': { baslik: 'Talep onayı bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
+  'satin-alma.hatirlatma-planlama-onayi': { baslik: 'Talebin 1. onayı bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.planlama-onayi'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-teklif-cevapsiz': { baslik: 'Teklif isteği cevapsız', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-teklif-gecerlilik': { baslik: 'Teklifin geçerliliği bitiyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-degerlendirme-bekliyor': { baslik: 'Talep değerlendirmede bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },

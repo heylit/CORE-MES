@@ -10,7 +10,7 @@ import type { PurchaseRequest } from "./tipler.ts";
 import { COMMITTED, FLOW, OPEN, PRIO, stLabel } from "./constants.ts";
 import { S, settings } from "./store.ts";
 import { kararVeren, onaylayabilecekler } from "./onaylayan.ts";
-import { talepOnayiGovdesi, talepOnayiHali } from "./talep-onayi.ts";
+import { planlamaBekliyorMu, talepOnayiGovdesi, talepOnayiHali } from "./talep-onayi.ts";
 import { approvalState, awardOrders, awardTotals, budgetUse, evaluate, lateBy, orderDue, panoSayilari, requiredApprover, supName, teslimBasarimi } from "./calc.ts";
 import { addDays, dayDiff, esc, fmtDate, fmtTs, money, nf0, pct, todayStr } from "./util.ts";
 import { empty, headerFacts, prioDot, reqChip, tabItems, tabLog } from "./views.ts";
@@ -185,9 +185,9 @@ export function viewRequestRequester(r: PurchaseRequest): string {
 function pendingApprovals(): PurchaseRequest[] {
   // Önce acil, sonra ihtiyaç tarihi (tarihsiz sonda).
   const acil = (r: PurchaseRequest) => (r.priority === "urgent" ? 0 : 1);
-  // 4416 a: onay bekleyen talep (son kayıt gönder) de listededir; reddedilmiş talep sahibindedir.
+  // 4416 a: onay bekleyen talep (son kayıt gönder) de listededir; 1. onayı bekleyen planlamadadır, reddedilmiş talep sahibindedir.
   return Object.values(S.requests).filter(r => (r.status === "approval" && (approvalState(r).state === "pending" || !!r.siparisOnerisi)) || r.siparisOnerisi?.tur === "siparis-degistir"
-    || talepOnayiHali(r) === "bekliyor")
+    || (talepOnayiHali(r) === "bekliyor" && !planlamaBekliyorMu(r)))
     .sort((a, b) => acil(a) - acil(b) || (a.needDate || "9999").localeCompare(b.needDate || "9999"));
 }
 export const pendingApprovalCount = (): number => pendingApprovals().length;

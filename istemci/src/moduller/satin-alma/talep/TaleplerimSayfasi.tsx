@@ -55,7 +55,7 @@ export function TaleplerimSayfasi() {
   const okur = islemler.some((i) => i === 'satin-alma.oku' || i === 'satin-alma.yaz' || i === 'satin-alma.onayla');
   const bekleyenler = useLogoBekleyenleri('satin-alma-talebi', okur);
   // Durum süzgeci burada durur: eksiği tamamlamak için belgeye gidip dönen kişi aynı süzgeçte kalır.
-  const [durum, durumYaz] = useState<Durum>('acik');
+  const [durum, durumYaz] = useState<Durum>(() => (adres.get('durum') === 'talep-onayi' ? 'talep-onayi' : 'acik'));
   const birlestir = (l: readonly { id: string }[]) => {
     void cagri.post('/satin-alma-talepleri/birlestir', { govde: { id: yeniIstekKimligi(), talepIdleri: l.map((t) => t.id) }, ...SURE })
       .then((c) => { bildir('tamam', `${c.no} birleşik talebi açıldı.`); void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) }); })

@@ -20,3 +20,6 @@ export const KALITE_KATEGORISI_HERKESE = `
     RETURN NULL;
   END $$;
   CREATE TRIGGER deneme_kalite_kategorisi AFTER INSERT ON rol FOR EACH ROW EXECUTE FUNCTION deneme_kalite_kategorisi();`;
+
+// Yalnız 2. onayı (müdürün onayı) sınayan testler için: hiçbir kategori 1. onayı (planlama) istemez. İki onaylı akış planlama-onayi.test.ts'tedir.
+export const PLANLAMA_ONAYI_ISTENMEZ = 'UPDATE satin_alma_kategori_kurali SET planlama_onayi = false';

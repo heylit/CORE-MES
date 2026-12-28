@@ -1736,9 +1736,14 @@ export function karneTeslimBilgisi(db: Db, siparisSatirId: number): Promise<Karn
 // Onay bekleyen talep, menüde ve panoda tek tanım: onaydaki talepte son onay kaydı "onay" değil (onaylanıp sipariş bekleyen sayılmaz;
 // ret sonrası yeniden gönderilen sayılır). Menü yalnız durumu sayınca boş Onaylar sayfasında sayaç 1 görünüyordu (TMI A4).
 // 4420 E2: talep onayında son kaydı gönderim olan talep de onay bekler (ret sonrası sahibinde olan beklemez).
+// 1. onayı (planlama) bekleyen talep 2. onaycının işi değildir, burada sayılmaz.
+const SON_TALEP_ONAYI_SQL = (kosul: string): string =>
+  `(SELECT ${kosul} FROM satin_alma_talep_onayi o WHERE o.talep_id = t.id AND o.onay_kaldirma IS DISTINCT FROM 'duzenleme' ORDER BY o.id DESC LIMIT 1)`;
 const ONAY_BEKLEYEN_SQL = `SELECT count(*)::int FROM satin_alma_talep t WHERE (t.durum = 'onayda'
                AND (SELECT o.sonuc FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) IS DISTINCT FROM 'onay')
-            OR (t.durum = 'talep_onayda' AND (SELECT o.tur FROM satin_alma_talep_onayi o WHERE o.talep_id = t.id AND o.onay_kaldirma IS DISTINCT FROM 'duzenleme' ORDER BY o.id DESC LIMIT 1) = 'gonder')`;
+            OR (t.durum = 'talep_onayda' AND ${SON_TALEP_ONAYI_SQL("o.tur = 'gonder' AND o.asama IS DISTINCT FROM 'planlama_bekliyor'")})`;
+// Planlama Müdürü'nün işi: 1. onayı bekleyen talepler.
+const PLANLAMA_BEKLEYEN_SQL = `SELECT count(*)::int FROM satin_alma_talep t WHERE t.durum = 'talep_onayda' AND ${SON_TALEP_ONAYI_SQL("o.tur = 'gonder' AND o.asama IS NOT DISTINCT FROM 'planlama_bekliyor'")}`;
 
 // ---- İkinci menü sayıları (madde başına tek sorgu; yetki serviste süzülür)
 export async function menuSayilari(db: Db): Promise<{ acik: number; onayda: number; katalog: number; tedarikci: number }> {
@@ -1755,7 +1760,7 @@ export async function menuSayilari(db: Db): Promise<{ acik: number; onayda: numb
 // açık sipariş: böyle satırı olan sipariş. Açık sipariş tutarı: bu siparişlerin bütün satırları, iskontolu, nakliye ve masraf
 // sipariş başına bir kez; TL'ye sabit kurla, yoksa teklif kuruyla. Kuru bilinmeyen sipariş varsa tutar boş (sıfır uydurulmaz).
 export interface PanoSayilariSatiri {
-  onayBekleyen: number; acikTalep: number; teslimBekleyenSatir: number; acikSiparis: number; acikSiparisTutari: string | null;
+  onayBekleyen: number; planlamaBekleyen: number; acikTalep: number; teslimBekleyenSatir: number; acikSiparis: number; acikSiparisTutari: string | null;
   gecikenTeslim: number; buHaftaGelecekTeslim: number; siparisVerilecek: number; kararVerilecek: number; ihtiyaciGecen: number;
   gecikenEnEskiGun: number | null; ihtiyaciGecenEnEskiGun: number | null;
 }
@@ -1776,7 +1781,7 @@ export async function panoSayilari(db: Db): Promise<PanoSayilariSatiri> {
        SELECT s.talep_id, s.teklif_id FROM satin_alma_siparis_satiri s JOIN satin_alma_talep t ON t.id = s.talep_id AND t.durum = 'siparis_verildi'
        WHERE coalesce((SELECT sum(m.miktar) FROM satin_alma_teslim m WHERE m.siparis_satiri_id = s.id), 0) < s.miktar),
      termin AS (${ACIK_SIPARIS_TERMINI_SQL})
-     SELECT (${ONAY_BEKLEYEN_SQL}) AS "onayBekleyen",
+     SELECT (${ONAY_BEKLEYEN_SQL}) AS "onayBekleyen", (${PLANLAMA_BEKLEYEN_SQL}) AS "planlamaBekleyen",
             (SELECT count(*)::int FROM satin_alma_talep WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')) AS "acikTalep",
             (SELECT count(*)::int FROM bekleyen) AS "teslimBekleyenSatir",
             (SELECT count(*)::int FROM termin WHERE termin < current_date) AS "gecikenTeslim",
@@ -2742,7 +2747,7 @@ export interface HatirlatmaTalebiOkuma {
   kurKilidi: Date | null;
   sonOnay: { id: string; sonuc: 'onay' | 'ret'; zaman: string } | null;
   // 4665: talep onayı defterinin son kaydı (gönder, onay, ret); kaydı yoksa null.
-  sonTalepOnayi: { tur: 'gonder' | 'onay' | 'ret'; zaman: string } | null;
+  sonTalepOnayi: { tur: 'gonder' | 'onay' | 'ret'; zaman: string; asama: TalepOnayiSatiri['asama'] } | null;
   istekler: { firmaId: number; tedarikci: string; gonderim: string; teklifVar: boolean }[];
   teklifler: { teklifId: string; tedarikci: string; gecerlilik: string | null }[];
   siparisler: { teklifId: string; siparisNo: string | null; beklenenTeslim: string | null }[];
@@ -2755,7 +2760,7 @@ export function hatirlatmaTalepleriOku(db: Db): Promise<HatirlatmaTalebiOkuma[]>
         EXISTS (SELECT 1 FROM satin_alma_teklif_istegi r WHERE r.talep_id = t.id AND r.gonderim IS NOT NULL) AS "teklifIstegiVar",
         (k.talep_id IS NOT NULL) AS "kararVar", k.kur_kilidi AS "kurKilidi",
         (SELECT json_build_object('id', o.id, 'sonuc', o.sonuc, 'zaman', o.zaman) FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) AS "sonOnay",
-        (SELECT json_build_object('tur', o.tur, 'zaman', o.zaman) FROM satin_alma_talep_onayi o WHERE o.talep_id = t.id AND o.onay_kaldirma IS DISTINCT FROM 'duzenleme' ORDER BY o.id DESC LIMIT 1) AS "sonTalepOnayi",
+        (SELECT json_build_object('tur', o.tur, 'zaman', o.zaman, 'asama', o.asama) FROM satin_alma_talep_onayi o WHERE o.talep_id = t.id AND o.onay_kaldirma IS DISTINCT FROM 'duzenleme' ORDER BY o.id DESC LIMIT 1) AS "sonTalepOnayi",
         coalesce((SELECT json_agg(json_build_object('firmaId', r.firma_id, 'tedarikci', coalesce(q1.tedarikci_adi, ''), 'gonderim', to_char(r.gonderim, 'YYYY-MM-DD'),
             'teklifVar', q1.id IS NOT NULL) ORDER BY r.firma_id)
           FROM satin_alma_teklif_istegi r
@@ -3946,19 +3951,19 @@ export async function talepSayiKimligi(db: Db, talepId: string): Promise<number 
 
 // 4416 a: talep onayı defteri (gönderim, onay, ret); sıra kimlikle (aynı andaki kayıtlar da sıralı kalır).
 export type TalepOnayiSatiri = { id: number; tur: 'gonder' | 'onay' | 'ret'; kisiId: number; zaman: string; notlar: string; vekaletId: number | null; dortGozsuz: boolean;
-  onayKaldirma: 'kaldirma' | 'duzenleme' | null };
+  onayKaldirma: 'kaldirma' | 'duzenleme' | null; asama: 'planlama_bekliyor' | 'planlama' | null };
 export async function talepOnaylariOku(db: Db, talepIdleri: readonly string[]): Promise<(TalepOnayiSatiri & { talepId: string })[]> {
   if (talepIdleri.length === 0) return [];
   return db.sorgu<TalepOnayiSatiri & { talepId: string }>(
-    `SELECT id::int AS id, talep_id AS "talepId", tur, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman, notlar, vekalet_id AS "vekaletId", dort_gozsuz AS "dortGozsuz", onay_kaldirma AS "onayKaldirma"
+    `SELECT id::int AS id, talep_id AS "talepId", tur, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman, notlar, vekalet_id AS "vekaletId", dort_gozsuz AS "dortGozsuz", onay_kaldirma AS "onayKaldirma", asama
        FROM satin_alma_talep_onayi WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, id`, [talepIdleri]);
 }
 export async function talepOnayiEkle(
   db: Db, talepId: string, tur: 'gonder' | 'onay' | 'ret', kisiId: number, notlar: string, vekaletId: number | null, dortGozsuz = false,
-  onayKaldirma: 'kaldirma' | 'duzenleme' | null = null,
+  onayKaldirma: 'kaldirma' | 'duzenleme' | null = null, asama: TalepOnayiSatiri['asama'] = null,
 ): Promise<void> {
-  await db.sorgu('INSERT INTO satin_alma_talep_onayi (talep_id, tur, kisi_id, notlar, vekalet_id, dort_gozsuz, onay_kaldirma) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-    [talepId, tur, kisiId, notlar, vekaletId, dortGozsuz, onayKaldirma]);
+  await db.sorgu('INSERT INTO satin_alma_talep_onayi (talep_id, tur, kisi_id, notlar, vekalet_id, dort_gozsuz, onay_kaldirma, asama) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [talepId, tur, kisiId, notlar, vekaletId, dortGozsuz, onayKaldirma, asama]);
 }
 // 5124: onayın kaldırılması talebi talep onayına döndürür; karar durur ama kur kilidi ve sabit kurları kalkar (yeniden onayda yenileri kurulur).
 export async function onayiKaldirildiYaz(db: Db, talepId: string): Promise<void> {
@@ -3993,8 +3998,8 @@ export async function istekleriYenidenGonder(db: Db, talepId: string, kalemIdler
 }
 export async function talepOnaylariniKopyala(db: Db, kaynakId: string, hedefId: string): Promise<void> {
   await db.sorgu(
-    `INSERT INTO satin_alma_talep_onayi (talep_id, tur, zaman, kisi_id, notlar, vekalet_id, dort_gozsuz, onay_kaldirma)
-     SELECT $2, tur, zaman, kisi_id, notlar, vekalet_id, dort_gozsuz, onay_kaldirma FROM satin_alma_talep_onayi WHERE talep_id = $1 ORDER BY id`, [kaynakId, hedefId]);
+    `INSERT INTO satin_alma_talep_onayi (talep_id, tur, zaman, kisi_id, notlar, vekalet_id, dort_gozsuz, onay_kaldirma, asama)
+     SELECT $2, tur, zaman, kisi_id, notlar, vekalet_id, dort_gozsuz, onay_kaldirma, asama FROM satin_alma_talep_onayi WHERE talep_id = $1 ORDER BY id`, [kaynakId, hedefId]);
 }
 // 4898: talep yalnız iptal edilir, başka alanı değişmez; iptalden önceki durum "İptali geri al" için saklanır.
 export function talepIptalYaz(db: Db, id: string, surum: number, neden: string): Promise<{ id: string } | null> {

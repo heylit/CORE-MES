@@ -13,7 +13,7 @@ import { logoTaslakKartAra, logoTaslakKartDurumlari } from '../malzemeler/disari
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER } from './kurallar.ts';
-import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
+import { KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 4701 a: onaya gönderilmiş yeni hizmet kartı hizmet talebinin kalemine seçilir; talep onayı ve satın alma adımı kart onaylanana kadar
 // 409 ile durur (4533 ile aynı kapı). Taslak, reddedilen ve verilen hizmet kartı seçilmez. Kartlar uydurmadır (ORN-).
@@ -78,6 +78,7 @@ describe('4701: talepte onay bekleyen hizmet kartı (gerçek PostgreSQL)', () =>
     kablola();
     ortam = await testVeritabaniKur('satin_alma_onaysiz_hizmet');
     await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
+    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     c.mudur = await rolluKisi('mudur', 'mudur');

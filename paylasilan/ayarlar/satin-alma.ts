@@ -16,7 +16,7 @@ const SATIN_ALMA_HATIRLATMA_AYARLARI = {
   // 4507: aynı anahtar ve değer; talep listesindeki "İşleme alınmadı" rozeti de bu süreyi okur.
   // 4665: anahtar ve kayıtlı değer aynı; anlamı talep onayının bekleme süresi.
   'satin-alma.hatirlatma-taslak-bekliyor': hatirlatma(2, 1, 'talep onayı bekleme süresi (iş günü)',
-    'Onaya gönderilen talep bu kadar iş günü onaylanmazsa "İşleme alınmadı" olur ve onay yetkisi olanlara hatırlatılır. Onaylanmış talepte gecikme yazılmaz.'),
+    'Onaya gönderilen talep bu kadar iş günü onaylanmazsa "İşleme alınmadı" olur ve sıradaki onayı verene hatırlatılır; 2. onayın süresi 1. onaydan sayılır. Onaylanmış talepte gecikme yazılmaz.'),
   'satin-alma.hatirlatma-teklif-gecerlilik': hatirlatma(3, 0, 'teklif geçerliliği bitiyor (gün)',
     'Karar verilmemiş talepte teklifin geçerliliğinin bitmesine bu kadar gün ya da daha az kaldığında satın almaya hatırlatılır.'),
   'satin-alma.hatirlatma-degerlendirme-bekliyor': hatirlatma(3, 1, 'değerlendirmede bekleyen talep (iş günü)',

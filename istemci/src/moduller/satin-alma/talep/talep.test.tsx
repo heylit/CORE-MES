@@ -137,7 +137,7 @@ const emirlerGeldi = async () => {
 
 describe('Ana sayfadan talep (#375)', () => {
   it('5284: onay bekleyen talep açılınca satın almaya düştü denmez; onay istemeyen talepte bugünkü yazı', async () => {
-    for (const [acilan, yazi] of [[{ durum: 'talep_onayda' }, 'ST-2026-042 açıldı; talep onayı bekliyor.'], [{ durum: 'taslak' }, 'ST-2026-042 açıldı; satın almaya düştü.']] as const) {
+    for (const [acilan, yazi] of [[{ durum: 'talep_onayda' }, 'ST-2026-042 açıldı; onay bekliyor.'], [{ durum: 'taslak' }, 'ST-2026-042 açıldı; satın almaya düştü.']] as const) {
       sunucuKur({ kopuk: false, acilan });
       sar(<TalepAc />);
       adiylaYaz();

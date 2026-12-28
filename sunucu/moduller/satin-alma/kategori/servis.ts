@@ -39,6 +39,9 @@ export async function talepOnKodu(db: Db, ad: string | null): Promise<string> {
   return onKodu(ad === null ? [] : await s.kategoriKurallariOku(db), ad);
 }
 
+// Talep 1. onayı (planlama) ister mi; kuralı olmayan ya da kategorisiz talep ister.
+export const planlamaOnayiIster = async (db: Db, ad: string | null): Promise<boolean> => kategoriBul(await s.kategoriKurallariOku(db), ad)?.planlamaOnayi ?? true;
+
 const adi = (adlar: ReadonlyMap<number, string>, id: number | null): string | null => (id === null ? null : adlar.get(id) ?? null);
 export async function acilabilirKategoriler(db: Db, k: Kullanici): Promise<{ kategoriler: AcilabilirKategori[]; acilamaNedeni: string | null }> {
   const kisi = await talepAcan(db, k);

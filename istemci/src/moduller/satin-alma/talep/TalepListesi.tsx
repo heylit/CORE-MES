@@ -6,7 +6,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
-import { Dugme, FiltreCipleri, KaynakSuzgeci, kaynakSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Pencere, Rozet, Simge, Tablo, kayitIziSutunu, onaylayanSutunu, useBildirim, useIzgaraListesi, useLogoRozetleri, useTelefon, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, FiltreCipleri, KaynakSuzgeci, kaynakSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Pencere, Rozet, Simge, Tablo, kayitIziSutunu, useBildirim, useIzgaraListesi, useLogoRozetleri, useTelefon, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import type { KayitKaynagi, LogoBekleyenBelge, LogoBekleyenHali, LogoBekleyenlerCevabi, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BEKLEYEN_HALI, LogoAynaTablosu, LogoBelgePenceresi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikHucreMetni, eksikHucresi } from '../../logo/disari.ts';
 import { logoBelgeNo, logoCsv, logoHucresi, logoSatiri, type LogoSatiri } from '../ekran/logo-satiri.tsx';
@@ -22,6 +22,8 @@ import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti, talepMusteriTermini 
 import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
+import { onaylarMetni } from './onay-adimlari.ts';
+import { OnaylarHucresi } from './OnayAdimlari.tsx';
 import { islemSutunu, type SatirIslemi } from '../ekran/islem-sutunu.tsx';
 import { statuMetni, useFiyatOnayiPenceresi } from './TalepOnayiBandi.tsx';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
@@ -33,7 +35,8 @@ export const SATIN_ALMA_OKUR = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.
 const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: RozetTonu }> = {
   acil: { metin: 'Acil', ton: 'hata' }, normal: { metin: 'Normal', ton: 'bilgi' }, dusuk: { metin: 'Düşük', ton: 'pasif' },
 };
-type Kapsam = 'herkes' | 'benim';
+type Kapsam = 'herkes' | 'benim' | 'sorumlu';
+const KAPSAMDA: Record<Exclude<Kapsam, 'herkes'>, (t: Talebim) => boolean> = { benim: (t) => t.benim === true, sorumlu: (t) => t.satinAlmaSorumlusu?.benim === true };
 type TalepDurumSuzgeci = 'on' | 'sizde' | 'acik' | 'talep-onayi' | 'satin' | 'yolda' | 'geldi' | 'iptal' | 'hepsi';
 // 4763: Logo'dan eksik gelenlerin seçenekleri; yalnız karşılığı varken (ya da seçiliyken) çizilir.
 type LogoDurumu = 'logo-eksik' | 'logo-cift' | 'logo-gecmis';
@@ -125,9 +128,8 @@ const ONCELIK_SIRASI: Record<NonNullable<Talebim['oncelik']>, number> = { acil: 
 // 4571 (kullanıcı 17.12 08:00Z): son açılan talep en üstte. Ön talep henüz açılmamıştır, talep tarihi yoktur: iki yönde de açılmış
 // taleplerin altında kalır (boş değer sonda).
 const IZ_SUTUNU = kayitIziSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? x.t.iz : null));
-const ONAYLAYAN = onaylayanSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? x.t.onaylar : null));
 const SIRA_DEGERI = {
-  kayitIzi: IZ_SUTUNU.siraDegeri!, onaylayan: ONAYLAYAN.siraDegeri!,
+  kayitIzi: IZ_SUTUNU.siraDegeri!,
   tarih: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.olusturma : x.tur === 'logo' ? x.b.tarih : null),
   ihtiyac: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.ihtiyacTarihi : x.tur === 'logo' ? x.b.termin : x.o.gerekenTarih) ?? null,
   termin: (x: TalepSatiri) => (x.tur === 'talep' ? talepTermini(x.t)?.gun ?? null : null),
@@ -168,7 +170,7 @@ function GenelFormHucresi({ t }: { t: Talebim }) {
 
 // 4417: talebin o anki adımının tuşu Talep hücresinin altında; basmak talebin sayfasını açmaz, yalnız hedefe gider.
 // 4557: teklif fiyat onayında satırda iki düğme: Onayla ve Reddet; ikisi de karar penceresini açar.
-// 4665: talep onayında tek düğme "İncele ve onayla" talebin sayfasını açar; karar sayfadaki bantta verilir, satırdan karar yazılmaz.
+// 4665: talep onayında tek düğme (1. onayı ver, İncele ve onayla, Beklemeden onayla) talebin sayfasını açar; karar sayfadaki bantta verilir, satırdan karar yazılmaz.
 function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: string) => void, onayAc: (t: Talebim, odak: 'onay' | 'ret') => void): SatirIslemi[] {
   const e = talepEylemi(t, islemler);
   if (!e) return [];
@@ -239,7 +241,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const logoEksikleri = useMemo(() => new Map((logoVerisi?.eksikler ?? []).map((x) => [x.siparisId, x.eksik])), [logoVerisi]);
   const eksigi = (x: TalepSatiri): LogoEksigi | null => (x.tur === 'logo' ? x.b.eksik : x.tur === 'talep' && x.t.sayi !== undefined ? logoEksikleri.get(x.t.sayi) ?? null : null);
   // Ön talebin sahibi yoktur (sistem önerir), Logo belgesininki bilinmez; "Benim"de yalnız kişinin kendi talepleri.
-  const kapsamda = useMemo(() => hepsi.filter((x) => kapsam === 'herkes' || (x.tur === 'talep' && x.t.benim === true)), [hepsi, kapsam]);
+  const kapsamda = useMemo(() => hepsi.filter((x) => kapsam === 'herkes' || (x.tur === 'talep' && KAPSAMDA[kapsam](x.t))), [hepsi, kapsam]);
   const uyar = (x: TalepSatiri, d: Durum): boolean => {
     if (d === 'logo-gecmis') return false;
     if (d === 'logo-eksik') return x.tur === 'logo' ? x.b.hal === 'eksik' : eksigi(x) !== null;
@@ -265,7 +267,9 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   ...LOGO_DURUMLARI.filter(([d]) => d === durum || (say(d) ?? 0) > 0).map(([d, ad]) => ({ deger: d, baslik: sayili(ad, say(d)) }))];
   const kapsamlar: FiltreCipi<Kapsam>[] = [
     { deger: 'herkes', baslik: sayili('Herkes', gelmeyen.size > 0 ? null : hepsi.length) },
-    { deger: 'benim', baslik: sayili('Benim', gelmeyen.has('talep') ? null : talepler.filter((t) => t.benim === true).length) },
+    { deger: 'benim', baslik: sayili('Benim', gelmeyen.has('talep') ? null : talepler.filter(KAPSAMDA.benim).length) },
+    // Yalnız bir kategorinin satın alma sorumlusuna görünür; ötekinde hep boş dönen bir süzgeç olurdu.
+    ...(kapsam === 'sorumlu' || talepler.some(KAPSAMDA.sorumlu) ? [{ deger: 'sorumlu' as const, baslik: sayili('Sorumlusu benim', talepler.filter(KAPSAMDA.sorumlu).length) }] : []),
   ];
   const onIslemleri = (o: OnTalep): (SatirIslemi | null)[] => (cevir ? [
     { etiket: 'Talebe çevir', simge: 'edit', yap: () => { cevir([o]); } },
@@ -306,6 +310,9 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     // Termin tedarikçiye verilen siparişin teslim günüdür, müşterinin termini değil.
     { anahtar: 'termin', baslik: 'Termin tarihi', sirala: true, kirilmaz: true, kartta: true, csv: SIRA_DEGERI.termin,
       suzgecMetni: (x) => { const g = SIRA_DEGERI.termin(x); return g ? gunYaz(g) : null; }, hucre: talepte((t) => (talepTermini(t) === null ? null : <TerminHucresi t={t} />), () => null) },
+    // 1. onay (planlama) ve 2. onay tek sütunda; onayın hâline göre süzmek Durum sütunundadır.
+    { anahtar: 'onaylar', baslik: 'Onaylar', kirilmaz: true, kartta: true, bossaGizle: true, suzgecsiz: true, csv: talepteCsv((t) => onaylarMetni(t.onayAdimlari), () => null),
+      hucre: talepte((t) => (t.onayAdimlari ? <OnaylarHucresi l={t.onayAdimlari} /> : null), () => null) },
     { anahtar: 'tarih', baslik: 'Talep tarihi', sirala: true, kirilmaz: true, kartta: true, csv: (x) => (x.tur === 'logo' ? gunYaz(x.b.tarih) : talepteCsv(talepGunu, () => null)(x)), suzgecMetni: (x) => (x.tur === 'logo' ? gunYaz(x.b.tarih) : talepteCsv(talepGunu, () => null)(x)),
       hucre: talepte((t) => <time dateTime={t.olusturma}>{talepGunu(t)}</time>, () => null, 'tarih') },
     // 4898: yalnız listede emri iptal edilmiş talep varken çizilir; başlık menüsündeki değer listesinden süzülür.
@@ -344,7 +351,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     // Rozet yalnız çizilen sayfanın taleplerine sorulur; hücre sayfa belli olunca dolar (cizilenSutunlar).
     ...(satinAlma ? [{ anahtar: 'logo', baslik: 'Logo', kirilmaz: true, kartta: true, suzgecsiz: true, hucre: talepte(() => null, () => null, 'logo') }] : []),
     // 5047: ön talebi sistem önerir, Logo belgesinin açanı bilinmez; ikisinde çizgi.
-    { ...IZ_SUTUNU, sirala: true }, { ...ONAYLAYAN, sirala: true },
+    { ...IZ_SUTUNU, sirala: true },
     islemSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? talepIslemi(x.t, islemler, (a) => { void git(a); }, onay.ac) : x.tur === 'on' ? onIslemleri(x.o) : [])),
   ];
   const sutunlar = ustSutunlar.map((s): Sutun<TalepSatiri> => {

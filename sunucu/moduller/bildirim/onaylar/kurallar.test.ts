@@ -5,7 +5,7 @@ import { bugunGorurMu, kendiGonderdiDurumu, kendiSatiriAlirMi, KENDI_ONAYI, ONAY
 
 // T1 (4455): onay türleri listesi kilitlidir. Yeni bir görev türü ya bu listeye girer ya da ONAY_DISI_GOREV_TURLERI'ne adıyla yazılır.
 const BEKLENEN = [
-  'satin-alma.talep-onay-bekliyor', 'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'siparisler.onay-bekliyor',
+  'satin-alma.planlama-onayi-bekliyor', 'satin-alma.talep-onay-bekliyor', 'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'siparisler.onay-bekliyor',
   'siparisler.iskonto-onay-bekliyor',
   'siparisler.termin-onay-bekliyor', 'ik.izin-onay-bekliyor', 'stok.gkk-bekliyor', 'stok.fason-gkk-bekliyor', 'kalite-merkezi.gkk-karar-bekliyor',
   'uretim-emirleri.kaynakta-muayene-bekliyor', 'projeler.gorev-kontrol-bekliyor',

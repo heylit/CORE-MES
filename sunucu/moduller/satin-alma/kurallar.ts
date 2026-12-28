@@ -15,7 +15,7 @@ import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
 export const ISLEM = {
-  oku: 'satin-alma.oku', talepAc: 'satin-alma.talep-ac', yaz: 'satin-alma.yaz', onayla: 'satin-alma.onayla', ayar: 'satin-alma.ayar',
+  oku: 'satin-alma.oku', talepAc: 'satin-alma.talep-ac', yaz: 'satin-alma.yaz', planlamaOnayi: 'satin-alma.planlama-onayi', onayla: 'satin-alma.onayla', ayar: 'satin-alma.ayar',
   // Fatura-sipariş bağını satın almayı yazmadan kurar (modul-test K8 a, 2077-3 a): muhasebe başka satın alma kaydı yazmaz.
   faturaBagla: 'satin-alma.fatura-bagla',
   // 3401-1 a: alış fiyatı, teklif ve sipariş tutarı, kg fiyatı, analiz ve bütçe tutarı.
@@ -145,6 +145,13 @@ export const ILETILER = {
   talepOnayiOlanSilinmez: 'Onaya gönderilmiş talep silinmez; gerekirse iptal edin.',
   talepOnayinda: 'Talep onay bekliyor; onaylanmadan teklif istenemez, karar verilemez.',
   talepOnayiSirasi: 'Bu talepte bekleyen bir talep onayı yok.',
+  planlamaBekliyor: 'Bu talep 1. onayı (planlama) bekliyor; sayfayı yenileyin.',
+  planlamaSirasi: 'Bu talepte bekleyen 1. onay yok; sayfayı yenileyin.',
+  planlamaYetkisi: '1. onayı Planlama Müdürü ya da vekili verir.',
+  ikinciOnayYetkisi: '2. onayı verme yetkiniz yok.',
+  beklemedenGerekce: '1. onay gelmeden onaylamak için gerekçe yazın.',
+  planlayanOnaylayamaz: '1. onayı veren 2. onayı veremez.',
+  kategoriPlanlamaIster: 'Seçilen kategori planlama onayı ister, talep o onayı almadı; önce onayı kaldırın.',
   kararOnayiSirasi: 'Bu talepte onay bekleyen bir fiyat kararı yok.',
   talepOnayiDuzenleme: 'Onaya gönderilen talep onay ya da ret gelene kadar değiştirilemez.',
   talepOnayiDortGoz: 'Talebi açan ya da talep eden onu onaylayamaz.',
@@ -1966,7 +1973,7 @@ export const talepLogodanMi = (logoBagli: boolean, hareketler: readonly { metin:
   (logoBagli && hareketler.some((h) => h.metin.startsWith(LOGODAN_TALEP_ONEKI))) || siparisler.some((s) => s.logodanAlindi);
 
 // 4414 (6, 6a): başkasının talebi listede ve süreçte izin listesinden kurulur; tam talepten ya da talep eden görünümünden yayılmaz.
-// Gelen alanlar: numara, başlık, durum, öncelik, tarih, emir, sebep, talep eden, birleşme (kimlik, no, durum), kalemlerin adı, miktarı, birimi,
+// Gelen alanlar: numara, kategori, başlık, durum, öncelik, tarih, emir, sebep, talep eden, birleşme (kimlik, no, durum), kalemlerin adı, miktarı, birimi,
 // terminleri ve geleni, Logo'dan gelip gelmediği, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm (4918: kararını verecek onaycı dışında), şartlı alternatif ve izin notu,
 // kart ayrıntısı, kabul, uygulanan parça ve fason adımı gelmez.
 export function herkesGorunumu(b: Talebim): Talebim {
@@ -1979,11 +1986,15 @@ export function herkesGorunumu(b: Talebim): Talebim {
     // 5449: iki alanı servis yalnız yetkili okuyucuda kurar; başkasının talebinde de aynı kural.
     ...(b.tedarikciler === undefined ? {} : { tedarikciler: b.tedarikciler }), ...(b.musteri === undefined ? {} : { musteri: b.musteri }),
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
+    // Numaranın ön kodu kategoriyi zaten söyler; onaylayan ve satın alma adını da görür.
+    ...(b.kategori === undefined ? {} : { kategori: b.kategori }),
     // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
     ...(b.proje === undefined ? {} : { proje: b.proje }),
     ...(b.logodanAlindi === undefined ? {} : { logodanAlindi: b.logodanAlindi }),
     ...(b.onayiKaldirildi === undefined ? {} : { onayiKaldirildi: { ...b.onayiKaldirildi, gerekce: null } }),
     ...(b.yenidenOnay === undefined ? {} : { yenidenOnay: { ...b.yenidenOnay, gerekce: null } }),
+    ...(b.onayAdimlari === undefined ? {} : { onayAdimlari: b.onayAdimlari }),
+    ...(b.planlayanOnaylayamaz !== true ? {} : { planlayanOnaylayamaz: true }),
     ...(b.degistirenOnaylayamaz !== true ? {} : { kendiOnaylayamaz: true, degistirenOnaylayamaz: true }),
     ...(b.inceleme === undefined ? {} : { inceleme: b.inceleme }),
     ...(b.emirIptali === undefined ? {} : { emirIptali: { iptal: b.emirIptali.iptal, emirli: b.emirIptali.emirli } }),
@@ -1999,12 +2010,15 @@ export function herkesGorunumu(b: Talebim): Talebim {
 }
 
 // 4918: karar, görülen sürüme verilir. Onay yetkisi olan, kararını bekleyen talebin sürümünü de alır; karar beklemeyen talepte sürüm gelmez.
-const kararBekler = (b: Pick<Talebim, 'durum' | 'talepOnayiReddi' | 'onayiKaldirildi' | 'kararOnayli'>): boolean =>
-  (b.durum === 'talep_onayda' && b.talepOnayiReddi == null && b.onayiKaldirildi === undefined) || (b.durum === 'onayda' && b.kararOnayli !== true);
+const talepOnayiBekler = (b: Pick<Talebim, 'durum' | 'talepOnayiReddi' | 'onayiKaldirildi'>): boolean =>
+  b.durum === 'talep_onayda' && b.talepOnayiReddi == null && b.onayiKaldirildi === undefined;
+const kararVerebilir = (b: Talebim, islemler: readonly string[]): boolean =>
+  (islemler.includes(ISLEM.onayla) && (talepOnayiBekler(b) || (b.durum === 'onayda' && b.kararOnayli !== true)))
+  || (islemler.includes(ISLEM.planlamaOnayi) && talepOnayiBekler(b) && b.onayAdimlari?.planlama.hal === 'bekliyor');
 // 4507 (madde 2): başkasının talebi izin listesinden kurulur (herkesGorunumu); satın almayı okuyan (tamGorurMu) kalemin kart ayrıntısını
 // ve müşteri terminini de görür, teklif ve sipariş için bilmesi gerekir. Talep açan başkasının kartını görmez.
 export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
-  const h = { ...herkesGorunumu(b), ...(b.surum !== undefined && ((islemler.includes(ISLEM.onayla) && kararBekler(b)) || b.onayKaldirma !== undefined) ? { surum: b.surum } : {}),
+  const h = { ...herkesGorunumu(b), ...(b.surum !== undefined && (kararVerebilir(b, islemler) || b.onayKaldirma !== undefined) ? { surum: b.surum } : {}),
     ...(b.onayKaldirma === undefined ? {} : { onayKaldirma: b.onayKaldirma }) };
   if (!tamGorurMu(islemler)) return h;
   // 5124: başkasının talebini düzenleyebilen satın alma, formun ihtiyacı olan bütün alanları talep sahibi gibi alır.
@@ -2133,10 +2147,15 @@ export function talebimDuzenlenirMi(t: Pick<Talep, 'durum' | 'birlesme' | 'talep
 // sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş, siparişin teslim durumu teslim sayılır.
 type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler' | 'talepOnaylari'> & { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[] } & { karar: { kurKilidi?: string | null; siparisler: readonly {
   teslimDurumu: TeslimDurumu; satirlar: readonly { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null }[] }[] } | null };
+// Son gönderim 1. onayı bekliyor ya da 1. onayda reddedildi.
+const planlamadaMi = (l: NonNullable<Talep['talepOnaylari']>): boolean => {
+  const son = l.filter((x) => x.onayKaldirma !== 'duzenleme').at(-1);
+  return son?.asama === 'planlama_bekliyor' || (son?.tur === 'ret' && son.asama === 'planlama');
+};
 export function talepStatusu(t: StatuTalebi): TalepStatusu {
   switch (t.durum) {
     case 'iptal': return 'iptal';
-    case 'talep_onayda': return onayiKaldirildi(t.talepOnaylari ?? []) === null ? 'onay_bekliyor' : 'onayi_kaldirildi';
+    case 'talep_onayda': return onayiKaldirildi(t.talepOnaylari ?? []) !== null ? 'onayi_kaldirildi' : planlamadaMi(t.talepOnaylari ?? []) ? 'planlama_onayinda' : 'onay_bekliyor';
     case 'taslak': return 'satin_almada';
     case 'teklif_isteniyor': case 'degerlendirme': return 'teklifte';
     // 4642: onaylanan karar siparişe çevrilene kadar "onayda" kalır; statü onayı ayrı gösterir. Ölçü sipariş kapısıyla aynıdır:
@@ -2798,7 +2817,7 @@ export const HATIRLATMA_ADLARI = [
 ] as const;
 export type HatirlatmaAdi = (typeof HATIRLATMA_ADLARI)[number];
 // Kg fiyatı eskimesi talebe bağlı değildir ve kendi ayarını (satin-alma.kg-fiyati-eskime-gun) okur; bu yüzden listede yoktur.
-export type HatirlatmaTuru = `satin-alma.hatirlatma-${HatirlatmaAdi}` | 'satin-alma.hatirlatma-kg-fiyati-eskidi';
+export type HatirlatmaTuru = `satin-alma.hatirlatma-${HatirlatmaAdi}` | 'satin-alma.hatirlatma-planlama-onayi' | 'satin-alma.hatirlatma-kg-fiyati-eskidi';
 // Boş değer o hatırlatmayı kapatır.
 export type HatirlatmaAyarlari = Readonly<Record<HatirlatmaAdi, number | null>>;
 // Kur kilidinin bitmesine bu kadar gün kala onaylı ama siparişsiz talep hatırlatılır (danışman maddesi 7).
@@ -2817,6 +2836,8 @@ export interface HatirlatmaTalebi {
   incelendi: boolean;
   // 4665: talep onayında son kayıt gönderim mi (ret değil) ve son gönderim anı (ISO) ile günü; kaydı olmayan eski talepte null.
   talepOnayiBekliyor: boolean;
+  // Beklenen onay 1. onay mı; süresi gönderimden, 2. onayınki 1. onayın verilişinden sayılır.
+  planlamaBekliyor: boolean;
   sonGonderim: { an: string; gun: string } | null;
   // Gönderimi dolu (sorulmuş) en az bir teklif isteği; istekler de yalnız sorulmuş olanlardır (4450).
   teklifIstegiVar: boolean;
@@ -2837,8 +2858,8 @@ export interface HatirlatmaOlayi {
   talepId: string | null;
   baslik: string;
   yol: '/satin-alma/talepler' | '/satin-alma/onaylar' | '/satin-alma/kg-fiyatlari' | `/satin-alma/talepler?talep=${string}`;
-  // 4665: alıcı onay yetkisi olanlar ve vekilleri (talep onayı bildirimiyle aynı yol).
-  onaycilara?: true;
+  // 4665: alıcı bekleyen onayı verebilenler ve vekilleri (talep onayı bildirimiyle aynı yol).
+  onaycilara?: 'planlama' | 'onay';
 }
 
 const gunSayisi = (tarih: string): number => Date.UTC(Number(tarih.slice(0, 4)), Number(tarih.slice(5, 7)) - 1, Number(tarih.slice(8, 10))) / GUN_MS;
@@ -2891,8 +2912,8 @@ export function hatirlatmalar(
       const g = t.sonGonderim ?? { an: t.durumAni, gun: t.durumGunu };
       const n = isGunuFarki(g.gun, bugun, isGunleri);
       if (n >= st) {
-        sonuc.push({ tur: 'satin-alma.hatirlatma-taslak-bekliyor', kaynakKimlik: `${t.talepId}:${g.an}`, talepId: t.talepId, baslik: `${t.no}: ${n} iş günüdür talep onayı bekliyor`,
-          yol: talepOnayiYolu(t.talepId), onaycilara: true });
+        sonuc.push({ tur: t.planlamaBekliyor ? 'satin-alma.hatirlatma-planlama-onayi' : 'satin-alma.hatirlatma-taslak-bekliyor', kaynakKimlik: `${t.talepId}:${g.an}`, talepId: t.talepId,
+          baslik: `${t.no}: ${n} iş günüdür ${t.planlamaBekliyor ? '1. onay (planlama)' : '2. onay'} bekliyor`, yol: talepOnayiYolu(t.talepId), onaycilara: t.planlamaBekliyor ? 'planlama' : 'onay' });
       }
     }
     if (t.durum === 'teklif_isteniyor' || t.durum === 'degerlendirme') {
