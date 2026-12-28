@@ -431,8 +431,8 @@ export const emirDevam = (
   db: Db, kullanici: Kullanici, id: number, makineIdleri?: readonly number[], an?: string, isEmriId?: number, kuralGecisi?: KuralGecisi,
 ): Promise<{ emir: Emir }> =>
   servis.kayitAniyla(db, an, () => servis.emirDevam(db, uretenKisi(kullanici), id, makineIdleri, isEmriId, kuralGecisi));
-export const emirDurdur = (db: Db, kullanici: Kullanici, id: number, durusNedeniId: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
-  servis.kayitAniyla(db, an, () => servis.emirDurdur(db, uretenKisi(kullanici), id, durusNedeniId, isEmriId));
+export const emirDurdur = (db: Db, kullanici: Kullanici, id: number, durusNedeniId: number, an?: string, isEmriId?: number, payKisiId?: number | null): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.emirDurdur(db, uretenKisi(kullanici), id, durusNedeniId, isEmriId, payKisiId));
 
 // Aynı işe katılım (kart #1144): kişi kendi çalışmasını açar, duraklatır, bitirir. Başka çalışan varken katılım uyarı döner.
 // Katılım adım başınadır (648 a).
@@ -448,8 +448,12 @@ export const calismaDevral = (db: Db, kullanici: Kullanici, id: number, an?: str
 export { payHalleri, type PayMakinesi } from './servis.ts';
 export const payBaslat = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number, an?: string, kuralGecisi?: KuralGecisi): Promise<{ emir: Emir }> =>
   servis.kayitAniyla(db, an, () => servis.payBaslat(db, uretenKisi(kullanici), id, isEmriId, makineId, kuralGecisi));
-export const payBirak = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number | null, kapanis: 'duraklat' | 'ayril', an?: string, kisiKalir?: boolean): Promise<{ emir: Emir }> =>
-  servis.kayitAniyla(db, an, () => servis.payBirak(db, uretenKisi(kullanici), id, isEmriId, makineId, kapanis, kisiKalir));
+export const payBirak = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number | null, kapanis: 'duraklat' | 'ayril', an?: string, kisiKalir?: boolean, durus?: { nedenId: number; payKisiId: number | null } | null): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.payBirak(db, uretenKisi(kullanici), id, isEmriId, makineId, kapanis, kisiKalir, durus));
+// 5445: duran pay bitirilince ya da başka makinede sürünce eski yerindeki duruşu biter; plan ve Hazırlık payı taşıyınca da.
+export const payDurusunuBitir = (db: Db, id: number, isEmriId: number, yer: { makineIdleri: readonly number[]; kisiIdleri: readonly number[] }, an?: string): Promise<void> =>
+  servis.kayitAniyla(db, an, () => servis.payDurusunuBitir(db, id, isEmriId, yer));
+export const payYerleriDegisirken = (db: Db, isEmriIdleri: readonly number[], degistir: () => Promise<void>): Promise<void> => servis.payYerleriDegisirken(db, isEmriIdleri, degistir);
 export const payCalismasiDevral = (db: Db, kullanici: Kullanici, id: number, isEmriId: number, makineId: number): Promise<KatilimCevabi> =>
   servis.payCalismasiDevral(db, uretenKisi(kullanici), id, isEmriId, makineId);
 // 647 a: adımın sayım aşımı izi; salt okuma.
