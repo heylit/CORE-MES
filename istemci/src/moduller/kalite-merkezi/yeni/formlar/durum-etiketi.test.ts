@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { durumaGoreTopla, durumAdi, eskiDurumEtiketiMi, formdakiLot, formdaYazilan } from './durum-etiketi.ts';
+import { durumaGoreTopla, durumAdi, eskiDurumEtiketiMi, formdakiLot, formdaYazilan, lotAlaniVar } from './durum-etiketi.ts';
 
 const kayit = (alanlar: Record<string, string>) => ({
   kod: 'KF-19', dsl: `# Etiket\n${Object.keys(alanlar).join('\n')}`, veri: Object.fromEntries(Object.values(alanlar).map((v, i) => [`0_${i}`, v])),
 });
 
 describe('eski ürün durum etiketinin lotu (5412)', () => {
-  it.each(['Lot', 'Lot no', 'LOT NO *', 'Lot / seri no', 'Parti / lot no', 'Seri / lot no', 'Parti/lot'])('"%s" alanı lot numarasıdır', (ad) => {
+  it.each(['Lot', 'Lot no', 'LOT NO *', 'Lot / seri no', 'Parti / lot no', 'Seri / lot no', 'Parti/lot', 'LotNo', 'Lot-no', 'Lot_no', 'LOTNO'])('"%s" alanı lot numarasıdır', (ad) => {
     expect(formdakiLot(kayit({ 'Parça no': 'ORN-1', [ad]: ' LT-000040 ' }))).toBe('LT-000040');
   });
 
-  it.each(['Lot miktarı', 'Lot büyüklüğü', 'LOT MİKTARI', 'Lot tarihi', 'Tedarikçi lot no', 'Pilot no', 'Parti no'])('"%s" alanı lot sayılmaz', (ad) => {
+  it.each(['Lot miktarı', 'Lot büyüklüğü', 'LOT MİKTARI', 'Lot tarihi', 'Lot durumu', 'Lot kontrolü', 'Tedarikçi lot no', 'Lot no (tedarikçi)', 'Pilot no', 'Parti no'])('"%s" alanı lot sayılmaz', (ad) => {
     expect(formdakiLot(kayit({ [ad]: '40' }))).toBeNull();
     expect(formdakiLot(kayit({ [ad]: '40', 'Lot no': 'LT-000040' }))).toBe('LT-000040');
   });
@@ -19,6 +19,7 @@ describe('eski ürün durum etiketinin lotu (5412)', () => {
     expect(formdakiLot(kayit({ 'Lot no': '  ' }))).toBeNull();
     expect(formdakiLot({ kod: 'KF-19', cevaplar: { Durum: 'RET', 'Lot / seri no': 'LT-000040' } })).toBe('LT-000040');
     expect(formdakiLot({ kod: 'KF-19' })).toBeNull();
+    expect([kayit({ 'Lot no': '' }), kayit({ 'Seri no': 'S-1' })].map(lotAlaniVar)).toEqual([true, false]);
   });
 });
 

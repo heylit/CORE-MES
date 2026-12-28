@@ -7,7 +7,7 @@ import { miktarMetni } from '../giris/ortak.ts';
 import { Damga } from '../KayitListesi.tsx';
 import type { KmTon } from '../kurallar.ts';
 import type { FormKaydi } from '../tipler.ts';
-import { durumaGoreTopla, durumAdi, formdakiLot } from './durum-etiketi.ts';
+import { durumaGoreTopla, durumAdi, formdakiLot, lotAlaniVar } from './durum-etiketi.ts';
 import { lotuCoz } from './lot-okuma.ts';
 
 const DURUM_TONU: Record<KaliteDurumu, KmTon> = { serbest: 'iyi', karar_bekliyor: 'uyari', sartli: 'uyari', red: 'kotu' };
@@ -47,7 +47,8 @@ export function StoktaSimdi({ r }: { r: FormKaydi }) {
   return (
     <section className="tc-km3-stokta" aria-label="Stokta şimdi">
       <h3>Stokta şimdi</h3>
-      {lot === null ? <p>Lot no okunamadı, kayıttaki numarayı Stok&apos;ta arayın</p> : <LotOkumasi lot={lot} />}
+      {lot !== null ? <LotOkumasi lot={lot} />
+        : <p>{lotAlaniVar(r) ? "Kayıtta lot no yazmıyor; parça no ile Stok'ta arayın" : "Lot no okunamadı, kayıttaki numarayı Stok'ta arayın"}</p>}
     </section>
   );
 }

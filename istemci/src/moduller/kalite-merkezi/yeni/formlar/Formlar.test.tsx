@@ -190,7 +190,7 @@ describe('Bilgisi kayıttan dolan formlar (4877 D5)', () => {
     }
     expect((await kart('KF-21')).getByRole('link', { name: YERLER['KF-21'] }).getAttribute('href')).toBe('/proses/kontrol-plani');
     const k19 = await kart('KF-19');
-    expect(k19.getByText(/Etiket: Etiket Merkezi/)).toBeTruthy();
+    expect(k19.getByText('Etiket: Etiket Merkezi')).toBeTruthy();
     expect(k19.getByText('Karar: gelen malzemede Giriş kontrolü, hatalı parçada Hatalı parçalar, ötekilerde Uygunsuzluklar')).toBeTruthy();
     expect(k19.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/kalite-merkezi/giris-kontrolu', '/kalite-merkezi/hatali-parcalar', '/kalite-merkezi/uygunsuzluklar']);
     expect((await kart('KF-08')).getByRole('button', { name: /Doldur/ })).toBeTruthy();
@@ -278,12 +278,29 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
     expect(stok.queryByRole('button') !== null).toBe(durum === 500);
   });
 
+  it('lot alanı tanınmayan kayıtta numaranın kayıttan alınması söylenir', async () => {
+    const { istekler } = ac([{ ...ESKI, dsl: '# Etiket\nDurum\nSeri no', veri: { '0_0': 'KABUL', '0_1': 'S-1' } }], () => cevap(LOT));
+    expect((await goruntule()).getByText("Lot no okunamadı, kayıttaki numarayı Stok'ta arayın")).toBeTruthy();
+    expect(istekler).toEqual([]);
+  });
+
   it('okunamayan durum yeniden okunur', async () => {
     let n = 0;
     ac([ESKI], () => (n++ === 0 ? cevap({ kod: 'SUNUCU', mesaj: 'Deneme hata' }, 500) : cevap(LOT)));
     const stok = await goruntule();
     fireEvent.click(await stok.findByRole('button', { name: 'Yeniden dene' }));
     expect(await stok.findAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('pencere yeniden açılınca stok yeniden okunur, eski cevap gösterilmez', async () => {
+    let n = 0;
+    const { istekler } = ac([ESKI], () => (n++ === 0 ? cevap(LOT) : cevap({ ...LOT, bakiyeler: [{ id: 3, kaliteDurumu: 'red', miktar: '40.000' }] })));
+    expect(await (await goruntule()).findAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Stokta şimdi' })).toBeNull());
+    const stok = await goruntule();
+    expect((await stok.findAllByRole('listitem')).map((l) => l.textContent)).toEqual(['RED40 adet']);
+    expect(istekler).toHaveLength(2);
   });
 
   it('okuma sürerken alınan baskı ve HTML stok durumu taşımaz; cevap gelince tek istekle pencerede görünür', async () => {
@@ -324,11 +341,21 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
     await waitFor(() => expect(bekleyen).toHaveLength(1));
     fireEvent.click(within(screen.getByText('Deneme İkinci').closest('tr') as HTMLElement).getByRole('button', { name: /Görüntüle/ }));
     const stok = within(screen.getByRole('region', { name: 'Stokta şimdi' }));
-    expect(stok.getByText("Lot no okunamadı, kayıttaki numarayı Stok'ta arayın")).toBeTruthy();
+    expect(stok.getByText("Kayıtta lot no yazmıyor; parça no ile Stok'ta arayın")).toBeTruthy();
     bekleyen[0]!(cevap(LOT));
     await new Promise((t) => { setTimeout(t, 20); });
     expect(stok.queryByRole('listitem')).toBeNull();
     expect(istekler).toHaveLength(1);
+  });
+
+  it('onayı geri alma penceresi içeriğin değişmeyeceğini söyler; öteki formda düzenlenebileceğini', async () => {
+    kmAc('formlar', MUHENDIS, { frm: [{ ...ESKI, durum: 'Onaylandı' }] });
+    fireEvent.click((await satir()).getByRole('button', { name: /Onayı geri al/ }));
+    expect(await screen.findByText(/^Form taslağa döner; içeriği değişmez, olduğu gibi yeniden onaya gönderilir\. Onayı geri alan/)).toBeTruthy();
+    cleanup(); vi.unstubAllGlobals();
+    kmAc('formlar', MUHENDIS, { frm: [kayit('Onaylandı')] });
+    fireEvent.click((await satir()).getByRole('button', { name: /Onayı geri al/ }));
+    expect(await screen.findByText(/^Form taslağa döner ve yeniden düzenlenebilir\./)).toBeTruthy();
   });
 
   it('listede Düzenle yoktur, öteki kapanan formda vardır; yanıtsız maddesi olsa da olduğu gibi onaya gider', async () => {

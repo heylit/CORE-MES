@@ -62,7 +62,8 @@ function KapananYer({ f }: { f: KapananForm }) {
   const kararYerleri = (f.karar ?? []).filter((k) => gorur(k.islem as Islem));
   return (
     <>
-      <p className="tc-km3-kart-metin">Yeni kayıt açılmaz, eskileri aşağıda okunur. {f.karar ? `Etiket: ${f.yer}` : `Yerine:${acar ? '' : ` ${f.yer}`}`}</p>
+      <p className="tc-km3-kart-metin">Yeni kayıt açılmaz, eskileri aşağıda okunur.{f.karar ? '' : ` Yerine:${acar ? '' : ` ${f.yer}`}`}</p>
+      {f.karar && <p className="tc-km3-kart-metin">Etiket: {f.yer}</p>}
       {f.karar && <p className="tc-km3-kart-metin">Karar: {f.karar.map((k) => `${k.ne} ${k.yer}`).join(', ')}</p>}
       {(acar || kararYerleri.length > 0) && (
         <div className="tc-km3-eylemler">
