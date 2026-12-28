@@ -107,7 +107,7 @@ export const BOLUMLER: readonly Bolum[] = [
     { anahtar: 'logo-ambar', ad: 'Logo ambarları', sozcukler: 'depo eşleme', ekran: 'logo' },
   ] },
   { anahtar: 'smartes', ad: 'SmartES', simge: 'bolt', grup: 'Sistem', aciklama: 'Makinelerden gelen üretim, duruş ve alarm bilgisi.', konular: [
-    { anahtar: 'smartes-genel', ad: 'Bağlantı ve gönderim', sozcukler: 'mes makine iş emri', ayarlar: ['smartes.baglanti', 'smartes.gonderim-kipi', 'smartes.is-emri-senkronu', 'smartes.sure-gonderimi', 'smartes.tanim-gonderimi', 'smartes.proje-gonderimi', 'smartes.yeni-emir-sahibi', 'smartes.devralinan-guncelleme'] },
+    { anahtar: 'smartes-genel', ad: 'Bağlantı ve gönderim', sozcukler: 'mes makine iş emri', ayarlar: ['smartes.baglanti', 'smartes.gonderim-kipi', 'smartes.is-emri-senkronu', 'smartes.sure-gonderimi', 'smartes.tanim-gonderimi', 'smartes.proje-gonderimi', 'smartes.yeni-emir-sahibi', 'smartes.devralinan-guncelleme', 'smartes.bekletme-yansitma'] },
     { anahtar: 'smartes-okuma', ad: 'Okuma ve sayım', sozcukler: 'sıklık duruş alarm oee', ayarlar: ['smartes.makine-okumasi', 'smartes.kalite-ambar-okumasi', 'smartes.sayim-aktarimi', 'smartes.sayim-yazimi', 'smartes.eslenmemis-kisi'], ileri: ['smartes.is-emri-durumu-sikligi', 'smartes.durus-sikligi', 'smartes.alarm-sikligi', 'smartes.ilerleme-sikligi', 'smartes.hesap-sikligi', 'smartes.liste-sikligi'] },
     { anahtar: 'smartes-durum', ad: 'Durum ve kod eşlemeleri', sozcukler: 'eşleme alarm duruş listesi', ekran: 'smartes' },
   ] },

@@ -16,7 +16,7 @@ import './smartes.css';
 type Emir = GidenEmirleriCevabi['emirler'][number];
 type Adim = Emir['adimlar'][number];
 
-const GONDERILMEZ = { 'esleme-yok': 'İstasyon eşli değil', 'adim-disi': 'Gönderilmez', 'baglanti-kapali': 'Bağlantı kapalı', 'core-adimi': 'CORE\'da sayılır' } as const;
+const GONDERILMEZ = { 'esleme-yok': 'İstasyon eşli değil', 'adim-disi': 'Gönderilmez', 'baglanti-kapali': 'Bağlantı kapalı', beklemede: 'Emir beklemede', 'core-adimi': 'CORE\'da sayılır' } as const;
 
 function adimDurumu(a: Adim): { metin: string; ton: RozetTonu } {
   if (a.durum === 'gonderildi') return a.kapandi ? { metin: 'Kapatıldı', ton: 'pasif' } : { metin: 'Gönderildi', ton: 'tamam' };
@@ -26,6 +26,7 @@ function adimDurumu(a: Adim): { metin: string; ton: RozetTonu } {
   if (a.durum === 'proje-bekliyor') return { metin: 'Proje açılıyor', ton: 'bilgi' };
   if (a.durum === 'durdu') return { metin: 'Eylem gerekli', ton: 'hata' };
   if (a.durum === 'acik-kaldi') return { metin: 'SmartES\'te açık kaldı', ton: 'uyari' };
+  if (a.durum === 'pasif') return { metin: 'SmartES\'te pasif', ton: 'pasif' };
   if (a.durum === 'kopuk') return { metin: 'Bağı koparıldı', ton: 'pasif' };
   if (a.durum === 'smartesten') return { metin: 'SmartES\'ten', ton: 'bilgi' };
   return { metin: a.gonderilmez === null ? YOK : GONDERILMEZ[a.gonderilmez], ton: 'pasif' };

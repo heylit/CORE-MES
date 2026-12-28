@@ -1390,6 +1390,7 @@ export type {
 // Dinleyiciler kendini kaydeder; çağrı sayım olayıyla aynı yönde kurulur (modül döngüsü olmaz).
 export {
   emirAcildiDinle,
+  emirBekletmesiDegistiDinle,
   emirBirlestiDinle,
   emirBittiDinle,
   emirBolunduDinle,
