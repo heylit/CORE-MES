@@ -138,13 +138,18 @@ describe('5381 stok: birleşme operasyonuna tablodan giriş (gerçek PostgreSQL)
     assert.deepEqual(k.bekleyen.map((x) => x.opNo), [20, 30], 'birleşme kayınca sonraki operasyon da parçayı bekler');
   });
 
-  test('K21: son operasyonda birleşme kayamaz: kutuyla adet yazılır, operasyon açık kalır; adet değiştirmeden bitirme reddedilir', async () => {
-    const e = await bekleyenli(['m', 'm']);
-    const { y } = await yaz(govde([{ isEmriId: e.ie[1]!, saglam: t(null, 9), hurda: t(null, 0), bitir: true }], uretenle()));
-    assert.equal(y.bitirilen, 0);
-    assert.match(y.uyarilar.join(' '), new RegExp(`OP 20 açık kalacak: Bu adımda birleşecek parti henüz gelmedi; adım parti gelmeden bitirilemez\\. Beklenen: ${await emirNo(e.id)}/1\\.`));
-    assert.deepEqual((await sayilar(e.id))[1], [9, null, 9, 0, 'calisiyor']);
-    await reddedilir(govde([await bitirme(e.id, e.ie[1]!)]), 409, /adım parti gelmeden bitirilemez\. Beklenen: /);
+  test('K21, 5439: son operasyon da beklemeden biter: adetle birlikte ya da sonradan; bekleyen parça bu operasyonu kendi kolunda yapar', async () => {
+    const bitti = async (e: Awaited<ReturnType<typeof bekleyenli>>, uyarilar: readonly string[]) => {
+      assert.ok(uyarilar.includes('OP 20: 9 parça bitti. 1 parça kalite kararı bekliyor; gelirse bu adım devam eder.'), uyarilar.join(' | '));
+      assert.deepEqual([(await sayilar(e.id))[1], (await satir(e.id, e.ie[1]!)).katilacak, (await emir(e.kol)).birlesme], [[9, null, 9, 0, 'tamam'], null, null]);
+    };
+    const a = await bekleyenli(['m', 'm']);
+    const { y } = await yaz(govde([{ isEmriId: a.ie[1]!, saglam: t(null, 9), hurda: t(null, 0), bitir: true }], uretenle()));
+    assert.equal(y.bitirilen, 1);
+    await bitti(a, y.uyarilar);
+    const b = await bekleyenli(['m', 'm']);
+    assert.equal((await yaz(govde([{ isEmriId: b.ie[1]!, saglam: t(null, 9) }], uretenle()))).y.bitirilen, 0, 'kendiliğinden bitmez');
+    await bitti(b, (await yaz(govde([await bitirme(b.id, b.ie[1]!)]))).y.uyarilar);
   });
 
   test('K7, E12: ayar Durdur iken başlamamış operasyona ve fasonun ilk gidişine yazılmaz', async () => {
