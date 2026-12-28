@@ -5,7 +5,20 @@ import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu, TABLO_KATALOGU } from './test-veri.ts';
 
 // Rota tablosunun ekranı: yazılan hücrenin sunucuya giden kayda kadar izi. Sahte sunucu revizyonları, sürümleri ve adım kimliklerini kendisi tutar.
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
+// Ekran kapanınca bekleyen kayıtlar sırayla gönderilir; bitmeden yeni sunucu kurulursa sonraki testin istek listesine düşerler.
+let sonIstekler: readonly unknown[] = [];
+const kayitlarBitsin = async () => {
+  for (let onceki = -1; onceki !== sonIstekler.length;) {
+    onceki = sonIstekler.length;
+    await new Promise((r) => { setTimeout(r, 25); });
+  }
+};
+afterEach(async () => {
+  cleanup();
+  await kayitlarBitsin();
+  vi.unstubAllGlobals();
+  try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ }
+});
 
 const BEKLE = { timeout: 6000 };
 const SURE = 40_000;
@@ -69,6 +82,7 @@ function sunucu(ilk: Rev[], kisi = YONETICI) {
     yazmalar[`POST /rota/revizyonlar/${id}/iptal`] = () => { const r = bul(id)!; s.revler = s.revler.filter((x) => x !== r); return json(200, { id: i, durum: 'iptal', surum: r.surum + 1 }); };
   }
   const istekler = sunucuKur(kisi, { durum: () => json(200, structuredClone(oku())), yazmalar });
+  sonIstekler = istekler;
   const yazilan = () => istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/rota/')).map((i) => i.yol.replace(/^\/rota\/(urunler|revizyonlar)\//, ''));
   const sonGovde = () => (istekler.filter((i) => i.yol.endsWith('/kaydet')).at(-1)!.govde as { adimlar: GidenAdim[] }).adimlar;
   const steps = (id: string) => bul(id)!.data.steps;
