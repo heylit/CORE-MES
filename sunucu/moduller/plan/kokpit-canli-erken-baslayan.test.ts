@@ -166,4 +166,29 @@ describe('plan (gerçek PostgreSQL): planlanandan önce başlayan iş', () => {
       assert.equal((await canliYeri(on)).baslangic, baslama);
     }
   });
+
+  const hamSatir = async (id: number) => (await s().tek<{ baslangic: Date }>('SELECT baslangic FROM plan_yerlesimi WHERE is_emri_id = $1', [id]))!.baslangic.getTime();
+
+  test('sıra taslakta iş başlamadan verildiyse canlıya alınca satır da ekran da başladığı saattedir', async () => {
+    await saatiKur('10:00');
+    const [on, arka] = await kuyruk();
+    const q = await sirala([on, arka]);
+    mock.timers.setTime(Date.now() + 10 * DK);
+    const baslama = Date.now() - DK;
+    await baslat(arka, baslama);
+    await siralananiCanliyaAl(q);
+    assert.equal((await canliYeri(arka)).baslangic, baslama);
+    assert.equal(await hamSatir(arka), baslama);
+  });
+
+  test('iş planlanandan başka tezgâhta sürüyorsa planlandığı tezgâhın satırları üst üste binmez', async () => {
+    await saatiKur('10:00');
+    const [on, arka] = await kuyruk();
+    await baslat(arka, Date.now() - DK);
+    await s().sorgu(`INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama)
+      SELECT uretim_emri_id, id, (SELECT istasyon_id FROM makine WHERE id = $2), $2, (SELECT min(id) FROM kisi), $3 FROM uretim_emirleri_is_emri WHERE id = $1`, [arka, makineler['ES-E1'], new Date(Date.now() - DK)]);
+    await canliAyni(await planla(), 'başka tezgâhta');
+    const satirlar = (await makineninPlani(ortamAl().vt, makineler['ES-D1']!)).filter((x) => x.isEmriId === on || x.isEmriId === arka);
+    for (const [i, x] of satirlar.entries()) if (i > 0) assert.ok(Date.parse(x.baslangic) >= Date.parse(satirlar[i - 1]!.bitis) - DK, JSON.stringify(satirlar));
+  });
 });

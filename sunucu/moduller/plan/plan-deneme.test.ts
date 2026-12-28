@@ -260,6 +260,8 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
     await isEmriDurumu(a1!, 'calisiyor');
     const canliArdil = (await planOku()).yerlesimler.find((x) => x.isEmriId === a2)!;
     p = await taslaktaOner();
+    // Süren iş yalnız elle sıralanınca ileride durur (A4).
+    p = await tamam<PlanCevabi>(c.planlama, 'POST', '/plan/kuyruk/sirala', { taslak: tg(p), kaynak: yer(p, a1!).kaynak, isEmriIdleri: [a1!] });
     // Ardıl canlıdaki yerinde kalır (yalnız başlamış iş kayar): ardılın kendisi taslakta değişmiş sayılmaz.
     await ortam!.sahip.sorgu(
       'UPDATE plan_senaryo_yerlesimi SET baslangic = $3, bitis = $4 WHERE senaryo_id = $1 AND is_emri_id = $2',
