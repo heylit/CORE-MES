@@ -357,6 +357,14 @@ describe('mal kabulde etiket kapısı (3584)', () => {
     expect(rozet()).toBeNull();
   });
 
+  it('5416: satın alma kabulünün uyarısı iletide, uyarı renginde yazar', async () => {
+    const UYARI = 'Araç bu malı almaya gidecek görünüyor (ORN Kamyonet).';
+    ac(false, ['stok.giris', 'etiket-merkezi.bas'], (yol, g) => kodCoz(yol, g) ?? (yol === '/stok/mal-kabul' ? json({ belge: BELGE, hareketIdler: [1], uyarilar: [UYARI] }) : null));
+    await kabulEt();
+    expect(ileti()).toContain(UYARI);
+    expect(document.querySelector('.tc-ie-not[data-uyari], [data-ton="kotu"]')).not.toBeNull();
+  });
+
   it('Y4: malzemesi tanımlı olmayan satırda pencere okutmayı zorunlu söyler; tanımlıda okutma isteğe bağlı', async () => {
     ac(false, ['stok.giris'], (yol, g) => kodCoz(yol, g) ?? (yol.startsWith('/stok/acik-siparis-satirlari') ? json({ satirlar: [satir(31, 'ORN Çubuk', 'hammadde'), satir(32, 'ORN Kalem', 'hammadde', { malzemeId: null })] }) : null));
     await satinAlma(/ORN-S-32/);

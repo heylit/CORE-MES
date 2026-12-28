@@ -255,6 +255,15 @@ describe('gönderim penceresi: yetki, miktar ve hata', () => {
     expect(x.yazilan().map((g) => (g as { adet?: number }).adet)).toEqual([15, 5]);
   });
 
+  it('5432: adet elle değişince "Adet … yapıldı" iletisi kalkar', async () => {
+    const x = await pencereAc(G, ornekGonderim(), { cevaplar: { [`POST ${GONDER}`]: () => json(409, { kod: 'CAKISMA', mesaj: 'Gönderilemedi: 5 adet gönderilebilir.', ayrinti: { hazirAdet: 5 } }) } });
+    x.kim('Firma alır');
+    fireEvent.click(x.dugme('Gönder'));
+    await screen.findByText(/Adet 5 yapıldı/);
+    fireEvent.change(x.alan(), { target: { value: '3' } });
+    expect(screen.queryByText(/yapıldı; yeniden gönderin/)).toBeNull();
+  });
+
   it('5432: hazır parça hiç yoksa pencere eskisi gibi kapanır ve nedeni yazar', async () => {
     const x = await pencereAc(G, ornekGonderim(), { cevaplar: { [`POST ${GONDER}`]: () => json(409, { kod: 'CAKISMA', mesaj: 'Gönderilemedi: gönderilebilecek sağlam parça yok.', ayrinti: { hazirAdet: 0 } }) } });
     x.kim('Firma alır');
