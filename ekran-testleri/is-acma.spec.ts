@@ -11,7 +11,7 @@ const cevap = (id: number, ek: Partial<IsAcmaCevabi> = {}) => isAcmaCevabi.parse
   emir: { ...EMIR, id, surum: 1 }, partiler: [], ekAdim: { yol: 'form', engel: null },
   rework: {
     yol: 'form', engel: null, nedenler: [{ kod: 'ORN-1', ad: 'ORN ölçü dışı' }], kayitlar: [
-      { id: 1, adet: 2, opNo: 20, opAd: 'ORN frezeleme', neden: 'ORN ölçü dışı', karar: null, hedefEmir: { id: 900, emirNo: 'MM-ORN-UZUN-0001/1', surum: 1 }, reworkIsEmriId: 901, adimDolu: false },
+      { id: 1, adet: 2, opNo: 20, opAd: 'ORN frezeleme', neden: 'ORN ölçü dışı', karar: null, hedefEmir: { id: 900, emirNo: 'MM-ORN-UZUN-0001/1', surum: 1 }, reworkIsEmriId: 901, adimDolu: false, oneri: null },
     ],
     adimlar: [{ isEmriId: 1, opNo: 10, ad: 'ORN tornalama', engel: 'Operasyon bitti.' }, { isEmriId: 2, opNo: 20, ad: 'ORN frezeleme', engel: null }],
   }, ...ek,
