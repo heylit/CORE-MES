@@ -32,9 +32,9 @@ const PLAN: OnTalep = {
   kaynak: 'plan', malzeme: { no: 7, kod: 'HM-00007', ad: 'Deneme rulman' }, miktar: 6, birim: 'adet', gerekenTarih: '2026-11-10',
   emirler: ['UE-ORN-11'], stokBilinmiyor: false, hesap: { eksik: 6, siparis: 0, talep: 0, yoksayilan: 0 },
 };
-async function ac() {
+async function ac(liste: readonly Talebim[] = LISTE) {
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
-    if (adres.includes('/satin-alma-taleplerim?')) return json(200, { talepler: LISTE, toplam: LISTE.length } satisfies TaleplerimCevabi);
+    if (adres.includes('/satin-alma-taleplerim?')) return json(200, { talepler: [...liste], toplam: liste.length } satisfies TaleplerimCevabi);
     if (adres.includes('/satin-alma-on-talepleri')) return json(200, { onTalepler: [PLAN], yoksayilanlar: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -68,6 +68,20 @@ describe('5449 Termin tarihi sütunu', () => {
     expect(ust(2).querySelector('td[data-sutun="termin"] [title="İhtiyaçtan 6 gün sonra"]')).toBeTruthy();
   });
 
+  it('siparişi verilmiş ama teslim günü yazılmamış kalem siparişsiz sayılmaz; termini olmadığı yazar, gelmişte yazmaz', async () => {
+    const iki = [kalem('ORN mil', { siparisTermini: '2027-01-10' }), kalem('ORN burç')];
+    await ac([talep(1, { kalemler: iki }), talep(2, { durum: 'teslim_alindi', kalemler: iki }), talep(3, { durum: 'onayda', kalemler: iki }), talep(4, { kalemler: [kalem('ORN burç')] })]);
+    expect([1, 2, 3, 4].map((n) => hucre(ust(n), 'termin'))).toEqual(['10.01.20271 kalemin termini yok', '10.01.2027', '10.01.20271/2 siparişte', '—Girilmemiş']);
+  });
+
+  it('talebin termini beklenen kalemindir, gelen kalemin günü ve gecikmesi ona geçmez; hepsi gelmiş kalemde rozet soluktur', async () => {
+    const gelen = kalem('ORN levha', { siparisTermini: '2027-01-14', gelenMiktar: '4' });
+    await ac([talep(1, { kalemler: [gelen, kalem('ORN rulman', { siparisTermini: '2027-01-12' })] }), talep(2, { kalemler: [gelen, kalem('ORN rulman')] }),
+      talep(3, { kalemler: [gelen] }), talep(4, { durum: 'onayda', kalemler: [gelen, kalem('ORN burç')] })]);
+    expect([1, 2, 3, 4].map((n) => hucre(ust(n), 'termin'))).toEqual(['12.01.2027+1 gün', '14.01.20271 kalemin termini yok', '14.01.2027+3 gün', '14.01.20271/2 siparişte']);
+    expect(ust(3).querySelector('td[data-sutun="termin"] .tc-rozet')?.className).toContain('tc-rozet-pasif');
+  });
+
   it('gelmiş talebin gecikmesi kırmızı durmaz', async () => {
     await ac();
     const ton = (n: number) => ust(n).querySelector('td[data-sutun="termin"] .tc-rozet')?.className.match(/tc-rozet-(hata|pasif)/)?.[1];
@@ -91,7 +105,7 @@ describe('5449 Talepler tablosunda açılır kalemler', () => {
     const [levha, rulman, segman] = kalemler() as [HTMLElement, HTMLElement, HTMLElement];
     const oku = (r: HTMLElement) => ['no', 'talep', 'durum', 'ihtiyac', 'termin', 'kalem', 'sebep'].map((s) => hucre(r, s));
     expect(oku(levha)).toEqual(['1. kalem', 'ORN levha4 adet · HM-ORN-21', 'Siparişte', '11.01.2027', '08.01.2027', '', '']);
-    expect(oku(rulman)).toEqual(['2. kalem', 'ORN rulman 620440 adet', 'Siparişte', '11.01.2027', '14.01.2027+3 gün', '15 geldi', 'UE-ORN-3']);
+    expect(oku(rulman)).toEqual(['2. kalem', 'ORN rulman 620440 adet, 15 geldi', 'Siparişte', '11.01.2027', '14.01.2027+3 gün', '', 'UE-ORN-3']);
     expect(oku(segman), 'kalemin kendi ihtiyaç günü').toEqual(['3. kalem', 'ORN segman4 adet', 'Siparişte', '18.01.2027', '15.01.20272 firmada', '', '']);
     expect(hucre(rulman, 'eden'), 'talebe ait bilgi kalemde yinelenmez').toBe('');
     fireEvent.click(ok(ust(1)));
@@ -127,6 +141,45 @@ describe('5449 Talepler tablosunda açılır kalemler', () => {
     expect(kalemler()).toHaveLength(LISTE.reduce((n, t) => n + t.kalemler.length, 0));
     sec('Kalemleri kapat');
     expect(kalemler()).toEqual([]);
+  });
+
+  it('çok talebin kalemi eşleşince hiçbiri kendiliğinden açılmaz; toplu açma da yüzden çok talepte uyarır', async () => {
+    const cok = (n: number) => Array.from({ length: n }, (_, i) => talep(i + 1, { olusturma: '2026-10-01T08:00:00Z', kalemler: [kalem('ORN pul')] }));
+    await ac(cok(20));
+    ara('pul');
+    await waitFor(() => { expect(kalemler()).toHaveLength(20); });
+    cleanup();
+    await ac(cok(21));
+    ara('pul');
+    await waitFor(() => { expect(satirlar()).toHaveLength(21); });
+    expect(kalemler()).toEqual([]);
+    fireEvent.click(ok(ust(21)));
+    expect(kalemler()).toHaveLength(1);
+    cleanup();
+    await ac(cok(101));
+    fireEvent.click(screen.getByRole('button', { name: 'Kalemleri aç', hidden: true }));
+    expect(kalemler()).toEqual([]);
+    expect(await screen.findByText(/En çok 100 talebin kalemleri/)).toBeTruthy();
+    // Az talepte açılan kalemler, arama silinip liste uzayınca açık kalmaz.
+    ara('ORN-5');
+    await waitFor(() => { expect(satirlar()).toHaveLength(11); });
+    fireEvent.click(screen.getByRole('button', { name: 'Kalemleri aç', hidden: true }));
+    expect(kalemler()).toHaveLength(11);
+    ara('');
+    await waitFor(() => { expect(satirlar(), '101 talep ve ön talep').toHaveLength(102); });
+    expect(kalemler()).toEqual([]);
+  });
+
+  it('aranan talep başka durumdaysa kaç tane olduğu yazar, düğmesi hepsinde gösterir', async () => {
+    await ac();
+    fireEvent.click(screen.getByRole('button', { name: /^İptal/ }));
+    ara('rulman 6204');
+    expect(await screen.findByText('Bu durumda yok; öteki durumlarda 1 tane var.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hepsinde göster' }));
+    await waitFor(() => { expect(adlar()).toContain('ORN rulman 6204'); });
+    ara('böyle bir şey yok');
+    expect(await screen.findByText('Bu süzgeçle talep yok.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hepsinde göster' })).toBeNull();
   });
 
   it('telefonda arama talebi açmaz, bulduğu kalemi kısa kayda yazar; termin ve rozeti kapalı kayıtta görünür', async () => {

@@ -181,6 +181,10 @@ export function TalepDurumu({ t }: { t: Talebim }) {
   return <span className="sa-tl-durum" title={beklemeIpucu(i)}><Rozet ton={i.ton}>{i.metin}</Rozet>{i.bekleyenGun !== null && <span className="sa-talep-not">{beklemeMetni(i.bekleyenGun)}</span>}</span>;
 }
 
+// Kalemleri birlikte açılan en çok talep: aramayla kendiliğinden ve menüden.
+const KENDILIGINDEN_ACILAN = 20;
+const TOPLU_ACILAN = 100;
+
 export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukleniyor, gelmeyen = HEPSI_GELDI, durum, durumYaz, sec, cevir, yoksay, birlestir }: {
   talepler: readonly Talebim[]; onTalepler: readonly OnTalep[]; yukleniyor: boolean; sec: (t: Talebim) => void;
   gelmeyen?: ReadonlySet<TalepKaynagi>;
@@ -225,7 +229,10 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const aranan = (x: TalepSatiri) => (x.tur === 'logo' ? aramaAlani(logoAramasi(x.b), [logoCsv('durum', x.b)])
     : x.tur === 'on' ? aramaAlani(onTalepAramasi(x.o), [onBaslik(x.o), 'Ön talep', SEBEP_ADI[x.o.kaynak]])
       : aramaAlani(talepAramasi(x.t, acilisGunu(x.t)), talepteYazan(x.t)));
-  const satirlar = kapsamda.filter((x) => uyar(x, durum) && (kaynak === '' || kaynagi(x) === kaynak) && (sozcukler.length === 0 || aramadaVar(sozcukler, aranan(x))));
+  const aramayaUyar = (x: TalepSatiri) => (kaynak === '' || kaynagi(x) === kaynak) && (sozcukler.length === 0 || aramadaVar(sozcukler, aranan(x)));
+  const satirlar = kapsamda.filter((x) => uyar(x, durum) && aramayaUyar(x));
+  // Aranan talep başka durumdaysa kişi "böyle talep yok" sanmasın.
+  const baskaDurumda = sozcukler.length > 0 && satirlar.length === 0 ? kapsamda.filter(aramayaUyar).length : 0;
   // "Benim"de yalnız kişinin kendi talepleri sayılır; öteki kaynakların eksiği o sayıyı değiştirmez.
   const bilinir = (l: readonly TalepKaynagi[]) => !l.some((k) => gelmeyen.has(k) && (kapsam === 'herkes' || k === 'talep'));
   const say = (d: Durum): number | null => (!bilinir(DURUM_KAYNAKLARI[d]) ? null : d === 'logo-gecmis' ? logoVerisi?.senkronOncesi ?? 0 : kapsamda.filter((x) => uyar(x, d)).length);
@@ -339,7 +346,10 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const elleAcilan = elle.ara === ara ? elle.satir : null;
   // Telefonda açılan kayıt uzundur, eşleşen kalem ekranın altında kalır: orada açılmaz, kısa kayda yazılır.
   const telefon = useTelefon();
-  const acikMi = (k: string) => elleAcilan?.get(k) ?? (elle.hepsi || (!telefon && eslesen.has(k)));
+  // İlk harfler çok talebin kalemiyle eşleşir; hepsi açılsa binlerce satır çizilir ve yazmak yavaşlar.
+  const kendiliginden = !telefon && eslesen.size <= KENDILIGINDEN_ACILAN;
+  const hepsiAcik = elle.hepsi && satirlar.length <= TOPLU_ACILAN;
+  const acikMi = (k: string) => elleAcilan?.get(k) ?? (hepsiAcik || (kendiliginden && eslesen.has(k)));
   const acikSatir = {
     acik: new Set(izgara.satirlar.map(satirAnahtari).filter(acikMi)),
     degistir: (k: string) => { elleYaz({ ara, hepsi: elle.hepsi, satir: new Map(elleAcilan ?? []).set(k, !acikMi(k)) }); },
@@ -379,16 +389,20 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
       ) : <Tablo
         etiket="Talepler" kip={toplu && durum !== 'logo-eksik' ? 'kaydir' : 'kayit'} kisa={kisaTalep(logoBilgisi, (t) => [...eslesen.get(t.id) ?? []])} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={satirAnahtari} yukleniyor={yukleniyor} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} {...(toplu ? { toplu } : {})}
-        bosMesaj={!bilinir(DURUM_KAYNAKLARI[durum]) ? (gelmeyen.has('talep') ? 'Talepler gösterilemiyor.' : 'Gelen kısımda bu süzgece uyan talep yok.') : izgara.suzuluyor ? 'Sütun süzgecine uyan talep yok.' : 'Bu süzgeçle talep yok.'}
+        bosMesaj={!bilinir(DURUM_KAYNAKLARI[durum]) ? (gelmeyen.has('talep') ? 'Talepler gösterilemiyor.' : 'Gelen kısımda bu süzgece uyan talep yok.') : izgara.suzuluyor ? 'Sütun süzgecine uyan talep yok.' : baskaDurumda > 0 ? `Bu durumda yok; öteki durumlarda ${String(baskaDurumda)} tane var.` : 'Bu süzgeçle talep yok.'}
+        bosEylem={baskaDurumda > 0 ? <Dugme simge="search" onClick={() => { durumYaz('hepsi'); }}>Hepsinde göster</Dugme> : undefined}
         serit={(x) => (x.tur === 'on' ? null : x.tur === 'logo' ? BEKLEYEN_HALI[x.b.hal].ton : bekleyenIzin(x.t) > 0 ? 'uyari' : x.t.durum === 'iptal' ? 'pasif' : x.t.oncelik === 'acil' ? 'hata' : x.t.durum === 'onayda' ? 'uyari' : null)}
         satirSec={ac} altSatirlar={kalemSatirlari} acikSatir={acikSatir}
         satirTuru={(x) => (kalemSatiriMi(x) ? (kalemEslesti(x) ? 'kalem eslesen' : 'kalem') : undefined)}
         arac={{
-          arama: { deger: ara, degistir: (d) => { araYaz(d); elleYaz({ ara: d, hepsi: elle.hepsi, satir: new Map() }); }, yerTutucu: 'Talep, proje, kalem, kişi, emir, sipariş no' },
+          arama: { deger: ara, degistir: (d) => { araYaz(d); elleYaz({ ara: d, hepsi: elle.hepsi, satir: new Map() }); }, yerTutucu: 'Talep, proje, kalem, kişi, emir, sipariş' },
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: durumlar },
           sol: <><FiltreCipleri etiket="Kimin" secenekler={kapsamlar} secili={kapsam} sec={kapsamYaz} /><KaynakSuzgeci dardaPencerede secili={kaynak} sec={kaynakYaz} /></>,
           csv: { ad: 'talepler' },
-          secenekler: [{ anahtar: 'kalemler', baslik: elle.hepsi ? 'Kalemleri kapat' : 'Kalemleri aç', simge: 'layers', sec: () => { elleYaz({ ara, hepsi: !elle.hepsi, satir: new Map() }); } }],
+          secenekler: [{ anahtar: 'kalemler', baslik: hepsiAcik ? 'Kalemleri kapat' : 'Kalemleri aç', simge: 'layers', sec: () => {
+            if (!hepsiAcik && satirlar.length > TOPLU_ACILAN) bildir('uyari', `En çok ${String(TOPLU_ACILAN)} talebin kalemleri birlikte açılır; önce arayın ya da süzün.`);
+            else elleYaz({ ara, hepsi: !hepsiAcik, satir: new Map() });
+          } }],
           gorunum: izgara.gorunum,
         }}
       />}

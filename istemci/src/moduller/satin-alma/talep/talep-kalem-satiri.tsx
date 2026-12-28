@@ -18,7 +18,7 @@ function GecRozeti({ gun, metin, geldi }: { gun: number; metin: string; geldi: b
 export function TalepGecikmesi({ t }: { t: Talebim }) {
   const n = talepTermini(t);
   const metin = n === null ? null : gecikmeMetni(t, n);
-  return n === null || n.gecGun === null || metin === null ? null : <GecRozeti gun={n.gecGun} metin={metin} geldi={t.durum === 'teslim_alindi'} />;
+  return n === null || n.gecGun === null || metin === null ? null : <GecRozeti gun={n.gecGun} metin={metin} geldi={n.geldi} />;
 }
 export function TerminHucresi({ t }: { t: Talebim }) {
   const n = talepTermini(t);
@@ -28,6 +28,7 @@ export function TerminHucresi({ t }: { t: Talebim }) {
       <span>{tarihMetni(n.gun)}</span>
       <TalepGecikmesi t={t} />
       {n.siparisli < n.kalem && <span className="sa-talep-not">{`${String(n.siparisli)}/${String(n.kalem)} siparişte`}</span>}
+      {n.terminsiz > 0 && <span className="sa-talep-not">{`${String(n.terminsiz)} kalemin termini yok`}</span>}
     </span>
   );
 }
@@ -52,8 +53,7 @@ const HUCRE: Readonly<Record<string, (x: TalepKalemi, t: Talebim) => ReactNode>>
   durum: ({ k }, t) => { const n = kalemNerede(t, k); return <Rozet ton={TON[n.grup]}>{n.metin}</Rozet>; },
   'emir-iptali': ({ k }) => (k.iptalEmirNo ? <Rozet ton="uyari">{`${k.iptalEmirNo} iptal`}</Rozet> : null),
   // Miktar ve kod adın altındadır: sağdaki sütunlara kaydırmadan okunur.
-  talep: ({ k }) => <span className="sa-tl-kalem"><span>{k.ad}</span><span className="sa-talep-not">{[kalemMiktari(k), k.malzeme?.kod].filter(Boolean).join(' · ')}</span></span>,
-  kalem: ({ k }) => gelenKismi(k),
+  talep: ({ k }) => <span className="sa-tl-kalem"><span>{k.ad}</span><span className="sa-talep-not">{[[kalemMiktari(k), gelenKismi(k)].filter(Boolean).join(', '), k.malzeme?.kod].filter(Boolean).join(' · ')}</span></span>,
   ihtiyac: ({ k }, t) => { const g = k.ihtiyacTarihi ?? t.ihtiyacTarihi; return g ? tarihMetni(g) : null; },
   termin: ({ k }, t) => <KalemTermini t={t} k={k} />,
   sebep: ({ k }) => k.uretimEmriNo ?? null,

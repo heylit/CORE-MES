@@ -41,6 +41,13 @@ describe('5449 Talepler araması: planda sayılan her alan', () => {
     expect(bulunmayanlar(logoAramasi(LOGO), ['ST-ORN-70', 'LT-ORN-502', 'ORN-K-1', 'levha', 'ORN-K-2 profil', '20.12.2026', '08.01.2027'])).toEqual([]);
   });
 
+  it('ekrandan kopyalanan "kod · ad", virgüllü söz ve gün yazımları bulur; başka gün bulmaz', () => {
+    const { uygulanan: _u, ...yalin } = TALEP.kalemler[0]!;
+    const kaynak = talepAramasi({ ...TALEP, kalemler: [{ ...yalin, uygulanan: null, fasonAdim: null }] }, '2026-10-09');
+    expect(bulunmayanlar(kaynak, ['HM-00731 · ORN çubuk', 'çubuk, parlak', '6.5.2027', '06/05/2027', '06.05.2027', '06.05', '05.2027'])).toEqual([]);
+    expect(['HM-00731 · rulman', 'çubuk, rulman', '7.5.2027', '6/6/2027', '4.2.2027'].filter((s) => bulunur(kaynak, s))).toEqual([]);
+  });
+
   it('bir alanda bulunan söz öteki kayıtta bulunmaz', () => {
     expect(bulunur(logoAramasi(LOGO), 'rulman')).toBe(false);
     expect(bulunur(onTalepAramasi(FASONDAN), 'müşteri')).toBe(false);
