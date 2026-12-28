@@ -51,7 +51,7 @@ async function ac({ makine = false, talimat = false, madde = null, uyari = false
     if (kisiKarti && a.endsWith('/oturum/cihaz')) return cevap({ ortak: true, id: 1, ad: 'Deneme tableti', profil: 'istasyon' });
     if (a.endsWith('/alisma-kisi-karti')) { kayitlar.push('kişi izi'); await dur(izSure()); return cevap({ kayitId: 1 }); }
     if (a.endsWith('/63/talimat-atlama')) { kayitlar.push('atlama'); return cevap({ kayitId: 1 }); }
-    if (oku && /\/uretim-emirleri\/63$/.test(a)) return cevap({ adimlar: madde === null ? [] : [MADDE] });
+    if (oku && /\/uretim-emirleri\/63(\?isEmriId=\d+)?$/.test(a)) return cevap({ adimlar: madde === null ? [] : [MADDE] });
     return asil(adres, istek);
   });
   arkonAc('/uretim-terminali');

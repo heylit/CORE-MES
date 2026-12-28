@@ -182,13 +182,16 @@ export const adimKanitiGirdisi = z.object({
   secim: z.string().trim().min(1).max(AZAMI_KANIT_SECIMI).optional(),
   foto: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 }).strict().refine((k) => k.olcum !== undefined || k.secim !== undefined || k.foto !== undefined, { message: 'Kanıt boş olamaz.' });
-export const adimTamamlaGovdesi = z.object({ tamam: z.boolean(), kanit: adimKanitiGirdisi.optional() }).strict();
+// İş emri terminalde açık olan operasyondur; göndermeyen eski ekranda emrin sıradaki operasyonu kullanılır.
+export const adimTamamlaGovdesi = z.object({ tamam: z.boolean(), kanit: adimKanitiGirdisi.optional(), isEmriId: KIMLIK.optional() }).strict();
+export const emirAyrintiSorgusu = z.object({ isEmriId: z.coerce.number<number>().int().positive().max(TAM_SAYI_UST).optional() });
 export const adimNotuGovdesi = z.object({ metin: z.string().trim().min(1).max(AZAMI_ADIM_NOTU) }).strict();
 // 3338-4 a: zorunlu talimat eksikken "Yine de başlat / bitir" (sapma kartı a). Atlanan maddeler bu emrin adım kimlikleridir; adları sunucu okur.
 export const TALIMAT_ATLAMA_EYLEMLERI = ['baslat', 'bitir'] as const;
 export const talimatAtlamaGovdesi = z.object({
   eylem: z.enum(TALIMAT_ATLAMA_EYLEMLERI),
   adimIdler: z.array(KIMLIK).min(1).max(50),
+  isEmriId: KIMLIK.optional(),
 }).strict();
 export const talimatAtlamaCevabi = z.object({ kayitId: KIMLIK });
 // 3968 a: terminaldeki "Okudum, anladım"; talimat sürümü iş emrinden okunur (istemci göndermez).

@@ -54,7 +54,7 @@ async function emirliAc(page: Page, git: (yol: string) => Promise<void>, buyuk =
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   await page.route('**/api/adimli-emirler/9904/adim-durumu/terminal', (r) => r.fulfill({ json: ADIMLAR }));
   await page.route('**/api/adimli-emirler/9904/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
-  await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/uretim-emirleri/9904*', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route(/\/api\/stok\/teslim-kutusu(\?.*)?$/, async (r) => {
     const c = await r.fetch(); const j = await c.json().catch(() => ({})) as { istasyonlar?: { kod: string }[]; gelenler?: unknown[] };
     return r.fulfill({ response: c, json: { ...j, istasyonlar: [...(j.istasyonlar ?? []).filter((i) => i.kod !== 'ORN-TORNA-1'), SEPET.istasyon], gelenler: j.gelenler ?? [] } });

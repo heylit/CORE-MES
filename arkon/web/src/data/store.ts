@@ -755,11 +755,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     async cagriEkiplerim(): Promise<CagriEkiplerim> {
       try { return cagriEkipleriniAl(await api('GET', '/cagri-ekiplerim')); } catch { return null; }
     },
-    /** CORE emrinin talimat adımları; işaret CORE'a yazılır, dönen liste doğruluk kaynağıdır */
-    async tmiAdimlari(emirId: number): Promise<TmiAdim[]> { return (await api('GET', '/tmi-adimlar/' + emirId)) || []; },
-    async tmiAdimIsaretle(emirId: number, adimId: number, tamam: boolean, kanit?: TmiKanit): Promise<TmiAdim[]> { return api('POST', '/tmi-adimlar/' + emirId + '/' + adimId, kanit ? { tamam, kanit } : { tamam }); },
+    /** açık operasyonun talimat adımları (iş emri yoksa emrin); işaret CORE'a yazılır, dönen liste doğruluk kaynağıdır */
+    async tmiAdimlari(emirId: number, isEmriId: number | null): Promise<TmiAdim[]> { return (await api('GET', '/tmi-adimlar/' + emirId + (isEmriId === null ? '' : '?isEmriId=' + isEmriId))) || []; },
+    async tmiAdimIsaretle(emirId: number, isEmriId: number | null, adimId: number, tamam: boolean, kanit?: TmiKanit): Promise<TmiAdim[]> { return api('POST', '/tmi-adimlar/' + emirId + '/' + adimId, { tamam, ...(kanit ? { kanit } : {}), ...(isEmriId === null ? {} : { isEmriId }) }); },
     /** 3338-4 a: zorunlu talimat eksikken "Yine de başlat / bitir" CORE'da adımın geçmişine yazılır */
-    async tmiTalimatAtlama(emirId: number, eylem: 'baslat' | 'bitir', adimIdler: number[]): Promise<{ kayitId: number }> { return api('POST', '/tmi-talimat-atlama/' + emirId, { eylem, adimIdler }); },
+    async tmiTalimatAtlama(emirId: number, isEmriId: number | null, eylem: 'baslat' | 'bitir', adimIdler: number[]): Promise<{ kayitId: number }> { return api('POST', '/tmi-talimat-atlama/' + emirId, { eylem, adimIdler, ...(isEmriId === null ? {} : { isEmriId }) }); },
     /** 3968 a: terminalde "Okudum, anladım"; kayıt Reçete ve Rota'nın okuma defterindedir */
     async tmiTalimatOkundu(emirId: number, isEmriId: number): Promise<{ isEmriId: number; surum: number }> { return api('POST', '/tmi-talimat-okundu/' + emirId, { isEmriId }); },
     /** başlatmadan önce girdi istasyonda mı (kart #1289); eksikse CORE istek açar ve Malzeme · Teslim panelini açar */
