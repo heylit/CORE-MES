@@ -40,6 +40,7 @@ import {
   KARTSIZ_BASLATMA,
   type ReceteGirdisi,
   adetMiktari,
+  type GirdiPayi,
   adimKalanIhtiyaci,
   baslatmaEksikUyarisi,
   baslatmaEksikleri,
@@ -195,7 +196,7 @@ export async function uretimHazirligi(db: Db, k: Kullanici, g: UretimHazirligiGo
 // girdiler gibi gösterir; depodan istenmez, bulunduğu istasyondan teslimle alınır. İlk adımda, taşınan stoklanmıyorsa ya da adımın
 // kendi girdisiyle aynı kartsa yoktur (o kart girdi satırında zaten görünür).
 // ustten (5019): parça üst emirden gelir; stokta bulunmasa da adım başlar ve sayılır.
-export interface TasinanGirdi { malzemeId: number; statuId: number | null; birAdet: bigint; ustten?: true }
+export interface TasinanGirdi { malzemeId: number; statuId: number | null; birAdet: bigint; pay: GirdiPayi; ustten?: true }
 // Dallı emirde (1348 a) birleştirme adımına her dalın parçası ayrı gelir; dal başına önceki parça gelmez.
 export async function tasinanGirdileri(
   db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number,
@@ -206,7 +207,7 @@ export async function tasinanGirdileri(
     const l: TasinanGirdi[] = [];
     for (const p of dalli.gelenler) {
       if (bilgi.girdiler.some((g) => g.malzemeNo === p.malzemeId) || !(await stoklanir(p.malzemeId))) continue;
-      l.push({ malzemeId: p.malzemeId, statuId: p.statuId, birAdet: adetMiktari(oranliAdet(1000n, p.oran), p.miktar, p.bolen), ...(p.miras === undefined ? {} : { ustten: true as const }) });
+      l.push({ malzemeId: p.malzemeId, statuId: p.statuId, birAdet: adetMiktari(oranliAdet(1000n, p.oran), p.miktar, p.bolen), pay: { miktar: p.miktar, bolen: p.bolen, oran: p.oran }, ...(p.miras === undefined ? {} : { ustten: true as const }) });
     }
     return l;
   }
@@ -215,7 +216,7 @@ export async function tasinanGirdileri(
   if (!(await stoklanir(tasinan.malzemeNo))) return [];
   const statuId = tasinanStatusu === null || (await cikti(oncekiOpNo)) !== null ? null : await tasinanStatusu(db, { malzemeNo, opNo: oncekiOpNo, uretimEmriId });
   if (statuId === 'acilmamis') return [];
-  return [{ malzemeId: tasinan.malzemeNo, statuId, birAdet: adetMiktari(1000n, tasinan.miktar, tasinan.bolen) }];
+  return [{ malzemeId: tasinan.malzemeNo, statuId, birAdet: adetMiktari(1000n, tasinan.miktar, tasinan.bolen), pay: { miktar: tasinan.miktar, bolen: tasinan.bolen } }];
 }
 // 4755: hatalı parçanın kalite ve rework adımı stoktan parça düşmez ve hâlini değiştirmez; parça hatalı adımın girdisi olarak durur ve oradan
 // tekrar adımına gider. Bu adımda parça aranırsa hatalı adımın hiç oluşmamış çıktısı aranır ve başka işin aynı hâldeki parçası önerilir.
