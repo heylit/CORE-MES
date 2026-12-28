@@ -38,6 +38,7 @@ export function parcaNotu(p: Parca): string {
   if (k.tur === 'teslim') {
     if (p.eylem === 'al') return `${k.t.kaynak.ad ?? k.t.kaynak.kod} gönderdi`;
     const hedef = k.t.hedef.ad ?? k.t.hedef.kod;
+    if (p.eylem === 'geri-al') return `Yeri: ${hedef}`;
     return k.t.durum === 'red' ? `${hedef} almadı${k.t.redNedeni ? `: ${k.t.redNedeni}` : ''}` : `${hedef} henüz almadı`;
   }
   if (k.tur === 'girdi') {

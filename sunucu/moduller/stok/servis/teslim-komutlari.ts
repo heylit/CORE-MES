@@ -37,6 +37,8 @@ import {
   KARTSIZ_TESLIM,
   binde,
   bindenMetin,
+  birakilanKaliteEngeli,
+  birakmaGeriAlEngeli,
   hedefAdimEngeli,
   istegeKalan,
   istekGecisEngeli,
@@ -378,8 +380,13 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   return kartliCevap(await teslimOku(db, id), acilan);
 }
 // Kişinin elle gönderimi. Üretim akışından düzeltme (`akis`) adımın çıktısını taşır, sorulmaz.
-export const elleGonder = (db: Db, k: Kullanici, g: TeslimGonderGovdesi): Promise<TeslimCevabi> =>
-  baskaIsiSorarak(db, g.baskaIsOnayi, 'gonder', (soru) => teslimGonder(db, k, g, false, false, g.akis === undefined ? soru : null));
+export async function elleGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi): Promise<TeslimCevabi> {
+  if (g.akis === undefined && 'istasyonId' in g.kaynak && 'konumId' in g.hedef) {
+    const engel = birakilanKaliteEngeli({ kalite: g.kaliteDurumu ?? 'serbest', hedefTuru: (await sorgular.konumBul(db, Number(g.hedef.konumId)))?.tur ?? null, birak: g.birak === true });
+    if (engel) throw dogrulama(engel, 'kaliteDurumu');
+  }
+  return baskaIsiSorarak(db, g.baskaIsOnayi, 'gonder', (soru) => teslimGonder(db, k, g, false, false, g.akis === undefined ? soru : null));
+}
 // 3619: yoldaki teslimi alacak taraf, teslimi gerçekten alabilenlerdir (teslim-al ucu stok.istek, teslimAlaniDenetle kapsam ya da
 // stok.transfer ister): alıcı kişi belliyse yalnız o; hedef istasyonsa ona bugün atanmış, iş merkezi kapsamı tutan ve stok.istek taşıyanlar;
 // hedef depoysa stok.istek ve stok.transfer taşıyanlar. Depo dalında yönetici rolünü taşıyan alınmaz: yönetici bütün işlemleri taşıdığı
@@ -642,5 +649,37 @@ export async function teslimIptal(db: Db, k: Kullanici, id: number, g: { surum: 
     varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
   });
   await geriDonenTeslim(db, k.id, t, { durum: 'iptal', redNedeni: null });
+  return teslimOku(db, id);
+}
+const GERI_ALINDI = 'Bırakan geri aldı';
+// Bırakılan parçanın teslimi kapanmıştır; geri alma ters yönde ikinci teslim yazar, ilk kayıt durur. İtiraz iadesiyle aynı bağı kullanır:
+// etiketin yeniden basılacak payı da aynı yoldan açılır.
+export async function birakilaniGeriAl(db: Db, k: Kullanici, id: number, g: { surum: number }): Promise<TeslimCevabi> {
+  const t = await sorgular.teslimBul(db, id, true);
+  if (!t) throw bulunamadi('Teslim bulunamadı.');
+  if (t.gonderenKisiId !== k.id) throw yetkiYok('Bırakılanı yalnız bırakan geri alır.');
+  const uclar = await sorgular.teslimUclari(db, [t.kaynakKonumId, t.hedefKonumId]);
+  const istasyonu = (konumId: number): number | null => uclar.find((u) => u.konumId === konumId)?.istasyonId ?? null;
+  const engel = birakmaGeriAlEngeli(t, { kaynakIstasyonId: istasyonu(t.kaynakKonumId), hedefIstasyonId: istasyonu(t.hedefKonumId) }, Date.now());
+  if (engel) throw cakisma(engel);
+  await surumluGuncelle({
+    guncelle: () => sorgular.itirazYaz(db, id, g.surum, { neden: GERI_ALINDI, kisiId: k.id }),
+    varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
+  });
+  const miktar = t.alinan ?? t.miktar;
+  await emriStoktanOnceKilitle(db, t.uretimEmriId);
+  const iadeId = await korumali(async () => {
+    // Raf, sevk ya da başka taşıma parçayı götürdüyse istasyona hayali stok dönmez.
+    await serbestDenetle(db, t.malzemeId, t.hedefKonumId, t.partiId, t.statuId, miktar, 'taşınamaz', { hedefKonumId: t.kaynakKonumId }, t.kaliteDurumu, t.uretimEmriId);
+    return teslimYaz(db, {
+      no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi: `itiraz:${t.id}`, malzemeId: t.malzemeId, miktar, partiId: t.partiId, statuId: t.statuId,
+      kaliteDurumu: t.kaliteDurumu, kaynakKonumId: t.hedefKonumId, hedefKonumId: t.kaynakKonumId, uretimEmriId: t.uretimEmriId, istekId: null,
+      aciklama: `${GERI_ALINDI} · ${t.no}`, gonderenKisiId: k.id,
+    });
+  });
+  if (iadeId === null) throw cakisma('Bu bırakma geri alınmış ya da itiraz edilmiş.');
+  await sorgular.iadeBagla(db, t.id, iadeId);
+  const iade = (await sorgular.teslimBul(db, iadeId, true))!;
+  await teslimiKapat(db, k.id, iade, bindenMetin(binde(iade.miktar)), iade.surum, 'miktar');
   return teslimOku(db, id);
 }

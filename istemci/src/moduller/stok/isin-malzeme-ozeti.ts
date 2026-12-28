@@ -24,6 +24,8 @@ export interface IsinMalzemeOzeti {
   hazir: MalzemePayi;
   fason: MalzemePayi;
   burada: MalzemePayi;
+  // 5440: deponun kendi istasyonunda bitti; teslim istenmez.
+  depoda: MalzemePayi;
   belirsiz: MalzemePayi;
   kalite: MalzemePayi;
   edilen: number | null;
@@ -63,9 +65,9 @@ export function isinMalzemeOzeti(c: IsMalzemeleriCevabi, d: IstasyonSepetleriCev
     elde: y?.adetlik ?? null, eksik: y === null ? null : Math.max(0, y.kalanAdet - y.adetlik),
     elden: onceki?.uretenOpNo ?? null,
     bekleyen: durum.eksik > 0 || durum.istendi === 0 ? null : istendi ? 'istendi' : 'yolda',
-    hazir: pay(teslimEdilir), kalite: pay((x) => !teslimeUygun(x)), fason: pay(nedeni('fason')), burada: pay(nedeni('ayni-istasyon')),
+    hazir: pay(teslimEdilir), kalite: pay((x) => !teslimeUygun(x)), fason: pay(nedeni('fason')), burada: pay(nedeni('ayni-istasyon')), depoda: pay((x) => teslimeUygun(x) && x.depoda !== undefined),
     // Hiçbir nedene girmeyen satır da burada sayılır: üretilen parça "yok" diye yazılmaz.
-    belirsiz: pay((x) => teslimeUygun(x) && !teslimEdilir(x) && !nedeni('fason')(x) && !nedeni('ayni-istasyon')(x)),
+    belirsiz: pay((x) => teslimeUygun(x) && !teslimEdilir(x) && x.depoda === undefined && !nedeni('fason')(x) && !nedeni('ayni-istasyon')(x)),
     edilen: adetler.edilenAdet,
   };
 }

@@ -23,8 +23,8 @@ export const useIstasyonSepetleri = (istasyonId: number | null, uretimEmriId: nu
 // Çıkan, burada üretilen parçadır. Teslim alınıp burada bekleyen girdi de istasyonun sepetindedir; işlenmeden gönderilmez, çıkan sayılmaz.
 export const buradaUretilen = (x: Pick<IstasyonSepetiSatiri, 'koken'>): boolean => x.koken !== 'teslim';
 // Teslim et'in açtığı pencerede gönderilecek satır var mı: SepetSatiri'nın "Etiket bas ve teslim et" düğmesiyle aynı koşul.
-export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar' | 'kaliteDurumu'>): boolean =>
-  x.koken === 'uretim' && Number(x.miktar) > 0 && teslimeUygun(x) && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
+export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar' | 'kaliteDurumu' | 'depoda'>): boolean =>
+  x.koken === 'uretim' && x.depoda === undefined && Number(x.miktar) > 0 && teslimeUygun(x) && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
 
 type AdetSatiri = { malzemeId: number; statuId?: number | null | undefined; miktar: string };
 // Terminal tüpleri adet gösterir; sepette kg ya da metre satırı da olabilir, onlar adete katılmaz. Birim işin girdilerinden bilinir

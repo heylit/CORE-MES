@@ -180,7 +180,8 @@ describe('çıkan sepet tek başına (1337 a)', () => {
   });
   it('4475 D7: son adimda da "Etiket bas ve teslim et": yer depodan secilir, secilmeden gitmez; gonderim depo konumuna', async () => {
     const KUTU = { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [], hedefIstasyonlar: [{ id: 3, kod: 'TS3', ad: 'Taşlama 3' }], araAlanlar: [],
-      depoKonumlari: [{ id: 55, kod: 'ORN-ZEMIN-1', ad: 'Örnek zemin 1' }], buradakiIstasyonId: null, harita: null, zemin: null };
+      depoKonumlari: [{ id: 5, kod: 'KABUL', ad: 'Mal kabul alanı' }], buradakiIstasyonId: null, harita: null, zemin: null,
+      sonAdimYerleri: [{ konumId: 5, tur: 'raf', kod: 'KABUL', ad: 'Mal kabul alanı', yer: null }, { konumId: 55, tur: 'zemin', kod: 'ORN-ZEMIN-1', ad: 'Örnek zemin 1', yer: null }] };
     const istekler = sunucuKur(OPERATOR, {
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [{ ...SATIR, sonraki: null, sonrakiYok: 'son-adim' }] }),
       'GET /stok/teslim-kutusu': () => json(200, KUTU),
@@ -189,10 +190,10 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     });
     tek();
     const dugme = await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
-    expect(screen.getByText('Rotanın son adımı: depoya ya da sevke teslim edin.')).toBeTruthy();
+    expect(screen.getByText('Rotanın son adımı: sevkiyat alanına ya da depoya teslim edin.')).toBeTruthy();
     expect(dugme.disabled).toBe(true);
     await secimDugmesiBekle('Teslim yeri');
-    await waitFor(() => expect(secimMetinleri('Teslim yeri')).toEqual(['Depo · Örnek zemin 1 · ORN-ZEMIN-1']));
+    await waitFor(() => expect(secimMetinleri('Teslim yeri')).toEqual(['Depo · Depo rafa koysun · Parça depoya geçer; gözünü depocu seçer', 'Depo · Örnek zemin 1 · ORN-ZEMIN-1']));
     await sec('Teslim yeri', 'k:55');
     fireEvent.change(screen.getByLabelText(/Teslim edilecek adet/), { target: { value: '1' } });
     expect(dugme.disabled).toBe(false);

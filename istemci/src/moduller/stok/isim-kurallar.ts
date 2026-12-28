@@ -3,13 +3,14 @@ import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import { kaliteyeVerilmedi } from '../kalite-merkezi/disari.ts';
 import { acikIstek, eldekiMalzeme, isteMiktari, malzemeYetiyor, yerdenAlinacak } from './is-malzeme-durumu.ts';
 import { fasonIsEmri, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
+import { birakmaGeriAlinir } from './son-adim-yeri.ts';
 
 // İşim ekranının Malzeme ve Gönder içi (4868): dört okuma tek iş görünümüne çevrilir. Satır malzemenin aynı hâldeki parçasıdır (hâl, kalite,
 // miktar) ve en çok bir düğmesi vardır; düğme malzemenin değil parçanındır. Saf: hiçbir şey yazmaz, okumaz.
 type Is = IsMalzemeleriCevabi['isler'][number];
 type Girdi = Is['malzemeler'][number];
 type Onceki = GelecekSepetCevabi['satirlar'][number];
-export type ParcaEylemi = 'al' | 'cek' | 'iste' | 'gonder' | 'geri' | 'geri-cek' | 'bildir' | 'fason-alana';
+export type ParcaEylemi = 'al' | 'cek' | 'iste' | 'gonder' | 'geri' | 'geri-cek' | 'bildir' | 'fason-alana' | 'sevkiyata' | 'geri-al';
 export type ParcaKaynagi =
   | { tur: 'teslim'; t: Teslim }
   | { tur: 'onceki'; x: Onceki }
@@ -31,12 +32,14 @@ export interface IsimGorunumu {
   // Hatalı kaydı olmayan ama kalitenin ayırdığı parça (lot reddi, giriş kontrolü); geri verilmez.
   ayrilan: Parca[];
   alinmadi: Parca[];
+  // Alan beklemeden bırakılmış, süresi dolmadan geri alınabilen.
+  birakilan: Parca[];
   oteki: Parca[];
 }
 export interface IsimVerisi {
   istasyonId: number; uretimEmriId: number | null; opNo: number | null;
   isler: IsMalzemeleriCevabi['isler']; gelenler: readonly Teslim[]; gelecek: GelecekSepetCevabi['satirlar'];
-  sepet: Pick<IstasyonSepetiCevabi, 'emirler' | 'satirlar'>; gonderdiklerim: readonly Teslim[];
+  sepet: Pick<IstasyonSepetiCevabi, 'emirler' | 'satirlar'>; gonderdiklerim: readonly Teslim[]; simdi: number;
 }
 
 const metin = (n: number): string => (Math.round(n * 1000) / 1000).toFixed(3);
@@ -51,6 +54,7 @@ export function gonderParcasi(x: IstasyonSepetiSatiri): Parca {
   if (Number(x.miktar) <= 0) return { ...ortak, miktar: x.yolda, durum: 'Yolda', ton: 'uyari', eylem: null };
   if (x.kaliteDurumu === 'red') return { ...ortak, durum: 'Red', ton: 'hata', eylem: null };
   if (!teslimeUygun(x)) return { ...ortak, durum: 'Karar bekliyor', ton: 'uyari', eylem: null };
+  if (x.depoda !== undefined) return { ...ortak, durum: 'Depoda', ton: 'tamam', eylem: x.depoda.sevkiyatAlani ? 'sevkiyata' : null };
   if (x.sonraki !== null || x.sonrakiYok === 'son-adim') return { ...ortak, durum: 'Hazır', ton: 'tamam', eylem: 'gonder' };
   if (x.sonrakiYok === 'fason') return { ...ortak, durum: 'Fasona gidecek', ton: 'bilgi', eylem: fasonIsEmri(x) === null ? null : 'fason-alana' };
   if (x.sonrakiYok === 'ayni-istasyon') return { ...ortak, durum: 'Burada sürecek', ton: 'bilgi', eylem: null };
@@ -150,6 +154,8 @@ export function isimKur(v: IsimVerisi): IsimGorunumu {
     belirsiz: buraya.filter((t) => t.uretimEmriId === null || (t.uretimEmriId !== v.uretimEmriId && !isliMi(t.uretimEmriId))).map(teslimParcasi),
     alinmadi: v.gonderdiklerim.filter((t) => t.kaynak.istasyonId === v.istasyonId && (t.durum === 'yolda' || t.durum === 'red'))
       .map((t): Parca => ({ anahtar: `g${String(t.id)}`, miktar: t.miktar, durum: t.durum === 'red' ? 'Almadı' : 'Alınmadı', ton: t.durum === 'red' ? 'hata' : 'uyari', eylem: t.durum === 'yolda' ? 'geri-cek' : null, kaynak: { tur: 'teslim', t } })),
+    birakilan: v.gonderdiklerim.filter((t) => t.kaynak.istasyonId === v.istasyonId && birakmaGeriAlinir(t, v.simdi))
+      .map((t): Parca => ({ anahtar: `b${String(t.id)}`, miktar: t.miktar, durum: 'Bırakıldı', ton: 'tamam', eylem: 'geri-al', kaynak: { tur: 'teslim', t } })),
   };
 }
 

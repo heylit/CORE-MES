@@ -207,6 +207,15 @@ export const kabuldekiLotlar = (db: Db, sinir: number, depoIstasyonlari: readonl
                           AND t.kapanis >= b.konuma_gelis ORDER BY t.kapanis DESC, t.id DESC LIMIT 1) tz ON true
     WHERE (k.tur = 'kabul' OR tz.no IS NOT NULL OR (k.tur = 'istasyon' AND k.istasyon_id = ANY($2::int[]))) AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar - COALESCE(y.m, 0) > 0
     ORDER BY b.konuma_gelis DESC NULLS LAST, b.id DESC LIMIT $1`, [sinir, depoIstasyonlari]);
+// 5440: verilen bakiyelerden, bugünkü yerine bir istasyondan teslimle gelenlerin istasyonu (son teslim).
+export const bakiyelerinIstasyonu = (db: Db, idler: readonly number[]): Promise<{ id: number; istasyonId: number; birakildi: boolean }[]> => idler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `SELECT id, istasyon AS "istasyonId", birakildi FROM (
+     SELECT DISTINCT ON (b.id) b.id::int AS id, kk.istasyon_id AS istasyon, t.kapatan_kisi_id = t.gonderen_kisi_id AS birakildi FROM stok_bakiye b
+       JOIN stok_teslim t ON t.hedef_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id AND t.parti_id IS NOT DISTINCT FROM b.parti_id
+        AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.durum = 'teslim' AND t.kapanis >= b.konuma_gelis
+       JOIN stok_konum kk ON kk.id = t.kaynak_konum_id
+      WHERE b.id = ANY($1::bigint[]) ORDER BY b.id, t.kapanis DESC, t.id DESC) x
+    WHERE istasyon IS NOT NULL`, [[...idler]]);
 // 5136: bakiyeyi bugünkü yerine getiren: teslimle geldiyse gönderen, yoksa geliş anındaki hareketi yazan (mal kabul eden, taşıyan).
 export const bakiyeGetirenleri = (db: Db, idler: readonly number[]): Promise<{ id: number; kisiId: number | null }[]> => db.sorgu(
   // Teslim tek geçişte birleşir: hedef ve kapanışa uyan dizin yok, satır başına arama teslim sayısıyla yavaşlar.

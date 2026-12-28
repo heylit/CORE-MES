@@ -45,7 +45,8 @@ const cikan = (ek: Partial<IstasyonSepetiSatiri> = {}): IstasyonSepetiSatiri => 
   getiren: null, gelis: null, koken: 'uretim', sonraki: { istasyonId: 5, kod: 'TSV', ad: 'Tesviye', opNo: 30 }, sonrakiYok: null, ...ek,
 });
 const sepetler = (ek: Partial<IstasyonSepetleriCevabi> = {}): IstasyonSepetleriCevabi => ({ istasyon: F2, gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [], ...ek });
-const kutu = (depoKonumlari: TeslimKutusuCevabi['depoKonumlari'] = []): TeslimKutusuCevabi => ({
+const kutu = (depoKonumlari: TeslimKutusuCevabi['depoKonumlari'] = [], sonAdimYerleri: TeslimKutusuCevabi['sonAdimYerleri'] = []): TeslimKutusuCevabi => ({
+  sonAdimYerleri,
   gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [F2], hedefIstasyonlar: [F2], depoKonumlari, araAlanlar: [], buradakiIstasyonId: 4, harita: null, zemin: null,
 });
 const girdi = (ek: Partial<IsMalzemeleriCevabi['isler'][number]['malzemeler'][number]> = {}): IsMalzemeleriCevabi['isler'][number]['malzemeler'][number] => ({
@@ -186,15 +187,15 @@ describe('4704 kart okutma ekranı', () => {
     expect(kapat).not.toHaveBeenCalled();
   });
 
-  it('son adım bitti: depo yeri seçilir, seçilen depoya teslim edilir', async () => {
+  it('son adım bitti: yer seçilir, seçilen yere bırakılır', async () => {
     const { istekler } = ciz(kart(emir({ adimlar: [KESIM, { ...FREZE, durum: 'tamam', biten: 20 }] })), {
-      'GET /stok/teslim-kutusu': () => json(200, kutu([{ id: 801, kod: 'MD-1', ad: 'Mamul deposu' }, { id: 802, kod: 'SVK', ad: 'Sevk alanı' }])),
+      'GET /stok/teslim-kutusu': () => json(200, kutu([], [{ konumId: 90, tur: 'sevkiyat', kod: 'ORN-SVK', ad: 'Sevkiyat alanı', yer: 'ORN-B1 L2-M3' }, { konumId: 5, tur: 'raf', kod: 'KABUL', ad: 'Mal kabul alanı', yer: null }])),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'son-adim' })] })), 'POST /stok/teslimler/gonder': () => json(200, { teslim: gelen(700, '8') }),
     });
-    fireEvent.change(await screen.findByLabelText('Depo yeri'), { target: { value: '802' } });
+    fireEvent.change(await screen.findByLabelText('Teslim yeri'), { target: { value: 'k:5' } });
     fireEvent.click(screen.getByRole('button', { name: /Teslim et: 8 adet/ }));
     await onayla();
-    await waitFor(() => expect(yazilanlar(/gonder$/, istekler)[0]?.govde).toMatchObject({ hedef: { konumId: 802 } }));
+    await waitFor(() => expect(yazilanlar(/gonder$/, istekler)[0]?.govde).toMatchObject({ hedef: { konumId: 5 }, birak: true }));
   });
 
   it('aynı istasyonda iki açılabilir adım: iki düğme; ikincisi kendi iş emrini açar', async () => {
