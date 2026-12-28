@@ -5,6 +5,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { istekFormunuReferansaUyarla, TEKLIF_TALEBI_REFERANSI } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import { TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import { kalemVadesi } from '#paylasilan/teklif-kosulu.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
@@ -190,6 +191,12 @@ export const ILETILER = {
   parcaliGrup: 'Güncelleme talebi açık olan talepte kalemler bölünerek onaya gönderilemez.',
   parcaliLogo: "Logo'ya gitmiş talepte kalemler bölünemez.",
   parcaliSiparis: 'Siparişi olan talepte kalemler bölünemez.',
+  kismiHepsi: 'En az bir kalem onaylanmalı. Hiçbiri uygun değilse talebi reddedin.',
+  kismiKalemYok: 'Geri dönecek kalem bu talepte yok.',
+  kismiBirlesik: 'Birleşik talebin kalemleri ayrı ayrı onaylanamaz; bütününü onaylayın ya da reddedin.',
+  kismiGrup: 'Güncelleme talebi açık olan talebin kalemleri ayrı ayrı onaylanamaz; bütününü onaylayın ya da reddedin.',
+  kismiLogo: "Logo'ya gitmiş talebin kalemleri ayrı ayrı onaylanamaz; bütününü onaylayın ya da reddedin.",
+  kismiSiparis: 'Siparişi olan talebin kalemleri ayrı ayrı onaylanamaz; bütününü onaylayın ya da reddedin.',
   birlesmeKalemSiniri: 'Birleşik talep en çok 200 kalem taşır.',
   dortGoz: 'Kararı veren kişi o kararı onaylayamaz.',
   onayKademesi: 'Bu tutardaki kararı onaylama basamağınız yetmiyor.',
@@ -476,8 +483,8 @@ const sirali = <T>(l: readonly T[], anahtar: (x: T) => string): T[] => [...l].so
 export const satinAlmaIzi = (t: TalepYazimi): string => {
   // Karar verenin adı sunucunun çıkışa kattığı salt okunur alandır; karşılaştırmaya girerse her onay kaydı satın alma işi sayılır.
   // Öbür alanlar tek tek sayılmaz: karara sonradan eklenen alan sayılmayı unutursa yetkisiz değiştirilebilir olurdu.
-  // Sabit kur, faiz ve kur kilidi de sunucunundur (1096 a): istemcinin değeri yok sayılır, karşılaştırmaya girmez.
-  const { kararVerenAdi: _salt, kurKilidi: _kilit, sabitKurlar: _kur, ...karar } = (t.karar ?? {}) as NonNullable<TalepYazimi['karar']> & { kararVerenAdi?: unknown };
+  // Sabit kur, faiz ve kur kilidi de sunucunundur (1096 a): istemcinin değeri yok sayılır, karşılaştırmaya girmez. Gönderim anındaki öneri de öyledir.
+  const { kararVerenAdi: _salt, kurKilidi: _kilit, sabitKurlar: _kur, oneriler: _oneri, ...karar } = (t.karar ?? {}) as NonNullable<TalepYazimi['karar']> & { kararVerenAdi?: unknown };
   const k = t.karar === null ? null : {
     ...karar,
     bolunme: sirali(karar.bolunme, (b) => b.kalemId),
@@ -646,7 +653,9 @@ export function kilittenSonraOnayliMi(kilit: string | null, onaylar: readonly Pi
 }
 
 // 1099 a: satır ayrıntısını (iskonto, termin, en az miktar) bilmeyen ekran o alanları göndermez; gönderilmeyen alan saklananı korur.
-type FiyatAyrintisi = Pick<TalepYazimi['teklifler'][number]['fiyatlar'][number], 'iskontoYuzdesi' | 'terminGun' | 'enAzMiktar' | 'basamaklar'>;
+type FiyatAyrintisi = Pick<TalepYazimi['teklifler'][number]['fiyatlar'][number], 'iskontoYuzdesi' | 'terminGun' | 'enAzMiktar' | 'vadeGun' | 'teslimSekli' | 'basamaklar'>;
+// Genelle aynı değer kaleme yazılmaz: genel değişince kalem de onunla değişir.
+const geneldenFarkli = <T extends number | string>(kalem: T | null, genel: T): T | null => (kalem === genel ? null : kalem);
 export function kalemAyrintisiniKoru<T extends Pick<TalepYazimi, 'teklifler'>>(eski: Pick<TalepYazimi, 'teklifler'> | null, yeni: T): T {
   const eskiler = new Map((eski?.teklifler ?? []).flatMap((q) => q.fiyatlar.map((f) => [`${q.id}/${f.kalemId}`, f] as const)));
   const eskiTeklif = new Map((eski?.teklifler ?? []).map((q) => [q.id, q] as const));
@@ -664,6 +673,7 @@ export function kalemAyrintisiniKoru<T extends Pick<TalepYazimi, 'teklifler'>>(e
         const o = eskiler.get(`${q.id}/${f.kalemId}`);
         // Basamakları bilmeyen ekran (gönderilmeyen alan) kaydedince kademeli fiyat silinmez; boş liste siler.
         return { ...f, iskontoYuzdesi: al(f.iskontoYuzdesi, o, 'iskontoYuzdesi'), terminGun: al(f.terminGun, o, 'terminGun'), enAzMiktar: al(f.enAzMiktar, o, 'enAzMiktar'),
+          vadeGun: geneldenFarkli(al(f.vadeGun, o, 'vadeGun'), q.vadeGun), teslimSekli: geneldenFarkli(al(f.teslimSekli, o, 'teslimSekli')?.trim() || null, q.teslimSekli),
           basamaklar: f.basamaklar ?? o?.basamaklar ?? [],
           // 3437 a: alternatifi bilmeyen ekran kaydedince teklif edilen alternatif silinmez; null siler. Sonucu sunucu yeniden yazar.
           alternatif: f.alternatif !== undefined ? f.alternatif : o?.alternatif ?? null, alternatifSonucu: o?.alternatifSonucu ?? null };
@@ -802,7 +812,7 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
     'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
     'POST /satin-alma-talepleri/:id/siparis-onerisi-karari', 'POST /satin-alma-talepleri/:id/talep-onayi',
     // 4557: fiyat kararının onayı/reti; kaydet yolunun onay kuralları (vekaletle karar, dört göz, kademe) aynen işler.
-    'POST /satin-alma-talepleri/:id/karar-onayi',
+    'POST /satin-alma-talepleri/:id/karar-onayi', 'POST /satin-alma-talepleri/:id/kismi-onay',
     // Logo alış belgeleri ve içerikleri (okuma; Risk k1 bilgi satırı: vekil aralıkta fiyatlı görür).
     'GET /logo/belge-durumlari', 'GET /logo/belge-ara', 'GET /logo/belge-arama-durumu', 'GET /logo/belge-icerigi-durumu', 'GET /logo/belge-icerigi/:tur/:ref',
     // Logo aynası (4423) ve sayfalı satırları (4515): Logo'daki siparişlerin salt okunur listesi; aynı okuma.
@@ -897,7 +907,7 @@ export function fiyatsizGorunum<T extends FiyatsizAlanlar>(t: T, kisiId: number)
   return {
     ...t,
     teklifler: teklifler as unknown as T['teklifler'],
-    karar: t.karar === null ? null : { ...t.karar, gerekce: '', ogrenilenler: '', sabitKurlar: [] },
+    karar: t.karar === null ? null : { ...t.karar, gerekce: '', ogrenilenler: '', sabitKurlar: [], oneriler: [] },
     senaryolar: [],
     onaylar: t.onaylar.map((o) => ({ ...o, notlar: '', oneri: null })),
     hareketler: t.hareketler.filter((h) => h.kisiId === kisiId),
@@ -1536,7 +1546,9 @@ export function odemePlaniHedefi(t: Pick<Talep, 'durum' | 'teklifler' | 'karar'>
 export interface OdemeKosulu {
   toplam: string; avans: string; kalan: string; vadeGun: number; siparisTarihi: string | null; beklenenTeslim: string | null; malKabul?: string | null;
   vadeBaslangici?: 'teslim' | 'siparis'; partiler?: readonly { gun: string; oran: string }[]; tamTeslim?: boolean;
-  kapali?: boolean; satirlar?: readonly { mal: string; miktar: string; teslim: string }[]; masraf?: string;
+  kapali?: boolean; masraf?: string;
+  // Vade, beklenen teslim ve gün başına teslim yalnız kalemlerin vadesi farklıysa okunur.
+  satirlar?: readonly { mal: string; miktar: string; teslim: string; vadeGun?: number | null; beklenenTeslim?: string | null; partiler?: readonly { gun: string; miktar: string }[] }[];
   // Teklifin ödeme yöntemi; belirtilmediyse plan banka ile dolar.
   odemeYontemi?: OdemeYontemi | null;
 }
@@ -1592,6 +1604,41 @@ export function vadeDilimleri(k: Pick<OdemeKosulu, 'siparisTarihi' | 'beklenenTe
   if (kalan > 1e-9) dilimler.push({ gun: k.beklenenTeslim ?? baslangic, pay: kalan });
   return dilimler;
 }
+// Kalemlerin vadesi farklıysa kalan ödeme kalem kalem dağılır: her kalemin payı kendi teslim günlerine ve kendi vadesine düşer. Masraf
+// genel vadede, malın teslim oranıyla dağılır. Kapatılan siparişte pay gerçekleşen değerdir; gelmeyen kalemin satırı kalmaz.
+// Kuruş birikerek yuvarlanır: toplam tam tutar, eksi satır çıkmaz.
+const kalemVadesiAyriMi = (k: OdemeKosulu): boolean => (k.satirlar ?? []).some((s) => kalemVadesi(k, s) !== k.vadeGun);
+function kalemVadeleriyleDagit(k: OdemeKosulu, kalanKurus: bigint, bugun: string, gunEkle: (tarih: string, gun: number) => string): Map<string, bigint> {
+  const paylar = new Map<string, number>();
+  const ekle = (deger: number, vadeGun: number, dilimler: readonly { gun: string; pay: number }[]) => {
+    for (const d of dilimler) {
+      const vade = gunEkle(d.gun, vadeGun);
+      paylar.set(vade, (paylar.get(vade) ?? 0) + deger * d.pay);
+    }
+  };
+  for (const s of k.satirlar ?? []) {
+    const [mal, miktar, teslim] = [Number(s.mal), Number(s.miktar), Number(s.teslim)];
+    const alinan = k.kapali === true ? teslim : miktar;
+    if (!(mal > 0) || !(alinan > 0) || !(miktar > 0)) continue;
+    ekle(mal * (alinan / miktar), kalemVadesi(k, s), vadeDilimleri({
+      siparisTarihi: k.siparisTarihi, beklenenTeslim: s.beklenenTeslim ?? k.beklenenTeslim, vadeBaslangici: k.vadeBaslangici ?? 'teslim',
+      partiler: (s.partiler ?? []).map((p) => ({ gun: p.gun, oran: String(Number(p.miktar) / alinan) })), tamTeslim: k.kapali === true || teslim >= miktar,
+    }, bugun));
+  }
+  const masraf = Number(k.masraf ?? '0');
+  if (masraf > 0) ekle(masraf, k.vadeGun, vadeDilimleri(k, bugun));
+  const sirali = [...paylar].sort(([a], [b]) => a.localeCompare(b));
+  const toplam = sirali.reduce((t, [, x]) => t + x, 0);
+  const gunler = new Map<string, bigint>();
+  let birikim = 0, yazilan = 0n;
+  sirali.forEach(([vade, x], i) => {
+    birikim += x;
+    const buraya = i === sirali.length - 1 ? kalanKurus : BigInt(Math.round(Number(kalanKurus) * Math.min(1, birikim / toplam)));
+    gunler.set(vade, buraya - yazilan);
+    yazilan = buraya;
+  });
+  return gunler;
+}
 export function kdvEkle(tutar: string, oran: string): string {
   const kurus = tamSayiya(tutar) / 10n ** BigInt(OLCEK - 2);
   const c = kurus * (10_000n + tamSayiya(oran) / 10n ** BigInt(OLCEK - 2));
@@ -1611,11 +1658,18 @@ export function varsayilanOdemePlani(kosul: OdemeKosulu, bugun: string, kdvOrani
   const plan: { tur: 'avans' | 'vade'; vade: string; yontem: OdemeYontemi; tutar: string }[] = [];
   if (ondalikKiyas(avans, '0') > 0) plan.push({ tur: 'avans', vade: baslangic, yontem, tutar: avans });
   if (ondalikKiyas(kalan, '0') <= 0) return plan;
+  const kalanKurus = tamSayiya(kalan) / 10n ** BigInt(OLCEK - 2);
+  const gunler = kalemVadesiAyriMi(k) ? kalemVadeleriyleDagit(k, kalanKurus, bugun, gunEkle) : tekVadeyleDagit(k, kalanKurus, bugun, gunEkle);
+  for (const [vade, kurus] of [...gunler].sort(([a], [b]) => a.localeCompare(b))) {
+    if (kurus > 0n) plan.push({ tur: 'vade', vade, yontem, tutar: ondalikMetni(kurus * 10n ** BigInt(OLCEK - 2)) });
+  }
+  return plan;
+}
+function tekVadeyleDagit(k: OdemeKosulu, kalanKurus: bigint, bugun: string, gunEkle: (tarih: string, gun: number) => string): Map<string, bigint> {
   // Parti bilgisi gelmeyen çağıran (eski kurgu) son mal kabul gününü tek satır kullanır.
   const dilimler = k.partiler === undefined && k.vadeBaslangici === undefined
-    ? [{ gun: k.malKabul ?? k.beklenenTeslim ?? baslangic, pay: 1 }]
+    ? [{ gun: k.malKabul ?? k.beklenenTeslim ?? k.siparisTarihi ?? bugun, pay: 1 }]
     : vadeDilimleri(k, bugun);
-  const kalanKurus = tamSayiya(kalan) / 10n ** BigInt(OLCEK - 2);
   const gunler = new Map<string, bigint>();
   let dagitilan = 0n;
   dilimler.forEach((d, i) => {
@@ -1624,10 +1678,7 @@ export function varsayilanOdemePlani(kosul: OdemeKosulu, bugun: string, kdvOrani
     const vade = gunEkle(d.gun, k.vadeGun);
     gunler.set(vade, (gunler.get(vade) ?? 0n) + kurus);
   });
-  for (const [vade, kurus] of [...gunler].sort(([a], [b]) => a.localeCompare(b))) {
-    if (kurus > 0n) plan.push({ tur: 'vade', vade, yontem, tutar: ondalikMetni(kurus * 10n ** BigInt(OLCEK - 2)) });
-  }
-  return plan;
+  return gunler;
 }
 // Dış operasyon gecikmesi (kart #542; D3 b: dönüş ilk dönüştür). Termin yoksa bilinmez (null). Dönüş geldiyse termini
 // aştığı gün, gelmediyse bugünün termini aştığı gün; zamanında olan 0. Günler İstanbul takvimiyle sayılır.
@@ -2927,16 +2978,34 @@ export function ayirmaReddi(t: Pick<Talep, 'kaynaklar' | 'teklifler' | 'karar'>,
 export function parcaliGonderimReddi(t: Pick<Talep, 'id' | 'durum' | 'kalemler' | 'kaynaklar' | 'birlesme' | 'guncellemeGrubu' | 'karar'>,
   kalanKalemIdleri: readonly string[], karar: { mod: string; teklifId: string | null; bolunme: readonly { kalemId: string }[] }, logoyaGitti: boolean): string | null {
   if (t.durum !== 'degerlendirme') return ILETILER.parcaliDurum;
-  if ((t.kaynaklar ?? []).length > 0 || t.birlesme != null) return ILETILER.parcaliBirlesik;
-  if ((t.guncellemeGrubu ?? []).some((u) => u.id !== t.id && u.durum !== 'iptal')) return ILETILER.parcaliGrup;
-  if (logoyaGitti) return ILETILER.parcaliLogo;
-  if ((t.karar?.siparisler ?? []).length > 0) return ILETILER.parcaliSiparis;
-  const kalemler = new Set(t.kalemler.map((k) => k.id));
-  if (kalanKalemIdleri.some((id) => !kalemler.has(id))) return ILETILER.parcaliKalemYok;
-  if (kalanKalemIdleri.length >= kalemler.size) return ILETILER.parcaliHepsi;
+  const red = ayrilmazlik(t, kalanKalemIdleri, logoyaGitti);
+  if (red !== null) return ILETILER[`parcali${red}`];
   const kalan = new Set(kalanKalemIdleri);
   if (karar.bolunme.some((b) => kalan.has(b.kalemId))) return ILETILER.parcaliKararKalemi;
   return null;
+}
+type AyrilacakTalep = Pick<Talep, 'id' | 'kalemler' | 'kaynaklar' | 'birlesme' | 'guncellemeGrubu' | 'karar'>;
+function ayrilmazlik(t: AyrilacakTalep, ayrilan: readonly string[], logoyaGitti: boolean): 'Birlesik' | 'Grup' | 'Logo' | 'Siparis' | 'KalemYok' | 'Hepsi' | null {
+  if ((t.kaynaklar ?? []).length > 0 || t.birlesme != null) return 'Birlesik';
+  if ((t.guncellemeGrubu ?? []).some((u) => u.id !== t.id && u.durum !== 'iptal')) return 'Grup';
+  if (logoyaGitti) return 'Logo';
+  if ((t.karar?.siparisler ?? []).length > 0) return 'Siparis';
+  const kalemler = new Set(t.kalemler.map((k) => k.id));
+  if (ayrilan.some((id) => !kalemler.has(id))) return 'KalemYok';
+  return ayrilan.length >= kalemler.size ? 'Hepsi' : null;
+}
+export function kismiOnayReddi(t: AyrilacakTalep & Pick<Talep, 'durum' | 'onaylar'>, donen: readonly string[], logoyaGitti: boolean): string | null {
+  if (t.durum !== 'onayda' || t.karar === null || kararGecerliOnayliMi(t)) return ILETILER.kararOnayiSirasi;
+  const red = ayrilmazlik(t, donen, logoyaGitti);
+  if (red !== null) return ILETILER[`kismi${red}`];
+  const kalan = new Set(donen);
+  return t.karar.mod === 'bolunmus' && t.karar.bolunme.every((b) => kalan.has(b.kalemId)) ? ILETILER.kismiHepsi : null;
+}
+// Parçanın eki kök numaradan sayılır (041-2'den ayrılan 041-3 olur); iptal edilen parçanın eki yeniden kullanılmaz. En çok iki hane:
+// köküyle başlayan bağımsız numara (ST-2026 ile ST-2026-041) ek sayılmasın.
+export function siradakiEkliNo(kokNo: string, nolar: readonly string[]): string {
+  const ekler = nolar.flatMap((no) => (no.startsWith(`${kokNo}-`) && /^\d{1,2}$/.test(no.slice(kokNo.length + 1)) ? [Number(no.slice(kokNo.length + 1))] : []));
+  return `${kokNo}-${String(Math.max(1, ...ekler) + 1)}`;
 }
 
 // Birleşik talepte kaynaktan gelen kalem genel kayıtla silinmez; ayırmayla kaynağına döner.

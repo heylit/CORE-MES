@@ -11,6 +11,7 @@ import {
 } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SATIN_ALMA_BELGE_TURLERI, SatinAlmaBelgesiKagidiCevabi, TeklifFormuKaydetYazimi, TeklifFormuMetinleri, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import type { KalemBagiCikisi, SartnameEkiCevabi, Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { kalemKosulSatirlari, odemeMetni, teklifVadeleri } from '#paylasilan/teklif-kosulu.ts';
 import { pdfArkasinaEkle, pdfSayfaSayisi } from '#paylasilan/pdf/pdf-ekle.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { kurumLogosuOku } from '../ayarlar/disari.ts';
@@ -234,28 +235,31 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
   const iskonto = (sayi(q.iskontoYuzdesi) ?? 0) / 100;
   const fiyat = new Map(q.fiyatlar.map((f) => [f.kalemId, f]));
   const termin = new Map((t.kalemTerminleri ?? []).map((x) => [x.kalemId, x.ihtiyacTarihi]));
+  const nakliye = q.nakliyeDahil ? 0 : sayi(q.nakliye) ?? 0;
+  const digerMasraf = belgeMasrafi(sayi(q.digerMasraf), q.baskaMasraf);
+  const vadeler = teklifVadeleri(q, new Set(siparis.satirlar.map((s) => s.kalemId)));
+  const masrafVar = nakliye > 0 || digerMasraf !== null;
+  const vadeFarkli = vadeler.length > 1 || (masrafVar && vadeler[0] !== q.vadeGun);
   const kalemler = siparis.satirlar.map((s) => {
     const it = t.kalemler.find((x) => x.id === s.kalemId);
     const teklifSatiri = fiyat.get(s.kalemId);
     const f = teklifSatiri === undefined ? null : etkinBirimFiyat(teklifSatiri, Number(s.miktar));
     return {
       ...sartnameli(t.kalemBaglari?.find((x) => x.kalemId === s.kalemId)?.fason),
-      ad: it?.ad ?? '', kod: it?.ozellik ?? '', ek: [...kalemEkleri(t, s.kalemId, s.parcaRevizyonu ?? null), s.notlar ?? ''].filter((x) => x.trim() !== ''),
-      miktar: sayi(s.miktar), birim: s.birim, net: f === null ? null : f * (1 - iskonto),
+      ad: it?.ad ?? '', kod: it?.ozellik ?? '', ek: [...kalemEkleri(t, s.kalemId, s.parcaRevizyonu ?? null), ...kalemKosulSatirlari(q, teklifSatiri, vadeFarkli), s.notlar ?? ''].filter((x) => x.trim() !== ''),
+      miktar: sayi(s.miktar), birim: s.birim, net: f === null ? null : f * (1 - (sayi(teklifSatiri?.iskontoYuzdesi ?? null) ?? 0) / 100) * (1 - iskonto),
       teslim: s.beklenenTeslim || siparis.beklenenTeslim || termin.get(s.kalemId) || t.ihtiyacTarihi || '',
     };
   });
-  const nakliye = q.nakliyeDahil ? 0 : sayi(q.nakliye) ?? 0;
   const kdv = sayi(siparis.kdvOrani ?? null) ?? sayi(siparis.genelKdvOrani ?? null) ?? sayi(ayar.kdvOrani);
   const onay = t.onaylar.at(-1);
-  const avans = sayi(q.avansYuzdesi) ?? 0;
-  const odeme = !q.vadeGun && !avans ? 'Peşin' : avans >= 100 ? '%100 avans' : `${avans ? `%${String(Math.round(avans))} avans, kalan ` : ''}${q.vadeGun ? `${String(q.vadeGun)} gün vade` : 'peşin'}`;
+  const odeme = odemeMetni(sayi(q.avansYuzdesi) ?? 0, q.vadeGun, vadeler, masrafVar);
   return {
     siparisNo: siparis.no ?? null, siparisTarihi: siparis.siparisTarihi ?? '', rfqNo: t.rfqNo ?? null, talepNo: t.no,
     tedarikci: { ad: ted.ad || q.tedarikciAdi, kod: ted.kod ?? '', eposta: ted.eposta },
     veren: { kurum: kurum.unvan, birim: 'Satın Alma', hazirlayan: t.karar?.kararVerenAdi ?? '', eposta: kurum.eposta },
     odeme, paraBirimi: q.paraBirimi, teslimYeri: siparis.teslimYeri || ayar.teslimYeri, not: siparis.tedarikciNotu ?? '',
-    kalemler, nakliye: nakliye > 0 ? nakliye : null, digerMasraf: belgeMasrafi(sayi(q.digerMasraf), q.baskaMasraf), kdvOrani: kdv,
+    kalemler, nakliye: nakliye > 0 ? nakliye : null, digerMasraf, kdvOrani: kdv,
     onaylayan: onay?.sonuc === 'onay' ? { ad: onay.kisiAdi ?? '', tarih: belgeTarihi(tesisGunu(Date.parse(onay.zaman))), saat: tesisSaati(Date.parse(onay.zaman)).slice(11) } : null,
   };
 }
