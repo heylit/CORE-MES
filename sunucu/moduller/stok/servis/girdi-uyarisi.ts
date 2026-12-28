@@ -28,6 +28,7 @@ import {
   dalliTasima,
   tasinanStatusu,
 } from './adim-plani.ts';
+import { girdiMaliUyarisi } from './musteri-mali.ts';
 import { acikRezerveler } from './rezerve.ts';
 import {
   adimParcasininEmirleri,
@@ -41,7 +42,9 @@ import {
 // hiç tanımlı değilse (taşınan da yok) sayım yalnız son adımda ürün girer; tanımlı girdi hiçbir yerde serbest değilse sarf yazılamaz.
 // stokYok: yalnız stok eksikliği sorulur (sayımda; girdisiz uyarısı başlatmada bir kez söylenir).
 export async function uretimGirdiUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: number | null; istasyonId: number; stokYok?: boolean }): Promise<string | null> {
-  const uyarilar = [await girdiStokUyarisi(db, g), await kaliteUyarisi(db, g)].filter((x): x is string => x !== null);
+  const uyarilar = [
+    await girdiStokUyarisi(db, g), await kaliteUyarisi(db, g), g.stokYok === true ? null : await girdiMaliUyarisi(db, g.uretimEmriId, g.isEmriId),
+  ].filter((x): x is string => x !== null);
   return uyarilar.length === 0 ? null : uyarilar.join(' ');
 }
 // 135: red ve karar bekleyen parça üretimde durmaz, operatör her sayımda görür. Adımın parçası (numunedeki gibi) istasyonda red ya da

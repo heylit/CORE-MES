@@ -55,6 +55,7 @@ import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import type { PayNedeni } from '../pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
+import { sahibininEmirleri } from './musteri-mali.ts';
 import { isBitinceAileninEksisiniKapat, kolDonunceEksiyiKapat } from './eksi-kapat.ts';
 import { elleHamBirlestir, elleHamGeriVer, elleHamPaylastir } from './elle-payi.ts';
 import { uretimGirisi } from './giris.ts';
@@ -277,7 +278,9 @@ export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisi
   let eksik = false;
   for (const x of kalkan) {
     const istenen = binde(x.miktar);
-    const bos = await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen);
+    // Kart bu arada başka müşteriye yazılmış olabilir.
+    const verilebilir = (await sahibininEmirleri(db, x.malzemeId, [olay.uretimEmriId], true)).has(olay.uretimEmriId);
+    const bos = verilebilir ? await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen) : 0n;
     const miktar = bos <= 0n ? 0n : bos < istenen ? bos : istenen;
     const kayit = { malzemeId: x.malzemeId, statuId: x.statuId, uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId };
     await sorgular.rezerveKaydiYaz(db, { ...kayit, tur: 'ayir', miktar: x.miktar, neden: BITIS_GERI_ALINDI_NEDENI });

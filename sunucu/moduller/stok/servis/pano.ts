@@ -8,7 +8,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, HareketlerListesi, IsKutusuCevabi, AylikStokDegeriCevabi, StokDegeriCevabi, DegerlemeYontemi, AraCevabi, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { type PartiBelgesi, type SiparisIrsaliyeleriCevabi, type SonParti } from '#paylasilan/sozlesme/stok.ts';
 import { kayitlaraBagliBelgeler, kayittakiBelgeDosyasi } from '../../belge-merkezi/disari.ts';
-import { malzemeAra, malzemeOzeti } from '../../malzemeler/disari.ts';
+import { malzemeAra, malzemeOzeti, musterininKartlari } from '../../malzemeler/disari.ts';
 import { degerlemeKgFiyatlari, malKabulFiyatlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, emirDurumlari, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
@@ -154,16 +154,25 @@ function hurdaAyriDeger(l: readonly { malzemeId: number; toplam: string; hurda: 
   return degerleriTopla([stokDegeri(l.filter((x) => !x.hurda), f.fiyat), stokDegeri(l.filter((x) => x.hurda), f.talas)]);
 }
 
+// Müşterinin malı hiçbir zaman bizim olmadı: değere, fiyatsız kart sayısına ve geçmiş ayların değerine girmez (5459).
+async function musterininMaliniAyir<T extends { malzemeId: number; toplam: string }>(db: Db, l: readonly T[]): Promise<{ kendi: T[]; musteriKarti: number }> {
+  const musterinin = await musterininKartlari(db, l.map((x) => x.malzemeId));
+  return {
+    kendi: l.filter((x) => !musterinin.has(x.malzemeId)),
+    musteriKarti: new Set(l.filter((x) => musterinin.has(x.malzemeId) && binde(x.toplam) > 0n).map((x) => x.malzemeId)).size,
+  };
+}
+
 export async function stokDegeriOku(db: Db, islemler: readonly string[], yontem: DegerlemeYontemi): Promise<StokDegeriCevabi> {
   if (!islemler.includes('finans.oku')) {
-    return { degerGorunur: false, yontem, stokDegeri: null, fiyatsizKart: 0, ayri: { kalite: null, hurda: null, fason: null, yolda: null, diger: null, toplam: null } };
+    return { degerGorunur: false, yontem, stokDegeri: null, fiyatsizKart: 0, musteriKarti: 0, ayri: { kalite: null, hurda: null, fason: null, yolda: null, diger: null, toplam: null } };
   }
-  const gruplar = await sorgular.degerGrubuMalzemeToplamlari(db);
+  const { kendi: gruplar, musteriKarti } = await musterininMaliniAyir(db, await sorgular.degerGrubuMalzemeToplamlari(db));
   const [f] = await degerlemeFiyatlari(db, yontem, gruplar.map((g) => g.malzemeId), [{ son: null, gun: null }]);
   const grup = (g: (typeof gruplar)[number]['grup']) => stokDegeri(gruplar.filter((x) => x.grup === g), g === 'hurda' ? f!.talas : f!.fiyat);
   const d = Object.fromEntries(DEGER_GRUPLARI.map((g) => [g, grup(g)])) as Record<(typeof DEGER_GRUPLARI)[number], ReturnType<typeof stokDegeri>>;
   return {
-    degerGorunur: true, yontem, stokDegeri: d.kullanilabilir.deger, fiyatsizKart: d.kullanilabilir.fiyatsizKart,
+    degerGorunur: true, yontem, stokDegeri: d.kullanilabilir.deger, fiyatsizKart: d.kullanilabilir.fiyatsizKart, musteriKarti,
     ayri: {
       kalite: d.kalite.deger, hurda: d.hurda.deger, fason: d.fason.deger, yolda: d.yolda.deger, diger: d.diger.deger,
       toplam: degerleriTopla(Object.values(d)).deger,
@@ -178,7 +187,9 @@ async function cikisSonAlislari(db: Db, cikislar: readonly { malzemeId: number; 
   const olaylar = await sorgular.degerlemeAlisOlaylari(db, [...new Set(cikislar.map((c) => c.malzemeId))]);
   const fiyat = await malKabulFiyatlari(db, olaylar.map((o) => o.malKabulSatirId));
   const kesimler = alisFiyatlari(olaylar.map((o) => ({ ...o, fiyat: fiyat.get(o.malKabulSatirId) ?? null })), zamanlar);
-  return cikislar.map((c) => ({ miktar: c.miktar, fiyat: kesimler[zamanlar.indexOf(c.zaman)]?.get(c.malzemeId)?.sonAlis ?? null }));
+  // Müşterinin malına bedel ödenmedi: çıkışı bilinmeyen değil, sıfır tutardır; karta fiyat yazılmış olsa da.
+  const musterinin = await musterininKartlari(db, cikislar.map((c) => c.malzemeId));
+  return cikislar.map((c) => ({ miktar: c.miktar, fiyat: musterinin.has(c.malzemeId) ? '0' : kesimler[zamanlar.indexOf(c.zaman)]?.get(c.malzemeId)?.sonAlis ?? null }));
 }
 
 // 2623 a, 2594 b: ayın ('GGGG-AA') emirsiz genel kullanım çıkışlarının tutarı (TL), finansın genel gider "diğer" bileşenine. Fiyat
@@ -220,7 +231,7 @@ export async function aylikStokDegeri(db: Db, islemler: readonly string[], ay: n
   if (!islemler.includes('finans.oku')) return { degerGorunur: false, yontem, aylar: [] };
   const satirlar = await sorgular.aySonuMalzemeToplamlari(db, ay);
   const aylar = [...new Map(satirlar.map((x) => [x.ay, { ay: x.ay, son: x.son, gun: x.son === null ? null : x.gun }])).values()];
-  const kartli = satirlar.flatMap((x) => (x.malzemeId === null || x.toplam === null ? [] : [{ ay: x.ay, malzemeId: x.malzemeId, toplam: x.toplam, hurda: x.hurda === true }]));
+  const { kendi: kartli } = await musterininMaliniAyir(db, satirlar.flatMap((x) => (x.malzemeId === null || x.toplam === null ? [] : [{ ay: x.ay, malzemeId: x.malzemeId, toplam: x.toplam, hurda: x.hurda === true }])));
   const fiyatlar = await degerlemeFiyatlari(db, yontem, kartli.map((x) => x.malzemeId), aylar);
   return {
     degerGorunur: true, yontem,

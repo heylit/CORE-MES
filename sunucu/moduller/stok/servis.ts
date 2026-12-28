@@ -65,3 +65,4 @@ export { fasonHareketiniTeslimleYansit } from './servis/fason-gonderim-teslimi.t
 export { type AyrilabilirParca, ayrilabilirParca, ayrilanBekleyenPartiMi, bekleyeniTutanUygunsuzluklar, type OlcumAyirmasiIstegi, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './servis/olcum-ayirmasi.ts';
 export { hataliSonrakiYerleri, karantinaKarariVeIlerleme, reworkeGonder } from './servis/karar-sonrasi.ts';
 export { hataliIptalEngeli, hataliPayiniAyir, hataliTeslimleriniKilitle, hataliYerleri, kaliteyeTeslimEt, karantinaAlanlari } from './servis/kaliteye-teslim.ts';
+export { musteriMallari } from './servis/musteri-mali.ts';

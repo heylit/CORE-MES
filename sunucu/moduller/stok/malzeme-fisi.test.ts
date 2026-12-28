@@ -533,4 +533,34 @@ describe('stok malzeme fişleri (gerçek PostgreSQL)', () => {
     assert.equal((await istek('yetkisiz', 'GET', '/stok/malzeme-fisleri?tur=mal_kabul')).durum, 403);
     assert.equal((await istek('oturumsuz', 'GET', '/stok/malzeme-fisleri?tur=mal_kabul')).durum, 401);
   });
+
+  test('5459: müşterinin malı fişte görünür, Logo\'ya giden satırlarda yoktur; yalnız onun malı olan fiş gönderilmez', async () => {
+    const [e, yalniz] = [await emir(), await emir()];
+    const [onun, bizim] = [await kart(), await kart()];
+    for (const k of [onun, bizim]) await malKabul(k, '9');
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme malzeme sahibi', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    const sarf = async (k: number, uretimEmriId: number) => assert.equal((await yon('POST', '/stok/cikis', { malzemeId: k, konumId: await konumId('KABUL'), miktar: '2', cikisNedeni: 'uretime_sarf', uretimEmriId })).durum, 200);
+    await sarf(onun, e);
+    await sarf(bizim, e);
+    await sarf(onun, yalniz);
+    const sahibi = (tedarik: string[]) => o().sahip.sorgu(
+      `UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', jsonb_build_object('tedarik', $3::jsonb)) WHERE no = $1`, [onun, firma, JSON.stringify(tedarik)]);
+    const [f, y] = [await emirFisi(e, 'sarf'), await emirFisi(yalniz, 'sarf')];
+    const logo = async () => {
+      const l = await o().vt.tx((db) => logoIcinMalzemeFisleri(db, [f.id, y.id]));
+      return [f.id, y.id].map((id) => l.get(id)!.satirlar.length);
+    };
+    await sahibi(['Satın alma', 'Müşteri malzemesi']);
+    assert.deepEqual(await logo(), [2, 1], 'birlikte seçilen kart bugünkü gibi gider');
+    await sahibi(['Müşteri malzemesi']);
+    assert.deepEqual(await logo(), [1, 0]);
+    assert.deepEqual((await ayrinti(f.id)).satirlar.map((x) => [x.malzemeId, x.musteriMali]).sort((a, b) => Number(a[0]) - Number(b[0])), [[onun, true], [bizim, undefined]]);
+    const sorulan: LogoDurumuSorusu[][] = [];
+    malzemeFisiLogoCozucusu(async (_db, l) => {
+      sorulan.push([...l]);
+      return new Map(l.map((x) => [x.id, { durum: 'bekliyor', gonderimSekli: 'elle', neden: null, kayitNo: null, sonDeneme: null, sonrakiDeneme: null, denemeSayisi: 0, ardisikHata: 0 } satisfies LogoFisBilgisi]));
+    });
+    assert.deepEqual([(await emirFisi(e, 'sarf')).gonderilebilir, (await emirFisi(yalniz, 'sarf')).gonderilebilir], [true, false]);
+    assert.equal(sorulan.flat().find((x) => x.id === y.id)?.satirVar, false);
+  });
 });

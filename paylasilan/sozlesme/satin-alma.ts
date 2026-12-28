@@ -1584,7 +1584,15 @@ export const onTalepSemasi = z.discriminatedUnion('kaynak', [fasonOnTalepSemasi,
 export const yoksayilanOnTalepSemasi = z.object({
   id: z.number().int(), kaynak: z.enum(['fason', 'plan']), baslik: z.string(), neden: z.string(), kisiAdi: z.string().nullable(), zaman: z.string(),
 });
-export const onTalepleriCevabi = z.object({ onTalepler: z.array(onTalepSemasi), yoksayilanlar: z.array(yoksayilanOnTalepSemasi) });
+// Müşterinin göndereceği malzeme: satın alınmaz, eksik burada durur. Plan satırında emirler, "Satın al" sipariş kaleminde sipariş numarası yazar.
+const musteridenBeklenenSemasi = z.object({
+  malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string() }),
+  musteriAdi: z.string().nullable(), miktar: z.number(), birim: z.string(), gerekenTarih: z.string().nullable(), isler: z.array(z.string()),
+});
+export type MusteridenBeklenen = z.output<typeof musteridenBeklenenSemasi>;
+export const onTalepleriCevabi = z.object({
+  onTalepler: z.array(onTalepSemasi), yoksayilanlar: z.array(yoksayilanOnTalepSemasi), musteridenBeklenenler: z.array(musteridenBeklenenSemasi).optional(),
+});
 const yoksayNedeni = z.string().trim().min(1, 'Nedeni yazın.').max(200);
 // Plan ihtiyacında yoksayılan miktar sunucunun o anki hesabıdır; ihtiyaç bunu aşarsa artan kısım yeniden düşer.
 export const onTalepYoksayGovdesi = z.discriminatedUnion('kaynak', [

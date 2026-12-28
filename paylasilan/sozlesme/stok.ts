@@ -589,6 +589,8 @@ export const stokDegeriCevabi = z.object({
   yontem: z.enum(DEGERLEME_YONTEMLERI),
   stokDegeri: ondalikMetinSemasi.nullable(),
   fiyatsizKart: z.number().int(),
+  // Bütün miktarı müşterinin olan stoklu kart sayısı; değere girmez.
+  musteriKarti: z.number().int().optional(),
   ayri: z.object({
     kalite: ondalikMetinSemasi.nullable(), hurda: ondalikMetinSemasi.nullable(), fason: ondalikMetinSemasi.nullable(),
     yolda: ondalikMetinSemasi.nullable(), diger: ondalikMetinSemasi.nullable(), toplam: ondalikMetinSemasi.nullable(),
@@ -2732,6 +2734,9 @@ export const malzemeFisiListeSatiri = malzemeFisiOzeti.extend({
 });
 export type MalzemeFisiListeSatiri = z.output<typeof malzemeFisiListeSatiri>;
 
+// Bütün miktarı müşterinin olan kartlar; ad yalnız müşterileri okuyana gelir.
+export const musteriMallariCevabi = z.object({ mallar: z.array(z.object({ malzemeId: z.number().int(), musteri: z.string().nullable() })) });
+export type MusteriMallariCevabi = z.output<typeof musteriMallariCevabi>;
 export const malzemeFisiSatiri = z.object({
   // Hurda satırında kart üretim emrinindir; kimlik yine malzeme kartıdır.
   malzemeId: z.number().int(),
@@ -2744,6 +2749,8 @@ export const malzemeFisiSatiri = z.object({
   // Yalnız ambar fişinde: kaynak ve hedef deponun Logo ambar numarası.
   kaynakAmbarNo: z.number().int().nullable(),
   hedefAmbarNo: z.number().int().nullable(),
+  // Müşterinin malı: Logo'ya giden fişte yoktur.
+  musteriMali: z.literal(true).optional(),
 });
 export type MalzemeFisiSatiri = z.output<typeof malzemeFisiSatiri>;
 

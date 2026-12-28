@@ -4166,3 +4166,10 @@ export function hurdaTabaniIhlali(
   }
   return null;
 }
+
+// ---- Müşterinin malı (5459) ----
+// Müşterinin gönderdiği malzeme yalnız onun işinde kullanılır: iş tek müşteriye gitmeli ve o müşteri malın sahibi olmalıdır. Siparişsiz
+// stok işinin ve birden çok müşteriye giden işin sahibi yoktur.
+export const sahibininIsiMi = (sahip: number, isMusterileri: readonly number[]): boolean => isMusterileri.length === 1 && isMusterileri[0] === sahip;
+export const girdiMusteriMaliUyarisi = (kodlar: readonly string[], musteriSayisi: number): string => `${kodlar.join(', ')} müşterinin gönderdiği malzeme; bu işe verilemez, çünkü ${
+  musteriSayisi === 0 ? 'işin müşterisi yok' : musteriSayisi > 1 ? 'iş birden çok müşteriye gidiyor' : 'iş başka müşterinin'}.`;

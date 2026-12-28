@@ -121,6 +121,7 @@ import {
 import type { FasonKaynakYerleri, ReceteGirdisi, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import { NUMUNE_REDDI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { baskasininMalindanUyarisi, firmayaVerDenetle } from './musteri-mali.ts';
 import { ilerleyinceEksiyiKapat, ustunArtani } from './eksi-kapat.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
@@ -1716,7 +1717,7 @@ async function sevkTasi(db: Db, kisiId: number, s: UrunSevkSatiri, malzemeId: nu
   const bakiyeler = yolda === null
     ? await fasonPayiyla(db, malzemeId, istenen, () => sorgular.emrinSevkBakiyeleri(db, malzemeId, s.uretimEmriId))
     : (await sorgular.istasyondakiEmirBakiyeleri(db, yolda, malzemeId, s.uretimEmriId)).map((b) => ({ ...b, konumId: yolda, konumTuru: 'yolda' as const }));
-  const r = sevkKaynaklariSec(bakiyeler, istenen, await acikNcrPartileri(db, bakiyeler));
+  const r = sevkKaynaklariSec<SevkBakiyesi>(bakiyeler, istenen, await acikNcrPartileri(db, bakiyeler));
   sevkEksiginiYukle(`Emir ${emirNo}`, istenen, r);
   return sevkSeciminiYaz(db, kisiId, r.secim, { malzemeId, uretimEmriId: s.uretimEmriId, hedef, aciklama: sevkAciklamasi(s.isId, emirNo, adim) });
 }
@@ -1956,6 +1957,7 @@ async function siparisDepoCikisi(db: Db, kisiId: number, k: DepoKalemi, yazilan?
   if ((await sevkEdilecekKalemler(db, [k.satisSiparisSatiriId])).length === 0) {
     throw cakisma('Satış siparişi artık onaylı değil ya da kalem stoktan/satın almadan karşılanmıyor; stok çıkmaz. Sevkiyat işi iptal edilmeli.');
   }
+  if (k.firmaId !== null) await firmayaVerDenetle(db, malzemeId, k.firmaId, o.kod);
   const istenen = yazilanBinde ?? (k.adet === null ? null : sevkAdediBinde(k.adet));
   if (istenen === null) throw gecersiz(`${etiket}: sevk adedi bilinmiyor; stok yazılamaz.`);
   if (istenen === 0n) throw cakisma(`${etiket}: sevk adedi sıfır.`);
@@ -1971,6 +1973,8 @@ async function siparisDepoCikisi(db: Db, kisiId: number, k: DepoKalemi, yazilan?
   // Yoldaki teslime ayrılan miktar sevk edilince bakiye eksiye inmeyebilir; eksik yine uyarılır (Test B1).
   const yetmeyen = eksi > r.eksik ? eksi : r.eksik;
   if (yetmeyen > 0n) uyarilar.push(`${etiket}: ${bindenMetin(yetmeyen)} ${birim} stokta yoktu, eksiye düştü; sonraki giriş tamamlar.`);
+  const maldan = await baskasininMalindanUyarisi(db, r.secim.flatMap((b) => (b.uretimEmriId === null ? [] : [b.uretimEmriId])), k.firmaId);
+  if (maldan !== null) uyarilar.push(maldan);
   return { hareketIdler, uyarilar, ...yazilanMetni };
 }
 

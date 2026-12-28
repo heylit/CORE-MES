@@ -129,6 +129,7 @@ export interface KatalogKartiYazimi {
   agirlik: { birimAgirlikKg: number | null; kaliteAdi: string | null; formAdi: string | null } | null;
   netAgirlikKg: number | null;
   tedarikciFirmaId: number | null;
+  sahipFirmaId: number | null;
   olcuAletiId: number | null;
   // null: özet açıklama taşımadı, kayıtlı değerler korunur (eklemede boş kalır).
   aciklamalar: [string | null, string | null, string | null] | null;
@@ -144,14 +145,14 @@ export async function katalogKartiEkle(db: Db, k: KatalogKartiYazimi, onek: stri
     `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, benzersiz_anahtar, mukerrer_gerekcesi, onay_durumu, kayit,
                                         acan_kisi_id, gonderen_kisi_id, onaylayan_kisi_id, onaylama, dort_gozsuz_onay, guncelleyen_kisi_id, hizmet_yonu,
                                         varsayilan_anahtar, birim_agirlik_kg, kalite_adi, form_adi, net_agirlik_kg, tedarikci_firma_id,
-                                        aciklama_1, aciklama_2, aciklama_3, alis_birimi, alis_katsayisi, olcu_aleti_id, gkk_gerekli)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN now() END, $13, $9, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25::numeric, $26, $27::boolean)
+                                        aciklama_1, aciklama_2, aciklama_3, alis_birimi, alis_katsayisi, olcu_aleti_id, gkk_gerekli, sahip_firma_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN now() END, $13, $9, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25::numeric, $26, $27::boolean, $28)
      RETURNING stok_kodu AS "stokKodu", surum`,
     [k.kimlik, k.tur, onek, sira, k.benzersizAnahtar, k.mukerrerGerekcesi, k.onayDurumu, k.kayit, k.kisiId, k.gonderenKisiId,
       k.onaylayanKisiId, k.onaylandi, k.dortGozsuz, k.hizmetYonu, k.varsayilanAnahtar,
       k.agirlik?.birimAgirlikKg ?? null, k.agirlik?.kaliteAdi ?? null, k.agirlik?.formAdi ?? null, k.netAgirlikKg, k.tedarikciFirmaId,
       k.aciklamalar?.[0] ?? null, k.aciklamalar?.[1] ?? null, k.aciklamalar?.[2] ?? null, k.birimDonusumu?.alisBirimi ?? null, k.birimDonusumu?.katsayi ?? null,
-      k.olcuAletiId, k.gkk.deger],
+      k.olcuAletiId, k.gkk.deger, k.sahipFirmaId],
   );
   await db.sorgu(
     `UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{com,kod}', to_jsonb(stok_kodu), true)
@@ -188,14 +189,14 @@ export async function katalogKartiGuncelle(db: Db, k: KatalogKartiYazimi, yeniKo
             aciklama_2 = CASE WHEN $24 THEN $26::text ELSE aciklama_2 END,
             aciklama_3 = CASE WHEN $24 THEN $27::text ELSE aciklama_3 END,
             alis_birimi = $28, alis_katsayisi = $29::numeric, olcu_aleti_id = $30,
-            gkk_gerekli = CASE WHEN $31 THEN $32::boolean ELSE gkk_gerekli END
+            gkk_gerekli = CASE WHEN $31 THEN $32::boolean ELSE gkk_gerekli END, sahip_firma_id = $33
       WHERE kimlik = $1
       RETURNING stok_kodu AS "stokKodu", surum`,
     [k.kimlik, k.benzersizAnahtar, k.mukerrerGerekcesi, k.onayDurumu, k.kayit, k.gonderenKisiId, k.onaylandi, k.onaylayanKisiId, k.dortGozsuz, k.kisiId,
       yeniKod?.tur ?? null, yeniKod?.onek ?? null, yeniKod?.sira ?? null, yeniKod?.stokKodu ?? null, k.hizmetYonu, k.logoAdGuncellemesi,
       k.varsayilanAnahtar, k.agirlik !== null, k.agirlik?.birimAgirlikKg ?? null, k.agirlik?.kaliteAdi ?? null, k.agirlik?.formAdi ?? null,
       k.netAgirlikKg, k.tedarikciFirmaId, k.aciklamalar !== null, k.aciklamalar?.[0] ?? null, k.aciklamalar?.[1] ?? null, k.aciklamalar?.[2] ?? null,
-      k.birimDonusumu?.alisBirimi ?? null, k.birimDonusumu?.katsayi ?? null, k.olcuAletiId, k.gkk.yaz, k.gkk.deger],
+      k.birimDonusumu?.alisBirimi ?? null, k.birimDonusumu?.katsayi ?? null, k.olcuAletiId, k.gkk.yaz, k.gkk.deger, k.sahipFirmaId],
   );
   return satir!;
 }
@@ -488,6 +489,16 @@ export function katalogKategoriSatirlari(db: Db, nolar: number[]): Promise<{ no:
        FROM malzeme_katalog_karti k WHERE k.no = ANY($1::int[])`, [nolar]);
 }
 
+export function kartSahipleri(db: Db, nolar: number[], kilitle: boolean): Promise<{ no: number; sahipFirmaId: number | null; tedarik: unknown }[]> {
+  return db.sorgu(
+    `SELECT no, sahip_firma_id AS "sahipFirmaId", kayit #> '{g,tedarik}' AS tedarik FROM malzeme_katalog_karti
+      WHERE no = ANY($1::int[])${kilitle ? '' : ' AND sahip_firma_id IS NOT NULL'} ORDER BY no${kilitle ? ' FOR SHARE' : ''}`, [nolar]);
+}
+export const sahipliKartNolari = async (db: Db): Promise<number[]> =>
+  (await db.sorgu<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE sahip_firma_id IS NOT NULL ORDER BY no')).map((x) => x.no);
+export const sahipFirmalar = async (db: Db): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT DISTINCT sahip_firma_id AS id FROM malzeme_katalog_karti WHERE sahip_firma_id IS NOT NULL')).map((x) => x.id);
+
 // 1104 a: satın almanın talep, teklif ve siparişte gösterdiği kart ayrıntısı. Değerler ekranın karta yazdığı metinlerdir; boş metin ve
 // biçimi tutmayan değer null (dizi boş). İptal kart dönmez.
 export interface KatalogSatinAlmaSatiri {
@@ -514,7 +525,7 @@ export function katalogSatinAlmaSatirlari(db: Db, nolar: number[]): Promise<Kata
                  THEN (k.kayit #>> '{com,moq}')::numeric::text END AS "enAzSiparis",
             ${KATALOG_METIN('com,ted')} AS "tercihTedarikci", ${KATALOG_METIN('com,not')} AS not,
             CASE WHEN k.tur IN ('hizmet', 'sarf', 'demirbas') THEN jsonb_build_object(
-              'g', COALESCE(k.kayit -> 'g', '{}'::jsonb) - ARRAY['sorumlu', 'seri', 'konum', 'fatura', 'alis', 'garantiBitis', 'bakimAy', 'sonBakim', 'kalibrasyon', 'kalAy', 'sonKal', 'kalKurulus', 'periyodik', 'periyodikAy', 'tedarik', 'depoYeri', 'siparisNoktasi']::text[],
+              'g', COALESCE(k.kayit -> 'g', '{}'::jsonb) - ARRAY['sorumlu', 'seri', 'konum', 'fatura', 'alis', 'garantiBitis', 'bakimAy', 'sonBakim', 'kalibrasyon', 'kalAy', 'sonKal', 'kalKurulus', 'periyodik', 'periyodikAy', 'tedarik', 'sahipId', 'sahipNedeni', 'depoYeri', 'siparisNoktasi']::text[],
               'com', jsonb_build_object('ad', k.kayit #>> '{com,ad}', 'kod', k.kayit #>> '{com,kod}', 'birim', k.kayit #>> '{com,birim}',
                                         'sertifika', to_jsonb(${KATALOG_DIZI('com,sertifika')}))) END AS "turKarti"
        FROM malzeme_katalog_karti k WHERE k.no = ANY($1::int[]) AND k.onay_durumu <> 'iptal'`, [nolar]);

@@ -37,6 +37,7 @@ import {
 } from '../kurallar.ts';
 import { DONEN_PARCA_ONAYI, DONEN_PARCA_RETI, type DonenCikis, donenMiktari, donenPaylari } from '../gecen-karar-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { sahibininEmirleri, sahibininIsineVer } from './musteri-mali.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
@@ -111,6 +112,7 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
     if (miktar > kapali.pay) throw dogrulama(kapaliIsIletisi(kapali.durum, kapali.pay), 'miktar');
     return;
   }
+  if (g.yerDegistirir && statuId === null && uretimEmriId !== null) await sahibininIsineVer(db, malzemeId, uretimEmriId);
   const satir = g.yerDegistirir ?? g.alinan;
   if (satir && statuId !== null && uretimEmriId !== null) {
     const { konumId, partiId, kalite } = satir;
@@ -164,6 +166,7 @@ export async function rezerveDegistir(db: Db, d: { malzemeId: number; statuId: n
 // Emrin bekleyeni verilen.ts hamBekleyenler'dedir. Yalnız açılışta "Stoktan rezerve et" denen açık emir bekler.
 // Kabulde bekleyen, malzemenin ayırma kilidi alındıktan sonra okunur: aynı anda iki kabul aynı işe iki kez ayırmasın.
 async function serbesttenAyir(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number, istenen: bigint, neden: string, fis?: RezerveFisi): Promise<bigint> {
+  if (!(await sahibininEmirleri(db, malzemeId, [uretimEmriId], true)).has(uretimEmriId)) return 0n;
   await sorgular.rezerveKilidi(db, malzemeId);
   const bos = await kullanilabilirStatu(db, malzemeId, null, null, istenen);
   const miktar = bos < istenen ? bos : istenen;
@@ -196,9 +199,10 @@ export async function bekleyenEmirler(db: Db, malzemeId: number, onde: ReadonlyS
   const ozetler = await uretimEmriOzetleri(db, [...await sorgular.rezerveIsteyenEmirler(db), ...onde].filter((id) => !haric.has(id)));
   const acik = [...ozetler.values()].filter((e) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum));
   const bekleyenler = (await hamBekleyenler(db, acik.map((e) => e.id), malzemeId)).get(malzemeId);
+  const verilebilir = await sahibininEmirleri(db, malzemeId, [...(bekleyenler?.keys() ?? [])]);
   for (const e of acik) {
     const bekleyen = bekleyenler?.get(e.id);
-    if (bekleyen !== undefined) adaylar.push({ uretimEmriId: e.id, emirNo: e.emirNo, bekleyen, oncelik: e.oncelik, teslim: e.teslim });
+    if (bekleyen !== undefined && verilebilir.has(e.id)) adaylar.push({ uretimEmriId: e.id, emirNo: e.emirNo, bekleyen, oncelik: e.oncelik, teslim: e.teslim });
   }
   return adaylar.sort((a, b) => Number(onde.has(b.uretimEmriId)) - Number(onde.has(a.uretimEmriId)) || a.oncelik - b.oncelik
     || (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.uretimEmriId - b.uretimEmriId);
@@ -298,6 +302,7 @@ export async function rezerveEt(db: Db, kisiId: number, g: RezerveEtKomutu): Pro
   for (const opNo of oplar) if ((await adimStatusu!(db, { malzemeNo: urun!, opNo, uretimEmriId })) === statuId) { rotada = true; break; }
   if (!rotada) throw dogrulama('Bu statü bu emrin rotasında yok; statü ürün ve OP\'ye aittir.', 'statuId');
   await korumali(async () => {
+    await sahibininIsineVer(db, malzemeId, uretimEmriId);
     await sorgular.rezerveKilidi(db, malzemeId);
     const bos = await kullanilabilirStatu(db, malzemeId, statuId, null, miktar);
     if (bos < miktar) throw dogrulama(`Statüde ayrılmamış ${bindenMetin(bos)} var; daha fazlası ayrılamaz.`, 'miktar');

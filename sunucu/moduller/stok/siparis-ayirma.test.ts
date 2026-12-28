@@ -36,8 +36,8 @@ describe('stok: sipariş kaleminden ayırma isteği (3429-3 F2, gerçek PostgreS
       await bakiyeDegistir(db, { malzemeId: m, konumId: raf, partiId: null, kaliteDurumu: 'serbest', fark: binde(miktar) });
     });
   }
-  const esitle = (siparisId: number, onayli: boolean, kalemler: SiparisAyirmaKalemi[]) =>
-    o().vt.tx((db) => siparisAyirmalariniEsitle(db, kisi, { siparisId, siparisNo: `SS-ORN-${String(siparisId)}`, onayli, kalemler }));
+  const esitle = (siparisId: number, onayli: boolean, kalemler: SiparisAyirmaKalemi[], firmaId = 0) =>
+    o().vt.tx((db) => siparisAyirmalariniEsitle(db, kisi, { siparisId, siparisNo: `SS-ORN-${String(siparisId)}`, firmaId, onayli, kalemler }));
   const istekler = (siparisId: number) => o().sahip.sorgu<{ satir: number; miktar: string; durum: string; neden: string | null; talep: string | null }>(
     `SELECT siparis_satiri_id AS satir, miktar::text AS miktar, durum, iptal_nedeni AS neden, talep_no AS talep
        FROM stok_ayirma_istegi WHERE kaynak = 'siparis' AND siparis_id = $1 ORDER BY id`, [siparisId]);

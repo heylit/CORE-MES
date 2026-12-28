@@ -61,6 +61,7 @@ import {
   karneOlayiYaz,
 } from '../musteri-tedarikci/disari.ts';
 import type { DefterEki } from '../musteri-tedarikci/disari.ts';
+import { girdiSahibiUyarisi } from './emir-musterisi.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
 import {
   aktifIstasyonlar,
@@ -706,7 +707,7 @@ export async function uretimEmriAc(db: Db, kullanici: Kullanici, g: UretimEmriGi
   const kontrolUyarilari = (await s.kontrolModeliGetir(db, id)) === 'rota' ? eskiKontrolAyariUyarilari(await s.isEmirleriGetir(db, [id])) : [];
   return {
     uretimEmriId: id, isEmriIdleri,
-    uyarilar: [...baslik.uyarilar, ...(parcaUyarisi === null ? [] : [parcaUyarisi]), ...kontrolUyarilari],
+    uyarilar: [...baslik.uyarilar, ...(parcaUyarisi === null ? [] : [parcaUyarisi]), ...kontrolUyarilari, ...await girdiSahibiUyarisi(db, id, isEmriIdleri)],
   };
 }
 

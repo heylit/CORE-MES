@@ -8,7 +8,7 @@ import { bagliTablolariSay, yerAdi } from '#cekirdek/kullanim-yerleri.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { denemeIsaretiKalkmaAni, denemeIsaretliKimlikler, firmaKoduSecenekleri, firmaKoduSecimi, sistemAyariOku, varsayilanFirmaKodu } from '../ayarlar/disari.ts';
-import { firmaAra, firmaOzeti, tedarikciOlabilirMi } from '../musteri-tedarikci/disari.ts';
+import { firmaAra, firmaOzeti, musteriOlabilirMi, tedarikciOlabilirMi, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import { aletKimlikleri, aletNoIleGetir } from '../kalibrasyon/disari.ts';
 import { aparatKapasiteleri, istasyonlar as istasyonListesi, makineGetir, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { OPERASYON_GRUP_ADLARI } from '#paylasilan/sozlesme/istasyonlar.ts';
@@ -33,7 +33,7 @@ import {
   katalogAnahtarCakismalari, katalogAnahtarZorunluMu, katalogOnayEksigi, katalogCakismaAlanlari, katalogKuralAnahtari, katalogKurallariGecerliMi, katalogYeniAnahtar, katalogGecisiDenetle, katalogGecmisiDenetle, katalogGecmisiniBas, katalogIcerigiDegistiMi, katalogSilinirMi,
   kartFirmaKodu, onekFirmaKodu, katalogIptalYetkiliMi, katalogHicOnaylanmadiMi, katalogKodDegisebilirMi, katalogYeniOnek, katalogFirmaKodu, katalogFirmaKoduTurleriGecerliMi, katalogKodOneki, katalogFirmaOneki, katalogOnayAkisiAcikMi, katalogStokKodu,
   katalogAgirlikAlanlari, logoAynasiTazeMi, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu, kartOnayi,
-  katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, yerTutucuAnahtarMi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
+  katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, yerTutucuAnahtarMi, kartSahipDenetimleri, kartSahipFirmaId, kartinTekSahibi, SAHIP_NEDENI_EN_AZ, type SahipDenetimi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
 } from './kurallar.ts';
 import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncellemeSonucu, OrnekMalzemeAnahtari } from './kurallar.ts';
 import { katalogGenelOneki, kalkmaSonradirMi, kartOperasyonKimlikleri, OPERASYON_AYARI_ILETISI } from './kurallar.ts';
@@ -659,9 +659,58 @@ const KART_KISITLARI = {
     alan: 'ozet.benzersiz_anahtar',
   },
   malzeme_katalog_karti_tedarikci_firma: { ileti: 'Kartın tedarikçi firması bulunamadı; tedarikçiyi yeniden seçin.', alan: 'kayit.com.tedId' },
+  malzeme_katalog_karti_sahip_firma: { ileti: 'Malzemenin sahibi olan müşteri bulunamadı; müşteriyi yeniden seçin.', alan: 'kayit.g.sahipId' },
   malzeme_katalog_karti_dort_goz: 'Dört göz açıkken kartı onaya gönderen kişi onaylayamaz.',
   malzeme_katalog_karti_degismez: 'Kartın türü ve stok kodu yalnız hiç aktif olmamış taslakta değişir.',
 } as const;
+
+// Stok malzemeleri ithal eder, ters yön olmaz: kartın stokta miktarı ve başka müşterinin işine ayrılmış miktarı kablolamadan gelir.
+export interface KartSahibiEngeli { stokta: boolean; tersEmirler: readonly string[] }
+export type KartSahibiEngeliCozucusu = (db: Db, kartNo: number, yeniSahip: number | null) => Promise<KartSahibiEngeli>;
+let kartSahibiEngeli: KartSahibiEngeliCozucusu | null = null;
+export function kartSahibiEngeliCozucusuKaydet(c: KartSahibiEngeliCozucusu): void { kartSahibiEngeli = c; }
+
+async function kartSahibiniDenetle(db: Db, kullanici: Kullanici, kayitli: s.KatalogKartiSatiri | null, sahipler: readonly SahipDenetimi[]): Promise<void> {
+  const eskiFirma = kayitli === null ? null : kartSahipFirmaId(kayitli.kayit);
+  for (const [i, x] of sahipler.entries()) {
+    // Kayıtlı sahip değişmeden kalıyorsa firma sonradan pasif olsa da kart yeniden kaydedilir.
+    if (x.firmaId !== null && x.firmaId !== eskiFirma) {
+      const firma = await firmaOzeti(db, x.firmaId);
+      if (!firma) throw dogrulama('Malzemenin sahibi olan müşteri bulunamadı; müşteriyi yeniden seçin.', 'kayit.g.sahipId');
+      if (!firma.aktif || !musteriOlabilirMi(firma.tur)) throw dogrulama(`${firma.ad} aktif bir müşteri değil; Müşteriler ve Tedarikçiler'de müşteri olarak açılmış aktif firmayı seçin.`, 'kayit.g.sahipId');
+    }
+    if (kayitli === null || !x.tekSahipDegisti) continue;
+    if (kartSahibiEngeli === null) throw new Error('Kart sahibi bağı kurulmamış (sunucu/kablolama/malzemeler.ts).');
+    const engel = await kartSahibiEngeli(db, kayitli.no, x.tekSahip);
+    if (engel.tersEmirler.length > 0) {
+      throw cakisma(`Bu malzeme başka müşterinin işine ayrılmış: ${engel.tersEmirler.slice(0, 5).join(', ')}. Önce ayırmayı kaldırın, sonra sahibini değiştirin.`);
+    }
+    if (!engel.stokta || x.ilkYazim) continue;
+    // Talebin önerdiği kart (i > 0) onaylanınca yeniden denetlenir; yetki o zaman onaylayandan aranır.
+    if (i === 0 && !kullanici.islemler.includes('malzemeler.onayla')) throw yetkiYok('Stokta miktarı olan malzemenin sahibini yalnız malzeme kartını onaylayan değiştirir.');
+    if (x.neden.length < SAHIP_NEDENI_EN_AZ) throw dogrulama('Stokta miktarı olan malzemenin sahibi değişiyor; nedenini yazın.', 'kayit.g.sahipNedeni');
+  }
+}
+
+// Verilen kartlardan bütün miktarı müşterinin olanlar: kart numarası -> müşteri firma. Kendi malımızın da durabildiği ya da sahibi
+// yazılmamış kart haritada yoktur. `kilitle` kartı işlem sonuna kadar paylaşımlı tutar: sahibi o sırada değişemez.
+export async function musterininKartlari(db: Db, nolar: readonly number[], kilitle = false): Promise<Map<number, number>> {
+  const benzersiz = [...new Set(nolar)].sort((a, b) => a - b);
+  if (benzersiz.length === 0) return new Map();
+  return new Map((await s.kartSahipleri(db, benzersiz, kilitle)).flatMap((k) => {
+    const sahip = kartinTekSahibi(k);
+    return sahip === null ? [] : [[k.no, sahip] as const];
+  }));
+}
+// Sahibi yazılı, bütün miktarı müşterinin olan kartların hepsi.
+export async function musteriKartlari(db: Db): Promise<Map<number, number>> {
+  return musterininKartlari(db, await s.sahipliKartNolari(db));
+}
+export async function kartMusterileri(db: Db): Promise<{ id: number; ad: string; kod: string | null }[]> {
+  const sahipler = new Set((await s.sahipFirmalar(db)));
+  return (await tumFirmalar(db)).filter((f) => sahipler.has(f.id) || (f.aktif && musteriOlabilirMi(f.tur)))
+    .map((f) => ({ id: f.id, ad: f.ad, kod: f.kod })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+}
 
 function kayitBirimDonusumu(kayit: Record<string, unknown>): BirimDonusumu | null {
   const d = kartBirimDonusumu(kayit);
@@ -721,6 +770,9 @@ export async function katalogKartiKaydet(
     if (!firma) throw gecersiz('Seçilen tedarikçi firma finansta bulunamadı.');
     if (!firma.aktif || !tedarikciOlabilirMi(firma.tur)) throw gecersiz(`${firma.ad} aktif bir tedarikçi firma değil; Müşteriler ve Tedarikçiler sayfasında tedarikçi olarak açılmış aktif firmayı seçin.`);
   }
+  const sahipler = kartSahipDenetimleri(kayitli?.kayit ?? null, g.kayit, tur, yeniDurum);
+  if (!Array.isArray(sahipler)) throw dogrulama(sahipler.mesaj, sahipler.alan);
+  await kartSahibiniDenetle(db, kullanici, kayitli, sahipler);
   // 885 a: ölçü aleti yalnız demirbaşa bağlanır ve Kalibrasyon'da kayıtlı olmalıdır (talebin önerdiği bağ da). Kullanım dışı alet de bağlanır;
   // kart aletin durumunu gösterir.
   for (const no of kartAletNolari(g.kayit)) {
@@ -821,6 +873,7 @@ export async function katalogKartiKaydet(
     agirlik: katalogAgirlikAlanlari(tur, g.ozet),
     netAgirlikKg: katalogNetAgirlikKg(tur, kayit),
     tedarikciFirmaId: kartTedarikciFirmaId(kayit),
+    sahipFirmaId: kartSahipFirmaId(kayit),
     olcuAletiId: alet?.id ?? null,
     aciklamalar: katalogAciklamalari(g.ozet),
     birimDonusumu: kayitBirimDonusumu(kayit),
@@ -1663,7 +1716,7 @@ async function logodanKartAlIc(
   const yazim: s.KatalogKartiYazimi = {
     kimlik, tur: g.tur, hizmetYonu: null, benzersizAnahtar: null, varsayilanAnahtar: null, mukerrerGerekcesi: null, onayDurumu: 'taslak', kayit,
     kisiId: kullanici.id, gonderenKisiId: null, onaylayanKisiId: null, onaylandi: false, dortGozsuz: false, logoAdGuncellemesi: false,
-    agirlik: null, netAgirlikKg: null, tedarikciFirmaId: null, olcuAletiId: null, aciklamalar: [k.ad, k.aciklama2, k.aciklama3],
+    agirlik: null, netAgirlikKg: null, tedarikciFirmaId: null, sahipFirmaId: null, olcuAletiId: null, aciklamalar: [k.ad, k.aciklama2, k.aciklama3],
     birimDonusumu: null, gkk: { yaz: false, deger: null },
   };
   const r = await kisitKorumali(KART_KISITLARI, () => s.katalogKartiEkle(db, yazim, kod.onek, kod.sira));

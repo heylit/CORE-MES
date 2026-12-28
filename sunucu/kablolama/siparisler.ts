@@ -37,7 +37,7 @@ const siparisStokAyirmasi = siparisAyrintisi && teslimSevkleri && stok.siparisAy
   const cikan = new Map<number, number>();
   for (const s of await teslimSevkleri(db, sp.satirlar.map((k) => k.id))) cikan.set(s.satirId, (cikan.get(s.satirId) ?? 0) + Number(s.adet));
   await stok.siparisAyirmalariniEsitle(db, olay.kullanici.id, {
-    siparisId: sp.id, siparisNo: sp.no, onayli: sp.durum === 'onayli',
+    siparisId: sp.id, siparisNo: sp.no, firmaId: sp.firmaId, onayli: sp.durum === 'onayli',
     kalemler: sp.satirlar.map((k) => ({
       id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: k.miktar, birim: k.birim, stoktan: k.karsilama === 'stok', cikan: cikan.get(k.id) ?? 0,
       artti: olay.adediArtanlar?.includes(k.id) === true,

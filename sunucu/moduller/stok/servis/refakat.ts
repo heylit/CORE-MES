@@ -22,6 +22,7 @@ import { SERI_SATIR_SINIRI, type SeriEkleKomutu, type SeriListeCevabi, type Seri
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
 import { lotlariEmriyle, lotuEmriyle } from './kol-emri.ts';
+import { sahibininIsineVer } from './musteri-mali.ts';
 import { korumali, emirNoDe, emirNoHaritasi, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { type UretimYazimi, rezerveDegistir } from './uretim.ts';
 
@@ -162,6 +163,7 @@ export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId
   const recete = await receteDenetimi(db, g.uretimEmriId, lot.malzemeId);
   if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: kart açılmaz.`, 'uretimEmriId');
   if (recete !== null && g.receteDisiOnay !== true) throw cakisma(recete.metin, { receteDisi: true });
+  await sahibininIsineVer(db, lot.malzemeId, g.uretimEmriId);
   const adet = await kartAdedi(db, g.uretimEmriId, lot.malzemeId, miktar, g.adet);
   const id = await sorgular.refakatPartisiAc(db, { uretimEmriId: g.uretimEmriId, malzemeId: lot.malzemeId, partiId: lot.id, kisiId, adet })
     ?? (await sorgular.acikRefakatPartisi(db, g.uretimEmriId, lot.id))!.id;

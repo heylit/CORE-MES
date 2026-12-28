@@ -25,6 +25,8 @@ export interface MaliyetKaydi {
   // Üretim emri düzeyindeki kayıt (malzeme) iş emrine bağlı değildir; sapan iş emirleri tablosuna girmez, üretim emriyle dondurulur (4116).
   isEmri: { isEmriId: number; emirNo: string; opNo: number; istasyonAd: string | null; bitisZamani: string | null } | null;
   uretimEmriId?: number;
+  // Malzeme kaydında müşterinin malzemesi var; onun payı tutarda sıfırdır.
+  musteriMalzemesi?: boolean;
   ucretler: Ucretler;
   bitti: boolean;
   adet: number;
@@ -600,6 +602,8 @@ export interface MalzemeBileseni {
   tryTalasKgFiyati: number | null;
   // Bilinen toplam TRY tutar (PM-52 son alış); varsa brut x birim fiyat yerine doğrudan kullanılır, null bilinmiyor.
   tryTutar?: number | null;
+  // Müşterinin gönderdiği malzeme (5459): sipariş ya da fiyat bulunsa da tutarı sıfırdır.
+  musteriMalzemesi?: true;
 }
 
 // PM-51 (2613 2/2, 2720-2): gerçekleşen malzemenin bağlı satın alma siparişi fiyatı: önce emrin, sonra projenin siparişi. Sipariş fiyatı
@@ -656,7 +660,7 @@ export function gercekCiftTutarlari(sonAlislar: readonly SonAlisTutari[], fiyatl
   return sonuc;
 }
 export function gercekBilesenFiyatlari(bilesenler: readonly MalzemeBileseni[], tutarlar: ReadonlyMap<string, number | null>, emirId: number): MalzemeBileseni[] {
-  return bilesenler.map((b) => ({ ...b, tryTutar: tutarlar.get(ciftAnahtari(emirId, b.malzemeNo)) ?? null }));
+  return bilesenler.map((b) => ({ ...b, tryTutar: b.musteriMalzemesi === true ? 0 : tutarlar.get(ciftAnahtari(emirId, b.malzemeNo)) ?? null }));
 }
 export const bilesenTutariBilinmiyor = (b: MalzemeBileseni): boolean => (b.tryTutar !== undefined ? b.tryTutar === null : b.tryBirimFiyati === null);
 

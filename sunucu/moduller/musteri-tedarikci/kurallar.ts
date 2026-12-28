@@ -38,6 +38,7 @@ export function fasonTuruHatasi(k: { tur: FirmaTuru; fason: boolean }): AlanHata
 // FNS-51'in alış yanı: tedarikçi seçicileri (malzemeler, satın alma) yalnız tedarikçi ya da "ikisi" türündeki firmayı alır.
 // Firmanın sahibi bu modüldür; kural burada tek yerdedir, çağıranlar kopyalamaz.
 export const tedarikciOlabilirMi = (tur: FirmaTuru): boolean => tur === 'tedarikci' || tur === 'ikisi';
+export const musteriOlabilirMi = (tur: FirmaTuru): boolean => tur === 'musteri' || tur === 'ikisi';
 
 // MT-21: müşteri sınıfı plan bedelinin çarpanıdır; tedarikçide anlamı yoktur, boş tutulur (tür değişince de silinir).
 export function musteriSinifiTuru<T>(tur: FirmaTuru, sinif: T | null): T | null {

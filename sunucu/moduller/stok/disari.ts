@@ -62,6 +62,10 @@ export const logoEsliDepoMiktarlari = (db: Db, malzemeId: number) => sorgular.lo
 // yolda (sevkiyat dahil) ve diger (üretimde, ara alan, statülü yarı ürün). Fiyatı çağıran uygular; yetki denetlemez.
 export type { DegerGrubu } from './kurallar.ts';
 // malzemeIdler verilirse yalnız o kartların satırları döner (tek kartı soran ekran bütün stoğu okumasın).
+// 5459: malzeme kartının sahibi değişmeden önce malzemeler sorar (bağ kablolamada).
+import { sayimMaliUyarisi } from './servis/musteri-mali.ts';
+export { kartSahibiEngeli, musterisiDegisirken } from './servis/musteri-mali.ts';
+const maliyla = (sonuc: { uyari: string | null }, mal: string | null): { uyari: string | null } => (mal === null ? sonuc : { uyari: [sonuc.uyari, mal].filter(Boolean).join(' ') });
 export const degerGrubuToplamlari = (db: Db, malzemeIdler: readonly number[] | null = null) => sorgular.degerGrubuMalzemeToplamlari(db, malzemeIdler);
 // 2623 a, 2594 b: finansın genel gider çözücüsü (stokCikisiCozucusu). Ayın emre bağlı olmayan genel kullanım çıkışları (diğer, numune,
 // emirsiz fire) ve sayım eksikleri (2709 c) x çıkış anındaki son alış fiyatı, TL kuruşlu; çıkış yoksa 0. 2710 b: son alışı bilinmeyen
@@ -396,7 +400,7 @@ export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimas
     const dusulen = await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
     const sonuc = await donenAyrilansiz(db, dusulen, () => servis.uretimSayimiYansit(db, g));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
-    return sonuc;
+    return maliyla(sonuc, await sayimMaliUyarisi(db, g, 'saglam'));
   }));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
@@ -475,7 +479,7 @@ export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi)
     if (g.isEmriId === null) return sonuc;
     await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
-    return sonuc;
+    return maliyla(sonuc, await sayimMaliUyarisi(db, g, 'hurda'));
   }));
 // Emrin istasyondan teslim edilen miktarı (yoldaki ve alınan); istasyondan hiç teslim olmadıysa null.
 // Arkon'dan operatörün gönderdiği numune (karar 115 a, 125 a): teslim kaydı; engel değildir, yazılamazsa neden döner.

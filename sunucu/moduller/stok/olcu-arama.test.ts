@@ -363,5 +363,40 @@ describe('stok kontrol: ölçüyle arama ve artık parça (3398, gerçek Postgre
     assert.deepEqual([(await satir(d.kalemId))?.durum, (await satir(d.kalemId))?.karsilanan], ['bilinmiyor', null]);
     assert.equal((await gonder('satin_alma', '/stok/kontrol-ihtiyaclari/karsila', { ...d, miktar: '1' })).durum, 400);
   });
+
+  test('5459: başka müşterinin malı stoktan karşılama adayı değildir, kendi işinde adaydır; başkasının kalemi azalmaz', async () => {
+    const [olculu, olcusuz] = [await kart('ORN-K9', 'cubuk', { d: 22, l: 3000 }), await kart('ORN-K9', 'cubuk', { l: 3000 })];
+    for (const m of [olculu, olcusuz]) await giris(m, '5');
+    const ist = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) SELECT 'ORN-MMI', 'Deneme', id, true FROM is_merkezi ORDER BY id LIMIT 1 RETURNING id")
+      ?? await o().sahip.tek<{ id: number }>("WITH m AS (INSERT INTO is_merkezi (kod, ad) VALUES ('ORN-MMM', 'Deneme') RETURNING id) INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) SELECT 'ORN-MMI', 'Deneme', id, true FROM m RETURNING id"))!.id;
+    const isi = async (ad: string): Promise<{ firma: number; emir: number }> => {
+      const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [ad, kisi]))!.id;
+      const p = (await o().sahip.tek<{ id: number }>('INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ($1, $1, $2, $3) RETURNING id', [`ORN.${ad.at(-1)!}`, firma, kisi]))!.id;
+      return { firma, emir: (await o().sahip.tek<{ id: number }>("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, proje_id) VALUES ('ORN-P', 'Deneme', 5, $1, $2, $3) RETURNING id", [ist, kisi, p]))!.id };
+    };
+    const [a, b] = [await isi('Deneme Sahip A'), await isi('Deneme Sahip B')];
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') WHERE no = ANY($1::int[])`, [[olculu, olcusuz], a.firma]);
+    let sirasi = 980;
+    const talep = async (malzemeNo: number, emir: number | null) => {
+      sirasi += 1;
+      const [t, k] = [randomUUID(), randomUUID()];
+      await o().sahip.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2) ON CONFLICT DO NOTHING', [randomUUID(), malzemeNo]);
+      await o().sahip.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, uretim_emri_id) VALUES ($1, 2026, $2, 'ORN talep', $3, $3, 'taslak', $4)", [t, sirasi, kisi, emir]);
+      await o().sahip.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, katalog_id, ad, miktar, birim) SELECT $1, $2, 1, id, 'ORN kalem', 4, 'adet' FROM satin_alma_katalog WHERE malzeme_no = $3 LIMIT 1", [t, k, malzemeNo]);
+      return { talepId: t, kalemId: k };
+    };
+    for (const m of [olculu, olcusuz]) {
+      const [onun, baska, issiz] = [await talep(m, a.emir), await talep(m, b.emir), await talep(m, null)];
+      const satirlar = ihtiyaclarCevabi.parse((await al('satin_alma', '/stok/kontrol-ihtiyaclari')).govde).satirlar;
+      const karsilanan = (x: { kalemId: string }) => satirlar.find((s) => s.kalemId === x.kalemId)!.karsilanan ?? 0;
+      assert.deepEqual([karsilanan(onun), karsilanan(baska), karsilanan(issiz)], [4, 0, 0]);
+      const red = await gonder('satin_alma', '/stok/kontrol-ihtiyaclari/karsila', { ...baska, miktar: '1' });
+      assert.equal(red.durum, 400, JSON.stringify(red.govde));
+      assert.equal((await o().sahip.tek<{ miktar: string }>('SELECT miktar::text AS miktar FROM satin_alma_talep_kalemi WHERE id = $1', [baska.kalemId]))?.miktar, '4.0000');
+      const k = await gonder('satin_alma', '/stok/kontrol-ihtiyaclari/karsila', { ...onun, miktar: '1' });
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+    }
+  });
 });
 

@@ -200,4 +200,18 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     assert.deepEqual((await satislar()).filter((x) => x.siparisId === s2.id), []);
     assert.equal((await talepAc([{ malzemeNo: mamul, miktar: '2', satisSiparisSatiriId: s2.satirlar[0]! }])).govde.mesaj, ILETILER.satisOnTalepYok);
   });
+
+  test('5459: "Satın al" kalemindeki müşteri malzemesi ön talep olmaz, müşteriden beklenir; birlikte seçilen ve sahibi yazılmamış kart bugünkü gibi', async () => {
+    const [yalniz, birlikte, sahipsiz] = [await malzeme(), await malzeme(), await malzeme()];
+    const yaz = (no: number, firma: number | null, tedarik: string[]) => o().sahip.sorgu(
+      `UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', jsonb_build_object('tedarik', $3::jsonb)) WHERE no = $1`, [no, firma, JSON.stringify(tedarik)]);
+    await yaz(yalniz, firmaId, ['Müşteri malzemesi']);
+    await yaz(birlikte, firmaId, ['Satın alma', 'Müşteri malzemesi']);
+    await yaz(sahipsiz, null, ['Müşteri malzemesi']);
+    const s = await siparis([yalniz, birlikte, sahipsiz].map((malzemeNo) => ({ malzemeNo, miktar: 4, karsilama: 'satin-al' })));
+    assert.equal((await komut(s.id, 'onayla')).durum, 200);
+    assert.deepEqual((await satislar()).filter((x) => x.siparisNo === s.no).map((x) => x.malzeme.no).sort((a, b) => a - b), [birlikte, sahipsiz]);
+    const r = await istek<OnTalepleriCevabi>('GET', '/satin-alma-on-talepleri', undefined, cerezTalep);
+    assert.deepEqual(r.govde.musteridenBeklenenler?.map((x) => [x.malzeme.no, x.musteriAdi, x.miktar, x.birim, x.isler]), [[yalniz, 'Deneme Müşteri', 4, 'adet', [s.no]]]);
+  });
 });

@@ -402,10 +402,10 @@ export function fasonaAyir<T extends FasonaAyrilacakSatir>(satirlar: readonly T[
 // sevk edilmez; red parça serbest ve şartlı bitmeden alınmaz. Bunun dışında bakiyeler verilen sırayla (öncelik çağıranda) tüketilir;
 // yolda teslime ayrılan dokunulmaz. Yetmezse eksik; kalite, açık NCR ve fasona gidecek olduğu için alınamayan miktar döner.
 export interface SevkBakiyesi { konumId: number; konumTuru: KonumTuru; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; fasonaAyrilan?: bigint }
-export function sevkKaynaklariSec(
-  bakiyeler: readonly SevkBakiyesi[], istenen: bigint, acikNcrPartileri: ReadonlySet<number> = new Set(),
-): { secim: (SevkBakiyesi & { alinan: bigint })[]; eksik: bigint; engelli: bigint; ncrEngelli: bigint; fasonaAyrilan: bigint } {
-  const secim: (SevkBakiyesi & { alinan: bigint })[] = [];
+export function sevkKaynaklariSec<T extends SevkBakiyesi>(
+  bakiyeler: readonly T[], istenen: bigint, acikNcrPartileri: ReadonlySet<number> = new Set(),
+): { secim: (T & { alinan: bigint })[]; eksik: bigint; engelli: bigint; ncrEngelli: bigint; fasonaAyrilan: bigint } {
+  const secim: (T & { alinan: bigint })[] = [];
   let kalan = istenen, engelli = 0n, ncrEngelli = 0n, fasonaAyrilan = 0n;
   const sirali = [...bakiyeler.filter((b) => b.kaliteDurumu !== 'red'), ...bakiyeler.filter((b) => b.kaliteDurumu === 'red')];
   for (const b of sirali) {

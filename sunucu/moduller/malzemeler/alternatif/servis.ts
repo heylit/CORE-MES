@@ -21,6 +21,7 @@ import {
   KAPSAM_DOGRULAMA, alternatifListesiKur, alternatifOnceligi, kopyaAralikHatasi, kosulDegerlendir, kosulHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
   type DondurulmusSinir, type KosulBaglami, type KosulSonucu, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
 } from './kurallar.ts';
+import { musterininKartlari } from '../servis.ts';
 import * as s from './sorgular.ts';
 
 const KAPSAM_ADI = { aile: 'Aile', sinif: 'Sınıf', kalite: 'Kalite' } as const;
@@ -620,7 +621,16 @@ export async function esdegerKaldir(db: Db, kartNo: number): Promise<{ tamam: tr
 }
 
 // 3463-1b (Risk K1): stok ve plan, eşdeğer kartların stoğunu birlikte sayar. Yetki denetlemez.
-export const esdegerGruplari = (db: Db, nolar: readonly number[]): Promise<Map<number, number[]>> => s.esdegerUyeleri(db, nolar);
+// Müşterinin malı grubun ortak stoğuna katılmaz: yalnız kendi kartının ihtiyacını karşılar, bizim alacağımız malzemeyi eksik göstermez.
+export async function esdegerGruplari(db: Db, nolar: readonly number[]): Promise<Map<number, number[]>> {
+  const gruplar = await s.esdegerUyeleri(db, nolar);
+  const musterinin = await musterininKartlari(db, [...gruplar.values()].flat());
+  if (musterinin.size === 0) return gruplar;
+  return new Map([...gruplar].flatMap(([no, uyeler]) => {
+    const bizim = uyeler.filter((x) => !musterinin.has(x));
+    return musterinin.has(no) || bizim.length < 2 ? [] : [[no, bizim] as const];
+  }));
+}
 
 // 3463-1b: grup şablonu (aile, sınıf, kalite kapsamındaki sınırlar), geniş kapsamdan dara.
 export async function grupSinirlari(db: Db): Promise<GrupSinirlariCevabi> {

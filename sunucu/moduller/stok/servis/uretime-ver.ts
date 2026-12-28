@@ -5,6 +5,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikEmirKimlikleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { RAFA_KABULDE_DEGIL, URETIME_VERILMEZ, bindenMetin, uretimeVerSirala, uretimeVerilirMi, type UretimeVerAdayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { sahibininEmirleri } from './musteri-mali.ts';
 import { ilkAdimlar } from './emir-isleri.ts';
 import { rafKullanilabilir } from './rafa.ts';
 import { kullanilabilirStatu } from './uretim.ts';
@@ -32,7 +33,8 @@ export async function uretimeVerBilgisi(db: Db, bakiyeId: number): Promise<Ureti
 async function bekleyenEmirler(db: Db, malzemeId: number, kalan: bigint): Promise<Aday[]> {
   const emirler = await acikEmirKimlikleri(db);
   // Satın alma bu listede yazmaz; okunmaz.
-  const adimlar = (await ilkAdimlar(db, emirler, () => Promise.resolve([]))).flatMap((a) => {
+  const verilebilir = await sahibininEmirleri(db, malzemeId, emirler.map((e) => e.id));
+  const adimlar = (await ilkAdimlar(db, emirler.filter((e) => verilebilir.has(e.id)), () => Promise.resolve([]))).flatMap((a) => {
     const m = a.girdi.malzemeler.find((x) => x.malzemeId === malzemeId);
     return m === undefined || m.ihtiyac <= m.verilen ? [] : [{ a, m }];
   });
