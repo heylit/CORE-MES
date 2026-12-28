@@ -1538,7 +1538,7 @@ export async function isEmriSureOzeti(db: Db, isEmriId: number, emirId?: number)
 export async function emirBitir(
   db: Db, kisiId: number, id: number, saglamAdet: number | undefined, refakatPartisiId: number | null = null, duzeltebilir?: boolean,
   isEmriId?: number,
-): Promise<{ emir: Emir; uyari: string | null }> {
+): Promise<{ emir: Emir; uyari: string | null; parcaBekliyor?: boolean }> {
   await ustuOnceKilitle(db, id);
   const emir = await kilitliEmir(db, id, true, isEmriId ?? null);
   const { hepsi, adim } = await komutAdimi(db, emir, isEmriId);
@@ -1625,7 +1625,10 @@ export async function emirBitir(
   await emirBittiBildir(db, { uretimEmriId: id, saglamAdet: emirKapanis, kisiId });
   await ustKaydiKapat(db, id);
   const bekleyen = (await sorgular.bekleyenHatalilar(db, [id]))[0];
-  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(bekleyen === undefined ? null : bitisteBekleyenUyarisi(bekleyen), ...uyarilar, await emirEksiBitisUyarisi(db, emir)) };
+  return {
+    ...(await emirdenCevap(db, id)), ...(bekleyen === undefined ? {} : { parcaBekliyor: true }),
+    uyari: uyarilariBirlestir(bekleyen === undefined ? null : bitisteBekleyenUyarisi(bekleyen), ...uyarilar, await emirEksiBitisUyarisi(db, emir)),
+  };
 }
 
 // 4695: eksik adetle bitirilmiş adım yeniden açılır. Sayım, stok hareketi ve bitirme kaydı değişmez; iş duraklamış döner, makine ve kişi
