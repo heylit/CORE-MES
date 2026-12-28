@@ -1534,6 +1534,39 @@ export const onTalepYoksayGovdesi = z.discriminatedUnion('kaynak', [
   z.object({ kaynak: z.literal('plan'), malzemeNo: z.number().int().positive().max(2147483647), neden: yoksayNedeni }),
 ]);
 export const onTalepGeriAlGovdesi = z.object({ id: z.number().int().positive().max(2147483647) });
+// 5442: yeni talepte seçilen emrin kalan ihtiyacı. Fiyat, tedarikçi ve müşteri yoktur.
+export const emirOnerileriSorgusu = z.object({ emir: z.string().regex(/^\d{1,9}$/, 'Emir numarası sayıdır.') });
+const emirMalzemeOnerisiSemasi = z.object({
+  malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string() }),
+  miktar: z.number(),
+  birim: z.string(),
+  // Yalnız stok okuyabilene gelir: gereken ile önerilenin farkı stoktaki miktarı verir.
+  hesap: z.object({ gereken: z.number(), verilen: z.number(), stoktan: z.number() }).optional(),
+  // Bu emre bağlı açık alım; kalite: gelmiş, girişte karar bekliyor.
+  acik: z.array(z.object({ tur: z.enum(['talep', 'siparis', 'kalite']), no: z.string(), miktar: z.number() })),
+  baskaEmir: z.number(),
+  anaIs: z.number(),
+  bagsiz: z.number(),
+  baskaBirim: z.array(z.object({ miktar: z.number(), birim: z.string() })),
+});
+export const emirOnerileriCevabi = z.object({
+  emirId: z.number().int(),
+  emirNo: z.string(),
+  malzeme: z.discriminatedUnion('durum', [
+    z.object({
+      durum: z.literal('hesaplandi'), gerekenTarih: z.string().nullable(), satirlar: z.array(emirMalzemeOnerisiSemasi), uyarilar: z.array(z.string()),
+      listeDisi: z.array(z.object({ kod: z.string(), miktar: z.number(), birim: z.string(), no: z.string() })), kartsiz: z.number().int(),
+    }),
+    z.object({ durum: z.literal('yetki-yok') }),
+    z.object({ durum: z.literal('hesaplanamadi') }),
+  ]),
+  // Ön talep yetkisi yoksa null.
+  hizmet: z.array(fasonOnTalepSemasi).nullable(),
+  // Emre sabitlenen parça çizimi; çizim okuyamayana ve sabitlenmemişse null.
+  sabitCizim: z.object({ belgeId: z.number().int(), revizyonId: z.number().int(), revKodu: z.string().nullable() }).nullable(),
+});
+export type EmirOnerileriCevabi = z.output<typeof emirOnerileriCevabi>;
+export type EmirMalzemeOnerisi = z.output<typeof emirMalzemeOnerisiSemasi>;
 export type OnTalep = z.output<typeof onTalepSemasi>;
 export type FasonOnTalep = z.output<typeof fasonOnTalepSemasi>;
 export type PlanOnTalep = z.output<typeof planOnTalepSemasi>;
@@ -1609,6 +1642,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-acik-emirler': { cevap: AcikEmirlerCevabi };
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'GET /satin-alma-talepleri/kategori-secenekleri': { cevap: TalepKategorileriCevabi };
+  'GET /satin-alma-talepleri/emir-onerileri': { sorgu: z.input<typeof emirOnerileriSorgusu>; cevap: EmirOnerileriCevabi };
   'GET /satin-alma-talepleri/talep-eden-ara': { sorgu: KisiSecimSorgusu; cevap: KisiSecimCevabi };
   'POST /satin-alma-talepleri/ac': { govde: z.input<typeof talepGovdesi>; cevap: Talep };
   'GET /satin-alma-taleplerim': { sorgu: z.input<typeof taleplerimSorgusu>; cevap: TaleplerimCevabi };

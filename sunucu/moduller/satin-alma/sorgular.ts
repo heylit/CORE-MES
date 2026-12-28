@@ -2329,6 +2329,59 @@ export function emreBagliSiparisMiktarlari(db: Db, malzemeNolar: readonly number
     [[...malzemeNolar]],
   );
 }
+// 5442: talepte emir seçilince önerilen malzeme için açık alımların tek tek satırları: verilen kartların ve verilen emirlere bağlı kalemlerin
+// açık talebi ve siparişin gelmemiş kalanı. Süzgeç acikTalepMiktarlari ve malzemeGelisleriOku ile aynıdır; siparişe dönen talep yalnız
+// siparişiyle gelir. `kartNo` alınan kart (alternatif verildiyse o), `istenenKartNo` kalemin kartı; kartsız kalemde ikisi de null.
+export interface AcikAlimSatiri { tur: 'talep' | 'siparis'; no: string; kartNo: number | null; istenenKartNo: number | null; birim: string; emirId: number | null; miktar: string }
+export function acikAlimlar(db: Db, malzemeNolar: readonly number[], emirIdleri: readonly number[]): Promise<AcikAlimSatiri[]> {
+  return db.sorgu<AcikAlimSatiri>(
+    `WITH sayilan AS (
+       SELECT DISTINCT ON (coalesce(guncellenen_talep_id, id)) id FROM satin_alma_talep
+        WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')
+        ORDER BY coalesce(guncellenen_talep_id, id), olusturma DESC, id DESC)
+     SELECT 'talep' AS tur, t.no, c.malzeme_no AS "kartNo", c.malzeme_no AS "istenenKartNo", k.birim, ${KALEM_EMRI} AS "emirId", k.miktar::text AS miktar
+       FROM satin_alma_talep_kalemi k JOIN sayilan s ON s.id = k.talep_id JOIN satin_alma_talep t ON t.id = k.talep_id
+       LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE k.miktar IS NOT NULL AND k.satis_siparis_satiri_id IS NULL AND k.is_emri_id IS NULL AND k.uygulanan_malzeme_no IS NULL
+        AND (c.malzeme_no = ANY($1::int[]) OR ${KALEM_EMRI} = ANY($2::int[]))
+     UNION ALL
+     SELECT 'siparis', coalesce(p.no, p.siparis_no), ${ALTERNATIF_KARTI('s')}, c.malzeme_no, s.birim, ${KALEM_EMRI}, (s.miktar - coalesce(m.toplam, 0))::text
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+       LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true
+      WHERE t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND coalesce(m.toplam, 0) < s.miktar
+        AND k.satis_siparis_satiri_id IS NULL AND k.is_emri_id IS NULL AND s.is_emri_id IS NULL AND k.uygulanan_malzeme_no IS NULL
+        AND (${ALTERNATIF_KARTI('s')} = ANY($1::int[]) OR ${KALEM_EMRI} = ANY($2::int[]))
+      ORDER BY 1, 2, 3`,
+    [[...malzemeNolar], [...emirIdleri]],
+  );
+}
+// 5442: girişte kalite kararı bekleyen mal kabul satırlarının siparişi ve emri. Sipariş bütünüyle gelmişse talebi kapanmış olabilir; mal yine
+// de stokta kullanılamaz. `net` satırın bu siparişe yazılan payı, stok biriminde.
+export interface GiristeBekleyenAlim { malKabulSatirId: number; no: string; kartNo: number | null; istenenKartNo: number | null; emirId: number | null; net: string }
+export function giristeBekleyenAlimlar(db: Db, malKabulSatirIdleri: readonly number[]): Promise<GiristeBekleyenAlim[]> {
+  if (malKabulSatirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<GiristeBekleyenAlim>(
+    `SELECT n.mal_kabul_satiri_id::int AS "malKabulSatirId", coalesce(p.no, p.siparis_no) AS no, ${ALTERNATIF_KARTI('s')} AS "kartNo", c.malzeme_no AS "istenenKartNo",
+            CASE WHEN k.satis_siparis_satiri_id IS NULL THEN ${KALEM_EMRI} END AS "emirId", n.net::text AS net
+       FROM (SELECT mal_kabul_satiri_id, siparis_satiri_id, sum(coalesce(stok_miktar, miktar)) AS net FROM satin_alma_teslim
+              WHERE mal_kabul_satiri_id = ANY($1::int[]) GROUP BY 1, 2 HAVING sum(miktar) > 0) n
+       JOIN satin_alma_siparis_satiri s ON s.id = n.siparis_satiri_id
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE k.is_emri_id IS NULL AND s.is_emri_id IS NULL
+      ORDER BY 1, 2`,
+    [[...malKabulSatirIdleri]],
+  );
+}
 export interface PlanYoksaySatiri { id: number; malzemeNo: number; miktar: string; neden: string; kisiId: number; zaman: string }
 export function planYoksaylari(db: Db): Promise<PlanYoksaySatiri[]> {
   return db.sorgu<PlanYoksaySatiri>(

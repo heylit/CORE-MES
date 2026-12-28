@@ -79,7 +79,7 @@ const oneriSorgusu = (talepId: string | undefined, b: OneriBaglari | undefined) 
   return { ...(talepId ? { talep: talepId } : {}), ...(malzeme ? { malzeme } : {}), ...(emir ? { emir } : {}), ...(b?.projeId ? { proje: String(b.projeId) } : {}) };
 };
 
-interface CizimOnerisi { secim: SecilenCizim; ad: string; alt: string; dar: boolean }
+export interface CizimOnerisi { secim: SecilenCizim; ad: string; alt: string; dar: boolean }
 // Kaynakların hiçbirini okuyamayan kişide istek gitmez (sunucu 404 verirdi; her açılışta konsol hatası).
 export function useCizimOnerileri(talepId?: string, baglar?: OneriBaglari): CizimOnerisi[] {
   const { merkez, ortak } = useKaynaklar();
