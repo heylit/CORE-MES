@@ -65,7 +65,7 @@ describe('5450 talepte zorunlu proje', () => {
     await waitFor(() => { expect(gonderilen.map((g) => g.projeId)).toEqual([5]); });
   });
 
-  it('Takımhane talebinde yılın genel projesi seçili gelir; başka proje seçilip geri dönülebilir', async () => {
+  it('Takımhane talebinde yılın genel projesi seçili gelir ve kimliğini sunucu yazar; başka proje seçilip geri dönülebilir', async () => {
     const { gonderilen } = kur({ kategoriler: kategoriCevabi(URT, { ...TKM, genelProje: { ...GENEL_PROJE, id: 901 } }) });
     await bas('TKM · Takımhane');
     expect(proje().textContent).toBe('26-URT-GEN · Üretim ve fabrika genel');
@@ -79,10 +79,10 @@ describe('5450 talepte zorunlu proje', () => {
     await bas('TKM · Takımhane');
     kalemYaz();
     gonder();
-    await waitFor(() => { expect(gonderilen.map((g) => g.projeId)).toEqual([901]); });
+    await waitFor(() => { expect(gonderilen.map((g) => g.projeId)).toEqual([null]); });
   });
 
-  it('genel proje daha açılmamışsa kodu görünür, istekte kimlik gitmez; sunucu açar', async () => {
+  it('genel proje daha açılmamışsa kodu görünür; seçilip bırakılan proje gönderilmez', async () => {
     const { gonderilen } = kur({ kategoriler: kategoriCevabi(TKM) });
     await screen.findByRole('button', { name: 'TKM · Takımhane', pressed: true });
     expect(proje().textContent).toBe('26-URT-GEN · Üretim ve fabrika genel');
