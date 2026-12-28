@@ -20,27 +20,35 @@ export const hataliPayHareketleri = (db: Db, lotId: number): Promise<HataliPayHa
     SELECT m AS "malzemeId", s AS "statuId", sum(beklenen)::text AS beklenen, sum(cikis)::text AS cikis, to_char(max(zaman) AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY') AS "cikisTarihi"
       FROM s GROUP BY m, s ORDER BY m, s`, [lotId, KARSILIK_ONEKI]);
 
-// Hatalı lotun ayrıldığı lot ve onun sonraki numaraları.
-const UST_ZINCIRI = `z(id) AS (
+// Hatalı lotun ayrıldığı lot ve onun sonraki numaraları; kardes: aynı lottan ayrılan öteki hatalı lotlar.
+const LOTLAR = `z(id) AS (
       SELECT ust_refakat_partisi_id FROM stok_uretim_lotu_soyu WHERE alt_refakat_partisi_id = $1 AND tur = 'karantina'
-      UNION SELECT r.birlestigi_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.birlestigi_refakat_partisi_id IS NOT NULL)`;
-// Aynı sayımda üst lota ters yönde yazılan farklar. Bir sayımın bütün satırları tek işlemde yazılır: onaya giden farkın sayım zamanı ile
-// doğrudan yazılan hareketin zamanı aynıdır.
+      UNION SELECT r.birlestigi_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.birlestigi_refakat_partisi_id IS NOT NULL),
+    lot(id, kim) AS (
+      SELECT $1::int, 'hatali' UNION SELECT id, 'ust' FROM z
+      UNION SELECT alt_refakat_partisi_id, 'kardes' FROM stok_uretim_lotu_soyu WHERE ust_refakat_partisi_id IN (SELECT id FROM z) AND tur = 'karantina' AND alt_refakat_partisi_id <> $1)`;
+const AYNI_YER = (a: string, b: string): string => `${a}.malzeme = ${b}.malzeme AND ${a}.konum = ${b}.konum AND ${a}.statu IS NOT DISTINCT FROM ${b}.statu`;
+// Bir sayımın bütün satırları tek işlemde yazılır: onaya giden farkın sayım zamanı ile doğrudan yazılan hareketin zamanı aynıdır.
+const AYNI_SAYIM = (a: string, b: string): string => `${a}.sayim AND ${b}.sayim AND ${AYNI_YER(a, b)} AND ${a}.zaman = ${b}.zaman AND ${a}.sayan = ${b}.sayan`;
+// Aynı sayımda üst lota ters yönde yazılan farklar. Üst lot sonradan yeniden sayılıp fark geri alındıysa karşılık kalmaz: miktar, o sayımdan bugüne
+// aynı yerdeki net farkı aşmaz. Kardeş hatalı lotun karşılığı olan sayım bu farkı geri almış sayılmaz.
 export interface SayimKarsiligiHam {
   hataliHareketId: number; hataliMiktar: string; fazla: boolean; hareketId: number; malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu; miktar: string; kullanilan: string;
 }
 export const sayimKarsiliklari = (db: Db, lotId: number): Promise<SayimKarsiligiHam[]> =>
-  db.sorgu(`WITH RECURSIVE ${UST_ZINCIRI},
-    p AS (SELECT id, refakat_partisi_id = $1 AS hatali FROM stok_parti WHERE refakat_partisi_id = $1 OR refakat_partisi_id IN (SELECT id FROM z)),
+  db.sorgu(`WITH RECURSIVE ${LOTLAR},
     s AS (
-      SELECT h.id, p.hatali, h.tur, h.miktar, h.malzeme_id AS malzeme, COALESCE(h.hedef_konum_id, h.kaynak_konum_id) AS konum, COALESCE(h.hedef_statu_id, h.kaynak_statu_id) AS statu,
-             COALESCE(h.hedef_kalite_durumu, h.kaynak_kalite_durumu, 'serbest') AS kalite, COALESCE(f.sayim_zamani, h.zaman) AS zaman, COALESCE(f.sayan_kisi_id, h.kisi_id) AS sayan
-        FROM stok_hareketi h JOIN p ON p.id = h.parti_id LEFT JOIN stok_sayim_farki f ON f.hareket_id = h.id
-       WHERE h.tur IN ('sayim_fazla', 'sayim_eksik') AND COALESCE(f.kaynak, 'sayim') = 'sayim' AND ${GERI_ALINMAMIS})
+      SELECT h.id, lot.kim, COALESCE(f.kaynak, 'sayim') = 'sayim' AS sayim, h.tur, h.miktar, h.malzeme_id AS malzeme, COALESCE(h.hedef_konum_id, h.kaynak_konum_id) AS konum,
+             COALESCE(h.hedef_statu_id, h.kaynak_statu_id) AS statu, COALESCE(h.hedef_kalite_durumu, h.kaynak_kalite_durumu, 'serbest') AS kalite, COALESCE(f.sayim_zamani, h.zaman) AS zaman, COALESCE(f.sayan_kisi_id, h.kisi_id) AS sayan
+        FROM lot JOIN stok_parti p ON p.refakat_partisi_id = lot.id JOIN stok_hareketi h ON h.parti_id = p.id LEFT JOIN stok_sayim_farki f ON f.hareket_id = h.id
+       WHERE h.tur IN ('sayim_fazla', 'sayim_eksik') AND ${GERI_ALINMAMIS}),
+    sonraki AS (
+      SELECT n.id, n.tur, n.malzeme, n.konum, n.statu,
+             GREATEST(n.miktar - (SELECT COALESCE(sum(y.miktar), 0) FROM s y WHERE y.kim = 'kardes' AND y.tur <> n.tur AND ${AYNI_SAYIM('y', 'n')}), 0) AS miktar FROM s n WHERE n.kim = 'ust')
     SELECT a.id::int AS "hataliHareketId", a.miktar::text AS "hataliMiktar", a.tur = 'sayim_fazla' AS fazla, k.id::int AS "hareketId", k.malzeme AS "malzemeId", k.statu AS "statuId", k.konum AS "konumId", k.kalite,
-           k.miktar::text AS miktar,
+           LEAST(k.miktar, GREATEST(k.miktar + (SELECT COALESCE(sum(CASE WHEN n.tur = k.tur THEN n.miktar ELSE -n.miktar END), 0) FROM sonraki n WHERE n.id > k.id AND ${AYNI_YER('n', 'k')}), 0))::text AS miktar,
            (SELECT COALESCE(sum(t.miktar), 0) FROM stok_hareketi t WHERE t.malzeme_id = k.malzeme AND t.tur = 'transfer' AND t.id > k.id AND starts_with(t.aciklama, $2::text || k.id || ' '))::text AS kullanilan
-      FROM s a JOIN s k ON a.hatali AND NOT k.hatali AND a.tur <> k.tur AND a.malzeme = k.malzeme AND a.konum = k.konum AND a.statu IS NOT DISTINCT FROM k.statu AND a.zaman = k.zaman AND a.sayan = k.sayan
+      FROM s a JOIN s k ON a.kim = 'hatali' AND k.kim = 'ust' AND a.tur <> k.tur AND ${AYNI_SAYIM('a', 'k')}
      ORDER BY a.id DESC, k.id`, [lotId, KARSILIK_ONEKI]);
 // Hatalı lotta eksik yazılan parçanın son durduğu yer.
 export const sonEksikYeri = (db: Db, lotId: number, malzemeId: number, statuId: number | null): Promise<{ konumId: number; kalite: KaliteDurumu; partiId: number } | null> =>
@@ -54,12 +62,15 @@ export const kararlaKapandiMi = async (db: Db, h: { id: number; tur: string; mal
               WHERE h.id = $1 AND h.tur IN ('sayim_fazla', 'sayim_eksik', 'cikis') AND (h.zaman <= r.kalite_karari_zamani OR r.durum = 'iptal')
                 AND EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu s WHERE s.alt_refakat_partisi_id = r.id AND s.tur = 'karantina'))
          OR EXISTS (SELECT 1 FROM stok_hareketi t WHERE t.malzeme_id = $2 AND t.tur = 'transfer' AND t.id > $1 AND starts_with(t.aciklama, $3::text || $1 || ' ')) AS v`, [h.id, h.malzemeId, KARSILIK_ONEKI]))!.v;
-// Bekleyen fark sayıldıktan sonra aynı kökten bir hatalı lotun farkı aynı yerde kararla düzeltildiyse fark artık başka bir hâli anlatır.
+// Bekleyen fark sayıldıktan sonra aynı kökten bir hatalı lotun farkı aynı yerde kararla düzeltildiyse ya da farkın hatalı lotu bölünüp
+// kapandıysa fark artık başka bir hâli anlatır.
 export const hataliFarkiDuzeldiMi = async (db: Db, f: { konumId: number; malzemeId: number; partiId: number | null; statuId: number | null; sonHareketId: number }): Promise<boolean> =>
   f.partiId !== null && (await db.tek<{ v: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM stok_parti fp JOIN stok_refakat_partisi fr ON fr.id = fp.refakat_partisi_id
         JOIN stok_refakat_partisi r ON COALESCE(r.kok_refakat_partisi_id, r.id) = COALESCE(fr.kok_refakat_partisi_id, fr.id)
         JOIN stok_parti p ON p.refakat_partisi_id = r.id AND p.malzeme_id = $2 JOIN stok_hareketi h ON h.parti_id = p.id
        WHERE fp.id = $1 AND h.id > $3 AND h.tur IN ('sayim_fazla', 'sayim_eksik') AND starts_with(h.aciklama, $4)
-         AND COALESCE(h.hedef_konum_id, h.kaynak_konum_id) = $5 AND COALESCE(h.hedef_statu_id, h.kaynak_statu_id) IS NOT DISTINCT FROM $6) AS v`,
+         AND COALESCE(h.hedef_konum_id, h.kaynak_konum_id) = $5 AND COALESCE(h.hedef_statu_id, h.kaynak_statu_id) IS NOT DISTINCT FROM $6)
+         OR EXISTS (SELECT 1 FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = r.id AND s.tur = 'karantina'
+             WHERE p.id = $1 AND r.durum = 'iptal') AS v`,
     [f.partiId, f.malzemeId, f.sonHareketId, SAYIM_FARKI_ONEKI, f.konumId, f.statuId]))!.v;

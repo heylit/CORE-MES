@@ -525,11 +525,11 @@ export async function karantinaIptal(db: Db, g: { hataliKaydiId: number; kisiId:
 // ---- 4877: hatalı partinin bir kısmına karar: -K bölünür --------------------------------------------------------------------------------
 // Eski lot iptal olur; ayrılan ve kalan adet aynı üst lottan yeni numara alır. -K'nin payı bulunduğu yerde ikisine bölünür, üst lotun numarası,
 // kalanı ve stoğu değişmez. Kaydın lotu yoksa (lotsuz iş, elle iptal edilmiş lot) kayıt lotsuz bölünür. Kilit sırası: kök -> -K -> üst lot -> kök sayacı.
-export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKayitId: number; ayrilan: number; kalan: number; kisiId: number }): Promise<void> {
+export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKayitId: number; ayrilan: number; kalan: number; kisiId: number }): Promise<string | null> {
   const kId = await sorgular.karantinaLotuBul(db, g.hataliKaydiId);
-  if (kId === null) return;
+  if (kId === null) return null;
   const k = await lotKilitle(db, kId);
-  if (k === null || k.uretimLotNo === null || !karantinaLotuMu(k.uretimLotNo) || k.durum !== 'acik') return;
+  if (k === null || k.uretimLotNo === null || !karantinaLotuMu(k.uretimLotNo) || k.durum !== 'acik') return null;
   if (k.kaliteKarari === null) await cikisDenetle(db, hataliLot(k, k.uretimLotNo));
   if (k.kaliteKarari !== null || k.adet !== g.ayrilan + g.kalan || (await sorgular.karantinaIzVar(db, k.id))) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
   // Üst lot, bugünkü numarası değil ayrıldığı lottur: yeni lotlar kalan hesabında eskisinin yerini tutar.
@@ -538,7 +538,7 @@ export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKa
   if (ustId === null || kokId === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
   await sorgular.refakatPartisiBul(db, ustId, true);
   const yoldaki = await acikHataliTeslimleriKapat(db, g.kisiId, g.hataliKaydiId, KARAR_BOLDU);
-  await payiTamamla(db, g.kisiId, hataliLot(k, k.uretimLotNo), await ustLotuKilitle(db, k.id), null);
+  const duzeltmeler = await payiTamamla(db, g.kisiId, hataliLot(k, k.uretimLotNo), await ustLotuKilitle(db, k.id), null);
   await sorgular.karantinaBaginiCoz(db, k.id);
   const yeni: { id: number; lotNo: string; uretimEmriId: number; adet: number }[] = [];
   for (const [kayitId, adet] of [[g.ayrilanKayitId, g.ayrilan], [g.hataliKaydiId, g.kalan]] as const) {
@@ -558,6 +558,7 @@ export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKa
   await hataliyiYenidenYolla(db, yoldaki, g.ayrilanKayitId, yeni[0]!);
   await hataliyiYenidenYolla(db, yoldaki, g.hataliKaydiId, yeni[1]!);
   if ((await sorgular.refakatPartisiIptal(db, k.id, k.surum, g.kisiId)) === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
+  return duzeltmeler.join(' ') || null;
 }
 
 // ---- D5d: -K lotunda kalite kararı (KURGU 4620 madde 5, T5; Risk D5d koşul 4-5) ------------------------------------------------------
@@ -719,10 +720,11 @@ async function ustLotuKilitle(db: Db, kId: number): Promise<LotHedefi | null> {
   return { id: kaynak.id, lotNo: kaynak.uretimLotNo, uretimEmriId: kaynak.uretimEmriId, malzemeId: kaynak.malzemeId };
 }
 // Sayımın 0 yazdığı parça kaliteye götürülüyorsa eldedir: ayrılan pay yerine gelir. Yeniden ayırmak parçayı üst lottan ikinci kez alır.
-export async function sayilanPayiGetir(db: Db, kisiId: number, k: { id: number; uretimLotNo: string; uretimEmriId: number; adet: number | null }): Promise<void> {
+export async function sayilanPayiGetir(db: Db, kisiId: number, k: { id: number; uretimLotNo: string; uretimEmriId: number; adet: number | null }): Promise<string | null> {
   const lot = hataliLot(k, k.uretimLotNo);
   await cikisDenetle(db, lot);
-  await payiTamamla(db, kisiId, lot, await ustLotuKilitle(db, k.id), null);
+  const duzeltmeler = await payiTamamla(db, kisiId, lot, await ustLotuKilitle(db, k.id), null);
+  return duzeltmeler.join(' ') || null;
 }
 // Ayrılan pay kaynak lotun bugünkü numarasına döner; payı ayrılmamış lotta hareket yazılmaz. istasyonId: kararın düşümünü yazacağı istasyon.
 async function kaynagaDon(db: Db, kisiId: number, kId: number, istasyonId: number | null = null): Promise<DonenPay[]> {
