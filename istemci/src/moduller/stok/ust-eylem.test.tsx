@@ -370,6 +370,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     await sec('Nereye', 'i:2');
     fireEvent.change(kutu, { target: { value: '1' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Teslim et' }));
+    expect(kontrolSatirlari(await kontrolKutusu())[0]![2]).toBe('1');
     await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ statuId: 7, miktar: '0.018' }));
     // Çubuğun kendisi çubukla sayılır.
