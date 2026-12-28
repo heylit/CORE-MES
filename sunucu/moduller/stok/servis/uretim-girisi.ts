@@ -9,7 +9,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { smartesFarklari, takiliSayimlar, telafiKayitlari, telafiNetleri } from '../../smartes/disari.ts';
 import { donusHucresiKilitleri, uretimGirisiEmirleri, uretimGirisiKayitlari as adimKayitlari } from '../../uretim-emirleri/disari.ts';
-import { adimDurumlari, bitirilmediMi, kalan, sorunMu, suzgectenGecer, type DurumluEmir } from '../uretim-girisi-kurallar.ts';
+import { adimDurumlari, bitirilmediMi, firmasizKayitNotu, kalan, sorunMu, suzgectenGecer, type DurumluEmir } from '../uretim-girisi-kurallar.ts';
 
 // 4770: Üretim akışı > Üretim girişi. Süzgeç ve sayılar bütün emirler üzerindendir, sayfa en son kesilir. Yalnız okur.
 export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): Promise<UretimGirisiCevabi> {
@@ -64,8 +64,9 @@ export async function uretimGirisiKayitlari(db: Db, isEmriId: number): Promise<U
   const telafiler = await telafiKayitlari(db, isEmriId);
   const kisi = await kisiAdlari(db, [...k.sayimlar, ...k.fason, ...telafiler].map((x) => x.kisiId));
   const ad = (id: number): string => kisi.get(id) ?? `#${String(id)}`;
+  const firma = k.fasonFirmaId === null ? null : (await firmaAdlari(db, [k.fasonFirmaId])).get(k.fasonFirmaId) ?? null;
   const fason = k.fason.flatMap((h): UretimGirisiKaydi[] => {
-    const ortak = { duzeltme: h.ters, kaynak: 'fason' as const, kisi: ad(h.kisiId), zaman: h.zaman };
+    const ortak = { duzeltme: h.ters, kaynak: 'fason' as const, kisi: ad(h.kisiId), zaman: h.zaman, firmaNotu: h.firmasiz ? firmasizKayitNotu(firma) : null };
     const anahtar = `${h.kaynak}:${String(h.id)}`;
     if (h.yon === 'gidis') return [{ ...ortak, anahtar, tur: 'giden', adet: h.adet }];
     return [
@@ -76,7 +77,7 @@ export async function uretimGirisiKayitlari(db: Db, isEmriId: number): Promise<U
   return {
     emirNo: k.emirNo, opNo: k.opNo, ad: k.ad,
     kayitlar: [
-      ...k.sayimlar.map((x): UretimGirisiKaydi => ({ anahtar: x.id, tur: SAYIM_TURU[x.tur], adet: x.adet, duzeltme: x.duzeltme, kaynak: x.kaynak, kisi: ad(x.kisiId), zaman: x.zaman })),
+      ...k.sayimlar.map((x): UretimGirisiKaydi => ({ anahtar: x.id, tur: SAYIM_TURU[x.tur], adet: x.adet, duzeltme: x.duzeltme, kaynak: x.kaynak, kisi: ad(x.kisiId), zaman: x.zaman, firmaNotu: null })),
       ...fason,
     ].sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman)),
     telafiler: telafiler.map(({ kisiId, kapanan, ...t }) => ({ ...t, acik: t.adet - kapanan, kisi: ad(kisiId) })),

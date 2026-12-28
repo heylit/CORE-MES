@@ -1,5 +1,5 @@
 import { LISTE_GORUNUMU_AD_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, LISTE_GORUNUMU_TOPLAM_SINIRI } from '#paylasilan/liste-gorunumu.ts';
-import type { GeriBildirimDurumu, GeriBildirimKonusu, MenuTercihiCevabi, MiniPanoCevabi, TemaCevabi, TemaTercihi } from '#paylasilan/sozlesme/profil.ts';
+import type { GeriBildirimDurumu, GeriBildirimKonusu, MenuTercihiCevabi, MiniPanoCevabi, TemaCevabi, TemaTercihi, WidgetTercihiCevabi } from '#paylasilan/sozlesme/profil.ts';
 
 // PRF-1: kişinin profilinde son 50 geri bildirimi görünür; daha eskisi okuyanın listesindedir.
 export const PROFIL_GERI_BILDIRIM_SINIRI = 50;
@@ -33,6 +33,11 @@ export function miniPanoCevabiYap(satir: { kapali: readonly string[]; acilistaOn
   return satir === null
     ? { kapali: [], acilistaOner: false, surum: 0 }
     : { kapali: [...satir.kapali].sort(), acilistaOner: satir.acilistaOner, surum: satir.surum };
+}
+
+// PRF-17: kaydı olmayan kişi hiç seçmemiştir: iki liste null, sürüm 0. Boş liste null'a çevrilmez, "hepsini çıkardı" kaybolurdu.
+export function widgetCevabiYap(satir: WidgetTercihiCevabi | null): WidgetTercihiCevabi {
+  return satir === null ? { secim: null, tuslar: null, genis: [], surum: 0 } : { secim: satir.secim, tuslar: satir.tuslar, genis: satir.genis, surum: satir.surum };
 }
 
 // PRF-7 (2951): kaydı olmayan kişinin sık kullanılanı yoktur, sürümü 0; liste kişinin seçtiği sırayla döner.

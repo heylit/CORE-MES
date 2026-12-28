@@ -13,7 +13,7 @@ export interface AkisEmirSatiri {
   acilma: string; baslama: string | null; bitis: string | null; teslim: string | null;
 }
 export interface AkisIsEmriSatiri {
-  id: number; opNo: number; sira: number; istasyonId: number | null; fasonFirmaId: number | null; terminGun: number | null;
+  id: number; opNo: number; sira: number; istasyonId: number | null; fasonFirmaId: number | null; fasonFirmasiz: boolean; terminGun: number | null;
   durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; baslama: string | null; bitis: string | null; birimSureDk: string | null; ayarSuresiDk: string | null;
   // Akış, adım önündeki beklemeyi bağımlılığa göre ölçer: akışlıda girdi devir adedi kadar sağlam çıkınca hazırdır.
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; devirAdedi: number | null;
@@ -55,7 +55,7 @@ export function gunluBaslamalariGetir(db: Db, emirId: number): Promise<GunluBasl
 
 export function akisIsEmirleriGetir(db: Db, emirId: number): Promise<AkisIsEmriSatiri[]> {
   return db.sorgu<AkisIsEmriSatiri>(
-    `SELECT i.id, i.op_no AS "opNo", i.sira, i.istasyon_id AS "istasyonId", i.fason_firma_id AS "fasonFirmaId", i.termin_gun AS "terminGun",
+    `SELECT i.id, i.op_no AS "opNo", i.sira, i.istasyon_id AS "istasyonId", i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", i.termin_gun AS "terminGun",
             i.durum, ${NULLU_ISO('i.baslama')} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis,
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSuresiDk", i.bagimlilik, i.devir_adedi AS "devirAdedi"
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira`,
@@ -319,14 +319,14 @@ export function fasonGecmisiGetir(db: Db, secim: { firmaId: number | null; malze
 // 4391: üst kaydın (4282) bitmemiş adımları hiç çalışmaz, iş partilerdedir; dağıtımdan önce biten adımları gerçek iştir, kalır.
 export interface ProjeIsEmriSatiri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null;
-  makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; adet: number; saglam: number | null;
+  makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; fasonFirmasiz: boolean; adet: number; saglam: number | null;
   birimSureDk: string | null; ayarSureDk: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; emirDurumu: EmirDurumu; bitis: string | null;
   siparisSatiriId: number | null; emirTuru: EmirTuru;
 }
 export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeIsEmriSatiri[]> {
   return db.sorgu(
     `SELECT i.id AS "isEmriId", e.id AS "uretimEmriId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.istasyon_id AS "istasyonId",
-            i.makine_id AS "makineId", i.kisi_id AS "kisiId", i.fason_firma_id AS "fasonFirmaId", e.adet, i.saglam_adet AS saglam,
+            i.makine_id AS "makineId", i.kisi_id AS "kisiId", i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", e.adet, i.saglam_adet AS saglam,
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSureDk", i.durum, e.durum AS "emirDurumu", ${NULLU_ISO('i.bitis')} AS bitis,
             e.siparis_satiri_id AS "siparisSatiriId", e.emir_turu AS "emirTuru"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id

@@ -37,6 +37,8 @@ describe('Canlı (5338)', () => {
     for (const x of ['Çalışıyor', 'Plandan 5 geride', 'ORN Flanş', 'OP 10', 'ORN-UE-1', 'ORN-PR-1 ORN Proje', '%12', 'Biten12', 'Hedef100', 'ORN Kişi A']) expect(m1).toContain(x);
     const a = within(b).getByRole('button', { name: /^ORN Kişi A/ }).textContent;
     for (const x of ['Çalışıyor', 'ORN Operatör', 'ORN-M1', 'ORN Flanş', 'ORN-UE-1', 'ORN-PR-1 ORN Proje', '%12', 'Biten12', 'Hedef100']) expect(a).toContain(x);
+    // Dar ekranda kesilen görev, ipucunda tam okunur.
+    expect(within(b).getByTitle('ORN Operatör').textContent).toBe('ORN Operatör');
     // Kişinin kartında gecikme ya da süre yoktur.
     expect(a).not.toMatch(/geride|\d+ (dk|sa)\b/);
     expect(istekler.filter((i) => i.yontem !== 'GET' && i.yol.startsWith('/arkon/uretim-panosu'))).toEqual([]);

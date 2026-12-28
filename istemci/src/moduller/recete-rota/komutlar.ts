@@ -5,12 +5,12 @@ import type { Komut } from '../../ortak/rota/komutlar.ts';
 export const komutlar: Komut[] = [
   {
     anahtar: 'recete-rota-yeni-rota', sira: 10, baslik: 'Yeni rota', aciklama: 'Ürün ve rotalarda yeni rota penceresini açar.',
-    sozcukler: ['rota aç', 'reçete', 'akış şeması'], simge: 'layers', yol: '/recete-rota/schema?yeni=1', islem: 'rota.taslak-ac',
+    sozcukler: ['rota aç', 'reçete', 'akış şeması'], simge: 'layers', yol: '/recete-rota/schema?yeni=1', islem: 'rota.taslak-ac', kisa: 'Yeni rota',
   },
   {
     // Emrin ana yeri Üretim Emirleri'dir (3003 a): komut oradaki açma penceresini getirir.
     anahtar: 'recete-rota-yeni-emir', sira: 20, baslik: 'Yeni üretim emri', aciklama: 'Üretim Emirleri\'nde yeni üretim emri penceresini açar.',
-    sozcukler: ['emir aç', 'iş emri', 'reçeteden emir'], simge: 'list', yol: '/uretim-emirleri?yeni=1', islem: 'uretim-emirleri.rotasiz-ac', veya: ['rota.emre-kopyala'],
+    sozcukler: ['emir aç', 'iş emri', 'reçeteden emir'], simge: 'list', yol: '/uretim-emirleri?yeni=1', islem: 'uretim-emirleri.rotasiz-ac', veya: ['rota.emre-kopyala'], kisa: 'Yeni emir',
   },
   {
     anahtar: 'recete-rota-yeni-sartname', sira: 30, baslik: 'Yeni şartname', aciklama: 'Şartname ve talimatlarda yeni şartname penceresini açar.',

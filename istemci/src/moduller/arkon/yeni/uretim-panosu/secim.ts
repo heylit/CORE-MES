@@ -1,5 +1,5 @@
 import { AZAMI_TOPLU_IS, KAYNAK_BEKLIYOR } from '../hazirlik/toplu.ts';
-import type { Satir } from './kurallar.ts';
+import { baslamadi, type Satir } from './kurallar.ts';
 
 // 4714: tablodan toplu seçim. Seçim işi kendisi yapmaz, iş emirlerini paket sayfasına verir; sayılar o pencerenin listeleyeceği işlerdir.
 type Is = Pick<Satir, 'is' | 'hazirlik'>;
@@ -11,7 +11,7 @@ const bittiMi = (s: Is): boolean => s.is!.durum === 'tamam' || s.hazirlik!.paket
 export const taslakMi = (s: Is): boolean => s.is !== null && s.hazirlik !== null && !bittiMi(s) && (s.hazirlik.paket === null || s.hazirlik.paket === 'draft');
 export const gonderilir = (s: Is): boolean => s.is !== null && s.hazirlik !== null && !bittiMi(s) && !terminalsiz(s) && s.is.istasyonId !== null && (taslakMi(s) || s.hazirlik.gonderilecek !== null);
 // Başlamış iş toplu çekilmez: fark edilmeden operatörün elinden alınmasın.
-export const cekilir = (s: Is): boolean => s.is?.durum === 'bekliyor' && s.hazirlik?.paket === 'published';
+export const cekilir = (s: Is): boolean => s.is !== null && baslamadi(s.is) && s.hazirlik?.paket === 'published';
 
 // null: seçilebilir. Seçilemeyen işin kutusuna basınca nedeni yazılır.
 export function secilemezNedeni(s: Is, y: SecimYetkisi): string | null {
@@ -19,7 +19,7 @@ export function secilemezNedeni(s: Is, y: SecimYetkisi): string | null {
   if ((y.gonder && (gonderilir(s) || cekilir(s))) || (y.duzenle && taslakMi(s))) return null;
   if (bittiMi(s)) return 'İş bitti';
   if (taslakMi(s)) return s.is.istasyonId === null ? KAYNAK_BEKLIYOR : terminalsiz(s) ? 'Bu iş terminale gönderilmez' : 'Paketi henüz gönderilmedi';
-  return s.is.durum === 'bekliyor' ? 'İş terminalde; geri çekme yetkiniz yok' : 'Başlamış iş tek tek geri çekilir';
+  return baslamadi(s.is) ? 'İş terminalde; geri çekme yetkiniz yok' : 'Başlamış iş tek tek geri çekilir';
 }
 
 // Bölünmüş ya da iki kişide görünen iş bir kez sayılır.

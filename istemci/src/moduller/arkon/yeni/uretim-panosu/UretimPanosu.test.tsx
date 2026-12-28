@@ -217,6 +217,15 @@ describe('Üretim tablosu (4714)', () => {
     await waitFor(() => expect(okuma()).toBeGreaterThan(once));
   }, 30000);
 
+  it.each([['hazırlığı durmuş iş kendi penceresinden de geri çekilir', true], ['başladıktan sonra duran iş penceresinden çekilmez', undefined]])('5344: %s', async (_ad, hazirlikDurdu) => {
+    const y = ornekCevap();
+    Object.assign(y.isler.find((i) => i.isEmriId === 13)!, { durum: 'durdu', hazirlikDurdu });
+    const { tablo } = await ac(y, undefined, { belgeler: BELGELER });
+    fireEvent.click(satir(tablo, '3ORN-UE-1'));
+    const p = await screen.findByRole('dialog', { name: /^ORN-UE-1 OP 20/ });
+    expect(within(p).queryByRole('button', { name: 'Terminalden geri çek' }) !== null).toBe(hazirlikDurdu === true);
+  }, 30000);
+
   it('Geri çek penceresi açıkken işin bir parçası başlarsa o parça çekilmez, öteki çekilir ve atlandığı yazılır', async () => {
     const belgeler = { ...BELGELER, results: [] as (typeof BELGELER)['results'] };
     const { tablo, istekler } = await ac(ornekCevap(), undefined, { belgeler });

@@ -1868,12 +1868,21 @@ export async function adimSaglamlari(db: Db, isEmriIdleri: readonly number[]): P
   return sonuc;
 }
 
-// Hazırlığı şu an durmuş adımlar: neden kodu ve duruşun başı. Listede olup burada bulunmayan adımın hazırlığı durmuş değildir.
-export async function hazirligiDuranAdimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { nedenKodu: string; baslangic: string }>> {
+// Hazırlığı şu an durmuş adımlar: nedeni, duruşun başı ve yazıldığı makine (bilinmiyorsa null). Listede olup burada bulunmayan adımın hazırlığı durmuş değildir.
+export interface HazirligiDuranAdim { nedenKodu: string; neden: string; planli: boolean; makineId: number | null; baslangic: string }
+export async function hazirligiDuranAdimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, HazirligiDuranAdim>> {
   const duran = isEmriIdleri.length === 0 ? [] : await sorgular.acikHazirlikDuruslariGetir(db, isEmriIdleri);
   if (duran.length === 0) return new Map();
-  const kodlar = new Map((await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.kod]));
-  return new Map(duran.flatMap((d) => { const nedenKodu = kodlar.get(d.durusNedeniId); return nedenKodu === undefined ? [] : [[d.isEmriId, { nedenKodu, baslangic: d.baslangic }]]; }));
+  const nedenler = new Map((await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n]));
+  return new Map(duran.flatMap((d) => {
+    const n = nedenler.get(d.durusNedeniId);
+    return n === undefined ? [] : [[d.isEmriId, { nedenKodu: n.kod, neden: n.ad, planli: n.kategori === 'planli', makineId: d.makineId, baslangic: d.baslangic }]];
+  }));
+}
+
+// Verilen adımlardan Hazırlık'tan geçmiş olanlar; listede olup burada bulunmayan adımın ayar kaydı yoktur.
+export async function ayariYapilanAdimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+  return new Set(isEmriIdleri.length === 0 ? [] : (await sorgular.ayarliAdimlariGetir(db, isEmriIdleri)).map((x) => x.isEmriId));
 }
 
 // adimSaglamlari ile aynı sağlam; red: ilk parça kararıyla sağlamdan düşen adet (SmartES onu saymış olabilir, kararı bilmez).

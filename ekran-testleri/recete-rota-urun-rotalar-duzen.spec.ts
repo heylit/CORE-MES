@@ -290,6 +290,11 @@ test('5358 hatta acilan duzenleme alani ekranda gorunur: urun karti, yeni rota v
     await sema.getByRole('button', { name: 'Rota işlemleri' }).click();
     await page.getByRole('menuitem', { name: ad }).click();
     await gorunur();
+    // Alan acikken basa donulup ayni madde yeniden secilince de gelir.
+    await basa();
+    await sema.getByRole('button', { name: 'Rota işlemleri' }).click();
+    await page.getByRole('menuitem', { name: ad }).click();
+    await gorunur();
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await basa();

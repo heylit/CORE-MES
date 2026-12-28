@@ -26,6 +26,7 @@ Testler: `kurallar.test.ts` (saf), `profil.test.ts`, `liste-gorunumu.test.ts` ve
 | PRF-14 Kayıtlı görünüm kişinindir: dört uç yalnız oturumdaki kişiyi okur ve yazar; aynı adla kaydetmek yerinde yeniler | `PRF-14 ...` |
 | PRF-15 Dört uç ekrandaki kişinin numarasını da ister; oturumdakinden ayrıysa 409 döner, hiçbir hesap değişmez | `PRF-15 ...`; `gorunum-sekmeleri.test.tsx` "öteki sekmede başkası girince ..." |
 | PRF-16 Telefon profilindeki cihaz yalnız okur (kaydet, sil, taşı 403) ve yalnız telefonda açık listelerin görünümünü alır: `stok:` ile başlayanlar ve `uretim-tablosu-hazirlik`; ötekine boş liste döner (ADR 0003) | `PRF-16 ...` (saf ve uç); `PRF-14, PRF-16: dört uç ...`; `telefon kapsamı ...`; `gorunum-sekmeleri.test.tsx` "Telefon profilindeki cihaz ..." |
+| PRF-17 Widget seçimi kişinindir: kayıt yoksa iki liste null (rolün hazır dizilimi), hepsini çıkaran kişide boş liste kalır; sürümle yazılır; en çok 50 widget, 6 tuş; tanınmayan ama biçimi doğru anahtar saklanır | `PRF-17: hiç seçmemiş kişi (null) ...`; `PRF-17: widget seçimi oturum ister ...`; `... sürümle yazılır ...`; `PRF-17: hepsini çıkaran kişinin ...`; `PRF-17: widget gövdesi başka kişiyi seçemez ...` |
 | GBM-1 Takip satırı olmayan kayıt yenidir | `GBM-1 ...`; `hareketler yalnız eklenir; takip kayıtsız açılmaz` |
 | GBM-2 Yanıt açık kaydı yanıtlandıya taşır; çözülmüş ve kapanmış değişmez | `GBM-2 ...`; `GBM-2/3: yanıt rol adıyla imzalanır ...` |
 | GBM-3 İmza: yönetici olmayan rollerden sıraca ilkinin adı, yoksa "Yönetim" (karar 2192-2 b) | `GBM-3 ...`; `GBM-2/3 ...` |

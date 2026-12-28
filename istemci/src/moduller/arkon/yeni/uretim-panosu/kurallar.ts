@@ -272,6 +272,8 @@ export interface EylemYetkisi { hazirlik: boolean; gonder: boolean; bakim: boole
 export const EYLEM_ADI: Readonly<Record<Eylem, { kisa: string; tam: string }>> = {
   hazirla: { kisa: 'Hazırla', tam: 'Hazırla' }, gonder: { kisa: 'Gönder', tam: 'Gönder' }, 'geri-cek': { kisa: 'Geri çek', tam: 'Geri çek' }, ariza: { kisa: 'Arızayı kapat', tam: 'Arızayı kapat' }, bakim: { kisa: 'Bakım', tam: 'Bakım yapıldı olarak işle' },
 };
+// Hazırlığı durmuş iş durmuş görünür ama başlamamıştır: gönderme, geri çekme ve hazırlık bekleyen işteki gibidir.
+export const baslamadi = (is: Pick<PanoIsi, 'durum' | 'hazirlikDurdu'>): boolean => is.durum === 'bekliyor' || is.hazirlikDurdu === true;
 export function satirEylemi(c: UretimPanosuCevabi, s: Pick<Satir, 'is' | 'ust' | 'hazirlik'>, y: EylemYetkisi): Eylem | null {
   if (s.is === null) {
     const b = ustBilgisi(c, s.ust);
@@ -282,7 +284,7 @@ export function satirEylemi(c: UretimPanosuCevabi, s: Pick<Satir, 'is' | 'ust' |
   if (h === null || h.paket === 'done' || s.is.durum === 'tamam') return null;
   // İstasyonu atanmamış iş terminale gidemez.
   const gonderilir = y.hazirlik && y.gonder && s.is.istasyonId !== null;
-  if (s.is.durum !== 'bekliyor') return h.gonderilecek !== null && gonderilir ? 'gonder' : null;
+  if (!baslamadi(s.is)) return h.gonderilecek !== null && gonderilir ? 'gonder' : null;
   // "Terminale gönderildi" de bir maddedir: yalnız o eksikse iş hazırdır, sıradaki adım göndermektir. Şablonda kapalıysa yalnız denetimi kalkar,
   // iş yine gönderilir. Fason ve kaynağında muayene bu tabloya gelmez, kararı bekleyen kalite adımı gönderilmez.
   const eksik = h.maddeler.some((m) => m.hal === 'eksik' && m.madde !== 'yayin');
@@ -355,19 +357,19 @@ export function dikkatKapali(c: UretimPanosuCevabi, s: Satir): string | null {
 export function isinDurumu(s: Pick<Satir, 'is' | 'hazirlik'>): IsDurumu | null {
   const h = s.hazirlik;
   if (s.is === null || h === null) return null;
-  const durum = h.paket === 'published' && s.is.durum !== 'bekliyor' ? 'production' : h.paket === null || h.paket === 'review' ? 'draft' : h.paket;
+  const durum = h.paket === 'published' && !baslamadi(s.is) ? 'production' : h.paket === null || h.paket === 'review' ? 'draft' : h.paket;
   const maddeler = h.maddeler.map((m) => ({ madde: m.madde, hal: m.hal === 'uyari' ? 'eksik' : m.hal, uyarir: m.hal === 'uyari' }));
   return isHali({ paket: { dirty: h.gonderilecek === 'degisti' }, durum, bitti: durum === 'done', sonuc: null }, maddeler, String).durum;
 }
 // Başlamamış işin gönderilmesi kaldıysa ve hazırlık sayısı bunu söylemiyorsa (madde şablonda kapalı) ayrıca yazılır.
-const sessizBekleyen = (is: PanoIsi, h: HazirlikIsi): boolean => is.durum === 'bekliyor' && h.terminaleGitmez !== true && h.paket !== 'published' && h.paket !== 'done'
+const sessizBekleyen = (is: PanoIsi, h: HazirlikIsi): boolean => baslamadi(is) && h.terminaleGitmez !== true && h.paket !== 'published' && h.paket !== 'done'
   && h.maddeler.every((m) => m.madde !== 'yayin' || m.hal === 'gerekmez' || m.hal === 'muaf');
 // Gereken maddesi olmayan işte sayılacak madde yoktur; işin terminalde olup olmadığı yazılır.
 function gonderimMetni(is: PanoIsi, h: HazirlikIsi): { metin: string; ton: Ton } | null {
   if (h.terminaleGitmez === true) return null;
   if (h.paket === 'done' || is.durum === 'tamam') return { metin: 'Bitti', ton: 'run' };
   // Başlamış iş gönderilecek sayılmaz.
-  if (h.paket !== 'published') return is.durum === 'bekliyor' ? { metin: 'Gönderilmedi', ton: 'idle' } : null;
+  if (h.paket !== 'published') return baslamadi(is) ? { metin: 'Gönderilmedi', ton: 'idle' } : null;
   return h.gonderilecek !== null ? { metin: 'Değişti, gönderilmedi', ton: 'hold' } : { metin: 'Terminalde', ton: 'run' };
 }
 // Dalın hazırlık yazısı iş sayar, işinki madde; birimi yazılır.

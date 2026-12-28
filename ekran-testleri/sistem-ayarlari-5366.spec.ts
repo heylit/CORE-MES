@@ -50,6 +50,17 @@ test('her bölüm açılır: başlığı doğru, sayfa ve satırlar yana taşmaz
   expect(ag.hatalar).toEqual([]);
 });
 
+test('Satın alma: modülün ekranı açılınca üstteki konular açık, yazılan değer yerinde kalır', async ({ page, ag, ac }) => {
+  await ac('/ayarlar?bolum=satin-alma');
+  const kutu = page.locator('[data-ayar="satin-alma.erken-geliyor-gun"]').getByRole('textbox');
+  await kutu.fill('77');
+  await page.getByRole('button', { name: /^Onay basamakları/ }).click();
+  await expect(page).toHaveURL(/konu=basamaklar/);
+  await expect(page.getByRole('heading', { name: 'Onay limitleri' })).toBeVisible();
+  await expect(kutu).toHaveValue('77');
+  expect(ag.yazmalar).toEqual([]);
+});
+
 test('bölüm seçimi adrestedir: geri ve ileri tuşu, yenileme aynı yere getirir', async ({ page, ag, ac }) => {
   await ac('/ayarlar');
   await expect(bolumListesi(page)).toBeVisible();

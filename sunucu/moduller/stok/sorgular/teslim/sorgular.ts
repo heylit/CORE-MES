@@ -58,7 +58,7 @@ export const istekStoklari = (db: Db, malzemeIdler: number[]): Promise<{ malzeme
 export const depodakiKararBekleyen = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; miktar: string }[]> =>
   malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur <> 'istasyon' AND k.firma_id IS NULL AND b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor'
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur <> 'istasyon' AND NOT k.firma_yeri AND b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor'
       GROUP BY b.malzeme_id ORDER BY b.malzeme_id`, [[...malzemeIdler]]);
 
 export interface TeslimHam {

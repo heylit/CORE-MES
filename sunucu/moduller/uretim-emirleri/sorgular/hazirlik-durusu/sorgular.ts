@@ -32,9 +32,9 @@ export function acikHazirlikDurusu(db: Db, emirId: number, isEmriId: number | nu
 }
 
 // Adımların süren hazırlık duruşları (terminal paketi ve listeler); duruşu olmayan adım satır vermez.
-export function acikHazirlikDuruslariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; durusNedeniId: number; baslangic: string }[]> {
+export function acikHazirlikDuruslariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; durusNedeniId: number; makineId: number | null; baslangic: string }[]> {
   return db.sorgu(
-    `SELECT is_emri_id AS "isEmriId", durus_nedeni_id AS "durusNedeniId", ${ISO('baslangic')} AS baslangic
+    `SELECT is_emri_id AS "isEmriId", durus_nedeni_id AS "durusNedeniId", makine_id AS "makineId", ${ISO('baslangic')} AS baslangic
        FROM uretim_emirleri_hazirlik_durusu WHERE is_emri_id = ANY($1::int[]) AND bitis IS NULL`,
     [[...isEmriIdleri]],
   );

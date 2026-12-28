@@ -122,8 +122,8 @@ describe('4770 Üretim girişi ekranı', () => {
 
   it('operasyona basınca yalnız onun kayıtları açılır; kayıt yoksa söyler', async () => {
     const kayitlar: UretimGirisiKayitlariCevabi = { emirNo: 'ORN-UE-1', opNo: 10, ad: 'ORN adım 10', telafiler: [], kayitlar: [
-      { anahtar: 's2', tur: 'saglam', adet: -2, duzeltme: true, kaynak: 'elle', kisi: 'ORN Kişi', zaman: '2026-12-02T08:00:00.000Z' },
-      { anahtar: 'h1', tur: 'hatali', adet: 1, duzeltme: false, kaynak: null, kisi: 'ORN Kişi', zaman: '2026-12-01T08:00:00.000Z' },
+      { anahtar: 's2', tur: 'saglam', adet: -2, duzeltme: true, kaynak: 'elle', kisi: 'ORN Kişi', zaman: '2026-12-02T08:00:00.000Z', firmaNotu: 'ORN not: firma sonradan seçildi' },
+      { anahtar: 'h1', tur: 'hatali', adet: 1, duzeltme: false, kaynak: null, kisi: 'ORN Kişi', zaman: '2026-12-01T08:00:00.000Z', firmaNotu: null },
     ] };
     const istekler = sunucuKur(OKUYUCU, {
       [UC]: () => json(200, cevap([SORUNLU])), 'GET /stok/uretim-girisi-tablosu/10/kayitlar': () => json(200, kayitlar),
@@ -132,7 +132,7 @@ describe('4770 Üretim girişi ekranı', () => {
     acEkran(<UretimGirisi ara="" />);
     fireEvent.click(await screen.findByText('OP 10 ORN adım 10'));
     const p = await screen.findByRole('dialog', { name: /ORN-UE-1 OP 10/ });
-    expect(within(p).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['-2Sağlam (düzeltme)02.12 11:00 · Elle · ORN Kişi', '1Hatalı ayrıldı01.12 11:00 · ORN Kişi']);
+    expect(within(p).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['-2Sağlam (düzeltme)02.12 11:00 · Elle · ORN Kişi · ORN not: firma sonradan seçildi', '1Hatalı ayrıldı01.12 11:00 · ORN Kişi']);
     fireEvent.click(within(p).getByText('Kapat'));
     fireEvent.click(screen.getByText('OP 20 ORN adım 20'));
     expect(await screen.findByText('Bu operasyonda henüz kayıt yok.')).toBeTruthy();
@@ -629,6 +629,110 @@ describe('4770 D2 doğru toplamı yazma', () => {
       bitti = true;
       fireEvent.click(await p.findByRole('button', { name: 'Yeni sayıları getir' }));
       await waitFor(() => { expect([sayac(), screen.queryByRole('dialog')]).toEqual([null, null]); });
+    });
+  });
+
+  describe('5382 firması seçilmemiş fason', () => {
+    const PLANCI = { ...YAZAN, islemler: [...YAZAN.islemler, 'uretim-emirleri.fason' as const, 'stok.fason-donus' as const, 'uretim-emirleri.duzenle' as const] };
+    const firmasiz = (...no: number[]) => emir({ emirId: 1, operasyonlar: [op({ opNo: 10, saglam: 50 }), ...no.map((opNo) => op({ opNo, fason: true, yer: null, makine: null, gelen: 50, kalan: 50 }))] });
+    type Giden = { isEmriId: number; firmaId?: number; fasonIsaretle?: boolean; firmasiz?: true };
+    const soru = (no: number, siparis: { no: string | null; firmaId: number | null; tedarikciAdi: string | null } | null = null) =>
+      json(400, { kod: 'DOGRULAMA', mesaj: `OP ${String(no)}: Fason firmasını seçin ya da henüz belli değil'i işaretleyin.`, alan: 'firmaId', ayrinti: { secim: { tur: 'firma', isEmriId: no, siparis } } });
+    const ortam = (e: UretimGirisiEmri, siparis: Parameters<typeof soru>[1] = null, kisi: typeof PLANCI = PLANCI) => sunucuKur(kisi, {
+      ...SECENEKLER, [UC]: () => json(200, cevap([e])), [KAYDET]: () => json(200, { yazilan: 1, bitirilen: 0, uyarilar: [] }),
+      'GET /adimli-emirler/fason-firmalari?ara=ORN%20i%C5%9Faretsiz': () => json(200, { firmalar: [{ id: 9, kod: null, ad: 'ORN İşaretsiz', fason: false }] }),
+      'GET /adimli-emirler/fason-firmalari': () => json(200, { firmalar: [{ id: 7, kod: null, ad: 'ORN Kaplama', fason: true }, { id: 8, kod: null, ad: 'ORN Isıl', fason: true }] }),
+      [KONTROL]: (g) => { const eksik = (g as { operasyonlar: Giden[] }).operasyonlar.find((o) => o.firmaId === undefined && o.firmasiz === undefined); return eksik === undefined ? json(200, sonuc()) : soru(eksik.isEmriId, siparis); },
+    });
+    const son = (istekler: ReturnType<typeof sunucuKur>, uc: string) => (istekler.filter((i) => i.yol.endsWith(uc)).at(-1)!.govde as { operasyonlar: Giden[] }).operasyonlar.map(({ isEmriId, firmaId, fasonIsaretle }) => [isEmriId, firmaId, fasonIsaretle]);
+    const firmaSec = async (p: ReturnType<typeof within>, no: number, aranan: string, ad: RegExp) => {
+      fireEvent.click(await p.findByRole('button', { name: new RegExp(`^OP ${String(no)}, fason firması`) }));
+      fireEvent.change(await screen.findByRole('combobox', { name: `OP ${String(no)}, fason firması ara` }), { target: { value: aranan } });
+      fireEvent.click(await screen.findByRole('option', { name: ad }));
+    };
+    const kaydet = async (p: ReturnType<typeof within>) => {
+      await waitFor(() => { expect((p.getByRole('button', { name: 'Hepsini kaydet' }) as HTMLButtonElement).disabled).toBe(false); });
+      fireEvent.click(p.getByRole('button', { name: 'Hepsini kaydet' }));
+      await screen.findByText(/değişiklik kaydedildi/);
+    };
+
+    it('giden yazılınca pencere firmayı sorar; iki operasyon sırayla sorulur, seçilenler yerinde kalır ve kayıtla gider', async () => {
+      const istekler = ortam(firmasiz(20, 30));
+      acEkran(<UretimGirisi ara="" />);
+      await yaz('ORN-UE-1 OP 20 giden', '50');
+      await yaz('ORN-UE-1 OP 30 giden', '50');
+      const p = await kontrolEt();
+      expect(await p.findByText("OP 20: Fason firmasını seçin ya da henüz belli değil'i işaretleyin.")).toBeTruthy();
+      expect([p.queryByText('Bu hâliyle kaydedilemez'), p.queryByRole('button', { name: /^OP 30, fason firması/ })]).toEqual([null, null]);
+      await firmaSec(p, 20, 'Kap', /ORN Kaplama/);
+      expect(await p.findByText("OP 30: Fason firmasını seçin ya da henüz belli değil'i işaretleyin.")).toBeTruthy();
+      expect(p.getByRole('button', { name: /^OP 20, fason firması/ }).textContent).toContain('ORN Kaplama');
+      await firmaSec(p, 30, 'Isı', /ORN Isıl/);
+      await kaydet(p);
+      expect(son(istekler, '/kaydet')).toEqual([[20, 7, undefined], [30, 8, undefined]]);
+    });
+
+    it('siparişin kayıtlı tedarikçisi seçili gelir; kayıtsız tedarikçi adıyla yazılır, seçilmez', async () => {
+      const istekler = ortam(firmasiz(20), { no: 'ORN-SP-1', firmaId: 7, tedarikciAdi: 'ORN Kaplama' });
+      acEkran(<UretimGirisi ara="" />);
+      await yaz('ORN-UE-1 OP 20 giden', '50');
+      await kaydet(await kontrolEt());
+      expect(son(istekler, '/kaydet')).toEqual([[20, 7, undefined]]);
+      cleanup();
+      const ikinci = ortam(firmasiz(20), { no: 'ORN-SP-1', firmaId: null, tedarikciAdi: 'ORN Atölye' });
+      acEkran(<UretimGirisi ara="" />);
+      await yaz('ORN-UE-1 OP 20 giden', '50');
+      const p = await kontrolEt();
+      expect(await p.findByText("ORN-SP-1 tedarikçisi 'ORN Atölye' kayıtlı firma değil.")).toBeTruthy();
+      expect(son(ikinci, '/kontrol')).toEqual([[20, undefined, undefined]]);
+    });
+
+    it('fason işaretli olmayan firma, işaretleme onayı verilmeden gönderilmez', async () => {
+      const istekler = ortam(firmasiz(20));
+      acEkran(<UretimGirisi ara="" />);
+      await yaz('ORN-UE-1 OP 20 giden', '50');
+      const p = await kontrolEt();
+      await firmaSec(p, 20, 'ORN işaretsiz', /ORN İşaretsiz/);
+      const onay = await p.findByRole('checkbox', { name: 'Fason olarak işaretle ve kullan' });
+      expect([son(istekler, '/kontrol'), (p.getByRole('button', { name: 'Hepsini kaydet' }) as HTMLButtonElement).disabled]).toEqual([[[20, undefined, undefined]], true]);
+      expect([p.queryByText('Fason olarak işaretleme onayı gerekir') !== null, p.queryByText(/Fason firmasını seçin/)]).toEqual([true, null]);
+      fireEvent.click(onay);
+      expect(p.queryByText('Fason olarak işaretleme onayı gerekir')).toBeNull();
+      await kaydet(p);
+      expect(son(istekler, '/kaydet')).toEqual([[20, 9, true]]);
+    });
+
+    const gonderilen = (istekler: ReturnType<typeof sunucuKur>, uc: string) => (istekler.filter((i) => i.yol.endsWith(uc)).at(-1)!.govde as { operasyonlar: Giden[] }).operasyonlar.map(({ isEmriId, firmaId, firmasiz }) => [isEmriId, firmaId, firmasiz]);
+    const belliDegil = (p: ReturnType<typeof within>, no: number) => p.findByRole('checkbox', { name: `OP ${String(no)}: firma henüz belli değil` }) as Promise<HTMLInputElement>;
+
+    it('firma belli değilse kutu işaretlenir ve firmasız gider; kutu ile firma birbirini kapatır, kutu kalkınca siparişin firması yeniden önerilir', async () => {
+      const istekler = ortam(firmasiz(20), { no: 'ORN-SP-1', firmaId: 7, tedarikciAdi: 'ORN Kaplama' });
+      acEkran(<UretimGirisi ara="" />);
+      await yaz('ORN-UE-1 OP 20 giden', '50');
+      const p = await kontrolEt();
+      await waitFor(() => { expect(gonderilen(istekler, '/kontrol')).toEqual([[20, 7, undefined]]); });
+      expect((await belliDegil(p, 20)).checked).toBe(false);
+      fireEvent.click(await belliDegil(p, 20));
+      await waitFor(() => { expect(gonderilen(istekler, '/kontrol')).toEqual([[20, undefined, true]]); });
+      expect(p.queryByRole('button', { name: /^OP 20, fason firması/ })).toBeNull();
+      fireEvent.click(await belliDegil(p, 20));
+      await waitFor(() => { expect(gonderilen(istekler, '/kontrol')).toEqual([[20, 7, undefined]]); });
+      expect((await p.findByRole('button', { name: /^OP 20, fason firması/ })).textContent).toContain('ORN Kaplama');
+      fireEvent.click(await belliDegil(p, 20));
+      await kaydet(p);
+      expect(gonderilen(istekler, '/kaydet')).toEqual([[20, undefined, true]]);
+    });
+
+    it('üretim emrini düzenleyemeyen kişi gideni yazar: firma seçemez, belli değil diyerek kaydeder', async () => {
+      const istekler = ortam(firmasiz(20), null, { ...PLANCI, islemler: PLANCI.islemler.filter((i) => i !== 'uretim-emirleri.duzenle') });
+      acEkran(<UretimGirisi ara="" />);
+      await yaz('ORN-UE-1 OP 20 giden', '50');
+      const p = await kontrolEt();
+      const kutu = await belliDegil(p, 20);
+      expect(p.queryByRole('button', { name: /^OP 20, fason firması/ })).toBeNull();
+      fireEvent.click(kutu);
+      await kaydet(p);
+      expect(gonderilen(istekler, '/kaydet')).toEqual([[20, undefined, true]]);
     });
   });
 });

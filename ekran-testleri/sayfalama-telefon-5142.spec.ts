@@ -29,5 +29,7 @@ for (const [ad, genislik, yazi] of [['360', 360, 100], ['%130 yakınlaştırma',
     expect(await page.locator('main.tc-kabuk-icerik').evaluate((m) => m.scrollWidth - m.clientWidth), 'ana içerik yana kaymaz').toBeLessThanOrEqual(0);
     await sayfalar.getByRole('button', { name: 'Sonraki sayfa' }).click();
     await expect(sayfalar.locator('[aria-current="page"]')).toHaveText(/^2 \/ /);
+    // Sayfa numarası cevabı beklemeden yazılır: test, yolda kalan istek bitmeden kapanmaz.
+    await page.unrouteAll({ behavior: 'wait' });
   });
 }

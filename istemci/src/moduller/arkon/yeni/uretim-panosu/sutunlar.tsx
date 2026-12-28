@@ -9,7 +9,7 @@ import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import { CIZIMSIZ_GITTI, IS_DURUMU_ADI, type IsDurumu } from '../hazirlik/kurallar.ts';
 import { maddeSekmesi, type PaketSekmesi } from '../hazirlik/HazirlikOzeti.ts';
 import { KAYNAK_BEKLIYOR } from '../hazirlik/toplu.ts';
-import { bolunmezSure, dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, isinDurumu, oranDisi, planliDurusu, sapmaMetni, satirEylemi, ustBilgisi, yapilanDegeri, yapilanYok, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type HedefSayisi, type Kutu, type Satir, type Ton, type Ust, type YerBilgisi } from './kurallar.ts';
+import { baslamadi, bolunmezSure, dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, isinDurumu, oranDisi, planliDurusu, sapmaMetni, satirEylemi, ustBilgisi, yapilanDegeri, yapilanYok, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type HedefSayisi, type Kutu, type Satir, type Ton, type Ust, type YerBilgisi } from './kurallar.ts';
 
 // 4714: tablonun sütunları. Her bilgi tek sütundur; kapalı bölümün sütunu diziye girmez (aramada ve CSV'de de yoktur). Makine bilgisi başlık
 // satırında yazılır, süzgeç ve CSV iş satırında da makinenin değerini okur.
@@ -216,7 +216,7 @@ export const paketMetni = (h: Satir['hazirlik']): string | null => (h?.paket == 
   : h.gonderilecek !== null ? 'Değişti, gönderilmedi' : h.eksikleGitti ? 'Eksikle gönderildi' : h.uyariylaGitti ? 'Uyarıyla gönderildi' : h.paket === null ? null : PAKET[h.paket] ?? null);
 const notMetni = (h: Satir['hazirlik']): string | null => (h == null || h.acikNot === 0 ? null : `${String(h.acikNot)} açık`);
 // Hazırlık plandan önce başlayabilir; canlı planda olmayan bekleyen iş söylenir.
-const planNotu = (s: Pick<Satir, 'is' | 'hazirlik'>): string | null => (s.is?.durum === 'bekliyor' && s.hazirlik?.planlanmadi ? 'Planlanmadı' : null);
+const planNotu = (s: Pick<Satir, 'is' | 'hazirlik'>): string | null => (s.is !== null && baslamadi(s.is) && s.hazirlik?.planlanmadi ? 'Planlanmadı' : null);
 const yeri = (c: UretimPanosuCevabi, s: Pick<Satir, 'is'>): string => makineAdlari(c, s) ?? s.is?.istasyon ?? KAYNAK_BEKLIYOR;
 // Rozet terminal durumunu söylerken eksik ya da uyarı görünmez kalmasın: dal "1 iş uyarılı" derken hangi iş olduğu hücreden okunur.
 const hazirlikNotu = (s: Pick<Satir, 'hazirlik'>, d: IsDurumu): string | null => (s.hazirlik === null || d === 'eksik' || d === 'uyarili' ? null

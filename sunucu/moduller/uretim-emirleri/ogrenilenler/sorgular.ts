@@ -34,7 +34,7 @@ export function parcaGecmisi(db: Db, malzemeNo: number, sinir: number): Promise<
             (SELECT count(*) FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id = e.id AND h.iptal_zamani IS NULL AND h.bolunen_kayit_id IS NULL)::int AS "hataliKayit",
             (SELECT sd.metin FROM uretim_emri_son_durum sd WHERE sd.emir_id = e.id ORDER BY sd.id DESC LIMIT 1) AS "sonDurum",
             COALESCE((SELECT json_agg(json_build_object(
-                        'opNo', i.op_no, 'ad', i.ad, 'ayarDk', i.ayar_suresi_dk::text, 'birimDk', i.birim_sure_dk::text, 'fason', i.fason_firma_id IS NOT NULL,
+                        'opNo', i.op_no, 'ad', i.ad, 'ayarDk', i.ayar_suresi_dk::text, 'birimDk', i.birim_sure_dk::text, 'fason', (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz),
                         'gercekSn', (SELECT sum(extract(epoch FROM (k.bitis - k.baslama)))::float8 FROM uretim_emirleri_makine_kullanimi k
                                       WHERE k.is_emri_id = i.id AND k.bitis IS NOT NULL)) ORDER BY i.sira)
                         FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id), '[]'::json) AS oplar

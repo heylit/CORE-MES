@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { TaleplerimCevabi, TaleplerimDurumSuzgeci, TaleplerimSorgusu, ZimmetlerimCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
 import { Dugme, DurumKutusu, Kart, Sayfalama, Sekmeler, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DEMIRBAS_TURU, tarihMetni } from './gorunum.ts';
 import { TalepKarti } from './TalepKarti.tsx';
@@ -38,9 +38,11 @@ export function Taleplerim() {
   const sorgu: TaleplerimSorgusu = liste.sorgu;
   const talepler = useQuery({
     queryKey: anahtarlar.taleplerim(sorgu),
+    placeholderData: sayfaDegisirkenTut(anahtarlar.taleplerim(sorgu)),
     queryFn: () => api.get<TaleplerimCevabi>(`/idari-isler/taleplerim${sorguMetni(sorgu)}`),
   });
   useEffect(() => { if (talepler.data) liste.sayfaEsitle(talepler.data.sayfa, liste.sorgu.sayfa); }, [talepler.data]);
+  const cubuk = liste.sayfalama(talepler.data);
   const sekme: Sekme = SEKMELER.find((s) => s.anahtar === liste.suzgecler.durum)?.anahtar ?? 'tumu';
 
   const geriCek = async (id: number, surum: number) => {
@@ -78,20 +80,18 @@ export function Taleplerim() {
               : acabilir && <Dugme simge="plus" onClick={() => { void gezin('/idari-isler/talep-ac'); }}>Talep aç</Dugme>}
           </DurumKutusu>
         ) : (
-          <>
-            <ul className="tc-ii-liste">
-              {talepler.data.satirlar.map((t) => (
-                <li key={t.id} className="tc-ii-is">
-                  <TalepKarti talep={t} durumGoster sonucGoster />
-                  {t.durum === 'yeni' && (
-                    <Dugme simge="x" yukleniyor={bekleyen === t.id} onClick={() => void geriCek(t.id, t.surum)}>Geri çek</Dugme>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <Sayfalama sayfa={talepler.data.sayfa} sayfaBoyu={talepler.data.sayfaBoyu} toplam={talepler.data.toplam} degistir={liste.sayfaDegistir} />
-          </>
+          <ul className="tc-ii-liste">
+            {talepler.data.satirlar.map((t) => (
+              <li key={t.id} className="tc-ii-is">
+                <TalepKarti talep={t} durumGoster sonucGoster />
+                {t.durum === 'yeni' && (
+                  <Dugme simge="x" yukleniyor={bekleyen === t.id} onClick={() => void geriCek(t.id, t.surum)}>Geri çek</Dugme>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
+        {cubuk && !talepler.isError && <Sayfalama {...cubuk} />}
       </Kart>
       {acabilir && <Zimmetlerim />}
     </section>

@@ -105,7 +105,7 @@ async function akisGirdisi(db: Db, id: number, kart: { id: number; partiIdler: r
   const { emir } = kayit;
   const adimlar = kayit.isEmirleri.map((i) => ({
     id: i.id, opNo: i.opNo, sira: i.sira, istasyon: i.istasyonId === null ? null : istasyonlar.get(i.istasyonId) ?? null,
-    fason: i.fasonFirmaId !== null, terminGun: i.terminGun, baslama: i.baslama, bitis: i.bitis, birimSureDk: sayi(i.birimSureDk), ayarSuresiDk: sayi(i.ayarSuresiDk),
+    fason: i.fasonFirmaId !== null || i.fasonFirmasiz, terminGun: i.terminGun, baslama: i.baslama, bitis: i.bitis, birimSureDk: sayi(i.birimSureDk), ayarSuresiDk: sayi(i.ayarSuresiDk),
     bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi,
   }));
   const girdi: AkisGirdisi = {

@@ -6,7 +6,7 @@ import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Rfq, RfqAyrintisi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RFQ_DURUMU, RFQ_SEKMELERI, type RfqSekmesi } from './rfq-gorunum.ts';
 import { tarihMetni } from './gorunum.ts';
@@ -68,6 +68,7 @@ export function RfqListesi() {
   const sekme: RfqSekmesi = DURUMLAR.find((d) => d === liste.suzgecler.durum) ?? 'tumu';
   const rfqler = useQuery({
     queryKey: anahtarlar.rfqListe(liste.sorgu),
+    placeholderData: sayfaDegisirkenTut(anahtarlar.rfqListe(liste.sorgu)),
     queryFn: () => api.get<RfqListesiCevabi>(`/siparisler/rfq${sorguMetni(liste.sorgu)}`),
   });
   useEffect(() => { if (rfqler.data) liste.sayfaEsitle(rfqler.data.sayfa, liste.sorgu.sayfa); }, [rfqler.data]);
@@ -98,6 +99,7 @@ export function RfqListesi() {
     },
   });
 
+  const cubuk = liste.sayfalama(rfqler.data);
   return (
     <YeniFormDuzeni
       acik={yeni.acik}
@@ -129,13 +131,11 @@ export function RfqListesi() {
             }}
             satirAnahtari={(r) => r.id}
             satirSec={(r) => { void gezin(`/siparisler/rfq/${r.id}`); }}
-            mesgul={rfqler.isPending}
+            mesgul={rfqler.isPending || rfqler.isPlaceholderData}
             bosMesaj={rfqler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan RFQ yok.' : 'Bu süzgece uyan RFQ yok.'}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
-            {...(rfqler.data
-              ? { sayfalama: { sayfa: rfqler.data.sayfa, sayfaBoyu: rfqler.data.sayfaBoyu, toplam: rfqler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
-              : {})}
+            sayfalama={cubuk && { ...cubuk, boy: izgara.sayfaBoyuSecimi }}
           />
         )}
       </Kart>

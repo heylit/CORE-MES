@@ -734,11 +734,11 @@ export function tmiAlanlariniYaz(kayitli: unknown, kaynak: unknown): unknown {
 
 // Açık taslağı olmayan (bitmiş ya da plan dışı kalmış) iş emri paketinde plan durumu yoktur: kayıtlı `tmi.plan` yayın anındaki durumdur ve
 // bitmiş işte "Planlanmadı" diye takılı kalırdı. Paket `tmi.plan` taşımayınca ekran onu planla süzmez ve etiketlemez. `tmi.hal` de öyledir;
-// `tmi.hazirlikDurusu` da: yayından sonra biten duruşu bilmez, hazırlığı durmuş gösterirdi.
+// `tmi.ayarYapildi` ve `tmi.hazirlikDurusu` da: yayından sonra yapılan ayarı ve biten duruşu bilmez.
 export function plansizKaynak(kayitli: unknown): unknown {
   const tmi = alanOku(kayitli, 'tmi');
-  if (!kayitMi(kayitli) || !kayitMi(tmi) || !('plan' in tmi || 'hal' in tmi || 'hazirlikDurusu' in tmi)) return kayitli;
-  const { plan: _plan, hal: _hal, hazirlikDurusu: _durus, ...kalan } = tmi;
+  if (!kayitMi(kayitli) || !kayitMi(tmi) || !('plan' in tmi || 'hal' in tmi || 'ayarYapildi' in tmi || 'hazirlikDurusu' in tmi)) return kayitli;
+  const { plan: _plan, hal: _hal, ayarYapildi: _ayar, hazirlikDurusu: _durus, ...kalan } = tmi;
   return { ...kayitli, tmi: kalan };
 }
 
@@ -3685,6 +3685,14 @@ export function hazirlikDurusuAlaniniEkle(govde: Record<string, unknown>, durus:
   if (durus === undefined) return govde;
   const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
   return { ...govde, tmi: { ...tmi, hazirlikDurusu: { neden: durus.nedenKodu, at: Date.parse(durus.baslangic) } } };
+}
+
+// 5347: iş Hazırlık'tan geçti mi, paketin `tmi.ayarYapildi` alanına yazılır. Bölünmüş işin parçasına yazılmaz: ayar adımın kaydıdır, hangi
+// parçada yapıldığı bilinmez.
+export function ayarAlaniniEkle(govde: Record<string, unknown>, ayarYapildi: boolean | null): Record<string, unknown> {
+  if (ayarYapildi === null) return govde;
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  return { ...govde, tmi: { ...tmi, ayarYapildi } };
 }
 
 // 1188: adımda girilen hatalı parçaların toplamı (uretim-emirleri `hataliAdet`) paketin `tmi.hatali` alanına yazılır; terminal bunu hurda

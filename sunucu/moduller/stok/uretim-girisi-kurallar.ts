@@ -19,6 +19,9 @@ export const DONUS_YETKISI = 'Fason dönüşü yazmak için mal kabul ya da faso
 export const DONUS_KART_YOK = 'Bu işten dönecek kart bulunamadı.';
 export const DONUS_SATIR_SEC = 'Dönüşün hizmet siparişi satırını seçin.';
 export const DONUS_FARKLI_KART = "Siparişin işlediği parça dönenden farklı; dönüşü Mal kabul'den girin.";
+// Firması seçilmeden yazılmış gidiş ya da dönüşün yanındaki yazı; satırın kendisi değişmez.
+export const firmasizKayitNotu = (firma: string | null): string => (firma === null ? 'firma seçilmedi' : `firma sonradan seçildi: ${firma}`);
+export const DONUS_FIRMASI_SIPARISTEN = 'Fason firması, seçilen siparişin tedarikçisi olarak yazılır.';
 export const DONUS_SIPARISSIZ = 'Bu işin açık hizmet siparişi yok; dönüş "Sipariş bağı bekliyor" listesine düşer.';
 export const DONUS_BELGESI_BUGUN = 'Dönüş seçilen güne, mal kabul belgesi ve stok hareketi bugüne yazılır.';
 const sadeSayi = (m: string): string => (m.includes('.') ? m.replace(/0+$/, '').replace(/\.$/, '') : m).replace('.', ',');

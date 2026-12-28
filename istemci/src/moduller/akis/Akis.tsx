@@ -64,6 +64,7 @@ export function AkisEmirleri() {
     placeholderData: keepPreviousData,
   });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  const cubuk = liste.sayfalama(l.data);
   return (
     <div className="tc-akis-sayfa">
       <p className="tc-akis-aciklama">Bir emri seçin: hammaddenin gelişinden sevke kadar her adımın bekleme, hazırlık, işleme ve duruş süreleri.</p>
@@ -78,7 +79,7 @@ export function AkisEmirleri() {
             satirSec={(e) => { void git(`/akis/${String(e.id)}`); }} bosMesaj={goster === 'hepsi' ? 'Emir yok' : 'Başlamış ya da biten emir bulunamadı.'}
             bosEylem={goster === 'hepsi' ? undefined : <Dugme onClick={() => { liste.suzgecDegistir({ goster: 'hepsi' }); }}>Hepsine bak</Dugme>} />
           <div className="tc-akis-lejant-liste"><Lejant hammadde /></div>
-          <Sayfalama sayfa={l.data.sayfa} sayfaBoyu={l.data.sayfaBoyu} toplam={l.data.toplam} degistir={liste.sayfaDegistir} satirSayisi={l.data.satirlar.length} />
+          {cubuk && <Sayfalama {...cubuk} satirSayisi={l.data.satirlar.length} />}
         </>
       )}
     </div>

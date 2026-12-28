@@ -2133,6 +2133,8 @@ export const istasyonSepetiCevabi = z.object({
     sonrakiAdim: z.object({
       opNo: z.number().int(), ad: z.string().nullable(), fason: z.object({ isEmriId: z.number().int(), cikisAlani: z.boolean() }).optional(),
     }).nullable().optional(),
+    // 5340: parçayı üreten adım; aynı istasyonda iki adımı olan işte parça kendi adımında gösterilir. Bilinmiyorsa gelmez.
+    uretenOpNo: z.number().int().optional(),
     // 4570: teslimsiz üretim etiketi. etiketlenen, satırın açık etiketli payıdır (etiketler eksi yolda ya da teslim edilmiş teslime bağlanan);
     // sonEtiketId yeniden basılacak son etiket. Etiketi olmayan satırda ikisi de gelmez.
     etiketlenen: ondalikMetinSemasi.optional(),

@@ -24,7 +24,8 @@ export interface AdimSatirBilgisi {
 export interface AdimSatirEki {
   satir: (opNo: number) => AdimSatirBilgisi;
   // Özet kutusundaki "Şu an" için: adımın statüsü ve elle yazdıysa kişi; okunamazsa null.
-  statu: (opNo: number) => { ad: string; ton: RozetTonu; kisi: string | null } | null;
+  // hazirlikDurusu: başlamamış adım hazırlıkta durduysa nedeniyle metni.
+  statu: (opNo: number) => { ad: string; ton: RozetTonu; kisi: string | null; hazirlikDurusu: string | null } | null;
   pencere: React.ReactNode;
   // 3346: emrin SmartES gönderim durumu (başlık rozeti); okuma yetkisi yoksa `gorunur` false.
   smartes: { gorunur: boolean; bilgi: SmartesEmirBilgisi | null; hata: boolean };
@@ -71,7 +72,8 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): Adim
     if (!a) return null;
     // Elle yazılan statü sistemin türettiğinin önüne geçer.
     const g = STATU[a.elle?.statu ?? a.sistemStatusu];
-    return { ad: g.ad, ton: g.ton, kisi: a.elle?.kisiAdi ?? null };
+    const hazirlikDurusu = a.elle === null && a.durum === 'bekliyor' && a.sistemStatusu === 'durdu' ? a.nedenler[0] ?? null : null;
+    return { ad: g.ad, ton: g.ton, kisi: a.elle?.kisiAdi ?? null, hazirlikDurusu };
   };
   const pencere = secili && adimli.data
     ? <YerPenceresi emirId={emirId} surum={adimli.data.emir.surum} adim={secili} kapat={() => { seciliYaz(null); }} kismi={kismiFasonBilgisi(adimli.data.emir, secili)} />

@@ -2204,6 +2204,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     // 4565: OP 10'dan çıkan parçanın sonraki adımı aynı istasyondaki OP 20'dir; teslim istemez, sonraki istasyon önerilmez.
     assert.deepEqual([satir(ym, s10).sonraki, satir(ym, s10).sonrakiYok, satir(ym, s10).sonrakiAdim], [null, 'ayni-istasyon', { opNo: 20, ad: 'OP 20' }]);
     assert.deepEqual([satir(ym, s20).sonraki?.istasyonId, satir(ym, s20).sonraki?.opNo, satir(ym, s20).sonrakiYok], [b.id, 30, null]);
+    // 5340: parçayı hangi adımın ürettiği; aynı istasyonda iki adımı olan işte terminal yalnız kendi adımınınkini sayar.
+    assert.deepEqual([satir(ym, s10).uretenOpNo, satir(ym, s20).uretenOpNo, satir(h, null).uretenOpNo], [10, 20, undefined]);
     assert.match(satir(ym, s20).sonraki!.ad, /^Deneme istasyon/);
     assert.equal(satir(ym, s10).uretimEmriId, e);
     assert.equal(satir(h, null).getiren, 'Deneme kalite', 'teslim alan kişi');
