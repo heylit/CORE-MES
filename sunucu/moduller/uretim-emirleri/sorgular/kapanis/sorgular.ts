@@ -304,26 +304,28 @@ export function ayniIsAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise
 // 4826: verilen adımların hatalı kayıtları ve rework parçasının o işi yeniden yaptığı adımlar (kolda aynı operasyon, emir yolunda tekrar adımı,
 // bunlardan bölünen partide aynı operasyon), kolun koluna kadar. kayitId: adımın hangi kaydın parçasını işlediği; verilen adımın kendisinde null.
 // islenen: verilen adımın istasyonunda sayılan adet: malzemesi o raftan düşmüştür. Başka istasyonda sayılan bu rafı eksiltmez.
+// rework: adım, kaydın rework adımıdır (ya da ondan bölünen, yinelenen); orada malzemeyi yalnız hurda düşürür, islenen o hurdadır.
 export interface HataliAdimKaydi { id: number; adet: number; karar: HataliKaydiSatiri['karar']; kararZamani: string | null; hedefEmirId: number }
-export interface HataliIzAdimi { kokIsEmriId: number; kayitId: number | null; isEmriId: number; emirId: number; islenen: number; kayitlar: HataliAdimKaydi[] }
+export interface HataliIzAdimi { kokIsEmriId: number; kayitId: number | null; rework: boolean; isEmriId: number; emirId: number; islenen: number; kayitlar: HataliAdimKaydi[] }
 export function hataliIzAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise<HataliIzAdimi[]> {
   if (isEmriIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `WITH RECURSIVE z(kok, kayit, adim, derinlik) AS (
-       SELECT i.id, NULL::int, i.id, 0 FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])
+    `WITH RECURSIVE z(kok, kayit, adim, rework, derinlik) AS (
+       SELECT i.id, NULL::int, i.id, false, 0 FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])
        UNION
-       SELECT z.kok, k.kayit, k.adim, z.derinlik + 1 FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.adim
+       SELECT z.kok, k.kayit, k.adim, k.rework, z.derinlik + 1 FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.adim
          CROSS JOIN LATERAL (
-           SELECT h.id::int AS kayit, t.id AS adim FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri t
-               ON CASE WHEN h.hedef_emir_id = h.uretim_emri_id THEN t.id = h.tekrar_is_emri_id ELSE t.uretim_emri_id = h.hedef_emir_id AND t.op_no = i.op_no END
+           SELECT h.id::int AS kayit, t.id AS adim, z.rework OR t.id = h.rework_is_emri_id AS rework FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri t
+               ON t.id = h.rework_is_emri_id OR CASE WHEN h.hedef_emir_id = h.uretim_emri_id THEN t.id = h.tekrar_is_emri_id ELSE t.uretim_emri_id = h.hedef_emir_id AND t.op_no = i.op_no END
             WHERE h.is_emri_id = i.id AND h.iptal_zamani IS NULL AND h.karar = 'rework'
            UNION ALL
-           SELECT z.kayit, t.id FROM uretim_emri e JOIN uretim_emirleri_is_emri t ON t.uretim_emri_id = e.id AND t.op_no = i.op_no
+           SELECT z.kayit, t.id, z.rework FROM uretim_emri e JOIN uretim_emirleri_is_emri t ON t.uretim_emri_id = e.id AND t.op_no = i.op_no
             WHERE z.kayit IS NOT NULL AND e.ust_emir_id = i.uretim_emri_id AND e.bolunme_sira <= i.sira
               AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = e.id AND h.uretim_emri_id <> e.id)) k
         WHERE z.derinlik < 20)
-     SELECT z.kok AS "kokIsEmriId", z.kayit AS "kayitId", z.adim AS "isEmriId", i.uretim_emri_id AS "emirId",
-            COALESCE((SELECT sum(y.adet) FROM uretim_sayimi y JOIN uretim_emirleri_is_emri o ON o.id = z.kok WHERE y.is_emri_id = z.adim AND y.istasyon_id = o.istasyon_id), 0)::int AS islenen,
+     SELECT z.kok AS "kokIsEmriId", z.kayit AS "kayitId", z.rework, z.adim AS "isEmriId", i.uretim_emri_id AS "emirId",
+            COALESCE((SELECT sum(y.adet) FROM uretim_sayimi y JOIN uretim_emirleri_is_emri o ON o.id = z.kok
+              WHERE y.is_emri_id = z.adim AND y.istasyon_id = o.istasyon_id AND (NOT z.rework OR y.tur = 'hurda')), 0)::int AS islenen,
             COALESCE((SELECT json_agg(json_build_object('id', h.id, 'adet', h.adet, 'karar', h.karar, 'kararZamani', ${NULLU_ISO('h.karar_zamani')}, 'hedefEmirId', h.hedef_emir_id) ORDER BY h.id)
               FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = z.adim AND h.iptal_zamani IS NULL), '[]'::json) AS kayitlar
        FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.adim ORDER BY z.kok, z.derinlik, z.adim`, [[...new Set(isEmriIdleri)]]);
