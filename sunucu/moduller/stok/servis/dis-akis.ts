@@ -105,6 +105,7 @@ import {
   kaliteSirasi,
   karantinaYokIletisi,
   kayipMiktari,
+  parcaOncekileri,
   planPayi,
   sevkAciklamasi,
   sevkAdediBinde,
@@ -402,13 +403,13 @@ export async function fasonYariParcasi(db: Db, uretimEmriId: number, urunNo: num
     const emirPartisi = ciktili || p.malzemeId === urunNo;
     return { malzemeId: p.malzemeId, statuId: p.statuId, emirPartisi, birim: gelenBirimi(p.miktar, p.bolen, p.oran) };
   }
-  const onceki = bilgi.oncekiOpNolari.at(-1);
+  const onceki = parcaOncekileri(bilgi).at(-1);
   if (onceki === undefined) return null;
   const cikti = async (opNo: number) => (adimCiktisi === null ? null : adimCiktisi(db, { malzemeNo: urunNo, opNo, uretimEmriId }));
   const oncekiCikti = await cikti(onceki);
   if (oncekiCikti !== null) return { malzemeId: oncekiCikti, statuId: null, emirPartisi: true, birim: '1' };
   let tasinan = bilgi.tasinan;
-  for (const op of [...bilgi.oncekiOpNolari].reverse()) {
+  for (const op of [...parcaOncekileri(bilgi)].reverse()) {
     const c = await cikti(op);
     if (c !== null) { tasinan = { malzemeNo: c, miktar: '1' }; break; }
   }

@@ -12,7 +12,7 @@ import { malzemeAra, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { degerlemeKgFiyatlari, malKabulFiyatlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, emirDurumlari, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
-import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
+import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi, parcaOncekileri } from '../kurallar.ts';
 import { isStokFarkSayisi } from '../gece-karsilastirma.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
@@ -61,7 +61,7 @@ export async function fasonEksikGonderimSayisi(db: Db): Promise<number> {
     if (!emirler.has(x.uretimEmriId)) emirler.set(x.uretimEmriId, await uretimEmriOzeti(db, x.uretimEmriId));
     const emir = emirler.get(x.uretimEmriId)!;
     const bilgi = await adimBilgisi(db, x.isEmriId);
-    if (!emir || emir.malzemeNo === null || !bilgi || (bilgi.onculOpNolari ?? bilgi.oncekiOpNolari).length === 0) continue;
+    if (!emir || emir.malzemeNo === null || !bilgi || (bilgi.onculOpNolari ?? parcaOncekileri(bilgi)).length === 0) continue;
     if (!kartlar.has(emir.malzemeNo)) kartlar.set(emir.malzemeNo, await malzemeOzeti(db, emir.malzemeNo));
     const o = kartlar.get(emir.malzemeNo)!;
     if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) continue;

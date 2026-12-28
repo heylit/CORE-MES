@@ -163,7 +163,7 @@ export async function reworktekiParcaninAdimi(db: Db, isEmriId: number, bilgi: A
     // Düz rotada tekrar adımından yeniden ayrılan parçanın önünde hatalı adım da görünür; parça o adımdan geçmemiştir (5118). Rework'teyken bölünen
     // partide o adımın yerinde tekrar adımının kopyası durur, numarası onunkidir (5140).
     const i = bilgi.oncekiOpNolari.findIndex((o) => o === opNo || adimlar.some((a) => a.opNo === o));
-    return i < 0 ? bilgi : { ...bilgi, oncekiOpNolari: bilgi.oncekiOpNolari.slice(0, i) };
+    return i < 0 ? bilgi : { ...bilgi, oncekiOpNolari: bilgi.oncekiOpNolari.slice(0, i), oncekiMalzemeli: bilgi.oncekiMalzemeli.slice(0, i), oncekiParcali: bilgi.oncekiParcali.slice(0, i) };
   }
   if (adimlar.length > 0 || opNo === null) return adimlar[0] ?? bilgi;
   // 5209: hepsi hurda olan kol kapanınca adımları silinir; hatalı adım parçayı bırakan işte durur.

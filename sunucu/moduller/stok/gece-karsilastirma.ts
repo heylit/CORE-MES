@@ -7,7 +7,7 @@ import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { aileKayitlari, karsilastirilacakKokler, type AileAdimi, type AileEmri, type AileHatalisi } from '../uretim-emirleri/disari.ts';
 import { adimAsillari, adimToplamlari, aileFarklari, gerekenleriTopla, hesapEngeli, type AileFarki, type StokYeri } from './gece-karsilastirma-kurallar.ts';
 import { binde, bindenMetin, stoklanirMi } from './kurallar.ts';
-import { adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu, type AdimBilgisi } from './servis/uretim.ts';
+import { adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu, oncekiParcalilar, type AdimBilgisi } from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 
 export interface AileSonucu { kokId: number; emirNo: string; urunId: number | null; farklar: (AileFarki & { sonradanSayildi: boolean })[]; neden: IsStokNedeni | null }
@@ -46,8 +46,10 @@ async function aileyiKarsilastir(db: Db, aile: Aile): Promise<AileSonucu> {
     const adim = rota.find((a) => a.opNo === op), kaynak = adim === undefined ? undefined : bilgiler.get(adim.id);
     if (adim === undefined || kaynak === undefined) return sonuc('adim-yok');
     const oncekiler = onculler.get(op) ?? null;
+    const onundekiler = rota.slice(0, rota.indexOf(adim));
+    const yol = { oncekiOpNolari: onundekiler.map((a) => a.opNo), oncekiMalzemeli: onundekiler.map((a) => (bilgiler.get(a.id)?.girdiler.length ?? 0) > 0), onculOpNolari: oncekiler };
     const bilgi: AdimBilgisi = {
-      ...kaynak, oncekiOpNolari: rota.slice(0, rota.indexOf(adim)).map((a) => a.opNo), onculOpNolari: oncekiler,
+      ...kaynak, ...yol, oncekiParcali: await oncekiParcalilar(db, { ...kaynak, ...yol }),
       emirAdimlari: emirAdimlari(adim.emirId, kaynak),
       sonAdim: oncekiler === null ? rota.at(-1) === adim : ![...onculler.values()].some((o) => o?.includes(op)),
     };
