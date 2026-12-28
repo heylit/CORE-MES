@@ -127,3 +127,16 @@ test('Bekleyen işler: boş, okunamayan ve elli satırlık liste', async ({ page
   await resim(page, '7-elli');
   expect((await tasmaOlc(page)).belge).toBe(0);
 });
+
+test.describe('planlama yetkisi olmayan', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('Bekleyen işler sekmesi yoktur, listesi istenmez', async ({ page, ac }) => {
+    let istek = 0;
+    await page.route('**/api/adimli-emirler/bekleyen-isler', (r) => { istek += 1; return r.fulfill({ json: { isler: [is(11)] } }); });
+    await ac('/uretim-emirleri?gorunum=bekleyen');
+    await expect(page.getByRole('tab', { name: /Açık emirler/ })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Bekleyen işler/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'İncele ve onayla' })).toHaveCount(0);
+    expect(istek).toBe(0);
+  });
+});
