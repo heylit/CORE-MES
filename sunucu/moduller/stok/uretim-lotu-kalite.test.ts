@@ -1420,4 +1420,25 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const geri = await terminal(x.e, { tur: 'saglam', adet: -1, refakatPartisiId: h.kLot.id }, false);
     assert.equal(geri.durum, 200, geri.mesaj ?? '');
   });
+
+  test('5398 U13: hatalı ayrılınca numarası değişen lotun kırmızı parçasını malzemenin uygunsuzluğu bulur', async () => {
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+    cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
+    const kaliteler = async (lotNo: string): Promise<string[]> => (await o().vt.sorgu<{ s: string }>(
+      "SELECT b.kalite_durumu || ' ' || sum(b.miktar)::float AS s FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.lot_no = $1 AND b.miktar <> 0 GROUP BY b.kalite_durumu ORDER BY 1", [lotNo])).map((r) => r.s);
+    const x = await istasyondaLot('6');
+    await baslat(x.e, x.ul.id);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id })).durum, 200);
+    const govde = { no: 'orn-u13', durum: 'Açık', lot: x.ul.lotNo, emir: '' };
+    const n = await istek<{ surum: number }>('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/orn-u13/yaz', { govde, surum: null });
+    assert.equal(n.durum, 200, JSON.stringify(n.govde));
+    assert.deepEqual(await kaliteler(x.ul.lotNo), ['red 5']);
+    assert.equal((await istek('operator', 'POST', `/uretim-emirleri/${x.e}/hatali`, { hurdaNedeniKodu: 'ULK-HN', adet: 1, refakatPartisiId: x.ul.id })).durum, 200);
+    const s = (await istek<{ partiler: { partiId: number; lotNo: string; redMiktar: string; onerilen?: string }[] }>('yonetici', 'GET', '/kalite-merkezi/ncr/orn-u13/karantina-partileri')).govde.partiler;
+    assert.deepEqual(s.map((p) => [p.lotNo, p.redMiktar, p.onerilen]), [[`${x.ul.lotNo}-A`, '4', undefined]], 'yalnız adı değişti, adedi hazır gelir; hatalı ayrılanı kendi kaydı bekler');
+    const c = await istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/orn-u13/onayla', {
+      govde: { ...govde, durum: 'Kapalı', mrb: 'Tamir (müşteri onaylı)', mrbGerekce: 'ORN-VIR-1' }, surum: n.govde.surum, serbestMiktarlar: s.map((p) => ({ partiId: p.partiId, miktar: p.redMiktar })) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await kaliteler(x.ul.lotNo), await kaliteler(`${x.ul.lotNo}-A`), await kaliteler(`${x.ul.lotNo}-H`)], [[], ['serbest 4'], ['karar_bekliyor 1']]);
+  });
 });

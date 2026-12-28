@@ -87,6 +87,8 @@ export const karantinadanBirak = (db: Db, kisiId: number, g: Parameters<typeof s
 export type { BirakilacakPay, BirakmaPayi, LotunRedi } from './servis.ts';
 export type { RedPayi } from './red-paylari-kurallar.ts';
 export const lotlarinRedPaylari = (db: Db, partiIdler: readonly number[]): Promise<Map<number, servis.LotunRedi>> => servis.lotlarinRedPaylari(db, partiIdler);
+// 5398: lotların kırmızı parçasından yapılmış ya da onu almış lotlar.
+export { birakilanUrunuAyir, kirmizidanYapilanLotlar, urunuBekleyenIsler } from './servis/kirmizi-soyu.ts';
 export const birakilacakHaller = (...g: Parameters<typeof servis.birakilacakHaller>): ReturnType<typeof servis.birakilacakHaller> => servis.birakilacakHaller(...g);
 export const uygunsuzluktanBirak = (...g: Parameters<typeof servis.uygunsuzluktanBirak>): ReturnType<typeof servis.uygunsuzluktanBirak> =>
   akistan(g[0], 'kalite', () => servis.uygunsuzluktanBirak(...g));
@@ -95,8 +97,8 @@ export const uygunsuzlukAyirmalari = (db: Db, hareketIdler: readonly number[]): 
 export const lotlardaKalan = (db: Db, partiIdler: readonly number[]): Promise<servis.LottaKalan[]> => servis.lotlardaKalan(db, partiIdler);
 export const benzerLotNo = async (db: Db, lotNo: string): Promise<string | null> => (await sorgular.lotNoylaParti(db, lotNo))?.lotNo ?? null;
 // Uygunsuzluğun açılışı ve kapanışı lotları okumadan önce emirleriyle birlikte kilitler; uretimEmriId: açılışın hareketine yazılacak emir.
-export const uygunsuzlukLotlariniKilitle = (db: Db, partiIdler: readonly number[], uretimEmriId: number | null = null): Promise<void> =>
-  servis.uygunsuzlukLotlariniKilitle(db, partiIdler, uretimEmriId);
+export const uygunsuzlukLotlariniKilitle = (db: Db, partiIdler: readonly number[], ekEmirler: readonly number[] = []): Promise<void> =>
+  servis.uygunsuzlukLotlariniKilitle(db, partiIdler, ekEmirler);
 // Lotların giriş kontrolü (GKK) isteyen mal kabul satırları.
 export const lotlarinGkkSatirlari = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; satirId: number }[]> => sorgular.lotlarinGkkSatirlari(db, partiIdler);
 // 1246 giriş kontrolü: karantinada karar bekleyen satın alma lotları (kimlik verilirse o satırlar) ve kararın stok yansıması (kabul ve

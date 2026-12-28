@@ -110,7 +110,7 @@ describe('Uygunsuzluk kapanışının söyledikleri (saf)', () => {
       '2 kg ilk parça kararını yeniden bekliyor.', '1 kg ölçüm kararını yeniden bekliyor.', '1 kg kalite kararını yeniden bekliyor.', '3 kg giriş kontrolünü bekliyor.',
       '1.5 kg giriş kontrolü görmeden serbest bırakıldı.', '1 kg kararını bekliyordu; iş emri kapandığı için karar verilemez, serbest bırakıldı.',
     ].map((c) => `Lot 1: ${c}`));
-    assert.deepEqual(uyarilar(l, 5), [], 'yalnız serbest parça bırakıldıysa ötekiler söylenmez');
+    assert.deepEqual(uyarilar(l, 5), ['Lot ORN-L1: 9.5 kg bırakılmadı, kırmızı kaldı.'], 'yalnız serbest parça bırakıldıysa ötekilerin neyi beklediği söylenmez, kaldığı söylenir');
   });
 
   test('sıfır yazılınca ve yoldaki parça kırmızı kalınca söyler', () => {

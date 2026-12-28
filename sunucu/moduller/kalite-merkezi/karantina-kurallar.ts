@@ -4,7 +4,7 @@ import { bindeMetni } from './kurallar.ts';
 
 // Uygunsuzluk kapanınca lottan ne kadar kırmızı parça bırakılabilir, istenen adet hangi parçadan düşer, kişiye ne söylenir (KM-K90, KM-K91; 5383).
 // Kırmızı lotta hangi parçanın hangisi olduğu bilinmez, hesap adetledir. Miktarlar stok biriminde, binde tam sayıdır.
-export interface KapanisLotu extends LotunRedi {
+export interface KapanisLotu extends Omit<LotunRedi, 'yapilmisCikan'> {
   partiId: number; lotNo: string | null; birim: string;
   // Kapanışın bırakabileceği paylar, dönecekleri hâlle.
   birakilan: BirakmaPayi[];
@@ -12,6 +12,14 @@ export interface KapanisLotu extends LotunRedi {
   kalan: RedPayi[];
   // Lotun giriş kontrolünde hatalı parça çıkmış.
   kontrolHatali: boolean;
+  // 5398, 5414: uygunsuz malzemeden yapılmış ya da "Yeniden işle" ile ayrılmış parça; adedi kişi yazar, hazır gelmez.
+  adetYazilir?: boolean;
+  // Pencerede adedin altında önce gelen cümleler.
+  kaynakNotlari?: readonly string[];
+  // Kırmızı kalan payın nedeni; null ise genel cümle.
+  kalanCumlesi?: (p: RedPayi, son: 'kalır' | 'kaldı') => string | null;
+  // Bırakılmayan adedin sonradan nasıl bırakılacağı.
+  kalaninYolu?: string;
 }
 export interface BirakilanMiktar { pay: BirakmaPayi; miktar: bigint }
 // Uygunsuzluğun numarası ve kararı; silinmişse null.
@@ -69,22 +77,25 @@ function cumleler<P extends { miktar: bigint }>(birim: string, l: readonly P[], 
   return [...toplam].map(([c, m]) => `${bindeMetni(m)} ${birim} ${c}`);
 }
 const kirmiziKalan = (lot: KapanisLotu, adi: UygunsuzlukAdi, son: 'kalır' | 'kaldı'): string[] => [
-  ...cumleler(lot.birim, lot.kalan.filter((p) => p.tur !== 'sayim'), (p) => {
+  ...cumleler(lot.birim, lot.kalan.filter((p) => p.tur !== 'sayim' || p.turetilen !== undefined), (p) => {
+    const kendi = lot.kalanCumlesi?.(p, son) ?? null;
+    if (kendi !== null) return kendi;
     const u = p.sahip === null ? null : adi(p.sahip);
     const neden = p.tur === 'baska' ? NEDENLER[p.neden ?? 'diger'] : u === null ? 'silinmiş bir uygunsuzluktan' : `${u.no} (${u.mrb}) ile ayrılmış`;
     return `${neden}, kırmızı ${son}.`;
   }),
-  ...cumleler(lot.birim, lot.birakilan.filter((p) => p.hal === 'reddedilmis'), () => `reddedilmişti, kırmızı ${son}.`),
+  ...cumleler(lot.birim, lot.birakilan.filter((p) => p.hal === 'reddedilmis'), (p) => (p.kaynaktan === true ? `malzemesinin kararı verilmemiş ya da ret, kırmızı ${son}.` : `reddedilmişti, kırmızı ${son}.`)),
 ];
 
 // Pencerede adedin altındaki ipucu.
 export const lotNotlari = (lot: KapanisLotu, adi: UygunsuzlukAdi): string[] => [
+  ...lot.kaynakNotlari ?? [],
   ...kirmiziKalan(lot, adi, 'kalır'),
   ...cumleler(lot.birim, lot.birakilan, (p) => (p.hal === 'karar_bekliyor' ? `${KARARLAR[p.karar ?? 'kalite']} bekliyordu, yeniden bekler.` : null)),
   ...cumleler(lot.birim, lot.birakilan, (p) => (p.hal === 'giris_kontrolu' ? 'giriş kontrolünü bekler.' : null)),
   ...cumleler(lot.birim, lot.birakilan, (p) => (p.hal !== 'kontrolsuz' ? null : lot.kontrolHatali ? 'giriş kontrolü görmedi; lotun kontrolünde hatalı parça çıkmıştı.' : 'giriş kontrolü görmedi.')),
   ...cumleler(lot.birim, lot.birakilan, (p) => (p.kararVerilemez ? 'kararını bekliyordu; iş emri kapandığı için karar verilemez, serbest kalır.' : null)),
-  ...(lot.belirsiz > 0n ? [`Lottan çıkan ${bindeMetni(lot.belirsiz)} ${lot.birim} kırmızının hangi karardan olduğu bilinmiyor; hazır yazan adet onu düşer.`] : []),
+  ...(lot.belirsiz > 0n ? [`Lottan çıkan ${bindeMetni(lot.belirsiz)} ${lot.birim} kırmızının hangi karardan olduğu bilinmiyor; ${lot.adetYazilir === true ? 'yazarken bunu hesaba katın' : 'hazır yazan adet onu düşer'}.`] : []),
 ];
 
 // Kapanış ancak bırakılabilecek her lotun adedi bildirildiyse yazılır (5380). Pencere açıkken adet azaldıysa ya da lotlar değiştiyse yeni adetler sorulur.
@@ -98,7 +109,7 @@ export const sorulacakLotlar = (lotlar: readonly KapanisLotu[], adi: Uygunsuzluk
     const enCok = enCokBirakilir(lot), hazir = hazirAdet(lot), sayimda = sayimdaBulunan(lot.birakilan), notlar = lotNotlari(lot, adi);
     return {
       partiId: lot.partiId, lotNo: lot.lotNo, redMiktar: bindeMetni(enCok), sayimdaBulunan: sayimda > 0n ? bindeMetni(sayimda) : null,
-      ...(hazir === enCok ? {} : { onerilen: bindeMetni(hazir) }), ...(notlar.length === 0 ? {} : { notlar }),
+      ...(lot.adetYazilir === true ? { onerilen: '' } : hazir === enCok ? {} : { onerilen: bindeMetni(hazir) }), ...(notlar.length === 0 ? {} : { notlar }),
     };
   });
 
@@ -106,9 +117,9 @@ export const sorulacakLotlar = (lotlar: readonly KapanisLotu[], adi: Uygunsuzluk
 export function kapanisUyarilari(lot: KapanisLotu, adi: UygunsuzlukAdi, birakilan: readonly BirakilanMiktar[]): string[] {
   const l = birakilan.map(({ pay, miktar }) => ({ ...pay, miktar }));
   const yolda = yoldaKalan(lot);
-  const birakilmadi = l.length === 0 ? enCokBirakilir(lot) : 0n;
+  const birakilmadi = sifirdan(enCokBirakilir(lot) - topla(l));
   return [
-    ...(birakilmadi > 0n ? [`${bindeMetni(birakilmadi)} ${lot.birim} bırakılmadı, kırmızı kaldı.`] : []),
+    ...(birakilmadi > 0n ? [`${bindeMetni(birakilmadi)} ${lot.birim} bırakılmadı, kırmızı kaldı.${lot.kalaninYolu === undefined ? '' : ` ${lot.kalaninYolu}`}`] : []),
     ...kirmiziKalan(lot, adi, 'kaldı'),
     ...cumleler(lot.birim, l, (p) => (p.hal === 'karar_bekliyor' ? `${KARARLAR[p.karar ?? 'kalite']} yeniden bekliyor.` : null)),
     ...cumleler(lot.birim, l, (p) => (p.hal === 'giris_kontrolu' ? 'giriş kontrolünü bekliyor.' : null)),
@@ -117,6 +128,10 @@ export function kapanisUyarilari(lot: KapanisLotu, adi: UygunsuzlukAdi, birakila
     ...(yolda > 0n ? [`yoldaki teslime ayrılmış ${bindeMetni(yolda)} red parça bırakılamadı, red kaldı.`] : []),
   ].map((c) => `Lot ${lotAdi(lot)}: ${c}`);
 }
+// Bırakmayan kararla kapanışta lotta duran, sonradan bırakılabilecek paylar.
+export const lotCumleleri = (lot: { partiId: number; lotNo: string | null; birim: string }, paylar: readonly RedPayi[], cumle: (p: RedPayi) => string | null): string[] =>
+  cumleler(lot.birim, paylar, cumle).map((c) => `Lot ${lotAdi(lot)}: ${c}`);
+export const payCumleleri = <P extends { miktar: bigint }>(birim: string, l: readonly P[], cumle: (p: P) => string | null): string[] => cumleler(birim, l, cumle);
 export const lotAdi = (lot: { partiId: number; lotNo: string | null }): string => lot.lotNo ?? String(lot.partiId);
 
 // Stok hareketinin açıklaması: kararın kendisi ve parçanın sonradan sorulacak hâli.

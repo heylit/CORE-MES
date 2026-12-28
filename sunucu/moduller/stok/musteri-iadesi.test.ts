@@ -369,6 +369,20 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.deepEqual(await bakiye(m), { 'kabul:serbest': 2 });
   });
 
+  test('5414: iadenin uygunsuzluğu "Yeniden işle" ile kapatılırken adet sorulmaz; yeniden işlenenin kararı iadededir', async () => {
+    const m = await malzeme(), i = await iadeEt(m, '3', 'yonetici', { neden: 'nakliye_hasari', sevkHareketId: null, aciklama: 'ORN kutu ezik' });
+    assert.equal((await gkk(i.satir, '1', '2')).durum, 200);
+    assert.equal((await kararVer(i.satir, [['yeniden_isle', '2']])).durum, 200);
+    const once = await bakiye(m), lot = (await o().sahip.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [i.parti]))!.l;
+    const kapat = () => ncrYaz(`ncr-iade-${i.satir}`, { lot, parcaNo: '', durum: 'Kapalı', mrb: 'Yeniden işle', mrbGerekce: 'ORN gerekçe' });
+    const erken = await kapat();
+    assert.match(erken.govde.mesaj, /giriş kontrolü ve kararı bitmedi/);
+    assert.deepEqual(await bakiye(m), once);
+    assert.equal((await yenidenKontrol(i.satir, '2', '0')).durum, 200);
+    const n = await ncr(i.satir);
+    assert.deepEqual([await bakiye(m), n?.durum, n?.mrb], [{ 'kabul:serbest': 3 }, 'Kapalı', 'Yeniden işle'], 'sağlam çıkınca kaydı sistem kapatır');
+  });
+
   test('bir sevkten gidenden çok iade alınmaz; başka malzemenin, başka müşterinin sevki ve sevk olmayan hareket seçilemez', async () => {
     const { m, sevk } = await sevkli();
     const iade = { neden: 'yanlis_fazla', sevkHareketId: sevk };
