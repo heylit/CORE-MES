@@ -24,7 +24,7 @@ describe('stok: hatalı lotun stoğu öteki okumalarda görünmez (gerçek Postg
     }, KB) },
     'girdi uyarısı: karar bekleyen istasyon': { yer: 'istasyon', oku: (db, s) => sorgular.kaliteBekleyenIstasyonKonumu(db, s.x.ist[1]!.id) },
     'girdi uyarısı: karar bekleyen toplam': { yer: 'istasyon', oku: (db, s) => sorgular.konumKaliteToplamlari(db, s.konum, s.x.hm, s.statu) },
-    'ilk parça kararının çevireceği satırlar': { yer: 'istasyon', oku: (db, s) => sorgular.kaliteBakiyeleri(db, s.x.hm, s.statu, KB, s.x.e) },
+    'ilk parça kararının çevireceği satırlar': { yer: 'istasyon', oku: (db, s) => sorgular.kaliteBakiyeleri(db, s.x.hm, s.statu, [KB, 'red'], s.x.e) },
     'gönderilecek işin istasyondaki hâli': { yer: 'istasyon', oku: (db, s) => sorgular.statulerinIstasyonlari(db, s.statu === null ? [] : [s.statu]) },
     'işin istasyondaki satırları (sepet, gelen)': { yer: 'istasyon', oku: (db, s) => sorgular.konumunIsBakiyeleri(db, s.konum) },
     'gönderilecek parti': { yer: 'istasyon', oku: (db, s) => sorgular.konumdakiPartiler(db, s.x.hm, s.konum, s.statu, KB) },
