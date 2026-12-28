@@ -295,6 +295,38 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
       assert.deepEqual((await bolum(alan)).fasona, [[7 * e.birim, null, false, true]]);
     });
+    // Alana fason notu olmadan konan parça ilk kez çizili alana geçerken sayılır; notlu girmiş kısmı ikinci kez sayılmaz.
+    const notsuz = async (e: Emir, kaynak: number, hedef: number, adet: number): Promise<void> => {
+      const c = await istek('yonetici', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: e.malzeme, miktar: String(adet * e.birim), statuId: e.statu, partiId: e.parti, kaynak: { konumId: kaynak }, hedef: { konumId: hedef }, uretimEmriId: e.id, birak: true, kartOnayi: true, not: null, kaynakKimligi: randomUUID(),
+      });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    for (const tur of ['girdisiz', 'yarimamul'] as const) {
+      test(`(${tur}) elle konmuş parça çizili alana fason için taşınıp fason işi kalkınca müşteriye çıkmaz, geri alınacak görünür`, async () => {
+        const [f, alan, eski] = [await firma(), await alanAc(), await cizilmemis()];
+        try {
+          const e = await turlu(tur, f, 7);
+          await notsuz(e, e.ist.konum, eski, 7);
+          assert.equal((await tasi(e, alan, 7, 7, 'yonetici', { kaynakKonumId: eski })).durum, 200);
+          await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+          assert.deepEqual((await bolum(alan)).fasona, [[7 * e.birim, null, false, true]]);
+          if (tur === 'girdisiz') await assert.rejects(sevk(e, 3), /fasona gidecek/);
+        } finally { adimCiktisiCozucusuKaydet(async () => null); }
+      });
+    }
+    test('fason için 4, elle 3 konmuş alandan hepsi çizili alana geçer, 2 istasyona döner: geri alınacak 5', async () => {
+      const alan = await alanAc();
+      const e = await uretilen({ firma: await firma(), rota: 'girdisiz' }, 7, 0);
+      const eski = await eskiAlanda(e, 4, 7);
+      await notsuz(e, e.ist.konum, eski, 3);
+      assert.equal((await tasi(e, alan, 7, 7, 'yonetici', { kaynakKonumId: eski })).durum, 200);
+      await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+      await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar * 2 WHERE malzeme_id = $1 AND konum_id = $2', [e.malzeme, alan]);
+      assert.deepEqual((await bolum(alan)).fasona, [[7, null, false, true]]);
+      await notsuz(e, alan, e.ist.konum, 2);
+      assert.deepEqual((await bolum(alan)).fasona, [[5, null, false, true]]);
+    });
     test('pencere açıkken alan silinirse taşıma nedeniyle reddedilir; yazılmış isteğin yinelenmesi ilk sonucu döner', async () => {
       const alan = await alanAc();
       const e = await uretilen({ firma: await firma() }, 7, 0);
