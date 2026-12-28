@@ -244,8 +244,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     if (plan === null) {
       if (duranlar.kalite?.engel != null) throw dogrulama(ayrilanEngeli(bilgi?.opNo ?? null, duranlar.kalite.engel), 'saglamAdet');
       if (kart.yalniz === true) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
-      const edilen = await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId);
-      throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
+      // 5423: üst işin lotundaki parça partinin teslim toplamında görünmez; yanlış adet söylenmez.
+      const edilen = binde(await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId));
+      throw dogrulama(`${edilen > 0n ? `${bindenMetin(edilen)} adet teslim edildi` : 'Sayılan parçanın bir bölümü bu istasyondan ayrıldı'}; sayı bunun altına düşürülemez.`, 'saglamAdet');
     }
     // 5420: önceki statüsüne dönen parça sayımdan önceki kalitesine de döner.
     for (const d of plan.donusumler) {
