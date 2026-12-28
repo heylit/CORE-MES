@@ -168,7 +168,8 @@ export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIst
       {beklet ? (
         <>
           <p className="dy-not">Karar açık kalır; sonra yeniden verilir.</p>
-          <CokSatir etiket="Açıklama" placeholder="İsteğe bağlı" maxLength={1000} value={form.degerler.aciklama} onChange={(o) => form.degistir({ aciklama: o.target.value })} hata={form.hata('aciklama')} />
+          {/* Sunucu ertelenen kararın notuna önek ekler; ikisi birlikte 1000 karakteri geçemez. */}
+          <CokSatir etiket="Açıklama" placeholder="İsteğe bağlı" maxLength={900} value={form.degerler.aciklama} onChange={(o) => form.degistir({ aciklama: o.target.value })} hata={form.hata('aciklama')} />
         </>
       ) : (
         <ImzaKutusu anlam={mrb ? IMZA_ANLAMLARI.mrb_karar : IMZA_ANLAMLARI.karar} aciklama={form.degerler.aciklama}
