@@ -29,12 +29,17 @@ describe('değişiklik kararının uygunsuzluğu (5411, saf)', () => {
 
   test('gövde: lotlu kayıtta miktar boştur, lotsuzda yazar; not yalnız tanımı değiştirir', () => {
     const g = { emirNo: 'ECO-1', kod: 'hurda' as const, not: null, malzemeKod: 'ORN-1', malzemeAd: 'ORN parça', revizyon: null, birim: 'kg', lotNo: 'LT-1', toplam: 2345n, sonradan: null };
+    const NOT = "Parça işlenip kontrolü geçince 'Yeniden işle' ile kapatın";
     const lotlu = degisiklikNcrGovdesi(g, 'NCR-1', 'Deneme', '2026-12-28');
     assert.deepEqual([lotlu.miktar, lotlu.lot, lotlu.mrb, lotlu.durum, lotlu.tanim], ['', 'LT-1', 'Karar bekliyor', 'Açık', 'ECO-1 kararı: Hurdaya ayır. Karar anında lotta 2,345 kg.']);
     const lotsuz = degisiklikNcrGovdesi({ ...g, lotNo: null, not: 'ORN not' }, 'NCR-1', 'Deneme', '2026-12-28');
     assert.deepEqual([lotsuz.miktar, lotsuz.lot, lotsuz.tanim], [2.345, '', 'ECO-1 kararı: Hurdaya ayır. Lotu olmayan 2,345 kg; stokta ayrılmadı, depoda elle ayırın. Not: ORN not']);
     const notlu = kararNotuEkle(lotlu, { emirNo: 'ECO-1', kod: 'rework', not: null });
     assert.deepEqual({ ...notlu, tanim: lotlu.tanim }, lotlu);
-    assert.ok(String(notlu.tanim).startsWith(String(lotlu.tanim)) && String(notlu.tanim).includes("'Yeniden işle' ile kapanan parça kırmızı kalır."));
+    assert.ok(String(notlu.tanim).startsWith(String(lotlu.tanim)) && String(notlu.tanim).endsWith(`kararı: Yeniden işlem emri aç. ${NOT}; geçen adet o zaman yazılır.`), String(notlu.tanim));
+    // Lotsuz parça ayrılmadığı için kapanışta adedi sorulmaz.
+    const tanimi = (lotNo: string | null) => degisiklikNcrGovdesi({ ...g, kod: 'rework', lotNo }, 'NCR-1', 'Deneme', '2026-12-28').tanim;
+    assert.deepEqual([tanimi('LT-1'), tanimi(null)], [`ECO-1 kararı: Yeniden işlem emri aç. Karar anında lotta 2,345 kg. ${NOT}; geçen adet o zaman yazılır.`,
+      `ECO-1 kararı: Yeniden işlem emri aç. Lotu olmayan 2,345 kg; stokta ayrılmadı, depoda elle ayırın. ${NOT}.`]);
   });
 });

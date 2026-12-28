@@ -155,12 +155,12 @@ export const kararinEmreEtkisi = (verilen: KararKodu | null): KararinEmreEtkisi 
   verilen === null || verilen === 'beklet' ? 'bekliyor' : verilen === 'hurda' ? 'hurda' : verilen === 'yeniden_olustur' ? 'yeniden' : 'serbest';
 
 // DY-46 (5411): stok kararının bağlı uygunsuzluğa etkisi. 'ayirir' uygunsuzluk açar ve lotu ayırır; 'not' yalnız önceki kararın açtığı kayda
-// düşer; null uygunsuzluğu ilgilendirmez. Yeniden işlem ayırmaz: o kararla kapanan uygunsuzluğun parçası bir daha serbest kalmıyor.
+// düşer; null uygunsuzluğu ilgilendirmez.
 export type UygunsuzlukEtkisi = 'ayirir' | 'not' | null;
 export function uygunsuzlukEtkisi(hedef: KararHedefi, kod: KararKodu): UygunsuzlukEtkisi {
-  if (hedef === 'partisiz_stok') return kod === 'hurda' ? 'ayirir' : null;
+  if (hedef === 'partisiz_stok') return kod === 'hurda' || kod === 'rework' ? 'ayirir' : null;
   if (hedef !== 'stok') return null;
-  return kod === 'hurda' || kod === 'beklet' ? 'ayirir' : 'not';
+  return kod === 'hurda' || kod === 'rework' || kod === 'beklet' ? 'ayirir' : 'not';
 }
 
 // DY-25: açık satın alma sipariş satırı (yoldaki malzeme) için öneri (1647). Değiştirilemez değişiklikte yoldaki eski revizyon yeni

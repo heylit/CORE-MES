@@ -294,9 +294,10 @@ export const stokEtkisi = z.object({
   // Kararı bekleyen müşteri iadesi zaten karantinadadır.
   iadeBekliyor: z.boolean(),
   silinen: z.boolean(),
-  // Kararın açtıkları. sonuc: kapanıştaki kalite kararı; baskaLot: kayıtta artık başka lot (boşsa hiç lot) yazıyor.
+  // Kararın açtıkları. sonuc: kapanıştaki kalite kararı; tutuyor: açık ya da parçayı bir daha bırakmayan kararla kapanmış; baskaLot: kayıtta artık başka lot (boşsa hiç lot) yazıyor.
   uygunsuzluklar: z.array(z.object({
-    kimlik: z.string(), no: z.string(), acik: z.boolean(), sonuc: z.string().nullable(), ayrilan: ondalikMetinSemasi, birakilan: ondalikMetinSemasi, baskaLot: z.string().nullable(),
+    kimlik: z.string(), no: z.string(), acik: z.boolean(), sonuc: z.string().nullable(), tutuyor: z.boolean(),
+    ayrilan: ondalikMetinSemasi, birakilan: ondalikMetinSemasi, baskaLot: z.string().nullable(),
   })),
   // Lottaki kırmızı parçayı tutan başka açık uygunsuzluklar.
   baskaKayitlar: z.array(z.object({ kimlik: z.string(), no: z.string(), miktar: ondalikMetinSemasi })),
