@@ -138,6 +138,16 @@ export async function karantinaYaz(db: Db, ncrKimlik: string, stokHareketiId: nu
 // Uygunsuzluğun defterindeki stok hareketleri.
 export const karantinaHareketleri = async (db: Db, ncrKimlik: string): Promise<number[]> =>
   (await db.sorgu<{ id: number }>('SELECT stok_hareketi_id AS id FROM kalite_merkezi_karantina WHERE ncr_kimlik = $1', [ncrKimlik])).map((k) => Number(k.id));
+// Birden çok uygunsuzluğun defteri tek sorguda.
+export const karantinaDefterleri = async (db: Db, ncrKimlikler: readonly string[]): Promise<{ ncrKimlik: string; hareketId: number }[]> => ncrKimlikler.length === 0 ? []
+  : (await db.sorgu<{ ncrKimlik: string; hareketId: string | number }>('SELECT ncr_kimlik AS "ncrKimlik", stok_hareketi_id AS "hareketId" FROM kalite_merkezi_karantina WHERE ncr_kimlik = ANY($1::text[])', [[...ncrKimlikler]]))
+    .map((k) => ({ ncrKimlik: k.ncrKimlik, hareketId: Number(k.hareketId) }));
+// 5411: değişiklik emri kararlarından türetilmiş uygunsuzluklar (kimlik `ncr-degisiklik-<karar>` ve sıra eki); silinmişte gövde null.
+export const degisiklikKayitlari = async (db: Db, kararIdler: readonly number[]): Promise<{ kararId: number; kimlik: string; govde: Record<string, unknown> | null; surum: number }[]> =>
+  (await db.sorgu<{ karar: string; kimlik: string; govde: Record<string, unknown> | null; surum: number }>(
+    `SELECT substring(kimlik from '^ncr-degisiklik-([0-9]+)(?:-[0-9]+)?$') AS karar, kimlik, govde, surum FROM kalite_merkezi_belge
+      WHERE koleksiyon = 'ncr' AND kimlik LIKE 'ncr-degisiklik-%' AND substring(kimlik from '^ncr-degisiklik-([0-9]+)(?:-[0-9]+)?$') = ANY($1::text[])`, [kararIdler.map(String)]))
+    .map(({ karar, ...k }) => ({ ...k, kararId: Number(karar) }));
 // Verilen stok hareketlerinden karantina defterinde olanlar, yazan uygunsuzluğun bugünkü durumu ve kararıyla; silinmiş uygunsuzlukta gövde null.
 export const karantinaSahipleri = (db: Db, stokHareketIdleri: readonly number[]): Promise<{ hareketId: number; ncrKimlik: string; govde: Record<string, unknown> | null }[]> => db.sorgu(
   `SELECT k.stok_hareketi_id AS "hareketId", k.ncr_kimlik AS "ncrKimlik", CASE WHEN b.govde IS NOT NULL THEN jsonb_build_object('durum', b.govde->'durum', 'mrb', b.govde->'mrb') END AS govde

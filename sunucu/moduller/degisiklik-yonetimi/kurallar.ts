@@ -154,6 +154,15 @@ export type KararinEmreEtkisi = 'bekliyor' | 'hurda' | 'yeniden' | 'serbest';
 export const kararinEmreEtkisi = (verilen: KararKodu | null): KararinEmreEtkisi =>
   verilen === null || verilen === 'beklet' ? 'bekliyor' : verilen === 'hurda' ? 'hurda' : verilen === 'yeniden_olustur' ? 'yeniden' : 'serbest';
 
+// DY-46 (5411): stok kararının bağlı uygunsuzluğa etkisi. 'ayirir' uygunsuzluk açar ve lotu ayırır; 'not' yalnız önceki kararın açtığı kayda
+// düşer; null uygunsuzluğu ilgilendirmez. Yeniden işlem ayırmaz: o kararla kapanan uygunsuzluğun parçası bir daha serbest kalmıyor.
+export type UygunsuzlukEtkisi = 'ayirir' | 'not' | null;
+export function uygunsuzlukEtkisi(hedef: KararHedefi, kod: KararKodu): UygunsuzlukEtkisi {
+  if (hedef === 'partisiz_stok') return kod === 'hurda' ? 'ayirir' : null;
+  if (hedef !== 'stok') return null;
+  return kod === 'hurda' || kod === 'beklet' ? 'ayirir' : 'not';
+}
+
 // DY-25: açık satın alma sipariş satırı (yoldaki malzeme) için öneri (1647). Değiştirilemez değişiklikte yoldaki eski revizyon yeni
 // konfigürasyona hizmet etmez: tedarikçiyle revizyon değişikliği ya da iptal MRB'de kararlaştırılır. Öteki sınıflarda olduğu gibi kullanılır.
 export function siparisKarariOner(sinif: Sinif): KararOnerisi {
@@ -196,10 +205,11 @@ export function etkiOzeti(e: Pick<EtkiAnalizi, 'emirler' | 'stok' | 'siparisler'
 }
 
 // DY-11: hedefe uygulanabilecek kodlar. Bitmiş emirde yeniden oluşturma ve geçirme yok; başlamış emir yeniden oluşturulmaz; yeni parça numarası
-// alan kalemde kalanlar yeni revizyona geçirilemez. Stokta (parti ya da partisiz) yalnız yedek, işlem yok, hurda ve rework; sipariş
+// alan kalemde kalanlar yeni revizyona geçirilemez. Stokta yalnız yedek, işlem yok, hurda ve rework, lotlu stokta ayrıca bekletme; sipariş
 // satırında yalnız bekletme, işlem yok ve yedek (1647).
 export function izinliKodlar(hedef: KararHedefi, emir: EtkilenenEmir | null, yeniParcaNoVar: boolean): KararKodu[] {
   if (hedef === 'siparis_satiri') return ['beklet', 'islem_yok', 'eski_yedek'];
+  if (hedef === 'stok') return ['eski_yedek', 'islem_yok', 'hurda', 'rework', 'beklet'];
   if (hedef !== 'emir' || emir === null) return ['eski_yedek', 'islem_yok', 'hurda', 'rework'];
   if (emir.durum === 'tamamlandi') return ['islem_yok', 'rework', 'eski_yedek', 'hurda', 'eskiyle_tamamla_sapma'];
   const kodlar: KararKodu[] = [];
