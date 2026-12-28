@@ -216,7 +216,6 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
   for (const k of KARARLAR) {
     test(`yanlış sayım sonradan düzeltildi, sonra ${k}: ilk sayım karşılık sayılmaz; yeniden aynı yanlış yazıldıysa sayılır`, async () => {
       for (const [m, ...saglamlar] of [['0', '10', '9'], ['2', '8', '9'], ['0', '10', '9', '10'], ['2', '8', '9', '8']] as const) for (const kalitede of [false, true]) {
-        if (kalitede && m === '2') continue;
         const [{ x, h }, sade] = [await hataliKur(), await hataliKur()];
         await sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, saglamlar[0]], [h.hLot!, m]]);
         for (const s of saglamlar.slice(1)) await sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, s]]);
@@ -230,6 +229,21 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
       }
     });
   }
+  test('iki hatalı da sağlamda sayıldı, sonraki sayım yalnız birini düzeltti: karşılık bir kez kullanılır', async () => {
+    const { x, h } = await hataliKur();
+    const h2 = await hatali(x.e, 1, h.lot);
+    await sayVeOnayla(x, x.ist[0]!.konum, [[h2.lot, '10'], [h.hLot!, '0'], [h2.hLot!, '0']]);
+    await sayVeOnayla(x, x.ist[0]!.konum, [[h2.lot, '9']]);
+    await karar(h.kayit, 'hurda');
+    await karar(h2.kayit, 'hurda');
+    const { x: sade, h: s1 } = await hataliKur();
+    const s2 = await hatali(sade.e, 1, s1.lot);
+    await karar(s1.kayit, 'hurda');
+    await karar(s2.kayit, 'hurda');
+    assert.equal(await stok(x), await stok(sade));
+    await defterTutar(x);
+    await eksiYok(x);
+  });
   test('kardeş hatalının sayımı ötekinin karşılığını geri almış sayılmaz', async () => {
     const kur2 = async () => { const { x, h } = await hataliKur({ hataliAdet: 2 }); return { x, h, h2: await hatali(x.e, 1, h.lot) }; };
     const [a, sade] = [await kur2(), await kur2()];
