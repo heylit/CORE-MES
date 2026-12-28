@@ -185,9 +185,16 @@ test.describe('kalite kararı', () => {
         await r.fulfill({ response: cevap, json: { ...govde, [ad]: (govde[ad] ?? []).filter((x) => yol === 'hatali' && x.id === alan(kayit, 'kayitId')) } });
       });
     }
-    const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))]]);
+    await page.route('**/api/kalite-merkezi/ayirmalar', async (r) => {
+      const cevap = await r.fetch();
+      await r.fulfill({ response: cevap, json: { ...await cevap.json() as object, ayirmalar: [] } });
+    });
+    // Örnek veride kalibrasyon işleri de bekler: liste boşalmaz, yalnız bu emrin satırı düşer.
+    const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))], ['.tc-km1-bos', '.tc-km1-grup']]);
     await ac(tanim.yol);
+    await expect(page.locator('.tc-km1-grup')).toContainText(emir.no);
     await gosterimiYap(page, tanim);
+    await expect(page.locator('.tc-km1-grup')).not.toContainText(emir.no);
     expect(ag.hatalar).toEqual([]);
   });
 });
