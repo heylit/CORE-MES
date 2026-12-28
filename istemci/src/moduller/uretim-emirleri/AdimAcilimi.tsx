@@ -14,7 +14,7 @@ import {
 } from './adim-tablosu.ts';
 import type { AdimSatirBilgisi } from './AdimSatiri.tsx';
 import { anahtarlar } from './anahtarlar.ts';
-import { adimAdedi, zamanMetni } from './gorunum.ts';
+import { zamanMetni } from './gorunum.ts';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import type { MaddeGorunumu } from './hazirlik-maddeleri.ts';
 import { KontrolListesi } from './KontrolListesi.tsx';
@@ -213,7 +213,7 @@ function DurumKutusuAcilim({ g }: { g: AcilimGirdisi }) {
           </>
         )}
         <dt>Sağlam / hedef</dt>
-        <dd>{adimAdedi(adim)}{g.bilgi.isEmri?.kararBekliyor ? ` · karar bekleyen ${String(g.bilgi.isEmri.kararBekliyor)}` : ''}</dd>
+        <dd>{adim.yapilan} / {adim.hedef}{g.bilgi.isEmri?.kararBekliyor ? ` · karar bekleyen ${String(g.bilgi.isEmri.kararBekliyor)}` : ''}</dd>
         {g.bilgi.smartes !== null && (
           <>
             <dt>SmartES</dt>

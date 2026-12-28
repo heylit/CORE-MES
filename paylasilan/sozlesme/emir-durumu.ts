@@ -1,7 +1,7 @@
 // zod taşımaz: istemci değer olarak ithal eder (eslint.config.js ZODSUZ).
 // Üretim emri ve iş emri durumunun tek sözlüğü (1389 a); sahibi uretim-emirleri. Her ekran adı ve tonu buradan okur, kendi adını yazmaz.
 // Projeler uretim-emirleri'ne bağımlı olduğundan sözlük istemci modülünde değil sözleşmededir (modül döngüsü olmasın).
-import type { BekleyenHatali, CalismaDurumu, EmirDurumu, IsEmriDurumu } from './uretim-emirleri.ts';
+import type { CalismaDurumu, EmirDurumu, IsEmriDurumu } from './uretim-emirleri.ts';
 
 // İstemcinin Rozet tonlarıyla aynı küme.
 export type DurumTonu = 'bilgi' | 'tamam' | 'uyari' | 'hata' | 'pasif';
@@ -38,10 +38,7 @@ export const KARAR_OLAYLARI = ['kalite_onay', 'kalite_red', 'kalite_ayirma'] as 
 export const kararOlayiMi = (olay: string): boolean => (KARAR_OLAYLARI as readonly string[]).includes(olay);
 
 // Başlamış emirde canlı çalışma durumu adın ikinci parçasıdır ("Başladı · Duraklı"): ilk kelime her ekranda aynı kalır, renk canlı durumdan gelir.
-// 5439: bütün adımları biten emir, hatalı parçası sonuçlanana kadar açıktır; durumu iki sayıyla yazılır.
-export const bekleyenHataliMetni = (b: BekleyenHatali): string => [`${String(b.bitti)} bitti`, ...(b.karar > 0 ? [`${String(b.karar)} karar bekliyor`] : []), ...(b.islenen > 0 ? [`${String(b.islenen)} işleniyor`] : [])].join(', ');
-export function emirDurumuGosterimi(e: { durum: EmirDurumu; kapanisSonucu?: KapanisSonucu | null; calisma?: CalismaDurumu | null; bekleyenHatali?: BekleyenHatali | null | undefined }): DurumGosterimi {
-  if (e.durum === 'bitti' && e.bekleyenHatali) return { etiket: bekleyenHataliMetni(e.bekleyenHatali), ton: 'uyari' };
+export function emirDurumuGosterimi(e: { durum: EmirDurumu; kapanisSonucu?: KapanisSonucu | null; calisma?: CalismaDurumu | null }): DurumGosterimi {
   if (e.durum === 'bitti' && e.kapanisSonucu) return KAPANIS_SONUCU[e.kapanisSonucu];
   if (e.durum === 'basladi' && e.calisma) {
     const c = CALISMA_DURUMU[e.calisma];

@@ -12,9 +12,6 @@
 .tc-sk-ad { display: flex; align-items: baseline; gap: var(--b-2); min-inline-size: 0; }
 .tc-sk-ad > b { min-inline-size: 0; overflow: hidden; font-size: var(--yazi-m); text-overflow: ellipsis; white-space: nowrap; }
 :is(.tc-sk-emir, .tc-sk-makine) { overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: var(--yazi-xs); text-overflow: ellipsis; white-space: nowrap; }
-/* Gelen parçanın işinde okunan numara ana emrindir; kaydın kendi numarası yanında küçük durur. */
-.tc-sk-emir[data-gelen] { color: var(--ink); font-size: var(--yazi-s); font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
-.tc-sk-emir > small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
 .tc-sk-olgu { display: flex; gap: 0 var(--b-3); font-size: var(--yazi-s); white-space: nowrap; }
 .tc-sk-op { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .tc-sk-olgu b { font-variant-numeric: tabular-nums; }

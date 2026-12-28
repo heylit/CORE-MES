@@ -6,7 +6,7 @@ import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
-import type { BekleyenHatali, ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimStatusu, BeklemeNedeni, AdimTedariki, CalismaDurumu, EmirDurumu, EmirIlerlemesi, EmirTuru, HataliKarari, HazirlikCevabi, HazirlikMaddesi, IlerlemeEsasi, KapanisAsamasi, KapanisMaddeBilgisi, KapanisMaddeHali, KapanisMaddesi, KapanisOnayi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -155,10 +155,6 @@ export const GERI_AL_AYIRMA: Record<AyirmaSonucu, string> = {
 export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adımı yeniden açılmaz.';
 export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
 export const GERI_AL_HURDAYLA_KAPANDI = 'Bu hatalı parçanın hepsi hurda sayılıp kapandı; adım yeniden açılmaz. Parça kurtulduysa planlamaya bildirin.';
-// SmartES panelinde eski numara seçilmiştir: parça ayrılan iştedir, burada sayılsa ürün ve hammadde iki kez yazılırdı (5439).
-// Eski numarada bekleyen satır, parçası kendi işinde sayıldıktan sonra kendiliğinden yazılmaz: aynı parça mı, yeni üretim mi kişi bilir.
-export const smartesKoldaSayildi = (nolar: readonly string[]): string => `Bu adımın kalan parçası ${nolar.join(', ')} numaralı işte sayıldı; aynı parçaysa bu satırı reddedin.`;
-export const smartesKolNumarasi = (nolar: readonly string[]): string => `Bu adımın kalan parçası ${nolar.join(', ')} numaralı işte; SmartES’te o iş emrini açıp orada sayın.`;
 export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
 export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
@@ -1757,33 +1753,23 @@ export function hataliBeklerkenUyarisi(b: { karar: number; rework: number }): st
   const parcalar = [...(b.karar > 0 ? [`${b.karar} parça kalite kararı`] : []), ...(b.rework > 0 ? [`${b.rework} parça rework`] : [])];
   return `Önceki adımda ${parcalar.join(', ')} bekliyor; iş sağlam parçalarla başladı.`;
 }
-// 5439: emrin sonucu belli olmamış hatalı parçaları. karar: kalite kararı bekleyen; islenen: rework'te ya da kabul edilip kalan adımlarını yapan.
-// bitti: emrin ve sonuçlanmış hatalı kollarının sağlamı.
-export type { BekleyenHatali };
-const bekleyenler = (b: BekleyenHatali): string => [...(b.karar > 0 ? [`${b.karar} parça kalite kararı bekliyor`] : []), ...(b.islenen > 0 ? [`${b.islenen} parça işleniyor`] : [])].join(', ');
-export const bitisteBekleyenUyarisi = (b: BekleyenHatali): string => `${b.bitti} parça bitti. ${bekleyenler(b)}; gelirse bu adım devam eder.`;
-export const bekleyenHataliKapanisIhlali = (b: BekleyenHatali | undefined): string | null => (b === undefined ? null : `${bekleyenler(b)}; emir hepsi sonuçlanınca kapanır.`);
 export const TESLIMSIZ_BASLATMA_UYARISI = 'Önceki adımın parçası bu istasyonda teslim alınmadan iş başladı; parça gelince teslim alın.';
 
 // 4694-1 a: kalitede (ya da rework'te) bekleyen hatalı parçanın birleşeceği adım parça gelmeden biterse birleşme sıradaki bitmemiş adıma
-// kayar ve parça aradaki adımları (kopya) kendi kolunda yapar. hedef null: arkada bitmemiş adım yok; kol son adımı da kendisi yapar, üste
-// katılmaz (5439). null: kaymaz, adım parçayı bekler (BIRLESME_GELMEDI): dallı
+// kayar ve parça aradaki adımları (kopya) kendi kolunda yapar. null: kaymaz, adım parçayı bekler (BIRLESME_GELMEDI): son adım, dallı
 // rota (sıradaki adım başka dalın olabilir), arada ya da hedefte kontrol adımı (kararı fasonun gidişine bağlıdır) ve kolda aynı OP'nin varlığı.
 // kararAdimlari (5161): emrin kendisindeki hatalı parçanın kalite, rework ve tekrar adımları, yerine geçtikleri hatalı adımla. Onlar emrin kendi
 // parçasınındır: kalite adımı kararla kapanır ve kolu beklemez. Birleşme onları atlar; arkalarında adım yoksa oraya konur, kol rotayı kendisi bitirir (5096).
 export function birlesmeKaymasi<T extends {
   id: number; opNo: number; sira: number; durum: string; tur: string; ekAciklama: string | null; kontrolDisi?: boolean; onculler: readonly { id: number }[] | null;
-}>(adimlar: readonly T[], adim: { sira: number }, kolOplari: ReadonlySet<number>, kararAdimlari: ReadonlyMap<number, number> = new Map()): { hedef: T | null; kopya: T[] } | null {
+}>(adimlar: readonly T[], adim: { sira: number }, kolOplari: ReadonlySet<number>, kararAdimlari: ReadonlyMap<number, number> = new Map()): { hedef: T; kopya: T[] } | null {
   const asil = (id: number): number => { const a = kararAdimlari.get(id); return a === undefined ? id : asil(a); };
   const butun = [...adimlar].sort((a, b) => a.sira - b.sira);
   const sirali = butun.filter((i) => !kararAdimlari.has(i.id));
   if (sirali.some((i, n) => i.onculler !== null && (n === 0 ? i.onculler.length > 0 : i.onculler.length !== 1 || asil(i.onculler[0]!.id) !== sirali[n - 1]!.id))) return null;
   const bekler = (i: T): boolean => i.sira > adim.sira && i.durum !== 'tamam';
   const hedef = sirali.find(bekler) ?? butun.find(bekler);
-  if (hedef === undefined) {
-    const kalan = sirali.filter((i) => i.sira >= adim.sira);
-    return kalan.some((i) => kontrolAdimiMi(i)) ? null : { hedef: null, kopya: kalan };
-  }
+  if (hedef === undefined) return null;
   const kopya = sirali.filter((i) => i.sira >= adim.sira && i.sira < hedef.sira);
   return [...kopya, hedef].some((i) => kontrolAdimiMi(i)) || kopya.some((i) => kolOplari.has(i.opNo)) ? null : { hedef, kopya };
 }
@@ -3260,7 +3246,6 @@ export const reworkTermini = <T extends { kaynak: { tur: IsEmriKaynakTuru } | nu
 
 // Onaylı kapanış (UE-KP, 1072 a, 1074 a, 1075 a, 1076 a, 1077 b, 1079 a, 1080 a).
 export const KAPANIS_YOK = 'Bu emrin kapanış kaydı yok: emrin üretimi bitmemiş.';
-export const KAPANIS_ANA_EMIRLE = 'Hatalı parçanın kapanışı ana emriyle verilir; ana emrin kapanışını açın.';
 export const KAPANIS_EMIR_ACIK = 'Emrin bir adımı yeniden açıldı; kapanış emir bitince sürer.';
 export const KAPANIS_TAMAM = 'Kapanış tamamlandı; değişiklik için müdür gerekçeyle geri açar.';
 export const KAPANIS_TAMAM_DEGIL = 'Kapanış tamamlanmamış; geri açılacak bir şey yok.';
@@ -3367,7 +3352,6 @@ export function adimIlerlemeleri(adet: number, adimlar: readonly IlerlemeAdimi[]
 }
 export function emirIlerlemesi(
   adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI, katilanlar: readonly KatilanKol[] = [],
-  sonradan: ReadonlyMap<number, number> = new Map(),
 ): EmirIlerlemesi | null {
   if (adimlar.length === 0) return null;
   const satirlar = adimIlerlemeleri(adet, adimlar, katilanlar);
@@ -3388,7 +3372,7 @@ export function emirIlerlemesi(
   })();
   return {
     esas, rota,
-    adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
+    adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde })),
   };
 }
 // 4924: birleşen kolun bütün adedi ayrıldıysa ana emre parça dönmemiştir; kol "birleşti" değil hurda (hepsi reddedildiyse red) sayılır.

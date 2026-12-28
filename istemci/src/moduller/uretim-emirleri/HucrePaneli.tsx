@@ -14,7 +14,6 @@ import { HazirlikCubugu } from './HazirlikCubugu.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { OpOzelBolumu } from './OpOzelBolumu.tsx';
 import { useYapisikBoy } from './yapisik-boy.ts';
-import { adimAdedi } from './gorunum.ts';
 
 // 3738: hücre paneli. Seçili adımın statüsü (elle yaz, otomatiğe dön) ve hazırlık maddeleri tek yerde; maddeler tek tek onaylanır, elle eksik
 // işaretlenir, elle değer geri alınır. Komutlar Adım Durumu'ndakilerle aynıdır (adim-tablosu.ts) ve aynı uçlara gider; yazma yetkisi aynıdır.
@@ -141,7 +140,7 @@ export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, 
         )}
         <dl className="tc-am-ayrinti">
           <dt>Sistem</dt><dd>{STATU[adim.sistemStatusu].ad}<small>{STATU_KAYNAGI[adim.sistemStatusu]}</small></dd>
-          <dt>İlerleme</dt><dd>{adimAdedi(adim)}</dd>
+          <dt>İlerleme</dt><dd>{adim.yapilan} / {adim.hedef}</dd>
           <dt>Elle</dt>
           <dd>{adim.elle === null ? 'Yok (otomatik)' : <>{STATU[adim.elle.statu].ad}<small>{adim.elle.kisiAdi ?? 'Kişi'} · {zamanMetni(adim.elle.zaman)}{adim.elle.not === null || adim.elle.not === '' ? '' : ` · ${adim.elle.not}`}</small></>}</dd>
         </dl>

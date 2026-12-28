@@ -4,7 +4,7 @@ import type { EmirIlerlemesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { adimAdedi, ILERLEME_ESASI_METNI, receteIlerlemesi, type ReceteIlerlemesi } from './gorunum.ts';
+import { ILERLEME_ESASI_METNI, receteIlerlemesi, type ReceteIlerlemesi } from './gorunum.ts';
 import { IkameNotu } from './IkameNotu.tsx';
 import { stokOkur } from './refakat.ts';
 import './uretim-emirleri.css';
@@ -30,7 +30,7 @@ function Cubuk({ yuzde, etiket }: { yuzde: number; etiket: string }) {
 const ADIM_SUTUNLARI: Sutun<Adim>[] = [
   { anahtar: 'adim', baslik: 'Adım', hucre: (a) => <><span className="tc-emir-kod">OP {a.opNo}</span> {a.ad}{a.dal !== null && <> <small>({a.dal})</small></>}</> },
   { anahtar: 'durum', baslik: 'Durum', hucre: (a) => <Rozet ton={ADIM_DURUMU[a.durum].ton}>{ADIM_DURUMU[a.durum].etiket}</Rozet> },
-  { anahtar: 'adet', baslik: 'Sağlam / hedef', hizala: 'sag', kirilmaz: true, hucre: adimAdedi },
+  { anahtar: 'adet', baslik: 'Sağlam / hedef', hizala: 'sag', kirilmaz: true, hucre: (a) => `${String(a.yapilan)} / ${String(a.hedef)}` },
   { anahtar: 'yuzde', baslik: 'İlerleme', hucre: (a) => <Cubuk yuzde={a.yuzde} etiket={`OP ${String(a.opNo)}`} /> },
 ];
 const BILESEN_SUTUNLARI: Sutun<Bilesen>[] = [

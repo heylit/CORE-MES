@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { CAKISMA_ILETISI, CAKISMA_OLAYI } from '../../../../../../arkon/web/src/data/cakisma.ts';
-import type { BitisNotu } from '../../baglanti.ts';
 import type { ArkonAyarlari } from '../cekirdek/ayarlar.ts';
 import type { BusMsg, Perm, User } from '../cekirdek/tipler.ts';
 import type { ArkonDeposu, ArkonDurumu, Ileti } from './depo.ts';
@@ -30,8 +29,6 @@ export interface ArkonBaglami {
   saltOkunur: boolean;
   // Ekran bir TMI reddini kendi iletisiyle söylediğinde köprünün aynı ret için verdiği genel bildirim kalkar: aynı ret iki kez okunmaz.
   tmiRetiniUstlen(ileti: string): void;
-  // Açık bitiş özeti notu kendi içinde yazarsa true döner; yazmazsa not bildirim olur.
-  bitisNotuDinle(dinleyici: ((not: BitisNotu) => boolean) | null): void;
 }
 
 export const ArkonBaglamiKaynagi = createContext<ArkonBaglami | null>(null);

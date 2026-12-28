@@ -3796,11 +3796,6 @@ export function parcaHatalisiEkle(govde: Record<string, unknown>, parcaNo: numbe
 // 4816: son lot kararı ret olan pakette lotun yeniden sunulacak adedi ve o adedin planı. onceki, adedin hesaplandığı ret kaydıdır: terminal
 // yeniden kararı yalnız gördüğü ret bu ise verir. Adet sunucunundur; bölünmüş işte ve ilk parça kararında terminal onu bilemez.
 export interface YenidenSunum { onceki: string; N: number; aql: TmiAqlPlani | null }
-// 5439: biten ya da süren operasyona sonradan gelen parça `tmi.devam` taşır: kart ana emrin numarasını ve o operasyonda daha önce sayılanı
-// yazar, "Başlat" yerine "Devam et" der. Paketin kendi emri, adedi ve sayımı gelen parçanınkidir.
-export interface DevamAlani { anaEmirNo: string; onceki: number }
-export const devamAlaniniEkle = (govde: Record<string, unknown>, devam: DevamAlani | null): Record<string, unknown> =>
-  (devam === null ? govde : { ...govde, tmi: { ...(kayitMi(govde['tmi']) ? govde['tmi'] : {}), devam } });
 export const yenidenSunumAlaniniEkle = (govde: Record<string, unknown>, y: YenidenSunum | undefined): Record<string, unknown> =>
   (y === undefined ? govde : { ...govde, tmi: { ...(kayitMi(govde['tmi']) ? govde['tmi'] : {}), yenidenSunum: y } });
 

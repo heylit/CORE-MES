@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ArkonKisi } from '#paylasilan/sozlesme/arkon.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { baglantiDurumu, baglantiSifirla } from '../../ortak/veri/baglanti.ts';
-import { BASKA_SUNUCU, BEN_TAZE_MS, benOnbellekli, ONIZLEME_SALT_OKUR, PARCA, SANAL_SUNUCU, TMI_HEDEFLERI, anlikIletimKur, bagla, base64Oku, cevapla, ikiliOku, listeKesildi, makineDoluRetleri, reddiBildirimi, temayiUygula, tekrarSuzgeci, tmiReddiBildirimleri, bitisNotlari, tmiUyarilari, tohumla } from './baglanti.ts';
+import { BASKA_SUNUCU, BEN_TAZE_MS, benOnbellekli, ONIZLEME_SALT_OKUR, PARCA, SANAL_SUNUCU, TMI_HEDEFLERI, anlikIletimKur, bagla, base64Oku, cevapla, ikiliOku, listeKesildi, makineDoluRetleri, reddiBildirimi, temayiUygula, tekrarSuzgeci, tmiReddiBildirimleri, tmiUyarilari, tohumla } from './baglanti.ts';
 import type { MakineDoluRedi } from './baglanti.ts';
 import type { Istemci, IstekGirdisi } from './baglanti.ts';
 import { tmiyeGit } from '../../../../arkon/web/src/data/yeni-paket.ts';
@@ -560,12 +560,6 @@ describe('terminal: makine dolu ve katılım uyarısı', () => {
     const ret = '3 parça ilk parça kararı bekliyor (OP 10). Kalite Merkezi kararı gelmeden iş bitirilemez.';
     const durdu = { durum: 200, govde: { eklenen: 0, reddedilen: [{ cid: 'b2', ileti: ret }], uyarilar: [] } };
     expect([tmiUyarilari(durdu), tmiReddiBildirimleri(durdu)]).toEqual([[], [`İşlem reddedildi: ${ret}`]]);
-  });
-
-  it('5439: bitiş özetinin notu yalnız onu gösteren ekranda uyarılardan ayrılır; ötekilerde bildirim olarak kalır', () => {
-    const c = { durum: 200, govde: { eklenen: 1, reddedilen: [], uyarilar: [{ cid: 'a', ileti: 'ORN not', bitenEmirId: 7 }, { cid: 'b', ileti: 'ORN uyarı' }] } };
-    expect([bitisNotlari(c), tmiUyarilari(c, true), tmiUyarilari(c)]).toEqual([[{ emirId: 7, ileti: 'ORN not' }], ['ORN uyarı'], ['ORN not', 'ORN uyarı']]);
-    expect([bitisNotlari({ durum: 500, govde: c.govde }), bitisNotlari({ durum: 200, govde: {} })]).toEqual([[], []]);
   });
 
   it('ayıklayıcılar: ret, makine dolu ret ve uyarı ayrı listelenir; hata cevabında ve eksik alanda boş döner', () => {

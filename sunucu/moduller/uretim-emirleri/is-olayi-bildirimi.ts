@@ -1,8 +1,7 @@
-import type { Db } from '#cekirdek/db.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { istasyonAdlari, istasyondakiKisiler } from '../istasyonlar/disari.ts';
 import { projeNo } from '../projeler/disari.ts';
-import { adimBittiDinle, emirBittiDinle, emirIptalDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
+import { adimBittiDinle, emirBittiDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
 import { kymTipiId } from './is-emri-servis.ts';
 import { disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import { emirEpostaBilgisi } from './emir-acildi-bildirimi.ts';
@@ -35,32 +34,18 @@ adimBittiDinle(async (db, olay) => {
 
 // Emir bitti (son adım, elle kapanış, hatalı parçanın dönüşü): planlamaya. Tekil anahtar emir başınadır: yeniden açılıp biten emir
 // ikinci satır açmaz, var olan satır tekrar sayısını artırır.
-// Hatalı parçası sonuçlanmamış emir tamamlanmış değildir (5439): bildirim ana emrindir ve son parça sonuçlanınca gider.
-// Bekleyen parça planlamanın ayırdığı kolun içindeyse beklemesi biten birden çok emir olabilir: her birine ayrıca bakılır.
-async function bekleyeniSonuclandi(db: Db, olay: { uretimEmriId: number; kisiId: number }, emirler: readonly number[]): Promise<void> {
-  const analar = new Set<number>();
-  // Partilere dağıtılmış emrin haberini partileri verir.
-  for (const id of emirler) if (id === olay.uretimEmriId || (await s.ustEmirBul(db, id))?.ustKayit === false) analar.add(await s.hataliKolunEmri(db, id));
-  for (const id of analar) await emirTamamlandi(db, { uretimEmriId: id, kisiId: olay.kisiId });
-}
-async function emirTamamlandi(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
+emirBittiDinle(async (db, olay) => {
   const emir = await s.ustEmirBul(db, olay.uretimEmriId);
-  if (emir === null || emir.malzemeNo === null || emir.durum !== 'bitti' || (await s.bekleyenHatalilar(db, [emir.id])).length > 0) return;
-  const { adet, saglamAdet } = (await s.kapanisToplami(db, emir.id))!;
+  if (emir === null || emir.malzemeNo === null) return;
   const proje = emir.projeId === null ? null : await projeNo(db, emir.projeId);
   await bildirimGonder(db, {
     tur: 'uretim-emirleri.emir-tamamlandi',
     kayitNo: emir.emirNo, baslik: `${emir.emirNo} tamamlandı: ${emir.parcaAd}`,
-    metin: `${saglamAdet} / ${adet} sağlam${proje === null ? '' : `, proje ${proje}`}.`,
+    metin: `${olay.saglamAdet} / ${emir.adet} sağlam${proje === null ? '' : `, proje ${proje}`}.`,
     haric: olay.kisiId, kaynakKimlik: `emir:${emir.id}`, yol: `/uretim-emirleri/${String(emir.id)}`,
     alanlar: { malzeme_kodu: emir.parcaNo, proje },
-    eposta: { ayrinti: tamamlananEmirEpostasi(await emirEpostaBilgisi(db, emir, olay.kisiId), saglamAdet) },
+    eposta: { ayrinti: tamamlananEmirEpostasi(await emirEpostaBilgisi(db, emir, olay.kisiId), olay.saglamAdet) },
   });
-}
-emirBittiDinle(async (db, olay) => { await bekleyeniSonuclandi(db, olay, [olay.uretimEmriId, ...await s.bekleyenUstler(db, olay.uretimEmriId)]); });
-// Son bekleyen parça kararla değil iptalle de (kol iptali, arşiv) sonuçlanabilir.
-emirIptalDinle(async (db, olay) => {
-  await bekleyeniSonuclandi(db, olay, await s.bekleyenUstler(db, olay.uretimEmriId));
 });
 
 // 3809: kaynağında muayene seçili fason adımın gidişi Kalite Merkezi'ne görevdir (muayene firmada yapılır, rapor yüklenip onaylanır).

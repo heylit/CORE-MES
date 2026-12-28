@@ -35,7 +35,7 @@ export function farkMetni(adet: number, saglamAdet: number | null): string | nul
   return fark < 0 ? `Emir adedinden ${-fark} eksik` : `Emir adedinden ${fark} fazla`;
 }
 
-export type KapanisSonucuAlani = { kapanisSonucu?: KapanisSonucu | null } & Pick<IzlemeEmri, 'bekleyenHatali'>;
+export type KapanisSonucuAlani = { kapanisSonucu?: KapanisSonucu | null };
 
 // Başlamış emirde canlı çalışma durumu adın ikinci parçasıdır ("Başladı · Duraklı"); canlı bilgi yoksa yalnız "Başladı".
 // Birleşen parti iptal değildir: adedi birleştiği emre geçmiştir (sunucu onu iptal kapanışıyla yazar).
@@ -45,7 +45,7 @@ const AYRILAN_KOL = { hurda: { etiket: 'Hurda', ton: 'hata' }, red: { etiket: 'R
 export const durumGosterimi = (emir: Pick<Emir, 'durum' | 'canli'> & KapanisSonucuAlani & BirlesmeAlani): DurumGosterimi =>
   (emir.birlestigiEmir?.ayrilan ? AYRILAN_KOL[emir.birlestigiEmir.ayrilan] : emir.birlestigiEmir
     ? { etiket: `Birleşti: ${emir.birlestigiEmir.emirNo}`, ton: 'pasif' }
-    : emirDurumuGosterimi({ durum: emir.durum, kapanisSonucu: emir.kapanisSonucu ?? null, bekleyenHatali: emir.bekleyenHatali, calisma: emir.canli?.calisma ?? null }));
+    : emirDurumuGosterimi({ durum: emir.durum, kapanisSonucu: emir.kapanisSonucu ?? null, calisma: emir.canli?.calisma ?? null }));
 
 // Emrin durum rozetleri. Parçası kalmayan emrin yapacağı iş yoktur: "Başladı" yerine bunu yazar, operatörün durdurması yanında kalır. Yalnız bir
 // dalı kesilen emir sürer: işaret asıl durumun önüne eklenir.
@@ -138,6 +138,3 @@ const gunYaz = (gun: string, ek: Intl.DateTimeFormatOptions = {}): string =>
   new Date(`${gun}T00:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC', ...ek });
 export const gunMetni = (gun: string): string => gunYaz(gun);
 export const gunAdliMetni = (gun: string): string => gunYaz(gun, { weekday: 'long' });
-// "6 / 6"; sonradan gelen varsa "6 + 1 = 7".
-export const adimAdedi = (a: { yapilan: number; hedef: number; sonradan?: number | undefined }): string =>
-  (a.sonradan === undefined ? `${String(a.yapilan)} / ${String(a.hedef)}` : `${String(a.yapilan)} + ${String(a.sonradan)} = ${String(a.yapilan + a.sonradan)}`);

@@ -3,7 +3,6 @@ import type { EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import './kart-emir-ozeti.css';
-import { adimAdedi } from './gorunum.ts';
 
 // 3155: refakat kartı okutulunca emrin özeti (adım, rota, gidişat). Emri okuyamayan kişide (403) ya da ağ yokken hiç çizilmez;
 // okutma sonucu beklemez. Gidişat sunucunun rota yüzdesidir (1944/1945 esası); ekran kendi ortalamasını hesaplamaz.
@@ -48,7 +47,7 @@ export function KartEmirOzeti({ uretimEmriId, etiket, adetli = false }: { uretim
               <span className="tc-ue-kart-rota-op">OP{a.opNo}</span>
               <span className="tc-ue-kart-rota-ad">{a.ad}</span>
               <progress max={100} value={a.yuzde} aria-label={`OP${String(a.opNo)} yüzde ${String(a.yuzde)}`} />
-              <span className="tc-ue-kart-rota-y">{adetli ? adimAdedi(a) : a.durum === 'tamam' ? 'Bitti' : a.yuzde > 0 ? `%${a.yuzde}` : 'Bekliyor'}</span>
+              <span className="tc-ue-kart-rota-y">{adetli ? `${a.yapilan} / ${a.hedef}` : a.durum === 'tamam' ? 'Bitti' : a.yuzde > 0 ? `%${a.yuzde}` : 'Bekliyor'}</span>
             </li>
           ))}
         </ol>

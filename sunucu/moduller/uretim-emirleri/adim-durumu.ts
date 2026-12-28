@@ -233,7 +233,7 @@ export async function adimDurumu(db: Db, emirId: number, kullanici: Kullanici | 
       const adim = ilerleme?.adimlar[sira];
       return {
         isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, calisma: calisma.get(i.id) ?? null, bagimlilik: i.bagimlilik,
-        fason: fasonMu(i), muayene: muayeneAdimiMi(i, kym), ...terminalHali(i, kalite, terminalde), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, ...(adim?.sonradan === undefined ? {} : { sonradan: adim.sonradan }),
+        fason: fasonMu(i), muayene: muayeneAdimiMi(i, kym), ...terminalHali(i, kalite, terminalde), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0,
         sistemStatusu: sistem.statu,
         nedenler: [...eksikler.map((x) => elleEksikNedeni(x.madde as HazirlikMaddesi, ad(x.kisiId), uyarir)), ...sistem.nedenler],
         maddeler: [...(haller.get(i.id) ?? [])].map(([madde, h]) => ({ madde, hal: h.hal, ham: h.ham })),
@@ -506,7 +506,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
   const gizli = new Set(await denemeIsaretliKimlikler(db, 'uretim_emri'));
   // 4391: üst kayıt (4282) satır olmaz; işi partilerindedir (izleme listesiyle aynı, servis.ts).
   const emirler = (await s.ustEmirler(db, false, null, false)).filter((e) => !gizli.has(e.id) && !e.ustKayit && e.durum !== 'bitti' && e.durum !== 'iptal');
-  if (biten) emirler.push(...(await s.adimlariBitenUstEmirler(db, [...gizli], MATRIS_BITEN_SAYISI)).filter((e) => !e.ustKayit));
+  if (biten) emirler.push(...(await s.bitenUstEmirler(db, { durum: 'bitti', ara: null, gizli: [...gizli] }, { sinir: MATRIS_BITEN_SAYISI, atla: 0 })).filter((e) => !e.ustKayit));
   const hesaplar = await sistemHesaplari(db, emirler);
   const idler = [...hesaplar.values()].flatMap((h) => h.isEmirleri.map((i) => i.id));
   const defter = grupla(await s.elleStatuDefteri(db, idler), (x) => x.isEmriId);
@@ -544,7 +544,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
         const adim = ilerleme?.adimlar[sira];
         const fason = fasonMu(i);
         return {
-          isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, ...(adim?.sonradan === undefined ? {} : { sonradan: adim.sonradan }), sistemStatusu: sistem,
+          isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, sistemStatusu: sistem,
           elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: adlar.get(elle.kisiId) ?? null, zaman: elle.zaman },
           sablondanFark: (opFarklari.get(i.id)?.length ?? 0) + (elleMaddeler.get(i.id) ?? 0),
           istasyon: i.istasyonId === null ? null : istasyonAdi.get(i.istasyonId) ?? null,

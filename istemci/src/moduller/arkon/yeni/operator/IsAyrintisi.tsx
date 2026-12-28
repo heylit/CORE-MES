@@ -11,8 +11,7 @@ import { AktifIs, type AktifIsBilgisi } from './AktifIs.tsx';
 import { RotaSekmesi } from './RotaSekmesi.tsx';
 import { BildirimSekmesi, type BildirimSekmesiBilgisi } from './BildirimSekmesi.tsx';
 import { BenimIslerim, seritGerekir } from './BenimIslerim.tsx';
-import { devamBilgisi, gelenParcaMetni, hazirlikMetni } from './kurallar.ts';
-import { IsNo } from './IsNo.tsx';
+import { hazirlikMetni } from './kurallar.ts';
 import { BITEN_GRUBU, grupBasligi, isGrubu, isleriGrupla, makineyeGoreMi, type MakineGorunumu } from './is-gruplari.ts';
 import { MakineSuzgeci } from './MakineSuzgeci.tsx';
 import { IsimYokTusu } from './IsimYok.tsx';
@@ -95,13 +94,12 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
         const k = siraAnahtari(s.is);
         return (
           <span className="tc-ay1-ia-no" data-ia-secili={k === secili || undefined}>
-            <b className="tc-ay1-mono"><IsNo is={s.is} /></b>
+            <b className="tc-ay1-mono">{s.is.no}</b>
             {s.i === ekranda ? <span className="tc-ay1-etiket tc-ay1-tcark-ekranda">Ekranda</span> : k === siradaki ? <span className="tc-ay1-etiket">Sıradaki</span> : null}
             {s.is.urgent ? <span className="tc-ay1-etiket" data-durum="durdu">Acil</span> : null}
             {/* 4212: sıra şeridi kalkınca (4637 F) eksikle gönderilen iş işaretini iş tablosunda taşır. */}
             {s.is.state !== 'done' && eksikleGonderildi(s.is.pkg) ? <span className="tc-ay1-etiket" data-durum="ayar">Eksikle gönderildi</span> : null}
             {k === secili ? <span className="tc-gizli-etiket"> · seçili</span> : null}
-            {s.is.state !== 'done' && devamBilgisi(s.is.pkg) ? <span className="tc-ay1-etiket">{gelenParcaMetni(s.is.target)}</span> : null}
             {neden(s.i) === null ? null : <span className="tc-ay1-is-neden">{neden(s.i)}</span>}
           </span>
         );

@@ -463,19 +463,10 @@ export function makineDoluRetleri(cevap: Cevap): MakineDoluRedi[] {
 }
 
 // TMI'nin yazdığı ama söylenmesi gereken kayıtlar (insanlı istasyonda başkası da çalışıyor): ret değil uyarıdır.
-// ozetli: bitiş özetinde yazılan uyarı (bitisNotlari) burada dönmez, iki kez okunmasın.
-export function tmiUyarilari(cevap: Cevap, ozetli = false): string[] {
+export function tmiUyarilari(cevap: Cevap): string[] {
   const liste = (cevap.govde as { uyarilar?: unknown } | undefined)?.uyarilar;
   if (cevap.durum >= 400 || !Array.isArray(liste)) return [];
-  return liste.flatMap((u: { ileti?: unknown; bitenEmirId?: unknown } | null) => (typeof u?.ileti === 'string' && !(ozetli && typeof u.bitenEmirId === 'number') ? [u.ileti] : []));
-}
-
-// Son adımı biten ama sonucu beklenen parçası olan emrin cümlesi: işin bitiş özetinde durur (5439).
-export interface BitisNotu { emirId: number; ileti: string }
-export function bitisNotlari(cevap: Cevap): BitisNotu[] {
-  const liste = (cevap.govde as { uyarilar?: unknown } | undefined)?.uyarilar;
-  if (cevap.durum >= 400 || !Array.isArray(liste)) return [];
-  return liste.flatMap((u: { ileti?: unknown; bitenEmirId?: unknown } | null) => (typeof u?.ileti === 'string' && typeof u.bitenEmirId === 'number' ? [{ emirId: u.bitenEmirId, ileti: u.ileti }] : []));
+  return liste.flatMap((u: { ileti?: unknown } | null) => (typeof u?.ileti === 'string' ? [u.ileti] : []));
 }
 
 export interface AnlikIletim {

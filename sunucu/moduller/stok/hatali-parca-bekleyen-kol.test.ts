@@ -31,13 +31,6 @@ describe('5161, 5164 işin bekleyen kolu (gerçek PostgreSQL)', () => {
     await t.karar(await t.hatali(x.id, 1), 'kabul');
     return { x, ilk, iki: await t.hataliylaKolsuz(x.id, 1) };
   };
-  // İşin son adımı ilk parçayı beklemez: parça o adımı da kendi kolunda yapar (5439).
-  const sonAdimiBitir = async (x: Dizi, ilk: Ayrilan): Promise<void> => {
-    await t.basla(x.id);
-    const { uyari } = await t.yolla((db) => emirBitir(db, t.kim('operator'), x.id));
-    assert.match(uyari ?? '', /1 parça bitti\. 1 parça kalite kararı bekliyor; gelirse bu adım devam eder\.$/);
-    assert.deepEqual([(await emir(ilk.kol)).birlesme, (await oplar(ilk.kol)).at(-1)], [null, 30]);
-  };
   const son = async (x: Dizi, urunler: number): Promise<void> => { assert.equal(await urun(x.id), urunler); await t.denkMi(x); };
 
   for (const kanal of ['ret', 'terminal'] as const) for (const [k, urunler] of [['rework', 2], ['kabul', 2], ['sartli_kabul', 2], ['hurda', 1], ['red', 1]] as const) for (const once of [true, false])
@@ -49,9 +42,11 @@ describe('5161, 5164 işin bekleyen kolu (gerçek PostgreSQL)', () => {
         if (once) { await karar(ilk, k); await kolBitir(ilk); }
         await t.karar(iki, 'kabul');
         if (!once) {
-          await sonAdimiBitir(x, ilk);
+          await t.basla(x.id);
+          await assert.rejects(t.bitir(x.id), /henüz gelmedi/);
           await karar(ilk, k); await kolBitir(ilk);
-          assert.equal((await emir(ilk.kol)).durum, 'bitti');
+          if (urunler === 2) await t.sayimYaz(x.id, 1);
+          await t.bitir(x.id);
         } else await t.say(x.id, urunler);
         assert.equal((await emir(x.id)).durum, 'bitti');
         assert.equal(await urun(x.id), urunler);
@@ -105,11 +100,11 @@ describe('5161, 5164 işin bekleyen kolu (gerçek PostgreSQL)', () => {
     const [kalite] = await sorgu<{ op: number }>("SELECT op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND tur = 'ek' ORDER BY sira DESC LIMIT 1", [x.id]);
     await sorgu('UPDATE uretim_emri SET birlesme_op_no = $2 WHERE id = $1', [ilk.kol, kalite!.op]);
     await t.karar(iki, 'kabul');
-    if (sonra === 'iş') await sonAdimiBitir(x, ilk);
+    if (sonra === 'iş') { await t.basla(x.id); await assert.rejects(t.yolla((db) => emirBitir(db, t.kim('operator'), x.id)), /henüz gelmedi/); }
     await karar(ilk, 'rework');
-    assert.equal((await emir(ilk.kol)).birlesme, sonra === 'iş' ? null : 30, 'karar verilince rota adımına alınır; son adım bittiyse kendisi yapar');
+    assert.equal((await emir(ilk.kol)).birlesme, 30, 'karar verilince ya da adım biterken rota adımına alınır');
     await kolBitir(ilk);
-    if (sonra === 'kol') await t.say(x.id, 2);
+    if (sonra === 'iş') { await t.sayimYaz(x.id, 1); await t.bitir(x.id); } else await t.say(x.id, 2);
     await son(x, 2);
   });
 

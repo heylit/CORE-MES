@@ -144,21 +144,6 @@ describe('Aynı emrin iki adımı kuyrukta (639f)', () => {
     expect(kartlar[1]!.textContent).toContain('Sıradaki');
   });
 
-  it('5439: gelen parçanın kartı ana emrin numarasıyla "1 parça daha geldi" der, düğmesi "Devam et"tir; bitince söylemez', () => {
-    const gelen = (state: string, good = 0) => ({ ...adim('tmi-ie-30', 'Op 30', state), no: 'IE-1-1', target: 1, good, pkg: { id: 'tmi-ie-30', rev: 'A', tmi: { emirId: 2, isEmriId: 30, opNo: 30, devam: { anaEmirNo: 'IE-1', onceki: 6 } } } as never });
-    const kart = (o: ReturnType<typeof gelen>) => {
-      const { container, unmount } = render(<IsKuyrugu isler={[o]} aktif={-1} sec={() => {}} siradaki={undefined} onde={null} kartlar={[]} kartla={null}
-        eylemler={{ dugme: () => (o.state === 'done' ? null : { tur: 'baslat', engel: null } as never), baslat: () => {}, ac: () => {}, bakilan: null, malzeme: () => null, bekleyen: () => null }} />);
-      const c = [container.querySelector('.tc-sk-emir')!.textContent, container.querySelector('.tc-sk-emir small')?.textContent ?? null, container.querySelector('.tc-sk-isaretler')?.textContent ?? '', container.querySelector('.tc-sk-eylem')?.textContent ?? null];
-      unmount();
-      return c;
-    };
-    expect(kart(gelen('queued'))).toEqual(['IE-1 IE-1-1', 'IE-1-1', '1 parça daha geldiÖnceden 6 bitti', 'Devam et']);
-    expect(kart(gelen('running', 1))[2]).toContain('Toplam 7 bitti');
-    expect(kart(gelen('done', 1))[2]).not.toContain('daha geldi');
-    expect(kart({ ...gelen('queued'), no: 'IE-9', pkg: { id: 'x', rev: 'A' } as never })).toEqual(['IE-9', null, '', 'Başlat']);
-  });
-
   it('5340: gruplanmamış kartta makine kodu yazar, makinesiz işte "Makine seçilmedi" uyarısı; uzun makine adı yazmaz', () => {
     const yerler = [{ istasyon: 'ORN-IST-1', makine: 'ORN-CNC-01', makineAd: 'ORN 5 eksen' }, { istasyon: 'ORN-IST-1', makine: null, makineAd: null }];
     const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'running'), adim('tmi-ie-20', 'Op 20', 'queued')]} aktif={0} sec={() => {}}

@@ -20,13 +20,11 @@ const DEVAM: ReadonlySet<GorevEylemi> = new Set<GorevEylemi>(['resume', 'restart
 const BOS = { sik: [], bitir: null, siradaki: null, toplu: false, duzelt: false, fazla: false };
 // Büyük tuşun yazısı yapılacak işi söyler; hazırlıktaki iş de aynı tuşla başlar.
 const YAZI: Partial<Record<GorevEylemi, string>> = { start: 'İşi Başlat', resume: DEVAM_ET, restart: DEVAM_ET, next: 'Sıradaki işi aç' };
+const yazili = (d: DurumDugmesi): DurumDugmesi => ({ ...d, ...(DEVAM.has(d.eylem) ? { simge: 'play' as const } : {}), etiket: YAZI[d.eylem] ?? d.etiket });
 
-// gelen: bitmiş operasyona sonradan gelen parçanın işi; çalışan için yeni iş değil, süren işin devamıdır (5439).
-export function isEkraniDuzeni(durum: string, s: Parameters<typeof tekTusDuzeni>[1] & { eksikAdet: number; smartesIs?: boolean; gelen?: boolean }): IsEkraniDuzeni {
+export function isEkraniDuzeni(durum: string, s: Parameters<typeof tekTusDuzeni>[1] & { eksikAdet: number; smartesIs?: boolean }): IsEkraniDuzeni {
   // Üretimi SmartES'ten gelen işte terminalden kayıt yazılmaz; büyük tuşun yerinde nedeni durur.
   if (s.smartesIs) return { buyuk: { tur: 'bilgi' }, ...BOS };
-  const yazili = (d: DurumDugmesi): DurumDugmesi => ({
-    ...d, ...(DEVAM.has(d.eylem) ? { simge: 'play' as const } : {}), etiket: s.gelen && d.eylem === 'start' ? DEVAM_ET : YAZI[d.eylem] ?? d.etiket });
   const t = tekTusDuzeni(durum, { ...s, cagri: true });
   const durumlar = t.alt.flatMap((x) => (x.tur === 'durum' ? [x.d] : []));
   const bul = (e: GorevEylemi): DurumDugmesi | null => durumlar.find((d) => d.eylem === e) ?? null;

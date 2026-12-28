@@ -554,11 +554,7 @@ function emirYeri(i: EmirKaydi['isEmirleri'][number]): NonNullable<DurumEmirleri
 }
 
 // kapanislar: sahibinin (uretim-emirleri) onaylı kapanış sonucu; haritada olmayan bitmiş emir onay bekliyordur (null).
-// bekleyenHatalilar: bitmiş emrin sonucu belli olmamış hatalı parçaları (5439).
-export function emirleriCevir(
-  emirler: readonly EmirKaydi[], kapanislar: ReadonlyMap<number, 'tamamlandi' | 'saglamsiz' | null> = new Map(),
-  bekleyenHatalilar: ReadonlyMap<number, NonNullable<DurumEmirleri['orders'][number]['bekleyenHatali']>> = new Map(),
-): DurumEmirleri {
+export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: ReadonlyMap<number, 'tamamlandi' | 'saglamsiz' | null> = new Map()): DurumEmirleri {
   const kimlige = new Map(emirler.map((e) => [e.id, e]));
   const yerlesimler = new Map<number, { kol: DurumEmirleri['orders'][number]['kol']; yerler: RotaYerleri }>();
   const yerlesimi = (e: EmirKaydi, yol: readonly number[] = []): { kol: DurumEmirleri['orders'][number]['kol']; yerler: RotaYerleri } => {
@@ -610,7 +606,6 @@ export function emirleriCevir(
       ...(dugumler === undefined ? {} : { dugumler }),
       ...(ekAdimlar.length === 0 ? {} : { ekAdimlar }),
       ...(e.durum === 'bitti' ? { kapanisSonucu: kapanislar.get(e.id) ?? null } : {}),
-      ...(bekleyenHatalilar.has(e.id) ? { bekleyenHatali: bekleyenHatalilar.get(e.id)! } : {}),
       ...(e.bekletme ? { bekletme: e.bekletme } : {}),
       ...(e.ustKayit === true ? { ustKayit: true as const } : {}),
       ...(e.besleme === undefined ? {} : { besleme: e.besleme }),

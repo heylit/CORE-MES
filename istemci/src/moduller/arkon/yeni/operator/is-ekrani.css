@@ -32,7 +32,6 @@
 .tc-ie-ad > small, .tc-ie-kimlik { color: var(--muted); font-size: var(--yazi-m); }
 .tc-ie-kimlik { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--b-3); }
 .tc-ie-kimlik > h2 { inline-size: max-content; max-inline-size: 100%; margin: 0; font-size: inherit; font-weight: 700; overflow-wrap: anywhere; }
-.tc-ie-kimlik > h2 > small { font-size: var(--yazi-s); font-weight: 400; }
 .tc-ie-kimlik > button { min-block-size: var(--dokunma); text-decoration: underline; text-underline-offset: var(--pay-ince); }
 .tc-ie-kimlik > button > span { white-space: nowrap; }
 .tc-ie-acil { color: var(--stop); font-size: var(--yazi-m); }

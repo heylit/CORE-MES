@@ -15,7 +15,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
-  adimAciklari, adimlariKoy, bekleyeniSil, birlesmeyiKaydir, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, hataliZinciriKilitle, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimAciklari, adimlariKoy, bekleyeniSil, birlesmeyiKaydir, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
@@ -316,9 +316,7 @@ export async function hataliKarariKurulaHazirla(db: Db, kullanici: Kullanici, ka
 
 // Kararın sayımı payı üst işlerden alır (5198); onlar da bölmedeki gibi yukarıdan aşağı, kolun üstünden önce kilitlenir. Kolun doğrudan üstü
 // paylaşımlı değil, yazmak için kilitlenir: üstün sayımı geri alınırken gelen karar birbirinin yazdığını görmezse parça iki işte de sayılmaz.
-// Hatalı kolun zinciri paylaşımdan önce, yazmak için kilitlenir: paylaşımlı kilidi sonradan yükselten iki karar birbirini beklerdi.
 async function ustleriOncePaylas(db: Db, hedefEmirId: number): Promise<void> {
-  await hataliZinciriKilitle(db, hedefEmirId);
   const ustu = (await s.ustEmirBul(db, hedefEmirId))?.ustEmirId ?? null;
   if (ustu !== null) await s.ustleriPaylas(db, ustu);
 }

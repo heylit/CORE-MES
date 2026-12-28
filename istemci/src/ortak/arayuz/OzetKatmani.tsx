@@ -18,8 +18,6 @@ interface Ozellikler {
   ustYazi?: string;
   baslik: string;
   satirlar: readonly OzetSatiri[];
-  // Sayıların altında, kesilmeden duran cümle.
-  not?: string;
   birincil?: { metin: string; simge?: SimgeAdi; tikla: () => void };
   // Satırlarla eylemler arasında sayfanın kendi içeriği (1337 a: terminalde iş bitince çıkan sepet); verilmezse yer açılmaz.
   ek?: ReactNode;
@@ -28,7 +26,7 @@ interface Ozellikler {
 }
 
 // Odak birincil eyleme düşer: iş bitince beklenen adım sıradaki işe geçmektir.
-export function OzetKatmani({ acik, ustYazi, baslik, satirlar, not, birincil, ek, kapatMetni = 'Kapat', kapat }: Ozellikler) {
+export function OzetKatmani({ acik, ustYazi, baslik, satirlar, birincil, ek, kapatMetni = 'Kapat', kapat }: Ozellikler) {
   const kutu = useKatman<HTMLDivElement>(acik, kapat);
   const baslikKimlik = useId();
   // Alttaki birincil eyleme düşen odak uzun özeti sonuna kaydırır; başlık ve ek içeriğin başı görünmeden açılmasın.
@@ -50,7 +48,6 @@ export function OzetKatmani({ acik, ustYazi, baslik, satirlar, not, birincil, ek
             </div>
           ))}
         </dl>
-        {not && <p className="tc-ozet-not">{not}</p>}
         {ek != null && <div className="tc-ozet-ek">{ek}</div>}
         <div className="tc-ozet-eylemler">
           <Dugme boyut="ana" onClick={kapat}>{kapatMetni}</Dugme>

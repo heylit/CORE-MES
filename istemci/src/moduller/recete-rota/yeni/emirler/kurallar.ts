@@ -26,10 +26,10 @@ export const DURUM_ADI = Object.fromEntries(
 ) as Readonly<Record<Emir['status'], string>>;
 // 1082 a: son adımda emir "Üretimi bitti" olur; kalite ve müdür onayından sonra sahibinin kapanış sonucu yazılır.
 // Başka emirle birleşen emir sunucuda iptal durumuyla kapanır; ekranda iptal görünmez.
-type DurumAlanlari = Pick<Emir, 'status' | 'kapanisSonucu' | 'bekleyenHatali'> & Partial<Pick<Emir, 'birlestigiId'>>;
+type DurumAlanlari = Pick<Emir, 'status' | 'kapanisSonucu'> & Partial<Pick<Emir, 'birlestigiId'>>;
 export const durumGosterimi = (o: DurumAlanlari): DurumGosterimi => ((o.birlestigiId ?? null) !== null
   ? { etiket: 'Birleşti', ton: 'pasif' }
-  : emirDurumuGosterimi({ durum: EMIR_DURUMU_KARSILIGI[o.status], kapanisSonucu: o.kapanisSonucu ?? null, bekleyenHatali: o.bekleyenHatali }));
+  : emirDurumuGosterimi({ durum: EMIR_DURUMU_KARSILIGI[o.status], kapanisSonucu: o.kapanisSonucu ?? null }));
 export const durumAdi = (o: DurumAlanlari): string => durumGosterimi(o).etiket;
 const ACIK_DURUMLAR: ReadonlySet<Emir['status']> = new Set(['taslak', 'serbest', 'uretimde']);
 export const acikMi = (o: Pick<Emir, 'status'>): boolean => ACIK_DURUMLAR.has(o.status);
@@ -42,10 +42,8 @@ export const DURUM_SUZGECLERI = [
   { deger: 'aktif', baslik: 'Aktif', kisa: 'Aktif' }, { deger: 'taslak', baslik: 'Taslak', kisa: 'Taslak' }, { deger: 'tamam', baslik: 'Üretimi biten', kisa: 'Biten' }, { deger: 'tum', baslik: 'Tümü', kisa: 'Tümü' },
 ] as const;
 export type DurumSuzgeci = (typeof DURUM_SUZGECLERI)[number]['deger'];
-// 5439: hatalı parçası sonuçlanmamış emir, adımları bitse de aktiftir.
-const aktifMi = (o: Emir): boolean => acikMi(o) || o.bekleyenHatali !== undefined;
 export const durumUyar = (o: Emir, s: DurumSuzgeci): boolean =>
-  (s === 'tum' ? true : s === 'aktif' ? aktifMi(o) : o.status === s && !(s === 'tamam' && aktifMi(o)));
+  (s === 'tum' ? true : s === 'aktif' ? acikMi(o) : o.status === s);
 
 // Arama: emir no, ürün kodu ve adı, not; büyük-küçük harf ve i/ı farkı gözetilmez (kodlar ASCII yazılır, "MIL" "mil" ile bulunur). Boş arama her emre uyar.
 const kucuk = (x: string): string => x.toLocaleLowerCase('tr-TR').replaceAll('ı', 'i');
