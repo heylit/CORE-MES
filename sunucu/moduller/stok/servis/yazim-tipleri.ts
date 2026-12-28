@@ -41,7 +41,9 @@ export async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId:
     ? (kendi.uretimLotNo === null ? kendi : await sorgular.refakatPartisiBul(db, await bugunkuLot(db, uretimEmriId, kendi.id)))
     : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
   const ustEmirId = r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
-  const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimEmriId === ustEmirId && r.uretimLotNo !== null;
+  // Kolda yeniden hatalı bulunan parça ayrı bir kola geçer; ayrıldığı lot kardeş kolundur.
+  const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && ustEmirId !== null
+    && (r.uretimEmriId === ustEmirId || (await uretimEmriOzeti(db, r.uretimEmriId))?.ustEmirId === ustEmirId);
   // 4620 D7c2: emre katılmış kolun numaralı lotu (kolda doğan -W) emrin kendi lotu gibi okutulur.
   const kolLotu = r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && (await emrinBirlesmisKollari(db, uretimEmriId)).includes(r.uretimEmriId);
   const engel = ustLotu || kolLotu ? (r.durum === 'iptal' ? iptalKartIletisi(r) : null) : refakatSayimEngeli(r, uretimEmriId, ustEmirId);
