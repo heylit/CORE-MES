@@ -141,6 +141,23 @@ export function sartliFasonOrtami(sema: string) {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return [c.govde.tasinamayan, c.govde.hareketId];
   };
+  // Eski kayıt: karar bekleyen parça varken gidiş taşınandan fazla yazılmıştır; bugün reddedilir (5432). Taşınan kadar gönderilir ve kayıt eski
+  // adedine büyütülür; hiç taşınmamışsa kayıt doğrudan yazılır. Değişmez tabloda ancak tetikleyici kapatılarak kurulur.
+  const eskiEksikGidis = async (e: Emir, adet: number): Promise<[number, number]> => {
+    const c = await gidis(e, adet);
+    const hazir = (c.govde as { ayrinti?: { hazirAdet?: number } }).ayrinti?.hazirAdet;
+    assert.ok(c.durum === 409 && hazir !== undefined, JSON.stringify(c.govde));
+    if (hazir === 0) {
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now(), surum = surum + 1 WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+      return [adet, await ekle("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, kisi_id, zaman, firmasiz) VALUES ($1, 'gidis', $2, $3, now(), false) RETURNING id", [e.op20, adet, kisiler.get('yonetici')])];
+    }
+    const [, hareketId] = await gonder(e, hazir);
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_fason_hareketi DISABLE TRIGGER uretim_emirleri_fason_hareketi_degismez');
+    try { await o().sahip.sorgu('UPDATE uretim_emirleri_fason_hareketi SET adet = $2 WHERE id = $1', [hareketId, adet]); } finally {
+      await o().sahip.sorgu('ALTER TABLE uretim_emirleri_fason_hareketi ENABLE TRIGGER uretim_emirleri_fason_hareketi_degismez');
+    }
+    return [adet - hazir, hareketId];
+  };
   const duzelt = async (e: Emir, hareketId: number, dogruAdet: number, ek: object = {}) =>
     istek<{ tersHareketId: number }>('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.op20)}/fason-gidis/${String(hareketId)}/duzelt`, { dogruAdet, gerekce: 'ORN fazla', ...ek });
   const olur = async (c: Promise<{ durum: number; govde: unknown }>): Promise<void> => { const x = await c; assert.equal(x.durum, 200, JSON.stringify(x.govde)); };
@@ -232,5 +249,5 @@ export function sartliFasonOrtami(sema: string) {
   });
   beforeEach(async () => { d.hm = await kart('hammadde'); d.cevrim = 'statu'; });
 
-  return { d, o, ekle, istek, kisi, kisiler, kart, istasyon, emir, uretilen, urunGir, cevir, firma, firmaKonumu, gidis, gonder, duzelt, olur, hizmetSiparisi, donus, muayene, yerde, istasyonda, denge, gorevMetni, oda, rafaKoy, statu };
+  return { d, o, ekle, istek, kisi, kisiler, kart, istasyon, emir, uretilen, urunGir, cevir, firma, firmaKonumu, gidis, gonder, eskiEksikGidis, duzelt, olur, hizmetSiparisi, donus, muayene, yerde, istasyonda, denge, gorevMetni, oda, rafaKoy, statu };
 }
