@@ -30,11 +30,12 @@ const satir = async (metin: string) => (await screen.findByText(metin)).closest(
 const hucre = (tr: Element, ad: string) => tr.querySelector(`td[data-sutun="${ad}"]`)?.textContent ?? '';
 
 describe('4770 Üretim girişi ekranı', () => {
-  it('Sorunlu ile açılır; ilk emrin operasyonları, sayıları ve sorunu yazar; değeri olmayan hücre çizgidir', async () => {
+  it('Tümü ile açılır; ilk emrin operasyonları, sayıları ve sorunu yazar; değeri olmayan hücre çizgidir', async () => {
     const istekler = sunucuKur(OKUYUCU, { [UC]: () => json(200, cevap([SORUNLU])) });
     acEkran(<UretimGirisi ara="" />);
     const ana = await satir('ORN-UE-1');
-    expect(istekler.find((i) => i.yol.startsWith('/stok/uretim-girisi-tablosu'))!.yol).toContain('suzgec=sorunlu');
+    expect(istekler.find((i) => i.yol.startsWith('/stok/uretim-girisi-tablosu'))!.yol).toContain('suzgec=hepsi');
+    expect(screen.getByRole('button', { name: 'Tümü (9)' }).getAttribute('aria-pressed')).toBe('true');
     expect([hucre(ana, 'durum'), hucre(ana, 'saglam')]).toEqual(['1 sorun', '50 / 100biten']);
     const op10 = await satir('OP 10 ORN adım 10');
     expect(['gelen', 'giden', 'saglam', 'hurda', 'kalan'].map((k) => hucre(op10, k))).toEqual(['100', '—', '10', '12 ayrılan', '87']);
@@ -54,7 +55,7 @@ describe('4770 Üretim girişi ekranı', () => {
     acEkran(<UretimGirisi ara="" />);
     await satir('ORN-UE-1');
     const cipler = within(screen.getByRole('group', { name: 'Göster' }));
-    expect(cipler.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sorunlu (1)', 'Kalanı var (4)', 'Fason (2)', 'SmartES (3)', 'Hepsi (9)']);
+    expect(cipler.getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü (9)', 'Sorunlu (1)', 'Kalanı var (4)', 'Fason (2)', 'SmartES (3)']);
     const son = () => new URLSearchParams(istekler.filter((i) => i.yol.startsWith('/stok/uretim-girisi-tablosu')).at(-1)!.yol.split('?')[1]);
     fireEvent.click(screen.getByRole('button', { name: /[Ss]onraki/ }));
     await waitFor(() => { expect(son().get('sayfa')).toBe('2'); });
@@ -77,6 +78,8 @@ describe('4770 Üretim girişi ekranı', () => {
     const yollar = { [UC]: () => json(200, cevap([], { sorun: 0, denetlenmeyen: 3 })) };
     sunucuKur(OKUYUCU, yollar);
     acEkran(<UretimGirisi ara="" />);
+    expect(await screen.findByText('Açık üretim emri yok.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Sorunlu/ }));
     expect(await screen.findByText('Eksik ya da çelişkili üretim yok; 3 operasyon denetlenemedi.')).toBeTruthy();
     cleanup();
     const bilgi = emir({ emirId: 2, operasyonlar: [op({ opNo: 10, durum: 'tamam', saglam: 80, kalan: 20, sorun: { tur: 'eksik-bitmis', metin: 'Hedefinden 20 adet eksik bitirilmiş', ayrinti: null, bilgi: true, oneri: null } })] });
@@ -164,7 +167,7 @@ describe('4770 D2 doğru toplamı yazma', () => {
   };
 
   it('K15, T24: yazılan toplamın altında eski sayı ve fark; Esc ve boş bırakmak eskisine döner; süzgeç değişince taslak durur; satır açılmaz', async () => {
-    const istekler = sunucuKur(YAZAN, { [`${UC}?suzgec=hepsi&sayfa=1`]: () => json(200, cevap([emir({ emirId: 9 })])), [UC]: () => json(200, cevap([IKI])) });
+    const istekler = sunucuKur(YAZAN, { [`${UC}?suzgec=sorunlu&sayfa=1`]: () => json(200, cevap([emir({ emirId: 9 })])), [UC]: () => json(200, cevap([IKI])) });
     acEkran(<UretimGirisi ara="" />);
     const k = await kutu(SAGLAM10);
     expect([k.value, sayac()]).toEqual(['10', null]);
@@ -184,10 +187,10 @@ describe('4770 D2 doğru toplamı yazma', () => {
     expect(hucre((await kutu('ORN-UE-1 OP 20 sağlam')).closest('tr')!, 'saglam')).toBe('girilmemişti, +8');
     await yaz('ORN-UE-1 OP 10 hurda', '2');
     expect(sayac()).toBe('2 değişiklik');
-    fireEvent.click(screen.getByRole('button', { name: /^Hepsi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sorunlu/ }));
     await satir('ORN-UE-9');
     expect(sayac(), 'satır görünmese de sayılır').toBe('2 değişiklik');
-    fireEvent.click(screen.getByRole('button', { name: /^Sorunlu/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Tümü/ }));
     expect((await kutu('ORN-UE-1 OP 20 sağlam')).value).toBe('8');
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     expect([sayac(), (await kutu('ORN-UE-1 OP 20 sağlam')).value]).toEqual([null, '']);
