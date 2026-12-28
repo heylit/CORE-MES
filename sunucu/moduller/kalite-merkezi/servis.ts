@@ -360,7 +360,7 @@ async function karantinayaAl(
   const { partiler, uretimEmriId } = await ncrPartileri(db, { ...istek, parcaNo: metinAlani(govde.parcaNo) });
   const fasonAdimlari = await fasonAdimlariniKilitle(db, partiler);
   await uygunsuzlukLotlariniKilitle(db, partiler, uretimEmriId);
-  // Defter kilitten sonra okunur: o arada verilen ilk parça kararının yazdığı da görülür.
+  // Defter lot kilidinden sonra, stokla aynı anda okunur.
   const ayrilan = (await uygunsuzlukAyirmalari(db, await sorgular.karantinaHareketleri(db, kimlik))).filter((a) => partiler.includes(a.partiId)).reduce((t, a) => t + a.miktar, 0n);
   // Silinip aynı kimlikle yeniden açılan kayıtta defter doludur ama boş miktar yine "lotun hepsi" demektir (5411).
   let kalan = ilk && ncrKarantinaMiktari(govde.miktar) === null ? null : ayrilacakMiktar(govde.miktar, ayrilan);
