@@ -345,6 +345,31 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     });
   }
 
+  // Aynı alış lotundan iki işin parçası OP 20'nin önünde birlikte uygunsuzluğa girer, sayım kırmızıdan yazılır: karar ötekinin parçasını çekmemelidir.
+  for (const [ilkSayan, saglamA, sayilanA, kA, kB] of [['A', 0, 3, 'ret', null], ['B', 0, 3, 'ret', 'onay'], ['B', 0, 3, 'onay', 'ret'], ['A', 0, 3, null, 'ret'], ['yalnız A', 3, 5, 'ret', 'onay']] as const) {
+    const soz = (k: 'ret' | 'onay' | null): string => (k === null ? 'kararsız' : k === 'ret' ? 'reddedildi' : 'onaylandı');
+    test(`T40 aynı alış lotundan iki iş, bekleyenleri OP 20'nin önünde uygunsuzlukta; ${ilkSayan} ${ilkSayan === 'yalnız A' ? '' : 'önce '}saydı, A ${soz(kA)}, B ${soz(kB)}: parça kendi işinin kararını alır`, async () => {
+      await yeniFreze();
+      const a = await baslayan(), b = await baslayan({ ist: { ...a.ist, makine: await makineEkle(a.ist.id) }, parti: a.parti }), k = `orn-t40-iki-${saglamA}-${kA ?? 'yok'}-${kB ?? 'yok'}`;
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 20', [b.id, await makineEkle(yer.freze.id)]);
+      if (saglamA > 0) { await say(a.id, saglamA); await alindi(await gonder(a, saglamA), saglamA); }
+      await bekler(a, 4);
+      await bekler(b, 5);
+      await alindi(await gonder(a, 4, { kaliteDurumu: 'karar_bekliyor' }), 4);
+      await alindi(await gonder(b, 5, { kaliteDurumu: 'karar_bekliyor' }), 5);
+      await ac(k, a.parti);
+      const sayilanB = ilkSayan === 'yalnız A' ? 0 : 4, sayimlar = [[a, sayilanA], [b, sayilanB]] as const;
+      for (const [e, adet] of ilkSayan === 'B' ? sayimlar.toReversed() : sayimlar) if (adet > 0) { await adimaBasla(e, 20); await adimaSay(e, 20, adet); }
+      for (const [e, karar] of [[a, kA], [b, kB]] as const) if (karar !== null) await ilkParca(e, karar, await isEmriNo(e.id, 10));
+      await tamir(k);
+      const pay = (karar: 'ret' | 'onay' | null, adet: number): number[] => (karar === 'onay' ? [adet, 0, 0] : karar === 'ret' ? [0, 0, adet] : [0, adet, 0]);
+      const topla = (...p: number[][]): number[] => p.reduce((x, y) => x.map((m, i) => m + y[i]!));
+      const gecenA = sayilanA - saglamA;
+      assert.deepEqual([await lotun(a.parti), await lotun(a.parti, 20)], [topla(pay(kA, 4 - gecenA), pay(kB, 5 - sayilanB)), topla([saglamA, 0, 0], pay(kA, gecenA), pay(kB, sayilanB))]);
+      await denge();
+    });
+  }
+
   test('T40 OP 20\'de 2 sağlam, 2 bekleyen sayılmış; uygunsuzluk açıkken 3\'ü azaltıldı, OP 10 reddedildi: bekleyen 4\'ü de kırmızı kalır, sağlam 2 serbesttir', async () => {
     await yeniFreze();
     const e = await baslayan();
@@ -396,6 +421,39 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     assert.equal((await ilkParca(e, 'ret', await isEmriNo(e.id, 20))).adet, 4);
     assert.match(await tamir('orn-t40-uc'), /2 adet reddedilmişti, kırmızı kaldı\./);
     assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await lotun(e.parti, 30), await ham(e.parti)], [[1, 0, 0], [0, 0, 2], [0, 0, 2], [35, 0, 0]]);
+    await denge();
+  });
+
+  test('T40 OP 10 reddedildi, bekleyen parçası OP 20\'den geçip OP 30\'da da sayılmıştı: üç adımda duranı da kırmızı kalır', async () => {
+    await yeniFreze();
+    const e = await emirAc(35, { adimlar: 4, op30: { ...yer.freze, makine: await makineEkle(yer.freze.id) } });
+    await basla(e.id);
+    await bekler(e, 5);
+    await alindi(await gonder(e, 4, { kaliteDurumu: 'karar_bekliyor' }), 4);
+    await adimaBasla(e, 20);
+    await adimaSay(e, 20, 4);
+    await adimaBasla(e, 30);
+    await adimaSay(e, 30, 2);
+    await ac('orn-t40-iki', e.parti);
+    assert.equal((await ilkParca(e, 'ret', await isEmriNo(e.id, 10))).adet, 5);
+    assert.match(await tamir('orn-t40-iki'), /4 adet reddedilmişti, kırmızı kaldı\./);
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await lotun(e.parti, 30), await ham(e.parti)], [[0, 0, 1], [0, 0, 2], [0, 0, 2], [35, 0, 0]]);
+    await denge();
+  });
+
+  test('T40 önceki ret OP 10\'da işlenmişti: sonra bekleyip OP 20\'de sayılan ve onaylanan parça o ret için kırmızı kalmaz', async () => {
+    await yeniFreze();
+    const e = await baslayan(), is10 = await isEmriNo(e.id, 10);
+    await bekler(e, 3);
+    assert.equal((await ilkParca(e, 'ret', is10)).adet, 3);
+    await bekler(e, 4);
+    await alindi(await gonder(e, 4, { kaliteDurumu: 'karar_bekliyor' }), 4);
+    await adimaBasla(e, 20);
+    await adimaSay(e, 20, 4);
+    await ac('orn-t40-islenmis', e.parti);
+    assert.equal((await ilkParca(e, 'onay', is10)).adet, 4);
+    await tamir('orn-t40-islenmis');
+    assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await ham(e.parti)], [[0, 0, 3], [4, 0, 0], [33, 0, 0]]);
     await denge();
   });
 
