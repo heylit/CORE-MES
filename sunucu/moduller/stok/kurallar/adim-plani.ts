@@ -127,20 +127,24 @@ const kesrinMiktari = (birim: string, h: OncekiHurda): bigint => {
   const { onBinde, payda } = birimOku(birim);
   return (h.adet * onBinde + 10000n * payda * h.bolen - 1n) / (10000n * payda * h.bolen);
 };
-// İşlerin adımda yapacağı adet ile önceden hurda olanın ayrı ayrı yuvarlanması tek seferdeki ihtiyacı en çok pay kadar aşar. gereken: hurdaya giden
-// düşüldükten sonra ailede bulunması gereken miktar.
-export function hurdaliIhtiyac(birim: string, isler: readonly { adet: bigint; hurdalar: readonly OncekiHurda[] }[]): { pay: bigint; gereken: bigint } {
+// Önceden hurda olanın götürdüğü miktar: her hurda ayrı yuvarlanır.
+export const hurdayaGiden = (birim: string, hurdalar: readonly OncekiHurda[]): bigint => hurdalar.reduce((t, h) => t + kesrinMiktari(birim, h), 0n);
+// İşlerin adımda yapacağı adedin, bu adımda yazılan hurdanın (o adedin içindedir) ve önceden hurda olanın ayrı ayrı yuvarlanması tek seferdeki
+// ihtiyacı en çok pay kadar aşar. gereken: hurdaya giden düşüldükten sonra ailede bulunması gereken miktar.
+export function hurdaliIhtiyac(birim: string, isler: readonly { adet: bigint; hurda?: bigint; hurdalar: readonly OncekiHurda[] }[]): { pay: bigint; gereken: bigint } {
   const hurdalar = isler.flatMap((i) => i.hurdalar);
-  const hurdaya = hurdalar.reduce((t, h) => t + kesrinMiktari(birim, h), 0n);
+  const hurdaya = hurdayaGiden(birim, hurdalar);
   const adet = isler.reduce((t, i) => t + i.adet, 0n);
   return {
-    pay: isler.reduce((t, i) => t + tekSeferdekiMiktar(birim, i.adet), hurdaya) - kesrinMiktari(birim, hurdaToplami([{ adet, bolen: 1n }, ...hurdalar])),
+    pay: isler.reduce((t, { adet: a, hurda = 0n }) => t + (hurda < a ? tekSeferdekiMiktar(birim, a - hurda) + tekSeferdekiMiktar(birim, hurda) : tekSeferdekiMiktar(birim, a)), hurdaya)
+      - kesrinMiktari(birim, hurdaToplami([{ adet, bolen: 1n }, ...hurdalar])),
     gereken: tekSeferdekiMiktar(birim, isler.reduce((t, i) => t + eksilenAdet(i.hurdalar), adet)) - hurdaya,
   };
 }
 const yuvarlanan = (miktar: string, bolen?: number): { birim?: string } => {
   const birim = gelenBirimi(miktar, bolen, undefined);
-  return yuvarlamaPayi(birim, 1) > 0n ? { birim } : {};
+  const { onBinde, payda } = birimOku(birim);
+  return onBinde % (10n * payda) === 0n ? {} : { birim };
 };
 // Dal çarpanlı parça mamulde tam miktara dönse de önceki hurdası parça parça yuvarlanmıştır: birimi her zaman taşınır.
 const gelenYuvarlanan = (p: { miktar: string; bolen?: number; oran?: GelenOrani }): { birim?: string } =>

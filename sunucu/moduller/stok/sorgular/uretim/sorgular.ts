@@ -1259,6 +1259,12 @@ export const emrinHavuzAkisi = (db: Db, emirIdler: readonly number[], malzemeId:
         AND ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
           OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
       GROUP BY 1, 2, 3, 4`, [[...emirIdler], malzemeId]);
+// 5443: adımların, bir hâldeki sayılmış parçadan aldığı hurda (4866: hammaddesi yetmeyen hurda sayılmış parçadan gider).
+export const adimlarinHaldenHurdasi = async (db: Db, isEmriIdler: readonly number[], malzemeId: number, statuId: number): Promise<string> =>
+  (await db.tek<{ miktar: string }>(
+    `SELECT COALESCE(sum(h.miktar), 0)::text AS miktar FROM stok_hareketi h
+      WHERE h.is_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.kaynak_statu_id = $3 AND h.tur = 'cikis' AND h.cikis_nedeni = 'fire'
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [[...isEmriIdler], malzemeId, statuId]))!.miktar;
 // 4675: aynı akış, birden çok emir için tek okumada; yalnız elle verileni olan emir ve malzeme çiftleri döner (çoğu emirde yoktur).
 export const emirlerinElleAkisi = (db: Db, uretimEmriIdler: readonly number[]): Promise<{ uretimEmriId: number; malzemeId: number; tur: 'transfer' | 'cikis'; kaynakStatuId: number | null; hedefStatuId: number | null; elle: boolean; miktar: string }[]> =>
   db.sorgu(

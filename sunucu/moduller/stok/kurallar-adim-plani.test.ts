@@ -626,6 +626,14 @@ describe('hurdaliIhtiyac (5112): önceki hurda sonraki adımın birimiyle', () =
     const h = [{ adet: 2000n, bolen: 1n }, { adet: 2000n, bolen: 1n }];
     assert.deepEqual(hurdaliIhtiyac('5.0000/3', [{ adet: 23_000n, hurdalar: h }]), { pay: 2n, gereken: 38_332n });
   });
+  test('5443: bu adımın hurdası da ayrı yuvarlanır, gereken değişmez; adımın bütün adedini aşan hurda pay açmaz', () => {
+    const onceki = [{ adet: 2000n, bolen: 1n }];
+    const pay = (hurda?: bigint) => hurdaliIhtiyac('0.0143', [{ adet: 18_000n, ...(hurda === undefined ? {} : { hurda }), hurdalar: onceki }]);
+    // 0,2574 + 0,0286 = 0,286: hurdasız 0,258 + 0,029, dört hurdayla 0,201 + 0,058 + 0,029 yazılır.
+    assert.deepEqual([pay(), pay(0n)], [{ pay: 1n, gereken: 257n }, { pay: 1n, gereken: 257n }]);
+    assert.deepEqual(pay(4000n), { pay: 2n, gereken: 257n });
+    assert.deepEqual([pay(18_000n), pay(20_000n)], [{ pay: 1n, gereken: 257n }, { pay: 1n, gereken: 257n }]);
+  });
   test('ayrı dallarda en çok eksilen, kesirleriyle karşılaştırılır', () => {
     assert.equal(hurdaDahaCok([parca(2n)], [{ adet: 1000n, bolen: 1n }]), false);
     assert.equal(hurdaDahaCok([parca(4n)], [{ adet: 1000n, bolen: 1n }]), true);
