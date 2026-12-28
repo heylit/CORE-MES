@@ -281,7 +281,9 @@ describe('operatörün iş panosu (gerçek PostgreSQL)', () => {
     const k = await giris('cubukpayi');
     const e = await emirAc([a, b], 100, '0.0175');
     const [op10, op20] = [e.adimlar[0]!, e.adimlar[1]!];
-    await al(await gonder(e.hammadde, '1.75', a.istasyonId, e.id), k);
+    await al(await gonder(e.hammadde, '0.875', a.istasyonId, e.id), k);
+    assert.equal((await is(op10, k)).malzeme!.elde, 50, 'yarısı elli parçaya yeter');
+    await al(await gonder(e.hammadde, '0.875', a.istasyonId, e.id), k);
     const ham = (await is(op10, k)).malzeme!;
     assert.deepEqual([ham.elde, ham.eksik, ham.istenecek], [100, 0, null], '1,75 çubuk yüz parçaya yeter');
     await tx((db) => emirBaslat(db, yonetici, e.id, [a.makineId], undefined, op10));
