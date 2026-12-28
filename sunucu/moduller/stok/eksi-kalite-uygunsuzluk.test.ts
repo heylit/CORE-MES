@@ -52,4 +52,26 @@ describe('stok: reddedilen parçanın taşıması Kalite Merkezi kararından son
     assert.deepEqual(await stok(), []);
     if (once === null) await kapat(kimlik, 'Hurda');
   });
+  for (const [sira, sonuc] of ['Tamir', 'Hurda'].entries()) test(`emirsiz fasondan dönen parça uygunsuzken belge iptal edilir, red firmaya gider; kayıt kapanınca: ${sonuc}`, async () => {
+    const kimlik = `ORN-NCR-DI${String(sira)}`;
+    await yeniFreze();
+    const kabulEt = async (yol: string, govde: object) => (await olur(istek<{ belge: { id: number } }>('yonetici', 'POST', `/stok${yol}`, govde))).belge.id;
+    const a = await yerAc(`EK-NCR-4${String(sira)}`);
+    await kabulEt('/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: yer.hm, miktar: '6', konumId: a }] });
+    const parti = (await o().sahip.tek<{ p: number }>('SELECT parti_id AS p FROM stok_bakiye WHERE konum_id = $1', [a]))!.p;
+    const firmaId = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) SELECT $1, 'tedarikci', min(id), true FROM kisi RETURNING id", [`ORN Fason ${String(sira)}`]))!.id;
+    await o().sahip.sorgu("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) VALUES ($1, 'fason', 40.1, 29.1, $2)", [`ORN Nokta ${String(sira)}`, firmaId]);
+    await olur(yap('/emirsiz-fason', { malzemeId: yer.hm, partiId: parti, konumId: a, firmaId, miktar: '6', islem: 'ORN kaplama', tasima: 'firma' }));
+    const fason = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE firma_id = $1 AND tur = 'fason'", [firmaId]))!.id;
+    const stok = async () => (await o().sahip.sorgu<{ y: string; q: string; m: number }>("SELECT CASE WHEN konum_id = $2 THEN 'firma' ELSE 'depo' END AS y, kalite_durumu AS q, sum(miktar)::float8 AS m FROM stok_bakiye WHERE parti_id = $1 GROUP BY 1, 2 ORDER BY 1, 2", [parti, fason])).map((x) => `${x.y} ${x.q} ${String(x.m)}`);
+    const donus = () => kabulEt('/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: yer.hm, miktar: '6', konumId: a, partiId: parti, fason: { malzemeId: yer.hm, konumId: fason, partiId: parti } }] });
+    const belge = await donus();
+    await ac(kimlik, parti, 1);
+    await kabulEt(`/mal-kabuller/${String(belge)}/duzelt`, { satirlar: [] });
+    assert.deepEqual(await stok(), ['firma red 1', 'firma serbest 5']);
+    if (sonuc === 'Hurda') await kapat(kimlik, sonuc, [{ partiId: parti, miktar: '0' }]); else await tamir(kimlik, 1);
+    assert.deepEqual(await stok(), sonuc === 'Hurda' ? ['firma red 1', 'firma serbest 5'] : ['firma serbest 6']);
+    await donus();
+    assert.deepEqual(await stok(), sonuc === 'Hurda' ? ['depo red 1', 'depo serbest 5'] : ['depo serbest 6']);
+  });
 });
