@@ -224,6 +224,8 @@ describe('Kalite Merkezi kuralları', () => {
   test('KM-5399-2 okunamayan miktar yazılırken ve stok yeniden aranacakken reddedilir; not, durum, kapanış ve arşivde eski kayıt geçer', () => {
     const ret = (onceki: Record<string, unknown> | null, g: Record<string, unknown>) => icerikReddi('ncr', onceki, g, '2026-12-28')?.alan ?? null;
     const eski = { durum: 'Açık', lot: 'L-1', emir: '', parcaNo: 'P-1', miktar: '-3' };
+    // Lot ve iş emri yazılmadan ya da kapatırken yazılan yanlış miktar da kaydedilmez.
+    for (const g of [{ lot: '' }, { durum: 'Kapalı', mrb: 'Hurda' }]) assert.equal(ret({ ...eski, miktar: 5 }, { ...eski, ...g }), 'miktar', JSON.stringify(g));
     for (const miktar of ['-3', -1, '5.1234', '5 adet', '1.2.3']) assert.equal(ret(null, { ...eski, miktar }), 'miktar', String(miktar));
     for (const miktar of ['', null, undefined, 0, '0', 5, '5', '5,125', '12.5']) assert.equal(ret(null, { ...eski, miktar }), null, String(miktar));
     for (const degisen of [{ lot: 'L-2' }, { emir: 'E-7' }, { parcaNo: 'P-2' }, { miktar: '-4' }]) assert.equal(ret(eski, { ...eski, ...degisen }), 'miktar', JSON.stringify(degisen));
