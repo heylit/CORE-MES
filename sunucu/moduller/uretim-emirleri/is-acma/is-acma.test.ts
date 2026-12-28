@@ -15,9 +15,9 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../disari.ts';
+import { emirBaslat, emirBitir, emirDurdur, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../disari.ts';
 import type { IsEmriGirdisi } from '../disari.ts';
-import { hataliKarariVer } from '../hatali-parca.ts';
+import { hataliKarariVer, hataliKaydiIptal } from '../hatali-parca.ts';
 import { ekAdimEkle } from '../is-emri-servis.ts';
 import {
   ACIK_DEGIL, ekAdimAcilisi, HATALI_ADIMSIZ, HATALI_AYRILAMAZ, KOL_ALT_PARTILI, REWORK_ARSIV, REWORK_BASLAMADI, REWORK_BITTI, REWORK_IPTAL, REWORK_OP_BEKLIYOR, REWORK_OP_BITTI,
@@ -60,10 +60,11 @@ describe('iş açma penceresinin kuralı (saf)', () => {
 
   test('ek adım: kapalı emirde nedeni, açık partili emirde parti, partileri bitmiş emirde nedeni', () => {
     const k = { durum: 'planli' as const, arsiv: false, acikAltPartiVar: false, ustEmirId: null, birlesmeOpNo: null, isEmirleri: [] };
-    assert.deepEqual(ekAdimAcilisi(k, false), { yol: 'form', engel: null });
-    assert.deepEqual(ekAdimAcilisi({ ...k, durum: 'bitti' }, true), { yol: 'yok', engel: ACIK_DEGIL });
-    assert.deepEqual(ekAdimAcilisi({ ...k, acikAltPartiVar: true }, true), { yol: 'parti', engel: null });
-    assert.deepEqual(ekAdimAcilisi({ ...k, acikAltPartiVar: true }, false), { yol: 'yok', engel: KOL_ALT_PARTILI });
+    assert.deepEqual(ekAdimAcilisi(k, false, null), { yol: 'form', engel: null });
+    assert.deepEqual(ekAdimAcilisi({ ...k, durum: 'bitti' }, true, null), { yol: 'yok', engel: ACIK_DEGIL });
+    assert.deepEqual(ekAdimAcilisi({ ...k, acikAltPartiVar: true }, true, null), { yol: 'parti', engel: null });
+    assert.deepEqual(ekAdimAcilisi({ ...k, acikAltPartiVar: true }, false, null), { yol: 'yok', engel: KOL_ALT_PARTILI });
+    assert.deepEqual(ekAdimAcilisi(k, false, 'SmartES'), { yol: 'yok', engel: 'SmartES' });
   });
 });
 
@@ -227,6 +228,41 @@ describe('emir seçerek iş açma okumaları (gerçek PostgreSQL)', () => {
     assert.deepEqual((await durumu(e.id)).rework.kayitlar, []);
   });
 
+  test('duran operasyonda ayırma kapalıdır, nedeni yazar', async () => {
+    const e = await ac(4);
+    await tx((db) => emirBaslat(db, yonetici, e.id));
+    const neden = (await o().sahip.tek<{ id: number }>('SELECT id FROM durus_nedeni WHERE aktif ORDER BY id LIMIT 1'))!.id;
+    await tx((db) => emirDurdur(db, yonetici, e.id, neden));
+    const d = await durumu(e.id);
+    assert.deepEqual([d.rework.yol, d.rework.engel], ['yok', REWORK_SUREN_YOK]);
+    assert.match(d.rework.adimlar[0]?.engel ?? '', /^Duruşta/, 'operasyonun satırında nedeni yazar');
+    assert.notEqual((await hataliYaz('operator', e.id, 1)).durum, 200, 'komut da reddeder');
+  });
+
+  test('geri alınan kayıt, adımı başlamış rework ve iptal partinin kaydı listede yoktur', async () => {
+    const ayir = async (): Promise<{ id: number; h: HataliCevabi }> => {
+      const e = await ac(4);
+      await tx((db) => emirBaslat(db, yonetici, e.id));
+      const h = await hataliYaz('operator', e.id, 1);
+      assert.equal(h.durum, 200, JSON.stringify(h.govde));
+      assert.equal((await durumu(e.id)).rework.kayitlar.length, 1);
+      return { id: e.id, h: h.govde };
+    };
+    const geri = await ayir();
+    await tx((db) => hataliKaydiIptal(db, kim('operator').id, geri.id, geri.h.kayitId));
+    assert.deepEqual((await durumu(geri.id)).rework.kayitlar, []);
+
+    const basladi = await ayir();
+    await tx((db) => hataliKarariVer(db, yonetici, basladi.h.kayitId, { karar: 'rework', not: null, ncrKimlik: null }));
+    const [bekleyen] = (await durumu(basladi.id)).rework.kayitlar;
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [bekleyen!.reworkIsEmriId]);
+    assert.deepEqual((await durumu(basladi.id)).rework.kayitlar, []);
+
+    const kapali = await ayir();
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [kapali.h.hedefEmir.id]);
+    assert.deepEqual((await durumu(kapali.id)).rework.kayitlar, []);
+  });
+
   test('biten ve iptal emrin nedenleri', async () => {
     const biten = await ac(2, 1);
     await ilkAdimiBitir(biten.id, 2);
@@ -270,6 +306,19 @@ describe('emir seçerek iş açma okumaları (gerçek PostgreSQL)', () => {
     assert.equal(kim('cam').islemler.includes('siparisler.oku'), false, 'cam siparişi okumaz; okursa bu denemeye başka rol gerekir');
     assert.deepEqual((await ara('orn-s-77', 'cam')).emirler, []);
     assert.equal((await durumu(bagli.id, 'cam')).emir.siparis, null);
+  });
+
+  test('arama: açık emir bitenden önce gelir; deneme işaretli ve malzemesi olmayan emir görünmez', async () => {
+    const ekle = async (no: string, ek: { durum?: string; malzeme?: number | null } = {}) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no, arsiv, istasyon_id, durum, baslama, bitis, saglam_adet)
+       VALUES ($1, 'P', 'Deneme', 1, $2, $3, $3::int IS NULL, CASE WHEN $3::int IS NULL THEN (SELECT min(id) FROM istasyon) END, $4::text, CASE WHEN $4::text = 'bitti' THEN now() END, CASE WHEN $4::text = 'bitti' THEN now() END, CASE WHEN $4::text = 'bitti' THEN 1 END) RETURNING id`,
+      [no, yonetici.id, ek.malzeme === undefined ? urunNo : ek.malzeme, ek.durum ?? 'planli']))!.id;
+    const acik = await ekle('ORN-SIRA-1');
+    const biten = await ekle('ORN-SIRA-2', { durum: 'bitti' });
+    const deneme = await ekle('ORN-SIRA-3');
+    await ekle('ORN-SIRA-4', { malzeme: null });
+    await o().sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(deneme), yonetici.id]);
+    assert.deepEqual((await ara('orn-sira')).emirler.map((x) => x.id), [acik, biten]);
   });
 
   test('sınırdan çok emirde "daha var" der', async () => {

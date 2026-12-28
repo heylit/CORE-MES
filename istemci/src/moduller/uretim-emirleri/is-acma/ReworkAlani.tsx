@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { IsAcmaCevabi } from '#paylasilan/sozlesme/is-acma.ts';
-import { sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import { KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { HataliCevabi, HataliGovdesi, HataliLotSecimi, HataliSayilmayanSorusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Bant, CokSatir, Dugme, FormHucre, FormIzgara, Girdi, KayitHatasi, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
@@ -117,7 +117,7 @@ export function ReworkAlani({ d, alt, kapat, yenile }: { d: IsAcmaCevabi; alt: H
       ...(f.kod === '' ? { kod: 'Nedeni seçin.' } : {}),
       ...(f.sayildi === '' ? { sayildi: 'Parçanın sayılıp sayılmadığını seçin.' } : {}),
       ...(lotlar !== null && f.lotId === '' ? { lotId: 'Lotu seçin.' } : {}),
-      ...(soru !== null && f.sayilmayan.trim() === '' ? { sayilmayan: 'Nedenini yazın.' } : {}),
+      ...(soru !== null && f.sayilmayan.trim().length < KURAL_GECISI_GEREKCE_EN_AZ ? { sayilmayan: `Nedenini en az ${String(KURAL_GECISI_GEREKCE_EN_AZ)} harfle yazın.` } : {}),
     };
     hatalarYaz(h);
     if (Object.keys(h).length > 0) { hataliAlanaGit(kok.current); return; }
@@ -159,7 +159,7 @@ export function ReworkAlani({ d, alt, kapat, yenile }: { d: IsAcmaCevabi; alt: H
         )}
         {soru !== null && (
           <FormHucre genislik="tam">
-            <CokSatir etiket="Önceki operasyonda sayılmamış parçanın nedeni" required rows={2} value={f.sayilmayan} hata={hatalar.sayilmayan} onChange={(o) => { yaz({ sayilmayan: o.target.value }); }} />
+            <CokSatir etiket="Önceki operasyonda sayılmamış parçanın nedeni" required rows={2} maxLength={KURAL_GECISI_GEREKCE_EN_COK} value={f.sayilmayan} hata={hatalar.sayilmayan} onChange={(o) => { yaz({ sayilmayan: o.target.value }); }} />
           </FormHucre>
         )}
         <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={2} maxLength={300} value={f.aciklama} onChange={(o) => { yaz({ aciklama: o.target.value }); }} /></FormHucre>

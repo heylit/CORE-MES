@@ -423,6 +423,16 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     assert.deepEqual((await acilis(b.id)).govde.satirlar.map((x) => x.atlama), [null, null], 'çözülmüş emir geri bağlanacak');
     assert.equal((await onayla('yonetici', b.id)).durum, 200);
     assert.deepEqual((await emirler(b.satirlar)).map((e) => [e.id, e.tur, e.durum]).sort(), [[b.seri, 'seri', 'taslak'], [b.rework, 'rework', 'taslak']].sort());
+
+    // Partisi sonradan "Rework" olan numune emrinin karşılığı kalmaz: emir açılmaz, eski taslak iptal olur.
+    const c2 = await siparis([{ malzemeNo: await malzeme(), miktar: 20, partiler: [{ tur: 'seri', adet: 15 }, { tur: 'numune', adet: 5 }] }]);
+    assert.equal((await onayla('yonetici', c2.id)).durum, 200);
+    const numune = (await emirler(c2.satirlar)).find((e) => e.tur === 'numune')!.id;
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', rota_bekliyor = false WHERE siparis_satiri_id = $1 AND emir_turu = 'seri'", [c2.satirlar[0]]);
+    assert.equal((await geriAl(c2.id)).durum, 200);
+    await o().sahip.sorgu("UPDATE siparisler_siparis_satiri_parti SET emir_turu = 'rework' WHERE satir_id = $1 AND emir_turu = 'numune'", [c2.satirlar[0]]);
+    assert.equal((await onayla('yonetici', c2.id)).durum, 200);
+    assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [numune]))?.durum, 'iptal');
   });
 
   test('UE-SA-02 eşzamanlı: iki "Proje ve emirleri aç" aynı anda gelir; sipariş kilidiyle biri açar, öteki 0 açar, emir çiftlenmez', async () => {

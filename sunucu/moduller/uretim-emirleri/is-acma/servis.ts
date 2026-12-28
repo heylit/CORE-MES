@@ -49,11 +49,12 @@ export async function isAcmaDurumu(db: Db, emirId: number, siparisOkur: boolean)
   const partiler = (await isAcmaEmirleri(db, acikIdler)).filter((p) => !p.arsiv);
   const nedenler = await hurdaNedenleriniListele(db, { yalnizAktif: false });
   const nedenAdi = new Map(nedenler.map((n) => [n.id, n.ad]));
+  const smartesEngeli = await smartesKilitliMi(db, emirId) ? SMARTES_EMRI_ILETISI : null;
   return {
     emir: { ...(await emirleriCevir(db, [satir], siparisOkur))[0]!, surum: e.surum },
     partiler: partiler.map((p) => ({ id: p.id, emirNo: p.emirNo, adet: p.adet, durum: gorunenDurum(p.durum, p.baslamis) })),
     rework: {
-      ...reworkAcilisi({ ...e, acikAltPartiVar: partiler.length > 0, smartesEngeli: await smartesKilitliMi(db, emirId) ? SMARTES_EMRI_ILETISI : null }, adimlar),
+      ...reworkAcilisi({ ...e, acikAltPartiVar: partiler.length > 0, smartesEngeli }, adimlar),
       adimlar: adimlar.map((a) => ({ isEmriId: a.id, opNo: a.opNo, ad: a.ad, engel: reworkAdimiEngeli(adimlar, a) })),
       nedenler: nedenler.filter((n) => n.aktif && !SABIT_HURDA_KODLARI.includes(n.kod)).map((n) => ({ kod: n.kod, ad: n.ad })),
       kayitlar: (await isAcmaKayitlari(db, [emirId, ...acikIdler])).map((k) => ({
@@ -61,6 +62,6 @@ export async function isAcmaDurumu(db: Db, emirId: number, siparisOkur: boolean)
         hedefEmir: { id: k.hedefEmirId, emirNo: k.hedefEmirNo, surum: k.hedefSurum }, reworkIsEmriId: k.reworkIsEmriId, adimDolu: k.adimDolu,
       })),
     },
-    ekAdim: ekAdimAcilisi(kolDurumu(e, isEmirleri, await altPartiVar(db, emirId)), partiler.length > 0),
+    ekAdim: ekAdimAcilisi(kolDurumu(e, isEmirleri, await altPartiVar(db, emirId)), partiler.length > 0, smartesEngeli),
   };
 }
