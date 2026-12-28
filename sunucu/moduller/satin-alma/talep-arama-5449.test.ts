@@ -142,7 +142,7 @@ describe('5449: Talepler\'de tedarikçi ve müşteri adı, eski taleplerin okunm
 
   test('K12: birleştirilmiş kaynakta firma birleşik talepten, yalnız kaynağın kalemine dokunan istekten gelir', async () => {
     const ac = () => post<Talep>(cerez.yazar, '/satin-alma-talepleri/ac', {
-      id: randomUUID(), baslik: 'ORN birleşecek', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
+      id: randomUUID(), baslik: 'ORN birleşecek', kategori: 'Kalite', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
       kalemler: [{ id: randomUUID(), katalogId: null, ad: 'ORN kalem', ozellik: '', miktar: '1', birim: 'adet', kategori: '' }],
       teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     });
@@ -176,7 +176,7 @@ describe('5449: Talepler\'de tedarikçi ve müşteri adı, eski taleplerin okunm
     assert.deepEqual(eski.map((x) => x.id), hepsi.slice(500));
     assert.equal(istek, 2);
     const birinci = eski.find((x) => x.baslik === 'ORN eski 1')!;
-    assert.deepEqual([birinci.benim, birinci.aciklama, birinci.kategori, birinci.surum, 'tedarikciler' in birinci], [false, undefined, undefined, undefined, false]);
+    assert.deepEqual([birinci.benim, birinci.aciklama, birinci.kategori, birinci.surum, 'tedarikciler' in birinci], [false, undefined, null, undefined, false]);
     assert.doesNotMatch(JSON.stringify(eski), /ORN gizli not/);
   });
 
