@@ -70,7 +70,10 @@ describe('5442 emir önerisi', () => {
     const ekle = await dugme('ORN-M-3: 60 kg ekle');
     expect(b.textContent).toContain('Gereken 120 · verilen 20 · stoktan 10 · bu emre açık talep 30 (TLP-ORN-9)');
     expect(miktarlar()).toEqual(['']);
+    ekle.focus();
     fireEvent.click(ekle);
+    // Kalkan düğmenin odağı aynı satırda kalır.
+    expect(document.activeElement?.textContent).toContain('ORN-M-3');
     fireEvent.click(ekle);
     expect(miktarlar()).toEqual(['60']);
     expect((screen.getByLabelText('Kalemin ihtiyaç tarihi') as HTMLInputElement).value).toBe('2026-11-03');
@@ -147,8 +150,9 @@ describe('5442 emir önerisi', () => {
     await gonder();
     expect(await screen.findByText(/ORN-M-3 60 yerine 20 kg \(formda 60\)/)).toBeTruthy();
     expect(gonderilen).toHaveLength(0);
-    fireEvent.click(await dugme('Talebi gönder'));
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    // Düğme kilitlenmeden önce art arda iki basış: ekran daha yeniden çizilmemiştir.
+    const form = (await dugme('Talebi gönder')).closest('form')!;
+    act(() => { for (let i = 0; i < 2; i += 1) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await waitFor(() => { expect(kalemler()).toEqual([[3, '60', 1]]); });
     expect(gonderilen).toHaveLength(1);
   });

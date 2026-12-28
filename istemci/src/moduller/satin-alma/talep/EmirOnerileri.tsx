@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EmirMalzemeOnerisi, EmirOnerileriCevabi, FasonOnTalep, TalepTuru } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AcilirBolum, Dugme, Simge } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import type { CizimOnerisi } from './Cizimler.tsx';
-import { eklenecek, satirAciklamasi, satirUyarilari, sayi } from './emir-onerisi.ts';
+import { eklenecek, satirAciklamasi, satirUyarilari, sayi, topluAtlanir } from './emir-onerisi.ts';
 import './emir-onerileri.css';
 
 export type KalemDurumu = 'yok' | 'formda' | 'bekliyor';
@@ -16,7 +16,8 @@ interface Ozellikler {
   // Form öbür türde doluysa eklenen kalem sıradaki talebe gider; düğmenin adı bunu söyler.
   ayriTalep: (tur: 'malzeme' | 'hizmet') => boolean;
   malzemeEkle: (satirlar: readonly EmirMalzemeOnerisi[]) => void;
-  hepsiniEkle: () => void;
+  // Kaç satırın eklendiğini ve atlandığını döner.
+  hepsiniEkle: () => string | null;
   hizmetEkle: (o: FasonOnTalep) => void;
   beklemedenCikar: (tur: 'malzeme' | 'hizmet', no: number) => void;
   cizimler: readonly { oneri: CizimOnerisi; ekli: boolean }[];
@@ -26,7 +27,7 @@ interface Ozellikler {
 }
 
 const Satir = ({ ad, alt, uyarilar = [], miktar, eylem }: { ad: ReactNode; alt?: string; uyarilar?: readonly string[]; miktar?: string; eylem?: ReactNode }) => (
-  <li>
+  <li tabIndex={-1}>
     <span className="sa-emir-oneri-ad"><span>{ad}</span>{alt && <small>{alt}</small>}
       {uyarilar.map((u) => <small key={u} className="sa-emir-oneri-uyari">{u}</small>)}</span>
     {miktar !== undefined && <span className="sa-emir-oneri-miktar">{miktar}</span>}
@@ -73,12 +74,25 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, malze
         {ayriTalep('malzeme') ? 'Malzeme talebi aç' : f.miktar > 0 ? 'Kalanı ekle' : 'Ekle'}</Dugme>
     );
   };
+  // Basılan düğme yerini "Eklendi" yazısına bırakır; odak sayfaya düşmesin, klavyeyle gelen aynı satırdan sürsün.
+  const [topluNot, topluNotYaz] = useState<string | null>(null);
+  const emir = c?.emirId;
+  useEffect(() => { topluNotYaz(null); }, [emir]);
+  const kap = useRef<HTMLElement>(null);
+  const basilan = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (basilan.current === null || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    (basilan.current.isConnected ? basilan.current : kap.current)?.focus({ preventScroll: true });
+    basilan.current = null;
+  });
   return (
-    <section className="sa-emir-oneri" aria-label="Bu emrin ihtiyaçları" aria-busy={sorgu.isFetching}>
+    <section className="sa-emir-oneri" aria-label="Bu emrin ihtiyaçları" aria-busy={sorgu.isFetching} ref={kap} tabIndex={-1}
+      onClickCapture={(o) => { const d = (o.target as HTMLElement).closest('button'); basilan.current = d === null ? null : d.closest('li') ?? kap.current; }}>
       <div className="sa-talep-serit">
         <span className="sa-talep-serit-ad">Bu emrin ihtiyaçları <span className="sa-talep-not">Eklemek için basın; kendiliğinden kalem eklenmez.</span></span>
-        {eklenir.length > 1 && !ayriTalep('malzeme') && <span className="sa-talep-serit-eylem"><Dugme simge="plus" onClick={hepsiniEkle}>Hepsini ekle</Dugme></span>}
+        {eklenir.length > 1 && eklenir.some((s) => !topluAtlanir(s)) && !ayriTalep('malzeme') && <span className="sa-talep-serit-eylem"><Dugme simge="plus" onClick={() => topluNotYaz(hepsiniEkle())}>Hepsini ekle</Dugme></span>}
       </div>
+      {topluNot !== null && <p className="sa-emir-oneri-satir" role="status">{topluNot}</p>}
       {oncekiEmirden > 0 && (
         <p className="sa-emir-oneri-satir">Önceki emirden {oncekiEmirden} kalem var; o emre bağlı kalır.
           <Dugme aria-label="Önceki emrin kalemlerini kaldır" onClick={oncekileriKaldir}>Kaldır</Dugme></p>
