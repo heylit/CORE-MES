@@ -22,6 +22,9 @@ export const MERKEZDE_BEKLIYOR = "Etiket Merkezi > Basılacaklar'da bekliyor";
 const adi = (h: IstasyonHataliParcasi): string => h.lotNo ?? `OP ${String(h.opNo)} hatalısı`;
 type Gidis = 'kalite' | 'rework';
 const gidisi = (h: IstasyonHataliParcasi): Gidis | null => (h.karar === null && kaliteyeVerilmedi(h.yer) ? 'kalite' : h.sonraki?.durum === 'gonderilebilir' ? 'rework' : null);
+// 5429: terminalde işi süren hatalı. Kararı verilmiş, etiketi beklemeyen ve gideceği yer kalmayan (hurda, red, reworkünü alan istasyonda) önceki sayılır.
+const YOLU_SUREN: ReadonlySet<string> = new Set<NonNullable<IstasyonHataliParcasi['sonraki']>['durum']>(['istasyon-bekliyor', 'fason', 'gonderilebilir', 'yolda']);
+export const guncelHatali = (h: IstasyonHataliParcasi): boolean => h.karar === null || h.etiket === 'bekliyor' || (h.sonraki !== null && YOLU_SUREN.has(h.sonraki.durum));
 // Sunucu gideceği yeri bilemezse seçenekleriyle geri çevirir; kişi aynı kutuda seçer.
 interface YerSorusu { id: number; alan: keyof HataliTeslimGovdesi; soru: string; secenekler: readonly { id: number; ad: string }[]; secilen: number | null }
 function yerSorusu(id: number, h: unknown): YerSorusu | null {
@@ -76,8 +79,10 @@ function GeriCek({ h, teslim }: { h: IstasyonHataliParcasi; teslim: { id: number
   return <Dugme simge="back" yukleniyor={komut.isPending} aria-label={`${adi(h)}: geri çek`} onClick={() => komut.mutate({ surum: teslim.surum })}>Geri çek</Dugme>;
 }
 
-// uretimEmriId: açık iş; başka işten kalan hatalı kendi iş numarasıyla yazar.
-export function HataliParcalar({ hatalilar, uretimEmriId, basabilir, basildi }: { hatalilar: readonly IstasyonHataliParcasi[]; uretimEmriId: number | null; basabilir: boolean; basildi: () => void }) {
+// uretimEmriId: açık iş; başka işten kalan hatalı kendi iş numarasıyla yazar. onceki: işi bitenlerin listesi, sayı rozeti soluktur.
+export function HataliParcalar({ hatalilar, uretimEmriId, basabilir, basildi, onceki = false }: {
+  hatalilar: readonly IstasyonHataliParcasi[]; uretimEmriId: number | null; basabilir: boolean; basildi: () => void; onceki?: boolean;
+}) {
   const { bildir } = useBildirim();
   const basim = useOlaydanBasim('hatali-parca');
   const [basilan, setBasilan] = useState<number | null>(null);
@@ -97,8 +102,8 @@ export function HataliParcalar({ hatalilar, uretimEmriId, basabilir, basildi }: 
     basildi();
   };
   return (
-    <section aria-label="Hatalı parçalar" className="tc-et-hatali">
-      <h3><Simge ad="alert" boyut="k" />Hatalı parçalar <Rozet ton="hata">{hatalilar.length}</Rozet></h3>
+    <section aria-label={onceki ? 'Önceki hatalı parçalar' : 'Hatalı parçalar'} className="tc-et-hatali">
+      <h3><Simge ad="alert" boyut="k" />Hatalı parçalar <Rozet ton={onceki ? 'pasif' : 'hata'}>{hatalilar.length}</Rozet></h3>
       <ul className="tc-et-liste">
         {hatalilar.map((h) => {
           const gidis = gidisi(h);
