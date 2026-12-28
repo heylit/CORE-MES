@@ -250,6 +250,55 @@ describe('satin-alma bölünen talepte nakliye ve masraf 5462 (gerçek PostgreSQ
     assert.equal(await odenecek(t.id, r.ayrilan.id), 188);
   });
 
+  test('siparişi verilmiş taşıyan parça iptal edilirse masraf açık parçaya geri geçer', async () => {
+    const { t, k, a } = await degerlendirmede();
+    const r = await ayir(t, [k[2]], kararTek(a));
+    const p = await kararVer(await oku(t.id), 'onay'), q = teklifi(p, firmaA);
+    tamam(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, {
+      siparisler: [{ teklifId: q.id, siparisNo: '', siparisTarihi: '2026-11-25', beklenenTeslim: '2026-12-20', teslimYeri: '', tedarikciNotu: '', tedarikciGerekcesi: 'ORN gerekçe' }],
+      gerekce: '', surum: p.surum,
+      paylar: p.kalemler.map((x) => ({ kalemId: x.id, teklifId: q.id, miktar: x.miktar, birimFiyat: q.fiyatlar.find((f) => f.kalemId === x.id)!.birimFiyat, beklenenTeslim: null, notlar: '' })),
+    }));
+    assert.equal((await iptal(await oku(t.id))).durum, 'iptal');
+    assert.deepEqual(kutular(await oku(r.ayrilan.id)).slice(0, 2).map(Number), [50, 10]);
+    await onayaGonder(await oku(r.ayrilan.id), firmaA);
+    assert.equal(await odenecek(t.id, r.ayrilan.id), 78);
+  });
+
+  test('ret sonrası bölünmüş kararla yeniden gönderilen parça masrafı taşır; öteki parça saymaz', async () => {
+    const { t, k, a, b } = await degerlendirmede();
+    const r = await ayir(t, [k[2]], kararTek(a));
+    const x = await kararVer(r.kaynak, 'ret');
+    const bolunme = x.kalemler.map((y, i) => ({ kalemId: y.id, teklifId: i === 0 ? a : b }));
+    tamam(await kaydet(c.sa, { ...govde(x), durum: 'onayda', karar: { ...kararTek(a), mod: 'bolunmus', teklifId: null, bolunme, gerekce: 'ORN gerekçe' } }));
+    await onayaGonder(await oku(r.ayrilan.id), firmaA);
+    const masraf = [await oku(t.id), await oku(r.ayrilan.id)].map((y) => Number(teklifi(y, firmaA).nakliye));
+    assert.deepEqual(masraf, [50, 0]);
+  });
+
+  test('üç parça aynı anda rastgele yürürken masraf iki karara girmez, istekler birbirini kilitlemez', async () => {
+    let s = 11;
+    const z = (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor(s / 65536) % n; };
+    for (let i = 0; i < 8; i += 1) {
+      const { t, k, a } = await degerlendirmede();
+      const r = await ayir(t, [k[1], k[2]], kararTek(a));
+      const q = await ayir(r.ayrilan, [k[2]], kararTek(teklifi(r.ayrilan, firmaA).id));
+      const idler = [t.id, r.ayrilan.id, q.ayrilan.id];
+      for (let j = 0; j < 5; j += 1) {
+        const isler = await Promise.all(idler.map(async (id) => {
+          const x = await oku(id), n = z(2);
+          if (x.durum === 'onayda') return () => kaydet(c.sa, n === 0 ? { ...govde(x), durum: 'iptal', iptalNedeni: 'ORN' } : { ...govde(x), durum: 'degerlendirme' });
+          if (x.durum === 'iptal') return () => istek(c.sa, 'POST', `/satin-alma-talepleri/${id}/iptali-geri-al`, { surum: x.surum, gerekce: 'ORN geri' });
+          return () => kaydet(c.sa, { ...govde(x), durum: 'onayda', karar: kararTek(teklifi(x, firmaA).id) });
+        }));
+        const kodlar = (await Promise.all(isler.map((f) => f()))).map((x) => x.statusCode);
+        assert.ok(kodlar.every((x) => x === 200 || x === 409), kodlar.join(' '));
+        const son = await Promise.all(idler.map((id) => oku(id)));
+        assert.ok(son.filter((x) => x.durum === 'onayda' && Number(teklifi(x, firmaA).nakliye) > 0).length <= 1);
+      }
+    }
+  });
+
   test('teklifi olan parçalar yeniden birleştirilemez: masraf birleşmeyle ikilenmez', async () => {
     const { t, k, a } = await degerlendirmede();
     const r = await ayir(t, [k[2]], kararTek(a));
