@@ -78,8 +78,9 @@ export type KmOnayGeriAlGovdesi = z.input<typeof kmOnayGeriAlGovdesi>;
 export const kmDofKapatGovdesi = z.object({ surum: kayitSurumu, not: z.string().trim().min(1).max(1000).nullable() });
 export type KmDofKapatGovdesi = z.output<typeof kmDofKapatGovdesi>;
 export const kmSurumCevabi = z.object({ surum: z.number().int().nonnegative() });
-// Kapanan NCR partiyi serbest bırakamadıysa nedeni tek satır döner; kapanış yine yazılmıştır.
-export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional() });
+// uyari: kapanan NCR partiyi serbest bırakamadıysa nedeni; açık NCR kaydedilince stokta istenen ayrılmadıysa nedeni (5399). bilgi: istenen
+// ayrıldıysa ne ayrıldığı. İkisi tek satırdır; kayıt yazılmıştır.
+export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional(), bilgi: z.string().optional() });
 export type KmOnaylaCevabi = z.infer<typeof kmOnaylaCevabi>;
 
 // Yedekten geri yükleme parça parça gelir (gövde sınırı 1 MB). İlk parçanın cevabı geri yüklemenin başladığı sürümü verir;

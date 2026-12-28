@@ -13,6 +13,9 @@ import { useKarantinaSorulari } from './KarantinaSorulari.tsx';
 import { NcrBelgesi } from './NcrBelgesi.tsx';
 import { ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
 
+// Stoktan ne ayrıldığını söyleyen yeşil bildirim okunacak kadar kalır; sorun söyleyen kırmızı bildirim kapatılana dek durur.
+const AYIRMA_BILGISI_MS = 8000;
+
 // Kapama ve MRB kararı kalite mühendisinindir: yetkisi olmayana bu seçenekler gösterilmez (kayıttaki değer korunur).
 function secenekler(liste: readonly string[], izinli: boolean, sinirli: readonly string[], mevcut: string | undefined): string[] {
   // Sistemin yazdığı karar ("Şartlı kabul", "Müşteriye geri gönder") listede yoktur; açık kayıtta seçili kalır.
@@ -89,7 +92,9 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
     const sonuc = await sorular.sor((cevap) => komut.kaydet('ncr', kayit, { ...cevap, surum }));
     if (sonuc === null) { bildir('hata', 'Kapanış gönderilmedi.'); return false; }
     if (sonuc.uyari) bildir('hata', sonuc.uyari);
-    bildir('tamam', rec ? 'NCR güncellendi' : 'NCR kaydedildi');
+    const yazildi = rec ? 'NCR güncellendi' : 'NCR kaydedildi';
+    if (sonuc.bilgi) bildir('tamam', `${yazildi}. ${sonuc.bilgi}`, { sure: AYIRMA_BILGISI_MS });
+    else bildir('tamam', yazildi);
     kapat();
     return true;
   };
