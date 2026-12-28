@@ -168,4 +168,32 @@ describe('stok: hatalı lotun payı kararda (gerçek PostgreSQL)', () => {
     assert.deepEqual(await dusen(x), { hm1: 1 });
     await defterTutar(x);
   });
+
+  // Yeniden hatalı parça ayrı kola bölünür; ayrıldığı lot kardeş kolundur ve karar onu ancak iç yoldan okur.
+  for (const katilmis of [false, true]) for (const [k, sonuc] of [
+    ['hurda', ''], ['kabul', 'A/hm1/10/serbest=1'], ['sartli_kabul', 'A/hm1/10/sartli=1'], ['rework', 'A/hm1/-/serbest=1'], ['red', 'A/hm1/-/red=1'],
+  ] as const) {
+    test(`5408 reworkteki iki parçadan biri yine hatalı, kol ${katilmis ? 'katılmış' : 'sürüyor'}, ${k}`, async () => {
+      const x = await kur({ statulu: true });
+      await basla(x.e, x.lot.id);
+      const h = await hatali(x.e, 2, x.lot);
+      await say(x.e, 8, h.lot.id);
+      await bitir(x.e);
+      await karar(h.kayit, 'rework');
+      const w = (await o().vt.tek<Lot>('SELECT id, lot_no AS "lotNo" FROM stok_refakat_partisi WHERE lot_no = $1', [`${x.lot.lotNo}-W1`]))!;
+      await kaynakYaz(h.kol, x.ist[0]!.makine);
+      await basla(h.kol, w.id);
+      await bitir(h.kol, 2);
+      await basla(h.kol, w.id);
+      const h2 = await hatali(h.kol, 1, w);
+      if (katilmis) await bitir(h.kol, 1);
+      assert.notEqual(h2.kol, h.kol);
+      await assert.rejects(say(h2.kol, 1, h2.lot.id), 'kardeş kolun kartı terminalde okutulamaz');
+      const topla = (metin: string): Record<string, number> => { const t: Record<string, number> = {}; for (const y of metin.split(' ').filter((q) => q !== '')) { const [a, m] = y.split('='); t[a!] = (t[a!] ?? 0) + Number(m); } return t; };
+      await karar(h2.kayit, k);
+      // 8 sağlam ana emirde; koldaki sağlam parça katıldıysa işlenmiştir, yoksa istasyondadır.
+      assert.deepEqual(topla(await stok(x)), topla(`A/hm1/10/serbest=8 ${katilmis ? 'A/hm1/10/serbest=1' : 'A/hm1/-/serbest=1'} ${sonuc}`));
+      await defterTutar(x);
+    });
+  }
 });
