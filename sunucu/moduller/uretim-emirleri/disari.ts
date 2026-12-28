@@ -1656,7 +1656,7 @@ export const payHatalilari = servis.payHatalilari;
 export type { AdimPayHatalilari } from './kurallar.ts';
 export const payIlerlemeleri = (db: Db, isEmriIdleri: readonly number[]) => servis.payIlerlemeleri(db, isEmriIdleri);
 // Arkon makine seçicisi: seçilen makinelerin başka emre ayrımları, başlatma ve devamın 409 kuralıyla aynı yoldan.
-export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly number[]) => servis.makineAyrimlari(db, emirId, makineIdleri);
+export const makineAyrimlari = (db: Db, emirId: number, makineleriSec: (atanan: number | null) => Promise<readonly number[]>, isEmriId: number | null = null) => servis.makineAyrimlari(db, emirId, makineleriSec, isEmriId);
 
 // Hatalı parça (1034, 1038 a): Kalite Merkezi açık kayıtları listeler ve kararı formundan yazar. Karar kalite adımını kapatır, rework
 // adımı planlamayı bekler; hurda ve red parçayı ayırır (kol katılır ya da sağlamsız biter). İşlem (kalite-merkezi.onayla) burada da

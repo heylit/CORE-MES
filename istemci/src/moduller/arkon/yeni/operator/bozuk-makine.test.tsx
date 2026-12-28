@@ -14,10 +14,10 @@ const PAKET = {
 };
 const ARIZA = { mc: 'MK-1', durum: 'ariza', aciklama: 'Deneme arızası' }, BAKIM = { mc: 'MK-2', durum: 'bakim', aciklama: null };
 const KIPLER = { 'uretim-emirleri.terminal-kartsiz-baslatma': 'gec', 'uretim-emirleri.terminal-emir-beklemede': 'durdur' };
-interface Kurulum { bozuklar?: object[] | (() => object[]); makineSayisi?: number; paket?: object; durum?: string; bekletme?: string; hazirlik?: object; takip?: object }
+interface Kurulum { bozuklar?: object[] | (() => object[]); makineSayisi?: number; paket?: object; durum?: string; bekletme?: string; hazirlik?: object; takip?: object; planMakinesi?: string }
 // Terminalin deposu testler arasında yaşar: her denemenin işi ayrıdır, kaydı ve tesisi öncekinden yenidir.
 let deneme = 0;
-const kur = ({ bozuklar = [], makineSayisi = 3, paket = {}, durum, bekletme, hazirlik, takip }: Kurulum): { istekler: Istek[]; sorulan: string[] } => {
+const kur = ({ bozuklar = [], makineSayisi = 3, paket = {}, durum, bekletme, hazirlik, takip, planMakinesi }: Kurulum): { istekler: Istek[]; sorulan: string[] } => {
   deneme += 1;
   const p = { ...PAKET, id: `tmi-ie-${770 + deneme}`, ...paket };
   const istekler = sunucuKur(KISI, { uclar: {
@@ -32,13 +32,13 @@ const kur = ({ bozuklar = [], makineSayisi = 3, paket = {}, durum, bekletme, haz
     kv: [{ kimlik: 'plant', surum: deneme, govde: { v: {
       wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }],
       mcs: Array.from({ length: makineSayisi }, (_, n) => ({ id: `MK-${n + 1}`, name: `Deneme makine ${n + 1}`, st: 'IST-1' })),
-    } } }],
+    } } }, { kimlik: 'reasons', surum: deneme, govde: { v: [{ code: 'D-01', l: 'Malzeme bekleniyor', i: 'truck', cat: 'u' }] } }],
   } });
   const sorulan: string[] = [], asil = globalThis.fetch;
   vi.stubGlobal('fetch', async (a: string, i?: RequestInit) => {
     if (!String(a).includes('/arkon/makine-ayrimlari')) return asil(a, i);
     sorulan.push(String(a));
-    return new Response(JSON.stringify({ planMakinesi: p.mc || null, ayrimlar: [], bozuklar: typeof bozuklar === 'function' ? bozuklar() : bozuklar }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ planMakinesi: planMakinesi ?? (p.mc || null), ayrimlar: [], bozuklar: typeof bozuklar === 'function' ? bozuklar() : bozuklar }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });
   return { istekler, sorulan };
 };
@@ -192,5 +192,29 @@ describe('5311 arızalı ve bakımdaki makine', () => {
     await bildirimleriAc();
     await waitFor(() => { expect(bildirimler()).toContain('Emir beklemede · Deneme bekletme'); expect(bildirimler()).toContain('Makine arızalı · Deneme arızası'); }, BEKLE);
     await waitFor(() => { expect(screen.queryByText(/iş yine de başlatılabilir/)).toBeNull(); }, BEKLE);
+  }, 40000);
+});
+
+// Ekrandaki plan makinesi yalnız yazıdır: kayıt hiçbir durumda ondan makine almaz.
+describe('5436 kayıttaki makine', () => {
+  const kayitlar = (l: Istek[], tur: 'events' | 'counts') => l.filter((i) => i.yol === `/arkon/kayitlar/${tur}/ekle`)
+    .flatMap((i) => (i.govde as { satirlar?: { state?: string; mc?: string; mcs?: unknown; delta?: number }[] }).satirlar ?? []);
+
+  it('sunucu başka makine bildirse de başlatma, sayım ve duruş işin kendi makinesiyle yazılır', async () => {
+    const { istekler } = kur({ planMakinesi: 'MK-3' });
+    arkonAc('/uretim-terminali');
+    await yazi("MK-3'te başlayacak");
+    fireEvent.click(tus(/Başlat/));
+    await waitFor(() => { expect(kayitlar(istekler, 'events')).toMatchObject([{ state: 'running', mc: 'MK-1' }]); }, BEKLE);
+    expect(baslatmalar(istekler)[0]!.mcs).toBeUndefined();
+    fireEvent.click(screen.getAllByRole('button', { name: /Toplu giriş/ })[0]!);
+    const p = await screen.findByRole('dialog', { name: 'Toplu giriş' }, BEKLE);
+    fireEvent.change(within(p).getByLabelText('Toplu sağlam'), { target: { value: '2' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(kayitlar(istekler, 'counts')).toMatchObject([{ delta: 2, mc: 'MK-1' }]); }, BEKLE);
+    fireEvent.click(tus(/Durdur/));
+    const nedenler = await screen.findByRole('dialog', { name: 'Neden durdu?' }, BEKLE);
+    fireEvent.click(await waitFor(() => { const b = nedenler.querySelector<HTMLButtonElement>('.tc-dn-karo:not([data-kilitli])'); expect(b?.disabled).toBe(false); return b!; }, BEKLE));
+    await waitFor(() => { expect(kayitlar(istekler, 'events')).toMatchObject([{ state: 'running', mc: 'MK-1' }, { state: 'stopped', mc: 'MK-1' }]); }, BEKLE);
   }, 40000);
 });

@@ -1128,17 +1128,19 @@ async function ayrimiDenetle(db: Db, gecis: KuralGecisiDenetimi, emirId: number,
   await gecis.engel(db, 'makine-ayrimi', metin, [a.makineId]);
 }
 
-// Seçici reddin kuralından okur: makine başına ilk ayrım. Atanan, başlatmada sıradaki, devamda çalışan iş emrinin makinesidir
-// (emirBaslat ve emirDevam'ın ayrimiDenetle'ye verdiği). Salt okuma: kilit almaz, yetki denetlemez.
-export async function makineAyrimlari(db: Db, emirId: number, makineIdleri: readonly number[]): Promise<{
+// Seçici reddin kuralından okur: makine başına ilk ayrım. Atanan, verilen iş emrinin, verilmezse başlatmada sıradaki, devamda çalışan iş
+// emrinin makinesidir (emirBaslat ve emirDevam'ın ayrimiDenetle'ye verdiği). Bakılacak makineler atanana göre seçilir: iş, atandığı
+// makinenin istasyonundadır. Salt okuma: kilit almaz, yetki denetlemez.
+export async function makineAyrimlari(db: Db, emirId: number, makineleriSec: (atanan: number | null) => Promise<readonly number[]>, isEmriId: number | null = null): Promise<{
   atanan: number | null; ayrimlar: { makineId: number; emirNo: string; opNo: number; baslangic: string }[];
 }> {
   const emir = await sorgular.emirBul(db, emirId);
   if (emir === null) throw bulunamadi(EMIR_YOK);
   const isEmirleri = emir.malzemeNo === null ? [] : await sorgular.isEmirleriGetir(db, [emirId]);
-  const isEmri = emir.durum === 'planli' ? siradakiIsEmri(isEmirleri) : isEmirleri.find((i) => i.durum === 'calisiyor') ?? null;
+  const isEmri = isEmriId !== null ? isEmirleri.find((i) => i.id === isEmriId) ?? null
+    : emir.durum === 'planli' ? siradakiIsEmri(isEmirleri) : isEmirleri.find((i) => i.durum === 'calisiyor') ?? null;
   const atanan = atananMakine(await adiminAtamasi(db, isEmri?.id ?? null), isEmri);
-  const baska = [...new Set(makineIdleri)].filter((m) => m !== atanan);
+  const baska = [...new Set(await makineleriSec(atanan))].filter((m) => m !== atanan);
   const adaylar = await ayrimAdaylari(db, baska);
   const ayrimlar = baska.flatMap((m) => {
     const a = ilkAyrim(adaylar, emirId, [m], atanan);
