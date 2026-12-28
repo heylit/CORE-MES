@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { SepetCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
+import type { IstasyonSepetiCevabi, MalzemeYerleriCevabi, OkutCozCevabi, RefakatKartSatirlariCevabi, SepetCevabi, TeslimBekleyenHatalilarCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { hataliArtanOrtami } from './hatali-artan-ortak.test.ts';
 import { hataliLotOrtami, kaliteOrtami, type Hata } from './hatali-lot-ortak.test.ts';
 import { hatalisiDusulmus } from './servis/hatali-koruma.ts';
@@ -77,5 +78,46 @@ describe('5427 hatalı payın sınırları (gerçek PostgreSQL)', { timeout: 400
     assert.equal(a.durum, 400, JSON.stringify(a.govde));
     assert.match(a.govde.mesaj, /En çok 3 alınır/);
     assert.equal((await al('3')).durum, 200);
+  });
+
+  test('okutma, malzeme yerleri, kart ve sepet hatalıyı saymaz', async () => {
+    const k = await artanKur({ eski: true, statulu: false }), ist = k.x.ist[1]!;
+    const oku = async <T>(yol: string): Promise<T> => { const c = await istek<T>('yonetici', 'GET', yol); assert.equal(c.durum, 200, JSON.stringify(c.govde)); return c.govde; };
+    const kod = (metin: string) => oku<OkutCozCevabi>(`/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(metin)}`);
+    const malzemede = async (): Promise<number[]> => {
+      const c = await kod(`${KOD_ONEKI.malzeme}:${String(k.x.hm)}`);
+      assert.equal(c.tur, 'malzeme');
+      return c.tur === 'malzeme' ? c.yerler.filter((y) => y.partiId === k.parti).map((y) => Number(y.miktar)) : [];
+    };
+    const yerlerde = async () => (await oku<MalzemeYerleriCevabi>(`/stok/teslim-kutusu/malzeme-yerleri?malzemeId=${String(k.x.hm)}`)).istasyonlar.filter((i) => i.istasyonId === ist.id).map((i) => Number(i.miktar));
+    const sepette = async () => (await oku<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${String(ist.id)}`)).satirlar.filter((x) => x.malzemeId === k.x.hm).map((x) => Number(x.miktar));
+    const kartta = async () => (await oku<RefakatKartSatirlariCevabi>(`/stok/refakat-partileri/${String(k.lot.id)}/satirlar`)).satirlar.filter((x) => x.konumId === ist.konum && x.partiId === k.parti).map((x) => [Number(x.miktar), Number(x.alinabilir)]);
+    assert.deepEqual([await malzemede(), await yerlerde(), await sepette(), await kartta()], [[3], [3], [3], [[5, 3]]]);
+    const kartla = await istek<Hata>('operator', 'POST', `/stok/refakat-partileri/${String(k.lot.id)}/serbest-al`, { konumId: ist.konum, partiId: k.parti, statuId: k.statu, miktar: '6', istasyonId: k.x.ist[2]!.id, kaynakKimligi: 'ORN-EK-KART' });
+    assert.equal(kartla.durum, 400, JSON.stringify(kartla.govde));
+    assert.match(kartla.govde.mesaj, /hatalı parça var .*En çok 3 alınır/);
+
+    // Kuraldan önce beşi de aynı yere verilmiş: yerin içeriği yalnız 3 sağlamı gösterir.
+    const yer = await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, 'ORN-EK-YER', 'depo_zemini' FROM stok_konum WHERE kod = 'KABUL' RETURNING id");
+    await oncedenVer(k, '5', yer);
+    assert.deepEqual([await yerlerde(), await sepette()], [[], []]);
+    const icerik = async (): Promise<number[] | null> => {
+      const c = await kod(`${KOD_ONEKI.konum}:ORN-EK-YER`);
+      return c.tur === 'yer' ? c.satirlar?.map((x) => Number(x.miktar)) ?? null : null;
+    };
+    assert.deepEqual(await icerik(), [3]);
+    const cikis = await istek<Hata>('yonetici', 'POST', '/stok/cikis', { malzemeId: k.x.hm, konumId: yer, partiId: k.parti, statuId: null, miktar: '3', cikisNedeni: 'fire', aciklama: 'ORN' });
+    assert.equal(cikis.durum, 200, JSON.stringify(cikis.govde));
+    assert.deepEqual(await icerik(), [], 'yalnız hatalı kalan yerde 0 yazan satır çıkmaz');
+  });
+
+  test('istasyonda yalnız hatalı kalınca sepette 0 yazan satır çıkmaz; reddedilen, teslim edilene kadar listededir', async () => {
+    const k = await artanKur({ eski: true, statulu: false }), { id: ist, konum: konumId } = k.x.ist[1]!;
+    assert.equal((await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: k.x.hm, konumId, partiId: k.parti, statuId: null, miktar: '3', cikisNedeni: 'fire', aciklama: 'ORN' })).durum, 200);
+    const sepet = await istek<IstasyonSepetiCevabi>('yonetici', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(ist)}`);
+    assert.deepEqual(sepet.govde.satirlar.filter((x) => x.malzemeId === k.x.hm).map((x) => Number(x.miktar)), []);
+    await karar(k.kayit, 'red');
+    const liste = await istek<TeslimBekleyenHatalilarCevabi>('operator', 'GET', `/stok/hatali-parcalar/teslim-bekleyenler?istasyonId=${String(ist)}`);
+    assert.deepEqual(liste.govde.hataliParcalar.map((h) => [h.id, h.karar]), [[k.kayit, 'red']]);
   });
 });
