@@ -7,29 +7,30 @@ import { alanAnahtari, dslCoz, SONUC_ALANI } from './dsl.ts';
 const ESKI_DURUM_ETIKETI = 'KF-19';
 export const eskiDurumEtiketiMi = (r: { kod?: unknown }): boolean => typeof r.kod === 'string' && r.kod.trim() === ESKI_DURUM_ETIKETI;
 
-// Kaydın dolu alanları, formdaki sırayla. Tasarım metni olmayan eski kayıtta alan adı cevabın anahtarıdır.
-function doluAlanlar(r: Partial<FormKaydi>): { etiket: string; deger: string }[] {
+// Kaydın alanları formdaki sırayla; boş alanın değeri ''. Tasarım metni olmayan eski kayıtta alan adı cevabın anahtarıdır.
+function alanlar(r: Partial<FormKaydi>): { etiket: string; deger: string }[] {
   const ciftler: [string, unknown][] = typeof r.dsl === 'string' && r.dsl
     ? dslCoz(r.dsl).flatMap((b, si) => b.alanlar.map((a, ai): [string, unknown] => [a.etiket, r.veri?.[alanAnahtari(si, ai)]]))
     : Object.entries((r.cevaplar ?? {}) as Record<string, unknown>);
-  return ciftler.flatMap(([etiket, v]) => (typeof v === 'string' && v.trim() !== '' ? [{ etiket, deger: v.trim() }] : []));
+  return ciftler.map(([etiket, v]) => ({ etiket, deger: typeof v === 'string' ? v.trim() : '' }));
 }
 
 // Tasarım metni olan kayıtta `sonuc` alandan türetilir (boş Durum "Tamamlandı" olur), yazılmış sayılmaz; metinsiz eski kayıtta seçimin kendisidir.
 export function formdaYazilan(r: Partial<FormKaydi>): string | null {
-  const alan = doluAlanlar(r).find((a) => SONUC_ALANI.test(a.etiket));
+  const alan = alanlar(r).find((a) => a.deger !== '' && SONUC_ALANI.test(a.etiket));
   if (alan) return alan.deger;
   return !r.dsl && typeof r.sonuc === 'string' && r.sonuc.trim() !== '' ? r.sonuc.trim() : null;
 }
 
 // "Lot no", "Lot / seri no", "Parti / lot no": lotun numarası. Lotun miktarı ya da tarihi, tedarikçinin ya da müşterinin lotu stoktaki lot değildir.
-const LOT_ADI = /(^|[\s/(])lot([\s/)*:.]|$)/;
-const LOT_NO_DEGIL = /miktar|adet|adedi|büyüklü|boyut|sayısı|tarih|tedarikçi|müşteri/;
+const LOT_ADI = /(^|[\s/(])lot([\s/)*:._-]|no|numara|$)/;
+const LOT_NO_DEGIL = /miktar|adet|adedi|büyüklü|boyut|sayısı|tarih|durum|kontrol|tedarikçi|müşteri/;
 const lotAlaniMi = (etiket: string): boolean => {
   const e = etiket.toLocaleLowerCase('tr');
   return LOT_ADI.test(e) && !LOT_NO_DEGIL.test(e);
 };
-export const formdakiLot = (r: Partial<FormKaydi>): string | null => doluAlanlar(r).find((a) => lotAlaniMi(a.etiket))?.deger ?? null;
+export const formdakiLot = (r: Partial<FormKaydi>): string | null => alanlar(r).find((a) => a.deger !== '' && lotAlaniMi(a.etiket))?.deger ?? null;
+export const lotAlaniVar = (r: Partial<FormKaydi>): boolean => alanlar(r).some((a) => lotAlaniMi(a.etiket));
 
 export interface DurumToplami { durum: KaliteDurumu | null; miktar: string }
 
