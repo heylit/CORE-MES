@@ -73,6 +73,21 @@ const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.ever
 export const VARSAYILAN_GIZLI: readonly string[] = [
   'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile', 'form',
 ];
+// "Boşta" sütunu 5457'de "Elde"nin (`stok`) yanına geldi. Kişinin ondan önce kaydettiği tercihte adı geçmez: "Elde"yi gizlemiş kişiye
+// "Boşta" kendiliğinden açılmaz. Yalnız "Boşta"yı isteyen kişinin seçimi `+bosta` ile saklanır.
+const BOSTA_ACIK = '+bosta';
+export const gizliCoz = (l: readonly string[]): string[] =>
+  (l.includes('stok') && !l.includes('bosta') && !l.includes(BOSTA_ACIK) ? [...l, 'bosta'] : [...l]);
+export function gizliDegistir(l: readonly string[], anahtar: string, gizle: boolean): string[] {
+  const kalan = gizliCoz(l).filter((a) => a !== anahtar && a !== BOSTA_ACIK);
+  const y = gizle ? [...kalan, anahtar] : kalan;
+  return y.includes('stok') && !y.includes('bosta') ? [...y, BOSTA_ACIK] : y;
+}
+// Kaydedilmiş sütun sırasında olmayan sütun tablonun sonuna düşer; "Boşta" kişinin "Elde"yi koyduğu yerin yanında açılır.
+export function bostayiYerlestir(sira: readonly string[]): readonly string[] {
+  const i = sira.indexOf('stok');
+  return i < 0 || sira.includes('bosta') ? sira : [...sira.slice(0, i + 1), 'bosta', ...sira.slice(i + 1)];
+}
 // 4715: tür sekmesinin sütun tercihi o türe özeldir; kaydı olmayan türde sekmenin kendi sütunları görünür.
 const turGizliMi = (v: unknown): v is Record<string, string[]> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(metinListesiMi);
 export const useTurGizliSutunlari = () => useKalici<Record<string, string[]>>(ANAHTAR.turSutunlari, turGizliMi, {});

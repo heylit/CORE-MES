@@ -669,7 +669,7 @@ describe('4520 a: sade katalog tablosu', () => {
     satir('y1', 3, ym('y1', 'YM-SDE-00003')),
   );
   const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
-  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Onay', 'Kalite', 'Ölçü'];
+  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Kalite', 'Ölçü', 'Onay'];
   // 4715: Form adda yazılıdır; stok sütununun yeri ondan gelir.
   const GIZLI = ['Form', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
 

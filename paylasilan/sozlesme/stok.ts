@@ -2120,6 +2120,10 @@ export type IstekMalzemeleriCevabi = z.output<typeof istekMalzemeleriCevabi>;
 // 3582: alternatif kartların toplu stok miktarı (kart föyü, sonra talep ve üretim seçicileri). Miktar istek seçicisiyle aynı tanımdır:
 // depo konumlarındaki (raf, kabul, zemin) serbest ve şartlı bakiye; statüsüz olan kullanılabilir, statülü olan adıyla ayrı. Açık emre
 // ayrılan (rezerve) düşülmez. Stok takibinde olmayan ya da bulunmayan kartta kullanilabilir null (sıfır uydurulmaz).
+// elde (5457): Stok ekranının aynı kart için yazdığı sayılar. Boştaki miktar serbest eksi ayrılandır; ayrılan yalnız statüsüz olandır,
+// statülü ayrılan ara durumdaki parçadandır ve serbestte zaten yoktur. gruplar toplamın nerede durduğudur, toplamı toplama eşittir.
+export const STOK_GRUPLARI = ['kullanilabilir', 'kalite', 'fason', 'yolda', 'hurda', 'diger'] as const;
+export type StokGrubu = (typeof STOK_GRUPLARI)[number];
 export const MALZEME_MIKTARLARI_EN_COK = 50 as const;
 export const malzemeMiktarlariSorgusu = z.object({
   idler: z.string().regex(/^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,49}$/, 'idler en çok 50 kart numarasının virgüllü listesi olmalı.')
@@ -2129,6 +2133,10 @@ export const malzemeMiktarlariCevabi = z.object({
   satirlar: z.array(z.object({
     malzemeId: z.number().int(), birim: z.string().nullable(), kullanilabilir: ondalikMetinSemasi.nullable(),
     statuler: z.array(z.object({ statuId: z.number().int(), ad: z.string().nullable(), miktar: ondalikMetinSemasi })),
+    elde: z.object({
+      toplam: ondalikMetinSemasi, serbest: ondalikMetinSemasi, ayrilan: ondalikMetinSemasi,
+      gruplar: z.array(z.object({ grup: z.enum(STOK_GRUPLARI), miktar: ondalikMetinSemasi })),
+    }).nullable(),
   })),
 });
 export type MalzemeMiktarlariCevabi = z.output<typeof malzemeMiktarlariCevabi>;

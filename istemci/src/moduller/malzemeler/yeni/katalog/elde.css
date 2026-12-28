@@ -1,0 +1,5 @@
+.tc-elde { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 var(--b-2); font-variant-numeric: tabular-nums; }
+.tc-elde > * { white-space: nowrap; }
+.tc-elde > b { font-weight: 600; }
+.tc-elde > b[data-eksi] { color: var(--stop); }
+.tc-elde-yok { color: var(--muted); }

@@ -17,12 +17,12 @@ export const TUR_SIRASI = ['hammadde', 'yarimamul', 'mamul', 'sarf', 'demirbas',
 
 // Sekmenin kendi sütunları; Kod her zaman ilk sütundur. Tümü'nde kişinin genel sütun tercihi geçerlidir.
 const TUR_SUTUNLARI: Readonly<Record<string, readonly string[]>> = {
-  hammadde: ['kalite', 'form', 'olcu', 'stok', 'onay', 'kayitIzi', 'onaylayan'],
-  yarimamul: ['ad', 'resim', 'rev', 'musteri', 'stok', 'onay', 'kayitIzi', 'onaylayan'],
-  mamul: ['ad', 'resim', 'rev', 'musteri', 'stok', 'onay', 'kayitIzi', 'onaylayan'],
-  sarf: ['ad', 'aile', 'stok', 'tedarikci', 'onay', 'kayitIzi', 'onaylayan'],
-  demirbas: ['ad', 'aile', 'stok', 'tedarikci', 'onay', 'kayitIzi', 'onaylayan'],
-  ticari_mal: ['ad', 'stok', 'tedarikci', 'erp', 'onay', 'kayitIzi', 'onaylayan'],
+  hammadde: ['kalite', 'form', 'olcu', 'stok', 'bosta', 'onay', 'kayitIzi', 'onaylayan'],
+  yarimamul: ['ad', 'resim', 'rev', 'musteri', 'stok', 'bosta', 'onay', 'kayitIzi', 'onaylayan'],
+  mamul: ['ad', 'resim', 'rev', 'musteri', 'stok', 'bosta', 'onay', 'kayitIzi', 'onaylayan'],
+  sarf: ['ad', 'aile', 'stok', 'bosta', 'tedarikci', 'onay', 'kayitIzi', 'onaylayan'],
+  demirbas: ['ad', 'aile', 'stok', 'bosta', 'tedarikci', 'onay', 'kayitIzi', 'onaylayan'],
+  ticari_mal: ['ad', 'stok', 'bosta', 'tedarikci', 'erp', 'onay', 'kayitIzi', 'onaylayan'],
   hizmet: ['ad', 'aile', 'tedarikci', 'onay', 'kayitIzi', 'onaylayan'],
 };
 

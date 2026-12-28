@@ -78,20 +78,21 @@ describe('4715 Katalog: tür sekmeleri', () => {
 
   test('sütunlar türe göre: hammaddede kalitenin yanında durum, mamulde resim; stok yalnız okuyana', async () => {
     await ac(STOKCU);
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Depoda', 'Onay', 'Kalite', 'Ölçü', 'Açan / düzenleyen', 'Onaylayan']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Elde', 'Boşta', 'Kalite', 'Ölçü', 'Onay', 'Açan / düzenleyen', 'Onaylayan']);
     fireEvent.click(sekme(/^Hammadde/));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Depoda', 'Onay', 'Açan / düzenleyen', 'Onaylayan']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Elde', 'Boşta', 'Onay', 'Açan / düzenleyen', 'Onaylayan']);
     expect(within(tablo()).getByText(/Islah|\+QT/)).toBeTruthy();
     const panel = diger();
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Durum' }));
     expect(basliklar()).toContain('Durum');
     expect(within(tablo()).getAllByText(/Islah|\+QT/)).toHaveLength(1);
     fireEvent.click(sekme(/^Mamul/));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'Depoda', 'Onay', 'Açan / düzenleyen', 'Onaylayan']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'Elde', 'Boşta', 'Onay', 'Açan / düzenleyen', 'Onaylayan']);
     cleanup();
     await ac(OKUYAN);
     fireEvent.click(sekme(/^Hammadde/));
-    expect(basliklar()).not.toContain('Depoda');
+    expect(basliklar()).not.toContain('Elde');
+    expect(basliklar()).not.toContain('Boşta');
   });
 
   test('5047: her tür sekmesinde son iki sütun Açan / düzenleyen ve Onaylayandır', async () => {
