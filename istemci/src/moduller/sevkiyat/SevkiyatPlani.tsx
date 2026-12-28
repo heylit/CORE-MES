@@ -245,7 +245,11 @@ function GunPlani() {
   const durumGonder = (is: Is, durum: 'tamamlandi' | 'yapilamadi' | 'havuzda' | 'yolda', not: string | null = null) => {
     const ileti = { tamamlandi: 'İş tamamlandı.', yapilamadi: 'Yapılamadı: iş havuza döndü; bugün başka araca verilebilir, verilmezse ertesi güne geçer.', havuzda: 'İş yeniden açıldı; sevkiyat havuzunda.', yolda: 'Sonuç geri alındı; iş yolda.' }[durum];
     isKomutu.mutate({ tur: 'durum', id: is.id, govde: { durum, tarih, not } }, {
-      onSuccess: (c) => { bildir('tamam', ileti); stokUyarilari(c.uyarilar); setYapilamadi(null); },
+      onSuccess: (c) => {
+        // Malı gelmiş alma işi kapanır; havuza döndüğünü söyleyen ileti yanlış olurdu.
+        if (c.kapandi) bildir('uyari', (c.uyarilar ?? []).join(' ')); else { bildir('tamam', ileti); stokUyarilari(c.uyarilar); }
+        setYapilamadi(null);
+      },
       onError: (h) => bildir('hata', hataIletisi(h, 'Durum değiştirilemedi')),
     });
   };

@@ -157,7 +157,8 @@ export type DurakPaletiGovdesi = z.infer<typeof durakPaletiGovdesi>;
 export type BelgeNolariCevabi = z.infer<typeof belgeNolariCevabi>;
 // Sevk komutunun stok uyarıları (147 b: kalite durumu red parça uyarıyla sevke çıkar); yalnız durum komutu doldurur.
 const sevkUyarilari = z.array(z.string()).optional();
-export const isCevabi = z.object({ is: isSemasi, uyarilar: sevkUyarilari });
+// kapandi: malı gelmiş alma işi havuza dönmedi, iptal oldu (5477); nedeni uyarıdadır.
+export const isCevabi = z.object({ is: isSemasi, uyarilar: sevkUyarilari, kapandi: z.literal(true).optional() });
 
 // ---------- siparişten fazla sevk (4819) ----------
 // Satış kaleminin (takvimlide teslim satırının) adedini aşan sevk yazılmadan önce sorulur: 409 ONAY_GEREKLI, ayrıntı `fazlaSevkAyrintisi`.

@@ -471,6 +471,9 @@ export const KALEM_ISI_IPTAL = 'Bu kalemin sevkiyat işi iptal edildi; listeyi y
 export const ALMA_ISI_DEGISTI = 'Bu malın alma işi bu sırada araca verildi; kabulü yeniden kaydedin.';
 export const almaIsiOnayli = (aracAd: string | null): string => `Araç bu malı almaya gidecek görünüyor${aracAd === null ? '' : ` (${aracAd})`}. Sevkiyata haber verin, plandan çıkarsın.`;
 export const almaIsiKapanmadi = (neden: string): string => `Mal kabul edildi ama alma işi açık kaldı: ${neden}`;
+// 5477: kalemi seçilerek kabul edilen mal kalemin depo işlemidir, seçilmeden kabul edilen siparişinin ya da adımının kabulünden okunur.
+export const malGeldiMi = (depoZamani: string | null, kabul: { tamam: boolean } | undefined): boolean => depoZamani !== null || kabul?.tamam === true;
+export const gelmisAlmaIsi = (firmaAd: string | null): string => `Malı gelmiş alma işi kapandı, yeniden araca verilmez${firmaAd === null ? '' : `: ${firmaAd}`}.`;
 export const istenAyirmaIhlali = (is: { durum: string }, faturaNolari: readonly string[]): string | null =>
   (is.durum === 'yolda' ? ARAC_ONAYLI_AYRILMAZ : is.durum === 'tamamlandi' ? DUZENLENEMEZ_IS : faturaliIsIhlali(faturaNolari));
 
