@@ -2122,7 +2122,7 @@ export async function teslimItiraz(db: Db, k: Kullanici, id: number, g: ItirazGo
   return teslimOku(db, id);
 }
 
-export const BASKA_YERE_AKIS_DEGIL = 'Yalnız Üretim akışından yapılmış taşıma başka yere taşınır.';
+export const BASKA_YERE_AKIS_DEGIL = 'Yalnız Kayıtlar sayfasından yapılmış taşıma başka yere taşınır.';
 export const BASKA_YERE_KAPALI = 'Taşıma kapanmamış ya da geri alınmış; başka yere taşınmaz.';
 // 4401 D3: Üretim akışından yanlış yere bırakılan parça tek işlemde doğru yere. Taşıma Stok Merkezi'nin elle geri alma kuralıyla
 // (1388 a) geri alınır, aynı parça aynı kaynaktan, aynı adımla yeni hedefe yeniden gönderilir; biri reddedilirse hiçbiri yazılmaz.
