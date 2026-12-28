@@ -156,6 +156,19 @@ describe('4414 Talepler tek sayfa: liste', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Kimin' })).getByRole('button', { name: 'Benim 1' }));
     await waitFor(() => expect(tablo.queryByText('ST-2026-002')).toBeNull());
     expect(tablo.getByText('ST-2026-001')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Sorumlusu benim/ })).toBeNull();
+  });
+
+  it('kategorinin satın alma sorumlusu "Sorumlusu benim" ile yalnız kendi kategorisinin taleplerini görür', async () => {
+    liste = [talep(1, { satinAlmaSorumlusu: { ad: 'Deneme Alımcı', benim: true } }), talep(2, { satinAlmaSorumlusu: { ad: 'Deneme Öteki', benim: false } }), talep(3, { satinAlmaSorumlusu: null })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
+    await tablo.findByText('ST-2026-003');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kimin' })).getByRole('button', { name: 'Sorumlusu benim 1' }));
+    await waitFor(() => expect(tablo.queryByText('ST-2026-002')).toBeNull());
+    expect(tablo.queryByText('ST-2026-003')).toBeNull();
+    expect(tablo.getByText('ST-2026-001')).toBeTruthy();
   });
 
   it('kullanıcı yazısı 18:23: RFQ ve sipariş no herkese görünür; bağlantı yalnız satın alma okuyana', async () => {
@@ -743,15 +756,15 @@ describe('4433 sütunlar ve ortak ızgara', () => {
   it('T1: her bilgi kendi sütununda, sırayla; Talep hücresinde yalnız başlık', async () => {
     liste = [talep(1, { talepEdenAdi: 'Deneme Kişi', oncelik: 'acil', ihtiyacTarihi: '2026-12-20', sebep: 'siparis',
       iz: { acan: { ad: 'Deneme Açan', zaman: '2026-10-09T08:00:00Z' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-10-10T08:00:00Z' } },
-      onaylar: [{ ad: 'Deneme Onaylayan', zaman: '2026-10-11T08:00:00Z', vekaleten: null, ne: null }],
+      onayAdimlari: { planlama: { hal: 'verildi', kisiAdi: 'Deneme Planlama', zaman: '2026-10-11T08:00:00Z', vekaletenAdi: null, acan: false }, onay: { hal: 'bekliyor', kisiAdi: null, zaman: null, vekaletenAdi: null, acan: false } },
       kalemler: [talep(1).kalemler[0]!, { ...talep(1).kalemler[0]!, ad: 'Deneme pul' }] })];
     sunucuKur();
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'talep', 'durum', 'ihtiyac', 'termin', 'tarih', 'kalem', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'kayitIzi', 'onaylayan', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'talep', 'durum', 'ihtiyac', 'termin', 'onaylar', 'tarih', 'kalem', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'kayitIzi', 'islem']);
     const r = satir(t, 'ST-2026-001');
-    expect(hucre(r, 'onaylayan')).toContain('Deneme Onaylayan');
+    expect(hucre(r, 'onaylar')).toMatch(/11\.10.*Bekliyor/);
     expect(hucre(r, 'kayitIzi')).toContain('Açan: Deneme Açan');
     expect(hucre(r, 'kayitIzi')).toContain('Düzenleyen: Deneme Düzenleyen');
     expect(hucre(r, 'talep')).toBe('Deneme talep 1');
@@ -995,7 +1008,7 @@ describe('4665 D3 talebin sayfasında talep onayı', () => {
     sunucuKur();
     ac(SATIN_ALMA, false);
     expect(await screen.findByRole('list', { name: 'ST-2026-001 adımları' })).toBeTruthy();
-    expect(screen.getByText('Talep onaylanınca satın almaya düşer; o zamana kadar teklif istenmez ve talep değişmez.')).toBeTruthy();
+    expect(screen.getByText('Onaylanınca satın almaya düşer. O zamana kadar teklif istenmez ve talep değişmez.')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Talep onayı' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reddet' })).toBeNull();

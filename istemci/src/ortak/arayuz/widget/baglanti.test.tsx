@@ -106,7 +106,7 @@ describe('masaüstüne çıkan kaynaklar (T22)', () => {
       'arkon-bakim-is', 'arkon-hazirlik-is', 'arkon-kalite-is', 'idari-isler-is', 'istasyonlar-duran-is', 'kalibrasyon-is', 'kalite-merkezi-giris-is', 'kalite-merkezi-hatali-is',
       'kalite-merkezi-ilk-parca-is', 'kalite-merkezi-karar-olcu', 'kalite-merkezi-uygunsuzluk-is', 'kalite-merkezi-uygunsuzluk-olcu', 'kisiler-eksik-is', 'malzemeler-onay-is', 'mini-satin-alma', 'mini-stok',
       'nizamiye-is', 'oee-olcu', 'plan-doluluk-olcu', 'plan-is', 'rota-onay-is', 'rota-revizyon-is', 'satin-alma-akis-grafik', 'satin-alma-is', 'satin-alma-mal-kabul-is', 'satin-alma-mal-kabul-olcu',
-      'satin-alma-onay-is', 'sevkiyat-is', 'siparisler-aylik-olcu', 'siparisler-teklif-is', 'siparisler-termin-grafik', 'siparisler-termin-is', 'stok-dusuk-is', 'stok-eksik-emir-is', 'stok-hareket-olcu',
+      'satin-alma-onay-is', 'satin-alma-planlama-onayi-is', 'sevkiyat-is', 'siparisler-aylik-olcu', 'siparisler-teklif-is', 'siparisler-termin-grafik', 'siparisler-termin-is', 'stok-dusuk-is', 'stok-eksik-emir-is', 'stok-hareket-olcu',
       'stok-istek-is', 'stok-istek-olcu', 'stok-kritik-olcu', 'stok-sayim-is', 'uretim-emirleri-durus-olcu', 'uretim-emirleri-hurda-grafik', 'uretim-emirleri-kuyrugum-is', 'uretim-emirleri-planlanacak-is',
       'uretim-emirleri-uretim-olcu', 'vardiya-vardiyasiz-is',
     ]);

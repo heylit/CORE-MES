@@ -56,7 +56,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     ],
     // 4594 D2: planlamacının günü; plan ve rota işleri, malzeme eksiği, doluluk ve teslim.
     kaynaklar: [
-      'plan-is', 'uretim-emirleri-planlanacak-is', 'siparisler-termin-is', 'stok-eksik-emir-is', 'rota-onay-is', 'rota-revizyon-is', 'istasyonlar-duran-is',
+      'plan-is', 'uretim-emirleri-planlanacak-is', 'siparisler-termin-is', 'stok-eksik-emir-is', 'satin-alma-planlama-onayi-is', 'rota-onay-is', 'rota-revizyon-is', 'istasyonlar-duran-is',
       'plan-doluluk-olcu', 'uretim-emirleri-uretim-olcu', 'istasyonlar-makine-olcu', 'siparisler-aylik-olcu',
       'plan-doluluk-grafik', 'siparisler-termin-grafik', 'uretim-emirleri-uretim-grafik', 'istasyonlar-makine-grafik',
     ],

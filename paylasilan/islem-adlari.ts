@@ -237,6 +237,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'satin-alma.talep-ac': 'Satın alma talebi açma',
   'satin-alma.on-talep': 'Ön talepleri görme ve talebe çevirme',
   'satin-alma.yaz': 'Teklif ve sipariş işlemleri',
+  'satin-alma.planlama-onayi': 'Satın alma talebinin 1. onayı (Planlama)',
   'satin-alma.onayla': 'Satın almayı onaylama',
   'satin-alma.oneri-gonder': 'Onayda öneriyle geri gönderme',
   'satin-alma.ayar': 'Satın alma ayarları',

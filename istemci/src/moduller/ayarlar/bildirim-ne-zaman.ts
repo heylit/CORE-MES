@@ -23,7 +23,9 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'degisiklik-yonetimi.ecn-depo': 'ECN yayınlanınca, Depo bölümünün yetkililerine; uyguladım diyene kadar görev satırı',
   'satin-alma.talep-acildi': 'Satın alma talebi açılınca, satın almaya; talep işleme alınana kadar görev satırı',
   'satin-alma.siparis-degerlendirme-bekliyor': 'Siparişin teslimi tamamlanınca, kararı veren satın almacıya; değerlendirilene kadar görev satırı',
-  'satin-alma.talep-onay-bekliyor': 'Satın alma talebi onaya gönderilince',
+  'satin-alma.planlama-onayi-bekliyor': 'Satın alma talebi onaya gönderilince, 1. onay (planlama) verene',
+  'satin-alma.hatirlatma-planlama-onayi': 'Talep süre dolup 1. onayı (planlama) verilmeden beklerken',
+  'satin-alma.talep-onay-bekliyor': 'Satın alma talebinin 1. onayı verilince ya da 1. onay istemeyen talep onaya gönderilince',
   'satin-alma.talep-onaylandi': 'Talep onaylanınca, talebi açana',
   'satin-alma.talep-reddedildi': 'Talep reddedilince, talebi açana',
   'satin-alma.ihtiyac-kaydi': 'Plan canlıya alınırken malzemenin ihtiyaç tarihi eşik kadar kayınca (malzeme başına günde bir)',
@@ -178,14 +180,14 @@ export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 
 // Olayı başlatan kişinin kendi işlemi için bildirim almadığı alıcı ayarlı türler (sunucuda bildirimGonder `haric`).
 export const BASLATAN_ALMAZ: ReadonlySet<string> = new Set([
-  'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor', 'siparisler.termin-onay-bekliyor', 'satin-alma.talep-onay-bekliyor',
+  'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor', 'siparisler.termin-onay-bekliyor', 'satin-alma.planlama-onayi-bekliyor', 'satin-alma.talep-onay-bekliyor',
   'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'istasyonlar.makine-durdu', 'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor',
   'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
 ]);
 
 // 4445: "Onaylar" süzgeci. Onaya giden kaydın bekliyor görevi ve kararın gönderene giden sonucu, modülünden bağımsız tek listede.
 export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
-  'satin-alma.talep-onay-bekliyor', 'satin-alma.talep-onaylandi', 'satin-alma.talep-reddedildi',
+  'satin-alma.planlama-onayi-bekliyor', 'satin-alma.talep-onay-bekliyor', 'satin-alma.talep-onaylandi', 'satin-alma.talep-reddedildi',
   'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'malzemeler.kart-onaylandi', 'malzemeler.kart-reddedildi',
   'siparisler.onay-bekliyor', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi',
   'siparisler.iskonto-onay-bekliyor', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onay-bekliyor', 'siparisler.termin-onaylandi',

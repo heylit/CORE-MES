@@ -476,3 +476,11 @@
 .sa-onay-karari-giris > :first-child { flex: 1 1 16rem; min-width: 0; }
 .sa-onay-karari-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .sa-onay-karari-alt { position: sticky; bottom: 0; z-index: 2; box-shadow: var(--shadow); }
+/* Talepler'in Onaylar hücresi: 1. ve 2. onay alt alta; satır iki satırdan uzamasın. */
+.sa-tl-onaylar { display: inline-grid; }
+.sa-tl-onay { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
+.sa-tl-onay > b { color: var(--muted); }
+.sa-tl-onay > [data-ton="uyari"] { font-weight: 600; }
+.sa-tl-onay > [data-ton="hata"] { color: var(--stop); font-weight: 700; }
+.sa-tl-onay > [data-ton="pasif"] { color: var(--muted); }
+.sa-okunan { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
