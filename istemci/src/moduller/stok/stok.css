@@ -984,6 +984,15 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-fd-ozet dd { margin: 0; font-weight: 600; text-align: right; }
 .tc-stok-fd-alt { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 @media (max-width: 1023px) { .tc-stok-fd-alt .tc-dugme, .tc-stok-bilgi .tc-dugme, .tc-stok-secenekler .tc-dugme, .tc-stok-uv .tc-dugme { min-block-size: var(--dokunma); } }
+/* Terminal kabul pencereleri: düğmeler pencerenin dibinde sabittir, ana düğme uzun içerikte ekranın altına düşmez. */
+.tc-pencere-govde > .tc-stok-fk, .tc-stok-tkabul { --kabul-pay: var(--b-5); }
+.tc-pencere-govde > .tc-stok-fk > .tc-stok-fd-alt, .tc-stok-tkabul .tc-stok-form > .tc-stok-eylem {
+  position: sticky; inset-block-end: calc(var(--kabul-pay) * -1); z-index: 1; margin-inline: calc(var(--kabul-pay) * -1); padding: var(--b-3) var(--kabul-pay);
+  border-block-start: var(--cizgi-ince) solid var(--edge); background: var(--panel-solid);
+  border-end-start-radius: var(--kabul-kose, var(--yari-3)); border-end-end-radius: var(--kabul-kose, var(--yari-3));
+}
+.tc-pencere-govde:has(> .tc-stok-fk, > .tc-stok-tkabul) { scroll-padding-block-end: calc(var(--dokunma-ana) * 2); }
+@media (max-width: 767px) { .tc-pencere-govde > .tc-stok-fk, .tc-stok-tkabul { --kabul-pay: var(--b-4); --kabul-kose: 0; } }
 .tc-stok-bekleyen .tc-rozet { white-space: nowrap; }
 @media (max-width: 479px) {
   .tc-stok-bekleyen .tc-rozet { display: none; }

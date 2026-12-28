@@ -2,7 +2,7 @@
 // (kilit sırası: plan, iş, emir, kalem, stok); böyle bir iş yoksa plan kilidi alınmaz.
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { ayirmaEngeli, istenAyir, planiylaKilitle, type KilitliIs } from './is-ayirma.ts';
+import { acikIsiKilitle, ayirmaEngeli, istenAyir, type KilitliIs } from './is-ayirma.ts';
 import { ALMA_ISI_DEGISTI, almaIsiKapanmadi, almaIsiOnayli } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
 import { gelenKabulleri } from './tum-isler.ts';
@@ -13,7 +13,11 @@ export type AlmaKilidi = ReadonlyMap<number, KilitliIs>;
 export async function almaIsleriniKilitle(db: Db, s: AlmaSuzgeci): Promise<AlmaKilidi> {
   const isler = [...new Set((await sorgu.acikAlmaKalemleri(db, s)).map((k) => k.isId))].sort((a, b) => a - b);
   const kilit = new Map<number, KilitliIs>();
-  for (const id of isler) kilit.set(id, await planiylaKilitle(db, id));
+  // Bu sırada iptal edilen iş kabulü durdurmaz: kapatılacak iş kalmamıştır.
+  for (const id of isler) {
+    const kilitli = await acikIsiKilitle(db, id);
+    if (kilitli !== null) kilit.set(id, kilitli);
+  }
   return kilit;
 }
 // Kabul yazıldıktan sonra, aynı işlemde: beklediği malın hepsi gelen kalem işinden ayrılır, işi onaysız araçtan düşüp iptal olur. Kabul düzeltilirse kalem

@@ -11,19 +11,19 @@ import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
 import { OlagandisiMiktarPenceresi, olagandisiMiktarBilgisi } from './OlagandisiMiktar.tsx';
 import { useStokKodCoz } from './OkutmaSonucu.tsx';
-import { hataMetni, korumaliPost } from './ortak.tsx';
+import { hataMetni, KabulUyarilari, korumaliPost } from './ortak.tsx';
 
 // Teslim al altındaki Mal kabul (soru 89, stok.giris): okutulan malzeme eski Okut sayfasındaki hızlı kabulle alınır. Raf okutulmazsa
 // mal kabul alanına girer; "Rafı okut" girişi bekletir, okutulan ya da önerilen göze yazar. 3584 a: terminal kabulü `kabulEdildi` ile
 // alır ve lot etiketini kendi yuvasından basar; o zaman panel kendi "Etiket bas"ını göstermez.
-export interface YazilanKabul { belgeId: number; belgeNo: string }
+export interface YazilanKabul { belgeId: number; belgeNo: string; uyarilar: readonly string[] }
 // 3584: kod yerine malzemeId verilirse (terminalde seçili sipariş satırı) okutma gerekmez; kart özeti kimlikle okunur, satır seçili gelir.
 export function PanelMalKabul({ kod, kabulEdildi, satir }: { kod: string; kabulEdildi?: (k: YazilanKabul) => void; satir?: { malzemeId: number; siparisSatirId: number } }) {
   const stok = useKabulMalzemesi(kod, satir?.malzemeId ?? null);
   const [bekleyen, setBekleyen] = useState<BekleyenGiris | null>(null);
-  const [son, sonYaz] = useState<{ belgeId: number; kopya: number; metin: string } | null>(null);
-  const setSon = (k: { belgeId: number; belgeNo: string; kopya: number; metin: string }) => {
-    if (kabulEdildi) { kabulEdildi({ belgeId: k.belgeId, belgeNo: k.belgeNo }); return; }
+  const [son, sonYaz] = useState<{ belgeId: number; kopya: number; metin: string; uyarilar: readonly string[] } | null>(null);
+  const setSon = (k: YazilanKabul & { kopya: number; metin: string }) => {
+    if (kabulEdildi) { kabulEdildi({ belgeId: k.belgeId, belgeNo: k.belgeNo, uyarilar: k.uyarilar }); return; }
     sonYaz(k);
   };
   return (
@@ -34,6 +34,7 @@ export function PanelMalKabul({ kod, kabulEdildi, satir }: { kod: string; kabulE
           <EtiketMerkeziDugmesi tur="mal-kabul" idler={[son.belgeId]}>Etiket bas</EtiketMerkeziDugmesi>
         </p>
       )}
+      {son && <KabulUyarilari uyarilar={son.uyarilar} />}
       {stok.isPending ? <DurumKutusu durum="yukleniyor" />
         : stok.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(stok.error)} yenile={() => { void stok.refetch(); }} />
         : stok.data?.tur !== 'malzeme' ? <p className="tc-stok-not">Mal kabul için malzemenin kodunu okutun; lot etiketi stoktaki partiyi gösterir.</p>
@@ -41,16 +42,16 @@ export function PanelMalKabul({ kod, kabulEdildi, satir }: { kod: string; kabulE
           <>
             {/* Kabul eden gelen malı kartın ölçüsüyle karşılaştırır; kesit yalnız hammaddede ve ölçü tamken gelir. */}
             {stok.data.kesit && <Suspense fallback={null}><MalzemeKesiti form={stok.data.kesit.form} olcu={stok.data.kesit.olcu} kod={stok.data.ozet.kod} /></Suspense>}
-            <Kabul ozet={stok.data.ozet} {...(satir ? { siparisSatirId: satir.siparisSatirId } : {})} bekleyenAc={setBekleyen} bitti={(belgeId, kopya, metin, belgeNo) => setSon({ belgeId, belgeNo, kopya, metin })} />
+            <Kabul ozet={stok.data.ozet} {...(satir ? { siparisSatirId: satir.siparisSatirId } : {})} bekleyenAc={setBekleyen} bitti={(belgeId, kopya, metin, belgeNo, uyarilar) => setSon({ belgeId, belgeNo, kopya, metin, uyarilar })} />
           </>
         )}
-      {bekleyen && <RafOkut b={bekleyen} kapat={() => setBekleyen(null)} bitti={(belgeId, belgeNo, metin) => { setBekleyen(null); setSon({ belgeId, belgeNo, kopya: kopyaSayisi(bekleyen.ambalajSayisi), metin }); }} />}
+      {bekleyen && <RafOkut b={bekleyen} kapat={() => setBekleyen(null)} bitti={(belgeId, belgeNo, metin, uyarilar) => { setBekleyen(null); setSon({ belgeId, belgeNo, kopya: kopyaSayisi(bekleyen.ambalajSayisi), metin, uyarilar }); }} />}
     </>
   );
 }
 
-function Kabul({ ozet, siparisSatirId, bekleyenAc, bitti }: { ozet: Extract<KodCozCevabi, { tur: 'malzeme' }>['ozet']; siparisSatirId?: number; bekleyenAc: (b: BekleyenGiris) => void; bitti: (belgeId: number, kopya: number, metin: string, belgeNo: string) => void }) {
-  return <HizliMalKabul key={ozet.id} malzeme={ozet} konumId={null} {...(siparisSatirId === undefined ? {} : { siparisSatirId })} bekleyenAc={bekleyenAc} bitti={(belgeId, kopya, belgeNo) => bitti(belgeId, kopya, `${ozet.ad ?? ozet.kod} teslim alındı.`, belgeNo)} />;
+function Kabul({ ozet, siparisSatirId, bekleyenAc, bitti }: { ozet: Extract<KodCozCevabi, { tur: 'malzeme' }>['ozet']; siparisSatirId?: number; bekleyenAc: (b: BekleyenGiris) => void; bitti: (belgeId: number, kopya: number, metin: string, belgeNo: string, uyarilar: readonly string[]) => void }) {
+  return <HizliMalKabul key={ozet.id} malzeme={ozet} konumId={null} {...(siparisSatirId === undefined ? {} : { siparisSatirId })} bekleyenAc={bekleyenAc} bitti={(belgeId, kopya, belgeNo, uyarilar) => bitti(belgeId, kopya, `${ozet.ad ?? ozet.kod} teslim alındı.`, belgeNo, uyarilar)} />;
 }
 
 // Okutulan kodun çözümü ya da (malzemeId verildiyse) kart özeti; ikisi de panelin okuduğu biçimdedir (tur, ozet, kesit).
@@ -67,7 +68,7 @@ function useKabulMalzemesi(kod: string, malzemeId: number | null): { isPending: 
   return { isPending: okut.isPending, isError: okut.isError, error: okut.error, refetch: okut.refetch, data: d === undefined ? undefined : d.tur === 'malzeme' ? { tur: 'malzeme', ozet: d.ozet, kesit: d.kesit } : { tur: 'baska' } };
 }
 
-function RafOkut({ b, kapat, bitti }: { b: BekleyenGiris; kapat: () => void; bitti: (belgeId: number, belgeNo: string, metin: string) => void }) {
+function RafOkut({ b, kapat, bitti }: { b: BekleyenGiris; kapat: () => void; bitti: (belgeId: number, belgeNo: string, metin: string, uyarilar: readonly string[]) => void }) {
   const istemci = useQueryClient();
   const [ileti, setIleti] = useState<string | null>(null);
   const oneri = useQuery({ queryKey: [...anahtarlar.hepsi, 'goz-onerisi', b.malzemeId], queryFn: () => api.get<GozOnerisiCevabi>(`/stok/malzemeler/${b.malzemeId}/goz-onerisi`) });
@@ -76,7 +77,7 @@ function RafOkut({ b, kapat, bitti }: { b: BekleyenGiris; kapat: () => void; bit
       const govde = { ...kabulGovdesi(b, konumId), ...onaylar };
       return belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : korumaliPost<MalKabulCevabi>('/stok/mal-kabul', govde);
     },
-    onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); bitti(c.belge.id, c.belge.no, `${b.ad} × ${b.miktar} rafa girdi (${c.belge.no}).`); },
+    onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); bitti(c.belge.id, c.belge.no, `${b.ad} × ${b.miktar} rafa girdi (${c.belge.no}).`, c.uyarilar ?? []); },
   });
   const gecmis = useOkutmaGecmisi();
   const coz = useMutation({

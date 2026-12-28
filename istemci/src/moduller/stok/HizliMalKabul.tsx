@@ -67,7 +67,7 @@ function SiparisSecimi({ malzemeId, secim, sec }: { malzemeId: number; secim: st
 }
 
 // siparisSatirId (3584): terminalde ekrandaki sipariş satırından açılınca o satır seçili gelir.
-export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSatirId }: { malzeme: OkunanMalzeme; konumId: number | null; siparisSatirId?: number; bekleyenAc: (b: BekleyenGiris) => void; bitti: (belgeId: number, ambalajSayisi: number, belgeNo: string) => void }) {
+export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSatirId }: { malzeme: OkunanMalzeme; konumId: number | null; siparisSatirId?: number; bekleyenAc: (b: BekleyenGiris) => void; bitti: (belgeId: number, ambalajSayisi: number, belgeNo: string, uyarilar: readonly string[]) => void }) {
   const [miktar, setMiktar] = useState('');
   const [siparisMiktari, setSiparisMiktari] = useState('');
   const [parti, setParti] = useState('');
@@ -76,7 +76,7 @@ export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSati
   const [siparis, setSiparis] = useState(siparisSatirId === undefined ? '' : String(siparisSatirId));
   const [getirenSecimi, setGetirenSecimi] = useState<GetirenSecimi | null>(null);
   const ad = malzeme.ad ?? malzeme.kod;
-  const { komut, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then((c) => { bitti(c.belge.id, kopyaSayisi(sayi), c.belge.no); return c; }), `Mal kabul edildi: ${ad}`);
+  const { komut, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then((c) => { bitti(c.belge.id, kopyaSayisi(sayi), c.belge.no, c.uyarilar ?? []); return c; }), `Mal kabul edildi: ${ad}`, undefined, undefined, true);
   // Çift tık tek istek ve tek bildirim (STK-7).
   const kilitli = useGonderimKilidi();
   const giris = (): BekleyenGiris => ({ malzemeId: malzeme.id, ad, miktar, parti, ambalaj, ambalajSayisi: sayi, siparisSatirId: siparis === SIPARISSIZ ? null : Number(siparis), ...(siparisMiktari ? { siparisMiktari } : {}), getiren: gecerliGetiren(getirenSecimi, oneri) });

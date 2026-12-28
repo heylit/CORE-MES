@@ -13,7 +13,7 @@ const kimlikOku = (deger: string): number | null => (deger === '' ? null : Numbe
 function siparistekiMetni(oneri: GetirenOnerisi, secim: GetirenSecimi | null): string | null {
   if (oneri === null) return null;
   if (oneri === 'farkli') return secim === null ? 'Siparişlerde farklı yazıyor; biliyorsanız seçin.' : null;
-  return secim === null || secim.kim === oneri ? 'Siparişten geldi' : `Siparişte: ${GETIREN_ADI[oneri]}`;
+  return secim === null || secim.kim === oneri ? 'Siparişte böyle yazıyor' : `Siparişte: ${GETIREN_ADI[oneri]}`;
 }
 
 // secim null: kişi daha dokunmadı. yazilan: düzeltilen belgedeki araç ve şoför; listede artık yoksa da seçili görünür.
@@ -35,6 +35,10 @@ export function KimGetirdi({ oneri = null, secim, sec, kapali = false, yazilan =
             <span>{GETIREN_ADI[x]}</span>
           </label>
         ))}
+        <label>
+          <input type="radio" name={ad} checked={secim !== null && secim.kim === null} onChange={() => sec({ ...gecerli, kim: null })} />
+          <span>Bilmiyorum</span>
+        </label>
         {not !== null && <p className="tc-stok-not">{not}</p>}
       </fieldset>
       {gecerli.kim === 'biz' && aracSecer && <AracSofor secim={gecerli} sec={sec} kapali={kapali} yazilan={yazilan} />}

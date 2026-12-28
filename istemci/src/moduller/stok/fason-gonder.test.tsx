@@ -148,7 +148,7 @@ describe('5416 gönderim penceresi: kim götürüyor', () => {
   it('onaylı araçtaki kalem planıyla gider; işinden ayrılamıyorsa firma alır göndermez, nedeni yazar', async () => {
     const x = await pencereAc(KALEM, PLANDA({ onayli: true, sofor: { id: 7, ad: 'ORN Şoför A' }, firmaEngeli: 'İş onaylı araçta.' }), { kisi: PLANCI });
     expect(within(x.p).queryByRole('combobox')).toBeNull();
-    expect(x.p.textContent).toContain('Araç: ORN Kamyonet · ORN 01 · Şoför: ORN Şoför A');
+    expect(x.p.textContent).toContain('Araç: ORN 01 · ORN Kamyonet · Şoför: ORN Şoför A');
     expect(x.dugmeler()).toEqual(['Gönder']);
     x.kim('Firma alır');
     expect(x.dugme('Gönder').disabled).toBe(true);

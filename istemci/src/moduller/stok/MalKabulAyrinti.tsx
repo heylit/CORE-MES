@@ -152,7 +152,7 @@ export function MalKabulAyrinti() {
       <Pencere acik={acik} kapat={() => setAcik(false)} baslik={`${belge.no} düzeltmesi`} tur="yan"
         alt={<>
           <Dugme tur="tehlike" simge="trash" yukleniyor={komut.isPending} onClick={() => komut.mutate({ satirlar: [] })}>Belgeyi tamamen iptal et</Dugme>
-          <Dugme tur="birincil" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor) || eksik !== null} onClick={() => komut.mutate({ satirlar: satirlar.map(satirGovdesi), ...(iade && musteri !== null ? { musteriFirmaId: musteri.id } : {}), ...(iade || getirenSecimi === null ? {} : getirenAlanlari(getirenSecimi)) })}>Düzeltme belgesi aç</Dugme>
+          <Dugme tur="birincil" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor) || eksik !== null} onClick={() => komut.mutate({ satirlar: satirlar.map(satirGovdesi), ...(iade && musteri !== null ? { musteriFirmaId: musteri.id } : {}), ...(iade || getirenSecimi === null ? {} : getirenSecimi.kim === null ? { getiren: null } : getirenAlanlari(getirenSecimi)) })}>Düzeltme belgesi aç</Dugme>
         </>}>
         <div className="tc-stok-form">
           <p className="tc-stok-not">Belge değişmez. Eski belgenin bütün hareketleri ters çevrilir ve doğru satırlarla yeni belge açılır. Gelmeyen kalemin miktarını 0 yazın; tamamen iptalde yeni belge satırsız açılır. Eski satırların Logo durumu olduğu gibi kalır.</p>

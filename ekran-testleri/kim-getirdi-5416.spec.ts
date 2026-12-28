@@ -44,7 +44,7 @@ test('5416: siparişteki getiren işaretli gelir, araç ve şoför seçilip onay
   await page.getByRole('button', { name: 'Kabul et' }).first().click();
   const pencere = page.getByRole('dialog', { name: 'Mal kabul' });
   await expect(pencere.getByRole('radio', { name: 'Bizim araç' })).toBeChecked({ timeout: 15_000 });
-  await expect(pencere.getByText('Siparişten geldi')).toBeVisible();
+  await expect(pencere.getByText('Siparişte böyle yazıyor')).toBeVisible();
   await pencere.getByRole('combobox', { name: 'Araç' }).selectOption('1');
   await pencere.getByRole('combobox', { name: 'Şoför' }).selectOption('9');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

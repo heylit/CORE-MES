@@ -86,7 +86,7 @@ describe('kim getirdi ve alma işinin kapanması (gerçek PostgreSQL)', () => {
     await onayla(gun);
     const once = await planOku(gun);
     const c = tamam(await kabul([satir(a, 5)]));
-    assert.match(c.uyarilar?.join(' ') ?? '', /Alma işi onaylı araçta duruyor \(Deneme Araç 1/);
+    assert.match(c.uyarilar?.join(' ') ?? '', /almaya gidecek görünüyor \(Deneme Araç 1.*Sevkiyata haber verin/);
     assert.deepEqual([(await isi(is)).iptal, await duraklar(gun), (await planOku(gun)).surum], [false, [is], once.surum]);
 
     const b = await donus(5), gun2 = yeniGun(), isB = await plana(b.kalemId, gun2);
@@ -235,15 +235,28 @@ describe('kim getirdi ve alma işinin kapanması (gerçek PostgreSQL)', () => {
         await kilitteBekleyenler(o().sahip, pid, 2);
       });
       const [k, p] = await bekleyen!, not = `${String(i)} ${JSON.stringify([k.govde, p.govde]).slice(0, 400)}`;
-      // İş iptali önce yazıldıysa kabul ettiği işi değişmiş bulur; yinelenen kabul geçer.
-      assert.ok(k.durum === 200 || (i === 2 && k.durum === 409), not);
+      assert.equal(k.durum, 200, not);
       assert.ok(p.durum === 200 || p.durum === 409, not);
-      if (k.durum !== 200) tamam(await kabul([satir(a, 5)]));
       assert.equal(await a.yuk.giden(), 0, not);
       const son = await isi(is);
       assert.equal(son.iptal, !(await duraklar(gun)).includes(is) && !(await duraklar(gun, arac2)).includes(is), not);
       assert.equal(await bosIs(), 0, not);
     }
+  });
+
+  test('27: iki kişi aynı malı aynı anda kabul ederse biri yazılır, öteki iptal edilen işi değil firmada parça kalmadığını duyar', async () => {
+    const a = await donus(5), gun = yeniGun(), is = await plana(a.kalemId, gun);
+    let bekleyen: Promise<Cevap<MalKabulCevabi & Hata>[]> | undefined;
+    await o().sahip.tx(async (db) => {
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid FROM sevkiyat_isi WHERE id = $1 FOR UPDATE', [is]))!;
+      bekleyen = Promise.all([kabul([satir(a, 5)]), kabul([satir(a, 5)])]);
+      await kilitteBekleyenler(o().sahip, pid, 2);
+    });
+    const [ilk, son] = (await bekleyen!).toSorted((x, y) => x.durum - y.durum);
+    tamam(ilk!);
+    red(son!, 400, /hepsi döndü/);
+    assert.equal(await a.yuk.giden(), 0);
+    await kapandi(a, is, gun);
   });
 
   test('27: kabul sürerken açılan alma işi görülmeden kapatılmaz; kabul durur, yinelenince iş kapanır', async () => {
