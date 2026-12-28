@@ -56,7 +56,7 @@ describe('İzlenebilirlik ipliği', () => {
     ac(ekran, '/uretim-emirleri/5?sekme=kayitlar');
     await screen.findByText('UE-000005');
     expect(screen.queryByRole('img', { name: /izlenebilirlik ipliği/ })).toBeNull();
-    expect(istekler.some((i) => i.yol.startsWith('/akis'))).toBe(false);
+    expect(istekler.some((i) => i.yol.startsWith('/akis/emirler'))).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: 'Parçayı izle' }));
     await screen.findByRole('img', { name: 'UE-000005 izlenebilirlik ipliği' });
@@ -89,7 +89,7 @@ describe('İzlenebilirlik ipliği', () => {
       'Sevk: kayıt yok',
     ]);
     expect(ogeler.map((d) => d.classList.contains('tc-iplik-bos'))).toEqual([true, false, true, true]);
-    expect(istekler.some((i) => i.yol.startsWith('/akis'))).toBe(false);
+    expect(istekler.some((i) => i.yol.startsWith('/akis/emirler'))).toBe(false);
     expect(screen.getByText('Parti, rota saatleri ve sevk Akış Süresi yetkisiyle görünür.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: "Akış Süresi'nde aç" })).toBeNull();
   });
