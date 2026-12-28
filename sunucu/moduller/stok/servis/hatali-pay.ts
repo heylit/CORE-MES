@@ -66,7 +66,7 @@ export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: num
 
 // Hatalı ayrılırken. Pay yoksa kayıt durmaz: -H stoksuz doğar, neden söylenir ve iz kalır; karar o parçada bugünkü yoldan yürür.
 export async function payAyir(
-  db: Db, g: { kisiId: number; uretimEmriId: number; isEmriId: number; istasyonId: number; adet: number; hataliKaydiId: number | null; hedefEmirId?: number }, kaynak: { id: number; lotNo: string }, hatali: LotUcu,
+  db: Db, g: { kisiId: number; uretimEmriId: number; isEmriId: number; istasyonId: number; adet: number; hataliKaydiId: number | null; hedefEmirId?: number; karar?: 'red' | null }, kaynak: { id: number; lotNo: string }, hatali: LotUcu,
 ): Promise<string | null> {
   const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
   if (konumId === null) return null;
@@ -74,7 +74,7 @@ export async function payAyir(
   if (pay === null) return null;
   if ('kalemler' in pay) {
     // Ayrılan parça artık hatalının işinindir (5247).
-    await payiLotaTasi(db, g.kisiId, hatali, pay.kalemler, { hedefKalite: 'karar_bekliyor', ...(g.hedefEmirId === undefined ? {} : { payKendi: g.hedefEmirId }) });
+    await payiLotaTasi(db, g.kisiId, hatali, pay.kalemler, { hedefKalite: g.karar === 'red' ? 'red' : 'karar_bekliyor', ...(g.hedefEmirId === undefined ? {} : { payKendi: g.hedefEmirId }) });
     return null;
   }
   await denetimYaz(db, {

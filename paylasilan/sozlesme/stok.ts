@@ -1140,6 +1140,8 @@ export const cikisGovdesi = z.object({
   aciklama: bosOlabilir(200),
   // Verilmezse serbest satırdan düşülür; red sevke uyarıyla çıkar, karar bekleyen çıkamaz (147 b).
   kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(),
+  // İşlenmiş (hâlli) parçadan yalnız reddedileni, yalnız fire ile çıkar; ötekiler üretim sayımıyla düşer.
+  statuId: kimlik.nullable().optional(),
   // 2099-5 a: SKT'si geçmiş lotun çıkış onayı; yalnız stok.skt-onayla taşıyan verir.
   sktOnay: z.boolean().optional(),
 });
@@ -2072,6 +2074,8 @@ export const yerdekiStokCevabi = z.object({
     statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi,
     // 4494 D1: satırın emri (partiden ya da 4481 D2 rezerv payından); gönderim bununla yapılır.
     uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(), kapaliIs: kapaliIs.optional(),
+    // 5427: satırdaki hatalı pay, ayrıldığı istasyon başına; miktarın dışındadır ve yalnız o istasyona gönderilir. Kendi istasyonunda gelmez.
+    hatali: z.array(z.object({ istasyonId: z.number().int(), ad: z.string(), miktar: ondalikMetinSemasi })).optional(),
   })),
 });
 export type YerdekiStokCevabi = z.output<typeof yerdekiStokCevabi>;
@@ -2258,8 +2262,12 @@ export const istasyonEtiketleriCevabi = z.object({
 export type IstasyonHataliParcasi = NonNullable<z.output<typeof istasyonEtiketleriCevabi>['hataliParcalar']>[number];
 export type IstasyonEtiketleriCevabi = z.output<typeof istasyonEtiketleriCevabi>;
 // 5349: istasyonda ayrılıp kaliteye teslim edilmemiş hatalılar, hangi işin olursa olsun; iş bitince de listede kalır.
-export const teslimBekleyenHatalilarSorgusu = z.object({ istasyonId: kimlik });
-export const teslimBekleyenHatalilarCevabi = z.object({ hataliParcalar: istasyonEtiketleriCevabi.shape.hataliParcalar.unwrap() });
+// hepsi: kaliteye yolda ya da kalitede kararını bekleyenler de gelir.
+export const teslimBekleyenHatalilarSorgusu = z.object({ istasyonId: kimlik, hepsi: z.literal('1').optional() });
+export const teslimBekleyenHatalilarCevabi = z.object({
+  hataliParcalar: z.array(istasyonEtiketleriCevabi.shape.hataliParcalar.unwrap().element.extend({ adimAd: z.string().nullable().optional(), urunAd: z.string().nullable().optional() })),
+});
+export type BekleyenHatali = z.output<typeof teslimBekleyenHatalilarCevabi>['hataliParcalar'][number];
 export type TeslimBekleyenHatalilarCevabi = z.output<typeof teslimBekleyenHatalilarCevabi>;
 export const sepettenCekGovdesi = z.object({
   istasyonId: kimlik, kaynakIstasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), miktar: miktarSemasi,

@@ -41,11 +41,13 @@ import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { konumunAcikEtiketleri } from './etiket-payi.ts';
+import { hataliyiKoru, hatalisiDusulmus, type HataliDenetimi, type SatirHatalisi } from './hatali-koruma.ts';
 import { istasyondakiHatalilar, teslimBekleyenHatalilar } from './hatali-parcalar.ts';
 import { islenmisParcaNedeni } from './islenmis-parca.ts';
 import { kartSiradakileri, lotunSiradakisi } from './kart-siradaki.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
+import type { HataliEylem } from '../hatali-koruma-kurallar.ts';
 import { hataliTeslimininKaydi } from '../hatali-pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
@@ -315,7 +317,8 @@ export async function sepetSatiriSil(db: Db, kisiId: number, id: number): Promis
 
 // ---- Teslim (DEP-40, DEP-41): bütün satırlar tek işlemde; bir satır karşılanamazsa hiçbiri yazılmaz -----------------------
 interface Ayirma { satirId: number; malzemeId: number; konumId: number; partiId: number | null; partiSecimi: 'kisi' | 'tek_parti' | 'en_eski' | null; miktar: string; onayliEksi: boolean }
-async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean, islem: IslenmisParcaIslemi): Promise<{ satirIdler: number[]; ayirmalar: Ayirma[] }> {
+async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean, islem: IslenmisParcaIslemi, hedefi: (satirId: number) => number | null = () => null): Promise<{ satirIdler: number[]; ayirmalar: Ayirma[] }> {
+  const eylem: HataliEylem = islem === 'cikis' ? 'çıkarılamaz' : 'taşınamaz';
   const satirlar = await sorgular.sepetSatirlari(db, kisiId, true);
   if (satirlar.length === 0) throw gecersiz('Sepet boş.');
   const satirinki = new Map<number, Ayirma[]>(satirlar.map((s) => [s.id, []]));
@@ -351,6 +354,7 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean, islem: Isle
     const mevcut = binde((await sorgular.bakiyeKilitle(db, s.malzemeId, s.kaynakKonumId, s.partiId))?.miktar ?? '0');
     const kalan = mevcut - (ayrilan.get(anahtar(yer)) ?? 0n), yeterli = kalan >= binde(s.miktar);
     await yoldakiEngeli(s.malzemeId, s.kaynakKonumKod ?? '', kalan, await yoldaki(yer), s.miktar);
+    await hataliyiKoru(db, { ...yer, statuId: null, kaliteDurumu: 'serbest' }, (ayrilan.get(anahtar(yer)) ?? 0n) + binde(s.miktar), eylem, hedefi(s.id));
     await eksiKaliteDenetle(db, yer, bindenMetin(kalan), s.miktar, islem);
     if (!yeterli) yetmeyen.set(anahtar(yer), { malzemeId: s.malzemeId, mevcut });
     ayir({ satirId: s.id, ...yer, partiSecimi: s.partiId === null ? null : 'kisi', miktar: bindenMetin(binde(s.miktar)), onayliEksi: !yeterli });
@@ -363,13 +367,17 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean, islem: Isle
     for (const x of kullanilabilir) await yoldaki(x);
     const oner = (miktarOf: (x: BakiyeHam) => string, istenen = s.miktar) => cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: miktarOf(x), ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), istenen, sktBugun());
     const kalani = (x: BakiyeHam): bigint => binde(x.miktar) - (ayrilan.get(anahtar(x)) ?? 0n);
-    const o = oner((x) => bindenMetin(kalani(x) - (yolda.get(anahtar(x)) ?? 0n)));
+    const hatalisi = new Map((await hatalisiDusulmus(db, kullanilabilir)).map((x) => [x.id, x.hatali.reduce((t, h) => t + h.miktar, 0n)]));
+    const o = oner((x) => bindenMetin(kalani(x) - (yolda.get(anahtar(x)) ?? 0n) - (hatalisi.get(x.id) ?? 0n)));
     if (!o.yeterli) {
       // Öneriye girmeyen lotun (son kullanma tarihi geçmiş) yoldası eksiğin nedeni değildir.
       const onerilebilir = new Set(oner((x) => x.miktar, bindenMetin(b.reduce((t, x) => t + (binde(x.miktar) > 0n ? binde(x.miktar) : 0n), 0n))).oneriler.map((x) => x.bakiyeId));
       const tutulan = kullanilabilir.filter((x) => onerilebilir.has(x.id) && (yolda.get(anahtar(x)) ?? 0n) > 0n);
       await yoldakiEngeli(s.malzemeId, [...new Set(tutulan.map((x) => x.konumKod))].join(', '), binde(o.mevcut) + tutulan.reduce((t, x) => t + yolda.get(anahtar(x))!, 0n),
         tutulan.reduce((t, x) => t + yolda.get(anahtar(x))!, 0n), s.miktar);
+      for (const x of kullanilabilir) {
+        if (onerilebilir.has(x.id) && (hatalisi.get(x.id) ?? 0n) > 0n) await hataliyiKoru(db, x, binde(x.miktar), eylem, null);
+      }
     }
     let kalan = binde(s.miktar);
     for (const x of o.oneriler) { ayir({ satirId: s.id, malzemeId: s.malzemeId, konumId: x.konumId, partiId: x.partiId, partiSecimi: x.partiId === null ? null : 'en_eski', miktar: x.miktar, onayliEksi: false }); kalan -= binde(x.miktar); }
@@ -400,9 +408,9 @@ async function fisOzetiCevir(db: Db, f: sorgular.FisHam): Promise<FisOzeti> {
 export async function teslimEt(db: Db, kisiId: number, g: TeslimKomutu): Promise<SepetTeslimCevabi> {
   const satirHedefi = new Map((g.satirHedefleri ?? []).map((x) => [Number(x.satirId), Number(x.hedefKonumId)]));
   for (const h of new Set([...satirHedefi.values(), ...(g.hedefKonumId === undefined ? [] : [Number(g.hedefKonumId)])])) await elleHedefKonumu(db, h, 'hedefKonumId');
-  const { satirIdler, ayirmalar } = await sepetiAyir(db, kisiId, g.eksiOnay === true, 'gonderme');
-  if ([...satirHedefi.keys()].some((id) => !satirIdler.includes(id))) throw dogrulama('Sepet satırı bulunamadı; sayfayı yenileyin.', 'satirHedefleri');
   const hedefi = (satirId: number): number | null => satirHedefi.get(satirId) ?? (g.hedefKonumId === undefined ? null : Number(g.hedefKonumId));
+  const { satirIdler, ayirmalar } = await sepetiAyir(db, kisiId, g.eksiOnay === true, 'gonderme', hedefi);
+  if ([...satirHedefi.keys()].some((id) => !satirIdler.includes(id))) throw dogrulama('Sepet satırı bulunamadı; sayfayı yenileyin.', 'satirHedefleri');
   if (satirIdler.some((id) => hedefi(id) === null)) throw dogrulama('Her satırın teslim yerini seçin.', 'hedefKonumId');
   await siraliKilitle(db, ...ayirmalar.flatMap((a) => [a, { ...a, konumId: hedefi(a.satirId)! }]));
   return korumali(async () => {
@@ -746,6 +754,7 @@ export async function istekTeslimEt(db: Db, k: Kullanici, id: number, g: IstekTe
       await siraliKilitle(db, { malzemeId: i.malzemeId, konumId: kaynak.id, partiId, statuId }, { malzemeId: i.malzemeId, konumId: hedef, partiId, statuId });
       const b = await sorgular.bakiyeKilitle(db, i.malzemeId, kaynak.id, partiId, statuId);
       if (binde(b?.miktar ?? '0') < binde(miktar)) throw dogrulama(`Konumda yeterli stok yok (mevcut ${bindenMetin(binde(b?.miktar ?? '0'))}).`, 'karsilanan');
+      await hataliyiKoru(db, { malzemeId: i.malzemeId, konumId: kaynak.id, partiId, statuId, kaliteDurumu: 'serbest' }, binde(miktar), 'verilemez', hedef);
       if (i.uretimEmriId !== null) await rezerveyiAsmasin(db, i.malzemeId, statuId, i.uretimEmriId, binde(miktar), { yerDegistirir: veris });
       if (hazir === null) acilan = await emreKartiSagla(db, k.id, { uretimEmriId: i.uretimEmriId, partiId, malzemeId: i.malzemeId });
       else ({ partiId, kart: acilan } = await verisPartisi(db, k.id, hazir, veris));
@@ -1073,7 +1082,7 @@ export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCe
 }
 // Kaynak satırı kilitlenir: eşzamanlı iki gönderim aynı serbest miktarı ikisi birden ayıramaz.
 export async function serbestDenetle(
-  db: Db, malzemeId: number, konumId: number, partiId: number | null, statuId: number | null, miktar: string, eylem: string, kalite: KaliteDurumu = 'serbest', uretimEmriId: number | null = null,
+  db: Db, malzemeId: number, konumId: number, partiId: number | null, statuId: number | null, miktar: string, eylem: HataliEylem, hatali: HataliDenetimi, kalite: KaliteDurumu = 'serbest', uretimEmriId: number | null = null,
 ): Promise<void> {
   const b = await sorgular.bakiyeKilitle(db, malzemeId, konumId, partiId, statuId, kalite);
   const engel = serbestMiktarEngeli(b?.miktar ?? '0', await sorgular.yoldaAyrilan(db, malzemeId, konumId, partiId, statuId, kalite), miktar, eylem);
@@ -1085,6 +1094,7 @@ export async function serbestDenetle(
     if (ortulu > 0n) throw dogrulama(serbestMiktarEngeli(bindenMetin(ortulu), '0', miktar, eylem)!, 'miktar');
   }
   if (engel) throw dogrulama(engel, 'miktar');
+  if (hatali !== 'serbest') await hataliyiKoru(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu: kalite }, binde(miktar), eylem, hatali.hedefKonumId);
 }
 // Gönderilecek yerdeki stok: istasyon kişinin kapsamında olmalı, depo konumu depo işlemi ister (gönderimle aynı kural).
 export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promise<YerdekiStokCevabi> {
@@ -1100,14 +1110,18 @@ export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promis
   }
   if (konumId === null) return { satirlar: [] };
   const bolum = await ortuluPaylarla(db, konumId, await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId))));
-  const b = 'istasyonId' in yer ? bolum : await kapaliIslerinHammaddesiyle(db, await birakanaGore(db, bolum));
+  const b = 'istasyonId' in yer ? await hatalisiDusulmus(db, bolum) : await kapaliIslerinHammaddesiyle(db, await hatalisiDusulmus(db, await birakanaGore(db, bolum)));
+  // Payı başka istasyonda ayrılmış hatalı oraya dönebilsin diye hepsi hatalı olan satır da gelir; kendi istasyonunda kaliteye teslim edilir.
+  const donebilen = (x: (typeof b)[number]): SatirHatalisi[] => x.hatali.filter((h) => h.istasyonId !== null && h.konumId !== konumId);
+  const istasyonAdi = await istasyonAdlari(db, [...new Set(b.flatMap((x) => donebilen(x).map((h) => h.istasyonId!)))]);
   const kartlar = await malzemeOzetleri(db, [...new Set(b.map((x) => x.malzemeId))]);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   return {
-    satirlar: b.filter((x) => binde(x.miktar) > 0n).map((x) => {
-      const m = kartlar.get(x.malzemeId);
+    satirlar: b.filter((x) => binde(x.miktar) > 0n || donebilen(x).length > 0).map((x) => {
+      const m = kartlar.get(x.malzemeId), hatali = donebilen(x).map((h) => ({ istasyonId: h.istasyonId!, ad: istasyonAdi.get(h.istasyonId!) ?? '', miktar: ucHane(h.miktar) }));
       return { malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
-        kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(x.rezervPayi ? { rezervPayi: true } : {}), ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}) };
+        kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(x.rezervPayi ? { rezervPayi: true } : {}), ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}),
+        ...(hatali.length === 0 ? {} : { hatali }) };
     }),
   };
 }
@@ -1177,12 +1191,14 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     }]));
   };
   const alinir = (y: OkutYeri): boolean => (y.tur === 'istasyon' ? y.istasyonId !== null && istasyonlar.has(y.istasyonId) : depocu || y.tur === 'ara_alan');
+  // Hepsi hatalı satır yalnız gönderme penceresinde seçilir; okutulan yerin içeriği alınabilecek olandır.
+  const icerik = async (yer: TeslimYeri): Promise<YerdekiStokCevabi['satirlar']> => (await yerdekiStok(db, k, yer)).satirlar.filter((x) => binde(x.miktar) > 0n);
   const yerCevabi = async (kod: string): Promise<OkutCozCevabi | null> => {
     const satir = await sorgular.konumKoduyla(db, kod);
     const yer = satir === null ? undefined : (await yerOku([satir.id])).get(satir.id);
     if (yer === undefined) return null;
     if (!alinir(yer)) return { tur: 'yer', yer, satirlar: null };
-    return { tur: 'yer', yer, satirlar: (await yerdekiStok(db, k, yer.istasyonId === null ? { konumId: yer.konumId } : { istasyonId: yer.istasyonId })).satirlar };
+    return { tur: 'yer', yer, satirlar: await icerik(yer.istasyonId === null ? { konumId: yer.konumId } : { istasyonId: yer.istasyonId }) };
   };
   // Serbest miktar okutulan bakiyelerden tek seferde çıkar: yerler ve yoldaki ayrılanlar topluca okunur, yer başına sorgu atılmaz.
   const malzemeCevabi = async (malzemeId: number, parti: { id: number; etiket: string; uretimEmriId: number | null } | null, bakiyeler: BakiyeHam[], kartPayi: KartPayiOku | null = null): Promise<OkutCozCevabi | null> => {
@@ -1190,7 +1206,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     if (!o) return null;
     const dolu = bakiyeler.filter((b) => b.malzemeId === malzemeId && (parti === null || b.partiId === parti.id) && binde(b.miktar) > 0n);
     const yerHaritasi = await yerOku(dolu.map((b) => b.konumId));
-    const alinanlar = dolu.filter((b) => { const y = yerHaritasi.get(b.konumId); return y !== undefined && alinir(y); });
+    const alinanlar = await hatalisiDusulmus(db, dolu.filter((b) => { const y = yerHaritasi.get(b.konumId); return y !== undefined && alinir(y); }));
     const yolda = await sorgular.konumlardakiYoldaAyrilanlar(db, malzemeId, [...new Set(alinanlar.map((b) => b.konumId))]);
     const nolar = await emirNoHaritasi(db, alinanlar.map((b) => b.uretimEmriId));
     const yerler: Extract<OkutCozCevabi, { tur: 'malzeme' }>['yerler'] = [];
@@ -1322,7 +1338,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         const yerler = await yerOku(gozler.map((g) => g.konumId));
         const icerikli: Extract<OkutCozCevabi, { tur: 'raf' }>['gozler'] = [];
         for (const y of gozler.flatMap((g) => yerler.get(g.konumId) ?? [])) {
-          icerikli.push({ ...y, satirlar: alinir(y) ? (await yerdekiStok(db, k, { konumId: y.konumId })).satirlar : null });
+          icerikli.push({ ...y, satirlar: alinir(y) ? await icerik({ konumId: y.konumId }) : null });
         }
         bulunan = { tur: 'raf', raf, gozler: icerikli };
       }
@@ -1457,7 +1473,8 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   const istasyon = { id: ist.id, kod: ist.kod, ad: ist.ad };
   const emirler = await istasyonEmirleri(db, ist.id, bellek);
   if (konumId === null) return { cevap: { istasyon, emirler, satirlar: [] }, sonuclar: [], islenmemisler: [], konumId };
-  const b = await ortuluPaylarla(db, konumId, await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId))));
+  const b = (await hatalisiDusulmus(db, await ortuluPaylarla(db, konumId, await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId))))))
+    .filter((x) => x.hatali.length === 0 || binde(x.miktar) > 0n || binde(x.yolda) > 0n);
   const etiketler = await emirleriyle(db, await konumunAcikEtiketleri(db, konumId));
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   const sepettekiEmirler = [...new Set(b.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
@@ -1638,11 +1655,11 @@ async function katildigiEmrinSatirlari(db: Db, satirlar: readonly IstasyonSepeti
   return sonuc;
 }
 // 5349: istasyonda durup kaliteye teslim edilmemiş hatalılar; iş açık olmasa da sorulur. Kapsam istasyon sepetleriyle aynıdır.
-export async function istasyonunTeslimsizHatalilari(db: Db, k: Kullanici, istasyonId: number): Promise<TeslimBekleyenHatalilarCevabi> {
+export async function istasyonunTeslimsizHatalilari(db: Db, k: Kullanici, istasyonId: number, hepsi = false): Promise<TeslimBekleyenHatalilarCevabi> {
   const ist = await istasyonGetir(db, istasyonId);
   if (!ist) throw bulunamadi('İstasyon bulunamadı.');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
-  return { hataliParcalar: await teslimBekleyenHatalilar(db, ist.id) };
+  return { hataliParcalar: await teslimBekleyenHatalilar(db, ist.id, hepsi) };
 }
 // 4569: terminalin Etiketler penceresi; kapsam istasyon sepetleriyle aynıdır. Üretim etiketi ile teslim etiketi tek listede, yeni önce.
 export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: number, uretimEmriId: number): Promise<IstasyonEtiketleriCevabi> {
@@ -1692,15 +1709,17 @@ export async function sepettenCek(db: Db, k: Kullanici, g: SepettenCekGovdesi): 
   const partiId = g.partiId === null ? null : Number(g.partiId);
   const statuId = g.statuId === null ? null : Number(g.statuId);
   const kaliteDurumu = g.kaliteDurumu ?? 'serbest';
+  const kaynak = await istasyonKonumuBul(db, kaynakIstasyonId, 'kaynakIstasyonId');
+  const hedef = await istasyonKonumuBul(db, istasyonId, 'istasyonId');
+  // Hatalının payı listede görünmez; "sepette yok" demeden önce neden söylenir.
+  await hataliyiKoru(db, { malzemeId: Number(g.malzemeId), konumId: kaynak, partiId, statuId, kaliteDurumu }, binde(g.miktar), 'çekilemez', hedef);
   const x = (await gelecekSepet(db, k, istasyonId)).satirlar.find((s) => s.kaynak.id === kaynakIstasyonId && s.malzemeId === Number(g.malzemeId)
     && s.partiId === partiId && s.statuId === statuId && (s.kaliteDurumu ?? 'serbest') === kaliteDurumu && (g.uretimEmriId === undefined || s.uretimEmriId === (g.uretimEmriId === null ? null : Number(g.uretimEmriId))));
   if (!x) throw dogrulama('Bu parça önceki istasyonun sepetinde yok ya da sonraki adımı bu istasyon değil.', 'malzemeId');
   if (binde(g.miktar) > binde(x.miktar)) throw dogrulama(`Sepette ${bindenMetin(binde(x.miktar))} var; fazlası çekilemez.`, 'miktar');
-  const kaynak = await istasyonKonumuBul(db, kaynakIstasyonId, 'kaynakIstasyonId');
-  const hedef = await istasyonKonumuBul(db, istasyonId, 'istasyonId');
   const miktar = bindenMetin(binde(g.miktar));
   const id = await korumali(async () => {
-    await serbestDenetle(db, x.malzemeId, kaynak, partiId, statuId, miktar, 'çekilemez', kaliteDurumu, x.uretimEmriId);
+    await serbestDenetle(db, x.malzemeId, kaynak, partiId, statuId, miktar, 'çekilemez', { hedefKonumId: hedef }, kaliteDurumu, x.uretimEmriId);
     if (x.uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId: x.malzemeId, konumId: kaynak, partiId, statuId, kalite: kaliteDurumu, miktar: binde(miktar), uretimEmriId: x.uretimEmriId });
     if (x.uretimEmriId !== null) await rezerveyiAsmasin(db, x.malzemeId, statuId, x.uretimEmriId, binde(miktar), { yerDegistirir: { konumId: kaynak, partiId, kalite: kaliteDurumu } });
     if (x.kapaliIs && x.uretimEmriId !== null && (await kapaliEmrinPayi(db, x.malzemeId, statuId ?? 0, x.uretimEmriId, { konumId: kaynak, partiId, kalite: kaliteDurumu }) ?? 0n) < binde(miktar)) throw dogrulama('Bu işin eksiği az önce kapandı; sayfayı yenileyin.', 'miktar');
@@ -1727,8 +1746,8 @@ async function malzemeninIstasyonlari(db: Db, malzemeId: number, partiId?: numbe
     const i = u.aktif && u.istasyonId !== null ? ist.get(u.istasyonId) : undefined;
     if (!i) continue;
     const toplam = new Map<number | null, bigint>();
-    for (const x of await konumdakiSerbest(db, u.konumId)) {
-      if (x.malzemeId === malzemeId && x.kaliteDurumu === 'serbest' && (partiId === undefined || x.partiId === partiId)) toplam.set(x.statuId, (toplam.get(x.statuId) ?? 0n) + binde(x.miktar));
+    for (const x of await hatalisiDusulmus(db, (await konumdakiSerbest(db, u.konumId)).filter((y) => y.malzemeId === malzemeId))) {
+      if (x.kaliteDurumu === 'serbest' && (partiId === undefined || x.partiId === partiId)) toplam.set(x.statuId, (toplam.get(x.statuId) ?? 0n) + binde(x.miktar));
     }
     for (const [statuId, m] of toplam) if (m > 0n) sonuc.push({ istasyonId: i.id, kod: i.kod, ad: i.ad, statuId, miktar: bindenMetin(m) });
   }
@@ -1778,7 +1797,7 @@ async function istegiKabulEt(db: Db, k: Kullanici, id: number, g: IstekKabulGovd
   const teslimId = await korumali(async () => {
     const veris = { uretimEmriId: i.uretimEmriId, malzemeId: i.malzemeId, partiId, statuId, kalite: 'serbest' as const, konumId: kaynak, miktar: binde(miktar) };
     const hazir = await verisHazirla(db, k.id, veris);
-    await serbestDenetle(db, i.malzemeId, kaynak, partiId, statuId, miktar, 'gönderilemez', 'serbest', i.uretimEmriId);
+    await serbestDenetle(db, i.malzemeId, kaynak, partiId, statuId, miktar, 'gönderilemez', { hedefKonumId: hedef }, 'serbest', i.uretimEmriId);
     if (i.uretimEmriId !== null) await rezerveyiAsmasin(db, i.malzemeId, statuId, i.uretimEmriId, binde(miktar), { yerDegistirir: veris });
     const baskasinin = await baskaIstenEksilen(db, soru, { ...veris, kaliteDurumu: veris.kalite, hedefKonumId: hedef });
     if (hazir === null) acilan = await almadaKartiSagla(db, k.id, { uretimEmriId: i.uretimEmriId, partiId, statuId, malzemeId: i.malzemeId }, 'partiId');
@@ -1834,7 +1853,7 @@ async function okutarakAlinacak(db: Db, kod: string, yerKodu: string) {
 // Şartlı kabul edilen parça okutarak alınmaz (yalnız serbest); yerinde yalnız o varsa "0 var" yerine nedeni ve alınacağı yol söylenir.
 export const SARTLI_OKUTULMAZ = 'Burada yalnız şartlı kabul edilmiş parça var; okutarak alınmaz, işin Teslim al listesinden alın.';
 async function okutulanSerbest(db: Db, konumId: number, m: { malzemeId: number; partiId: number | null }): Promise<BakiyeHam[]> {
-  const satirlar = (await ortuluPaylarla(db, konumId, await konumdakiSerbest(db, konumId))).filter((x) => x.malzemeId === m.malzemeId && (m.partiId === null || x.partiId === m.partiId) && binde(x.miktar) > 0n);
+  const satirlar = (await hatalisiDusulmus(db, await ortuluPaylarla(db, konumId, await konumdakiSerbest(db, konumId)))).filter((x) => x.malzemeId === m.malzemeId && (m.partiId === null || x.partiId === m.partiId) && binde(x.miktar) > 0n);
   const serbest = satirlar.filter((x) => x.kaliteDurumu === 'serbest');
   if (serbest.length === 0 && satirlar.some((x) => x.kaliteDurumu === 'sartli')) throw dogrulama(SARTLI_OKUTULMAZ, 'kod');
   return serbest;
@@ -1892,7 +1911,7 @@ async function okutulaniAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi, soru: Bas
     const hazir = await verisHazirla(db, k.id, veris);
     // Aynı okutmanın ikincisi emir kilidini bekledikten sonra birincinin kaydını bulur.
     if (hazir !== null && await sorgular.teslimKaynaktan(db, kaynakKimligi)) return null;
-    await serbestDenetle(db, m.malzemeId, yer.konumId, partiId, statuId, miktar, 'alınamaz', 'serbest', uretimEmriId);
+    await serbestDenetle(db, m.malzemeId, yer.konumId, partiId, statuId, miktar, 'alınamaz', { hedefKonumId: hedef }, 'serbest', uretimEmriId);
     if (uretimEmriId !== null && uretimEmriId !== partiEmriId) await alinabilirEmir(db, uretimEmriId, veris);
     if (uretimEmriId !== null) await rezerveyiAsmasin(db, m.malzemeId, statuId, uretimEmriId, binde(miktar), { yerDegistirir: veris });
     const baskasinin = await baskaIstenEksilen(db, soru, { ...veris, kaliteDurumu: veris.kalite, hedefKonumId: hedef });
@@ -1929,18 +1948,22 @@ async function kartinKendiSatirlari(db: Db, kartId: number): Promise<sorgular.Ka
     return p.pay + p.yolda <= 0n ? [] : [{ ...x, miktar: ucHane(p.pay + p.yolda), yolda: ucHane(p.yolda) }];
   });
 }
-// Kartın satırları (Soru 128). Alınabilir: kalitesi serbest, ayrılmış, yolda ve fason konumunda değil; yoldaki düşülür.
+const KARTLA_ALINMAZ = new Set<string>([...AYRILMIS_KONUM_TURLERI, 'yolda', 'fason']);
+const yoldakisiz = (x: { kaliteDurumu: KaliteDurumu; konumTur: string; miktar: string; yolda: string }): bigint => {
+  const kalan = binde(x.miktar) - binde(x.yolda);
+  return x.kaliteDurumu === 'serbest' && !KARTLA_ALINMAZ.has(x.konumTur) && kalan > 0n ? kalan : 0n;
+};
+// Kartın satırları (Soru 128). Alınabilir: kalitesi serbest, ayrılmış, yolda ve fason konumunda değil; yoldaki ve hatalı düşülür.
 export async function refakatKartSatirlari(db: Db, kartId: number): Promise<RefakatKartSatiri[]> {
   const satirlar = await kartinKendiSatirlari(db, kartId);
   const kartlar = await malzemeOzetleri(db, [...new Set(satirlar.map((x) => x.malzemeId))]);
-  const kapali = new Set<string>([...AYRILMIS_KONUM_TURLERI, 'yolda', 'fason']);
-  return satirlar.map((x) => {
+  const hatalisi = (await hatalisiDusulmus(db, satirlar.map((x) => ({ ...x, uretimEmriId: null })))).map((x) => x.hatali.reduce((t, h) => t + h.miktar, 0n));
+  return satirlar.map((x, n) => {
     const m = kartlar.get(x.malzemeId);
-    const kalan = binde(x.miktar) - binde(x.yolda);
-    const alinabilir = x.kaliteDurumu === 'serbest' && !kapali.has(x.konumTur) && kalan > 0n ? kalan : 0n;
+    const kalan = yoldakisiz(x) - hatalisi[n]!;
     return {
       konumId: x.konumId, konumKod: x.konumKod, konumAd: x.konumAd, konumTur: x.konumTur, istasyonId: x.istasyonId, malzemeId: x.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
-      birim: m?.birim ?? null, partiId: x.partiId, partiEtiketi: x.lotNo, statuId: x.statuId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, yolda: x.yolda, alinabilir: bindenMetin(alinabilir),
+      birim: m?.birim ?? null, partiId: x.partiId, partiEtiketi: x.lotNo, statuId: x.statuId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, yolda: x.yolda, alinabilir: bindenMetin(kalan > 0n ? kalan : 0n),
     };
   });
 }
@@ -1958,15 +1981,17 @@ export async function kartlaAl(db: Db, k: Kullanici, id: number, g: KartlaAlGovd
   const satir = (await refakatKartSatirlari(db, r.id)).find((x) => x.konumId === Number(g.konumId) && x.partiId === partiId && x.statuId === statuId && x.kaliteDurumu === 'serbest');
   if (!satir) throw dogrulama('Kartın bu satırı yok ya da kalitesi serbest değil.', 'konumId');
   const miktar = bindenMetin(binde(g.miktar));
-  if (binde(miktar) > binde(satir.alinabilir)) throw dogrulama(`Bu satırdan en çok ${bindenMetin(binde(satir.alinabilir))} alınır.`, 'miktar');
   const hedefIstasyon = await istasyonGetir(db, Number(g.istasyonId));
   if (!hedefIstasyon || !hedefIstasyon.aktif) throw dogrulama('İstasyon bulunamadı ya da pasif.', 'istasyonId');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), hedefIstasyon.isMerkeziId);
   if (satir.istasyonId === hedefIstasyon.id) throw dogrulama('Malzeme zaten bu istasyonda.', 'istasyonId');
   const hedef = await istasyonKonumuBul(db, hedefIstasyon.id, 'istasyonId');
+  // Hatalının kendi istasyonu onu da alır; başkasına yazılan sayı, "Bu satırdan en çok" değil hatalıyı söyleyen iletidir.
+  if (yoldakisiz(satir) > 0n) await hataliyiKoru(db, { malzemeId: satir.malzemeId, konumId: satir.konumId, partiId, statuId, kaliteDurumu: 'serbest' }, binde(miktar), 'alınamaz', hedef);
+  if (binde(miktar) > yoldakisiz(satir)) throw dogrulama(`Bu satırdan en çok ${bindenMetin(yoldakisiz(satir))} alınır.`, 'miktar');
   const sure = await itirazSuresi(db, satir.istasyonId ?? hedefIstasyon.id);
   const tid = await korumali(async () => {
-    await serbestDenetle(db, satir.malzemeId, satir.konumId, partiId, statuId, miktar, 'alınamaz');
+    await serbestDenetle(db, satir.malzemeId, satir.konumId, partiId, statuId, miktar, 'alınamaz', { hedefKonumId: hedef });
     await rezerveyiAsmasin(db, satir.malzemeId, statuId, r.uretimEmriId, binde(miktar), { yerDegistirir: { konumId: satir.konumId, partiId, kalite: 'serbest' } });
     if (numarasizLotluKart(r) && partiId === r.partiId) await kartPayiniDenetle(db, r, { konumId: satir.konumId, statuId, kaliteDurumu: 'serbest' }, binde(miktar));
     return teslimYaz(db, {

@@ -352,7 +352,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
       if (ek.ustEmirler.length > 0) await ustleriPaylas(db, uretimEmriId);
       const hazir = await verisHazirla(db, k.id, veris);
       await ustPayiKilidi(db, uretimEmriId, ek.ustEmirler);
-      await serbestDenetle(db, malzemeId, kaynak.konumId, a.partiId, statuId, miktar, 'alınamaz');
+      await serbestDenetle(db, malzemeId, kaynak.konumId, a.partiId, statuId, miktar, 'alınamaz', { hedefKonumId: hedef });
       if (ek.ustEmirler.length > 0) {
         await sorgular.rezerveKilidi(db, malzemeId);
         await ustPayiniGecir(db, { uretimEmriId, isEmriId, kisiId: k.id }, [{ malzemeId, statuId, miktar: eksik }]);
