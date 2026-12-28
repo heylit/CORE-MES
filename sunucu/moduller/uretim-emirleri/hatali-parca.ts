@@ -15,13 +15,14 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
-  adimAciklari, adimlariKoy, bekleyeniSil, birlesmeyiKaydir, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimaGiren, adimAciklari, adimlariKoy, bekleyeniSil, birlesmeyiKaydir, bolmeDurumu, fasonaGidenleKoru, fasonOzeti, gkkHesabi, hataliDurdu, hataliKolAyir, kararBeklerkenDenetle, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
+import type { KararOncesiIslem } from './kurallar.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, ayrilanKaliteninMetni, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK, HATALI_KURULDA,
   HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, hataliPayIletisi, hataliPayi, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_REWORK_ADIMI, HATALI_SAYILMAMIS, HATALI_TESLIM_KARARLI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, kokOpNolari, kolOpNolari, calismaDurumu, hataliIhlali, hataliSayilmayanDagit, hataliSayilmayanIletisi, hataliSayilmayanPayi,
-  gorulenAdetIhlali, KISMI_ADET, KISMI_BEKLENEN, KISMI_REWORK_ADIMI, kismiKararIhlali, kismiKolKaynagi, sayilmayanBol, hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
+  gorulenAdetIhlali, KISMI_ADET, KISMI_BEKLENEN, KISMI_REWORK_ADIMI, kismiKararIhlali, kismiKolKaynagi, sayilmayanBol, hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kararBekleyenAdimlar, kararOncesiIslemIhlali, KURULDAKI_KARARI_GERI_CEK, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { kurulBekleyenler, kurulOnayiniDenetle, kurulReddetti, type HataliKurulBeklemesi } from './hatali-kurul.ts';
 import { adimLotlari } from './lot-siniri.ts';
@@ -218,6 +219,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     if (firma === FIRMA_HATALISI_GKK_DISI) throw dogrulama(firma, 'hurdaNedeniKodu');
     if (firma !== null) throw cakisma(firma);
   }
+  await kararBeklerkenDenetle(db, emirId, adim.id, 'say', g.saglamdan === true ? 0 : g.adet);
   const dususUyarisi = ayrilandan !== undefined ? await ayrilandan.dus() : g.saglamdan === true ? await sayimdanDus(db, kisiId, emirId, { ...adim, istasyonId: adim.istasyonId }, g, makineId, duzeltebilir) : null;
   const acik = (await adimAciklari(db, hepsi, [adim])).get(adim.id);
   const sayilmayanAdet = acik === undefined ? 0 : hataliSayilmayanPayi({ giren: acik.giren, tuketim: acik.tuketim, adet: g.adet, sayimdan: g.saglamdan === true });
@@ -408,7 +410,33 @@ async function kilitliHatali(db: Db, hedefEmirId: number, kayitId: number, karar
   const arsivde = hedef !== null && kok !== null && hataliArsivdeMi(hedef, kok, (await s.kapanisBul(db, kok.id)) !== null);
   const ihlal = hataliKarariIhlali(kayit, kalite, hedef, arsivde ? karar : null);
   if (ihlal !== null || kalite === null || hedef === null) throw cakisma(ihlal ?? HATALI_KAYIT_YOK);
+  if (!arsivde) await kararOncesiniDenetle(db, kayit, karar);
   return { kayit, hedef, kalite, arsivde };
+}
+
+// 5458: karar gelmeden işlenmiş parça varken yalnız Rework geçer (kurallar.ts kararOncesiIslemIhlali). Hedef emrin kilidi altında okunur: sayım ve
+// başlatma da onu kilitler. Arşivde sayım düzeltilemediğinden sorulmaz.
+async function kararOncesiniDenetle(db: Db, kayit: HataliKaydiSatiri, karar: HataliKarari): Promise<void> {
+  if (karar === 'rework') return;
+  const hepsi = await s.isEmirleriGetir(db, [kayit.hedefEmirId]);
+  const bekleme = kararBekleyenAdimlar(kayit.hedefEmirId, hepsi, [kayit]);
+  const adimlar = hepsi.filter((i) => bekleme.has(i.id)).sort((a, b) => a.sira - b.sira);
+  const idler = adimlar.map((i) => i.id);
+  const sayac = new Map((await s.adimSayaclariGetir(db, idler)).map((x) => [x.isEmriId, x]));
+  const hareketler = await s.fasonHareketleriGetir(db, idler);
+  const islemler: KararOncesiIslem[] = [];
+  for (const i of adimlar) {
+    const x = sayac.get(i.id);
+    const { tur } = bekleme.get(i.id)!;
+    islemler.push({
+      opNo: i.opNo, tur, sayilan: (x?.saglam ?? 0) + (x?.kararBekliyor ?? 0) + (x?.hurda ?? 0) + (x?.red ?? 0), red: x?.red ?? 0, hatali: x?.hatali ?? 0,
+      fasonda: fasonOzeti(hareketler.filter((h) => h.isEmriId === i.id)).gonderilen,
+      giren: tur === 'parca' ? 0 : (await adimaGiren(db, kayit.hedefEmirId, hepsi, i)) ?? 0,
+    });
+  }
+  const ihlal = kararOncesiIslemIhlali(karar, islemler);
+  if (ihlal === null) return;
+  throw cakisma((await kurulBekleyenler(db, [kayit.id])).has(kayit.id) ? `${ihlal} ${KURULDAKI_KARARI_GERI_CEK}` : ihlal);
 }
 
 async function hataliKarariKilitle(

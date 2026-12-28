@@ -2597,6 +2597,85 @@ export function butunOnculler(adimlar: readonly { id: number; sira: number; oncu
   return sonuc;
 }
 
+// 5458: kalite kararı bekleyen parçanın adımları. Kolda ve emrin kendisindeki rework ile tekrar adımında işlenecek tek parça kararı bekleyendir
+// ('parca'). Bütün parça hatalıysa emrin sonraki adımlarına da parça yalnız kararla gelir ('sonraki'); bağımsız adım ve hatalı adıma öncül
+// zinciriyle bağlı olmayan dal bu kümede değildir. Hurda, red ve kabul parçayı rework ile tekrar adımından çıkarır; adım başlamışsa durur ama
+// işleyecek parçası yoktur ('cikti').
+export interface KararBeklemesi { tur: 'parca' | 'sonraki' | 'cikti'; adet: number }
+const BEKLEME_ONCELIGI: Record<KararBeklemesi['tur'], number> = { cikti: 0, sonraki: 1, parca: 2 };
+export function kararBekleyenAdimlar(
+  emirId: number, adimlar: readonly { id: number; opNo: number; sira: number; tur: string; bagimlilik: string; onculler?: readonly { id: number }[] | null }[],
+  kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; isEmriId: number; opNo: number; kaliteIsEmriId: number; reworkIsEmriId: number | null; tekrarIsEmriId: number | null; adet: number; karar: string | null }[],
+): Map<number, KararBeklemesi> {
+  const sonuc = new Map<number, KararBeklemesi>();
+  const ekle = (id: number, tur: KararBeklemesi['tur'], adet: number): void => {
+    const o = sonuc.get(id);
+    if (o === undefined || BEKLEME_ONCELIGI[tur] > BEKLEME_ONCELIGI[o.tur]) sonuc.set(id, { tur, adet });
+    else if (o.tur === tur) o.adet += adet;
+  };
+  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
+  for (const k of kayitlar) {
+    const kalite = sirali.find((i) => i.id === k.kaliteIsEmriId);
+    if (k.hedefEmirId !== emirId || kalite === undefined || k.karar === 'rework') continue;
+    const sonra = sirali.filter((i) => i.sira > kalite.sira);
+    const bekler = k.karar === null;
+    if (k.uretimEmriId !== emirId) {
+      // Kabul edilen parça kolun tekrar adımından sonrakileri yapar (4694-1 a).
+      const kabul = !bekler && kabulKarariMi(k.karar!);
+      const son = kabul ? sonra.find((i) => i.opNo === k.opNo)?.sira ?? kalite.sira : Infinity;
+      for (const i of sonra) if (i.sira <= son) ekle(i.id, bekler ? 'parca' : 'cikti', k.adet);
+      continue;
+    }
+    if (!bekler) {
+      // Karar yazılınca kayıt rework ve tekrar adımının kimliğini bırakır; kalan adım kalite adımının hemen arkasındadır.
+      for (const i of sonra) { if (i.tur !== 'rework') break; ekle(i.id, 'cikti', k.adet); }
+      continue;
+    }
+    const bagli = new Set([k.isEmriId, kalite.id, ...[k.reworkIsEmriId, k.tekrarIsEmriId].filter((id) => id !== null)]);
+    for (const i of sonra) {
+      if (bagli.has(i.id)) ekle(i.id, 'parca', k.adet);
+      else if (i.bagimlilik !== 'bagimsiz' && adetOnculleri(sirali, i).some((o) => bagli.has(o.id))) {
+        bagli.add(i.id);
+        ekle(i.id, 'sonraki', k.adet);
+      }
+    }
+  }
+  return sonuc;
+}
+export type KararBeklerkenEylem = 'baslat' | 'say' | 'gonder';
+const KARAR_BEKLERKEN: Record<KararBeklerkenEylem, string> = { baslat: 'başlamaz', say: 'sayılmaz', gonder: 'fasona gönderilmez' };
+// giren: 'sonraki' adıma kararı beklenmeyen parçadan gelen (birleşmiş kol).
+export function kararBeklerkenMetni(b: KararBeklemesi, opNo: number, eylem: KararBeklerkenEylem, giren = 0): string {
+  if (b.tur === 'cikti') return `OP ${String(opNo)} için parça kalmadı: ${String(b.adet)} parçanın kalite kararı verildi. Adımı 0 adetle bitirin.`;
+  if (b.tur === 'parca') return `${String(b.adet)} parça kalite kararı bekliyor; karar gelmeden OP ${String(opNo)} ${KARAR_BEKLERKEN[eylem]}.`;
+  return giren > 0
+    ? `${String(b.adet)} parça kalite kararı bekliyor; karar gelmeden OP ${String(opNo)} için yalnız gelen ${String(giren)} parça ${eylem === 'gonder' ? 'fasona gönderilir' : 'sayılır'}.`
+    : `Bütün parça kalite kararı bekliyor; karar gelmeden OP ${String(opNo)} ${KARAR_BEKLERKEN[eylem]}.`;
+}
+export const kararBeklerkenBolme = (adet: number): string => `${String(adet)} parça kalite kararı bekliyor; iş karardan önce bölünmez. Bir kısmına karar vermek için Kalite Merkezi'nde adet yazın.`;
+
+// 5458: karar gelmeden işlenmiş parça. Hurda, red ve kabul parçayı hatalı adımdan çıkarır; adımın sayımı, hatalı kaydı ya da fason hareketi varsa
+// aynı parça ikinci kez düşer. Rework'te parça bu adımlardan zaten geçer, bu yüzden sorulmaz. 'sonraki' adım yalnız parça ayrılınca (hurda, red)
+// sorulur: kabulde parça oraya gelir.
+export interface KararOncesiIslem { opNo: number; tur: KararBeklemesi['tur']; sayilan: number; red: number; hatali: number; fasonda: number; giren: number }
+export function kararOncesiIslemIhlali(karar: HataliKarari, islemler: readonly KararOncesiIslem[]): string | null {
+  if (karar === 'rework') return null;
+  const ayrilir = karar === 'hurda' || karar === 'red';
+  for (const i of islemler) {
+    if (i.tur === 'sonraki' && !ayrilir) continue;
+    const gelen = i.tur === 'parca' ? 0 : Math.max(0, i.giren + i.hatali);
+    const op = `OP ${String(i.opNo)}`;
+    if (i.fasonda > gelen) return `${op} için ${String(i.fasonda)} parça kalite kararı gelmeden fasona gönderilmiş. Bu kararı Rework verin.`;
+    if (i.hatali > gelen) return `${op} üzerinde ${String(i.hatali)} parça karar gelmeden yeniden hatalı ayrılmış. Bu kararı Rework verin; o parçanın kararı kendi kaydından verilir.`;
+    if (i.red > 0 && i.sayilan > gelen) return `${op} üzerinde ${String(i.red)} parça karar gelmeden sayılıp ilk parçada reddedilmiş. Bu kararı Rework verin.`;
+    if (i.sayilan + i.hatali > gelen) {
+      return `${op} üzerinde ${String(i.sayilan)} parça kalite kararı gelmeden sayılmış. Önce sayımı düzeltme yetkisi olan kişi bu sayımı 0'a indirsin ya da kararı Rework verin.`;
+    }
+  }
+  return null;
+}
+export const KURULDAKI_KARARI_GERI_CEK = 'Kurul isteği geri çekilince karar değiştirilebilir.';
+
 // 5381: hatalı parçanın kolunu bekleyerek yarım kalan fason. Kol fasondan önce ayrılmış ve fason başladığında kapanmamışsa fasonun dönen
 // parçası sonraki adıma girer. Kolun bugünkü hâline bakılmaz: katılması, hurda olması ya da başka adıma alınması girmiş adedi geri çekmez.
 export function kolBekleyenFason(

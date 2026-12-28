@@ -13,7 +13,7 @@ import {
 } from './elle-hareket-kurallar.ts';
 import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
-import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
+import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, kararBeklerkenDenetle, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
@@ -338,6 +338,7 @@ export async function duzeltmeUygula(
 ): Promise<{ hareketId: number; uyari: string | null }> {
   const { sayim, etkin, isEmriId } = b;
   const tur = sayim.tur === 'hurda' ? 'hurda' : 'saglam';
+  if (g.adet > etkin.adet) await kararBeklerkenDenetle(db, id, isEmriId, 'say', g.adet - etkin.adet);
   const yeniNeden = tur === 'hurda' && g.adet > 0 ? (g.hurdaNedeniId ?? etkin.hurdaNedeniId) : null;
   if (tur === 'hurda' && g.adet > 0 && yeniNeden === null) throw dogrulama(ELLE_HURDA_NEDENI, 'hurdaNedeniId');
   if (yeniNeden !== null && yeniNeden !== etkin.hurdaNedeniId) {
