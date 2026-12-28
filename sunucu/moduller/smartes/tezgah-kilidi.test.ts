@@ -269,6 +269,40 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.equal(await saglam(y), 5, 'yeniden okunan satır ikinci kez sayılmaz');
     });
 
+    test('5439: eski numarayla sayılıp reddedilen parça kendi numarasında sayıldıktan sonra ana emre yazılmaz', async () => {
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TKH', 'ORN neden', 900) ON CONFLICT DO NOTHING");
+      const [a, bas] = [yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      const h1 = await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 1, aciklama: null }, 1));
+      const h2 = await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 1, aciklama: null }, 2));
+      const bitis = simdi;
+      await oku([st(k, y, a, 3, bas, bitis)]);
+      const yonetici = await yon();
+      await vt().tx((db) => hataliKarariVer(db, yonetici, h1.kayitId, { karar: 'rework', not: null, ncrKimlik: null }));
+      // Operatör eski numarayı seçer, 1 sayar; CORE reddeder ve doğru numarayı söyler.
+      const b = yeniId(); const bBas = simdi;
+      await oku([st(k, y, b, 1, bBas)]);
+      const bBit = simdi;
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      // İletiye uyar: aynı parça kendi işinde sayılır ve biter.
+      const kol = h1.hedefEmir.id;
+      await sahip().sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', saglam_adet = 1, bitis = now(), baslama = COALESCE(baslama, now()) WHERE uretim_emri_id = $1 AND durum <> 'tamam'", [kol]);
+      await sahip().sorgu("UPDATE uretim_emri SET durum = 'bitti', saglam_adet = 1, bitis = now(), baslama = COALESCE(baslama, now()) WHERE id = $1", [kol]);
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      assert.equal(await saglam(y), 3);
+      await vt().tx((db) => hataliKarariVer(db, yonetici, h2.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      const c = yeniId();
+      await oku([st(k, y, c, 0, simdi)]);
+      await oku([st(k, y, c, 0, simdi)]);
+      assert.equal(await saglam(y), 3, 'kolda sayılan parça ana emirde ikinci kez sayılmaz');
+      assert.notEqual((await adim(y)).emir, 'basladi');
+    });
+
     test('A1: bitiş, yeni satır ve adedi tek okumada gelir; satır kimliği ters sırada da olsa sonuç aynıdır', async () => {
       for (const ters of [false, true]) {
         const k = await kur();
