@@ -133,6 +133,15 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
     expect(secili(kutu())).toEqual(['Müşteri malzemesi']);
   });
 
+  test('onaylı kartta seçip vazgeçince değişiklik talebi oluşmaz', async () => {
+    await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: 'Üretim' }, { onay: { durum: 'aktif' } }));
+    bolumAc(/Ticari bilgiler/);
+    for (const x of ['Üretim', 'Üretim']) fireEvent.click(within(kutu()).getByRole('button', { name: x }));
+    expect(secili(kutu())).toEqual(['Üretim']);
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    expect(await screen.findByText(/değişiklik yok/i)).toBeTruthy();
+  });
+
   test('hammaddede alan ticari bölümdedir ve zorunlu değildir', async () => {
     await kartiAc({ ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN çubuk'), onay: { durum: 'taslak' } });
     bolumAc(/Ticari/);

@@ -19,7 +19,7 @@ export type {
   OperasyonGrubu, OperasyonTanimi, Ozellik, OzellikDegerleri, Sinif, Sozluk, Taslak, Tur, TurAdimi,
 } from './cekirdek/tipler.ts';
 export type { UyumSorunu } from './cekirdek/uyumluluk.ts';
-export { tedarikSecenekleri, tedarikSecimi, tedarikTipleri } from './tedarik-tipi.ts';
+export { tedarikSecenekleri, tedarikSecimi, tedarikTipleri, tedarikYaz } from './tedarik-tipi.ts';
 export { HAMMADDE_KART_JETONLARI, hammaddeJetonlari, ticariJetonlari } from './cekirdek/aciklama-jetonlari.ts';
 export {
   DURUM_ADI_STANDARDI, STANDART_FORM_GRUPLARI, kimyasalStandartlari, mekanikFormaBagli, mekanikStandartlari, standartSecenegiMi,

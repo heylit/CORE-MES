@@ -4,7 +4,7 @@ import type { KartKaydi } from '../tipler.ts';
 import { ortamKur } from '../veri.ts';
 import { malzemeYetkisi } from '../yetki.ts';
 import { cekirdek, foyVerisi, kuralBaglami, newDraft, type KuralBaglami } from './index.ts';
-import { tedarikOku, tedarikSecenekleri, tedarikSecimi, tedarikTipleri } from './tedarik-tipi.ts';
+import { tedarikOku, tedarikSecenekleri, tedarikSecimi, tedarikTipleri, tedarikYaz } from './tedarik-tipi.ts';
 
 function baglam(): KuralBaglami {
   const ortam = ortamKur(ORNEK_AYAR);
@@ -28,10 +28,30 @@ describe('5459 tedarik tipi', () => {
     expect(tedarikSecenekleri('sarf', 'Stoklu')).toEqual(['Satın alma', 'Müşteri malzemesi', 'Stoklu']);
   });
 
+  test('seçip vazgeçmek kartı değiştirmez: kayıtlı seçime dönülünce kayıtlı değer, boşalınca alan yok', () => {
+    expect(tedarikYaz(['Üretim'], 'Üretim')).toBe('Üretim');
+    expect(tedarikYaz(['Satın alma', 'Üretim'], ['Üretim', 'Satın alma'])).toEqual(['Üretim', 'Satın alma']);
+    expect(tedarikYaz([], undefined)).toBeUndefined();
+    expect(tedarikYaz([], [])).toEqual([]);
+    expect(tedarikYaz([], 'Üretim')).toBeUndefined();
+    expect(tedarikYaz(['Üretim', 'Satın alma'], 'Üretim')).toEqual(['Üretim', 'Satın alma']);
+  });
+
+  test('sarfta tedarik tipi kartı ayırmaz: seçimi farklı ikinci kart aynı malzeme uyarısı verir', () => {
+    const b = baglam();
+    const m = cekirdek(b);
+    const eski = kart(b, 'sarf', undefined);
+    for (const t of [undefined, [], ['Satın alma'], ['Satın alma', 'Müşteri malzemesi']]) {
+      const yeni = { ...kart(b, 'sarf', t), id: 'k2' };
+      expect(m.benzerKartlar(yeni as never, [eski] as never)).toMatchObject([{ seviye: 'ayni', neden: 'Aynı kategori ve özellikler' }]);
+      expect(m.kartAnahtari(yeni as never)).toBe(m.kartAnahtari(eski as never));
+    }
+  });
+
   test('Excel hücresi: büyük küçük harf farkı listedeki değere çekilir, aynı seçim kartın kendi değerini korur, tanınmayan değer söylenir', () => {
     expect(tedarikOku(['satın alma', 'MÜŞTERİ MALZEMESİ'], 'mamul', undefined)).toEqual({ deger: ['Satın alma', 'Müşteri malzemesi'], listedeYok: [] });
     expect(tedarikOku(['Üretim'], 'mamul', 'Üretim').deger).toBe('Üretim');
-    expect(tedarikOku([], 'mamul', ['Üretim'])).toEqual({ deger: [], listedeYok: [] });
+    expect(tedarikOku([], 'mamul', ['Üretim'])).toEqual({ deger: undefined, listedeYok: [] });
     expect(tedarikOku(['Üretim', 'Kiralık'], 'hammadde', undefined).listedeYok).toEqual(['Üretim', 'Kiralık']);
   });
 

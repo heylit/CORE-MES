@@ -77,7 +77,7 @@ export function GenelBaslangic() {
 }
 
 // Seçimli alan (prototipte `gAlanHTML` sec/coklu kolu).
-export function GenelSecim({ a }: { a: Alan }) {
+export function GenelSecim({ a, yazilacak }: { a: Alan; yazilacak?: (secim: string[]) => unknown }) {
   const { taslak: d, b, degistir } = useSihirbaz();
   const gosterim = hizmetEtiketi(d, b);
   const v = d.g[a.k];
@@ -99,7 +99,8 @@ export function GenelSecim({ a }: { a: Alan }) {
     degistir((t) => {
       const s = new Set(secilenler(t.g[a.k]));
       if (s.has(x)) s.delete(x); else s.add(x);
-      t.g[a.k] = [...s];
+      const y = yazilacak ? yazilacak([...s]) : [...s];
+      if (y === undefined) delete t.g[a.k]; else t.g[a.k] = y;
     });
   };
   return (

@@ -21,13 +21,19 @@ export function tedarikSecenekleri(tur: string | null | undefined, deger: unknow
   return [...l, ...tedarikSecimi(deger).filter((x) => !l.includes(x))];
 }
 
+// Yazılacak değer. Seçim kayıtlıyla aynıysa kayıtlı değer olduğu gibi döner (eski tek metin, seçim sırası), boşsa alan yazılmaz; yoksa
+// seçip vazgeçen kişi onaylı karta içi boş değişiklik talebi gönderir.
+export function tedarikYaz(secim: readonly string[], kayitli: unknown): unknown {
+  const once = tedarikSecimi(kayitli);
+  if (once.length === secim.length && secim.every((x) => once.includes(x))) return kayitli;
+  return secim.length > 0 ? [...secim] : undefined;
+}
+
 const sade = (x: string): string => x.trim().toLocaleLowerCase('tr-TR');
-// Excel hücresi: yazılışı farklı büyük küçük harf listedeki değere çekilir. Seçim aynı kaldıysa kartın kendi değeri döner; eski tek metinli
-// kart değişmeyen bir dosyayla "güncellenecek" görünmez.
+// Excel hücresi: yazılışı farklı büyük küçük harf listedeki değere çekilir. Değişmeyen dosyayla
+// kart "güncellenecek" görünmez (`tedarikYaz`).
 export function tedarikOku(yazilan: readonly string[], tur: string, eski: unknown): { deger: unknown; listedeYok: string[] } {
   const liste = tedarikTipleri(tur);
   const yeni = [...new Set(yazilan.map((x) => liste.find((t) => sade(t) === sade(x)) ?? x))];
-  const once = tedarikSecimi(eski);
-  const ayni = once.length === yeni.length && yeni.every((x) => once.includes(x));
-  return { deger: ayni && eski !== undefined ? eski : yeni, listedeYok: yeni.filter((x) => !liste.includes(x)) };
+  return { deger: tedarikYaz(yeni, eski), listedeYok: yeni.filter((x) => !liste.includes(x)) };
 }

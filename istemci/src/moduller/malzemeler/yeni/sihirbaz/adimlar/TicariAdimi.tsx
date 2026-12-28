@@ -161,9 +161,11 @@ function AlisBirimi() {
 
 // Malzemenin hangi yollarla geldiği; hizmet, demirbaş ve ticari malda yoktur.
 function TedarikTipi() {
-  const { taslak: d } = useSihirbaz();
+  const { taslak: d, kartlar } = useSihirbaz();
   const opts = K.tedarikSecenekleri(d.tur, d.g.tedarik);
-  return opts.length > 0 ? <GenelSecim a={{ k: 'tedarik', ad: 'Tedarik tipi', tip: 'coklu', opts }} /> : null;
+  if (opts.length === 0) return null;
+  const kayitli = kartlar.find((k) => k.kimlik === d.id)?.kayit.g?.['tedarik'];
+  return <GenelSecim a={{ k: 'tedarik', ad: 'Tedarik tipi', tip: 'coklu', opts }} yazilacak={(secim) => K.tedarikYaz(secim, kayitli)} />;
 }
 
 function Sertifikalar() {

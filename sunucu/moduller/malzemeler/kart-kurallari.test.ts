@@ -79,6 +79,9 @@ test('B11: benzersiz anahtar ekranın `kartAnahtari` kuralıyla sunucuda kurulur
     'HM|plastik|özelpa6şerit|levha|1.235x1000x2000||');
   assert.equal(katalogSunucuAnahtari('sarf', { g: { kat: 'takim', tur: 'Matkap', cap: 'Ø 8,5', marka: 'X', kaplama: ['TiN', 'AlTiN'] } }),
     'SF|takim|[["cap","85"],["kaplama",["AlTiN","TiN"]],["kat","takim"],["tur","matkap"]]');
+  // Tedarik tipi kartı ayırmaz; seçimli ve seçimsiz sarf kartı aynı anahtardadır (5459).
+  const sarf = (ek: Nesne) => katalogSunucuAnahtari('sarf', { g: { kat: 'takim', tur: 'Matkap', ...ek } });
+  for (const tedarik of [[], ['Satın alma'], ['Satın alma', 'Müşteri malzemesi']]) assert.equal(sarf({ tedarik }), sarf({}));
   assert.equal(katalogSunucuAnahtari('yarimamul', { g: { resim: 'TR-2045 01', rev: 'B' } }), 'YM|R|tr204501|b');
   assert.equal(katalogSunucuAnahtari('mamul', { g: { musteri: 'Müşteri A' } }), 'MM|M|müşteria');
   assert.equal(katalogSunucuAnahtari('ticari_mal', { g: { urunKodu: 'ABC-12 X', marka: 'Deneme' } }), 'TM|deneme|abc12x');
