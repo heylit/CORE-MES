@@ -691,6 +691,8 @@ export function adimRozeti(a: {
   elle?: { istek: boolean } | null;
   bag?: BagHali | null;
   bekletme?: BekletmeHali | null;
+  // Kapanışı kişiyi bekleyen eski iş (5424).
+  eskiAcik?: boolean;
 }): AdimRozeti {
   const g = a.giden;
   const bag = a.bag ?? null;
@@ -699,6 +701,7 @@ export function adimRozeti(a: {
   if (g !== null && a.gidecek && bag?.sorun != null) return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(bag.sorun) };
   // Elle eşlenen kaydı CORE kapatmaz: adım bitince ya da iptal edilince kişi pasife alır.
   if (g !== null && !a.gidecek && bag?.acik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'Elle eşlendiği için kendiliğinden kapanmaz; SmartES\'te pasife alın' };
+  if (g !== null && !a.gidecek && a.eskiAcik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'SmartES\'te açık kalan eski iş; SmartES > İş emri gönderimi\'nden kapatın' };
   if (a.gidecek && a.eslemeli && bag?.kopanNo != null && a.elle?.istek !== true) return { durum: 'kopuk', gonderilmez: null, smartesNo: bag.kopanNo, neden: null };
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet ?? null)) {
     return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: ESLESMEMIS_ILETISI };

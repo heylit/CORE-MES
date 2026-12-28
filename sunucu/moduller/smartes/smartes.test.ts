@@ -14,6 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { KAYNAK_BOS } from '../istasyonlar/disari.ts';
 import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
+import { eskiAcikIste } from './eski-acik/sorgular.ts';
 import { smartesEmirDurumlariCevabi, type SmartesGidenIzlemeCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, SURE_PARAMETRELERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
@@ -1038,6 +1039,14 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       sahte.cagrilar.length = 0;
       assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
       assert.equal(sahte.cagrilar.filter((c) => c.metot.startsWith('WorkOrdersCreateUpdate') && c.parametreler['ErpID'] === String(ilk)).length, 0);
+      // 5424: kişinin seçtiği eski iş adlar tutmayınca nedenini yazar; adlar tutunca yeniden seçilince gider.
+      const giden = () => ortam!.sahip.tek<{ durum: string; hata: string | null }>('SELECT durum, son_hata AS hata FROM smartes_giden WHERE is_emri_id = $1', [ilk]);
+      assert.equal((await giden())?.durum, 'gonderildi');
+      await ortam!.sahip.sorgu('INSERT INTO smartes_eski_acik (is_emri_id, istendi) VALUES ($1, now())', [ilk]);
+      await gonderimTuru(vt(), turOrtami());
+      assert.equal((await giden())?.durum, 'hata');
+      assert.ok((await giden())?.hata);
+      await vt().tx((db) => eskiAcikIste(db, [ilk!], new Date(simdi)));
       if (projeAdlari !== undefined) sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = projeAdlari;
       sahte.cagrilar.length = 0;
       assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');

@@ -197,6 +197,9 @@ export function gidenSatirlari(db: Db, idler: readonly number[], kilit = false):
   return db.sorgu<GidenSatiri>(`SELECT ${GIDEN_ALANLARI} FROM smartes_giden WHERE is_emri_id = ANY($1::int[])${kilit ? ' FOR UPDATE' : ''}`, [idler]);
 }
 
+// Sürüm kurulurken birikmiş kapanış kişi istemeden gitmez (5424).
+const ESKI_ACIK_DEGIL = 'NOT EXISTS (SELECT 1 FROM smartes_eski_acik e WHERE e.is_emri_id = smartes_giden.is_emri_id AND e.istendi IS NULL)';
+
 // Gönderilmiş ama artık gönderim listesinde olmayan (bitmiş, iptal, taslağa dönmüş) iş emirleri: kapanış bildirimi bekler.
 // Özetinde `haric` imi geçen satır (eşleşmemiş eski gönderim) kapanmaz ve sınırı doldurmaz. Elle eşlenen kaydı SmartES'te başkası açmıştır,
 // CORE kapatmaz (5099).
@@ -205,6 +208,7 @@ export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Dat
     `SELECT ${GIDEN_ALANLARI} FROM smartes_giden
      WHERE NOT (is_emri_id = ANY($1::int[])) AND (durum = 'gonderildi' OR (durum = 'hata' AND ozet IS NOT NULL AND sonraki_deneme <= $2))
        AND strpos(coalesce(ozet, ''), $4) = 0 AND smartes_id IS NULL
+       AND ${ESKI_ACIK_DEGIL}
      ORDER BY son_deneme, is_emri_id LIMIT $3::int`,
     [listedekiler, simdi, sinir, haric],
   );
@@ -288,7 +292,7 @@ export async function sayilar(db: Db): Promise<Sayilar> {
        (SELECT count(*) FROM smartes_durus)::int AS durus,
        (SELECT count(*) FROM smartes_alarm)::int AS alarm,
        (SELECT count(*) FROM smartes_giden WHERE durum = 'gonderildi')::int AS "gidenGonderilen",
-       (SELECT count(*) FROM smartes_giden WHERE durum = 'hata')::int AS "gidenHatali"`,
+       (SELECT count(*) FROM smartes_giden WHERE durum = 'hata' AND ${ESKI_ACIK_DEGIL})::int AS "gidenHatali"`,
   );
   if (r === null) throw new Error('Sayılar okunamadı.');
   return r;
@@ -390,7 +394,7 @@ export function gidenHataSatirlari<T>(db: Db, sinir: number): Promise<T[]> {
     `SELECT is_emri_id AS "isEmriId", smartes_is_emri_no AS "smartesIsEmriNo", deneme_sayisi AS "denemeSayisi",
        ${zamanMetni('son_deneme')} AS "sonDeneme", son_hata AS "neden", ${zamanMetni('sonraki_deneme')} AS "sonrakiDeneme",
        sonraki_deneme IS NULL AS durdu
-     FROM smartes_giden WHERE durum = 'hata' ORDER BY son_deneme, is_emri_id LIMIT $1`,
+     FROM smartes_giden WHERE durum = 'hata' AND ${ESKI_ACIK_DEGIL} ORDER BY son_deneme, is_emri_id LIMIT $1`,
     [sinir],
   );
 }
@@ -400,7 +404,7 @@ export function gidenHataSatirlari<T>(db: Db, sinir: number): Promise<T[]> {
 export async function gidenYenidenGonder(db: Db, isEmriId: number): Promise<boolean> {
   const r = await db.sorgu<{ isEmriId: number }>(
     `UPDATE smartes_giden SET sonraki_deneme = son_deneme, ardisik_hata = 0
-     WHERE is_emri_id = $1 AND durum = 'hata' RETURNING is_emri_id AS "isEmriId"`,
+     WHERE is_emri_id = $1 AND durum = 'hata' AND ${ESKI_ACIK_DEGIL} RETURNING is_emri_id AS "isEmriId"`,
     [isEmriId],
   );
   return r.length > 0;

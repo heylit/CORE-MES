@@ -43,7 +43,7 @@ iş pasife alınır; CORE'un açtığı ve hiç üretimi olmayan iş yönetici i
 listedeki "SmartES'e gitmeyen" süzgecinden Gönder demeden gitmez. Biten ve iptal edilen iş iki kipte de kendiliğinden kapanır. İleri tarihli ya da bir aydan eski planlı iş de kapanır; SmartES'te bulunamayanın nedeni adımın rozetinde yazar.
 
 - Sürüm kurulunca: gönderilmeyi bekleyen işler ve bekleyen değişiklikler artık kendiliğinden gitmez; "SmartES'e gitmeyen" süzgecinde durur, oradan topluca gönderilir. SmartES'te açık olan işler açık kalır.
-- Listede çıkmadığı için kapanmamış eski işler (CORE'da bitmiş ya da iptal, ileri tarihli ya da bir aydan eski planlı) sürüm kurulunca kendiliğinden kapanır: beş dakikada en çok on iş.
+- Kurulum anında SmartES'te açık duran, CORE'da bitmiş, iptal ya da silinmiş eski işler kendiliğinden kapanmaz: SmartES > İş emri gönderimi'nde "SmartES'te açık kalan eski işler" bölümünde listelenir, seçilenler "SmartES'te kapat" ile kapanır (onar onar, birkaç turda). Kurulumdan sonra biten işler kendiliğinden kapanır; kurulumdan hemen önce bitip daha kapanmamış iş de listeye düşebilir.
 - `Otomatik`e dönünce: bekleyen bütün işler ve değişiklikler ilk turda (en geç 5 dakika) gider. Dönmeden önce o süzgece bakın.
 
 ## Beklemedeki emir
