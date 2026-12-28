@@ -21,7 +21,7 @@ import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts
 import {
   grupla, ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
   ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, beklenenAdimlar, oncekiBekleniyor,
-  listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi, terminaleGiderMi,
+  listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi, terminaleGiderMi, fasonMu,
 } from './kurallar.ts';
 import type { HazirlikHali, SistemStatusu } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -180,7 +180,7 @@ Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, numbe
     return b === null || b.an <= simdi ? null : b.an;
   };
   const sistem = new Map(isEmirleri.map((i) => [i.id, adimSistemStatusu({
-    durum: i.durum, calisma: calisma.get(i.id) ?? null, fasonda: i.fasonFirmaId !== null && i.durum !== 'tamam' && i.durum !== 'iptal' && (fason.get(i.id) ?? 0) > 0,
+    durum: i.durum, calisma: calisma.get(i.id) ?? null, fasonda: fasonMu(i) && i.durum !== 'tamam' && i.durum !== 'iptal' && (fason.get(i.id) ?? 0) > 0,
     hal: new Map<HazirlikMaddesi, HazirlikHali>([...(haller.get(i.id) ?? [])].map(([m, h]) => [m, h.hal])),
     oncekiBekleniyor: oncekiBekleniyor(onculleri(i), isEmirleri),
     tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : tedarik.get(i.id) ?? [],
@@ -231,7 +231,7 @@ export async function adimDurumu(db: Db, emirId: number, kullanici: Kullanici | 
       const adim = ilerleme?.adimlar[sira];
       return {
         isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, calisma: calisma.get(i.id) ?? null, bagimlilik: i.bagimlilik,
-        fason: i.fasonFirmaId !== null, muayene: muayeneAdimiMi(i, kym), ...terminalHali(i, kalite, terminalde), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0,
+        fason: fasonMu(i), muayene: muayeneAdimiMi(i, kym), ...terminalHali(i, kalite, terminalde), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0,
         sistemStatusu: sistem.statu,
         nedenler: [...eksikler.map((x) => elleEksikNedeni(x.madde as HazirlikMaddesi, ad(x.kisiId), uyarir)), ...sistem.nedenler],
         maddeler: [...(haller.get(i.id) ?? [])].map(([madde, h]) => ({ madde, hal: h.hal, ham: h.ham })),
@@ -538,7 +538,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
         const sistem = h.sistem.get(i.id)?.statu ?? 'diger';
         const elle = acikElleStatu(defter.get(i.id) ?? [], elleTemeli(h.sistem.get(i.id)));
         const adim = ilerleme?.adimlar[sira];
-        const fason = i.fasonFirmaId !== null;
+        const fason = fasonMu(i);
         return {
           isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, sistemStatusu: sistem,
           elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: adlar.get(elle.kisiId) ?? null, zaman: elle.zaman },

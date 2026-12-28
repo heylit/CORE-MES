@@ -167,6 +167,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason hareketi -> plan bayat işareti', uretimEmirleri.fasonHareketiDinle, bayatFasonHareketiYansit),
     // 4410: fason gidişi düzeltmesi fasonHareketiBildir'i çağırmaz; dinleyicileri tek liste: stok, sevkiyat, plan (Risk k1).
     bag('fason gidişi düzeltildi -> stok', uretimEmirleri.fasonGidisiDuzeltildiDinle, stok.fasonGidisiDuzeltildiYansit),
+    bag('fason firması sonradan seçildi -> stok', uretimEmirleri.fasonFirmasiSecildiDinle, stok.fasonFirmasiSecildiYansit),
     bag('fason gidişi düzeltildi -> sevkiyat kalemi', uretimEmirleri.fasonGidisiDuzeltildiDinle, sevkiyat.fasonGidisiDuzeltildiYansit),
     bag('fason gidişi düzeltildi -> plan bayat işareti', uretimEmirleri.fasonGidisiDuzeltildiDinle, bayatFasonGidisiDuzeltildiYansit),
     // Son durur: adımın bitişi sevkiyatın ve stoğun düzeltilmiş hâlini görür.

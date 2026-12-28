@@ -330,6 +330,7 @@ import {
   emirBolunduBildir,
   emirDagitildiBildir,
   emirIptalBildir,
+  fasonFirmasiSecildiBildir,
   fasonHareketiBildir,
   fasonTamamlandiBildir,
   isEmirleriDegistiBildir,
@@ -1765,6 +1766,16 @@ export async function uretimYeriDegistir(
   if (isEmri.kontrolDisi) throw cakisma(URETIM_YERI_DIS_KONTROL);
   if (g.yer !== 'fason' && disKontrolArdili(await s.isEmirleriGetir(db, [id]), isEmri) !== undefined) throw cakisma(URETIM_YERI_DIS_KONTROL_ONCULU);
   const fasonHareketiVar = (await s.fasonHareketleriGetir(db, [isEmri.id])).length > 0;
+  if (g.yer === 'fason' && g.firmaId !== null && fasonHareketiVar && isEmri.fasonFirmasiz) {
+    const eksik = uretimYeriIhlali({ durum: 'bekliyor', fasonHareketiVar: false }, g);
+    if (eksik !== null) throw dogrulama(eksik, 'firmaId');
+    if (g.fasonIsaretle === true) await firmayiFasonaHazirla(db, kullanici, g.firmaId, true, ek);
+    await kaynakCoz(db, { tur: 'fason', id: g.firmaId });
+    if (!(await gidenFasonunFirmasiniYaz(db, kisiId, isEmri, g.firmaId, g.terminGun ?? isEmri.terminGun))) throw cakisma(URETIM_YERI_BASLAMIS);
+    if ((await s.surumArtir(db, id, e.surum)) === null) throw eskiSurum();
+    await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
+    return;
+  }
   const ihlal = uretimYeriIhlali({ durum: isEmri.durum, fasonHareketiVar }, g);
   if (ihlal !== null) throw (isEmri.durum !== 'bekliyor' || fasonHareketiVar ? cakisma(ihlal) : dogrulama(ihlal, g.yer === 'fason' ? 'firmaId' : 'yer'));
   const eski: s.UretimYeriYazisi = {
@@ -1789,17 +1800,39 @@ export async function uretimYeriDegistir(
   await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
 }
 
+// Firması seçilmeden gidişi yazılmış fason adımın firması sonradan seçilir (5382). Başlamış adımın üretim yeri değişmez; bu dar yol yalnız boş
+// firmayı doldurur. Ölçü gidiş satırının varlığıdır: gideni sıfıra inmiş adımın firması da buradan yazılır. Firma, defter satırı, karne ve
+// parçanın firmaya geçişi tek işlemdedir. Gidişi olmayan adımda false döner, çağıranın olağan yolu yazar. Yetkiyi çağıran denetler.
+async function gidenFasonunFirmasiniYaz(db: Db, kisiId: number, isEmri: IsEmriSatiri, firmaId: number, terminGun = isEmri.terminGun): Promise<boolean> {
+  if (!isEmri.fasonFirmasiz || !(await s.fasonHareketleriGetir(db, [isEmri.id])).some((h) => h.yon === 'gidis')) return false;
+  if ((await s.gidenFasonaFirmaYaz(db, isEmri.id, firmaId, terminGun)) === null) throw cakisma(GIDIS_FIRMASI_DOLU);
+  const eski: s.UretimYeriYazisi = {
+    makineId: null, kisiId: null, fasonFirmaId: null, istasyonId: null, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun,
+  };
+  await s.uretimYeriDegisimiEkle(db, isEmri.id, eski, { fasonFirmaId: firmaId, terminGun }, kisiId, await s.anAl(db), true);
+  await fasonFirmasiSecildiBildir(db, { uretimEmriId: isEmri.uretimEmriId, isEmriId: isEmri.id, firmaId, kisiId });
+  await fasonKarnesiniYaz(db, { ...isEmri, fasonFirmaId: firmaId, terminGun });
+  return true;
+}
+
 // 2874-1 a: firması seçilmemiş fason adımın firması, o adım için verilen fason siparişinin tedarikçisidir; sipariş verilirken aynı
 // işlemde yazılır ve üretim yeri değişimi olarak kayda girer. Firması zaten olan, başlamış, gönderilmiş ya da kapalı emrin adımına dokunulmaz
 // (false döner). Tedarikçi fason işaretli değilse sipariş durur: firma uydurulmaz, işaretsiz firmaya fason gönderilmez.
-// Yetki denetlemez: çağıran satın almanın sipariş yazmasıdır.
-export async function fasonFirmasiniSiparistenYaz(db: Db, kisiId: number, isEmriId: number, firmaId: number): Promise<boolean> {
+// Yetki denetlemez: çağıran satın almanın sipariş yazması ya da stoğun siparişe bağlamasıdır.
+// donusBaglaniyor: firmasız gidip dönen iş, sipariş gelmeden bitmiş olabilir; dönüşü siparişe bağlanınca firması yine de yazılır (5382).
+export async function fasonFirmasiniSiparistenYaz(db: Db, kisiId: number, isEmriId: number, firmaId: number, donusBaglaniyor = false): Promise<boolean> {
   const ilk = await s.isEmriBul(db, isEmriId);
   if (ilk === null || !ilk.fasonFirmasiz) return false;
   const e = await kilitliUstEmir(db, ilk.uretimEmriId, isEmriId);
   const isEmri = await s.isEmriBul(db, isEmriId, true);
-  if (isEmri === null || !isEmri.fasonFirmasiz || isEmri.durum !== 'bekliyor' || acikEmirIhlali(e.durum, e.arsiv) !== null) return false;
+  if (isEmri === null || !isEmri.fasonFirmasiz || (donusBaglaniyor ? e.durum === 'iptal' : acikEmirIhlali(e.durum, e.arsiv) !== null)) return false;
+  if ((donusBaglaniyor || isEmri.durum !== 'bekliyor') && !(await s.fasonHareketleriGetir(db, [isEmri.id])).some((h) => h.yon === 'gidis')) return false;
   const k = await kaynakCoz(db, { tur: 'fason', id: firmaId });
+  if (await gidenFasonunFirmasiniYaz(db, kisiId, isEmri, firmaId)) {
+    await s.emirSurumunuArtir(db, e.id);
+    await isEmirleriDegistiBildir(db, { uretimEmriId: e.id, kisiId });
+    return true;
+  }
   const eski: s.UretimYeriYazisi = {
     makineId: null, kisiId: null, fasonFirmaId: null, istasyonId: null, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun,
   };
@@ -2170,7 +2203,7 @@ export async function fasonGidis(
 
 // Firma yazımı üretim yeri değişimidir (uretim-emirleri.duzenle); işaretsiz tedarikçinin işaretlenmesi müşteri-tedarikçi yazısıdır. İki yetki de
 // yazıdan önce denetlenir. Adımın firması doluysa aynı firma geçer, farklısı reddedilir (eşzamanlı iki seçimde ikincisi kilitten sonra burada durur).
-async function gidisFirmasiniYaz(
+export async function gidisFirmasiniYaz(
   db: Db, kullanici: Kullanici, emirId: number, isEmriId: number, g: { firmaId: number; fasonIsaretle: boolean; ek: DefterEki },
 ): Promise<void> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
@@ -2186,11 +2219,13 @@ async function gidisFirmasiniYaz(
   }
   await firmayiFasonaHazirla(db, kullanici, g.firmaId, g.fasonIsaretle, g.ek);
   const k = await kaynakCoz(db, { tur: 'fason', id: g.firmaId });
-  const eski: s.UretimYeriYazisi = {
-    makineId: null, kisiId: null, fasonFirmaId: null, istasyonId: null, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun,
-  };
-  if ((await s.uretimYeriYaz(db, isEmri.id, { ...k, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun })) === null) throw cakisma(URETIM_YERI_BASLAMIS);
-  await s.uretimYeriDegisimiEkle(db, isEmri.id, eski, { fasonFirmaId: k.fasonFirmaId, terminGun: isEmri.terminGun }, kisiId, await s.anAl(db), true);
+  if (!(await gidenFasonunFirmasiniYaz(db, kisiId, isEmri, g.firmaId))) {
+    const eski: s.UretimYeriYazisi = {
+      makineId: null, kisiId: null, fasonFirmaId: null, istasyonId: null, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun,
+    };
+    if ((await s.uretimYeriYaz(db, isEmri.id, { ...k, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun })) === null) throw cakisma(URETIM_YERI_BASLAMIS);
+    await s.uretimYeriDegisimiEkle(db, isEmri.id, eski, { fasonFirmaId: k.fasonFirmaId, terminGun: isEmri.terminGun }, kisiId, await s.anAl(db), true);
+  }
   await s.emirSurumunuArtir(db, emirId);
   await isEmirleriDegistiBildir(db, { uretimEmriId: emirId, kisiId });
 }
@@ -2271,10 +2306,12 @@ export const fasonGidisiDogrudan = (db: Db, kisiId: number, g: { uretimEmriId: n
 
 export async function fasonGidisiKaydet(
   db: Db, kisiId: number, emirId: number, isEmriId: number, adet: number, sevkKalemiId: number | null, dogrudanSevk?: FasonHareketiOlayi['dogrudanSevk'],
-  elle?: { engelOnayi: boolean }, gecmis: { an?: string; geriyeDonuk?: boolean } = {},
+  elle?: { engelOnayi: boolean }, gecmis: { an?: string; geriyeDonuk?: boolean; firmasiz?: boolean } = {},
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   await s.ustleriPaylas(db, emirId);
-  const { e, isEmri, hepsi, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
+  const { e, isEmri, hepsi, durum: okunan, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
+  // Firmayı kişi açıkça boş geçti (yalnız üretim girişi tablosu); öteki yollar firmayı bekler.
+  const durum = gecmis.firmasiz === true ? { ...okunan, firmaBekleniyor: false } : okunan;
   const kipler = elle === undefined ? null : await elleEngelKipleri(db);
   // 4668 D2: Üretim akışında (elle yol) önceki adım başlamadan gidiş de elle engeldir; ayar Uyarıyla geç'se sıra geçilmiş sayılır ve gidiş
   // gönderilebilir sınırıyla yeniden denetlenir (önceki adımın sağlamı 0'dır: giden parça 4560 aşımı olarak da onay ister).
@@ -2293,7 +2330,7 @@ export async function fasonGidisiKaydet(
   ];
   if (engeller.length > 0 && elle?.engelOnayi !== true) throw cakisma(elleEngelOnayiMetni(engeller.length), { elleEngelleri: engeller });
   // 1208: GKK'sız açılmış emir ilk gidişte otomatik GKK'sını alır (adım bitmemiş, arkası başlamamış).
-  await otomatikGkkKoy(db, kisiId, emirId);
+  await otomatikGkkKoy(db, kisiId, emirId, isEmri.fasonFirmasiz ? isEmriId : null);
   if (isEmri.durum === 'bekliyor') {
     // 4943: ilk gidiş adımı başlatır. Başlamış fason adımın sonraki gidişi ve dönüşü serbesttir.
     await kararBeklemesiniDenetle(db, emirId, gecmis.an ?? null);
@@ -3067,7 +3104,7 @@ async function kontrolUyarilariOku(db: Db, adimlar: readonly IsEmriSatiri[], mod
 }
 
 // 4298: 'rota' emirde kontrol adımı rotadan gelir; dört çağrı yeri (açılış, üretim yeri fason x2, ilk gidiş) hiçbir adım koymaz.
-export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Promise<void> {
+export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number, firmasizGiden: number | null = null): Promise<void> {
   if (rotaKontrollu(await s.kontrolModeliGetir(db, emirId))) return;
   const tipler = await operasyonTipleri(db);
   const gkk = gkkTipiSec(tipler);
@@ -3083,8 +3120,8 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
   // 3708: GKK seçili fason adımın arkasına fiziksel GKK, kaynağında muayene seçilinin arkasına muayene adımı girer; kontrolsüzde adım girmez.
   // Tip yoksa adım konmaz, eksik kontrol rotada uyarı olarak kalır.
   const kurulacak = [
-    ...(gkk === null ? [] : otomatikGkkYerleri(hepsi, gkk.id).map((y) => ({ y, tip: gkk, ad: OTOMATIK_GKK_ADI, aciklama: OTOMATIK_GKK }))),
-    ...(muayene === null ? [] : otomatikMuayeneYerleri(hepsi, muayene.id).map((y) => ({ y, tip: muayene, ad: OTOMATIK_MUAYENE_ADI, aciklama: OTOMATIK_MUAYENE }))),
+    ...(gkk === null ? [] : otomatikGkkYerleri(hepsi, gkk.id, firmasizGiden).map((y) => ({ y, tip: gkk, ad: OTOMATIK_GKK_ADI, aciklama: OTOMATIK_GKK }))),
+    ...(muayene === null ? [] : otomatikMuayeneYerleri(hepsi, muayene.id, firmasizGiden).map((y) => ({ y, tip: muayene, ad: OTOMATIK_MUAYENE_ADI, aciklama: OTOMATIK_MUAYENE }))),
   ];
   for (const k of kurulacak) {
     const istasyonId = kontrolIstasyonuSec(k.tip, istasyonlar);
@@ -3101,7 +3138,8 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
 
 // Tip yalnız önceki adım fasonsa okunur: sayım ve stok yolunda her adımda sorgu açılmaz.
 export async function gkkFasonuBul(db: Db, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri, gkkTipi = () => gkkTipiId(db)): Promise<IsEmriSatiri | null> {
-  if (oncekiAdim(hepsi, adim)?.fasonFirmaId == null) return null;
+  const onceki = oncekiAdim(hepsi, adim);
+  if (onceki == null || !fasonMu(onceki)) return null;
   return gkkFasonu(hepsi, adim, await gkkTipi());
 }
 
@@ -3122,7 +3160,8 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
     const emrin = hepsi.filter((i) => i.uretimEmriId === a.uretimEmriId);
     const adim = emrin.find((i) => i.id === isEmriId);
     let fason: IsEmriSatiri | null = null;
-    if (adim !== undefined && oncekiAdim(emrin, adim)?.fasonFirmaId != null) {
+    const onceki = adim === undefined ? null : oncekiAdim(emrin, adim);
+    if (adim !== undefined && onceki != null && fasonMu(onceki)) {
       if (gkkTipi === undefined) gkkTipi = await gkkTipiId(db);
       fason = gkkFasonu(emrin, adim, gkkTipi);
     }
@@ -4141,6 +4180,8 @@ export interface IsEmriOzeti {
   // Fason iş emrinde ve kaynak atanmamışken null.
   istasyonId: number | null;
   kaynak: { tur: IsEmriKaynakTuru; id: number } | null;
+  // Fason adım; firması seçilmemişse kaynak null'dır.
+  fason: boolean;
 }
 
 export async function isEmriOzeti(db: Db, id: number): Promise<IsEmriOzeti | null> {
@@ -4159,7 +4200,7 @@ export async function isEmriOzetleri(db: Db, idler: readonly number[]): Promise<
     const kaynakId = i.fasonFirmaId ?? i.makineId ?? i.kisiId;
     return [i.id, {
       id: i.id, uretimEmriId: i.uretimEmriId, emirNo: nolar.get(i.uretimEmriId) ?? '', opNo: i.opNo, ad: i.ad, durum: i.durum, istasyonId: i.istasyonId,
-      kaynak: tur === null || kaynakId === null ? null : { tur, id: kaynakId },
+      kaynak: tur === null || kaynakId === null ? null : { tur, id: kaynakId }, fason: fasonMu(i),
     }];
   }));
 }
@@ -4345,7 +4386,8 @@ export interface FasonHareketiOzeti {
   id: number;
   isEmriId: number;
   uretimEmriId: number;
-  firmaId: number;
+  // Firması seçilmeden giden parçada null.
+  firmaId: number | null;
   yon: 'gidis' | 'donus';
   // Gidişte gönderilen, dönüşte sağlam dönen adet.
   adet: number;
@@ -4491,7 +4533,7 @@ export async function fasonHareketiOzeti(db: Db, id: number): Promise<FasonHarek
   const h = await s.fasonHareketiBul(db, id);
   if (h === null || h.tersHareketId !== null) return null;
   const i = await s.isEmriBul(db, h.isEmriId);
-  if (i === null || i.fasonFirmaId === null) return null;
+  if (i === null || !fasonMu(i)) return null;
   const adet = h.yon === 'gidis' ? ((await s.gidisNetAdedi(db, h.id)) ?? h.adet) : h.adet;
   return { id: h.id, isEmriId: h.isEmriId, uretimEmriId: i.uretimEmriId, firmaId: i.fasonFirmaId, yon: h.yon, adet, hurdaAdet: h.hurdaAdet, zaman: h.zaman };
 }
@@ -4551,9 +4593,9 @@ export interface ProjeIsEmri {
 export async function projeninIsEmirleri(db: Db, projeId: number): Promise<ProjeIsEmri[]> {
   const satirlar = await s.projeninIsEmirleriGetir(db, projeId);
   const adlar = await istasyonAdlari(db, [...new Set(satirlar.flatMap((x) => (x.istasyonId === null ? [] : [x.istasyonId])))]);
-  return satirlar.map(({ makineId, kisiId, fasonFirmaId, ...x }) => ({
+  return satirlar.map(({ makineId, kisiId, fasonFirmaId, fasonFirmasiz, ...x }) => ({
     ...x, istasyonAd: x.istasyonId === null ? null : adlar.get(x.istasyonId) ?? null,
-    kaynakTur: makineId !== null ? 'makine' : kisiId !== null ? 'kisi' : fasonFirmaId !== null ? 'fason' : null,
+    kaynakTur: makineId !== null ? 'makine' : kisiId !== null ? 'kisi' : fasonMu({ fasonFirmaId, fasonFirmasiz }) ? 'fason' : null,
   }));
 }
 

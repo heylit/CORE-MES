@@ -4,7 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { ArsivOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
-import { EMIR_YOK, acikEmirIhlali, arsivIhlali, arsivUyarilari } from './kurallar.ts';
+import { EMIR_YOK, acikEmirIhlali, arsivFirmasizFasonda, arsivIhlali, arsivUyarilari } from './kurallar.ts';
 import { kararSayaclari } from './servis.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
@@ -29,8 +29,10 @@ export async function arsivDurumu(db: Db, e: UstEmirSatiri, kilit: boolean) {
   const acikKolVar = acikKollar.some((k) => !hataliKolu.has(k.id));
   const fasonda = await fasondaKalanlar(db, e.id);
   const fasondaAdet = fasonda.reduce((t, f) => t + f.adet, 0);
+  const firmasiz = fasonda.find((f) => adimlar.some((a) => a.id === f.isEmriId && a.fasonFirmasiz));
   const engel = await smartesKapanisEngeli(db, e, kilit)
-    ?? arsivIhlali({ durum: e.durum, arsiv: e.arsiv, baslamisAdimVar: adimlar.some((a) => a.durum !== 'bekliyor'), acikKolVar, smartesKaynakli: e.smartesYonetiyor });
+    ?? arsivIhlali({ durum: e.durum, arsiv: e.arsiv, baslamisAdimVar: adimlar.some((a) => a.durum !== 'bekliyor'), acikKolVar, smartesKaynakli: e.smartesYonetiyor })
+    ?? (firmasiz === undefined ? null : arsivFirmasizFasonda(firmasiz.opNo, firmasiz.adet));
   return { adimlar, fasonda, fasondaAdet, hataliAcik: hatalilar.length, hataliKollari, acikKolSayisi: acikKollar.length, engel };
 }
 

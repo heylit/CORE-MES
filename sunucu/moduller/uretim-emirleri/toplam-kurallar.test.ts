@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  TOPLAM_DAL, TOPLAM_FASON_BITTI, TOPLAM_FASON_DONMEZ, TOPLAM_FASON_FIRMASIZ, TOPLAM_FASON_HASARLI, TOPLAM_ISTASYONSUZ, TOPLAM_KOL, TOPLAM_KONTROL, adimYolu, azalisiDagit,
+  TOPLAM_DAL, TOPLAM_FASON_BITTI, TOPLAM_FASON_DONMEZ, TOPLAM_FASON_HASARLI, TOPLAM_ISTASYONSUZ, TOPLAM_KOL, TOPLAM_KONTROL, adimYolu, azalisiDagit,
   donusKilitleri, enAzToplam, gidisAzalisi, gundeFirmada, toplamKilidi, tasinanPaylar, yeniEngeller,
 } from './toplam-kurallar.ts';
 
 // 4770 D2: doğru toplamı yazmanın saf kuralları.
 describe('4770 D2 toplam kuralları', () => {
-  const acik = { fason: false, kontrol: false, istasyonId: 1, bag: 'onceki' as const, kol: false, bitmis: false, firmasiz: false };
+  const acik = { fason: false, kontrol: false, istasyonId: 1, bag: 'onceki' as const, kol: false, bitmis: false };
 
   test('K19c: kilitli hücre nedenini yazar; CORE operasyonu açıktır', () => {
     assert.equal(toplamKilidi(acik), null);
@@ -22,7 +22,7 @@ describe('4770 D2 toplam kuralları', () => {
     const fason = { ...acik, fason: true, istasyonId: null };
     assert.equal(toplamKilidi(fason), null);
     for (const [ek, neden] of [
-      [{ firmasiz: true }, TOPLAM_FASON_FIRMASIZ], [{ bitmis: true }, TOPLAM_FASON_BITTI], [{ kol: true }, TOPLAM_KOL], [{ bag: 'dal' as const }, TOPLAM_DAL],
+      [{ bitmis: true }, TOPLAM_FASON_BITTI], [{ kol: true }, TOPLAM_KOL], [{ bag: 'dal' as const }, TOPLAM_DAL],
     ] as const) assert.equal(toplamKilidi({ ...fason, ...ek }), neden);
     const yol = { konanAdim: null, dogrudanSonrakiFirmaya: false, donusPayi: true };
     assert.deepEqual(donusKilitleri({ ...yol, kapanis: 'donus', malKabul: 'adet-hasar' }), { saglam: null, hurda: null });

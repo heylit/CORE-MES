@@ -594,6 +594,9 @@ export const HATALI_ARSIVDE_REWORK = 'Arşivdeki emirde rework kararı verilmez;
 export const ARSIV_GIRIS =
   'İptalden farkı: iş durur, sayılanlar ve tüketim kalır, kapanış açık kalır. Tezgahtaki parçaları ve refakat kartlarını amire teslim edin.';
 export const ARSIV_YARI_MAMUL = 'Tezgahtaki yarı mamulün emir rezervesi kalkar; parça Stok > Sahipsiz statülü stok listesine düşer.';
+// Arşivde firma seçilmez ve tablodan yazılmaz: firması boş kalan parçanın dönüşünü yazacak yer kalmazdı.
+export const arsivFirmasizFasonda = (opNo: number, adet: number): string =>
+  `OP ${String(opNo)}: firması seçilmeden fasona giden ${String(adet)} parça dönmedi; önce operasyonun firmasını seçin ya da dönüşünü üretim girişi tablosundan yazın.`;
 export interface ArsivDurumu {
   durum: EmirDurumu; arsiv: boolean; baslamisAdimVar: boolean; acikKolVar: boolean; smartesKaynakli?: boolean;
 }
@@ -929,16 +932,17 @@ export interface FasonDurumu {
   onculBitti?: boolean;
 }
 
-function fasonOrtak(f: FasonDurumu): string | null {
+// Firması seçilmeden gidişi yazılmış adımın (5382) dönüşü ve tamamlaması firmayı beklemez; gidişi yine bekler.
+function fasonOrtak(f: FasonDurumu, gidis = false): string | null {
   if (!f.fason) return FASON_DEGIL;
-  if (f.firmaBekleniyor === true) return FASON_FIRMA_BEKLENIYOR;
+  if (f.firmaBekleniyor === true && (gidis || f.gonderilen <= 0)) return FASON_FIRMA_BEKLENIYOR;
   if (f.durum === 'tamam') return FASON_BITTI;
   return f.siradaki ? null : FASON_SIRASI_DEGIL;
 }
 
 // Kısmi gönderim serbesttir (kullanıcı kararı c); toplam, gönderilebilecek adedi aşamaz.
 export function fasonGidisIhlali(f: FasonDurumu, adet: number): string | null {
-  return fasonOrtak(f) ?? (f.gonderilen + adet > f.gonderilebilir ? FASON_GIDIS_ASIMI : null);
+  return fasonOrtak(f, true) ?? (f.gonderilen + adet > f.gonderilebilir ? FASON_GIDIS_ASIMI : null);
 }
 
 // 4560 (karar 17.12 madde 3): Üretim akışının fason satırında gönderilebilir adedi aşan kısım (önceki adımda sayılmamış parça). Yalnız bu
@@ -1010,15 +1014,16 @@ export const otomatikGkkMi = (i: { tur: string; ekAciklama: string | null }): bo
 export function gkkTipiSec<T extends { kod: string; grup: string; aktif: boolean }>(tipler: readonly T[]): T | null {
   return tipler.find((t) => t.aktif && t.grup === 'KAL' && t.kod === GKK_TIPI) ?? null;
 }
-type KontrolAdimi = { sira: number; opNo: number; operasyonTipiId: number; fasonFirmaId: number | null; durum: IsEmriDurumu; kontrolTuru?: FasonKontrol; kontrolDisi?: boolean };
+type KontrolAdimi = { id?: number; sira: number; opNo: number; operasyonTipiId: number; fasonFirmaId: number | null; durum: IsEmriDurumu; kontrolTuru?: FasonKontrol; kontrolDisi?: boolean };
 type KontrolYeri = { oncekiOpNo: number; opNo: number };
 
 // 3708: seçilmemiş kontrol (eski satır) 'gkk' sayılır. Kontrol adımı yalnız seçimi o tür olan fason adımının arkasına konur.
-function kontrolYerleri(adimlar: readonly KontrolAdimi[], tipId: number, tur: FasonKontrol): KontrolYeri[] {
+// firmasizGiden: firması seçilmeden gidişi yazılan adım; kontrolü firmalı fason gibi arkasına girer.
+function kontrolYerleri(adimlar: readonly KontrolAdimi[], tipId: number, tur: FasonKontrol, firmasizGiden: number | null): KontrolYeri[] {
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
   const yerler: KontrolYeri[] = [];
   for (const [n, a] of sirali.entries()) {
-    if (a.fasonFirmaId === null || a.durum === 'tamam' || (a.kontrolTuru ?? 'gkk') !== tur) continue;
+    if ((a.fasonFirmaId === null && (firmasizGiden === null || a.id !== firmasizGiden)) || a.durum === 'tamam' || (a.kontrolTuru ?? 'gkk') !== tur) continue;
     const sonraki = sirali[n + 1];
     // 4298 (Risk): ardında dış kontrol adımı olan fasona otomatik adım konmaz; araya girse dış kontrolün öncülü fason olmaktan çıkardı.
     if (sonraki !== undefined && (sonraki.operasyonTipiId === tipId || sonraki.durum !== 'bekliyor' || sonraki.kontrolDisi === true)) continue;
@@ -1027,9 +1032,9 @@ function kontrolYerleri(adimlar: readonly KontrolAdimi[], tipId: number, tur: Fa
   }
   return yerler;
 }
-export const otomatikGkkYerleri = (adimlar: readonly KontrolAdimi[], gkkTipiId: number): KontrolYeri[] => kontrolYerleri(adimlar, gkkTipiId, 'gkk');
+export const otomatikGkkYerleri = (adimlar: readonly KontrolAdimi[], gkkTipiId: number, firmasizGiden: number | null = null): KontrolYeri[] => kontrolYerleri(adimlar, gkkTipiId, 'gkk', firmasizGiden);
 // 3708: "Kaynağında muayene" seçili fason adımının arkasına muayene adımı konur (tip yoksa çağıran hiç çağırmaz; rota uyarısı kalır).
-export const otomatikMuayeneYerleri = (adimlar: readonly KontrolAdimi[], muayeneTipiId: number): KontrolYeri[] => kontrolYerleri(adimlar, muayeneTipiId, 'kaynakta');
+export const otomatikMuayeneYerleri = (adimlar: readonly KontrolAdimi[], muayeneTipiId: number, firmasizGiden: number | null = null): KontrolYeri[] => kontrolYerleri(adimlar, muayeneTipiId, 'kaynakta', firmasizGiden);
 
 // 3809: tip koddan bulunur (KYM); ad sonradan değişse de eşleme bozulmaz.
 export const KAYNAKTA_MUAYENE_TIPI = KONTROL_TIPI_KODU.kaynakta;
@@ -1124,13 +1129,13 @@ export const fasonDonusPayiMs = (kontrol: FasonKontrol, sonrakiFason: boolean, p
 
 // GKK adımı fason adımının hemen arkasındaki GKK tipli adımdır; girdisi fasona gönderilendir, dönen değil (1207 c). Fason adımı döner.
 // Dallı rotada fason, GKK'nın öncülüdür; sırası bir küçük olan adım başka dalda olabilir.
-export function gkkFasonu<T extends { id?: number; sira: number; operasyonTipiId: number; fasonFirmaId: number | null }>(
+export function gkkFasonu<T extends { id?: number; sira: number; operasyonTipiId: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean }>(
   adimlar: readonly T[], adim: { sira: number; operasyonTipiId: number; onculler?: readonly { id: number }[] | null }, gkkTipiId: number | null,
 ): T | null {
   if (gkkTipiId === null || adim.operasyonTipiId !== gkkTipiId) return null;
   const onculler = adetOnculleri(adimlar, adim);
   const onceki = onculler.length === 1 ? onculler[0] : undefined;
-  return onceki !== undefined && onceki.fasonFirmaId !== null ? onceki : null;
+  return onceki !== undefined && fasonMu(onceki) ? onceki : null;
 }
 
 // 1207 c: Firmada hurda ve Firmadan gelmedi yalnız GKK adımında, gönderilen eksi dönen kadar girilir.

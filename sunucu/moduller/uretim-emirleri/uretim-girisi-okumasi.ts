@@ -80,7 +80,7 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
         hurda: fasonMu(i) ? f?.donenHurda ?? null : x?.hurda ?? null,
         kilit: toplamKilidi({
           fason: fasonMu(i), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null,
-          bitmis: i.durum === 'tamam', firmasiz: i.fasonFirmasiz,
+          bitmis: i.durum === 'tamam',
         }),
         katilacak: kollar.length === 0 ? null : { adet: kollar.reduce((n, k) => n + k.adet, 0), metin: katilacakBilgisi(kollar, e.emirNo), planlama: !beklemedenBiter(kollar) },
         ayrilan: fasonMu(i) || x === undefined ? null : adimTuketimi(x) - x.saglam - x.hurda + x.red,
@@ -107,17 +107,17 @@ export const fasonunYolu = (db: Db, model: Parameters<typeof emrinFasonYolu>[1],
   emrinFasonYolu(db, model, hepsi, i, hepsi.filter((a) => a.sira > i.sira && a.tur === 'rota').sort((a, b) => a.sira - b.sira)[0]);
 
 export interface GirisKayitlari {
-  emirNo: string; opNo: number; ad: string; sayimlar: AdimSayimKaydi[];
-  fason: { id: number; kaynak: 'hareket' | 'aktarim'; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; ters: boolean; kisiId: number; zaman: string }[];
+  emirNo: string; opNo: number; ad: string; fasonFirmaId: number | null; sayimlar: AdimSayimKaydi[];
+  fason: { id: number; kaynak: 'hareket' | 'aktarim'; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; ters: boolean; kisiId: number; zaman: string; firmasiz: boolean }[];
 }
 export async function uretimGirisiKayitlari(db: Db, isEmriId: number): Promise<GirisKayitlari | null> {
   const i = await s.isEmriBul(db, isEmriId);
   const e = i === null ? null : await s.ustEmirBul(db, i.uretimEmriId);
   if (i === null || e === null) return null;
   return {
-    emirNo: e.emirNo, opNo: i.opNo, ad: i.ad, sayimlar: await adimSayimKayitlari(db, i.id),
+    emirNo: e.emirNo, opNo: i.opNo, ad: i.ad, fasonFirmaId: i.fasonFirmaId, sayimlar: await adimSayimKayitlari(db, i.id),
     fason: (await s.fasonHareketleriGetir(db, [i.id])).map((h) => ({
-      id: h.id, kaynak: h.kaynak, yon: h.yon, adet: h.adet, hurdaAdet: h.hurdaAdet, ters: h.tersHareketId !== null, kisiId: h.kisiId, zaman: h.zaman,
+      id: h.id, kaynak: h.kaynak, yon: h.yon, adet: h.adet, hurdaAdet: h.hurdaAdet, ters: h.tersHareketId !== null, kisiId: h.kisiId, zaman: h.zaman, firmasiz: h.firmasiz,
     })),
   };
 }
