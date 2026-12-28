@@ -49,11 +49,15 @@ export const uretimAkisiSorgusu = z.object({
 // 4276: kaynakların okuma penceresi (yalnız tip; her kaynak kendi SQL'inde uygular). bas dahil, bit hariç (timestamptz; Tümü'de ikisi de
 // null). imlec önceki partinin son satırıdır: an UTC mikro saniyeli sabit genişlikli metin (sözlük sırası = zaman sırası), id satır kimliği
 // metni; sıra (an, id COLLATE "C") azalan, devam (an, id) < imlec.
+export interface UretimAkisiEmirKapsami { id: number; isEmriIdleri: readonly number[] }
 export interface UretimAkisiPenceresi {
   bas: string | null;
   bit: string | null;
   imlec: { an: string; id: string } | null;
   sinir: number;
+  // 5425: tek emrin kayıtları; her kaynak kendi SQL'inde süzer. Emir kimliği taşımayan kaynak emrin adımlarıyla süzer: adımı olmayan
+  // emirde liste boştur ve satır gelmez (boş liste "süzgeç yok" değildir).
+  emir?: UretimAkisiEmirKapsami | null;
 }
 // Her kaynak satırı imleç anahtarını taşır.
 export interface UretimAkisiImleci { imlecAni: string; imlecId: string }

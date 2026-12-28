@@ -73,9 +73,9 @@ describe('stok: sayılmış parçanın teslimi geri alınmaz (gerçek PostgreSQL
     for (const id of hepsi) await redde(() => geri(id), /geri alınmaz/);
     // K22: yazı önce OP 30'u söyler; sırayla yapılınca teslim geri alınır.
     const h = await tasimasi(t);
-    await redde(() => geri(h), /Üretim akışında "Düzelt" ile önce OP 30, sonra OP 20 sayımını düşürün/);
+    await redde(() => geri(h), /Kayıtlar sayfasında "Düzelt" ile önce OP 30, sonra OP 20 sayımını düşürün/);
     await olur(ofis(e.id, 30, 3));
-    await redde(() => geri(h), /Üretim akışında "Düzelt" ile OP 20 sayımını düşürün/);
+    await redde(() => geri(h), /Kayıtlar sayfasında "Düzelt" ile OP 20 sayımını düşürün/);
     await olur(ofis(e.id, 20, 3));
     await olur(geri(h));
     assert.deepEqual(await satirlar(), [onceki(e, 3)]);
@@ -96,7 +96,7 @@ describe('stok: sayılmış parçanın teslimi geri alınmaz (gerçek PostgreSQL
   for (const ne of ['once', 'sonra'] as const) {
     test(`K7, K8, K19: ${ne === 'once' ? 'sayıldıktan sonra' : 'sayılmadan önce'} alınan teslim sayım düşmeden geri alınmaz; düşünce parça önceki istasyondadır`, async () => {
       const { e, h, no } = await sayilan(ne);
-      await redde(() => geri(h), new RegExp(`^Bu teslimin 3 parçası ${no} OP 20 sayımında\\. Önce sayımı düşürün: terminalden ya da Üretim akışında "Düzelt" ile \\(yapabilenler: .+\\), sonra teslimi geri alın\\.$`));
+      await redde(() => geri(h), new RegExp(`^Bu teslimin 3 parçası ${no} OP 20 sayımında\\. Önce sayımı düşürün: terminalden ya da Kayıtlar sayfasında "Düzelt" ile \\(yapabilenler: .+\\), sonra teslimi geri alın\\.$`));
       await redde(() => akistan(h, { eylem: 'geri_al' }), /3 parçası/);
       await redde(() => akistan(h, { eylem: 'miktar', miktar: '2' }), /3 parçası/);
       await redde(() => akistan(h, { eylem: 'nereye', konumId: yer.depo.konum }), /3 parçası/);
@@ -213,7 +213,7 @@ describe('stok: sayılmış parçanın teslimi geri alınmaz (gerçek PostgreSQL
   test('K17, K18, K21: operasyon ya da iş bitmişse yazı terminale yollamaz; Düzelt sırayla yapılınca teslim geri alınır', async () => {
     const { e, h } = await sayilan('sonra');
     await bitir(e.id);
-    const yazi = await redde(() => geri(h), /Üretim akışında "Düzelt" ile OP 20 sayımını düşürün/);
+    const yazi = await redde(() => geri(h), /Kayıtlar sayfasında "Düzelt" ile OP 20 sayımını düşürün/);
     assert.doesNotMatch(yazi, /terminal|yer sayımı/i);
     await basla(e.id);
     await say(e.id, 3);
@@ -247,7 +247,7 @@ describe('stok: sayılmış parçanın teslimi geri alınmaz (gerçek PostgreSQL
       await db.sorgu("INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum, eski, tamamlanma) VALUES ($1, 'tamam', true, now()) ON CONFLICT (uretim_emri_id) DO UPDATE SET durum = 'tamam', eski = true, tamamlanma = now()", [e.id]);
       await db.sorgu('ALTER TABLE uretim_emirleri_kapanis ENABLE TRIGGER USER');
     });
-    await redde(() => geri(h), /Önce işin kapanışı açılmalı\. Üretim akışında "Düzelt" ile OP 20/);
+    await redde(() => geri(h), /Önce işin kapanışı açılmalı\. Kayıtlar sayfasında "Düzelt" ile OP 20/);
   });
 
   test('K11: ayrılan işin sayımı: yazı kolun iş numarasını söyler', async () => {

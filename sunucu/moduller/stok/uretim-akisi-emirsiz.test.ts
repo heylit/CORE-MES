@@ -299,4 +299,48 @@ describe('stok: üretim akışında emirsiz üretim yeri satırları (4500 D2, g
     const h = k!.hareketId;
     assert.deepEqual(satir(await akisTum('yonetici'), `sh${String(h)}`)?.stokDuzelt, engelli(h, AKIS_DUZELT_KALITE));
   });
+
+  // 5425 (T2): tek emrin kayıtlarında emir numarası taşımayan stok hareketleri lotun emriyle, harcanan malzemenin gelişi mal kabulüyle görünür.
+  test('5425: emrin kayıtlarında lotunun depo hareketleri ve harcadığı lotun mal kabulü; başka lot ve geri alınan harcama gelmez', async () => {
+    const emir = (await o().vt.tek<{ id: number }>('SELECT max(id) AS id FROM uretim_emri'))!.id;
+    const lot = async (no: string, uretimEmriId: number | null) => (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id::int AS id', [malzeme, uretimEmriId, yoneticiId, no]))!.id;
+    const urunLotu = await lot('ORN-5425-U', emir), ayrilan = await lot('ORN-5425-A', null), harcanan = await lot('ORN-5425-H', null), vazgecilen = await lot('ORN-5425-V', null);
+    const hareket = async (h: Record<string, unknown>): Promise<string> => {
+      const g = { malzeme_id: malzeme, miktar: 1, kisi_id: yoneticiId, ...(h.parti_id === undefined ? {} : { parti_secimi: 'kisi' }), ...h };
+      const ad = Object.keys(g);
+      return `sh${String((await o().sahip.tek<{ id: number }>(
+        `INSERT INTO stok_hareketi (${ad.join(', ')}) VALUES (${ad.map((_, i) => `$${String(i + 1)}`).join(', ')}) RETURNING id::int AS id`, Object.values(g)))!.id)}`;
+    };
+    const depoda = { kaynak_konum_id: konum.kabul, hedef_konum_id: konum.depo };
+    const giris = (partiId: number) => hareket({ tur: 'giris', giris_kaynagi: 'mal_kabul', parti_id: partiId, hedef_konum_id: konum.kabul });
+    const sarf = (partiId: number) => hareket({ tur: 'cikis', cikis_nedeni: 'uretime_sarf', parti_id: partiId, kaynak_konum_id: konum.istasyon, uretim_emri_id: emir });
+    // Fiş ve bakiye tetikleri burada sınanmaz; kayıtlar doğrudan yazılır.
+    await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    const gelmeli = {
+      tasima: await hareket({ tur: 'transfer', parti_id: urunLotu, ...depoda }),
+      karantina: await hareket({ tur: 'transfer', parti_id: urunLotu, kaynak_konum_id: konum.depo, hedef_konum_id: konum.depo, kaynak_kalite_durumu: 'serbest', hedef_kalite_durumu: 'red' }),
+      fazla: await hareket({ tur: 'sayim_fazla', parti_id: urunLotu, hedef_konum_id: konum.depo }),
+      eksik: await hareket({ tur: 'sayim_eksik', parti_id: urunLotu, kaynak_konum_id: konum.depo }),
+      sevk: await hareket({ tur: 'cikis', cikis_nedeni: 'sevk', parti_id: urunLotu, kaynak_konum_id: konum.depo }),
+      ayrilanLot: await hareket({ tur: 'transfer', parti_id: ayrilan, hedef_parti_id: urunLotu, ...depoda }),
+      malKabul: await giris(harcanan), sarf: await sarf(harcanan),
+    };
+    const vazgecilenKabul = await giris(vazgecilen);
+    const vazgecilenSarf = await sarf(vazgecilen);
+    await hareket({ tur: 'geri_alma', geri_alinan_id: Number(vazgecilenSarf.slice(2)), parti_id: vazgecilen, hedef_konum_id: konum.istasyon, uretim_emri_id: emir });
+    const gelmemeli = [vazgecilenKabul, await hareket({ tur: 'transfer', parti_id: harcanan, ...depoda }), await hareket({ tur: 'transfer', parti_id: ayrilan, ...depoda })];
+    await o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+
+    const pencere = { bas: null, bit: null, imlec: null, sinir: 500 };
+    const emrin = await o().vt.tx((db) => stokAkisKayitlari(db, { ...pencere, emir: { id: emir, isEmriIdleri: [] } }));
+    const bul = (l: typeof emrin, id: string) => l.find((s) => s.id === id);
+    for (const [ad, id] of Object.entries(gelmeli)) assert.ok(bul(emrin, id), ad);
+    for (const id of gelmemeli) assert.equal(bul(emrin, id), undefined);
+    assert.equal(new Set(emrin.map((s) => s.id)).size, emrin.length, 'iki yoldan bulunan hareket bir kez gelir');
+    assert.equal(bul(emrin, gelmeli.tasima)?.duzelt, null, 'akışta olmayan satır akıştan düzeltilmez');
+    // Genel liste değişmez: depo içi satır orada yoktur.
+    const genel = await o().vt.tx((db) => stokAkisKayitlari(db, pencere));
+    assert.deepEqual(Object.entries(gelmeli).filter(([, id]) => bul(genel, id) !== undefined).map(([ad]) => ad), ['sarf']);
+  });
 });
