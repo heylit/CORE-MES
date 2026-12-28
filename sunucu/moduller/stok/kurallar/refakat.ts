@@ -152,6 +152,31 @@ export function geriCevirmeKaliteleri(
   if (kalan > 0n) ekle(varsayilan, kalan);
   return sonuc;
 }
+// 5420: istasyonda bir hâle çevrilmiş, hâlâ o hâlde bekleyen parçanın önceki hâli, en son çevrilen önce. Hareketler eskiden yeniye okunur: önceki hâline
+// dönen, o hâlden gelen en yeniyi kapatır (alınırken çevrilen ile yerinde çevrilen ayrıdır); kaydı tutmayan dönüş en yeniyi, kalite kararı en eskiyi.
+// Uygunsuzluğun kırmızıya aldığı parça kapanışta aynı hâle dönünce yeni çevrilmiş sayılmaz, alınmadan önceki kaydıyla sürer.
+export interface CevirmeKaynagi { alinan: boolean; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }
+export function bekleyenCevirmeler(hareketler: readonly (CevirmeKaynagi & { ileri: boolean })[], statuId: number | null): CevirmeKaynagi[] {
+  type Kayit = CevirmeKaynagi & { kirmizi: bigint };
+  const kayitlar: Kayit[] = [];
+  const dus = (satirlar: readonly Kayit[], alan: 'miktar' | 'kirmizi', miktar: bigint, nereye?: 'miktar' | 'kirmizi'): bigint => satirlar.reduce((kalan, x) => {
+    const m = x[alan] < kalan ? x[alan] : kalan;
+    x[alan] -= m;
+    if (nereye !== undefined) x[nereye] += m;
+    return kalan - m;
+  }, miktar);
+  for (const { ileri, ...h } of hareketler) {
+    const yerinde = !h.alinan && h.statuId === statuId;
+    if (ileri && yerinde && h.kalite === 'red') dus(kayitlar, 'kirmizi', h.miktar, 'miktar');
+    else if (ileri) kayitlar.unshift({ ...h, kirmizi: 0n });
+    else if (yerinde) dus([...kayitlar].reverse(), 'miktar', h.miktar, h.kalite === 'red' ? 'kirmizi' : undefined);
+    else {
+      const ayni = kayitlar.filter((x) => x.statuId === h.statuId && x.kalite === h.kalite);
+      dus(kayitlar, 'miktar', dus([...ayni.filter((x) => x.alinan === h.alinan), ...ayni], 'miktar', h.miktar));
+    }
+  }
+  return kayitlar.filter((x) => x.miktar > 0n).map(({ kirmizi: _kirmizi, ...x }) => x);
+}
 
 // Üretim eksiye yazmaz (kart 3340): adımın girdisi istasyonda yetmiyorsa sayım yazılmaz. İlk adımda eksik olan hammaddedir, sonraki
 // adımda önceki adımın parçası (1214 D-1). İstasyondaki girdi başka emre ayrılı olduğu için kullanılamadıysa (rezerve konumdan bağımsızdır)
