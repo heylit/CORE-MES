@@ -56,7 +56,7 @@ test.describe('karar veremeyen, Kalite Merkezi\'ni açamayan hesap', () => {
     await expect(tablo.getByText('Kapalı: Olduğu gibi kullan', { exact: true })).toBeAttached();
     await expect(tablo.getByText('Lotta 8 adet daha var, ayrılmadı.')).toBeAttached();
     await expect(tablo.getByText('Kapalı: Yeniden işle', { exact: true })).toBeAttached();
-    await expect(tablo.getByText('NCR-2026-0014 kaydından kırmızı kalan parça sonraki uygunsuzluk kapanırken sorulur.')).toBeAttached();
+    await expect(tablo.getByText('NCR-2026-0014 kaydından kırmızı kalan parçaya ne olacağı sonraki uygunsuzluk kapanırken sorulur.')).toBeAttached();
     await expect(tablo.getByText('Parça işlenip kontrolü geçince uygunsuzluğu kapatın.')).toBeAttached();
     await expect(tablo.getByRole('link', { name: /NCR-/ })).toHaveCount(0);
     await expect(tablo.getByRole('button', { name: 'Karar ver' })).toHaveCount(0);

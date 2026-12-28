@@ -43,7 +43,7 @@ describe('stok kararının hücresi (5411)', () => {
     const YAP = 'Parça işlenip kontrolü geçince uygunsuzluğu kapatın.';
     expect(hucre(etki({ uygunsuzluklar: [ACIK] }), 'rework')).toEqual(['NCR-1, Açık, 10 adet ayrıldı', YAP]);
     expect(hucre(etki({ uygunsuzluklar: [ACIK], ayrilmayan: [{ parca: null, miktar: '2' }], toplam: '12', baskaKayitlar: [{ kimlik: 'x', no: 'NCR-9', miktar: '6' }] }), 'rework'))
-      .toEqual(['NCR-1, Açık, 10 adet ayrıldı', 'Lotta 2 adet daha var, ayrılmadı.', '6 adet NCR-9 kaydında; o kayıt kapanırken sorulur.', YAP]);
+      .toEqual(['NCR-1, Açık, 10 adet ayrıldı', 'Lotta 2 adet daha var, ayrılmadı.', '6 adet NCR-9 kaydında; ne olacağı o kayıt kapanırken sorulur.', YAP]);
     expect(hucre(etki({ uygunsuzluklar: [YENIDEN], ayrilmayan: [{ parca: null, miktar: '6' }] }), 'rework')).toEqual(['NCR-1, Kapalı: Yeniden işle, 10 adet ayrıldı, 6 adet bırakıldı']);
     expect(hucre(etki({ uygunsuzluklar: [{ ...YENIDEN, ayrilan: '0', birakilan: '0' }], ayrilmayan: HAM }), 'rework')).toEqual(['NCR-1, Kapalı: Yeniden işle, 0 adet ayrıldı']);
     expect(hucre(etki({ ayrilmayan: HAM }), 'rework')).toEqual(['Bu karar stoğa işlenmedi.', 'Lotta ayrılmamış 10 adet var.']);
@@ -51,11 +51,20 @@ describe('stok kararının hücresi (5411)', () => {
   });
 
   it('önceki kayıttan kırmızı kalan parça, sonraki kayıt açıkken söylenir; stoktan çıktıysa söylenmez', () => {
-    const KALAN = 'NCR-1 kaydından kırmızı kalan parça sonraki uygunsuzluk kapanırken sorulur.';
+    const KALAN = 'NCR-1 kaydından kırmızı kalan parçaya ne olacağı sonraki uygunsuzluk kapanırken sorulur.';
     const e = (g: Partial<StokEtkisi> = {}) => hucre(etki({ uygunsuzluklar: [YENIDEN, { ...IKINCI, ayrilan: '6' }], ...g }), 'beklet')!.includes(KALAN);
     // 10'un 6'sı ikinci kayıtta, 4'ü ilkinden kırmızı.
-    expect([e(), e({ toplam: '6' }), e({ yolda: '4' }), e({ baskaKayitlar: [{ kimlik: 'x', no: 'NCR-9', miktar: '4' }] }), e({ uygunsuzluklar: [YENIDEN] })]).toEqual([true, false, false, false, false]);
+    expect([e(), e({ toplam: '6' }), e({ yolda: '4' }), e({ baskaKayitlar: [{ kimlik: 'x', no: 'NCR-9', miktar: '4' }] }), e({ uygunsuzluklar: [YENIDEN] }), e({ iadeBekliyor: true })]).toEqual([true, false, false, false, false, false]);
     expect(e({ uygunsuzluklar: [HURDA, { ...IKINCI, ayrilan: '6' }] })).toBe(false);
+  });
+
+  it('Hurda ile kapanmış lota yeniden işlem denmiş: lotun neden durduğu yazar; parça stoktan çıktıysa, lotta serbest parça ya da açık kayıt varsa yazmaz', () => {
+    const KIRMIZI = 'Lot Hurda ile kapandı, kırmızı kalır.';
+    const e = (g: Partial<StokEtkisi> = {}, kod: KararKodu = 'rework') => hucre(etki({ uygunsuzluklar: [HURDA], ...g }), kod)!.includes(KIRMIZI);
+    expect(e()).toBe(true);
+    expect([e({ toplam: '0' }), e({ ayrilmayan: [{ parca: null, miktar: '4' }], toplam: '14' }), e({ uygunsuzluklar: [HURDA, IKINCI], toplam: '20' }), e({ uygunsuzluklar: [YENIDEN] }), e({ iadeBekliyor: true }), e({}, 'hurda')])
+      .toEqual([false, false, false, false, false, false]);
+    expect(hucre(etki({ uygunsuzluklar: [{ ...HURDA, sonuc: null }] }), 'rework')).toContain('Lot kapandı, kırmızı kalır.');
   });
 
   it('kayıtta başka lot yazıyor ya da hiç lot yazmıyor', () => {
@@ -73,7 +82,7 @@ describe('stok kararının hücresi (5411)', () => {
 });
 
 describe('karar penceresinin söyledikleri (5411)', () => {
-  const SON = 'Kalite kapatana kadar sevk edilmez, yeni emre verilmez; süren emrin sayımı durmaz.', GECEN = 'İşlenip kontrolü geçen adet uygunsuzluk kapanırken yazılır ve serbest kalır.';
+  const SON = 'Kalite kapatana kadar sevk edilmez, yeni emre verilmez; süren emrin sayımı durmaz.', GECEN = 'İşlenip kontrolü geçen adet uygunsuzluk kapanırken yazılır ve serbest kalır.', EMIR = 'İş emri kendiliğinden açılmaz.';
   const pencere = (e: StokEtkisi | null | undefined, kod: KararKodu, hedef: 'stok' | 'partisiz_stok' = 'stok') => kararOncesi(karar(e, null, hedef), kod);
 
   it('bilgi gelmediyse ya da karar stoğa dokunmuyorsa susar', () => {
@@ -94,13 +103,13 @@ describe('karar penceresinin söyledikleri (5411)', () => {
     expect(pencere(etki({ uygunsuzluklar: [ACIK] }), 'hurda')).toEqual(['Karar NCR-1 kaydına yazılır, lot ayrılmış kalır.', SON]);
     expect(pencere(etki({ uygunsuzluklar: [ACIK], ayrilmayan: [{ parca: null, miktar: '4' }] }), 'hurda')[0]).toBe('Karar NCR-1 kaydına yazılır. Lotta ayrılmamış 4 adet için yeni uygunsuzluk açılır.');
     expect(pencere(etki({ uygunsuzluklar: [ACIK] }), 'islem_yok')).toEqual(['Karar NCR-1 kaydına yazılır, lot ayrılmış kalır. Lotu bırakmak için uygunsuzluğu kapatın.']);
-    expect(pencere(etki({ uygunsuzluklar: [ACIK] }), 'rework')).toEqual(['Karar NCR-1 kaydına yazılır, lot ayrılmış kalır.', SON, GECEN]);
+    expect(pencere(etki({ uygunsuzluklar: [ACIK] }), 'rework')).toEqual(['Karar NCR-1 kaydına yazılır, lot ayrılmış kalır.', SON, GECEN, EMIR]);
   });
 
   it('yeniden işlem hurda gibi ayırır; adedin ne zaman yazılacağını söyler', () => {
     expect(pencere(etki({ ayrilmayan: HAM, baskaKayitlar: [{ kimlik: 'x', no: 'NCR-9', miktar: '6' }] }), 'rework'))
-      .toEqual(['İmzalayınca lot ayrılır ve uygunsuzluk açılır. Ayrılacak 10 adet.', '6 adet NCR-9 kaydında; o kayıt kapanırken sorulur.', SON, GECEN]);
-    expect(pencere(etki(), 'rework', 'partisiz_stok')).toEqual(['Uygunsuzluk açılır. Lotu olmayan parça ayrılamaz, depoda elle ayırın.']);
+      .toEqual(['İmzalayınca lot ayrılır ve uygunsuzluk açılır. Ayrılacak 10 adet.', '6 adet NCR-9 kaydında; ne olacağı o kayıt kapanırken sorulur.', SON, GECEN, EMIR]);
+    expect(pencere(etki(), 'rework', 'partisiz_stok')).toEqual([`Uygunsuzluk açılır. Lotu olmayan parça ayrılamaz, depoda elle ayırın. ${EMIR}`]);
   });
 
   it('kapanmış kayıttan sonra: Hurda ile kapandıysa yeni kayıt açılmaz, "Yeniden işle" ile kapandıysa kalan parça söylenir', () => {
@@ -108,7 +117,7 @@ describe('karar penceresinin söyledikleri (5411)', () => {
     expect(pencere(etki({ uygunsuzluklar: [HURDA], ayrilmayan: [{ parca: null, miktar: '4' }], toplam: '14' }), 'hurda')[0]).toBe('İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta 4 adet var.');
     const e = etki({ uygunsuzluklar: [YENIDEN], ayrilmayan: [{ parca: null, miktar: '6' }] });
     expect(pencere(e, 'hurda')).toEqual(['İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta 6 adet var.', 'NCR-1 kaydından kırmızı kalan parça sonradan "Yeniden işle" ile bırakılabilir.', SON]);
-    expect(pencere(e, 'rework')).toEqual(['İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta 6 adet var.', 'NCR-1 kaydından kırmızı kalan parça sonraki uygunsuzluk kapanırken sorulur.', SON, GECEN]);
+    expect(pencere(e, 'rework')).toEqual(['İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta 6 adet var.', 'NCR-1 kaydından kırmızı kalan parçaya ne olacağı sonraki uygunsuzluk kapanırken sorulur.', SON, GECEN, EMIR]);
   });
 
   it('tükenmiş lot, iade ve lotsuz stok', () => {
