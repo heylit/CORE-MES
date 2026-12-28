@@ -422,11 +422,29 @@ describe('SevkiyatPlani onaylı plan', () => {
     ac('&adim=teslim');
     const kamyon = await screen.findByRole('region', { name: 'Kamyonet 1' });
     fireEvent.click(within(kamyon).getByRole('button', { name: 'Yapılamadı' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Yapılamadı' })).getByRole('button', { name: 'Yapılamadı olarak işaretle' }));
+    const pencere = screen.getByRole('dialog', { name: 'Yapılamadı' });
+    expect(within(pencere).getByText(/Malı gelmişse iş kapanır/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yapılamadı olarak işaretle' }));
     expect(await screen.findByText(UYARI)).toBeTruthy();
     expect(screen.queryByText(/iş havuza döndü/)).toBeNull();
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'Kamyonet 1' })).getByRole('status').textContent).toMatch(/Yola çıktı.*döndü/));
     expect(screen.queryByRole('combobox', { name: 'Sonuç işlemleri' })).toBeNull();
+  });
+
+  it('5477: kapanan işin sonucu araçtaki öteki işin yerine sayılmaz; öteki sonuç bekler', async () => {
+    const [ilk, son] = GUN_PLANI.isler.filter((i) => i.tur !== 'aktarma'), ONAY = '2026-10-08T05:00:00.000Z';
+    const plan = (sonuclar: GunPlaniCevabi['sonuclar']): GunPlaniCevabi => ({
+      ...GUN_PLANI, bekleyen: [], isler: [{ ...son!, durum: 'yolda' }], sonuclar,
+      rotalar: GUN_PLANI.rotalar.map((r) => ({ ...r, hesap: null, ogeler: r.aracId === 1 ? [{ isId: son!.id, alis: son!.tur === 'alim' }] : [], ...(r.aracId === 1 ? { onaylandi: ONAY, yolaCikis: ONAY } : {}) })),
+    });
+    sunucuKur(PLANCI, undefined, plan([{ aracId: 1, isId: ilk!.id, sonuc: 'yapilamadi', not: null }]));
+    ac('&adim=teslim');
+    expect(await screen.findByText(/1 iş sonuç bekliyor/)).toBeTruthy();
+    expect(screen.getByText('0/1 sonuçlandı')).toBeTruthy();
+    cleanup();
+    sunucuKur(PLANCI, undefined, plan([{ aracId: 1, isId: son!.id, sonuc: 'tamamlandi', not: null }]));
+    ac('&adim=teslim');
+    expect(await screen.findByText(/Bütün duraklar sonuçlandı/)).toBeTruthy();
   });
 
   it('havuzda geciken ve daha önce yapılamamış iş rozetle görünür; elle kapatılır', async () => {
