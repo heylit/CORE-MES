@@ -168,10 +168,13 @@ export function useYer(kutu: RefObject<HTMLElement | null>, { yer, yerYaz, sabit
     if (icerik !== null) degisim.observe(icerik, { childList: true, subtree: true });
     // Sayfanın sonunda çubuk kendi yerine yükselir, altında şeride yer açılır. İç kabın kayması yukarı çıkmaz, yakalama evresinde duyulur.
     icerik?.addEventListener('scroll', kayinca, { passive: true, capture: true });
+    // Açılır satır (details) ne sayfanın boyutunu ne içeriğini değiştirir; olayı yukarı çıkmaz.
+    icerik?.addEventListener('toggle', degisince, { capture: true });
     return () => {
       window.clearTimeout(bekleyen);
       window.removeEventListener('resize', yerlestir);
       icerik?.removeEventListener('scroll', kayinca, { capture: true });
+      icerik?.removeEventListener('toggle', degisince, { capture: true });
       boyut?.disconnect();
       degisim.disconnect();
       if (icerik !== null) altlikKur(icerik, null, false);

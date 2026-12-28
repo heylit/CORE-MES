@@ -176,4 +176,21 @@ test.describe('Sevkiyat · Hafta', () => {
     for (let i = 3; i < 7; i++) await satirlar.nth(i).click({ position: { x: 40, y: 20 } });
     await expect(page.locator('.tc-hf-gun[open]')).toHaveCount(5);
   });
+
+  test('gün satırı açılıp sayfa uzayınca şerit payı kaydırmayı beklemeden eklenir', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
+    // Bu boyda kapalı satırların altında şeride yer vardır; pay ancak satır açılınca gerekir.
+    await page.setViewportSize({ width: 800, height: 1040 });
+    await page.route('**/api/finans/oran-ozeti', (r) => r.fulfill({ json: { bugun: '2026-01-07', kurlar: [], faizler: [], sonGiris: null } }));
+    await ac(page, git);
+    const satirlar = page.locator('.tc-hf-gun > summary');
+    await expect(satirlar).toHaveCount(7, { timeout: 20_000 });
+    await expect(page.getByText('Bugünün kuru girilmedi')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Widget şeridi' })).toBeVisible();
+    const main = page.locator('main.tc-kabuk-icerik');
+    await page.waitForTimeout(600);
+    await expect(main).not.toHaveAttribute('data-widget-altligi');
+    await satirlar.nth(3).click({ position: { x: 40, y: 20 } });
+    await expect(main).toHaveAttribute('data-widget-altligi');
+  });
 });
