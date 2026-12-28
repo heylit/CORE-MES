@@ -50,6 +50,7 @@ import {
   type HamMakineOrnegi,
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureleriOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER, BOS_SURELER,
 } from './kurallar.ts';
+import { BULUNAMADI_ONEKI } from './kurallar.ts';
 import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
 import { type AlimKarari, ALIM_EKSIKLERI, AYRI_IS_GEREKCE_EN_AZ, EKSIK_KUMELERI, aramadaVar, eksikKumesi, eksikSuzgeci, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
 import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_TAM_OKUMA, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI, projeListesiOku, satirProjeIdsi, STOK_LISTESI_ADIMI_ADI, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI, stokListesiAdimi, stokListesiDenemeAdi, stokListesiEksigi, stokListesiOku, type StokListesiDenemesi, type SmartesProjeleri, type SmartesStoklari } from './kurallar.ts';
@@ -754,8 +755,10 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     if (m !== undefined) return m;
     const { bas: ilk, son } = kayitPenceresi(o.saat());
     const r = await okumaCagrisi(istemci, ILERLEME_METODU, uretilenParametreleri({ ad: 'WorkOrderNo', deger: no }, ilk, son, false), o.saat());
+    // SmartES cevap vermiyorsa bu turda bir daha sorulmaz: her iş yinelenen zaman aşımını beklerse tur dakikalarca sürer, öteki işler gidemez.
+    if (r.tur === 'ag' || r.tur === 'zaman-asimi') mevcut = r;
     if (r.tur !== 'basarili') return `SmartES'teki süre okunamadı: ${hataMetni(r)}`;
-    return mevcutSureleriOku(r.deger, r.deger.semaSutunlari).get(no) ?? `SmartES'te ${no} iş emri ${ILERLEME_METODU} içinde bulunamadı; süresi korunamadığı için gönderilmedi`;
+    return mevcutSureleriOku(r.deger, r.deger.semaSutunlari).get(no) ?? `${BULUNAMADI_ONEKI}${no} (${ILERLEME_METODU}). SmartES'te silindiyse bağı koparın.`;
   };
 
   // SmartES "tamam" deyip işi pasif bırakabilir: bekletmenin kapattığı iş, yeni değeriyle yazıldıktan sonra yeniden okunur.
