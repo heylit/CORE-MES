@@ -1,6 +1,6 @@
 import type { Islem } from '#paylasilan/islemler.ts';
 import { telefondaKapaliMi, type IkinciMenuMaddesi, type IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
-import { IKINCI_MENULER, SAYFALAR, TUM_IKINCI_MENULER, kokIslemleri, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
+import { IKINCI_MENULER, SAYFALAR, TUM_IKINCI_MENULER, kokIslemleri, maddeGorunurMu, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 
 // Kabuğun çizdiği menü: simgesi setten. İşlem burada yalın metindir; kayıtlı olduğu aşağıdaki atamada denetlenir.
@@ -31,6 +31,17 @@ export function ikinciMenuyuSuz(tanim: IkinciMenu, islemler: readonly string[]):
     .map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => maddeGorunurMu(m, gecerli)).map((m) => bolumleriSuz(m, gecerli)) }))
     .filter((g) => g.maddeler.length > 0);
   return gruplar.length === 0 ? null : { ...tanim, gruplar };
+}
+
+// Kapalı maddeler düşer; maddesi kalmayan grup da düşer (menünün kendisi sayfayla birlikte kalkar).
+export function kapaliMaddeleriSuz(menuler: readonly IkinciMenu[], kapali: readonly string[]): readonly IkinciMenu[] {
+  if (kapali.length === 0) return menuler;
+  return menuler.map((m) => ({
+    ...m,
+    gruplar: m.gruplar
+      .map((g) => ({ ...g, maddeler: g.maddeler.filter((md) => !yolKapaliMi(md.yol, kapali)) }))
+      .filter((g) => g.maddeler.length > 0),
+  }));
 }
 
 // Telefon profilinde açılmayan maddeler (`telefondaAcik`) menüde de yoktur.

@@ -24,7 +24,13 @@ export interface Komut {
   yol: `/${string}`;
   islem: Islem;
   veya?: readonly Islem[];
+  // Widget panelinin pratik tuşundaki kısa ad; verilmeyen komut tuş olamaz.
+  kisa?: string;
+  // Tuşun köşesindeki sayı: iş kaynağının (ya da onun tek kaleminin) toplamı. Yalnız kaynak ekranda zaten okunuyorsa görünür.
+  sayac?: { kaynak: string; kalem?: string };
 }
+
+const EN_UZUN_KISA_AD = 14;
 
 const ANAHTAR_BICIMI = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const yolKoku = (yol: string): string => yol.split('?')[0] ?? yol;
@@ -52,6 +58,7 @@ export function komutlariTopla(
       if (!kayitYoluMu(k.yol) || (!sayfalar.some((s) => s.yol === kok) && maddeyiBul(menuler, kok) === undefined)) {
         throw new Error(`Komutun yolu bir sayfa ya da menü maddesi değil: ${k.yol} (${k.anahtar}, ${dosya})`);
       }
+      if (k.kisa !== undefined && (k.kisa.trim() === '' || k.kisa.length > EN_UZUN_KISA_AD)) throw new Error(`Komutun kısa adı boş ya da uzun: ${k.anahtar} (${dosya})`);
       const onceki = sahip.get(k.anahtar);
       if (onceki !== undefined) throw new Error(`Aynı anahtarla iki komut verildi: ${k.anahtar} (${onceki}, ${dosya})`);
       sahip.set(k.anahtar, dosya);

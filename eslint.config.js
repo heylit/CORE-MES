@@ -51,6 +51,7 @@ const ZODSUZ = [
   'olcum-raporu',
   'operator-hazirligi',
   'ortam',
+  'pano-okumalari',
   'pdf-renk',
   'pdf/belge-pdf',
   'pfmea',

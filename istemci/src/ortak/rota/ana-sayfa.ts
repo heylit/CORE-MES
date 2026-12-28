@@ -107,6 +107,12 @@ export interface AnaSayfaKaynagi {
   sira: number;
   islem?: Islem;
   veya?: readonly Islem[];
+  // Okuduğu ucun işlemi görünme işleminden ayrıysa: widget panelinde bunların hepsi de aranır, yoksa açık ekran sürekli ret alır.
+  gerek?: readonly Islem[];
+  // Hesabı ağır uç: widget panelinde seyrek yenilenir.
+  seyrek?: true;
+  // Widget panelinde seçilebilen kaynak; yol widget'ın açtığı sayfa, ad verilmezse baslik. İş kaynağında verilmez, hepsi tek widget'tadır.
+  widget?: { ad?: string; yol: `/${string}`; genis?: true };
   // İş kaynağı boş döndüğünde "yolunda" satırına düşen kısa metin; verilmezse boş kaynak hiç görünmez.
   yolunda?: string;
   // Kişinin kendi işi (operatörün günü, kuyruğu): yalnız rol listesinde adıyla anılınca görünür; tam görünümde (yönetici) çizilmez.
@@ -142,6 +148,9 @@ export function kaynaklariTopla(dosyalar: Record<string, unknown>, kartlar: read
       if ((k.tur === 'grafik') !== (k.bolum !== undefined)) throw new Error(`Bölüm yalnız grafik kaynağında ve onda zorunludur: ${k.anahtar} (${dosya})`);
       if (k.bolum !== undefined && !PANO_BOLUMLERI.some((b) => b.anahtar === k.bolum)) throw new Error(`Kaynağın bölümü tanımsız: ${String(k.bolum)} (${k.anahtar}, ${dosya})`);
       islemDenetle(k.islem, k.veya, k.anahtar, dosya);
+      const gerekKayitsiz = (k.gerek ?? []).find((i) => !islemMi(i));
+      if (gerekKayitsiz !== undefined) throw new Error(`Kaynağın işlemi kayıtlı değil: ${gerekKayitsiz} (${dosya})`);
+      if (k.widget !== undefined && (k.tur === 'is' || !k.widget.yol.startsWith('/'))) throw new Error(`Widget yalnız ölçü ve grafik kaynağında, uygulama içi yolla verilir: ${k.anahtar} (${dosya})`);
       const onceki = sahip.get(k.anahtar);
       if (onceki !== undefined) throw new Error(`Aynı anahtarla iki kaynak ya da kart verildi: ${k.anahtar} (${onceki}, ${dosya})`);
       sahip.set(k.anahtar, dosya);

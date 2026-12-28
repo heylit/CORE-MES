@@ -77,7 +77,7 @@ function DusukMakineGrafigi({ gun = 30 }: GrafikOzellikleri) {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'oee-olcu', tur: 'gidisat', baslik: 'OEE', simge: 'gauge', sira: 400, islem: 'oee.oku', kaynak: Oee },
+  { anahtar: 'oee-olcu', tur: 'gidisat', baslik: 'OEE', simge: 'gauge', sira: 400, islem: 'oee.oku', seyrek: true, widget: { ad: 'Tesis OEE', yol: '/oee' }, kaynak: Oee },
   { anahtar: 'oee-is-merkezi-grafik', tur: 'grafik', baslik: 'OEE, iş merkezi', simge: 'gauge', sira: 200, bolum: 'uretim', anaSayfada: true, islem: 'oee.oku', kaynak: IsMerkeziGrafigi },
   { anahtar: 'oee-bilesen-grafik', tur: 'grafik', baslik: 'OEE bileşenleri', simge: 'gauge', sira: 210, bolum: 'uretim', islem: 'oee.oku', kaynak: BilesenGrafigi },
   { anahtar: 'oee-makine-grafik', tur: 'grafik', baslik: 'Makine OEE', simge: 'cpu', sira: 200, bolum: 'makine', islem: 'oee.oku', kaynak: DusukMakineGrafigi },

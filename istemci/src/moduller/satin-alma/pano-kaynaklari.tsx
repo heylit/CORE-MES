@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { GidisatOlcusu, IsKalemi } from '#paylasilan/sozlesme/pano.ts';
 import type { SatinAlmaOzetiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { YatayCubukKarti, sayi as grafikSayi } from '../../ortak/arayuz/grafik/grafikler.tsx';
+import { YatayCubukKarti, sayi as grafikSayi, type KategoriSatiri } from '../../ortak/arayuz/grafik/grafikler.tsx';
 import { useKaynakBildir } from '../../ortak/arayuz/pano-baglami.ts';
 import type { AnaSayfaKaynagi } from '../../ortak/rota/ana-sayfa.ts';
 import { SURE, anahtarlar, cagri } from './talep/ortak.ts';
@@ -18,7 +18,7 @@ export function satinAlmaKalemleri(o: SatinAlmaOzetiCevabi): IsKalemi[] {
   const k: IsKalemi[] = [];
   if (dolu(o.gecikenTeslim)) {
     k.push({ anahtar: 'geciken-teslim', baslik: `${sayi(o.gecikenTeslim)} siparişin teslimi gecikti`, ayrinti: gunMetni(o.gecikenEnEskiGun), aciliyet: 'gecikmis',
-      sonTarih: null, yol: '/satin-alma/siparisler', eylem: 'Tedarikçiyi ara', neden: 'Gecikme üretim planını kaydırır.' });
+      sonTarih: null, yol: '/satin-alma/siparisler', eylem: 'Tedarikçiyi ara', neden: 'Gecikme üretim planını kaydırır.', adet: o.gecikenTeslim });
   }
   if (dolu(o.ihtiyaciGecen)) {
     k.push({ anahtar: 'ihtiyaci-gecen', baslik: `${sayi(o.ihtiyaciGecen)} talebin ihtiyaç tarihi geçti`, ayrinti: gunMetni(o.ihtiyaciGecenEnEskiGun), aciliyet: 'gecikmis',
@@ -30,7 +30,7 @@ export function satinAlmaKalemleri(o: SatinAlmaOzetiCevabi): IsKalemi[] {
   }
   if (dolu(o.siparisVerilecek)) {
     k.push({ anahtar: 'siparis', baslik: `${sayi(o.siparisVerilecek)} onaylı talebe sipariş verilecek`, ayrinti: 'Onaylandı, sipariş açılmadı', aciliyet: 'bugun',
-      sonTarih: null, yol: '/satin-alma/talepler', eylem: 'Sipariş ver', neden: null });
+      sonTarih: null, yol: '/satin-alma/talepler', eylem: 'Sipariş ver', neden: null, adet: o.siparisVerilecek });
   }
   if (dolu(o.buHaftaGelecekTeslim)) {
     k.push({ anahtar: 'bu-hafta', baslik: `${sayi(o.buHaftaGelecekTeslim)} siparişin teslimi bu hafta`, ayrinti: 'Mal kabule hazırlık', aciliyet: 'hafta',
@@ -43,14 +43,14 @@ export function satinAlmaKalemleri(o: SatinAlmaOzetiCevabi): IsKalemi[] {
 export function onayKalemi(o: SatinAlmaOzetiCevabi): IsKalemi[] {
   if (!dolu(o.onayBekleyen)) return [];
   return [{ anahtar: 'onay', baslik: `${sayi(o.onayBekleyen)} satın alma talebi onayınızı bekliyor`, ayrinti: 'Kararı verilmiş', aciliyet: 'bekliyor',
-    sonTarih: null, yol: '/satin-alma/onaylar', eylem: 'Onayla', neden: 'Onaysız talebe sipariş verilemez.' }];
+    sonTarih: null, yol: '/satin-alma/onaylar', eylem: 'Onayla', neden: 'Onaysız talebe sipariş verilemez.', adet: o.onayBekleyen }];
 }
 
 // Depo için aynı sayı mal kabule götürür; depo satın alma sayfasını görmez.
 export function malKabulKalemi(o: SatinAlmaOzetiCevabi): IsKalemi[] {
   if (!dolu(o.teslimBekleyenSatir)) return [];
   return [{ anahtar: 'mal-kabul', baslik: `${sayi(o.teslimBekleyenSatir)} sipariş satırı mal kabul bekliyor`, ayrinti: 'Satın alma siparişi, tamamı gelmemiş', aciliyet: 'hafta',
-    sonTarih: null, yol: '/stok/mal-kabul', eylem: 'Mal kabul', neden: null }];
+    sonTarih: null, yol: '/stok/mal-kabul', eylem: 'Mal kabul', neden: null, adet: o.teslimBekleyenSatir }];
 }
 
 // Halkalar: tedarik akışının sayıları; görülemeyen sayı null (boş halka).
@@ -68,12 +68,14 @@ export function tedarikOlculeri(o: SatinAlmaOzetiCevabi): GidisatOlcusu[] {
 export const malKabulOlcusu = (o: SatinAlmaOzetiCevabi): GidisatOlcusu[] =>
   [{ anahtar: 'mal-kabul', ad: 'Mal kabul bekleyen satır', deger: o.teslimBekleyenSatir, birim: 'satır', kiyas: null, plan: null, seri: [], dagilim: [] }];
 
-export function akisSatirlari(o: SatinAlmaOzetiCevabi): { etiket: string; deger: number; yol: string }[] {
-  const satirlar: [string, number | null, string][] = [
-    ['Açık talep', o.acikTalep, '/satin-alma/talepler'], ['Onay bekleyen', o.onayBekleyen, '/satin-alma/onaylar'],
-    ['Açık sipariş', o.acikSiparis, '/satin-alma/siparisler'], ['Teslim bekleyen satır', o.teslimBekleyenSatir, '/satin-alma/siparisler'],
+export function akisSatirlari(o: SatinAlmaOzetiCevabi): KategoriSatiri[] {
+  const satirlar: (Omit<KategoriSatiri, 'deger'> & { deger: number | null })[] = [
+    { etiket: 'Açık talep', kisa: 'Talep', deger: o.acikTalep, yol: '/satin-alma/talepler' },
+    { etiket: 'Onay bekleyen', kisa: 'Onay', deger: o.onayBekleyen, yol: '/satin-alma/onaylar', dikkat: true },
+    { etiket: 'Açık sipariş', kisa: 'Sipariş', deger: o.acikSiparis, yol: '/satin-alma/siparisler' },
+    { etiket: 'Teslim bekleyen satır', kisa: 'Teslim', deger: o.teslimBekleyenSatir, yol: '/satin-alma/siparisler' },
   ];
-  return satirlar.flatMap(([etiket, deger, yol]) => (deger === null ? [] : [{ etiket, deger, yol }]));
+  return satirlar.flatMap(({ deger, ...s }) => (deger === null ? [] : [{ ...s, deger }]));
 }
 
 function bildirici(uret: (o: SatinAlmaOzetiCevabi) => IsKalemi[] | GidisatOlcusu[]) {
@@ -102,6 +104,6 @@ export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
   { anahtar: 'satin-alma-onay-is', tur: 'is', baslik: 'Satın alma onayı', simge: 'check', sira: 300, islem: 'satin-alma.onayla', yolunda: 'Onay bekleyen talep yok', kaynak: Onay },
   { anahtar: 'satin-alma-mal-kabul-is', tur: 'is', baslik: 'Mal kabul', simge: 'truck', sira: 330, islem: 'stok.giris', yolunda: 'Mal kabul bekleyen satır yok', kaynak: MalKabul },
   { anahtar: 'satin-alma-olcu', tur: 'gidisat', baslik: 'Tedarik', simge: 'truck', sira: 300, islem: 'satin-alma.oku', veya: ['satin-alma.yaz'], kaynak: Olcu },
-  { anahtar: 'satin-alma-mal-kabul-olcu', tur: 'gidisat', baslik: 'Mal kabul', simge: 'truck', sira: 310, islem: 'stok.giris', kaynak: MalKabulOlcu },
-  { anahtar: 'satin-alma-akis-grafik', tur: 'grafik', baslik: 'Tedarik akışı', simge: 'truck', sira: 300, bolum: 'teslim', anaSayfada: true, islem: 'satin-alma.oku', veya: ['satin-alma.yaz'], kaynak: AkisGrafigi },
+  { anahtar: 'satin-alma-mal-kabul-olcu', tur: 'gidisat', baslik: 'Mal kabul', simge: 'truck', sira: 310, islem: 'stok.giris', widget: { yol: '/satin-alma' }, kaynak: MalKabulOlcu },
+  { anahtar: 'satin-alma-akis-grafik', tur: 'grafik', baslik: 'Tedarik akışı', simge: 'truck', sira: 300, bolum: 'teslim', anaSayfada: true, islem: 'satin-alma.oku', veya: ['satin-alma.yaz'], widget: { yol: '/satin-alma', genis: true }, kaynak: AkisGrafigi },
 ];

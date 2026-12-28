@@ -71,6 +71,7 @@ test('uygunsuzluk penceresinde "Form ekle": form uygunsuzluğa metin kimliğiyle
     return r.fulfill({ response: cevap, json: govde });
   });
   await ac('/kalite-merkezi/uygunsuzluklar');
-  await page.getByRole('row', { name: /ORN-NCR-1/ }).getByRole('button', { name: /Düzenle/ }).click();
+  // Aynı sunucuda koşan başka test, numarası 1 ile başlayan kayıt açmış olabilir.
+  await page.getByRole('row', { name: /ORN-NCR-1\b/ }).getByRole('button', { name: /Düzenle/ }).click();
   expect(await formEkle(page)).toEqual({ tur: 'ncr', kimlik: 'orn-ncr-1', ad: 'ORN-NCR-1' });
 });

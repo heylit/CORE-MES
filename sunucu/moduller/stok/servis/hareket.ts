@@ -42,11 +42,11 @@ export async function kaynakPartisi(db: Db, malzemeId: number, konumId: number, 
   if (s.tur === 'secim-gerekli') throw dogrulama('Bu gözde birden çok parti var; partiyi seçin.', alan, { partiler: s.partiler });
   return s;
 }
-// Denetim #35: yoldaki teslime ayrılan miktar elle çıkış ve taşımayla düşülmez (eksi onayı da bunu açmaz); teslim alınınca kaynaktan düşer.
-async function yoldakiniYemesin(db: Db, bakiye: string, a: { malzemeId: number; konumId: number; partiId: number | null; kalite: KaliteDurumu }, miktar: string): Promise<void> {
-  const yolda = await sorgular.yoldaAyrilan(db, a.malzemeId, a.konumId, a.partiId, null, a.kalite);
+// Denetim #35: yoldaki teslime ayrılan miktar elle çıkış, taşıma ve statü değişimiyle düşülmez (eksi onayı da bunu açmaz); teslim alınınca kaynaktan düşer.
+async function yoldakiniYemesin(db: Db, bakiye: string, a: { malzemeId: number; konumId: number; partiId: number | null; statuId?: number | null; kalite: KaliteDurumu }, miktar: string, neYapmali = ''): Promise<void> {
+  const yolda = await sorgular.yoldaAyrilan(db, a.malzemeId, a.konumId, a.partiId, a.statuId ?? null, a.kalite);
   if (binde(yolda) <= 0n) return;
-  const engel = serbestMiktarEngeli(bakiye, yolda, miktar, 'yoldaki teslime ayrılmış');
+  const engel = serbestMiktarEngeli(bakiye, yolda, miktar, `yoldaki teslime ayrılmış${neYapmali}`);
   if (engel) throw dogrulama(engel, 'miktar');
 }
 // Soru 98 a: mamul ve yarı mamulün sevki sevkiyat işinden düşer; elle sevk çıkışı ikinci kez düşürürdü.
@@ -179,6 +179,7 @@ export async function statuDegistir(db: Db, kisiId: number, g: StatuDegistirKomu
     const b = await sorgular.bakiyeKilitle(db, malzemeId, konumId, partiId, kaynakStatuId);
     const engel = statuDegisimiEngeli(kaynakStatuId, hedefStatuId, b?.miktar ?? '0', miktar);
     if (engel) throw dogrulama(engel, kaynakStatuId === hedefStatuId ? 'hedefStatuId' : 'miktar');
+    await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId, partiId, statuId: kaynakStatuId, kalite: 'serbest' }, miktar, '; önce teslim alınsın ya da teslimi iptal edin');
     await rezerveyiAsmasin(db, malzemeId, kaynakStatuId, null, binde(miktar));
     const id = await sorgular.hareketYaz(db, hareket({
       tur: 'transfer', malzemeId, miktar, kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', kaynakKonumId: konumId, hedefKonumId: konumId,

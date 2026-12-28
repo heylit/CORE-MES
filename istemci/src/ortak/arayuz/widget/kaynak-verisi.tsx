@@ -1,0 +1,71 @@
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { QueryClientContext, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { AnaSayfaKaynagi } from '../../rota/ana-sayfa.ts';
+import { GrafikKipiBaglami, type GrafikKipi } from '../grafik/kucuk.tsx';
+import { PanoKaynakBaglami, type KaynakVerisi } from '../pano-baglami.ts';
+import type { WidgetTanimi } from './dizilim.ts';
+import { ARALIK_MS, SEYREK_ARALIK_MS, WidgetIstemcisi, widgetSorgulari } from './yenileme.ts';
+
+const useWidgetIstemcisi = (ana: QueryClient, anahtar: string, seyrek: boolean) =>
+  useMemo(() => new WidgetIstemcisi(ana, anahtar, seyrek ? SEYREK_ARALIK_MS : ARALIK_MS), [ana, anahtar, seyrek]);
+
+type Bildir = (anahtar: string, veri: KaynakVerisi) => void;
+
+// İş ve ölçü kaynağı görünmez çizilir, verisini bildirir; grafik kaynağı kendi küçük çizimini burada yapar.
+export function KaynakYeri({ kaynak, kip, bildir }: { kaynak: AnaSayfaKaynagi; kip: GrafikKipi; bildir: Bildir }) {
+  const { anahtar } = kaynak;
+  const istemci = useWidgetIstemcisi(useQueryClient(), anahtar, kaynak.seyrek === true);
+  const kendi = useCallback((veri: KaynakVerisi) => { bildir(anahtar, veri); }, [bildir, anahtar]);
+  return (
+    <QueryClientContext.Provider value={istemci}>
+      <PanoKaynakBaglami.Provider value={kendi}>
+        <GrafikKipiBaglami.Provider value={kip}><kaynak.kaynak /></GrafikKipiBaglami.Provider>
+      </PanoKaynakBaglami.Provider>
+    </QueryClientContext.Provider>
+  );
+}
+
+export function MiniPanoYeri({ tanim }: { tanim: WidgetTanimi }) {
+  const istemci = useWidgetIstemcisi(useQueryClient(), tanim.anahtar, false);
+  const Ekran = tanim.mini?.ekran;
+  return Ekran === undefined ? null : <QueryClientContext.Provider value={istemci}><Ekran /></QueryClientContext.Provider>;
+}
+
+export interface KaynakVerileri { veriler: ReadonlyMap<string, KaynakVerisi>; bildir: Bildir }
+
+// Okuma düşünce kaynak null bildirir; ekrandaki son iyi değer silinmez, yanında "Yenilenemedi" ve saati yazılır.
+export function useKaynakVerileri(): KaynakVerileri {
+  const [veriler, verilerYaz] = useState<ReadonlyMap<string, KaynakVerisi>>(() => new Map());
+  const bildir = useCallback<Bildir>((anahtar, veri) => {
+    verilerYaz((onceki) => {
+      const eski = onceki.get(anahtar);
+      if (eski !== undefined && eski !== null && (veri === null || veri === undefined)) return onceki;
+      if (onceki.has(anahtar) && JSON.stringify(eski) === JSON.stringify(veri)) return onceki;
+      return new Map(onceki).set(anahtar, veri);
+    });
+  }, []);
+  return { veriler, bildir };
+}
+
+// saat: kaynağın en eski sorgusunun son iyi okuması; hiç okunmadıysa 0.
+export interface KaynakDurumu { saat: number; hata: boolean }
+
+export function useKaynakDurumlari(): ReadonlyMap<string, KaynakDurumu> {
+  const ana = useQueryClient();
+  const son = useRef<{ iz: string; harita: ReadonlyMap<string, KaynakDurumu> }>({ iz: '', harita: new Map() });
+  const oku = useCallback(() => {
+    const harita = new Map<string, KaynakDurumu>();
+    for (const { sorgu, metalar } of widgetSorgulari(ana)) {
+      for (const { widget } of metalar) {
+        const once = harita.get(widget);
+        const { dataUpdatedAt: saat, status } = sorgu.state;
+        harita.set(widget, { saat: once === undefined ? saat : Math.min(once.saat, saat), hata: status === 'error' || once?.hata === true });
+      }
+    }
+    const iz = [...harita].map(([a, d]) => `${a}:${String(d.saat)}:${String(d.hata)}`).join('|');
+    if (iz !== son.current.iz) son.current = { iz, harita };
+    return son.current.harita;
+  }, [ana]);
+  const abone = useCallback((d: () => void) => ana.getQueryCache().subscribe(d), [ana]);
+  return useSyncExternalStore(abone, oku);
+}
