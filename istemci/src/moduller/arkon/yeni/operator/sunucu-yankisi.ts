@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ArkonDeposu } from '../veri/depo.ts';
 import { flushSync } from 'react-dom';
 import {
@@ -118,8 +118,15 @@ export function useSunucuYankisi({
   const [, esCihazCizimi] = useState(0);
   const hamIslerRef = useRef(islerHam);
   hamIslerRef.current = islerHam;
-  // Sayılmış parçası ayrılan ve yeni sayısı okunmayı bekleyen işler.
-  const ayrilanIz = useRef(new Set<string>());
+  // Sayılmış parçası ayrılan işler: sonuç belgesi, sunucunun düşürdüğü sayı okunduktan sonra yazılır; bekleyen değişiklikler de o okumaya eklenir.
+  const okumaBekleyen = useRef(new Map<string, ((x: Is) => Partial<Is>)[]>());
+  // Ayırmadan önce başlamış okuma eski sayıyı taşır; tur değişince o okuma uygulanmaz.
+  const okumaTuru = useRef(new Map<string, number>());
+  const turluIz = (x: Is, id: string): string => `${String(okumaTuru.current.get(id) ?? 0)}|${izOf(x)}`;
+  const okununcaYaz = useCallback((id: string, f: ((x: Is) => Partial<Is>) | null) => {
+    okumaTuru.current.set(id, (okumaTuru.current.get(id) ?? 0) + 1);
+    okumaBekleyen.current.set(id, [...(okumaBekleyen.current.get(id) ?? []), ...(f === null ? [] : [f])]);
+  }, []);
   const isiOkut = useEsCihaz({
     depo, istasyon: MACHINE, kapali: pv,
     etkin: () => live.current.o?.pkg?.id ?? null,
@@ -127,20 +134,22 @@ export function useSunucuYankisi({
     kuyruktanAcilanlar: () => { const l = [...kuyruktanAcilan.current]; kuyruktanAcilan.current.clear(); return l; },
     iz: (id) => {
       const x = hamIslerRef.current.find((y) => y.pkg?.id === id);
-      return !x || bekleyenKayit.current.has(id) || yazilanSonuc.current.has(id) ? null : izOf(x);
+      return !x || bekleyenKayit.current.has(id) || yazilanSonuc.current.has(id) ? null : turluIz(x, id);
     },
     uygula: (id, r, p, iz) => {
       // Önce bekleyen çizim ve onun kayıt effect'leri biter: aşağıdaki bayraklar yalnız bu değişikliğin effect'ine rastlasın.
       flushSync(() => { esCihazCizimi((n) => n + 1); });
       const x = hamIslerRef.current.find((y) => y.pkg?.id === id);
       if (!x) return true;
-      if (bekleyenKayit.current.has(id) || yazilanSonuc.current.has(id) || izOf(x) !== iz) return false;
-      const y = uzakHal(x, r, p);
+      if (bekleyenKayit.current.has(id) || yazilanSonuc.current.has(id) || turluIz(x, id) !== iz) return false;
+      const ekler = okumaBekleyen.current.get(id);
+      const okunan = (z: Is): Is => (ekler ?? []).reduce<Is>((a, f) => ({ ...a, ...f(a) }), uzakHal(z, r, p));
+      const y = okunan(x);
       kayitIzi.current.set(id, izOf(y));
       autoRef.current = { state: gorunenHal(y) !== gorunenHal(x), cnt: true };
-      flushSync(() => { islerYaz((l) => l.map((z) => (z.pkg?.id === id ? uzakHal(z, r, p) : z))); });
+      flushSync(() => { islerYaz((l) => l.map((z) => (z.pkg?.id === id ? okunan(z) : z))); });
       autoRef.current = { state: false, cnt: false };
-      if (ayrilanIz.current.delete(id)) sonucYazRef.current(hamIslerRef.current.find((z) => z.pkg?.id === id), 'result');
+      if (okumaBekleyen.current.delete(id)) sonucYazRef.current(hamIslerRef.current.find((z) => z.pkg?.id === id), 'result');
       return true;
     },
   });
@@ -156,6 +165,6 @@ export function useSunucuYankisi({
     return () => window.removeEventListener(SAYIM_YENIDEN_YAZILDI_OLAYI, f);
   }, []);
   return {
-    sayimiEkranaUygula, ayrilanIz, isiOkut, stokuYenile,
+    sayimiEkranaUygula, okununcaYaz, isiOkut, stokuYenile,
   };
 }
