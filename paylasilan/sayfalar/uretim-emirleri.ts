@@ -17,6 +17,8 @@ export const URETIM_EMIRLERI_IKINCI_MENU = {
     {
       maddeler: [
         { anahtar: 'emirler', baslik: 'Emirler', yol: '/uretim-emirleri', simge: 'list', islem: 'sayfa.uretim-emirleri' },
+        // 5425: bütün emirlerin hareketleri, girişleri ve reddedilen komutları.
+        { anahtar: 'kayitlar', baslik: 'Kayıtlar', yol: '/uretim-emirleri/kayitlar', simge: 'route', islem: 'sayfa.uretim-emirleri', okur: ['/akis/uretim-akisi'] },
         // 4292: açık adımların hazırlık maddeleri tek tabloda (satır adım, sütun madde). Üst menü sayfası kendi yetkisini ister; burada Adım Durumu'nu gören görür.
         { anahtar: 'hazirlik-listesi', baslik: 'Hazırlık listesi', yol: '/uretim-emirleri/hazirlik-listesi', simge: 'check', islem: 'sayfa.adim-durumu' },
         // 4318: yöneticiye haftalık rapor; Arkon yönetici paneliyle aynı kişiler ve planlama görür.

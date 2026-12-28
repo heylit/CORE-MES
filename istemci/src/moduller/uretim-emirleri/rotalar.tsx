@@ -4,12 +4,15 @@ import { HaftalikRapor } from './HaftalikRapor.tsx';
 import { HazirlikSayfasi } from './HazirlikSayfasi.tsx';
 import { KapanisOnaylari } from './KapanisOnaylari.tsx';
 import { KartsizIzinOnayi } from './KartsizIzinOnayi.tsx';
+import { KayitlarSayfasi } from './KayitlarSayfasi.tsx';
 
 // Liste ve emir ayrıntısı Reçete ve Rota'nın rotalarındadır (3003 a): açma penceresi ve emrin işlemleri o modülden gelir, bu modül alt
 // kattadır (ADR 0006); ekranlar burada, disari.ts'tedir.
 export const rotalar: ModulRotasi[] = [
   // Adım Durumu (2893-5 a): ana menüde ayrı sayfa, ekranı bu modülde.
   { yol: '/adim-durumu', ekran: AdimDurumu },
+  // 5425: bütün emirlerin kayıtları.
+  { yol: '/uretim-emirleri/kayitlar', ekran: KayitlarSayfasi },
   { yol: '/uretim-emirleri/kapanis', ekran: KapanisOnaylari },
   // 4292, 4627: hazırlık listesi ve şablonu tek sayfada; Üretim Emirleri ikinci menüsünde, Adım Durumu'nu görenler görür.
   { yol: '/uretim-emirleri/hazirlik-listesi', ekran: HazirlikSayfasi },

@@ -71,7 +71,7 @@ describe('Üretim kaynağı alanı (4248 K)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Terminal' }));
     await waitFor(() => { expect(govdeler).toHaveLength(1); });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Üretim akışında Üretim ekle)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Kayıtlar sayfasında Üretim ekle)' }));
     expect(screen.getByRole('alert').textContent).toBe('En az bir kaynak seçin.');
     expect(uygulaDugmesi().disabled).toBe(true);
     await new Promise((r) => { setTimeout(r, 50); });
@@ -92,14 +92,14 @@ describe('Üretim kaynağı alanı (4248 K)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
     expect(screen.getByRole('checkbox', { name: 'SmartES' }).matches(':disabled')).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: 'İstasyona uy (SmartES)' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Üretim akışında Üretim ekle)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Kayıtlar sayfasında Üretim ekle)' }));
     await waitFor(() => { expect(govdeler.at(-1)).toEqual({ istasyonId: 5, makineId: 7, kaynak: 'smartes', elle: true, onizleme: true }); });
   });
 
   it('yalnız Elle değişince (kaynak aynı) Uygula açılır; gövde kaynağı korur, elle kapanır', async () => {
     const govdeler = ac(YONETICI, {}, null, { once: 'terminal', sonra: 'terminal', elleOnce: true, elleSonra: false });
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Üretim akışında Üretim ekle)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Kayıtlar sayfasında Üretim ekle)' }));
     expect(await screen.findByText(/ORN-MAK-T01 \(Terminal \+ Elle → Terminal\)/)).toBeTruthy();
     await waitFor(() => { expect(uygulaDugmesi().disabled).toBe(false); });
     expect(govdeler[0]).toEqual({ istasyonId: 5, makineId: null, kaynak: 'terminal', elle: false, onizleme: true });
