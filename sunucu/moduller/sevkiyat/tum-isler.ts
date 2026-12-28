@@ -597,6 +597,15 @@ export async function onaydaTetikle(db: Db, kisiId: number, isIdleri: readonly n
   }
   return tetiklenen;
 }
+// 5416: işlerin yükü, kilitsiz (araçla gönderim penceresi). onayiDurdurur: onayda depoya düşemeyecek, kimsenin bırakmadığı ürün (sorgular.islerinUrunSatirlari); servis.onayYaz onu onaylamaz.
+export interface IsYuku { isId: number; ad: string | null; firmaAd: string | null; adet: string | null; birim: string | null; hazir: boolean; onayiDurdurur: boolean; cikti: boolean }
+export async function islerinYukleri(db: Db, isIdleri: readonly number[]): Promise<Map<number, IsYuku>> {
+  const kalemler = await sorgu.islerinKalemleri(db, isIdleri), h = await hazirliklar(db, kalemler), adlar = new Map((await kalemSatirlari(db, kalemler)).map((x) => [x.kalemId, x]));
+  return new Map(kalemler.map((k) => {
+    const x = adlar.get(k.id)!, hazir = h.get(k.id)!.hazir || k.erkenZamani !== null || k.depoZamani !== null;
+    return [k.isId!, { isId: k.isId!, ad: x.malzemeAd ?? x.aciklama, firmaAd: x.firmaAd, adet: x.adet, birim: x.birim, hazir, onayiDurdurur: k.kaynak === 'urun' && k.sonYazanYer === 'otomatik' && k.isTetiklendi === null && !hazir, cikti: k.depoZamani !== null }];
+  }));
+}
 // Onay kalkınca depo henüz çıkış ya da kabul yapmadıysa tetik de kalkar; depo yaptıysa kalem depoda kalır.
 export async function onayKalkincaTetikGeriAl(db: Db, isIdleri: readonly number[]): Promise<void> {
   for (const isId of isIdleri) {

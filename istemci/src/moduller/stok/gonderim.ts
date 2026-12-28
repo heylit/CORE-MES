@@ -1,6 +1,7 @@
 // 5416: gönderim penceresinin kararları. Neyin yazılabileceğine sunucu karar verir (sevkiyat/depo-gonderimi.ts); burada seçimin sonucu önceden söylenir.
-import type { Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
-import type { DepoGonderimBilgisi, DepoGonderimGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { AracSecimiCevabi, Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { AraclaGonderimGovdesi, AraclaGonderimReddi, DepoGonderimBilgisi, DepoGonderimGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../sevkiyat/disari.ts';
 
 export interface GonderimSecimi { tasima: Tasima | null; aracId: number | null; soforKisiId: number | null }
@@ -30,14 +31,62 @@ export function gonderimUyarilari(b: Bilgi, s: GonderimSecimi, kalan: string | n
     ...(is.belgeNo === null ? [] : [`Bu işin irsaliye numarası (${is.belgeNo}) işle birlikte kapanır.`]),
   ];
 }
-// Plandaki araç ve şoför yeniden yazılmaz; yalnız kişinin değiştirdiği gider.
+// Plandaki araç ve şoför yeniden yazılmaz; yalnız kişinin değiştirdiği gider. Plandaki şoförü plansız gönderim değiştirmez.
 export function secilenArac(b: Bilgi, s: GonderimSecimi): Pick<DepoGonderimGovdesi, 'aracId' | 'soforKisiId'> {
   if (s.tasima !== 'biz') return {};
   const kalir = aracindaKalir(b, s);
   return {
     ...(s.aracId === null || kalir ? {} : { aracId: s.aracId }),
-    ...(s.soforKisiId === null || (kalir && s.soforKisiId === b.is!.sofor?.id) ? {} : { soforKisiId: s.soforKisiId }),
+    ...(s.soforKisiId === null || (kalir && b.is!.sofor !== null) ? {} : { soforKisiId: s.soforKisiId }),
   };
 }
 // Araç bekleyen kalem yeniden plana bırakılmaz.
 export const planaBirakilir = (b: Bilgi, s: GonderimSecimi): boolean => s.tasima === 'biz' && b.tasima !== 'biz';
+
+// ---------- aracı onaylayarak gönderme ----------
+
+type AracSatiri = AracSecimiCevabi['araclar'][number];
+// undefined: kişi dokunmadı, aracın o günkü planındaki değer geçerlidir.
+export interface AraclaSecimi { tarih: string; aracId: number | null; soforKisiId: number | null | undefined; cikisSaati: string | null | undefined }
+// Kalemin aracı ve günü dolu gelir. Günü geçmiş taslağın aracı bugüne taşınmaz.
+export const ilkAraclaSecimi = (b: Bilgi | null, bugun: string): AraclaSecimi => {
+  const is = b?.is ?? null, gecerli = is !== null && is.arac !== null && is.tarih >= bugun;
+  return { tarih: gecerli ? is.tarih : bugun, aracId: gecerli ? is.arac!.id : null, soforKisiId: undefined, cikisSaati: undefined };
+};
+export interface AraclaDegerleri { arac: AracSatiri | null; soforKisiId: number | null; cikisSaati: string | null }
+export function araclaDegerleri(s: AraclaSecimi, v: AracSecimiCevabi | undefined): AraclaDegerleri {
+  const arac = v?.araclar.find((a) => a.id === s.aracId) ?? null;
+  return { arac, soforKisiId: s.soforKisiId === undefined ? arac?.soforKisiId ?? null : s.soforKisiId, cikisSaati: s.cikisSaati === undefined ? arac?.cikisSaati ?? null : s.cikisSaati };
+}
+const DURUM_ADI: Record<AracSatiri['durum'], string> = { bos: 'boş', taslak: 'onay bekliyor', onayli: 'onaylı', yolda: 'yolda', dondu: 'döndü, yeni sefer açılır' };
+export const aracHali = (a: AracSatiri): string => [a.yukler.length > 0 ? `${String(a.yukler.length)} iş` : null, DURUM_ADI[a.durum]].filter(Boolean).join(', ');
+export const aracSecenegi = (a: AracSatiri): string => [a.ad, a.plaka, aracHali(a)].filter(Boolean).join(' · ');
+// Araçta bu gönderimin dışında duran işler; hazır olmayanlar öndedir.
+export const otekiYukler = (arac: AracSatiri | null, secilenIsler: readonly (number | null)[]): AracSatiri['yukler'] =>
+  (arac?.yukler ?? []).filter((y) => !secilenIsler.includes(y.isId)).sort((a, b) => Number(a.hazir) - Number(b.hazir));
+
+export const ARAC_SECIN = 'Araç ve şoför seçilince aracı onaylayıp gönderebilirsiniz.';
+export function araclaEngeli(v: AracSecimiCevabi | undefined, d: AraclaDegerleri, secilenIsler: readonly (number | null)[]): string | null {
+  if (v === undefined) return 'Araçlar okunuyor.';
+  if (v.engel !== null) return v.engel;
+  if (d.arac === null) return ARAC_SECIN;
+  if (d.arac.engel !== null) return d.arac.engel;
+  const duran = otekiYukler(d.arac, secilenIsler).find((y) => y.onayiDurdurur);
+  if (duran !== undefined) return `${duran.ad ?? 'Araçtaki bir iş'} hazır değil; araçtan alınmadan araç onaylanmaz.`;
+  return d.soforKisiId === null ? ARAC_SECIN : null;
+}
+export function araclaNotlari(s: AraclaSecimi, d: AraclaDegerleri, secilenIsler: readonly (number | null)[], bugun: string, gunMetni: string): string[] {
+  const oteki = otekiYukler(d.arac, secilenIsler).length;
+  return [
+    ...(d.arac !== null && s.tarih > bugun ? [`Stok bugün çıkar, araç ${gunMetni} gider.`] : []),
+    ...(oteki === 0 ? [] : [d.arac!.durum === 'onayli' ? `Araçta ${String(oteki)} iş daha var; onayı yenilenir, onların durumu değişmez.` : `Araçtaki öteki ${String(oteki)} iş de onaylanır.`]),
+  ];
+}
+export const araclaGovdesi = (s: AraclaSecimi, v: AracSecimiCevabi, d: AraclaDegerleri, satirlar: AraclaGonderimGovdesi['satirlar']): AraclaGonderimGovdesi => ({
+  tarih: s.tarih, aracId: d.arac!.id, soforKisiId: d.soforKisiId!, cikisSaati: d.cikisSaati, surum: v.surum, yeniSefer: d.arac!.yeniSefer, satirlar,
+});
+// Ret: satırların nedeni ya da aracın nedeni. Başka hata (plan değişti, yetki) null döner; iletisi olduğu gibi yazılır.
+export function araclaReddi(h: unknown): AraclaGonderimReddi | null {
+  const a = h instanceof ApiHatasi && h.durum === 409 ? h.govde.ayrinti as Partial<AraclaGonderimReddi> | null | undefined : null;
+  return Array.isArray(a?.satirlar) ? { satirlar: a.satirlar, arac: a.arac ?? null } : null;
+}

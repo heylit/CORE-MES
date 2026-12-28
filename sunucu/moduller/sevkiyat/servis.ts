@@ -939,7 +939,7 @@ export const aracDondu = (v: GunVerisi, aracId: number): boolean => {
 };
 // Araçta götürülemeyen iş havuza döner; durağı onaylı araçta geçmiş olarak kalır ve iş yeniden araç bekler.
 const birakilanIsler = (v: GunVerisi, aracId: number): Set<number> => new Set(v.sonuclar.filter((s) => s.aracId === aracId && s.sonuc === 'yapilamadi').map((s) => s.isId));
-const aractakiIsler = (v: GunVerisi, aracId: number): number[] => {
+export const aractakiIsler = (v: GunVerisi, aracId: number): number[] => {
   const birakilan = birakilanIsler(v, aracId);
   return v.rotalar.filter((r) => r.aracId === aracId).flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o || birakilan.has(o.isId) ? [] : [o.isId])));
 };
@@ -1261,6 +1261,13 @@ export function durakSaatleri(rotalar: readonly PlanRotasi[]): { aracId: number;
 }
 // Onay aracındır: aracId verilirse yalnız o araç, verilmezse işi olan bütün onaysız araçlar onaylanır. Öteki araçlara dokunulmaz.
 export async function onayla(db: Db, tarih: string, surum: number, kaynak: HaritaKaynagi, kisiId: number | null = null, aracId: number | null = null): Promise<GunPlaniCevabi> {
+  const uyarilar = await onayYaz(db, tarih, surum, kaynak, kisiId, aracId);
+  return uyarili(await gunPlani(db, tarih, kaynak), uyarilar);
+}
+// yenile: onayı aynı işlemde açılmış aracın ilk onayı ve o onaydaki işleri (aracla-gonderim.ts); onlara yazılmaz, yalnız eklenen iş onaylanır.
+export async function onayYaz(
+  db: Db, tarih: string, surum: number, kaynak: HaritaKaynagi, kisiId: number | null, aracId: number | null, yenile: { ilk: sorgu.IlkOnay; eskiIsler: readonly number[] } | null = null,
+): Promise<string[]> {
   const plan = await sorgu.planKilitle(db, tarih);
   if (!plan) throw bulunamadi('Bu gün için plan yok.');
   if (!surumGuncel(plan.surum, surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
@@ -1277,12 +1284,11 @@ export async function onayla(db: Db, tarih: string, surum: number, kaynak: Harit
   // Satırlar sıra numarası boşluksuz olacak biçimde yeniden yazılır; saatler bu sıraya göredir.
   await sorgu.planRotalariniYaz(db, plan.id, tarih, v.rotalar);
   await sorgu.tahminiSaatleriYaz(db, plan.id, saatler);
-  await sorgu.onayYaz(db, plan.id, hedef, kisiId);
-  const yola = await sorgu.araclardakiIslerinDurumu(db, plan.id, hedef, 'yolda', kisiId);
+  await sorgu.onayYaz(db, plan.id, hedef, kisiId, yenile?.ilk ?? null);
+  const yola = await sorgu.araclardakiIslerinDurumu(db, plan.id, hedef, 'yolda', kisiId, yenile?.eskiIsler);
   await sorgu.urunFirmalariniYaz(db, yola);
   const satirlar = kisiId === null ? await sorgu.islerinUrunSatirlari(db, yola) : await onaydaTetikleVeDenetle(db, kisiId, yola);
-  const uyarilar = await urunSevkiBildir(db, { satirlar, onceki: 'planlandi', yeni: 'yolda', kisiId });
-  return uyarili(await gunPlani(db, tarih, kaynak), uyarilar);
+  return urunSevkiBildir(db, { satirlar, onceki: 'planlandi', yeni: 'yolda', kisiId });
 }
 
 // Kişili onayda ürün stoğu yalnız depo çıkışında oynar (3348-2 a): tetiklenemeyen (hazır olmayan) ürünlü iş eski yoldan onayda

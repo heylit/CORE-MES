@@ -19,7 +19,8 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { izgaraKaynagi } from './test-agi.ts';
 import { dosyadanHaritaKaynagi } from './servis.ts';
-import { DEPODAKI_PAKET, sevkiyatUclari } from './uclar.ts';
+import { DEPODAKI_PAKET } from './harita-kaynagi.ts';
+import { sevkiyatUclari } from './uclar.ts';
 
 const PAROLA = 'dogru-parola-1';
 const TARIH = '2026-10-08';
@@ -83,6 +84,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/onayla': 'sevkiyat.onayla',
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/onayi-kaldir': 'sevkiyat.onayla',
   'GET /sevkiyat/soforler': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
+  'GET /sevkiyat/planlar/:tarih/arac-secimi': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
   // Taslakta plan-yaz, onaylı araçta onayla; hangisinin arandığı serviste.
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/sofor': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikti': 'sevkiyat.onayla',

@@ -1,5 +1,5 @@
 // 5416: "Kim götürüyor?" sorusu. Depodan gönderme taşımaya bağlı değildir; önceden seçilen taşıma işaretli gelir, seçilmemişse boştur.
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { DepoGonderimBilgisi } from '#paylasilan/sozlesme/stok.ts';
 import { Secim } from '../../ortak/arayuz/index.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -21,8 +21,9 @@ function oncekiMetni({ tasima, secen }: DepoGonderimBilgisi, secim: GonderimSeci
   return parcalar.length === 0 ? null : `${degisti ? 'Önceki seçim' : 'Seçen'}: ${parcalar.join(' · ')}`;
 }
 
-export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali }: {
-  bilgi: DepoGonderimBilgisi; secim: GonderimSecimi; sec: (s: GonderimSecimi) => void; aracYazilir: boolean; kapali: boolean;
+// arac: aracı onaylayabilen kişinin araç seçimi (AraclaSecim); verilmezse yalnız kayda yazılacak araç ve şoför seçilir.
+export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali, arac }: {
+  bilgi: DepoGonderimBilgisi; secim: GonderimSecimi; sec: (s: GonderimSecimi) => void; aracYazilir: boolean; kapali: boolean; arac: ReactNode | null;
 }) {
   const ad = useId();
   const onceki = oncekiMetni(bilgi, secim);
@@ -38,7 +39,7 @@ export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali }: {
         ))}
         {onceki !== null && <p className="tc-stok-not">{onceki}</p>}
       </fieldset>
-      {secim.tasima === 'biz' && aracYazilir && <AracSofor bilgi={bilgi} secim={secim} sec={sec} kapali={kapali} />}
+      {secim.tasima === 'biz' && aracYazilir && (arac ?? <AracSofor bilgi={bilgi} secim={secim} sec={sec} kapali={kapali} />)}
     </>
   );
 }

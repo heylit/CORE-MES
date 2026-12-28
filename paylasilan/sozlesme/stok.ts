@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
-import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
+import { EN_COK_ARACLA, TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { KONTROL_MODELLERI } from '../fason-kontrol.ts';
 import { kayitIziSemasi } from '../kayit-izi.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -877,6 +877,22 @@ export const depoGonderimBilgisi = z.object({
   maddeler: z.array(kontrolMaddesiSemasi),
 });
 export type DepoGonderimBilgisi = z.output<typeof depoGonderimBilgisi>;
+// 5416: araç, şoför ve onayla gönderim. Satırlar tek işlemde gider: biri gönderilemezse hiçbiri yazılmaz. surum: pencerenin gördüğü gün planı.
+const gonderimHedefiAnahtari = (s: { birak?: string | undefined; kalemId?: number | undefined }): string => s.birak ?? `kalem:${String(s.kalemId)}`;
+export const araclaGonderimGovdesi = z.object({
+  tarih: tarihSemasi, aracId: kimlik, soforKisiId: kimlik, cikisSaati: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Saat SS:DD biçiminde olmalı.').nullable(), surum: kimlik.nullable(), yeniSefer: z.boolean(),
+  satirlar: z.array(z.object({ ...gonderimHedefi, kalemId: kimlik.optional(), gorulenIsId: kimlik.nullable(), adet: cikisAdedi }).strict()
+    .refine((g) => (g.birak === undefined) !== (g.kalemId === undefined), GONDERIM_HEDEFI_TEK)).min(1, 'Gönderilecek satır seçin.').max(EN_COK_ARACLA, `Bir seferde en çok ${String(EN_COK_ARACLA)} satır gönderilir.`)
+    .refine((l) => new Set(l.map(gonderimHedefiAnahtari)).size === l.length, 'Aynı satır iki kez seçilmiş.'),
+  fazlaOnayi: fazlaSevkOnayi,
+}).strict();
+export type AraclaGonderimGovdesi = z.input<typeof araclaGonderimGovdesi>;
+export type AraclaGonderimKomutu = z.output<typeof araclaGonderimGovdesi>;
+export const araclaGonderimCevabi = z.object({ kalemIdler: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
+export type AraclaGonderimCevabi = z.output<typeof araclaGonderimCevabi>;
+// Ret ayrıntısı: satırların nedeni (sira gövdedeki yeridir) ya da aracın nedeni; aracın nedeni hiçbir satırı suçlamaz.
+export const araclaGonderimReddi = z.object({ satirlar: z.array(z.object({ sira: z.number().int(), neden: z.string() })), arac: z.string().nullable() });
+export type AraclaGonderimReddi = z.output<typeof araclaGonderimReddi>;
 // 4731: üretim emri olmayan parçayı fasona gönderme. Gidiş ve beklenen dönüş birlikte açılır; firma alırsa stok hemen, biz götürürsek araç
 // yüklenince firmanın fason konumuna geçer. Dönüş günü ve hizmet sipariş satırı boş olabilir.
 export const emirsizFasonGovdesi = z.object({

@@ -182,11 +182,12 @@ export function rotalariTamamla(rotalar: readonly PlanRotasiGirdisi[], isler: re
 }
 
 // 5104 Araca ver: işin bu günün aracına girmesini engelleyen neden; engel yoksa null.
-export function aracaVermeEngeli(is: { durum: string; tarih: string; iptalEdildi: boolean } | null, tarih: string): string | null {
+// ileriden: depodan araçla gönderim ileri günün onaysız aracındaki yükü bugüne alır (5416); Sevkiyat ekranı önce aracından aldırır.
+export function aracaVermeEngeli(is: { durum: string; tarih: string; iptalEdildi: boolean } | null, tarih: string, ileriden = false): string | null {
   if (is === null || is.iptalEdildi) return 'İş bulunamadı ya da iptal edilmiş; listeyi yenileyin.';
   if (is.durum === 'yolda') return 'Bu işin aracı onaylı; önce aracın onayını kaldırın.';
   if (is.durum === 'tamamlandi') return 'Bu iş tamamlanmış; araca verilmez.';
-  if (is.durum === 'planlandi' && is.tarih > tarih) return 'Bu iş ileri bir günün aracında; önce o günün aracından alın.';
+  if (!ileriden && is.durum === 'planlandi' && is.tarih > tarih) return 'Bu iş ileri bir günün aracında; önce o günün aracından alın.';
   return null;
 }
 // Çözücü yer bulamadığında iş, aracın aynı noktaya son uğradığı yere, yoksa sonuna girer.
@@ -751,6 +752,12 @@ export const ARAC_ONAYLI_DEGISMEZ = 'Kalem onaylı araçta; aracı ve şoförü 
 export const PLANDA_SOFOR_VAR = 'Kalemin aracında şoför seçili; şoförü Sevkiyat planından değiştirin.';
 export const ARACI_FIRMA_SECMEZ = 'Araç ve şoför yalnız "Bizim araç" gönderimde seçilir.';
 export const ARAC_SECME_YETKISI = 'Araç ve şoför seçmek için sevkiyat planlama yetkisi gerekir.';
+export const GUN_TOPLU_ONAYLI = 'Bu günün onayı bütün araçlara birlikte verilmiş; araca yük eklenmez.';
+export const ARACLA_YETKISI = 'Aracı onaylayıp göndermek için sevkiyat planı yazma ve onaylama yetkisi gerekir.';
+export const HARITADA_YERI_YOK = 'Firmanın haritada yeri yok; araçla gönderilemez.';
+export const NOKTASI_PASIF = 'İşin haritadaki yeri pasif; araçla gönderilemez.';
+export const YOLDAKI_ARAC = 'Araç yola çıkmış; yük eklenmez. Dönünce yeni seferi açılır.';
+export const BASKA_ARACTA_ONAYLI = (arac: string): string => `Kalem onaylı araçta (${arac}); önce onun onayını kaldırın.`;
 export const ZATEN_ARAC_BEKLIYOR = 'Bu kalem zaten araç bekliyor; listeyi yenileyin.';
 export const PLANA_BIZ_KALIR = 'Araç planına yalnız "Bizim araç" bırakılır.';
 // Çıkmamış gidişin neyi, kimden beklediği; firma alıyorsa beklenen yoktur. haritada: iş açılmamış kalemin firmasının haritada yeri var.
