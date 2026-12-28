@@ -20,6 +20,8 @@ import {
   sonrakiIstasyon,
   uretimEtiketiAdedi,
   yerindeCikanlariDus,
+  kararBekleyenEtiketler,
+  uretimEtiketiHali,
 } from './kurallar.ts';
 
 describe('stok kuralları: üretim sayımı (kart #1289)', () => {
@@ -138,7 +140,7 @@ describe('4570 teslimsiz üretim etiketi', () => {
   });
   test('5348: yerinde çıkan parça o anda basılmış en eski etiketten düşer, sığmayan sonrakine geçer; başka işin çıkışı düşmez', () => {
     const e = (an: number, acik: bigint, emirId = 1) => ({ an, acik, emirId });
-    const c = (an: number, miktar: bigint, emirId: number | null = 1) => ({ an, miktar, emirId, karsi: 'OP20', donus: false });
+    const c = (an: number, miktar: bigint, emirId: number | null = 1) => ({ an, miktar, emirId, karsi: 'OP20', donus: false, kararaCikti: false });
     const d = (an: number, miktar: bigint, karsi = 'OP20') => ({ ...c(an, miktar), karsi, donus: true });
     const kalan = (l: Parameters<typeof yerindeCikanlariDus>[0], x: Parameters<typeof yerindeCikanlariDus>[1]) => yerindeCikanlariDus(l, x).map((y) => y.acik);
     assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n)]), [3n]);
@@ -153,6 +155,29 @@ describe('4570 teslimsiz üretim etiketi', () => {
     assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n), d(30, 6n)]), [7n], 'çıkandan fazla dönen, payı etiketin üstüne çıkarmaz');
     assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n), d(30, 6n), c(40, 7n)]), [0n], 'fazla dönen sonraki çıkışı eksiltmez');
     assert.deepEqual(kalan([e(10, -2n), e(11, 3n)], [c(20, 3n)]), [-2n, 0n], 'payı biten etiket atlanır, sonrakinden fazlası düşmez');
+  });
+
+  test('5429: karar bekleyen parça, karara çıkmış payı olan etiketin en yenisindendir', () => {
+    const e = (emirId: number, an: number, acik: bigint) => ({ etiketId: an, emirId, an, acik });
+    const c = (an: number, miktar: bigint, kararaCikti: boolean, donus = false) => ({ an, miktar, emirId: 1, karsi: kararaCikti ? 'KARAR' : 'OP20', donus, kararaCikti: kararaCikti && !donus });
+    const bekleyen = (h: Parameters<typeof yerindeCikanlariDus>[1]) => yerindeCikanlariDus([e(1, 1, 6n), e(1, 2, 4n)], h).map((x) => [x.acik, x.bekleyen]);
+    assert.deepEqual(bekleyen([c(3, 6n, false), c(4, 4n, true)]), [[0n, 0n], [0n, 4n]], 'eskisi işlendi, yenisi bekliyor');
+    assert.deepEqual(bekleyen([c(3, 8n, true)]), [[0n, 6n], [2n, 2n]]);
+    assert.deepEqual(bekleyen([c(3, 8n, true), c(4, 8n, true, true)]), [[6n, 0n], [4n, 0n]], 'serbest kaldı');
+    const l = [{ etiketId: 1, bekleyen: 6n }, { etiketId: 2, bekleyen: 0n }, { etiketId: 3, bekleyen: 4n }];
+    assert.deepEqual([kararBekleyenEtiketler(l, 10n), kararBekleyenEtiketler(l, 5n), kararBekleyenEtiketler(l, 4n), kararBekleyenEtiketler(l, 0n)], [[3, 1], [3, 1], [3], []]);
+  });
+
+  test('5429: üretim etiketinin hali parçanın yerine göredir', () => {
+    const hal = (miktar: bigint, ham: bigint, acik: bigint, yolda = false, kararBekleyen = false) => { const x = uretimEtiketiHali({ miktar, ham, acik, yolda, kararBekleyen }); return [x.durum, x.hal ?? null]; };
+    assert.deepEqual(hal(10n, 10n, 6n), ['sepette', null], 'bir kısmı işlendi');
+    assert.deepEqual(hal(10n, 4n, 4n, true), ['sepette', null], 'bir kısmı yolda');
+    assert.deepEqual(hal(10n, 10n, 0n), ['teslim', 'kapandi']);
+    assert.deepEqual(hal(10n, 10n, 0n, false, true), ['sepette', 'karar-bekliyor']);
+    assert.deepEqual(hal(10n, 4n, 0n, true, true), ['sepette', 'karar-bekliyor'], 'kalanı burada bekliyor');
+    assert.deepEqual(hal(10n, 4n, 0n, true), ['yolda', null]);
+    assert.deepEqual(hal(10n, 4n, 0n), ['teslim', null], 'çoğu teslim edilmiş etiket teslim edilmiştir');
+    assert.deepEqual(hal(10n, 0n, 0n, false, true), ['teslim', null], 'hepsi gitti; satırdaki bekleyen başka parçadır');
   });
 
   test('adet: verilmezse kalanın tamamı; kalanı aşan, sıfır ya da kalan yoksa ileti', () => {

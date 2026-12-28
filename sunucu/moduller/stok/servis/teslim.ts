@@ -33,6 +33,7 @@ import {
   istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, ciktininSonrakiYeri, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
   iptalKartIletisi, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi, notuBasa, yersizIslenmisEngeli, type IslenmisParcaIslemi,
+  kararBekleyenEtiketler, uretimEtiketiHali,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import { baskaIsAyrintisi } from '#paylasilan/sozlesme/stok.ts';
@@ -1661,6 +1662,15 @@ export async function istasyonunTeslimsizHatalilari(db: Db, k: Kullanici, istasy
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
   return { hataliParcalar: await teslimBekleyenHatalilar(db, ist.id, hepsi) };
 }
+async function kararBekleyenEtiketleri(db: Db, konumId: number, paylar: readonly sorgular.AcikEtiketPayi[]): Promise<Set<number>> {
+  const adaylar = paylar.filter((p) => binde(p.bekleyen ?? '0') > 0n);
+  if (adaylar.length === 0) return new Set();
+  const anahtar = (x: { malzemeId: number; partiId: number | null; statuId: number | null }) => [x.malzemeId, x.partiId, x.statuId].join(':');
+  const bakiyeler = (await sorgular.konumunIsBakiyeleri(db, konumId)).filter((b) => b.kaliteDurumu === 'karar_bekliyor');
+  return new Set([...new Set(adaylar.map(anahtar))].flatMap((satir) => kararBekleyenEtiketler(
+    adaylar.filter((p) => anahtar(p) === satir).map((p) => ({ etiketId: p.etiketId, bekleyen: binde(p.bekleyen ?? '0') })),
+    bakiyeler.filter((b) => anahtar(b) === satir).reduce((t, b) => t + binde(b.miktar), 0n))));
+}
 // 4569: terminalin Etiketler penceresi; kapsam istasyon sepetleriyle aynıdır. Üretim etiketi ile teslim etiketi tek listede, yeni önce.
 export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: number, uretimEmriId: number): Promise<IstasyonEtiketleriCevabi> {
   const ist = await istasyonGetir(db, istasyonId);
@@ -1669,7 +1679,13 @@ export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: numbe
   const konumId = await sorgular.istasyonKonumu(db, ist.id);
   const hataliParcalar = await istasyondakiHatalilar(db, ist.id, uretimEmriId);
   if (konumId === null) return { etiketler: [], hataliParcalar };
-  const ue = await sorgular.konumEmirUretimEtiketleri(db, konumId, uretimEmriId, ISTASYON_ETIKETI_EN_COK);
+  // Katılmış kolun etiketi kökün sepetinde sayılır, listede de kökündedir.
+  const emirler = [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
+  const ue = await sorgular.konumEmirUretimEtiketleri(db, konumId, emirler, ISTASYON_ETIKETI_EN_COK);
+  // Pay sepetin hesabıyla, istasyonun bütün etiketlerinden okunur: emirsiz çıkış önce en eski etiketten düşer.
+  const paylar = ue.some((e) => binde(e.acik) > 0n) ? new Map((await konumunAcikEtiketleri(db, konumId)).map((p) => [p.etiketId, p])) : new Map<number, sorgular.AcikEtiketPayi>();
+  const kararBekleyen = await kararBekleyenEtiketleri(db, konumId, [...paylar.values()]);
+  const hali = (e: sorgular.KonumEmirEtiketi) => uretimEtiketiHali({ miktar: binde(e.miktar), ham: binde(e.acik), acik: binde(paylar.get(e.id)?.acik ?? e.acik), yolda: e.yolda, kararBekleyen: kararBekleyen.has(e.id) });
   const ts = await teslimleriAdlandir(db, await sorgular.konumdanEmirTeslimListesi(db, konumId, uretimEmriId, ISTASYON_ETIKETI_EN_COK));
   const kisiler = await kisiAdlari(db, [...new Set(ue.map((e) => e.kisiId))]);
   const birimler = [...ue, ...ts].some((x) => x.statuId !== null) ? (await emirlerinParcaBirimleri(db, [uretimEmriId])).get(uretimEmriId) ?? [] : [];
@@ -1679,7 +1695,7 @@ export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: numbe
       ...birAdet(e),
       tur: 'uretim-etiketi' as const, id: e.id, no: e.no, miktar: e.miktar, zaman: e.zaman, kisiAd: kisiler.get(e.kisiId) ?? null,
       hedef: `${e.fason ? 'FASON ' : ''}OP ${String(e.hedefOpNo)}${e.hedefAd === null ? '' : ` · ${e.hedefAd}`}`,
-      durum: binde(e.acik) > 0n ? 'sepette' as const : e.yolda ? 'yolda' as const : 'teslim' as const,
+      ...hali(e),
     })),
     ...ts.map((t) => ({
       ...birAdet(t),
@@ -1690,7 +1706,7 @@ export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: numbe
   etiketler.sort((x, y) => (x.zaman === y.zaman ? y.id - x.id : x.zaman < y.zaman ? 1 : -1));
   // 4620 D8: istasyondaki lot kartları (emrin ve ona katılmış kolların; -H kapalı, listede yok). Kol emri lot akışı kaydı taşımaz,
   // ama rework lotu (-W) kolun emrindedir: lot varsa liste döner; lotsuz emrin cevabı bugünkü gibi kalır.
-  const lotlar = (await sorgular.istasyonLotKartlari(db, konumId, [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)], ISTASYON_ETIKETI_EN_COK))
+  const lotlar = (await sorgular.istasyonLotKartlari(db, konumId, emirler, ISTASYON_ETIKETI_EN_COK))
     .filter((l) => !hurdaLotuMu(l.lotNo));
   if (lotlar.length === 0 && !(await sorgular.emirLotAkisinda(db, uretimEmriId))) return { etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK), hataliParcalar };
   const acanlar = await kisiAdlari(db, [...new Set(lotlar.map((l) => l.kisiId))]);

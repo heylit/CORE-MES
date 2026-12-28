@@ -1,5 +1,5 @@
 // Üretim sayımının stoğa yansıması ve istasyon sepeti.
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { IstasyonEtiketleriCevabi, KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { binde, bindenMetin } from './ortak.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) ------------------------------------------------------------------------------
@@ -282,7 +282,8 @@ export function uretimEtiketiAdedi(sepetteki: string, acikEtiketli: string, iste
 // eskisinden düşer; sığmayan sonrakine geçer. Yanılırsa bir etiket fazla basılır. Emirsiz çıkış (sayım eksiği) her işin etiketinden düşer.
 // Sayım geri alınınca parça gittiği satırdan ters yönde döner: dönüş, aynı yere en son çıkanı siler. Yeni sayılan parçanın çıkışı olmadığından
 // payı açmaz.
-export interface EtiketCikisi { emirId: number | null; an: number; miktar: bigint; karsi: string | null; donus: boolean }
+// kararaCikti: parça aynı satırda kalite kararı beklemeye geçti; etiketin böyle çıkan payı `bekleyen`dir (5429).
+export interface EtiketCikisi { emirId: number | null; an: number; miktar: bigint; karsi: string | null; donus: boolean; kararaCikti: boolean }
 function donusleriDus(hareketler: readonly EtiketCikisi[]): EtiketCikisi[] {
   const cikislar: EtiketCikisi[] = [];
   for (const h of [...hareketler].sort((a, b) => a.an - b.an)) {
@@ -296,18 +297,41 @@ function donusleriDus(hareketler: readonly EtiketCikisi[]): EtiketCikisi[] {
   }
   return cikislar;
 }
-export function yerindeCikanlariDus<T extends { emirId: number; an: number; acik: bigint }>(etiketler: readonly T[], hareketler: readonly EtiketCikisi[]): T[] {
-  const sonuc = etiketler.map((e) => ({ ...e }));
+export function yerindeCikanlariDus<T extends { emirId: number; an: number; acik: bigint }>(etiketler: readonly T[], hareketler: readonly EtiketCikisi[]): (T & { bekleyen: bigint })[] {
+  const sonuc = etiketler.map((e) => ({ ...e, bekleyen: 0n }));
   for (const c of donusleriDus(hareketler)) {
     let kalan = c.miktar;
     for (const e of sonuc) {
       if (e.acik <= 0n || e.an >= c.an || (c.emirId !== null && c.emirId !== e.emirId)) continue;
       const m = e.acik < kalan ? e.acik : kalan;
       e.acik -= m;
+      if (c.kararaCikti) e.bekleyen += m;
       kalan -= m;
     }
   }
   return sonuc;
+}
+// 5429: satırda hâlâ karar bekleyen parça, karara çıkmış payı olan etiketlerin en yenisinden dağıtılır: çıkış en eskiden düştüğü için kararı
+// verilip satırdan ayrılan da en eskinindir.
+export function kararBekleyenEtiketler(etiketler: readonly { etiketId: number; bekleyen: bigint }[], bakiye: bigint): number[] {
+  let kalan = bakiye;
+  const sonuc: number[] = [];
+  for (const e of [...etiketler].sort((a, b) => b.etiketId - a.etiketId)) {
+    if (kalan <= 0n) break;
+    if (e.bekleyen <= 0n) continue;
+    sonuc.push(e.etiketId);
+    kalan -= e.bekleyen;
+  }
+  return sonuc;
+}
+// 5429: üretim etiketinin terminaldeki hali. ham: teslime bağlanmamış pay; acik: ondan yerinde çıkan (5348) da düşülmüş, sepetin saydığı pay.
+// Çıkan payı aynı satırda kalite kararı bekliyorsa (kararBekleyen) etiketi üstündedir. Bir kısmı teslim edilmiş etiket, kalanı
+// yerinde bitse de teslim edilmiş sayılır.
+export function uretimEtiketiHali(e: { miktar: bigint; ham: bigint; acik: bigint; yolda: boolean; kararBekleyen: boolean }): Pick<IstasyonEtiketleriCevabi['etiketler'][number], 'durum' | 'hal'> {
+  if (e.acik > 0n) return { durum: 'sepette' };
+  if (e.ham > 0n && e.kararBekleyen) return { durum: 'sepette', hal: 'karar-bekliyor' };
+  if (e.yolda) return { durum: 'yolda' };
+  return e.ham >= e.miktar ? { durum: 'teslim', hal: 'kapandi' } : { durum: 'teslim' };
 }
 // 4570 D3: teslim satırın açık etiketli payından önce düşer; pay en eski etiketten dağıtılır. Döner: etiket -> bağlanan (binde) ve etiketsiz kalan.
 export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: number; acik: bigint }[]): { baglar: { etiketId: number; miktar: bigint }[]; etiketsiz: bigint } {

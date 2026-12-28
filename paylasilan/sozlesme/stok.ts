@@ -2237,6 +2237,9 @@ export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
 // 4569: terminalin Etiketler penceresi. Emrin bu istasyondan basılan etiketleri: teslimsiz üretim etiketi (4570) ve teslim etiketi; yeni önce.
 // durum: üretim etiketinin açık payı varsa sepette; payı yoldaki teslime bağlıysa yolda; ötekiler teslim. Red ve iptal edilen teslim listede yok.
 export const ISTASYON_ETIKETI_DURUMLARI = ['sepette', 'yolda', 'teslim'] as const;
+// 5429: durumu tamamlar, olağan halde yoktur. karar-bekliyor: sepette, parçası burada kalite kararı bekliyor; kapandi: teslim, ama hiçbir
+// parçası teslim edilmedi; hepsi burada satırından çıktı (sonraki adımda işlendi, hurda oldu ya da hatalı ayrılınca sağlamların lotu değişti).
+export const ISTASYON_ETIKETI_HALLERI = ['karar-bekliyor', 'kapandi'] as const;
 export const ISTASYON_ETIKETI_EN_COK = 200;
 // 5346 D5: hatalı parça etiketinin hali Basılacaklar listesiyle aynıdır. bekliyor: o listededir; basildi: son ayrılma ya da karardan sonra
 // basıldı; basilmadi: basılmadı ama listede de değil (basılmayacak dendi ya da listenin gün sınırından eski).
@@ -2245,7 +2248,7 @@ export type HataliEtiketHali = (typeof HATALI_ETIKET_HALLERI)[number];
 export const istasyonEtiketleriCevabi = z.object({
   etiketler: z.array(z.object({
     tur: z.enum(['uretim-etiketi', 'teslim']), id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi, zaman: zamanSemasi,
-    kisiAd: z.string().nullable(), hedef: z.string().nullable(), durum: z.enum(ISTASYON_ETIKETI_DURUMLARI), birAdet: z.number().positive().optional(),
+    kisiAd: z.string().nullable(), hedef: z.string().nullable(), durum: z.enum(ISTASYON_ETIKETI_DURUMLARI), hal: z.enum(ISTASYON_ETIKETI_HALLERI).optional(), birAdet: z.number().positive().optional(),
   })),
   // 4620 D8: lotlu emirde istasyonda stoğu olan açık lot kartları (emrin ve ona katılmış kolların; birleşmiş, iptal ve -H yok), yeni önce.
   // miktar: lotun kart malzemesindeki bu istasyondaki bakiyesi. Yeniden basım POST /stok/uretim-lotlari/:id/yeniden-bas ile.
