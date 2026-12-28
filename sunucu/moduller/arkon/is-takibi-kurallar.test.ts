@@ -4,7 +4,7 @@ import {
   adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, type CikanAdimi, type TakipGirdisi,
 } from './is-takibi-kurallar.ts';
 
-const girdi = (g: Partial<TakipGirdisi> = {}): TakipGirdisi => ({ malzemeId: 1, kod: 'HM-1', ad: 'Çubuk', birim: 'kg', birAdet: '2.500', istasyonda: '0', tasinan: false, istek: null, yerler: [], ...g });
+const girdi = (g: Partial<TakipGirdisi> = {}): TakipGirdisi => ({ malzemeId: 1, kod: 'HM-1', ad: 'Çubuk', birim: 'kg', birAdet: '2.500', gereken: '100.000', istasyonda: '0', tasinan: false, istek: null, yerler: [], ...g });
 const ozet = (girdiler: TakipGirdisi[] | null, g: { kalan?: number; cekilebilir?: boolean; yolda?: [number, { miktar: number; sayi: number }][] } = {}) =>
   malzemeOzeti({ kalan: g.kalan ?? 40, istasyonId: 7, cekilebilir: g.cekilebilir ?? true, girdiler, yolda: new Map(g.yolda ?? []) });
 
@@ -110,6 +110,17 @@ describe('iş panosu kuralları', () => {
     assert.equal(girenElde(ozet(null)), null);
     assert.equal(girenElde(ozet([])), null);
     assert.equal(girenElde(null), null);
+  });
+
+  test('5437 T6: kalan iş için gereken eldeyse kalan adedin hepsi elde sayılır; yolda gelenle yetiyorsa istenecek yoktur', () => {
+    const pay = (istasyonda: string, gereken = '1.75') => girdi({ birAdet: '0.018', gereken, istasyonda });
+    assert.equal(ozet([pay('1.75')], { kalan: 100 })?.elde, 100);
+    assert.equal(ozet([pay('1.749')], { kalan: 100 })?.elde, 97);
+    assert.equal(ozet([pay('1.487', '1.487')], { kalan: 85 })?.elde, 85);
+    assert.equal(ozet([pay('1.75')], { kalan: 100 })?.istenecek, null);
+    assert.equal(ozet([pay('0.75')], { kalan: 100, yolda: [[1, { miktar: 1, sayi: 1 }]] })?.istenecek, null);
+    assert.equal(girenElde(ozet([pay('1.75')], { kalan: 100 }), 100), 100);
+    assert.equal(girenElde(ozet([pay('1.749')], { kalan: 100 }), 100), 97);
   });
 
   describe('çıkan', () => {

@@ -67,7 +67,8 @@ export function malzemeYetmesi(isler: IsMalzemeleriCevabi['isler']): MalzemeYetm
     const bir = Number(m.birAdet);
     const var_ = eldekiMalzeme(m);
     if (!Number.isFinite(bir) || bir <= 0 || !Number.isFinite(var_)) continue;
-    const adetlik = Math.max(0, Math.floor(var_ / bir + 1e-9));
+    // Kalan işin miktarı toplamdan bir kez yuvarlanır; bir adetliğe bölmek hepsi burada olan malzemeyi birkaç parça eksik gösterir.
+    const adetlik = malzemeYetiyor(m) ? Math.max(is.kalanAdet, Math.floor(var_ / bir + 1e-9)) : Math.max(0, Math.floor(var_ / bir + 1e-9));
     if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.emreVerilen === undefined ? m.istasyonda : var_.toFixed(3), birim: m.birim, kod: m.kod, ad: m.ad, malzemeId: m.malzemeId, birAdet: m.birAdet };
   }
   return en;
