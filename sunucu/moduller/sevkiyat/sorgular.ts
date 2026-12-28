@@ -352,11 +352,12 @@ export async function havuzIsleriniGuneCek(db: Db, isIdleri: readonly number[], 
 // Onayla araçlardaki işler "yolda" olur; onay kalkınca yeniden planlanmış olur.
 // Durumu değişen işler döner.
 // Onayda işe onaylayan yazılır, onay kalkınca silinir (931 b).
-export async function araclardakiIslerinDurumu(db: Db, planId: number, aracIdleri: readonly number[], durum: 'yolda' | 'planlandi', onaylayanKisiId: number | null): Promise<number[]> {
+// haric: onayı yenilenen aracın eski işleri; durumları, sürümleri ve onaylayanları olduğu gibi kalır (5416).
+export async function araclardakiIslerinDurumu(db: Db, planId: number, aracIdleri: readonly number[], durum: 'yolda' | 'planlandi', onaylayanKisiId: number | null, haric: readonly number[] = []): Promise<number[]> {
   const satirlar = await db.sorgu<{ id: number }>(
     `UPDATE sevkiyat_isi SET durum = $2, durum_zamani = now(), surum = surum + 1, onaylayan_kisi_id = $3
-      WHERE id IN (SELECT is_id FROM sevkiyat_plan_duragi WHERE plan_id = $1 AND arac_id = ANY($4::int[]) AND ${SON_SEFER('sevkiyat_plan_duragi')} AND is_id IS NOT NULL) RETURNING id`,
-    [planId, durum, durum === 'yolda' ? onaylayanKisiId : null, aracIdleri],
+      WHERE id IN (SELECT is_id FROM sevkiyat_plan_duragi WHERE plan_id = $1 AND arac_id = ANY($4::int[]) AND ${SON_SEFER('sevkiyat_plan_duragi')} AND is_id IS NOT NULL AND is_id <> ALL($5::int[])) RETURNING id`,
+    [planId, durum, durum === 'yolda' ? onaylayanKisiId : null, aracIdleri, haric],
   );
   return satirlar.map((s) => s.id);
 }
@@ -567,9 +568,20 @@ export async function tahminiSaatleriYaz(db: Db, planId: number, saatler: readon
     [planId, saatler.map((s) => s.aracId), saatler.map((s) => s.sira), saatler.map((s) => s.varis), saatler.map((s) => s.ayrilis)],
   );
 }
-export async function onayYaz(db: Db, planId: number, aracIdleri: readonly number[], kisiId: number | null): Promise<void> {
-  await db.sorgu(`UPDATE sevkiyat_plan_araci SET onaylandi = now(), onaylayan_kisi_id = $3 WHERE plan_id = $1 AND arac_id = ANY($2::int[]) AND ${SON_SEFER('sevkiyat_plan_araci')}`, [planId, aracIdleri, kisiId]);
+export interface IlkOnay { zaman: string; kisiId: number | null }
+// ilk: yenilenen onayın ilk anı ve kişisi. Boş satıra tek yazışta verilir; dolu onay anını veritabanı değiştirtmez.
+export async function onayYaz(db: Db, planId: number, aracIdleri: readonly number[], kisiId: number | null, ilk: IlkOnay | null = null): Promise<void> {
+  await db.sorgu(`UPDATE sevkiyat_plan_araci SET onaylandi = COALESCE($4::timestamptz, now()), onaylayan_kisi_id = $3 WHERE plan_id = $1 AND arac_id = ANY($2::int[]) AND ${SON_SEFER('sevkiyat_plan_araci')}`,
+    [planId, aracIdleri, ilk === null ? kisiId : ilk.kisiId, ilk?.zaman ?? null]);
   await db.sorgu('UPDATE sevkiyat_plani SET surum = surum + 1 WHERE id = $1', [planId]);
+}
+// 5416: onaylı araca iş eklenirken yalnız onay işareti açılır; işlerin durumu, tetiği ve depo çıkışı oynamaz. Aynı işlemde servis.onayla koşar.
+export async function onayiYenilemeyeAc(db: Db, planId: number, aracId: number): Promise<IlkOnay> {
+  return (await db.tek<IlkOnay>(
+    `WITH eski AS (SELECT plan_id, arac_id, sefer_no, onaylandi, onaylayan_kisi_id FROM sevkiyat_plan_araci WHERE plan_id = $1 AND arac_id = $2 AND ${SON_SEFER('sevkiyat_plan_araci')})
+     UPDATE sevkiyat_plan_araci a SET onaylandi = NULL, onaylayan_kisi_id = NULL FROM eski
+      WHERE (a.plan_id, a.arac_id, a.sefer_no) = (eski.plan_id, eski.arac_id, eski.sefer_no) AND eski.onaylandi IS NOT NULL
+      RETURNING eski.onaylandi::text AS zaman, eski.onaylayan_kisi_id AS "kisiId"`, [planId, aracId]))!;
 }
 // Önce onay kalkar (tetikleyici taslağa izin verir), sonra onay anının saatleri silinir. Eski düzende günün onayı da kalkar.
 export async function onayKaldir(db: Db, planId: number, aracIdleri: readonly number[]): Promise<void> {
@@ -728,15 +740,13 @@ export function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promise<unk
 // 4037: firmaya ulaşmış fason gönderiminin işe çevrilmemiş gidiş kalemi kapanır. Dönüşte gönderimi yazılmış gidişler (parça firmaya
 // varmıştır; Tüm işlerden bırakılıp henüz gönderilmemiş kalem kalır); adım tamamlanınca adımın işsiz bütün fason kalemleri (dönüş kalemi
 // dahil). İşe çevrilmiş kalem işin kaydıdır; ona dokunulmaz, iş yola çıkarken uyarılır.
-// 5421: çıkışı geri alınan kalemin parçası depodadır; dönmeyen (donmeyen: gidişi yazılmış, dönüşü yazılmamış adet) ona yettikçe açık kalır.
-export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: { donmeyen: number } | 'hepsi'): Promise<unknown> {
+// 5421: çıkışı geri alınan kalemin parçası depodadır, dönüşte açık kalır.
+export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: 'donus' | 'hepsi'): Promise<unknown> {
   return db.sorgu(
     `UPDATE sevkiyat_bekleyen b SET kaldirildi = now(), kaldiran_kisi_id = $2
       WHERE b.is_emri_id = $1 AND b.is_id IS NULL AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
-        AND (CASE WHEN $3::int IS NULL THEN b.kaynak IN ('fason', 'fason-donus') ELSE b.kaynak = 'fason' AND b.fason_hareket_id IS NOT NULL
-          AND (b.cikis_geri_alindi IS NULL OR $3 < (SELECT sum(g.adet) FROM sevkiyat_bekleyen g WHERE g.is_emri_id = b.is_emri_id AND g.kaynak = 'fason'
-            AND g.cikis_geri_alindi IS NOT NULL AND g.depo_zamani IS NULL AND g.kaldirildi IS NULL AND g.id <= b.id)) END)`,
-    [isEmriId, kisiId, kapsam === 'hepsi' ? null : kapsam.donmeyen],
+        AND (CASE WHEN $3 THEN b.kaynak IN ('fason', 'fason-donus') ELSE b.kaynak = 'fason' AND b.fason_hareket_id IS NOT NULL AND b.cikis_geri_alindi IS NULL END)`,
+    [isEmriId, kisiId, kapsam === 'hepsi'],
   );
 }
 // 4037: işin depo çıkışı olmadan gönderilmiş fason gidişleri (hareketi Üretim akışından yazılmış kalemler) ve emirleri.
@@ -1234,6 +1244,9 @@ export function kalemleriKilitle(db: Db, idler: readonly number[]): Promise<Kale
 export function isinKalemleri(db: Db, isId: number): Promise<KalemSatiri[]> {
   return db.sorgu<KalemSatiri>(`SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI} WHERE b.is_id = $1 ORDER BY b.id FOR UPDATE OF b`, [isId]);
 }
+export function islerinKalemleri(db: Db, isIdleri: readonly number[]): Promise<KalemSatiri[]> {
+  return db.sorgu<KalemSatiri>(`SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI} WHERE b.is_id = ANY($1::int[]) AND b.kaldirildi IS NULL ORDER BY b.id`, [isIdleri]);
+}
 // Kalemi olan aday kaynakları: ürünün emri, açık fason gidişinin adımı, açık alımın sipariş satırı.
 export async function kalemliKaynaklar(db: Db): Promise<{ urun: Set<number>; fason: Set<number>; alim: Set<number> }> {
   const satirlar = await db.sorgu<{ kaynak: string; id: number }>(
@@ -1291,6 +1304,13 @@ export function serbestYaz(db: Db, id: number, s: SerbestYazisi): Promise<unknow
     [id, s.tasima, s.kisiId, s.yer, s.erken?.kisiId ?? null, s.erken?.gerekce ?? null],
   );
 }
+// 5416: bir kabulün malını almaya gidecek, bitmemiş işler. Alım kalemi sipariş satırına ya da talebe, fason dönüşü işine, emirsiz dönüş giden karta bağlıdır.
+export interface AlmaSuzgeci { siparisSatirIdleri: readonly number[]; talepIdleri: readonly string[]; isEmriIdleri: readonly number[]; gidenMalzemeler: readonly number[] }
+export const acikAlmaKalemleri = (db: Db, s: AlmaSuzgeci): Promise<{ kalemId: number; isId: number }[]> => db.sorgu(
+  `SELECT b.id AS "kalemId", b.is_id AS "isId" FROM sevkiyat_bekleyen b JOIN sevkiyat_isi i ON i.id = b.is_id
+    WHERE b.yon = 'gelis' AND b.kaldirildi IS NULL AND i.iptal_edildi IS NULL AND i.durum <> 'tamamlandi'
+      AND (b.siparis_satiri_id = ANY($1::int[]) OR (b.siparis_satiri_id IS NULL AND b.talep_id = ANY($2::uuid[])) OR b.is_emri_id = ANY($3::int[]) OR (${EMIRSIZ_DONUS} AND b.malzeme_no = ANY($4::int[])))
+    ORDER BY b.id`, [s.siparisSatirIdleri, s.talepIdleri, s.isEmriIdleri, s.gidenMalzemeler]);
 export const kalemiIstenAyir = (db: Db, id: number): Promise<unknown> => db.sorgu('UPDATE sevkiyat_bekleyen SET is_id = NULL WHERE id = $1', [id]);
 // Firma taşımasının işi yoktur; işteki kalem önce işinden ayrılır (is-ayirma.ts).
 export function tasimaYaz(db: Db, id: number, tasima: 'biz' | 'firma', yer: SonYazanYeri, kisiId: number | null): Promise<unknown> {

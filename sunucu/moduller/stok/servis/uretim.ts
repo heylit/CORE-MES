@@ -94,6 +94,7 @@ export {
   elleGonder,
   teslimGonder,
   teslimIptal,
+  birakilaniGeriAl,
   teslimReddet,
   teslimYoldaBildir,
   teslimiKapat,

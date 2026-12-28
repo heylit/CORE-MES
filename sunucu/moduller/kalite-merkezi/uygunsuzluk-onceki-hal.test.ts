@@ -211,12 +211,19 @@ describe('Uygunsuzluk kapanınca parça önceki hâline döner', { timeout: 300_
   test('T5 "Hurda" ile kapanan 3 parça hurdaya çıkar: ötekinin 5 parçası bırakılabilir, hazır yazan 2', async () => {
     for (const once of ['hurda', 'tamir'] as const) {
       const e = await bekleyenEmir(0, 8), [h, t] = [`orn-t5h-${once}`, `orn-t5t-${once}`];
-      if (once === 'hurda') { await ac(h, e, 3); await ac(t, e); } else { await ac(t, e, 5); await ac(h, e); }
+      if (once === 'hurda') { await ac(h, e, 3); await ac(t, e); } else { await ac(t, e, 5); await ac(h, e, 3); }
       await kapat(h, 'Hurda');
       await fire(e, 3);
       assert.deepEqual([await enCok(t), await onerilen(t)], [[5], ['2']], once);
       await denk(e);
     }
+    // 5385: miktarı boş kayıt lotun hepsidir; ötekinin 5 parçası da hurdadır, çıkan 3'ten sonra da bırakılmaz.
+    const b = await bekleyenEmir(0, 8);
+    await ac('orn-t5-hepsi-t', b, 5);
+    await ac('orn-t5-hepsi-h', b);
+    await kapat('orn-t5-hepsi-h', 'Hurda');
+    await fire(b, 3);
+    assert.deepEqual(await enCok('orn-t5-hepsi-t'), []);
     const f = await bekleyenEmir(0, 8);
     await ac('orn-t5c', f, 3);
     await kapat('orn-t5c', 'Hurda');

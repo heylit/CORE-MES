@@ -59,7 +59,7 @@ const YER_ADLARI: Readonly<Record<string, string>> = {
   satin_alma_on_talep_yoksay: 'Yok sayılan ön talepler', satin_alma_plan_ihtiyaci: 'Satın alma ihtiyacı', satin_alma_katalog: 'Satın alma kataloğu', satin_alma_siparis_kart_kopyasi: 'Satın alma siparişleri',
   satin_alma_siparis_satiri: 'Satın alma siparişleri', satin_alma_teklif_satiri: 'Satın alma teklifleri', siparisler_rfq_kalemi: 'Müşteri teklif istekleri',
   siparisler_siparis_satiri: 'Satış siparişleri', smartes_devreye_alma_satiri: 'Devreye alma fişleri',
-  uretim_emirleri_hazirlik_sablonu_satir: 'Hazırlık şablonu maddeleri', uretim_emirleri_hazirlik_sablonu_ozel: 'Özel hazırlık maddeleri', uretim_emirleri_hazirlik_durusu: 'Hazırlık duruşları',
+  uretim_emirleri_hazirlik_sablonu_satir: 'Hazırlık şablonu maddeleri', uretim_emirleri_hazirlik_sablonu_ozel: 'Özel hazırlık maddeleri', uretim_emirleri_hazirlik_durusu: 'Hazırlık duruşları', uretim_emirleri_pay_durusu: 'Bölünmüş işin duruşları',
 };
 
 export const yerAdi = (tablo: string): string => YER_ADLARI[tablo] ?? tablo.replaceAll('_', ' ');

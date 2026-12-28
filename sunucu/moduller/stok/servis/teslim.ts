@@ -14,7 +14,7 @@ import type {
   StoktanDusKomutu, TeslimKomutu, MalzemeIstegi, MalzemeIstegiAcGirdisi, MalzemeIstegiCevabi, MalzemeIstegiDurumu, MalzemeIstekleriListesi, IstekAcGovdesi, IstekMalzemeleriCevabi, Teslim,
   TeslimCevabi, TeslimKutusuCevabi, SonIslemlerimCevabi, TeslimYeri, YerdekiStokCevabi, OkutCozCevabi, IstekKabulGovdesi, IstekReddetGovdesi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutarakAlGovdesi, ItirazGovdesi,
   OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, GelecekSepetCevabi, IstasyonSepetleriCevabi, IstasyonEtiketleriCevabi, TeslimBekleyenHatalilarCevabi, SepettenCekGovdesi, AcilanKart,
-  AkisBaskaYereGovdesi,
+  AkisBaskaYereGovdesi, SonAdimYeri, KonumTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import { ISTASYON_ETIKETI_EN_COK, TESLIM_ZINCIRI_SINIRI, malzemeIstegiAcGirdisi, type TeslimZinciriCevabi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
@@ -27,12 +27,12 @@ import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari, kisiAdSirasi, kisilerinIslemleri } from '../../kisiler/disari.ts';
 import { izinliKisiler } from '../../ik/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emriStoktanOnceKilitle, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar, kurulBekleyenler, kisininAcikIsleri } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, uretimEmriOzetleri, emriStoktanOnceKilitle, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar, kurulBekleyenler, kisininAcikIsleri } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, baskasininTeslimi, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli, kapananEmrinIstegiDuserMi,
-  istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, ciktininSonrakiYeri, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
+  istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, ciktininSonrakiYeri, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, sonAdimYerleri, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
-  iptalKartIletisi, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi, notuBasa, yersizIslenmisEngeli, type IslenmisParcaIslemi,
+  iptalKartIletisi, rafaBirakilanMi, DEPODA_RAF_BEKLER, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi, notuBasa, yersizIslenmisEngeli, type IslenmisParcaIslemi,
   kararBekleyenEtiketler, uretimEtiketiHali,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
@@ -856,6 +856,16 @@ export async function toplamaHedefiGoster(db: Db, toplamaId: number) {
   if (h === null || h.istasyonId === null) return h;
   return { ...h, kod: (await istasyonKodlari(db, [h.istasyonId])).get(h.istasyonId) ?? h.kod };
 }
+// "Depo rafa koysun" ile bırakılan bitmiş parçanın teslimleri; geri verilen hammadde kendi yerinin adıyla kalır.
+async function rafaBirakilanlar(
+  db: Db, satirlar: readonly { id: number; okutarak: boolean; malzemeId: number; uretimEmriId: number | null; kaynakKonumId: number | null; hedefKonumId: number }[], uclar: ReadonlyMap<number, { istasyonId: number | null; tur: KonumTuru }>,
+): Promise<Set<number>> {
+  const bitmis = (t: (typeof satirlar)[number], urun: boolean): boolean => rafaBirakilanMi({
+    okutarak: t.okutarak, urun, kaynakIstasyonId: uclar.get(t.kaynakKonumId ?? 0)?.istasyonId ?? null, hedefTuru: uclar.get(t.hedefKonumId)?.tur ?? null });
+  const aday = satirlar.filter((t) => t.uretimEmriId !== null && bitmis(t, true));
+  const emirler = await uretimEmriOzetleri(db, aday.map((t) => t.uretimEmriId!));
+  return new Set(aday.filter((t) => bitmis(t, emirler.get(t.uretimEmriId!)?.malzemeNo === t.malzemeId)).map((t) => t.id));
+}
 export async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise<Teslim[]> {
   const ad = await adlar(db, satirlar.map((t) => t.malzemeId));
   const sureDk = satirlar.some((t) => t.durum === 'yolda') ? await sistemAyariOku(db, 'stok.yolda-suresi-dk') : null;
@@ -863,6 +873,7 @@ export async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.flatMap((t) => [t.gonderenKisiId, t.kapatanKisiId, t.aliciKisiId, t.itirazKisiId].filter((x): x is number => x !== null)))]);
   const istKodlari = await istasyonKodlari(db, [...uclar.values()].map((u) => u.istasyonId));
   const uc = (id: number) => { const u = uclar.get(id); return { konumId: id, kod: (u?.istasyonId == null ? undefined : istKodlari.get(u.istasyonId)) ?? u?.kod ?? '', ad: u?.ad ?? null, istasyonId: u?.istasyonId ?? null }; };
+  const rafa = await rafaBirakilanlar(db, satirlar, uclar);
   const baglar = await sorgular.teslimEtiketBaglari(db, satirlar.map((t) => t.id));
   const etiketleri = (id: number) => { const b = baglar.filter((x) => x.teslimId === id); return b.length === 0 ? {} : { uretimEtiketleri: b.map((x) => ({ no: x.etiketNo, miktar: x.miktar })) }; };
   const kartla = await kartlaGidenTeslimler(db, satirlar.flatMap((t) => (t.partiId !== null && t.statuId === null ? [t.id] : [])));
@@ -875,7 +886,7 @@ export async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise
   return satirlar.map((t) => ({
     ...etiketleri(t.id), ...kartiyla(t.id), ...hatalisi(t),
     id: t.id, no: t.no, malzemeId: t.malzemeId, malzemeAd: ad.get(t.malzemeId) ?? null, miktar: t.miktar, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu,
-    kaynak: uc(t.kaynakKonumId), hedef: uc(t.hedefKonumId), uretimEmriId: t.uretimEmriId, istekId: t.istekId, aciklama: t.aciklama, durum: t.durum,
+    kaynak: uc(t.kaynakKonumId), hedef: { ...uc(t.hedefKonumId), ...(rafa.has(t.id) ? { ad: DEPODA_RAF_BEKLER } : {}) }, uretimEmriId: t.uretimEmriId, istekId: t.istekId, aciklama: t.aciklama, durum: t.durum,
     alinan: t.alinan, redNedeni: t.redNedeni, gonderenAd: kisiler.get(t.gonderenKisiId) ?? null,
     kapatanAd: t.kapatanKisiId === null ? null : kisiler.get(t.kapatanKisiId) ?? null, aliciAd: t.aliciKisiId === null ? null : kisiler.get(t.aliciKisiId) ?? null, gonderim: t.gonderim, kapanis: t.kapanis, surum: t.surum,
     okutarak: t.okutarak, itirazSonu: t.itirazSonu, sureSonu: t.durum === 'yolda' ? yoldaSureSonu(t.gonderim, sureDk) : null,
@@ -887,7 +898,8 @@ export async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise
 export async function sonIslemlerim(db: Db, k: Kullanici): Promise<SonIslemlerimCevabi> {
   const satirlar = await sorgular.sonIslemlerim(db, k.id);
   const ad = await adlar(db, satirlar.map((x) => x.malzemeId));
-  const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(satirlar.map((x) => x.hedefKonumId))])).map((u) => [u.konumId, u]));
+  const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(satirlar.flatMap((x) => (x.kaynakKonumId === null ? [x.hedefKonumId] : [x.hedefKonumId, x.kaynakKonumId])))])).map((u) => [u.konumId, u]));
+  const rafa = await rafaBirakilanlar(db, satirlar.filter((x) => x.tur === 'teslim'), uclar);
   const istKodlari = await istasyonKodlari(db, [...uclar.values()].map((u) => u.istasyonId));
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.flatMap((x) => (x.aliciKisiId === null ? [] : [x.aliciKisiId])))]);
   return {
@@ -895,7 +907,7 @@ export async function sonIslemlerim(db: Db, k: Kullanici): Promise<SonIslemlerim
       const u = uclar.get(x.hedefKonumId);
       return {
         tur: x.tur, id: x.id, no: x.no, malzemeAd: ad.get(x.malzemeId) ?? null, partiEtiketi: x.lotNo, miktar: x.miktar,
-        nereye: { kod: (u?.istasyonId == null ? undefined : istKodlari.get(u.istasyonId)) ?? u?.kod ?? '', ad: u?.ad ?? null },
+        nereye: { kod: (u?.istasyonId == null ? undefined : istKodlari.get(u.istasyonId)) ?? u?.kod ?? '', ad: x.tur === 'teslim' && rafa.has(x.id) ? DEPODA_RAF_BEKLER : u?.ad ?? null },
         aliciAd: x.aliciKisiId === null ? null : kisiler.get(x.aliciKisiId) ?? null,
         durum: x.durum === 'teslim' ? 'alindi' : x.durum, redNedeni: x.redNedeni, zaman: x.zaman, surum: x.surum,
       };
@@ -1050,6 +1062,10 @@ export async function yoldakiTeslimIsleri(db: Db, k: Kullanici, enYeni: number):
   const istasyonlar = sinirsiz ? null : (await kapsamdakiIstasyonlar(db, kapsam)).map((i) => i.id);
   return teslimleriAdlandir(db, await sorgular.yoldakiGelenler(db, istasyonlar, islemVarMi(k, 'stok.transfer'), enYeni));
 }
+async function sonAdiminYerleri(db: Db, depolar: readonly sorgular.TeslimDepoKonumu[], araAlanlar: Parameters<typeof sonAdimYerleri>[0]['araAlanlar']): Promise<SonAdimYeri[]> {
+  const giris = await sorgular.ilkKabulKonumu(db);
+  return sonAdimYerleri({ sevkiyat: await sevkiyatAlanlari(db), depoGirisi: depolar.find((d) => d.id === giris) ?? null, zemin: depolar.filter((d) => d.tur === 'depo_zemini'), araAlanlar });
+}
 export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCevabi> {
   const kapsam = await kapsamOku(db, k.id);
   const istasyonlar = await kapsamdakiIstasyonlar(db, kapsam);
@@ -1057,6 +1073,7 @@ export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCe
   const sinirsiz = kapsamSuzgeci(kapsam) === null;
   const depoKonumlari = await sorgular.teslimDepoKonumlari(db);
   const araAlanlar = await sorgular.teslimAraAlanlari(db);
+  const sonAdim = await sonAdiminYerleri(db, depoKonumlari, araAlanlar);
   const atananlar = await atananIstasyonlar(db, k.id);
   const kapsamIdleri = sinirsiz ? null : istasyonlar.map((i) => i.id);
   const { gelenler: bana, baskasinin } = await kutununGelenleri(db, k, atananlar);
@@ -1073,12 +1090,13 @@ export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCe
     gelenler: gelenler!.map((t) => (baskasinin.has(t.id) ? { ...t, baskasinin: true as const } : t)), gonderdiklerim: gonderdiklerim!, isteklerim: isteklerim!, bendenIstenenler: bendenIstenenler!, okutarakAlinanlar: okutarakAlinanlar!,
     istasyonlar: istasyonlar.map(({ id, kod, ad }) => ({ id, kod, ad })),
     hedefIstasyonlar: (await aktifIstasyonlar(db)).map((i) => ({ id: i.id, kod: i.kod, ad: i.ad })),
-    depoKonumlari,
+    depoKonumlari: depoKonumlari.map(({ id, kod, ad }) => ({ id, kod, ad })),
     araAlanlar,
+    sonAdimYerleri: sonAdim,
     buradakiIstasyonId: buradakiIstasyon(await acikIstasyon(db, k.id), istasyonlar.map((i) => i.id), atananlar),
     atananIstasyonIdler: kapsamdakiAtananlar(istasyonlar.map((i) => i.id), atananlar),
     harita: await teslimHaritasi(db),
-    zemin: await teslimZemini(db, new Set([...depoKonumlari, ...araAlanlar].map((x) => x.id))),
+    zemin: await teslimZemini(db, new Set([...[...depoKonumlari, ...araAlanlar].map((x) => x.id), ...sonAdim.map((x) => x.konumId)])),
   };
 }
 // Kaynak satırı kilitlenir: eşzamanlı iki gönderim aynı serbest miktarı ikisi birden ayıramaz.
@@ -1550,6 +1568,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
     Object.assign(x, sonrakiAlanlari(kolunSonrakiYeri(s, rota, birlesmeler.get(x.uretimEmriId!) ?? null, ist.id), adlar));
   }
   await fasonBilgisiEkle(db, ist.id, cevap.satirlar, bellek);
+  await depodaBilgisiEkle(db, ist.id, cevap.satirlar);
   return { cevap, sonuclar, islenmemisler, konumId };
 }
 // 5031: fasona gidecek satır, sevkiyat alanına taşımanın yazılacağı adımı ve parçanın nerede bekleyeceğini de söyler.
@@ -1562,6 +1581,13 @@ async function fasonBilgisiEkle(db: Db, istasyonId: number, satirlar: IstasyonSe
     const adim = bellek.adimlar.get(x.uretimEmriId!)?.adimlar.find((a) => a.opNo === x.sonrakiAdim!.opNo);
     if (adim) x.sonrakiAdim = { ...x.sonrakiAdim!, fason: { isEmriId: adim.id, cikisAlani, alanlar } };
   }
+}
+// 5440: deponun kendi istasyonunda biten parça zaten depodadır.
+async function depodaBilgisiEkle(db: Db, istasyonId: number, satirlar: IstasyonSepetiSatiri[]): Promise<void> {
+  const biten = satirlar.filter((x) => x.sonrakiYok === 'son-adim' && x.koken === 'uretim');
+  if (biten.length === 0 || (await istasyonGetir(db, istasyonId))?.tip !== 'depo') return;
+  const sevkiyatAlani = (await sorgular.sevkiyatKonumlari(db)).some((s) => s.alanId !== null);
+  for (const x of biten) x.depoda = { sevkiyatAlani };
 }
 async function istasyonEmirleri(db: Db, istasyonId: number, bellek?: SepetBellegi): Promise<{ id: number; emirNo: string }[]> {
   if (bellek && bellek.dilim === null) bellek.dilim = emirDilimi(db, 'acik');

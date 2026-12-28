@@ -184,13 +184,17 @@ describe('5398: uygunsuz malzemeden yapılmış parçanın yolları (gerçek Pos
     assert.deepEqual(await soru(a), [[e.parti, '40', undefined]]);
   });
 
-  test('U33: malzemede sayımda bulunan fazlanın ürünü uygunsuzluğunkiyle çıkar', async () => {
-    const e = await is(40), a = kimlik();
-    await ac(a, e.parti);
+  // Kırmızı lotta sayım 2 fazla bulur.
+  const ikiFazla = async (e: Emir): Promise<void> => {
     const satir = (await o().vt.tek<{ m: number; k: number; s: number }>("SELECT malzeme_id::int AS m, konum_id::int AS k, statu_id::int AS s FROM stok_bakiye WHERE parti_id = $1 AND miktar > 0", [e.parti]))!;
     await olur(istek('yonetici', 'POST', '/stok/sayim', { konumId: satir.k, satirlar: [{ malzemeId: satir.m, partiId: e.parti, statuId: satir.s, kaliteDurumu: 'red', beklenenMiktar: '40', sayilanMiktar: '42' }] }));
     const fark = await ekle("SELECT id FROM stok_sayim_farki WHERE durum = 'bekliyor'");
     await olur(istek('yonetici', 'POST', `/stok/sayim-farklari/${String(fark)}/onayla`, { surum: 1 }));
+  };
+  test('U33: malzemede sayımda bulunan fazlanın ürünü uygunsuzluğunkiyle çıkar', async () => {
+    const e = await is(40), a = kimlik();
+    await ac(a, e.parti);
+    await ikiFazla(e);
     await say(e.id, 40);
     const urun = await urunu(e);
     assert.deepEqual([await kalite(e.parti), await kalite(urun)], [[0, 0, 2], [0, 0, 40]]);
@@ -198,6 +202,16 @@ describe('5398: uygunsuz malzemeden yapılmış parçanın yolları (gerçek Pos
     assert.deepEqual(s.map((x) => (x as unknown[])[0]), [e.parti, urun]);
     await adetle(a, TAMIR, { [e.parti]: 2, [urun]: 40 });
     assert.deepEqual([await kalite(e.parti), await kalite(urun)], [[2, 0, 0], [40, 0, 0]]);
+  });
+
+  test('sayılmış kırmızı "Hurda" yüzünden kalıyorsa sayımda bulunan fazla da tek başına çıkmaz (5385)', async () => {
+    const e = await is(40), a = kimlik(), b = kimlik();
+    await ac(a, e.parti); await ac(b, e.parti);
+    await ikiFazla(e);
+    await kapat(b, 'Hurda');
+    assert.deepEqual(await sorulan(a), []);
+    await kapat(a, TAMIR);
+    assert.deepEqual(await kalite(e.parti), [0, 0, 42]);
   });
 
   test('U21: ürünün işlenmemiş reddi eski kapanıştan sonra da bırakılmaz; hurdaya çıkmış reddi hesaba girmez', async () => {

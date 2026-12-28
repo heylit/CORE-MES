@@ -60,6 +60,18 @@ describe('useKmKomutu.kaydet', () => {
     expect(kayitYazmalari(yazmalar, 'ncr').map((y) => y.yol)).toEqual(['/kalite-merkezi/kayitlar/ncr/n2/onayla']);
   });
 
+  it('etkilenen parçaların cevabı iki uca da aynen gider; verilmezse gövdede yoktur (5385)', async () => {
+    const { yazmalar } = sunucuKur(MUAYENECI);
+    const { result } = kanca();
+    await waitFor(() => expect(result.current).toBeTruthy());
+    const etkilenenParcalar = [{ anahtar: '7|3|||||', miktar: '2' }];
+    await result.current.kaydet('ncr', { _id: 'n1', durum: 'Açık' }, { etkilenenParcalar });
+    await result.current.kaydet('ncr', { _id: 'n2', durum: 'Kapalı' }, { etkilenenParcalar });
+    await result.current.kaydet('ncr', { _id: 'n3', durum: 'Açık' });
+    expect(kayitYazmalari(yazmalar, 'ncr').map((y) => [y.yol.split('/').at(-1), (y.govde as { etkilenenParcalar?: unknown }).etkilenenParcalar]))
+      .toEqual([['yaz', etkilenenParcalar], ['onayla', etkilenenParcalar], ['yaz', undefined]]);
+  });
+
   it('önbellek eskiyken onay alanı reddedilirse aynı gövdeyi onay ucuna gönderir', async () => {
     const { yazmalar, fetch } = sunucuKur(MUAYENECI);
     const asil = fetch.getMockImplementation()!;

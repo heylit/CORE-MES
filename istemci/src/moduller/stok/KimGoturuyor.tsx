@@ -1,16 +1,16 @@
 // 5416: "Kim götürüyor?" sorusu. Depodan gönderme taşımaya bağlı değildir; önceden seçilen taşıma işaretli gelir, seçilmemişse boştur.
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { DepoGonderimBilgisi } from '#paylasilan/sozlesme/stok.ts';
 import { Secim } from '../../ortak/arayuz/index.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { bugun, useSoforler, YER_ADI } from '../sevkiyat/disari.ts';
+import { aracAdi } from './getiren.ts';
 import { aracindaKalir, type GonderimSecimi } from './gonderim.ts';
 import { useIslem } from './ortak.tsx';
 
 const SECENEKLER = [{ tasima: 'firma', ad: 'Firma alır' }, { tasima: 'biz', ad: 'Bizim araç' }] as const;
 const kimlikMetni = (id: number | null): string => (id === null ? '' : String(id));
 const kimlikOku = (deger: string): number | null => (deger === '' ? null : Number(deger));
-const aracAdi = (a: { ad: string; plaka: string | null }): string => [a.ad, a.plaka].filter(Boolean).join(' · ');
 
 // Taşımayı önceden kimin, nerede seçtiği. Kişi pencerede başkasını işaretlediyse satır önceki seçimi söyler; işareti o kişi koymuş gibi okunmaz.
 function oncekiMetni({ tasima, secen }: DepoGonderimBilgisi, secim: GonderimSecimi): string | null {
@@ -21,8 +21,9 @@ function oncekiMetni({ tasima, secen }: DepoGonderimBilgisi, secim: GonderimSeci
   return parcalar.length === 0 ? null : `${degisti ? 'Önceki seçim' : 'Seçen'}: ${parcalar.join(' · ')}`;
 }
 
-export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali }: {
-  bilgi: DepoGonderimBilgisi; secim: GonderimSecimi; sec: (s: GonderimSecimi) => void; aracYazilir: boolean; kapali: boolean;
+// arac: aracı onaylayabilen kişinin araç seçimi (AraclaSecim); verilmezse yalnız kayda yazılacak araç ve şoför seçilir.
+export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali, arac }: {
+  bilgi: DepoGonderimBilgisi; secim: GonderimSecimi; sec: (s: GonderimSecimi) => void; aracYazilir: boolean; kapali: boolean; arac: ReactNode | null;
 }) {
   const ad = useId();
   const onceki = oncekiMetni(bilgi, secim);
@@ -38,7 +39,7 @@ export function KimGoturuyor({ bilgi, secim, sec, aracYazilir, kapali }: {
         ))}
         {onceki !== null && <p className="tc-stok-not">{onceki}</p>}
       </fieldset>
-      {secim.tasima === 'biz' && aracYazilir && <AracSofor bilgi={bilgi} secim={secim} sec={sec} kapali={kapali} />}
+      {secim.tasima === 'biz' && aracYazilir && (arac ?? <AracSofor bilgi={bilgi} secim={secim} sec={sec} kapali={kapali} />)}
     </>
   );
 }

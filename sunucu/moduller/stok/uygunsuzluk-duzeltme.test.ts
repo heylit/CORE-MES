@@ -105,7 +105,7 @@ describe('Uygunsuzluk düzeltilince ayrılan parça (gerçek PostgreSQL)', { tim
     await yaz('orn-f9-b', { parcaNo: await kod(yer.hm) });
     assert.deepEqual(await ham(parti), [28, 0, 12]);
     await cikis(parti, e.ist.konum, '27', 'diger', 'serbest');
-    assert.deepEqual(await yaz('orn-f9-a', { miktar: 11 }), { uyari: `Stokta bu kayıtla ayrılan: ${lot} lotundan 9 adet. Kayıtta 11 adet yazıyor. Lotta 4 adet zaten kırmızıydı.` });
+    assert.deepEqual(await yaz('orn-f9-a', { miktar: 11 }), { uyari: `Stokta bu kayıtla ayrılan: ${lot} lotundan 9 adet. Kayıtta 11 adet yazıyor. 2 adet ayrılmadı; lotta başka hatalı parça varsa ayrı uygunsuzluk açın.` });
     assert.deepEqual(await ham(parti), [0, 0, 13]);
   });
 

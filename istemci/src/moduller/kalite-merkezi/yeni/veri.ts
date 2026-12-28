@@ -160,6 +160,7 @@ const parca = (p: string): string => encodeURIComponent(p);
 export interface KaydetSecenegi {
   karantinaHedefKonumId?: number;
   serbestMiktarlar?: KmOnaylaGovdesi['serbestMiktarlar'];
+  etkilenenParcalar?: KmYazGovdesi['etkilenenParcalar'];
   // Beklenen sürüm; verilmezse ekranın okuduğu son sürüm.
   surum?: number | null;
   // İz işlemi verilmezse oluşturma ya da değişiklik; verilen gerekçe ize yazılır.
@@ -237,7 +238,10 @@ export function useKmKomutu(rol = ''): KmKomutu {
 
     async function govdeYaz(kol: string, id: string, govde: Govde, secenek: KaydetSecenegi = {}): Promise<KmOnaylaCevabi> {
       const yol = `/kalite-merkezi/kayitlar/${parca(kol)}/${parca(id)}`;
-      const istek: KmYazGovdesi = { govde, surum: secenek.surum === undefined ? d.beklenen(kol, id) : secenek.surum };
+      const istek: KmYazGovdesi = {
+        govde, surum: secenek.surum === undefined ? d.beklenen(kol, id) : secenek.surum,
+        ...(secenek.etkilenenParcalar === undefined ? {} : { etkilenenParcalar: secenek.etkilenenParcalar }),
+      };
       const onayla = (): Promise<KmOnaylaCevabi> => {
         const onay: KmOnaylaGovdesi = {
           ...istek,

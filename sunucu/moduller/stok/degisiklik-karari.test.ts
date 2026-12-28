@@ -162,9 +162,7 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
     assert.deepEqual([await lotta(f.parti), y.uygunsuzluklar.map((u) => [u.acik, u.ayrilan]), y.baskaKayitlar.map((b) => b.miktar)], [[0, 0, 40], [[true, '0']], ['40']]);
   });
 
-  // İstenen, sıra ne olursa olsun lotun kırmızı kalmasıdır. Bugünkü kapanış kuralı parçayı ilk ayıran kaydın kararına bakar; 5385 bağlayana
-  // kadar pencere ve hücre öteki kaydı söyler.
-  test('aynı lot iki değişiklikte, biri Hurda öteki "Olduğu gibi kullan": sonucu lotu ilk ayıran ve kapanış sırası belirler', async () => {
+  test('aynı lot iki değişiklikte, biri Hurda öteki "Olduğu gibi kullan": lotu hangisi ayırmış, hangisi önce kapanmış olursa olsun kırmızı kalır (5385)', async () => {
     const sonuclar: Record<string, number[]> = {};
     for (const ilkAyiran of ['hurda', 'kullan'] as const) {
       for (const sira of [['hurda', 'kullan'], ['kullan', 'hurda']] as const) {
@@ -179,7 +177,7 @@ describe('Değişiklik emrinin stok kararı (gerçek PostgreSQL)', { timeout: 30
     }
     assert.deepEqual(sonuclar, {
       'hurda ayırdı; hurda, kullan': [0, 0, 40], 'hurda ayırdı; kullan, hurda': [0, 0, 40],
-      'kullan ayırdı; hurda, kullan': [40, 0, 0], 'kullan ayırdı; kullan, hurda': [0, 0, 40],
+      'kullan ayırdı; hurda, kullan': [0, 0, 40], 'kullan ayırdı; kullan, hurda': [0, 0, 40],
     });
   });
 

@@ -4,6 +4,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
+import { type EtkilenenSecim, type EtkilenenSoru, ilkSatirlar } from './etkilenen-cevap-ortak.test.ts';
 import type { Emir } from './sartli-fason-ortak.test.ts';
 
 // Kalite kararını almış fason dönüşünün son adımda karar beklerken sayılması, azaltılması ve karara bağlanması (5420, 5422). Veriler uydurmadır (ORN-).
@@ -58,7 +59,10 @@ export function donenKaliteOrtami(sema: string) {
     const no = `ORN-${randomUUID().slice(0, 8)}`;
     const { lot, emir } = (await o().vt.tek<{ lot: string; emir: string }>('SELECT p.lot_no AS lot, e.emir_no AS emir FROM stok_parti p, uretim_emri e WHERE p.id = $1 AND e.id = $2', [e.parti, e.id]))!;
     const govde = { no, durum: 'Açık', lot, emir: g.isli === false ? '' : emir, ...(g.miktar === undefined ? {} : { miktar: g.miktar }) };
-    const c = await istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${no}/yaz`, { govde, surum: null });
+    const yaz = (etkilenenParcalar?: EtkilenenSecim) => istek<{ surum: number; ayrinti?: { etkilenenParcalar?: EtkilenenSoru } }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${no}/yaz`, { govde, surum: null, ...(etkilenenParcalar === undefined ? {} : { etkilenenParcalar }) });
+    let c = await yaz();
+    const soru = c.govde.ayrinti?.etkilenenParcalar;
+    if (soru !== undefined) c = await yaz(ilkSatirlar(soru));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     ncrler.set(no, { govde, surum: c.govde.surum });
     return no;

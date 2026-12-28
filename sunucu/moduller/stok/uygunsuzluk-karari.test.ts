@@ -273,7 +273,7 @@ describe('kararını bekleyen adım parçası uygunsuzluktayken ve kapandıktan 
     const izler = async () => (await tx((db) => ilkParcaKararIzleri(db))).filter((i) => i.malzemeId === yer.hm).map((i) => [i.tur, i.emirId, i.karar, i.konumId, Number(i.miktar)]);
     const iz = [['karisan', a.id, 'onay', b.ist.konum, 4]];
     assert.deepEqual(await izler(), iz);
-    await ac('orn-t33-iz', lot, 3);
+    await ac('orn-t33-iz', lot, 3, undefined, (s) => [{ anahtar: s.satirlar.find((x) => x.hal === 'karar_bekliyor')!.anahtar, miktar: '3' }]);
     assert.deepEqual(await lotun(lot), [4, 0, 3]);
     assert.match((await ilkParca(c, 'onay')).uyari ?? '', /^3 adet uygunsuzlukta; onaylandı/);
     assert.deepEqual(await izler(), iz);

@@ -7,7 +7,7 @@ import { statuler } from './uretim.ts';
 // 5399: uygunsuzluğun kendi ayırdığı parça ve lotta kalan. Salt okur.
 
 // parca: adımdan geçmiş parçanın adı; işlenmemişte null.
-export interface UygunsuzlukAyirmasi { hareketId: number; partiId: number; parca: string | null; miktar: bigint }
+export interface UygunsuzlukAyirmasi { hareketId: number; partiId: number; uretimEmriId: number | null; parca: string | null; miktar: bigint }
 export interface LottaKalan { partiId: number; parca: string | null; miktar: bigint; yolda: bigint }
 
 const parcaAdlari = async (db: Db, satirlar: readonly { statuId: number | null }[]): Promise<(statuId: number | null) => string | null> => {
@@ -21,7 +21,7 @@ export async function uygunsuzlukAyirmalari(db: Db, hareketIdler: readonly numbe
   if (hareketIdler.length === 0) return [];
   const satirlar = (await sorgular.kirmiziyaCevirenler(db, hareketIdler)).filter((h) => !kararinHareketiMi(h.aciklama));
   const adi = await parcaAdlari(db, satirlar);
-  return satirlar.map((h) => ({ hareketId: h.id, partiId: h.partiId, parca: adi(h.statuId), miktar: h.ayiran ? binde(h.miktar) : -binde(h.miktar) }));
+  return satirlar.map((h) => ({ hareketId: h.id, partiId: h.partiId, uretimEmriId: h.uretimEmriId, parca: adi(h.statuId), miktar: h.ayiran ? binde(h.miktar) : -binde(h.miktar) }));
 }
 
 // Kırmızı olmayan parça; yoldaki teslime ayrılan ayrıca.

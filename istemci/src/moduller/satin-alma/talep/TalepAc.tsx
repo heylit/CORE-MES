@@ -12,6 +12,8 @@ import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../orta
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useAyrilmaUyarisi } from '../../../ortak/rota/kaydedilmemis-is.ts';
 import { CizimSecici, TalepCizimleri, cizimBagla, type OneriBaglari, type SecilenCizim } from './Cizimler.tsx';
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
+import { ParcaHali } from '../ekran/ParcaHali.tsx';
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
 import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
@@ -34,6 +36,8 @@ interface Uygulanan { no: number; kod: string; ad: string }
 interface KalemTaslagi {
   anahtar: string; kart: KartSecenegi | null; serbest: boolean; ad: string; birim: string; miktar: string; aciklama: string;
   uygulanan: Uygulanan | null; isEmriId: number | null; kaynak: string | null;
+  // 5455: fason adıma giden parçanın statüsü ve durumu; yalnız gösterilir.
+  parcaHali: FasonParcaHali | undefined;
   // Fason adımın adı: kalem kartsız kalırsa bu adla gider. Kutuya yazılmaz, yoksa hizmet kartı seçilmiş gibi okunur; kişi adı kendi yazarsa null olur.
   istenenIslem: string | null;
   // Düzenlenen kalemin uygulanacak malzemesi; yalnız gösterilir.
@@ -68,12 +72,12 @@ interface KalemTaslagi {
 }
 const TUR_ADI: Record<TalepTuru, string> = { malzeme: 'Malzeme', hizmet: 'Hizmet', fason: 'Fason' };
 const bosKalem = (v: { termin: string; emirId: string; emirNo?: string | null } = { termin: '', emirId: '' }): KalemTaslagi => ({
-  anahtar: yeniIstekKimligi(), kart: null, serbest: false, ad: '', birim: '', miktar: '', aciklama: '', uygulanan: null, isEmriId: null, kaynak: null, istenenIslem: null, mevcutUygulanan: null, satisSatiriId: null, mevcut: null, kayitli: null, adet: '', parcaKg: null, kabul: null, zarfNo: null, kabulHatali: false, alternatifKartlari: null, alternatifOnceki: [], alternatifYenile: [],
+  anahtar: yeniIstekKimligi(), kart: null, serbest: false, ad: '', birim: '', miktar: '', aciklama: '', uygulanan: null, isEmriId: null, kaynak: null, istenenIslem: null, mevcutUygulanan: null, parcaHali: undefined, satisSatiriId: null, mevcut: null, kayitli: null, adet: '', parcaKg: null, kabul: null, zarfNo: null, kabulHatali: false, alternatifKartlari: null, alternatifOnceki: [], alternatifYenile: [],
   termin: v.termin, emirId: v.emirId, emirNo: v.emirNo ?? null, foy: [], malzemeNo: null, emreRezerve: true, musteriTermini: null, acilanKart: null, kod: '', oneri: null,
 });
 const mevcutKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => ({
   ...bosKalem(), ad: x.ad, birim: x.birim, miktar: (x.miktar ?? '').replace('.', ','), aciklama: x.aciklama ?? '',
-  mevcut: { id: x.id!, bagli: x.uygulanan !== null || x.fasonAdim !== null, kod: x.malzeme?.kod ?? null }, mevcutUygulanan: uygulananMetni(x),
+  mevcut: { id: x.id!, bagli: x.uygulanan !== null || x.fasonAdim !== null, kod: x.malzeme?.kod ?? null }, mevcutUygulanan: uygulananMetni(x), parcaHali: x.parcaHali,
   termin: x.ihtiyacTarihi?.slice(0, 10) ?? '', emirId: x.uretimEmriId == null ? '' : String(x.uretimEmriId), emirNo: x.uretimEmriNo ?? null, foy: x.malzeme?.ayrinti ?? [],
   kabul: x.kabul ?? null, zarfNo: x.malzemeNo !== undefined && x.malzeme?.kalite != null ? x.malzemeNo : null,
   alternatifOnceki: x.alternatifKartlari ?? [],
@@ -133,7 +137,7 @@ const ontalepKalemi = (o: OnTalep): KalemTaslagi => (o.kaynak === 'siparis'
     miktar: String(o.miktar).replace('.', ','), kaynak: `${o.emirler.slice(0, 3).join(', ')}${o.emirler.length > 3 ? ` +${o.emirler.length - 3}` : ''}`, termin: o.gerekenTarih ?? '',
   }
   : {
-    ...bosKalem(), serbest: true, ad: o.adim ?? `Op ${o.opNo}`, istenenIslem: o.adim ?? `Op ${o.opNo}`, birim: o.birim, miktar: String(o.miktar), uygulanan: o.parca, isEmriId: o.isEmriId,
+    ...bosKalem(), serbest: true, ad: o.adim ?? `Op ${o.opNo}`, istenenIslem: o.adim ?? `Op ${o.opNo}`, birim: o.birim, miktar: String(o.miktar), uygulanan: o.parca, parcaHali: o.parcaHali, isEmriId: o.isEmriId,
     kaynak: `${o.emirNo} · Op ${o.opNo}`, termin: o.gerekenTarih ?? '', emirId: String(o.uretimEmriId), emirNo: o.emirNo, musteriTermini: o.musteriTermini ?? null,
   });
 
@@ -554,10 +558,10 @@ function KodHucresi({ tur, kategori, sira, k, degistir }: KalemOrtak) {
 
 // Hizmetin yapılacağı parça kalemin satırındadır: ayrıntıda saklı kalınca talep parçasız gidiyordu.
 function UygulananHucresi({ sira, k, emirDegisir, degistir }: KalemOrtak) {
-  if (k.mevcut !== null) return k.mevcutUygulanan === null ? <span className="sa-talep-not">Belirtilmedi</span> : <span className="sa-talep-secili-metin">{k.mevcutUygulanan}</span>;
+  if (k.mevcut !== null) return k.mevcutUygulanan === null ? <span className="sa-talep-not">Belirtilmedi</span> : <span className="sa-talep-kalem-hucre"><span className="sa-talep-secili-metin">{k.mevcutUygulanan}</span><ParcaHali h={k.parcaHali} /></span>;
   // Kayıtlı talebe eklenen kalemde sunucu bu bağı almaz; seçtirip sessizce düşürmek yerine söylenir.
   if (!emirDegisir) return <span className="sa-talep-not">Kalem açıklamasına yazın</span>;
-  if (kilitli(k)) return k.uygulanan === null ? <span className="sa-talep-not">Belirtilmedi</span> : <span className="sa-talep-secili-metin"><b>{k.uygulanan.ad}</b> <span className="sa-talep-no">{k.uygulanan.kod}</span></span>;
+  if (kilitli(k)) return k.uygulanan === null ? <span className="sa-talep-not">Belirtilmedi</span> : <span className="sa-talep-kalem-hucre"><span className="sa-talep-secili-metin"><b>{k.uygulanan.ad}</b> <span className="sa-talep-no">{k.uygulanan.kod}</span></span><ParcaHali h={k.parcaHali} /></span>;
   return (
     <div className="sa-talep-malzeme">
       {k.uygulanan === null
@@ -566,9 +570,10 @@ function UygulananHucresi({ sira, k, emirDegisir, degistir }: KalemOrtak) {
           <span className="sa-talep-secili-ad">
             <span className="sa-talep-secili-im" title="Malzeme seçildi"><Simge ad="check" /></span>
             <span className="sa-talep-secili-metin"><b>{k.uygulanan.ad}</b> <span className="sa-talep-no">{k.uygulanan.kod}</span></span>
-            <Dugme simge="edit" aria-label={`Kalem ${String(sira)}: uygulanacak malzemeyi değiştir`} title="Uygulanacak malzemeyi değiştir" onClick={() => degistir({ uygulanan: null })} />
+            <Dugme simge="edit" aria-label={`Kalem ${String(sira)}: uygulanacak malzemeyi değiştir`} title="Uygulanacak malzemeyi değiştir" onClick={() => degistir({ uygulanan: null, parcaHali: undefined })} />
           </span>
         )}
+      <ParcaHali h={k.parcaHali} />
     </div>
   );
 }

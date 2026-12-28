@@ -37,6 +37,7 @@ import { projeAdlari } from '../projeler/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisilerinRolIslemleri, kullaniciYukle } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, lotStoktaIzleniyorMu, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
+import { yayiniOnayliIsler } from './terminal-hali.ts';
 import { bekleyenSiralar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonKunyeleri, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
@@ -49,11 +50,11 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, hazirlikDevam, hazirlikDurdur, hazirlikHali, hazirligiDuranAdimlar, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
+  bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari, ayariYapilanAdimlar,
-  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, isEmriAdayMakineleri, adimlarinCalisilanMakineleri, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
+  elleOnayliMaddeler, gelenParcaAdimlari, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, isEmriAdayMakineleri, adimlarinCalisilanMakineleri, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
 import { adimCalismaSahipleri, operatorUyarisiAcik } from '../uretim-emirleri/disari.ts';
@@ -63,10 +64,10 @@ import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, cagriIletisi, cagriIletisiMi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir, cagriAmiriMi, cagriUstlenmesi,
   GERI_ALMA_NEDENI, yenidenAcilanSonuc, sayimiDusenSonuc,
-  adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, payYolu, payinHali, paySayimMakineleri, PARCA_OTEKI_CALISIYOR, makineSecimi, type PayBaglami, type PayKaydi, type PayYolu, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
+  adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, payYolu, payinDurduguYer, payinHali, payinKisisi, paySayimMakineleri, PARCA_OTEKI_CALISIYOR, makineSecimi, type PayBaglami, type PayKaydi, type PayYolu, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, ayarAlaniniEkle, hazirlikDurusuAlaniniEkle, hataliAlaniniEkle, parcaHatalisiEkle, saglamAlaniniEkle, halAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
-  plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, oncekiLotKararlari, yenidenSunumNotu, yenidenSunumAlaniniEkle, type YenidenSunum, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
+  plansizKaynak, rotaAnahtari, sablonPaket, devamAlaniniEkle, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, oncekiLotKararlari, yenidenSunumNotu, yenidenSunumAlaniniEkle, type YenidenSunum, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
   icerikSurumu, devirNotuIstasyonu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaAni, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, baskasininKaydi, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, olcuIzleriniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
   BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, operatorAleti, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_BITTI, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, eskiOnayiKoru, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, bitisYazilmadiAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
   cizimRevizyonuReddi, malzemeCizimleri, merkezDosyaAdi, merkezDosyaTipi, merkezDurumu, paketMerkezDosyalari, merkezTuruMu, merkezdenAlabilirMi, merkezDurumunuOkuyabilirMi,
@@ -369,7 +370,9 @@ async function isEmriTaslaklari(
   // Makinesiz iş emrinin istasyonu iş emri başına okunmaz: hepsi tek toplu okumayla.
   const oncul = await adimOnculBilgileri(db, isEmirleri);
   // 3991: yayını elle onaylı iş emri (2893-2 b) taslak paketiyle de operatöre düşer; elle onaylar tek okumadır.
-  const elleOnaylar = await elleOnayliMaddeler(db, isEmirleri.map((ie) => ie.id));
+  const yayiniOnayli = await yayiniOnayliIsler(db, isEmirleri.map((ie) => ie.id));
+  const gelenler = new Map((await gelenParcaAdimlari(db, isEmirleri.map((ie) => ie.id))).map((g) => [g.isEmriId, g]));
+  const gelenOncesi = await adimSaglamlari(db, [...new Set([...gelenler.values()].flatMap((g) => g.oncekiler))]);
   // 4471: gönderirken eksik bilgi maddesinin iş emri türündeki "gerekli mi" değeri pakete sunucudan yazılır (tmi.gonderme).
   const gondermeler = await gondermeSablonlari(db, isEmirleri.map((ie) => ie.id));
   const makinesizler = await isEmriOzetleri(db, isEmirleri.flatMap((ie) => (ie.kaynak?.tur === 'makine' && makineler.get(ie.kaynak.id)?.istasyonId != null ? [] : [ie.id])));
@@ -390,12 +393,12 @@ async function isEmriTaslaklari(
     const girdi: IsEmriPaketGirdisi = {
       isEmri: ie, emir, proje: projeAdi(emir), istasyon, makineKodu: makine?.kod ?? null, revizyon,
       parcaRevizyonu: rota.malzemeNo === emir.malzemeNo ? parcaRevizyonlari.get(ie.uretimEmriId) ?? null : null, talimat: acilanTalimatlar.has(talimatAnahtari) ? talimatlar.get(talimatAnahtari) ?? null : null, sablon,
-      plan: sahaliPlan(revizyonId === null ? null : planlar.get(ie.id) ?? { ...PLANSIZ, zorunlu, ...(taslakta.has(ie.id) ? { taslakta: true as const } : {}) }, saha), ekAciklama: ie.ekAciklama ?? null,
+      plan: sahaliPlan(revizyonId === null ? null : planlar.get(ie.id) ?? { ...PLANSIZ, zorunlu: zorunlu && !gelenler.has(ie.id), ...(taslakta.has(ie.id) ? { taslakta: true as const } : {}) }, saha), ekAciklama: ie.ekAciklama ?? null,
       yer: saha ? { tur: saha.tur, id: saha.id } : ie.kaynak ? { tur: ie.kaynak.tur, id: ie.kaynak.id } : null,
       rotaEksik: revizyonId === null || rota.revizyonId === null ? null : rotaEksik.get(rota.revizyonId) ?? null,
       fasonDonusu: oncul.fasonDonusu.has(ie.id),
       oncullu: oncul.oncullu.has(ie.id),
-      yayinElle: elleOnaylar.get(ie.id)?.has('yayin') === true,
+      yayinElle: yayiniOnayli.has(ie.id),
       gonderme: gondermeler.get(ie.id) ?? {},
       operasyonId: operasyonlar.get(ie.id) ?? null,
       opTipi: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.kod ?? null,
@@ -543,7 +546,9 @@ async function isEmriTaslaklari(
     const hataliYaz = (x: Record<string, unknown>) => (g.parca ? parcaHatalisiEkle(x, g.parca.no, payHatalisi.get(g.isEmri.id))
       : hataliAlaniniEkle(x, adim?.hataliAdet ?? hatali(g.isEmri.uretimEmriId, g.isEmri.id)));
     const paket = halAlaniniEkle(smartesCalismaAlaniniEkle(calisilanMakinelerAlaniniEkle(adayMakineleriAlaniniEkle(sayimKaynagiAlaniniEkle(bekletmeAlaniniEkle(saglamAlaniniEkle(hataliYaz(hazirlikDurusuAlaniniEkle(ayarAlaniniEkle(eksiAlaniniEkle(kuyrukAlanlariniEkle(govde, { kuyruk: kuyrukSirasi, planSaati: saatler.get(kimlik) ?? null }), adim?.eksik), g.parca ? null : ayarlilar.has(g.isEmri.id)), g.parca ? undefined : hazirligiDuran.get(g.isEmri.id))), g.parca ? null : saglamlar.get(g.isEmri.id)), bekletme), smartes.smartes, smartes.makineler), adayKodlari(g)), calisilanKodlari(g)), smartesCalismasi(g.isEmri.id)), g.parca ? null : adim ?? (emirler.get(g.isEmri.uretimEmriId)?.acikAdimlar === undefined ? null : BASLAMAMIS_ADIM));
-    const sonHali = yenidenSunumAlaniniEkle(paket, yenidenSunumlar.get(kimlik));
+    const gelen = gelenler.get(g.isEmri.id);
+    const sonHali = devamAlaniniEkle(yenidenSunumAlaniniEkle(paket, yenidenSunumlar.get(kimlik)), gelen === undefined ? null
+      : { anaEmirNo: gelen.anaEmirNo, onceki: gelen.oncekiler.reduce((t, id) => t + (gelenOncesi.get(id) ?? 0), 0) });
     sonuc.set(kimlik, bitisiYazilmamis.has(kimlik) ? bitisYazilmadiAlaniniEkle(sonHali, adim?.calisma) : sonHali);
   }
   return sonuc;
@@ -1492,7 +1497,8 @@ const SUPURME_EMIR_SAYISI = 10;
 
 // Kullanıcıya o istekte söylenecek ekler: yazılan komutun uyarısı (katılımda başkası çalışıyor) ve makine dolu retinde devralma ayrıntısı.
 // Satıra yazılmaz (yazıldı satırı nedensiz olmalıdır, kısıt); yalnız istekte bekleyen kullanıcıya dönen cevaba girer.
-interface YansimaEki { uyari?: string | null; makineDolu?: MakineDoluRedAyrintisi; calismaDevral?: CalismaDevralRedAyrintisi; kuralGecisi?: KuralGecisiRedAyrintisi }
+// bitenEmirId: uyarı biten işin özetinde durur (sonucu beklenen parçası olan son adım).
+interface YansimaEki { uyari?: string | null; bitenEmirId?: number; makineDolu?: MakineDoluRedAyrintisi; calismaDevral?: CalismaDevralRedAyrintisi; kuralGecisi?: KuralGecisiRedAyrintisi }
 type EkToplayici = Map<string, YansimaEki>;
 type YansimaSonucu =
   | ({ sonuc: 'yazildi' | 'reddedildi' | 'eslenemedi'; neden: string | null } & YansimaEki)
@@ -1707,7 +1713,12 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
       const calismaDevral = payAdimi.devralinabilir === undefined ? undefined : { emirId: emir.id, isEmriId: adimKimligi, adlar: [...payAdimi.devralinabilir] };
       return { sonuc: 'reddedildi', neden: payAdimi.neden, ...(calismaDevral === undefined ? {} : { calismaDevral }) };
     }
-    if (payAdimi.yol === 'degisiklik-yok') return { sonuc: 'eslenemedi', neden: payAdimi.neden };
+    if (payAdimi.yol === 'degisiklik-yok') {
+      // Duran pay bitirilince CORE'da adım değişmez ama payın duruşu biter.
+      const durdugu = komut.komut === 'bitir' && adimKimligi !== null ? payinDurduguYer(pay) : null;
+      if (durdugu !== null) await payDurusunuBitir(db, emir.id, adimKimligi!, durdugu, kayitAni);
+      return { sonuc: 'eslenemedi', neden: payAdimi.neden };
+    }
     if (payAdimi.yol === 'adim' && payAdimi.duraklat === true) komut = { komut: 'duraklat' };
   }
   if (payAdimi.yol === 'adim' && emir.durum === 'basladi' && (komut.komut === 'basla-ya-da-devam' || komut.komut === 'duraklat' || komut.komut === 'kuyruga-al' || komut.komut === 'durdur' || komut.komut === 'bitir')) {
@@ -1723,6 +1734,7 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
   let is: () => Promise<unknown>;
   let hazirligaDonus = false;
   const payBirakma = payAdimi.yol === 'birak' ? payAdimi : null;
+  let durus: { nedenId: number; payKisiId: number | null } | null = null;
   const payMakineleri = pay === null ? {} : { payMakineleri: paySayimMakineleri(pay.no, pay.paylar, pay.kayitlar) };
   switch (komut.komut) {
     // Planlı emir başlar; başlamış emir (duraklamış ya da durmuş) devam eder: çalışan emre devam TMI'de reddedilir.
@@ -1760,7 +1772,9 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
     // 654 a: eksi bakiyeyle bitişin uyarısı operatöre döner; 649 a reddi TMI kuralıdır (önceki adım bitmeden bitmez).
     case 'bitir': is = async () => {
       if (yol.yol === 'katilim-ayril') return kayitAniyla(db, kayitAni, (an) => katilimAyril(db, kullanici, emir.id, an, adimli));
-      ek.uyari = uyariBirlestir(ek.uyari, (await kayitAniyla(db, kayitAni, (an) => emirBitir(db, kullanici, emir.id, undefined, an, adimli))).uyari);
+      const c = await kayitAniyla(db, kayitAni, (an) => emirBitir(db, kullanici, emir.id, undefined, an, adimli));
+      ek.uyari = uyariBirlestir(ek.uyari, c.uyari);
+      if (c.parcaBekliyor) ek.bitenEmirId = emir.id;
     }; break;
     case 'saglam': {
       // Karar bekleyen kısım (131 b) TMI'de ayrı satırdır; ikisi aynı kayıt noktasında yazılır, biri reddedilirse ikisi de yazılmaz.
@@ -1786,6 +1800,8 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
     case 'durdur': {
       const neden = (await onbellek.oku('durusNedenleri', () => durusNedenleriniListele(db, { yalnizAktif: false }))).find((n) => n.kod === komut.nedenKodu);
       if (neden === undefined) return { sonuc: 'eslenemedi', neden: `Duruş nedeni CORE'da yok: ${komut.nedenKodu}.` };
+      const payKisiId = pay === null ? null : payinKisisi(pay);
+      durus = { nedenId: neden.id, payKisiId };
       // İş değişimi hazırlık duruşu açmaz: operatörün hazırlıktaki işten ayrılması işin durması değildir.
       if (emir.durum === 'planli' && komut.nedenKodu !== IS_DEGISIMI_KODU) {
         const makine = komut.makineKodu === null ? null : await makineKodlariniCoz(db, [komut.makineKodu], onbellek);
@@ -1793,7 +1809,7 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
         is = () => kayitAniyla(db, kayitAni, (an) => hazirlikDurdur(db, kullanici, emir.id, neden.id, makineId, an, adimli));
         break;
       }
-      is = () => kayitAniyla(db, kayitAni, (an) => emirDurdur(db, kullanici, emir.id, neden.id, an, adimli));
+      is = () => kayitAniyla(db, kayitAni, (an) => emirDurdur(db, kullanici, emir.id, neden.id, an, adimli, payKisiId));
       break;
     }
     case 'hurda': {
@@ -1809,7 +1825,13 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
     }
   }
   if (payBirakma !== null && adimKimligi !== null) {
-    is = () => kayitAniyla(db, kayitAni, (an) => payBirak(db, kullanici, emir.id, adimKimligi, payBirakma.makineId, payBirakma.kapanis, an, payBirakma.kisiKalir));
+    is = () => kayitAniyla(db, kayitAni, (an) => payBirak(db, kullanici, emir.id, adimKimligi, payBirakma.makineId, payBirakma.kapanis, an, payBirakma.kisiKalir, durus));
+  }
+  // Duran pay başka makinede sürerse eski makinesindeki duruşu biter; aynı makinede sürerse makine açılırken bitmiştir.
+  const eskiYer = pay !== null && komut.komut === 'basla-ya-da-devam' ? payinDurduguYer(pay) : null;
+  if (eskiYer !== null && adimKimligi !== null) {
+    const basla = is;
+    is = async () => { await basla(); await kayitAniyla(db, kayitAni, (an) => payDurusunuBitir(db, emir.id, adimKimligi, eskiYer, an)); };
   }
   // Bitmiş emre yeniden gelen bitirme (Arkon ekranı sonucu yeniden gönderir): yapılacak değişiklik yoktur, ret değildir.
   if (komut.komut === 'bitir' && emir.durum === 'bitti') return { sonuc: 'eslenemedi', neden: BITMIS_BITIR };
@@ -2178,7 +2200,9 @@ async function baslatilacaklarinPlani(
   if (kaynaklar.size === 0 || !(await sistemAyariOku(db, 'arkon.yalniz-canli-plan'))) return { zorunlu: false, planlar: new Map(), parcaPlanlari };
   const rotali = new Set((await planlanacakIsEmirleri(db)).map((i) => i.id));
   const planlar = planDurumlari((await canliSira(db, [...kaynaklar.keys()])).yerlesimler, kaynaklar, true, parcaPlanlari);
-  for (const id of kaynaklar.keys()) if (!rotali.has(id)) planlar.set(id, { ...PLANSIZ, zorunlu: false });
+  // Biten operasyona sonradan gelen parçanın adımı planda yoktur; operasyon plana göre başlamıştı.
+  const gelenler = new Set((await gelenParcaAdimlari(db, [...kaynaklar.keys()])).map((g) => g.isEmriId));
+  for (const id of kaynaklar.keys()) if (!rotali.has(id) || (gelenler.has(id) && !planlar.has(id))) planlar.set(id, { ...PLANSIZ, zorunlu: false });
   // 3784: saha ataması plan yerine geçer; hedef dışındaki başlatmayı uretim-emirleri reddeder.
   for (const [anahtar, saha] of await sahaIzleri(db, [...kaynaklar.keys()])) {
     const [id, no] = anahtar.split(':').map(Number) as [number, number];
@@ -2358,7 +2382,8 @@ async function bekleyeniDene(
   await gecikmeliRetBildir(db, y, sonuc.sonuc, sonuc.neden, buIstek);
   if (ekler !== undefined && (sonuc.uyari != null || sonuc.makineDolu !== undefined || sonuc.calismaDevral !== undefined || sonuc.kuralGecisi !== undefined)) {
     ekler.set(y.cid, {
-      uyari: sonuc.uyari ?? null, ...(sonuc.makineDolu === undefined ? {} : { makineDolu: sonuc.makineDolu }),
+      uyari: sonuc.uyari ?? null, ...(sonuc.bitenEmirId === undefined ? {} : { bitenEmirId: sonuc.bitenEmirId }),
+      ...(sonuc.makineDolu === undefined ? {} : { makineDolu: sonuc.makineDolu }),
       ...(sonuc.calismaDevral === undefined ? {} : { calismaDevral: sonuc.calismaDevral }),
       ...(sonuc.kuralGecisi === undefined ? {} : { kuralGecisi: sonuc.kuralGecisi }),
     });
@@ -2826,7 +2851,7 @@ export async function kayitEkle(
       const elle = await onbellek.oku(`elle-eksik:${isEmriId}`, () => elleDurdurmaNedeni(db, isEmriId));
       if (elle !== null) throw cakisma(elle);
     }
-    if (isEmriId !== null && yayinDenetlenir(tur, satir, bag?.durum ?? null) && yayinKapali(await parcalar.durum(String(satir['pkgId'])), elleOnay?.has('yayin') === true)) {
+    if (isEmriId !== null && yayinDenetlenir(tur, satir, bag?.durum ?? null) && yayinKapali(await parcalar.durum(String(satir['pkgId'])), (await onbellek.oku(`yayin-onayi:${isEmriId}`, () => yayiniOnayliIsler(db, [isEmriId]))).has(isEmriId))) {
       throw dogrulama(ILETILER.paketYayinlanmadi, `satirlar.${sira}.state`);
     }
     const parcaBilgisi = parca?.no == null ? null : await parcalar.bilgi(String(satir['pkgId']));
@@ -2884,7 +2909,7 @@ export async function kayitEkle(
       ...(tmiDurum === null ? {} : { tmiDurum }), ...(tmiHazirlik === 'yok' ? {} : { tmiHazirlik }),
     });
   }
-  const uyarilar = [...ekler].flatMap(([cid, e]) => (yazilanCidler.has(cid) && typeof e.uyari === 'string' ? [{ cid, ileti: e.uyari }] : []));
+  const uyarilar = [...ekler].flatMap(([cid, e]) => (yazilanCidler.has(cid) && typeof e.uyari === 'string' ? [{ cid, ileti: e.uyari, ...(e.bitenEmirId === undefined ? {} : { bitenEmirId: e.bitenEmirId }) }] : []));
   return { eklenen, reddedilen, uyarilar };
 }
 

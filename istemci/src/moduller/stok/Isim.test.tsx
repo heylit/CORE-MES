@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { BekleyenHatali, IsMalzemeleriCevabi, IstasyonSepetiSatiri, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { BekleyenHatali, SonAdimYeri, IsMalzemeleriCevabi, IstasyonSepetiSatiri, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { OTURUM_BITTI } from '../../ortak/veri/api.ts';
 import { useIsim } from './Isim.tsx';
 import { acEkran, json, kontrolKutusu, onayla, ornekTeslim, sec, sunucuKur, type Istek } from './test-ortak.tsx';
@@ -21,11 +21,12 @@ const s = (ek: Partial<IstasyonSepetiSatiri> = {}): IstasyonSepetiSatiri => ({
 });
 const ONCEKI = { ...s({ malzemeId: 7, ad: 'Örnek çubuk', statuId: 1, miktar: '20.000' }), kaynak: { id: 2, kod: 'IST-2', ad: 'Torna' } };
 
-let isler: Is[] = [], gelenler: Teslim[] = [], gonderdiklerim: Teslim[] = [], sepet: IstasyonSepetiSatiri[] = [], gelecek: (typeof ONCEKI)[] = [], depolar: { id: number; kod: string; ad: string }[] = [], hatalilar: BekleyenHatali[] = [];
+let isler: Is[] = [], gelenler: Teslim[] = [], gonderdiklerim: Teslim[] = [], sepet: IstasyonSepetiSatiri[] = [], gelecek: (typeof ONCEKI)[] = [], depolar: { id: number; kod: string; ad: string }[] = [], hatalilar: BekleyenHatali[] = [], sonAdimYerleri: SonAdimYeri[] = [];
+const SEVKIYAT: SonAdimYeri = { konumId: 90, tur: 'sevkiyat', kod: 'ORN-SVK', ad: 'Sevkiyat alanı', yer: 'ORN-B1 L2-M3' }, RAF: SonAdimYeri = { konumId: 900, tur: 'raf', kod: 'KABUL', ad: 'Mal kabul alanı', yer: null };
 let ekran: ReturnType<typeof useIsim> | null = null;
 let isSec: (id: number) => void = () => undefined;
 const bitti = vi.fn<(x: TeslimSonucu) => void>();
-beforeEach(() => { isler = [is([m()])]; gelenler = []; gonderdiklerim = []; sepet = []; gelecek = []; hatalilar = []; depolar = [{ id: 900, kod: 'ORN-DEPO', ad: 'Depo' }]; ekran = null; bitti.mockReset(); });
+beforeEach(() => { isler = [is([m()])]; gelenler = []; gonderdiklerim = []; sepet = []; gelecek = []; hatalilar = []; sonAdimYerleri = [SEVKIYAT, RAF]; depolar = [{ id: 900, kod: 'ORN-DEPO', ad: 'Depo' }]; ekran = null; bitti.mockReset(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function Terminal() {
@@ -38,7 +39,7 @@ function Terminal() {
 type Yollar = Parameters<typeof sunucuKur>[1];
 async function kur(ek: Yollar = {}, kisi = OPERATOR, bekle = 'İşin malzemesi'): Promise<Istek[]> {
   const istekler = sunucuKur(kisi, {
-    'GET /stok/teslim-kutusu': () => json(200, { gelenler, gonderdiklerim, istasyonlar: [{ id: 3, kod: 'IST-3', ad: 'Freze 3' }], hedefIstasyonlar: [{ id: 4, kod: 'IST-4', ad: 'Taşlama' }, { id: 5, kod: 'IST-5', ad: 'Montaj' }], depoKonumlari: depolar, araAlanlar: [] }),
+    'GET /stok/teslim-kutusu': () => json(200, { gelenler, gonderdiklerim, istasyonlar: [{ id: 3, kod: 'IST-3', ad: 'Freze 3' }], hedefIstasyonlar: [{ id: 4, kod: 'IST-4', ad: 'Taşlama' }, { id: 5, kod: 'IST-5', ad: 'Montaj' }], depoKonumlari: depolar, araAlanlar: [], sonAdimYerleri }),
     'GET /stok/teslim-kutusu/is-malzemeleri?istasyonId=3': () => json(200, { isler }),
     'GET /stok/teslim-kutusu/sepet?istasyonId=3': () => json(200, { istasyon: { id: 3, kod: 'IST-3', ad: 'Freze 3' }, emirler: [], satirlar: sepet }),
     'GET /stok/teslim-kutusu/sepet/gelecek?istasyonId=3': () => json(200, { satirlar: gelecek }),
@@ -115,16 +116,55 @@ describe('4868 İşim ekranı', () => {
     expect(yazilan(i)).toEqual([['/stok/teslimler/gonder', { malzemeId: 9, miktar: '5', partiId: 5, statuId: 2, kaynak: { istasyonId: 3 }, hedef: { istasyonId: 4 }, not: null, uretimEmriId: 1, kaliteDurumu: 'sartli' }]]);
   });
 
-  it('son adımda depo birden çoksa yer seçilmeden gönderilmez', async () => {
-    sepet = [s({ sonraki: null, sonrakiYok: 'son-adim' })]; depolar = [...depolar, { id: 901, kod: 'ORN-DEPO-2', ad: 'Depo 2' }];
+  it('5440: son adımda yer birden çoksa seçilmeden gönderilmez; liste mal kabul alanını yazmaz', async () => {
+    sepet = [s({ sonraki: null, sonrakiYok: 'son-adim' })];
     const i = await kur();
     bas(/^Teslim et/, 'Teslim et');
     const kutu = await kontrolKutusu();
     expect(kutu.textContent).toContain('Nereye gideceğini seç.');
-    await sec('Teslim yeri', 'k:901', within(kutu));
+    expect(kutu.textContent).not.toContain('Mal kabul');
+    await sec('Teslim yeri', 'k:90', within(kutu));
+    expect(kutu.textContent).toContain('Sevkiyat alanı');
     await onayla('Teslim et ve etiket bas');
     await kapandi();
-    expect(yazilan(i)[0]![1]).toMatchObject({ hedef: { konumId: 901 }, uretimEmriId: 1 });
+    expect(yazilan(i)[0]![1]).toMatchObject({ hedef: { konumId: 90 }, uretimEmriId: 1, birak: true });
+  });
+  it('5440: tek yer seçili gelir, "Depo rafa koysun" bırakmadır; yer yoksa ne yapılacağı yazar, gönderilmez', async () => {
+    sepet = [s({ sonraki: null, sonrakiYok: 'son-adim' })]; sonAdimYerleri = [RAF];
+    const i = await kur();
+    bas(/^Teslim et/, 'Teslim et');
+    expect((await kontrolKutusu()).textContent).toContain('Depo rafa koysun');
+    await onayla('Teslim et ve etiket bas');
+    await kapandi();
+    expect(yazilan(i)[0]![1]).toMatchObject({ hedef: { konumId: 900 }, birak: true });
+    cleanup();
+    sonAdimYerleri = [];
+    await kur();
+    bas(/^Teslim et/, 'Teslim et');
+    expect((await kontrolKutusu()).textContent).toContain('Bırakılacak yer tanımlı değil');
+  });
+  it('5440: depo istasyonunda parça "Depoda"dır, teslim işi yoktur; istenirse sevkiyat alanına taşınır', async () => {
+    sepet = [s({ sonraki: null, sonrakiYok: 'son-adim', depoda: { sevkiyatAlani: true } })];
+    const i = await kur();
+    expect(bolge('Teslim et').textContent).toContain('Depoda');
+    expect(within(bolge('Teslim et')).queryByRole('button', { name: /^Teslim et/ })).toBeNull();
+    bas(/^Sevkiyat alanına taşı/, 'Teslim et');
+    const kutu = await kontrolKutusu();
+    expect(kutu.textContent).not.toContain('Depo rafa koysun');
+    await onayla('Taşı ve etiket bas');
+    await kapandi();
+    expect(yazilan(i)[0]![1]).toMatchObject({ hedef: { konumId: 90 }, uretimEmriId: 1, birak: true });
+  });
+  it('5440: bıraktığını süresi içinde geri alır', async () => {
+    gonderdiklerim = [t(77, { durum: 'teslim', okutarak: true, itiraz: null, itirazSonu: '2099-01-01T00:00:00Z', kaynak: { konumId: 21, kod: 'IST-3', ad: 'Freze 3', istasyonId: 3 }, hedef: { konumId: 900, kod: 'KABUL', ad: 'Depo', istasyonId: null } })];
+    const i = await kur({ 'POST /stok/teslimler/77/geri-al': () => json(200, {}) });
+    expect(within(bolge('Diğer')).getAllByRole('group').map((g) => g.querySelector('summary')?.textContent)).toEqual(['Bıraktım1']);
+    expect(bolge('Diğer').textContent).toContain('Yeri: Depo');
+    expect(bolge('Diğer').textContent).not.toContain('henüz almadı');
+    bas(/^Geri al/, 'Diğer');
+    await onayla('Geri al');
+    await kapandi();
+    expect(i.find((x) => x.yol === '/stok/teslimler/77/geri-al')?.govde).toEqual({ surum: 3 });
   });
 
   it('karar bekleyen, red ve fason satırında düğme yok, nedeni yazar', async () => {

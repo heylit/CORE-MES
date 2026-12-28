@@ -14,6 +14,8 @@ export const BITIR = /^(İşi bitir|Hedef doldu, işi bitir|Parça kalmadı, iş
 
 const OLCME_SURESI = 3_000;
 
+const kacir = (metin: string): string => metin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const makineDolu = (red: unknown): boolean => alan(red, 'makineDolu') !== undefined;
 
 const sayiBul = (metin: string, desen: RegExp, ne: string): number => {
@@ -220,9 +222,10 @@ export class Terminal {
     await this.iseGec(emirNo, op);
   }
 
+  // Sonradan gelen parçanın işinde ana emrin numarası öndedir, işin kendi numarası yanında yazar.
   // Liste yenilenip sıralanırken başlık bir an listedeki başka işi gösterir; iş, iki bakışta da başlıktaysa ekrandadır.
   private async ekranda(emirNo: string, op: number): Promise<boolean> {
-    const baslik = this.sayfa.getByRole('heading', { name: emirNo, exact: true }).filter({ visible: true });
+    const baslik = this.sayfa.getByRole('heading', { name: new RegExp(`(^|\\s)${kacir(emirNo)}$`) }).filter({ visible: true });
     for (let n = 0; n < 2; n += 1) {
       if (n > 0) await this.sayfa.waitForTimeout(500);
       if (await baslik.count() === 0 || await this.op() !== op) return false;
@@ -234,7 +237,8 @@ export class Terminal {
   // dokunmadan da ekrana gelmiş olabilir. Dokunulan satırın önizlemesi liste yenilenince kapanmaz (5084); yeniden dokunmak hatayı gizler.
   async iseGec(emirNo: string, op: number): Promise<void> {
     // Rework kolunun numarası ana emrinkiyle başlar ("…-006/2").
-    const satir = new RegExp(`${emirNo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!/)`);
+    const no = kacir(emirNo);
+    const satir = new RegExp(`${no}(?!/)(?!\\s*${no}/)`);
     const sonDeneme = Date.now() + BULMA_SURESI;
     do {
       if (Date.now() > sonDeneme) throw new EskimisSenaryo(`"Bu işe geç" ile ${emirNo} Op ${String(op)} ekrana gelmedi`);

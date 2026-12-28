@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { kmEtkilenenSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { ilkSatirlar } from './etkilenen-cevap-ortak.test.ts';
 import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
 
 // 5414: "Yeniden işle" ile kapanan uygunsuzluğun parçası. Y numaraları kabul satırlarıdır. Lot 40 adettir; gösterim [serbest, bekleyen, kırmızı].
@@ -123,7 +125,7 @@ describe('5414: yeniden işlenen parça (gerçek PostgreSQL)', { timeout: 600_00
     }
   });
 
-  test('Y9: başka açık kayıt lotu tutuyorsa "Yeniden işle" adet sormaz; adedi o kapanırken sorulur', async () => {
+  test('Y9: başka açık kayıt lotu tutuyorsa "Yeniden işle" adet sormaz; adedi o kapanırken sorulur, o "Hurda" ile kapanırsa parça kırmızı kalır', async () => {
     for (const mrb of [TAMIR, 'Hurda']) {
       const parti = await lot(), a = kimlik(), b = kimlik(), c = kimlik();
       await ac(a, parti, 4);
@@ -135,11 +137,11 @@ describe('5414: yeniden işlenen parça (gerçek PostgreSQL)', { timeout: 600_00
         assert.deepEqual(await kalite(parti), [40, 0, 0]);
         continue;
       }
-      assert.match(await kapat(b, mrb), new RegExp(`4 adet ${a} \\(${YENIDEN}\\) ile ayrılmış, kırmızı kaldı. Kontrolü geçince`));
+      // Miktarı boş kayıt lotun hepsini saydı: a'nın 4 parçası da hurdadır (5385).
+      assert.equal(await kapat(b, mrb), '');
       await ac(c, parti);
-      assert.deepEqual((await kapanisSorusu(c, YENIDEN)).map((p) => [p.redMiktar, p.onerilen]), [['4', '']]);
-      await adetle(c, YENIDEN, parti, 4);
-      assert.deepEqual(await kalite(parti), [4, 0, 36]);
+      assert.deepEqual(await kapanisSorusu(c, YENIDEN), []);
+      assert.deepEqual(await kalite(parti), [0, 0, 40]);
     }
   });
 
@@ -153,7 +155,9 @@ describe('5414: yeniden işlenen parça (gerçek PostgreSQL)', { timeout: 600_00
     const kaydi = async () => (await o().vt.tek<{ govde: Record<string, unknown>; surum: number }>("SELECT govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [a]))!;
     const once = await kaydi();
     assert.deepEqual([once.govde.mrb, once.govde.durum], [YENIDEN, 'Açık']);
-    await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${a}/yaz`, { govde: { ...once.govde, parcaNo: '', lot: await lotNo(e.parti) }, surum: once.surum }));
+    const yazilan = { govde: { ...once.govde, parcaNo: '', lot: await lotNo(e.parti) }, surum: once.surum };
+    const soru = kmEtkilenenSorusu.parse((await istek<{ ayrinti: unknown }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${a}/yaz`, yazilan)).govde.ayrinti);
+    await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${a}/yaz`, { ...yazilan, etkilenenParcalar: ilkSatirlar(soru.etkilenenParcalar) }));
     const ayrilan = await kalite(e.parti), { govde, surum } = await kaydi();
     assert.ok(ayrilan[2]! > 0, JSON.stringify(ayrilan));
     await olur(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${a}/onayla`, { govde: { ...govde, durum: 'Kapalı' }, surum }));

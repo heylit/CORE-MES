@@ -42,7 +42,7 @@ async function pencereAc(g: FasonGonderimi, bilgi: DepoGonderimBilgisi | (() => 
     alan: () => within(p).getByRole('textbox', { name: /Gidecek adet/ }) as HTMLInputElement,
     yaz: (deger: string) => fireEvent.change(within(p).getByRole('textbox', { name: /Gidecek adet/ }), { target: { value: deger } }),
     dugme: (ad: string) => within(p).getByRole('button', { name: ad }) as HTMLButtonElement,
-    dugmeler: () => [...p.querySelectorAll('.tc-stok-form > .tc-stok-eylem button')].map((b) => b.textContent),
+    dugmeler: () => [...p.querySelectorAll('.tc-pencere-alt button')].map((b) => b.textContent),
     kim: (ad: 'Firma alır' | 'Bizim araç') => fireEvent.click(within(p).getByRole('radio', { name: ad })),
     secili: () => within(p).getAllByRole<HTMLInputElement>('radio').filter((x) => x.checked).length,
     sec: (ad: 'Araç' | 'Şoför', deger: string) => fireEvent.change(within(p).getByRole('combobox', { name: ad }), { target: { value: deger } }),
@@ -148,7 +148,7 @@ describe('5416 gönderim penceresi: kim götürüyor', () => {
   it('onaylı araçtaki kalem planıyla gider; işinden ayrılamıyorsa firma alır göndermez, nedeni yazar', async () => {
     const x = await pencereAc(KALEM, PLANDA({ onayli: true, sofor: { id: 7, ad: 'ORN Şoför A' }, firmaEngeli: 'İş onaylı araçta.' }), { kisi: PLANCI });
     expect(within(x.p).queryByRole('combobox')).toBeNull();
-    expect(x.p.textContent).toContain('Araç: ORN Kamyonet · ORN 01 · Şoför: ORN Şoför A');
+    expect(x.p.textContent).toContain('Araç: ORN 01 · ORN Kamyonet · Şoför: ORN Şoför A');
     expect(x.dugmeler()).toEqual(['Gönder']);
     x.kim('Firma alır');
     expect(x.dugme('Gönder').disabled).toBe(true);
@@ -237,6 +237,39 @@ describe('gönderim penceresi: yetki, miktar ve hata', () => {
     fireEvent.click(y.dugme('Gönder'));
     expect(await screen.findByText(/ORN gönderim hatası/)).toBeTruthy();
     expect([y.alan().value, y.secili()]).toEqual(['10', 1]);
+  });
+
+  it('5432: parçanın bir kısmı gidemiyorsa pencere açık kalır, neden yazar ve hazır adet kutuya gelir; hemen ardından gelen dokunuş göndermez', async () => {
+    let n = 0;
+    const RET = 'Gönderilemedi: 5 adet gönderilebilir. 10 parça kararını bekliyor.';
+    const x = await pencereAc(G, ornekGonderim(), { cevaplar: { [`POST ${GONDER}`]: () => { n += 1; return n === 1 ? json(409, { kod: 'CAKISMA', mesaj: RET, ayrinti: { hazirAdet: 5 } }) : json(200, { kalemId: 31, hareketIdler: [7] }); } } });
+    x.kim('Firma alır');
+    fireEvent.click(x.dugme('Gönder'));
+    expect((await screen.findByText(new RegExp(RET))).textContent).toContain('Adet 5 yapıldı');
+    expect([x.alan().value, x.dugme('Gönder').disabled]).toEqual(['5', true]);
+    fireEvent.click(x.dugme('Gönder'));
+    await waitFor(() => expect(x.dugme('Gönder').disabled).toBe(false), { timeout: 3000 });
+    expect(n).toBe(1);
+    fireEvent.click(x.dugme('Gönder'));
+    await kapandi();
+    expect(x.yazilan().map((g) => (g as { adet?: number }).adet)).toEqual([15, 5]);
+  });
+
+  it('5432: adet elle değişince "Adet … yapıldı" iletisi kalkar', async () => {
+    const x = await pencereAc(G, ornekGonderim(), { cevaplar: { [`POST ${GONDER}`]: () => json(409, { kod: 'CAKISMA', mesaj: 'Gönderilemedi: 5 adet gönderilebilir.', ayrinti: { hazirAdet: 5 } }) } });
+    x.kim('Firma alır');
+    fireEvent.click(x.dugme('Gönder'));
+    await screen.findByText(/Adet 5 yapıldı/);
+    fireEvent.change(x.alan(), { target: { value: '3' } });
+    expect(screen.queryByText(/yapıldı; yeniden gönderin/)).toBeNull();
+  });
+
+  it('5432: hazır parça hiç yoksa pencere eskisi gibi kapanır ve nedeni yazar', async () => {
+    const x = await pencereAc(G, ornekGonderim(), { cevaplar: { [`POST ${GONDER}`]: () => json(409, { kod: 'CAKISMA', mesaj: 'Gönderilemedi: gönderilebilecek sağlam parça yok.', ayrinti: { hazirAdet: 0 } }) } });
+    x.kim('Firma alır');
+    fireEvent.click(x.dugme('Gönder'));
+    await kapandi();
+    expect(await screen.findByText(/sağlam parça yok/)).toBeTruthy();
   });
 
   it('kontrol listesi çıkıştan önce sorulur; plandaki aracıyla giden yükte sorulmaz', async () => {

@@ -644,7 +644,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await ucYer(await kalem('gelis')), ['tamamlandi', '5', false, null]);
   });
 
-  test('4767: seferi iptal edilen dönüşün kabulü yeniden bekleyen kalemde görünür; kabul edilmiş ama aracı yola çıkmamış iş planda kalır', async () => {
+  test('4767: seferi iptal edilen dönüşün kabulü yeniden bekleyen kalemde görünür; kısmi kabulde iş planda kalır, hepsi gelince kapanır', async () => {
     await karantina();
     const f = await fasonFirmaKur(true);
     const e = await surenEmir(f.firmaId);
@@ -669,9 +669,12 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${String(is)}/iptal-et`)).durum, 200);
     const [yeni] = await kalemler('gelis');
     assert.deepEqual(await ucYer(yeni!), ['havuzda', '2', true, null]);
-    await iseCevir(yeni!);
-    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 3, e.fasonIsEmriId)).durum, 200);
-    assert.deepEqual((await ucYer(yeni!)).slice(0, 2), ['havuzda', '5']);
+    const ikinci = await iseCevir(yeni!);
+    const isIptal = async () => (await o().sahip.tek<{ iptal: boolean }>('SELECT iptal_edildi IS NOT NULL AS iptal FROM sevkiyat_isi WHERE id = $1', [ikinci]))!.iptal;
+    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 1, e.fasonIsEmriId)).durum, 200);
+    assert.deepEqual([(await ucYer(yeni!)).slice(0, 2), await isIptal()], [['havuzda', '3'], false]);
+    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 2, e.fasonIsEmriId)).durum, 200);
+    assert.deepEqual([(await ucYer(yeni!)).slice(0, 2), await isIptal()], [['tamamlandi', '5'], true]);
   });
 
   test('4769: malzeme siparişinin alımı bütün satırları teslim alınınca kapanır; kısmi teslim ne satırdan ne kalemden kapatır, düzeltme yeniden açar', async () => {
@@ -805,7 +808,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.equal(await beklenenDonus(e.fasonIsEmriId), 4);
     const sip = await hizmetSiparisi(f.firmaId);
     await karantina();
-    assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId, donus)).durum, 409, 'gitmemiş parçanın dönüşü kabul edilmez');
+    assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId, donus)).durum, 400, 'gitmemiş parçanın dönüşü kabul edilmez');
     // 4708: yazılmış gidişte başka adet sessizce yok sayılmaz, reddedilir; hiçbir şey yazılmaz.
     const sabit = (await depoSatirlari(e.id)).filter((s) => s.adetSabit === true).map((s) => s.miktar);
     const baska = await cikisYap(kalem, 3);
@@ -843,7 +846,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual([await listedeFasonda(e.fasonIsEmriId), await firmada()], [0, 0]);
   });
 
-  test('5421: çıkışı geri alınan partinin kendisi dönerse kalemi kapanır, ikinci kez gönderilemez', async () => {
+  test('5421, 5416: çıkışı geri alınan parti firmadan dönmüş gibi kabul edilmez; yeniden gönderilince kabul edilir, ikinci kez gönderilemez', async () => {
     await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
     await karantina();
     const f = await fasonFirmaKur(false);
@@ -853,10 +856,14 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     const kalem = (await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).govde.kalemIdleri[0]!;
     assert.equal((await cikisYap(kalem, 5)).durum, 200);
     assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${String(kalem)}/geri-al`)).durum, 200);
-    const donus = await fasonKabulu(sip.siparisSatirId, urunNo, 5, e.fasonIsEmriId);
-    assert.equal(donus.durum, 200, JSON.stringify(donus.govde));
+    const donus = () => fasonKabulu(sip.siparisSatirId, urunNo, 5, e.fasonIsEmriId);
+    const ret = await donus();
+    assert.deepEqual([ret.durum, (await depoSatirlari(e.id)).map((s) => s.miktar)], [400, ['5']], JSON.stringify(ret.govde));
+    assert.equal((await cikisYap(kalem, 5)).durum, 200);
+    const kabul = await donus();
+    assert.equal(kabul.durum, 200, JSON.stringify(kabul.govde));
     assert.deepEqual(await depoSatirlari(e.id), []);
-    assert.equal((await cikisYap(kalem, 5)).durum, 404);
+    assert.equal((await cikisYap(kalem, 5)).durum, 409);
   });
 
   test('5421: Üretim akışından yazılan gidişin işsiz kalemi, taşıması değişse de dönüşle kapanır', async () => {

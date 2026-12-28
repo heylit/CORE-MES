@@ -6,12 +6,13 @@ import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
 import { api, ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { YENIDEN_ISLE } from '../sabitler.ts';
+import { EtkilenenPenceresi, etkilenenSorusu, type EtkilenenCevabi, type EtkilenenSorusu } from './EtkilenenParcalar.tsx';
 import { serbestMiktarHatasi } from './ncr-kurallari.ts';
 
 type KarantinaPartisi = KmKarantinaSorusu['karantinaPartileri'][number];
 type SerbestMiktarlar = NonNullable<KmOnaylaGovdesi['serbestMiktarlar']>;
 // Sunucunun sorduklarına kişinin verdiği cevaplar; ilk istek boş gider.
-export interface KapanisCevabi { serbestMiktarlar?: SerbestMiktarlar; karantinaHedefKonumId?: number }
+export interface KapanisCevabi { serbestMiktarlar?: SerbestMiktarlar; karantinaHedefKonumId?: number; etkilenenParcalar?: EtkilenenCevabi }
 type Konum = KmKarantinaKonumlariCevabi['konumlar'][number];
 
 const KONUM_ILETISI = 'önceki konumu bilinmiyor';
@@ -31,6 +32,7 @@ export function adetSorusu(e: unknown): KarantinaPartisi[] | null {
 interface MiktarSorusu { baslik: string; partiler: KarantinaPartisi[]; onceki: SerbestMiktarlar; ileti: string | null; bitir: (s: SerbestMiktarlar | null) => void }
 type Soru =
   | { tur: 'miktar' } & MiktarSorusu
+  | { tur: 'etkilenen' } & EtkilenenSorusu
   | { tur: 'konum'; ileti: string; konumlar: Konum[]; bitir: (id: number | null) => void };
 
 // 5414: "Yeniden işle" kararında yazılan adet, kontrolü geçen parçadır; geçmeyen kırmızı kalır.
@@ -85,13 +87,16 @@ function KonumPenceresi({ ileti, konumlar, bitir }: { ileti: string; konumlar: K
   );
 }
 
-// NCR kapanışının iki sorusu (320 a serbest miktar, KM-K90 konum). sor: kapanışı yollar, sunucunun sorduğunu pencereyle alıp aynı kaydı
+// Uygunsuzluk kaydının soruları: açık kayıtta etkilenen parçalar (5385), kapanışta serbest miktar (320 a) ve konum (KM-K90). sor: kaydı yollar, sunucunun sorduğunu pencereyle alıp aynı kaydı
 // yeniden yollar. Vazgeçilirse null döner ve hiçbir şey yazılmamıştır; başka hata olduğu gibi yükselir.
 export function useKarantinaSorulari(): { sor: <T>(karar: string | undefined, gonder: (cevap: KapanisCevabi) => Promise<T>) => Promise<T | null>; pencere: ReactNode } {
   const [soru, soruYaz] = useState<Soru | null>(null);
   const kapat = useRef(() => soruYaz(null));
   const miktarSor = (s: Omit<MiktarSorusu, 'bitir'>) => new Promise<SerbestMiktarlar | null>((ok) => {
     soruYaz({ tur: 'miktar', ...s, bitir: (secilen) => { kapat.current(); ok(secilen); } });
+  });
+  const etkilenenSor = (s: Omit<EtkilenenSorusu, 'bitir'>) => new Promise<EtkilenenCevabi | null>((ok) => {
+    soruYaz({ tur: 'etkilenen', ...s, bitir: (secilen) => { kapat.current(); ok(secilen); } });
   });
   // Liste okunamazsa boş seçim gösterilmez; hata kayıttaki gibi yükselir.
   const konumSor = async (ileti: string) => {
@@ -106,8 +111,13 @@ export function useKarantinaSorulari(): { sor: <T>(karar: string | undefined, go
       try {
         return await gonder(cevap);
       } catch (e) {
-        const partiler = adetSorusu(e);
-        if (partiler !== null) {
+        const partiler = adetSorusu(e), etkilenen = etkilenenSorusu(e);
+        if (etkilenen !== null) {
+          const onceki = cevap.etkilenenParcalar;
+          const etkilenenParcalar = await etkilenenSor({ soru: etkilenen, onceki: onceki ?? [], ileti: onceki === undefined ? null : (e as ApiHatasi).sunucuIletisi });
+          if (etkilenenParcalar === null) return null;
+          cevap = { ...cevap, etkilenenParcalar };
+        } else if (partiler !== null) {
           const onceki = cevap.serbestMiktarlar;
           const serbestMiktarlar = await miktarSor({ baslik: adetBasligi(karar), partiler, onceki: onceki ?? [], ileti: onceki === undefined ? null : (e as ApiHatasi).sunucuIletisi });
           if (serbestMiktarlar === null) return null;
@@ -122,6 +132,7 @@ export function useKarantinaSorulari(): { sor: <T>(karar: string | undefined, go
   };
   const pencere = soru === null ? null : soru.tur === 'miktar'
     ? <MiktarPenceresi {...soru} />
+    : soru.tur === 'etkilenen' ? <EtkilenenPenceresi {...soru} />
     : <KonumPenceresi ileti={soru.ileti} konumlar={soru.konumlar} bitir={soru.bitir} />;
   return { sor, pencere };
 }

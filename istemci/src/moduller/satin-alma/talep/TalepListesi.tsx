@@ -4,6 +4,7 @@
 import { emirIptaliMetni } from './EmirIptali.tsx';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, FiltreCipleri, KaynakSuzgeci, kaynakSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Pencere, Rozet, Simge, Tablo, kayitIziSutunu, onaylayanSutunu, useBildirim, useIzgaraListesi, useLogoRozetleri, useTelefon, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import type { KayitKaynagi, LogoBekleyenBelge, LogoBekleyenHali, LogoBekleyenlerCevabi, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
@@ -110,9 +111,11 @@ export const onTermini = (o: OnTalep): string | null => (o.kaynak === 'plan' ? n
 export const siparisReferansi = (termin: string | null): string | null => (termin === null ? null : `Sipariş termini ${gunYaz(termin)}`);
 const ihtiyacHucresi = (gun: string | null | undefined, termin: string | null): ReactNode =>
   (gun ? gunYaz(gun) : termin === null ? null : <small title="Müşteri siparişinin termini; ihtiyaç tarihi boş">{siparisReferansi(termin)}</small>);
+// 5455: parçanın kodu hangi operasyondan çıktığını söylemez.
+const onParca = (o: FasonOnTalep): string | null => [o.parca?.kod, o.parcaHali && parcaStatusuMetni(o.parcaHali)].filter(Boolean).join(' · ') || null;
 // 4433: ön talebin Kalemler hücresi miktar ve kaynağın numarası; gereken tarih İhtiyaç tarihi sütunundadır.
 const onKalem = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`,
-  o.kaynak === 'fason' ? (o.parca ? o.parca.kod : null) : o.kaynak === 'plan' ? (o.emirler.length ? o.emirler[0]! + (o.emirler.length > 1 ? ` +${String(o.emirler.length - 1)}` : '') : null) : o.siparisNo,
+  o.kaynak === 'fason' ? onParca(o) : o.kaynak === 'plan' ? (o.emirler.length ? o.emirler[0]! + (o.emirler.length > 1 ? ` +${String(o.emirler.length - 1)}` : '') : null) : o.siparisNo,
 ].filter(Boolean).join(' · ');
 const ONCELIK_SIRASI: Record<NonNullable<Talebim['oncelik']>, number> = { acil: 0, normal: 1, dusuk: 2 };
 // Sıralama değeri gösterilen metinden farklı olanlar: ihtiyaç tarihi ISO, öncelik önem sırası, kalem sayısı sayı.

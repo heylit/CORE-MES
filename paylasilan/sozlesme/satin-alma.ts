@@ -6,6 +6,7 @@ import { kayitIziSemasi, kayitOnaylariSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
+import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
 import { ALIM_KALEMLERI, SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import type { KisiSecimCevabi, KisiSecimSorgusu } from './kisiler.ts';
@@ -688,6 +689,8 @@ export const kalemBagiCikisSemasi = z.object({
     adim: z.string().nullable(), firmaId: z.number().int().nullable(), firmaAdi: z.string().nullable(),
     // 5314: iş emrine sabitlenen şartnameler, tedarikçi belgesine basılacak metinle; şartnamesiz adımda ve talep edende alan gelmez.
     sartnameler: z.array(z.object({ ad: z.string(), ayrinti: z.array(z.string()) })).optional(),
+    // 5455: hizmete giden parçanın statüsü ve durumu; iç bilgidir, tedarikçi belgesine basılmaz.
+    parcaHali: fasonParcaHaliSemasi.optional(),
   }).nullable(),
 });
 export type KalemSartnamesi = NonNullable<NonNullable<z.output<typeof kalemBagiCikisSemasi>['fason']>['sartnameler']>[number];
@@ -1378,6 +1381,8 @@ export const talebimSemasi = z.object({
     uygulananRevizyon: z.string().nullable().optional(),
     // Taleplerim bloğunda ad ve kod ayrı yazılır; kart silinmişse ya da kodu yoksa alanlar gelmez ("uygulanan" numarayla gelir).
     uygulananKod: z.string().nullable().optional(), uygulananAd: z.string().nullable().optional(),
+    // 5455: hizmete giden parçanın statüsü ve durumu; fason adıma bağlı olmayan kalemde alan gelmez.
+    parcaHali: fasonParcaHaliSemasi.optional(),
     // 5124: işlenen parçanın kart numarası (düzenleme formu); kilit: fason iş emrinden, satış siparişinden ya da birleşen talepten gelen kalem.
     uygulananMalzemeNo: z.number().int().optional(), kilit: z.enum(KALEM_KILITLERI).optional(),
     // 3462 a: kalemin geçerli termini ve üretim emri (kendi değeri yoksa talebinki).
@@ -1474,6 +1479,8 @@ const fasonOnTalepSemasi = z.object({
   opNo: z.number().int(),
   adim: z.string().nullable(),
   parca: z.object({ no: z.number().int(), kod: z.string(), ad: z.string() }).nullable(),
+  // 5455: parçanın hangi operasyondan çıktığı ve durumu.
+  parcaHali: fasonParcaHaliSemasi.optional(),
   urun: z.string().nullable(),
   miktar: z.number().int(),
   birim: z.string(),
@@ -1849,6 +1856,8 @@ export const disOperasyonSemasi = z.object({
   urun: z.string().nullable(),
   opNo: z.number().int(),
   adim: z.string().nullable(),
+  // 5455: giden parçanın hangi operasyondan çıktığı.
+  parcaHali: fasonParcaHaliSemasi.optional(),
   firmaId: z.number().int().nullable(),
   firmaAdi: z.string().nullable(),
   // 2874: fason adımın firması seçilmedi; satın alma siparişle seçer. İsteğe bağlı: sunucu her zaman yazar.

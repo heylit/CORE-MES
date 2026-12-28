@@ -73,6 +73,8 @@ export interface RedHesabi {
 }
 export interface RedSonucu {
   paylar: RedPayi[]; belirsiz: bigint;
+  // Lottan çıkan hareketin götürdüğü paylar; geri alınmış çıkış yoktur.
+  gidenler: ReadonlyMap<number, readonly RedPayi[]>;
   // Lottan çıkmış yapılmış parça, çıkışı başına; geri alınmış çıkış yoktur.
   yapilmisCikan: { hareketId: number; statuId: number | null; uretimEmriId: number | null; miktar: bigint }[];
   // Lota uygunsuz malzemeden yapılmış parça girmiş; bugün durmasa da.
@@ -301,7 +303,7 @@ export function redHesabi(
       const ayni = sonuc.find((x) => ayniYer(x, p) && x.tur === p.tur && x.sahip === p.sahip && x.onceki === p.onceki && x.uretimEmriId === p.uretimEmriId && x.neden === p.neden && soyAnahtari(x) === soyAnahtari(p));
       if (ayni === undefined) sonuc.push(p); else ayni.miktar += p.miktar;
     }
-    return { paylar: sonuc, belirsiz, yapilmisCikan, ...(yapilmisGirdi ? { yapilmisGirdi } : {}) };
+    return { paylar: sonuc, belirsiz, gidenler: new Map([...gidenler].filter(([id]) => !silinen.has(id))), yapilmisCikan, ...(yapilmisGirdi ? { yapilmisGirdi } : {}) };
   };
   return { ilerle, bitir, giden: (id) => gidenler.get(id) ?? [] };
 }

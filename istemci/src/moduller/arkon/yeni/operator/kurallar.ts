@@ -217,6 +217,16 @@ export function emirdeSeciliMakineler(
   return [...new Set([pkg.mc, ...(Array.isArray(adaylar) ? adaylar.filter((x): x is string => typeof x === 'string') : [])])];
 }
 
+// 5439: biten ya da süren operasyona sonradan gelen parça (hatalı ayrılıp kabul edilen ya da tekrar işlenen). İş kendi numarasıyla kaydedilir;
+// çalışan onu ana emrin devamı olarak okur. onceki: bu operasyonda daha önce bitenler. null: iş gelen parçanın değil.
+export interface DevamBilgisi { anaEmirNo: string; onceki: number }
+export function devamBilgisi(pkg: { tmi?: object | null } | null | undefined): DevamBilgisi | null {
+  const d = (pkg?.tmi as { devam?: Partial<DevamBilgisi> | null } | null | undefined)?.devam;
+  return typeof d?.anaEmirNo === 'string' && typeof d.onceki === 'number' ? { anaEmirNo: d.anaEmirNo, onceki: d.onceki } : null;
+}
+export const gelenParcaMetni = (adet: number): string => `${sayi(adet)} parça daha geldi`;
+export const devamToplami = (d: DevamBilgisi, iyi: number): string => (iyi > 0 ? `Toplam ${sayi(d.onceki + iyi)} bitti` : `Önceden ${sayi(d.onceki)} bitti`);
+
 // Başka istasyona yayınlanan paket bu terminalin listesini değiştirmez; atölyedeki her tablet aynı anda bütün paketleri yeniden
 // çekmesin. Paket daha önce bu istasyonunsa (Hazırlık makinesini değiştirdi) ya da iletide makine yoksa liste yenilenir.
 export function paketIletisiYenilemeIster(makine: unknown, kimlik: unknown, istasyon: string, bilinen: Readonly<Record<string, { machine?: string } | undefined>>): boolean {
@@ -474,6 +484,8 @@ export function gorevSec(
   if (!atla.has('devam') && o.state === 'paused') return ['devam', { tone: 'hold', icon: 'play', t: 'İş duraklatıldı', d: `Hazır olduğunda devam et${nx ? ` · ${nx}` : ''}`, act: 'resume', btn: 'Devam et' }];
   if (o.state === 'queued') {
     if (atla.has('basla')) return null;
+    const devam = devamBilgisi(o.pkg);
+    if (devam !== null && ilkKapi.length === 0) return ['basla', { tone: 'run', icon: 'play', t: gelenParcaMetni(o.target), d: devamToplami(devam, 0), act: 'start', btn: DEVAM_ET }];
     return ['basla', ilkKapi.length
       ? { tone: 'hazard', icon: 'wrench', t: 'Hazırlığa başla', d: `İlk parça Başlat'tan sonra kaliteye gider · ${ilkKapi.length} ölçü`, act: 'setup', btn: 'Hazırlığa geç' }
       : { tone: 'run', icon: 'play', t: 'İşi başlat', d: o.pkg ? `Paket hazır · Rev ${o.pkg.rev}` : 'Hazır olduğunda başlat', act: 'start', btn: 'Başlat' }];

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
+import { istasyonLotKarari } from './disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
 
@@ -90,6 +92,18 @@ describe('5398: uygunsuz malzemeden yapılmış parça (gerçek PostgreSQL)', { 
     assert.deepEqual(await kalite(urun), [3, 0, 5]);
   });
 
+  test('U6: malzemesinin açık kaydı başka lota çevrilmiş olsa da ürün lotunun uygunsuzluğu kendi ayırdığını bırakır', async () => {
+    const e = await is(), a = kimlik(), b = kimlik();
+    await say(e.id, 3);
+    await ac(a, e.parti);
+    await say(e.id, 5);
+    const urun = await urunu(e);
+    await yaz(a, { lot: await lotNo(await malKabul(e, '10')) });
+    await ac(b, urun);
+    assert.equal(await tamir(b), `Lot ${await lotNo(urun)}: 5 adet ${a} açık olduğu için kırmızı kaldı; o kapanırken sorulur.`);
+    assert.deepEqual(await kalite(urun), [3, 0, 5]);
+  });
+
   test('U7: ürün lotuna açık uygunsuzluk varken malzemenin kapanışı ürünü sormaz', async () => {
     const { e, a, urun } = await kirmiziUrun(), b = kimlik();
     await ac(b, urun);
@@ -138,13 +152,45 @@ describe('5398: uygunsuz malzemeden yapılmış parça (gerçek PostgreSQL)', { 
     assert.equal((await urunSorusu(b, urun))?.[0], '2');
   });
 
-  test('U34: ürüne kendi uygunsuzluğunda Hurda denmişse malzemenin kapanışı bunu söyleyerek sorar', async () => {
-    const { a, urun } = await kirmiziUrun(), b = kimlik();
+  test('U34: ürüne kendi uygunsuzluğunda Hurda denmişse malzemenin kapanışı onu sormaz, nedenini söyler (5385)', async () => {
+    const { e, a, urun } = await kirmiziUrun(), b = kimlik();
     await ac(b, urun);
     await kapat(b, 'Hurda');
-    const [redMiktar, onerilen, notlar] = (await urunSorusu(a, urun))!;
-    assert.deepEqual([redMiktar, onerilen], ['5', '']);
-    assert.ok((notlar as string[]).includes(`Bu lot ${b} kaydında Hurda ile kapandı.`), JSON.stringify(notlar));
+    assert.equal(await urunSorusu(a, urun), null);
+    assert.ok((await adetle(a, TAMIR, { [e.parti]: 35 })).includes(`Lot ${await lotNo(urun)}: 5 adet ${b} (Hurda) kaydında da sayılı, kırmızı kaldı.`));
+    assert.deepEqual([await kalite(e.parti), await kalite(urun)], [[35, 0, 0], [0, 0, 5]]);
+  });
+
+  // 5385: b, a'nın ayırdığı malzemeyi saydı; ürün o malzemeden yapıldı.
+  test('malzemesini sayan kayıt açıkken ürünü ne ayıranın ne ürün lotuna açılanın kapanışı bırakır; sayan kapanırken sorulur', async () => {
+    const e = await is(), a = kimlik(), b = kimlik(), c = kimlik();
+    await ac(a, e.parti); await ac(b, e.parti);
+    await say(e.id, 5);
+    const urun = await urunu(e), kaldi = `Lot ${await lotNo(urun)}: 5 adet ${b} açık olduğu için kırmızı kaldı; o kapanırken sorulur.`;
+    assert.equal(await urunSorusu(a, urun), null);
+    assert.ok((await tamir(a)).includes(kaldi));
+    await ac(c, urun);
+    assert.deepEqual(await sorulan(c), []);
+    assert.equal(await tamir(c), kaldi);
+    assert.deepEqual(await kalite(urun), [0, 0, 5]);
+    assert.equal((await urunSorusu(b, urun))?.[0], '5');
+    await adetle(b, TAMIR, { [e.parti]: 35, [urun]: 5 });
+    assert.deepEqual([await kalite(e.parti), await kalite(urun)], [[35, 0, 0], [5, 0, 0]]);
+  });
+
+  test('malzemesini sayan kayıt "Hurda" ile kapandıysa ürünü ayıranın kapanışı bırakmaz; ürünün kendi uygunsuzluğu sayanı söyleyerek sorar', async () => {
+    const e = await is(), a = kimlik(), b = kimlik(), c = kimlik();
+    await say(e.id, 3);
+    await ac(a, e.parti); await ac(b, e.parti);
+    await say(e.id, 5);
+    const urun = await urunu(e);
+    await kapat(b, 'Hurda');
+    assert.deepEqual(await sorulan(a), []);
+    assert.ok((await tamir(a)).includes(`Lot ${await lotNo(urun)}: 5 adet ${b} (Hurda) kaydının saydığı lottan yapıldı, kırmızı kaldı. Kararı için bu lota uygunsuzluk açın.`));
+    await ac(c, urun);
+    assert.deepEqual(await urunSorusu(c, urun), ['8', '', [`5 adet ${a} (${TAMIR}) ile ayrılan malzemeden yapıldı.`, '3 sağlam + kontrolü geçeni yazın; hepsi geçtiyse 8.', `5 adet ${b} (Hurda) kaydının saydığı lottan yapıldı; kontrolü geçtiyse yazın.`]]);
+    await adetle(c, TAMIR, { [urun]: 8 });
+    assert.deepEqual([await kalite(e.parti), await kalite(urun)], [[0, 0, 32], [8, 0, 0]]);
   });
 
   test('U39: Hurda kararından önce sayılan ürün bırakılabilir, sonra sayılan kırmızı kalır', async () => {
@@ -180,6 +226,19 @@ describe('5398: uygunsuz malzemeden yapılmış parça (gerçek PostgreSQL)', { 
       await say(e.id, 5);
       assert.deepEqual((await sorulan(c)).map((p) => [p.partiId, p.redMiktar, p.onerilen]), [[yan, '35', undefined], [e.parti, '5', '']], 'yapılan lot malzemeden sonra');
       await adetle(c, TAMIR, { [yan]: 35, [e.parti]: 5 });
+      assert.deepEqual(await kalite(e.parti), [40, 0, 0]);
+    });
+    test('yan malzemesinin uygunsuzluğu açıkken de parçanın kendi lot reddi hatalı parça kararıyla kalkar (5385)', async () => {
+      const { e, yan } = await yanli(), c = kimlik();
+      await ac(c, yan);
+      await say(e.id, 5);
+      const y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(e.id, 20);
+      const reddedilen = await o().vt.tx((db) => istasyonLotKarari(db, { uretimEmriId: e.id, isEmriId, istasyonId: yer.freze.id, kisiId: y.id, karar: 'ret', adet: '10', lotNo: 'ORN-LOT' }));
+      assert.deepEqual([reddedilen, await kalite(e.parti)], ['5', [30, 0, 10]]);
+      const { kayitId } = await t.olur(t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(e.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 10 }));
+      const sonuc = await o().vt.tx((db) => hataliKarariVer(db, y, kayitId, { karar: 'kabul', not: 'ORN not', ncrKimlik: null }));
+      assert.equal(sonuc.uyari ?? null, null);
+      await tamir(c);
       assert.deepEqual(await kalite(e.parti), [40, 0, 0]);
     });
     test('U12: iki uygunsuzluğun parçasını ilk kapanan bırakmaz, ikincisi sorar', async () => {
