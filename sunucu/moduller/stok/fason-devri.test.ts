@@ -10,7 +10,7 @@ import { fasonGidisSatirlari } from './servis/isler.ts';
 import { teslimEtiketleri, uretimEtiketleri } from './servis/teslim-etiketi.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import * as sorgular from './sorgular.ts';
-import { etiketTeslimleri, stokAkisKayitlari } from './disari.ts';
+import { akisKartNolari, etiketTeslimleri, stokAkisKayitlari } from './disari.ts';
 
 // 5415: fasona gidecek parçanın bırakılması, geri çekilmesi ve depocunun teslim alması. Veriler uydurmadır (ORN-).
 describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => {
@@ -203,6 +203,16 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
       ['geri_cekildi', 2, null, alan, false, 'operator'],
       ['alindi_birakmasiz', 4, null, alan, false, 'yonetici'],
     ]);
+    // 5425: emrin kayıtlarında devirler aynı satırlarla, genel akıştaki gibi durur; başka emrinkinde yoktur. Kart lotun kartıdır.
+    const baska = await uretilen({ firma: await firma() }, 2, 0);
+    tamam(await birak(baska, 2, 2));
+    const emrin = async (id: number) => (await o().vt.tx((db) => stokAkisKayitlari(db, { bas: null, bit: null, imlec: null, sinir: 500, emir: { id, isEmriIdleri: [] } }))).filter((x) => x.tur === 'fason_birakildi' || x.tur === 'fason_devri').reverse();
+    assert.deepEqual(await emrin(e.id), akis);
+    assert.deepEqual((await emrin(baska.id)).map((x) => [x.emirId, x.adet, x.akisDisi]), [[baska.id, 2, false]]);
+    const kart = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1', [e.id]))!.id;
+    const nolari = (tur: string) => akis.filter((x) => x.tur === tur).map((x) => Number(x.id.slice(2)));
+    const { devir } = await o().vt.tx((db) => akisKartNolari(db, { baslatmalar: [], hareketler: [], teslimler: [], kartIdleri: [], devirler: { birakmalar: nolari('fason_birakildi'), olaylar: nolari('fason_devri') } }));
+    assert.deepEqual(akis.map((x) => devir.get(x.id)?.id), akis.map(() => kart));
   });
   test('kabul 1, 6, 12: istasyon sepeti bırakılanı kendi satırında, bırakılmamışı adediyle söyler; bırakma yokken satır değişmez', async () => {
     const e = await uretilen({ firma: await firma() }, 7, 0);

@@ -829,8 +829,10 @@ export {
   adimYerOzetleri,
   akisGonderilecek,
   akisHedefKonumlari,
+  akisKartNolari,
   akisKonumlariOku,
   istasyonKonumuOku,
+  kartAkisSatirlari,
   stokAkisKayitlari,
 } from './uretim-akisi.ts';
 export type {
@@ -838,6 +840,7 @@ export type {
   AdimGirdisi,
   AdimYerOzeti,
   AkisDuzeltBilgisi,
+  KartAkisSatiri,
   StokAkisKonumu,
   StokAkisSatiri,
   StokAkisTuru,
