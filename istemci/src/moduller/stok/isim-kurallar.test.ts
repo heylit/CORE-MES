@@ -130,10 +130,10 @@ describe('4868 İşim: Gönder ve kaybolmaması gerekenler', () => {
       expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [son(1), son(2)] } })).toEqual([['gonder', [12]]]);
       expect(topluya(gonderParcasi(son(1)))).toBe(false);
     });
-    it('fasona giden (5031: sevkiyat alanına götürme düğmesi olsa da), kararı bekleyen ve red parça gönderme işi değildir', () => {
+    it('fasona giden (5415: düğmeleri satırın altındadır), kararı bekleyen ve red parça gönderme işi değildir', () => {
       const fasona = s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' }] } } });
-      const alansiz = { ...fasona, sonrakiAdim: { opNo: 30, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [] } } };
-      expect([fasona, { ...fasona, kaliteDurumu: 'red' as const }, alansiz].map((x) => gonderParcasi(x).eylem)).toEqual(['fason-alana', null, null]);
+      const birakildi = { ...fasona, sonrakiAdim: { ...fasona.sonrakiAdim!, fason: { ...fasona.sonrakiAdim!.fason!, birakilabilir: 0 } } };
+      expect([fasona, { ...fasona, kaliteDurumu: 'red' as const }, birakildi].map((x) => [gonderParcasi(x).eylem, gonderParcasi(x).durum])).toEqual([[null, 'Fasona gidecek'], [null, 'Red'], [null, 'Bırakıldı']]);
       expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [fasona, s({ kaliteDurumu: 'red' }), s({ kaliteDurumu: 'karar_bekliyor' })] } })).toEqual([]);
     });
   });

@@ -1,0 +1,106 @@
+import { useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { FasonTasiCevabi, FasonTasimaCevabi, FasonTeslimAlGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { Dugme, DurumKutusu, Girdi, KodOkuyucu, Pencere, Rozet, Secim, useBildirim, useOkutmaGecmisi } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { HaritadaGoster } from '../atolye/disari.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { birakmaMetni } from './FasonBirakma.tsx';
+import { type Birakma, EKSIK_NEDENLERI, okutulanBirakmalar } from './fason-teslim-kurallar.ts';
+import { zamanMetni } from './gorunum.ts';
+import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
+import { alanMetni, alanSecenegi } from './sevkiyat-alani-metni.ts';
+import { useTeslimEtiketi } from './teslim-etiketi.tsx';
+
+const secenek = (b: Birakma): string => `${b.yerAd} · ${String(b.adet)} adet · ${b.hedef === null ? 'çıkış alanında' : 'sevkiyat alanına götürüldü'} · ${zamanMetni(b.zaman)}`;
+
+// 5415: depo, operatörün bıraktığı ya da götürdüğü parçayı etiketini okutup gördüğü adetle teslim alır. Etiket okunmuyorsa elle seçer; elle
+// alındığı kayda yazılır. Eksik alınanın kalanı operatörde açık kalır, nedeni zorunludur.
+export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; kapat: () => void }) {
+  const b = useQuery({ queryKey: anahtarlar.ayrinti('fason-tasima', isEmriId), queryFn: () => api.get<FasonTasimaCevabi>(`/stok/fason-adimlari/${String(isEmriId)}/tasima`) });
+  const [secilen, setSecilen] = useState<number | null>(null);
+  const [okutulan, setOkutulan] = useState<number | null>(null);
+  const [adet, setAdet] = useState<string | null>(null);
+  const [neden, setNeden] = useState('');
+  const [alan, setAlan] = useState<string | null>(null);
+  const [kaynakKimligi] = useState(() => yeniIstekKimligi());
+  const gecmis = useOkutmaGecmisi();
+  const { bildir } = useBildirim();
+  const etiketle = useTeslimEtiketi();
+  const yazilan = useRef<FasonTasiCevabi | null>(null);
+  const d = b.data;
+  const birakmalar = d?.birakmalar.filter((x) => x.alinir) ?? [];
+  const x = birakmalar.find((y) => y.id === secilen) ?? (birakmalar.length === 1 ? birakmalar[0] : undefined);
+  const { komut, onayPenceresi } = useStokKomutu(
+    ({ id, ...g }: FasonTeslimAlGovdesi & { id: number }) => korumaliPost<FasonTasiCevabi>(`/stok/fason-devirleri/${String(id)}/teslim-al`, g).then((c) => { yazilan.current = c; return c; })
+      .catch((h: unknown) => { setAdet(null); void b.refetch(); throw h; }),
+    null, () => {
+      const teslimler = yazilan.current?.teslimler ?? [];
+      if (teslimler.length === 0) bildir('uyari', 'Parça alınmadı; nedeniyle kaydedildi, sorumlusu operatör.');
+      else { bildir('tamam', 'Parça teslim alındı, sevkiyat alanında.'); etiketle(teslimler); }
+      kapat();
+    });
+  const sec = (id: number) => { setSecilen(id); setAdet(null); setNeden(''); setAlan(null); };
+  const okundu = (kod: string) => {
+    if (d === undefined) return;
+    const l = okutulanBirakmalar(kod, { ...d, birakmalar });
+    if (l.length === 0) { gecmis.bildir(kod, 'hata', 'Bu etiket bu işin bırakılan parçasına ait değil.'); return; }
+    const y = l.length === 1 ? l[0]! : l.find((z) => z.id === x?.id);
+    if (y === undefined) { gecmis.bildir(kod, 'uyari', 'Bu etiket birden çok bırakmaya uyuyor; aşağıdan hangisi olduğunu seçip yeniden okutun.'); return; }
+    if (y.id !== x?.id) sec(y.id);
+    setOkutulan(y.id);
+    gecmis.bildir(kod, 'tamam', `Etiket doğru: ${String(y.adet)} adet, ${y.yerAd}.`);
+  };
+  const girilen = adet ?? (x === undefined ? '' : String(x.adet));
+  const alinan = /^\d+$/.test(girilen.trim()) ? Number(girilen) : null;
+  const fazla = x !== undefined && alinan !== null && alinan > x.adet;
+  const eksik = x !== undefined && alinan !== null && alinan < x.adet;
+  const onerilen = d?.alanlar.find((a) => a.konumId === x?.hedef?.konumId) ?? (d?.alanlar.length === 1 ? d.alanlar[0] : undefined);
+  const hedef = alan ?? (onerilen === undefined ? '' : String(onerilen.konumId));
+  const hedefAlani = d?.alanlar.find((a) => String(a.konumId) === hedef);
+  const okutuldu = x !== undefined && okutulan === x.id;
+  const engel = !d ? null
+    : birakmalar.length === 0 ? 'Teslim alınacak parça kalmadı; az önce alınmış ya da geri çekilmiş olabilir.'
+    : d.alanlar.length === 0 ? 'Teslim alınamaz: Fabrika Haritası’nda çizili sevkiyat alanı yok.' : null;
+  return (
+    <Pencere acik kapat={kapat} baslik={d ? `Teslim al: ${d.emirNo}` : 'Teslim al'} tur="yan"
+      alt={<Dugme tur="birincil" simge="check" disabled={engel !== null || x === undefined || alinan === null || fazla || hedef === '' || (eksik && neden === '')} yukleniyor={komut.isPending}
+        onClick={() => {
+          if (x !== undefined && alinan !== null) komut.mutate({ id: x.id, alinan, gorulenKalan: x.adet, neden: eksik ? neden : null, okutuldu, hedefKonumId: Number(hedef), kaynakKimligi });
+        }}>{alinan === 0 ? 'Alınamadığını kaydet' : 'Teslim al'}</Dugme>}>
+      {b.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(b.error)} yenile={() => void b.refetch()} />
+        : !d ? <DurumKutusu durum="yukleniyor" />
+        : (
+          <div className="tc-stok-form">
+            <dl className="tc-stok-okunan-liste">
+              <div><dt>Fason</dt><dd>OP {d.opNo}{d.adim === null ? '' : ` ${d.adim}`}</dd></div>
+              <div><dt>Firma</dt><dd>{d.firmaAd ?? 'Seçilmedi'}</dd></div>
+            </dl>
+            {engel !== null ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{engel}</p> : <>
+              <KodOkuyucu dokunmatikteOdakYok okundu={okundu} geribildirim={gecmis} ipucu="Parçanın etiketini okutun; okunmuyorsa numarasını yazın." />
+              {birakmalar.length > 1 && <Secim etiket="Hangi parça" value={x === undefined ? '' : String(x.id)} onChange={(e) => { if (e.target.value !== '') sec(Number(e.target.value)); }}
+                secenekler={[...(x === undefined ? [{ deger: '', baslik: 'Etiketi okutun ya da seçin' }] : []), ...birakmalar.map((y) => ({ deger: String(y.id), baslik: secenek(y) }))]} />}
+              {x !== undefined && <>
+                <dl className="tc-stok-okunan-liste">
+                  <div><dt>Nereden</dt><dd>{x.yerAd}: {birakmaMetni(x)}</dd></div>
+                  <div><dt>Bırakan</dt><dd>{[x.kisiAd, zamanMetni(x.zaman)].filter(Boolean).join(' · ')}</dd></div>
+                  {x.etiketler.length > 0 && <div><dt>Etiket</dt><dd className="tc-stok-mono">{x.etiketler.join(', ')}</dd></div>}
+                  {x.lotlar.length > 0 && <div><dt>Lot</dt><dd className="tc-stok-mono">{x.lotlar.join(', ')}</dd></div>}
+                </dl>
+                <p className="tc-stok-not">{okutuldu ? <Rozet ton="tamam">Etiket okutuldu</Rozet> : 'Etiket okutulmadı; elle alındığı kayda yazılır.'}</p>
+                {x.eksikNedeni !== null && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Daha önce {x.alinan} adet alındı, kalan için: {x.eksikNedeni}</p>}
+                {d.alanlar.length === 1 ? <dl className="tc-stok-okunan-liste"><div><dt>Nereye</dt><dd>{alanMetni(d.alanlar[0]!)}</dd></div></dl>
+                  : <Secim etiket="Nereye" value={hedef} onChange={(e) => { setAlan(e.target.value); }} secenekler={[...(onerilen === undefined ? [{ deger: '', baslik: 'Sevkiyat alanı seçin' }] : []), ...d.alanlar.map((a) => ({ deger: String(a.konumId), baslik: alanSecenegi(a) }))]} />}
+                {hedefAlani !== undefined && <HaritadaGoster yer={{ alanId: hedefAlani.alanId }} />}
+                <Girdi etiket="Gördüğünüz adet" inputMode="numeric" value={girilen} onChange={(e) => { setAdet(e.target.value); }} {...(fazla ? { hata: `${String(x.adet)} adet bırakılmış.` } : {})} />
+                {eksik && <Secim etiket="Neden eksik" value={neden} onChange={(e) => { setNeden(e.target.value); }} secenekler={[{ deger: '', baslik: 'Neden seçin' }, ...EKSIK_NEDENLERI.map((n) => ({ deger: n, baslik: n }))]} />}
+                {eksik && <p className="tc-stok-not">Kalan {x.adet - (alinan ?? 0)} adet operatörde açık kalır.</p>}
+              </>}
+            </>}
+          </div>
+        )}
+      {onayPenceresi}
+    </Pencere>
+  );
+}

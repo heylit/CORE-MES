@@ -234,7 +234,7 @@ function Basilacak({ istasyonId, uretimEmriId, toplam, basabilir }: { istasyonId
       {sepet.isPending ? <DurumKutusu durum="yukleniyor" />
         : sepet.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(sepet.error)} yenile={() => { void sepet.refetch(); }} />
         : basilacak.length === 0 ? <p className="tc-et-bos">{toplam === 0 ? 'Basılacak etiket yok.' : 'Bekleyen etiket yok; buradaki parçaların hepsi etiketli.'}</p>
-        : <ul className="tc-et-sepet">{basilacak.map((x) => <SepetSatiri key={satirAnahtari(x)} istasyonId={istasyonId} x={x} emirler={[]} emirli kilitli={!basabilir} sade />)}</ul>}
+        : <ul className="tc-et-sepet">{basilacak.map((x) => <SepetSatiri key={satirAnahtari(x)} istasyonId={istasyonId} x={x} emirler={[]} emirli kilitli={!basabilir} sade yalnizEtiket />)}</ul>}
     </section>
   );
 }

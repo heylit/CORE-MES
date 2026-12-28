@@ -1092,6 +1092,11 @@ button.tc-stok-bekleyen { cursor: pointer; }
 @media (max-width: 359px) { .tc-stok-kart-eylem > .tc-dugme:nth-child(n) { flex: 1 1 100%; } }
 .tc-stok-fason-yeri, .tc-stok-is div.tc-stok-fason-yeri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-inline-size: 0; }
 .tc-stok-fason-yeri > .tc-stok-not { overflow-wrap: anywhere; }
+.tc-stok-fason, .tc-stok-is div.tc-stok-fason { display: grid; gap: var(--b-2); inline-size: 100%; min-inline-size: 0; }
+.tc-stok-fason-yeri > .tc-dugme { min-block-size: var(--dokunma); }
+.tc-stok-fason-metin { display: grid; flex: 1 1 14rem; gap: var(--pay-ince); min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-stok-fason-metin > small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-stok-fason-metin > small.tc-stok-bilgi-uyari { color: var(--uyari-ink); }
 .tc-stok-kart .tc-git { text-align: start; }
 .tc-stok-kart-ayrinti > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-m); }
 .tc-stok-kart-ayrinti-ic { display: grid; gap: var(--b-1); padding-block-start: var(--b-1); color: var(--muted); font-size: var(--yazi-m); overflow-wrap: anywhere; }
@@ -1415,6 +1420,7 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-isim-satir { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--b-1) var(--b-3); min-inline-size: 0; }
 .tc-isim-girdi .tc-isim-satir { padding-block: var(--b-2); border-block-start: var(--cizgi) solid var(--edge); }
 .tc-isim-girdi .tc-isim-satir:last-child { padding-block-end: 0; }
+.tc-isim-satir > .tc-stok-fason { grid-column: 1 / -1; }
 .tc-isim-kac { display: grid; line-height: 1.15; }
 .tc-isim-kac b { font-size: var(--yazi-xl); font-variant-numeric: tabular-nums; }
 .tc-isim-ne { display: grid; gap: var(--pay-ince); min-inline-size: 0; overflow-wrap: anywhere; line-height: 1.3; }

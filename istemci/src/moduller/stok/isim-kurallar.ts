@@ -2,14 +2,14 @@ import type { BekleyenHatali, GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonS
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import { kaliteyeVerilmedi } from '../kalite-merkezi/disari.ts';
 import { acikIstek, eldekiMalzeme, isteMiktari, malzemeYetiyor, yerdenAlinacak } from './is-malzeme-durumu.ts';
-import { fasonIsEmri, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
+import { fasonAdimi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 
 // İşim ekranının Malzeme ve Gönder içi (4868): dört okuma tek iş görünümüne çevrilir. Satır malzemenin aynı hâldeki parçasıdır (hâl, kalite,
 // miktar) ve en çok bir düğmesi vardır; düğme malzemenin değil parçanındır. Saf: hiçbir şey yazmaz, okumaz.
 type Is = IsMalzemeleriCevabi['isler'][number];
 type Girdi = Is['malzemeler'][number];
 type Onceki = GelecekSepetCevabi['satirlar'][number];
-export type ParcaEylemi = 'al' | 'cek' | 'iste' | 'gonder' | 'geri' | 'geri-cek' | 'bildir' | 'fason-alana';
+export type ParcaEylemi = 'al' | 'cek' | 'iste' | 'gonder' | 'geri' | 'geri-cek' | 'bildir';
 export type ParcaKaynagi =
   | { tur: 'teslim'; t: Teslim }
   | { tur: 'onceki'; x: Onceki }
@@ -44,15 +44,15 @@ const topla = (l: readonly { miktar: string }[]): number => l.reduce((t, x) => t
 const teslimParcasi = (t: Teslim): Parca => ({ anahtar: `t${String(t.id)}`, miktar: t.miktar, durum: 'Geldi', ton: 'bilgi', eylem: 'al', kaynak: { tur: 'teslim', t } });
 const sepetAnahtari = (x: IstasyonSepetiSatiri): string => `s${satirAnahtari(x)}-${String(x.uretimEmriId ?? 0)}`;
 
-// Burada üretilmiş parça: rotada gideceği yer varsa gönderilir. Fasona gidecek parça sevkiyat alanına götürülebilir ama bu operatörün görevi
-// değildir (depo alır), "Sıradaki"ye girmez. Kararı bekleyen, red ve aynı istasyonda süren parçanın düğmesi yoktur; nedeni ekranda yazar.
+// Burada üretilmiş parça: rotada gideceği yer varsa gönderilir. Fasona gidecek parçanın düğmeleri satırın altındadır (FasonBirakma, 5415);
+// firmaya gönderen depodur, "Sıradaki"ye girmez. Kararı bekleyen, red ve aynı istasyonda süren parçanın düğmesi yoktur; nedeni ekranda yazar.
 export function gonderParcasi(x: IstasyonSepetiSatiri): Parca {
   const ortak = { anahtar: sepetAnahtari(x), miktar: x.miktar, kaynak: { tur: 'sepet' as const, x } };
   if (Number(x.miktar) <= 0) return { ...ortak, miktar: x.yolda, durum: 'Yolda', ton: 'uyari', eylem: null };
   if (x.kaliteDurumu === 'red') return { ...ortak, durum: 'Red', ton: 'hata', eylem: null };
   if (!teslimeUygun(x)) return { ...ortak, durum: 'Karar bekliyor', ton: 'uyari', eylem: null };
   if (x.sonraki !== null || x.sonrakiYok === 'son-adim') return { ...ortak, durum: 'Hazır', ton: 'tamam', eylem: 'gonder' };
-  if (x.sonrakiYok === 'fason') return { ...ortak, durum: 'Fasona gidecek', ton: 'bilgi', eylem: fasonIsEmri(x) === null ? null : 'fason-alana' };
+  if (x.sonrakiYok === 'fason') return { ...ortak, durum: fasonAdimi(x)?.birakilabilir === 0 ? 'Bırakıldı' : 'Fasona gidecek', ton: 'bilgi', eylem: null };
   if (x.sonrakiYok === 'ayni-istasyon') return { ...ortak, durum: 'Burada sürecek', ton: 'bilgi', eylem: null };
   return { ...ortak, durum: 'Rota dışı', ton: 'uyari', eylem: null };
 }

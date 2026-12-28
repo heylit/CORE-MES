@@ -10,6 +10,7 @@ import type { UretimAkisiImleci, UretimAkisiPenceresi } from '#paylasilan/sozles
 export type StokAkisTuru =
   | 'istek_acildi' | 'istek_kapandi'
   | 'teslim_gonderildi' | 'teslim_kapandi'
+  | 'fason_birakildi' | 'fason_devri'
   | 'hareket';
 
 export interface StokAkisKonumu { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
@@ -30,7 +31,8 @@ export interface StokAkisKaynakSatiri extends UretimAkisiImleci {
   istasyonId: number | null;
   kaynakIstasyonId: number | null;
   kisiId: number | null;
-  // İstek ve teslimde durum (acik, hazirlaniyor, teslim, iptal, stok_yok, yolda, red); harekette hareketin türü.
+  // İstek ve teslimde durum (acik, hazirlaniyor, teslim, iptal, stok_yok, yolda, red); harekette hareketin türü; fason devrinde olayın türü
+  // (alindi, alindi_elle, alindi_birakmasiz, geri_cekildi, kapandi).
   durum: string;
   cikisNedeni: string | null;
   girisKaynagi: string | null;
@@ -46,6 +48,8 @@ export interface StokAkisKaynakSatiri extends UretimAkisiImleci {
   // Taşıma hareketinin geri alınamaz izleri (düzeltme engeli): mal kabul satırı, kalite kararı (kalite durumu değişir).
   malKabulSatiriMi: boolean;
   kaliteKarari: boolean;
+  // Fason devrinde bir adedin stoktaki miktarı.
+  birimMiktar: string | null;
 }
 
 const KONUM = (k: string): string =>
@@ -75,19 +79,19 @@ export function uretimAkisiStokKayitlari(db: Db, p: UretimAkisiPenceresi): Promi
             b.miktar::text AS miktar, b.karsilanan::text AS karsilanan, ${KONUM('kk')} AS kaynak, ${KONUM('hk')} AS hedef,
             b.istasyon_id AS "istasyonId", b.kaynak_istasyon_id AS "kaynakIstasyonId", b.kisi_id AS "kisiId", b.durum,
             b.cikis_nedeni AS "cikisNedeni", b.giris_kaynagi AS "girisKaynagi", b.statu_degisti AS "statuDegisti",
-            b.geri_alindi AS "geriAlindi", b.geri_alinan_id AS "geriAlinanId", b.neden,
+            COALESCE(b.geri_alindi, false) AS "geriAlindi", b.geri_alinan_id AS "geriAlinanId", b.neden,
             b.hareket_id AS "hareketId", b.teslim_id AS "teslimId", b.teslim_durumu AS "teslimDurumu",
-            COALESCE(b.hareket_id IS NOT NULL AND ${MAL_KABUL('b.hareket_id')}, false) AS "malKabulSatiriMi", b.kalite_karari AS "kaliteKarari"
+            COALESCE(b.hareket_id IS NOT NULL AND ${MAL_KABUL('b.hareket_id')}, false) AS "malKabulSatiriMi", b.kalite_karari AS "kaliteKarari", b.birim_miktar AS "birimMiktar"
        FROM (
          (SELECT 'si' || i.id AS id, 'istek_acildi' AS tur, i.acilis AS an, i.uretim_emri_id AS emir_id, NULL::int AS is_emri_id, i.malzeme_id,
                  i.miktar, NULL::numeric AS karsilanan, NULL::int AS kaynak_konum_id, NULL::int AS hedef_konum_id, i.istasyon_id, i.kaynak_istasyon_id,
                  i.kisi_id, 'acik' AS durum, NULL::text AS cikis_nedeni, NULL::text AS giris_kaynagi, false AS statu_degisti, false AS geri_alindi,
                  NULL::int AS geri_alinan_id, i.aciklama AS neden, NULL::int AS hareket_id, NULL::int AS teslim_id, NULL::text AS teslim_durumu,
-                 false AS kalite_karari
+                 false AS kalite_karari, NULL::text AS birim_miktar
             FROM stok_malzeme_istegi i WHERE (i.uretim_emri_id IS NOT NULL OR i.istasyon_id IS NOT NULL) AND ${AKIS_KOLU('i.acilis', "'si' || i.id")})
          UNION ALL
          (SELECT 'sk' || i.id, 'istek_kapandi', i.guncelleme, i.uretim_emri_id, NULL, i.malzeme_id, i.miktar, i.karsilanan, NULL, NULL, i.istasyon_id,
-                 i.kaynak_istasyon_id, i.kapatan_kisi_id, i.durum, NULL, NULL, false, false, NULL, i.red_nedeni, NULL, NULL, NULL, false
+                 i.kaynak_istasyon_id, i.kapatan_kisi_id, i.durum, NULL, NULL, false, false, NULL, i.red_nedeni, NULL, NULL, NULL, false, NULL
             FROM stok_malzeme_istegi i WHERE (i.uretim_emri_id IS NOT NULL OR i.istasyon_id IS NOT NULL) AND i.durum IN ('teslim', 'iptal')
              AND ${AKIS_KOLU('i.guncelleme', "'sk' || i.id")})
          UNION ALL
@@ -95,13 +99,13 @@ export function uretimAkisiStokKayitlari(db: Db, p: UretimAkisiPenceresi): Promi
                  CASE WHEN t.kapanis = t.gonderim THEN t.alinan END, t.kaynak_konum_id, t.hedef_konum_id, NULL, NULL, t.gonderen_kisi_id,
                  CASE WHEN t.kapanis = t.gonderim THEN t.durum ELSE 'yolda' END, NULL, NULL, false,
                  t.kapanis = t.gonderim AND t.hareket_id IS NOT NULL AND ${GERI_ALINDI('t.hareket_id')}, NULL, t.aciklama,
-                 CASE WHEN t.kapanis = t.gonderim THEN t.hareket_id::int END, t.id, t.durum, false
+                 CASE WHEN t.kapanis = t.gonderim THEN t.hareket_id::int END, t.id, t.durum, false, NULL
             FROM stok_teslim t WHERE ${EMIRLI_YA_DA_URETIM_YERI('t.uretim_emri_id', 't.kaynak_konum_id', 't.hedef_konum_id')} AND ${AKIS_KOLU('t.gonderim', "'tg' || t.id")})
          UNION ALL
          (SELECT 'tk' || t.id, 'teslim_kapandi', t.kapanis, t.uretim_emri_id, t.is_emri_id, t.malzeme_id, t.miktar, t.alinan, t.kaynak_konum_id,
                  t.hedef_konum_id, NULL, NULL, t.kapatan_kisi_id, t.durum, NULL, NULL, false,
                  t.hareket_id IS NOT NULL AND ${GERI_ALINDI('t.hareket_id')}, NULL, COALESCE(t.red_nedeni, t.itiraz_nedeni),
-                 t.hareket_id::int, t.id, t.durum, false
+                 t.hareket_id::int, t.id, t.durum, false, NULL
             FROM stok_teslim t WHERE ${EMIRLI_YA_DA_URETIM_YERI('t.uretim_emri_id', 't.kaynak_konum_id', 't.hedef_konum_id')} AND t.kapanis IS NOT NULL AND t.kapanis > t.gonderim
              AND ${AKIS_KOLU('t.kapanis', "'tk' || t.id")})
          UNION ALL
@@ -109,10 +113,24 @@ export function uretimAkisiStokKayitlari(db: Db, p: UretimAkisiPenceresi): Promi
                  NULL, NULL, h.kisi_id, h.tur, h.cikis_nedeni, h.giris_kaynagi,
                  h.kaynak_konum_id IS NOT DISTINCT FROM h.hedef_konum_id AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id,
                  ${GERI_ALINDI('h.id')}, h.geri_alinan_id::int, h.aciklama, h.id::int, NULL, NULL,
-                 h.kaynak_kalite_durumu IS NOT NULL AND h.hedef_kalite_durumu IS NOT NULL AND h.kaynak_kalite_durumu <> h.hedef_kalite_durumu
+                 h.kaynak_kalite_durumu IS NOT NULL AND h.hedef_kalite_durumu IS NOT NULL AND h.kaynak_kalite_durumu <> h.hedef_kalite_durumu, NULL
             FROM stok_hareketi h
            WHERE ${EMIRLI_YA_DA_URETIM_YERI('h.uretim_emri_id', 'h.kaynak_konum_id', 'h.hedef_konum_id')} AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
              AND ${AKIS_KOLU('h.zaman', "'sh' || h.id")})
+         UNION ALL
+         -- Bırakılmadan alınan parçanın kaydı aynı işlemde açılıp kapanır; bırakma satırı çıkmaz.
+         (SELECT 'fb' || d.id, 'fason_birakildi', d.zaman, d.uretim_emri_id, d.is_emri_id, d.malzeme_id, d.miktar, NULL, d.konum_id, d.hedef_konum_id,
+                 NULL, NULL, d.kisi_id, 'birakildi', NULL, NULL, false,
+                 (SELECT sum(o.miktar) FROM stok_fason_devri_olayi o WHERE o.devir_id = d.id AND o.tur = 'geri_cekildi') = d.miktar, NULL, NULL, NULL, NULL, NULL, false, d.birim_miktar
+            FROM stok_fason_devri d WHERE NOT EXISTS (SELECT 1 FROM stok_fason_devri_olayi o WHERE o.devir_id = d.id AND o.islem_kimligi = d.islem_kimligi)
+             AND ${AKIS_KOLU('d.zaman', "'fb' || d.id")})
+         UNION ALL
+         (SELECT 'fo' || o.id, 'fason_devri', o.zaman, d.uretim_emri_id, d.is_emri_id, d.malzeme_id, o.miktar + COALESCE(o.eksik_miktar, 0), o.miktar, d.konum_id,
+                 COALESCE(t.hedef_konum_id, d.hedef_konum_id), NULL, NULL, o.kisi_id,
+                 CASE WHEN o.tur <> 'alindi' THEN o.tur WHEN o.islem_kimligi = d.islem_kimligi THEN 'alindi_birakmasiz' WHEN o.elle THEN 'alindi_elle' ELSE 'alindi' END,
+                 NULL, NULL, false, false, NULL, o.neden, NULL, NULL, NULL, false, d.birim_miktar
+            FROM stok_fason_devri_olayi o JOIN stok_fason_devri d ON d.id = o.devir_id LEFT JOIN stok_teslim t ON t.id = o.teslim_id
+           WHERE ${AKIS_KOLU('o.zaman', "'fo' || o.id")})
        ) b
        LEFT JOIN stok_konum kk ON kk.id = b.kaynak_konum_id
        LEFT JOIN stok_konum hk ON hk.id = b.hedef_konum_id

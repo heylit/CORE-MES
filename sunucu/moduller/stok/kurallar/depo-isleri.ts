@@ -67,7 +67,7 @@ export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonl
   if (eylem === 'say') return ['stok.sayim'];
   // 5416: gönderim stok.cikis, yalnız bırakma stok.transfer ile yapılır; pencere kişinin yapabildiğini gösterir.
   if (eylem === 'fasona-gonder' || eylem === 'sevkiyata-birak') return ['stok.transfer', 'stok.cikis'];
-  if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'alana-al') return ['stok.transfer'];
+  if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'alana-al' || eylem === 'fason-teslim-al') return ['stok.transfer'];
   return null;
 }
 // 4638 D3 (Risk 2): "Malzeme hazırla" istek açar ve hazırlar; iki yetki birlikte gerekir (uç ikisini ayrı denetler).
@@ -301,6 +301,31 @@ export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: r
     });
   }
   return l;
+}
+// 5415: adımın teslim alınmamış bırakmaları. Alınabilir: haritada çizili sevkiyat alanı var.
+// Birleştirmede parca dalı ayırır; bir adet her daldan bir parçadır, adet en çok bırakılan dalınkidir.
+export interface AdimBirakmalari {
+  birakmalar: readonly { parca: string; yer: string; hedefYeri: string | null; adet: number; ilkAdet: number; alinan: number; eksikNedeni: string | null; kisiAd: string | null; zaman: string }[];
+  bosta: readonly { parca: string; adet: number }[]; alinabilir: boolean; firmaVar: boolean;
+}
+const dalinEnCogu = (l: readonly { parca: string; adet: number }[]): number => Math.max(0, ...[...new Set(l.map((x) => x.parca))].map((p) => l.reduce((t, x) => t + (x.parca === p ? x.adet : 0), 0)));
+export const TESLIM_ALINAMAZ = 'Teslim alınamaz: sevkiyat alanı çizili değil, firma seçilmedi';
+// Bırakılan parça adımın kendi satırındadır: ikinci satır aynı adedi iki kez saydırırdı. Bırakılmamış parça da aynı satırda okunur.
+export function birakilaniYaz(s: IsSatiri, b: AdimBirakmalari, isEmriId: number): IsSatiri {
+  const son = b.birakmalar.at(-1);
+  if (son === undefined) return s;
+  const adet = dalinEnCogu(b.birakmalar), bosta = dalinEnCogu(b.bosta);
+  const yeri = (x: AdimBirakmalari['birakmalar'][number]): string => (x.hedefYeri === null ? `Çıkış alanı: ${x.yer}` : `Sevkiyat alanı: ${x.hedefYeri}`);
+  const yerler = [...new Set(b.birakmalar.map(yeri))].map((y) => `${y} (${String(dalinEnCogu(b.birakmalar.filter((x) => yeri(x) === y)))})`);
+  const alinamaz = !b.alinabilir && !b.firmaVar;
+  return {
+    ...s, nereden: [...yerler, ...(bosta > 0 ? [`Bırakılmadı (${String(bosta)})`] : [])].join(' · '),
+    durum: alinamaz ? 'Teslim alınamaz' : 'Teslim alınacak', ton: 'uyari', zaman: son.zaman, kimden: son.kisiAd,
+    eylemler: [...(b.alinabilir ? [{ anahtar: 'fason-teslim-al' as const, kayitId: isEmriId }] : []), ...s.eylemler.filter((e) => e.anahtar !== 'alana-al' || bosta > 0)],
+    birakilan: {
+      adet, bilgi: [...(alinamaz ? [TESLIM_ALINAMAZ] : []), ...b.birakmalar.filter((x) => x.alinan > 0 || x.eksikNedeni !== null).map((x) => `${String(x.alinan)}/${String(x.ilkAdet)} alındı${x.eksikNedeni === null ? '' : `: ${x.eksikNedeni}`}`)].join(' · ') || null,
+    },
+  };
 }
 // Depo işi olan istek: açık ya da stok yok ve yolda teslimi yok; iş kutusunun "teslim bekleyen istek" sayısıyla aynı koşul.
 export const istekDepoIsiMi = (i: Pick<MalzemeIstegi, 'durum' | 'yoldaTeslim' | 'yoldaKismi'>): boolean =>
@@ -595,8 +620,9 @@ export function isleriBirlestir(parcalar: readonly { satirlar: readonly IsSatiri
     // Sınırdan önce sıralanır: sınır aşılırsa düşen, en eski iştir.
     satirlar.push(...[...p.satirlar].sort(sonGelenOnce).slice(0, IS_KAYNAK_SINIRI).map((s) => isEylemleriniSuz(s, islemler)));
   }
-  // Fazla satırları bekleyen iş değil düzeltilecek kayıttır: hepsinin altında durur. Ötekilerde son gelen üsttedir.
-  satirlar.sort((a, b) => Number(a.tur === 'fazla') - Number(b.tur === 'fazla') || sonGelenOnce(a, b));
+  // Fazla satırları bekleyen iş değil düzeltilecek kayıttır: hepsinin altında durur. Ötekilerde son gelen üsttedir; teslim alınmayı
+  // bekleyen parça (5415) hepsinden öndedir, alınana kadar sorumlusu operatördür.
+  satirlar.sort((a, b) => Number(a.tur === 'fazla') - Number(b.tur === 'fazla') || Number(b.birakilan !== undefined) - Number(a.birakilan !== undefined) || sonGelenOnce(a, b));
   return { satirlar, sayilar, okunamayanlar: IS_TURLERI.filter((t) => okunamayanlar.includes(t)) };
 }
 // Aynı yerdeki adetler toplanır, ilk görülme sırasıyla; sıfır adet yazılmaz.
