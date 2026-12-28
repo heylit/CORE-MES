@@ -88,6 +88,53 @@ describe('Uygunsuzluk kaydı', () => {
     expect(JSON.stringify(y.govde)).toContain('L-7');
   });
 
+  // 5399: eksi miktar sunucuya gitmez, neden alanın altında yazar; eski kayıtta duran eksi miktar not düzeltmesini durdurmaz.
+  it('eksi etkilenen miktar kaydedilmez, nedeni alanın altında yazar; düzeltilince kaydedilir', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+    const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [ACIK] });
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    const alan = await screen.findByLabelText(/Etkilenen miktar/);
+    fireEvent.change(alan, { target: { value: '-3' } });
+    const ileti = 'Miktar 0 ya da daha büyük olmalı, en çok üç ondalıkla yazılır.';
+    expect(alan.getAttribute('aria-describedby')?.split(' ').map((k) => document.getElementById(k)?.textContent).join(' ')).toContain(ileti);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(document.activeElement).toBe(alan));
+    expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(0);
+    fireEvent.change(alan, { target: { value: '3' } });
+    expect(screen.queryByText(ileti)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(1));
+  });
+
+  it('"Tek tek sor" kipinde özetten kaydedince yanlış miktarın sorusuna döner', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));
+    const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [{ ...ACIK, miktar: '3' }] });
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    const ozet = await screen.findByText('Yanıtlarınız');
+    fireEvent.click(within(ozet.parentElement!).getByRole('button', { name: /Etkilenen miktar/ }));
+    fireEvent.change(await screen.findByLabelText(/Etkilenen miktar/), { target: { value: '-3' } });
+    const gizli = () => screen.getByLabelText(/Etkilenen miktar/).closest('[hidden]') !== null;
+    for (let i = 0; i < 40 && screen.queryByText('Yanıtlarınız') === null; i += 1) fireEvent.click(screen.getByRole('button', { name: /^(İleri|Özete geç)/ }));
+    expect(gizli()).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gizli()).toBe(false));
+    expect(screen.getByText(/Miktar 0 ya da daha büyük olmalı/)).toBeTruthy();
+    expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(0);
+  });
+
+  it('eski kayıtta duran eksi miktar not düzeltmesini durdurmaz; lot değişince sorulur', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+    const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [{ ...ACIK, lot: 'L-1', miktar: '-3' }] });
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    fireEvent.change(await screen.findByLabelText(/Lot \/ seri no/), { target: { value: 'L-7' } });
+    expect(screen.getByText(/Miktar 0 ya da daha büyük olmalı/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Lot \/ seri no/), { target: { value: 'L-1' } });
+    fireEvent.change(screen.getByLabelText(/Uygunsuzluk tanımı/), { target: { value: 'ORN çizik' } });
+    expect(screen.queryByText(/Miktar 0 ya da daha büyük olmalı/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(1));
+  });
+
   // 5399: stoktan ne ayrıldığını sunucu söyler. Sorun söyleyen ileti kapatılana dek durur, olağanı okunacak kadar kalır.
   describe('stoktan ayrılanın iletisi', () => {
     const kaydet = async (ileti: { uyari?: string; bilgi?: string }, ac: { rec: boolean }) => {

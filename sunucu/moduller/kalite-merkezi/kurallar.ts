@@ -130,6 +130,7 @@ export const ILETILER = {
   dofTermini: 'DÖF termini açılış gününden önce olamaz.',
   ncrMrbKarari: 'MRB kararı verilmeden NCR kapatılamaz.',
   ncrOnayReferansi: 'Müşteri onaylı kararda onay referansı gerekli.',
+  ncrMiktari: 'Etkilenen miktar 0 ya da daha büyük, en çok üç ondalıklı bir sayı olmalı.',
   virTalebi: 'Müşteriye göndermek için talep edilen karar ve teknik gerekçe gerekli; tamirde tamir adımları da.',
   virKarari: 'Müşteri kararı işlenmeden VIR "Karar geldi" ya da "Kapalı" olamaz.',
   virMusteriBilgisi: 'Müşteri kararında müşteri yetkilisi ve onay tarihi gerekli.',
@@ -464,8 +465,14 @@ export function serbestBirakanNcrMi(kimlik: string, govde: Record<string, unknow
   return serbestBirakanMrb(govde) !== null;
 }
 
-// Uygunsuzluk kaydının stokta karantinaya alacağı parti anahtarı (229 a): açık NCR'nin lotu ya da iş emri. Aynı lot ve emirle
-// yapılan düzeltme yeniden istemez; kapalıdan yeniden açılan ister. Hangi partiye düştüğünü stok çözer.
+// Stoktan ne ayrılacağını belirleyen alanlardan biri değişti mi. "5", 5 ve "5,0" aynı miktardır; okunamayan yazıldığı gibi karşılaştırılır.
+const ayirmaMetni = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
+const miktarAnahtari = (v: unknown): string => (ncrMiktariOkunurMu(v) ? String(ncrKarantinaMiktari(v)) : `"${ayirmaMetni(v)}"`);
+export const ayirmaAlaniDegisti = (onceki: Readonly<Record<string, unknown>>, govde: Readonly<Record<string, unknown>>): boolean =>
+  ['lot', 'emir', 'parcaNo'].some((k) => ayirmaMetni(onceki[k]) !== ayirmaMetni(govde[k])) || miktarAnahtari(onceki.miktar) !== miktarAnahtari(govde.miktar);
+
+// Uygunsuzluk kaydının stokta karantinaya alacağı parti anahtarı (229 a): açık NCR'nin lotu ya da iş emri. Lot, emir, parça no ve miktarı
+// aynı kalan düzeltme yeniden istemez (5399); kapalıdan yeniden açılan ister. Hangi partiye düştüğünü stok çözer.
 export function karantinaIstegi(
   koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>,
 ): { lotNo: string | null; emirNo: string | null } | null {
@@ -474,22 +481,25 @@ export function karantinaIstegi(
   const anahtar = (g: Record<string, unknown>) => ({ lotNo: metin(g.lot) || null, emirNo: metin(g.emir) || null });
   const yeni = anahtar(govde);
   if (!acik(govde) || (yeni.lotNo === null && yeni.emirNo === null)) return null;
-  if (onceki !== null && acik(onceki)) {
-    const eski = anahtar(onceki);
-    if (eski.lotNo === yeni.lotNo && eski.emirNo === yeni.emirNo) return null;
-  }
-  return yeni;
+  return onceki !== null && acik(onceki) && !ayirmaAlaniDegisti(onceki, govde) ? null : yeni;
 }
 
-// KM-11 a (kart 1848): NCR'nin etkilenen miktarı karantinanın üst sınırıdır (stok miktarı biçimi, binde tam sayı). Boş, sıfır ya da
-// geçersizse null: bütün parti alınır.
-export function ncrKarantinaMiktari(v: unknown): bigint | null {
-  const m = /^(\d+)(?:\.(\d{1,3}))?$/.exec(String(v ?? '').trim().replace(',', '.'));
-  if (!m) return null;
-  const b = BigInt(m[1]!) * 1000n + BigInt((m[2] ?? '').padEnd(3, '0'));
-  return b > 0n ? b : null;
-}
 const MIKTAR_BICIMI = /^(\d+)(?:\.(\d{1,3}))?$/;
+const miktarMetni = (v: unknown): string => String(v ?? '').trim().replace(',', '.');
+export const ncrMiktariOkunurMu = (v: unknown): boolean => miktarMetni(v) === '' || MIKTAR_BICIMI.test(miktarMetni(v));
+// KM-11 a (kart 1848): NCR'nin etkilenen miktarı karantinanın üst sınırıdır (stok miktarı biçimi, binde tam sayı). Boşsa null: bütün parti
+// alınır. Sıfırda ve okunamayan miktarda hiç parça alınmaz (5399).
+export function ncrKarantinaMiktari(v: unknown): bigint | null {
+  const m = miktarMetni(v);
+  return m === '' ? null : MIKTAR_BICIMI.test(m) ? binde(m) : 0n;
+}
+// 5399: uygunsuzluğun stoktan daha ayıracağı. ayrilan: bu kaydın eşleşen lotlardan bugüne kadar ayırdığı; parça sonradan kullanılsa ya da
+// reddedilse de ayrılmış sayılır, yerine sağlam parça alınmaz. Miktar boşsa null (lotun hepsi); kayıt daha önce ayırdıysa boş miktar yenisini istemez.
+export function ayrilacakMiktar(miktar: unknown, ayrilan: bigint): bigint | null {
+  const istenen = ncrKarantinaMiktari(miktar);
+  if (istenen === null) return ayrilan > 0n ? 0n : null;
+  return istenen > ayrilan ? istenen - ayrilan : 0n;
+}
 // Stok miktarı en çok üç ondalıklıdır; binde birle sayılır.
 export const binde = (m: string): bigint => {
   const p = MIKTAR_BICIMI.exec(m.trim());
@@ -1695,6 +1705,9 @@ function ncrReddi(onceki: G | null, g: G): IcerikReddi | null {
   if ((kapaniyor || degisti(onceki, g, 'mrb')) && metin(g.mrb).includes('müşteri onaylı') && !doluMu(g.mrbGerekce)) {
     return { ileti: 'ncrOnayReferansi', alan: 'mrbGerekce' };
   }
+  // Eski kayıttaki okunamayan miktar not, durum ve kapanışta denetlenmez; stok yeniden aranacaksa denetlenir, yoksa parça ayrılmadan geçerdi.
+  const miktarYazildi = onceki === null || miktarAnahtari(onceki.miktar) !== miktarAnahtari(g.miktar);
+  if (!ncrMiktariOkunurMu(g.miktar) && (miktarYazildi || karantinaIstegi(UYGUNSUZLUK_KOLEKSIYONU, onceki, g) !== null)) return { ileti: 'ncrMiktari', alan: 'miktar' };
   return null;
 }
 

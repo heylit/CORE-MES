@@ -42,7 +42,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
-  HATALI_NCR_KAYNAGI, binde, bindeMetni, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
+  HATALI_NCR_KAYNAGI, binde, bindeMetni, ayrilacakMiktar, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { type AyirmaIletisi, ayirmaIletisi, ayirmaSoylenir, type EslesmemeNedeni } from './ayirma-iletisi-kurallar.ts';
@@ -299,7 +299,7 @@ async function kayitYaz(
   await dofKapaninca(db, koleksiyon, onceki, govde);
   await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, govde);
   const istek = karantinaIstegi(koleksiyon, onceki, govde);
-  const ayrilanlar = istek === null ? null : await karantinayaAl(db, kullanici.id, kimlik, govde, istek);
+  const ayrilanlar = istek === null ? [] : await karantinayaAl(db, kullanici.id, kimlik, govde, istek);
   const kapandi = koleksiyon === UYGUNSUZLUK_KOLEKSIYONU && kapanmisKayitMi(koleksiyon, govde) && !kapanmisKayitMi(koleksiyon, onceki);
   const uyari = serbestBirakmaIstegi(koleksiyon, onceki, govde)
     ? await karantinadanSerbestBirak(db, kullanici.id, kimlik, govde, karantinaHedefKonumId, serbestMiktarlar)
@@ -351,15 +351,18 @@ export const uygunsuzlukDurumlari = async (db: Db, kimlikler: readonly string[])
   (await sorgular.kayitGovdeleri(db, UYGUNSUZLUK_KOLEKSIYONU, kimlikler)).map(({ kimlik, govde }) => ({ no: ncrNo(kimlik, govde), acik: !kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, govde) }));
 
 // 229 a, KM-11 a (kart 1848): açık NCR'nin lotu ya da emri (ve parça nosu) stokta partiye uyarsa NCR'deki etkilenen miktar red olur,
-// partiler sırayla; miktar yoksa partinin bütün bakiyesi. Parça yerinde kalır (135); her hareket defterde NCR'ye bağlanır. Hiç parti
-// uymazsa stok değişmez. Kararı bekleyen müşteri iadesi zaten karantinadadır; onu yalnız giriş kararı çevirir (4892).
+// partiler sırayla; miktar yoksa partinin bütün bakiyesi. Kaydın uyan partilerden daha önce ayırdığı miktardan düşülür (5399). Parça yerinde
+// kalır (135); her hareket defterde NCR'ye bağlanır. Hiç parti uymazsa stok değişmez. Kararı bekleyen müşteri iadesi zaten karantinadadır;
+// onu yalnız giriş kararı çevirir (4892).
 async function karantinayaAl(
   db: Db, kisiId: number, kimlik: string, govde: Govde, istek: { lotNo: string | null; emirNo: string | null },
 ): Promise<number[]> {
   const { partiler, uretimEmriId } = await ncrPartileri(db, { ...istek, parcaNo: metinAlani(govde.parcaNo) });
   const fasonAdimlari = await fasonAdimlariniKilitle(db, partiler);
   await uygunsuzlukLotlariniKilitle(db, partiler, uretimEmriId);
-  let kalan = ncrKarantinaMiktari(govde.miktar);
+  // Defter kilitten sonra okunur: o arada verilen ilk parça kararının yazdığı da görülür.
+  const ayrilan = (await uygunsuzlukAyirmalari(db, await sorgular.karantinaHareketleri(db, kimlik))).filter((a) => partiler.includes(a.partiId)).reduce((t, a) => t + a.miktar, 0n);
+  let kalan = ayrilacakMiktar(govde.miktar, ayrilan);
   const yazilan: number[] = [];
   const iadeler = await iadeKarariBekleyenPartiler(db, partiler);
   for (const partiId of partiler.filter((p) => !iadeler.has(p))) {
@@ -370,7 +373,7 @@ async function karantinayaAl(
     for (const d of degisen) {
       await sorgular.karantinaYaz(db, kimlik, d.hareketId, kisiId);
       yazilan.push(d.hareketId);
-      if (kalan !== null) kalan -= ncrKarantinaMiktari(d.miktar) ?? 0n;
+      if (kalan !== null) kalan -= binde(d.miktar);
     }
   }
   for (const id of fasonAdimlari) await fasonDonusunuIsle(db, kisiId, id);
@@ -378,8 +381,8 @@ async function karantinayaAl(
 }
 
 // 5399: açık uygunsuzluk kaydedilince stoktan ne ayrıldığı. Stok yazıldıktan sonra aynı işlemde okunur, hiçbir şey yazmaz.
-// ayrilanlar: bu kayıtta yazılan hareketler; null ise lot stokta aranmadı.
-async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boolean, ayrilanlar: readonly number[] | null): Promise<AyirmaIletisi | null> {
+// ayrilanlar: bu kayıtta yazılan hareketler.
+async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boolean, ayrilanlar: readonly number[]): Promise<AyirmaIletisi | null> {
   const anahtar = { lotNo: metinAlani(govde.lot), emirNo: metinAlani(govde.emir), parcaNo: metinAlani(govde.parcaNo) };
   const { partiler: uyanlar, uretimEmriId } = await ncrPartileri(db, anahtar);
   const ayirmalar = await uygunsuzlukAyirmalari(db, await sorgular.karantinaHareketleri(db, kimlik));
@@ -393,14 +396,14 @@ async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boole
   const redler = await lotlarinRedPaylari(db, hepsi), kalanlar = await lotlardaKalan(db, partiler), iadeler = await iadeKarariBekleyenPartiler(db, partiler);
   const kirmizi = (partiId: number, kendi: boolean): bigint => topla((redler.get(partiId)?.paylar ?? []).filter((p) => (p.sahip === kimlik) === kendi));
   return ayirmaIletisi({
-    ilk, ...anahtar, miktar: govde.miktar, arandi: ayrilanlar !== null,
+    ilk, ...anahtar, miktar: govde.miktar,
     neden: uyan || (anahtar.lotNo === null && anahtar.emirNo === null) ? null : await eslesmemeNedeni(db, anahtar, uretimEmriId),
     emirTaninmadi: uyan && anahtar.emirNo !== null && uretimEmriId === null,
     parcaTaninmadi: uyan && anahtar.parcaNo !== null && (await malzemeNoKoddan(db, anahtar.parcaNo)) === null,
     lotlar: partiler.map((partiId) => {
       const lotun = ayirmalar.filter((a) => a.partiId === partiId), kalan = kalanlar.filter((k) => k.partiId === partiId);
       return {
-        ...basliklar.get(partiId)!, iade: iadeler.has(partiId), ayrilan: topla(lotun), simdi: lotun.filter((a) => ayrilanlar?.includes(a.hareketId)),
+        ...basliklar.get(partiId)!, iade: iadeler.has(partiId), ayrilan: topla(lotun), simdi: lotun.filter((a) => ayrilanlar.includes(a.hareketId)),
         kalan: kalan.filter((k) => k.miktar > 0n), yolda: kalan.reduce((t, k) => t + k.yolda, 0n), baskaKirmizi: kirmizi(partiId, false),
       };
     }),
