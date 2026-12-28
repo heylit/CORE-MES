@@ -15,7 +15,8 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     c, tamam, istek, yeniAdim, isEmirleriAc, temizle, planla, calismaOku, calismaKaydet, CANLIYA, govde, ortamAl, tip,
     makineler, makine, fasoncu, vardiyaNo, gun, ist, operatorler, kisitlariAc, kokpit, menuGeciken, emirBitisleri, canliAyni, firmaAyari, VARSAYILAN, VARDIYA_ARASI,
   } = kokpitCanliOrtami();
-  // Koşu saati planı değiştirmesin: gündüz vardiyası 18.00'de biter, sonrasında ilk iş ertesi güne düşer. Gün, motorun günü olarak kalır.
+  // Koşu saati planı değiştirmesin: gündüz vardiyası 18.00'de biter, sonrasında ilk iş ertesi güne düşer.
+  // saat-serbest: saat 10.00'a sabittir, yalnız gün gerçektir; motor planın ilk gününü kendi gerçek saatinden alır
   beforeEach(() => { mock.timers.setTime(Date.parse(`${tesisGunu(Date.now())}T10:00:00+03:00`)); });
 
   for (const [ad, uzak, yakin] of [['yakın terminli iş arkadaki tezgâhta', 'D', 'E'], ['yakın terminli iş öndeki tezgâhta', 'E', 'D']] as const) {
