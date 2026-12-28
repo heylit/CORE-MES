@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type EmirAilesi, emirAilesi } from './kol-emri.ts';
+import { type EmirAilesi, emirAilesi, paylaraBol } from './kol-emri.ts';
 import { emirlerinIsEmriIdleri, emirlerinKatildigi, kabulEdilenKaliteAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { bekleyenCevirmeler, binde, bindenMetin, type CevirmeKaynagi, type DonenPayi, enKotuKalite, RAFA_HEDEF_TURLERI, sayilmamisDonen } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -169,6 +169,21 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
       if (b.konumId === d.konumId) continue;
       const bitmis = d.emirler.includes(emirId) ? biten.get(b.konumId) ?? 0n : 0n;
       await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), art(b.pay - bitmis)));
+    }
+  }
+  // 5422: kalanı, işin bölünmeden önce üst işin adıyla bu istasyona teslim edilmiş parçasıdır; yerinde sayılır, sayımın hâli işin adıyla yazılır.
+  // Kardeşlerin ondan harcadığı düşülür, kendi adlarıyla getirdikleri üst işin payına girmez.
+  for (const statuId of ustler.length === 0 ? [] : new Set([d.statuId, null])) {
+    for (const b of (await sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, statuId, FASON_KALITELERI)).filter(lotlari(soy))) {
+      if (kalan === 0n) return miktar;
+      const paylar = await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: b.partiId, statuId, kaliteDurumu: b.kaliteDurumu }));
+      const al = enAz(kalan, binde(b.miktar) - binde(b.ayrilan), ustler.reduce((t, u) => t + (paylar.get(u) ?? 0n), 0n));
+      if (al <= 0n) continue;
+      const hedefKalite = enKotuKalite(d.kalite, b.kaliteDurumu);
+      if (statuId !== d.statuId || hedefKalite !== b.kaliteDurumu) {
+        await statuCevir(db, kisiId, { ...d, partiId: b.partiId!, kaynakStatuId: statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: al });
+      }
+      kalan -= al;
     }
   }
   return miktar;
