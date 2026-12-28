@@ -583,7 +583,8 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
     if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi);
-    if (sayilan > 0n) await alinandanYerineKoy(db, kisiId, t, sayilan);
+    // Hedefe yalnız alınan girmiştir; sayılanın fazlası kaynakta işin kendi eksisi kalır, gelecek parçasıyla kapanır.
+    if (sayilan > 0n) await alinandanYerineKoy(db, kisiId, t, sayilan < binde(miktar) ? sayilan : binde(miktar));
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
     await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
   });
