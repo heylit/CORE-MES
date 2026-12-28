@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Link, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Ayar, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
+import type { AyarEkrani } from '../../ortak/rota/ayar-ekranlari.ts';
 import { AyrilmaKorumasi, SayfaGezinmesi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { KaydedilmemisKorumasi, useKaydedilmemis } from './kaydedilmemis.tsx';
 import { sayiSiniri } from './AyarSatiri.tsx';
@@ -21,7 +23,7 @@ function GeriDugmesi() {
   return <button type="button" onClick={() => { void gezin(-1); }}>Geri</button>;
 }
 
-function ac(yazma?: (deger: unknown) => Response | Promise<Response>, { ayarlar = [ENLEM, DORT_GOZ], ilk = '/ayarlar' }: { ayarlar?: Ayar[]; ilk?: string } = {}) {
+function ac(yazma?: (deger: unknown) => Response | Promise<Response>, { ayarlar = [ENLEM, DORT_GOZ], ilk = '/ayarlar', ekranlar = [] }: { ayarlar?: Ayar[]; ilk?: string; ekranlar?: readonly AyarEkrani[] } = {}) {
   const yazilan: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek: { method?: string; body?: string } = {}) => {
     const yol = adres.replace('/api', '');
@@ -48,7 +50,7 @@ function ac(yazma?: (deger: unknown) => Response | Promise<Response>, { ayarlar 
           <Link to="/siparisler">Siparişler</Link>
           <GeriDugmesi />
           <Routes>
-            <Route path="/ayarlar" element={<SistemAyarlari ekranlar={[]} />} />
+            <Route path="/ayarlar" element={<SistemAyarlari ekranlar={ekranlar} />} />
             <Route path="*" element={<p>Başka sayfa</p>} />
           </Routes>
         </BrowserRouter>
@@ -269,6 +271,22 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     expect(screen.queryByRole('textbox', { name: SAAT.baslik })).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Sistem Ayarları' }));
     await screen.findByRole('textbox', { name: SAAT.baslik });
+  });
+
+  it('modül ekranı açılınca adrese konusunu yazar; aynı bölümde açık duran konular ve orada yazılan yerinde kalır', async () => {
+    const TERMIN: Ayar = { anahtar: 'satin-alma.erken-geliyor-gun', baslik: 'Erken geliyor', aciklama: 'A', tur: 'sayi', deger: 5, enAz: 0, enCok: 90, ondalik: 0 };
+    function Ekran() {
+      const [, yaz] = useSearchParams();
+      useEffect(() => { yaz({ alt: 'limitler' }); }, []);
+      return <p>Basamak ekranı</p>;
+    }
+    ac(undefined, { ayarlar: [TERMIN], ilk: '/ayarlar?bolum=satin-alma', ekranlar: [{ anahtar: 'satin-alma', baslik: 'Satın Alma', simge: 'truck', sira: 1, islem: 'ayarlar.yaz', ekran: Ekran }] });
+    const termin = () => screen.findByRole<HTMLInputElement>('textbox', { name: TERMIN.baslik });
+    fireEvent.change(await termin(), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Onay basamakları/ }));
+    await screen.findByText('Basamak ekranı');
+    await waitFor(() => { expect(window.location.search).toContain('konu=basamaklar'); });
+    expect((await termin()).value).toBe('7');
   });
 
   it('eski adres geçmişte iz bırakmaz: tek Geri önceki sayfaya döner', async () => {
