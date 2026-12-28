@@ -5,6 +5,7 @@ import type { BekleyenIs } from '#paylasilan/sozlesme/bekleyen-isler.ts';
 import type { ReworkOnerisi } from '#paylasilan/sozlesme/rework-onerisi.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { json, ornekDurum } from '../test-ortak.tsx';
+import type { YazilanReworkIsi } from '#paylasilan/sozlesme/is-acma.ts';
 import type { RrDurumu } from '../veri.ts';
 import type { KomutCevabi, useEmirKomutu } from './komut.ts';
 import { ReworkAdimi, ReworkSatirlari } from './ReworkAdimi.tsx';
@@ -35,7 +36,7 @@ function sartnameliSunucu(cevap: () => Response = () => json(404, { kod: 'BULUNA
   return yazilanlar;
 }
 
-function kur(cevaplar: KomutCevabi[]) {
+function kur(cevaplar: KomutCevabi[], ilk: YazilanReworkIsi | null = null) {
   sartnameliSunucu();
   const calistir = vi.fn<(ad: string, govde: Record<string, unknown>, basari?: string) => Promise<KomutCevabi>>();
   for (const c of cevaplar) calistir.mockResolvedValueOnce(c);
@@ -44,7 +45,7 @@ function kur(cevaplar: KomutCevabi[]) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
-      <ReworkAdimi acik kapat={kapat} durum={durum()} emir={{ id: '61', no: 'UE-0001', surum: 4 }} isEmriId={714} komut={komut} />
+      <ReworkAdimi acik kapat={kapat} durum={durum()} emir={{ id: '61', no: 'UE-0001', surum: 4 }} isEmriId={714} ilk={ilk} komut={komut} />
     </QueryClientProvider>,
   );
   return { calistir, kapat };
@@ -102,6 +103,15 @@ describe('Rework adımı penceresi', () => {
     fireEvent.click(gonder);
     await waitFor(() => { expect(kapat).toHaveBeenCalled(); });
     expect(calistir.mock.calls.map((c) => c[0])).toEqual(['emir-rework-adimi', 'emir-rework-sartname', 'emir-rework-sartname']);
+  });
+
+  it('işi yazılmış, makinesi seçilmemiş adım dolu açılır; yalnız makine seçilip kaydedilir', async () => {
+    const { calistir } = kur([{ tamam: true, sonuc: null, durum: yeniDurum(5) }], { ad: 'ORN çapak alma', operasyonTipiId: 21, ayarSuresiDk: null, birimSureDk: '2.50', aciklama: 'Çapı düşür' });
+    expect(await screen.findByDisplayValue('ORN çapak alma')).toBeTruthy();
+    expect([(screen.getByLabelText(/^Operasyon/) as HTMLSelectElement).value, (screen.getByLabelText('Birim dk') as HTMLInputElement).value]).toEqual(['21', '2,5']);
+    fireEvent.click(screen.getByRole('button', { name: 'Adımı kaydet, plana gönder' }));
+    await waitFor(() => { expect(calistir).toHaveBeenCalled(); });
+    expect(calistir.mock.calls[0]?.[1]).toMatchObject({ ad: 'ORN çapak alma', operasyonTipiId: '21', birimSureDk: '2.5', aciklama: 'Çapı düşür' });
   });
 
   it('operasyonsuz ve okunamayan sayı gönderilmez, hata alanın yanında yazar', async () => {
@@ -203,7 +213,7 @@ describe('5453 rework önerisinin onayı', () => {
   });
 
   it('K31: kalite öneriyi değiştirdiyse pencere açık kalır ve ileti yazar', async () => {
-    const { kapat } = oneriKur({}, {}, () => json(409, { kod: 'CAKISMA', mesaj: 'Öneri değişti; yeni hâlini görmek için pencereyi yenileyin.' }));
+    const { kapat } = oneriKur({}, {}, () => json(409, { kod: 'CAKISMA', mesaj: 'Öneri değişti; yeni hâlini görmek için pencereyi kapatıp yeniden açın.' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla ve aç' }));
     expect((await screen.findByText(/Öneri değişti/)).closest('[role="alert"]')).toBeTruthy();
     expect(kapat).not.toHaveBeenCalled();

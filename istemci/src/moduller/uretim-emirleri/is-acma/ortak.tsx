@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import type { BekleyenIs } from '#paylasilan/sozlesme/bekleyen-isler.ts';
-import type { IsAcmaAramaCevabi, IsAcmaCevabi } from '#paylasilan/sozlesme/is-acma.ts';
+import type { IsAcmaAramaCevabi, IsAcmaCevabi, YazilanReworkIsi } from '#paylasilan/sozlesme/is-acma.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { anahtarlar } from '../anahtarlar.ts';
@@ -15,7 +15,8 @@ export type IsAcmaTuru = 'yeni' | 'rework' | 'telafi' | 'ek';
 export interface IsAcmaYuvalari {
   yeniEmir?: (kapat: () => void) => ReactNode;
   ekAdim?: (g: { emirId: number; ilkYer: number | null; alt: HTMLElement | null; kapat: () => void }) => ReactNode;
-  reworkDoldur?: (g: { emirId: number; isEmriId: number; kapat: () => void }) => ReactNode;
+  // ilk: adıma önceden yazılmış iş; verilmezse form boş açılır.
+  reworkDoldur?: (g: { emirId: number; isEmriId: number; ilk?: YazilanReworkIsi | null; kapat: () => void }) => ReactNode;
   reworkOnayla?: (g: { is: BekleyenIs; kapat: () => void }) => ReactNode;
   // Aynı emri okuyan önbelleği yeniler.
   yenile?: () => void;

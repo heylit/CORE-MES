@@ -6,6 +6,7 @@ import { denemeIsaretliKimlikler } from '../../ayarlar/disari.ts';
 import { hurdaNedenleriniListele, SABIT_HURDA_KODLARI } from '../../durus-nedenleri/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { siparisiUyanSatirlar, siparisSatiriOzetleri } from '../../siparisler/disari.ts';
+import { REWORK_ADIMI } from '../hatali-parca.ts';
 import { calismaDurumu, ekAdimAcilisi, EMIR_YOK, gorunenDurum, reworkAcilisi, reworkAdimiEngeli, sayimIhlali } from '../kurallar.ts';
 import { acikAltPartiVar as altPartiVar, kolDurumu } from '../is-emri-servis.ts';
 import { SMARTES_EMRI_ILETISI } from '../smartes-kaynagi.ts';
@@ -58,9 +59,9 @@ export async function isAcmaDurumu(db: Db, emirId: number, siparisOkur: boolean)
       ...reworkAcilisi({ ...e, acikAltPartiVar: partiler.length > 0, smartesEngeli }, adimlar),
       adimlar: adimlar.filter((a) => !gizli.has(a.id)).map((a) => ({ isEmriId: a.id, opNo: a.opNo, ad: a.ad, engel: reworkAdimiEngeli(adimlar, a) })),
       nedenler: nedenler.filter((n) => n.aktif && !SABIT_HURDA_KODLARI.includes(n.kod)).map((n) => ({ kod: n.kod, ad: n.ad })),
-      kayitlar: (await isAcmaKayitlari(db, [emirId, ...acikIdler])).map((k) => ({
+      kayitlar: (await isAcmaKayitlari(db, [emirId, ...acikIdler], REWORK_ADIMI)).map((k) => ({
         id: k.id, adet: k.adet, opNo: k.opNo, opAd: k.opAd, neden: nedenAdi.get(k.hurdaNedeniId) ?? '', karar: k.karar,
-        hedefEmir: { id: k.hedefEmirId, emirNo: k.hedefEmirNo, surum: k.hedefSurum }, reworkIsEmriId: k.reworkIsEmriId, adimDolu: k.adimDolu, oneri: k.oneri,
+        hedefEmir: { id: k.hedefEmirId, emirNo: k.hedefEmirNo, surum: k.hedefSurum }, reworkIsEmriId: k.reworkIsEmriId, adimDolu: k.adimDolu, yazilanIs: k.yazilanIs, oneri: k.oneri,
       })),
     },
     ekAdim: ekAdimAcilisi(kolDurumu(e, isEmirleri, await altPartiVar(db, emirId)), partiler.length > 0, smartesEngeli),

@@ -7,7 +7,7 @@ import { BilgiListesi, CokSatir, Dugme, KayitHatasi, Pencere, useBildirim } from
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../../../ortak/veri/korumali-komut.ts';
 import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
-import { hataliAlanaGit, URETIM_EMIRLERI_ONBELLEGI } from '../../../uretim-emirleri/disari.ts';
+import { BEKLEYEN_ISLER_ONBELLEGI, hataliAlanaGit, URETIM_EMIRLERI_ONBELLEGI } from '../../../uretim-emirleri/disari.ts';
 import { anahtarlar, type RrDurumu } from '../veri.ts';
 import { useReworkFormu } from './ReworkFormu.tsx';
 
@@ -23,6 +23,13 @@ export function ReworkOnayi({ is, rework: r, oneri, durum, kapat }: { is: Bekley
   const [geri, geriYaz] = useState(false);
   const [neden, nedenYaz] = useState('');
   const [nedenHatasi, nedenHatasiYaz] = useState<string | null>(null);
+  // Öneri bu sırada değişmiş ya da geri çekilmiş olabilir: pencere yeniden açılınca yeni hâli gelsin. Emrin öteki okumaları pencere
+  // kapanınca yenilenir; önce yenilense pencereyi açan satır kalkar, ret okunamadan pencere kapanırdı.
+  const reddedildi = () => { void istemci.invalidateQueries({ queryKey: BEKLEYEN_ISLER_ONBELLEGI }); };
+  const vazgec = () => {
+    kapat();
+    if (onay.isError || geriVer.isError) void istemci.invalidateQueries({ queryKey: URETIM_EMIRLERI_ONBELLEGI });
+  };
   const bitti = () => {
     kapat();
     void istemci.invalidateQueries({ queryKey: URETIM_EMIRLERI_ONBELLEGI });
@@ -32,13 +39,15 @@ export function ReworkOnayi({ is, rework: r, oneri, durum, kapat }: { is: Bekley
     gonder: (g, deneme) => api.post<ReworkOnerisiOnaylaCevabi>(`/rework-onerileri/${String(oneri.id)}/onayla`, g, deneme),
     onSuccess: (c, g) => {
       bildir('tamam', `${c.hedefEmir.emirNo}: ${adet(is.adet)} için ${!c.isYazildi ? 'rework kararı verildi.' : g.adim.kaynak === null ? 'rework açıldı; makinesi ya da firması seçilince plana girer.' : 'rework açıldı, plana düştü.'}`);
-      if (c.uyari !== null) bildir('uyari', c.uyari);
+      if (c.uyari !== null) bildir('uyari', c.uyari, { sure: 15_000 });
       bitti();
     },
+    onError: reddedildi,
   });
   const geriVer = useKorumaliKomut<string, unknown>({
     gonder: (n, deneme) => api.post(`/rework-onerileri/${String(oneri.id)}/geri-ver`, { surum: oneri.surum, neden: n }, deneme),
     onSuccess: () => { bildir('tamam', `${is.emir.emirNo}: öneri kaliteye geri verildi; ${adet(is.adet)} yeniden karar bekliyor.`); bitti(); },
+    onError: reddedildi,
   });
   const mesgul = onay.isPending || geriVer.isPending;
   const hata = geri ? geriVer.error : onay.error;
@@ -67,7 +76,7 @@ export function ReworkOnayi({ is, rework: r, oneri, durum, kapat }: { is: Bekley
   const onerilen = [operasyon, oneri.aciklama].filter(Boolean).join(': ');
   return (
     <Pencere
-      acik kapat={kapat} baslik={`${is.emir.emirNo} rework önerisi`} tur="yan"
+      acik kapat={vazgec} baslik={`${is.emir.emirNo} rework önerisi`} tur="yan"
       alt={geri ? (
         <>
           <Dugme onClick={() => { kipSec(false); }} disabled={mesgul}>Vazgeç</Dugme>

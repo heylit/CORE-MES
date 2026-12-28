@@ -25,7 +25,7 @@ const YUVALAR: IsAcmaYuvalari = {
   yeniEmir: () => <label>Ürün <input /></label>,
   ekAdim: ({ emirId, ilkYer, alt }) => <p>{`Ek adım formu ${String(emirId)} yer ${String(ilkYer)}${alt === null ? '' : ' açık'}`}</p>,
   reworkOnayla: ({ is, kapat }) => <button type="button" onClick={kapat}>{`Onay penceresi ${is.emir.emirNo}`}</button>,
-  reworkDoldur: ({ emirId, isEmriId, kapat }) => <button type="button" onClick={kapat}>{`Doldur ${String(emirId)}/${String(isEmriId)}`}</button>,
+  reworkDoldur: ({ emirId, isEmriId, ilk, kapat }) => <button type="button" onClick={kapat}>{`Doldur ${String(emirId)}/${String(isEmriId)}${ilk == null ? '' : ` ${ilk.ad}`}`}</button>,
 };
 function Kutu({ ilk, emirId = null, ilkYer = null, yeni = true }: { ilk: IsAcmaTuru | null; emirId?: number | null; ilkYer?: number | null; yeni?: boolean }) {
   const [acik, acikYaz] = useState(true);
@@ -162,7 +162,7 @@ describe('5453 iş açma penceresi', () => {
   });
 
   it('karar bekleyen kayıt kaliteciyi kararına götürür; kararı rework olan boş adımı planlama doldurur', async () => {
-    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, oneri: null };
+    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, yazilanIs: null, oneri: null };
     const cevap = isAcmaCevabiYap({ rework: { kayitlar: [kayit, { ...kayit, id: 6, karar: 'rework', reworkIsEmriId: 92 }] } });
     sunucuKur(YAZAR, { 'GET /adimli-emirler/1/is-acma': durumUcu(cevap) });
     let p = await pencereAc({ ilk: 'rework', emirId: 1 });
@@ -182,8 +182,33 @@ describe('5453 iş açma penceresi', () => {
     expect(await screen.findByText('Adres /kalite-merkezi/hatali-parcalar?ac=5')).toBeTruthy();
   });
 
+  it('makinesi seçilmeden onaylanan rework boş görünmez; pencere yazılmış işle açılır', async () => {
+    const yazilanIs = { ad: 'ORN çapak alma', operasyonTipiId: 21, ayarSuresiDk: null, birimSureDk: '2.50', aciklama: null };
+    const kayit = { id: 6, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: 'rework' as const, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 92, adimDolu: false, yazilanIs, oneri: null };
+    sunucuKur(YAZAR, { 'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap({ rework: { kayitlar: [kayit] } })) });
+    const p = await pencereAc({ ilk: 'rework', emirId: 1 });
+    expect(await within(p).findByText(/ORN çapak alma\. Makinesi ya da firması seçilmedi/)).toBeTruthy();
+    expect(within(p).queryByText(/Rework adımı boş/)).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Makine ya da firma seç' }));
+    expect(await screen.findByRole('button', { name: 'Doldur 9/92 ORN çapak alma' })).toBeTruthy();
+  });
+
+  it('bekleyen işler okunamazsa öneri düğmesi nedenini söyler ve yeniden okur', async () => {
+    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, yazilanIs: null, oneri: 'bekliyor' as const };
+    let bozuk = true;
+    sunucuKur(YAZAR, {
+      'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap({ rework: { kayitlar: [kayit] } })),
+      'GET /adimli-emirler/bekleyen-isler': () => (bozuk ? json(500, { kod: 'SUNUCU', mesaj: 'Okunamadı.' }) : json(200, { isler: [bekleyenIsYap()] })),
+    });
+    const p = await pencereAc({ ilk: 'rework', emirId: 1 });
+    const dugme = await within(p).findByRole('button', { name: 'Öneri okunamadı, yeniden dene' });
+    bozuk = false;
+    fireEvent.click(dugme);
+    await waitFor(() => { expect((within(p).getByRole('button', { name: 'İncele ve onayla' }) as HTMLButtonElement).disabled).toBe(false); });
+  });
+
   it('kalitenin önerisi karar düğmesini kapatır; planlama onay penceresini buradan açar, imzadaki öneride düğme yoktur', async () => {
-    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, oneri: 'bekliyor' as const };
+    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, yazilanIs: null, oneri: 'bekliyor' as const };
     const cevap = isAcmaCevabiYap({ rework: { kayitlar: [kayit, { ...kayit, id: 6, oneri: 'imzada' }] } });
     const uclar = { 'GET /adimli-emirler/1/is-acma': durumUcu(cevap), 'GET /adimli-emirler/bekleyen-isler': () => json(200, { isler: [bekleyenIsYap()] }) };
     sunucuKur(YAZAR, uclar);
@@ -216,7 +241,7 @@ describe('5453 iş açma penceresi', () => {
   });
 
   it('bölünmüş emirde parti sorulur; iş seçilen partiye açılır', async () => {
-    const hatali = { id: 5, adet: 12, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 11, emirNo: 'ORN-1-P1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, oneri: null };
+    const hatali = { id: 5, adet: 12, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 11, emirNo: 'ORN-1-P1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, yazilanIs: null, oneri: null };
     const partiler = [{ id: 11, emirNo: 'ORN-1-P1', adet: 12, durum: 'planli' as const }, { id: 12, emirNo: 'ORN-1-P2', adet: 8, durum: 'basladi' as const }];
     sunucuKur(YAZAR, {
       'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap({ partiler, rework: { yol: 'parti', adimlar: [], kayitlar: [hatali] }, ekAdim: { yol: 'parti', engel: null } })),
@@ -272,7 +297,7 @@ describe('5453 iş açma penceresi', () => {
   });
 
   it('tek iş açabilen kişide o iş seçili gelir; çok kayıt kısaltılır, düğmeyle hepsi açılır', async () => {
-    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, oneri: null };
+    const kayit = { id: 5, adet: 2, opNo: 10, opAd: 'Tornalama', neden: 'Ölçü dışı', karar: null, hedefEmir: { id: 9, emirNo: 'ORN-1/1', surum: 2 }, reworkIsEmriId: 91, adimDolu: false, yazilanIs: null, oneri: null };
     sunucuKur(KALITE, { 'GET /adimli-emirler/1/is-acma': durumUcu(isAcmaCevabiYap({ rework: { kayitlar: [1, 2, 3, 4, 5].map((id) => ({ ...kayit, id })) } })) });
     const p = await pencereAc({ ilk: null, emirId: 1, yeni: false });
     expect(await screen.findByRole('dialog', { name: 'Rework aç' })).toBeTruthy();

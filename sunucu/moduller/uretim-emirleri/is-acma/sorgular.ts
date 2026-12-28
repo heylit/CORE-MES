@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { aramaSade, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
+import type { YazilanReworkIsi } from '#paylasilan/sozlesme/is-acma.ts';
 import type { EmirDurumu, HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { KAPALI } from '../sorgular/ortak/sorgular.ts';
 
@@ -31,14 +32,16 @@ export const isAcmaEmirleri = (db: Db, idler: readonly number[]): Promise<IsAcma
 
 export interface IsAcmaKaydi {
   id: number; adet: number; opNo: number; opAd: string; hurdaNedeniId: number; karar: HataliKarari | null;
-  hedefEmirId: number; hedefEmirNo: string; hedefSurum: number; reworkIsEmriId: number | null; adimDolu: boolean; oneri: 'imzada' | 'bekliyor' | null;
+  hedefEmirId: number; hedefEmirNo: string; hedefSurum: number; reworkIsEmriId: number | null; adimDolu: boolean; yazilanIs: YazilanReworkIsi | null; oneri: 'imzada' | 'bekliyor' | null;
 }
 // Karar bekleyenler ile rework kararı verilip adımı başlamamış olanlar. İptal ya da arşivdeki emirde adım doldurulamaz, kayıt gelmez.
-export const isAcmaKayitlari = (db: Db, emirler: readonly number[]): Promise<IsAcmaKaydi[]> =>
+export const isAcmaKayitlari = (db: Db, emirler: readonly number[], bosAdimAdi: string): Promise<IsAcmaKaydi[]> =>
   db.sorgu<IsAcmaKaydi>(
     `SELECT h.id, h.adet, i.op_no AS "opNo", i.ad AS "opAd", h.hurda_nedeni_id AS "hurdaNedeniId", h.karar,
             t.id AS "hedefEmirId", t.emir_no AS "hedefEmirNo", t.surum AS "hedefSurum", h.rework_is_emri_id AS "reworkIsEmriId",
             COALESCE(r.makine_id, r.kisi_id, r.fason_firma_id, r.istasyon_id) IS NOT NULL OR COALESCE(r.fason_firmasiz, false) AS "adimDolu",
+            CASE WHEN h.karar = 'rework' AND r.ad <> $2 THEN json_build_object('ad', r.ad, 'operasyonTipiId', r.operasyon_tipi_id, 'ayarSuresiDk', r.ayar_suresi_dk::text,
+              'birimSureDk', r.birim_sure_dk::text, 'aciklama', r.ek_aciklama) END AS "yazilanIs",
             (SELECT o.durum FROM uretim_emirleri_rework_onerisi o WHERE o.hatali_kaydi_id = h.id AND o.durum IN ('imzada', 'bekliyor')) AS oneri
        FROM uretim_emirleri_hatali_kaydi h
        JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
@@ -46,4 +49,4 @@ export const isAcmaKayitlari = (db: Db, emirler: readonly number[]): Promise<IsA
        LEFT JOIN uretim_emirleri_is_emri r ON r.id = h.rework_is_emri_id
       WHERE h.iptal_zamani IS NULL AND (h.uretim_emri_id = ANY($1::int[]) OR h.hedef_emir_id = ANY($1::int[]))
         AND NOT t.arsiv AND t.durum <> 'iptal' AND (h.karar IS NULL OR (h.karar = 'rework' AND r.durum = 'bekliyor'))
-      ORDER BY h.karar NULLS LAST, h.zaman, h.id`, [[...emirler]]);
+      ORDER BY h.karar NULLS LAST, h.zaman, h.id`, [[...emirler], bosAdimAdi]);

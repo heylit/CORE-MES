@@ -20,6 +20,7 @@ function OneriDugmesi({ hataliKaydiId, yuva }: { hataliKaydiId: number; yuva: No
   const { sorgu } = useBekleyenIsler();
   const [acilan, acilanYaz] = useState<BekleyenIs | null>(null);
   const is = sorgu.data?.isler.find((i) => i.tur === 'oneri' && i.rework?.hataliKaydiId === hataliKaydiId);
+  if (is === undefined && sorgu.isError) return <Dugme simge="rotate" yukleniyor={sorgu.isFetching} onClick={() => { void sorgu.refetch(); }}>Öneri okunamadı, yeniden dene</Dugme>;
   return (
     <>
       <Dugme simge="check" disabled={is === undefined} onClick={() => { if (is !== undefined) acilanYaz(is); }}>İncele ve onayla</Dugme>
@@ -61,13 +62,14 @@ export function ReworkKayitlari({ kayitlar, yuvalar }: { kayitlar: readonly Kayi
         if (k.adimDolu) return <Bant key={k.id} ton="tamam" rol="note">{adetMetni(k.adet)} için rework açıldı ({k.hedefEmir.emirNo}, {yer}); başlamayı bekliyor.</Bant>;
         const doldurur = k.reworkIsEmriId !== null && y.var('uretim-emirleri.adim-yaz') && yuvalar.reworkDoldur !== undefined;
         return (
-          <Bant key={k.id} ton="bilgi" rol="note" eylem={doldurur ? <Dugme simge="wrench" onClick={() => { dolanYaz(k); }}>Rework adımını doldur</Dugme> : undefined}>
-            Kalite {adetMetni(k.adet)} için rework dedi ({k.hedefEmir.emirNo}, {yer}). Rework adımı boş; planlama doldurunca plana düşer.
+          <Bant key={k.id} ton="bilgi" rol="note" eylem={doldurur ? <Dugme simge="wrench" onClick={() => { dolanYaz(k); }}>{k.yazilanIs === null ? 'Rework adımını doldur' : 'Makine ya da firma seç'}</Dugme> : undefined}>
+            {k.yazilanIs === null ? `Kalite ${adetMetni(k.adet)} için rework dedi (${k.hedefEmir.emirNo}, ${yer}). Rework adımı boş; planlama doldurunca plana düşer.`
+              : `${adetMetni(k.adet)} için rework açıldı (${k.hedefEmir.emirNo}, ${yer}): ${k.yazilanIs.ad}. Makinesi ya da firması seçilmedi; seçilince plana düşer.`}
           </Bant>
         );
       })}
       {gizli > 0 && <div><Dugme onClick={() => { hepsiYaz(true); }}>{String(gizli)} kayıt daha</Dugme></div>}
-      {dolan !== null && dolan.reworkIsEmriId !== null && yuvalar.reworkDoldur?.({ emirId: dolan.hedefEmir.id, isEmriId: dolan.reworkIsEmriId, kapat: () => { dolanYaz(null); } })}
+      {dolan !== null && dolan.reworkIsEmriId !== null && yuvalar.reworkDoldur?.({ emirId: dolan.hedefEmir.id, isEmriId: dolan.reworkIsEmriId, ilk: dolan.yazilanIs, kapat: () => { dolanYaz(null); } })}
     </>
   );
 }

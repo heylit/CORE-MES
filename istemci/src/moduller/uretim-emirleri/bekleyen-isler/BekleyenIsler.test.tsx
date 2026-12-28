@@ -69,6 +69,19 @@ describe('5453 bekleyen işler', () => {
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ adet: 3, neden: 'Stoktan verildi' });
   });
 
+  it('"Gerekmiyor" reddedilince pencere iletiyle açık kalır, arkadaki liste yenilenir', async () => {
+    const mesaj = 'Eksik adet bu sırada değişti; pencereyi kapatıp yeniden bakın.';
+    const istekler = kur([telafiIsiYap()], { uclar: { 'POST /adimli-emirler/2/telafi-gerekmiyor': () => json(409, { kod: 'CAKISMA', mesaj }) } });
+    fireEvent.click((await satir('ORN-2')).getByRole('button', { name: 'Gerekmiyor' }));
+    const p = await screen.findByRole('dialog', { name: 'ORN-2: telafi gerekmiyor' });
+    const okuma = () => istekler.filter((i) => i.yontem === 'GET' && i.yol.includes('bekleyen-isler')).length;
+    const once = okuma();
+    fireEvent.change(within(p).getByLabelText(/^Nedeni/), { target: { value: 'Stoktan verildi' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Listeden kaldır' }));
+    expect(await within(p).findByText(mesaj)).toBeTruthy();
+    await waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
+  });
+
   it('boş ve okunamayan liste ne olduğunu söyler', async () => {
     kur([]);
     expect(await screen.findByText('Bekleyen rework ya da telafi yok')).toBeTruthy();

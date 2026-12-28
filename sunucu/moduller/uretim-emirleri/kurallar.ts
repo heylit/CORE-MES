@@ -687,7 +687,7 @@ export const TELAFI_ROTASIZ = 'Kaynak emrin rotası yok; telafi emri aynı rotay
 export const TELAFI_ROTA_YURURLUKTE_DEGIL = 'Kaynak emrin rotasının yürürlükte revizyonu yok; önce rotayı yürürlüğe alın.';
 export const TELAFI_SMARTES = 'Emri SmartES yönetiyor; telafisi CORE\'da açılmaz. Eksiği için SmartES\'te emir açın ya da emri CORE\'a devralın.';
 export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
-export const TELAFI_EKSIK_DEGISTI = 'Eksik adet bu sırada değişti; listeyi yenileyip yeniden bakın.';
+export const TELAFI_EKSIK_DEGISTI = 'Eksik adet bu sırada değişti; pencereyi kapatıp yeniden bakın.';
 export const TELAFI_VAZGECIS_ACILDI = 'Vazgeçilen adedin telafi emri açıldı.';
 export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
@@ -3173,8 +3173,8 @@ export const HATALI_TESLIM_KARARLI = 'Bu kaydın kararı verilmiş; kaliteye tes
 export const HATALI_KURULDA = 'Kararı kurul imzasında; imzalar bitene ya da karar geri çekilene dek değişmez.';
 export const HATALI_ONERIDE = 'Rework önerisi planlama onayını bekliyor. Önce rework önerisini geri çekin.';
 export const ONERI_YOK = 'Rework önerisi bulunamadı.';
-export const ONERI_KAPANDI = 'Bu rework önerisi artık beklemiyor; listeyi yenileyin.';
-export const ONERI_DEGISTI = 'Öneri değişti; yeni hâlini görmek için pencereyi yenileyin.';
+export const ONERI_KAPANDI = 'Bu rework önerisi artık beklemiyor; pencereyi kapatıp listeye bakın.';
+export const ONERI_DEGISTI = 'Öneri değişti; yeni hâlini görmek için pencereyi kapatıp yeniden açın.';
 export const ONERI_ARSIV_NEDENI = 'Emir arşivlendi.';
 export const ONERI_IPTAL_NEDENI = 'Emir iptal edildi.';
 // Onay, geri verme ve geri çekme ekranda görülen, hâlâ bekleyen öneriye yazılır.

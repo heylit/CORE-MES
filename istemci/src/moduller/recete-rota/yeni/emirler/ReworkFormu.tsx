@@ -13,8 +13,8 @@ const TEKRAR_KATEGORISI = 'TKR';
 const DIGER = 'diger';
 const SURE = /^\d{1,6}(\.\d{1,4})?$/;
 
-// Kalitenin önerdiği iş; planlama değiştirebilir.
-export interface OnerilenIs { sartnameId: number | null; operasyonTipiId: number | null; aciklama: string | null }
+// Kalitenin önerdiği ya da adıma önceden yazılmış iş; planlama değiştirebilir.
+export interface OnerilenIs { sartnameId: number | null; operasyonTipiId: number | null; aciklama: string | null; ad?: string; ayarSuresiDk?: string | null; birimSureDk?: string | null }
 export interface ReworkGirdisi {
   ad: string; operasyonTipiId: string; kaynak: { tur: 'fason' | 'makine'; id: string } | null;
   ayarSuresiDk: string | null; birimSureDk: string | null; terminGun: string; aciklama: string;
@@ -35,9 +35,11 @@ interface Form {
   aciklama: string;
   degerler: Record<string, string | boolean | string[]>;
 }
+// "5.00" ekranda 5, "2.50" 2,5 okunur.
+const sureYazisi = (s: string | null | undefined): string => (s === null || s === undefined ? '' : String(Number(s)).replace('.', ','));
 const ilkForm = (o: OnerilenIs | null): Form => ({
-  sablon: o === null || o.sartnameId === null ? '' : String(o.sartnameId), ad: null, opId: o === null || o.operasyonTipiId === null ? '' : String(o.operasyonTipiId),
-  kaynak: 'ic', makineId: '', firmaId: '', ayar: '', birim: '', termin: '', aciklama: o?.aciklama ?? '', degerler: {},
+  sablon: o === null || o.sartnameId === null ? '' : String(o.sartnameId), ad: o?.ad ?? null, opId: o === null || o.operasyonTipiId === null ? '' : String(o.operasyonTipiId),
+  kaynak: 'ic', makineId: '', firmaId: '', ayar: sureYazisi(o?.ayarSuresiDk), birim: sureYazisi(o?.birimSureDk), termin: '', aciklama: o?.aciklama ?? '', degerler: {},
 });
 
 // Ekrandaki ham alan şartname değerine çevrilir; boş alan null (sıfır uydurulmaz), okunamayan sayı undefined (gönderilmez).

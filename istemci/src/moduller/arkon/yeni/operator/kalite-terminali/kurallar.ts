@@ -120,7 +120,9 @@ export function ogeOzeti(o: KuyrukOgesi): OgeOzeti {
   }
   if (o.tur === 'hatali') {
     const k = o.kayit;
+    const neden = k.oneri?.durum === 'geri_verildi' ? k.oneri.kapanis?.neden : null;
     return {
+      ...(neden === null || neden === undefined ? {} : { kapsam: `Planlama rework önerisini geri verdi: ${neden}` }),
       baslik: `${k.uretimEmri.emirNo} · OP${String(k.isEmri.opNo)} · ${String(k.adet)} hatalı`, alt: `${k.uretimEmri.parcaNo} · ${k.kisi.ad ?? ''}${k.aciklama ? ` · ${k.aciklama}` : ''}`,
       satirlar: [{ ad: 'Hatalı', deger: String(k.adet), ton: 'kotu' }, { ad: 'Neden', deger: k.hurdaNedeni.ad, ton: 'kotu' }, { ad: 'Ana emir', deger: k.hedefEmir.emirNo }],
     };

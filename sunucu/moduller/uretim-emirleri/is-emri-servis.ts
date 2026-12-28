@@ -3292,8 +3292,9 @@ export async function reworkAdimiYaz(db: Db, kullanici: Kullanici, emirId: numbe
   girdiDenetle([girdi]);
   // Rework aynı adımı yeniden işler: bağlama (çevrimde parça) ve adım sonrası bekleme adımınki kalır (3814 a, 4366).
   await bekleyeniGuncelle(db, adim.id, {
-    ...(await yaziyaCevir(db, girdi, adim.sira, await tipKimlikleri(db))), tur: 'rework', ekAciklama: r.aciklama ?? adim.ekAciklama, cevrimdeParca: adim.cevrimdeParca, beklemeDk: adim.beklemeDk,
+    ...(await yaziyaCevir(db, girdi, adim.sira, await tipKimlikleri(db))), tur: 'rework', cevrimdeParca: adim.cevrimdeParca, beklemeDk: adim.beklemeDk,
   });
+  await s.isEmriEkAciklamasiYaz(db, adim.id, r.aciklama ?? null);
   if ((await s.surumArtir(db, emirId, e.surum)) === null) throw eskiSurum();
   await siradakiIstasyonuYaz(db, emirId);
   await isEmirleriDegistiBildir(db, { uretimEmriId: emirId, kisiId });

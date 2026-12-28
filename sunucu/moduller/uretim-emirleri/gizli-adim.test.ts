@@ -47,7 +47,7 @@ describe('kalite kararı bekleyen rework adımı görünmez (gerçek PostgreSQL)
       assert.deepEqual(await gizliler(x.hedef), x.gizli);
       const [id, ist] = [x.hedef, (await o().sahip.sorgu<{ id: number; kod: string }>('SELECT id, kod FROM istasyon ORDER BY id'))];
       const yollar = [
-        `/adimli-emirler/${id}`, '/adimli-emirler', `/adimli-emirler/${id}/refakat-karti`, `/adimli-emirler/hazirlik-ozeti?emirler=${id}`, `/adimli-emirler/${id}/adet-onizleme?adet=12`,
+        `/adimli-emirler/${id}`, `/markalama/emirler/${id}/operasyonlar`, '/adimli-emirler', `/adimli-emirler/${id}/refakat-karti`, `/adimli-emirler/hazirlik-ozeti?emirler=${id}`, `/adimli-emirler/${id}/adet-onizleme?adet=12`,
         '/adimli-emirler/elle-hareket/secenekler', `/hazirlik-matrisi?projeId=${projeId()}`, `/istasyonlar/acik-isler?idler=${ist.map((i) => i.id).join()}`,
         '/plan', '/plan/planlama-kaynagi', '/plan/planlanabilirlik', '/plan/planlama-calismasi', '/arkon/belgeler/pkgs', `/akis/emirler/${id}`, `/smartes/sayilar/${id}`, `/smartes/emir-durumlari?emir=${id}`,
         ...ist.map((i) => `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${i.id}`),
@@ -57,6 +57,8 @@ describe('kalite kararı bekleyen rework adımı görünmez (gerçek PostgreSQL)
         assert.equal(c.durum, 200, `${y} ${JSON.stringify(c.govde)}`);
         for (const g of x.gizli) assert.doesNotMatch(JSON.stringify(c.govde), new RegExp(`\\b${g}\\b`), y);
       }
+      const mark = await istek<{ operasyonlar: { opNo: number }[] }>('bakan', 'GET', `/markalama/emirler/${id}/operasyonlar`);
+      assert.equal(mark.govde.operasyonlar.length, x.hepsi.length - x.gizli.length, 'markalama işlem listesi');
       // İş açma penceresi kararı bekleyen kaydı adımının kimliğiyle taşır; adım listesinde o adım yoktur.
       const acma = await istek<{ rework: { adimlar: { isEmriId: number }[] } }>('bakan', 'GET', `/adimli-emirler/${id}/is-acma`);
       assert.deepEqual(acma.govde.rework.adimlar.map((a) => a.isEmriId).filter((a) => x.gizli.includes(a)), []);

@@ -46,6 +46,8 @@ function Gerekmiyor({ is, kapat }: { is: BekleyenIs; kapat: () => void }) {
       kapat();
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
     },
+    // Eksik bu sırada değişmiş olabilir: pencere kapanınca satır yeni hâliyle durur.
+    onError: () => { void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenIsler }); },
   });
   const gonder = () => {
     if (neden.trim() === '') { eksikYaz(true); hataliAlanaGit(kok.current); return; }

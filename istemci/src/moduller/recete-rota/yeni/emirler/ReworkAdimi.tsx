@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { YazilanReworkIsi } from '#paylasilan/sozlesme/is-acma.ts';
 import type { HataliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, KayitHatasi, Pencere } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -15,11 +16,12 @@ interface Ozellikler {
   durum: RrDurumu;
   emir: { id: string; no: string; surum: number };
   isEmriId: number;
+  ilk?: YazilanReworkIsi | null | undefined;
   komut: ReturnType<typeof useEmirKomutu>;
 }
 
-export function ReworkAdimi({ acik, kapat, durum, emir, isEmriId, komut }: Ozellikler) {
-  const form = useReworkFormu(durum);
+export function ReworkAdimi({ acik, kapat, durum, emir, isEmriId, ilk = null, komut }: Ozellikler) {
+  const form = useReworkFormu(durum, ilk === null ? null : { sartnameId: null, ...ilk });
   // Adım yazıldı, şartname yazılamadıysa yeniden denemede yalnız şartname gider (adım ikinci kez yazılsa eski sürümle reddedilirdi).
   const [kayitli, setKayitli] = useState<{ surum: number | null } | null>(null);
   const kapatVeSifirla = () => { form.sifirla(); setKayitli(null); kapat(); };

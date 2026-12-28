@@ -90,6 +90,8 @@ describe('rework önerisi ve planlama onayı (gerçek PostgreSQL)', () => {
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       assert.deepEqual([c.govde.oneri.durum, c.govde.oneri.kapanis?.kisi.ad], ['acildi', 'Deneme planlama_proje']);
       assert.deepEqual(await hal(x.id), await hal(r.id));
+      const acilan = await o().sahip.tek<{ ek_aciklama: string | null }>('SELECT ek_aciklama FROM uretim_emirleri_is_emri WHERE id = (SELECT rework_is_emri_id FROM uretim_emirleri_hatali_kaydi WHERE id = $1)', [h.kayitId]);
+      assert.equal(acilan!.ek_aciklama, 'ORN çapak', 'planlamanın açıklaması adımda durur');
       assert.equal(await kisiAdi(h.kayitId), 'kalite', 'karar önerenindir');
       const ncr = await o().sahip.tek<{ n: number }>(
         "SELECT count(*)::int AS n FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = (SELECT ncr_kimlik FROM uretim_emirleri_hatali_kaydi WHERE id = $1)", [h.kayitId]);
@@ -189,6 +191,17 @@ describe('rework önerisi ve planlama onayı (gerçek PostgreSQL)', () => {
     const i = await istek('planlama_proje', 'POST', `/adimli-emirler/${kol.hedefEmir.id}/iptal`, { surum: await surum(kol.hedefEmir.id) });
     assert.equal(i.durum, 200, JSON.stringify(i.govde));
     assert.deepEqual(await oneriler(kol.kayitId), [{ durum: 'dustu', neden: 'Emir iptal edildi.' }]);
+  });
+
+  test('K21: alt emirleriyle iptalde de öneri düşer, onay bildirimi kapanır', async () => {
+    const { id } = await ikinciAdimda();
+    const h = await hatali(id, 2);
+    const oneri = await oner(h.kayitId);
+    const c = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${h.hedefEmir.id}/iptal`, { surum: await surum(h.hedefEmir.id), altlariyla: true, altEmirIdleri: [] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await oneriler(h.kayitId), [{ durum: 'dustu', neden: 'Emir iptal edildi.' }]);
+    const acik = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'uretim-emirleri.rework-onay-bekliyor' AND yapildi IS NULL AND tekil_anahtar LIKE $1", [`%:${String(oneri.id)}%`]);
+    assert.equal(acik!.n, 0);
   });
 
   test('K22, K23: öneri beklerken kayıt geri alınmaz ve başka karar yazılmaz; geri çekilince ikisi de açılır', async () => {
