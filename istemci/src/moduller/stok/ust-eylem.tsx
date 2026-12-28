@@ -34,7 +34,7 @@ import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, type PanelIstemi, type PanelTeslimi } from './panel-olayi.ts';
 import { baglantiylaGidildi, OkutPenceresiniKapat } from './panelden-git.ts';
 import { adetMiktari } from './adet-miktari.ts';
-import { adetMetni, adetSayisi, girdiOlcusu } from './parca-adedi.ts';
+import { adetMetni, adetSayisi, girdiOlcusu, stokMiktari, type Olcu } from './parca-adedi.ts';
 import { PanelMalKabul } from './PanelMalKabul.tsx';
 import { PanelSevk } from './PanelSevk.tsx';
 import { SepetBolmesi, SepetIkonu, useTasimaSepeti } from './TasimaSepeti.tsx';
@@ -788,7 +788,7 @@ function Gonderdiklerim({ gonderilen }: { gonderilen: readonly Teslim[] }) {
   );
 }
 
-const hataliNotu = (h: { ad: string; miktar: string }): string => `${miktarMetni(h.miktar)} hatalı: yalnız ${h.ad}`;
+const hataliNotu = (h: { ad: string; miktar: string }, x: Olcu): string => `${adetSayisi(h.miktar, { birAdet: x.birAdet })} hatalı: yalnız ${h.ad}`;
 function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null; buradaki: number | null; teslim: PanelTeslimi | null }) {
   const araStok = useAraStok();
   // Depodan gönderim depo işlemidir (stok.transfer); sunucu da denetler.
@@ -888,12 +888,13 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
   const adimEksik = emreMi && adim === null && (emir === '' || (emirAdimlari.data?.adimlar.length ?? 1) > 0);
   const sonrakiOpNo = secili?.kapaliIs ? secili.sonraki?.opNo ?? null : null;
   const oneri = emirAdimlari.data ? onerilenAdim(emirAdimlari.data.adimlar, sonrakiOpNo) : null;
-  const giden = secili && miktarGirdisi(miktar);
+  const olcu: Olcu = { birAdet: secili?.birAdet };
+  const giden = secili && stokMiktari(miktar, enCokGiden!, olcu);
   const kontrol = useKontrol({ baslik: 'Gönderiyor musun?', dugme: emreMi ? 'Etiket bas ve teslim et' : 'Teslim et', isler: !gonderilebilir || adimEksik ? [] : [{
     anahtar: `f${satirAnahtari(secili)}`, ad: kaliteliAd(secili), imza: secili.miktar,
     is: emreMi && emir !== '' ? isMetni({ emirNo: emirAdimlari.data?.emirNo, urunAd: adim ? `OP ${adim.opNo}` : null }) : secili.emirNo ?? null,
-    engel: hatalilar.length > 0 && Number(giden) > Number(enCokGiden) ? `En çok ${miktarMetni(enCokGiden)} gönderilir. ${hatalilar.map(hataliNotu).join(', ')}.` : null,
-    miktar: miktarMetni(giden!), nereden: yerAdi(kutu, kaynakYeri), nereye: yerAdi(kutu, hedefYeri, sonYerler), not: alici ? ELDEN_NOTU(alici.ad) : null,
+    engel: hatalilar.length > 0 && Number(giden) > Number(enCokGiden) ? `En çok ${adetSayisi(enCokGiden!, olcu)} gönderilir. ${hatalilar.map((h) => hataliNotu(h, olcu)).join(', ')}.` : null,
+    miktar: adetSayisi(giden!, olcu), nereden: yerAdi(kutu, kaynakYeri), nereye: yerAdi(kutu, hedefYeri, sonYerler), not: alici ? ELDEN_NOTU(alici.ad) : null,
     yaz: (kaynakKimligi) => gonder.komut.mutateAsync({
       malzemeId: secili.malzemeId, miktar: giden!, partiId: secili.partiId, statuId: secili.statuId,
       // 4494 D1: satır emirliyse (partinin emri ya da 4481 D2 rezerv payı) gönderim o emirle; sepet ekranıyla aynı kural.
@@ -926,8 +927,8 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
                 deger: String(i),
                 // 4660 (kart 2, b): başlık malzeme; altta biten adım ve hangi ürün için.
                 baslik: s.ad ?? s.kod ?? `#${s.malzemeId}`,
-                alt: [araStok(s.statuId)?.rozet ?? (s.hatali !== undefined && Number(s.miktar) === 0 ? null : 'Serbest'), ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), kaliteAdi(s.kaliteDurumu), s.partiEtiketi, lottaYazili(s) ? null : s.emirNo, ...(s.hatali ?? []).map(hataliNotu)].filter(Boolean).join(' · ') || null,
-                sag: miktarMetni(s.miktar),
+                alt: [araStok(s.statuId)?.rozet ?? (s.hatali !== undefined && Number(s.miktar) === 0 ? null : 'Serbest'), ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), kaliteAdi(s.kaliteDurumu), s.partiEtiketi, lottaYazili(s) ? null : s.emirNo, ...(s.hatali ?? []).map((h) => hataliNotu(h, s))].filter(Boolean).join(' · ') || null,
+                sag: adetSayisi(s.miktar, { birAdet: s.birAdet }),
               }))}
               deger={satir}
               sec={(v) => {
@@ -947,7 +948,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
       {secili?.kapaliIs && <p className="tc-stok-bilgi" role="status">{kapaliIsNotu(secili)}</p>}
       {hatalilar.map((h) => (
         <p key={h.istasyonId} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">
-          <Simge ad="alert" /> {hataliNotu(h)}; kaliteye oradan teslim edilir.
+          <Simge ad="alert" /> {hataliNotu(h, olcu)}; kaliteye oradan teslim edilir.
           {hedef !== yerDegeri({ istasyonId: h.istasyonId }) && <Dugme onClick={() => hataliHedefi(h.istasyonId)}>Hedef yap</Dugme>}
         </p>
       ))}
@@ -980,8 +981,8 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
         </>
       )}
       <div className="tc-stok-iki">
-        <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required
-          ipucu={secili ? hatalilar.length > 0 ? `Buradan ${hedefYeri === null ? '' : 'bu yere '}en çok ${miktarMetni(enCokGiden)} gönderilir; statü değişmez.` : `Burada ${miktarMetni(secili.miktar)} var; statü değişmez.` : undefined} />
+        <Girdi etiket={olcu.birAdet === undefined ? 'Miktar' : 'Miktar (adet)'} inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required
+          ipucu={secili ? hatalilar.length > 0 ? `Buradan ${hedefYeri === null ? '' : 'bu yere '}en çok ${adetSayisi(enCokGiden!, olcu)} gönderilir; statü değişmez.` : `Burada ${adetSayisi(secili.miktar, olcu)} var; statü değişmez.` : undefined} />
         <OkutSecici etiket="Nereye" bos="Hedef seçin" secenekler={hedefler} deger={hedef} sec={hedefSec} />
       </div>
       {alici && hedefGecerli && <p className="tc-stok-bilgi" role="status">{ELDEN_NOTU(alici.ad)}</p>}

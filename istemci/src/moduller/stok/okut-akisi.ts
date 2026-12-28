@@ -137,7 +137,7 @@ function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.satirlar.length === 0) return `${yerAdi(c.yer)} yerinde serbest stok yok.`;
   if (!c.satirlar.some(teslimeUygun)) return ALINMAZ_ILETISI(yerAdi(c.yer), c.satirlar);
   return c.satirlar.map((s) => ({
-    malzemeId: s.malzemeId, malzemeAd: s.ad ?? s.kod ?? `Malzeme #${s.malzemeId}`, birim: null, yer: c.yer, partiId: s.partiId, partiEtiketi: s.partiEtiketi, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, miktar: s.miktar,
+    malzemeId: s.malzemeId, malzemeAd: s.ad ?? s.kod ?? `Malzeme #${s.malzemeId}`, birim: null, yer: c.yer, partiId: s.partiId, partiEtiketi: s.partiEtiketi, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, miktar: s.miktar, birAdet: s.birAdet,
   }));
 }
 

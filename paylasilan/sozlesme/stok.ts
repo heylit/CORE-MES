@@ -2193,7 +2193,7 @@ export const yerdekiStokCevabi = z.object({
     malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(),
     statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi,
     // 4494 D1: satırın emri (partiden ya da 4481 D2 rezerv payından); gönderim bununla yapılır.
-    uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(), kapaliIs: kapaliIs.optional(),
+    uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(), kapaliIs: kapaliIs.optional(), birAdet: z.number().positive().optional(),
     // 5427: satırdaki hatalı pay, ayrıldığı istasyon başına; miktarın dışındadır ve yalnız o istasyona gönderilir. Kendi istasyonunda gelmez.
     hatali: z.array(z.object({ istasyonId: z.number().int(), ad: z.string(), miktar: ondalikMetinSemasi })).optional(),
   })),

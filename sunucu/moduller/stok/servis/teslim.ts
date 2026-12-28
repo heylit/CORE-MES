@@ -1135,14 +1135,13 @@ export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promis
   const istasyonAdi = await istasyonAdlari(db, [...new Set(b.flatMap((x) => donebilen(x).map((h) => h.istasyonId!)))]);
   const kartlar = await malzemeOzetleri(db, [...new Set(b.map((x) => x.malzemeId))]);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
-  return {
-    satirlar: b.filter((x) => binde(x.miktar) > 0n || donebilen(x).length > 0).map((x) => {
-      const m = kartlar.get(x.malzemeId), hatali = donebilen(x).map((h) => ({ istasyonId: h.istasyonId!, ad: istasyonAdi.get(h.istasyonId!) ?? '', miktar: ucHane(h.miktar) }));
-      return { malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
-        kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(x.rezervPayi ? { rezervPayi: true } : {}), ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}),
-        ...(hatali.length === 0 ? {} : { hatali }) };
-    }),
-  };
+  const satirlar = b.filter((x) => binde(x.miktar) > 0n || donebilen(x).length > 0).map((x) => {
+    const m = kartlar.get(x.malzemeId), hatali = donebilen(x).map((h) => ({ istasyonId: h.istasyonId!, ad: istasyonAdi.get(h.istasyonId!) ?? '', miktar: ucHane(h.miktar) }));
+    return { malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
+      kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(x.rezervPayi ? { rezervPayi: true } : {}), ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}),
+      ...(hatali.length === 0 ? {} : { hatali }) };
+  });
+  return { satirlar: (await satirlariOlc(db, satirlar)).map(({ birim: _birim, ...x }) => x) };
 }
 // 4653: kişinin bugün geçerli istasyon atamaları ve makine atamalarının istasyonları (istasyonlar modülünden; tekrar olabilir, kural tekler).
 // Bitmiş ya da henüz başlamamış atama gelmez (geçerli atama sorgusu). İstasyonsuz makine sayılmaz.

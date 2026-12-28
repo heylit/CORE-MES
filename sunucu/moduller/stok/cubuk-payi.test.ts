@@ -235,7 +235,7 @@ describe('5430 çubuktan kesilmiş parça depoda (gerçek PostgreSQL)', { timeou
     const h = await istek<{ eksikler: unknown[] }>('yonetici', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: k.id, istasyonId: hedef });
     assert.deepEqual(h.govde.eksikler, []);
   });
-  test('numarasız kartın depodaki parçası ve yoldakisi okutma cevabında payını taşır', async () => {
+  test('numarasız kartın depodaki parçası ve yoldakisi okutma cevabında, gözün listesinde payını taşır', async () => {
     const k = await kur({ adet: 100, birAdet: '0.0175', stok: '2', birim: 'adet' });
     await basla(k.id);
     await sayimYaz(k.id, 99);
@@ -254,6 +254,13 @@ describe('5430 çubuktan kesilmiş parça depoda (gerçek PostgreSQL)', { timeou
       return [c.yerler, c.depoKarti.yoldakiler ?? []].map((l) => l.map((x) => [x.miktar, x.birAdet]));
     };
     assert.deepEqual(await okut(), [[['1.750', 0.0175]], []]);
+    // Aynı parça gözün listesinde ve gözün etiketi okutulunca da payıyla gelir; çubuğun kendisi paysızdır.
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [b.konum]))!.kod;
+    for (const yol of [`yerdeki-stok?konumId=${String(b.konum)}`, `kod-coz?kod=LOC:${encodeURIComponent(kod)}`]) {
+      const l = (await istek<{ satirlar: (Pay & { malzemeId: number; statuId: number | null })[] }>('yonetici', 'GET', `/stok/teslim-kutusu/${yol}`)).govde.satirlar.filter((x) => x.malzemeId === k.ham);
+      assert.deepEqual(l.filter((x) => x.statuId !== null).map((x) => [x.miktar, x.birAdet]), [['1.750', 0.0175]], yol);
+      assert.ok(l.every((x) => x.statuId !== null || x.birAdet === undefined), yol);
+    }
     assert.equal((await istek('yonetici', 'POST', '/stok/teslimler/gonder', {
       malzemeId: k.ham, miktar: '0.455', statuId: b.statu, partiId: lot, kaynak: { konumId: b.konum }, hedef: { istasyonId: hedef }, refakatPartisiId: kart, uretimEmriId: k.id, kaynakKimligi: randomUUID(),
     })).durum, 200);
