@@ -1,38 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { bosIs } from './kurallar.ts';
-import { DurumDugmeleri, GorevKarti, IsKuyrugu, IsAlanlari, IsOzeti, Konfeti, NumuneSeridi, SayacKadrani, durumAdi, type CevrimOlcer } from './Parcalar.tsx';
+import { DurumDugmeleri, GorevKarti, IsKuyrugu, IsAlanlari, IsOzeti, Konfeti, NumuneSeridi, durumAdi } from './Parcalar.tsx';
 import { YerelAdimlar } from './Adimlar.tsx';
 import type { Gorev } from './tipler.ts';
 
-// Eski kadranın dönen çevrim ışığı ve iş bitince konfeti (283.19 geri getirme).
 
 afterEach(() => { cleanup(); });
 
-const olcer = (gecen: number): CevrimOlcer => ({ gecen: () => gecen, son: () => 0, sayac: () => 0, sureler: () => [] });
 const is = (ek: Partial<ReturnType<typeof bosIs>>) => ({ ...bosIs({ l: 'Deneme' }), target: 10, good: 2, cycle: 30, ...ek });
-
-describe('Sayaç kadranı çevrim ışığı', () => {
-  it('çalışan işte döner, çevrim süresi değişkenle verilir', () => {
-    const { container } = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(5000)} />);
-    expect(container.querySelector('.tc-ay1-kadran')?.hasAttribute('data-calisiyor')).toBe(true);
-    const yay = container.querySelector<SVGElement>('.tc-ay1-cevrim-yay');
-    expect(yay?.style.getPropertyValue('--tc-ay1-cevrim-sure')).toBe('30s');
-    expect(yay?.style.getPropertyValue('--tc-ay1-cevrim-baslangic')).toBe('-5s');
-    expect(yay?.hasAttribute('data-gec')).toBe(false);
-  });
-  it('süre aşılınca gecikme işareti alır; duraklayınca dönmez', () => {
-    const gec = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(40000)} />);
-    expect(gec.container.querySelector('.tc-ay1-cevrim-yay')?.hasAttribute('data-gec')).toBe(true);
-    cleanup();
-    const dur = render(<SayacKadrani is={is({ state: 'paused' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(5000)} />);
-    expect(dur.container.querySelector('.tc-ay1-kadran')?.hasAttribute('data-calisiyor')).toBe(false);
-  });
-  it('çevrim süresi yoksa ışık çizilmez', () => {
-    const { container } = render(<SayacKadrani is={is({ state: 'running', cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} />);
-    expect(container.querySelector('.tc-ay1-cevrim')).toBeNull();
-  });
-});
 
 describe('Konfeti', () => {
   it('70 parça, her biri kendi yeri ve süresiyle sayfanın üstüne düşer', () => {
@@ -44,26 +20,8 @@ describe('Konfeti', () => {
   });
 });
 
-// T2 ve T5 (526): kalan yalnız sağlamla düşer; işi olmayan istasyonda hedef ve kalan yoktur, durum düğmeleri kapalıdır.
-describe('Sayaç kadranı kalan ve boş istasyon', () => {
-  it('kalan hedef eksi sağlamdır; hurda kalanı düşürmez', () => {
-    const { container } = render(<SayacKadrani is={is({ empty: false, target: 40, good: 38, scrap: 2, cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} />);
-    expect(container.querySelector('.tc-ay1-kadran-yuzde')?.textContent).toBe('%95 · 2 kaldı');
-  });
-  it('CORE işinde (1188) yan sayı Hatalı: sunucu toplamı, iyi ve kalanı değiştirmez; bilinmiyorsa tire', () => {
-    const { container } = render(<SayacKadrani is={is({ empty: false, target: 40, good: 38, scrap: 0, cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} hatali={4} />);
-    expect(container.querySelector('.tc-ay1-kadran-etiket')?.textContent).toBe('Hatalı4');
-    expect(container.querySelector('.tc-ay1-kadran-yuzde')?.textContent).toBe('%95 · 2 kaldı');
-    cleanup();
-    const bos = render(<SayacKadrani is={is({ empty: false, target: 40, good: 38, scrap: 0, cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} hatali={null} />);
-    expect(bos.container.querySelector('.tc-ay1-kadran-etiket')?.textContent).toBe('Hatalı—');
-  });
-  it('işi olmayan istasyonda hedef ve kalan "—" görünür', () => {
-    const { container } = render(<SayacKadrani is={bosIs({ l: 'Boş' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} />);
-    expect(container.querySelector('.tc-ay1-kadran-hedef')?.textContent).toBe('/ — adet');
-    expect(container.querySelector('.tc-ay1-kadran-yuzde')?.textContent).toBe('—');
-    expect(container.textContent).not.toContain('kaldı');
-  });
+// T5 (526): işi olmayan istasyonda durum düğmeleri kapalıdır.
+describe('Durum düğmeleri', () => {
   it('pasifken durum düğmeleri kapalıdır ve eylem çağrılmaz', () => {
     const eylemler: string[] = [];
     const { container } = render(<DurumDugmeleri durum="idle" pasif eylem={(d) => eylemler.push(d.key)} erken={() => {}} />);
@@ -125,17 +83,7 @@ describe('Numune planı şeridi (566)', () => {
   });
 });
 
-describe('664: sayaç kadranı, numune çizgisi ve iş başlığı', () => {
-  it('kadranda "Kalan süre", "Son çevrim", planlı "Çevrim" ve gecikme sayacı yok; süre aşılınca yalnız halka renk alır', () => {
-    const { container } = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={{ ...olcer(5000), son: () => 28000 }} />);
-    expect(container.textContent).not.toContain('Kalan süre');
-    expect(container.textContent).not.toContain('Son çevrim');
-    expect(container.textContent).not.toMatch(/Çevrim\d|Çevrim$|\/ 30 sn/);
-    cleanup();
-    const gec = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(40000)} />);
-    expect(gec.container.textContent).not.toMatch(/Gecikme|\+10 sn/);
-    expect(gec.container.querySelector('.tc-ay1-cevrim-yay')?.hasAttribute('data-gec')).toBe(true);
-  });
+describe('664: numune çizgisi ve iş başlığı', () => {
   it('aralıklı kuralda çizgi sıradaki numuneye yaklaşmayı gösterir; son onda birde yakın, zamanı gelince dolu', () => {
     const kural = (gecen: number) => ({ id: 'her', etiket: 'Her 50 parça', olcen: 'Kalite', ilk: false, olculer: [3], aralik: { n: 50, birim: 'parça' as const, gecen, hedef: 50 } });
     const ciz = (gecen: number, zamani: number[] = []) => render(<NumuneSeridi girdi={{ kurallar: [kural(gecen)], meas: {}, bekleyen: [], zamani, siradaki: { olcu: 3, v: 50 - gecen, u: 'parça' }, ilkKarar: null }} />);

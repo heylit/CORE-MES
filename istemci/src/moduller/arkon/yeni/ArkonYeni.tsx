@@ -17,7 +17,6 @@ import { CagriBandi } from './ayarlar/index.tsx';
 import { adreseTasi } from './adresler.ts';
 import { GONDER_PARAMETRESI, TOPLU_PARAMETRESI } from './hazirlik/toplu.ts';
 import { MalKabulPaneli } from './hazirlik/MalKabulPaneli.tsx';
-import { YuklePaneli } from './hazirlik/YuklePaneli.tsx';
 import { ArkonCizimOrtami } from './cizim/ortam.tsx';
 import { ayarlariOku, ILK_AYARLAR, type ArkonAyarlari } from './cekirdek/ayarlar.ts';
 import { mobilMi, TASARIM_GENISLIGI, TASARIM_YUKSEKLIGI } from './cekirdek/olcek.ts';
@@ -47,9 +46,19 @@ export function ArkonAyriSayfa({ sayfa }: { sayfa: TasinanSayfa }) {
     return <section className="tc-ay-icerik" aria-label="Mal kabul" data-sayfa="mal-kabul"><MalKabulPaneli /></section>;
   }
   if (sayfa === 'operator' && islemler !== undefined && yalnizYukle(islemler)) {
-    return <section className="tc-ay-icerik" aria-label="Yükleme" data-sayfa="yukle"><YuklePaneli /></section>;
+    return <YuklemeSayfasi />;
   }
   return <ArkonYeniEkrani sabitSayfa={sayfa} />;
+}
+
+// Terminalin düzeni sayfanın görünür boyuna oturur; ölçüyü Arkon'un öteki sayfaları gibi kök verir.
+const YuklePaneli = lazy(async () => ({ default: (await import('./operator/index.tsx')).YuklePaneli }));
+function YuklemeSayfasi() {
+  const [kok, kokYaz] = useState<HTMLDivElement | null>(null);
+  useEkranAlani(kok, false);
+  return <div className="tc-ay" ref={kokYaz}><section className="tc-ay-icerik" aria-label="Yükleme" data-sayfa="yukle">
+    <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><YuklePaneli /></Suspense>
+  </section></div>;
 }
 
 // 2039 a: Arkon rolü olmayan depo kullanıcısı terminalde yalnız mal kabulü görür; Arkon'un kişi kaydı (/arkon/ben) istenmez, çünkü

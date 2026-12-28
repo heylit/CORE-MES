@@ -72,7 +72,7 @@ import {
 import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
-import { useDarEkran, useMerkezUyarilari, useSikNedenler, useTerminalOeesi, useTerminalVardiyasi, useVardiyaKaydi, useYanPanelSigar, useYatikTelefon } from './kancalar.ts';
+import { useDarEkran, useMerkezUyarilari, useSikNedenler, useTerminalOeesi, useTerminalVardiyasi, useVardiyaKaydi, useYanPanelSigar, useYatikTelefon, useAltPayi } from './kancalar.ts';
 import { eylemiGeriAl } from './es-cihaz.ts';
 import { analizIstegi, ozetimIstegi, uzakModIstegi } from './hesap-istekleri.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
@@ -259,22 +259,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Sıra basıştan sonra değişmiş olabilir; işe her zaman anahtarıyla yazılır ve geçilir.
   const iseYaz = (is: Is, f: (x: Is) => Partial<Is>) => { const a = siraAnahtari(is); islerYaz((l) => l.map((x) => (siraAnahtari(x) === a ? { ...x, ...f(x) } : x))); };
   const [dahaAcik, dahaAcikYaz] = useState(false);
-  // Telefon alt bölgesi (eylem çubuğu, şimdiki iş çubuğu, sekmeler) yazı boyu ve satır sayısıyla değişir; içerik onun üstünde bitsin diye payı ölçülür.
-  const altGozcu = useRef<ResizeObserver | null>(null);
-  const altOlc = useCallback((alt: HTMLDivElement | null) => {
-    altGozcu.current?.disconnect();
-    altGozcu.current = null;
-    const kok = alt?.closest<HTMLElement>('.tc-ay1-dar');
-    if (!alt || !kok || typeof ResizeObserver === 'undefined') return;
-    const uygula = () => {
-      const pay = Math.max(0, kok.getBoundingClientRect().bottom - alt.getBoundingClientRect().top);
-      kok.style.setProperty('--tc-ay1-alt-pay', `${String(Math.round(pay))}px`);
-    };
-    uygula();
-    altGozcu.current = new ResizeObserver(uygula);
-    altGozcu.current.observe(alt);
-    altGozcu.current.observe(kok);
-  }, []);
+  const altOlc = useAltPayi();
   // 4272: operatör hazırlığı sunucudadır; işler x/y'siyle okunur (yazma yine islerYaz ile ham listeye gider).
   const [hzIleti, hzIletiYaz] = useState<string | null>(null);
   const ohz = useOperatorHazirligi(islerHam, useCallback((m: string) => { hzIletiYaz(m); sayRef.current(m, 'alert', 'hold'); }, []));
@@ -382,7 +367,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }, [baslaIsigi]);
   // Genişte iş ayrıntısı kapalı bir yan penceredir: yalnız sekmeyi seçmek ekranda bir şey değiştirmez, pencere de açılır.
   // Genişte sağda açık duran panel. Açık mı kapalı mı olduğu cihazda saklanır; seçilen görünüm işinindir, başka işe geçince işin ilk görünümü gelir.
-  const yanSigar = useYanPanelSigar() && !pv && ist.t !== 'kalite' && !(ist.t === 'depo' && depoSekme !== 'toplama');
+  const yanSigar = useYanPanelSigar() && !pv && ist.t !== 'kalite';
   const [yanAcik, yanAcikDurumu] = useState(() => yerel.oku<boolean>('yanPanel') !== false);
   const yanAcikYaz = (v: boolean) => { yanAcikDurumu(v); yerel.yaz('yanPanel', v); };
   const yanda = !dar && yanSigar && yanAcik;
@@ -1514,7 +1499,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const kaliteIstasyonu = ist.t === 'kalite';
   // 3388 a: depo istasyonunda stok işleri sekmesi; seçilen iş üretim görünümünün yerine bütün alanı alır.
   const depoSekmeleri = ist.t === 'depo' && !pv ? <DepoSekmeleri secili={depoSekme} sec={depoSekmeYaz} kabulModu={kabulAdimi} /> : null;
-  const depoIsi = depoSekmeleri && depoSekme !== 'toplama' ? <DepoIsi sekme={depoSekme} dar={dar} /> : null;
+  const depoIsi = depoSekmeleri && depoSekme !== 'toplama' ? <DepoIsi sekme={depoSekme} dar={dar} yan={yanSigar} /> : null;
   const yuzenVar = yuzenBildirimVarMi({ onizleme: pv, depo: depoIsi !== null, uzak: away && gorunur });
   useEffect(() => { terminalde(yuzenVar); }, [yuzenVar, terminalde]);
   const takimKarti = kaliteIstasyonu ? null : <TakimKarti takimlar={RL.prod.tools} is={o} degisti={changeTool} kilitli={!uretir} />;
@@ -2668,7 +2653,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const saat = new Date(simdi);
   const AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
   return (
-    <div className="tc-ay1 tc-ay1-genis" data-yan={yanCizilir ? '' : undefined} data-ust-sekme={pv || depoIsi ? undefined : ''} data-basla-isigi={baslaIsigi ? '' : undefined} data-durum={durumRengi(gorunenHal(o))} data-dokunmatik="">
+    <div className="tc-ay1 tc-ay1-genis" data-yan={yanCizilir || (depoIsi && yanSigar) ? '' : undefined} data-ust-sekme={pv ? undefined : ''} data-basla-isigi={baslaIsigi ? '' : undefined} data-durum={durumRengi(gorunenHal(o))} data-dokunmatik="">
       {ustSerit(
       <header className="tc-ay1-ust">
         {((icerik: ReactNode) => (istasyonSecilir
