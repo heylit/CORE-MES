@@ -1976,6 +1976,8 @@ export function herkesGorunumu(b: Talebim): Talebim {
     ...(b.statu === undefined ? {} : { statu: b.statu }),
     kaynak: b.kaynak, ...(b.sebep === undefined ? {} : { sebep: b.sebep }),
     birlesme: b.birlesme == null ? null : { talepId: b.birlesme.talepId, no: b.birlesme.no, durum: b.birlesme.durum },
+    // 5449: iki alanı servis yalnız yetkili okuyucuda kurar; başkasının talebinde de aynı kural.
+    ...(b.tedarikciler === undefined ? {} : { tedarikciler: b.tedarikciler }), ...(b.musteri === undefined ? {} : { musteri: b.musteri }),
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
     // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
     ...(b.proje === undefined ? {} : { proje: b.proje }),
@@ -2033,6 +2035,36 @@ export function surecIzni(islemler: readonly string[], benim: boolean): SurecIzn
   const fiyat = fiyatGorurMu(islemler);
   const firma = tamGorurMu(islemler) || fiyat;
   return { satinAlma: tamGorurMu(islemler), firma, tedarikci: firma || benim, fiyat, not: fiyat };
+}
+
+// 5449: Talepler'de firmayla aramak için talebin firmaları: teklif istenen, teklif veren, sipariş verilen ve siparişi iptal edilen.
+// Birleştirilmiş kaynak talepte (`kendi`) yalnız kaynağın kalemlerine dokunan istek, teklif ve sipariş sayılır.
+export interface TalepFirmasi { firmaId: number | null; ad: string }
+export function talepFirmalari(
+  t: {
+    teklifIstekleri: readonly { firmaId: number; kalemIdleri?: readonly string[] | null | undefined }[];
+    teklifler: readonly { id: string; firmaId: number | null; tedarikciAdi: string; fiyatlar: readonly { kalemId: string }[] }[];
+    karar: { siparisler: readonly { teklifId: string; satirlar: readonly { kalemId: string }[] }[] } | null;
+  }, iptaller: readonly { firmaId: number | null; tedarikciAdi: string }[], kendi: ReadonlySet<string> | null,
+): TalepFirmasi[] {
+  const dokunur = (l: readonly { kalemId: string }[]) => kendi === null || l.some((x) => kendi.has(x.kalemId));
+  const siparisliler = new Set((t.karar?.siparisler ?? []).filter((x) => dokunur(x.satirlar)).map((x) => x.teklifId));
+  return [
+    ...t.teklifIstekleri.filter((r) => r.kalemIdleri == null || dokunur(r.kalemIdleri.map((kalemId) => ({ kalemId })))).map((r) => ({ firmaId: r.firmaId, ad: '' })),
+    ...t.teklifler.filter((q) => dokunur(q.fiyatlar) || siparisliler.has(q.id)).map((q) => ({ firmaId: q.firmaId, ad: q.tedarikciAdi })),
+    // İptal izinin hangi kaynağa ait olduğu bilinmez; birleştirilmiş kaynakta yazılmaz.
+    ...(kendi === null ? iptaller.map((x) => ({ firmaId: x.firmaId, ad: x.tedarikciAdi })) : []),
+  ];
+}
+// Firma kartı olan bugünkü adıyla, kartsız olan teklifte yazılan adla; aynı ad bir kez, alfabetik (teklif sırası belli olmasın).
+export function firmaAdListesi(l: readonly TalepFirmasi[], adlar: ReadonlyMap<number, string>): string[] {
+  const tekil = new Map<string, string>();
+  for (const x of l) {
+    const ad = ((x.firmaId === null ? undefined : adlar.get(x.firmaId)) ?? x.ad).trim();
+    const anahtar = ad.toLocaleLowerCase('tr');
+    if (ad !== '' && !tekil.has(anahtar)) tekil.set(anahtar, ad);
+  }
+  return [...tekil.values()].sort((a, b) => a.localeCompare(b, 'tr'));
 }
 
 // 4414 (C1 Geçmiş): olaylar kayıttan türetilir ve zamana göre sıralanır. Teklif olayları firma adı taşımaz ("N firmaya", "N firmadan").

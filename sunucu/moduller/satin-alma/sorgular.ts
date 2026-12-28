@@ -66,6 +66,20 @@ export function talepSatirlariOku(db: Db, kisiId: number | null, id: string | nu
     [kisiId, id],
   );
 }
+// 5449: Talepler listesinin bir sayfası, yeniden eskiye. `sonra` verilirse sıradaki o yerden eskileri; sayım bütün listenindir.
+export async function talepSayfasiOku(
+  db: Db, kisiId: number | null, sinir: number, sonra: { olusturma: string; no: string } | null,
+): Promise<{ satirlar: TalepSatiri[]; toplam: number; devamVar: boolean }> {
+  const KAPSAM = '($1::int IS NULL OR acan_kisi_id = $1 OR talep_eden_kisi_id = $1)';
+  const satirlar = await db.sorgu<TalepSatiri>(
+    `SELECT ${TALEP} FROM satin_alma_talep
+      WHERE ${KAPSAM} AND ($2::timestamptz IS NULL OR (olusturma, no) < ($2::timestamptz, $3::text))
+      ORDER BY olusturma DESC, no DESC LIMIT $4`,
+    [kisiId, sonra?.olusturma ?? null, sonra?.no ?? null, sinir + 1],
+  );
+  const { n } = (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM satin_alma_talep WHERE ${KAPSAM}`, [kisiId]))!;
+  return { satirlar: satirlar.slice(0, sinir), toplam: n, devamVar: satirlar.length > sinir };
+}
 
 // 4540 (6): talep kimliğinden sayı kimliği (Logo rozeti ve giden kutusu belgeyi sayıyla tutar).
 export async function talepSayilari(db: Db, idler: readonly string[]): Promise<Map<string, number>> {
