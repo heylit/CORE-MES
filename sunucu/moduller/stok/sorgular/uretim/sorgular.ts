@@ -896,6 +896,15 @@ export const islenmisRetler = (
         AND h.kaynak_kalite_durumu = 'karar_bekliyor' AND h.hedef_kalite_durumu = 'red' AND EXISTS (SELECT 1 FROM unnest($4::text[]) AS b(baslik) WHERE starts_with(h.aciklama, b.baslik))
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       GROUP BY h.uretim_emri_id`, [malzemeId, statuId, [...emirler], [...basliklar]]);
+// 5383: lotların bu hâldeki parçasının sayılarak geçtiği önceki adım hâlleri, ilk adıma kadar. Azaltmanın geri çevirdiği düşülür.
+export const oncekiHaller = async (db: Db, malzemeId: number, statuId: number | null, partiler: readonly number[]): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE gecis AS (
+       SELECT h.kaynak_statu_id AS nereden, h.hedef_statu_id AS nereye, sum(h.miktar) AS miktar FROM stok_hareketi h
+        WHERE h.malzeme_id = $1 AND h.parti_id = ANY($3::bigint[]) AND h.tur = 'transfer' AND h.kaynak_statu_id <> h.hedef_statu_id GROUP BY 1, 2),
+     hal(id) AS (SELECT $2::int UNION SELECT g.nereden FROM hal JOIN gecis g ON g.nereye = hal.id
+        WHERE g.miktar > COALESCE((SELECT t.miktar FROM gecis t WHERE t.nereden = g.nereye AND t.nereye = g.nereden), 0))
+     SELECT id FROM hal WHERE id <> $2 ORDER BY id`, [malzemeId, statuId, [...partiler]])).map((x) => x.id);
 // Onaylı kapanışın stok maddesi (1214 O-5): emirlerin onaylı eksi düşümünün yazıldığı istasyonlar, malzeme ve statüsüyle.
 export const emirlerinEksiIstasyonlari = (db: Db, emirIdleri: readonly number[]): Promise<{ uretimEmriId: number; konumId: number; konumKod: string; malzemeId: number; statuId: number | null }[]> =>
   db.sorgu(

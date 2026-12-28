@@ -204,6 +204,34 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     });
   }
 
+  test('5383 aynı lota iki mal kabul, birinin giriş kontrolü uygunsuzluk sürerken verildi: kapanınca kalan parça öteki kontrolü bekler, kontrolsüz sayılmaz', async () => {
+    const malzeme = await kart('hammadde'), k = await kabulEt(malzeme, '4');
+    const r = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: malzeme, miktar: '6', partiId: k.partiId, siparisSatirId: await siparisSatiri('6', null) }] });
+    assert.equal(r.statusCode, 200, r.body);
+    const { kapat, soru, adet } = await lotaUygunsuzluk(k, 6);
+    assert.deepEqual(await bakiye(k.partiId), { 'karantina:karar_bekliyor': '4.000', 'karantina:red': '6.000' });
+    await gkk(k, '4', '0');
+    assert.deepEqual(await soru(), { redMiktar: '6', onerilen: undefined, notlar: ['6 adet giriş kontrolünü bekler.'] });
+    assert.equal((await kapat(adet('6'))).statusCode, 200);
+    assert.deepEqual(await bakiye(k.partiId), { 'kabul:serbest': '4.000', 'karantina:karar_bekliyor': '6.000' });
+    const oteki = (await bekleyenler()).find((x) => x.partiId === k.partiId && x.durum === 'gkk_bekliyor');
+    assert.ok(oteki);
+    await gkk(oteki, '6', '0');
+    assert.deepEqual(await bakiye(k.partiId), { 'kabul:serbest': '10.000' });
+  });
+
+  test('5383 düzeltilmiş mal kabul belgesinin eski satırı kontrol istemez: yenisinin kontrolü verildiyse uygunsuzluktaki parça kontrol beklemez, kapatan bilerek bırakır', async () => {
+    const malzeme = await kart('hammadde'), ilk = await kabulEt(malzeme, '10');
+    const belge = (await o().sahip.tek<{ id: number }>('SELECT mal_kabul_id::int AS id FROM stok_mal_kabul_satiri WHERE id = $1', [ilk.malKabulSatirId]))!.id;
+    const r = await istek('yonetici', 'POST', `/stok/mal-kabuller/${belge}/duzelt`, { satirlar: [{ malzemeId: malzeme, miktar: '8', partiId: ilk.partiId, siparisSatirId: await siparisSatiri('8', null) }] });
+    assert.equal(r.statusCode, 200, r.body);
+    const yeni = (await bekleyenler()).find((x) => x.partiId === ilk.partiId)!;
+    assert.notEqual(yeni.malKabulSatirId, ilk.malKabulSatirId);
+    const { soru } = await lotaUygunsuzluk(yeni, 3);
+    await gkk(yeni, '5', '0');
+    assert.deepEqual(await soru(), { redMiktar: '3', onerilen: undefined, notlar: ['3 adet giriş kontrolü görmedi.'] });
+  });
+
   // Lotun ikinci giriş kontrolü yazılamaz: uygunsuzluktaki parça kontrol görmediyse kapatan bilerek bırakır (5383, T32).
   for (const [ad, hatali, beklenen, son] of [
     ['kabul edildi', '0', { redMiktar: '3', onerilen: undefined, notlar: ['3 adet giriş kontrolü görmedi.'] }, { 'kabul:serbest': '10.000' }],

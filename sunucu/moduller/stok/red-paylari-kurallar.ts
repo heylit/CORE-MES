@@ -110,8 +110,10 @@ export function redPaylari(
   };
   // Sayım uygunsuzluktaki parçanın önceki hâlini de değiştirir: sayılan parça kararını beklemeye başlar, işlenmemiş malzemeye dönen artık beklemez.
   const sayilinca = (h: RedHareketi, nereye: RedYeri) => (p: Pay): Partial<Pay> => {
-    if (h.geriCevirme) return nereye.statuId === null && p.onceki === 'karar_bekliyor' ? { onceki: 'serbest' } : {};
-    return uygunsuz(p) && h.aciklama?.endsWith(KARARINI_BEKLER) === true ? { onceki: 'karar_bekliyor', uretimEmriId: h.uretimEmriId } : {};
+    if (!uygunsuz(p) || p.statuId === nereye.statuId) return {};
+    if (!h.geriCevirme && h.aciklama?.endsWith(KARARINI_BEKLER) === true) return { onceki: 'karar_bekliyor', uretimEmriId: h.uretimEmriId };
+    if (p.onceki !== 'karar_bekliyor') return {};
+    return nereye.statuId === null ? { onceki: 'serbest' } : { uretimEmriId: p.uretimEmriId ?? h.uretimEmriId };
   };
 
   const gir = (h: RedHareketi, yer: RedUcu): void => {
@@ -197,9 +199,9 @@ export function redPaylari(
 export type LotPayi = RedPayi & { partiId: number };
 export interface LotYeri { konumId: number; partiId: number | null }
 export const ayniLot = (a: LotYeri, b: LotYeri): boolean => a.konumId === b.konumId && a.partiId === b.partiId;
-export interface KaliteSatiri { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; serbest: string }
+export interface KaliteSatiri { konumId: number; partiId: number | null; partiEmriId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; serbest: string }
 // bekleyen: serbest miktarın gerçekten karar bekleyen (kırmızı olmayan) bölümü.
-export type KararYeri = KararSatiri & { bekleyen: bigint };
+export type KararYeri = KararSatiri & { partiEmriId: number | null; bekleyen: bigint };
 
 // Uygunsuzluğa alınmış bekleyen paylar uygunsuzluk hiç açılmamış gibi kendi yerinde ve kendi işinde durur. Karar bu hâle göre dağıtılır; uygunsuzluktan
 // önce de sonra da verilse aynı parçaya düşer. Kırmızının yoldaki teslime ayrılmış bölümü serbest görünmez.
@@ -214,7 +216,7 @@ export function uygunsuzluksuzHal(
     const kullanilabilir = binde(s.serbest) > 0n ? binde(s.serbest) : 0n;
     const serbest = kirmizi ? enAz(miktar, kullanilabilir) : binde(s.serbest);
     let yer = yerler.find((y) => ayniLot(y, s));
-    if (yer === undefined) yerler.push(yer = { konumId: s.konumId, partiId: s.partiId, miktar: '0', serbest: '0', bekleyen: 0n });
+    if (yer === undefined) yerler.push(yer = { konumId: s.konumId, partiId: s.partiId, partiEmriId: s.partiEmriId, miktar: '0', serbest: '0', bekleyen: 0n });
     yer.miktar = bindenMetin(binde(yer.miktar) + miktar);
     yer.serbest = bindenMetin(binde(yer.serbest) + serbest);
     if (!kirmizi) yer.bekleyen = kullanilabilir;
