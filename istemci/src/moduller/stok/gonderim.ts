@@ -10,6 +10,14 @@ type Bilgi = Pick<DepoGonderimBilgisi, 'tasima' | 'is'>;
 // Önceden seçilen taşıma ve plandaki araç dolu gelir; seçilmemişse boştur.
 export const ilkSecim = (b: Bilgi): GonderimSecimi => ({ tasima: b.tasima, aracId: b.is?.arac?.id ?? null, soforKisiId: b.is?.arac ? b.is.sofor?.id ?? null : null });
 
+// 5432: reddedilen parça yüzünden adet tamamlanamıyorsa sunucu gönderilebilecek adedi de söyler; hiç yoksa null.
+export function hazirAdet(h: unknown): number | null {
+  const n = h instanceof ApiHatasi ? (h.govde.ayrinti as { hazirAdet?: unknown } | null | undefined)?.hazirAdet : undefined;
+  return typeof n === 'number' && n > 0 ? n : null;
+}
+// Kutudaki adet kendiliğinden değişince aynı basışın ikinci dokunuşu yeni adedi görülmeden göndermesin.
+export const ADET_KILIDI_MS = 800;
+
 const baskaArac = (b: Bilgi, s: GonderimSecimi): boolean => b.is?.arac != null && s.aracId !== null && s.aracId !== b.is.arac.id;
 // Kalem plandaki aracıyla gider: işinde kalır, yüklenmiş sayılır.
 export const aracindaKalir = (b: Bilgi, s: GonderimSecimi): boolean => s.tasima === 'biz' && b.is?.arac != null && b.is.bizdeKalir && !baskaArac(b, s);
