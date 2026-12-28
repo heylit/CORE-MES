@@ -30,7 +30,7 @@ import { bekleyenHatalilar, emirKapat, kapanis, kapanisGeriAc, kapanislar, kapan
 import { haftaninSayimi } from './haftalik-rapor/sorgular.ts';
 import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { uretimGirisiEmirleri } from './uretim-girisi-okumasi.ts';
-import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
+import { isEmirleriGetir, operasyonuBekleyenKollar, ustEmirBul } from './sorgular.ts';
 import {
   ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, GERI_AL_KAPANIS_ONAYLI, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, HATALI_SAYILMAMIS, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ, SAYIM_KATILIMSIZ,
   KALITE_KARARI_BEKLENIYOR, KAPANIS_ANA_EMIRLE, KAPAT_DURMADI,
@@ -673,7 +673,8 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await tx((db) => emirBaslat(db, op(), id));
     const h = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 8, aciklama: null });
     assert.deepEqual([h.durum, h.govde.kolAcildi], [200, false], JSON.stringify(h.govde));
-    assert.deepEqual([(await ayrinti(id)).durum, await birlesmeOpu(kol), (await kolunOplari(kol)).at(-1)], ['basladi', null, [30, 'bekliyor']]);
+    assert.deepEqual([(await ayrinti(id)).durum, await birlesmeOpu(kol), (await kolunOplari(kol)).at(-1)], ['basladi', 35, [30, 'bekliyor']]);
+    assert.equal((await tx((db) => operasyonuBekleyenKollar(db, id, 30))).length, 1, 'parça son adımı kendi numarasında yapar');
     for (const k of [kayit, h.govde.kayitId]) await tx((db) => hataliKarariVer(db, yonetici, k, { karar: 'kabul', not: null, ncrKimlik: null }));
     assert.deepEqual([(await ayrinti(id)).durum, await bekleyen(id)], ['bitti', { bitti: 8, karar: 0, islenen: 2 }]);
     await adimiYap(kol, 2);
