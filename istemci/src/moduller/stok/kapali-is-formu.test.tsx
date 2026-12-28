@@ -33,9 +33,9 @@ const adimlar = (no: string, durum: string) => ({ emir: { emirNo: no, isEmirleri
 const saran = (ne: React.ReactNode) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><BildirimSaglayici>{ne}</BildirimSaglayici></QueryClientProvider>);
 
-async function ac(satirlar: object[] = [ACIK_SATIR, kapali('bitti')]) {
+async function ac(satirlar: object[] = [ACIK_SATIR, kapali('bitti')], kutu: TeslimKutusuCevabi = KUTU) {
   const istekler = sunucuKur(DEPO, {
-    'GET /stok/teslim-kutusu/sayac': () => json(200, { gelen: 0 }), 'GET /stok/teslim-kutusu': () => json(200, KUTU),
+    'GET /stok/teslim-kutusu/sayac': () => json(200, { gelen: 0 }), 'GET /stok/teslim-kutusu': () => json(200, kutu),
     'GET /stok/teslim-kutusu/sepet': () => json(200, { istasyon: { id: 1, kod: 'T1', ad: 'Torna 1' }, emirler: [], satirlar }),
     'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [] }), 'GET /uretim-emirleri': () => json(200, EMIRLER),
     'GET /adimli-emirler/60': () => json(200, adimlar('UE-000060', 'tamam')), 'GET /adimli-emirler/70': () => json(200, adimlar('UE-000070', 'bekliyor')),
@@ -127,5 +127,19 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     expect(secilen).not.toHaveBeenCalled();
     okut('UE:60');
     await waitFor(() => expect(secilen).toHaveBeenCalledWith('60'));
+  });
+});
+
+describe('5440 formdan depoya bırakma', () => {
+  it('"Depo rafa koysun" ile giden parçadan sonra yer kutusu boşalır; mal kabul adı yazmaz', async () => {
+    const { istekler } = await ac([satir({ sonraki: null, sonrakiYok: 'son-adim' })], { ...KUTU, sonAdimYerleri: [{ konumId: 5, kod: 'KABUL', ad: 'Mal kabul', tur: 'raf', yer: null }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Bir yere' }));
+    await sec('Malzeme', '0');
+    await sec('Nereye', 'k:5');
+    fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '3' } });
+    fireEvent.submit(screen.getByLabelText(/Miktar/).closest('form')!);
+    await onayla();
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ hedef: { konumId: 5 }, birak: true }));
+    await waitFor(() => expect(secimDegeri('Nereye')).toBe(''));
   });
 });

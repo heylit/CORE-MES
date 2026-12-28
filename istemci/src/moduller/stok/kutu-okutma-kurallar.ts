@@ -1,6 +1,7 @@
 import type { Komut } from '#paylasilan/kod-sozlugu.ts';
 import type { OkutCozCevabi, OkutYeri, TeslimYeri } from '#paylasilan/sozlesme/stok.ts';
 import type { KontrolSatiri } from './kontrol-kurallar.ts';
+import { DEPO_RAFA_KOYSUN } from './son-adim-yeri.ts';
 
 // Onay kutusu açıkken okutulan kod (4868). Onay ikinci okutmadır ama aynı etiketin tekrarı değil, malzemenin gideceği yerin etiketidir: kamera
 // aynı kodu yeniden okur, tetik çift basılır; tekrar onay sayılsa istemeden kayıt olurdu. Saf: ne yazar ne okur.
@@ -36,6 +37,8 @@ export function kutuKomutu(k: Komut, satirlar: readonly OnaySatiri[], istasyonId
 export function onayIpucu(satirlar: readonly OnaySatiri[]): string | null {
   const yerler = [...new Set(satirlar.filter((x) => x.hedefYer != null).map((x) => x.nereye))];
   if (yerler.length === 0) return null;
+  // Depo girişinin çalışana gösterilen bir etiketi yok; yerini depocu seçer.
+  if (yerler.length === 1 && yerler[0] === DEPO_RAFA_KOYSUN) return 'Onay: düğmeye bas.';
   return yerler.length === 1 ? `Onay: düğmeye bas ya da ${yerler[0]!} yer etiketini okut.` : 'Onay: düğmeye bas ya da gideceği yerin etiketini okut; yalnız oraya gidenler kaydedilir.';
 }
 
