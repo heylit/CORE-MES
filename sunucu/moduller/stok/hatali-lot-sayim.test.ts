@@ -244,6 +244,31 @@ describe('5395 kararı bekleyen parçanın sayımı ve çıkışı (gerçek Post
     await defterTutar(x);
     await eksiYok(x);
   });
+  for (const k of KARARLAR) for (const adimda of [false, true]) {
+    test(`yanlış sayılan parçalar ilerledi${adimda ? ', adımda sağlam yazıldı' : ''}, yanlış sonraki istasyonda düzeltildi, ${k}`, async () => {
+      const [{ x, h }, sade] = [await hataliKur({ statulu: adimda }), await hataliKur({ statulu: adimda })];
+      await sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, '10'], [h.hLot!, '0']]);
+      for (const [y, n] of [[{ x, h }, 10], [sade, 9]] as const) {
+        if (adimda) await say(y.x.e, n, y.h.lot.id);
+        await tasi(y.x, y.h.lot, n, y.x.ist[0]!, y.x.ist[1]!, (await satirlari(y.x)).find((q) => q.lot === y.h.lot.id && q.konum === y.x.ist[0]!.konum)!.statu);
+      }
+      await sayVeOnayla(x, x.ist[1]!.konum, [[h.lot, '9']]);
+      for (const y of [h, sade.h]) await karar(y.kayit, k);
+      assert.equal(await stok(x), await stok(sade.x));
+      await defterTutar(x);
+      await eksiYok(x);
+    });
+  }
+  test('başka istasyondaki eksik karşılığı geri almış sayılmaz', async () => {
+    for (const k of ['hurda', 'kabul'] as const) {
+      const kur2 = async () => { const y = await hataliKur(); await tasi(y.x, y.h.lot, 4, y.x.ist[0]!, y.x.ist[1]!, null); return y; };
+      const [{ x, h }, sade] = [await kur2(), await kur2()];
+      await sayVeOnayla(x, x.ist[0]!.konum, [[h.lot, '6'], [h.hLot!, '0']]);
+      for (const y of [x, sade.x]) await sayVeOnayla(y, y.ist[1]!.konum, [[{ id: (await satirlari(y)).find((q) => q.konum === y.ist[1]!.konum)!.lot! } as Lot, '3']]);
+      await karar(h.kayit, k); await karar(sade.h.kayit, k);
+      assert.equal(await stok(x), await stok(sade.x), k);
+    }
+  });
   test('kardeş hatalının sayımı ötekinin karşılığını geri almış sayılmaz', async () => {
     const kur2 = async () => { const { x, h } = await hataliKur({ hataliAdet: 2 }); return { x, h, h2: await hatali(x.e, 1, h.lot) }; };
     const [a, sade] = [await kur2(), await kur2()];
