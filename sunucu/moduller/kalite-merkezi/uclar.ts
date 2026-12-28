@@ -110,7 +110,7 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.yaz',
     parametre: kmBelgeParametresi,
     govde: kmYazGovdesi,
-    cevap: kmSurumCevabi,
+    cevap: kmOnaylaCevabi,
     // Kaydın içeriği (fotoğraflar dahil) deftere kopyalanmaz; kayıt adresle, beklenen sürüm seçimle kalır (kullanıcı kararı 16.10.2026).
     denetim: 'govdesiz',
     denetimOzeti: (g) => ({ surum: g.surum }),
