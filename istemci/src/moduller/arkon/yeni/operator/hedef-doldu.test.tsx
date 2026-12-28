@@ -197,7 +197,7 @@ describe('5339 hatalı ayrılınca hedef dolar', () => {
       const g = await topluAc();
       fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '5' } });
       if (kip === 'durdur') {
-        expect(g.getByText(/Sağlam en çok 4/)).toBeTruthy();
+        expect(g.getByText(/en çok 4/)).toBeTruthy();
         expect((g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
       }
       expect(g.getByRole('button', { name: /Kalan 4 adedi yaz/ })).toBeTruthy();

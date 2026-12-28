@@ -5,7 +5,7 @@ import { expect, test, yazi130 } from './ortak.ts';
 // 5367: Görünüm ve hareket sekmesinde her etkileşimin satır içi sahnesi. Kayıt cevabı sabittir; kurumun ayarı değişmez.
 test.use({ hesap: 'ornek.yonetici' });
 
-const YOL = '/ayarlar?sekme=gorunum';
+const YOL = '/ayarlar?bolum=firma&konu=gorunum';
 const dene = (page: Page) => page.getByRole('button', { name: /^Dene: / });
 const oynayan = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSAnimation && a.animationName.startsWith('tc-es-') && a.playState === 'running').length);
 // Üstüne gelme de sahneyi yeniler: okunan sahne tam o an değişebilir, bu yüzden yoklanır.

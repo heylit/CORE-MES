@@ -1,17 +1,18 @@
 import { useState } from 'react';
+import { ucSeti } from '#paylasilan/sozlesme/cnc-uc-seti.ts';
 import { Dugme, Girdi, IsaretKutusu, OnayPenceresi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import { SIMGELER, type SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { D, fmtN, invKey, num, pad2, state, wearRec } from './cekirdek.ts';
 import { Baslik, Not, Uyari } from './parcalar.tsx';
 import type { CarkSatiri } from './takip.ts';
 import type { CarkKarti, OmurKarti, Takim } from './tipler.ts';
-import { rnCaps, rnFactor, rnInsItem, rnState, rnTamamla, yeniTakim, yenile, type YenilemeEylemi } from './yenileme.ts';
+import { rnCaps, rnFactor, rnState, rnTamamla, yeniTakim, yenile, type YenilemeEylemi } from './yenileme.ts';
+import { hemenYaz } from '../veri.ts';
 
 interface Ozellikler {
   d: CarkSatiri | undefined;
   c: CarkKarti | null;
   takimDegistirebilir: boolean;
-  yazabilir: boolean;
   kartSec: (k: number) => void;
   degisti: () => void;
 }
@@ -63,11 +64,12 @@ function Kenarlar({ n, cur, wear }: { n: number; cur: number; wear: number }) {
 
 // Ömür yenileme paneli (prototipin rnRender'ı): uçlu takımlar çevrilir, karbür / HSS takımlar bilenir, kenarı hafif kırılan
 // takım düzeltilir. Kayıt tezgâhtaki cebin aşınma kaydıdır; değişim ve düzeltme olayları çekirdekte durum farkından türetilir.
-export function YenilemePaneli({ d, c, takimDegistirebilir, yazabilir, kartSec, degisti }: Ozellikler) {
+export function YenilemePaneli({ d, c, takimDegistirebilir, kartSec, degisti }: Ozellikler) {
   const [ucDus, ucDusYaz] = useState(true);
   const [kaplandi, kaplandiYaz] = useState(false);
   const [geriOran, geriOranYaz] = useState('0.5');
   const [yeniOnay, yeniOnayYaz] = useState(false);
+  const [ucOnay, ucOnayYaz] = useState(false);
   const ipucu = (
     <div className="tc-co-ipucu">
       <b>Ömür yenileme</b> · uçlu takımlar <u>çevrilir</u> (kenar sayısı uç kodundan), karbür / HSS takımlar <u>bilenir</u> (bileme hakkı takım
@@ -85,7 +87,9 @@ export function YenilemePaneli({ d, c, takimDegistirebilir, yazabilir, kartSec, 
   }
   const t = c.t, r = rnTamamla(wearRec(c.m.id, c.p, t.id)), caps = rnCaps(t);
   const TRn = c.M.err === undefined ? c.M.TR : null, TR = TRn ? TRn * (r.lf || 1) : null, rem = TR != null ? Math.max(0, TR - r.used) : null;
-  const uygula = (e: YenilemeEylemi, ek?: () => void): void => { if (yenile(t, r, e, Date.now())) { ek?.(); degisti(); } };
+  const set = ucSeti(invKey(t)), ucAdi = set === null ? '' : D.INSERTS.find((x) => x.id === set.ucKimligi)?.name ?? set.ucKimligi;
+  const sonIslem = r.log[0], ucuDustu = sonIslem?.a === 'newins' && (r.dusen ?? []).some((x) => x.an === sonIslem.t);
+  const uygula = (e: YenilemeEylemi, ek?: () => void): void => { if (yenile(t, r, e, Date.now())) { degisti(); ek?.(); } };
   const regrindAlanlari = (): { cap: number; boy: number } => {
     const capEl = document.getElementById(`tc-co-rn-cap-${c.m.id}-${c.p}`) as HTMLInputElement | null;
     const boyEl = document.getElementById(`tc-co-rn-boy-${c.m.id}-${c.p}`) as HTMLInputElement | null;
@@ -119,16 +123,11 @@ export function YenilemePaneli({ d, c, takimDegistirebilir, yazabilir, kartSec, 
           ) : <Uyari>Bütün kenarlar kullanıldı — yeni uç takılmalı.</Uyari>}
           {takimDegistirebilir && (
             <>
-              {/* Kurulum kaydını yazamayan kişide (Bakım) adet yalnız ekranda düşerdi. */}
-              {yazabilir
-                ? <IsaretKutusu etiket={`Yeni uç setinde depodan ${caps.ins.n} uç düş`} checked={ucDus} onChange={(e) => ucDusYaz(e.target.checked)} />
-                : <Not>Yedek stoktan ayrıca düşülür.</Not>}
+              {set !== null
+                ? <IsaretKutusu etiket={`Yeni uç setinde depodan ${set.adet} uç düş`} checked={ucDus} onChange={(e) => ucDusYaz(e.target.checked)} />
+                : <Not>Bu takımın ucu kütüphanede eşleşmiyor; stoktan ayrıca düşülür.</Not>}
               <div className="tc-co-dugmeler">
-                <Dugme simge="rotate" onClick={() => uygula({ a: 'newins' }, () => {
-                  if (!yazabilir || !ucDus || !caps.ins) return;
-                  const it = rnInsItem(t, D.INSERTS || []), iv = it ? state.inv[invKey(it)] : null;
-                  if (iv && iv.qty != null) { iv.qty = Math.max(0, iv.qty - caps.ins.n); delete iv.demo; }
-                })}>Yeni uç seti takıldı (kenar 1)</Dugme>
+                <Dugme simge="rotate" onClick={() => { if (set !== null && ucDus) ucOnayYaz(true); else uygula({ a: 'newins', depodanDus: false }); }}>Yeni uç seti takıldı (kenar 1)</Dugme>
               </div>
             </>
           )}
@@ -189,6 +188,7 @@ export function YenilemePaneli({ d, c, takimDegistirebilir, yazabilir, kartSec, 
           {r.log.length > 0 && <Dugme simge="back" onClick={() => uygula({ a: 'undo' })}>Son işlemi geri al</Dugme>}
         </div>
       )}
+      {takimDegistirebilir && ucuDustu && <Not>Uçlar stoktan düştüyse geri alınca geri verilmez.</Not>}
       {r.log.length > 0 && (
         <>
           <Baslik>Geçmiş</Baslik>
@@ -213,11 +213,17 @@ export function YenilemePaneli({ d, c, takimDegistirebilir, yazabilir, kartSec, 
         acik={yeniOnay} baslik="Yeni takım"
         onayla={() => {
           const W0 = state.wear[c.m.id] || (state.wear[c.m.id] = {});
-          W0[c.p] = yeniTakim(t, Date.now()); yeniOnayYaz(false); degisti();
+          W0[c.p] = yeniTakim(t, Date.now(), W0[c.p]); yeniOnayYaz(false); degisti();
         }}
         vazgec={() => yeniOnayYaz(false)}
       >
         <p>T{pad2(c.p + 1)} · {t.name} yenisiyle değiştirildi mi? Kenar / bileme sayaçları sıfırlanır.</p>
+      </OnayPenceresi>
+      <OnayPenceresi
+        acik={ucOnay && set !== null} baslik="Yeni uç seti"
+        onayla={() => { ucOnayYaz(false); uygula({ a: 'newins', depodanDus: true }, hemenYaz); }} vazgec={() => ucOnayYaz(false)}
+      >
+        {set !== null && <p>T{pad2(c.p + 1)} · {t.name}: yeni uç seti takıldı mı? Depodan {set.adet} uç ({ucAdi}) düşer.</p>}
       </OnayPenceresi>
     </div>
   );

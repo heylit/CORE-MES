@@ -65,6 +65,7 @@ describe('toplu ücret güncellemesi', () => {
   it('yüzde, sabit ve en az; yuvarlama yukarı', () => {
     expect(yeniUcret(40000, 'yuzde', 10, 0)).toBe(44000);
     expect(yeniUcret(40001, 'yuzde', 10, 100)).toBe(44100);
+    expect(yeniUcret(50000, 'yuzde', 10, 100)).toBe(55000);
     expect(yeniUcret(40000, 'sabit', 2500, 0)).toBe(42500);
     expect(yeniUcret(40000, 'min', 35000, 0)).toBe(40000);
     expect(yeniUcret(30000, 'min', 35000, 0)).toBe(35000);

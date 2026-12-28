@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { IS_DURUMLARI, type IsDurumu } from '../cekirdek/sabitler.ts';
+import { gorunenHal } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { durumAdi, durumRengi } from '../cekirdek/sabitler.ts';
 import type { Is } from './tipler.ts';
 import { IsYeri, type IsYeriBilgisi } from './Parcalar.tsx';
 import './cark.css';
@@ -115,16 +116,14 @@ export function TerminalCarki({ seritler, ilk = 0 }: { seritler: readonly CarkSe
   );
 }
 
-const durumRengi = (s: string) => IS_DURUMLARI[s as IsDurumu]?.durum ?? 'sirada';
-const durumAdi = (s: string): string => IS_DURUMLARI[s as IsDurumu]?.etiket ?? s;
 
 // Çarktaki iş kartı (prototip): ekrandaki iş de çarkta bu kısa kartla durur; tam iş kartı çarkın altındadır.
 export function IsOnizKarti({ is, siradaki, ekranda = false, makine = null, yer = null }: { is: Is; siradaki: boolean; ekranda?: boolean; makine?: string | null; yer?: IsYeriBilgisi | null }) {
   const oran = is.target > 0 ? Math.min(1, Math.max(0, is.good / is.target)) : 0;
   return (
-    <article className="tc-ay1-tcark-kart" data-durum={durumRengi(is.state)} data-ekranda={ekranda || undefined}>
+    <article className="tc-ay1-tcark-kart" data-durum={durumRengi(gorunenHal(is))} data-ekranda={ekranda || undefined}>
       <span className="tc-ay1-tcark-etiketler">
-        <span className="tc-ay1-cip" data-durum={durumRengi(is.state)}><i aria-hidden="true" />{durumAdi(is.state)}</span>
+        <span className="tc-ay1-cip" data-durum={durumRengi(gorunenHal(is))}><i aria-hidden="true" />{durumAdi(gorunenHal(is))}</span>
         {ekranda ? <span className="tc-ay1-etiket tc-ay1-tcark-ekranda">Ekranda</span> : null}
         {siradaki ? <span className="tc-ay1-etiket">Sıradaki</span> : null}
         {is.urgent ? <span className="tc-ay1-etiket" data-durum="durdu">Acil</span> : null}

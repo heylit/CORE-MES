@@ -127,7 +127,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     const ayar = await listedeki();
     assert.deepEqual(ayar, {
       anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama,
-      tur: 'boolean', deger: VARSAYILAN,
+      tur: 'boolean', deger: VARSAYILAN, varsayilan: VARSAYILAN,
     });
     assert.equal(await disaridanOku(), VARSAYILAN);
     assert.deepEqual(await satirlar(), []);
@@ -225,6 +225,21 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal((await degisiklikKayitlari()).length, onceki + 1);
   });
 
+  test('5366: her ayarın satırında koddaki varsayılan durur; yazmak onu değiştirmez, yazma cevabı da taşır', async () => {
+    const hepsi = async () => new Map(((await listele()).json() as AyarlarCevabi).ayarlar.map((a) => [a.anahtar, a]));
+    const once = await hepsi();
+    assert.deepEqual([...once.keys()].sort(), Object.keys(AYAR_TANIMLARI).sort());
+    // Dokunulmamış kurulumda hiçbir ayar değiştirilmiş görünmez.
+    for (const [anahtar, ayar] of once) {
+      if (ayarAnahtariMi(anahtar)) assert.deepEqual([ayar.varsayilan, ayar.deger], [varsayilanDeger(anahtar), varsayilanDeger(anahtar)], anahtar);
+    }
+    const cevap = await degistir(!VARSAYILAN);
+    assert.equal(cevap.statusCode, 200, cevap.body);
+    assert.equal((cevap.json() as { varsayilan?: unknown }).varsayilan, VARSAYILAN);
+    const sonra = (await hepsi()).get(DORT_GOZ);
+    assert.deepEqual([sonra?.deger, sonra?.varsayilan], [!VARSAYILAN, VARSAYILAN]);
+  });
+
   test('saklanan değer tanımın türüne uymuyorsa okuma varsayılana dönmez: dış okuma hata verir, liste o ayarı değersiz ve işaretli verir', async () => {
     await vt().sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, '"kapali"', $2)`, [DORT_GOZ, yoneticiId]);
     // Kullanıcının düzeltebileceği bir hata değildir: uygulama hatası olarak değil, beklenmeyen hata olarak çıkar.
@@ -236,7 +251,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal(ayarlar.length, Object.keys(AYAR_TANIMLARI).length);
     assert.deepEqual(ayarlar.find((a) => a.anahtar === DORT_GOZ), {
       anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama,
-      gecersiz: true, tur: 'boolean', deger: null,
+      gecersiz: true, tur: 'boolean', deger: null, varsayilan: VARSAYILAN,
     });
     for (const ayar of ayarlar.filter((a) => a.anahtar !== DORT_GOZ)) {
       assert.equal(ayar.gecersiz, undefined, ayar.anahtar);
@@ -248,7 +263,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     await vt().sorgu(`UPDATE ayar SET deger = 'false' WHERE anahtar = $1`, [DORT_GOZ]);
     assert.equal(await disaridanOku(), false);
     assert.deepEqual(await listedeki(), {
-      anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama, tur: 'boolean', deger: false,
+      anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama, tur: 'boolean', deger: false, varsayilan: VARSAYILAN,
     });
   });
 
@@ -281,9 +296,9 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal(await vt().tx((db) => sistemAyariOku(db, 'uretim-emirleri.terminal-kartsiz-baslatma')), 'gec', '4706: ayar satırı yokken Uyarır');
     const red = await degistir('bolme-kat-goz', yonetici, 'atolye.raf-kodlama');
     assert.equal(red.statusCode, 422, red.body);
-    assert.match((red.json() as { mesaj: string }).mesaj, /Sistem Ayarları > Modül ayarları > Stok ekranından/);
+    assert.match((red.json() as { mesaj: string }).mesaj, /Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita ekranından/);
     assert.equal(await vt().tx((db) => sistemAyariOku(db, 'atolye.raf-kodlama')), 'duz-sayi');
-    assert.equal((await listedeki('atolye.raf-kodlama'))?.degistirenEkran, 'Sistem Ayarları > Modül ayarları > Stok');
+    assert.equal((await listedeki('atolye.raf-kodlama'))?.degistirenEkran, 'Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita');
     // Bayraksız her ayar genel uçtan yazılır (tanımın varsayılanı: değer değişmez, satır açılmaz).
     for (const anahtar of Object.keys(AYAR_TANIMLARI).filter((a) => !bayrakli.includes(a))) {
       if (!ayarAnahtariMi(anahtar)) continue;

@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, KonumPasifGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
-import { api } from '../../ortak/veri/api.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { beklemeMetni, ELLE_KONUM, ELLE_KONUM_TURLERI, KONUM_ETIKETI, miktarMetni, zamanMetni } from './gorunum.ts';
@@ -25,12 +26,20 @@ import './stok.css';
 const elleTurMu = (k: Konum): k is Konum & { tur: ElleKonumTuru } =>
   k.haritaGozId === null && k.haritaAlanId === null && (ELLE_KONUM_TURLERI as readonly string[]).includes(k.tur) && !['KABUL', 'URETIM'].includes(k.kod);
 
-function TurPenceresi({ konum, kapat }: { konum: Konum & { tur: ElleKonumTuru }; kapat: () => void }) {
+interface TurPenceresiOzellikleri { konum: Konum & { tur: ElleKonumTuru }; kapat: () => void }
+
+export function TurPenceresi({ konum, kapat }: TurPenceresiOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(konum);
+  return <TurAlani key={anahtar} konum={kayit} kapat={kapat} yenile={yenile} />;
+}
+
+function TurAlani({ konum, kapat, yenile }: TurPenceresiOzellikleri & { yenile: (() => void) | undefined }) {
   const [tur, setTur] = useState<ElleKonumTuru>(konum.tur);
-  const { komut } = useStokKomutu((g: KonumDuzenleGovdesi) => api.post(`/stok/konumlar/${konum.id}/duzenle`, g), 'Konum türü değişti.', kapat);
+  const { komut } = useStokKomutu((g: KonumDuzenleGovdesi) => api.post(`/stok/konumlar/${konum.id}/duzenle`, g), 'Konum türü değişti.', kapat, eskiSurumHatasiMi);
   return (
     <Pencere acik kapat={kapat} baslik="Konum türü" tur="yan" alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({ surum: konum.surum, kod: konum.kod, ad: konum.ad, tur })}>Kaydet</Dugme>}>
       <div className="tc-stok-form">
+        <KayitHatasi ileti={eskiSurumHatasiMi(komut.error) ? hataMetni(komut.error) : null} yenile={yenile} />
         <Secim etiket="Tür" value={tur} onChange={(e) => setTur(e.target.value as ElleKonumTuru)} secenekler={ELLE_KONUM_TURLERI.map((t) => ({ deger: t, baslik: ELLE_KONUM[t] }))} />
         <p className="tc-stok-not">Hurda ve fason konumundaki stok kullanılabilir stoğa ve çıkış önerisine girmez. Stoklu konumun türü değişmez; önce stoğu taşıyın.</p>
       </div>

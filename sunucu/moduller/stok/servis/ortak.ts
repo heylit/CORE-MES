@@ -16,6 +16,7 @@ import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { eksiSatirEngelleri } from './sayim-eksi.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
+import { satirinAcikEtiketleri } from './etiket-payi.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
 
 // Numara kayıtla aynı işlemde alınır: kayıt geri alınırsa sıra da geri alınır.
@@ -273,7 +274,7 @@ export async function teslimYaz(db: Db, t: TeslimYenisi): Promise<number | null>
   if (id === null || t.uretimEmriId === null || t.kaliteDurumu !== 'serbest') return id;
   const anahtar = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId };
   await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);
-  const acik = (await sorgular.satirinAcikEtiketPaylari(db, anahtar, await emrinBirlesmisKollari(db, t.uretimEmriId))).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));
+  const acik = (await satirinAcikEtiketleri(db, anahtar, await emrinBirlesmisKollari(db, t.uretimEmriId))).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));
   await sorgular.uretimEtiketiTeslimeBagla(db, etiketPayiDagit(binde(t.miktar), acik).baglar.map((b) => ({ etiketId: b.etiketId, teslimId: id, miktar: bindenMetin(b.miktar) })));
   return id;
 }

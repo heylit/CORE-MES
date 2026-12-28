@@ -24,6 +24,6 @@ export const ATOLYE_AYARLARI = {
     secenekler: RAF_KODLAMALARI.map((deger) => ({ deger, etiket: RAF_KODLAMA_ADI[deger] })),
     baslik: 'Raf kodlama',
     aciklama: 'Raf gözlerinin kodu. Değişince bütün gözlerin kodu değişir; etiketler yeniden basılır.',
-    degistirenEkran: 'Sistem Ayarları > Modül ayarları > Stok',
+    degistirenEkran: 'Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita',
   },
 } as const satisfies Record<string, AyarTanimi>;

@@ -70,6 +70,7 @@ import {
   emirDurumlariGetir,
   emirleriGetir,
   gunluBaslamalariGetir,
+  hazirlikDuruslariGetir,
   gunlukAralikAdetleriGetir,
   hedefAdimlariGetir,
   hurdaNedeniAdetleriGetir,
@@ -122,6 +123,7 @@ import type {
   BitenIsEmriSatiri,
   EmirSatiri,
   EtkilenenEmirSatiri,
+  HazirlikDurusuSatiri,
   IsEmriZamanSatiri,
   IstasyonSayimAniSatiri,
   KisiAcikIsSatiri,
@@ -134,6 +136,7 @@ import type {
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { emirAramaKaynagi } from './arama/kaynak.ts';
+export { gorunenEmirler } from './arama/kaynak.ts';
 
 export type {
   Emir,
@@ -210,6 +213,12 @@ export const komutOnbellegiyle = <T>(db: Db, is: () => Promise<T>): Promise<T> =
 // CAKISMA (adım seçilmeli). Verilen adım bu emrin değilse BULUNAMADI.
 export const emirAyar = (db: Db, kullanici: Kullanici, id: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
   servis.kayitAniyla(db, an, () => servis.emirAyar(db, uretenKisi(kullanici), id, isEmriId));
+// Hazırlık sürerken duruş (5344): iş başlamamış kalır. makineId terminalde seçili makinedir; bilinmiyorsa null.
+export const hazirlikDurdur = (db: Db, kullanici: Kullanici, id: number, durusNedeniId: number, makineId: number | null, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.hazirlikDurdur(db, uretenKisi(kullanici), id, durusNedeniId, makineId, isEmriId));
+export const hazirlikDevam = (db: Db, kullanici: Kullanici, id: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>
+  servis.kayitAniyla(db, an, () => servis.hazirlikDevam(db, uretenKisi(kullanici), id, isEmriId));
+export const hazirlikHali = servis.hazirlikHali;
 // Makine seçimi isteğe bağlı: verilmezse iş emrinin makinesi kullanılır. Makine doluysa CAKISMA, ayrıntısı `MakineDoluAyrintisi`.
 // Sıra dışı başlatma (önceki adım bitmeden, devir adedi gelmeden) reddedilmez, uyarı döner (626 a).
 // kart (3337-2 a): terminal yolu okutulan kartı ya da kartsız gerekçeyi verir; gerekçe `uretim-emirleri.kartsiz-baslat` ister
@@ -370,6 +379,7 @@ export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: numb
   servis.kararBekleyenAdimlariKilitle(db, id, isEmriId ?? null);
 // 3894: adım başına sağlam ve karar bekleyen toplamı (terminal sayacı); sayımı olmayan adım 0 ile gelir.
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
+export const hazirligiDuranAdimlar = servis.hazirligiDuranAdimlar;
 export const adimSaglamVeRedleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> => servis.adimSaglamVeRedleri(db, isEmriIdleri);
 // 5099: SmartES sayılarıyla karşılaştırılan sağlam ve hatalı; emrin açıldığı an (yoksa null).
 export const adimUretilenleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; hatali: number }>> => servis.adimUretilenleri(db, isEmriIdleri);
@@ -1421,6 +1431,8 @@ export interface EmirAkisKaydi {
   fason: AkisFasonSatiri[];
   // 4851: SmartES'in başlattığı adımın tezgâhta olmadığı aralıklar (süre özeti bunları düşer).
   tezgahsiz: { isEmriId: number; bas: string; bitis: string | null }[];
+  // Başlamadan önceki hazırlık duruşları (5344): açık olanda bitis null; hazırlık süresinden düşülür.
+  hazirlikDuruslari: HazirlikDurusuSatiri[];
   // Emrin başlamasını yalnız günüyle yazılmış bir giriş verdi (elle ya da Geçmiş giriş): saati bilinmez.
   baslamaGunlu: boolean;
 }
@@ -1438,6 +1450,7 @@ export async function emirAkisKaydi(db: Db, emirId: number): Promise<EmirAkisKay
     kullanimlar: await akisKullanimlariGetir(db, isEmirleri.map((i) => i.id)),
     sayimlar: await akisSayimlariGetir(db, emirId), fason: await akisFasonGetir(db, emirId),
     tezgahsiz: await tezgahsizAraliklarGetir(db, isEmirleri.map((i) => i.id)),
+    hazirlikDuruslari: await hazirlikDuruslariGetir(db, isEmirleri.map((i) => i.id)),
     baslamaGunlu: baslamaGunluMu(baslama, await gunluBaslamalariGetir(db, emirId)),
   };
 }
@@ -1639,6 +1652,7 @@ export {
   hataliKaydi,
   hataliKayitlari,
 } from './hatali-parca.ts';
+export { etiketHatalilari, type EtiketHatalisi } from './hatali-etiket-listesi.ts';
 // 4877: kurul imzası. Kurul kalite merkezinindir; bekleyen kayıtlar kablolamayla sorulur, imzası tamamlanmamış karar uygulanmaz.
 export { hataliKarariKurulaHazirla, hataliKaydiKilitle, kurulKarariniDenetle, onaylananKarariUygula } from './hatali-parca.ts';
 export { hataliKurulCozucusuKaydet, kurulBekleyenler, kurulReddiCozucusuKaydet, onayliKurulCozucusuKaydet, type HataliKurulBeklemesi } from './hatali-kurul.ts';

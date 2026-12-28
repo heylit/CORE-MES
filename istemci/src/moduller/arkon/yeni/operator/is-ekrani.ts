@@ -36,7 +36,7 @@ export function isEkraniDuzeni(durum: string, s: Parameters<typeof tekTusDuzeni>
   const buyuk: TekTusOgesi | null = yenidenAc !== null ? { tur: 'durum', d: { ...yenidenAc, etiket: `${DEVAM_ET} · ${sayi(s.eksikAdet)} adet eksik` } }
     : genis?.tur === 'durum' ? { tur: 'durum', d: yazili(genis.d) } : genis;
   const durdur = bul('stop');
-  const ilk = [...turden('hurda'), ...ogesi(bul('setup'))];
+  const ilk = [...turden('hurda'), ...ogesi(bul('setup')), ...ogesi(bul('start')).map((x) => (x.tur === 'durum' ? { ...x, d: yazili(x.d) } : x))];
   return {
     buyuk,
     sik: [...ilk, ...(durdur === null ? turden('cagri') : ogesi(durdur))],

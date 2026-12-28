@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  CokSatir, DurumKutusu, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, useListeKipi, type Sutun,
+  CokSatir, DurumKutusu, Dugme, Girdi, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, useListeKipi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { izSutunlari } from '../ortak/iz-sutunu.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -178,7 +178,7 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
             {yaz && bicim === 'metin' && !k && (
               <>
                 <Dugme onClick={() => { void komut.kaydet({ ...metinTabani, ozelMetin: metin }).then(() => { taslakMetinYaz(null); bildir('tamam', 'Özel ilan metni kaydedildi; “Metni kopyala” ve kanallarda bu metin kullanılacak.'); }, (h: unknown) => { bildir('hata', hataIletisi(h, 'İlan metni kaydedilemedi.')); }); }}>Bu metni kaydet</Dugme>
-                {p.ozelMetin && <Dugme onClick={() => { const { ozelMetin: _o, ...geriKalan } = p; void komut.kaydet(geriKalan as Pozisyon).then(() => { taslakMetinYaz(null); bildir('tamam', 'Metin ilan alanlarından yeniden oluşturuluyor.'); }); }}>Şablona dön</Dugme>}
+                {p.ozelMetin && <Dugme onClick={() => { const { ozelMetin: _o, ...geriKalan } = metinTabani; void komut.kaydet(geriKalan as Pozisyon).then(() => { taslakMetinYaz(null); bildir('tamam', 'Metin ilan alanlarından yeniden oluşturuluyor.'); }, (h: unknown) => { bildir('hata', hataIletisi(h, 'Şablona dönülemedi.')); }); }}>Şablona dön</Dugme>}
               </>
             )}
           </div>
@@ -305,18 +305,25 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
 
 // Kanal yayın bilgileri: yayın ve bitiş tarihi, ilan bağlantısı, not.
 function YayinFormu({ p: canli, depo, kanal, kapat }: { p: Pozisyon; depo: IkDeposu; kanal: IlanKanali; kapat: () => void }) {
-  // Pencere açılıştaki kayıtla yazar; arada değiştiyse sunucu reddeder ve pencere kapatılıp güncel kayıtla yeniden açılır.
-  const p = useFormKaydi(canli, depo).kayit ?? canli;
+  // Pencere açılıştaki kayıtla yazar; arada değiştiyse sunucu reddeder ve "Kaydı yenile" güncel kayıtla doldurur.
+  const { kayit, yeni, al } = useFormKaydi(canli, depo);
+  const p = kayit ?? canli;
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
   const gun = bugun();
-  const y = p.yayinlar?.[kanal.id] ?? {};
-  const [d, dYaz] = useState({ tarih: y.tarih || gun, bitis: y.bitis || p.sonBasvuru || gunEkle(gun, 30), link: y.link ?? '', not: y.not ?? '' });
+  const alanlari = (k: Pozisyon) => {
+    const y = k.yayinlar?.[kanal.id] ?? {};
+    return { tarih: y.tarih || gun, bitis: y.bitis || k.sonBasvuru || gunEkle(gun, 30), link: y.link ?? '', not: y.not ?? '' };
+  };
+  const [d, dYaz] = useState(() => alanlari(p));
+  const [hata, hataYaz] = useState<string | null>(null);
   const kaydet = async () => {
     const { pozisyon, acildi } = yayindaIsaretle(p, kanal.id, { ...d, link: d.link.trim(), not: d.not.trim() }, gun);
+    hataYaz(null);
     try {
-      await komut.kaydet(pozisyon);
-    } catch {
+      await komut.kaydet(pozisyon, { uyariFormda: true });
+    } catch (h) {
+      hataYaz(hataIletisi(h, 'Yayın bilgileri kaydedilemedi.'));
       return;
     }
     kapat();
@@ -327,6 +334,7 @@ function YayinFormu({ p: canli, depo, kanal, kapat }: { p: Pozisyon; depo: IkDep
       acik baslik={`${kanal.ad}: yayın bilgileri`} kapat={kapat}
       alt={<div className="tc-ika-form-alt"><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" onClick={() => { void kaydet(); }}>Yayında olarak kaydet</Dugme></div>}
     >
+      <KayitHatasi ileti={hata} yenile={yeni ? () => { al(yeni); dYaz(alanlari(yeni)); hataYaz(null); } : undefined} />
       <div className="tc-ika-alanlar">
         <Girdi etiket="Yayın tarihi" type="date" value={d.tarih} onChange={(e) => { dYaz({ ...d, tarih: e.target.value }); }} />
         <Girdi etiket="Yayın bitişi" type="date" value={d.bitis} onChange={(e) => { dYaz({ ...d, bitis: e.target.value }); }} />

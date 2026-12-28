@@ -23,7 +23,7 @@ export const SAYIM_YAZIMI_AYARI = 'tezgah-baglantisi.sayim-yazimi';
 export const kipOku = async (db: Db): Promise<SayimYazimiKipi> => sayimYazimiKipi(await sistemAyariOku(db, SAYIM_YAZIMI_AYARI));
 
 export const DOGRUDAN_YAZIYOR = 'Doğrudan kip: sayım kendiliğinden yazılıyor. Onay yalnız büyük fark ya da aşım beklerken açılır.';
-export const KIP_KAPALI = 'Sayım yazımı kapalı (Sistem Ayarları > Tezgâh: sayım yazımı).';
+export const KIP_KAPALI = 'Sayım yazımı kapalı (Sistem Ayarları > Cihazlar ve e-posta > Tezgâh okuması).';
 
 // Aşım reddedilmez, uyarı döner (uretim-emirleri 647 a); Doğrudan kipte uyarıyı gören olmadığı için yazı geri alınır (Risk s3). Aşım uyarı
 // metninden değil sayım defterindeki aşım satırından tanınır.

@@ -61,7 +61,7 @@ describe('değişiklik defterinin adları (gerçek PostgreSQL)', () => {
       { tablo: 'satin_alma_siparis', anahtar: { talep_id: 'uuid-degil', teklif_id: 5 } },
     ]);
     assert.deepEqual(etiketler, [
-      { anahtar: { ad: AYAR_TANIMLARI['sevkiyat.fabrika-enlem'].baslik, yol: '/ayarlar' } }, {},
+      { anahtar: { ad: AYAR_TANIMLARI['sevkiyat.fabrika-enlem'].baslik, yol: '/ayarlar?ayar=sevkiyat.fabrika-enlem' } }, {},
       { rol_id: { ad: rol.ad, yol: '/personel/sistem-yetkileri' } }, {}, {}, {},
     ]);
   });

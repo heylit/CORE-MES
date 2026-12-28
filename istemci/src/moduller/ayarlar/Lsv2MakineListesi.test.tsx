@@ -9,7 +9,7 @@ const ayar = (deger: string): Extract<Ayar, { tur: 'metin' }> => ({
   enUzun: 2000, bosOlabilir: true, bicim: 'lsv2-makineleri',
 });
 const ac = (deger: string, degistir = vi.fn()) => {
-  render(<ul><Lsv2MakineListesi ayar={ayar(deger)} mesgul={false} degistir={degistir} /></ul>);
+  render(<Lsv2MakineListesi ayar={ayar(deger)} mesgul={false} degistir={degistir} />);
   return degistir;
 };
 

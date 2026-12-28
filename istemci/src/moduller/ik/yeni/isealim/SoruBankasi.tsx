@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { CokSatir, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, KayitHatasi, OnayPenceresi, Pencere, Rozet, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
-import { useIkKomutu } from '../veri.ts';
-import { satirlar, type SoruSeti } from './kurallar.ts';
+import { ikSabitleri } from '../motor.ts';
+import type { IkAyarlar } from '../tipler.ts';
+import { useIkAyarFormu, useIkKomutu, type IkAyarFormu } from '../veri.ts';
+import { useYazma } from '../analiz/yaz.ts';
+import { satirlar, soruSetleri, type SoruSeti } from './kurallar.ts';
 import { Not, setler } from './parcalar.tsx';
 
 // Panoya yazma; tarayıcı izin vermezse false (kullanıcı metni elle seçer).
@@ -17,26 +20,30 @@ export async function panoyaYaz(metin: string): Promise<boolean> {
 
 // Soru bankası: ayarlardaki mülakat soru setleri. Yazma ayar kaydıdır (ik.ayar-yaz); düğmeler yalnız o yetkiyle görünür.
 export function SoruBankasi({ o }: { o: IkEkranOzellikleri }) {
-  const komut = useIkKomutu();
   const { bildir } = useBildirim();
+  const komut = useIkKomutu();
+  const yazma = useYazma();
   const yaz = o.yetki.ayarYaz;
   const liste = setler(o.depo);
   const [goster, gosterYaz] = useState<SoruSeti | null>(null);
   const [duzenle, duzenleYaz] = useState<SoruSeti | null>(null);
   const [sil, silYaz] = useState<SoruSeti | null>(null);
 
+  // Pencerede açık set: yalnız onu başkası değiştirdiyse yazılmaz, öteki setler onun yazdığı gibi kalır.
+  const acikSet = duzenle ?? sil;
+  const setiBul = (ayarlar: IkAyarlar) => soruSetleri(ayarlar, ikSabitleri()?.QSETS ?? []).find((s) => s.id === acikSet?.id) ?? null;
+  const ayar = useIkAyarFormu(o.depo, setiBul, {
+    acik: acikSet !== null,
+    yenilendi: (yeni) => { if (duzenle) duzenleYaz(setiBul(yeni)); else silYaz(setiBul(yeni)); },
+  });
   const kaydet = async (yeni: SoruSeti[], ileti: string) => {
-    try {
-      await komut.ayarKaydet({ ...o.depo.ayarlar, soruSetleri: yeni });
-      bildir('tamam', ileti);
-      return true;
-    } catch {
-      return false;
-    }
+    const tamam = await ayar.kaydet({ ...ayar.ayarlar, soruSetleri: yeni });
+    if (tamam) bildir('tamam', ileti);
+    return tamam;
   };
   const kopyala = (s: SoruSeti) => {
     const id = `q-${Date.now().toString(36)}`;
-    void kaydet([...liste, { ...s, id, ad: `${s.ad} (kopya)` }], 'Soru seti kopyalandı.');
+    void yazma(() => komut.ayarKaydet({ ...o.depo.ayarlar, soruSetleri: [...liste, { ...s, id, ad: `${s.ad} (kopya)` }] }, o.depo.ayarSurumu), 'Soru seti kopyalandı.');
   };
 
   return (
@@ -80,7 +87,7 @@ export function SoruBankasi({ o }: { o: IkEkranOzellikleri }) {
       )}
       {duzenle && (
         <SetFormu
-          set={duzenle} kapat={() => { duzenleYaz(null); }}
+          key={JSON.stringify(duzenle)} set={duzenle} hata={ayar.hata} kapat={() => { duzenleYaz(null); }}
           kaydet={async (s) => {
             const yeni = s.id ? liste.map((x) => (x.id === s.id ? s : x)) : [...liste, { ...s, id: `q-${Date.now().toString(36)}` }];
             if (await kaydet(yeni, 'Soru seti kaydedildi.')) duzenleYaz(null);
@@ -89,15 +96,17 @@ export function SoruBankasi({ o }: { o: IkEkranOzellikleri }) {
         />
       )}
       <OnayPenceresi
-        acik={sil !== null} baslik={`${sil?.ad ?? ''} silinsin mi?`} onayMetni="Sil" tehlikeli
-        onayla={() => { const s = sil; silYaz(null); if (s) void kaydet(liste.filter((x) => x.id !== s.id), 'Soru seti silindi.'); }}
+        acik={sil !== null} baslik={`${sil?.ad ?? ''} silinsin mi?`} onayMetni="Sil" tehlikeli yukleniyor={ayar.calisiyor}
+        onayla={() => { void kaydet(liste.filter((x) => x.id !== sil?.id), 'Soru seti silindi.').then((tamam) => { if (tamam) silYaz(null); }); }}
         vazgec={() => { silYaz(null); }}
-      />
+      >
+        <KayitHatasi {...ayar.hata} />
+      </OnayPenceresi>
     </>
   );
 }
 
-function SetFormu({ set, kapat, kaydet, sil }: { set: SoruSeti; kapat: () => void; kaydet: (s: SoruSeti) => Promise<void>; sil?: () => void }) {
+function SetFormu({ set, hata: kayitHatasi, kapat, kaydet, sil }: { set: SoruSeti; hata: IkAyarFormu['hata']; kapat: () => void; kaydet: (s: SoruSeti) => Promise<void>; sil?: () => void }) {
   const [d, dYaz] = useState(set);
   const [hata, hataYaz] = useState<string | null>(null);
   const gonder = () => {
@@ -118,6 +127,7 @@ function SetFormu({ set, kapat, kaydet, sil }: { set: SoruSeti; kapat: () => voi
       )}
     >
       <div className="tc-ika-form">
+        <KayitHatasi {...kayitHatasi} />
         <Girdi etiket="Set adı" value={d.ad} hata={hata && !d.ad.trim() ? hata : undefined} onChange={(e) => { dYaz({ ...d, ad: e.target.value }); }} />
         <Girdi etiket="Kategori" value={d.kategori ?? ''} onChange={(e) => { dYaz({ ...d, kategori: e.target.value }); }} />
         <Girdi etiket="Odak" value={d.odak ?? ''} onChange={(e) => { dYaz({ ...d, odak: e.target.value }); }} />

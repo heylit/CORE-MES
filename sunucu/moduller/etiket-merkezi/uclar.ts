@@ -59,7 +59,7 @@ export const uclar = [
   // Arama ve okutma kayıt numarası gösterir: kayıt çıktısıyla aynı işlem.
   uc({ yontem: 'GET', yol: '/etiket-merkezi/bul', yetki: 'etiket-merkezi.oku', sorgu: bulSorgusu, cevap: bulCevabi, isle: ({ db, kullanici, sorgu }) => bul(db, kullanici, sorgu.q) }),
   // Seçerek basmanın listesi (5353): numara ve ad gösterir, miktar ve fiyat taşımaz.
-  uc({ yontem: 'GET', yol: '/etiket-merkezi/kayitlar', yetki: 'etiket-merkezi.oku', sorgu: secimSorgusu, cevap: secimListesiCevabi, isle: ({ db, sorgu }) => secimListesi(db, sorgu) }),
+  uc({ yontem: 'GET', yol: '/etiket-merkezi/kayitlar', yetki: 'etiket-merkezi.oku', sorgu: secimSorgusu, cevap: secimListesiCevabi, isle: ({ db, kullanici, sorgu }) => secimListesi(db, kullanici, sorgu) }),
   // Raf seçimi gerçek kayıt okumasıdır: kayıt çıktısıyla aynı işlem.
   uc({ yontem: 'GET', yol: '/etiket-merkezi/raflar', yetki: 'etiket-merkezi.oku', cevap: raflarCevabi, isle: ({ db }) => rafSecenekleri(db) }),
   uc({ yontem: 'GET', yol: '/etiket-merkezi/yazicilar', yetki: YAZICI_OKUMA, cevap: yazicilarCevabi, isle: ({ db }) => yazicilar(db) }),

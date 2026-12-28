@@ -202,23 +202,20 @@ describe('Bağlantı hazırlığı', () => {
   });
 });
 
-describe('Sistem Ayarları > Bağlantılar', () => {
-  it('sistem ayrıntısını gören yöneticide "Hazırlık ve akış" ilk sekmedir', async () => {
+describe('Sistem Ayarları > Cihazlar ve e-posta', () => {
+  it('sistem ayrıntısını gören yöneticide "Bağlantıların durumu" eski Bağlantılar adresiyle açılır', async () => {
     sunucuKur();
     cizdir(<SistemAyarlari ekranlar={[]} />, ['sayfa.ayarlar', 'saglik.ayrinti-oku'] as Islem[]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Bağlantılar' }));
-    const alt = within(screen.getByRole('tablist', { name: 'Bağlantılar' })).getAllByRole('tab').map((t) => t.textContent);
-    expect(alt).toEqual(['Hazırlık ve akış', 'Logo', 'SmartES']);
+    expect(screen.getByRole('button', { name: 'Bağlantıların durumu', expanded: true })).toBeTruthy();
     expect(await screen.findByText('Logo Tiger köprüsü')).toBeTruthy();
   });
 
-  it('(ret) yetkisi olmayana hazırlık sekmesi çıkmaz ve uçları istenmez', async () => {
+  it('(ret) yetkisi olmayana konu çıkmaz ve uçları istenmez', async () => {
     const istekler = sunucuKur();
-    cizdir(<SistemAyarlari ekranlar={[]} />, ['sayfa.ayarlar'] as Islem[]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Bağlantılar' }));
-    const alt = within(screen.getByRole('tablist', { name: 'Bağlantılar' })).getAllByRole('tab').map((t) => t.textContent);
-    expect(alt).toEqual(['Logo', 'SmartES']);
-    await screen.findAllByRole('tab');
+    cizdir(<SistemAyarlari ekranlar={[]} />, ['sayfa.ayarlar', 'ayarlar.yaz'] as Islem[]);
+    await screen.findByRole('navigation', { name: 'Ayar bölümleri' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cihazlar ve e-posta' }));
+    expect(screen.queryByRole('button', { name: /^Bağlantıların durumu/ })).toBeNull();
     expect(istekler.some((y) => y.includes('hazirlik'))).toBe(false);
   });
 });

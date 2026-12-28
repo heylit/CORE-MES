@@ -113,7 +113,7 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
   });
 });
 
-// 4441 referans 2b: Sistem Ayarları > Formlar > Sipariş emri formu altında şartname PDF'i gerçek sunucuya yüklenir, bağlanır ve kaldırılır
+// 4441 referans 2b: Sistem Ayarları > Belge ve numaralar > Sipariş emri formu altında şartname PDF'i gerçek sunucuya yüklenir, bağlanır ve kaldırılır
 // (sahte cevap yok: bağlama ucunun tekrar koruması ve PDF okuması uçtan uca geçer). Test kendi yüklediğini kaldırır.
 test.describe('4441 Sipariş Emri şartname eki', () => {
   test.use({ hesap: 'ornek.yonetici' });
@@ -121,10 +121,7 @@ test.describe('4441 Sipariş Emri şartname eki', () => {
   test('şartname PDF\'i yüklenir, sayfa sayısıyla görünür ve kaldırılır', async ({ page, ac }) => {
     const belge = await PDFDocument.create();
     for (let i = 0; i < 3; i++) belge.addPage();
-    await ac('/ayarlar?sekme=formlar');
-    const sekme = page.getByRole('tab', { name: 'Sipariş emri formu' });
-    await sekme.evaluate((d) => { d.scrollIntoView({ inline: 'center', block: 'nearest' }); });
-    await sekme.click();
+    await ac('/ayarlar?bolum=belge&konu=siparis-emri-formu');
     const kaldir = page.getByRole('button', { name: 'Kaldır' });
     if (await kaldir.count()) { await kaldir.click(); }
     await expect(page.getByText('Şartname yüklü değil; Sipariş Emri tek başına basılır.')).toBeVisible();

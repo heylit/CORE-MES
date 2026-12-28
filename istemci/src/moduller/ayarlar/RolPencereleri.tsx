@@ -7,6 +7,7 @@ import { YONETICI_ROLU } from '#paylasilan/rol-gorunumleri.ts';
 import { SAYFALAR, menudeGorunur, sayfaGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { RolDuzenleGovdesi, RolEkleCevabi, RolEkleGovdesi, RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { AcilirBolum, Dugme, FormPenceresi, Girdi, OnayPenceresi, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -99,9 +100,10 @@ export function RolEklePenceresi({ roller, ilkBaslangic, kapat, acildi }: {
 interface DuzenleDegerleri { ad: string; acilisSayfasi: string }
 const duzenleDegerleri = (rol: MatrisRolu): DuzenleDegerleri => ({ ad: rol.ad, acilisSayfasi: rol.acilisSayfasi ?? '' });
 
-function RolDuzenlePenceresi({ rol, kapat, yenile }: { rol: MatrisRolu; kapat: () => void; yenile: () => Promise<RolIslemleriCevabi | undefined> }) {
+function RolDuzenlePenceresi({ rol: canli, kapat, yenile }: { rol: MatrisRolu; kapat: () => void; yenile: () => Promise<RolIslemleriCevabi | undefined> }) {
   const { bildir } = useBildirim();
   const matrisYaz = useMatrisYaz();
+  const { kayit: rol, al } = useAcilisKaydi(canli);
   const form = useForm<DuzenleDegerleri, RolIslemleriCevabi>({
     ilk: duzenleDegerleri(rol),
     hataIletisi: 'Rol kaydedilemedi.',
@@ -116,7 +118,9 @@ function RolDuzenlePenceresi({ rol, kapat, yenile }: { rol: MatrisRolu; kapat: (
   });
   const kaydiYenile = async () => {
     const guncel = (await yenile())?.roller.find((r) => r.id === rol.id);
-    if (guncel !== undefined) form.sifirla(duzenleDegerleri(guncel));
+    if (guncel === undefined) return;
+    al(guncel);
+    form.sifirla(duzenleDegerleri(guncel));
   };
   return (
     <FormPenceresi acik kapat={kapat} baslik="Rolü düzenle" form={form} yenile={() => { void kaydiYenile(); }}>

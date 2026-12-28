@@ -108,7 +108,7 @@ function Kapsam({ secim, setSecim, ilerle, tarihleIlerle }: {
     </span>
   );
   const sutunlar: Sutun<TemizlikAdayi>[] = [
-    { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, hucre: (s) => s.no },
+    { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sabit: 'sol', hucre: (s) => s.no },
     { anahtar: 'ad', baslik: 'Ad', hucre: (s) => s.ad ?? '' },
     { anahtar: 'acan', baslik: 'Giren', hucre: (s) => s.acan },
     { anahtar: 'acilis', baslik: 'Açılış', kirilmaz: true, hucre: (s) => tarihMetni(s.acilis) },
@@ -121,7 +121,7 @@ function Kapsam({ secim, setSecim, ilerle, tarihleIlerle }: {
         </span>
       ),
     },
-    { anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, hucre: satirDugmeleri },
+    { anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, sabit: 'sag', hucre: satirDugmeleri },
   ];
   const veri = liste.data;
   if (kip === 'tarih') {
@@ -147,6 +147,7 @@ function Kapsam({ secim, setSecim, ilerle, tarihleIlerle }: {
       {liste.isError ? <DurumKutusu durum="hata" hata={liste.error} yenile={() => { void liste.refetch(); }} /> : (
         <Tablo
           etiket="Temizlik adayları"
+          kip="kayit"
           sutunlar={sutunlar}
           satirlar={veri?.adaylar ?? []}
           satirAnahtari={(s) => s.kimlik}

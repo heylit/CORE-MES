@@ -206,7 +206,7 @@ describe('Geçmiş doluluğu göstergesi (kart 3680)', () => {
       expect(screen.getByText(s === 'uyari' ? 'Uyarı' : 'Kritik')).toBeTruthy();
       expect(screen.getByText(/Dolunca en eski kayıtlar silinir; sınırı/)).toBeTruthy();
       expect(screen.getByText(/Tezgâh değer geçmişi satır sınırı/)).toBeTruthy();
-      expect((screen.getByRole('link', { name: 'Sistem Ayarları' }) as HTMLAnchorElement).getAttribute('href')).toBe('/ayarlar');
+      expect((screen.getByRole('link', { name: 'Sistem Ayarları' }) as HTMLAnchorElement).getAttribute('href')).toBe('/ayarlar?ayar=tezgah-baglantisi.satir-siniri');
       for (const ad of ['Yazılan (son 60 dk)', 'Atlanan (eşik altı değişim)', 'Tablo boyutu', 'En eski kayıt (yaşı)']) expect(screen.getByText(ad)).toBeTruthy();
     }
     cleanup();

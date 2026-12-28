@@ -1,7 +1,8 @@
 /* 4870 (3a): genişte sağda açık duran panel. İşim daralır, örtülmez. İki sütunun yerleşimi is-akisi.css'tedir. */
 .tc-ay1-yan { display: flex; flex-direction: column; gap: var(--b-2); min-inline-size: 0; min-block-size: 0; padding: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid); }
-.tc-ay1-yan-bas { display: flex; align-items: flex-start; gap: var(--b-2); flex: none; }
-.tc-ay1-yan-bas > div { flex: 1 1 0; min-inline-size: 0; }
+.tc-ay1-yan-bas { display: flex; align-items: center; gap: var(--b-2); flex: none; }
+/* Başlık ve iş tek satırdadır; yer kalmazsa iş alta iner. */
+.tc-ay1-yan-bas > div { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-3); min-inline-size: 0; }
 .tc-ay1-yan-bas h2 { margin: 0; font-size: var(--yazi-l); }
 .tc-ay1-yan-bas p { margin: 0; padding: 0; }
 .tc-ay1-yan-govde { flex: 1 1 0; min-block-size: 0; display: flex; flex-direction: column; gap: var(--b-2); overflow: auto; scrollbar-width: thin; }
@@ -43,12 +44,6 @@
 .tc-ay1-yan .tc-ay1-adim-durumu .tc-ay1-bekleme-bitisi { grid-column: 2; }
 .tc-ay1-yan .tc-ay1-adim-yuzde { grid-area: yuzde; }
 .tc-ay1-yan .tc-ay1-adim-malzeme { grid-area: malzeme; }
-/* Bildirim: üç sütun dar panele sığmaz, sözcükler bölünürdü. Tür ve eylem üstte, metin altında tam en. */
-.tc-ay1-yan .tc-ay1-bs :is(table, tbody) { display: block; inline-size: 100%; }
-.tc-ay1-yan .tc-ay1-bs thead { display: none; }
-.tc-ay1-yan .tc-ay1-bs tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-1) var(--b-2); padding: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge2); }
-.tc-ay1-yan .tc-ay1-bs tbody td { padding: 0; border: 0; }
-.tc-ay1-yan .tc-ay1-bs tbody td:nth-child(2) { grid-area: 2 / 1 / auto / -1; }
 /* Duruş sorusunda onaylanan neden okunur: durum simgesi yer bırakır, neden iki satıra iner. */
 .tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-satir:has(> .tc-tz-metin:is([data-ton="hold"], [data-ton="run"])):has(> .tc-tz-eylem) > .tc-tz-durum { display: none; }
 .tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-metin:is([data-ton="hold"], [data-ton="run"]) > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; font-size: var(--yazi-s); line-height: 1.15; }

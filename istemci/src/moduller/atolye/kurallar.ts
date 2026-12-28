@@ -715,7 +715,7 @@ export function stokEslemeIletisi(d: { eslenmemis: number; yetimStoklu: number }
   if (d.eslenmemis > 0) parcalar.push(`${d.eslenmemis} yer stok konumu değil`);
   if (d.yetimStoklu > 0) parcalar.push(`${d.yetimStoklu} stoklu konumun haritada yeri kalmadı`);
   if (parcalar.length === 0) return null;
-  return `Stok: ${parcalar.join('; ')}. ${stokTanimlar ? 'Bölümü Sistem Ayarları > Modül ayarları > Stok\'ta depo yapın.' : 'Stok yetkilisi bölümü Sistem Ayarları\'nda depo yapmalı.'}`;
+  return `Stok: ${parcalar.join('; ')}. ${stokTanimlar ? 'Bölümü Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita konusunda depo yapın.' : 'Stok yetkilisi bölümü Sistem Ayarları\'nda depo yapmalı.'}`;
 }
 
 // ---------- 3202 B: depodaki malzeme gerçek biçimiyle ----------

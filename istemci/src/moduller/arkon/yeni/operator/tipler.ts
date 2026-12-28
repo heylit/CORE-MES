@@ -24,6 +24,8 @@ export interface Is extends Order {
   kart?: number | null;
   // 4695: CORE'un bitişi en son geri aldığı an (sonuç belgesinden); yeni bir geri alma ekranda biten işi yeniden açar.
   geriAlma?: number | null;
+  // Hazırlık sürerken duruldu: iş `setup` kalır, başlamamıştır; Hazırlığa devam ile döner.
+  hazirlikDurdu?: boolean;
   // 3337-2 a: kart yokken yetkilinin yazdığı kartsız başlatma gerekçesi; başlatma kaydıyla sunucuya gider.
   // 4706: kartı kişi okutmadı ya da seçmedi, terminal istasyondaki tek malzemeden buldu.
   kartSistemden?: boolean;
@@ -64,7 +66,8 @@ export interface Cagri {
 }
 
 // Durum çizgisinin parçası (eski ekranda segs): f ve t vardiya dakikasıdır, n duruş nedeni.
-export interface DurumParcasi { f: number; t: number; s: string; n?: string | null | undefined }
+// is: dilimin işi (`siraAnahtari`). hazirligaDonus: duran hazırlığa bu ekranda dönüldü.
+export interface DurumParcasi { f: number; t: number; s: string; n?: string | null | undefined; is?: string; hazirligaDonus?: boolean }
 
 export type { SampleRequest as NumuneIstegi };
 

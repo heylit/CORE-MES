@@ -156,7 +156,7 @@ describe('kısa ileti, Geri al ve kaydırma', () => {
     await git('İşim');
     await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent ?? '').not.toContain('sınır dışı · Ø20'); }, { timeout: 8000 });
     await git('Bildirim');
-    expect((await screen.findByRole('table', { name: 'İşin bildirimleri' })).textContent).toMatch(/kaliteye ayrıldı · kol UE-DENEME-61-K1 · karar kalitede/);
+    expect((await screen.findByRole('list', { name: 'İşin bildirimleri' })).textContent).toMatch(/kaliteye ayrıldı · kol UE-DENEME-61-K1 · karar kalitede/);
   }, 40000);
 
   it('C14: Bildirim\'de Geri al yalnız listededir; öteki sekmelerde yalnız çubuğun üstünde', async () => {

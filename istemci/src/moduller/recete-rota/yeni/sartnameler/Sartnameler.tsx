@@ -4,7 +4,8 @@ import type {
 } from '#paylasilan/sozlesme/rota.ts';
 import { sartnameDegerMetni } from '#paylasilan/sartname-degeri.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import {
   anahtarUret, ATIF_ROLLERI, ATIF_ROLU_ADLARI, AZAMI_ATIF, AZAMI_BELGE, AZAMI_PARAMETRE, eslesir, KAPSAM_ADLARI, PARAMETRE_TURLERI,
@@ -268,7 +269,15 @@ function KopyaPenceresi({ sartname, kapat, eklendi }: { sartname: Sartname; kapa
 type ParametreTaslagi = ParametreGirdisi & { yeni: boolean };
 const SECENEKLI = new Set(['secim', 'coklu']);
 
-function TaslakDuzenleyici({ sartname, taslak, veri, kapat }: { sartname: Sartname; taslak: SartnameSurumu; veri: SartnamelerCevabi; kapat: () => void }) {
+interface TaslakKaydi { sartname: Sartname; taslak: SartnameSurumu }
+function TaslakDuzenleyici({ sartname, taslak, ...diger }: TaslakKaydi & { veri: SartnamelerCevabi; kapat: () => void }) {
+  const { kayit, anahtar, yenile, al } = useAcilisFormu<TaslakKaydi>({ sartname, taslak }, { surumu: (k) => k.sartname.surum });
+  return <TaslakFormu key={anahtar} {...diger} {...kayit} yenile={yenile} kunyeYazildi={(yeni) => { al({ sartname: yeni, taslak: kayit.taslak }); }} />;
+}
+
+function TaslakFormu({ sartname, taslak, veri, kapat, yenile, kunyeYazildi }: TaslakKaydi & {
+  veri: SartnamelerCevabi; kapat: () => void; yenile: (() => void) | undefined; kunyeYazildi: (s: Sartname) => void;
+}) {
   const komut = useSartnameKomutu();
   const standartEkle = useStandartEkle();
   const { bildir } = useBildirim();
@@ -305,7 +314,9 @@ function TaslakDuzenleyici({ sartname, taslak, veri, kapat }: { sartname: Sartna
     try {
       let surum = sartname.surum;
       if (ad.trim() !== sartname.ad || Number(kategoriId) !== sartname.kategoriId) {
-        surum = (await komut.mutateAsync({ ad: 'kunye', id: sartname.id, govde: { surum, ad: ad.trim(), kategoriId: Number(kategoriId) } })).sartname.surum;
+        const c = await komut.mutateAsync({ ad: 'kunye', id: sartname.id, govde: { surum, ad: ad.trim(), kategoriId: Number(kategoriId) } });
+        surum = c.sartname.surum;
+        kunyeYazildi(c.sartname);
       }
       const anahtarlar: string[] = [];
       const ps = parametreler.map(({ yeni, ...p }) => {
@@ -345,6 +356,7 @@ function TaslakDuzenleyici({ sartname, taslak, veri, kapat }: { sartname: Sartna
       </>
     )}>
       <div className="tc-st-form">
+        <KayitHatasi ileti={hata} yenile={yenile} />
         <Girdi etiket="Ad" required maxLength={120} value={ad} onChange={(e) => { setAd(e.target.value); }} />
         <Secim etiket="Kategori" secenekler={veri.kategoriler.map((k) => ({ deger: String(k.id), baslik: k.ad }))} value={kategoriId}
           onChange={(e) => { setKategoriId(e.target.value); }} />
@@ -414,7 +426,6 @@ function TaslakDuzenleyici({ sartname, taslak, veri, kapat }: { sartname: Sartna
         <CokSatir etiket="Terminal notu" maxLength={1000} rows={3} value={terminalNotu} onChange={(e) => { setTerminalNotu(e.target.value); }} />
         <CokSatir etiket="Değişiklik notu" maxLength={500} rows={2} value={degisiklikNotu} onChange={(e) => { setDegisiklikNotu(e.target.value); }} />
         {eksik.length > 0 && <ul className="tc-st-eksik">{eksik.map((e) => <li key={e}>{e}</li>)}</ul>}
-        {hata && <p className="tc-st-hata" role="alert">{hata}</p>}
       </div>
     </Pencere>
   );

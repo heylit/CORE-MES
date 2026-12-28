@@ -106,9 +106,9 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
         {bosAyarlar.length > 0 && (
           <p className="sa-ekran-not sa-belge-uyari sa-belge-bos-ayar" role="note">
             {`Formun ayarında boş: ${bosAyarlar.join(', ')}. Kâğıtta bu yerler boş kalır; bu not basılmaz. `}
-            {bosBant.length > 0 && <Link to="/ayarlar?sekme=formlar">Sistem Ayarları &gt; Formlar</Link>}
+            {bosBant.length > 0 && <Link to="/ayarlar?bolum=belge&konu=siparis-emri-formu">Sistem Ayarları &gt; Belge ve numaralar</Link>}
             {bosBant.length > 0 && bosAyarlar.includes('Logo') && ' · '}
-            {bosAyarlar.includes('Logo') && <Link to="/ayarlar?sekme=genel">Sistem Ayarları &gt; Genel (logo)</Link>}
+            {bosAyarlar.includes('Logo') && <Link to="/ayarlar?bolum=firma&konu=firma-bilgileri">Sistem Ayarları &gt; Firma bilgileri (logo)</Link>}
           </p>
         )}
         {uyari}

@@ -34,6 +34,14 @@ describe('öteki cihazın bildirimi', () => {
 });
 
 describe('uzak hâl', () => {
+  it('öteki cihaz hazırlığı durdurunca ya da sürdürünce bu ekran da ona geçer; üretime geçilince duruş düşer', () => {
+    const duran = paket({ hal: 'queued', hazirlikDurusu: { neden: 'D-01', at: 5 } });
+    expect(uzakHal(is({ state: 'setup' }), sonuc({ state: 'setup' }), duran)).toMatchObject({ state: 'setup', hazirlikDurdu: true });
+    expect(uzakHal(is({ state: 'queued' }), null as unknown as Result, duran)).toMatchObject({ state: 'setup', hazirlikDurdu: true });
+    const durmus = is({ state: 'setup', hazirlikDurdu: true });
+    expect(uzakHal(durmus, sonuc({ state: 'setup' }), paket({ hal: 'queued' }))).toMatchObject({ state: 'setup', hazirlikDurdu: false });
+    expect(uzakHal(durmus, sonuc({ state: 'running' }), paket({ hal: 'running' }))).toMatchObject({ state: 'running', hazirlikDurdu: false });
+  });
   it('sağlam sonuç ile sunucu sayısının büyüğüdür; durum, hurda ve hatalı sayısı gelir', () => {
     const y = uzakHal(is({ state: 'queued', good: 0 }), sonuc({ good: 2, scrap: 1 }), paket({ saglam: 4, hatali: 3 }));
     expect(y).toMatchObject({ state: 'running', good: 4, scrap: 1, pkg: { id: 'p1', tmi: { saglam: 4, hatali: 3 } } });

@@ -502,7 +502,7 @@ function siradakiAdim(d: {
   if (!veri.fabrika) {
     return {
       ton: 'uyari', metin: `Fabrikanın konumu girilmemiş: rotalar fabrikadan çıkar. Konum girilene kadar işleri araçlara elle verebilirsiniz; saat hesabı, otomatik dağıtma ve onay kapalı.${d.ayarYaz ? '' : ' Konumu Sistem Ayarları’ndan yönetici girer; yöneticiden isteyin.'}`,
-      ...(d.ayarYaz ? { baglanti: { yol: '/ayarlar?sekme=genel', metin: 'Sistem Ayarları’nda firma konumunu gir' } } : {}),
+      ...(d.ayarYaz ? { baglanti: { yol: '/ayarlar?bolum=firma&konu=firma-bilgileri', metin: 'Sistem Ayarları’nda firma konumunu gir' } } : {}),
     };
   }
   if (!veri.haritaVar) return { ton: 'uyari', metin: 'Harita paketi yüklü değil: işleri araçlara elle verebilirsiniz; saat hesabı, otomatik dağıtma ve onay kapalı.' };

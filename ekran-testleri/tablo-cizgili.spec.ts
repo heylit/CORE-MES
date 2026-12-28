@@ -107,9 +107,14 @@ const secimSayfalari = [
   { ne: 'yana kayan tablo', olcu: '[data-kaydir]', git: async (_: Page, ac: (yol: string) => Promise<void>) => { await ac('/stok/malzemeler'); } },
   {
     ne: 'sığan tablo', olcu: '[data-olcer]', git: async (page: Page, ac: (yol: string) => Promise<void>) => {
-      await ac('/ayarlar');
-      await page.getByRole('tab', { name: 'Veri temizleme' }).click();
-      await page.getByRole('tab', { name: /Kayıt seç/ }).click();
+      // Seçim kutulu, yana kaymayan tablo: ayar sayfasında bölüm listesi yer tuttuğundan 1440'ta sığar.
+      await page.setViewportSize({ width: 1440, height: 800 });
+      const kayit = (kimlik: number) => ({
+        tur: 'fason', kimlik, no: `ORN-MK-011${String(kimlik)}`, zaman: '2025-12-20T08:00:00.000Z', siparisNo: 'ORN-SA-0042', firma: 'ORN Kaplama', malzeme: 'ORN flanş',
+        birim: 'adet', simdi: '5', dogru: '2', siparis: { satirId: 7, miktar: '10', teslim: '7.5' }, kalan: null, faturali: false, kapali: false, elleNedeni: null,
+      });
+      await page.route('**/api/stok/eski-kayitlar', (r) => r.fulfill({ json: { kayitlar: [kayit(1), kayit(2)], toplam: 2 } }));
+      await ac('/ayarlar?bolum=bakim&konu=eski-kayitlar');
     },
   },
 ];

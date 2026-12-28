@@ -28,16 +28,33 @@ export function girdiKalemleri(pay: readonly GirdiPayi[]): GirdiPayi[] {
 export interface LotSatiri { malzemeId: number; statuId: number | null; konumId: number; miktar: bigint }
 // Red stok yazmaz: parçanın girdisi lotta kalır. Öteki kararlar stoğu kendileri düzeltir ya da parçayı lota döndürür.
 export const hataliPayiLottaMi = (karar: string | null): boolean => karar === null || karar === 'red';
-// adet: payın kaç parçanın girdisi olduğu.
-export interface HataliPayi extends GirdiPayi { konumId: number | null; adet: number }
+// adet: payın kaç parçanın girdisi olduğu. geri: parça beklenen hâlinde yoksa sırayla aranacağı önceki hâller.
+export interface HataliPayi extends GirdiPayi { konumId: number | null; adet: number; geri?: readonly (number | null)[] }
+// 5348: önceki adımları sayılmamış hatalının girdisi stokta daha geridedir. Kalite kararı onu önce işlenmemiş malzemeden düşer; kart da aynı
+// sırayı izler, yoksa karardan sonra sayı değişir. Malzeme de kalmadıysa parça en yakın sayılmış önceki adımdadır. Beklenen hâli henüz
+// açılmamış parçanın payı planda yoktur, yolundan kurulur.
+export function geridenAra(kalemler: readonly GirdiPayi[], yollar: readonly { malzemeId: number; miktar: bigint; haller: readonly (number | null)[] }[]): (GirdiPayi & { geri: (number | null)[] })[] {
+  const sonuc = kalemler.map((k) => ({ ...k, geri: [] as (number | null)[] }));
+  for (const y of yollar) {
+    const sira = [...new Set([...y.haller.filter((h) => h === null), ...y.haller])];
+    let kalem = sonuc.find((k) => k.malzemeId === y.malzemeId && k.statuId === (y.haller[0] ?? null)) ?? sonuc.find((k) => k.malzemeId === y.malzemeId && y.haller.includes(k.statuId));
+    if (kalem === undefined && y.haller.length > 0) sonuc.push(kalem = { malzemeId: y.malzemeId, statuId: y.haller[0]!, miktar: y.miktar, geri: [] });
+    if (kalem !== undefined) kalem.geri = sira.filter((h) => h !== kalem.statuId);
+  }
+  return sonuc;
+}
 // Hatalının girdisi sağlam lotun stoğundadır; kâğıttaki adede katılmaz. Pay önce hatalının bulunduğu istasyondaki satırdan düşer;
-// satırlarda karşılığı olmayan pay düşülmez. Düşümden bir parçaya yetmeyen artık kalırsa (kesirli girdide yuvarlama) malzeme sayılmaz.
+// satırlarda karşılığı olmayan pay düşülmez. Aranacağı yer en az olan pay önce düşer: ötekinin tek karşılığını almaz. Düşümden bir
+// parçaya yetmeyen artık kalırsa (kesirli girdide yuvarlama) malzeme sayılmaz.
 export function hataliPayiniDus<S extends LotSatiri>(satirlar: readonly S[], paylar: readonly HataliPayi[]): S[] {
   const kalan = satirlar.map((s) => ({ ...s }));
-  for (const p of paylar) {
+  for (const p of [...paylar].sort((a, b) => (a.geri?.length ?? 0) - (b.geri?.length ?? 0))) {
     let borc = p.miktar;
-    const adaylar = kalan.filter((s) => s.malzemeId === p.malzemeId && s.statuId === p.statuId);
-    for (const s of [...adaylar.filter((x) => x.konumId === p.konumId), ...adaylar.filter((x) => x.konumId !== p.konumId)]) {
+    const adaylar = [p.statuId, ...p.geri ?? []].flatMap((statuId) => {
+      const halde = kalan.filter((s) => s.malzemeId === p.malzemeId && s.statuId === statuId);
+      return [...halde.filter((x) => x.konumId === p.konumId), ...halde.filter((x) => x.konumId !== p.konumId)];
+    });
+    for (const s of adaylar) {
       const dusen = s.miktar < borc ? s.miktar : borc;
       if (dusen <= 0n) continue;
       s.miktar -= dusen;

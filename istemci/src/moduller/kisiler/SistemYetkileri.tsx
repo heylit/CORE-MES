@@ -147,7 +147,7 @@ export function SistemYetkileri() {
           <IsaretKutusu etiket="Kimsede olmayan işler" checked={bosIsler} disabled={eksikler} onChange={(o) => bosIslerYaz(o.target.checked)} />
           <span className="tc-sy-duzenle">
             <GecmisDugmesi kayitlar={roller.map((r) => ({ tablo: 'rol_islemi', anahtar: { rol_id: r.id } }))} />
-            <Link to="/ayarlar/yetkiler"><Dugme simge="lock">Tüm yetkiler</Dugme></Link>
+            <Link to="/ayarlar?bolum=yetki&konu=roller"><Dugme simge="lock">Tüm yetkiler</Dugme></Link>
           </span>
         </div>
         <p className="tc-sy-lejant">

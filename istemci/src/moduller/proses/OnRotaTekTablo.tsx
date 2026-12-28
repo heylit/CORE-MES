@@ -4,9 +4,10 @@ import type {
   OnRotaKaydetGovdesi, OnRotaMaddeleriCevabi, OnRotaMaddeleriKaydetGovdesi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import {
-  CokSatir, degisenHucreler, DurumKutusu, Dugme, hucreMetni, Pencere, secenekEsle, Simge, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun,
+  CokSatir, degisenHucreler, DurumKutusu, Dugme, hucreMetni, KayitHatasi, Pencere, secenekEsle, Simge, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -17,7 +18,7 @@ import {
 import { opHatalari, opKapali, opOku, opSutunlari, opYaz, sonrakiOpNo, type OpSutunu } from './on-rota-tablo.ts';
 import { excelSatiri, MADDE_ALANI, OP_ALANI, SATIR_TURU_BASLIGI, TEK_TABLO_SUTUNLARI, tekTabloYapistir, type Ortak } from './tek-tablo.ts';
 import {
-  benzerdenOperasyonlar, bosOp, govdeKur, ilkDegerler, onerilerdenOperasyonlar, sureBildirimi, sureleriUygula, type Degerler, type OnRota, type OpSatiri,
+  benzerdenOperasyonlar, bosOp, govdeKur, ilkDegerler, onerilerdenOperasyonlar, operasyonParcasi, sureBildirimi, sureleriUygula, type Degerler, type OnRota, type OpSatiri,
 } from './on-rota-taslak.ts';
 import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
 import { KuralOnerileriPenceresi, oneriBildirimi } from './KuralOnerileriPenceresi.tsx';
@@ -94,15 +95,18 @@ function YapistirPenceresi({ ilk, d, kapat, ekle }: {
   );
 }
 
-export function OnRotaTekTablo({ r }: { r: OnRota }) {
+export function OnRotaTekTablo({ r: canli }: { r: OnRota }) {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const secenekler = useQuery({ queryKey: anahtarlar.onRotaSecenekleri(), queryFn: () => api.get<OnRotaSecenekleriCevabi>('/proses/on-rota-secenekleri') });
-  const maddeler = useQuery({ queryKey: anahtarlar.onRotaMaddeleri(r.id), queryFn: () => api.get<OnRotaMaddeleriCevabi>(`/proses/on-rotalar/${String(r.id)}/maddeler`) });
-  const ilk = useMemo(() => ilkDegerler(r, null), [r]);
-  const sunucuMadde = useMemo(() => (maddeler.data?.maddeler ?? []).map((m) => taslaktan(m, `s${String(m.maddeNo)}`)), [maddeler.data]);
+  const maddeler = useQuery({ queryKey: anahtarlar.onRotaMaddeleri(canli.id), queryFn: () => api.get<OnRotaMaddeleriCevabi>(`/proses/on-rotalar/${String(canli.id)}/maddeler`) });
   const [ops, opsYaz] = useState<OpSatiri[] | null>(null);
   const [mad, madYaz] = useState<MaddeTaslagi[] | null>(null);
+  const { kayit: r, yeni: yeniOps } = useAcilisParcasi(canli, operasyonParcasi, ops !== null);
+  const { kayit: maddeKaydi, yeni: yeniMaddeler } = useAcilisParcasi(maddeler.data, (v) => v?.maddeler, mad !== null);
+  const [cakisma, hataYaz] = useState<string | null>(null);
+  const ilk = useMemo(() => ilkDegerler(r, null), [r]);
+  const sunucuMadde = useMemo(() => (maddeKaydi?.maddeler ?? []).map((m) => taslaktan(m, `s${String(m.maddeNo)}`)), [maddeKaydi]);
   const [form, formYaz] = useState<string | null>(null);
   const [turSecili, turSeciliYaz] = useState<readonly MaddeTaslagi[] | null>(null);
   const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
@@ -230,13 +234,15 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   const kirli = degisiklik > 0;
   const hataSayisi = opH.hucre.size + mH.size + (opH.genel === null ? 0 : 1);
 
-  const geriAl = () => { duzen.kapat(); opsYaz(null); madYaz(null); kismiYaz(null); };
+  const geriAl = () => { duzen.kapat(); opsYaz(null); madYaz(null); kismiYaz(null); hataYaz(null); };
   const kaydet = async () => {
     if (hataSayisi > 0) { bildirim.bildir('hata', 'Hatalı hücre var; kırmızı hücreleri düzeltin.'); return; }
     gonderiliyorYaz(true);
+    hataYaz(null);
     let opYazildi = false;
     try {
-      let surum = r.surum;
+      // İki liste ayrı okunur, sürüm ortaktır: yazılacak listelerden biri eskiyse eski sürüm gider ve sunucu ikisini de reddeder.
+      let surum = Math.min(...(opDegisiklik > 0 ? [r.surum] : []), ...(maddeDegisiklik > 0 && maddeKaydi !== undefined ? [maddeKaydi.surum] : []));
       if (opDegisiklik > 0) {
         const govde: OnRotaKaydetGovdesi = { surum, ...govdeKur({ ...ilk, operasyonlar: opListe }, (id) => s.operasyonTipleri.find((t) => String(t.id) === id)?.ad) };
         const c = await tekrarKorumaliGonder((d) => api.post<OnRotaYazmaCevabi>(`/proses/on-rotalar/${String(r.id)}/kaydet`, govde,
@@ -261,7 +267,9 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
         opsYaz(null);
         kismiYaz(`Operasyonlar kaydedildi; maddeler kaydedilmedi: ${hataIletisi(e, 'Maddeler kaydedilemedi.')} Maddeler ekranda duruyor, yeniden Kaydet'e basın.`);
       } else {
-        bildirim.bildir('hata', hataIletisi(e, 'Operasyonlar kaydedilemedi; maddeler gönderilmedi.'));
+        const ileti = hataIletisi(e, opDegisiklik > 0 ? 'Operasyonlar kaydedilemedi; maddeler gönderilmedi.' : 'Maddeler kaydedilemedi.');
+        if (eskiSurumHatasiMi(e)) { kismiYaz(null); hataYaz(ileti); void istemci.invalidateQueries({ queryKey: anahtarlar.onRotalar() }); }
+        else bildirim.bildir('hata', ileti);
       }
     } finally {
       gonderiliyorYaz(false);
@@ -379,6 +387,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
       </p>
       <p className="tc-proses-om-ipucu" data-dar="">Maddeyi kalem düğmesiyle formda düzenleyin; operasyonu "Düzenle" ile.</p>
       {kismi !== null && <p className="tc-proses-uyari" data-ton="hata" role="alert">{kismi}</p>}
+      <KayitHatasi ileti={cakisma} yenile={yeniOps || yeniMaddeler ? geriAl : undefined} yazilanDurur />
       {(ilkHata !== undefined || opH.genel !== null) && (
         <p className="tc-proses-uyari" data-ton="hata" role="alert">
           {hataSayisi} satırda hatalı hücre var; kaydetmeden önce kırmızı hücreleri düzeltin. {opH.genel ?? (ilkHata === undefined ? '' : `${ilkHata.y.tur === 'op' ? `OP ${ilkHata.y.o.opNo}` : `Madde ${ilkHata.y.t.maddeNo}`} · ${ilkHata.e ?? ''}`)}

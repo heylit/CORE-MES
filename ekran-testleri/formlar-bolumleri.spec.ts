@@ -35,15 +35,13 @@ async function ayniHizada(kutular: Locator[]): Promise<void> {
   }
 }
 
-async function ayarEkrani(page: Page, ac: (yol: string) => Promise<void>, ad: string): Promise<void> {
-  await ac('/ayarlar');
-  await page.getByRole('tab', { name: 'Formlar', exact: true }).click();
-  await page.getByRole('tab', { name: ad, exact: true }).click();
+async function ayarEkrani(page: Page, ac: (yol: string) => Promise<void>, konu: string): Promise<void> {
+  await ac(`/ayarlar?bolum=belge&konu=${konu}`);
 }
 
 test('Form bölümleri: ipucu olan Kod ve Ad kutuları ile Kaydet düğmesi aynı hizada', async ({ page, ac }) => {
   await sahteUclar(page);
-  await ayarEkrani(page, ac, 'Form bölümleri');
+  await ayarEkrani(page, ac, 'form-bolumleri');
   const satir = page.getByRole('form', { name: 'Bölüm ORN-Kalite' });
   await expect(satir.getByRole('textbox', { name: /Kod/ })).toHaveValue('KAL');
   await ayniHizada([satir.getByRole('textbox', { name: /Kod/ }), satir.getByRole('textbox', { name: /Ad/ }), satir.getByRole('button', { name: 'Kaydet' })]);
@@ -51,9 +49,9 @@ test('Form bölümleri: ipucu olan Kod ve Ad kutuları ile Kaydet düğmesi ayn�
   await ayniHizada([yeni.getByRole('textbox', { name: /Kod/ }), yeni.getByRole('textbox', { name: /Ad/ }), yeni.getByRole('button', { name: 'Bölüm ekle' })]);
 });
 
-test('Yeni form: ad, bölüm ve başlangıç aynı hizada; ayar sekmesi Formlar sayfasına götürür', async ({ page, ac }) => {
+test('Yeni form: ad, bölüm ve başlangıç aynı hizada; ayar konusu Formlar sayfasına götürür', async ({ page, ac }) => {
   await sahteUclar(page);
-  await ayarEkrani(page, ac, 'Şirket formları');
+  await ayarEkrani(page, ac, 'sirket-formlari');
   await page.getByRole('button', { name: 'Formlar sayfasını aç' }).click();
   await expect(page).toHaveURL(/\/formlar$/);
   await ac('/formlar/yeni?bolum=1');

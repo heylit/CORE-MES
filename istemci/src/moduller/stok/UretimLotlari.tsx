@@ -83,7 +83,7 @@ export function UretimLotlari() {
     <section className="tc-stok tc-ulot">
       <SayfaBasi baslik="Üretim lotları" alt="Emre verilen malzemenin lotları: malzeme kartı lot sürdükçe aynı kalır; bölünen ve birleşen lot yeni kart alır." />
       {v !== undefined && !v.akisAcik && (
-        <p className="tc-stok-bilgi" role="status">Üretim lotu akışı kapalı: depo hazırlığı bugünkü gibi çalışır. Açmak için Sistem Ayarları &gt; Genel &gt; Üretim lotu akışı.</p>
+        <p className="tc-stok-bilgi" role="status">Üretim lotu akışı kapalı: depo hazırlığı bugünkü gibi çalışır. Açmak için Sistem Ayarları &gt; Stok ve malzeme &gt; Üretim lotu akışı.</p>
       )}
       <Kart baslik="Üretim lotları" simge="layers">
         {v === undefined

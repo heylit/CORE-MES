@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Dugme, Orb, OrbGrubu, Simge, type MakineDurumu } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Orb, OrbGrubu, Pencere, Simge, type MakineDurumu } from '../../../../ortak/arayuz/index.ts';
+import { hataliGorunumu, hataliGruplari, type HataliGrubu } from './hatali-gorunumu.ts';
+import { NedenSayfasi } from './NedenSayfasi.tsx';
 import { adimTuru } from '../../../../../../arkon/web/src/data/adim-turu.ts';
-import { bitenleriAyir } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { bitenleriAyir, gorunenHal, kayitHali } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { eksiBakiye, eksiBakiyeMetni } from '../../../../../../arkon/web/src/data/eksi-bakiye.ts';
 import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts';
 import { numuneSeridi, type SeritDurumu, type SeritGirdisi, type SeritIlerlemesi } from '../../../../../../arkon/web/src/data/numune-seridi.ts';
@@ -12,7 +14,7 @@ import { sayacGosterimi } from '../../../../../../arkon/web/src/data/sayac-halka
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { topluGirisHatasi, topluGirisSayilari } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
 import { iki, sayi, sure } from '../cekirdek/bicim.ts';
-import { IS_DURUMLARI, type IsDurumu } from '../cekirdek/sabitler.ts';
+import { durumAdi, durumRengi } from '../cekirdek/sabitler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
@@ -31,8 +33,6 @@ import './sira-karti.css';
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
 // CallChip). Renk durum adıyla (data-durum) seçilir; her durum metniyle de yazılır.
 
-const durumAdi = (s: string): string => IS_DURUMLARI[s as IsDurumu]?.etiket ?? s;
-const durumRengi = (s: string) => IS_DURUMLARI[s as IsDurumu]?.durum ?? 'sirada';
 
 function IsEtiketleri({ is }: { is: Is }) {
   const pe = parcaEtiketi(is.pkg);
@@ -327,7 +327,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const malzeme = eylem?.tur === 'baslat' ? eylemler?.malzeme(i) ?? null : null, bekledigi = eylem?.tur === 'baslat' ? eylemler?.bekleyen(i) ?? null : null;
     const engel = eylem === null ? null : eylem.tur === 'baslat' ? eylem.engel : eylem.not;
     const isaretler: { metin: string; ton?: 'durdu' | 'uyari' | 'iyi' | 'sira'; simge?: SimgeAdi }[] = [
-      ...(o.state === 'queued' || (gruplu && (o.state === 'running' || o.state === 'done')) ? [] : [{ metin: durumAdi(o.state), ton: o.state === 'running' || o.state === 'done' ? 'iyi' as const : o.state === 'stopped' ? 'durdu' as const : 'uyari' as const }]),
+      ...(o.state === 'queued' || (gruplu && (o.state === 'running' || o.state === 'done')) ? [] : [{ metin: durumAdi(gorunenHal(o)), ton: o.state === 'running' || o.state === 'done' ? 'iyi' as const : kayitHali(o) === 'stopped' ? 'durdu' as const : 'uyari' as const }]),
       ...(ilk ? [{ metin: hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`, ton: 'sira' as const, simge: 'next' as const }] : []),
       ...(siraAnahtari(o) === onde ? [{ metin: 'Öne alındı', ton: 'sira' as const, simge: 'up' as const }] : []),
       ...(at ? [{ metin: at.etiket }] : []),
@@ -570,10 +570,10 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   // kalan null: hedef aşımı Durdurur değil (4213-3), üst sınır yok.
   const hata = topluGirisHatasi(g, kalan ?? Number.MAX_SAFE_INTEGER);
   const bos = sg.trim() === '' && hr.trim() === '';
-  const nedenRef = useRef<HTMLDivElement>(null);
   const hurdali = n.hurda > 0;
-  // Dar ekranda neden listesi kaydırma alanının altında kalmasın.
-  useEffect(() => { if (hurdali) nedenRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [hurdali]);
+  // Neden, "Neden durdu?" ile aynı sayfada seçilir; seçmek sayfayı kapatır, adetler yerinde kalır.
+  const [nedenSayfasi, nedenSayfasiYaz] = useState(false);
+  const [grup, grupYaz] = useState<HataliGrubu | null>(null);
   const girilen = `${String(n.saglam)}/${String(n.hurda)}`;
   const [sorulan, sorulanYaz] = useState<string | null>(null);
   const soru = sorulan === girilen && !hata ? uyari?.(n) ?? null : null;
@@ -586,14 +586,21 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
     if (g.neden) yerel.yaz('lastScrap', g.neden);
     sgYaz(''); hrYaz(''); sorulanYaz(null);
   };
-  const alan = (l: string, v: string, yaz: (s: string) => void, tur: 'iyi' | 'hurda') => (
+  const alan = (l: string, v: string, yaz: (s: string) => void, tur: 'iyi' | 'hurda', not: string | null = null) => (
     <label className="tc-ay1-toplu-alan" data-tur={tur}>
-      <span className="tc-ay1-ust-yazi">{l}</span>
+      <span className="tc-ay1-ust-yazi">{l}{not === null ? null : <small> · {not}</small>}</span>
       <input className="tc-ay1-mono" inputMode="numeric" pattern="[0-9]*" value={v} placeholder="0" disabled={kapali} data-aktif={aktif === tur || undefined}
         aria-label={`Toplu ${l.toLocaleLowerCase('tr-TR')}`} onFocus={() => aktifYaz(tur)} onChange={(e) => yaz(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') kaydi(); }} />
     </label>
   );
   const L = nedenler.filter((r) => r.active !== false);
+  const secilen = L.find((r) => r.code === neden) ?? null;
+  const gruplar = hataliGruplari(L), acikGrup = gruplar.find((x) => x.id === grup) ?? null;
+  const karo = (r: ScrapReason) => ({ kod: r.code, ad: r.l, ...hataliGorunumu(r.code), ek: r.code === son ? 'son seçilen' : null });
+  const nedenIster = hurdali && secilen === null && L.length > 0;
+  // Neden beklenirken de sınır yazar: kişi önce nedeni seçip sonra sağlamın sığmadığını öğrenmesin. Eksik nedeni düğmenin kendisi söyler.
+  const gorunenHata = nedenIster ? topluGirisHatasi({ ...g, neden: '-' }, kalan ?? Number.MAX_SAFE_INTEGER) : hata;
+  const nedenKapat = () => { grupYaz(null); nedenSayfasiYaz(false); };
   const tusla = (t: string) => {
     const [v, yaz] = aktif === 'iyi' ? [sg, sgYaz] : [hr, hrYaz];
     if (t === 'sil') yaz(v.slice(0, -1));
@@ -601,9 +608,8 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   };
   return (
     <div className="tc-ay1-toplu" role="group" aria-label="Toplu giriş">
-      <div className="tc-ay1-toplu-ust"><Simge ad="layers" boyut="k" /><span className="tc-ay1-ust-yazi">Toplu giriş</span>{kalan === null ? null : <small className="tc-ay1-soluk">Sağlam en çok {sayi(Math.max(0, kalan))}</small>}</div>
       <div className="tc-ay1-toplu-satir">
-        {alan('Sağlam', sg, sgYaz, 'iyi')}{alan(hurdaEtiketi, hr, hrYaz, 'hurda')}
+        {alan('Sağlam', sg, sgYaz, 'iyi', kalan === null ? null : `en çok ${sayi(Math.max(0, kalan))}`)}{alan(hurdaEtiketi, hr, hrYaz, 'hurda')}
       </div>
       <div className="tc-ay1-toplu-tuslar" role="group" aria-label="Tuş takımı">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((t) => (
@@ -611,22 +617,28 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
         ))}
         <button type="button" disabled={kapali} onClick={() => tusla('sil')} aria-label="Sil"><Simge ad="backspace" boyut="k" /></button>
       </div>
-      {hurdali ? (
-        <div ref={nedenRef} className="tc-ay1-nedenler tc-ay1-nedenler-kucuk" role="radiogroup" aria-label={`${hurdaEtiketi} nedeni`}>
-          {L.map((r) => (
-            <button key={r.code} type="button" role="radio" aria-checked={neden === r.code} className="tc-ay1-neden" data-durum="durdu" data-onerilen={r.code === son || undefined} onClick={() => nedenYaz(r.code)}>
-              <span className="tc-ay1-neden-simge"><Simge ad="trash" boyut="k" /></span><b>{r.l}</b>
-            </button>
-          ))}
-        </div>
+      {hurdali && secilen ? (
+        <button type="button" className="tc-ay1-toplu-neden" disabled={kapali} onClick={() => nedenSayfasiYaz(true)}>
+          <Simge ad={hataliGorunumu(secilen.code).simge} /><span><small>{hurdaEtiketi} nedeni</small><b>{secilen.l}</b></span><em>Değiştir</em>
+        </button>
       ) : null}
-      {hata && !bos ? <small className="tc-ay1-hata">{hata}</small> : null}
+      {gorunenHata && !bos ? <small className="tc-ay1-hata">{gorunenHata}</small> : null}
       {soru === null ? null : <p role="alert" className="tc-ay1-plan-farki"><Simge ad="alert" />{soru}</p>}
       {oneri !== null && oneri > 0 && n.saglam > oneri ? (
         <Dugme tur="ikincil" simge="check" disabled={kapali} onClick={() => sgYaz(String(oneri))}>{`Kalan ${sayi(oneri)} adedi yaz`}</Dugme>
       ) : null}
       {/* 4637 D5 Arayüz: Kaydet tuş takımının (ve nedenin) altında tam genişlik; başparmak sırayla iner. */}
-      <div className="tc-ay1-toplu-kaydet"><Dugme simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>{soru === null ? 'Kaydet' : 'Doğru, kaydet'}</Dugme></div>
+      <div className="tc-ay1-toplu-kaydet">
+        {nedenIster ? <Dugme tur="birincil" simge="alert" disabled={kapali} onClick={() => nedenSayfasiYaz(true)}>{hurdaEtiketi} nedenini seç</Dugme>
+          : <Dugme tur="birincil" simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>{soru === null ? 'Kaydet' : 'Doğru, kaydet'}</Dugme>}
+      </div>
+      {nedenSayfasi ? (
+        <Pencere acik kapat={nedenKapat} tur="tam" baslik={acikGrup ? `${hurdaEtiketi} nedeni · ${acikGrup.ad}` : `${hurdaEtiketi} nedeni`}
+          alt={acikGrup ? <Dugme tur="ikincil" simge="back" onClick={() => grupYaz(null)}>Gruplar</Dugme> : <Dugme tur="ikincil" onClick={nedenKapat}>Vazgeç</Dugme>}>
+          <NedenSayfasi ad={`${hurdaEtiketi} nedeni`} gruplar={gruplar.map((x) => ({ ...x, nedenler: x.nedenler.map(karo) }))} ust={L.filter((r) => r.code === son).map(karo)} grup={grup} grupSec={grupYaz} secili={neden}
+            sec={(kod) => { nedenYaz(kod); nedenKapat(); }} />
+        </Pencere>
+      ) : null}
     </div>
   );
 }

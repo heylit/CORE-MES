@@ -46,7 +46,8 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
     const kurulumlar = [];
     for (const senaryo of secilen) {
       // Kodda senaryonun adı da durur: iki senaryo aynı heceleri çekerse kodları çakışmaz. Ad rakamların yerine geçer, kod uzamaz (istasyon kodu en çok 24 karakter).
-      const ad = senaryo.ad.replace('Ö', 'O');
+      // Numara iki hane yazılır: Z2'nin 005'i ile Z20'nin 05'i aynı kodu (Z2005) verirdi.
+      const ad = senaryo.ad.replace('Ö', 'O').replace(/\d+$/, (n) => n.padStart(2, '0'));
       const r = rastgeleUret(altTohum(ayar.tohum, 1, senaryo.ad));
       const kurulum = { i, r: { ...r, kod: (tur: string) => r.kod(tur).replace(/\d{5}$/, (n) => ad + n.slice(ad.length)) }, bugun };
       const tesisler = [];

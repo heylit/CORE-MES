@@ -6,7 +6,6 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ETKILER } from '../../ortak/veri/etki.ts';
 import { PERFORMANS_ANAHTARI, performansiSifirla } from '../../ortak/veri/gorunum.ts';
 import { ETKI_ANAHTARLARI, GorunumAyarlari } from './GorunumAyarlari.tsx';
-import { ayarKategorisi } from './SistemAyarlari.tsx';
 
 const secim = (anahtar: string, deger: string, degerler: string[]): Ayar => ({
   anahtar, baslik: anahtar, aciklama: 'A', tur: 'secim', deger, secenekler: degerler.map((d) => ({ deger: d, etiket: d })),
@@ -48,7 +47,7 @@ function kur() {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); performansiSifirla(); });
 
 describe('görünüm ve hareket', () => {
-  it('etkileşim (kart 2086): her etki kendi anahtarıyla açılır ya da kapanır, seçim hemen kaydedilir; etki anahtarları Genel\'e düşmez', async () => {
+  it('etkileşim (kart 2086): her etki kendi anahtarıyla açılır ya da kapanır, seçim hemen kaydedilir', async () => {
     const yazilanlar = kur();
     const dalga = await screen.findByRole('switch', { name: 'Düğme dalgası' });
     expect(dalga.getAttribute('aria-checked')).toBe('true');
@@ -56,7 +55,6 @@ describe('görünüm ve hareket', () => {
     fireEvent.click(dalga);
     await waitFor(() => expect(yazilanlar).toEqual([{ yol: '/ayarlar/kabuk.etki-dalga/degistir', govde: { deger: false, beklenen: true } }]));
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Düğme dalgası' }).getAttribute('aria-checked')).toBe('false'));
-    expect(ayarKategorisi({ anahtar: 'kabuk.etki-sekme-cizgi', tur: 'boolean' })).toBe('gorunum');
   });
 
   it('kayıtlı seçim işaretli gelir; karta dokununca yeni seçim kaydedilir ve işaret ona geçer', async () => {
@@ -98,14 +96,6 @@ describe('görünüm ve hareket', () => {
     fireEvent.pointerUp(kaydirici);
     await waitFor(() => expect(yazilanlar.at(-1)).toEqual({ yol: '/ayarlar/kabuk.acilis-suresi/degistir', govde: { deger: 4, beklenen: 2 } }));
     expect(yazilanlar).toHaveLength(2);
-  });
-
-  it('hareket ve açılış ayarları Genel listesinden çıkar, kendi sekmesine düşer', () => {
-    expect(ayarKategorisi({ anahtar: 'kabuk.hareket', tur: 'secim' })).toBe('gorunum');
-    expect(ayarKategorisi({ anahtar: 'kabuk.acilis', tur: 'secim' })).toBe('gorunum');
-    expect(ayarKategorisi({ anahtar: 'kabuk.gecis-hizi', tur: 'secim' })).toBe('gorunum');
-    expect(ayarKategorisi({ anahtar: 'kabuk.acilis-suresi', tur: 'sayi' })).toBe('gorunum');
-    expect(ayarKategorisi({ anahtar: 'kabuk.kurum-adi', tur: 'metin' })).toBe('genel');
   });
 
   describe('5367: etkileşim önizlemesi', () => {

@@ -73,6 +73,9 @@ export class KayitYazici {
   private readonly bekleyenMetin = new Map<string, () => string | null>();
   private readonly surumler = new Map<string, number | null>();
   private readonly zamanlayicilar = new Map<string, ReturnType<typeof setTimeout>>();
+  // Bağlantı hatasından sonraki yeniden deneme. Arada yazılan kayıtta düşer: eski metni yazsaydı ekrana sonradan gelen adet geri döner,
+  // fark elle azaltma sanılıp stoktan ikinci kez düşerdi.
+  private readonly denemeler = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly yolda = new Set<string>();
   private readonly sirada = new Set<string>();
   private readonly ertelenen = new Set<string>();
@@ -209,6 +212,7 @@ export class KayitYazici {
     this.zamanlayicilar.delete(anahtar);
     if (this.durdu) return;
     if (this.yolda.has(anahtar)) { this.sirada.add(anahtar); return; }
+    clearTimeout(this.denemeler.get(anahtar));
     const uret = this.bekleyenMetin.get(anahtar);
     if (uret !== undefined) { this.bekleyenMetin.delete(anahtar); this.metinKoy(anahtar, uret()); }
     const beklenen = this.surumler.get(anahtar) ?? null;
@@ -264,7 +268,7 @@ export class KayitYazici {
         // Sunucunun reddettiği kayıt (geçersiz değer) yinelenmez; sonraki değişiklik yeniden dener.
         this.ayar.uyar(RET_BASI + kopruHatasi(h).hata);
       } else {
-        setTimeout(() => { this.planla(anahtar); }, YENIDEN_DENEME_MS);
+        this.denemeler.set(anahtar, setTimeout(() => { this.planla(anahtar); }, YENIDEN_DENEME_MS));
         if (!this.yazmaUyarildi) { this.yazmaUyarildi = true; this.ayar.uyar(YAZMA_HATASI_ILETISI); }
       }
     }).finally(() => {

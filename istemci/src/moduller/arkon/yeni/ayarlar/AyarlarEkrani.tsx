@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ArkonKisilerCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { YETKI_KILIDI } from '../../../../../../arkon/web/src/data/tmi-yetkileri.ts';
@@ -13,7 +13,7 @@ import { aktif, isMerkeziBul } from '../cekirdek/tesis.ts';
 import type { Policy, Role, Station } from '../cekirdek/tipler.ts';
 import { hafifKip, yerel } from '../cekirdek/yerel.ts';
 import { ArkonBandi } from '../ortak/SaatSeridi.tsx';
-import { useArkon } from '../veri/baglam.ts';
+import { ArkonAyarParcasiKaynagi, useArkon } from '../veri/baglam.ts';
 import {
   AYAR_SEKMELERI, GUNLUK_ALANLARI, GUNLUK_GOSTERIM, GUNLUK_GUNLERI, ayarGorunurlugu, gunlukSuz, ilkAyarSekmesi, kisiSirasi,
   kuralFarki, type AyarSekmesi, type GunlukSatiri,
@@ -52,14 +52,36 @@ function Anahtar({ etiket, aciklama, acik, degistir, kilitli = false }: { etiket
   );
 }
 
+// Sistem Ayarları'nda Üretim kuralları ayrı konudur; orada bu kartların arasında yinelenmez.
+function UretimKartlari({ kuralTablosu }: { kuralTablosu: boolean }) {
+  const { kisi, yetkiVar } = useArkon();
+  const gorunur = ayarGorunurlugu(yetkiVar, !kisi || kisi.role === 'admin');
+  return (
+    <>
+      {yetkiVar('adm.shifts') && <AyarKarti ust="Çalışma düzeni" baslik="Vardiyalar ve molalar"><VardiyaListesi /></AyarKarti>}
+      {yetkiVar('adm.reasons') && <AyarKarti ust="Kurallar" baslik="Çalışma kuralları"><KuralDuzenleyici /></AyarKarti>}
+      <AyarKarti ust="Üretim Terminali" baslik="Talimat onayı"><TalimatOnayi /></AyarKarti>
+      {kuralTablosu && <AyarKarti ust="Gönderme, başlatma, üretim, elle giriş" baslik="Üretim kuralları" genis><UretimKurallari /></AyarKarti>}
+      {gorunur.nedenOkur && (
+        <>
+          <AyarKarti ust="Duruşlar" baslik="Duruş nedenleri · planlı / plansız" genis><DurusNedenleri /></AyarKarti>
+          <AyarKarti ust="Kalite" baslik="Hurda nedenleri"><HurdaNedenleri /></AyarKarti>
+        </>
+      )}
+    </>
+  );
+}
+
 export function AyarlarEkrani() {
   const { kisi, yetkiVar } = useArkon();
   const yonetici = !kisi || kisi.role === 'admin';
   const gorunur = ayarGorunurlugu(yetkiVar, yonetici);
   const [sekme, sekmeYaz] = useState<AyarSekmesi>(() => ilkAyarSekmesi(yerel.oku('setTab'), gorunur.sekmeler));
   const acik = gorunur.sekmeler.includes(sekme) ? sekme : 'genel';
+  const parca = useContext(ArkonAyarParcasiKaynagi);
   const sec = (k: AyarSekmesi) => { sekmeYaz(k); yerel.yaz('setTab', k); };
 
+  if (parca) return <div className="tc-ay6"><div className="tc-ay6-izgara"><UretimKartlari kuralTablosu={false} /></div></div>;
   return (
     <div className="tc-ay6">
       <ArkonBandi simge="gear" baslik="Ayarlar" renk="ink" temaDugmesi={false} />
@@ -80,20 +102,7 @@ export function AyarlarEkrani() {
             {yonetici && <AyarKarti ust="Roller" baslik="İşlem yetki matrisi" genis><YetkiMatrisi /></AyarKarti>}
           </>
         )}
-        {acik === 'uretim' && (
-          <>
-            {yetkiVar('adm.shifts') && <AyarKarti ust="Çalışma düzeni" baslik="Vardiyalar ve molalar"><VardiyaListesi /></AyarKarti>}
-            {yetkiVar('adm.reasons') && <AyarKarti ust="Kurallar" baslik="Çalışma kuralları"><KuralDuzenleyici /></AyarKarti>}
-            <AyarKarti ust="Üretim Terminali" baslik="Talimat onayı"><TalimatOnayi /></AyarKarti>
-            <AyarKarti ust="Gönderme, başlatma, üretim, elle giriş" baslik="Üretim kuralları" genis><UretimKurallari /></AyarKarti>
-            {gorunur.nedenOkur && (
-              <>
-                <AyarKarti ust="Duruşlar" baslik="Duruş nedenleri · planlı / plansız" genis><DurusNedenleri /></AyarKarti>
-                <AyarKarti ust="Kalite" baslik="Hurda nedenleri"><HurdaNedenleri /></AyarKarti>
-              </>
-            )}
-          </>
-        )}
+        {acik === 'uretim' && <UretimKartlari kuralTablosu />}
         {acik === 'sistem' && (
           <>
             {yetkiVar('adm.backup') && (

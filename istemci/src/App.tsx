@@ -14,6 +14,7 @@ import { AyrilmaKorumasi, SayfaGezinmesi } from './ortak/rota/ayrilma-uyarisi.ts
 import { hizliIsler } from './ortak/rota/hizli-isler.ts';
 import { IKINCI_MENU_TANIMLARI, TELEFON_MENU_TANIMLARI, adresMaddesiKapaliMi } from './ortak/rota/ikinci-menu.ts';
 import { KaliciEkranlar } from './ortak/rota/kalici.tsx';
+import { aramaKaynaklari } from './ortak/rota/arama-kaynaklari.ts';
 import { komutlar } from './ortak/rota/komutlar.ts';
 import { ustEylemler } from './ortak/rota/ust-eylemler.ts';
 import { RotaEkrani } from './ortak/rota/rota-ekrani.tsx';
@@ -136,6 +137,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         ustSeritler={rolSeritleri(ustSeritler, gorunumRolleri)}
         hizliIsler={hizliIsler}
         komutlar={komutlar}
+        aramaKaynaklari={aramaKaynaklari}
         kisiId={kullanici.id}
         cihazProfili={kullanici.cihazProfili}
         menuSirasi={rolGorunumu.sayfalar === null ? undefined : rolGorunumu.sayfaSirasi}

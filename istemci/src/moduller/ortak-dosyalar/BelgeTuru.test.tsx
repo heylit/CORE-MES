@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type * as CizimDisari from '../belge-merkezi/disari.ts';
 import type { BelgeTurleriCevabi, DosyalarCevabi, Klasor, KlasorlerCevabi, OrtakDosya } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BelgeTurleriAyari } from './BelgeTurleriAyari.tsx';
 import { OrtakDosyalar } from './OrtakDosyalar.tsx';
@@ -173,4 +174,22 @@ describe('Ortak Dosyalar belge türü (4179 a)', () => {
       ad: 'ORN Kalite raporu', etkin: true, alanlar: [{ alanId: 3, zorunlu: false }, { alanId: 1, zorunlu: true }],
     });
   });
+});
+
+acikFormSinavi('Belge bilgileri penceresi', {
+  ac: async () => {
+    sunucuKur();
+    const yeni = { ...TURLU, bilgiler: [...TURLU.bilgiler, { alanId: 2, metin: 'ORN-DWG-9', kayit: null }], surum: 2 };
+    const d = cakismaSunucusu({
+      oku: (y) => y === '/ortak-dosyalar/klasorler/1/dosyalar', yeni: { klasor: KLASOR, altKlasorler: [], dosyalar: [yeni, TURSUZ], adOnerisi: null, kayitSecimi: null }, yaz: /\/bilgi$/, yeniSurum: 2,
+    });
+    sar(<OrtakDosyalar gorunum="klasorler" />);
+    fireEvent.click(within(await screen.findByRole('table', { name: 'Dosyalar' })).getByText('ORN-flans.pdf'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bilgileri düzenle' }));
+    await screen.findByRole('textbox', { name: 'Revizyon' });
+    return d;
+  },
+  yaz: () => { fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Revizyon/), { target: { value: 'C' } }); },
+  kaydet: () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(/^DWG no/).value).toBe('ORN-DWG-9'); },
 });

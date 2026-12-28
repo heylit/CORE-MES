@@ -5,6 +5,7 @@ import { menudeGorunur } from '#paylasilan/sayfalar.ts';
 import type { SayfaTanimi } from '#paylasilan/sayfa-tanimi.ts';
 import { KAYIT_TURLERI, aramaSorgusunuAyir, type KayitTuru } from '#paylasilan/kayit-aramasi.ts';
 import { ara, aramaDizini, sadelestir } from '../rota/arama-dizini.ts';
+import { useAramaYerleri, type AramaKaynagi } from '../rota/arama-yeri.ts';
 import { komutAra, type Komut } from '../rota/komutlar.ts';
 import type { HizliIsGrubu } from '../rota/hizli-isler.ts';
 import type { SayfaKomutu } from '../rota/sayfa-komutlari.ts';
@@ -23,6 +24,8 @@ interface Ozellikler {
   aramaSayfalari?: readonly Sayfa[];
   // Kişiye açık genel komutlar (modüllerin komutlar.ts bildirimi, süzülmüş).
   komutlar?: readonly Komut[];
+  // Sayfa içi yerler (Sistem Ayarları'nda bir ayar): modülün kendi araması.
+  kaynaklar?: readonly AramaKaynagi[];
   // Açık sayfanın o an çalıştırabileceği komutlar; boş sorguda da listelenir. Önerilerin (değer alan komut) sırası korunur.
   sayfaKomutlari?: readonly SayfaKomutu[];
   // Paletin sorgusu değişince (kapalıyken null): değer alan komutu öneren sayfa bunu dinler.
@@ -35,7 +38,7 @@ interface Ozellikler {
 
 interface Satir {
   anahtar: string;
-  tur: 'sayfa' | 'madde' | 'kayit' | 'komut' | 'sayfa-komutu' | 'son-yer' | 'olay';
+  tur: 'sayfa' | 'madde' | 'kayit' | 'komut' | 'sayfa-komutu' | 'son-yer' | 'olay' | 'yer';
   baslik: string;
   ust: string | null;
   ad: string;
@@ -50,6 +53,7 @@ interface Satir {
 const SAYFASIZ: readonly Sayfa[] = [];
 const YERSIZ: readonly { yol: string; adim: number }[] = [];
 const KOMUTSUZ: readonly Komut[] = [];
+const KAYNAKSIZ: readonly AramaKaynagi[] = [];
 const SAYFA_KOMUTSUZ: readonly SayfaKomutu[] = [];
 // Boş sorguda açık sayfanın komutlarından en çok bu kadarı görünür; yazınca süzülür.
 const BOS_SORGUDA_SAYFA_KOMUTU = 12;
@@ -68,7 +72,7 @@ const KAYIT_SIMGESI: Record<KayitTuru, SimgeAdi> = {
   seri: 'pin',
 };
 
-const TUR_ADI: Record<Satir['tur'], string> = { sayfa: 'Sayfa', madde: 'Menü maddesi', kayit: 'Kayıt', komut: 'Komut', 'sayfa-komutu': 'Bu sayfanın komutu', 'son-yer': 'Son yer', olay: 'Kayıt gir' };
+const TUR_ADI: Record<Satir['tur'], string> = { sayfa: 'Sayfa', madde: 'Menü maddesi', kayit: 'Kayıt', komut: 'Komut', 'sayfa-komutu': 'Bu sayfanın komutu', 'son-yer': 'Son yer', olay: 'Kayıt gir', yer: 'Sayfadaki yer' };
 
 // Eşleşen parçalar arama dizininin kuralıyla bulunur (Türkçe harf ve büyük-küçük farkı yok): "okut" "Okut"u, "cek" "Çek"i işaretler.
 // Harf harf sadeleştirilir ki işaretin yeri özgün metindeki yerle aynı kalsın.
@@ -106,7 +110,7 @@ function Onizleme({ satir }: { satir: Satir | null }) {
             <p className="tc-arama-onizleme-baslik">{satir.baslik}</p>
             <dl className="tc-arama-onizleme-bilgi">
               <dt>Tür</dt><dd>{TUR_ADI[satir.tur]}</dd>
-              {satir.ust !== null && <><dt>Yer</dt><dd>{satir.grup === null ? satir.ust : `${satir.ust} › ${satir.grup}`}</dd></>}
+              {satir.ust !== null && <><dt>Yer</dt><dd>{satir.grup === null ? satir.ust : satir.tur === 'yer' ? `${satir.grup} › ${satir.ust}` : `${satir.ust} › ${satir.grup}`}</dd></>}
               {satir.tur === 'kayit' && satir.grup !== null && <><dt>Modül</dt><dd>{satir.grup}</dd></>}
               {satir.aciklama !== null && <><dt>Açıklama</dt><dd>{satir.aciklama}</dd></>}
               {satir.yol !== null && <><dt>Adres</dt><dd className="mono">{satir.yol}</dd></>}
@@ -137,7 +141,7 @@ function kayitKaynaklari(sayfalar: readonly Sayfa[]): (KayitKaynagi & { simge: S
 // Telefonda yalnız simge düğmesi görünür; dokununca palet ekranın üstünde açılır.
 export function GenelArama({
   sayfalar, menuler, islemler, aramaSayfalari = SAYFASIZ, komutlar = KOMUTSUZ, sayfaKomutlari = SAYFA_KOMUTSUZ, sorguDegisti,
-  sonYerler = YERSIZ, olaylar = OLAYSIZ,
+  sonYerler = YERSIZ, olaylar = OLAYSIZ, kaynaklar: tumKaynaklar = KAYNAKSIZ,
 }: Ozellikler) {
   const gezin = useNavigate();
   const [sorgu, sorguYaz] = useState('');
@@ -162,6 +166,8 @@ export function GenelArama({
   }, [sayfaKomutlari, sorgu, suzgec]);
   useEffect(() => { sorguDegisti?.(acik ? sorgu : null); }, [sorguDegisti, acik, sorgu]);
   const komutSonuclari = useMemo(() => (suzgec === null ? komutAra(komutlar, sorgu) : []), [komutlar, sorgu, suzgec]);
+  const yerKaynaklari = useMemo(() => tumKaynaklar.filter((k) => sayfalar.some((s) => s.yol === k.sayfa)), [tumKaynaklar, sayfalar]);
+  const yerler = useAramaYerleri(yerKaynaklari, acik && suzgec === null ? sorgu : '', islemler);
   // Yazınca yerini sayfa sonuçları alır: aynı sayfa iki kez listelenmez.
   const sonYerSonuclari = sorgu.trim() === '' ? sonYerler : YERSIZ;
   // Olay başlığı kişinin ağzındandır ("Malzeme geldi"); açıklama ve grup adı da aranır ("mal kabul", "Stok").
@@ -198,11 +204,15 @@ export function GenelArama({
       anahtar: `komut#${k.anahtar}`, tur: 'komut', baslik: k.baslik, ust: null, ad: k.baslik, grup: KOMUT_GRUBU,
       aciklama: k.aciklama, yol: k.yol, simge: k.simge,
     })),
+    ...yerler.map(({ kaynak, yer }): Satir => ({
+      anahtar: `yer#${kaynak.sayfa}#${yer.anahtar}`, tur: 'yer', baslik: yer.baslik, ust: yer.ust, ad: yer.ust === null ? yer.baslik : `${yer.ust} › ${yer.baslik}`,
+      grup: sayfalar.find((s) => s.yol === kaynak.sayfa)?.baslik ?? null, aciklama: null, yol: yer.yol, simge: yer.simge,
+    })),
     ...kayitlar.sonuclar.map((k): Satir => ({
       anahtar: k.anahtar, tur: 'kayit', baslik: k.baslik, ust: null, ad: k.baslik, grup: k.kaynak, aciklama: k.aciklama, yol: k.yol,
       simge: k.tur === null ? kaynaklar.find((y) => y.ad === k.kaynak)?.simge ?? 'search' : KAYIT_SIMGESI[k.tur],
     })),
-  ], [sayfaKomutSonuclari, olaySonuclari, sonYerSonuclari, menuler, gezin, sayfaSonuclari, komutSonuclari, kayitlar.sonuclar, kaynaklar]);
+  ], [sayfaKomutSonuclari, olaySonuclari, sonYerSonuclari, menuler, gezin, sayfaSonuclari, komutSonuclari, yerler, sayfalar, kayitlar.sonuclar, kaynaklar]);
   // Kayıtlar her oturumda çekirdeğin ucundan aranır (yetkisi olmayan tür boş döner): etiket eski uçların varlığına bakmaz.
   const komutVar = komutlar.length > 0 || sayfaKomutlari.length > 0;
   const etiket = olayListesi.length > 0 ? 'Ara ya da kayıt gir' : komutVar ? 'Sayfa, kayıt ya da komut ara' : 'Sayfa ya da kayıt ara';

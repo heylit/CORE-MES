@@ -309,14 +309,15 @@ export async function elleSaglamToplamlari(db: Db, adimlar: readonly { isEmriId:
 // Emrin bugüne kadarki en geç zaman damgası (kayıt, olay, sayım, makine, katılım, iş emri); çevrimdışı kayıt bundan önceye yazılmaz.
 export async function emrinSonAni(db: Db, emirId: number): Promise<string | null> {
   const satir = await db.tek<{ an: string | null }>(
-    `SELECT ${NULLU_ISO('GREATEST(e.baslama, e.bitis, k.an, o.an, s.an, m.an, m.bitis, c.an, c.cikis, i.an, i.bitis)')} AS an
+    `SELECT ${NULLU_ISO('GREATEST(e.baslama, e.bitis, k.an, o.an, s.an, m.an, m.bitis, c.an, c.cikis, i.an, i.bitis, h.an, h.bitis)')} AS an
        FROM uretim_emri e,
             LATERAL (SELECT max(zaman) AS an FROM uretim_kaydi WHERE emir_id = e.id) k,
             LATERAL (SELECT max(zaman) AS an FROM uretim_olayi WHERE emir_id = e.id) o,
             LATERAL (SELECT max(zaman) AS an FROM uretim_sayimi WHERE emir_id = e.id) s,
             LATERAL (SELECT max(baslama) AS an, max(bitis) AS bitis FROM uretim_emirleri_makine_kullanimi WHERE emir_id = e.id) m,
             LATERAL (SELECT max(giris) AS an, max(cikis) AS cikis FROM uretim_emirleri_katilim WHERE emir_id = e.id) c,
-            LATERAL (SELECT max(baslama) AS an, max(bitis) AS bitis FROM uretim_emirleri_is_emri WHERE uretim_emri_id = e.id) i
+            LATERAL (SELECT max(baslama) AS an, max(bitis) AS bitis FROM uretim_emirleri_is_emri WHERE uretim_emri_id = e.id) i,
+            LATERAL (SELECT max(baslangic) AS an, max(bitis) AS bitis FROM uretim_emirleri_hazirlik_durusu WHERE uretim_emri_id = e.id) h
       WHERE e.id = $1`,
     [emirId],
   );
@@ -326,13 +327,14 @@ export async function emrinSonAni(db: Db, emirId: number): Promise<string | null
 // 4274: adımın son anı (elle giriş kayıt anı adım düzeyinde denetlenir; emrin öteki adımlarının olayları sayılmaz).
 export async function adiminSonAni(db: Db, emirId: number, isEmriId: number): Promise<string | null> {
   const satir = await db.tek<{ an: string | null }>(
-    `SELECT ${NULLU_ISO('GREATEST(i.baslama, i.bitis, k.an, o.an, s.an, m.an, m.bitis, c.an, c.cikis)')} AS an
+    `SELECT ${NULLU_ISO('GREATEST(i.baslama, i.bitis, k.an, o.an, s.an, m.an, m.bitis, c.an, c.cikis, h.an, h.bitis)')} AS an
        FROM uretim_emirleri_is_emri i,
             LATERAL (SELECT max(zaman) AS an FROM uretim_kaydi WHERE emir_id = $1 AND is_emri_id = i.id) k,
             LATERAL (SELECT max(zaman) AS an FROM uretim_olayi WHERE emir_id = $1 AND is_emri_id = i.id) o,
             LATERAL (SELECT max(zaman) AS an FROM uretim_sayimi WHERE emir_id = $1 AND is_emri_id = i.id) s,
             LATERAL (SELECT max(baslama) AS an, max(bitis) AS bitis FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND is_emri_id = i.id) m,
-            LATERAL (SELECT max(giris) AS an, max(cikis) AS cikis FROM uretim_emirleri_katilim WHERE emir_id = $1 AND is_emri_id = i.id) c
+            LATERAL (SELECT max(giris) AS an, max(cikis) AS cikis FROM uretim_emirleri_katilim WHERE emir_id = $1 AND is_emri_id = i.id) c,
+            LATERAL (SELECT max(baslangic) AS an, max(bitis) AS bitis FROM uretim_emirleri_hazirlik_durusu WHERE uretim_emri_id = $1 AND is_emri_id = i.id) h
       WHERE i.id = $2 AND i.uretim_emri_id = $1`,
     [emirId, isEmriId],
   );

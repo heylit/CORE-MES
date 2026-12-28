@@ -1,6 +1,7 @@
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { IsinMalzemesi, MalzemePayi } from '../../../stok/disari.ts';
 import { sayi } from '../cekirdek/bicim.ts';
+import { HAZIRLIK_DURDU } from '../../../../../../arkon/web/src/data/biten-is.ts';
 
 // İş akışı: her işte aynı dört adım, aynı sırada. Şimdiki adım en çok birdir; üretim sürerken teslim edilecek parça Teslim et'i ayrıca bekletir.
 export type AkisAdimKimligi = 'al' | 'hazirlik' | 'uretim' | 'et';
@@ -44,6 +45,7 @@ function etYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
 }
 function hazirlikYazisi(g: AkisGirdisi, basladi: boolean): Yazi {
   if (g.hazirlik.hal === 'okunamadi') return ['Okunmadı', 'uyari'];
+  if (g.durum === HAZIRLIK_DURDU) return ['Durdu', 'uyari'];
   if (g.durum === 'setup') return ['Sürüyor', 'sonra'];
   if (g.hazirlik.hal !== 'okundu') return ['Okunuyor', 'sonra'];
   const { eksik } = g.hazirlik;
@@ -51,13 +53,14 @@ function hazirlikYazisi(g: AkisGirdisi, basladi: boolean): Yazi {
 }
 
 export function akisKarari(g: AkisGirdisi): AkisAdimi[] {
-  const basladi = g.durum !== 'queued' && g.durum !== 'setup', bitti = g.durum === 'done', dolu = g.hedef > 0 && g.kalan === 0;
+  const hazirlikta = g.durum === 'setup' || g.durum === HAZIRLIK_DURDU;
+  const basladi = g.durum !== 'queued' && !hazirlikta, bitti = g.durum === 'done', dolu = g.hedef > 0 && g.kalan === 0;
   const o = g.malzeme.hal === 'okundu' ? g.malzeme.ozet : null;
   const maddeEksigi = g.hazirlik.hal === 'okundu' ? g.hazirlik.eksik : 0;
   const simdi = ((): AkisAdimKimligi | null => {
     if (o !== null && o.gelen.satir > 0) return 'al';
     if (!basladi && o !== null && o.elde === 0 && (o.eksik ?? 0) > 0) return 'al';
-    if (g.durum === 'setup' || (!basladi && maddeEksigi > 0)) return 'hazirlik';
+    if (hazirlikta || (!basladi && maddeEksigi > 0)) return 'hazirlik';
     if (!bitti && !dolu && g.uretimAcik) return 'uretim';
     if (o !== null && o.hazir.satir > 0) return 'et';
     return bitti || !g.uretimAcik ? null : 'uretim';
@@ -70,7 +73,7 @@ export function akisKarari(g: AkisGirdisi): AkisAdimi[] {
   const adim = (id: AkisAdimKimligi, ad: string, simge: SimgeAdi, [yazi, hal]: Yazi, ayrinti: string | null = null): AkisAdimi => ({ id, ad, simge, yazi, hal: simdi === id ? 'simdi' : hal, ayrinti });
   return [
     adim('al', 'Teslim al', 'download', alYazisi(g.malzeme, bitti)),
-    adim('hazirlik', 'Hazırlık', 'wrench', hazirlikYazisi(g, basladi), g.durum === 'setup' && maddeEksigi > 0 ? `${sayi(maddeEksigi)} madde eksik` : null),
+    adim('hazirlik', 'Hazırlık', 'wrench', hazirlikYazisi(g, basladi), hazirlikta && maddeEksigi > 0 ? `${sayi(maddeEksigi)} madde eksik` : null),
     adim('uretim', 'Üretim', 'gauge', [uretimYazisi, bitti ? 'bitti' : 'sonra']),
     adim('et', 'Teslim et', 'upload', etYazisi(g.malzeme, bitti), kalitede),
   ];

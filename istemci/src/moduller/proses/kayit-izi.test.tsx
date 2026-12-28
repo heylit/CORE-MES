@@ -47,7 +47,9 @@ const cevaplar: Record<string, unknown> = {
   }] } satisfies ProsesPanoCevabi,
 };
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+const ilkCevaplar = { ...cevaplar };
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); Object.assign(cevaplar, ilkCevaplar); });
 
 function ac(ekran: ReactElement): void {
   const kullanici: Kullanici = { id: 4, ad: 'Deneme', islemler: ['proses.oku'] };

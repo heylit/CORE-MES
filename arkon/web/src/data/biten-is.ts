@@ -1,6 +1,6 @@
 /* Kart #1194 (AR-BI-1): biten işte sayaç kapalıdır. Sunucu da biten işin sonucunda sayı ve durum değişikliğini reddeder
    (sunucu/moduller/arkon/kurallar.ts bitmisIsReddi); ekran düğmeleri kapalı göstererek ret almadan önce durdurur. */
-export interface SayimIsi { state?: string; empty?: boolean; pkg?: { tmi?: object | null } | null }
+export interface SayimIsi { state?: string; empty?: boolean; hazirlikDurdu?: boolean | undefined; pkg?: { tmi?: object | null } | null }
 
 // 3173: sayımı SmartES'ten gelen istasyonda iyi parçayı terminal saymaz; aynı üretim iki kez stoğa girmez. Sunucu da bu sayımı reddeder.
 // Hurda ve hatalı terminalde kalır (SmartES red adedi CORE'a işlenmiyor).
@@ -52,6 +52,13 @@ export const BASLAMAMIS_IS_ILETISI = 'İş başlamadı · önce başlat';
 export const DURUSTA_SAYIM_ILETISI = 'Duruşta sayım yapılmaz · önce devam et';
 export const HAZIRLIKTA_SAYIM_ILETISI = 'Hazırlıkta sayım yapılmaz · önce ilk parça onayı';
 
+// Hazırlık sürerken açılan duruş: iş `setup` kalır (başlamamıştır), ekran ve kayıt bu hâli ayrı bilir.
+export const HAZIRLIK_DURDU = 'hazirlik-durdu';
+export const gorunenHal = (is: { state?: string; hazirlikDurdu?: boolean | undefined }): string =>
+  (is.state === 'setup' && is.hazirlikDurdu === true ? HAZIRLIK_DURDU : is.state ?? '');
+// Durum kaydına yazılan hâl: hazırlık duruşu da `stopped` olarak gider, sunucu işin başlamadığını bilir.
+export const kayitHali = (is: { state?: string; hazirlikDurdu?: boolean | undefined }): string => (gorunenHal(is) === HAZIRLIK_DURDU ? 'stopped' : is.state ?? '');
+
 // CORE sayımı yalnız başlamış ve durmamış emirde kabul eder (sunucu/moduller/uretim-emirleri/kurallar.ts sayimIhlali): ekran o durumlarda
 // düğmeyi kapatır, sayı önce değişip sonra geri dönmez. Hazırlıkta iyi parça sayılmaz (sunucu da reddeder, arkon/kurallar.ts sayimKomutu):
 // onaysız ilk parçalar işin sonunda iyi parçaya katılıyordu. Hazırlık hurdası sayılır.
@@ -60,6 +67,7 @@ export function sayimKapaliNedeni(is: SayimIsi | null | undefined, tur: 'good' |
   if (smartesUretimi(is, seciliMakineler)) return smartesCalismasi(is)?.basladi === true ? SMARTES_BASLATTI_ILETISI : SMARTES_URETIM_ILETISI;
   if (tur === 'good' && smartesSayimi(is)) return SMARTES_SAYIM_ILETISI;
   if (is.state === 'queued') return BASLAMAMIS_IS_ILETISI;
+  if (gorunenHal(is) === HAZIRLIK_DURDU) return DURUSTA_SAYIM_ILETISI;
   if (is.state === 'setup' && tur === 'good') return HAZIRLIKTA_SAYIM_ILETISI;
   return is.state === 'stopped' ? DURUSTA_SAYIM_ILETISI : null;
 }
@@ -99,11 +107,12 @@ export function sayimGeriUygula<T extends SayacliIs>(isler: readonly T[], g: Say
 }
 
 // Kayıt isteğinin cevabı: CORE'a işlenmeyen satırlar `reddedilen` listesinde döner (paylasilan/sozlesme/arkon.ts).
-// `tmiDurum`: reddedilen durum kaydında işin CORE'daki hâli; varsa ekran kendi gösterdiğini buna eşitler.
-export function logRetleri(cevap: unknown): { cid: string; ileti: string; tmiDurum?: string }[] {
+// `tmiDurum`: reddedilen durum kaydında işin CORE'daki hâli; varsa ekran kendi gösterdiğini buna eşitler. `tmiHazirlik`: başlamamış işin
+// hazırlığı sürüyor ya da durmuş.
+export function logRetleri(cevap: unknown): { cid: string; ileti: string; tmiDurum?: string; tmiHazirlik?: string }[] {
   const liste = (cevap as { reddedilen?: unknown } | null | undefined)?.reddedilen;
   if (!Array.isArray(liste)) return [];
-  return liste.filter((r): r is { cid: string; ileti: string; tmiDurum?: string } => !!r && typeof r.cid === 'string' && typeof r.ileti === 'string');
+  return liste.filter((r): r is { cid: string; ileti: string; tmiDurum?: string; tmiHazirlik?: string } => !!r && typeof r.cid === 'string' && typeof r.ileti === 'string');
 }
 
 // Sayım kaydı bekleyip sonradan CORE'a yazılamadıysa sunucu `$tmiRet` iletisi yayar (cevaptaki ret o istekte sonuçlananları taşır).
@@ -118,6 +127,7 @@ export function gecikmeliRet(m: unknown, kullaniciId: string | undefined): { sto
 
 // CORE durum kaydını reddetti ve işin CORE'daki hâlini bildirdi: ekran o hâli gösterir (duraklatma yazılmadıysa iş çalışıyor görünür,
 // devam reddedildiyse ama iş CORE'da çalışıyorsa çalışıyor görünür). Eşitleme yeni durum kaydı yazmaz.
+const HAZIRLIK_HALI: Readonly<Record<string, string>> = { suruyor: 'setup', durdu: HAZIRLIK_DURDU };
 const ESITLENEN_DURUMLAR = new Set(['running', 'paused', 'stopped', 'queued', 'done']);
 // pkgId undefined: emrin bu istasyondaki bütün işleri (CORE hâli emrin hâlidir).
 // adimPaketi: CORE'un bildirdiği hâl yalnız bu adımındır; bölünmüş adımın parçaları (`<paket>-p<no>`) aynı hâli paylaşır.
@@ -130,18 +140,19 @@ export function durumunIsiMi(is: { no?: unknown; pkg?: { id?: unknown } | null }
 }
 
 export function durumEsitleme(detay: unknown): DurumEsitleme | null {
-  const d = detay as { kind?: unknown; row?: Record<string, unknown>; tmiDurum?: unknown } | null | undefined;
+  const d = detay as { kind?: unknown; row?: Record<string, unknown>; tmiDurum?: unknown; tmiHazirlik?: unknown } | null | undefined;
   const row = d?.row;
   if (d?.kind !== 'events' || !row || typeof d.tmiDurum !== 'string' || !ESITLENEN_DURUMLAR.has(d.tmiDurum)) return null;
   const { orderNo, pkgId } = row;
   if (typeof orderNo !== 'string' || orderNo === '') return null;
-  return { orderNo, pkgId: typeof pkgId === 'string' ? pkgId : null, state: d.tmiDurum };
+  return { orderNo, pkgId: typeof pkgId === 'string' ? pkgId : null, state: (d.tmiDurum === 'queued' ? HAZIRLIK_HALI[String(d.tmiHazirlik)] : undefined) ?? d.tmiDurum };
 }
 
 export function durumEsitle<T extends DurumluIs>(isler: readonly T[], e: DurumEsitleme): T[] {
   return isler.map((is) => {
-    if (!durumunIsiMi(is, e) || is.state === e.state) return is;
-    return e.state === 'queued' ? { ...is, state: e.state, startedAt: undefined } : { ...is, state: e.state };
+    if (!durumunIsiMi(is, e) || gorunenHal(is) === e.state) return is;
+    const hazirlikDurdu = e.state === HAZIRLIK_DURDU, state = hazirlikDurdu ? 'setup' : e.state;
+    return { ...is, state, hazirlikDurdu, ...(state === 'queued' || state === 'setup' ? { startedAt: undefined } : null) };
   });
 }
 
@@ -179,7 +190,7 @@ export function durumGeriAlma(detay: unknown): DurumGeriAlma | null {
   return { orderNo, pkgId: typeof pkgId === 'string' ? pkgId : null, state: row.state };
 }
 
-interface DurumluIs { no?: unknown; pkg?: { id?: unknown } | null; state?: string; good: number; scrap: number; startedAt?: number }
+interface DurumluIs { no?: unknown; pkg?: { id?: unknown } | null; state?: string; hazirlikDurdu?: boolean; good: number; scrap: number; startedAt?: number }
 
 export function baslatmaGeriUygula<T extends DurumluIs>(isler: readonly T[], g: BaslatmaGeriAlma): T[] {
   return isler.map((is) => {

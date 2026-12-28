@@ -337,8 +337,8 @@ export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeI
 }
 
 // Gerçekleşen süreler (saniye): işleme makine kullanımından, ayar iş emrinin son ayar olayından ilk kullanımına (kullanım yoksa şimdiye;
-// ayar olayı yoksa null, sıfır uydurulmaz), katılım kişi başına; açık aralık şimdiye kadar sayılır.
-export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{ isEmriId: number; islemeSn: number; ayarSn: number | null; katilim: { kisiId: number; saniye: number }[] }[]> {
+// ayar olayı yoksa null, sıfır uydurulmaz; hazırlık duruşunu çağıran düşer), katılım kişi başına; açık aralık şimdiye kadar sayılır.
+export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{ isEmriId: number; islemeSn: number; ayarBasi: string | null; ayarSonu: string; katilim: { kisiId: number; saniye: number }[] }[]> {
   return db.sorgu(
     `WITH ie AS (SELECT unnest($1::int[]) AS id),
           ku AS (SELECT k.is_emri_id AS id, sum(extract(epoch FROM COALESCE(k.bitis, clock_timestamp()) - k.baslama)) AS sn, min(k.baslama) AS ilk
@@ -348,7 +348,7 @@ export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{
           ka AS (SELECT is_emri_id AS id, kisi_id, sum(extract(epoch FROM COALESCE(cikis, clock_timestamp()) - giris)) AS sn
                    FROM uretim_emirleri_katilim WHERE is_emri_id = ANY($1::int[]) GROUP BY is_emri_id, kisi_id)
      SELECT ie.id AS "isEmriId", round(COALESCE(ku.sn, 0))::int AS "islemeSn",
-            round(extract(epoch FROM COALESCE(ku.ilk, clock_timestamp()) - ay.bas))::int AS "ayarSn",
+            ${NULLU_ISO('ay.bas')} AS "ayarBasi", ${ISO('COALESCE(ku.ilk, clock_timestamp())')} AS "ayarSonu",
             COALESCE((SELECT json_agg(json_build_object('kisiId', ka.kisi_id, 'saniye', round(ka.sn)::int) ORDER BY ka.kisi_id) FROM ka WHERE ka.id = ie.id), '[]') AS katilim
        FROM ie JOIN uretim_emirleri_is_emri i ON i.id = ie.id
        LEFT JOIN ku ON ku.id = ie.id LEFT JOIN ay ON ay.id = ie.id`,

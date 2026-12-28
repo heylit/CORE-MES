@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EtiketOlcusu } from '#paylasilan/etiket-sabitleri.ts';
 import { okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
-import type { AtlaCevabi, AtlaGovdesi, BaskilarCevabi, Basilmayan, BekleyenlerCevabi, BulCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import type { SecilebilirTur, AtlaCevabi, AtlaGovdesi, BaskilarCevabi, Basilmayan, BekleyenlerCevabi, BulCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { AramaKutusu, Bant, Dugme, DurumKutusu, Kart, KodOkuyucu, OnayPenceresi, Pencere, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -18,7 +18,7 @@ import { BAS_ISLEMI } from './HizliBas.tsx';
 import { HataliEtiketiAc } from './HataliEtiketiAc.tsx';
 import { KAYIT_BASLIKLARI, kayitSablonTuru, kayitSecimiOku, secimSiniri } from './kayit-secimi.ts';
 import { basilanSatirlari, bekleyenSatiri, bulunanSatiri, cikacakEtiket, kisaZaman, turlereAyir, type Satir, type Secili } from './satirlar.ts';
-import { listedekiKayit, SECILEBILIR, secilebilirMi, SecimListesi, useSecim } from './SecerekBas.tsx';
+import { gorunenTurler, listedekiKayit, SECILEBILIR, SecimListesi, useSecim } from './SecerekBas.tsx';
 import { SeciliEtiket, varsayilanAdet, type BasIstegi } from './SeciliEtiket.tsx';
 import { TurSimgesi } from './tur-simgesi.tsx';
 import { YaziciPenceresi } from './YaziciPenceresi.tsx';
@@ -58,6 +58,16 @@ function gitmediMetni(is: Is, neden: string): string {
 
 // Bu sayıdan çok etiket basmadan önce sorulur.
 const SORU_ESIGI = 20;
+// Uyan kayıtların hepsinde geçen parça emir numarasıdır: lotta ayrıntının sonunda, hatalı parçada adın başında yazar.
+const ortakNo = (l: readonly { baslik: string; ayrinti: string }[]): string => {
+  const [ilk, ...oteki] = l.map((x) => [...x.ayrinti.split(' · '), x.baslik.split(' ')[0]!]);
+  return ilk?.reverse().find((p) => p !== '' && oteki.every((o) => o.includes(p))) ?? '';
+};
+// Okutulan kayıt listede yoksa olası nedenler; liste hangisi olduğunu söylemez.
+const OKUNAMAZ: Partial<Record<string, string>> = {
+  'hatali-parca': 'parça kabul edilmiş ya da emri görme yetkiniz yok.',
+  'malzeme-karti': 'kapatılmış ya da emri görme yetkiniz yok.',
+};
 // Okutulan kod (LOC:, RAF:, CM1/): sunucudaki aramayla aynı ayrım. Yalnız öneki yazılmış metin daha kod değildir.
 const kodMu = (q: string): boolean => /^(CM\d+[/.]|[A-Z]{2,3}:)\S/i.test(okutmaDuzelt(q));
 
@@ -97,7 +107,10 @@ function Sayfa() {
   const bekleyen = useQuery({ queryKey: anahtarlar.bekleyenler, queryFn: () => api.get<BekleyenlerCevabi>('/etiket-merkezi/bekleyenler'), enabled: okur, refetchInterval: 60_000 });
   const defter = useQuery({ queryKey: anahtarlar.baskilar, queryFn: () => api.get<BaskilarCevabi>('/etiket-merkezi/baskilar'), enabled: okur });
   const secerek = sekme === 'sec';
-  const secimi = useSecim(okur && secerek, kodMu(aranan) ? '' : aranan);
+  const secilebilir = gorunenTurler(islemler);
+  const secilebilirMi = (t: string): t is SecilebilirTur => (secilebilir as string[]).includes(t);
+  const secimi = useSecim(okur && secerek, kodMu(aranan) ? '' : aranan, secilebilir);
+  const koliMi = secerek && secimi.tur === 'sevk-koli';
   // Yeni seçime başlanınca önceki basımın sonucu listeyi kapatmaz; geri alma Basılanlar'da durur.
   const secimVar = secerek && secimi.secili !== null;
   useEffect(() => { if (secimVar) setSonuc((o) => (o?.belirsiz ? o : null)); }, [secimVar]);
@@ -109,8 +122,13 @@ function Sayfa() {
       const b = c.kayitlar.find((x) => secilebilirMi(x.tur)) ?? c.kayitlar[0];
       if (b === undefined) { bildir('uyari', `${kod}: ${c.neden ?? 'Kayıt bulunamadı.'}`); return; }
       if (!secilebilirMi(b.tur)) { bildir('uyari', `${b.baslik} seçerek basılmaz; Basılacaklar sekmesinde aratın.`); return; }
+      // Emir kodu birden çok kaydı gösterebilir; hangisinin basılacağını kişi seçer.
+      const uyan = c.kayitlar.filter((x) => secilebilirMi(x.tur));
+      if (uyan.length > 1) { secimi.turSec(b.tur); setAra(ortakNo(uyan)); bildir('bilgi', `${kod}: ${String(uyan.length)} kayıt uyuyor, listeden işaretleyin.`); return; }
+      if (b.tur === 'sevk-koli') { secimi.yalniz(b.tur, { id: b.id, baslik: b.baslik, ayrinti: b.ayrinti, grup: null, basim: b.basim, engel: null }); setAyrinti(true); return; }
       const k = await listedekiKayit(b.tur, b.id, b.baslik);
-      if (k === null) bildir('uyari', `${b.baslik} işaretlenmedi: kapatılmış ya da stoğu bitmiş.`);
+      if (k === null) bildir('uyari', `${b.baslik} işaretlenmedi: ${OKUNAMAZ[b.tur] ?? 'kapatılmış ya da stoğu bitmiş.'}`);
+      else if (k.engel !== null) bildir('uyari', `İşaretlenmedi: ${k.engel}`);
       else if (!secimi.okutulan(b.tur, k)) bildir('uyari', `${b.baslik} işaretlenmedi: bir seferde en çok ${String(secimSiniri)} kayıt basılır.`);
     } catch (h) { bildir('hata', hataIletisi(h, 'Okutulan kod aranamadı; yeniden deneyin.')); }
   };
@@ -144,7 +162,7 @@ function Sayfa() {
     if (tekil !== null) { setElle({ anahtar: tekil.anahtar, secili: tekil }); if (okutuldu) setAyrinti(true); setOkutuldu(false); }
   }
   const ilk = !dar && !araniyor && sekme === 'bekleyen' ? sirali[0] ?? null : null;
-  const secim = secerek ? secimi.secili && { anahtar: `secim-${secimi.tur}`, secili: secimi.secili } : elle ?? (ilk && { anahtar: ilk.anahtar, secili: ilk });
+  const secim = secerek ? secimi.secili && { anahtar: `secim-${secimi.tur}${koliMi ? String(secimi.secili.idler[0]) : ''}`, secili: secimi.secili } : elle ?? (ilk && { anahtar: ilk.anahtar, secili: ilk });
 
   const sec = (s: Satir) => { setElle({ anahtar: s.anahtar, secili: s }); setAyrinti(true); };
   const yaziciAc = (olculer: readonly EtiketOlcusu[], olcu: EtiketOlcusu) => setYaziciSec({ olculer: [...olculer], olcu });
@@ -286,7 +304,7 @@ function Sayfa() {
     govde = (<>
       <Sekmeler etiket="Liste" secili={sekme} sec={(s) => { setElle(null); setAdres(s === 'bekleyen' ? {} : { liste: s }, { replace: true }); }}
         sekmeler={[{ anahtar: 'bekleyen', baslik: 'Basılacaklar', sayi: bekleyenler.length }, { anahtar: 'sec', baslik: 'Seçerek bas' }, { anahtar: 'basilan', baslik: 'Basılanlar' }]} />
-      {secerek ? <SecimListesi secim={secimi} dar={dar} telefon={telefon} basabilir={basabilir} />
+      {secerek ? <SecimListesi secim={secimi} dar={dar} telefon={telefon} basabilir={basabilir} koliGir={(k) => { secimi.yalniz('sevk-koli', k); setAyrinti(true); }} />
         : kaynak.isPending ? <DurumKutusu durum="yukleniyor" />
         : kaynak.isError ? <DurumKutusu durum="hata" hata={kaynak.error} yenile={() => { void kaynak.refetch(); }} />
         : sekme === 'bekleyen' ? (bekleyenler.length === 0 ? <DurumKutusu durum="bos" mesaj="Bekleyen etiket yok." /> : gruplar(bekleyenSatirlari))
@@ -310,16 +328,16 @@ function Sayfa() {
           {!yaziciPencerede && yaziciSatiri}
           {!dar && bant}
           {govde}
-          {dar && (bant || (secerek && secimi.secili)) && (
+          {dar && (bant || (secerek && !koliMi && secimi.secili)) && (
             <div className="tc-etk-alt">
               {bant}
-              {secerek && secimi.secili && !ayrinti && <div className="tc-etk-secim-cubugu"><strong>{`${String(secimi.secili.idler.length)} seçili`}</strong><Dugme simge="x" aria-label="Seçimi temizle" onClick={secimi.temizle}>{telefon ? null : 'Temizle'}</Dugme><Dugme tur="birincil" simge="printer" onClick={() => setAyrinti(true)}>{!basabilir ? 'Önizle' : telefon ? 'Etiket bas' : 'Etiketleri bas'}</Dugme></div>}
+              {secerek && !koliMi && secimi.secili && !ayrinti && <div className="tc-etk-secim-cubugu"><strong>{`${String(secimi.secili.idler.length)} seçili`}</strong><Dugme simge="x" aria-label="Seçimi temizle" onClick={secimi.temizle}>{telefon ? null : 'Temizle'}</Dugme><Dugme tur="birincil" simge="printer" onClick={() => setAyrinti(true)}>{!basabilir ? 'Önizle' : telefon ? 'Etiket bas' : 'Etiketleri bas'}</Dugme></div>}
             </div>
           )}
         </div>
       </Kart>
-      {!dar && <aside className="tc-etk-sag" aria-label="Seçili etiket"><Kart baslik="Seçili etiket">{panel ?? <DurumKutusu durum="bos" mesaj={secerek ? 'Listeden kayıt işaretleyin.' : 'Listeden bir etiket seçin.'} />}</Kart></aside>}
-      {dar && ayrinti && panel && <Pencere acik yaziSorusu={!secerek} kapat={() => { setAyrinti(false); setElle(null); }} baslik={secerek ? 'Seçilen etiketler' : 'Etiket'}>{panel}</Pencere>}
+      {!dar && <aside className="tc-etk-sag" aria-label="Seçili etiket"><Kart baslik="Seçili etiket">{panel ?? <DurumKutusu durum="bos" mesaj={koliMi ? 'Listeden Koli gir deyin.' : secerek ? 'Listeden kayıt işaretleyin.' : 'Listeden bir etiket seçin.'} />}</Kart></aside>}
+      {dar && ayrinti && panel && <Pencere acik yaziSorusu={!secerek} kapat={() => { setAyrinti(false); setElle(null); if (koliMi) secimi.temizle(); }} baslik={koliMi ? 'Koli etiketi' : secerek ? 'Seçilen etiketler' : 'Etiket'}>{panel}</Pencere>}
       {kamera && (
         <Pencere acik kapat={() => setKamera(false)} baslik="Kodu okutun">
           <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={(k) => { setKamera(false); if (secerek) { void okut(k); return; } setOkutuldu(true); setAra(k); }} ipucu={secerek ? 'Okutulan kayıt listede işaretlenir; etiket Bas deyince çıkar.' : 'Okutmak yalnız kaydı bulur; etiket Bas deyince çıkar.'} />
@@ -328,7 +346,7 @@ function Sayfa() {
       {cokOnay && (
         <OnayPenceresi acik baslik={`${String(cokOnay.etiketSayisi)} etiket basılsın mı?`} onayMetni={`Bas · ${String(cokOnay.etiketSayisi)} etiket`} vazgec={() => setCokOnay(null)} onayla={() => { const i = cokOnay; setCokOnay(null); basla([i.secili], i); }}>
           <ul className="tc-etk-basilmayan">
-            <li>{`${SECILEBILIR[secimi.tur].ad}: ${String(cokOnay.secili.idler.length)} kayıt, her birinden ${String(cokOnay.adet)}${(cokOnay.etiketSayisi ?? 0) > cokOnay.secili.idler.length * cokOnay.adet ? '; birden çok yerde duran malzemeye her yer için ayrı etiket' : ''}.`}</li>
+            <li>{cokOnay.koli ? `Sevk kolisi: ${String(cokOnay.koli.sayi)} koli, her birine ${String(cokOnay.adet)} etiket.` : `${SECILEBILIR[secimi.tur].ad}: ${String(cokOnay.secili.idler.length)} kayıt, her birinden ${String(cokOnay.adet)}${(cokOnay.etiketSayisi ?? 0) > cokOnay.secili.idler.length * cokOnay.adet ? '; birden çok yerde duran malzemeye her yer için ayrı etiket' : ''}.`}</li>
             <li>{`Yazıcı: ${olcuYazicilari()[cokOnay.olcu]?.yaziciAd ?? ''}, etiket ${cokOnay.olcu} mm${cokOnay.a4Sayfa === undefined ? '' : `, A4 kâğıt, ${String(cokOnay.a4Sayfa)} sayfa`}.`}</li>
             {secimi.basilmis > 0 && <li>{`${String(secimi.basilmis)} kaydın etiketi daha önce basılmış; ikinci etiket çıkar.`}</li>}
           </ul>

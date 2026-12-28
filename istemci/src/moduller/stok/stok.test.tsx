@@ -1667,7 +1667,7 @@ describe('Depo', () => {
     sunucuKur(MUDUR, { 'GET /stok/harita-ozeti': () => json(200, HARITA_OZETI(false)) });
     ac('/stok/depo?bolum=harita');
     expect(await screen.findByText(/stok deposu yapılmış bölüm yok/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /depo yap/ }).getAttribute('href')).toBe('/ayarlar?sekme=moduller&modul=stok');
+    expect(screen.getByRole('link', { name: /depo yap/ }).getAttribute('href')).toBe('/ayarlar?bolum=stok&konu=raf');
   });
 });
 
@@ -1742,7 +1742,7 @@ describe('Fabrika Haritası bağı (#686)', () => {
     const istekler = sunucuKur(MUDUR, yollar);
     ac('/stok');
     const is = await screen.findByText(/^4 harita yeri stok konumu değil/);
-    expect(within(is).getByRole('link', { name: 'Sistem Ayarları' }).getAttribute('href')).toBe('/ayarlar?sekme=moduller&modul=stok');
+    expect(within(is).getByRole('link', { name: 'Sistem Ayarları' }).getAttribute('href')).toBe('/ayarlar?bolum=stok&konu=raf');
     expect(istekler.filter((i) => i.yontem !== 'GET')).toHaveLength(0);
     cleanup();
     const depocu = sunucuKur(DEPOCU, yollar);

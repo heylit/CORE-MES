@@ -286,7 +286,7 @@ export function adresAramaMetinleri(adres: string | null, ilce: string | null, i
 export const ADRES_FIRMADA_YOK = 'Seçilen adres bu firmanın değil ya da koordinatı yok.';
 
 export const AKTIF_FABRIKA_KALDIRILAMAZ = 'Aktif fabrika noktası pasifleştirilemez ya da başka türe çevrilemez; fabrika taşındıysa konumunu Sistem Ayarları\'nda güncelleyin.';
-export const FABRIKA_KONUMU_AYARDA = 'Fabrikanın konumu Sistem Ayarları > Genel > Firma konumu\'nda girilir; önce orada girin.';
+export const FABRIKA_KONUMU_AYARDA = 'Fabrikanın konumu Sistem Ayarları > Firma ve görünüm > Firma bilgileri\'nde girilir; önce orada girin.';
 export function fabrikaKaldirilir(onceki: { tur: string; aktif: boolean }, yeniTur: string | null): boolean {
   return onceki.tur === 'fabrika' && onceki.aktif && yeniTur !== 'fabrika';
 }

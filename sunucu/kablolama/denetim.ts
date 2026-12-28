@@ -62,7 +62,7 @@ const kisiEtiketleri: KayitEtiketiOkuyucusu = async (db, degerler) =>
 const talepEtiketleri: KayitEtiketiOkuyucusu = async (db, degerler) =>
   new Map([...await talepNolari(db, degerler as readonly string[])].map(([id, no]) => [id, { ad: no, yol: talep(id) }]));
 const ayarEtiketleri: KayitEtiketiOkuyucusu = (_db, degerler) => Promise.resolve(new Map(degerler.flatMap((anahtar) => (
-  typeof anahtar === 'string' && ayarAnahtariMi(anahtar) ? [[anahtar, { ad: ayarTanimi(anahtar).baslik, yol: '/ayarlar' }] as const] : []))));
+  typeof anahtar === 'string' && ayarAnahtariMi(anahtar) ? [[anahtar, { ad: ayarTanimi(anahtar).baslik, yol: `/ayarlar?ayar=${encodeURIComponent(anahtar)}` }] as const] : []))));
 
 const yonetimBelgesi: Adres = (id) => `/formlar/belge/${String(id)}`;
 const mevzuat: Adres = (id) => `/formlar/mevzuat/${String(id)}`;
