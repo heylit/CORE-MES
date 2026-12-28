@@ -89,7 +89,8 @@ export function HataliParcalar({ hatalilar, uretimEmriId, basabilir, basildi, on
   // Az önce basıldığı söylenen kayıt: ikinci dokunuş bilerek ikinci etikettir.
   const [soruldu, setSoruldu] = useState<number | null>(null);
   const gonderim = useHataliGonderimi(hatalilar);
-  if (hatalilar.length === 0) return null;
+  // Basılan satır listeden inebilir; kâğıdı yazdırma penceresi kapanana kadar durur, yoksa boş çıkar.
+  if (hatalilar.length === 0) return <>{basim.sayfalar}</>;
   const bas = async (h: IstasyonHataliParcasi) => {
     setBasilan(h.id);
     const c = await basim.bas(h.id, h.etiket === 'bekliyor' && soruldu !== h.id);

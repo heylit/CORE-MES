@@ -79,7 +79,7 @@ export function EtiketSatiri({ istasyonId, uretimEmriId, urunKodu }: { istasyonI
   const hatali = liste.data?.hataliParcalar?.filter((h) => h.etiket === 'bekliyor').length ?? 0;
   const hataliOzeti = hatali === 0 ? null : `${sayi(hatali)} hatalı etiketi ${basabilir ? 'basılacak' : 'bekliyor'}`;
   const durum = toplam === 0 && giden === 0 ? 'bos' : !basabilir ? 'yetkisiz' : basilacak > 0 ? 'bekliyor' : hatali > 0 ? 'hatali' : liste.data === undefined || liste.isError ? 'okunmadi' : toplam === 0 ? 'gitti' : 'tamam';
-  const SAGLAM_OZETI = { bos: 'henüz üretim yok', yetkisiz: 'yalnız görüntü', bekliyor: `${sayi(basilacak)} basılacak`, hatali: null, okunmadi: liste.isError ? 'hatalılar okunamadı' : 'okunuyor', gitti: 'burada parça yok', tamam: 'hepsi etiketli' };
+  const SAGLAM_OZETI = { bos: 'henüz üretim yok', yetkisiz: 'yalnız görüntü', bekliyor: `${sayi(basilacak)} basılacak`, hatali: null, okunmadi: liste.isError ? 'hatalılar okunamadı' : 'okunuyor', gitti: 'sağlam parça yok', tamam: 'hepsi etiketli' };
   const ozet = [SAGLAM_OZETI[durum], hataliOzeti].filter((x) => x !== null).join(', ');
   return (
     <>
@@ -209,7 +209,7 @@ function EtiketOzeti({ etiketli, toplam, giden }: EtiketSayilari) {
   const etiketsiz = Math.max(0, toplam - etiketli);
   return (
     <p className="tc-et-ozet">
-      {toplam === 0 ? giden === 0 ? 'Bu işte henüz üretim yok; etiket üretimden sonra basılır.' : 'Burada etiketlenecek parça yok; yapılanlar gönderildi.'
+      {toplam === 0 ? giden === 0 ? 'Bu işte henüz üretim yok; etiket üretimden sonra basılır.' : 'Burada etiketlenecek sağlam parça yok.'
         : <>Burada <b>{miktarMetni(String(etiketli))}</b> / {miktarMetni(String(toplam))} adet etiketli · {etiketsiz > 0 ? <><b data-bekliyor="">{miktarMetni(String(etiketsiz))}</b> adet etiketsiz</> : 'hepsi etiketli'}</>}
     </p>
   );

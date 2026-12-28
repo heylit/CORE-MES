@@ -230,18 +230,36 @@ describe('5429 önceki etiketler birikmez', () => {
     expect(pencere.querySelector('.tc-et-ozet')!.textContent).toBe('Burada 3 / 3 adet etiketli · hepsi etiketli');
   });
 
-  it('hepsi gittiyse satır "burada parça yok" der ve yine açılır; yalnız önceki etiket varsa "basılmadı" yazmaz', async () => {
+  it('hepsi gittiyse satır "sağlam parça yok" der ve yine açılır; yalnız önceki etiket varsa "basılmadı" yazmaz', async () => {
     kur(OPERATOR, sepetler([], '13.000'), cevap([etiket(21, 'teslim')]));
-    await waitFor(async () => expect((await satirDugmesi()).getAttribute('aria-label')).toBe('Etiketler: 0 / 0 etiketli, burada parça yok'));
+    await waitFor(async () => expect((await satirDugmesi()).getAttribute('aria-label')).toBe('Etiketler: 0 / 0 etiketli, sağlam parça yok'));
     expect(screen.queryByText('Tamam')).toBeNull();
     const pencere = await ac();
     expect(await within(pencere).findByText('Burada ya da yolda etiketli parça yok.')).toBeTruthy();
     expect(within(pencere).queryByText('Henüz etiket basılmadı.')).toBeNull();
-    expect(within(pencere).getByText('Burada etiketlenecek parça yok; yapılanlar gönderildi.')).toBeTruthy();
+    expect(within(pencere).getByText('Burada etiketlenecek sağlam parça yok.')).toBeTruthy();
     expect(kodlar(onceki(pencere))).toEqual(['TS-000021']);
     cleanup();
     kur(OPERATOR, sepetler([], '13.000'), { 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(500, { kod: 'IC_HATA', mesaj: 'ORN' }) });
     expect(await screen.findByText('hatalılar okunamadı')).toBeTruthy();
+  });
+
+  it('hurdanın etiketi tarayıcıdan basılınca satır Önceki etiketler bölümüne iner; kâğıdı yazdırma penceresi kapanana kadar durur', async () => {
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    let basildi = false;
+    kur(OPERATOR, sepetler([satir({ etiketlenen: '40.000' })], null), {
+      'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(200, { etiketler: [], hataliParcalar: [hatali(7, { karar: 'hurda', etiket: basildi ? 'basildi' : 'bekliyor' })] }),
+      'POST /etiket-merkezi/sablonlar/hatali-parca-100x100/yazdir': () => { basildi = true; return json(200, { baskiId: 5, sablon: { anahtar: 'hatali-parca-100x100', ad: 'ORN', genislik: 100, yukseklik: 100 }, adet: 1, sayfalar: [[]] }); },
+    });
+    const kagit = () => document.querySelectorAll('body > .tc-etk-baski').length;
+    const pencere = await ac();
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'ORN-H7: hatalı etiketini yazdır' }));
+    await waitFor(() => expect(kodlar(onceki(pencere))).toEqual(['ORN-H7']));
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(kagit()).toBe(1);
+    fireEvent(window, new Event('afterprint'));
+    await waitFor(() => expect(kagit()).toBe(0));
   });
 
   it('önceki etiket yoksa bölüm çizilmez', async () => {
