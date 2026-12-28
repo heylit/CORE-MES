@@ -12,7 +12,7 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar, useCikisListesi, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useAraclaGonderim } from './AraclaSecim.tsx';
-import { aracindaKalir, gonderimEngeli, gonderimUyarilari, ilkSecim, planaBirakilir, secilenArac, type GonderimSecimi } from './gonderim.ts';
+import { ADET_KILIDI_MS, aracindaKalir, gonderimEngeli, gonderimUyarilari, hazirAdet, ilkSecim, planaBirakilir, secilenArac, type GonderimSecimi } from './gonderim.ts';
 import { KimGoturuyor } from './KimGoturuyor.tsx';
 import { korumaliPost, useIslem } from './ortak.tsx';
 
@@ -103,6 +103,14 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   // Plansız gönderimin kaydına aynı araç ve şoför yazılır.
   const secim: GonderimSecimi = araclaAcik ? { tasima: 'biz', aracId: aracla.aracId, soforKisiId: aracla.soforKisiId } : kisininSecimi;
   const [metin, setMetin] = useState(ilkMiktar(g));
+  // Adet hazır olana indirildiyse nedeni.
+  const [inen, setInen] = useState<{ neden: string; kilitli: boolean } | null>(null);
+  const adetKilitli = inen?.kilitli === true;
+  useEffect(() => {
+    if (!adetKilitli) return undefined;
+    const sure = setTimeout(() => { setInen((x) => x && { ...x, kilitli: false }); }, ADET_KILIDI_MS);
+    return () => { clearTimeout(sure); };
+  }, [adetKilitli]);
   const enCok = g.adet;
   const urun = g.urun === true;
   const siparis = g.siparisKalemi === true;
@@ -146,11 +154,13 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
     onError: (h, { eylem }) => {
       // Araç onaylanmadıysa pencere ve seçim kalır: kişi nedeni düğmelerin üstünde okur, düzeltir ya da plansız gönderir. Bildirim düğmeyi örterdi.
       if (eylem === 'aracla') { aracla.reddet(h); return; }
+      const hazir = adetYazilir ? hazirAdet(h) : null;
+      if (hazir !== null) { setMetin(String(hazir)); setInen({ neden: kayitHatasi(h), kilitli: true }); return; }
       bildir('hata', kayitHatasi(h));
       // Penceredeki adet ya da iş eskidiyse yenilenen listeden yeniden açılır; bağlantı hatasında yazılan kaybolmaz.
       if (h instanceof ApiHatasi && h.durum === 409) kapat();
     },
-    onMutate: () => { setYaziyor(true); },
+    onMutate: () => { setYaziyor(true); setInen(null); },
     onSettled: () => {
       setYaziyor(false);
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
@@ -167,7 +177,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   // Kalem bu arada gönderildiyse yeniden denemek işe yaramaz; liste yenilenir.
   const eskidi = bilgi.error instanceof ApiHatasi && bilgi.error.durum === 409;
   const eylemDugmesi = (eylem: Eylem, ad: string, simge: 'upload' | 'route' | 'truck', birincil: boolean, kapali: boolean) => (
-    <Dugme data-eylem={eylem} tur={birincil ? 'birincil' : undefined} simge={simge} yukleniyor={k.isPending && k.variables.eylem === eylem} disabled={kapali || k.isPending || b === undefined || secim.tasima === null}
+    <Dugme data-eylem={eylem} tur={birincil ? 'birincil' : undefined} simge={simge} yukleniyor={k.isPending && k.variables.eylem === eylem} disabled={kapali || adetKilitli || k.isPending || b === undefined || secim.tasima === null}
       onClick={() => { if (b !== undefined) k.mutate({ eylem, b }); }}>{ad}</Dugme>
   );
   // Onaylı araçtaki yük planıyla gider; öteki "Bizim araç" gönderimi planı beklemez.
@@ -190,9 +200,10 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
           ...(!adetYazilir && enCok !== null ? [['Gidecek adet', tamMiktar(enCok, birim)] as const] : []),
         ]} />
         {adetYazilir && (
-          <Girdi etiket={siparis ? miktarEtiketi('Gidecek miktar', birim) : 'Gidecek adet'} inputMode={siparis ? 'decimal' : 'numeric'} value={metin} onChange={(e) => { setMetin(e.target.value); aracla.reddiKaldir(); }} required={enCok !== null}
+          <Girdi etiket={siparis ? miktarEtiketi('Gidecek miktar', birim) : 'Gidecek adet'} inputMode={siparis ? 'decimal' : 'numeric'} value={metin} onChange={(e) => { setMetin(e.target.value); setInen(null); aracla.reddiKaldir(); }} required={enCok !== null}
             ipucu={miktarIpucu(g, kalan, bilgi.data?.is != null)} hata={miktarHatasi ?? undefined} />
         )}
+        {inen !== null && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{inen.neden} Adet {metin} yapıldı; yeniden gönderin.</p>}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
         {g.emirsiz === true && <p className="tc-stok-bilgi">Üretim emri olmayan gönderim bölünmez; hepsi birlikte çıkar.</p>}
         {eskidi ? (
