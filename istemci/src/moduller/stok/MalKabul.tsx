@@ -991,7 +991,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
     }
     setEklenenBekleyenler([]);
     return c;
-  }), 'Mal kabul kaydedildi.', () => { setSatirlar([]); setMusteri(null); setGetirenSecimi(null); setIrsaliye(''); setIrsaliyeTarihi(''); setArananIrsaliye(''); setIrsaliyeSayfalari([]); taslak.temizle(); }, () => akisAcik.current, true);
+  }), 'Mal kabul kaydedildi.', () => { setSatirlar([]); setMusteri(null); setGetirenSecimi(null); setIrsaliye(''); setIrsaliyeTarihi(''); setArananIrsaliye(''); setIrsaliyeSayfalari([]); taslak.temizle(); }, () => akisAcik.current, () => akisAcik.current);
   const taslak = useMalKabulTaslagi({ tur, irsaliye, irsaliyeTarihi, ...(tur === 'iade' ? { musteri } : {}), ...(getirenSecimi === null ? {} : { getiren: getirenSecimi }), satirlar: satirlar.map((s) => ({ ...s, sertifikaYukleniyor: false })) }, irsaliye === '' && irsaliyeTarihi === '' && (tur !== 'iade' || musteri === null) && getirenSecimi === null && satirlar.every(bosMu), komut.isPending,
     // Taslaktan devam edilince satırlar taslağınkidir; sonradan gelen doldurma ona satır eklemez.
     (f) => { for (const k of Object.values(kaynaklar)) dolanlar.current.add(k); setTur(f.tur); setMusteri(f.musteri ?? null); setGetirenSecimi(f.getiren ?? null); setIrsaliye(f.irsaliye); setIrsaliyeTarihi(f.irsaliyeTarihi ?? ''); setArananIrsaliye(f.irsaliye); setSatirlar(f.satirlar.map((s) => ({ ...s, anahtar: ++sayac }))); });

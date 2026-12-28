@@ -142,14 +142,17 @@ const KAYDEDILEMEDI = 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin
 // 4820: siparişi aşan mal kabul de sorulur; onay görülen sayıyla (`asimOnayi`) yinelenir; siparişsiz satırın alışılmıştan çok
 // büyük miktarı da (`miktarOnayi`, 4927). soruBekliyor: komut hatayla değil bu sorulardan biriyle durdu.
 // sessiz: ekran sonucu kendi gösteriyorsa (tam ekran akış) hata ve başarı bildirimi çıkmaz; eski hata bildirimi her yeni denemede kapanır.
-// uyariEkranda: kabulün uyarılarını ekran sonucun yanında kendi gösterir; bildirim olarak kaybolmaz.
+// uyariEkranda: kabulün uyarılarını ekran sonucun yanında kendi gösterir ve sonuç gözün önündedir; bildirim çıkmaz. Uzun formda sonuç
+// ekranın dışında kalabilir, orada uyarı bildirimle de verilir.
+// Bildirimle verilen kabul uyarısı kapanınca başka yerde okunmaz: olağan bildirimden uzun durur.
+const KABUL_UYARISI_MS = 15_000;
 // Kayıt yazıldı ama bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü); mal kabul dışındaki cevaplarda yoktur.
 export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as Pick<MalKabulCevabi, 'uyarilar'> | null | undefined)?.uyarilar ?? [];
 // Sonuç satırının yanında durur: kişinin birine haber vermesi gerekebilir, bildirim gibi kendiliğinden kapanmaz.
 export function KabulUyarilari({ uyarilar }: { uyarilar: readonly string[] }) {
   return uyarilar.map((u) => <p key={u} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{u}</p>);
 }
-export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<unknown>, basarili: string | null, sonra?: () => void, sessiz?: (hata?: unknown) => boolean, uyariEkranda = false) {
+export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<unknown>, basarili: string | null, sonra?: () => void, sessiz?: (hata?: unknown) => boolean, uyariEkranda = () => false) {
   const istemci = useQueryClient();
   const { bildir, kaldir } = useBildirim();
   const hataBildirimi = useRef<number | null>(null);
@@ -181,7 +184,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       setGoturulen(null);
       const fazla = fasonFazlasiSonucu((cevap as Partial<MalKabulCevabi> | null | undefined)?.fasonFazlalari);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', fazla === null ? basarili : `${basarili} ${fazla}`);
-      if (!uyariEkranda) for (const u of kabulUyarilari(cevap)) bildir('uyari', u);
+      if (!uyariEkranda()) for (const u of kabulUyarilari(cevap)) bildir('uyari', u, { sure: KABUL_UYARISI_MS });
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       sonra?.();
     },

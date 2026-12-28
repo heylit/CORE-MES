@@ -77,7 +77,7 @@ function RafOkut({ b, kapat, bitti }: { b: BekleyenGiris; kapat: () => void; bit
       const govde = { ...kabulGovdesi(b, konumId), ...onaylar };
       return belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : korumaliPost<MalKabulCevabi>('/stok/mal-kabul', govde);
     },
-    onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); bitti(c.belge.id, c.belge.no, `${b.ad} × ${b.miktar} rafa girdi (${c.belge.no}).`, c.uyarilar ?? []); },
+    onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); bitti(c.belge.id, c.belge.no, `${b.ad} × ${b.miktar} ${c.uyarilar?.length ? 'teslim alındı' : 'rafa girdi'} (${c.belge.no}).`, c.uyarilar ?? []); },
   });
   const gecmis = useOkutmaGecmisi();
   const coz = useMutation({

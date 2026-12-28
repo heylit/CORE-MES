@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { elleDonusPaylari, firmayaDonduUyarisi, geriVerilecekler, giristenSonraCevrilen, kararliSatirEslemesi, kendiLotunaDonduMu, type DogruKabulSatiri, type DonenHal, type DonusYeri, type EskiKabulSatiri } from './kurallar/kabul-kalite.ts';
 
 const eski = (ek: Partial<EskiKabulSatiri> = {}): EskiKabulSatiri => ({
-  malzemeId: 1, malzemeAdi: 'ORN parça', birim: null, miktar: '10', konumId: 5, partiId: 100, lotNo: 'LT-ORN', tedarikciPartiNo: 'ORN-TP', dokumNo: null, sertifikaNo: null, kararAlan: 3000n, lotaGiren: 10_000n, kendiLotu: false, ...ek,
+  malzemeId: 1, malzemeAdi: 'ORN parça', birim: null, miktar: '10', konumId: 5, partiId: 100, lotNo: 'LT-ORN', tedarikciPartiNo: 'ORN-TP', dokumNo: null, sertifikaNo: null, kararAlan: 3000n, lotaGiren: 10_000n, kendiLotu: false, kendiligindenKontrole: true, ...ek,
 });
 const dogru = (miktar: string, ek: Partial<DogruKabulSatiri> = {}): DogruKabulSatiri => ({ malzemeId: 1, miktar, konumId: 5, partiId: null, parti: null, ...ek });
 const sonuc = (e: EskiKabulSatiri[], d: DogruKabulSatiri[]) => { const r = kararliSatirEslemesi(e, d); return 'engel' in r ? r.engel.alan : [...r.esleme]; };
