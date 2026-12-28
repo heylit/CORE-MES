@@ -2,7 +2,7 @@ import { type Db } from '#cekirdek/db.ts';
 import { emirMalzemeIhtiyaci, emirNolari } from '../../uretim-emirleri/disari.ts';
 import { binde, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { elleAdimPayiniGeriVer, elleHamPaylastir } from './elle-payi.ts';
+import { elleAdimPayiniGeriVer, elleHamPaylastir, ondenGecenPay } from './elle-payi.ts';
 import { ayrilaniDevret } from './uretim.ts';
 
 // 5022: "Ayrı ilerler" deyince ana işin kalan adımları kola kopyalanır; malzemeleri ana işte kalsaydı kol onu kullanamaz, terminalde stok eksiye
@@ -13,6 +13,7 @@ export async function kolAdimlariDegistiYansit(
 ): Promise<void> {
   const { uretimEmriId: ust, kolEmirId: kol, kisiId } = olay;
   const ihtiyac = ihtiyacToplami(((await emirMalzemeIhtiyaci(db, kol)) ?? []).filter((m) => olay.opNolari.includes(m.opNo)).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
+  if (!olay.geri) for (const [m, n] of await ondenGecenPay(db, ust, kol, olay.opNolari)) ihtiyac.set(m, (ihtiyac.get(m) ?? 0n) - n);
   const malzemeler = [...ihtiyac].filter(([, n]) => n > 0n).map(([m]) => m).sort((a, b) => a - b);
   if (malzemeler.length === 0) return;
   const nolar = await emirNolari(db, [ust, kol]);

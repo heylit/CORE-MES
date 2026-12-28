@@ -1511,6 +1511,8 @@ export interface AdimUretimBilgisi {
   opNo: number;
   // Emirde bu adımdan önceki adımlar, sırayla; ilk adımda boş. Dış kontrol adımları yoktur: parça fasonun hâlinde sürer (4368).
   oncekiOpNolari: number[];
+  // 5470: oncekiOpNolari ile aynı sırada, o operasyonda malzeme yazılı mı.
+  oncekiMalzemeli: boolean[];
   // 1348 a: dallı emirde adımın öncülleri (op no, sırayla; boş: dal başı); 1248 öncesi emirde null (sıra kuralı geçerli).
   onculOpNolari: number[] | null;
   // Emrin bütün adımları sırayla; stok her dalın taşıdığı malzemeyi bundan çözer (dal: Reçete ve Rota statü kuralındaki dal geçişi).

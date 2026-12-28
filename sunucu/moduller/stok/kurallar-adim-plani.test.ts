@@ -28,6 +28,7 @@ import {
   havuzPayi,
   hurdaDahaCok,
   hurdaliIhtiyac,
+  hurdaninGirdisi,
   hurdayiCevir,
   isMalzemesiYeterli,
   istasyondanBeklenen,
@@ -42,6 +43,7 @@ import {
   oncelikliSec,
   oranliAdet,
   oranliGirdi,
+  parcaOncekileri,
   payindanGidenler,
   planPayi,
   rezerveSiniri,
@@ -663,5 +665,29 @@ describe('5152 üst işin parçasından fazla sayılanın geri alınması', () =
     assert.equal(mirastanCekilecek({ ...hal, beklenen: 8000n }, 12_000n), 12_000n);
     assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 12_000n), 8000n);
     assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 2000n), 0n);
+  });
+});
+describe('parçayı adıma getiren önceki adımlar (5470)', () => {
+  const p = (oncekiOpNolari: number[], oncekiParcali: boolean[]) => parcaOncekileri({ oncekiOpNolari, oncekiParcali });
+  test('parça malzemesi yazılı ya da çıktı kartı olan ilk adımda başlar; öndekiler düşer', () => {
+    assert.deepEqual(p([5], [false]), []);
+    assert.deepEqual(p([5, 10, 20], [false, true, false]), [10, 20]);
+    assert.deepEqual(p([10, 20], [false, false]), []);
+  });
+  test('parçası ilk adımda başlayan işin listesi değişmez', () => {
+    assert.deepEqual(p([10, 20, 30], [true, false, true]), [10, 20, 30]);
+    assert.deepEqual(p([], []), []);
+  });
+  test('kola eklenen adım üstteki adımın numarasını almışsa işareti kendi yerinindir', () => {
+    assert.deepEqual(p([20, 10, 20], [false, false, true]), [20]);
+  });
+  test('hurda: parçanın başladığı adımda ilk girdiyi, önündeki malzemesiz adımda işin ham maddesini çeker', () => {
+    const h = (g: Partial<Parameters<typeof hurdaninGirdisi<string>>[0]>) => hurdaninGirdisi<string>({ oncekiOpNolari: [], oncekiParcali: [], girdiler: [], tasinan: 'ham', onculOpNolari: null, zincirDisi: false, ...g });
+    assert.equal(h({ girdiler: ['ham', 'yan'] }), 'ham');
+    assert.equal(h({}), 'ham');
+    assert.equal(h({ oncekiOpNolari: [5], oncekiParcali: [false], girdiler: ['ham'] }), 'ham');
+    assert.equal(h({ oncekiOpNolari: [10], oncekiParcali: [true], girdiler: ['yan'] }), null);
+    assert.equal(h({ onculOpNolari: [] }), null, 'dallı işte bugünkü kural');
+    assert.equal(h({ zincirDisi: true }), null, 'sonradan eklenen kalite ve rework adımı');
   });
 });

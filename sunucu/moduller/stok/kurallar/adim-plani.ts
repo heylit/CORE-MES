@@ -229,6 +229,18 @@ export function adimKalanIhtiyaci(
   return sonuc;
 }
 
+// 5470: parçayı bu adıma getiren önceki adımlar. Parça malzemesinin yazılı olduğu ya da çıktı kartı olan ilk adımda başlar; onun önündeki adım
+// parçayı taşımaz.
+export function parcaOncekileri(b: { oncekiOpNolari: readonly number[]; oncekiParcali: readonly boolean[] }): number[] {
+  const bas = b.oncekiParcali.indexOf(true);
+  return bas < 0 ? [] : b.oncekiOpNolari.slice(bas);
+}
+// Adımda çıkan hurdanın çektiği girdi: parçanın başladığı adımın ilk girdisi; onun önündeki malzemesiz adımda işin taşınan malzemesi. Parça önceki
+// adımdan geldiyse hurda malzeme çekmez, parçayı düşer.
+export function hurdaninGirdisi<G>(b: Parameters<typeof parcaOncekileri>[0] & { girdiler: readonly G[]; tasinan: G | null; onculOpNolari: readonly number[] | null; zincirDisi: boolean }): G | null {
+  if (parcaOncekileri(b).length > 0) return null;
+  return b.girdiler[0] ?? (b.onculOpNolari === null && !b.zincirDisi ? b.tasinan : null);
+}
 // Sayım farkının stoğa planı. Adım taşınan malzemeyi (statü kuralı: ilk adımın ilk girdisi; çıktılı adımdan sonra o adımın çıktısı)
 // üç biçimde işler: ara adımda aynı malzeme kalır, önceki statüden adımın statüsüne çevrilir; çıktılı adımda (adım çıktısı dolu) taşınan
 // düşülür, çıktı kartı girer; son adımda taşınan düşülür, emrin ürünü (ya da adımın çıktısı) girer. Adımın öteki girdileri üretime

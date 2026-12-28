@@ -66,7 +66,7 @@ describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
   const kapali = ortamdan('KAPALI').split(',').filter(Boolean);
   const siralar: { senaryo: Senaryo; yumusak?: string[] }[] = ortamdan('SIRA') !== ''
     ? ortamdan('SIRA').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { senaryo: Senaryo }).map(({ senaryo }) => ({ senaryo }))
-    : elleKosu ? Array.from({ length: Number(ortamdan('ADET') || '10') }, (_, i) => ({ senaryo: senaryoUret(Number(ortamdan('TOHUM')) + i, { kapali }) })) : NOBET;
+    : elleKosu ? Array.from({ length: Number(ortamdan('ADET') || '10') }, (_, i) => ({ senaryo: senaryoUret(Number(ortamdan('TOHUM')) + i, { kapali, ...(ortamdan('ROTA') === '' ? {} : { rota: ortamdan('ROTA') as Senaryo['kurulum']['rota'] }) }) })) : NOBET;
   const denenen = new Set<string>();
   for (const [i, { senaryo, yumusak }] of siralar.entries()) test(`sıra ${i + 1}, tohum ${senaryo.tohum}`, async (c) => {
     let s = senaryo;
