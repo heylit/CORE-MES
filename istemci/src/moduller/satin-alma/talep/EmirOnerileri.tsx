@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EmirMalzemeOnerisi, EmirOnerileriCevabi, FasonOnTalep, TalepTuru } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AcilirBolum, Dugme, Simge } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
-import type { CizimOnerisi } from './Cizimler.tsx';
 import { eklenecek, satirAciklamasi, satirUyarilari, sayi, topluAtlanir } from './emir-onerisi.ts';
 import './emir-onerileri.css';
 
@@ -15,13 +14,13 @@ interface Ozellikler {
   adimDurumu: (isEmriId: number) => KalemDurumu;
   // Form öbür türde doluysa eklenen kalem sıradaki talebe gider; düğmenin adı bunu söyler.
   ayriTalep: (tur: 'malzeme' | 'hizmet') => boolean;
+  // Talep en çok kalem sayısına ulaştı: yeni kalem açılamaz.
+  dolu: (tur: 'malzeme' | 'hizmet') => boolean;
   malzemeEkle: (satirlar: readonly EmirMalzemeOnerisi[]) => void;
   // Kaç satırın eklendiğini ve atlandığını döner.
   hepsiniEkle: () => string | null;
   hizmetEkle: (o: FasonOnTalep) => void;
   beklemedenCikar: (tur: 'malzeme' | 'hizmet', no: number) => void;
-  cizimler: readonly { oneri: CizimOnerisi; ekli: boolean }[];
-  cizimEkle: (o: CizimOnerisi) => void;
   oncekiEmirden: number;
   oncekileriKaldir: () => void;
 }
@@ -40,13 +39,16 @@ const Grup = ({ ad, simge, children }: { ad: string; simge: SimgeAdi; children: 
     <div>{children}</div>
   </div>
 );
+const TALEP_DOLU = 'Talep dolu; kalanı ikinci taleple isteyin.';
+// Uzun listede form aşağı itilmesin.
+const ILK_SATIR = 10;
 const Eklendi = () => <span className="sa-emir-oneri-eklendi"><Simge ad="check" boyut="k" /> Eklendi</span>;
 const Bekliyor = ({ ad, cikar }: { ad: string; cikar: () => void }) => (
   <><span className="sa-emir-oneri-eklendi">Sırada bekliyor</span><Dugme aria-label={`${ad}: sıradan çıkar`} onClick={cikar}>Çıkar</Dugme></>
 );
 
 // 5442: seçilen emrin kalan ihtiyacı. Kendiliğinden kalem eklenmez; liste okunamasa da form çalışır.
-export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, malzemeEkle, hepsiniEkle, hizmetEkle, beklemedenCikar, cizimler, cizimEkle, oncekiEmirden, oncekileriKaldir }: Ozellikler) {
+export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, dolu, malzemeEkle, hepsiniEkle, hizmetEkle, beklemedenCikar, oncekiEmirden, oncekileriKaldir }: Ozellikler) {
   const c = sorgu.data;
   const satirlar = c?.malzeme.durum === 'hesaplandi' ? c.malzeme.satirlar : [];
   const alinacaklar = satirlar.filter((s) => s.miktar > 0 || formda(s.malzeme.no).miktar > 0);
@@ -70,14 +72,15 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, malze
     if (f.durum === 'bekliyor') return <Bekliyor ad={s.malzeme.kod} cikar={() => beklemedenCikar('malzeme', s.malzeme.no)} />;
     if (kalan === 0) return <Eklendi />;
     return (
-      <Dugme simge="plus" aria-label={`${s.malzeme.kod}: ${sayi(kalan)} ${s.birim} ekle`} onClick={() => malzemeEkle([s])}>
+      <Dugme simge="plus" disabled={f.miktar === 0 && dolu('malzeme')} title={f.miktar === 0 && dolu('malzeme') ? TALEP_DOLU : undefined} aria-label={`${s.malzeme.kod}: ${sayi(kalan)} ${s.birim} ekle`} onClick={() => malzemeEkle([s])}>
         {ayriTalep('malzeme') ? 'Malzeme talebi aç' : f.miktar > 0 ? 'Kalanı ekle' : 'Ekle'}</Dugme>
     );
   };
   // Basılan düğme yerini "Eklendi" yazısına bırakır; odak sayfaya düşmesin, klavyeyle gelen aynı satırdan sürsün.
   const [topluNot, topluNotYaz] = useState<string | null>(null);
   const emir = c?.emirId;
-  useEffect(() => { topluNotYaz(null); }, [emir]);
+  const [hepsi, hepsiYaz] = useState(false);
+  useEffect(() => { topluNotYaz(null); hepsiYaz(false); }, [emir]);
   const kap = useRef<HTMLElement>(null);
   const basilan = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -92,7 +95,7 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, malze
         <span className="sa-talep-serit-ad">Bu emrin ihtiyaçları <span className="sa-talep-not">Eklemek için basın; kendiliğinden kalem eklenmez.</span></span>
         {eklenir.length > 1 && eklenir.some((s) => !topluAtlanir(s)) && !ayriTalep('malzeme') && <span className="sa-talep-serit-eylem"><Dugme simge="plus" onClick={() => topluNotYaz(hepsiniEkle())}>Hepsini ekle</Dugme></span>}
       </div>
-      {topluNot !== null && <p className="sa-emir-oneri-satir" role="status">{topluNot}</p>}
+      {topluNot !== null && tur === 'malzeme' && <p className="sa-emir-oneri-satir" role="status">{topluNot}</p>}
       {oncekiEmirden > 0 && (
         <p className="sa-emir-oneri-satir">Önceki emirden {oncekiEmirden} kalem var; o emre bağlı kalır.
           <Dugme aria-label="Önceki emrin kalemlerini kaldır" onClick={oncekileriKaldir}>Kaldır</Dugme></p>
@@ -105,12 +108,13 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, malze
           {notlar.map((n) => <p key={n} className="sa-talep-not">{n}</p>)}
           {uyarilar.map((u) => <p key={u} className="sa-emir-oneri-uyari">{u}</p>)}
           {alinacaklar.length > 0 && (
-            <ul>{alinacaklar.map((s) => {
+            <ul>{(hepsi || alinacaklar.length <= ILK_SATIR + 2 ? alinacaklar : alinacaklar.slice(0, ILK_SATIR)).map((s) => {
               const f = formda(s.malzeme.no).miktar;
               return <Satir key={s.malzeme.no} ad={malzemeAdi(s)} alt={[satirAciklamasi(s), f > 0 && f !== s.miktar ? `formda ${sayi(f)}` : ''].filter(Boolean).join(' · ')}
                 uyarilar={satirUyarilari(s)} miktar={`${sayi(s.miktar)} ${s.birim}`} eylem={malzemeEylemi(s)} />;
             })}</ul>
           )}
+          {alinacaklar.length > ILK_SATIR + 2 && !hepsi && <div><Dugme onClick={() => hepsiYaz(true)}>Tümünü göster ({alinacaklar.length})</Dugme></div>}
           {digerleri.length > 0 && (
             <AcilirBolum baslik="Alınacağı kalmayan malzeme" sayi={digerleri.length}>
               <ul>{digerleri.map((s) => <Satir key={s.malzeme.no} ad={malzemeAdi(s)} alt={satirAciklamasi(s)} uyarilar={satirUyarilari(s)} miktar="Alınacak yok" />)}</ul>
@@ -126,18 +130,9 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, malze
             return <Satir key={o.isEmriId} ad={ad} alt={[o.parca?.ad, o.firmaAdi ?? 'firma seçilmedi'].filter(Boolean).join(' · ')} miktar={`${sayi(o.miktar)} ${o.birim}`}
               eylem={durum === 'bekliyor' ? <Bekliyor ad={ad} cikar={() => beklemedenCikar('hizmet', o.isEmriId)} /> : durum === 'formda' ? <Eklendi />
                 : <Dugme simge={ayriTalep('hizmet') ? 'wrench' : 'plus'} aria-label={`${ad}: ${ayriTalep('hizmet') ? 'hizmet talebi aç' : 'ekle'}`}
-                    title={ayriTalep('hizmet') ? 'Hizmet ayrı taleptir; malzeme talebi gönderilince form bu adımla açılır.' : undefined}
+                    disabled={dolu('hizmet')}
+                    title={dolu('hizmet') ? TALEP_DOLU : ayriTalep('hizmet') ? 'Hizmet ayrı taleptir; malzeme talebi gönderilince form bu adımla açılır.' : undefined}
                     onClick={() => hizmetEkle(o)}>{ayriTalep('hizmet') ? 'Hizmet talebi aç' : 'Ekle'}</Dugme>} />;
-          })}</ul>
-        </Grup>
-      )}
-      {cizimler.length > 0 && (
-        <Grup ad="Çizim" simge="file">
-          <ul>{cizimler.map(({ oneri: o, ekli }) => {
-            const sabit = o.secim.tur === 'cizim-merkezi' && c?.sabitCizim?.belgeId === o.secim.belgeId && c.sabitCizim.revizyonId !== o.secim.revizyonId ? c.sabitCizim : null;
-            return <Satir key={o.ad + o.alt} ad={o.ad} alt={o.alt}
-              uyarilar={sabit === null ? [] : [`Emir ${sabit.revKodu === null ? 'önceki revizyonla' : `Rev ${sabit.revKodu} ile`} açıldı; burada yayındaki revizyon eklenir.`]}
-              eylem={ekli ? <Eklendi /> : <Dugme simge="plus" aria-label={`Emrin çizimi ${o.ad}: ekle`} onClick={() => cizimEkle(o)}>Ekle</Dugme>} />;
           })}</ul>
         </Grup>
       )}
