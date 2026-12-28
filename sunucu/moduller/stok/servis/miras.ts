@@ -466,6 +466,7 @@ export async function yuvarlamaDisi(
   // Tek seferde yuvarlanmış parça sonradan bölünen işlere paylaşılmış olabilir (fasona ayrı ayrı giden partiler): eksik ilk işin sayımında da çıkar.
   // Aile eksiğin gerçeğini burada görmezse sonraki partiler fasona gidemez: malzemesi planın tek seferdeki ihtiyacını karşılamalıdır.
   // Ayrılan partilere aşağı yuvarlanarak bölünür: bir binde kardeşte fazla durabilir. Önceki adımın hurdası da ayrı yuvarlanıp düşülmüştür.
+  // İki istasyona azar azar gönderilen parçanın bir bindesi de öteki istasyonda kalabilir; biriken kayma bir parçayı bulursa eksik gerçektir.
   const hedefler = await adimHedefleri(db, aile, opNo);
   // Bu adımda ilk kez harcanan malzemeden önceki hurdaya bir şey gitmemiştir.
   const parca = kalem.tasinan === true || kalem.statuId !== null;
@@ -474,7 +475,8 @@ export async function yuvarlamaDisi(
     ...hedefler.map((h) => ({ adet: h.adet, hurda: sayilanlar.get(h.isEmriId)?.hurda ?? 0n, hurdalar: parca ? h.hurdalar : [] })), { adet: 0n, hurdalar: dagitilan },
   ];
   const plan = hurdaliIhtiyac(birim, isler);
-  const bolme = hedefler.length > 1 ? 1n : 0n;
+  const kayan = tekSeferdekiMiktar(birim, sayilan.reduce((t, a) => t + a, 0n)) - cekilen;
+  const bolme = hedefler.length > 1 || (kalem.statuId !== null && kayan < tekSeferdekiMiktar(birim, 1000n)) ? 1n : 0n;
   const sayimda = bolunmePayi(birim, sayilan);
   if (eksik > (plan.pay > sayimda ? plan.pay : sayimda) + bolme) return eksik;
   if (toplam >= plan.gereken) return 0n;
