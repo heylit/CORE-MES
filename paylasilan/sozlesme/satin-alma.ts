@@ -798,7 +798,14 @@ export const parcaliOnayaGonderCevabi = z.object({ kaynak: talepSemasi, ayrilan:
 
 // Talep formunun üretim emri seçimi: açık emirler.
 // 2611 a: talepte seçilebilen projeler (yalnız aktif); talep açan projeler.oku yetkisini taşımayabilir.
-export const projeSecenekleriCevabi = z.object({ projeler: z.array(projeSecenegiSemasi) });
+// 5441: müşteri ve siparişteki malzemeler yalnız projeleri okuyabilene gelir; yetkisi olmayanda `musteri` alanı hiç yoktur ve
+// `malzemeler` yalnız açık emirlerin parçalarıdır (emir listesinde zaten görünenler).
+export const projeSecenekleriCevabi = z.object({
+  projeler: z.array(projeSecenegiSemasi.extend({
+    musteri: z.string().nullable().optional(),
+    malzemeler: z.array(z.object({ kod: z.string(), ad: z.string() })).optional(),
+  })),
+});
 export type ProjeSecenekleriCevabi = z.output<typeof projeSecenekleriCevabi>;
 // 4543 a: talep formunun kategori önerileri (satın alma ayarındaki liste); talep açan satın alma ayarlarını okumayabilir.
 // 5124: birimler talebin bölümü için seçilebilen adlardır (satın alma ayarındaki liste).
@@ -1202,6 +1209,8 @@ export const malzemeSecenekleriCevabi = z.object({
     ayrinti: z.array(z.object({ ad: z.string(), deger: z.string() })).optional(),
     // 4533 a, 4701 a: onay bekleyen kart (Logo'dan alınan ya da yeni hizmet kartı); kaleme girer, talep onayı kartın onayını bekler.
     onayBekliyor: z.boolean().optional(),
+    // 5441: aranan metin kartın kodlarından birinin (stok, eski / ERP, tedarikçi, önceki) aynısı; bu kartlar önde gelir.
+    tamKod: z.literal(true).optional(),
     // 4540 (5): malzeme cinsi (CORE kart türü).
     tur: z.string().optional(),
   })),

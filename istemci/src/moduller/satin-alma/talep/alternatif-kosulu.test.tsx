@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { KabulZarfiCevabi, MalzemeSecenekleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { AlternatifKartlari, varsayilanIsaretler } from './AlternatifKartlari.tsx';
+import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
 
 // 4280 D5: talep formunda alternatif kartları kalemin emrine göre koşul sonucuyla gelir (ORN- örnek veri).
@@ -101,8 +102,7 @@ describe('4280 D5: talepte alternatif koşulu', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(await screen.findByText(/2\/2 alternatif kartı işaretli/)).toBeTruthy();
     const emirSecimi = await screen.findByLabelText('Kalemin üretim emri');
-    await screen.findByRole('option', { name: 'ORN-UE-7' });
-    fireEvent.change(emirSecimi, { target: { value: '7' } });
+    await listedenSec(emirSecimi, /^ORN-UE-7/);
     expect(await screen.findByText(/1\/3 alternatif kartı işaretli/)).toBeTruthy();
     expect(yollar).toContain('/satin-alma-kabul-zarfi/21?uretimEmriId=7');
     // Ayrıntı açık: kartlar aynı yerde.

@@ -206,6 +206,14 @@ export async function birlesikAnahtarlar(db: Db, k: BirlesikKaynak, siralama: Si
 export function siparislerKimlikle(db: Db, idler: readonly number[]): Promise<SiparisSatiri[]> {
   return idler.length === 0 ? Promise.resolve([]) : db.sorgu<SiparisSatiri>(`${SECIM} WHERE s.id = ANY($1::int[])`, [idler]);
 }
+// Projenin siparişten gelen malzemeleri: kalem kendi projesini taşıyabilir (`proje_id`), taşımıyorsa siparişin projesindedir.
+export function kalemMalzemeleri(db: Db, siparisIdler: readonly number[], projeIdler: readonly number[]): Promise<{ siparisId: number; projeId: number | null; malzemeNo: number }[]> {
+  return db.sorgu<{ siparisId: number; projeId: number | null; malzemeNo: number }>(
+    `SELECT DISTINCT k.siparis_id AS "siparisId", k.proje_id AS "projeId", k.malzeme_no AS "malzemeNo"
+       FROM siparisler_siparis_satiri k JOIN siparisler_siparis s ON s.id = k.siparis_id
+      WHERE s.durum <> 'iptal' AND (k.siparis_id = ANY($1::int[]) OR k.proje_id = ANY($2::int[]))
+      ORDER BY 1, 3`, [siparisIdler, projeIdler]);
+}
 export async function logodanAlinanlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
   if (idler.length === 0) return new Set();
   return new Set((await db.sorgu<{ id: number }>(

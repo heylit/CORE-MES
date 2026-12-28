@@ -1,4 +1,5 @@
-import { expect, tasmaOlc, test } from './ortak.ts';
+import type { Page } from '@playwright/test';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4088: Yeni talep formu ortak form düzeninde. Eksik gönderimde yalnız düğme çubuğu yapışır (telefonda %130 yazıda da alanı örtmez);
 // 4439: form tek çerçevede; kalemler ortak kalem tablosunda, dar kapta iki sütunlu kart. Yazma gitmez.
@@ -26,23 +27,23 @@ test.describe('4088 Yeni talep formu', () => {
     await expect(page.locator('.sa-talep .tc-fbolum')).toHaveCount(0);
     const kalem = page.getByRole('listitem', { name: 'Kalem 1' });
     const hucre = (ad: string) => kalem.locator(`.tc-kt-hucre[data-baslik^="${ad}"]`);
-    await expect(hucre('Malzeme').getByRole('combobox', { name: 'Malzeme' })).toBeVisible();
+    await expect(hucre('Malzeme adı').getByRole('combobox', { name: 'Malzeme', exact: true })).toBeVisible();
     const ust = async (ad: string) => (await hucre(ad).boundingBox())?.y ?? -1;
     const tablo = (await page.locator('.sa-talep-kalemler .tc-kt').boundingBox())?.width ?? 0;
     if (tablo >= 720) {
       await expect(page.locator('.sa-talep-kalemler .tc-kt-baslik')).toBeVisible();
-      expect(await ust('Miktar')).toBe(await ust('Malzeme'));
-      expect(await ust('Üretim emri')).toBe(await ust('Malzeme'));
+      expect(await ust('Miktar')).toBe(await ust('Malzeme adı'));
+      expect(await ust('Üretim emri')).toBe(await ust('Malzeme adı'));
     } else {
       await expect(page.locator('.sa-talep-kalemler .tc-kt-baslik')).toBeHidden();
-      expect(await ust('Miktar')).toBeGreaterThan(await ust('Malzeme'));
+      expect(await ust('Miktar')).toBeGreaterThan(await ust('Malzeme adı'));
       expect(await ust('Birim')).toBe(await ust('Miktar'));
     }
     // Eylem düğmeleri dokunmaya yeter (44 px dar ekranda).
     const ayrinti = kalem.getByRole('button', { name: /^Kalem 1 ayrıntı/ });
     if (genislik < 1024) expect((await ayrinti.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
     // "Adıyla yazın" arama listesinin altında; ayrıntı tablonun içinde satırın altında açılır.
-    await hucre('Malzeme').getByRole('combobox', { name: 'Malzeme' }).click();
+    await hucre('Malzeme adı').getByRole('combobox', { name: 'Malzeme', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Adıyla yazın' })).toBeVisible();
     // Liste kaydırılırken seçenek kendi içeriğinden kısa olmaz; olursa uzun ad alttaki seçenekle çakışır.
     const secenekler = page.getByRole('listbox', { name: /kartları$/ }).getByRole('option');
@@ -84,6 +85,61 @@ test.describe('4088 Yeni talep formu', () => {
     await alan.press('Escape');
     await expect(page.getByText('Listede yok; yazdığınız ad kullanılır.')).toBeHidden();
     await expect(alan).toHaveValue('ORN Kalıphane');
+    expect(ag.yazmalar).toEqual([]);
+  });
+});
+
+// 5441: üretim emri ve proje aranarak seçilir, liste kutunun enine sığmak zorunda değildir; kod ve ad ayrı alandır.
+test.describe('5441 talepte arayarak seçme', () => {
+  const ac5441 = async (page: Page, ac: (yol: string) => Promise<unknown>) => {
+    if ((page.viewportSize()?.width ?? 1280) < 768) await yazi130(page);
+    await ac('/satin-alma/talepler?bolum=yeni');
+  };
+
+  test('üretim emri: liste kutudan geniş, satırlar kesilmez, ekrandan taşmaz; malzeme adıyla aranıp Enter ile seçilir', async ({ page, ag, ac }) => {
+    await ac5441(page, ac);
+    for (const ad of ['Üretim emri', 'Kalemin üretim emri']) {
+      const dugme = page.getByRole('button', { name: ad, exact: true });
+      await dugme.click();
+      const katman = page.locator('.tc-ksecici-acilir');
+      const secenekler = page.getByRole('listbox', { name: ad, exact: true }).getByRole('option');
+      await expect(secenekler.nth(1)).toBeVisible();
+      const [k, d] = [(await katman.boundingBox())!, (await dugme.boundingBox())!];
+      expect(k.width).toBeGreaterThan(Math.min(d.width, 300));
+      expect(k.x).toBeGreaterThanOrEqual(0);
+      expect(k.x + k.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+      expect(await secenekler.evaluateAll((l) => l.filter((o) => [o, ...o.children].some((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline')).length)).toBe(0);
+      const satir = (await secenekler.nth(1).locator('small').textContent())!;
+      const [no, parca] = [(await secenekler.nth(1).locator('span').first().textContent())!, satir.split(' ')[0]!];
+      const ara = page.getByRole('combobox', { name: `${ad} ara`, exact: true });
+      await ara.pressSequentially(`${parca} ${no}`, { delay: 8 });
+      await ara.press('Enter');
+      await expect(dugme).toHaveText(no);
+      await expect(dugme).toBeFocused();
+    }
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar).toEqual([]);
+  });
+
+  test('malzeme kodu: yapıştırılan kod kartı seçer ve imleci miktara geçirir; olmayan kod alanın altında yazar', async ({ page, ag, ac }) => {
+    await ac5441(page, ac);
+    await page.getByRole('combobox', { name: 'Malzeme', exact: true }).click();
+    const ilk = page.locator('.sa-talep-secenek').first();
+    const [kod, ad] = [(await ilk.locator('.sa-talep-no').textContent())!, (await ilk.locator('.sa-talep-secenek-ad').textContent())!];
+    await page.keyboard.press('Escape');
+    const kutu = page.getByRole('combobox', { name: 'Malzeme kodu' });
+    // Panoya izin istemeden gerçek yapıştırma olayı.
+    const yapistir = (metin: string) => kutu.evaluate((e, m) => {
+      const veri = new DataTransfer(); veri.setData('text/plain', m);
+      (e as HTMLInputElement).focus(); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: veri, bubbles: true, cancelable: true }));
+    }, metin);
+    await yapistir('ORN-YOK-1');
+    await expect(page.getByText('Bu kodla malzeme kartı yok.')).toBeVisible();
+    await yapistir(` ${kod.toLowerCase()}\r\n`);
+    await expect(page.locator('.sa-talep-kod')).toHaveText(kod);
+    await expect(page.locator('.sa-talep-secili-metin')).toHaveText(ad);
+    await expect(page.getByLabel(/^Miktar/)).toBeFocused();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);
   });
 });

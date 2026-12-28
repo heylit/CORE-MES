@@ -1966,6 +1966,8 @@ export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Taleb
 export function onTalepGorur(islemler: readonly string[]): boolean {
   return islemler.includes('satin-alma.on-talep');
 }
+// 5441: projenin müşterisini ve siparişteki malzemelerini gören işlemler; proje listesinin okuma yetkisiyle aynıdır.
+export const PROJE_OKUMA_ISLEMLERI = ['sayfa.projeler', 'projeler.oku'] as const;
 // Ön talepten gelen bağ: fason iş emri ya da satış sipariş satırı (formda yalnız ön talepten dolar).
 export function onTalepBagiVar(kalemler: readonly { isEmriId?: number | null; satisSiparisSatiriId?: number | null }[]): boolean {
   return kalemler.some((x) => (x.isEmriId ?? null) !== null || (x.satisSiparisSatiriId ?? null) !== null);

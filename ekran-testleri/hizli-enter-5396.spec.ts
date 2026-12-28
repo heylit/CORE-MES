@@ -8,12 +8,12 @@ const OKUYUCU = { delay: 8 };
 
 test('satın alma talebi: hızlı yazılan stok kodu açık listenin ilk kartını seçmez', async ({ page, ac }) => {
   await ac('/satin-alma/talepler?bolum=yeni');
-  const kutu = page.getByRole('combobox', { name: 'Malzeme' });
+  const kutu = page.getByRole('combobox', { name: 'Malzeme', exact: true });
   await kutu.click();
   const kodlar = page.locator('.sa-talep-secenek .sa-talep-no');
   await expect(kodlar.nth(1)).toBeVisible();
   const kod = (await kodlar.last().textContent())!;
-  const secili = page.locator('.sa-talep-secili-metin .sa-talep-no');
+  const secili = page.locator('.sa-talep-kod');
   await kutu.pressSequentially(kod, OKUYUCU);
   await kutu.press('Enter');
   await expect(kodlar).toHaveCount(1);
