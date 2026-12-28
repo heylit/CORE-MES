@@ -174,8 +174,12 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kalite(b.id), [['red', '4.000']], 'miktar bakiyeyi aşarsa bütün parti');
 
     const c = await stokluEmir(3);
-    await ncr('ncr_m4', { emir: c.no, lot: '', parcaNo: 'KARTSIZ-PARCA', miktar: '0' });
-    assert.deepEqual(await kalite(c.id), [['red', '3.000']], 'kartsız parça no ve sıfır miktar bütün partiyi alır');
+    const { surum } = await ncr('ncr_m4', { emir: c.no, lot: '', parcaNo: 'KARTSIZ-PARCA', miktar: '0' });
+    assert.deepEqual([await kalite(c.id), await defter('ncr_m4')], [[['serbest', '3.000']], 0], 'sıfır miktarda parça ayrılmaz');
+    const cParti = await parti(c.id);
+    assert.deepEqual([...(await o().vt.tx((db) => servis.acikNcrPartileri(db, [cParti])))], [cParti], 'sıfır miktarlı açık NCR de sevki tutar');
+    await ncr('ncr_m4', { emir: c.no, lot: '', parcaNo: 'KARTSIZ-PARCA', miktar: '' }, surum);
+    assert.deepEqual(await kalite(c.id), [['red', '3.000']], 'kartsız parça no süzmez, miktar boşsa bütün parti');
     const bParti = await parti(b.id);
     assert.deepEqual([...(await o().vt.tx((db) => servis.acikNcrPartileri(db, [bParti])))], [bParti], 'eşleşen açık NCR sevki tutar');
   });
