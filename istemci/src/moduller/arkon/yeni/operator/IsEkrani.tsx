@@ -60,7 +60,7 @@ export function SayacKarti({ is, hatali, kalan, toplam, yanEtiket, birim, etiket
     { ad: 'Biter', deger: biter === null ? '—' : saat(biter), ...(biter === null || t === null ? {} : { not: t.parca === null ? 'plana göre' : `${sayi(t.parca)} parça ort.` }) },
   ];
   return (
-    <section className="tc-ie-sayac" aria-label="Sayım"><div className="tc-ie-sayac-ic" data-uzun={uzunSayi([is.good, ...adetler.map((x) => x.deger)].map((n) => (n === null ? '' : sayi(n)))) || undefined}>
+    <section className="tc-ie-sayac" aria-label="Sayım"><div className="tc-ie-sayac-ic" data-uzun={uzunSayi([is.good, ...adetler.map((x) => x.deger)].map((n) => (n === null ? '' : sayi(n))))}>
       {duzelt ? <button type="button" className="tc-ie-sayi" onClick={duzelt} title="Dokun: sayıyı düzelt" aria-label={`${etiket} ${sayi(is.good)}, sayıyı düzelt`}>{govde}</button> : <div className="tc-ie-sayi">{govde}</div>}
       {geriAl ? <button type="button" className="tc-ie-geri" onClick={geriAl.yap} aria-label={`Geri al: ${geriAl.metin} · ${geriAl.is}`}><b><Simge ad="rotate" boyut="k" />Geri al</b><small>{geriBas}{geriAyrinti === '' ? null : <span>{geriAyrinti}</span>}</small><small data-ayni={geriAl.is === is.no || undefined}>{geriAl.is}</small></button> : null}
       <dl className="tc-ie-adetler" aria-label={`Adetler, ${birim}`}>{adetler.map((x) => <div key={x.tur} data-tur={x.tur} data-var={x.tur === 'hatali' && (x.deger ?? 0) > 0 ? '' : undefined}><dt>{x.ad}</dt><dd>{x.deger === null ? '—' : sayi(x.deger)}</dd></div>)}</dl>
