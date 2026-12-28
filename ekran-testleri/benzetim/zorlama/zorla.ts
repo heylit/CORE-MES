@@ -37,13 +37,13 @@ const KOK = fileURLToPath(new URL('../../../', import.meta.url));
 const DAKIKA = 60_000;
 const ISCI_VARSAYILAN = 4;
 const SURE_VARSAYILAN_DK = 60;
-// Süre bitmeden yeni tohum açılmaz: bulunan ihlali kısaltmaya ve raporu yazmaya bu pay kalır.
-const KUCULTME_PAYI = 0.2;
+// Süre bitmeden yeni tohum açılmaz: bulunan ihlali kısaltmaya ve raporu yazmaya bu pay kalır. Yetmezse dizi kısalmadan, tohumuyla yazılır.
+const KUCULTME_PAYI = 0.1;
 const KUCULTME_SURESI_MS = 6 * DAKIKA;
 const KESINTI_TOHUMU = 4;
 const KARSILIK_TOHUMU = 3;
 const LOGO_TOHUMU = 4;
-const OZEL_TOHUMU = 24;
+const OZEL_TOHUMU = 18;
 const OZEL_KESINTI_TOHUMU = 3;
 const GUN_MS = 86_400_000;
 

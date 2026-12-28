@@ -109,6 +109,12 @@ function baskaIseGiden(v: OrnekVeri, not: string | null, geri = false): void {
   yaz(v, 'stok_bakiye', 1, { miktar: 7.5 });
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: geri ? 3 : 4, parti_id: 1, statu_id: null, kalite_durumu: S, miktar: 2.5 });
 }
+// Aynı istasyonda aynı hammaddenin ikinci lotu; emir null ise kimsenin değildir.
+function tornadaIkinciLot(v: OrnekVeri, miktar: number, emir: number | null): void {
+  ekle(v, 'stok_parti', { id: 3, malzeme_id: 1, lot_no: 'L3' });
+  ekle(v, 'stok_hareketi', { id: 105, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, parti_id: 3, hedef_konum_id: 3, hedef_kalite_durumu: S, miktar, onayli_eksi: false, uretim_emri_id: emir, zaman: '2026-01-07T07:00:00Z' });
+  ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 1, konum_id: 3, parti_id: 3, statu_id: null, kalite_durumu: S, miktar });
+}
 // Lotsuz sarf malzemesinin 6 sı BNZ-2 için raftan yola çıkmıştı; yoldayken 2 si aynı raftan sayıldı.
 function yoldaykenSayilan(v: OrnekVeri, emir: number, zaman: string, hareket: OrnekSatir = {}): void {
   yaz(v, 'stok_teslim', 4, { miktar: 6, uretim_emri_id: 4, istek_id: null, gonderim: '2026-01-07T08:00:00Z' });
@@ -635,6 +641,21 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   {
     ad: 'K6: başka iş için getirilen hammadde sorulmadan gönderildi (5279)',
     boz(v) { baskaIseGiden(v, 'İstek MI-9'); },
+    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
+  },
+  {
+    ad: 'başka işin lotu sorulmadan gönderildi, istasyondaki emirsiz lot onun payını karşılıyor; ihlal değildir (5279)',
+    boz(v) { baskaIseGiden(v, 'İstek MI-9'); tornadaIkinciLot(v, 2.5, null); },
+    yanan: {},
+  },
+  {
+    ad: 'K6: istasyondaki emirsiz lot, sorulmadan gönderilenin yalnız bir kısmını karşılıyor (5279)',
+    boz(v) { baskaIseGiden(v, 'İstek MI-9'); tornadaIkinciLot(v, 1, null); },
+    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
+  },
+  {
+    ad: 'K6: istasyondaki öteki lot da aynı işin; sorulmadan gönderilen onun payıdır (5279)',
+    boz(v) { baskaIseGiden(v, 'İstek MI-9'); tornadaIkinciLot(v, 2.5, 5); },
     yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
   },
   {
