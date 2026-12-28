@@ -1497,7 +1497,8 @@ const SUPURME_EMIR_SAYISI = 10;
 
 // Kullanıcıya o istekte söylenecek ekler: yazılan komutun uyarısı (katılımda başkası çalışıyor) ve makine dolu retinde devralma ayrıntısı.
 // Satıra yazılmaz (yazıldı satırı nedensiz olmalıdır, kısıt); yalnız istekte bekleyen kullanıcıya dönen cevaba girer.
-interface YansimaEki { uyari?: string | null; makineDolu?: MakineDoluRedAyrintisi; calismaDevral?: CalismaDevralRedAyrintisi; kuralGecisi?: KuralGecisiRedAyrintisi }
+// bitenEmirId: uyarı biten işin özetinde durur (sonucu beklenen parçası olan son adım).
+interface YansimaEki { uyari?: string | null; bitenEmirId?: number; makineDolu?: MakineDoluRedAyrintisi; calismaDevral?: CalismaDevralRedAyrintisi; kuralGecisi?: KuralGecisiRedAyrintisi }
 type EkToplayici = Map<string, YansimaEki>;
 type YansimaSonucu =
   | ({ sonuc: 'yazildi' | 'reddedildi' | 'eslenemedi'; neden: string | null } & YansimaEki)
@@ -1765,7 +1766,9 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
     // 654 a: eksi bakiyeyle bitişin uyarısı operatöre döner; 649 a reddi TMI kuralıdır (önceki adım bitmeden bitmez).
     case 'bitir': is = async () => {
       if (yol.yol === 'katilim-ayril') return kayitAniyla(db, kayitAni, (an) => katilimAyril(db, kullanici, emir.id, an, adimli));
-      ek.uyari = uyariBirlestir(ek.uyari, (await kayitAniyla(db, kayitAni, (an) => emirBitir(db, kullanici, emir.id, undefined, an, adimli))).uyari);
+      const c = await kayitAniyla(db, kayitAni, (an) => emirBitir(db, kullanici, emir.id, undefined, an, adimli));
+      ek.uyari = uyariBirlestir(ek.uyari, c.uyari);
+      if (c.parcaBekliyor) ek.bitenEmirId = emir.id;
     }; break;
     case 'saglam': {
       // Karar bekleyen kısım (131 b) TMI'de ayrı satırdır; ikisi aynı kayıt noktasında yazılır, biri reddedilirse ikisi de yazılmaz.
@@ -2365,7 +2368,8 @@ async function bekleyeniDene(
   await gecikmeliRetBildir(db, y, sonuc.sonuc, sonuc.neden, buIstek);
   if (ekler !== undefined && (sonuc.uyari != null || sonuc.makineDolu !== undefined || sonuc.calismaDevral !== undefined || sonuc.kuralGecisi !== undefined)) {
     ekler.set(y.cid, {
-      uyari: sonuc.uyari ?? null, ...(sonuc.makineDolu === undefined ? {} : { makineDolu: sonuc.makineDolu }),
+      uyari: sonuc.uyari ?? null, ...(sonuc.bitenEmirId === undefined ? {} : { bitenEmirId: sonuc.bitenEmirId }),
+      ...(sonuc.makineDolu === undefined ? {} : { makineDolu: sonuc.makineDolu }),
       ...(sonuc.calismaDevral === undefined ? {} : { calismaDevral: sonuc.calismaDevral }),
       ...(sonuc.kuralGecisi === undefined ? {} : { kuralGecisi: sonuc.kuralGecisi }),
     });
@@ -2891,7 +2895,7 @@ export async function kayitEkle(
       ...(tmiDurum === null ? {} : { tmiDurum }), ...(tmiHazirlik === 'yok' ? {} : { tmiHazirlik }),
     });
   }
-  const uyarilar = [...ekler].flatMap(([cid, e]) => (yazilanCidler.has(cid) && typeof e.uyari === 'string' ? [{ cid, ileti: e.uyari }] : []));
+  const uyarilar = [...ekler].flatMap(([cid, e]) => (yazilanCidler.has(cid) && typeof e.uyari === 'string' ? [{ cid, ileti: e.uyari, ...(e.bitenEmirId === undefined ? {} : { bitenEmirId: e.bitenEmirId }) }] : []));
   return { eklenen, reddedilen, uyarilar };
 }
 

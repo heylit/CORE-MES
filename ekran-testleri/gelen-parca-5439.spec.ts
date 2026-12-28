@@ -37,6 +37,39 @@ for (const buyuk of [false, true]) {
   });
 }
 
+// Bitiş özeti: sonucu beklenen parçanın cümlesi sayıların altında kesilmeden durur; bekleyen yoksa özet bugünkü gibidir.
+const CUMLE = '6 parça bitti. 1.250 parça kalite kararı bekliyor, 12 parça işleniyor; gelirse bu adım devam eder.';
+for (const [ad, bekleyen, buyuk] of [['bekleyen varken', true, false], ['bekleyen varken (büyük yazı)', true, true], ['bekleyen yokken', false, false]] as const) {
+  test(`bitiş özeti ${ad}`, async ({ page, ac, ag }, bilgi) => {
+    if (buyuk) await yazi130(page);
+    const resim = (x: string) => page.screenshot({ path: `/tmp/tmiv2-ekran/5439-${x}${buyuk ? '-130' : ''}-${bilgi.project.name}.png` });
+    await sahteTerminal(page, { no: 'UE-ORN-000123', part: 'ORN burç', op: 'Op 30 · Taşlama', target: 6, tmi: { emirId: EMIR, isEmriId: 99801, opNo: 30 } }, { durum: 'running', iyi: 6, gelen: false, cikan: [], eksik: false });
+    await page.route('**/api/arkon/kayitlar/events/ekle', (r) => {
+      const biten = (r.request().postDataJSON() as { satirlar: { cid: string; state?: string }[] }).satirlar.find((x) => x.state === 'done');
+      return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: biten && bekleyen ? [{ cid: biten.cid, ileti: CUMLE, bitenEmirId: EMIR }] : [] } });
+    });
+    await ac('/uretim-terminali');
+    const bitir = page.getByRole('button', { name: /bitir/i }).first();
+    await expect(bitir).toBeEnabled({ timeout: 20_000 });
+    const b = (await bitir.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1600);
+    await page.mouse.up();
+    const ozet = page.getByRole('dialog', { name: bekleyen ? 'Adım bitti' : 'İş emri tamamlandı' });
+    await expect(ozet).toBeVisible();
+    if (bekleyen) {
+      const not = ozet.getByText(CUMLE);
+      await expect(not).toBeInViewport({ ratio: 1 });
+      expect(await not.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight])).toEqual([0, 0]);
+      await expect(page.getByText('gelirse bu adım devam eder')).toHaveCount(1);
+    } else await expect(ozet.locator('.tc-ozet-not')).toHaveCount(0);
+    expect(await page.locator('.tc-ozet-perde').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    await resim(bekleyen ? '5-bitis-bekleyen' : '6-bitis');
+    expect(ag.hatalar).toEqual([]);
+  });
+}
+
 // Emir listesi ve ayrıntısı: son adımı biten, hatalı parçası sonuçlanmamış emir. Cevaplar sabittir, sözleşmeye karşı doğrulanır.
 test.describe('emir ekranı', () => {
   test.use({ hesap: 'ornek.planlama' });
