@@ -371,4 +371,16 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
       planlananGidisCozucusuKaydet(null);
     }
   });
+
+  test('5450: ihtiyacı üretim adımı çıkardıysa kategori ve proje sorulmaz: rolüne Hizmet kapalı kişi de açar, DOP ile numaralanır, projesiz kalır', async () => {
+    const e = await fasonIsEmri({});
+    const { kategori: _k, ...govde } = hizmetTalebi([fasonKalemi({ isEmriId: e.isEmriId })], e.emirId);
+    const r = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', govde);
+    assert.equal(r.statusCode, 200, r.body);
+    const t = r.json<{ no: string; kategori: string; proje: unknown }>();
+    assert.match(t.no, /^DOP-\d{4}-\d{3}$/);
+    assert.deepEqual([t.kategori, t.proje ?? null], ['Hizmet', null]);
+    const secilen = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', { ...hizmetTalebi([fasonKalemi()]), kategori: 'Hizmet' });
+    assert.equal(secilen.statusCode, 403, 'kişinin kendi açtığı talepte kategori rolüne sorulur');
+  });
 });
