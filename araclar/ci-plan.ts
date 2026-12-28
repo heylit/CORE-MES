@@ -20,7 +20,7 @@ export const ISLER: readonly Is[] = ['sunucu', 'istemci', 'ekran', 'windows'];
 // de 25 dk'ya dayandı (ölçü 27.12; 5331).
 // Ekran 8 parçada 12-20 dk sürüyor, yavaş makineye düşen parça 20 dk sınırında kesildi (ölçü 26.12; 5278). Tek koşu ~55 iş
 // açar; hesabın eşzamanlı iş sınırı aşılırsa parçalar kuyrukta bekler, sayı bu sınırla birlikte düşünülür.
-export const PARCA: Readonly<Record<Is, number>> = { sunucu: 14, istemci: 3, ekran: 12, windows: 14 };
+export const PARCA: Readonly<Record<Is, number>> = { sunucu: 14, istemci: 3, ekran: 14, windows: 14 };
 
 // Bir parçanın yalnız kendisinde koşan ek adımlar (Windows'ta ilk parça: boş veritabanına göçler, işletme betikleri): 2,65 dk
 // (ölçü 27.12; 5308), aynı anda dört dosya koştuğu için dosya süresi olarak dört katı. Bölme bunu ilk parçanın yükünden düşer.
