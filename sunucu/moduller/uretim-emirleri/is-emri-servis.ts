@@ -4318,6 +4318,11 @@ export async function refakatKartiSayimlari(
   return sonuc;
 }
 
+// 5442: emre sabitlenen parça çizimi (talebin çizim önerisi yayındakiyle karşılaştırır).
+export async function emrinParcaRevizyonu(db: Db, id: number): Promise<{ kod: string | null; belgeId: number; revizyonId: number } | null> {
+  const e = await s.ustEmirBul(db, id);
+  return e === null ? null : parcaRevizyonuOf(e);
+}
 export interface UretimEmriOzeti {
   id: number;
   emirNo: string;

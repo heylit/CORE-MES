@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { AcilisCevabi, DisOperasyonlarCevabi, FasonOnTalep, OnTalepleriCevabi, PlanOnTalep, TaleplerimCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, DisOperasyonlarCevabi, EmirOnerileriCevabi, FasonOnTalep, OnTalepleriCevabi, PlanOnTalep, TaleplerimCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -152,6 +152,16 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     assert.ok((await onTalepler()).onTalepler.some((x) => x.isEmriId === acik), 'reddedilen çevirme ön talebi düşürmez');
     const bagsiz = await istek(cerezYalnizTalep, 'POST', '/satin-alma-talepleri/hizli-ac', hizmetTalebi([fasonKalemi()]));
     assert.equal(bagsiz.statusCode, 200, bagsiz.body);
+  });
+
+  test('5442: emir önerisinde yalnız o emrin açık fason adımı gelir; ön talep yetkisi olmayana hizmet kapalıdır', async () => {
+    const oneri = async (cerez: string, emir: number) => {
+      const r = await istek(cerez, 'GET', `/satin-alma-talepleri/emir-onerileri?emir=${String(emir)}`);
+      assert.equal(r.statusCode, 200, r.body);
+      return r.json<EmirOnerileriCevabi>().hizmet;
+    };
+    assert.deepEqual(await oneri(cerezTalep, acikEmir), (await onTalepler()).onTalepler.filter((x) => x.isEmriId === acik));
+    assert.equal(await oneri(cerezYalnizTalep, acikEmir), null);
   });
 
   test('yoksayma nedenle yazılır, kişi sunucudan; geri alınır; açık olmayan adım ve boş neden reddedilir', async () => {

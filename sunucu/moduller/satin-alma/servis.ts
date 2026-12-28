@@ -1769,7 +1769,27 @@ async function acikFasonlar(db: Db) {
 // görür (903 a: yeni işlem yok); fiyat ve tedarikçi seçimi yoktur, firma rotadakidir; firmasız adım (2874) firma bekler. Dal 2: plan ihtiyacı fason adımların ardından gelir.
 export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCevabi> {
   if (!onTalepGorur(k.islemler)) return { onTalepler: [], yoksayilanlar: [] };
-  const adaylar = await acikFasonlar(db);
+  const fason = await fasonOnTalepleri(db);
+  const plan = await planOnTalepleri(db);
+  const kartlar = await malzemeOzetleri(db, plan.yoksaylar.map((y) => y.malzemeNo));
+  const kisiler = await kisiAdlari(db, [...fason.yoksaylar, ...plan.yoksaylar].map((y) => y.kisiId));
+  const ad = (x: { emirNo: string; opNo: number; adim: string | null }) => `${x.emirNo} · Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`;
+  const kartAdi = (no: number) => { const k = kartlar.get(no); return k ? `${k.kod}${k.ad ? ` ${k.ad}` : ''}` : String(no); };
+  return {
+    onTalepler: [...fason.onTalepler, ...plan.onTalepler, ...(await siparisOnTalepleri(db))],
+    yoksayilanlar: [
+      ...fason.yoksaylar.map((y) => ({
+        id: y.id, kaynak: 'fason' as const, baslik: ad(fason.acik.get(y.isEmriId)!), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
+      })),
+      ...plan.yoksaylar.map((y) => ({
+        id: y.id, kaynak: 'plan' as const, baslik: kartAdi(y.malzemeNo), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
+      })),
+    ],
+  };
+}
+// Emir verilirse yalnız o emrin adımları (5442: talepte emir seçilince önerilen hizmet). Yetkiyi çağıran denetler.
+export async function fasonOnTalepleri(db: Db, emirId?: number) {
+  const adaylar = (await acikFasonlar(db)).filter((x) => emirId === undefined || x.uretimEmriId === emirId);
   const acik = new Map(adaylar.map((x) => [x.isEmriId, x]));
   const bagli = await s.fasonBagliIsEmirleri(db, [...acik.keys()]);
   const yoksaylar = (await s.fasonYoksaylari(db)).filter((y) => acik.has(y.isEmriId));
@@ -1778,39 +1798,22 @@ export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCeva
   const planGunleri = await fasonPlanGunleriOku(db, adaylar.map((x) => x.isEmriId));
   const liste = fasonOnTalepAdaylari(adaylar, bagli, new Set(yoksaylar.map((y) => y.isEmriId)), planGunleri)
     .map((x) => ({ ...x, malzemeNo: donenler.get(x.isEmriId) ?? x.malzemeNo }));
-  const plan = await planOnTalepleri(db);
   const terminler = await emirMusteriTerminleri(db, liste.map((x) => x.uretimEmriId));
-  const kartlar = await malzemeOzetleri(db, [...liste.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])), ...plan.yoksaylar.map((y) => y.malzemeNo)]);
+  const kartlar = await malzemeOzetleri(db, liste.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])));
   const firmalar = await firmaOzetleri(db, [...new Set(liste.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))]);
-  const kisiler = await kisiAdlari(db, [...yoksaylar, ...plan.yoksaylar].map((y) => y.kisiId));
-  const ad = (x: { emirNo: string; opNo: number; adim: string | null }) => `${x.emirNo} · Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`;
-  const kartAdi = (no: number) => { const k = kartlar.get(no); return k ? `${k.kod}${k.ad ? ` ${k.ad}` : ''}` : String(no); };
-  return {
-    onTalepler: [
-      ...liste.map((x) => {
-        const kart = x.malzemeNo === null ? undefined : kartlar.get(x.malzemeNo);
-        const musteriTermini = terminler.get(x.uretimEmriId);
-        return {
-          kaynak: 'fason' as const, isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim,
-          parca: kart && x.malzemeNo !== null ? { no: x.malzemeNo, kod: kart.kod, ad: kart.ad ?? '' } : null, urun: x.urun,
-          miktar: x.adet, birim: 'adet', gerekenTarih: planGunleri.get(x.isEmriId)?.donus ?? null, terminGun: x.terminGun,
-          gidis: planGunleri.get(x.isEmriId)?.gidis ?? null, ...(musteriTermini === undefined ? {} : { musteriTermini }),
-          firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
-          firmada: x.gonderilen !== null && x.gonderilen > 0 ? Math.max(0, x.gonderilen - (x.donen ?? 0) - (x.hurda ?? 0)) : null,
-        };
-      }),
-      ...plan.onTalepler,
-      ...(await siparisOnTalepleri(db)),
-    ],
-    yoksayilanlar: [
-      ...yoksaylar.map((y) => ({
-        id: y.id, kaynak: 'fason' as const, baslik: ad(acik.get(y.isEmriId)!), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
-      })),
-      ...plan.yoksaylar.map((y) => ({
-        id: y.id, kaynak: 'plan' as const, baslik: kartAdi(y.malzemeNo), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
-      })),
-    ],
-  };
+  const onTalepler = liste.map((x) => {
+    const kart = x.malzemeNo === null ? undefined : kartlar.get(x.malzemeNo);
+    const musteriTermini = terminler.get(x.uretimEmriId);
+    return {
+      kaynak: 'fason' as const, isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim,
+      parca: kart && x.malzemeNo !== null ? { no: x.malzemeNo, kod: kart.kod, ad: kart.ad ?? '' } : null, urun: x.urun,
+      miktar: x.adet, birim: 'adet', gerekenTarih: planGunleri.get(x.isEmriId)?.donus ?? null, terminGun: x.terminGun,
+      gidis: planGunleri.get(x.isEmriId)?.gidis ?? null, ...(musteriTermini === undefined ? {} : { musteriTermini }),
+      firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
+      firmada: x.gonderilen !== null && x.gonderilen > 0 ? Math.max(0, x.gonderilen - (x.donen ?? 0) - (x.hurda ?? 0)) : null,
+    };
+  });
+  return { onTalepler, yoksaylar, acik };
 }
 // 3429-3 F3: satış siparişinin "Satın al" kalemleri. Siparişler satın almayı ithal etmez, satın alma da siparişleri; kaynak kablolamada
 // kaydedilir. Kayıtsız süreçte satış ön talebi yoktur ve hızlı açma satış kalemini reddeder (ön talepte değil).
@@ -2105,6 +2108,8 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
 export type PlanlananGidisCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<readonly { isEmriId: number; baslangic: string; bitis: string }[]>;
 let planlananGidisCozucu: PlanlananGidisCozucusu | null = null;
 export function planlananGidisCozucusuKaydet(cozucu: PlanlananGidisCozucusu | null): void { planlananGidisCozucu = cozucu; }
+export const canliYerlesimler = async (db: Db, isEmriIdleri: readonly number[]): Promise<readonly { isEmriId: number; baslangic: string; bitis: string }[]> =>
+  (planlananGidisCozucu === null || isEmriIdleri.length === 0 ? [] : planlananGidisCozucu(db, isEmriIdleri));
 async function fasonPlanGunleriOku(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, FasonPlanGunleri>> {
   if (planlananGidisCozucu === null || isEmriIdleri.length === 0) return new Map();
   return fasonPlanGunleri(await planlananGidisCozucu(db, isEmriIdleri), (z) => tesisGunu(new Date(z)));

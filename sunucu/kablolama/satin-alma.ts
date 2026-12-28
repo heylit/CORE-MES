@@ -1,8 +1,9 @@
 import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { bayatSatinAlmaTerminiYansit, canliPlan, canliPlanIhtiyaclari } from '../moduller/plan/disari.ts';
-import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, isEmriSartnamesiCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planIhtiyaciCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu, logodaKalanSatirOkuyucuKaydet } from '../moduller/satin-alma/disari.ts';
+import { emirIhtiyaciCozucusu, giristeBekleyenCozucusu, fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, isEmriSartnamesiCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planIhtiyaciCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu, logodaKalanSatirOkuyucuKaydet } from '../moduller/satin-alma/disari.ts';
 import { logoGidenIzleri, siparisinLogodaKalanSatiri } from '../moduller/logo/disari.ts';
+import { emirIhtiyaclari } from '../moduller/recete-rota/disari.ts';
 import { isEmriSartnameleri } from '../moduller/rota/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
@@ -36,6 +37,9 @@ export function satinAlmaBaglari(): Bag[] {
     bag('kalite onaylı liste -> satın alma onaylı liste ve teklif rehberi', onayliListeCozucusu, kaliteMerkezi.onayliListe),
     bag('canlı plan -> dış operasyonlarda planlanan gidiş', planlananGidisCozucusu, canliPlan),
     bag('canlı planın malzeme eksiği -> satın alma ön talebi ve termin takibi', planIhtiyaciCozucusu, canliPlanIhtiyaclari),
+    bag('emirlerin malzeme ihtiyacı -> talepte emir önerisi', emirIhtiyaciCozucusu, emirIhtiyaclari),
+    bag('girişte karar bekleyen mal -> talepte emir önerisi', giristeBekleyenCozucusu, async (db: Db) =>
+      new Map((await stok.girisKontroluSatirlari(db, null)).map((x) => [x.malKabulSatirId, Number(x.bekleyen)]))),
     bag('stok fason kutusu -> dış operasyondan mal kabul', fasonKonumuCozucusu, stok.firmaFasonKonumlari),
     bag('fason gidişinin depo çıkışı -> satın alma siparişinin fason sekmesi', fasonCikisCozucusu, sevkiyat.fasonGidisCikislari),
     bag('fason dönüşünün mal kabulü -> satın alma siparişinin fason sekmesi', fasonKabulCozucusu, stok.fasonDonusBelgeleri),
