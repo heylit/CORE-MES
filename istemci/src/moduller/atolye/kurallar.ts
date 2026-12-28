@@ -722,8 +722,10 @@ export function stokEslemeIletisi(d: { eslenmemis: number; yetimStoklu: number }
 
 // ---------- 3202 B: depodaki malzeme gerçek biçimiyle ----------
 
-// Gözdeki malzemeler (Stok'un göz özeti; miktarı büyükten küçüğe).
+// Gözdeki malzemeler (Stok'un göz özeti; miktarı büyükten küçüğe). Eksiye düşen bakiye ayrı satırdır.
 export type GozMalzemeleri = GozOzetleriCevabi['gozler'][number]['malzemeler'];
+// Elde olan malzeme: eksi bakiye kayıttaki farktır, rafta duran mal değildir (3B yük, parça yeri, raf silme).
+export const eldeOlanlar = (malzemeler: GozMalzemeleri): GozMalzemeleri => malzemeler.filter((m) => Number(m.miktar) > 0);
 
 // Stok ambalajının çizim biçimi; palet koli yığını, bidon ve makara küçük parça kutusu gibi çizilir.
 const STOK_AMBALAJ_BICIMI: Record<AmbalajTuru, YukBicimi> = { kasa: 'kasa', koli: 'koli', palet: 'koli', bidon: 'parca', makara: 'parca' };

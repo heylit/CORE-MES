@@ -54,6 +54,12 @@ describe('göz ve raf içeriği', () => {
     ]);
     expect(rafIcerigi(icerik).map((s) => [s.ad, s.miktar, s.goz])).toEqual([['ORN Mil', '1.204 adet', 2], ['ORN Kapak', '10,5 adet', 1]]);
   });
+  it('eksiye düşen bakiye artıdan düşülmez, kendi satırında eksi yazar', () => {
+    const icerik = new Map<string, GozMalzemeleri>([['1-1-1', [malzeme(1, 'ORN Kapak', '3.000')]], ['1-1-2', [malzeme(1, 'ORN Kapak', '3.000'), malzeme(1, 'ORN Kapak', '-5.000')]]]);
+    const satirlar = rafIcerigi(icerik);
+    expect(satirlar.map((s) => [s.miktar, s.goz])).toEqual([['6 adet', 2], ['-5 adet', 1]]);
+    expect(new Set(satirlar.map((s) => s.anahtar)).size).toBe(2);
+  });
   it('adı olmayan malzemede stok kodu ad yerine geçer ve ikinci kez yazılmaz; ikisi de yoksa numarası', () => {
     expect(gozIcerigi([malzeme(3, null, '1.000'), malzeme(4, null, '1.000', null)]).map((s) => [s.ad, s.kod])).toEqual([['S-3', null], ['Malzeme 4', null]]);
   });

@@ -540,6 +540,9 @@ describe('fabrika haritası', () => {
     expect((await ayrintiAc(OKUYAN, undefined)).getByText('Bilinmiyor (stok görme yetkisi gerekir).')).toBeTruthy();
     expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 500, govde: { kod: 'HATA', mesaj: 'x' } })).findByText('Bilinmiyor (Stok okunamadı).')).toBeTruthy();
     expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 200, govde: { gozler: [] } })).findByText('Haritadaki raflarda stoğu yok.')).toBeTruthy();
+    // Eksiye düşen bakiye rafta duran parça değildir.
+    const eksi = { gozler: RAFTAKI.gozler.map((g) => ({ ...g, malzemeler: g.malzemeler.map((m) => ({ ...m, miktar: '-5.000' })) })) };
+    expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 200, govde: eksi })).findByText('Haritadaki raflarda stoğu yok.')).toBeTruthy();
   });
 
   it('4963: stok daha okunurken parça için "stoğu yok" denmez', async () => {

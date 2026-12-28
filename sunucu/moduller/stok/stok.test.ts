@@ -2695,6 +2695,17 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal(go.durum, 200, JSON.stringify(go.govde));
     assert.deepEqual(go.govde.gozler.map((g) => [g.gozId, g.konumId, g.malzemeler.map((x) => [x.malzemeId, x.stokKodu, Number(x.miktar), typeof x.ad, x.ambalaj])]),
       [[gozIdleri[0], ilkGoz!.id, [[m, (await o().sahip.tek<{ kod: string }>('SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = $1', [m]))!.kod, 2, 'string', null]]]]);
+    // 5454: onaylı eksiye düşen bakiye özetten düşmez (göz boş sayılmaz), eldeki malzemeden sonra eksi miktarıyla gelir.
+    const eksiye = await kart('sarf');
+    const raftaki = async (miktar: string) => {
+      await malKabul(eksiye, miktar);
+      assert.equal((await depo('POST', '/stok/tasima', { malzemeId: eksiye, kaynakKonumId: await konumId('KABUL'), hedefKonumId: ilkGoz!.id, miktar })).durum, 200);
+    };
+    await raftaki('1');
+    assert.equal((await depo('POST', '/stok/cikis', { malzemeId: eksiye, konumId: ilkGoz!.id, miktar: '4', cikisNedeni: 'fire', eksiOnay: true })).durum, 200);
+    const eksili = await depo<GozOzetleriCevabi>('GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri.join(',')}`);
+    assert.deepEqual(eksili.govde.gozler.map((g) => g.malzemeler.map((x) => [x.malzemeId, x.miktar])), [[[m, '2.000'], [eksiye, '-3.000']]]);
+    await raftaki('3');
     assert.equal((await depo('GET', '/stok/goz-ozetleri?gozIdler=1,x')).durum, 400);
     assert.equal((await istek('operator', 'GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri[0]}`)).durum, 403);
     assert.equal((await istek(null, 'GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri[0]}`)).durum, 401);
