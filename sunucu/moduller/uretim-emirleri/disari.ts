@@ -253,7 +253,7 @@ export { uretimAkisiKuralGecisleri, type KuralGecisiAkisSatiri } from './sorgula
 // İlk parça kararı bekleyen parça varken adım bitmez (CAKISMA, 2521 b).
 export const emirBitir = (
   db: Db, kullanici: Kullanici, id: number, saglamAdet?: number, an?: string, isEmriId?: number,
-): Promise<{ emir: Emir; uyari: string | null }> =>
+): Promise<{ emir: Emir; uyari: string | null; parcaBekliyor?: boolean }> =>
   servis.sayimKanaliyla(db, 'terminal', () => servis.kayitAniyla(db, an, () => servis.emirBitir(
     db, uretenKisi(kullanici), id, saglamAdet, null, islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId,
   )));

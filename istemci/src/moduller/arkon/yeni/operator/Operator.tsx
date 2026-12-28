@@ -150,7 +150,7 @@ import { IsAkisi, IsAkisiYeri } from './IsAkisi.tsx';
 import type { AkisAdimKimligi } from './is-akisi.ts';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
-import { HataliTeslimSatiri, TezgahSeridi, ikiliOku, type SmartesBaska, type SmartesEmirsiz, baslatmaMalzemesiMetni } from '../../baglanti.ts';
+import { HataliTeslimSatiri, TezgahSeridi, ikiliOku, type SmartesBaska, type SmartesEmirsiz, baslatmaMalzemesiMetni, type BitisNotu } from '../../baglanti.ts';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, OlcuIzi, Pkg, SampleRequest, Ton } from './tipler.ts';
 import { useTerminalIletileri } from './terminal-iletileri.ts';
@@ -214,7 +214,7 @@ export const anlikIleti = ({ kayit: k, nolar }: { kayit: BildirimKaydi; nolar: r
 });
 
 function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme: string | null; onizlemeIstasyonu: string | null; yenidenKur: () => void }) {
-  const { depo, kisi, ayarlar, yetkiVar, tmiRetiniUstlen } = useArkon();
+  const { depo, kisi, ayarlar, yetkiVar, tmiRetiniUstlen, bitisNotuDinle } = useArkon();
   // 1339 a, 1354 a (kart #1358): Telefon profilinde sunucu çizim dosyası vermez; dosya indirilmez, resim yerine ölçü listesi açılır.
   const telefon = useOturum().data?.cihazProfili === 'telefon';
   const { bildir, kaldir } = useBildirim();
@@ -355,6 +355,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [scan, scanYaz] = useState<Okutma | null>(null);
   // 1337 a: özetin çıkan sepeti biten emrindir; terminal sıradaki işe geçse de değişmez.
   const [bitenEmir, bitenEmirYaz] = useState<number | null>(null);
+  const [bitisNotu, bitisNotuYaz] = useState<BitisNotu | null>(null);
+  // Sonucu beklenen parçanın cümlesi açık özetin içinde kalır; özet kapandıysa bildirim olarak okunur.
+  useEffect(() => {
+    bitisNotuDinle((not) => {
+      if (ov !== 'done' || not.emirId !== bitenEmir) return false;
+      bitisNotuYaz(not);
+      return true;
+    });
+    return () => { bitisNotuDinle(null); };
+  }, [bitisNotuDinle, ov, bitenEmir]);
+  const bekleyenNotu = bitisNotu !== null && bitisNotu.emirId === bitenEmir ? bitisNotu.ileti : null;
   const shiftRef = useRef({ good: 0, scrap: 0, mOk: 0, mNok: 0 });
   // 4637: genişte teknik resim, 3B ve talimatlar sağ kenardaki sekmeden büyük pencerede açılır; null kapalı.
   const [gorevlerAcik, gorevlerAcikYaz] = useState(false);
@@ -1222,7 +1233,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       if (eksikBitirmeKipi === 'sor' || sayimsizBitirme(kaliteIstasyonu, o.good, hataliSayisi)) { ovYaz('bitir'); return; }
       say(`Hedefe ulaşılmadan bitirildi · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik`, 'alert', 'hazard');
     }
-    if (a === 'finish') { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); go('done'); ovYaz('done'); return; } // açık "Geri al" bitmiş işi yeniden açmasın
+    if (a === 'finish') { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); bitisNotuYaz(null); go('done'); ovYaz('done'); return; } // açık "Geri al" bitmiş işi yeniden açmasın
     if (a === 'yeniden-ac') { yenidenAc(); return; }
     if (a === 'next') {
       const n = siradaki.sira;
@@ -2436,7 +2447,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {yerPenceresi}
       {ov === 'ozetim' ? <Pencere acik kapat={() => ovYaz(null)} baslik="Özetim" tur="tam"><Ozetim /></Pencere> : null}
       {ov === 'done' && !parcaYok && bitirmeEksigi(o, hedefteHatali) === 0 ? <Konfeti /> : null}
-      <OzetKatmani acik={ov === 'done'} ustYazi={`${o.no} · CORE'a bildirildi`} baslik="İş emri tamamlandı" kapat={() => ovYaz(null)}
+      <OzetKatmani acik={ov === 'done'} ustYazi={`${[...(devam === null ? [] : [devam.anaEmirNo]), o.no].join(' · ')} · CORE'a bildirildi`} baslik={bekleyenNotu !== null || devam !== null ? 'Adım bitti' : 'İş emri tamamlandı'} kapat={() => ovYaz(null)}
+        {...(bekleyenNotu !== null || devam !== null ? { not: [bekleyenNotu, devam === null ? null : `${devamToplami(devam, o.good)}.`].filter(Boolean).join(' ') } : {})}
         satirlar={bitisOzeti(o, hataliSayisi, sayi, ilk.kararBekleyen ?? 0, bitirmeEksigi(o, hedefteHatali))}
         {...(!pv && (bitenEmir !== null || eksikBitti) ? { ek: <>
           {eksikBitti ? <Dugme tur="ikincil" boyut="ana" simge="play" disabled={bekletmeKilitli || yenidenAciliyor} onClick={() => act('yeniden-ac')}>{`${DEVAM_ET} · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik`}</Dugme> : null}
