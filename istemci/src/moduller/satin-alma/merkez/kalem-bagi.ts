@@ -15,8 +15,10 @@ export function parcaMetni(it: RequestItem): string | null {
 export function uygulananOzeti(r: PurchaseRequest): string | null {
   const nolar = [...new Map((r.items || []).flatMap((it) => (it.parca ? [[it.parca.no, it.parca] as const] : []))).values()];
   if (!nolar.length) return null;
-  const h = nolar.length > 1 ? undefined : r.items.find((it) => it.parca && it.fason?.parcaHali)?.fason?.parcaHali;
-  return `Uygulanacak malzeme: ${parcaAdi(nolar[0]!)}${nolar.length > 1 ? ` +${nolar.length - 1}` : ""}${h ? ` · ${parcaStatusuMetni(h)}` : ""}`;
+  // Aynı ham malzeme kartı kalemden kaleme başka operasyondan çıkmış olabilir; statü yalnız hepsinde aynıysa bütün talebe yazılır.
+  const statuler = [...new Set(r.items.flatMap((it) => (it.parca ? [it.fason?.parcaHali ? parcaStatusuMetni(it.fason.parcaHali) : null] : [])))];
+  const statu = nolar.length === 1 && statuler.length === 1 ? statuler[0] : null;
+  return `Uygulanacak malzeme: ${parcaAdi(nolar[0]!)}${nolar.length > 1 ? ` +${nolar.length - 1}` : ""}${statu ? ` · ${statu}` : ""}`;
 }
 const islemMetni = (f: RequestItem["fason"]): string | null => (f ? [f.opNo === null ? "" : `Op ${f.opNo}`, f.adim ?? ""].filter(Boolean).join(" ") || null : null);
 // 3712: tedarikçiye giden alt küme. İç alan (emir no, firma, iş emri) tipte yoktur; üretilemez.

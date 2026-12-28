@@ -23,16 +23,26 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
   // Stoktaki hâlin adımı: ekranda yazan ile stok aynı operasyonu söylemeli.
   const stokAdimlari = async (x: FasonIsi) => [...new Set((await t.stokOzeti(x)).filter((s) => s[3] > 0).map((s) => s[1]))];
 
+  const ISLER = '/sevkiyat/tum-isler?baslangic=2000-01-01&bitis=2099-12-31';
+  const okuyan = (x: FasonIsi) => async (yol: string): Promise<string[]> => {
+    const c = await istek<Record<string, Satir[]>>('yonetici', 'GET', yol);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde).slice(0, 300));
+    const satirlar = Object.values(c.govde).filter(Array.isArray).flat() as Satir[];
+    // Depo işleri satırı adımı değil emri taşır.
+    const bunun = (s: Satir): boolean => (s.anahtar?.startsWith('sevk:') === true ? s.emir?.id === x.k.id : (s.fasonIsEmriId ?? s.isEmriId) === x.isEmriId);
+    return [...new Set(satirlar.filter(bunun).map((s) => (s.parcaHali === undefined ? 'yok' : parcaHaliMetni(s.parcaHali))))];
+  };
+
   for (const kontrol of ['rota', 'karantina'] as const) test(`OP 10'dan çıkan parça gider ve döner; stoktaki hâl ile yazılan aynı (${kontrol})`, async () => {
     const x = await isKur({ kontrol, adimlar: UC });
     assert.equal(await hal(x.isEmriId), 'OP 10 Adım 1 sonrası · Gidecek');
     await say(x.k.id, 9, 0, 10);
     assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Gidecek');
     await gidis(x, 9);
-    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Firmada 9 adet');
+    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Fasonda 9 adet');
     assert.deepEqual(await stokAdimlari(x), [10]);
     await donusYazildi(x, 4);
-    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Firmada 5 adet', 'kısmi dönüşte kalan firmadadır');
+    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Fasonda 5 adet', 'kısmi dönüşte kalan firmadadır');
     await donusYazildi(x, 5);
     assert.equal(await hal(x.isEmriId), 'OP 20 ✓ Adım 2 bitti · Döndü');
     assert.deepEqual(await stokAdimlari(x), [20]);
@@ -43,7 +53,7 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
     await basla(x.k.id, 10); await sayimYaz(x.k.id, 3);
     assert.equal(await hal(x.isEmriId), 'OP 10 Adım 1 sonrası · Gidecek');
     await gidis(x, 4);
-    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Firmada 4 adet');
+    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Fasonda 4 adet');
   });
 
   test('gidiş geri alınınca (doğru adet 0) yeniden gidecek', async () => {
@@ -59,7 +69,7 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
     const x = await isKur({ adimlar: UC, fasonOp: 10 });
     assert.equal(await hal(x.isEmriId), 'Operasyon görmedi · Gidecek');
     await gidis(x, 9);
-    assert.equal(await hal(x.isEmriId), 'Operasyon görmedi · Firmada 9 adet');
+    assert.equal(await hal(x.isEmriId), 'Operasyon görmedi · Fasonda 9 adet');
   });
 
   test('dalların birleştiği fason: iki dalın operasyonu da yazar', async () => {
@@ -74,7 +84,7 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
     const [a, b] = await dagit(x.k.id, [5, 4]) as [number, number];
     const [ia, ib] = [await adimi(a, 20), await adimi(b, 20)];
     await gidis({ ...x, isEmriId: ia }, 5);
-    assert.deepEqual([await hal(ia), await hal(ib)], ['OP 10 ✓ Adım 1 bitti · Firmada 5 adet', 'OP 10 ✓ Adım 1 bitti · Gidecek']);
+    assert.deepEqual([await hal(ia), await hal(ib)], ['OP 10 ✓ Adım 1 bitti · Fasonda 5 adet', 'OP 10 ✓ Adım 1 bitti · Gidecek']);
     assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti');
   });
 
@@ -93,9 +103,9 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
     await say(x.k.id, 9, 0, 10);
     await gidis(x, 9);
     const depoda = async (n: number) => parcaHaliMetni((await t.tx((db) => fasonParcaHalleri(db, [x.isEmriId], new Map([[x.isEmriId, n]])))).get(x.isEmriId)!);
-    assert.deepEqual([await depoda(9), await depoda(4)], ['OP 10 ✓ Adım 1 bitti · Gidecek', 'OP 10 ✓ Adım 1 bitti · Firmada 5 adet']);
+    assert.deepEqual([await depoda(9), await depoda(4)], ['OP 10 ✓ Adım 1 bitti · Gidecek', 'OP 10 ✓ Adım 1 bitti · Fasonda 5 adet']);
     await t.tx((db) => fasonDonusuKaydet(db, t.yonetici(), x.k.id, x.isEmriId, 3, 2));
-    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Firmada 4 adet', '9 gitti, 3 sağlam 2 hurda döndü');
+    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Fasonda 4 adet', '9 gitti, 3 sağlam 2 hurda döndü');
   });
 
   test('ayrılan iş: ilk adımı fason olan kol, parçanın üst işte gördüğü operasyonu yazar', async () => {
@@ -106,7 +116,8 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
   });
 
   test('sorgu sayısı iş sayısıyla artmaz', async () => {
-    const isler = [await isKur({ adimlar: UC }), await isKur({ adimlar: UC }), await isKur({ adimlar: UC })].map((x) => x.isEmriId);
+    const kurulan = [await isKur({ adimlar: UC }), await isKur({ adimlar: UC }), await isKur({ adimlar: UC })];
+    const isler = kurulan.map((x) => x.isEmriId);
     const sorguSayisi = (idler: number[]) => t.tx(async (db) => {
       let n = 0;
       const sayan = new Proxy(db, { get: (h, ad) => {
@@ -116,23 +127,21 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
       assert.equal((await fasonParcaHalleri(sayan, idler)).size, idler.length);
       return n;
     });
-    const tek = await sorguSayisi(isler.slice(0, 1));
-    assert.ok(tek > 0);
-    assert.equal(await sorguSayisi(isler), tek);
+    const artmaz = async () => {
+      const tek = await sorguSayisi(isler.slice(0, 1));
+      assert.ok(tek > 0);
+      assert.equal(await sorguSayisi(isler), tek);
+    };
+    await artmaz();
+    // Bir kısmı gidip dönen işte içerideki kalan ayrıca okunur.
+    for (const x of kurulan) { await say(x.k.id, 9, 0, 10); await gidis(x, 4); await donusYazildi(x, 4); }
+    await artmaz();
   });
 
   test('depo işleri, sevkiyat işleri, dış operasyonlar ve giriş kontrolü aynı hâli taşır', async () => {
     const x = await isKur({ kontrol: 'karantina', adimlar: UC });
     await say(x.k.id, 9, 0, 10);
-    const oku = async (yol: string): Promise<string[]> => {
-      const c = await istek<Record<string, Satir[]>>('yonetici', 'GET', yol);
-      assert.equal(c.durum, 200, JSON.stringify(c.govde).slice(0, 300));
-      const satirlar = Object.values(c.govde).filter(Array.isArray).flat() as Satir[];
-      // Depo işleri satırı adımı değil emri taşır.
-      const bunun = (s: Satir): boolean => (s.anahtar?.startsWith('sevk:') === true ? s.emir?.id === x.k.id : (s.fasonIsEmriId ?? s.isEmriId) === x.isEmriId);
-      return [...new Set(satirlar.filter(bunun).map((s) => (s.parcaHali === undefined ? 'yok' : parcaHaliMetni(s.parcaHali))))];
-    };
-    const ISLER = '/sevkiyat/tum-isler?baslangic=2000-01-01&bitis=2099-12-31';
+    const oku = okuyan(x);
     const GIDECEK = 'OP 10 ✓ Adım 1 bitti · Gidecek';
     assert.deepEqual(await oku('/satin-alma-dis-operasyonlar'), [GIDECEK]);
     assert.deepEqual(await oku(ISLER), [GIDECEK]);
@@ -142,8 +151,48 @@ describe('5455 fasona giden parçanın statüsü ve durumu (gerçek PostgreSQL)'
     const cikis = await istek('yonetici', 'POST', `/stok/depo-sevk/${String(birak.govde.kalemIdleri[0])}/cikis`);
     assert.equal(cikis.durum, 200, JSON.stringify(cikis.govde));
     await donusYazildi(x, 4);
-    const YARIM = 'OP 10 ✓ Adım 1 bitti · Firmada 5 adet';
+    const YARIM = 'OP 10 ✓ Adım 1 bitti · Fasonda 5 adet';
     assert.deepEqual([await oku(ISLER), await oku('/stok/isler')], [[YARIM], [YARIM]]);
     assert.deepEqual(await oku('/kalite-merkezi/giris/bekleyenler'), ['OP 20 ✓ Adım 2 bitti · Döndü'], 'kararı beklenen parça dönmüştür, kalanı firmada olsa da');
+  });
+
+  test('parça parça gidiş: 4 parça gidip döndü, içeride bekleyen 5 parçaya döndü denmez', async () => {
+    const x = await isKur({ kontrol: 'karantina', adimlar: UC });
+    const oku = okuyan(x);
+    const ONCEKI = 'OP 10 ✓ Adım 1 bitti';
+    const cikar = async (adet: number) => {
+      const birak = await istek<{ kalemIdleri: number[] }>('yonetici', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`fason:${String(x.isEmriId)}`], tasima: 'firma' });
+      assert.equal(birak.durum, 200, JSON.stringify(birak.govde));
+      const bekleyen = [await oku('/stok/isler'), await oku('/stok/depo-sevk')];
+      const c = await istek('yonetici', 'POST', `/stok/depo-sevk/${String(birak.govde.kalemIdleri[0])}/cikis`, { adet });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return bekleyen;
+    };
+    await say(x.k.id, 9, 0, 10);
+    await cikar(4);
+    await donusYazildi(x, 4);
+    assert.equal(await hal(x.isEmriId), `${ONCEKI} · Gidecek`);
+    assert.deepEqual(await oku('/satin-alma-dis-operasyonlar'), [`${ONCEKI} · Gidecek`]);
+    assert.deepEqual(await oku('/kalite-merkezi/giris/bekleyenler'), ['OP 20 ✓ Adım 2 bitti · Döndü'], 'dönen 4 parça');
+    assert.ok((await oku(ISLER)).includes(`${ONCEKI} · Gidecek`));
+    assert.deepEqual(await cikar(5), [[`${ONCEKI} · Gidecek`], [`${ONCEKI} · Gidecek`]]);
+    assert.equal(await hal(x.isEmriId), `${ONCEKI} · Fasonda 5 adet`);
+    await donusYazildi(x, 5);
+    assert.equal(await hal(x.isEmriId), 'OP 20 ✓ Adım 2 bitti · Döndü', '9 parçanın 9u iki seferde gidip döndü');
+    assert.deepEqual((await oku(ISLER)).toSorted(), ['OP 10 ✓ Adım 1 bitti', 'OP 20 ✓ Adım 2 bitti · Döndü'], 'gidiş satırı giden parçayı, geliş satırı dönen parçayı anlatır');
+  });
+
+  test('önceki operasyon sürerken gidenlerin hepsi dönse de iş dönmüş sayılmaz', async () => {
+    const x = await isKur({ adimlar: UC });
+    await basla(x.k.id, 10); await sayimYaz(x.k.id, 4);
+    await gidis(x, 4); await donusYazildi(x, 4);
+    assert.equal(await hal(x.isEmriId), 'OP 10 Adım 1 sonrası · Gidecek');
+  });
+
+  test('hepsi firmada hurda olan iş hizmetten çıkmış sayılmaz', async () => {
+    const x = await isKur({ adimlar: UC });
+    await say(x.k.id, 9, 0, 10); await gidis(x, 9);
+    await t.tx((db) => fasonDonusuKaydet(db, t.yonetici(), x.k.id, x.isEmriId, 0, 9));
+    assert.equal(await hal(x.isEmriId), 'OP 10 ✓ Adım 1 bitti · Firmada hurda');
   });
 });

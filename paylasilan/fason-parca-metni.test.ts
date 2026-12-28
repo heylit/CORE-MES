@@ -16,9 +16,10 @@ test('5455 statü: parçanın son çıktığı operasyon; dönünce hizmetin ken
 
 test('5455 durum: gidecek, firmada adediyle, döndü; bilinmiyorsa yazılmaz', () => {
   assert.equal(parcaDurumuMetni(hal()), 'Gidecek');
-  assert.equal(parcaDurumuMetni(hal({ durum: 'firmada', adet: 1250 })), 'Firmada 1.250 adet');
-  assert.equal(parcaDurumuMetni(hal({ durum: 'firmada' })), 'Firmada');
+  assert.equal(parcaDurumuMetni(hal({ durum: 'firmada', adet: 1250 })), 'Fasonda 1.250 adet');
+  assert.equal(parcaDurumuMetni(hal({ durum: 'firmada' })), 'Fasonda');
+  assert.equal(parcaHaliMetni(hal({ durum: 'hurda' })), 'OP 10 ✓ Torna bitti · Firmada hurda', 'firmada hurda olan parça fason adımından çıkmış sayılmaz');
   assert.equal(parcaDurumuMetni(hal({ durum: 'dondu' })), 'Döndü');
   assert.equal(parcaHaliMetni(hal({ durum: null })), 'OP 10 ✓ Torna bitti');
-  assert.equal(parcaHaliMetni(hal({ gectigi: [], durum: 'firmada', adet: 9 })), 'Operasyon görmedi · Firmada 9 adet', 'ham malzeme de firmada görünür');
+  assert.equal(parcaHaliMetni(hal({ gectigi: [], durum: 'firmada', adet: 9 })), 'Operasyon görmedi · Fasonda 9 adet', 'ham malzeme de firmada görünür');
 });

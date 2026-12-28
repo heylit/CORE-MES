@@ -10,7 +10,7 @@ import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { fasonGkkBildir } from './gkk-bildirimi.ts';
 import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari } from '../stok/disari.ts';
 import {
-  emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, fasonParcaHalleri, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
+  donenParcaHali, emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, fasonParcaHalleri, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
 } from '../uretim-emirleri/disari.ts';
 
 // 3809: fason dönüşünün GKK'sı ve kaynağında muayene Kalite Merkezi'ndedir. Stok parçanın karantinadaki adedini ve kararın hareketini,
@@ -30,7 +30,7 @@ export async function fasonGkkBekleyenleri(db: Db): Promise<KmFasonGkkSatiri[]> 
       firmaAdi: b.firmaId === null ? null : (firmalar.get(b.firmaId) ?? null), malzemeKod: s.malzemeKod, malzemeAd: s.malzemeAd, birim: s.birim,
       gelen: s.gelen, bekleyen: s.bekleyen, gelenAdet: s.gelenAdet, bekleyenAdet: s.bekleyenAdet, redDonenAdet: s.redDonenAdet, sonZaman: s.sonZaman, malKabulNo: s.malKabulNo, gkkAdimi: b.gkkAdimId !== null,
       // Karar bekleyen parça dönmüştür; adımın kalanı firmada olsa da.
-      ...(hal === undefined ? {} : { parcaHali: { ...hal, cikti: true, durum: 'dondu' as const, adet: null } }),
+      ...(hal === undefined ? {} : { parcaHali: donenParcaHali(hal) }),
     }];
   });
 }

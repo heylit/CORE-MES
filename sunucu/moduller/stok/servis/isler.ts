@@ -8,7 +8,7 @@ import {
   birakilaniYaz, IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
-import { emirMalzemeleri, emirNolari, emirlerinProjeleri, fasonParcaHalleri } from '../../uretim-emirleri/disari.ts';
+import { donmemisParcaHali, emirMalzemeleri, emirNolari, emirlerinProjeleri, fasonParcaHalleri } from '../../uretim-emirleri/disari.ts';
 import { malzemeAdlari, malzemeOzellikleri, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
@@ -176,7 +176,7 @@ async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): P
 async function parcaHalleriOku(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<Pick<IsSatiri, 'parcaHali'>[]> {
   try {
     const haller = await fasonParcaHalleri(db, l.flatMap((s) => (s.isEmriId == null ? [] : [s.isEmriId])));
-    return l.map((s) => { const h = s.isEmriId == null ? undefined : haller.get(s.isEmriId); return h === undefined ? {} : { parcaHali: h }; });
+    return l.map((s) => { const h = s.isEmriId == null ? undefined : haller.get(s.isEmriId); return h === undefined ? {} : { parcaHali: donmemisParcaHali(h) }; });
   } catch (hata) {
     gunluk?.uyar('stok işleri: fason parçasının hâli okunamadı', hata);
     return l.map(() => ({}));
