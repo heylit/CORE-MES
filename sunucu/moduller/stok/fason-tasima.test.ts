@@ -6,6 +6,7 @@ import type { UrunSevkSatiri } from '../sevkiyat/disari.ts';
 import { urunSevkiYansit } from './disari.ts';
 import { type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 import { adimCiktisiCozucusuKaydet } from './servis.ts';
+import { rezerveyiAsmasin } from './servis/rezerve.ts';
 import { teslimEtiketleri } from './servis/teslim-etiketi.ts';
 
 // 5031: fasona gidecek parça sevkiyat alanına, depo ve operatör aynı komutla taşır. Veriler uydurmadır (ORN-).
@@ -326,6 +327,20 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       assert.deepEqual((await bolum(alan)).fasona, [[7, null, false, true]]);
       await notsuz(e, alan, e.ist.konum, 2);
       assert.deepEqual((await bolum(alan)).fasona, [[5, null, false, true]]);
+    });
+    test('serbest stok başka işe ayrılmışken alandaki parça yalnız kendi lotunun işiyle ya da ona katılan kolun lotuyla yer değiştirir', async () => {
+      const [alan, raf, f] = [await alanAc(), await oda(), await firma()];
+      const [e, oteki, bekleyen] = [await uretilen({ firma: f, rota: 'girdisiz' }, 7, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 1, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 1, 0)];
+      assert.equal((await tasi(e, alan, 7, 7)).durum, 200);
+      const denetle = (emirId: number, konumId: number): Promise<string> => o().vt.tx((db) => rezerveyiAsmasin(db, e.malzeme, null, emirId, 7000n, { yerDegistirir: { konumId, partiId: e.parti, kalite: 'serbest' } }))
+        .then(() => 'geçer', (h: Error) => (/başka emirlere ayrılmamış/.test(h.message) ? 'ayrılmış' : h.message));
+      await o().sahip.sorgu(`INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 100000)
+        ON CONFLICT (malzeme_id, (coalesce(statu_id, 0)), uretim_emri_id) DO UPDATE SET miktar = 100000`, [e.malzeme, bekleyen.id]);
+      try {
+        assert.deepEqual([await denetle(e.id, alan), await denetle(e.id, raf), await denetle(oteki.id, alan)], ['geçer', 'ayrılmış', 'ayrılmış']);
+        await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [e.id, oteki.id]);
+        assert.deepEqual([await denetle(oteki.id, alan), await denetle(oteki.id, raf)], ['geçer', 'ayrılmış']);
+      } finally { await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [bekleyen.id]); }
     });
     test('pencere açıkken alan silinirse taşıma nedeniyle reddedilir; yazılmış isteğin yinelenmesi ilk sonucu döner', async () => {
       const alan = await alanAc();
