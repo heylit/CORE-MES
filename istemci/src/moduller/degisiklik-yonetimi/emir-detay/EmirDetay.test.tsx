@@ -224,6 +224,7 @@ describe('ECO detay', () => {
     expect(within(pencere).getByText('Lot ayrılır ve uygunsuzluk açılır. Lotta 10 adet var.')).toBeTruthy();
     expect(within(pencere).queryByText('Uygunsuzluk kararını onaylıyorum')).toBeNull();
     expect(komutlar(istekler)).toHaveLength(0);
+    expect(within(pencere).getByLabelText('Açıklama').getAttribute('maxlength')).toBe('900');
     fireEvent.change(within(pencere).getByLabelText('Açıklama'), { target: { value: 'ORN önce ölçülecek' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Karantinada beklet' }));
     await waitFor(() => { expect(komutlar(istekler)).toHaveLength(1); });
