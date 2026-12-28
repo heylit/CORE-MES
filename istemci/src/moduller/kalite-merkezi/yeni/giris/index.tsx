@@ -89,8 +89,8 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
     anahtar: 'kimlik', baslik: 'Kayıt', kirilmaz: true, sirala: true,
     hucre: (s) => (s.tur === 'fason'
       ? <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{s.f.emirNo} · OP {s.f.opNo}</b><small>{s.f.malKabulNo ?? ''} {zamanKisa(s.f.sonZaman)}</small></span>
-      : <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{s.k.malKabulNo}</b><small>{zamanKisa(s.k.zaman)}</small></span>),
-    csv: (s) => (s.tur === 'fason' ? `${s.f.emirNo} OP ${String(s.f.opNo)}` : s.k.malKabulNo),
+      : <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{s.k.malKabulNo}</b><small>{zamanKisa(s.k.zaman)}</small>{s.k.yenidenGiris && <Rozet ton="uyari">Yeniden girildi</Rozet>}</span>),
+    csv: (s) => (s.tur === 'fason' ? `${s.f.emirNo} OP ${String(s.f.opNo)}` : s.k.yenidenGiris ? `${s.k.malKabulNo} (yeniden girildi)` : s.k.malKabulNo),
   },
   ...satinAlmaSutunlari<BekleyenSatir>((s) => (s.tur === 'fason' ? null : s.k)),
   {
@@ -307,7 +307,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
         baslik="Giriş kontrolü (GKK)" simge="clipboard-check"
         alt={`${String(gkkBekleyen.length + fason.length)} GKK bekliyor, ${String(kararBekleyen.length)} karar bekliyor, ${String(kaynakta.length)} kaynağında muayene`}
       />
-      <p className="tc-km-gkk-soluk">Kartı GKK isteyen satın alma ve siparişsiz giriş lotları, müşteri iadeleri ve fason dönüşleri. Fason kararı emrin GKK adımını, muayene onayı muayene adımını kapatır.</p>
+      <p className="tc-km-gkk-soluk">Kartı GKK isteyen ya da reddedilip yeniden girilen satın alma ve siparişsiz giriş lotları, müşteri iadeleri ve fason dönüşleri. Fason kararı emrin GKK adımını, muayene onayı muayene adımını kapatır.</p>
       {sekme === 'yapilan' && (
         <div className="tc-km-gkk-aralik">
           <Girdi etiket="Başlangıç" type="date" value={baslangic} max={bitis} onChange={(e) => { baslangicYaz(e.target.value); }} />

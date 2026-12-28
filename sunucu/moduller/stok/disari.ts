@@ -117,6 +117,8 @@ export const lotlarinGkkSatirlari = (db: Db, partiIdler: readonly number[]): Pro
 // yürür; yetkiyi çağıran korur.
 export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null) => servis.girisKontroluSatirlari(db, idler);
 export type { GirisKontroluSatiri, GirisKontroluSonucu } from './servis.ts';
+// 5472: reddedilip kabulü kalkmış ve yeniden girilmiş satırların (kimliği) önceki kabul bilgisi; öbür satır haritada yoktur.
+export { yenidenGirisMetinleri } from './servis/yeniden-giris.ts';
 // 4892: müşteri iadesinin müşterisi, nedeni ve geldiği sevk (giriş kontrolü gösterir); kabul ve düzeltme olayını Kalite Merkezi dinler.
 export const iadeSatirlari = (db: Db, satirIdler: readonly number[]) => servis.iadeSatirlari(db, satirIdler);
 export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): void => servis.musteriIadesiDinleyicisiKaydet(d);

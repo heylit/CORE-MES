@@ -98,7 +98,7 @@ describe('stok: mal kabul düzeltmesi ve kalite kararı (gerçek PostgreSQL)', {
       await cevir(a, parti, 'red', 'serbest', 1);
       await cevir(a, parti, 'serbest', 'sartli', 4);
       const r = await olur(duzelt(belge, [...satirlar]));
-      assert.match(r.uyarilar!.join(), /Kabul kalkınca bu parça da stoktan çıktı; yeniden girilen kabulde .* yeniden karar verin/);
+      assert.match(r.uyarilar!.join(), /Kabul kalkınca bu parça da stoktan çıktı; aynı kartla yeniden girerken irsaliye ya da parti no yazın, Kalite'ye kendiliğinden düşer\.$/);
       assert.deepEqual([await stok(parti), await stok(parti, b)], ['', '']);
       assert.deepEqual(await o().sahip.sorgu('SELECT 1 FROM stok_bakiye WHERE parti_id = $1 AND miktar <> 0', [parti]), []);
       await tutar();
@@ -120,7 +120,7 @@ describe('stok: mal kabul düzeltmesi ve kalite kararı (gerçek PostgreSQL)', {
     const { a, belge, parti } = await kararli();
     const demirbas = await demirbasKarti();
     const r = await olur(duzelt(belge, [{ miktar: '10', malzemeId: demirbas, konumId: a }]));
-    assert.match(r.uyarilar!.join(), /yeniden karar verin/);
+    assert.match(r.uyarilar!.join(), /Kalite'ye kendiliğinden düşer\. Başka kartla girildiyse Kalite Merkezi'nde yeniden karar verin\.$/);
     assert.equal(await stok(parti), '');
   });
   test('reddedilen parça fireye çıkmış ya da başka yere geçmişse de lot korunur', async () => {

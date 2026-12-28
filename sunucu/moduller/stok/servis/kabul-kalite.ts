@@ -3,7 +3,7 @@ import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { KaliteDurumu, MalKabulDuzeltKomutu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  ARTIRMA_YERINE_YENIDEN_KABUL, binde, bindenMetin, bosalanLotUyarisi, firmadaKarariOlanVar, firmayaDonduUyarisi, geriVerilecekler, giristenSonraCevrilen, kararliLotUyarisi, kararliSatirEslemesi, kararHareketleri, kendiLotunaDonduMu, REDDIN_CIKISI_VAR,
+  ARTIRMA_YERINE_YENIDEN_KABUL, binde, bindenMetin, bosalanLotUyarisi, firmadaKarariOlanVar, firmayaDonduUyarisi, geriVerilecekler, GKK_ISTEYEN_GIRIS_TURLERI, giristenSonraCevrilen, kararliLotUyarisi, kararliSatirEslemesi, kararHareketleri, kendiLotunaDonduMu, REDDIN_CIKISI_VAR,
   sonradanKararAlan, uretimdekiLotUyarisi, type EskiKabulSatiri, type GeriVerilen, type KaliteHareketi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -20,13 +20,15 @@ export interface KararliDuzeltme {
   donusKalitesi: ReadonlyMap<number, KaliteDurumu>;
   // Kabulü kalkan lotun kararını yazan hareketler, yeniden eskiye: girişten önce ters çevrilir, parça kendi kalitesinden düşer.
   kararTersleri: readonly number[];
+  // Doğrusu aynı lota yazılan satırlar (sırası).
+  yerinde: ReadonlySet<number>;
   uyarilar: string[];
 }
 
 // Yeni lota yazılan doğru satır, eski lotta karar almış parçayı sağlam olarak yeniden sokardı. Giriş kontrollü satırın kararı giriş
 // kontrolündedir; kararıyla giren satır (fason dönüşü) kararını firmadaki parçadan yeniden alır.
-export async function kararliLotuKoru(db: Db, eskiler: readonly sorgular.MalKabulSatirHam[], g: Satirlar): Promise<KararliDuzeltme> {
-  const bos: KararliDuzeltme = { satirlar: g, sonraTersler: new Set(), donusKalitesi: new Map(), kararTersleri: [], uyarilar: [] };
+export async function kararliLotuKoru(db: Db, tur: string, eskiler: readonly sorgular.MalKabulSatirHam[], g: Satirlar): Promise<KararliDuzeltme> {
+  const bos: KararliDuzeltme = { satirlar: g, sonraTersler: new Set(), donusKalitesi: new Map(), kararTersleri: [], yerinde: new Set(), uyarilar: [] };
   const hareketler = new Map((await sorgular.hareketleriBul(db, eskiler.flatMap((s) => [s.hareketId, s.fasonCikisHareketId].filter((x) => x !== null)))).map((h) => [h.id, h]));
   const lotlu = eskiler.filter((s) => s.partiId !== null && s.hareketId !== null && !s.gkk && (hareketler.get(s.hareketId)?.hedefKaliteDurumu ?? 'serbest') === 'serbest');
   if (lotlu.length === 0) return bos;
@@ -50,6 +52,7 @@ export async function kararliLotuKoru(db: Db, eskiler: readonly sorgular.MalKabu
     malzemeId: s.malzemeId, malzemeAdi: kartlar.get(s.malzemeId)?.ad ?? kartlar.get(s.malzemeId)?.kod ?? '', birim: kartlar.get(s.malzemeId)?.birim ?? null, miktar: s.sayilanMiktar, konumId: s.konumId,
     partiId: s.partiId, lotNo: s.lotNo, tedarikciPartiNo: s.tedarikciPartiNo, dokumNo: s.dokumNo, sertifikaNo: sertifikalar.get(s.partiId ?? 0) ?? null,
     kararAlan: lotlu.includes(s) ? karar.get(s.partiId!)!.kararAlan : 0n, lotaGiren: lotlu.includes(s) ? karar.get(s.partiId!)!.lotaGiren : 0n, kendiLotu: kendiLotunaDonduMu(s),
+    kendiligindenKontrole: GKK_ISTEYEN_GIRIS_TURLERI.includes(tur) && s.fasonCikisHareketId === null,
   }));
   const sonuc = kararliSatirEslemesi(eski, g.map((s) => ({
     malzemeId: Number(s.malzemeId), miktar: s.miktar, konumId: s.konumId === undefined ? null : Number(s.konumId), partiId: s.partiId === undefined ? null : Number(s.partiId), parti: s.parti ?? null,
@@ -80,7 +83,8 @@ export async function kararliLotuKoru(db: Db, eskiler: readonly sorgular.MalKabu
     sonraTersler: new Set(eslesen.map((x) => x.e.hareketId!)),
     donusKalitesi: new Map(eslesen.flatMap((x) => (x.e.fasonCikisHareketId === null ? [] : [[x.d, hareketler.get(x.e.fasonCikisHareketId)?.kaynakKaliteDurumu ?? 'serbest']]))),
     kararTersleri: [...new Set(bosalanlar.flatMap((x) => x.hareketler.map((h) => h.id)))].sort((a, b) => b - a),
-    uyarilar: [...new Set([...eslesen.filter((x) => binde(g[x.d]!.miktar) !== 0n).map((x) => kararliLotUyarisi(x.bilgi)), ...bosalanlar.map((x) => bosalanLotUyarisi(x.e)), ...uretimde.map(uretimdekiLotUyarisi)])],
+    yerinde: new Set(eslesen.map((x) => x.d)),
+    uyarilar: [...new Set([...eslesen.filter((x) => binde(g[x.d]!.miktar) !== 0n).map((x) => kararliLotUyarisi(x.bilgi)), ...bosalanlar.map((x) => bosalanLotUyarisi(x.e, g.some((s) => binde(s.miktar) !== 0n))), ...uretimde.map(uretimdekiLotUyarisi)])],
   };
 }
 

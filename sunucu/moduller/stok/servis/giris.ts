@@ -19,7 +19,7 @@ import {
   binde, bindenMetin, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
   rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, girisKontrolundenGecer, iadeSatiriEngeli, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
-  KALITE_DURUMU_ADI, kaliteDokumu, elleDonusPaylari, ELLE_DONUS_ETIKETE_BAKIN, EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI, GETIREN_ARACI_BIZDEN, GETIREN_TURU,
+  KALITE_DURUMU_ADI, kaliteDokumu, elleDonusPaylari, ELLE_DONUS_ETIKETE_BAKIN, EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI, GETIREN_ARACI_BIZDEN, GETIREN_TURU, yenidenGirisUyarisi,
 } from '../kurallar.ts';
 import { donusBaglanmadi, FIRMASIZ_DONUS_TABLODAN, FASON_DONUS_HEPSI_DONDU, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, islenenPayi, malKabulDonusumu, sevkAdediBinde, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import { bagsizSatirlar, miktarOnaylandi, olagandisiMiktarlar } from '../olagandisi-miktar-kurallar.ts';
@@ -38,6 +38,7 @@ import { isFazlaOzetleri, malKabulDuzeltmeEngeli, siparisFazlaOzetleri } from '.
 import { fasonDonusleriniKilitle, fasonDonusuEkle, fasonFazlalariniSonuclandir, type FasonDonusleri } from './fason-fazlasi.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
 import { partiBelgeleri } from './pano.ts';
+import { yenidenGirenler, type YenidenGirenler } from './yeniden-giris.ts';
 import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
 import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
@@ -50,7 +51,7 @@ type DenetimDefteri = DenetimSecimi[];
 async function malKabulSatirlariniYaz(
   db: Db, malKabulId: number, tur: string, satirlar: MalKabulKomutu['satirlar'], k: Kullanici, eksiOnay: boolean, denetim: DenetimDefteri, girenler: GirenSatir[] = [],
   oncedenKabul: ReadonlySet<string> | null = null, teslimler: KabulTeslimi[] = [], uyarilar: string[] = [], duzeltme: TeslimDuzeltmesi | null = null, donus?: { an: string },
-  musteriFirmaId: number | null = null, oncekiDonusler: number[] = [], donusKaliteleri: ReadonlyMap<number, KaliteDurumu> = new Map(),
+  musteriFirmaId: number | null = null, oncekiDonusler: number[] = [], donusKaliteleri: ReadonlyMap<number, KaliteDurumu> = new Map(), yenidenGiren: YenidenGirenler = new Map(),
 ): Promise<{ idler: number[]; fasonFazlalari: FasonFazlasiKalemi[] }> {
   const kisiId = k.id;
   if (tur === 'iade') await iadeSevkleriniKilitle(db, satirlar);
@@ -183,15 +184,19 @@ async function malKabulSatirlariniYaz(
     // 1246 (1247 d, 1251), 4477: kartı GKK isteyen satın alma ve "diğer" lotu ile her müşteri iadesi (4892) karantinaya karar bekliyor girer;
     // kararı giriş kontrolü verir.
     const kararsizLot = kararli && !kendiLotu && donusKalitesi !== 'sartli';
-    const gkk = kararsizLot || (satirTuru.tur === 'stok' && girisKontrolundenGecer(tur, (await gkkGerekenKartlar(db, [malzemeId])).has(malzemeId)));
-    const konumId = s.konumId !== undefined ? Number(s.konumId) : gkk ? await sorgular.ilkKarantinaKonumu(db) : kabul!;
+    // 5472: kabulü kalkmış reddin yeniden girilen parçası da kontrole gider; seçilen kabul yeri girişi durdurmaz.
+    const oncekiKabul = satirTuru.tur === 'stok' ? yenidenGiren.get(satir) ?? null : null;
+    const gkk = kararsizLot || oncekiKabul !== null || (satirTuru.tur === 'stok' && girisKontrolundenGecer(tur, (await gkkGerekenKartlar(db, [malzemeId])).has(malzemeId)));
+    const secilenYer = oncekiKabul === null || s.konumId === undefined ? null : await yenidenGirisYeri(db, Number(s.konumId), `${alan}.konumId`);
+    const konumId = s.konumId !== undefined && secilenYer === null ? Number(s.konumId) : gkk ? await sorgular.ilkKarantinaKonumu(db) : kabul!;
     if (konumId === null) throw dogrulama(karantinaYokIletisi(await karantinaEksigiNedeni(db), 'gkk'), `${alan}.konumId`);
     const konum = await aktifKonum(db, konumId, `${alan}.konumId`);
     const gkkEngeli = gkk ? gkkGirisKonumuEngeli(konum.tur) : malKabulKonumuEngeli(konum.tur);
     if (gkkEngeli) throw dogrulama(gkkEngeli, `${alan}.konumId`);
-    const hedefKonumId = await hedefRafiDenetle(db, s.hedefKonumId, gkk, `${alan}.hedefKonumId`);
+    const hedefKonumId = await hedefRafiDenetle(db, s.hedefKonumId, gkk, `${alan}.hedefKonumId`) ?? (secilenYer?.raf === true ? Number(s.konumId) : null);
     const kalite: KaliteDurumu = gkk ? 'karar_bekliyor' : donusKalitesi;
     if (kararli) uyarilar.push(`${fasonKaliteUyarisi(o.ad ?? o.kod ?? '', miktar, donusKalitesi, gkk)}${donusBagi === null ? ` ${ELLE_DONUS_ETIKETE_BAKIN}` : ''}`);
+    if (oncekiKabul !== null) uyarilar.push(yenidenGirisUyarisi(o.ad ?? o.kod ?? '', oncekiKabul.neden, secilenYer));
     let parti: number | null = partiId ?? null;
     // 2099-3 b: SKT takipli kartın satırı tarihle gelir ve lot açar (tarih lota yazılır).
     const sonKullanma = s.sonKullanma ?? null;
@@ -242,7 +247,7 @@ async function malKabulSatirlariniYaz(
     if (teslim !== null) await teslimIle(teslim, yazilan.satirId, miktar, s.siparisMiktari === undefined);
     // Gelen parça emirsiz dönüşe yazıldıysa başka kaleme ikinci kez yazılmaz; aynı siparişin alım kalemi teslimle kapanır.
     if (donusBagi === null) await sevkKalemiKabulu(db, kisiId, s, alan, yazilan.satirId);
-    girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, tedarikci: ss?.tedarikciAdi ?? null, iade: tur === 'iade', sikayetKimligi: s.iade?.sikayetKimligi ?? null,
+    girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, oncekiKabul: oncekiKabul?.metin ?? null, tedarikci: ss?.tedarikciAdi ?? null, iade: tur === 'iade', sikayetKimligi: s.iade?.sikayetKimligi ?? null,
       siparisNo: ss?.siparisNo ?? null, siparisMiktari: ss?.miktar ?? null, siparisBirimi: ss?.birim ?? null });
     idler.push(yazilan.id, ...(yazilan.fasonCikisHareketId === null ? [] : [yazilan.fasonCikisHareketId]));
   }
@@ -278,6 +283,14 @@ async function hedefRafiDenetle(db: Db, hedef: MalKabulKomutu['satirlar'][number
   const konum = await aktifKonum(db, Number(hedef), alan);
   if (!rafaHedefOlurMu(konum.tur)) throw dogrulama(RAFA_HEDEF_GECERSIZ, alan);
   return Number(hedef);
+}
+// Yeniden girilen parçanın karantina olmayan kabul yeri; karantina seçilmişse null'dur, parça oraya girer.
+async function yenidenGirisYeri(db: Db, konumId: number, alan: string): Promise<{ kod: string; raf: boolean } | null> {
+  const konum = await aktifKonum(db, konumId, alan);
+  if (gkkGirisKonumuEngeli(konum.tur) === null) return null;
+  const engel = malKabulKonumuEngeli(konum.tur);
+  if (engel) throw dogrulama(engel, alan);
+  return { kod: konum.kod, raf: rafaHedefOlurMu(konum.tur) };
 }
 // Fasona giden yarı mamul: fason konumunda durur (oraya Depo işleri'nden gider); dönüşte o konumdan düşülür.
 export interface FasonGideni { malzemeId: number; konumId: number; partiId: number | null; secim: string | null; miktar: string }
@@ -368,7 +381,8 @@ export async function malKabulYap(
   const girenler: GirenSatir[] = [];
   const teslimler: KabulTeslimi[] = [];
   const uyarilar: string[] = [];
-  const { idler: hareketIdler, fasonFazlalari } = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId);
+  const yenidenGiren = await yenidenGirenler(db, { belgeId: id, tur: g.tur, duzeltilenId: null, satirlar: g.satirlar });
+  const { idler: hareketIdler, fasonFazlalari } = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId, [], new Map(), yenidenGiren);
   if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler);
   await kabulAsiminiDenetle(db, k.id, teslimler, g.asimOnayi);
   await olagandisiMiktariDenetle(db, id, g.satirlar, g.miktarOnayi);
@@ -437,7 +451,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   // İptalin net etkisi baştan bellidir: eksi onayı sorulmadan bakılır.
   if (g.satirlar.length === 0) await yoldakiniKoru(db, eskiGirisler);
   const yoldakiDuruyorMu = await yoldakiniSondaKoru(db, eskiGirisler);
-  const kararli = await kararliLotuKoru(db, satirlar, g.satirlar);
+  const kararli = await kararliLotuKoru(db, eski.tur, satirlar, g.satirlar);
   // Bırakılıp taşınmış parça ara adımda eksiye düşebilir; bütün terslerden sonra net sonuç yalnız girişin kendisidir.
   for (const h of kararli.kararTersleri) hareketIdler.push(await tersCevir(db, kisiId, h, true, `Düzeltme: ${eski.no}`, true));
   const firmaya: FirmayaVerilen[] = [];
@@ -460,7 +474,8 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const uyarilar: string[] = [...kararli.uyarilar];
   const oncedenKabul = new Set(satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [kabulAnahtari(s.siparisSatirId, s.malzemeId)])));
   const teslimler: KabulTeslimi[] = [];
-  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, kararli.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId), kararli.donusKalitesi);
+  const yenidenGiren = await yenidenGirenler(db, { belgeId: yeni, tur: eski.tur, duzeltilenId: id, satirlar: kararli.satirlar, yerinde: kararli.yerinde });
+  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, kararli.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId), kararli.donusKalitesi, yenidenGiren);
   for (const s of satirlar) if (s.hareketId !== null && kararli.sonraTersler.has(s.hareketId)) await girisiCevir(s, s.hareketId);
   uyarilar.push(...await firmadaKalanUyarilari(db, firmaya, idler));
   await yoldakiDuruyorMu();
