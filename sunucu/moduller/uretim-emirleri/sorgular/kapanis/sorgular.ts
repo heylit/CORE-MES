@@ -96,6 +96,16 @@ export function hataliKaydiBul(db: Db, id: number, kilit = false): Promise<Hatal
   return db.tek<HataliKaydiSatiri>(`SELECT ${HATALI} FROM ${HATALI_KAYNAK} WHERE h.id = $1${kilit ? ' FOR UPDATE OF h' : ''}`, [id]);
 }
 
+// 5458: emirde ya da kolda kararını bekleyen, ya da parçası kararla adımlarından çıkmış (hurda, red, kabul) hatalı kayıtlar.
+export interface AdimiKapaliHatali {
+  uretimEmriId: number; hedefEmirId: number; isEmriId: number; opNo: number; kaliteIsEmriId: number; reworkIsEmriId: number | null; tekrarIsEmriId: number | null; adet: number; karar: HataliKarari | null;
+}
+export const adimiKapaliHatalilar = (db: Db, emirId: number): Promise<AdimiKapaliHatali[]> => db.sorgu(
+  `SELECT h.uretim_emri_id AS "uretimEmriId", h.hedef_emir_id AS "hedefEmirId", h.is_emri_id AS "isEmriId", i.op_no AS "opNo", h.kalite_is_emri_id AS "kaliteIsEmriId",
+          h.rework_is_emri_id AS "reworkIsEmriId", h.tekrar_is_emri_id AS "tekrarIsEmriId", h.adet, h.karar
+     FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+    WHERE h.hedef_emir_id = $1 AND h.karar IS DISTINCT FROM 'rework' AND h.iptal_zamani IS NULL ORDER BY h.id`, [emirId]);
+
 // 5346: iptal edilmemiş hatalı kayıtlarının girdisini hesaplamak için gerekenler; çok kaydı tek seferde verir. girdiIsEmriId: parçanın
 // malzemesini sayacak adım; rework adımı malzeme düşmez, orada bulunan hatalının malzemesi yeniden işleneceği adımındır.
 export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; sayilmayanAdet: number | null; karar: string | null }
