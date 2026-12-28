@@ -593,6 +593,71 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual([await bekleyen(id), await listede('acik', id, kol, ikinci.govde.hedefEmir.id)], [undefined, [[id, 10]]]);
   });
 
+  const ayirVeSay = async (id: number, hataliAdet: number, saglam: number): Promise<{ kol: number; kayit: number }> => {
+    const h = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: hataliAdet, aciklama: null });
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: saglam }));
+    return { kol: h.govde.hedefEmir.id, kayit: h.govde.kayitId };
+  };
+  test('5439: 11 parçanın 5\'i üç ayrı adımda ayrılır, 6 sağlam son adımı bitirir; kabul edilen yalnız kaçırdığı adımları yapar, son karar emri kapatır', async () => {
+    const makineler: number[] = [];
+    for (let n = 0; n < 4; n += 1) makineler.push((await istasyon()).makine);
+    const { id } = await ikinciAdimda(11, makineler);
+    const a = await ayirVeSay(id, 2, 9);
+    await tx((db) => emirBitir(db, op(), id));
+    await tx((db) => emirBaslat(db, op(), id));
+    const b = await ayirVeSay(id, 1, 8);
+    await tx((db) => emirBitir(db, op(), id));
+    await tx((db) => emirBaslat(db, op(), id));
+    const c = await ayirVeSay(id, 2, 6);
+    assert.equal((await tx((db) => emirBitir(db, op(), id))).uyari, '6 parça bitti. 5 parça kalite kararı bekliyor; gelirse bu adım devam eder.');
+    const idler = [id, a.kol, b.kol, c.kol];
+    const kararVer = (x: { kayit: number }, karar: 'kabul' | 'hurda') => tx((db) => hataliKarariVer(db, yonetici, x.kayit, { karar, not: null, ncrKimlik: null }));
+    await kararVer(c, 'kabul');
+    assert.deepEqual([await kolunOplari(c.kol), await bekleyen(id)], [[[35, 'tamam']], { bitti: 8, karar: 3, islenen: 0 }], 'son adımda ayrılan kabul edilince biter');
+    await kararVer(b, 'kabul');
+    assert.deepEqual((await kolunOplari(b.kol)).filter(([, durum]) => durum === 'bekliyor'), [[40, 'bekliyor']]);
+    await adimiYap(b.kol, 1);
+    assert.deepEqual([await bekleyen(id), await listede('acik', ...idler)], [{ bitti: 9, karar: 2, islenen: 0 }, []]);
+    await kararVer(a, 'hurda');
+    assert.deepEqual([await bekleyen(id), await listede('acik', ...idler)], [undefined, [[id, 11]]]);
+  });
+
+  test('5439: son adımda sağlamların hepsi hatalı çıkarsa iş karar adımlarıyla sürer; önceden ayrılan parça son adımı kendi yapar', async () => {
+    const { id, kol, kayit } = await karariBekleyen(3);
+    await tx((db) => emirBaslat(db, op(), id));
+    const h = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 8, aciklama: null });
+    assert.deepEqual([h.durum, h.govde.kolAcildi], [200, false], JSON.stringify(h.govde));
+    assert.deepEqual([(await ayrinti(id)).durum, await birlesmeOpu(kol), (await kolunOplari(kol)).at(-1)], ['basladi', null, [30, 'bekliyor']]);
+    for (const k of [kayit, h.govde.kayitId]) await tx((db) => hataliKarariVer(db, yonetici, k, { karar: 'kabul', not: null, ncrKimlik: null }));
+    assert.deepEqual([(await ayrinti(id)).durum, await bekleyen(id)], ['bitti', { bitti: 8, karar: 0, islenen: 2 }]);
+    await adimiYap(kol, 2);
+    assert.deepEqual([await bekleyen(id), await listede('acik', id, kol)], [undefined, [[id, 10]]]);
+  });
+
+  test('5439: eksik biten son adım geri alınıp yeniden bitirilir; ayrılan kol ayrı kalır, adımları ikinci kez kopyalanmaz', async () => {
+    const { id, kol } = await karariBekleyen(3);
+    await sonAdimiBitir(id, 7);
+    const oplar = await kolunOplari(kol);
+    await tx(async (db) => bitisiGeriAl(db, op().id, id, (await isEmirleriGetir(db, [id])).find((i) => i.opNo === 30)!.id));
+    assert.deepEqual([(await ayrinti(id)).durum, await birlesmeOpu(kol), await kolunOplari(kol)], ['basladi', null, oplar]);
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }));
+    await tx((db) => emirBitir(db, op(), id));
+    assert.deepEqual([await kolunOplari(kol), await bekleyen(id)], [oplar, { bitti: 8, karar: 2, islenen: 0 }]);
+  });
+
+  test('5439: son adım biterken aynı anda karar verilir; hangisi önce olursa olsun parça bir kez ve kendi adımlarıyla sürer', async () => {
+    for (const [karar, beklenen] of [['kabul', [[15, 'tamam'], [30, 'bekliyor']]], ['hurda', [[15, 'tamam']]], ['rework', [[15, 'tamam'], [16, 'bekliyor'], [20, 'bekliyor'], [30, 'bekliyor']]]] as const) for (const once of ['bitiş', 'karar'] as const) {
+      const { id, kol, kayit } = await karariBekleyen(3);
+      await tx((db) => emirBaslat(db, op(), id));
+      await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 8 }));
+      const isler = [() => tx((db) => emirBitir(db, op(), id)), () => tx((db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null }))];
+      await Promise.all((once === 'karar' ? isler.toReversed() : isler).map((f) => f()));
+      assert.deepEqual([(await ayrinti(id)).durum, (await adimlari(id)).at(-1)?.saglam, await birlesmeOpu(kol), await kolunOplari(kol), await bekleyen(id)],
+        ['bitti', 8, null, beklenen, karar === 'hurda' ? undefined : { bitti: 8, karar: 0, islenen: 2 }], `${karar}, önce ${once}`);
+    }
+  });
+
   test('4694-1 a kaymaz: planlamanın böldüğü kol ve çok katmanlı emir bekletir', async () => {
     // Aynı adımda planlamanın kolu da birleşiyorsa hatalı parçanın kayması onu atlatmaz.
     const karma = await karariBekleyen(4);
