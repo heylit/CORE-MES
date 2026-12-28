@@ -50,7 +50,7 @@ export class EmirSayfasi {
     const s = this.sayfa;
     await this.emirMenusu(/^Ek adım ekle/);
     await sec('Tür', s.getByLabel('Tür', { exact: true }), { label: 'Ek adım' });
-    await sec('Yeri', s.getByLabel('Yeri', { exact: true }), String(sonraOp));
+    await sec('Yeri', s.getByLabel(/^Yeri( \*)?$/), String(sonraOp));
     await this.koduSec('Operasyon', s.getByLabel(/^Operasyon( \*)?$/), tipKodu);
     await yaz('Hazırlık dk', s.getByLabel('Hazırlık dk', { exact: true }), '10');
     await yaz('Birim dk', s.getByLabel('Birim dk', { exact: true }), '2');
