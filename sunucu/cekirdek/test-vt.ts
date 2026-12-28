@@ -261,7 +261,7 @@ async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
   try { await ilk.sorgu('SELECT 1'); } finally { await ilk.kapat(); }
   const ayar = { ...temel, pg: { ...temel.pg, veritabani: vtAdi } };
   const sahip = sahipHavuzuAc(ayar, { sema: SABLON_SEMASI });
-  const vt = veritabaniAc(ayar, { sema: SABLON_SEMASI });
+  const vt = veritabaniAc(ayar, { sema: SABLON_SEMASI, planSakla: true });
   return {
     vt,
     sahip,
