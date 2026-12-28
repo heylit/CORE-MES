@@ -122,9 +122,9 @@ describe('5064 dalın içindeki fasonda dal çarpanı (gerçek PostgreSQL)', () 
     const x = await kurSay();
     await gidis(x, 3);
     await o().sahip.tx(async (db) => {
-      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
       await db.sorgu("UPDATE stok_hareketi SET miktar = 6 WHERE malzeme_id = $1 AND aciklama LIKE 'Fason gönderimi%'", [x.k.ham]);
-      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
       await db.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar = 4', [x.k.ham, x.k.konum]);
       await db.sorgu('UPDATE stok_bakiye SET miktar = 6 WHERE malzeme_id = $1 AND miktar = 2', [x.k.ham]);
     });

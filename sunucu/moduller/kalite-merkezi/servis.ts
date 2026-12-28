@@ -33,7 +33,7 @@ import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri }
 import { gkkTalepBilgileri, iadeBeklentileri, iadeHazirla, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { ayrilanBekleyenPartiMi, fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, partilerinSayimdaBulunanRedi, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
+import { ayrilanBekleyenPartiMi, fasonAcikKaldi, fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, partilerinSayimdaBulunanRedi, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
 import {
   acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
@@ -57,7 +57,7 @@ import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
 } from './kurallar.ts';
 import { hataliAramaSonuclari, ncrAramaSonucu } from './kurallar.ts';
-import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, kapananFormReddi, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, yeniMuayeneEmri, parcaDenetlenirMi } from './kurallar.ts';
+import { IZ_KOLEKSIYONU, durumEtiketiReddi, icerikReddi, izGovdesi, izRolu, kapananFormReddi, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, yeniMuayeneEmri, parcaDenetlenirMi } from './kurallar.ts';
 import { PERIYODIK_BEKLIYOR, PERIYODIK_SONRA, RET_GEREKCESI, gerekceGerekliMi, ilkParcaOlculeriBirlesik } from './ilk-parca-olcusu/kurallar.ts';
 import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaIzin } from './ilk-parca-olcusu/servis.ts';
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
@@ -228,6 +228,7 @@ async function icerigiDenetle(db: Db, kullanici: Kullanici, koleksiyon: string, 
   if (muayeneEmri !== null && (await emirIdleri(db, [muayeneEmri])).size > 0) throw cakisma(ILETILER.emirliMuayene);
   const kapanan = kapananFormReddi(koleksiyon, onceki, govde);
   if (kapanan !== null) throw cakisma(kapanan);
+  if (durumEtiketiReddi(koleksiyon, onceki, govde)) throw cakisma('Eski ürün durum etiketinin içeriği değişmez. Kayıt olduğu gibi onaya gönderilir ya da silinir.');
   if (numaraDenetlenirMi(koleksiyon, onceki, govde)) {
     const no = String(govde.no).trim();
     const kayitlar = await sorgular.koleksiyonKayitlari(db, koleksiyon);
@@ -405,7 +406,10 @@ async function karantinadanSerbestBirak(
     // Ölçümle ayrılmış bekleyenin kararı uygunsuzluğun değildir; Kalite işleri'nde ayrıca verilir.
     if (await ayrilanBekleyenPartiMi(db, partiId)) kalanlar.add(ILETILER.ayrilanBeklemede);
   }
-  for (const id of fasonAdimlari) await fasonDonusunuIsle(db, kisiId, id);
+  for (const id of fasonAdimlari) {
+    const acikKaldi = await fasonDonusunuIsle(db, kisiId, id);
+    if (acikKaldi !== null) kalanlar.add(fasonAcikKaldi(acikKaldi));
+  }
   if (kontrolsuz) kalanlar.add(ILETILER.fasonKontrolYerine);
   return kalanlar.size === 0 ? null : [...kalanlar].join(' ');
 }

@@ -7,6 +7,7 @@ import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { hareketFisiTuru } from '../../kurallar.ts';
 import { HAREKET_BAGLARI, HAREKET_SECIMI, HATALI_PAYI_DEGIL_SQL, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
+import { hareketOncesiPay, hareketSonrasiPay } from '../../servis/pay.ts';
 import type { BakiyeHam, HareketHam, PartiHam } from '../depo/sorgular.ts';
 
 // ---- Bakiye ------------------------------------------------------------------------------------------------------------
@@ -345,13 +346,19 @@ export interface HareketYeni {
   devreye?: { almaId: number; tur: DevreyeFisiTuru };
   // 4620 D2: aynı konumda parti değişimi (lot devri); hedef bakiyenin partisi. Boşsa hedef de partiId'dir.
   hedefPartiId?: number | null;
+  // 5247: parça hareketin işinin değil bu işindir (hatalı kolun, üstünün adıyla yazılan reddi kalkınca).
+  payKendi?: number;
+  // 5247: lot başka işe bağlanıyor; parça kimin olursa olsun yeni işe geçer.
+  payBagla?: true;
 }
 // Her hareket tek yerden yazılır: aynı işlemde hareket fişine (1385 a; fişsiz hareketi veritabanı reddeder) ve Logo'ya giden türdeyse
 // malzeme fişine (kart #492) bağlanır.
 export const hareketYaz = async (db: Db, h: HareketYeni): Promise<number> => {
+  await hareketOncesiPay(db, h);
   const id = await hareketSatiriYaz(db, h);
   await hareketFisineBagla(db, id, h);
   await malzemeFisineBagla(db, id, h);
+  await hareketSonrasiPay(db, id, h);
   return id;
 };
 // Akış adı işlem boyunca geçerli ayardır (set_config yerel): başka modülün çağırdığı stok yazıcısı onu `akistan` ile koyar.

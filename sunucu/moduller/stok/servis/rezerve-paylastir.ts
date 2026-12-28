@@ -5,6 +5,7 @@ import { emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-e
 import { binde, bindenMetin, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleHamPaylastir } from './elle-payi.ts';
+import { isPayiniDevret } from './pay.ts';
 import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
 
 export const DAGITIM_REZERVE_DEGISTI = 'Emrin ayrılan malzemesi bu sırada değişti; dağıtımı yeniden deneyin.';
@@ -55,6 +56,7 @@ export async function emirDagitildiYansit(
       const emirId = olay.partiler[i]!.emirId;
       await sorgular.rezerveArtir(db, { ...anahtar, uretimEmriId: emirId, miktar: bindenMetin(pay) });
       await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: emirId, tur: 'ayir', miktar: bindenMetin(pay), neden, kisiId: olay.kisiId });
+      await isPayiniDevret(db, { ...anahtar, kaynakId: olay.uretimEmriId, hedefId: emirId, miktar: pay, neden: 'dagit', kisiId: olay.kisiId });
     }
   }
 }
@@ -82,6 +84,7 @@ export async function emirAdediDegistiYansit(db: Db, olay: { uretimEmriId: numbe
       const anahtar = { malzemeId: m, statuId: r.statuId, uretimEmriId: olay.uretimEmriId };
       await sorgular.rezerveAzalt(db, { ...anahtar, miktar: bindenMetin(miktar) });
       await sorgular.rezerveKaydiYaz(db, { ...anahtar, tur: 'kaldir', miktar: bindenMetin(miktar), neden, kisiId: olay.kisiId });
+      await isPayiniDevret(db, { malzemeId: m, statuId: r.statuId, kaynakId: olay.uretimEmriId, hedefId: null, miktar, neden: 'adet', kisiId: olay.kisiId });
       fazla -= miktar;
     }
   }

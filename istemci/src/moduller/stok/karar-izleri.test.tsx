@@ -10,7 +10,7 @@ const IZ: KararIzi = {
   tur: 'karisan', emirId: 12, emirNo: 'ORN-B', karar: 'onay', zaman: '2026-12-20T09:15:00+03:00', malzemeId: 921, malzemeKod: 'ORN-921', malzemeAd: 'Deneme flanş', statuId: 5,
   konumId: 41, konumKod: 'IST-7', lotNo: 'LOT-DENEME-77', miktar: '4.000', yerde: '4.000', sahipler: [{ emirId: 11, emirNo: 'ORN-A' }],
 };
-const liste = (kararIzleri: KararIzi[]): DefterFarklariCevabi => ({ kararIzleri, isler: null, karsilastirma: null, farklar: [], stokSatiri: 12 });
+const liste = (kararIzleri: KararIzi[]): DefterFarklariCevabi => ({ kararIzleri, isler: null, parcaSahibi: null, karsilastirma: null, farklar: [], stokSatiri: 12 });
 const goster = (izler: KararIzi[]): void => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, liste(izler)) }); ac('/stok/defter-farklari'); };
 
 describe('İlk parça kararı kontrolü (5327)', () => {

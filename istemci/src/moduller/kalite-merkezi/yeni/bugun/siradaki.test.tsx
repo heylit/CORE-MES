@@ -57,7 +57,7 @@ function ac(v: Durum, ekIslem: string[] = []) {
       if (yol === '/kalite-merkezi/giris/11/gkk') {
         return yaz(() => { v.giris = [{ ...GKK, durum: 'kapandi', gkkNo: 'GKK-2026-0002', kabulMiktar: '10.000', hataliMiktar: '0.000' }]; return { kayit: v.giris[0], ayrinti: AYRINTI }; });
       }
-      if (yol === '/kalite-merkezi/giris/fason/71/karar') return yaz(() => { v.fason = []; return { bekleyenAdet: 0, adimKapandi: true }; });
+      if (yol === '/kalite-merkezi/giris/fason/71/karar') return yaz(() => { v.fason = []; return { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null }; });
       if (yol === '/kalite-merkezi/ilk-parca/bekleyenler') return json(200, { emirler: v.emirler ?? [] });
       if (yol.startsWith('/kalite-merkezi/ilk-parca/6/olculer')) return json(200, { malzemeNo: 5, opNo: 20, numuneId: 41, olculer: [], sonOlcumId: 90 });
       if (yol === '/kalite-merkezi/ilk-parca/6/karar') return yaz(() => { v.emirler = []; return { adet: 6 }; });
@@ -461,13 +461,23 @@ describe('sıradaki iş görünen listeden gelir', () => {
   it('bir kısmı bekleyen iş kendini yeniden açmaz; ondan sonraki açılır', async () => {
     ac({
       fason: [FASON, { ...FASON, fasonIsEmriId: 72, uretimEmriId: 8, emirNo: 'ORN-UE-0008' }],
-      kararOncesi: (v) => { v.fason = [{ ...FASON, bekleyen: '1.000', bekleyenAdet: 1 }, v.fason![1]!]; return json(200, { bekleyenAdet: 1, adimKapandi: false }); },
+      kararOncesi: (v) => { v.fason = [{ ...FASON, bekleyen: '1.000', bekleyenAdet: 1 }, v.fason![1]!]; return json(200, { bekleyenAdet: 1, adimKapandi: false, acikKaldi: null }); },
     });
     await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
     const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     fireEvent.change(within(f).getByLabelText('Serbest'), { target: { value: '9' } });
     bas(f, 'Kararı yaz (9 adet)');
-    expect(await within(await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30')).findByText(/9 serbest, 1 adet bekliyor/)).toBeTruthy();
+    expect(await within(await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30')).findByText(/9 serbest, 1 adet bekliyor$/)).toBeTruthy();
+  });
+
+  it('5389: karardan sonra açık kalan operasyonun nedeni sonuç satırında yazar', async () => {
+    ac({ fason: [FASON, { ...FASON, fasonIsEmriId: 72, uretimEmriId: 8, emirNo: 'ORN-UE-0008' }],
+      kararOncesi: (v) => { v.fason = [v.fason![1]!]; return json(200, { bekleyenAdet: 0, adimKapandi: false, acikKaldi: 'katılacak parça bekleniyor' }); } });
+    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
+    bas(f, 'Tamamı serbest (10)');
+    bas(f, 'Kararı yaz (10 adet)');
+    expect(await within(await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30')).findByText(/10 serbest\. Operasyon açık kaldı: katılacak parça bekleniyor\./)).toBeTruthy();
   });
 
   it('süzülmüş listede yalnız görünen işler sıradadır', async () => {

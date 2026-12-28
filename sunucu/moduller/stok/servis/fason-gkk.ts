@@ -66,6 +66,14 @@ const redDonenAdedi = async (db: Db, uretimEmriId: number, opNo: number, isEmriI
 // 5170: durum ve özet dönüş planını birkaç kez kurar; rota ve emir çağrı süresince bir kez okunur. İkisi de yazmaz.
 interface FasonGkkDurumu { bekleyenAdet: number | null; kabulAdet: number; redAdet: number }
 export const fasonGkkDurumu = (db: Db, isEmriId: number): Promise<FasonGkkDurumu> => cozumKapsaminda(db, () => gkkDurumu(db, isEmriId));
+// Dönenin hepsine karar verildi mi. Tablo her satırda sorar: bir parçadan çok bekleyen varsa dönüş planı okunmaz, azı küsurat olabilir.
+export async function fasonKarariBittiMi(db: Db, a: { isEmriId: number; uretimEmriId: number; opNo: number; donen: number }): Promise<boolean> {
+  const anahtarlar = await sorgular.fasonGkkAnahtarlari(db, a.uretimEmriId, a.opNo);
+  const bekleyen = anahtarlar.reduce((t, x) => t + fasonGkkBekleyeni(x.giren, x.kararlanan, x.bakiye), 0n);
+  if (bekleyen === 0n) return true;
+  if (bekleyen * BigInt(a.donen) >= anahtarlar.reduce((t, x) => t + binde(x.giren), 0n)) return false;
+  return (await fasonGkkDurumu(db, a.isEmriId)).bekleyenAdet === 0;
+}
 async function gkkDurumu(db: Db, isEmriId: number): Promise<FasonGkkDurumu> {
   const is = await isEmriOzeti(db, isEmriId);
   if (is === null || !is.fason) return { bekleyenAdet: null, kabulAdet: 0, redAdet: 0 };
@@ -83,30 +91,34 @@ const saglamToplami = async (db: Db, uretimEmriId: number, opNo: number, anahtar
   anahtarlar.reduce((t, x) => t + binde(x.kabullenen), binde(await sorgular.fasonNcrSerbesti(db, uretimEmriId, opNo)));
 
 // 4825: red dönüş ya da uygunsuzluk kararı adımın hesabını değiştirdi: karar bekleyen kalmadıysa adım son GKK kararındaki gibi kapanır, adımın
-// sağlamı yeniden yazılır. GKK'sız dönüşte sağlam, dönenden red bölüm düşülerek yazılır. Kapanmış adım değişmez.
-export async function fasonDonusunuIsle(db: Db, kisiId: number, isEmriId: number): Promise<void> {
+// sağlamı yeniden yazılır. GKK'sız dönüşte sağlam, dönenden red bölüm düşülerek yazılır. Kapanmış adım değişmez. Döner: son karara karşın
+// adımın açık kalma nedeni.
+export async function fasonDonusunuIsle(db: Db, kisiId: number, isEmriId: number): Promise<string | null> {
   const is = await isEmriOzeti(db, isEmriId);
-  if (is === null || !is.fason || !(await fasonKarariAcikMi(db, isEmriId))) return;
+  if (is === null || !is.fason || !(await fasonKarariAcikMi(db, isEmriId))) return null;
   if ((await fasonYoluOku(db, is.uretimEmriId, isEmriId)).malKabul === 'adet-hasar') {
     const red = await redDonenAdedi(db, is.uretimEmriId, is.opNo, isEmriId) ?? 0;
-    if (red === 0) return;
+    if (red === 0) return null;
     const serbest = fasonAdedi(binde(await sorgular.fasonNcrSerbesti(db, is.uretimEmriId, is.opNo)), await fasonDonusMiktari(db, isEmriId, FASON_OLCEK)) ?? 0;
     await fasonSaglaminiYaz(db, isEmriId, red - serbest);
-    return;
+    return null;
   }
   const d = await fasonGkkDurumu(db, isEmriId);
-  if (d.bekleyenAdet === null) return;
+  if (d.bekleyenAdet === null) return null;
   // Arkasında ayrı GKK adımı olan fasonda karar bekleyen kalmasa da GKK adımını fasonun tamamlanması kapatır.
-  if (is.durum !== 'tamam' && !(await karantinaGkkAdimiMi(db, isEmriId))) return;
-  await fasonGkkKarariniIsle(db, kisiId, isEmriId, { saglamToplam: d.kabulAdet, bekleyen: d.bekleyenAdet });
+  if (is.durum !== 'tamam' && !(await karantinaGkkAdimiMi(db, isEmriId))) return null;
+  const { acikKaldi } = await fasonGkkKarariniIsle(db, kisiId, isEmriId, { saglamToplam: d.kabulAdet, bekleyen: d.bekleyenAdet });
   if (d.bekleyenAdet === 0) await bildirimKapat(db, { tur: FASON_GKK_GOREVI, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo), karar: { sonuc: 'kapandi', kisiId } });
+  return acikKaldi;
 }
+export const fasonAcikKaldi = (neden: string): string => `Fason adımı açık kaldı: ${neden}`;
 // Gidiş kalite kararından sonra düzeltilip dışarıda parça kalmadıysa adım, sıra tersken karar anında olduğu gibi kendiliğinden biter.
 // Bitişin reddi düzeltmeyi düşürmez: adım açık kalır, nedeni uyarıdır.
 export async function fasonGidisiDuzeltilinceBitir(db: Db, olay: { isEmriId: number; kisiId: number; kararVar: boolean; uyarilar: string[] }): Promise<void> {
   if (!olay.kararVar || !(await karantinaGkkAdimiMi(db, olay.isEmriId))) return;
   const r = await kayitNoktasi(db, () => fasonDonusunuIsle(db, olay.kisiId, olay.isEmriId));
-  if (!r.tamam) olay.uyarilar.push(`Fason adımı açık kaldı: ${r.hata.message}`);
+  const neden = r.tamam ? r.deger : r.hata.message;
+  if (neden !== null) olay.uyarilar.push(fasonAcikKaldi(neden));
 }
 // 4825: partilerin karantinaya döndüğü, hesabı açık fason adımları.
 export async function partilerinFasonAdimlari(db: Db, partiIdler: readonly number[]): Promise<number[]> {

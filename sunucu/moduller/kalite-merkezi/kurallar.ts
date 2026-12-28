@@ -342,6 +342,14 @@ export function kapananFormReddi(koleksiyon: string, onceki: Record<string, unkn
   const f = koleksiyon === 'frm' && metin(onceki?.kod) !== kod ? kapananForm(kod) : null;
   return f === null ? null : kapananFormMetni(kod, f);
 }
+// 5412: eski ürün durum etiketinin içeriği kapalıdır; onay, iade, arşiv ve yazma damgası sürer. Kod, tasarım metni ve sonuç da içeriktir:
+// biri değişirse aynı değerler başka durum olarak okunur.
+const DURUM_ETIKETI_KODU = 'KF-19';
+const DURUM_ETIKETI_SERBEST: ReadonlySet<string> = new Set(['_id', 'durum', 'onayNot', ...SUNUCU_FORM_ALANLARI, ARSIV_ALANI, 'guncelleme']);
+const durumEtiketiIcerigi = (g: Record<string, unknown>): string =>
+  JSON.stringify(sirali(Object.fromEntries(Object.entries(g).filter(([k, d]) => d !== undefined && !DURUM_ETIKETI_SERBEST.has(k)))));
+export const durumEtiketiReddi = (koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): boolean =>
+  koleksiyon === 'frm' && onceki !== null && metin(onceki.kod) === DURUM_ETIKETI_KODU && durumEtiketiIcerigi(onceki) !== durumEtiketiIcerigi(govde);
 export const CIHAZ_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'dev';
 export const GECERSIZ_CIHAZ_ALANI = 'cihaz';
 

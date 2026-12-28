@@ -32,7 +32,7 @@ export async function kaynakSatirlari(db: Db, lotId: number, konumId: number | n
 }
 
 // Kalemler hedef lotun kendi partisine aynı yer ve statüde geçer; hedef kalite verilmezse kaynağınki kalır.
-export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kalemler: readonly PayKalemi[], hedefKalite?: KaliteDurumu): Promise<void> {
+export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kalemler: readonly PayKalemi[], ek: { hedefKalite?: KaliteDurumu; payKendi?: number } = {}): Promise<void> {
   await siraliKilitle(db, ...kalemler.map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
   const partiler = new Map<number, number>((await sorgular.lotPartileri(db, hedef.id)).map((p) => [p.malzemeId, p.partiId]));
   for (const t of kalemler) {
@@ -42,7 +42,7 @@ export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kaleml
     partiler.set(t.malzemeId, hedefParti);
     await lotaDevret(db, kisiId, {
       malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti, miktar: bindenMetin(t.miktar), uretimEmriId: hedef.uretimEmriId, lotNo: hedef.lotNo,
-      statuId: t.statuId, kalite: t.kalite, ...(hedefKalite === undefined ? {} : { hedefKalite }),
+      statuId: t.statuId, kalite: t.kalite, ...ek,
     });
   }
 }
@@ -66,14 +66,15 @@ export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: num
 
 // Hatalı ayrılırken. Pay yoksa kayıt durmaz: -H stoksuz doğar, neden söylenir ve iz kalır; karar o parçada bugünkü yoldan yürür.
 export async function payAyir(
-  db: Db, g: { kisiId: number; uretimEmriId: number; isEmriId: number; istasyonId: number; adet: number; hataliKaydiId: number | null }, kaynak: { id: number; lotNo: string }, hatali: LotUcu,
+  db: Db, g: { kisiId: number; uretimEmriId: number; isEmriId: number; istasyonId: number; adet: number; hataliKaydiId: number | null; hedefEmirId?: number }, kaynak: { id: number; lotNo: string }, hatali: LotUcu,
 ): Promise<string | null> {
   const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
   if (konumId === null) return null;
   const pay = await girdiPayi(db, { kaynakId: kaynak.id, uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, adet: g.adet, konumId });
   if (pay === null) return null;
   if ('kalemler' in pay) {
-    await payiLotaTasi(db, g.kisiId, hatali, pay.kalemler, 'karar_bekliyor');
+    // Ayrılan parça artık hatalının işinindir (5247).
+    await payiLotaTasi(db, g.kisiId, hatali, pay.kalemler, { hedefKalite: 'karar_bekliyor', ...(g.hedefEmirId === undefined ? {} : { payKendi: g.hedefEmirId }) });
     return null;
   }
   await denetimYaz(db, {

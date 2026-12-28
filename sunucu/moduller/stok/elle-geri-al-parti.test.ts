@@ -218,9 +218,9 @@ describe('5070 dağıtılmış işte sayılmış elle malzemenin geri alınması
       await say(k.id, 9);
       await dagit(k.id, [5, 4]);
       await o().sahip.tx(async (db) => {
-        await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+        await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
         await db.sorgu('UPDATE stok_hareketi SET miktar = 30 WHERE id = $1', [h]);
-        await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+        await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
       });
       tamam(await geriAl(i));
       uyar(await duzelt(h, '29'), /geri alınamaz/);

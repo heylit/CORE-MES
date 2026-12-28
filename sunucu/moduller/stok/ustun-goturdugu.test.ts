@@ -40,10 +40,10 @@ for (const bolum of ['ilk', 'orta', 'son'] as const) describe(`stok: üst işin 
 
   // Kolun taşıdığı, düzeltmeden önce olabildiği gibi üstün adına yazılır.
   const usteYaz = async (e: Emir, kol: number): Promise<void> => {
-    for (const t of ['stok_hareketi', 'stok_teslim']) {
-      await o().sahip.sorgu(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
+    for (const [t, tetik] of [['stok_hareketi', 'stok_hareketi_degismez'], ['stok_teslim', 'USER']] as const) {
+      await o().sahip.sorgu(`ALTER TABLE ${t} DISABLE TRIGGER ${tetik}`);
       await o().sahip.sorgu(`UPDATE ${t} SET uretim_emri_id = $1 WHERE uretim_emri_id = $2`, [e.id, kol]);
-      await o().sahip.sorgu(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
+      await o().sahip.sorgu(`ALTER TABLE ${t} ENABLE TRIGGER ${tetik}`);
     }
   };
   if (bolum === 'ilk') {

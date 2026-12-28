@@ -206,7 +206,7 @@ export async function sepetteDogur(
 // D5: bölmede statü ve kalite korunur (verilmezse hazırlıktaki gibi statüsüz, serbest).
 export async function lotaDevret(db: Db, kisiId: number, d: ({ lotNo: string } | { aciklama: string }) & {
   malzemeId: number; konumId: number; hedefKonumId?: number; kaynakParti: number; hedefParti: number; miktar: string; uretimEmriId: number; statuId?: number | null;
-  kalite?: KaliteDurumu; hedefKalite?: KaliteDurumu;
+  kalite?: KaliteDurumu; hedefKalite?: KaliteDurumu; payBagla?: true; payKendi?: number;
 }): Promise<number> {
   const statuId = d.statuId ?? null;
   const hedefKonumId = d.hedefKonumId ?? d.konumId;
@@ -220,6 +220,7 @@ export async function lotaDevret(db: Db, kisiId: number, d: ({ lotNo: string } |
     tur: 'transfer', malzemeId: d.malzemeId, miktar: d.miktar, kisiId, partiId: d.kaynakParti, partiSecimi: 'kisi', ...(d.hedefParti === d.kaynakParti ? {} : { hedefPartiId: d.hedefParti }),
     kaynakKonumId: d.konumId, hedefKonumId, uretimEmriId: d.uretimEmriId, aciklama: 'aciklama' in d ? d.aciklama : `Üretim lotu ${d.lotNo}`,
     ...(d.kalite === undefined ? {} : { kaynakStatuId: statuId, hedefStatuId: statuId, kaynakKaliteDurumu: kalite, hedefKaliteDurumu: hedefKalite }),
+    ...(d.payBagla === true ? { payBagla: true } : {}), ...(d.payKendi === undefined ? {} : { payKendi: d.payKendi }),
   }));
   const fark = binde(d.miktar);
   await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti, statuId, kaliteDurumu: kalite, fark: -fark });
@@ -362,6 +363,7 @@ export interface KarantinaIstegi {
   // D5d: hatalı lotu doğduğu kayda bağlanır (kalite kararı onu bu bağla bulur). Üretim emirleri her zaman verir.
   hataliKaydiId?: number;
   lotSorulur?: boolean;
+  hedefEmirId?: number;
 }
 export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: LotOzeti | null; saglam: LotOzeti | null; uyari: string | null }> {
   const yok = { lot: null, saglam: null, uyari: null };
@@ -1125,7 +1127,7 @@ export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedef
   const id = await sorgular.cocukLotAc(db, { ustId: d.ham.id, kokId: on.kokId, ek: ek.ek, lotNo, kisiId, adet: d.adet, uretimEmriId: hedefId });
   for (const k of kaynaklar) {
     const yeniParti = await sorgular.lotPartisiAc(db, { malzemeId: k.malzemeId, uretimEmriId: hedefId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, k.malzemeId) });
-    await lotaDevret(db, kisiId, { malzemeId: k.malzemeId, konumId: k.konumId, kaynakParti: k.partiId, hedefParti: yeniParti, miktar: bindenMetin(k.miktar), uretimEmriId: hedefId, lotNo, statuId: k.statuId, kalite: k.kalite });
+    await lotaDevret(db, kisiId, { malzemeId: k.malzemeId, konumId: k.konumId, kaynakParti: k.partiId, hedefParti: yeniParti, miktar: bindenMetin(k.miktar), uretimEmriId: hedefId, lotNo, statuId: k.statuId, kalite: k.kalite, payBagla: true });
   }
   for (const k of statululer) {
     await rezerveDegistir(db, { malzemeId: k.malzemeId, statuId: k.statuId, uretimEmriId: hedefId, fark: k.miktar });

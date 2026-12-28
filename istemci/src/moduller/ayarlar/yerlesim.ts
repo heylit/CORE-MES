@@ -74,7 +74,7 @@ export const BOLUMLER: readonly Bolum[] = [
   ] },
   { anahtar: 'stok', ad: 'Stok ve malzeme', simge: 'box', grup: 'İş kuralları', aciklama: 'Lot, sayım, raf ve etiket kuralları; malzeme kataloğunun tanımları.', konular: [
     { anahtar: 'lot', ad: 'Lot ve teslim', sozcukler: 'parti malzeme kartı refakat yolda', ayarlar: ['stok.uretim-lotu-akisi', 'stok.recete-disi-lot', 'stok.yolda-suresi-dk', 'etiket-merkezi.ilk-teslimde-refakat-karti'] },
-    { anahtar: 'sayim', ad: 'Sayım', sozcukler: 'envanter açılış sayımı fark gece', ayarlar: ['stok.acilis-sayimi-baski', 'stok.gece-is-karsilastirmasi'] },
+    { anahtar: 'sayim', ad: 'Sayım', sozcukler: 'envanter açılış sayımı fark gece', ayarlar: ['stok.acilis-sayimi-baski', 'stok.gece-is-karsilastirmasi', 'stok.parca-sahibi'] },
     { anahtar: 'raf', ad: 'Raf kodlama ve harita', sozcukler: 'göz adres depo kroki yerleşim', ayarlar: ['atolye.kroki-saydamligi'], ekran: 'stok', paneldeki: ['atolye.raf-kodlama'] },
     { anahtar: 'malzeme-katalogu', ad: 'Malzeme kataloğu', sozcukler: 'kalite birim özellik logo karşılığı', ekran: 'malzemeler' },
     { anahtar: 'ham-olcu', ad: '3D Atölyesi ölçü önerisi', sozcukler: 'ham malzeme matkap diş işleme payı', ayarlar: ['geometri.ham-payi-mm', 'geometri.dis-matkap-tablosu'] },

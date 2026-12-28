@@ -704,11 +704,11 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       const karar = (adet: number, sonuc: string) => istek<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(isEmriIdleri[1])}/karar`, { [sonuc]: adet });
       const ilk = await karar(3, 'serbest');
       assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
-      assert.deepEqual(ilk.govde, { bekleyenAdet: 1, adimKapandi: false });
+      assert.deepEqual(ilk.govde, { bekleyenAdet: 1, adimKapandi: false, acikKaldi: null });
       assert.match(await fasonMaddesi(), /^eksik \| karantinada GKK kararı bekleyen: SF-DNM-\d+ 2\.5$/);
       assert.equal((await karar(2, 'red')).durum, 400, 'bekleyeni aşan karar verilmez');
       const son = await karar(1, 'red');
-      assert.deepEqual(son.govde, { bekleyenAdet: 0, adimKapandi: true });
+      assert.deepEqual(son.govde, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
       assert.equal(await fasonMaddesi(), 'tamam | Firmada ve karar bekleyen parça yok', '3982: karar verilince madde kapanır');
       assert.deepEqual([await hmBakiye(krn, s20), await hmBakiye(await yer('KABUL'), s20)], [2.5, 7.5], 'serbest mal kabul alanına, red karantinada');
       const gkkAdimi = await o().sahip.tek<{ durum: string; s: number }>(
@@ -842,7 +842,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       const haber = await o().vt.sorgu<{ id: string }>("SELECT govde->>'id' AS id FROM arkon_ileti WHERE id > $1 AND govde->>'store' = 'pkgs'", [sonIleti]);
       assert.ok(haber.some((h) => h.id === `tmi-ie-${String(isEmriIdleri[2])}`), '4732: sonraki adımın açık terminali hedefini yeniler');
       const karar = await istek<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(isEmriIdleri[1])}/karar`, { serbest: 4 });
-      assert.deepEqual(karar.govde, { bekleyenAdet: 0, adimKapandi: true }, JSON.stringify(karar.govde));
+      assert.deepEqual(karar.govde, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null }, JSON.stringify(karar.govde));
       assert.deepEqual([await hmBakiye(await yer('KABUL'), s10), await hmBakiye(await yer('KABUL'), null)], [10, 0], 'serbest bırakılan parça statüsünü korur');
       assert.equal((await terminal(id, 'baslat')).durum, 200);
       const red = await terminal(id, 'sayim', { tur: 'saglam', adet: 4 });
@@ -1604,9 +1604,9 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const asan = await istek('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(e.fasonIsEmriId)}/karar`, { serbest: 4, red: 6 });
     assert.equal(asan.durum, 400, 'üç sonucun toplamı bekleyeni aşarsa karar bütünüyle reddedilir');
     assert.equal(await kaliteli(krn, e.id, 'karar_bekliyor'), 9, 'reddedilen kararın ilk sonucu da yazılmaz');
-    assert.deepEqual((await karar(4, 'serbest')).govde, { bekleyenAdet: 5, adimKapandi: false });
-    assert.deepEqual((await karar(3, 'serbest')).govde, { bekleyenAdet: 2, adimKapandi: false });
-    assert.deepEqual((await karar(2, 'red')).govde, { bekleyenAdet: 0, adimKapandi: true });
+    assert.deepEqual((await karar(4, 'serbest')).govde, { bekleyenAdet: 5, adimKapandi: false, acikKaldi: null });
+    assert.deepEqual((await karar(3, 'serbest')).govde, { bekleyenAdet: 2, adimKapandi: false, acikKaldi: null });
+    assert.deepEqual((await karar(2, 'red')).govde, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
     assert.equal((await karar(1, 'red')).durum, 409, 'bekleyen kalmadı');
     const kabulKonumu = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
     assert.deepEqual([await kaliteli(kabulKonumu, e.id, 'serbest'), await kaliteli(krn, e.id, 'red'), await kaliteli(krn, e.id, 'karar_bekliyor')], [7, 2, 0]);
@@ -1698,7 +1698,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const sip = await hizmetSiparisi(f.firmaId);
     assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 9, e.fasonIsEmriId)).durum, 200);
     const r = await istek<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(e.fasonIsEmriId)}/karar`, { serbest: 7, red: 2 });
-    assert.deepEqual(r.govde, { bekleyenAdet: 0, adimKapandi: false }, 'fason adımı açıkken GKK adımı kapanmaz');
+    assert.deepEqual(r.govde, { bekleyenAdet: 0, adimKapandi: false, acikKaldi: null }, 'fason adımı açıkken GKK adımı kapanmaz');
     const adimlar = async () => (await o().sahip.sorgu<{ op: number; durum: string; s: number | null }>(
       'SELECT op_no AS op, durum, saglam_adet AS s FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.id])).map((a) => [a.op, a.durum, a.s]);
     assert.deepEqual((await adimlar())[2], [25, 'calisiyor', null]);
@@ -1718,7 +1718,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const liste = await istek<KmGirisBekleyenCevabi>('kalite', 'GET', '/kalite-merkezi/giris/bekleyenler');
     assert.deepEqual(liste.govde.fason.filter((x) => x.uretimEmriId === e.id).map((x) => [x.bekleyenAdet, x.gkkAdimi]), [[9, false]], 'eski dönüş listeye kendiliğinden düşer');
     const r = await istek<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(e.fasonIsEmriId)}/karar`, { sartli: 9, not: 'ORN- şart' });
-    assert.deepEqual(r.govde, { bekleyenAdet: 0, adimKapandi: false });
+    assert.deepEqual(r.govde, { bekleyenAdet: 0, adimKapandi: false, acikKaldi: null });
     const kabulKonumu = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
     assert.equal(await kaliteli(kabulKonumu, e.id, 'sartli'), 9);
   });
