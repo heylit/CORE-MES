@@ -109,6 +109,10 @@ function baskaIseGiden(v: OrnekVeri, not: string | null, geri = false): void {
   yaz(v, 'stok_bakiye', 1, { miktar: 7.5 });
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: geri ? 3 : 4, parti_id: 1, statu_id: null, kalite_durumu: S, miktar: 2.5 });
 }
+function ikinciGonderim(v: OrnekVeri, gonderim: string): void {
+  yaz(v, 'stok_teslim', 4, { gonderim: '2026-01-07T08:00:00Z' });
+  ekle(v, 'stok_teslim', { id: 5, no: 'TS-5', malzeme_id: 4, miktar: 2, istek_id: 4, kaynak_konum_id: 2, kalite_durumu: S, durum: 'yolda', gonderim });
+}
 // Aynı istasyonda aynı hammaddenin ikinci lotu; emir null ise kimsenin değildir.
 function tornadaIkinciLot(v: OrnekVeri, miktar: number, emir: number | null): void {
   ekle(v, 'stok_parti', { id: 3, malzeme_id: 1, lot_no: 'L3' });
@@ -1312,8 +1316,13 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   },
   {
     ad: 'K22: aynı isteği iki depocu ayrı ayrı gönderdi',
-    boz(v) { ekle(v, 'stok_teslim', { id: 5, no: 'TS-5', malzeme_id: 4, miktar: 2, istek_id: 4, kaynak_konum_id: 2, kalite_durumu: 'serbest', durum: 'yolda' }); },
-    yanan: { K22: [b('istek MI-4', 'gönderilen istenene varınca yenisi çıkmaz: istenen 2', 'son teslimden önce 2 gitmiş')] },
+    boz(v) { ikinciGonderim(v, '2026-01-07T08:00:01Z'); },
+    yanan: { K22: [b('istek MI-4', 'gönderilen istenene varınca yenisi çıkmaz: istenen 2', 'son gönderimden önce 2 gitmiş')] },
+  },
+  {
+    ad: 'depocu aynı isteğe arabasındaki iki lotu birlikte gönderdi; fazlası notlanır, ihlal değildir (1413)',
+    boz(v) { ikinciGonderim(v, '2026-01-07T08:00:00Z'); },
+    yanan: {},
   },
   {
     ad: 'K22: istek tek seferde fazlasıyla gönderildi; emri biten isteğin kalanı aranmaz',
