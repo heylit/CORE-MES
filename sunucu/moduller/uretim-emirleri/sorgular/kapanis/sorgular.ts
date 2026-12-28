@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirTuru, HataliKarari, KapanislarSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ASLI, REWORKUN_TEKRARI } from '../akis/sorgular.ts';
+import { ASLI, KATILDIGI_YERDE_IS_YOK, REWORKUN_TEKRARI } from '../akis/sorgular.ts';
 import type { BekleyenHatali } from '../../kurallar.ts';
 import { ACIK_HATALI_KOLLAR, ARAMA, HATALI_KOLU, ISO, KAPALI, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 
@@ -807,9 +807,9 @@ export const operasyonuSayanKollar = async (db: Db, emirId: number, opNo: number
     ORDER BY k.id`, [emirId, opNo])).map((x) => x.no);
 // Emirden ayrılıp rotanın kalanını kendisi yapan hatalı kollardan, bu operasyonu bitirmemiş olanların numaraları.
 export const operasyonuBekleyenKollar = async (db: Db, emirId: number, opNo: number): Promise<string[]> => (await db.sorgu<{ no: string }>(
-  `SELECT k.emir_no AS no FROM (${ACIK_HATALI_KOLLAR}) x JOIN uretim_emri k ON k.id = x.kol
-    WHERE x.emir = $1 AND k.birlesme_op_no IS NULL AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = k.id AND i.op_no = $2 AND i.durum <> 'tamam')
-    ORDER BY k.id`, [emirId, opNo])).map((x) => x.no);
+  `SELECT kolu.emir_no AS no FROM (${ACIK_HATALI_KOLLAR}) x JOIN uretim_emri kolu ON kolu.id = x.kol
+    WHERE x.emir = $1 AND ${KATILDIGI_YERDE_IS_YOK('kolu.id')} AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = kolu.id AND i.op_no = $2 AND i.durum <> 'tamam')
+    ORDER BY kolu.id`, [emirId, opNo])).map((x) => x.no);
 // Emrin sonuçlanmasını bekleyen üst emirler (ACIK_HATALI_KOLLAR ile aynı kural), en üstten aşağı: aradaki kollardan biri hatalı parçanındır.
 export const bekleyenUstler = async (db: Db, id: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `WITH RECURSIVE a(id, hatali, n) AS (

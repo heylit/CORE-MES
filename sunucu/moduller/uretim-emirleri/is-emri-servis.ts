@@ -3530,6 +3530,20 @@ export async function birlesmeyiKaydir(db: Db, emirId: number, isEmri: IsEmriSat
   await birlesmeyiYaz(db, emirId, isEmri.opNo, kayma, kisiId);
   return null;
 }
+// Hatalı adımın arkasına kalite adımı girmeden önce sorulur. Hatalı adım emrin son adımıysa emir kalite adımıyla sürer: bekleyen kol son adımı
+// kendisi yapar, birleşmesi yeni kalite adımına geçer (5096). Dönen işlev kalite adımı konunca çağrılır.
+export async function birlesmeyiKararaKaydir(db: Db, emirId: number, isEmri: IsEmriSatiri, kisiId: number): Promise<(kaliteIsEmriId: number) => Promise<void>> {
+  const e = await s.ustEmirBul(db, emirId);
+  if (e !== null) await katilacagiYeriDuzelt(db, e, kisiId);
+  await kararAdimindakiKollariTasi(db, emirId, kisiId);
+  const { kayma } = await birlesmeBitisi(db, emirId, isEmri);
+  if (kayma !== null && kayma.hedef !== null) await birlesmeyiYaz(db, emirId, isEmri.opNo, kayma, kisiId);
+  return async (kaliteIsEmriId) => {
+    if (kayma === null || kayma.hedef !== null) return;
+    const adimlar = await s.isEmirleriGetir(db, [emirId]);
+    await birlesmeyiYaz(db, emirId, isEmri.opNo, { ...kayma, adimlar, hedef: adimlar.find((i) => i.id === kaliteIsEmriId) ?? null }, kisiId);
+  };
+}
 async function birlesmeyiYaz(
   db: Db, emirId: number, eskiOpNo: number, kayma: { kolIdleri: readonly number[]; hedef: IsEmriSatiri | null; kopya: IsEmriSatiri[]; adimlar: readonly IsEmriSatiri[] }, kisiId: number,
 ): Promise<void> {
@@ -3541,7 +3555,7 @@ async function birlesmeyiYaz(
     // Kopyanın üstteki öncülü kolda aynı OP'nin adımıdır (rework tekrarı); kolda yoksa kolun son adımı.
     const oncul = new Map([...opNo].flatMap(([id, op]) => { const a = kendi.find((i) => i.opNo === op) ?? kendi.at(-1); return a === undefined ? [] : [[id, a.id] as const]; }));
     // Son adımı kolda da bulunan parça (rework tekrarı) onu zaten yapacaktır; ikinci kopya açılmaz.
-    const kopya = kayma.hedef === null ? kayma.kopya.filter((i) => !kendi.some((k) => k.opNo === i.opNo)) : kayma.kopya;
+    const kopya = kayma.kopya.filter((i) => !kendi.some((k) => k.opNo === i.opNo));
     await adimlariKopyala(db, kisiId, kolId, kopya, (kendi.at(-1)?.sira ?? 0) + 1, 'atama', oncul);
     if ((await s.birlesmePlaniYaz(db, kolId, kayma.hedef?.opNo ?? null, kol.surum)) === null) throw eskiSurum();
     // 5058: parça bu adımları kendi kolunda yapacak; malzemeleri de kola geçer ("Ayrı ilerler"deki gibi, 5022).

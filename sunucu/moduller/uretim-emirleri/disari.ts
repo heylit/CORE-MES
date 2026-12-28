@@ -40,6 +40,7 @@ import { kapanisCozucusuKaydet } from './kapanis.ts';
 import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
+export { birlesmeyleSonuclandi, iptalleSonuclandi } from './is-olayi-bildirimi.ts';
 import {
   type CalisilanMakine,
   calisilanMakineleriGetir,

@@ -11,7 +11,7 @@ type Karar = 'kabul' | 'sartli_kabul' | 'rework' | 'hurda';
 // Her kanal kendi dosyasında koşar.
 export function sonAdimAcikTestleri(kanal: 'ret' | 'terminal'): void {
   describe(`5439 son adım hatalıyı beklemeden biter, ${kanal} kanalı (gerçek PostgreSQL)`, () => {
-    const { basla, bitir, denkMi, hataliylaBitir, kalaniSay, kanalSec, karar, kim, kur, o, say, sayimYaz, stok, toplam, tx, verildi } = hataliElleOrtami(`stok_hatali_son_acik_${kanal}`);
+    const { basla, bitir, denkMi, hataliylaBitir, hataliylaKolsuz, kalaniSay, kanalSec, karar, kim, kur, o, say, sayimYaz, stok, toplam, tx, verildi } = hataliElleOrtami(`stok_hatali_son_acik_${kanal}`);
     type Is = Awaited<ReturnType<typeof kur>>;
     const durum = async (e: number): Promise<{ durum: string; saglam: number }> => (await o().sahip.tek('SELECT durum, saglam_adet AS saglam FROM uretim_emri WHERE id = $1', [e]))!;
     const rezerve = async (malzemeId: number): Promise<Record<string, number>> => Object.fromEntries((await o().sahip.sorgu<{ e: number; m: number }>(
@@ -21,6 +21,7 @@ export function sonAdimAcikTestleri(kanal: 'ret' | 'terminal'): void {
       for (let i = 0; i < kalanAdim; i += 1) await say(x.id, adet);
       assert.deepEqual(await durum(x.id), { durum: 'bitti', saglam: adet });
     };
+    const adimlari = (e: number) => o().sahip.sorgu<{ op: number }>("SELECT op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor' ORDER BY sira", [e]);
     const kolBitir = async (h: Ayrilan, k: Karar, adet: number): Promise<number> => {
       await karar(h, k);
       if (k === 'hurda') return 0;
@@ -93,6 +94,24 @@ export function sonAdimAcikTestleri(kanal: 'ret' | 'terminal'): void {
       await kolBitir(h, 'kabul', 2);
       await denkMi(x);
       await denkMi(x, 0, x.ikinci);
+    });
+
+    test('iş bitmişken bir kolun parçası son adımda ve tekrarında yeniden hatalı çıkar; öteki kol bekler, malzemenin bir kısmı elle verilmiş', async () => {
+      for (const elle of ['5', '10', '30']) for (const k of ['kabul', 'rework', 'hurda'] as const) {
+        const x = await kur({ ikinciOp: 30 });
+        await verildi(x, elle);
+        const [a, b] = await hataliylaBitir(x.id, 1, 4, 4) as [Ayrilan, Ayrilan];
+        await saglamlariBitir(x, 1, 2);
+        await karar(a, 'kabul');
+        while ((await adimlari(a.kol)).length > 1) await say(a.kol, 4);
+        const sonda = await hataliylaKolsuz(a.kol, 4);
+        await karar(sonda, 'rework');
+        await say(a.kol, 4);
+        const [ic] = await hataliylaBitir(a.kol, 1, 3) as [Ayrilan];
+        const donen = 1 + await kolBitir(ic, k, 3) + await kolBitir(b, 'kabul', 4);
+        await denkMi(x);
+        await denkMi(x, 18 - (1 + donen) * 2, x.ikinci);
+      }
     });
 
     test('karar son adım sayılırken gelir; son adımın sayımı azaltılıp yeniden yazılır', async () => {
