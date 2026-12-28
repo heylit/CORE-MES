@@ -12,7 +12,7 @@ import type {
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -286,7 +286,8 @@ export async function durumVeEmirler(
   const fasonFirmalari = rotaOkur ? await firmaAra(db, { metin: '', sinir: FASON_ARAMA_SINIRI, fason: true }) : null;
   const adimYerleri = rotaOkur ? await turdekiAktifKonumlar(db, ADIM_YERI_TURLERI) : null;
   const emirDilimleri = emirOkur ? await beslemeEkle(db, await fasonSiparisEkle(db, await fasonTahminiEkle(db, await emirDilimi(db, emirSecimi)), yetkiliMi(kullanici, SATIN_ALMA_OKUMA))) : null;
-  const kapanislar = emirDilimleri === null ? null : await kapanisSonuclari(db, emirDilimleri.filter((e) => e.durum === 'bitti').map((e) => e.id));
+  const bitenIdler = (emirDilimleri ?? []).filter((e) => e.durum === 'bitti').map((e) => e.id);
+  const kapanislar = await kapanisSonuclari(db, bitenIdler), bekleyenler = await bekleyenHatalilar(db, bitenIdler);
   const adimAdetleri = emirOkur ? adimAdetleriCevir(await planlanacakIsEmirleri(db, { taslakDahil: true })) : null;
 
   const ayarHaritasi = new Map(ayarlar.map((a) => [a.istasyonId, a]));
@@ -319,7 +320,7 @@ export async function durumVeEmirler(
     fasonFirms: fasonFirmalari === null ? null : fasonFirmalari.map((f) => ({ id: String(f.id), code: f.kod, name: f.ad })),
     adimYerleri: adimYerleri === null ? null : adimYerleri.map((k) => ({ id: String(k.id), code: k.kod, name: k.ad, tur: k.tur })),
     cal: { shifts: vardiyalar.filter((v) => v.aktif).map(vardiyaCevir), holidays: tatilTarihleri(gunler) },
-    emirler: emirDilimleri === null ? null : emirleriCevir(emirDilimleri, kapanislar ?? undefined),
+    emirler: emirDilimleri === null ? null : emirleriCevir(emirDilimleri, kapanislar, bekleyenler),
     adimAdetleri,
     maliyet,
     statuses: await sorgular.statuTanimlari(db),

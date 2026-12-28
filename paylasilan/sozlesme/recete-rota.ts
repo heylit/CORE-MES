@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI, KONTROL_BEKLEME_EN_COK_GUN } from '../fason-kontrol.ts';
 import { ILK_PARCA_SECIMLERI } from './rota.ts';
 import { GORUNEN_TALEP_DURUMLARI } from './satin-alma.ts';
+import { bekleyenHataliSemasi } from './uretim-emirleri.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 // Reçete ve Rota Motoru prototipi TMI içinde değiştirilmeden çalışır. Prototip durumunu tarayıcının yerel deposunda tutar (ana
@@ -282,6 +283,8 @@ export const durumEmirSemasi = z.object({
   status: z.enum(DURUM_EMIR_DURUMLARI),
   // Onaylı kapanışın sonucu (1082 a): yalnız kalite ve müdür onayından sonra dolu; bitmiş ama onaylanmamış emirde null ("Üretimi bitti").
   kapanisSonucu: z.enum(['tamamlandi', 'saglamsiz']).nullable().optional(),
+  // 5439: bitmiş emrin sonucu belli olmamış hatalı parçaları; yoksa alan gelmez. Emir hepsi sonuçlanana kadar tamamlanmış sayılmaz.
+  bekleyenHatali: bekleyenHataliSemasi.optional(),
   // 3050 a: emir bekletilmişse nedeninin adı ("Malzeme bekleniyor"); bekletme durum değil işarettir. Bekleyen olmayan emirde alan yok.
   bekletme: z.string().optional(),
   // 4282: partilere dağıtılmış ana emir (üst kayıt): üretmez; ekran adet yerine partilerini gösterir, durumu partilerinden gelir.
