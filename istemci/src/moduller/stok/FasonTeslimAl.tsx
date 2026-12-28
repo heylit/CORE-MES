@@ -34,7 +34,8 @@ export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; 
   const x = birakmalar.find((y) => y.id === secilen) ?? (birakmalar.length === 1 ? birakmalar[0] : undefined);
   const { komut, onayPenceresi } = useStokKomutu(
     ({ id, ...g }: FasonTeslimAlGovdesi & { id: number }) => korumaliPost<FasonTasiCevabi>(`/stok/fason-devirleri/${String(id)}/teslim-al`, g).then((c) => { yazilan.current = c; return c; })
-      .catch((h: unknown) => { setAdet(null); void b.refetch(); throw h; }),
+      // Reddedilince kişinin gördüğü adet durur: kendiliğinden bırakılanın tamamına dönerse ikinci basış görülmeyen parçayı alırdı.
+      .catch((h: unknown) => { setAdet(String(g.alinan)); void b.refetch(); throw h; }),
     null, () => {
       const teslimler = yazilan.current?.teslimler ?? [];
       if (teslimler.length === 0) bildir('uyari', 'Parça alınmadı; nedeniyle kaydedildi, sorumlusu operatör.');
@@ -45,7 +46,7 @@ export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; 
   const okundu = (kod: string) => {
     if (d === undefined) return;
     const l = okutulanBirakmalar(kod, { ...d, birakmalar });
-    if (l.length === 0) { gecmis.bildir(kod, 'hata', 'Bu etiket bu işin bırakılan parçasına ait değil.'); return; }
+    if (l.length === 0) { gecmis.bildir(kod, 'hata', 'Bu işin etiketi değil.'); return; }
     const y = l.length === 1 ? l[0]! : l.find((z) => z.id === x?.id);
     if (y === undefined) { gecmis.bildir(kod, 'uyari', 'Bu etiket birden çok bırakmaya uyuyor; aşağıdan hangisi olduğunu seçip yeniden okutun.'); return; }
     if (y.id !== x?.id) sec(y.id);
@@ -60,6 +61,8 @@ export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; 
   const hedef = alan ?? (onerilen === undefined ? '' : String(onerilen.konumId));
   const hedefAlani = d?.alanlar.find((a) => String(a.konumId) === hedef);
   const okutuldu = x !== undefined && okutulan === x.id;
+  // Adet alanı açılışta ekranın altında kalır; ne kadar ve nasıl alındığını düğme söyler.
+  const soz = alinan === 0 ? 'Alınamadığını kaydet' : alinan === null || fazla ? 'Teslim al' : okutuldu ? `${String(alinan)} adet teslim al` : `${String(alinan)} adedi elle al`;
   const engel = !d ? null
     : birakmalar.length === 0 ? 'Teslim alınacak parça kalmadı; az önce alınmış ya da geri çekilmiş olabilir.'
     : d.alanlar.length === 0 ? 'Teslim alınamaz: Fabrika Haritası’nda çizili sevkiyat alanı yok.' : null;
@@ -68,7 +71,7 @@ export function FasonTeslimAlPenceresi({ isEmriId, kapat }: { isEmriId: number; 
       alt={<Dugme tur="birincil" simge="check" disabled={engel !== null || x === undefined || alinan === null || fazla || hedef === '' || (eksik && neden === '')} yukleniyor={komut.isPending}
         onClick={() => {
           if (x !== undefined && alinan !== null) komut.mutate({ id: x.id, alinan, gorulenKalan: x.adet, neden: eksik ? neden : null, okutuldu, hedefKonumId: Number(hedef), kaynakKimligi });
-        }}>{alinan === 0 ? 'Alınamadığını kaydet' : 'Teslim al'}</Dugme>}>
+        }}>{engel === null ? soz : 'Teslim al'}</Dugme>}>
       {b.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(b.error)} yenile={() => void b.refetch()} />
         : !d ? <DurumKutusu durum="yukleniyor" />
         : (
