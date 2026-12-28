@@ -189,8 +189,18 @@ describe('Bilgisi kayıttan dolan formlar (4877 D5)', () => {
       expect(k.getByText(new RegExp(yer))).toBeTruthy();
     }
     expect((await kart('KF-21')).getByRole('link', { name: YERLER['KF-21'] }).getAttribute('href')).toBe('/proses/kontrol-plani');
-    expect((await kart('KF-19')).queryByRole('link')).toBeNull();
+    const k19 = await kart('KF-19');
+    expect(k19.getByText(/Etiket: Etiket Merkezi/)).toBeTruthy();
+    expect(k19.getByText('Karar: gelen malzemede Giriş kontrolü, hatalı parçada Hatalı parçalar, ötekilerde Uygunsuzluklar')).toBeTruthy();
+    expect(k19.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/kalite-merkezi/giris-kontrolu', '/kalite-merkezi/hatali-parcalar', '/kalite-merkezi/uygunsuzluklar']);
     expect((await kart('KF-08')).getByRole('button', { name: /Doldur/ })).toBeTruthy();
+  });
+
+  it('5412: KF-19 kartındaki karar bağlantısı yalnız o sayfayı açabilene verilir; yerlerin adı herkese yazılır', async () => {
+    kmAc('formlar', OKUYAN);
+    const k = await kart('KF-19');
+    expect(k.getAllByRole('link').map((a) => a.textContent)).toEqual(['Uygunsuzluklar']);
+    expect(k.getByText(/hatalı parçada Hatalı parçalar/)).toBeTruthy();
   });
 
   it('eskiden doldurulmuş kaydı listede kalır ve açılır; terminalde önerilmez', async () => {
@@ -198,6 +208,137 @@ describe('Bilgisi kayıttan dolan formlar (4877 D5)', () => {
     expect((await satir()).getByText(/KF-10/)).toBeTruthy();
     const kodlar = terminalFormlari(formListesi([{ _id: 't2', kod: 'KF-10', ad: 'Deneme', rev: '01', dsl: '# Bölüm\n? Madde', terminal: true }, { ...DEGISMIS, terminal: true }], undefined)).map((f) => f.kod);
     expect(kodlar).toEqual(['KF-08']);
+  });
+});
+
+describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
+  const ESKI = {
+    _id: 'e1', kod: 'KF-19', ad: 'Ürün durum etiketi', rev: '00', tarih: '2026-10-01', dolduran: 'Deneme Dolduran', durum: 'Taslak', etiket: true, sonuc: 'KABUL',
+    dsl: '# Etiket\nDurum * | seçim: KABUL, RET\nParça no *\nLot / seri no', veri: { '0_0': 'KABUL', '0_1': 'ORN-1', '0_2': 'LT-000040' },
+  };
+  const DSLSIZ = { ...ESKI, dsl: undefined, veri: undefined, cevaplar: { Durum: 'KABUL', 'Lot no': 'LT-000040' } };
+  const LOT = {
+    tur: 'lot', parti: { id: 1, lotNo: 'LT-000040', etiket: 'LT-000040' }, ozet: { kod: 'ORN-HAM-1', birim: 'adet' }, toplam: '40',
+    bakiyeler: [{ id: 1, kaliteDurumu: 'serbest', miktar: '30.000' }, { id: 2, kaliteDurumu: 'serbest', miktar: '8.000' }, { id: 3, kaliteDurumu: 'red', miktar: '2.000' }],
+  };
+  const cevap = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { status: durum });
+  const ac = (kayitlar: Record<string, unknown>[], coz: () => Response | Promise<Response>) => {
+    const istekler: string[] = [];
+    const s = kmAc('formlar', MUHENDIS, { frm: kayitlar }, { uc: (y, yol) => { if (!yol.startsWith('/stok/')) return null; istekler.push(`${y} ${decodeURIComponent(yol)}`); return coz(); } });
+    return { ...s, istekler };
+  };
+  const goruntule = async () => { fireEvent.click((await satir()).getByRole('button', { name: /Görüntüle/ })); return within(await screen.findByRole('region', { name: 'Stokta şimdi' })); };
+  const belgeler = () => [...document.querySelectorAll('.tc-km-onizleme, .tc-km-baski')].map((e) => e.textContent ?? '');
+
+  it.each([['etiket', ESKI], ['normal form', { ...ESKI, etiket: false }], ['soru-cevap', DSLSIZ]])('%s biçiminde seçim "Formda yazılan" diye anılır, stoktaki durum üstünde ayrı durur', async (_ad, k) => {
+    const { istekler, yazmalar } = ac([k], () => cevap(LOT));
+    const stok = await goruntule();
+    const satirlar = (await stok.findAllByRole('listitem')).map((l) => l.textContent);
+    expect(satirlar).toEqual(['SERBEST38 adet', 'RED2 adet']);
+    expect(stok.getByText(/Lot LT-000040, malzeme ORN-HAM-1\. Okundu: \d\d\.\d\d\.\d{4} \d\d:\d\d/)).toBeTruthy();
+    expect(stok.getByText('Bu lottan ayrılan lotlar burada görünmez')).toBeTruthy();
+    expect(belgeler()).toHaveLength(2);
+    for (const b of belgeler()) {
+      expect(b).toContain('Formda yazılan: KABUL');
+      expect(b).toContain("Eski kayıt, parçaya yapıştırılmaz. Güncel durum için Stok'a bakın.");
+      expect(b).not.toMatch(/SERBEST|Stokta şimdi/);
+    }
+    expect(document.querySelector('.tag-st')).toBeNull();
+    expect(istekler).toEqual(['GET /stok/kod-coz?kod=LOT:LT-000040']);
+    expect(yazmalar).toEqual([]);
+  });
+
+  it('boş seçimde "boş" yazar, "Tamamlandı" yazmaz; kişinin kendi etiket formu eskisi gibi basılır', async () => {
+    ac([{ ...ESKI, etiket: false, sonuc: 'Tamamlandı', veri: { '0_2': 'LT-000040' } }], () => cevap(LOT));
+    await goruntule();
+    expect(belgeler()[0]).toContain('Formda yazılan: boş');
+    expect(belgeler()[0]).not.toContain('Tamamlandı');
+    cleanup(); vi.unstubAllGlobals();
+    const { istekler } = ac([{ ...ESKI, kod: 'ORN-F1' }], () => cevap(LOT));
+    fireEvent.click((await satir()).getByRole('button', { name: /Görüntüle/ }));
+    await waitFor(() => expect(document.querySelector('.tc-km-onizleme .tag-st')?.textContent).toBe('KABUL'));
+    expect(belgeler()[0]).not.toMatch(/Formda yazılan|Eski kayıt/);
+    expect(screen.queryByRole('region', { name: 'Stokta şimdi' })).toBeNull();
+    expect(istekler).toEqual([]);
+  });
+
+  it.each([
+    ['bulunmayan numara', { tur: 'bilinmiyor', kod: 'x' }, 200, 'Bu numarayla stokta lot bulunamadı'],
+    ['lot yerine konum', { tur: 'konum', konum: {}, bakiyeler: LOT.bakiyeler, sonHareketId: 1 }, 200, 'Bu numarayla stokta lot bulunamadı'],
+    ['lot yerine malzeme', { tur: 'malzeme', ozet: LOT.ozet, toplam: '40', bakiyeler: LOT.bakiyeler, kesit: null }, 200, 'Bu numarayla stokta lot bulunamadı'],
+    ['tükenmiş lot', { ...LOT, bakiyeler: [] }, 200, 'Bu lotun stoğu kalmadı'],
+    ['yetkisiz kişi', { kod: 'YETKI', mesaj: 'Yetkiniz yok.' }, 403, 'Stok durumunu görme yetkiniz yok'],
+    ['sunucu hatası', { kod: 'SUNUCU', mesaj: 'Deneme hata' }, 500, 'Stok durumu okunamadı'],
+  ])('%s: ne olduğu söylenir, durum ve sayı yazılmaz', async (_ad, g, durum, ileti) => {
+    ac([ESKI], () => cevap(g, durum));
+    const stok = await goruntule();
+    expect(await stok.findByText(ileti)).toBeTruthy();
+    expect(stok.queryByRole('listitem')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Stokta şimdi' }).textContent).not.toMatch(/SERBEST|RED|38/);
+    expect(stok.queryByRole('button') !== null).toBe(durum === 500);
+  });
+
+  it('okunamayan durum yeniden okunur', async () => {
+    let n = 0;
+    ac([ESKI], () => (n++ === 0 ? cevap({ kod: 'SUNUCU', mesaj: 'Deneme hata' }, 500) : cevap(LOT)));
+    const stok = await goruntule();
+    fireEvent.click(await stok.findByRole('button', { name: 'Yeniden dene' }));
+    expect(await stok.findAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('okuma sürerken alınan baskı ve HTML stok durumu taşımaz; cevap gelince tek istekle pencerede görünür', async () => {
+    let gelsin: (r: Response) => void = () => undefined;
+    const { istekler } = ac([ESKI], () => new Promise<Response>((t) => { gelsin = t; }));
+    const stok = await goruntule();
+    expect(await stok.findByText('Okunuyor')).toBeTruthy();
+    const govdeler: BlobPart[][] = [];
+    vi.stubGlobal('Blob', class { constructor(p: BlobPart[]) { govdeler.push(p); } });
+    const ozgun = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:deneme';
+    const bas = vi.fn();
+    vi.stubGlobal('print', bas);
+    const tikla = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const al = () => { fireEvent.click(screen.getByRole('button', { name: /HTML indir/ })); fireEvent.click(screen.getByRole('button', { name: /^Yazdır/ })); };
+    try {
+      al();
+      gelsin(cevap(LOT));
+      expect(await stok.findAllByRole('listitem')).toHaveLength(2);
+      al();
+    } finally {
+      URL.createObjectURL = ozgun;
+      tikla.mockRestore();
+    }
+    expect(bas).toHaveBeenCalledTimes(2);
+    expect(govdeler).toHaveLength(2);
+    for (const b of [...govdeler.map((p) => String(p[0])), ...belgeler()]) {
+      expect(b).toContain('Formda yazılan: KABUL');
+      expect(b).not.toMatch(/Okunuyor|Stokta şimdi|SERBEST|adet/);
+    }
+    expect(istekler).toHaveLength(1);
+  });
+
+  it('lotsuz kayıtta istek gitmez; ikinci kayıt açılınca geç gelen ilk cevap ona yazılmaz', async () => {
+    const bekleyen: ((r: Response) => void)[] = [];
+    const { istekler } = ac([ESKI, { ...ESKI, _id: 'e2', dolduran: 'Deneme İkinci', veri: { '0_0': 'RET', '0_1': 'ORN-1' } }], () => new Promise<Response>((t) => { bekleyen.push(t); }));
+    await goruntule();
+    await waitFor(() => expect(bekleyen).toHaveLength(1));
+    fireEvent.click(within(screen.getByText('Deneme İkinci').closest('tr') as HTMLElement).getByRole('button', { name: /Görüntüle/ }));
+    const stok = within(screen.getByRole('region', { name: 'Stokta şimdi' }));
+    expect(stok.getByText("Lot no okunamadı, kayıttaki numarayı Stok'ta arayın")).toBeTruthy();
+    bekleyen[0]!(cevap(LOT));
+    await new Promise((t) => { setTimeout(t, 20); });
+    expect(stok.queryByRole('listitem')).toBeNull();
+    expect(istekler).toHaveLength(1);
+  });
+
+  it('listede Düzenle yoktur, öteki kapanan formda vardır; yanıtsız maddesi olsa da olduğu gibi onaya gider', async () => {
+    const { yazmalar } = kmAc('formlar', MUHENDIS, { frm: [{ ...ESKI, liste: { '1_0': '' } }] });
+    expect((await satir()).queryByRole('button', { name: /Düzenle/ })).toBeNull();
+    fireEvent.click((await satir()).getByRole('button', { name: /Onaya gönder/ }));
+    await waitFor(() => expect(kayitYazmalari(yazmalar, 'frm')).toHaveLength(1));
+    cleanup(); vi.unstubAllGlobals();
+    kmAc('formlar', MUHENDIS, { frm: [kayit('Taslak', { kod: 'KF-10' })] });
+    expect((await satir()).getByRole('button', { name: /Düzenle/ })).toBeTruthy();
   });
 });
 
