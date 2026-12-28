@@ -9,7 +9,7 @@ import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { KONUM_ETIKETI, miktarMetni } from './gorunum.ts';
-import { adetGirdisi, adetMetni, stokMiktari } from './parca-adedi.ts';
+import { adetGirdisi, adetMetni, adetSayisi, stokMiktari } from './parca-adedi.ts';
 import {
   ELDEN_NOTU, OKUT_BASI, kisiHedefiMi, lotunSatiri, okutYolu, okutuldu, panelOkutuldu, sepetEkleGovdesi, sepeteAtilir, sepetliOkutuldu, tasimaGovdesi, teslimGovdesi, zatenSepetteki,
   type OkutDurumu, type OkutHedefi, type OkutKaynagi, type OkutulanHedef,
@@ -532,10 +532,10 @@ function RafIcerigi({ raf, goz: tekGoz = false, gozSec, bekliyor, at, teslimEt }
           {satirlar && satirlar.length > 0 && (
             <ul className="tc-stok-satirlar">
               {satirlar.map((x) => {
-                const k: OkutKaynagi = { malzemeId: x.malzemeId, malzemeAd: x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`, birim: null, yer: goz, partiId: x.partiId, partiEtiketi: x.partiEtiketi, statuId: x.statuId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar };
+                const k: OkutKaynagi = { malzemeId: x.malzemeId, malzemeAd: x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`, birim: null, yer: goz, partiId: x.partiId, partiEtiketi: x.partiEtiketi, statuId: x.statuId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, birAdet: x.birAdet };
                 return (
                   <li key={satirAnahtari(x)}>
-                    <span><strong>{k.malzemeAd}</strong> {statuYazilir(x) && <StatuGosterimi statuId={x.statuId} />} <KaliteRozeti durum={x.kaliteDurumu} /> <span className="tc-stok-mono">{[x.partiEtiketi, miktarMetni(x.miktar)].filter(Boolean).join(' · ')}</span></span>
+                    <span><strong>{k.malzemeAd}</strong> {statuYazilir(x) && <StatuGosterimi statuId={x.statuId} />} <KaliteRozeti durum={x.kaliteDurumu} /> <span className="tc-stok-mono">{[x.partiEtiketi, adetSayisi(x.miktar, { birAdet: x.birAdet })].filter(Boolean).join(' · ')}</span></span>
                     {!teslimeUygun(k) ? null : sepeteAtilir(k) ? <Dugme simge="plus" onClick={() => at(k)}>Al</Dugme> : tekGoz && teslimEt && <Dugme simge="truck" onClick={() => teslimEt(k)}>Teslim et</Dugme>}
                   </li>
                 );
