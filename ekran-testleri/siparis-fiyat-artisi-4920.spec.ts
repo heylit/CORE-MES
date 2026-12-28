@@ -34,7 +34,7 @@ test('fiyat onayı ve sipariş fiyat artışı aynı pencereden onaylanır; sat�
   try {
     const { malzemeler } = await (await sa.get('/api/satin-alma-malzeme-secenekleri?tur=malzeme')).json() as { malzemeler: { no: number }[] };
     const { id } = await yaz<{ id: string }>(sa, '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), tur: 'malzeme', kategori: 'Üretim', aciklama: 'ORN deneme', uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '100', aciklama: '' }],
+      id: randomUUID(), tur: 'malzeme', kategori: 'Sarf', aciklama: 'ORN deneme', uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '100', aciklama: '' }],
     });
     const oku = async (): Promise<{ t: Talep; a: AcilisCevabi }> => {
       const a = await (await sa.get('/api/satin-alma-acilis')).json() as AcilisCevabi;

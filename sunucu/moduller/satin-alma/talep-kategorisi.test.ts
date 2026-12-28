@@ -113,10 +113,10 @@ describe('kategoriyi taşıyan yollar 4543, 5450 (gerçek PostgreSQL)', () => {
     assert.deepEqual(await birlestir(await degerlendirmede('Takımhane'), await degerlendirmede('Takımhane')), ['Takımhane', 'TKM']);
     assert.deepEqual(await birlestir(await degerlendirmede('Takımhane'), await degerlendirmede('Sarf')), [null, 'ST']);
     assert.deepEqual(await birlestir(await degerlendirmede('Sarf'), await degerlendirmede(null)), [null, 'ST']);
-    const k = await degerlendirmede('Üretim');
+    const k = await degerlendirmede('Takımhane');
     const yeniId = randomUUID();
     await ortam!.vt.tx((db) => ayrilanTalepEkle(db, k.id, yeniId, 'ORN-ST-4543'));
-    assert.equal((await ortam!.sahip.tek<{ kategori: string | null }>('SELECT kategori FROM satin_alma_talep WHERE id = $1', [yeniId]))?.kategori, 'Üretim');
+    assert.equal((await ortam!.sahip.tek<{ kategori: string | null }>('SELECT kategori FROM satin_alma_talep WHERE id = $1', [yeniId]))?.kategori, 'Takımhane');
   });
 
   test('kısıt: kırpılmamış ya da boş kategori veritabanında reddedilir', async () => {

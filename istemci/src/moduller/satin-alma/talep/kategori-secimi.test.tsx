@@ -6,7 +6,7 @@ import type { HizliAcGovdesi, OnTalep, TalepKategorileriCevabi } from '#paylasil
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
 import { hazirKategori } from './KategoriSecimi.tsx';
-import { DOP, kategoriCevabi, kategoriSecenegi, KLT, TKM, URT } from './kategori-test-ortak.ts';
+import { DOP, GENEL_PROJE, kategoriCevabi, kategoriSecenegi, KLT, TKM, URT } from './kategori-test-ortak.ts';
 
 const FASON: OnTalep = {
   kaynak: 'fason', isEmriId: 70, uretimEmriId: 1, emirNo: 'ORN-UE-1', opNo: 40, adim: 'ORN kaplama', parca: { no: 9, kod: 'ORN-P-9', ad: 'ORN burç' }, urun: null,
@@ -47,7 +47,7 @@ const adiyla = (ad: string) => {
 
 describe('5450 talep kategorisi seçimi', () => {
   it('yalnız kişinin açabildikleri görünür, birden çoksa hiçbiri seçili gelmez; seçilmeden gönderilmez, seçince tür, sıradaki no ve sorumlu yazar', async () => {
-    const { gonderilen } = kur(kategoriCevabi(URT, kategoriSecenegi('DOP', 'Hizmet', 'hizmet', { aciklama: 'Emrin bir adımı dışarıda yapılır', sorumlu: 'ORN Alıcı' })));
+    const { gonderilen } = kur(kategoriCevabi({ ...URT, genelProje: GENEL_PROJE }, kategoriSecenegi('DOP', 'Hizmet', 'hizmet', { aciklama: 'Emrin bir adımı dışarıda yapılır', sorumlu: 'ORN Alıcı' })));
     expect(await dugmeler()).toEqual(['URT · Üretim', 'DOP · Hizmet']);
     expect(screen.queryByRole('button', { name: /·/, pressed: true })).toBeNull();
     expect(turu()).toBe('');
