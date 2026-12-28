@@ -11,6 +11,7 @@ export * from './sorgular/elle-payi/sorgular.ts';
 export * from './sorgular/emir/sorgular.ts';
 export * from './sorgular/fason-gkk/sorgular.ts';
 export * from './sorgular/gece-karsilastirma/sorgular.ts';
+export * from './sorgular/hatali-farki/sorgular.ts';
 export * from './sorgular/iade/sorgular.ts';
 export * from './sorgular/kabul/sorgular.ts';
 export * from './sorgular/karar-izi/sorgular.ts';

@@ -22,6 +22,7 @@ import {
   azOnceCiktiEngeli, bekleyenFarkEngeli, birlikteSayimEngeli, durumKaymasi, EKSI_DEGISTI_ENGELI, eksiOnayEngeli, eksiYiginEngeli, FASON_SAYIM_ENGELI, fasonFazlasiEngeli, KARAR_DEGISTI_ENGELI, ONAYDA_YETMEZ_ENGELI, onaydaYetmezMi,
   SAYIM_DEGISTI, sayimFarkiNotlari, yiginAdi, YALNIZ_RET_ENGELI, type SayimOlayi,
 } from '../sayim-kurallar.ts';
+import { CIKIS_KARARDAN_ONCE, SAYIM_KARARLA_DUZELDI } from '../hatali-farki-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
@@ -591,7 +592,7 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
       if (neden !== null) throw cakisma(eksiOnayEngeli(neden), { id: f.id });
     }
     if (f.sonHareketId !== null) {
-      if (await sorgular.sonrakiKaliteKarariVarMi(db, { ...f, sonHareketId: f.sonHareketId })) throw cakisma(KARAR_DEGISTI_ENGELI, { id: f.id });
+      if (await sorgular.sonrakiKaliteKarariVarMi(db, { ...f, sonHareketId: f.sonHareketId }) || await sorgular.hataliFarkiDuzeldiMi(db, { ...f, sonHareketId: f.sonHareketId })) throw cakisma(KARAR_DEGISTI_ENGELI, { id: f.id });
       const yolda = binde(await sorgular.yoldaAyrilan(db, f.malzemeId, f.konumId, f.partiId, f.statuId, f.kaliteDurumu));
       if (onaydaYetmezMi(f, { bakiye: binde(b?.miktar ?? '0'), yolda, fark })) throw cakisma(ONAYDA_YETMEZ_ENGELI, { id: f.id });
     } else if (f.kaynak === 'sayim' && fark > 0n && binde(f.sayilanMiktar) > 0n && await sorgular.gozdeBaskaDurumVar(db, f)) throw cakisma(SAYIM_FAZLASI_ONAY_ENGELI, { id: f.id });
@@ -664,6 +665,7 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
   if (geriAlan !== 'kendi' && h.tur !== 'geri_alma' && !h.geriAlindi) await eksiKapanisiDenetle(db, h);
   if (geriAlan !== 'kendi' && firmaSecimiGecisiMi(h.aciklama)) throw cakisma(FIRMA_GECISI_KALIR);
   if (engel) throw cakisma(engel);
+  if (geriAlan !== 'kendi' && await sorgular.kararlaKapandiMi(db, h)) throw cakisma(h.tur === 'cikis' ? CIKIS_KARARDAN_ONCE : SAYIM_KARARLA_DUZELDI);
   await faturaliSevkDenetle(db, h);
   await iadeliSevkDenetle(db, h);
   const y = tersYon(h.kaynakKonumId, h.hedefKonumId);
