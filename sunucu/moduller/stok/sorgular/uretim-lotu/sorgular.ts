@@ -303,12 +303,14 @@ export const bagsizKarantinaLotlari = async (db: Db, emirler: readonly number[],
         AND r.adet = $2
         AND ($3::timestamptz IS NULL OR r.kayit_zamani BETWEEN $3::timestamptz - interval '30 seconds' AND $3::timestamptz)
       ORDER BY r.id`, [emirler, adet, zaman])).map((x) => x.id);
-// 4637 D6: -K'de iz (alt lot, partisinden çıkan stok, birleşme) varsa; kalitenin parçayı alması partiyi değiştirmez, iz değildir.
+// 4637 D6: -K'de iz (alt lot, partisinden çıkan stok, birleşme) varsa; kalitenin parçayı alması partiyi değiştirmez, iz değildir. Sayım farkını
+// karar kapatır (payiTamamla), o da iz değildir.
 // İz varsa hatalı kaydı iptal edilemez (kaliteden düzeltilir).
 export const karantinaIzVar = async (db: Db, lotId: number): Promise<boolean> =>
   (await db.tek<{ var: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu WHERE ust_refakat_partisi_id = $1)
-         OR EXISTS (SELECT 1 FROM stok_parti p JOIN stok_hareketi h ON h.parti_id = p.id WHERE p.refakat_partisi_id = $1 AND (h.hedef_konum_id IS NULL OR h.hedef_parti_id <> h.parti_id))
+         OR EXISTS (SELECT 1 FROM stok_parti p JOIN stok_hareketi h ON h.parti_id = p.id WHERE p.refakat_partisi_id = $1
+                     AND ((h.tur = 'cikis' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)) OR h.hedef_parti_id <> h.parti_id))
          OR EXISTS (SELECT 1 FROM stok_refakat_partisi WHERE id = $1 AND birlestigi_refakat_partisi_id IS NOT NULL) AS var`, [lotId]))!.var;
 // Karar bir kez yazılır: kararlı satırda yazmaz (çağıran 409 döner).
 export const kaliteKarariYaz = async (db: Db, lotId: number, karar: KaliteKarariLotu): Promise<boolean> =>

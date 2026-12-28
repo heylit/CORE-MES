@@ -15,7 +15,7 @@ import { duranPay, hataliPayiYok, payAyir } from './hatali-pay.ts';
 import { belgeNo, siraliKilitle, teslimYaz } from './ortak.ts';
 import { istasyonKonumuBul, kapsamOku, teslimleriAdlandir, yerCoz } from './teslim.ts';
 import { teslimYoldaBildir, yoldaGoreviniKapat } from './teslim-komutlari.ts';
-import { karantinaKaynagi, lotaDevret, lotKilitle } from './uretim-lotu.ts';
+import { karantinaKaynagi, lotaDevret, lotKilitle, sayilanPayiGetir } from './uretim-lotu.ts';
 
 // 5349: hatalı parça kaliteye bugünkü teslimle gider; yolda yalnız -H'nin payı taşınır. Payın her girdisi ayrı teslim satırıdır, biri alınınca,
 // reddedilince ya da geri çekilince hepsi birlikte kapanır: parça tektir. Kapanan teslimde pay olduğu yerde "karar bekliyor" kalır.
@@ -77,6 +77,7 @@ async function hataliLotPayi(db: Db, k: Kullanici, kayitId: number, b: HataliTes
   const lot = lotId === null ? null : await lotKilitle(db, lotId);
   if (lot === null || lot.uretimLotNo === null || lot.durum !== 'acik') throw cakisma(LOTSUZ_HATALI);
   const hatali = { ...lot, uretimLotNo: lot.uretimLotNo };
+  if ((await duranPay(db, lot.id)).length === 0) await sayilanPayiGetir(db, k.id, hatali);
   const pay = await duranPay(db, lot.id);
   if (pay.length > 0) return { lot: hatali, pay, ayrildi: false };
   const kaynak = await karantinaKaynagi(db, lot.id);
