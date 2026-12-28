@@ -67,7 +67,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   // Düğme kalemin yanındadır: pencere 768'de dardır, sağa sabit sütun orada sabit kalmaz. Telefonda kartın altındadır.
   const sutunlar = (tur: 'cikis' | 'kabul'): Sutun<DepoSevkSatiri>[] => [
     { anahtar: 'is', baslik: 'Kalem', sabit: 'sol', kes: true, csv: (s) => [kalemAdi(s), s.parcaHali && parcaStatusuMetni(s.parcaHali)].filter(Boolean).join(' · '),
-      hucre: (s) => (s.parcaHali === undefined ? <strong>{kalemAdi(s)}</strong> : <span className="tc-stok-islenen-hucre"><strong>{kalemAdi(s)}</strong><small>{parcaStatusuMetni(s.parcaHali)}</small></span>) },
+      hucre: (s) => (s.parcaHali === undefined ? <strong>{kalemAdi(s)}</strong> : <span className="tc-stok-islenen-hucre"><strong>{kalemAdi(s)}</strong><small className="tc-stok-parca-statusu">{parcaStatusuMetni(s.parcaHali)}</small></span>) },
     ...(telefon ? [] : [eylemSutunu(tur)]),
     { anahtar: 'kaynak', baslik: 'Kaynak', kartta: true, hucre: (s) => kaynakAdi(s) || '—' },
     { anahtar: 'emir', baslik: 'Emir', mono: true, kartta: true, hucre: (s) => emirMetni(s) || '—' },

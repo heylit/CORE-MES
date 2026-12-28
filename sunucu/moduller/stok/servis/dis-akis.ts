@@ -59,7 +59,7 @@ import {
   isEmriOzetleri,
   sevkIcinEmriKilitle,
   uretimEmriOzeti,
-  fasonParcaHalleri,
+  donmemisParcaHali, fasonParcaHalleri,
 } from '../../uretim-emirleri/disari.ts';
 import type {
   FasonFirmasiSecildiOlayi,
@@ -1712,7 +1712,7 @@ export async function sevkiyatinDepoSatirlari(db: Db): Promise<DepoSevkSatiri[]>
   const cikisYeriIdler = [...new Set(kalemler.flatMap((k) => (k.cikisKonumId === null ? [] : [k.cikisKonumId])))];
   const cikisYerleri = new Map(cikisYeriIdler.length === 0 ? [] : (await sorgular.konumKodlari(db, cikisYeriIdler)).map((k) => [k.id, k.kod]));
   const haller = await fasonParcaHalleri(db, kalemler.flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId])));
-  const hali = (id: number | null) => { const h = id === null ? undefined : haller.get(id); return h === undefined ? {} : { parcaHali: h }; };
+  const hali = (id: number | null) => { const h = id === null ? undefined : haller.get(id); return h === undefined ? {} : { parcaHali: donmemisParcaHali(h) }; };
   return kalemler.map((k): DepoSevkSatiri => ({
     kalemId: k.kalemId, is: k.is, kaynak: k.kaynak, uretimEmriId: k.uretimEmriId, emirNo: k.uretimEmriId === null ? null : emirler.get(k.uretimEmriId) ?? null,
     isEmriId: k.isEmriId, opNo: k.isEmriId === null ? null : adimlar.get(k.isEmriId) ?? null, malzemeId: k.malzemeNo,

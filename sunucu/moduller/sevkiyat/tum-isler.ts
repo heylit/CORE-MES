@@ -13,7 +13,7 @@ import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { alimSatirKalanlari, siparisSatirlari } from '../satin-alma/disari.ts';
 import { sevkEdilecekKalemler, siparisSatiriOzetleri, takvimSatirininKalemi } from '../siparisler/disari.ts';
 import type { SevkEdilecekKalem } from '../siparisler/disari.ts';
-import { adimliEmirListesi, emirDurumlari, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonHareketleriGetir, fasonIsEmirleri, fasonOzeti, fasonParcaHalleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
+import { adimliEmirListesi, donenParcaHali, donmemisParcaHali, emirDurumlari, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonHareketleriGetir, fasonIsEmirleri, fasonOzeti, fasonParcaHalleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, alimKabulleri, alimSatirlari, depoGeriAlIhlali, depoIhlali, deposuzMu, emirIlerlemesi, fasonAdayiHazir, kabulluAsama, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, kalemsizKabuller, serbestBirakmaIhlali, tasimaIhlali,
@@ -116,9 +116,12 @@ async function adlandir(db: Db, satirlar: TumIsSatiri[]): Promise<TumIsSatiri[]>
   const emirler = await emirNolari(db, varolan(satirlar.filter((x) => x.emirNo === null).map((x) => x.uretimEmriId)));
   const kartlar = await malzemeOzetleri(db, varolan(satirlar.map((x) => x.malzemeNo)));
   const haller = await fasonParcaHalleri(db, varolan(satirlar.map((x) => x.isEmriId)));
-  const hali = (id: number | null) => { const h = id === null ? undefined : haller.get(id); return h === undefined ? {} : { parcaHali: h }; };
+  const hali = (x: TumIsSatiri) => {
+    const h = x.isEmriId === null ? undefined : haller.get(x.isEmriId);
+    return h === undefined ? {} : { parcaHali: x.yon === 'gelis' && x.asama === 'tamamlandi' ? donenParcaHali(h) : donmemisParcaHali(h) };
+  };
   return satirlar.map((x) => ({
-    ...x, ...hali(x.isEmriId), firmaAd: x.firmaAd ?? (x.firmaId === null ? null : firmalar.get(x.firmaId) ?? null), noktaId: x.noktaId ?? (x.firmaId === null ? null : noktalar.get(x.firmaId) ?? null),
+    ...x, ...hali(x), firmaAd: x.firmaAd ?? (x.firmaId === null ? null : firmalar.get(x.firmaId) ?? null), noktaId: x.noktaId ?? (x.firmaId === null ? null : noktalar.get(x.firmaId) ?? null),
     malzemeAd: x.malzemeAd ?? (x.malzemeNo === null ? null : malzemeler.get(x.malzemeNo) ?? null),
     birim: x.malzemeNo === null ? null : kartlar.get(x.malzemeNo)?.birim ?? null,
     emirNo: x.emirNo ?? (x.uretimEmriId === null ? null : emirler.get(x.uretimEmriId) ?? null),

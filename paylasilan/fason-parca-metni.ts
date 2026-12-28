@@ -9,6 +9,7 @@ export function parcaStatusuMetni(h: Pick<FasonParcaHali, 'adim' | 'gectigi' | '
 }
 export function parcaDurumuMetni(h: Pick<FasonParcaHali, 'durum' | 'adet'>): string | null {
   if (h.durum === null) return null;
-  return h.durum === 'gidecek' ? 'Gidecek' : h.durum === 'dondu' ? 'Döndü' : h.adet === null ? 'Firmada' : `Firmada ${h.adet.toLocaleString('tr-TR')} adet`;
+  if (h.durum === 'hurda') return 'Firmada hurda';
+  return h.durum === 'gidecek' ? 'Gidecek' : h.durum === 'dondu' ? 'Döndü' : h.adet === null ? 'Fasonda' : `Fasonda ${h.adet.toLocaleString('tr-TR')} adet`;
 }
 export const parcaHaliMetni = (h: FasonParcaHali): string => [parcaStatusuMetni(h), parcaDurumuMetni(h)].filter((x) => x !== null).join(' · ');

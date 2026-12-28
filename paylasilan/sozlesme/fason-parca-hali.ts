@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 // 5455: hizmete (fasona) giden parçanın hâli. Kart adı parçanın hangi operasyondan çıktığını söylemez: ham malzemesiyle izlenen parça rota
 // boyunca hammadde kartıyla durur. Hâl iş emrinin rotasından ve gidiş, dönüş kayıtlarından okunur; iş emri olmayan hizmette bilinmez.
-export const FASON_PARCA_DURUMLARI = ['gidecek', 'firmada', 'dondu'] as const;
+export const FASON_PARCA_DURUMLARI = ['gidecek', 'firmada', 'dondu', 'hurda'] as const;
 export const fasonParcaHaliSemasi = z.object({
   // Hizmetin kendisi: parçayı dışarıda işleyen adım.
   adim: z.object({ opNo: z.number().int(), ad: z.string() }),
