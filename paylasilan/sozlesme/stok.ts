@@ -1117,6 +1117,8 @@ export type RafaYerlestirGovdesi = z.input<typeof rafaYerlestirGovdesi>;
 export const rafaYerlestirCevabi = z.object({
   bakiyeId: z.number().int(), malzemeId: z.number().int(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
   lotNo: z.string().nullable(), konumId: z.number().int(), konumKod: z.string(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi,
+  // 5440: istasyonda çalışan "Depo rafa koysun" ile bıraktı; depocu parçayı o istasyondan alır.
+  birakanIstasyon: z.string().optional(),
   oneri: z.object({ konumId: z.number().int(), kod: z.string() }).nullable(),
   // 4682 b: mal kabulde seçilen hedef raf; `uygun` değilse (kapalı ya da türü değişmiş) öneriye dönülür. Diğer iki alan yalnız bilgidir:
   // rafta başka malzeme var, aynı lot iki kabulde farklı hedefle gelmiş (en yenisi geçerlidir).
@@ -2080,6 +2082,11 @@ export const teslimKutusuCevabi = z.object({
   araAlanlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() })),
   // Kişinin şu an bulunduğu istasyon (açık işi ya da kapsamındaki tek istasyon); bilinmiyorsa null (STK-T7).
   buradakiIstasyonId: z.number().int().nullable(),
+  // 5440: rotası biten parçanın bırakılacağı yerler, önerilen sırayla. raf: depoya geçer, gözünü depocu seçer; konumu arka plandaki depo
+  // girişidir, adı ekranda yazılmaz. yer yalnız çizili sevkiyat alanında gelir.
+  sonAdimYerleri: z.array(z.object({
+    konumId: z.number().int(), tur: z.enum(['sevkiyat', 'raf', 'zemin', 'ara']), kod: z.string(), ad: z.string().nullable(), yer: z.string().nullable(),
+  })).optional(),
   // 4653: kişinin kapsamındaki atandığı istasyonlar (istasyon ya da makine ataması, bugün geçerli); konum seçiminde önce bunlar gelir.
   atananIstasyonIdler: z.array(z.number().int()).optional(),
   // Teslim et'teki harita: depo zemini dama tahtası (harfler ön kenar boyunca, numaralar içeri); kare konumu "D-<kare>" kodlu
@@ -2096,6 +2103,7 @@ export const teslimKutusuCevabi = z.object({
   }).nullable(),
 });
 export type TeslimKutusuCevabi = z.output<typeof teslimKutusuCevabi>;
+export type SonAdimYeri = NonNullable<TeslimKutusuCevabi['sonAdimYerleri']>[number];
 // Son yaptıklarım (3085): kişinin bugünkü teslim ve taşıma kayıtları, yeniden eskiye; yalnız kendi kaydı okunur.
 export const SON_ISLEM_DURUMLARI = ['yapildi', 'yolda', 'alindi', 'red', 'iptal'] as const;
 export const sonIslemlerimCevabi = z.object({
@@ -2270,6 +2278,9 @@ export const istasyonSepetiCevabi = z.object({
         isEmriId: z.number().int(), cikisAlani: z.boolean(), alanlar: z.array(sevkiyatAlani), birakilabilir: z.number().int().optional(), birakmalar: z.array(fasonBirakmasi).optional(),
       }).optional(),
     }).nullable().optional(),
+    // 5440: rotası biten parça depo türündeki istasyonda üretildi; depodadır, teslim istenmez, rafa yerleştirme Depo işleri'ndedir.
+    // sevkiyatAlani: haritada çizili alan var, parça istenirse oraya taşınır.
+    depoda: z.object({ sevkiyatAlani: z.boolean() }).optional(),
     // 5340: parçayı üreten adım; aynı istasyonda iki adımı olan işte parça kendi adımında gösterilir. Bilinmiyorsa gelmez.
     uretenOpNo: z.number().int().optional(),
     // 4570: teslimsiz üretim etiketi. etiketlenen, satırın açık etiketli payıdır (etiketler eksi yolda ya da teslim edilmiş teslime bağlanan);
