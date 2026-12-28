@@ -439,6 +439,19 @@ describe('Uygunsuzluk kapanınca parça önceki hâline döner', { timeout: 300_
     assert.deepEqual(await stok(f), { serbest: 3 });
     await denk(f);
   });
+  test('T11 lot iki karantina konumunda, 5 parçanın 3 tanesi bırakıldı: serbest olacak parça kendi konumundan çıkar, bekleyen yerinde kırmızı kalır', async () => {
+    for (const once of ['bekleyen', 'serbest'] as const) {
+      const e = await bekleyenEmir(2, 3), eski = (await satirlar(e))[0]!.konum, k = `orn-t11e-${once}`;
+      const yer = { bekleyen: await konumAc(e, 'karantina'), serbest: await konumAc(e, 'karantina') };
+      const isler = [() => tasi(e, 'karar_bekliyor', 2, { konum: yer.bekleyen }), () => tasi(e, 'serbest', 3, { konum: yer.serbest })];
+      for (const is of once === 'bekleyen' ? isler : isler.reverse()) await is();
+      await ac(k, e);
+      await tamir(k, 3);
+      const son = (await satirlar(e)).map((s) => [s.konum, s.kalite, s.miktar]).sort((x, y) => Number(x[0]) - Number(y[0]));
+      assert.deepEqual(son, [[eski, 'serbest', 3], [yer.bekleyen, 'red', 2]], once);
+      await denk(e);
+    }
+  });
   test('T11 uygunsuzluktayken başka yere konan parça orada yeniden bekler; sonraki ret onu bulur', async () => {
     const e = await bekleyenEmir(3), yeni = await konumAc(e, 'depo_zemini');
     await ac('orn-t11c', e);

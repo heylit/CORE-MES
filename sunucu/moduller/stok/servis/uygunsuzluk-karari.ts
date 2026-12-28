@@ -42,7 +42,7 @@ export async function lotlarinRedPaylari(db: Db, partiIdler: readonly number[]):
   }));
 }
 
-type Parca = { malzemeId: number; statuId: number | null };
+export type Parca = { malzemeId: number; statuId: number | null };
 
 // Parçanın, kararı beklerken uygunsuzluğa alınmış payları: açık ya da kapanmış uygunsuzlukların hepsi, bütün lotlarda.
 export async function bekleyenPaylar(db: Db, { malzemeId, statuId }: Parca): Promise<LotPayi[]> {
@@ -52,7 +52,7 @@ export async function bekleyenPaylar(db: Db, { malzemeId, statuId }: Parca): Pro
 }
 export interface BekleyenHal { satirlar: KararYeri[]; netler: KararNeti[]; tasimalar: KararTasimasi[] }
 // Parçanın bekleyen bölümü, uygunsuzluk hiç açılmamış gibi. Emrin kendi lotu önce gelir.
-export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, paylar: readonly LotPayi[], uretimEmriId: number): Promise<BekleyenHal> {
+export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, paylar: readonly LotPayi[], uretimEmriId: number | null): Promise<BekleyenHal> {
   const satirlar = await sorgular.kaliteBakiyeleri(db, malzemeId, statuId, paylar.length > 0 ? ['karar_bekliyor', 'red'] : ['karar_bekliyor'], uretimEmriId);
   const tasimalar: KararTasimasi[] = await sorgular.kaliteTasimalari(db, malzemeId, statuId, 'karar_bekliyor');
   // Açılışı işsiz yazılmış payın neti eski yerinde kalır; kırmızıyken taşındıysa parça işin adı yazılmadan taşınmış gibi izlenir.
