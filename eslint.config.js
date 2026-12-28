@@ -58,6 +58,7 @@ const ZODSUZ = [
   'pdf/belge-pdf',
   'pfmea',
   'plaka',
+  'plan-cikarilan',
   'plan-farki',
   'rol-gorunumleri',
   'sartname-degeri',
