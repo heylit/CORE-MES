@@ -1303,6 +1303,18 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     expect(yazmalar(istekler)[0]!.yol).toBe('/uretim-emirleri/siparis-acilisi/5/ac');
   });
 
+  it('5453: emirsiz geçen "Rework" partisi kartta nedeniyle durur, açılış bildirimi onu da söyler ve düğme onun için çıkmaz', async () => {
+    const rework = { ...ACILIS_SATIRI, kalemId: 53, emirTuru: 'rework' as const, rota: null, atlama: 'rework' as const };
+    const ozel = kart({ satirlar: [ACILIS_SATIRI, rework] }, []);
+    sunucuKur(EMIRCI, (yontem, yol) => (yontem === 'POST' && yol === '/uretim-emirleri/siparis-acilisi/5/ac'
+      ? json(200, { projeId: 90, acilan: 1, baglanan: 0, uyarilar: ['Kalem 1: 5 adet Rework partisi için emir açılmadı.'] }) : ozel(yontem, yol)));
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    expect(await screen.findByText('Rework türünde yeni emir açılmaz')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: ACMA_DUGMESI }));
+    expect(await screen.findByText('1 emir açıldı. Kalem 1: 5 adet Rework partisi için emir açılmadı.')).toBeTruthy();
+  });
+
   it('5127: emir açma yetkisi olmayan, projesi olan siparişte eksik emir için düğme görmez', async () => {
     const istekler = sunucuKur(PROJECI, kart({ proje: ACIK_PROJE }, [PROJE]));
     ac('/siparisler/6');
