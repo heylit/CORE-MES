@@ -131,6 +131,12 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
 });
 
 describe('5440 formdan depoya bırakma', () => {
+  it('sepet satırından da bırakma olarak ve işin adıyla gider: teslim alacak kişi beklenmez', async () => {
+    const { istekler, liste } = await ac([satir({ sonraki: null, sonrakiYok: 'son-adim', rezervPayi: false })], { ...KUTU, sonAdimYerleri: [{ konumId: 5, kod: 'KABUL', ad: 'Mal kabul', tur: 'raf', yer: null }] });
+    fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ hedef: { konumId: 5 }, birak: true, uretimEmriId: 70 }));
+  });
   it('"Depo rafa koysun" ile giden parçadan sonra yer kutusu boşalır; mal kabul adı yazmaz', async () => {
     const { istekler } = await ac([satir({ sonraki: null, sonrakiYok: 'son-adim' })], { ...KUTU, sonAdimYerleri: [{ konumId: 5, kod: 'KABUL', ad: 'Mal kabul', tur: 'raf', yer: null }] });
     fireEvent.click(screen.getByRole('button', { name: 'Bir yere' }));

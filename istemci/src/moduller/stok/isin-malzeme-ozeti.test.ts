@@ -27,6 +27,10 @@ describe('işin malzeme özeti (5114)', () => {
     ] });
     expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => [p.satir, p.adet])).toEqual([[2, 5], [1, 4], [1, 5], [2, 13], [2, 9]]);
   });
+  it('5440: depoda biten parça ne teslim bekler ne yeri belirsizdir', () => {
+    const o = ozet({ cikan: [satir({ sonraki: null, sonrakiYok: 'son-adim', depoda: { sevkiyatAlani: true } })] });
+    expect([o.hazir, o.belirsiz, o.depoda].map((p) => p.adet ?? p.satir)).toEqual([0, 0, 3]);
+  });
   it('teslim alınıp burada duran girdi ve sıfırlanmış satır üretilen parça değildir', () => {
     const o = ozet({ cikan: [satir({ koken: 'teslim' }), satir({ miktar: '0.000' })] });
     expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => p.satir)).toEqual([0, 0, 0, 0, 0]);
