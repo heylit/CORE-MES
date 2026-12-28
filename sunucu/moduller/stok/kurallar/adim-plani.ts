@@ -64,6 +64,20 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
   const o = oranliAdet(onceki > 0n ? onceki : 0n, oran);
   return adetMiktari(oranliAdet((onceki > 0n ? onceki : 0n) + adetBinde, oran) - o, birimMiktar, bolen, o);
 }
+// Adım girdisinin satırları; aynı malzeme iki satırdaysa sayım satır başına ayrı düşer.
+export interface GirdiPayi { miktar: string; bolen?: number | undefined; oran?: GelenOrani | undefined }
+// `onceki` adet sayıldıktan sonra gelen `adet` parçanın stok miktarı. Parça başına yuvarlanıp çarpılmaz: 0,0175 x 100 öyle 1,8 çıkar,
+// sayım 1,75 düşer.
+export const girdiMiktari = (paylar: readonly GirdiPayi[], adet: bigint, onceki: bigint): bigint =>
+  adet <= 0n ? 0n : paylar.reduce((t, p) => t + birikimliMiktar(adet * 1000n, onceki * 1000n, p.miktar, p.bolen, p.oran), 0n);
+// Adımda daha işlenecek `adet` parçanın miktarı: bütün işin miktarından sayımın düştüğü çıkar. Sağlam ve hurda ayrı yuvarlanıp düşer; öyle
+// çıkarılmazsa malzemesi tam gelmiş iş sayım ortasında binde bir eksik görünür.
+export function kalanGirdi(paylar: readonly GirdiPayi[], adet: bigint, sayilan: { saglam: number; hurda: number }): bigint {
+  if (adet <= 0n) return 0n;
+  const saglam = BigInt(sayilan.saglam), hurda = BigInt(sayilan.hurda);
+  const kalan = girdiMiktari(paylar, saglam + hurda + adet, 0n) - girdiMiktari(paylar, saglam, 0n) - girdiMiktari(paylar, hurda, 0n);
+  return kalan > 0n ? kalan : 0n;
+}
 // İşin girdisinden istenecek ya da başka yerden alınacak miktar (4868): yolda gelen de düşer, aynı malzeme iki kez istenmez. eldeki yolda sayılmadan
 // yetiyorsa sıfırdır; yoldaKarsiliyor eksiği yalnız yoldakinin kapattığını söyler.
 export function istenecekGirdi(m: { gereken: string; istasyonda: string; emreVerilen?: string | undefined; yolda?: string | undefined; istenen?: string | undefined }): { miktar: bigint; yoldaKarsiliyor: boolean } {
@@ -105,6 +119,14 @@ export const planPayi = (birim: string, hareket: number): bigint => {
 export function bolunmePayi(birim: string | undefined, adetler: readonly bigint[]): bigint {
   if (birim === undefined) return 0n;
   return adetler.reduce((t, a) => t + tekSeferdekiMiktar(birim, a), 0n) - tekSeferdekiMiktar(birim, adetler.reduce((t, a) => t + a, 0n));
+}
+// 5437: aynı pay iş malzemesi listesinde. Bölünen işin ayrı ayrı yuvarlanan parçaları malzemesi tam gelmiş işte binde birkaç eksik gösterir; eksik
+// aileninki (adetler) kadarsa sayım durmaz, istenecek bir şey de yoktur: gereken eldekine iner. Elde hiç yoksa inmez.
+export function ayrilanPayi(paylar: readonly GirdiPayi[], adetler: readonly number[], m: { gereken: bigint; elde: bigint }): bigint {
+  const eksik = m.gereken - m.elde;
+  if (eksik <= 0n || m.elde <= 0n) return 0n;
+  const pay = paylar.reduce((t, p) => t + bolunmePayi(gelenBirimi(p.miktar, p.bolen, p.oran), adetler.map((a) => BigInt(a) * 1000n)), 0n);
+  return eksik <= pay ? eksik : 0n;
 }
 // Adedin (binde) yukarı yuvarlanan miktarı.
 export function tekSeferdekiMiktar(birim: string, adet: bigint): bigint {

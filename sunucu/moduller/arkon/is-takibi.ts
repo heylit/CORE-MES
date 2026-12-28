@@ -108,7 +108,7 @@ export async function isTakibi(db: Db, kullanici: Kullanici, sorgu: { istasyon?:
           isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, istasyon: a.istasyonId === null ? null : istasyonById.get(a.istasyonId)?.kod ?? null,
           makine: makineAdi(yerler.get(a.isEmriId)?.makineler[0] ?? a.makineId), fason: a.fason, durum: adimDurumu(a.durum, a.calisma), hedef,
           giren: a.fason ? a.gonderilen : hedef === null && a.durum !== 'tamam' ? null
-            : girenAdet({ durum: a.durum, biten: a.biten, hatali: a.hatali, kalan: kalanAdet(hedef ?? 0, a.tuketim), elde: girenElde(malzeme.get(a.isEmriId) ?? null) }),
+            : girenAdet({ durum: a.durum, biten: a.biten, hatali: a.hatali, kalan: kalanAdet(hedef ?? 0, a.tuketim), elde: girenElde(malzeme.get(a.isEmriId) ?? null, kalanAdet(hedef ?? 0, a.tuketim)) }),
           biten: a.biten, hatali: a.hatali, cikan: cikan.get(a.isEmriId) ?? null,
         };
       }),

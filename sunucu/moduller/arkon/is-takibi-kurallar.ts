@@ -19,7 +19,7 @@ export const kalanAdet = (hedef: number, tuketim: number): number => Math.max(0,
 const yeterAdet = (miktar: number, birAdet: number): number => Math.max(0, Math.floor(miktar / birAdet + 1e-9));
 const miktarMetni = (n: number): string => n.toFixed(3);
 export interface TakipGirdisi {
-  malzemeId: number; kod: string | null; ad: string | null; birim: string | null; birAdet: string; istasyonda: string; emreVerilen?: string | undefined; tasinan: boolean;
+  malzemeId: number; kod: string | null; ad: string | null; birim: string | null; birAdet: string; gereken: string; istasyonda: string; emreVerilen?: string | undefined; tasinan: boolean;
   istek: { id: number; no: string; durum: string } | null;
   yerler: readonly { konum: string; miktar: string; istasyonId: number | null; buEmrin: boolean }[];
 }
@@ -41,7 +41,8 @@ export function malzemeOzeti(g: {
     const elde = Number(x.istasyonda) + Number(x.emreVerilen ?? '0');
     const gelecek = (yolda?.miktar ?? 0) + bekleyen.reduce((t, y) => t + Number(y.miktar), 0);
     const bir = Number(x.birAdet);
-    const yeter = (miktar: number): number | null => (bir > 0 ? yeterAdet(miktar, bir) : null);
+    // Kalan işin miktarı toplamdan bir kez yuvarlanır; hepsi varsa bir adetliğe bölmek birkaç parça eksik gösterirdi.
+    const yeter = (miktar: number): number | null => (bir > 0 ? Math.max(miktar + 1e-9 >= Number(x.gereken) ? g.kalan : 0, yeterAdet(miktar, bir)) : null);
     return { x, elde, gelecek, eldeAdet: yeter(elde), toplamAdet: yeter(elde + gelecek) };
   });
   const enAz = (s: (number | null)[]): number | null => { const v = s.filter((n): n is number => n !== null); return v.length === 0 ? null : Math.min(...v); };
@@ -109,11 +110,11 @@ export function adimCikanlari(adimlar: readonly CikanAdimi[], teslim: ReadonlyMa
 }
 
 // Girene sayılan eldeki parça (4704 kart ekranıyla aynı): önceki adımdan gelen; ilk adımda işin ana malzemesi (ilk girdi). Yan malzemenin
-// eksiği gireni düşürmez. Okunamayan ya da girdisi olmayan işte null.
-export function girenElde(m: Pick<TakipMalzemesi, 'satirlar'> | null): number | null {
+// eksiği gireni düşürmez. Okunamayan ya da girdisi olmayan işte null. Bütün girdiler kalan işe yetiyorsa o da yetiyordur.
+export function girenElde(m: Pick<TakipMalzemesi, 'satirlar' | 'elde'> | null, kalan = 0): number | null {
   const tasinan = m?.satirlar.filter((x) => x.tasinan) ?? [];
   const adetler = (tasinan.length > 0 ? tasinan : m?.satirlar.slice(0, 1) ?? []).filter((x) => Number(x.birAdet) > 0).map((x) => yeterAdet(Number(x.elde), Number(x.birAdet)));
-  return adetler.length === 0 ? null : Math.min(...adetler);
+  return adetler.length === 0 ? null : Math.max(m !== null && m.elde !== null && m.elde >= kalan ? kalan : 0, Math.min(...adetler));
 }
 
 // Giren = Biten + Hatalı + en az(Elde, kalan). Kalanı olmayan ya da biten adımda eldekine bakılmaz; elde bilinmiyorsa null.
