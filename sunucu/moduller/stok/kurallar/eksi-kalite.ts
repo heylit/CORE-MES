@@ -14,7 +14,7 @@ export function serbestOlmayanEksiEngeli(g: { kalite: KaliteDurumu; mevcut: stri
 }
 
 // Kaliteyi değiştiren hareketin uçları; konumu olmayan uç null'dur.
-export interface KaliteHareketi { id: number; geriAlinanId: number | null; uretimEmriId?: number | null; miktar: string; kaynak: KaliteDurumu | null; hedef: KaliteDurumu | null }
+export interface KaliteHareketi { id: number; geriAlinanId: number | null; miktar: string; kaynak: KaliteDurumu | null; hedef: KaliteDurumu | null }
 // Bu hareketten sonra serbestlikten çıkıp geri dönmemiş miktar. Eskiden de serbest olmayan varsa sonradan bırakılan önce ondan sayılır: aksi,
 // eski parçanın bırakılmasını yeni reddin yerine koyar. Stoktan çıkan red parça serbestliğe dönmüş sayılmaz.
 export function sonradanKararAlan(hareketler: readonly KaliteHareketi[], sonra: number): bigint {
