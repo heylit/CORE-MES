@@ -46,9 +46,18 @@ export function ilkAdimOrtami(ad: string) {
        SELECT min(id), $1, $2, CASE WHEN $2 = 'raf_gozu' THEN 1 END, CASE WHEN $2 = 'raf_gozu' THEN 1 END FROM stok_depo RETURNING id`, [kod, tur]))!.id;
   const koy = (malzemeId: number, konumId: number, miktar: string, g: { partiId?: number; kalite?: string } = {}) => o().sahip.sorgu(
     'INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, now())', [malzemeId, konumId, g.partiId ?? null, g.kalite ?? 'serbest', miktar]);
+  // Malzemenin firmaya geçmediği dönemde yazılmış gidiş gibi (5464): stok ve elle verilen gidiş anında görünmez, sonra yerine konur.
+  const malzemesizGidis = async (x: FasonIsi, adet: number): Promise<number> => {
+    const kartlar = [x.k.ham, x.k.ikinci];
+    const cevir = () => o().sahip.sorgu('UPDATE stok_bakiye SET miktar = -miktar WHERE malzeme_id = ANY($1::int[]) AND statu_id IS NULL', [kartlar]);
+    await cevir();
+    const n = await t.eskiGidis(x, adet);
+    await cevir();
+    return n;
+  };
   // 5470'ten önce yazılmış gidiş gibi: elle verilen, öndeki malzemesiz operasyonun (OP 10) hâliyle firmanın Yolda'sına geçmiştir.
   const ondeEskiGidis = async (x: FasonIsi, adet: number): Promise<void> => {
-    await t.gidis(x, adet);
+    await malzemesizGidis(x, adet);
     await o().sahip.tx(async (sahip) => {
       await sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
       const verilen = (await sahip.tek<{ id: number; miktar: string }>("SELECT id, miktar FROM stok_hareketi WHERE uretim_emri_id = $1 AND tur = 'cikis' AND malzeme_id = $2", [x.k.id, x.k.ham]))!;
@@ -80,5 +89,5 @@ export function ilkAdimOrtami(ad: string) {
     "SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND aciklama LIKE 'Malzemesi stoktan düşülmemiş fason dönüşü%'", [x.k.id]))!.m;
   const ozetle = (x: FasonIsi, malzemeId: number) => o().sahip.sorgu<{ k: string; q: string; m: number }>(
     'SELECT k.kod AS k, b.kalite_durumu AS q, b.miktar::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND b.miktar <> 0 ORDER BY 1, 2', [malzemeId]).then((l) => l.map((r) => [r.k, r.q, r.m]));
-  return { ...t, donusDene, cevapla, sorulur, kisaca, don, konumAc, koy, ondeEskiGidis, bitirKalani: bitir, urunAdedi, ayrilan, dusulmemis, ozetle };
+  return { ...t, gidis: malzemesizGidis, donusDene, cevapla, sorulur, kisaca, don, konumAc, koy, ondeEskiGidis, bitirKalani: bitir, urunAdedi, ayrilan, dusulmemis, ozetle };
 }

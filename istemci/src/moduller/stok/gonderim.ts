@@ -51,6 +51,23 @@ export function teslimEngeli(b: Pick<DepoGonderimBilgisi, 'teslim'>, alinacak: n
     : `Bu ${String(alinacak)} parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.`;
 }
 
+// 5464: ilk operasyonu fason olan işte yazılan adetle firmaya geçecek malzeme ve alınacağı yerler. Sunucu gönderilebilecek adedin hepsini
+// sırasıyla verir; azaltılan adet baştan alır.
+export interface GidecekMalzeme { malzemeId: number; ad: string | null; birim: string | null; miktar: number; yerler: { yer: string | null; parti: string | null; miktar: number }[]; eksik: number }
+const binde = (m: string): number => Math.round(Number(m) * 1000);
+export function gidecekMalzemeler(b: Pick<DepoGonderimBilgisi, 'malzemeler'>, cikacak: number | null): GidecekMalzeme[] {
+  return (b.malzemeler ?? []).map((m) => {
+    const miktar = Math.ceil(binde(m.miktar) * Math.min(cikacak ?? m.adet, m.adet) / m.adet);
+    let kalan = miktar;
+    const yerler = m.yerler.flatMap((y) => {
+      const alinan = Math.min(kalan, binde(y.miktar));
+      kalan -= alinan;
+      return alinan > 0 ? [{ yer: y.yer, parti: y.parti, miktar: alinan / 1000 }] : [];
+    });
+    return { malzemeId: m.malzemeId, ad: m.ad, birim: m.birim, miktar: miktar / 1000, yerler, eksik: kalan / 1000 };
+  });
+}
+
 // kalan: yazılan adetten sonra kalemde kalan, birimiyle; hepsi çıkıyorsa null.
 export function gonderimUyarilari(b: Bilgi, s: GonderimSecimi, kalan: string | null): string[] {
   const is = b.is;

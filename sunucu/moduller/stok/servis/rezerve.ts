@@ -24,6 +24,7 @@ import {
   ustleriyleStoktanOnceKilitle,
 } from '../../uretim-emirleri/disari.ts';
 import {
+  FIRMADAKI_AYRILAN,
   type RezerveSecimi,
   binde,
   bindenMetin,
@@ -323,6 +324,9 @@ export async function rezerveKaldir(db: Db, kisiId: number, g: RezerveKaldirKomu
     if (mevcut <= 0n) throw bulunamadi('Bu emre ayrılmış malzeme yok.');
     const miktar = g.miktar === undefined ? mevcut : binde(g.miktar);
     if (miktar > mevcut) throw dogrulama(`Bu emre ayrılan ${bindenMetin(mevcut)}; daha fazlası kaldırılamaz.`, 'miktar');
+    const emirler = statuId === null ? [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)] : [];
+    const firmada = emirler.length === 0 ? 0n : (await sorgular.firmadakiHamlar(db, [malzemeId])).filter((x) => emirler.includes(x.uretimEmriId)).reduce((t, x) => t + binde(x.miktar), 0n);
+    if (mevcut - miktar < firmada) throw cakisma(FIRMADAKI_AYRILAN(bindenMetin(firmada < mevcut ? firmada : mevcut)));
     await sorgular.rezerveAzalt(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(miktar) });
     await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId, uretimEmriId, tur: 'kaldir', miktar: bindenMetin(miktar), neden: g.neden, kisiId });
     await isPayiniDevret(db, { malzemeId, statuId, kaynakId: uretimEmriId, hedefId: null, miktar, neden: 'kaldir', kisiId });

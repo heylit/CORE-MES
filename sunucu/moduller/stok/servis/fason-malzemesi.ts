@@ -17,10 +17,15 @@ export interface MalzemeSorusu { cevaplar: readonly FasonMalzemeCevabi[]; sorula
 export const malzemeSorusu = (cevaplar: readonly FasonMalzemeCevabi[] | undefined): MalzemeSorusu => ({ cevaplar: cevaplar ?? [], sorulan: [], dusulmemis: [] });
 type Istek = { uretimEmriId: number; malzemeId: number; miktar: bigint };
 
+// İşin (üste katılmış kollarıyla) firmada duran ham maddesi. Ayrılanı stoktan düşülene kadar durur, bu miktarın altına inmez.
+export async function firmadakiHam(db: Db, malzemeId: number, emirler: readonly number[]): Promise<bigint> {
+  return (await sorgular.firmadakiHamlar(db, [malzemeId])).filter((x) => emirler.includes(x.uretimEmriId)).reduce((t, x) => t + binde(x.miktar), 0n);
+}
+
 // Satırların sırası: işin adına duran, sonra depo, en son istasyon; sağlam şartlıdan önce, lotlar son kullanma ve girişe göre. Başka işin
 // payı ve başka işlere ayrılmış miktar alınmaz.
-async function dusulecekSatirlar(db: Db, g: Istek): Promise<FasonMalzemeSatiri[]> {
-  await sorgular.rezerveKilidi(db, g.malzemeId);
+export async function dusulecekSatirlar(db: Db, g: Istek & { yalnizOku?: true }): Promise<FasonMalzemeSatiri[]> {
+  if (g.yalnizOku !== true) await sorgular.rezerveKilidi(db, g.malzemeId);
   const bakiyeler = await sorgular.hammaddeBakiyeleri(db, g.malzemeId);
   const lotEmirleri = await sorgular.hammaddeLotEmirleri(db, bakiyeler.flatMap((b) => (b.partiId === null ? [] : [b.partiId])));
   const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
@@ -37,7 +42,9 @@ async function dusulecekSatirlar(db: Db, g: Istek): Promise<FasonMalzemeSatiri[]
       parti: b.partiId === null ? null : partiEtiketi(b, emirNoDe(nolar, b.uretimEmriId)), kendi: p.sira < 2, serbest: binde(p.serbest),
     }];
   });
-  return fasonMalzemeSirasi(adaylar, g.miktar, await kullanilabilirStatu(db, g.malzemeId, null, g.uretimEmriId, g.miktar), sktBugun());
+  // Firmadaki malzeme de toplamdadır; fabrikadakinden alınabilecek ondan sonra kalandır.
+  const firmada = await firmadakiHam(db, g.malzemeId, emirler);
+  return fasonMalzemeSirasi(adaylar, g.miktar, await kullanilabilirStatu(db, g.malzemeId, null, g.uretimEmriId, g.miktar + firmada) - firmada, sktBugun());
 }
 
 // Düşecek satırlar ve bulunmayan kısım. Cevap yoksa ya da kişinin gördüğü satırlar değiştiyse soru listeye yazılır; çağıran soruyu işlemin

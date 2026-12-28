@@ -911,6 +911,11 @@ export const depoGonderimBilgisi = z.object({
   teslim: z.object({
     alir: z.boolean(), siralar: z.array(z.array(z.object({ istasyonda: z.boolean(), adet: z.number().int() }))), yerler: z.array(z.object({ yer: z.string(), adet: z.number().int(), birakan: z.string().nullable() })),
   }).nullable(),
+  // 5464: ilk operasyonu fason olan işte parçanın yerine giden malzemeler, `adet` kadar gidiş için. yer null: işe elle verilmiş malzeme.
+  malzemeler: z.array(z.object({
+    malzemeId: z.number().int(), ad: z.string().nullable(), birim: z.string().nullable(), adet: z.number().int(), miktar: ondalikMetinSemasi,
+    yerler: z.array(z.object({ yer: z.string().nullable(), parti: z.string().nullable(), miktar: ondalikMetinSemasi })),
+  })).optional(),
 });
 export type DepoGonderimBilgisi = z.output<typeof depoGonderimBilgisi>;
 // 5416: araç, şoför ve onayla gönderim. Satırlar tek işlemde gider: biri gönderilemezse hiçbiri yazılmaz. surum: pencerenin gördüğü gün planı.

@@ -108,6 +108,8 @@ export interface FasonHareketiOlayi {
   sevkKalemiId: number | null;
   // 4000: stok dinleyicisi gidişte istasyondan taşıyamadığı adedi yazar; gidişi yazan uç ekrana uyarı olarak döner (gönderim yine yazılır).
   tasinamayan?: number;
+  // 5464: ilk operasyonda malzemesi stokta olmayan adet; gönderim yazılır, ileti gidişi yazan ekranda görünür.
+  uyari?: string;
   // 4298 (D4 f): doğrudan sevkte gidiş parçayı bu konumdaki girişten alır; iki satır doğrudan sevk işaretini taşır.
   dogrudanSevk?: { kaynakKonumId: number };
   // 4298 (D4 e): 'rota' emirde önceki adım dış kontrolse yarı parçanın statüsü bu OP'ninkidir (kontrolün fasonu; kontrol parçayı çevirmez).

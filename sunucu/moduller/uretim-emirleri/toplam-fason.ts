@@ -47,6 +47,8 @@ export async function gideniAzalt(db: Db, kullanici: Kullanici, d: FasonDegisimi
     dusulen.push({ kisiId: h.kisiId, zaman: h.zaman, eski: y.eski, yeni: y.yeni });
     uyarilar.push(...r.uyarilar);
   }
+  // İlk operasyonun malzemesi geldiği yerlere döner; neresi olduğunu düzeltmenin kendisi söyler (5464).
+  if (oncekiIsEmriId === null && d.hedefKonumId === null) return { dusulen, uyarilar };
   return { dusulen, uyarilar: [`${String(azalis)} parça ${await bag.donulenYer({ oncekiIsEmriId, hedefKonumId: d.hedefKonumId })} konumuna döner.`, ...uyarilar] };
 }
 
@@ -106,10 +108,10 @@ async function gonder(db: Db, kullanici: Kullanici, d: FasonDegisimi, an: string
     const onceki = oncekiAdim(hepsi, isEmri)?.opNo;
     throw cakisma(gidenSiniri(durum.gonderilebilir - durum.gonderilen), onceki === undefined ? undefined : { artmasiGerekenOp: onceki });
   }
-  const { tasinamayan } = await fasonGidisiKaydet(db, kisiId, d.emirId, d.isEmriId, d.fark.giden, null, undefined, undefined, { an, geriyeDonuk, firmasiz: d.firmasiz });
+  const { tasinamayan, uyari } = await fasonGidisiKaydet(db, kisiId, d.emirId, d.isEmriId, d.fark.giden, null, undefined, undefined, { an, geriyeDonuk, firmasiz: d.firmasiz });
   if ((tasinamayan ?? 0) > 0) throw cakisma(gidenBulunamadi(tasinamayan!));
   const eklenen = (await s.isEmirleriGetir(db, [d.emirId])).filter((a) => !hepsi.some((x) => x.id === a.id));
-  return [...eklenen.map((a) => kontrolEklenir(a.opNo, a.ad)), ...(isEmri.fasonFirmasiz ? [TOPLAM_FIRMASIZ] : geriyeDonuk ? [] : [TOPLAM_SEVKIYAT])];
+  return [...(uyari === undefined ? [] : [uyari]), ...eklenen.map((a) => kontrolEklenir(a.opNo, a.ad)), ...(isEmri.fasonFirmasiz ? [TOPLAM_FIRMASIZ] : geriyeDonuk ? [] : [TOPLAM_SEVKIYAT])];
 }
 
 // Kapanışın reddi dönüşü düşürmez: parça geldi, operasyon açık kalır ve nedeni yazar.

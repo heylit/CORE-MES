@@ -21,13 +21,19 @@ import { refakatPartileriCevir, kartlarinCiktiVeSevkleri } from './refakat.ts';
 import { statuler, bekleyenEmirler, rezerveListesi } from './uretim.ts';
 
 // ---- Malzeme gözüyle stok -------------------------------------------------------------------------------------------------
-// Açık emirlere ayrılan toplam, malzeme başına (kapanan ya da iptal edilen emrinki sayılmaz).
+// Açık emirlere ayrılan toplam, malzeme başına (kapanan ya da iptal edilen emrinki sayılmaz). İşin fason firmasında duran ham maddesinin ayrılanı
+// serbest stoktan düşmez: serbest sayısı firmadakini zaten içermez (5464).
 async function rezerveToplamlari(db: Db, malzemeIdler: number[], yalnizStatusuz = false): Promise<Map<number, bigint>> {
   const satirlar = malzemeIdler.length === 0 ? [] : (await sorgular.rezerveler(db, malzemeIdler)).filter((r) => !yalnizStatusuz || r.statuId === null);
   const durumlar = await emirDurumlari(db, satirlar.map((r) => r.uretimEmriId));
+  const firmada = new Map((await sorgular.firmadakiHamlar(db, [...new Set(satirlar.filter((r) => r.statuId === null).map((r) => r.malzemeId))])).map((f) => [`${String(f.malzemeId)}:${String(f.uretimEmriId)}`, binde(f.miktar)]));
+  const depodan = (r: (typeof satirlar)[number]): bigint => {
+    const kalan = binde(r.miktar) - (r.statuId === null ? firmada.get(`${String(r.malzemeId)}:${String(r.uretimEmriId)}`) ?? 0n : 0n);
+    return kalan > 0n ? kalan : 0n;
+  };
   const t = new Map<number, bigint>();
   for (const r of satirlar) {
-    if ((ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? '')) t.set(r.malzemeId, (t.get(r.malzemeId) ?? 0n) + binde(r.miktar));
+    if ((ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? '')) t.set(r.malzemeId, (t.get(r.malzemeId) ?? 0n) + depodan(r));
   }
   return t;
 }

@@ -611,7 +611,7 @@ export type MuayeneBelgeBaglaGovdesi = z.input<typeof muayeneBelgeBaglaGovdesi>;
 export type MuayeneBelgeleriCevabi = z.output<typeof muayeneBelgeleriCevabi>;
 // 4000: gidişte istasyondan stoğa taşınamayan adet (istasyonda parça ya da önceki adımın stok konumu yoktu); gönderim yine yazılır, ekran
 // uyarır. İlk adım fason olduğunda (önceki adım yok) null.
-export const fasonHareketiCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), hareketId: KIMLIK, tasinamayan: z.number().int().nonnegative().nullable().optional() });
+export const fasonHareketiCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), hareketId: KIMLIK, tasinamayan: z.number().int().nonnegative().nullable().optional(), uyari: z.string().optional() });
 // 3296-2 a: ayriEmir true ise parti, türünün rotasıyla ayrı emir olarak açıldı (altEmirId o emirdir).
 export const partiBolCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), altEmirId: KIMLIK, ayriEmir: z.boolean() });
 // 4282: açılan alt partiler, rotası farklı olduğu için ayrı açılan emirler; bütün partiler ayrıysa ana emir iptal olur.

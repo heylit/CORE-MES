@@ -81,6 +81,7 @@ describe('ilk operasyonu fason iş: öteki yollar', () => {
     const a = await t.isKur({ fasonOp: 10, stok: '60' });
     const b = await t.isKur({ fasonOp: 10, stok: '0' });
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri_bileseni SET malzeme_no = $2 WHERE is_emri_id = $1', [b.isEmriId, a.k.ham]);
+    b.k.ham = a.k.ham;
     await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = ANY($1::int[])', [[a.k.id, b.k.id]]);
     for (const x of [a, b]) await t.gidis(x, 9);
     const belge = async (cevaplar?: FasonMalzemeKalemi[]) => istek<Cevap>('yonetici', 'POST', '/stok/mal-kabul', {

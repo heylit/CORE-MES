@@ -8,10 +8,11 @@ import { type FasonHareketiOlayi, fasonHareketiOzeti, fasonIsEmirleri } from '..
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { binde, bindenMetin, FASON_ALANI, type GidisKaynagi, gidisSirasi, tamAdetSayisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { deponunYerleri, fasonaGidenParcalar, fasonHareketiYansit, fasonunDepodaki } from './dis-akis.ts';
+import { deponunYerleri, fasonaGidenParcalar, fasonHareketiYansit, fasonunDepodaki, gidistekiParcalar } from './dis-akis.ts';
 import { type AcikDevir, alindiYaz, birakmalaraAyir, fasonYerleri, izlenenAcikDevirler } from './fason-devri.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
-import type { FasonIsi } from './fason-tasima.ts';
+import { gidecekMalzemeler } from './fason-hammadde.ts';
+import { type FasonIsi, gonderilebilirAdet } from './fason-tasima.ts';
 import { depoIstasyonlari } from './rafa.ts';
 
 interface GidenSatir { konumId: number; malzemeId: number; statuId: number | null; partiId: number | null; depoda: boolean; miktar: bigint }
@@ -39,7 +40,7 @@ export async function fasonHareketiniTeslimleYansit(db: Db, olay: FasonHareketiO
   const giden = await istasyondanGiden(db, h);
   const f = giden.length === 0 ? null : await isiBul(db, h.isEmriId);
   if (f === null) return;
-  const parcalar = await fasonaGidenParcalar(db, f.uretimEmriId, f.malzemeNo, f.isEmriId);
+  const parcalar = await gidistekiParcalar(db, f.uretimEmriId, f.malzemeNo, f.isEmriId);
   const birimi = (s: GidenSatir): string => (parcalar.find((p) => p.malzemeId === s.malzemeId && p.statuId === s.statuId) ?? parcalar.find((p) => p.malzemeId === s.malzemeId))?.birim ?? '1';
   if (olay.depoTeslimAlir === true) return teslimAlinmisYaz(db, f, { kisiId: olay.kisiId, kimlik: `gidis:${String(h.id)}`, giden, acik, birimi });
   const alinmamis = giden.filter((s) => !s.depoda);
@@ -71,16 +72,24 @@ async function teslimAlinmisYaz(db: Db, f: FasonIsi, g: { kisiId: number; kimlik
 
 // Gönderim penceresinin açılışında: gidiş bu parçayı istasyondan alırsa depo onu aynı kayıtta teslim almış olur. Gidişi yazılmış kalemin
 // parçası yerinden çıkmıştır, sorulmaz.
-export async function gonderimTeslimi(db: Db, h: { birak?: string | undefined; kalemId?: number | undefined }, alir: boolean): Promise<DepoGonderimBilgisi['teslim']> {
+type Gidecekler = Pick<DepoGonderimBilgisi, 'teslim' | 'malzemeler'>;
+const BOS: Gidecekler = { teslim: null };
+export async function gonderimTeslimi(db: Db, h: { birak?: string | undefined; kalemId?: number | undefined }, alir: boolean): Promise<Gidecekler> {
   const isEmriId = h.kalemId !== undefined ? await hareketsizFasonAdimi(db, h.kalemId) : h.birak?.startsWith('fason:') === true ? Number(h.birak.slice('fason:'.length))
     : h.birak === undefined ? null : await hareketsizFasonAdimi(db, Number(h.birak.split(':')[1]));
   const f = isEmriId === null ? null : await isiBul(db, isEmriId);
-  if (f === null) return null;
+  if (f === null) return BOS;
+  // İlk operasyonun malzemesi depodadır: bırakma ve teslim alma yoktur.
+  const hamlar = await gidistekiParcalar(db, f.uretimEmriId, f.malzemeNo, f.isEmriId);
+  if (hamlar[0]?.hammadde === true) {
+    const adet = await gonderilebilirAdet(db, f);
+    return adet > 0 ? { teslim: null, malzemeler: await gidecekMalzemeler(db, { uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId, adet }, hamlar) } : BOS;
+  }
   const { yerler, gidecek } = await fasonYerleri(db, f, await izlenenAcikDevirler(db));
   const uclar = new Map((await sorgular.teslimUclari(db, yerler.map((y) => y.konumId))).map((u) => [u.konumId, u]));
   const depo = await depoIstasyonlari(db);
   const istasyondakiler = yerler.filter((y) => { const i = uclar.get(y.konumId)?.istasyonId ?? null; return i !== null && !depo.includes(i); });
-  if (istasyondakiler.length === 0) return null;
+  if (istasyondakiler.length === 0) return BOS;
   const adim = { uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId }, deponun = await deponunYerleri(db, adim);
   const siralar: NonNullable<DepoGonderimBilgisi['teslim']>['siralar'] = [];
   for (const p of await fasonaGidenParcalar(db, f.uretimEmriId, f.malzemeNo, f.isEmriId)) {
@@ -91,10 +100,10 @@ export async function gonderimTeslimi(db: Db, h: { birak?: string | undefined; k
     });
     siralar.push(gidisSirasi(kaliteler, { alir, birim: p.birim, gidecek }));
   }
-  if (!siralar.some((s) => s.some((y) => y.istasyonda))) return null;
+  if (!siralar.some((s) => s.some((y) => y.istasyonda))) return BOS;
   const hedefler = new Map((await sorgular.teslimUclari(db, istasyondakiler.flatMap((y) => y.devirler.flatMap((d) => (d.hedefKonumId === null ? [] : [d.hedefKonumId]))))).map((u) => [u.konumId, u.ad ?? u.kod]));
   const kisiler = await kisiAdlari(db, istasyondakiler.flatMap((y) => y.devirler.map((d) => d.kisiId)));
-  return {
+  return { teslim: {
     alir, siralar,
     yerler: istasyondakiler.flatMap((y) => {
       const u = uclar.get(y.konumId)!, ad = u.ad ?? u.kod;
@@ -106,5 +115,5 @@ export async function gonderimTeslimi(db: Db, h: { birak?: string | undefined; k
         ...(y.birakilabilir > 0 ? [{ yer: `${ad} (bırakılmadı)`, adet: y.birakilabilir, birakan: null }] : []),
       ];
     }),
-  };
+  } };
 }

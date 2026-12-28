@@ -27,9 +27,18 @@ describe('ilk operasyonu fason iş: Üretim girişi tablosu', () => {
     return { ...c.govde, stok: k.govde.stok ?? [] };
   };
 
-  test('giden ve dönen aynı kayıtta: malzeme sorulur, cevapsız kayıt yazılmaz, kontrol stoğun farkını gösterir', async () => {
+  test('giden ve dönen aynı kayıtta: malzeme gidişle firmaya geçer, dönüşle düşer; sorulmaz', async () => {
     const x = await t.isKur({ fasonOp: 10, stok: '45' });
-    const op = { giden: h(null, 9), saglam: h(null, 9) };
+    await yaz(x, { giden: h(null, 9), saglam: h(null, 9) }, null);
+    assert.deepEqual(await t.stokOzeti(x), [['KABUL', 10, 'serbest', 45]]);
+    await t.bitirKalani(x, 9);
+    await t.denkMi(x.k);
+    assert.equal(await t.urunAdedi(x), 9);
+  });
+  test('malzemesi firmaya geçmemiş gidişin dönüşü: malzeme sorulur, cevapsız kayıt yazılmaz', async () => {
+    const x = await t.isKur({ fasonOp: 10, stok: '45' });
+    await t.gidis(x, 9);
+    const op = { saglam: h(0, 9) };
     const c = await yolla('kaydet', x, op);
     assert.deepEqual([c.durum, c.govde.ayrinti?.secim?.tur], [400, 'malzeme'], JSON.stringify(c.govde));
     assert.equal(await t.toplam(x.k.ham), 45);
@@ -41,7 +50,8 @@ describe('ilk operasyonu fason iş: Üretim girişi tablosu', () => {
   });
   test('kısmi dönüş 3 ve 9: ikinci kayıtta yalnız kalanı sorulur; "zaten düşüldü" diyene uyarı çıkmaz', async () => {
     const x = await t.isKur({ fasonOp: 10, stok: '45' });
-    await yaz(x, { giden: h(null, 9), saglam: h(null, 3) }, 'dussun');
+    await t.gidis(x, 9);
+    await yaz(x, { saglam: h(0, 3) }, 'dussun');
     const op = { saglam: h(3, 9) };
     assert.deepEqual((await sor(x, op)).map((m) => m.gereken), ['30']);
     assert.doesNotMatch(((await yaz(x, op, 'dusuldu')).uyarilar ?? []).join(' '), /düşülmedi/);
@@ -57,7 +67,7 @@ describe('ilk operasyonu fason iş: Üretim girişi tablosu', () => {
   test('firması seçilmeden gidip dönen', async () => {
     const x = await t.isKur({ fasonOp: 10, stok: '45' });
     await t.o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = NULL, fason_firmasiz = true WHERE id = $1', [x.isEmriId]);
-    await yaz(x, { giden: h(null, 9), saglam: h(null, 9), firmasiz: true }, 'dussun');
+    await yaz(x, { giden: h(null, 9), saglam: h(null, 9), firmasiz: true }, null);
     assert.deepEqual(await t.stokOzeti(x), [['KABUL', 10, 'serbest', 45]]);
   });
   test('malzemesi yazılmamış işte sorulmaz', async () => {

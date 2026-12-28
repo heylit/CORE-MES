@@ -2217,7 +2217,7 @@ export async function siradakiFason(db: Db, emirId: number): Promise<SiradakiFas
 export async function fasonGidis(
   db: Db, kullanici: Kullanici, emirId: number, isEmriId: number, adet: number, engelOnayi?: boolean,
   firma?: { firmaId: number; fasonIsaretle: boolean; ek: DefterEki },
-): Promise<{ hareketId: number; tasinamayan: number | null }> {
+): Promise<{ hareketId: number; tasinamayan: number | null; uyari?: string }> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.fason']);
   if (firma !== undefined) await gidisFirmasiniYaz(db, kullanici, emirId, isEmriId, firma);
   return fasonGidisiKaydet(db, kisiId, emirId, isEmriId, adet, null, undefined, engelOnayi === undefined ? undefined : { engelOnayi }, { depoTeslimAlir: islemVarMi(kullanici, 'stok.transfer') });
@@ -2304,7 +2304,7 @@ export async function kismiFason(
 
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini bu yoldan yazar; yetki çağıranın ucunda, kurallar elle gidişle aynı.
 // Olay sevk kalemini taşır: sevkiyat yeni kalem açmaz, var olan kaleme hareketi yazar.
-export const fasonGidisYaz = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number; depoTeslimAlir: boolean }): Promise<{ hareketId: number; tasinamayan: number | null }> =>
+export const fasonGidisYaz = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number; depoTeslimAlir: boolean }): Promise<{ hareketId: number; tasinamayan: number | null; uyari?: string }> =>
   fasonGidisiKaydet(db, kisiId, g.uretimEmriId, g.isEmriId, g.adet, g.sevkKalemiId, undefined, undefined, { depoTeslimAlir: g.depoTeslimAlir });
 
 // 4298 (D4 f): doğrudan sevkin hedefi: 'rota' emirde bu fasonun TMI girişini alan sonraki fason (arada GKK yok), firması seçili; yoksa null.
@@ -2329,7 +2329,7 @@ export const fasonGidisiDogrudan = (db: Db, kisiId: number, g: { uretimEmriId: n
 export async function fasonGidisiKaydet(
   db: Db, kisiId: number, emirId: number, isEmriId: number, adet: number, sevkKalemiId: number | null, dogrudanSevk?: FasonHareketiOlayi['dogrudanSevk'],
   elle?: { engelOnayi: boolean }, ek: { an?: string; geriyeDonuk?: boolean; firmasiz?: boolean; depoTeslimAlir?: boolean } = {},
-): Promise<{ hareketId: number; tasinamayan: number | null }> {
+): Promise<{ hareketId: number; tasinamayan: number | null; uyari?: string }> {
   await s.ustleriPaylas(db, emirId);
   const { e, isEmri, hepsi, durum: okunan, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
   await kararBeklerkenDenetle(db, emirId, isEmriId, 'gonder', adet);
@@ -2379,7 +2379,7 @@ export async function fasonGidisiKaydet(
   for (const g of engeller) {
     await s.kuralGecisiEkle(db, { uretimEmriId: emirId, isEmriId, kisiId, kural: g.kod, kip: 'elle', eylem: 'sayim', gerekce: null, ayrinti: g.metin.slice(0, 1000), makineIdleri: [] });
   }
-  return { hareketId, tasinamayan: olay.tasinamayan ?? null };
+  return { hareketId, tasinamayan: olay.tasinamayan ?? null, ...(olay.uyari === undefined ? {} : { uyari: olay.uyari }) };
 }
 
 // 3708: kaynağında muayene (sonraki adım fason) ve kontrolsüz geçişte fason adımı, parçanın firmadan doğrudan sonraki firmaya gittiğini bildiren

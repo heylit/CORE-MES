@@ -145,6 +145,7 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
         .catch((h: unknown) => { tut({ ...f, gidisKimligi: hatadanSonraKimlik(h, f.gidisKimligi) }); throw h; });
       tut({ ...f, gidisYazildi: true });
       if ((c.tasinamayan ?? 0) > 0) bildirim.bildir('hata', tasinamayanUyarisi(e.no, c.tasinamayan!));
+      if (c.uyari !== undefined) bildirim.bildir('uyari', c.uyari);
     }
     if (n.saglam + n.hurda === 0) return;
     try {

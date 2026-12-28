@@ -8,7 +8,7 @@ import { depoCikisiYap, gidisKaynaginiKilitle } from './dis-akis.ts';
 import { gonderimTeslimi } from './fason-gonderim-teslimi.ts';
 
 export const depoGonderimBilgisiOku = async (db: Db, h: { birak?: string | undefined; kalemId?: number | undefined }, teslimAlir: boolean): Promise<DepoGonderimBilgisi> => ({
-  ...await gonderimBilgisi(db, { birak: h.birak ?? null, kalemId: h.kalemId ?? null }), maddeler: await kontrolListesiMaddeleri(db), teslim: await gonderimTeslimi(db, h, teslimAlir),
+  ...await gonderimBilgisi(db, { birak: h.birak ?? null, kalemId: h.kalemId ?? null }), maddeler: await kontrolListesiMaddeleri(db), ...await gonderimTeslimi(db, h, teslimAlir),
 });
 
 export async function depodanGonder(db: Db, yazan: SevkYazan, g: DepoGonderimGovdesi, gunluk?: Gunluk): Promise<DepoCikisCevabi> {

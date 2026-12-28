@@ -12,7 +12,8 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar, useCikisListesi, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useAraclaGonderim } from './AraclaSecim.tsx';
-import { ADET_KILIDI_MS, aracindaKalir, gonderimEngeli, gonderimUyarilari, hazirAdet, ilkSecim, istasyondanAlinacak, planaBirakilir, secilenArac, teslimEngeli, type GonderimSecimi } from './gonderim.ts';
+import { ADET_KILIDI_MS, aracindaKalir, gidecekMalzemeler, gonderimEngeli, gonderimUyarilari, hazirAdet, ilkSecim, istasyondanAlinacak, planaBirakilir, secilenArac, teslimEngeli, type GonderimSecimi } from './gonderim.ts';
+import { MalzemeNotu } from './MalzemeNotu.tsx';
 import { TeslimNotu } from './TeslimNotu.tsx';
 import { KimGoturuyor } from './KimGoturuyor.tsx';
 import { korumaliPost, useIslem } from './ortak.tsx';
@@ -79,14 +80,14 @@ export function cikacakMiktar(g: FasonGonderimi, metin: string, yazar: boolean):
 // Sevkiyat işine alınmış sipariş kalemi ya da ürün bölünürse kalanı işte ve listede kalmaz.
 export const kalanBirakilir = (g: FasonGonderimi, isli: boolean): boolean => isli && (g.siparisKalemi === true || g.urun === true);
 export const kalanNotu = (kalan: number, birim: string | null): string => `Kalan ${tamMiktar(kalan, birim)} araca bağlı kalmaz; yeniden sevkiyata bırakılınca gider.`;
-function miktarIpucu(g: FasonGonderimi, kalan: number | null, isli: boolean): string {
+function miktarIpucu(g: FasonGonderimi, kalan: number | null, isli: boolean, malzemeGider: boolean): string {
   const enCok = g.adet, birim = g.birim ?? null;
   if (kalan !== null && kalanBirakilir(g, isli)) return kalanNotu(kalan, birim);
   if (g.siparisKalemi === true && enCok !== null) return kalan !== null ? `Kalan ${tamMiktar(kalan, birim)} yeniden sevk talebi olur.` : `Çıkmayı bekleyen ${tamMiktar(enCok, birim)}. Azaltabilirsiniz.`;
   if (g.urun === true && enCok === null) return 'Emir bitmedi. Boş bırakılırsa eldeki kadarı çıkar.';
   if (kalan !== null) return `Kalan ${String(kalan)} adet bu listede bekler.`;
   if (g.urun === true) return `Çıkmayı bekleyen ${String(enCok)} adet. Azaltabilirsiniz.`;
-  return `${g.erken ? 'Erken bırakılan' : 'Üretilip henüz gönderilmeyen'} ${String(enCok ?? 0)} adet. Azaltabilirsiniz.`;
+  return `${g.erken ? 'Erken bırakılan' : malzemeGider ? 'Henüz gönderilmeyen' : 'Üretilip henüz gönderilmeyen'} ${String(enCok ?? 0)} adet. Azaltabilirsiniz.`;
 }
 
 function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => void }) {
@@ -205,10 +206,11 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
         ]} />
         {adetYazilir && (
           <Girdi etiket={siparis ? miktarEtiketi('Gidecek miktar', birim) : 'Gidecek adet'} inputMode={siparis ? 'decimal' : 'numeric'} value={metin} onChange={(e) => { setMetin(e.target.value); setInen(null); aracla.reddiKaldir(); }} required={enCok !== null}
-            ipucu={miktarIpucu(g, kalan, bilgi.data?.is != null)} hata={miktarHatasi ?? undefined} />
+            ipucu={miktarIpucu(g, kalan, bilgi.data?.is != null, (bilgi.data?.malzemeler ?? []).length > 0)} hata={miktarHatasi ?? undefined} />
         )}
         {inen !== null && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{inen.neden} Adet {metin} yapıldı; yeniden gönderin.</p>}
         {b?.teslim != null && alinacak > 0 && (alinamaz === null ? <TeslimNotu teslim={b.teslim} alinacak={alinacak} /> : <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{alinamaz}</p>)}
+        {b !== undefined && miktarHatasi === null && <MalzemeNotu malzemeler={gidecekMalzemeler(b, cikacak)} />}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
         {g.emirsiz === true && <p className="tc-stok-bilgi">Üretim emri olmayan gönderim bölünmez; hepsi birlikte çıkar.</p>}
         {eskidi ? (
