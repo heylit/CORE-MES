@@ -1086,6 +1086,16 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       await iptalEt(projesiz.uretimEmriId);
       await gonderimTuru(vt(), turOrtami());
       assert.deepEqual(await durumlar(), [...Array.from({ length: GONDERIM_TUR_SINIRI }, () => 'hata'), 'kapandi']);
+      // Adlar düzelse de iş bekleme dolmadan yeniden okunmaz; dolunca kimse seçmeden kapanır.
+      sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = projeAdlari;
+      const onceki = simdi;
+      try {
+        await gonderimTuru(vt(), turOrtami());
+        assert.equal((await durumlar()).filter((d) => d === 'hata').length, GONDERIM_TUR_SINIRI, 'bekleme sürüyor');
+        simdi += 60 * 60_000;
+        await gonderimTuru(vt(), turOrtami());
+        assert.deepEqual(await durumlar(), Array.from({ length: GONDERIM_TUR_SINIRI + 1 }, () => 'kapandi'));
+      } finally { simdi = onceki; }
     } finally {
       sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = projeAdlari;
       for (const e of emirler) await iptalEt(e.uretimEmriId).catch(() => undefined);
