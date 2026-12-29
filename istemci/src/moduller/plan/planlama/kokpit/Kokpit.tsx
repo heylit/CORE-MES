@@ -42,7 +42,7 @@ import { bekleyenDegisiklikleri, degisiklikler, gelenEmirleri, gelenler, gerideE
 import { onayIstegiAl, onayIstegiVar } from './istek.ts';
 import {
   SAAT_ENI, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, sonDurumYazisi, ustBeklemeleri, kolNotlari, sigdirma, yakinOlcegi, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
-  type EmirDurumu, type KokpitEmri, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
+  type EmirDurumu, type KokpitEmri, type KokpitModeli, type KokpitOlcegi, type TurAdayi, isSuzgecleri, type IsSuzgeci,
 } from './kurallar.ts';
 import { Matris, darEkran, type MatrisDuzeni } from './Matris.tsx';
 import { GenelBakis } from './GenelBakis.tsx';
@@ -84,7 +84,7 @@ import { KilitIhlali } from './KilitIhlali.tsx';
 import { gorunenKilitKaydi, KilitKaydiSatiri, type SonTasima } from './KilitKaydi.tsx';
 import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
 import { Acilir, Sayi } from './Acilir.tsx';
-import { BOLUM_ADI, DURUMLAR, DURUM_ADI, GOZLER, ONIZLEME_EN_AZ, ONIZLEME_PAYI, SIGDIRMA_ENI, TUR_ACIK, YON_ACIKLAMASI, YON_ADI, tahtasiz, tutuluyor, yazimda, type Goz, type LdGorunum } from './kokpit-sabitleri.ts';
+import { BOLUM_ADI, DURUMLAR, DURUM_ADI, IS_SUZGECLERI, GOZLER, ONIZLEME_EN_AZ, ONIZLEME_PAYI, SIGDIRMA_ENI, TUR_ACIK, YON_ACIKLAMASI, YON_ADI, tahtasiz, tutuluyor, yazimda, type Goz, type LdGorunum } from './kokpit-sabitleri.ts';
 import { BAKIS_NOTU, ETKI_BEKLIYOR, BAKISLAR, KIP_NOTU, KIPLER, gorunumOku, gorunumYaz, type KokpitBakisi, type KokpitGorunumu } from './kokpit-gorunum.ts';
 import { useKokpitOlcegi } from './olcek.ts';
 import { useHucrePaneli } from './hucre-paneli.ts';
@@ -175,7 +175,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Telefonda gün gün tablo dardır; adım adım düzen açılır.
   const [duzen, setDuzen] = useState<MatrisDuzeni>(() => (darEkran() ? 'Y' : 'A'));
   const [ara, setAra] = useState('');
-  const [suz, setSuz] = useState<Exclude<EmirDurumu, 'iyi'> | null>(null);
+  const [suz, setSuz] = useState<Exclude<EmirDurumu, 'iyi'> | IsSuzgeci | null>(null);
   // Gantt dilim 1 (T1): "Ufka sığmayan" rozetine basınca yalnız ufku aşan emirler görünür.
   const [ufukSuz, setUfukSuz] = useState(false);
   // 4236 K1: plana göre geride süren işlerin emirleri süzgeci.
@@ -332,7 +332,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const hazirlik = useHazirlikOzeti(m);
   const hazirliksiz = useMemo(() => hazirliksizOzeti(m, hazirlik), [m, hazirlik]);
   const hazirlikBaglami = useMemo(() => ({ harita: hazirlik, acabilir: yetki.islemVar }), [hazirlik, yetki.islemVar]);
-  const gorunen = useMemo(() => m.emirler.filter((e) => (odakKumesi === null || odakKumesi.has(e.id)) && (suz === null || e.durum === suz) && (!ufukSuz || ufkaSigmaz(e)) && (!gerideSuz || sayimGeride.emirler.has(e.id)) && (!hazirlikSuz || hazirliksiz.emirler.has(e.id)) && (aramaUyar(e, m, ara) || siparisAramasi(e.id, bag, ara))), [m, suz, ufukSuz, gerideSuz, sayimGeride, hazirlikSuz, hazirliksiz, ara, bag, odakKumesi]);
+  const isSuzgeci = useMemo(() => isSuzgecleri(m), [m]);
+  const gorunen = useMemo(() => m.emirler.filter((e) => (odakKumesi === null || odakKumesi.has(e.id)) && (suz === null || (suz === 'bugun' || suz === 'uretimde' ? isSuzgeci[suz].has(e.id) : e.durum === suz)) && (!ufukSuz || ufkaSigmaz(e)) && (!gerideSuz || sayimGeride.emirler.has(e.id)) && (!hazirlikSuz || hazirliksiz.emirler.has(e.id)) && (aramaUyar(e, m, ara) || siparisAramasi(e.id, bag, ara))), [m, suz, isSuzgeci, ufukSuz, gerideSuz, sayimGeride, hazirlikSuz, hazirliksiz, ara, bag, odakKumesi]);
   const ufukDisiSay = useMemo(() => ufkaSigmayanSayisi(m.emirler), [m]);
   const gerideRozeti = sayimGeride.isler.length > 0 || gerideSuz ? (
     <GerideRozeti adet={sayimGeride.adet} isSayisi={sayimGeride.isler.length} basili={gerideSuz} kapali={tur !== null} degistir={() => { setGerideSuz(!gerideSuz); }} />
@@ -1043,7 +1044,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       <Simge ad="alert" boyut="k" /><b>{engelOzet.toplam}</b><span>Engeller</span>
     </button>
   );
-  const bakisSayisi: Readonly<Record<KokpitBakisi, number>> = { emir: m.emirler.length, siparis: kartlar.length, istasyon: grupSayisi(m.tezgahlar), kaynak: m.tezgahlar.filter((t) => !fasonMu(t.id)).length };
+  const bakisSayisi: Readonly<Record<KokpitBakisi, number>> = { emir: m.emirler.length, siparis: kartlar.filter((k) => k.siparis !== null).length, istasyon: grupSayisi(m.tezgahlar), kaynak: m.tezgahlar.filter((t) => !fasonMu(t.id)).length };
   // Durum süzgeci satırda açıktır; seyrek "Dikkat" süzgeçleri Diğer menüsündedir: menü basılı süzgeç sayısını, yoksa dikkat isteyen bir şey olduğunu gösterir.
   const basiliDikkat = (gerideSuz ? 1 : 0) + (hazirlikSuz ? 1 : 0) + (ufukSuz ? 1 : 0);
   const dikkatVar = Boolean(gerideRozeti) || Boolean(hazirlikRozeti) || ufukDisiSay > 0 || Boolean(engelDugmesi);
@@ -1155,6 +1156,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             {DURUMLAR.map((d) => (
               <button type="button" key={d} data-d={d} aria-pressed={suz === d} onClick={() => { setSuz(suz === d ? null : d); }}><b>{say[d]}</b>{DURUM_ADI[d]}</button>
             ))}
+            {IS_SUZGECLERI.map(([k, ad, not]) => (
+              <button type="button" key={k} data-d={k} aria-pressed={suz === k} title={not} onClick={() => { setSuz(suz === k ? null : k); }}><b>{isSuzgeci[k].size}</b>{ad}</button>
+            ))}
           </span>
           {yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} satir />}
           {yetki.planYaz && <KisiCakismasi l={cakismalar} m={mSunucu} zaman={zaman} emirKisa={emirKisa} kilitli={tur !== null || salt} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
@@ -1162,6 +1166,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             ek={basiliDikkat > 0 ? <b className="tc-pyq-suz-say" data-suz-basili="">{basiliDikkat}</b> : dikkatVar ? <b className="tc-pyq-suz-say" data-d="gec" aria-label="Dikkat isteyen var">!</b> : null}>
             {(kapat) => (
               <>
+                {IS_SUZGECLERI.map(([k, ad, not]) => (
+                  <button type="button" key={k} role="menuitemcheckbox" className="tc-pyq-is-suz" aria-checked={suz === k} onClick={() => { kapat(); setSuz(suz === k ? null : k); }}><Simge ad={k === 'bugun' ? 'clock' : 'play'} boyut="k" /><span>{`${ad} · ${String(isSuzgeci[k].size)}`}<small>{not}</small></span></button>
+                ))}
                 {dikkatVar && <b className="tc-pyq-menu-baslik" role="presentation">Dikkat</b>}
                 {gerideRozeti}
                 {hazirlikRozeti}
@@ -1300,7 +1307,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             <PlanSirasi
               c={c} m={m} kartlar={kartlar} gorunenKartlar={gorunenKartlar} bilgiler={emirBilgisi} malzeme={malzeme.satirlar} zaman={zaman}
               taslak={taslak} yazabilir={yazabilir && !tur && !salt} mesgul={mesgul} secim={listeSecimi} secimYaz={setListeSecimi} bildir={(i) => { bildir('bilgi', i); }}
-              etkiBildir={setEtkiBekliyor}
+              etkiBildir={setEtkiBekliyor} emirlereGec={() => { gorunumSec({ bakis: 'emir' }); }}
               yerlestir={c.plan === null ? null : (l, y) => { void secilenleriYerlestir(l, y); }}
               bastanKur={c.plan === null ? null : (kartKokleri, emirIdleri) => { setBastanKur({ kapsam: 'secili', secili: [...kartKokleri], seciliEmir: [...emirIdleri] }); }}
               cikar={tur ? null : cikar}

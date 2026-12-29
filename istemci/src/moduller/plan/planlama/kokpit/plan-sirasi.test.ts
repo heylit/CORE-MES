@@ -64,15 +64,15 @@ describe('plan sırası: taşıma komutu', () => {
     const K = [kart('C1', [C1], null), kart('sp:3', [F1, E1], 'ORN-SP-3')];
     const I = { 'C1.10': isi('C1.10', 8), 'F1.10': isi('F1.10', 12) };
     const l = siraliKartlar(K, I, []);
-    expect(kartTasi(l, I, 'sp:3', 0)).toEqual({ sira: ['F1'], isler: ['C1', 'F1'] });
+    expect(kartTasi(l, I, 'sp:3', 0)).toEqual({ sira: ['F1', 'C1'], isler: ['C1', 'F1'] });
     const b = basaAl(l, I, new Set(['sp:3']));
-    expect(b?.sira).toEqual(['F1']);
+    expect(b?.sira).toEqual(['F1', 'C1']);
     expect(b?.isler).not.toContain('E1');
   });
 
-  it('kart öne alınınca hedefe kadar olanlar elle sıraya girer; aradakiler yeniden dizilir', () => {
-    // [C1, sp:1, sp:2] -> sp:2 başa: elle sırada yalnız sp:2; dizilecekler sp:2, C1, sp:1 emirleri.
-    expect(kartTasi(sk(), ISLER, 'sp:2', 0)).toEqual({ sira: ['B1'], isler: ['C1', 'A2', 'A1', 'B1'] });
+  it('kart taşınınca üstünden geçtikleri de elle sıraya girer: ötekilerin kendi aralarındaki sırası değişmez; aradakiler yeniden dizilir', () => {
+    // [C1, sp:1, sp:2] -> sp:2 başa: arkasında C1 ve sp:1 bugünkü sırasıyla; dizilecekler üçünün emirleri.
+    expect(kartTasi(sk(), ISLER, 'sp:2', 0)).toEqual({ sira: ['B1', 'C1', 'A2', 'A1'], isler: ['C1', 'A2', 'A1', 'B1'] });
     // C1 ikinci sıraya: C1 ve önündeki sp:1 elle sıraya girer.
     expect(kartTasi(sk(), ISLER, 'C1', 1)).toEqual({ sira: ['A2', 'A1', 'C1'], isler: ['C1', 'A2', 'A1'] });
   });
@@ -82,6 +82,19 @@ describe('plan sırası: taşıma komutu', () => {
     expect(kartTasi(sk(['B1']), ISLER, 'sp:2', 0)).toBeNull();
     // Elle olmayan kartı yerinde kesinleştirmek de komuttur.
     expect(kartTasi(sk(), ISLER, 'C1', 0)).toEqual({ sira: ['C1'], isler: ['C1'] });
+  });
+
+  it('her taşımada taşınmayanların kendi aralarındaki sırası aynı kalır (baştan sona, sondan başa, ortadan)', () => {
+    const planli = sk().filter((x) => x.planli).map((x) => x.k.kok);
+    for (const kok of planli) for (let hedef = 0; hedef < planli.length; hedef += 1) {
+      const y = kartTasi(sk(), ISLER, kok, hedef);
+      const sonra = y === null ? sk() : sk(y.sira);
+      expect(sonra.filter((x) => x.planli && x.k.kok !== kok).map((x) => x.k.kok), `${kok} -> ${String(hedef)}`).toEqual(planli.filter((x) => x !== kok));
+      expect(sonra.findIndex((x) => x.k.kok === kok), `${kok} -> ${String(hedef)}`).toBe(hedef);
+      // Üstünden geçilenler kurala bırakılmaz: yeniden dizilince başka başlasalar da yerleri aynı.
+      const aradaki = planli.slice(Math.min(planli.indexOf(kok), hedef), Math.max(planli.indexOf(kok), hedef) + 1);
+      expect(sonra.filter((x) => aradaki.includes(x.k.kok)).every((x) => x.elle), `${kok} -> ${String(hedef)}`).toBe(true);
+    }
   });
 
   it('plansız kart taşınmaz', () => {
@@ -94,7 +107,7 @@ describe('plan sırası: taşıma komutu', () => {
   });
 
   it('seçilenleri başa al; elle sırayı kaldır', () => {
-    expect(basaAl(sk(), ISLER, new Set(['sp:2', 'sp:1']))).toEqual({ sira: ['A2', 'A1', 'B1'], isler: ['C1', 'A2', 'A1', 'B1'] });
+    expect(basaAl(sk(), ISLER, new Set(['sp:2', 'sp:1']))).toEqual({ sira: ['A2', 'A1', 'B1', 'C1'], isler: ['C1', 'A2', 'A1', 'B1'] });
     expect(basaAl(sk(['B1']), ISLER, new Set(['sp:2']))).toBeNull();
     // Test 4361: elle sırada önde duran seçilmemiş sipariş, seçilenin arkasına geçer.
     expect(basaAl(sk(['C1']), ISLER, new Set(['sp:1']))?.sira).toEqual(['A2', 'A1', 'C1']);

@@ -19,6 +19,7 @@ export const LD_MODLARI: readonly (readonly [LdModu, string, SimgeAdi, string])[
   ['gantt', 'Gantt', 'gantt', 'Gantt'], ['zaman', 'Tablo · Gantt', 'calendar', 'Zaman'], ['karma', 'Tablo · Kanban', 'kanban', 'Kanban'],
 ];
 export const DURUMLAR = ['gec', 'risk', 'plansiz'] as const;
+export const IS_SUZGECLERI = [['bugun', 'Bugün', 'Bugün yapılacak işi olan emirler'], ['uretimde', 'Üretimde', 'Sahada başlamış işi olan emirler']] as const;
 export const yazimda = (): boolean => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
 // Tahtada iş tutulurken ya da tutma menüsü açıkken ok tuşları iş kaydırmaz.
 export const tutuluyor = (): boolean => document.querySelector('.tc-pyq [data-tasinan], .tc-pyq-menu') !== null;

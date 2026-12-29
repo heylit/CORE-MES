@@ -71,6 +71,23 @@ describe('Kokpit tek görünüm seçici (4662)', () => {
     expect(kart()).toBe(2);
   });
 
+  it('5518: "Bugün" ve "Üretimde" süzgeçleri sayılarını yazar, tahtayı o emirlere indirir; bir anda tek süzgeç basılıdır', () => {
+    ac();
+    const grup = screen.getByRole('group', { name: 'Durum süzgeci' });
+    const kart = () => screen.getByRole('region', { name: 'Plan sırası' }).querySelectorAll('.tc-pyq-psb-kart').length;
+    const cip = (ad: RegExp) => within(grup).getByRole('button', { name: ad });
+    const sayi = (ad: RegExp): number => Number(cip(ad).querySelector('b')?.textContent);
+    bas('Kip', 'Kanban');
+    for (const ad of [/Bugün/, /Üretimde/]) {
+      fireEvent.click(cip(ad));
+      expect(within(grup).getAllByRole('button').filter((x) => x.getAttribute('aria-pressed') === 'true')).toEqual([cip(ad)]);
+      expect(kart(), String(ad)).toBe(sayi(ad));
+    }
+    expect([sayi(/Bugün/), sayi(/Üretimde/)]).toEqual([1, 1]);
+    fireEvent.click(cip(/Üretimde/));
+    expect(kart()).toBe(2);
+  });
+
   it('ilk açılış Emirler · Tablo: Plan sırası tabloda, Gantt yok; ikinci bir mod ya da Plan sırası seçicisi yoktur', () => {
     ac();
     expect(basili('Bakış')).toEqual(['Emirler']);
@@ -84,7 +101,7 @@ describe('Kokpit tek görünüm seçici (4662)', () => {
     // Her bakış ve kip tek tıktır; bakış düğmesinin ipucu notunu ve sayısını yazar.
     const dugmeler = (g: string) => within(screen.getByRole('group', { name: g })).getAllByRole('button');
     expect(dugmeler('Bakış').map((x) => x.textContent)).toEqual(['Emirler', 'Siparişler', 'İstasyonlar', 'Makine ve kişi']);
-    expect(dugmeler('Bakış').map((x) => /\((\d+)\)$/.exec(x.title)?.[1])).toEqual(['2', '2', '6', '5']);
+    expect(dugmeler('Bakış').map((x) => /\((\d+)\)$/.exec(x.title)?.[1])).toEqual(['2', '0', '6', '5']);
     expect(dugmeler('Kip').map((x) => x.textContent)).toEqual(['Tablo', 'Kanban', 'Gantt']);
   });
 
