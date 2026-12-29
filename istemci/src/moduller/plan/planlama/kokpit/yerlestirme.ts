@@ -1,4 +1,4 @@
-import { fasonMu, ilkBosluk, tasimaSaati, tasinabilir, type AdimSecimi, type EmirDurumu, type KokpitAdimi, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
+import { fasonAdimiMi, fasonMu, ilkBosluk, kaynaksizMi, tasimaSaati, tasinabilir, type AdimSecimi, type EmirDurumu, type KokpitAdimi, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 
 // Kokpit'in yukarıdan aşağı düzeninin saf kuralları (3297): üstte sıra kartları, altında seçilen kartın emirleri ve adımları, en altta
 // tezgâhlar. Kart müşteri siparişidir (3297-5 a): aynı siparişin bütün emirleri tek kartta toplanır. Siparişe bağlı olmayan emrin kartı kök
@@ -55,7 +55,7 @@ export interface SiraKarti {
   durum: EmirDurumu;
 }
 
-const tezgahAdimi = (a: KokpitAdimi): boolean => !a.adaylar.every(fasonMu);
+const tezgahAdimi = (a: KokpitAdimi): boolean => !fasonAdimiMi(a);
 
 const SONSUZ = Number.POSITIVE_INFINITY;
 const enErken = (l: readonly KokpitEmri[]): number | null => {
@@ -102,11 +102,13 @@ export function siparisAramasi(id: string, bag: SiparisBaglari | null, ara: stri
 // Açılışta seçilen kart: yerleşmemiş adımı olan ilk kart (yeni gelen iş), yoksa ilk kart.
 export const ilkKart = (l: readonly SiraKarti[]): string | null => (l.find((k) => k.yerlesen < k.adim) ?? l[0])?.kok ?? null;
 
-export type AdimYeri = 'yerli' | 'secili' | 'bos' | 'fason';
-// Adımın çipi: planda yeri varsa dolu, plansız emirde kişi tezgâh seçtiyse seçili, değilse boş. Fason adımı sistem yerleştirir.
+export type AdimYeri = 'yerli' | 'secili' | 'bos' | 'fason' | 'yok';
+// Adımın çipi: planda yeri varsa dolu, plansız emirde kişi tezgâh seçtiyse seçili, değilse boş. Fason adımı sistem yerleştirir;
+// adayı olmayan adımda seçilecek kaynak yoktur, emrin öteki adımlarının yazılmasını durdurmaz.
 export function adimYeri(m: Pick<KokpitModeli, 'isler'>, a: KokpitAdimi, sec: Readonly<Record<string, AdimSecimi>>): AdimYeri {
   if (m.isler[a.id] !== undefined) return 'yerli';
   if (!tezgahAdimi(a)) return 'fason';
+  if (kaynaksizMi(a)) return 'yok';
   return sec[a.id]?.tezgah !== undefined ? 'secili' : 'bos';
 }
 

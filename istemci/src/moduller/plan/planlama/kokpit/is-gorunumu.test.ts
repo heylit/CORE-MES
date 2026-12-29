@@ -37,6 +37,9 @@ describe('isSatirlari aşama kuralı (4395)', () => {
     const { ['2.40']: _c, ...kalan } = m.isler;
     const x = satirlar({ ...m, isler: kalan }).find((s) => s.adimId === '2.40');
     expect(x).toMatchObject({ asama: 'plansiz', tezgah: null, S: null, C: null, fason: false });
+    const fasonu = (adaylar: string[]) => satirlar({ ...m, isler: kalan, emirler: m.emirler.map((e) => ({ ...e, adimlar: e.adimlar.map((a) => (a.id === '2.40' ? { ...a, adaylar } : a)) })) })
+      .find((s) => s.adimId === '2.40')?.fason;
+    expect([fasonu(['@F1']), fasonu(['@~dis-kontrol']), fasonu([])]).toEqual([true, true, false]);
   });
   it('bölünmüş adımın her payı ayrı satır, "2/2" yazar; fason tezgâh adı "Fason"', () => {
     const m0 = kur();

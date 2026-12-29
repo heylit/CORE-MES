@@ -379,6 +379,18 @@ describe('Kokpit operasyon tablosu (3318 a)', () => {
     expect(bolum().querySelector('[data-adim="2.30"] [data-bag-kisa]')?.textContent).toBe('2 Kaplama ile örtüşmeli');
   });
 
+  it('5525: adayı olmayan adım tabloda ve akışta "Fason" değil "Uygun kaynak yok" yazar; kaynağı seçilmez, durumu Yerleşmedi', () => {
+    onizlemeKur();
+    const e = { ...YENI, adimlar: YENI.adimlar.map((a) => (a.id === '2.30' ? { ...a, adaylar: [] } : a)) }, m = { ...M, emirler: [e] };
+    render(<EmirAdimlari m={m} kart={siraKartlari(m)[0]!} zaman={zaman} uygula={vi.fn()} surum={4} adimAc={vi.fn()} saatGirdisi={girdi} />);
+    const tezgah = within(satir('2.30')).getByRole<HTMLSelectElement>('combobox', { name: 'Freze tezgâhı' });
+    expect([tezgah.disabled, [...tezgah.options].map((o) => o.textContent)]).toEqual([true, ['Uygun kaynak yok']]);
+    expect([satir('2.30').textContent?.includes('Yerleşmedi'), satir('2.30').textContent?.includes('Fason'), satir('2.20').textContent?.includes('Fason')]).toEqual([true, false, true]);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Operasyon görünümü' })).getByRole('button', { name: 'Akış' }));
+    expect(bolum().querySelector('[data-adim="2.30"]')?.textContent).toContain('Uygun kaynak yok');
+    expect(bolum().querySelector('[data-adim="2.20"]')?.textContent).toContain('Fason · sistem yerleştirir');
+  });
+
   it('akış görünümünde seçilen tezgâh kutuda yazar', async () => {
     onizlemeKur();
     render(<EmirAdimlari m={M} kart={kart('2')} zaman={zaman} uygula={vi.fn()} surum={4} adimAc={vi.fn()} ilkGorunum="akis" />);

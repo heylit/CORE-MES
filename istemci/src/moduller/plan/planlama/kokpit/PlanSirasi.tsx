@@ -600,7 +600,7 @@ function AdimTablosu({ e, m, zaman, yazabilir, kilitli, tasi, bolAc, bolAcik }: 
       <KaynakSecici a={a} cok={false} sec={tasi ? (k) => { kaynakSec(m, e, a, k, tasi); } : null} kilitli={kilitli} />
     ) },
     { anahtar: 'parca', baslik: 'Parça', kartta: true, kartTamSatir: true, csv: (a) => a.parca, hucre: (a) => {
-      if (a.tur === 'fason') return null;
+      if (a.tur === 'fason' || a.tur === 'yok') return null;
       const taslakta = bolAcik?.isId === a.id ? bolAcik.parca : null;
       return (
       <select className="tc-pyq-ps-parca" value={String(taslakta ?? a.parca)} data-taslak={taslakta !== null ? '' : undefined} aria-label={`${a.no}. adım kaç parça`} disabled={a.bolNedeni !== null || !bolAc || kilitli} title={a.bolNedeni ?? 'Adım bu kadar parçaya bölünür; her parça ayrı kaynakta'}
@@ -650,7 +650,7 @@ function kaynakSec(m: AdimModeli, e: KokpitEmri, a: AdimSatiri, kaynak: string, 
 }
 // Adımın makine ya da kişi seçicisi (4288); emir satırında `cok` ise hangi adım olduğu yanında yazar (4361 D4).
 function KaynakSecici({ a, cok, sec, kilitli }: { a: AdimSatiri; cok: boolean; sec: ((kaynak: string) => void) | null; kilitli: boolean }) {
-  if (a.tur === 'fason') return <span className="tc-pyq-ps-kaynak-yazi">Fason</span>;
+  if (a.tur === 'fason' || a.tur === 'yok') return <span className="tc-pyq-ps-kaynak-yazi">{KAYNAK_ADI[a.tur]}</span>;
   if (a.paylar.length > 0) return <span className="tc-pyq-ps-kaynak-yazi" title={a.kaynakNedeni ?? undefined}>{a.paylar.map((p) => `${p.adet === null ? '' : `${String(p.adet)} · `}${p.kaynak}`).join(' + ')}</span>;
   return (
     <label className="tc-pyq-ps-kaynak">

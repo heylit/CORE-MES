@@ -6,17 +6,19 @@ import type { TesisVerisi } from './tesisVerisi.ts';
 // Sözleşmedeki TEZGAH_SINIRI_EN_COK ile aynı; istemci sözleşmeden değer ithal etmez.
 export const TEZGAH_SINIRI_EN_COK = 20;
 export const MERKEZSIZ = 'İş merkezi atanmamış';
-export const BUTUN_VARDIYALAR = 'Bütün vardiyalar';
+export const VARDIYA_SECILMEDI = 'Vardiya seçilmedi';
+// Plan insanlı istasyonun işini yalnız vardiyası seçilmiş kişiye verir (1959 a). Rotada adıma adıyla yazılmış kişi bunun dışındadır.
+export const VARDIYASIZ_UYARISI = `${VARDIYA_SECILMEDI}, istasyon işlerine aday olmaz`;
 export const kisiAnahtari = (id: number): string => `kisi:${String(id)}`;
 
 export type Yetkinlik = NonNullable<TesisVerisi['yetkinlikler']>[number];
 export interface KisiSatiri {
   k: KisiOzeti;
   merkezId: number | null; merkez: string;
-  // undefined: takvim okunamadı; null: vardiyası seçilmemiş, bütün vardiyalarda sayılır.
+  // undefined: takvim okunamadı; null: vardiyası seçilmemiş.
   vardiyaId: number | null | undefined; vardiya: string | null;
-  // 1950: iş merkezinde birden çok açık vardiya varken seçilmemiş vardiya çoğu zaman eksikliktir.
-  vardiyaEksik: boolean; cokVardiyali: boolean;
+  // Vardiyası seçilmemiş aktif kişi.
+  vardiyaEksik: boolean;
   atamalar: string[]; pay: number;
   // null: yetkinlikler okunamadı.
   yetkinlik: { kayit: Yetkinlik | undefined; istasyonlar: string[]; dolanlar: string[]; makineler: string[]; ayarlar: string[] } | null;
@@ -40,16 +42,13 @@ export function kisiSatirlari(v: TesisVerisi): KisiSatiri[] {
     ...(v.makineKisileri ?? []).map((a) => ({ tur: 'makine' as const, hedefId: a.makineId, ...a })),
     ...(v.ekipUyeleri ?? []).map((a) => ({ tur: 'ekip' as const, hedefId: a.ekipId, ...a })),
   ];
-  const acikVardiya = (merkezId: number | null) => new Set((v.takvim?.matris ?? [])
-    .filter((x) => x.isMerkeziId === merkezId && vardiyalar.get(x.vardiyaId)?.aktif).map((x) => x.vardiyaId)).size;
 
   const satirlar = kisileriBirlestir(v.kisiler, atamalar).map((k): KisiSatiri => {
     const merkezId = kisininMerkezi(k, (id) => (id === null ? null : istasyonlar.get(id)?.isMerkeziId ?? null),
       (id) => makineler.get(id)?.istasyonId ?? null, (id) => ekipler.get(id)?.istasyonId ?? null);
     const kayit = yetkinlikler.get(k.id);
     const vardiyaId = v.takvim == null ? undefined : kisiVardiyalari.get(k.id) ?? null;
-    const cokVardiyali = acikVardiya(merkezId) > 1;
-    const vardiyaEksik = vardiyaId === null && cokVardiyali;
+    const vardiyaEksik = vardiyaId === null && k.aktif;
     const calisma = kayit?.ayrintilar ?? [];
     const ayar = kayit?.ayar ?? [];
     const yetkinlik = v.yetkinlikler == null ? null : {
@@ -59,13 +58,13 @@ export function kisiSatirlari(v: TesisVerisi): KisiSatiri[] {
       makineler: (kayit?.makineIdleri ?? []).map(makineKodu), ayarlar: ayar.map((a) => makineKodu(a.makineId)),
     };
     const uyarilar = [
-      k.atamalar.length === 0 && 'Atanmamış', vardiyaEksik && 'Vardiya seçilmemiş', yetkinlik?.istasyonlar.length === 0 && 'Yetkinliği yok',
+      k.atamalar.length === 0 && 'Atanmamış', vardiyaEksik && VARDIYASIZ_UYARISI, yetkinlik?.istasyonlar.length === 0 && 'Yetkinliği yok',
       yetkinlik !== null && yetkinlik.dolanlar.length > 0 && `Süresi doldu: ${yetkinlik.dolanlar.join(', ')}`,
     ].filter((x) => x !== false);
     return {
       k, merkezId, merkez: merkezId === null ? MERKEZSIZ : merkezler.get(merkezId)?.baslik ?? MERKEZSIZ,
-      vardiyaId, vardiya: vardiyaId === undefined ? null : vardiyaId === null ? BUTUN_VARDIYALAR : vardiyalar.get(vardiyaId)?.ad ?? `#${String(vardiyaId)}`,
-      vardiyaEksik, cokVardiyali, yetkinlik, uyarilar,
+      vardiyaId, vardiya: vardiyaId === undefined ? null : vardiyaId === null ? VARDIYA_SECILMEDI : vardiyalar.get(vardiyaId)?.ad ?? `#${String(vardiyaId)}`,
+      vardiyaEksik, yetkinlik, uyarilar,
       atamalar: k.atamalar.map((a) => `${hedefAdi(a)} ${yuzdeMetni(a.yuzde)}${a.baslayacak ? ' (başlayacak)' : ''}`),
       pay: k.atamalar.filter((a) => !a.baslayacak).reduce((t, a) => t + Number(a.yuzde), 0),
     };
