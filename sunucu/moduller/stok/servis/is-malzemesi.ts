@@ -413,7 +413,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
         await ustPayiniGecir(db, { uretimEmriId, isEmriId, kisiId: k.id }, [{ malzemeId, statuId, miktar: eksik }]);
       }
       if (statuId !== null) {
-        await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, a.miktar, { yerDegistirir: veris, payiOkundu: true });
+        await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, a.miktar, { yerDegistirir: { ...veris, hedefKonumId: hedef }, payiOkundu: true });
         // Aynı anda alan başka emir emirsiz kalanı bitirmiş olabilir; pay kilitten sonra yeniden okunur.
         if (((await alinabilir()).get(a.partiId) ?? 0n) < a.miktar) throw cakisma(`${kaynak.kod} yerindeki malzeme az önce başka emre alındı; listeyi yenileyin.`);
       }
