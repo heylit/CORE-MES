@@ -137,6 +137,8 @@ const GONDERILEN = new Set<string>();
 export const gonderiliyor = (r: Pick<PurchaseRequest, "id">): boolean => GONDERILEN.has(r.id);
 export interface Gonderim {
   secilen: RequestItem[]; kalan: RequestItem[]; plan: Plan; teklifler: string[]; tutar: number;
+  /** Vade düşülmeden ödenecek TL, KDV hariç; ekranda esas sayı ve onay sınırının baktığı tutar. */
+  odenecek: number;
   /** Gerekçe zorunlu mu: seçim öneriden farklı ve en uygun dağılımdan pahalı. */
   gerekceIster: boolean; gerekce: string;
   onaylayan: string | null;
@@ -161,9 +163,9 @@ export function gonderim(r: PurchaseRequest, kalemIdleri?: readonly string[]): G
   // Onaydaki karar kısmen değil, onaylayanın eliyle bölünür; satın alma onu önce düzenlemeye açar.
   const ayrilmaz = !kalan.length ? null : r.status === "approval" ? "Onaydaki kararın kalemleri ayrı gönderilmez; önce Düzenle ile değerlendirmeye alın." : ayrilamazNedeni(r);
   return {
-    secilen, kalan, plan, teklifler: [...new Set(Object.values(atama))], tutar, gerekce: t.gerekce,
+    secilen, kalan, plan, teklifler: [...new Set(Object.values(atama))], tutar, odenecek: plan.odenecek, gerekce: t.gerekce,
     gerekceIster: secilen.length > 0 && gerekceGerekir(r, ev, secilen, atama, tutar),
-    onaylayan: secilen.length ? requiredApprover(tutar + kalanEnAz + digerParcaTutari(r))?.role ?? null : null,
+    onaylayan: secilen.length ? requiredApprover(plan.odenecek + kalanEnAz + digerParcaTutari(r))?.role ?? null : null,
     neden: gonderiliyor(r) ? "Kalemler onaya gönderiliyor." : !secilen.length ? "Kalemlere tedarikçi seçin." : ayrilmaz,
   };
 }
