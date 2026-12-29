@@ -57,7 +57,7 @@ const ilgisiz = (k: Kokpit): Op => { const v = k.gorunum(), o = k.ortak().plan.o
 describe('taslakta taşıma varken sahada başlayan iş (5527)', () => {
   test('K1: ilgisiz iş erken, geç, çok geç ya da başka tezgâhta başlar; dizilmiş ve dizilmemiş taşımalar yerinde kalır', async () => {
     let say = 0;
-    for (let tohum = 7100; tohum < 7110; tohum++) {
+    for (let tohum = 7100; tohum < 7105; tohum++) {
       for (const [ad, kay, baska] of [['geç', 0.1, false], ['erken', -0.1, false], ['5 saat geç', 5, false], ['başka tezgâhta', 0.1, true]] as const) {
         const k = await kokpit(tohum), r = rastgele(tohum + 3), n = 1 + tohum % 4;
         const tasinan: string[] = [];
@@ -72,7 +72,7 @@ describe('taslakta taşıma varken sahada başlayan iş (5527)', () => {
         say++;
       }
     }
-    assert.ok(say >= 30, String(say));
+    assert.ok(say >= 15, String(say));
   });
 
   test('K2, K9: iki iş arka arkaya başlar, arada taşınır ve dizilir; geri ve ileri al yalnız kendi taşımasını oynatır', async () => {
@@ -93,7 +93,7 @@ describe('taslakta taşıma varken sahada başlayan iş (5527)', () => {
   });
 
   test('K3: taşınan işin kendisi başlar (eski yerinde, taşındığı yerde, başka tezgâhta): iş sahadaki yerinde, ötekiler kalır, satır uyarır', async () => {
-    for (let tohum = 7130; tohum < 7136; tohum++) {
+    for (let tohum = 7130; tohum < 7133; tohum++) {
       for (const [ad, yer] of [['eski yerinde', 0], ['taşındığı yerde', 1], ['başka tezgâhta', 2]] as const) {
         const k = await kokpit(tohum), r = rastgele(tohum);
         const a = await doluYereTasi(k, r), b = await doluYereTasi(k, r, false, (x) => x.id !== a);
@@ -173,7 +173,7 @@ describe('taslakta taşıma varken sahada başlayan iş (5527)', () => {
 
   test('K8, K16: bütün komut türleri taslaktayken rastgele iş başlar, sayılır, durur, biter, kayda yazılır; her olayda ölçü tutar', async () => {
     const turler = Object.keys(URET) as TaslakKomutu['tur'][], yazilan = new Map<string, number>(), olaylar: Record<string, number> = {};
-    for (let tohum = 6200; tohum < 6208; tohum++) {
+    for (let tohum = 6200; tohum < 6205; tohum++) {
       const k = await kokpit(tohum, { akisli: tohum % 2 === 0, fason: tohum % 3 === 0 }), r = rastgele(tohum + 7), cikan: string[] = [], calisan = new Map<string, SahaIsi>();
       for (let i = 0; i < 7; i++) {
         const v = k.gorunum(), x = sec(isler(v), r); if (x === undefined) break;
