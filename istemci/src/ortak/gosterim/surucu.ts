@@ -154,6 +154,11 @@ export function yaz(e: YaziAlani, deger: string): void {
   e.dispatchEvent(new pencere.Event('input', { bubbles: true }));
 }
 
+export function enterBas(e: YaziAlani): void {
+  const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+  if (pencere !== null) e.dispatchEvent(new pencere.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+}
+
 export function sec(e: HTMLSelectElement, yazi: string): void {
   const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
   const s = secenek(e.options, yazi);

@@ -3,12 +3,13 @@ import type { Page } from '@playwright/test';
 import { gosterimler as kaliteGosterimleri } from '../../../istemci/src/moduller/kalite-merkezi/izle.ts';
 import { gosterimler as planlamaGosterimleri } from '../../../istemci/src/moduller/plan/izle.ts';
 import { gosterimler as malzemeGosterimleri } from '../../../istemci/src/moduller/malzemeler/izle.ts';
+import { gosterimler as rotaGosterimleri } from '../../../istemci/src/moduller/recete-rota/izle.ts';
 import { gosterimler as talepGosterimleri } from '../../../istemci/src/moduller/satin-alma/izle.ts';
 import { gosterimler as malKabulGosterimleri } from '../../../istemci/src/moduller/stok/izle.ts';
 import { ILK_GORUNUM } from '../../../istemci/src/moduller/plan/planlama/kokpit/kokpit-gorunum.ts';
 import type { GosterimTanimi } from '../../../istemci/src/ortak/gosterim/tipler.ts';
 import { gosterimler } from '../../../istemci/src/moduller/arkon/izle.ts';
-import { emirAc, firmaAc, kartAc, hammaddeGir, onayaGonder, parcaKur, planlamaKaydiAc, terminaldeEmir, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG, type Kurulum } from './hazirlik.ts';
+import { emirAc, firmaAc, kartAc, hammaddeGir, milRotasi, onayaGonder, parcaKur, planlamaKaydiAc, terminaldeEmir, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG, type Kurulum } from './hazirlik.ts';
 import { istemciAc, type Istemci } from './istemci.ts';
 import { logoTaklidiAc } from '../hata/logo-taklidi.ts';
 import { kararKur, kayitGovdesi, onayEkle, siparisKomutu, talepBul, talepOku, teklifKur } from '../senaryolar/tedarik.ts';
@@ -391,5 +392,56 @@ test.describe('malzeme kartı onaylama', () => {
       await i.kapat();
     }
     expect(ag.hatalar).toEqual([]);
+  });
+});
+
+// 5555: rota asıl ekranda kurulur, onaya gider, başka bir yetkili yürürlüğe alır; kayıt sunucudan okunur.
+type RotaKaydi = { revizyonlar: { id: number; harf: string; durum: string }[] };
+type RotaAyrintisi = { adimlar: { opNo: number; operasyonTipi: { kod: string }; dal: string | null; kaynak: { tur: string; id: number | null } | null; bilesenler: { malzeme: { id: number }; miktar: string }[] }[] };
+const rotaRevizyonu = async (i: Istemci, urunNo: number) => (await i.oku('ornek.planlama', `/rota/urunler/${String(urunNo)}`) as RotaKaydi).revizyonlar[0]!;
+
+test.describe('rota oluşturma ve onaylama', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('rota oluşturma gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
+    test.setTimeout(180_000);
+    const i = istemciAc(playwright);
+    const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
+    const tesis = await tesisKur(kurulum);
+    const [urun, kisa, benzer, cubuk] = [await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'hammadde')];
+    await milRotasi(kurulum, benzer.no, cubuk.no, tesis);
+    const kontrol = (await i.oku('ornek.planlama', '/istasyonlar') as { istasyonlar: { id: number; kod: string; ad: string }[] }).istasyonlar.find((x) => x.id === tesis.kontrol.id)!;
+    await ac('/recete-rota');
+    await gosterimiYap(page, uyarla(rotaGosterimleri[0]!, [
+      ['MM-ORN-00011', urun.kod], ['MM-ORN-00012', kisa.kod], ['00011', urun.kod], ['00012', kisa.kod], ['HM-ORN-00021 ORN çubuk Ø50×3000 mm', `${cubuk.kod} ${cubuk.ad}`], ['HM-ORN-00021', cubuk.kod],
+      ['ORN çubuk', cubuk.ad], ['"deger":"çubuk"', `"deger":"${cubuk.kod}"`], ['ORN kısa kamalı mil', kisa.ad], ['.tc-rr1-sb-satir:first-of-type', `.tc-rr1-sb-satir:has-text('${benzer.kod}')`],
+      ['ORN kamalı mil', benzer.ad], ['ORN mil', urun.ad], ['ORN-K1', kontrol.kod], ['ORN kontrol masası', kontrol.ad],
+    ]));
+    const rev = await rotaRevizyonu(i, urun.no);
+    expect(rev).toMatchObject({ harf: 'A', durum: 'onay_bekliyor' });
+    const { adimlar } = await i.oku('ornek.planlama', `/rota/revizyonlar/${String(rev.id)}`) as RotaAyrintisi;
+    expect(adimlar.map((a) => [a.opNo, a.operasyonTipi.kod])).toEqual([[10, 'TRN'], [20, 'FRZ'], [30, 'ISI'], [40, 'BM']]);
+    expect(adimlar[0]!.bilesenler.map((b) => [b.malzeme.id, Number(b.miktar)])).toEqual([[cubuk.no, 3.3]]);
+    // Dal birleşince taslak kendiliğinden kaydolur.
+    await expect.poll(async () => (await i.oku('ornek.planlama', `/rota/revizyonlar/${String((await rotaRevizyonu(i, kisa.no)).id)}`) as RotaAyrintisi).adimlar.map((a) => [a.operasyonTipi.kod, a.dal]))
+      .toEqual([['TRN', null], ['ISI', null], ['CPK', null], ['LMK', 'A'], ['BM', null]]);
+    await i.kapat();
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test.describe('onaylayan', () => {
+    test.use({ hesap: 'ornek.mudur' });
+    test('rota onaylama gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
+      test.setTimeout(120_000);
+      const i = istemciAc(playwright);
+      const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
+      const tesis = await tesisKur(kurulum);
+      const [urun, cubuk] = [await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'hammadde')];
+      await milRotasi(kurulum, urun.no, cubuk.no, tesis, 'onayda');
+      await ac('/recete-rota');
+      await gosterimiYap(page, uyarla(rotaGosterimleri[1]!, [['MM-ORN-00011', urun.kod], ['00011', urun.kod]]));
+      expect(await rotaRevizyonu(i, urun.no)).toMatchObject({ harf: 'A', durum: 'yururlukte' });
+      await i.kapat();
+      expect(ag.hatalar).toEqual([]);
+    });
   });
 });

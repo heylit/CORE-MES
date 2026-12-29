@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Seslendirici } from './ses.ts';
-import { bas, bildirimiKapat, dokun, dosyaKoy, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
+import { bas, bildirimiKapat, dokun, dosyaKoy, enterBas, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -105,6 +105,10 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
         imlecYaz((x) => ({ ...x, dokunus: x.dokunus + 1 }));
         if (hizli) yaz(e, a.deger);
         else for (let n = 0; n <= a.deger.length; n += 1) { yaz(e, a.deger.slice(0, n)); await bekle(TUS_MS); }
+        if (a.enter === true) {
+          if (!hizli) await bekle(ARA_DOKUNUS_MS);
+          enterBas(e);
+        }
         await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'yazıdan sonra ekran beklenen hâle gelmedi');
         return;
       }
