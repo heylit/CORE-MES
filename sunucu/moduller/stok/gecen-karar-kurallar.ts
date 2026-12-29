@@ -181,19 +181,22 @@ export function urunGirisleri(giris: bigint, g: { sayim: KaliteDurumu; taban: Ka
 // Sayımı azaltılan üründen dönen parçanın şartlı kadarı, kalemin miktarıyla (5533). cekilen: kalemin duran çıkışı, sartli şartlı, bekleyen karar bekler
 // yazılmış olanı; urun: azaltmadan sonra kalan ürün girişi, sartliUrun onun şartlısı. Kalan üründe görünen şartlı parça kadarı çıkmış kalır, artanı döner.
 // sartliGelen: azaltmadan önce ürünün, kararını beklerken çıkmış şartlı parçadan gelen adedi; çıkışı bekler yazıldığından onu yalnız ürün bilir.
+// Dönen: bekleyenden, şartlının bekler çıkmış olanı; bekler dönen önce odur.
+export interface SartliDonus { miktar: bigint; bekleyenden: bigint }
 type SartliKalem = { giris: bigint; miktar: bigint; oran?: GelenOrani | undefined };
 export function sartliDonen(
   donen: bigint, g: { cekilen: bigint; sartli: bigint; bekleyen: bigint; urun: bigint; sartliUrun: bigint; sartliGelen: bigint }, kalem: SartliKalem,
-): bigint {
-  if (donen <= 0n || kalem.giris <= 0n) return 0n;
+): SartliDonus {
+  const yok = { miktar: 0n, bekleyenden: 0n };
+  if (donen <= 0n || kalem.giris <= 0n) return yok;
   const { pay, payda } = kalem.oran !== undefined && kalem.oran.pay > kalem.oran.payda ? kalem.oran : { pay: 1, payda: 1 };
   const parcasi = (urun: bigint): bigint => urun * kalem.miktar * BigInt(payda) / (kalem.giris * BigInt(pay));
-  const cikan = g.sartli + enAzi(g.bekleyen, parcasi(g.sartliGelen));
-  if (cikan <= 0n) return 0n;
+  const bekleyenden = enAzi(g.bekleyen, parcasi(g.sartliGelen)), cikan = g.sartli + bekleyenden;
+  if (cikan <= 0n) return yok;
   const kalir = g.sartliUrun >= g.urun && g.urun > 0n ? cikan : parcasi(g.sartliUrun);
   const enAz = donen - (g.cekilen - cikan), istenen = cikan - kalir;
   // Yuvarlamadan artan kırıntı ayrı satır olmaz.
-  return enAzi(enAzi(donen, cikan), istenen > enAz ? (istenen + 5n >= cikan ? cikan : istenen) : enAz > 0n ? enAz : 0n);
+  return { miktar: enAzi(enAzi(donen, cikan), istenen > enAz ? (istenen + 5n >= cikan ? cikan : istenen) : enAz > 0n ? enAz : 0n), bekleyenden };
 }
 // 5536: parçası stokta görünmeyen işte ürüne şartlı girecek adet, binde. Hangi parçanın sayıldığı bilinmez: sağlam önce sayılır, şartlı gelen kalan
 // sayılmamış parçanın artık karşılayamadığı kadar ürüne geçer. urun: sayımdan önce ürüne giren, sartliUrun onun şartlısı.
@@ -352,21 +355,22 @@ export function serbestiAyir(yazilan: readonly KaliteMiktari[], serbest: bigint)
 // kararını bekliyordur, öyle döner); serbest, şartlı ya da kırmızı çıkmış olan çıktığı gibi döner. eksiden: serbest dönenin, teslim alınmadan sayıldığı
 // için eksiden dönen (yerinden hiç çıkmamış) bölümü. sartli: dönenin şartlı kadarı; önce şartlı
 // çıkmıştan alınır. Verilmezse çıkış sırası geçerlidir.
-export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: string }>(cikislar: readonly T[], istenen: bigint, haller: DonenHaller, eksiden = 0n, sartli: bigint | null = null): DonenCikis<T>[] {
+export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: string }>(cikislar: readonly T[], istenen: bigint, haller: DonenHaller, eksiden = 0n, sartli: SartliDonus | null = null): DonenCikis<T>[] {
   if (donenAdet(haller) <= 0 || istenen <= 0n) return [];
   const hedef = donenMiktari(istenen, haller);
   hedef.serbest -= eksiden;
   const sonuc = cikislar.map((cikis): DonenCikis<T> & { kalan: bigint } => ({ cikis, miktar: 0n, paylar: [], kalan: binde(cikis.miktar) }));
   const siraliSonuc = sartli === null ? sonuc : [...sonuc].sort((a, b) => Number(b.cikis.kaliteDurumu === 'sartli') - Number(a.cikis.kaliteDurumu === 'sartli'));
-  let sartliKalan = sartli ?? 0n;
+  // Bekler dönen önce şartlı sayılır; serbest dönenin şartlısı ondan kalandır.
+  let sartliKalan = sartli === null ? 0n : sartli.miktar - enAzi(sartli.miktar, enAzi(sartli.bekleyenden, hedef.bekleyen));
   for (const h of ['serbest', 'bekleyen', 'red'] as const) {
     for (const yazilan of HAL_SIRASI[h]) for (const x of h === 'serbest' ? siraliSonuc : sonuc) {
       const sinirli = sartli !== null && x.cikis.kaliteDurumu === 'sartli';
       const m = kalitesininHali(x.cikis.kaliteDurumu) === yazilan ? enAzi(hedef[h], sinirli ? enAzi(sartliKalan, x.kalan) : x.kalan) : 0n;
       if (m <= 0n) continue;
       const kararli = (haller.ham === true && h === 'red') || (yazilan === 'bekleyen' && h !== 'bekleyen' && haller.gec[h]);
-      // Kararını beklerken çıkan şartlı parça onaydan sonra şartlı döner. Hâlâ bekler dönecek olan varsa önce o şartlı sayılır.
-      const sartliya = kararli && h === 'serbest' && sartliKalan > hedef.bekleyen ? enAzi(m, sartliKalan - hedef.bekleyen) : 0n;
+      // Kararını beklerken çıkan şartlı parça onaydan sonra şartlı döner.
+      const sartliya = kararli && h === 'serbest' ? enAzi(m, sartliKalan) : 0n;
       sartliKalan -= sartliya;
       for (const p of [{ kalite: 'sartli' as const, miktar: sartliya }, { kalite: kararli ? h : x.cikis.kaliteDurumu, miktar: m - sartliya }]) {
         const ayni = x.paylar.find((y) => y.kalite === p.kalite);

@@ -25,7 +25,13 @@ const AZALANLAR: [string, number, string[]][] = [
   ['iki karar bekler, ürün onaylardan önce azalır', 3, ['+1', '8', '>', '+3', 'b-1', 'O<', 'O', '7']], ['iki karar bekler, ürün önceki onaydan sonra azalır', 3, ['+1', '8', '>', '+3', 'O<', 'b-1', 'O', '7']],
   ['iki karar bekler, hepsi bekleyenden azalır', 3, ['+9', '>', '+8', 'b-4', 'O<', 'O', '5']], ['iki karar bekler, önceki onaydan sonra bekleyenden azalır', 3, ['+9', '>', '+8', 'O<', 'b-4', 'O', '5']],
 ];
-export function sartliOnayDenemeleri(sema: string, lotlu: boolean): void {
+// OP 20 ve OP 40 birlikte karar bekler, operasyonlar iç içe sayılır, OP 40 bekleyenden azalır. Şartlı 5. [operasyon, +n / n / b-n / O]
+const IC_ICE: [string, [number, string][]][] = [
+  ['azalan son sayımdan çok', [[20, '+6'], [20, '3'], [30, '7'], [40, '+4'], [30, '1'], [40, '2'], [40, 'b-2'], [30, '1'], [20, 'O'], [40, 'O']]],
+  ['ilk sayımın bir bölümü azalır', [[20, '+6'], [20, '3'], [30, '9'], [40, '+4'], [40, 'b-2'], [20, 'O'], [40, 'O']]],
+  ['hepsi bekler, bir bölümü azalır', [[20, '+9'], [30, '9'], [40, '+6'], [40, 'b-2'], [20, 'O'], [40, 'O']]],
+];
+export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerinde' | 'ilerleyen'): void {
   const t = gecKararOrtami(sema, lotlu);
   const izlenen = (r: Rota): boolean => r === DUZ || r === ONCULLU;
   const adimi = async (x: Is, op: number): Promise<number> => (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [x.id, op]))!.id;
@@ -69,10 +75,25 @@ export function sartliOnayDenemeleri(sema: string, lotlu: boolean): void {
     assert.equal(son['sartli'], onceki, JSON.stringify(son));
     assert.equal(son['serbest']! + son['sartli']! + son['red']!, 9);
   };
+  if (bolum === 'ilerleyen') {
+    for (const r of [DUZ, ONCULLU]) for (const [yer, l] of [[20, ILERLEYENLER], [30, AZALANLAR]] as const) for (const [ad, S, dizi] of l) test(`${r.ad} rota: ${ad}`, async () => { await yurut(await gelsin(r, S, yer), S, yer, dizi); });
+    for (const r of [DUZ, ONCULLU]) for (const [ad, adimlar] of IC_ICE) test(`${r.ad} rota, iki karar iç içe: ${ad}`, async () => {
+      const x = await gelsin(r, 5, 20), acilan = new Set<number>();
+      for (const [op, a] of adimlar) {
+        const isEmriId = await adimi(x, op);
+        if (!acilan.has(op)) { acilan.add(op); await t.makineVer(x.id); await t.tx((db) => emirBaslat(db, t.kim('operator'), x.id, undefined, undefined, isEmriId)); }
+        if (a === 'O') await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), x.id, 'onay', isEmriId));
+        else await t.tx((db) => emirSayim(db, t.kim('operator'), x.id, { tur: 'saglam', adet: Number(a.replace('b', '')) } as never,
+          { isEmriId, ...(a.startsWith('b') ? { kararBekliyor: true } : {}), ilkParca: a.startsWith('+') ? 'gerekli' : 'gerekmez' }));
+        const s = await oku(x);
+        assert.ok(s['sartli']! <= 5 && s['sartli']! + s['karar_bekliyor']! >= 5, `OP ${String(op)} ${a} ${JSON.stringify(s)}`);
+      }
+      assert.deepEqual(await oku(x), { serbest: 4, sartli: 5, karar_bekliyor: 0, red: 0 });
+    });
+    return;
+  }
   for (const r of [DUZ, ONCULLU, MALZEMESIZ, MALZEMESIZ_ONCULLU]) {
     for (const yer of izlenen(r) ? [20, 40] : [40]) for (const [ad, S, dizi] of DIZILER) test(`${r.ad} rota, OP ${String(yer)}: ${ad}`, async () => { await yurut(await gelsin(r, S, yer), S, yer, dizi); });
-    if (izlenen(r)) for (const [ad, S, dizi] of ILERLEYENLER) test(`${r.ad} rota: ${ad}`, async () => { await yurut(await gelsin(r, S, 20), S, 20, dizi); });
-    if (izlenen(r)) for (const [ad, S, dizi] of AZALANLAR) test(`${r.ad} rota: ${ad}`, async () => { await yurut(await gelsin(r, S, 30), S, 30, dizi); });
   }
   test('rastgele: onay, ret ve azaltma karışık; şart yitmez, çoğalmaz', async () => {
     let z = lotlu ? 5538 : 8355;

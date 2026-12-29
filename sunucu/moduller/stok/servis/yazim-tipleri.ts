@@ -7,7 +7,7 @@ import {
   emrinBirlesmisKollari,
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
-import type { DonenHaller, GirdiKusuru, UrunGirisi } from '../gecen-karar-kurallar.ts';
+import type { DonenHaller, GirdiKusuru, SartliDonus, UrunGirisi } from '../gecen-karar-kurallar.ts';
 import { binde, iptalKartIletisi, refakatSayimEngeli } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import { bugunkuLot } from './uretim-lotu.ts';
@@ -180,7 +180,7 @@ export interface UretimYazimi {
   donenHali?: DonenHali;
   azaltmaDonusu?: AzaltmaDonusu;
   // 5533: ürünü azaltılan sayımın geri alınan çıkışından şartlı dönecek kadarı; null: çıkış sırası geçerlidir.
-  sartliDonen?: (malzemeId: number, cikislar: readonly sorgular.GeriAlinacakCikis[], miktar: bigint) => Promise<bigint | null>;
+  sartliDonen?: (malzemeId: number, cikislar: readonly sorgular.GeriAlinacakCikis[], miktar: bigint) => Promise<SartliDonus | null>;
   // Fason dönüşü: dönen parça firmada gerçek stoktur (5020), elle verilenden mahsup edilmez.
   tasinanStokta?: true;
   // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
