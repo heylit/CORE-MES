@@ -3,7 +3,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { birakilanOnce, kararaAyir, kusurunHammaddesi, saglamaDusen } from '../bas-operasyon-kurallar.ts';
 import type { GirdiKusuru } from '../gecen-karar-kurallar.ts';
 import { binde, bindenMetin, oncesiStoksuz, parcaninHammaddesi, type UretimAdimPlani } from '../kurallar.ts';
-import { ILK_PARCA_RETI, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
+import { ILK_PARCA_RETI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { AdimBilgisi } from './adim-plani.ts';
 import type { uretimKaynaklariSec } from './girdi-secimi.ts';
@@ -25,7 +25,7 @@ export async function kararliHammadde(
 ): Promise<{ satirlar: SecilenGirdi[]; birakilan: bigint; saglama: bigint; ayir: ReturnType<typeof kararaAyir> }> {
   const ham = c === parcaninHammaddesi(plan), pay = !ham || y.ondenGelen == null ? { bekleyen: 0n, red: 0n } : kusurunHammaddesi(y.ondenGelen, adet, c.miktar);
   const { satirlar, alinan } = pay.red <= 0n ? { satirlar: [...secilen], alinan: 0n } : birakilanOnce(secilen, await kirmiziBirakilan(db, y, c.malzemeId), pay.red);
-  const islerin = ham && satirlar.some((s) => s.kaliteDurumu === 'red') ? await sorgular.islerinKirmiziBiraktigi(db, c.malzemeId, y.konumId, [ILK_PARCA_RETI, OLCUM_KARARI]) : [];
+  const islerin = ham && satirlar.some((s) => s.kaliteDurumu === 'red') ? await sorgular.islerinKirmiziBiraktigi(db, c.malzemeId, y.konumId, ILK_PARCA_RETI) : [];
   const saglama = saglamaDusen(satirlar, islerin.map((x) => ({ partiId: x.partiId, miktar: binde(x.miktar) })), alinan);
   return { satirlar, birakilan: alinan + saglama, saglama, ayir: kararaAyir({ ...pay, red: pay.red - alinan }) };
 }

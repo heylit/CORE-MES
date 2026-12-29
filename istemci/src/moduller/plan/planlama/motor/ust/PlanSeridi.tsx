@@ -47,7 +47,7 @@ export function PlanSeridi(o: PlanlamaEkranOzellikleri & { gorunum: PlanlamaGoru
   const hata = useCallback((ileti: string) => bildir('hata', ileti), [bildir]);
   const bilgi = useCallback((ileti: string) => bildir('bilgi', ileti), [bildir]);
   const planKur = usePlanKur(o, hata, bilgi);
-  const bekleyenUygula = useBekleyenUygula(o, hata, bilgi);
+  const bekleyenUygula = useBekleyenUygula(o, hata, bilgi, bilgi);
   const disi = useMemo(() => (c ? planDisiOzeti(c.D, simdiSaati(c, an)) : null), [c, an]);
   const git = o.git;
   const planDisi = disi !== null && disi.siparisler.length > 0 ? { sayi: disi.siparisler.length, termin: planDisiTerminYazisi(disi), kisa: planDisiKisaYazisi(disi), ac: () => { git('siparisler'); } } : null;

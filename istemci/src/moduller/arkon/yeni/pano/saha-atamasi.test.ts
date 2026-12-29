@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Pkg, User } from '../../../../../../arkon/shared/model.ts';
 import { SAHA_REDLERI, baskaIstasyonUyarisi, sahaHedefReddi, type SahaHedefi } from './kurallar.ts';
 import type { Plant } from '../../../../../../arkon/shared/model.ts';
-import { kisiSeritleri } from './PlanKuyrugu.tsx';
+import { kisiSutunlari, tahtaIsleri } from '../takip/tahta.ts';
 
 // Kart 3784: Hazırlık işi aynı istasyonda başka makineye ya da kişiye verir; tür kilidi ve bölünmüş iş ekranda da reddedilir.
 const is = (x: Partial<Pkg> & { yer?: { tur: 'makine' | 'kisi'; id: number } }): Pkg => ({
@@ -53,13 +53,13 @@ describe('başka istasyon onayı', () => {
   });
 });
 
-describe('kişi şeritleri', () => {
+describe('kişi sütunları', () => {
   const kisiler = [
     { id: '7', name: 'ORN Bir', role: 'operator', st: 'ORN-T' },
     { id: '8', name: 'ORN İki', role: 'operator', sts: ['ORN-F'] },
   ] as unknown as User[];
   it('görünen istasyonun kişileri ve kişi kaynaklı işler; listede olmayan kişi kimlikle', () => {
-    const l = kisiSeritleri(kisiler, ['ORN-T'], [is({ yer: { tur: 'kisi', id: 9 } }), is({ id: 'tmi-2', yer: M })]);
-    expect(l.map((k) => [k.id, k.ad, k.isler.length])).toEqual([['9', 'Kişi 9', 1], ['7', 'ORN Bir', 0]]);
+    const l = kisiSutunlari(kisiler, ['ORN-T'], tahtaIsleri([is({ yer: { tur: 'kisi', id: 9 } }), is({ id: 'tmi-2', yer: M })], {}, []));
+    expect(l.map((k) => [k.id, k.ad, k.isler.length])).toEqual([['kisi:9', 'Kişi 9', 1], ['kisi:7', 'ORN Bir', 0]]);
   });
 });

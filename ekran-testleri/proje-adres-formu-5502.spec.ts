@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { ADRES, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { ADRES, expect, test, yazi130 } from './ortak.ts';
+import * as form from './ozetli-form.ts';
 
 // 5502 ikinci dilim: "Yeni proje" ve "Adres ekle" ortak özetli formda. Proje cevapları sentetiktir (ORN-); adres gerçekten kaydedilir.
 const UZUN = 'Örnek Uluslararası Savunma Kaplama ve Boyama Sanayi Ticaret Limited Şirketi';
@@ -9,30 +10,10 @@ const SIPARISLER = [
   { id: 13, no: 'SP-ORN-0095', firmaAd: UZUN, termin: '2027-03-11' }, { id: 14, no: 'SP-ORN-0096', firmaAd: 'Örnek Makina Ltd. Şti.', termin: null },
 ];
 const pencere = (page: Page) => page.getByRole('dialog', { name: /^(Yeni proje|Adres ekle|Düzenle)/ });
-const alanlar = (page: Page) => pencere(page).locator('.tc-ozf-ana');
-const kaydet = (page: Page) => pencere(page).getByRole('button', { name: /^Kaydet/ });
-const kayma = (page: Page) => alanlar(page).evaluate((e) => e.scrollHeight - e.clientHeight);
-// Kutusuna ya da ekrana sığmayan yazı: pencere kendi içinde kırptığı için belge ölçüsü bunu göstermez.
-// Uzun proje adı ve sokak adresi tek satırlık kutuda kayar: `data-kayan` onları ayırır; ad özette kesilmeden okunur.
-const kesilenler = (page: Page) => pencere(page).evaluate((p) => [...p.querySelectorAll<HTMLElement>('input:not([type=radio], [data-kayan]), button, label, b, small, em, span, h2, h3, p')].filter((e) => {
-  const k = e.getBoundingClientRect();
-  return k.width > 1 && ((e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') || k.right > window.innerWidth + 1);
-}).map((e) => `${e.tagName}: ${(e instanceof HTMLInputElement ? e.value : e.textContent ?? '').slice(0, 40)}`));
-const sigar = async (page: Page) => {
-  expect(await kesilenler(page)).toEqual([]);
-  expect(await alanlar(page).evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  await expect(kaydet(page)).toBeInViewport({ ratio: .99 });
-};
-// Yazılan kutu ve Kaydet, klavye açıkken de ekranda kalır.
-const klavyeAcikGorunur = async (page: Page) => {
-  for (const kutu of await alanlar(page).locator('input:not([type=radio], [type=checkbox]), select, textarea').all()) {
-    if (!await kutu.isVisible()) continue;
-    await kutu.focus();
-    await expect(kutu).toBeInViewport({ ratio: 1 });
-    await expect(kaydet(page)).toBeInViewport({ ratio: 1 });
-  }
-};
+const kaydet = (page: Page) => form.kaydet(pencere(page));
+const kayma = (page: Page) => form.kayma(pencere(page));
+const sigar = (page: Page) => form.sigar(page, pencere(page));
+const klavyeAcikGorunur = (page: Page) => form.klavyeAcikGorunur(pencere(page));
 const KLAVYELI = [[360, 414], [277, 319]] as const;
 
 interface Gelen { govde: Record<string, unknown>; kimlik: string | undefined }

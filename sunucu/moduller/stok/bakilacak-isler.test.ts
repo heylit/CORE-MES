@@ -27,12 +27,20 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
   const sayacla = async (tablo: string): Promise<number> => (await o().vt.tek<{ n: number }>(`SELECT count(*)::int AS n FROM ${tablo}`))!.n;
 
   // OP 10 ve OP 20 ayrı istasyonda, malzemesi kendi yerinde: reddedilen parça sonradan sayılan sağlamın yanında durur (5511).
+  // Düzeltme kurulmadan önceki hâl eskiAlis ile kurulur: sonraki operasyon sağlamı değil reddedileni almıştır.
   const yanYana = async (): Promise<Emir> => {
     await yeniFreze();
     const ist = await istasyon('talasli'), e = await emirAc(20, { ist, hamYeri: ist, oncekiIstasyondan: true });
     await adimaBasla(e, 10);
     return e;
   };
+  const eskiAlis = (e: Emir): Promise<void> => o().sahip.tx(async (db) => {
+    await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
+    const alinan = await db.sorgu(`UPDATE stok_hareketi SET kaynak_kalite_durumu = 'red' WHERE uretim_emri_id = $1 AND kaynak_statu_id = $2 AND kaynak_kalite_durumu = 'serbest'
+        AND aciklama ~ (chr(183) || ' OP 20') RETURNING id`, [e.id, statu.get(10)]);
+    await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
+    assert.ok(alinan.length > 0, 'sonraki operasyonun aldığı parça bulunur');
+  });
   // Düzeltme kurulmadan önceki hâl (5401): OP 10'da 5 parça karar beklerken son operasyon sayılıp onaylanır, sonra OP 10 reddedilir; ürün serbest kalır.
   const gecmisIs = async (): Promise<{ e: Emir; lot: number }> => {
     await yeniFreze();
@@ -63,6 +71,8 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
     await adimaSay(a, 10, 16);
     await adimaBasla(a, 20);
     await adimaSay(a, 20, 3);
+    assert.deepEqual(await liste(a.id), [], 'sonraki operasyon sağlamı alır');
+    await eskiAlis(a);
     const [s, ...baska] = await liste(a.id);
     assert.deepEqual([ozet([s!]), baska.length, s!.elde, s!.sevkEdildi], [[['karismis', 10, 3]], 0, true, false]);
     assert.match(s!.emirNo ?? '', /^STOK\.KARAREKSI-/);
@@ -75,6 +85,8 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
     await adimaBasla(b, 20);
     const op = await kisi('operator');
     await tx(async (db) => { await hurdaSay(db, op, b, 2); });
+    assert.deepEqual(await liste(b.id), []);
+    await eskiAlis(b);
     assert.deepEqual(ozet(await liste(b.id)), [['hurda', 10, 2]]);
   });
   const hurdaSay = async (db: Db, op: Awaited<ReturnType<typeof kisi>>, e: Emir, adet: number): Promise<void> => {

@@ -74,10 +74,20 @@ export function formMetni(x: KartKaydi, b: KuralBaglami): { form: string; olcu: 
 }
 
 // 4350: tek satırlı katalogun ayrı sütunları. Teknik resim, revizyon ve müşteri kodu yarı mamul ve mamul kartının alanlarıdır.
-const gMetni = (x: KartKaydi, k: string): string | null => { const v = (x.g ?? {})[k]; return typeof v === 'string' && v.trim() !== '' ? v.trim() : null; };
+const gMetni = (x: KartKaydi, k: string): string | null => { const v = (x.g ?? {})[k]; const s = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : ''; return s === '' ? null : s; };
 export const resimNo = (x: KartKaydi): string | null => gMetni(x, 'resim');
 export const resimRevizyonu = (x: KartKaydi): string | null => gMetni(x, 'rev');
 export const musteriKodu = (x: KartKaydi): string | null => gMetni(x, 'musteri');
+// Sıfır da bir değerdir ("%0"); yazılmamış yerlilik boş kalır.
+export function yerlilikOrani(x: KartKaydi): number | null {
+  const m = gMetni(x, 'yerlilik');
+  const n = m === null ? Number.NaN : Number(m.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+export const yerlilikMetni = (x: KartKaydi): string | null => {
+  const n = yerlilikOrani(x);
+  return n === null ? null : `%${n.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`;
+};
 export const erpKodu = (x: KartKaydi): string | null => x.com.eskiKod?.trim() || null;
 // Çubuk ve profilde metre, levhada m² ağırlığı; ağırlığı olmayan türde boş.
 export function dogrusalAgirlik(x: KartKaydi, b: KuralBaglami): string {
@@ -98,7 +108,7 @@ const doluSira = (f: (k: KatalogKarti) => string | null | undefined): Karsilasti
   return va.localeCompare(vz, 'tr');
 };
 
-export type SiralamaAlani = 'malzeme' | 'ad' | 'resim' | 'rev' | 'musteri' | 'erp' | 'tur' | 'aile' | 'kalite' | 'sinif' | 'form' | 'olcu' | 'agirlik'
+export type SiralamaAlani = 'malzeme' | 'ad' | 'resim' | 'rev' | 'musteri' | 'yerlilik' | 'erp' | 'tur' | 'aile' | 'kalite' | 'sinif' | 'form' | 'olcu' | 'agirlik'
   | 'dogrusal' | 'birim' | 'tedarikci' | 'onay' | 'guncelleme' | 'degisiklik';
 
 const sonDokunus = (k: KatalogKarti): number => Date.parse(k.iz?.duzenleyen?.zaman ?? k.iz?.acan.zaman ?? '') || 0;
@@ -110,6 +120,10 @@ function alanSirasi(alan: string, b: KuralBaglami): Karsilastir | null {
     case 'resim': return doluSira((k) => resimNo(k.kayit));
     case 'rev': return doluSira((k) => resimRevizyonu(k.kayit));
     case 'musteri': return doluSira((k) => musteriKodu(k.kayit));
+    case 'yerlilik': return (a, z) => {
+      const [ya, yz] = [yerlilikOrani(a.kayit), yerlilikOrani(z.kayit)];
+      return ya === null || yz === null ? (ya === null ? 1 : 0) - (yz === null ? 1 : 0) : ya - yz;
+    };
     case 'erp': return doluSira((k) => erpKodu(k.kayit));
     // Tür tanım sırasıyla (hammadde, yarı mamul ...), alfabeyle değil; ailesiz kart sonda.
     case 'tur': { const s = Object.keys(b.t.TURLER); return (a, z) => s.indexOf(turOf(a.kayit)) - s.indexOf(turOf(z.kayit)); }

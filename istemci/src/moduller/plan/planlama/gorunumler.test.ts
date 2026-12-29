@@ -43,9 +43,9 @@ describe('Yeni sayfaların adresleri (5121)', () => {
     for (const [p, q] of [['ayarlar', ''], ['ayarlar', 'yer=motor'], ['ayarlar', 'bolum=yok']] as const) expect(git(p, q)).toBeNull();
     for (const e of ['veri', 'maliyet', 'giderler', 'raporlar'] as const) { expect(gorunumOku(e)).toBe(e); expect(menuGorunumu(e)).toBe('ayarlar'); }
   });
-  it('menüde beş sayfa vardır; genel aramanın alt maddeleri Ayarlar ve raporlar\'ın yerleridir', () => {
-    expect(ONERILEN_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => m.baslik as string))).toEqual(['Kokpit', 'Satış siparişleri', 'Malzeme ve fason', 'Kapasite', 'Ayarlar ve raporlar']);
-    expect(GORUNUM_KAYITLARI.map((k) => k.anahtar)).toEqual(['kokpit', 'siparisler', 'malzeme', 'kapasite', 'ayarlar', 'plan']);
+  it('menüde altı sayfa vardır; genel aramanın alt maddeleri Ayarlar ve raporlar\'ın yerleridir', () => {
+    expect(ONERILEN_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => m.baslik as string))).toEqual(['Kokpit', 'Satış siparişleri', 'Malzeme ve fason', 'Kapasite', 'Ürün kapasite planı', 'Ayarlar ve raporlar']);
+    expect(GORUNUM_KAYITLARI.map((k) => k.anahtar)).toEqual(['kokpit', 'siparisler', 'malzeme', 'kapasite', 'urun-kapasitesi', 'ayarlar', 'plan']);
     const m = ONERILEN_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.flatMap((x) => (x.anahtar === 'ayarlar' ? x.bolumler : [])));
     const yerler = YER_GRUPLARI.flatMap((g) => g.yerler);
     expect(m.map((b) => b.yol).sort()).toEqual(yerler.map((y) => `/plan/ayarlar?yer=${y.k}`).sort());

@@ -179,7 +179,8 @@ const ONCEKILER = (is: string) => `(SELECT COALESCE(array_agg(z.op_no ORDER BY z
               AND (o.sira < ata.sinir OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h
                 WHERE h.hedef_emir_id = ata.kol_id AND (h.is_emri_id = o.id OR (o.sira = ata.sinir AND h.uretim_emri_id NOT IN (ata.emir_id, ata.kol_id))) AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
           WHERE NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
-            AND NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.uretim_emri_id = ata.emir_id AND t.sira >= ata.sinir)
+            AND (NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.uretim_emri_id = ata.emir_id AND t.sira >= ata.sinir)
+              OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = ata.kol_id AND h.is_emri_id = o.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
          UNION ALL SELECT o.op_no, 0, o.sira, ${TEKRARIN_KOKU(ASLI('o'))} FROM uretim_emirleri_is_emri o
           WHERE o.uretim_emri_id = ${is}.uretim_emri_id AND o.sira < ${is}.sira AND NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
             AND NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.id = ${is}.id)) z)`;
@@ -196,7 +197,7 @@ export const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURS
                     OR NOT (EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${emir} AND s.op_no = son.op_no AND s.tur <> 'rework')
                          OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri s ON s.id = ${TEKRARIN_KOKU('h.is_emri_id')}
                                      WHERE h.hedef_emir_id = ${emir} AND h.uretim_emri_id <> ${emir} AND s.op_no = son.op_no)))`;
-const SON_ADIM = (o: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${o}.uretim_emri_id AND s.sira > ${o}.sira)
+const SON_ADIM = (o: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${o}.uretim_emri_id AND s.sira > ${o}.sira AND ${HATALI_DISI('s')})
               AND ${KATILDIGI_YERDE_IS_YOK(`${o}.uretim_emri_id`)})`;
 export async function katildigiYerdeIsYok(db: Db, emirId: number): Promise<boolean> {
   return (await db.tek<{ yok: boolean }>(`SELECT ${KATILDIGI_YERDE_IS_YOK('$1::int')} AS yok`, [emirId]))!.yok;

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
-import { adimAdi, adimCarpani, adimDali, adimSuresi, fasonMu, islemSuresiBos, istasyonBos, operasyonKodu, sayiGirisi, sirali, sureSayisi, terminBos, type Adim, type Dugum } from './kurallar.ts';
+import { adimAdi, adimCarpani, adimDali, adimSuresi, fasonMu, islemSuresiBos, istasyonBos, operasyonKodu, sayiGirisi, sirali, sureSayisi, type Adim, type Dugum } from './kurallar.ts';
 import type { RotaEkrani } from './ortak.tsx';
 import { ANA_HAT, disarida, gorunenKolonlar, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type HatYerlesimi, type SureGirdisi, type ZamanCizelgesi } from './yatayHat.ts';
 
@@ -26,8 +26,10 @@ const saat = (dk: number) => sayi(Math.round((dk / 60) * 10) / 10);
 export const sureMetni = (dk: number) => (dk < 1 ? '1 dk altı' : dk < 60 ? `${sayi(Math.round(dk))} dk` : `${saat(dk)} sa`);
 export type AdimTuru = 'ic' | 'fason' | 'kontrol';
 export const adimTuru = (a: Adim): AdimTuru => (fasonMu(a) ? 'fason' : disarida(a) ? 'kontrol' : 'ic');
-// Dış kontrolde gün boşsa plan fasonun varsayılan gününü kullanır (ipucunda yazar); "beklemesiz" değildir.
-export const gunMetni = (a: Adim): string => ((a.terminGun ?? 0) > 0 ? `${String(a.terminGun)} gün` : fasonMu(a) ? 'gün yok' : 'gün boş');
+// Dış adımda gün boşsa plan Motor ayarlarındaki fason süresini sayar; "beklemesiz" değildir.
+export const gunBos = (a: Adim): boolean => disarida(a) && !((a.terminGun ?? 0) > 0);
+export const gunMetni = (a: Adim, fasonGunu: number | null): string => (!gunBos(a) ? `${String(a.terminGun)} gün` : fasonGunu === null ? 'gün ayardan' : `${String(fasonGunu)} gün (ayar)`);
+export const gunIpucu = (fasonGunu: number | null): string => `Gün yazılmadı; plan ${fasonGunu === null ? 'Motor ayarlarındaki fason süresini' : `Motor ayarlarındaki fason süresini (${String(fasonGunu)} gün)`} sayar`;
 
 function AdetKutusu({ adet, yaz }: { adet: number; yaz: (n: number) => void }) {
   const [yerel, setYerel] = useState<string | null>(null);
@@ -130,9 +132,12 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
   };
 
   const dalli = y.seritler.length > 1;
-  const gun = liste.filter((a) => disarida(a) && (!dalli || z.zaman.get(a.id)?.kritik === true)).reduce((t, a) => t + (a.terminGun ?? 0), 0);
+  const gun = liste.filter((a) => disarida(a) && (!dalli || z.zaman.get(a.id)?.kritik === true)).reduce((t, a) => t + (gunBos(a) ? r.fasonGunu ?? 0 : a.terminGun ?? 0), 0);
   const suresiz = (a: Adim) => islemSuresiBos(a) || z.zaman.get(a.id)?.sureYok === true;
-  const sureYok = liste.filter(suresiz).length;
+  // Süresi yazılı ama istasyonu boş adımın eksiği istasyondur; "süre yok" denirse kişi yazdığı süreyi yeniden arar.
+  const yersiz = (a: Adim) => istasyonBos(a) && !islemSuresiBos(a);
+  const yerYok = liste.filter(yersiz).length;
+  const sureYok = liste.filter((a) => suresiz(a) && !yersiz(a)).length;
   const toplamDk = liste.reduce((t, a) => t + (disarida(a) ? 0 : sure(a).dk ?? 0), 0);
   const kritikDal = y.seritler.find((s) => s !== ANA_HAT && liste.some((a) => adimDali(a) === s && z.zaman.get(a.id)?.kritik === true));
   const bekletenler = ymler.flatMap((ym) => {
@@ -150,6 +155,7 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
           <span>{String(liste.length)} adım</span>
           {dalli && z.kritikDk > 0 && <span>en uzun yol <b>{sureMetni(z.kritikDk)}</b>, {kritikDal === undefined ? 'dallar ana hattı bekletmiyor' : `Dal ${kritikDal} birleşmeyi bekletiyor`}</span>}
           {sureYok > 0 && <span className="tc-rr1-hata">{String(sureYok)} adımın süresi yok</span>}
+          {yerYok > 0 && <span className="tc-rr1-hata">{String(yerYok)} adımın istasyonu yok</span>}
           {bekletenler.map((x) => <span key={x}>{x}</span>)}
         </span>
         <AdetKutusu adet={adet} yaz={adetYaz} />
@@ -164,8 +170,8 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
             const op = r.duzen.h.op.get(a.opId);
             const bas = kolondanOran(agirlik, c);
             const ad = `${adimAdi(a)} ${op?.name ?? ''}`.trim();
-            const metin = disarida(a) ? gunMetni(a) : g.dk === null || suresiz(a) ? 'süre yok' : sureMetni(g.dk);
-            const ayrinti = disarida(a) ? `${fasonMu(a) ? 'fason' : 'dış kontrol'}, ${gunMetni(a)}${terminBos(a) || (a.terminGun ?? 0) > 0 ? '' : ' (planda fasonun varsayılan günü)'}` : g.dk === null ? 'süre hesaplanmadı: istasyon ya da süre yok' : islemSuresiBos(a) ? 'işlem süresi yok'
+            const metin = disarida(a) ? gunMetni(a, r.fasonGunu) : yersiz(a) ? 'istasyon yok' : g.dk === null || suresiz(a) ? 'süre yok' : sureMetni(g.dk);
+            const ayrinti = disarida(a) ? `${fasonMu(a) ? 'fason' : 'dış kontrol'}, ${gunBos(a) ? gunIpucu(r.fasonGunu) : gunMetni(a, r.fasonGunu)}` : g.dk === null ? 'süre hesaplanmadı: istasyon ya da süre yok' : islemSuresiBos(a) ? 'işlem süresi yok'
               : `hazırlık ${sayi(Math.round(g.hazirlikDk))} dk + işlem ${sayi(Math.round(g.dk - g.hazirlikDk))} dk`;
             const uzun = dalli && t?.kritik === true;
             const yazilmayan = Object.keys(bekleyen).some((x) => x.startsWith(`${a.id}|`));
@@ -174,7 +180,7 @@ export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
             return (
               // Klavye odağı listededir (aria-activedescendant); seçenekler ayrıca sekme durağı değildir.
               <div key={a.id} id={`tc-rr1-ss-${a.id}`} role="option" aria-selected={secili === a.id} className="tc-rr1-ss-dilim" data-tur={adimTuru(a)} {...(uzun ? { 'data-uzun': '' } : {})}
-                {...(yazilmayan || islemSuresiBos(a) || istasyonBos(a) || terminBos(a) ? { 'data-eksik': '' } : {})}
+                {...(yazilmayan || islemSuresiBos(a) || istasyonBos(a) ? { 'data-eksik': '' } : {})}
                 data-bas={yuzde(bas)} data-en={yuzde(kolondanOran(agirlik, c + 1) - bas)} data-alt={String(Math.max(0, y.seritler.indexOf(adimDali(a) ?? ANA_HAT)))}
                 aria-label={`${ad}: ${ayrinti}${yazilmayan ? ', tabloda yazılmayan hücre var' : ''}`} title={`${ad}: ${ayrinti}${uzun ? ' (en uzun yol)' : ''}`} onClick={() => { adimSec(a); }}>
                 <b><span>{kod}</span><span>{sira}</span></b><small>{metin}</small>

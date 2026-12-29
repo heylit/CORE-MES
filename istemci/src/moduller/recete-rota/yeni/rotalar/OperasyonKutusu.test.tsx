@@ -344,6 +344,9 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     expect(document.activeElement).toBe(kutu(bolge));
     yaz(bolge, 'torna');
     tus(bolge, 'Enter');
+    fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 30 Tornalama' }));
+    fireEvent.click(within(panel(bolge)).getByRole('tab', { name: /^Akış ve dal/ }));
+    fireEvent.click(within(panel(bolge)).getByRole('button', { name: 'Kolları burada birleştir (Dal A)' }));
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
     expect(k.govde?.adimlar.map((x) => [x.opNo, x.dal])).toEqual([[10, null], [null, 'A'], [20, null], [30, null]]);
   }, 30000);

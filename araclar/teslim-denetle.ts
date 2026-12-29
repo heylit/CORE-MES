@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sonucuKaydet, sonucuYukle, vtDenemesi, vtDenetle } from './teslim-vt.ts';
+import { sonucuKaydet, sonucuYukle, vtDenemesi, vtDenetle, yarimSonucu } from './teslim-vt.ts';
 import type { VtSonuc, VtYamasi } from './teslim-vt.ts';
 import { SONUC_DOSYASI, yakalanmamisOzetleri } from './teslim-vt.ts';
 import { arayuzDosyasiMi, bozmaKayitlari, depoKaynaklari, dilimAdi, eksikOlculer, kontrolEt, kurguTestSatirlari, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, seritBeyaniOku, seritSinifi, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
@@ -22,6 +22,7 @@ import type { SaatIhlali } from './saat-denetimi.ts';
 export const KULLANIM = [
   'Kullanım: npm run teslim-denetle -- <yama klasörü> [--taban-dal origin/main]',
   '          npm run teslim-denetle -- --vt [--tam] <yama klasörü> [--taban-dal origin/main]   (--tam: rastgele sıra tekrarı da)',
+  '          npm run teslim-denetle -- --vt --sure <dakika> <yama klasörü> [--taban-dal <sha>]   (20-600, yalnız Linux; süre dolunca durur, yeni komut sürdürür)',
   '          npm run teslim-denetle -- --grup <klasör> <klasör> ... [--taban-dal origin/main]',
 ].join('\n');
 
@@ -474,17 +475,22 @@ export function seritSatiri(s: Serit): string {
     : `SERIT: tam (${s.nedenler.join('; ')})`;
 }
 
-export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; tam: boolean; klasorler: string[]; dal: string } {
+export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; tam: boolean; sureDk?: number; klasorler: string[]; dal: string } {
   const dalYeri = a.indexOf('--taban-dal');
   const dal = dalYeri >= 0 ? a[dalYeri + 1] : 'origin/main';
   if (!dal || dal.startsWith('--')) throw new Error(KULLANIM);
-  const kalan = a.filter((x, i) => x !== '--grup' && x !== '--vt' && x !== '--tam' && (dalYeri < 0 || (i !== dalYeri && i !== dalYeri + 1)));
+  const sureYeri = a.indexOf('--sure');
+  const sureDk = sureYeri < 0 ? undefined : /^\d+$/.test(a[sureYeri + 1] ?? '') ? Number(a[sureYeri + 1]) : NaN;
+  const degerli = [dalYeri, sureYeri].filter((y) => y >= 0).flatMap((y) => [y, y + 1]);
+  const kalan = a.filter((x, i) => x !== '--grup' && x !== '--vt' && x !== '--tam' && !degerli.includes(i));
   if (kalan.length === 0 || kalan.some((x) => x.startsWith('--'))) throw new Error(KULLANIM);
   const grup = a.includes('--grup');
   const vt = a.includes('--vt');
   const tam = a.includes('--tam');
   if ((grup && vt) || (!grup && kalan.length > 1) || (tam && !vt)) throw new Error(KULLANIM);
-  return { grup, vt, tam, klasorler: kalan, dal };
+  // Rastgele sıra tekrarı kayda girmez, parçaya bölünemez.
+  if (sureDk !== undefined && (!vt || tam || !(sureDk >= 20 && sureDk <= 600))) throw new Error(KULLANIM);
+  return { grup, vt, tam, ...(sureDk === undefined ? {} : { sureDk }), klasorler: kalan, dal };
 }
 
 // Eski Node, takımın `after` kancası düşse de dosyayı geçmiş sayar (22'de çıkış kodu 0, CI'daki 24'te 1): deneme yeşil biter, paket
@@ -507,6 +513,10 @@ async function calistir(): Promise<number> {
   }
   const kok = resolve(fileURLToPath(new URL('..', import.meta.url)));
   if (secenek.vt) {
+    if (secenek.sureDk !== undefined && process.platform !== 'linux') {
+      console.error('--sure yalnız Linux\'ta koşar: kesilen adımın süreçleri /proc üstünden bulunur.');
+      return 2;
+    }
     const paket = JSON.parse(readFileSync(join(kok, 'package.json'), 'utf8')) as { engines?: { node?: string } };
     const hata = dugumHatasi(process.versions.node, paket.engines?.node);
     if (hata !== null) {
@@ -524,7 +534,12 @@ async function calistir(): Promise<number> {
       console.error(zincir.hata);
       return 1;
     }
-    const { sonuc, satirlar } = await vtDenemesi({ kok, klasor, dal: secenek.dal, yamalar: g.yamalar, dayanaklar: zincir.zincir, tam: secenek.tam });
+    const { sonuc, satirlar, yarim } = await vtDenemesi({ kok, klasor, dal: secenek.dal, yamalar: g.yamalar, dayanaklar: zincir.zincir, tam: secenek.tam, ...(secenek.sureDk === undefined ? {} : { sureDk: secenek.sureDk }) });
+    if (yarim && secenek.sureDk !== undefined) {
+      const { kod, metin } = yarimSonucu(yarim, klasor, secenek.sureDk);
+      console.log(metin);
+      return kod;
+    }
     sonucuKaydet(klasor, sonuc, satirlar);
     console.log(`teslim-denetle --vt ${basename(klasor)}: ${sonuc.gecti ? 'GEÇTİ' : 'KIRMIZI'} (PostgreSQL ${sonuc.pg === null ? '?' : String(sonuc.pg)}), sonuç ${join(basename(klasor), 'VT-SONUC.md')}`);
     return sonuc.gecti ? 0 : 1;

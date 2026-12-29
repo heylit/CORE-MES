@@ -136,19 +136,19 @@ export function gAlanGorunur(d: TurTaslagi, a: Alan): unknown { try {
 catch (e) {
     return true;
 } }
-export function gStepOk(i: number, d: TurTaslagi = D): boolean {
+// Taslak eksikle kaydolur: ayarda işaretlenen alan kaydı değil onayı durdurur; kayıtta yalnız alanın kendi zorunluluğu aranır.
+const bosZorunlular = (d: TurTaslagi, st: TurAdimi | undefined, taslak: boolean): Alan[] =>
+    (st?.alanlar || []).filter(a => alanZorunlu(d, a) && (!taslak || !!a.gerekli) && gAlanGorunur(d, a) && !gAlanDegeri(d, a).trim());
+export function gStepOk(i: number, d: TurTaslagi = D, taslak = false): boolean {
     if (i === 0)
         return !!d.tur && (d.tur === 'yarimamul' || d.tur === 'mamul' || d.tur === 'ticari_mal' || (d.tur === 'sarf' && !!sarfKat(d)) || (d.tur === 'demirbas' && !!dbKat(d)) || (d.tur === 'hizmet' && !!hzKat(d)));
-    const st = turAdimlari(d)[i - 1];
-    if (!st)
-        return true;
-    for (const a of (st.alanlar || []))
-        if (alanZorunlu(d, a) && gAlanGorunur(d, a) && !gAlanDegeri(d, a))
-            return false;
-    return true;
+    return bosZorunlular(d, turAdimlari(d)[i - 1], taslak).length === 0;
 }
-export function gEksik(i: number, d: TurTaslagi = D): string { const st = turAdimlari(d)[i - 1]; if (!st)
-    return ''; const a = (st.alanlar || []).find(a => alanZorunlu(d, a) && gAlanGorunur(d, a) && !gAlanDegeri(d, a)); return a ? a.ad : ''; }
+export function gEksik(i: number, d: TurTaslagi = D, taslak = false): string { return bosZorunlular(d, turAdimlari(d)[i - 1], taslak)[0]?.ad ?? ''; }
+// Kaydı değil yalnız onayı durduran boş alanlar, adımlarıyla. Alanın kendi zorunluluğu burada sayılmaz: onu kayıt arar, onayda sunucu aramaz.
+export function onayEksikleri(d: TurTaslagi = D): { no: number; ad: string }[] {
+    return isGen(d) ? turAdimlari(d).flatMap((st, i) => bosZorunlular(d, st, false).filter(a => !a.gerekli).map(a => ({ no: i + 1, ad: a.ad }))) : [];
+}
 export function bomSatirlari__0(d: TurTaslagi, derin = 0): BomSatiri[] {
     return (d.bom || []).map(r => {
         const it = r.ref ? _katalog().find(x => x.id === r.ref) : null;

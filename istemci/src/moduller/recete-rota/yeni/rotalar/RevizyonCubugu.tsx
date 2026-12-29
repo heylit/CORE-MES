@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { AramaliSecim, Dugme, Menu, OnayPenceresi, Simge, Tablo, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, Menu, OnayPenceresi, Simge, Tablo, useBildirim, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { GecmisDugmesi } from '../../../denetim/disari.ts';
 import { tarih } from '../bicim.ts';
 import { useRevizyonlarinSartnameleri } from '../sartnameler/veri.ts';
 import {
-  acikRevizyon, REV_DURUMU, rotaEksikleri, rotaFarki, rotaSahibiOlur, sartnameFarki, yururlukteki, type Revizyon,
+  acikDalMetni, acikRevizyon, istasyonsuzMetni, ISTASYONSUZ_SONUCU, REV_DURUMU, rotaEksikleri, rotaFarki, rotaSahibiOlur, sartnameFarki, yururlukteki, type Revizyon,
 } from './kurallar.ts';
 import { useRotaSekmeleri } from './RotaSekmeleri.tsx';
 import type { RotaEkrani } from './ortak.tsx';
@@ -14,21 +14,21 @@ import type { RevEylemi, RotaDuzeni } from './useRotaDuzeni.ts';
 const AZAMI_GERI_GONDERME_NEDENI = 500;
 
 type Panel = 'gonder' | 'onay' | 'fark' | 'gecmis' | 'kopya' | null;
-interface Onay { baslik: string; metin: string; onayMetni: string; tehlikeli?: boolean; yap: () => Promise<unknown> }
+interface Onay { baslik: string; metin: string; onayMetni: string; istasyonsuz?: string | null; tehlikeli?: boolean; yap: () => Promise<unknown> }
 
 function SonDegisiklik({ r }: { r: RotaEkrani }) {
   const s = r.duzen.sonDegisiklik;
   if (!s) return null;
   const m = r.duzen.h.malzeme.get(s.urunId);
-  const durum = r.duzen.kayitHatasi(s.urunId) ? 'kaydedilemedi' : r.duzen.taslakVar(s.urunId) ? 'kaydediliyor' : 'taslağa kaydedildi';
+  const durum = r.duzen.kayitHatasi(s.urunId) ? 'kaydedilemedi' : r.duzen.dalBekleyen(s.urunId).length > 0 ? 'dal birleşince kaydedilir' : r.duzen.taslakVar(s.urunId) ? 'kaydediliyor' : 'taslağa kaydedildi';
   return <span className="tc-rr1-son" role="status">Son değişiklik: {m?.code ?? ''} {s.metin}, {durum}.</span>;
 }
 
-export function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; urunId: string }) {
+export function KayitHatasiEylemleri({ duzen, urunId, denenir = true }: { duzen: RotaDuzeni; urunId: string; denenir?: boolean }) {
   if (!duzen.taslakVar(urunId)) return null;
   return (
     <span className="tc-rr1-uy-eylem">
-      <Dugme tur="ikincil" simge="rotate" disabled={duzen.mesgul} onClick={() => { duzen.yenidenDene(urunId); }}>Yeniden dene</Dugme>
+      {denenir && <Dugme tur="ikincil" simge="rotate" disabled={duzen.mesgul} onClick={() => { duzen.yenidenDene(urunId); }}>Yeniden dene</Dugme>}
       <Dugme tur="ikincil" simge="x" disabled={duzen.mesgul} onClick={() => { duzen.vazgec(urunId); }}>Değişikliği bırak</Dugme>
     </span>
   );
@@ -64,6 +64,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const [neden, setNeden] = useState('');
   const [hedef, setHedef] = useState('');
   const [onay, setOnay] = useState<Onay | null>(null);
+  const { bildir } = useBildirim();
   const rotalar = useRotaSekmeleri(r, urunId);
   const { duzen, yetki } = r;
   const { h } = duzen;
@@ -98,14 +99,18 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   };
   const { satirlar: fark, durum: farkDurumu } = gosterilenAcik || (V && A && V.id !== A.id) ? farkOku(urunId) : { satirlar: [], durum: 'tam' as const };
   const taslaklar = agac.filter((x) => acikRevizyon(duzen.revler(x)) !== null || duzen.taslakVar(x));
-  const eksikler = rotaEksikleri(adimlar, duzen.malzemeVar, duzen.opAdi);
+  const dalBekleyen = duzen.dalBekleyen(urunId);
+  const eksikler = rotaEksikleri(adimlar, duzen.malzemeVar, duzen.opAdi, dalBekleyen.length > 0 ? 'dal' : null);
   const ac = (p: Panel) => {
     setPanel(panel === p ? null : p);
     if (p === 'gonder') setNot(duzen.taslakNotu(urunId) ?? V?.note ?? '');
     if (p === 'onay') setNeden('');
   };
   const eylem = async (e: RevEylemi, rev: Revizyon | null, n?: string) => {
-    if (await duzen.revEylemi(e, urunId, rev?.id ?? null, n)) setPanel(null);
+    const yersiz = e === 'gonder' ? istasyonsuzMetni(adimlar, duzen.opAdi) : null;
+    if (!(await duzen.revEylemi(e, urunId, rev?.id ?? null, n))) return;
+    setPanel(null);
+    if (yersiz !== null) bildir('uyari', `${yersiz} Emir açılır ama istasyonsuz operasyon plana yerleşmez, terminale gönderilemez.`);
   };
   const durumu = V ? V.status : taslak ? 'taslak' : null;
   const onaylayabilir = yetki.rotaOnayla;
@@ -123,7 +128,12 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const gonder = () => { void eylem('gonder', O, duzen.taslakNotu(urunId) ?? V?.note ?? ''); };
   const onaylaSor = (x: Revizyon) => {
     setOnay({ baslik: `Rev ${x.no} onaylanıp yürürlüğe alınsın mı?`, metin: 'Açık emirler yeni revizyonla planlanır; revizyon sabitlenmiş emirler etkilenmez.',
-      onayMetni: 'Onayla ve yürürlüğe al', yap: () => eylem('onayla', x) });
+      istasyonsuz: istasyonsuzMetni(x.data.steps, duzen.opAdi), onayMetni: 'Onayla ve yürürlüğe al', yap: () => eylem('onayla', x) });
+  };
+  const yalnizOnayla = (x: Revizyon) => {
+    const istasyonsuz = istasyonsuzMetni(x.data.steps, duzen.opAdi);
+    if (istasyonsuz === null) { void eylem('yalnizOnayla', x); return; }
+    setOnay({ baslik: `Rev ${x.no} onaylansın mı?`, metin: 'Yürürlüğe alınmaz; plan yürürlükteki revizyonla sürer.', istasyonsuz, onayMetni: 'Yalnızca onayla', yap: () => eylem('yalnizOnayla', x) });
   };
   const silSor = (id: string, rev: Revizyon | null) => {
     setOnay({ baslik: 'Taslak silinsin mi?', metin: `${h.malzeme.get(id)?.code ?? ''} ${rev ? `Rev ${rev.no}` : 'yeni'} taslağı silinir; yürürlükteki rota kalır.`,
@@ -132,7 +142,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const menuOgeleri: MenuOgesi[] = [
     ...(gonderir ? [{ anahtar: 'notla-gonder', baslik: 'Notla onaya gönder…', simge: 'next' as const, sec: () => { ac('gonder'); } }] : []),
     ...(onaylayabilir && V?.status === 'onay' ? [
-      { anahtar: 'yalniz-onayla', baslik: 'Yalnızca onayla (yürürlüğe alma)', simge: 'check' as const, sec: () => { void eylem('yalnizOnayla', V); } },
+      { anahtar: 'yalniz-onayla', baslik: 'Yalnızca onayla (yürürlüğe alma)', simge: 'check' as const, sec: () => { yalnizOnayla(V); } },
       { anahtar: 'geri-gonder', baslik: 'Düzeltmeye geri gönder…', simge: 'back' as const, sec: () => { ac('onay'); } },
     ] : []),
     { anahtar: 'gecmis', baslik: `Revizyonlar ve geçmiş (${String(revs.length)})`, simge: 'clock', sec: () => { setPanel('gecmis'); } },
@@ -160,14 +170,14 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   ) : onaylayabilir && V?.status === 'onayli' ? (
     <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => {
       setOnay({ baslik: `Rev ${V.no} yürürlüğe alınsın mı?`, metin: 'Plan ve Kanban bu revizyonla hesaplanır; önceki revizyon "Onaylı" olarak durur.',
-        onayMetni: 'Yürürlüğe al', yap: () => eylem('yururlugeAl', V) });
+        istasyonsuz: istasyonsuzMetni(V.data.steps, duzen.opAdi), onayMetni: 'Yürürlüğe al', yap: () => eylem('yururlugeAl', V) });
     }}>Yürürlüğe al</Dugme>
   ) : null;
   // 4523: ana eylem varken "+ Rota" satırdan menüye iner (satır 1280'de tek kalsın; data-ana-eylem CSS'te gizler).
   const yeniRotaOgesi: MenuOgesi[] = anaIs && rotalar.yeniAc ? [{ anahtar: 'yeni-rota', baslik: 'Bu ürüne başka emir türü için rota', simge: 'plus', sec: rotalar.yeniAc }] : [];
   const islemMenusu = <Menu etiket="Rota işlemleri" ogeler={[...menuOgeleri, ...yeniRotaOgesi, ...(ust?.ekMenu ?? [])]} />;
   const revSecimi = revs.length === 0 ? (
-    taslak ? <span className="tc-rr1-rvchip tc-rr1-rv-taslak"><b>Yeni taslak</b> kaydediliyor</span>
+    taslak ? <span className="tc-rr1-rvchip tc-rr1-rv-taslak"><b>Yeni taslak</b> {dalBekleyen.length > 0 ? 'henüz kaydedilmedi' : 'kaydediliyor'}</span>
       : <span className="tc-rr1-rvchip tc-rr1-rotayok" data-parca="rota-yok"><Simge ad="route" boyut="k" /> Rota yok</span>
   ) : (
     <select className="tc-rr1-secim tc-rr1-revsec" value={V?.id ?? ''} aria-label={`${rotalar.rotaAdi ?? `${m.code} rotası`}: gösterilen revizyon`}
@@ -203,7 +213,11 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
       anahtar: 'eksik', ton: 'hata' as const,
       metin: `Rota eksik: ${eksikler.map((x) => x.metin).join('; ')}. ${V && (V.status === 'yururlukte' || V.status === 'onayli')
         ? `Bu rotanın emirleri plana alınmaz; ${yetki.rotaYaz ? 'eksik alanı doldurun, yeni taslak kendiliğinden açılır.' : 'düzeltmeyi rota yazma yetkisi olan biri yapar.'}`
-        : 'Taslak kaydedilir ama onaya gönderilemez ve emri plana alınmaz.'}`,
+        : `${dalBekleyen.length > 0 ? 'Rota' : 'Taslak kaydedilir ama'} onaya gönderilemez ve emri plana alınmaz.`}`,
+    }] : []),
+    ...(dalBekleyen.length > 0 && !kayitHatasi ? [{
+      anahtar: 'dal', ton: 'bilgi' as const,
+      metin: <>{acikDalMetni(dalBekleyen)}. Sayfadan çıkarsanız bu değişiklikler silinir. Birleşeceği operasyonu açın, Akış sekmesinde dalı işaretleyin.<KayitHatasiEylemleri duzen={duzen} urunId={urunId} denenir={false} /></>,
     }] : []),
     ...(kayitHatasi ? [{ anahtar: 'kayit', ton: 'hata' as const, metin: <>Son değişiklik kaydedilemedi: {kayitHatasi}<KayitHatasiEylemleri duzen={duzen} urunId={urunId} /></> }] : []),
     ...(V?.status === 'taslak' && V.geriGondermeNedeni
@@ -279,7 +293,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         </div>
       )}
       {uyarilar.length > 0 && (
-        <details className="tc-rr1-uyarilar" open={hataSayisi > 0 || undefined} data-parca="rota-uyarilari">
+        <details className="tc-rr1-uyarilar" open={hataSayisi > 0 || dalBekleyen.length > 0 || undefined} data-parca="rota-uyarilari">
           <summary>
             <Simge ad="chev-right" boyut="k" />
             <b>{uyarilar.length} uyarı</b>
@@ -339,7 +353,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
                     <Dugme tur="ikincil" onClick={() => { duzen.revSec(urunId, x.id); setPanel(null); }}>Göster</Dugme>
                     {x.status === 'onayli' && onaylayabilir && (
                       <Dugme tur="ikincil" onClick={() => {
-                        setOnay({ baslik: `Rev ${x.no} yürürlüğe alınsın mı?`, metin: 'Önceki revizyon "Onaylı" olarak durur.', onayMetni: 'Yürürlüğe al',
+                        setOnay({ baslik: `Rev ${x.no} yürürlüğe alınsın mı?`, metin: 'Önceki revizyon "Onaylı" olarak durur.', onayMetni: 'Yürürlüğe al', istasyonsuz: istasyonsuzMetni(x.data.steps, duzen.opAdi),
                           yap: () => eylem('yururlugeAl', x) });
                       }}>Yürürlüğe al</Dugme>
                     )}
@@ -368,6 +382,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         onayla={() => { const o = onay; setOnay(null); if (o) void o.yap(); }} vazgec={() => { setOnay(null); }}
       >
         {onay?.metin}
+        {onay?.istasyonsuz && <div className="tc-rr1-warnbox tc-rr1-onay-uyari" role="note"><b>{onay.istasyonsuz}</b><br />{ISTASYONSUZ_SONUCU}</div>}
       </OnayPenceresi>
     </div>
   );

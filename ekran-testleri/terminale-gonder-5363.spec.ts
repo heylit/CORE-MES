@@ -98,25 +98,17 @@ test('hazırlığı kapalı iş satırdan gönderilir ve geri çekilir; Hazırl�
   expect(ag.hatalar).toEqual([]);
 });
 
-test('"Toplu seç" menü açılmadan görünür; hazırlığı kapalı iki iş birlikte gönderilir ve geri çekilir', async ({ page, ac, ag }) => {
+test('seçim kutuları açık gelir; hazırlığı kapalı iki iş birlikte gönderilir ve geri çekilir', async ({ page, ac, ag }) => {
   const { emirNo, isler } = await emirAc(page);
   const adlar = isler.map((i) => `${emirNo} OP ${String(i.opNo)}`);
   await maddeleriKapat(page);
   const t = await tabloAc(page, ac, emirNo);
   const bolge = page.getByRole('region', { name: 'Üretim tablosu' });
-  const topluSec = bolge.getByRole('button', { name: 'Toplu seç' });
-  await expect(topluSec).toBeVisible();
-  // Araç satırı telefonda da tek sıradır: düğme, yanındaki menü düğmesiyle aynı hizada durur.
-  const menu = bolge.locator('summary[aria-label="Tablo seçenekleri"]');
-  if (await menu.count() > 0) {
-    const [d, m] = [(await topluSec.boundingBox())!, (await menu.boundingBox())!];
-    expect(Math.abs(d.y + d.height / 2 - m.y - m.height / 2), 'aynı sıra').toBeLessThanOrEqual(4);
-  }
+  await expect(bolge.getByRole('button', { name: /^Gönderilecekleri seç/ })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 
   const cubuk = page.getByRole('toolbar', { name: 'Seçilen işler' });
   const sec = async () => {
-    await topluSec.click();
     for (const ad of adlar) await t.getByRole('checkbox', { name: `Seç: ${ad}`, exact: true }).check();
   };
   await sec();
@@ -124,7 +116,7 @@ test('"Toplu seç" menü açılmadan görünür; hazırlığı kapalı iki iş b
   await pencereyiOnayla(page, /^2 işi gönder$/);
   for (const ad of adlar) await expect(t.getByRole('button', { name: `Geri çek: ${ad}` })).toBeVisible({ timeout: 20_000 });
 
-  if (await cubuk.count() > 0) await cubuk.getByRole('button', { name: 'Seçimi bitir' }).click();
+  if (await cubuk.count() > 0) await cubuk.getByRole('button', { name: 'Seçimi kaldır' }).click();
   await sec();
   await cubuk.getByRole('button', { name: /^2 işi geri çek/ }).click();
   await page.getByRole('dialog', { name: /geri çek/i }).getByRole('button', { name: /geri çek/i }).last().click();
@@ -164,12 +156,11 @@ test('5374: gönderilmemiş iş iş panosunda ayrı bölümdedir ve açılmaz; g
   const pano = page.getByRole('region', { name: 'İş panosu' });
   const panoda = async (bolum: string) => {
     await ac('/arkon/uretim?bolum=is-panosu');
+    await pano.getByRole('group', { name: 'Sütunlar' }).getByRole('button', { name: 'Durum' }).click();
     await pano.getByRole('button', { name: /^Tümü \d/ }).click();
     const b = pano.getByRole('region', { name: bolum, exact: true });
-    const hepsi = b.getByRole('button', { name: /^Hepsini göster/ });
     await expect(b).toBeVisible();
-    if (await hepsi.count() > 0) await hepsi.click();
-    const kart = b.getByRole('article').filter({ hasText: emirNo });
+    const kart = b.getByRole('article', { name: ad, exact: true });
     await expect(kart).toHaveCount(1);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     return kart;

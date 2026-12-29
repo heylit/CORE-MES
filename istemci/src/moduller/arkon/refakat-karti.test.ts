@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AZAMI_KART_EMRI, istasyondakiKartlar, kartDoldu, girdiAdaylari, isEmriIsi, kartEmirleri, kartOkutmaKarari, refakatIsi, sayimKartAlani, sinirMetni, dagilimMetni } from '../../../../arkon/web/src/data/refakat-karti.ts';
+import { AZAMI_KART_EMRI, isinKartAlani, istasyondakiKartlar, kartDoldu, girdiAdaylari, isEmriIsi, kartEmirleri, kartOkutmaKarari, refakatIsi, sayimKartAlani, sinirMetni, dagilimMetni } from '../../../../arkon/web/src/data/refakat-karti.ts';
 import type { RefakatKarti } from '../../../../arkon/web/src/data/refakat-karti.ts';
 
 // Kart #156 (Soru 134): Arkon'da okutma yok; iş, işin altındaki refakat kartından "Aç" ile ya da Malzeme Teslim'den kartla açılır.
@@ -30,6 +30,12 @@ describe('refakat kartı listesi', () => {
   it('sayım satırı kartı taşır; kartsız işte alan yazılmaz', () => {
     expect(sayimKartAlani(37)).toEqual({ refakatPartisiId: 37 });
     for (const k of [null, undefined, 0, -1, 1.5, '37']) expect(sayimKartAlani(k), String(k)).toBeNull();
+  });
+
+  it('5511: kartı terminal kendisi bulduysa sayım satırı bunu da taşır; okutulan kartta ve kartsız işte işaret yoktur', () => {
+    expect(isinKartAlani({ kart: 37, kartSistemden: true })).toEqual({ refakatPartisiId: 37, kartSistemden: true });
+    for (const kartSistemden of [false, undefined, 'true']) expect(isinKartAlani({ kart: 37, kartSistemden })).toEqual({ refakatPartisiId: 37 });
+    expect(isinKartAlani({ kart: null, kartSistemden: true })).toBeNull();
   });
 
   it('sorulacak emirler: bitmemiş işlerin emirleri, tekrarsız ve sıralı, en çok 50', () => {

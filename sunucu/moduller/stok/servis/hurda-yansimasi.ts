@@ -43,7 +43,7 @@ import { ilerleyinceEksiyiKapat, lotsuzAcik } from './eksi-kapat.ts';
 import { geriDonenAyirmayiSinirla } from './verilen.ts';
 import { adiminHavuzu, birimi, elleSarfi, elleZinciri, havuzMahsubu } from './elle-payi.ts';
 import { elleMahsubu, havuzdaAsan } from './elle-sayimi.ts';
-import { bakiyeDegistir, hareket, korumali } from './ortak.ts';
+import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { aileSiniri } from './rezerv-emri.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import {
@@ -319,7 +319,9 @@ export async function hurdayiYaz(db: Db, g: HurdaYansimasi, duzeltme: HurdaDuzel
   await sorgular.emirFisiDegisti(db, g.uretimEmriId, 'uretim_girisi');
   if (g.isEmriId === null) return yok;
   const isEmriId = g.isEmriId;
-  const refakat: SayimKarti = duzeltme === null ? await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true, fark > 0n) : { id: null, partiler: [...duzeltme.partiler] };
+  const refakat: SayimKarti = duzeltme === null
+    ? { ...(await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true, fark > 0n)), ...(g.kartSistemden === true ? { sistemden: true as const } : {}) }
+    : { id: null, partiler: [...duzeltme.partiler] };
   const emir = await emirOzeti(db, g.uretimEmriId);
   if (!emir || emir.malzemeNo === null) return yok;
   const o = await malzemeOzeti(db, emir.malzemeNo);
@@ -502,7 +504,9 @@ async function hurdaHmDus(
       const satirlar = await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan, { tekIs: hak < istenen });
       return satirBasinaTek(girdiSec(ayrilmamis ? satirlar.flatMap(({ kendi: _kendi, ...x }) => (x.kaliteDurumu === 'serbest' ? [x] : [])) : satirlar, istenen, hak, ayrilmamis || statuId === null ? null : await aileSiniri(db, y.malzemeId, statuId, y.uretimEmriId)));
     };
-    for (const a of ayrilmamis ? await sec() : await eksikseKilitliSec(db, y, y.malzemeId, statuId, istenen, () => ortuluyleTamamla(db, y, y.malzemeId, statuId, istenen, sec, statuId === (statuAdaylari[0] ?? null) ? mirasKabulu(db, y, mirasKalemi) : kabulYok))) {
+    const secilen = ayrilmamis ? await sec() : await eksikseKilitliSec(db, y, y.malzemeId, statuId, istenen, () => ortuluyleTamamla(db, y, y.malzemeId, statuId, istenen, sec, statuId === (statuAdaylari[0] ?? null) ? mirasKabulu(db, y, mirasKalemi) : kabulYok));
+    if (secilen.length > 1) await siraliKilitle(db, ...secilen.map((a) => ({ malzemeId: y.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaliteDurumu: a.kaliteDurumu })));
+    for (const a of secilen) {
       const anahtar = { malzemeId: y.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaliteDurumu: a.kaliteDurumu };
       await kilitliYeter(db, anahtar, gorunenMiktar(a));
       await kilitliPayYeter(db, y, y.malzemeId, statuId, a);

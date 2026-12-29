@@ -34,7 +34,7 @@ test.describe('yönetici', () => {
     await expect(secici.getByRole('button', { name: /Araçlar/ }).first()).toBeVisible();
     // 4312: liste sınırsız ve gruplu; akışta olan sayfa uyarıyla yine eklenir, iki adım da "Aynı sayfa" notunu taşır.
     await secici.getByRole('searchbox', { name: 'Sayfa ara' }).fill('');
-    await expect(secici.getByRole('list', { name: 'Siparişler ve alt sayfaları' })).toBeVisible();
+    await expect(secici.getByRole('list', { name: 'Satış siparişleri ve alt sayfaları' })).toBeVisible();
     // Uzun liste sayfayı değil kendi kutusunu kaydırır; kutu ekran genişliğini aşmaz.
     const kutu = secici.locator('.tc-akis-duzen-adaylar');
     expect(await kutu.evaluate((x) => x.scrollHeight > x.clientHeight && getComputedStyle(x).overflowY === 'auto')).toBe(true);

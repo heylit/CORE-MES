@@ -19,7 +19,8 @@ export const ISLER: readonly Is[] = ['sunucu', 'istemci', 'ekran', 'windows'];
 // 10 parçada 12-24 dk ve ilk parça 25 dk sınırında kesildi (ölçü 27.12; 5308). 12 parçada, uzun dosyalar önce başlasa da en yavaş makinede ikisi
 // de 25 dk'ya dayandı (ölçü 27.12; 5331). 14 parçada ortalama bir günde 16'dan 17,2 dk'ya çıktı, en yavaş makine 24,1 dk sürdü (ölçü 28.12; 5102).
 // Ekran 10 parçada ortalama 14-16 dk sürüyor; aynı testler yavaş makinede %20 uzuyor ve iki koşuda parça 20 dk sınırında kesildi
-// (ölçü 28.12; 5400). Tek koşu ~67 iş açar; hesabın eşzamanlı iş sınırı aşılırsa parçalar kuyrukta bekler, sayı bu sınırla birlikte düşünülür.
+// (ölçü 28.12; 5400). 12 parçada ölçülen dört koşunun ikisinde yine bir parça kesildi: makine 1,24 kata kadar yavaş, toplam iş de büyüyor
+// (ölçü 29.12; 5567). Tek koşu ~65 iş açar; hesabın eşzamanlı iş sınırı aşılırsa parçalar kuyrukta bekler, sayı bu sınırla birlikte düşünülür.
 export const PARCA: Readonly<Record<Is, number>> = { sunucu: 16, istemci: 3, ekran: 16, windows: 16 };
 
 // Bir parçanın yalnız kendisinde koşan ek adımlar (Windows'ta ilk parça: boş veritabanına göçler, işletme betikleri): 2,65 dk
@@ -205,11 +206,34 @@ export function ekranSureleri(rapor: { suites?: PwTakim[] }): Record<string, num
 
 export type Sureler = Partial<Record<Is, Record<string, number>>>;
 
-// Eski ölçü yenisiyle ezilir; bu koşuda ölçülmeyen dosyanın eski ölçüsü kalır (çekme isteği yalnız bir kısmını koşar).
-export function sureleriBirlestir(eski: Sureler, yeni: Sureler): Sureler {
+// Bir parçanın ölçüsü: hepsi aynı makinede, bir arada ölçülmüş dosyalar.
+export interface ParcaOlcusu { is: Is; olcu: Record<string, number> }
+
+const ORTAK_DOSYA_ALT_SINIRI = 3;
+
+// Parçanın koştuğu makinenin yavaşlığı: dosyaların yeni/eski oranlarının ortancası. Toplamdan alınmaz; gerçekten ağırlaşan tek dosya
+// toplamı büyütüp makineyi yavaş gösterir, kendisi ağırlaşmamış, yanındakiler hafiflemiş sayılırdı. Az dosyada ikisi ayırt edilemez.
+function makineOrani(eski: Record<string, number>, olcu: Record<string, number>): number {
+  const oranlar = Object.entries(olcu).filter(([d, sure]) => sure > 0 && (eski[d] ?? 0) > 0).map(([d, sure]) => sure / eski[d]!).sort((x, y) => x - y);
+  if (oranlar.length < ORTAK_DOSYA_ALT_SINIRI) return 1;
+  const orta = oranlar.length >> 1;
+  return oranlar.length % 2 === 1 ? oranlar[orta]! : (oranlar[orta - 1]! + oranlar[orta]!) / 2;
+}
+
+// Makineler aynı testi 0,75-1,24 kat arasında sürede koşar (5567): yavaş makinede ölçülen dosya olduğundan ağır sanılırsa bölme bozulur.
+// Bu yüzden ölçü, parçasının makine oranına bölünür ve eskisiyle ortalanır. Bu koşuda ölçülmeyen dosyanın eski ölçüsü kalır.
+export function sureleriBirlestir(eski: Sureler, parcalar: readonly ParcaOlcusu[]): Sureler {
   const sonuc: Sureler = {};
   for (const is of ISLER) {
-    const birlesik = { ...(eski[is] ?? {}), ...(yeni[is] ?? {}) };
+    const once = eski[is] ?? {};
+    const birlesik = { ...once };
+    for (const p of parcalar.filter((x) => x.is === is)) {
+      const oran = makineOrani(once, p.olcu);
+      for (const [dosya, sure] of Object.entries(p.olcu)) {
+        const onceki = once[dosya] ?? 0;
+        birlesik[dosya] = Math.round(onceki > 0 ? (onceki + sure / oran) / 2 : sure / oran);
+      }
+    }
     if (Object.keys(birlesik).length > 0) sonuc[is] = birlesik;
   }
   return sonuc;
@@ -267,7 +291,7 @@ const dogrudanKosuyor = process.argv[1] !== undefined && resolve(process.argv[1]
 
 // plan: değişen dosyaları standart girdiden okur, parça listelerini klasöre, iş çıktılarını standart çıktıya yazar.
 // ekran-sure <playwright json> <çıktı>: playwright raporunu dosya süresine çevirir.
-// birlestir <eski json> <çıktı> <is=ölçü.json>...: süreleri birleştirir.
+// birlestir <eski json> <çıktı> <is=ölçü.json>...: süreleri birleştirir; her ölçü dosyası bir parçadır.
 if (dogrudanKosuyor) {
   const kok = fileURLToPath(new URL('../', import.meta.url));
   const [komut, ...geri] = process.argv.slice(2);
@@ -276,13 +300,13 @@ if (dogrudanKosuyor) {
     else if (komut === 'ekran-sure' && geri.length === 2) {
       writeFileSync(geri[1]!, `${JSON.stringify(ekranSureleri(jsonOku(geri[0]!, {})))}\n`);
     } else if (komut === 'birlestir' && geri.length >= 2) {
-      const yeni: Sureler = {};
+      const parcalar: ParcaOlcusu[] = [];
       for (const a of geri.slice(2)) {
         const [is, yol] = a.split('=') as [Is, string];
         if (!ISLER.includes(is)) throw new Error(`Bilinmeyen iş: ${is}`);
-        yeni[is] = { ...(yeni[is] ?? {}), ...jsonOku<Record<string, number>>(yol, {}) };
+        parcalar.push({ is, olcu: jsonOku<Record<string, number>>(yol, {}) });
       }
-      writeFileSync(geri[1]!, `${JSON.stringify(sureleriBirlestir(jsonOku<Sureler>(geri[0]!, {}), yeni))}\n`);
+      writeFileSync(geri[1]!, `${JSON.stringify(sureleriBirlestir(jsonOku<Sureler>(geri[0]!, {}), parcalar))}\n`);
     } else {
       throw new Error('Kullanım: node araclar/ci-plan.ts plan|ekran-sure|birlestir ...');
     }

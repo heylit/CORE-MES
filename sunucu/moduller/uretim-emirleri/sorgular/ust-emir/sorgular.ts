@@ -949,6 +949,25 @@ export function satirlarinGelirTelafileri(
     [[...new Set(satirIdleri)]]);
 }
 
+// 5548: projeye bağlı, sipariş kalemi boş bitmiş emirler ve telafileri; proje kalemini hangi emrin karşıladığı ürünle eşlenir.
+const BAGSIZ_BITMIS = `e.proje_id = ANY($1::int[]) AND e.siparis_satiri_id IS NULL AND e.durum = 'bitti' AND e.parca_emir_id IS NULL AND e.emir_turu NOT IN ('telafi', 'rework')`;
+export function projelerinBagsizBitmisleri(
+  db: Db, projeIdleri: readonly number[],
+): Promise<{ projeId: number; malzemeNo: number; emirId: number; durum: string; adet: string; saglam: number | null }[]> {
+  return db.sorgu(
+    `SELECT e.proje_id AS "projeId", e.malzeme_no AS "malzemeNo", e.id AS "emirId", e.durum, e.adet::text AS adet, ${KAPANIS_SAGLAMI('e')} AS saglam
+       FROM uretim_emri e WHERE ${BAGSIZ_BITMIS} AND e.malzeme_no IS NOT NULL ORDER BY e.id`,
+    [[...new Set(projeIdleri)]]);
+}
+export function projelerinBagsizTelafileri(
+  db: Db, projeIdleri: readonly number[],
+): Promise<{ emirId: number; kaynakEmirId: number; durum: string; adet: string; saglam: number | null }[]> {
+  return db.sorgu(
+    `SELECT t.id AS "emirId", e.id AS "kaynakEmirId", t.durum, t.adet::text AS adet, ${KAPANIS_SAGLAMI('t')} AS saglam
+       FROM uretim_emri e JOIN uretim_emri t ON t.telafi_kaynak_emir_id = e.id WHERE ${BAGSIZ_BITMIS} AND t.durum <> 'iptal' ORDER BY t.id`,
+    [[...new Set(projeIdleri)]]);
+}
+
 export function emirNolariGetir(db: Db, idler: readonly number[]): Promise<{ id: number; emirNo: string }[]> {
   return db.sorgu(`SELECT id, emir_no AS "emirNo" FROM uretim_emri WHERE id = ANY($1::int[])`, [[...idler]]);
 }

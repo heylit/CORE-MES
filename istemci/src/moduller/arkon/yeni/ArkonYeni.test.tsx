@@ -155,15 +155,15 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(vardiyaOzetiAcilabilirMi()).toBe(false);
   }, 20000);
 
-  // 4071: ayrı Kuyruk sayfası kalktı; /kuyruk yer imi Üretim > Sıra'ya gider.
-  it('/kuyruk yer imi Sıra\'ya gider; yöneticide düzenlenebilir', async () => {
+  // 4071: ayrı Kuyruk sayfası kalktı; /kuyruk yer imi Üretim > İş panosu'na gider (5559).
+  it('/kuyruk yer imi iş panosunun sıra sütunlarına gider', async () => {
     sunucuKur(YONETICI);
     arkonAc('/kuyruk');
     const b = await bolum('Üretim');
-    expect(await sekmesi(b)).toBe('kuyruk');
+    expect(await sekmesi(b)).toBe('is-panosu');
     expect(adres()).toBe('/arkon/uretim');
     expect(sorgu()).toBe('?bolum=kuyruk');
-    expect(within(b).queryByRole('region', { name: 'İş panosu' })).toBeNull();
+    expect((await within(b).findByRole('region', { name: 'İş panosu' }, { timeout: 10000 })).getAttribute('data-dizilim')).toBe('istasyon');
   }, 20000);
 
   it('Üretim sayfası olup Sıra sayfa yetkisi olmayan operatör, Kuyruk yetkisiyle iş panosunu görür (4705)', async () => {
@@ -179,7 +179,7 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     sunucuKur(OPERATOR);
     arkonAc('/kuyruk');
     await waitFor(() => { expect(adres()).not.toBe('/arkon/uretim'); }, { timeout: 10000 });
-    expect(document.querySelector('[data-bolum="kuyruk"]')).toBeNull();
+    expect(document.querySelector('[data-bolum="is-panosu"]')).toBeNull();
   }, 20000);
 
   it('bilinmeyen sayfa bölüm açmaz', async () => {
@@ -269,7 +269,7 @@ describe('Eski görünüm adresleri', () => {
   it('eski Kuyruk ve eski terminal adresi yeni ekranı açar; terminalde iş emri seçimi korunur', async () => {
     sunucuKur(YONETICI);
     arkonAc('/kuyruk/eski');
-    expect(await sekmesi(await bolum('Üretim'))).toBe('kuyruk');
+    expect(await sekmesi(await bolum('Üretim'))).toBe('is-panosu');
     expect(adres()).toBe('/arkon/uretim');
     cleanup();
     const w = window as unknown as { __tmiEmirSec?: number };
@@ -419,11 +419,10 @@ describe('4082: Kuyruk yetkisiyle Üretim', () => {
     expect(await within(b).findByRole('region', { name: 'İş panosu' }, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
-  it('Üretim sayfası ve sıra yetkisi olan planlamacı düzenlenebilir Sıra\'yı görür', async () => {
+  it('Üretim sayfası ve sıra yetkisi olan planlamacı iş panosunda sıra sütunlarını görür', async () => {
     sunucuKur(PLANLAMACI);
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    expect(await within(b).findByText('Planlı duruşlar', {}, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).queryByText('Salt okunur')).toBeNull();
+    expect(await within(b).findByRole('group', { name: 'Sütunlar' }, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 });

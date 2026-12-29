@@ -6,7 +6,7 @@ import {
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
   guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
   girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, payinDurduguYer, payinHali, paySayimMakineleri, payYolu, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari, ZATEN_CALISIYOR,
-  planYokDamgala, eksikleReddi, gondermeUyarisiDamgala, gondermeIziniKoru, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
+  planYokDamgala, gonderimDamgala, eksikleReddi, gondermeUyarisiDamgala, gondermeIziniKoru, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, KART_SISTEMDEN_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
   cagriBildirimi, cagriIletisi, cagriIletisiMi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
@@ -407,6 +407,28 @@ test('1307 b: kontrol planı yok onayının anı sunucudan damgalanır; istemcin
   assert.deepEqual(gecmis(planYokDamgala('pkgs', { history: [{ ...eski, planYokAt: 7 }] }, {}, 3000)), [eski]);
   assert.deepEqual(planYokDamgala('pkgs', { note: 'x' }, {}, 3000), { note: 'x' });
   assert.deepEqual(planYokDamgala('results', { history: [{ v: 1, planYok: true }] }, {}, 3000), { history: [{ v: 1, planYok: true }] });
+});
+
+test('5560: gönderimin anı yalnız yeni gönderim satırına sunucudan damgalanır; eski satır damgasız kalır, istemcinin anı sayılmaz', () => {
+  type Satir = { v: number; at: number; by: string; gonderimAt?: unknown };
+  const gecmis = (g: unknown) => (g as { history: Satir[] }).history;
+  const damgalar = (g: unknown) => gecmis(g).map((x) => x.gonderimAt);
+  const satir = (v: number, ek: object = {}): Satir => ({ v, at: v * 10, by: 'A', ...ek });
+  const eski = { status: 'published', version: 1, history: [satir(1)] };
+  // Eski gönderim: not değişir, geri çekilir; istemci an eklemeye çalışır. Satır olduğu gibi kalır.
+  assert.deepEqual(gonderimDamgala('pkgs', { ...eski, note: 'x', history: [satir(1, { gonderimAt: 5 })] }, eski, 1000), { ...eski, note: 'x' });
+  const cekilmis = { ...eski, status: 'draft' };
+  assert.deepEqual(gonderimDamgala('pkgs', cekilmis, eski, 1000), cekilmis);
+  // Yeniden gönderim yalnız kendi satırını damgalar.
+  const ikinci = gonderimDamgala('pkgs', { status: 'published', version: 2, history: [satir(1), satir(2, { gonderimAt: 5 })] }, cekilmis, 2000);
+  assert.deepEqual(damgalar(ikinci), [undefined, 2000]);
+  // Aynı pencereden ikinci kayıt: istemcinin kopyasında damga yoktur ya da bozuktur, kayıtlı an durur.
+  assert.deepEqual(damgalar(gonderimDamgala('pkgs', { status: 'published', version: 2, dirty: true, history: [satir(1), satir(2)] }, ikinci, 3000)), [undefined, 2000]);
+  assert.deepEqual(damgalar(gonderimDamgala('pkgs', { status: 'published', version: 3, history: [satir(2, { gonderimAt: 9 }), satir(3)] }, ikinci, 3000)), [2000, 3000]);
+  // Gönderim olmayan yazım ve başka işin geçmişi damga almaz.
+  assert.deepEqual(damgalar(gonderimDamgala('pkgs', { status: 'draft', version: 1, history: [satir(1, { gonderimAt: 7 })] }, undefined, 3000)), [undefined]);
+  assert.deepEqual(damgalar(gonderimDamgala('pkgs', { status: 'published', version: 1, history: [satir(8, { gonderimAt: 7 }), satir(1)] }, undefined, 3000)), [undefined, 3000]);
+  assert.deepEqual(gonderimDamgala('results', { history: [satir(1)] }, {}, 3000), { history: [satir(1)] });
 });
 
 test('4212, 4471 T7: eksikle satırı yalnız gerekçe istenen madde varken, yayın rolüyle, gerekçeyle ve bütün sorulan maddelerle yazılır', () => {
@@ -960,6 +982,19 @@ test('kart #156: sayım satırındaki refakat kartı komuta geçer; biçimi bozu
   for (const k of ['37', 0, -4, 1.5, 2147483648, null, {}]) {
     assert.deepEqual(sayim({ kind: 'good', delta: 2, [REFAKAT_KARTI_ALANI]: k }), { komut: 'saglam', adet: 2, kararBekliyor: 0, refakatPartisiId: null }, String(k));
   }
+});
+
+test('5511: kartı terminal kendisi bulduysa sağlam ve hurda komutu bunu taşır; işaret bozuksa ya da kart yoksa kart okutulmuş ya da kartsız sayılır', () => {
+  const sayim = (ek: Record<string, unknown>) => yansimaKarari('counts', { pkgId: 'tmi-ie-41', [REFAKAT_KARTI_ALANI]: 37, [KART_SISTEMDEN_ALANI]: true, ...ek }).komut;
+  const kart = { refakatPartisiId: 37, kartSistemden: true };
+  assert.deepEqual(sayim({ kind: 'good', delta: 2 }), { komut: 'saglam', adet: 2, kararBekliyor: 0, ...kart });
+  assert.deepEqual(sayim({ kind: 'good', delta: 2, [KARAR_BEKLIYOR_ALANI]: 2 }), { komut: 'saglam', adet: 2, kararBekliyor: 2, ...kart });
+  assert.deepEqual(sayim({ kind: 'scrap', delta: 1, reason: 'H-01' }), { komut: 'hurda', adet: 1, nedenKodu: 'H-01', ...kart });
+  assert.deepEqual(sayim({ kind: 'scrap', delta: -1 }), { komut: 'hurda', adet: -1, nedenKodu: null, ...kart });
+  for (const k of [false, 'true', 1, null]) {
+    assert.deepEqual(sayim({ kind: 'good', delta: 2, [KART_SISTEMDEN_ALANI]: k }), { komut: 'saglam', adet: 2, kararBekliyor: 0, refakatPartisiId: 37 }, String(k));
+  }
+  assert.deepEqual(sayim({ kind: 'good', delta: 2, [REFAKAT_KARTI_ALANI]: null }), { komut: 'saglam', adet: 2, kararBekliyor: 0, refakatPartisiId: null });
 });
 
 test('#157: kaydın uyarıları tek iletiye eklenir; boş uyarı eklenmez, aynı ileti tekrarlanmaz', () => {

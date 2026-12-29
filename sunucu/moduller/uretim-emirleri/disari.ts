@@ -265,10 +265,10 @@ export const emirBitir = (
 export type { IlkParcaGereksinimi } from './servis.ts';
 export const emirSayim = (
   db: Db, kullanici: Kullanici, id: number, govde: SayimKaydi,
-  secenek?: { kararBekliyor?: boolean; an?: string; isEmriId?: number; ilkParca?: servis.IlkParcaGereksinimi; payMakineleri?: readonly number[] },
+  secenek?: { kararBekliyor?: boolean; an?: string; isEmriId?: number; ilkParca?: servis.IlkParcaGereksinimi; payMakineleri?: readonly number[]; kartSistemden?: boolean },
 ): Promise<{ emir: Emir; uyari: string | null }> => servis.sayimKanaliyla(db, 'terminal', () => servis.kayitAniyla(db, secenek?.an, () => servis.emirSayim(
   db, uretenKisi(kullanici), id, govde,
-  { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca, payMakineleri: secenek?.payMakineleri },
+  { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca, payMakineleri: secenek?.payMakineleri, kartSistemden: secenek?.kartSistemden },
 )));
 // Hatalı markalanan parçanın hurdası (4959): terminal sayımıyla aynı komut, tek adet. Terminal yetkisi istemez: seri verme yetkisini çağıran
 // markalama denetler; iş merkezi kapsamı, adımın hâli ve lot kuralları terminaldekiyle aynıdır, ret seri verilmeden döner.
@@ -616,6 +616,16 @@ export async function siparisSatirlarininGelirTelafileri(db: Db, satirIdleri: re
   for (const { satirId, ...t } of await satirlarinGelirTelafileriOku(db, satirIdleri)) sonuc.set(satirId, [...(sonuc.get(satirId) ?? []), { ...t, adet: Number(t.adet) }]);
   return sonuc;
 }
+// 5548: projeye bağlı ama sipariş kalemine bağlanmamış bitmiş emirler, telafileriyle; ürün kapasite planı bunları projenin kaleminden düşer.
+export interface BagsizBitmisEmir { projeId: number; malzemeNo: number; emirId: number; durum: string; adet: number; saglam: number | null; telafiler: GelirTelafisi[] }
+export async function projelerinBagsizBitmisEmirleri(db: Db, projeIdleri: readonly number[]): Promise<BagsizBitmisEmir[]> {
+  if (projeIdleri.length === 0) return [];
+  const emirler = await projelerinBagsizBitmisleri(db, projeIdleri);
+  if (emirler.length === 0) return [];
+  const telafiler = (await projelerinBagsizTelafileri(db, projeIdleri)).map((t) => ({ ...t, adet: Number(t.adet) }));
+  return emirler.map((e) => ({ ...e, adet: Number(e.adet), telafiler: telafiler.filter((t) => t.kaynakEmirId === e.emirId) }));
+}
+import { projelerinBagsizBitmisleri, projelerinBagsizTelafileri } from './sorgular.ts';
 import { satirlarinGelirTelafileri as satirlarinGelirTelafileriOku } from './sorgular.ts';
 import { satirlarinGelirEmirleri as satirlarinGelirEmirleriOku } from './sorgular.ts';
 import { altPartilerGetir as ustPartileriGetir } from './sorgular.ts';
@@ -1946,9 +1956,12 @@ export {
   type AileAdimi,
   type AileEmri,
   type AileHatalisi,
+  type AileKarari,
+  aileKararlari,
   aileKayitlariGetir as aileKayitlari,
   aileSayimKayitlari,
   type AileSayimKayitlari,
   butunKokler,
   karsilastirilacakKokler,
+  malzemeliAdimlar,
 } from './sorgular/aile/sorgular.ts';

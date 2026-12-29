@@ -424,6 +424,12 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Terminal iş başlamadan sayım gönderince; sayım iş başlayınca yazılır. Açıkken terminal ve elle giriş cevabında görünür.',
     degistirenEkran: UYARILAR_EKRANI,
   },
+  'uretim-emirleri.uyari-uygunsuz-malzeme': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: true,
+    baslik: 'Operatöre uyarı: İstasyonda işin uygunsuz malzemesi',
+    aciklama: 'Kart okutulmadan yapılan sayım sağlam lottan düşerken, işe verilmiş ama reddedilmiş ya da kararı beklenen bir lot da istasyonda duruyorsa. Parça ondan işlendiyse kartı okutulur. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
   'uretim-emirleri.uyari-tezgah-okuma-yok': {
     modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
     baslik: 'Operatöre uyarı: Tezgâhtan okuma yok',

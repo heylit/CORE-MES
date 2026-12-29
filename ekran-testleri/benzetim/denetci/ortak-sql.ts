@@ -55,7 +55,7 @@ export const OPERASYON = `
       AND NOT EXISTS (SELECT FROM uretim_emri e JOIN aile y ON y.emir_id = e.id WHERE y.ana_id = f.ana_id AND e.acilis_kaynagi = 'smartes')
   ),
   rota_isi AS (
-    SELECT i.id, f.ana_id, i.op_no, i.operasyon_id, i.uretim_emri_id = f.ana_id AS anada, i.fason_firma_id IS NOT NULL OR i.fason_firmasiz AS fason, i.kontrol_disi
+    SELECT i.id, f.ana_id, i.op_no, i.sira, i.operasyon_id, i.uretim_emri_id = f.ana_id AS anada, i.fason_firma_id IS NOT NULL OR i.fason_firmasiz AS fason, i.kontrol_disi
     FROM uretim_emirleri_is_emri i JOIN aile f ON f.emir_id = i.uretim_emri_id JOIN kapsam USING (ana_id) WHERE i.tur = 'rota'
   ),
   op_adimi AS (
@@ -86,7 +86,7 @@ export const OPERASYON = `
     SELECT h.ana_id, h.op_no, 'rework', -y.adet FROM hatali h JOIN hatali y ON y.is_emri_id IN (h.tekrar_id, h.rework_is_emri_id) WHERE h.karar = 'rework'
   ),
   op AS (
-    SELECT r.ana_id, r.op_no, max(r.operasyon_id) FILTER (WHERE r.anada) AS operasyon_id, bool_or(r.fason) AS fason, bool_or(r.kontrol_disi) AS kontrol_disi
+    SELECT r.ana_id, r.op_no, max(r.sira) FILTER (WHERE r.anada) AS sira, max(r.operasyon_id) FILTER (WHERE r.anada) AS operasyon_id, bool_or(r.fason) AS fason, bool_or(r.kontrol_disi) AS kontrol_disi
     FROM rota_isi r GROUP BY 1, 2 HAVING bool_or(r.anada)
   ),
   op_sayi AS (

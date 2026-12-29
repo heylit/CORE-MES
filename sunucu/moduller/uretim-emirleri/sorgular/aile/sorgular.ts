@@ -43,6 +43,14 @@ export const karsilastirilacakKokler = (db: Db, gun: number): Promise<{ id: numb
      UNION SELECT e.id, e.ust_emir_id FROM u JOIN uretim_emri e ON e.id = u.ust)
    SELECT id FROM u WHERE ust IS NULL ORDER BY id`, [gun]);
 
+// 5522: iptal edilmemiş hatalı kayıtlarının adedi ve kararı; malzemesi olan adımlar. hedefEmirId: hatalı parçanın kendi kolu, kolsuzsa işin kendisi.
+export interface AileKarari { id: number; isEmriId: number; adet: number; karar: string | null; hedefEmirId: number }
+export const aileKararlari = (db: Db, emirIdler: readonly number[]): Promise<AileKarari[]> => db.sorgu(
+  `SELECT h.id, h.is_emri_id AS "isEmriId", h.adet, h.karar, h.hedef_emir_id AS "hedefEmirId"
+     FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL ORDER BY h.id`, [[...emirIdler]]);
+export const malzemeliAdimlar = async (db: Db, emirIdler: readonly number[]): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT DISTINCT b.is_emri_id AS id FROM uretim_emirleri_is_emri i JOIN uretim_emirleri_is_emri_bileseni b ON b.is_emri_id = i.id WHERE i.uretim_emri_id = ANY($1::int[])`, [[...emirIdler]])).map((x) => x.id);
+
 // 5515: etkilenmiş olabilecek işlerin gece hesabı bütün işlere bakar, biten iş de içindedir.
 export const butunKokler = async (db: Db): Promise<number[]> => (await db.sorgu<{ id: number }>('SELECT id FROM uretim_emri WHERE ust_emir_id IS NULL ORDER BY id')).map((k) => k.id);
 // Verilen köklerin aileleri: emir, adım ve sayım satırları sütun sütun dizi olarak; okuyan modül kendi sorgusunda tablo gibi kullanır. isler: emrin ürün

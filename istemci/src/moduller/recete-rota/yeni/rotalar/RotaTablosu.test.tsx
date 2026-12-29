@@ -491,12 +491,14 @@ describe('5358 rota tablosu ekranı', () => {
     fireEvent.click(within(b).getByRole('button', { name: 'Buradan kol aç' }));
     expect(kutu()?.getAttribute('aria-label')).toBe('Nereye eklensin: OP 20 ardından Dal A');
     fireEvent.click((await screen.findAllByRole('option', { name: /Tornalama/ })).find((x) => x.closest('[data-parca="operasyon-listesi"]'))!);
-    await waitFor(() => { expect(steps('71').map((x) => `${x.opId}${x.dal ?? ''}`)).toEqual(['21', '22', '21A', '27']); }, BEKLE);
     await sessiz(300);
     expect(kutu()).toBeNull();
     const odak = tablo().querySelector<HTMLElement>('td[data-odak]')!;
     expect(adimlarinSirasi().indexOf(Number(odak.dataset.r))).toBe(2);
     expect(Number(odak.dataset.c)).toBe(sutunNo('Operasyon'));
+    bas(satirNo('Taşlama'), 'Operasyon');
+    fireEvent.click(await within(b).findByRole('button', { name: 'Kolları burada birleştir (Dal A)' }));
+    await waitFor(() => { expect(steps('71').map((x) => `${x.opId}${x.dal ?? ''}`)).toEqual(['21', '22', '21A', '27']); }, BEKLE);
   }, SURE);
 
   it('T19: çok satırlı ürün ağacında yalnız görünen satırlar çizilir; çizilmeyen satıra da gidilir', async () => {

@@ -121,6 +121,9 @@ jobs:
         env:
           OLAY: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
           SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          DEPO: ${{ github.repository }}
+          KOSU: ${{ github.run_id }}
         run: |
           hepsi() { printf 'sunucu=true\nistemci=true\nekran=true\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
           hicbiri() { printf 'sunucu=false\nistemci=false\nekran=false\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
@@ -129,12 +132,27 @@ jobs:
           # ls-remote'u düşürür; liste okunamazsa iş düşer, ağır işler sessizce atlanmaz.
           # Gönderimde tam küme, birleşme commit'i ile ilk ebeveyni (önceki ana dal ucu) farklı üç saatlik UTC dilimindeyse koşar: 00, 03, 06...
           # sonrasının ilk birleşmesi. Karar commit zamanlarından; durum ya da API gerekmez, aynı commit'in yeniden koşusu aynı kararı verir.
+          dilimin_ilki() {
+            # `if` içinde set -e işlemez: okunamayan commit zamanı "ilk değil" sayılmaz, iş düşer.
+            simdi=$(git show -s --format=%ct HEAD) || exit 1
+            once=$(git show -s --format=%ct HEAD^1) || exit 1
+            [ $((simdi / 10800)) -ne $((once / 10800)) ]
+          }
+          # Saatlik koşu, aynı commit'in ana dalda bekleyen ya da süren tam koşusu varken onu ikinci kez koşmaz: iki koşu aynı koşucuları
+          # paylaşıp sıradaki paketi bekletiyordu (5102). Tam koşu: elle koşu ve dilimin ilk gönderimi; başka gönderim sayılsa ağır işler hiç
+          # koşmazdı, saatlik koşu sayılsa iki koşu birbirini bekleyip ikisi de atlardı. Liste okunamazsa ağır işler koşar.
+          suren_tam_kosu() {
+            gonderim=false
+            if dilimin_ilki; then gonderim=true; fi
+            timeout 30 gh api "repos/$DEPO/actions/workflows/kontrol.yml/runs?head_sha=$SHA&branch=main&per_page=100" |
+              jq -r --arg sha "$SHA" --arg kosu "$KOSU" --argjson gonderim "$gonderim" '[.workflow_runs[]
+                | select(.head_sha == $sha and .head_branch == "main" and .status != "completed" and (.id | tostring) != $kosu)
+                | select(.event == "workflow_dispatch" or (.event == "push" and $gonderim)) | .id][0] // empty'
+          }
           case "$OLAY" in
             pull_request) taban=HEAD^1 ;;
             push)
-              simdi=$(git show -s --format=%ct HEAD)
-              once=$(git show -s --format=%ct HEAD^1)
-              if [ $((simdi / 10800)) -ne $((once / 10800)) ]; then
+              if dilimin_ilki; then
                 echo "Üç saatlik dilimin ilk birleşmesi: tam küme koşar."
                 echo 'tam=true' >> "$GITHUB_OUTPUT"
               else
@@ -146,6 +164,11 @@ jobs:
               etiketler=$(git ls-remote --tags origin 'refs/tags/windows-yesil/*')
               if grep -q "^$SHA"$'\t'"refs/tags/windows-yesil/.*\^{}$" <<< "$etiketler"; then
                 echo "Uç zaten Windows yeşili etiketli: $SHA"
+                hicbiri
+              fi
+              suren=$(suren_tam_kosu) || { echo "::warning::Süren koşular okunamadı: ağır işler koşar."; suren=; }
+              if [ -n "$suren" ]; then
+                echo "::notice::Bu commit'in tam koşusu sürüyor ($suren): ağır işler atlanır."
                 hicbiri
               fi
               hepsi ;;

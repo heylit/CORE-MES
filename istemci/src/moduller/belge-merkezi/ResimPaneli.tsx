@@ -71,6 +71,8 @@ export const yenidenUretilir = (b: MalzemeBelgesi): Revizyon | undefined =>
 const karesizYayinda = (b: MalzemeBelgesi): Revizyon | undefined =>
   b.revizyonlar.find((r) => r.durum === 'yayinda' && r.onizlemeKareSayisi === 0 && kareKaynagi(r.dosyaTuru) !== null);
 
+export const malzemeBelgeleriOku = (no: number) => api.get<MalzemeBelgeleriCevabi>(`${kok(no)}/belgeler`);
+
 export interface MalzemeBelgesiGirdisi {
   tur: MalzemeBelgeTuru;
   ad?: string;
@@ -113,7 +115,7 @@ async function sorarakYukle(no: number, dosya: File, g: MalzemeBelgesiGirdisi, i
   if (yeni && r && resimUretilir(yeni, r)) {
     try {
       await kareUret(no, yeni.id, r, veri);
-      cevap = await api.get<MalzemeBelgeleriCevabi>(`${kok(no)}/belgeler`);
+      cevap = await malzemeBelgeleriOku(no);
     } catch (e) {
       kareHatasi = e instanceof OnizlemeAtlandi ? e.message : hataIletisi(e, 'Küçük resim üretilemedi; belge eklendi.');
     }

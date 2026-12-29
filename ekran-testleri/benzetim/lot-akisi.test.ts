@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { robotAyariOku } from './ayar.ts';
-import { cikanPaylar, lotSatiriYaz, lotSayilari, lotSayisi, lotlaKayit, sorulanLot } from './lot-akisi.ts';
+import { KOPMA_YOK } from './denetci/lot-kopmalari.ts';
+import { cikanPaylar, kopmaSatiri, kopmaSatiriYaz, lotSatiriYaz, lotSayilari, lotSayisi, lotlaKayit, sorulanLot } from './lot-akisi.ts';
 import type { AdimSatiri } from './sozlesme.ts';
 import { HATA_TURU } from './tiklama-hata/senaryolar/liste.ts';
 import { LOT_SENARYOLARI } from './tiklama-lot/senaryolar/liste.ts';
@@ -24,6 +25,16 @@ describe('üretim lotu akışı açık koşulan turlar', () => {
     assert.deepEqual(lotSayilari([...satirlar('dizi', 60, 75), ...satirlar('iş', 90, 200)]), { dizi: [60, 75], is: [90, 200] });
     assert.equal(lotSayilari([{ senaryo: 'Z6', gelen: '3 / 5 iş' }]), null);
     assert.deepEqual(lotSayisi([{ lotlu: true }, { lotlu: false }, { lotlu: true }]), [2, 3]);
+  });
+
+  it('lotun kaybolduğu yerler sayı sayı okunur, sayı kaç olursa olsun satır turu düşürmez; satır birkaç kez yazıldıysa sonuncusu', () => {
+    const l: Omit<AdimSatiri, 'zaman'>[] = [];
+    const kayit = { adim: (s: Omit<AdimSatiri, 'zaman'>) => { l.push(s); } };
+    kopmaSatiriYaz(kayit, { gun: 1, rol: 'r', sayilar: KOPMA_YOK });
+    assert.deepEqual(kopmaSatiri(l)?.sayilar, KOPMA_YOK);
+    kopmaSatiriYaz(kayit, { gun: 2, rol: 'r', sayilar: { ...KOPMA_YOK, lotsuz: 12, ustLot: 3 }, ret: 7 });
+    assert.deepEqual(kopmaSatiri(l)?.sayilar, { ...KOPMA_YOK, lotsuz: 12, ustLot: 3, ret: 7 });
+    assert.deepEqual([l.map((s) => s.sonuc), lotSayilari(l), kopmaSatiri(satirlar('iş', 1, 1))], [['gecti', 'gecti'], null, null]);
   });
 
   it('terminalin sorduğu lotlardan biri seçilir; soru değilse lot okunmaz', async () => {

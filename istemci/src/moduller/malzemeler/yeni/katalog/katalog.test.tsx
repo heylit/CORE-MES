@@ -83,7 +83,7 @@ let indirilen: Blob[] = [];
 // 4520 a: bu bölümler kayıtlı kişisel tercihi (tür ve kategori gruplaması, eski sütunlar) olan kullanıcıyı sınar; tercih korunur.
 function eskiTercihler() {
   localStorage.setItem('tmi-malzemeler-katalog-gruplama', JSON.stringify('tur-kategori'));
-  localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik']));
+  localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik', '+yerlilik']));
 }
 beforeEach(() => {
   indirilen = [];
@@ -671,7 +671,7 @@ describe('4520 a: sade katalog tablosu', () => {
   const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
   const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Kalite', 'Ölçü', 'Onay'];
   // 4715: Form adda yazılıdır; stok sütununun yeri ondan gelir.
-  const GIZLI = ['Form', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
+  const GIZLI = ['Form', 'Teknik resim', 'Revizyon', 'Müşteri parça no', 'Yerlilik', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
 
   test('tercih yoksa düz liste: grup başlığı yok, Grupla "Yok"; görünen sütunlar sırayla kod, ad, onay, kalite, ölçü', async () => {
     kur(OKUYAN, liste());
@@ -977,7 +977,7 @@ describe('4350: tek satırlı katalog', () => {
   };
   const liste = () => kartlar(
     satir('m1', 1, { ...ornekKayit('m1', 'HM-TEK-00001', UZUN), com: { ...(ornekKayit('m1', 'HM-TEK-00001', UZUN)['com'] as Kayit), ted: 'ORN Tedarikçi' } }),
-    satir('y1', 2, ym('y1', 'YM-TEK-00001', { resim: 'ORN-TR-1', rev: 'B', musteri: 'ORN-MPN-1' }, 'ORN-ERP-1')),
+    satir('y1', 2, ym('y1', 'YM-TEK-00001', { resim: 'ORN-TR-1', rev: 'B', musteri: 'ORN-MPN-1', yerlilik: 80 }, 'ORN-ERP-1')),
     satir('y2', 3, ym('y2', 'YM-TEK-00002', { resim: 'ORN-TR-2', rev: 'A', musteri: 'ORN-MPN-2' })),
     satir('t1', 4, talepli('t1', 'HM-TEK-00002', 3)),
   );
@@ -992,13 +992,14 @@ describe('4350: tek satırlı katalog', () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
     await screen.findByText('YM-TEK-00001');
-    for (const ad of ['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Kalite', 'Sınıf', 'Form', 'Ölçü',
+    for (const ad of ['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri parça no', 'Yerlilik', 'ERP kodu', 'Tür', 'Aile', 'Kalite', 'Sınıf', 'Form', 'Ölçü',
       'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Onay', 'Logo']) {
       expect(within(tablo()).getByRole('columnheader', { name: ad })).toBeTruthy();
     }
     expect(['resim', 'rev', 'musteri', 'erp'].map((a) => hucre('YM-TEK-00001', a).textContent)).toEqual(['ORN-TR-1', 'B', 'ORN-MPN-1', 'ORN-ERP-1']);
     expect(['resim', 'rev', 'musteri', 'erp'].map((a) => hucre('HM-TEK-00001', a).textContent)).toEqual(['—', '—', '—', '—']);
     expect(hucre('YM-TEK-00002', 'erp').textContent).toBe('—');
+    expect(['YM-TEK-00001', 'YM-TEK-00002'].map((k) => hucre(k, 'yerlilik').textContent)).toEqual(['%80', '—']);
     expect(hucre('YM-TEK-00001', 'malzeme').querySelector('.tc-tk-kod')?.textContent).toBe('YM-TEK-00001');
     expect(hucre('YM-TEK-00001', 'ad').textContent).toBe('Parça y1');
     expect(hucre('HM-TEK-00001', 'tedarikci').textContent).toBe('ORN Tedarikçi');
@@ -1015,6 +1016,16 @@ describe('4350: tek satırlı katalog', () => {
     expect(within(hucre('HM-TEK-00002', 'malzeme')).queryByText('Değişiklik talebi')).toBeNull();
   });
 
+  test('eskiden kaydedilmiş sütun sırasında Yerlilik, Müşteri parça no\'nun yanında açılır', async () => {
+    localStorage.setItem('tmi:tablo:duzen:malzeme-katalogu', JSON.stringify({ sira: ['malzeme', 'musteri', 'ad', 'onay'], genislik: {}, sabit: {} }));
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('YM-TEK-00001');
+    const l = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim() ?? '');
+    const yer = l.findIndex((x) => x.startsWith('Müşteri parça no'));
+    expect([yer >= 0, l[yer + 1]?.startsWith('Yerlilik')]).toEqual([true, true]);
+  });
+
   test('uzun ad tek satırda kesilir, tamamı ipucunda; kodlar kesilmez', async () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
@@ -1024,12 +1035,12 @@ describe('4350: tek satırlı katalog', () => {
     expect(hucre('YM-TEK-00001', 'resim').querySelector('.tc-tablo-kes')).toBeNull();
   });
 
-  test('Müşteri kodu sütun süzgeci listeyi süzer', async () => {
+  test('Müşteri parça no sütun süzgeci listeyi süzer', async () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
     await screen.findByText('YM-TEK-00001');
-    fireEvent.click(screen.getByRole('button', { name: 'Müşteri kodu sütunu' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Müşteri kodu süzgeci' }), { target: { value: 'MPN-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Müşteri parça no sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Müşteri parça no süzgeci' }), { target: { value: 'MPN-2' } });
     expect(kodlar()).toEqual(['YM-TEK-00002']);
   });
 
@@ -1050,6 +1061,7 @@ describe('4350: tek satırlı katalog', () => {
     expect(within(tablo()).queryByRole('columnheader', { name: 'Kalite' })).toBeNull();
     expect(within(tablo()).getByRole('columnheader', { name: 'Sınıf' })).toBeTruthy();
     expect(within(tablo()).getByRole('columnheader', { name: 'Teknik resim' })).toBeTruthy();
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Yerlilik' })).toBeNull();
     // Eski listede yeni anahtar olmadığından Güncelleme ve Değişiklik sayısı görünür gelir; sıfırlama ikisini gizler.
     expect(within(tablo()).getByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeTruthy();
     digerAc();

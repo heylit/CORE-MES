@@ -24,8 +24,8 @@ import { useKuralBaglami } from '../kurallar/index.ts';
 import { YENI_KOK, type EkranOzellikleri } from '../sekmeler.ts';
 import { useStokOkur } from '../stok-miktari.tsx';
 import { bolumAdimi } from '../sihirbaz/acilis.ts';
-import { AlisBolumu, EksikBilgi, GenelBolumleri, type KartGorunumu } from './GenelBolumleri.tsx';
-import { eksikAlanlar } from './sayilar.ts';
+import { AlisBolumu, EksikBilgi, GenelBolumleri, UrunKimligi, type KartGorunumu } from './GenelBolumleri.tsx';
+import { eksikAlanlar, eksikOzeti } from './sayilar.ts';
 import { SayiSeridi } from './SayiSeridi.tsx';
 import { useBirimSistemi } from '../tercihler.ts';
 import type { KatalogKarti } from '../tipler.ts';
@@ -141,9 +141,9 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
     yerYazar: oturum.var('stok.malzeme-ayari'), bugun: tesisSaati(Date.now()).slice(0, 10), yol: (s) => malzemeSayfasiYolu(kart.kimlik, s),
   };
   const yazar = yetki.yaz && !kilitli;
-  const eksik = durum === 'pasif' || yerineOf(x) ? [] : eksikAlanlar(x);
+  const eksik = durum === 'pasif' || yerineOf(x) ? eksikOzeti([], []) : eksikOzeti(eksikAlanlar(x), K.onayEksikleri(x, b));
   const tamamla = () => {
-    const adim = eksik[0] ? bolumAdimi(x, eksik[0].bolum, b) : null;
+    const adim = eksik.ilk === null ? null : 'adim' in eksik.ilk ? eksik.ilk.adim : bolumAdimi(x, eksik.ilk.bolum, b);
     git.yeniKart({ kart: kart.kimlik, ...(adim === null ? {} : { bolum: String(adim) }) });
   };
   const komsu = kartKomsulari(kart.kimlik, (k) => kartlar.some((c) => c.kimlik === k));
@@ -158,7 +158,8 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
           alis={izGorur && oturum.var('finans.oku') ? <AlisBolumu g={g} kgSatiri={!(yetki.kgFiyatiOkur && x.tur === 'hammadde')} /> : null}
           canli={(
             <>
-              <EksikBilgi eksik={eksik} tamamla={yazar ? tamamla : null} />
+              {uretilen && <UrunKimligi x={x} />}
+              <EksikBilgi eksik={eksik} taslak={durum === 'taslak'} onayAkisi={b.genel.onayAkisi} tamamla={yazar ? tamamla : null} />
               {!hizmet && <GenelBolumleri g={g} satilan={uretilen || x.tur === 'ticari_mal'} resimNo={metin(x.g['resim'])} revizyon={metin(x.g['rev'])} />}
             </>
           )}

@@ -149,6 +149,18 @@ export function useYerelSecim<T>(anahtar: string, ilk: T): [T, (v: T) => void] {
   return [v, useCallback((y: T) => { yaz(y); yerel.yaz(anahtar, y); }, [anahtar])];
 }
 
+// Telefon genişliği (pano.css'teki 767 px sınırı): tablet ve masaüstü düzeni değişmez.
+const telefonMu = (): boolean => window.innerWidth < 768;
+export function useTelefon(): boolean {
+  const [telefon, telefonYaz] = useState(telefonMu);
+  useEffect(() => {
+    const f = () => telefonYaz(telefonMu());
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  return telefon;
+}
+
 // TV modunda yalnız pano ekranı kaplar: kabuk (yan menü, üst bant), Arkon'un gezinmesi ve çağrı bandı panonun altında
 // kalır, yazılar büyür (eski html.tv). Tam ekran belgeye istenir ki gövdeye açılan bildirimler de görünsün; tarayıcı izin
 // vermezse katman yine ekranı kaplar. Tarayıcının kendi çıkışı (Escape, F11) TV modunu da kapatır.

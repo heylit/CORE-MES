@@ -30,7 +30,7 @@ import {
 } from '../../../../../../arkon/web/src/data/numune.ts';
 import { useNumuneYolu } from './numune-yolu.ts';
 import {
-  kartDoldu, sayimKartAlani, baslatmaKartAlani, type RefakatKarti,
+  kartDoldu, isinKartAlani, baslatmaKartAlani, type RefakatKarti,
 } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
 import { sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { HataliIptalAdayiCevabi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -994,7 +994,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (!p || p.no !== siraAnahtari(o)) return;
     const base = {
       machine: MACHINE, wc: ist.wc || null, mc: curMc(), orderNo: o.no, pkgId: o.pkg ? o.pkg.id : null, planMs: o.cycle > 0 ? Math.round(o.cycle * 1000) : null,
-      state: o.state, ...sayimKartAlani(o.kart),
+      state: o.state, ...isinKartAlani(o),
     };
     const cyc = cycRef.current.last ? Math.round(cycRef.current.last) : null;
     // 784 a: toplu giriş işaretlenir; sunucu adedin son girişten beri geçen net süreye sığıp sığmadığını denetler (yalnız anomali sayfası).

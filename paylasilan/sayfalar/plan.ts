@@ -33,6 +33,7 @@ export const PLAN_IKINCI_MENU = {
         { anahtar: 'kapasite-haftalari', baslik: '8 haftalık doluluk', yol: '/plan/kapasite?sure=hafta', simge: 'clock' },
         { anahtar: 'kapasite-yili', baslik: 'Yıllık plan', yol: '/plan/kapasite?sure=yil', simge: 'chart' },
       ] },
+      { anahtar: 'urun-kapasitesi', baslik: 'Ürün kapasite planı', yol: '/plan/urun-kapasitesi', simge: 'chart', islem: 'plan.planlama-oku' },
       // Sayfanın yerleri `?yer=` ile açılır (planlama/ayarlar/yerler.ts); para yerleri yalnız birim maliyet okuyanındır.
       { anahtar: 'ayarlar', baslik: 'Ayarlar ve raporlar', yol: '/plan/ayarlar', simge: 'gear', islem: 'plan.planlama-oku', bolumler: [
         { anahtar: 'ayar-eksik', baslik: 'Eksik veriler', yol: '/plan/ayarlar?yer=eksik', simge: 'alert' },

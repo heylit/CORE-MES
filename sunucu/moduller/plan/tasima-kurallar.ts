@@ -1,6 +1,6 @@
 // Elle taşımada itme (2790 a, 2790-2 a, 2794): taşınan iş verilen tezgâhta verilen saatte kilitlenir; aynı emrin adımları rotadaki bağ
 // türüne göre yeniden yaslanır. Bekleyen bağda ardıl öncül bitince, örtülü bağda ilk devir partisi gelince başlar ve öncülden önce bitmez;
-// bağımsız adımın bağı yoktur, kımıldamaz. İtilen adım tezgâhtaki en yakın boş yere oturur (2794 2/3 b). Taşınan işin yerini aldığı başka
+// bağımsız adımın bağı yoktur, kımıldamaz; yalnız taşınan iş onun tezgâhında yerini alırsa kayar (5543). İtilen adım tezgâhtaki en yakın boş yere oturur (2794 2/3 b). Taşınan işin yerini aldığı başka
 // emrin işi ise onun hemen arkasına oturur, arkasındakiler sıralarını koruyup gerektiği kadar kayar (5324 a); kayan iş kilitlenmez. Geri
 // çekilen öncül şimdiye, donuk bölgeye ya da başlamış adıma çarparsa engelden sonraki ilk uygun yere oturur, taşınan iş onun arkasına kayar
 // (3/3 b). Başlamış ve donuk adım kımıldamaz; onu geçersiz kılan ya da ufku aşan taşımanın tamamı yapılmaz (1/3 a). Taşınan işin kendisi
@@ -54,11 +54,16 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
   const ardillar = new Map<string, string[]>();
   for (const [id, l] of g.onculler) for (const [p] of l) ardillar.set(p, [...(ardillar.get(p) ?? []), id]);
   const hazir = (p: string, ty: BagTuru) => { const q = yeri(p), f = g.isler.get(p)!.fas; return ty === 'o' && !f ? q.lot1 + g.tasimaSaat : q.C + (f ? 0 : g.tasimaSaat); };
+  // Örtülü bağda ilk parti yeter; ama iki iş aynı tezgâhtaysa ardıl, öncül tezgâhı bırakmadan başlayamaz (5543).
+  const tezgahiBirakir = (p: string, id: string): number => {
+    const q = yeri(p);
+    return !g.isler.get(p)!.fas && !g.isler.get(id)!.fas && tekIsKaynagi(q.m) === tekIsKaynagi(yeri(id).m) ? q.C : Number.NEGATIVE_INFINITY;
+  };
   // Öncüllerin izin verdiği en erken başlangıç ve (örtülü bağda) en erken bitiş.
   const sinir = (id: string) => {
     let bas = Number.NEGATIVE_INFINITY, bit = Number.NEGATIVE_INFINITY;
     for (const [p, ty] of g.onculler.get(id) ?? []) {
-      bas = Math.max(bas, hazir(p, ty));
+      bas = Math.max(bas, hazir(p, ty), tezgahiBirakir(p, id));
       if (ty === 'o' && !g.isler.get(p)!.fas) bit = Math.max(bit, yeri(p).C + g.tasimaSaat);
     }
     return { bas, bit };
@@ -67,15 +72,15 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
   // kişi aynı anda tek iş yapar (4840).
   const dolu = (m: string, haric: string) => [...g.isler.values()].filter((i) => i.id !== haric && !i.fas).map((i) => ({ id: i.id, ...yeri(i.id) }))
     .filter((i) => tekIsKaynagi(i.m) === tekIsKaynagi(m));
-  const carpan = (m: string, id: string, y: TasimaYeri) => dolu(m, id).find((a) => a.S < y.C - E && a.C > y.S + E);
-  // t'den sonra tezgâhtaki en yakın boş yer (başka işi itmez); örtülü bağda öncülden önce bitmeyecek kadar geç başlar.
-  const bosYer = (id: string, m: string, t: number, bitSiniri: number): TasimaYeri | 'uygunsuz' | 'ufuk' => {
+  const carpan = (m: string, id: string, y: TasimaYeri, sayma?: ReadonlySet<string>) => dolu(m, id).find((a) => a.S < y.C - E && a.C > y.S + E && sayma?.has(a.id) !== true);
+  // t'den sonra tezgâhtaki en yakın boş yer (başka işi itmez; sayma: birazdan kendisi de kayacak işler); örtülü bağda öncülden önce bitmeyecek kadar geç başlar.
+  const bosYer = (id: string, m: string, t: number, bitSiniri: number, sayma?: ReadonlySet<string>): TasimaYeri | 'uygunsuz' | 'ufuk' => {
     for (let n = 0; n < 2000; n++) {
       const y = g.yer(id, m, t);
       if (y === null) return 'uygunsuz';
       if (y.C > g.ufuk + E) return 'ufuk';
       if (y.C < bitSiniri - E) { t = Math.max(t + ADIM, y.S + (bitSiniri - y.C)); continue; }
-      const c = carpan(m, id, y);
+      const c = carpan(m, id, y, sayma);
       if (c === undefined) return y;
       t = Math.max(c.C, t + E);
     }
@@ -91,6 +96,11 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
     return `${op(id)} başlamış ya da donuk bölgede.`;
   };
   const duran = (id: string): boolean => { const i = g.isler.get(id)!; return i.sabit || i.kilitli === true; };
+  const duranNedeni = (id: string): string => {
+    const i = g.isler.get(id)!;
+    if (!i.sabit) return 'elle kilitli';
+    return i.neden === 'bitti' ? 'bitmiş' : i.neden === 'geride' ? 'saati geçmiş' : i.neden === 'donuk' ? 'dondurulmuş bölgede' : i.neden === 'basladi' ? 'başlamış' : 'başlamış ya da donuk bölgede';
+  };
   const bosRed = (id: string, m: string, r: 'uygunsuz' | 'ufuk') => red(r === 'uygunsuz'
     ? `${op(id)} ${g.tezgahAdi(m)} tezgâhında yerleşemiyor; taşıma yapılmadı.` : `${op(id)} sığmıyor: plan en geç ${g.saatMetni(g.ufuk)} tarihine kadar uzanıyor; taşıma yapılmadı.`);
   // Başka siparişin adımı: OP numarası tek başına taşınan siparişin adımı sanılır, tahtada bulunacağı yerle söylenir.
@@ -256,21 +266,30 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
       notlar.push(`${op(isId)} ${g.saatMetni(y2.S)} saatine kaydı`);
     }
   }
+  // Aynı emrin işi de tezgâhta yer kaplar (5543): taşınanın öncülleri kaymaz, ardılları her zaman arkaya gider; bağı olmayan adım başka
+  // siparişin işi gibidir. Bölünmüş adımın payları birbirini saymaz (3791).
+  const zincir = (komsu: (id: string) => readonly string[]): Set<string> => { const l = new Set<string>(); for (const k = [isId]; k.length > 0;) for (const i of komsu(k.pop()!)) if (!l.has(i)) { l.add(i); k.push(i); } return l; };
+  const onu = zincir((id) => (g.onculler.get(id) ?? []).map(([p]) => p)), ardi = zincir((id) => ardillar.get(id) ?? []);
+  const adimi = (id: string): string => id.split('~')[0]!;
+  const ayniAdim = (id: string): boolean => adimi(id) === adimi(isId);
   // Başka siparişin işiyle çakışma (3414-3): taşınan iş öteki işin önüne doğru bırakıldıysa (ondan önce ya da aynı anda başlıyorsa) öteki iş
   // arkaya kayar (aşağıda); içine ya da arkasına doğru bırakıldıysa taşınan iş onun arkasındaki boşluğa oturur. Başlamış, donuk ve elle
   // kilitli iş kaymaz: taşınan iş onun da arkasına oturur.
   {
-    const cakisan = (y: TasimaYeri) => dolu(m0, isId).filter((a) => g.isler.get(a.id)!.job !== x.job && a.S < y.C - E && a.C > y.S + E);
+    const cakisan = (y: TasimaYeri) => dolu(m0, isId).filter((a) => !ayniAdim(a.id) && a.S < y.C - E && a.C > y.S + E);
     let ym: TasimaYeri = yeri(isId), kaydi = false;
+    const duranlar = new Set<string>();
     for (let n = 0; n < 500; n++) {
-      const engel = cakisan(ym).filter((a) => a.S < ym.S - E || duran(a.id));
+      const engel = cakisan(ym).filter((a) => !ardi.has(a.id) && (onu.has(a.id) || a.S < ym.S - E || duran(a.id)));
       if (engel.length === 0) break;
       const y = g.yer(isId, m0, Math.max(...engel.map((a) => a.C)));
       if (y === null) return bosRed(isId, m0, 'uygunsuz');
       if (y.C > g.ufuk + E) return bosRed(isId, m0, 'ufuk');
       ym = y; kaydi = true;
+      for (const a of engel) if (g.isler.get(a.id)!.job === x.job && duran(a.id)) duranlar.add(a.id);
     }
     if (kaydi) {
+      for (const id of duranlar) notlar.push(`${op(id)} ${duranNedeni(id)}, yerinde kaldı`);
       yeni.set(isId, { ...ym, m: m0, tur: 'tasinan' });
       notlar.push(`${op(isId)} dolu yerin arkasındaki boşluğa, ${g.saatMetni(ym.S)} saatine yerleşti`);
     }
@@ -279,7 +298,26 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
   const itilen: string[] = [];
   const fasonlar: string[] = [];
   const kuyruk = [...yeni.keys()];
-  for (let n = 0; kuyruk.length > 0 && n < 10_000; n++) {
+  // Taşınanın yerini aldığı aynı emrin işleri, bağları olmasa da tezgâhlarındaki en yakın boş yere, aralarındaki sırayla itilir.
+  const yeriAlinanlar = (): TasimaIsi[] => dolu(m0, isId)
+    .filter((a) => g.isler.get(a.id)!.job === x.job && !ayniAdim(a.id) && !onu.has(a.id) && a.S < yeri(isId).C - E && a.C > yeri(isId).S + E)
+    .sort((a, b) => a.S - b.S || a.C - b.C || (a.id < b.id ? -1 : 1)).map((a) => g.isler.get(a.id)!);
+  for (let n = 0; n < 10_000; n++) {
+    if (kuyruk.length === 0) {
+      const l = yeriAlinanlar(), kalan = new Set(l.map((i) => i.id));
+      if (l.length === 0) break;
+      let t = yeri(isId).C;
+      for (const i of l) {
+        if (i.sabit) return red(`Taşıma yapılmadı: aynı emrin bu tezgâhtaki işinin yeri değişmez. ${sabitNedeni(i.id)}`);
+        const s = sinir(i.id), y = bosYer(i.id, i.m, Math.max(t, s.bas), s.bit, kalan);
+        if (typeof y === 'string') return bosRed(i.id, i.m, y);
+        kalan.delete(i.id);
+        yeni.set(i.id, { ...y, m: i.m, tur: 'itilen' });
+        if (!itilen.includes(i.id)) itilen.push(i.id);
+        kuyruk.push(i.id);
+        t = y.C;
+      }
+    }
     const id = kuyruk.shift()!;
     for (const a of ardillar.get(id) ?? []) {
       const ai = g.isler.get(a)!;

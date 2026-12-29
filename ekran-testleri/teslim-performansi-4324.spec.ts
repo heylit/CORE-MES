@@ -39,7 +39,7 @@ async function denetle(page: Page): Promise<void> {
 }
 
 test.describe('4324 teslim performansı', () => {
-  test('Siparişler > Teslim performansı: özet ve satırlar, ikinci menü maddesi, taşma yok', async ({ page, ac }) => {
+  test('Satış siparişleri > Teslim performansı: özet ve satırlar, ikinci menü maddesi, taşma yok', async ({ page, ac }) => {
     const istekler = await besle(page);
     await ac(`/siparisler/teslim-performansi?${ARALIK}`);
     await denetle(page);
@@ -63,7 +63,7 @@ test.describe('4324 teslim performansı', () => {
 // Yetkisiz: siparişleri okuyup yazamayan hesap kök nedeni yalnız görür (düğme yok); asıl denetim sunucuda (403 testi uçta).
 test.describe('4324 kök neden, yazma yetkisi olmayan', () => {
   test.use({ hesap: 'ornek.kalite' });
-  test('Siparişler > Teslim performansı: Seçilmedi rozeti görünür, düğme yok', async ({ page, ac }) => {
+  test('Satış siparişleri > Teslim performansı: Seçilmedi rozeti görünür, düğme yok', async ({ page, ac }) => {
     await besle(page);
     await ac(`/siparisler/teslim-performansi?${ARALIK}`);
     await expect(page.getByText('OTIF: Hayır').first()).toBeVisible({ timeout: 15_000 });

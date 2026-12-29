@@ -8,13 +8,14 @@ import type { APIRequestContext } from '@playwright/test';
 import { robotAyariOku } from './ayar.ts';
 import { OKUYUCU, gunSonuDenetle } from './degismezler.ts';
 import { denetciAc } from './denetci/denetci.ts';
+import { kopmalariOku } from './denetci/lot-kopmalari.ts';
 import { denetle } from './denetci/robot-adimi.ts';
 import { sunucuOkuru } from './denetci/sunucu.ts';
 import { gunleriKos } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
 import { senaryolariKesfet } from './kesif.ts';
 import { kesifKur, kesifModeli, playwrightSurucusu } from './kesif-kipi.ts';
-import { LOTLU_KOSU, LOT_AYARI_YOLU, lotSatiriYaz, lotSayisi, sayilanIsler } from './lot-akisi.ts';
+import { LOTLU_KOSU, LOT_AYARI_YOLU, kopmaSatiriYaz, lotSatiriYaz, lotSayisi, sayilanIsler } from './lot-akisi.ts';
 import { modelKoprusuKur } from './model.ts';
 import { DOSYA, adimSatiriOku } from './sozlesme.ts';
 import { yorumIstemi } from './yorum.ts';
@@ -87,7 +88,10 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
         await kesif.tur(gun);
       },
     });
-    if (ayar.lotAkisi) lotSatiriYaz(kayit, { gun: ayar.gunSayisi, rol: 'robot', ne: 'iş', sayi: lotSayisi((await sayilanIsler(denetci.vt)).filter((x) => !eskiler.has(x.id))) });
+    if (ayar.lotAkisi) {
+      lotSatiriYaz(kayit, { gun: ayar.gunSayisi, rol: 'robot', ne: 'iş', sayi: lotSayisi((await sayilanIsler(denetci.vt)).filter((x) => !eskiler.has(x.id))) });
+      kopmaSatiriYaz(kayit, { gun: ayar.gunSayisi, rol: 'robot', sayilar: (await kopmalariOku(denetci.vt, { haricler: [...eskiler] })).sayilar });
+    }
     kayit.bitir('bitti');
   } catch (hata) {
     kayit.bitir('durdu', hata instanceof Error ? hata.message : String(hata));

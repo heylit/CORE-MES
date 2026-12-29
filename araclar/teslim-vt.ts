@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -7,7 +7,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
-import { araAc, araAdimi, araAdimiMi, araAnahtari, araBitir, type AraKaydi, yarimSureMs } from './teslim-ara.ts';
+import { araAc, araAdimi, araAdimiMi, araAnahtari, araBitir, type AraKaydi, araSureDoldu, dosyaSatirlari, yarimSureMs } from './teslim-ara.ts';
 import { agirTestSatirlari, dosyaSureMetni, type GrupSuresi, sureleriOku, sureRaporuEkle } from './teslim-agir-test.ts';
 import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
 import { eslikAdimlari } from './teslim-eslik.ts';
@@ -20,6 +20,8 @@ import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohuml
 // Sonuç teslim klasörüne VT-SONUC.md olarak yazılır; düz `teslim-denetle` yalnız onu okur, kod çalıştırmaz.
 
 export const SONUC_DOSYASI = 'VT-SONUC.md';
+// Süreli deneme (5553) başlarken eski belge buraya alınır: kapı yarım denemeyi eski yeşille geçirmesin, artımlı tur tabanını yitirmesin.
+export const ESKI_SONUC_DOSYASI = 'VT-SONUC.eski.md';
 // Kırmızı adımların tam çıktısı; geçici ağaç silinince başka kopyası kalmaz (5329).
 export const KIRMIZI_DOSYASI = 'VT-KIRMIZI.log';
 // Son denemede koşan sunucu test dosyaları ve süreleri, en uzunu önce (5336).
@@ -496,6 +498,8 @@ export interface VtGirdisi {
   dayanaklar?: { ad: string; klasor: string; yamalar: VtYamasi[] }[];
   // 4237-1: true ise rastgele sıra tekrarı da koşar (--tam); varsayılan hızlı kip, sıra denetimi CI'da.
   tam?: boolean;
+  // --sure: bu dakika dolunca deneme kendisi durur, yeni komut kaldığı yerden sürdürür (5553).
+  sureDk?: number;
 }
 
 // Harf sırası birleştirme testindeki kümeyle (en_US.utf8) aynı olmalı: C.UTF-8'de 'orn-liste' < 'orn.10a', en_US'ta tersidir; sıraya
@@ -536,7 +540,60 @@ export function kararDosyalari(g: Pick<VtGirdisi, 'yamalar' | 'dayanaklar'>): st
   return [...new Set([...(g.dayanaklar ?? []).flatMap((d) => d.yamalar.flatMap((y) => y.dosyalar)), ...g.yamalar.flatMap((y) => y.dosyalar)])];
 }
 
-export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirlar: string[] }> {
+// Süresi dolan denemenin adımı; koşu burada durur, sonuç sayılmaz.
+class SureDoldu extends Error {
+  readonly cikti: string;
+  constructor(cikti: string) {
+    super('süre doldu');
+    this.cikti = cikti;
+  }
+}
+
+// Öldürülen adımın torunları (test dosyası süreçleri, ekran sunucusu) yaşamayı sürdürür. Klon bu denemeye özeldir: çalışma klasörü onun
+// içinde olan her süreç bu denemenindir.
+export async function klondaKalanlariDurdur(agac: string): Promise<number> {
+  const kok = realpathSync(agac);
+  const durdurulan = new Set<number>();
+  for (let tur = 0; tur < 100; tur++) {
+    const kalan = readdirSync('/proc').filter((ad) => /^\d+$/.test(ad)).map(Number).filter((pid) => {
+      if (pid === process.pid) return false;
+      try {
+        const yer = readlinkSync(`/proc/${String(pid)}/cwd`);
+        return yer === kok || yer.startsWith(`${kok}/`);
+      } catch {
+        return false;
+      }
+    });
+    if (kalan.length === 0) return durdurulan.size;
+    for (const pid of kalan) {
+      durdurulan.add(pid);
+      try { process.kill(pid, 'SIGKILL'); } catch { /* o arada bitti */ }
+    }
+    await new Promise((r) => { setTimeout(r, 50); });
+  }
+  throw new Error(`klonda durdurulamayan süreç kaldı: ${agac}`);
+}
+
+// Kırmızı yarım sayılmaz: sonraki parçada geçerse izi kalmazdı.
+export function sureKarari(ara: AraKaydi | null, gecti: boolean, modulDosyalari: readonly string[]): { biten: number; kalan: number; yeni: number } | { dusen: string[] } {
+  const { biten, dusen } = ara ? araSureDoldu(ara) : { biten: [], dusen: [] };
+  if (!gecti || dusen.length > 0) return { dusen };
+  const bitenler = new Set([...biten, ...dosyaSatirlari(ara?.gecerli ?? []).filter((s) => s.gecti).map((s) => s.dosya)]);
+  return { biten: bitenler.size, kalan: modulDosyalari.filter((d) => !bitenler.has(d)).length, yeni: biten.length };
+}
+
+export interface VtYarimi { biten: number; kalan: number; yeni: number; adim: string; taban: string }
+
+// Yarım deneme belge yazmaz ve sıfırla çıkmaz. Yeni dosya bitiremeyen parça aynı süreyle yine bitiremez: sürdürme önerilmez, kayıt kalır.
+export function yarimSonucu(y: VtYarimi, klasor: string, sureDk: number): { kod: number; metin: string } {
+  const komut = (dk: string): string => `npm run teslim-denetle -- --vt --sure ${dk} ${klasor} --taban-dal ${y.taban}`;
+  const durum = `${String(y.biten)} sunucu modül dosyası bitti, ${String(y.kalan)} dosya kaldı; kesilen adım: ${y.adim || 'kurulum'}. ${SONUC_DOSYASI} yazılmadı.`;
+  return y.yeni > 0
+    ? { kod: 3, metin: `YARIM: ${durum}\nSürdürmek için yeni komut: ${komut(String(sureDk))}` }
+    : { kod: 1, metin: `BİTMEZ: ${durum}\nBu parça yeni dosya bitiremedi, ${String(sureDk)} dakikayla bitmez; kayıt duruyor, daha uzun süreyle: ${komut('<dakika>')}` };
+}
+
+export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirlar: string[]; yarim?: VtYarimi }> {
   const satirlar: string[] = [];
   const yaz = (s: string): void => { satirlar.push(s); console.log(s); };
   // Önceki denemenin çıktısı bu denemenin sanılmasın.
@@ -548,6 +605,9 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     return [...dusenSatirlari(cikti), `Tam çıktı: ${KIRMIZI_DOSYASI}`];
   };
   const baslangic = new Date().toISOString();
+  const son = g.sureDk === undefined ? undefined : Date.parse(baslangic) + g.sureDk * 60_000;
+  const [sonucYolu, eskiSonucYolu] = [join(g.klasor, SONUC_DOSYASI), join(g.klasor, ESKI_SONUC_DOSYASI)];
+  if (son !== undefined && existsSync(sonucYolu)) renameSync(sonucYolu, eskiSonucYolu);
   const kip: 'hizli' | 'tam' = g.tam ? 'tam' : 'hizli';
   const shalar = g.yamalar.map((y) => y.sha256);
   const dayanakShalari = (g.dayanaklar ?? []).flatMap((d) => d.yamalar.map((y) => y.sha256));
@@ -579,6 +639,10 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   let tabanKaydi = '';
   let oncekiMetin: string | null = null;
   let artimli: string[] | null = null;
+  let ara: AraKaydi | null = null;
+  let modulDosyalari: string[] = [];
+  let suren = '';
+  let yarim: VtYarimi | undefined;
   try {
     // Klon, git worktree değildir: ana ağacın .env'i bulunmaz ve deneme yazarın veritabanına bağlanamaz.
     const tabanSha = execFileSync('git', ['rev-parse', `${g.dal}^{commit}`], { cwd: g.kok, encoding: 'utf8' }).trim();
@@ -614,8 +678,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     const tumDosyalar = [...new Set([...dayanakDosyalari, ...g.yamalar.flatMap((y) => y.dosyalar)])];
     ozet = dosyaOzeti(agac, tumDosyalar);
     tabanKaydi = tabanSha;
-    const oncekiYol = join(g.klasor, SONUC_DOSYASI);
-    oncekiMetin = existsSync(oncekiYol) ? readFileSync(oncekiYol, 'utf8') : null;
+    const oncekiYol = [sonucYolu, eskiSonucYolu].find((y) => existsSync(y));
+    oncekiMetin = oncekiYol ? readFileSync(oncekiYol, 'utf8') : null;
     artimli = g.tam ? null : artimliDosyalar(oncekiMetin ? sonucOku(oncekiMetin) : null, tabanSha, ozet);
     if (artimli) yaz(`Artımlı deneme: önceki yeşil denemeden beri değişen ${String(artimli.length)} dosya${artimli.length ? `: ${artimli.slice(0, 8).join(', ')}${artimli.length > 8 ? ' …' : ''}` : ''}. Tam plan: --tam`);
     const dosyalar = artimli ?? tumDosyalar;
@@ -667,7 +731,6 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     let ortam = denemeOrtami(0);
     let psql: ((vt: string, a: string[]) => void) | null = null;
     let kumeyiBaslat: ((ekran: boolean) => void) | null = null;
-    let ara: AraKaydi | null = null;
     if (!kisa) {
       if (kullanici) chmodSync(gecici, 0o755);
       mkdirSync(kume);
@@ -709,23 +772,27 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       const paketKilidi = join(g.kok, 'node_modules', '.package-lock.json');
       if (existsSync(paketKilidi)) {
         const agacKimligi = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: agac, encoding: 'utf8' }).trim();
-        const acilan = araAc(g.klasor, araAnahtari({ agacKimligi, aracKlasoru: import.meta.dirname, paketKilidi, node: process.version, pg: pg.ana, siralama: okunan, kip }), tabanSha, baslangic);
+        const acilan = araAc(g.klasor, araAnahtari({ agacKimligi, aracKlasoru: import.meta.dirname, paketKilidi, node: process.version, pg: pg.ana, siralama: okunan, kip }), tabanSha, baslangic, Date.now(), son);
         ara = acilan.kayit;
         acilan.satirlar.forEach(yaz);
         yarimMs = yarimSureMs(ara.gecerli);
-        if (ara.gecerli.length > 0) yaz(`Yarım kalan deneme sürüyor: ${String(ara.gecerli.filter((s) => s.gecti).length)} dosyanın kaydı var, önceki süre en az ${String(Math.round(yarimMs / 60_000))} dk.`);
+        if (ara.gecerli.length > 0) yaz(`Yarım kalan deneme sürüyor: ${String(dosyaSatirlari(ara.gecerli).filter((s) => s.gecti).length)} dosyanın kaydı var, önceki süre en az ${String(Math.round(yarimMs / 60_000))} dk.`);
       } else yaz('Deneme kesilirse baştan koşar: node_modules/.package-lock.json yok, kurulu paketler tanınamıyor.');
     }
 
     const calistir = (argv: string[], env: NodeJS.ProcessEnv = ortam): { tamam: boolean; bos: boolean; cikti: string } => {
       const [komut = '', ...a] = kabuksuzArgv(sarmalayiciyaYonelt(eszamanliEkle(argv)), agac);
-      const r = spawnSync(komut, a, { cwd: agac, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
+      const kalanMs = son === undefined ? undefined : son - Date.now();
+      if (kalanMs !== undefined && kalanMs <= 0) throw new SureDoldu('');
+      const r = spawnSync(komut, a, { cwd: agac, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, ...(kalanMs === undefined ? {} : { timeout: kalanMs, killSignal: 'SIGKILL' as const }) });
       const cikti = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}`;
+      if (r.status !== 0 && son !== undefined && Date.now() >= son) throw new SureDoldu(cikti);
       // Node eşleşmeyen deseni hata saymaz, sıfır testle yeşil biter (test-modul.ts ile aynı gerekçe).
       const bos = argv.includes('--test') && /^\S*\s*tests 0$/m.test(cikti);
       return { tamam: r.status === 0 && !bos, bos, cikti };
     };
     const kos = (ad: string, argv: string[], env: NodeJS.ProcessEnv = ortam): void => {
+      suren = ad;
       const { tamam, bos, cikti } = calistir(argv, env);
       gecti &&= tamam;
       yaz(`${tamam ? 'GEÇTİ  ' : 'KIRMIZI'} ${ad}${bos ? ' (desen hiçbir test bulmadı)' : ''}`);
@@ -744,6 +811,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}${g.tam ? '' : ' (CI\'da koşar; yerelde --tam)'}`);
     const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null))];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
+    modulDosyalari = plan.filter((a) => araAdimiMi(a.argv)).flatMap((a) => dosyaBulucu(agac)(a.argv.at(-1) ?? '')).map((d) => d.replaceAll('\\', '/'));
     const sureYollari = plan.map((_, i) => join(gecici, `sure-${String(i)}.jsonl`));
     const araSureleri: GrupSuresi[] = [];
     for (const [i, adim] of plan.entries()) {
@@ -800,13 +868,23 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     // Sonuna varan deneme kırmızı da olsa kaydı bırakmaz: yoksa kırmızı deneme yalnız düşen dosya yeşil olana dek yinelenirdi.
     if (ara) araBitir(ara);
   } catch (hata) {
+    if (hata instanceof SureDoldu) {
+      await klondaKalanlariDurdur(agac);
+      const karar = sureKarari(ara, gecti, modulDosyalari);
+      if ('yeni' in karar) yarim = { ...karar, adim: suren, taban: tabanKaydi };
+      else {
+        const { dusen } = karar;
+        if (dusen.length > 0) [`KIRMIZI ${suren}`, `    Süre dolmadan düşen dosya: ${dusen.join(', ')}`, ...kirmiziSatirlari(suren, hata.cikti).map((s) => `    ${s}`)].forEach(yaz);
+        yaz('Süre doldu; kırmızı olduğu için sürdürülmez, düzeltince baştan koşar.');
+        if (ara) araBitir(ara);
+      }
+    } else yaz(`KIRMIZI deneme kurulamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
     gecti = false;
-    yaz(`KIRMIZI deneme kurulamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
   } finally {
     if (kumeAcik) pgKos('pg_ctl', ['-D', join(kume, 'veri'), '-m', 'immediate', '-w', 'stop']);
     rmSync(gecici, { recursive: true, force: true });
   }
-  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}), kip, baslangic, bitis: new Date().toISOString(), ...(yarimMs > 0 ? { yarimMs } : {}), ...(tabanKaydi ? { taban: tabanKaydi, ozet } : {}) }, satirlar };
+  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}), kip, baslangic, bitis: new Date().toISOString(), ...(yarimMs > 0 ? { yarimMs } : {}), ...(tabanKaydi ? { taban: tabanKaydi, ozet } : {}) }, satirlar, ...(yarim ? { yarim } : {}) };
 }
 
 export const SURE_DOSYASI = 'VT-SURE.tsv';
@@ -818,6 +896,7 @@ export function sureSatiri(klasor: string, s: VtSonuc): string | null {
 }
 
 export function sonucuKaydet(klasor: string, sonuc: VtSonuc, satirlar: readonly string[]): void {
+  rmSync(join(klasor, ESKI_SONUC_DOSYASI), { force: true });
   writeFileSync(join(klasor, SONUC_DOSYASI), sonucMetni(sonuc, ['```', ...satirlar, '```']));
   const sure = sureSatiri(klasor, sonuc);
   if (sure) writeFileSync(join(klasor, SURE_DOSYASI), `${sure}\n`, { flag: 'a' });

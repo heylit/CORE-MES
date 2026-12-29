@@ -51,6 +51,9 @@ describe('tur özeti', () => {
     assert.deepEqual([o.senaryolar, o.lot], [{ L1: 'gecti', 'Z6-lot': 'dustu' }, undefined]);
     const lotlu = turOzeti(kosu('lot-tiklama-z-t1', ['L1']).ozet, [...adimlar.map((a) => satir(a)), { ...satir(['lot-akisi', 'üretim lotuyla yürüyen iş', 'gecti']), gelen: '8 / 11 iş' }], 'kaldi');
     assert.deepEqual(lotlu.lot, { is: [8, 11], dizi: null });
+    assert.equal('kopma' in lotlu, false);
+    const kopmali = turOzeti(kosu('lot-tiklama-v-t1', ['L1']).ozet, [{ ...satir(['lot-akisi', 'lotun kaybolduğu yerler', 'gecti']), gelen: 'lotsuz hareket 4, tutan kaydı olmayan satır 2' }], 'gecti');
+    assert.deepEqual(kopmali.kopma, { lotsuz: 4, tutansiz: 2 });
   });
 
   it('satırın türü iletiden çıkar; senaryonun sonucu en kötü adımıdır', () => {

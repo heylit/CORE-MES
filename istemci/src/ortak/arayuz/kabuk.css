@@ -49,7 +49,7 @@
    menü) başlık grubun simgesiyle çizilir; geniş menüde simge yoktur, ad ve sayı yeter. */
 .tc-kabuk-acilir:not([data-acik]) > .tc-kabuk-bag:not(.tc-kabuk-acilir-bas) { display: none; }
 .tc-kabuk-acilir-simge { display: none; }
-.tc-kabuk-acilir-bas { font-size: var(--yazi-xs); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.tc-kabuk-acilir-bas { font-size: var(--yazi-xs); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; text-align: start; color: var(--muted); }
 .tc-kabuk-acilir-sayi { flex: none; margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tc-kabuk-ac-ok { display: inline-flex; flex: none; color: var(--muted); transition: transform var(--hareket-sure) var(--hareket-egri); }
 .tc-kabuk-acilir[data-acik] .tc-kabuk-ac-ok { transform: rotate(90deg); }
@@ -375,7 +375,7 @@
     border: 1px solid var(--edge); background: var(--panel-solid); font-size: var(--yazi-s);
   }
   .tc-kabuk-tum-izgara > .tc-kabuk-bag > .tc-simge { color: var(--muted); }
-  .tc-kabuk-tum-izgara > .tc-kabuk-bag-acik { border-color: var(--hazard); }
+  .tc-kabuk-tum-izgara > .tc-kabuk-bag-acik { border-color: var(--hazard); color: var(--ink); }
   .tc-kabuk-tum-izgara > .tc-kabuk-bag > .tc-kabuk-bag-sayi { position: absolute; inset-block-start: var(--b-2); inset-inline-end: var(--b-2); margin: 0; }
   .tc-kabuk-tum-izgara > .tc-kabuk-bag { position: relative; }
   .tc-kabuk-tum-yok { grid-column: 1 / -1; color: var(--muted); padding: var(--b-3); }

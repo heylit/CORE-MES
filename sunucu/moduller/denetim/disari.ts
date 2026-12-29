@@ -13,5 +13,7 @@ export { defterdeOlmayanlar, sonDuzenlenenler } from './servis.ts';
 export { sonDuzenleyenler } from './sorgular.ts';
 // 3689-2: bir komutun bir kayda yazdığı gövdeler, yeniden eskiye (numune planı geçmişi). Yetki denetlemez: çağıran uç denetler.
 export { komutGecmisi, type KomutKaydi } from './servis.ts';
+// 5522: bir komutun son günlerdeki gövdeleri (stokun gece sayaçları). Yetki denetlemez: çağıran uç denetler.
+export { komutGovdeleri } from './sorgular.ts';
 // 4248 G4c: Üretim akışının Gönderim satırları (paket yayını ve geri çekilmesi, Arkon'un denetim ekinden). Yetki denetlemez: çağıran uç denetler.
 export { uretimAkisiPaketYayinlari, type PaketYayinSatiri } from './uretim-akisi/sorgular.ts';
