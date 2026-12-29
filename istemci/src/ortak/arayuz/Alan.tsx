@@ -9,7 +9,7 @@ interface AlanOzellikleri {
   hata?: string;
 }
 
-interface Baglanti {
+export interface AlanBaglantisi {
   id: string;
   'aria-describedby': string | undefined;
   'aria-invalid': true | undefined;
@@ -18,7 +18,7 @@ interface Baglanti {
 // Etiket, ipucu ve hata tek yerde bağlanır: ekran okuyucu hatayı alanla birlikte okur.
 export function Alan({ etiket, ipucu, hata, zorunlu, children }: AlanOzellikleri & {
   zorunlu?: boolean;
-  children: (baglanti: Baglanti) => ReactNode;
+  children: (baglanti: AlanBaglantisi) => ReactNode;
 }) {
   const id = useId();
   const altKimlik = `${id}-alt`;

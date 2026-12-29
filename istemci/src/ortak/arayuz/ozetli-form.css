@@ -42,8 +42,11 @@
 .tc-ozf-bolme[open] > summary > .tc-simge { transform: rotate(90deg); }
 
 /* Hazır değerli kutu ve parçalı seçim */
-.tc-ozf-hizli { display: grid; grid-template-columns: 9.25rem minmax(0, 1fr); align-items: start; gap: var(--b-2); }
-.tc-ozf-hazir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); min-block-size: var(--alan-boy); margin-block-start: calc(1lh * .875 + var(--b-1)); }
+.tc-ozf-hizli { display: grid; grid-template-columns: 9.25rem minmax(0, 1fr); align-items: start; gap: var(--b-1) var(--b-2); }
+/* Etiket ve ipucu düğmelerin altına kadar uzanır; kutu darken bölünmez. */
+.tc-ozf-hizli > .tc-alan { display: contents; }
+.tc-ozf-hizli > .tc-alan > :is(.tc-alan-etiket, .tc-alan-alt) { grid-column: 1 / -1; }
+.tc-ozf-hazir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); grid-area: 2 / 2; min-block-size: var(--alan-boy); }
 .tc-ozf-hazir button { min-block-size: max(2rem, calc(var(--alan-boy) - var(--b-1))); padding-inline: var(--b-3); border: 1px solid var(--edge2); border-radius: var(--yari-tam); background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-s); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .tc-ozf-hazir button:hover:not(:disabled) { border-color: var(--hazard); }
 .tc-ozf-hazir button[aria-pressed="true"] { border-color: var(--secili-zemin); background: var(--secili-zemin); color: var(--secili-yazi); }
@@ -56,6 +59,17 @@
 .tc-ozf-parcali label:has(:checked) { background: var(--secili-zemin); color: var(--secili-yazi); }
 .tc-ozf-parcali > div:has(:focus-visible) { outline: 2px solid var(--hazard-ink); outline-offset: 2px; }
 .tc-ozf-parcali:disabled label { cursor: default; }
+
+/* Kartın alanları: iki sütun; `data-tam` satırı kaplar, `data-ucte` üçte birdir, `data-yarim` telefonda da yan yana kalır. */
+.tc-ozf-alanlar { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--b-2) var(--b-4); align-items: start; }
+.tc-ozf-alanlar > * { grid-column: span 6; min-inline-size: 0; }
+.tc-ozf-alanlar > [data-tam] { grid-column: 1 / -1; }
+.tc-ozf-alanlar > [data-ucte] { grid-column: span 4; }
+
+/* Yapıştırma kutusu öteki kutulardan ayrılır: önce o doldurulur, gerisi ondan gelir. */
+.tc-ozf-yapistir textarea { border: 2px solid color-mix(in srgb, var(--hazard) 45%, transparent); }
+.tc-ozf-onizleme { display: grid; gap: var(--b-1); padding: var(--b-3); border: 1px dashed var(--edge2); border-radius: var(--yari-1); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-ozf-onizleme > :not(b) { color: var(--muted); }
 
 /* Özet */
 .tc-ozf-ozet { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-4); overflow-y: auto; border-inline-start: 1px solid var(--edge2); background: var(--panel-solid); }
@@ -84,12 +98,13 @@
 @container ozetli-form-ana (max-width: 50rem) {
   .tc-ozf-hizli { grid-template-columns: 7.5rem minmax(0, 1fr); }
   .tc-ozf-hazir button { padding-inline: var(--b-2); }
+  .tc-ozf-hizli[data-tarih] { grid-template-columns: 8.75rem minmax(0, 1fr); }
   .tc-ozf-kart > header:has(> .tc-ozf-eylem) > small { display: none; }
 }
 @container ozetli-form (max-width: 53rem) {
   .tc-ozf { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
   .tc-ozf-ozet { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-4); padding: var(--b-2) var(--b-3); overflow: visible; border-block-start: 1px solid var(--edge2); border-inline-start: 0; }
-  .tc-ozf-ozet > ul, .tc-ozf-sonuc > small { display: none; }
+  .tc-ozf-ozet > :is(ul, .tc-ozf-onizleme), .tc-ozf-sonuc > small { display: none; }
   .tc-ozf-sonuc { display: flex; flex: 1 1 16rem; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-3); padding: 0; background: none; }
   .tc-ozf-sonuc > b { font-size: var(--yazi-l); }
   .tc-ozf-dugmeler { flex: 0 1 22rem; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
@@ -100,11 +115,23 @@
   .tc-ozf-kart { padding: var(--b-3); }
   .tc-ozf-eylem, .tc-ozf-doldur { inline-size: 100%; margin: 0; }
   .tc-ozf-doldur small { display: block; margin: 0; }
-  .tc-ozf-hizli { grid-template-columns: minmax(0, 1fr); gap: var(--b-1); }
-  .tc-ozf-hazir { margin: 0; }
+  .tc-ozf-hizli, .tc-ozf-hizli[data-tarih] { grid-template-columns: minmax(0, 1fr); }
+  .tc-ozf-hazir { grid-area: auto; min-block-size: 0; }
+  .tc-ozf-alanlar { column-gap: var(--b-2); }
+  .tc-ozf-alanlar > :not([data-yarim], [data-ucte]) { grid-column: 1 / -1; }
+  /* Üçte bir kutuya uzun il ve ilçe adı sığmaz: ilki satırı kaplar, öteki ikisi yan yana kalır. */
+  .tc-ozf-alanlar > :not([data-ucte]) + [data-ucte] { grid-column: 1 / -1; }
+  .tc-ozf-alanlar > [data-ucte] + [data-ucte] { grid-column: span 7; }
+  .tc-ozf-alanlar > [data-ucte] + [data-ucte] + [data-ucte] { grid-column: span 5; }
   .tc-ozf-hazir button { flex: 1 1 auto; padding-inline: var(--b-2); }
   .tc-ozf-parcali > div { flex-wrap: wrap; }
   .tc-ozf-dugmeler { flex: 1 1 100%; }
+}
+/* Büyük yazılı telefonda yarım satıra tarih sığmaz. */
+@container ozetli-form (max-width: 19rem) {
+  .tc-ozf-alanlar > :has(> [data-tarih]) { grid-column: 1 / -1; }
+  .tc-ozf-hizli[data-tarih]:has(> .tc-ozf-hazir > :only-child) { grid-template-columns: minmax(0, 1fr) auto; }
+  .tc-ozf-hizli[data-tarih] > .tc-ozf-hazir:has(> :only-child) { grid-area: 2 / 2; }
 }
 @media (max-width: 767px) {
   .tc-pencere-formlu { max-width: none; }

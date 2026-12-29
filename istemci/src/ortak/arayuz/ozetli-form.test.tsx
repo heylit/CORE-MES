@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { FormBolmesi, FormKarti, Girdi, HizliGirdi, OzetliForm, ParcaliSecim, Pencere, Secim, tabloYapistir, type FormOzetSatiri } from './index.ts';
+import { CokSatir, FormBolmesi, FormKarti, Girdi, HizliGirdi, OzetliForm, ParcaliSecim, Pencere, Secim, tabloYapistir, type FormOzetSatiri } from './index.ts';
 
 const SATIRLAR: FormOzetSatiri[] = [
   { ad: 'Fiyat', deger: null, zorunlu: true, git: 'fiyat' }, { ad: 'Vade', deger: 'Peşin', varsayilan: true }, { ad: 'Termin', deger: '15 gün' },
@@ -131,6 +131,36 @@ describe('özetli formun görünümü', () => {
     fireEvent.click(screen.getByText('Diğer'));
     expect(screen.getByLabelText('Avans %')).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'Teklif gir ORN Bir' })).toBeTruthy();
+  });
+});
+
+describe('kayıt sürerken', () => {
+  it('alanlar kapanır, odak cevap gelince yazılan yere döner', () => {
+    const { rerender } = render(<Sonda />), alan = screen.getByLabelText('Ara'), ana = () => document.querySelector('.tc-ozf-ana')!.hasAttribute('inert');
+    alan.focus();
+    fireEvent.keyDown(alan, { key: 'Enter', ctrlKey: true });
+    rerender(<Sonda suruyor />);
+    expect(ana()).toBe(true);
+    // jsdom `inert` kabın odağını bırakmaz; tarayıcı bırakır.
+    alan.blur();
+    rerender(<Sonda />);
+    expect(ana()).toBe(false);
+    expect(document.activeElement).toBe(alan);
+  });
+});
+
+describe('yapıştırma kutusu', () => {
+  it('Enter sıradaki alana gider, Shift+Enter satır açar; işaretsiz çok satırlı kutuda Enter satır açar', () => {
+    render(<OzetliForm ozet={{ baslik: 'Adres', sonuc: '–', satirlar: [] }} gonder={() => {}} vazgec={() => {}}><CokSatir etiket="Metin" data-enter-ilerler="" /><Girdi etiket="Ad" /><CokSatir etiket="Not" /></OzetliForm>);
+    const metin = screen.getByLabelText('Metin'), not = screen.getByLabelText('Not');
+    metin.focus();
+    expect(fireEvent.keyDown(metin, { key: 'Enter', shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(metin);
+    expect(fireEvent.keyDown(metin, { key: 'Enter' })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByLabelText('Ad'));
+    not.focus();
+    expect(fireEvent.keyDown(not, { key: 'Enter' })).toBe(true);
+    expect(document.activeElement).toBe(not);
   });
 });
 

@@ -220,10 +220,7 @@ describe('Projede sipariş kalemleri (3244)', () => {
   it('yeni projede sipariş seçilince bitiş sipariş termininden dolar', async () => {
     sunucuKur(YAZAR, proje({}));
     sar(<ProjeFormu proje={null} kapat={() => {}} />);
-    fireEvent.change(await screen.findByLabelText(/^Kategori/, { selector: 'select' }), { target: { value: 'PRJ' } });
-    const secim = await screen.findByLabelText(/^Sipariş/, { selector: 'select' });
-    await within(secim).findByText(/SS-2026-0021/);
-    fireEvent.change(secim, { target: { value: '21' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^SS-2026-0021/ }));
     expect((screen.getByLabelText('Bitiş') as HTMLInputElement).value).toBe('2026-11-15');
     expect(screen.getByText('Sipariş termininden; termin değişince bitiş de değişir.')).toBeTruthy();
   });
