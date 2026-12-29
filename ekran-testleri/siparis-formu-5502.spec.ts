@@ -116,6 +116,42 @@ test.describe('5502 sipariş formu', () => {
     }
   });
 
+  test('büyük ekranda kalem kutuları 1280 genişliktekinden dar değildir', async ({ page, ac }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'masaüstü boyları');
+    await boyla(page);
+    await ac(`/siparisler/${String(await taslak(page, 1))}/duzenle`);
+    const enler = async () => { const l = []; for (const ad of [/^Kalem 1 malzeme adı/, /^Kalem 1 açıklama/]) l.push(await page.getByLabel(ad).first().evaluate((e) => Math.round(e.getBoundingClientRect().width))); return l; };
+    const taban = await enler();
+    for (const width of [1440, 1536, 1664, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [i, en] of (await enler()).entries()) expect(en, `${String(width)} ${String(i)}`).toBeGreaterThanOrEqual(taban[i]!);
+    }
+  });
+
+  test('telefonda uzun kaydet adında tutar bölünmez, düğme en çok iki satırdır, bölüm özeti harf harf kırılmaz', async ({ page, ac }) => {
+    test.skip(page.viewportSize()!.width !== 360, 'telefon boyları');
+    const id = await taslak(page, 2);
+    const { surum } = await (await page.request.get(`${ADRES}/api/siparisler/${String(id)}`)).json() as { surum: number };
+    expect((await page.request.post(`${ADRES}/api/siparisler/${String(id)}/onayla`, { headers: { 'istek-kimligi': randomUUID() }, data: { surum } })).status()).toBe(200);
+    for (const buyuk of [false, true]) {
+      if (buyuk) await yazi130(page);
+      await page.setViewportSize({ width: 360, height: 740 });
+      await ac(`/siparisler/${String(id)}/yeni-surum`);
+      await expect(kaydet(page)).toHaveText('Yeni sürümü kaydet (1 eksik)');
+      for (const [width, height] of [[360, 740], [360, 414], ...(buyuk ? [] : [[277, 319]] as const)] as const) {
+        await page.setViewportSize({ width, height });
+        // Her sözcüğün kaç satıra düştüğü: 1'den çoksa sözcük ortasından bölünmüştür.
+        const o = await page.locator('.tc-ozf').evaluate((f) => {
+          const satir = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; };
+          const bolunen = (e: Element) => { const y = e.firstChild as Text; let bas = 0; return y.data.split(' ').filter((s) => { const r = document.createRange(); r.setStart(y, bas); r.setEnd(y, bas + s.length); bas += s.length + 1; return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size > 1; }); };
+          return { satir: satir(f.querySelector('.tc-ozf button[type=submit]')!), bolunen: [...f.querySelectorAll('.tc-ozf-sonuc > b, .tc-ozf-bolme > summary > small')].flatMap(bolunen) };
+        });
+        expect(o.bolunen, `${String(width)}x${String(height)} ${String(buyuk)}`).toEqual([]);
+        expect(o.satir, `${String(width)}x${String(height)} ${String(buyuk)}`).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
   test('telefonda ve %130 yazıda özet kesilmez, klavye açıkken yazılan kutu görünür', async ({ page, ac }) => {
     test.skip(page.viewportSize()!.width !== 360, 'telefon boyları');
     await yazi130(page);

@@ -18,6 +18,12 @@ interface Girdiler {
   yeni: boolean;
 }
 
+// Doluyken özette yazmayan alanlar: yalnız hatalıyken satır olur, düğmedeki sayıya girer.
+const YALNIZ_HATADA = [
+  ['siparisTarihi', 'Sipariş tarihi', 'siparis-tarihi'], ['paraBirimi', 'Para birimi', 'para-birimi'],
+  ['cezaOraniGun', 'Gecikme cezası', 'ceza'], ['cezaTavaniOrani', 'Ceza tavanı', 'ceza-tavani'], ['odemeVadesiGun', 'Ödeme vadesi', 'vade'],
+] as const;
+
 const bosNull = (m: string): string | null => (m.trim() === '' ? null : m.trim());
 
 export function siparisFormuOzeti({ d, hatalar, tutar, paraBirimi, odeme, fiyatGorur, yeniSurum, yeni }: Girdiler): FormOzeti {
@@ -32,6 +38,7 @@ export function siparisFormuOzeti({ d, hatalar, tutar, paraBirimi, odeme, fiyatG
     { ad: 'Ödeme', deger: odeme, git: 'odeme' },
     ...(yeniSurum ? [{ ad: 'Değişiklik nedeni', deger: hatalar['gerekce'] === undefined ? 'yazıldı' : null, zorunlu: true, git: 'neden' }] : []),
     ...(kdv === null ? [{ ad: 'KDV', deger: null, zorunlu: true, git: 'kdv' }] : []),
+    ...YALNIZ_HATADA.filter(([alan]) => hatalar[alan] !== undefined).map(([, ad, git]) => ({ ad, deger: null, zorunlu: true, git })),
     ...(fiyatGorur && tutar.araToplam !== null ? [
       { ad: 'Ara toplam', deger: paraMetni(tutar.araToplam, paraBirimi), yon: 'ayni' as const },
       ...(kdv === null ? [] : [{ ad: `KDV %${kdv}`, deger: paraMetni(tutar.kdvTutari, paraBirimi), yon: 'ayni' as const, git: 'kdv' }]),

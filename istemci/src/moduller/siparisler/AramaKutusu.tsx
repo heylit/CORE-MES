@@ -158,6 +158,8 @@ export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, suzgec, not, 
           else if (o.key === 'Escape') { if (gorunur) o.preventDefault(); acikYaz(false); }
           // Tab sonraki alana gider, açık listedeki düğmelere uğramaz.
           else if (o.key === 'Tab') acikYaz(false);
+          // Shift+Enter geri gider: seçmez, ilerletmez; önceki alana formun tuşları götürür.
+          else if (o.key === 'Enter' && o.shiftKey && girildi !== undefined) { o.preventDefault(); acikYaz(false); }
           // Liste açıkken Enter formu göndermez; seçecek seçenek yoksa yalnız listeyi kapatır.
           else if (o.key === 'Enter' && gorunur) {
             o.preventDefault();

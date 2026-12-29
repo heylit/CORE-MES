@@ -1131,6 +1131,9 @@ describe('Onaylı siparişin yeni sürümü (SIP-40, 3427-4 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Yeni sürümü kaydet/ }));
     expect(await screen.findByText('Neden değiştiğini yazın (en az 3 harf).')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
+    fiyat.focus();
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Özet' })).getByText('Değişiklik nedeni'));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Neden değişti/));
     fireEvent.change(screen.getByLabelText(/^Neden değişti/), { target: { value: 'Deneme fiyat farki' } });
     fireEvent.click(screen.getByRole('button', { name: 'Yeni sürümü kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
@@ -1490,7 +1493,7 @@ describe('4423 yeni kayıt listenin sayfasında', () => {
     fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
     expect(screen.getByRole('region', { name: 'Yeni satış siparişi' })).toBeTruthy();
     expect(arama()).toBe('?yeni=1');
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni satış siparişi: kapat' }));
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Özet' })).getByRole('button', { name: 'Vazgeç' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).getByRole('button', { name: 'Kaydetmeden çık' }));
     expect(await screen.findByRole('heading', { name: 'Satış siparişleri' })).toBeTruthy();
     expect(arama()).toBe('');
@@ -1662,10 +1665,10 @@ describe('Yeni satış siparişi', () => {
     ac('/siparisler/yeni');
     await musteriSec();
     fireEvent.change(screen.getByLabelText(/^Sipariş tarihi/), { target: { value: '2026-11-14' } });
-    fireEvent.change(screen.getByLabelText('Termin (gün)'), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     expect((screen.getByLabelText(/^Termin( \*)?$/) as HTMLInputElement).value).toBe('2026-12-29');
     fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2027-01-13' } });
-    expect((screen.getByLabelText('Termin (gün)') as HTMLInputElement).value).toBe('60');
+    expect((screen.getByLabelText('Termin süresi (gün)') as HTMLInputElement).value).toBe('60');
     await kartSec();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '100' } });
     expect((screen.getByLabelText(/^Kalem 1 termin/) as HTMLInputElement).value).toBe('2027-01-13');
@@ -1680,7 +1683,7 @@ describe('Yeni satış siparişi', () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/ekle' ? json(200, AYRINTI_TASLAK) : undefined));
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText('Termin (gün)'), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '100' } });
     expect(screen.queryByRole('button', { name: 'Parti ekle' })).toBeNull();
@@ -1698,7 +1701,7 @@ describe('Yeni satış siparişi', () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/ekle' ? json(200, AYRINTI_TASLAK) : undefined));
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText('Termin (gün)'), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '7' } });
     const yol = screen.getByLabelText(/^Kalem 1 karşılama/) as HTMLSelectElement;
@@ -1721,7 +1724,7 @@ describe('Yeni satış siparişi', () => {
     });
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText('Termin (gün)'), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec('Deneme Rulman');
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '7' } });
     const yol = screen.getByLabelText(/^Kalem 1 karşılama/) as HTMLSelectElement;
@@ -1917,11 +1920,11 @@ describe('Yeni satış siparişi', () => {
     // E-9: plan sırası vadeyi henüz okumaz; ipucu bunu söyler, yalnız proje maliyeti kullanır.
     expect(screen.getByTitle('Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz.')).toBeTruthy();
     fireEvent.change(vade, { target: { value: '30,5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(await screen.findByText('Ödeme vadesi tam gün olmalı.')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
     fireEvent.change(vade, { target: { value: '90' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ odemeVadesiGun: 90 });
   });
@@ -3626,6 +3629,36 @@ describe('Sipariş formu ve özeti (3903 E, 5502)', () => {
     expect(pdf.indir.mock.calls[0]![0]).toMatchObject({ no: null, firma: null, fiyatGorur: true, kalemler: [{ ad: 'Kart seçilmedi' }] });
   });
 
+  it('özette yazmayan alan hatalıysa düğmede sayılır, satırı o alana götürür', async () => {
+    const istekler = sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    await oturumCozuldu(istekler);
+    const kutu = within(screen.getByRole('complementary', { name: 'Özet' }));
+    const alanlar = [['Sipariş tarihi', /^Sipariş tarihi/, ''], ['Ödeme vadesi', /^Ödeme vadesi/, 'abc'], ['Gecikme cezası', /^Gecikme cezası/, '1.234'], ['Ceza tavanı', /^Ceza tavanı/, '1.234']] as const;
+    for (const [i, [satir, alan, value]] of alanlar.entries()) {
+      expect(kutu.queryByText(satir)).toBeNull();
+      fireEvent.change(screen.getByLabelText(alan), { target: { value } });
+      expect(kutu.getByRole('button', { name: `Taslak aç (${String(4 + i)} eksik)` })).toBeTruthy();
+      fireEvent.click(kutu.getByText(satir));
+      expect(document.activeElement, satir).toBe(screen.getByLabelText(alan));
+    }
+  });
+
+  it('telefonda "Sözleşme ve ödeme" kapalı başlar, özeti yazılanı söyler; özet satırı bölümü açar', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const istekler = sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    await oturumCozuldu(istekler);
+    const bolum = screen.getByText('Sözleşme ve ödeme').closest('details')!;
+    expect(bolum.open).toBe(false);
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Özet' })).getByText('Ödeme'));
+    expect(bolum.open).toBe(true);
+    expect(bolum.contains(document.activeElement)).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Gecikme cezası/), { target: { value: '0,5' } });
+    fireEvent.change(screen.getByLabelText(/^Ödeme vadesi/), { target: { value: '60' } });
+    expect(bolum.querySelector('summary')!.textContent).toContain('ceza günde %0,5 · vade 60 gün');
+  });
+
   it('fiyat yetkisi olmayan özette tutar görmez', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/yeni');
@@ -3920,7 +3953,7 @@ describe('4423 D3 sipariş formu düzeni', () => {
     const istekler = sunucuKur(FIYATCI);
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText('Termin (gün)'), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec();
     fireEvent.click(screen.getByRole('button', { name: /^Taslak aç/ }));
     expect(await screen.findByText('Miktar zorunlu.')).toBeTruthy();

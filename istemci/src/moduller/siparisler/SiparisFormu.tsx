@@ -464,15 +464,15 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                 : <MusteriArama deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}
             </FormHucre>
             <FormHucre genislik={firmaKodlari.length === 0 ? 'orta' : 'kisa'} git="musteri-no"><Girdi etiket="Müşteri sipariş no" autoComplete="off" {...form.alan('musteriSiparisNo')} /></FormHucre>
-            <FormHucre genislik="kisa"><Girdi etiket="Sipariş tarihi" type="date" required={!yeniSurum} disabled={yeniSurum} {...form.alan('siparisTarihi')} onChange={(o) => siparisTarihiYaz(o.target.value)} /></FormHucre>
+            <FormHucre genislik="kisa" git="siparis-tarihi"><Girdi etiket="Sipariş tarihi" type="date" required={!yeniSurum} disabled={yeniSurum} {...form.alan('siparisTarihi')} onChange={(o) => siparisTarihiYaz(o.target.value)} /></FormHucre>
             {firmaKodlari.length > 0 && (
               <FormHucre genislik="kisa">
                 <FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={siparis !== null} {...(siparis === null ? {} : { ipucu: kayitliKodIpucu('Sipariş', siparis.no, siparis.firmaKodu) })} />
               </FormHucre>
             )}
-            <FormHucre genislik="yarim"><HizliGirdi etiket="Termin (gün)" birim="gün" deger={d.terminGun} yaz={gunYaz} hazir={TERMINLER} /></FormHucre>
+            <FormHucre genislik="yarim"><HizliGirdi etiket="Termin süresi" birim="gün" deger={d.terminGun} yaz={gunYaz} hazir={TERMINLER} /></FormHucre>
             <FormHucre genislik="kisa" git="termin"><Girdi etiket="Termin" type="date" required {...form.alan('termin')} onChange={(o) => tarihYaz(o.target.value)} /></FormHucre>
-            <FormHucre genislik="kisa"><Secim etiket="Para birimi" required={!yeniSurum} disabled={yeniSurum} secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
+            <FormHucre genislik="kisa" git="para-birimi"><Secim etiket="Para birimi" required={!yeniSurum} disabled={yeniSurum} secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
             <FormHucre genislik="kisa" git="kdv"><Girdi etiket="KDV (%)" required inputMode="decimal" autoComplete="off" {...form.alan('kdvOrani')} /></FormHucre>
             {yeniSurum ? (
               <FormHucre genislik="yarim"><Girdi etiket="Proje" value={siparis?.proje == null ? '' : `${siparis.proje.kod} · ${siparis.proje.ad}`} disabled readOnly /></FormHucre>
@@ -747,9 +747,9 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
           <FormIzgara esit>
             {fiyatGorur ? (
               <>
-                <FormHucre genislik="kisa"><Girdi etiket="Gecikme cezası (%/gün)" inputMode="decimal" autoComplete="off" placeholder="Ceza yok" title="Boş: sözleşmede ceza yok." {...form.alan('cezaOraniGun')} /></FormHucre>
-                <FormHucre genislik="kisa"><Girdi etiket="Ceza tavanı (%)" inputMode="decimal" autoComplete="off" {...form.alan('cezaTavaniOrani')} /></FormHucre>
-                <FormHucre genislik="kisa"><Girdi etiket="Ödeme vadesi (gün)" inputMode="numeric" autoComplete="off" title="Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz." {...(d.odemeDokunuldu && d.odemeVadesiGun !== '' && d.odemeVadesiGun === vadeGunuOnerisi(d.odeme, odemeListeleri) ? { ipucu: 'Ödeme çeşidinden dolduruldu, değiştirilebilir.' } : {})} {...form.alan('odemeVadesiGun')} /></FormHucre>
+                <FormHucre genislik="kisa" git="ceza"><Girdi etiket="Gecikme cezası (%/gün)" inputMode="decimal" autoComplete="off" placeholder="Ceza yok" title="Boş: sözleşmede ceza yok." {...form.alan('cezaOraniGun')} /></FormHucre>
+                <FormHucre genislik="kisa" git="ceza-tavani"><Girdi etiket="Ceza tavanı (%)" inputMode="decimal" autoComplete="off" {...form.alan('cezaTavaniOrani')} /></FormHucre>
+                <FormHucre genislik="kisa" git="vade"><Girdi etiket="Ödeme vadesi (gün)" inputMode="numeric" autoComplete="off" title="Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz." {...(d.odemeDokunuldu && d.odemeVadesiGun !== '' && d.odemeVadesiGun === vadeGunuOnerisi(d.odeme, odemeListeleri) ? { ipucu: 'Ödeme çeşidinden dolduruldu, değiştirilebilir.' } : {})} {...form.alan('odemeVadesiGun')} /></FormHucre>
               </>
             ) : (
               <FormHucre genislik="yarim">
