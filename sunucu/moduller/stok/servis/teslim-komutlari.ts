@@ -123,7 +123,7 @@ import {
 } from './teslim.ts';
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { ikiMusteriliUyarisi } from './musteri-mali.ts';
-import { rezerveyiAsmasin } from './rezerve.ts';
+import { lotTasimasiniKilitle, rezerveyiAsmasin } from './rezerve.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
 // Kutunun rozet sayısı: bana gelen yoldaki teslimler; başkasının işi olan sayılmaz (5350).
@@ -316,6 +316,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   const kartPayiDenetimi = refakat !== null && numarasizLotluKart(refakat)
     ? () => kartPayiniDenetle(db, refakat, { konumId: kaynak, statuId, kaliteDurumu: kalite }, binde(g.miktar)) : null;
   await kartPayiDenetimi?.();
+  await lotTasimasiniKilitle(db, { malzemeId, partiId, statuId, kalite, konumId: kaynak, uretimEmriId, miktar: binde(g.miktar) });
   await emriStoktanOnceKilitle(db, uretimEmriId);
   let acilan = null as AcilanKart | null;
   let bolunen = null as BolunenLot | null;
@@ -329,7 +330,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     const lotGonderimi = lotPartisi === null ? null : await lotGonderimiCoz(db, lotPartisi, { konumId: kaynak, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar) });
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (emriCozulur || uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId, konumId: kaynak, partiId, statuId, kalite, miktar: binde(g.miktar), uretimEmriId });
-    if (uretimEmriId !== null && planaSayilirMi(kalite)) await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar), { yerDegistirir: { ...veris, hedefKonumId: hedef } });
+    if (uretimEmriId !== null && planaSayilirMi(kalite)) await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar), { yerDegistirir: { ...veris, hedefKonumId: hedef, kisiId: k.id } });
     // Kilidi beklerken eksi başka teslimle kapanmış olabilir.
     if (kapaliEksisine && await eksiyeGider() === 'kapatmaz') throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     await kartPayiDenetimi?.();

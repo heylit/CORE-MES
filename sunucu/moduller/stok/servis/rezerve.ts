@@ -17,6 +17,7 @@ import {
   bolunmeAileleri,
   bolunmeAilesi,
   emirDurumlari,
+  emirleriStoktanOnceKilitle,
   emirNolari,
   emirlerinMusterileri,
   emrinBirlesmisKollari,
@@ -28,6 +29,7 @@ import {
   FIRMADAKI_AYRILAN,
   type MusteriKaplari,
   type RezerveSecimi,
+  ayirmadanDus,
   binde,
   bindenMetin,
   depoyaDonerMi,
@@ -47,10 +49,12 @@ import * as sorgular from '../sorgular.ts';
 import { sahibininEmirleri, sahibininIsineVer } from './musteri-mali.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
+import { islerinAilesi, kendiHamLotuMu, korunanHam } from './kendi-lotu.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { firmadakiHamlar } from './firmadaki-ham.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { hamBekleyenler } from './verilen.ts';
+import { hamKullanilir } from './ham-payi.ts';
 import { bakiyeDegistir, hareket, icAkista, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
 import { type KaynakSatiri, kapaliIsSiniri } from './kapali-is.ts';
 import { artandanAyrilmasin, artaniAsmasin } from './artan-kapisi.ts';
@@ -166,7 +170,7 @@ export async function emrinHakki(db: Db, malzemeId: number, statuId: number, ure
   const hak = pay < istenen ? pay : istenen;
   return hak > sinir ? hak : sinir;
 }
-type TasinanSatir = KaynakSatiri & { hedefKonumId: number };
+type TasinanSatir = KaynakSatiri & { hedefKonumId: number; kisiId: number };
 // Depo istasyonunda adım da işlenebilir (4685): işin orada bitmemiş adımı varsa malzeme depoya dönmüyor, o işe veriliyordur.
 async function depoyaDoner(db: Db, t: { konumId: number; hedefKonumId: number }, uretimEmriId: number | null): Promise<boolean> {
   const uclar = await sorgular.teslimUclari(db, [t.konumId, t.hedefKonumId]);
@@ -175,6 +179,36 @@ async function depoyaDoner(db: Db, t: { konumId: number; hedefKonumId: number },
   if (kaynak === undefined || hedef === undefined || !depoyaDonerMi(kaynak, hedef)) return false;
   const istasyonId = hedef.depoIstasyonu ? uclar.find((u) => u.konumId === t.hedefKonumId)!.istasyonId : null;
   return istasyonId === null || uretimEmriId === null || teslimAdimiBul(await teslimRotasi(db, uretimEmriId, false), null, istasyonId) === null;
+}
+// 5594: iş kendi lotunu alırken karşılığı kalmayan başka ayırmalar. Karşılıksız: bütün ayrılanlar ile açık işlerin korunan lotları serbest toplamı
+// aşıyorsa aşan kısım, en çok taşınan kadar. Firmadaki ve sevkiyat alanındaki parça ne toplamda ne ayrılanda sayılır.
+interface LotTasimasi { malzemeId: number; statuId: number | null; uretimEmriId: number | null; miktar: bigint; konumId: number; partiId: number | null; kalite: KaliteDurumu }
+async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: number }): Promise<{ uretimEmriId: number; miktar: bigint }[]> {
+  if (!hamKullanilir(t.kalite) || !await sorgular.serbestToplamdaMi(db, t.konumId)) return [];
+  const korunan = await korunanHam(db, t.malzemeId);
+  const firmada = await firmadakiHamlar(db, [t.malzemeId]);
+  const toplam = binde(await sorgular.statuToplami(db, t.malzemeId, null)) - firmada.toplam(t.malzemeId);
+  const rezerveler = await acikRezerveler(db, t.malzemeId, null);
+  const alanda = await sorgular.sevkiyatAlanindakiler(db, t.malzemeId, [...rezerveler.keys()]);
+  const ayrilanlar = [...rezerveler].map(([uretimEmriId, m]) => {
+    const disarida = firmada.isin(t.malzemeId, uretimEmriId) + binde(alanda.get(uretimEmriId) ?? '0');
+    return { uretimEmriId, miktar: m > disarida ? m - disarida : 0n };
+  });
+  const eksik = ayrilanlar.reduce((n, a) => n + a.miktar, korunan) - toplam;
+  if (eksik <= 0n) return [];
+  const { isi } = await islerinAilesi(db, [t.uretimEmriId, ...rezerveler.keys()]);
+  const ozetler = await uretimEmriOzetleri(db, [...rezerveler.keys()]);
+  const baskalari = ayrilanlar.filter((a) => isi(a.uretimEmriId) !== isi(t.uretimEmriId)).map((a) => ({ ...a, oncelik: ozetler.get(a.uretimEmriId)?.oncelik ?? 0, teslim: ozetler.get(a.uretimEmriId)?.teslim ?? null }));
+  return ayirmadanDus(baskalari.sort(ayirmaSirasi), eksik < t.miktar ? eksik : t.miktar).map(({ uretimEmriId, miktar }) => ({ uretimEmriId, miktar }));
+}
+// Ayrılanı düşecek işler, taşıyan işle birlikte, malzemenin ayırma kilidinden ve stok satırlarından önce kimlik sırasıyla kilitlenir; sayım da önce işi
+// kilitler. Kilitten sonra rezerveyiAsmasin yeniden okur.
+export async function lotTasimasiniKilitle(db: Db, t: LotTasimasi): Promise<void> {
+  const { uretimEmriId } = t;
+  if (uretimEmriId === null || t.statuId !== null || t.partiId === null) return;
+  if (await kullanilabilirStatu(db, t.malzemeId, null, uretimEmriId, t.miktar) >= t.miktar || !await kendiHamLotuMu(db, { ...t, uretimEmriId })) return;
+  const dusecekler = await karsiliksizAyirmalar(db, { ...t, uretimEmriId });
+  if (dusecekler.length > 0) await emirleriStoktanOnceKilitle(db, [uretimEmriId, ...dusecekler.map((d) => d.uretimEmriId)]);
 }
 // Rezerve, kaldırılmadıkça o emrindir: başka emre kullanım, teslim ya da emirsiz çıkış yalnız ayrılmamış kısımdan olur. Yer değiştiren
 // teslim (emirsiz) ayrılanı bozmaz; ayrılan konumdan bağımsızdır.
@@ -225,6 +259,18 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
     const sahibi = (await sorgular.partiBul(db, yer.partiId))?.uretimEmriId ?? null;
     return sahibi !== null && (sahibi === uretimEmriId || (await emrinBirlesmisKollari(db, uretimEmriId)).includes(sahibi));
   };
+  // 5594: başka işin ayrılanı işi kendi ham maddesinden etmez; karşılığı kalmayan ayırma düşer, o iş yeniden bekler. Hurda, karantina ve sevkiyata
+  // giden serbest toplamdan çıkar; orada bugünkü sınır durur.
+  if (kullanilabilir < miktar && yer !== undefined && statuId === null && uretimEmriId !== null && !await alandakiKendiLotuMu()
+    && await sorgular.serbestToplamdaMi(db, yer.hedefKonumId) && await kendiHamLotuMu(db, { malzemeId, partiId: yer.partiId, uretimEmriId })) {
+    const neden = `Malzeme ${(await emirNolari(db, [uretimEmriId])).get(uretimEmriId) ?? String(uretimEmriId)} için hazırlanmıştı`;
+    for (const d of await karsiliksizAyirmalar(db, { malzemeId, statuId, uretimEmriId, miktar, konumId: yer.konumId, partiId: yer.partiId, kalite: yer.kalite })) {
+      const kayit = { malzemeId, statuId, uretimEmriId: d.uretimEmriId, miktar: bindenMetin(d.miktar) };
+      await sorgular.rezerveAzalt(db, kayit);
+      await sorgular.rezerveKaydiYaz(db, { ...kayit, tur: 'kaldir', neden, kisiId: yer.kisiId });
+    }
+    return;
+  }
   if (kullanilabilir < miktar && !await kendiParcasiMi() && !await alandakiKendiLotuMu()) {
     const hal = statuId === null ? 'Serbest stokta' : 'Bu statüde';
     throw dogrulama(`${hal} ${uretimEmriId === null ? 'emirlere' : 'başka emirlere'} ayrılmamış ${bindenMetin(kullanilabilir)} var; fazlası rezerveli; rezerveyi Stok Merkezi'nde depo ya da müdür kaldırır.`, 'miktar');
@@ -256,13 +302,21 @@ export async function rezerveDegistir(db: Db, d: { malzemeId: number; statuId: n
   if (kes > 0n) await sorgular.rezerveAzalt(db, { ...r, miktar: bindenMetin(kes) });
 }
 
+// İşe serbest stoktan kendiliğinden ayrılabilecek ham madde: öteki açık işlerin korunan lotları dışında kalan. Koruma toplamdan önce okunur: arada
+// sayılan parça ayrılabileni fazla değil az gösterir.
+export async function ayrilabilirHam(db: Db, malzemeId: number, uretimEmriId: number, istenen: bigint): Promise<bigint> {
+  const korunan = await korunanHam(db, malzemeId, uretimEmriId);
+  const bos = await kullanilabilirStatu(db, malzemeId, null, null, istenen + korunan, { icin: uretimEmriId }) - korunan;
+  return bos > 0n ? bos : 0n;
+}
+
 // ---- Emir açılışında ve mal kabulde serbest stoktan ayırma (kullanıcı kararı 2026-10-15) ----------------------------------------
 // Emrin bekleyeni verilen.ts hamBekleyenler'dedir. Yalnız açılışta "Stoktan rezerve et" denen açık emir bekler.
 // Kabulde bekleyen, malzemenin ayırma kilidi alındıktan sonra okunur: aynı anda iki kabul aynı işe iki kez ayırmasın.
 async function serbesttenAyir(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number, istenen: bigint, neden: string, fis?: RezerveFisi): Promise<bigint> {
   if (!(await sahibininEmirleri(db, malzemeId, [uretimEmriId], true)).has(uretimEmriId)) return 0n;
   await sorgular.rezerveKilidi(db, malzemeId);
-  const bos = await kullanilabilirStatu(db, malzemeId, null, null, istenen, { icin: uretimEmriId });
+  const bos = await ayrilabilirHam(db, malzemeId, uretimEmriId, istenen);
   const miktar = bos < istenen ? bos : istenen;
   if (miktar <= 0n) return 0n;
   const belgeNo = fis === undefined ? null : await fis.no();
@@ -285,6 +339,9 @@ async function emreRezerveEt(db: Db, kisiId: number, uretimEmriId: number): Prom
     await serbesttenAyir(db, kisiId, uretimEmriId, malzemeId, l.get(uretimEmriId) ?? 0n, 'Emir açılışı');
   }
 }
+type Sirali = { uretimEmriId: number; oncelik: number; teslim: string | null };
+const ayirmaSirasi = (a: Sirali, b: Sirali): number => a.oncelik - b.oncelik
+  || (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.uretimEmriId - b.uretimEmriId;
 // Bekleyen emirler sırası: önce talepte seçilen emir, sonra öncelik (1 acil), termin (boş en sonda), açılış (kimlik sırası). Hariç: talepte
 // rezerve işareti kaldırılan emir bu sıraya girmez (4680); açılıştaki isteği durur, sonraki kabulde yine bekler.
 export async function bekleyenEmirler(db: Db, malzemeId: number, onde: ReadonlySet<number> = new Set(), haric: ReadonlySet<number> = new Set()): Promise<{ uretimEmriId: number; emirNo: string; bekleyen: bigint }[]> {
@@ -298,8 +355,7 @@ export async function bekleyenEmirler(db: Db, malzemeId: number, onde: ReadonlyS
     const bekleyen = bekleyenler?.get(e.id);
     if (bekleyen !== undefined && verilebilir.has(e.id)) adaylar.push({ uretimEmriId: e.id, emirNo: e.emirNo, bekleyen, oncelik: e.oncelik, teslim: e.teslim });
   }
-  return adaylar.sort((a, b) => Number(onde.has(b.uretimEmriId)) - Number(onde.has(a.uretimEmriId)) || a.oncelik - b.oncelik
-    || (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.uretimEmriId - b.uretimEmriId);
+  return adaylar.sort((a, b) => Number(onde.has(b.uretimEmriId)) - Number(onde.has(a.uretimEmriId)) || ayirmaSirasi(a, b));
 }
 export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: readonly number[], secim: RezerveSecimi = rezerveSecimi([]), fis?: RezerveFisi): Promise<void> {
   const malzemeler = [...new Set(malzemeIdler)].sort((a, b) => a - b);

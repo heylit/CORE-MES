@@ -31,7 +31,7 @@ import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartisiKarti } from '.
 import { serbestDenetle } from './teslim.ts';
 import { lotReddiniKaldir } from './lot-reddi.ts';
 import { birlesmeSahipEngeli, sahibiDevral } from './parti-sahibi.ts';
-import { adimBilgisi, adimGirdiPayi, kullanilabilirStatu, rezerveDegistir, rezerveyiAsmasin } from './uretim.ts';
+import { adimBilgisi, adimGirdiPayi, kullanilabilirStatu, lotTasimasiniKilitle, rezerveDegistir, rezerveyiAsmasin } from './uretim.ts';
 
 // 4620 D1: Stok Merkezi > Üretim lotları listesi. Sayfalama D6'da (birleştirme ve süzgeçle); şimdilik en yeni lotlar sınırla.
 export const URETIM_LOTLARI_SINIRI = 500;
@@ -177,6 +177,7 @@ export async function hammaddeLotuKarti(db: Db, v: { partiId: number | null; mal
 // bölünür, depodaki lot doğar. null: bugünkü numarasız kart yolu. Kilit için stok satırından önce çağrılan `verisHazirla` sonucu verilir.
 export type VerisHazirligi = { tur: 'lot'; lot: RefakatPartisiHam; partiId: number } | { tur: 'dogum' } | null;
 export async function verisHazirla(db: Db, kisiId: number, v: Veris): Promise<VerisHazirligi> {
+  await lotTasimasiniKilitle(db, v);
   await emriStoktanOnceKilitle(db, v.uretimEmriId);
   const lotId = await hammaddeLotuKarti(db, v);
   if (lotId !== null) {
