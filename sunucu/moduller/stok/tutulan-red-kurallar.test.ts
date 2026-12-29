@@ -42,6 +42,9 @@ describe('5383, 5565: uygunsuzluğun tuttuğu parçanın reddi (saf)', () => {
     assert.equal(al(3, 4, 5, 3, 0), 2, 'öteki neden çıkışla azalmaz');
     assert.equal(al(9, 8, -2, 0, 0), 8);
     assert.equal(al(5, 2, 3, 0, 0), 0);
+    const sinirli = (baskaSiniri: string | null, ayrilan = 0n): number => Number(kalkabilen({ reddin: '5', duran: '5', baska: '3', baskaSiniri }, ayrilan, 0n)) / 1000;
+    assert.deepEqual(['0', '2', '4', null].map((s) => sinirli(s)), [5, 3, 2, 2], '5597: yerin kırmızısı sonradan indiyse başka neden de iner');
+    assert.equal(sinirli('0', 1000n), 3, 'içinde kapanmış hurda varsa hangisinin gittiği bilinmez');
     const l = [{ partiId: 1, statuId: 10, miktar: 3000n }, { partiId: 1, statuId: 20, miktar: 2000n }, { partiId: 2, statuId: 10, miktar: 1000n }, { partiId: 1, statuId: 10, miktar: -500n }];
     assert.equal(buYerin(l, { partiId: 1, statuId: 10 }), 2500n, 'başka operasyonun ve başka lotun hurdası bu satırdan sayılmaz');
   });
