@@ -219,7 +219,7 @@ for (const bolum of BOLUMLER) describe(`stok: azaltılan sayımın dönen parça
       await say(a, 4, true);
       const sonuc = await Promise.allSettled([karar(a, 'onay'), say(a, -4, true)]);
       assert.equal(sonuc[0].status, 'fulfilled');
-      assert.deepEqual(await hal(e), sonuc[1].status === 'rejected' ? { 'istasyon serbest': 4, 'kabul sartli': 6 } : { 'kabul sartli': 10 });
+      assert.deepEqual(await hal(e), sonuc[1].status === 'rejected' ? { 'istasyon sartli': 4, 'kabul sartli': 6 } : { 'kabul sartli': 10 });
       await denge();
     });
     for (const sonra of ['hatalı', 'bölme'] as const) test(`karar beklerken sayılan parçadan sonra ${sonra}: azaltma şartlıya döner`, async () => {
