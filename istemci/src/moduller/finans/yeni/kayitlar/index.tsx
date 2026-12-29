@@ -83,8 +83,9 @@ export function Kayitlar({ finans, yetki }: EkranOzellikleri) {
             <table className="tc-tablo" aria-label="Kayıtlar">
               <thead>
                 <tr>
-                  <th scope="col">Tarih</th><th scope="col">Cari</th><th scope="col">Fatura no</th><th scope="col">Açıklama</th><th scope="col">Kategori</th>
-                  <th scope="col" className="tc-tablo-sag">Tutar (KDV dahil)</th><th scope="col">Durum</th><th scope="col">{KAYIT_IZI_BASLIGI}</th>
+                  {/* Tablette sığmayan sütunlar yana kayar; tutar ve durum kaydırmadan görünür. */}
+                  <th scope="col">Tarih</th><th scope="col">Cari</th><th scope="col" className="tc-tablo-sag">Tutar (KDV dahil)</th><th scope="col">Durum</th>
+                  <th scope="col">Fatura no</th><th scope="col">Açıklama</th><th scope="col">Kategori</th><th scope="col">{KAYIT_IZI_BASLIGI}</th>
                 </tr>
               </thead>
               <tbody>
@@ -102,14 +103,14 @@ export function Kayitlar({ finans, yetki }: EkranOzellikleri) {
                         >
                           <td className="tc-tablo-kirilmaz">{kisaTarih(t.date)}</td>
                           <td className="tc-fk-yazi">{yol ? <Link to={yol} onClick={(o) => o.stopPropagation()}>{t.party}</Link> : t.party}</td>
-                          <td className="mono tc-tablo-kirilmaz">{fno ?? YOK}</td>
-                          {/* Açıklamasız belgede motorun açıklaması numaranın kendisidir; yan yana iki kez yazılmaz. */}
-                          <td className="tc-fk-yazi">{t.desc === fno ? '' : t.desc ?? ''}</td>
-                          <td><Rozet ton="bilgi">{kategoriEtiketi(t)}</Rozet></td>
                           <td className="tc-tablo-sag mono tc-tablo-kirilmaz">
                             <span className={t.type === 'gelir' ? 'tc-fk-arti' : undefined}>{t.type === 'gider' ? '−' : '+'}{tl(Math.abs(isaretliTutar(t)))}</span>
                           </td>
                           <td><Rozet ton={d.ton}>{d.metin}</Rozet></td>
+                          <td className="mono tc-tablo-kirilmaz">{fno ?? YOK}</td>
+                          {/* Açıklamasız belgede motorun açıklaması numaranın kendisidir; yan yana iki kez yazılmaz. */}
+                          <td className="tc-fk-yazi">{t.desc === fno ? '' : t.desc ?? ''}</td>
+                          <td><Rozet ton="bilgi">{kategoriEtiketi(t)}</Rozet></td>
                           <td><KayitIziHucresi iz={kayitIzi(finans.V, t)} /></td>
                         </tr>
                       );
