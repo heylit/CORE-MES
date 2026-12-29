@@ -57,6 +57,7 @@ import {
   fasonHareketiOzeti,
   fasonIsEmirleri,
   fasonYoluOku,
+  firmadakiMuayeneler,
   firmadaYetmez,
   isEmriOzeti,
   isEmriOzetleri,
@@ -1576,6 +1577,7 @@ export async function fasonIsleri(db: Db, g: { konumId?: number | undefined; isE
   }
   const isler = (await fasonIsEmirleri(db)).filter((x) => uygun(x) && (x.gonderilen ?? 0) > 0);
   const durumlar = await emirDurumlari(db, isler.map((x) => x.uretimEmriId));
+  const muayeneler = await firmadakiMuayeneler(db, isler);
   const sonuc: FasonIsleriCevabi['isler'] = [];
   for (const x of isler) {
     if (!(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(x.uretimEmriId) ?? '')) continue;
@@ -1592,6 +1594,7 @@ export async function fasonIsleri(db: Db, g: { konumId?: number | undefined; isE
       donenKart: { malzemeId: plan.donenKart, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null }, statulu: plan.statulu,
       donusYolu: yol.kapanis === 'aktarim' ? 'aktarim' : yol.malKabul === 'adet-hasar' ? 'adet-hasar' : 'gkk', sonrakiFirma,
       ...(kontrolModeli === undefined ? {} : { kontrolModeli }), dogrudanSevkFirmasi,
+      ...(muayeneler.has(x.isEmriId) ? { muayene: muayeneler.get(x.isEmriId)! } : {}),
     });
   }
   return { isler: sonuc };

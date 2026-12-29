@@ -149,6 +149,7 @@ function Karar({ a, kapat, gec, bitti }: { a: MuayeneAyrintisi; bitti: PanelAkis
   const [sirada, siradaYaz] = useState(false);
   const komut = useMuayeneKomutu(m.isEmriId);
   const al = (k: keyof typeof g) => (e: { target: { value: string } }) => { gYaz((x) => ({ ...x, [k]: e.target.value })); };
+  const firmada = m.yer === 'firmada';
   const kabul = sayiOku(g.kabul), red = sayiOku(g.red), kalan = m.bekleyen - kabul - red;
   const eksik = m.istenen.filter((b) => !a.belgeler.some((d) => d.belgeTuru === b));
   const ihlal = kararIhlali({ ...g, kabul, red }, { bekleyen: m.bekleyen, disaridan, eksik, bugun: bugun() });
@@ -163,7 +164,7 @@ function Karar({ a, kapat, gec, bitti }: { a: MuayeneAyrintisi; bitti: PanelAkis
     } }, {
       onSuccess: (c) => {
         const bekler = c.ayrinti.satir.bekleyen;
-        const ileti = `${adimAdi(m)}: ${[kabul > 0 && `${String(kabul)} kabul`, red > 0 && `${String(red)} ret kalite kararına ayrıldı`, bekler > 0 && `${String(bekler)} adet bekler`].filter(Boolean).join(', ')}${c.uyari === null ? '' : `. ${c.uyari}`}`;
+        const ileti = `${adimAdi(m)}: ${[kabul > 0 && `${String(kabul)} kabul`, red > 0 && `${String(red)} ret ${firmada ? 'için uygunsuzluk açıldı' : 'kalite kararına ayrıldı'}`, bekler > 0 && `${String(bekler)} adet bekler`].filter(Boolean).join(', ')}${c.uyari === null ? '' : `. ${c.uyari}`}`;
         const ton = c.uyari === null ? 'tamam' : 'uyari';
         if (bitti !== undefined) { siradaYaz(true); void bitti({ ileti, ton, surer: bekler > 0 }).finally(() => { siradaYaz(false); tek.birak(); }); return; }
         tek.birak();
@@ -176,7 +177,7 @@ function Karar({ a, kapat, gec, bitti }: { a: MuayeneAyrintisi; bitti: PanelAkis
   };
   // Pencere açıkken biten muayenede yazılacak karar kalmaz.
   useEffect(() => { if (m.bitti) komut.reset(); }, [m.bitti]);
-  const ozet = ihlal ?? `${[kabul > 0 && `${String(kabul)} adet sonraki adıma geçer`, red > 0 && `${String(red)} adet kalite kararına ayrılır`, kalan > 0 && `${String(kalan)} adet muayene bekler`].filter(Boolean).join(', ')}.`;
+  const ozet = ihlal ?? `${[kabul > 0 && `${String(kabul)} adet ${firmada ? 'firmadan gelebilir' : 'sonraki adıma geçer'}`, red > 0 && `${String(red)} adet ${firmada ? 'için uygunsuzluk açılır, parça karantinada döner' : 'kalite kararına ayrılır'}`, kalan > 0 && `${String(kalan)} adet muayene bekler`].filter(Boolean).join(', ')}.`;
   return (
     <>
       <Pencere acik tur="yan" yaziSorusu={false} kapat={() => { if (!komut.isPending) cikis.kapat(); }} baslik={`${m.bitti ? 'Muayene kararları' : 'Muayene kararı'} · ${adimAdi(m)}`}

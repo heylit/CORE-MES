@@ -152,6 +152,8 @@ export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: ()
       const hizmet = hizmetler.length === 1 ? hizmetler[0] : hizmetler.find((x) => String(x.id) === f.hizmet);
       const is = (await api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(a.id)}`)).isler.find((x) => x.isEmriId === a.id);
       if (is === undefined) throw new Error('Fason işi firmada görünmüyor; dönüş yazılamadı.');
+      // Ret edilen parça ile hasarlı parça ayrı yazılır; bu formda tek "hurda" alanı vardır.
+      if ((is.muayene?.ret ?? 0) > 0 && n.hurda > 0) throw new Error(`Firmada muayenede ret edilmiş ${String(is.muayene!.ret)} parça var. Ret edilen ile hasarlı parça ayrı yazılır; dönüşü Mal kabul ekranından girin.`);
       const govde: MalKabulGovdesi = {
         tur: 'satin_alma',
         satirlar: [{

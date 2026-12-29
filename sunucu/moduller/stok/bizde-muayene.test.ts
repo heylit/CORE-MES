@@ -5,7 +5,7 @@ import type { KmGirisBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.
 import type { MuayeneAyrintisi, MuayeneSatiri } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
 import { BIZDE_MUAYENE_TERMINALDE, type TamMuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { emirAyar, emirBitir, emirDuraklat, emirSayim, hataliKarariVer, istasyonlarinAcikIsleri, planlanacakIsEmirleri, takipAdimlari } from '../uretim-emirleri/disari.ts';
+import { emirAyar, emirBitir, emirDuraklat, emirSayim, hataliKarariVer, istasyonlarinAcikIsleri, planlanacakIsEmirleri, smartesHareketi, takipAdimlari } from '../uretim-emirleri/disari.ts';
 import type { Cevap } from './elle-payi-ortak.test.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 
@@ -471,5 +471,55 @@ for (const lotlu of [false, true]) describe(`stok: bizdeki kaynağında muayene,
     assert.deepEqual(durumlar, [
       'KYM eski: yok, başladı, 20:calisiyor:-', 'başka kodlu eski: yok, başladı, 20:calisiyor:-', 'yeni: 8, reddetti, 20:tamam:13', 'işareti kaldırılmış: 8, reddetti, 20:tamam:13',
     ]);
+  });
+
+  type HataliKaydi = { id: number; adet: number };
+  const hataliKayitlari = (e: number): Promise<HataliKaydi[]> => o().sahip.sorgu('SELECT id, adet FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1 ORDER BY id', [e]);
+  const kaliteKarari = (id: number, kararAdi: 'kabul' | 'sartli_kabul' | 'hurda'): Promise<unknown> =>
+    t.tx((db) => hataliKarariVer(db, t.kim('yonetici'), id, { karar: kararAdi, not: 'ORN not', ncrKimlik: null }));
+  const urunAdedi = async (e: number): Promise<number> => t.toplam((await o().sahip.tek<{ m: number }>('SELECT malzeme_no AS m FROM uretim_emri WHERE id = $1', [e]))!.m);
+  for (const son of ['kabul', 'sartli_kabul', 'hurda'] as const) for (const sonAdim of [false, true]) test(`K24: hepsi iki kararda ret, önce ikinciye hurda, sonra birinciye ${son}${sonAdim ? ', muayene son operasyon' : ''}: ürün = adet eksi hurda, sahipsiz parça kalmaz`, async () => {
+    const { x, m } = await hazirla({ adimlar: [{ op: 10, ham: '5' }, { op: 20 }, ...(sonAdim ? [] : [{ op: 30 }])] });
+    await t.say(x.k.id, 13, 0, 10);
+    tamam(await karar(m, 0, 8));
+    tamam(await karar(m, 0, 5));
+    const [ilk, ikinci] = await hataliKayitlari(x.k.id);
+    await kaliteKarari(ikinci!.id, 'hurda');
+    await kaliteKarari(ilk!.id, son);
+    const kalan = son === 'hurda' ? 0 : 8;
+    if (kalan > 0 && !sonAdim) await t.say(x.k.id, kalan, 0, 30);
+    assert.equal(await urunAdedi(x.k.id), kalan);
+    assert.deepEqual(await t.stok(x.k.ham), {});
+  });
+
+  for (const [kucuk, kararli] of [[3, false], [5, false], [3, true], [5, true]] as const) test(`K25: 9 parçadan ${kucuk} ayrılır, ${kararli ? 'önce 2 kabul 1 ret' : 'karar yokken'}; kolda da ret: iş hurdalar düşülmüş adetle biter`, async () => {
+    const { x, m } = await hazirla({ adet: 9 });
+    await t.say(x.k.id, 9, 0, 10);
+    if (kararli) {
+      tamam(await karar(m, 2, 1));
+      await kaliteKarari((await hataliKayitlari(x.k.id))[0]!.id, 'hurda');
+    }
+    const kalan = kararli ? 6 : 9;
+    const kol = await t.kolAyir(x.k.id, 2, kucuk);
+    const km = await t.adimi(kol, 20);
+    assert.deepEqual([(await satir(m))?.bekleyen, (await satir(km))?.bekleyen], [kalan - kucuk, kucuk]);
+    tamam(await karar(km, kucuk - 1, 1));
+    await kaliteKarari((await hataliKayitlari(kol))[0]!.id, 'hurda');
+    tamam(await karar(m, kalan - kucuk, 0));
+    const son = kararli ? 7 : 8;
+    await t.say(x.k.id, son, 0, 30);
+    assert.deepEqual([await urunAdedi(x.k.id), await emir(x.k.id), await t.stok(x.k.ham)], [son, 'bitti', {}]);
+  });
+
+  test('K26: SmartES bizdeki muayeneyi başlatamaz; muayenede sayılan adet elle düzeltilemez, yolu iletide yazar', async () => {
+    const { x, m } = await hazirla();
+    await t.say(x.k.id, 13, 0, 10);
+    const an = new Date().toISOString(); // saat-serbest: hareket sunucu saatiyle aynı ana yazılır
+    await reddeder(t.yolla((db) => smartesHareketi(db, t.kim('operator').id, x.k.id, m, { tur: 'baslat', an }, 1)), BIZDE_MUAYENE_TERMINALDE);
+    tamam(await karar(m, 5, 0));
+    const sayim = (await o().sahip.tek<{ id: number }>("SELECT max(id)::int AS id FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam'", [m]))!.id;
+    const once = await adimlar(x);
+    ret(await istek('yonetici', 'POST', `/adimli-emirler/${x.k.id}/elle-duzeltme`, { sayimId: sayim, adet: 4, hurdaNedeniId: null, neden: 'ORN yanlış adet' }), 409, /Kalite Merkezi'nde kararı geri alıp yeniden yazın/);
+    assert.equal(await adimlar(x), once);
   });
 });

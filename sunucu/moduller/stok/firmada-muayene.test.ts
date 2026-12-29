@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import type { KmGirisBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { MuayeneAyrintisi, MuayeneSatiri } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
+import type { UretimAkisiCsvCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { EmrinMuayeneleriCevabi, MuayeneAyrintisi, MuayeneSatiri } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
+import type { FasonIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { TamMuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { isEmirleriniYenile, type IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
@@ -77,7 +79,7 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET miktar = 20 WHERE id = $1', [id]);
     return id;
   };
-  const donus = async (x: FasonIsi, adet: number, fasonIsi: { hasarAdet?: number; retAdet?: number } = {}, siparisSatirId?: number): Promise<Cevap<Ileti>> =>
+  const donus = async (x: FasonIsi, adet: number, fasonIsi: { hasarAdet?: number; retAdet?: number; dogrudanSevk?: boolean } = {}, siparisSatirId?: number): Promise<Cevap<Ileti>> =>
     t.donus(x, adet, { fasonIsi: { isEmriId: x.isEmriId, ...fasonIsi }, siparisSatirId: siparisSatirId ?? await siparis(x) });
   // Firmadaki parça, adet olarak: kalite durumuna göre.
   const firmada = async (x: FasonIsi): Promise<Record<string, number>> => Object.fromEntries((await o().sahip.sorgu<{ q: string; m: number }>(
@@ -115,6 +117,8 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     ret(await donus(x, 1), 409, /./);
     tamam(await karar(m, 7, 1));
     assert.deepEqual(await firmada(x), { red: 1, serbest: 7 });
+    const donecek = tamam(await istek<FasonIsleriCevabi>('yonetici', 'GET', `/stok/fason-isleri?isEmriId=${x.isEmriId}`)).isler[0];
+    assert.deepEqual(donecek?.muayene, { kabul: 7, ret: 1, bekleyen: 0 }, 'mal kabul formu saydığını buna göre sorar');
     const n = await ncr(m, 2);
     assert.deepEqual([n?.govde.miktar, n?.govde.mrb, n?.govde.durum], [1, 'Karar bekliyor', 'Açık']);
     assert.match(String(n?.govde.tanim), /Kaynağında muayenede ret: .* OP 30, 1 adet, neden .*Parça firmada/);
@@ -359,5 +363,65 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     await t.istasyonaAl(x);
     await t.say(x.k.id, 13, 0, 40);
     assert.equal(await emir(x), 'bitti');
+  });
+
+  test('F16: karar ve belgesi emri okuyana emrin sayfasında ve Kayıtlar listesinde görünür; belgeyi yalnız emri okuyan açar', async () => {
+    const { x, m } = await hazirla({ muayene: { belgeler: ['Muayene raporu'] } });
+    const gun = tesisGunu(Date.now()); // saat-serbest: sunucu da aynı gerçek günü okur
+    tamam(await istek('yonetici', 'POST', `/kaynakta-muayeneler/${m}/randevu`, { sonSira: 0, cagri: gun, an: `${gun}T23:30:00+03:00`, gelecek: 'ORN kişi', aciklama: null }));
+    await t.gidis(x, 13);
+    const pdf = Buffer.from(`%PDF-1.4\n% ORN ${randomUUID()}\n%%EOF\n`);
+    const ozeti = createHash('sha256').update(pdf).digest('hex');
+    tamam(await istek('yonetici', 'POST', `/dosyalar/${ozeti}/parca`, { sira: 0, toplam: 1, veri: pdf.toString('base64') }));
+    tamam(await istek('yonetici', 'POST', `/kaynakta-muayeneler/${m}/kararlar/1/belgeler`, { ozet: ozeti, dosyaAdi: 'ORN.pdf', belgeTuru: 'Muayene raporu' }));
+    const kok = `/adimli-emirler/${x.k.id}/kaynakta-muayeneler`;
+    // Başarılı cevap JSON değil dosyanın kendisidir.
+    const belge = (kim: string, emirId = x.k.id): Promise<number> => istek(kim, 'GET', `/adimli-emirler/${emirId}/kaynakta-muayeneler/${m}/1/${ozeti}/dosya`)
+      .then((c) => c.durum, (h: unknown) => { assert.match(String(h), /SyntaxError.*%PDF/s); return 200; });
+    assert.deepEqual(tamam(await istek<EmrinMuayeneleriCevabi>('planlama', 'GET', kok)).muayeneler[0]?.kararlar, []);
+    assert.equal(await belge('planlama'), 404, 'karar yazılmadan taslak belge okunmaz');
+    tamam(await karar(m, 9, 1));
+    const [mu] = tamam(await istek<EmrinMuayeneleriCevabi>('planlama', 'GET', kok)).muayeneler;
+    assert.deepEqual([mu?.satir.opNo, mu?.satir.kabul, mu?.satir.red, mu?.satir.bekleyen], [30, 9, 1, 3]);
+    assert.deepEqual(mu?.kararlar.map((k) => [k.kabul, k.red, k.muayeneEden, k.belgeler.map((b) => [b.belgeTuru, b.ozet])]), [[9, 1, 'ORN kişi', [['Muayene raporu', ozeti]]]]);
+    assert.equal(await belge('planlama'), 200);
+    assert.equal(await belge('planlama', x.k.id + 100_000), 404, 'belge kendi emrinden okunur');
+    for (const yol of [kok, `${kok}/${m}/1/${ozeti}/dosya`]) assert.equal((await istek('operator', 'GET', yol)).durum, 403);
+    const { satirlar } = tamam(await istek<UretimAkisiCsvCevabi>('yonetici', 'GET', `/akis/uretim-akisi/csv?emirId=${x.k.id}&aralik=tumu`));
+    const muayene = satirlar.filter((k) => /muayene/i.test(k.islem)).map((k) => [k.islem, k.adim?.opNo, k.neden, k.saglam]);
+    const okunan = gun.split('-').reverse().join('.');
+    assert.deepEqual(muayene, [
+      ['Kaynağında muayene kararı', 30, `9 kabul, 1 ret · ${okunan} · ORN kişi, ORN kuruluş`, null], ['Muayene randevusu', 30, `${okunan} 23:30 · ORN kişi`, null],
+    ]);
+  });
+
+  test('F17: firmadan firmaya: aktarım bu işte kapalıdır, doğrudan sevk ret edileni ikinci firmaya götürmez', async () => {
+    const ikinci = await t.firmaAc();
+    const { x, m } = await hazirla({ ikinciFason: ikinci });
+    await t.gidis(x, 13);
+    ret(await donus(x, 5, { dogrudanSevk: true }), 409, /./);
+    tamam(await karar(m, 5, 1));
+    ret(await istek('yonetici', 'POST', '/stok/fason-aktarimi', { isEmriId: x.isEmriId, saglamAdet: 5, hurdaAdet: 0 }), 409, /aktarımla kapanmaz/);
+    const y: FasonIsi = { ...x, firma: ikinci, isEmriId: await t.adimi(x.k.id, 40) };
+    tamam(await donus(x, 6, { retAdet: 1, dogrudanSevk: true }));
+    assert.deepEqual([await firmada(x), await firmada(y), await iceride(x)], [{ serbest: 7 }, { serbest: 5 }, { red: 1 }]);
+  });
+
+  // Lot akışı açıkken bölünen işin kolu ana işin lotunu istasyonda görmez, fasona gidemez (5500); muayeneden bağımsızdır.
+  if (!lotlu) test('F18: bölünen işte her partinin firmadaki muayenesi kendisinindir; kol katılınca iş kabul edilen toplamla biter', async () => {
+    const { x, m } = await hazirla();
+    const kol = await t.kolAyir(x.k.id, 2, 5, 40);
+    const y: FasonIsi = { k: { ...x.k, id: kol }, firma: x.firma, isEmriId: await t.adimi(kol, 20) };
+    const ym = await t.adimi(kol, 30);
+    await t.gidis(x, 8);
+    await t.gidis(y, 5);
+    assert.deepEqual([(await satir(m))?.bekleyen, (await satir(ym))?.bekleyen], [8, 5]);
+    tamam(await karar(ym, 4, 1));
+    assert.deepEqual([await ozet(m), await ozet(ym)], [[8, 0, 0], [0, 4, 1]]);
+    tamam(await donus(y, 5, { retAdet: 1 }));
+    tamam(await karar(m, 8, 0));
+    tamam(await donus(x, 8));
+    assert.deepEqual(await firmada(x), {});
+    assert.match(await adimlar(x), /30:tamam:8/);
   });
 });

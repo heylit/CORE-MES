@@ -1,12 +1,23 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import {
-  muayeneAdimParametresi, muayeneAyrintisiCevabi, muayeneGeriAlGovdesi, muayeneKararBelgesiGovdesi, muayeneKararBelgesiParametresi, muayeneKarariCevabi, muayeneKarariGovdesi,
+  emrinMuayeneBelgesiParametresi, emrinMuayeneleriCevabi, emrinMuayeneleriParametresi, muayeneAdimParametresi, muayeneAyrintisiCevabi, muayeneGeriAlGovdesi, muayeneKararBelgesiGovdesi, muayeneKararBelgesiParametresi, muayeneKarariCevabi, muayeneKarariGovdesi,
   muayeneKararParametresi, muayeneRandevuGovdesi, muayeneRandevuIptalGovdesi, muayeneYapilanCevabi, muayeneYapilanSorgusu,
 } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
-import { belgeBagla, belgeDosyasi, belgeKaldir, muayeneAyrintisi, muayeneKarariniGeriAl, muayeneKarariVer, randevuIptal, randevuVer, yapilanMuayeneler } from './servis.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI } from '../kurallar.ts';
+import { belgeBagla, belgeDosyasi, belgeKaldir, emrinMuayeneBelgesi, emrinMuayeneleri, muayeneAyrintisi, muayeneKarariniGeriAl, muayeneKarariVer, randevuIptal, randevuVer, yapilanMuayeneler } from './servis.ts';
 
 const YETKI = 'kalite-merkezi.onayla';
+// Emrin adımlarını okuyan herkes; eski düzenin muayene belgeleriyle aynı yetki.
+const OKUMA = { biri: ADIM_DURUMU_OKUMA_ISLEMLERI } as const;
 export const kaynaktaMuayeneUclari = [
+  uc({
+    yontem: 'GET', yol: '/adimli-emirler/:id/kaynakta-muayeneler', yetki: OKUMA, parametre: emrinMuayeneleriParametresi, cevap: emrinMuayeneleriCevabi,
+    isle: ({ db, kullanici, parametre }) => emrinMuayeneleri(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'GET', yol: '/adimli-emirler/:id/kaynakta-muayeneler/:isEmriId/:kararNo/:ozet/dosya', yetki: OKUMA, parametre: emrinMuayeneBelgesiParametresi, cevap: ikiliCevap,
+    isle: ({ db, kullanici, parametre }) => emrinMuayeneBelgesi(db, kullanici, parametre),
+  }),
   uc({
     yontem: 'GET', yol: '/kaynakta-muayeneler/yapilan', yetki: YETKI, sorgu: muayeneYapilanSorgusu, cevap: muayeneYapilanCevabi,
     isle: async ({ db, kullanici, sorgu }) => ({ satirlar: await yapilanMuayeneler(db, kullanici, sorgu) }),

@@ -134,6 +134,20 @@ describe('5526 kaynağında muayene', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Kabul').value).toBe('6');
   });
 
+  it('firmadaki karar: kabul firmadan gelebilir, ret için uygunsuzluk açılır; sonraki adıma geçtiği söylenmez', async () => {
+    ac({ yer: 'firmada', yerAdi: 'Deneme Fason', istenen: [], randevu: RANDEVU });
+    fireEvent.click((await liste()).getByRole('button', { name: 'Karar ver' }));
+    await screen.findByLabelText('Kabul');
+    yaz('Muayene eden kişi', 'Deneme Kişi');
+    yaz('Kuruluş', 'Deneme Kuruluş');
+    yaz('Kabul', '5');
+    yaz('Ret', '1');
+    yaz('Ret nedeni', 'ORN-H');
+    expect(screen.getByText('5 adet firmadan gelebilir, 1 adet için uygunsuzluk açılır, parça karantinada döner, 2 adet muayene bekler.')).toBeTruthy();
+    fireEvent.click(dugme('Kararı yaz'));
+    expect(await screen.findByText(/5 kabul, 1 ret için uygunsuzluk açıldı/)).toBeTruthy();
+  });
+
   it('önceki karar nedeniyle geri alınır; bizim kalitede randevu istenmeden karar açılır ve kişi oturumdan gelir', async () => {
     const s = ac({ yapan: 'kalite' });
     fireEvent.click((await liste()).getByRole('button', { name: 'Karar ver' }));

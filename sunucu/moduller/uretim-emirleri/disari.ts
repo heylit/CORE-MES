@@ -1269,7 +1269,7 @@ export {
 export { acikMuayeneListesi } from './kaynakta-muayene/servis.ts';
 // 5526: firmada ret edilen parçanın stok ve uygunsuzluk yolu (kablolama) ile uygunsuzluğu kapanınca muayeneye dönüşü.
 export { firmadaRetCozucusuKaydet, type FirmadaRetIslemi } from './kaynakta-muayene/ret-cozucusu.ts';
-export { muayeneninFasonAdimi, muayeneRetiSerbest } from './kaynakta-muayene/firmada.ts';
+export { firmadakiMuayeneler, muayeneninFasonAdimi, muayeneRetiSerbest } from './kaynakta-muayene/firmada.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
 export const fasonIsEmirleri = isEmri.fasonIsEmirleri;
 // 3703, 4697: adımın öncülü var mı ve bitmemiş fason adımı mı (Arkon terminalinin mal kabul adımı türü ve etiket penceresi); yetki denetlemez.

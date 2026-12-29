@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DurumKutusu, Dugme, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { EmrinMuayeneleri } from '../../../uretim-emirleri/disari.ts';
 import { trd, YOK } from '../bicim.ts';
 import { Ekler } from '../Ekler.tsx';
 import { KayitListesi } from '../KayitListesi.tsx';
@@ -84,6 +85,7 @@ function EmirSayfasi({ veri, yetki, emir, geri, git }: {
           ? 'Bu emre bağlı lot, muayene ya da NCR yok. Ölçümler "Ölçüm gir" ile resmin üstünde girilir.'
           : 'Bu numaraya bağlı lot, muayene veya NCR yok. Kayıtlarda "İş emri / sipariş" alanına bu numarayı yazın.'}
       />
+      <EmrinMuayeneleri emirId={uretimEmriId} cerceve={(icerik) => <section aria-label="Kaynağında muayene"><h3 className="tc-km2-bolum">Kaynağında muayene</h3>{icerik}</section>} />
       <div className="tc-km2-ekler">
         <Ekler
           veri={veri} yetki={yetki} kol="emir" kimlik={emir._id} eskiKimlikler={emir.eskiKimlikler} no={emir.no} parcaNo={emir.parcaNo}

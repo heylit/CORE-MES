@@ -24,6 +24,7 @@ export const anahtarlar = {
   siradakiFason: (id: number) => ['uretim-emirleri', 'siradaki-fason', id] as const,
   muayeneBelgeleri: (id: number, isEmriId: number) => ['uretim-emirleri', 'muayene-belgeleri', id, isEmriId] as const,
   kaynaktaMuayene: (isEmriId: number) => ['uretim-emirleri', 'kaynakta-muayene', isEmriId] as const,
+  emrinMuayeneleri: (emirId: number) => ['uretim-emirleri', 'emrin-muayeneleri', emirId] as const,
   yapilanMuayeneler: (baslangic: string, bitis: string) => ['uretim-emirleri', 'kaynakta-muayene', 'yapilan', baslangic, bitis] as const,
   kapanislar: (asama: KapanisAsamasi | '', ara: string, sayfa: number, onay: KapanisOnayi | null = null, sira: Siralama | null = null) =>
     ['uretim-emirleri', 'kapanislar', asama, ara, sayfa, onay, sira] as const,

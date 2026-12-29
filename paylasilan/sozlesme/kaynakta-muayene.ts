@@ -45,6 +45,12 @@ export const muayeneAyrintisiCevabi = z.object({
 });
 export type MuayeneAyrintisi = z.output<typeof muayeneAyrintisiCevabi>;
 
+// Emrin sayfasında, Kalite Merkezi'nin iş emri sayfasında ve sevkte okunan kararlar ile belgeleri; yazılacak kararın taslağı burada yoktur.
+export const emrinMuayeneleriParametresi = z.object({ id: yolKimligi });
+export const emrinMuayeneBelgesiParametresi = z.object({ id: yolKimligi, isEmriId: yolKimligi, kararNo: yolKimligi, ozet: dosyaOzeti });
+export const emrinMuayeneleriCevabi = z.object({ muayeneler: z.array(z.object({ satir: muayeneSatiriSemasi, kararlar: z.array(muayeneKararSatiriSemasi) })) });
+export type EmrinMuayeneleriCevabi = z.output<typeof emrinMuayeneleriCevabi>;
+
 export const muayeneKarariGovdesi = z.object({
   // Ekranda görülen bekleyen ve karar numarası: arada başkası karar yazdıysa ya da parça geldiyse karar reddedilir.
   bekleyen: adet, kararNo: KIMLIK, kabul: adet, red: adet,

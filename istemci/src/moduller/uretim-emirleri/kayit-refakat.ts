@@ -31,6 +31,8 @@ export interface KayitAsamasi {
   satirlar: readonly UretimAkisiSatiri[];
 }
 
+// 5526: firmadaki kaynağında muayenede sayım yoktur; adedi karar yazar.
+const muayeneKarari = (s: UretimAkisiSatiri): boolean => /^mk\d/.test(s.id);
 const an = (z: string): number => Date.parse(z);
 
 // Aynı anda yazılan satırlarda sebep önce gelir: sayım, kararı, stok sarfı, bitiş. Sunucunun aynı andaki sırası kaynağa göredir, sebebi bilmez.
@@ -127,7 +129,7 @@ export function kayitAsamalari(gelen: readonly UretimAkisiSatiri[], rota: readon
       bas: a.bas, bit: a.bit, suruyor: a.bas !== null && a.bit === null && b.durum !== 'iptal',
       birlikte: a.bas !== null && onceki !== undefined && (onceki.bit === null || an(a.bas) < an(onceki.bit)),
       // Hiç üretim görmemiş operasyonda adet yoktur; sıfır uydurulmaz.
-      saglam: a.bas === null ? null : b.saglam ?? saglamToplami(sayilan),
+      saglam: a.bas === null && !satirlari.some(muayeneKarari) ? null : b.saglam ?? saglamToplami(sayilan),
       sonradan: b.sonradan ?? null,
       hurda: a.bas === null ? null : sayilan.reduce((t, s) => t + (s.hurda ?? 0), 0),
       bekleyen: satirlari.reduce((t, s) => t + (s.bekleyenAdet ?? 0), 0) || null,

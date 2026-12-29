@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  MuayeneAyrintisi, MuayeneKararBelgesiGovdesi, MuayeneKarariCevabi, MuayeneKarariGovdesi, MuayeneRandevuGovdesi, MuayeneYapilanSatiri,
+  EmrinMuayeneleriCevabi, MuayeneAyrintisi, MuayeneKararBelgesiGovdesi, MuayeneKarariCevabi, MuayeneKarariGovdesi, MuayeneRandevuGovdesi, MuayeneYapilanSatiri,
 } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -13,6 +13,12 @@ export const kararBelgesiAdresi = (isEmriId: number, kararNo: number, ozet: stri
 
 export const useKaynaktaMuayene = (isEmriId: number) => useQuery({
   queryKey: anahtarlar.kaynaktaMuayene(isEmriId), queryFn: () => api.get<MuayeneAyrintisi>(kok(isEmriId)),
+});
+const emirKoku = (emirId: number): string => `/adimli-emirler/${String(emirId)}/kaynakta-muayeneler`;
+export const emirBelgesiAdresi = (emirId: number, isEmriId: number, kararNo: number, ozet: string): string =>
+  `/api${emirKoku(emirId)}/${String(isEmriId)}/${String(kararNo)}/${encodeURIComponent(ozet)}/dosya`;
+export const useEmrinMuayeneleri = (emirId: number, etkin = true) => useQuery({
+  queryKey: anahtarlar.emrinMuayeneleri(emirId), queryFn: () => api.get<EmrinMuayeneleriCevabi>(emirKoku(emirId)), enabled: etkin && emirId > 0,
 });
 export const useYapilanMuayeneler = (baslangic: string, bitis: string, etkin: boolean) => useQuery({
   queryKey: anahtarlar.yapilanMuayeneler(baslangic, bitis), enabled: etkin,

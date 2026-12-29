@@ -768,6 +768,8 @@ export const fasonIsleriCevabi = z.object({
     kontrolModeli: z.enum(KONTROL_MODELLERI).optional(),
     // 4298 (madde 9): ardılı GKK olmayan dönüş sonraki fasonun firmasına doğrudan sevk edilebiliyorsa o firma; değilse boş.
     dogrudanSevkFirmasi: z.string().nullable().optional(),
+    // 5526: rotada firmada kaynağında muayene varsa firmada duran kabul edilmiş, ret edilmiş ve kararı beklenen adet; yoksa boş.
+    muayene: z.object({ kabul: z.number().int(), ret: z.number().int(), bekleyen: z.number().int() }).optional(),
   })),
 });
 export type FasonIsleriCevabi = z.output<typeof fasonIsleriCevabi>;

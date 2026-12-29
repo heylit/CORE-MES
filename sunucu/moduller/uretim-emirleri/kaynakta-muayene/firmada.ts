@@ -10,7 +10,7 @@ import { acikEmirIhlali, adetOnculleri, muayeneOnaySonucu } from '../kurallar.ts
 import { stokUzlastir } from '../sayim-olayi.ts';
 import * as s from '../sorgular.ts';
 import type { IsEmriSatiri } from '../sorgular.ts';
-import { firmaMuayeneHesabi } from './hesap.ts';
+import { firmaMuayeneHesabi, firmaMuayeneHesaplari } from './hesap.ts';
 import { FASON_YOK, GERI_PARCA_DONDU, GERI_UYGUNSUZLUK } from './kurallar.ts';
 import { firmadaRetIsle } from './ret-cozucusu.ts';
 import * as q from './sorgular.ts';
@@ -28,6 +28,18 @@ export async function muayeneninFasonAdimi(db: Db, muayeneIsEmriId: number, kara
   if (kararNo !== undefined && (await q.kararlar(db, [muayeneIsEmriId])).find((k) => k.kararNo === kararNo)?.geriNeden !== null) return null;
   const adim = await s.isEmriBul(db, muayeneIsEmriId);
   return adim === null ? null : muayeneninFasonu(await s.isEmirleriGetir(db, [adim.uretimEmriId]), adim)?.id ?? null;
+}
+
+// Mal kabulde sayılacak: fason adımı -> firmada duran kabul edilmiş, ret edilmiş ve kararı beklenen adet. Yalnız rotada tanımlı muayenesi olan fason.
+export async function firmadakiMuayeneler(db: Db, fasonlar: readonly { isEmriId: number; uretimEmriId: number }[]): Promise<Map<number, { kabul: number; ret: number; bekleyen: number }>> {
+  const adimlar = fasonlar.length === 0 ? [] : await s.isEmirleriGetir(db, [...new Set(fasonlar.map((f) => f.uretimEmriId))]);
+  const ciftler = fasonlar.flatMap(({ isEmriId, uretimEmriId }) => {
+    const emrin = adimlar.filter((i) => i.uretimEmriId === uretimEmriId);
+    const muayene = emrin.find((i) => i.muayene?.yer === 'firmada' && muayeneninFasonu(emrin, i)?.id === isEmriId);
+    return muayene === undefined ? [] : [{ muayene, fasonId: isEmriId }];
+  });
+  const hesaplar = await firmaMuayeneHesaplari(db, ciftler);
+  return new Map(ciftler.map((c) => { const h = hesaplar.get(c.muayene.id)!; return [c.fasonId, { kabul: Math.max(0, h.onayli), ret: Math.max(0, h.ret), bekleyen: h.bekleyen }]; }));
 }
 
 // Ret önce yazılır: firmadaki stok kırmızı olamıyorsa karar da yazılmaz.

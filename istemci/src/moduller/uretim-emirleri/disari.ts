@@ -32,6 +32,7 @@ export type { AdimTablosuYuvasi, EklemeYuvasi, TabloSatiri } from './AdimTablosu
 export { MuayeneBelgeleri, useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
 // 5526: rotada tanımlı kaynağında muayenenin ayrıntısı, komutları ve karara bağlı belgeleri; pencereleri Kalite Merkezi çizer.
 export { KararBelgeleri } from './KararBelgeleri.tsx';
+export { EmrinMuayeneleri } from './EmrinMuayeneleri.tsx';
 export { useKaynaktaMuayene, useMuayeneKomutu, useYapilanMuayeneler } from './kaynakta-muayene.ts';
 // 3968 a: Üretim Terminali ayarı (Arkon Ayarlar) ve terminalin başlatmadan önceki talimat onayı.
 export { TALIMAT_OKUNDU_MADDESI, TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from './talimat-onayi.ts';

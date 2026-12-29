@@ -4,7 +4,7 @@ import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { haberTarihi, MUAYENE_BELGE_ADLARI, muayeneTanimiTam, type TamMuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import type {
-  MuayeneAyrintisi, MuayeneKarari, MuayeneKararBelgesiGovdesi, MuayeneKarariCevabi, MuayeneRandevusu, MuayeneSatiri, MuayeneYapilanSatiri,
+  EmrinMuayeneleriCevabi, MuayeneAyrintisi, MuayeneKarari, MuayeneKararBelgesiGovdesi, MuayeneKarariCevabi, MuayeneRandevusu, MuayeneSatiri, MuayeneYapilanSatiri,
 } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimSatiri } from '../../dosya/disari.ts';
@@ -155,19 +155,40 @@ const kararCevir = (k: q.MuayeneKararKaydi, kisiler: ReadonlyMap<number, string>
   geriAlma: k.geriNeden === null || k.geriZaman === null ? null : { neden: k.geriNeden, yazan: k.geriKisiId === null ? null : (kisiler.get(k.geriKisiId) ?? null), zaman: k.geriZaman },
 });
 
+const kararSatirlari = async (db: Db, kararlar: readonly q.MuayeneKararKaydi[]): Promise<MuayeneAyrintisi['kararlar']> => {
+  const kisiler = await yazanAdlari(db, kararlar);
+  const satirlar: MuayeneAyrintisi['kararlar'] = [];
+  for (const k of kararlar) satirlar.push({ ...kararCevir(k, kisiler), belgeler: await belgeTutamagi.bagliDosyalar(db, belgeKaydi(k.isEmriId, k.kararNo)) });
+  return satirlar;
+};
+// Emri okuyanın gördüğü kararlar: yetkiyi uç denetler, iş merkezine kapalı istasyonun muayenesi gelmez.
+export async function emrinMuayeneleri(db: Db, kullanici: Kullanici, emirId: number): Promise<EmrinMuayeneleriCevabi> {
+  const adimlar = (await s.isEmirleriGetir(db, [emirId])).filter((i) => i.durum !== 'iptal' && muayeneTanimiTam(i.muayene));
+  if (adimlar.length === 0) return { muayeneler: [] };
+  const satirlar = await satirlariKur(db, await gorulenAdimlar(db, kullanici.id, adimlar));
+  const kararlar = grupla(await q.kararlar(db, satirlar.map((x) => x.isEmriId)));
+  const muayeneler: EmrinMuayeneleriCevabi['muayeneler'] = [];
+  for (const satir of satirlar) muayeneler.push({ satir, kararlar: await kararSatirlari(db, kararlar.get(satir.isEmriId) ?? []) });
+  return { muayeneler };
+}
+export async function emrinMuayeneBelgesi(db: Db, kullanici: Kullanici, a: { id: number; isEmriId: number; kararNo: number; ozet: string }) {
+  const gorulen = await gorulenAdimlar(db, kullanici.id, [{ id: a.isEmriId, uretimEmriId: a.id }]);
+  const yazilmis = gorulen.length > 0 && (await q.kararlar(db, [a.isEmriId])).some((k) => k.kararNo === a.kararNo);
+  const akis = yazilmis ? await belgeTutamagi.dosyaAkisi(db, belgeKaydi(a.isEmriId, a.kararNo), a.ozet) : null;
+  if (akis === null) throw bulunamadi('Belge bulunamadı.');
+  return akis;
+}
+
 export async function muayeneAyrintisi(db: Db, kullanici: Kullanici, isEmriId: number): Promise<MuayeneAyrintisi> {
   const b = await baglamOku(db, kullanici, isEmriId, false);
   const [satir] = await satirlariKur(db, [b]);
   if (satir === undefined) throw bulunamadi(IS_EMRI_YOK);
   const kararlar = await q.kararlar(db, [isEmriId]);
-  const kisiler = await yazanAdlari(db, kararlar);
   const randevular = await q.randevular(db, [isEmriId]);
   const randevuYazanlari = await kisiAdlari(db, randevular.map((r) => r.kisiId));
   const kararNo = siradakiKararNo(kararlar);
-  const satirlar: MuayeneAyrintisi['kararlar'] = [];
-  for (const k of kararlar) satirlar.push({ ...kararCevir(k, kisiler), belgeler: await belgeTutamagi.bagliDosyalar(db, belgeKaydi(isEmriId, k.kararNo)) });
   return {
-    satir, kararNo, belgeler: await belgeTutamagi.bagliDosyalar(db, belgeKaydi(isEmriId, kararNo)), kararlar: satirlar,
+    satir, kararNo, belgeler: await belgeTutamagi.bagliDosyalar(db, belgeKaydi(isEmriId, kararNo)), kararlar: await kararSatirlari(db, kararlar),
     randevular: randevular.map((r) => randevuCevir(r, randevuYazanlari)),
     nedenler: (await hurdaNedenleriniListele(db, { yalnizAktif: true })).filter((n) => !SABIT_HURDA_KODLARI.includes(n.kod)).map((n) => ({ kod: n.kod, ad: n.ad })),
   };
