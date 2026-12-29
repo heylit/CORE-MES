@@ -239,6 +239,7 @@ export async function sayiminLotu(
   return c.lot(db, {
     emir, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: operatorTerminalSayimiMi(db),
     ...(eksi === undefined || isEmriId === null ? {} : { yeten: (adaylar) => yetenLot(db, { uretimEmriId: emirId, isEmriId, tur: eksi.tur, fark: eksi.fark }, adaylar) }),
+    ...(eksi === undefined || eksi.isEmriId === null || eksi.fark <= 0 ? {} : { artan: { isEmriId: eksi.isEmriId } }),
   });
 }
 // Seçilen lotun sınırı. Lotu kendiliğinden seçilen ve hiçbir lotu yetmeyen sayım durmaz: SmartES'in senkronu takılmasın, iz seçilen lotu yazar.

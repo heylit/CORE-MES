@@ -855,7 +855,7 @@ const DONEN_SQL = (emir: string, kollar = "'{}'::int[]"): string =>
      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))`;
 export const uretimGirdiKaynaklari = (
   db: Db, malzemeId: number, statuId: number | null, istasyonKonumId: number, uretimEmriId: number | null, digerIstasyonlar = false, tumKalite = false,
-  kollar: readonly number[] = [],
+  kollar: readonly number[] = [], besleyenler: readonly number[] = [],
 ): Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }[]> =>
   db.sorgu(
     `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", ${DONEN_SQL('$5::int', '$7::int[]')} AS donen, b.kalite_durumu AS "kaliteDurumu",
@@ -863,12 +863,13 @@ export const uretimGirdiKaynaklari = (
                                   AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND (b.kalite_durumu = 'serbest' OR ($6 AND b.konum_id = $3)) AND b.miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')}
-        AND ($5::int IS NULL OR p.uretim_emri_id IS NULL OR p.uretim_emri_id = $5 OR p.uretim_emri_id = ANY($7::int[]))
+        AND ($5::int IS NULL OR p.uretim_emri_id IS NULL OR p.uretim_emri_id = $5 OR p.uretim_emri_id = ANY($7::int[])
+             OR (b.kalite_durumu = 'serbest' AND p.uretim_emri_id = ANY($8::int[])))
         AND (b.konum_id = $3 OR ($2::int IS NULL AND k.tur NOT IN ('istasyon', 'uretim_cikisi', 'fason', 'yolda', ${AYRILMIS_SQL}))
              OR ($2::int IS NOT NULL AND k.tur = 'kabul') OR ($4 AND k.tur IN ('istasyon', 'uretim_cikisi'))
              OR ($4 AND $2::int IS NOT NULL AND k.tur IN (${DEPO_YERI_SQL})))
       ORDER BY (b.konum_id = $3) DESC, (p.uretim_emri_id IS NOT NULL AND (p.uretim_emri_id = $5 OR p.uretim_emri_id = ANY($7::int[]))) DESC, b.ilk_giris, (b.kalite_durumu = 'red'), b.id`,
-    [malzemeId, statuId, istasyonKonumId, digerIstasyonlar, uretimEmriId, tumKalite, kollar]);
+    [malzemeId, statuId, istasyonKonumId, digerIstasyonlar, uretimEmriId, tumKalite, kollar, besleyenler]);
 // 4620 D7c: kolda kalite kararının üst lot kartı; yalnız kartın partileri, istasyonda, her kalitede (hurda payı gibi). Emir süzgeci yok:
 // çağıran kartı denetler (sayimKarti ustLotu).
 export const kartPartiKaynaklari = (db: Db, malzemeId: number, statuId: number | null, konumId: number, partiler: readonly number[]):
@@ -1578,7 +1579,7 @@ export const saltOkunurMu = async (db: Db): Promise<boolean> =>
 // okuma uretimGirdiKaynaklari ve istekleriKoktan'ın toplu biçimidir: kural ve sıra aynıdır, istek tek sorgudur. Anahtarın kolları
 // (birleşmiş kol emirleri) satır sırasıyla eşlenik iki diziyle gider: dizi içinde dizi parametresi yoktur.
 // istasyonKonumId: anahtarın kendi istasyonu (birçok istasyonu birden soran çağıran); verilmezse çağrınınki. yalnizIstasyon: depodaki satır gelmez.
-export interface GirdiKaynagiAnahtari { malzemeId: number; statuId: number | null; uretimEmriId: number | null; kollar?: readonly number[]; istasyonKonumId?: number }
+export interface GirdiKaynagiAnahtari { malzemeId: number; statuId: number | null; uretimEmriId: number | null; kollar?: readonly number[]; besleyenler?: readonly number[]; istasyonKonumId?: number }
 const TOPLU_KOLLAR = 'ARRAY(SELECT u.k FROM unnest($6::int[], $7::int[]) AS u(s, k) WHERE u.s = c.sira)';
 export const uretimGirdiKaynaklariToplu = async (
   db: Db, anahtarlar: readonly GirdiKaynagiAnahtari[], istasyonKonumId: number, digerIstasyonlar = false, yalnizIstasyon = false,
@@ -1592,7 +1593,8 @@ export const uretimGirdiKaynaklariToplu = async (
                                       AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
            FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
           WHERE b.malzeme_id = c.malzeme_id AND b.statu_id IS NOT DISTINCT FROM c.statu_id AND b.kalite_durumu = 'serbest' AND b.miktar > 0
-            AND (c.emir_id IS NULL OR p.uretim_emri_id IS NULL OR p.uretim_emri_id = c.emir_id OR p.uretim_emri_id = ANY(${TOPLU_KOLLAR}))
+            AND (c.emir_id IS NULL OR p.uretim_emri_id IS NULL OR p.uretim_emri_id = c.emir_id OR p.uretim_emri_id = ANY(${TOPLU_KOLLAR})
+                 OR EXISTS (SELECT 1 FROM unnest($9::int[], $10::int[]) AS u(s, k) WHERE u.s = c.sira AND u.k = p.uretim_emri_id))
             AND (NOT $8::boolean OR b.konum_id = c.istasyon_konum_id)
             AND (b.konum_id = c.istasyon_konum_id OR (c.statu_id IS NULL AND k.tur NOT IN ('istasyon', 'uretim_cikisi', 'fason', 'yolda', ${AYRILMIS_SQL}))
                  OR (c.statu_id IS NOT NULL AND k.tur = 'kabul') OR ($5 AND k.tur IN ('istasyon', 'uretim_cikisi'))
@@ -1601,7 +1603,8 @@ export const uretimGirdiKaynaklariToplu = async (
       ORDER BY c.sira`,
     [anahtarlar.map((a) => a.malzemeId), anahtarlar.map((a) => a.statuId), anahtarlar.map((a) => a.uretimEmriId),
       anahtarlar.map((a) => a.istasyonKonumId ?? istasyonKonumId), digerIstasyonlar,
-      anahtarlar.flatMap((a, n) => (a.kollar ?? []).map(() => n + 1)), anahtarlar.flatMap((a) => a.kollar ?? []), yalnizIstasyon]);
+      anahtarlar.flatMap((a, n) => (a.kollar ?? []).map(() => n + 1)), anahtarlar.flatMap((a) => a.kollar ?? []), yalnizIstasyon,
+      anahtarlar.flatMap((a, n) => (a.besleyenler ?? []).map(() => n + 1)), anahtarlar.flatMap((a) => a.besleyenler ?? [])]);
   const l = anahtarlar.map((): { konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }[] => []);
   for (const { sira, ...x } of satirlar) l[sira - 1]!.push(x);
   return l;

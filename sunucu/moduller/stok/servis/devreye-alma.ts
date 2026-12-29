@@ -11,6 +11,7 @@ import {
 import { binde, bindenMetin, birikimliMiktar, elleSarfMahsubu, type GelenOrani, sktGecmisMi } from '../kurallar.ts';
 import { devreyeGonderiminiKapat, devreyeLogoUyarilari } from '../devreye-fisi.ts';
 import * as sorgular from '../sorgular.ts';
+import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
 import { birlesenDallar, fasonYariParcasi } from './dis-akis.ts';
 import { firesizIhtiyac } from './elle-payi.ts';
@@ -61,7 +62,7 @@ export interface GirdiAdayi extends KaynakAdayi { duran: bigint; partiEmriId: nu
 // Kullanılabilir adaylar (tüketim sırasıyla); son kullanma tarihi geçmiş lot müdür onayı ister, önerilmez. Başka bitmiş işin
 // artanı da onay ister (4985): satırda o kadarı aday değildir.
 export async function girdiAdaylari(db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; uretimEmriId: number; heryer: boolean; gecmisler?: true }): Promise<GirdiAdayi[]> {
-  const l = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, g.konumId, g.uretimEmriId, g.heryer);
+  const l = await uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, g.konumId, g.uretimEmriId, g.heryer);
   const { partiler } = await sorgular.konumPartiEtiketleri(db, [], l.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
   const artan = await baskasininArtani(db, g.malzemeId, g.statuId, g.uretimEmriId);
   const gecmis = (partiId: number | null): GirdiAdayi['gecmis'] => {

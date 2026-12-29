@@ -65,6 +65,7 @@ import {
 } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { sinirAilesi } from './sinir-ailesi.ts';
 import { akisAraAlanlari } from '../sorgular/uretim-akisi/sorgular.ts';
 import { type AdimRotaYeri, adimRotaYerleri } from './rota-yeri.ts';
@@ -104,7 +105,7 @@ async function baslatmaGirdiEksikleri(db: Db, uretimEmriId: number, isEmriId: nu
   const kollar = await emrinBirlesmisKollari(db, uretimEmriId);
   const istasyonda = new Map<number, bigint>();
   for (const m of new Set(girdiler.map((g) => g.malzemeNo))) {
-    const satirlar = konumId === null ? [] : (await sorgular.uretimGirdiKaynaklari(db, m, null, konumId, uretimEmriId, false, false, kollar)).filter((k) => k.konumId === konumId);
+    const satirlar = konumId === null ? [] : (await uretimGirdiKaynaklari(db, m, null, konumId, uretimEmriId, false, false, kollar)).filter((k) => k.konumId === konumId);
     istasyonda.set(m, await emreDusenToplam(db, m, null, uretimEmriId, kollar, satirlar));
   }
   // Çok katmanlı emirde alt düğümün girdisi alt parça başınadır: emrin bütün adedi kök başına adetle çarpılır (1476-C). Dal çarpanı
@@ -303,7 +304,7 @@ export async function istasyondakiSerbest(
   db: Db, malzemeId: number, statuId: number | null, konumId: number | null, uretimEmriId: number, kollar: readonly number[] = [],
 ): Promise<bigint> {
   if (konumId === null) return 0n;
-  return (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, false, kollar)).filter((x) => x.konumId === konumId).reduce((t, x) => t + binde(x.serbest), 0n);
+  return (await uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, false, kollar)).filter((x) => x.konumId === konumId).reduce((t, x) => t + binde(x.serbest), 0n);
 }
 // İstasyonda bir adetlik önceki adım parçası yoksa ve parça başka yerdeyse eksiktir; istek açılmaz (depo karşılamaz), yer gösterilir.
 // Önceki adım henüz parça çıkarmadıysa gösterilecek yer yoktur; sıra kuralı başlatmayı zaten bekletir.
@@ -385,7 +386,7 @@ export const uretimIstekKoku = (emirId: number, opNo: number, malzemeId: number)
 async function girdiYerleri(
   db: Db, malzemeId: number, istasyonKonumu: number | null, uretimEmriId: number, statuId: number | null = null, kollar: readonly number[] = [],
 ): Promise<IsMalzemeleriCevabi['isler'][number]['malzemeler'][number]['yerler']> {
-  const kaynaklar = await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, istasyonKonumu ?? 0, uretimEmriId, true, false, kollar);
+  const kaynaklar = await uretimGirdiKaynaklari(db, malzemeId, statuId, istasyonKonumu ?? 0, uretimEmriId, true, false, kollar);
   const emirler = [uretimEmriId, ...kollar];
   const yerler = statuId === null ? (await emreDusenKaynaklar(db, [{ malzemeId, statuId, emirler, kaynaklar }]))[0]! : kaynaklar.map((x) => ({ ...x, buEmrin: emrinMi(x, emirler) }));
   const toplam = yerToplamlari(yerler, istasyonKonumu);
@@ -631,9 +632,9 @@ export async function konumAdaylari(
   kollar: readonly number[],
 ): Promise<Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>>> {
   if (!ek.yalnizEmrinBiraktigi.has(konumId)) {
-    return (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
+    return (await uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
   }
-  const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
+  const satirlar = (await uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
   if (satirlar.length === 0) return [];
   // Risk n1 (4335): üste birleşmiş kolun öncül istasyona bıraktığı parça da emrinkidir. 4728: kardeş kolun aldığı ikinci kez alınamaz.
   const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, [uretimEmriId, ...kollar], await sinirAilesi(db, uretimEmriId, [uretimEmriId, ...kollar]), konumId, malzemeId, statuId)).map((n) => [`${String(n.partiId)}:${n.kaliteDurumu}`, binde(n.miktar)]));

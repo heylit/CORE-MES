@@ -65,6 +65,7 @@ import {
 } from './hurda-yansimasi.ts';
 import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir } from './rezerve.ts';
+import { verileniGeriAl } from './alt-parca.ts';
 import { statuCevir, uretimGirisiniDus } from './statu-cevirme.ts';
 import {
   type HurdaYansimasi,
@@ -128,6 +129,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   // da hareket yazmaz. Hurda sayımı (hurdaSayimiYansit) bugünkü gibi düşer. Kabulde tekrar adımı kalkar: parçayı hatalı adımdan geçiren
   // tek sayım kalite kararınınkidir, o yansır.
   if (bilgi?.zincirDisi === true) return yok;
+  if (fark < 0n && bilgi?.sonAdim === true && parca === undefined) await verileniGeriAl(db, g.kisiId, { uretimEmriId: g.uretimEmriId, malzemeId, konumId, azalan: -fark });
   // 4514 b: sınırlı yansımada önceki, stoğa yansıyandır (artıda olaydan önceki, ekside sonraki; oncekiSayilan ile aynı anlam).
   // Kabulde önceki, hatalı adımın kendi sağlamıdır; kolda parça ayrı sayılır (kolun tekrar adımı gibi sıfırdan).
   const onceki = g.isEmriId === null || parcaEmri !== g.uretimEmriId ? 0n

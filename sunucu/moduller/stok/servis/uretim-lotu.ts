@@ -11,6 +11,7 @@ import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/ureti
 import { payKalemleri } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { besleyeninPartisiMi, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
   BIRLESMIS_LOT, hataliLotAdaylari, type HataliLotAdayi, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
@@ -86,7 +87,9 @@ export async function lotluIstekMi(db: Db, kisiId: number, x: { uretimEmriId: nu
   if (x.uretimEmriId === null || !(await lotluMalzemeMi(db, x.malzemeId))) return false;
   return baslat ? emirAkisiniBaslat(db, kisiId, x.uretimEmriId) : sorgular.emirLotAkisinda(db, x.uretimEmriId);
 }
-async function lotluMalzemeMi(db: Db, malzemeId: number): Promise<boolean> {
+// Üretim lotunun kendi malzemesi türüne bakılmadan lotludur: mamul alt parça da üst işin lotuyla taşınır (5551).
+async function lotluMalzemeMi(db: Db, malzemeId: number, partiId: number | null = null): Promise<boolean> {
+  if (partiId !== null && (await sorgular.partininUretimLotu(db, partiId))?.malzemeId === malzemeId) return true;
   const tur = (await malzemeOzeti(db, malzemeId))?.tur;
   return tur === 'hammadde' || tur === 'yarimamul';
 }
@@ -96,7 +99,7 @@ async function lotluMalzemeMi(db: Db, malzemeId: number): Promise<boolean> {
 export async function numarasizKartAcilmaz(db: Db, t: { uretimEmriId: number; partiId: number | null; malzemeId: number }): Promise<boolean> {
   const akista = await sorgular.emirLotAkisinda(db, t.uretimEmriId);
   if (!akista && (!(await sistemAyariOku(db, 'stok.uretim-lotu-akisi')) || await sorgular.emrinEskiKartiVar(db, t.uretimEmriId))) return false;
-  if (t.partiId === null || !(await lotluMalzemeMi(db, t.malzemeId))) return true;
+  if (t.partiId === null || !(await lotluMalzemeMi(db, t.malzemeId, t.partiId))) return true;
   if (akista) throw dogrulama(LOT_AKISI_ESKI_YOL, 'uretimEmriId');
   return false;
 }
@@ -124,7 +127,8 @@ export async function hazirliktaDogur(db: Db, kisiId: number, g: { konumId: numb
   return dogan;
 }
 // Doğumun kendisi: lot satırı, lotun partisi, aynı konumda devir, rezerve düşümü. adimId hazırlıkta çift doğum anahtarıdır; verişte null.
-async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konumId: number; malzemeId: number; partiId: number | null; uretimEmriId: number; miktar: bigint }): Promise<DoganLot> {
+// sayimda: parça henüz devredilmemiştir; ayrılanı, sayılan kadar sayımın kendisi düşer.
+async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konumId: number; malzemeId: number; partiId: number | null; uretimEmriId: number; miktar: bigint; sayimda?: true }): Promise<DoganLot> {
   const e = await uretimEmriOzeti(db, p.uretimEmriId);
   if (e === null) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   const miktar = bindenMetin(p.miktar);
@@ -138,10 +142,16 @@ async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konu
   let lotPartisi: number | null = null;
   if (p.partiId !== null) {
     lotPartisi = await sorgular.lotPartisiAc(db, { malzemeId: p.malzemeId, uretimEmriId: p.uretimEmriId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, p.malzemeId) });
-    await lotaDevret(db, kisiId, { malzemeId: p.malzemeId, konumId: p.konumId, kaynakParti: p.partiId, hedefParti: lotPartisi, miktar, uretimEmriId: p.uretimEmriId, lotNo });
+    const devir = await lotaDevret(db, kisiId, { malzemeId: p.malzemeId, konumId: p.konumId, kaynakParti: p.partiId, hedefParti: lotPartisi, miktar, uretimEmriId: p.uretimEmriId, lotNo });
+    await devirSoyu(db, kisiId, { ustParti: p.partiId, altLot: id, miktar, hareketId: devir });
   }
-  await rezerveDegistir(db, { malzemeId: p.malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, fark: -p.miktar });
+  if (p.sayimda !== true) await rezerveDegistir(db, { malzemeId: p.malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, fark: -p.miktar });
   return { id, lotNo, uretimEmriId: p.uretimEmriId, malzemeId: p.malzemeId, miktar, lotPartisi };
+}
+// Başka üretim lotunun parçası (alt işin ürünü) devrolunca iki lot tüketimle bağlanır; geri dönen eksi yazılır.
+export async function devirSoyu(db: Db, kisiId: number, g: { ustParti: number; altLot: number; miktar: string; hareketId: number }): Promise<void> {
+  const ustId = (await sorgular.partiLotlari(db, [g.ustParti])).get(g.ustParti);
+  if (ustId !== undefined && ustId !== g.altLot) await sorgular.tuketimSoyuYaz(db, { ustId, altId: g.altLot, miktar: g.miktar, kisiId, hareketId: g.hareketId });
 }
 // ---- 4706 D2: verişte doğum -------------------------------------------------------------------------------------------------------
 // Emre bağlı hammadde/yarı mamul hangi yoldan verilirse verilsin lot verişle aynı işlemde doğar; hazırlık listesi zorunlu değildir.
@@ -152,8 +162,9 @@ export async function verisLotDogurur(db: Db, kisiId: number, v: Veris): Promise
   if (v.uretimEmriId === null || v.statuId !== null || v.kalite !== 'serbest') return false;
   const emir = await uretimEmriOzeti(db, v.uretimEmriId);
   if (emir === null || emir.durum === 'bitti' || emir.durum === 'iptal') return false;
-  if (v.partiId !== null && ((await sorgular.partiBul(db, v.partiId))?.uretimEmriId ?? null) !== null) return false;
-  if (!(await lotluMalzemeMi(db, v.malzemeId))) return false;
+  // Başka işin partisinden lot doğmaz; işi besleyen alt işin ürünü hammadde gibi üst işin lotuna geçer (5551).
+  const isliParti = v.partiId !== null && ((await sorgular.partiBul(db, v.partiId))?.uretimEmriId ?? null) !== null;
+  if (isliParti ? !(await besleyeninPartisiMi(db, v.partiId!, v.uretimEmriId)) : !(await lotluMalzemeMi(db, v.malzemeId))) return false;
   await sorgular.emirLotKilidi(db, v.uretimEmriId);
   return emirAkisiniBaslat(db, kisiId, v.uretimEmriId);
 }
@@ -168,7 +179,7 @@ export async function veristeDogur(db: Db, kisiId: number, v: Veris): Promise<{ 
 }
 // Kart okutulmadan lotun kendi hammadde partisi seçilmişse o lotun kartıyla gönderiliyordur; numarasız kartta ve başka partide null.
 export async function hammaddeLotuKarti(db: Db, v: { partiId: number | null; malzemeId: number; statuId: number | null }): Promise<number | null> {
-  if (v.partiId === null || v.statuId !== null || !(await lotluMalzemeMi(db, v.malzemeId))) return null;
+  if (v.partiId === null || v.statuId !== null || !(await lotluMalzemeMi(db, v.malzemeId, v.partiId))) return null;
   const lot = await sorgular.partininUretimLotu(db, v.partiId);
   return lot !== null && lot.malzemeId === v.malzemeId ? lot.id : null;
 }
@@ -826,9 +837,21 @@ export async function bugunkuLot(db: Db, uretimEmriId: number, refakatPartisiId:
   const e = await sorgular.etkinRefakatPartisiBul(db, r.id);
   return e !== null && e.uretimEmriId === uretimEmriId && e.durum === 'acik' ? e.id : refakatPartisiId;
 }
-export interface SayimLotuIstegi { emir: SayimEmri; istasyonId: number; uretimEmriId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: ((adaylar: readonly number[]) => Promise<number | null>) | undefined }
+export interface SayimLotuIstegi { emir: SayimEmri; istasyonId: number; uretimEmriId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: ((adaylar: readonly number[]) => Promise<number | null>) | undefined; artan?: { isEmriId: number } | undefined }
 // yeten: eksi sayımda lot sorulamıyorsa adaylardan en eski yeteni (sayımı çağıran bilir). Hiçbiri yetmezse en eski lot seçilir, sayım durmaz.
 // sistemden: lotu sayan söylemedi, burada bulundu.
+// artan: artı sayımın adımı. İş adı yazılmadan gelmiş alt parçayı işleyecekse ve parçanın lotu yoksa lot sayımla doğar (5551).
+async function altParcaninLotu(db: Db, g: SayimLotuIstegi, konumId: number, malzemeId: number): Promise<DoganLot | null> {
+  if (g.artan === undefined || (await adimBilgisi(db, g.artan.isEmriId))?.sonAdim !== false) return null;
+  if (!((await adimGirdiPayi(db, g.uretimEmriId, g.artan.isEmriId, 1)) ?? []).some((x) => x.malzemeId === malzemeId && x.statuId === null)) return null;
+  const oku = async (): Promise<bigint> => (await uretimGirdiKaynaklari(db, malzemeId, null, konumId, g.uretimEmriId))
+    .reduce((t, k) => (k.konumId === konumId && k.partiEmriId !== null && k.partiEmriId !== g.uretimEmriId && binde(k.serbest) > 0n ? t + binde(k.serbest) : t), 0n);
+  if (await oku() === 0n) return null;
+  await sorgular.emirLotKilidi(db, g.uretimEmriId);
+  const miktar = await oku();
+  return miktar === 0n ? null : lotDogur(db, g.kisiId, { adimId: null, konumId, malzemeId, partiId: null, uretimEmriId: g.uretimEmriId, miktar, sayimda: true });
+}
+export const altParcaLotuAcildi = (no: string): string => `Alt parça için malzeme kartı ${no} açıldı; Etiket Merkezi'nden basın.`;
 export async function sayimLotu(db: Db, g: SayimLotuIstegi): Promise<{ refakatPartisiId: number | null; uyari: string | null; sistemden?: true; yetmedi?: true }> {
   const emir = g.emir;
   const kartId = g.refakatPartisiId === null ? null : await bugunkuLot(db, g.uretimEmriId, g.refakatPartisiId);
@@ -850,6 +873,10 @@ export async function sayimLotu(db: Db, g: SayimLotuIstegi): Promise<{ refakatPa
     }
   }
   const tasinanlar = hepsi.filter((a) => a.malzemeId === emir.tasinanMalzeme);
+  if (tasinanlar.length === 0 && kartId === null && emir.tasinanMalzeme !== null) {
+    const dogan = await altParcaninLotu(db, g, konumId, emir.tasinanMalzeme);
+    if (dogan !== null) return { refakatPartisiId: dogan.id, uyari: altParcaLotuAcildi(dogan.lotNo), sistemden: true };
+  }
   if (hepsi.length === 0 || (kartId !== null && tasinanlar.length === 0)) return ayni;
   // 4706: yan malzemenin birden çok lotu sayımı durdurmaz; başlatmada seçilen lot önce düşer (baslatmaPartileri).
   const secilecek = tasinanlar.length > 0 ? tasinanlar : hepsi;

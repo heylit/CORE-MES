@@ -51,6 +51,7 @@ import {
 import { sahibininIsineVer } from './musteri-mali.ts';
 import { verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
+import { uretimGirdiKaynaklari, uretimGirdiKaynaklariToplu } from './girdi-kaynaklari.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { belgeNo, korumali, teslimYaz } from './ortak.ts';
@@ -233,7 +234,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
     for (const malzemeId of birim.keys()) anahtarlar.set(anahtarOf(istasyonId, e.id, malzemeId, null), { malzemeId, statuId: null, uretimEmriId: e.id, kollar, istasyonKonumId });
     for (const t of tasinanlar) anahtarlar.set(anahtarOf(istasyonId, e.id, t.malzemeId, t.statuId), { malzemeId: t.malzemeId, statuId: t.statuId, uretimEmriId: e.id, kollar: tasinanKollari, istasyonKonumId });
   }
-  const okunan = await sorgular.uretimGirdiKaynaklariToplu(db, [...anahtarlar.values()], 0, true);
+  const okunan = await uretimGirdiKaynaklariToplu(db, [...anahtarlar.values()], 0, true);
   const artanlar = await artanDokumuOku(db, [...anahtarlar.values()].filter((x) => x.statuId !== null).map((x) => x.malzemeId));
   const kaynaklar = await emreDusenKaynaklar(db, [...anahtarlar.values()].map((x, n) => ({ malzemeId: x.malzemeId, statuId: x.statuId, emirler: [x.uretimEmriId!, ...(x.kollar ?? [])], kaynaklar: okunan[n]! })), { defter: dokumunDefteri(artanlar) });
   const sira = [...anahtarlar.keys()];
@@ -385,7 +386,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
   const kollar = await parcaninEmirleri(db, uretimEmriId, ek.ustEmirler);
   // Emrin kendi payı önce alınır; aynı lotun payı ve emirsiz kalanı tek teslimdir.
   const alinabilir = async (): Promise<Map<number | null, bigint>> => {
-    const kaynaklar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, kaynak.konumId, uretimEmriId, false, false, kollar)).filter((x) => x.konumId === kaynak.konumId);
+    const kaynaklar = (await uretimGirdiKaynaklari(db, malzemeId, statuId, kaynak.konumId, uretimEmriId, false, false, kollar)).filter((x) => x.konumId === kaynak.konumId);
     const dusen = (await emreDusenKaynaklar(db, [{ malzemeId, statuId, emirler: [uretimEmriId, ...kollar], kaynaklar }]))[0]!;
     const partiler = new Map<number | null, bigint>();
     for (const x of [...dusen.filter((y) => y.buEmrin), ...dusen.filter((y) => !y.buEmrin)]) {

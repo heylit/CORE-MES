@@ -13,6 +13,7 @@ import {
 } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, eksikGirdiEngeli, girdiSec, satirBasinaTek } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import { eksiYerleriniKilitle } from './eksi-kapat.ts';
@@ -88,7 +89,7 @@ function donenAdaylar(adaylar: readonly DusumAdayi[], konumId: number, donenler:
 export async function eksikseKilitliSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, sec: () => Promise<SecilenGirdi[]>, varis: readonly ParcaHali[] = []): Promise<SecilenGirdi[]> {
   const secilen = await sec();
   if (secilen.reduce((t, a) => t + a.miktar, 0n) >= istenen) return secilen;
-  const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, y.konumId, y.uretimEmriId, false, false, [])).filter((x) => x.konumId === y.konumId);
+  const satirlar = (await uretimGirdiKaynaklari(db, malzemeId, statuId, y.konumId, y.uretimEmriId, false, false, [])).filter((x) => x.konumId === y.konumId);
   if (satirlar.length === 0 && varis.length === 0) return secilen;
   await eksiYerleriniKilitle(db, malzemeId, [{ konumId: y.konumId, statuId }]);
   if (varis.length > 0) await sorgular.parcaSatirlariniKilitle(db, [{ malzemeId, statuId }, ...varis], null);
@@ -258,7 +259,7 @@ export async function kilitliPayYeter(db: Db, y: UretimYazimi, malzemeId: number
   if (kollar === undefined) return;
   const gorunen = gorunenMiktar(a);
   if (a.ortulu !== undefined && await gorunmeyenPay(db, y, { malzemeId, konumId: a.konumId, statuId }, [y.uretimEmriId, ...kollar], gorunen, a.ortulu) < a.ortulu) throw cakisma(STOK_AZALDI);
-  const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, a.konumId, y.uretimEmriId, false, a.kaliteDurumu !== 'serbest', kollar))
+  const satirlar = (await uretimGirdiKaynaklari(db, malzemeId, statuId, a.konumId, y.uretimEmriId, false, a.kaliteDurumu !== 'serbest', kollar))
     .filter((k) => k.konumId === a.konumId && k.kaliteDurumu === a.kaliteDurumu);
   const kalan = (await emrinAdaylari(db, y, malzemeId, statuId, satirlar, kollar)).reduce((t, k) => (k.partiId === a.partiId ? t + binde(k.serbest) : t), 0n);
   // Görünen payı almayan seçimde satırın eksi görünmesi (parçası yoldadır) stoğun azaldığını söylemez.
@@ -266,7 +267,7 @@ export async function kilitliPayYeter(db: Db, y: UretimYazimi, malzemeId: number
 }
 // Düşümden sonra istasyonda bu girdiden kalan: düşüm yetmediyse kalan başka emre ayrılı olduğu için alınamamıştır (1214 D-7).
 async function istasyondaKalanGirdi(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null): Promise<bigint> {
-  return (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, y.konumId, y.uretimEmriId, false, true, await emrinBirlesmisKollari(db, y.uretimEmriId)))
+  return (await uretimGirdiKaynaklari(db, malzemeId, statuId, y.konumId, y.uretimEmriId, false, true, await emrinBirlesmisKollari(db, y.uretimEmriId)))
     .filter((k) => k.konumId === y.konumId).reduce((t, k) => t + (binde(k.serbest) > 0n ? binde(k.serbest) : 0n), 0n);
 }
 // Kart 3340: istasyonda yetmeyen girdi eksiye düşülmez, istisna kartı açılmaz; sayım bütün işlemiyle geri alınır (dinleyici reddi).

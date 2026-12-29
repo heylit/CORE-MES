@@ -209,7 +209,7 @@ export const lotluSayimMi = (db: Db, g: Parameters<LotluSayimCozucusu>[1]): Prom
 // öteki kanallarda en eski lot ve iz). Bağlı değilse (lotsuz kurulum) verilen kart aynen kalır.
 export interface SayimEmriLotu { lotlu: boolean; emirler: number[]; tasinanMalzeme: number | null }
 export type SayimEmriCozucusu = (db: Db, uretimEmriId: number) => Promise<SayimEmriLotu>;
-export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: (adaylar: readonly number[]) => Promise<number | null> }) =>
+export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: (adaylar: readonly number[]) => Promise<number | null>; artan?: { isEmriId: number } }) =>
   Promise<{ refakatPartisiId: number | null; uyari: string | null; sistemden?: true; yetmedi?: true }>;
 let sayimEmriCozucusu: SayimEmriCozucusu | null = null;
 let sayimLotuCozucusu: SayimLotuCozucusu | null = null;

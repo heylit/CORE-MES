@@ -19,6 +19,7 @@ import {
 import { type GirdiKusuru, oncekiKararIletileri } from '../gecen-karar-kurallar.ts';
 import { uygunsuzMalzemeIletisi } from '../alis-sirasi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { hurdaLotuMu, karantinaLotuMu } from '../uretim-lotu-kurallar.ts';
 import { lotAdlari } from './baslatma-karti.ts';
 import { adimParcasi } from './dis-akis.ts';
@@ -107,7 +108,7 @@ async function girdiStokUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: num
     if (!stoklanirMi(kart?.tur ?? '')) continue;
     if (birAdetElleVerildi(bilgi, m, elle.girdi(g.uretimEmriId, m))) continue;
     const kollar = await emrinBirlesmisKollari(db, g.uretimEmriId);
-    const kaynaklar = (await emreDusenKaynaklar(db, [{ malzemeId: m, statuId: null, emirler: [g.uretimEmriId, ...kollar], kaynaklar: await sorgular.uretimGirdiKaynaklari(db, m, null, konumId, g.uretimEmriId, false, false, kollar) }]))[0]!;
+    const kaynaklar = (await emreDusenKaynaklar(db, [{ malzemeId: m, statuId: null, emirler: [g.uretimEmriId, ...kollar], kaynaklar: await uretimGirdiKaynaklari(db, m, null, konumId, g.uretimEmriId, false, false, kollar) }]))[0]!;
     const ad = kart?.kod ?? kart?.ad ?? `#${String(m)}`;
     if (kaynaklar.every((k) => binde(k.serbest) <= 0n)) yok.push(ad);
     else if (!kaynaklar.some((k) => k.konumId === konumId && binde(k.serbest) > 0n)) teslimsiz.push(ad);
@@ -144,12 +145,12 @@ async function tasinanTeslimUyarisi(
     if (!stoklanirMi(kart?.tur ?? '')) continue;
     if (istasyondanBeklenen(adetMiktari(1000n, p.miktar), elle.tasinan(uretimEmriId, p.malzemeId, p.statuId)) <= 0n) continue;
     const kollar = await adimParcasininEmirleri(db, uretimEmriId, isEmriId);
-    const kaynaklar = await sorgular.uretimGirdiKaynaklari(db, p.malzemeId, p.statuId, konumId, uretimEmriId, false, true, kollar);
+    const kaynaklar = await uretimGirdiKaynaklari(db, p.malzemeId, p.statuId, konumId, uretimEmriId, false, true, kollar);
     if (await emreDusenToplam(db, p.malzemeId, p.statuId, uretimEmriId, kollar, kaynaklar.filter((k) => k.konumId === konumId)) > 0n) continue;
     if (await akisAraAlanindaki(db, p.malzemeId, p.statuId, uretimEmriId, isEmriId, konumId) > 0n) continue;
     if ((await ortuluParcalar(db, [p.malzemeId]))({ malzemeId: p.malzemeId, konumId, statuId: p.statuId }, [uretimEmriId, ...kollar], 0n) > 0n) continue;
     // Önceki adım henüz parça çıkarmadıysa söylenecek bir şey yoktur: parça başka yerde durmalı, statülüde emre ayrılmış olmalı.
-    const baskaYerde = (await sorgular.uretimGirdiKaynaklari(db, p.malzemeId, p.statuId, konumId, uretimEmriId, true, false, kollar)).some((k) => binde(k.serbest) > 0n);
+    const baskaYerde = (await uretimGirdiKaynaklari(db, p.malzemeId, p.statuId, konumId, uretimEmriId, true, false, kollar)).some((k) => binde(k.serbest) > 0n);
     if (!baskaYerde || (p.statuId !== null && ((await acikRezerveler(db, p.malzemeId, p.statuId)).get(uretimEmriId) ?? 0n) <= 0n)) continue;
     uyarilar.push(`OP ${String(bilgi.opNo)}: OP ${String(p.opNo)} parçası (${kart?.kod ?? kart?.ad ?? `#${String(p.malzemeId)}`}) bu istasyona teslim edilmedi; teslim alınmadan ${p.miras === undefined ? 'sayım yazılmaz' : 'sayılırsa stokta kalabilir'}. Parçayı teslim alın.`);
   }
