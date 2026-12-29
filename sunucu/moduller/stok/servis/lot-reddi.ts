@@ -264,7 +264,7 @@ export async function lotReddiniKaldir(
   const yerler: Yer[] = (kayit?.yerler ?? []).filter((y) => y.red > 0n).map((y) => ({ ...y, miktar: y.red }));
   if (kayit === undefined || yerler.length === 0) return yok;
   const malzemeler = [...new Set(yerler.map((y) => y.malzemeId))];
-  const { ncr, hurda, eksik } = await redKalksin(db, { ...g, konum, ...(kayit.hedefEmirId === undefined ? {} : { payKendi: kayit.hedefEmirId }), ...(donen.length === 0 ? {} : { partiler: new Set(donen.map((d) => d.partiId)) }), aciklama: `${sorgular.LOT_REDDI_KALKTI} · hatalı parça kararı · emir ${emir.emirNo}` }, yerler,
+  const { ncr, hurda, eksik } = await redKalksin(db, { ...g, konum, ...(kayit.hedefEmirId === undefined ? {} : { payKendi: kayit.hedefEmirId }), ...(donen.length === 0 ? {} : { partiler: new Set(donen.map((d) => d.partiId)) }), aciklama: `${sorgular.KARARLA_KALKTI} · emir ${emir.emirNo}` }, yerler,
     () => sorgular.lotReddiKalanlari(db, konum, malzemeler, emirler));
   return { uyari: ncr ? LOT_REDDI_NCR : hurda ? LOT_REDDI_HURDA : eksik && donen.length > 0 ? LOT_REDDI_BASKA : null, kalkti: !eksik };
 }

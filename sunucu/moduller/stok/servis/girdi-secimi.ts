@@ -47,11 +47,13 @@ export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: nu
   const donenler = y.donenler?.filter((x) => x.malzemeId === malzemeId && x.statuId === statuId) ?? [];
   const secilen = await eksikseKilitliSec(db, y, malzemeId, statuId, istenen, async () => {
     const h = await stokHakki(db, malzemeId, statuId, y.uretimEmriId, istenen);
-    const hak = h.toplam;
+    // Kararı verilen parça bu işindir; lotun öteki partilere ayrılmış kadarı onun hakkını düşürmez.
+    const kararin = y.parcaninAdimi === undefined ? 0n : donenler.reduce((t, x) => t + x.miktar, 0n);
+    const [hak, bizden] = [h.toplam, h.bizden].map((m) => (kararin > m ? kararin : m)) as [bigint, bigint];
     return ortuluyleTamamla(db, y, malzemeId, statuId, istenen, async () => {
       const adaylar = await dusumAdaylari(db, y, malzemeId, statuId, tasinan, { tekIs: hak < istenen, musteri: h.musteri });
       const donenden = donenler.length === 0 ? adaylar : donenAdaylar([...await lotsuzDonenler(db, y, malzemeId, statuId, adaylar, donenler), ...await usttenDonenler(db, y, malzemeId, statuId, adaylar, donenler, h.musteri)], y.konumId, donenler);
-      return satirBasinaTek(girdiSec(donenden, istenen, hak, statuId === null ? null : await donenlerinHakki(db, y, malzemeId, statuId, await aileSiniri(db, malzemeId, statuId, y.uretimEmriId), donenler), h.bizden));
+      return satirBasinaTek(girdiSec(donenden, istenen, hak, statuId === null ? null : await donenlerinHakki(db, y, malzemeId, statuId, await aileSiniri(db, malzemeId, statuId, y.uretimEmriId), donenler), bizden));
     }, mirastan, donenler);
   }, varis);
   // İki dalın parçası aynı kart ve hâldeyse ikinci dalın sarfı kalanı alır.
@@ -68,12 +70,12 @@ function donenlerdenDus(donenler: readonly DonenParca[], a: { partiId: number | 
   }
 }
 // 5514: bölünen işin parçası ana işin lotunda gidip gelir. Sayım başka işin lotunu düşmez; dönende payı firmadan çıkarken bulunmuştur, lotun üst
-// işlerden birinin olması yeter.
+// işlerden birinin olması yeter. Kararı verilen parçanın lotu satın alma lotu da olabilir (5597).
 async function usttenDonenler(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, adaylar: readonly DusumAdayi[], donenler: readonly DonenParca[], musteri: number | null | undefined): Promise<DusumAdayi[]> {
   const gorunmeyen = donenler.flatMap((x) => (x.partiId === null || adaylar.some((a) => a.konumId === y.konumId && donenMi(x, a)) ? [] : [x.partiId]));
   if (gorunmeyen.length === 0) return [];
   const ustler = (await emirAilesi(db, [y.uretimEmriId])).ustleri(y.uretimEmriId);
-  const l = (await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, gorunmeyen)).filter((k) => k.partiEmriId !== null && ustler.includes(k.partiEmriId) && !adaylar.some((a) => a.konumId === k.konumId && donenMi(k, a)));
+  const l = (await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, gorunmeyen)).filter((k) => (k.partiEmriId === null ? y.parcaninAdimi !== undefined : ustler.includes(k.partiEmriId)) && !adaylar.some((a) => a.konumId === k.konumId && donenMi(k, a)));
   return musteri === undefined ? l : await musteriyeGore(db, l, musteri);
 }
 // 5626: partinin istasyondaki sayılmamış eksisi, firmadan dönen kendi parçasının işlenmesini durdurmaz ve o parçayı kardeşinin saydırmaz: payı
