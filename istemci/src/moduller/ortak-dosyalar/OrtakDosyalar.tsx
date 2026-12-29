@@ -20,7 +20,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { Ayarlar } from './Ayarlar.tsx';
 import { HAZIR_LISTE_TANIMLARI, HazirListeGorunumu, HazirMenu } from './HazirListeler.tsx';
 import { TurEtiketi } from './Onizleme.tsx';
-import { DUZEYLER, DosyaPaneli, boyutMetni, dosyaYolu, enAz, indir, projeMetni } from './DosyaPaneli.tsx';
+import { DUZEYLER, DosyaPaneli, SatirdanIndir, boyutMetni, dosyaYolu, enAz, projeMetni } from './DosyaPaneli.tsx';
 import { yolu } from './fihrist-agaci.ts';
 import { Fihrist, fihristDurumu, type FihristDurumu } from './Fihrist.tsx';
 import {
@@ -209,7 +209,7 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
       hucre: (d) => (
         // Satıra basmak önizlemeyi açar; buradaki düğmeler yalnız kendi işini yapar.
         <span className="tc-od-satir-is" onClick={(o) => { o.stopPropagation(); }}>
-          <Dugme simge="download" title="İndir" aria-label={`${d.ad} indir`} onClick={() => indir(d, d.surumSirasi)} />
+          <SatirdanIndir d={d} />
           {enAz(duzey(d.klasorId), 'ekler') && (
             <Dugme simge="upload" title="Yeni sürüm yükle" aria-label={`${d.ad} yeni sürüm`} yukleniyor={yukleme.suruyor} onClick={() => surumSec(d)} />
           )}

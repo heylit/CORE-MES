@@ -60,7 +60,7 @@ const bas = (ad: string) => () => { fireEvent.click(pencere().getByRole('button'
 const PENCERELER = [
   {
     ad: 'Belgeyi düzenle', ac: 'Düzenle', kaydet: bas('Kaydet'), yaz: /^\/cizimler\/7\/guncelle$/,
-    yeni: { ...BELGE, aciklama: 'Başkasının açıklaması', surum: 4 } satisfies BelgeAyrintisi,
+    yeni: { ...BELGE, aciklama: 'Başkasının açıklaması', resimNo: 'ORN-R2', surum: 4 } satisfies BelgeAyrintisi,
     doldur: () => { fireEvent.change(pencere().getByLabelText(/^Belge adı/), { target: { value: 'ORN flanş yeni ad' } }); return Promise.resolve(); },
   },
   {
@@ -99,10 +99,11 @@ describe('belge penceresi açıkken belgeyi başkası değiştirir (CZ-50)', () 
     fireEvent.click(await pencere().findByRole('button', { name: 'Kaydı yenile' }));
     expect(pencere().getByLabelText<HTMLTextAreaElement>('Açıklama').value).toBe('Başkasının açıklaması');
     expect(pencere().getByLabelText<HTMLInputElement>(/^Belge adı/).value).toBe('ORN flanş');
+    expect(pencere().getByLabelText<HTMLInputElement>('Teknik resim no').value).toBe('ORN-R2');
     expect(pencere().queryByRole('alert')).toBeNull();
     await p.doldur();
     p.kaydet();
-    await waitFor(() => { expect(d.istekler.at(-1)).toMatchObject({ durum: 200, govde: { ad: 'ORN flanş yeni ad', aciklama: 'Başkasının açıklaması', surum: 4 } }); });
+    await waitFor(() => { expect(d.istekler.at(-1)).toMatchObject({ durum: 200, govde: { ad: 'ORN flanş yeni ad', aciklama: 'Başkasının açıklaması', resimNo: 'ORN-R2', surum: 4 } }); });
   });
 
   it('"Kaydı yenile" Türev olarak bağla penceresinde onun kurduğu bağı gösterir; kişi değiştirirse yeni sürümle gider', async () => {
@@ -117,6 +118,11 @@ describe('belge penceresi açıkken belgeyi başkası değiştirir (CZ-50)', () 
     await p.doldur();
     p.kaydet();
     await waitFor(() => { expect(d.istekler.at(-1)).toMatchObject({ durum: 200, govde: { kaynakBelgeId: 5, kullanim: 'dis-uretim', surum: 4 } }); });
+  });
+
+  it('onay penceresi reddedilince kayıt yeniden okunmaz: ikinci basış görülmeyen değişikliğin üstüne gitmez', async () => {
+    const d = await pencereyiAc({ ...PENCERELER[0]!, ac: 'Arşivle', yaz: /^\/cizimler\/7\/arsivle$/, doldur: () => Promise.resolve() });
+    expect(await baskasiYazarkenKaydet('uyarıdan sonra yeniden Kaydet', d, bas('Arşivle'))).toEqual([409, 409]);
   });
 
   it('kaydı kimse değiştirmediyse başka bir hatada "Kaydı yenile" çıkmaz, yazılan alan durur', async () => {
