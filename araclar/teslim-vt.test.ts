@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,7 +9,9 @@ import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
+  ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu,
 } from './teslim-vt.ts';
+import { araAc, araMetni } from './teslim-ara.ts';
 
 const SHA = 'a'.repeat(64);
 
@@ -434,4 +436,59 @@ test('doluKapilar (5393): yalnız dinlenen kapı doludur; kapanınca boşalır',
   assert.deepEqual(await doluKapilar([kapi]), [kapi]);
   await new Promise((coz) => { s.close(coz); });
   assert.deepEqual(await doluKapilar([kapi]), []);
+});
+
+test('sureKarari: düşen yoksa yarım; bu denemede düşen dosya ya da kırmızı adım varsa kırmızı (5553 K2, K5, K6)', (t) => {
+  const k = mkdtempSync(join(tmpdir(), 'tmiv2-sure-'));
+  t.after(() => rmSync(k, { recursive: true, force: true }));
+  const an = (dk: number): string => new Date(Date.now() - dk * 60_000).toISOString(); // saat-serbest: kaydın yaşı
+  const satir = (dosya: string, baslangic: string, gecti = true): string => araMetni({ anahtar: 'k=1', taban: 'uc', baslangic, zaman: an(1), dosya, gecti, gruplar: [] });
+  const [eski, yeni] = [an(90), an(30)];
+  const kur = (metin: string): NonNullable<Parameters<typeof sureKarari>[0]> => {
+    writeFileSync(join(k, 'VT-ARA.tsv'), satir('a', eski));
+    const { kayit } = araAc(k, 'k=1', 'uc', yeni, Date.now(), Date.now());
+    writeFileSync(kayit.yol, metin, { flag: 'a' });
+    return kayit;
+  };
+  assert.deepEqual(sureKarari(kur(satir('b', yeni)), true, ['a', 'b', 'c', 'd']), { biten: 2, kalan: 2, yeni: 1 });
+  assert.deepEqual(sureKarari(kur(''), true, ['a', 'b']), { biten: 1, kalan: 1, yeni: 0 });
+  assert.deepEqual(sureKarari(kur(satir('b', yeni) + satir('c', yeni, false)), true, ['a', 'b', 'c']), { dusen: ['c'] });
+  assert.deepEqual(sureKarari(kur(satir('b', yeni)), false, ['a', 'b']), { dusen: [] });
+  assert.deepEqual(sureKarari(null, true, []), { biten: 0, kalan: 0, yeni: 0 });
+});
+
+test('yarimSonucu: yarım 3 ile çıkar ve aynı tabanla sürdürür; ilerlemeyen parça 1 ile çıkar, sürdürme önermez (5553 K9)', () => {
+  const y = { biten: 7, kalan: 3, yeni: 2, adim: 'test:modul stok (sunucu)', taban: 'abc' };
+  const yarim = yarimSonucu(y, '/k', 100);
+  assert.equal(yarim.kod, 3);
+  assert.match(yarim.metin, /^YARIM: 7 .* 3 dosya kaldı/);
+  assert.match(yarim.metin, /--vt --sure 100 \/k --taban-dal abc$/);
+  const bitmez = yarimSonucu({ ...y, yeni: 0 }, '/k', 100);
+  assert.equal(bitmez.kod, 1);
+  assert.match(bitmez.metin, /^BİTMEZ/);
+  assert.doesNotMatch(yarim.metin + bitmez.metin, /GEÇTİ/);
+});
+
+test('biten deneme kenara alınan eski belgeyi siler (5553 K12, K14)', (t) => {
+  const k = mkdtempSync(join(tmpdir(), 'tmiv2-sure-'));
+  t.after(() => rmSync(k, { recursive: true, force: true }));
+  writeFileSync(join(k, ESKI_SONUC_DOSYASI), 'eski');
+  sonucuKaydet(k, { pg: 18, yamalar: [SHA], gecti: true }, []);
+  assert.equal(existsSync(join(k, ESKI_SONUC_DOSYASI)), false);
+  assert.equal(existsSync(join(k, SONUC_DOSYASI)), true);
+});
+
+test('klondaKalanlariDurdur: klonda çalışan süreç ve torunu durur, dışarıdaki süreç kalır (5553 K13)', { skip: process.platform !== 'linux' }, async (t) => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-sure-'));
+  const [ic, dis] = [join(kok, 'agac'), join(kok, 'agac-baska')];
+  for (const y of [ic, dis]) mkdirSync(y);
+  const uyu = 'setInterval(() => {}, 1000);';
+  const torunlu = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(uyu)}], { detached: true, stdio: 'ignore' }).once('spawn', () => process.stdout.write('hazir')); ${uyu}`;
+  const icerde = spawn(process.execPath, ['-e', torunlu], { cwd: ic, stdio: ['ignore', 'pipe', 'ignore'] });
+  const disarda = spawn(process.execPath, ['-e', uyu], { cwd: dis, stdio: 'ignore' });
+  t.after(() => { icerde.kill('SIGKILL'); disarda.kill('SIGKILL'); rmSync(kok, { recursive: true, force: true }); });
+  await new Promise((r) => icerde.stdout.once('data', r));
+  assert.equal(await klondaKalanlariDurdur(ic), 2);
+  assert.equal(await klondaKalanlariDurdur(ic), 0);
+  assert.equal(disarda.exitCode ?? disarda.signalCode, null);
 });

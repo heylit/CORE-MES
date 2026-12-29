@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { setTimeout as bekle } from 'node:timers/promises';
-import { ARA_DOSYASI, araAc, araAdimi, araAdimiMi, araAnahtari, araBitir, type AraKaydi, araMetni, araOku, type AraSatiri, type AraSonucu, yarimSureMs } from './teslim-ara.ts';
+import { ARA_DOSYASI, araSureDoldu, dosyaSatirlari, araAc, araAdimi, araAdimiMi, araAnahtari, araBitir, type AraKaydi, araMetni, araOku, type AraSatiri, type AraSonucu, yarimSureMs } from './teslim-ara.ts';
 import { dosyaBulucu } from './teslim-sira.ts';
 
 const SIMDI = Date.now(); // saat-serbest: yalnız kayıt satırının yaşı ölçülür, takvim değeri yok
@@ -211,4 +211,37 @@ test('araBitir: sonuna varan deneme kaydı siler; kayıt yoksa hata vermez', (t)
   araBitir(kayit);
   araBitir(kayit);
   assert.equal(existsSync(join(k, ARA_DOSYASI)), false);
+});
+
+test('süreli deneme: parçalar aynı taban ucundan olmalı, süresiz deneme bugünkü gibi ağaca bakar (5553 K8)', (t) => {
+  const k = klasorAc(t);
+  writeFileSync(join(k, ARA_DOSYASI), araMetni(satir()));
+  const ac = (taban: string, son?: number): ReturnType<typeof araAc> => araAc(k, 'kod=a kip=hizli', taban, once(0), Date.now(), son);
+  assert.equal(ac('eskiuc', SIMDI).kayit.gecerli.length, 1);
+  assert.equal(ac('yeniuc').kayit.gecerli.length, 1);
+  const baska = ac('yeniuc', SIMDI);
+  assert.deepEqual(baska.kayit.gecerli, []);
+  assert.deepEqual(baska.satirlar, ['Yarım kalan denemenin kaydı alınmadı, değişen: taban. Ana dal ilerledi; o denemeyi sürdürmek için: --taban-dal eskiuc']);
+});
+
+test('süre dolunca yazılan damga dosya sayılmaz, geçen süreyi tamamlar; yalnız bu denemenin satırları sayılır (5553)', (t) => {
+  const k = klasorAc(t);
+  writeFileSync(join(k, ARA_DOSYASI), araMetni(satir({ gecti: false })));
+  const kayit = araAc(k, 'kod=a kip=hizli', 'eskiuc', once(10), Date.now(), SIMDI).kayit;
+  appendFileSync(kayit.yol, araMetni(satir({ baslangic: once(10), zaman: once(5), dosya: 'b' })) + araMetni(satir({ baslangic: once(10), zaman: once(5), dosya: 'c', gecti: false })));
+  assert.deepEqual(araSureDoldu(kayit), { biten: ['b'], dusen: ['c'] }, 'dışarıdan kesilen eski denemenin düşeni bu denemeyi kızartmaz');
+  const sonra = oku(k);
+  assert.deepEqual(dosyaSatirlari(sonra).map((s) => s.dosya), ['sunucu/moduller/ornek/a.test.ts', 'b', 'c']);
+  assert.ok(yarimSureMs(sonra) >= 40 * 60_000, 'eski 30 dk ve bu denemenin 10 dakikası; damgasız 35 olurdu');
+});
+
+test('süresi geçen koşucu dosyayı kayda yazmaz: kesilen dosya düştü sayılmaz (5553 K15)', (t) => {
+  const agac = agacAc(t, { 'a.test.ts': "test('a', () => { throw new Error('kesildi'); });" });
+  const kos = (son: number): AraSatiri[] => {
+    const k = klasorAc(t);
+    adimKos(araAc(k, 'kod=a kip=hizli', 'uc', once(0), Date.now(), son).kayit, agac);
+    return existsSync(join(k, ARA_DOSYASI)) ? oku(k) : [];
+  };
+  assert.deepEqual(adlar(kos(Date.now() + 600_000), false), ['a.test.ts'], 'süre dolmadan düşen yazılır'); // saat-serbest: uzak bitiş
+  assert.deepEqual(kos(SIMDI - 1), []);
 });
