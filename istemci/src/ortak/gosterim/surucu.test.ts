@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beklentiTuttuMu, dokun, dosyaKoy, dugmeAdi, goster, hedefiBul, panoMetni, sec, yapistir, yaz } from './surucu.ts';
+import { beklentiTuttuMu, dokun, dosyaKoy, dugmeAdi, enterBas, goster, hedefiBul, panoMetni, sec, yapistir, yaz } from './surucu.ts';
 
 // jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
 beforeEach(() => {
@@ -180,4 +180,18 @@ describe('dosya ekleme ve yapıştırma', () => {
     yapistir(document.querySelector('b')!, panoMetni([['Tür', 'Ad'], ['Mamul', 'ORN mil']]));
     expect(gelen).toEqual(['Tür\tAd\nMamul\tORN mil']);
   });
+});
+
+it('Enter basılırken ekran kutuyu odakta sayar; asıl odak yerinde kalır', () => {
+  vi.useFakeTimers();
+  ciz('<button>Oynat</button><input>');
+  const [dugme, kutu] = [document.querySelector('button')!, document.querySelector('input')!];
+  dugme.focus();
+  const gorulen: (Element | null)[] = [];
+  kutu.addEventListener('keydown', () => { gorulen.push(document.activeElement); });
+  enterBas(kutu);
+  vi.runAllTimers();
+  expect(gorulen).toEqual([kutu]);
+  expect(document.activeElement).toBe(dugme);
+  vi.useRealTimers();
 });
