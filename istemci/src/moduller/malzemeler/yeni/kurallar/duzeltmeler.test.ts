@@ -90,7 +90,7 @@ describe('prototip kenar durumları', () => {
 });
 
 describe('Müşteri parça no tek addır', () => {
-  test.each(['Müşteri parça no', 'Müşteri ürün kodu', 'Müşteri kodu'])('Excel başlığı "%s" iki türde de okunur', (baslik) => {
+  test.each(['Müşteri parça no', 'Müşteri ürün kodu', 'Müşteri kodu', 'Müşteri parça kodu'])('Excel başlığı "%s" iki türde de okunur', (baslik) => {
     const m = cekirdek(baglam());
     for (const sayfa of ['Mamul', 'Yarı mamul']) {
       expect(m.xlSatirlariOku({ [sayfa]: [['Malzeme kodu', baslik], ['ORN-1', 'ORN-MPN-1']] }).map((s) => s.r['g.musteri']), sayfa).toEqual(['ORN-MPN-1']);

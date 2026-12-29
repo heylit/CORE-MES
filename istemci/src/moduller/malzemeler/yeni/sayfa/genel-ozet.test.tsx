@@ -235,9 +235,9 @@ describe('5369 Genel bölümleri', () => {
 });
 
 describe('mamulde önemli alanlar', () => {
-  const ac = (tur: string, g: object, ek: object = {}, zorunlu: object = {}) => {
+  const ac = (tur: string, g: object, ek: object = {}, zorunlu: object = {}, genel: object = {}) => {
     sunucuKur(YONETICI, { ...MAMUL, 'GET /malzeme-katalogu-kartlari': kartlar(['k1', 1, 'MM-ORN-1', tur, { g, ...ek }]),
-      'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, malzeme: { ...ORNEK_AYAR.malzeme, kurallar: { mamul: { zorunlu } } } }) });
+      'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, genel: { ...ORNEK_AYAR.genel, ...genel }, malzeme: { ...ORNEK_AYAR.malzeme, kurallar: { mamul: { zorunlu } } } }) });
     yeniEkranAc(KART);
   };
   const kimlik = async () => [...(await screen.findByLabelText('Ürün kimliği')).children].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
@@ -263,6 +263,9 @@ describe('mamulde önemli alanlar', () => {
     cleanup();
     ac('mamul', g, {}, { musteri: true });
     expect(await screen.findByText('Eksik bilgi: müşteri parça no, teknik resim no, net ağırlık.')).toBeTruthy();
+    cleanup();
+    ac('mamul', g, { onay: { durum: 'taslak' } }, { musteri: true }, { onayAkisi: false });
+    expect(await screen.findByText(/^Aktifleştirmek için gerekli: müşteri parça no\./)).toBeTruthy();
   });
 });
 
