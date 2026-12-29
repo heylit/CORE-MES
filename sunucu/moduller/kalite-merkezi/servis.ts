@@ -386,12 +386,12 @@ export async function acikKaydinKirmizisi(
 const acikUygunsuzlukTutar = async (db: Db, partiIdler: readonly number[], haricKimlik: string, tasinan?: (sahip: string, partiId: number) => boolean): Promise<ReadonlySet<number>> =>
   new Set([...await acikNcrPartileri(db, partiIdler, haricKimlik), ...await acikKaydinKirmizisi(db, partiIdler, haricKimlik, tasinan)]);
 
-// 5565: kapandi, kapanış anındaki son stok hareketidir.
+// 5565: kapandi, kapanış anındaki son stok hareketidir. sahip: parça sayılırken onu tutan öteki uygunsuzluk; lot reddi parçayı sonra ondan çekmiş olabilir.
 const birakmazMi = (kimlik: string, govde: Record<string, unknown> | null): boolean => !serbestBirakanNcrMi(kimlik, govde, '') && (govde === null || !yenidenIsleMi(govde));
-export async function kapaliKaydinSaydigi(db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; konumId: number; statuId: number | null; miktar: bigint; kapandi: number }[]> {
+export async function kapaliKaydinSaydigi(db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; konumId: number; statuId: number | null; miktar: bigint; kapandi: number; sahip: string | null }[]> {
   const kayitlar = (await sorgular.lotlardanSayanlar(db, partiIdler)).filter((k) => kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, k.govde) && birakmazMi(k.kimlik, k.govde));
-  return kayitlar.flatMap((k) => sayilanKirmizilar(k.govde)).filter((x) => x.neden === 'lot_reddi' && partiIdler.includes(x.partiId))
-    .map((x) => ({ partiId: x.partiId, konumId: x.konumId, statuId: x.statuId, miktar: x.miktar, kapandi: x.kapandi ?? x.sayildi ?? 0 }));
+  return kayitlar.flatMap((k) => sayilanKirmizilar(k.govde)).filter((x) => (x.neden === 'lot_reddi' || x.sahip !== null) && partiIdler.includes(x.partiId))
+    .map((x) => ({ partiId: x.partiId, konumId: x.konumId, statuId: x.statuId, miktar: x.miktar, kapandi: x.kapandi ?? x.sayildi ?? 0, sahip: x.sahip }));
 }
 // "Yeniden işle" ile kapanan da bırakabilir: Hurda gibi sayılırsa aynı lotun açık kaydının parçasını üstüne alır.
 export const karantinaSahipleri = async (db: Db, stokHareketIdleri: readonly number[]): Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean; acik: boolean }>> =>

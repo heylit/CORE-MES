@@ -15,7 +15,8 @@ export async function acikUygunsuzlukTutar(db: Db, bakiyeler: readonly { partiId
 }
 
 // 5565: bırakmayan bir kararla (Hurda gibi) kapanmış uygunsuzluğun, lot reddiyle zaten kırmızıyken saydığı parça. Yeniden sunulan lotun kabulü onu bırakmaz.
-export interface KapaliKaydinSaydigi { partiId: number; konumId: number; statuId: number | null; miktar: bigint; kapandi: number }
+// sahip: parça sayılırken onu tutan öteki uygunsuzluk; lot reddiyle kırmızıysa null.
+export interface KapaliKaydinSaydigi { partiId: number; konumId: number; statuId: number | null; miktar: bigint; kapandi: number; sahip: string | null }
 export type KapaliKaydinSaydigiCozucusu = (db: Db, partiIdler: readonly number[]) => Promise<readonly KapaliKaydinSaydigi[]>;
 let sayilanCozucu: KapaliKaydinSaydigiCozucusu | null = null;
 export function kapaliKaydinSaydigiCozucusuKaydet(c: KapaliKaydinSaydigiCozucusu | null): void { sayilanCozucu = c; }

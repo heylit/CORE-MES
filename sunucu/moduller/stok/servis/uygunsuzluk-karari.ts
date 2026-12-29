@@ -77,10 +77,12 @@ async function payiYaz(db: Db, kisiId: number, malzemeId: number, p: LotPayi, ka
 }
 export const uygunsuzluktanCek = (db: Db, kisiId: number, malzemeId: number, p: LotPayi, miktar: bigint, hedef: KaliteDurumu, ek: string): Promise<void> =>
   payiYaz(db, kisiId, malzemeId, p, 'red', hedef, miktar, `${KARAR_ICIN_ALINDI}${ek}`);
-// Verilen hareketlerden, uygunsuzluğu hâlâ açık ya da bırakmayan kararla kapanmış olanlar.
-export async function tutulanlari<H extends { id: number }>(db: Db, hareketler: readonly H[]): Promise<(H & { acik: boolean })[]> {
+export const uygunsuzlugaGeriVer = (db: Db, kisiId: number, malzemeId: number, p: LotPayi, miktar: bigint, kaynak: KaliteDurumu, aciklama: string): Promise<void> =>
+  payiYaz(db, kisiId, malzemeId, p, kaynak, 'red', miktar, aciklama);
+// Verilen hareketlerin uygunsuzluğu ve hâli. acik: sürüyor; birakmaz: bırakmayan kararla kapanmış.
+export async function sahipleriyle<H extends { id: number }>(db: Db, hareketler: readonly H[]): Promise<(H & { sahip: string; acik: boolean; birakmaz: boolean })[]> {
   const sahipler = sahibiCozucu === null || hareketler.length === 0 ? null : await sahibiCozucu(db, hareketler.map((h) => h.id));
-  return hareketler.flatMap((h) => { const s = sahipler?.get(h.id); return s !== undefined && (s.acik === true || s.birakmaz) ? [{ ...h, acik: s.acik === true }] : []; });
+  return hareketler.flatMap((h) => { const s = sahipler?.get(h.id); return s === undefined ? [] : [{ ...h, sahip: s.kimlik, acik: s.acik === true, birakmaz: s.birakmaz && s.acik !== true }]; });
 }
 
 // Karar işlenirken stokta bekler görünmesi gereken parça uygunsuzluktaysa önce oradan çekilir, karar bugünkü yoluyla yazılır, serbest kalan aynı

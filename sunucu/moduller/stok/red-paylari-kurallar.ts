@@ -20,6 +20,8 @@ export const KARARINI_BEKLER = ' · kararını bekler';
 // değildir.
 export const KARAR_ICIN_ALINDI = `${KALITE_KARARI} için uygunsuzluktan alındı`;
 export const UYGUNSUZLUK_SURUYOR = ' · uygunsuzluk sürüyor';
+// Kalkan lot reddinin parçası, hâlâ açık uygunsuzluğuna döner. Başlığı lot reddininki değildir: yeni bir ret sayılmaz.
+export const RET_KALKINCA_VERILDI = `${KALITE_KARARI}${UYGUNSUZLUK_SURUYOR} · lot reddi kalktı`;
 export const kararinHareketiMi = (aciklama: string | null): boolean => aciklama?.startsWith(KARAR_ICIN_ALINDI) === true || aciklama?.includes(UYGUNSUZLUK_SURUYOR) === true;
 // 5383'ten önce yazılmış kapanışın hareketi defterde yoktur, açıklamasından tanınır.
 const ESKI_KAPANIS = /^Uygunsuzluk .+ MRB kararı/;

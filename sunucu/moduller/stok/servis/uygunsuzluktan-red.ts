@@ -1,11 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
-import { LOT_REDDI, type LotPayi } from '../red-paylari-kurallar.ts';
+import { kararinHareketiMi, LOT_REDDI, type LotPayi } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import type { EmirSerbesti, LotReddiKalani } from '../sorgular/lot-reddi/sorgular.ts';
-import { duranHurda, tutulanSatirlar } from '../tutulan-red-kurallar.ts';
+import type { EmirSerbesti, LotReddiKalani, ReddeCekilen } from '../sorgular/lot-reddi/sorgular.ts';
+import { duranHurda, geriVerilecekPaylar, oteKaydinSaydigi, tutulanSatirlar } from '../tutulan-red-kurallar.ts';
 import { kaliteDegistir } from './hareket.ts';
-import { lotlarinRedPaylari, tutulanlari, uygunsuzluktanCek } from './uygunsuzluk-karari.ts';
+import { lotlarinRedPaylari, sahipleriyle, uygunsuzluktanCek } from './uygunsuzluk-karari.ts';
 import { kapaliKaydinSaydigi } from './uygunsuzluk-tutar.ts';
 
 // 5383: uygunsuzluk sürerken lot ya da numune reddedilir. Uygunsuzluk olmasa serbest duracak parça ondan çekilip reddin kırmızısı olur; kapanış onu
@@ -40,19 +40,36 @@ export async function tutulaniReddet(db: Db, kisiId: number, pay: LotPayi, mikta
 }
 
 // Lot reddi kalkınca da serbest kalmayacak parça ya reddedilirken bir uygunsuzluktan çekilmiştir (5383) ya da reddedilmişken kayda sayılmıştır (5565).
-// birakilabilir: "Hurda" gibi bırakmayan kararla kapanmış kaydın parçası düşülmüş satırlar. acik: parçası hâlâ açık bir kayıttan çekilmiş lotlar.
-export async function uygunsuzlukTutanlar(db: Db, konumId: number, satirlar: readonly LotReddiKalani[]): Promise<{ birakilabilir: LotReddiKalani[]; acik: ReadonlySet<number> }> {
-  const partiler = [...new Set(satirlar.flatMap((s) => s.partiId ?? []))], hepsi = { birakilabilir: [...satirlar], acik: new Set<number>() };
+// birakilabilir: ikisi de düşülmüş satırlar. cekili: hâlâ açık uygunsuzluktan çekilmişler; ret kalkınca ona döner. hurda: "Hurda" gibi bırakmayan
+// kararla kapanmış kaydın parçası var, kırmızı kalır. bekleyenLotlar: o açık kaydın kendisi bu lottan parça ayırmış; çekilmemiş gibi, lotun geri kalanının
+// reddi de kalkmaz (malzemesi açık kayıtta olan ürünün lotu bunun dışındadır).
+export type KalkanSatir = LotReddiKalani & { pay?: LotPayi };
+export async function uygunsuzlukTutanlar(db: Db, konumId: number, satirlar: readonly LotReddiKalani[]): Promise<{ birakilabilir: KalkanSatir[]; cekili: KalkanSatir[]; hurda: boolean; bekleyenLotlar: ReadonlySet<number> }> {
+  const partiler = [...new Set(satirlar.flatMap((s) => s.partiId ?? []))], hepsi = { birakilabilir: [...satirlar], cekili: [], hurda: false, bekleyenLotlar: new Set<number>() };
   if (partiler.length === 0) return hepsi;
-  const cekilen = (await tutulanlari(db, await sorgular.reddeCekilenler(db, konumId, partiler, LOT_REDDI))).map((x) => ({ ...x, miktar: binde(x.miktar), hareketId: x.id }));
-  const sayilan = (await kapaliKaydinSaydigi(db, partiler)).filter((x) => x.konumId === konumId).map((x) => ({ ...x, hareketId: x.kapandi, acik: false }));
+  const oku = async (l: Promise<ReddeCekilen[]>) => (await sahipleriyle(db, await l)).map((x) => ({ ...x, miktar: binde(x.miktar), hareketId: x.id }));
+  const cekilen = await oku(sorgular.reddeCekilenler(db, konumId, partiler, LOT_REDDI));
+  const sayilan = (await kapaliKaydinSaydigi(db, partiler)).filter((x) => x.konumId === konumId).map((x) => ({ ...x, hareketId: x.kapandi }));
   if (cekilen.length === 0 && sayilan.length === 0) return hepsi;
+  const donen = await oku(sorgular.uygunsuzlugaDonenler(db, konumId, partiler));
   const cikanlar = (await sorgular.kirmizidanCikanlar(db, konumId, partiler)).map((x) => ({ ...x, miktar: binde(x.miktar) }));
-  const duran = (s: LotReddiKalani, acik: boolean): bigint => (s.partiId === null ? 0n : duranHurda([...cekilen, ...sayilan].filter((x) => x.acik === acik), cikanlar, { partiId: s.partiId, statuId: s.statuId }));
-  return {
-    birakilabilir: satirlar.flatMap((s) => { const kalan = binde(s.miktar) - duran(s, false); return kalan > 0n ? [{ ...s, miktar: bindenMetin(kalan) }] : []; }),
-    acik: new Set(satirlar.flatMap((s) => (duran(s, true) > 0n ? s.partiId! : []))),
-  };
+  const hurdalik = [...cekilen.filter((x) => x.birakmaz), ...sayilan.filter((x) => x.sahip === null), ...oteKaydinSaydigi(sayilan, cekilen.filter((x) => !x.acik && !x.birakmaz), donen)];
+  const acikten = cekilen.filter((x) => x.acik);
+  const acikLotlar = [...new Set(acikten.map((x) => x.partiId))];
+  const ayrilanlar = acikLotlar.length === 0 ? [] : await sahipleriyle(db, (await sorgular.partilerinRedHareketleri(db, acikLotlar)).filter((h) => h.hedefKalite === 'red' && !kararinHareketiMi(h.aciklama)));
+  const bekleyenLotlar = new Set(ayrilanlar.flatMap((h) => { const lot = h.hedefPartiId ?? h.kaynakPartiId; return lot !== null && acikten.some((x) => x.partiId === lot && x.sahip === h.sahip) ? [lot] : []; }));
+  const sonuc: Awaited<ReturnType<typeof uygunsuzlukTutanlar>> = { birakilabilir: [], cekili: [], hurda: false, bekleyenLotlar };
+  for (const s of satirlar) {
+    const m = binde(s.miktar), yer = s.partiId === null ? null : { partiId: s.partiId, statuId: s.statuId };
+    const hurda = yer === null ? 0n : duranHurda(hurdalik, [...cikanlar, ...donen.filter((x) => x.birakmaz)], yer), kalan = m > hurda ? m - hurda : 0n;
+    const acik = yer === null ? 0n : duranHurda(acikten, [...cikanlar, ...donen.filter((x) => x.acik)], yer);
+    const paylar = yer === null ? [] : geriVerilecekPaylar(acikten, donen.filter((x) => x.acik), yer, acik < kalan ? acik : kalan);
+    const serbest = kalan - paylar.reduce((t, p) => t + p.miktar, 0n);
+    if (hurda > 0n) sonuc.hurda = true;
+    if (serbest > 0n) sonuc.birakilabilir.push({ ...s, miktar: bindenMetin(serbest) });
+    sonuc.cekili.push(...paylar.map((p) => ({ ...s, miktar: bindenMetin(p.miktar), pay: { ...p, tur: 'uygunsuzluk' as const, onceki: 'serbest' as const, neden: null, konumId } })));
+  }
+  return sonuc;
 }
 
 // Numunenin teslim edildiği yerde, uygunsuzluğun tuttuğu parçasından en çok `eksik` kadarı reddedilir. Döner: reddedilen.

@@ -43,7 +43,6 @@ describe('uygunsuzluk ile lot ve numune reddi (gerçek PostgreSQL)', { timeout: 
         assert.equal(await ret(x, 8), '8', ad);
         if (surum === 0) surum = (await ac(k, g)).surum;
         assert.deepEqual(await stok(x), { ham: [0, 0, 32], islenen: [0, 0, 8] }, ad);
-        assert.deepEqual(await kabul(x, 8), { serbest: '0', uyari: LOT_REDDI_NCR_LOT }, `${ad}: kayıt açıkken`);
         const birakmaz = BIRAKMAYAN.includes(mrb), son = await kapandi(k, g, surum, mrb);
         if (!birakmaz) assert.match(son.metin, /8 adet lot reddiyle ayrıldı, kırmızı kaldı/, ad);
         assert.deepEqual(await islenen(x), [0, 0, 8], `${ad}: kapanınca`);
@@ -68,6 +67,49 @@ describe('uygunsuzluk ile lot ve numune reddi (gerçek PostgreSQL)', { timeout: 
       }
     });
   }
+  test('"Hurda" parçasının stoktan çıkışı geri alınırsa kabulde yeniden tutulur', async () => {
+    for (const lotlu of IKI_AYAR) {
+      const x = await kur(lotlu), k = kimlik(), g = { lot: x.lt.no, miktar: 3 }, { surum } = await ac(k, g, { sec: t.isli(3) });
+      await ret(x, 8);
+      await kapandi(k, g, surum, HURDA);
+      await cik(x, 3);
+      const h = (await t.o().vt.tek<{ id: number }>("SELECT max(id)::int AS id FROM stok_hareketi WHERE tur = 'cikis' AND malzeme_id = $1", [x.hm]))!.id;
+      await t.olur(t.istek('yonetici', 'POST', `/stok/hareketler/${String(h)}/geri-al`, {}));
+      assert.deepEqual(await kabul(x, 8), { serbest: '5', uyari: LOT_REDDI_HURDA_LOT }, String(lotlu));
+      assert.deepEqual(await islenen(x), [5, 0, 3], String(lotlu));
+    }
+  });
+  test('kayıt açıkken kabul: reddedilirken kayıttan alınan parça kayda döner, kapanış bırakabilir; reddedilmişken kayda giren kabulle dönmez', async () => {
+    for (const lotlu of IKI_AYAR) for (const mrb of [BIRAK, HURDA]) {
+      const x = await kur(lotlu), k = kimlik(), g = { lot: x.lt.no }, ad = `${String(lotlu)} ${mrb}`, { surum } = await ac(k, g);
+      assert.equal(await ret(x, 8), '8', ad);
+      assert.deepEqual(await kabul(x, 5), { serbest: '0', uyari: LOT_REDDI_NCR_LOT }, ad);
+      assert.equal(await ret(x, 2, 'ORN-RET-2'), '2', `${ad}: dönen yeniden reddedilir`);
+      assert.deepEqual(await stok(x), { ham: [0, 0, 32], islenen: [0, 0, 8] }, ad);
+      await kapandi(k, g, surum, mrb);
+      assert.deepEqual(await islenen(x), mrb === BIRAK ? [3, 0, 5] : [0, 0, 8], `${ad}: kalan 3 ve yeni 2 redde`);
+      assert.deepEqual(await kabul(x, 8, ['ORN-RET', 'ORN-RET-2']), mrb === BIRAK ? { serbest: '5', uyari: null } : { serbest: '0', uyari: LOT_REDDI_HURDA_LOT }, ad);
+      const y = await kur(lotlu), l = kimlik(), h = { lot: y.lt.no };
+      assert.equal(await ret(y, 8), '8', ad);
+      const { surum: s2 } = await ac(l, h);
+      assert.deepEqual(await kabul(y, 8), { serbest: '0', uyari: LOT_REDDI_NCR_LOT }, ad);
+      await kapandi(l, h, s2, mrb);
+      assert.deepEqual(await islenen(y), [0, 0, 8], ad);
+    }
+  });
+  test('iki açık kayıt: biri ayırır, öteki sayar, lot reddedilir; biri "Hurda" ise yeniden kabul serbest bırakmaz', async () => {
+    for (const lotlu of IKI_AYAR) for (const [a, b] of [[BIRAK, HURDA], [HURDA, BIRAK], [BIRAK, BIRAK], [HURDA, HURDA]] as const) for (const once of ['a', 'b']) {
+      const x = await kur(lotlu), ka = kimlik(), kb = kimlik(), g = { lot: x.lt.no }, ad = `${String(lotlu)} ${a} ${b} önce ${once}`;
+      const sa = (await ac(ka, g)).surum, sb = (await ac(kb, g)).surum;
+      assert.equal(await ret(x, 8), '8', ad);
+      const kapa = [() => kapandi(ka, g, sa, a), () => kapandi(kb, g, sb, b)];
+      for (const f of once === 'a' ? kapa : kapa.reverse()) await f();
+      assert.deepEqual(await islenen(x), [0, 0, 8], ad);
+      const serbest = a === BIRAK && b === BIRAK;
+      assert.deepEqual(await kabul(x, 8), serbest ? { serbest: '8', uyari: null } : { serbest: '0', uyari: LOT_REDDI_HURDA_LOT }, ad);
+      assert.deepEqual(await islenen(x), serbest ? [8, 0, 0] : [0, 0, 8], ad);
+    }
+  });
   test('reddedilen adet, serbest parça ile uygunsuzluğun tuttuğu birlikte sayılır; fazlası yazılmaz, işlenmemişe ve öteki işin parçasına dokunulmaz', async () => {
     for (const lotlu of IKI_AYAR) {
       const x = await kur(lotlu, 10), k = kimlik(), g = { lot: x.lt.no, miktar: 3 }, { surum } = await ac(k, g, { sec: t.isli(3) });
@@ -95,46 +137,49 @@ describe('uygunsuzluk ile lot ve numune reddi (gerçek PostgreSQL)', { timeout: 
       assert.deepEqual(await islenen(x), [7, 0, 1], ad);
     }
   });
-  // Ölçü, parçaları sayan küçük bir modeldir; ürünün hesabı kullanılmaz. serbest; kayitta: açık kaydın tuttuğu; retli; ikisi: hem retli hem açık kayıtta;
-  // hurda: "Hurda" ile kapanmış kaydın parçası; ret onu da sayabilir, kabul serbest bırakmaz.
-  test('rastgele sıra: kayıt aç, kapat, lotu reddet, yeniden kabul et; iki ayarda da serbest adet modeldeki gibi', async () => {
-    const TOHUMLAR = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-    for (const tohum of TOHUMLAR) for (const lotlu of IKI_AYAR) {
-      let z = tohum * 7919;
-      const sec = (n: number): number => { z = (z * 48271) % 2147483647; return z % n; };
-      const x = await kur(lotlu), m = { serbest: 8, kayitta: 0, retli: 0, ikisi: 0, hurda: 0 }, redler: string[] = [], olaylar: string[] = [];
-      let acik: { k: string; g: { lot: string; miktar?: number }; surum: number } | null = null;
-      for (let i = 0; i < 9; i += 1) {
-        const olay = sec(4), n = 1 + sec(8);
-        if (olay === 0 && acik === null) {
-          const az = m.serbest >= 3 && sec(2) === 0, k = kimlik(), g = az ? { lot: x.lt.no, miktar: 3 } : { lot: x.lt.no };
-          olaylar.push(az ? 'aç 3' : 'aç');
-          acik = { k, g, surum: (await ac(k, g, az ? { sec: t.isli(3) } : {})).surum };
-          const giren = az ? 3 : m.serbest;
-          m.serbest -= giren; m.kayitta += giren;
-          if (!az) { m.ikisi += m.retli; m.retli = 0; }
-        } else if (olay === 1 && acik !== null) {
-          const mrb = [BIRAK, YENIDEN, HURDA][sec(3)]!;
-          olaylar.push(`kapat ${mrb}`);
-          await kapandi(acik.k, acik.g, acik.surum, mrb);
-          if (mrb === HURDA) m.hurda += m.kayitta + m.ikisi; else { m.serbest += m.kayitta; m.retli += m.ikisi; }
-          acik = null; m.kayitta = 0; m.ikisi = 0;
-        } else if (olay === 2) {
-          olaylar.push(`ret ${String(n)}`);
-          redler.push(`ORN-R${String(i)}`);
-          const serbestten = Math.min(n, m.serbest), kayittan = Math.min(n - serbestten, m.kayitta);
-          const reddedilen = Number(await ret(x, n, redler.at(-1))), fazla = reddedilen - serbestten - kayittan;
-          assert.ok(fazla >= 0 && fazla <= m.hurda, `${String(tohum)} ${String(lotlu)}: ${olaylar.join(', ')}; reddedilen ${String(reddedilen)}`);
-          m.serbest -= serbestten; m.retli += serbestten; m.kayitta -= kayittan; m.ikisi += kayittan;
-        } else if (olay === 3 && redler.length > 0) {
-          olaylar.push(`kabul ${String(n)}`);
-          // Açık kaydın parçası lotta dururken lotun reddi kalkmaz.
-          const donen = m.kayitta + m.ikisi > 0 ? 0 : Math.min(n, m.retli);
-          assert.equal(Number((await kabul(x, n, redler)).serbest), donen, `${String(tohum)} ${String(lotlu)}: ${olaylar.join(', ')}`);
-          m.retli -= donen; m.serbest += donen;
+  // Ölçü, parçaları tek tek tutan küçük bir modeldir; ürünün hesabı kullanılmaz. Parça retli mi, retli olurken bir kayıtta mıydı (cekili), hangi açık
+  // kayıtlarda ve "Hurda" ile kapanmış bir kayıtta mı. Miktarsız kayıt lotun hepsini, 3'lük kayıt serbest üçünü alır.
+  interface Parca { retli: boolean; cekili: boolean; kayitlar: Set<string>; hurda: boolean }
+  const serbestMi = (p: Parca): boolean => !p.retli && !p.hurda && p.kayitlar.size === 0;
+  for (const enCok of [1, 2]) {
+    test(`rastgele sıra, en çok ${String(enCok)} açık kayıt: aç, kapat, lotu reddet, yeniden kabul et; iki ayarda da serbest adet modeldeki gibi`, async () => {
+      for (let tohum = 1; tohum <= 12; tohum += 1) for (const lotlu of IKI_AYAR) {
+        let z = tohum * 7919 + enCok;
+        const sec = (n: number): number => { z = (z * 48271) % 2147483647; return z % n; };
+        const x = await kur(lotlu), redler: string[] = [], olaylar: string[] = [];
+        const parcalar = Array.from({ length: 8 }, (): Parca => ({ retli: false, cekili: false, kayitlar: new Set(), hurda: false }));
+        const aciklar: { k: string; g: { lot: string; miktar?: number }; surum: number }[] = [];
+        const say = (f: (p: Parca) => boolean): number => parcalar.filter(f).length;
+        const ad = (): string => `${String(tohum)} ${String(lotlu)}: ${olaylar.join(', ')}`;
+        for (let i = 0; i < 9; i += 1) {
+          const olay = sec(4), n = 1 + sec(8);
+          if (olay === 0 && aciklar.length < enCok && aciklar.every((a) => a.g.miktar === undefined)) {
+            const az = aciklar.length === 0 && say(serbestMi) >= 3 && sec(2) === 0, k = kimlik(), g = az ? { lot: x.lt.no, miktar: 3 } : { lot: x.lt.no };
+            olaylar.push(az ? 'aç 3' : 'aç');
+            aciklar.push({ k, g, surum: (await ac(k, g, az ? { sec: t.isli(3) } : {})).surum });
+            for (const p of az ? parcalar.filter(serbestMi).slice(0, 3) : parcalar) p.kayitlar.add(k);
+          } else if (olay === 1 && aciklar.length > 0) {
+            const [a] = aciklar.splice(sec(aciklar.length), 1), mrb = [BIRAK, YENIDEN, HURDA][sec(3)]!;
+            olaylar.push(`kapat ${a!.k} ${mrb}`);
+            await kapandi(a!.k, a!.g, a!.surum, mrb);
+            for (const p of parcalar.filter((q) => q.kayitlar.has(a!.k))) { p.kayitlar.delete(a!.k); p.hurda ||= mrb === HURDA; }
+          } else if (olay === 2) {
+            olaylar.push(`ret ${String(n)}`);
+            redler.push(`ORN-R${String(i)}`);
+            const alinan = [...parcalar.filter(serbestMi), ...parcalar.filter((p) => !p.retli && !p.hurda && p.kayitlar.size > 0)].slice(0, n);
+            const reddedilen = Number(await ret(x, n, redler.at(-1)));
+            assert.ok(reddedilen >= alinan.length && reddedilen <= alinan.length + say((p) => p.hurda), `${ad()}; reddedilen ${String(reddedilen)}`);
+            for (const p of alinan) { p.retli = true; p.cekili = p.kayitlar.size > 0; }
+          } else if (olay === 3 && redler.length > 0) {
+            olaylar.push(`kabul ${String(n)}`);
+            // Açık kaydın parçası lotta dururken lotun reddi kalkmaz; yalnız kayıttayken reddedilenin reddi kalkar, o da kayda döner.
+            const tutar = say((p) => p.kayitlar.size > 0) > 0, donen = parcalar.filter((p) => p.retli && !p.hurda && (!tutar || (p.cekili && p.kayitlar.size > 0))).slice(0, n);
+            for (const p of donen) { p.retli = false; p.cekili = false; }
+            assert.equal(Number((await kabul(x, n, redler)).serbest), tutar ? 0 : donen.length, ad());
+          }
+          assert.deepEqual(await islenen(x), [say(serbestMi), 0, 8 - say(serbestMi)], ad());
         }
-        assert.deepEqual(await islenen(x), [m.serbest, 0, 8 - m.serbest], `${String(tohum)} ${String(lotlu)}: ${olaylar.join(', ')}`);
       }
-    }
-  });
+    });
+  }
 });
