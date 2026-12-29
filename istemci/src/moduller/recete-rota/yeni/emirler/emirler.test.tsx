@@ -1284,6 +1284,36 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     expect((await within(b).findByRole<HTMLButtonElement>('button', { name: 'Satın alma talebi aç' })).disabled).toBe(true);
   });
 
+  it('5442: talep açıp emre dönünce eski kalan görünse de yenisi gelene dek düğme kapalıdır', async () => {
+    let coz: ((r: Response) => void) | null = null;
+    let sayi = 0;
+    const ilk = oneriCevabi(onerilen(12, 70, { acik: talep30 }), onerilen(13, 0));
+    kismi(talepliCevap(true), (() => { sayi += 1; return sayi === 1 ? ilk() : new Promise<Response>((r) => { coz = r; }); }) as unknown as () => Response);
+    rrAc(EMIR_LISTESI);
+    const dugme = (b: HTMLElement) => within(b).queryByRole<HTMLButtonElement>('button', { name: 'Satın alma talebi aç' });
+    const b = await emirAc();
+    await within(b).findByText(/kalan 70 adet/);
+    await waitFor(() => { expect(dugme(b)?.disabled).toBe(false); });
+    // Satır kapanınca ayrıntı kalkar, yeniden açılınca önbellekten gelir.
+    fireEvent.click(within(b).getByRole('button', { name: /UE-0001/ }));
+    await waitFor(() => { expect(within(b).queryByText(/kalan 70 adet/)).toBeNull(); });
+    const c = await emirAc();
+    await within(c).findByText(/kalan 70 adet/);
+    await waitFor(() => { expect(coz).not.toBeNull(); });
+    expect(dugme(c)?.disabled).toBe(true);
+    coz!(oneriCevabi(onerilen(12, 0, { acik: [{ tur: 'talep', no: 'SA-0001', miktar: 100 }] }), onerilen(13, 0))());
+    await within(c).findByText(/Talep açıldı: HM-0001/);
+    expect(dugme(c)).toBeNull();
+  });
+
+  it('5442: satın alma sütununu görmeyen kişide de müşterinin göndereceği kart böyle yazar, düğme çıkmaz', async () => {
+    kismi(() => { const a = satir('100', { satinAlma: null }); return json(200, { stokGorunur: true, satinAlmaGorunur: false, emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: [a], yanUrun: [], eksikler: [a], uyarilar: [] }] }); }, oneriCevabi());
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    await within(b).findByText(/1 kalem eksik: HM-0001 100 adet \(müşteriden beklenen\)/);
+    expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
+  });
+
   it('talep açma yetkisi olmayan düğmeyi görmez (reddedilen)', async () => {
     const istekler = sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
     rrAc(EMIR_LISTESI);

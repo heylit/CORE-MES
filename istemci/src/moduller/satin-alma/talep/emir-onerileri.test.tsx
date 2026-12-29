@@ -229,15 +229,15 @@ describe('5442 emir önerisi', () => {
     await gonder();
     expect(await screen.findByText('TLP-ORN-1 açıldı; satın almaya düştü.')).toBeTruthy();
     // Hızlı ikinci basış, daha görülmemiş hizmet talebini göndermez; odak yeni kalemlerdedir.
-    fireEvent.submit(screen.getByRole('button', { name: 'Talebi gönder' }).closest('form')!);
-    expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Kalemler' }));
+    fireEvent.submit(screen.getByRole('button', { name: /^Talebi gönder/ }).closest('form')!);
+    expect((screen.getByRole('button', { name: /^Talebi gönder/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Talebin kalemleri' }));
     expect(bitti).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'DOP · Hizmet' }).getAttribute('aria-pressed')).toBe('true');
     expect(miktarlar()).toEqual(['12']);
     expect(notlar.at(-1)).toBe('TLP-ORN-1 açıldı; ekrandaki hizmet talebi daha gönderilmedi.');
     acCevabi = () => new Response(JSON.stringify({ id: 'h1', no: 'TLP-ORN-2', durum: 'acik' }));
-    await waitFor(() => { expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 4000 });
+    await waitFor(() => { expect((screen.getByRole('button', { name: /^Talebi gönder/ }) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 4000 });
     expect(gonderilen).toHaveLength(2);
     await gonder();
     await waitFor(() => { expect(bitti).toHaveBeenCalledWith(true); });
@@ -292,7 +292,7 @@ describe('5442 emir önerisi', () => {
     await bas('ORN-M-3: 60 kg ekle');
     await gonder();
     await waitFor(() => { expect(miktarlar()).toEqual(['60']); });
-    await waitFor(() => { expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 4000 });
+    await waitFor(() => { expect((screen.getByRole('button', { name: /^Talebi gönder/ }) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 4000 });
     await gonder();
     await waitFor(() => { expect(gonderilen.map((g) => [g.tur, g.kategori])).toEqual([['hizmet', ''], ['malzeme', 'Üretim']]); });
   });

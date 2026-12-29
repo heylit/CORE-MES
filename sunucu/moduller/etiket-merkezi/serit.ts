@@ -75,17 +75,18 @@ export function satir(b: string, alan: string, yazi = 2.6): Blok {
     ],
   };
 }
-// Etiket ile değer aynı satırda (malzeme etiketi: dar yükseklikte çok satır); en çok iki sütun.
-export function yanSatir(sutunlar: readonly (readonly [baslik: string, alan: string, pay: number])[], yazi = 2.5): Blok {
+// Etiket ile değer aynı satırda (malzeme etiketi: dar yükseklikte çok satır); en çok iki sütun. Uzun değer için `deger` yüksekliği
+// büyütülür: yazı o yüksekliğe sığdığı kadar satıra bölünür.
+export function yanSatir(sutunlar: readonly (readonly [baslik: string, alan: string, pay: number])[], yazi = 2.5, deger = yazi * 1.2): Blok {
   return {
-    ad: sutunlar.map(([b]) => b).join(' · '), dusebilir: true, h: 3.5,
+    ad: sutunlar.map(([b]) => b).join(' · '), dusebilir: true, h: yuvarla(Math.max(3.5, deger + 0.4)),
     yap: (y, yer) => {
       let x = yer.bx;
       const ogeler: SablonOgesi[] = [];
       for (const [b, alan, pay] of sutunlar) {
         const en = yer.bw * pay;
         const basEn = Math.min(13.4, en * 0.4);
-        ogeler.push(metin(x, y + 0.45, basEn, 2.2, BILGI_YAZI, `=${b}`, false, { kosul: alan }), metin(x + basEn, y, en - basEn - 0.6, yazi * 1.2, yazi, alan, true));
+        ogeler.push(metin(x, y + 0.45, basEn, 2.2, BILGI_YAZI, `=${b}`, false, { kosul: alan }), metin(x + basEn, y, en - basEn - 0.6, deger, yazi, alan, true));
         x += en;
       }
       return ogeler;
@@ -177,7 +178,7 @@ export const KARE_BANT = 31;
 export function kareSablonu(g: SeritGirdisi): Sablon {
   const W = g.genislik;
   const H = g.yukseklik;
-  const kenar = g.cerceve === undefined ? 1.5 : 3;
+  const kenar = g.cerceve === undefined ? 1.5 : 4; // çerçeve 2,4 mm: yazı ve kod çerçeveden en az 1,5 mm içeridedir
   // Kod 100x50 şeridinin kodu kadardır: modül 0,5 mm altına inmez.
   const kod = seritKodKenari(W, 50);
   const ogeler: SablonOgesi[] = [{ tur: 'kod', x: kenar, y: kenar, boyut: kod, alan: 'qr' }];

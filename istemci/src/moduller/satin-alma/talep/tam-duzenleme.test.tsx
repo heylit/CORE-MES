@@ -83,7 +83,7 @@ describe('5124 bütün alanları düzenleme', () => {
     expect(screen.getByRole('button', { name: 'Kaydet ve sürdür' })).toBeTruthy();
     cleanup();
     kur({ ...t, durum: 'taslak', onayiKaldirildi: undefined });
-    expect(screen.getByRole('button', { name: 'Değişiklikleri kaydet' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Değişiklikleri kaydet/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull();
   });
 
@@ -122,7 +122,7 @@ describe('5124 bütün alanları düzenleme', () => {
 
   it('açık listede olmayan emir numarasıyla seçili gelir ve projesi kayıttan okunur', async () => {
     kur(talep({ kalemler: [FASON], proje: { id: 3, kod: 'ORN-PRJ-3', ad: 'ORN eski proje' } } as unknown as Partial<Talebim>, { tur: 'hizmet', uretimEmriId: 40 }));
-    const emir = screen.getByLabelText('Üretim emri', { selector: '.sa-talep-ust button' });
+    const emir = screen.getByLabelText('Üretim emri', { selector: '[data-git="emir"] button' });
     expect(emir.textContent).toBe('ORN-UE-0040');
     fireEvent.click(emir);
     expect(await screen.findByRole('option', { name: /^ORN-UE-0031/ })).toBeTruthy();
@@ -140,6 +140,6 @@ describe('5124 bütün alanları düzenleme', () => {
 
   it('teklifi olan talepte formun girişi fiyatın yeniden sorulacağını söyler', () => {
     kur(talep({}, { teklifVar: true }));
-    expect(within(document.querySelector<HTMLElement>('.sa-talep-giris')!).getByText(/Değişen kalemin fiyatını firmalara yeniden sorun/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Talep bilgisi' })).getByText(/Değişen kalemin fiyatını firmalara yeniden sorun/)).toBeTruthy();
   });
 });

@@ -69,7 +69,7 @@ async function sinirlariAc() {
 const zarfOkumalari = (cagrilar: { yol: string }[]) => cagrilar.filter((c) => c.yol.startsWith('/satin-alma-kabul-zarfi/')).map((c) => c.yol);
 const gonder = async (cagrilar: { yol: string; govde: unknown }[]) => {
   fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '6' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
   await screen.findByText(/açıldı; satın almaya düştü/);
   return (cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as { kalemler: Record<string, unknown>[] }).kalemler[0]!;
 };
@@ -104,7 +104,7 @@ describe('3437-2: talep formunda kabul sınırları', () => {
     fireEvent.change(within(bolum).getByLabelText('En çok fazla (mm)'), { target: { value: '9' } });
     expect(within(bolum).getByRole('alert').textContent).toMatch(/en çok 5 mm/);
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '6' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     expect(await screen.findByText(/ölçü payını düzeltin/)).toBeTruthy();
     expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac')).toBe(false);
     fireEvent.change(within(bolum).getByLabelText('En çok fazla (mm)'), { target: { value: '2,5' } });

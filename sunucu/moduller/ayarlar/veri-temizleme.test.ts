@@ -1,3 +1,4 @@
+import { dilimleriIsle } from '../stok/disari.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -749,6 +750,37 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.equal(c.statusCode, 200, c.body);
     assert.deepEqual(await kayit(), [[{ emir: kalan, m: 3 }], [{ neden: 'silme' }]]);
     assert.equal((await sahip.tek<{ m: number }>('SELECT miktar::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1', [m]))!.m, 3);
+  });
+
+  test('5563: silinen işin hareketine bağlı tutma kaydı (olay, dönüşüm, işlenen, taşınan, dilim) temizliği durdurmaz, hareketle birlikte gider', async () => {
+    const { sahip } = o(), m = await malzeme(), silinen = await emir({ malzeme: m });
+    const konum = (await sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT id, 'ORN-TUT', 'depo_zemini', 'ORN' FROM stok_depo WHERE kod = 'ANA' RETURNING id"))!.id;
+    const hareket = async (kalite: string): Promise<number> => (await sahip.tek<{ id: number }>(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $1) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, giris_kaynagi, malzeme_id, hedef_konum_id, hedef_kalite_durumu, miktar, uretim_emri_id, kisi_id) VALUES ('giris', 'uretim', $2, $3, $4, 2, $5, $1) RETURNING id),
+         s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
+       SELECT id FROM h`, [yoneticiId, m, konum, kalite, silinen]))!.id;
+    const [a, b] = [await hareket('red'), await hareket('red')];
+    await sahip.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id) VALUES ('tut', 'uygunsuzluk', 'orn-tut', $1)", [a]);
+    await sahip.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id, hukum) VALUES ('kapanis', 'uygunsuzluk', 'orn-tut', $1, 'birakmayan')", [b]);
+    await sahip.sorgu('INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari) VALUES ($1, $2, 2, 2)', [a, b]);
+    await sahip.sorgu('INSERT INTO stok_tutan_islenen (malzeme_id, hareket_id) VALUES ($1, $2)', [m, a]);
+    await sahip.sorgu("INSERT INTO stok_tutan_islenen (malzeme_id, olay_id) SELECT $1, id FROM stok_tutan_olayi WHERE kayit = 'orn-tut' AND olay = 'kapanis'", [m]);
+    await sahip.sorgu("INSERT INTO stok_tutan_tasinan (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari, tutanlar) VALUES ($1, $2, 2, 2, '[]')", [a, b]);
+    await sahip.sorgu("INSERT INTO stok_tutan_dilim (malzeme_id, konum_id, kalite_durumu, miktar) VALUES ($1, $2, 'red', 4)", [m, konum]);
+    await sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'red', 4, now())", [m, konum]);
+    const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: silinen }];
+    await isaretle([...secim, { tur: 'malzeme', kimlik: m }]);
+    const { ozet } = await etki(secim);
+    const c = await temizleIstegi(yonetici, { secim, ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
+    assert.equal(c.statusCode, 200, c.body);
+    const kalan = await sahip.tek<{ n: number }>(
+      `SELECT ((SELECT count(*) FROM stok_tutan_olayi WHERE kayit = 'orn-tut') + (SELECT count(*) FROM stok_tutan_donusum WHERE cikis_hareket_id = $1)
+             + (SELECT count(*) FROM stok_tutan_islenen WHERE malzeme_id = $2) + (SELECT count(*) FROM stok_tutan_tasinan WHERE cikis_hareket_id = $1))::int AS n`, [a, m]);
+    assert.equal(kalan!.n, 0, 'silinen hareketin tutma kaydı kalmaz');
+    // Kart durduğu için dilimi de durur; hareketi silindiğinden bakiyeye uymaz ve ilk işlemede "bilinmiyor" olur.
+    assert.equal((await o().vt.tx((db) => dilimleriIsle(db, m))).bakiyeyiAsan, 1);
+    assert.equal((await sahip.tek<{ b: boolean }>('SELECT bilinmiyor AS b FROM stok_tutan_dilim WHERE malzeme_id = $1', [m]))!.b, true);
   });
 
   test('uygulama rolü değişmez defter satırını doğrudan silemez ve tetiği kapatamaz', async () => {

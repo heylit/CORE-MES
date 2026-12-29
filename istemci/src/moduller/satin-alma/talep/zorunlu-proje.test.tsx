@@ -37,7 +37,7 @@ function kur({ kategoriler = kategoriCevabi(URT, TKM), islemler = [] as string[]
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const bas = async (name: string) => { fireEvent.click(await screen.findByRole('button', { name })); };
-const gonder = () => { fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' })); };
+const gonder = () => { fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ })); };
 const proje = () => screen.getByRole('button', { name: 'Proje' });
 const sec = async (kutu: HTMLElement, ad: RegExp) => { fireEvent.click(kutu); fireEvent.click(await screen.findByRole('option', { name: ad })); };
 const kalemYaz = () => {

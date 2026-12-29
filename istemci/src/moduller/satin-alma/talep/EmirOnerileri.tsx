@@ -89,12 +89,12 @@ export function EmirOnerileri({ sorgu, tur, formda, adimDurumu, ayriTalep, dolu,
     basilan.current = null;
   });
   return (
-    <section className="sa-emir-oneri" aria-label="Bu emrin ihtiyaçları" aria-busy={sorgu.isFetching} ref={kap} tabIndex={-1}
+    <section className="tc-ozf-kart sa-emir-oneri" aria-label="Bu emrin ihtiyaçları" aria-busy={sorgu.isFetching} ref={kap} tabIndex={-1}
       onClickCapture={(o) => { const d = (o.target as HTMLElement).closest('button'); basilan.current = d === null ? null : d.closest('li') ?? kap.current; }}>
-      <div className="sa-talep-serit">
-        <span className="sa-talep-serit-ad">Bu emrin ihtiyaçları <span className="sa-talep-not">Eklemek için basın; kendiliğinden kalem eklenmez.</span></span>
-        {eklenir.length > 1 && eklenir.some((s) => !topluAtlanir(s)) && !ayriTalep('malzeme') && <span className="sa-talep-serit-eylem"><Dugme simge="plus" onClick={() => topluNotYaz(hepsiniEkle())}>Hepsini ekle</Dugme></span>}
-      </div>
+      <header>
+        <span className="tc-ozf-rozet"><Simge ad="box" /></span><h3>Bu emrin ihtiyaçları</h3><small>Eklemek için basın; kendiliğinden kalem eklenmez.</small>
+        {eklenir.length > 1 && eklenir.some((s) => !topluAtlanir(s)) && !ayriTalep('malzeme') && <span className="tc-ozf-eylem"><Dugme simge="plus" onClick={() => topluNotYaz(hepsiniEkle())}>Hepsini ekle</Dugme></span>}
+      </header>
       {topluNot !== null && tur === 'malzeme' && <p className="sa-emir-oneri-satir" role="status">{topluNot}</p>}
       {oncekiEmirden > 0 && (
         <p className="sa-emir-oneri-satir">Önceki emirden {oncekiEmirden} kalem var; o emre bağlı kalır.
