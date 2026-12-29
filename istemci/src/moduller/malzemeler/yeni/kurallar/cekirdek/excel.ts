@@ -625,7 +625,7 @@ export function xlOrnek(tur: TurAdi): XlSatirVerisi {
 // Sayfa adından satırlara; her satır hücre değerlerinin dizisidir, ilk satır başlıktır.
 export type XlSayfalar = Sozluk<unknown[][] | undefined>;
 // Önceki sürümün Excel ve katalog dökümünde kullandığı başlıklar okunmaya devam eder.
-const ESKI_BASLIK: Sozluk<string> = { [_nm('Müşteri ürün kodu')]: 'g.musteri', [_nm('Müşteri kodu')]: 'g.musteri' };
+const ESKI_BASLIK: Sozluk<string> = { [_nm('Müşteri ürün kodu')]: 'g.musteri', [_nm('Müşteri kodu')]: 'g.musteri', [_nm('Müşteri parça kodu')]: 'g.musteri' };
 export function xlSatirlariOku(sayfalar: XlSayfalar): XlOkunanSatir[] {
     const out: XlOkunanSatir[] = [];
     // XL_SAYFA'nın anahtarları malzeme türleridir.

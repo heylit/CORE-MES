@@ -291,10 +291,10 @@ export function UrunKimligi({ x }: { x: KartKaydi }) {
 }
 
 // Boş kalan önemli alanlar tek satırda. Taslakta onayı durduranlar ayrı söylenir; aktif kartta hiçbiri iş durdurmaz.
-export function EksikBilgi({ eksik, taslak, tamamla }: { eksik: EksikOzeti; taslak: boolean; tamamla: (() => void) | null }) {
+export function EksikBilgi({ eksik, taslak, onayAkisi, tamamla }: { eksik: EksikOzeti; taslak: boolean; onayAkisi: boolean; tamamla: (() => void) | null }) {
   if (eksik.ilk === null) return null;
   const cumle = (bas: string, l: readonly string[]) => (l.length > 0 ? [`${bas}: ${l.join(', ')}.`] : []);
-  const metin = taslak ? [...cumle('Onay için gerekli', eksik.zorunlu), ...cumle('Eksik bilgi', eksik.onerilen)] : cumle('Eksik bilgi', [...eksik.zorunlu, ...eksik.onerilen]);
+  const metin = taslak ? [...cumle(onayAkisi ? 'Onay için gerekli' : 'Aktifleştirmek için gerekli', eksik.zorunlu), ...cumle('Eksik bilgi', eksik.onerilen)] : cumle('Eksik bilgi', [...eksik.zorunlu, ...eksik.onerilen]);
   return (
     <Bant ton="uyari" rol="note">
       <span className="tc-ms-eksik">
