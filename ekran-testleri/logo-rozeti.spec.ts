@@ -243,10 +243,10 @@ async function rozetKusurlari(page: Page): Promise<string[]> {
 
 test('malzeme kataloğunda Logo rozeti tek parçadır; katalogdan geçilen siparişlerde de öyle', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 768, 'telefonda katalog ve sipariş kartında Logo rozeti yok');
+  // Listede tek sipariş varken de ölçülecek rozet olsun: iki durum da işaretli ve okludur. "Sırada"nın nedeni ve oku yoktur.
   await page.route('**/api/logo/belge-durumlari?*', (r) => {
-    const q = new URL(r.request().url()).searchParams;
-    const idler = (q.get('id') ?? '').split(',').filter(Boolean).map(Number);
-    return r.fulfill({ json: { durumlar: idler.map((id) => ({ id, ...durumOf(q.get('tur') ?? '', id) })) } });
+    const idler = (new URL(r.request().url()).searchParams.get('id') ?? '').split(',').filter(Boolean).map(Number);
+    return r.fulfill({ json: { durumlar: idler.map((id) => ({ id, ...TEMEL[id % 2]! })) } });
   });
   await siparisAc(page);
   // Sütun kişinin daralttığı genişlikte: rozet ancak kabı onu sıkıştırınca bozulur, geniş sütunda görünmez.

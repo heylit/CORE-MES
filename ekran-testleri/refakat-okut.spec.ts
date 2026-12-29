@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, okuyucuYaz, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4348 A4: Okut'ta refakat kartı okutulunca başlık kâğıttaki gibi parçanın adıdır; altında kartın etiketi ve adedi, hammadde ve lot.
@@ -49,8 +49,7 @@ async function kartiOkut(page: Page, emir: () => { status: number; json: unknown
   // 4868: depocunun paneli Götürülecek ile açılır; kartın bilgisi "Diğer"deki okuyucudadır.
   await page.getByRole('dialog', { name: 'Götürülecek' }).getByRole('button', { name: /^Diğer/ }).click();
   await page.waitForTimeout(500);
-  await page.keyboard.type('RP:9101', { delay: 5 });
-  await page.keyboard.press('Enter');
+  await okuyucuYaz(page, 'RP:9101');
 }
 
 test('4348 A4: okutulan kartın başlığı parça adı; altında kart etiketi ve adedi, hammadde ve lot; taşma yok', async ({ page, ag, ac }) => {
