@@ -21,7 +21,7 @@ import { KESINTILER, kesintiKos } from './kesinti.ts';
 import { kopyaVtAc } from './kopya.ts';
 import type { KopyaVt } from './kopya.ts';
 import { bitirilirMi, diziKos, ortamAc } from './kosucu.ts';
-import type { DiziSonucu, Ihlal, Kaynak, Sinanan } from './kosucu.ts';
+import type { DiziSonucu, Ihlal, Kaynak, Ortam, Sinanan } from './kosucu.ts';
 import { TEKRAR_SAYISI, ayniIhlal, dogrula, kucult } from './kucult.ts';
 import { sinananHazirla, parolaOku } from './sinanan.ts';
 import { sinavKos } from './sinav.ts';
@@ -82,16 +82,18 @@ interface Calisma { sinanan: Sinanan; dunyalar: Dunyalar; kopya: KopyaVt; y: Yaz
   // Üretim lotu akışı açık fabrikada koşan rastgele diziler ve bunlardan üretim lotu açanlar.
   acikAkis: { dizi: number; lotlu: number } }
 
-async function tekDizi(c: Pick<Calisma, 'dunyalar' | 'kopya' | 'acikAkis'>, ad: string, k: Kaynak, dunya: DunyaAdi = 'uretim'): Promise<DiziSonucu> {
+async function tekDizi(c: Pick<Calisma, 'dunyalar' | 'kopya'>, ad: string, k: Kaynak, dunya: DunyaAdi = 'uretim', sonunda?: (o: Ortam) => Promise<void>): Promise<DiziSonucu> {
   const o = await ortamAc(await c.dunyalar.al(dunya), c.kopya, ad);
   try {
     const s = await diziKos(o, k);
-    if (dunya === 'acik') {
-      c.acikAkis.dizi += 1;
-      if ((await o.vt.sorgu('SELECT 1 FROM stok_uretim_lotu_emri LIMIT 1')).length > 0) c.acikAkis.lotlu += 1;
-    }
+    await sonunda?.(o);
     return s;
   } finally { await o.kapat(); }
+}
+// Yalnız yeni tohumlarda: kayıtlı dizi her gece lot açar, sayılsa rastgele dizilerin eski akışta kaldığı görülmezdi.
+async function lotAcaniSay(c: Calisma, o: Ortam): Promise<void> {
+  c.acikAkis.dizi += 1;
+  if ((await o.vt.sorgu('SELECT 1 FROM stok_uretim_lotu_emri LIMIT 1')).length > 0) c.acikAkis.lotlu += 1;
 }
 function bakilaniSay(c: Calisma, s: DiziSonucu): void {
   for (const [no, k] of Object.entries(s.denetlenen)) c.bakilan.set(no, (c.bakilan.get(no) ?? 0) + (k > 0 && !s.susan.includes(no) ? 1 : 0));
@@ -202,7 +204,7 @@ async function yeniTohumlar(c: Calisma, sureMs: number, ozelBulgular: readonly B
       const tohum = c.tohum * 1000 + (n += 1);
       try {
         const bitir = bitirilirMi(tohum), dunya = uretimFabrikasi(tohum);
-        const s = await tekDizi(c, `yeni_${String(w)}`, { uretici: ureticiAc(tohum), adimSayisi: DIZI_UZUNLUGU, bitir }, dunya);
+        const s = await tekDizi(c, `yeni_${String(w)}`, { uretici: ureticiAc(tohum), adimSayisi: DIZI_UZUNLUGU, bitir }, dunya, dunya === 'acik' ? (o) => lotAcaniSay(c, o) : undefined);
         bakilaniSay(c, s);
         const dizi = s.izler.filter((i) => i.sonuc !== 'ret').map((i) => i.adim);
         if (s.ihlaller.length === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'gecti', { sureMs: s.sureMs, ileti: `tohum ${String(tohum)}${fabrikaEki(dunya)}${durulmaNotu(s)}` });
@@ -219,7 +221,7 @@ async function yeniTohumlar(c: Calisma, sureMs: number, ozelBulgular: readonly B
   if (n === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'denenmedi', { ileti: 'süre doldu, hiç yeni dizi koşmadı' });
   for (const [no, k] of [...c.bakilan].sort()) if (k === 0) c.y.yaz('yeni-diziler', `kural ${no}`, 'denenmedi', { ileti: 'bu gece hiçbir dizide bakacak kayıt bulmadı' });
   const { dizi: acikDizi, lotlu } = c.acikAkis;
-  if (n > 0) c.y.yaz('yeni-diziler', 'üretim lotu akışı açık fabrika', lotlu > 0 ? 'gecti' : 'denenmedi', { ileti: lotlu > 0 ? `${String(acikDizi)} dizinin ${String(lotlu)}'inde üretim lotu açıldı` : `${String(acikDizi)} dizinin hiçbiri üretim lotu açmadı` });
+  if (n > 0) c.y.yaz('yeni-diziler', 'üretim lotu akışı açık fabrika', lotlu > 0 ? 'gecti' : 'denenmedi', { ileti: lotlu > 0 ? `${String(acikDizi)} dizi, üretim lotu açan ${String(lotlu)}` : `${String(acikDizi)} dizinin hiçbiri üretim lotu açmadı` });
   // Kısaltma en sonda: bir bulgu dakikalar alır, önde olursa yeni tohumlara süre kalmaz.
   for (const b of [...bulgular, ...ozelBulgular]) await kisalt(c, b);
   c.y.bitti('yeni-diziler');
