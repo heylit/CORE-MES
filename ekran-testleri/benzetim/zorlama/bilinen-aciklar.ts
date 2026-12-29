@@ -23,6 +23,7 @@ export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
   { kart: 5246, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, statü OP \d+, serbest$/, islemler: [['emir-bol'], ['say-geri']], yalnizDizi: true, ne: 'bölünmüş işin geri sayılan parçası istasyonda dururken yeniden sayım eksi yazar' },
   { kart: 5384, kural: 'K3', yer: /^emir \d+, OP \d+$/, islemler: [['hurda-say']], yalnizDizi: true, ne: 'parçası istasyona gelmeden sayılan hurda oradaki hammaddeden düşer' },
   { kart: 5384, kural: 'K4', yer: /^emir \d+, OP \d+, HM-BNZ-\d+$/, islemler: [['hurda-say']], yalnizDizi: true, ne: 'parçası istasyona gelmeden sayılan hurda işin hammaddesini fazla harcar' },
+  { kart: 5479, kural: 'K4', yer: /^emir \d+, OP \d+, HM-BNZ-\d+$/, islemler: [['hurda-erken']], yalnizDizi: true, ne: 'önceki operasyon sayılmadan yazılan hurda, üretim lotu akışı açıkken işin hammaddesinden düşer' },
 ];
 
 // `islemler` dizinin sırasıyla gelir. Kayıtlı dizi yalnız kendi kartıyla bilinir: kapanmış hatanın dönüşü, deseni benzeyen açık kartın arkasında kalmaz.
