@@ -2841,6 +2841,7 @@ export const KATILIM_TEK_ACIK_IS_EMIRSIZ = 'uretim_emirleri_katilim_is_emirsiz_t
 // 1248 a ile her öncül ayrı denetlenir. oncekiSaglam: öncülün şu ana kadarki sağlamı (bitmişse kapanışı); sayı verilirse her öncüle aynısı.
 // 2768 (2756 b): sıra dışı başlatma bir öncül başına bir kayıttır; uyarı cümlesi ve kayıt aynı koşuldan çıkar. gelen: öncülden bu adıma
 // gelen (hazır) adet, sayilan: öncülün sayılan sağlamı. Bekleyen öncül bitmemişse, akışlı öncülde devir adedi gelmemişse kayıt vardır.
+// Kola ayrılan adet öncülde sayılandan çoksa adıma daha parça gelmemiştir: hazır adet sıfırdır, başlatma bu yüzden durmaz.
 export interface SiraDisiBaslatma<T> { onceki: T; tur: OnculTuru; devirAdedi: number | null; gelen: number; sayilan: number }
 export function siraDisiBaslatmalar<T extends ParalelAdim>(adimlar: readonly T[], adim: T, oncekiSaglam: number | ((oncul: T) => number)): SiraDisiBaslatma<T>[] {
   return adimOnculleri(adimlar, adim).flatMap(({ adim: onceki, tur, devirAdedi }) => {
@@ -2848,7 +2849,7 @@ export function siraDisiBaslatmalar<T extends ParalelAdim>(adimlar: readonly T[]
     const sayilan = typeof oncekiSaglam === 'number' ? oncekiSaglam : oncekiSaglam(onceki);
     const gelen = onculdenGelen(sayilan, onceki, adim);
     if (tur === 'akisli' && gelen >= (devirAdedi ?? 0)) return [];
-    return [{ onceki, tur, devirAdedi, gelen, sayilan }];
+    return [{ onceki, tur, devirAdedi, gelen: Math.max(0, gelen), sayilan }];
   });
 }
 export function siraDisiBaslatmaUyarisi<T extends ParalelAdim>(adimlar: readonly T[], adim: T, oncekiSaglam: number | ((oncul: T) => number)): string | null {
