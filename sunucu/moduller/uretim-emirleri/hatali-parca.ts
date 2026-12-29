@@ -614,13 +614,22 @@ async function tekrarAdimi(db: Db, kayit: HataliKaydiSatiri, hedefId: number): P
   return (await s.isEmirleriGetir(db, [hedefId])).find((i) => i.opNo === opNo)?.id ?? null;
 }
 
+// 4694-1 a: kabul edilen parça hatalı adımı geçmiş sayılır; kolda ondan sonraki rota adımları (birleşme ileri kaydıysa) yapılacak iştir.
+// Rota dışındakiler (kalite, rework, ek) hatalı parça için eklenmiştir, kabul edilen parçaya kalmaz.
+function kolunKalanAdimlari(adimlar: readonly IsEmriSatiri[], hataliOpNo: number): IsEmriSatiri[] {
+  const tekrarSirasi = adimlar.find((i) => i.opNo === hataliOpNo)?.sira;
+  return tekrarSirasi === undefined ? [] : adimlar.filter((i) => i.tur === 'rota' && i.sira > tekrarSirasi);
+}
+
 // Hatalı adımdan sonra yalnız hatalı kayıtların kalite, rework ve tekrar adımları varsa parça rotanın sonundadır; emrin kendisinde de, üste
 // katılacağı adım olmayan kolunda da. Üste birleşecek kolun sonu değildir; parça üstte sürer. Üstte yalnız hatalı parça adımı kaldıysa sürmez (5091).
+// Üst işin kalanı bitip birleşme kalktıysa rotanın kalanı kolun kendisindedir: ayrıldığı kolda adım kalmaması parçayı bitmiş ürün yapmaz.
 async function emirdeSonAdim(db: Db, kayit: HataliKaydiSatiri, hedef: { id: number; birlesmeOpNo: number | null }): Promise<boolean> {
   if (hedef.birlesmeOpNo !== null && !(await s.katildigiYerdeIsYok(db, hedef.id))) return false;
   const adimlar = await s.isEmirleriGetir(db, [kayit.uretimEmriId]);
   const hatali = adimlar.find((i) => i.id === kayit.isEmriId);
   if (hatali === undefined) return false;
+  if (hedef.id !== kayit.uretimEmriId && kolunKalanAdimlari(await s.isEmirleriGetir(db, [hedef.id]), kayit.opNo).length > 0) return false;
   const kararAdimlari = await kararAdimIdleri(db, kayit.uretimEmriId, hatali.id);
   return adimlar.every((i) => i.sira <= hatali.sira || kararAdimlari.has(i.id));
 }
@@ -632,11 +641,9 @@ async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, 
   await s.kollariKilitle(db, hedefId);
   const hepsi = await s.isEmirleriGetir(db, [hedefId]);
   const adimlar = kolda ? hepsi : [];
-  const tekrarSirasi = adimlar.find((i) => i.opNo === kayit.opNo)?.sira;
-  // 4694-1 a: kabul edilen parça hatalı adımı geçmiş sayılır; kolda ondan sonraki rota adımları (birleşme ileri kaydıysa) yapılacak iştir, kalır.
-  const kalir = (i: IsEmriSatiri): boolean => !durur && tekrarSirasi !== undefined && i.tur === 'rota' && i.sira > tekrarSirasi;
+  const kalanlar = new Set(durur ? [] : kolunKalanAdimlari(adimlar, kayit.opNo).map((i) => i.id));
   const kalkan = kolda
-    ? adimlar.filter((i) => i.durum === 'bekliyor' && !kalir(i)).map((i) => i.id)
+    ? adimlar.filter((i) => i.durum === 'bekliyor' && !kalanlar.has(i.id)).map((i) => i.id)
     : [kayit.reworkIsEmriId, kayit.tekrarIsEmriId].filter((id): id is number => id !== null);
   for (const id of kalkan) await bekleyeniSil(db, id);
   const kalan = await s.isEmirleriGetir(db, [hedefId]);

@@ -604,6 +604,7 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(d.com['eskiKod']).toBe('ORN-LOGO-1');
     expect(d.com['ted']).toBe('ORN Tedarikçi');
     expect(d.com['not']).toBe('ORN not');
+    expect(d.com['birim'], 'kayıtlı kartın birimi değişmez').toBe('kg');
     expect(d.com['sertifika'], 'aileye bağlı ticari alan boşalır').toEqual([]);
   });
 
@@ -618,7 +619,28 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     const d = yarimTaslak()?.d as { id?: string; com: Record<string, unknown> };
     expect(d.id).toBe('mlogo2');
     expect(d.com['eskiKod']).toBe('ORN-LOGO-2');
+    expect(d.com['birim'], 'kayıtlı kartın birimi değişmez').toBe('kg');
     expect(d.com['sertifika'], 'aileye bağlı ticari alan boşalır').toEqual([]);
+  });
+
+  // 5547: Logo'daki kartın birimi sunucuda kilitlidir; ekranın kendiliğinden değiştirdiği birim kaydı reddettirirdi.
+  test.each(['kg', 'm', 'adet'])('kayıtlı %s kartında aile, kalite ve form seçilince kayıt aynı birimle gider', async (birim) => {
+    const logoKarti = { id: 'mlogo3', tur: 'hammadde', com: { kod: 'HM-ORN-00003', ad: 'ORN Logo kartı 3', birim, eskiKod: 'ORN-LOGO-3', sertifika: [] }, onay: { durum: 'taslak' } };
+    const giden: { com: { birim: string }; form: string }[] = [];
+    sunucuKur(YAZAN, {
+      'GET /malzeme-katalogu-kartlari': kartlarYaniti({ kimlik: 'mlogo3', kayit: logoKarti }),
+      'POST /malzeme-katalogu-kartlari/mlogo3/kaydet': (g) => { giden.push((g as { kayit: { com: { birim: string }; form: string } }).kayit); return json(400, { kod: 'GECERSIZ', mesaj: 'ORN yeter' }); },
+    });
+    ac('?kart=mlogo3');
+    await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
+    sihirbazdaAdim(/Tür ve aile/);
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Sık kullanılan kaliteler' })).getByRole('button', { name: /C45/ }));
+    const form = (ad: string) => { fireEvent.click(screen.getAllByRole('button').find((x) => x.textContent?.trim().startsWith(ad))!); };
+    await waitFor(() => { form('Levha / sac'); });
+    form('Yuvarlak çubuk');
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    await waitFor(() => { expect(giden).toHaveLength(1); });
+    expect(giden[0]).toMatchObject({ form: 'cubuk', com: { birim } });
   });
 
   test('3242 d: yeni yarı mamulde föydeki rafa PDF ve STEP seçilir; kayıtta kartın numarası, teknik resim no ve revizyonuyla Çizim Merkezi\'ne gider', async () => {

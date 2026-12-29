@@ -15,10 +15,12 @@ const DIZ = { tur: 'diz', isler: ['*'] } as TaslakSatiri['komut'];
 
 describe('taslakOzeti', () => {
   it('dizmeleri saymaz, bozuk satırları ve son dizmenin bayatlığını verir', () => {
-    expect(taslakOzeti(null)).toEqual({ n: 0, bozuk: [], bayat: false });
+    expect(taslakOzeti(null)).toEqual({ n: 0, bozuk: [], uyarilar: [], bayat: false });
     const t = { surum: 3, tabanSurum: 1, satirlar: [satir(TASI, 'a', 'tezgâh yok'), satir(DIZ, 'Plan yeniden dizildi', 'eski'), satir(TASI, 'b'), satir(DIZ, 'Plan yeniden dizildi')] };
-    expect(taslakOzeti(t)).toEqual({ n: 2, bozuk: [{ ne: 'a', hata: 'tezgâh yok' }], bayat: false });
+    expect(taslakOzeti(t)).toEqual({ n: 2, bozuk: [{ ne: 'a', hata: 'tezgâh yok' }], uyarilar: [], bayat: false });
     expect(taslakOzeti({ ...t, satirlar: t.satirlar.slice(0, 3) }).bayat).toBe(true);
+    const u = { ...satir(TASI, 'c'), uyari: 'ORN-1 OP 10 sahada başladı' };
+    expect(taslakOzeti({ ...t, satirlar: [u, u, { ...u, hata: 'x', uyari: 'y' }] }).uyarilar).toEqual(['ORN-1 OP 10 sahada başladı']);
   });
 });
 

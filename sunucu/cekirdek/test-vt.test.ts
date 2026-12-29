@@ -12,6 +12,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestVeritabani } from './test-vt.ts';
 
+describe('test veritabanı adı', () => {
+  test('PostgreSQL sınırına sığan en uzun ön ek geçer, bir harf fazlası adıyla ve sınırıyla durur', () => {
+    const ad = testSemaAdi('a'.repeat(37));
+    assert.equal(Buffer.byteLength(ad), 63);
+    assert.throws(() => testSemaAdi(`b${'a'.repeat(37)}`), /1 harf uzun: "ba{37}" \(en çok 37\)/);
+  });
+  // PostgreSQL sınırı harfle değil baytla sayar.
+  test('Türkçe harf iki sayılır', () => {
+    assert.throws(() => testSemaAdi('ş'.repeat(19)), /1 harf uzun/);
+  });
+});
+
 describe('test şeması temizliği (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
 

@@ -8,7 +8,7 @@ import { MalzemeSatirlari } from './MalzemeSatiri.tsx';
 import { malzemeNedeni, malzemeVarsayimi, terminYazisi, type EmirMalzemeleri } from './malzeme.ts';
 import { OdakPaneli } from './OdakPaneli.tsx';
 import { planaAlOnizle, type PlanaAlOnizlemesi } from './plana-al.ts';
-import { DURUS_OKUNMADI, adimBeklemeYazisi, adimSecimleri, adimUzamaYazisi, bagimlilik, durumYazisi, durusOkunmadi, firmaSatiri, eksikAdimlar, eksikNedeni, enCokBekleyen, fasonMu, ilkBosluk, kismiPlanli, onizlemeBitisi, sureYaz, tasimaSaati, tasinabilir, DURDURMA_BEKLIYOR, SUREN_TASIMA, type AdimBeklemesi, type AdimSecimi, type EmirDurumu, type FirmaYazisi, type KokpitEmri, type KokpitModeli, type KolNotlari, type TurAdayi } from './kurallar.ts';
+import { DURUS_OKUNMADI, KAYNAKSIZ, adimBeklemeYazisi, adimSecimleri, adimUzamaYazisi, bagimlilik, durumYazisi, durusOkunmadi, firmaSatiri, eksikAdimlar, eksikNedeni, enCokBekleyen, fasonMu, ilkBosluk, kismiPlanli, onizlemeBitisi, sureYaz, tasimaSaati, tasinabilir, DURDURMA_BEKLIYOR, SUREN_TASIMA, type AdimBeklemesi, type AdimSecimi, type EmirDurumu, type FirmaYazisi, type KokpitEmri, type KokpitModeli, type KolNotlari, type TurAdayi } from './kurallar.ts';
 import { bitisYazisi } from './tablo.ts';
 import { adimYeri, bosYerler, siradakiAdim, tasimaAdaylari, uygunTezgahlar, type BosYer, type SiraKarti } from './yerlestirme.ts';
 import { kisitYazisi, tezgahKisitlari, uyarisizlarOnce } from './kisit.ts';
@@ -588,7 +588,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
                 >
                   <b>{a.ad}</b>
                   {bagimlilik(e, a) && <small data-bag-kisa="">{bagimlilik(e, a)!.kisa}</small>}
-                  <small>{x ? `${x.fason ? 'Fason' : tz(x.m)} · ${an(x.S, x.C)}` : yer === 'fason' ? 'Fason · sistem yerleştirir' : s !== undefined ? `${tz(s)} seçildi` : 'yerleşmedi'}</small>
+                  <small>{x ? `${x.fason ? 'Fason' : tz(x.m)} · ${an(x.S, x.C)}` : yer === 'fason' ? 'Fason · sistem yerleştirir' : yer === 'yok' ? KAYNAKSIZ : s !== undefined ? `${tz(s)} seçildi` : 'yerleşmedi'}</small>
                   {(yer === 'fason' || x?.fason) && firmaNotu(a.id)}
                   {x && !x.basladi && kol?.adim[a.id] !== undefined && <small data-adim-parti={a.id}>{kol.adim[a.id]}</small>}
                 </button>
@@ -611,7 +611,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
               const og = y.ongoru ?? (y.sistem !== null && y.sistem !== 'okunamadi' && Object.keys(y.sec).length === 0 ? y.sistem.oz : null);
               const tahmin = !x && og?.gecerli ? og.isler.find((i) => i.isId === a.id) : undefined;
               const adaylar = uygunTezgahlar(e, a.id);
-              const girilir = yer !== 'fason' && (x ? tasi !== null && kilit === null : plansiz && uygula !== null);
+              const girilir = yer !== 'fason' && yer !== 'yok' && (x ? tasi !== null && kilit === null : plansiz && uygula !== null);
               const hata = duzenli && duzenOz !== null && duzenOz !== 'hesap' ? (duzenOz === 'okunamadi' ? 'Önizleme okunamadı; yeniden deneyin.' : duzenOz.gecerli ? null : duzenOz.ileti ?? 'Bu yer uygun değil.')
                 : !x && y.sonAlan === a.id && y.ongoru !== null && !y.ongoru.gecerli ? y.ongoru.ileti ?? 'Bu seçimle emir yerleşmiyor.' : null;
               // Uymayan yerin yanında seçili tezgâhın en yakın boş yeri önerilir (tezgâh seçilmediyse en erken biten yer).
@@ -642,7 +642,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
                   <td data-ad="Tezgâh">
                     {yer === 'fason' || x?.fason ? <><span className="tc-pyq-not">Fason</span>{firmaNotu(a.id)}</> : (
                       <select className="tc-alan-kutu" aria-label={`${a.ad} tezgâhı`} aria-invalid={hata !== null || undefined} aria-describedby={hata !== null ? notKimligi : undefined} disabled={!girilir} title={kilit ?? undefined} value={x ? duzenli?.tezgah ?? x.m : s?.tezgah ?? ''} onChange={(ev) => { tezgahDegisti(ev.target.value); }}>
-                        {!x && <option value="">Sistem seçsin</option>}
+                        {!x && <option value="">{yer === 'yok' ? KAYNAKSIZ : 'Sistem seçsin'}</option>}
                         {(x && !adaylar.includes(x.m) ? [x.m, ...adaylar] : adaylar).map((t) => <option key={t} value={t}>{tz(t)}</option>)}
                       </select>
                     )}

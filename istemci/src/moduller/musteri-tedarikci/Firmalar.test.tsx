@@ -666,12 +666,12 @@ describe('Yazma akışları', () => {
     await within(panel).findByText('Ornek Depo');
     fireEvent.click(within(panel).getByRole('button', { name: 'Adres ekle' }));
 
-    const form = await screen.findByRole('dialog', { name: 'Adres ekle' });
+    const form = await screen.findByRole('dialog', { name: /^Adres ekle/ });
     fireEvent.change(within(form).getByLabelText(/^Ad( \*)?$/), { target: { value: 'Ornek Sube' } });
     fireEvent.change(within(form).getByLabelText('Konumu yapıştır'), { target: { value: 'https://www.google.com/maps/place/x/@41.0123,29.0456,15z' } });
     expect((within(form).getByLabelText('Enlem') as HTMLInputElement).value).toBe('41.0123');
     expect((within(form).getByLabelText('Boylam') as HTMLInputElement).value).toBe('29.0456');
-    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(form).getByRole('button', { name: /^Kaydet/ }));
 
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
     const istek = istekler.find((i) => i.yontem === 'POST')!;
@@ -687,12 +687,56 @@ describe('Yazma akışları', () => {
     const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
     await within(panel).findByText('Ornek Depo');
     fireEvent.click(within(panel).getByRole('button', { name: 'Adres ekle' }));
-    const form = await screen.findByRole('dialog', { name: 'Adres ekle' });
+    const form = await screen.findByRole('dialog', { name: /^Adres ekle/ });
     fireEvent.change(within(form).getByLabelText(/^Ad( \*)?$/), { target: { value: 'Ornek Sube' } });
     fireEvent.change(within(form).getByLabelText('Enlem'), { target: { value: '41.0' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    const konum = within(form).getByLabelText('Enlem').closest('details')!;
+    expect(konum.open).toBe(false);
+    fireEvent.click(within(form).getByRole('button', { name: /^Kaydet/ }));
     await within(form).findByText('Enlem ile boylam birlikte girilir.');
+    expect(konum.open).toBe(true);
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+
+  it('5502: yapıştırılan adres kutularına ayrılır, adı önerilir; elle yazılan kutu ve ad ezilmez', async () => {
+    const istekler = sunucuKur(YAZAR, () => json(200, { firma: { ...FIRMA_A, surum: 4 }, adresler: [ADRES_1] } satisfies FirmaAyrintiCevabi));
+    ac('/musteri-tedarikci');
+    fireEvent.click(await screen.findByText('Ornek Musteri Ltd'));
+    const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
+    await within(panel).findByText('Ornek Depo');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Adres ekle' }));
+    const form = await screen.findByRole('dialog', { name: 'Adres ekle Ornek Musteri Ltd' });
+    const kutular = () => [/^Ad( \*)?$/, 'Adres', 'İlçe', 'İl', 'Posta kodu'].map((e) => (within(form).getByLabelText(e) as HTMLInputElement).value);
+    const metin = within(form).getByLabelText('Adresin tamamı');
+    expect(document.activeElement).toBe(metin);
+    fireEvent.change(metin, { target: { value: 'Örnek Mah. 12. Sok. No: 5\n16120 Nilüfer/Bursa' } });
+    expect(kutular()).toEqual(['Teslim, Nilüfer', 'Örnek Mah. 12. Sok. No: 5', 'Nilüfer', 'Bursa', '16120']);
+    fireEvent.click(within(form).getByRole('radio', { name: 'Fatura' }));
+    expect(kutular()[0]).toBe('Fatura, Nilüfer');
+    fireEvent.keyDown(metin, { key: 'Enter' });
+    expect(document.activeElement).toBe(within(form).getByLabelText(/^Ad( \*)?$/));
+    fireEvent.change(within(form).getByLabelText(/^Ad( \*)?$/), { target: { value: 'ORN Şube 2' } });
+    fireEvent.change(within(form).getByLabelText('Posta kodu'), { target: { value: '16140' } });
+    fireEvent.change(metin, { target: { value: 'Örnek Cad. No: 7 34710 Kadıköy/İstanbul' } });
+    expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Cad. No: 7', 'Kadıköy', 'İstanbul', '16140']);
+    expect(within(form).getByText('Posta kodu elle yazıldı, metinden alınmadı.')).toBeTruthy();
+    // Metnin tamamının yerine yenisi yapıştırılınca eski adresin elle yazılan parçası yenisine karışmaz.
+    (metin as HTMLTextAreaElement).select();
+    fireEvent.paste(metin);
+    fireEvent.change(metin, { target: { value: 'Örnek Bulv. No: 9 35100 Bornova/İzmir' } });
+    expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Bulv. No: 9', 'Bornova', 'İzmir', '35100']);
+    fireEvent.change(within(form).getByLabelText('İlçe'), { target: { value: 'Osmangazi' } });
+    expect(within(form).queryByText(/elle yazıldı/)).toBeNull();
+    fireEvent.change(metin, { target: { value: '' } });
+    expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Bulv. No: 9', 'Osmangazi', 'İzmir', '35100']);
+    // Elle boşaltılan kutu korunmaz, metinden dolar.
+    fireEvent.change(metin, { target: { value: 'Örnek Mah. No: 5 16120 Nilüfer/Bursa' } });
+    for (const value of ['Örnek', '']) fireEvent.change(within(form).getByLabelText('Adres'), { target: { value } });
+    fireEvent.change(metin, { target: { value: 'Örnek Cad. No: 7 34710 Kadıköy/İstanbul' } });
+    expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Cad. No: 7', 'Kadıköy', 'İstanbul', '34710']);
+    fireEvent.keyDown(metin, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
+    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ tur: 'fatura', ad: 'ORN Şube 2', adres: 'Örnek Cad. No: 7', ilce: 'Kadıköy', il: 'İstanbul', postaKodu: '34710', enlem: null, boylam: null, surum: 3 });
   });
 
   it('müşteri sınıfı (265 a) kartta görünür, düzenlemede seçilir ve gövdeyle gider; tedarikçi seçilince alan kalkar, sınıf boş gider', async () => {

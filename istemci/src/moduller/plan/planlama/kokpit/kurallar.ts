@@ -157,6 +157,11 @@ export const GECMIS_GUNU = 14;
 export const bugunBasi = (m: Pick<KokpitModeli, 'bas' | 'bugun'>): number => m.bugun ?? m.bas;
 const FASON_SATIRI = '@';
 export const fasonMu = (m: string): boolean => m.startsWith('@');
+// Fason adım (dış kontrol ve firması belirsiz fason dahil) motordan her zaman bir '@' adayla gelir. Adayı olmayan adım fason değildir:
+// atölyede yapılır ama uygun makinesi ya da kişisi yoktur. Kokpit'in bütün görünümleri ayrımı buradan okur.
+export const fasonAdimiMi = (a: Pick<KokpitAdimi, 'adaylar'>): boolean => a.adaylar.length > 0 && a.adaylar.every(fasonMu);
+export const kaynaksizMi = (a: Pick<KokpitAdimi, 'adaylar'>): boolean => a.adaylar.length === 0;
+export const KAYNAKSIZ = 'Uygun kaynak yok';
 
 const PLANLI_DURUS = 'planlı duruş';
 function durusNedeni(x: Record<string, unknown>): Pick<KokpitDurusu, 'neden' | 'baslik'> {
@@ -245,6 +250,19 @@ export function sayim(emirler: readonly KokpitEmri[]): Sayim {
   const n: Sayim = { gec: 0, risk: 0, plansiz: 0 };
   for (const e of emirler) if (e.durum !== 'iyi') n[e.durum]++;
   return n;
+}
+
+// Üstteki iki iş süzgeci. Üretimde: sahada başlamış, bitmemiş işi olan emir. Bugün: bugün yapılacak işi olan emir (süren iş ve gün bitmeden
+// başlayacak iş; fasondaki iş atölyenin bugünü değildir).
+export type IsSuzgeci = 'bugun' | 'uretimde';
+export function isSuzgecleri(m: Pick<KokpitModeli, 'isler' | 'simdi'>): Record<IsSuzgeci, ReadonlySet<string>> {
+  const bugun = new Set<string>(), uretimde = new Set<string>(), gunSonu = (Math.floor(m.simdi / 24) + 1) * 24;
+  for (const x of Object.values(m.isler)) {
+    if (x.bitti === true || x.fason) continue;
+    if (x.basladi) uretimde.add(x.job);
+    if (x.basladi || x.S < gunSonu) bugun.add(x.job);
+  }
+  return { bugun, uretimde };
 }
 
 const AGIRLIK: Record<EmirDurumu, number> = { gec: 0, risk: 1, plansiz: 2, iyi: 3 };

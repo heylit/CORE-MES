@@ -27,7 +27,8 @@ export function FormAdimi() {
       t.form = k;
       t.dims = { ...(formlar()[k]?.def ?? {}) };
       t.vsel = {};
-      if (!t.com.birim || Object.values(S.DEFBIRIM).includes(t.com.birim) || t.com.birim === 'adet') t.com.birim = '';
+      // Yeni kartın birimi forma göre yeniden önerilir; kayıtlı kartınki değişmez.
+      if (!t.id && (Object.values(S.DEFBIRIM).includes(t.com.birim) || t.com.birim === 'adet')) t.com.birim = '';
     });
     // 4158 a: form seçilince ölçülere geçilir; ilk ölçü alanı odak alır (tarayıcı alanı görünür yapar).
     odakla(ILK_OLCU);

@@ -15,10 +15,10 @@ export function ilkAdimOrtami(ad: string) {
     siparisler.set(x.firma, no);
     return no;
   };
-  const donusDene = async (x: FasonIsi, adet: number, malzemeler?: object[], ek: { hasarAdet?: number; [ad: string]: unknown } = {}): Promise<{ durum: number; govde: SoruCevabi }> => {
-    const { hasarAdet, ...satir } = ek;
+  const donusDene = async (x: FasonIsi, adet: number, malzemeler?: object[], ek: { hasarAdet?: number; fazlaBildirimi?: number; [ad: string]: unknown } = {}): Promise<{ durum: number; govde: SoruCevabi }> => {
+    const { hasarAdet, fazlaBildirimi, ...satir } = ek;
     return await t.donus(x, adet, {
-      siparisSatirId: await siparisi(x), ...satir, fasonIsi: { isEmriId: x.isEmriId, ...(malzemeler === undefined ? {} : { malzemeler }), ...(hasarAdet === undefined ? {} : { hasarAdet }) },
+      siparisSatirId: await siparisi(x), ...satir, fasonIsi: { isEmriId: x.isEmriId, ...(malzemeler === undefined ? {} : { malzemeler }), ...(hasarAdet === undefined ? {} : { hasarAdet }), ...(fazlaBildirimi === undefined ? {} : { fazlaBildirimi }) },
     }) as { durum: number; govde: SoruCevabi };
   };
   const cevapla = (s: Soru, karar: Karar | ((malzemeId: number) => Karar)): object[] => s.map((m) => ({

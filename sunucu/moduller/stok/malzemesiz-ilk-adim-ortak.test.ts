@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { DalAdimi, Dizi } from './elle-payi-ortak.test.ts';
+import type { DalAdimi, Dizi, OrtamSecenegi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5470: malzemesi başta olmayan iş, malzemesi ilk operasyonunda olan eşiyle aynı stoğu bırakır. Eş, aynı rotanın öndeki malzemesiz operasyonları
@@ -25,8 +25,8 @@ export const ekKoyucu = ({ o, istek, surum }: Pick<ReturnType<typeof hataliElleO
   });
   assert.equal(c.durum, 200, JSON.stringify(c.govde));
 };
-export function malzemesizIlkAdimOrtami(ad: string) {
-  const t = hataliElleOrtami(ad);
+export function malzemesizIlkAdimOrtami(ad: string, secenek: OrtamSecenegi = {}) {
+  const t = hataliElleOrtami(ad, secenek);
   const { o, istek } = t;
   const ekKoy = ekKoyucu(t);
   const isAc = async (rota: Rota, stok: string, es: boolean, ekSonra = false): Promise<Is> => {

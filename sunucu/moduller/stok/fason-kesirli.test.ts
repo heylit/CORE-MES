@@ -134,8 +134,7 @@ describe('stok: kesirli birimde parça parça fason (gerçek PostgreSQL)', () =>
     await gidis(x, 9);
     await o().sahip.sorgu("UPDATE stok_bakiye SET konum_id = (SELECT id FROM stok_konum WHERE kod LIKE '%KABUL' LIMIT 1) WHERE malzeme_id = $1", [x.k.ikinci]);
     const once = await toplam(x.k.ikinci);
-    await donusYazildi(x, 4);
-    await donusYazildi(x, 5);
+    for (const n of [4, 5]) await t.donusCevaplandi(x, n);
     assert.equal(kg(once - await toplam(x.k.ikinci)), 3);
   });
 

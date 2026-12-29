@@ -10,6 +10,7 @@ import { ACILIS_OLCEGI, BOS_SECIM, type PlanlamaEkranOzellikleri, type PlanlamaS
 import { bekleyenListesi, type CalismaKomutu } from '../kayit.ts';
 import type { BekleyenDegisiklik } from '../tipler.ts';
 import { kaynakSatiri } from '../ortak/degisiklik-seridi/kurallar.ts';
+import { DegisiklikOzeti } from './Degisiklikler.tsx';
 import { otomatikUygulaIste, otomatikUygulaSifirla } from '../motor/atolye/gonder.ts';
 import { planKurSifirla } from '../motor/coz.ts';
 import { SeritYuvasi, type SeritYuvalari } from '../motor/ust/yuva.ts';
@@ -27,7 +28,7 @@ import * as gonder from '../motor/atolye/gonder.ts';
 import { etkiCumlesi, gecikenler, onayCumlesi } from './Tahta.tsx';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
-import { bakisSec, kipMenusu } from './kokpit-test-gorunum.ts';
+import { bakisSec, digerMenusu } from './kokpit-test-gorunum.ts';
 
 vi.mock('./dikey-gorunum.ts', async (gercek) => {
   const m = await gercek<typeof dikeyGorunumModulu>();
@@ -464,6 +465,13 @@ describe('Kokpit', () => {
     expect(sec).toHaveBeenCalledWith({ siparis: '3', adim: null });
     expect(screen.queryByRole('region', { name: 'Planı etkileyen değişiklikler' })).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it('5519: taslağın dizmesi bayatken "Plan güncel" yazmaz, yeniden dizmeyi söyler; işlenecek kayıt varsa liste kalır', () => {
+    const ozet = (l: Parameters<typeof DegisiklikOzeti>[0]['l'], taslakBayat: boolean) => { cleanup(); return render(<DegisiklikOzeti l={l} acik={false} ac={vi.fn()} taslakBayat={taslakBayat} />).container.textContent; };
+    expect(ozet([], false)).toBe('Plan güncel');
+    expect(ozet([], true)).toBe('Plan bu arada değişti Taslağı yeniden dizin.');
+    expect(ozet([{ anahtar: 'v|1', baslik: 'veri', ne: 'ORN', alt: '', emirId: null, bekleyenId: null } as never], true)).toContain('1 değişiklik');
   });
 
   it('değişiklik yokken şeritte "Plan güncel" yazar, düğme yoktur; yazamayan kişide toplu uygulama notu çıkmaz', () => {
@@ -1818,7 +1826,7 @@ describe('Kokpit', () => {
   });
 
   // Onay çubuğu testleri: 3.20, 3.10'un ardından aynı tezgâhta; 3.10 sürüklenip bırakılır, çubuk açılır.
-  const onayKur = (bayat: boolean | null = null) => {
+  const onayKur = (bayat: boolean | null = null, cevap: ((g: { baslangic: number }) => Promise<{ gecerli: boolean; ileti: string | null; S: number }>) | null = null) => {
     const c = ornekCalisma();
     if (bayat !== null && c.plan) c.plan = { ...c.plan, dataVer: bayat ? c.dataVer - 1 : c.dataVer };
     type Op = { S: number; C: number; m: string; Su: number; lot1: number };
@@ -1834,10 +1842,10 @@ describe('Kokpit', () => {
     );
     const r = render(ciz(ops));
     gunOlcegi();
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockImplementation((g) => Promise.resolve({
-      calismaSurumu: 1, gecerli: true, ileti: null,
-      isler: [{ isId: g.isId, tezgah: g.tezgah, S: g.baslangic, C: g.baslangic + 1, eskiTezgah: g.tezgah, eskiS: 0, tur: 'tasinan' as const }],
-    }));
+    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockImplementation(async (g) => {
+      const { gecerli, ileti, S } = await (cevap?.(g) ?? { gecerli: true, ileti: null, S: g.baslangic });
+      return { calismaSurumu: 1, gecerli, ileti, isler: [{ isId: g.isId, tezgah: g.tezgah, S, C: S + 1, eskiTezgah: g.tezgah, eskiS: 0, tur: 'tasinan' as const }] };
+    });
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     const alan = is('3.10').closest<HTMLElement>('[data-satir]')!.querySelector<HTMLElement>('.tc-pyq-alan')!;
     // Taşınmadan önceki yer: sürükleme başlayınca iş hayalet yerinde de çizilebilir, geri dönüş bu yere bakılır.
@@ -1848,6 +1856,24 @@ describe('Kokpit', () => {
     fireEvent.pointerUp(document, { pointerType: 'mouse' });
     return { r, ciz, ops, oz, is, sec, x0 };
   };
+
+  it('5519 K12: onay, önizleme gelene kadar bırakılan saati, gelince sunucunun oturttuğu saati yazar; geçersiz yerde bırakılan saat kalır', async () => {
+    const dk = (): number => { const [, h, d] = /(\d\d):(\d\d)/.exec(screen.getByRole('group', { name: 'Taşımayı onayla' }).textContent)!; return Number(h) * 60 + Number(d); };
+    for (const gecerli of [true, false]) {
+      const geriKur = imlecOlayiKur();
+      let birak: () => void = () => undefined;
+      const kapi = new Promise<void>((t) => { birak = t; });
+      const { oz } = onayKur(null, async (g) => { await kapi; return { gecerli, ileti: gecerli ? null : 'Bu yere olmaz.', S: g.baslangic + 1.5 }; });
+      await screen.findByRole('group', { name: 'Taşımayı onayla' });
+      await waitFor(() => { expect(oz.mock.calls.length).toBeGreaterThan(0); });
+      const once = dk();
+      birak();
+      const uygula = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Uygula' });
+      if (gecerli) await waitFor(() => { expect(dk()).toBe((once + 90) % 1440); });
+      else { await waitFor(() => { expect(uygula().disabled).toBe(true); }); expect(dk()).toBe(once); }
+      geriKur(); cleanup();
+    }
+  });
 
   it('onay açıkken başka işe çift tıklamak bekleyen taşımayı değiştirmez; Uygula ilk işi sorar (3531-1)', async () => {
     const geriKur = imlecOlayiKur();
@@ -2634,7 +2660,7 @@ describe('Kokpit tek görünüm', () => {
       if (!screen.queryByRole('menu', { name: 'Plan' })) fireEvent.click(document.querySelector<HTMLButtonElement>('.tc-pyq-planla > button')!);
       return within(screen.getByRole('menu', { name: 'Plan' })).getByText(ad).closest('button')!;
     }
-    return within(kipMenusu()).getByText(ad).closest('button')!;
+    return within(digerMenusu()).getByText(ad).closest('button')!;
   };
 
   it('ölçek şeridi genel bakışın satırındadır: Bugün, ölçekler ve sürgü; seçilen ölçek basılı görünür; emir farkı kısa yazılır', () => {
@@ -2659,7 +2685,7 @@ describe('Kokpit tek görünüm', () => {
   it('"Diğer" menüsü yoktur (4662): Ayarlar üstteki sekmededir; Duruş ve mesai Plan menüsünden liste düzeninde panel olarak açılır', () => {
     sadeAc();
     expect(screen.queryByRole('button', { name: 'Diğer' })).toBeNull();
-    expect(within(kipMenusu()).queryByText('Ayarlar')).toBeNull();
+    expect(within(digerMenusu()).queryByText('Ayarlar')).toBeNull();
     expect(screen.getByRole('table', { name: 'Siparişler' })).toBeTruthy();
     fireEvent.click(diger('Duruş ve mesai'));
     expect(screen.getByRole('complementary', { name: 'Duruş ve mesai' })).toBeTruthy();
@@ -2798,7 +2824,7 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
   it('açılışta Emirler: her satır bir emir, adımlar kapalı; açınca adımlar alt satır olur, emir satırında özet çubuğu kalır; Tezgâhlar ve Siparişler ayrı sekme', () => {
     acListe();
     const gorunum = screen.getByRole('group', { name: 'Görünüm' });
-    expect(within(gorunum).getAllByRole('button').map((x) => x.textContent)).toEqual(['Emirler', 'Gantt']);
+    expect(within(gorunum).getAllByRole('button', { pressed: true }).map((x) => x.textContent)).toEqual(['Emirler', 'Gantt']);
     const bolum = screen.getByRole('region', { name: 'Emirler' });
     const emirler = [...bolum.querySelectorAll<HTMLButtonElement>('button[data-agac]')];
     expect(emirler.length).toBeGreaterThan(0);

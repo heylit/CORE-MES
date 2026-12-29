@@ -74,7 +74,7 @@ test.describe('5270 açık teklif girişi', () => {
       await yazi130(page);
       const { gec, yazilan } = await girisAc(page, ac);
       await tedarikciIslemi(page, 'ORN Tedarik A', 'Teklif koşulları');
-      const p = page.getByRole('dialog', { name: 'ORN Tedarik A: teklif koşulları' });
+      const p = page.getByRole('dialog', { name: 'Teklif koşulları ORN Tedarik A' });
       await p.getByRole('textbox', { name: 'Avans %' }).fill('45');
       await gec(hal);
       await expect(p.getByText(ileti)).toBeVisible();

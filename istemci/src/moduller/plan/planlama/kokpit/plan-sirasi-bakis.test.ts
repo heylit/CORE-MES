@@ -45,10 +45,14 @@ describe('plan sırası bakışları (4568)', () => {
     expect(emirAsamasi('iyi', [{ asama: 'bitti', adimNo: 1 }, { asama: 'bitti', adimNo: 2 }])).toBe('bitti');
   });
 
-  it('sipariş aşaması emirlerinin en gerisidir: biri plansızsa Plansız, hepsi bittiyse Bitti, biri üretimdeyse Üretimde', () => {
-    expect(siparisAsamasi(['sirada', 'plansiz'])).toBe('plansiz');
+  it('sipariş aşaması plandaki emirlerinden: plansız emir aşamayı değiştirmez, hepsi bittiyse Bitti, biri üretimdeyse Üretimde', () => {
+    expect(siparisAsamasi(['uretimde', 'plansiz'])).toBe('uretimde');
+    expect(siparisAsamasi(['sirada', 'plansiz'])).toBe('sirada');
+    expect(siparisAsamasi(['plansiz', 'plansiz'])).toBe('sirada');
+    expect(siparisAsamasi(['bitti', 'plansiz']), 'plansız emri kalan sipariş bitmiş sayılmaz').toBe('sirada');
     expect(siparisAsamasi(['bitti', 'bitti'])).toBe('bitti');
     expect(siparisAsamasi(['bitti', 'uretimde', 'sirada'])).toBe('uretimde');
+    expect(siparisAsamasi(['bitti', 'fason'])).toBe('fason');
     expect(siparisAsamasi(['bitti', 'sirada'])).toBe('sirada');
   });
 
@@ -59,7 +63,8 @@ describe('plan sırası bakışları (4568)', () => {
     expect([sp.adet, sp.termin, sp.durum, sp.gecikme, sp.asama, sp.siparissiz]).toEqual([20, 40, 'gec', 6, 'sirada', false]);
     expect(sp.satirlar.map((x) => x.anahtar)).toEqual(['e:A2', 'e:A1']);
     expect(r[0]!.siparissiz).toBe(true);
-    expect(r[2]!.asama).toBe('plansiz');
+    expect([r[2]!.asama, r[2]!.plansiz, sp.plansiz]).toEqual(['sirada', 1, 0]);
+    expect(sp.emirAsamalari).toEqual([{ no: 'ORN-UE-A2', asama: 'sirada', gec: true }, { no: 'ORN-UE-A1', asama: 'sirada', gec: false }]);
   });
 
   it('istasyonlar: Plansız başta, aynı gruptaki tezgâhlar tek istasyon, grupsuz tezgâh kendi kodu, Fason sonda; kuyruk plan başlangıcına göre', () => {

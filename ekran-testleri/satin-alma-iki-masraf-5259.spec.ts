@@ -68,7 +68,7 @@ for (const buyuk of [false, true]) {
       const yazilan = await hazirla(page, 'degerlendirme', ESKI);
       await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
       await tedarikciIslemi(page, 'ORN Tedarik A', 'Teklif koşulları');
-      const pencere = page.getByRole('dialog', { name: 'ORN Tedarik A: teklif koşulları' });
+      const pencere = page.getByRole('dialog', { name: 'Teklif koşulları ORN Tedarik A' });
       const tedarikciye = pencere.getByRole('textbox', { name: /^Tedarikçiye ödenen masraf \(.+\)/ });
       const baskasina = pencere.getByRole('textbox', { name: /^Başkasına ödenen masraf \(.+\)/ });
       await expect(tedarikciye).toHaveValue('170');

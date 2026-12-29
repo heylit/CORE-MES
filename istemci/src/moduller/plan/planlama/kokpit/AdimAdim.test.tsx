@@ -41,6 +41,16 @@ describe('AdimAdim (3229 a)', () => {
     expect(uygula).toHaveBeenCalledWith({ isId: 'a.1', tezgah: 'T1', baslangic: 9, planaAl: 'a' }, false);
   });
 
+  it('5525: adayı olmayan adımda "Fason" değil "Uygun kaynak yok" yazar, tezgâh ve saat seçtirmez', async () => {
+    onizlemeKur();
+    const e = { ...E, adimlar: E.adimlar.map((a) => (a.id === 'a.2' ? { ...a, adaylar: [] } : a)) };
+    render(<AdimAdim m={{ ...M, emirler: [e] }} e={e} zaman={zaman} uygula={vi.fn()} surum={4} />);
+    expect(await screen.findByText('Uygun kaynak yok; adım yerleşmez.')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '2. adımın tezgâhı' })).toBeNull();
+    expect(document.querySelectorAll('li').length).toBe(3);
+    expect(screen.getAllByText(/Fason adım/)).toHaveLength(1);
+  });
+
   it('seçilen tezgâh ve saat önizlemeye ve komuta gider; terminden sonra biterse onay istenir; "Hepsini sistem seçsin" seçimi siler', async () => {
     const oz = onizlemeKur(), uygula = vi.fn();
     render(<AdimAdim m={M} e={E} zaman={zaman} uygula={uygula} surum={4} />);

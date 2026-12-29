@@ -174,6 +174,7 @@ export function useHataOdagi(hataNo: number, kok: RefObject<HTMLElement | null>)
     const alan = kok.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     if (!alan) return;
     alan.scrollIntoView?.({ block: 'center', behavior: hareketliEtki('hata-odagi') ? 'smooth' : 'auto' });
-    alan.focus({ preventScroll: true });
+    // Seçenek takımında hata kabın üstündedir; odak içindeki ilk seçeneğe gider.
+    (alan.getAttribute('role') === 'radiogroup' ? alan.querySelector<HTMLElement>('input') ?? alan : alan).focus({ preventScroll: true });
   }, [hataNo, kok]);
 }

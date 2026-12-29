@@ -41,6 +41,8 @@ beforeEach(() => {
 });
 afterEach(() => { belgeEpostasiKur(null); cleanup(); setFiyatKilidi(false); setOnaylayabilir(true); vi.useRealTimers(); vi.restoreAllMocks(); S.istekFormu = null; kararTaslagi.taslagiBirak(); onayaGonderilenleriUnut(); });
 
+/** Kayıtsız tedarikçi eklemek geniş ekranda tablo menüsündedir. */
+const kayitsizEklenir = () => screen.queryByRole('button', { name: 'Karşılaştırma işlemleri' }) !== null && menu('Karşılaştırma işlemleri').some((x) => x.textContent === 'Kayıtsız tedarikçi teklifi gir');
 const sayfa = () => ciz(() => <TeklifToplama />);
 /** Üç tedarikçi: ikisi teklif verdi, üçüncüsü eklendi ama sorulmadı. */
 const uclu = (ek: Partial<PurchaseRequest> = {}) => ikili({ rfqs: [...talep().rfqs, { supplierId: 'f3', sentAt: null, dueDate: '2099-01-01' }] as PurchaseRequest['rfqs'], ...ek });
@@ -103,13 +105,14 @@ describe('teklif sayfası: talep bilgisi ve hâller', () => {
     kur(talep({ items: [] }));
     sayfa();
     expect(screen.queryByRole('table', { name: 'Teklif karşılaştırma' })).toBeNull();
-    expect(screen.queryByRole('button', { name: KAYITSIZ })).toBeNull();
+    expect(kayitsizEklenir()).toBe(false);
   });
 
   it('teklif bekleniyor: seçim yok; e-posta menüden o tedarikçiye gider; son günü geçen tedarikçi sütunda yazar', () => {
     kur(talep({ rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01' }, { supplierId: 'f2', sentAt: '2026-12-01', dueDate: '2026-12-02' }] as PurchaseRequest['rfqs'] }));
     sayfa();
-    expect(screen.getByRole('heading', { name: /RFQ-ORN-1 · ORN talep/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'ORN talep' })).toBeTruthy();
+    expect(screen.getByText('RFQ-ORN-1').previousElementSibling?.textContent).toBe('Teklif isteği');
     expect(screen.queryByRole('button', { name: /: .* seç$/ })).toBeNull();
     expect(tablo().textContent).toContain('Son gün 02.12.2026 geçti');
     islem('ORN İki', 'Teklif isteme e-postası');
@@ -185,7 +188,7 @@ describe('teklif sayfası: talep bilgisi ve hâller', () => {
     kur(uclu());
     sayfa();
     expect(screen.getByRole('button', { name: EKLE })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: KAYITSIZ })).toBeNull();
+    expect(kayitsizEklenir()).toBe(false);
     const l = islemler('ORN Üç');
     expect(l).toContain('Tedarikçiyi kaldır');
     expect(l.some((x) => /Teklif gir|Proforma|Toplu gir/.test(x))).toBe(false);
@@ -389,7 +392,8 @@ describe('kalem bazlı istek (4508)', () => {
 describe('kayıtlı olmayan tedarikçi (4532)', () => {
   const kayitsiz = (id: string, ad: string, fiyat: number): Quote => teklif(id, '', { k1: fiyat }, { supplierName: ad });
   const adSor = (ad: string) => {
-    bas(KAYITSIZ);
+    menu('Karşılaştırma işlemleri');
+    fireEvent.click(screen.getByRole('menuitem', { name: KAYITSIZ }));
     const p = screen.getByRole('dialog', { name: 'Kayıtlı olmayan tedarikçi teklifi' });
     doldur(p, /Tedarikçi adı/, ad);
     return p;
@@ -402,10 +406,10 @@ describe('kayıtlı olmayan tedarikçi (4532)', () => {
     kur(talep());
     sayfa();
     fireEvent.click(gir(adSor('ORN Serbest Atölye')));
-    const p = await screen.findByRole('dialog', { name: /ORN Serbest Atölye: yeni teklif/ });
+    const p = await screen.findByRole('dialog', { name: /^Teklif gir ORN Serbest Atölye/ });
     doldur(p, 'ORN-K1: birim fiyat', '7');
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
-    await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: /yeni teklif/ })).toBeNull(); });
+    await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: /^Teklif gir/ })).toBeNull(); });
     const q = S.requests.t1!.quotes.find((x) => x.supplierName === 'ORN Serbest Atölye')!;
     expect([yaz.mock.calls.length, q.supplierId, q.prices]).toEqual([1, '', { k1: 7 }]);
     expect(within(tablo()).getByText(/Kayıtlı değil/)).toBeTruthy();
@@ -421,7 +425,7 @@ describe('kayıtlı olmayan tedarikçi (4532)', () => {
     expect(gir(p).disabled).toBe(true);
     doldur(p, /Tedarikçi adı/, 'ORN Geçici');
     fireEvent.click(gir(p));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: /ORN Geçici: yeni teklif/ })).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /^Teklif gir ORN Geçici/ })).getByRole('button', { name: 'Vazgeç' }));
     islem('ORN Geçici', 'Tedarikçiyi kaldır');
     expect(sutunlari()).toEqual(['ORN Bir işlemleri', 'ORN İki işlemleri']);
     expect(yaz).not.toHaveBeenCalled();
@@ -449,7 +453,7 @@ describe('kayıtlı olmayan tedarikçi (4532)', () => {
     expect(S.requests.t1!.quotes.map((q) => q.id)).toEqual(['q2']);
     for (const [status, yazar] of [['approval', true], ['rfq', false]] as const) {
       cleanup(); yetki.yazar = yazar; kur(talep({ status })); sayfa();
-      expect(screen.queryByRole('button', { name: KAYITSIZ }), status).toBeNull();
+      expect(kayitsizEklenir(), status).toBe(false);
     }
   });
 

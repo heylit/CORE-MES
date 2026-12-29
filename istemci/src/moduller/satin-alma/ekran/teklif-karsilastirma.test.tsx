@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
+import type { PurchaseRequest, Quote, Settings, Supplier } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
@@ -11,12 +11,12 @@ import { firmaKartAdi } from '../merkez/teklif-kaydi.ts';
 import { teklifSatiri } from '../merkez/teklif-listesi.ts';
 import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
 import { TeklifKarsilastirma, tabloOturumu, type KarsilastirmaRolu } from './TeklifKarsilastirma.tsx';
-import { bas, ciz, ikili, islem, islemler, K1, K2, karar, kur, kutu, menu, merkeziTaklitEt, tablo, talep, teklif } from './teklif-deneme.tsx';
+import { bas, ciz, ikili, islem, islemler, K1, K2, karar, kur, kutu, menu, merkeziTaklitEt, tablo, talep, teklif, telefonda } from './teklif-deneme.tsx';
 
 // Karşılaştırma tablosu: kalem satırda, tedarikçi sütunda; öneri işaretlidir, seçim kişinindir.
 let yaz: ReturnType<typeof merkeziTaklitEt>;
 beforeEach(() => { yaz = merkeziTaklitEt(); });
-afterEach(() => { tabloOturumu.hedef = 'TRY'; cleanup(); vi.restoreAllMocks(); setFiyatKilidi(false); karari.taslagiBirak(); onayaGonderilenleriUnut(); });
+afterEach(() => { tabloOturumu.hedef = 'TRY'; cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setFiyatKilidi(false); karari.taslagiBirak(); onayaGonderilenleriUnut(); });
 
 const ac = (r: PurchaseRequest, rol: KarsilastirmaRolu = 'alici', digerleri: Record<string, PurchaseRequest> = {}, ayar: object = {}) => {
   kur(r, digerleri);
@@ -30,29 +30,30 @@ const adi = (kalem: string, firma: string) => kutu(kalem, firma)?.getAttribute('
 const satir = (ad: string) => within(tablo()).getAllByRole('row').find((x) => x.textContent?.startsWith(ad))!;
 /** Tablonun ilk satırı: tedarikçi kutuları. */
 const firmaSatiri = () => within(tablo()).getAllByRole('row')[1]!.textContent;
+const ozet = () => document.querySelector('dl[aria-label="Karar özeti"]')!.textContent;
 const cubuk = () => screen.getByRole('region', { name: 'Seçim ve onay' });
 const kosul = (ad: string): string[] => { const t = document.querySelector('table[aria-label="Diğer teklif koşulları"]')!; return [...[...t.querySelectorAll('tbody tr')].find((x) => x.querySelector('th,td')?.textContent === ad)!.querySelectorAll('th,td')].slice(1).map((x) => x.textContent ?? ''); };
 
 describe('kutular', () => {
   it('fiyat teklifin para biriminde; tutar vade düşülmeden ödenecek TL, bugünkü değeri ipucunda; termin ve vade kutuda, son alış yoksa yüzde yok', () => {
     ac(ikili({ quotes: [eur('q1', 'f1', { k1: 10 }, { payDays: 60 }), teklif('q2', 'f2', { k1: 380 })] }), 'alici', {}, KURLAR);
-    expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/^10,00 €800 ₺10 g· 60 g vade/);
+    expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/^10,00 €800 ₺10 gün teslim 60 gün vade/);
     expect(kutu('ORN-K1', 'ORN Bir')!.querySelector('.tk-tutar')!.getAttribute('title')).toBe('Ödenecek tutar, KDV hariç; peşin değeri 785 ₺');
-    expect(kutu('ORN-K1', 'ORN İki')!.textContent).toMatch(/^380,00 ₺760 ₺10 g· peşin/);
+    expect(kutu('ORN-K1', 'ORN İki')!.textContent).toMatch(/^380,00 ₺760 ₺Öneri10 gün teslim Peşin/);
     expect(satir('ORN-K1').textContent).toContain('alış yok');
   });
 
-  it('5497: seçilen, teklifin tamamı, çubuk ve gönderme penceresi ödenecek tutarı yazar; başkasına ödenen ve peşin değer adıyla yanındadır', () => {
+  it('5497: özet, seçilen, teklifin tamamı, çubuk ve gönderme penceresi ödenecek tutarı yazar; başkasına ödenen ve peşin değer adıyla yanındadır', () => {
     ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 1000, k2: 2000 }, { payDays: 60, thirdPartyCost: 700 }), teklif('q2', 'f2', { k1: 1200, k2: 1800 })] }));
     for (const it of ['ORN-K1', 'ORN-K2']) fireEvent.click(screen.getByRole('button', { name: `${it}: ORN Bir seç` }));
     const not = /başkasına ödenen 700 ₺ dahil.*peşin değeri 8\.\d{3} ₺/, dip = satir('Seçtikleriniz');
     expect(cubuk().textContent).toMatch(/2\/2 kalem · 8\.700 ₺/);
-    expect(cubuk().textContent).toMatch(not);
-    expect(dip.querySelector('.tk-secilen')!.textContent).toMatch(/^8\.700 ₺/);
-    expect(dip.querySelector('.tk-secilen')!.getAttribute('title')).toMatch(not);
-    expect(within(dip).getAllByText('8.700 ₺')).toHaveLength(2);
-    expect(within(dip).getAllByText('8.700 ₺')[1]!.getAttribute('title')).toMatch(not);
-    const gerekce = within(cubuk()).queryByRole('textbox', { name: 'Gerekçe' });
+    expect(cubuk().querySelector('b[title]')?.getAttribute('title')).toMatch(not);
+    expect(ozet()).toMatch(/^Ödenecek tutar8\.700 ₺KDV hariç, nakliye ve masraf 700 ₺ dahil, /);
+    expect(ozet()).toMatch(not);
+    expect(within(dip).getByText('8.700 ₺').closest('[title]')?.getAttribute('title')).toMatch(not);
+    expect(kosul('Teklifin tamamı')[0]).toMatch(/^8\.700 ₺/);
+    const gerekce = within(cubuk()).queryByRole('textbox', { name: /^Gerekçe/ });
     if (gerekce) fireEvent.change(gerekce, { target: { value: 'ORN' } });
     fireEvent.click(within(cubuk()).getByRole('button', { name: 'Hepsini onaya gönder' }));
     expect(screen.getByRole('dialog').textContent).toMatch(/2 kalem, 8\.700 ₺/);
@@ -63,14 +64,14 @@ describe('kutular', () => {
     ac(ikili({ items: [K1], quotes: [teklif('q1', 'f1', { k1: 1000 }, { payDays: 90 }), teklif('q2', 'f2', { k1: 980 })] }), 'alici', {}, { minQuotes: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'ORN-K1: ORN İki seç' }));
     expect(cubuk().textContent).toMatch(/1\.960 ₺/);
-    expect(within(cubuk()).getByRole('textbox', { name: 'Gerekçe' }).getAttribute('placeholder')).toBe('Gerekçe (zorunlu: peşin değeri öneriden yüksek)');
+    expect(within(cubuk()).getByRole('textbox', { name: 'Gerekçe (zorunlu: peşin değeri öneriden yüksek)' })).toBeTruthy();
     expect(cubuk().textContent).toContain('Öneri, vadesi de sayılan peşin değere göre karşılaştırılır.');
   });
 
   it('karşılaştırma para birimi: EUR seçilince tutarlar EUR; kuru olmayan seçilemez; kur silinirse TL’ye dönülür', () => {
     const r = ikili({ quotes: [eur('q1', 'f1', { k1: 10 }), teklif('q2', 'f2', { k1: 380 })] });
     ac(r, 'alici', {}, KURLAR);
-    expect(menu('Karşılaştırma para birimi').find((x) => x.textContent?.includes('USD'))!.getAttribute('aria-disabled')).toBe('true');
+    expect(menu('Karşılaştırma işlemleri').find((x) => x.textContent?.includes('USD'))!.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(screen.getByRole('menuitem', { name: /EUR/ }));
     expect(kutu('ORN-K1', 'ORN İki')!.textContent).toMatch(/^380,00 ₺19 €/);
     expect(tabloOturumu.hedef).toBe('EUR');
@@ -84,6 +85,14 @@ describe('kutular', () => {
     expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toContain('kur yok');
     expect((screen.getByRole('button', { name: 'ORN-K1: ORN Bir seçilemez, USD kuru yok' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/^EUR faizi Finans’ta girilmemiş/)).toBeTruthy();
+  });
+
+  it('5513: faizi bilinmeyen para biriminde vade hiçbir teklifte sayılmaz, öneri ucuz olandır ve eksik faiz yazar', () => {
+    const r = ikili({ items: [K1], quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'USD', fxRate: 40, payDays: 60 }), teklif('q2', 'f2', { k1: 415 }, { payDays: 60 })] });
+    ac(r, 'alici', {}, { minQuotes: 1, currencies: { TRY: { rate: 1, monthly: 3 } } as Settings['currencies'] });
+    expect(kutu('ORN-K1', 'ORN Bir')!.parentElement!.textContent).toContain('Öneri');
+    expect(kutu('ORN-K1', 'ORN İki')!.parentElement!.textContent).not.toContain('Öneri');
+    expect(screen.getByText(/^USD faizi Finans’ta girilmemiş; bu yüzden vade hiçbir teklifte/)).toBeTruthy();
   });
 
   it('etiketler: kademe fiyatı ve en az miktar tutara işlenir, onaysız alternatif ve değişen talep seçilemez', () => {
@@ -113,13 +122,26 @@ describe('kutular', () => {
 
   it('aynı firmanın iki teklifi iki sütundur; siparişten doğan teklif sütun açmaz', () => {
     ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 10 }), eur('q3', 'f1', { k1: 1 }), teklif('q4', 'f3', { k1: 5 }, { source: 'siparis' } as Partial<Quote>)] }), 'alici', {}, KURLAR);
-    expect(within(tablo()).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['Kalem', 'Son alış', 'ORN Bir (1)', 'ORN Bir (2)', 'ORN İki', 'Onaya']);
+    expect(within(tablo()).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['Kalem', 'Son alış', 'ORN Bir (1)', 'ORN Bir (2)', 'ORN İki']);
   });
 
   it('kalemin bağlı parçası ve karşılığı kalem adının altındadır', () => {
     ac(ikili({ items: [{ ...K1, karsilik: '5 m', parca: { no: 9, kod: 'ORN-9', ad: 'ORN flanş', revizyon: 'B' } }, K2] as PurchaseRequest['items'] }));
     expect(satir('ORN-K1').textContent).toContain('2 adet (5 m)');
     expect(satir('ORN-K1').textContent).toContain('ORN flanş');
+  });
+});
+
+describe('dörtten çok tedarikçi', () => {
+  it('seçilenin adı duran sütunda da yazar; dört tedarikçide yazmaz', () => {
+    const r = (n: number) => ikili({ rfqs: [], quotes: Array.from({ length: n }, (_, i) => teklif(`q${String(i)}`, '', { k1: 10 + i }, { supplierName: `ORN Firma ${String(i)}` })) });
+    ac(r(5));
+    bas('ORN-K1: ORN Firma 4 seç');
+    expect(satir('ORN-K1').querySelector('.tk-kalem')!.textContent).toContain('ORN Firma 4');
+    cleanup(); karari.taslagiBirak();
+    ac(r(4));
+    bas('ORN-K1: ORN Firma 3 seç');
+    expect(satir('ORN-K1').querySelector('.tk-kalem')!.textContent).not.toContain('ORN Firma');
   });
 });
 
@@ -180,13 +202,33 @@ describe('seçim ve gönderme', () => {
     expect(awardTotals(r)!.totalTRY).toBeCloseTo(76, 2);
   });
 
-  it('kaynağa bağlı kalemi olan talep bölünmez: satırdan gönderilmez, bir kısmı seçiliyken neden yazar', () => {
+  it('kaynağa bağlı kalemi olan talep bölünmez: bir kısmı seçiliyken gönderilmez, neden yazar', () => {
     ac(ikili({ items: [K1, { ...K2, sabit: 'kaynak' }] as PurchaseRequest['items'] }));
     bas('ORN-K1: ORN Bir seç');
-    expect((screen.getByRole('button', { name: 'ORN-K1: yalnız bunu onaya gönder' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Onaya gönder (1)' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '1 kalemi onaya gönder' }) as HTMLButtonElement).disabled).toBe(true);
     bas('ORN-K2: ORN İki seç');
     expect((screen.getByRole('button', { name: 'Hepsini onaya gönder' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('telefonda kalem kartından da tek başına gönderilir; geniş ekranda alttaki düğme yalnız seçili kalemi gönderir', () => {
+    const r = ikili({ quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 }), teklif('q2', 'f2', { k1: 12, k2: 18 })] });
+    ac(r);
+    bas('ORN-K1: ORN Bir seç');
+    expect(screen.queryByRole('button', { name: /yalnız bunu/ })).toBeNull();
+    bas('1 kalemi onaya gönder');
+    expect(screen.getByRole('dialog', { name: 'Onaya gönder' }).textContent).toContain('Kalan 1 kalem aynı numaranın ekiyle burada kalır');
+    bas('Vazgeç');
+    // Hepsi seçiliyken biri menüden gönderilir; ötekinin seçimi durur.
+    bas('ORN-K2: ORN İki seç');
+    menu('Karşılaştırma işlemleri');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tek kalem gönder' }));
+    bas('ORN-K2: yalnız bunu onaya gönder');
+    expect(screen.getByRole('dialog', { name: 'Onaya gönder' }).textContent).toMatch(/1 kalem, 54 ₺.*ORN İki.*Kalan 1 kalem/);
+    expect(adi('ORN-K1', 'ORN Bir')).toContain('seçili');
+    cleanup(); karari.taslagiBirak(); telefonda();
+    ac(r);
+    for (const k of ['ORN-K1: ORN Bir seç', 'ORN-K2: ORN İki seç', 'ORN-K1: yalnız bunu onaya gönder']) bas(k);
+    expect(screen.getByRole('dialog', { name: 'Onaya gönder' }).textContent).toContain('Kalan 1 kalem aynı numaranın ekiyle burada kalır');
   });
 
   it('teknik uygun olmayan teklif seçilemez, nedeni düğmede ve sütunda yazar', () => {
@@ -195,18 +237,44 @@ describe('seçim ve gönderme', () => {
     expect(firmaSatiri()).toContain('Teknik şartlara uygun değil');
   });
 
-  it('onaylayanın önerisi: uygula seçer, yok say bandı kaldırır', () => {
-    const ret = (id: string) => [{ id, at: 1, by: '9', name: 'ORN Onaylayan', decision: 'rejected', note: 'ORN termin', oneri: { atama: { k1: 'q2', k2: 'q2' }, gerekce: 'ORN termin' } }];
-    ac(ikili({ award: karar({ approvals: ret('u1') }) }));
-    expect(screen.getByText(/ORN termin \(ORN-K1: ORN İki; ORN-K2: ORN İki\)/)).toBeTruthy();
-    bas('Öneriyi uygula');
-    expect(adi('ORN-K1', 'ORN İki')).toContain('seçili');
-    expect(screen.queryByText('Onaylayanın önerisi: ORN Onaylayan')).toBeNull();
-    cleanup(); karari.taslagiBirak();
-    ac(ikili({ award: karar({ approvals: ret('u2') }) }));
-    bas('Yok say');
-    expect(screen.queryByText('Onaylayanın önerisi: ORN Onaylayan')).toBeNull();
-    expect(adi('ORN-K1', 'ORN İki')).not.toContain('seçili');
+  describe('onaylayanın önerisi (5499)', () => {
+    const ret = (id: string, atama: Record<string, string>) => [{ id, at: 1, by: '9', name: 'ORN Onaylayan', decision: 'rejected', note: 'ORN termin', oneri: { atama, gerekce: 'ORN termin' } }];
+    it('(b, c) seçim kendiliğinden değişmez; mor kutuda kimin seçtiği yazar, "Seçimlerini al" yalnız farklı kalemi değiştirir', () => {
+      ac(ikili({ award: karar({ approvals: ret('u1', { k1: 'q2' }) }) }));
+      expect(screen.getByText('ORN Onaylayan 1 kalemde başka teklif seçti')).toBeTruthy();
+      expect(screen.getByText(/“ORN termin”/)).toBeTruthy();
+      expect(adi('ORN-K1', 'ORN Bir')).toContain('seçili');
+      expect(adi('ORN-K1', 'ORN İki')).toMatch(/ORN Onaylayan seçti/);
+      expect(adi('ORN-K1', 'ORN İki')).not.toContain('seçili');
+      expect(adi('ORN-K2', 'ORN İki')).not.toContain('ORN Onaylayan');
+      // Satın almacı bu arada öteki kalemi kendisi değiştirdi (n).
+      bas('ORN-K2: ORN İki seç');
+      bas('Seçimlerini al');
+      expect(adi('ORN-K1', 'ORN İki')).toMatch(/seçili, ORN Onaylayan seçti/);
+      expect(adi('ORN-K2', 'ORN İki')).toContain('seçili');
+      expect(screen.getByText('ORN Onaylayan önerisi seçildi')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Seçimlerini al' })).toBeNull();
+    });
+    it('tek tek dairesinden alınır; "Kapat" bandı ve işareti kaldırır, seçim durur', () => {
+      ac(ikili({ award: karar({ approvals: ret('u2', { k1: 'q2', k2: 'q2' }) }) }));
+      bas('ORN-K1: ORN İki seç, ORN Onaylayan seçti');
+      expect(screen.getByText('ORN Onaylayan 2 kalemde başka teklif seçti')).toBeTruthy();
+      bas('Kapat');
+      expect(screen.queryByText(/ORN Onaylayan/)).toBeNull();
+      expect(adi('ORN-K1', 'ORN İki')).toContain('seçili');
+      expect(adi('ORN-K2', 'ORN Bir')).toContain('seçili');
+    });
+    it('(d) seçilemez olan öneride işaret çıkmaz, bant nedenini yazar', () => {
+      ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 }), teklif('q2', 'f2', { k1: 12, k2: 18 }, { compliant: false })], award: karar({ approvals: ret('u3', { k1: 'q2' }) }) }));
+      expect(screen.getByText('ORN Onaylayan gerekçesiyle geri gönderdi')).toBeTruthy();
+      expect(screen.getByText(/İşaretlenemeyen öneri: ORN-K1: teknik şartlara uygun değil\./)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Seçimlerini al' })).toBeNull();
+      expect(adi('ORN-K1', 'ORN İki')).not.toContain('ORN Onaylayan');
+    });
+    it('(l) onaylayan kayıttaki iki sözü "Gerekçe" başlığıyla okur', () => {
+      ac(ikili({ status: 'approval', award: karar({ reason: 'ORN Onaylayan önerdi (ORN-K1): ORN termin\nORN Alıcı: ORN stokta' }) }), 'onaylayan');
+      expect(document.querySelector('.tk-gerekce')!.textContent).toBe('Gerekçe: ORN Onaylayan önerdi (ORN-K1): ORN termin\nORN Alıcı: ORN stokta');
+    });
   });
 
   it('en az teklif sayısının altında uyarı yazar, sayı dolunca yazmaz', () => {
@@ -221,7 +289,7 @@ describe('seçim ve gönderme', () => {
 describe('menüler', () => {
   it('tablo menüsü: ağırlık kaydedilir ve seçili yazar; paylaştırma, onay formu ve dışa aktarma kendi işlemini açar', () => {
     ac(ikili());
-    expect(menu('Karşılaştırma işlemleri').map((x) => x.textContent).filter((x) => !x?.startsWith('Öneri'))).toEqual(['Miktarı böl', 'Paylaştırmayı dene', 'Onay formu', 'Dışa aktar (CSV)']);
+    expect(menu('Karşılaştırma işlemleri').map((x) => x.textContent).filter((x) => !/^(Öneri|Tutarlar)/.test(x ?? ''))).toEqual(['Miktarı böl', 'Tek kalem gönderÖnce tedarikçi seçin', 'Paylaştırmayı dene', 'Onay formu', 'Dışa aktar (CSV)']);
     const agirlik = screen.getAllByRole('menuitem').filter((x) => x.textContent?.startsWith('Öneri'));
     expect(agirlik.filter((x) => x.textContent?.endsWith('(seçili)'))).toHaveLength(1);
     fireEvent.click(agirlik.find((x) => !x.textContent!.endsWith('(seçili)'))!);
@@ -246,7 +314,7 @@ describe('menüler', () => {
     cleanup();
     ac(r, 'okur');
     expect(islemler('ORN Bir')).toEqual(['Hesabı göster']);
-    expect(menu('Karşılaştırma işlemleri').map((x) => x.textContent)).toEqual(['Onay formu', 'Dışa aktar (CSV)']);
+    expect(menu('Karşılaştırma işlemleri').map((x) => x.textContent).filter((x) => !x?.startsWith('Tutarlar'))).toEqual(['Onay formu', 'Dışa aktar (CSV)']);
     expect(screen.queryByRole('button', { name: /seç$|onaya gönder|teklif gir/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Seçim ve onay' })).toBeNull();
   });
@@ -257,7 +325,7 @@ describe('fiyat görmeyen', () => {
     setFiyatKilidi(true);
     ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 10 }, { payDays: 45 })] }), 'fiyatsiz');
     expect(document.body.textContent).not.toMatch(/₺|10,00|alış|Öneri|Seçilenler/);
-    expect(satir('ORN-K1').textContent).toContain('Teklif verdi10 g· 45 g vade');
+    expect(satir('ORN-K1').textContent).toContain('Teklif verdi10 gün teslim 45 gün vade');
     expect(screen.queryByRole('button', { name: /Karşılaştırma|işlemleri|seç/ })).toBeNull();
     expect(screen.getByText(/satın alma fiyatı yetkisi olan görür/)).toBeTruthy();
   });

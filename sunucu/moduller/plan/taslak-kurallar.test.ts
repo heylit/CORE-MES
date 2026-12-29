@@ -22,6 +22,9 @@ const yon = (emirId: string): TaslakKomutu => ({ tur: 'yon', emirId, yon: 'geri'
 const ayar: TaslakKomutu = { tur: 'ayar', ayar: { w: { dondurma: 8 }, param: {}, ac: [], kapat: [] }, ayrinti: '' };
 const satir = (komut: TaslakKomutu, ne: string) => ({ komut, ne });
 
+// Saklanan hesap ve saha kaydı olmayan satırlarda takvim ve saha okunmaz (5527).
+const SAHASIZ: Pick<TaslakHesaplari, 'takvim' | 'saha'> = { takvim: (() => { throw new Error('kullanılmaz'); }) as never, saha: (() => { throw new Error('kullanılmaz'); }) as never };
+
 describe('3282 1d: taslak çatışması', () => {
   test('emir kimliği son noktadan öncesidir; taşıma eski ve yeni tezgâha dokunur', () => {
     assert.equal(emirOf('S1.10'), 'S1');
@@ -196,7 +199,7 @@ describe('3282 1d: ayar ve yön komutu', () => {
     assert.equal((dokunma.deger as { bekleyen: { kilitsiz?: boolean }[] }).bekleyen[0]!.kilitsiz, true);
     assert.equal(komutAdi({ tur: 'yeniden-planla', isler: ['*'], kilitKaldir: true }), 'Bütün plan baştan kurulacak; kilitler kalkar');
     // Komut yolu da aynı: taslak oynatması kilitKaldir'i taşır.
-    const o = komutUygula(c, { tur: 'yeniden-planla', isler: ['S2'], kilitKaldir: true }, k, { tasima: (() => { throw new Error('kullanılmaz'); }) as never, planaAlma: (() => { throw new Error('kullanılmaz'); }) as never });
+    const o = komutUygula(c, { tur: 'yeniden-planla', isler: ['S2'], kilitKaldir: true }, k, { tasima: (() => { throw new Error('kullanılmaz'); }) as never, planaAlma: (() => { throw new Error('kullanılmaz'); }) as never, ...SAHASIZ });
     assert.ok(!('hata' in o));
     assert.ok(!('S2.10' in (o.deger as typeof c).locks));
   });
@@ -207,6 +210,7 @@ describe('3282 1d: ayar ve yön komutu', () => {
 const KISI = { kim: 'ORN-Planlamaci', sayfa: 'Kokpit', t: Date.parse(planAni('2026-10-19', 10)) };
 const HESAP: TaslakHesaplari = {
   tasima: (_d, _s, g) => ({ gecerli: true, ileti: null, isler: [{ isId: g.isId, tezgah: g.tezgah, S: g.baslangic, C: g.baslangic + 2, eskiTezgah: '', eskiS: 0, tur: 'tasinan' }] }),
+  ...SAHASIZ,
   planaAlma: (_d, _s, g): PlanaAlSonucu => ({ gecerli: true, ileti: null, bitis: g.baslangic + 4, isler: [{ isId: `${g.emirId}.10`, tezgah: g.tezgah, S: g.baslangic, C: g.baslangic + 4 }], kilit: [`${g.emirId}.10`] }),
 };
 const op = (id: string, m: string, S: number) => ({ id, job: emirOf(id), m, S, C: S + 2, act: 0, done: 0, fas: 0 });

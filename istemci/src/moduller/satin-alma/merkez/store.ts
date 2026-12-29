@@ -61,9 +61,12 @@ export interface ViewState {
 }
 export const V: ViewState = { page: "dash", id: null, tab: null, q: "", status: "open", view: "list", prio: "", dept: "", mcat: "", period: "12m", sort: "", dir: 1, siparis: null, siparisSekme: "kalemler" };
 
+// Sunucunun listesinde satırı olmayan para biriminin kuru ve faizi bilinmiyordur: varsayılan oran konursa vade uydurma faizle düşülür,
+// öneri yanlış tedarikçiye gider.
+const BILINMEYEN: Settings["currencies"] = { TRY: { rate: 1, monthly: null }, USD: { rate: null, monthly: null }, EUR: { rate: null, monthly: null }, GBP: { rate: null, monthly: null } };
 export function settings(): Settings {
   const s = S.settings ?? DEFAULT_SETTINGS;
-  return { ...DEFAULT_SETTINGS, ...s, currencies: { ...DEFAULT_SETTINGS.currencies, ...s.currencies }, weights: { ...DEFAULT_SETTINGS.weights, ...s.weights } };
+  return { ...DEFAULT_SETTINGS, ...s, currencies: { ...BILINMEYEN, ...s.currencies }, weights: { ...DEFAULT_SETTINGS.weights, ...s.weights } };
 }
 
 /* ---------------- olay kancaları (döngüsel içe aktarmayı önler) ---------------- */

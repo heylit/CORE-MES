@@ -8,6 +8,7 @@ import { firmaLogoParcalariniKur } from './ortak/arayuz/firma-logo-yuvasi.tsx';
 import { malzemeLogoParcalariniKur } from './ortak/arayuz/malzeme-logo-yuvasi.tsx';
 import { devreyeFisiParcalariniKur } from './ortak/arayuz/devreye-fisleri-yuvasi.tsx';
 import { reworkGonderDugmesiniKur } from './ortak/arayuz/rework-gonder-yuvasi.tsx';
+import { bakilacakIslerListesiniKur } from './ortak/arayuz/bakilacak-isler-yuvasi.tsx';
 import { kurulImzasiEkraniniKur } from './ortak/arayuz/kurul-imzasi-yuvasi.tsx';
 import { uretimGirisiEkraniniKur } from './ortak/arayuz/uretim-girisi-yuvasi.tsx';
 
@@ -31,5 +32,7 @@ export function parcalariKur(): void {
   kurulImzasiEkraniniKur(lazy(() => import('./moduller/kalite-merkezi/yeni/kurul/OnaydanKurul.tsx').then((m) => ({ default: m.OnaydanKurul }))));
   // 5349: Kalite Merkezi'nde kararı verilmiş parçayı rework istasyonuna yollayan düğme stoktan gelir.
   reworkGonderDugmesiniKur(lazy(() => import('./moduller/stok/ReworkeGonder.tsx').then((m) => ({ default: m.ReworkeGonder }))));
+  // 5515: Kalite Merkezi > İşler > Bakılacak işler listesi stoktan gelir.
+  bakilacakIslerListesiniKur(lazy(() => import('./moduller/stok/BakilacakIsler.tsx').then((m) => ({ default: m.BakilacakIsler }))));
   kartSatiriKaynagiKur(kartAyrintiSatirlari);
 }

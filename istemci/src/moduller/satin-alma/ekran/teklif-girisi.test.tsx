@@ -135,10 +135,13 @@ describe('kalem formu', () => {
 });
 
 describe('teklif koşulları penceresi', () => {
+  const satirAc = (kalem: string) => { fireEvent.click(dugme(`${kalem}: genel koşul`)); };
+  const paraSec = (para: string) => { fireEvent.click(within(within(pencere()).getByRole('group', { name: 'Para birimi' })).getByRole('radio', { name: new RegExp(para) })); };
+
   it('teklifi olmayan tedarikçide bütün kalemlerin fiyatı ve koşullar tek pencerede girilir', async () => {
     ac(bos());
     islem('ORN Bir', 'Teklif gir');
-    expect(pencere().textContent).toContain('ORN Bir: yeni teklif');
+    expect(screen.getByRole('dialog', { name: /^Teklif gir ORN Bir/ })).toBeTruthy();
     doldur(pencere(), 'ORN-K1: birim fiyat', '10');
     doldur(pencere(), 'ORN-K2: birim fiyat', '20');
     doldur(pencere(), 'Genel iskonto %', '5');
@@ -151,12 +154,14 @@ describe('teklif koşulları penceresi', () => {
     ac(bos());
     islem('ORN Bir', 'Teklif gir');
     doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    satirAc('ORN-K1');
     doldur(pencere(), 'ORN-K1: termin (gün)', '7');
+    satirAc('ORN-K2');
     doldur(pencere(), 'ORN-K2: birim fiyat', '20');
     doldur(pencere(), 'Termin (gün)', '15');
     doldur(pencere(), 'Vade (gün)', '30');
     expect(alan('ORN-K2: termin (gün)').placeholder).toBe('genel: 15');
-    expect(pencere().textContent).toContain('80 ₺2/2 kalem · KDV hariç · peşin değeri');
+    expect(pencere().textContent).toContain('Ödenecek tutar80 ₺2/2 kalem · KDV hariç · peşin değeri');
     await tikla(dugme('Kaydet'));
     const q = S.requests.t1!.quotes[0]!;
     expect([q.leadDays, q.payDays, q.lineTerms!.k1!.lead, q.lineTerms!.k2!.lead, q.lineTerms!.k1!.pay]).toEqual([15, 30, 7, null, null]);
@@ -165,37 +170,38 @@ describe('teklif koşulları penceresi', () => {
   it('5497: toplam çizilemezken gerçek nedeni yazar: fiyat, hatalı kutu ya da kur', () => {
     ac(bos(), { currencies: { ...DEFAULT_SETTINGS.currencies, EUR: { rate: null, monthly: 0.3 } } });
     islem('ORN Bir', 'Teklif gir');
-    const durum = () => pencere().querySelector('.tk-kf-toplam')!.textContent;
-    expect(durum()).toBe('–fiyat yazınca hesaplanır');
+    const durum = () => within(pencere()).getByRole('status').textContent;
+    expect(durum()).toBe('Ödenecek tutar–fiyat yazınca hesaplanır');
     doldur(pencere(), 'ORN-K1: birim fiyat', '10');
-    expect(durum()).toMatch(/^20 ₺1\/2 kalem/);
+    expect(durum()).toMatch(/^Ödenecek tutar20 ₺1\/2 kalem/);
     doldur(pencere(), 'Genel iskonto %', 'yüz');
-    expect(durum()).toBe('–hatalı kutu düzelince hesaplanır');
+    expect(durum()).toBe('Ödenecek tutar–hatalı kutu düzelince hesaplanır');
     doldur(pencere(), 'Genel iskonto %', '');
-    fireEvent.change(within(pencere()).getByRole('combobox', { name: 'Para birimi' }), { target: { value: 'EUR' } });
-    expect(durum()).toBe('–kur yazınca hesaplanır');
+    paraSec('EUR');
+    expect(durum()).toBe('Ödenecek tutar–kur yazınca hesaplanır');
     doldur(pencere(), 'Teklif günü kuru (1 EUR)', '50');
-    expect(durum()).toMatch(/^1\.000 ₺/);
+    expect(durum()).toMatch(/^Ödenecek tutar1\.000 ₺/);
   });
 
   it('5497: genel koşul boşsa ilk satırın koşulu öteki kalemlere geçmez', async () => {
     ac(bos());
     islem('ORN Bir', 'Teklif gir');
     doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    satirAc('ORN-K1');
     doldur(pencere(), 'ORN-K1: vade (gün)', '60');
     doldur(pencere(), 'ORN-K2: birim fiyat', '20');
     await tikla(dugme('Kaydet'));
     expect(teklifiSon()).toMatchObject({ payDays: 0, leadDays: null, lineTerms: { k1: { pay: 60 }, k2: { pay: null } } });
   });
 
-  it('5497: imleç ilk fiyatta açılır; Enter alttaki fiyata, son fiyattan Kaydet düğmesine geçer', () => {
+  it('5497: imleç ilk fiyatta açılır; Enter alttaki fiyata, son fiyattan genel termine geçer, yarım form kaydetmez', () => {
     ac(bos());
     islem('ORN Bir', 'Teklif gir');
     expect(document.activeElement).toBe(alan('ORN-K1: birim fiyat'));
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
     expect(document.activeElement).toBe(alan('ORN-K2: birim fiyat'));
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
-    expect(document.activeElement).toBe(dugme('Kaydet'));
+    expect(document.activeElement).toBe(alan('Termin (gün)'));
     expect(yazildi()).toBe(0);
   });
 
@@ -203,6 +209,7 @@ describe('teklif koşulları penceresi', () => {
     ac(bos());
     islem('ORN Bir', 'Teklif gir');
     doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    satirAc('ORN-K2');
     doldur(pencere(), 'ORN-K2: vade (gün)', '30');
     await tikla(dugme('Kaydet'));
     expect(yazildi()).toBe(0);
@@ -230,7 +237,7 @@ describe('teklif koşulları penceresi', () => {
     ac(bos());
     islem('ORN Bir', 'Teklif gir');
     doldur(pencere(), 'Vade (gün)', '30');
-    await tikla(dugme('Kaydet'));
+    await tikla(dugme('Kaydet (1 eksik)'));
     expect(yazildi()).toBe(0);
     expect(within(pencere()).getByRole('alert').textContent).toMatch(/fiyat/i);
   });
@@ -242,9 +249,9 @@ describe('teklif koşulları penceresi', () => {
     await tikla(dugme('Kaydet'));
     expect(yazildi()).toBe(0);
     islem('ORN Bir', 'Teklif koşulları');
-    fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value: 'EUR' } });
+    paraSec('EUR');
     expect(alan('Başkasına ödenen masraf (EUR)')).toBeTruthy();
-    fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value: 'TRY' } });
+    paraSec('TRY');
     doldur(pencere(), /^Tedarikçiye ödenen masraf/, '50');
     doldur(pencere(), /^Başkasına ödenen masraf/, '120');
     await tikla(dugme('Kaydet'));
@@ -281,6 +288,171 @@ describe('teklif koşulları penceresi', () => {
     expect(alan('ORN-K1: birim fiyat')).toBeTruthy();
     expect(within(pencere()).queryByRole('textbox', { name: /^ORN-K2/ })).toBeNull();
     expect(within(pencere()).getByText('ORN-K2: bu tedarikçiden istenmedi')).toBeTruthy();
+  });
+});
+
+describe('5502: Teklif gir düzeni', () => {
+  const eski = (id: string, firma: string, tarih: string, ek: Partial<Quote> = {}, kalem: object = {}) => talep({
+    id, no: `ST-${id}`, status: 'received', createdAt: 1, items: [{ id: 'e1', materialId: 'm1', name: 'ORN-K1', spec: '', qty: 1, unit: 'adet', ...kalem }],
+    quotes: [teklif(`${id}q`, firma, { e1: 8 }, { date: tarih, ...ek })], award: karar({ quoteId: `${id}q` }),
+  });
+  const malzemeli = (digerleri: PurchaseRequest[], ek: Partial<PurchaseRequest> = {}) => {
+    kur(talep({ items: [{ ...K1, materialId: 'm1' }, K2], ...ek }), Object.fromEntries(digerleri.map((x) => [x.id, x])));
+    S.materials = { m1: { id: 'm1', name: 'ORN-K1', unit: 'adet' } as never };
+    bump();
+    ciz(() => { const x = S.requests.t1!; return <TeklifKarsilastirma r={x} rol="alici" firmalar={teklifSatiri(x, todayStr(), true, firmaKartAdi)!.firmalar} />; });
+    islem('ORN Bir', 'Teklif gir');
+  };
+  const satir = (kalem: string) => within(pencere()).getByRole('textbox', { name: `${kalem}: birim fiyat` }).closest('li')!;
+  const ozet = (ad: string) => within(within(pencere()).getByRole('complementary', { name: 'Özet' })).getAllByRole('listitem').find((x) => x.textContent!.startsWith(ad))?.textContent;
+  const yapistir = (kutu: HTMLElement, metin: string) => { fireEvent(kutu, createEvent.paste(kutu, { clipboardData: { getData: () => metin } })); };
+  const para = (ad: RegExp) => { fireEvent.click(within(pencere()).getByRole('radio', { name: ad })); };
+
+  it('kalemin son alışı satırda, farkı yazarken görünür; her kalemin son alışı yoksa bütünün farkı yazılmaz', () => {
+    malzemeli([eski('t2', 'f2', '2026-11-01')]);
+    expect(satir('ORN-K1').textContent).toContain('2 adet · son alış 8,00 ₺ (01.11.2026)');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    expect(satir('ORN-K1').querySelector('[data-yon]')!.textContent).toBe('+%25');
+    expect([satir('ORN-K1').querySelector('[data-yon]')!.getAttribute('data-yon'), ozet('Son alışa göre')]).toEqual(['artis', 'Son alışa göre+%25']);
+    doldur(pencere(), 'ORN-K1: birim fiyat', '7,5');
+    expect(ozet('Son alışa göre')).toBe('Son alışa göre−%6,3');
+    doldur(pencere(), 'ORN-K2: birim fiyat', '5');
+    expect(ozet('Son alışa göre')).toBe('Son alışa göre–');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '800');
+    expect(satir('ORN-K1').textContent).toContain('ondalık işaretini kontrol edin');
+  });
+
+  it('başka birimle alınmış son alış kıyaslanmaz, nedeni yazar', () => {
+    malzemeli([eski('t2', 'f2', '2026-11-01', {}, { unit: 'kg' })]);
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    expect(satir('ORN-K1').textContent).toContain('karşılaştırılamaz: kg birimiyle alınmış');
+    expect(satir('ORN-K1').querySelector('[data-yon]')).toBeNull();
+  });
+
+  it('son teklifteki koşullar: bu firmanın en yeni teklifinden termin, vade ve teslimat gelir; para birimine dokunmaz', async () => {
+    malzemeli([eski('t2', 'f1', '2026-10-01', { leadDays: 99 }), eski('t3', 'f1', '2026-11-05', { leadDays: 12, payDays: 45, deliveryTerm: 'ORN depo', currency: 'EUR', fxRate: 50, advancePct: 30 }), eski('t4', 'f2', '2026-12-01', { leadDays: 77 })]);
+    const dugmesi = within(pencere()).getByRole('button', { name: /^Son teklifteki koşullar/ });
+    expect(dugmesi.textContent).toContain('05.11.2026 · 12 gün termin · 45 gün vade');
+    fireEvent.click(dugmesi);
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    await tikla(dugme('Kaydet'));
+    expect(teklifiSon()).toMatchObject({ supplierId: 'f1', leadDays: 12, payDays: 45, deliveryTerm: 'ORN depo', currency: 'TRY', advancePct: 0, prices: { k1: 10 } });
+  });
+
+  it('son teklifteki koşullar kişinin seçtiği teslimat türünü ezmez; eski teklifi olmayan firmada düğme yoktur', () => {
+    malzemeli([eski('t3', 'f1', '2026-11-05', { deliveryTerm: 'ORN depo' })]);
+    const teslimat = within(pencere()).getByRole('combobox', { name: 'Teslimat türü' }) as HTMLSelectElement;
+    fireEvent.change(teslimat, { target: { value: '' } });
+    fireEvent.click(within(pencere()).getByRole('button', { name: /^Son teklifteki koşullar/ }));
+    expect([alan('Termin (gün)').value, teslimat.value]).toEqual(['10', '']);
+    cleanup();
+    malzemeli([eski('t4', 'f2', '2026-12-01')]);
+    expect(within(pencere()).queryByRole('button', { name: /^Son teklifteki koşullar/ })).toBeNull();
+  });
+
+  it('son teklif bölünen talebin öteki parçasından alınmaz', () => {
+    const parca = eski('t5', 'f1', '2026-12-10', { leadDays: 88 });
+    malzemeli([eski('t3', 'f1', '2026-11-05', { leadDays: 12 }), { ...parca, ayrilma: { ayrildigi: { id: 't1', no: 'ST-1' }, ayrilanlar: [] } }], { ayrilma: { ayrildigi: null, ayrilanlar: [{ id: 't5', no: 'ST-t5', kalemSayisi: 1 }] } });
+    expect(within(pencere()).getByRole('button', { name: /^Son teklifteki koşullar/ }).textContent).toContain('12 gün termin');
+  });
+
+  it('bir para biriminin kuru başkasına taşınmaz', async () => {
+    ac(bos(), { ratesDate: todayStr() });
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    para(/EUR/);
+    doldur(pencere(), /^Teklif günü kuru/, '50');
+    para(/USD/);
+    expect([alan(/^Teklif günü kuru/).value, dugme('Kaydet (1 eksik)').textContent]).toEqual(['', 'Kaydet (1 eksik)']);
+  });
+
+  it('kayıt sürerken form yerinde kalır; reddedilince yazılanlar ve neden birlikte görünür', async () => {
+    let bitir: (oldu: boolean) => void = () => undefined;
+    vi.mocked(transport.yazimSonucu).mockReturnValue(new Promise((c) => { bitir = c; }));
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    const k = alan('ORN-K1: birim fiyat');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    await tikla(dugme('Kaydet'));
+    expect([screen.getByRole('dialog', { name: /^Teklif gir/ }).contains(k), k.readOnly]).toEqual([true, true]);
+    await act(async () => { bitir(false); await Promise.resolve(); await Promise.resolve(); });
+    expect(pencere().textContent).toContain('Teklif kaydedilemedi.');
+    expect(alan('ORN-K1: birim fiyat').value).toBe('10');
+  });
+
+  it('form açıkken araya giren teklifin üstüne yazılmaz, yazılanlar durur', async () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    talepYenilendi({ ...S.requests.t1!, quotes: [teklif('q9', 'f1', { k1: 99 }, { currency: 'EUR', fxRate: 50 })] });
+    await tikla(dugme('Kaydet'));
+    expect(pencere().textContent).toContain('Siz yazarken bu tedarikçiye teklif kaydedildi.');
+    expect([yaz.mock.calls.length, alan('ORN-K1: birim fiyat').value]).toEqual([0, '10']);
+  });
+
+  it('son teklifte termin yoksa kişinin yazdığı termin silinmez', () => {
+    malzemeli([eski('t3', 'f1', '2026-11-05', { leadDays: null, payDays: 45 })]);
+    doldur(pencere(), 'Termin (gün)', '20');
+    fireEvent.click(within(pencere()).getByRole('button', { name: /^Son teklifteki koşullar/ }));
+    expect([alan('Termin (gün)').value, alan('Vade (gün)').value]).toEqual(['20', '45']);
+  });
+
+  it('Excel yapıştırması fiyat, termin ve vadeyi satır satır yazar, istenmeyen kalemi atlar, artan satırı söyler; Ctrl+Enter kaydeder', async () => {
+    const K3 = { ...K2, id: 'k3', name: 'ORN-K3' };
+    ac(talep({ items: [K1, K2, K3], rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01', items: ['k1', 'k3'] }] as PurchaseRequest['rfqs'] }));
+    islem('ORN Bir', 'Teklif gir');
+    yapistir(alan('ORN-K1: birim fiyat'), '1.250,5\t7\t30\r\n20\t\t60\r\n99\r\n');
+    expect([alan('ORN-K1: birim fiyat').value, alan('ORN-K3: vade (gün)').value]).toEqual(['1.250,5', '60']);
+    expect(pencere().textContent).toContain('Yapıştırılan son 1 satır yazılmadı');
+    expect(pencere().textContent).not.toContain('sütun yazılmadı');
+    yapistir(alan('ORN-K1: birim fiyat'), '1.250,5\t7\t30\tDAP');
+    expect(pencere().textContent).toContain('Yapıştırılan son 1 sütun yazılmadı');
+    await act(async () => { fireEvent.keyDown(alan('ORN-K1: birim fiyat'), { key: 'Enter', ctrlKey: true }); await Promise.resolve(); await Promise.resolve(); });
+    expect(teklifiSon()).toMatchObject({ prices: { k1: 1250.5, k3: 20 }, lineTerms: { k1: { lead: 7, pay: 30 }, k3: { lead: null, pay: 60 } } });
+  });
+
+  it('yapıştırılan ve düğmeyle dolan değer sorulmadan silinmez; geri alınınca sormaz', () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    const sorar = () => { fireEvent.keyDown(screen.getByRole('dialog', { name: /^Teklif gir/ }), { key: 'Escape' }); const s = screen.queryByRole('dialog', { name: 'Yazdıklarınız kaydedilmedi' }); if (s) fireEvent.click(dugme('Yazmaya dön', s)); return s !== null; };
+    const vade = (ad: string) => { fireEvent.click(within(within(pencere()).getByRole('group', { name: 'Vade: sık kullanılanlar' })).getByRole('button', { name: ad })); };
+    vade('60');
+    expect(sorar()).toBe(true);
+    vade('Peşin');
+    yapistir(alan('ORN-K1: birim fiyat'), '10\n20');
+    expect(sorar()).toBe(true);
+    yapistir(alan('ORN-K1: birim fiyat'), '\n\n \t');
+    cleanup();
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    vade('60');
+    vade('Peşin');
+    expect(sorar()).toBe(false);
+  });
+
+  it('özet: formun getirdiği vade ve geçerlilik "varsayılan" yazar, kişi seçince tik alır; kur gerekiyorsa eksik sayılır', () => {
+    ac(bos(), { ratesDate: todayStr() });
+    islem('ORN Bir', 'Teklif gir');
+    expect(ozet('Vade')).toBe('VadevarsayılanPeşin');
+    fireEvent.click(within(pencere()).getByRole('button', { name: 'Peşin' }));
+    expect(ozet('Vade')).toBe('VadePeşin');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    expect(dugme('Kaydet')).toBeTruthy();
+    para(/EUR/);
+    expect([ozet('Kur'), dugme('Kaydet (1 eksik)').textContent]).toEqual(['Kureksik', 'Kaydet (1 eksik)']);
+    expect(satir('ORN-K1').textContent).toContain('20,00 €');
+  });
+
+  it('kendi koşulu olan satır açık gelir; hatalı günü olan satır kapatılamaz', () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    const ac1 = dugme('ORN-K1: genel koşul');
+    expect(ac1.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(ac1);
+    expect(document.activeElement).toBe(alan('ORN-K1: termin (gün)'));
+    doldur(pencere(), 'ORN-K1: termin (gün)', 'x');
+    fireEvent.click(dugme('ORN-K1: kendi koşulu'));
+    expect(alan('ORN-K1: termin (gün)').value).toBe('x');
   });
 });
 

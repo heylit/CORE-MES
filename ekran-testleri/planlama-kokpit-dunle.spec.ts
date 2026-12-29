@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
-import { bakisSec, kipMenusu } from './kokpit-gorunum.ts';
+import { bakisSec, digerMenusu } from './kokpit-gorunum.ts';
 import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { DunkuPlanCevabi } from '#paylasilan/sozlesme/plan-dunle.ts';
 
@@ -83,7 +83,7 @@ for (const buyukYazi of [false, true]) {
     const ad = `${proje}${buyukYazi ? '-yazi130' : ''}`;
     const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
 
-    await kipMenusu(kokpit);
+    await digerMenusu(kokpit);
     await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k4-d1-menu-${ad}.png` });
     await page.getByRole('menuitemcheckbox', { name: /Dünle karşılaştır/ }).click();
     const panel = kokpit.getByRole('region', { name: 'Dünle karşılaştır' });
@@ -150,7 +150,7 @@ for (const buyukYazi of [false, true]) {
     await expect(kokpit).toBeVisible({ timeout: 20_000 });
     const karsilama = page.getByRole('button', { name: 'Başlayalım' });
     if (await karsilama.isVisible()) await karsilama.click();
-    await kipMenusu(kokpit);
+    await digerMenusu(kokpit);
     await page.getByRole('menuitemcheckbox', { name: /Dünle karşılaştır/ }).click();
     const panel = kokpit.getByRole('region', { name: 'Dünle karşılaştır' });
 

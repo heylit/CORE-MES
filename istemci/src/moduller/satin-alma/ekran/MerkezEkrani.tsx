@@ -31,7 +31,7 @@ export function MerkezEkrani() {
 function MerkezSayfasi() {
   // Kararı olmayan talepte onaylayanın gövdesini merkez yazar; buradan yalnız kimlik şeridi çizilir (3442-3).
   const onayTalebi = getRole() === 'approver' && V.page === 'request' && V.id ? S.requests[V.id] : undefined;
-  if (onayTalebi) return <><KimlikSeridi r={onayTalebi} adim="Onay" baslik=".sa-onay-kimlik" />{ortakEkranMi() && <OnaySayfasi key={onayTalebi.id} r={onayTalebi} />}</>;
+  if (onayTalebi) return <><KimlikSeridi r={onayTalebi} adim="Onay" baslik=".sa-onay-kimlik, .sa-onay-sayfasi > .tc-sbaslik" />{ortakEkranMi() && <OnaySayfasi key={onayTalebi.id} r={onayTalebi} />}</>;
   if (!ortakEkranMi()) return null;
   if (V.page === 'approvals') return <TumOnaylar />;
   if (V.page === 'request' && teklifToplamaMi()) return <TeklifToplama />;

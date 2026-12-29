@@ -45,14 +45,14 @@ export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: nu
     const hak = await kullanilabilirStatu(db, malzemeId, statuId, y.uretimEmriId, istenen);
     return ortuluyleTamamla(db, y, malzemeId, statuId, istenen, async () => {
       const adaylar = await dusumAdaylari(db, y, malzemeId, statuId, tasinan, { tekIs: hak < istenen });
-      return satirBasinaTek(girdiSec(donenler.length === 0 ? adaylar : donenAdaylar(adaylar, y.konumId, donenler), istenen, hak, statuId === null ? null : await aileSiniri(db, malzemeId, statuId, y.uretimEmriId)));
+      return satirBasinaTek(girdiSec(donenler.length === 0 ? adaylar : donenAdaylar([...adaylar, ...await usttenDonenler(db, y, malzemeId, statuId, adaylar, donenler)], y.konumId, donenler), istenen, hak, statuId === null ? null : await aileSiniri(db, malzemeId, statuId, y.uretimEmriId)));
     }, mirastan, donenler);
   }, varis);
   // İki dalın parçası aynı kart ve hâldeyse ikinci dalın sarfı kalanı alır.
   for (const a of secilen) donenlerdenDus(donenler, a, a.miktar);
   return secilen;
 }
-const donenMi = (x: DonenParca, a: { partiId: number | null; kaliteDurumu: KaliteDurumu }): boolean => x.partiId === a.partiId && x.kaliteDurumu === a.kaliteDurumu;
+const donenMi = (x: { partiId: number | null; kaliteDurumu: KaliteDurumu }, a: { partiId: number | null; kaliteDurumu: KaliteDurumu }): boolean => x.partiId === a.partiId && x.kaliteDurumu === a.kaliteDurumu;
 function donenlerdenDus(donenler: readonly DonenParca[], a: { partiId: number | null; kaliteDurumu: KaliteDurumu }, miktar: bigint): void {
   let kalan = miktar;
   for (const x of donenler.filter((d) => donenMi(d, a))) {
@@ -60,6 +60,14 @@ function donenlerdenDus(donenler: readonly DonenParca[], a: { partiId: number | 
     x.miktar -= dusen;
     kalan -= dusen;
   }
+}
+// 5514: bölünen işin parçası ana işin lotunda gidip gelir. Sayım başka işin lotunu düşmez; dönende payı firmadan çıkarken bulunmuştur, lotun üst
+// işlerden birinin olması yeter.
+async function usttenDonenler(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, adaylar: readonly DusumAdayi[], donenler: readonly DonenParca[]): Promise<DusumAdayi[]> {
+  const gorunmeyen = donenler.flatMap((x) => (x.partiId === null || adaylar.some((a) => a.konumId === y.konumId && donenMi(x, a)) ? [] : [x.partiId]));
+  if (gorunmeyen.length === 0) return [];
+  const ustler = (await emirAilesi(db, [y.uretimEmriId])).ustleri(y.uretimEmriId);
+  return (await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, gorunmeyen)).filter((k) => k.partiEmriId !== null && ustler.includes(k.partiEmriId) && !adaylar.some((a) => a.konumId === k.konumId && donenMi(k, a)));
 }
 // Dönüş yerindeki satırlardan yalnız dönenin satırı, döneni kadar; işin payı ve sırası değişmez.
 function donenAdaylar(adaylar: readonly DusumAdayi[], konumId: number, donenler: readonly DonenParca[]): DusumAdayi[] {

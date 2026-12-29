@@ -9,8 +9,10 @@ import type { SatirEtkisiYuzu } from './satir-etkisi.ts';
 // ile tek tek kişinin taslağına uygulanır (2. adım); "Plan geride" satırında aynı düğme o emri yeniden dizer (3. adım); "Sahada oldu" yalnız gösterir.
 // salt: sayfa listeyi yalnız gösterir (Motor, 3317-1b); uygulama Kokpit'tedir. Düğmeler ne yaptığını adıyla söyler: "Aç" listeyi açar,
 // "Emre git" siparişi seçer, "Etkisini gör" hesaplar, "Bu değişikliği uygula" ve "Bu emri yeniden diz" taslağa yazar.
+// taslakBayat: taslağın son dizmesi artık işlemiyor; işlenecek kayıt olmasa da gösterilen plan güncel değildir.
 // etkilenen (3532): tahtada işareti olan iş sayısı; basınca o işlerin emirleri tahtada yanar, yeniden basınca söner. Tahtası olmayan görünümde null.
-export function DegisiklikOzeti({ l, acik, ac, etkilenen = null }: { l: readonly Degisiklik[]; acik: boolean; ac: (a: boolean) => void; salt?: boolean; etkilenen?: { say: number; yanik: boolean; yak: () => void } | null }) {
+export function DegisiklikOzeti({ l, acik, ac, etkilenen = null, taslakBayat = false }: { l: readonly Degisiklik[]; acik: boolean; ac: (a: boolean) => void; salt?: boolean; etkilenen?: { say: number; yanik: boolean; yak: () => void } | null; taslakBayat?: boolean }) {
+  if (l.length === 0 && taslakBayat) return <span className="tc-pyq-dg-ozet" data-degisiklik-ozeti=""><Rozet ton="uyari">Plan bu arada değişti</Rozet> <span>Taslağı yeniden dizin.</span></span>;
   if (l.length === 0) return <span className="tc-pyq-dg-ozet" data-degisiklik-ozeti=""><Rozet ton="tamam">Plan güncel</Rozet></span>;
   return (
     <span className="tc-pyq-dg-ozet" data-degisiklik-ozeti="">

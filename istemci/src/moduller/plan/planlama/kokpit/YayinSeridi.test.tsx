@@ -360,6 +360,15 @@ describe('canlıya alma şeridi: kişinin taslağı', () => {
     expect(govdeler(post)).toHaveLength(0);
   });
 
+  it('taşınan iş sahada başlayınca uyarı yazılır, karar açık kalır (5527)', async () => {
+    const uyari = 'ORN-E-3 OP 10 sahada başladı (ORN-T2, Çar 08:00); bu taşımanın hükmü kalmadı.';
+    sunucu({ taslak: () => taslakCevabi([satir('3.10 → T2', { uyari }), DIZ]), fark: () => farkKur({ gonderme: TASLAKLI }) });
+    ac(); const s = seritAc();
+    expect((await s.findByText(uyari)).closest('[role="status"]')).toBeTruthy();
+    expect(s.queryByText(/Artık geçerli değil/)).toBeNull();
+    await waitFor(async () => { expect((await kararDugmesi()).disabled).toBe(false); });
+  });
+
   it('artık geçerli olmayan değişiklik ve bayat dizme nedeniyle yazılır, karar kapalıdır', async () => {
     sunucu({ taslak: () => taslakCevabi([satir('3.10 → T2', { hata: 'İş bitti' }), satir('3.10 → T2', { hata: 'İş bitti' })]), fark: () => farkKur({ gonderme: TASLAKLI }) });
     ac(); let s = seritAc();

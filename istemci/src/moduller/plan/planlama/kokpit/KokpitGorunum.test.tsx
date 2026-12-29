@@ -15,7 +15,7 @@ import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
 import { GORUNUM_ANAHTARI, gorunumCoz } from './kokpit-gorunum.ts';
-import { bakisSec, kipSec } from './kokpit-test-gorunum.ts';
+import { bakisSec, digerMenusu, kipSec } from './kokpit-test-gorunum.ts';
 import { TERCIH_ANAHTARI as ESKI_SIRA_ANAHTARI } from './plan-sirasi-bakis.ts';
 
 // 4662: Kokpit'in tek seçicisi (Bakış: Emirler, Siparişler, İstasyonlar; Kip: Tablo, Kanban, Gantt) ve tam sayfa. Örnek çalışma uydurmadır;
@@ -53,10 +53,41 @@ function ac(islemler: string[] = [PLANLAMA_ISLEMI, 'plan.yaz']) {
   );
 }
 const bas = (grup: 'Bakış' | 'Kip', ad: string): void => { if (grup === 'Bakış') bakisSec(ad as Parameters<typeof bakisSec>[0]); else kipSec(ad as Parameters<typeof kipSec>[0]); };
-// Açılır menünün düğmesi seçili olanın adını yazar.
-const basili = (grup: 'Bakış' | 'Kip') => [document.querySelector(grup === 'Bakış' ? '.tc-pyq-kg-bakis > button' : '.tc-pyq-kg-kip > button')?.textContent];
+const basili = (grup: 'Bakış' | 'Kip') => [...document.querySelectorAll(`${grup === 'Bakış' ? '.tc-pyq-kg-bakis' : '.tc-pyq-kg-kip'} > button[aria-pressed="true"]`)].map((x) => x.textContent);
 
 describe('Kokpit tek görünüm seçici (4662)', () => {
+  it('durum süzgeci tabloyu ve kanbanı görünen siparişlere indirir; kaldırınca hepsi döner', () => {
+    ac();
+    const sira = () => screen.getByRole('region', { name: 'Plan sırası' });
+    const satir = () => sira().querySelectorAll('tbody tr').length;
+    const kart = () => sira().querySelectorAll('.tc-pyq-psb-kart').length;
+    const suz = () => { fireEvent.click(within(screen.getByRole('group', { name: 'Durum süzgeci' })).getByRole('button', { name: /Geç/ })); };
+    const hepsi = satir();
+    suz();
+    expect([hepsi, satir()]).toEqual([2, 1]);
+    bas('Kip', 'Kanban');
+    expect(kart()).toBe(1);
+    suz();
+    expect(kart()).toBe(2);
+  });
+
+  it('5518: "Bugün" ve "Üretimde" süzgeçleri sayılarını yazar, tahtayı o emirlere indirir; bir anda tek süzgeç basılıdır', () => {
+    ac();
+    const grup = screen.getByRole('group', { name: 'Durum süzgeci' });
+    const kart = () => screen.getByRole('region', { name: 'Plan sırası' }).querySelectorAll('.tc-pyq-psb-kart').length;
+    const cip = (ad: RegExp) => within(grup).getByRole('button', { name: ad });
+    const sayi = (ad: RegExp): number => Number(cip(ad).querySelector('b')?.textContent);
+    bas('Kip', 'Kanban');
+    for (const ad of [/Bugün/, /Üretimde/]) {
+      fireEvent.click(cip(ad));
+      expect(within(grup).getAllByRole('button').filter((x) => x.getAttribute('aria-pressed') === 'true')).toEqual([cip(ad)]);
+      expect(kart(), String(ad)).toBe(sayi(ad));
+    }
+    expect([sayi(/Bugün/), sayi(/Üretimde/)]).toEqual([1, 1]);
+    fireEvent.click(cip(/Üretimde/));
+    expect(kart()).toBe(2);
+  });
+
   it('ilk açılış Emirler · Tablo: Plan sırası tabloda, Gantt yok; ikinci bir mod ya da Plan sırası seçicisi yoktur', () => {
     ac();
     expect(basili('Bakış')).toEqual(['Emirler']);
@@ -67,9 +98,11 @@ describe('Kokpit tek görünüm seçici (4662)', () => {
     expect(document.querySelector('.tc-pyq-tahta')).toBeNull();
     expect(screen.queryByRole('group', { name: /modu$/ })).toBeNull();
     expect(within(sira).queryByRole('button', { name: /Tam sayfa/ })).toBeNull();
-    // Bakış menüsü her bakışın sayısını yazar (Arayüz 4662 tur 3).
-    fireEvent.click(document.querySelector<HTMLButtonElement>('.tc-pyq-kg-bakis > button')!);
-    expect(screen.getAllByRole('menuitemradio').map((x) => x.querySelector('.tc-pyq-menu-say')?.textContent)).toEqual(['2', '2', '6', '5']);
+    // Her bakış ve kip tek tıktır; bakış düğmesinin ipucu notunu ve sayısını yazar.
+    const dugmeler = (g: string) => within(screen.getByRole('group', { name: g })).getAllByRole('button');
+    expect(dugmeler('Bakış').map((x) => x.textContent)).toEqual(['Emirler', 'Siparişler', 'İstasyonlar', 'Makine ve kişi']);
+    expect(dugmeler('Bakış').map((x) => /\((\d+)\)$/.exec(x.title)?.[1])).toEqual(['2', '0', '6', '5']);
+    expect(dugmeler('Kip').map((x) => x.textContent)).toEqual(['Tablo', 'Kanban', 'Gantt']);
   });
 
   it('bakış ve kip birlikte seçilir: Gantt kipinde bakış tahtanın satırıdır; seçim saklanır ve yeniden açılışta geri gelir', () => {
@@ -94,12 +127,13 @@ describe('Kokpit tek görünüm seçici (4662)', () => {
     ac();
     const kok = (): Element | null => document.querySelector('.tc-pyq[data-tam]');
     expect(kok()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Tam sayfa' }));
+    const tam = (): void => { fireEvent.click(within(digerMenusu()).getByRole('menuitem', { name: /Tam sayfa/ })); };
+    expect(screen.queryByRole('button', { name: 'Küçült' })).toBeNull();
+    tam();
     expect(kok()).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Küçült' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(kok()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Tam sayfa' }));
+    tam();
     fireEvent.click(screen.getByRole('button', { name: 'Küçült' }));
     expect(kok()).toBeNull();
   });

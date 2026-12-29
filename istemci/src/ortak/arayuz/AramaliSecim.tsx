@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import type { AlanBaglantisi } from './Alan.tsx';
 import { Simge } from './Simge.tsx';
 import { useAcilirKonum } from './acilir-konum.ts';
 import { useEtkinSecenek } from './etkin-secenek.ts';
@@ -20,7 +21,7 @@ export const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 
 
 // Seçenekleri ekranda hazır olan, yazdıkça süzen seçici: düz açılır liste uzunken kaydırarak aranıyordu. Seçenekler sunucuda
 // aranacaksa `KayitSecici` kullanılır. Görünüm onunla aynıdır. Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.
-export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araYerTutucu = 'Kod ya da ad yazın', araDegisti, ek, uyar, genis }: {
+export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araYerTutucu = 'Kod ya da ad yazın', araDegisti, ek, uyar, genis, baglanti }: {
   etiket: string;
   secenekler: readonly AramaliSecenek[];
   deger: string;
@@ -38,6 +39,8 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   uyar?: (deger: string, aranan: string) => boolean;
   // Uzun satırlar için: liste kutudan geniş açılır, ikinci satır başlığın altına yazılır ve hiçbiri kesilmez (5441).
   genis?: boolean;
+  // Alan içindeyken etiketin, ipucunun ve hatanın bağı (AramaliAlan).
+  baglanti?: AlanBaglantisi;
 }) {
   const [acik, acikYaz] = useState(false);
   const [ara, araYaz] = useState('');
@@ -80,7 +83,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   return (
     <div className="tc-ksecici" ref={kok}>
       <button
-        ref={capa} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label={etiket} aria-haspopup="listbox" aria-expanded={acik}
+        ref={capa} {...baglanti} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label={etiket} aria-haspopup="listbox" aria-expanded={acik}
         disabled={disabled} onClick={() => (acik ? kapat() : ac())}
       >
         <span className="tc-ksecici-metin">{secili?.baslik ?? (deger === '' && bos !== undefined ? bos : yerTutucu)}</span>

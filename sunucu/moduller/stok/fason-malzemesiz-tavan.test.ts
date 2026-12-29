@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import { malzemesizOrtami } from './fason-malzemesiz-ortak.test.ts';
+import { emirTamamlamaKilidi } from './sorgular.ts';
 import { malzemesizParcayiAc } from './servis/malzemesiz-fason.ts';
 
 // 5480: işin ürünü stoğa başka yoldan girmişse dönüş onu ikinci kez açmaz, yerini söyler.
@@ -99,6 +100,26 @@ describe('malzemesi yazılmamış fason işinde ürün iki kez açılmaz', () =>
     await t.siparisi(y);
     await Promise.all([t.donusDene(y, 9), t.girisDene(y, y.k.konum, 9)]);
     assert.equal(await t.urunAdedi(y), 9);
+  });
+  // Üretim girişi ve tamamlama stok kilidini emirden önce alır. Dönüş o kilidi beklerken emri tutsaydı ikisi birbirini beklerdi.
+  for (const tablodan of [false, true]) test(`dönüş (${tablodan ? 'üretim girişi tablosundan' : 'mal kabulden'}) stok kilidini beklerken emri tutmaz`, async () => {
+    const x = await giden();
+    await t.siparisi(x);
+    let donus: Promise<{ durum: number }> | undefined;
+    await t.o().sahip.tx(async (db) => {
+      await emirTamamlamaKilidi(db, x.k.id);
+      donus = tablodan
+        ? t.istek('yonetici', 'POST', '/stok/uretim-girisi-tablosu/kaydet', { operasyonlar: [{ isEmriId: x.isEmriId, saglam: { eski: 0, yeni: 9 } }], operatorId: null, tarih: null, neden: null, hurdaNedeniId: null, onaylanan: [] })
+        : t.donusDene(x, 9);
+      const ben = (await db.tek<{ p: number }>('SELECT pg_backend_pid() AS p'))!.p;
+      for (let i = 0; (await t.o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [ben]))!.n === 0; i += 1) {
+        assert.ok(i < 400, 'dönüş stok kilidini beklemedi');
+        await new Promise((c) => setTimeout(c, 25));
+      }
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE NOWAIT', [x.k.id]);
+    });
+    assert.equal((await donus!).durum, 200);
+    assert.equal(await t.urunAdedi(x), 9);
   });
   test('dallı işte dönüş yazılmaz; iletinin yolu uygulanınca iş 9 ürünle biter', async () => {
     const x = await giden(9, { adimlar: [{ op: 10, dal: 'A', oncul: [] }, { op: 20, dal: 'A', oncul: [10] }, { op: 30, dal: 'B', oncul: [] }, { op: 40, oncul: [20, 30] }] });

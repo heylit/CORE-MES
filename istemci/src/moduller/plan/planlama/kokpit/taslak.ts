@@ -52,12 +52,13 @@ export function dizmeIsleri(c: PlanlamaCalismasi | null): string[] {
   return l.length === 0 ? [] : l.includes('*') ? ['*'] : [...new Set(l)];
 }
 
-// Taslağın kişiye okunan özeti: kişinin kendi değişiklikleri (dizmeler sayılmaz), artık uygulanamayanlar ve bayat dizme.
-export function taslakOzeti(t: TaslakCevabi['taslak']): { n: number; bozuk: { ne: string; hata: string }[]; bayat: boolean } {
+// Taslağın kişiye okunan özeti: kişinin kendi değişiklikleri (dizmeler sayılmaz), artık uygulanamayanlar, uyarısı olanlar (Uygula'yı
+// durdurmaz: taşınan iş bu arada sahada başladı gibi) ve bayat dizme.
+export function taslakOzeti(t: TaslakCevabi['taslak']): { n: number; bozuk: { ne: string; hata: string }[]; uyarilar: string[]; bayat: boolean } {
   const l = t?.satirlar ?? [];
   const bozuk = l.filter((s) => !dizmeMi(s) && s.hata !== null).map((s) => ({ ne: s.ne, hata: s.hata! }));
   const son = [...l].reverse().find(dizmeMi);
-  return { n: l.filter((s) => !dizmeMi(s)).length, bozuk, bayat: son !== undefined && son.hata !== null };
+  return { n: l.filter((s) => !dizmeMi(s)).length, bozuk, uyarilar: [...new Set(l.flatMap((s) => (s.hata === null && s.uyari !== undefined ? [s.uyari] : [])))], bayat: son !== undefined && son.hata !== null };
 }
 
 export interface TaslakYazici {
