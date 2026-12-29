@@ -32,9 +32,9 @@ export const gosterimler: readonly GosterimTanimi[] = [
       {
         baslik: 'Planı canlıya al',
         adimlar: [
-          { metin: 'Değişikliği şimdilik yalnız siz görürsünüz. Atölye için Canlıya al’a dokunun.', hedef: { secici: KAPI }, eylem: 'dokun', sonuc: [{ secici: '.ypn-degisen', icerir: 'UE-ORN-404' }] },
-          { metin: 'Açmak hiçbir şey göndermez. Önce neyin değiştiğini okuyun.', hedef: { secici: '.ypn-degisen' } },
-          { metin: 'Geciken sipariş ve uyarılar burada. Üçgen simgeli satır varsa önce onu çözün.', hedef: { secici: '.ypn-kontrol' } },
+          { metin: 'Değişikliği şimdilik yalnız siz görürsünüz. Atölye için Canlıya al’a dokunun.', hedef: { secici: KAPI }, eylem: 'dokun', sonuc: [{ secici: '.ypn-alt', icerir: 'UE-ORN-404' }] },
+          { metin: 'Açmak hiçbir şey göndermez. Önce neyin değiştiğini okuyun.', hedef: { secici: '.ypn-alt' } },
+          { metin: 'Geciken sipariş ve uyarılar burada. Üçgen simgeli satır varsa önce onu çözün.', hedef: { secici: '.ypn-ozet' } },
           { metin: 'Doğruysa Canlıya al’a dokunun. Onay gerekiyorsa Onaya gönder’i kullanın.', hedef: { secici: `${KARAR} .tc-dugme-birincil` }, eylem: 'dokun', sonuc: [kapi('sürüm 8'), { secici: `${SERIT} .ypn-sonuc`, icerir: 'Plan canlıda' }] },
           { metin: 'Plan canlıda. Tezgâh kuyrukları ve operatör ekranı bu planı gösterir.', hedef: { secici: '.ypn-sonuc' } },
         ],

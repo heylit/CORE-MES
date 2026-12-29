@@ -144,6 +144,10 @@ export function Ayrac({ tablo, erisilir = false, deger }: { tablo: Pick<TabloDur
 // çerçeve. Ölçülecek bir şey yoksa null.
 // Her sütunda yazısı en uzun görünen birkaç satır seçilir; yalnız onlar düzenle ölçülür. Metin eni tuvalle (düzen hesabı yapmadan)
 // sütunun yazı tipiyle kestirilir; tuval yoksa (test ortamı) harf sayısı kullanılır. Hücrenin yazı dışı payı (ikon, boşluk) sütunda sabittir.
+// Ekran okuyucuya yazılan etiket sayılmaz (yer kaplamaz); tezgâh künyesinin alt alta iki satırı ayrı, kendi yazı tipiyle sayılır: uzun durum
+// yazısı ("08:00–16:00") kodu daha geniş olan satırı elemesin.
+const gorunenYazi = (e: Element): string => (e.querySelector('.tc-gizli-etiket') === null ? e.textContent ?? ''
+  : [...e.childNodes].map((x) => (x instanceof Element ? (x.classList.contains('tc-gizli-etiket') ? '' : gorunenYazi(x)) : x.textContent ?? '')).join(''));
 export function olcuAdaylari(satirlar: readonly HTMLElement[], adet = 3, sutunlar?: ReadonlySet<string>): HTMLElement[] {
   if (satirlar.length <= adet) return [...satirlar];
   const tuval = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1).getContext('2d') : null;
@@ -157,13 +161,16 @@ export function olcuAdaylari(satirlar: readonly HTMLElement[], adet = 3, sutunla
       if (!(h instanceof HTMLElement)) continue;
       const id = h.dataset['sutun'];
       if (id === undefined || (sutunlar && !sutunlar.has(id))) continue;
-      const t = h.textContent ?? '';
-      let p = t.length;
-      if (tuval) {
-        let f = yazi.get(id);
-        if (f === undefined) { f = getComputedStyle(h.firstElementChild ?? h).font; yazi.set(id, f); }
+      const ic = h.firstElementChild, kunye = ic?.classList.contains('tc-pyq-tezgah-kunye') === true;
+      let p = 0;
+      for (const [i, y] of (kunye ? [...ic!.children] : [h]).entries()) {
+        const t = gorunenYazi(y);
+        if (!tuval) { p = Math.max(p, t.length); continue; }
+        const bos = ic?.classList.contains('tc-pyq-bos') === true, tip = `${id}|${bos ? 'bos' : String(i)}`;
+        let f = yazi.get(tip);
+        if (f === undefined) { f = getComputedStyle(kunye ? (i === 0 ? y.querySelector('b') ?? y : y) : ic ?? h).font; yazi.set(tip, f); }
         if (f !== sonYazi) { tuval.font = f; sonYazi = f; }
-        p = tuval.measureText(t).width;
+        p = Math.max(p, tuval.measureText(t).width);
       }
       const l = enIyi.get(id) ?? [];
       if (l.length < adet || p > (l[l.length - 1]?.p ?? 0)) {

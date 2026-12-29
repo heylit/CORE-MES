@@ -112,7 +112,7 @@ export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = D
   const cikma = cikmaKarari(plan.cikarilan.filter((c) => canli.has(c.anahtar)).map((c) => ({ ...c, isEmriId: 0, basladi: false, sabit: kilitliYer.has(c.anahtar) })), islemVarMi(kullanici, 'plan.kilitle'));
   const cikan = new Set(cikma.silinecek.map((c) => c.anahtar)), kalanCikan = new Set(cikma.kalan.map((c) => c.is.anahtar));
   const ekAdimlar = acik.filter((i) => (i.tur ?? 'rota') !== 'rota').map((i) => anahtarlar.get(i.id)!).filter((a) => !cikan.has(a));
-  const f = calismaFarki(kiyaslanan, new Set([...dokunulmaz, ...calisanlar, ...ekAdimlar, ...kalanCikan]), canli, (a) => ters.get(a) ?? null);
+  const f = calismaFarki(kiyaslanan, new Set([...dokunulmaz, ...calisanlar, ...ekAdimlar, ...kalanCikan]), canli, (a) => ters.get(a) ?? null, plan.baslangic);
   const ayni = f.isler.length === 0;
   const yayindan = (t === null || t.komut === 0) && await sorgular.calismaSonYayindan(db, PLANLAMA_ANAHTARI);
   // Canlıya alınmış planın saatleri canlının kendi dizişinden ayrılabilir; gönderilecek değişiklik yokken fark sayılmaz.

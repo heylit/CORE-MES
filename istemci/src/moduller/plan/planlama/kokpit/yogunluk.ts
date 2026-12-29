@@ -105,8 +105,11 @@ export function istasyonGruplari(l: readonly { id: string; grup: string | null; 
     return [{ tur: 'baslik', ad, sayi: t.length, bos, acik: ac, idler: t.map((x) => x.id) }, ...t.filter((x) => ac || !x.bos).map((x): IstasyonSatiri => ({ tur: 'tezgah', id: x.id }))];
   });
 }
-export const istasyonBasligi = (b: { sayi: number; bos: number }, yuk: number | null): string =>
-  `${String(b.sayi)} tezgâh${b.bos > 0 ? ` · ${String(b.bos)} boş` : ''}${yuk === null ? '' : ` · ort. yük %${String(yuk)}`}`;
+// kisi verilirse (Makine ve kişi) sayı makine ve kişi olarak ayrılır.
+const istasyonSayimi = (sayi: number, kisi: number | undefined): string => (kisi === undefined ? `${String(sayi)} tezgâh`
+  : [sayi > kisi ? `${String(sayi - kisi)} makine` : null, kisi > 0 ? `${String(kisi)} kişi` : null].filter(Boolean).join(' · '));
+export const istasyonBasligi = (b: { sayi: number; bos: number; kisi?: number }, yuk: number | null): string =>
+  `${istasyonSayimi(b.sayi, b.kisi)}${b.bos > 0 ? ` · ${String(b.bos)} boş` : ''}${yuk === null ? '' : ` · ort. yük %${String(yuk)}`}`;
 
 // T6: yoğunlukta (görünen satır 50'den çok) "Oklar: seçili sipariş" kipi yalnız seçili emrin (yoksa odaktaki işin emrinin) bağlarını çizer;
 // bütün siparişin okları yüzlerce satırda örgü olur.

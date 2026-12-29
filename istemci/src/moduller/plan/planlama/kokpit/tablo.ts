@@ -24,6 +24,7 @@ export const TEZGAH_SUTUNLARI: readonly { id: TezgahSutunu; ad: string; en: numb
   { id: 'tezgah', ad: 'Tezgâh', en: 110, sayi: false },
   { id: 'yuk', ad: 'Yük', en: 110, sayi: true },
 ];
+export const KAYNAK_SUTUNLARI: typeof TEZGAH_SUTUNLARI = TEZGAH_SUTUNLARI.map((s) => (s.id === 'tezgah' ? { ...s, ad: 'Makine / kişi' } : s));
 
 // 4233 D1: varsayılan tablo dardır, ekranın çoğu Gantt'ındır; öteki sütunlar Sütunlar menüsünden açılır, saklı seçim önceliklidir.
 // Tamamlanma dairesi her genişlikte varsayılandır (kullanıcının özellikle istediği gösterge).

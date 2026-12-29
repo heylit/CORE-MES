@@ -198,6 +198,18 @@ async function taslakSunucusu(page: Page, kur: (d: Durum) => Record<string, unkn
   return { s, gorunum, tasinan: () => tur('tasi'), alinan: () => tur('plana-al') };
 }
 
+// Siparişler Gantt'ı yalnız siparişi olan işi çizer: her emir kendi siparişinin tek kalemidir.
+const siparisliKaynak = (page: Page) => page.route('**/api/plan/planlama-kaynagi', (r) => json(r, kaynakCevabi({
+  siparisBaglari: Object.fromEntries([1, 2, 3, 4].map((i) => [`S${String(i)}`, { siparis: String(900 + i), no: `ORN-SP-10${String(i)}`, musteri: 'ORN-Musteri', kalem: 1 }])),
+})));
+// Siparişin özeti: geniş ekranda Gantt satırına, telefonda listedeki emre basınca açılır.
+const ozetAc = async (kokpit: Locator, sira: number, telefon: boolean): Promise<Locator> => {
+  await kokpit.locator(telefon ? `[data-liste-satir="S${String(sira)}"] > button` : `[data-satir="sp:sp:${String(900 + sira)}"] .tc-pyq-tablo-satir [data-sutun="fark"]`).click();
+  const ozet = kokpit.getByRole('complementary', { name: `ORN-SP-10${String(sira)} özeti` });
+  await expect(ozet).toBeVisible();
+  return ozet;
+};
+
 test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Matris; telefonda liste; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await temizOnizleme(page);
   const t = await taslakSunucusu(page);
@@ -418,16 +430,17 @@ test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Mat
   await tasma();
   await kapi(kokpit).click();
   const serit = serit4838(kokpit);
-  await expect(serit.getByRole('region', { name: 'Canlıya göre değişenler' }).getByRole('listitem').first()).toBeVisible();
+  await expect(serit.getByRole('heading', { name: /iş değişiyor$/ })).toBeVisible();
+  await expect(serit.getByRole('region', { name: 'Taşıdıklarınız' }).getByRole('listitem').first()).toBeVisible();
   expect(t.s.canliyaAlinan).toEqual([]);
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-serit-${bilgi.project.name}.png` });
   await serit.getByRole('button', { name: 'Canlıya al', exact: true }).click();
-  await expect(serit.getByText('Bu plan canlıda; gönderilecek değişiklik yok.')).toBeVisible();
+  await expect(serit.getByText('Plan canlıda', { exact: true })).toBeVisible();
   await expect(serit.getByRole('button', { name: 'Canlıya al', exact: true })).toHaveCount(0);
   // Çalışma ve fark arkadan yeniden okunurken düğme geri gelmez.
   await page.waitForTimeout(3500);
-  await expect(serit.getByText('Bu plan canlıda; gönderilecek değişiklik yok.')).toBeVisible();
+  await expect(serit.getByText('Plan canlıda', { exact: true })).toBeVisible();
   await expect(serit.getByRole('button', { name: 'Canlıya al', exact: true })).toHaveCount(0);
   expect(t.s.canliyaAlinan).toHaveLength(1);
   expect(t.s.canliyaAlinan[0]).toMatchObject({ calismaSurumu: 1, planSurumu: 3, taslak: { surum: expect.any(Number) as unknown } });
@@ -513,10 +526,9 @@ test('Kokpit 3282: /plan Kokpit\'i açar; saha olayı şeritteki listede; plans�
   await expect(kokpit.locator('.tc-pyq-ust')).toBeVisible();
   await expect(serit).toBeVisible();
   await expect(kokpit.getByRole('tab')).toHaveCount(0);
-  const degisen = yayin.getByRole('region', { name: 'Canlıya göre değişenler' });
-  await expect(degisen.getByRole('listitem')).toHaveCount(2);
-  await expect(yayin.getByRole('region', { name: 'Sonuç ve kontrol' })).toBeVisible();
-  await expect(yayin.getByRole('heading', { name: 'Geçmiş' })).toBeVisible();
+  await expect(yayin.getByRole('heading', { name: '2 iş değişiyor' })).toBeVisible();
+  await expect(yayin.locator('.ypn-liste > li')).toHaveCount(2);
+  await expect(yayin.getByRole('button', { name: 'Geçmiş' })).toBeVisible();
   await expect(yayin.getByRole('button', { name: 'Canlıya al', exact: true })).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-planim-${bilgi.project.name}.png`, fullPage: true });
@@ -536,8 +548,8 @@ test('Kokpit 3282: /plan Kokpit\'i açar; saha olayı şeritteki listede; plans�
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 3335 a: 4 saat kuralı canlıya almayı gerekçe isteyerek geri çevirince pencere açılmaz; neden kontrol listesine yazılır, zorunlu gerekçe
-// alanı açılır ve boşken karar düğmeleri kapalıdır. Onayda bekleyen plan aynı şeritte açılır. Veriler uydurmadır.
+// Kart 3335 a: 4 saat kuralı canlıya almayı gerekçe isteyerek geri çevirince pencere açılmaz; neden karar düğmesinin altında yazar, zorunlu
+// gerekçe alanı açılır ve boşken karar düğmeleri kapalıdır. Onayda bekleyen plan aynı şeritte açılır. Veriler uydurmadır.
 test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur, yazılınca komut gerekçeyle gider; onay bekleyen plan aynı şeritte; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await temizOnizleme(page);
   const c = calisma({ ...ILK }, {});
@@ -564,7 +576,7 @@ test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur,
   await expect(alan).toBeVisible();
   await expect(alan).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(yayin.locator('.tc-pym-pa-kontrol li[data-d="uyari"]').filter({ hasText: '4 saatten kısa sürede başlayacak' })).toBeVisible();
+  await expect(yayin.locator('.ypn-gerekce').getByText('4 saatten kısa sürede başlayacak', { exact: false })).toBeVisible();
   await expect(yayin.getByText('Gerekçe yazınca açılır.')).toBeVisible();
   await expect(canliyaAl).toBeDisabled();
   await expect(yayin.getByRole('button', { name: 'Onaya gönder' })).toBeDisabled();
@@ -2410,14 +2422,15 @@ test('Kokpit 3414: planlama yolu; plansız siparişte Sistem önersin, sonuç c�
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 3414 b: liste ortada düzeni Kokpit'in açılışıdır. Tek sipariş tablosu; satır açılınca sonuç cümlesi, adımlar ve tezgâhlardaki yer.
-test('Kokpit 3414 b: liste düzeni; plansız sipariş satırdan planlanır, sonuç cümlesi yazar, geç siparişte neden; adım düğmesi işi seçer; tek görünüm, Ayarlar ve Matris bu düzende; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+// Kart 3414 b, 5518: Siparişler'in Gantt'ı. Satır sipariştir; basınca özeti açılır: sonuç cümlesi, yapılabilecekler ve adımlar. Adıma basınca iş tahtada görünür.
+test('Kokpit 3414 b: Siparişler Gantt çizelgesi; plansız sipariş özetten planlanır, sonuç cümlesi yazar, geç siparişte neden; adım düğmesi işi seçer; tek görünüm, Ayarlar ve Matris bu düzende; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   const nedenli = (ops: Record<string, Is>) => ({ ...plan(ops), ops: { ...ops, 'S1.a2': { ...ops['S1.a2'], why: { t: 'tezgah', r: 'S2.a1' } } } });
   // Yeniden planlama taslakta plansız emre yer verir (uydurma: ilk aday tezgâhta dört saat).
   const yerlesik = (d: Durum, l: readonly Komut[]) => (l.some((k) => k.tur === 'yeniden-planla') ? { ...d.ops, 'S4.a1': { job: 'S4', m: 'M2', S: 41, C: 45 } } : d.ops);
   let komutlar: readonly Komut[] = [];
   const t = await taslakSunucusu(page, (d) => ({ ...calismaKur(d), plan: nedenli(yerlesik(d, komutlar)) }));
   komutlar = t.s.komutlar;
+  await siparisliKaynak(page);
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit');
   const kokpit = page.locator('.tc-pyq');
@@ -2429,31 +2442,41 @@ test('Kokpit 3414 b: liste düzeni; plansız sipariş satırdan planlanır, sonu
   const telefon = bilgi.project.name === 'g360';
   // 3493 b: açılış Emirler ağacıdır; sipariş tablosu Siparişler görünümündedir.
   await bakisSec(kokpit, 'Siparişler');
-  const tablo = kokpit.getByRole('table', { name: 'Siparişler' });
-  await expect(tablo).toBeVisible();
+  const bolum = kokpit.getByRole('region', { name: 'Siparişler', exact: true });
+  await expect(bolum).toBeVisible();
   // Bölümler ve operasyon tablosu bu düzende yoktur; Plan menüsü iki düzende de aynıdır (3504 b).
   await expect(kokpit.locator('.tc-pyq-planla')).toHaveCount(1);
-  await expect(kokpit.locator('.tc-pyq-bolum')).toHaveCount(0);
-  // İlgi bekleyenler üsttedir: plansız ve geç sipariş zamanında bitenlerden önce gelir.
-  const satirlar = tablo.locator('.tc-pyq-ld-satir');
-  await expect(satirlar.last()).toContainText('Zamanında');
+  if (!telefon) {
+    // Açılınca emirleri, emir açılınca adımları altında.
+    await expect(bolum.locator('.tc-pyq-tahta [data-satir]')).toHaveCount(4);
+    await bolum.locator('button[data-siparis="sp:901"]').click();
+    await bolum.locator('button[data-agac="S1"]').click();
+    await expect(bolum.locator('[data-agac-adim]')).toHaveCount(2);
+    await bolum.locator('button[data-siparis="sp:901"]').click();
+    await expect(bolum.locator('.tc-pyq-tahta [data-satir]')).toHaveCount(4);
+  }
   await tasma();
   await cek('1-liste');
 
-  const s4 = tablo.locator('.tc-pyq-ld-kart', { has: page.locator('[data-kart]', { hasText: 'S4' }) });
-  await s4.getByRole('button', { name: 'Planla' }).click();
+  const s4 = await ozetAc(kokpit, 4, telefon);
   await expect(s4.getByRole('status')).toContainText('Planda yeri yok.');
-  await s4.locator('.tc-pyq-ld-ayrinti').getByRole('button', { name: 'Planla' }).click();
+  await s4.getByRole('button', { name: 'Planla' }).click();
   await expect.poll(() => t.s.komutlar.map((k) => k.tur)).toEqual(['yeniden-planla']);
   await expect(s4.getByRole('status')).toContainText(/1 operasyon planda\. Bitiş .+ erken\./);
   await taslakVar(kokpit);
   await tasma();
   await cek('2-planlandi');
+  await s4.getByRole('button', { name: 'Özeti kapat' }).click();
+  await expect(s4).toHaveCount(0);
 
-  const s1 = tablo.locator('.tc-pyq-ld-kart', { has: page.locator('[data-kart]', { hasText: 'S1' }) });
-  await s1.getByRole('button', { name: 'Düzelt' }).click();
+  const s1 = await ozetAc(kokpit, 1, telefon);
   await expect(s1.getByRole('status')).toContainText('Neden: 2. adım (Freze) F-01 tezgâhının boşalmasını');
   await expect(s1.getByRole('list', { name: 'Adımlar' })).toContainText('1. Torna');
+  // Geniş ekranda özet tahtanın yanındadır, üstünü örtmez.
+  if (bilgi.project.name === 'g1280') {
+    const o = (await s1.boundingBox())!, g = (await bolum.boundingBox())!;
+    expect(g.x + g.width).toBeLessThanOrEqual(o.x);
+  }
   await tasma();
   await cek('3-gec');
 
@@ -2462,6 +2485,12 @@ test('Kokpit 3414 b: liste düzeni; plansız sipariş satırdan planlanır, sonu
   expect((await adim.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(telefon ? 44 : 24);
   await adim.click();
   await expect(adim).toHaveAttribute('aria-pressed', 'true');
+  // İşin siparişi ve emri açılır; çubuğu görünen alanda, ad sütununun altında değil.
+  if (!telefon) {
+    const cubuk = bolum.locator('[data-agac-adim] [data-is="S1.a1"]').first();
+    await expect(cubuk).toBeInViewport();
+    await expect.poll(async () => { const c = (await cubuk.boundingBox())!, b = (await bolum.locator('.tc-pyq-eksen > .tc-pyq-bas').boundingBox())!; return c.x + c.width > b.x + b.width; }).toBe(true);
+  }
   await tasma();
   await cek('4-adim-secili');
   await adim.click();
@@ -2478,11 +2507,11 @@ test('Kokpit 3414 b: liste düzeni; plansız sipariş satırdan planlanır, sonu
   await expect(kokpit.getByRole('region', { name: 'Matris', exact: true })).toBeVisible();
   await tasma();
   await kokpit.getByRole('button', { name: 'Listeye dön' }).click();
-  await expect(tablo).toBeVisible();
+  await expect(bolum).toBeVisible();
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 3488 a: yerleşmeyen adım liste düzeninde elle yerleştirilir. Boş yerler önizlemeyle bulunur, seçilen yerin sonucu yazar,
+// Kart 3488 a: yerleşmeyen adım sipariş özetinden elle yerleştirilir. Boş yerler önizlemeyle bulunur, seçilen yerin sonucu yazar,
 // "Yerleştir ve kilitle" taşıma komutunu taslağa yazar; Böl paneli adımı tezgâhlara paylaştırma formunu açar.
 test('Kokpit 3488: yerleşmeyen adım elle yerleştirilir ve kilitlenir; Planda böl paneli açılır; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   // S1'in Freze adımı planda yeri olmadan başlar; kilitlenince (taslakta elle yerleştirilince) plana girer.
@@ -2491,6 +2520,7 @@ test('Kokpit 3488: yerleşmeyen adım elle yerleştirilir ve kilitlenir; Planda 
   const mal = { S1: [{ kod: 'ORN-H1', adim: 'a2', need: 8, t: 40, stok: 0, eksik: 0, pay: [{ tur: 'sa', kim: null, q: 8, gelis: 40, tb: false }] }] };
   const t = await taslakSunucusu(page, (d) => ({ ...calismaKur(d), plan: { ...(d.locks['S1.a2'] ? plan(d.ops) : { ...plan(d.ops), fail: ['S1.a2'] }), mal } }));
   t.s.ortak = { ...t.s.ortak, ops: yerlesmeyen };
+  await siparisliKaynak(page);
   await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi?*', (r) => {
     const q = new URL(r.request().url()).searchParams, S = Number(q.get('baslangic'));
     return json(r, { calismaSurumu: t.s.surum, gecerli: true, ileti: null, isler: [{ isId: q.get('isId'), tezgah: q.get('tezgah'), S, C: S + 8, tur: 'tasinan' }] });
@@ -2504,9 +2534,7 @@ test('Kokpit 3488: yerleşmeyen adım elle yerleştirilir ve kilitlenir; Planda 
   const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
   const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/3488-${ad}-${bilgi.project.name}.png` }); };
   await bakisSec(kokpit, 'Siparişler');
-  const tablo = kokpit.getByRole('table', { name: 'Siparişler' });
-  const s1 = tablo.locator('.tc-pyq-ld-kart', { has: page.locator('[data-kart]', { hasText: 'S1' }) });
-  await s1.locator('[data-kart]').getByRole('button').click();
+  const s1 = await ozetAc(kokpit, 1, bilgi.project.name === 'g360');
   const ac2 = s1.locator('[data-elle-ac="S1.a2"]');
   await expect(ac2).toBeVisible();
   // Böl adımın adedini tezgâhlara paylaştıran paneli açar (komut ve etkisi birim testlerinde).
@@ -2604,7 +2632,7 @@ test('Kokpit 3493 b: emir satırlı Gantt; emir açılır kapanır, adımlar alt
   await tasma();
   await cek('2-tezgahlar');
   await bakisSec(kokpit, 'Siparişler');
-  await expect(kokpit.getByRole('table', { name: 'Siparişler' })).toBeVisible();
+  await expect(kokpit.getByRole('region', { name: 'Siparişler', exact: true })).toBeVisible();
   await tasma();
   await cek('3-siparisler');
   expect(ag.hatalar).toEqual([]);
