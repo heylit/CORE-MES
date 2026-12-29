@@ -178,8 +178,8 @@
   .tc-kt-akis-yan button { inline-size: auto; border-color: var(--edge); border-radius: var(--yari-tam); background: var(--panel-solid); padding-inline-end: var(--b-3); }
 }
 @container (max-width: 32rem) {
-  .tc-kt .tc-kt-degismis { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-  .tc-kt .tc-kt-degismis > button { grid-column: 2; justify-self: start; }
+  .tc-kt-ekran .tc-kt-degismis { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .tc-kt-ekran .tc-kt-degismis > button { grid-column: 2; justify-self: start; }
   .tc-kt-akis-oge[data-tur="madde"] { grid-template-columns: minmax(0, 1fr); }
   .tc-kt-akis-oge[data-tur="madde"] .tc-kt-cevaplar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
