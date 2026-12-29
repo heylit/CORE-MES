@@ -10,7 +10,7 @@ import {
 import { siparisSekliKorunur, teslimYontemiEtiketi, yonteminSekli } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisDuzenleKapat } from '../merkez/siparis-penceresi.ts';
 import { clone, fmtDate, money, numIn, parseNum } from '../merkez/util.ts';
-import { Bolum, FiyatNotu, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
+import { Bolum, FirmaAdresi, FiyatNotu, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
 import './siparis-ver.css';
 
 // 4467 (kullanıcı 14.12 07:06): siparişin içindeki "Siparişi düzenle" sayfanın altında panel değil, sipariş formunun aynı düzeninde
@@ -176,6 +176,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
         <Sabit etiket="Firma" deger={o ? supName(o.q) : t.firma} genis />
         <Sabit etiket="Cari kodu" deger={sup?.cariKodu ?? ''} />
         <Sabit etiket="E-posta" deger={sup?.email ?? ''} />
+        <FirmaAdresi firmaId={o?.q.supplierId ?? ''} tur="belge" deger={t.baslik.tedarikciAdresi} disabled={ro} yaz={(v) => { degis(() => { t.baslik.tedarikciAdresi = v; }); }} />
       </Bolum>
       <Bolum baslik="Ödeme ve teslimat" {...(t.baslik.payDays !== t.ilkBaslik.payDays ? { not: `Vade önceki ${String(t.ilkBaslik.payDays)} gün; değişiklik onaya gider` } : {})}>
         <Sabit etiket="Para birimi" deger={PB_ADI[t.currency] ?? t.currency} />
@@ -187,6 +188,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
           onChange={(e) => degis(() => { t.baslik.kdv = e.target.value.trim(); })} />
         <Sabit etiket="Beklenen teslim" deger={o?.expectedDate ? fmtDate(o.expectedDate) : ''} />
         <div className="sa-sv-iki"><Girdi etiket="Teslim yeri" name="sd-yer" maxLength={200} value={t.baslik.teslimYeri} disabled={ro} onChange={(e) => degis(() => { t.baslik.teslimYeri = e.target.value; })} /></div>
+        <FirmaAdresi firmaId={o?.q.supplierId ?? ''} tur="teslim" deger={t.baslik.teslimYeri} disabled={ro} yaz={(v) => { degis(() => { t.baslik.teslimYeri = v; }); }} />
         <Secim etiket={teslimYontemiEtiketi(r)} value={yontem} disabled={ro}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
           onChange={(e) => { yontemSec(e.target.value as typeof kayitliYontem); }} />

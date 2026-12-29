@@ -256,7 +256,7 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
   const odeme = odemeMetni(sayi(q.avansYuzdesi) ?? 0, q.vadeGun, vadeler, masrafVar);
   return {
     siparisNo: siparis.no ?? null, siparisTarihi: siparis.siparisTarihi ?? '', rfqNo: t.rfqNo ?? null, talepNo: t.no,
-    tedarikci: { ad: ted.ad || q.tedarikciAdi, kod: ted.kod ?? '', eposta: ted.eposta },
+    tedarikci: { ad: ted.ad || q.tedarikciAdi, kod: ted.kod ?? '', adres: siparis.tedarikciAdresi ?? '', eposta: ted.eposta },
     veren: { kurum: kurum.unvan, birim: 'Satın Alma', hazirlayan: t.karar?.kararVerenAdi ?? '', eposta: kurum.eposta },
     odeme, paraBirimi: q.paraBirimi, teslimYeri: siparis.teslimYeri || ayar.teslimYeri, not: siparis.tedarikciNotu ?? '',
     kalemler, nakliye: nakliye > 0 ? nakliye : null, digerMasraf, kdvOrani: kdv,

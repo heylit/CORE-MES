@@ -18,7 +18,7 @@ export interface YeniFirma { supplierId: string; name: string; currency: Currenc
 /** Siparişte tekliften farklı girilen koşullar (4467 D6); boş alan teklifteki değerdir. */
 export interface Kosul { avans?: number; vadeGun?: number; vadeBaslangici?: 'teslim' | 'siparis'; iskonto?: number; nakliye?: number; teslimSekli?: string }
 export interface Baslik {
-  quoteId: string; yeni?: YeniFirma; poNo: string; orderDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string; kosul?: Kosul;
+  quoteId: string; yeni?: YeniFirma; poNo: string; orderDate: string; teslimYeri: string; tedarikciAdresi: string; tedarikciNotu: string; icNot: string; kosul?: Kosul;
   /** 4467 D3: seçilen KDV oranı; boş ya da yoksa sipariş günündeki genel oran. */
   kdv?: string;
   /** 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide zorunlu gerekçe. */
@@ -74,7 +74,7 @@ export function taslakKur(r: PurchaseRequest): Taslak {
   return t;
 }
 function yeniBaslik(quoteId: string, bugun: string, yeni?: YeniFirma): Baslik {
-  return { quoteId, ...(yeni ? { yeni } : {}), poNo: "", orderDate: bugun, teslimYeri: "", tedarikciNotu: "", icNot: "" };
+  return { quoteId, ...(yeni ? { yeni } : {}), poNo: "", orderDate: bugun, teslimYeri: "", tedarikciAdresi: "", tedarikciNotu: "", icNot: "" };
 }
 /** Seçili teslim yönteminin şeklini başlığa yazar; elle yazılmış şekil korunur. Yöntem seçilmemişse şekil tekliftekidir. */
 function sekliYonteme(r: PurchaseRequest, h: Baslik): void {
@@ -321,7 +321,7 @@ export function siparisGovdesi(r: PurchaseRequest, t: Taslak): Omit<SiparisVerGo
       teklifId: h.quoteId,
       yeniFirma: h.yeni ? { firmaId: Number(h.yeni.supplierId), paraBirimi: h.yeni.currency, vadeGun: h.yeni.payDays, terminGun: null } : null,
       siparisNo: h.poNo.trim(), siparisTarihi: h.orderDate || todayStr(), beklenenTeslim: beklenenTeslim(t, h.quoteId), vadeBaslangici: h.kosul?.vadeBaslangici ?? r.award?.vadeBaslangici ?? "teslim",
-      teslimYeri: h.teslimYeri.trim(), tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(), kdvOrani: h.kdv || null,
+      teslimYeri: h.teslimYeri.trim(), tedarikciAdresi: h.tedarikciAdresi, tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(), kdvOrani: h.kdv || null,
       kosul: kosulGovdesi(r.quotes.find((q) => q.id === h.quoteId), h), tedarikciGerekcesi: (h.tedarikciGerekcesi ?? "").trim(),
     })),
     paylar: t.pays.map((p) => ({ kalemId: p.itemId, teklifId: p.quoteId, miktar: ond(p.qty ?? 0), birimFiyat: ond(p.price ?? 0), beklenenTeslim: p.exp || null, notlar: p.note.trim() })),

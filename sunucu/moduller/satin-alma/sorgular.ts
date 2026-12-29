@@ -162,7 +162,7 @@ export interface AltKayitlar {
     logoGuncellemeDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoGuncellemeHata: string | null;
     logoKapatmaDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoKapatmaHata: string | null;
     logoBekletmeIstegi: 'beklet' | 'serbest' | null; logoBekletmeDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoBekletmeHata: string | null; logodanAlindi: boolean;
-    teslimYeri: string; tedarikciNotu: string; icNot: string; degisiklikNo: number; kdvOrani: string | null; degerlendirmeBeklenir: boolean;
+    teslimYeri: string; tedarikciAdresi: string; tedarikciNotu: string; icNot: string; degisiklikNo: number; kdvOrani: string | null; degerlendirmeBeklenir: boolean;
   }[];
   siparisSatirlari: {
     talepId: string; teklifId: string; id: number; kalemId: string; miktar: string; birim: string; parcaRevizyonu: string | null;
@@ -223,7 +223,7 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
       logo_guncelleme_durumu AS "logoGuncellemeDurumu", logo_guncelleme_hata AS "logoGuncellemeHata",
       logo_kapatma_durumu AS "logoKapatmaDurumu", logo_kapatma_hata AS "logoKapatmaHata",
       logo_bekletme_istegi AS "logoBekletmeIstegi", logo_bekletme_durumu AS "logoBekletmeDurumu", logo_bekletme_hata AS "logoBekletmeHata", logodan_alindi AS "logodanAlindi",
-      teslim_yeri AS "teslimYeri", tedarikci_notu AS "tedarikciNotu", ic_not AS "icNot", degisiklik_no AS "degisiklikNo", kdv_orani::text AS "kdvOrani",
+      teslim_yeri AS "teslimYeri", tedarikci_adresi AS "tedarikciAdresi", tedarikci_notu AS "tedarikciNotu", ic_not AS "icNot", degisiklik_no AS "degisiklikNo", kdv_orani::text AS "kdvOrani",
       degerlendirme_beklenir AS "degerlendirmeBeklenir"
       FROM satin_alma_siparis WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, id`),
     siparisSatirlari: await q(`SELECT s.talep_id AS "talepId", s.teklif_id AS "teklifId", s.id, s.kalem_id AS "kalemId", s.miktar, s.birim,
@@ -669,13 +669,13 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
       const no = mevcut ? null : await yeniSiparisNo();
       await db.sorgu(
         // 3574-1: başlık ayrıntısını bilmeyen ekran (gönderilmeyen alan) kaydedince saklanan değer korunur.
-        `INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi, beklenen_teslim, vade_baslangici, teslim_yeri, tedarikci_notu, ic_not)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8, ''), coalesce($9, ''), coalesce($10, ''))
+        `INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi, beklenen_teslim, vade_baslangici, teslim_yeri, tedarikci_notu, ic_not, tedarikci_adresi)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8, ''), coalesce($9, ''), coalesce($10, ''), coalesce($11, ''))
          ON CONFLICT (talep_id, teklif_id) DO UPDATE SET siparis_no = EXCLUDED.siparis_no, siparis_tarihi = EXCLUDED.siparis_tarihi,
            beklenen_teslim = EXCLUDED.beklenen_teslim, vade_baslangici = EXCLUDED.vade_baslangici,
            teslim_yeri = coalesce($8, satin_alma_siparis.teslim_yeri), tedarikci_notu = coalesce($9, satin_alma_siparis.tedarikci_notu),
-           ic_not = coalesce($10, satin_alma_siparis.ic_not)`,
-        [id, s.teklifId, no, s.siparisNo, s.siparisTarihi, s.beklenenTeslim, s.vadeBaslangici, s.teslimYeri ?? null, s.tedarikciNotu ?? null, s.icNot ?? null],
+           ic_not = coalesce($10, satin_alma_siparis.ic_not), tedarikci_adresi = coalesce($11, satin_alma_siparis.tedarikci_adresi)`,
+        [id, s.teklifId, no, s.siparisNo, s.siparisTarihi, s.beklenenTeslim, s.vadeBaslangici, s.teslimYeri ?? null, s.tedarikciNotu ?? null, s.icNot ?? null, s.tedarikciAdresi ?? null],
       );
       // Sipariş satırları: tek kararda teklifin fiyat verdiği kalemler, kalem bazlı kararda o teklife atananlar. Kimlik korunur
       // (stokun mal kabulü ve GKK buna bağlanır); kapsamdan çıkan satır silinir, miktarı boş kalem satır olmaz.
@@ -3199,11 +3199,11 @@ export async function siparisinTeslimYontemiYaz(db: Db, talepId: string, teslimY
 }
 // Başlık alanları yazılır ve değişiklik numarası bir artar; yeni numara döner.
 export async function siparisBasligiYaz(db: Db, talepId: string, teklifId: string,
-  b: { kdvOrani: string | null; teslimYeri: string; tedarikciNotu: string; icNot: string }): Promise<number> {
+  b: { kdvOrani: string | null; teslimYeri: string; tedarikciAdresi?: string | undefined; tedarikciNotu: string; icNot: string }): Promise<number> {
   const [r] = await db.sorgu<{ no: number }>(
-    `UPDATE satin_alma_siparis SET kdv_orani = $3, teslim_yeri = $4, tedarikci_notu = $5, ic_not = $6, degisiklik_no = degisiklik_no + 1
+    `UPDATE satin_alma_siparis SET kdv_orani = $3, teslim_yeri = $4, tedarikci_notu = $5, ic_not = $6, tedarikci_adresi = coalesce($7, tedarikci_adresi), degisiklik_no = degisiklik_no + 1
       WHERE talep_id = $1 AND teklif_id = $2 RETURNING degisiklik_no AS no`,
-    [talepId, teklifId, b.kdvOrani, b.teslimYeri, b.tedarikciNotu, b.icNot]);
+    [talepId, teklifId, b.kdvOrani, b.teslimYeri, b.tedarikciNotu, b.icNot, b.tedarikciAdresi ?? null]);
   if (r === undefined) throw new Error('Sipariş bulunamadı.');
   return r.no;
 }

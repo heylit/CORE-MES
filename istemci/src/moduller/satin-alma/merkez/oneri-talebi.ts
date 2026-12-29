@@ -36,7 +36,7 @@ function siparisHali(r: PurchaseRequest): OneriHali | null {
     return { id, itemId: p.itemId, quoteId: p.quoteId, qty: p.qty, price: p.price, exp: p.exp, note: p.note };
   });
   const heads = o.basliklar.map((h) => ({
-    quoteId: h.quoteId, poNo: h.poNo, orderDate: h.orderDate, teslimYeri: h.teslimYeri, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot,
+    quoteId: h.quoteId, poNo: h.poNo, orderDate: h.orderDate, teslimYeri: h.teslimYeri, tedarikciAdresi: h.tedarikciAdresi, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot,
     ...(h.yeniFirmaId === null ? {} : { yeni: { supplierId: h.yeniFirmaId, name: S.suppliers[h.yeniFirmaId]?.name ?? o.yeniFirmalar.join(", "), currency: h.currency ?? "TRY" as const, payDays: 0 } }),
   }));
   const v = varsayimTalebi(r, { version: r.version, pays, heads, gerekce: "" });

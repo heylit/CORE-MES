@@ -233,7 +233,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
     return {
       id: x.id, grup: x.grupId === null || x.grupNo === null ? null : { id: x.grupId, no: x.grupNo, logo: x.grupLogo },
       teklifId: x.teklifId, no: x.no, siparisNo: x.siparisNo, siparisTarihi: x.siparisTarihi, beklenenTeslim: x.beklenenTeslim, vadeBaslangici: x.vadeBaslangici,
-      teslimYeri: x.teslimYeri, tedarikciNotu: x.tedarikciNotu, icNot: x.icNot,
+      teslimYeri: x.teslimYeri, tedarikciAdresi: x.tedarikciAdresi, tedarikciNotu: x.tedarikciNotu, icNot: x.icNot,
       degisiklikNo: x.degisiklikNo, kdvOrani: x.kdvOrani === null ? null : sade(x.kdvOrani), genelKdvOrani: sade(genelKdvler.get(x.siparisTarihi ?? bugun) ?? null),
       degisiklikler: degisiklikler.filter((d) => d.talepId === x.talepId && d.teklifId === x.teklifId).map(({ talepId: _t, teklifId: _q, ozet, vekaletId, ...d }) => ({
         ...d, ozet: degisiklikOzeti(ozet), vekaletenAdi: vekaleten(vekaletId), onceTutar: sade(d.onceTutar), sonraTutar: sade(d.sonraTutar),
@@ -2731,7 +2731,7 @@ async function degisecekSiparis(db: Db, t: Talep, teklifId: string): Promise<Deg
   const baska = new Set((t.karar?.siparisler ?? []).filter((x) => x.teklifId !== teklifId).flatMap((x) => x.satirlar.map((r) => r.kalemId)));
   return {
     no: sip.no ?? sip.siparisNo, talepDurumu: t.durum, logo: sip.logo, baskaSiparisteKalemler: baska,
-    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', teslimYontemi: t.teslimYontemi, teslimSekli: q.teslimSekli.trim(), tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
+    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', tedarikciAdresi: sip.tedarikciAdresi ?? '', teslimYontemi: t.teslimYontemi, teslimSekli: q.teslimSekli.trim(), tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
     satirlar: sip.satirlar.map((r) => {
       const f = q.fiyatlar.find((x) => x.kalemId === r.kalemId);
       return {

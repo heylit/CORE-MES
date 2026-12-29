@@ -42,12 +42,15 @@ let degistirReddi = false;
 // 4921: tedarikçinin değerlendirme durumu; undefined: durum okunamadı (403), 'yok': listede değerlendirmesiz.
 let tdCevabi: 'onayli' | 'aday' | 'askida' | 'yok' | undefined = 'onayli';
 let yontemReddi = false;
+// 5580: tedarikçinin kartı ve ek adresleri; null: okunamadı (403).
+let firmaKarti: object | null = null;
+const ADRES = { adres: null, ilce: null, il: null, postaKodu: null };
 const yontemIstekleri: unknown[] = [];
 const kayitlar: unknown[] = [];
 const kdvSorgulari: string[] = [];
 const bekle = () => new Promise((c) => { setTimeout(c, 50); });
 
-afterEach(() => { tdCevabi = 'onayli'; degistirReddi = false; yontemReddi = false; yontemIstekleri.length = 0; kayitlar.length = 0; kdvSorgulari.length = 0; });
+afterEach(() => { firmaKarti = null; tdCevabi = 'onayli'; degistirReddi = false; yontemReddi = false; yontemIstekleri.length = 0; kayitlar.length = 0; kdvSorgulari.length = 0; });
 const acikKapatmalar: Array<() => void> = [];
 afterEach(() => { for (const k of acikKapatmalar.splice(0)) k(); vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; V.page = 'dash'; V.id = null; V.tab = null; window.history.replaceState(null, '', '/'); });
 
@@ -67,6 +70,7 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
         : json({ firmalar: [{ id: 3, ad: 'ORN Tedarik', durum: tdCevabi === 'yok' ? null : tdCevabi }] });
     }
     if (yol.startsWith('/satin-alma-kdv-secenekleri')) { kdvSorgulari.push(yol); return json({ genel: '20', oranlar: ['20', '10', '1', '0'] }); }
+    if (yol === '/musteri-tedarikci/firmalar/3') return firmaKarti === null ? new Response(JSON.stringify({ mesaj: 'Yetki yok' }), { status: 403, headers: { 'content-type': 'application/json' } }) : json(firmaKarti);
     if (yol.includes('/cizimler')) return json({ cizimler: [], kaldirilanlar: [] });
     if (yol.endsWith('/siparis-degistir')) {
       gonderilen.push(JSON.parse(String(istek?.body)));
@@ -303,6 +307,33 @@ describe('4467 sipariş penceresi', () => {
     // 15 x 10 + 4 x 5 + 40 nakliye = 210; KDV %20 = 42; genel 252 (10 adetle 192 olurdu).
     await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('252,00'));
     expect(pencere()!.textContent).toContain('en az 15 adet');
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
+  it('5580: kayıtlı adres belgeye ve teslim yerine seçilir, sipariş metniyle gider; 200 karakterden uzun adres teslim yerinde yoktur', async () => {
+    firmaKarti = { firma: { ...ADRES, adres: 'ORN Merkez Cad. 1', ilce: 'ORN İlçe', il: 'ORN İl', postaKodu: '34000' }, adresler: [
+      { ...ADRES, tur: 'fatura', ad: 'Muhasebe', adres: 'ORN Fatura Sok. 2', il: 'ORN İl' }, { ...ADRES, tur: 'teslim', ad: 'Uzun', adres: 'u'.repeat(201) }, { ...ADRES, tur: 'sube', ad: 'Yazısız' }] };
+    const gonderilen: unknown[] = [];
+    const { kapat } = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    const secim = (ad: string) => [...pencere()!.querySelectorAll('select')].find((x) => x.labels?.[0]?.textContent?.startsWith(ad));
+    await vi.waitFor(() => expect(secim('Belgedeki adresi')).toBeTruthy());
+    expect([...secim('Belgedeki adresi')!.options].map((x) => x.textContent)).toEqual(['Yazılmasın', 'Merkez: ORN Merkez Cad. 1, 34000 ORN İlçe / ORN İl', 'Fatura · Muhasebe: ORN Fatura Sok. 2, ORN İl', `Teslim · Uzun: ${'u'.repeat(201)}`]);
+    expect([...secim('Teslim yerini tedarikçi adresinden doldur')!.options]).toHaveLength(3);
+    reactYaz(secim('Belgedeki adresi')!, 'ORN Fatura Sok. 2, ORN İl');
+    reactYaz(secim('Teslim yerini tedarikçi adresinden doldur')!, 'ORN Merkez Cad. 1, 34000 ORN İlçe / ORN İl');
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect((gonderilen[0] as { siparisler: unknown[] }).siparisler).toEqual([expect.objectContaining({ tedarikciAdresi: 'ORN Fatura Sok. 2, ORN İl', teslimYeri: 'ORN Merkez Cad. 1, 34000 ORN İlçe / ORN İl' })]);
+    kapat();
+  });
+  it('5580: firma kartı okunamazsa seçim çizilmez, sipariş bugünkü gibi verilir', async () => {
+    const { kapat } = await bagla();
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Teslimat'));
+    await bekle();
+    expect(pencere()!.textContent).not.toContain('Belgedeki adresi');
+    expect(pencere()!.textContent).not.toContain('Teslim yerini tedarikçi adresinden doldur');
     taslagiBirak(TALEP.id);
     kapat();
   });
