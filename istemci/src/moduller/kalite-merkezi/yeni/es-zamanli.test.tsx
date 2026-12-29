@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ESKI_SURUM_ILETISI } from '#paylasilan/hata.ts';
 import { YENILE_ILETISI } from '../../../ortak/arayuz/KayitHatasi.tsx';
+import { taslakOku } from './AdimliForm.tsx';
+import { lotAnahtari } from './aql.ts';
 import { cizilsin, surumluSunucu, type SurumluSunucu } from './surumlu-sunucu-test-ortak.ts';
-import { kmAc, YONETICI, type TestKayitlari } from './test-ortak.tsx';
+import { kmAc, YONETICI, type SunucuSecenegi, type TestKayitlari } from './test-ortak.tsx';
 import { yedekBelgeleri } from './ayarlar/yedek.ts';
 import { izFarki } from './kurallar.ts';
 import { KM_SORGU_ANAHTARI, KmDeposu } from './veri.ts';
@@ -11,8 +13,8 @@ import { KM_SORGU_ANAHTARI, KmDeposu } from './veri.ts';
 // Aynı kaydı iki kişi açar: ikinci Kaydet ilkinin yazdığını silmemelidir. Veri uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-function kur(gorunum: string, kayitlar: TestKayitlari, s: SurumluSunucu = surumluSunucu(kayitlar)) {
-  const { istemci } = kmAc(gorunum, YONETICI, {}, { uc: s.uc });
+function kur(gorunum: string, kayitlar: TestKayitlari, s: SurumluSunucu = surumluSunucu(kayitlar), secenek: SunucuSecenegi = {}) {
+  const { istemci } = kmAc(gorunum, YONETICI, {}, { ...secenek, uc: s.uc });
   const yenilensin = async () => { await act(async () => { await istemci.invalidateQueries({ queryKey: KM_SORGU_ANAHTARI }); }); await cizilsin(); };
   return { s, yenilensin };
 }
@@ -319,6 +321,69 @@ describe('K18 kaydın cevabı kaybolur', () => {
     kaydet();
     expect(await screen.findByRole('button', { name: 'Kaydı yenile' })).toBeTruthy();
     expect(s.govde('ncr', s.kimlikler('ncr')[0]!)?.mrbGerekce).toBe('ORN başkası');
+  });
+
+  it('"Kaydı yenile" bırakılan yeni kaydın saklı taslağını da siler; sonraki yeni kayıt yarım form sormaz', async () => {
+    const { s, yenilensin } = await yeniNcr();
+    await waitFor(() => { expect(taslakOku('ncr')?.d.parcaNo).toBe('ORN-P-1'); }, { timeout: 3000 });
+    s.baskasiYazar('ncr', s.kimlikler('ncr')[0]!, { mrbGerekce: 'ORN başkası' });
+    await yenilensin();
+    kaydet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+    await cizilsin(700);
+    expect(taslakOku('ncr')).toBeNull();
+  });
+
+  // Kaybolan ilk kayıt akışla gelmişken form onu başkasının kaydı sayarsa kişi kaydı hiç bitiremez ya da sonuç değişir.
+  const yeniden = async (e: ReturnType<typeof kur>, kol: string) => {
+    e.s.kaybolacak = 1;
+    kaydet();
+    await screen.findByText(/Sunucuya şu an ulaşılamıyor/);
+    await e.yenilensin();
+    kaydet();
+  };
+
+  it('yeni lot: yeniden Kaydet tek kayıtla biter, kendi ret sonucu sıkılığını değiştirmez', async () => {
+    const e = kur('lot-kabul', { lot: [{ _id: 'l1', no: 'LOT-2026-0001', tarih: '2026-10-01', parcaNo: 'ORN-P-1', tedarikci: '', anahtar: lotAnahtari('ORN-P-1', ''), karar: 'Ret', N: 100 }] });
+    fireEvent.click(await screen.findByRole('button', { name: /^Lot kabul kaydı/ }));
+    yeniMetin(/^Parça no/, 'ORN-P-1');
+    fireEvent.change((await screen.findByRole('dialog')).querySelector('input[type="number"], input[inputmode]')!, { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: /^İleri/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^İleri/ }));
+    for (const alan of [/^Bulunan kritik/, /^Bulunan majör/, /^Bulunan minör/]) yeniMetin(alan, '9');
+    yeniMetin(/^Muayeneci/, 'ORN kişi');
+    await yeniden(e, 'lot');
+    await waitFor(() => { expect(screen.queryByText(/Sunucuya şu an ulaşılamıyor/)).toBeNull(); });
+    await cizilsin();
+    expect(e.s.kimlikler('lot')).toHaveLength(2);
+    const yeni = e.s.govde('lot', e.s.kimlikler('lot').find((x) => x !== 'l1')!);
+    expect(yeni).toMatchObject({ siddet: 'Normal', karar: 'Ret' });
+    expect(new Set(e.s.yazmalar('lot').map((x) => x.govde.siddet))).toEqual(new Set(['Normal']));
+  });
+
+  it('yeni form tasarımı: yeniden Kaydet kendi doküman numarasına takılmaz, tek kayıtla biter', async () => {
+    const e = kur('formlar', {});
+    fireEvent.click(await screen.findByRole('button', { name: /Yeni form tasarla/ }));
+    yeniMetin(/^Doküman no/, 'ORN-KF-90');
+    yeniMetin(/^Form adı/, 'ORN form');
+    yeniMetin(/^Form içeriği/, '# Bölüm\n? Madde');
+    await yeniden(e, 'tpl');
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(e.s.kimlikler('tpl')).toHaveLength(1);
+  });
+
+  it('yeni parça: yeniden Kaydet "zaten kayıtlı" demez, tek kayıtla biter', async () => {
+    const s = surumluSunucu({});
+    const e = kur('parcalar', {}, s, { parcalar: [{ malzemeNo: 41, kod: 'ORN-P-3', ad: 'ORN parça', aktif: true }] });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Parça ekle' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: /Kart seç/ }));
+    const secici = await pencerede('Malzeme kartı seç');
+    fireEvent.change(secici.getByLabelText('Kart ara'), { target: { value: 'orn' } });
+    fireEvent.click(await secici.findByText('ORN-P-3'));
+    await screen.findAllByText('ORN parça');
+    await yeniden(e, 'parca');
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(s.kimlikler('parca')).toHaveLength(1);
   });
 
   it('var olan kaydın kaybolan değişikliği de kişinin kendi yazdığı sayılır', async () => {

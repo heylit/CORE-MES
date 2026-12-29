@@ -57,7 +57,7 @@ function ac(istekler: unknown[] = []) {
   const is = { no: 'IE-2', part: 'Deneme', op: 'Op 40', target: 10, meas: {}, pins: [], empty: true } as unknown as Is;
   const soyle = vi.fn();
   render(<KaliteGorunumu istasyon="KAL" is={is} izinli olcebilir soyle={soyle} />, { wrapper: sar });
-  return { soyle };
+  return { soyle, istemci };
 }
 
 describe('kalite terminali sekmeleri', () => {
@@ -468,6 +468,46 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(await screen.findByText(/artık açık değil/)).toBeTruthy();
     expect(screen.queryByText(/Sayfayı yenileyip/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Güncel taslağı aç' })).toBeNull();
+  });
+
+  it('yeni formun cevabı kaybolup yeniden gönderilince ikinci kayıt açılmaz (5376)', async () => {
+    const { fetch, yazmalar } = sunucu(KM_ONAY, { tpl: [{ _id: 't1', kod: 'KF-40', ad: 'Son kontrol', rev: '01', dsl: '# Yüzey\n? Çapak yok', terminal: true }] });
+    const asil = fetch.getMockImplementation()!;
+    let kaybolacak = 1;
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => {
+      const cevap = await asil(a, i);
+      if (a.includes('/kayitlar/frm/') && kaybolacak-- > 0) throw new TypeError('Failed to fetch');
+      return cevap;
+    });
+    const { soyle } = ac();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Formlar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /KF-40 · Son kontrol/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(ozeteGec());
+    fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith(expect.stringContaining('ulaşılamıyor'), 'stop'));
+    fireEvent.click(screen.getByRole('button', { name: /Taslak bırak/ }));
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith('KF-40 taslak bırakıldı', 'ok'));
+    const yollar = yazmalar.map((y) => y.yol).filter((y) => y.includes('/kayitlar/frm/'));
+    expect(yollar).toHaveLength(2);
+    expect(new Set(yollar).size).toBe(1);
+  });
+
+  it('karar kuyruğundaki form bu arada değişirse seçilen karar sıfırlanır (5376)', async () => {
+    const kayit = { ...TASLAK, durum: 'Onay bekliyor' };
+    const { fetch } = sunucu(KM_ONAY, { frm: [kayit] });
+    const { istemci } = ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    const onay = () => screen.getByRole('radio', { name: /^Onay/ });
+    await screen.findByRole('radiogroup', { name: 'Karar' });
+    fireEvent.click(onay());
+    expect(onay().getAttribute('aria-checked')).toBe('true');
+    const asil = fetch.getMockImplementation()!;
+    const { _id, ...govde } = kayit;
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => (a.includes('/degisiklikler')
+      ? json({ surum: 9, degisiklikler: [{ koleksiyon: 'frm', kimlik: _id, govde: { ...govde, liste: { '0_0': 'Hayır' } }, surum: 9 }] }) : asil(a, i)));
+    await istemci.invalidateQueries();
+    await waitFor(() => expect(onay().getAttribute('aria-checked')).toBe('false'));
   });
 
   // 4060-3-3: jsdom yerleşim ölçmez; çubuğun ve tuş takımının kutusu verilir, sayfanın kaydırması izlenir.
