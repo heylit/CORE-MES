@@ -440,6 +440,10 @@ describe('Üretim tablosu (4714)', () => {
   }, 30000);
 
   it('5560: "Gönderilecekleri seç" yalnız gönderilebilen işleri seçer; "gönderilecek" süzgeci aynı işleri bırakır', async () => {
+    const ilk = await ac(secimli(), '/arkon/uretim?bolum=tablo&sutunlar=gonderme');
+    fireEvent.click(within(ilk.b).getByRole('button', { name: 'Gönderilecekleri seç (2)' }));
+    expect(['ORN-UE-2 OP 10', 'ORN-UE-1 OP 20', 'ORN-UE-3 OP 10'].map((ad) => sec(ilk.tablo, `Seç: ${ad}`)[0]!.checked), 'geri çekilecek iş seçilmez').toEqual([true, false, true]);
+    cleanup();
     const c = secimli();
     const degisen = { ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 13 ? { ...h, gonderilecek: 'degisti' as const } : h)) } };
     const { b, tablo } = await ac(degisen, '/arkon/uretim?bolum=tablo&sutunlar=gonderme');
