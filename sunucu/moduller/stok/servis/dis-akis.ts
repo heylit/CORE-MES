@@ -1898,14 +1898,25 @@ async function urunEmriniKilitle(db: Db, kalemId: number): Promise<void> {
   const emirId = await urunKalemininEmri(db, kalemId);
   if (emirId !== null) await sevkIcinEmriKilitle(db, emirId);
 }
+// 5496: satış siparişi kaleminin çıkışı lotu kendisi seçer. Uygunsuzluğun kaydı lotu o arada kırmızıya çevirirse seçilen satır boşalır ve eksiye
+// düşerdi; ikisi lotun kilidinde sıraya girer. Geri almadaki gibi satış satırından önce alınır.
+async function siparisLotlariniKilitle(db: Db, kalemIdleri: readonly number[]): Promise<void> {
+  const partiler: number[] = [];
+  for (const id of kalemIdleri) {
+    const k = await siparisKalemininMalzemesi(db, id);
+    if (k !== null) for (const b of await sorgular.malzemeninSevkBakiyeleri(db, k.malzemeNo)) if (b.partiId !== null) partiler.push(b.partiId);
+  }
+  await sorgular.uygunsuzlukLotuKilidi(db, partiler);
+}
 // 4819: satış satırının kilidi kalemden ve stoktan önce alınır; sipariş düzenlemesi de aynı sırayla yürür (kablolama/siparisler.ts).
 export async function gidisKaynaginiKilitle(db: Db, kalemId: number): Promise<void> {
   const fasonAdimi = await hareketsizFasonAdimi(db, kalemId);
   if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
   await urunEmriniKilitle(db, kalemId);
+  await siparisLotlariniKilitle(db, [kalemId]);
   await kalemlerinSatirlariniKilitle(db, [kalemId]);
 }
-// Birlikte çıkan kalemler (5416): önce bütün emirler, sonra bütün satış satırları, her biri kimlik sırasıyla. fasonAdimlari: kalemi daha açılmamış gidişler.
+// Birlikte çıkan kalemler (5416): önce bütün emirler, sonra bütün lotlar, sonra bütün satış satırları, her biri kimlik sırasıyla. fasonAdimlari: kalemi daha açılmamış gidişler.
 export async function gidisKaynaklariniKilitle(db: Db, kalemIdleri: readonly number[], fasonAdimlari: readonly number[] = []): Promise<void> {
   const fason = [...fasonAdimlari], urun = new Set<number>();
   for (const id of kalemIdleri) {
@@ -1915,6 +1926,7 @@ export async function gidisKaynaklariniKilitle(db: Db, kalemIdleri: readonly num
   }
   await fasonEmirleriniKilitle(db, fason);
   for (const id of [...urun].sort((a, b) => a - b)) await sevkIcinEmriKilitle(db, id);
+  await siparisLotlariniKilitle(db, kalemIdleri);
   await kalemlerinSatirlariniKilitle(db, kalemIdleri);
 }
 // beklemeden: gönderim penceresinin çıkışı araç planını beklemez (5416, depo-gonderim.ts). teslimAlir: kişi istasyondaki parçayı depo adına teslim alabilir (5415).
