@@ -116,6 +116,20 @@ for (const gecikme of [150, 400]) test(`Ürün kapasite planı: ${String(gecikme
   await tasmaz(page);
 });
 
+test('Ürün kapasite planı: Tab ile gidilen ay kutusu sabit sütunun altında kalmaz, iki yönde de', async ({ page, ac }) => {
+  await kur(page); await ac('/plan/urun-kapasitesi?urun=1');
+  await page.getByRole('textbox', { name: 'Mart 2099 plan adedi' }).focus();
+  const ortulen = () => page.evaluate(() => {
+    const k = document.activeElement!, sabit = k.closest('tr')!.querySelector('th')!.getBoundingClientRect();
+    return Math.round(sabit.right - k.getBoundingClientRect().left);
+  });
+  for (const tus of ['Tab', 'Shift+Tab']) for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press(tus);
+    await expect(page.locator('.tc-ykp-kutu:focus')).toHaveCount(1);
+    await expect.poll(ortulen, { message: `${tus} ${String(i + 1)}` }).toBeLessThanOrEqual(0);
+  }
+});
+
 test('Ürün kapasite planı: deneme sonucu basmadan yazar, basınca ekran değişir, istek gitmez, yenilenince kalkar', async ({ page, ac }) => {
   const { istekler, yazilan } = await kur(page); await ac('/plan/urun-kapasitesi?urun=1');
   const bolum = page.getByRole('region', { name: 'Ne yaparsam yetişir?' }), baslik = page.getByRole('region', { name: 'Sonuç' }).getByRole('heading');
