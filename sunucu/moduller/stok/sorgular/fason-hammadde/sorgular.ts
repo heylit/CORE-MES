@@ -5,14 +5,15 @@ import { HATALI_PAYI_DEGIL_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts'
 import { EMIRLI_AKIS_SQL, FASON_GIDIS_DUZELTMESI, FASON_GONDERIMI, URETIM_SAYIMI } from '../uretim/sorgular.ts';
 
 // 5464: işlerin fason firmasında duran ham maddesi, malzeme ve iş başına. Kaydı bakiyeden büyük kalmış işinki yerde duranı aşmaz.
-export const firmadakiHamlar = async (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; uretimEmriId: number; miktar: string }[]> => malzemeIdler.length === 0 ? [] : db.sorgu(
-  `SELECT n.malzeme AS "malzemeId", n.emir AS "uretimEmriId", sum(LEAST(n.m, b.m))::text AS miktar
+export const firmadakiHamlar = async (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; uretimEmriId: number; sahip: number | null; miktar: string }[]> => malzemeIdler.length === 0 ? [] : db.sorgu(
+  `SELECT n.malzeme AS "malzemeId", n.emir AS "uretimEmriId", s.sahip_firma_id AS sahip, sum(LEAST(n.m, b.m))::text AS miktar
      FROM (SELECT a.malzeme, a.emir, a.konum, a.parti, sum(a.m) AS m FROM (${EMIRLI_AKIS_SQL}) a JOIN stok_konum k ON k.id = a.konum AND k.firma_yeri
             WHERE a.statu IS NULL GROUP BY 1, 2, 3, 4 HAVING sum(a.m) > 0) n
      JOIN (SELECT b.malzeme_id, b.konum_id, b.parti_id, sum(b.miktar) AS m FROM stok_bakiye b
             WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NULL AND b.miktar > 0 AND b.${KULLANILABILIR_SQL} GROUP BY 1, 2, 3) b
        ON b.malzeme_id = n.malzeme AND b.konum_id = n.konum AND b.parti_id IS NOT DISTINCT FROM n.parti
-    GROUP BY 1, 2`, [[...malzemeIdler]]);
+     LEFT JOIN stok_parti_sahibi s ON s.parti_id = n.parti
+    GROUP BY 1, 2, 3`, [[...malzemeIdler]]);
 
 // İşin kullanabileceği lotlardan (kendi lotu ya da işsiz lot) fabrikada kırmızı ve kararını bekleyen ham madde.
 export const gidemeyenHam = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ red: string; bekleyen: string }> => (await db.tek<{ red: string; bekleyen: string }>(

@@ -39,6 +39,7 @@ import type { IstekGecisi } from '../kurallar.ts';
 import { baskaIsAyrintisi } from '#paylasilan/sozlesme/stok.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotu, kaliteLotuEngeli, KURUL_SECENEGI, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
 import { elleCikisDenetle, sahibininIsineVer } from './musteri-mali.ts';
+import { oneriIsaretleri } from './parti-sahibi.ts';
 import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
@@ -319,7 +320,7 @@ export async function sepetSatiriSil(db: Db, kisiId: number, id: number): Promis
 
 // ---- Teslim (DEP-40, DEP-41): bütün satırlar tek işlemde; bir satır karşılanamazsa hiçbiri yazılmaz -----------------------
 interface Ayirma { satirId: number; malzemeId: number; konumId: number; partiId: number | null; partiSecimi: 'kisi' | 'tek_parti' | 'en_eski' | null; miktar: string; onayliEksi: boolean }
-async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean, islem: IslenmisParcaIslemi, hedefi: (satirId: number) => number | null = () => null): Promise<{ satirIdler: number[]; ayirmalar: Ayirma[] }> {
+async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean, islem: IslenmisParcaIslemi, hedefi: (satirId: number) => number | null = () => null, uretimEmriId: number | null = null): Promise<{ satirIdler: number[]; ayirmalar: Ayirma[] }> {
   const eylem: HataliEylem = islem === 'cikis' ? 'çıkarılamaz' : 'taşınamaz';
   const satirlar = await sorgular.sepetSatirlari(db, kisiId, true);
   if (satirlar.length === 0) throw gecersiz('Sepet boş.');
@@ -367,7 +368,8 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean, islem: Isle
     const b = await sorgular.serbestBakiyeler(db, s.malzemeId);
     const kullanilabilir = b.filter((x) => KULLANILABILIR.has(x.konumTur));
     for (const x of kullanilabilir) await yoldaki(x);
-    const oner = (miktarOf: (x: BakiyeHam) => string, istenen = s.miktar) => cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: miktarOf(x), ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), istenen, sktBugun());
+    const isaret = await oneriIsaretleri(db, b, [uretimEmriId]);
+    const oner = (miktarOf: (x: BakiyeHam) => string, istenen = s.miktar) => cikisOnerisi(b.map((x) => ({ ...isaret(x, uretimEmriId), bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: miktarOf(x), ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), istenen, sktBugun());
     const kalani = (x: BakiyeHam): bigint => binde(x.miktar) - (ayrilan.get(anahtar(x)) ?? 0n);
     const hatalisi = new Map((await hatalisiDusulmus(db, kullanilabilir)).map((x) => [x.id, x.hatali.reduce((t, h) => t + h.miktar, 0n)]));
     const o = oner((x) => bindenMetin(kalani(x) - (yolda.get(anahtar(x)) ?? 0n) - (hatalisi.get(x.id) ?? 0n)));
@@ -439,16 +441,16 @@ export async function teslimEt(db: Db, kisiId: number, g: TeslimKomutu): Promise
   });
 }
 export async function stoktanDus(db: Db, kisiId: number, g: StoktanDusKomutu): Promise<{ fis: FisOzeti }> {
-  const { satirIdler, ayirmalar } = await sepetiAyir(db, kisiId, g.eksiOnay === true, 'cikis');
-  await sevkCikisiniDenetle(db, [...new Set(ayirmalar.map((a) => a.malzemeId))], g.cikisNedeni);
   const emir = g.uretimEmriId ?? null;
+  const { satirIdler, ayirmalar } = await sepetiAyir(db, kisiId, g.eksiOnay === true, 'cikis', () => null, emir === null ? null : Number(emir));
+  await sevkCikisiniDenetle(db, [...new Set(ayirmalar.map((a) => a.malzemeId))], g.cikisNedeni);
   await sarfEmriDenetle(db, kisiId, emir === null ? null : Number(emir));
   await elleVerilebilirMi(db, emir === null ? null : Number(emir), g.cikisNedeni);
-  await elleCikisDenetle(db, ayirmalar.map((a) => a.malzemeId), emir === null ? null : Number(emir), g.cikisNedeni);
+  await elleCikisDenetle(db, ayirmalar, emir === null ? null : Number(emir), g.cikisNedeni);
   return korumali(async () => {
     const hareketler: number[] = [];
     for (const a of ayirmalar) {
-      await rezerveyiAsmasin(db, a.malzemeId, null, emir === null ? null : Number(emir), binde(a.miktar));
+      await rezerveyiAsmasin(db, a.malzemeId, null, emir === null ? null : Number(emir), binde(a.miktar), { parti: a.partiId });
       await rezerveDegistir(db, { malzemeId: a.malzemeId, statuId: null, uretimEmriId: emir === null ? null : Number(emir), fark: -binde(a.miktar) });
       hareketler.push(await sorgular.hareketYaz(db, hareket({ tur: 'cikis', malzemeId: a.malzemeId, miktar: a.miktar, kisiId, partiId: a.partiId, partiSecimi: a.partiSecimi, kaynakKonumId: a.konumId, onayliEksi: a.onayliEksi, cikisNedeni: g.cikisNedeni, uretimEmriId: emir, aciklama: g.aciklama ?? null })));
       await bakiyeDegistir(db, { malzemeId: a.malzemeId, konumId: a.konumId, partiId: a.partiId, fark: -binde(a.miktar) });

@@ -149,3 +149,5 @@ export async function malzemeFisineBagla(db: Db, hareketId: number, h: HareketYe
      INSERT INTO stok_malzeme_fisi_hareketi (hareket_id, fis_id) SELECT $2, id FROM u`,
     [ambar ? 'ambar' : bag.tur, hareketId, ambar, h.kaynakKonumId, h.hedefKonumId]);
 }
+// Lotun sahibi müşteri mi (5459). parti: lot kimliği veren SQL ifadesi.
+export const musterininLotu = (parti: string): string => `EXISTS (SELECT 1 FROM stok_parti_sahibi ps WHERE ps.parti_id = ${parti})`;
