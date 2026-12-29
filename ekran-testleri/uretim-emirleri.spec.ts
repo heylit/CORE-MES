@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { malzemeIhtiyaciCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
+import { emirOnerileriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { refakatPartileriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { emirAyrintiCevabi, izlemeEmirSemasi, izlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { expect, test } from './ortak.ts';
@@ -303,24 +304,33 @@ test.describe('bekletme (3050 a)', () => {
 // 3329: eksik uyarısındaki "Satın alma talebi aç" talebi açanın Talepler sayfasına gider (satın alma merkezine değil) ve yeni talep
 // formu eksik kalemle dolu gelir. İhtiyaç cevabı yolda bir eksik kalemle işaretlenir (ortak veritabanı değişmez).
 // Sabit cevap: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); istenen emir için tek eksik kalemli ihtiyaç döner, sözleşmeye karşı doğrulanır.
-const eksikliIhtiyac = (page: Page) => page.route(/\/api\/recete-rota\/malzeme-ihtiyaci\?/, (r) => {
-  const emirId = Number(new URL(r.request().url()).searchParams.get('emir') ?? '2');
-  const satir = { malzemeNo: 1, kod: 'ORN-HM-01', ad: 'Örnek çubuk', birim: 'adet', brut: '10', verilen: '0', stoktan: '0', disaridan: '0', alinacak: '7', rezerve: null, satinAlma: null };
-  return r.fulfill({ json: malzemeIhtiyaciCevabi.parse({ stokGorunur: true, satinAlmaGorunur: true, emirler: [{ emirId, hammadde: [satir], yanUrun: [], eksikler: [satir], uyarilar: [] }] }) });
-});
+// 5442: eksik 10, 3'ünün talebi açık, kalan 7.
+const emirSorgusu = (r: { request: () => { url: () => string } }): number => Number(new URL(r.request().url()).searchParams.get('emir') ?? '2');
+const eksikliIhtiyac = async (page: Page, talepli = true) => {
+  await page.route(/\/api\/satin-alma-talepleri\/emir-onerileri\?/, (r) => r.fulfill({ json: emirOnerileriCevabi.parse({
+    emirId: emirSorgusu(r), emirNo: 'MM-ORN-2', hizmet: null, sabitCizim: null,
+    malzeme: { durum: 'hesaplandi', gerekenTarih: null, uyarilar: [], listeDisi: [], kartsiz: 0, satirlar: [{
+      malzeme: { no: 1, kod: 'ORN-HM-01', ad: 'Örnek çubuk' }, miktar: 7, birim: 'adet', acik: [{ tur: 'talep', no: 'ORN-SA-1', miktar: 3 }], baskaEmir: 0, anaIs: 0, bagsiz: 0, baskaBirim: [],
+    }] },
+  }) }));
+  await page.route(/\/api\/recete-rota\/malzeme-ihtiyaci\?/, (r) => {
+    const satir = { malzemeNo: 1, kod: 'ORN-HM-01', ad: 'Örnek çubuk', birim: 'adet', brut: '10', verilen: '0', stoktan: '0', disaridan: '0', alinacak: '10', rezerve: null, satinAlma: talepli ? { asama: 'talep', no: 'ORN-SA-1', talepDurumu: 'taslak', termin: null } : null };
+    return r.fulfill({ json: malzemeIhtiyaciCevabi.parse({ stokGorunur: true, satinAlmaGorunur: true, emirler: [{ emirId: emirSorgusu(r), hammadde: [satir], yanUrun: [], eksikler: [satir], uyarilar: [] }] }) });
+  });
+};
 
 test('Malzeme sekmesi: "Satın alma talebi aç" Talepler yeni talep penceresine eksikle dolu gider (talep açan)', async ({ page, ag, ac }) => {
   await eksikliIhtiyac(page);
   await ac('/uretim-emirleri/2?sekme=malzeme');
   const panel = page.getByRole('tabpanel', { name: 'Malzeme' });
-  await expect(panel.getByText(/1 kalem eksik/)).toBeVisible();
+  await expect(panel.getByText(/1 kalem eksik: ORN-HM-01 10 adet \(istenen 3 adet, kalan 7 adet\)/)).toBeVisible();
   const emirNo = (await page.getByRole('heading', { name: /^MM-ORN-/ }).filter({ visible: true }).first().innerText()).trim();
   await panel.getByRole('button', { name: 'Satın alma talebi aç' }).click();
   // 4414: Taleplerim adresi Satın Alma > Talepler'e yönlenir; yeni talep formu orada yan penceredir.
   await expect(page).toHaveURL(/\/satin-alma\/talepler(\?|$)/);
   const form = page.getByRole('dialog', { name: 'Yeni talep' });
   await expect(form).toBeVisible();
-  // Kalemin miktarı eksik miktardır (yoldaki işaret 7).
+  // Kalemin miktarı açık talepten kalandır (10 eksik, 3 istenmiş).
   await expect(form.locator('input[value="7"]:visible').first()).toBeVisible();
   // Talep emirden açılır: emir seçili gelir, yeniden seçtirilmez (3329).
   await expect(form.getByRole('button', { name: 'Üretim emri', exact: true })).toContainText(emirNo);
@@ -338,7 +348,7 @@ test('Malzeme sekmesi: talep açma işlemi yoksa eksik uyarısı görünür, "Sa
     if (g.kullanici) g.kullanici.islemler = g.kullanici.islemler.filter((i) => i !== 'satin-alma.talep-ac');
     await r.fulfill({ response: c, json: g });
   });
-  await eksikliIhtiyac(page);
+  await eksikliIhtiyac(page, false);
   await ac('/uretim-emirleri/2?sekme=malzeme');
   const panel = page.getByRole('tabpanel', { name: 'Malzeme' });
   await expect(panel.getByText(/1 kalem eksik/)).toBeVisible();
