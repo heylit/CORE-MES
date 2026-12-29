@@ -6,7 +6,7 @@ import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { partiRevizyonu, siraliKilitle } from './ortak.ts';
-import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
+import { adimGirdiPayi, degismeyenParca, reworktekiParcaPayi } from './uretim.ts';
 import { lotaDevret, lotPartisiSagla } from './uretim-lotu.ts';
 
 // 5349: hatalı parça ayrılınca girdi payı kaynak lottan -H'nin kendi partisine geçer ve orada karar bekler. Kararda ve geri almada pay önce
@@ -58,7 +58,7 @@ export async function adimdakiParcaPayi(db: Db, uretimEmriId: number, isEmriId: 
 
 // Lotun bu istasyonda boşta duran satırlarından adımın girdi payı. Adımın girdisi çözülemiyorsa null (stok tutulmayan iş), yetmiyorsa eksik.
 export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: number; isEmriId: number; adet: number; konumId: number | null }): Promise<ReturnType<typeof payKalemleri> | null> {
-  const pay = await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet);
+  const pay = await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet);
   if (pay === null) return null;
   const malzemeler = new Set((await sorgular.lotPartileri(db, g.kaynakId)).map((p) => p.malzemeId));
   return payKalemleri(pay, await kaynakSatirlari(db, g.kaynakId, g.konumId), malzemeler);

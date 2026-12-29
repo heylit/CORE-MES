@@ -10,6 +10,7 @@ import {
   emrinBirlesmisKollari,
   malzemeYokGec,
   uretimEmriOzeti,
+  parcayiBirakanEmirler,
 } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, eksikGirdiEngeli, girdiSec, satirBasinaTek } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -175,7 +176,7 @@ export async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, 
   const adim = y.parcaninAdimi ?? { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null };
   const ek = tasinan ? await tasinanEkKonumlari(db, adim.uretimEmriId, adim.isEmriId, y.konumId) : EK_KONUM_YOK;
   // 4335: üste birleşmiş kolun ürettiği parça (kolun partisinde) üstün sarfında emrinki sayılır; açık kolunki sayılmaz.
-  const kollar = await parcaninEmirleri(db, y.uretimEmriId, [adim.uretimEmriId, ...ek.ustEmirler]);
+  const kollar = await parcaninEmirleri(db, y.uretimEmriId, [adim.uretimEmriId, ...ek.ustEmirler, ...(y.parcaninAdimi === undefined ? [] : await parcayiBirakanEmirler(db, adim.uretimEmriId))]);
   // Emrin statüdeki payı iki kez kullanılmaz: eksiye düşerek saydığı kadarı ile buradan alınamayan yerlerdeki parçasından büyüğü geride kalır.
   const kalanKendiPayi = async (statu: number): Promise<bigint> => {
     const { pay, duranEksi } = await emrinDuranEksisi(db, malzemeId, statu, y.uretimEmriId) ?? { pay: 0n, duranEksi: 0n };

@@ -171,6 +171,15 @@ export async function reworktekiParcaninAdimi(db: Db, isEmriId: number, bilgi: A
   return birakanlar.flatMap((e) => bulunanlar.filter((b) => b.uretimEmriId === e))[0] ?? bilgi;
 }
 
+// 5596: rework'ün ara adımında yeniden hatalı ayrılan parçanın stoktaki karşılığı; adımın kendi planı yoktur, hurdası da bu parçadan düşer.
+export async function reworktekiParcaPayi(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint }[] | null> {
+  const bilgi = await adimBilgisi(db, isEmriId), malzemeNo = (await emirOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+  const hatali = bilgi === null ? null : await reworktekiParcaninAdimi(db, isEmriId, bilgi);
+  if (hatali === null || hatali === bilgi || malzemeNo === null) return null;
+  const { parcalar } = await adimaGelenParcalar(db, malzemeNo, hatali, uretimEmriId, null);
+  return parcalar.map((p) => ({ malzemeId: p.malzemeId, statuId: p.statuler[0] ?? null, miktar: birikimliMiktar(BigInt(adet) * 1000n, 0n, p.miktar, p.bolen, p.oran) }));
+}
+
 export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promise<{ uyari: string | null }> {
   if (binde(g.fark) > 0n) return hurdayiYaz(db, g, null);
   let sonuc: { uyari: string | null } = { uyari: null };
@@ -330,7 +339,7 @@ export async function hurdayiYaz(db: Db, g: HurdaYansimasi, duzeltme: HurdaDuzel
   if (bilgi === null) return yok;
   // Kalite kararında (4694) hurda kalite adımına yazılır ama parça hatalı adımın parçasıdır: girdisi, statüsü ve yeri o adımdan okunur.
   const parca = g.parcaninAdimi;
-  const parcaBilgisi = parca === undefined ? await reworktekiParcaninAdimi(db, g.isEmriId, bilgi) : await adimBilgisi(db, parca.isEmriId) ?? bilgi;
+  const parcaBilgisi = await reworktekiParcaninAdimi(db, parca?.isEmriId ?? g.isEmriId, parca === undefined ? bilgi : await adimBilgisi(db, parca.isEmriId) ?? bilgi);
   const parcaEmri = parca?.uretimEmriId ?? g.uretimEmriId;
   const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: parcaBilgisi.opNo, uretimEmriId: parcaEmri });
   // Dallı kolda parça üst emirden gelir (uretimSayimiYansit'teki gibi): kolun aynı adımından okunur.
