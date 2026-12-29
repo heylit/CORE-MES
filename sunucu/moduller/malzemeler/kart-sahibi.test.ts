@@ -12,6 +12,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { musteriKartlari, musterininKartlari } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { kartSahipDenetimleri } from './kurallar.ts';
 import { tamGovde } from './test-kart.ts';
 
@@ -109,6 +110,8 @@ describe('müşteri malzemesi: kartın sahibi (5459, gerçek PostgreSQL)', () =>
     assert.equal((await istek('yonetici', 'POST', '/malzeme-katalogu-ayarlari/genel/kaydet', { deger: { onayAkisi: false }, surum: null })).statusCode, 200);
     a = await firmaAc('Deneme Sahip A', 'musteri');
     b = await firmaAc('Deneme Sahip B', 'ikisi');
+    await malKabulAlaniCiz(ortam.vt);
+    await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KS-KRN', 'karantina' FROM stok_depo WHERE NOT EXISTS (SELECT 1 FROM stok_konum WHERE tur = 'karantina' AND aktif) ORDER BY id LIMIT 1");
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -192,5 +195,58 @@ describe('müşteri malzemesi: kartın sahibi (5459, gerçek PostgreSQL)', () =>
     assert.ok(((await istek('yazar', 'GET', '/malzeme-musterileri')).json() as MalzemeMusterileriCevabi).musteriler.some((x) => x.id === a), 'pasif olsa da kartın sahibi listede');
     await o().sahip.sorgu('UPDATE musteri_tedarikci_firma SET aktif = true WHERE id = ANY($1::int[])', [[a, b]]);
     assert.equal((await istek('operator', 'GET', '/malzeme-musterileri')).statusCode, 403);
+  });
+
+  describe('seçim değişince lotların sahibi', () => {
+    const IKISI = { tedarik: ['Satın alma', MM] };
+    const neden = { sahipNedeni: 'Bizim malı da alıyoruz' };
+    const kabul = async (no: number, sahipFirmaId?: number | null) => istek('yonetici', 'POST', '/stok/mal-kabul', {
+      tur: 'diger', ...(sahipFirmaId === undefined ? {} : { sahipFirmaId }),
+      satirlar: [{ malzemeId: no, miktar: '5', konumId: (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'karantina' ORDER BY id LIMIT 1"))!.id }] });
+    const lotlar = async (no: number): Promise<(number | null)[]> => (await o().vt.sorgu<{ s: number | null }>(
+      'SELECT s.sahip_firma_id AS s FROM stok_parti p LEFT JOIN stok_parti_sahibi s ON s.parti_id = p.id WHERE p.malzeme_id = $1 ORDER BY p.id', [no])).map((x) => x.s);
+    const bitir = (no: number, sahip: number) => o().sahip.sorgu(
+      'DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IN (SELECT parti_id FROM stok_parti_sahibi WHERE sahip_firma_id = $2)', [no, sahip]);
+
+    test('kart bizim malı da alınca eski lotlar müşterinin kalır; lotsuz stok varken kaydedilmez', async () => {
+      const s1 = await yazildi(kaydet('ks8', mm(a)));
+      const { no } = await kart('ks8');
+      for (let i = 0; i < 2; i += 1) { const c = await kabul(no); assert.equal(c.statusCode, 200, c.body); }
+      await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE parti_id = (SELECT min(id) FROM stok_parti WHERE malzeme_id = $1)', [no]);
+      await stokla(no);
+      assert.match(await ret(kaydet('ks8', { ...IKISI, ...neden }, s1), 409), /lotsuz stoğu var.*Müşteriye iade/);
+      assert.deepEqual(await lotlar(no), [null, null]);
+      await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL', [no]);
+      const s2 = await yazildi(kaydet('ks8', { ...IKISI, ...neden }, s1));
+      assert.deepEqual(await lotlar(no), [a, a], 'bitmiş lot da');
+      assert.equal((await kabul(no)).statusCode, 400, 'artık kimin malı olduğu sorulur');
+      assert.equal((await kabul(no, null)).statusCode, 200);
+      await yazildi(kaydet('ks8', { ...IKISI, not: 'ORN' }, s2));
+      assert.deepEqual(await lotlar(no), [a, a, null], 'bizim lota dokunulmaz');
+    });
+    test('başka müşterinin lotu eldeyken kart tek müşteriye verilmez', async () => {
+      const s1 = await yazildi(kaydet('ks9', IKISI));
+      const { no } = await kart('ks9');
+      assert.equal((await kabul(no, b)).statusCode, 200);
+      const ileti = await ret(kaydet('ks9', mm(a, neden), s1), 409);
+      assert.match(ileti, /lotunun sahibi başka müşteri olarak yazılı/);
+      assert.ok(!ileti.includes('Deneme Sahip'));
+      const s2 = await yazildi(kaydet('ks9', mm(b, neden), s1));
+      assert.match(await ret(kaydet('ks9', mm(a, neden), s2), 409), /lotunun sahibi başka müşteri/, 'tek müşteriden tek müşteriye');
+      await bitir(no, b);
+      await yazildi(kaydet('ks9', mm(a, neden), s2));
+    });
+    test('kart değişirken yazılan mal kabulün lotu sahipsiz kalmaz', async () => {
+      for (let i = 0; i < 6; i += 1) {
+        const kimlik = `ksy${String(i)}`;
+        const s1 = await yazildi(kaydet(kimlik, mm(a)));
+        const { no } = await kart(kimlik);
+        assert.equal((await kabul(no)).statusCode, 200);
+        const [k, m] = await Promise.all([kaydet(kimlik, { ...IKISI, ...neden }, s1), kabul(no)]);
+        assert.equal(k.statusCode, 200, k.body);
+        assert.ok(m.statusCode === 200 || m.statusCode === 400, m.body);
+        assert.deepEqual(await lotlar(no), m.statusCode === 200 ? [a, a] : [a]);
+      }
+    });
   });
 });

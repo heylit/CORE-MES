@@ -7,10 +7,11 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { revizyonParalelOplari, urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { artanIhtiyacParcalari, emirlerinSerbestHareketleri, fasonGkkDurumu, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
-import { acikEmirCiktilari, acikEmirlerVeUstler, emirAdimlari, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { artanIhtiyacParcalari, emirlerinSerbestHareketleri, fasonGkkDurumu, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, musteriArzlari, sahipsizUretimLotlari, serbestRevizyonlari, uretimlerinSahipleri, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
+import { acikEmirCiktilari, acikEmirlerVeUstler, emirAdimlari, emirlerinMalzemeIhtiyaci, emirlerinMusterileri, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, dagitimCiktisi, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type CiktiSatiri, type HazirLot, type LotAdayEmri, type MrpGirdisi, type MrpSatiri, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
+import type { MusteriArziGirdisi } from './musteri-arzi-kurallar.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
 export const STOK_OKUR: readonly Islem[] = ['sayfa.stok', ...STOK_ISLEMLERI];
@@ -83,22 +84,32 @@ export async function sahipsizLotlariOku(db: Db, stokGorunur: boolean): Promise<
   if (lotlar.length === 0) return [];
   // 5151: dallı rotada lotun geçtiği adımlar op numarasından çıkmaz. Rota revizyonuna ve lotun kendi emrine bakılır (kopyası düzenlenmiş olabilir).
   const rotada = await revizyonParalelOplari(db, lotlar.flatMap((l) => (l.rotaRevizyonuId === null ? [] : [l.rotaRevizyonuId])));
+  const sahipler = await uretimlerinSahipleri(db, lotlar.map((l) => l.uretimEmriId));
   const emirde = emirlerinParalelOplari(await emirAdimlari(db, lotlar.map((l) => l.uretimEmriId)));
   return lotlar.map((l) => ({
     dalda: l.sonOpNo !== null && [l.rotaRevizyonuId === null ? undefined : rotada.get(l.rotaRevizyonuId), emirde.get(l.uretimEmriId)].some((s) => s?.has(l.sonOpNo!) === true),
     id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu,
     sonOpNo: l.sonOpNo, belirsiz: l.belirsiz, adet: l.adet, kalite: l.kalite, engel: lotMrpEngeli(l.engel, l.statulu),
+    ...(sahipler.has(l.uretimEmriId) ? { sahipler: [...sahipler.get(l.uretimEmriId)!] } : {}),
   }));
+}
+// 5459: müşterinin malı yalnız tek müşterisi olan işe verilir.
+const tekMusteriler = async (db: Db, emirIdler: readonly number[]): Promise<Map<number, number>> =>
+  new Map([...await emirlerinMusterileri(db, emirIdler)].flatMap(([id, l]) => (l.length === 1 ? [[id, l[0]!] as const] : [])));
+// Kartların stoğundan müşterilerin payı ve işlerin müşterisi; müşteri lotu yoksa işler okunmaz.
+export async function musteriArziGirdisi(db: Db, arzlar: MusteriArziGirdisi['arzlar'], emirIdler: readonly number[]): Promise<{ musteriArzi?: MusteriArziGirdisi }> {
+  return arzlar.length === 0 ? {} : { musteriArzi: { arzlar, musteriler: await tekMusteriler(db, emirIdler) } };
 }
 export async function hazirLotlariOku(db: Db, emirIdler: readonly number[], lotlar: readonly SahipsizLot[]): Promise<HazirLot[]> {
   if (lotlar.length === 0) return [];
   const urunler = new Set(lotlar.map((l) => l.urunMalzemeNo));
   const adaylar: LotAdayEmri[] = [];
+  const musteriler = lotlar.some((l) => (l.sahipler ?? []).length > 0) ? await tekMusteriler(db, emirIdler) : new Map<number, number>();
   for (const e of (await uretimEmriOzetleri(db, emirIdler)).values()) {
     if (e.malzemeNo === null || !urunler.has(e.malzemeNo)) continue;
     adaylar.push({
       id: e.id, no: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, teslim: e.teslim,
-      rotaRevizyonuId: e.kaynakRotaRevizyonId, parcaRevizyonu: e.parcaRevizyonKodu, ustKayit: e.ustKayit,
+      rotaRevizyonuId: e.kaynakRotaRevizyonId, parcaRevizyonu: e.parcaRevizyonKodu, ustKayit: e.ustKayit, musteri: musteriler.get(e.id) ?? null,
     });
   }
   return lotAtamalari(lotlar, adaylar);
@@ -116,13 +127,15 @@ export async function revizyonluStoklar(db: Db, nolar: number[], turler: Readonl
     .concat([...await yururlukteParcaRevizyonlari(db, idler.filter((no) => revizyonlu.has(no) && !kirilim.has(no)))]));
   const disarida = await islerinDisaridakiMalzemesi(db, nolar, { yururlukte, kabuldeBekleyenHaric: girisBekleyen });
   const bekleyen = girisBekleyen ? await girisKontroluBekleyenleri(db, nolar, yururlukte) : new Map<number, string>();
+  const musteriArzi = (await musteriArzlari(db, nolar, { yururlukte, kabuldeBekleyenHaric: girisBekleyen }))
+    .map((x) => ({ malzemeId: x.malzemeId, firmaId: x.firmaId, miktar: Number(x.serbest) + Number(x.disarida) + (girisBekleyen ? Number(x.bekleyen) : 0) })).filter((x) => x.miktar > 0);
   const revizyonlar = new Map<number, SerbestRevizyonOzeti>();
   const stoklar = new Map([...durumlar].map(([no, x]) => {
     const r = revizyonluSerbest(turler.get(no)?.tur, x.serbest, kirilim.get(no));
     if (r.revizyon !== null) revizyonlar.set(no, r.revizyon);
     return [no, { ...x, serbest: r.serbest }] as const;
   }));
-  return { stoklar, revizyonlar, disarida, bekleyen };
+  return { stoklar, revizyonlar, disarida, bekleyen, musteriArzi };
 }
 
 export interface MalzemeIhtiyaci {
@@ -163,18 +176,21 @@ async function mrpHesabi(db: Db, kullanici: Kullanici) {
   };
   const revizyonlar = new Map<number, SerbestRevizyonOzeti>();
   const disarida = new Map<number, string>();
+  const arzlar: MusteriArziGirdisi['arzlar'][number][] = [];
   const stokOku = async (nolar: number[], turler: ReadonlyMap<number, { tur: string | null }> = new Map()) => {
     if (!stokGorunur) return new Map<number, { serbest: string; kritikSeviye: string | null }>();
     const o = await revizyonluStoklar(db, nolar, turler, false);
     for (const [no, m] of o.disarida) disarida.set(no, m);
     for (const [no, r] of o.revizyonlar) revizyonlar.set(no, r);
+    arzlar.push(...o.musteriArzi);
     return o.stoklar;
   };
   const gelisOku = async (nolar: number[]) => new Map([...(await malzemeGelisTarihleri(db, nolar))].map(([no, l]) => [no, l.map((x) => ({ tarih: x.tarih, miktar: x.miktar }))]));
   const stoklar = new Map(await stokOku(dogrudan, kartlar));
   const gelisler = satinAlmaGorunur ? await gelisOku(dogrudan) : null;
   const serbestler = () => new Map([...stoklar].map(([no, x]) => [no, x.serbest]));
-  const ilk = { ...temel, serbest: serbestler(), disarida, kritik: new Map(), gelisler };
+  const musteriArzi = () => musteriArziGirdisi(db, arzlar, okunan);
+  const ilk = { ...temel, serbest: serbestler(), disarida, kritik: new Map(), gelisler, ...await musteriArzi() };
 
   const { agaclar, agacLotlari } = await lotluAgaclar(db, acilacakUrunler(ilk), new Set(kartlar.keys()), yerler, agacLotAdaylari(sahipsiz, temel.hazirLotlar ?? []));
   const alt = [...new Set([...agaclar.values()].flatMap((m) => [...m.keys()]))].filter((no) => !kartlar.has(no));
@@ -187,7 +203,7 @@ async function mrpHesabi(db: Db, kullanici: Kullanici) {
   const uyeler = [...new Set([...esdegerler.values()].flat())].filter((no) => !stoklar.has(no));
   for (const [no, x] of await stokOku(uyeler)) stoklar.set(no, x);
   const kritik = new Map([...stoklar].flatMap(([no, x]) => (x.kritikSeviye === null ? [] : [[no, x.kritikSeviye] as const])));
-  const satirlar = mrpSatirlari({ ...temel, kartlar: tumKartlar, serbest: serbestler(), disarida, kritik, gelisler, agaclar, esdegerler, agacLotlari });
+  const satirlar = mrpSatirlari({ ...temel, kartlar: tumKartlar, serbest: serbestler(), disarida, kritik, gelisler, agaclar, esdegerler, agacLotlari, ...await musteriArzi() });
 
   const dugumler = [...new Set(satirlar.flatMap((x) => x.hazirLotlar.flatMap((h) => (h.dugumMalzemeId === null ? [] : [h.dugumMalzemeId]))))];
   for (const [no, x] of await malzemeOzetleri(db, dugumler.filter((no) => !tumKartlar.has(no)))) tumKartlar.set(no, x);
