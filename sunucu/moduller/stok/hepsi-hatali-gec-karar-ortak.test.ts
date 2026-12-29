@@ -7,7 +7,9 @@ import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 // kabulde de parça önceki operasyonun çıktısından düşer ve kararın kalitesiyle ürün olur. Veriler uydurmadır.
 const uc = (r: Rota): Rota => ({ ...r, adimlar: r.adimlar.slice(0, 3) });
 const DUZ = uc(DORT), ONCULLU = uc(DORT_ONCULLU);
-export function hepsiHataliDenemeleri(sema: string, lotlu: boolean): void {
+// Denemeler dosya süre sınırına sığsın diye üç kümeye ayrılır; üçü birlikte bütün denemelerdir.
+export type HepsiHataliKumesi = 'duz' | 'onculu-kabul' | 'onculu-dalli';
+export function hepsiHataliDenemeleri(sema: string, lotlu: boolean, kume: HepsiHataliKumesi): void {
   const t = gecKararOrtami(sema, lotlu);
   const ayir = async (x: Is, op: number, ...adetler: number[]) => {
     for (const a of x.rota.adimlar.filter((q) => q.op < op)) await t.say(x.id, a.op, 9);
@@ -20,7 +22,7 @@ export function hepsiHataliDenemeleri(sema: string, lotlu: boolean): void {
     const toplam = 9 - (gec === 'hurda' ? 3 : 0);
     return { ...(toplam > sartli ? { serbest: toplam - sartli } : {}), ...(sartli > 0 ? { sartli } : {}) };
   };
-  for (const r of [DUZ, ONCULLU]) for (const op of [10, 20]) for (const ikinci of ['kabul', 'sartli_kabul', 'rework'] as const) for (const gec of ['kabul', 'sartli_kabul'] as const) {
+  for (const r of kume === 'duz' ? [DUZ] : kume === 'onculu-kabul' ? [ONCULLU] : []) for (const op of [10, 20]) for (const ikinci of ['kabul', 'sartli_kabul', 'rework'] as const) for (const gec of ['kabul', 'sartli_kabul'] as const) {
     test(`${r.ad} rota, OP ${String(op)}: 6 parça ${ikinci}, iş biter, 3 parça ${gec}`, async () => {
       const x = await t.isAc(r, gec === 'kabul' ? 'ret' : 'terminal');
       const [a, b] = await ayir(x, op, 3, 6);
@@ -32,7 +34,7 @@ export function hepsiHataliDenemeleri(sema: string, lotlu: boolean): void {
       await t.bitti(x, beklenen(ikinci, gec));
     });
   }
-  for (const r of [DUZ, ONCULLU]) {
+  for (const r of kume === 'duz' ? [DUZ] : kume === 'onculu-dalli' ? [ONCULLU] : []) {
     for (const gec of ['rework', 'hurda'] as const) test(`${r.ad} rota: 6 parça kabul, iş biter, 3 parça ${gec}`, async () => {
       const x = await t.isAc(r, 'terminal');
       const [a, b] = await ayir(x, 20, 3, 6);
@@ -82,7 +84,7 @@ export function hepsiHataliDenemeleri(sema: string, lotlu: boolean): void {
       await t.urun(x, { serbest: 8 });
     });
   }
-  test('dallı rota: bir dalın hepsi hatalı, karar birleşmeden önce', async () => {
+  if (kume === 'onculu-dalli') test('dallı rota: bir dalın hepsi hatalı, karar birleşmeden önce', async () => {
     const x = await t.isAc(DALLI, 'ret');
     await t.say(x.id, 10, 9);
     await t.basla(x.id, 25);
