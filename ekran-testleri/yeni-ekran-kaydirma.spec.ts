@@ -37,13 +37,14 @@ async function yuklenmeyiBekle(page: Page): Promise<void> {
   await expect(page.locator('main.tc-kabuk-icerik .tc-durum-yukleniyor')).toHaveCount(0, { timeout: 15_000 });
 }
 
-test('yeni ekranın alanın altına taşan içeriği kaydırılarak ulaşılır', async ({ page, ac }) => {
-  for (const yol of YENI_EKRANLAR) {
+// Ekran başına ayrı test: on iki ekranın açılışı yavaş makinede tek testin süresine sığmaz.
+for (const yol of YENI_EKRANLAR) {
+  test(`yeni ekranın alanın altına taşan içeriği kaydırılarak ulaşılır: ${yol}`, async ({ page, ac }) => {
     await ac(yol);
     await yuklenmeyiBekle(page);
     expect(await ulasilamayanlar(page), yol).toEqual([]);
-  }
-});
+  });
+}
 
 test('uzun katalogda tekerlek yeni ekranı kaydırır', async ({ page, ac }) => {
   await ac('/malzemeler');
