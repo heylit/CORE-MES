@@ -12,6 +12,10 @@ export const ROTALAR: Rota[] = [
 ];
 // 5483: aynı kural öncüllü rotada.
 export const ONCULLU: Rota = { ad: 'öncüllü, malzeme ikinci operasyonda', malzemesiz: [10], adimlar: [{ op: 10, oncul: [] }, { op: 20, ham: '5', oncul: [10] }, { op: 30, oncul: [20] }] };
+export const IKI_DAL: Rota = {
+  ad: 'iki dal', malzemesiz: [10],
+  adimlar: [{ op: 10, dal: 'A', oncul: [] }, { op: 20, dal: 'A', ham: '5', oncul: [10] }, { op: 30, dal: 'B', ikinci: '2', oncul: [] }, { op: 40, oncul: [20, 30] }],
+};
 export type Is = Dizi & { rota: Rota; es: boolean };
 // İşin başına, planlamanın ekranındaki uçtan, malzemesiz ek operasyon koyar.
 export const ekKoyucu = ({ o, istek, surum }: Pick<ReturnType<typeof hataliElleOrtami>, 'o' | 'istek' | 'surum'>) => async (id: number, opNo = 5, oncekiOpNo: number | null = null): Promise<void> => {
