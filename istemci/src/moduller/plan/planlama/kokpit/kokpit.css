@@ -190,6 +190,8 @@
 .tc-pyq-tahta {
   position: relative; overflow: auto; max-height: var(--ekran-boy-70); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel-solid);
   overscroll-behavior-x: contain;
+  /* Görünüme getirilen iş yapışık ad sütununun altında kalmaz. */
+  scroll-padding-inline-start: var(--bas-en);
 }
 .tc-pyq-tahta[data-tasima] { cursor: grabbing; }
 .tc-pyq-tahta .tc-pyq-is, .tc-pyq-tahta .tc-pyq-fis { user-select: none; -webkit-user-select: none; }
@@ -521,7 +523,7 @@
      operasyonlar, Matris ve 3B panelin altına girmesin diye sağdan pay bırakır. */
   .tc-pyq-govde:has(> .tc-pyq-ayrinti) { --panel-payi: calc(var(--kuyruk-genis) + var(--b-4)); }
   .tc-pyq-govde:has(> .tc-pyq-ayrinti) .tc-pyq-tahta { scroll-padding-inline-end: var(--panel-payi); }
-  .tc-pyq-govde:has(> .tc-pyq-ayrinti) :is(.tc-pyq-sira, .tc-pyq-emirler, .tc-pyq-ld) { padding-right: var(--panel-payi); }
+  .tc-pyq-govde:has(> .tc-pyq-ayrinti) :is(.tc-pyq-sira, .tc-pyq-emirler) { padding-right: var(--panel-payi); }
   /* Pay değişkenden okunur: :has'ın konusu evrensel seçici olursa sayfaya her simge eklenişinde bütün tahtanın biçimi yeniden hesaplanır. */
   .tc-pyq-bolum-plan > :not(h2, .tc-pyq-tahta) { margin-right: var(--panel-payi, var(--b-2)); }
 }
@@ -890,29 +892,37 @@
 .tc-pyq-menu-diger { display: flex; flex-direction: column; }
 .tc-pyq-acilir-menu .tc-pyq-menu-diger-dugme { margin-top: var(--b-1); border-top: var(--cizgi-ince) solid var(--edge2); color: var(--muted); }
 
-/* Liste ortada düzeni (3414 b): sipariş tablosu; satır açılınca sonuç, adımlar ve tezgâhlardaki yer. */
-.tc-pyq-ld { display: flex; flex-direction: column; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); min-width: 0; }
-.tc-pyq-ld-bas, .tc-pyq-ld-satir { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(calc(var(--b-6) * 3.5), 0.9fr) auto; align-items: center; gap: var(--b-3); padding: var(--b-2) var(--b-3); }
-.tc-pyq-ld-bas { color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; border-bottom: var(--cizgi-ince) solid var(--edge2); }
-.tc-pyq-ld-bas > span:last-child { min-width: calc(var(--b-6) * 3); }
-.tc-pyq-ld-satir > span:last-child { min-width: calc(var(--b-6) * 3); display: flex; justify-content: flex-end; }
-.tc-pyq-ld-kart { border-bottom: var(--cizgi-ince) solid var(--edge2); box-shadow: inset var(--kayma) 0 0 transparent; }
-.tc-pyq-ld-kart:last-child { border-bottom: 0; }
-.tc-pyq-ld-kart[data-d="gec"] { box-shadow: inset var(--kayma) 0 0 var(--d-gec); }
-.tc-pyq-ld-kart[data-d="risk"], .tc-pyq-ld-kart[data-d="plansiz"] { box-shadow: inset var(--kayma) 0 0 var(--d-risk); }
-.tc-pyq-ld-kart[data-acik] { background: var(--panel2); }
-.tc-pyq-ld-satir > [role="cell"] { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.tc-pyq-ld-ayrinti { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: var(--b-3); align-items: start; padding: 0 var(--b-3) var(--b-3); }
+/* Sipariş özeti (5518): geniş ekranda tahtanın sağında kendi sütununda durur, tahtayı örtmez; açılan panel aynı sütunda onun yerini alır.
+   Dar ekranda öteki paneller gibi sağ altta, telefonda alttan açılır (.tc-pyq-ayrinti). */
+.tc-pyq-ozet-pano { box-shadow: inset var(--kayma) 0 0 var(--serit-renk, transparent); }
+.tc-pyq-ozet-pano[data-d="gec"] { --serit-renk: var(--d-gec); }
+.tc-pyq-ozet-pano[data-d="risk"], .tc-pyq-ozet-pano[data-d="plansiz"] { --serit-renk: var(--d-risk); }
+@media (max-width: 1099px) {
+  .tc-pyq-ozet-pano { box-shadow: inset var(--kayma) 0 0 var(--serit-renk, transparent), var(--shadow); }
+  /* Seçili işin bilgi kartı özetin üstüne binerdi; aynı bilgi özettedir. Kart gövdeye çizilir, özetin içinde değildir. */
+  body:has(.tc-pyq-ozet-pano) > .tc-pyq-pano:is([data-kip="kart"], [data-kip="kenar"]) { display: none; }
+}
+@media (min-width: 1100px) {
+  .tc-pyq-govde[data-ozet] { --panel-payi: var(--b-2); }
+  .tc-pyq-govde[data-ozet] > .tc-pyq-ayrinti { position: sticky; top: var(--b-2); right: auto; bottom: auto; z-index: auto; width: auto; }
+  .tc-pyq-govde[data-ozet] > .tc-pyq-ayrinti:not(.tc-pyq-ozet-pano) { box-shadow: none; }
+}
+.tc-pyq-ayrinti > .tc-pyq-ozet-bas { position: sticky; top: calc(var(--b-3) * -1); z-index: 1; justify-content: flex-start; align-items: center; margin: calc(var(--b-3) * -1) 0 calc(var(--b-2) * -1); padding: var(--b-2) 0 var(--b-1); background: var(--panel-solid); }
+.tc-pyq-ozet-bas > b { min-width: 0; overflow-wrap: anywhere; }
+.tc-pyq-ozet-bas > .tc-pyq-simge-dugme { margin-left: auto; }
+.tc-pyq-ozet-bilgi { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; font-variant-numeric: tabular-nums; }
+.tc-pyq-ozet-bilgi > small { color: var(--muted); font-size: var(--yazi-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-pyq-ozet-bilgi dd { min-width: 0; overflow-wrap: anywhere; }
+.tc-pyq-ozet-pano .tc-pyq-ld-eylem > button { padding-inline: var(--b-2); }
 .tc-pyq-ld-panel { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-pyq-ld-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); }
-.tc-pyq-ld-tahta { min-width: 0; display: flex; flex-direction: column; gap: var(--b-2); }
 .tc-pyq-ld-adimlar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: var(--yazi-s); }
 .tc-pyq-ld-adimlar li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-1) var(--b-3); padding: var(--b-1) 0; border-bottom: var(--cizgi-ince) solid var(--edge2); }
 .tc-pyq-ld-adimlar small { color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Planda yeri olan adım düğmedir: basınca iş tezgâhlarda seçilir. Satırın yerleşimini taşır; dokunma yüksekliği tam olur. */
 .tc-pyq-ld-adimlar li > button {
   display: flex; flex-wrap: wrap; flex: 1 1 100%; justify-content: space-between; align-items: center; gap: var(--b-1) var(--b-3); min-height: var(--dokunma); min-width: 0;
-  margin: 0; padding: 0 var(--b-1); border: 0; border-radius: var(--yari-1); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  margin: 0; padding: var(--b-1) var(--b-2); border: 0; border-radius: var(--yari-1); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .tc-pyq-ld-adimlar li > button:hover:not([aria-pressed="true"]) { background: var(--edge2); }
 /* Adıma sorun bildir düğmesi satırın sonunda durur: adım düğmesi kalan eni alır. */
@@ -981,15 +991,6 @@
 }
 /* Çok dar (360'ta %130 yakınlaştırma ~277 px): Görünüm düğmelerinde simge düşer, ad tam okunur. */
 @media (max-width: 319px) { .tc-pyq-ust-sade .tc-pyq-ld-gorunum .tc-simge { display: none; } }
-@media (max-width: 1023px) {
-  .tc-pyq-ld-ayrinti { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 767px) {
-  .tc-pyq-ld-bas { display: none; }
-  .tc-pyq-ld-satir { grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-1) var(--b-2); }
-  .tc-pyq-ld-satir > [data-ad]::before { content: attr(data-ad) " "; color: var(--muted); }
-  .tc-pyq-ld-satir > span:last-child { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
-}
 
 /* Engeller paneli (3457-1 A): nedene göre gruplu satırlar; satır başlığı emir ve adım, altında ne oldu, neden, ne yapmalı. */
 .tc-pyq-engel-dugme b { font-family: var(--font-mono); }
@@ -1092,6 +1093,13 @@
 .tc-pyq-h .tc-pyq-sorun { margin: 0; padding: 0; }
 .tc-pyq-satir[data-agac-adim] > .tc-pyq-bas[data-tablo] .tc-pyq-h:first-child, .tc-pyq-satir[data-agac-ara] > .tc-pyq-bas[data-tablo] .tc-pyq-h:first-child { padding-left: calc(var(--b-4) + var(--b-2)); }
 .tc-pyq-satir[data-agac-adim] > .tc-pyq-bas[data-tablo] .tc-pyq-h { color: var(--muted); }
+/* Siparişler (5518): siparişin emirleri bir, emrin adımları iki basamak içeridedir. */
+.tc-pyq-satir[data-sip-alt] > .tc-pyq-bas[data-tablo] .tc-pyq-h:first-child { padding-left: var(--b-4); }
+.tc-pyq-satir[data-sip-alt]:is([data-agac-adim], [data-agac-ara]) > .tc-pyq-bas[data-tablo] .tc-pyq-h:first-child { padding-left: calc(var(--b-4) * 2 + var(--b-2)); }
+.tc-pyq-satir[data-sip-alt] > .tc-pyq-bas:not([data-tablo]) { padding-left: var(--b-4); }
+/* Adım adı, yanındaki sütun o satırda boşsa oraya uzanır: dar tabloda "1. Torna (…" kalmaz. */
+.tc-pyq-satir[data-sip-alt][data-agac-adim] .tc-pyq-h:first-child:has(+ .tc-pyq-h:empty) { grid-column: 1 / span 2; }
+.tc-pyq-satir[data-sip-alt][data-agac-adim] .tc-pyq-h:first-child + .tc-pyq-h:empty { display: none; }
 .tc-pyq-satir[data-agac-ara] { --satir: var(--dokunma-yogun); background: var(--panel2); }
 .tc-pyq-satir[data-agac-ara] > .tc-pyq-bas { background: linear-gradient(var(--panel2), var(--panel2)), var(--panel-solid); }
 .tc-pyq-satir[data-agac-ara] .tc-pyq-h { color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; letter-spacing: var(--harf-aralik-06); }

@@ -21,8 +21,8 @@ import type { HazirlikHaritasi } from './hazirlik.ts';
 import { Kokpit } from './index.tsx';
 import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
 import { cikarilma, durumYazisi, eksikNedeni, modelKur, sorunlular, type KokpitEmri } from './kurallar.ts';
-import { ListeDuzeni } from './ListeDuzeni.tsx';
 import { PlanSirasi } from './PlanSirasi.tsx';
+import { SiparisOzeti } from './SiparisOzeti.tsx';
 import { CIKARILAMAZ, DISARIDA_NOTU, cikarilabilirler, cikarmaIletisi, disaridaKalanlar } from './plandan-cikar.ts';
 import { sahteTaslak } from './taslak-test-yardim.ts';
 import { siraKartlari } from './yerlestirme.ts';
@@ -178,12 +178,12 @@ describe('Plandan çıkar düğmesi', () => {
     expect(sirasi(null, ['k:3']).dugme!.disabled).toBe(true);
   });
 
-  const liste = (c: PlanlamaCalismasi, acik: string, cikar: Parameters<typeof ListeDuzeni>[0]['cikar']) => {
+  const liste = (c: PlanlamaCalismasi, acik: string, cikar: Parameters<typeof SiparisOzeti>[0]['cikar']) => {
     const x = kur(c);
-    render(<ListeDuzeni m={x.m} p={x.p} kartlar={x.kartlar} acik={acik} ac={vi.fn()} zaman={zaman} mesgul={false} planla={vi.fn()} yenidenPlanla={vi.fn()} hamle={null} surum={4} tahta={<div />} satirBirincil={false} adimSec={vi.fn()} seciliIs={null} cikar={cikar} />);
+    render(<SiparisOzeti m={x.m} p={x.p} kart={x.kartlar.find((k) => k.kok === acik)!} kapat={vi.fn()} zaman={zaman} mesgul={false} planla={vi.fn()} yenidenPlanla={vi.fn()} hamle={null} surum={4} satirBirincil={false} adimSec={vi.fn()} seciliIs={null} cikar={cikar} />);
   };
 
-  it('Liste düzeninde açık siparişin emirlerini verir; çıkarılmış sipariş bunu söyler ve düğme yoktur', () => {
+  it('sipariş özetinde siparişin emirlerini verir; çıkarılmış sipariş bunu söyler ve düğme yoktur', () => {
     const yap = vi.fn();
     liste(calisma(), '3', { emirler: new Set(['3']), yap });
     fireEvent.click(document.querySelector('[data-ld-cikar]')!);
@@ -262,7 +262,7 @@ describe('Kokpit', () => {
     localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'siparis', kip: 'gantt' }));
     const siparisler = async (yaz: boolean) => {
       ac(calisma(), calisma(), yaz, { ...BOS_SECIM, siparis: '3' });
-      await waitFor(() => { expect(document.querySelector('.tc-pyq-ld-kart[data-acik]')).toBeTruthy(); }, { timeout: 4000 });
+      await waitFor(() => { expect(document.querySelector('[data-ozet-kart="3"]')).toBeTruthy(); }, { timeout: 4000 });
       return document.querySelectorAll('[data-ld-cikar]').length;
     };
     expect(await siparisler(true)).toBeGreaterThan(0);

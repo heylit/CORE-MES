@@ -129,6 +129,9 @@ export interface TahtaOzellikleri {
   // Dilim 3 (E, 3553 a): verilince Sipariş gözünde satır ve çubuk ölçeğe bağlı kademededir: Yıl ve Ay'da sipariş, Hafta'da emir, Gün ve 3 gün'de adım.
   // Çubuğa basınca kademeIn o sipariş ya da emre iner (Kokpit ölçeği ve süzgeci değiştirir).
   siparisler?: readonly SiparisGrubu[] | null;
+  // 5518: Siparişler'in Gantt'ı. Verilince (siparisler ve agac ile) satır sipariştir; açılınca emirleri, emir açılınca adımları altında durur.
+  // sec: sipariş çubuğuna ya da satırına basmak özeti açar. Ay ve Yıl'da da emir satırına kadar iner (ölçek kademesi değişmez).
+  siparisAgaci?: { acik: ReadonlySet<string>; ac: (kok: string) => void; sec: (kok: string) => void; secili: string | null } | null;
   // Kademeye inilince (yol izi odağı) kademe ölçekten değil odaktan gelir: sipariş odağında emir, emir odağında adım (Arayüz Z1).
   kademeZorla?: Kademe | null;
   // Dilim 3b (F): görünen aralık genel bakış şeridine bildirilir; şerit pencereyi sürükleyince tahta o saate kayar (n her istekte artar).
@@ -230,7 +233,8 @@ export function Tahta(o: TahtaOzellikleri) {
   const gelen = o.gelen ?? null, eskiYer = once ? null : o.eskiYer ?? null, bolOn = once ? null : o.bolOnizleme ?? null;
   // 3533: tablo kipi. Emirler gözünde (agac) emir sütunları, Tezgâhlar gözünde tezgâh sütunları; Ay ve Yıl ölçeğinde bugünkü satır başı kalır.
   const tablo = o.tablo ?? null;
-  const kad = goz !== 'T' && o.siparisler ? o.kademeZorla ?? kademe(olcek) : 'adim';
+  const sipAgac = goz !== 'T' && o.siparisler && o.agac ? o.siparisAgaci ?? null : null;
+  const kad = goz !== 'T' && o.siparisler ? sipAgac ? (kademe(olcek) === 'adim' ? 'adim' : 'emir') : o.kademeZorla ?? kademe(olcek) : 'adim';
   // Yük hücreleri yalnız Tezgâh gözünün (ya da kademesiz tahtanın) Yıl ölçeğinde.
   const isi = olcek === 'Y' && kad === 'adim';
   const tabloKipi = tablo !== null && !isi && (goz === 'T' || (o.agac ?? null) !== null);
@@ -427,7 +431,8 @@ export function Tahta(o: TahtaOzellikleri) {
   // Yalnız daha önce ölçülmemiş emir ve sipariş satırları ölçülür (sütun kümesi, kademe, satır boyu, yazı tipi ya da plan değişince hepsi
   // yeniden), boyamadan önce; her sütunda yazısı en uzun görünen birkaç satır düzenle ölçülür (olcuAdaylari). Açılan emrin adım satırları yalnız
   // Süre ve Durum sütununda ölçülür (3660; kendi sütunlarına sığmayan adım adı eskisi gibi "…" ile kısalır); arama, sıralama, seçim ve kaydırma ölçmez. Enler yalnız büyür;
-  // değişince sütun şablonu doğrudan tahtanın değişkenine yazılır (satırlar yeniden çizilmez).
+  // değişince sütun şablonu doğrudan tahtanın değişkenine yazılır (satırlar yeniden çizilmez). Siparişler'de açılan emirler ölçülmez: uzun
+  // emir numarası sipariş açılınca tabloyu genişletip Gantt'ı daraltırdı; numara satırda kısalır.
   const olcuAnahtari = tabloKipi ? `${kolonlar.map((x) => x.id).join(',')}|${kad}|${o.satirBoyu ?? ''}` : '';
   const olculen = useRef<{ anahtar: string; m: unknown; satirlar: Set<string> } | null>(null);
   const duzenYaz = useRef<() => void>(() => undefined);
@@ -446,7 +451,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const kayit = yeniAnahtar ? { anahtar: olcuAnahtari, m, satirlar: new Set<string>() } : once;
     olculen.current = kayit;
     const yeniSatirlar = (sec: string): HTMLElement[] => [...k.querySelectorAll<HTMLElement>(sec)].filter((x) => !kayit.satirlar.has(x.dataset['satir'] ?? ''));
-    const yeni = yeniSatirlar('.tc-pyq-satir[data-satir]:not([data-agac-adim], [data-agac-ara], [data-agac-not], [data-grup])'), yeniAdim = yeniSatirlar('.tc-pyq-satir[data-satir][data-agac-adim]');
+    const yeni = yeniSatirlar('.tc-pyq-satir[data-satir]:not([data-agac-adim], [data-agac-ara], [data-agac-not], [data-grup], [data-sip-alt])'), yeniAdim = yeniSatirlar('.tc-pyq-satir[data-satir][data-agac-adim]');
     const baslik = yeniAnahtar ? [...k.querySelectorAll<HTMLElement>('.tc-pyq-satir.tc-pyq-eksen')] : [];
     if (yeni.length === 0 && yeniAdim.length === 0 && baslik.length === 0) return;
     // Tahta baştan dizilecekse (ilk açılış, sütun kümesi, kademe ya da satır boyu değişince) satırlar ölçüm süresince gizlenir:
@@ -468,7 +473,7 @@ export function Tahta(o: TahtaOzellikleri) {
       if (gizle) { k.removeAttribute('data-olcum'); if (ust || sol) { k.scrollTop = ust; k.scrollLeft = sol; } }
     }
   };
-  useLayoutEffect(() => { olcCalis.current(false); }, [olcuAnahtari, m, emirler, o.siparisler, o.agac?.acik]);
+  useLayoutEffect(() => { olcCalis.current(false); }, [olcuAnahtari, m, emirler, o.siparisler, o.agac?.acik, o.siparisAgaci?.acik]);
   // Yazı tipi geç yüklenirse ölçü yeniden alınır (tahta yeniden çizilmez; yalnız en değişirse şablon yazılır).
   useEffect(() => {
     const f = typeof document === 'undefined' ? undefined : document.fonts as FontFaceSet | undefined;
@@ -804,7 +809,7 @@ export function Tahta(o: TahtaOzellikleri) {
         if (kartta) kap.current?.querySelector<HTMLElement>(`[data-is="${tirnakIci(secIs)}"]`)?.focus({ preventScroll: true });
         return;
       }
-      if (document.querySelector('.tc-pyq-ayrinti, [role="dialog"], [role="alertdialog"]')) return;
+      if (document.querySelector('.tc-pyq-ayrinti:not(.tc-pyq-ozet-pano), [role="dialog"], [role="alertdialog"]')) return;
       ev.stopPropagation(); sec(null, null); secimiKaldir?.();
     };
     document.addEventListener('keydown', tus, true);
@@ -1062,12 +1067,12 @@ export function Tahta(o: TahtaOzellikleri) {
         ? (
           <div className="tc-pyq-bas" data-tablo="">
             <div className="tc-pyq-tablo-satir" role="row" id={`${tabloKimligi}-b`}>
-              {kolonlar.map((k) => <div key={k.id} className="tc-pyq-h" role="columnheader" data-sutun={k.id} data-sayi={k.sayi ? '' : undefined}>{kad === 'siparis' && k.id === 'emir' ? 'Sipariş' : kad === 'siparis' && k.id === 'urun' ? 'Emirler' : kad === 'siparis' && k.id === 'fark' ? 'En kötü fark' : k.ad}</div>)}
+              {kolonlar.map((k) => <div key={k.id} className="tc-pyq-h" role="columnheader" data-sutun={k.id} data-sayi={k.sayi ? '' : undefined}>{(sipAgac || kad === 'siparis') && k.id === 'emir' ? 'Sipariş' : kad === 'siparis' && k.id === 'urun' ? 'Emirler' : kad === 'siparis' && k.id === 'fark' ? 'En kötü fark' : k.ad}</div>)}
             </div>
             <Ayrac tablo={tablo} erisilir deger={Math.round(tablo.en ?? dogalEn)} />
           </div>
         )
-        : <div className="tc-pyq-bas">{goz === 'T' || isi ? 'Tezgâh' : kad === 'siparis' ? 'Sipariş' : 'Emir'}</div>}
+        : <div className="tc-pyq-bas">{goz === 'T' || isi ? 'Tezgâh' : sipAgac || kad === 'siparis' ? 'Sipariş' : 'Emir'}</div>}
       <div className="tc-pyq-alan" role={tabloKipi ? 'presentation' : undefined}>
         {gunIsaretleri(gunSayisi, uzak, px).map(({ gun: g, sol, en }) => (
           <button
@@ -1140,7 +1145,12 @@ export function Tahta(o: TahtaOzellikleri) {
 
   const tezgahKodu = new Map(m.tezgahlar.map((t) => [t.id, t.kod]));
   // emirKaydi: emir ve adım satırının emri; adimSira: adım satırının rotadaki sırası; ara: açık emrin adım sütun başlığı (3533).
-  type Satir = { kimlik: string; bas: string; alt: string; isler: KokpitIsi[]; durum?: string; tam?: string; termin?: number | null; durus?: string; agacEmir?: string; acik?: boolean; adim?: true; ozet?: [number, number]; notlar?: readonly string[]; emirKaydi?: KokpitEmri; adimSira?: number; paylar?: readonly KokpitIsi[]; payAlt?: true; ara?: true; grup?: Extract<IstasyonSatiri, { tur: 'baslik' }>; siparis?: SiparisGrubu; spOzet?: SiparisOzeti; emirCubugu?: true };
+  type Satir = { kimlik: string; bas: string; alt: string; isler: KokpitIsi[]; durum?: string; tam?: string; termin?: number | null; durus?: string; agacEmir?: string; acik?: boolean; adim?: true; ozet?: [number, number]; notlar?: readonly string[]; emirKaydi?: KokpitEmri; adimSira?: number; paylar?: readonly KokpitIsi[]; payAlt?: true; ara?: true; grup?: Extract<IstasyonSatiri, { tur: 'baslik' }>; siparis?: SiparisGrubu; spOzet?: SiparisOzeti; emirCubugu?: true; sipAlt?: true };
+  const emirSatiriYap = (e: KokpitEmri): Satir => ({ kimlik: e.id, bas: `${emirKuyrugu(e.no)} · ${e.urun}`, alt: `${String(e.adet)} adet · ${durumYazisi(e)}`, tam: e.no, termin: e.termin, isler: e.adimlar.flatMap((a) => adimPaylari(m, a.id)), durum: e.durum, emirKaydi: e });
+  const siparisSatiriYap = (g: SiparisGrubu): Satir => {
+    const oz = siparisOzeti(g.emirler, m.isler);
+    return { kimlik: `sp:${g.kok}`, bas: g.no, alt: siparisCubukYazisi(g.emirler.length, oz), tam: g.no, termin: g.termin, isler: [], durum: oz.durum, siparis: g, spOzet: oz };
+  };
   const agac = goz !== 'T' ? o.agac ?? null : null;
   const satirlar0: Satir[] = goz === 'T'
     ? (() => {
@@ -1152,11 +1162,12 @@ export function Tahta(o: TahtaOzellikleri) {
         return { kimlik: `grup:${x.ad}`, bas: x.ad, alt: istasyonBasligi(x, y.length ? Math.round(y.reduce((a, b) => a + b, 0) / y.length) : null), isler: [], grup: x };
       });
     })()
-    : kad === 'siparis' ? (o.siparisler ?? []).map((g): Satir => {
-      const oz = siparisOzeti(g.emirler, m.isler);
-      return { kimlik: `sp:${g.kok}`, bas: g.no, alt: siparisCubukYazisi(g.emirler.length, oz), tam: g.no, termin: g.termin, isler: [], durum: oz.durum, siparis: g, spOzet: oz };
+    : sipAgac ? (o.siparisler ?? []).flatMap((g): Satir[] => {
+      const acik = sipAgac.acik.has(g.kok);
+      return [{ ...siparisSatiriYap(g), acik }, ...(acik ? g.emirler.map((e): Satir => ({ ...emirSatiriYap(e), sipAlt: true })) : [])];
     })
-    : emirler.filter((e) => agac !== null || e.durum !== 'plansiz').map((e) => ({ kimlik: e.id, bas: `${emirKuyrugu(e.no)} · ${e.urun}`, alt: `${String(e.adet)} adet · ${durumYazisi(e)}`, tam: e.no, termin: e.termin, isler: e.adimlar.flatMap((a) => adimPaylari(m, a.id)), durum: e.durum, emirKaydi: e }));
+    : kad === 'siparis' ? (o.siparisler ?? []).map(siparisSatiriYap)
+    : emirler.filter((e) => agac !== null || e.durum !== 'plansiz').map(emirSatiriYap);
   // Ağaçta açık emrin çubukları adım satırlarına iner; emrin satırında ilk başlangıçtan son bitişe özet çubuğu kalır.
   const satirlar: Satir[] = agac === null ? (kad === 'emir' ? satirlar0.map((r) => ({ ...r, emirCubugu: true as const })) : satirlar0) : satirlar0.flatMap((r): Satir[] => {
     const e = emir.get(r.kimlik);
@@ -1308,14 +1319,14 @@ export function Tahta(o: TahtaOzellikleri) {
     const alan = etiketAlani(w, en - (x + w), r.termin == null ? null : (r.termin - aralik.S) * px, kod);
     const etiket = etiketYeri(o.satirBoyu === 'siki' ? 0 : alan.en, kod, ek);
     const tur = g ? 'siparis' as const : 'emir' as const, id = g ? g.kok : e?.id ?? r.kimlik;
-    const ad = `${g ? `Sipariş ${g.no}` : e?.no ?? ''} · ${zaman(aralik.S)} – ${zaman(aralik.C)} · ${g ? r.alt : e ? durumYazisi(e) : ''}${sayim ? ` · ${String(sayim.biten)}/${String(sayim.toplam)} adım bitti` : ''}${o.kademeIn ? ` · basınca ${g ? 'emirlerine' : 'adımlarına'} iner` : ''}`;
+    const ad = `${g ? `Sipariş ${g.no}` : e?.no ?? ''} · ${zaman(aralik.S)} – ${zaman(aralik.C)} · ${g ? r.alt : e ? durumYazisi(e) : ''}${sayim ? ` · ${String(sayim.biten)}/${String(sayim.toplam)} adım bitti` : ''}${g && sipAgac ? ' · basınca özeti açılır' : o.kademeIn ? ` · basınca ${g ? 'emirlerine' : 'adımlarına'} iner` : ''}`;
     return (
       <Fragment key={`kademe-${id}`}>
         <button
           type="button" className="tc-pyq-is tc-pyq-kademe" data-kademe={tur} data-kademe-id={id} data-d={r.durum ?? 'iyi'} data-etiket={etiket} data-etiket-sol={alan.sol > 0 ? '' : undefined} title={ad} aria-label={ad}
-          data-secili={!g && secEmir === id ? '' : undefined} aria-current={!g && secEmir === id ? true : undefined} data-sonuk={g ? (g.emirler.some((y) => uyar(y.id)) ? undefined : '') : uyar(id) ? undefined : ''}
+          data-secili={(g ? sipAgac?.secili : secEmir) === id ? '' : undefined} aria-current={(g ? sipAgac?.secili : secEmir) === id ? true : undefined} data-sonuk={g ? (g.emirler.some((y) => uyar(y.id)) ? undefined : '') : uyar(id) ? undefined : ''}
           ref={(el) => { yerYaz(el, x, w); el?.style.setProperty('--serit', '0'); etiketAlaniYaz(el, alan); }}
-          onClick={() => { if (!tasinan) o.kademeIn?.(tur, id, aralik.S, aralik.C); }}
+          onClick={() => { if (tasinan) return; if (g && sipAgac) sipAgac.sec(g.kok); else o.kademeIn?.(tur, id, aralik.S, aralik.C); }}
         >
           <b><KisaNo no={g ? g.no : e?.no ?? r.kimlik} /></b><span>{ek}</span>
           {sayim && sayim.biten > 0 && <i className="tc-pyq-ilerleme" ref={(el) => { el?.style.setProperty('--oran', String(sayim.biten / sayim.toplam)); }} />}
@@ -1327,7 +1338,9 @@ export function Tahta(o: TahtaOzellikleri) {
     const g = r.siparis, oz = r.spOzet;
     if (!g || !oz) return null;
     switch (id) {
-      case 'emir': return o.kademeIn && oz.aralik
+      case 'emir': return sipAgac
+        ? <button type="button" className="tc-pyq-agac-ac" data-siparis={g.kok} aria-expanded={r.acik} aria-label={`Sipariş ${g.no}: ${r.acik ? 'emirlerini gizle' : 'emirlerini aç'}`} title={`Sipariş ${g.no} · ${r.alt} · ${r.acik ? 'emirleri gizle' : 'emirleri göster'}`} onClick={() => { sipAgac.ac(g.kok); }}><Simge ad="chev-right" boyut="k" /><b><KisaNo no={g.no} /></b></button>
+        : o.kademeIn && oz.aralik
         ? <button type="button" className="tc-pyq-agac-ac" data-siparis={g.kok} aria-label={`Sipariş ${g.no}: emirlerine in`} title={`Sipariş ${g.no} · ${r.alt} · emirlerine iner`} onClick={() => { if (oz.aralik) o.kademeIn?.('siparis', g.kok, oz.aralik.S, oz.aralik.C); }}><Simge ad="zin" boyut="k" /><b><KisaNo no={g.no} /></b></button>
         : <b title={g.no}><KisaNo no={g.no} /></b>;
       case 'urun': return <span title={r.alt}>{r.alt}</span>;
@@ -1492,15 +1505,15 @@ export function Tahta(o: TahtaOzellikleri) {
   };
   const tabloSatiri = (r: Satir): ReactNode => {
     if (!tablo) return null;
-    const emirSatiri = goz === 'S' && r.emirKaydi !== undefined && !r.adim && !r.ara && !r.notlar;
+    const emirSatiri = goz === 'S' && r.emirKaydi !== undefined && !r.adim && !r.ara && !r.notlar, sipSatiri = sipAgac !== null && r.siparis !== undefined;
     const adimSatiri = goz === 'S' && r.adim === true && r.emirKaydi !== undefined && r.isler.length > 0 && !r.ara && !r.notlar;
     const adimSecili = adimSatiri && secIs === adimKimligi(r.isler[0]!);
     return (
       <>
         <div
-          className="tc-pyq-tablo-satir" role="row" id={satirNo.has(r.kimlik) ? `${tabloKimligi}-${String(satirNo.get(r.kimlik))}` : undefined} data-secilebilir={emirSatiri || adimSatiri ? '' : undefined} data-adim-satiri={adimSatiri ? r.isler[0]!.id : undefined}
+          className="tc-pyq-tablo-satir" role="row" id={satirNo.has(r.kimlik) ? `${tabloKimligi}-${String(satirNo.get(r.kimlik))}` : undefined} data-secilebilir={emirSatiri || adimSatiri || sipSatiri ? '' : undefined} data-adim-satiri={adimSatiri ? r.isler[0]!.id : undefined}
           aria-selected={adimSatiri ? adimSecili : undefined} tabIndex={adimSatiri ? 0 : undefined} title={adimSatiri ? 'Adımı Gantt\'ta göster' : undefined}
-          onClick={emirSatiri ? (ev) => { if (!(ev.target as Element).closest('button')) satirSec(r.emirKaydi!); } : adimSatiri ? (ev) => { if (!(ev.target as Element).closest('button')) adimSatiriSec(r); } : undefined}
+          onClick={sipSatiri ? (ev) => { if (!tasinan && !(ev.target as Element).closest('button')) sipAgac.sec(r.siparis!.kok); } : emirSatiri ? (ev) => { if (!(ev.target as Element).closest('button')) satirSec(r.emirKaydi!); } : adimSatiri ? (ev) => { if (!(ev.target as Element).closest('button')) adimSatiriSec(r); } : undefined}
           onKeyDown={adimSatiri ? (ev) => { if (ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); adimSatiriSec(r); } } : undefined}
         >
           {r.notlar ? null : kolonlar.map((k) => (
@@ -1553,7 +1566,7 @@ export function Tahta(o: TahtaOzellikleri) {
       <div className="tc-pyq-ic" ref={(el) => { ic.current = el; el?.style.setProperty('--en', `${String(en)}px`); el?.style.setProperty('--gun', `${String(24 * px)}px`); }}>
         {/* Tablo rolü satırlara aria-owns ile bağlı ayrı öğededir: Gantt düğmeleri ve sütun ayracı aynı satırlarda durur, role=table içinde
             satır ya da hücre olmayan çocuk olarak sayılırdı (axe aria-required-children). */}
-        {tabloKipi && <div className="tc-pyq-tablo-sahip" role="table" aria-label={goz === 'T' ? 'Tezgâhlar' : 'Emirler'} ref={tabloSahibi} />}
+        {tabloKipi && <div className="tc-pyq-tablo-sahip" role="table" aria-label={goz === 'T' ? 'Tezgâhlar' : sipAgac ? 'Siparişler' : 'Emirler'} ref={tabloSahibi} />}
         {eksen}
         {plansiz.length > 0 && (
           <div className="tc-pyq-satir tc-pyq-tepsi">
@@ -1584,7 +1597,8 @@ export function Tahta(o: TahtaOzellikleri) {
             className="tc-pyq-satir" key={r.kimlik} data-satir={r.kimlik} data-d={r.durum} data-seritli={!tekSeritli(r) && (yerlesim.satir.get(r.kimlik) ?? 1) > 1 ? '' : undefined}
             data-pay-satir={r.payAlt ? r.isler[0]?.id : undefined} data-birles-aday={r.payAlt && birlesAdaylari.has(r.isler[0]?.id ?? '') ? '' : undefined} data-birles-hedef={r.payAlt && r.isler[0] !== undefined && (birles?.hedef ?? birlesOnay?.hedef) === r.isler[0].id ? '' : undefined}
             data-agac-adim={r.adim ? '' : undefined} data-agac-not={r.notlar ? '' : undefined} data-agac-ara={r.ara ? '' : undefined} data-grup={r.grup ? r.grup.ad : undefined}
-            data-secili={tabloKipi && goz === 'S' && r.emirKaydi !== undefined && !r.adim && !r.ara && !r.notlar && secEmir === r.kimlik ? '' : undefined}
+            data-secili={tabloKipi && goz === 'S' && (r.siparis ? sipAgac?.secili === r.siparis.kok : r.emirKaydi !== undefined && !r.adim && !r.ara && !r.notlar && secEmir === r.kimlik) ? '' : undefined}
+            data-sip-alt={sipAgac && !r.siparis ? '' : undefined}
             ref={(el) => { el?.style.setProperty('--seritler', String(tekSeritli(r) ? 1 : yerlesim.satir.get(r.kimlik) ?? 1)); }}
             data-aday={adaySatirlari ? (adaySatirlari.has(r.kimlik) ? 'evet' : 'hayir') : undefined} data-kisit={kisitlar?.get(r.kimlik)?.tur}
           >
