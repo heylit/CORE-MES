@@ -89,6 +89,21 @@ describe('prototip kenar durumları', () => {
   });
 });
 
+describe('Müşteri parça no tek addır', () => {
+  test.each(['Müşteri parça no', 'Müşteri ürün kodu', 'Müşteri kodu'])('Excel başlığı "%s" iki türde de okunur', (baslik) => {
+    const m = cekirdek(baglam());
+    for (const sayfa of ['Mamul', 'Yarı mamul']) {
+      expect(m.xlSatirlariOku({ [sayfa]: [['Malzeme kodu', baslik], ['ORN-1', 'ORN-MPN-1']] }).map((s) => s.r['g.musteri']), sayfa).toEqual(['ORN-MPN-1']);
+    }
+  });
+  test('stok kartına giden açıklama "Müşteri kodu" diye kalır', () => {
+    const b = baglam();
+    for (const tur of ['mamul', 'yarimamul']) {
+      expect(cekirdek(b).aciklamaHam({ ...newDraft(b), tur, g: { ad: 'ORN', musteri: 'ORN-MPN-1' } } as never)[2], tur).toBe('Müşteri kodu ORN-MPN-1');
+    }
+  });
+});
+
 describe('5430: yeni hammaddenin stok birimi', () => {
   test('çubuk, levha, profil ve blok adetle açılır; tel metre, granül torba kalır; seçilen birim korunur', () => {
     const b = baglam();

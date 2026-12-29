@@ -219,7 +219,7 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
   await ac('/malzemeler');
   const k = page.locator(kap);
   await expect(k.locator('tbody tr[data-satir]').first()).toBeVisible();
-  for (const ad of ['Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Kalite', 'Sınıf', 'Form', 'Ölçü']) {
+  for (const ad of ['Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri parça no', 'ERP kodu', 'Kalite', 'Sınıf', 'Form', 'Ölçü']) {
     await expect(page.locator(baslik(ad)), ad).toHaveCount(1);
   }
   // Hücredeki metin parçalarının satır üstleri sayılır: tek satırda hepsi aynı satırdadır.

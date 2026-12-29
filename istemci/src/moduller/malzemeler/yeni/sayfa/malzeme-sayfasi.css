@@ -86,6 +86,11 @@
 .tc-ms-liste .tc-git { padding-inline: 0; }
 .tc-ms-rozetler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; }
 .tc-ms-okunamadi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ms-urun-kimligi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--b-2) var(--b-4); margin: 0; }
+.tc-ms-urun-kimligi > div { min-width: 0; }
+.tc-ms-urun-kimligi dt { font-size: var(--yazi-xs); color: var(--muted); }
+.tc-ms-urun-kimligi dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tc-ms-urun-kimligi dd[data-bos] { font-weight: 400; color: var(--muted); }
 .tc-ms-eksik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-ms-cizim { justify-self: start; }
 

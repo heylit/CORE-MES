@@ -46,7 +46,7 @@ import { useKatalogLogoAramasi } from './LogoAramasi.tsx';
 import { LOGO_ARAMA_EN_AZ } from '../../logo-secim.ts';
 import {
   dogrusalAgirlik, erpKodu, formMetni, grupSayilari, grupYolu, gruplamaMi, kaliteMetni, kategoriAdi, KATEGORISIZ, musteriKodu, resimNo,
-  resimRevizyonu, tabloSirasi, turAdi, turKisa, turOf,
+  resimRevizyonu, tabloSirasi, turAdi, turKisa, turOf, yerlilikMetni,
 } from './kategori.ts';
 import { TurKunyesi, TurluKod } from '../ortak/TurKunyesi.tsx';
 import './katalog.css';
@@ -101,7 +101,8 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'durum', baslik: 'Durum' },
   { anahtar: 'resim', baslik: 'Teknik resim' },
   { anahtar: 'rev', baslik: 'Revizyon' },
-  { anahtar: 'musteri', baslik: 'Müşteri kodu' },
+  { anahtar: 'musteri', baslik: 'Müşteri parça no' },
+  { anahtar: 'yerlilik', baslik: 'Yerlilik' },
   { anahtar: 'erp', baslik: 'ERP kodu' },
   { anahtar: 'birim', baslik: 'Stok birimi' },
   { anahtar: 'agirlik', baslik: 'Birim ağırlık' },
@@ -186,7 +187,8 @@ function sutunlar(
     },
     metinSutunu('resim', 'Teknik resim', resimNo, true),
     metinSutunu('rev', 'Revizyon', resimRevizyonu, true),
-    metinSutunu('musteri', 'Müşteri kodu', musteriKodu, true),
+    metinSutunu('musteri', 'Müşteri parça no', musteriKodu, true),
+    { ...metinSutunu('yerlilik', 'Yerlilik', yerlilikMetni), hizala: 'sag', kirilmaz: true, kes: false },
     metinSutunu('erp', 'ERP kodu', erpKodu, true),
     // 3839: tür ve aile kendi sütunlarında (aile: hammaddede aile, sarf, demirbaş ve hizmette kategori, yarı mamulde parça tipi).
     {
