@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { MusteriMallariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KiminMalzemesiCevabi, MusteriMallariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 5459: bütün miktarı müşterinin olan malzeme. Cevaplar sentetiktir, kayda basılmaz; kuralın kendisi sunucu testlerinde ölçülür.
@@ -74,7 +74,7 @@ test.describe('stok', () => {
   test('malzemede müşterinin malı olduğu yazar ve çıkışta "Müşteriye iade" seçilir; öteki malzemede ikisi de yoktur', async ({ page, ac, ag }, bilgi) => {
     const { satirlar } = await (await page.request.get(`${ADRES}/api/stok/malzemeler`)).json() as { satirlar: { malzemeId: number; toplam: string }[] };
     const [mal, oteki] = satirlar.filter((s) => Number(s.toplam) > 0);
-    const cevap: MusteriMallariCevabi = { mallar: [{ malzemeId: mal!.malzemeId, musteri: UZUN_AD }] };
+    const cevap: MusteriMallariCevabi = { mallar: [{ malzemeId: mal!.malzemeId, musteri: UZUN_AD }], partiler: [] };
     await page.route((u) => u.pathname === '/api/stok/musteri-mallari', (r) => r.fulfill({ json: cevap }));
     const nedenler = async (id: number) => {
       await ac(`/stok/malzemeler/${String(id)}`);
@@ -94,6 +94,59 @@ test.describe('stok', () => {
     const q = await nedenler(oteki!.malzemeId);
     await expect(q.getByLabel('Neden').getByRole('option', { name: 'Müşteriye iade' })).toHaveCount(0);
     await expect(page.getByText(/^Müşterinin malı/)).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar).toEqual([]);
+  });
+});
+
+test.describe('birlikte seçilen kart', () => {
+  test.use({ hesap: 'ornek.depo' });
+  const stoktaki = async (page: Page) => {
+    const { satirlar } = await (await page.request.get(`${ADRES}/api/stok/malzemeler`)).json() as { satirlar: { malzemeId: number; toplam: string }[] };
+    return satirlar.find((s) => Number(s.toplam) > 0)!.malzemeId;
+  };
+  test('mal kabulde malzemenin kimin olduğu sorulur, seçilen gönderilir', async ({ page, ac }, bilgi) => {
+    const malzemeId = await stoktaki(page);
+    const kimin: KiminMalzemesiCevabi = { sorulanlar: [{ malzemeId, musteri: { id: 9071, ad: UZUN_AD } }] };
+    await page.route((u) => u.pathname === '/api/stok/kimin-malzemesi', (r) => r.fulfill({ json: kimin }));
+    await page.route((u) => u.pathname.startsWith('/api/stok/mal-kabul-taslagi'), (r) => r.fulfill({ json: r.request().method() === 'GET' ? { taslak: null } : { surum: 1, guncellendi: '2026-12-29T09:45:00+03:00' } }));
+    const govdeler: { sahipFirmaId?: number | null }[] = [];
+    await page.route((u) => u.pathname === '/api/stok/mal-kabul', async (r) => {
+      govdeler.push(r.request().postDataJSON() as (typeof govdeler)[number]);
+      await r.fulfill({ status: 422, json: { hata: { kod: 'gecersiz', mesaj: 'ORN ret' } } });
+    });
+    await ac('/stok/mal-kabul');
+    const form = page.locator('form.tc-stok-mk-form');
+    await form.getByLabel('Tür', { exact: true }).selectOption('diger');
+    await form.getByLabel('Malzeme', { exact: true }).fill(String(malzemeId));
+    await form.getByLabel(/^Sayılan miktar/).fill('5');
+    const soru = page.getByRole('group', { name: 'Kimin malzemesi?' });
+    await expect(soru.getByRole('radio', { name: UZUN_AD })).toBeChecked();
+    await soru.scrollIntoViewIfNeeded();
+    await sigar(page);
+    // Uzun müşteri adı kutusunda kalır, seçenek parmakla seçilecek boydadır.
+    expect(await soru.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    for (const k of await soru.locator('label').all()) expect((await k.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await page.screenshot({ path: bilgi.outputPath('kimin.png') });
+    await soru.getByText('Bizim', { exact: true }).click();
+    await page.getByRole('button', { name: 'Kabul et', exact: true }).filter({ visible: true }).last().click();
+    await expect.poll(() => govdeler.map((g) => g.sahipFirmaId)).toEqual([null]);
+  });
+  test('malzemede bizim ve müşterinin miktarı ayrı yazar, sahibi satırda görünür', async ({ page, ac, ag }, bilgi) => {
+    const malzemeId = await stoktaki(page);
+    await page.route((u) => u.pathname === `/api/stok/malzemeler/${String(malzemeId)}`, async (r) => {
+      const c = await (await r.fetch()).json() as { bakiyeler: { id: number; miktar: string }[] };
+      const ilk = c.bakiyeler[0]!;
+      await r.fulfill({ json: { ...c, bakiyeler: [{ ...ilk, miktar: '40.000', partiId: null, partiEtiketi: null }, { ...ilk, id: 990001, miktar: '60.000', partiId: 990001, partiEtiketi: 'ORN-L-9' }] } });
+    });
+    const cevap: MusteriMallariCevabi = { mallar: [], partiler: [{ partiId: 990001, malzemeId, musteri: UZUN_AD }] };
+    await page.route((u) => u.pathname === '/api/stok/musteri-mallari', (r) => r.fulfill({ json: cevap }));
+    await ac(`/stok/malzemeler/${String(malzemeId)}`);
+    await expect(page.getByText(new RegExp(`Bizim 40.*${UZUN_AD} 60`)).first()).toBeVisible();
+    await sigar(page);
+    await page.screenshot({ path: bilgi.outputPath('ayrinti.png'), fullPage: true });
+    await page.getByText('ORN-L-9').filter({ visible: true }).first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: bilgi.outputPath('satirlar.png') });
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });

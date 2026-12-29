@@ -10,7 +10,7 @@ import { birimliMiktar, DURUM_ETIKETI, MALZEME_TURU, miktarGirdisi, miktarMetni,
 import { HareketTablosu } from './Hareketler.tsx';
 import { useKonumSecenekleri } from './MalKabul.tsx';
 import { EmirBagi, hataMetni, KaliteRozeti, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
-import { elleNedenler, MusteriMali, nedenGovdesi, useMusteriMallari, type ElleNeden } from './MusteriMali.tsx';
+import { elleNedenler, MusteriMali, kiminSutunu, nedenGovdesi, sahiplikKirilimi, useMalinSahibi, type ElleNeden } from './MusteriMali.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
@@ -134,7 +134,7 @@ function RezerveKaldirFormu({ malzemeId, r, kapat }: { malzemeId: number; r: Rez
 export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void }) {
   const [miktar, setMiktar] = useState('');
   const kalite = b.kaliteDurumu ?? 'serbest';
-  const iade = useMusteriMallari().has(b.malzemeId);
+  const iade = useMalinSahibi()(b) !== null;
   // Reddedilen parça stoktan yalnız fire ile düşer; hâlli olanın başka çıkışı yoktur.
   const nedenler = kalite === 'red' ? elleNedenler(false).filter((n) => n.deger === 'fire') : elleNedenler(iade);
   const [neden, setNeden] = useState<ElleNeden>(kalite === 'red' ? 'fire' : 'uretime_sarf');
@@ -147,7 +147,7 @@ export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void })
         ...(kalite === 'serbest' ? {} : { kaliteDurumu: kalite, statuId: b.statuId }),
       })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
-        <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.{kalite === 'red' ? ' Red parça, yalnız fire ile çıkar.' : ''}</p>
+        <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.{kalite === 'red' ? ' Red parça, yalnız fire ile çıkar.' : ''} <MusteriMali {...b} /></p>
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
         <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} ipucu="Sarf emre bağlanır; otomatik düşüm üretim kaydı gelince açılır." />}
@@ -275,6 +275,7 @@ export function MalzemeAyrinti() {
     const p = statuParcalari(statuId);
     return <span className="tc-stok-statu"><strong>{p.ana}</strong>{p.alt !== null && <small>{p.alt}</small>}</span>;
   };
+  const sahibi = useMalinSahibi();
   const m = useQuery({ queryKey: anahtarlar.ayrinti('malzeme', id), queryFn: () => api.get<MalzemeAyrintiCevabi>(`/stok/malzemeler/${id}`) });
   const oneriMetni = miktarGirdisi(oneriMiktari);
   const oneri = useQuery({
@@ -285,6 +286,8 @@ export function MalzemeAyrinti() {
   if (m.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(m.error)} yenile={() => void m.refetch()} />;
   const s = m.data.satir;
   // 3877: toplam kalite kararı bekleyen ve statülü stoğu da sayar; kullanılabilir (serbest) farklıysa yanında yazılır.
+  const kartMusterinin = sahibi({ malzemeId: s.malzemeId }) !== null;
+  const kirilimMetni = kartMusterinin ? null : sahiplikKirilimi(m.data.bakiyeler, sahibi, (x) => birimliMiktar(x, s.birim));
   // Statülü stok çıkışa, taşımaya ve sepete kapalıdır (STK-S3); statülü satırda yalnız "Statü değiştir" vardır (3999 b, 4105 a).
   const serbestBakiyeler = m.data.bakiyeler.filter((b) => b.statuId === null);
   // Rota tanımında açılmış ama stoğu olmayan statü salt okunur satırdır: miktar uydurulmaz, işlem yoktur.
@@ -320,6 +323,7 @@ export function MalzemeAyrinti() {
     // 3877: kalite kararı bekleyen ya da reddedilen statüsüz satırın durumunu Kalite sütunu söyler.
     ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId !== null ? <Rozet>{statuAdi(b.statuId)}</Rozet> : (b.kaliteDurumu ?? 'serbest') === 'serbest' ? STATUSUZ : '—') }] : []),
     { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.partiId === null ? 'Parti bilinmiyor' : <Link to={`/stok?bolum=yapilanlar&partiId=${b.partiId}`}>{b.partiEtiketi}</Link>), csv: (b) => (b.partiId === null ? 'Parti bilinmiyor' : b.partiEtiketi) },
+    ...(kartMusterinin ? [] : kiminSutunu(m.data.bakiyeler, sahibi)),
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
     { anahtar: 'ambalaj', baslik: 'Ambalaj', hucre: (b) => (b.ambalaj ? <span className="tc-stok-ambalaj-hucre"><AmbalajIkonu tur={b.ambalaj.tur} />{`${b.ambalaj.olcu}${b.ambalaj.adet ? ` × ${b.ambalaj.adet}` : ''}`}</span> : '—') },
@@ -341,7 +345,7 @@ export function MalzemeAyrinti() {
   return (
     <section className="tc-stok">
       <SayfaBasi baslik={s.ad ?? `Kart ${s.malzemeId}`}
-        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong>{Number(s.serbest) !== Number(s.toplam) && <> · serbest {birimliMiktar(s.serbest, s.birim)}</>} <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet> <MusteriMali malzemeId={s.malzemeId} /></>}
+        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong>{Number(s.serbest) !== Number(s.toplam) && <> · serbest {birimliMiktar(s.serbest, s.birim)}</>} <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet> <MusteriMali malzemeId={s.malzemeId} />{kirilimMetni !== null && <span className="tc-stok-musteri-mali"> · {kirilimMetni}</span>}</>}
         sag={<>
           {girebilir && (s.tur === 'mamul' || s.tur === 'yarimamul') && <Dugme tur="birincil" onClick={() => setIslem({ tur: 'uretim' })}>Üretimden giriş</Dugme>}
           {sepetYetkisi && <Dugme simge="box" onClick={() => setIslem({ tur: 'sepet' })}>Sepete ekle</Dugme>}
@@ -370,7 +374,7 @@ export function MalzemeAyrinti() {
         {oneri.data?.veriYetersiz && <p className="tc-stok-not">Veri yetersiz: kullanılabilir bakiye yok.</p>}
         {oneri.data && !oneri.data.veriYetersiz && (
           <ul className="tc-stok-oneri">
-            {oneri.data.oneriler.map((o) => <li key={o.bakiyeId}><span className="tc-stok-mono">{o.konumKod}</span> {o.partiEtiketi ?? ''} <strong>{miktarMetni(o.miktar)}</strong></li>)}
+            {oneri.data.oneriler.map((o) => <li key={o.bakiyeId}><span className="tc-stok-mono">{o.konumKod}</span> {o.partiEtiketi ?? ''} <strong>{miktarMetni(o.miktar)}</strong> <MusteriMali malzemeId={id} partiId={o.partiId} /></li>)}
             {!oneri.data.yeterli && <li className="tc-stok-eksi">Yetmiyor: mevcut {miktarMetni(oneri.data.mevcut)}</li>}
           </ul>
         )}
