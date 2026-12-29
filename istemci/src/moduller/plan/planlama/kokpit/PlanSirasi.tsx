@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { Dugme, GitBaglantisi, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { EmirYonu } from '../ayarlar/alanlar.ts';
@@ -556,7 +557,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, suzgecli, zaman, 
           {durum.tur === 'etki' && <EtkiBolumu ad="Sıranın etkisi" e={durum.e} uygula={() => { void uygula(durum.e); }} vazgec={() => { void vazgec(); }} />}
         </div>
       )}
-      {birakIpucu !== null && <p className="tc-pyq-ps-ipucu" role="status">{birakIpucu}</p>}
+      {birakIpucu !== null && createPortal(<p className="tc-pyq-alt-panel tc-pyq-ps-ipucu" role="status">{birakIpucu}</p>, document.body)}
       {!emirTablosu && (
         <PlanSirasiBakis bakis={tercih.bakis} kip={tercih.kip} m={m} sk={sk} satirlar={satirlar} isler={isler} islerEmre={islerEmre} zaman={zaman}
           secim={secim} secKapa={yazabilir ? secKapa : null} planliSiparis={P.length}
