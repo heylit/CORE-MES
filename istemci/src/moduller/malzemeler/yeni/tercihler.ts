@@ -90,8 +90,11 @@ export function gizliDegistir(l: readonly string[], anahtar: string, gizle: bool
   const y = gizle ? [...kalan, anahtar] : kalan;
   return [...y, ...SONRADAN.filter((s) => s.ilkGizli(y) && !y.includes(s.anahtar)).map((s) => isareti(s.anahtar))];
 }
-// Kaydedilmiş sütun sırasında olmayan sütun tablonun sonuna düşer; miktar sütunları kişinin "Elde"yi koyduğu yerin yanında açılır.
-export function miktarlariYerlestir(sira: readonly string[]): readonly string[] {
+// Kaydedilmiş sütun sırasında olmayan sütun tablonun sonuna düşer; miktar sütunları kişinin "Elde"yi,
+// Yerlilik de "Müşteri parça no"yu koyduğu yerin yanında açılır.
+export function sutunlariYerlestir(l: readonly string[]): readonly string[] {
+  const m = l.indexOf('musteri');
+  const sira = m < 0 || l.includes('yerlilik') ? l : [...l.slice(0, m + 1), 'yerlilik', ...l.slice(m + 1)];
   const eksik = ['bosta', 'depoda'].filter((a) => !sira.includes(a));
   const i = Math.max(sira.indexOf('stok'), sira.indexOf('bosta'));
   return !sira.includes('stok') || eksik.length === 0 ? sira : [...sira.slice(0, i + 1), ...eksik, ...sira.slice(i + 1)];
