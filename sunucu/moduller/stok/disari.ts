@@ -968,3 +968,6 @@ export { parcaSahibiAyariDegisti } from './pay-gece.ts';
 // 5415: deponun teslim almadığı bırakmalar; kademeli uyarı kablolamadan okur.
 export type { TeslimBekleyenBirakma } from './servis.ts';
 export const teslimBekleyenBirakmalar = (db: Db): Promise<servis.TeslimBekleyenBirakma[]> => servis.teslimBekleyenBirakmalar(db);
+// 5563 (gölge): tutulan parçayı hangi kaydın tuttuğu. Yazımlar stok işlemini düşürmez; hiçbir sonuç bu kaydı okumaz.
+export { tutmaHareketiniYaz, tutmaKapanisiniYaz, tutmaDonusumunuYaz, dilimleriIsle } from './servis/tutan.ts';
+export type { Hukum as TutanHukmu, TutanTuru } from './tutan-kurallar.ts';
