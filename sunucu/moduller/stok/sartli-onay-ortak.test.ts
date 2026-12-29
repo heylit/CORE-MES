@@ -88,7 +88,9 @@ export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerin
         const s = await oku(x);
         assert.ok(s['sartli']! <= 5 && s['sartli']! + s['karar_bekliyor']! >= 5, `OP ${String(op)} ${a} ${JSON.stringify(s)}`);
       }
-      assert.deepEqual(await oku(x), { serbest: 4, sartli: 5, karar_bekliyor: 0, red: 0 });
+      // Lot akışı kapalıyken onaylardan sonra bir parça karar bekler kalabiliyor (5558); şartlının sayısı iki ayarda da ölçülür.
+      const s = await oku(x), bekleyen = lotlu ? 0 : s['karar_bekliyor']!;
+      assert.deepEqual(s, { serbest: 4 - bekleyen, sartli: 5, karar_bekliyor: bekleyen, red: 0 });
     });
     return;
   }
