@@ -172,7 +172,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     if (fam !== y.fam) {
       const bos = K.newDraft(b);
       y = { ...bos, fam, id: d.id, standart: d.standart };
-      y.com = aileDegisinceTicari(d.com, bos.com);
+      y.com = aileDegisinceTicari(d.com, bos.com, !!d.id);
       y.g = aileDegisinceGenel(d.g, bos.g);
       bildir(`Aile ${b.t.FAMS[fam]?.ad ?? fam} olarak değişti.`);
     }

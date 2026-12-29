@@ -32,7 +32,7 @@ export function Baslangic() {
     let y: Taslak = d;
     if (d.fam !== k) {
       const bos = K.newDraft(b);
-      y = { ...bos, fam: k, id: d.id, standart: d.standart, com: aileDegisinceTicari(d.com, bos.com), g: aileDegisinceGenel(d.g, bos.g) };
+      y = { ...bos, fam: k, id: d.id, standart: d.standart, com: aileDegisinceTicari(d.com, bos.com, !!d.id), g: aileDegisinceGenel(d.g, bos.g) };
       y.cls = Object.keys(b.t.FAMS[k]?.classes ?? {})[0] ?? null;
       if (k === 'diger') y.grade = '__ozel';
     }
