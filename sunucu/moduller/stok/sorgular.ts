@@ -21,6 +21,7 @@ export * from './sorgular/kabul/sorgular.ts';
 export * from './sorgular/karar-izi/sorgular.ts';
 export * from './sorgular/kontrol/sorgular.ts';
 export * from './sorgular/lot-reddi/sorgular.ts';
+export * from './sorgular/lot-sayaclari/sorgular.ts';
 export * from './sorgular/malzeme-fisi/sorgular.ts';
 export * from './sorgular/malzeme/sorgular.ts';
 export * from './sorgular/olcum-ayirmasi/sorgular.ts';

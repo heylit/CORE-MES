@@ -5,7 +5,7 @@ import type { IsStokFarki, IsStokKarsilastirmasi, IsStokNedeni } from '#paylasil
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { aileKayitlari, karsilastirilacakKokler, type AileAdimi, type AileEmri, type AileHatalisi } from '../uretim-emirleri/disari.ts';
-import { adimAsillari, adimToplamlari, aileFarklari, gerekenleriTopla, hesapEngeli, type AileFarki, type StokYeri } from './gece-karsilastirma-kurallar.ts';
+import { adimAsillari, adimToplamlari, aileEngeli, aileFarklari, aileRotasi, gerekenleriTopla, hesapEngeli, type AileFarki, type StokYeri } from './gece-karsilastirma-kurallar.ts';
 import { binde, bindenMetin, parcaliAdim, stoklanirMi } from './kurallar.ts';
 import { adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu, oncekiParcalilar, type AdimBilgisi } from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
@@ -18,22 +18,14 @@ async function aileyiKarsilastir(db: Db, aile: Aile): Promise<AileSonucu> {
   const aciklamalar = [...new Set(aile.hareketler.flatMap((h) => h.aciklamalar ?? []))];
   const kok = emirler.find((e) => e.id === kokId)!, urunId = kok.malzemeNo;
   const sonuc = (neden: IsStokNedeni | null, farklar: AileSonucu['farklar'] = []): AileSonucu => ({ kokId, emirNo: kok.no, urunId, farklar, neden });
-  if (urunId === null) return sonuc('malzemesiz');
-  if (adimlar.some((a) => a.altParca)) return sonuc('alt-parca');
-  if (emirler.some((e) => e.parcaKolu)) return sonuc('carpanli');
-  if (adimlar.some((a) => a.sinirli)) return sonuc('sinirli-sayim');
-  // Dönüş adedi reddedileni de sayar, stok onu ürüne çevirmez; kaçının reddedildiği hareketten adede çevrilemez.
-  if (aile.hareketler.some((h) => h.fasonRed)) return sonuc('fason-red');
+  const kayitEngeli = aileEngeli(aile);
+  if (kayitEngeli !== null || urunId === null) return sonuc(kayitEngeli ?? 'malzemesiz');
   // İptal edilen partinin elle malzemeden yapılmış parçası, malzeme geri alınınca yeniden hammadde sayılır; kaç parça olduğu bilinmez.
   if (emirler.some((e) => e.durum === 'iptal') && aile.hareketler.some((h) => h.elleGeri)) return sonuc('taninmayan-hareket');
   const asillar = adimAsillari(aile);
   const toplamlar = adimToplamlari(adimlar, asillar);
   if (toplamlar === null) return sonuc('adim-yok');
-  // Planı kökün adımı verir; kökten silinmişse kopyası. İşe sonradan eklenen adım da rotadadır, hatalı parçanın adımları değildir.
-  const rotaAdimlari = adimlar.filter((a) => (a.tur === 'rota' || a.tur === 'ek') && asillar.get(a.id)?.opNo === a.opNo && !a.kontrolDisi).sort((a, b) => Number(b.emirId === kokId) - Number(a.emirId === kokId) || a.sira - b.sira);
-  const rota = [...new Map(rotaAdimlari.map((a) => [a.opNo, a] as const).reverse()).values()].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
-  // Bütün parçası hatalı ayrılan işte sonraki adımın öncülü tekrar adımıdır; parça rotada aslından gelir.
-  const onculler = new Map(rota.map((a) => [a.opNo, a.onculler === null ? null : [...new Set(a.onculler.flatMap((id) => asillar.get(id)?.opNo ?? []))].sort((x, y) => x - y)]));
+  const { rota, onculler } = aileRotasi(kokId, adimlar, asillar);
   const bilgiler = await adimBilgileri(db, rota.map((a) => a.id));
   // Ürün, bütün parçası rework'e giden adımın yerine zincirde tekrar adımını gösterir; plan adımın kendi numarasıyla kurulur.
   const emirAdimlari = (emirId: number, b: AdimBilgisi): AdimBilgisi['emirAdimlari'] => rota.flatMap((r) => {
@@ -114,7 +106,7 @@ const OBEK = 25;
 // Sonuç bellektedir: hesap kayıt yazmaz, sunucu yeniden başlayınca ilk tur yeniden hesaplar.
 interface GeceSonucu { gun: string; zaman: string; bakilan: number; farklar: IsStokFarki[]; hesaplanamayanlar: IsStokKarsilastirmasi['hesaplanamayanlar'] }
 let sonuc: GeceSonucu | null = null;
-const ayarAcikMi = async (db: Db): Promise<boolean> => (await sistemAyariOku(db, 'stok.gece-is-karsilastirmasi')) === true;
+export const ayarAcikMi = async (db: Db): Promise<boolean> => (await sistemAyariOku(db, 'stok.gece-is-karsilastirmasi')) === true;
 
 // Bütün turun okumaları tek anlık görüntüdendir ve salt okunurdur (okumaTx). Öbekler arasında sıra bırakılır ki istekler beklemesin.
 export async function geceIsKarsilastirmasi(vt: Pick<Veritabani, 'okumaTx'>, saat = GECE_IS_KARSILASTIRMA_SAATI): Promise<IsBekliyor | undefined> {

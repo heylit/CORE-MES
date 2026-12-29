@@ -1,5 +1,8 @@
+import type { Db } from '#cekirdek/db.ts';
 import { smartesAyariOku } from './ayar.ts';
-import { ONAY_ILETILERI } from './kurallar.ts';
+import { ONAY_ILETILERI, type SayimYazilamamaTuru } from './kurallar.ts';
+import { sayimYazilamamaNedeni as yazilamamaNedeni } from './servis.ts';
+import { yazilamayanSayimlar } from './sorgular.ts';
 
 // SmartES hesapları (kart 3174): CORE'un makine OEE'sini kablolama bağlar (OEE modülü aynı kattadır).
 export { coreOeeCozucusuKaydet, rotaAdimCozucusuKaydet, rotaSureCozucusuKaydet, smartesEmriAciciKaydet } from './servis.ts';
@@ -38,6 +41,12 @@ export type { CoreOeeCozucusu } from './servis.ts';
 // Güvenlik Merkezi ayar denetimi (2164) yalnız bağlantının açık olup olmadığını okur; adres modülden çıkmaz.
 export function smartesBaglantisiAcikMi(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return smartesAyariOku(env) !== null;
+}
+
+// 5522: bugün yazılamamış sayımların adımı ve neden türü (kablolama stokun gece sayaçlarına bağlar); bağlantı kapalıysa null.
+export async function yazilamayanSayimNedenleri(db: Db): Promise<{ isEmriId: number; neden: SayimYazilamamaTuru }[] | null> {
+  if (!smartesBaglantisiAcikMi()) return null;
+  return (await yazilamayanSayimlar(db, null)).map((x) => ({ isEmriId: x.isEmriId, neden: yazilamamaNedeni(x.bekleme, x.hata) }));
 }
 
 // Tezgah bağlantısı denemesi (3373) aynı kodlu makinenin son SmartES değerini yan yana gösterir; yalnız okur.

@@ -329,3 +329,8 @@ export function komutKayitlari(
     [s.yol, JSON.stringify(s.parametre), s.sinir],
   );
 }
+
+// 5522: bir komutun son günlerdeki denetim satırları (yalnız gövde ve son bir günde olup olmadığı).
+export const komutGovdeleri = (db: Db, s: { yol: string; gun: number }): Promise<{ govde: unknown; sonGun: boolean }[]> => db.sorgu(
+  `SELECT d.govde, d.zaman >= now() - interval '1 day' AS "sonGun" FROM denetim_kaydi d
+    WHERE d.yol = $1 AND d.yontem = 'POST' AND d.zaman >= now() - make_interval(days => $2) ORDER BY d.id`, [s.yol, s.gun]);

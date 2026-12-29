@@ -62,6 +62,24 @@ export function adimToplamlari(adimlar: readonly AileAdimi[], asillar: ReadonlyM
   return toplamlar;
 }
 
+// Ailenin sayımından stoğu hesaplanamayan işler; kayıttan görülür.
+export function aileEngeli(d: { kokId: number; emirler: readonly Pick<AileEmri, 'id' | 'malzemeNo' | 'parcaKolu'>[]; adimlar: readonly AileAdimi[]; hareketler: readonly { fasonRed: boolean }[] }): 'malzemesiz' | 'alt-parca' | 'carpanli' | 'sinirli-sayim' | 'fason-red' | null {
+  if (d.emirler.find((e) => e.id === d.kokId)?.malzemeNo == null) return 'malzemesiz';
+  if (d.adimlar.some((a) => a.altParca)) return 'alt-parca';
+  if (d.emirler.some((e) => e.parcaKolu)) return 'carpanli';
+  if (d.adimlar.some((a) => a.sinirli)) return 'sinirli-sayim';
+  // Dönüş adedi reddedileni de sayar, stok onu ürüne çevirmez; kaçının reddedildiği hareketten adede çevrilemez.
+  return d.hareketler.some((h) => h.fasonRed) ? 'fason-red' : null;
+}
+// Planı kökün adımı verir; kökten silinmişse kopyası. İşe sonradan eklenen adım da rotadadır, hatalı parçanın adımları değildir.
+export function aileRotasi(kokId: number, adimlar: readonly AileAdimi[], asillar: ReadonlyMap<number, AdimAsli>): { rota: AileAdimi[]; onculler: Map<number, number[] | null> } {
+  const rotaAdimlari = adimlar.filter((a) => (a.tur === 'rota' || a.tur === 'ek') && asillar.get(a.id)?.opNo === a.opNo && !a.kontrolDisi).sort((a, b) => Number(b.emirId === kokId) - Number(a.emirId === kokId) || a.sira - b.sira);
+  const rota = [...new Map(rotaAdimlari.map((a) => [a.opNo, a] as const).reverse()).values()].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  // Bütün parçası hatalı ayrılan işte sonraki adımın öncülü tekrar adımıdır; parça rotada aslından gelir.
+  const onculler = new Map(rota.map((a) => [a.opNo, a.onculler === null ? null : [...new Set(a.onculler.flatMap((id) => asillar.get(id)?.opNo ?? []))].sort((x, y) => x - y)]));
+  return { rota, onculler };
+}
+
 // x'e pay eklenir, işareti değişmeden sıfırda durur.
 const sifirdan = (x: bigint, pay: bigint): bigint => (x < 0n ? (x + pay < 0n ? (pay > 0n ? x + pay : x) : 0n) : pay < 0n ? (x + pay > 0n ? x + pay : 0n) : x);
 const mutlak = (x: bigint): bigint => (x < 0n ? -x : x);

@@ -1946,9 +1946,12 @@ export {
   type AileAdimi,
   type AileEmri,
   type AileHatalisi,
+  type AileKarari,
+  aileKararlari,
   aileKayitlariGetir as aileKayitlari,
   aileSayimKayitlari,
   type AileSayimKayitlari,
   butunKokler,
   karsilastirilacakKokler,
+  malzemeliAdimlar,
 } from './sorgular/aile/sorgular.ts';

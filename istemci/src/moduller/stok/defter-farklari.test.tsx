@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { DefterFarklariCevabi, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi, LotSayilari, ParcaSahibiKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
+import type { DefterFarklariCevabi, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi, LotSayaci, LotSayaclari, LotSayilari, ParcaSahibiKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { ac, json, sunucuKur } from './test-ortak.tsx';
 import { isler } from './IsKutusu.tsx';
@@ -175,5 +175,52 @@ describe('Lot takibi sayıları (5512)', () => {
     goster();
     await screen.findByRole('table', { name: 'Bakiye ve defter farkları' });
     expect(screen.queryByText(/Lot takibi sayıları/)).toBeNull();
+  });
+});
+
+// Lot takibinin kaç kez koptuğu (5522). Sayılar ve iş numaraları uydurmadır.
+describe('Lot takibinin koptuğu yerler (5522)', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  const sayac = (sayi: number, is = sayi): LotSayaci => ({ sayi, is, isler: Array.from({ length: Math.min(is, 20) }, (_, i) => ({ emirId: 900 + i, emirNo: `ORN-LS-${String(i + 1)}` })) });
+  const SAYACLAR: NonNullable<LotSayaclari['sayaclar']> = {
+    bakilan: 1240, gun: 30, biten: 310,
+    lotsuz: { ...sayac(45, 23), nedenler: [{ neden: 'hammadde', is: 18, hareket: 36 }, { neden: 'oteki', is: 5, hareket: 9 }], otekiler: [{ baslik: 'Numune dönüşü', is: 4 }, { baslik: 'Başka açıklama', is: 1 }], otekiCok: true },
+    eksi: { ...sayac(2), enEski: '2026-12-01T08:00:00+03:00' }, yanYana: sayac(1), ustLot: { ...sayac(3, 2), hammadde: 1, islenmis: 2 }, lotSecilen: { ...sayac(12, 5), sonGun: 1, enCokAday: 3 },
+    lotsuzKarar: { ...sayac(0), kararsizLot: 0, kayitsizLot: 0 }, tutansiz: { ...sayac(7), lotsuz: 1, lotlu: 6 }, yazilamayan: { ...sayac(3, 1), nedenler: [{ neden: 'emir-kapali', sayi: 2 }, { neden: 'bilinmeyen-tur', sayi: 1 }] },
+    tutmayan: { ...sayac(2), eksik: 1, fazla: 0, sartliEksik: 1 }, kalan: sayac(6, 4), belirsiz: { ...sayac(1), sartliFazla: 1, sartliDusmus: 0, malzemesiz: 0 }, hesaplanamayan: { ...sayac(2), nedenler: [{ neden: 'alt-parca', is: 2 }] },
+  };
+  const goster = (lotSayaclari: LotSayaclari | null) => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { ...LISTE, lotSayaclari }) }); ac('/stok/defter-farklari'); };
+  const kart = async () => (await screen.findByText(/^Lot takibinin koptuğu yerler/)).closest('section')!;
+
+  it('her sayacı kırılımıyla, işin nedenini ve en çok yirmi iş numarasını gösterir; hata olmadığını ve neyin sayılmadığını söyler', async () => {
+    goster({ zaman: '2026-12-29T02:15:00+03:00', guncel: true, sayaclar: SAYACLAR });
+    const k = await kart();
+    const satir = Object.fromEntries([...k.querySelectorAll('.tc-bilgi-satir')].map((s) => [s.querySelector('dt')!.firstChild!.textContent, [...s.querySelectorAll('dd > span > span')].map((x) => x.textContent)]));
+    expect(satir).toEqual({
+      'Lotsuz yazılan stok hareketi': ['Hareket: 45', 'İş: 23'], 'Eksiye düşmüş lot': ['Satır: 2', expect.stringMatching(/^En eskisi: 01\.12\.2026/)], 'Aynı yerde hem artı hem eksi': ['Yer: 1'],
+      'Bölünen işte üst işin lotunda duran': ['Satır: 3', 'Hammadde: 1', 'İşlenmiş parça: 2'], 'Lotu programın seçtiği sayım': ['Sayım: 12', 'Son bir günde: 1', 'Arasından seçilen en çok lot: 3'],
+      'Lota yazılmamış kalite kararı': ['Karar verilmiş, lot bekliyor: 0', 'Lot hatalı kaydına bağlı değil: 0'], 'Karar bekleyen ya da reddedilen, kaydı lota bağlı olmayan': ['Satır: 7', 'Lotsuz: 1', 'Lotlu: 6'],
+      'SmartES’ten yazılamamış sayım': ['Bekleyen: 3', 'İş kapalı: 2', 'Başka neden: 1'], 'Ürün stoğu sayımla tutmayan biten iş': ['İş: 2', 'Eksik giren: 1', 'Fazla giren: 0', 'Şartlısı serbest giren: 1'],
+      'Biten işte sayılmadan kalan parça': ['Adet: 6', 'İş: 4'], 'Şartlı adedi tutmayan, hata denemeyen iş': ['Şartlısı fazla: 1', 'Sonradan hurda ya da eksik sayılmış olabilir: 0', 'Karar, malzeme girmeden verilmiş: 0'],
+      'Ürün hesabı yapılamayan biten iş': ['Alt parçalı iş: 2'],
+    });
+    for (const m of [/1\.240 işe bakıldı/, /Her sayı hata değildir/, /reddedilen girişler burada sayılmaz/, 'Hammadde depodan lotsuz verilmiş: 18 iş, 36 hareket', 'Numune dönüşü 4, Başka açıklama 1. Payı yüksek: önce bunlar ayıklanmalı.', 'İşler (23 işin ilk 20 tanesi)']) expect(within(k).getByText(m)).toBeTruthy();
+    expect(within(k).getAllByRole('link', { name: 'ORN-LS-1', hidden: true })[0]!.getAttribute('href')).toBe('/uretim-emirleri/900');
+    expect(within(k).queryByRole('button')).toBeNull();
+  });
+  it('SmartES bağlantısı kapalıysa sıfır değil kapalı yazar; eski hesap eski olduğunu söyler', async () => {
+    goster({ zaman: '2026-12-28T02:15:00+03:00', guncel: false, sayaclar: { ...SAYACLAR, yazilamayan: null } });
+    const k = await kart();
+    expect(within(k).getByText('SmartES kapalı')).toBeTruthy();
+    expect(within(k).getByText('Son gecenin hesabı yapılamadı, sayılar eski')).toBeTruthy();
+  });
+  it.each([
+    ['ayar kapalıyken', null, 'Gece karşılaştırması kapalı, sayılmadı.'],
+    ['hesap yapılmadıysa', { zaman: null, guncel: false, sayaclar: null }, "Henüz hesaplanmadı. Her gece 02:00'den sonra hesaplanır."],
+  ])('%s sıfır yazmaz', async (_ad, kayit, metin) => {
+    goster(kayit);
+    const k = await kart();
+    expect(within(k).getByText(metin)).toBeTruthy();
+    expect(k.textContent).not.toMatch(/: 0/);
   });
 });
