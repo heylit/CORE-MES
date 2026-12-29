@@ -1,7 +1,7 @@
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
-import { donusumEslestir, type DonusenCikis, type DonusumGirisi, hareketiIsle, kapanisiIsle, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru } from '../tutan-kurallar.ts';
+import { donusumEslestir, type DonusenCikis, type DonusumGirisi, hareketiIsle, kapanisiIsle, yerToplamlari, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru } from '../tutan-kurallar.ts';
 // Bakiye sorguları bu dosyayı çağırmaz; modülün sorgu girişinden alınsaydı döngü olurdu (pay.ts ile aynı neden).
 import * as sorgular from '../sorgular/tutan/sorgular.ts';
 
@@ -29,8 +29,8 @@ export const sayimDonusumleriniYaz = (db: Db, cikislar: readonly DonusenCikis[],
   return golgede(db, async () => { for (const d of satirlar) await sorgular.donusumYaz(db, { cikisHareketId: d.cikisHareketId, girisHareketId: d.girisHareketId, miktar: bindenMetin(d.miktar) }); });
 };
 
-export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; gecKalanTasima: number }
-const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0 };
+export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; gecKalanTasima: number; bakiyeyiAsan: number }
+const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0 };
 
 // Malzemenin işlenmemiş hareketlerini ve kapanışlarını dilimlere uygular. Bakiye kilitlemez; aynı malzemeyi başka işlem işliyorsa bu tur atlanır.
 // Kapanış, yazıldığı andaki son hareketten sonra işlenir: sonuç, işlemenin ne sıklıkta koştuğuna bağlı kalmaz.
@@ -42,8 +42,10 @@ export async function dilimleriIsle(db: Db, malzemeId: number, yolda: ReadonlySe
     if (yolda.has(kaynak)) continue;
     if ((await dilimleriIsle(db, kaynak, new Set([...yolda, malzemeId]))).atlandi) return { ...BOS, atlandi: true };
   }
-  const ilk = await sorgular.baslangic(db, malzemeId);
-  if (ilk === null) return BOS;
+  const yerNo = (y: { konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string }): string => `${String(y.konumId)}/${String(y.partiId)}/${String(y.statuId)}/${y.kaliteDurumu}`;
+  const bakiyeOku = async (): Promise<Map<string, bigint>> => new Map((await sorgular.yerBakiyeleri(db, malzemeId)).map((b) => [yerNo(b), binde(b.miktar)]));
+  const onceki = await bakiyeOku();
+  const ilk = await sorgular.baslangic(db, malzemeId) ?? Number.MAX_SAFE_INTEGER;
   // Kayıt başladıktan sonra öğrenilen daha eski hareket bugünkü dilimlere uygulanmaz: işlenmiş sayılır, o günlerden taşınan tutma "bilinmiyor" açılır.
   const eskiBaslangic = await sorgular.ilkIslenen(db, malzemeId);
   const hepsi = await sorgular.islenmemisHareketler(db, malzemeId, ilk);
@@ -53,6 +55,7 @@ export async function dilimleriIsle(db: Db, malzemeId: number, yolda: ReadonlySe
   const cikisDonusumleri = await sorgular.donusumler(db, idler);
   const gelenler = (await sorgular.bekleyenTasinanlar(db, malzemeId)).map((g) => ({ ...g, gec: g.gec || (eskiBaslangic !== null && g.girisHareketId < eskiBaslangic) }));
   const eski = await sorgular.dilimler(db, malzemeId);
+  if (ilk === Number.MAX_SAFE_INTEGER && eski.length === 0) return BOS;
   const olusma = new Map(eski.map((d) => [d.id, d.olusma]));
   let dilimler: Dilim[] = eski.map((d) => ({
     no: d.id, yer: { malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId, kaliteDurumu: d.kaliteDurumu }, miktar: binde(d.miktar), isEmriId: d.isEmriId,
@@ -112,6 +115,15 @@ export async function dilimleriIsle(db: Db, malzemeId: number, yolda: ReadonlySe
     }
   }
   await sorgular.islendiYaz(db, malzemeId, idler, kapanislar.map((k) => k.id));
+  // Bir yerdeki dilimlerin toplamı o yerin bakiyesini aşamaz; aşıyorsa kayıt deftere uymuyordur (yutulan olay, silinen hareket), o yerin dilimleri
+  // "bilinmiyor" olur. Bakiye hareketlerden önce ve sonra okunur: arada değişen yer bu tur sınanmaz, yoksa arada biten işlem sahte fark verirdi.
+  const sonraki = await bakiyeOku();
+  for (const t of yerToplamlari(dilimler)) {
+    const no = yerNo(t.yer), b = sonraki.get(no) ?? 0n;
+    if ((onceki.get(no) ?? 0n) !== b || t.miktar <= b) continue;
+    dilimler = dilimler.map((d) => (yerNo(d.yer) === no && !d.bilinmiyor ? { ...d, bilinmiyor: true } : d));
+    ozet.bakiyeyiAsan += 1;
+  }
   // Yaş sırası kimlik sırasıdır: dilimler yaşına göre yazılır, doğuş zamanı korunur.
   await sorgular.dilimleriYaz(db, malzemeId, [...dilimler].sort((a, b) => a.no - b.no).map((d) => ({
     konumId: d.yer.konumId, partiId: d.yer.partiId, statuId: d.yer.statuId, kaliteDurumu: d.yer.kaliteDurumu, miktar: bindenMetin(d.miktar), isEmriId: d.isEmriId, bilinmiyor: d.bilinmiyor, tutanlar: d.tutanlar,

@@ -66,7 +66,7 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
 
   test('tutulan parça hiç olmamış malzemede iş yapılmaz; ilk tutmadan önceki hareket işlenmez', async () => {
     await hareket(10, null, S(konum));
-    assert.deepEqual(await isle(), { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0 });
+    assert.deepEqual(await isle(), { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0 });
     await tut('a', 4, S(konum), R(konum));
     assert.equal((await isle()).hareket, 1);
     assert.deepEqual(await dilimler(), ['red@bir 4 [a:acik]']);
@@ -197,6 +197,16 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
     if (once === 'hammadde') await isle();
     await isle(urun);
     assert.deepEqual(await dilimler(urun), ['red@bir 2 [a:acik]', 'red@iki 1 [u:acik]']);
+  });
+
+  test('dilim toplamı yerin bakiyesini aşarsa o yerin dilimleri bilinmiyor olur (yutulan olay, silinen hareket)', async () => {
+    await hareket(10, null, S(konum));
+    await tut('a', 4, S(konum), R(konum));
+    assert.equal((await isle()).bakiyeyiAsan, 0);
+    // Bırakma olayı yazılamamış gibi: hareket var, olayı yok; dilim serbest yere taşınır. Kırmızı bakiye defter dışı azalırsa dilim tutmaz.
+    await o().sahip.sorgu("UPDATE stok_bakiye SET miktar = 1 WHERE malzeme_id = $1 AND kalite_durumu = 'red'", [kart]);
+    assert.equal((await isle()).bakiyeyiAsan, 1);
+    assert.deepEqual(await dilimler(), ['red@bir 4 ? [a:acik]']);
   });
 
   test('olay yazımı hata verirse stok işlemi sürer', async () => {

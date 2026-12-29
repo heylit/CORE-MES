@@ -97,3 +97,7 @@ export const islenmemisKaynaklar = async (db: Db, malzemeId: number): Promise<nu
   `SELECT DISTINCT c.malzeme_id AS id FROM stok_tutan_donusum x JOIN stok_hareketi g ON g.id = x.giris_hareket_id JOIN stok_hareketi c ON c.id = x.cikis_hareket_id
     WHERE g.malzeme_id = $1 AND c.malzeme_id <> $1 AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = c.id)
     ORDER BY 1`, [malzemeId])).map((x) => x.id);
+// Malzemenin yer yer bakiyesi; dilim toplamı bununla sınanır.
+export const yerBakiyeleri = (db: Db, malzemeId: number): Promise<{ konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string }[]> => db.sorgu(
+  `SELECT konum_id AS "konumId", parti_id::int AS "partiId", statu_id AS "statuId", kalite_durumu AS "kaliteDurumu", sum(miktar)::text AS miktar
+     FROM stok_bakiye WHERE malzeme_id = $1 GROUP BY 1, 2, 3, 4`, [malzemeId]);
