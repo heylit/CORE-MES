@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beklentiTuttuMu, dokun, dugmeAdi, goster, hedefiBul, yaz } from './surucu.ts';
+import { beklentiTuttuMu, dokun, dosyaKoy, dugmeAdi, goster, hedefiBul, panoMetni, sec, yapistir, yaz } from './surucu.ts';
 
 // jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
 beforeEach(() => {
@@ -89,11 +89,95 @@ it('ortaya kaydırılan hedefin solu yapışık sütunun altında kalırsa tablo
   });
   Object.defineProperties(tablo, { scrollWidth: { value: 600 }, clientWidth: { value: 328 }, scrollLeft: { value: 100, writable: true } });
   Element.prototype.scrollIntoView = () => undefined;
-  let ustte: Element | null = tablo.querySelector('b');
-  document.elementFromPoint = () => ustte;
+  // Tablo kayınca sütunun altından çıkar.
+  document.elementFromPoint = () => (tablo.scrollLeft > 71 ? tablo.querySelector('b') : fiyat);
   goster(fiyat);
   expect(tablo.scrollLeft).toBe(71);
-  ustte = fiyat;
   goster(fiyat);
   expect(tablo.scrollLeft).toBe(71);
+});
+
+it('ortada bildirimin altında kalan hedef üst yapışık şeridin hemen altına alınır; açıktaysa yerinde durur', () => {
+  ciz('<header style="position: sticky">Üst</header><button>Kataloğu aç</button><p style="position: fixed">Kaydedildi</p>');
+  const ustSerit = document.querySelector('header')!, dugme = document.querySelector('button')!, bildirim = document.querySelector('p')!;
+  let tepe = 0;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function kutu(this: Element) {
+    return this === ustSerit ? new DOMRect(0, 0, 360, 60) : this === bildirim ? new DOMRect(0, 200, 360, 100) : new DOMRect(0, tepe, 120, 40);
+  });
+  const kaydirmalar: string[] = [];
+  Element.prototype.scrollIntoView = function kaydir(this: HTMLElement, s) {
+    const yer = (s as ScrollIntoViewOptions).block ?? '';
+    kaydirmalar.push(yer);
+    tepe = yer === 'center' ? 230 : parseFloat(this.style.scrollMarginTop) || 0;
+  };
+  document.elementFromPoint = (_x, y) => (y < 60 ? ustSerit : y >= 200 && y < 300 ? bildirim : y >= tepe && y <= tepe + 40 ? dugme : document.body);
+  tepe = 700;
+  Object.defineProperty(window, 'innerHeight', { value: 640, configurable: true });
+  goster(dugme);
+  expect(tepe).toBe(68);
+  expect(dugme.style.scrollMarginTop).toBe('');
+  const kez = kaydirmalar.length;
+  goster(dugme);
+  expect(kaydirmalar).toHaveLength(kez);
+});
+
+it('sayfa kaymıyorsa hedefin üstündeki bildirim çarpısından kapatılır; hata bildirimi kalır', () => {
+  ciz('<button id="hedef">Onayla</button><div class="tc-bildirim"><b>Kaydedildi</b><button class="tc-bildirim-kapat">x</button></div><div class="tc-bildirim tc-bildirim-hata"><b>Olmadı</b><button class="tc-bildirim-kapat">x</button></div>');
+  Element.prototype.scrollIntoView = () => undefined;
+  const kapanan: number[] = [];
+  const kutular = [...document.querySelectorAll('.tc-bildirim')];
+  kutular.forEach((k, i) => { k.querySelector('button')!.addEventListener('click', () => { kapanan.push(i); }); });
+  for (const k of [kutular[1]!, kutular[0]!]) {
+    document.elementFromPoint = () => k.querySelector('b');
+    goster(document.querySelector<HTMLElement>('#hedef')!);
+  }
+  expect(kapanan).toEqual([0]);
+});
+
+it('açılır listeden yazısıyla seçer; ekran değişikliği duyar, beklenti seçili yazıya bakar', () => {
+  ciz('<label>Göz<select><option value="">Göz seçin</option><option value="31">ORN-DEP · ORN-A-01</option></select></label>');
+  const gelen: string[] = [];
+  document.body.addEventListener('change', (o) => { gelen.push((o.target as HTMLSelectElement).value); });
+  expect(beklentiTuttuMu(document, { alan: 'Göz', deger: 'ORN-DEP' })).toBe(false);
+  sec(hedefiBul(document, { alan: 'Göz' })[0] as HTMLSelectElement, 'ORN-DEP');
+  expect(gelen).toEqual(['31']);
+  expect(beklentiTuttuMu(document, { alan: 'Göz', deger: 'ORN-DEP' })).toBe(true);
+});
+
+describe('dosya ekleme ve yapıştırma', () => {
+  // jsdom panoyu ve dosya taşıyıcısını tanımaz.
+  class Tasiyici {
+    readonly files: File[] = [];
+    readonly items = { add: (d: File) => { this.files.push(d); } };
+    private metin = '';
+    setData(_tur: string, m: string) { this.metin = m; }
+    getData() { return this.metin; }
+  }
+  beforeEach(() => {
+    vi.stubGlobal('DataTransfer', Tasiyici);
+    vi.stubGlobal('ClipboardEvent', class extends Event {
+      readonly clipboardData: Tasiyici;
+      constructor(ad: string, o: EventInit & { clipboardData: Tasiyici }) { super(ad, o); this.clipboardData = o.clipboardData; }
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('dosya, dokunulan yerin içindeki girişe adı ve türüyle konur', () => {
+    ciz('<label><span>PDF bırakın</span><input type="file"></label>');
+    const giris = document.querySelector('input')!;
+    Object.defineProperty(giris, 'files', { writable: true, value: [] });
+    const gelen: string[] = [];
+    giris.addEventListener('change', () => { gelen.push(...[...giris.files ?? []].map((d) => `${d.name} ${d.type}`)); });
+    dosyaKoy(document.querySelector('label')!, 'ORN-R-100.pdf');
+    dosyaKoy(document.querySelector('label')!, 'ORN-R-100.step');
+    expect(gelen).toEqual(['ORN-R-100.pdf application/pdf', 'ORN-R-100.step model/step']);
+  });
+
+  it('satırlar Excel kopyası gibi sekme ve satırla yapışır', () => {
+    ciz('<div role="grid"><b>1</b></div>');
+    const gelen: string[] = [];
+    document.body.addEventListener('paste', (o) => { gelen.push((o as ClipboardEvent).clipboardData?.getData('text/plain') ?? ''); });
+    yapistir(document.querySelector('b')!, panoMetni([['Tür', 'Ad'], ['Mamul', 'ORN mil']]));
+    expect(gelen).toEqual(['Tür\tAd\nMamul\tORN mil']);
+  });
 });
