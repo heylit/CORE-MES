@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { MotorYerlesimiCevabi, PlanlanabilirlikCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { MotorYerlesimiCevabi, PlanlanabilirlikCevabi, RotaPlanlanabilirlikCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { AdimGirdisi } from '#paylasilan/sozlesme/rota.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { atolye, dortYerde, YERLESIR, type Vardiya } from './adim-nedenleri-ortak.test.ts';
@@ -136,22 +136,34 @@ describe('adımın kendi nedeni dört yerde aynı (5525)', { timeout: 280_000 },
     await w.sahip().sorgu('INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, CURRENT_DATE, 100)', [gorunen.id, k.id]);
     const gi = await w.istasyon(gizli.id), gt = await w.makine(gi.id);
     const ge = await w.istasyon(gizliAcik.id, true), gk = await w.kisi([ge.id], null), gb = await w.kisi([ge.id], 'baska'), gp = await w.makine((await w.istasyon(gizliAcik.id)).id);
+    const gizliEl: { id: number; ad: string }[] = [];
     const isler = [await w.is({ tur: 'istasyon', id: gi.id }), await w.is({ tur: 'makine', id: gt.id }), await w.is({ tur: 'istasyon', id: ge.id }), await w.is({ tur: 'makine', id: gp.id }), await w.is({ tur: 'istasyon', id: gi.id })];
     await w.suresiz(isler.at(-1)!);
+    // Rotalar okuması: görünen istasyonun takvimsiz tezgâhının yanında görünmeyen aday; görünmeyen istasyonun görünen yerde çalışan kişisi.
+    const bos = await w.merkez(false), bi = await w.istasyon(bos.id); await w.makine(bi.id);
+    await w.is({ tur: 'istasyon', id: bi.id }, { adaylar: [{ kaynak: { tur: 'istasyon', id: gi.id }, ayarSuresiDk: 0, birimSureDk: 2 }] });
+    const gorunenEl = await w.istasyon(acik.id, true);
+    for (const v of ['baska', null] as const) {
+      const g = await w.istasyon(gizliAcik.id, true), x = await w.kisi([g.id], v);
+      await w.sahip().sorgu('INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, CURRENT_DATE, 100)', [gorunenEl.id, x.id]);
+      await w.is({ tur: 'istasyon', id: g.id }); gizliEl.push(g);
+    }
     await w.sahip().sorgu('UPDATE makine SET aktif = false WHERE id = $1', [gp.id]);
     const benim = await w.is({ tur: 'istasyon', id: gorunen.id });
     const planlama2 = await w.id("SELECT id FROM kisi WHERE ad = 'Deneme planlama2'");
-    await w.sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [planlama2, acik.id]);
+    for (const m of [acik, bos]) await w.sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [planlama2, m.id]);
     try {
       const n = await w.oku(o.c.planlama2);
       const YETKI = { kod: 'yetki-disi', metin: 'Adımın kaynakları görebildiğiniz kaynaklar dışında.', hedef: null };
       for (const i of isler) assert.deepEqual(n(i), dortYerde(YETKI));
       assert.deepEqual(n(benim).yeni, { kod: 'kisi-vardiyasiz', metin: `${gorunen.ad} istasyonundaki yetkin kişinin vardiyası seçilmedi.`, hedef: { tur: 'kisi', id: k.id, ad: k.ad } });
+      const rotalar = (await o.tamam<RotaPlanlanabilirlikCevabi>(o.c.planlama2, 'GET', '/plan/planlanabilirlik/rotalar')).urunler;
       const govde = JSON.stringify([
         await o.tamam(o.c.planlama2, 'GET', '/plan/adim-nedenleri'), (await o.tamam<MotorYerlesimiCevabi>(o.c.planlama2, 'GET', '/plan/motor-yerlesimi')).yerlesmeyen,
         (await o.planOku(undefined, o.c.planlama2)).yerlesmemis.map((x) => [x.neden, x.hedef]), (await o.tamam<PlanlanabilirlikCevabi>(o.c.planlama2, 'GET', '/plan/planlanabilirlik')).emirler.flatMap((e) => e.adimlar.map((a) => [a.istasyon, a.kontroller])),
+        rotalar.flatMap((u) => u.adimlar.map((a) => a.kontroller)),
       ]);
-      for (const ad of [gizli, gizliAcik, gi, ge, gt, gk, gb, gp].map((g) => g.ad)) assert.ok(!govde.includes(`${ad} `) && !govde.includes(`"${ad}"`), ad);
+      for (const ad of [gizli, gizliAcik, gi, ge, gt, gk, gb, gp, ...gizliEl].map((g) => g.ad)) assert.doesNotMatch(govde, new RegExp(`${ad}(?!\\d)`));
     } finally { await w.sahip().sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [planlama2]); }
     assert.equal((await o.istek(o.c.operator, 'GET', '/plan/adim-nedenleri')).statusCode, 403);
   });
@@ -213,7 +225,7 @@ describe('adımın kendi nedeni dört yerde aynı (5525)', { timeout: 280_000 },
       const g = await w.oku(o.c.planlama2);
       for (const { is, tanim, motorYerOnerir } of isler) {
         const c = g(is), metin = JSON.stringify(c), yaz = (h: string) => hatalar.push(`kısıtlı, ${h}: ${tanim}\n  ${metin}`);
-        for (const ad of adlar) if (metin.includes(`"${ad}"`) || metin.includes(`${ad} `)) yaz(`${ad} göründü`);
+        for (const ad of adlar) if (new RegExp(`${ad}(?!\\d)`).test(metin)) yaz(`${ad} göründü`);
         if (c.yeni?.kod === 'yetki-disi') kapali += 1; else if (c.yeni !== null) adli += 1;
         if (c.yeni !== null && c.motor === null && !motorYerOnerir) yaz('nedeni var ama motor yerleştirdi');
         if (c.yeni !== null && JSON.stringify(c.plan) !== JSON.stringify(c.yeni)) yaz('canlı plan ayrı neden yazıyor');

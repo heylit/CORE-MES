@@ -3147,7 +3147,7 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
     const yetkin = (b.istasyonMakineleri.get(ist.id) ?? []).filter((k) => k.tur === 'kisi').map((k) => k.id);
     if (yetkin.some((id) => vardiyasiOlan.has(id))) return null;
     const istasyon = hedef('istasyon', ist.id, ist.ad);
-    return istasyon === null ? NEDEN_OLCULEMEDI : insanliMakine(m?.ad ?? `#${String(makineId)}`, istasyon, yetkin.length > 0);
+    return istasyon === null ? NEDEN_OLCULEMEDI : insanliMakine({ tur: 'makine', id: makineId, ad: m?.ad ?? `#${String(makineId)}` }, istasyon, yetkin.length > 0);
   };
   for (const i of isler) {
     const y = yerli.get(i.id);

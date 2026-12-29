@@ -4,9 +4,10 @@ import type { PlanlanamamaNedeni } from '#paylasilan/sozlesme/plan.ts';
 // yazılmaz. Ölçülemeyen neden "bilinmiyor"dur, tahmin yazılmaz. Planlanabilirlik sayfası (2779) aynı kodları okur.
 export interface PlanlanamamaHedefi { tur: 'istasyon' | 'makine' | 'kisi' | 'is-merkezi'; id: number; ad: string }
 // onculAnahtari: motorun beklediği öncül (motorun iş anahtarı); başka emrin adımı da olabilir.
-// anilan: metinde hedeften başka adı geçen kaynaklar; biri kullanıcıya kapalıysa neden yazılmaz.
+// anilan: metinde hedeften başka adı ya da sayısı geçen kaynaklar; biri kullanıcıya kapalıysa neden yazılmaz.
 export interface YerlesmemeNedeni { kod: PlanlanamamaNedeni; metin: string; hedef: PlanlanamamaHedefi | null; anilan?: readonly PlanlanamamaHedefi[]; onculAnahtari?: string }
 
+const anarak = (n: YerlesmemeNedeni, anilan: readonly PlanlanamamaHedefi[]): YerlesmemeNedeni => ({ ...n, anilan });
 export const yerlesmemeNedeni = (kod: PlanlanamamaNedeni, metin: string, hedef: PlanlanamamaHedefi | null = null): YerlesmemeNedeni => ({ kod, metin, hedef });
 
 // Kimliği tam sayı olmayan kaynak (motorun fasoncu ya da kişi tezgâhı) hedef olmaz.
@@ -57,21 +58,21 @@ export const istasyonYok = yerlesmemeNedeni('istasyon-yok', 'Adıma istasyon ya 
 export const kaynakPasif = (k: PlanlanamamaHedefi) => (k.tur === 'makine'
   ? yerlesmemeNedeni('makine-pasif', `${k.ad} makinesi kullanımda değil.`, k) : yerlesmemeNedeni('kisi-pasif', `${k.ad} kullanımda değil.`, k));
 export const isMerkeziKapali = (merkez: PlanlanamamaHedefi) => yerlesmemeNedeni('is-merkezi-kapali', `${merkez.ad} iş merkezinde açık vardiya yok.`, merkez);
-export const tezgahTakvimsiz = (makineler: readonly PlanlanamamaHedefi[]) => yerlesmemeNedeni('takvim-yok', makineler.length === 1
-  ? `${makineler[0]!.ad} tezgâhının vardiyası tanımsız.` : `Aday tezgâhların hiçbirinin vardiyası tanımlı değil (${makineler.map((m) => m.ad).join(', ')}).`, makineler[0]!);
+export const tezgahTakvimsiz = (makineler: readonly PlanlanamamaHedefi[]) => anarak(yerlesmemeNedeni('takvim-yok', makineler.length === 1
+  ? `${makineler[0]!.ad} tezgâhının vardiyası tanımsız.` : `Aday tezgâhların hiçbirinin vardiyası tanımlı değil (${makineler.map((m) => m.ad).join(', ')}).`, makineler[0]!), makineler);
 // Tek kişide düzeltme kişinin kendisinde, birden çok kişide istasyonun kişilerindedir.
 export const kisiVardiyasiz = (kisi: PlanlanamamaHedefi) => yerlesmemeNedeni('kisi-vardiyasiz', `${kisi.ad} kişisinin vardiyası seçilmedi.`, kisi);
-export const istasyonKisiVardiyasiz = (istasyon: PlanlanamamaHedefi, kisiler: readonly PlanlanamamaHedefi[]) => (kisiler.length === 1
+export const istasyonKisiVardiyasiz = (istasyon: PlanlanamamaHedefi, kisiler: readonly PlanlanamamaHedefi[]) => anarak(kisiler.length === 1
   ? yerlesmemeNedeni('kisi-vardiyasiz', `${istasyon.ad} istasyonundaki yetkin kişinin vardiyası seçilmedi.`, kisiler[0]!)
-  : yerlesmemeNedeni('kisi-vardiyasiz', `${istasyon.ad} istasyonundaki yetkin ${String(kisiler.length)} kişinin hiçbirinin vardiyası seçilmedi.`, istasyon));
-export const kisiMerkezdeKapali = (merkez: PlanlanamamaHedefi, istasyon: PlanlanamamaHedefi | null, kisiler: readonly PlanlanamamaHedefi[]) => (kisiler.length === 1 || istasyon === null
+  : yerlesmemeNedeni('kisi-vardiyasiz', `${istasyon.ad} istasyonundaki yetkin ${String(kisiler.length)} kişinin hiçbirinin vardiyası seçilmedi.`, istasyon), [istasyon, ...kisiler]);
+export const kisiMerkezdeKapali = (merkez: PlanlanamamaHedefi, istasyon: PlanlanamamaHedefi | null, kisiler: readonly PlanlanamamaHedefi[]) => anarak(kisiler.length === 1 || istasyon === null
   ? yerlesmemeNedeni('kisi-vardiyasiz', `${kisiler[0]!.ad} için seçilen vardiya ${merkez.ad} iş merkezinde açık değil.`, kisiler[0]!)
-  : yerlesmemeNedeni('kisi-vardiyasiz', `${istasyon.ad} istasyonundaki yetkin ${String(kisiler.length)} kişinin hiçbiri ${merkez.ad} iş merkezinin açık vardiyalarında değil.`, istasyon));
+  : yerlesmemeNedeni('kisi-vardiyasiz', `${istasyon.ad} istasyonundaki yetkin ${String(kisiler.length)} kişinin hiçbiri ${merkez.ad} iş merkezinin açık vardiyalarında değil.`, istasyon), [merkez, ...kisiler]);
 // B-2482-33: adımda insanlı istasyonun makinesi seçili; motor o makineye istasyonun vardiyalı yetkin kişisini ister. Düzeltme kişidedir
 // (vardiya ya da yetkinlik); makine adı iletide kalır ki kullanıcı adımı tanısın.
-export const insanliMakine = (makineAdi: string, istasyon: PlanlanamamaHedefi, yetkinVar: boolean) => (yetkinVar
-  ? yerlesmemeNedeni('kisi-vardiyasiz', `${makineAdi} makinesi insanlı ${istasyon.ad} istasyonunda; istasyondaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.`, istasyon)
-  : yerlesmemeNedeni('yetkin-kisi-yok', `${makineAdi} makinesi insanlı ${istasyon.ad} istasyonunda; istasyonda yetkin kişi tanımlı değil.`, istasyon));
+export const insanliMakine = (makine: PlanlanamamaHedefi, istasyon: PlanlanamamaHedefi, yetkinVar: boolean) => anarak(yetkinVar
+  ? yerlesmemeNedeni('kisi-vardiyasiz', `${makine.ad} makinesi insanlı ${istasyon.ad} istasyonunda; istasyondaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.`, istasyon)
+  : yerlesmemeNedeni('yetkin-kisi-yok', `${makine.ad} makinesi insanlı ${istasyon.ad} istasyonunda; istasyonda yetkin kişi tanımlı değil.`, istasyon), [makine]);
 
 // 5525: adımın kendi nedeni, önceki adımdan ve plandaki yerden bağımsız. Değerler ölçülmüş gelir; motor yerleşimi, taslak, canlı plan ve
 // planlanamayan listesi aynı sonucu yazar. Seçenek: adımın yapılabileceği yer (ilki ana yeri, ötekiler rotadaki alternatifler).
@@ -103,14 +104,14 @@ function secenekNedeni(s: NedenSecenegi, uygun: (k: NedenKaynagi) => boolean = (
   const kisili = s.secili?.hedef.tur === 'kisi' || s.insanli;
   if (kaynaklar.length === 0) {
     const ist = s.istasyon!;
-    return insanliMakinesi !== null ? insanliMakine(insanliMakinesi.ad, ist, false) : s.insanli ? yetkinKisiYok(ist) : makineYok(ist);
+    return insanliMakinesi !== null ? insanliMakine(insanliMakinesi, ist, false) : s.insanli ? yetkinKisiYok(ist) : makineYok(ist);
   }
   if (s.merkez !== null && !s.merkez.acik) return isMerkeziKapali(s.merkez.hedef);
   const hedefler = kaynaklar.map((k) => k.hedef);
   if (!kisili) return kaynaklar.some((k) => k.takvimVar) ? null : tezgahTakvimsiz(hedefler);
   if (!kaynaklar.some((k) => k.vardiyali)) {
     if (s.secili?.hedef.tur === 'kisi') return kisiVardiyasiz(s.secili.hedef);
-    return insanliMakinesi !== null ? insanliMakine(insanliMakinesi.ad, s.istasyon!, true) : istasyonKisiVardiyasiz(s.istasyon!, hedefler);
+    return insanliMakinesi !== null ? insanliMakine(insanliMakinesi, s.istasyon!, true) : istasyonKisiVardiyasiz(s.istasyon!, hedefler);
   }
   return s.merkez === null || kaynaklar.some((k) => k.merkezdeAcik) ? null : kisiMerkezdeKapali(s.merkez.hedef, s.istasyon, hedefler);
 }
