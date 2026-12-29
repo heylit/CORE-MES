@@ -40,17 +40,16 @@ const hedef = () => import('../hedef/GunlukHedef.tsx');
 const raporlar = () => import('../kalite/RaporlarSayfasi.tsx');
 const yansima = () => import('../../TmiYansimalari.tsx');
 
-const PlanKuyruguEkrani = yukle(kuyruk, 'PlanKuyruguSayfasi');
 const IsPanosuEkrani = yukle(kuyruk, 'IsPanosuSayfasi');
 const KuyrukEkrani = yukle(kuyruk, 'KuyrukSayfasi');
 
 const IS_PANOSU = 'is-panosu';
+// Eski Sıra sekmesinin adresi (?bolum=kuyruk; /kuyruk ve /arkon/planlama yer imleri) iş panosunu açar (5559).
 const SIRA = 'kuyruk';
 export const URETIM_BOLUMLERI: readonly Bolum[] = [
   { anahtar: 'canli', baslik: 'Canlı', simge: 'gauge', ekran: yukle(canli, 'Canli'), sayfa: 'pano', tesis: true },
   { anahtar: 'tablo', baslik: 'Tablo', simge: 'grid', ekran: yukle(tablo, 'UretimPanosu'), sayfa: 'pano', tesis: true },
   { anahtar: IS_PANOSU, baslik: 'İş panosu', simge: 'layers', ekran: IsPanosuEkrani, sayfa: 'planlama', tesis: true },
-  { anahtar: SIRA, baslik: 'Sıra', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },
 ];
 export const RAPOR_BOLUMLERI: readonly Bolum[] = [
   { anahtar: 'raporlar', baslik: 'Özet', simge: 'chart', ekran: yukle(raporlar, 'RaporlarSayfasi'), sayfa: 'raporlar' },
@@ -63,10 +62,9 @@ export const RAPOR_BOLUMLERI: readonly Bolum[] = [
 export function useGorunenBolumler(bolumler: readonly Bolum[]): Bolum[] {
   const { sayfaGorunur } = useArkon();
   const islemler = useOturum().data?.islemler ?? [];
-  // Yalnız Kuyruk yetkisiyle gören (4082) Sıra'yı görmez, iş panosu kendi işleriyle açılır (4705).
+  // Yalnız Kuyruk yetkisiyle gören (4082) sırayı değiştiremez, iş panosu kendi işleriyle açılır (4705).
   const kuyrukSalt = planKuyruguSaltMi(islemler, sayfaGorunur('planlama'));
   return bolumler.flatMap((b) => {
-    if (kuyrukSalt && b.anahtar === SIRA) return [];
     if (kuyrukSalt && b.anahtar === IS_PANOSU) return [{ ...b, ekran: KuyrukEkrani, tesis: false }];
     return sekmeAcikMi(b.sayfa, islemler, sayfaGorunur) ? [b] : [];
   });
@@ -91,8 +89,7 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler }: { etiket: string;
   const gorunen = useGorunenBolumler(bolumler);
   const [arama, aramaYaz] = useSearchParams();
   const istenen = arama.get(BOLUM);
-  // Sıra'nın adresi (/kuyruk yer imi) Sıra'yı görmeyen kişide iş panosunu açar.
-  const secili = gorunen.find((b) => b.anahtar === istenen) ?? (istenen === SIRA ? gorunen.find((b) => b.anahtar === IS_PANOSU) : undefined) ?? gorunen[0];
+  const secili = gorunen.find((b) => b.anahtar === (istenen === SIRA ? IS_PANOSU : istenen)) ?? gorunen[0];
   if (secili === undefined) return <DurumKutusu durum="bos" mesaj="Bu sayfada size açık bölüm yok." />;
   const sec = (a: string) => aramaYaz((x) => { const y = new URLSearchParams(x); y.set(BOLUM, a); return y; });
   const Ekran = secili.ekran;

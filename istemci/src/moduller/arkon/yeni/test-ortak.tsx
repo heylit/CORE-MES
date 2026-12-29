@@ -12,6 +12,7 @@ import { YENI_EKRAN_ISLEMI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { KaliciEkranlar } from '../../../ortak/rota/kalici.tsx';
 import { rotalar } from '../rotalar.tsx';
 import { sayfaAdresi, sekmeMaddeleri } from './sayfalar.ts';
+import { ornekCevap } from './takip/test-ortak.ts';
 import { depoModulu } from './veri/depo.ts';
 
 // Yeni Arkon ekranının ekran testleri için ortak kurulum (A0 ve parçalar kullanır). TMI uçları sahte fetch'le cevaplanır;
@@ -106,6 +107,7 @@ export function sunucuKur(d: Deneme, s: SahteSunucu = {}): Istek[] {
     if (yontem === 'POST' && yol === '/arkon/iletiler') return json(200, {});
     const uc = s.uclar?.[`${yontem} ${yol}`];
     if (uc !== undefined) return json(200, uc);
+    if (yontem === 'GET' && yol === '/arkon/is-takibi') return json(200, ornekCevap([]));
     if (yontem === 'GET' && yol === '/stok/teslim-kutusu/sepet') return json(200, { emirler: [], satirlar: [] });
     if (yontem === 'GET' && yol === '/stok/teslim-kutusu/sepet/gelecek') return json(200, { satirlar: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });

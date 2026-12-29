@@ -1,4 +1,4 @@
-/* A3 ve A4 ortak sayfa parçaları ile Sıra, planlı duruş ve anomali sayfaları (tc-ay3-). Renk yalnız tasarım değişkeninden. */
+/* A3 ve A4 ortak sayfa parçaları ile planlı duruş ve anomali sayfaları (tc-ay3-). Renk yalnız tasarım değişkeninden. */
 .tc-ay3-sayfa { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-ay3-bosluk { flex: 1 1 auto; }
 
@@ -49,32 +49,8 @@
 .tc-ay3-satir small { color: var(--muted); }
 .tc-ay3-satir[data-renk] b { color: var(--c); }
 
-/* Sıra: istasyon şeritleri */
-.tc-ay3-seritler { display: flex; gap: var(--b-3); overflow-x: auto; padding-bottom: var(--b-2); align-items: flex-start; }
-.tc-ay3-serit { flex: 0 0 var(--kuyruk-genis); display: grid; gap: var(--b-2); }
-.tc-ay3-serit[data-uzerinde] { outline: var(--cizgi-orta) dashed var(--hazard-ink); }
-.tc-ay3-kart { gap: var(--b-1); transition: transform var(--hareket-panel) var(--hareket-egri); }
-.tc-ay3-kart[data-kayiyor] { transform: translate(var(--kayma-x), var(--kayma-y)); transition: none; }
-.tc-ay3-kart[data-gec] { border-color: var(--stop); }
-.tc-ay3-kart[draggable="true"] { cursor: grab; }
-/* Bırakılan iş hedef kartın önüne girer: üst çizgi o yeri, soluk kart taşınan işi gösterir. */
-.tc-ay3-kart[data-suruklenen] { opacity: var(--saydam-45); }
-.tc-ay3-kart[data-uzerinde] { border-color: var(--hazard-ink); box-shadow: 0 calc(-1 * var(--cizgi-kalin)) 0 var(--hazard-ink); }
-.tc-ay3-kart-ust { display: flex; flex-wrap: wrap; gap: var(--b-1); align-items: center; }
-.tc-ay3-iki { display: flex; justify-content: space-between; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ay3-gec { color: var(--stop); font-weight: 700; }
 .tc-ay3-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
-/* Planla karşılaştır: şerit iki sütun, solda canlı plan (salt okunur), sağda kuyruk. */
-.tc-ay3-serit[data-karsilastir] { flex-basis: calc(2 * var(--kuyruk-genis) + var(--b-3)); }
-.tc-ay3-karsilastir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
-.tc-ay3-karsilastir-sutun { display: grid; gap: var(--b-2); min-width: 0; }
-.tc-ay3-karsilastir-bas { display: flex; gap: var(--b-1); align-items: center; font-weight: 700; }
-.tc-ay3-plan-satir { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--pay-ince) var(--b-2); padding: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); }
-.tc-ay3-plan-satir > small { grid-column: 2; }
-.tc-ay3-plan-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-ay3-plan-satir[data-fark="farkli"] { border-color: var(--hold); }
-.tc-ay3-plan-satir[data-fark="yeni"] { border-color: var(--grafik-2); }
-.tc-ay3-serit-alt { padding-block-start: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge); }
 
 /* Planlı duruş: form ve haftalık şerit */
 .tc-ay3-form { display: grid; gap: var(--b-3); }
@@ -103,27 +79,7 @@
 .tc-ay3-gun .tc-ay3-beklenen { fill: var(--edge); }
 .tc-ay3-gun .tc-ay3-uretilen { fill: var(--c, var(--run)); }
 
-/* Plan kuyruğu (eski QueueView): şerit başında istasyon kodu kendi satırında, ad ve grup altta tek satır; boş şeritte kesik çizgili kutu;
-   iş merkezi süzgeci ayrı çipler. */
-.tc-ay3-serit-bas { display: grid; gap: var(--pay-ince); min-width: 0; }
-.tc-ay3-serit-bas > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* İş merkezi notu büyük yazıda iki satıra sarar; daha uzunu kesilir, tamamı title'da. */
-.tc-ay3-serit-bas > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.tc-ay3-serit-bos { display: grid; place-items: center; min-block-size: var(--dokunma-ana); border: var(--cizgi-ince) dashed var(--edge); border-radius: var(--yari-2); }
-.tc-ay3-kuyruk-arac .tc-ay3-secmeli { gap: var(--b-2); padding: 0; border: 0; background: none; }
-.tc-ay3-kuyruk-arac .tc-ay3-secmeli button { border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam); background: var(--panel); white-space: nowrap; }
-.tc-ay3-kuyruk-arac .tc-ay3-secmeli button[aria-pressed="true"] { background: var(--hazard); color: var(--on-hazard); border-color: transparent; box-shadow: none; }
-/* Görünüm kutusu araç çubuğunun kalanını alır; işaret kutuları ve not kendi aralığıyla dizilir, dar genişlikte alt satıra iner. */
-.tc-ay3-kuyruk-gorunum { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--b-3); min-width: 0; }
-
 @media (max-width: 767px) {
-  /* Telefonda şeritler yana kaymaz, alt alta durur: işler aranmadan sırayla okunur. */
-  .tc-ay3-seritler { flex-direction: column; align-items: stretch; overflow-x: visible; }
-  .tc-ay3-serit, .tc-ay3-serit[data-karsilastir] { flex-basis: auto; }
-  .tc-ay3-kuyruk-gorunum { display: grid; gap: var(--b-2); flex: 1 1 100%; }
-  .tc-ay3-karsilastir { grid-template-columns: minmax(0, 1fr); }
-  .tc-ay3-kuyruk-arac .tc-ay3-secmeli { flex: 1 1 100%; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .tc-ay3-kuyruk-arac .tc-ay3-secmeli button { flex: none; }
   .tc-ay3-hafta-satir { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -132,9 +88,7 @@
 .tc-ay3-saha-pencere { display: grid; gap: var(--b-3); }
 .tc-ay3-saha-neden { display: grid; gap: var(--b-1); }
 .tc-ay3-saha-uyari { color: var(--hold); font-weight: 700; }
-.tc-ay3-kart[data-uzun] { touch-action: pan-y; user-select: none; }
 /* Atama izi kartı genişletmez: çip kart genişliğinde sarar (Arayüz 3784 şartı). */
-.tc-ay3-kart { min-width: 0; }
 .tc-ay3-saha-iz { min-width: 0; }
 .tc-ay3-saha-iz .tc-ay3-cip { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 

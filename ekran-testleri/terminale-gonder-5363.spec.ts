@@ -164,12 +164,11 @@ test('5374: gönderilmemiş iş iş panosunda ayrı bölümdedir ve açılmaz; g
   const pano = page.getByRole('region', { name: 'İş panosu' });
   const panoda = async (bolum: string) => {
     await ac('/arkon/uretim?bolum=is-panosu');
+    await pano.getByRole('group', { name: 'Sütunlar' }).getByRole('button', { name: 'Durum' }).click();
     await pano.getByRole('button', { name: /^Tümü \d/ }).click();
     const b = pano.getByRole('region', { name: bolum, exact: true });
-    const hepsi = b.getByRole('button', { name: /^Hepsini göster/ });
     await expect(b).toBeVisible();
-    if (await hepsi.count() > 0) await hepsi.click();
-    const kart = b.getByRole('article').filter({ hasText: emirNo });
+    const kart = b.getByRole('article', { name: ad, exact: true });
     await expect(kart).toHaveCount(1);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     return kart;
