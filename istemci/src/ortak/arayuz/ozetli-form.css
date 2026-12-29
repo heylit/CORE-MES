@@ -3,7 +3,7 @@
 .tc-pencere-formlu > .tc-pencere-ust { justify-content: flex-start; padding: var(--b-3) var(--b-5); border: 0; background: var(--kusak); color: var(--on-kusak); }
 .tc-pencere-formlu > .tc-pencere-ust > :is(.tc-pencere-ad, .tc-pencere-baslik) { flex: 1; min-inline-size: 0; }
 .tc-pencere-simge { display: grid; place-items: center; flex: none; inline-size: 2.75rem; block-size: 2.75rem; border-radius: var(--yari-2); background: var(--kusak-yuzey); }
-.tc-pencere-altbaslik { margin: 0; overflow: hidden; color: var(--muted); font-size: var(--yazi-s); text-overflow: ellipsis; white-space: nowrap; }
+.tc-pencere-altbaslik { margin: 0; color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-pencere-formlu .tc-pencere-altbaslik { color: var(--on-kusak-soluk); }
 .tc-pencere-formlu .tc-pencere-kapat { border-color: var(--kusak-cizgi); background: var(--kusak-yuzey); color: var(--on-kusak); }
 .tc-pencere-formlu > .tc-pencere-tutamak { position: absolute; inset-block-start: 0; inset-inline: 0; z-index: 1; margin-inline: auto; background: var(--kusak-cizgi-2); }
@@ -11,7 +11,8 @@
 
 .tc-of { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 18.5rem; min-inline-size: 0; min-block-size: 0; }
 .tc-of > * { min-inline-size: 0; min-block-size: 0; }
-.tc-of-ana { container: ozetli-form-ana / inline-size; display: grid; align-content: start; gap: var(--b-2); padding: var(--b-2) var(--b-3); overflow-y: auto; background: var(--bg2); }
+/* Yazarken satıra uyarı eklenirse odaktaki kutu kenardan taşmasın diye odak kenara yapışmaz. */
+.tc-of-ana { container: ozetli-form-ana / inline-size; display: grid; align-content: start; gap: var(--b-2); padding: var(--b-2) var(--b-3); overflow-y: auto; scroll-padding-block: min(5rem, 25%); background: var(--bg2); }
 .tc-of-ana > * { min-inline-size: 0; }
 .tc-of .tc-alan-etiket { font-weight: 600; }
 .tc-of .tc-alan-kutu:not([readonly], :disabled) { background: var(--panel-solid); }
