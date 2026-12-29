@@ -123,8 +123,8 @@ async function kabulParcasiniYolla(db: Db, g: KararSonrasiIstegi, y: KabulYolu, 
   const adimAdi = `OP ${String(s.opNo)} ${s.ad}`;
   const adimEmri = (await isEmriOzeti(db, s.id))!.uretimEmriId;
   // Kalan operasyonları kol yapacaksa parça onun lotuyla ilerler: üst işin lotu kolun sayımında geçmez, sayım parçayı kalitesiyle bulamaz.
-  // Malzemesi bölünmeden verilen partide de öyledir: lot üst işte, parça partidedir.
-  const kolunLotu = adimEmri !== lot.uretimEmriId && (adimEmri === y.hedefEmirId || y.uretimEmriId !== lot.uretimEmriId);
+  // Malzemesi bölünmeden verilen partide lot üst işte kalır; şartlı parçanın kalitesi orada da kaybolurdu.
+  const kolunLotu = adimEmri !== lot.uretimEmriId && (adimEmri === y.hedefEmirId || (g.karar === 'sartli_kabul' && y.uretimEmriId !== lot.uretimEmriId));
   const gidenler: { duran: Duran; giden: GidenLot | null }[] = [];
   for (const x of d.duran) gidenler.push({ duran: x, giden: kolunLotu ? await gidenLot(db, g.kisiId, lot.id, x, adimEmri) : null });
   const kartlar = gidenler.flatMap((x) => (x.giden === null ? [] : [x.giden.lotNo]));
