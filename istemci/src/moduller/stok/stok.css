@@ -1461,6 +1461,10 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-isim-hal[data-ton="tamam"] { color: var(--run); }
 .tc-isim-satir > .tc-dugme { min-block-size: var(--dokunma); min-inline-size: 7.5rem; justify-content: center; white-space: nowrap; }
 .tc-isim-satir:not(:has(> .tc-dugme)) > .tc-isim-ne { grid-column: 2 / -1; }
+/* Depocunun satırında sayı sütunu yoktur: yazı başta, düğme sonda durur; yan yana sığmayan düğme alta iner. */
+.tc-isim-satir:not(:has(> .tc-isim-kac)) { display: flex; flex-wrap: wrap; }
+.tc-isim-satir:not(:has(> .tc-isim-kac)) > .tc-isim-ne { flex: 1 1 10rem; }
+.tc-isim-satir:not(:has(> .tc-isim-kac)) > .tc-isim-ne + * { margin-inline-start: auto; }
 @container (max-width: 30rem) {
   .tc-isim-satir { grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: var(--b-2); }
   .tc-isim-satir > .tc-dugme { min-inline-size: 6rem; padding-inline: var(--b-2); }
