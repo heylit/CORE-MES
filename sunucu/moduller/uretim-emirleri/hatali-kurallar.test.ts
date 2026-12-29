@@ -72,6 +72,14 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(kokOpNolari(27, 30), null);
     assert.deepEqual(kokOpNolari(100, 200), [150, 151, 152]);
     assert.deepEqual(kokOpNolari(20, null), [25, 26, 27]);
+    // Partide öteki dalın ve üst emrin numaraları doludur.
+    assert.deepEqual(kokOpNolari(25, 30, [10, 20, 25, 27, 30]), [26, 28, 29]);
+    assert.deepEqual(kokOpNolari(25, null, [10, 20, 25, 27, 30], 30), [26, 28, 29], 'katılacağı adımdan önceye sığar');
+    assert.deepEqual(kokOpNolari(25, null, [10, 20, 25, 27, 28, 30], 30), [31, 32, 33], 'arası dolu: katılma adımının numarasını almaz');
+    assert.deepEqual(kokOpNolari(20, null, [10, 20, 25], null), [26, 27, 28]);
+    assert.deepEqual(kokOpNolari(20, 30, [10, 20, 25, 30]), [21, 22, 23]);
+    assert.deepEqual(kokOpNolari(20, 30, [10, 20, 30]), [21, 22, 23], 'çakışma yoksa numaralar değişmez');
+    assert.deepEqual(kokOpNolari(25, 30, [25, 27, 28, 30]), [26, 27, 28], 'üç boş numara yoksa bugünkü üçlü');
   });
 
   test('5085: kolun başına giren adımlar yer kalmayınca üstte ve kolda olmayan daha küçük numarayı alır', () => {
