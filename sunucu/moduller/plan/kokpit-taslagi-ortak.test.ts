@@ -24,7 +24,8 @@ export const KISI = { kim: 'ORN Planlamacı', sayfa: 'Kokpit', t: AN, kilitYetki
 export const HESAP = { tasima: tasimaHesabi, planaAlma: planaAlmaHesabi, takvim: tasimaTakvimi, saha: sahaBindir };
 
 // eski: satırlar 5527'den önceki biçimde yazılır (taban ve saklanan hesap yok).
-interface Secenek { akisli?: boolean; fason?: boolean; suren?: boolean; eski?: boolean }
+// bagimsiz: hiçbir operasyon öncekini beklemez.
+interface Secenek { akisli?: boolean; bagimsiz?: boolean; fason?: boolean; suren?: boolean; eski?: boolean }
 // Sahada çalışan adım, kaynağın verdiği biçimle: S ve sayim planın ekseninde saat, kalan verimli dakika.
 export interface SahaIsi { m: string; S: number; n?: number; A: number; kalan: number; sayim?: number }
 export async function kokpit(tohum: number, s: Secenek = {}) {
@@ -32,6 +33,7 @@ export async function kokpit(tohum: number, s: Secenek = {}) {
   if (s.fason) {
     Object.values(a.kayit.routes).forEach((r, i) => { if (i % 3 === 0 && r.steps.length > 2) Object.assign(r.steps[1]!, { stationId: null, fasonId: '900', fason: true, terminGun: 2 }); });
   }
+  if (s.bagimsiz) for (const x of Object.values(a.kayit.routes)) x.steps.forEach((y, i) => { if (i > 0) Object.assign(y, { dep: 'bagimsiz' }); });
   const saha = new Map<string, SahaIsi>(), biten = new Set<string>();
   const an = (saat: number): string => new Date(AN + (saat - SIMDI) * 3_600_000).toISOString();
   const kaynakli = () => ({
