@@ -16,6 +16,8 @@ export const FASON_GKK_ACIKLAMASI = 'Fason GKK kararı';
 // Kalite istasyonunun lot reddi (564 6 a, 4823). Reddin hareketi ve kalkışı bu başlıktan tanınır.
 export const LOT_REDDI = 'Lot reddi';
 export const LOT_REDDI_KALKTI = 'Lot reddi kalktı';
+// Hatalı ayrılan parçanın kararıyla kalkan ret; karar parçayı aynı işlemde sayar.
+export const KARARLA_KALKTI = `${LOT_REDDI_KALKTI} · hatalı parça kararı`;
 // Kırmızı malzemeden sayılan parça kırmızı girer; kararı bekleniyorsa sayımın hareketi sonunda bunu söyler.
 export const KARARINI_BEKLER = ' · kararını bekler';
 // Kırmızı parçaya verilen şartlı kabul (5574): parça kırmızı kalır, uygunsuzluk kapanınca şartlı olur. Kararın hareketi sonunda bunu söyler.
@@ -26,6 +28,7 @@ export const KARAR_ICIN_ALINDI = `${KALITE_KARARI} için uygunsuzluktan alındı
 export const UYGUNSUZLUK_SURUYOR = ' · uygunsuzluk sürüyor';
 // Kalkan lot reddinin parçası, hâlâ açık uygunsuzluğuna döner. Başlığı lot reddininki değildir: yeni bir ret sayılmaz.
 export const RET_KALKINCA_VERILDI = `${KALITE_KARARI}${UYGUNSUZLUK_SURUYOR} · lot reddi kalktı`;
+const kararlaKalkti = (h: { aciklama: string | null }): boolean => h.aciklama?.includes(KARARLA_KALKTI) === true;
 export const kararinHareketiMi = (aciklama: string | null): boolean => aciklama?.startsWith(KARAR_ICIN_ALINDI) === true || aciklama?.includes(UYGUNSUZLUK_SURUYOR) === true;
 // 5383'ten önce yazılmış kapanışın hareketi defterde yoktur, açıklamasından tanınır.
 const ESKI_KAPANIS = /^Uygunsuzluk .+ MRB kararı/;
@@ -123,7 +126,7 @@ export function redHesabi(
   // Hangi parçanın gittiği bilinmiyorsa önce kararı verilmiş olan gitmiş sayılır.
   const kararli: Uyar = (p) => baska(p) || (p.sahip !== null && birakmayan.has(p.sahip)) || p.turetilen?.some((s) => birakmayan.has(s.sahip)) === true;
   const bilinmeyen: readonly Uyar[] = [kararli, sayim, ...uygunsuzluk()];
-  let gidenSirasi: readonly Uyar[] = bilinmeyen;
+  let gidenSirasi: readonly Uyar[] = bilinmeyen, donusten: Uyar = () => false;
   let karari: (p: Pay) => Partial<Pay> = () => ({});
   const sayimEksigi: readonly Uyar[] = [sayim, kararli, ...uygunsuzluk()];
   // Sayımın azaltılması kararı verilmiş parçaya dokunmaz; önce sayımı azaltılan işin uygunsuzluktaki parçası eksilir.
@@ -189,7 +192,7 @@ export function redHesabi(
         if (m <= 0n || c.sahip !== h.sahip || !ayniYer(c, yer)) continue;
         c.miktar -= m;
         kalan -= m;
-        koy(yer, m, { ...c, onceki, uretimEmriId: h.uretimEmriId });
+        koy(yer, m, { ...c, onceki, uretimEmriId: h.uretimEmriId, ...(kararlaKalkti(h) ? { hareketId: h.id } : {}) });
       }
       koy(yer, kalan, { tur: 'uygunsuzluk', sahip: h.sahip, onceki, uretimEmriId: h.uretimEmriId, neden: null, hareketId: h.id });
     } else if (h.tur === 'sayim_fazla') koy(yer, h.miktar, { tur: 'sayim', neden: null });
@@ -209,7 +212,7 @@ export function redHesabi(
     else if (h.hedef?.partiId === partiId) {
       // Yan malzemesi kırmızı olduğu için kırmızı sayılmış parça, sayımı azaltılınca önceki hâline döner.
       const buSayimin: Uyar = (p) => p.turetilen !== undefined && h.uretimEmriId !== null && p.uretimEmriId === h.uretimEmriId && yer.statuId !== h.hedef!.statuId;
-      al(yer, h.miktar, [(p) => basligi(h, LOT_REDDI_KALKTI) && p.neden === 'lot_reddi', buSayimin, ...bilinmeyen]);
+      al(yer, h.miktar, [(p) => donusten(p) && (!basligi(h, LOT_REDDI_KALKTI) || p.neden === 'lot_reddi'), (p) => basligi(h, LOT_REDDI_KALKTI) && p.neden === 'lot_reddi', buSayimin, ...bilinmeyen]);
     } else {
       const alinan = al(yer, h.miktar - (donenler.get(h.id)?.miktar ?? 0n), h.tur === 'sayim_eksik' ? sayimEksigi : gidenSirasi).map((p) => ({ ...p, ...karari(p) }));
       gidenler.set(h.id, alinan);
@@ -261,9 +264,10 @@ export function redHesabi(
   };
   const isle = ({ islem, silinenler }: { islem: readonly RedHareketi[]; silinenler: readonly RedHareketi[] }): void => {
     // Kararla başka lottan dönen parça aynı işlemde sayılır ya da hurdaya çıkar: o hareketler önce onu götürür, şartlı kararı da onunla gider.
-    // Dönüşte açık uygunsuzluğa katılmış parça da öyledir: katılışı aynı işlemdedir.
-    const donusler = new Map(islem.filter((h) => h.kaynak !== null && h.kaynak.kalite !== 'red' && (h.kaynak.partiId !== partiId || (h.sahip !== null && !kararinHareketiMi(h.aciklama)))).map((h) => [h.id, h.sartliDonen === true]));
-    gidenSirasi = donusler.size === 0 ? bilinmeyen : [(p) => p.hareketId !== null && donusler.has(p.hareketId), ...bilinmeyen];
+    // Dönüşte açık uygunsuzluğa katılmış ya da lot reddi kalkınca kaydına geri verilmiş parça da öyledir: katılışı aynı işlemdedir.
+    const donusler = new Map(islem.filter((h) => h.kaynak !== null && h.kaynak.kalite !== 'red' && (h.kaynak.partiId !== partiId || (h.sahip !== null && (!kararinHareketiMi(h.aciklama) || kararlaKalkti(h))))).map((h) => [h.id, h.sartliDonen === true]));
+    donusten = (p) => p.hareketId !== null && donusler.has(p.hareketId);
+    gidenSirasi = donusler.size === 0 ? bilinmeyen : [donusten, ...bilinmeyen];
     karari = (p) => (p.onceki === 'serbest' && p.hareketId !== null && donusler.get(p.hareketId) === true ? { onceki: 'sartli' } : {});
     gidecekti(silinenler.filter((h) => h.geriAlinanId === null && cikan(h) !== null && h.hedef?.partiId !== partiId));
     for (const h of sayimiDuzelt(islem)) {

@@ -156,6 +156,7 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
     const r = await kos(lotlu, dizi, undefined, sonAdim), ad = `${lotlu ? 'açık' : 'kapalı'} ${dizi}: ${r.lotlar} ${r.uyarilar.join(' ')}`;
     assert.equal(`${[r.serbest, r.sartli, r.red].join('/')} ${r.kabuller.join(',')}`.trim(), beklenen, ad);
     if (urun !== undefined) assert.equal(r.urun, urun, ad);
+    assert.ok(!r.uyarilar.some((u) => /eksiye düştü/.test(u)), ad);
     const kirmizili = r.uyarilar.filter((u) => /red/.test(u)).join(' ');
     if (uyari === undefined) assert.equal(kirmizili, '', ad); else assert.match(kirmizili, uyari, ad);
     if (uyari === ACIK) assert.doesNotMatch(r.uyarilar.join(' '), /ayırt edilemedi/, `nedeni yazılan parça için ikinci uyarı yazılmaz: ${ad}`);
@@ -227,6 +228,22 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
       // Hatalı parçanın kolu işi bölmüş sayılmaz: ana lotun kalan kırmızısı kendi reddidir.
       ['R8 K5 H2 dW2 Y6', lotlu ? '8/0/0 5,3' : '8/0/0 5,1'],
     ] as const) await olcul(lotlu, d);
+  });
+  // 5597: kararın sayımı reddi kalkan parçanın kendisini alır, lotun kırmızısını değil; uygunsuzluğu kapanınca kırmızı kalmaz.
+  const KARARLA: Record<string, readonly (readonly [string, string, RegExp?])[]> = {
+    'açık uygunsuzlukta kabul edilen hatalı parça kapanışta bırakılır': [
+      ['A3 R8 H2 dK2 K6 aK Y6 Y8', '8/0/0 0,5,yok', ACIK], ['A3 R8 H2 dS2 K6 aK Y6', '6/2/0 0,5', ACIK], ['A3 R8 H2 dK2 aK K6', '8/0/0 6', ACIK], ['A3 R8 H2 dK2 aH K6', '3/0/5 3', HURDA], ['B2 A2 R6 H2 dK2 aK K4', '6/0/2 4', ACIK],
+      ['N2 B2 C2 R6 K6', '4/0/2 4', BASKA],
+    ],
+    'bölünmüş işte kabul edilen hatalı parça kırmızı kalmaz': [
+      ['M3 R8 H2 dK2 K6', '8/0/0 6'], ['M3 R8 H2 dS2 K6', '6/2/0 6'], ['M3 R8 H2 dW2 K6', '8/0/0 6'], ['M3 R8 H2 dR2 K6', '6/0/2 6'], ['M3 B2 H2 dK2', '6/0/2'], ['M3 mR3 R5 H2 dK2 K3', '5/0/3 3'], ['M3 H2 dK2', '8/0/0'],
+    ],
+  };
+  for (const [ad, diziler] of Object.entries(KARARLA)) for (const lotlu of [true, false]) test(`${ad} (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    for (const d of diziler) await olcul(lotlu, d);
+  });
+  test('lot numarası değişmeyen ayarda kapanan uygunsuzluğun parçası sonraki reddin kabulünü eksiltmez', async () => {
+    for (const d of [['H3 A8 dK3 aK R8 K8', '8/0/0 5'], ['H3 A8 dS3 aK R8 K8', '5/3/0 5'], ['H3 A8 dK3 aK B2 R8 K8', '6/0/2 3', BASKA]] as const) await olcul(false, d);
   });
   // 5574: uygunsuzluk karardan önce açıldıysa kapalı ayarda parça kırmızıdan kırmızıya sayılır; şartlı kararı kapanışta korunur.
   const SARTLI: Record<string, readonly (readonly [string, string, RegExp?])[]> = {

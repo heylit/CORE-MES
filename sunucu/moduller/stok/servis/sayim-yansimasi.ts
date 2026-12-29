@@ -20,6 +20,7 @@ import {
   parcaninHammaddesi,
   sayimArtisPlani,
   sayimAzalisPlani,
+  type UretimAdimPlani,
 } from '../kurallar.ts';
 import { eksiKapandiysaAdetYaz, kapananLotStogunuTasi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
@@ -75,6 +76,7 @@ import {
   type KararBorclari,
   type KararBorcu,
   type SayimKarti,
+  type DonenParca,
   type UretimYazimi,
   geriAlmaAdaylari,
   kararOpu,
@@ -94,6 +96,16 @@ export interface UretimSayimiYansimasi {
   parcaninAdimi?: ParcaninAdimi;
   // 4883: anlamı SaglamSayimOlayi'ndaki gibidir.
   ayrilanDurdurmaz?: true;
+}
+// Kararla lot reddi kalkan parça, kararın sayımında kendisi düşer: bölünmüş işte lotun sağlamı öteki partiye ayrılmış görünür, sayım kırmızıyı alırdı.
+// Hepsi kalkmadıysa bugünkü seçim sürer.
+async function kararlaKalkanlar(db: Db, konumId: number | null, plan: UretimAdimPlani): Promise<{ donenler?: DonenParca[] }> {
+  const c = plan.cevirme, kalemler = [...plan.sarflar.map((s) => ({ ...s, kaynak: s.statuId })), ...(c === null ? [] : [{ ...c, kaynak: c.kaynakStatuId }])];
+  if (konumId === null) return {};
+  const donenler = (await sorgular.kararlaKalkanlar(db, konumId)).map((x) => ({ ...x, miktar: binde(x.miktar) }))
+    .filter((x, _i, l) => kalemler.some((k) => k.malzemeId === x.malzemeId && k.kaynak === x.statuId
+      && l.reduce((t, o) => (o.malzemeId === x.malzemeId && o.statuId === x.statuId ? t + o.miktar : t), 0n) >= k.miktar));
+  return donenler.length === 0 ? {} : { donenler };
 }
 // Döner: sayım cevabına giden uyarı (yoksa null); sayım hiçbir uyarıda durmaz.
 export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Promise<{ uyari: string | null }> {
@@ -151,7 +163,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
       if (fark > 0n) {
         const ondenGelen = bilgi === null || g.isEmriId === null ? null : await ondenGelenKusur(db, bilgi, plan, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
         const hesap = bilgi === null || g.isEmriId === null || parca !== undefined ? null : await urunHesabi(db, bilgi, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
-        await uretimAdiminiYaz(db, { ...y, ondenGelen, hesaptan: hesap?.kusur ?? null }, plan, z);
+        await uretimAdiminiYaz(db, { ...y, ondenGelen, hesaptan: hesap?.kusur ?? null, ...(parca === undefined ? {} : await kararlaKalkanlar(db, konumId, plan)) }, plan, z);
         for (const ileti of hesap === null ? [] : await sayimdaRedineYetistir(db, hesap, g.kisiId)) y.uyarilar!.add(ileti);
         await sayilincaGidisEksisiniKapat(db, z, { kisiId: g.kisiId, urunNo: malzemeId, konumId, aciklama });
         return;
