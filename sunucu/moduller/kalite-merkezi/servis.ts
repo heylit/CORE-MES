@@ -1513,11 +1513,16 @@ export async function firmadaMuayeneReti(db: Db, kullanici: Kullanici, g: Firmad
   if (kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, govde) || metinAlani(govde.mrb) !== 'Karar bekliyor') throw cakisma(ILETILER.muayeneRetiKararli);
   const mrbGerekce = muayeneGeriAlmaGerekcesi(g.neden);
   const fasonIsEmriId = await muayeneninFasonAdimi(db, g.muayeneIsEmriId);
-  const { kalan } = fasonIsEmriId === null ? { kalan: 0n }
+  const { birakilan, kalan } = fasonIsEmriId === null ? { birakilan: [], kalan: 0n }
     : await firmadakiRediBirak(db, kullanici.id, { isEmriId: fasonIsEmriId, hareketIdler: await sorgular.karantinaHareketleri(db, kimlik), yalnizLotsuz: false, aciklama: mrbGerekce.slice(0, 200) });
   if (kalan > 0n) throw cakisma(ILETILER.muayeneRetiFirmadaYok);
+  // Deftere yazılmazsa bırakılan parça aynı lottaki başka uygunsuzluğunki sayılır.
+  for (const b of birakilan) await sorgular.karantinaYaz(db, kimlik, b.hareketId, kullanici.id);
+  // Bu kayıt açık olduğu için bekleyen, kararı verilmiş başka ret de şimdi serbest kalır; adedini kişinin yazması gereken parça muayene ekranından sorulamaz.
+  const { partiler } = await karantinaPartileri(db, kimlik);
+  if (partiler.some((p) => p.onerilen !== undefined || p.sayimdaBulunan !== null)) throw cakisma(ILETILER.muayeneRetiSorulur);
   await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, kimlik, { ...govde, durum: 'Kapalı', mrb: 'Olduğu gibi kullan', mrbGerekce },
-    await sorgular.kayitSurumu(db, UYGUNSUZLUK_KOLEKSIYONU, kimlik), true, null, [], null, false);
+    await sorgular.kayitSurumu(db, UYGUNSUZLUK_KOLEKSIYONU, kimlik), true, null, partiler.map((p) => ({ partiId: p.partiId, miktar: p.redMiktar })), null, false);
 }
 // Firmadaki muayenede ret edilmiş parçanın kapanışta serbest kalan miktarı muayeneye yazılır. Lotsuz parçayı lotla bırakan yol görmez: firmadaki bütünü
 // bırakılır, içeri girmiş olanı uyarı olur.
@@ -1538,7 +1543,9 @@ async function muayeneRetleriniYansit(db: Db, kisiId: number, kimlik: string, go
     const karar = muayeneNcrKarari(k);
     const fasonIsEmriId = karar === null ? null : await muayeneninFasonAdimi(db, karar.muayeneIsEmriId);
     if (karar === null || fasonIsEmriId === null) continue;
-    await muayeneRetiSerbest(db, kisiId, { ...karar, ...await serbestKalanAdet(db, fasonIsEmriId, satirlar), yenidenIslendi: yenidenIsleMi(govde) });
+    // Lotta başka uygunsuzluğun payı da bu kapanışla bırakılır; parça kendi uygunsuzluğunun kararıyla serbest kalır.
+    const sahibi = k === kimlik ? govde : await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, k) ?? govde;
+    await muayeneRetiSerbest(db, kisiId, { ...karar, ...await serbestKalanAdet(db, fasonIsEmriId, satirlar), yenidenIslendi: yenidenIsleMi(sahibi) });
   }
   return kalan > 0n ? ILETILER.lotsuzRetIceride : null;
 }

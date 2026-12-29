@@ -67,6 +67,7 @@ export function eskiKayittanKaliteBilgisi(g: Record<string, unknown>): KmKaliteB
 export const ILETILER = {
   muayeneRetiFirmadaYok: 'Bu kararda ret edilen parça firmada görünmüyor; muayene kararı geri alınamaz.',
   lotsuzRetIceride: 'Muayenede ret edilen lotsuz parça içeri girmiş; stokta kırmızı kaldı, lotu olmadığı için bu uygunsuzlukla serbest bırakılamaz.',
+  muayeneRetiSorulur: 'Aynı lotta, serbest bırakılacak adedi sorulması gereken başka kırmızı parça var. Bu kararın uygunsuzluğunu Kalite Merkezi > Uygunsuzluk sayfasından kapatın.',
   muayeneRetiKararli: 'Bu kararda ret edilen parçanın uygunsuzluğuna karar verilmiş; muayene kararı geri alınamaz.',
   emirliMuayene: 'Üretim emrinin ölçümü muayene formuna yazılmaz; iş emri sayfasındaki "Ölçüm gir" ile girin.',
   ilkParcaAdimi: 'İlk parça kararının adımı bu üretim emrine ait değil.',

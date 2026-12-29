@@ -151,6 +151,7 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     await t.gidis(x, 13);
     tamam(await karar(m, 9, 3));
     assert.deepEqual([await ozet(m), await acikGorev(m)], [[1, 9, 3], 1], 'karar bekleyen parça varken görev açık kalır');
+    ret(await donus(x, 13, { retAdet: 3 }), 409, /muayeneden geçen 9, ret edilen 3 adet dönebilir; 1 adet karar bekliyor/);
     // 1 parça firmada bozuldu: sağlam girilmeden yazılır.
     tamam(await donus(x, 0, { hasarAdet: 1 }));
     assert.deepEqual(await firmada(x), { red: 3, serbest: 9 }, 'hasar serbestten düşer, ret firmada kalır');
@@ -229,6 +230,50 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     tamam(await karar(m, 2, 0));
     tamam(await donus(x, 13));
     assert.deepEqual([await firmada(x), await adimlar(x)], [{}, '20:calisiyor:- 30:tamam:13 40:bekliyor:-']);
+  });
+
+  test('F21: aynı işte iki ret ayrı kararla kapanınca her parça kendi uygunsuzluğunun kararıyla serbest kalır', async () => {
+    const iki = async (): Promise<number> => {
+      const { x, m } = await hazirla();
+      await t.gidis(x, 13);
+      tamam(await karar(m, 4, 1));
+      tamam(await karar(m, 5, 3));
+      return m;
+    };
+    const saglam = async (m: number): Promise<number> => (await o().sahip.tek<{ s: number }>('SELECT saglam_adet AS s FROM uretim_emirleri_is_emri WHERE id = $1', [m]))!.s;
+    const a = await iki();
+    await ncrKapat(a, 2, 'Yeniden işle');
+    await ncrKapat(a, 1, 'Olduğu gibi kullan');
+    assert.deepEqual([(await ozet(a))[0], await saglam(a)], [3, 10], 'yeniden işlenecek 3 parça muayenesiz serbest kalmaz');
+    const b = await iki();
+    await ncrKapat(b, 2, 'Olduğu gibi kullan');
+    await ncrKapat(b, 1, 'Yeniden işle');
+    assert.deepEqual([(await ozet(b))[0], await saglam(b)], [1, 12]);
+  });
+
+  test('F22: aynı işte başka ret varken karar geri alınır; kapanışı bunu bekleyen ret de kendi kararıyla serbest kalır', async () => {
+    const { x, m } = await hazirla();
+    await t.gidis(x, 13);
+    tamam(await karar(m, 4, 1));
+    tamam(await karar(m, 5, 3));
+    tamam(await geriAl(m, 2));
+    assert.deepEqual([await firmada(x), await ozet(m)], [{ red: 1, serbest: 12 }, [8, 4, 1]], 'öteki ret kırmızı kalır');
+    tamam(await karar(m, 5, 3));
+    await ncrKapat(m, 1, 'Olduğu gibi kullan');
+    tamam(await geriAl(m, 3));
+    assert.deepEqual([await firmada(x), (await ozet(m))[0]], [{ serbest: 13 }, 8]);
+    assert.match(await adimlar(x), /30:tamam:5/);
+  });
+
+  if (lotlu) test('F23: öteki ret "Yeniden işle" ile kapanmış beklerken karar geri alınmaz; ileti çıkışı söyler, iz kalmaz', async () => {
+    const { x, m } = await hazirla();
+    await t.gidis(x, 13);
+    tamam(await karar(m, 4, 1));
+    tamam(await karar(m, 5, 3));
+    await ncrKapat(m, 1, 'Yeniden işle');
+    const once = [await firmada(x), await ozet(m), (await ncr(m, 2))?.govde.durum];
+    ret(await geriAl(m, 2), 409, /Kalite Merkezi > Uygunsuzluk sayfasından kapatın/);
+    assert.deepEqual([await firmada(x), await ozet(m), (await ncr(m, 2))?.govde.durum], once);
   });
 
   test('F7: ret içeriye kırmızı döndükten sonra uygunsuzluğu "kullan" diye kapanınca muayenenin sağlamına eklenir', async () => {

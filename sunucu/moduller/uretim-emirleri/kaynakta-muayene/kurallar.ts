@@ -86,9 +86,9 @@ export function muayeneHesabi(olaylar: readonly MuayeneOlayi[], tanimli: boolean
 }
 
 export const RET_AYRILMAZ = 'Bu fason işinde ret adedi ayrı girilmez.';
-export const donusuMuayeneBekler = (onayli: number, bekleyen: number): string => (onayli === 0
+export const donusuMuayeneBekler = (onayli: number, bekleyen: number, ret = 0): string => (onayli + ret === 0
   ? `Parça kaynağında muayene bekliyor (${String(bekleyen)} adet); karar yazılmadan dönüşü girilemez.`
-  : `Kaynağında muayeneden geçen ${String(onayli)} adet dönebilir; ${String(bekleyen)} adet karar bekliyor.`);
+  : `Kaynağında muayeneden geçen ${String(onayli)}${ret === 0 ? '' : `, ret edilen ${String(ret)}`} adet dönebilir; ${String(bekleyen)} adet karar bekliyor.`);
 export const donenRetAsimi = (ret: number): string => (ret === 0 ? 'Firmada ret edilmiş parça yok.' : `Firmada ret edilmiş ${String(ret)} parça var; ret adedi bunu aşamaz.`);
 export const donenKabulAsimi = (onayli: number, ret: number): string => `Firmada kabul edilmiş ${String(onayli)}, ret edilmiş ${String(ret)} parça var; dönen adet bunları aşıyor.`;
 // adet: dönenin tamamı. Ret verilmediyse kabul edilenden artanı rettir.
@@ -96,6 +96,6 @@ export function donusunReti(h: MuayeneHesabi, adet: number, verilen: number | un
   const [onayli, firmadakiRet] = [Math.max(0, h.onayli), Math.max(0, h.ret)];
   const ret = verilen ?? Math.min(firmadakiRet, Math.max(0, adet - onayli));
   if (ret > firmadakiRet) return { ihlal: donenRetAsimi(firmadakiRet) };
-  if (adet - ret > onayli) return { ihlal: h.bekleyen > 0 ? donusuMuayeneBekler(onayli, h.bekleyen) : donenKabulAsimi(onayli, firmadakiRet) };
+  if (adet - ret > onayli) return { ihlal: h.bekleyen > 0 ? donusuMuayeneBekler(onayli, h.bekleyen, firmadakiRet) : donenKabulAsimi(onayli, firmadakiRet) };
   return { ret };
 }

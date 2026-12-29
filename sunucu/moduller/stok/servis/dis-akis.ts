@@ -1409,10 +1409,10 @@ export async function firmadakiniRedYap(db: Db, kisiId: number, g: { isEmriId: n
 // bırakır). Hareketler `firmadakiniRedYap`ın yazdıklarıdır; dönen parça kapsam dışıdır. kalan: firmada bulunmayan miktar.
 export async function firmadakiRediBirak(
   db: Db, kisiId: number, g: { isEmriId: number; hareketIdler: readonly number[]; yalnizLotsuz: boolean; aciklama: string },
-): Promise<{ birakilan: { konumId: number; miktar: bigint }[]; kalan: bigint }> {
+): Promise<{ birakilan: { konumId: number; miktar: bigint; hareketId: number }[]; kalan: bigint }> {
   await islemKilidiAl(db, 'stok_fason_donus', g.isEmriId);
   const is = await isEmriOzeti(db, g.isEmriId);
-  const birakilan: { konumId: number; miktar: bigint }[] = [];
+  const birakilan: { konumId: number; miktar: bigint; hareketId: number }[] = [];
   let kalan = 0n;
   const hareketler = (await sorgular.hareketleriBul(db, g.hareketIdler)).filter((h) => h.hedefKaliteDurumu === 'red' && (!g.yalnizLotsuz || h.partiId === null));
   if (is === null || hareketler.length === 0) return { birakilan, kalan };
@@ -1426,10 +1426,10 @@ export async function firmadakiRediBirak(
     const miktar = istenen < olan ? istenen : olan;
     kalan += istenen - miktar;
     if (miktar <= 0n) continue;
-    await kaliteDegistir(db, kisiId, {
+    const hareketId = await kaliteDegistir(db, kisiId, {
       malzemeId: h.malzemeId, konumId: h.hedefKonumId!, partiId: h.partiId, statuId: h.hedefStatuId, kaynak: 'red', hedef: h.kaynakKaliteDurumu ?? 'serbest', miktar, uretimEmriId: is.uretimEmriId, aciklama: g.aciklama,
     });
-    birakilan.push({ konumId: h.hedefKonumId!, miktar });
+    birakilan.push({ konumId: h.hedefKonumId!, miktar, hareketId });
   }
   return { birakilan, kalan };
 }
