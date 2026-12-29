@@ -87,7 +87,7 @@ describe('5526 kaynağında muayene', () => {
       await waitFor(() => { expect(s.yazmalar).toHaveLength(n); });
       expect(await screen.findByText(/Randevu bu arada değişti/)).toBeTruthy();
       // Yenilenen ayrıntı pencereye ulaşmıştır: ikinci basış yine açılıştaki randevuyu söyler.
-      expect(await screen.findByText(/Başka Kuruluş/)).toBeTruthy();
+      expect(await screen.findByText(/Şimdiki randevu .+, Başka Kuruluş; yazan /)).toBeTruthy();
       await waitFor(() => { expect(dugme('Randevuyu değiştir').disabled).toBe(false); });
     }
     fireEvent.click(dugme('Randevuyu iptal et'));

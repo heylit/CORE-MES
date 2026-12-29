@@ -336,7 +336,7 @@ export function YatayHat({ r, kok, adet, adetYaz }: { r: RotaEkrani; kok: Dugum;
                   onDrop={surukAdimi && surukAdimi.id !== a.id && adimDali(surukAdimi) === dal ? (e) => {
                     e.preventDefault(); yerineBirak(surukAdimi, a, e.dataTransfer.getData(SURUKLE_TURU));
                   } : !surukAdimi && r.surukleniyor && duzen ? (e) => { e.preventDefault(); birak(a.id, e.dataTransfer.getData(SURUKLE_TURU)); } : undefined}>
-                  <HatKarti r={r} d={kok} a={a} secili={seciliAdim === a.id} suruk={suruk} talimat={talimatIsareti(a, fasonMu(a))} />
+                  <HatKarti r={r} d={kok} a={a} secili={seciliAdim === a.id} suruk={suruk} talimat={talimatIsareti(a, fasonMu(a) || r.duzen.muayeneTipi(a.opId))} />
                 </div>,
                 <div key={`c${a.id}`} className="tc-rr1-hat-alt" data-k={sut(c)} data-s={sat(a, 2)}>
                   {a.id !== sonId && (() => {

@@ -99,6 +99,9 @@ function Randevu({ a, kapat, gec }: { a: MuayeneAyrintisi } & Ortak) {
     });
   };
   const gecmis = a.randevular.filter((x) => x.sira !== once?.sira);
+  const son = a.randevular.at(-1);
+  const kim = son?.yazan ? `; yazan ${son.yazan}` : '';
+  const arada = son === undefined || son.sira === sonSira ? '' : son.hal === 'iptal' ? ` Randevu iptal edildi${kim}.` : ` Şimdiki randevu ${[son.an === null ? '' : randevuMetni(son.an), son.gelecek].filter(Boolean).join(', ')}${kim}.`;
   return (
     <>
       <Pencere acik tur="yan" kapat={() => { if (!komut.isPending) kapat(); }} degisti={degisti} baslik={`Randevu · ${adimAdi(m)}`}
@@ -116,7 +119,7 @@ function Randevu({ a, kapat, gec }: { a: MuayeneAyrintisi } & Ortak) {
           <Girdi etiket="Gelecek kişi ya da kuruluş" maxLength={200} value={r.gelecek} hata={h('gelecek')} onChange={al('gelecek')} />
           <CokSatir etiket="Not (isteğe bağlı)" rows={2} maxLength={500} value={r.not} onChange={al('not')} />
           <p className="tc-km-gkk-soluk">Program dışarıya ileti göndermez; çağrıyı siz yaparsınız, burada kaydedersiniz.</p>
-          <KayitHatasi ileti={komut.isError ? hataIletisi(komut.error, 'Randevu yazılamadı; yeniden deneyin.') : null} />
+          <KayitHatasi ileti={komut.isError ? `${hataIletisi(komut.error, 'Randevu yazılamadı; yeniden deneyin.')}${arada}` : null} />
           {gecmis.length > 0 && (
             <section><h4>Geçmiş</h4><ul className="tc-km-mua-gecmis">
               {gecmis.map((x) => <li key={x.sira}>{x.an === null ? '' : randevuMetni(x.an)}{x.gelecek && `, ${x.gelecek}`}{x.hal === 'iptal' ? ', iptal' : ''}{x.aciklama && ` (${x.aciklama})`}</li>)}
@@ -126,7 +129,7 @@ function Randevu({ a, kapat, gec }: { a: MuayeneAyrintisi } & Ortak) {
       </Pencere>
       {iptal && (
         <NedenPenceresi baslik="Randevu iptal edilsin mi?" onayMetni="Randevuyu iptal et" aciklama={`${once?.an ? randevuMetni(once.an) : ''} randevusu kalkar, muayene bekler.`}
-          hata={iptalKomutu.isError ? hataIletisi(iptalKomutu.error, 'Randevu iptal edilemedi.') : null} yukleniyor={iptalKomutu.isPending} vazgec={() => { iptalYaz(false); iptalKomutu.reset(); }}
+          hata={iptalKomutu.isError ? `${hataIletisi(iptalKomutu.error, 'Randevu iptal edilemedi.')}${arada}` : null} yukleniyor={iptalKomutu.isPending} vazgec={() => { iptalYaz(false); iptalKomutu.reset(); }}
           onayla={(neden) => { iptalKomutu.mutate({ tur: 'randevu-iptal', govde: { sonSira, neden } }, { onSuccess: () => { yenile(); bildir('tamam', `${adimAdi(m)}: randevu iptal edildi.`); kapat(); } }); }} />
       )}
       {gecis.soru}
