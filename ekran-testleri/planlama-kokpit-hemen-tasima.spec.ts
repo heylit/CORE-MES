@@ -82,6 +82,19 @@ test('Kokpit 5518 hemen: hesap düşerse taşıma durur, Canlıya al kapalı; Ye
   await expect(page.getByText('Yine de taşı')).toHaveCount(0);
 });
 
+test('Kokpit 5518 hemen: hesap işi istenen yere koyamazsa şerit gerçek saatini ve tutmadığını sarı yazar', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', '360: tahta yok');
+  const s = await sunucu(page, true), { tahta } = await ac5518(page, ac), serit = page.locator('[data-tasima]');
+  s.kayan = { 'D.a1': 44 };
+  await onune(page, tahta, 'D.a1', 'B.a1');
+  await expect(serit).toHaveAttribute('data-tasima', 'sonuc');
+  await expect(serit).toHaveAttribute('data-ton', 'uyari');
+  await expect(serit).toContainText(/D .*: ORN-T1, 20\.10 Sal 20:00\./);
+  await expect(serit).toContainText(/İstenen yer \(B .* işinin önü\) tutmadı: .+\./);
+  expect(await sirasi(tahta, 'M1')).toEqual(['A.a1', 'B.a1', 'C.a1', 'D.a1']);
+  await resim(page, 'tutmadi', bilgi.project.name);
+});
+
 test('Kokpit 5518 hemen: komut yazılıp cevap kaybolunca iş yeni yerinde kalır, "döndü" yazmaz, komut bir kez yazılır', async ({ page, ac }, bilgi) => {
   test.skip(bilgi.project.name === 'g360', '360: tahta yok');
   test.setTimeout(60_000);

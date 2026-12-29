@@ -55,9 +55,12 @@ export async function sunucu(page: Page, dizmeli = false) {
   const s = {
     surum: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null; uyari?: string }[], komutlar: [] as Komut[], onizleme: 0, hesap: 0,
     komutKancasi: null as Kanca<Komut>, hesapKancasi: null as Kanca<number>, termin: {} as Record<string, string>,
+    // Hesabın bir işi istenen yere koyamadığı hâl: işin dizilince aldığı başlangıç.
+    kayan: {} as Record<string, number>,
   };
   const dizilen = () => { const i = s.satirlar.findLastIndex((x) => x.komut.tur === 'diz'); return dizmeli ? s.satirlar.slice(0, i + 1) : s.satirlar; };
-  const hal = () => oynat(dizilen().map((x) => x.komut)), tam = () => oynat(s.satirlar.map((x) => x.komut));
+  const kaydir = (h: Hal): Hal => ({ ...h, ops: Object.fromEntries(Object.entries(h.ops).map(([id, x]) => { const S = s.kayan[id]; return [id, S === undefined ? x : { ...x, S, C: S + (x.C - x.S) }]; })) });
+  const hal = () => { const l = dizilen(), h = oynat(l.map((x) => x.komut)); return l.some((x) => x.komut.tur === 'diz') ? kaydir(h) : h; }, tam = () => oynat(s.satirlar.map((x) => x.komut));
   const bayat = () => dizmeli && s.satirlar.length > 0 && s.satirlar.at(-1)!.komut.tur !== 'diz';
   const cevap = () => ({ taslak: s.satirlar.length === 0 ? null : { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: { ...calisma({ ops: hal().ops, locks: tam().locks }, s.termin), ...(bayat() ? { dataVer: 4 } : {}) }, surum: 1, ortakKilitli: Object.keys(CANLI).filter((x) => hal().locks[x] !== undefined) });
   const yaz = (komut: Komut, ne: string) => { s.satirlar.push({ komut, ne, t: 0, hata: null }); s.surum += 1; };
