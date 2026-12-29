@@ -4,7 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { TelafiAcCevabi, TelafiAcYazimi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretiniDevret } from '../ayarlar/disari.ts';
 import { vazgecilenler, vazgecisEkle } from './bekleyen-isler/sorgular.ts';
-import { EMIR_YOK, TELAFI_EKSIK_DEGISTI, TELAFI_KAYNAK_DEGISTI, TELAFI_ROTA_YURURLUKTE_DEGIL, TELAFI_VAZGECIS_ACILDI, telafiEngeli, telafiFazlaIletisi, telafiFazlasi, telafiKalani, telafiOnceligi, telafiOnerisi, vazgecistenDusen } from './kurallar.ts';
+import { EMIR_YOK, kayiptanFazlaVazgecis, TELAFI_EKSIK_DEGISTI, TELAFI_KAYNAK_DEGISTI, TELAFI_ROTA_YURURLUKTE_DEGIL, TELAFI_VAZGECIS_ACILDI, TELAFI_VAZGECIS_DUZELDI, telafiEngeli, telafiFazlaIletisi, telafiFazlasi, telafiKalani, telafiOnceligi, telafiOnerisi, vazgecistenDusen } from './kurallar.ts';
 import { kurulBekleyenler } from './hatali-kurul.ts';
 import { bolmeCozuculeri } from './siparis-acilisi.ts';
 import * as s from './sorgular.ts';
@@ -58,6 +58,15 @@ export async function telafiGerekmiyor(db: Db, kisiId: number, emirId: number, g
   if (telafiKalani(onerilen, (await vazgecilenler(db, [e.id])).get(e.id) ?? 0) !== g.adet) throw cakisma(TELAFI_EKSIK_DEGISTI);
   await vazgecisEkle(db, { emirId: e.id, adet: g.adet, neden: g.neden, kisiId });
   return { kaldi: 0 };
+}
+
+// Hurda sayımı azaltılınca çağrılır. Kök kilitlenmez: kolun sayımı kolu kilitlemiştir, bölme ise önce kökü kilitler.
+export async function vazgecisiHurdayaCek(db: Db, kisiId: number, emirId: number): Promise<void> {
+  const kokId = await s.telafiKoku(db, emirId);
+  const vazgecilen = kokId === null ? 0 : (await vazgecilenler(db, [kokId])).get(kokId) ?? 0;
+  if (kokId === null || vazgecilen <= 0) return;
+  const fazlasi = kayiptanFazlaVazgecis(vazgecilen, await telafiHesabi(db, await kaynak(db, kokId)));
+  if (fazlasi > 0) await vazgecisEkle(db, { emirId: kokId, adet: -fazlasi, neden: TELAFI_VAZGECIS_DUZELDI, kisiId });
 }
 
 // Arşive alma penceresinin uyarısı (5326): emir arşive alınınca telafisi açılamayacak adet. Kolun ve partinin hurdası kökte sayılır, kök açık

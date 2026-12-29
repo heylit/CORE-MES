@@ -14,6 +14,7 @@ import { gecmisGirisKarariniDenetle } from './karar-bekleyen.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import { EMIR_YOK, UST_KAYIT_ISLEM, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
+import { vazgecisiHurdayaCek } from './telafi.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import type { IsEmriSatiri, UstEmirSatiri } from './sorgular.ts';
@@ -127,6 +128,7 @@ export async function gecmisGeriAl(db: Db, kullanici: Kullanici, id: number, sur
   const ortak = { emirId: id, isEmriId: adim.id, kisiId, istasyonId: adim.istasyonId };
   if (son.saglamAdet > 0) await g.gecmisSayimEkle(db, { ...ortak, tur: 'saglam', adet: -son.saglamAdet, hurdaNedeniId: null });
   if (son.hurdaAdet > 0) await g.gecmisSayimEkle(db, { ...ortak, tur: 'hurda', adet: -son.hurdaAdet, hurdaNedeniId: son.hurdaNedeniId });
+  if (son.hurdaAdet > 0) await vazgecisiHurdayaCek(db, kullanici.id, id);
   const uyarilar: string[] = [];
   if (son.stokYazildi) {
     const olay = { uretimEmriId: id, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, refakatPartisiId: null };
