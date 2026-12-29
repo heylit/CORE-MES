@@ -287,7 +287,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // görürken ortak plan oynar. Sürüm verilmez ki dizme isteği düşmesin; taslak kalkınca çalışır.
   const ortakBekler = taslakVar || (taslak !== null && taslak.cevap === null);
   const ortak = ortakBekler ? { ...o, komut: null, depo: { ...o.depo, calismaSurumu: null } } : o;
-  useOtomatikUygula(ortak, uyarYaz);
+  useOtomatikUygula(ortak, uyarYaz, uyarYaz);
   // 3532 (Risk R1, R2): "Planı güncelle" ortak çalışmaya yazar. Basılırken model saklanır; başarı gelince sonuç çubuğu o modelle bugünkünü
   // karşılaştırır (Önce/sonra değil). Hata gelirse saklanan atılır.
   // Sonuç, güncellemenin yazdığı çalışma ilk geldiğinde bir kez dondurulur (Risk 3532 K1): çubuk açıkken gelen başka yazım sayılara girmez.

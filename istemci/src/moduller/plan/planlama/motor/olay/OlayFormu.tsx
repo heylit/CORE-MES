@@ -112,7 +112,8 @@ export function OlayPenceresi({ o, c, ad, on, kapat }: {
 }) {
   const { bildir } = useBildirim();
   const uyar = useCallback((ileti: string) => bildir('hata', ileti), [bildir]);
-  useOtomatikUygula(o, uyar);
+  const bilgi = useCallback((ileti: string) => bildir('bilgi', ileti), [bildir]);
+  useOtomatikUygula(o, uyar, bilgi);
   const { olayEkle } = useAtolyeKomutlari(o, c);
   return (
     <Pencere acik={on !== null} kapat={kapat} baslik="Olay ekle">
