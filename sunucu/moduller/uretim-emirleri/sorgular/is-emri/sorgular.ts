@@ -528,11 +528,13 @@ export function fasonIsEmriniBaslamamisYap(db: Db, id: number): Promise<unknown>
   );
 }
 
-// 3809: açık emirlerde bitmemiş otomatik kontrol adımları (ek açıklamasıyla); Kalite Merkezi'nin görev listesi içindir.
+// 5529: onaylanmış muayenenin önünde süren adım varsa parça firmaya yeniden gitmiş olabilir; muayene edilecek adet kalıp kalmadığını çağıran hesaplar.
+const ONUNDE_SUREN_VAR = `EXISTS (SELECT 1 FROM uretim_emirleri_is_emri o WHERE o.uretim_emri_id = i.uretim_emri_id AND o.sira < i.sira AND o.durum = 'calisiyor')`;
+// 3809: açık emirlerde otomatik muayene adımları (ek açıklamasıyla); Kalite Merkezi'nin görev listesi içindir.
 export function acikKontrolAdimlari(db: Db, ekAciklama: string): Promise<{ id: number; uretimEmriId: number }[]> {
   return db.sorgu(
     `SELECT i.id, i.uretim_emri_id AS "uretimEmriId" FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-      WHERE NOT e.arsiv AND e.durum IN ('planli', 'basladi') AND i.tur = 'ek' AND i.ek_aciklama = $1 AND i.durum <> 'tamam'
+      WHERE NOT e.arsiv AND e.durum IN ('planli', 'basladi') AND i.tur = 'ek' AND i.ek_aciklama = $1 AND (i.durum <> 'tamam' OR ${ONUNDE_SUREN_VAR})
       ORDER BY i.uretim_emri_id, i.sira`,
     [ekAciklama],
   );
@@ -542,7 +544,7 @@ export function acikKontrolAdimlari(db: Db, ekAciklama: string): Promise<{ id: n
 export function acikDisKontrolAdimlari(db: Db, operasyonTipiId: number): Promise<{ id: number; uretimEmriId: number }[]> {
   return db.sorgu(
     `SELECT i.id, i.uretim_emri_id AS "uretimEmriId" FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-      WHERE NOT e.arsiv AND e.durum IN ('planli', 'basladi') AND i.kontrol_disi AND i.operasyon_tipi_id = $1 AND i.durum <> 'tamam'
+      WHERE NOT e.arsiv AND e.durum IN ('planli', 'basladi') AND i.kontrol_disi AND i.operasyon_tipi_id = $1 AND (i.durum <> 'tamam' OR ${ONUNDE_SUREN_VAR})
       ORDER BY i.uretim_emri_id, i.sira`,
     [operasyonTipiId],
   );

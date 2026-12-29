@@ -5,8 +5,8 @@ import { bildirimKapat } from '../bildirim/disari.ts';
 import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
-import { fasonBaglami, fasonDonenSaglami, gkkFasonuBul, karantinaGkkKarariniIsle, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneOnayAdetIhlali, muayeneOnaySonucu, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
+import { fasonBaglami, fasonDonenSaglami, fasonOzeti, gkkFasonuBul, karantinaGkkKarariniIsle, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, MUAYENE_ONAYLI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneBekleyenAsimi, muayeneBekleyenDegisti, muayeneBekleyeni, muayeneOnayAdetIhlali, muayeneOnaySonucu, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
@@ -112,41 +112,62 @@ function muayeneninFasonu(emrin: readonly IsEmriSatiri[], m: IsEmriSatiri): IsEm
   return emrin.filter((i) => i.sira < m.sira && fasonMu(i)).sort((a, b) => b.sira - a.sira)[0];
 }
 
-// Kaynağında muayene onayı (Kalite Merkezi): zorunlu belgeler yüklenmiş olmalı; sağlam ve red firmaya gönderilenin içindedir. Adım
-// biter ve 3708 kuralı yürür: sonraki adım fasonsa aktarım yazılır, değilse dönüş mal kabulde muayenenin sağlamıyla sınırlanır.
+// Kaynağında muayene onayı (Kalite Merkezi): zorunlu belgeler yüklenmiş olmalı; sağlam ve red, muayene bekleyen adedin içindedir. İlk onay
+// adımı bitirir; parça kısım kısım gönderildikçe sonraki onaylar sağlama eklenir (5529). Her onayda 3708 kuralı yürür: sonraki adım
+// fasonsa aktarım yazılır, değilse dönüş mal kabulde muayenenin sağlamıyla sınırlanır.
 export async function kaynaktaMuayeneOnayla(
-  db: Db, kullanici: Kullanici, muayeneIsEmriId: number, g: { saglam: number; red: number },
+  db: Db, kullanici: Kullanici, muayeneIsEmriId: number, g: { saglam: number; red: number; bekleyen?: number | undefined },
 ): Promise<{ uretimEmriId: number; fasonIsEmriId: number }> {
   if (!islemVarMi(kullanici, 'kalite-merkezi.onayla')) throw yetkiYok();
   const ilk = await s.isEmriBul(db, muayeneIsEmriId);
   if (ilk === null) throw bulunamadi(IS_EMRI_YOK);
   const emirId = ilk.uretimEmriId;
-  // Emir satırı kilitlenir: eşzamanlı iki onay sırayla okunur, ikincisi onaylanmış adımı görür (karar ve red tek yazılır).
+  // Emir satırı kilitlenir: eşzamanlı iki onay sırayla okunur, ikincisi kalan adedi görür.
   await ustuOnceKilitle(db, emirId);
   if ((await s.ustEmirBul(db, emirId, true)) === null) throw bulunamadi(EMIR_YOK);
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const adim = hepsi.find((i) => i.id === muayeneIsEmriId);
   if (adim === undefined || !(await muayeneAdimiOku(db, adim))) throw cakisma('Bu adım kaynağında muayene adımı değil.');
-  if (adim.durum === 'tamam') throw cakisma('Bu muayene onaylanmış.');
   const fason = muayeneninFasonu(hepsi, adim);
   if (fason === undefined) throw cakisma('Muayenenin fason adımı bulunamadı.');
   const { durum } = await fasonBaglami(db, emirId, fason.id);
+  const onayli = adim.durum === 'tamam';
+  const redToplami = (await s.muayeneRedleri(db, [adim.id])).get(adim.id) ?? 0;
+  const bekleyen = muayeneBekleyeni(adim, redToplami, durum);
+  if (onayli && bekleyen === 0) throw cakisma(MUAYENE_ONAYLI);
+  // Aynı parçayı iki kişi onaylarsa toplam aşılmadan iki kez yazılırdı: onay, ekranda görülen bekleyenle verilir.
+  if (g.bekleyen !== undefined && g.bekleyen !== bekleyen) throw cakisma(muayeneBekleyenDegisti(bekleyen));
   const ihlal = muayeneOnayAdetIhlali(durum.gonderilen, g.saglam, g.red);
+  if (onayli && ihlal !== MUAYENE_ADET_YOK && g.saglam + g.red > bekleyen) throw dogrulama(muayeneBekleyenAsimi(bekleyen), 'saglam');
   if (ihlal !== null) throw ihlal === MUAYENE_ADET_YOK || ihlal === MUAYENE_GONDERILEN_ASIMI ? dogrulama(ihlal, 'saglam') : cakisma(ihlal);
   await muayeneBelgeKapisi(db, adim, { kisiId: kullanici.id, eylem: 'onay' });
   const an = await s.anAl(db);
-  if (adim.durum === 'bekliyor') await s.isEmriBaslat(db, adim.id, an);
-  await kontrolAdiminiBitir(db, kullanici.id, emirId, adim, g.saglam, an, () => muayeneKarariniYaz(db, kullanici.id, emirId, adim, g.saglam, g.red));
-  await bildirimKapat(db, {
-    tur: 'uretim-emirleri.kaynakta-muayene-bekliyor', kaynakKimlik: kaynaktaMuayeneKaynagi(adim.id), karar: { sonuc: muayeneOnaySonucu(g.saglam, g.red), kisiId: kullanici.id },
-  });
+  await s.muayeneOnayiYaz(db, { isEmriId: adim.id, saglam: g.saglam, red: g.red, kisiId: kullanici.id, an });
+  const karariYaz = (): Promise<void> => muayeneKarariniYaz(db, kullanici.id, emirId, adim, g.saglam, g.red);
+  if (onayli) {
+    await s.muayeneSaglaminaEkle(db, adim.id, g.saglam);
+    await karariYaz();
+    // Ardılın gireni muayenenin sağlamıdır; artınca sınırlı ardıl uzlaşır (kontrolAdiminiBitir ile aynı).
+    await stokUzlastir(db, { uretimEmriId: emirId, kisiId: kullanici.id, istasyonId: null }, adim.sira);
+  } else {
+    if (adim.durum === 'bekliyor') await s.isEmriBaslat(db, adim.id, an);
+    await kontrolAdiminiBitir(db, kullanici.id, emirId, adim, g.saglam, an, karariYaz);
+  }
+  // Muayene edilmemiş parça kaldıysa görev açık kalır. Kapanan görevin sonucu bütün onaylarındır: sonuncusu tek başına hepsini anlatmaz.
+  if (bekleyen - g.saglam - g.red <= 0) {
+    const saglamToplami = (onayli ? adim.saglamAdet ?? 0 : 0) + g.saglam;
+    await bildirimKapat(db, {
+      tur: 'uretim-emirleri.kaynakta-muayene-bekliyor', kaynakKimlik: kaynaktaMuayeneKaynagi(adim.id),
+      karar: { sonuc: muayeneOnaySonucu(saglamToplami, redToplami + g.red), kisiId: kullanici.id },
+    });
+  }
   return { uretimEmriId: emirId, fasonIsEmriId: fason.id };
 }
 
-// Kalite Merkezi'nin Kaynağında muayene listesi: açık emirlerde onaylanmamış muayene adımları, fason adımı firmaya en az bir kez gitmişse.
+// Kalite Merkezi'nin Kaynağında muayene listesi: açık emirlerde muayene bekleyen parçası olan adımlar, fason adımı firmaya en az bir kez gitmişse.
 export interface KaynaktaMuayeneGorevi {
   muayeneIsEmriId: number; fasonIsEmriId: number; uretimEmriId: number; emirNo: string; parcaNo: string; parcaAd: string; opNo: number;
-  firmaId: number | null; gonderilen: number; ilkGidis: string; sureSaat: string | null; zorunlu: string[]; eksik: string[]; yuklenen: number;
+  firmaId: number | null; gonderilen: number; bekleyen: number; ilkGidis: string; sureSaat: string | null; zorunlu: string[]; eksik: string[]; yuklenen: number;
 }
 export async function kaynaktaMuayeneGorevleri(db: Db): Promise<KaynaktaMuayeneGorevi[]> {
   const kym = await kymTipiId(db);
@@ -163,6 +184,7 @@ export async function kaynaktaMuayeneGorevleri(db: Db): Promise<KaynaktaMuayeneG
     if (f !== undefined) fasonlar.set(a.id, f);
   }
   const hareketler = await s.fasonHareketleriGetir(db, [...fasonlar.values()].map((f) => f.id));
+  const redler = await s.muayeneRedleri(db, acik.map((a) => a.id));
   const sonuc: KaynaktaMuayeneGorevi[] = [];
   for (const a of acik) {
     const f = fasonlar.get(a.id);
@@ -171,10 +193,15 @@ export async function kaynaktaMuayeneGorevleri(db: Db): Promise<KaynaktaMuayeneG
     // 4410: ilk gidiş tamamı ters edilmemiş gidiştir; gönderilen net (ters satır eksi).
     const canli = canliGidisler(gidisler).sort((x, y) => x.zaman.localeCompare(y.zaman));
     if (f === undefined || e === undefined || canli.length === 0) continue;
+    const ozet = fasonOzeti(hareketler.filter((h) => h.isEmriId === f.id));
+    const m = hepsi.find((i) => i.id === a.id)!;
+    const bekleyen = muayeneBekleyeni(m, redler.get(a.id) ?? 0, ozet);
+    // Fason adımı bitince eski kayıttaki yazılmamış red de kapanmış sayılır.
+    if (m.durum === 'tamam' && (bekleyen === 0 || f.durum === 'tamam')) continue;
     const b = await muayeneBelgeleri(db, a.uretimEmriId, a.id);
     sonuc.push({
       muayeneIsEmriId: a.id, fasonIsEmriId: f.id, uretimEmriId: a.uretimEmriId, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, opNo: f.opNo,
-      firmaId: f.fasonFirmaId, gonderilen: gidisler.reduce((t, h) => t + h.adet, 0), ilkGidis: canli[0]!.zaman, sureSaat: f.muayeneSuresiSaat,
+      firmaId: f.fasonFirmaId, gonderilen: gidisler.reduce((t, h) => t + h.adet, 0), bekleyen, ilkGidis: canli[0]!.zaman, sureSaat: f.muayeneSuresiSaat,
       zorunlu: b.zorunlu, eksik: b.eksik, yuklenen: b.belgeler.length,
     });
   }

@@ -19,7 +19,7 @@ const FASON: KmFasonGkkSatiri = {
 };
 const MUAYENE: KmKaynaktaMuayeneSatiri = {
   muayeneIsEmriId: 82, fasonIsEmriId: 81, uretimEmriId: 8, emirNo: 'ORN-UE-0008', opNo: 20, parcaNo: 'ORN-P-02', parcaAd: 'Deneme mil',
-  firmaAdi: 'Deneme Isıl', gonderilen: 10, ilkGidis: '2026-03-01T08:00:00.000Z', sureSaat: '4', zorunlu: ['Test raporu'], eksik: [], yuklenen: 1,
+  firmaAdi: 'Deneme Isıl', gonderilen: 10, bekleyen: 10, ilkGidis: '2026-03-01T08:00:00.000Z', sureSaat: '4', zorunlu: ['Test raporu'], eksik: [], yuklenen: 1,
 };
 const CIHAZ = { _id: 'd1', kod: 'CH-1', ad: 'Kumpas', sonKal: ayEkle(bugun(), -24), periyot: 12 };
 const NCR = [{ _id: 'n1', no: 'NCR-1', tarih: bugun(), durum: 'Açık' }, { _id: 'n2', no: 'NCR-2', tarih: bugun(), durum: 'Kapalı' }];

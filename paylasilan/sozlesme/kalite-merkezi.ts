@@ -464,7 +464,7 @@ export const kmFasonGkkSatiri = z.object({
   parcaHali: fasonParcaHaliSemasi.optional(),
 });
 export type KmFasonGkkSatiri = z.output<typeof kmFasonGkkSatiri>;
-// 3809: kaynağında muayene görevi: fason adımı firmaya gitmiş, muayene adımı onaylanmamış.
+// 3809: kaynağında muayene görevi: fason adımı firmaya gitmiş, muayene bekleyen parçası var.
 export const kmKaynaktaMuayeneSatiri = z.object({
   muayeneIsEmriId: z.number().int(),
   fasonIsEmriId: z.number().int(),
@@ -475,6 +475,8 @@ export const kmKaynaktaMuayeneSatiri = z.object({
   parcaAd: z.string(),
   firmaAdi: z.string().nullable(),
   gonderilen: z.number().int(),
+  // 5529: gönderilenden onaylanan ve reddedilen düşülür; kısım kısım gönderimde gönderilenden azdır.
+  bekleyen: z.number().int(),
   ilkGidis: zamanSemasi,
   sureSaat: z.string().nullable(),
   zorunlu: z.array(z.string()),
@@ -508,7 +510,8 @@ export const kmFasonGkkOzetiCevabi = z.object({
   son: z.object({ kisiAd: z.string().nullable(), zaman: z.string() }).nullable(),
 });
 export type KmFasonGkkOzetiCevabi = z.output<typeof kmFasonGkkOzetiCevabi>;
-export const kmKaynaktaMuayeneOnayGovdesi = z.object({ saglam: tamAdet, red: tamAdet }).strict();
+// 5529: bekleyen, onaylayanın ekranda gördüğü adettir; bu arada değiştiyse onay yazılmaz.
+export const kmKaynaktaMuayeneOnayGovdesi = z.object({ saglam: tamAdet, red: tamAdet, bekleyen: tamAdet.optional() }).strict();
 export type KmKaynaktaMuayeneOnayGovdesi = z.input<typeof kmKaynaktaMuayeneOnayGovdesi>;
 export const kmKaynaktaMuayeneOnayCevabi = z.object({ uretimEmriId: z.number().int() });
 // 3809: Yapılan sekmesindeki fason GKK kararları (hareket başına; en yeni üstte).
