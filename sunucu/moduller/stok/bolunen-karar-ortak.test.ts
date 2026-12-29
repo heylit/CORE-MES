@@ -31,7 +31,9 @@ export function bolunenKararOrtami(sema: string, lotlu: boolean) {
   return { ...t, bol, kararVer, parcalar };
 }
 
-export function bolunenKararDenemeleri(sema: string, lotlu: boolean): void {
+// Rotalar ayrı dosyada koşar: hepsi bir arada yavaş makinede dosyanın süre sınırını aşıyor.
+const HALLER = { düz: [[DUZ, 'dağıt'], [DUZ, 'ikiye böl']], öncüllü: [[ONCULLU, 'dağıt']] } as const;
+export function bolunenKararDenemeleri(sema: string, lotlu: boolean, rota: keyof typeof HALLER): void {
   const t = bolunenKararOrtami(sema, lotlu);
   const { bol, parcalar } = t;
   const kur = async (r: Rota, bolme: Bolme, once: 'sayılmış' | 'verilmiş', kanal: 'ret' | 'terminal') => {
@@ -42,7 +44,7 @@ export function bolunenKararDenemeleri(sema: string, lotlu: boolean): void {
     return { x, ...p };
   };
 
-  for (const [r, bolme] of [[DUZ, 'dağıt'], [DUZ, 'ikiye böl'], [ONCULLU, 'dağıt']] as const) for (const k of KARARLAR) {
+  for (const [r, bolme] of HALLER[rota]) for (const k of KARARLAR) {
     test(`${r.ad} rota, ${bolme}, ilk operasyon bölünmeden sayılmış, terminal dışı: ${k} alır, parça kararın kalitesindedir`, async () => {
       const { x, parti } = await kur(r, bolme, 'sayılmış', 'ret');
       const [h] = await t.hataliylaBitir(parti, 4, 1);
