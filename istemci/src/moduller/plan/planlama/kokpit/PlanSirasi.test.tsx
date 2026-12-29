@@ -646,6 +646,29 @@ describe('PlanSirasi 4662 D2 kanban ve sipariş sıralaması', () => {
     expect(within(kart('s:sp:2')).queryByText(/plansız/)).toBeNull();
   });
 
+  it('Siparişler · Kanban: başka sütuna sürüklenince nedeni yazar ve bırakılmaz; çok emirli siparişte ilk sekiz nokta ve kalanın sayısı yazar', () => {
+    const e = KARTLAR.flatMap((k) => k.emirler)[0]!, cok = Array.from({ length: 11 }, (_, i) => ({ ...e, id: `COK${String(i)}`, no: `ORN-UE-COK${String(i)}` }));
+    const { yazilan } = kur({ bakis: 'siparis', kip: 'kanban', kartlar: KARTLAR.map((k) => (k.kok === 'sp:1' ? { ...k, emirler: [...k.emirler, ...cok] } : k)) });
+    const kaynak = kart('s:sp:1'), noktalar = kaynak.querySelector('.tc-pyq-psb-noktalar')!;
+    const toplam = noktalar.getAttribute('aria-label')!.split('\n').length;
+    expect(noktalar.querySelectorAll('i')).toHaveLength(8);
+    expect(noktalar.querySelector('b')?.textContent).toBe(`+${String(toplam - 8)}`);
+    fireEvent.dragStart(kaynak, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    const hedef = document.querySelector<HTMLElement>('[data-sutun="uretimde"]')!, ustunde = createEvent.dragOver(hedef);
+    fireEvent(hedef, ustunde);
+    expect(ustunde.defaultPrevented).toBe(false);
+    expect(screen.getByText('Üretimde aşaması sahadan gelir; sürükleyerek geçilmez.')).toBeTruthy();
+    fireEvent.drop(hedef);
+    expect(yazilan).toEqual([]);
+  });
+
+  it('Siparişler · Tablo: Durum siparişin hemen yanındadır, gecikme dar ekranda da kaydırmadan okunur', () => {
+    kur({ bakis: 'siparis', kip: 'tablo' });
+    const basliklar = screen.getAllByRole('columnheader').map((x) => x.textContent);
+    const i = basliklar.findIndex((x) => x.includes('Sıra ve sipariş'));
+    expect(basliklar[i + 1]).toContain('Durum');
+  });
+
   it('Siparişler · Kanban: kart aralığa ya da başlığa bırakılınca sütunun en yakın kartına bırakılmış sayılır; ipucu listenin içinde yer açmaz', async () => {
     const { yazilan } = kur({ bakis: 'siparis', kip: 'kanban' });
     const kaynak = kart('s:sp:2'), hedef = kart('s:sp:1'), sutun = hedef.closest<HTMLElement>('[data-sutun]')!, liste = sutun.querySelector('.tc-pyq-psb-kartlar')!;

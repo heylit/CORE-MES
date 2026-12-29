@@ -1604,6 +1604,10 @@
   .tc-pyq-ust-sade > .tc-pyq-suzgec > button:is([data-d="bugun"], [data-d="uretimde"]):not([aria-pressed="true"]) { display: none; }
   .tc-pyq-acilir-menu > .tc-pyq-is-suz { display: flex; }
 }
+/* Darda basılı süzgeç çipi satıra girer: personel uyarısı simge ve kısayola iner (ad ipucunda), arama üçüncü satıra düşüp tahtayı kaydırmaz. */
+@container kokpit-ust (min-width: 600px) and (max-width: 999px) {
+  .tc-pyq-ust-sade:has(> .tc-pyq-suzgec > button:is([data-d="bugun"], [data-d="uretimde"])[aria-pressed="true"]) > .tc-pyq-personel-cip > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 /* Telefonda görünüm zaten tam ekrandır: Tam sayfa seçeneği yok. */
 @media (max-width: 767px) { .tc-pyq-acilir-menu > .tc-pyq-tam-dugme { display: none; } }
 /* 4662: personel kısıtı araç satırında tek çip (ayrıntı ipucunda) ve kısayol. */
