@@ -29,7 +29,7 @@ export function gecKararOrtami(sema: string, lotlu: boolean) {
     assert.deepEqual(t.uyarilar.splice(0), []);
   };
   const bitti = async (x: Is, beklenen: Urun): Promise<void> => { await urun(x, beklenen); await t.denkMi(x); };
-  const say = async (id: number, op: number, adet: number): Promise<void> => t.say(id, adet, 0, op);
+  const say = async (id: number, op: number | undefined, adet: number): Promise<void> => t.say(id, adet, 0, op);
   return { ...t, isAc, malzemesizAc, urun, bitti, say };
 }
 // Kabul edilmiş partinin içinde parça yeniden hatalı ayrılır, ana iş biter, karar sonra gelir.
