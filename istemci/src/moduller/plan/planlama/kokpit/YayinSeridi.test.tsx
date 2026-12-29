@@ -359,6 +359,76 @@ describe('canlıya alma şeridi: kişinin planı', () => {
   });
 });
 
+describe('canlıya alma penceresi: okunamayan kontrol temiz sayılmaz (5518)', () => {
+  const bakilacak = async (yazi: string | RegExp): Promise<HTMLElement> => {
+    const x = await within(serit()).findByText(yazi, undefined, { timeout: 5000 });
+    expect(x.closest('section')?.getAttribute('aria-label')).toBe('Bakmanız gerekenler');
+    return x;
+  };
+
+  it('canlıdaki plan okunamadıysa yazar; okunduysa yazmaz', async () => {
+    const { get } = sunucu(), asil = get.getMockImplementation()!;
+    get.mockImplementation(((yol: string) => (yol === '/plan' ? Promise.reject(new Error('yok')) : asil(yol))) as never);
+    ac(); seritAc();
+    await bakilacak('Canlıdaki plan okunamadı');
+    cleanup(); vi.restoreAllMocks();
+    sunucu(); ac(); seritAc();
+    await acikDugme();
+    expect(within(serit()).queryByText('Canlıdaki plan okunamadı')).toBeNull();
+  });
+
+  it('planda malzeme kaydı yoksa malzeme durumunun okunamadığını yazar; varsa yazmaz', async () => {
+    sunucu();
+    const plan = { ...guncelCalisma().plan!, mal: undefined };
+    ac({ calisma: { ...guncelCalisma(), plan } as ReturnType<typeof ornekCalisma> }); seritAc();
+    await bakilacak('Malzeme durumu okunamadı');
+    cleanup();
+    ac({ calisma: { ...guncelCalisma(), plan: { ...plan, mal: {} } } as ReturnType<typeof ornekCalisma> }); seritAc();
+    await acikDugme();
+    expect(within(serit()).queryByText('Malzeme durumu okunamadı')).toBeNull();
+  });
+
+  it('kontrol ekrandakinden başka kısıtlarla yapıldıysa yazar; aynıysa yazmaz', async () => {
+    sunucu({ onizleme: () => ({ ...DENETIM, kapali: ['malzeme'] }) });
+    ac({ calisma: { ...guncelCalisma(), kapali: [] } }); seritAc();
+    await bakilacak('Kaydedilmemiş kısıt değişikliği var');
+    cleanup();
+    ac({ calisma: { ...guncelCalisma(), kapali: ['malzeme'] } }); seritAc();
+    await acikDugme();
+    expect(within(serit()).queryByText('Kaydedilmemiş kısıt değişikliği var')).toBeNull();
+  });
+
+  it('plandan çıkarılan emrin canlıda kilitli işi yerinde kalır, adıyla yazar', async () => {
+    sunucu({ fark: () => farkKur({ cikarilan: { isler: [], kilitli: ['ORN-E-9', 'ORN-E-8'] } }) });
+    ac(); seritAc();
+    await bakilacak('Canlıda yerinde kalır: ORN-E-9, ORN-E-8');
+  });
+
+  it('yalnız emir çıkaran almada sonuç plan canlıdadır, çıkan emri ve geçmeyen ek vardiyayı yazar', async () => {
+    const c = guncelCalisma(), id = c.D.siparisler[0]!.id;
+    sunucu({
+      fark: () => farkKur({ isler: [{ ...IS, tur: 'eksik', yeni: null }], cikarilan: { isler: [IS.anahtar], kilitli: [] } }),
+      ek: { [CANLI]: () => ({ ...TAMAM, yazilan: 0, ekMesai: { yazilan: 0, atlanan: 2 } }) },
+    });
+    ac({ calisma: { ...c, w: { ...c.w, cikarilan: { [id]: 'disarida' } } } as ReturnType<typeof ornekCalisma> }); seritAc();
+    fireEvent.click(await acikDugme());
+    expect(await within(serit()).findByText('Plan canlıda')).toBeTruthy();
+    expect(within(serit()).getByRole('status').textContent).toContain('1 emir canlıdan çıktı');
+    expect(within(serit()).getByText('2 ek vardiya canlıya geçmedi')).toBeTruthy();
+  });
+
+  it('kişiye geçen işin yeni yeri Kokpit\'teki kişi tezgâhının adıyla yazar; canlıda işi olmayan kişinin adı orada yoktur', async () => {
+    const c = guncelCalisma(), [k, op] = Object.entries(c.plan!.ops as Record<string, { m: string }>)[0]!, eski = op.m;
+    const calisma = {
+      ...c, D: { ...c.D, tezgahlar: [...c.D.tezgahlar, { ...c.D.tezgahlar.find((t) => t.id === eski)!, id: 'kisi-7', kod: 'ORN Usta' }] },
+      plan: { ...c.plan!, ops: { ...(c.plan!.ops as Record<string, unknown>), [k]: { ...op, m: 'kisi-7' } } },
+    } as ReturnType<typeof ornekCalisma>;
+    sunucu({ fark: () => farkKur({ isler: [{ ...IS, k, yeni: { ...IS.yeni, kaynak: { tur: 'kisi', id: 7 } } }] }) });
+    ac({ calisma }); seritAc();
+    await waitFor(() => { expect(satirlar()).toEqual(['ORN-E-1 OP 10ORN-T1 21.10 Çar 08:00yeni yeriORN Usta 21.10 Çar 10:30']); });
+  });
+});
+
 describe('canlıya alma şeridi: kişinin taslağı', () => {
   const satir = (ne: string, ek: Record<string, unknown> = {}) => ({ komut: { tur: 'tasi', isId: '3.10', tezgah: 'T2', baslangic: 40 }, ne, t: 1, hata: null, ...ek });
   const DIZ = { komut: { tur: 'diz', isler: ['*'] }, ne: 'Plan yeniden dizildi', t: 1, hata: null as string | null };
