@@ -95,6 +95,37 @@ export const uretimLotuAc = async (db: Db, r: {
      ON CONFLICT (toplama_adimi_id, uretim_emri_id) WHERE toplama_adimi_id IS NOT NULL DO NOTHING RETURNING id`,
     [r.uretimEmriId, r.malzemeId, r.partiId, r.kisiId, r.adet, r.lotNo, r.rotaRevizyonuId, r.mamulRevizyonu, r.toplamaAdimiId]))?.id ?? null;
 };
+// 5473: sayımla doğan, malzemesini bekleyen lot. Henüz hiç malzeme bağlanmamıştır (kaynağı ve kendi partisi yok) ya da ilk malzemesi
+// bağlanmış (lota_baglanma_zamani) ama işin eksisi sürmektedir; ikincisini çağıran eksiye bakarak ayırır.
+export const malzemeBekleyenLotlar = (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ id: number; lotNo: string; bos: boolean }[]> =>
+  db.sorgu(
+    `SELECT r.id, r.lot_no AS "lotNo", r.parti_id IS NULL AS bos FROM stok_refakat_partisi r
+      WHERE r.uretim_emri_id = $1 AND r.malzeme_id = $2 AND r.lot_no IS NOT NULL AND r.kok_refakat_partisi_id IS NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+        AND (r.lota_baglanma_zamani IS NOT NULL OR (r.parti_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id AND p.malzeme_id = r.malzeme_id)))
+      ORDER BY r.id`, [uretimEmriId, malzemeId]);
+export const bosLotMalzemeleri = async (db: Db, uretimEmriId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT malzeme_id::int AS id FROM stok_refakat_partisi r WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL AND parti_id IS NULL AND durum = 'acik'
+        AND NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id) ORDER BY 1`, [uretimEmriId])).map((x) => x.id);
+export const bosLotuIptalEt = async (db: Db, id: number, kisiId: number): Promise<void> => {
+  await db.sorgu(
+    `UPDATE stok_refakat_partisi r SET durum = 'iptal', iptal_eden_kisi_id = $2, iptal_zamani = now(), surum = surum + 1
+      WHERE id = $1 AND durum = 'acik' AND parti_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id)`, [id, kisiId]);
+};
+// Kart adedi yalnız boşken yazılır: eksiyi kapatan verişte, o ana kadar lota geçen ham malzemenin toplamından.
+export const lotAdediYaz = async (db: Db, id: number, adet: number): Promise<void> => {
+  await db.sorgu('UPDATE stok_refakat_partisi SET adet = $2, surum = surum + 1 WHERE id = $1 AND adet IS NULL', [id, adet]);
+};
+export const lotaToplamaAdimiYaz = async (db: Db, id: number, toplamaAdimiId: number): Promise<boolean> =>
+  (await db.tek('UPDATE stok_refakat_partisi SET toplama_adimi_id = $2, surum = surum + 1 WHERE id = $1 AND toplama_adimi_id IS NULL RETURNING id', [id, toplamaAdimiId])) !== null;
+export const lotaGecenHam = async (db: Db, partiId: number): Promise<string> =>
+  (await db.tek<{ m: string }>(
+    `SELECT COALESCE(sum(CASE WHEN hedef_parti_id = $1 THEN miktar ELSE -miktar END), 0)::text AS m FROM stok_hareketi
+      WHERE tur = 'transfer' AND $1 IN (parti_id, hedef_parti_id) AND hedef_parti_id IS NOT NULL AND parti_id <> hedef_parti_id AND kaynak_statu_id IS NULL`, [partiId]))!.m;
+// İşe bu malzemeden hiç hareket yazılmamış mı; elle verilen malzeme de harekettir.
+export const isinMalzemesiHareketsiz = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<boolean> =>
+  (await db.tek<{ yok: boolean }>(
+    'SELECT NOT EXISTS (SELECT 1 FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2) AS yok', [uretimEmriId, malzemeId]))!.yok;
 // Lotun kendi HM partisi (T2): malzeme + lot başına bir; numarası lot numarasıdır.
 export const lotPartisiAc = async (db: Db, p: { malzemeId: number; uretimEmriId: number; refakatPartisiId: number; kisiId: number; lotNo: string; parcaRevizyonu: string | null }): Promise<number> =>
   (await db.tek<{ id: number }>(
@@ -196,6 +227,10 @@ export const cocukLotAc = async (db: Db, c: { ustId: number; kokId: number; ek: 
 export const soyYaz = (db: Db, s: { ustId: number; altId: number; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework' | 'devir'; miktar: string; kisiId: number }): Promise<unknown> =>
   db.sorgu('INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, $3, $4, $5)',
     [s.ustId, s.altId, s.tur, s.miktar, s.kisiId]);
+// Kapanmış işin ham maddesi, malzemesini bekleyen lota birkaç teslimle gelebilir: bağ tektir, miktarı toplanır.
+export const devirSoyuEkle = (db: Db, s: { ustId: number; altId: number; miktar: string; kisiId: number }): Promise<unknown> =>
+  db.sorgu(`INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, 'devir', $3, $4)
+     ON CONFLICT (ust_refakat_partisi_id, alt_refakat_partisi_id, tur) WHERE tur <> 'tuketim' DO UPDATE SET miktar = stok_uretim_lotu_soyu.miktar + EXCLUDED.miktar`, [s.ustId, s.altId, s.miktar, s.kisiId]);
 // 4694 b: numara değişimi soyda tek üstlü birleşmedir (elle birleştirmenin en az iki üstü olur). Zincir: lot ve numarası değişmeden önceki
 // lotları; hatalı kaydı o lotların hangisine yazıldıysa parça bugünkü lottan düşer, kabul ya da iptalde ona döner.
 export const NUMARA_ZINCIRI = (kok: string): string => `z(id, ata, derinlik) AS (

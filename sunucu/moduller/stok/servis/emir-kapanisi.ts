@@ -71,6 +71,7 @@ import { adimBilgileri, adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { adimdaKalanlar, artanAyrilan } from './miras.ts';
 import { bitisGeriAlinincaPay, isKapanincaPay, isPayiniDevret } from './pay.ts';
 import { acikRezerveler, ayrilabilirHam, kullanilabilirStatu } from './rezerve.ts';
+import { bosLotuKapat } from './uretim-lotu.ts';
 import { degismeyenParca, tasinanEkKonumlari } from './uretim-hazirligi.ts';
 
 // ---- Emir tamamlama (EK "Stok ve tamamlama"): bitmiş emrin kalan sarfı ve çıktısı tek işlemde ------------------------------------
@@ -272,6 +273,7 @@ export async function emirBittiYansit(db: Db, olay: { uretimEmriId: number; kisi
   await emirKapandi(db, olay.uretimEmriId, olay.kisiId, EMIR_BITTI_NEDENI);
   await isBitinceAileninEksisiniKapat(db, olay.kisiId, olay.uretimEmriId);
   await hurdayiKardestenDus(db, olay.kisiId, olay.uretimEmriId);
+  await bosLotuKapat(db, olay.kisiId, olay.uretimEmriId);
 }
 // 5098: emrin son bitişinde kalkan ayırması, açık işlere ayrılmamış serbest stok kadar geri gelir. Emir kilidi çağırandadır, ayırma kilitleri
 // malzeme sırasıyla alınır; başka işin ayrılanına dokunulmaz.
