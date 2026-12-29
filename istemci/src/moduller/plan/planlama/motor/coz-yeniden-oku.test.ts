@@ -28,7 +28,7 @@ const bayat = (dataVer: number, ...id: string[]) => ({ ...ornekCalisma(), dataVe
 beforeEach(() => { vi.useFakeTimers(); Object.assign(sunucu, { c: bayat(6, 'a'), surum: 7, fazla: 0, hesapta: null, hesap: 0 }); });
 afterEach(() => { planKurSifirla(); vi.useRealTimers(); });
 
-function sayfa(o: { okunur?: boolean } = {}) {
+function sayfa(o: { okunur?: boolean; sessiz?: boolean } = {}) {
   const uyar = vi.fn(), tamam = vi.fn(), not = vi.fn(), yaziciUyari = vi.fn();
   const kur = (): CalismaYazici => new CalismaYazici({
     calisma: structuredClone(sunucu.c), surum: sunucu.surum, kim: 'Deneme', sayfa: () => 'Kokpit', uyar: yaziciUyari, catismadaYenile: () => { yenile(); },
@@ -40,7 +40,7 @@ function sayfa(o: { okunur?: boolean } = {}) {
   });
   let y = kur(); let ciz = (): void => undefined;
   const yenile = vi.fn(() => { if (o.okunur === false) return; void Promise.resolve().then(() => { sunucu.c.dataVer += sunucu.fazla; sunucu.fazla = 0; y = kur(); ciz(); }); });
-  const h = renderHook(() => useBekleyenUygula({ komut: y, calisma: y.calisma, yetki: { planYaz: true }, depo: { ben: null }, yenile } as never, uyar, tamam, not));
+  const h = renderHook(() => useBekleyenUygula({ komut: y, calisma: y.calisma, yetki: { planYaz: true }, depo: { ben: null }, yenile } as never, uyar, o.sessiz ? undefined : tamam, not));
   ciz = () => { h.rerender(); };
   const bas = async () => { act(() => { h.result.current?.uygula(); }); for (let i = 0; i < 4; i++) await act(async () => { await vi.advanceTimersByTimeAsync(50); }); };
   return { h, uyar, tamam, not, yaziciUyari, yenile, bas, yazici: () => y };
@@ -58,6 +58,11 @@ describe('Planı güncelle, sayfanın verisi eskimişse (5562)', () => {
     expect(s.tamam.mock.calls).toEqual([[`Veri değişikliği plana işlendi. ${YENIDEN_OKUNDU}`]]);
     expect([s.yenile.mock.calls.length, sunucu.hesap]).toEqual([1, 2]);
     expect(sunucu.c.plan?.dataVer).toBe(sunucu.c.dataVer);
+  });
+  it('başarıyı söylemeyen çağıranda (olay ekleyince kendiliğinden uygulama) yeniden okunduğu bilgi olarak yazılır, hata olarak değil', async () => {
+    const s = sayfa({ sessiz: true }); sunucu.fazla = 1; await s.bas();
+    expect(s.uyar).not.toHaveBeenCalled();
+    expect(s.not.mock.calls).toEqual([[`Veri değişikliği plana işlendi. ${YENIDEN_OKUNDU}`]]);
   });
   it('öteki sekme yazdıysa yeni hâli okuyup onun üstüne işler; onun değişikliği durur', async () => {
     const s = sayfa(); sunucu.c = bayat(9, 'a', 'b'); sunucu.c.ekMesai = [{ m: 'ORN-9', gun: 1, vardiya: 'x' }] as never; sunucu.surum = 9; await s.bas();

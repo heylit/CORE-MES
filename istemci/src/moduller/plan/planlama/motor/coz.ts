@@ -138,7 +138,8 @@ export function useBekleyenKarari(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'y
 // Onay sekmesindeki satırdı). Uygula sunucuda yalnız etkilenen işleri yeniden dizer; elle kararlar korunur. Plan güncelse ya da kişi
 // yazamıyorsa null.
 // `komutunDevami`: sunucu komutundan sonra kendiliğinden uygulama; komutla tek geri alma adımıdır.
-// `not`: hata olmayan, ama plana da bir şey yazmayan sonuç (tamam verilseydi çağıran bunu geri alınabilir bir güncelleme sayardı).
+// `not`: hata olmayan bilgi. İşlenecek bir şey kalmadıysa buraya yazılır (tamam verilseydi çağıran bunu geri alınabilir bir güncelleme
+// sayardı); başarıyı söylemeyen çağıranda yeniden okunduğu da buraya yazılır.
 export interface BekleyenUygulayici { uygula: (komutunDevami?: boolean) => void; suruyor: boolean; say: number }
 export const YENIDEN_OKUNDU = 'Sayfa açıkken emir ya da plan değişmişti; plan önce yeniden okundu.';
 export const ISLENECEK_KALMADI = 'Sayfa açıkken plan değişmişti; yeniden okundu, işlenecek değişiklik kalmamış.';
@@ -171,9 +172,9 @@ export function useBekleyenUygula(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'y
       }
       if (!calisti) return;
       const ileti = n > 1 ? `${String(n)} veri değişikliği plana işlendi.` : 'Veri değişikliği plana işlendi.';
-      if (yinelenen) (tamam ?? uyar)(`${ileti} ${YENIDEN_OKUNDU}`); else tamam?.(ileti);
+      if (yinelenen) (tamam ?? not ?? uyar)(`${ileti} ${YENIDEN_OKUNDU}`); else tamam?.(ileti);
     });
-  }, [komut, kim, liste, yenile, uyar, tamam]);
+  }, [komut, kim, liste, yenile, uyar, tamam, not]);
   useEffect(() => {
     const b = yineleme.current;
     if (b === null || !komut || komut === b.komut) return undefined;

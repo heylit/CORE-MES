@@ -201,8 +201,8 @@ export function otomatikUygulaAl(surum: number | null): boolean {
 }
 // Testler için: bekleyen isteği boşaltır.
 export function otomatikUygulaSifirla(): void { otomatikHedef = null; }
-export function useOtomatikUygula(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'yetki' | 'calisma' | 'depo'> & Partial<Pick<PlanlamaEkranOzellikleri, 'yenile'>>, uyar: (ileti: string) => void): void {
-  const bu = useBekleyenUygula(o, uyar);
+export function useOtomatikUygula(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'yetki' | 'calisma' | 'depo'> & Partial<Pick<PlanlamaEkranOzellikleri, 'yenile'>>, uyar: (ileti: string) => void, bilgi: (ileti: string) => void): void {
+  const bu = useBekleyenUygula(o, uyar, undefined, bilgi);
   const surum = o.depo.calismaSurumu ?? null;
   useEffect(() => {
     if (bu?.suruyor) return;
