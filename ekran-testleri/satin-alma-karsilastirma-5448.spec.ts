@@ -15,6 +15,17 @@ const gorunur = async (page: Page, l: Locator) => {
   const b = (await l.boundingBox())!, h = page.viewportSize()!.height;
   return b.y >= 0 && b.y + b.height <= h + 1;
 };
+const genisMi = (page: Page) => (page.viewportSize()?.width ?? 0) >= 768;
+/** Tek kalemin gönder düğmesi: telefonda kartta, geniş ekranda tablo menüsünden açılan listededir. */
+const tekGonder = async (page: Page, kalem: string) => {
+  if (genisMi(page)) { await page.getByRole('button', { name: 'Karşılaştırma işlemleri' }).click(); await page.getByRole('menuitem', { name: 'Tek kalem gönder' }).click(); }
+  return page.getByRole('button', { name: `${kalem}: yalnız bunu onaya gönder` });
+};
+/** Karar çubuğunun örtmediği tam satır sayısı. */
+const tamSatir = (page: Page) => page.evaluate(() => {
+  const alt = document.querySelector('.tk-cubuk')!.getBoundingClientRect().top;
+  return [...document.querySelectorAll('tr[data-tur="tk-kalem"]')].filter((tr) => [...tr.querySelectorAll('.tk-hucre')].every((e) => e.getBoundingClientRect().bottom <= alt)).length;
+});
 const ac5448 = async (page: Page, ac: (yol: string) => Promise<void>) => {
   await ac(YOL);
   await expect(page.getByRole('button', { name: 'Önerileri seç' })).toBeVisible({ timeout: 15_000 });
@@ -153,16 +164,16 @@ test.describe('5448 karşılaştırma: satın almacı', () => {
     await ac5448(page, ac);
     await page.getByRole('button', { name: 'Önerileri seç' }).click();
     s.gecikme = 1_500;
-    await page.getByRole('button', { name: `${MIL}: yalnız bunu onaya gönder` }).click();
+    await (await tekGonder(page, MIL)).click();
     const soru = page.getByRole('dialog', { name: 'Onaya gönder' });
     await soru.getByRole('button', { name: 'Onaya gönder' }).dblclick();
     await expect(soru.getByRole('button', { name: 'Onaya gönder' })).toBeDisabled();
-    await expect(page.locator(`button[aria-label="${PLAKA}: yalnız bunu onaya gönder"]`)).toBeDisabled();
+    await expect(page.locator('.tk-cubuk .tc-dugme-birincil')).toBeDisabled();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(cubuk(page)).toContainText('4/4 kalem');
     expect(s.yazilan.map((y) => y.yol)).toEqual(['parcali-onaya-gonder']);
     expect((s.yazilan[0]!.govde.kalanKalemIdleri as string[])).toHaveLength(4);
-    await expect(page.getByRole('button', { name: `${PLAKA}: yalnız bunu onaya gönder` })).toBeEnabled();
+    await expect(await tekGonder(page, PLAKA)).toBeEnabled();
   });
 
   test('T37 son kalan kalem gönderilince ek açılmaz ve "0 kalem" yazmaz', async ({ page, ac }) => {
@@ -325,12 +336,53 @@ test.describe('5448 karşılaştırma: onaylayan', () => {
     await page.getByRole('checkbox', { name: `${ISLAH}: onayla` }).click();
     await expect(onay).toContainText('4/5 kalem');
     await onay.getByRole('button', { name: '4 kalemi onayla' }).click();
-    await expect(page.getByText('Nedenini yazın.')).toBeVisible();
+    await expect(page.getByText(/^Nedenini yazın/)).toBeVisible();
     if ((page.viewportSize()?.width ?? 0) < 768) await page.keyboard.press('Escape');
     await kutu(page, MIL, 'ORN Çelik Ticaret').click();
     const form = page.getByRole('dialog', { name: new RegExp(MIL) });
     await expect(form).toContainText('Teklif yalnız okunur.');
     await expect(form.getByRole('button', { name: 'Kaydet' })).toHaveCount(0);
     await expect(form.getByLabel(/^Birim fiyat/)).toHaveAttribute('readonly', '');
+  });
+
+  test('5498: 1280x800 ekranda 4 kalem çubuğun üstünde tam görünür', async ({ page, ac }) => {
+    test.skip(!genisMi(page), 'Tablo telefonda yoktur');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await sunucuKur(page, talepler({ onayda: true }));
+    await ac(`/satin-alma/onaylar?talep=${TALEP_ID}`);
+    await expect(page.getByRole('region', { name: 'Onay', exact: true })).toContainText('5/5 kalem', { timeout: 15_000 });
+    expect(await tamSatir(page)).toBeGreaterThanOrEqual(4);
+  });
+
+  test('5498: bütçe, masraf ve uzun gerekçe birlikte yazarken de 4 kalem görünür; gerekçe açılır; klavyeyle gidilen kutu çubuğun altında kalmaz', async ({ page, ac }) => {
+    test.skip(!genisMi(page), 'Tablo telefonda yoktur');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // Ayrı giden parçanın kararı iptal: nakliyesi bu tutara girmemiştir, sayfa söyler.
+    const [ana, parca, ...oteki] = talepler({ onayda: true }), nakliyeli = (t: Record<string, unknown>, nakliye: string) => ({ ...t, teklifler: (t.teklifler as object[]).map((q, i) => ({ ...q, nakliyeDahil: false, nakliye: i ? '0' : nakliye })) });
+    await sunucuKur(page, [{ ...nakliyeli(ana!, '0'), karar: { ...(ana!.karar as object), gerekce: `ORN hızlı teslim ediyor. ${'Kesim payı küçük, '.repeat(9)}son söz.` } }, { ...nakliyeli(parca!, '900'), durum: 'iptal' }, ...oteki]);
+    await page.route('**/api/satin-alma-onay-butcesi', (r) => r.fulfill({ json: { asimiOnaylar: false, talepler: [{ talepId: TALEP_ID, satirlar: [{ yil: 2026, birim: 'ORN Bakım', birimYazili: true, kalem: 'Üretim maliyeti', durum: 'asiyor', butce: '1000.00', kalan: '10.00', buAlim: '3400.00', kursuz: 0 }] }] } }));
+    await ac(`/satin-alma/onaylar?talep=${TALEP_ID}`);
+    await expect(page.locator('#ap-butce-engeli')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.tk-uyarilar')).toContainText('oradaki karar kalktı; bu tutara girmedi');
+    expect(await tamSatir(page)).toBeGreaterThanOrEqual(4);
+    await page.getByRole('button', { name: 'Tamamını oku' }).click();
+    await expect(page.locator('.tk-gerekce')).not.toHaveAttribute('data-kisa');
+    await page.getByRole('button', { name: /^ORN C45 blok 100x100: ORN Çelik Ticaret/ }).focus();
+    expect(await page.evaluate(() => document.activeElement!.getBoundingClientRect().bottom <= document.querySelector('.tk-cubuk')!.getBoundingClientRect().top)).toBe(true);
+  });
+
+  test('5498: işareti kalkan kalem özetten, siparişlerden ve düğmeden birlikte düşer', async ({ page, ac }) => {
+    test.skip(!genisMi(page), 'Özet şeridi telefonda yoktur');
+    await sunucuKur(page, talepler({ onayda: true }));
+    await ac(`/satin-alma/onaylar?talep=${TALEP_ID}`);
+    const ozet = page.locator('dl[aria-label="Karar özeti"]'), onay = page.getByRole('region', { name: 'Onay', exact: true }), siparisler = page.getByRole('table', { name: 'Onaydan sonra verilecek siparişler' });
+    await expect(ozet).toContainText('63.375 ₺', { timeout: 15_000 });
+    await expect(ozet).toContainText('2 tedarikçi');
+    await page.getByRole('checkbox', { name: `${PLAKA}: onayla` }).click();
+    for (const yer of [ozet, onay, siparisler]) await expect(yer).toContainText('42.210 ₺');
+    await expect(ozet).toContainText('4 kalem geç');
+    await expect(ozet).toContainText('4/5 kalem');
+    await expect(siparisler).not.toContainText('ORN Takım Sanayi');
+    await expect(onay.getByRole('button', { name: '4 kalemi onayla' })).toBeEnabled();
   });
 });

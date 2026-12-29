@@ -259,9 +259,10 @@ export function viewApprovals(): string {
     ${recent.length ? `<section class="panel jobs"><div class="panel-h"><h2>Son kararlarınız</h2></div><ul class="joblist">${recent.map(({ r, a }) => `<li><button class="job" data-act="open" data-id="${r.id}"><span class="no num sa-oy-nowrap">${esc(r.no)}</span><span class="tt"><b>${esc(r.title)}</b><span class="sub">${fmtTs(a.at)}, ${esc(kararVeren(a, nameOf(a.by)))}${a.note ? ": " + esc(a.note) : ""}</span></span><span class="fl">${a.decision === "approved" ? '<span class="flag good">onaylandı</span>' : '<span class="flag bad">reddedildi</span>'}</span></button></li>`).join("")}</ul></section>` : ""}
   </div>`;
 }
-/** Kararı olan talepte onaylayanın sayfası ortak parçalarla çizilir (OnaySayfasi); `ust` ve `alt` onun merkezden gelen parçalarıdır. */
+/** Kararı olan talepte onaylayanın sayfası ortak parçalarla çizilir (OnaySayfasi); viewApproval onun merkezden gelen parçalarıdır. */
 export const onaySayfasiMi = (r: PurchaseRequest | undefined): r is PurchaseRequest => !!r?.award && r.status !== "reqApproval";
-export function viewApproval(r: PurchaseRequest): { ust: string; alt: string } {
+/** Onay sayfasının ortak tablonun dışında kalan parçaları. `kisa`: başlığı ve verilecek siparişleri ekran kendisi çizer. */
+export function viewApproval(r: PurchaseRequest, kisa = false): { ust: string; isaretler?: string; bilgi: string; olcut: string } {
   const tt = r.award ? awardTotals(r) : null;
   const aps = approvalState(r);
   // Talep no hemen altındaki başlıkta yazar; dar ekranda dönüş şeridinde yinelenip sarmasın.
@@ -277,9 +278,9 @@ export function viewApproval(r: PurchaseRequest): { ust: string; alt: string } {
     ${ract}</div>`;
   // 4416 a: talebin kendi onayı karar onayından ayrı ekrandır (karar yok, teklif istenmemiş). 4665: bekleyen talep onayı talebin
   // sayfasında verilir; bağlama oraya yönlenir, burada ikinci bir karar yüzeyi çizilmez (reddedilen talepte yalnız bilgi ve geçmiş).
-  if (r.status === "reqApproval" && talepOnayiHali(r) === "bekliyor") return { ust: back + head + `<div class="panel"><p class="small muted" role="status">Talep onayı talebin sayfasında verilir; sayfa açılıyor.</p></div>`, alt: "" };
-  if (r.status === "reqApproval") return { ust: back + head + talepOnayiGovdesi(r), alt: "" };
-  if (!r.award || !tt) return { ust: back + head + `<div class="panel">${empty("Bu talepte henüz karar yok", "Satın alma karar verip onaya gönderdiğinde burada görünür.")}</div>`, alt: "" };
+  if (r.status === "reqApproval" && talepOnayiHali(r) === "bekliyor") return { ust: back + head + `<div class="panel"><p class="small muted" role="status">Talep onayı talebin sayfasında verilir; sayfa açılıyor.</p></div>`, bilgi: "", olcut: "" };
+  if (r.status === "reqApproval") return { ust: back + head + talepOnayiGovdesi(r), bilgi: "", olcut: "" };
+  if (!r.award || !tt) return { ust: back + head + `<div class="panel">${empty("Bu talepte henüz karar yok", "Satın alma karar verip onaya gönderdiğinde burada görünür.")}</div>`, bilgi: "", olcut: "" };
   const ev = tt.ev;
   const req = requiredApprover(tt.totalTRY);
   const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
@@ -298,11 +299,12 @@ export function viewApproval(r: PurchaseRequest): { ust: string; alt: string } {
   // Birim ve kalem satırları varken birimin toplam yüzdesi yazılmaz: iki ayrı sayı kafa karıştırır.
   const butceYuzde = butce.length || !bu || bu.budget === null || (bu.budget === 0 && buAlimla === 0) ? null : buAlimla / bu.budget * 100;
   // Aşımı onaylayabilen de basmadan önce görsün: bütçe satırı telefonda ilk ekranın altında kalır.
-  const uyarilar = [...(butce.some(asiyorMu) ? [ASIM_ISARETI()] : []), ...onayUyarilari(r, ev, secilen, butceYuzde)];
+  const uyarilar = [...(butce.some(asiyorMu) ? [ASIM_ISARETI()] : []), ...onayUyarilari(r, ev, secilen, butceYuzde, !kisa)];
   // 3574-1: onaya düşen sipariş (onaylı kararı aşan ya da yeni firmalı) aynı sayfada onaylanır.
   const oneri = !r.siparisOnerisi ? "" : r.siparisOnerisi.tur === "siparis-degistir" ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id)
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   const ici = onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, gerekenOnay: req?.role || "Limit tanımlı değil",
-    onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved", butce });
-  return { ust: back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : ""), alt: ici };
+    onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved", butce, kisa });
+  const isaretler = uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "";
+  return kisa ? { ust: oneri + status + yeniden, isaretler, ...ici } : { ust: back + baslikKisa + oneri + status + yeniden + isaretler, ...ici };
 }

@@ -32,7 +32,7 @@ function talep(): PurchaseRequest {
   } as PurchaseRequest;
 }
 /** Sayfanın kendi çizdiği iki parça (karşılaştırma tablosu ve karar çubuğu React'tedir: ekran/karar-onayi.test.tsx). */
-const onayHTML = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
+const onayHTML = (r: PurchaseRequest): string => { const { ust, bilgi, olcut } = viewApproval(r); return ust + bilgi + olcut; };
 beforeEach(() => {
   S.requests = { t1: talep() };
   S.materials = {};

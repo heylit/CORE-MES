@@ -26,7 +26,7 @@ function talep(ek: Partial<PurchaseRequest> = {}, onaylar: Approval[] = []): Pur
   };
 }
 /** Sayfanın kendi çizdiği iki parça (karşılaştırma tablosu ve karar çubuğu React'tedir: ekran/karar-onayi.test.tsx). */
-const onayHTML = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
+const onayHTML = (r: PurchaseRequest): string => { const { ust, bilgi, olcut } = viewApproval(r); return ust + bilgi + olcut; };
 function kur(r: PurchaseRequest): HTMLElement {
   S.requests = { [r.id]: r };
   S.materials = {};

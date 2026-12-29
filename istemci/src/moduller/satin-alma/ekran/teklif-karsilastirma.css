@@ -11,12 +11,11 @@
 .tk-ornek .tc-simge { color: var(--panel-solid); inline-size: var(--b-3); block-size: var(--b-3); }
 .tk .tc-tablo th { padding-block: var(--b-1); text-transform: none; letter-spacing: normal; }
 .tk .tc-tablo td:first-child { padding-inline-start: var(--b-2); }
-.tk [data-duzen] .tc-tablo, .tk > .tc-tablo-kap .tc-tablo { inline-size: 100%; }
+.tk [data-duzen] .tc-tablo, .tk-kap > .tc-tablo-kap .tc-tablo { inline-size: 100%; }
 .tk .tc-tablo-kap[data-kaydir] .tc-tablo { table-layout: fixed; }
-.tk .tc-tablo th[data-sutun^="t-"] { inline-size: calc(var(--kart-baslik-enaz) * 1.24); }
-.tk .tc-tablo th[data-sutun="son"] { inline-size: calc(var(--menu-sabit) * .45); }
-.tk .tc-tablo th[data-sutun="gonder"] { inline-size: calc(var(--menu-sabit) * .42); }
-.tk .tc-tablo td[data-sutun="gonder"] .tc-dugme { padding-inline: var(--b-2); font-size: var(--yazi-xs); }
+.tk .tc-tablo th[data-sutun^="t-"] { inline-size: calc(var(--kart-baslik-enaz) * 1.56); }
+.tk .tc-tablo th[data-sutun="son"] { inline-size: calc(var(--menu-sabit) * .46); }
+.tk .tc-tablo th[data-sutun="durum"] { inline-size: calc(var(--menu-sabit) * .6); }
 .tk-hucre { display: grid; gap: 0; inline-size: 100%; min-block-size: var(--dokunma); align-content: center; padding: var(--pay-ince) calc(var(--b-2) * .75); border: 0; border-radius: var(--yari-1); background: transparent; color: var(--ink); font: inherit; font-size: var(--yazi-s); text-align: start; font-variant-numeric: tabular-nums; }
 .tk :is(.tk-hucre, .tk-son):focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: var(--cizgi-ince); }
 .tk-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-1); white-space: nowrap; }
@@ -39,13 +38,13 @@
 .tk-kalem b { font-size: var(--yazi-s); white-space: normal; }
 .tk .tc-tablo td[data-sutun="kalem"], .tk .tc-tablo th[data-sutun="kalem"] { inline-size: var(--menu-sabit); max-inline-size: var(--menu-sabit); white-space: normal; }
 .tk .tc-tablo tr[data-tur="tk-firma"] > *, .tk .tc-tablo tr[data-tur="tk-secilen"] > * { padding-block: var(--b-1); background: var(--panel2); }
-.tk .tc-tablo tr[data-tur="tk-secilen"] > :nth-child(n+3) { padding-inline: var(--b-3); }
 .tk-dip { display: grid; }
-.tk[data-rol="onaylayan"] .tc-tablo :is(td, th)[data-sutun="kalem"] { inline-size: calc(var(--menu-sabit) * 1.2); max-inline-size: none; }
+.tk-bolunmez { white-space: nowrap; }
+.tk[data-rol="onaylayan"] .tc-tablo :is(td, th)[data-sutun="kalem"] { inline-size: calc(var(--menu-sabit) * 1.19); max-inline-size: none; }
 .tk-secilen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-1); font-variant-numeric: tabular-nums; }
 .tk-cubuk { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
 .tk-cubuk > div { display: grid; flex: 1 1 var(--acilir-enaz); }
-.tk-gerekce, .tk-cubuk > .tk-not-kutusu { flex: 1 1 var(--acilir-enaz); min-inline-size: 0; }
+.tk-cubuk > .tk-not-kutusu { flex: 1 1 var(--acilir-enaz); min-inline-size: 0; }
 .tk-not-kutusu .tc-alan-cok { min-block-size: var(--dokunma); }
 .tk-serit { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--acilir-enaz), 1fr)); gap: var(--b-2); }
 .tk-serit > div { display: grid; gap: var(--pay-ince); padding: var(--b-1) var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel); font-size: var(--yazi-s); }
@@ -73,7 +72,6 @@
 .tk-durum .tc-simge { inline-size: var(--b-4); block-size: var(--b-4); }
 .tk-kartlar > li[data-giden] { background: var(--panel2); }
 .tk .tc-tablo th { overflow: hidden; text-overflow: ellipsis; }
-.tk[data-rol="alici"] .tc-tablo :is(td, th)[data-sutun="gonder"] { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--panel-solid); }
 @media (max-width: 767px) { .tk-cubuk { padding: var(--b-2); } .tk-cubuk > div { flex-basis: 100%; } .tk-cubuk > .tc-dugme { flex: 1 1 auto; white-space: nowrap; } }
 .tk-kosul { display: flex; align-items: center; gap: var(--pay-ince); min-inline-size: 0; }
 .tk-kosul > span:last-child { overflow: hidden; text-overflow: ellipsis; }
@@ -108,7 +106,7 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 .tk .tc-tablo td { padding: calc(var(--pay-ince) / 2) var(--pay-ince); block-size: auto; vertical-align: middle; }
 .tk .tc-tablo tbody :is(td, tr) { border-inline: 0; }
 /* Tedarikçi satırı başlığın yerini tutar: adı, kaç kalem verdiği ve menüsü aynı kutudadır. */
-.tk > .tc-tablo-kap[data-kaydir] thead { visibility: collapse; }
+.tk-kap > .tc-tablo-kap[data-kaydir] thead { visibility: collapse; }
 .tk .tc-tablo tr[data-tur="tk-firma"] > * { font-size: var(--yazi-s); }
 .tk-firma { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--b-1); padding-inline-start: var(--b-2); line-height: 1.2; }
 .tk-firma > b { grid-column: 1 / -1; font-size: var(--yazi-s); }
@@ -214,3 +212,110 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tc-pencere:has(.tk-kf) > .tc-pencere-govde { overflow: visible; }
   .tc-pencere:has(.tk-kf) > .tc-pencere-tutamak { margin-inline: auto; }
 }
+/* Karar sayfasında satırlar ve karar düğmeleri aynı ekrana sığsın: liste araması ve sekmeleri listededir, dönüş düğmesi oraya götürür. */
+@media (min-width: 768px) {
+  .mainwrap:has(.sa-onay-sayfasi > .tk) .topbar, .sa-bolumlu:has(.sa-onay-sayfasi > .tk) > .tc-sekmeler { display: none; }
+  .sa-ekran:has(> .tk), .sa-onay-sayfasi > .tk { gap: calc(var(--b-1) * 1.5); }
+  .sa-kok .mainwrap > #sa-ekran:has(.sa-ekran > .tk) { padding-block-start: var(--b-1); }
+  /* Kaydıran kabın alt payı çubuğun altında boş şerit bırakmasın. */
+  .sa-onay-sayfasi .tk-kap > .tk-cubuk { inset-block-end: calc(var(--b-5) * -1); }
+  .sa-ekran:has(> .tk) > .tc-sbaslik { margin: 0; }
+  .sa-ekran:has(> .tk) .tc-sbaslik-geri { min-block-size: var(--b-5); }
+  .sa-ekran:has(> .tk) .tc-sbaslik-bas { gap: var(--pay-ince); }
+  .sa-kok .tk-uyarilar .sa-oy-uyari { margin: 0; }
+  .sa-kok .tk-uyarilar .flag { padding-block: 0; }
+}
+/* Geniş ekran: karar özeti şeritte, tablo ile karar çubuğu tek çerçevede, kalan bilgi altta aynı girintiyle. */
+.tk-bilgi { display: flex; flex-wrap: wrap; gap: var(--pay-ince) var(--b-4); margin: 0; }
+.tk-bilgi > div { display: flex; align-items: baseline; gap: var(--b-1); }
+.tk-bilgi dt { font-size: var(--yazi-xs); }
+.tk-bilgi dd { margin: 0; color: var(--ink); font-weight: 600; }
+.tk-kap { display: grid; gap: var(--b-2); }
+.tk-kap > * { min-inline-size: 0; }
+.tk-ayrinti { display: grid; }
+@media (min-width: 768px) {
+  .tk :is(h3, dl, dd) { margin: 0; }
+  .tk h3 { font-size: var(--yazi-m); }
+  :is(.tk-ozet, .tk-kap, .tk-ayrinti) { border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
+  .tk-ozet { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; font-variant-numeric: tabular-nums; }
+  .tk-ozet > div { padding: var(--b-2) var(--b-4); }
+  .tk-ozet > div + div { border-inline-start: var(--cizgi-ince) solid var(--edge); }
+  .tk-ozet :is(dt, dd:last-child) { color: var(--muted); font-size: var(--yazi-xs); }
+  .tk-ozet dd:nth-of-type(1) { font-size: var(--yazi-l); font-weight: 700; line-height: 1.35; }
+  .tk-ozet > :first-child dd:nth-of-type(1) { font-size: var(--yazi-xl); line-height: 1.0125; }
+  .tk-ozet[data-oneriyle] dd:nth-of-type(1) { color: var(--muted); font-weight: 600; }
+  .tk-ozet [data-ton="iyi"] { color: var(--run); }
+  .tk-ozet [data-ton="kotu"] { color: var(--hold); }
+  .tk-kap { gap: 0; }
+  .tk-arac { padding: var(--pay-ince) var(--b-4); border-block-end: var(--cizgi-ince) solid var(--edge2); }
+  .tk-arac > .tk-anahtar { margin-inline-end: auto; }
+  .tk-anahtar > .tk-oneri { margin-inline-start: var(--b-2); }
+  .tk-uyarilar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pay-ince) var(--b-4); }
+  .tk-uyarilar > .tk-not { display: flex; align-items: center; gap: var(--b-1); color: var(--hold); font-weight: 600; }
+  .tk-gerekce { display: flex; align-items: baseline; gap: var(--b-2); }
+  .tk-gerekce[data-kisa] > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tk-gerekce > button { flex: none; }
+  /* Klavyeyle gidilen kutu yapışık başlığın ya da çubuğun altında kalmasın. */
+  .tk-kap :is(.tk-sec, .tk-hucre, .tk-son, .tk-bag, input) { scroll-margin-block: calc(var(--dokunma) * 1.5) calc(var(--dokunma) * 2.6); }
+  .tk-kap > .tk-not { padding: var(--b-1) var(--b-4); border-block-end: var(--cizgi-ince) solid var(--edge2); }
+  .tk-kap > .tk-toplu { padding: var(--b-3); }
+  .tk-kap > .tc-tablo-kap { border: 0; border-radius: 0; }
+  .tk-kap > .tk-cubuk { gap: var(--b-1) var(--b-3); padding: var(--b-1) var(--b-4) var(--b-2); border-width: var(--cizgi-ince) 0 0; border-radius: 0 0 var(--yari-2) var(--yari-2); background: color-mix(in srgb, var(--hazard) 6%, var(--panel-solid)); }
+  .tk-cubuk > div > b { font-size: var(--yazi-m); }
+  .tk-cubuk > div, .tk-cubuk > .tk-not-kutusu { flex: 1 1 calc(var(--menu-sabit) * .75); }
+  .tk-cubuk > .tk-not-kutusu { display: block; max-inline-size: calc(var(--menu-sabit) * 2.1); }
+  .tk-cubuk > .tk-not-kutusu[data-genis] { flex: 2 1 calc(var(--menu-sabit) * 1.5); max-inline-size: none; }
+  .tk-not-kutusu .tc-alan-cok { min-block-size: 0; block-size: var(--dugme-boy); resize: none; background: var(--panel-solid); }
+  .tk-not-kutusu[data-hata] label { color: var(--stop); font-weight: 600; }
+  .tk-not-kutusu[data-hata] textarea { border-color: var(--stop); }
+  .tk-ayrinti { padding-inline: var(--b-3); }
+  .tk-ayrinti > * + * { border-block-start: var(--cizgi-ince) solid var(--edge); }
+  .tk-ayrinti > .sa-tb { padding: 0; border-width: 0; border-radius: 0; background: none; }
+  .tk-ayrinti > .sa-tb:not(:first-child) { border-block-start-width: var(--cizgi-ince); }
+  .tk-ayrinti .tc-acilir-bolum-icerik { padding: 0 var(--b-1) var(--b-3); }
+  .tk .tk-ayrinti .tc-tablo :is(td, th) { padding: var(--b-1) var(--b-3); }
+  .tk-duz > .tk-ust { flex-direction: row-reverse; }
+  .tk-duz > :is(.tk-ust:not(:has(.tk-secili)), .tk-tutar) { justify-self: end; }
+  .tk-ayrinti .tk-dip { justify-items: end; }
+  .tk-ayrinti .sa-oi { margin: 0; border: 0; background: none; box-shadow: none; }
+  .tk-ayrinti .sa-oi > .panel-b { padding: 0; }
+  .tk .tc-tablo td[data-sutun="son"] { text-align: end; }
+  .tk .tk-son { justify-items: end; margin-inline-start: auto; padding-inline: 0 var(--b-2); }
+  .tk .tc-tablo td:first-child { padding-inline-start: var(--b-4); }
+  .tk .tc-tablo tr[data-tur="tk-firma"] > * { background: var(--panel-solid); border-block-end: var(--cizgi-ince) solid var(--edge2); vertical-align: bottom; }
+  .tk .tc-tablo tr[data-tur="tk-firma"] > td:not([data-sutun^="t-"]) b { color: var(--muted); font-size: var(--yazi-xs); }
+  .tk .tc-tablo tr[data-tur="tk-firma"] > td[data-sutun="son"] { padding-inline-end: var(--b-3); }
+  .tk .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"]) > td { padding: var(--pay-ince) var(--b-1); }
+  .tk .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"]) > td:first-child { padding-inline-start: var(--b-4); }
+  .tk .tk-secilen { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding-inline: var(--b-3); }
+  .tk .tk-secilen > b { grid-column: 2; grid-row: 1; }
+  .tk .tk-secilen > small { grid-column: 1; }
+  .tk tr[data-tur="tk-secilen"] .tk-yok { padding-inline: var(--b-3); }
+  /* Kutu üç sütundur: daire, işaretler, sayılar; altında teslim ve vade. Uzun fiyatta öneri işareti kendi satırına iner. */
+  .tk-kutu[data-genis] { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .tk-kutu[data-genis] > .tk-hucre { grid-template-columns: var(--b-5) minmax(0, 1fr) auto; gap: 0 calc(var(--b-1) * 1.5); padding: calc(var(--b-1) * .75) var(--b-2); }
+  .tk-kutu[data-genis] > .tk-hucre > :is(.tk-ust, .tk-tutar) { grid-column: 3; justify-self: end; line-height: 1.25; }
+  .tk-kutu[data-genis] .tk-ust { grid-row: 1; font-size: var(--yazi-m); }
+  .tk-kutu[data-genis] .tk-tutar { grid-row: 2; color: var(--ink); font-size: var(--yazi-s); }
+  .tk-kutu[data-genis] .tk-hucre > :is(.tk-oneri, .tk-fark) { grid-column: 2; justify-self: start; }
+  .tk-kutu[data-genis] .tk-oneri { grid-row: 1; }
+  .tk-kutu[data-genis] .tk-fark { grid-row: 2; }
+  .tk-kutu[data-genis]:not(:has(> .tk-sec)) .tk-hucre > :is(.tk-oneri, .tk-fark) { grid-column: 1 / span 2; }
+  .tk-kutu[data-uzun] .tk-ust { grid-column: 2 / -1; }
+  .tk-kutu[data-uzun] .tk-hucre > .tk-oneri { grid-row: 4; grid-column: 1 / -1; margin-block-start: var(--pay-ince); }
+  .tk-kutu[data-genis] .tk-hucre > :is(.tk-kosul, .tk-etiketler) { grid-column: 1 / -1; line-height: 1.25; }
+  .tk-kutu[data-genis] > .tk-sec { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: calc(var(--dokunma) * .92); block-size: calc(var(--dokunma) * .92); }
+  .tk :is(.tk-kutu[data-genis], .tk-duz) .tk-kosul { justify-content: space-between; gap: var(--b-1); }
+  .tk-kosul > span { display: inline-flex; align-items: center; gap: var(--pay-ince); white-space: nowrap; }
+  .tk .tk-hucre.tk-bos { justify-items: center; min-block-size: calc(var(--dokunma) * 1.4); text-align: center; }
+  .tk .tk-hucre.tk-duz.tk-bos { border: var(--cizgi-ince) dashed var(--edge); }
+  .tk-fark { color: var(--run); font-weight: 600; }
+  .tk .tk-kutu .tk-fark { color: var(--run); }
+  .tk .tk-kutu .tk-fark[data-artis] { color: var(--hold); }
+  .tk .tk-kutu .tk-oneri { color: var(--done); }
+  .tk-kutu[data-genis][data-oneri]:not([data-secili]) { border-style: solid; border-color: var(--edge2); }
+  .tk-kutu[data-genis][data-secili] { background: color-mix(in srgb, var(--run) 12%, var(--panel-solid)); }
+  .tk .tk-oneri { padding-inline: calc(var(--b-1) * 1.5); border: 0; border-radius: var(--b-1); box-shadow: inset 0 0 0 var(--cizgi-ince) color-mix(in srgb, var(--done) 55%, transparent); line-height: 1.5; }
+}
+@media (min-width: 768px) and (max-width: 1023px) { .tk-ozet { grid-template-columns: 1fr 1fr; } .tk-ozet > div:nth-child(3) { border-inline-start: 0; } }
+@media (min-width: 768px) and (pointer: coarse) { .tk-kutu[data-genis] > .tk-sec { inline-size: var(--dokunma); block-size: var(--dokunma); } }
