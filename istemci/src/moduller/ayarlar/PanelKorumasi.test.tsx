@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { api } from '../../ortak/veri/api.ts';
 import { KaydedilmemisKorumasi, useAyrilma, useKaydedilmemis } from './kaydedilmemis.tsx';
+import { Pencere } from '../../ortak/arayuz/index.ts';
 import { PanelKorumasi } from './PanelKorumasi.tsx';
 
 // Modülün kendi formu: yazılanı duyurmaz, kendi düğmesiyle kaydeder.
@@ -55,6 +56,36 @@ function Ara() {
   const ayril = useAyrilma();
   const [gidildi, gidildiYaz] = useState(false);
   return <><button type="button" onClick={() => { ayril(() => { gidildiYaz(true); }); }}>Ara</button>{gidildi && <p>Gidildi</p>}</>;
+}
+
+// Kaydı ayrı pencerede onaylatan form.
+function OnayliForm() {
+  const [deger, degerYaz] = useState('ilk');
+  const [acik, acikYaz] = useState(false);
+  const kapat = () => { acikYaz(false); };
+  return (
+    <section>
+      <label>Eşik<input value={deger} onChange={(o) => { degerYaz(o.target.value); }} /></label>
+      <button type="button" onClick={() => { acikYaz(true); }}>Kaydet</button>
+      <Pencere acik={acik} kapat={kapat} baslik="Emin misiniz">
+        <button type="button" onClick={() => { void api.post('/deneme', { deger }).then(kapat); }}>Onayla</button>
+      </Pencere>
+    </section>
+  );
+}
+
+// Son alanında Enter'a basınca kaydeden iki alanlı satır.
+function IkiAlanliSatir() {
+  const [kod, kodYaz] = useState('ilk');
+  const [tanim, tanimYaz] = useState('ilk');
+  const kaydet = () => { void api.post('/deneme', { kod, tanim }); };
+  return (
+    <div>
+      <div><label>Kod<input value={kod} onChange={(o) => { kodYaz(o.target.value); }} /></label></div>
+      <div><label>Tanım<input value={tanim} onChange={(o) => { tanimYaz(o.target.value); }} onKeyDown={(o) => { if (o.key === 'Enter') kaydet(); }} /></label></div>
+      <button type="button" onClick={kaydet}>Kaydet</button>
+    </div>
+  );
 }
 
 const tamam = () => new Response('{}', { status: 200 });
@@ -200,5 +231,26 @@ describe('Konunun içindeki modül formu', () => {
     await yaz('Kendi', 'yeni');
     await bas('Ara');
     expect(soru()).toContain('Kaydedilmedi: Kendi adı.');
+  });
+
+  it('onay penceresinden kaydedileni sormaz', async () => {
+    kur(<OnayliForm />);
+    await yaz('Eşik', 'yeni');
+    await bas('Kaydet');
+    await bas('Onayla');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await bas('Ara');
+    expect(soru()).toBeNull();
+  });
+
+  it('iki alanlı satır Enter ile kaydedilince iki alanı da sormaz', async () => {
+    kur(<IkiAlanliSatir />);
+    await yaz('Kod', 'yeni');
+    await yaz('Tanım', 'yeni');
+    fireEvent.keyDown(screen.getByLabelText('Tanım'), { key: 'Enter' });
+    await bekle();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await bas('Ara');
+    expect(soru()).toBeNull();
   });
 });

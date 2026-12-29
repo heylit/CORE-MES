@@ -282,4 +282,25 @@ describe('Pencere: soru sorulmayan yerler', () => {
     expect(screen.getAllByRole('dialog', { hidden: true })).toHaveLength(2);
     expect(soru()).toBeNull();
   });
+
+  it('çok adımlı pencerede ilk adımda yazılıp ekrandan kalkan alanı da sorar', () => {
+    function Adimli({ kapat }: { kapat: () => void }) {
+      const [adim, adimYaz] = useState(1);
+      const [ad, adYaz] = useState('');
+      return (
+        <Pencere acik kapat={kapat} baslik="Kayıt">
+          {adim === 1 ? <label>Ad<input value={ad} onChange={(o) => { adYaz(o.target.value); }} /></label> : <p>İkinci adım</p>}
+          <button type="button" onClick={() => { adimYaz(2); }}>İleri</button>
+        </Pencere>
+      );
+    }
+    const kapat = vi.fn();
+    render(<Adimli kapat={kapat} />);
+    yaz('Ad', 'Elektrik');
+    fireEvent.click(screen.getByRole('button', { name: 'İleri' }));
+    expect(screen.queryByLabelText('Ad')).toBeNull();
+    carpi();
+    expect(kapat).not.toHaveBeenCalled();
+    expect(soru()).toBeTruthy();
+  });
 });
