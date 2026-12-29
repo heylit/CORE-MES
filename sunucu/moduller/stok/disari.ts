@@ -74,6 +74,8 @@ export const emirsizCikisTutari = (db: Db, ay: string): Promise<{ tutar: number;
 // Kalite Merkezi (229 a): lot numarası ya da üretim emriyle parti kimlikleri; ve partinin bütün bakiyesini hedef kaliteye geçiren karar
 // (yoldaki teslime ayrılan miktar hariç; değişen satırlar döner). Çağıranın transaction'ında yürür; yetkiyi çağıran korur.
 export const partileriBul = (db: Db, a: { lotNo?: string; uretimEmriId?: number }) => sorgular.partileriBul(db, a);
+// 5504: lottan doğmuş ve lotun geldiği üretim lotları. Salt okur.
+export { lotlarinGeldigi, lottanDoganlar } from './servis/lot-soyu.ts';
 // Müşteriye giden belgenin lotları: karar bekleyen, hurda ya da red lotu girmez; kabul edilen hatalı lotu girer. Yetkiyi çağıran korur.
 export const emirlerinGecerliLotlari = async (db: Db, emirIdler: readonly number[]): Promise<string[]> =>
   (await sorgular.emirPartiLotlari(db, emirIdler)).filter((l) => calisilanLotEngeli(l.lotNo, l.kaliteKarari) === null).map((l) => l.lotNo);
@@ -539,7 +541,7 @@ export const karantinaSahibiCozucusu = (c: servis.KarantinaSahibiCozucusu | null
 export const karantinaDefteriYazicisi = (y: servis.KarantinaDefteriYazicisi | null): void => servis.karantinaDefteriYazicisiKaydet(y);
 // 5488: elle geri alınan çıkışla dönen malzeme, lotunun açık uygunsuzluğuna burada katılır (bağ kablolamada).
 export const geriDonenAyiricisi = (a: servis.GeriDonenAyirici | null): void => servis.geriDonenAyiriciKaydet(a);
-export { donenMetni, girdigiHal, type GeriDonen, type GeriDonenNotu } from './geri-donen-kurallar.ts';
+export { donenMetni, gelisi, girdigiHal, type GeriDonen, type GeriDonenNotu } from './geri-donen-kurallar.ts';
 // 4592: Depo işleri "Rafa yerleştir" satırının GKK açıklaması Kalite Merkezi'nin özetinden (kablolamadaki bağ).
 export const rafaGkkOzetiCozucusu = (cozucu: servis.RafaGkkOzetiCozucusu | null): void => servis.rafaGkkOzetiCozucusuKaydet(cozucu);
 // Ters yöndeki haberlerin karşılığı: uretim-emirleri ve sevkiyat stoğu ithal edemez; bağı sunucu/kablolama.ts kurar. Olay komutla
