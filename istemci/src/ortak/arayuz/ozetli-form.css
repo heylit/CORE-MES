@@ -14,6 +14,8 @@
 /* Yazarken satıra uyarı eklenirse odaktaki kutu kenardan taşmasın diye odak kenara yapışmaz. */
 .tc-ozf-ana { container: ozetli-form-ana / inline-size; display: grid; align-content: start; gap: var(--b-2); padding: var(--b-2) var(--b-3); overflow-y: auto; scroll-padding-block: min(5rem, 25%); background: var(--bg2); }
 .tc-ozf-ana > * { min-inline-size: 0; }
+/* Kaydetmenin neden kapalı olduğu, form nerede olursa olsun okunur. */
+.tc-ozf-sabit { position: sticky; inset-block-start: 0; z-index: 1; border-radius: var(--yari-2); background: var(--panel-solid); }
 .tc-ozf .tc-alan-etiket { font-weight: 600; }
 .tc-ozf .tc-alan-kutu:not([readonly], :disabled) { background: var(--panel-solid); }
 .tc-ozf input:is([inputmode="decimal"], [inputmode="numeric"]) { text-align: end; font-variant-numeric: tabular-nums; }
@@ -27,8 +29,8 @@
 .tc-ozf-kart > header > small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-ozf-eylem { margin-inline-start: auto; }
 .tc-ozf-rozet { display: grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: var(--yari-1); background: color-mix(in srgb, var(--hazard) 12%, transparent); color: var(--hazard-ink); }
-.tc-ozf-doldur { display: inline-flex; align-items: center; gap: var(--b-2); min-block-size: 2.5rem; padding: var(--b-1) var(--b-3); border: 1px solid color-mix(in srgb, var(--hazard) 40%, transparent); border-radius: var(--yari-1); background: color-mix(in srgb, var(--hazard) 8%, transparent); color: var(--hazard-ink); font: inherit; font-size: var(--yazi-s); font-weight: 700; text-align: start; cursor: pointer; }
-.tc-ozf-doldur small { display: block; color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
+.tc-ozf-doldur { display: inline-flex; align-items: center; gap: var(--b-2); min-block-size: 2rem; padding: var(--b-1) var(--b-3); border: 1px solid color-mix(in srgb, var(--hazard) 40%, transparent); border-radius: var(--yari-1); background: color-mix(in srgb, var(--hazard) 8%, transparent); color: var(--hazard-ink); font: inherit; font-size: var(--yazi-s); font-weight: 700; text-align: start; cursor: pointer; }
+.tc-ozf-doldur small { margin-inline-start: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
 .tc-ozf-bolme { padding: var(--b-1) var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
 .tc-ozf-bolme > summary { display: flex; align-items: center; gap: var(--b-2); min-block-size: 2.25rem; cursor: pointer; list-style: none; }
 .tc-ozf-bolme > summary::-webkit-details-marker { display: none; }
@@ -82,6 +84,7 @@
 @container ozetli-form-ana (max-width: 50rem) {
   .tc-ozf-hizli { grid-template-columns: 7.5rem minmax(0, 1fr); }
   .tc-ozf-hazir button { padding-inline: var(--b-2); }
+  .tc-ozf-kart > header:has(> .tc-ozf-eylem) > small { display: none; }
 }
 @container ozetli-form (max-width: 53rem) {
   .tc-ozf { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
@@ -96,6 +99,7 @@
   .tc-ozf-ana { padding: var(--b-2); }
   .tc-ozf-kart { padding: var(--b-3); }
   .tc-ozf-eylem, .tc-ozf-doldur { inline-size: 100%; margin: 0; }
+  .tc-ozf-doldur small { display: block; margin: 0; }
   .tc-ozf-hizli { grid-template-columns: minmax(0, 1fr); gap: var(--b-1); }
   .tc-ozf-hazir { margin: 0; }
   .tc-ozf-hazir button { flex: 1 1 auto; padding-inline: var(--b-2); }

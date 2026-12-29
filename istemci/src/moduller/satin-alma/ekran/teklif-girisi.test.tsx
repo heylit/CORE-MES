@@ -312,8 +312,8 @@ describe('5502: Teklif gir düzeni', () => {
     malzemeli([eski('t2', 'f2', '2026-11-01')]);
     expect(satir('ORN-K1').textContent).toContain('2 adet · son alış 8,00 ₺ (01.11.2026)');
     doldur(pencere(), 'ORN-K1: birim fiyat', '10');
-    expect(satir('ORN-K1').querySelector('[data-yon]')!.textContent).toBe('+25%');
-    expect([satir('ORN-K1').querySelector('[data-yon]')!.getAttribute('data-yon'), ozet('Son alışa göre')]).toEqual(['artis', 'Son alışa göre+25%']);
+    expect(satir('ORN-K1').querySelector('[data-yon]')!.textContent).toBe('+%25');
+    expect([satir('ORN-K1').querySelector('[data-yon]')!.getAttribute('data-yon'), ozet('Son alışa göre')]).toEqual(['artis', 'Son alışa göre+%25']);
     doldur(pencere(), 'ORN-K2: birim fiyat', '5');
     expect(ozet('Son alışa göre')).toBe('Son alışa göre–');
     doldur(pencere(), 'ORN-K1: birim fiyat', '800');
@@ -348,6 +348,46 @@ describe('5502: Teklif gir düzeni', () => {
     expect(within(pencere()).queryByRole('button', { name: /^Son teklifteki koşullar/ })).toBeNull();
   });
 
+  it('son teklif bölünen talebin öteki parçasından alınmaz', () => {
+    const parca = eski('t5', 'f1', '2026-12-10', { leadDays: 88 });
+    malzemeli([eski('t3', 'f1', '2026-11-05', { leadDays: 12 }), { ...parca, ayrilma: { ayrildigi: { id: 't1', no: 'ST-1' }, ayrilanlar: [] } }], { ayrilma: { ayrildigi: null, ayrilanlar: [{ id: 't5', no: 'ST-t5', kalemSayisi: 1 }] } });
+    expect(within(pencere()).getByRole('button', { name: /^Son teklifteki koşullar/ }).textContent).toContain('12 gün termin');
+  });
+
+  it('bir para biriminin kuru başkasına taşınmaz', async () => {
+    ac(bos(), { ratesDate: todayStr() });
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    para(/EUR/);
+    doldur(pencere(), /^Teklif günü kuru/, '50');
+    para(/USD/);
+    expect([alan(/^Teklif günü kuru/).value, dugme('Kaydet (1 eksik)').textContent]).toEqual(['', 'Kaydet (1 eksik)']);
+  });
+
+  it('kayıt sürerken form yerinde kalır; reddedilince yazılanlar ve neden birlikte görünür', async () => {
+    let bitir: (oldu: boolean) => void = () => undefined;
+    vi.mocked(transport.yazimSonucu).mockReturnValue(new Promise((c) => { bitir = c; }));
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    const k = alan('ORN-K1: birim fiyat');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    await tikla(dugme('Kaydet'));
+    expect([screen.getByRole('dialog', { name: /^Teklif gir/ }).contains(k), k.readOnly]).toEqual([true, true]);
+    await act(async () => { bitir(false); await Promise.resolve(); await Promise.resolve(); });
+    expect(pencere().textContent).toContain('Teklif kaydedilemedi.');
+    expect(alan('ORN-K1: birim fiyat').value).toBe('10');
+  });
+
+  it('form açıkken araya giren teklifin üstüne yazılmaz, yazılanlar durur', async () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    talepYenilendi({ ...S.requests.t1!, quotes: [teklif('q9', 'f1', { k1: 99 }, { currency: 'EUR', fxRate: 50 })] });
+    await tikla(dugme('Kaydet'));
+    expect(pencere().textContent).toContain('Siz yazarken bu tedarikçiye teklif kaydedildi.');
+    expect([yaz.mock.calls.length, alan('ORN-K1: birim fiyat').value]).toEqual([0, '10']);
+  });
+
   it('son teklifte termin yoksa kişinin yazdığı termin silinmez', () => {
     malzemeli([eski('t3', 'f1', '2026-11-05', { leadDays: null, payDays: 45 })]);
     doldur(pencere(), 'Termin (gün)', '20');
@@ -362,6 +402,9 @@ describe('5502: Teklif gir düzeni', () => {
     yapistir(alan('ORN-K1: birim fiyat'), '1.250,5\t7\t30\r\n20\t\t60\r\n99\r\n');
     expect([alan('ORN-K1: birim fiyat').value, alan('ORN-K3: vade (gün)').value]).toEqual(['1.250,5', '60']);
     expect(pencere().textContent).toContain('Yapıştırılan son 1 satır yazılmadı');
+    expect(pencere().textContent).not.toContain('sütun yazılmadı');
+    yapistir(alan('ORN-K1: birim fiyat'), '1.250,5\t7\t30\tDAP');
+    expect(pencere().textContent).toContain('Yapıştırılan son 1 sütun yazılmadı');
     await act(async () => { fireEvent.keyDown(alan('ORN-K1: birim fiyat'), { key: 'Enter', ctrlKey: true }); await Promise.resolve(); await Promise.resolve(); });
     expect(teklifiSon()).toMatchObject({ prices: { k1: 1250.5, k3: 20 }, lineTerms: { k1: { lead: 7, pay: 30 }, k3: { lead: null, pay: 60 } } });
   });

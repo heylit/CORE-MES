@@ -10,7 +10,7 @@ const odakla = (alan: HTMLElement | undefined | null): boolean => {
 };
 
 /**
- * Formun tuşları. Enter yarım form kaydetmez, sıradaki alana geçer; son alandan sonra kaydetme düğmesine gelir. Ctrl+Enter her yerden kaydeder.
+ * Formun tuşları. Enter yarım form kaydetmez, sıradaki alana geçer, Shift+Enter öncekine döner; son alandan sonra kaydetme düğmesine gelir. Ctrl+Enter her yerden kaydeder.
  * `data-sutun` taşıyan kaptaki kutular bir sütundur: Enter ve ok tuşları sütunda gezer, sütunun sonunda Enter `data-sutun-sonrasi` kabına geçer.
  */
 export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
@@ -23,21 +23,21 @@ export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
     if (!kaydet?.disabled) form.requestSubmit();
     return;
   }
-  if (!(alan instanceof HTMLInputElement) || o.shiftKey || o.altKey) return;
-  const ad = alan.closest<HTMLElement>('[data-sutun]')?.dataset.sutun;
-  const sutun = ad === undefined ? [] : [...form.querySelectorAll<HTMLInputElement>(`[data-sutun="${ad}"] input:not(:disabled, [readonly])`)];
-  const yer = sutun.indexOf(alan);
-  if (yer >= 0 && (o.key === 'ArrowDown' || o.key === 'ArrowUp')) {
-    if (odakla(sutun[yer + (o.key === 'ArrowDown' ? 1 : -1)])) o.preventDefault();
-    return;
-  }
-  if (o.key !== 'Enter') return;
-  o.preventDefault();
-  if (yer >= 0 && odakla(sutun[yer + 1])) return;
-  if (yer >= 0 && odakla(form.querySelector<HTMLElement>(`[data-sutun-sonrasi] :is(${DURAK})`))) return;
-  const duraklar = [...form.querySelectorAll<HTMLElement>(`${DURAK}, input[type=checkbox]`)].filter((x) => x.closest('details:not([open])') === null);
-  const sonraki = duraklar.slice(duraklar.indexOf(alan) + 1).find((x) => x.matches(DURAK));
-  if (!odakla(sonraki)) form.querySelector<HTMLElement>('button[type=submit]')?.focus();
+  if (!(alan instanceof HTMLInputElement || alan instanceof HTMLSelectElement)) return;
+  const ok = o.key === 'ArrowDown' || o.key === 'ArrowUp';
+  if (o.key !== 'Enter' && (!ok || o.shiftKey || o.altKey)) return;
+  // Hangi tuşla birlikte basılırsa basılsın Enter tarayıcının kendi gönderimini başlatmaz.
+  if (!ok) o.preventDefault();
+  if (o.altKey) return;
+  const geri = ok ? o.key === 'ArrowUp' : o.shiftKey, ad = alan.closest<HTMLElement>('[data-sutun]')?.dataset.sutun;
+  const sutun = ad === undefined ? [] : [...form.querySelectorAll<HTMLElement>(`[data-sutun="${ad}"] input:not(:disabled, [readonly])`)], yer = sutun.indexOf(alan);
+  const sutunda = yer >= 0 && odakla(sutun[yer + (geri ? -1 : 1)]);
+  if (ok) { if (sutunda) o.preventDefault(); return; }
+  if (sutunda || (yer >= 0 && !geri && odakla(form.querySelector<HTMLElement>(`[data-sutun-sonrasi] :is(${DURAK})`)))) return;
+  // Durak olmayan kutudan (işaret, seçim düğmesi) da belge sırasındaki komşuya gidilir.
+  const yon = geri ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  const komsular = [...form.querySelectorAll<HTMLElement>(DURAK)].filter((x) => (alan.compareDocumentPosition(x) & yon) !== 0 && x.closest('details:not([open])') === null);
+  if (!odakla(geri ? komsular.at(-1) : komsular[0]) && !geri) form.querySelector<HTMLElement>('button[type=submit]')?.focus();
 }
 
 /** Excel'den çok hücreli yapıştırma: tabloyu verir. Tek hücrede null döner, tarayıcı kutuya kendisi yapıştırır. */
