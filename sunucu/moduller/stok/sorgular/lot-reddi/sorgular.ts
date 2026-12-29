@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { KARAR_ICIN_ALINDI, KARARLA_KALKTI, LOT_REDDI, LOT_REDDI_KALKTI, RET_KALKINCA_VERILDI } from '../../red-paylari-kurallar.ts';
+import { KARAR_ICIN_ALINDI, KARARLA_KALKTI, LOT_REDDI, LOT_REDDI_KALKTI, RET_KALKINCA_VERILDI, UYGUNSUZLUK_KAPANDI } from '../../red-paylari-kurallar.ts';
 import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
 export { KARARLA_KALKTI, LOT_REDDI, LOT_REDDI_KALKTI };
@@ -211,10 +211,10 @@ export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonl
                                         JOIN unnest($5::int[], $6::int[]) AS y(malzeme, statu) ON y.malzeme = p.malzeme_id
                                                  WHERE p.id = x.parti_id OR p.id IN (SELECT s.parti FROM soylar s WHERE s.soy = x.soy)), '[]') END AS "havuzYerleri"
        FROM x WHERE x.reddin > 0 AND x.duran > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler, havuz.map((y) => y.malzemeId), havuz.map((y) => y.statuId)]);
-// Bu işlemde hatalı parçanın kararıyla reddi kalkıp konumda kalan parça; açık uygunsuzluğuna geri verilen düşer.
+// Bu işlemde hatalı parçanın kararıyla reddi kalkıp ya da kapanmış uygunsuzluğundan bırakılıp konumda kalan parça; açık uygunsuzluğuna geri verilen düşer.
 export const kararlaKalkanlar = (db: Db, konumId: number): Promise<{ malzemeId: number; statuId: number | null; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> => db.sorgu(
   `SELECT h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", h.parti_id AS "partiId", y.kalite AS "kaliteDurumu", sum(y.miktar)::text AS miktar
      FROM stok_hareketi h JOIN stok_hareket_fisi_satiri s ON s.hareket_id = h.id JOIN stok_hareket_fisi f ON f.id = s.fis_id
      CROSS JOIN LATERAL (SELECT h.hedef_kalite_durumu AS kalite, h.miktar WHERE h.hedef_kalite_durumu <> 'red' UNION ALL SELECT h.kaynak_kalite_durumu, -h.miktar WHERE h.hedef_kalite_durumu = 'red') y
-    WHERE f.islem_kimligi = pg_current_xact_id() AND h.kaynak_konum_id = $1 AND h.hedef_konum_id = $1 AND h.aciklama LIKE '%' || $2 || '%'
-    GROUP BY 1, 2, 3, 4 HAVING sum(y.miktar) > 0`, [konumId, KARARLA_KALKTI]);
+    WHERE f.islem_kimligi = pg_current_xact_id() AND h.kaynak_konum_id = $1 AND h.hedef_konum_id = $1 AND (h.aciklama LIKE '%' || $2 || '%' OR h.aciklama LIKE '%' || $3)
+    GROUP BY 1, 2, 3, 4 HAVING sum(y.miktar) > 0`, [konumId, KARARLA_KALKTI, UYGUNSUZLUK_KAPANDI]);
