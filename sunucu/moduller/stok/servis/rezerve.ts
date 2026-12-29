@@ -28,6 +28,7 @@ import {
   type RezerveSecimi,
   binde,
   bindenMetin,
+  depoyaDonerMi,
   eksiOnceGeriAlimi,
   eksiYeri,
   fazlaCikislar,
@@ -43,6 +44,7 @@ import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { firmadakiHamlar } from './firmadaki-ham.ts';
+import { depoIstasyonlari } from './rafa.ts';
 import { hamBekleyenler } from './verilen.ts';
 import { bakiyeDegistir, hareket, icAkista, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
 import { type KaynakSatiri, kapaliIsSiniri } from './kapali-is.ts';
@@ -97,6 +99,13 @@ export async function emrinHakki(db: Db, malzemeId: number, statuId: number, ure
   const hak = pay < istenen ? pay : istenen;
   return hak > sinir ? hak : sinir;
 }
+type TasinanSatir = KaynakSatiri & { hedefKonumId: number };
+async function depoyaDoner(db: Db, t: { konumId: number; hedefKonumId: number }): Promise<boolean> {
+  const uclar = await sorgular.teslimUclari(db, [t.konumId, t.hedefKonumId]);
+  const depolar = uclar.some((u) => u.istasyonId !== null) ? await depoIstasyonlari(db) : [];
+  const [kaynak, hedef] = [t.konumId, t.hedefKonumId].map((id) => uclar.find((u) => u.konumId === id)).map((u) => u && { tur: u.tur, depoIstasyonu: u.istasyonId !== null && depolar.includes(u.istasyonId) });
+  return kaynak !== undefined && hedef !== undefined && depoyaDonerMi(kaynak, hedef);
+}
 // Rezerve, kaldırılmadıkça o emrindir: başka emre kullanım, teslim ya da emirsiz çıkış yalnız ayrılmamış kısımdan olur. Yer değiştiren
 // teslim (emirsiz) ayrılanı bozmaz; ayrılan konumdan bağımsızdır.
 // 4822: yerDegistirir (gönderme, çekme): emrin teslim almadan saydığı parça hem toplamdan hem ayrılandan düşmüştür ama kaynakta durur. Emir,
@@ -107,8 +116,8 @@ export async function emrinHakki(db: Db, malzemeId: number, statuId: number, ure
 // İşlenmiş parçayı bir işin adıyla çıkaran çağrı kaynağını yazmadan derlenmez: kaynaksız çağrıda artan denetimi atlanırdı.
 export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: null, uretimEmriId: number | null, miktar: bigint): Promise<void>;
 export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: null, miktar: bigint): Promise<void>;
-export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir: KaynakSatiri; payiOkundu?: true } | { alinan: KaynakSatiri }): Promise<void>;
-export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: KaynakSatiri; payiOkundu?: true; alinan?: KaynakSatiri } = {}): Promise<void> {
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir: TasinanSatir; payiOkundu?: true } | { alinan: KaynakSatiri }): Promise<void>;
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: TasinanSatir; payiOkundu?: true; alinan?: KaynakSatiri } = {}): Promise<void> {
   // Denetim #35: aynı malzemenin iki eşzamanlı düşümü ayrılmamış miktarı birlikte okuyup ayrılanı yiyemez; ikinci, ilk işlem bitince okur.
   await sorgular.rezerveKilidi(db, malzemeId);
   const kapali = g.yerDegistirir ? await kapaliIsSiniri(db, malzemeId, statuId, uretimEmriId, g.yerDegistirir) : null;
@@ -116,6 +125,8 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
     if (miktar > kapali.pay) throw dogrulama(kapaliIsIletisi(kapali.durum, kapali.pay), 'miktar');
     return;
   }
+  // 5593: depoya dönen ham madde işe verilmiyordur; başka işin ayrılanı da müşteri malı kuralı da onu yanlış yerde tutmaz.
+  if (g.yerDegistirir && statuId === null && await depoyaDoner(db, g.yerDegistirir)) return;
   if (g.yerDegistirir && statuId === null && uretimEmriId !== null) await sahibininIsineVer(db, malzemeId, uretimEmriId);
   const satir = g.yerDegistirir ?? g.alinan;
   if (satir && statuId !== null && uretimEmriId !== null) {
