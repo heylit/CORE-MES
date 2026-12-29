@@ -1294,16 +1294,16 @@ export const yeniAdimOndeIletisi = (oplar: readonly number[]): string =>
 // sayılır. Planlı birleşmeli kol birleşme adımı ve sonrasını taşımaz: o adımları üst kolun adedi için de yapar (birlesmeSira, üstün sırasıdır).
 export function malzemeIhtiyaci(
   adet: number,
-  isEmirleri: readonly { id: number; sira: number; opNo: number; firePayiYuzde: number; onculler?: readonly { id: number }[] | null; birimCarpani?: number | null }[],
+  isEmirleri: readonly { id: number; sira: number; opNo: number; firePayiYuzde: number; tur?: string; dal?: string | null; onculler?: readonly { id: number }[] | null; birimCarpani?: number | null }[],
   bilesenler: readonly { isEmriId: number; malzemeNo: number; miktar: number; fireYuzde: number }[],
-  altPartiler: readonly { bolunmeSira: number; adet: number; birlesmeSira?: number | null }[] = [],
+  altPartiler: readonly { bolunmeSira: number; adet: number; birlesmeSira?: number | null; opNolari?: readonly number[] }[] = [],
   parcaKollari: readonly KatilanKol[] = [],
 ): { malzemeNo: number; opNo: number; brut: number }[] {
   const sirali = [...isEmirleri].sort((a, b) => a.sira - b.sira);
   const ardillar = new Map<number, number[]>();
   for (const ie of sirali) for (const o of adetOnculleri(sirali, ie)) ardillar.set(o.id, [...(ardillar.get(o.id) ?? []), ie.id]);
   // Alt parti kola kopyalanan adımları kendisi yapar; ötekileri (bölünmeden önceki, birleşmeden sonraki, paralel dal) emir yapar.
-  const kolda = new Map(altPartiler.map((p) => [p, new Set(kolAdimlari(sirali, p.bolunmeSira, p.birlesmeSira ?? null).map((i) => i.id))]));
+  const kolda = new Map(altPartiler.map((p) => [p, new Set(kolAdimlari(sirali, p.bolunmeSira, p.birlesmeSira ?? null, p.opNolari).map((i) => i.id))]));
   const fireCarpani = new Map<number, number>();
   const adimMiktari = new Map<number, number>();
   for (let i = sirali.length - 1; i >= 0; i -= 1) {
@@ -1359,6 +1359,7 @@ export const BIRLESME_KOL_ILERLEDI = 'Kol birleşme adımına ulaşmış ya da a
 export const BIRLESME_BEKLENIYOR = 'Bu adımda birleşecek parti henüz gelmedi; adım bekleyen olduğu için iki parti gelince başlar.';
 export const KATILACAK_BEKLENIYOR = 'katılacak parça bekleniyor; parça gelince ya da hurda olunca bitirilir';
 export const BIRLESME_GELMEDI = 'Bu adımda birleşecek parti henüz gelmedi; adım parti gelmeden bitirilemez.';
+export const kolOtekiDalBitmedi = (oplar: readonly number[]): string => `Bu operasyon, ana işin ${oplar.map((o) => `OP ${String(o)}`).join(', ')} operasyonu bitmeden başlamaz.`;
 export const KOL_ONCEKI_BITMEDI = 'Kol, üst emirde bölündüğü adımdan önceki adım bitmeden başlamaz.';
 
 export type IsEmriTuru = 'rota' | 'rework' | 'tamir' | 'ek';
@@ -1839,6 +1840,18 @@ export function kolBaslamaIhlali(
   const hazir = (adim: { sira: number; onculler?: readonly { id: number }[] | null }): boolean => adetOnculleri(ustIsEmirleri, adim).every((o) => o.durum === 'tamam');
   const karsiligi = [...kolIsEmirleri].sort((a, b) => a.sira - b.sira).flatMap((k) => ustIsEmirleri.filter((i) => i.opNo === k.opNo))[0];
   return hazir(ustIsEmirleri.find((i) => i.sira === bolunmeSira) ?? { sira: bolunmeSira }) || (karsiligi !== undefined && hazir(karsiligi)) ? null : KOL_ONCEKI_BITMEDI;
+}
+
+// Dalların birleştiği adımı kol yapıyorsa, kolda olmayan paralel dalın üst emirdeki adımı bitince başlar (5532): bitmeden sayılsa parçanın
+// karşılığı stokta bulunmaz, sonradan da düşmezdi. Bölündüğü adımın öncülleri kolBaslamaIhlali'ndedir.
+export function kolOtekiDalIhlali(
+  bolunmeSira: number | null, ustIsEmirleri: readonly (PartiAdimi & { id?: number; opNo: number; tur?: string; dal?: string | null; onculler?: readonly { id: number }[] | null })[] | null, koldakiOplar: readonly number[], opNo: number,
+): string | null {
+  const adim = ustIsEmirleri?.find((i) => i.opNo === opNo);
+  if (bolunmeSira === null || ustIsEmirleri === null || adim?.onculler == null || adim.sira === bolunmeSira) return null;
+  const kolda = new Set(kolAdimlari(ustIsEmirleri, bolunmeSira, null, koldakiOplar).map((i) => i.opNo));
+  const bekleyen = adetOnculleri(ustIsEmirleri, adim).filter((o) => !koldakiOplar.includes(o.opNo) && !kolda.has(o.opNo) && o.durum !== 'tamam');
+  return bekleyen.length === 0 ? null : kolOtekiDalBitmedi(bekleyen.map((o) => o.opNo));
 }
 
 // Emrin adım sıraları değişince ondan bölünmüş kolların bölünme sırası da aynı adımla gider (5164): sıra yerinde kalırsa başka adımı gösterir,
@@ -2672,15 +2685,27 @@ export const onculdenGelen = (saglam: number, oncul: { adetCarpani?: number | nu
 
 // Kola kopyalanan adımlar: bölünen adımdan birleşme adımına kadar. Dallı rotada (öncül listeli) yalnız bölünen adımdan öncül zinciriyle
 // ulaşılan adımlar; sıra aralığındaki paralel dalın adımı ana partide kalır (B-3). Birleşmesiz bölme ve eski emir sıra aralığıdır.
-export function kolAdimlari<T extends { id?: number; sira: number; onculler?: readonly { id: number }[] | null }>(
-  adimlar: readonly T[], adimSira: number, birlesmeSira: number | null,
+// koldakiOplar: var olan birleşmesiz kolun adımları. Birleşecekken ayrı ilerleyen kola paralel dal gelmez, dağıtılan parti onu da taşır (5532).
+// Ulaşılan adım kolda silinmiş olsa da kolundur: parça oradan geçmiştir. Üst emrin hatalı parçası için araya giren adım zinciri keser ama
+// paralel dal değildir; dal adından, adı yoksa türünden tanınır.
+export function kolAdimlari<T extends { id?: number; sira: number; opNo?: number; tur?: string; dal?: string | null; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly T[], adimSira: number, birlesmeSira: number | null, koldakiOplar?: readonly number[],
 ): T[] {
   const aralik = adimlar.filter((i) => i.sira >= adimSira && (birlesmeSira === null || i.sira < birlesmeSira)).sort((a, b) => a.sira - b.sira);
   const bas = aralik[0];
-  if (birlesmeSira === null || bas === undefined || bas.sira !== adimSira || bas.onculler == null) return aralik;
+  if ((birlesmeSira === null && koldakiOplar === undefined) || bas === undefined || bas.sira !== adimSira || bas.onculler == null) return aralik;
   const ulasilan = new Set([bas.id]);
   for (const i of aralik) if (adetOnculleri(adimlar, i).some((o) => ulasilan.has(o.id))) ulasilan.add(i.id);
-  return aralik.filter((i) => ulasilan.has(i.id));
+  if (birlesmeSira !== null) return aralik.filter((i) => ulasilan.has(i.id));
+  const kolunki = aralik.filter((i) => ulasilan.has(i.id) || (i.opNo !== undefined && koldakiOplar!.includes(i.opNo)));
+  const dallari = new Set(kolunki.map((i) => i.dal));
+  // Araya giren adım, kendi dalında önündeki rota adımı kiminse onundur; önünde yoksa dal adına bakılır.
+  const onundeki = (i: T): T | undefined => aralik.filter((a) => a.tur === 'rota' && a.sira < i.sira && (a.dal ?? null) === (i.dal ?? null)).at(-1);
+  return aralik.filter((i) => {
+    if (kolunki.includes(i) || i.tur === 'rota') return kolunki.includes(i);
+    const o = onundeki(i);
+    return o === undefined ? i.dal == null || dallari.has(i.dal) : kolunki.includes(o);
+  });
 }
 
 // Adımın adet aldığı öncüller (B-3): öncül listeli adımda listesi (dal başında boş), listesi olmayan (1248 öncesi) adımda sırası bir küçük
@@ -3329,9 +3354,17 @@ export function araOpNolari(alt: number, ust: number | null, n: number): number[
 
 // Bütün parçası hatalı adımın arkasına giren kalite, rework ve tekrar. Tekrar da hatalı çıkabilir: ortaya konunca kalan boşluk ikinci üçlüye
 // yetmiyorsa önceki adımın hemen arkasına konur (OP 20 ile 30 arasında 21-23, 24-26, 27-29). Emrin adımları op numarasıyla da sıralı okunur.
-export function kokOpNolari(alt: number, ust: number | null): number[] | null {
+// dolu: emrin ve üst emrin numaraları; aynı numara stok izinde başka emrin adımıyla eşleşirdi. Çakışan üçlünün yerine aradaki boş numaralar alınır;
+// arada üç boş numara yoksa sondaki adımın arkasında ilk boşlar, ortada bugünkü üçlü. katilma: kolun katılacağı adımın numarası; kol sonra ayrı
+// ilerlerse o adım bunların arkasına gelir.
+export function kokOpNolari(alt: number, ust: number | null, dolu: readonly number[] = [], katilma: number | null = null): number[] | null {
   const orta = araOpNolari(alt, ust, 3);
-  return orta === null || ust === null || ust - orta[2]! > 3 ? orta : [alt + 1, alt + 2, alt + 3];
+  const secilen = orta === null || ust === null || ust - orta[2]! > 3 ? orta : [alt + 1, alt + 2, alt + 3];
+  if (secilen === null || !secilen.some((n) => dolu.includes(n))) return secilen;
+  const boslar = (ilk: number, son: number): number[] => Array.from({ length: Math.max(0, son - ilk) }, (_, i) => ilk + i).filter((n) => !dolu.includes(n)).slice(0, 3);
+  const ara = boslar(alt + 1, ust ?? katilma ?? 0);
+  if (ara.length === 3) return ara;
+  return ust === null ? boslar(secilen[0]!, Math.max(secilen[2]!, ...dolu) + 4) : secilen;
 }
 // Kolun başına giren kalite ve rework. Önceki adım kolda yoktur; hemen önünde yer kalmamışsa daha küçük boş numaralar alınır. dolu: kolun ve
 // üst emrin numaraları; aynı numara stok izinde başka emrin adımıyla eşleşirdi. Rework'ün kendisinde bütün parça yeniden hatalı çıkabilir: önce

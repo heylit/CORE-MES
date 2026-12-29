@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { dalBasiAdedi } from './is-emri-servis.ts';
-import { DAL_KOLU_AYRILAMAZ, acilanParcaKolu, adetOnculleri, adimAdetleri, ardiliBasladi, ayriIlerleyenAdet, katilanKollar, eldekiAdet, fasonBeklemesi, gkkFasonu, hataliDurduMu, kartSiniri, kolAdimlari, malzemeIhtiyaci } from './kurallar.ts';
+import { DAL_KOLU_AYRILAMAZ, acilanParcaKolu, adetOnculleri, adimAdetleri, ardiliBasladi, ayriIlerleyenAdet, katilanKollar, eldekiAdet, fasonBeklemesi, gkkFasonu, hataliDurduMu, kartSiniri, kolAdimlari, kolOtekiDalIhlali, malzemeIhtiyaci } from './kurallar.ts';
 import type { BolmeDurumu } from './kurallar.ts';
 
 // Dallı rota (1248 a): A dalı OP10 -> OP20, B dalı OP30 (dal başı), OP40 ikisini birleştirir. Sıradaki önceki adım başka dalın adımı
@@ -196,5 +196,26 @@ describe('5164: dalın içinden ayrılan kol parça sayar', () => {
     assert.equal(ayriIlerleyenAdet({ adet: 6, parcaCarpani: 3 }, 3), 2);
     assert.equal(ayriIlerleyenAdet({ adet: 5, parcaCarpani: 3 }, 3), DAL_KOLU_AYRILAMAZ);
     assert.equal(ayriIlerleyenAdet({ adet: 1, parcaCarpani: 1 }, 1), DAL_KOLU_AYRILAMAZ);
+  });
+  // 5532. Dallar 1 -> 2 ve 3, birleşme 4: kol 2'den bölünmüş, birleşmeden sonrasını da kendisi yapıyor.
+  const ayri = [{ ...dal(1, 1, []), dal: 'A' }, { ...dal(2, 2, [1]), dal: 'A' }, { ...dal(3, 3, []), dal: 'B' }, { ...dal(4, 4, [2, 3]), dal: null }].map((x) => ({ ...x, opNo: x.id * 10, tur: 'rota' }));
+  test('kolAdimlari: birleşmesiz kolun adımları ulaştıklarıdır; paralel dal ana işte kalır, kolda varsa kolundur', () => {
+    const kolda = (oplar: number[]): number[] => kolAdimlari(ayri, 2, null, oplar).map((x) => x.id);
+    assert.deepEqual(kolda([20, 40]), [2, 4]);
+    assert.deepEqual(kolda([40]), [2, 4], 'kolda silinmiş ama ulaşılan adım kolundur');
+    assert.deepEqual(kolda([20, 30, 40]), [2, 3, 4], 'dağıtılan parti iki dalı da taşır');
+  });
+  test('kolAdimlari: araya giren adım, kendi dalında önündeki rota adımı kiminse onundur', () => {
+    const ek = (sira: number, d: string | null) => ({ ...dal(9, sira, []), dal: d, opNo: 99, tur: 'rework' });
+    const araya = (sira: number, d: string | null): number[] => kolAdimlari([...ayri.map((x) => (x.sira >= sira ? { ...x, sira: x.sira + 1 } : x)), ek(sira, d)], 2, null, [20, 40]).map((x) => x.id);
+    assert.deepEqual(araya(3, 'A'), [2, 9, 4]);
+    assert.deepEqual(araya(4, 'B'), [2, 4]);
+  });
+  test('kolOtekiDalIhlali: birleşme adımı, kolda olmayan dalın adımı bitmeden başlamaz', () => {
+    const hal = (durum: string) => ayri.map((x) => ({ ...x, durum: x.id === 3 ? durum : 'bekliyor' })) as unknown as Parameters<typeof kolOtekiDalIhlali>[1];
+    assert.match(kolOtekiDalIhlali(2, hal('calisiyor'), [20, 40], 40) ?? '', /OP 30 operasyonu bitmeden başlamaz/);
+    assert.equal(kolOtekiDalIhlali(2, hal('tamam'), [20, 40], 40), null);
+    assert.equal(kolOtekiDalIhlali(2, hal('bekliyor'), [20, 30, 40], 40), null, 'iki dalı da taşıyan parti kendi dalını bekler');
+    assert.equal(kolOtekiDalIhlali(null, hal('bekliyor'), [20, 40], 40), null);
   });
 });

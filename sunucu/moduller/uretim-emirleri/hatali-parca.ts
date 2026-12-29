@@ -253,7 +253,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     idler = await adimlariKoy(db, kisiId, hedefEmirId, null, [{ ...kalite, opNo: oplar[0]! }, { ...rework, opNo: oplar[1]! }]);
     await siradakiIstasyonuYaz(db, hedefEmirId);
   } else {
-    const oplar = kokOpNolari(adim.opNo, sonraki?.opNo ?? null);
+    const oplar = kokOpNolari(adim.opNo, sonraki?.opNo ?? null, await doluOpNolari(db, e, hepsi), e.birlesmeOpNo);
     if (oplar === null) throw cakisma(HATALI_OP_YERI);
     // 5161: hatalı adımda beklenen kol, bu parçanın adımları konmadan ileri kayar; sonra sıradaki bitmemiş adım kalite adımı olurdu. Kaymıyorsa
     // karar aşağıdaki bitirmenindir.
