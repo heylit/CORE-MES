@@ -5,7 +5,7 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 // 5559: iş panosu ile Sıra tek tahtada. Gerçek sunucuda: sıra düğmeyle ve sürükleyerek değişir, yeniden açınca ve öteki dizilişte aynıdır;
 // sunucunun reddinde kart yerinde kalır. Örnek veride hiçbir istasyonun iki işi yoktur: test aynı rotadan iki emir açar.
 test.use({ hesap: 'ornek.yonetici' });
-// İlk deneme sırayı değiştirip geri alır; ikincisi aynı işleri okur.
+// Her test kendi iki işini açar; bir istasyonun tek sırası olduğu için art arda koşarlar.
 test.describe.configure({ mode: 'serial' });
 const pano = (page: Page) => page.getByRole('region', { name: 'İş panosu' });
 const sutunSec = (page: Page, ad: string) => pano(page).getByRole('group', { name: 'Sütunlar' }).getByRole('button', { name: ad }).click();
@@ -19,7 +19,7 @@ async function hepsiniGoster(page: Page): Promise<void> {
 
 interface Rotalar { rotalar: { id: number; standart: boolean }[]; revizyonlar: { id: number; rotaId: number; durum: string }[] }
 interface Is { isEmriId: number; emirId: number; istasyonId: number | null }
-// Aynı istasyonda bekleyen iki işin kart anahtarı, tahtadaki sırasıyla.
+// Testin aynı istasyonda bekleyen iki işinin kart anahtarı, tahtadaki sırasıyla.
 let acilan: [string, string] | undefined;
 async function ikiIsAc(page: Page): Promise<[string, string]> {
   const oku = async <T>(yol: string): Promise<T> => await (await page.request.get(`${ADRES}/api${yol}`)).json() as T;
@@ -76,7 +76,7 @@ for (const [genislik, yukseklik] of GENISLIKLER) {
   test(`${String(genislik)} genişlikte sıra ayrıntıdaki düğmeyle ve sürükleyerek değişir, yeniden açınca aynıdır`, async ({ page, ac, ag }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', TEK_KOSU);
     await page.setViewportSize({ width: genislik, height: yukseklik });
-    acilan ??= await ikiIsAc(page);
+    acilan = await ikiIsAc(page);
     let d!: Awaited<ReturnType<typeof doluSutun>>;
     const p = page.getByRole('dialog');
     await sirala(page, ag, async () => {
@@ -111,7 +111,7 @@ for (const [genislik, yukseklik] of GENISLIKLER) {
   test(`${String(genislik)} genişlikte sunucu sırayı reddederse kart yerinde kalır, nedeni yazar`, async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', TEK_KOSU);
     await page.setViewportSize({ width: genislik, height: yukseklik });
-    acilan ??= await ikiIsAc(page);
+    acilan = await ikiIsAc(page);
     await ac('/arkon/uretim?bolum=kuyruk');
     const { s, ilk, a } = await doluSutun(page);
     await page.route(/\/arkon\/kuyruk-sira\/sirala$/, (r) => r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Sıra bu arada değişti (deneme)' } }));
