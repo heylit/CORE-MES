@@ -28,10 +28,10 @@ const eksikSec = async (bolge: HTMLElement, metin: RegExp) => {
 const odakAdi = () => document.activeElement?.getAttribute('aria-label');
 
 describe('4878 eksikler', () => {
-  it('her alan ayrı satırdır; fason termini sayılır, talimat satırları sondadır', () => {
+  it('her alan ayrı satırdır; fason termini sayılır, boş fason firması sayılmaz (5561); talimat satırları sondadır', () => {
     const l = rotaSorunlari([adimOrnegi(), uc, fason] as never, () => true, () => null, (a) => a.id !== 'o10');
     expect(l.map((x) => [x.adimId, x.alan])).toEqual([
-      ['o20', 'sure'], ['o20', 'istasyon'], ['o30', 'firma'], ['o30', 'termin'], ['o20', 'talimat'], ['o30', 'talimat'],
+      ['o20', 'sure'], ['o20', 'istasyon'], ['o30', 'termin'], ['o20', 'talimat'], ['o30', 'talimat'],
     ]);
   });
 
@@ -56,7 +56,7 @@ describe('4878 eksikler', () => {
 
   it('talimatı olmayan adım sayılır; seçilince Belgeler açılır', async () => {
     const { bolge } = await ac(YONETICI, { yazmalar: talimatli });
-    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Eksikler: 5' })).toBeTruthy(); });
+    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Eksikler: 4' })).toBeTruthy(); });
     await eksikSec(bolge, /OP 20 .*talimat yok/);
     await waitFor(() => { expect(document.activeElement?.id).toBe('tc-rr1-sekme-bg'); });
   });
@@ -66,8 +66,8 @@ describe('4878 eksikler', () => {
     await waitFor(() => { expect(istekler.some((x) => x.yol === '/rota/urunler/11/talimat-ozeti')).toBe(true); });
     await waitFor(() => { expect(istekler.some((x) => x.yol === '/rota/talimat-sablonlari')).toBe(true); });
     await new Promise((r) => { setTimeout(r, 300); });
-    expect(within(bolge).getByRole('button', { name: 'Eksikler: 4' })).toBeTruthy();
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Eksikler: 4' }));
+    expect(within(bolge).getByRole('button', { name: 'Eksikler: 3' })).toBeTruthy();
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Eksikler: 3' }));
     expect(screen.queryByText(/talimat yok/)).toBeNull();
   });
 

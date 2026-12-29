@@ -8,7 +8,7 @@ import { anahtarlar as sartnameAnahtarlari } from '../sartnameler/veri.ts';
 import { anahtarlar, RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu, type RrVerisi } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {
-  acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, topluSil, yenidenNumarala, yururlukteki,
+  acikDallar, acikDalMetni, acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, topluSil, yenidenNumarala, yururlukteki,
   type Adim, type IsMerkezi, type Istasyon, type Makine, type Malzeme, type Operasyon, type Revizyon, type SartnameKaynagi,
 } from './kurallar.ts';
 import { BOS_BEKLEYEN, bekleyenBos, bekleyenSayisi, bekleyeniCevir, bekleyeniOnar, gecerliBekleyen, type Bekleyen } from './bekleyen.ts';
@@ -358,6 +358,8 @@ export function useRotaDuzeni(
     // Taslağa bu ekran dışında yazıldıysa (ekipman, şartname, başka kişi) sürüm ilerlemiştir: geri alma eski değerleri yazar, taslağı silmez.
     if (acik && kayit && acik.surum !== kayit.surum) kayit.surum = null;
     const silinir = acik && kayit?.surum != null && t.geriDonus && t.not.trim() === kayit.bazNot.trim() && ayniIcerik(t.adimlar, kayit.baz, opBul);
+    // Yarım kalan dal sunucuya gitmez: birleşeceği adım seçilince planlanan kayıt hepsini yazar.
+    if (!silinir && acikDallar(t.adimlar).length > 0) { ciz(); return; }
     setMesgul(true);
     try {
       if (silinir) {
@@ -440,6 +442,8 @@ export function useRotaDuzeni(
     }
   }
 
+  // Kaydı bekleten dallar: yalnız yerel değişiklik varken.
+  const dalBekleyen = (id: string): string[] => acikDallar(taslaklar.current.get(id)?.adimlar ?? []);
   const kaydetSirala = (id: string): Promise<void> => {
     kuyruk.current = kuyruk.current.then(() => kaydetBir(id));
     return kuyruk.current;
@@ -696,6 +700,8 @@ export function useRotaDuzeni(
       }
     }
     if (taslaklar.current.has(urunId) || !g) {
+      const dallar = dalBekleyen(urunId);
+      if (dallar.length > 0) { bildir('hata', `${acikDalMetni(dallar)}.`); return false; }
       const n = hatalar.current.get(urunId);
       bildir('hata', n ? `Taslak rota modülüne kaydedilemedi: ${n}` : 'Taslak rota modülüne kaydedilemedi; değişiklik henüz gönderilmedi, biraz sonra yeniden dene.');
       return false;
@@ -860,7 +866,7 @@ export function useRotaDuzeni(
   return {
     h, durum: d, mesgul, sonDegisiklik,
     revler: (id: string) => revler(id), gorulen, seciliRev, adimlar, taslakVar, duzenlenebilir, kilitNedeni, acilanTaslak,
-    kayitHatasi: (id: string) => hatalar.current.get(id) ?? null,
+    kayitHatasi: (id: string) => hatalar.current.get(id) ?? null, dalBekleyen,
     gelmeyenSartnameler: (id: string): string[] => (eksikKopyalar.current.get(id) ?? []).flatMap((k) => (k.gizli || k.revId !== gorulen(id)?.id ? [] : k.satirlar.map((x) => x.metin))),
     // Kayıt silinmez: kutu kapatıldıktan sonra da geri alma nottaki cümleyi kaldırır.
     gelmeyenleriKapat: (id: string) => { for (const k of eksikKopyalar.current.get(id) ?? []) k.gizli = true; ciz(); },

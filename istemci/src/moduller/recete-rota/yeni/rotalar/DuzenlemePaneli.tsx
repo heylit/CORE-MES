@@ -11,6 +11,7 @@ import {
   beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
   type Adim, type Malzeme, type EksikAlani,
 } from './kurallar.ts';
+import { gunBos, gunIpucu } from './SureSeridi.tsx';
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
 import { AdimEkipmani, useAdimEkipmanSayisi } from './AdimEkipmani.tsx';
 import { AdimTalimati } from './AdimTalimati.tsx';
@@ -35,7 +36,7 @@ const sahipEtiketi = (sahip: { code: string; type: string }, ek = ''): string | 
 // Eksiğin düzeltildiği bölüm ve alan.
 const ALAN_YERI: Readonly<Record<EksikAlani, readonly [KatAnahtari, string | null]>> = {
   giren: ['mz', 'input[aria-label="Giren malzeme"]'], dal: ['ak', 'select[aria-label="Bu adımın dalı"]'], ayar: ['op', 'input[aria-label="Ayar / parti"]'],
-  sure: ['op', 'input[aria-label^="İşlem / "]'], istasyon: ['op', 'select[aria-label="İstasyon"]'], firma: ['op', 'select[aria-label="Fason firma"]'],
+  hazirlik: ['op', 'input[aria-label^="Hazırlık / "]'], sure: ['op', 'input[aria-label^="İşlem / "]'], istasyon: ['op', 'select[aria-label="İstasyon"]'], firma: ['op', 'select[aria-label="Fason firma"]'],
   termin: ['op', 'input[aria-label="Termin (gün)"]'], talimat: ['bg', null],
 };
 
@@ -165,12 +166,13 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
           <SecimAlani etiket="Fason türü" deger={tur} kapali={!duzen}
             secenekler={FASON_TURLERI.map((t) => ({ deger: t, baslik: FASON_TURU_ADLARI[t] }))}
             yaz={(v) => { const t = FASON_TURLERI.find((x) => x === v); if (t) yaz((x) => ({ ...x, fasonTuru: t }), FASON_TURU_ADLARI[t]); }} />
-          <SecimAlani etiket="Fason firma" deger={a.fasonId ?? ''} kapali={!duzen} bos="Firma seçilmedi"
+          <SecimAlani etiket="Fason firma" deger={a.fasonId ?? ''} kapali={!duzen} bos="Firma sonra seçilir"
             secenekler={[...(bilinmeyen ? [{ deger: a.fasonId ?? '', baslik: `Fason firma #${a.fasonId ?? ''} (listede yok)` }] : []),
               ...firmalar.map((f) => ({ deger: f.id, baslik: `${f.code ? `${f.code} ` : ''}${f.name}` }))]}
             yaz={(v) => { yaz((x) => fasonaCevir(x, v || null, op, true), v ? 'Fason firma seçildi' : 'Fason firma kaldırıldı'); }} />
           <SayiAlani etiket="Termin (gün)" enCok={TERMIN_EN_COK_GUN} deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
             yaz={(v) => { yaz((x) => ({ ...x, terminGun: v === null || v <= 0 ? null : Math.round(v) }), 'Termin değişti'); }} />
+          {gunBos(a) && <p className="tc-rr1-ipucu tc-rr1-genis">{gunIpucu(r.fasonGunu)}.</p>}
           <SecimAlani etiket="Dönüşte kontrol" deger={donus} kapali={!duzen}
             secenekler={DONUS_KONTROLLERI.map((d) => ({ deger: d, baslik: DONUS_KONTROLU_ADLARI[d] }))}
             yaz={(v) => {
@@ -183,8 +185,8 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
           )}
           {ikiKez !== null && <p className="tc-rr1-warnbox tc-rr1-genis" role="status">{ikiKez}</p>}
           {firmasiz && (
-            <p className="tc-rr1-warnbox tc-rr1-genis" role="status">
-              Fason firma seçilmedi. Rota böyle kaydedilir ve onaya gider; emir "firma bekleniyor" olarak açılır, firmayı satın alma siparişte seçer.
+            <p className="tc-rr1-ipucu tc-rr1-genis" role="status">
+              Firma sonra seçilir. Rota böyle kaydedilir ve onaya gider; emir "firma bekleniyor" olarak açılır, firmayı satın alma siparişte seçer. Firma seçilmeden parça fasona gönderilmez.
               {firmalar.length === 0 && ' Fason işaretli firma yok: Müşteri ve Tedarikçi sayfasında firmayı fason işaretleyin.'}
             </p>
           )}
@@ -334,7 +336,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
     ...(k > 1 ? [`çevrimde ${String(k)} parça`] : []),
   ];
   const fasonFirma = fason && a.fasonId ? (dz.durum.fasonFirms ?? []).find((f) => f.id === a.fasonId) : undefined;
-  const yer = fason ? `Fason${fasonFirma ? ` · ${fasonFirma.code ?? fasonFirma.name}` : ' · firma seçilmedi'}${a.terminGun ? ` · termin ${String(a.terminGun)} gün` : ''}`
+  const yer = fason ? `Fason${fasonFirma ? ` · ${fasonFirma.code ?? fasonFirma.name}` : ' · firma sonra seçilir'}${a.terminGun ? ` · termin ${String(a.terminGun)} gün` : ''}`
     : disarida ? `Dış kontrol${a.terminGun ? ` · bekleme ${String(a.terminGun)} gün` : ''}`
       : `İç üretim · ${ist ? ist.code : 'istasyon seçilmedi'}`;
   const ozetOp = [op?.name ?? 'Operasyon seçilmedi', yer, ...(disarida ? [] : sureParcalari)].join(' · ');
@@ -538,7 +540,9 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                 );
               })}
             </div>
-          ) : <p className="tc-rr1-ipucu">Bu adıma ek malzeme girmiyor; önceki adımın çıktısıyla devam eder.</p>}
+          ) : <p className="tc-rr1-ipucu">{tuketilenAdimlar(liste, idx).length > 0
+            ? 'Bu adıma ek malzeme girmiyor; önceki adımın çıktısıyla devam eder.'
+            : `${idx === 0 ? 'Bu ilk operasyon' : 'Bu operasyon öncekini beklemiyor'}: işleyeceği ham madde ya da yarı mamul buraya yazılır. Yazılmadan rota onaya gönderilemez.`}</p>}
           {duzen && idx === 0 && <HamOnerisi urunId={s.urunId} adimlar={liste} malzeme={h.malzeme} ekle={girenEkle} />}
           {duzen && <HizliEkle liste={[...h.malzeme.values()]} girdi haricId={sahip.id} ekle={girenEkle} etiket="Giren malzeme" />}
         </Bolme>

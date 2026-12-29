@@ -285,6 +285,19 @@ export function dalHatasi(adimlar: readonly Adim[]): { adimId: string | null; il
   return { adimId: i === undefined ? null : l[Number(i)]?.id ?? null, ileti: h.ileti };
 }
 
+// Birleşeceği adım henüz seçilmemiş dallar. Yanlış değil yarım kalmış iştir: sunucu bu hâli yazmaz, ekran da hata saymaz, seçilince kaydeder.
+// Dalda başka bir kural bozuksa boştur; onu dalHatasi söyler.
+export function acikDallar(adimlar: readonly Adim[]): string[] {
+  const l = sirali(adimlar);
+  if (dalHatasi(l)?.adimId !== null) return [];
+  const birlesenler = new Set(l.flatMap(adimBirlesen));
+  const son = l.at(-1);
+  return [...new Set(l.map(adimDali))].filter((x): x is string => x !== null && !birlesenler.has(x) && x !== (son ? adimDali(son) : null)).sort();
+}
+export const acikDalMetni = (dallar: readonly string[]): string => (dallar.length > 1
+  ? `Dal ${dallar.join(', ')} birleşeceği operasyonları bekliyor; seçilince değişiklikler kendiliğinden kaydedilir`
+  : `Dal ${dallar.join()} birleşeceği operasyonu bekliyor; seçilince değişiklikler kendiliğinden kaydedilir`);
+
 // Adımın tükettiği önceki adımlar (sunucunun akisiCikar kuralı): dallı rotada öncülleri; tek hatlı rotada bağımsız ve ilk adım tüketmez,
 // ötekiler zincirdeki bağımsız olmayan önceki adımın ve aradaki bağımsız adımların çıktısını tüketir.
 export function tuketilenAdimlar(liste: readonly Adim[], i: number): Adim[] {
@@ -342,16 +355,16 @@ export const girenTekrarIletisi = (kod: string): string => `${kod} bu adımda za
 
 export interface RotaEksigi { adimId: string; metin: string }
 // Eksiğin düzeltildiği alan: seçilince imleç oraya gider.
-export type EksikAlani = 'giren' | 'dal' | 'ayar' | 'sure' | 'istasyon' | 'firma' | 'termin' | 'talimat';
+export type EksikAlani = 'giren' | 'dal' | 'ayar' | 'hazirlik' | 'sure' | 'istasyon' | 'firma' | 'termin' | 'talimat';
 export interface AdimEksigi extends RotaEksigi { alan: EksikAlani }
 export const adimBasligi = (s: Adim, opAdi: (opId: string) => string | null): string => { const ad = opAdi(s.opId); return `OP ${String(statuNo(s))}${ad ? ` ${ad}` : ''}`; };
 // Terminal adımda neyi tüketip neyi üreteceğini rotadan okur: ilk adımda ve bağımsız adımda en az bir giren zorunludur. Eksik rota onaya
 // gidemez, onaylanamaz, yürürlüğe alınamaz; taslak kaydı sürer.
-export function rotaEksikleri(adimlar: readonly Adim[], malzemeVar: (id: string) => boolean, opAdi: (opId: string) => string | null): RotaEksigi[] {
+export function rotaEksikleri(adimlar: readonly Adim[], malzemeVar: (id: string) => boolean, opAdi: (opId: string) => string | null, haric: EksikAlani | null = null): RotaEksigi[] {
   const ss = sirali(adimlar);
   const zorunlu = zorunluEksikler(ss, malzemeVar);
   return ss.flatMap((s, i) => {
-    const m = zorunlu[i] ?? [];
+    const m = (zorunlu[i] ?? []).filter((x) => x.alan !== haric);
     return m.length ? [{ adimId: s.id, metin: `${adimBasligi(s, opAdi)}: ${m.map((x) => x.metin).join(', ')}` }] : [];
   });
 }
@@ -378,8 +391,9 @@ function zorunluEksikler(ss: readonly Adim[], malzemeVar: (id: string) => boolea
 export const islemSuresiBos = (s: Adim): boolean => !fasonMu(s) && !disKontrolMu(s) && !((sureSayisi(s.proc) ?? 0) > 0);
 export const islemSuresiEksik = (adimlar: readonly Adim[]): Adim | null => sirali(adimlar).find(islemSuresiBos) ?? null;
 
-// 2558 b/7: üstteki "Eksikler" listesi: onayı durduran eksikler, işlem süresi, istasyon, fason firma ve termin, talimat. Her satır tek
-// alandır, seçilince o alana gidilir. Firma, termin ve talimat kaydı, onayı ve emir açılışını durdurmaz (2874). Talimat bilgisi yalnız
+// 2558 b/7: üstteki "Eksikler" listesi: onayı durduran eksikler, işlem süresi, istasyon, fason termini, talimat. Her satır tek
+// alandır, seçilince o alana gidilir. Fason firması rotada bilinmeyebilir: boşluğu eksik değildir, firma fasona gönderirken aranır. Termin ve talimat onayı durdurmaz.
+// Talimat bilgisi yalnız
 // okununca verilir (`talimatYok`); talimat satırları sondadır, öndeki eksikleri gizlemez.
 export function rotaSorunlari(adimlar: readonly Adim[], malzemeVar: (id: string) => boolean, opAdi: (opId: string) => string | null,
   talimatYok: (a: Adim) => boolean = () => false): AdimEksigi[] {
@@ -391,7 +405,6 @@ export function rotaSorunlari(adimlar: readonly Adim[], malzemeVar: (id: string)
       ...(zorunlu[i] ?? []).map((x) => satir(a, x.alan, x.metin)),
       ...(islemSuresiBos(a) ? [satir(a, 'sure', 'işlem süresi yok')] : []),
       ...(istasyonBos(a) ? [satir(a, 'istasyon', 'istasyon yok')] : []),
-      ...(fasonMu(a) && !a.fasonId ? [satir(a, 'firma', 'fason firma seçilmedi')] : []),
       ...(terminBos(a) ? [satir(a, 'termin', 'fason termini girilmedi')] : []),
     ]),
     ...ss.filter(talimatYok).map((a) => satir(a, 'talimat', 'talimat yok')),
@@ -399,6 +412,12 @@ export function rotaSorunlari(adimlar: readonly Adim[], malzemeVar: (id: string)
 }
 export const istasyonBos = (a: Adim): boolean => !fasonMu(a) && !disKontrolMu(a) && !a.stationId;
 export const terminBos = (a: Adim): boolean => fasonMu(a) && !((a.terminGun ?? 0) > 0);
+// Onayı durdurmaz; gönderen ve onaylayan hangi operasyon olduğunu ve sonucunu okur (5561 b).
+export const istasyonsuzMetni = (adimlar: readonly Adim[], opAdi: (opId: string) => string | null): string | null => {
+  const l = sirali(adimlar).filter(istasyonBos);
+  return l.length === 0 ? null : `${l.map((a) => adimBasligi(a, opAdi)).join(', ')}: istasyon seçilmemiş.`;
+};
+export const ISTASYONSUZ_SONUCU = 'Emir açılır, ama istasyonu olmayan operasyon plana yerleşmez ve terminale gönderilemez. İstasyon rotada ya da emirde sonradan seçilebilir.';
 
 // Fire payı olan adımdan önceki her adım ve girenleri fazladan işlenir.
 export function adimCarpanlari(adimlar: readonly Adim[]): number[] {

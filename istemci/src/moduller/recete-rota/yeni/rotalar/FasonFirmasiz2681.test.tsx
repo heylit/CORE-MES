@@ -23,10 +23,9 @@ describe('2681 firmasız fason kuralları', () => {
     expect([fasonMu(geri), geri.stationId]).toEqual([false, '31']);
   });
 
-  it('sorunlar listesi firmasız fasonu yazar; fark üretim yerini ve firma seçimini ayrı yazar', () => {
+  it('firmasız fason eksik sayılmaz (5561); fark üretim yerini ve firma seçimini ayrı yazar', () => {
     const f = fasonaCevir(adim(), null, op, true);
-    expect(rotaSorunlari([f], () => true, () => 'Tornalama').map((x) => x.metin).join()).toContain('fason firma seçilmedi');
-    expect(rotaSorunlari([fasonaCevir(f, '7', op, true)], () => true, () => 'Tornalama').map((x) => x.metin).join()).not.toContain('fason firma');
+    expect(rotaSorunlari([{ ...f, terminGun: 5, ins: [{ itemId: '12', qty: 1, scrap: 0 }] }], () => true, () => 'Tornalama')).toEqual([]);
     const ad = { op: () => 'Tornalama', istasyon: (id: string | null) => id ?? 'yok', malzeme: (id: string) => id };
     expect(rotaFarki([adim()], [f], ad).join()).toContain('üretim yeri iç üretim → dış üretim');
     expect(rotaFarki([f], [fasonaCevir(f, '7', op, true)], ad).join()).toContain('fason firma seçildi');
@@ -45,9 +44,9 @@ const panelAc = async (ek: Parameters<typeof adimOrnegi>[0]) => {
 };
 
 describe('2681 düzenleme paneli', () => {
-  it('kayıtlı firmasız fason adım dış üretimde açılır, uyarı yazılır', async () => {
+  it('kayıtlı firmasız fason adım dış üretimde açılır, firmanın sonra seçileceği yazılır', async () => {
     const panel = await panelAc({ stationId: null, fason: true, fasonId: null });
-    await waitFor(() => expect(within(panel).getByText(/Fason firma seçilmedi\. Rota böyle kaydedilir/)).toBeTruthy());
+    await waitFor(() => expect(within(panel).getByText(/Firma sonra seçilir\. Rota böyle kaydedilir/)).toBeTruthy());
     expect(within(panel).getByRole('button', { name: /Fason \(dış\)/ }).getAttribute('aria-pressed')).toBe('true');
     expect((within(panel).getByRole('combobox', { name: 'Fason firma' }) as HTMLSelectElement).value).toBe('');
   });
@@ -57,10 +56,10 @@ describe('2681 düzenleme paneli', () => {
     const dis = await within(panel).findByRole('button', { name: /Fason \(dış\)/ });
     expect((dis as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(dis);
-    await waitFor(() => expect(within(panel).getByText(/Fason firma seçilmedi\. Rota böyle kaydedilir/)).toBeTruthy());
+    await waitFor(() => expect(within(panel).getByText(/Firma sonra seçilir\. Rota böyle kaydedilir/)).toBeTruthy());
     expect(within(panel).getByText(/Fason işaretli firma yok/)).toBeTruthy();
     expect(dis.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(panel).getByRole('button', { name: /İç üretim/ }));
-    await waitFor(() => expect(within(panel).queryByText(/Fason firma seçilmedi/)).toBeNull());
+    await waitFor(() => expect(within(panel).queryByText(/Firma sonra seçilir\. Rota/)).toBeNull());
   });
 });
