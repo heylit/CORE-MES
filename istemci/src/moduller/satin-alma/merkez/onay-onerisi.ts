@@ -1,5 +1,5 @@
 // 3696, 5499: onaylayan kararı değiştirmez; tabloda başka teklif seçip gerekçesiyle geri gönderir (ret kaydı + öneri). Öneri satın almacının seçimini değiştirmez.
-import type { EvalRow } from "./calc.ts";
+import { evaluate, type EvalRow } from "./calc.ts";
 import { S } from "./store.ts";
 import { kararAtamasi } from "./talep-ailesi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
@@ -21,6 +21,8 @@ const FIYAT_PAYI = 0.0001, PAY = 0.005;
 export const kosulKotulesti = (eski: OneriKosulu | null, yeni: OneriKosulu | null): boolean => eski === null || yeni === null
   || yeni.para !== eski.para || yeni.birim > eski.birim + FIYAT_PAYI || yeni.masraf > eski.masraf + PAY || yeni.vade < eski.vade || yeni.avans > eski.avans + PAY;
 
+/** Onaya gönderim satırları. Bütün cümle aranır: ret ve düzenleme satırı kişinin yazdığı metni de taşır. */
+const GONDERIM_SATIRI = /^(?:(?:Kalem bazlı karar|Karar): |Kalan \d+ kalem .+; \d+ kalem onaya gönderildi\.$|Talep yeniden onaya gönderildi$)/;
 interface OneriKaydi { ret: Approval; sahip: PurchaseRequest }
 /** Son kararı öneriyle ret olan ve ondan sonra yeniden onaya gönderilmemiş kayıt. Ayrılan parçanın kendi kaydı yoksa ayrıldığı talebin o günkü hâline bakılır. */
 function oneriKaydi(r: PurchaseRequest, once: number): OneriKaydi | null {
@@ -28,19 +30,25 @@ function oneriKaydi(r: PurchaseRequest, once: number): OneriKaydi | null {
   const k = son ? (son.decision === "rejected" && son.oneri ? { ret: son, sahip: r } : null) : ust ? oneriKaydi(ust, Math.min(once, r.createdAt)) : null;
   if (!k) return null;
   // Parçayı ayıran gönderim parçanın açılışıyla aynı andadır; kalan kalemin önerisini kapatmaz.
-  return (r.log ?? []).some((h) => /onaya gönderildi/i.test(h.t) && h.at > k.ret.at && h.at < once) ? null : k;
+  return (r.log ?? []).some((h) => GONDERIM_SATIRI.test(h.t) && h.at > k.ret.at && h.at < once) ? null : k;
 }
-/** Ayrılan parçada teklif kimlikleri yenidir: aynı firmanın aynı sıradaki teklifi. Bulunamazsa null. */
-function buTalepteki(sahip: PurchaseRequest, r: PurchaseRequest, teklifId: string): string | null {
+/**
+ * Önerilen teklifin bu talepteki kimliği; yoksa null. Ayrılan parçada kimlikler yenidir ve yalnız ayrılan kaleme fiyat veren teklifler vardır:
+ * aynı firmanın aynı para biriminde bu kaleme fiyat veren teklifi, birden çoksa öneri günündeki fiyatı tutan. Tek teklife inmiyorsa undefined.
+ */
+function buTalepteki(sahip: PurchaseRequest, r: PurchaseRequest, kalemId: string, teklifId: string, kosul: OneriKosulu | undefined): string | null | undefined {
   const q = sahip.quotes.find((x) => x.id === teklifId);
   if (sahip === r || !q) return q?.id ?? null;
-  const y = teklifleri(r, teklifFirmasi(q))[teklifleri(sahip, teklifFirmasi(q)).indexOf(q)];
-  return y?.currency === q.currency ? y.id : null;
+  const l = teklifleri(r, teklifFirmasi(q)).filter((x) => x.currency === q.currency && isNum(x.prices[kalemId]));
+  if (l.length < 2) return l[0]?.id ?? null;
+  const satirlar = evaluate(r).all, miktar = r.items.find((it) => it.id === kalemId)?.qty ?? null;
+  const tutan = l.filter((x) => { const k = oneriKosulu(satirlar.find((y) => y.q.id === x.id), kalemId, miktar); return k && kosul && Math.abs(k.birim - kosul.birim) <= FIYAT_PAYI; });
+  return tutan.length === 1 ? tutan[0]!.id : undefined;
 }
 export interface AcikOneri {
   id: string; ad: string; gerekce: string;
-  /** Kalem → önerilen teklif; teklif artık yoksa null. Yalnız satın almanın dönen kararından farklı olanlar. */
-  teklifler: Record<string, string | null>;
+  /** Kalem → önerilen teklif; teklif artık yoksa null, hangisi olduğu bilinemiyorsa undefined. Yalnız satın almanın dönen kararından farklı olanlar. */
+  teklifler: Record<string, string | null | undefined>;
   kosullar: Record<string, OneriKosulu>;
   /** Kalemi bölünmüş ya da silinmiş öneri sayısı. */
   kalemsiz: number;
@@ -56,7 +64,7 @@ export function acikOneri(r: PurchaseRequest): AcikOneri | null {
   const farkli = Object.entries(o.atama).filter(([id, q]) => donen[id] !== q && (kendi || o.kosullar !== undefined));
   return {
     id: ret.id, ad: `${ret.name || "Onaylayan"}${ret.vekaleten ? `, vekaleten ${ret.vekaleten}` : ""}`, gerekce: o.gerekce, kendi, kosullar: o.kosullar ?? {},
-    teklifler: Object.fromEntries(farkli.filter(([id]) => kalemler.has(id)).map(([id, q]) => [id, buTalepteki(sahip, r, q)])),
+    teklifler: Object.fromEntries(farkli.filter(([id]) => kalemler.has(id)).map(([id, q]) => [id, buTalepteki(sahip, r, id, q, o.kosullar?.[id])])),
     kalemsiz: kendi ? farkli.filter(([id]) => !kalemler.has(id)).length : 0,
   };
 }

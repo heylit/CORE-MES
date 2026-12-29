@@ -139,9 +139,8 @@ export function onaylayaninOnerisi(r: PurchaseRequest): OnaylayaninOnerisi | nul
   if (!o || GIZLI_ONERILER.has(o.id)) return null;
   const atama: Atama = {}, dusen = o.kalemsiz ? [`${String(o.kalemsiz)} kalem öneriden sonra bölündü ya da silindi`] : [];
   for (const it of r.items) {
-    const q = o.teklifler[it.id];
-    if (q === undefined) continue;
-    const engel = q === null ? "teklif silindi" : teklifEngeli(r, it.id, q);
+    if (!(it.id in o.teklifler)) continue;
+    const q = o.teklifler[it.id], engel = q === null ? "teklif silindi" : q === undefined ? "firmanın hangi teklifi olduğu anlaşılamadı" : teklifEngeli(r, it.id, q);
     if (engel === null) atama[it.id] = q!; else dusen.push(`${it.name}: ${engel.charAt(0).toLocaleLowerCase("tr")}${engel.slice(1)}`);
   }
   return { id: o.id, ad: o.ad, gerekce: o.gerekce, atama, dusen };
