@@ -319,7 +319,7 @@ describe('Projeler', () => {
     });
 
     it('seçilen müşteri, siparişe basıp kaldırınca durur; Enter boş müşteride durur, dolusunu geçer', async () => {
-      const { pencere, bas } = await kur();
+      const { cagrilar, pencere, bas } = await kur();
       fireEvent.click(within(pencere).getByRole('radio', { name: /^Müşteri/ }));
       const musteri = () => within(pencere).getByRole('button', { name: 'Müşteri' });
       fireEvent.keyDown(within(pencere).getByRole('radio', { name: /^Müşteri/ }), { key: 'Enter' });
@@ -331,6 +331,14 @@ describe('Projeler', () => {
       bas(/^SIP-2026-0021/);
       bas(/^SIP-2026-0021/);
       expect(musteri().textContent).toContain('Başka Müşteri');
+      // Firması bilinmeyen siparişte önce seçilen müşteri özete yazılmaz, gövdeyle de gitmez.
+      bas(/^SP-ORN-0095/);
+      const ozet = within(pencere).getByRole('complementary', { name: 'Özet' });
+      expect(within(ozet).getByText('Müşteri', { selector: 'span' }).closest('li')!.textContent).not.toContain('Başka Müşteri');
+      fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'ORN proje' } });
+      fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
+      await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+      expect(cagrilar.find((c) => c.yontem === 'POST')?.govde).toMatchObject({ siparisId: 23, firmaId: null });
     });
 
     it('yalnız düğmeyle dolan form da kapatırken sorar', async () => {
