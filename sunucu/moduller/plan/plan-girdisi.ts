@@ -306,7 +306,7 @@ export function cozumGirdisi(g: CozumKaynakIstegi): CozumGirdisi | null {
 // 2790: elle taşımanın takvimi (motor/tasima.js) aynı dosyalarla aynı bağlamda kurulur; yer işlevi bağlamın derlemesini kullanır.
 let tasimaKod: string | null = null;
 function tasimaKodu(): string {
-  tasimaKod ??= `${[...DOSYALAR, 'tasima'].map((m) => readFileSync(join(MOTOR, `${m}.js`), 'utf8')).join('\n')}\n;({ sunucuTasimaTakvimi });`;
+  tasimaKod ??= `${[...DOSYALAR, 'tasima'].map((m) => readFileSync(join(MOTOR, `${m}.js`), 'utf8')).join('\n')}\n;({ sunucuTasimaTakvimi, sunucuSahaBindir });`;
   return tasimaKod;
 }
 export interface TasimaTakvimi {
@@ -325,4 +325,9 @@ export function tasimaTakvimi(calisma: unknown, simdi: number): TasimaTakvimi {
   const t = sunucuTasimaTakvimi(jsonKopya(calisma), simdi);
   const yer: TasimaTakvimi['yer'] = (id, m, h, serbest) => { const y = t.yer(id, m, h, serbest); return y === null ? null : { S: y.S, C: y.C, lot1: y.lot1, son: y.son }; };
   return { donuk: t.donuk, ufuk: t.ufuk, tasimaSaat: t.tasimaSaat, onculler: structuredClone(t.onculler), opNo: structuredClone(t.opNo), emirler: structuredClone(t.emirler), yer, saatMetni: (h) => String(t.saatMetni(h)), tezgahAdi: (m) => String(t.tezgahAdi(m)) };
+}
+// 5527: dizilen plan ve gerçekleşenler, sahada çalışan adımların bugünkü hâliyle (motor/tasima.js sunucuSahaBindir). Girdiler kopyalanır.
+export function sahaBindir(calisma: unknown, calisanlar: Record<string, unknown>): { plan: Record<string, unknown>; gercek: Record<string, unknown> } {
+  const b = baglamla<{ sunucuSahaBindir: (S: unknown, y: unknown) => { plan: Record<string, unknown>; gercek: Record<string, unknown> } }>(tasimaKodu(), 'saha-bindir.js', null);
+  return jsonKopya(b.sunucuSahaBindir(jsonKopya(calisma), jsonKopya(calisanlar)));
 }
