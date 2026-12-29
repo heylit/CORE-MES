@@ -36,6 +36,7 @@ import {
   katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, yerTutucuAnahtarMi, kartSahipDenetimleri, kartSahipFirmaId, kartinTekSahibi, SAHIP_NEDENI_EN_AZ, type SahipDenetimi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
 } from './kurallar.ts';
 import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncellemeSonucu, OrnekMalzemeAnahtari } from './kurallar.ts';
+import { musteriMalzemesiMi } from '#paylasilan/tedarik-tipi.ts';
 import { katalogGenelOneki, kalkmaSonradirMi, kartOperasyonKimlikleri, OPERASYON_AYARI_ILETISI } from './kurallar.ts';
 import { smartesKoduCakismaIletisi, smartesKoduEtkinMi, smartesKoduKirp } from './kurallar.ts';
 import { demirbasTeknikYazilabilirMi, demirbasTeknikYazimi, tekrarlananOzellik } from './kurallar.ts';
@@ -664,11 +665,16 @@ const KART_KISITLARI = {
   malzeme_katalog_karti_degismez: 'Kartın türü ve stok kodu yalnız hiç aktif olmamış taslakta değişir.',
 } as const;
 
-// Stok malzemeleri ithal eder, ters yön olmaz: kartın stokta miktarı ve başka müşterinin işine ayrılmış miktarı kablolamadan gelir.
-export interface KartSahibiEngeli { stokta: boolean; tersEmirler: readonly string[] }
+// Stok malzemeleri ithal eder, ters yön olmaz: kartın stokta miktarı, başka müşterinin işine ayrılmış miktarı ve lotlarının sahibi
+// kablolamadan gelir. baskaninLotu: eldeki, sahibi başka yazılı lot. lotsuz: sahibi yazılamayacak miktar.
+export interface KartSahibiEngeli { stokta: boolean; tersEmirler: readonly string[]; baskaninLotu: string | null; lotsuz: boolean }
 export type KartSahibiEngeliCozucusu = (db: Db, kartNo: number, yeniSahip: number | null) => Promise<KartSahibiEngeli>;
 let kartSahibiEngeli: KartSahibiEngeliCozucusu | null = null;
 export function kartSahibiEngeliCozucusuKaydet(c: KartSahibiEngeliCozucusu): void { kartSahibiEngeli = c; }
+// Bütün miktarı müşterinin olan kart bizim malı da alabilir hâle gelince eldeki lotların sahibi artık kartta yazmaz: lotlara yazılır.
+export type LotSahibiYazicisi = (db: Db, kartNo: number, sahipFirmaId: number, kisiId: number) => Promise<void>;
+let lotSahibiYaz: LotSahibiYazicisi | null = null;
+export function lotSahibiYazicisiKaydet(y: LotSahibiYazicisi): void { lotSahibiYaz = y; }
 
 async function kartSahibiniDenetle(db: Db, kullanici: Kullanici, kayitli: s.KatalogKartiSatiri | null, sahipler: readonly SahipDenetimi[]): Promise<void> {
   const eskiFirma = kayitli === null ? null : kartSahipFirmaId(kayitli.kayit);
@@ -685,11 +691,19 @@ async function kartSahibiniDenetle(db: Db, kullanici: Kullanici, kayitli: s.Kata
     if (engel.tersEmirler.length > 0) {
       throw cakisma(`Bu malzeme başka müşterinin işine ayrılmış: ${engel.tersEmirler.slice(0, 5).join(', ')}. Önce ayırmayı kaldırın, sonra sahibini değiştirin.`);
     }
+    if (engel.baskaninLotu !== null) throw cakisma(`${engel.baskaninLotu} lotunun sahibi başka müşteri olarak yazılı. Lot elden çıkmadan kart tek müşteriye verilemez.`);
+    if (x.birlikte && engel.lotsuz) {
+      throw cakisma('Bu malzemenin lotsuz stoğu var; kimin olduğu lota yazılamaz. Önce "Müşteriye iade" çıkışını yazın, sonra mal kabulle yeniden girin.');
+    }
     if (!engel.stokta || x.ilkYazim) continue;
     // Talebin önerdiği kart (i > 0) onaylanınca yeniden denetlenir; yetki o zaman onaylayandan aranır.
     if (i === 0 && !kullanici.islemler.includes('malzemeler.onayla')) throw yetkiYok('Stokta miktarı olan malzemenin sahibini yalnız malzeme kartını onaylayan değiştirir.');
     if (x.neden.length < SAHIP_NEDENI_EN_AZ) throw dogrulama('Stokta miktarı olan malzemenin sahibi değişiyor; nedenini yazın.', 'kayit.g.sahipNedeni');
   }
+  const [x] = sahipler;
+  if (kayitli === null || x === undefined || !x.birlikte || x.eskiSahip === null) return;
+  if (lotSahibiYaz === null) throw new Error('Lot sahibi bağı kurulmamış (sunucu/kablolama/malzemeler.ts).');
+  await lotSahibiYaz(db, kayitli.no, x.eskiSahip, kullanici.id);
 }
 
 // Verilen kartlardan bütün miktarı müşterinin olanlar: kart numarası -> müşteri firma. Kendi malımızın da durabildiği ya da sahibi
@@ -702,9 +716,20 @@ export async function musterininKartlari(db: Db, nolar: readonly number[], kilit
     return sahip === null ? [] : [[k.no, sahip] as const];
   }));
 }
+// Mal kabulün sorusu: kartta müşteri malzemesi seçili mi, bütün miktarı kimin, sahibi yazılı mı. Kart işlem sonuna kadar paylaşımlı kilitlenir:
+// seçimi o sırada değişemez, girenin sahibi boşta kalmaz.
+export interface KartSahipligi { musteriMalzemesi: boolean; tekSahip: number | null; sahip: number | null }
+export async function kartSahiplikleri(db: Db, nolar: readonly number[]): Promise<Map<number, KartSahipligi>> {
+  return new Map((await s.kartSahipleri(db, [...new Set(nolar)].sort((a, b) => a - b), true))
+    .map((k) => [k.no, { musteriMalzemesi: musteriMalzemesiMi(k.tedarik), tekSahip: kartinTekSahibi(k), sahip: k.sahipFirmaId }]));
+}
 // Sahibi yazılı, bütün miktarı müşterinin olan kartların hepsi.
 export async function musteriKartlari(db: Db): Promise<Map<number, number>> {
   return musterininKartlari(db, await s.sahipliKartNolari(db));
+}
+// Hem bizim hem müşterinin malı durabilen kartlar: mal kabul kimin olduğunu sorar. Sahibi yazılmamış olabilir (null).
+export async function birlikteKartlar(db: Db, nolar: readonly number[]): Promise<Map<number, number | null>> {
+  return new Map((await s.kartSecimleri(db, nolar)).flatMap((k) => (musteriMalzemesiMi(k.tedarik) && kartinTekSahibi(k) === null ? [[k.no, k.sahipFirmaId] as const] : [])));
 }
 export async function kartMusterileri(db: Db): Promise<{ id: number; ad: string; kod: string | null }[]> {
   const sahipler = new Set((await s.sahipFirmalar(db)));

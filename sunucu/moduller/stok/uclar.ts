@@ -7,7 +7,7 @@ import { acilisAcGovdesi, acilisKonumSorgusu, acilisYerSorgusu, acilisYerleriCev
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, fasonMalzemesiDuzeltGovdesi, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
-  depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, parcaHazirlaCevabi, parcaHazirlaGovdesi, parcaHazirlaSorgusu, rafaYerlestirGovdesi, uretimeVerCevabi, haritaEslemeCevabi, haritaOzetiCevabi, logoAmbarCevabi, logoAmbarGovdesi, kareKonumuGovdesi, zeminCevabi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, musteriMallariCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
+  depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, parcaHazirlaCevabi, parcaHazirlaGovdesi, parcaHazirlaSorgusu, rafaYerlestirGovdesi, uretimeVerCevabi, kiminMalzemesiCevabi, kiminMalzemesiSorgusu, haritaEslemeCevabi, haritaOzetiCevabi, logoAmbarCevabi, logoAmbarGovdesi, kareKonumuGovdesi, zeminCevabi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, musteriMallariCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
   iadeSevkleriCevabi, iadeSevkleriSorgusu, iadeSikayetleriCevabi, iadeSikayetleriSorgusu, malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
   rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, sayimListesiCevabi, surumGovdesi, konumPasifGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
@@ -83,12 +83,15 @@ const AKIS_OKUMA = { biri: [...OKUMA.biri, 'stok.istek'] } as const;
 // 4394 yetki kartı a: fason dönüşü Üretim akışından da yazılır; dar yetki yalnız fason işine bağlı dönüş satırını yazar (yalnizFasonDonusuMu).
 // Açık sipariş satırlarını bu roller (planlama, üretim müdürü) plan okumasıyla zaten okur.
 const FASON_DONUS_YAZMA = { biri: ['stok.giris', 'stok.fason-donus'] } as const;
+// Mal kabulü yazan ve düzelten sorar.
+const KIMIN_OKUMA = { biri: ['stok.giris', 'stok.fason-donus', 'stok.geri-al'] } as const;
 export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/is-kutusu', yetki: OKUMA, cevap: isKutusuCevabi, isle: ({ db, kullanici }) => s.isKutusu(db, kullanici.islemler, kullanici.id) }),
   uc({ yontem: 'GET', yol: '/stok/ozet', yetki: 'oturum', sahiplik: 'yok', cevap: stokOzetiCevabi, isle: ({ db, kullanici }) => s.stokOzeti(db, kullanici.islemler) }),
   uc({ yontem: 'GET', yol: '/stok/menu-sayaclari', yetki: 'oturum', sahiplik: 'yok', cevap: ikinciMenuSayacSemasi, isle: ({ db, kullanici, gunluk }) => s.menuSayaclari(db, kullanici, gunluk) }),
   uc({ yontem: 'GET', yol: '/stok/panel', yetki: OKUMA, cevap: panelCevabi, isle: ({ db, kullanici }) => s.panel(db, kullanici.islemler) }),
   uc({ yontem: 'GET', yol: '/stok/musteri-mallari', yetki: OKUMA, cevap: musteriMallariCevabi, isle: ({ db, kullanici }) => s.musteriMallari(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/stok/kimin-malzemesi', yetki: KIMIN_OKUMA, sorgu: kiminMalzemesiSorgusu, cevap: kiminMalzemesiCevabi, isle: ({ db, kullanici, sorgu }) => s.kiminMalzemesi(db, kullanici, sorgu.malzemeler) }),
   // 1382 d: değer finans rakamıdır (#680); stoğu okuyan uca ulaşır, değeri yalnız finans.oku olan görür.
   uc({ yontem: 'GET', yol: '/stok/deger', yetki: OKUMA, sorgu: stokDegeriSorgusu, cevap: stokDegeriCevabi, isle: ({ db, kullanici, sorgu }) => s.stokDegeriOku(db, kullanici.islemler, sorgu.yontem) }),
   uc({ yontem: 'GET', yol: '/stok/panel/aylik-deger', yetki: OKUMA, sorgu: aylikStokDegeriSorgusu, cevap: aylikStokDegeriCevabi, isle: ({ db, kullanici, sorgu }) => s.aylikStokDegeri(db, kullanici.islemler, sorgu.ay, sorgu.yontem) }),
@@ -209,7 +212,7 @@ export const uclar = [
     isle: ({ db, kullanici, parametre, govde, denetimEki }) => s.irsaliyeEkle(db, kullanici, parametre.id, govde, denetimEki) }),
   uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/mal-kabuller/:id/irsaliyeler/:belgeId/kaldir', yetki: 'stok.giris', parametre: irsaliyeBelgeParametresi, cevap: irsaliyeBelgeleriCevabi,
     isle: ({ db, parametre, denetimEki }) => s.irsaliyeKaldir(db, parametre.id, parametre.belgeId, denetimEki) }),
-  uc({ yontem: 'GET', yol: '/stok/mal-kabuller/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malKabulAyrintiCevabi, isle: ({ db, parametre }) => s.malKabulAyrintisi(db, parametre.id) }),
+  uc({ yontem: 'GET', yol: '/stok/mal-kabuller/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malKabulAyrintiCevabi, isle: ({ db, kullanici, parametre }) => s.malKabulAyrintisi(db, kullanici, parametre.id) }),
   // 4827: siparişten fazla gelen kalemin hareketleri ve "Fazla doğru". Ayrıntı sipariş no'sunu ve tedarikçiyi gösterir, onları gören okur; kabul
   // etmek belge düzeltmekle aynı karardır (fazla ya düzeltilir ya doğrulanır), yetkisi de odur.
   uc({ yontem: 'GET', yol: '/stok/fazla', yetki: FAZLA_OKUMA, sorgu: fazlaSorgusu, cevap: fazlaAyrintisiCevabi, isle: ({ db, sorgu }) => s.fazlaAyrintisi(db, sorgu) }),

@@ -1048,4 +1048,23 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     };
     assert.deepEqual([await don('musteri', 'bizim'), await don('bizim', 'bizim'), await don('musteri', 'musteri')], [1, 0, 0]);
   });
+
+  test('5459: birlikte seçilen kartta firmaya giden müşteri lotu orada ve dönünce müşterinindir; bizimki bizim kalır', async () => {
+    const f = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'ORN Lot sahibi', 'musteri', min(id) FROM kisi RETURNING id");
+    const ham = await kart({ birim: 'adet' });
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Satın alma", "Müşteri malzemesi"]}') WHERE no = $1`, [ham, f]);
+    const [bizim, onun] = [await parca(10, { malzemeId: ham }), await parca(10, { malzemeId: ham })];
+    await o().sahip.sorgu('INSERT INTO stok_parti_sahibi (parti_id, sahip_firma_id, kisi_id) VALUES ($1, $2, $3)', [onun.partiId, f, yoneticiId]);
+    const eldeki = async () => (await o().sahip.sorgu<{ f: number | null; m: number }>(
+      `SELECT s.sahip_firma_id AS f, sum(b.miktar)::float8 AS m FROM stok_bakiye b LEFT JOIN stok_parti_sahibi s ON s.parti_id = b.parti_id
+        WHERE b.malzeme_id = $1 AND b.miktar <> 0 GROUP BY 1 ORDER BY 1 NULLS FIRST`, [ham])).map((x) => [x.f, x.m]);
+    for (const p of [onun, bizim]) {
+      const g = await giden({ parca: p });
+      assert.deepEqual(await eldeki(), [[null, 10], [f, 10]], 'firmada');
+      // Dönen, yeni lotla ve gittiği lotla.
+      tamam(await kabulEt([{ malzemeId: ham, miktar: '4', fason: { malzemeId: ham, konumId: g.fasonKonumId, partiId: g.partiId, miktar: '4' } }]));
+      tamam(await kabul(g, 6));
+      assert.deepEqual(await eldeki(), [[null, 10], [f, 10]], 'dönünce');
+    }
+  });
 });

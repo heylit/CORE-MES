@@ -16,6 +16,9 @@ import { birlesenDallar, fasonYariParcasi } from './dis-akis.ts';
 import { firesizIhtiyac } from './elle-payi.ts';
 import { tersCevir } from './hareket.ts';
 import { aktifKonum, bakiyeDegistir, hareket, kilitliEksik, korumali, siraliKilitle, sktBugun, uretimPartisi } from './ortak.ts';
+import { enAzi, sifirdan } from './miras.ts';
+import { musteriyeGore, partininSahibi } from './parti-sahibi.ts';
+import { stokHakki } from './rezerve.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import { adimBilgisi, adimGirdiPayi, dalliTasima, kullanilabilirStatu, rezerveDegistir, rezerveyiAsmasin, statuler, tasinanStatusu } from './uretim.ts';
 
@@ -119,7 +122,7 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
   const cekilen = new Map<number, { net: bigint; elle: bigint }>();
   const onceki = new Map<number, { kalan: bigint; toplam: bigint }>();
   const harcanan = new Map<string, bigint>();
-  const ayrilan = new Map<number, bigint>();
+  const ayrilan = new Map<number, bigint>(), bizdenAyrilan = new Map<number, bigint>();
   const sonuc: Girdi[] = [];
   for (const s of satirlar) {
     const { ihtiyac, istasyonId, ...ortak } = s;
@@ -140,12 +143,14 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
     cekilen.set(s.malzemeId, { elle: c.elle - elleden, net: c.net + istenen });
     // Kişi yer seçtiyse yalnız oradan alınır; seçilen yer yetmezse eksik görünür, başka yere geçilmez.
     const secili = g.secim.girdiler.get(`${String(s.isEmriId)}:${String(s.malzemeId)}`)?.yer ?? null;
-    const hepsi = (await girdiAdaylari(db, { malzemeId: s.malzemeId, statuId: null, konumId: await istasyonKonumu(db, istasyonId), uretimEmriId: g.uretimEmriId, heryer: false }))
+    const alinmis = ayrilan.get(s.malzemeId) ?? 0n, bizdenAlinmis = bizdenAyrilan.get(s.malzemeId) ?? 0n;
+    const hak = await stokHakki(db, s.malzemeId, null, g.uretimEmriId, istenen + alinmis);
+    const yerler = (await girdiAdaylari(db, { malzemeId: s.malzemeId, statuId: null, konumId: await istasyonKonumu(db, istasyonId), uretimEmriId: g.uretimEmriId, heryer: false }))
       .map((x) => ({ ...x, malzemeId: s.malzemeId, statuId: null, serbest: x.serbest - (harcanan.get(`${String(x.konumId)}:${String(x.partiId)}`) ?? 0n) })).filter((x) => x.serbest > 0n);
+    const hepsi: ((typeof yerler)[number] & { musterinin?: true })[] = hak.musteri === undefined ? yerler : await musteriyeGore(db, yerler, hak.musteri);
     const l = secili === null ? hepsi : hepsi.filter((x) => x.konumId === secili.konumId && x.partiId === secili.partiId);
-    const alinmis = ayrilan.get(s.malzemeId) ?? 0n;
-    const hak = await kullanilabilirStatu(db, s.malzemeId, null, g.uretimEmriId, istenen + alinmis) - alinmis;
-    const k = kaynaktanSec(l, istenen, hak > 0n ? hak : 0n);
+    const k = kaynaktanSec(l, istenen, sifirdan(enAzi(hak.toplam, istenen + alinmis) - alinmis), sifirdan(hak.bizden - bizdenAlinmis));
+    bizdenAyrilan.set(s.malzemeId, bizdenAlinmis + k.secilen.reduce((t, x) => (x.musterinin === true ? t : t + x.alinan), 0n));
     for (const x of k.secilen) harcanan.set(`${String(x.konumId)}:${String(x.partiId)}`, (harcanan.get(`${String(x.konumId)}:${String(x.partiId)}`) ?? 0n) + x.alinan);
     ayrilan.set(s.malzemeId, alinmis + istenen - k.eksik);
     sonuc.push({
@@ -379,13 +384,16 @@ async function geriAlmaHesabi(db: Db, hareketler: readonly Hareket[], almaZamani
   const engeller: string[] = [];
   for (const h of hareketler) {
     const yer = JSON.stringify([h.malzemeId, h.konumId, h.partiId, h.statuId]);
-    const statu = JSON.stringify([h.malzemeId, h.statuId]);
+    const sahip = h.statuId === null ? await partininSahibi(db, h.partiId) : null;
+    const statu = JSON.stringify([h.malzemeId, h.statuId, sahip]);
     if (!yerdeki.has(yer)) {
       yerdeki.set(yer, binde(await sorgular.yerdekiMiktar(db, h)) - binde(await sorgular.yoldaAyrilan(db, h.malzemeId, h.konumId, h.partiId, h.statuId)));
     }
     if (!ayrilmamis.has(statu)) {
-      const toplam = binde(await sorgular.statuToplami(db, h.malzemeId, h.statuId));
-      const serbest = await kullanilabilirStatu(db, h.malzemeId, h.statuId, null, toplam);
+      // Müşterinin partisi olan kartta bizim satırın sınırı bizim miktardır; müşterininki ayrılmış sayılmaz.
+      const duran = await sorgular.sahipliStatuToplami(db, h.malzemeId, h.statuId);
+      const toplam = h.statuId !== null || sahip !== null ? binde(duran.toplam) : [...duran.sahipli.values()].reduce((t, m) => t - binde(m), binde(duran.toplam));
+      const serbest = await kullanilabilirStatu(db, h.malzemeId, h.statuId, null, toplam, { musteri: sahip });
       ayrilmamis.set(statu, serbest < toplam ? serbest : null);
     }
     const ayrilmayan = ayrilmamis.get(statu) ?? null;

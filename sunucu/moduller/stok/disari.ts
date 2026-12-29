@@ -65,7 +65,10 @@ export type { DegerGrubu } from './kurallar.ts';
 // 5459: malzeme kartının sahibi değişmeden önce malzemeler sorar (bağ kablolamada).
 import { sayimMaliUyarisi } from './servis/musteri-mali.ts';
 export { kartSahibiEngeli, musterisiDegisirken } from './servis/musteri-mali.ts';
+export { kartinLotlarinaSahipYaz } from './sorgular.ts';
 const maliyla = (sonuc: { uyari: string | null }, mal: string | null): { uyari: string | null } => (mal === null ? sonuc : { uyari: [sonuc.uyari, mal].filter(Boolean).join(' ') });
+// Değerlenen miktar: müşterinin lotları yok (5459).
+export const bizimDegerGruplari = async (db: Db) => (await sorgular.degerlenecekToplamlar(db)).filter((x) => !x.sahipli);
 export const degerGrubuToplamlari = (db: Db, malzemeIdler: readonly number[] | null = null) => sorgular.degerGrubuMalzemeToplamlari(db, malzemeIdler);
 // 2623 a, 2594 b: finansın genel gider çözücüsü (stokCikisiCozucusu). Ayın emre bağlı olmayan genel kullanım çıkışları (diğer, numune,
 // emirsiz fire) ve sayım eksikleri (2709 c) x çıkış anındaki son alış fiyatı, TL kuruşlu; çıkış yoksa 0. 2710 b: son alışı bilinmeyen
@@ -159,6 +162,7 @@ export const karantinaDisiKonumlar = (db: Db) => sorgular.karantinaDisiKonumlar(
 export const hareketPartileri = (db: Db, hareketIdler: readonly number[]): Promise<Map<number, number>> => sorgular.hareketPartileri(db, hareketIdler);
 // Etiket Merkezi: partinin ya da mal kabul belgesinin lot etiketleri (LotEtiketleriCevabi.etiketler biçimi); olmayan kayıt boş dizi.
 export type { LotEtiketi } from '#paylasilan/sozlesme/stok.ts';
+export const etiketteMusteriMali = (db: Db, okuyan: Kullanici | null, satirlar: readonly { partiId: number; malzemeId: number }[]) => servis.etiketteMusteriMali(db, okuyan, satirlar);
 export const lotEtiketleri = (db: Db, a: { partiId: number } | { malKabulId: number }) => servis.lotEtiketleri(db, a);
 // Kalite durum etiketi (kart 1525, Etiket Merkezi okur): kimlik bakiye satırıdır; durum satırdan okunur, elle seçilmez (1286 a).
 export type { KaliteEtiketi } from './servis.ts';
@@ -208,7 +212,7 @@ export const emirdeKullanilan = (db: Db, emirId: number, malzemeId: number) => s
 // 2727-1 (2613-3 a): proje maliyetinin siparişsiz sarfı. emirlerinNetSarfi ile aynı çift ve miktar; tutar geri alınmamış her çıkışın
 // miktarı x çıkış anındaki son alış (TL kuruşlu metin, emirsizCikisTutari ile aynı hesap); çiftte son alışı bilinmeyen çıkış varsa null.
 // ilkZaman (2739-2): çiftin geri alınmamış ilk sarf ya da fire çıkışının anı; yoksa null.
-export const emirSarfSonAlisTutarlari = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; miktar: string; tutar: string | null; ilkZaman: string | null }[]> =>
+export const emirSarfSonAlisTutarlari = (db: Db, emirIdler: readonly number[]): Promise<servis.EmirSarfTutari[]> =>
   servis.emirSarfSonAlisTutarlari(db, emirIdler);
 // 3175: emre ayrılmış miktar, malzeme başına (malzeme no -> ondalık metin); rezervesi olmayan malzeme haritada yoktur (sıfır uydurulmaz).
 // Okuma yetkisini çağıran korur (stok okuma).
@@ -343,7 +347,7 @@ export async function malzemeStokDurumlari(db: Db, malzemeIdler: number[]): Prom
 }
 // 4889: serbestte sayılmayan ama açık bir işin adıyla dışarıda duran malzeme (fason, fasona yolda, dönüşte karantina), kart başına. Yalnız ihtiyaç
 // hesapları serbestin yanında arz olarak okur; ekranda serbest diye gösterilmez.
-export { islerinDisaridakiMalzemesi } from './servis/disaridaki.ts';
+export { islerinDisaridakiMalzemesi, musteriArzlari, type MusteriArzi } from './servis/disaridaki.ts';
 // 5221: emrin serbest stoğa çıktısı (net), üretimden giren ve fasona giden parçası, emir ve kart başına. Yetki denetlemez.
 export interface EmirSerbestHareketi { emirId: number; malzemeId: number; net: number; uretim: number; fasona: number }
 export const emirlerinSerbestHareketleri = async (db: Db, emirIdler: readonly number[], malzemeIdler: readonly number[]): Promise<EmirSerbestHareketi[]> =>
@@ -940,6 +944,8 @@ export async function serbestRevizyonlari(db: Db, malzemeIdler: readonly number[
 export { emrinHazirlananLotuVar, sahipsizUretimLotlari } from './servis/uretim-lotu.ts';
 // 4985: bitmiş işten artan, üretim lotunda olmayan parça; onay beklerken ihtiyaçtan düşer. Okuma yetkisini çağıran korur.
 export { artanIhtiyacParcalari } from './servis/artan-ihtiyac.ts';
+// 5459: işin harcadığı müşteri malının sahipleri (emir -> firmalar); müşteri malı harcamamış iş haritada yoktur.
+export { uretimlerinSahipleri } from './servis/parti-sahibi.ts';
 
 // 4705: operatörün iş panosu (Arkon). İstasyonların iş malzemeleri, onlara yoldaki teslimler ve emirlerin
 // istasyonlardan çıkanı; sorgu sayısı emirle büyümez (taşınanın statü çözücüsü dışında). Yetki (stok.istek) ve iş merkezi kapsamı denetlenmez, çağıran korur.

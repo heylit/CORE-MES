@@ -91,8 +91,9 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     const lot = await satir();
     if (lot !== undefined && lot.partiEmriId !== null) {
       if (artani(lot) !== miktar) throw dogrulama('Üretim lotu bütün verilir; önce lotu bölün.', 'miktar');
+      const uyari = await artaniSahibininIsineVer(db, eskiEmirId, uretimEmriId);
       await lotuEmreBagla(db, kisiId, lot.uretimLotuId!, uretimEmriId, true);
-      return { devirId: null, eksiKalan: false };
+      return { devirId: null, eksiKalan: false, ...(uyari === null ? {} : { uyari }) };
     }
     await ustleriyleStoktanOnceKilitle(db, [eskiEmirId, uretimEmriId]);
     await lotBirlesmesiIcinEmirleriKilitle(db, [eskiEmirId, uretimEmriId]);
@@ -101,7 +102,7 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     if (eski === undefined || yeni === undefined) throw bulunamadi('Üretim emri bulunamadı.');
     const engel = artanDevirEngeli(eski, yeni);
     if (engel !== null) throw cakisma(engel);
-    await artaniSahibininIsineVer(db, eskiEmirId, uretimEmriId);
+    const uyari = await artaniSahibininIsineVer(db, eskiEmirId, uretimEmriId);
     if (!await rotasindaMi(db, uretimEmriId, yeni.malzemeNo!, yer.statuId)) throw cakisma(`${yeni.emirNo} bu operasyondan çıkan parçayı beklemiyor.`);
     await siraliKilitle(db, yer);
     await sorgular.rezerveKilidi(db, yer.malzemeId);
@@ -117,7 +118,7 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     }
     await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, yer.malzemeId);
     await artanIstekleriniUzlastir(db, [yer.malzemeId], uretimEmriId);
-    return { devirId, eksiKalan: (await isinPayi(db, yer, uretimEmriId)).eksi > 0n };
+    return { devirId, eksiKalan: (await isinPayi(db, yer, uretimEmriId)).eksi > 0n, ...(uyari === null ? {} : { uyari }) };
   });
 }
 

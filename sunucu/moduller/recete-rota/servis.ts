@@ -12,7 +12,7 @@ import type {
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinMusterileri, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -24,7 +24,7 @@ import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaDugumleri, patlatmaRevizy
 import type { AraHalCozumu, DurumRotaRevizyonu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
 import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malzemeler/disari.ts';
-import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
+import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, musteriArzlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, KOPYA_OKUNAMADI, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
@@ -365,12 +365,16 @@ async function ihtiyacHesabi(db: Db, kullanici: Kullanici, emirId?: number) {
   const kartli = [...(d.routeRevs ?? []).map((r) => r.data.steps), ...Object.values(d.routes ?? {}).map((r) => r.steps)].some((l) => l.some((s) => (s.ciktiId ?? null) !== null));
   const kartUretimi = stokGorunur && kartli && emirKayitlari !== null
     ? surectekiMalzeme({ kayitlar: emirKayitlari, tasinanlar: new Map(), orders: emirler, revizyonlar: await durumRevizyonlari(db, null, true), adimAdetleri: d.adimAdetleri ?? {} }).kartlar : undefined;
+  const arzlar = stokGorunur ? (await musteriArzlari(db, (d.items ?? []).map((i) => i.kayitNo))).map((x) => ({ ...x, serbest: Number(x.serbest), disarida: Number(x.disarida) })) : [];
+  // Müşterinin malı yalnız tek müşterisi olan işe verilir.
+  const musteriler = arzlar.length === 0 ? new Map<number, number>() : new Map([...await emirlerinMusterileri(db, kayitlar)].flatMap(([id, l]) => (l.length === 1 ? [[id, l[0]!] as const] : [])));
   const sonuclar = emirMalzemeIhtiyaclari({
     durum: d,
     kopyalar: await emirlerinMalzemeIhtiyaci(db, kayitlar),
     sarflar,
     araStok: stokGorunur ? araStokHavuzuKur(statuler, await statuluStoklar(db, statuKartlari)) : new Map(),
     ...(kartUretimi === undefined ? {} : { kartUretimi }),
+    ...(arzlar.length === 0 ? {} : { musteriArzi: { arzlar, musteriler } }),
   });
   // Çeken adım bittiği için artık istenmeyen kısım (fire payı) alınacaktan düşer, verilen diye yazılmaz.
   const gercek = new Map(sarflar.filter((x) => Number(x.kapanan) > 0).map((x) => [`${String(x.emirId)}:${String(x.malzemeId)}`, Number((Number(x.miktar) - Number(x.kapanan)).toFixed(3))]));

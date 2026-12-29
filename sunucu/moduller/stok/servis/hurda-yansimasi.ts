@@ -99,7 +99,7 @@ import {
   dalParcalariniGeriAl,
   eksiOnceCikislariGeriAl,
   kalanAyrilan,
-  kullanilabilirStatu,
+  stokHakki,
   rezerveDegistir,
 } from './rezerve.ts';
 import { azaltmadaDonenler } from './donen-girdi.ts';
@@ -498,9 +498,10 @@ async function hurdaHmDus(
     if (istenen <= 0n) return;
     const ayrilmamis = kendiHali !== null && statuId === kendiHali.kendi && kendiHali.karar;
     const sec = async () => {
-      const hak = await kullanilabilirStatu(db, y.malzemeId, statuId, ayrilmamis ? null : y.uretimEmriId, istenen);
-      const satirlar = await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan, { tekIs: hak < istenen });
-      return satirBasinaTek(girdiSec(ayrilmamis ? satirlar.flatMap(({ kendi: _kendi, ...x }) => (x.kaliteDurumu === 'serbest' ? [x] : [])) : satirlar, istenen, hak, ayrilmamis || statuId === null ? null : await aileSiniri(db, y.malzemeId, statuId, y.uretimEmriId)));
+      const h = await stokHakki(db, y.malzemeId, statuId, ayrilmamis ? null : y.uretimEmriId, istenen);
+      const hak = h.toplam;
+      const satirlar = await dusumAdaylari(db, y, y.malzemeId, statuId, tasinan, { tekIs: hak < istenen, musteri: h.musteri });
+      return satirBasinaTek(girdiSec(ayrilmamis ? satirlar.flatMap(({ kendi: _kendi, ...x }) => (x.kaliteDurumu === 'serbest' ? [x] : [])) : satirlar, istenen, hak, ayrilmamis || statuId === null ? null : await aileSiniri(db, y.malzemeId, statuId, y.uretimEmriId), h.bizden));
     };
     for (const a of ayrilmamis ? await sec() : await eksikseKilitliSec(db, y, y.malzemeId, statuId, istenen, () => ortuluyleTamamla(db, y, y.malzemeId, statuId, istenen, sec, statuId === (statuAdaylari[0] ?? null) ? mirasKabulu(db, y, mirasKalemi) : kabulYok))) {
       const anahtar = { malzemeId: y.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaliteDurumu: a.kaliteDurumu };

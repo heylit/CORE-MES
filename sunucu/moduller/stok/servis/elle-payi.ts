@@ -815,12 +815,14 @@ async function uretimLotunaAl(db: Db, y: Getirme, z: ElleZinciri, lotlar: readon
   const sayimlar = new Map((await adimdakiLotSayimlari(db, z.birim, z.ilkOpNo)).map((x) => [x.refakatPartisiId, BigInt(x.saglam) * 1000n]));
   const gecen = sayimlar.size === 0 ? [] : await sorgular.lotlarinGecen(db, { refakatIdler: [...sayimlar.keys()], malzemeId: z.malzemeId, statuId });
   const acik = gecen.map((g) => ({ partiId: g.partiId, olan: sifirdan(adetMiktari(sayimlar.get(g.refakatPartisiId) ?? 0n, z.tasinan.miktar, z.tasinan.bolen) - binde(g.gecen)) }));
+  // Müşterinin malı ile bizimki aynı lotta toplanmaz; öyleyse elle verilen kendi partisinde kalır.
+  const sahipler = acik.length === 0 ? new Map<number, number>() : await sorgular.partiSahipleri(db, [...lotlar.flatMap((l) => l.partiId ?? []), ...acik.map((a) => a.partiId)]);
   const sonuc: ElleLotu[] = [];
   for (const l of lotlar) {
     let kalan = l.miktar;
     for (const a of gecen.some((g) => g.partiId === l.partiId) ? [] : acik) {
       const miktar = enAzi(kalan, a.olan);
-      if (l.partiId === null || miktar <= 0n) continue;
+      if (l.partiId === null || miktar <= 0n || sahipler.get(l.partiId) !== sahipler.get(a.partiId)) continue;
       await lotaDevret(db, y.kisiId, {
         malzemeId: z.malzemeId, konumId: l.konumId, kaynakParti: l.partiId, hedefParti: a.partiId, miktar: bindenMetin(miktar), uretimEmriId: z.uretimEmriId, kalite: l.kaliteDurumu, aciklama: y.aciklama,
       });

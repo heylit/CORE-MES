@@ -1,5 +1,6 @@
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { esdegerStokPayi } from './esdeger-stok-kurallar.ts';
+import { bizimArz, musteriPayiniDus, type MusteriArziGirdisi } from './musteri-arzi-kurallar.ts';
 import { hazirLotDusumu, type AgacLotlari, type HazirLot, type UretimArzi } from './mrp-kurallar.ts';
 
 // Plan malzeme ihtiyacı (898 a, Dal 2), saf. Canlıya alınan planın açık emirlerinden satın alınacak malzeme eksiği: emrin kalan sarfı
@@ -36,6 +37,8 @@ export interface IhtiyacGirdisi {
   hazirLotlar?: readonly HazirLot[];
   // Ağaçta düşen sahipsiz lotlar (açılan ürün -> yaprak -> lotlar); miktar agaclar'da zaten düşüktür, burası yalnız hazirParca içindir.
   agacLotlari?: ReadonlyMap<number, AgacLotlari>;
+  // 5459: serbest'in içinde müşterilerin lotlarında olan.
+  musteriArzi?: MusteriArziGirdisi;
 }
 
 export interface PlanIhtiyaci {
@@ -92,6 +95,11 @@ function tuketimleriTopla(g: Omit<IhtiyacGirdisi, 'agaclar'>): { tuketimler: Map
   return { tuketimler, urunler, hazir };
 }
 
+const zamanla = (l: readonly Tuketim[]): Tuketim[] => [...l].sort((a, b) => a.zaman - b.zaman || a.emirNo.localeCompare(b.emirNo, 'tr'));
+const musterisiz = (no: number, l: readonly Tuketim[], g: Pick<IhtiyacGirdisi, 'musteriArzi'>): Tuketim[] => musteriPayiniDus(no, zamanla(l), g.musteriArzi).filter((t) => t.miktar > ESIK);
+const bizimSerbest = (g: Pick<IhtiyacGirdisi, 'serbest' | 'musteriArzi'>): ReadonlyMap<number, string> =>
+  g.musteriArzi === undefined ? g.serbest : new Map([...g.serbest].map(([no, m]) => [no, String(bizimArz(no, sayi(m), g.musteriArzi))]));
+
 // Serbest stok en erken tüketime düşer; sonra günü tüketim gününden sonra olmayan üretim arzı (4498 D1; tarihsiz arz düşmez, tüketimin günü
 // hep bellidir), en son günü sorulmayan fason çıktısı (5221; MRP ile aynı kural). Karşılanamayan tüketimler sırasıyla döner.
 function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined, arzlar: readonly UretimArzi[] = []): Tuketim[] {
@@ -99,7 +107,7 @@ function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined, arzlar:
   const arz = arzlar.flatMap((x) => (x.tarih === null ? [] : [{ tarih: x.tarih, kalan: Math.max(0, x.miktar) }])).sort((a, b) => a.tarih.localeCompare(b.tarih));
   let fason = arzlar.reduce((t, x) => t + (x.fasondan === true ? Math.max(0, x.miktar) : 0), 0);
   const acik: Tuketim[] = [];
-  for (const t of [...l].sort((a, b) => a.zaman - b.zaman || a.emirNo.localeCompare(b.emirNo, 'tr'))) {
+  for (const t of zamanla(l)) {
     const karsilanan = Math.min(stok, t.miktar);
     stok -= karsilanan;
     let kalan = t.miktar - karsilanan;
@@ -122,8 +130,9 @@ function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined, arzlar:
 // Açılacak ürünler ve stokla karşılanamayan toplamları: çağıran ağacı bu miktarla okur ve agaclar'ı ondan kurar.
 export function acilacakUrunler(g: Omit<IhtiyacGirdisi, 'agaclar'>): Map<number, number> {
   const sonuc = new Map<number, number>();
+  const serbest = bizimSerbest(g);
   for (const [no, l] of tuketimleriTopla(g).urunler) {
-    const toplam = stoklaNetle(l, g.serbest.get(no), g.uretimArzlari?.get(no)).reduce((t, x) => t + x.miktar, 0);
+    const toplam = stoklaNetle(musterisiz(no, l, g), serbest.get(no), g.uretimArzlari?.get(no)).reduce((t, x) => t + x.miktar, 0);
     if (toplam > ESIK) sonuc.set(no, toplam);
   }
   return sonuc;
@@ -131,25 +140,27 @@ export function acilacakUrunler(g: Omit<IhtiyacGirdisi, 'agaclar'>): Map<number,
 
 export function planIhtiyaclari(g: IhtiyacGirdisi): PlanIhtiyaci[] {
   const { tuketimler, urunler, hazir } = tuketimleriTopla(g);
+  const serbest = bizimSerbest(g);
+  for (const [no, l] of urunler) urunler.set(no, musterisiz(no, l, g));
   for (const l of g.agacLotlari?.values() ?? []) for (const [no, lotlar] of l.yaprak) for (const h of lotlar) hazir.set(no, (hazir.get(no) ?? 0) + h.dusulen);
   for (const [no, l] of urunler) {
     const agac = g.agaclar.get(no);
     if (agac === undefined) continue;
-    for (const t of stoklaNetle(l, g.serbest.get(no), g.uretimArzlari?.get(no))) {
+    for (const t of stoklaNetle(l, serbest.get(no), g.uretimArzlari?.get(no))) {
       for (const [alt, birim] of agac) {
         if (!SATIN_ALINAN_TURLER.has(g.kartlar.get(alt)?.tur ?? '') || !(t.miktar * birim > ESIK)) continue;
         tuketimler.set(alt, [...(tuketimler.get(alt) ?? []), { ...t, miktar: t.miktar * birim }]);
       }
     }
   }
+  for (const [no, l] of tuketimler) tuketimler.set(no, musterisiz(no, l, g));
   const sonuc: PlanIhtiyaci[] = [];
   // Açılan ürün stoğunu kendi talebine kullanır: eşdeğer payında yalnız artanı verir, pay almaz (Risk 3463-1b K1).
-  const toplam = new Map([...urunler].map(([no, l]) => [no, Math.min(Math.max(0, sayi(g.serbest.get(no) ?? '0')), l.reduce((t, x) => t + x.miktar, 0))]));
+  const toplam = new Map([...urunler].map(([no, l]) => [no, Math.min(Math.max(0, sayi(serbest.get(no) ?? '0')), l.reduce((t, x) => t + x.miktar, 0))]));
   for (const [no, l] of tuketimler) toplam.set(no, (toplam.get(no) ?? 0) + l.reduce((t, x) => t + x.miktar, 0));
-  const pay = esdegerStokPayi(toplam, g.serbest, g.esdegerler ?? new Map());
+  const pay = esdegerStokPayi(toplam, serbest, g.esdegerler ?? new Map());
   for (const [no, l] of tuketimler) {
-    l.sort((a, b) => a.zaman - b.zaman || a.emirNo.localeCompare(b.emirNo, 'tr'));
-    const kayit = g.serbest.get(no);
+    const kayit = serbest.get(no);
     const grupPayi = pay.get(no) ?? 0;
     let stok = Math.max(0, (kayit === undefined ? 0 : Math.max(0, sayi(kayit))) + grupPayi);
     let eksik = 0;
