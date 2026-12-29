@@ -165,11 +165,12 @@ describe('YazmaSirasi (5518 hemen taşıma)', () => {
   });
 
   it('dizmenin cevabı kaybolup dizme yazılmışsa yeniden hesaplanmaz', async () => {
-    void k.git(tasi('A', 5)); await tik();
+    void k.git(tasi('A', 5)); await tik(); await k.hesapBitir();
+    const once = k.olay.filter((x) => x.startsWith('hesap')).length, y = k.sira.diz(['*']); await tik();
     k.s.dizHatasi = new AgHatasi(null); k.s.satirlar.push({ komut: { tur: 'diz' } }); k.s.surum++;
     await k.hesapBitir();
-    expect(k.d().son).toMatchObject({ tur: 'tamam' });
-    expect(k.olay.filter((x) => x.startsWith('hesap'))).toHaveLength(1); expect(k.hesaplar).toHaveLength(0);
+    expect(await y).toBe(true);
+    expect(k.olay.filter((x) => x.startsWith('hesap'))).toHaveLength(once + 1); expect(k.hesaplar).toHaveLength(0);
   });
 
   it('yazma sürerken dışarıdan istenen okuma yazmanın cevabını ezmez', async () => {
