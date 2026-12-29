@@ -74,6 +74,12 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `cam` | CAM | `sayfa.atolye` | - |
 | `depo` | Depo | `sayfa.atolye` | - |
 
+### Sistem Ayarları (`ayarlar`)
+
+| Rol | Ad | Sayfalar | İşlemler |
+|---|---|---|---|
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.ayarlar` | - |
+
 ### Belge Merkezi (`belge-merkezi`)
 
 | Rol | Ad | Sayfalar | İşlemler |
