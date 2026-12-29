@@ -8,9 +8,9 @@ export type KokpitKipi = 'tablo' | 'kanban' | 'gantt';
 export interface KokpitGorunumu { bakis: KokpitBakisi; kip: KokpitKipi }
 export const BAKISLAR: readonly (readonly [KokpitBakisi, string, SimgeAdi])[] = [['emir', 'Emirler', 'list'], ['siparis', 'Siparişler', 'box'], ['istasyon', 'İstasyonlar', 'layers'], ['kaynak', 'Makine ve kişi', 'cpu']];
 export const KIPLER: readonly (readonly [KokpitKipi, string, SimgeAdi])[] = [['tablo', 'Tablo', 'grid'], ['kanban', 'Kanban', 'kanban'], ['gantt', 'Gantt', 'gantt']];
-// Düğmenin ipucundaki sayı o bakışın satırıdır: çalışmadaki açık emirler, sipariş (siparişsiz emir kendi satırı), istasyon ve fasoncu.
+// Düğmenin ipucundaki sayı o bakışın satırıdır: çalışmadaki açık emirler, sipariş, istasyon ve fasoncu.
 export const BAKIS_NOTU: Readonly<Record<KokpitBakisi, string>> = {
-  emir: 'Her satır bir üretim emri (planlamadaki açık emirler)', siparis: 'Her satır bir sipariş; siparişsiz emir kendi satırı', istasyon: 'Her istasyonun ve fasoncunun iş kuyruğu',
+  emir: 'Her satır bir üretim emri (planlamadaki açık emirler)', siparis: 'Her satır bir sipariş', istasyon: 'Her istasyonun ve fasoncunun iş kuyruğu',
   kaynak: 'İstasyona göre gruplu; her makinenin ve kişinin kendi kuyruğu',
 };
 export const KIP_NOTU: Readonly<Record<KokpitKipi, string>> = { tablo: 'Satır satır; elle sıra', kanban: 'Aşama ya da istasyon sütunları', gantt: 'Zaman çizelgesi' };

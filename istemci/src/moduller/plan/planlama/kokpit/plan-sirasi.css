@@ -223,6 +223,18 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
 .tc-pyq-psb-asama { display: inline-flex; align-items: center; gap: var(--pay-ince); color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; white-space: nowrap; }
 .tc-pyq-psb-asama[data-asama="uretimde"] { color: var(--d-sur); }
 .tc-pyq-psb-asama[data-asama="plansiz"] { color: var(--d-risk); }
+/* Sipariş tablosu 1280'de yana kaymadan sığsın: müşteri numaranın altında. */
+.tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-liste .tc-tablo-kap:not([data-kip="kart"]) .tc-pyq-psb-sip .tc-pyq-ps-ad { flex-flow: column nowrap; align-items: stretch; max-width: calc(var(--b-6) * 6); }
+.tc-pyq-psb-emir-say { display: inline-flex; align-items: center; gap: var(--b-1); }
+/* Siparişin emirleri: emir başına bir nokta; içi boş plansız, soluk sırada, dolu süren ve biten. */
+.tc-pyq-psb-noktalar { display: inline-flex; flex-wrap: wrap; gap: var(--pay-ince); margin-inline-end: var(--b-1); vertical-align: middle; }
+.tc-pyq-psb-noktalar > i { box-sizing: border-box; width: var(--b-2); height: var(--b-2); border: var(--cizgi) solid var(--muted); border-radius: var(--yari-tam); }
+.tc-pyq-psb-noktalar > i[data-asama="plansiz"] { border-color: var(--d-risk); }
+.tc-pyq-psb-noktalar > i[data-asama="uretimde"] { border-color: var(--d-sur); background: var(--d-sur); }
+.tc-pyq-psb-noktalar > i[data-asama="fason"] { border-color: var(--run); background: var(--run); }
+.tc-pyq-psb-noktalar > i[data-asama="bitti"] { background: var(--muted); }
+.tc-pyq-psb-noktalar > i[data-gec] { border-color: var(--d-gec); }
+.tc-pyq-ps-siparissiz { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pyq-psb-durum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 .tc-pyq-psb-bos { margin: 0; padding: var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pyq-psb-emirler { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: var(--b-1) 0 var(--b-2) var(--b-6); list-style: none; }

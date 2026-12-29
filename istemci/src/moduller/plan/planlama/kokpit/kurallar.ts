@@ -247,6 +247,19 @@ export function sayim(emirler: readonly KokpitEmri[]): Sayim {
   return n;
 }
 
+// Üstteki iki iş süzgeci. Üretimde: sahada başlamış, bitmemiş işi olan emir. Bugün: bugün yapılacak işi olan emir (süren iş ve gün bitmeden
+// başlayacak iş; fasondaki iş atölyenin bugünü değildir).
+export type IsSuzgeci = 'bugun' | 'uretimde';
+export function isSuzgecleri(m: Pick<KokpitModeli, 'isler' | 'simdi'>): Record<IsSuzgeci, ReadonlySet<string>> {
+  const bugun = new Set<string>(), uretimde = new Set<string>(), gunSonu = (Math.floor(m.simdi / 24) + 1) * 24;
+  for (const x of Object.values(m.isler)) {
+    if (x.bitti === true || x.fason) continue;
+    if (x.basladi) uretimde.add(x.job);
+    if (x.basladi || x.S < gunSonu) bugun.add(x.job);
+  }
+  return { bugun, uretimde };
+}
+
 const AGIRLIK: Record<EmirDurumu, number> = { gec: 0, risk: 1, plansiz: 2, iyi: 3 };
 // Sorunlu emirler: en ağırı önce (geç, riskli, plansız), aynı durumda en çok geciken, sonra termini yakın olan. Planlamacının plandan
 // çıkardığı emir sorun değildir.

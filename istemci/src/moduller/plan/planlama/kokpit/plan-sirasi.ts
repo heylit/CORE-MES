@@ -146,15 +146,16 @@ const planliEmirler = (s: Kart, isler: Isler): string[] => s.emirler.filter((e) 
 const duzlestir = (kartlar: readonly Kart[], isler: Isler, emirSirasi?: { kart: string; emirler: readonly string[] }): string[] =>
   kartlar.flatMap((s) => (emirSirasi && s.k.kok === emirSirasi.kart ? [...emirSirasi.emirler] : planliEmirler(s, isler)));
 
-// Kartı planlı kartlar arasında hedef yerine taşır (0 başta). Hedefe kadar olan kartlar elle sıraya girer (yerleri kesinleşir); önceden
-// elle olanlar sırada kalır. Dizilecekler eski ile yeni yer arasındaki kartların emirleridir. Yer değişmiyorsa null.
+// Kartı planlı kartlar arasında hedef yerine taşır (0 başta). Eski ile yeni yerin arkada olanına kadar bütün kartlar elle sıraya girer:
+// üstünden geçilenler kurala bırakılsa yeniden dizilirken kendi aralarında yer değiştirirdi. Dizilecekler eski ile yeni yer arasındaki
+// kartların emirleridir. Yer değişmiyorsa null.
 export function kartTasi(sk: readonly Kart[], isler: Isler, kart: string, hedef: number): SiraIstegi | null {
   const P = sk.filter((s) => s.planli), i = P.findIndex((s) => s.k.kok === kart);
   if (i < 0) return null;
   const j = Math.max(0, Math.min(P.length - 1, hedef));
   if (i === j && P[i]!.elle) return null;
   const yeni = [...P]; const [x] = yeni.splice(i, 1); yeni.splice(j, 0, x!);
-  const elle = new Set([...P.filter((s) => s.elle).map((s) => s.k.kok), ...yeni.slice(0, j + 1).map((s) => s.k.kok)]);
+  const elle = new Set([...P.filter((s) => s.elle).map((s) => s.k.kok), ...yeni.slice(0, Math.max(i, j) + 1).map((s) => s.k.kok)]);
   const araliktaki = P.slice(Math.min(i, j), Math.max(i, j) + 1);
   return { sira: duzlestir(yeni.filter((s) => elle.has(s.k.kok)), isler), isler: araliktaki.flatMap((s) => planliEmirler(s, isler)) };
 }
@@ -172,14 +173,15 @@ export function emirTasi(sk: readonly Kart[], isler: Isler, emir: string, hedef:
   return { sira: duzlestir(P.filter((s) => elle.has(s.k.kok)), isler, { kart: P[i]!.k.kok, emirler: yeniE }), isler: E.slice(Math.min(a, b), Math.max(a, b) + 1) };
 }
 
-// Seçili kartları başa alır (aralarındaki sıra korunur). Dizilecekler baştan en arkadaki seçili karta kadar olanlardır.
+// Seçili kartları başa alır (seçilenlerin ve üstünden geçilenlerin kendi aralarındaki sıra korunur). Dizilecekler baştan en arkadaki seçili
+// karta kadar olanlardır.
 export function basaAl(sk: readonly Kart[], isler: Isler, kartlar: ReadonlySet<string>): SiraIstegi | null {
   const P = sk.filter((s) => s.planli), secili = P.filter((s) => kartlar.has(s.k.kok));
   if (secili.length === 0) return null;
   const yeni = [...secili, ...P.filter((s) => !kartlar.has(s.k.kok))];
   if (yeni.every((s, i) => s === P[i]) && secili.every((s) => s.elle)) return null;
-  const elle = new Set([...P.filter((s) => s.elle).map((s) => s.k.kok), ...secili.map((s) => s.k.kok)]);
   const son = Math.max(...secili.map((s) => P.indexOf(s)));
+  const elle = new Set([...P.filter((s) => s.elle).map((s) => s.k.kok), ...P.slice(0, son + 1).map((s) => s.k.kok)]);
   return { sira: duzlestir(yeni.filter((s) => elle.has(s.k.kok)), isler), isler: P.slice(0, son + 1).flatMap((s) => planliEmirler(s, isler)) };
 }
 

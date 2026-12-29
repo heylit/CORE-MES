@@ -78,6 +78,8 @@ export interface PlanSirasiOzellikleri {
   kip?: SiraKipi;
   // Etki hesaplanırken ya da Uygula beklerken true: Kokpit bakış ve kip düğmelerini kapatır. Sayfadan kalkarken false.
   etkiBildir?: ((bekliyor: boolean) => void) | null;
+  // Siparişler bakışında listelenmeyen siparişsiz emirlere geçiş (Emirler bakışı).
+  emirlereGec?: (() => void) | null;
 }
 
 const TON: Record<EmirDurumu, RozetTonu> = { gec: 'hata', risk: 'uyari', plansiz: 'uyari', iyi: 'tamam' };
@@ -95,7 +97,7 @@ const BAKIS_SIMGE: Readonly<Record<SiraBakisi, 'list' | 'box' | 'cpu' | 'layers'
 const KIP_SIMGE: Readonly<Record<SiraKipi, 'grid' | 'kanban'>> = { tablo: 'grid', kanban: 'kanban' };
 type Birak = { anahtar: string; once: boolean };
 
-export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, etkiBildir = null }: PlanSirasiOzellikleri) {
+export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, etkiBildir = null, emirlereGec = null }: PlanSirasiOzellikleri) {
   useImlecIzi();
   const elle = useMemo(() => elleSira(c), [c]);
   const telefon = useTelefon();
@@ -415,7 +417,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   });
   // 4361 b: sipariş kırılımı yok; liste emir ve parti satırlarıdır, sipariş bir sütundur.
   const gorunen = izgara.satirlar;
-  gorunenSatirlar = emirTablosu ? gorunen : satirlar;
+  gorunenSatirlar = emirTablosu ? gorunen : tercih.bakis === 'siparis' ? satirlar.filter((x) => x.siparis !== null) : satirlar;
   if (emirTablosu && izgara.siralama !== null) {
     tasinabilir = false;
     siraNedeni ??= 'Sütun sıralaması açıkken elle sıra değişmez; sıralamayı kaldırınca sürükleyebilirsiniz.';
@@ -492,6 +494,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   const kaldirDugmesi = yazabilir && elle.length > 0 ? (
           <button type="button" className="tc-pyq-kucuk" disabled={!tasinabilir} onClick={() => { uygulaSira(elleSirayiKaldir(sk, m.isler), 'Elle sıra kalkar; emirler kuralla dizilir.'); }}>Elle sırayı kaldır</button>
   ) : null;
+  const siparissizSayisi = tercih.bakis === 'siparis' ? satirlar.filter((x) => x.siparis === null).reduce((t, x) => t + x.emirler.length, 0) : 0;
   const etkiAcik = etkide || durum.tur === 'hata', secimAcik = secim.size > 0 && yazabilir;
   if (gizli) return null;
   return (
@@ -588,6 +591,12 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
         {!etkiAcik && !secimAcik && (
           <>
             {siraNedeni !== null ? <small data-ps-neden="">{siraNedeni}</small> : ipucuYazisi}
+            {siparissizSayisi > 0 && (
+              <span className="tc-pyq-ps-siparissiz">
+                {`${String(siparissizSayisi)} siparişsiz emir burada görünmez.`}
+                {emirlereGec && <button type="button" className="tc-pyq-kucuk" onClick={emirlereGec}>Emirler&apos;de aç</button>}
+              </span>
+            )}
             {kaldirDugmesi}
           </>
         )}

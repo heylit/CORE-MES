@@ -4,6 +4,7 @@ import { ornekCalisma } from '../motor/ornek.ts';
 import { calismaOku } from '../durum.ts';
 import type { FirmaYazisi } from './kurallar.ts';
 import {
+  isSuzgecleri,
   acilisAni,
   firmaSatiri, firmaYazilari, adimBaglari, baslamaSaatleri, adimBeklemesi, aralikYuku, bagimlilik, okUcu, okYolu, aramaUyar, darbogaz, emirGunleri, enCokBekleyen, tezgahGunundeMi, durumYazisi, ilkBosluk, matrisSirasi, modelKur, olcekKomsusu, onizlemeBitisi, satirKimligi, sayim, sorunlular, sureYaz,
   acigaOtur, agacAdimBasligi, agacNotlari, emirNotlari, sonDurumYazisi, SON_DURUM_KISA, kolNotlari, durusOkunmadi, DURUS_OKUNMADI, durdurmaBekleyenler, durusYazisi, ekMesaiYazisi, mesaiButcesi, operatorSorunu, uygunOperatorler, vardiyaAdi, planliDurusYazisi, hucreler3B, suAndakiDurus, onayliGecSayisi, yeriDegisti, tasimaSaati, tasinabilir, turAdaylari, yukSinifi, yukYuzdesi, SAAT_ENI, YAKIN_EN_AZ, YAKIN_EN_COK, sigdirma, surguDegeri, surgudenEn, yakinOlcegi, yakinSinirla, ustBeklemeleri, ustEmirNotu, type AdimBeklemesi, type KokpitEmri, type KokpitIsi, type KokpitModeli,
@@ -23,6 +24,16 @@ const model = (isler: KokpitIsi[], emirler: KokpitEmri[], simdi = 0): KokpitMode
 });
 
 describe('Kokpit modeli', () => {
+  it('5518: "bugün" süren ya da gün bitmeden başlayacak işi olan emirler, "üretimde" süren işi olanlar; biten ve fasondaki iş sayılmaz', () => {
+    const m = model([
+      is('sabah.10', 'T1', 30, 34), is('gece.10', 'T1', 47.9, 50), is('yarin.10', 'T1', 48, 50),
+      is('suren.10', 'T2', 5, 60, { basladi: true }), is('biten.10', 'T2', 30, 31, { basladi: true, bitti: true }), is('fason.10', '@F', 30, 40, { basladi: true, fason: true }),
+      is('geciken.10', 'T1', 10, 12),
+    ], [], 32);
+    const s = isSuzgecleri(m);
+    expect([...s.bugun].sort()).toEqual(['gece', 'geciken', 'sabah', 'suren']);
+    expect([...s.uretimde]).toEqual(['suren']);
+  });
   it('3729: eksen geçmişe uzasa da Matris, 3B ve başlama saatleri bugünden sayar', () => {
     const e = emir('1', { adimlar: [{ id: '1.10', ad: '', adaylar: ['T1'] }] });
     const m = { ...model([is('1.10', 'T1', 2, 5)], [e], 1), bas: -48, bugun: 0 };
