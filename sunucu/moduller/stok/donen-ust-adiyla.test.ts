@@ -22,18 +22,19 @@ for (const bolum of BOLUMLER) describe(`stok: üst işin adıyla istasyonda dura
 
   if (bolum === 'karar') {
     const HALLER: readonly (readonly [DonenAdetler, Hal, Hal])[] = [
-      // Dönüş; altısı karar beklerken istasyonda kalan; öteki dördü de sayılınca kalan.
-      [{ serbest: 10 }, { 'istasyon serbest': 4 }, {}], [{ sartli: 10 }, { 'istasyon sartli': 4 }, {}], [{ serbest: 5, sartli: 5 }, { 'istasyon sartli': 4 }, {}],
+      // Dönüş; altısı karar beklerken istasyonda kalan; öteki dördünün onayıyla olduğu. Onay, şartlı dönmüş parçanın şartını kaldırmaz (5538).
+      [{ serbest: 10 }, { 'istasyon serbest': 4 }, { 'istasyon serbest': 4 }], [{ sartli: 10 }, { 'istasyon sartli': 4 }, { 'istasyon sartli': 4 }],
+      [{ serbest: 5, sartli: 5 }, { 'istasyon sartli': 4 }, { 'istasyon sartli': 4 }],
     ];
-    for (const [adetler, kalan, hepsi] of HALLER) {
+    for (const [adetler, kalan, onayli] of HALLER) {
       const ad = JSON.stringify(adetler);
-      test(`U1: 6'lık partinin reddi altı parçayı kırmızıya alır, 4'lük partinin onayı dördünü serbest bırakır: ${ad}`, async () => {
+      test(`U1: 6'lık partinin reddi altı parçayı kırmızıya alır, 4'lük partinin onayı dördünü geldiği kaliteyle bırakır: ${ad}`, async () => {
         const e = await donmus(adetler, 'istasyon');
         const [a, b] = await hazirla(e, [6, 4]) as [Kol, Kol];
         await say(a, 6, true); await oldu(e, { 'istasyon karar_bekliyor': 6, ...kalan });
         await karar(a, 'ret'); await oldu(e, { 'istasyon red': 6, ...kalan });
-        await say(b, 4, true); await oldu(e, { 'istasyon red': 6, 'istasyon karar_bekliyor': 4, ...hepsi });
-        await karar(b, 'onay'); await oldu(e, { 'istasyon red': 6, 'istasyon serbest': 4 });
+        await say(b, 4, true); await oldu(e, { 'istasyon red': 6, 'istasyon karar_bekliyor': 4 });
+        await karar(b, 'onay'); await oldu(e, { 'istasyon red': 6, ...onayli });
       });
       test(`U2: azaltma yalnız partinin saydığını önceki kalitesine döndürür: ${ad}`, async () => {
         const e = await donmus(adetler, 'istasyon');
@@ -112,7 +113,7 @@ for (const bolum of BOLUMLER) describe(`stok: üst işin adıyla istasyonda dura
       const e = await donmus({ sartli: 10 }, 'istasyon');
       const [a, b] = await hazirla(e, [6, 4]) as [Kol, Kol];
       await Promise.all([say(a, 6, true), say(b, 4, true)]); await oldu(e, { 'istasyon karar_bekliyor': 10 });
-      await Promise.all([karar(a, 'ret'), karar(b, 'onay')]); await oldu(e, { 'istasyon red': 6, 'istasyon serbest': 4 });
+      await Promise.all([karar(a, 'ret'), karar(b, 'onay')]); await oldu(e, { 'istasyon red': 6, 'istasyon sartli': 4 });
     });
   }
 

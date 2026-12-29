@@ -30,7 +30,7 @@ const satirDurumu = (x: FormOzetSatiri): string => (x.yon !== undefined ? 'bilgi
 // Alan kapalı bölümdeyse bölüm açılır; kapalı bölümdeki kutu odak almaz.
 const gitAlana = (alan: HTMLElement | null | undefined): void => { alan?.closest('details')?.setAttribute('open', ''); alan?.focus(); };
 
-export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = false, kaydetAdi = 'Kaydet', ekDugme, hataNo = 0, sayfada = false, onPaste, children }: {
+export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = false, kaydetAdi = 'Kaydet', ekDugme, hataNo = 0, sayfada = false, altta = false, onPaste, children }: {
   ozet: FormOzeti;
   gonder: () => void;
   vazgec: () => void;
@@ -44,6 +44,8 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
   hataNo?: number;
   // Form pencerede değil sayfadadır: sayfa kayar, özet yerinde durur. Kalem tablosuna yer kalsın diye özet yalnız geniş ekranda yandadır.
   sayfada?: boolean;
+  // Penceredeki kalem tablosu yan özetin yanına sığmaz: özet her genişlikte alt çubuktadır.
+  altta?: boolean;
   onPaste?: ClipboardEventHandler<HTMLFormElement>;
   children: ReactNode;
 }) {
@@ -64,7 +66,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
   useHataOdagi(hataNo, kok);
   // Başka formun içinden açılan pencerede gönderim React ağacından dıştaki forma da kabarırdı.
   const form = (
-    <form ref={kok} className="tc-ozf" noValidate onSubmit={(o) => { o.preventDefault(); o.stopPropagation(); if (suruyor || kapali) return; odak.current = document.activeElement; gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
+    <form ref={kok} className={altta ? 'tc-ozf tc-ozf-altta' : 'tc-ozf'} noValidate onSubmit={(o) => { o.preventDefault(); o.stopPropagation(); if (suruyor || kapali) return; odak.current = document.activeElement; gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
       <div className="tc-ozf-ana">{children}</div>
       <aside className="tc-ozf-ozet" aria-label="Özet">
         <div className="tc-ozf-sonuc" role="status"><small>{ozet.baslik}</small><b>{ozet.sonuc}</b>{ozet.not !== undefined && <span>{ozet.not}</span>}</div>

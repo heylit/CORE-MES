@@ -176,6 +176,9 @@ export function lotGonderimi(bakiyeler: readonly LotBakiyesi[], g: { konumId: nu
     if (g.miktar === toplam) return { tur: 'tamami' };
     if (g.miktar > 0n && g.miktar < toplam) return { tur: 'bolme' };
   }
+  // Eksik alınan ya da iptal edilen teslimin kalanı: işlenmemiş malzemenin burada duran satırının bütünü gider, hangi miktar olduğu bellidir.
+  const burada = dolu.find((b) => ayniSatir(b, g));
+  if (g.statuId === null && burada?.miktar === g.miktar && dolu.every((b) => b === burada || b.konumId !== g.konumId)) return { tur: 'bolme' };
   return { tur: 'red', ileti: `Lotun tamamı gönderilir (${bindenMetin(toplam)}).${neden === null ? '' : ` ${neden}`} Kısmi teslim yalnız lot tek yerde ve tek durumdayken bölünerek yapılır.` };
 }
 // Elle bölme: lotun o malzemede tek dolu satırı olmalı; miktar sıfırdan büyük, satırdan küçük. Döner: bölünecek satır ya da neden.

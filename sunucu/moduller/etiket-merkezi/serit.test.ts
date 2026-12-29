@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KOD_KENAR_MODUL, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { seritEni, seritKodKenari } from './kod-yaz.ts';
-import { BUYUK_KODLU_TABANLAR, kodModulu, kodHazirla, sablonHatalari, yerlesim } from './kurallar.ts';
+import { BUYUK_KODLU_TABANLAR, kodModulu, kodHazirla, metinGenisligi, sablonHatalari, yerlesim } from './kurallar.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { pplb, zpl } from './yazici-dili.ts';
 import { ana, baslik, KARE_BANT, satir, seritSablonu, yanSatir } from './serit.ts';
@@ -252,6 +252,47 @@ describe('5313: sevk kolisinde müşteri sipariş no, revizyon ve lot', () => {
       const bos = yazilar(s, { musteriSiparisNo: null, revizyon: null, lot: null }).map((o) => o.satirlar.join(' '));
       assert.deepEqual(dolu.filter((x) => !bos.includes(x)), ['MÜŞTERİ SİPARİŞ NO', 'ORN-PO-2026-118', 'REV', 'B', 'LOT', 'UL-2600001'], s.anahtar);
       assert.deepEqual(bos.filter((x) => !dolu.includes(x)), [], s.anahtar);
+    }
+  });
+});
+
+describe('5570: çerçeveli etiketin yazısı ve hatalı parçanın karar satırı', () => {
+  const CERCEVE = 2.4;
+  const cerceveliler = HAZIR_SABLONLAR.filter((s) => s.ogeler.some((o) => o.tur === 'kutu' && (o.kosul === 'cerceve' || o.kosul === 'redCerceve')));
+  const cizim = (s: Sablon, ek: Record<string, string | null> = {}) => yerlesim(s, { ...ORNEK_DEGERLER[s.tur], cerceve: 'evet', redCerceve: 'evet', ...ek }, false);
+  const yazilari = (s: Sablon, ek: Record<string, string | null> = {}) => cizim(s, ek).flatMap((o) => (o.tur === 'metin' ? [o] : []));
+  const yaziEni = (o: { satirlar: string[]; yaziMm: number; kalin: boolean }) => Math.max(...o.satirlar.map((m) => metinGenisligi(m, o.yaziMm, o.kalin)));
+
+  test('hiçbir yazı kalın çerçeveye değmez: solda en az 1 mm, öbür kenarlarda çerçevenin içinde; uzun kod da şeridini aşmaz', () => {
+    assert.deepEqual(cerceveliler.map((s) => s.anahtar), [
+      'malzeme-etiketi-100x100', 'malzeme-durum-100x100', 'hatali-parca-100x100', 'malzeme-etiketi-100x50', 'malzeme-durum-100x50', 'kalite-durum-100x50', 'hatali-parca-100x50',
+    ]);
+    for (const s of cerceveliler) for (const kimlik of [null, 'LOT:LT-000123', 'LOT:LT-000123-A-12', 'UE:4512345']) {
+      const yazilar = yazilari(s, kimlik === null ? {} : { qr: `CM1/${kimlik}/BT:261229` });
+      for (const o of yazilar) {
+        const ad = `${s.anahtar} ${o.satirlar[0]}`;
+        assert.ok(o.x >= CERCEVE + 1 - 1e-9, `${ad} sol ${o.x}`);
+        assert.ok(o.x + yaziEni(o) <= s.genislik - CERCEVE, `${ad} sağ`);
+        assert.ok(o.y >= CERCEVE && o.y + o.satirlar.length * o.yaziMm * 1.2 <= s.yukseklik - CERCEVE, `${ad} üst ve alt`);
+      }
+      const kod = yazilar.filter((o) => o.mono === true);
+      assert.ok(kod.length > 0, s.anahtar);
+      if (s.yukseklik === 50) for (const o of kod) assert.ok(o.x + yaziEni(o) <= seritEni(100, 50), `${s.anahtar} kod şeridin içinde`);
+    }
+  });
+
+  test('karar satırında karar veren, saat, uygunsuzluk no ve not tam basılır; çok uzun not kesilse de saat ve uygunsuzluk no kalır', () => {
+    const NOT = 'Çap 0,2 mm küçük; taşlamada düzeltilecek, ikinci ölçüm raporu eklenecek';
+    const BAS = 'Karar Örnek Kaliteci · 29.12.2026 10:42 · NCR ORN-NCR-000012';
+    const satiri = (s: Sablon, karar: string) => yazilari(s, { karar }).find((o) => o.satirlar[0]?.startsWith('Karar '))?.satirlar.join(' ');
+    for (const anahtar of ['hatali-parca-100x100', 'hatali-parca-100x50']) {
+      const s = HAZIR_SABLONLAR.find((x) => x.anahtar === anahtar)!;
+      assert.equal(s.uyari, undefined, anahtar);
+      assert.equal(satiri(s, `${BAS} · ${NOT}`), `${BAS} · ${NOT}`, anahtar);
+      const uzunAd = BAS.replace('Örnek Kaliteci', 'Örnek Uzunca Adlı Kalite Sorumlusu');
+      const uzun = satiri(s, `${uzunAd} · ${`${NOT}. `.repeat(7).trim()}`) ?? '';
+      assert.ok(uzun.startsWith(uzunAd) && uzun.endsWith('...'), `${anahtar}: ${uzun}`);
+      assert.equal(satiri(s, BAS), BAS, anahtar);
     }
   });
 });

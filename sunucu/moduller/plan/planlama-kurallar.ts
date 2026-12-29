@@ -286,14 +286,14 @@ export type FarkTuru = 'yeni' | 'tezgah' | 'sira' | 'eksik';
 // eksik: canlıda var, çalışmada yazılacak değil (dokunulmaz hariç); öteki türler ortak kuralındır (paylasilan/plan-farki.ts).
 export function calismaFarki(
   isler: readonly CalismaIsi[], dokunulmaz: ReadonlySet<string>,
-  canli: ReadonlyMap<string, readonly { kaynak: CalismaKaynagi; baslangic: string }[]>, kimligi: (anahtar: string) => string | null,
+  canli: ReadonlyMap<string, readonly { kaynak: CalismaKaynagi; baslangic: string }[]>, kimligi: (anahtar: string) => string | null, baslangic: string,
 ): { tezgah: number; sira: number; yeni: number; eksik: number; isler: { k: string | null; anahtar: string; tur: FarkTuru }[] } {
   const y = { tezgah: 0, sira: 0, yeni: 0, eksik: 0, isler: [] as { k: string | null; anahtar: string; tur: FarkTuru }[] };
   const ekle = (k: string | null, anahtar: string, tur: FarkTuru) => { y[tur]++; y.isler.push({ k, anahtar, tur }); };
   const calismada = new Set<string>();
   for (const i of isler) calismada.add(i.anahtar);
   const eski = new Map([...canli].map(([a, l]) => [a, l.map((p) => ({ kaynak: kaynakKodu(p.kaynak), an: Date.parse(p.baslangic) }))]));
-  for (const { is, tur } of yerFarki(isler.map((i) => ({ kimlik: i.k, anahtar: i.anahtar, kaynak: kaynakKodu(i.kaynak), an: i.S })), eski)) ekle(is.kimlik, is.anahtar, tur);
+  for (const { is, tur } of yerFarki(isler.map((i) => ({ kimlik: i.k, anahtar: i.anahtar, kaynak: kaynakKodu(i.kaynak), an: Date.parse(planAni(baslangic, i.S)) })), eski)) ekle(is.kimlik, is.anahtar, tur);
   for (const anahtar of canli.keys()) if (!calismada.has(anahtar) && !dokunulmaz.has(anahtar)) ekle(kimligi(anahtar), anahtar, 'eksik');
   return y;
 }

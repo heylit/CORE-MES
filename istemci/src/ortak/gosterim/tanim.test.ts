@@ -44,7 +44,7 @@ describe.each(tumGosterimler.map((g) => [g.ad, g] as const))('%s', (_ad, g) => {
 
   it('dokunulan düğmenin adı metinde geçer', () => {
     for (const a of adimlar) {
-      if (a.eylem === 'yaz' || a.eylem === 'sec') { expect(a.metin).toContain(a.deger); continue; }
+      if (a.eylem === 'yaz' || a.eylem === 'sec') { expect(a.metin.replaceAll('\u00a0', ' ')).toContain(a.deger); continue; }
       // Eklenen dosyanın biçimi ve düğmenin dar ekranda içinde durduğu menü de söylenir.
       if (a.eylem === 'dosya') expect(a.metin).toContain(a.deger.replace(/^.*\./, '').toUpperCase());
       if (a.eylem === 'dokun') for (const ek of [a.yoksa, a.ardindan]) if (ek !== undefined) expect(a.metin).toContain(ek.dugme);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiHatasi } from '../../../../../ortak/veri/api.ts';
+import { AgHatasi, api, ApiHatasi } from '../../../../../ortak/veri/api.ts';
 import { calismaOku } from '../../durum.ts';
 import { CalismaYazici, type CalismaKomutu } from '../../kayit.ts';
 import { acmaOzeti, calismayaAc, calismayiGeriAl, calismayiGonder as gonderHam, canliDegistiIletisi, GonderHatasi, gonderHataIletisi, gonderOzeti, ESKI_LISTE, senaryoHataIletisi, SURUM_ESKIDI, taslakAdi } from './gonder.ts';
@@ -227,6 +227,42 @@ describe('Çalışmaya aç ve geri al (507 3 a, 508 2 a)', () => {
   it('taslağa geçmeyen ek vardiya gönderme özetinde söylenir', () => {
     expect(gonderOzeti({ yazilan: 2, atlanan: 0, yazilamaz: [], ekMesaiAtlanan: 1 })).toBe('2 iş taslağa yazıldı; 1 ek vardiya sunucuda karşılığı olmadığı için taslağa geçmedi.');
     expect(gonderOzeti({ yazilan: 2, atlanan: 0, yazilamaz: [], ekMesaiAtlanan: 1 }, 'canli')).toBe('2 iş canlıya alındı; 1 ek vardiya sunucuda karşılığı olmadığı için canlıya geçmedi.');
+  });
+});
+
+// 5518: cevap gelmeyen istek sunucuda uygulanmış olabilir; ekran "alınamadı" demez, okuduğu canlı sürümü söyler.
+describe('cevapsız gönderme', () => {
+  const dene = async (h: Error, surum: number | null, hedef: 'canli' | 'onay' = 'canli') => {
+    vi.spyOn(api, 'post').mockRejectedValue(h);
+    const get = vi.spyOn(api, 'get').mockImplementation((() => (surum === null ? Promise.reject(new AgHatasi(new TypeError('Failed to fetch'))) : Promise.resolve({ planSurumu: surum }))) as never);
+    const e = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef }).catch((x: unknown) => x) as GonderHatasi;
+    return { e, get };
+  };
+  const kopan = () => new AgHatasi(new TypeError('Failed to fetch'));
+
+  it('canlı sürüm ilerlediyse alınmış olabileceği, ilerlemediyse yeniden denenebileceği söylenir', async () => {
+    const ileri = (await dene(kopan(), 4)).e;
+    expect(ileri.engel).toBe('bilinmiyor');
+    expect(ileri.message).toContain('canlı plan artık sürüm 4');
+    expect(ileri.message).toContain('yeniden basmadan');
+    const ayni = (await dene(new ApiHatasi(502, null), 3)).e;
+    expect(ayni.engel).toBe('bilinmiyor');
+    expect(ayni.message).toContain('Canlı plan hâlâ sürüm 3');
+  });
+
+  it('sürüm de okunamazsa bilinmediği söylenir; onaya göndermede canlı sürüm okunmaz', async () => {
+    expect((await dene(kopan(), null)).e.message).toContain('alınıp alınmadığı bilinmiyor');
+    vi.restoreAllMocks();
+    const { e, get } = await dene(kopan(), 4, 'onay');
+    expect(e.engel).toBe('bilinmiyor');
+    expect(e.message).toContain('onaya gidip gitmediği bilinmiyor');
+    expect(get.mock.calls.filter((x) => x[0] === '/plan/surum')).toHaveLength(0);
+  });
+
+  it('sunucunun açık reddi bilinen sonuçtur', async () => {
+    const { e } = await dene(new ApiHatasi(403, { kod: 'YETKI_YOK', mesaj: 'Bu işlem için yetkiniz yok.' }), 3);
+    expect(e.engel).toBeNull();
+    expect(e.message).toContain('yetkiniz yok');
   });
 });
 

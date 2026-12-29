@@ -43,6 +43,19 @@ export function useKirliKapsam(): { ayril: (git: () => void) => void; kapsa: (ic
   return { ayril, kapsa };
 }
 
+// Panelin içindeki ekran yazılanı kendisi duyuruyor mu (Numara kuralları, Mesai): duyuruyorsa panel onun yerine duyurmaz.
+export function usePanelDuyurusu(): { kendiDuyuruyor: () => boolean; kapsa: (icerik: ReactNode) => ReactNode } {
+  const ust = useContext(KorumaBaglami);
+  const duyurdu = useRef(false);
+  const koruma = useMemo<Koruma | null>(() => ust && {
+    yaz: (kimlik, ad) => { duyurdu.current = true; ust.yaz(kimlik, ad); },
+    ayril: ust.ayril,
+  }, [ust]);
+  const kendiDuyuruyor = useCallback(() => duyurdu.current, []);
+  const kapsa = useCallback((icerik: ReactNode) => <KorumaBaglami.Provider value={koruma}>{icerik}</KorumaBaglami.Provider>, [koruma]);
+  return { kendiDuyuruyor, kapsa };
+}
+
 const hedefYolu = (hedef: To): string | undefined => (typeof hedef === 'string' ? hedef.split(/[?#]/)[0] : hedef.pathname);
 
 // Yazılıp kaydedilmeyen değer sessizce kaybolmaz: sekme, menü ve bağlantı burada sorulur, tarayıcının Geri düğmesi, sayfanın yenilenmesi ve

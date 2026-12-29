@@ -2,7 +2,7 @@ import type { ExtraAlanlar, PlanlamaCalismasi, PlanVerisi, Siparis } from '../ti
 import type { Metin } from './ozet/veri.ts';
 import { atolyeTakvimi, kapanisVeMesailer, tezgahVardiyalari, type Pencere } from '../tezgah-takvimi.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
-import { guncelGecikme, kolYerleri, planDisi, siparisRotasi } from '../tipler.ts';
+import { gercekUrunler, guncelGecikme, kolYerleri, planDisi, siparisRotasi, sureAdimi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { duzenleri, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
@@ -480,7 +480,8 @@ export function girdiKur(c: PlanlamaCalismasi, biten: Bitenler = { siparis: new 
       g.saGecik[ev.kod] = (g.saGecik[ev.kod] ?? 0) + Number(ev.gun) * 24;
     } else if (ev.tip === 'sure' && typeof ev.urun === 'string') {
       // Başlamış adım dahil ürünün bu adımının her siparişi (Soru 485/5 a; eski stKur ve Maliyet ile aynı süre).
-      for (const j of D.siparisler) if (j.urun === ev.urun) g.sapma[`${j.id}.${String(ev.k)}`] = Number(ev.oran);
+      const adim = sureAdimi(D, ev.urun, String(ev.k));
+      for (const j of D.siparisler) { const k = adim(j.urun); if (k !== null) g.sapma[`${j.id}.${k}`] = Number(ev.oran); }
     } else if (ev.tip === 'sureOp' && typeof ev.id === 'string') {
       g.sapma[ev.id] = Number(ev.oran);
     } else if (ev.tip === 'fason') {
@@ -752,7 +753,7 @@ export function veriDenetimi(c: PlanlamaCalismasi, cx: Derleme): VeriBulgusu[] {
     if (!o.c.length) bul('tezgah', `${o.id}: uygun tezgâh ya da fasoncu yok.`);
     if (o.aparat && !aparat.has(o.aparat)) bul('aparat', `${o.id}: ${o.aparat} aparatı tanımlı değil.`);
   }
-  for (const u of D.urunler) for (const o of u.rota ?? []) for (const b of o.bag ?? []) if (!(u.rota ?? []).some((x) => x.k === b[0])) bul('rota', `${u.id} ${o.k}: öncül ${String(b[0])} rotada yok.`);
+  for (const u of D.urunler) for (const o of u.rota ?? []) for (const b of o.bag ?? []) if (!(u.rota ?? []).some((x) => x.k === b[0])) bul('rota', `${u.asil ?? u.id} ${o.k}: öncül ${String(b[0])} rotada yok.`);
   const fam: Record<string, Set<string>> = {};
   for (const o of ops) if (o.aile) for (const m of o.c) if (!m.startsWith('@')) (fam[m] ??= new Set()).add(o.aile);
   const mx = new Set((Array.isArray(D.ayarMatrisi) ? D.ayarMatrisi : []).filter(nesne).map((e) => `${String(e.den)}|${String(e.ye)}`));
@@ -767,7 +768,7 @@ export function veriDenetimi(c: PlanlamaCalismasi, cx: Derleme): VeriBulgusu[] {
     if (!c.D.urunler.some((u) => u.id === s.urun)) bul('tezgah', `${s.id}: ürün ${s.urun} tanımlı değil; sipariş planlanmaz.`);
     if (!s.termin) bul('amac', `${s.id}: termin yok; gecikmesi ölçülemez.`);
   }
-  for (const u of c.D.urunler) if (!u.rota?.length) bul('rota', `${u.id}: rotada adım yok.`);
+  for (const u of gercekUrunler(c.D)) if (!u.rota?.length) bul('rota', `${u.id}: rotada adım yok.`);
   return out;
 }
 
@@ -828,7 +829,7 @@ export function olayAdi(c: PlanlamaCalismasi, ev: ExtraAlanlar): string {
   if (ev.tip === 'fason') return `${String(ev.f)} teslim süresi +${String(ev.gun)} gün`;
   // Süre sapması açıkça yazılır (Soru 494 b): ürün ve adım ya da tek adım, çarpan, etkilenen sipariş sayısı.
   if (ev.tip === 'sure') {
-    const u = D.urunler.find((x) => x.id === ev.urun); const n = D.siparisler.filter((j) => !planDisi(j) && j.urun === ev.urun).length;
+    const u = D.urunler.find((x) => x.id === ev.urun); const adim = sureAdimi(D, String(ev.urun), String(ev.k)); const n = D.siparisler.filter((j) => !planDisi(j) && adim(j.urun) !== null).length;
     return `${u?.ad ?? String(ev.urun)}, adım ${String(ev.k)}: süre ×${sayiYaz(Number(ev.oran), 2)} (${String(n)} sipariş)`;
   }
   if (ev.tip === 'sureOp') return `${String(ev.id)}: süre ×${sayiYaz(Number(ev.oran), 2)}`;

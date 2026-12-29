@@ -199,7 +199,7 @@ export function siraIpucu(sk: readonly Kart[], kart: string, hedef: number): str
   if (i < 0) return '';
   const j = Math.max(0, Math.min(P.length - 1, hedef)), ad = P[i]!.k.siparis?.no ?? P[i]!.emirler[0]?.no ?? kart;
   const arada = Math.abs(i - j);
-  return i === j ? `${ad} ${String(j + 1)}. sırada kesinleşir.` : `${ad} ${String(j + 1)}. sıraya geçer; ${arada === 1 ? 'aradaki 1 sipariş' : `aradaki ${String(arada)} sipariş`} yeniden dizilir. Başlamış ve kilitli iş yerinde kalır.`;
+  return i === j ? `${ad} yeri aynı, ${String(j + 1)}. sırada sabit kalır.` : `${ad} ${String(j + 1)}. sıraya geçer; ${arada === 1 ? 'aradaki 1 sipariş' : `aradaki ${String(arada)} sipariş`} yeniden dizilir. Başlamış ve kilitli iş yerinde kalır.`;
 }
 
 // İmlecin yanındaki kısa yazı. Siparişin bir emri tutulsa da bütün sipariş taşınır; kaç emrin birlikte gittiği yazar.
@@ -207,7 +207,7 @@ export function birakYazisi(sk: readonly Kart[], kart: string, hedef: number): s
   const P = sk.filter((s) => s.planli), i = P.findIndex((s) => s.k.kok === kart);
   if (i < 0) return '';
   const j = Math.max(0, Math.min(P.length - 1, hedef)), n = P[i]!.emirler.length;
-  if (i === j) return P[i]!.elle ? 'Yeri değişmez' : `${String(j + 1)}. sırada kesinleşir`;
+  if (i === j) return P[i]!.elle ? 'Yeri değişmez' : `Yeri aynı, ${String(j + 1)}. sırada sabit kalır`;
   return `${String(j + 1)}. sıraya geçer${n > 1 ? `, siparişin ${String(n)} emri birlikte` : ''}`;
 }
 

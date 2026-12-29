@@ -59,7 +59,8 @@ const bolum = (ad: string) => screen.getAllByRole('region', { name: ad }).find((
 const miktar = () => screen.getByLabelText(/^Miktar/) as HTMLInputElement;
 
 // 4439: "Adıyla yazın" kart arama listesinin altındadır; liste kalemin arama kutusuna odaklanınca açılır.
-const gonderBas = async () => { await kategoriGeldi(); fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' })); };
+const ozetNotu = () => document.querySelector('.tc-ozf-sonuc > span')?.textContent ?? null;
+const gonderBas = async () => { await kategoriGeldi(); fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ })); };
 const adiylaYaz = () => {
   fireEvent.focus(screen.getAllByRole('combobox', { name: /^(Malzeme|Hizmet)$/ }).at(-1)!);
   fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
@@ -109,7 +110,7 @@ describe('4088 Yeni talep formu düzeni', () => {
 
   it('üç bölüm sırayla gelir; talep açıklaması Talep bilgisi bölümünde, kalemlerin üstündedir', () => {
     kur();
-    const bolumler = screen.getAllByRole('region').filter((b) => b.tagName === 'SECTION').map((b) => b.getAttribute('aria-label'));
+    const bolumler = screen.getAllByRole('region').filter((b) => b.tagName === 'SECTION').map((b) => b.querySelector(':scope > header h3')?.textContent ?? b.getAttribute('aria-label'));
     expect(bolumler).toEqual(['Talep bilgisi', 'Kalemler', 'Çizim']);
     expect(within(bolum('Talep bilgisi')).getByLabelText('Açıklama')).toBeTruthy();
     expect(within(bolum('Talep bilgisi')).getByLabelText('İhtiyaç tarihi')).toBeTruthy();
@@ -137,29 +138,47 @@ describe('4088 Yeni talep formu düzeni', () => {
     expect(screen.getByLabelText('Kalem açıklaması')).toBeTruthy();
   });
 
-  it('eksik kalem: hata alanın altında yazar, kutu hatalı işaretlenir, özet alana götürür; gönderilmez', async () => {
+  it('eksik kalem: hata alanın altında yazar, kutu hatalı işaretlenir, imleç ilk eksik alana gider, özet eksikleri sayar; gönderilmez', async () => {
     const gonderilen = kur();
     expect(miktar().getAttribute('aria-invalid')).toBeNull();
     await gonderBas();
-    const ozet = await screen.findByRole('alert');
-    expect(ozet.textContent).toContain('Gönderilmedi: 2 alanı düzeltin.');
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
     expect(miktar().getAttribute('aria-invalid')).toBe('true');
     expect(within(miktar().closest('.tc-kt-hucre')!).getByText('Miktarı girin.')).toBeTruthy();
-    fireEvent.click(within(ozet).getByRole('link', { name: 'Kalem 1: miktarı girin.' }));
-    expect(document.activeElement).toBe(miktar());
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Malzeme' }));
     expect(gonderilen).toHaveLength(0);
   });
 
-  it('eksik düzelince özetteki madde düşer', async () => {
-    kur();
+  it('yalnız miktarı eksik kalem de özette eksik sayılır; imleç miktara gider', async () => {
+    const gonderilen = kur();
+    serbestDoldur('');
     await gonderBas();
-    await screen.findByRole('alert');
-    fireEvent.change(miktar(), { target: { value: '3' } });
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Gönderilmedi: bir alanı düzeltin.'));
-    expect(miktar().getAttribute('aria-invalid')).toBeNull();
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
+    expect(document.activeElement).toBe(miktar());
+    expect(gonderilen).toEqual([]);
   });
 
-  it('sunucu hatası eylem çubuğunda yazar', async () => {
+  it('gönderim sürerken alanlar kapalıdır; cevap gelince açılır', async () => {
+    kur();
+    serbestDoldur('3');
+    await gonderBas();
+    expect(document.querySelector('.tc-ozf-ana')!.hasAttribute('inert')).toBe(true);
+    await screen.findByText('ORN sunucu reddetti.');
+    await waitFor(() => { expect(document.querySelector('.tc-ozf-ana')!.hasAttribute('inert')).toBe(false); });
+  });
+
+  it('eksik düzelince kutunun hatası kalkar; kalem tamamlanınca özetteki eksik de düşer', async () => {
+    kur();
+    await gonderBas();
+    fireEvent.change(miktar(), { target: { value: '3' } });
+    expect(miktar().getAttribute('aria-invalid')).toBeNull();
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
+    serbestDoldur('3');
+    await waitFor(() => expect(ozetNotu()).toBeNull());
+    expect(screen.getByRole('button', { name: 'Talebi gönder' })).toBeTruthy();
+  });
+
+  it('sunucu hatası formun başında yazar', async () => {
     const gonderilen = kur();
     adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'ORN serbest' } });
@@ -169,8 +188,7 @@ describe('4088 Yeni talep formu düzeni', () => {
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     const ozet = await screen.findByRole('alert');
     expect(ozet.textContent).toContain('ORN sunucu reddetti.');
-    expect(ozet.closest('.tc-feylem')).toBeNull();
-    expect(ozet.nextElementSibling?.classList.contains('tc-feylem')).toBe(true);
+    expect(ozet.closest('.tc-ozf-ana')?.firstElementChild?.contains(ozet)).toBe(true);
   });
 
   const serbestDoldur = (miktarDegeri: string) => {
@@ -183,7 +201,7 @@ describe('4088 Yeni talep formu düzeni', () => {
   it('başarılı gönderimden sonra boş formda hata ve özet görünmez', async () => {
     const gonderilen = kur({ basarili: true });
     await gonderBas();
-    await screen.findByRole('alert');
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
     serbestDoldur('2');
     await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(1));
@@ -203,16 +221,16 @@ describe('4088 Yeni talep formu düzeni', () => {
     kur();
     adiylaYaz();
     await gonderBas();
-    expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: kart seçin ya da adını ve birimini yazın.');
+    expect(screen.getByText('Kart seçin ya da adını ve birimini yazın.')).toBeTruthy();
     cleanup();
     kur();
     fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
     await gonderBas();
-    expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: hizmeti seçin ya da adıyla yazın.');
+    expect(screen.getByText('Hizmeti seçin ya da adıyla yazın.')).toBeTruthy();
     cleanup();
     kur();
     await gonderBas();
-    expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: malzemeyi seçin ya da adıyla yazın.');
+    expect(screen.getByText('Malzemeyi seçin ya da adıyla yazın.')).toBeTruthy();
   });
 });
 
@@ -220,7 +238,7 @@ describe('4543 düzenlemede kategori', () => {
   it('kategorili talep düzenlenince alan dolu gelir ve kayıt aynı kategoriyi gönderir (boş gidip silinmez)', async () => {
     const gonderilen = kur({ duzenlenen: { ...TALEP, kategori: 'Takımhane' } as Talebim });
     expect(await screen.findByRole('button', { name: 'Takımhane', pressed: true })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Değişiklikleri kaydet/ }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect((gonderilen[0] as { kategori?: unknown }).kategori).toBe('Takımhane');
   });

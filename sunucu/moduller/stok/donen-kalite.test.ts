@@ -68,13 +68,12 @@ for (const bolum of BOLUMLER) describe(`stok: azaltılan sayımın dönen parça
         [[-5, 'B'], { ...ist({}, { serbest: 5, sartli: 3 }), ...red }], [[8], { ...ist({ serbest: 5, sartli: 3 }, {}), ...red }], [[-8], { ...ist({}, { serbest: 5, sartli: 3 }), ...red }],
       ]);
     });
-    test('K7: onaylanan parça onaylandığı gibi kalır, sonraki azaltma onu geri vermez', async () => {
+    test('K7: ilk parça onayı dönenin şartını kaldırmaz; onaylanan, sonraki azaltmada yerinde kalır (5538 a)', async () => {
       const e = await donmus({ sartli: 10 }, bolum);
       await baslat(e);
       await sira(e, [
-        [[4, 'B'], ist({ karar_bekliyor: 4 }, { sartli: 6 })], ['onay', ist({ serbest: 4 }, { sartli: 6 })],
-        // İstasyonda onaylanan ile sayılmamış serbest ayırt edilmez; sayım önce serbest satırdan alır.
-        [[6, 'B'], bolum === 'istasyon' ? { 'istasyon karar_bekliyor': 6, 'istasyon sartli': 4 } : ist({ serbest: 4, karar_bekliyor: 6 }, {})], [[-6, 'B'], ist({ serbest: 4 }, { sartli: 6 })],
+        [[4, 'B'], ist({ karar_bekliyor: 4 }, { sartli: 6 })], ['onay', ist({ sartli: 4 }, { sartli: 6 })],
+        [[6, 'B'], ist({ sartli: 4, karar_bekliyor: 6 }, {})], [[-6, 'B'], ist({ sartli: 4 }, { sartli: 6 })],
       ]);
     });
     test('K8: reddedilen parça red kalır', async () => {
@@ -220,7 +219,7 @@ for (const bolum of BOLUMLER) describe(`stok: azaltılan sayımın dönen parça
       await say(a, 4, true);
       const sonuc = await Promise.allSettled([karar(a, 'onay'), say(a, -4, true)]);
       assert.equal(sonuc[0].status, 'fulfilled');
-      assert.deepEqual(await hal(e), sonuc[1].status === 'rejected' ? { 'istasyon serbest': 4, 'kabul sartli': 6 } : { 'kabul sartli': 10 });
+      assert.deepEqual(await hal(e), sonuc[1].status === 'rejected' ? { 'istasyon sartli': 4, 'kabul sartli': 6 } : { 'kabul sartli': 10 });
       await denge();
     });
     for (const sonra of ['hatalı', 'bölme'] as const) test(`karar beklerken sayılan parçadan sonra ${sonra}: azaltma şartlıya döner`, async () => {

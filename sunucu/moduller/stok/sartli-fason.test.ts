@@ -158,14 +158,14 @@ describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (ger
     await denge();
   });
 
-  test('T5d: çıktı kartı olan adımda bir şartlı parça ürünün hepsini şartlı yapar (138 a)', async () => {
+  test('T5d: çıktı kartı olan adımda şartlı parçanın ürünü şartlı, ötekilerinki serbest girer (5533 a)', async () => {
     d.cevrim = 'cikti';
     const f = await firma();
     const e = await uretilen({ firma: f, gkksiz: true }, 3, 1);
     await gonder(e, 4);
     await muayene(e, 4);
     await olur(donus(e, 4, d.ym));
-    assert.deepEqual([await yerde(e, { firma: f }), await yerde(e, { tur: 'kabul' }), await yerde({ malzeme: d.ym }, { tur: 'kabul' })], [{}, {}, { sartli: 4 }]);
+    assert.deepEqual([await yerde(e, { firma: f }), await yerde(e, { tur: 'kabul' }), await yerde({ malzeme: d.ym }, { tur: 'kabul' })], [{}, {}, { serbest: 3, sartli: 1 }]);
     await denge();
   });
 

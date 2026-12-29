@@ -123,6 +123,11 @@ test('4620 D4/D5 lot gönderimi: tek satırda bütünü geçer, azı bölünür;
   assert.deepEqual(lotGonderimi([{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, miktar: 1000n }], { ...g, miktar: 4000n }),
     { tur: 'red', ileti: neden(' Lotun bir kısmı başka yerde.') }, 'toplam tutsa da satır tutmuyor');
   assert.deepEqual(lotGonderimi([{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, miktar: 1000n }], { ...g, miktar: 1000n }).tur, 'red', 'karışık lot bölünmez');
+  const kalan = [{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, statuId: 7, miktar: 1000n }];
+  assert.deepEqual(lotGonderimi(kalan, { ...g, miktar: 3000n }), { tur: 'bolme' }, 'öteki yerde kalanı olan hammadde satırının bütünü gider (5576)');
+  assert.equal(lotGonderimi(kalan, { ...g, miktar: 2000n }).tur, 'red', 'kalanın bir kısmı gitmez');
+  assert.equal(lotGonderimi([...kalan, { ...satir, kaliteDurumu: 'sartli', miktar: 1000n }], { ...g, miktar: 3000n }).tur, 'red', 'aynı yerde başka kalitesi varken gitmez');
+  assert.equal(lotGonderimi([{ ...satir, statuId: 7 }, { ...satir, konumId: 2 }], { ...g, statuId: 7 }).tur, 'red', 'işlenmiş parça bölünmeden gitmez');
   assert.deepEqual(lotGonderimi([{ ...satir, statuId: 7 }], { ...g, statuId: 7, miktar: 1000n }), { tur: 'bolme' }, 'statülü tek satır bölünür');
 });
 

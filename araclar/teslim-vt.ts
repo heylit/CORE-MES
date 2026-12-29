@@ -11,7 +11,7 @@ import { araAc, araAdimi, araAdimiMi, araAnahtari, araBitir, type AraKaydi, araS
 import { agirTestSatirlari, dosyaSureMetni, type GrupSuresi, sureleriOku, sureRaporuEkle } from './teslim-agir-test.ts';
 import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
 import { eslikAdimlari } from './teslim-eslik.ts';
-import { modulTestKomutlari } from './test-modul.ts';
+import { kilitAl, kilitBirak, modulTestKomutlari, YANINDA_DOSYASI, yanindaBasla, yanindaEkle, yanindaSatiri, yanindaSayisi, yandakileriUyar } from './test-modul.ts';
 import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohumlari } from './teslim-sira.ts';
 
 // Teslim kapısının veritabanlı denemesi (2329-1 b): yama güncel ana dala uygulanır, yazarın kendi veritabanlarından ayrı,
@@ -500,6 +500,8 @@ export interface VtGirdisi {
   tam?: boolean;
   // --sure: bu dakika dolunca deneme kendisi durur, yeni komut kaldığı yerden sürdürür (5553).
   sureDk?: number;
+  // Yanda başlayan testin gördüğü kilit klasörü; verilmezse makinenin ortak klasörü (5102 D37).
+  kilitKlasoru?: string;
 }
 
 // Harf sırası birleştirme testindeki kümeyle (en_US.utf8) aynı olmalı: C.UTF-8'de 'orn-liste' < 'orn.10a', en_US'ta tersidir; sıraya
@@ -643,6 +645,16 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   let modulDosyalari: string[] = [];
   let suren = '';
   let yarim: VtYarimi | undefined;
+  // Süren başka deneme varsa iki deneme de yan yana koşmuştur: onun klasörüne de bu klasöre de satır yazılır.
+  const yanda = yandakileriUyar(`--vt ${basename(g.klasor)}`, g.kilitKlasoru);
+  let sayilir = kilitAl(g.klasor, baslangic, g.kilitKlasoru);
+  let isaretli = false;
+  const yanindaAc = (suruyor: boolean): void => {
+    if (isaretli) return;
+    isaretli = true;
+    if (!suruyor) sayilir = yanindaBasla(g.klasor, baslangic) && sayilir;
+    for (const k of yanda) sayilir = yanindaEkle(g.klasor, `--vt ${basename(k.klasor)}`) && sayilir;
+  };
   try {
     // Klon, git worktree değildir: ana ağacın .env'i bulunmaz ve deneme yazarın veritabanına bağlanamaz.
     const tabanSha = execFileSync('git', ['rev-parse', `${g.dal}^{commit}`], { cwd: g.kok, encoding: 'utf8' }).trim();
@@ -776,6 +788,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
         ara = acilan.kayit;
         acilan.satirlar.forEach(yaz);
         yarimMs = yarimSureMs(ara.gecerli);
+        yanindaAc(ara.gecerli.length > 0);
         if (ara.gecerli.length > 0) yaz(`Yarım kalan deneme sürüyor: ${String(dosyaSatirlari(ara.gecerli).filter((s) => s.gecti).length)} dosyanın kaydı var, önceki süre en az ${String(Math.round(yarimMs / 60_000))} dk.`);
       } else yaz('Deneme kesilirse baştan koşar: node_modules/.package-lock.json yok, kurulu paketler tanınamıyor.');
     }
@@ -883,6 +896,12 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   } finally {
     if (kumeAcik) pgKos('pg_ctl', ['-D', join(kume, 'veri'), '-m', 'immediate', '-w', 'stop']);
     rmSync(gecici, { recursive: true, force: true });
+    kilitBirak(g.kilitKlasoru);
+    yanindaAc(false);
+    if (!yarim) {
+      yaz(yanindaSatiri(sayilir ? yanindaSayisi(g.klasor) : null));
+      rmSync(join(g.klasor, YANINDA_DOSYASI), { force: true });
+    }
   }
   return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}), kip, baslangic, bitis: new Date().toISOString(), ...(yarimMs > 0 ? { yarimMs } : {}), ...(tabanKaydi ? { taban: tabanKaydi, ozet } : {}) }, satirlar, ...(yarim ? { yarim } : {}) };
 }

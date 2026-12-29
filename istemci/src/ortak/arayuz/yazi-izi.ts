@@ -15,18 +15,42 @@ const yaziAlani = (hedef: EventTarget | null): YaziAlani | null => {
 const SORUSUZ_YOLLAR = ['/uretim-terminali', '/arkon/operator', '/terminal'] as const;
 const sorusuzYer = (): boolean => SORUSUZ_YOLLAR.some((y) => window.location.pathname === y || window.location.pathname.startsWith(`${y}/`));
 
+// Kendini baştan çizen ekranda (satın alma ayarları) kalkan alanın yerine geçen: öznitelikleri aynı, yazılanı taşıyan yeni alan.
+const kimligi = (a: Element): string => [...a.attributes].filter((o) => o.name !== 'value').map((o) => `${o.name}=${o.value}`).sort().join('\n');
+const yerineGecen = (alan: YaziAlani, iz: Iz, el: HTMLElement, harita: ReadonlyMap<YaziAlani, Iz>): YaziAlani | undefined =>
+  [...el.querySelectorAll<YaziAlani>(alan.tagName)].find((a) => (harita.get(a)?.girdi ?? 0) === 0 && a.value === iz.son && kimligi(a) === kimligi(alan));
+
+// Sayfada basılan öğenin kaydettiği kutu: formun içindeyse form; düğmede yukarı doğru yazılı alan, alanda (Enter) düğme içeren ilk kutu.
+const kayitKutusu = (basilan: Element, el: HTMLElement, yazilanlar: readonly YaziAlani[]): Element => {
+  const alandan = yaziAlani(basilan) !== null;
+  let kap: Element = basilan.closest('form') ?? basilan;
+  while (kap !== el && kap.parentElement !== null && kap.tagName !== 'FORM' && !(alandan ? kap.querySelector('button') !== null : yazilanlar.some((a) => kap.contains(a)))) kap = kap.parentElement;
+  return kap;
+};
+
 // Pencerede yazılıp kaydedilmeyen bir şey var mı. Alanın değeri ilk hâliyle karşılaştırılır: yazıp geri silmek, okutunca boşalan kutu
 // yazı sayılmaz. Ekrandan kalkan alanın (çok adımlı form) son yazılanı geçerlidir. Pencere açıkken biten kayıt izi siler; pencere
 // hangi yazmanın kendi kaydı olduğunu bilmez: son girdiden sonra bir düğmeye, Enter'a basılmış ya da alandan çıkılmışsa ondandır.
 // Seçilince yüklenen dosyayı bağlayan yazma yalnız dosya alanının kaydıdır; öteki alanlar düğmeye basılınca kaydedilir.
-export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, etkin: boolean): { yazildi: boolean; bak: () => boolean } {
+// `sayfada`: kutu pencere değil, yanında başka formlar duran bir sayfa parçasıdır. Dışında basılıp başlatılan kayıt izi silmez, içindeki
+// kayıt yalnız kendi formunu siler; ekrandan kalkan alan (satır düzenlemede Vazgeç) yazılmış sayılmaz.
+export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, etkin: boolean, sayfada = false): { yazildi: boolean; bak: () => boolean } {
   const izler = useRef(new Map<YaziAlani, Iz>());
   const [yazildi, yazildiYaz] = useState(false);
   const bak = useCallback(() => {
+    const el = kutu.current;
+    if (sayfada && el !== null) {
+      for (const [alan, iz] of [...izler.current]) {
+        if (alan.isConnected) continue;
+        izler.current.delete(alan);
+        const yeni = iz.girdi > 0 ? yerineGecen(alan, iz, el, izler.current) : undefined;
+        if (yeni !== undefined) izler.current.set(yeni, iz);
+      }
+    }
     const kirli = !sorusuzYer() && [...izler.current].some(([alan, iz]) => iz.girdi > 0 && (alan.isConnected ? alan.value : iz.son) !== iz.ilk);
     yazildiYaz(kirli);
     return kirli;
-  }, []);
+  }, [sayfada, kutu]);
 
   useEffect(() => {
     const el = kutu.current;
@@ -35,6 +59,13 @@ export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, e
     let sira = 0;
     let basildi = 0;
     let dosyaBekler = false;
+    let basilan: Element | null = null;
+    let icerde = false;
+    // Kutunun açtığı pencerede (onay, gerekçe) basmak, kutuda başlamış işin sürmesidir.
+    const yerineBak = ({ target }: Event) => {
+      if (!(target instanceof Element)) return;
+      if (el.contains(target)) { icerde = true; basilan = target; } else if (target.closest('[role="dialog"], [role="alertdialog"]') === null) icerde = false;
+    };
     const basla = (alan: YaziAlani | null) => {
       if (alan !== null && (harita.get(alan)?.girdi ?? 0) === 0) harita.set(alan, { ilk: alan.value, son: alan.value, girdi: 0 });
     };
@@ -66,17 +97,20 @@ export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, e
     };
     const birak = yazmaDinle(() => {
       const yalnizDosya = dosyaBekler;
-      if (basildi < sira && !yalnizDosya) return undefined;
+      if ((basildi < sira && !yalnizDosya) || (sayfada && !icerde)) return undefined;
       const giden = sira;
+      if (sayfada) bak();
+      const kap = sayfada && basilan !== null ? kayitKutusu(basilan, el, [...harita].filter(([, iz]) => iz.girdi > 0).map(([alan]) => alan)) : null;
       return () => {
         for (const [alan, iz] of harita) {
-          if (iz.girdi > giden || (yalnizDosya && alan.type !== 'file')) continue;
+          if (iz.girdi > giden || (yalnizDosya && alan.type !== 'file') || (kap !== null && alan.isConnected && !kap.contains(alan))) continue;
           if (alan.isConnected) harita.set(alan, { ilk: alan.value, son: alan.value, girdi: 0 }); else harita.delete(alan);
         }
         bak();
       };
     });
     if (document.activeElement !== null && el.contains(document.activeElement)) basla(yaziAlani(document.activeElement));
+    if (sayfada) for (const t of ['pointerdown', 'keydown', 'click'] as const) document.addEventListener(t, yerineBak, true);
     el.addEventListener('focusin', odaklandi);
     el.addEventListener('focusout', cikti);
     el.addEventListener('input', yazdi, true);
@@ -86,6 +120,7 @@ export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, e
     el.addEventListener('keydown', tus, true);
     return () => {
       birak();
+      for (const t of ['pointerdown', 'keydown', 'click'] as const) document.removeEventListener(t, yerineBak, true);
       el.removeEventListener('focusin', odaklandi);
       el.removeEventListener('focusout', cikti);
       el.removeEventListener('input', yazdi, true);
@@ -96,7 +131,7 @@ export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, e
       harita.clear();
       yazildiYaz(false);
     };
-  }, [acik, etkin, kutu, bak]);
+  }, [acik, etkin, sayfada, kutu, bak]);
 
   // Ekran alanı kendisi boşaltmış olabilir (okutma, "Ekle"); çizimden sonra yeniden bakılır.
   useEffect(() => { if (izler.current.size > 0) bak(); });

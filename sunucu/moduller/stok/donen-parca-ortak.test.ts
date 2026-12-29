@@ -70,9 +70,9 @@ export function donenParcaOrtami(sema: string) {
   const toplam = async (e: Emir): Promise<number> => Object.values(await stokta(e)).reduce((t, x) => t + x, 0);
   const kabulKonumu = (): Promise<number> => ekle("SELECT id FROM stok_konum WHERE kod = 'KABUL'");
   // Teslimi yola çıkarır; dönen işlev teslim alır.
-  const yolla = async (e: Emir, konumId: number, hedef: { konumId: number } | { istasyonId: number }, adet: number): Promise<() => Promise<void>> => {
+  const yolla = async (e: Emir, konumId: number, hedef: { konumId: number } | { istasyonId: number }, adet: number, statuId: number | null = null): Promise<() => Promise<void>> => {
     const g = await istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
-      malzemeId: e.malzeme, miktar: String(adet), statuId: null, partiId: e.parti, kaliteDurumu: 'serbest', kaynak: { konumId }, hedef, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(),
+      malzemeId: e.malzeme, miktar: String(adet), statuId, partiId: e.parti, kaliteDurumu: 'serbest', kaynak: { konumId }, hedef, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(),
     });
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
     return () => olur(istek('alan', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: String(adet) }));

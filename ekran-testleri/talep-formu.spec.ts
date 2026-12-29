@@ -1,29 +1,28 @@
 import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
-// 4088: Yeni talep formu ortak form düzeninde. Eksik gönderimde yalnız düğme çubuğu yapışır (telefonda %130 yazıda da alanı örtmez);
-// 4439: form tek çerçevede; kalemler ortak kalem tablosunda, dar kapta iki sütunlu kart. Yazma gitmez.
+// 4088, 5502: Yeni talep formu özetli form düzeninde. Özet her genişlikte alt çubuktadır, telefonda %130 yazıda da alanı örtmez;
+// 4439: kalemler ortak kalem tablosunda, dar kapta iki sütunlu kart. Yazma gitmez.
 test.use({ hesap: 'ornek.satinalma' });
 
 test.describe('4088 Yeni talep formu', () => {
-  test('eksik gönderim: hata alanın altında, özet akışta, yapışan çubuk kısa; kalem kartı düzeni', async ({ page, ag, ac }) => {
+  test('eksik gönderim: hata alanın altında, özet eksikleri sayar, alt çubuk kısa; kalem kartı düzeni', async ({ page, ag, ac }) => {
     await ac('/satin-alma/talepler?bolum=yeni');
     const genislik = page.viewportSize()?.width ?? 1280;
     // Telefonda %130 yazı: en kötü durumda çubuk yüksekliği ölçülür.
     if (genislik < 768) await page.evaluate(() => { document.documentElement.style.zoom = '1.3'; });
     const gonder = page.getByRole('button', { name: 'Talebi gönder' });
     await expect(gonder).toBeVisible({ timeout: 15_000 });
+    // Kategoriler gelmeden basılırsa odak ilk düğmede değil kategori alanının kendisinde kalır.
+    await expect(page.getByRole('button', { name: 'URT · Üretim' })).toBeVisible({ timeout: 15_000 });
     await gonder.click();
-    const ozet = page.getByRole('alert').filter({ hasText: 'Gönderilmedi' });
-    await expect(ozet).toBeVisible();
+    const cubuk = page.getByRole('complementary', { name: 'Özet' });
+    await expect(cubuk.getByText('Gönderilmedi: kategori, proje, kalemler')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'URT · Üretim' })).toBeFocused();
     await expect(page.getByText('Miktarı girin.', { exact: true })).toBeVisible();
-    const cubuk = page.locator('.tc-feylem');
-    expect(await cubuk.evaluate((e) => getComputedStyle(e).position)).toBe('sticky');
-    expect((await cubuk.boundingBox())?.height ?? 999).toBeLessThanOrEqual(120);
-    expect(await ozet.evaluate((e) => e.closest('.tc-feylem') === null)).toBe(true);
+    expect((await cubuk.boundingBox())?.height ?? 999).toBeLessThanOrEqual(genislik < 768 ? 160 : 90);
 
-    // 4439: tek çerçeve; kalemler ortak kalem tablosunda. Geniş kapta tek satır, dar kapta iki sütunlu kart; kalem seçimi satırın hücresinde.
-    await expect(page.locator('.sa-talep-belge')).toHaveCount(1);
+    // 4439: kalemler ortak kalem tablosunda. Geniş kapta tek satır, dar kapta iki sütunlu kart; kalem seçimi satırın hücresinde.
     await expect(page.locator('.sa-talep .tc-fbolum')).toHaveCount(0);
     const kalem = page.getByRole('listitem', { name: 'Kalem 1' });
     const hucre = (ad: string) => kalem.locator(`.tc-kt-hucre[data-baslik^="${ad}"]`);

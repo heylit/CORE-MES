@@ -3,7 +3,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { aralikAdetleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, hataliKayitlari, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { art, depodakiDonenler, donenAilesiniKilitle, donenHavuzu, type DonenHavuzu, enAz, kabuldekiDonenler, lotlari } from './donen-parca.ts';
+import { art, depoPaylari, donenAilesiniKilitle, donenHavuzu, type DonenHavuzu, enAz, kabuldekiDonenler, lotlari } from './donen-parca.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
@@ -102,13 +102,17 @@ export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, a
     const konumId = sonKonumlari.get(u.id) ?? null;
     if (konumId !== null) cikan.set(u.id, await sorgular.istasyonaGelenler(db, h.malzemeId, konumId, [u.id]));
   }
+  // 5564: istasyondan işin adıyla giden, onun saydığından fazlaysa aynı istasyonda sayan başka üyenin bitirdiğidir.
+  const gideni = (u: { id: number }): bigint => (cikan.get(u.id) ?? []).reduce((t, x) => t + binde(x.giden), 0n);
+  const sayanlar = (konumId: number): typeof havuz.uyeler => havuz.uyeler.filter((x) => sonKonumlari.get(x.id) === konumId);
   const sonKonumMu = (konumId: number): boolean => [...sonKonumlari.values()].includes(konumId);
   // Ailenin parçası istasyonda tek satırda durur: başkalarının oraya getirdiği (net) onlarındır, hurda ondan düşülmez.
   const istasyondan = async (konumId: number, benim: readonly number[]): Promise<void> => {
     const netler = await baskalarininki(db, h.malzemeId, konumId, havuz, benim);
-    let bitmis = 0n;
-    for (const u of havuz.uyeler.filter((x) => sonKonumlari.get(x.id) === konumId)) {
-      const duran = art(u.saglam - (cikan.get(u.id) ?? []).reduce((t, x) => t + binde(x.giden), 0n));
+    let bitmis = 0n, fazlaGiden = sayanlar(konumId).reduce((t, u) => t + art(gideni(u) - u.saglam), 0n);
+    for (const u of sayanlar(konumId)) {
+      const bitirdigi = art(u.saglam - gideni(u)), giden = enAz(bitirdigi, fazlaGiden), duran = bitirdigi - giden;
+      fazlaGiden -= giden;
       bitmis += art(duran - (benim.includes(u.id) ? 0n : [...netler].reduce((t, [, l]) => t + (l.get(u.id) ?? 0n), 0n)));
     }
     const baskasinin = new Map([...netler].map(([partiId, l]) => [partiId, [...l.values()].reduce((t, x) => t + x, 0n)]));
@@ -134,11 +138,13 @@ export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, a
     if (kalan > 0n) await istasyondan(h.konumId, benim);
     if (kalan > 0n) for (const b of await kabuldekiDonenler(db, d, adiyla, soy)) await dus(b, enAz(kalan, art(binde(b.miktar) - binde(b.ayrilan)), b.pay));
     for (const emirId of kalan > 0n ? adiyla : []) {
-      const saglam = havuz.uyeler.find((u) => u.id === emirId)?.saglam ?? 0n;
-      const biten = new Map((cikan.get(emirId) ?? []).map((g) => [g.konumId, enAz(binde(g.giden), saglam)]));
-      for (const b of await depodakiDonenler(db, h.malzemeId, emirId)) {
+      const konumId = sonKonumlari.get(emirId) ?? null;
+      let biten = konumId === null ? 0n : sayanlar(konumId).reduce((t, u) => t + u.saglam, 0n);
+      for (const b of await depoPaylari(db, { malzemeId: h.malzemeId, konumId: 0 }, [emirId], cikan.get(emirId) ?? [])) {
         if (sonKonumMu(b.konumId)) { await istasyondan(b.konumId, benim); continue; }
-        await dus(b, enAz(kalan, art(binde(b.miktar) - binde(b.ayrilan)), art(b.pay - (biten.get(b.konumId) ?? 0n))));
+        const bitmis = enAz(b.gideni, biten);
+        biten -= bitmis;
+        await dus(b, enAz(kalan, art(binde(b.miktar) - binde(b.ayrilan)), b.pay - bitmis));
       }
     }
   }

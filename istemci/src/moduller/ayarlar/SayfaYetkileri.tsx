@@ -255,9 +255,9 @@ function Sayfalar({ veri }: { veri: Veri }) {
       </div>
       <div className="tc-yetki-arac">
         {kip === 'kisi'
-          ? <Secim etiket="Kişi" value={kisiSecimi} onChange={(o) => kisiSecimiYaz(o.target.value)}
+          ? <Secim data-yazi-degil="" etiket="Kişi" value={kisiSecimi} onChange={(o) => kisiSecimiYaz(o.target.value)}
             secenekler={[{ deger: '', baslik: 'Kişi seçin' }, ...veri.kisiler.map((k) => ({ deger: String(k.id), baslik: `${k.ad} (${k.kullaniciAdi})` }))]} />
-          : <Secim etiket="Rol" value={rolSecimi} onChange={(o) => rolSecimiYaz(o.target.value)}
+          : <Secim data-yazi-degil="" etiket="Rol" value={rolSecimi} onChange={(o) => rolSecimiYaz(o.target.value)}
             secenekler={[{ deger: '', baslik: 'Rol seçin' }, ...veri.roller.map((r) => ({ deger: String(r.id), baslik: r.ad }))]} />}
         <Girdi etiket="Sayfa ya da işlem ara" type="search" value={arama} onChange={(o) => aramaYaz(o.target.value)} placeholder="Örnek: stok" />
         {/* Düğmenin adı gideceği görünüşü söyler; basılı durumu (aria-pressed) ters okunurdu. */}

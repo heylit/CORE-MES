@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AramaliSecim, Simge } from '../../../ortak/arayuz/index.ts';
 import { emirAra, projeAra, type AramaSonucu, type EmirSecenegi, type ProjeSecenegi } from './secim-arama.ts';
@@ -54,12 +54,14 @@ export function ZorunluProjeSecimi({ projeler, genel, deger, sec, acabilir, okun
     : [{ id: genel.id ?? ACILACAK, kod: genel.kod, ad: genel.ad }, ...projeler]), [projeler, genel]);
   const secili = deger === '' ? hazir : deger;
   const arama = useProjeArama(secenekler, secili);
+  const kimlik = useId();
   return (
     <div className="sa-talep-proje" id="talep-proje" tabIndex={-1} data-hatali={hatali || undefined}>
       <span className="tc-alan-etiket">Proje <span className="tc-alan-zorunlu" aria-hidden="true">*</span></span>
       <div className="sa-talep-proje-satir">
         <AramaliSecim genis etiket="Proje" deger={secili} sec={(d) => sec(d === hazir ? '' : d)} secenekler={arama.sonuc.secenekler} araDegisti={arama.araYaz}
-          uyar={(d) => arama.sonuc.uyanlar.has(d)} araYerTutucu={arama.araYerTutucu} yerTutucu="Proje seçin" />
+          uyar={(d) => arama.sonuc.uyanlar.has(d)} araYerTutucu={arama.araYerTutucu} yerTutucu="Proje seçin"
+          baglanti={{ id: `${kimlik}-proje`, 'aria-describedby': undefined, 'aria-invalid': hatali || undefined, 'data-durak': secili === '' ? 'bos' : 'dolu' }} />
         {acabilir && (
           <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to="/projeler?yeni=1" target="_blank" rel="noopener noreferrer"
             aria-label="Yeni proje aç, yeni sekmede" title="Yeni sekmede proje açar; dönünce proje bu listede olur."><Simge ad="plus" /></Link>

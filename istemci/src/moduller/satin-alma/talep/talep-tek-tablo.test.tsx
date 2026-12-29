@@ -49,13 +49,11 @@ const kalem = (n: number) => screen.getByRole('listitem', { name: `Kalem ${Strin
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4439 Yeni talep formu tek tablo', () => {
-  it('tek çerçeve: numaralı bölüm ve ikinci başlık yok; üst bilgi, kalemler ve çizim aynı çerçevede', () => {
+  it('numaralı bölüm ve ikinci başlık yok; üst bilgi, kalemler ve çizim sırayla birer karttır', () => {
     const { container } = kur();
-    expect(container.querySelectorAll('.sa-talep-belge')).toHaveLength(1);
     expect(container.querySelector('.tc-fbolum')).toBeNull();
     expect(screen.queryByText('Satın alma talebi')).toBeNull();
-    const belge = container.querySelector('.sa-talep-belge')!;
-    expect([...belge.children].map((b) => b.getAttribute('aria-label'))).toEqual(['Talep bilgisi', 'Kalemler', 'Çizim']);
+    expect([...container.querySelectorAll('.tc-ozf-kart')].map((b) => b.querySelector(':scope > header h3')?.textContent ?? b.getAttribute('aria-label'))).toEqual(['Talep bilgisi', 'Kalemler', 'Çizim']);
   });
 
   it('kalem seçimi satırın hücresinde; "Adıyla yazın" ve "Yeni kart aç" yalnız arama listesi açıkken, listenin altında', () => {
@@ -79,7 +77,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
     fireEvent.change(within(kalem(1)).getByLabelText('Birim'), { target: { value: 'adet' } });
     fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '2' } });
     await kategoriGeldi();
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ malzemeNo: null, ad: 'ORN özel parça', birim: 'adet', miktar: '2' });
   });
@@ -97,7 +95,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
     expect(within(kalem(1)).getByText('ORN rulman')).toBeTruthy();
     expect(within(kalem(1)).getByRole('button', { name: 'Kalem 1: kartı değiştir' })).toBeTruthy();
     fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ malzemeNo: 7, ad: '', birim: '', miktar: '4' });
   });
@@ -154,7 +152,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
     fireEvent.change(within(kalem(1)).getByLabelText('Birim'), { target: { value: 'adet' } });
     fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ ad: 'ORN taşlama', uygulananMalzemeNo: 7 });
     cleanup();

@@ -267,7 +267,7 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     rrAc('/recete-rota/schema');
     await onayaBasla();
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Bu revizyon değişiklik emrinde yok' })).getByRole('button', { name: 'Yürürlüğe al' }));
-    await screen.findByText(/Rev B yürürlüğe girdi/);
+    await screen.findByText(/Rev B yürürlüğe girdi\. Yeni açılan emirler bu revizyonla açılır\./);
     const onaylar = istekler.filter((i) => i.yol === '/rota/revizyonlar/72/onayla').map((i) => i.govde as Record<string, unknown>);
     expect(onaylar).toHaveLength(2);
     expect(onaylar[0]).not.toHaveProperty('emirsizOnay');

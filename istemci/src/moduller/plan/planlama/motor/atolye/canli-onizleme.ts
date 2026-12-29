@@ -75,6 +75,8 @@ export function gunSaat(iso: string | null | undefined): string {
   const [y, a, g, s, d] = tesisSaati(an).split(/[- :]/).map(Number) as [number, number, number, number, number];
   return `${iki(g)}.${iki(a)} ${GUN[new Date(Date.UTC(y, a - 1, g)).getUTCDay()]!} ${iki(s)}:${iki(d)}`;
 }
+// Sunucunun iletisindeki "emir no|OP no" anahtarı kişiye böyle yazılmaz.
+export const anahtarlarYaziyla = (metin: string): string => metin.replace(/([^\s|(),;:]+)\|(\d+)/g, '$1 OP $2');
 export const adimAdi = (x: { opNo: number }): string => `OP ${String(x.opNo)}`;
 export const sureMetni = (dk: number): string => {
   const e = Math.abs(Math.round(dk));
