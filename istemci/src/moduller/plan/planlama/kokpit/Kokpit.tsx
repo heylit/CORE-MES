@@ -617,6 +617,11 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     setSuz(null); setUfukSuz(false); setGerideSuz(false); setHazirlikSuz(false); setEOdak({ siparis: null, emir: null }); setAra('');
   };
 
+  // Boş çizelge nedenini yazar; arama ya da süzgeç boşalttıysa temizleme düğmesi yanındadır.
+  const bosNotu = (ad: 'emir' | 'sipariş'): ReactNode => (gorunen.length < m.emirler.length ? (
+    <p className="tc-pyq-ps-bos" role="status">{`Arama ya da süzgeçle eşleşen ${ad} yok.`}<button type="button" className="tc-pyq-kucuk" onClick={suzgecleriTemizle}><Simge ad="x" boyut="k" />Aramayı ve süzgeci temizle</button></p>
+  ) : <p className="tc-pyq-ps-bos" role="status">{`Planda ${ad} yok.`}</p>);
+
   // --- sorun turu ---
   const turBaslat = (): void => {
     const idler = sorunlular(m.emirler).map((e) => e.id);
@@ -1363,6 +1368,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                 saatEni={saatEni} malzeme={malzeme} agac={{ acik: agacAcik, ac: agacAc, notlar: agacNotu }} {...gelenOz}
                 {...(gelenYanan ? { secimiKaldir: () => { setGelenYanan(null); } } : {})}
               />
+              {emirSirali.length === 0 && bosNotu('emir')}
               <Liste adimSayim={adimSayim} m={m} cx={cx} goz="S" emirler={emirSirali} sira={tablo.sira} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} sorunBildir={null} emirNotu={emirNotu} yanan={tur ? null : gelenYanan?.k ?? yayinEmirleri} {...gelenListe} />
             </section>
           ) : ldGorunum === 'tezgah' ? (
@@ -1377,7 +1383,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                     {genelSerit()}
                   </div>
                   {odakVar && yolIzi}
-                  {siparisSatirlari.length === 0 ? <p className="tc-pyq-not" role="status">Bu süzgeçle eşleşen sipariş yok.</p> : (
+                  {siparisSatirlari.length === 0 ? bosNotu('sipariş') : (
                     <Tahta
                       siparisler={siparisSatirlari} siparisAgaci={{ acik: siparisAcik, ac: siparisAc, sec: kartSec, secili: vurgu ? kart : null }} kademeIn={tur ? null : siparisteIn}
                       pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="S" olcek={olcek} emirler={siparisEmirleri} tablo={tablo} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}

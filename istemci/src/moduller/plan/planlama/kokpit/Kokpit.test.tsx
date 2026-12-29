@@ -2760,7 +2760,20 @@ describe('Kokpit tek görünüm', () => {
     expect(screen.getByRole('region', { name: 'Emirler' }).querySelector('button[data-agac="3"]')).not.toBeNull();
     cleanup();
     sadeAc({ ...DEPO, durum: { siparisBaglari: {} } } as unknown as PlanlamaDeposu);
-    expect(screen.getByText('Bu süzgeçle eşleşen sipariş yok.')).toBeTruthy();
+    expect(screen.getByText('Planda sipariş yok.')).toBeTruthy();
+  });
+
+  it.each([['siparis', 'Siparişler', 'sipariş'], ['emir', 'Emirler', 'emir']])('%s Gantt çizelgesi: arama hiç satır bırakmazsa neden yazar, düğme aramayı temizler', (bakis, bolumAdi, ad) => {
+    sadeAc();
+    if (bakis === 'emir') fireEvent.click(screen.getByRole('button', { name: 'Emirler' }));
+    const satirSayisi = (): number => screen.getByRole('region', { name: bolumAdi }).querySelectorAll('.tc-pyq-tahta [data-satir]').length;
+    const once = satirSayisi();
+    expect(once).toBeGreaterThan(0);
+    fireEvent.change(screen.getByPlaceholderText('Sipariş, emir, ürün, istasyon'), { target: { value: 'ZZZYOK' } });
+    expect(screen.getByText(`Arama ya da süzgeçle eşleşen ${ad} yok.`)).toBeTruthy();
+    expect(satirSayisi()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Aramayı ve süzgeci temizle' }));
+    expect(satirSayisi()).toBe(once);
   });
 
   it('özet yazamayan kişide de okunur ama plan değiştiren hiçbir düğme göstermez', () => {

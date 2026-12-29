@@ -105,10 +105,12 @@ const SiparisRozetleri = ({ s, hep = false }: { s: SiparisSatiri; hep?: boolean 
   const plansiz = plansizYazisi(s);
   return <>{(s.durum !== 'plansiz' || plansiz === null) && <DurumRozeti d={s.durum} gecikme={s.gecikme} hep={hep && plansiz === null} />}{plansiz !== null && <Rozet ton="uyari" gorunum="cizgi">{plansiz}</Rozet>}</>;
 };
-// Siparişin emirleri tek bakışta: emir başına bir nokta, rengi aşaması; geç emir kırmızı. Ekran okuyucu ve ipucu yazıyla okur.
+// Siparişin emirleri tek bakışta: emir başına bir nokta, biçimi ve rengi aşaması; geç emir kırmızı. Ekran okuyucu ve ipucu yazıyla okur.
+// Çok emirli siparişte kalanı sayıyla yazar (geç varsa kırmızı): noktalar kartı ve tabloyu genişletmez.
+const EN_COK_NOKTA = 8;
 const EmirNoktalari = ({ s }: { s: SiparisSatiri }) => {
-  const yazi = s.emirAsamalari.map((x) => `${ortadanKisalt(x.no)} ${SIRA_ASAMA_ADI[x.asama]}${x.gec ? ', geç' : ''}`).join('\n');
-  return <span className="tc-pyq-psb-noktalar" role="img" aria-label={yazi} title={yazi}>{s.emirAsamalari.map((x) => <i key={x.no} data-asama={x.asama} data-gec={x.gec ? '' : undefined} />)}</span>;
+  const yazi = s.emirAsamalari.map((x) => `${ortadanKisalt(x.no)} ${SIRA_ASAMA_ADI[x.asama]}${x.gec ? ', geç' : ''}`).join('\n'), kalan = s.emirAsamalari.slice(EN_COK_NOKTA);
+  return <span className="tc-pyq-psb-noktalar" role="img" aria-label={yazi} title={yazi}>{s.emirAsamalari.slice(0, EN_COK_NOKTA).map((x) => <i key={x.no} data-asama={x.asama} data-gec={x.gec ? '' : undefined} />)}{kalan.length > 0 && <b data-gec={kalan.some((x) => x.gec) ? '' : undefined}>{`+${String(kalan.length)}`}</b>}</span>;
 };
 
 export function PlanSirasiBakis(o: BakisOzellikleri) {
@@ -301,7 +303,11 @@ function SiparisKanbani({ o }: { o: BakisOzellikleri }) {
       </Kart>
     )),
   }));
-  const tasima = o.surukleme ? { s: o.surukleme, hedef: (k: string) => hedefler.get(k) ?? null } : null;
+  const tasima: KanbanTasima | null = o.surukleme ? {
+    s: o.surukleme, hedef: (k) => hedefler.get(k) ?? null,
+    // Siparişin aşaması emirlerinden gelir: başka sütuna bırakılmaz, imlecin yanında nedeni yazar.
+    sutuna: { kabul: () => false, birak: () => undefined, yazi: (a) => `${SIPARIS_ASAMA_ADI[a as keyof typeof SIPARIS_ASAMA_ADI]} aşaması sahadan gelir; sürükleyerek geçilmez.` },
+  } : null;
   return <Kanban etiket="Siparişler kanbanı" sutunlar={sutunlar} bos="Sipariş yok" tasima={tasima} />;
 }
 
@@ -334,10 +340,11 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
         <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={s.no}>{ortadanKisalt(s.no)}</b><small title={s.musteri ?? undefined}>{s.musteri ?? ''}</small></span>
       </span>
     ) },
+    // Gecikme her genişlikte kaydırmadan görünsün diye Durum siparişin yanındadır.
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (s) => birlestir([(s.durum !== 'plansiz' || s.plansiz === 0) && durumYazisi(s.durum, s.gecikme), plansizYazisi(s)]), hucre: (s) => <span className="tc-pyq-psb-durum"><SiparisRozetleri s={s} hep /></span> },
     { anahtar: 'emir', baslik: 'Emir', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.emirSayisi, hucre: (s) => <span className="tc-pyq-psb-emir-say"><EmirNoktalari s={s} />{s.emirSayisi}</span> },
     { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.adet, hucre: (s) => s.adet.toLocaleString('tr-TR') },
     { anahtar: 'termin', baslik: 'Termin', sirala: true, kirilmaz: true, kartta: true, csv: (s) => (s.termin === null ? '' : o.zaman(s.termin)), hucre: (s) => (s.termin === null ? 'yok' : gunYazisi(o.zaman, s.termin)) },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (s) => birlestir([(s.durum !== 'plansiz' || s.plansiz === 0) && durumYazisi(s.durum, s.gecikme), plansizYazisi(s)]), hucre: (s) => <span className="tc-pyq-psb-durum"><SiparisRozetleri s={s} hep /></span> },
     { anahtar: 'bitis', baslik: 'Plan bitiş', sirala: true, kirilmaz: true, kartta: true, csv: (s) => (s.bitis === null ? '' : o.zaman(s.bitis)), hucre: (s) => (s.bitis === null ? '—' : gunYazisi(o.zaman, s.bitis)) },
     { anahtar: 'asama', baslik: 'Aşama', sirala: true, kartta: true, csv: (s) => SIPARIS_ASAMA_ADI[s.asama], hucre: (s) => <AsamaCipi a={s.asama} ad={SIPARIS_ASAMA_ADI[s.asama]} /> },
     { anahtar: 'oklar', baslik: '', csv: false, sabit: 'sag', hucre: (s) => {
