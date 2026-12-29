@@ -56,6 +56,22 @@ describe('ilk operasyonu fason iş: düzeltmeler', () => {
       assert.deepEqual([await t.urunAdedi(x), await t.ayrilan(x)], [9, 0]);
     });
   }
+  test('lotu bu arada uygunsuzluğa alınmış malzeme geri konunca uygunsuzluğa katılır, kapanışında bırakılabilir (5488)', async () => {
+    const x = await t.isKur({ fasonOp: 10, stok: '0' });
+    const lot = await t.lotKoy(x, '60');
+    await t.gidis(x, 9);
+    await t.don(x, 9, 'dussun');
+    const no = (await t.o().sahip.tek<{ no: string }>('SELECT lot_no AS no FROM stok_parti WHERE id = $1', [lot]))!.no;
+    const kayit = await t.istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/ncr-fid-1/yaz', { govde: { no: 'ORN-FID-1', durum: 'Açık', lot: no, emir: '' }, surum: null });
+    assert.equal(kayit.durum, 200, JSON.stringify(kayit.govde));
+    // Dönen parça da bu lottadır: 15 kalan, 45 parçanın malzemesi.
+    const sorulan = async (): Promise<number[]> => (await t.istek<{ partiler: { redMiktar: string }[] }>('yonetici', 'GET', '/kalite-merkezi/ncr/ncr-fid-1/karantina-partileri')).govde.partiler.map((p) => Number(p.redMiktar));
+    assert.deepEqual(await sorulan(), [60]);
+    const c = await duzelt((await duzeltilecek(x))[0]![2]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.ok((c.govde as { uyari?: string }).uyari?.includes('45 kg ORN-FID-1 uygunsuzluğuna katıldı') === true, JSON.stringify(c.govde));
+    assert.deepEqual(await sorulan(), [105]);
+  });
   test('sonraki dönüş düzeltmeden etkilenmez: 3 "zaten düşüldü", düzeltme 15, 6 "düşsün" 30', async () => {
     const x = await t.isKur({ fasonOp: 10, stok: '45' });
     await t.gidis(x, 9);

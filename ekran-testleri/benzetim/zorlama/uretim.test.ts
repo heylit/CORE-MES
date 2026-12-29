@@ -15,6 +15,9 @@ import type { KIPLER} from './sinir-degerler.ts';
 import { disarida, govdeKur } from './sinir-degerler.ts';
 import { ALIS_ISLEMLERI } from './alis-islemleri.ts';
 import { alisDizisiIslemleri } from './alis-dunyasi.ts';
+import { LOT_ISLEMLERI, lotuSec } from './lot-islemleri.ts';
+import { dunyaIslemleri, dunyaListesi } from './dunyalar.ts';
+import { acilisAdimi, lotDizisiIslemleri, lotTohumununIslemleri, lotUreticisi, ortadaAcilirMi } from './lot-dizisi.ts';
 import { FINANS_ISLEMLERI, oncekiAy } from './finans-islemleri.ts';
 import { finansDizisiIslemleri } from './finans-dunyasi.ts';
 import { PLAN_ISLEMLERI } from './plan-islemleri.ts';
@@ -24,8 +27,6 @@ import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
 import { denemeler, sinavTohumlari } from './sinav.ts';
 import { sunucuOrtami } from './sunucu.ts';
 import { yazmaUclari } from './uc-listesi.ts';
-import { uretimFabrikasi } from './dunyalar.ts';
-import { bitirilirMi } from './kosucu.ts';
 import { tohumunIslemleri, ureticiAc } from './uretici.ts';
 
 const KOK = fileURLToPath(new URL('../../../', import.meta.url));
@@ -59,11 +60,6 @@ describe('Zorlama üreticisi', () => {
     assert.ok(tohumunIslemleri(3).some((i) => i.elle === true));
     assert.ok(tohumunIslemleri(4).every((i) => i.elle !== true) && tohumunIslemleri(4).some((i) => i.susturur !== undefined));
     assert.ok(tohumunIslemleri(5).every((i) => i.susturur === undefined));
-  });
-
-  test('on iki ardışık tohum, işlem kümesi, sona götürme ve üretim lotu akışının her karışımını bir kez verir', () => {
-    const karisim = Array.from({ length: 12 }, (_, i) => `${String((139001 + i) % 3)} ${String(bitirilirMi(139001 + i))} ${uretimFabrikasi(139001 + i)}`);
-    assert.equal(new Set(karisim).size, 12);
   });
 
   test('sağlam sayım, işlenenden kalanı aşmaz', () => {
@@ -125,7 +121,7 @@ describe('Zorlama üreticisi', () => {
   test('işlemlerin ve gövdelerin ucu bugünkü yazma uçları arasındadır', async () => {
     const uclar = new Set((await yazmaUclari(KOK)).map((u) => `${u.yontem} ${u.yol}`));
     assert.ok(uclar.size > 1000, `yalnız ${String(uclar.size)} uç bulundu`);
-    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI, ...DEPO_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
+    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI, ...DEPO_ISLEMLERI, ...LOT_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
   });
 });
 
@@ -197,7 +193,7 @@ describe('Sevk dizileri', () => {
     assert.throws(() => adimIstegi(b, { islem: 'plana-al', secim: [0, 0, 0, 0] }, ISLEMLER), /listesinde yok/);
   });
   test('üretim, sevk, alış, plan ve finans listelerinde aynı ad iki kez geçmez', () => {
-    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI, ...DEPO_ISLEMLERI].map((i) => i.ad);
+    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI, ...DEPO_ISLEMLERI, ...LOT_ISLEMLERI].map((i) => i.ad);
     assert.equal(new Set(adlar).size, adlar.length);
   });
   test('onay isteyen sevk, kişinin gördüğü fazlayı onaylar; her dört kişiden biri vazgeçer', () => {
@@ -304,6 +300,71 @@ describe('Denetçinin sınavı', () => {
       if (kural === 'K16') { assert.ok(tohumunIslemleri(t).some((i) => i.ad === 'hareketi-geri-al')); continue; }
       assert.ok(tohumunIslemleri(t).every((i) => i.susturur?.includes(kural) !== true), `${kural} tohum ${String(t)}`);
     }
+  });
+});
+
+describe('Üretim lotu akışı açık yürüyen diziler (5506)', () => {
+  const depoda = (): Durum => {
+    const d = durum();
+    d.bakiyeler = [...d.bakiyeler, { malzemeId: 1, tur: 'hammadde', konumId: 9, konumTur: 'kabul', istasyonId: null, partiId: 8, statuId: null, kalite: 'serbest', miktar: 75, yolda: 0, sahipler: [], borclular: [] }];
+    return d;
+  };
+  const uret = (tohum: number, n: number): string[] => {
+    const u = lotUreticisi(tohum);
+    const d = depoda();
+    return Array.from({ length: n }, () => u.sonraki({ d, kimlik: (x) => x, bugun: '2026-12-29' })?.adim.islem ?? 'yok');
+  };
+  const TOHUMLAR = Array.from({ length: 24 }, (_, i) => i + 1);
+  test('ayar dizinin bir adımıdır: çoğunda ilk adım, dörtte birinde işler sürerken; her dizide bir kez', () => {
+    for (const t of TOHUMLAR) {
+      const l = uret(t, 40);
+      assert.equal(l.indexOf('lot-akisini-ac'), acilisAdimi(t), `tohum ${String(t)}`);
+      assert.equal(l.filter((x) => x === 'lot-akisini-ac').length, 1);
+    }
+    assert.equal(TOHUMLAR.filter(ortadaAcilirMi).length, TOHUMLAR.length / 4);
+    assert.ok(TOHUMLAR.filter(ortadaAcilirMi).every((t) => acilisAdimi(t) >= 4));
+  });
+  test('depodan verilen malzeme emre bağlıdır: emir akışa bununla girer, miktar parça başı kilogramla yazılır', () => {
+    const ver = LOT_ISLEMLERI.find((x) => x.ad === 'depodan-ver');
+    const g = (d: Durum, ...s: number[]): Record<string, unknown> | undefined => ver?.istek({ d, kimlik: (x) => x, bugun: '2026-12-29' }, s)?.govde as Record<string, unknown> | undefined;
+    const tam = g(depoda(), 0, 0);
+    assert.deepEqual([tam?.['uretimEmriId'], tam?.['miktar'], tam?.['kaynak'], tam?.['hedef'], tam?.['statuId']], [1, '25', { konumId: 9 }, { istasyonId: 10 }, null]);
+    assert.equal(g(depoda(), 1, 1)?.['miktar'], '12.5', '8 adetin onda altısı 5 adet');
+    assert.equal(g(durum(), 0, 0), undefined, 'depoda yoksa işlem yapılamaz');
+  });
+  test('bilinen açık (5384, 5479) lotlu dizide çekilmez, üretim dizisinde açık kalır; bütün çekilenler yinelenebilir', () => {
+    assert.equal(lotDizisiIslemleri().some((x) => x.ad === 'hurda-erken'), false);
+    // Ayar açık fabrikadaki kesinti ve iki yol da çekmez; kayıtlı dizi (5479) işlemi bulmayı sürdürür.
+    for (const t of TOHUMLAR) assert.equal(dunyaIslemleri('acik', t).some((x) => x.ad === 'hurda-erken'), false);
+    assert.ok(TOHUMLAR.some((t) => dunyaIslemleri('uretim', t).some((x) => x.ad === 'hurda-erken')));
+    assert.ok(dunyaListesi('acik').some((x) => x.ad === 'hurda-erken'));
+    assert.ok(TOHUMLAR.some((t) => tohumunIslemleri(t).some((x) => x.ad === 'hurda-erken')));
+    const adlar = new Set(lotDizisiIslemleri().map((x) => x.ad));
+    for (const t of TOHUMLAR) assert.deepEqual(lotTohumununIslemleri(t).map((x) => x.ad).filter((ad) => !adlar.has(ad)), []);
+  });
+  test('lotlu iş kendi adımıyla yürür: başlar, sayılır, biter; makinedeki iş duraklatılır; lotsuz işe dokunmaz', () => {
+    const yurut = LOT_ISLEMLERI.find((x) => x.ad === 'lotla-yurut');
+    const satir = (d: Durum, ...s: number[]): unknown[] | null => {
+      const g = yurut?.istek({ d, kimlik: (x) => x, bugun: '2026-12-29' }, s)?.govde as { satirlar: Record<string, unknown>[] } | undefined;
+      const x = g?.satirlar[0];
+      return x === undefined ? null : [x['pkgId'], x['state'] ?? x['delta'], ...(x['refakatPartisiId'] === undefined ? [] : [x['refakatPartisiId']])];
+    };
+    const kart = (emirId: number, lotlu: boolean): Durum => ({ ...durum(), kartlar: [{ id: 50 + emirId, surum: 1, emirId, lotlu }] });
+    assert.equal(satir(kart(1, false), 0, 1, 0), null, 'eski akıştaki kart lotlu sayılmaz');
+    assert.deepEqual(satir(kart(1, true), 0, 3, 0), ['tmi-ie-11', 3]);
+    assert.deepEqual(satir(kart(2, true), 0, 1, 0), ['tmi-ie-21', 'running', 52]);
+    assert.deepEqual(satir(kart(2, true), 0, 2, 0), ['tmi-ie-11', 'paused'], 'makinede E1 çalışıyor');
+    const biten = kart(1, true);
+    biten.emirler[0]!.isler = [is(11, 10, { durum: 'calisiyor', saglam: 10, islenen: 10 }), is(12, 20)];
+    assert.deepEqual(satir(biten, 0, 1, 0), ['tmi-ie-11', 'done']);
+  });
+  test('terminal "Hangi lotla?" derse aynı kayıt listedeki bir lotla yeniden gider; başka ret ve listede olmayan lot dokunulmaz', async () => {
+    const istemci = { kapat: () => undefined, istek: () => Promise.resolve({ durum: 200, govde: { lotlar: [{ id: 5, lotNo: 'UL-1' }, { id: 6, lotNo: 'UL-2' }, { id: 7, lotNo: 'UL-3' }] } }) };
+    const x = { hesap: 'ornek.operator1' as const, yontem: 'POST' as const, yol: '/api/arkon/kayitlar/events/ekle', govde: { kaynak: 'y1', satirlar: [{ cid: 'bnz-olay-3', state: 'running' }] } };
+    const soru = 'Hangi lotla? İstasyonda bu işin aynı malzemesinden birden çok lot var (UL-1, UL-3); malzeme kartını okutun ya da listeden seçin.';
+    assert.deepEqual(await lotuSec(istemci, x, soru), { kaynak: 'y1', satirlar: [{ cid: 'bnz-olay-3-lot', state: 'running', refakatPartisiId: 7 }] });
+    assert.equal(await lotuSec(istemci, x, 'Bu iş yayınlanmamış.'), null);
+    assert.equal(await lotuSec(istemci, x, soru.replace('UL-1, UL-3', 'UL-8')), null);
   });
 });
 

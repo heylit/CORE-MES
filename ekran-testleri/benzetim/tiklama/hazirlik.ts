@@ -27,7 +27,9 @@ export interface Tesis { torna: Istasyon; freze: Istasyon; kontrol: Istasyon }
 export interface Parca { mamulNo: number; mamulKod: string; mamulAd: string; hammaddeNo: number; hammaddeKod: string; hammaddeAd: string; revizyonId: number }
 export interface IsEmri { id: number; opNo: number; paket: string }
 export interface Emir { id: number; no: string; adet: number; isEmirleri: IsEmri[] }
-export interface Kurulum { i: Istemci; r: Rastgele; bugun: string }
+// `lotAkisi`: "Üretim lotu akışı" açık koşulan tur. Emir akışa ancak malzemesi depodan ona verilince girer; istasyona doğrudan giren
+// malzemeyle iş eski akışta kalır ve tur hiçbir lot denemeden yeşil görünürdü.
+export interface Kurulum { i: Istemci; r: Rastgele; bugun: string; lotAkisi?: boolean }
 
 export const tesisGunu = (an = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(an);
 
@@ -261,13 +263,32 @@ export async function istasyonKonumu(i: Istemci, istasyonId: number): Promise<nu
 // `ekle` emir açıldıktan sonra, plana ve terminale gitmeden önce koşar (Z1'in ek adımı).
 export async function terminaldeEmir(k: Kurulum, t: Tesis, adet: number, ekle?: (emirId: number) => Promise<void>): Promise<{ parca: Parca; emir: Awaited<ReturnType<typeof emirAc>> }> {
   const parca = await parcaKur(k, t);
+  return { parca, emir: await parcaninEmri(k, t, parca, adet, ekle) };
+}
+
+export async function parcaninEmri(k: Kurulum, t: Tesis, parca: Parca, adet: number, ekle?: (emirId: number) => Promise<void>): ReturnType<typeof emirAc> {
   const acilan = await emirAc(k, parca, adet);
   await ekle?.(acilan.id);
   const emir = ekle === undefined ? acilan : { ...acilan, ...await emriOku(k.i, acilan.id) };
   await planaAl(k.i, emir.id);
   await terminaleGonder(k.i, emir.isEmirleri);
-  await hammaddeGir(k, parca, adet * PARCA_BASI_KG, t.torna.id);
-  return { parca, emir };
+  await hammaddeGir(k, parca, adet * PARCA_BASI_KG, k.lotAkisi === true ? null : t.torna.id);
+  if (k.lotAkisi === true) await lotlaVer(k, parca, emir, adet * PARCA_BASI_KG, t.torna.id);
+  return emir;
+}
+
+// Kabul alanındaki hammadde emre verilir ve istasyonda teslim alınır; emrin üretim lotu bu verişte doğar. Doğmadıysa senaryo koşmaz:
+// eski akışta geçen iş lot akışının sonucu sayılmaz.
+async function lotlaVer({ i }: Kurulum, p: Parca, emir: Emir, kg: number, istasyonId: number): Promise<void> {
+  const b = liste(await i.oku(DEPO, `/stok/malzemeler/${String(p.hammaddeNo)}`), 'bakiyeler')
+    .find((x) => alan(x, 'statuId') === null && !String(alan(x, 'konumKod')).startsWith('IST-') && Number(alan(x, 'miktar')) === kg);
+  if (b === undefined) throw new HazirlikHatasi(`${p.hammaddeKod}: kabul alanında ${String(kg)} kg yok`);
+  const teslim = await i.yaz(DEPO, '/stok/teslimler/gonder', {
+    malzemeId: p.hammaddeNo, miktar: String(kg), partiId: alan(b, 'partiId'), statuId: null, kaynak: { konumId: sayi(b, 'konumId') }, hedef: { istasyonId },
+    uretimEmriId: emir.id, isEmriId: emir.isEmirleri[0]?.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(),
+  });
+  await i.yaz('ornek.operator1', `/stok/teslimler/${String(sayi(teslim, 'teslim', 'id'))}/teslim-al`, { surum: sayi(teslim, 'teslim', 'surum'), alinan: String(kg) });
+  if (!liste(await i.oku(DEPO, '/stok/uretim-lotlari'), 'lotlar').some((x) => alan(x, 'uretimEmriId') === emir.id)) throw new HazirlikHatasi(`${emir.no} üretim lotu akışına girmedi`);
 }
 
 // Kayıtlı tablet: yönetici cihazı ortak cihaz olarak kaydeder, cihazın çerezi tarayıcıya konur. Kayıtsız cihaz kuyruğu yalnız bellekte tutar.

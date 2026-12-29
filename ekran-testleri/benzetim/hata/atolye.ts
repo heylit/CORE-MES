@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { lotAkisiOku } from '../ayar.ts';
+import { cikanPaylar, lotlaKayit, sorulanLot } from '../lot-akisi.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { alan, gunEkle, kartGovdesi, liste, rotaAdimi, sayi, siparisGovdesi } from '../senaryolar/uretim.ts';
 import type { Cevap, SenaryoBaglami } from '../senaryo.ts';
@@ -51,6 +53,7 @@ export class Atolye {
   private readonly alinan: Istasyon[] = [];
   private readonly tutulan = new Set<string>();
   private readonly surenler = new Map<unknown, unknown>();
+  private readonly lotAkisi = lotAkisiOku();
   constructor(b: SenaryoBaglami) {
     this.b = b;
     this.ek = b.rastgele.aralik(0, 36 ** 5 - 1).toString(36).toUpperCase().padStart(5, '0');
@@ -244,7 +247,7 @@ export class Atolye {
     for (const [i, is] of e.isler.entries()) {
       await this.tamamla(e, is, e.adet);
       const sonraki = e.isler[i + 1];
-      if (sonraki !== undefined) await this.teslimAl(OPERATOR, await this.parcaGonder(e, is, sonraki, e.adet));
+      if (sonraki !== undefined) await this.teslimAl(OPERATOR, ...await this.parcaGonder(e, is, sonraki, e.adet));
     }
   }
 
@@ -294,11 +297,16 @@ export class Atolye {
     return { partiId, konumId: sayi(k, 'konumId') };
   }
 
-  async malzemeVer(e: Emir, stok: { partiId: number; konumId: number }, adet = e.adet): Promise<void> {
+  // Dönen kimlik malzemenin istasyondaki lotudur. Üretim lotu akışında depodan verilen pay işin kendi lotuna (UL) geçer ve depodaki lot numarasıyla
+  // istasyonda aranmaz; eski akışta ikisi aynıdır.
+  async malzemeVer(e: Emir, stok: { partiId: number; konumId: number }, adet = e.adet): Promise<number> {
     const hedef = e.isler[0] as IsEmri;
+    const lotlar = async (): Promise<number[]> => (await this.durumlar(e.parca.hammaddeNo, `IST-${String(hedef.ist.id)}`)).flatMap((x) => (x.partiId === null ? [] : [x.partiId]));
+    const once = this.lotAkisi ? await lotlar() : [];
     const t = await this.gonder(DEPO, { malzemeId: e.parca.hammaddeNo, miktar: String(adet * PARCA_KG), partiId: stok.partiId, statuId: null,
       kaynak: { konumId: stok.konumId }, hedef: { istasyonId: hedef.ist.id }, uretimEmriId: e.id, isEmriId: hedef.id, kartOnayi: true });
     await this.teslimAl(OPERATOR, t);
+    return this.lotAkisi ? (await lotlar()).find((x) => !once.includes(x)) ?? stok.partiId : stok.partiId;
   }
 
   async gonder(rol: Hesap, govde: Record<string, unknown>): Promise<Teslim> {
@@ -306,8 +314,8 @@ export class Atolye {
     return { id: sayi(c, 'teslim', 'id'), surum: sayi(c, 'teslim', 'surum'), miktar: String(alan(c, 'teslim', 'miktar')), no: String(alan(c, 'teslim', 'no')), statuId: (govde['statuId'] ?? null) as number | null };
   }
 
-  async teslimAl(rol: Hesap, t: Teslim): Promise<void> {
-    await this.tamam(rol, 'teslim al', 'POST', `/api/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: t.miktar });
+  async teslimAl(rol: Hesap, ...teslimler: readonly Teslim[]): Promise<void> {
+    for (const t of teslimler) await this.tamam(rol, 'teslim al', 'POST', `/api/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: t.miktar });
   }
 
   // Terminalin sunucuya yazdığı satır; ret 200 ile döner, bu yüzden cevabın içi okunur.
@@ -322,7 +330,9 @@ export class Atolye {
   async kayit(rol: Hesap, ad: string, tur: 'events' | 'counts', satir: Record<string, unknown>): Promise<void> {
     const yol = `/api/arkon/kayitlar/${tur}/ekle`;
     const gecti = await this.b.adim(rol, ad, async () => {
-      const c = await this.kayitIste(rol, tur, [satir]);
+      let c = await this.kayitIste(rol, tur, [satir]);
+      const lot = this.lotAkisi ? await sorulanLot(String(alan(c.govde, 'reddedilen', 0, 'ileti') ?? ''), 0, (y) => this.oku(DEPO, y)) : null;
+      if (lot !== null) c = await this.kayitIste(rol, tur, [lotlaKayit(satir, lot)]);
       const red = alan(c.govde, 'reddedilen');
       const uygun = c.durum === 200 && Array.isArray(red) && red.length === 0;
       return { yontem: 'POST', yol, beklenen: '200, reddedilen boş', gelen: String(c.durum), ileti: metin(c.govde).slice(0, 400), ...(uygun ? {} : { sonuc: 'dustu' as const }) };
@@ -374,14 +384,19 @@ export class Atolye {
     await this.bitir(is, rol);
   }
 
-  // Terminalin "Teslim et"i: istasyonun sepetinde bu emrin çıkan parçası sıradaki istasyona gider.
-  async parcaGonder(e: Emir, kaynak: IsEmri, hedef: IsEmri, adet: number, rol: Hesap = OPERATOR): Promise<Teslim> {
+  // Terminalin "Teslim et"i: istasyonun sepetinde bu emrin çıkan parçası sıradaki istasyona gider; üretim lotu akışında her lot ayrı teslimdir.
+  async parcaGonder(e: Emir, kaynak: IsEmri, hedef: IsEmri, adet: number, rol: Hesap = OPERATOR): Promise<[Teslim, ...Teslim[]]> {
     const sepet = await this.tamam(rol, `OP ${String(kaynak.opNo)} çıkan parçayı gör`, 'GET',
       `/api/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(kaynak.ist.id)}&uretimEmriId=${String(e.id)}`);
-    const s = liste(sepet, 'cikan').find((x) => alan(x, 'uretimEmriId') === e.id);
-    if (s === undefined) throw new Error(`OP ${String(kaynak.opNo)} sepetinde emrin çıkan parçası yok`);
-    return this.gonder(rol, { malzemeId: sayi(s, 'malzemeId'), miktar: String(adet * PARCA_KG), partiId: alan(s, 'partiId'), statuId: alan(s, 'statuId'),
-      kaynak: { istasyonId: kaynak.ist.id }, hedef: { istasyonId: hedef.ist.id }, uretimEmriId: e.id, isEmriId: hedef.id });
+    const emrin = liste(sepet, 'cikan').filter((x) => alan(x, 'uretimEmriId') === e.id);
+    if (emrin.length === 0) throw new Error(`OP ${String(kaynak.opNo)} sepetinde emrin çıkan parçası yok`);
+    const paylar = this.lotAkisi ? cikanPaylar(emrin, adet * PARCA_KG) : [{ malzemeId: sayi(emrin[0], 'malzemeId'), partiId: alan(emrin[0], 'partiId'), statuId: alan(emrin[0], 'statuId'), miktar: adet * PARCA_KG }];
+    const teslimler: Teslim[] = [];
+    for (const s of paylar) {
+      teslimler.push(await this.gonder(rol, { malzemeId: s.malzemeId, miktar: String(s.miktar), partiId: s.partiId, statuId: s.statuId,
+        kaynak: { istasyonId: kaynak.ist.id }, hedef: { istasyonId: hedef.ist.id }, uretimEmriId: e.id, isEmriId: hedef.id }));
+    }
+    return teslimler as [Teslim, ...Teslim[]];
   }
 
   // Terminalin "Hatalı"sı; dönen kayıt kalitenin kararını bekler.

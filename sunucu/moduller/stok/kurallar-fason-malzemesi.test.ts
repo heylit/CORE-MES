@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { fasonMalzemeSirasi } from './kurallar.ts';
+import { fasonMalzemeSirasi, ustFazlasi } from './kurallar.ts';
 
 // 5464 kural 7 ve 2: dönüşte düşecek malzemenin sırası ve alınmayan yerler. Veriler uydurmadır.
 type Aday = Parameters<typeof fasonMalzemeSirasi>[0][number];
@@ -23,6 +23,22 @@ describe('fason dönüşünde düşecek malzemenin sırası (5464)', () => {
   });
   test('son kullanma tarihi geçmiş, kişide duran ve başkasının sevkiyat alanındaki malzeme alınmaz', () => {
     assert.deepEqual(sira([aday('A', 'raf_gozu', 5, { sonKullanma: '2026-12-01' }), aday('B', 'kisi', 5), aday('C', 'uretim_cikisi', 5), aday('D', 'sevkiyat', 5), R], 9), [['R', 5]]);
+  });
+  test('işin kendi lotu, ana işin adına verilmiş lottan önce düşer; ikisi de depodan önce', () => {
+    const U = aday('U', 'istasyon', 5, { kendi: true, ustten: true, ilkGiris: '2026-11-01T08:00:00+03:00' });
+    const ustle = (hak: number) => fasonMalzemeSirasi([R, U, K], 12000n, 1000000n, '2026-12-28', BigInt(hak) * 1000n).map((s) => [s.konum, Number(s.miktar) / 1000]);
+    assert.deepEqual(ustle(9), [['K', 5], ['U', 5], ['R', 2]]);
+    assert.deepEqual(ustle(3), [['K', 5], ['U', 3], ['R', 4]], 'ana işin ihtiyacından fazlası 3');
+    assert.deepEqual(ustle(0), [['K', 5], ['R', 5]]);
+  });
+  test('ana işin lotlarında kalan ihtiyacından fazlası; ihtiyacını önce sağlamı karşılar', () => {
+    const f = (iyi: number, red: number, bekleyen: number, gereken: number): number[] => { const s = ustFazlasi({ iyi: BigInt(iyi), red: BigInt(red), bekleyen: BigInt(bekleyen) }, BigInt(gereken)); return [s.iyi, s.red, s.bekleyen].map(Number); };
+    assert.deepEqual(f(45, 0, 0, 25), [20, 0, 0]);
+    assert.deepEqual(f(25, 0, 0, 25), [0, 0, 0]);
+    assert.deepEqual(f(25, 20, 0, 25), [0, 20, 0]);
+    assert.deepEqual(f(10, 20, 15, 25), [0, 20, 0]);
+    assert.deepEqual(f(0, 25, 0, 25), [0, 0, 0]);
+    assert.deepEqual(f(45, 0, 5, -5), [45, 0, 5], 'ihtiyacı kalmamış ana iş');
   });
   test('işin hakkı kadar alınır; işin adına duran hakkın dışındadır', () => {
     assert.deepEqual(sira([R, I], 9, 3), [['R', 3]]);

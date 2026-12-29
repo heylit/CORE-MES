@@ -9,6 +9,8 @@ export interface RobotAyari {
   tohum: number;
   gunSayisi: number;
   esZamanli: number;
+  // "Üretim lotu akışı" açık koşulan tur. Ayarı tur kendisi açar ve açık bırakır; kendi veritabanında koşar.
+  lotAkisi: boolean;
   model: {
     kip: ModelKipi;
     ustSinir: number;
@@ -59,6 +61,12 @@ export function kosuEngeli(env: Ortamlar): void {
   }
 }
 
+export function lotAkisiOku(env: Ortamlar = process.env): boolean {
+  const ham = env['TMIV2_ROBOT_LOT_AKISI']?.trim() || '0';
+  if (ham !== '0' && ham !== '1') throw new Error(`TMIV2_ROBOT_LOT_AKISI 0 ya da 1 olmalı: "${ham}"`);
+  return ham === '1';
+}
+
 export function robotAyariOku(env: Ortamlar, depoKoku: string): RobotAyari {
   kosuEngeli(env);
   const kipHam = env['TMIV2_ROBOT_MODEL']?.trim() || 'kapali';
@@ -71,6 +79,7 @@ export function robotAyariOku(env: Ortamlar, depoKoku: string): RobotAyari {
     tohum: tamSayiOku(env, 'TMIV2_ROBOT_TOHUM', 1, 0, 2 ** 31 - 1),
     gunSayisi: tamSayiOku(env, 'TMIV2_ROBOT_GUN', 22, 1, 366),
     esZamanli: tamSayiOku(env, 'TMIV2_ROBOT_ESZAMANLI', 4, 1, 32),
+    lotAkisi: lotAkisiOku(env),
     model: {
       kip,
       ustSinir: tamSayiOku(env, 'TMIV2_ROBOT_MODEL_UST_SINIR', 30, 0, 1000),
