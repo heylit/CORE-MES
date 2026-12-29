@@ -4,6 +4,7 @@ import { dogrulama } from '#cekirdek/hata.ts';
 import { emirlerinBirlesmisKollari, fasonFirmadaki, fasonHareketiOzeti, isEmriOzeti, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, urunuZatenGirilmis } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { type AdimBilgisi, adimBilgisi } from './adim-plani.ts';
 import { type FasonAdimi, firmadakiYariSatirlari, kendiEmirleri } from './fason-payi.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { akistan, bakiyeDegistir, hareket, uretimPartisi } from './ortak.ts';
@@ -12,6 +13,18 @@ const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const enCok = (a: bigint, b: bigint): bigint => (a > b ? a : b);
 
 const aileninEmirleri = async (db: Db, emir: number): Promise<number[]> => [...new Set([emir, ...(await emirAilesi(db, [emir])).uyeler])].sort((a, b) => a - b);
+
+// Rotasında malzeme yazılı olmayan düz iş.
+export const malzemesizIs = (b: AdimBilgisi): boolean => b.tasinan === null && b.onculOpNolari === null;
+// Dönüş, ürünü ailenin kilidiyle açar. Elle üretim girişi ve tamamlama o kilidi emirden önce alır; dönüş emri önce tutarsa ikisi birbirini bekler.
+export async function malzemesizIsleriKilitle(db: Db, isEmriIdleri: readonly number[]): Promise<void> {
+  const emirler = new Set<number>();
+  for (const id of new Set(isEmriIdleri)) {
+    const b = await adimBilgisi(db, id);
+    if (b !== null && malzemesizIs(b)) for (const e of await aileninEmirleri(db, b.uretimEmriId)) emirler.add(e);
+  }
+  for (const e of [...emirler].sort((a, b) => a - b)) await sorgular.emirTamamlamaKilidi(db, e);
+}
 
 // Gidişin işletmeden alabileceği ürün. Dönen parça gidecek olanla aynı hâldedir, ayırt edilmezse aynı operasyona yeniden gider: bu operasyondan
 // dönüp işletmede duran ürün eldekinden düşülür. Bir kısmı hurdaya çıkmışsa eldeki az görünür; bu operasyona varmış ama gitmemiş ürün hareketlerden de

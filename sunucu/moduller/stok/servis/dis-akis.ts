@@ -176,7 +176,7 @@ import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { fasonPayiyla } from './fason-korumasi.ts';
 import { gidisinAyirdiginiBirak, hammaddeyiGonder, ilkAdimMalzemeleri } from './fason-hammadde.ts';
-import { gidebilecekUrun, malzemesizParcayiAc } from './malzemesiz-fason.ts';
+import { gidebilecekUrun, malzemesizIs, malzemesizParcayiAc } from './malzemesiz-fason.ts';
 import { basindanAl, dusulmemisGiris, firmayaTasi, malzemeSorusu, malzemeyiSec, malzemeyiSor, type MalzemeSorusu } from './fason-malzemesi.ts';
 import { elleMahsubu } from './elle-sayimi.ts';
 import type { GirdiSatiri } from './yazim-tipleri.ts';
@@ -1377,7 +1377,7 @@ async function fasonDonusPlani(db: Db, uretimEmriId: number, isEmriId: number, a
   const urunun: YariParca = { malzemeId: urun, statuId: null, emirPartisi: true, birim: '1' };
   if (dallar !== null && uretim !== null) return { urun, yari: urunun, parcalar: firmadakiParcalar(dallar), dalli: true, uretim, donenKart: uretim.giris?.malzemeId ?? urun, statulu: uretim.giris === null, malzemesiz: false };
   if (!yari || !uretim) {
-    const malzemesiz = bilgi === null || bilgi.tasinan !== null ? false : bilgi.onculOpNolari === null || 'dalli' as const;
+    const malzemesiz = bilgi === null || bilgi.tasinan !== null ? false : malzemesizIs(bilgi) || 'dalli' as const;
     return { urun, yari: urunun, parcalar: [malzemesiz === true ? { ...urunun, aileLotu: true as const } : urunun], dalli: false, uretim: null, donenKart: urun, statulu: false, malzemesiz };
   }
   const donenKart = uretim.giris !== null ? (uretim.giris.malzemeId ?? urun) : yari.malzemeId;
