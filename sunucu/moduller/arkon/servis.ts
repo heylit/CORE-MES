@@ -36,7 +36,7 @@ import {
 import { projeAdlari } from '../projeler/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisilerinRolIslemleri, kullaniciYukle } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, lotStoktaIzleniyorMu, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
+import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, lotStoktaIzleniyorMu, uretimGirdiUyarisi, yenidenKabulDurumu, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
 import { yayiniOnayliIsler } from './terminal-hali.ts';
 import { bekleyenSiralar, canliPaylar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonKunyeleri, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
@@ -477,16 +477,20 @@ async function isEmriTaslaklari(
   const adayKodlari = (g: IsEmriPaketGirdisi): string[] =>
     (g.parca ? [] : ayniIstasyonAdayKodlari(adaylar.get(g.isEmri.id) ?? [], makineler, g.istasyon?.id ?? null, g.makineKodu));
   const paketKimligi = (g: IsEmriPaketGirdisi): string => (g.parca ? parcaPaketKimligi(g.isEmri.id, g.parca.no) : isEmriPaketKimligi(g.isEmri.id));
-  // 4816: yalnız reddedilmiş lotlar; çoğu listede hiç yoktur.
+  // 4816: yalnız reddedilmiş (5572: ya da retten sonra kabul edilip parçası kırmızı kalmış) lotlar; çoğu listede hiç yoktur.
   const yenidenSunumlar = new Map<string, YenidenSunum>();
-  const retler = await sorgular.sonLotRetleri(db, kaliteGirdileri.map(paketKimligi));
+  const sonKararlar = await sorgular.yenidenSunulabilirLotlar(db, kaliteGirdileri.map(paketKimligi));
   for (const g of kaliteGirdileri) {
-    const kimlik = paketKimligi(g), onceki = retler.get(kimlik);
-    if (onceki === undefined) continue;
+    const kimlik = paketKimligi(g), son = sonKararlar.get(kimlik);
+    if (son === undefined) continue;
     const hedef = g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet, payNo = g.parca?.no ?? null;
-    const N = await sunulanAdet(db, kimlik, g.isEmri.uretimEmriId, g.isEmri.id, payNo, payNo === null ? hedef : Math.max(0, hedef - await payinKolaAyrilani(db, g.isEmri.id, payNo)));
+    const lottaki = payNo === null ? hedef : Math.max(0, hedef - await payinKolaAyrilani(db, g.isEmri.id, payNo));
+    const N = await sunulanAdet(db, kimlik, g.isEmri.uretimEmriId, g.isEmri.id, payNo, lottaki);
+    const kabulden = son.redler === null ? null : g.istasyon === null ? KALKACAK_YOK
+      : await yenidenKabulDurumu(db, { ...await lotunStogu(db, kimlik, g.isEmri.uretimEmriId, g.isEmri.id, g.istasyon.id, payNo, lottaki), redler: [...son.redler, son.no], sunulan: N });
+    if (kabulden !== null && kabulden.kalkacak === 0 && kabulden.engel === null) continue;
     const plan = await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali: aqlKuraliBul(g), yenidenSunum: true }, muayeneOkumasi);
-    yenidenSunumlar.set(kimlik, { onceki, N, aql: tmiAqlPlani(plan) });
+    yenidenSunumlar.set(kimlik, { onceki: son.no, N, aql: tmiAqlPlani(plan), ...(kabulden === null ? {} : { kabulden }) });
   }
   const bitisiYazilmamis = await sorgular.bitisiYazilmamisPaketler(db, girdiler.flatMap((g) => (acikAdimi(g.isEmri) ? [paketKimligi(g)] : [])));
   const calisilanlar = await adimlarinCalisilanMakineleri(db, girdiler.flatMap((g) => (g.parca ? [] : [g.isEmri.id])));
@@ -1310,6 +1314,7 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   // Bölünmüş işin parçaları aynı adımın ayrı lotlarıdır: sayılan adımdan değil lotun kendi paketinden okunur (4823).
   const payNo = paketParcasi(kimlik)?.no ?? null;
   const lottaki = () => lottakiAdet(db, kimlik, belge, isEmriId, payNo, N);
+  const redler = [...oncekiLotKararlari(onceki), alanOku(onceki, 'lotKarari')].map((k) => alanOku(alanOku(k, 'kayit'), 'no')).filter((no) => typeof no === 'string');
   // Karar paketin yeniden sunum alanını değiştirir; terminal paketi yeniden okur.
   await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, paketKayitIletisi(kimlik, [istasyon.kod]));
   const kayit = await lotKarariYaz(db, kullanici, {
@@ -1320,16 +1325,17 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
     // Kişinin baktığı numune o adedin planındandır: araya hatalı ayrılırsa ya da sayım girerse karar yeni adede yazılmaz.
     await emriStoktanOnceKilitle(db, emirId);
     if (isEmriId !== null && (await isEmriOzeti(db, isEmriId))?.durum === 'tamam') throw cakisma(ILETILER.isEmriYok);
+    if (yeniden.kabulden) {
+      const { kalkacak, engel } = await yenidenKabulDurumu(db, { ...await lotunStogu(db, kimlik, emirId, isEmriId, istasyon.id, payNo, await lottaki()), redler, sunulan: yeniden.N });
+      if (kalkacak === 0) throw engel === null ? yetkiYok(ILETILER.lotKarariVar) : cakisma(engel);
+    }
     if ((await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, await lottaki())) !== yeniden.N) throw cakisma(ILETILER.yenidenLotAdedi);
     return yeniden.N;
   });
   if (kayit.karar !== girdi.istenen) throw dogrulama(ILETILER.lotKarariTutmadi, 'lotKarari');
   if (!kayit.yeni || (kayit.karar === 'Kabul' && yeniden === undefined)) return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: kayit.karar }, onceki);
   const adet = await lottaki();
-  const stok = {
-    uretimEmriId: emirId, isEmriId, istasyonId: istasyon.id, kisiId: kullanici.id, adet: String(adet), lotNo: kayit.no,
-    ...(payNo !== null ? { sayilan: await sorgular.paketSayilani(db, kimlik) } : {}),
-  };
+  const stok = { ...await lotunStogu(db, kimlik, emirId, isEmriId, istasyon.id, payNo, adet), kisiId: kullanici.id, lotNo: kayit.no };
   if (kayit.karar === 'Ret') {
     const redde = await istasyonLotKarari(db, { ...stok, karar: 'ret' });
     const duran = await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet);
@@ -1338,10 +1344,13 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
     const uyari = eksik !== null && await lotStoktaIzleniyorMu(db, stok) ? eksik : null;
     return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Ret', redde, adet: duran, ...(uyari === null ? {} : { uyari }) }, onceki);
   }
-  const redler = [...oncekiLotKararlari(onceki), alanOku(onceki, 'lotKarari')].map((k) => alanOku(alanOku(k, 'kayit'), 'no')).filter((no) => typeof no === 'string');
-  const { serbest, uyari } = await yenidenSunulanLotuKabulEt(db, { ...stok, redler });
+  const { serbest, uyari } = await yenidenSunulanLotuKabulEt(db, { ...stok, redler, ...(yeniden?.kabulden ? { kabulden: true, sunulan: yeniden.N } : {}) });
   return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Kabul', serbest, ...(uyari === null ? {} : { uyari }) }, onceki);
 }
+const KALKACAK_YOK = { kalkacak: 0, engel: null } as const;
+const lotunStogu = async (db: Db, kimlik: string, uretimEmriId: number, isEmriId: number | null, istasyonId: number, payNo: number | null, adet: number) => ({
+  uretimEmriId, isEmriId, istasyonId, adet: String(adet), ...(payNo !== null ? { sayilan: await sorgular.paketSayilani(db, kimlik) } : {}),
+});
 // 4816: lotun yeniden sunulan adedi: bugün lotta duran parça, hurdası ve ilk parça kararı ret çıkan ya da bekleyen parçası dışında. Sayılmış
 // sağlam lotun içindedir (ret onu da redde geçirir).
 async function sunulanAdet(db: Db, kimlik: string, emirId: number, isEmriId: number | null, payNo: number | null, lottaki: number): Promise<number> {
