@@ -203,7 +203,7 @@ export function AkisKarti({ adimlar, ...kabuk }: Kabuk & { adimlar: readonly Aki
   const deger = (a: AkisAdimi): string => (a.sayi === undefined ? '…' : a.sayi === null ? '–' : a.sayi.toLocaleString('tr-TR'));
   return (
     <GrafikKabugu {...kabuk} veri={veri} tablo={adimlar.map((a) => ({ etiket: a.etiket, deger: a.sayi == null ? 'Veri yok' : deger(a) }))}>
-      <ol className="tc-akis" aria-hidden="true">
+      <ol className="tc-akis-dizisi" aria-hidden="true">
         {adimlar.map((a, i) => (
           <li key={a.etiket} className="tc-akis-adim" data-dikkat={(a.dikkat && typeof a.sayi === 'number' && a.sayi > 0) || undefined}>
             {i > 0 && <span className="tc-akis-ok"><Simge ad="chev-right" boyut="k" /></span>}

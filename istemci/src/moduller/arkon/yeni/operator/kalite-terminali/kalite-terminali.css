@@ -1,6 +1,6 @@
 /* 2196: kalite istasyonu terminali. Eldivenle kullanılır: her hedef en az var(--dokunma); karar ve yanıt düğmeleri iki-üç katı.
    Ölçü ve renk tasarım değişkenindendir; 360 genişlikte tek sütun. */
-.tc-kt { display: grid; gap: var(--b-3); min-width: 0; container-type: inline-size; }
+.tc-kt-ekran { display: grid; gap: var(--b-3); min-width: 0; container-type: inline-size; }
 .tc-kt-bosluk { flex: 1 1 auto; }
 .tc-kt-baslik-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-kt-alan { display: grid; gap: var(--b-2); min-width: 0; }
@@ -178,8 +178,8 @@
   .tc-kt-akis-yan button { inline-size: auto; border-color: var(--edge); border-radius: var(--yari-tam); background: var(--panel-solid); padding-inline-end: var(--b-3); }
 }
 @container (max-width: 32rem) {
-  .tc-kt .tc-kt-degismis { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-  .tc-kt .tc-kt-degismis > button { grid-column: 2; justify-self: start; }
+  .tc-kt-ekran .tc-kt-degismis { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .tc-kt-ekran .tc-kt-degismis > button { grid-column: 2; justify-self: start; }
   .tc-kt-akis-oge[data-tur="madde"] { grid-template-columns: minmax(0, 1fr); }
   .tc-kt-akis-oge[data-tur="madde"] .tc-kt-cevaplar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

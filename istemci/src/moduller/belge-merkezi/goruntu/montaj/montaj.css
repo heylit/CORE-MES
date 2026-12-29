@@ -7,10 +7,10 @@
 .tc-mt-izleyici { display: grid; gap: var(--b-3); min-inline-size: 0; padding: var(--b-4); }
 .tc-mt-kutu { position: relative; min-inline-size: 0; }
 .tc-mt-ust-yazi { position: absolute; inset-block-start: var(--b-2); inset-inline: var(--b-3); pointer-events: none; font-size: var(--yazi-s); color: var(--ink); }
-.tc-mt-alt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-montaj-alt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 /* Terminal dokunma ölçüsü (Arayüz K1). */
-.tc-mt-alt button { min-block-size: var(--dokunma-ana); }
-.tc-mt-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-montaj-alt button { min-block-size: var(--dokunma-ana); }
+.tc-montaj-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-mt-ipucu { display: flex; align-items: center; gap: var(--b-1); }
 
 @media (min-width: 1024px) {
