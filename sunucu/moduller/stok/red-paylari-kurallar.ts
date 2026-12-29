@@ -18,6 +18,8 @@ export const LOT_REDDI = 'Lot reddi';
 export const LOT_REDDI_KALKTI = 'Lot reddi kalktı';
 // Kırmızı malzemeden sayılan parça kırmızı girer; kararı bekleniyorsa sayımın hareketi sonunda bunu söyler.
 export const KARARINI_BEKLER = ' · kararını bekler';
+// Kırmızı parçaya verilen şartlı kabul (5574): parça kırmızı kalır, uygunsuzluk kapanınca şartlı olur. Kararın hareketi sonunda bunu söyler.
+export const SARTLI_KABUL_EDILDI = ' · şartlı kabul edildi';
 // Uygunsuzluk sürerken verilen karar parçayı uygunsuzluktan çeker, serbest kalanı geri verir. Bu iki hareket uygunsuzluğun ayırması ya da bırakması
 // değildir.
 export const KARAR_ICIN_ALINDI = `${KALITE_KARARI} için uygunsuzluktan alındı`;
@@ -172,6 +174,7 @@ export function redHesabi(
   const sayilinca = (h: RedHareketi, nereye: RedYeri) => (p: Pay): Partial<Pay> => {
     if (!uygunsuz(p) || p.statuId === nereye.statuId) return {};
     if (!h.geriCevirme && h.aciklama?.endsWith(KARARINI_BEKLER) === true) return { onceki: 'karar_bekliyor', uretimEmriId: h.uretimEmriId };
+    if (p.onceki === 'serbest' && !h.geriCevirme && h.aciklama?.endsWith(SARTLI_KABUL_EDILDI) === true) return { onceki: 'sartli' };
     if (p.onceki !== 'karar_bekliyor') return {};
     return nereye.statuId === null ? { onceki: 'serbest' } : { uretimEmriId: p.uretimEmriId ?? h.uretimEmriId };
   };

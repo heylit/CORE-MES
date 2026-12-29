@@ -2,7 +2,7 @@
 // kabul edilen sağlam parça kırmızı kalmaz, hurdaya ya da başka nedenle ayrılan serbest kalmaz. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
+import { hataliKarariVer, isEmriKaynagiYaz } from '../uretim-emirleri/disari.ts';
 import { istasyonLotKarari, yenidenKabulDurumu, yenidenSunulanLotuKabulEt } from './disari.ts';
 import type { EtkilenenSecim, EtkilenenSoru } from './etkilenen-cevap-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
@@ -11,9 +11,9 @@ import { BIRAK, type SoyIsi, soyOrtami } from './uygunsuzluk-soy-ortak.test.ts';
 const KARARLAR = { K: 'kabul', S: 'sartli_kabul', W: 'rework', R: 'red' } as const;
 interface Adim { o: string; oldu: boolean; once: number; sonra: number; acik: number }
 type Izleyici = (a: Adim) => void;
-interface Sonuc { serbest: number; sartli: number; red: number; uyarilar: string[]; kabuller: (number | string)[]; lotlar: string; stoksuz: boolean }
+interface Sonuc { serbest: number; sartli: number; red: number; uyarilar: string[]; kabuller: (number | string)[]; lotlar: string; urun: string; stoksuz: boolean }
 
-describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, () => {
+describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () => {
   const t = soyOrtami('stok_ayiklanan_lot_reddi');
   let no = 0;
   const kirmizidan = (adet: number) => (s: EtkilenenSoru): EtkilenenSecim => {
@@ -28,8 +28,8 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
   };
   // İşin OP 10'da sayılmış 8 parçası. Adımlar: R4 ret; K4 kabul, K4:1 yalnız ikinci reddin kabulü; Y4 kabul edilmiş lotun yeniden
   // kabulü (5572: önce kalkacak sayılır; açık uygunsuzluk tutuyorsa "tutuyor", kalkacak yoksa "yok" yazılır, kabul yapılmaz); H3 hatalı ayır, dK3 sıradaki hatalının kararı (K kabul,
-  // S şartlı, W rework, R red); N2 ayır ve "Hurda" ile kapat, S2 reddedilenden say ve "Hurda" ile kapat, A2 açık kayıt (AR2 reddedilenden), aK "Kullan" ile
-  // kapat; T4 lotun bu adımda sağlam sayılanı; X2 son sayımın sarf ettiği kırmızı yan malzeme; M3 işi böl, mR3, mK3, mY3 kolun lotunun kararı; B2 başka nedenle kırmızı; C2 kırmızıdan stok çıkışı, E3 hatalı lotundan; L3 lottan elle lot ayır.
+  // S şartlı, W rework, R red); N2 ayır ve "Hurda" ile kapat, S2 reddedilenden say ve "Hurda" ile kapat, A2 açık kayıt (AR2 reddedilenden), aK "Kullan", aH "Hurda" ile
+  // kapat; T4 lotun bu adımda sağlam sayılanı; X2 son sayımın sarf ettiği kırmızı yan malzeme; M3 işi böl, mH3 koldan hatalı ayır, mR3, mK3, mY3 kolun lotunun kararı; B2 başka nedenle kırmızı; C2 kırmızıdan stok çıkışı, E3 hatalı lotundan; L3 lottan elle lot ayır; U3 son adımda say (U-1 azalt).
   const kos = async (lotlu: boolean, dizi: string, izle?: Izleyici, sonAdim = false): Promise<Sonuc> => {
     const x: SoyIsi = await t.kur(lotlu, { a: 8, sayilan: 8, b: 0 }), y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(x.a.id, 20), redler: string[] = [], kolRed: string[] = [], hatalilar: number[] = [];
     if (sonAdim) await t.o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [x.a.id]);
@@ -37,7 +37,7 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
     const aciklar: { k: string; g: { lot: string; miktar: number }; surum: number }[] = [], uyarilar: string[] = [], kabuller: (number | string)[] = [];
     const satirlar = () => t.o().vt.sorgu<{ parti: number; lot: string; k: string; m: number }>(
       `SELECT b.parti_id::int AS parti, p.lot_no AS lot, b.kalite_durumu AS k, b.miktar::float AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
-        WHERE (b.malzeme_id = $1 AND b.statu_id IS NOT NULL OR b.malzeme_id <> $1 AND p.uretim_emri_id = $2) AND b.miktar > 0 ORDER BY 1, 3, b.statu_id`, [x.hm, x.a.id]);
+        WHERE (b.malzeme_id = $1 AND b.statu_id IS NOT NULL OR $3 AND b.malzeme_id <> $1 AND p.uretim_emri_id = $2) AND b.miktar > 0 ORDER BY 1, 3, b.statu_id`, [x.hm, x.a.id, sonAdim]);
     const buyuk = async (kalite: string, hatalinin?: boolean): Promise<number> => (await satirlar()).filter((s) => s.k === kalite && (hatalinin === undefined || /-H\d*$/.test(s.lot) === hatalinin)).sort((a, b) => b.m - a.m)[0]!.parti;
     let basladi = false;
     // Ürüne dönmüş parçanın kaydı ürünün lotuna açılır.
@@ -46,12 +46,12 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
       if (mrb === null) aciklar.push({ k, g, surum }); else await t.kapandi(k, g, surum, mrb);
     };
     // Payı tek satıra sığmayan hatalı parça stoksuz doğar; kararı stoğa dokunmaz.
-    let stoksuz = false, kol: typeof lotun | null = null;
+    let sonda = false, stoksuz = false, kol: typeof lotun | null = null;
     const adet = async (k: string): Promise<number> => (await satirlar()).filter((s) => s.k === k).reduce((a, s) => a + s.m, 0);
     const bosta = async (): Promise<number> => await adet('serbest') + await adet('sartli');
     const adim = async (o: string): Promise<void> => {
       const n = Number(/^[a-zA-Z]+(\d*)/.exec(o)![1]), kolun = /^m[RKY]/.test(o), is = kolun ? kol! : lotun, kararlar = kolun ? kolRed : redler, ne = kolun ? o.slice(1) : o;
-      if (o === 'aK') { const a = aciklar.shift()!; await t.kapandi(a.k, a.g, a.surum, BIRAK); }
+      if (o === 'aK' || o === 'aH') { const a = aciklar.shift()!; await t.kapandi(a.k, a.g, a.surum, o === 'aK' ? BIRAK : 'Hurda'); }
       else if (o.startsWith('T')) { if (!basladi) await t.adimaBasla(x.a, 20); basladi = true; await t.adimaSay(x.a, 20, n); }
       else if (o.startsWith('X')) {
         await t.o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
@@ -63,6 +63,12 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
       else if (o.startsWith('M')) {
         const c = await t.olur(t.istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(x.a.id)}/bol`, { adimSira: 2, adet: n, surum: await t.ekle('SELECT surum AS id FROM uretim_emri WHERE id = $1', [x.a.id]), birlesmeOpNo: 30 }));
         kol = { ...lotun, uretimEmriId: c.altEmirId, isEmriId: await t.isEmriNo(c.altEmirId, 20) };
+      } else if (o.startsWith('mH')) {
+        const { uretimEmriId: id, isEmriId: kolAdimi } = kol!, makine = await t.makineEkle(x.a.ist.id);
+        await t.o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = COALESCE(baslama, now()), bitis = now(), saglam_adet = 8 WHERE uretim_emri_id = $1 AND op_no = 10", [x.a.id]);
+        await t.tx((db) => isEmriKaynagiYaz(db, y, kolAdimi, { tur: 'makine', id: makine }));
+        await t.adimaBasla({ ...x.a, id }, 20);
+        hatalilar.push((await t.olur(t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: Number(o.slice(2)), isEmriId: kolAdimi }))).kayitId);
       } else if (o.startsWith('d')) {
         const s = await t.tx((db) => hataliKarariVer(db, y, hatalilar.shift()!, { karar: KARARLAR[o[1] as keyof typeof KARARLAR], not: 'ORN not', ncrKimlik: null }));
         if (s.uyari !== null) uyarilar.push(s.uyari);
@@ -96,6 +102,13 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
         await t.tx((db) => kaliteDegistir(db, y.id, { malzemeId: x.hm, konumId: x.a.ist.konum, partiId, statuId, kaynak: 'serbest', hedef: 'red', miktar: BigInt(n) * 1000n, uretimEmriId: null, aciklama: 'ORN' }));
       } else if (o.startsWith('C') || o.startsWith('E')) {
         await t.olur(t.istek('yonetici', 'POST', '/stok/cikis', { cikisNedeni: 'fire', aciklama: 'ORN', malzemeId: x.hm, konumId: x.a.ist.konum, partiId: await buyuk('red', o.startsWith('E') && lotlu ? true : undefined), statuId, kaliteDurumu: 'red', miktar: String(n) }));
+      } else if (o.startsWith('U')) {
+        if (!sonda) {
+          await t.o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 30', [x.a.id, await t.makineEkle(t.yer.freze.id)]);
+          await t.adimaBasla(x.a, 30);
+        }
+        sonda = true;
+        await t.adimaSay(x.a, 30, Number(o.slice(1)));
       } else if (o.startsWith('L')) await t.lotuBol(await t.lot((await satirlar()).sort((a, b) => b.m - a.m)[0]!.parti), n);
       else assert.fail(o);
     };
@@ -109,7 +122,11 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
     if (izle !== undefined) while (hatalilar.length > 0) { await adim('dK'); }
     if (izle !== undefined) await adim('K8');
     const son = await satirlar(), topla = (k: string): number => son.filter((s) => s.k === k).reduce((a, s) => a + s.m, 0);
-    return { serbest: topla('serbest'), sartli: topla('sartli'), red: topla('red') + topla('karar_bekliyor'), uyarilar, kabuller, stoksuz, lotlar: son.map((s) => `${s.lot} ${s.k} ${String(s.m)}`).join(', ') };
+    const u = await t.o().vt.tek<{ s: string }>(
+      `SELECT concat_ws('/', ${['serbest', 'sartli', 'red'].map((k) => `coalesce(sum(b.miktar) FILTER (WHERE b.kalite_durumu = '${k}'), 0)::float`).join(', ')}) AS s
+         FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
+        WHERE p.uretim_emri_id = $1 AND b.malzeme_id = (SELECT malzeme_no FROM uretim_emri WHERE id = $1)`, [x.a.id]);
+    return { urun: u!.s, serbest: topla('serbest'), sartli: topla('sartli'), red: topla('red') + topla('karar_bekliyor'), uyarilar, kabuller, stoksuz, lotlar: son.map((s) => `${s.lot} ${s.k} ${String(s.m)}`).join(', ') };
   };
   const rastgele = async (adimlar: readonly string[], yalin: boolean, tohum: number): Promise<void> => {
     const iz: Adim[] = [], hatalilar: number[] = [], sayi = new Map<string, number>();
@@ -128,9 +145,10 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
     else assert.ok(bosta <= 8 - say('N') - say('B') - (say('N') + say('B') === 0 ? say('S') : 0), ad);
   };
   // Beklenen: serbest/şartlı/kırmızı, kabullerin bıraktığı; uyarı varsa parçası. Kapalı ayarın eski kusuru olan dizide yalnız açık ayar denenir.
-  const olcul = async (lotlu: boolean, [dizi, beklenen, uyari]: readonly [string, string, RegExp?], sonAdim = false): Promise<void> => {
+  const olcul = async (lotlu: boolean, [dizi, beklenen, uyari]: readonly [string, string, RegExp?], { sonAdim, urun }: { sonAdim?: boolean; urun?: string } = {}): Promise<void> => {
     const r = await kos(lotlu, dizi, undefined, sonAdim), ad = `${lotlu ? 'açık' : 'kapalı'} ${dizi}: ${r.lotlar} ${r.uyarilar.join(' ')}`;
     assert.equal(`${[r.serbest, r.sartli, r.red].join('/')} ${r.kabuller.join(',')}`.trim(), beklenen, ad);
+    if (urun !== undefined) assert.equal(r.urun, urun, ad);
     const kirmizili = r.uyarilar.filter((u) => /red/.test(u)).join(' ');
     if (uyari === undefined) assert.equal(kirmizili, '', ad); else assert.match(kirmizili, uyari, ad);
   };
@@ -179,12 +197,12 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
     ['R8 AR3 K8 T8 S2 aK Y8', '6/0/2 0,6', HURDA], ['R8 T8 AR3 Y8 aK Y8', '8/0/0 tutuyor,8'],
   ];
   for (const [ad, sonAdim] of [['sonraki operasyona', false], ['son adımda ürüne', true]] as const) for (const lotlu of [true, false]) test(`kabulden sonra sayılan parça ${ad} kırmızı geçse de yeniden kabul edilir (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
-    for (const d of SAYILAN) await olcul(lotlu, d, sonAdim);
+    for (const d of SAYILAN) await olcul(lotlu, d, { sonAdim });
   });
   // Yan malzemenin kırmızısı elle yazılır: ortamın son adımı yan malzeme sarf etmez.
   test('kırmızı yan malzemeyle yapılmış ürün kadarı yeniden kabulle kalkmaz (iki ayar)', async () => {
     await t.kur(true, { a: 8, sayilan: 8, b: 0 });
-    for (const lotlu of [true, false]) await olcul(lotlu, ['R8 AR3 K8 T8 X2 aK Y8', '6/0/2 0,6', BASKA], true);
+    for (const lotlu of [true, false]) await olcul(lotlu, ['R8 AR3 K8 T8 X2 aK Y8', '6/0/2 0,6', BASKA], { sonAdim: true });
   });
   test('bölünmüş işte yeniden kabul öteki lotun reddettiği parçayı bırakmaz (iki ayar)', async () => {
     for (const lotlu of [true, false]) for (const d of [
@@ -192,6 +210,27 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 540_000 }, ()
       ['M3 R5 mR3 K5 R5 K5 Y5', '5/0/3 5,5,yok'],
       ['M3 mR3 R5 mK3 mR3 AR8 mK3 aK mY3', '3/0/5 3,0,3', ACIK],
     ] as const) await olcul(lotlu, d);
+  });
+  // 5574: uygunsuzluk karardan önce açıldıysa kapalı ayarda parça kırmızıdan kırmızıya sayılır; şartlı kararı kapanışta korunur.
+  const SARTLI: Record<string, readonly (readonly [string, string, RegExp?])[]> = {
+    'şartlı kabul açık uygunsuzlukta kaybolmaz': [
+      ['H3 dS3 A5 aK', '5/3/0'], ['H3 A5 dS3 aK', '5/3/0'], ['H3 A3 dS3 aK', '5/3/0'], ['H3 A5 dK3 aK', '8/0/0'], ['H3 A5 dW3 aK', '8/0/0'], ['H3 H2 A3 dS3 dK2 aK', '5/3/0'], ['H3 H2 A3 dK3 dS2 aK', '6/2/0'],
+      ['H3 A5 dS3 aH', '0/3/5'], ['H3 A5 dS3 aK A2 aK', '5/3/0'], ['H3 A5 R5 dS3 aK K5', '5/3/0 5'],
+    ],
+  };
+  test('lot numarası değişmeyen ayarda kayıt ayrılan parçayı da tutar: yalnız şartlı kabul edilen adet şartlı döner, ürüne de geçer', async () => {
+    for (const [dizi, beklenen, urun, uyari] of [
+      ['H3 A8 dS3 aK', '5/3/0', '0/0/0'], ['H3 A8 dS3 aH', '0/0/8', '0/0/0'], ['H3 A8 dK3 aK', '8/0/0', '0/0/0'], ['H3 A8 dW3 aK', '8/0/0', '0/0/0'],
+      ['H3 H2 A8 dS3 dK2 aK', '5/3/0', '0/0/0'], ['H3 H2 A8 dK3 dS2 aK', '6/2/0', '0/0/0'], ['H3 A6 dS3 aK', '5/3/0', '0/0/0'],
+      ['H3 A8 dS3 U3 aK', '5/0/0', '0/3/0'], ['H3 A8 dS3 U2 aK', '5/1/0', '0/2/0'], ['H3 A8 dS3 U3 U-1 aK', '5/1/0', '0/2/0'], ['H3 A8 dS3 aK U3', '5/0/0', '0/3/0'], ['H3 A8 dK3 U3 aK', '5/0/0', '3/0/0'],
+      ['H3 A5 A2 dS3 aK aK', '5/3/0', '0/0/0'],
+      ['R8 H3 AR8 dS3 aK', '0/0/8', '0/0/0', ACIK], ['R8 H3 AR8 dS3 aK K5', '5/0/3 5', '0/0/0', ACIK],
+    ] as readonly (readonly [string, string, string, RegExp?])[]) await olcul(false, [dizi, beklenen, uyari], { urun });
+    // Kolda ayrılan parça; açık ayarda uygunsuzluğa sayılan ham maddenin uyarısı da gelir.
+    for (const lotlu of [true, false]) await olcul(lotlu, lotlu ? ['M3 A5 mH2 dS2 aK', '6/2/0', /dışında bir nedenle red/] : ['M3 A5 mH2 dS2 aK', '6/2/0']);
+  });
+  for (const [ad, diziler] of Object.entries(SARTLI)) for (const lotlu of [true, false]) test(`${ad} (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    for (const d of diziler) await olcul(lotlu, d);
   });
   // Yalnız açık ayar: kapalıda uyuşmazlık yaratan eski kusur (R4 H3 R5 K5 dK3) bu işin dışındadır. Kurulamayan adım atlanır.
   test('rastgele dizilerde kabul ve karar istenenden çok parça bırakmaz, sonunda yalnız sağlam parça serbesttir', async () => {
