@@ -247,11 +247,13 @@ const TANI_GECTI: Partial<Record<KontrolYuvasi, readonly KontrolYuvasi[]>> = {
   yetki: ['kaynak'], takvim: ['kaynak'], kisi: ['kaynak'], malzeme: ['kaynak'], ufuk: ['kaynak', 'takvim', 'kisi', 'malzeme'],
 };
 export const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım emrin rotasında yok.');
-export function emirAdimKontrolleri(n: YerlesmemeNedeni, a: { rotadaVar: boolean; sureVar: boolean; istasyon: PlanlanamamaHedefi | null }) {
+export function emirAdimKontrolleri(n: YerlesmemeNedeni, a: { rotadaVar: boolean; sureVar: boolean; istasyon: PlanlanamamaHedefi | null; istasyonGorunur?: boolean }) {
   const e = yuvasi(n.kod);
   return kontrolleriKur(EMIR_YUVALARI, (y) => {
     if (y === e) return { durum: 'eksik', neden: n };
     if (y === 'rota') return a.rotadaVar ? { durum: 'tamam' } : { durum: 'eksik', neden: ROTADA_YOK };
+    // Boş süre istasyonu adıyla söyler; istasyon kullanıcıya kapalıysa ne adı ne eksiği yazılır.
+    if (y === 'sure' && !a.sureVar && a.istasyonGorunur === false) return { durum: 'olculemedi' };
     if (y === 'sure') return a.sureVar ? { durum: 'tamam' } : { durum: 'eksik', neden: sureBos(a.istasyon) };
     return e !== null && TANI_GECTI[e]?.includes(y) ? { durum: 'tamam' } : { durum: 'olculemedi' };
   }, e === null ? n : null);

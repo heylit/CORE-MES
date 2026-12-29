@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { CanliyaAlOnizlemesiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { CanliyaAlOnizlemesiCevabi, MotorYerlesimiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { CalismaGonderCevabi, DegerlendirmeDurumuCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { AdimGirdisi } from '#paylasilan/sozlesme/rota.ts';
 import { PLANLAMA_ANAHTARI, planMotoruCozucusu, sunucuPlanCozucusu } from './disari.ts';
@@ -94,6 +94,36 @@ describe('canlıya alma yazılmayan işleri kökleriyle söyler (5525)', { timeo
       ]);
     }
     await kapat(kurulan.flatMap((h) => [h.ust.emirId, h.parti.altEmirId]));
+  });
+
+  test('K12: kaynağı seçilmiş ama kullanılamayan ek adım başka tezgâha kaydırılmaz, ardılıyla bekler; kaynağı seçilmemiş olan yerleşir', async () => {
+    const { makineA, makineB, istasyonA, merkezId, operatorId } = durum();
+    const pasifMakine = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: 'YZ-P2', ad: 'Pasif tezgâh 2', istasyonId: istasyonA })).id;
+    await sahip().sorgu('UPDATE makine SET aktif = false WHERE id = $1', [pasifMakine]);
+    const pasifKisi = (await sahip().tek<{ id: number }>("INSERT INTO kisi (ad, aktif) VALUES ('Pasif çalışan', false) RETURNING id"))!.id;
+    const birim_sure_dk = 2, YETKI = 'Adımın kaynakları görebildiğiniz kaynaklar dışında.';
+    // neden: herkesin gördüğü, kisitli: iş merkezi kısıtlı kullanıcının gördüğü; null yerleşir.
+    const haller = [
+      { rework: { istasyon_id: istasyonA, birim_sure_dk, makine_id: pasifMakine }, neden: 'Pasif tezgâh 2 makinesi kullanımda değil.', kisitli: 'Pasif tezgâh 2 makinesi kullanımda değil.' },
+      { rework: { istasyon_id: istasyonA, birim_sure_dk, kisi_id: pasifKisi }, neden: 'Pasif çalışan kullanımda değil.', kisitli: YETKI },
+      { rework: { istasyon_id: istasyonA, birim_sure_dk, kisi_id: operatorId }, neden: null, kisitli: YETKI },
+      { rework: { istasyon_id: istasyonA, birim_sure_dk }, neden: null, kisitli: null },
+    ];
+    const isler: { rework: number; tekrar: number }[] = [], emirler: number[] = [];
+    for (const h of haller) {
+      const [op10] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) }), yeniAdim({ kaynak: makine(makineB) }), yeniAdim({ kaynak: makine(makineA) })], 10) as [number];
+      const parti = await partiAc(op10, h.rework);
+      isler.push(parti); emirler.push((await kimlik(op10)).emirId, parti.altEmirId);
+    }
+    const oku = async (cerez: string) => {
+      const m = await tamam<MotorYerlesimiCevabi>(cerez, 'GET', '/plan/motor-yerlesimi'), yerli = (id: number) => m.yerlesimler.some((y) => y.isEmriId === id);
+      return isler.map((i) => { const n = m.yerlesmeyen.find((y) => y.isEmriId === i.rework)?.neden ?? null; assert.equal(yerli(i.rework), n === null); assert.equal(yerli(i.tekrar), n === null); return n; });
+    };
+    assert.deepEqual(await oku(c.planlama), haller.map((h) => h.neden));
+    const kisi = (await sahip().tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Deneme planlama2'"))!.id;
+    await sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisi, merkezId]);
+    try { assert.deepEqual(await oku(c.planlama2), haller.map((h) => h.kisitli)); } finally { await sahip().sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [kisi]); }
+    await kapat(emirler);
   });
 
   test('K19, K24: zincirin ortasındaki kendi nedeni olan adım yeni köktür; emirde karşılığı kalmayan iş bir kez, is-emri-yok ile gelir', async () => {
