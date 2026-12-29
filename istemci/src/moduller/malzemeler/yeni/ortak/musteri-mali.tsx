@@ -6,7 +6,7 @@ import type { KartKaydi, KatalogKarti } from '../tipler.ts';
 import { useMalzemeMusterileri } from '../veri.ts';
 
 export const SAHIBI_YOK = 'Sahibi yazılmamış';
-export const ORTAK_KULLANIM = 'Kartta kendi malımız da var: bütün miktar bizim sayılır, her işe verilir.';
+export const ORTAK_KULLANIM = 'Kartta kendi malımız da var: kimin olduğu mal kabulde sorulur, müşterinin lotu yalnız onun işine verilir.';
 export const MUSTERI_MALI_ETKISI = 'Bütün miktar bu müşterinindir: satın alınmaz, maliyette sıfırdır, stok değerine ve Logo fişine girmez, başka müşterinin işine verilmez.';
 
 export const kartinSahibi = (x: Pick<KartKaydi, 'g'>): number | null => {
