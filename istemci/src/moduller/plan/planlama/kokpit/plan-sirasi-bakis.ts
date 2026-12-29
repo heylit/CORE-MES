@@ -1,5 +1,5 @@
 import { fasonMu, type EmirDurumu, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
-import { acikSaat, YUK_SAATI, type IsSatiri, type KarmaSatiri } from './is-gorunumu.ts';
+import { acikSaat, YUK_SAATI, type IsSatiri } from './is-gorunumu.ts';
 import { suAn, type SuAn } from './tablo.ts';
 import type { SiraliKart, SiraSatiri } from './plan-sirasi.ts';
 
@@ -225,8 +225,17 @@ export function grupSayimi(l: readonly Istasyon[], isli = true): string {
 // Menüdeki istasyon sayısı: tezgâh grubu; grubu olmayan tezgâh ve her fasoncu kendi başına.
 export const grupSayisi = (l: KokpitModeli['tezgahlar']): number => new Set(l.map((t) => t.grup ?? t.id)).size;
 
-// Gantt satırları: aynı kuyruklar zaman çizelgesinde.
-export const kuyrukSatirlari = (l: readonly Istasyon[]): KarmaSatiri[] => l.map((s) => ({
-  anahtar: s.anahtar, baslik: s.ad, alt: s.alt, isler: s.isler, ...(s.kaynak?.suan ? { suan: s.kaynak.suan } : {}), yuk: s.kaynak?.yuk ?? null, yukToplam: s.kaynak?.yukToplam === true,
-  birakilir: s.kaynak?.tezgah != null, grup: s.kaynak?.grupAdi ?? null, ...(s.kaynak?.tezgah ? { tezgah: s.kaynak.tezgah } : {}),
-}));
+// Gantt satırları: aynı kuyruklar tahtada. otekiler: kişinin öteki istasyonlarındaki el tezgâhları. uyarilar iş kimliğiyledir.
+export interface KaynakSatiri { ad: string; alt: string; kisi: boolean; otekiler: readonly string[]; not: string | null }
+export interface KaynakGorunumu { sira: readonly string[]; satirlar: ReadonlyMap<string, KaynakSatiri>; uyarilar: ReadonlyMap<string, string> }
+export function kaynakGorunumu(l: readonly Istasyon[]): KaynakGorunumu {
+  const kisinin = new Map<string, string[]>();
+  for (const { kaynak: k } of l) { const id = k?.tezgah ? elKisisi(k.tezgah) : null; if (id !== null) kisinin.set(id, [...(kisinin.get(id) ?? []), k!.tezgah!]); }
+  const satirlar = new Map(l.flatMap((s): [string, KaynakSatiri][] => {
+    const t = s.kaynak?.tezgah;
+    if (t == null) return [];
+    const id = elKisisi(t);
+    return [[t, { ad: s.ad, alt: s.alt ?? '', kisi: id !== null, otekiler: id === null ? [] : kisinin.get(id)!.filter((x) => x !== t), not: id === null && s.kaynak!.not !== null ? `Bakan: ${s.kaynak!.not}` : s.kaynak!.not }]];
+  }));
+  return { sira: [...satirlar.keys()], satirlar, uyarilar: new Map(l.flatMap((s) => s.isler.flatMap((x) => (x.uyari ? [[x.isId, x.uyari] as const] : [])))) };
+}

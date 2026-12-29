@@ -163,26 +163,23 @@ describe('Kokpit Makine ve kişi (4766)', () => {
     bas('Kip', 'Tablo');
     expect(screen.getByRole('table', { name: 'Plan sırası: makine ve kişi' })).toBeTruthy();
     bas('Kip', 'Gantt');
-    expect(screen.getByRole('table', { name: 'Makine ve kişi' })).toBeTruthy();
-    expect(within(screen.getByRole('table', { name: 'Makine ve kişi' })).getByText('Örnek CNC Torna 2')).toBeTruthy();
-    expect(document.querySelector('.tc-pyq-tahta')).toBeNull();
+    // Gantt öteki bakışlarla aynı tahtadır: satırlar makineler ve kişiler.
+    const bolum = within(screen.getByRole('region', { name: 'Makine ve kişi' }));
+    expect(bolum.getByRole('columnheader', { name: 'Makine / kişi' })).toBeTruthy();
+    expect(bolum.getByText('Örnek CNC Torna 2')).toBeTruthy();
+    expect(document.querySelector('.tc-pyq-tahta')).not.toBeNull();
   });
 
-  it('Gantt: planı yazabilen çubuğu taşır, yazamayan yalnız görür', () => {
+  it('Gantt: aramayla eşleşen yoksa nedenini ve temizleme düğmesini yazar', () => {
     cevapla({ kisiler: [] });
-    // Örnek işler açılış penceresinden sonradır; bir hafta ileri bakılır.
-    const gantt = (): void => { bas('Bakış', 'Makine ve kişi'); bas('Kip', 'Gantt'); fireEvent.click(screen.getByRole('button', { name: 'Hafta' })); };
-    const cubuklar = (): boolean[] => [...document.querySelectorAll<HTMLElement>('.tc-pyq-km-cubuk')].map((x) => x.draggable);
     ac();
-    gantt();
-    expect(cubuklar()).toContain(true);
-    expect(screen.getByText(/başka satıra: makinesi ya da kişisi değişir/)).toBeTruthy();
-    cleanup();
-    ac([PLANLAMA_ISLEMI]);
-    gantt();
-    expect(cubuklar().length).toBeGreaterThan(0);
-    expect(cubuklar()).not.toContain(true);
-    expect(screen.getByText(/Planı yalnız yazabilen kişi taşır\./)).toBeTruthy();
+    for (const bakis of ['Makine ve kişi', 'İstasyonlar']) {
+      bas('Bakış', bakis); bas('Kip', 'Gantt');
+      fireEvent.change(screen.getByPlaceholderText('Sipariş, emir, ürün, istasyon'), { target: { value: 'ORN-YOK' } });
+      expect(screen.getByText(/^Arama ya da süzgeçle eşleşen emir yok\./)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Aramayı ve süzgeci temizle' }));
+      expect(screen.queryByText(/eşleşen emir yok/)).toBeNull();
+    }
   });
 
   it('atama okunamazsa görünüm açık kalır, okunamadığı yazar', async () => {

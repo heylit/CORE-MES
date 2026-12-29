@@ -350,6 +350,8 @@
 .tc-pyq-is[data-emir-secili] { box-shadow: inset var(--kayma) 0 0 var(--renk), 0 0 0 var(--cizgi) var(--ink); z-index: 1; }
 .tc-pyq-is[aria-pressed="true"], .tc-pyq-is[data-secili], .tc-pyq-is[data-coklu] { box-shadow: inset var(--kayma) 0 0 var(--renk), 0 0 0 var(--cizgi-kalin) var(--hazard); z-index: 1; }
 .tc-pyq-is[data-tasinan] { opacity: var(--saydam-45); }
+/* Makine ve kişi: kişinin aynı saatte başka işi var ya da iş izinli gününe düşüyor. */
+.tc-pyq-is[data-kisi-uyari] { outline: var(--cizgi-kalin) solid var(--d-risk); outline-offset: calc(var(--cizgi-kalin) * -1); }
 .tc-pyq-is[data-kaydi] { outline: var(--cizgi) dashed var(--hazard); outline-offset: var(--pay-ince); }
 /* 3531: önizlemede yeni bitişi emrin terminini aşan iş. */
 .tc-pyq-is[data-gecikir] { outline-color: var(--stop); }
