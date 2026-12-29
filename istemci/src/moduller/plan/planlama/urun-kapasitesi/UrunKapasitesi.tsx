@@ -156,8 +156,8 @@ function UrunGorunumu({ ham, c, r, aylar, ayar, denemeler, dene }: {
       </section>
       <Denenenler c={ham.c} denemeler={denemeler} dene={dene} />
       <NotListesi l={l} u={ham.u} buAy={c.buAy} yaz={yaz} />
-      <RotaTablosu u={u} r={r} c={c} aylar={aylar} paylas={ayar.paylas} eksik={eksik} yaz={yaz} />
       <Denemeler ham={ham} c={c} r={r} ayar={ayar} denemeler={denemeler} dene={dene} />
+      <RotaTablosu u={u} r={r} c={c} aylar={aylar} paylas={ayar.paylas} eksik={eksik} yaz={yaz} />
       <Egri aylar={c.aylar} talep={talep} karsilanan={r.karsilanan} acik={r.acik} />
       <section className="tc-ykp-bolum" aria-label="Hesabın dayandıkları">
         <h2>Hesabın dayandıkları</h2>
