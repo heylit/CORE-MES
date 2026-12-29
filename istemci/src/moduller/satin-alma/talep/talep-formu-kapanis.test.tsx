@@ -80,6 +80,14 @@ describe('4921 talep formunun kapanışı', () => {
     expect(soru()).toBeNull();
   });
 
+  it('yeni talepte formun kendi Vazgeç düğmesi de sorar', async () => {
+    await ac('Yeni aç');
+    miktarYaz('9');
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(soru()).not.toBeNull();
+    expect(form()).not.toBeNull();
+  });
+
   it('düzenlemede formun kendi Vazgeç düğmesi de sorar', async () => {
     await ac('Düzenle aç');
     miktarYaz('9');

@@ -149,6 +149,24 @@ describe('4088 Yeni talep formu düzeni', () => {
     expect(gonderilen).toHaveLength(0);
   });
 
+  it('yalnız miktarı eksik kalem de özette eksik sayılır; imleç miktara gider', async () => {
+    const gonderilen = kur();
+    serbestDoldur('');
+    await gonderBas();
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
+    expect(document.activeElement).toBe(miktar());
+    expect(gonderilen).toEqual([]);
+  });
+
+  it('gönderim sürerken alanlar kapalıdır; cevap gelince açılır', async () => {
+    kur();
+    serbestDoldur('3');
+    await gonderBas();
+    expect(document.querySelector('.tc-ozf-ana')!.hasAttribute('inert')).toBe(true);
+    await screen.findByText('ORN sunucu reddetti.');
+    await waitFor(() => { expect(document.querySelector('.tc-ozf-ana')!.hasAttribute('inert')).toBe(false); });
+  });
+
   it('eksik düzelince kutunun hatası kalkar; kalem tamamlanınca özetteki eksik de düşer', async () => {
     kur();
     await gonderBas();

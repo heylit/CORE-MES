@@ -13,6 +13,8 @@ test.describe('4088 Yeni talep formu', () => {
     if (genislik < 768) await page.evaluate(() => { document.documentElement.style.zoom = '1.3'; });
     const gonder = page.getByRole('button', { name: 'Talebi gönder' });
     await expect(gonder).toBeVisible({ timeout: 15_000 });
+    // Kategoriler gelmeden basılırsa odak ilk düğmede değil kategori alanının kendisinde kalır.
+    await expect(page.getByRole('button', { name: 'URT · Üretim' })).toBeVisible({ timeout: 15_000 });
     await gonder.click();
     const cubuk = page.getByRole('complementary', { name: 'Özet' });
     await expect(cubuk.getByText('Gönderilmedi: kategori, proje, kalemler')).toBeInViewport({ ratio: 1 });
