@@ -47,6 +47,7 @@ export const KIMIN_MALZEMESI_SECIN = (kod: string): string => `${kod} hem bizim 
 export const SAHIP_YALNIZ_DIGER = 'Kimin malzemesi olduğu yalnız "Diğer" girişinde seçilir.';
 export const KART_MUSTERI_MALZEMESI_DEGIL = (kod: string): string => `${kod}: kartında "Müşteri malzemesi" seçili değil. Kartı düzeltin ya da bizim malzemeyi ayrı belgeyle girin.`;
 export const KART_BASKA_SAHIPLI = (kod: string): string => `${kod}: kartında başka müşteri yazılı. Müşteriyi düzeltin ya da ayrı belgeyle girin.`;
+export const BELGEDE_FARKLI_SAHIP = 'Belgedeki lotların sahipleri farklı; tek belgeyle düzeltilemez. Belgeyi iptal edip her sahibin malını ayrı belgeyle girin.';
 export const LOT_SAHIBI_GIRISE_UYMAZ = (lotNo: string): string => `${lotNo} lotunun sahibi bu girişinkinden farklı; yeni lotla girin.`;
 // Kendiliğinden öneri: sahipsiz lot bizimdir. musteri: işin tek müşterisi; iş belli değilse null, müşterinin lotu önerilmez. İki müşterinin
 // malından yapılmış parça hiçbir işe kendiliğinden önerilmez.

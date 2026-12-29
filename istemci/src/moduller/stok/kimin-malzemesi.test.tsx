@@ -44,7 +44,7 @@ describe('5459 kimin malzemesi: okutarak kabul', () => {
   it('kartta yazılı müşteri işaretli gelir ve öyle yazılır; "Bizim" seçilince sahipsiz gider', async () => {
     const istekler = hizli([soru(901, A)]);
     await waitFor(() => expect(radyo('ORN Müşteri A').checked).toBe(true));
-    expect(screen.getByText('Kartta böyle yazıyor')).toBeTruthy();
+    expect(screen.getByText('Kartta yazılı müşteri işaretli geldi')).toBeTruthy();
     miktarYaz();
     fireEvent.click(teslimAl());
     await waitFor(() => expect(gidenler(istekler)).toMatchObject([{ tur: 'diger', sahipFirmaId: 71 }]));
@@ -52,7 +52,7 @@ describe('5459 kimin malzemesi: okutarak kabul', () => {
     const bizim = hizli([soru(901, A)]);
     await waitFor(() => expect(radyo('ORN Müşteri A').checked).toBe(true));
     fireEvent.click(radyo('Bizim'));
-    expect(screen.queryByText('Kartta böyle yazıyor')).toBeNull();
+    expect(screen.queryByText('Kartta yazılı müşteri işaretli geldi')).toBeNull();
     miktarYaz();
     fireEvent.click(teslimAl());
     await waitFor(() => expect(gidenler(bizim)).toMatchObject([{ sahipFirmaId: null }]));
