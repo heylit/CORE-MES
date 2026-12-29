@@ -102,6 +102,9 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       await ac(tanim.yol);
       const depo = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
       await yerlesti?.(page);
+      // Saat durur, yalnız sarınca ilerler. Akarken sarılırsa sayfanın ve örnek ekranın saatleri ayrışır: yavaş makinede basılı tutma, ekranın
+      // saatinde süresi dolmadan bitiyordu. Gösterim açılmadan durdurulur, sonradan açılan çerçeve de duran saatle başlar.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       await yardimdanAc(page, /Baştan sona/, tanim.baslik);
       const once = await depo();
       ag.sifirla();
@@ -113,14 +116,13 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       const cevapsizlar = new Set<string>();
       await expect(async () => {
         for (let n = 0; n < 4; n += 1) {
-          // Sayfanın ve örnek ekranın saatleri ayrı sarılır, bir adım kadar ayrışır: basılı tutma, ekranın saatinde süresi dolmadan bitmesin.
-          await page.clock.runFor(await page.locator('.tc-gst-imlec[data-tut]').count() > 0 ? 50 : 250);
+          await page.clock.runFor(250);
           // Pencere açılır ya da içi dolarken düğme kayar, balon sonraki karede ona uyar. Saat elle sarıldığından kare de yalnız sarınca gelir:
-          // ekran çizimini bitirsin diye arada gerçek süre de verilir. Kusur bunca kareden sonra da duruyorsa sayılır.
+          // ekran çizimini bitirsin diye arada gerçek süre de verilir. Kusur gösterimin saatiyle 0,6 sn sonra da duruyorsa sayılır.
           let kusur = await balonKusuru(page);
           for (let kare = 0; kusur !== null && kare < 8; kare += 1) {
             await page.waitForTimeout(25);
-            await page.clock.runFor(40);
+            await page.clock.runFor(80);
             kusur = await balonKusuru(page);
           }
           if (kusur !== null) kusurlar.add(kusur);

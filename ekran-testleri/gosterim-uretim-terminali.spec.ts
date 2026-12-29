@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { gosterimler } from '../istemci/src/moduller/arkon/izle.ts';
-import { ADRES, expect, test } from './ortak.ts';
+import { ADRES, expect, okuyucuYaz, test } from './ortak.ts';
 import { sahteTerminal } from './sahte-terminal.ts';
 import { gosterimTestleri, oynatici as gosterimOynaticisi, yardimdanAc } from './gosterim-testleri.ts';
 
@@ -106,7 +106,7 @@ test('okuyucunun yazdığı kod gösterim açıkken alttaki terminale işlenmez'
   await sahteTerminal(page);
   await ac('/uretim-terminali');
   await expect(page.locator('.tc-ie-hal b')).toHaveText('Çalışıyor');
-  const okut = async () => { await page.keyboard.type('RP:999999'); await page.keyboard.press('Enter'); };
+  const okut = () => okuyucuYaz(page, 'RP:999999');
   const sonuc = page.locator('.tc-ay1-yuzen-kart').filter({ hasText: OKUTMA_SONUCU });
   await yardimdanAc(page, /Baştan sona/);
   await expect(oynatici(page)).toBeVisible();

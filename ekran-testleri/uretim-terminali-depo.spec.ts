@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { binenYazilar, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { binenYazilar, expect, okuyucuYaz, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // Depo istasyonunun terminali: Mal kabul ve Yükle ortak iş ekranının düzenindedir. Liste ve kayıt uçları tarayıcıda uydurulur (ORN- sentetik),
 // sunucuya kayıt gitmez. Görüntü TMIV2_EKRAN_GORUNTU klasörüne yazılır.
@@ -264,8 +264,7 @@ test('el okuyucusunun Enter\'ı odaktaki büyük tuşu çalıştırmaz; okunamay
   await bas(tus(page, 'Yüklemeyi başlat'));
   await acik(tus(page, 'Yüklendi +1'));
   await buyukTus(page).focus();
-  await page.keyboard.type('ORN-BASKA', { delay: 5 });
-  await page.keyboard.press('Enter');
+  await okuyucuYaz(page, 'ORN-BASKA');
   await page.waitForTimeout(400);
   expect(sahte.yazilan).toEqual([]);
   await expect(page.getByRole('dialog', { name: 'Çıkış onayı' })).toHaveCount(0);

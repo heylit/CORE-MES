@@ -255,3 +255,16 @@ export async function ustCubukCakisanlar(page: Page): Promise<string[]> {
 export async function panelKapali(page: Page): Promise<void> {
   await page.addInitScript(() => { localStorage.setItem('arkon:yanPanel', 'false'); });
 }
+
+// El okuyucusu: tuşlar 5 ms arayla. Terminal okuyucuyu insandan tuşların zaman damgasıyla ayırır (arası 60 ms'den kısa); page.keyboard her tuşta
+// tarayıcının cevabını bekler, yavaş makinede arası açılıp insan yazısı sayılırdı. Damga bu yüzden elle verilir.
+export async function okuyucuYaz(page: Page, kod: string): Promise<void> {
+  const oturum = await page.context().newCDPSession(page);
+  const bas = Date.now() / 1000;
+  for (const [n, key] of [...kod, 'Enter'].entries()) {
+    const tus = { key, timestamp: bas + n * 0.005, ...(key === 'Enter' ? { code: 'Enter', windowsVirtualKeyCode: 13 } : {}) };
+    await oturum.send('Input.dispatchKeyEvent', { type: 'keyDown', text: key === 'Enter' ? '\r' : key, ...tus });
+    await oturum.send('Input.dispatchKeyEvent', { type: 'keyUp', ...tus });
+  }
+  await oturum.detach();
+}
