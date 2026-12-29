@@ -80,10 +80,12 @@ export default async function* raporcu(olaylar: AsyncIterable<Olay>): AsyncGener
   };
   const [kayit, anahtar, taban, baslangic] = [deger('kayit'), deger('anahtar'), deger('taban'), deger('baslangic')];
   const ebeveyn = process.ppid;
+  const son = Number(new URL(import.meta.url).searchParams.get('son') ?? Infinity);
   yield* araRaporu(
     olaylar,
     (biten) => appendFileSync(kayit, araMetni({ anahtar, taban, baslangic, zaman: new Date().toISOString(), ...biten })),
-    () => process.ppid !== ebeveyn,
+    // Süre dolunca süreçler öldürülür; ölen dosyanın olayı "düştü" diye yazılmasın.
+    () => process.ppid !== ebeveyn || Date.now() >= son,
     () => process.exit(1),
   );
 }
@@ -112,28 +114,43 @@ export const araAnahtari = (g: AnahtarGirdisi): string => Object.entries({
   node: g.node, postgres: String(g.pg), sira: g.siralama, kip: g.kip,
 }).map(([ad, deger]) => `${ad}=${deger.replaceAll(/\s/g, '_')}`).join(' ');
 
-export interface AraKaydi { yol: string; anahtar: string; taban: string; baslangic: string; gecerli: AraSatiri[] }
+export interface AraKaydi { yol: string; anahtar: string; taban: string; baslangic: string; gecerli: AraSatiri[]; son?: number }
 
 // Önceki denemelerden kalan kayıt. Başka anahtarın taze satırları durur: ana dal ilerlediyse yazar eski uçla sürdürebilir.
-export function araAc(klasor: string, anahtar: string, taban: string, baslangic: string, simdi = Date.now()): { kayit: AraKaydi; satirlar: string[] } {
+// Süreli denemede (`son`, 5553) parçalar aynı taban ucundan olmalıdır.
+export function araAc(klasor: string, anahtar: string, taban: string, baslangic: string, simdi = Date.now(), son?: number): { kayit: AraKaydi; satirlar: string[] } {
   const yol = join(klasor, ARA_DOSYASI);
   const hepsi = existsSync(yol) ? araOku(readFileSync(yol, 'utf8'), simdi) : [];
   if (existsSync(yol)) {
     writeFileSync(`${yol}.yeni`, hepsi.map(araMetni).join(''));
     renameSync(`${yol}.yeni`, yol);
   }
-  const gecerli = hepsi.filter((s) => s.anahtar === anahtar);
-  const son = hepsi.at(-1);
-  if (gecerli.length > 0 || !son) return { kayit: { yol, anahtar, taban, baslangic, gecerli }, satirlar: [] };
-  const eski = new Set(son.anahtar.split(' '));
+  const gecerli = hepsi.filter((s) => s.anahtar === anahtar && (son === undefined || s.taban === taban));
+  const kayit: AraKaydi = { yol, anahtar, taban, baslangic, gecerli, ...(son === undefined ? {} : { son }) };
+  const sonSatir = hepsi.at(-1);
+  if (gecerli.length > 0 || !sonSatir) return { kayit, satirlar: [] };
+  const eski = new Set(sonSatir.anahtar.split(' '));
   const fark = anahtar.split(' ').filter((p) => !eski.has(p)).map((p) => p.slice(0, p.indexOf('=')));
   return {
-    kayit: { yol, anahtar, taban, baslangic, gecerli },
-    satirlar: [`Yarım kalan denemenin kaydı alınmadı, değişen: ${fark.join(', ')}.${son.taban === taban ? '' : ` Ana dal ilerledi; o denemeyi sürdürmek için: --taban-dal ${son.taban}`}`],
+    kayit,
+    satirlar: [`Yarım kalan denemenin kaydı alınmadı, değişen: ${fark.join(', ') || 'taban'}.${sonSatir.taban === taban ? '' : ` Ana dal ilerledi; o denemeyi sürdürmek için: --taban-dal ${sonSatir.taban}`}`],
   };
 }
 
 export const araBitir = (k: AraKaydi): void => rmSync(k.yol, { force: true });
+
+// Süresi dolan denemenin damgası: dosya adı değildir, yalnız geçen süre eksik sayılmasın diye yazılır.
+const SURE_DAMGASI = '(süre doldu)';
+export const dosyaSatirlari = (satirlar: readonly AraSatiri[]): AraSatiri[] => satirlar.filter((s) => s.dosya !== SURE_DAMGASI);
+
+// Bu denemenin kendi satırları; süre dolunca yarım mı kırmızı mı olduğu bunlardan çıkar.
+export function araSureDoldu(k: AraKaydi): { biten: string[]; dusen: string[] } {
+  const zaman = new Date().toISOString();
+  const bu = existsSync(k.yol) ? dosyaSatirlari(araOku(readFileSync(k.yol, 'utf8'), Date.now())).filter((s) => s.anahtar === k.anahtar && s.baslangic === k.baslangic) : [];
+  appendFileSync(k.yol, araMetni({ anahtar: k.anahtar, taban: k.taban, baslangic: k.baslangic, zaman, dosya: SURE_DAMGASI, gecti: true, gruplar: [] }));
+  const sec = (gecti: boolean): string[] => [...new Set(bu.filter((s) => s.gecti === gecti).map((s) => s.dosya))].sort();
+  return { biten: sec(true), dusen: sec(false) };
+}
 
 // Yarım denemelerin son yazdıkları dosyaya kadarki süreleri; ölüm anı bilinmediği için alt sınırdır.
 export function yarimSureMs(gecerli: readonly AraSatiri[]): number {
@@ -151,7 +168,7 @@ export const araAdimiMi = (argv: readonly string[]): boolean => argv.includes('-
 // almayan `node --test` klasördeki bütün testleri kendisi bulup koşar.
 export function araAdimi(k: AraKaydi, adim: AraAdimi, biten: string, bul: (desen: string) => string[], kos: (argv: string[]) => void): AraSonucu {
   const desen = adim.argv.at(-1) ?? '';
-  const degerler = { kayit: k.yol, anahtar: k.anahtar, taban: k.taban, baslangic: k.baslangic };
+  const degerler = { kayit: k.yol, anahtar: k.anahtar, taban: k.taban, baslangic: k.baslangic, ...(k.son === undefined ? {} : { son: String(k.son) }) };
   const beklenen = bul(desen).map((d) => d.replaceAll('\\', '/')).sort();
   const sonKayit = new Map(k.gecerli.map((s) => [s.dosya, s]));
   const alinan = beklenen.flatMap((d) => { const s = sonKayit.get(d); return s?.gecti ? [s] : []; });
