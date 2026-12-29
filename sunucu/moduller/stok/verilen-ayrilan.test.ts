@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { type Dizi, ellePayiOrtami } from './elle-payi-ortak.test.ts';
+import { type DalAdimi, type Dizi, ellePayiOrtami } from './elle-payi-ortak.test.ts';
 import { emirAcildiYansit } from './servis/rezerve.ts';
 
 interface Is extends Dizi { depo: number; parti: number }
@@ -13,19 +13,19 @@ describe('5568 verilen malzemenin ayrılanı (gerçek PostgreSQL)', { timeout: 4
   const kimlik = async (sql: string, p: readonly unknown[] = []): Promise<number> => (await sahip().tek<{ id: number }>(sql, [...p]))!.id;
   const yonetici = (): number => t.kim('yonetici').id;
   // Depoda 6 ham malzeme durur, 6'sı işe ayrılmıştır; iş adedi 6, parça başına 1.
-  const kur = async (lotlu: boolean): Promise<Is> => {
+  const kur = async (lotlu: boolean, adimlar?: DalAdimi[]): Promise<Is> => {
     if (lotlu) await sahip().sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.uretim-lotu-akisi', 'true', $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [yonetici()]);
     else await sahip().sorgu("DELETE FROM ayar WHERE anahtar = 'stok.uretim-lotu-akisi'");
-    const k = await t.kur({ adet: 6, birAdet: '1', stok: '0' });
+    const k = await t.kur({ adet: 6, birAdet: '1', stok: '0', ...(adimlar === undefined ? {} : { adimlar }) });
     const depo = await kimlik("INSERT INTO stok_konum (depo_id, kod, tur) SELECT min(id), $1, 'depo_zemini' FROM stok_depo RETURNING id::int", [`ORN-DEPO-${String(k.id)}`]);
     const parti = await kimlik('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, $2, $3) RETURNING id::int', [k.ham, `ORN-LT-${String(k.id)}`, yonetici()]);
     await sahip().sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', 6, now())", [k.ham, depo, parti]);
     await t.tx((db) => emirAcildiYansit(db, { uretimEmriId: k.id, kisiId: yonetici(), stoktanRezerve: true }));
     return { ...k, depo, parti };
   };
-  const ver = async (k: Is, miktar: number, lot = k.parti, kaynak = k.depo): Promise<void> => {
+  const ver = async (k: Is, miktar: number, lot = k.parti, kaynak = k.depo, malzemeId = k.ham): Promise<void> => {
     const g = await t.istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
-      malzemeId: k.ham, miktar: String(miktar), statuId: null, partiId: lot, kaynak: { konumId: kaynak }, hedef: { konumId: k.konum }, uretimEmriId: k.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+      malzemeId, miktar: String(miktar), statuId: null, partiId: lot, kaynak: { konumId: kaynak }, hedef: { konumId: k.konum }, uretimEmriId: k.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
     const a = await t.istek('yonetici', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: String(miktar) });
     assert.equal(a.durum, 200, JSON.stringify(a.govde));
@@ -67,6 +67,42 @@ describe('5568 verilen malzemenin ayrılanı (gerçek PostgreSQL)', { timeout: 4
       const b = await ikinciIs(k.ham);
       assert.deepEqual(await ayrilan(b.id, k.ham), { ham: 0, islenmis: 0 }, 'yeni iş');
       assert.deepEqual(await ayrilan(k.id, k.ham), { ham: 6, islenmis: 0 }, 'ilk iş');
+    });
+  }
+  for (const lotlu of [true, false]) {
+    const ad = `(lot akışı ${lotlu ? 'açık' : 'kapalı'})`;
+    test(`tek operasyonlu işte de ayrılan sayılan kadar düşer, azaltınca döner ${ad}`, async () => {
+      const k = await kur(lotlu, [{ op: 10, ham: '1' }]), kalan = async (): Promise<number> => (await ayrilan(k.id, k.ham)).ham;
+      await ver(k, 6);
+      assert.equal(await kalan(), 6, 'veriş');
+      await t.basla(k.id, 10);
+      await t.sayimYaz(k.id, 3);
+      assert.equal(await kalan(), 2, '4 sayıldı');
+      await t.sayimYaz(k.id, 2);
+      assert.equal(await kalan(), 0, '6 sayıldı');
+      await t.sayimYaz(k.id, -2);
+      assert.equal(await kalan(), 2, '2 azaltıldı');
+      await t.sayimYaz(k.id, 2);
+      await t.bitir(k.id);
+      assert.equal(await kalan(), 0, 'bitti');
+    });
+    test(`ikinci operasyonda giren malzemenin ayrılanı o operasyonda sayılan kadar düşer ${ad}`, async () => {
+      const k = await kur(lotlu, [{ op: 10, ham: '1' }, { op: 20, ikinci: '1' }, { op: 30 }]), kalan = async (): Promise<number> => (await ayrilan(k.id, k.ikinci)).ham;
+      // İkinci malzeme istasyonda değil depoda, kendi lotundadır.
+      await sahip().sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1', [k.ikinci]);
+      const lot = await kimlik('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, $2, $3) RETURNING id::int', [k.ikinci, `ORN-L2-${String(k.id)}`, yonetici()]);
+      await sahip().sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', 6, now())", [k.ikinci, k.depo, lot]);
+      await sahip().sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 6) ON CONFLICT DO NOTHING', [k.ikinci, k.id]);
+      await ver(k, 6);
+      await ver(k, 4, lot, k.depo, k.ikinci);
+      await t.say(k.id, 6, 0, 10);
+      assert.equal(await kalan(), 6, 'ilk operasyon ikinci malzemeye dokunmaz');
+      await t.basla(k.id, 20);
+      await t.sayimYaz(k.id, 3);
+      assert.equal(await kalan(), 2, '4 sayıldı');
+      await ver(k, 2, lot, k.depo, k.ikinci);
+      await t.sayimYaz(k.id, 2);
+      assert.equal(await kalan(), 0, '6 sayıldı');
     });
   }
   test('hazırlık listesinden doğan lotun ayrılanı da sayılınca düşer (lot akışı açık)', async () => {
