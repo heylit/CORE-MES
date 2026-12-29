@@ -3,7 +3,7 @@ import { AcilirBolum, Bant, CokSatir, Dugme, FormBolumu, IsaretKutusu, Menu, Pen
 import { useTelefon } from '../../../ortak/arayuz/telefon.ts';
 import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { digerParcalar } from '../merkez/aile.ts';
-import { evaluate, hedefKuru, hedefKurYokNedeni, itemCost, kiyaslanamaz, kurVar, matOf, odenecekNotlari, oncekiAlislar, planCost, supName, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
+import { evaluate, faiziEksikler, hedefKuru, hedefKurYokNedeni, itemCost, kiyaslanamaz, kurVar, matOf, odenecekNotlari, oncekiAlislar, planCost, supName, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
 import { parcaAdi, parcaMetni } from '../merkez/kalem-bagi.ts';
 import { bolmeKapaliNedeni, bolPenceresi, bolunemezNedeni } from '../merkez/kalem-kalem.ts';
 import {
@@ -183,7 +183,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, pro
     ...(proforma ? [{ anahtar: 'proforma', ad: 'Proforma', hucre: (s: TeklifSutunu) => (s.q ? proforma(s.q) : '–') }] : []),
     { anahtar: 'uyari', ad: 'Uyarılar', hucre: (s) => { const l = sutunUyarilari(r, s, todayStr()); return l.length ? <span className="tk-dip">{l.map((u) => <span key={u}>{u}</span>)}</span> : '–'; } },
   ];
-  const faizsiz = fiyatGorur ? [...new Set(ev.all.filter((x) => x.c.faizYok).map((x) => x.q.currency))] : [];
+  const faizsiz = fiyatGorur ? faiziEksikler(r) : [];
   const gecerliTeklif = ev.elig.length, bolmeKapali = bolmeKapaliNedeni(r), anahtar = agirlikAnahtari(r);
   const aciklama = !fiyatGorur ? <span className="tk-anahtar"><Simge ad="lock" /> Fiyatları satın alma fiyatı yetkisi olan görür.</span>
     : <span className="tk-anahtar"><span className="tk-oneri">Öneri</span> {karar?.bugunku ? 'bugünkü hesap; gönderildiği günün önerisi saklanmamış' : 'sistemin önerisi'} <span className="tk-ornek"><Simge ad="check" /></span> {alici ? 'seçtiğiniz' : 'seçilen'}</span>;
@@ -224,7 +224,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, pro
       {alici && gecerliTeklif > 0 && gecerliTeklif < set.minQuotes && <p className="tk-not" role="note">{`${String(gecerliTeklif)} geçerli teklif var; en az ${String(set.minQuotes)} önerilir.`}</p>}
       {!alici && r.award?.reason && fiyatGorur && <p className="tk-not"><b>Gerekçe:</b> {r.award.reason}</p>}
       {fiyatGorur && masrafUyarilari(r).map((m) => <Bant key={m} ton="uyari">{m}</Bant>)}
-      {faizsiz.length > 0 && <p className="tk-not" role="note">{`${faizsiz.join(', ')} faizi Finans’ta girilmemiş; vade bu tekliflerde hesaba katılmadı.`}</p>}
+      {faizsiz.length > 0 && <p className="tk-not" role="note">{`${faizsiz.join(', ')} faizi Finans’ta girilmemiş; bu yüzden vade hiçbir teklifte hesaba katılmadı.`}</p>}
       <div className="tk-arac">
         {alici && !telefon && <span className="tk-gorunum" role="group" aria-label="Görünüm">
           <button type="button" aria-pressed={!tablo} onClick={() => { if (tablo) tabloKolu.current?.cik(); }}><Simge ad="list" boyut="k" />Karşılaştır</button>

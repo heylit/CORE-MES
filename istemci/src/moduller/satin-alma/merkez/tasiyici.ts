@@ -425,6 +425,8 @@ async function yaz(coll: Coll | 'settings', id: string, d: Veri, kimlik: string)
       : await uc.post('/satin-alma-talepleri/:id/kaydet', { parametre: { id }, govde: { ...g, surum: sun.surum }, ...sure });
     applyLocal('requests', id, talepEkrana(t));
     onayButcesiYenile();
+    // Sunucu ilk kez kullanılan para birimini listeye bu kayıtta ekler; Finans'taki kuru ve faizi yeniden okununca gelir.
+    if (t.teklifler.some((q) => S.settings && !(q.paraBirimi in S.settings.currencies))) void ayarlariYenile();
     return;
   }
   if (coll === 'materials') {
@@ -484,6 +486,15 @@ async function onayButcesiOku(): Promise<void> {
 // Bir alımın kararı ya da siparişi öteki bekleyenlerin kalanını değiştirir.
 const onayButcesiYenile = (): void => { if (ONAY_BUTCESI.veri !== null) void onayButcesiOku().then(() => { S.ver++; scheduleRender(); }); };
 
+// Yalnız ayarlar tazelenir: süren kayıtların talepleri ellenmez. Okunamazsa sonraki yenileme getirir.
+async function ayarlariYenile(): Promise<void> {
+  try {
+    const { ayarlar } = await uc.get('/satin-alma-acilis', sure);
+    if ([...Q.keys()].some((k) => k.startsWith('settings:'))) return;
+    S.settings = ayarEkrana(ayarlar); S.ver++;
+    scheduleRender();
+  } catch { /* eldeki ayar kalır: bilinmeyen faiz boş sayılır */ }
+}
 async function yukle(): Promise<void> {
   const a: AcilisCevabi = await uc.get('/satin-alma-acilis', sure);
   talepSunucu.clear(); sunucudaki.suppliers.clear(); sunucudaki.materials.clear();

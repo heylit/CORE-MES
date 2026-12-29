@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
+import type { PurchaseRequest, Quote, Settings, Supplier } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
@@ -84,6 +84,14 @@ describe('kutular', () => {
     expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toContain('kur yok');
     expect((screen.getByRole('button', { name: 'ORN-K1: ORN Bir seçilemez, USD kuru yok' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/^EUR faizi Finans’ta girilmemiş/)).toBeTruthy();
+  });
+
+  it('5513: faizi bilinmeyen para biriminde vade hiçbir teklifte sayılmaz, öneri ucuz olandır ve eksik faiz yazar', () => {
+    const r = ikili({ items: [K1], quotes: [teklif('q1', 'f1', { k1: 10 }, { currency: 'USD', fxRate: 40, payDays: 60 }), teklif('q2', 'f2', { k1: 415 }, { payDays: 60 })] });
+    ac(r, 'alici', {}, { minQuotes: 1, currencies: { TRY: { rate: 1, monthly: 3 } } as Settings['currencies'] });
+    expect(kutu('ORN-K1', 'ORN Bir')!.parentElement!.textContent).toContain('Öneri');
+    expect(kutu('ORN-K1', 'ORN İki')!.parentElement!.textContent).not.toContain('Öneri');
+    expect(screen.getByText(/^USD faizi Finans’ta girilmemiş; bu yüzden vade hiçbir teklifte/)).toBeTruthy();
   });
 
   it('etiketler: kademe fiyatı ve en az miktar tutara işlenir, onaysız alternatif ve değişen talep seçilemez', () => {
