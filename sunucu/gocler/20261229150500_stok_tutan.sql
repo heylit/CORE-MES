@@ -27,6 +27,8 @@ CREATE TABLE stok_tutan_donusum (
   cikis_hareket_id bigint NOT NULL REFERENCES stok_hareketi (id),
   giris_hareket_id bigint NOT NULL REFERENCES stok_hareketi (id),
   miktar numeric(14,3) NOT NULL CONSTRAINT stok_tutan_donusum_miktar_pozitif CHECK (miktar > 0),
+  -- Bu girdinin karşılığı olan ürün miktarı (girişin biriminde): giriş, tutulan girdiden büyük olabilir (aynı sayımın yeni hurdası).
+  urun_miktari numeric(14,3) NOT NULL CONSTRAINT stok_tutan_donusum_urun_pozitif CHECK (urun_miktari > 0),
   zaman timestamptz NOT NULL DEFAULT clock_timestamp(),
   CONSTRAINT stok_tutan_donusum_iki_hareket CHECK (cikis_hareket_id <> giris_hareket_id),
   CONSTRAINT stok_tutan_donusum_tek UNIQUE (cikis_hareket_id, giris_hareket_id)
@@ -74,7 +76,8 @@ CREATE TABLE stok_tutan_tasinan (
   cikis_hareket_id bigint NOT NULL REFERENCES stok_hareketi (id),
   giris_hareket_id bigint NOT NULL REFERENCES stok_hareketi (id),
   miktar numeric(14,3) NOT NULL CONSTRAINT stok_tutan_tasinan_miktar_pozitif CHECK (miktar > 0),
-  cikis_miktari numeric(14,3) NOT NULL CONSTRAINT stok_tutan_tasinan_cikis_pozitif CHECK (cikis_miktari > 0),
+  -- Taşınan tutmanın girişteki karşılığı, girişin biriminde.
+  urun_miktari numeric(14,3) NOT NULL CONSTRAINT stok_tutan_tasinan_urun_pozitif CHECK (urun_miktari > 0),
   bilinmiyor boolean NOT NULL DEFAULT false,
   tutanlar jsonb NOT NULL,
   islendi boolean NOT NULL DEFAULT false

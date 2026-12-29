@@ -123,7 +123,7 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
     await tx(async (db) => {
       const cikis = await hareketYaz(db, kart, 4, R(konum), null);
       const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
-      assert.equal(await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4' }), true);
+      assert.equal(await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4', urunMiktari: '2' }), true);
     });
     await isle();
     assert.deepEqual(await dilimler(), []);
@@ -164,7 +164,7 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
     const girisId = await tx(async (db) => {
       const cikis = await hareketYaz(db, kart, 4, R(konum), null);
       const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
-      await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4' });
+      await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4', urunMiktari: '2' });
       return giris;
     });
     await hareket(1, null, S(ikinci), urun);
@@ -186,7 +186,7 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
     await tx(async (db) => {
       const cikis = await hareketYaz(db, kart, 4, R(konum), null);
       const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
-      await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4' });
+      await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4', urunMiktari: '2' });
     });
     await hareket(2, R(ikinci), R(konum), urun);
     await hareket(1, null, S(ikinci), urun);
@@ -197,6 +197,44 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
     if (once === 'hammadde') await isle();
     await isle(urun);
     assert.deepEqual(await dilimler(urun), ['red@bir 2 [a:acik]', 'red@iki 1 [u:acik]']);
+  });
+
+  test('Risk G2: ilk tutma geç biterse kaybolmaz', async () => {
+    await hareket(10, null, S(konum));
+    let birak!: () => void, yazildi!: () => void;
+    const bekle = new Promise<void>((c) => { birak = c; }), hazir = new Promise<void>((c) => { yazildi = c; });
+    const a = tx(async (db) => {
+      const id = await hareketYaz(db, kart, 4, S(konum), R(konum));
+      await tutmaHareketiniYaz(db, { tur: 'uygunsuzluk', kayit: 'a', hareketId: id, kisiId: yonetici });
+      yazildi(); await bekle;
+    });
+    await hazir;
+    await hareket(5, null, S(ikinci));
+    await tut('b', 2, S(ikinci), R(ikinci));
+    await isle();
+    assert.deepEqual(await dilimler(), ['red@iki 2 [b:acik]']);
+    birak(); await a;
+    await isle();
+    assert.deepEqual(await dilimler(), ['red@bir 4 [a:acik]', 'red@iki 2 [b:acik]']);
+  });
+
+  test('Risk G4: montajda iki ayrı malzemenin tutanları aynı ürünün üstüne biner', async () => {
+    const ikinciMalzeme = await yeniKart();
+    await hareket(10, null, S(konum));
+    await tut('a', 2, S(konum), R(konum));
+    await hareket(10, null, S(konum), ikinciMalzeme);
+    await tx(async (db) => {
+      const h = await hareketYaz(db, ikinciMalzeme, 2, S(konum), R(konum));
+      await tutmaHareketiniYaz(db, { tur: 'uygunsuzluk', kayit: 'b', hareketId: h, kisiId: yonetici });
+    });
+    await tx(async (db) => {
+      const c1 = await hareketYaz(db, kart, 2, R(konum), null), c2 = await hareketYaz(db, ikinciMalzeme, 2, R(konum), null);
+      const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
+      await tutmaDonusumunuYaz(db, { cikisHareketId: c1, girisHareketId: giris, miktar: '2', urunMiktari: '2' });
+      await tutmaDonusumunuYaz(db, { cikisHareketId: c2, girisHareketId: giris, miktar: '2', urunMiktari: '2' });
+    });
+    await isle(urun);
+    assert.deepEqual(await dilimler(urun), ['red@iki 2 [a:acik,b:acik]']);
   });
 
   test('dilim toplamı yerin bakiyesini aşarsa o yerin dilimleri bilinmiyor olur (yutulan olay, silinen hareket)', async () => {

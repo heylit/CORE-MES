@@ -10,12 +10,15 @@ export interface Dilim { no: number; yer: DilimYeri; miktar: bigint; isEmriId: n
 export interface TutmaOlayi { olay: 'tut' | 'birak'; tur: TutanTuru; kayit: string }
 // Dönüşümde çıkan parçayla birlikte giden tutanlar; giriş hareketi bunları kendi miktarına çevirir.
 export interface TasinanTutma { miktar: bigint; tutanlar: readonly Tutan[]; bilinmiyor: boolean }
+// Girişe taşınan tutma: urun, tutulan girdinin girişteki karşılığıdır (girişin biriminde).
+export interface GelenTutma { urun: bigint; tutanlar: readonly Tutan[]; bilinmiyor: boolean }
 export interface TutanHareketi {
   kaynak: DilimYeri | null; hedef: DilimYeri | null; miktar: bigint; isEmriId: number | null; olaylar: readonly TutmaOlayi[];
   // Çıkış başka harekete dönüşüyor (sayım, tüketim): dilim silinmez, taşınan olarak döner.
   donusuyor?: true;
-  // Giriş, dönüşen çıkışlardan geliyor: çıkışların toplam miktarı ve taşıdıkları.
-  gelen?: { cikisMiktari: bigint; tasinan: readonly TasinanTutma[] };
+  // Giriş, dönüşen çıkışlardan geliyor. Her grup bir kaynak malzemenin taşıdıklarıdır: aynı malzemenin payları yan yana durur, ayrı malzemelerin
+  // tutanları aynı ürünün üstüne biner (montajda iki tutulan malzeme aynı parçayı iki kayıtla tutar).
+  gelen?: { gruplar: readonly (readonly GelenTutma[])[] };
 }
 export interface IslemeSonucu {
   dilimler: Dilim[];
@@ -115,14 +118,22 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
   if (tutma.length > 0 && h.miktar > tasinanMiktar) {
     gelenler.push({ no: yeniNo, yer: hedef, miktar: h.miktar - tasinanMiktar, isEmriId: h.isEmriId, bilinmiyor: false, tutanlar: ekTutan([]) });
   }
-  // Dönüşümden gelen: tutulan pay giriş miktarına oranlanır, yukarı yuvarlanır (eksik tutmaktansa fazla tutulur).
-  if (h.gelen !== undefined && h.gelen.cikisMiktari > 0n) {
-    let kalanGiris = h.miktar;
-    for (const [i, t] of h.gelen.tasinan.entries()) {
-      const pay = (t.miktar * h.miktar + h.gelen.cikisMiktari - 1n) / h.gelen.cikisMiktari;
-      const miktar = pay < kalanGiris ? pay : kalanGiris;
-      if (miktar > 0n) gelenler.push({ no: yeniNo + i, yer: hedef, miktar, isEmriId: h.isEmriId, bilinmiyor: t.bilinmiyor, tutanlar: ekTutan(t.tutanlar) });
-      kalanGiris -= miktar;
+  if (h.gelen !== undefined) {
+    const parcalar: { bas: bigint; son: bigint; t: GelenTutma }[] = [];
+    for (const grup of h.gelen.gruplar) {
+      let bas = 0n;
+      for (const t of grup) {
+        const son = bas + t.urun < h.miktar ? bas + t.urun : h.miktar;
+        if (son > bas) parcalar.push({ bas, son, t });
+        bas = son;
+      }
+    }
+    const sinirlar = [...new Set(parcalar.flatMap((p) => [p.bas, p.son]))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (let i = 0; i + 1 < sinirlar.length; i += 1) {
+      const orten = parcalar.filter((p) => p.bas <= sinirlar[i]! && p.son >= sinirlar[i + 1]!);
+      if (orten.length === 0) continue;
+      const tutanlar = orten.flatMap((p) => p.t.tutanlar).filter((x, n, l) => l.findIndex((y) => y.tur === x.tur && y.kayit === x.kayit) === n);
+      gelenler.push({ no: yeniNo + i, yer: hedef, miktar: sinirlar[i + 1]! - sinirlar[i]!, isEmriId: h.isEmriId, bilinmiyor: orten.some((p) => p.t.bilinmiyor), tutanlar: ekTutan(tutanlar) });
     }
   }
   const duran = gelenler.filter(durur);
@@ -145,21 +156,30 @@ export function yerToplamlari(dilimler: readonly Dilim[]): { yer: DilimYeri; mik
   return sonuc;
 }
 
-// Bir sayımda tutulan kalitede düşülen girdinin hangi ürün girişine dönüştüğü. Girdi önce kendi kalitesindeki girişe, yoksa serbest olmayan
-// girişlere, o da yoksa bütün girişlere miktarlarıyla orantılı bölünür; kalan binde son girişe yazılır. Dönen miktarlar çıkışın birimindedir.
-export interface DonusenCikis { hareketId: number; miktar: bigint; kalite: string }
+// Bir sayımda tutulan kalitede düşülen girdinin hangi ürün girişine dönüştüğü. urun: girdinin karşılığı olan ürün miktarı; null ise girdi sayımın
+// tabanını düşürmüştür, bütün girişler onundur. Karşılık önce girdinin kalitesindeki girişe, sonra öteki tutulan girişlere, sonra serbest girişe
+// sırayla yazılır. miktar çıkışın, urunMiktari girişin birimindedir.
+export interface DonusenCikis { hareketId: number; miktar: bigint; kalite: string; urun: bigint | null }
 export interface DonusumGirisi { hareketId: number; miktar: bigint; kalite: string }
-export function donusumEslestir(cikislar: readonly DonusenCikis[], girisler: readonly DonusumGirisi[]): { cikisHareketId: number; girisHareketId: number; miktar: bigint }[] {
-  const sonuc: { cikisHareketId: number; girisHareketId: number; miktar: bigint }[] = [];
+export interface DonusumSatiri { cikisHareketId: number; girisHareketId: number; miktar: bigint; urunMiktari: bigint }
+export function donusumEslestir(cikislar: readonly DonusenCikis[], girisler: readonly DonusumGirisi[]): DonusumSatiri[] {
+  const sonuc: DonusumSatiri[] = [], dolu = girisler.filter((g) => g.miktar > 0n);
   for (const c of cikislar) {
-    if (c.miktar <= 0n) continue;
-    const ayni = girisler.filter((g) => g.kalite === c.kalite && g.miktar > 0n), tutulan = girisler.filter((g) => g.kalite !== 'serbest' && g.miktar > 0n);
-    const hedefler = ayni.length > 0 ? ayni : tutulan.length > 0 ? tutulan : girisler.filter((g) => g.miktar > 0n);
-    const toplam = hedefler.reduce((t, g) => t + g.miktar, 0n);
+    if (c.miktar <= 0n || dolu.length === 0) continue;
+    const sira = c.urun === null ? dolu
+      : [...dolu.filter((g) => g.kalite === c.kalite), ...dolu.filter((g) => g.kalite !== c.kalite && g.kalite !== 'serbest'), ...dolu.filter((g) => g.kalite !== c.kalite && g.kalite === 'serbest')];
+    let kalanUrun = c.urun;
+    const paylar: { g: DonusumGirisi; urun: bigint }[] = [];
+    for (const g of sira) {
+      const urun = kalanUrun === null || kalanUrun > g.miktar ? g.miktar : kalanUrun;
+      if (urun > 0n) paylar.push({ g, urun });
+      if (kalanUrun !== null) kalanUrun -= urun;
+    }
+    const toplam = paylar.reduce((t, x) => t + x.urun, 0n);
     let kalan = c.miktar;
-    for (const [i, g] of hedefler.entries()) {
-      const pay = i === hedefler.length - 1 ? kalan : c.miktar * g.miktar / toplam;
-      if (pay > 0n) sonuc.push({ cikisHareketId: c.hareketId, girisHareketId: g.hareketId, miktar: pay });
+    for (const [i, x] of paylar.entries()) {
+      const pay = i === paylar.length - 1 ? kalan : c.miktar * x.urun / toplam;
+      if (pay > 0n) sonuc.push({ cikisHareketId: c.hareketId, girisHareketId: x.g.hareketId, miktar: pay, urunMiktari: x.urun });
       kalan -= pay;
     }
   }

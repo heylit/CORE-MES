@@ -255,10 +255,12 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
         aciklama: y.aciklama,
       }));
       await tuketimSoyu(db, y, a.partiId, a.miktar, sarfId);
-      if (a.kaliteDurumu !== 'serbest') tutulanCikislar.push({ hareketId: sarfId, miktar: a.miktar, kalite: a.kaliteDurumu });
       if (a.partiId === null && s.statuId !== null) y.lotsuzDusen?.add(s.malzemeId);
       await bakiyeDegistir(db, { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu, fark: -a.miktar });
       await rezerveDegistir(db, { malzemeId: s.malzemeId, statuId: s.statuId, uretimEmriId: y.uretimEmriId, fark: -a.miktar });
+      // Girdi ürünün yalnız kendi adedini tutulan yapıyorsa karşılığı o adettir; sayımın tabanını düşürüyorsa bütün giriş onundur (null).
+      const kendiAdedi = (plan.giris !== null && s.tasinan === true && (a.kaliteDurumu === 'karar_bekliyor' || a.kaliteDurumu === 'red')) || (a.kaliteDurumu === 'red' && birakilan >= a.miktar);
+      if (a.kaliteDurumu !== 'serbest') tutulanCikislar.push({ hareketId: sarfId, miktar: a.miktar, kalite: a.kaliteDurumu, urun: !kendiAdedi || plan.giris === null ? null : kusurluAdet(a.miktar, { giris: plan.giris.miktar, miktar: s.miktar, oran: s.oran }) });
       if (plan.giris !== null && s.tasinan === true && (a.kaliteDurumu === 'karar_bekliyor' || a.kaliteDurumu === 'red')) kusurlu[a.kaliteDurumu] += a.miktar;
       else birakilan = kaliteyeIsle(a, birakilan);
       pay(hedefPay, a.partiId, a.miktar);

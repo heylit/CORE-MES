@@ -86,17 +86,25 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     assert.deepEqual(ozet(sirayla([h({ kaynak: yer('serbest'), miktar: 2000n })], tutulan)), ['red@1 5000 [a:acik]']);
   });
 
-  test('dönüşüm: tutulan pay giriş miktarına oranlanır ve yukarı yuvarlanır', () => {
+  test('dönüşüm: tutulan girdinin girişteki karşılığı kadar ürün tutulur', () => {
     const tutulan = sirayla([h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 5000n, olaylar: [tut('a')] })]);
     // 10 kg çıkıyor, 5 kg'ı tutulan; 3 adet ürün giriyor.
     const cikis = hareketiIsle(tutulan, h({ kaynak: yer('red'), miktar: 5000n, donusuyor: true }), 50);
     assert.deepEqual(cikis.dilimler, []);
     assert.equal(cikis.tasinan.length, 1);
     const urun: DilimYeri = { malzemeId: 9, konumId: 4, partiId: 8, statuId: null, kaliteDurumu: 'serbest' };
-    const giris = hareketiIsle([], h({ hedef: urun, miktar: 3000n, gelen: { cikisMiktari: 10000n, tasinan: cikis.tasinan } }), 60);
-    assert.deepEqual(giris.dilimler.map((d) => [d.yer.malzemeId, d.miktar, d.tutanlar.map((t) => t.kayit)]), [[9, 1500n, ['a']]]);
-    const kesirli = hareketiIsle([], h({ hedef: urun, miktar: 1000n, gelen: { cikisMiktari: 3000n, tasinan: [{ ...cikis.tasinan[0]!, miktar: 1000n }] } }), 60);
-    assert.equal(kesirli.dilimler[0]!.miktar, 334n, 'eksik tutmaktansa fazla tutulur');
+    // 5 kg tutulan girdinin karşılığı 2 adet; 3 adet ürün giriyor.
+    const giris = hareketiIsle([], h({ hedef: urun, miktar: 3000n, gelen: { gruplar: [[{ urun: 2000n, tutanlar: cikis.tasinan[0]!.tutanlar, bilinmiyor: false }]] } }), 60);
+    assert.deepEqual(giris.dilimler.map((d) => [d.yer.malzemeId, d.miktar, d.tutanlar.map((t) => t.kayit)]), [[9, 2000n, ['a']]]);
+    // Karşılık girişten büyükse giriş kadar tutulur.
+    const tasan = hareketiIsle([], h({ hedef: urun, miktar: 1000n, gelen: { gruplar: [[{ urun: 2000n, tutanlar: cikis.tasinan[0]!.tutanlar, bilinmiyor: false }]] } }), 60);
+    assert.equal(tasan.dilimler[0]!.miktar, 1000n);
+    // Aynı malzemenin iki payı yan yana durur; ayrı malzemelerin tutanları üst üste biner (Risk G4).
+    const t = (kayit: string) => [{ tur: 'uygunsuzluk' as const, kayit, hukum: null, kaldirildi: false }];
+    const yanYana = hareketiIsle([], h({ hedef: urun, miktar: 3000n, gelen: { gruplar: [[{ urun: 1000n, tutanlar: t('a'), bilinmiyor: false }, { urun: 1000n, tutanlar: t('b'), bilinmiyor: false }]] } }), 60);
+    assert.deepEqual(yanYana.dilimler.map((d) => [d.miktar, d.tutanlar.map((x) => x.kayit)]), [[1000n, ['a']], [1000n, ['b']]]);
+    const ustUste = hareketiIsle([], h({ hedef: urun, miktar: 3000n, gelen: { gruplar: [[{ urun: 2000n, tutanlar: t('a'), bilinmiyor: false }], [{ urun: 1000n, tutanlar: t('b'), bilinmiyor: false }]] } }), 60);
+    assert.deepEqual(ustUste.dilimler.map((d) => [d.miktar, d.tutanlar.map((x) => x.kayit)]), [[1000n, ['a', 'b']], [1000n, ['a']]]);
   });
 
   test('bırakma hareketi kaydın tutmadığı parçayı götürürse sayılır', () => {
@@ -106,13 +114,17 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     assert.deepEqual(ozet(s.dilimler), ['serbest@1 2000 [b:acik]'], 'açık tutanı olan parça serbest yerde görünür: gece farkı');
   });
 
-  test('sayımda tutulan girdi kendi kalitesindeki ürün girişine, yoksa tutulan, o da yoksa bütün girişlere bağlanır', () => {
-    const girisler = [{ hareketId: 10, miktar: 6000n, kalite: 'serbest' }, { hareketId: 11, miktar: 3000n, kalite: 'red' }, { hareketId: 12, miktar: 1000n, kalite: 'karar_bekliyor' }];
-    assert.deepEqual(donusumEslestir([{ hareketId: 1, miktar: 4000n, kalite: 'red' }], girisler), [{ cikisHareketId: 1, girisHareketId: 11, miktar: 4000n }]);
-    assert.deepEqual(donusumEslestir([{ hareketId: 2, miktar: 4000n, kalite: 'sartli' }], girisler),
-      [{ cikisHareketId: 2, girisHareketId: 11, miktar: 3000n }, { cikisHareketId: 2, girisHareketId: 12, miktar: 1000n }]);
-    assert.deepEqual(donusumEslestir([{ hareketId: 3, miktar: 1000n, kalite: 'red' }], [{ hareketId: 10, miktar: 3000n, kalite: 'serbest' }, { hareketId: 13, miktar: 3000n, kalite: 'serbest' }]),
-      [{ cikisHareketId: 3, girisHareketId: 10, miktar: 500n }, { cikisHareketId: 3, girisHareketId: 13, miktar: 500n }]);
-    assert.deepEqual(donusumEslestir([{ hareketId: 4, miktar: 1000n, kalite: 'red' }], []), []);
+  test('sayımda tutulan girdi, karşılığı kadar ürünle önce kendi kalitesindeki girişe bağlanır (Risk G3)', () => {
+    const girisler = [{ hareketId: 10, miktar: 6000n, kalite: 'serbest' }, { hareketId: 11, miktar: 5000n, kalite: 'red' }, { hareketId: 12, miktar: 1000n, kalite: 'karar_bekliyor' }];
+    // 2 tutulan girdi, 5 kırmızı giriş (3'ü aynı sayımın yeni hurdası): yalnız 2 adet bağlanır.
+    assert.deepEqual(donusumEslestir([{ hareketId: 1, miktar: 4000n, kalite: 'red', urun: 2000n }], girisler), [{ cikisHareketId: 1, girisHareketId: 11, miktar: 4000n, urunMiktari: 2000n }]);
+    // Karşılık kendi kalitesindeki girişi aşarsa kalan öteki tutulan girişe, sonra serbest girişe yazılır.
+    assert.deepEqual(donusumEslestir([{ hareketId: 2, miktar: 6000n, kalite: 'karar_bekliyor', urun: 3000n }], girisler),
+      [{ cikisHareketId: 2, girisHareketId: 12, miktar: 2000n, urunMiktari: 1000n }, { cikisHareketId: 2, girisHareketId: 11, miktar: 4000n, urunMiktari: 2000n }]);
+    // Tabanı düşüren girdi bütün girişleri tutar.
+    assert.deepEqual(donusumEslestir([{ hareketId: 3, miktar: 1200n, kalite: 'sartli', urun: null }], girisler), [
+      { cikisHareketId: 3, girisHareketId: 10, miktar: 600n, urunMiktari: 6000n }, { cikisHareketId: 3, girisHareketId: 11, miktar: 500n, urunMiktari: 5000n },
+      { cikisHareketId: 3, girisHareketId: 12, miktar: 100n, urunMiktari: 1000n }]);
+    assert.deepEqual(donusumEslestir([{ hareketId: 4, miktar: 1000n, kalite: 'red', urun: 1000n }], []), []);
   });
 });

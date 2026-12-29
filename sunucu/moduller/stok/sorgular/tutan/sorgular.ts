@@ -21,9 +21,9 @@ export const hareketOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hare
    ON CONFLICT DO NOTHING`, [o.tur, o.kayit, o.hareketId, o.kisiId, o.tutulan]);
 export const kapanisOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hukum: Hukum; kisiId: number | null }): Promise<unknown> =>
   db.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hukum, kisi_id, hareket_id) VALUES ('kapanis', $1, $2, $3, $4, (SELECT max(id) FROM stok_hareketi))", [o.tur, o.kayit, o.hukum, o.kisiId]);
-export const donusumYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string }): Promise<unknown> => db.sorgu(
-  'INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar) VALUES ($1, $2, $3) ON CONFLICT ON CONSTRAINT stok_tutan_donusum_tek DO NOTHING',
-  [d.cikisHareketId, d.girisHareketId, d.miktar]);
+export const donusumYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string }): Promise<unknown> => db.sorgu(
+  'INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari) VALUES ($1, $2, $3, $4) ON CONFLICT ON CONSTRAINT stok_tutan_donusum_tek DO NOTHING',
+  [d.cikisHareketId, d.girisHareketId, d.miktar, d.urunMiktari]);
 
 // Kaydın başladığı hareket: ilk tutmanın ya da dönüşümle gelen ilk girişin hareketi. Yoksa malzemede tutulan parça hiç olmamıştır.
 export async function baslangic(db: Db, malzemeId: number): Promise<number | null> {
@@ -50,17 +50,18 @@ export const islenmemisKapanislar = (db: Db, malzemeId: number, kayitlar: readon
 // Malzemede bir kez tutmuş kayıtlar: kapanışı aranacak olanlar.
 export const tutmusKayitlar = async (db: Db, malzemeId: number): Promise<string[]> => (await db.sorgu<{ k: string }>(
   `SELECT DISTINCT o.tur || '/' || o.kayit AS k FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id WHERE h.malzeme_id = $1 AND o.olay = 'tut'`, [malzemeId])).map((x) => x.k);
-export const donusumler = (db: Db, hareketIdler: readonly number[]): Promise<{ cikisHareketId: number; girisHareketId: number; miktar: string }[]> => db.sorgu(
-  `SELECT cikis_hareket_id::int AS "cikisHareketId", giris_hareket_id::int AS "girisHareketId", miktar::text AS miktar
+export const donusumler = (db: Db, hareketIdler: readonly number[]): Promise<{ cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string }[]> => db.sorgu(
+  `SELECT cikis_hareket_id::int AS "cikisHareketId", giris_hareket_id::int AS "girisHareketId", miktar::text AS miktar, urun_miktari::text AS "urunMiktari"
      FROM stok_tutan_donusum WHERE cikis_hareket_id = ANY($1::bigint[]) ORDER BY id`, [[...hareketIdler]]);
 // Malzemenin girişlerine taşınmış, daha dilime işlenmemiş tutmalar; giriş hareketi önceden işlenmiş olabilir (gec).
-export const bekleyenTasinanlar = (db: Db, malzemeId: number): Promise<{ id: number; cikisHareketId: number; girisHareketId: number; miktar: string; cikisMiktari: string; bilinmiyor: boolean; tutanlar: Tutan[]; gec: boolean }[]> => db.sorgu(
-  `SELECT t.id::int AS id, t.cikis_hareket_id::int AS "cikisHareketId", t.giris_hareket_id::int AS "girisHareketId", t.miktar::text AS miktar, t.cikis_miktari::text AS "cikisMiktari", t.bilinmiyor, t.tutanlar,
+export const bekleyenTasinanlar = (db: Db, malzemeId: number): Promise<{ id: number; kaynakMalzemeId: number; girisHareketId: number; urunMiktari: string; bilinmiyor: boolean; tutanlar: Tutan[]; gec: boolean }[]> => db.sorgu(
+  `SELECT t.id::int AS id, c.malzeme_id AS "kaynakMalzemeId", t.giris_hareket_id::int AS "girisHareketId", t.urun_miktari::text AS "urunMiktari", t.bilinmiyor, t.tutanlar,
           EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = t.giris_hareket_id) AS gec
-     FROM stok_tutan_tasinan t JOIN stok_hareketi h ON h.id = t.giris_hareket_id WHERE h.malzeme_id = $1 AND NOT t.islendi ORDER BY t.id`, [malzemeId]);
-export const tasinanYaz = (db: Db, t: { cikisHareketId: number; girisHareketId: number; miktar: string; cikisMiktari: string; bilinmiyor: boolean; tutanlar: readonly Tutan[] }): Promise<unknown> => db.sorgu(
-  'INSERT INTO stok_tutan_tasinan (cikis_hareket_id, giris_hareket_id, miktar, cikis_miktari, bilinmiyor, tutanlar) VALUES ($1, $2, $3, $4, $5, $6::jsonb)',
-  [t.cikisHareketId, t.girisHareketId, t.miktar, t.cikisMiktari, t.bilinmiyor, JSON.stringify(t.tutanlar)]);
+     FROM stok_tutan_tasinan t JOIN stok_hareketi h ON h.id = t.giris_hareket_id JOIN stok_hareketi c ON c.id = t.cikis_hareket_id
+    WHERE h.malzeme_id = $1 AND NOT t.islendi ORDER BY t.id`, [malzemeId]);
+export const tasinanYaz = (db: Db, t: { cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string; bilinmiyor: boolean; tutanlar: readonly Tutan[] }): Promise<unknown> => db.sorgu(
+  'INSERT INTO stok_tutan_tasinan (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari, bilinmiyor, tutanlar) VALUES ($1, $2, $3, $4, $5, $6::jsonb)',
+  [t.cikisHareketId, t.girisHareketId, t.miktar, t.urunMiktari, t.bilinmiyor, JSON.stringify(t.tutanlar)]);
 export const tasinanlariIsaretle = (db: Db, idler: readonly number[]): Promise<unknown> =>
   db.sorgu('UPDATE stok_tutan_tasinan SET islendi = true WHERE id = ANY($1::bigint[])', [[...idler]]);
 export const hedefYeri = (db: Db, hareketId: number): Promise<{ konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string; isEmriId: number | null } | null> => db.tek(

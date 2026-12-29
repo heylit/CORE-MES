@@ -763,10 +763,10 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     const [a, b] = [await hareket('red'), await hareket('red')];
     await sahip.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id) VALUES ('tut', 'uygunsuzluk', 'orn-tut', $1)", [a]);
     await sahip.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id, hukum) VALUES ('kapanis', 'uygunsuzluk', 'orn-tut', $1, 'birakmayan')", [b]);
-    await sahip.sorgu('INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar) VALUES ($1, $2, 2)', [a, b]);
+    await sahip.sorgu('INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari) VALUES ($1, $2, 2, 2)', [a, b]);
     await sahip.sorgu('INSERT INTO stok_tutan_islenen (malzeme_id, hareket_id) VALUES ($1, $2)', [m, a]);
     await sahip.sorgu("INSERT INTO stok_tutan_islenen (malzeme_id, olay_id) SELECT $1, id FROM stok_tutan_olayi WHERE kayit = 'orn-tut' AND olay = 'kapanis'", [m]);
-    await sahip.sorgu("INSERT INTO stok_tutan_tasinan (cikis_hareket_id, giris_hareket_id, miktar, cikis_miktari, tutanlar) VALUES ($1, $2, 2, 2, '[]')", [a, b]);
+    await sahip.sorgu("INSERT INTO stok_tutan_tasinan (cikis_hareket_id, giris_hareket_id, miktar, urun_miktari, tutanlar) VALUES ($1, $2, 2, 2, '[]')", [a, b]);
     await sahip.sorgu("INSERT INTO stok_tutan_dilim (malzeme_id, konum_id, kalite_durumu, miktar) VALUES ($1, $2, 'red', 4)", [m, konum]);
     await sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'red', 4, now())", [m, konum]);
     const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: silinen }];
