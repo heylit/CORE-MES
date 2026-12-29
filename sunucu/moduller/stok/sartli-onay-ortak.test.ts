@@ -17,6 +17,14 @@ const ILERLEYENLER: [string, number, string[]][] = [
   ['parça ilerledikten sonra onay', 2, ['+1', '8', '>', '9', 'O<']], ['parça ürün olduktan sonra onay', 2, ['+3', '6', '>', '9', '>', '9', 'O<<']],
   ['parça ilerledikten sonra ret', 2, ['+1', '8', '>', '9', 'R<']], ['iki operasyonda ilk parça', 2, ['+1', 'O', '8', '>', '+1', 'O', '8']],
 ];
+// OP 30'un onayı parça ürün olduktan sonra gelir, OP 40'ın sayımı azalır: dönen de yeniden sayılan da şartını korur.
+const AZALANLAR: [string, number, string[]][] = [
+  ['ürün olduktan sonra onay, hepsi azalır', 2, ['+9', '>', '9', 'O<', '-9', '9']], ['ürün olduktan sonra onay, iki kademede azalır', 2, ['+9', '>', '9', 'O<', '-4', '-5', '9']],
+  ['bir bölümü ürün olduktan sonra onay, bir bölümü azalır', 5, ['+9', '>', '8', 'O<', '-3', '4']], ['bir bölümü ürün olduktan sonra onay, hepsi azalır', 5, ['+9', '>', '8', 'O<', '-8', '9']],
+  ['ilk parça ürün olduktan sonra onay, hepsi azalır', 3, ['+1', '8', '>', '9', 'O<', '-9', '9']],
+  ['iki karar bekler, ürün onaylardan önce azalır', 3, ['+1', '8', '>', '+3', 'b-1', 'O<', 'O', '7']], ['iki karar bekler, ürün önceki onaydan sonra azalır', 3, ['+1', '8', '>', '+3', 'O<', 'b-1', 'O', '7']],
+  ['iki karar bekler, hepsi bekleyenden azalır', 3, ['+9', '>', '+8', 'b-4', 'O<', 'O', '5']], ['iki karar bekler, önceki onaydan sonra bekleyenden azalır', 3, ['+9', '>', '+8', 'O<', 'b-4', 'O', '5']],
+];
 export function sartliOnayDenemeleri(sema: string, lotlu: boolean): void {
   const t = gecKararOrtami(sema, lotlu);
   const izlenen = (r: Rota): boolean => r === DUZ || r === ONCULLU;
@@ -64,6 +72,7 @@ export function sartliOnayDenemeleri(sema: string, lotlu: boolean): void {
   for (const r of [DUZ, ONCULLU, MALZEMESIZ, MALZEMESIZ_ONCULLU]) {
     for (const yer of izlenen(r) ? [20, 40] : [40]) for (const [ad, S, dizi] of DIZILER) test(`${r.ad} rota, OP ${String(yer)}: ${ad}`, async () => { await yurut(await gelsin(r, S, yer), S, yer, dizi); });
     if (izlenen(r)) for (const [ad, S, dizi] of ILERLEYENLER) test(`${r.ad} rota: ${ad}`, async () => { await yurut(await gelsin(r, S, 20), S, 20, dizi); });
+    if (izlenen(r)) for (const [ad, S, dizi] of AZALANLAR) test(`${r.ad} rota: ${ad}`, async () => { await yurut(await gelsin(r, S, 30), S, 30, dizi); });
   }
   test('rastgele: onay, ret ve azaltma karışık; şart yitmez, çoğalmaz', async () => {
     let z = lotlu ? 5538 : 8355;

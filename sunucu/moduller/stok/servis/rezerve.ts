@@ -426,12 +426,13 @@ export async function eksiOnceCikislariGeriAl(
   const adimlar = eksiOnceGeriAlimi(cikislar, acik, miktar, hedef?.serbest ?? miktar);
   const yeniler: sorgular.GeriAlinacakCikis[] = [], gelen = { bekleyen: 0n, red: 0n };
   // 5533: dönen parça, üründen düşenin kalitesiyle dönsün diye şartlı ve şartsız çıkıştan ayrı ayrı alınır.
-  const sartli = cikislar.some((h) => h.kaliteDurumu === 'sartli') ? await y.sartliDonen?.(malzemeId, cikislar, miktar) ?? null : null;
+  const sartli = cikislar.some((h) => h.kaliteDurumu === 'sartli' || h.kaliteDurumu === 'karar_bekliyor') ? await y.sartliDonen?.(malzemeId, cikislar, miktar) ?? null : null;
   for (const [i, a] of adimlar.entries()) {
     const son = i === adimlar.length - 1, satirlar = son ? [...a.cikislar, ...yeniler] : a.cikislar;
     if (haller === null || !son) {
-      const sartlidan = son && sartli !== null ? (sartli < a.miktar ? sartli : a.miktar) : 0n;
-      if (sartlidan > 0n) await cikislariGeriAl(db, y, malzemeId, satirlar.filter((h) => h.kaliteDurumu === 'sartli'), sartlidan, cikisNedeni);
+      const sartlilar = satirlar.filter((h) => h.kaliteDurumu === 'sartli');
+      const sartlidan = son && sartli !== null ? [sartli, a.miktar, cikisToplami(sartlilar)].reduce((x, z) => (z < x ? z : x)) : 0n;
+      if (sartlidan > 0n) await cikislariGeriAl(db, y, malzemeId, sartlilar, sartlidan, cikisNedeni);
       yeniler.push(...await cikislariGeriAl(db, y, malzemeId, son && sartli !== null ? satirlar.filter((h) => h.kaliteDurumu !== 'sartli') : satirlar, a.miktar - sartlidan, cikisNedeni));
       continue;
     }
