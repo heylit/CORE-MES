@@ -11,7 +11,7 @@ import { kartAnahtari } from './hizli-arama.ts';
 import { kartTamamla } from './kilavuz.ts';
 import { MA_BOS, malzemeAyarUygula, tumAlanGruplari } from './malzeme-ayarlari.ts';
 import { METAL_EK_FORM, METAL_EK_GRUP, kaliteIzinleriniGenislet, metalEkleriniUygula } from './metal-ekleri.ts';
-import { STD_ACIKLAMA, kaliteninVarsayilanStandardi, kimyasalStandartlari, mekanikFormaBagli, mekanikStandartlari, metalStandartlariniUygula } from './metal-standartlari.ts';
+import { STD_ACIKLAMA, kaliteninVarsayilanStandardi, mekanikFormaBagli, mekanikStandartlari, metalStandartlariniUygula, varsayilanKimyasalStandart } from './metal-standartlari.ts';
 import { _kim, onayDurum, yerelAyariBirak } from './onay.ts';
 import { opBul, opGrupAd, opGuncelle, opKod } from './operasyon.ts';
 import { Host, localStorage, toast } from './ortam.ts';
@@ -1030,7 +1030,7 @@ const R: Sozluk<Sozluk<UyumKurali[]>> = {
                 return v === kaliteninVarsayilanStandardi(l, C, c.g, c.standart) ? REC : null;
             },
         ],
-        kimstd: [(v, c) => { const C = c.cls0 ? FAMS.metal!.classes[c.cls0] : undefined; return v === kaliteninVarsayilanStandardi(kimyasalStandartlari(C), C, c.g, c.standart) ? REC : null; }],
+        kimstd: [(v, c) => { const C = c.cls0 ? FAMS.metal!.classes[c.cls0] : undefined; return v === varsayilanKimyasalStandart(C, c.g, c.form, c.standart) ? REC : null; }],
         durum: [
             (v, c) => ['Soğuk çekilmiş (+C)', 'Soğuk çekilmiş', 'Soğuk çekme'].includes(v) && c.form && !inF(c, 'cubuk', 'altigen', 'lama', 'tel', 'boru') ? NO('Soğuk çekme yalnız çubuk, lama, tel ve borularda uygulanır.') : null,
             (v, c) => ['Skin-pass', 'Soğuk hadde + tavlı (+A)', 'Soğuk hadde', 'Termomekanik hadde (+M)'].includes(v) && c.form && !inF(c, F_SHEET, 'lama', 'kosebent') ? NO('Bu durum yassı (sac, levha, şerit) ürünlere aittir.') : null,
