@@ -5,6 +5,8 @@ import { kosuEngeli, robotAyariOku } from '../ayar.ts';
 import { KosuKaydi } from '../kayit.ts';
 import type { AdimSatiri, Sonuc } from '../sozlesme.ts';
 import type { DenetciVt } from '../denetci/kural.ts';
+import { kopmalariOku, kopmalariTopla } from '../denetci/lot-kopmalari.ts';
+import type { KopmaSayilari } from '../denetci/lot-kopmalari.ts';
 import { bilinenAcik } from './bilinen-aciklar.ts';
 import { bozukLogoKos } from './bozuk-logo.ts';
 import { BOZUKLUKLAR, bozukVeriKos, duzgunleKarsilastir } from './bozuk-veri.ts';
@@ -16,6 +18,7 @@ import { OZEL_ADLAR, OZEL_DUNYALAR, dunyaIslemleri, dunyaListesi, dunyalarAc } f
 import type { Dunyalar } from './dunyalar.ts';
 import { havuzda } from './havuz.ts';
 import { hazirlananaKadar } from './hazirlik.ts';
+import { islemBul } from './islemler.ts';
 import { DIZI_UZUNLUGU } from './karsilastir.ts';
 import { KARSILASTIRMALAR, karsilikKos } from './karsilik.ts';
 import { KESINTILER, kesintiKos } from './kesinti.ts';
@@ -26,7 +29,7 @@ import type { DiziSonucu, Ihlal, Kaynak, Sinanan } from './kosucu.ts';
 import { TEKRAR_SAYISI, ayniIhlal, dogrula, kucult } from './kucult.ts';
 import { sinananHazirla, parolaOku } from './sinanan.ts';
 import { sinavKos } from './sinav.ts';
-import { lotSatiriYaz, sayilanIsler } from '../lot-akisi.ts';
+import { kopmaSatiriYaz, lotSatiriYaz, sayilanIsler } from '../lot-akisi.ts';
 import { lotUreticisi } from './lot-dizisi.ts';
 import { sinirlariKos } from './sinir-degerler.ts';
 import { yazmaUclari } from './uc-listesi.ts';
@@ -76,6 +79,7 @@ export class Yazici {
     this.yaz(senaryo, `${adim}: ${i.kural} ${i.yer}`, b === null ? 'dustu' : 'denenmedi', { beklenen: i.beklenen, gelen: i.gelen, ...ek, ileti: b === null ? ek.ileti ?? null : `bilinen hata, kart ${String(b.kart)}: ${b.ne}` });
   }
   lot(ne: 'iş' | 'dizi', lotlu: number, toplam: number): void { lotSatiriYaz(this.kayit, { gun: 1, rol: 'zorlama', ne, sayi: [lotlu, toplam] }); }
+  kopma(sayilar: KopmaSayilari, ret: number): void { kopmaSatiriYaz(this.kayit, { gun: 1, rol: 'zorlama', sayilar, ret }); }
   dosya(ad: string, veri: unknown): string { return this.kayit.ek(ad, JSON.stringify(veri)); }
   bitti(ad: string): void { this.kayit.senaryoBitti(ad); }
 }
@@ -84,7 +88,9 @@ interface Calisma { sinanan: Sinanan; dunyalar: Dunyalar; kopya: KopyaVt; y: Yaz
   // Rastgele dizilerde her kuralın bakacak kayıt bulduğu dizi sayısı; alış ve sevk gibi özel fabrikalar da sayılır.
   bakilan: Map<string, number>;
   // Lotlu dizilerin her birinde sayılan işler ve bunlardan lotla yürüyenler.
-  lotlular: { id: number; lotlu: boolean }[][] }
+  lotlular: { id: number; lotlu: boolean }[][];
+  // Aynı dizilerin her birinde lotun kaybolduğu yerler ve terminalin aldığı ret.
+  kopmalar: KopmaSayilari[]; ret: number }
 
 async function tekDizi(c: Pick<Calisma, 'dunyalar' | 'kopya'>, ad: string, k: Kaynak, dunya: DunyaAdi = 'uretim', sonunda?: (vt: DenetciVt) => Promise<void>): Promise<DiziSonucu> {
   const o = await ortamAc(await c.dunyalar.al(dunya), c.kopya, ad);
@@ -203,6 +209,7 @@ async function kaynaktakiIsler(c: Calisma): Promise<number[]> {
   const o = await ortamAc(await c.dunyalar.al('lot'), c.kopya, 'lot_basi');
   try { return (await sayilanIsler(o.vt)).map((x) => x.id); } finally { await o.kapat(); }
 }
+const TERMINAL_KAYDI = 'POST /arkon/kayitlar/:tur/ekle';
 const SENARYO = { uretim: 'yeni-diziler', lot: 'lotlu-diziler' } as const;
 interface Bulgu { tohum: number; ihlal: Ihlal; dizi: Adim[]; bitir: boolean; dunya: DunyaAdi }
 // Yeni tohumlar süre bitene kadar; her ihlal türünden ilki kısaltılıp üç kez doğrulanır, dosyası `diziler/` için hazır yazılır.
@@ -218,7 +225,11 @@ async function yeniTohumlar(c: Calisma, sureMs: number, ozelBulgular: readonly B
       const tohum = c.tohum * 1000 + (n += 1);
       try {
         const kaynak = tohumunKaynagi(dunya, tohum);
-        const s = await tekDizi(c, `yeni_${String(w)}`, kaynak, dunya, dunya === 'lot' ? async (vt) => { c.lotlular.push((await sayilanIsler(vt)).filter((x) => !eskiler.has(x.id))); } : undefined);
+        const s = await tekDizi(c, `yeni_${String(w)}`, kaynak, dunya, dunya === 'lot' ? async (vt) => {
+          c.lotlular.push((await sayilanIsler(vt)).filter((x) => !eskiler.has(x.id)));
+          c.kopmalar.push((await kopmalariOku(vt, { haricler: [...eskiler] })).sayilar);
+        } : undefined);
+        if (dunya === 'lot') c.ret += s.izler.filter((i) => i.sonuc === 'ret' && islemBul(i.adim.islem).uc === TERMINAL_KAYDI).length;
         bakilaniSay(c, s);
         const dizi = s.izler.filter((i) => i.sonuc !== 'ret').map((i) => i.adim);
         if (s.ihlaller.length === 0) c.y.yaz(senaryo, 'rastgele dizi', 'gecti', { sureMs: s.sureMs, ileti: `tohum ${String(tohum)}${durulmaNotu(s)}` });
@@ -250,6 +261,7 @@ async function lotluTohumlar(c: Calisma, sureMs: number): Promise<void> {
   const isler = c.lotlular.flat();
   c.y.lot('dizi', c.lotlular.filter((l) => l.some((x) => x.lotlu)).length, c.lotlular.length);
   c.y.lot('iş', isler.filter((x) => x.lotlu).length, isler.length);
+  c.y.kopma(kopmalariTopla(c.kopmalar), c.ret);
 }
 
 async function kisalt(c: Calisma, b: Bulgu): Promise<void> {
@@ -300,7 +312,7 @@ async function kos(kip: Kip, arg: string | undefined): Promise<number> {
     const hazir = process.env['TMIV2_PG_DATABASE'] ?? '';
     const sinanan = await sinananHazirla({ kok: KOK, hazir, parola: parolaOku(), ad: `gece_${kip}` });
     const dunyalar = dunyalarAc(sinanan, kopya, () => sinananHazirla({ kok: KOK, hazir, parola: parolaOku(), ad: `gece_${kip}_acik`, acikAkis: true }));
-    const c: Calisma = { sinanan, dunyalar, kopya, y, isci, tohum: ayar.tohum, surum, sonMs, bakilan: new Map(), lotlular: [] };
+    const c: Calisma = { sinanan, dunyalar, kopya, y, isci, tohum: ayar.tohum, surum, sonMs, bakilan: new Map(), lotlular: [], kopmalar: [], ret: 0 };
     try {
       if (kip === 'sinav') await sinav(c);
       else if (kip === 'lot') await lotluTohumlar(c, sureMs);

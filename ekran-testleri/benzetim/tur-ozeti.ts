@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { yazmaUcuMu } from './harita-uclari.ts';
 import type { HaritaUcu } from './harita-uclari.ts';
-import { LOTLU_KOSU, lotSayilari } from './lot-akisi.ts';
+import { LOTLU_KOSU, kopmaSatiri, lotSayilari } from './lot-akisi.ts';
 import type { LotSayisi } from './lot-akisi.ts';
 import { denenenUclar, kapsamaHesapla } from './kapsama.ts';
 import type { AdimSatiri, KosuOzeti } from './sozlesme.ts';
@@ -65,6 +65,8 @@ export interface TurOzeti {
   sinav: [number, number] | null;
   // Üretim lotuyla yürüyen iş ve dizi, sayılanların içinde. Yalnız lotlu turda vardır; ayardan değil kayıttan okunur.
   lot?: { is: LotSayisi | null; dizi: LotSayisi | null };
+  // Lotun kaç yerde kaybolduğu (5522); yalnız lotlu turda.
+  kopma?: Record<string, number>;
 }
 
 export function turOzeti(o: KosuOzeti, adimlar: readonly AdimSatiri[], karar: string, bosKural: (a: AdimSatiri) => boolean = () => false): TurOzeti {
@@ -92,10 +94,11 @@ export function turOzeti(o: KosuOzeti, adimlar: readonly AdimSatiri[], karar: st
   const hepsi = [...satirlar.values()].sort(satirSirasi);
   const { 'ara-sira': araSira, ...sayac } = o.sayac;
   const lot = lotSayilari(adimlar);
+  const kopma = kopmaSatiri(adimlar);
   return {
     s: BICIM, tur, surum: o.taban, karar, sayac: { ...sayac, araSira }, satirlar: hepsi.slice(0, SATIR_SINIRI), fazla: Math.max(0, hepsi.length - SATIR_SINIRI),
     senaryolar: Object.keys(senaryolar).length === 0 ? null : senaryolar, sinav: ekili.length === 0 ? null : [ekili.filter((a) => a.sonuc === 'gecti').length, ekili.length],
-    ...(lot === null ? {} : { lot }),
+    ...(lot === null ? {} : { lot }), ...(kopma === null ? {} : { kopma: kopma.sayilar }),
   };
 }
 
