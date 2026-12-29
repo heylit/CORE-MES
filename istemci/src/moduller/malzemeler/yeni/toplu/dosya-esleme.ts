@@ -21,13 +21,15 @@ function yeri(parcalar: readonly string[], aranan: readonly string[]): number {
 
 const ACIK_REV = /^(?:REV|REVIZYON|R|VER|VERSIYON|V)$/;
 const BITISIK_REV = /^(?:(?:REV|VER)([A-Z]?\d{1,3}|[A-Z]{1,2})|[RV](\d{1,3}))$/;
+const YON = /^(?:LH|RH|SOL|SAG)$/;
 const REV_KODU = /^(?:[A-Z]{0,2}\d{1,3}|[A-Z]{1,2})$/;
 
 // Adın resim no dışında kalan parçaları: "Rev B", "RevB", "R2", "V2" nerede yazarsa yazsın revizyondur; tek başına kısa kod
 // ("_B", "-02") yalnız resim no'nun hemen arkasında.
-function gerisiniOku(once: readonly string[], sonra: readonly string[]): { revler: string[]; kalan: string[] } {
+function gerisiniOku(once: readonly string[], sonra: readonly string[]): { revler: string[]; kalan: string[]; ek: string | undefined } {
   const revler: string[] = [];
   const kalan: string[] = [];
+  let ek: string | undefined;
   for (const [bolum, arkasi] of [[once, false], [sonra, true]] as const) {
     for (let i = 0; i < bolum.length; i += 1) {
       const p = bolum[i]!;
@@ -36,10 +38,14 @@ function gerisiniOku(once: readonly string[], sonra: readonly string[]): { revle
       if (ACIK_REV.test(p) && sonraki !== undefined && REV_KODU.test(sonraki)) { revler.push(sonraki); i += 1; }
       else if (bitisik) revler.push(bitisik[1] ?? bitisik[2]!);
       else if (arkasi && i === 0 && /^([A-Z]|\d{1,2}|[A-Z]\d)$/.test(p)) revler.push(p);
-      else kalan.push(p);
+      else {
+        kalan.push(p);
+        // Sol ve sağ parça ayrı karttır. Öndeki kısa söz çoğu kez firmanın her dosyaya koyduğu önektir; yalnız yön sözü durdurur.
+        if (YON.test(p) || (arkasi && p.length <= 3)) ek ??= p;
+      }
     }
   }
-  return { revler, kalan };
+  return { revler, kalan, ek };
 }
 
 const YOK: Eslesme = { kart: null, neden: 'Adından kart bulunamadı', oneri: null, rev: null };
@@ -56,7 +62,7 @@ export function dosyayiEsle(dosyaAdi: string, kartlar: readonly DosyaKarti[]): E
     const l = uyan.filter((u) => u.boy === enUzun);
     const [u] = l;
     if (u === undefined) continue;
-    const { revler, kalan } = gerisiniOku(parcalar.slice(0, u.yer), parcalar.slice(u.son));
+    const { revler, kalan, ek } = gerisiniOku(parcalar.slice(0, u.yer), parcalar.slice(u.son));
     const kartRevi = u.kart.rev === null ? null : revSade(u.kart.rev);
     const rev = revler.find((r) => revSade(r) !== kartRevi) ?? revler[0] ?? null;
     if (l.length > 1) return { kart: null, neden: `${String(l.length)} karta uyuyor`, oneri: null, rev };
@@ -67,8 +73,6 @@ export function dosyayiEsle(dosyaAdi: string, kartlar: readonly DosyaKarti[]): E
     if (rev !== null && revSade(rev) !== kartRevi) {
       return { kart: null, neden: `Dosyada Rev ${rev}, kartta ${u.kart.rev === null ? 'revizyon yok' : `Rev ${u.kart.rev}`}`, oneri, rev };
     }
-    // Sol ve sağ parça ayrı karttır: "-LH", "-SOL" gibi kısa ek kişiye kalır; "kapak" gibi söz geçer.
-    const ek = kalan.find((p) => p.length <= 3);
     if (ek !== undefined) return { kart: null, neden: `Adında "${ek}" eki var`, oneri, rev };
     return { kart: oneri, neden: null, oneri: null, rev };
   }
