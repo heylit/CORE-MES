@@ -99,6 +99,9 @@ for (const lot of [false, true]) describe(`5540: rota uygulanan emirde parça (l
     await guncelle(k);
     const kol = await kolAyir(k.id, 1, 4);
     assert.equal((await adimRevizyonlari(kol))[10], 'A');
+    // Süresi de o revizyondandır; sonraki güncelleme onu emirde değiştirilmiş sanmaz (5541).
+    assert.equal((await o().sahip.tek<{ h: string | null }>(
+      'SELECT r.harf AS h FROM uretim_emirleri_is_emri i LEFT JOIN rota_revizyonu r ON r.id = i.deger_revizyonu_id WHERE i.uretim_emri_id = $1 AND i.op_no = 10', [kol]))!.h, 'A');
     await say(kol, 4);
     assert.deepEqual(await haller(k.ham), { 'Adım 10/A': 35, ham: 10 });
     await say(kol, 4);
