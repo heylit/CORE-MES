@@ -62,6 +62,8 @@ export interface EmirBolunduOlayi {
   adet: number;
   kisiId: number;
   ayrildigiIsEmriId?: number;
+  // Kol hatalı parça için açıldı.
+  hatali?: true;
 }
 
 // 5022: "Ayrı ilerler" deyince ana işin kalan adımları kola kopyalanır; katılma planı kurulunca (geri) kol onları yeniden bırakır. Stok, yalnız
@@ -206,6 +208,9 @@ export interface EmirAdediDegistiOlayi {
   kisiId: number;
 }
 
+// Emir beklemeye alındı ya da bekletmesi kalktı.
+export interface EmirBekletmesiDegistiOlayi { uretimEmriId: number }
+
 type Dinleyici<T> = (db: Db, olay: T) => Promise<void>;
 export type FasonTamamlandiDinleyicisi = Dinleyici<FasonTamamlandiOlayi>;
 export type EmirBittiDinleyicisi = Dinleyici<EmirBittiOlayi>;
@@ -256,6 +261,7 @@ const adimBitti = kayit<AdimBittiOlayi>();
 const yenidenAcildi = kayit<AdimYenidenAcildiOlayi>();
 const fasonTamam = kayit<FasonTamamlandiOlayi>();
 const adetDegisti = kayit<EmirAdediDegistiOlayi>();
+const bekletme = kayit<EmirBekletmesiDegistiOlayi>();
 const sayilmisAyrildi = kayit<SayilmisAyrildiOlayi>();
 
 export const emirBittiDinle = bitti.dinle;
@@ -294,5 +300,7 @@ export const fasonTamamlandiDinle = fasonTamam.dinle;
 export const fasonTamamlandiBildir = fasonTamam.bildir;
 export const emirAdediDegistiDinle = adetDegisti.dinle;
 export const emirAdediDegistiBildir = adetDegisti.bildir;
+export const emirBekletmesiDegistiDinle = bekletme.dinle;
+export const emirBekletmesiDegistiBildir = bekletme.bildir;
 export const sayilmisAyrildiDinle = sayilmisAyrildi.dinle;
 export const sayilmisAyrildiBildir = sayilmisAyrildi.bildir;

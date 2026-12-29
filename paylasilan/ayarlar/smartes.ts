@@ -68,6 +68,14 @@ export const SMARTES_AYARLARI = {
     baslik: 'SmartES: devralınan emrin satırını güncelleme',
     aciklama: 'Açıkken CORE\'a devralınmış ve üretimi SmartES\'ten gelmeye devam eden emrin adedi değişince SmartES\'teki var olan satır güncellenir; adımı CORE\'da bir kişi bitirince ya da emir iptal olunca kapatılır. Bitişi SmartES\'ten gelen adımın satırı kapatılmaz. SmartES\'te elle değiştirilmiş adet ezilmez, yeni iş emri açılmaz, kapanmış satır yeniden açılmaz; gönderilemezse nedeni emrin Kayıtlar sekmesinde yazar. Kapalıyken satırı SmartES\'te elle kapatırsınız.',
   },
+  // 5410: pasif işin SmartES'te yeniden açılması canlıda denenmedi; tek emirle denenene kadar kapalı gelir.
+  'smartes.bekletme-yansitma': {
+    modul: 'smartes',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'SmartES: beklemedeki emrin işini pasife alma',
+    aciklama: 'Açıkken CORE\'da beklemeye alınan emrin SmartES\'e gönderilmiş ama başlamamış işleri orada pasife alınır, bekletme kalkınca yeniden açılır. Açıldığı anda beklemede olan bütün emirlere uygulanır. Süren çalışma durdurulmaz; elle eşlenen iş ve kişinin pasife aldığı iş değişmez. Beklerken adedi, stoğu ya da operasyonu değişen iş kendiliğinden açılmaz, gönderilince açılır. Kapalıyken gönderilmiş iş SmartES\'te açık kalır ve emirde uyarı görünür. Beklemedeki emrin başlamamış işi bu ayardan bağımsız olarak gönderilmez.',
+  },
   'smartes.makine-okumasi': {
     modul: 'smartes',
     tur: 'boolean',

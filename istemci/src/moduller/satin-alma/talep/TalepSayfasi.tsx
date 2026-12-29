@@ -4,6 +4,7 @@ import { EmirIptaliBandi } from './EmirIptali.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { Talebim, TalepSureci as Surec } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, LogodanIsareti, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -11,7 +12,8 @@ import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { kalemNerede, miktarMetni } from './nerede.ts';
-import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, anahtarlar, cagri, gunYaz, talepMusteriTermini } from './ortak.ts';
+import { seritBilgisi, verilecekOnay } from './onay-adimlari.ts';
+import { ADIMLAR, ADIM_SIRASI, ONAYLI_ADIMLAR, DURUM, SURE, anahtarlar, cagri, gunYaz, talepMusteriTermini } from './ortak.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { CIZIM_CAPASI, TalepCizimleri } from './Cizimler.tsx';
 import { SartliAlternatifler } from './SartliAlternatifler.tsx';
@@ -68,6 +70,17 @@ function adimBilgisi(t: Talebim, s: Surec | undefined): (string | null)[] {
     (t.siparisler ?? []).length > 0 ? `${String((t.siparisler ?? []).length)} sipariş` : null,
     tam + kismi > 0 ? `${String(tam)}/${String(n)} kalem geldi${kismi > 0 ? ` · ${String(kismi)} kısmi` : ''}` : null,
   ];
+}
+
+// Onay adımları bilinen talebin şeridi: 1. ve 2. onay ayrı adımdır; beklenmeyen ya da gerekmeyen 1. onay yapılmış sayılmaz.
+function onayliSerit(t: Talebim, s: Surec | undefined, { planlama, onay }: NonNullable<Talebim['onayAdimlari']>) {
+  const onayda = t.durum === 'talep_onayda';
+  const planlamada = onayda && ['bekliyor', 'ret', 'kaldirildi'].includes(planlama.hal);
+  return {
+    asamalar: ONAYLI_ADIMLAR, sira: onayda ? (planlamada ? 0 : 1) : t.durum === 'taslak' ? 2 : (SERIT_SIRASI[t.durum] ?? 0) + 1,
+    bilgi: [seritBilgisi(planlama), seritBilgisi(onay), ...adimBilgisi(t, s).slice(1)],
+    atlanan: planlama.hal === 'gerekmedi' || planlama.hal === 'beklenmedi' ? [0] : [], durdu: planlama.hal === 'ret' ? 0 : onay.hal === 'ret' ? 1 : null,
+  };
 }
 
 function Kalemler({ t, r, satinAlma, cizimEkler, cizimNotu }: { t: Talebim; r: PurchaseRequest | null; satinAlma: boolean; cizimEkler: boolean; cizimNotu: boolean }) {
@@ -190,9 +203,9 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
       .catch(() => undefined);
   }, [incelenecek, t.id, istemci]);
   // 4665: talep onayının kararı sayfanın onay bandındadır; başlıkta ikinci bir onay tuşu yoktur.
-  const kararVerir = t.durum === 'talep_onayda' && !t.talepOnayiReddi && !t.onayiKaldirildi && islemler.includes('satin-alma.onayla');
+  const verilecek = verilecekOnay(t, islemler);
   const is = t.durum === 'talep_onayda' ? null : talepEylemi(t, islemler);
-  const kararBandi = kararVerir ? <TalepOnayKarari t={t} hazir={surec.isSuccess} bitti={geri} /> : null;
+  const kararBandi = verilecek !== null ? <TalepOnayKarari t={t} sira={verilecek} hazir={surec.isSuccess} bitti={geri} /> : null;
   // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada. 4469 (kullanıcı 14.12): ikinciler
   // sayfanın altında değil başlıkta, birincilin yanında durur.
   // 5124: satın alma onaysız talebi aynı formla düzenler; onaylı talepte önce menüden onay kaldırılır.
@@ -204,7 +217,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
   // Notu yalnız sahibi ve satın alma görür (başkasının talebinde sunucu göndermez, merkezin kaydından gelir).
   const not = t.benim || satinAlma ? t.aciklama || r?.notes || null : null;
   // Hizmetin yapılacağı malzeme kalem tablosuna inmeden üst bilgide de okunur; çok kalemde ilk ikisi yazılır.
-  const uygulananlar = [...new Set(satinAlmaKalemleri(t.kalemler, r).flatMap((k) => uygulananMetni(k) ?? []))];
+  const uygulananlar = [...new Set(satinAlmaKalemleri(t.kalemler, r).flatMap((k) => { const m = uygulananMetni(k); return m === null ? [] : [[m, k.parcaHali && parcaStatusuMetni(k.parcaHali)].filter(Boolean).join(' · ')]; }))];
   const eylemler = [
     ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => { void git(is.adres); } }] : []),
     ...(!is && satinAlma && siparisNolari.length > 0 ? [{ etiket: 'Siparişi aç', simge: 'cart' as const, yap: () => { void git(adres(t, 'order')); } }] : []),
@@ -232,6 +245,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
         // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).
         ...(t.proje ? [[t.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="p" title={t.proje.ad}>{t.proje.kod} · {t.proje.ad}</span>] as const] : []),
         ['Kategori', t.kategori ?? null],
+        ['Satın alma sorumlusu', t.satinAlmaSorumlusu?.ad ?? null],
         ...(not ? [['Talep notu', not] as const] : []),
         ...(t.durum === 'taslak' && t.inceleme ? [['İşleme alan', t.inceleme.inceleyenAdi
           ? `${t.inceleme.inceleyenAdi} · ${tarihSaatMetni(t.inceleme.zaman)}` : <span key="i" className="sa-talep-not">Henüz açılmadı</span>] as const] : []),
@@ -254,7 +268,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
       {r !== null && <SatinAlmaBantlari r={r} yazar={yazar} />}
       {sira === null
         ? r === null && <p className="sa-talep-not"><Rozet ton="pasif">İptal</Rozet> Talep iptal edildi.</p>
-        : <AsamaSeridi etiket={`${t.no} adımları`} asamalar={t.durum === 'talep_onayda' ? ONAY_BEKLEYEN_ADIMLAR : ADIMLAR} sira={sira} bilgi={adimBilgisi(t, s)} />}
+        : <AsamaSeridi etiket={`${t.no} adımları`} {...(t.onayAdimlari ? onayliSerit(t, s, t.onayAdimlari) : { asamalar: t.durum === 'talep_onayda' ? ONAY_BEKLEYEN_ADIMLAR : ADIMLAR, sira, bilgi: adimBilgisi(t, s) })} />}
       <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
       {bolum === 'kalemler' && <Kalemler t={t} r={r} satinAlma={satinAlma} cizimEkler={kendiDuzenler || (yazar && t.durum !== 'iptal' && !cizimKapali)} cizimNotu={cizimKapali} />}
       {/* 4763: Logo talebinin eksiği yüzünden bu talebe girmemiş satırları ve Logo'da sonradan değişenler. */}

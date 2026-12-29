@@ -11,7 +11,7 @@ import {
   type PartiRotaKaynagi,
 } from './Bolme.tsx';
 import type { useEmirKomutu } from './komut.ts';
-import { EkAdimPaneli, type EkYeri } from './EkAdim.tsx';
+import type { EkYeri } from './EkAdim.tsx';
 import { EmirTuruPaneli } from './EmirTuru.tsx';
 import { ReworkSatirlari } from './ReworkAdimi.tsx';
 import { ArsivPenceresi, useArsivKapanisi } from './ArsiveAl.tsx';
@@ -85,7 +85,7 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
   const smartesPlanBildirimi = useSmartesPlanBildirimi();
   const [iptal, setIptal] = useState(false);
   const [arsiv, setArsiv] = useState(false);
-  const [islem, setIslem] = useState<'bol' | 'katil' | 'ek' | null>(null);
+  const [islem, setIslem] = useState<'bol' | 'katil' | null>(null);
   const urun = d.items?.find((i) => i.id === o.itemId) ?? null;
   const adimlar = emirAdimlari(d, o);
   const plan = planOzeti(d, d.planYerlesim, o, d.planCanli);
@@ -108,7 +108,6 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
     : rev ? `${rev.no}, ${fark ? 'emrin rotası' : 'yürürlükteki'}` : yururlukte ? `${yururlukte.no}, yürürlükteki` : null;
   const diger: MenuOgesi[] = [
     ...(uretir && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { setIslem('bol'); } }] : []),
-    ...(uretir && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0 ? [{ anahtar: 'ek', baslik: 'Ek operasyon (rework, tamir, ek)', simge: 'plus' as const, sec: () => { setIslem('ek'); } }] : []),
     ...(o.kol && acik && yetki.emirBol ? [{ anahtar: 'katil', baslik: 'Katılma ya da ayrı ilerleme', simge: 'route' as const, sec: () => { setIslem('katil'); } }] : []),
     ...(ana && acik && yetki.emirBol ? [{
       anahtar: 'kat', baslik: o.kol ? 'Kolu geri al' : 'Ana emre geri kat', simge: 'back' as const, ton: 'tehlike' as const,
@@ -152,10 +151,7 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
       <ParcaRevizyonuUyarisi emir={o} />
       <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} bittiNotu bolAc={() => { setIslem('bol'); }} />
 
-      <EmirYapisi durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} islem={islem === 'ek' ? null : islem} islemKapat={() => { setIslem(null); }} />
-      {acik && islem === 'ek' && yetki.emirAdimYaz && !o.rotasiz && (
-        <EkAdimPaneli durum={d} emir={o} yerler={ekYerleri(d, o, adimlar)} komut={komut} kapat={() => { setIslem(null); }} />
-      )}
+      <EmirYapisi durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} islem={islem} islemKapat={() => { setIslem(null); }} />
       {o.rotasiz && <RotasizAdimlar durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} />}
       <PlanBolumu durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} />
 
@@ -267,7 +263,7 @@ function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bol
 }
 
 // Ek operasyonun girebileceği yerler: emrin kendi adımları (kolda kendi aralığı) ve ek adımları, op sırasıyla.
-function ekYerleri(d: RrDurumu, o: Emir, adimlar: readonly EmirAdimi[]): EkYeri[] {
+export function ekYerleri(d: RrDurumu, o: Emir, adimlar: readonly EmirAdimi[]): EkYeri[] {
   const { ilk, son } = emirAraligi(o, adimlar.length);
   const kisa = (opId: string | null, ad: string) => d.opdefs?.find((x) => x.id === opId)?.abbr ?? ad;
   return [
@@ -575,9 +571,8 @@ interface OpSatiri {
 }
 
 // Adımlar ve malzeme: her emirde adım tablosu; plandaki (serbest ya da üretimdeki) emirde plan yerleşimi, uyarılar, malzeme ihtiyacı ve yan ürün.
-// Araya adım ekleme (3039): satırın altında "Araya adım ekle"; seçilen yerin hemen altında ek operasyon formu açılır.
-// Ara adım yerleri: `yer` önceki adımın op numarasıdır, emrin başı EMRIN_BASI. Panel tıklanan yerin hemen altında açılır.
-interface Araya { yerler: ReadonlySet<number>; acik: number | null; ac: (yer: number) => void; panel: ReactNode }
+// Araya adım ekleme (3039): satırın altındaki "Buraya ekle" iş açma penceresini yeri seçili açar. `yer` önceki adımın op numarasıdır, emrin başı EMRIN_BASI.
+interface Araya { yerler: ReadonlySet<number>; ac: (yer: number) => void }
 export const EMRIN_BASI = 0;
 
 function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi', araya, satirEki }: {
@@ -708,7 +703,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
       yedek: o.ustKayit === true && s.durum === 'bekliyor'
         ? <Rozet ton="pasif" gorunum="cizgi">Partilerde</Rozet>
         : <Rozet ton={IS_EMRI_DURUMU[s.durum].ton}>{IS_EMRI_DURUMU[s.durum].etiket}</Rozet>,
-      ekle: ekleyebilir ? { yer, baslik: yer === EMRIN_BASI ? 'emrin başına (ek adım, rework ya da tamir)' : `OP ${String(yer)} ile OP ${String(s.adim.opNo)} arasına` } : null,
+      ekle: ekleyebilir ? { yer, baslik: yer === EMRIN_BASI ? 'emrin başına (ek adım ya da tamir)' : `OP ${String(yer)} ile OP ${String(s.adim.opNo)} arasına` } : null,
       kaldir: s.ek && kaldirilir && s.durum === 'bekliyor' ? (
         <Dugme simge="trash" aria-label={`OP ${String(s.adim.opNo)} ek adımını kaldır`} title="Başlamamış ek adımı emirden kaldır" onClick={() => { setKaldir(s.adim.opNo); }} />
       ) : undefined,
@@ -746,7 +741,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
       })()}
       {adimGoster && (<>
       {goster === 'hepsi' && <h4>Adımlar</h4>}
-      {satirEki ? satirEki({ satirlar: tabloSatirlari, ustKayit: o.ustKayit === true, ekleme: araya === undefined ? undefined : { acik: araya.acik, ac: araya.ac, panel: araya.panel } }) : (
+      {satirEki ? satirEki({ satirlar: tabloSatirlari, ustKayit: o.ustKayit === true, ekleme: araya === undefined ? undefined : { ac: araya.ac } }) : (
         <ol className="tc-rr3-adimlar" aria-label={`${o.no} operasyonları`}>
           {ops.map((s, i) => {
             // Ek adım ancak başlamamış adımın önüne girer (sahibin kuralı): yer, başlamamış her adımın üstünde tek girişle sunulur.
@@ -758,15 +753,14 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
             const rozet = <Rozet ton={IS_EMRI_DURUMU[s.durum].ton}>{IS_EMRI_DURUMU[s.durum].etiket}</Rozet>;
             return (
             <Fragment key={s.adim.opNo}>
-            {araya && arayaYer && araya.acik !== yer && (
+            {araya && arayaYer && (
               <li className="tc-rr3-araya-yer">
                 <Dugme className="tc-rr3-araya" simge="plus" onClick={() => { araya.ac(yer); }}
-                  title={yer === EMRIN_BASI ? 'Emrin başına ek adım, rework ya da tamir' : `OP ${String(yer)} ile OP ${String(s.adim.opNo)} arasına`}>
+                  title={yer === EMRIN_BASI ? 'Emrin başına ek adım ya da tamir' : `OP ${String(yer)} ile OP ${String(s.adim.opNo)} arasına`}>
                   Buraya adım ekle
                 </Dugme>
               </li>
             )}
-            {araya && araya.acik === yer && arayaYer && <li className="tc-rr3-araya-panel">{araya.panel}</li>}
             <li>
               <span className="tc-rr3-op">{s.adim.opNo}</span>
               <span className="tc-rr3-adim-ad">
@@ -823,28 +817,20 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
   );
 }
 
-// Üretim Emirleri emir sayfasının parçaları (3039). Seçilen işlem adreste durur (`islem`, `yer`): üstteki "İşlemler" menüsü ve adım
-// listesindeki "sonrasına adım ekle" aynı formu açar; sayfa "Adımlar" sekmesine geçer. Yetki ve başlamışlık kuralları sahibin ucundadır.
-export type EmirIslemi = 'bol' | 'katil' | 'ek' | 'tur';
-const ISLEMLER: readonly EmirIslemi[] = ['bol', 'katil', 'ek', 'tur'];
+// Üretim Emirleri emir sayfasının parçaları (3039). Seçilen işlem adreste durur (`islem`): üstteki "İşlemler" menüsü formu açar, sayfa
+// "Adımlar" sekmesine geçer. Yetki ve başlamışlık kuralları sahibin ucundadır.
+export type EmirIslemi = 'bol' | 'katil' | 'tur';
+const ISLEMLER: readonly EmirIslemi[] = ['bol', 'katil', 'tur'];
 
 export function useEmirIslemi() {
   const [adres, yaz] = useSearchParams();
   const ham = adres.get('islem');
   const islem = ISLEMLER.find((x) => x === ham) ?? null;
-  const yerHam = adres.get('yer');
-  const yer = yerHam === null || !Number.isFinite(Number(yerHam)) ? null : Number(yerHam);
-  const ac = (i: EmirIslemi, y: number | null = null) => {
-    yaz((a) => {
-      const n = new URLSearchParams(a);
-      n.set('sekme', 'adimlar');
-      n.set('islem', i);
-      if (y === null) n.delete('yer'); else n.set('yer', String(y));
-      return n;
-    }, { replace: true });
-  };
-  const kapat = () => { yaz((a) => { const n = new URLSearchParams(a); n.delete('islem'); n.delete('yer'); return n; }, { replace: true }); };
-  return { islem, yer, ac, kapat };
+  const ac = (i: EmirIslemi) => { yaz((a) => { const n = new URLSearchParams(a); n.set('sekme', 'adimlar'); n.set('islem', i); n.delete('yer'); return n; }, { replace: true }); };
+  // Ek adım penceresi Üretim Emirleri'nindir; bu modül yalnız yeri seçili açar.
+  const ekAc = (yer: number) => { yaz((a) => { const n = new URLSearchParams(a); n.set('islem', 'ek'); n.set('yer', String(yer)); return n; }, { replace: true }); };
+  const kapat = () => { yaz((a) => { const n = new URLSearchParams(a); n.delete('islem'); return n; }, { replace: true }); };
+  return { islem, ac, ekAc, kapat };
 }
 
 type ParcaOzellikleri = Omit<Ozellikler, 'kapat'>;
@@ -867,9 +853,8 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
   const uretir = acik && o.ustKayit !== true;
   const kapanisAcik = (o.status === 'tamam' && !o.kapanisSonucu) || (arsivKapanisi !== null && arsivKapanisi.asama !== 'tamam');
   const ogeler: MenuOgesi[] = [
-    ...(uretir && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0 ? [{ anahtar: 'ek', baslik: 'Adım ekle (ek, rework, tamir)', simge: 'plus' as const, sec: () => { isl.ac('ek'); } }] : []),
-    ...(uretir && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { isl.ac('bol'); } }] : []),
     ...ekOgeler,
+    ...(uretir && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { isl.ac('bol'); } }] : []),
     ...(acik && yetki.emirDuzenle ? [((neden: string | null): MenuOgesi => ({
       anahtar: 'adet', baslik: 'Adedi değiştir', simge: 'edit', sec: () => { adetIslemi(true); }, ...(neden === null ? {} : { pasif: true, pasifNedeni: neden }),
     }))(adetMenuNedeni(o, (d.emirler?.orders ?? []).some((x) => x.parentId === o.id && acikMi(x))))] : []),
@@ -912,23 +897,16 @@ export function EmirAdimBolumu({ durum: d, emir: o, yetki, komut, satirEki }: Pa
   const adimlar = emirAdimlari(d, o);
   const ekAcik = acikMi(o) && o.ustKayit !== true && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0;
   const yerler = ekAcik ? ekYerleri(d, o, adimlar) : [];
-  const yerde = isl.islem === 'ek' && isl.yer !== null && (isl.yer === EMRIN_BASI || yerler.some((y) => y.opNo === isl.yer));
   return (
     <div className="tc-rr3-sayfa-adim">
       <EmirUyarilari durum={d} emir={o} yetki={yetki} komut={komut} bolAc={() => { isl.ac('bol'); }} />
       {o.parentId !== null && acikMi(o) && yetki.emirDuzenle && isl.islem === 'tur' && <EmirTuruPaneli emir={o} komut={komut} kapat={isl.kapat} />}
-      <EmirYapisi durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} islem={isl.islem === 'ek' || isl.islem === 'tur' ? null : isl.islem} islemKapat={isl.kapat} />
-      {ekAcik && isl.islem === 'ek' && !yerde && (
-        <EkAdimPaneli durum={d} emir={o} yerler={yerler} komut={komut} kapat={isl.kapat} />
-      )}
+      <EmirYapisi durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} islem={isl.islem === 'tur' ? null : isl.islem} islemKapat={isl.kapat} />
       {o.rotasiz && <RotasizAdimlar durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} />}
       {!o.rotasiz && (
         <PlanBolumu
           durum={d} emir={o} adimlar={adimlar} yetki={yetki} komut={komut} goster="adimlar" satirEki={satirEki}
-          araya={ekAcik ? {
-            yerler: new Set(yerler.map((y) => y.opNo)), acik: yerde ? isl.yer : null, ac: (n) => { isl.ac('ek', n); },
-            panel: <EkAdimPaneli key={isl.yer ?? 'bas'} durum={d} emir={o} yerler={yerler} komut={komut} kapat={isl.kapat} ilkYer={isl.yer} />,
-          } : undefined}
+          araya={ekAcik ? { yerler: new Set(yerler.map((y) => y.opNo)), ac: isl.ekAc } : undefined}
         />
       )}
     </div>

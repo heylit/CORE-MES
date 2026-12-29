@@ -1,8 +1,9 @@
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, digerAyrintilariAc, dugmesi, girisDugmesi, ekranliBagla, etiketli, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, acikPencere, alan, bas, dugmesi, ekranliBagla, firmaIslemi, hucreyiAc, karsilastirma, reactYaz, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 import { terminGunu, terminTarihi } from './calc.ts';
 import { addDays, todayStr } from './util.ts';
 import { S } from './store.ts';
@@ -55,17 +56,15 @@ async function ac(durum: Talep['durum'], teklifler: Talep['teklifler'] = []): Pr
 }
 
 const yaz = (i: HTMLInputElement, v: string): void => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
-// 4442: teklif tablosu talep sayfasının Teklif adımındaki ortak tablonun giriş kipidir; sütun tedarikçidir (41, 42).
 const F1 = 'Örnek Kartlı Firma', F2 = 'Örnek Kartlı İkinci';
-// 4451: giriş tedarikçinin kendi düğmesiyle, yalnız onun sütununda açılır; teklif tarihi "Diğer ayrıntılar" altındadır.
-async function girisAc(kok: HTMLElement, firma = F1): Promise<void> {
-  await vi.waitFor(() => expect(girisDugmesi(kok, firma)).not.toBeNull());
-  bas(girisDugmesi(kok, firma)!);
-  await vi.waitFor(() => expect(etiketli(kok, `${firma}: Teslim tarihi`)).not.toBeNull());
-  digerAyrintilariAc(kok);
-  await vi.waitFor(() => expect(etiketli(kok, `${firma}: Teklif tarihi`)).not.toBeNull());
+const kutu = (etiket: string) => alan(acikPencere()!, etiket)!;
+/** Yazar ve kutudan çıkar: termin tarihi yazılırken geçicidir, kutudan çıkınca günden hesaplanır. */
+const yazCik = (etiket: string, deger: string): void => { reactYaz(kutu(etiket), deger); act(() => { kutu(etiket).dispatchEvent(new FocusEvent('focusout', { bubbles: true })); }); };
+/** Tedarikçinin teklif penceresi: teklif tarihi, termin günü ve termin tarihi yan yanadır. */
+async function kosulAc(kok: HTMLElement, firma: string, baslik = 'Teklif gir'): Promise<void> {
+  await vi.waitFor(() => expect(karsilastirma(kok)).not.toBeNull());
+  firmaIslemi(kok, firma, baslik);
 }
-const kutu = (kok: HTMLElement, firma: string, alan: string) => etiketli(kok, `${firma}: ${alan}`)!;
 
 describe('termin gün ve tarih hesabı', () => {
   it('takvim günüyle sayılır, ay sonunu geçer; boş tarih ya da boş gün boş kalır', () => {
@@ -78,7 +77,7 @@ describe('termin gün ve tarih hesabı', () => {
 });
 
 describe('teklif formunda termin tarihi', () => {
-  it('kayıtlı teklif (15 gün, teklif 20.11) form ve tabloda 05.12 ile açılır (tablo durumu talebin ilk açılışında kurulur)', async () => {
+  it('kayıtlı teklif (15 gün, teklif 20.11) üç giriş yerinde de 05.12 ile açılır', async () => {
     const kayitli: Talep['teklifler'] = [{ id: '00000000-0000-4000-8000-0000000000a1', firmaId: 41, tedarikciAdi: 'Örnek Kartlı Firma', teklifTarihi: '2026-11-20', gecerlilik: null,
       paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 15, vadeGun: 0, avansYuzdesi: '0',
       garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: talep.kalemler[0]!.id, birimFiyat: '100' }] }];
@@ -88,9 +87,14 @@ describe('teklif formunda termin tarihi', () => {
     await vi.waitFor(() => expect(document.querySelector('#q-lead-date')).not.toBeNull());
     expect(document.querySelector<HTMLInputElement>('#q-lead-date')!.value).toBe('2026-12-05');
     document.querySelector<HTMLElement>('[data-act="close"]')?.click();
-    // Teklif tablosunun giriş kipi kayıtlı teklifi kendi tedarikçisinin sütununda gösterir.
-    await girisAc(kok);
-    expect(kutu(kok, F1, 'Teslim tarihi').value).toBe('2026-12-05');
+    await kosulAc(kok, F1, 'Teklif koşulları');
+    expect(kutu('Termin tarihi').value).toBe('2026-12-05');
+    bas(dugmesi(acikPencere()!, 'Vazgeç')!);
+    // Kalem formunda tarih kalemin kendi değeridir; genelden gelen gün soluk yazar, tarih yazılınca kalemin olur.
+    hucreyiAc(kok, 'Deneme kalem', F1);
+    expect([kutu('Termin (gün)').value, kutu('Termin (gün)').placeholder, kutu('Termin tarihi').value]).toEqual(['', 'genel: 15', '']);
+    yazCik('Termin tarihi', '2026-11-30');
+    expect(kutu('Termin (gün)').value).toBe('10');
     kapat();
   });
   it('tek teklif formu: tarih girilince gün, gün girilince tarih dolar; teklif tarihi değişince gün kalır', async () => {
@@ -110,29 +114,35 @@ describe('teklif formunda termin tarihi', () => {
     expect(gun.value).toBe('');
     kapat();
   });
-  it('teklif tablosu: her sütunda tarih ve gün birbirini doldurur, saklanan gündür', async () => {
+  it('teklif penceresi: tarih ve gün birbirini doldurur; teklif tarihi değişince gün kalır', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await girisAc(kok, F2);
-    reactYaz(kutu(kok, F2, 'Teklif tarihi'), '2026-11-20');
-    reactYaz(kutu(kok, F2, 'Teslim tarihi'), '2026-11-27');
-    expect(kutu(kok, F2, 'Teslim süresi (gün)').value).toBe('7');
-    expect(etiketli(kok, `${F1}: Teslim süresi (gün)`)).toBeNull();
-    reactYaz(kutu(kok, F2, 'Teslim süresi (gün)'), '30');
-    expect(kutu(kok, F2, 'Teslim tarihi').value).toBe('2026-12-20');
+    await kosulAc(kok, F2);
+    reactYaz(kutu('Teklif tarihi'), '2026-11-20');
+    yazCik('Termin tarihi', '2026-11-27');
+    expect(kutu('Termin (gün)').value).toBe('7');
+    reactYaz(kutu('Termin (gün)'), '30');
+    reactYaz(kutu('Teklif tarihi'), '2026-11-21');
+    expect([kutu('Termin (gün)').value, kutu('Termin tarihi').value]).toEqual(['30', '2026-12-21']);
     kapat();
   });
-  it('teklif tarihinden önceki termin tarihi eksi gün verir; kayıt sunucuya gitmez, tarih alanında ileti çıkar', async () => {
+  it('teklif tarihinden önceki termin tarihi eksi gün verir; iki pencerede de kayıt sunucuya gitmez, neden yazar', async () => {
     const { kok, kapat } = await ac('degerlendirme');
-    await girisAc(kok);
-    reactYaz(etiketli(kok, `Deneme kalem: ${F1} birim fiyat`)!, '12');
-    reactYaz(kutu(kok, F1, 'Teklif tarihi'), '2026-11-20');
-    reactYaz(kutu(kok, F1, 'Teslim tarihi'), '2026-11-18');
-    expect(kutu(kok, F1, 'Teslim süresi (gün)').value).toBe('-2');
-    bas(dugmesi(kok, 'Teklifi kaydet')!);
+    await kosulAc(kok, F1);
+    reactYaz(kutu('Deneme kalem'), '12');
+    reactYaz(kutu('Teklif tarihi'), '2026-11-20');
+    yazCik('Termin tarihi', '2026-11-18');
+    expect(kutu('Termin (gün)').value).toBe('-2');
+    bas(dugmesi(acikPencere()!, 'Kaydet')!);
     await new Promise((bitti) => { setTimeout(bitti, 0); });
+    expect(acikPencere()!.textContent).toContain('Termin tarihi teklif tarihinden önce olamaz.');
+    bas(dugmesi(acikPencere()!, 'Vazgeç')!);
+    hucreyiAc(kok, 'Deneme kalem', F2);
+    reactYaz(kutu('Birim fiyat'), '12');
+    yazCik('Termin tarihi', addDays(todayStr(), -2));
+    bas(dugmesi(acikPencere()!, 'Kaydet')!);
+    await new Promise((bitti) => { setTimeout(bitti, 0); });
+    expect(acikPencere()!.textContent).toContain('Termin teklif tarihinden önce olamaz.');
     expect(istekler.filter((y) => y !== 'GET')).toEqual([]);
-    expect(kok.querySelector('[aria-label="Teklif girişi"]')?.textContent).toContain(`${F1}: Termin tarihi teklif tarihinden önce olamaz.`);
-    expect(kutu(kok, F1, 'Teslim tarihi').getAttribute('aria-invalid')).toBe('true');
     kapat();
   });
   it('teklif tarihi boşsa taban bugündür', async () => {

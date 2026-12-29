@@ -15,6 +15,7 @@ import { denetimSatiri, medyaTutamagi } from '../dosya/disari.ts';
 import { denemeIsaretliKimlikler } from '../ayarlar/disari.ts';
 import { istasyonAdlari, makineGetir, makineler } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { emirlerinHazirliklari, hazirlik, isEmriHazirliklari, maddeUyarirMi } from './hazirlik.ts';
 import { opSablonFarkiKaldir, opSablonFarkiYaz, opSablonFarklari } from './hazirlik-sablonu.ts';
 import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts';
@@ -159,7 +160,7 @@ async function sistemHesabi(db: Db, emirId: number, durum: string): Promise<Sist
 // Bütün emirler için tek okuma: sorgu sayısı emir sayısıyla büyümez. İstenen her emir haritadadır.
 async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: string }[]): Promise<Map<number, SistemHesabi>> {
   const idler = emirler.map((e) => e.id);
-  const satirlar = grupla(await s.isEmirleriGetir(db, idler), (i) => i.uretimEmriId);
+  const satirlar = grupla(await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, idler), (i) => i.uretimEmriId), (i) => i.uretimEmriId);
   const adimlar = new Map(idler.map((id) => [id, [...(satirlar.get(id) ?? [])].sort((a, b) => a.sira - b.sira)]));
   const calisma = new Map((await s.adimDurumlariGetir(db, idler)).map((a) => [a.id, a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null]));
   const fason = new Map((await s.fasondakiAdetler(db, idler)).map((h) => [h.isEmriId, h.adet]));
@@ -233,7 +234,7 @@ export async function adimDurumu(db: Db, emirId: number, kullanici: Kullanici | 
       const adim = ilerleme?.adimlar[sira];
       return {
         isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, calisma: calisma.get(i.id) ?? null, bagimlilik: i.bagimlilik,
-        fason: fasonMu(i), muayene: muayeneAdimiMi(i, kym), ...terminalHali(i, kalite, terminalde), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0,
+        fason: fasonMu(i), muayene: muayeneAdimiMi(i, kym), ...terminalHali(i, kalite, terminalde), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, ...(adim?.sonradan === undefined ? {} : { sonradan: adim.sonradan }),
         sistemStatusu: sistem.statu,
         nedenler: [...eksikler.map((x) => elleEksikNedeni(x.madde as HazirlikMaddesi, ad(x.kisiId), uyarir)), ...sistem.nedenler],
         maddeler: [...(haller.get(i.id) ?? [])].map(([madde, h]) => ({ madde, hal: h.hal, ham: h.ham })),
@@ -277,6 +278,7 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
   const d = await adimDurumu(db, emirId);
   const bekletme = await emrinBekletmesi(db, emirId, d.durum);
   const yer = await adimYerleri(db, emirId);
+  const ayrilan = new Map((await s.adimKararSayaclariGetir(db, [emirId])).map((x) => [x.isEmriId, x.ayrilan]));
   return {
     emirId, bekletme,
     adimlar: d.adimlar.map((a) => ({
@@ -284,6 +286,7 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
       tedarik: TEDARIK_GORUNEN.has(a.elle?.statu ?? a.sistemStatusu) ? a.tedarik : [],
       istasyon: yer.get(a.isEmriId)?.istasyon ?? null, istasyonId: yer.get(a.isEmriId)?.istasyonId ?? null, makine: a.fason ? null : yer.get(a.isEmriId)?.makine ?? null, fason: a.fason,
       hedef: a.hedef, yapilan: a.yapilan, beklemeBitisi: yer.get(a.isEmriId)?.beklemeBitisi ?? null,
+      ayrilan: ayrilan.get(a.isEmriId) ?? 0,
     })),
   };
 }
@@ -504,7 +507,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
   const gizli = new Set(await denemeIsaretliKimlikler(db, 'uretim_emri'));
   // 4391: üst kayıt (4282) satır olmaz; işi partilerindedir (izleme listesiyle aynı, servis.ts).
   const emirler = (await s.ustEmirler(db, false, null, false)).filter((e) => !gizli.has(e.id) && !e.ustKayit && e.durum !== 'bitti' && e.durum !== 'iptal');
-  if (biten) emirler.push(...(await s.bitenUstEmirler(db, { durum: 'bitti', ara: null, gizli: [...gizli] }, { sinir: MATRIS_BITEN_SAYISI, atla: 0 })).filter((e) => !e.ustKayit));
+  if (biten) emirler.push(...(await s.adimlariBitenUstEmirler(db, [...gizli], MATRIS_BITEN_SAYISI)).filter((e) => !e.ustKayit));
   const hesaplar = await sistemHesaplari(db, emirler);
   const idler = [...hesaplar.values()].flatMap((h) => h.isEmirleri.map((i) => i.id));
   const defter = grupla(await s.elleStatuDefteri(db, idler), (x) => x.isEmriId);
@@ -542,7 +545,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
         const adim = ilerleme?.adimlar[sira];
         const fason = fasonMu(i);
         return {
-          isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, sistemStatusu: sistem,
+          isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, ...(adim?.sonradan === undefined ? {} : { sonradan: adim.sonradan }), sistemStatusu: sistem,
           elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: adlar.get(elle.kisiId) ?? null, zaman: elle.zaman },
           sablondanFark: (opFarklari.get(i.id)?.length ?? 0) + (elleMaddeler.get(i.id) ?? 0),
           istasyon: i.istasyonId === null ? null : istasyonAdi.get(i.istasyonId) ?? null,

@@ -10,7 +10,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeNoKoddan, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { ACILIS_BELGESI_GERI_ALINMAZ, acilisYuklemeEngeli, baslangicAciklamasi, baslangicGeriAlmaEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { tersCevir } from './hareket.ts';
+import { geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, belgeNo, hareket, korumali, partiBulVeyaAc, partiyiNoylaAc } from './ortak.ts';
 import { bekleyenlereDagit } from './uretim.ts';
 
@@ -114,7 +114,7 @@ export async function baslangicDenetle(db: Db, g: DenetleKomutu): Promise<Baslan
 }
 
 async function belgeOzeti(db: Db, id: number): Promise<MalKabulCevabi['belge']> {
-  const { kisiId, musteriFirmaId: _musteri, ...b } = (await sorgular.malKabulBul(db, id))!;
+  const { kisiId, musteriFirmaId: _musteri, getiren: _getiren, getirenAracId: _arac, getirenSoforKisiId: _sofor, ...b } = (await sorgular.malKabulBul(db, id))!;
   return { ...b, kisiAd: (await kisiAdlari(db, [kisiId])).get(kisiId) ?? null };
 }
 
@@ -190,7 +190,9 @@ export async function baslangicGeriAl(db: Db, k: Kullanici, id: number): Promise
   const engel = baslangicGeriAlmaEngeli(hareketGorenAdlari(await sorgular.hareketGorenSatirlar(db, id)));
   if (engel) throw cakisma(engel);
   const hareketIdler: number[] = [];
-  for (const s of await sorgular.malKabulSatirlari(db, id)) {
+  const satirlar = await sorgular.malKabulSatirlari(db, id);
+  await geriAlinandaYoldakiniKoru(db, await sorgular.hareketleriBul(db, satirlar.flatMap((s) => (s.hareketId === null ? [] : [s.hareketId]))), 'kendi');
+  for (const s of satirlar) {
     if (s.hareketId !== null) hareketIdler.push(await tersCevir(db, k.id, s.hareketId, false, `Geri alma: ${b.no}`, true));
   }
   const yeni = await korumali(async () => sorgular.malKabulAc(db, { no: await belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul'), tur: 'baslangic', irsaliyeNo: null, duzeltilenId: id, kisiId: k.id }));

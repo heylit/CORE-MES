@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { AZAMI_CEVAP_FOTOGRAFI } from '#paylasilan/sozlesme/ic-denetimler.ts';
 import type {
   CevapKaydi, FotografEkleGovdesi, FotografKaldirGovdesi, IcDenetimCevabi, IcDenetimDuzenleGovdesi, IcDenetimlerCevabi, IcDenetimPlanlaGovdesi, IcDenetimSatiri,
@@ -10,18 +10,22 @@ import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import { kisiAdlari, kisilerinIslemleri, kisiSecenekleri } from '../../kisiler/disari.ts';
+import { gecerliKademeler } from '../denetci-kademesi/servis.ts';
+import type { BolumDenetimi, PlanDenetimi } from '../denetim-plani/kurallar.ts';
 import { departmanlar } from '../sorular/kaynaklar.ts';
 import { yayindakiSurum, yayindakiListeler } from '../sorular/servis.ts';
-import { kisiDepartmanlari } from './kaynaklar.ts';
+import { dofBagi, kisiDepartmanlari } from './kaynaklar.ts';
 import * as sorgular from './sorgular.ts';
-import type { DenetimKaydi } from './sorgular.ts';
+import type { CevapSatiri, DenetimKaydi } from './sorgular.ts';
 
 const YAZMA = 'denetim-hazirlik.yaz';
+const KALITE_GOREN = ['kalite-merkezi.oku', 'kalite-merkezi.yaz'] as const;
 const DENETIM_YOK = 'Denetim bulunamadı.';
 const KENDI_BOLUMU = 'Kişi kendi bölümünü denetleyemez.';
 const fotoDeposu = dosyaTutamagi('denetim-hazirlik');
 const FOTO_SINIRI = { turler: ['png', 'jpeg', 'webp'] as const, azamiBayt: 10 * 1024 ** 2 };
 const fotoKaydi = (cevapId: number): string => `cevap:${String(cevapId)}`;
+const dofAnahtari = (d: { yil: number; sira: number }, soruId: number): string => `${no(d)}|${String(soruId)}`;
 type DenetimEki = (satirlar: ReturnType<typeof denetimSatiri>[]) => void;
 
 const no = (d: { yil: number; sira: number }): string => `DNT-${String(d.yil)}-${String(d.sira).padStart(3, '0')}`;
@@ -39,7 +43,8 @@ async function denetciler(db: Db): Promise<IcDenetimlerCevabi['denetciler']> {
   const islemler = await kisilerinIslemleri(db);
   const uygun = (await kisiSecenekleri(db)).filter((k) => islemler.get(k.id)?.includes(YAZMA) === true);
   const bolum = await kisiDepartmanlari(db, uygun.map((k) => k.id));
-  return uygun.map((k) => ({ id: k.id, ad: k.ad, departmanNo: bolum.get(k.id) ?? null }));
+  const kademeler = await gecerliKademeler(db);
+  return uygun.map((k) => ({ id: k.id, ad: k.ad, departmanNo: bolum.get(k.id) ?? null, kademe: kademeler.get(k.id) ?? null }));
 }
 
 export async function icDenetimler(db: Db, bugun = tesisGunu(new Date())): Promise<IcDenetimlerCevabi> {
@@ -56,6 +61,19 @@ export async function icDenetimler(db: Db, bugun = tesisGunu(new Date())): Promi
 const kendiBolumuMu = async (db: Db, kisiId: number, departmanNo: number): Promise<boolean> =>
   (await kisiDepartmanlari(db, [kisiId])).get(kisiId) === departmanNo;
 
+// DÖF'ün durumu her okumada Kalite'den gelir (yeniden açılan DÖF burada da açıktır); kaydı silinmişse numarası bilinmez.
+async function cevapDofleri(db: Db, kullanici: Kullanici, d: DenetimKaydi, cevaplar: readonly CevapSatiri[]) {
+  const bagli = cevaplar.filter((c) => c.dofKimlik !== null);
+  const durumlar = bagli.length === 0 ? null : await dofBagi().durumlar(db, bagli.map((c) => dofAnahtari(d, c.soruId)));
+  const gorur = KALITE_GOREN.some((i) => islemVarMi(kullanici, i));
+  return (c: CevapSatiri) => {
+    if (c.dofKimlik === null) return null;
+    const x = durumlar?.get(dofAnahtari(d, c.soruId));
+    if (x === undefined) return { durum: 'silinmis' as const, no: null, kimlik: null };
+    return { durum: x.kapali ? 'kapali' as const : 'acik' as const, no: x.no, kimlik: gorur ? x.kimlik : null };
+  };
+}
+
 export async function icDenetim(db: Db, kullanici: Kullanici, id: number): Promise<IcDenetimCevabi> {
   const d = await sorgular.denetimKaydi(db, id);
   if (d === null) throw bulunamadi(DENETIM_YOK);
@@ -64,6 +82,7 @@ export async function icDenetim(db: Db, kullanici: Kullanici, id: number): Promi
   const adlar = await kisiAdlari(db, [...new Set(
     [d.denetciId, d.bitirenId, d.iptalEdenId, ...[...cevaplar.values()].flatMap((c) => [c.sorumluId, c.cevaplayanId])].filter((x): x is number => x !== null),
   )]);
+  const dofu = await cevapDofleri(db, kullanici, d, [...cevaplar.values()]);
   return {
     ...satir(d, adlar, await bolumAdlari(db)),
     bitiren: d.bitirenId === null ? null : kisi(adlar, d.bitirenId),
@@ -75,7 +94,7 @@ export async function icDenetim(db: Db, kullanici: Kullanici, id: number): Promi
         ...s,
         cevap: c === undefined ? null : {
           sonuc: c.sonuc, gorulen: c.gorulen, bakilmamaNedeni: c.bakilmamaNedeni, sorumlu: c.sorumluId === null ? null : kisi(adlar, c.sorumluId),
-          takipTarihi: c.takipTarihi, seviye: c.seviye, cevaplayan: kisi(adlar, c.cevaplayanId), zaman: c.zaman, surum: c.surum, fotograflar: c.fotograflar,
+          takipTarihi: c.takipTarihi, seviye: c.seviye, dof: dofu(c), cevaplayan: kisi(adlar, c.cevaplayanId), zaman: c.zaman, surum: c.surum, fotograflar: c.fotograflar,
         },
       };
     }),
@@ -155,7 +174,30 @@ export async function icDenetimCevapla(db: Db, kullanici: Kullanici, id: number,
   return icDenetim(db, kullanici, id);
 }
 
-export async function icDenetimBitir(db: Db, kullanici: Kullanici, id: number): Promise<IcDenetimCevabi> {
+const kisalt = (m: string, n: number): string => (m.length <= n ? m : `${m.slice(0, n - 1).trimEnd()}…`);
+// Biri açılamazsa işlem geri alınır, denetim sürüyor kalır.
+async function bulgulariDofYap(db: Db, kullanici: Kullanici, d: DenetimKaydi, bugun: string): Promise<void> {
+  const bulgular = new Map((await sorgular.cevaplar(db, d.id)).filter((c) => c.sonuc === 'uygun_degil').map((c) => [c.soruId, c]));
+  if (bulgular.size === 0) return;
+  const sorular = (await sorgular.denetimSorulari(db, d.soruSurumuId ?? 0)).filter((s) => bulgular.has(s.id));
+  const gecmis = sorular.filter((s) => (bulgular.get(s.id)?.takipTarihi ?? '') < bugun);
+  if (gecmis.length > 0) {
+    throw cakisma(`Takip tarihi geçmiş ${String(gecmis.length)} soru var; tarihini ileri alın: ${gecmis.map((s) => `"${kisalt(s.metin, 80)}"`).join(', ')}.`, { neden: 'takip-tarihi-gecmis' });
+  }
+  const adlar = await kisiAdlari(db, [...new Set([...bulgular.values()].flatMap((c) => c.sorumluId ?? []))]);
+  for (const s of sorular) {
+    const c = bulgular.get(s.id);
+    if (c === undefined || c.sorumluId === null || c.takipTarihi === null || c.seviye === null) throw new Error(`Bulgu eksik kaydedilmiş (cevap ${String(c?.id)}).`);
+    const madde = s.maddeler.map((m) => m.madde).join(', ');
+    const dof = await dofBagi().ac(db, kullanici, {
+      anahtar: dofAnahtari(d, s.id), baslik: s.metin, madde: madde === '' ? null : madde, seviye: c.seviye, gorulen: c.gorulen,
+      sorumlu: kisi(adlar, c.sorumluId), termin: c.takipTarihi,
+    });
+    await sorgular.cevabaDofYaz(db, c.id, dof.kimlik);
+  }
+}
+
+export async function icDenetimBitir(db: Db, kullanici: Kullanici, id: number, bugun = tesisGunu(new Date())): Promise<IcDenetimCevabi> {
   const d = await kilitliOku(db, id, 'UPDATE');
   // Çift dokunuş ya da iki kişinin aynı anda bitirmesi tek sonuçtur.
   if (d.durum === 'bitti') return icDenetim(db, kullanici, id);
@@ -163,6 +205,7 @@ export async function icDenetimBitir(db: Db, kullanici: Kullanici, id: number): 
   await bolumunuDenetle(db, kullanici, d);
   const cevapsiz = (d.soruSayisi ?? 0) - d.cevapSayisi;
   if (cevapsiz > 0) throw gecersiz(`${String(cevapsiz)} soru cevapsız; hepsi cevaplanınca biter.`);
+  await bulgulariDofYap(db, kullanici, d, bugun);
   await sorgular.denetimiBitir(db, id, kullanici.id);
   return icDenetim(db, kullanici, id);
 }
@@ -218,6 +261,15 @@ export async function icDenetimOzetleri(db: Db): Promise<IcDenetimOzeti[]> {
     id: d.id, no: no(d), bolum: d.departmanAd ?? bolumler.get(d.departmanNo) ?? 'Kapanmış departman', planTarihi: d.planTarihi, durum: d.durum,
     baslamaGunu: d.baslama === null ? null : tesisGunu(new Date(d.baslama)),
   }]));
+}
+// Yıllık planın onayı ve üç yıl denetimi bu satırlardan okur; iptal edilen de gelir, numarası onaylı kopyada aranır.
+export async function denetimPlanKayitlari(db: Db): Promise<(PlanDenetimi & BolumDenetimi)[]> {
+  const kayitlar = await sorgular.denetimKayitlari(db);
+  const bolumler = kayitlar.length === 0 ? new Map<number, string>() : await bolumAdlari(db);
+  return kayitlar.map((d) => ({
+    denetimId: d.id, no: no(d), departmanNo: d.departmanNo, bolum: d.departmanAd ?? bolumler.get(d.departmanNo) ?? 'Kapanmış departman', listeId: d.listeId, liste: d.listeAd,
+    denetciId: d.denetciId, planTarihi: d.planTarihi, durum: d.durum, bitisGunu: d.bitis === null ? null : tesisGunu(new Date(d.bitis)),
+  }));
 }
 const TAKVIM_DURUMU = { planli: 'Planlı', suruyor: 'Sürüyor', bitti: 'Bitti' } as const;
 export async function icDenetimTakvimi(db: Db, baslangic: string, bitis: string): Promise<TakvimKaydi[]> {

@@ -554,7 +554,11 @@ function emirYeri(i: EmirKaydi['isEmirleri'][number]): NonNullable<DurumEmirleri
 }
 
 // kapanislar: sahibinin (uretim-emirleri) onaylı kapanış sonucu; haritada olmayan bitmiş emir onay bekliyordur (null).
-export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: ReadonlyMap<number, 'tamamlandi' | 'saglamsiz' | null> = new Map()): DurumEmirleri {
+// bekleyenHatalilar: bitmiş emrin sonucu belli olmamış hatalı parçaları (5439).
+export function emirleriCevir(
+  emirler: readonly EmirKaydi[], kapanislar: ReadonlyMap<number, 'tamamlandi' | 'saglamsiz' | null> = new Map(),
+  bekleyenHatalilar: ReadonlyMap<number, NonNullable<DurumEmirleri['orders'][number]['bekleyenHatali']>> = new Map(),
+): DurumEmirleri {
   const kimlige = new Map(emirler.map((e) => [e.id, e]));
   const yerlesimler = new Map<number, { kol: DurumEmirleri['orders'][number]['kol']; yerler: RotaYerleri }>();
   const yerlesimi = (e: EmirKaydi, yol: readonly number[] = []): { kol: DurumEmirleri['orders'][number]['kol']; yerler: RotaYerleri } => {
@@ -606,6 +610,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       ...(dugumler === undefined ? {} : { dugumler }),
       ...(ekAdimlar.length === 0 ? {} : { ekAdimlar }),
       ...(e.durum === 'bitti' ? { kapanisSonucu: kapanislar.get(e.id) ?? null } : {}),
+      ...(bekleyenHatalilar.has(e.id) ? { bekleyenHatali: bekleyenHatalilar.get(e.id)! } : {}),
       ...(e.bekletme ? { bekletme: e.bekletme } : {}),
       ...(e.ustKayit === true ? { ustKayit: true as const } : {}),
       ...(e.besleme === undefined ? {} : { besleme: e.besleme }),
@@ -1272,6 +1277,7 @@ export interface IhtiyacHamSatiri { malzemeNo: number; brut: number; verilen: nu
 export interface EmirIhtiyacSonucu { emirId: number; hammadde: IhtiyacHamSatiri[]; yanUrun: { malzemeNo: number; miktar: number }[]; uyarilar: string[] }
 
 const IHTIYAC_EPS = 1e-9;
+export const KOPYA_OKUNAMADI = 'Emrin iş emri kopyası okunamadı; malzeme ihtiyacı hesaplanmadı.';
 const yuvarla6 = (x: number): number => Math.round(x * 1e6) / 1e6;
 const plandaMi = (o: IhtiyacEmri): boolean => o.status === 'serbest' || o.status === 'uretimde';
 const siraliAdimlar = (adimlar: readonly IhtiyacAdimi[]): IhtiyacAdimi[] => [...adimlar].sort((a, b) => a.seq - b.seq);
@@ -1436,7 +1442,7 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
       for (const c of s.outs) if (kf > IHTIYAC_EPS) yan.set(c.itemId, (yan.get(c.itemId) ?? 0) + (azalan[j] ?? 0) * kf * c.qty);
     });
     if (kopya === null) {
-      if (n > 0) uyar('Emrin iş emri kopyası okunamadı; malzeme ihtiyacı hesaplanmadı.');
+      if (n > 0) uyar(KOPYA_OKUNAMADI);
     } else {
       const dugumUrunu = new Set((o.dugumler ?? []).map((x) => x.itemId));
       const kok = new Map<string, { brut: number; ilkOp: number }>();

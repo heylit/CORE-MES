@@ -119,6 +119,18 @@ const ARTIK_SUSTURUR = ['K6'] as const;
 // Parçası gelmeden sayılan işte giren sayılandan azdır; eksik parça üretilene dek operasyon dengesi kurulamaz ve sevk edilen parçanın geçmişi eksik kalır.
 const ERKEN_SUSTURUR = ['K3', 'K5', 'K11'] as const;
 
+const oneriIstegi = (d: Durum, o: { id: number; surum: number }, komut: number, n: number): Istek => {
+  const yol = `/api/rework-onerileri/${metin(o.id)}`;
+  if (komut === 2) return { hesap: PLANLAMA, yontem: 'POST', yol: `${yol}/geri-ver`, govde: { surum: o.surum, neden: 'BNZ zorlama' } };
+  if (komut === 3) return { hesap: KALITE, yontem: 'POST', yol: `${yol}/geri-cek`, govde: { surum: o.surum, neden: null } };
+  const makine = kat(d.tezgahlar, n);
+  return { hesap: PLANLAMA, yontem: 'POST', yol: `${yol}/onayla`, govdeKur: async (oku) => ({
+    surum: o.surum, sartnameler: [],
+    adim: { ad: 'BNZ rework', operasyonTipiId: ilkOperasyon(await oku('/api/rota/secenekler')), kaynak: makine === null ? null : { tur: 'makine', id: makine.id }, ayarSuresiDk: '5', birimSureDk: '1', terminGun: null, aciklama: null },
+  }) };
+};
+const ilkOperasyon = (secenekler: unknown): unknown => { const l = alan(secenekler, 'operasyonTipleri'); return alan(Array.isArray(l) ? l.find((t) => alan(t, 'aktif') !== false) : null, 'id'); };
+
 export const ISLEMLER: readonly Islem[] = [
   {
     ad: 'hammadde-cikisi', uc: 'POST /stok/cikis', agirlik: 2, elle: true, susturur: ELLE_SUSTURUR,
@@ -249,6 +261,8 @@ export const ISLEMLER: readonly Islem[] = [
     istek({ d, kimlik }, s) {
       const h = kat(d.hatalilar, eleman(s, 0));
       const karar = ['rework', 'hurda', 'kabul', 'red', 'sartli_kabul'][eleman(s, 1) % 5];
+      // Rework önerisi bekleyen kayıtta sıra planlamanındır; arada kalite geri çeker ya da yine de karar yazmayı dener.
+      if (h !== null && h.oneri !== null && eleman(s, 1) % 5 !== 4) return oneriIstegi(d, h.oneri, eleman(s, 1) % 5, eleman(s, 2));
       return h === null ? null : { hesap: KALITE, yontem: 'POST', yol: `/api/kalite-merkezi/hatali/${metin(h.id)}/karar`, govde: { karar, ncrKimlik: kimlik('ncr'), ciddiyet: 'Minör', not: 'BNZ zorlama kararı' } };
     },
   },

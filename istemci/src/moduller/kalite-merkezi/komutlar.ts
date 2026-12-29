@@ -5,22 +5,22 @@ import type { Komut } from '../../ortak/rota/komutlar.ts';
 export const komutlar: readonly Komut[] = [
   {
     anahtar: 'kalite-ncr-yeni', sira: 10, baslik: 'Yeni uygunsuzluk (NCR)', aciklama: 'Uygunsuzluk kaydı penceresini açar.',
-    sozcukler: ['ncr', 'uygunsuz parça'], simge: 'alert', yol: '/kalite-merkezi/uygunsuzluklar?yeni=1', islem: 'kalite-merkezi.yaz',
+    sozcukler: ['ncr', 'uygunsuz parça'], simge: 'alert', yol: '/kalite-merkezi/uygunsuzluklar?yeni=1', islem: 'kalite-merkezi.yaz', kisa: 'Uygunsuz parça',
   },
   {
     anahtar: 'kalite-dof-yeni', sira: 20, baslik: 'Yeni DÖF / 8D', aciklama: 'Düzeltici ve önleyici faaliyet kaydını açar.',
-    sozcukler: ['capa', 'düzeltici faaliyet'], simge: 'wrench', yol: '/kalite-merkezi/dof?yeni=1', islem: 'kalite-merkezi.yaz',
+    sozcukler: ['capa', 'düzeltici faaliyet'], simge: 'wrench', yol: '/kalite-merkezi/dof?yeni=1', islem: 'kalite-merkezi.yaz', kisa: 'Yeni DÖF',
   },
   {
     anahtar: 'kalite-giris-muayenesi', sira: 30, baslik: 'Giriş muayenesi yap', aciklama: 'Muayene kaydını giriş türüyle açar.',
-    sozcukler: ['muayene', 'mal kabul kontrolü'], simge: 'eye', yol: '/kalite-merkezi/muayeneler?yeni=1&tur=Giri%C5%9F', islem: 'kalite-merkezi.yaz',
+    sozcukler: ['muayene', 'mal kabul kontrolü'], simge: 'eye', yol: '/kalite-merkezi/muayeneler?yeni=1&tur=Giri%C5%9F', islem: 'kalite-merkezi.yaz', kisa: 'Giriş kontrol', sayac: { kaynak: 'kalite-merkezi-giris-is', kalem: 'giris' },
   },
   {
     anahtar: 'kalite-lot-kabul', sira: 40, baslik: 'Lot kabul (AQL) yap', aciklama: 'Lot kabul kaydını açar.',
-    sozcukler: ['aql', 'numune'], simge: 'scan', yol: '/kalite-merkezi/lot-kabul?yeni=1', islem: 'kalite-merkezi.yaz',
+    sozcukler: ['aql', 'numune'], simge: 'scan', yol: '/kalite-merkezi/lot-kabul?yeni=1', islem: 'kalite-merkezi.yaz', kisa: 'Lot kabul',
   },
   {
     anahtar: 'kalite-hatali-karar', sira: 50, baslik: 'Hatalı parça kararı ver', aciklama: 'Karar bekleyen hatalı parçaların listesini açar.',
-    sozcukler: ['hatalı', 'rework', 'hurda'], simge: 'clipboard-check', yol: '/kalite-merkezi/hatali-parcalar', islem: 'kalite-merkezi.onayla',
+    sozcukler: ['hatalı', 'rework', 'hurda'], simge: 'clipboard-check', yol: '/kalite-merkezi/hatali-parcalar', islem: 'kalite-merkezi.onayla', kisa: 'Hatalı karar', sayac: { kaynak: 'kalite-merkezi-hatali-is', kalem: 'hatali' },
   },
 ];

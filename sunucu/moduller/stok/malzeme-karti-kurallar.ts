@@ -46,23 +46,30 @@ export function geridenAra(kalemler: readonly GirdiPayi[], yollar: readonly { ma
 // Hatalının girdisi sağlam lotun stoğundadır; kâğıttaki adede katılmaz. Pay önce hatalının bulunduğu istasyondaki satırdan düşer;
 // satırlarda karşılığı olmayan pay düşülmez. Aranacağı yer en az olan pay önce düşer: ötekinin tek karşılığını almaz. Düşümden bir
 // parçaya yetmeyen artık kalırsa (kesirli girdide yuvarlama) malzeme sayılmaz.
-export function hataliPayiniDus<S extends LotSatiri>(satirlar: readonly S[], paylar: readonly HataliPayi[]): S[] {
-  const kalan = satirlar.map((s) => ({ ...s }));
+export const hataliPayiniDus = <S extends LotSatiri>(satirlar: readonly S[], paylar: readonly HataliPayi[]): S[] => {
+  const { kalan } = hataliPayiDagit(satirlar, paylar);
+  return satirlar.map((s, i) => ({ ...s, miktar: kalan[i]! })).filter((s) => s.miktar > 0n);
+};
+// kalan satırlarla aynı sıradadır; dusen hangi payın hangi satırdan ne kadar aldığıdır.
+export function hataliPayiDagit<P extends HataliPayi>(satirlar: readonly LotSatiri[], paylar: readonly P[]): { kalan: bigint[]; dusen: { pay: P; satir: number; miktar: bigint }[] } {
+  const kalan = satirlar.map((s) => s.miktar);
+  const dusen: { pay: P; satir: number; miktar: bigint }[] = [];
   for (const p of [...paylar].sort((a, b) => (a.geri?.length ?? 0) - (b.geri?.length ?? 0))) {
     let borc = p.miktar;
     const adaylar = [p.statuId, ...p.geri ?? []].flatMap((statuId) => {
-      const halde = kalan.filter((s) => s.malzemeId === p.malzemeId && s.statuId === statuId);
-      return [...halde.filter((x) => x.konumId === p.konumId), ...halde.filter((x) => x.konumId !== p.konumId)];
+      const halde = satirlar.flatMap((s, i) => (s.malzemeId === p.malzemeId && s.statuId === statuId ? [i] : []));
+      return [...halde.filter((i) => satirlar[i]!.konumId === p.konumId), ...halde.filter((i) => satirlar[i]!.konumId !== p.konumId)];
     });
-    for (const s of adaylar) {
-      const dusen = s.miktar < borc ? s.miktar : borc;
-      if (dusen <= 0n) continue;
-      s.miktar -= dusen;
-      borc -= dusen;
-      if (s.miktar * BigInt(p.adet) < p.miktar) s.miktar = 0n;
+    for (const i of adaylar) {
+      const miktar = kalan[i]! < borc ? kalan[i]! : borc;
+      if (miktar <= 0n) continue;
+      kalan[i]! -= miktar;
+      borc -= miktar;
+      dusen.push({ pay: p, satir: i, miktar });
+      if (kalan[i]! * BigInt(p.adet) < p.miktar) kalan[i] = 0n;
     }
   }
-  return kalan.filter((s) => s.miktar > 0n);
+  return { kalan, dusen };
 }
 // Lotta işlenmemiş hammadde kaldıkça kart onu yazar; bitince lotun çıkan parçasıdır.
 export const kartSatiri = <S extends LotSatiri>(satirlar: readonly S[], lotMalzemesi: number): S | undefined =>
@@ -86,6 +93,8 @@ export function istasyonHatalilari(
   return kayitlar.flatMap((k): IstasyonHataliParcasi[] => {
     const etiket = haller.get(k.id) ?? null;
     if (!adimIdler.has(k.isEmri.id) || ((k.karar === 'kabul' || k.karar === 'sartli_kabul') && etiket !== 'bekliyor')) return [];
-    return [{ id: k.id, lotNo: k.lot?.karantina ?? null, opNo: k.isEmri.opNo, adet: k.adet, neden: k.hurdaNedeni.ad, karar: k.karar, zaman: k.zaman, etiket }];
+    return [{ id: k.id, lotNo: k.lot?.karantina ?? null, opNo: k.isEmri.opNo, adet: k.adet, neden: k.hurdaNedeni.ad, karar: k.karar, zaman: k.zaman, etiket, uretimEmri: { id: k.uretimEmri.id, emirNo: k.uretimEmri.emirNo }, yer: k.yer ?? null, sonraki: k.sonraki ?? null }];
   }).sort((a, b) => Number(b.etiket === 'bekliyor') - Number(a.etiket === 'bekliyor') || Date.parse(b.zaman) - Date.parse(a.zaman) || b.id - a.id);
 }
+// 5349: parça hâlâ istasyonda (payı ayrılmamış eski kayıt da). Ayrı lotu olmayan kaliteye teslim edilemez, sorulmaz.
+export const teslimBekliyorMu = (h: IstasyonHataliParcasi): boolean => (h.karar === null || h.karar === 'red') && (h.yer?.durum === 'istasyonda' || h.yer?.durum === 'ayrilmadi');

@@ -154,4 +154,15 @@ describe('AramaliSecim', () => {
     fireEvent.keyDown(ara, { key: 'Enter' });
     expect(sec.mock.calls).toEqual([['1']]);
   });
+
+  it('geniş kip yalnız istenince açılır; satırın iki parçası da yazılır', () => {
+    kur();
+    const katman = () => document.querySelector('.tc-ksecici-acilir')!;
+    expect(katman().getAttribute('data-genis')).toBeNull();
+    cleanup();
+    render(<AramaliSecim genis etiket="Deneme" secenekler={SECENEKLER} deger="" sec={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Deneme' }));
+    expect(katman().getAttribute('data-genis')).toBe('true');
+    expect(screen.getAllByRole('option')[1]!.textContent).toBe('ORN-FRZ FrezeIS-2 Deneme freze');
+  });
 });

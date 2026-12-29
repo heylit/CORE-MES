@@ -14,7 +14,7 @@ import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { gozdekiStokAra } from './goz-stogu-arama.ts';
 import { HareketTablosu } from './Hareketler.tsx';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
-import { SayimTablosu, useSayilanGoz, useSayimGirisi } from './SayimTablosu.tsx';
+import { goturulenMetni, SayimTablosu, useSayilanGoz, useSayimGirisi } from './SayimTablosu.tsx';
 import { useOnayaGidenFark, useSayimOnaylayani } from './SayimOnaylari.tsx';
 
 // 4592: kabul alanında yalnız kullanılabilir (serbest, şartlı) lot rafa yerleşir; karar bekleyen ve red kalite akışındadır.
@@ -167,7 +167,8 @@ function KonumEkrani({ id }: { id: number }) {
   const malzemeBagi = (b: BakiyeSatiri) => <Link to={`/stok/malzemeler/${b.malzemeId}`}>{b.malzemeAd ?? `Kart ${b.malzemeId}`}</Link>;
   const sutunlar: Sutun<BakiyeSatiri>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: malzemeBagi, csv: (b) => b.malzemeAd ?? `Kart ${b.malzemeId}` },
-    { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => b.partiEtiketi ?? 'Parti bilinmiyor' },
+    { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.goturulen === undefined ? b.partiEtiketi ?? 'Parti bilinmiyor'
+      : <span className="tc-stok-yigin">{b.partiEtiketi ?? 'Parti bilinmiyor'}<small title={goturulenMetni(b.goturulen)}>{goturulenMetni(b.goturulen)}</small></span>) },
     // 2224: "Bu konumda" konuma gelişten sayılır; "Depoya ilk giriş" transferde taşınan FIFO zamanıdır, konuma geliş değildir.
     { anahtar: 'bekleme', baslik: 'Bu konumda', kirilmaz: true, hucre: (b) => <span title={zamanMetni(b.konumaGelis ?? null)}>{beklemeMetni(b.konumaGelis)}</span> },
     { anahtar: 'giris', baslik: 'Depoya ilk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },

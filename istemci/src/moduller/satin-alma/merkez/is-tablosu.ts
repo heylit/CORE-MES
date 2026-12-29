@@ -1,9 +1,9 @@
-import { awardOrders, evaluate, orderDue } from './calc.ts';
+import { teklifTermini, awardOrders, evaluate, orderDue } from './calc.ts';
 import { jobs, adimdaGun, type Job } from './roles.ts';
 import type { PurchaseRequest, RequestItem } from './tipler.ts';
 /** Sıradaki işin düğmesi: işlem adı, başlık, ana düğme mi, gittiği adım. */
 export type NextBtn = [act: string, label: string, primary: number, tab?: string];
-import { addDays, dayDiff, parseNum, todayStr } from './util.ts';
+import { addDays, dayDiff, todayStr } from './util.ts';
 
 // 3442-1: satın almanın ilk sayfası tablo. Satır, satın almanın elindeki iş (iş kutusuyla aynı sıra) ve onaydaki karar.
 export type IsTuru = 'order' | 'decide' | 'draft' | 'quotes' | 'delivery' | 'approval';
@@ -25,12 +25,12 @@ export function teslimatOf(r: PurchaseRequest, bugun = todayStr()): Teslimat {
   const tahmin = (gun: number | null, kaynak: Teslimat['kaynak']): Teslimat => ({ tarih: gun === null ? null : addDays(bugun, gun), gun, kaynak: gun === null ? null : kaynak });
   if (r.award) {
     const secilen = r.award.mode === 'single' ? (r.quotes ?? []).filter((q) => q.id === r.award?.quoteId) : awardOrders(r).map((o) => o.q);
-    const gunler = secilen.map((q) => parseNum(q.leadDays)).filter((g): g is number => g !== null);
+    const gunler = secilen.map((q) => teklifTermini(q)).filter((g): g is number => g !== null);
     return tahmin(gunler.length ? Math.max(...gunler) : null, 'karar');
   }
   if ((r.quotes ?? []).length) {
     const en = evaluate(r).ranking[0];
-    return tahmin(en ? parseNum(en.q.leadDays) : null, 'teklif');
+    return tahmin(en ? teklifTermini(en.q) : null, 'teklif');
   }
   return { tarih: null, gun: null, kaynak: null };
 }

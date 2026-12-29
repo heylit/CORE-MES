@@ -6,7 +6,10 @@ export { UrunSevkleri } from './UrunSevki.tsx';
 // 3389 a: depo terminalindeki Yükle sekmesi (bugünün onaylı planı, durak durak); sayı yüklemesi bitmemiş araçtır.
 // 4819: stoğun depo çıkışı da siparişten fazla sevki aynı pencerede sorar.
 export { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
-export { useDepoCikisi } from './veri.ts';
+export { useAraclar, useAracSecimi, useDepoCikisi, useSoforler } from './veri.ts';
+// 5416: gönderim penceresi taşımayı seçeni ve planın gününü sevkiyat ekranlarıyla aynı yazar.
+export { bugun, tarihMetni } from './bicim.ts';
+export { YER_ADI } from './isler.ts';
 // 4935: fasona gönderme penceresi de firmanın aldığı malda kontrol listesini sorar.
 export { useCikisListesi } from './KontrolListesi.tsx';
 // 4935: çıkışta yazılan miktarın okunması; Depo sevk penceresi ile Yükleme aynı kuralı söyler.

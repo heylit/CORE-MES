@@ -267,6 +267,25 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     assert.ok(g.durum === 200 || g.durum === 409, JSON.stringify(g.govde));
   });
 
+  test('5416: araç planı olmadan bizim araçla giden ürün, firmanın aldığı gibi sevk sayılır, kaleminden faturalanır; ekranlara bizim araç diye gelir', async () => {
+    const { siparisId, emirId } = await bitenEmir();
+    const { kalemId: urun } = (await o().sahip.tek<{ kalemId: number }>(`SELECT id AS "kalemId" FROM sevkiyat_bekleyen WHERE uretim_emri_id = $1`, [emirId]))!;
+    const { kalemId } = tamam(await istek<{ kalemId: number }>('POST', '/stok/depo-gonderim', { birak: `kalem:${String(urun)}`, tasima: 'biz', eylem: 'gonder', adet: 4 }));
+    assert.deepEqual(await akis(siparisId), { asama: 'sevk-tamam', sevk: [4, 0], eksik: [] });
+    assert.equal(await emirSatiri(emirId), undefined);
+    assert.deepEqual((await secim(siparisId)).map((x) => [x.id, x.kalemId, x.durum, x.adet, x.bizimArac]), [[null, kalemId, 'tamamlandi', '4.0000', true]]);
+    const parti = await tek('SELECT id FROM stok_parti WHERE uretim_emri_id = $1 ORDER BY id LIMIT 1', [emirId]);
+    assert.deepEqual(partiIziCevabi.parse(tamam(await istek('GET', `/stok/partiler/${String(parti)}/iz`))).sevkler.map((x) => [x.isId, x.firmaAdi, x.bizimArac]), [[null, 'Deneme Müşteri', true]]);
+    const f = belgeCevabi.parse(tamam(await faturala(siparisId, { sevkKalemiId: kalemId }))).belge;
+    red(await geriAl(kalemId), 409, /Sevk faturalandı/);
+    await iadeEt(f.id, 100);
+    tamam(await geriAl(kalemId));
+    assert.deepEqual([(await akis(siparisId)).sevk, await secim(siparisId), await sevkCikisi(emirId)], [[0, 0], [], 0]);
+    // Firma aldığında aynı alan gelmez.
+    tamam(await istek('POST', '/stok/depo-gonderim', { kalemId, tasima: 'firma', eylem: 'gonder', adet: 4 }));
+    assert.deepEqual((await secim(siparisId)).map((x) => [x.kalemId, x.bizimArac]), [[kalemId, undefined]]);
+  });
+
   test('iade: kısmi iade çıkışı geri aldırmaz, tamamı iade edilince geri alınır', async () => {
     const { siparisId, emirId } = await bitenEmir();
     const kalemId = await birak(`urun:${String(emirId)}`, 'firma');
@@ -588,7 +607,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     const ad = 'Deneme Müşteri';
     assert.deepEqual(await gorunen(emirId), { tumIsler: [ad, noktaId, siparisNo], hafta: ad, bekleyen: undefined, okutma: ad, depo: undefined });
     const kalemId = await birak(`urun:${String(emirId)}`, 'biz');
-    assert.deepEqual(await gorunen(emirId), { tumIsler: [ad, noktaId, siparisNo], hafta: ad, bekleyen: [firmaId, ad, noktaId], okutma: ad, depo: undefined });
+    assert.deepEqual(await gorunen(emirId), { tumIsler: [ad, noktaId, siparisNo], hafta: ad, bekleyen: [firmaId, ad, noktaId], okutma: ad, depo: [firmaId, ad] }, 'araç beklerken de depodan gönderilir (5416)');
     const { isIdleri, noktasiz } = await planaAl(kalemId);
     assert.deepEqual([isIdleri.length, noktasiz], [1, []]);
     assert.deepEqual(await o().sahip.tek('SELECT tur, birakis_noktasi_id AS nokta FROM sevkiyat_isi WHERE id = $1', [isIdleri[0]]), { tur: 'teslimat', nokta: noktaId });

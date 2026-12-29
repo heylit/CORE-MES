@@ -36,7 +36,9 @@ async function cokKayitli(page: Page, uc: string, gecikme: number) {
     // Test biterken yolda kalan istek düşebilir.
     const cevap = await r.fetch({ url: adres.toString() }).catch(() => null);
     if (cevap === null) return;
-    const govde = await cevap.json() as { satirlar?: Satir[] };
+    // Test biterken yolda kalan isteğin cevabı sayfayla birlikte kapanır.
+    const govde = await cevap.json().catch(() => null) as { satirlar?: Satir[] } | null;
+    if (govde === null) return;
     await new Promise((bitti) => { setTimeout(bitti, gecikme); });
     await r.fulfill({ response: cevap, json: { ...govde, satirlar: cogalt(govde.satirlar ?? []), toplam: 500, sayfa, sayfaBoyu: 50 } }).catch(() => undefined);
   });

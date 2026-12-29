@@ -1,8 +1,9 @@
 import type { KalemSartnamesi, OnaysizTedarikci, IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepDegisimi, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
-import type { AlimKalemi, SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
+import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
  * Sunucu ve arayüzün ortak veri tipleri.
@@ -53,10 +54,6 @@ export interface Settings {
   priceAlertPct: number;
   ratesDate: DateStr;
   categories: string[];
-  // 4543 a: talep kategorileri (talep açarken önerilir); eski sunucu göndermezse yok, kayıt listeyi göndermez.
-  talepCategories?: string[];
-  // 4947: genel gider alımının bütçe kalemi talep kategorisinden okunur; boş kalem eşlenmemiş demektir.
-  kategoriKalemleri?: { ad: string; kalem: AlimKalemi | null }[];
   departments: DepartmentSetting[];
   // Bu yılın bütçesinin kaynağı ve birimin eşleneceği İK departmanları (4947); eski sunucu göndermez.
   butceDurumu?: ButceDurumu;
@@ -138,7 +135,7 @@ export interface RequestItem {
   category?: string;
   /** Hizmet kaleminin bağları (2429): uygulanan parça ve fason adımı; yalnız okunur, kayıtta gönderilmez. */
   parca?: { no: number; kod: string | null; ad: string | null; revizyon?: string | null } | null;
-  fason?: { emirNo: string | null; opNo: number | null; adim: string | null; firmaAdi: string | null } | null;
+  fason?: { emirNo: string | null; opNo: number | null; adim: string | null; firmaAdi: string | null; parcaHali?: FasonParcaHali } | null;
   /** 5314: fason adımın iş emrine sabitlenen şartnameleri, belgeye basılan metniyle (Sipariş Emri, Teklif Talep Formu); yalnız okunur. */
   sartnameler?: KalemSartnamesi[];
   /** 3100: yaklaşık karşılık metni ("≈ 4 adet", "≈ 12,5 kg"); sunucu hesaplar, yalnız okunur, kayıtta gönderilmez. */
@@ -175,6 +172,8 @@ export interface MalzemeOzelligi {
 export interface Rfq { supplierId: string; sentAt: DateStr | null; dueDate: DateStr; items?: string[] | null; yenidenGonderilecek?: boolean; kalemleriGonderildi?: true }
 
 export interface PriceTier { min: number; price: number }
+/** Kalemin kendi koşulu. Boş (null) teklifin geneline uyar; 0 gün vade peşindir. Olmayan alan gönderilmez, sunucu saklananı korur. */
+export interface LineTerms { disc?: number | null; lead?: number | null; pay?: number | null; term?: string | null }
 
 export interface Quote {
   id: string;
@@ -186,6 +185,7 @@ export interface Quote {
   fxRate: number | null;
   /** kalem kimliği → birim fiyat (teklif para biriminde, KDV hariç) */
   prices: Record<string, number>;
+  lineTerms?: Record<string, LineTerms>;
   /** Kademeli fiyat (2975): kalem kimliği → "eşik ve üstü" ek basamaklar; taban basamak `prices`'tır. */
   tiers?: Record<string, PriceTier[]>;
   /** 2974-1 a: ilk basamağın eşiği satırın en az miktarıdır; talep altında kalırsa alınan miktar eşiğe yükselir.
@@ -271,6 +271,8 @@ export interface Award {
   quoteId: string | null;
   /** kalem kimliği → teklif kimliği (kalem bazlı kararda) */
   splits?: Record<string, string>;
+  /** Onaya gönderildiği andaki öneri (kalem kimliği → teklif kimliği); eski kararda yok. */
+  suggested?: Record<string, string>;
   reason: string;
   by: string;
   /** 4661 D2: kararı verenin kişi kimliği (sunucudan); kendi kararını onaylayana ayrı onay penceresi açılır. */

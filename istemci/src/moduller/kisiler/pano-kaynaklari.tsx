@@ -24,5 +24,5 @@ function EksikBilgi() {
 
 // Eksiği yalnız kişi yazabilen tamamlar (kartla aynı).
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'kisiler-eksik-is', tur: 'is', baslik: 'Personel', simge: 'user', sira: 40, islem: 'kisiler.yaz', yolunda: 'Eksik bilgili personel yok', kaynak: EksikBilgi },
+  { anahtar: 'kisiler-eksik-is', tur: 'is', baslik: 'Personel', simge: 'user', sira: 40, islem: 'kisiler.yaz', yolunda: 'Eksik bilgili personel yok', gerek: ['kisiler.oku'], masaustu: 'evet', kaynak: EksikBilgi },
 ];

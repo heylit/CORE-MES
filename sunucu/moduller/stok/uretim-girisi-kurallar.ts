@@ -33,10 +33,11 @@ export const donusSiparisAsimi = (s: HizmetSatiri, donen: string): string =>
 export const kalan = (a: Adim): number | null => (a.gelen === null ? null : a.gelen - (a.fason ? a.giden ?? 0 : islenen(a)));
 export const firmada = (a: Adim): number => (a.fason ? Math.max(0, (a.giden ?? 0) - (a.saglam ?? 0) - (a.hurda ?? 0)) : 0);
 
-// Gelenin hepsi yazılmış, bitirilmemiş ve bitirilebilecek operasyon. Fasonda parçanın hepsi dönmüş olmalı ve kapanışı kalite kararı vermemelidir.
-export function bitirilmediMi(a: Adim & Pick<GirisAdimi, 'kilit' | 'smartes' | 'katilacak'>, donus: { saglam: string | null; hurda: string | null } | null): boolean {
+// Gelenin hepsi yazılmış, bitirilmemiş ve bitirilebilecek operasyon. Fasonda parçanın hepsi dönmüş olmalıdır; kapanışı kalite kararı veriyorsa
+// kararlar bitmiş (kararBitti) ve katılacak parça kalmamış olmalıdır: son karar operasyonu bitirmemiştir.
+export function bitirilmediMi(a: Adim & Pick<GirisAdimi, 'kilit' | 'smartes' | 'katilacak'>, donus: { saglam: string | null; hurda: string | null } | null, kararBitti = false): boolean {
   if (a.durum !== 'calisiyor' || a.kilit !== null || a.smartes || a.kontrol || a.katilacak?.planlama === true || (a.gelen ?? 0) <= 0 || kalan(a) !== 0) return false;
-  return !a.fason || (firmada(a) === 0 && donus !== null && donus.saglam === null && donus.hurda === null);
+  return !a.fason || (firmada(a) === 0 && donus !== null && donus.saglam === null && (donus.hurda === null || (kararBitti && a.katilacak === null)));
 }
 
 function denetlenmemeNedeni(adimlar: readonly Adim[], i: number, emirAdedi: number): string | null {

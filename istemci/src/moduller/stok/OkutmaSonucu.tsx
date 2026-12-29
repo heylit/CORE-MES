@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { KodCozCevabi, OkutCozCevabi, RefakatPartisi, SepetCevabi, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KodCozCevabi, OkutCozCevabi, RefakatPartisi, SepetCevabi, Teslim, TeslimAlGovdesi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Rozet, Tablo } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { VARSAYILAN_TAZELIK_MS } from '../../ortak/veri/sorgu-istemcisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, KONUM_ETIKETI, MALZEME_TURU, miktarMetni, zamanMetni } from './gorunum.ts';
+import type { AlmaEki } from './kontrol-kurallar.ts';
 import { useKontrol } from './kontrol.tsx';
 import { teslimAlIsi } from './sepet-satirlari.tsx';
 import { KaliteRozeti, korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
@@ -21,7 +22,11 @@ import { TeslimOkutmaSonucu } from './TeslimOkutma.tsx';
 import { usePaneldenGit } from './panelden-git.ts';
 import { LotSecenekleri } from './LotSecenekleri.tsx';
 import { KartEkrani, useGuncelOkutma } from './KartEkrani.tsx';
-import { kartEkraniMi, terminalAdresi, type KartEkranCevabi } from './kart-ekrani-kurallar.ts';
+import { DepoKarti, type DepoAkisi } from './DepoKarti.tsx';
+import { depoKartiMi } from './depo-karti-kurallar.ts';
+import { FasonIsleri } from './FasonIsleri.tsx';
+import { okutulanFasonIsleri } from './fason-isi-kurallar.ts';
+import { kartEkraniMi, terminalAdresi } from './kart-ekrani-kurallar.ts';
 import { lotunSatiri } from './okut-akisi.ts';
 
 // 4348 A4: refakat kartının başlığı kâğıttaki gibi parçadır (hammadde değil); altında kartın etiketi ve adedi, hammadde ve lot.
@@ -127,12 +132,12 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
   const git = usePaneldenGit();
   const istemci = useQueryClient();
   const uretir = useIslem('terminal.uret');
-  const al = useStokKomutu((t: Teslim) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar })
-    .then((c) => { setAlinan((l) => [...l, t.id]); return c; }), 'Teslim alındı.');
+  const al = useStokKomutu(({ id, ...g }: { id: number } & TeslimAlGovdesi) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${id}/teslim-al`, g)
+    .then((c) => { setAlinan((l) => [...l, id]); return c; }), 'Teslim alındı.');
   const alVeAc = useMutation({
-    mutationFn: async (l: Teslim[]) => {
+    mutationFn: async ({ l, ek }: { l: Teslim[]; ek: AlmaEki }) => {
       for (const t of l) {
-        await korumaliPost<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar });
+        await korumaliPost<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar, ...(t.hataliKaydiId === undefined ? {} : ek) });
         setAlinan((x) => [...x, t.id]);
       }
     },
@@ -145,14 +150,14 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
   // Onay isteyen teslim (yetersiz stok, emre giden kart, SKT) onay penceresi olan tek tek yoldan alınır; tek düğme onaysız yazmaz.
   const onayIster = alVeAc.error instanceof ApiHatasi && alVeAc.error.govde.kod === 'ONAY_GEREKLI';
   const kalan = gelenler.filter((t) => !alinan.includes(t.id));
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: kalan.map((t) => teslimAlIsi(t, t.miktar, () => al.komut.mutateAsync(t))) });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: kalan.map((t) => teslimAlIsi(t, t.miktar, (g) => al.komut.mutateAsync({ id: t.id, ...g }))) });
   if (kalan.length === 0) return alinan.length > 0 ? <p className="tc-stok-bilgi" role="status">Kartla gelen teslim alındı.</p> : null;
   const tekDugme = uretir && refakat !== null && refakat.durum === 'acik';
   return (
     <>
       {tekDugme && (
         <div className="tc-stok-eylem tc-stok-al-ac">
-          <Dugme tur="birincil" simge="play" yukleniyor={alVeAc.isPending} onClick={() => kontrol.sor(undefined, () => alVeAc.mutate(kalan))}>Al ve işi aç</Dugme>
+          <Dugme tur="birincil" simge="play" yukleniyor={alVeAc.isPending} onClick={() => kontrol.sor(undefined, (ek) => alVeAc.mutate({ l: kalan, ek }))}>Al ve işi aç</Dugme>
           {alVeAc.isError && <p className="tc-stok-not" role="alert">{onayIster
             ? 'Bu teslim onay istiyor; iş açılmadı. "Yalnız teslim al" ile onaylayıp alın, sonra işi açın.'
             : `Teslim alınamadı; iş açılmadı. ${alVeAc.error instanceof Error ? alVeAc.error.message : ''}`}</p>}
@@ -162,7 +167,7 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
       <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Kartla sana gelenler">
         {kalan.map((t) => (
           <TeslimSatiri key={t.id} t={t}>
-            <Dugme {...(tekDugme ? {} : { tur: 'birincil' as const })} simge="download" yukleniyor={al.komut.isPending && al.komut.variables?.id === t.id} onClick={() => kontrol.sor([teslimAlIsi(t, t.miktar, () => al.komut.mutateAsync(t))])}>{tekDugme ? 'Yalnız teslim al' : 'Teslim al'}</Dugme>
+            <Dugme {...(tekDugme ? {} : { tur: 'birincil' as const })} simge="download" yukleniyor={al.komut.isPending && al.komut.variables?.id === t.id} onClick={() => kontrol.sor([teslimAlIsi(t, t.miktar, (g) => al.komut.mutateAsync({ id: t.id, ...g }))])}>{tekDugme ? 'Yalnız teslim al' : 'Teslim al'}</Dugme>
           </TeslimSatiri>
         ))}
       </ul>
@@ -179,22 +184,38 @@ interface SonucOzellikleri {
   okunan: Okunan; sec: (e: SonucEylemi) => void; kapat: () => void; salt?: boolean; ust?: ReactNode; sepette?: boolean;
   // 4620 D4b: lot kartının Teslim et seçeneği Okut akışını "nereye" adımına alır (Okut alanı verir; yoksa seçenek kapalı).
   teslimEt?: (() => void) | null;
+  // 5417: verilirse (Okut paneli) depocunun kartı tek blok, tek ana düğmeyle açılır.
+  depo?: DepoAkisi | null;
 }
 // 4704: işi yapacak kişinin okuttuğu kart kendi ekranında açılır; depocu, bilgi modu ve emri belli olmayan kod aşağıdaki kartta kalır.
 export function OkutmaSonucu(o: SonucOzellikleri) {
-  const kartli = !o.salt && kartEkraniMi(o.okunan.cevap);
-  const { cevap, hata, yenile } = useGuncelOkutma(o.okunan.kod, o.okunan.cevap, kartli);
-  if (!kartli || !kartEkraniMi(cevap)) return <SonucKarti {...o} okunan={{ kod: o.okunan.kod, cevap }} />;
+  const depo = !o.salt && o.depo && depoKartiMi(o.okunan.cevap) ? o.depo : null;
+  const kartli = depo !== null || (!o.salt && kartEkraniMi(o.okunan.cevap));
+  const { cevap, hata, yenile } = useGuncelOkutma(o.okunan.kod, o.okunan.cevap, kartli || (!o.salt && okutulanFasonIsleri(o.okunan.cevap).length > 0));
+  const eskimis = hata && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert"><span>Son durum okunamadı; görünen bilgi eski olabilir.</span><Dugme onClick={yenile}>Yenile</Dugme></p>;
+  if (depo && depoKartiMi(cevap)) {
+    return <>{eskimis}<DepoKarti c={cevap} depo={depo} uyari={cevap.kartliYolda ? <KartliYolda c={cevap} /> : null} islemler={<KartIslemleri {...o} c={cevap} depoda />} /></>;
+  }
+  if (!kartli || !kartEkraniMi(cevap)) return <>{eskimis}<SonucKarti {...o} okunan={{ kod: o.okunan.kod, cevap }} /></>;
   return (
     <>
-      {hata && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert"><span>Son durum okunamadı; görünen bilgi eski olabilir.</span><Dugme onClick={yenile}>Yenile</Dugme></p>}
+      {eskimis}
       <KartEkrani c={cevap} sepet={o.ust ?? null} kapat={o.kapat} islemler={cevap.tur === 'malzeme' ? <KartIslemleri {...o} c={cevap} /> : null} />
     </>
   );
 }
 
+function KartliYolda({ c }: { c: Extract<OkutCozCevabi, { tur: 'malzeme' }> }) {
+  return (
+    <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">
+      {(c.kartliYolda ?? []).map((y) => `${birimliMiktar(y.miktar, c.malzeme.birim)} ${y.etiket ?? y.teslimNo} kartıyla size yolda`).join('; ')}. Onu kartı okutarak teslim alın.
+    </p>
+  );
+}
+
 // Kart ekranının katlanmış işlemleri: okutma sonucunun kart, lot ve stok işlemlerinin tamamı.
-function KartIslemleri({ okunan, c, sec, sepette = false, teslimEt = null }: SonucOzellikleri & { c: Extract<KartEkranCevabi, { tur: 'malzeme' }> }) {
+// depoda (5417): teslim kararını kartın bloğu verir, buradan yalnız iş açılır.
+function KartIslemleri({ okunan, c, sec, sepette = false, teslimEt = null, depoda = false }: SonucOzellikleri & { c: Extract<OkutCozCevabi, { tur: 'malzeme' }>; depoda?: boolean }) {
   const giris = useIslem('stok.giris'), depocu = useIslem('stok.transfer'), okur = useStokOkur();
   const cikis = useIslem('stok.cikis'), sevkOkur = useIslem('sevkiyat.oku'), fasoncu = useIslem('uretim-emirleri.fason');
   const [kartAcik, setKartAcik] = useState(false);
@@ -202,10 +223,12 @@ function KartIslemleri({ okunan, c, sec, sepette = false, teslimEt = null }: Son
   const r = c.refakat;
   if (!r) return null;
   const digerleri = c.digerIstasyonlar ?? [];
+  const hedefAdim = c.kartEmri?.hedefAdimlar[0];
   return (
     <>
       <p className="tc-stok-not">{refakatLotSatiri(r)} · {refakatMalzemeSatiri(r)}</p>
-      {c.lotSecenekleri && <LotSecenekleri s={c.lotSecenekleri} r={r} gelen={c.gelenler?.[0] ?? null} teslimEt={teslimEt} isAdresi={terminalAdresi(r.uretimEmriId, c.kartEmri.hedefAdimlar[0]!, r.id)} />}
+      {c.lotSecenekleri && <LotSecenekleri s={c.lotSecenekleri} r={r} gelen={c.gelenler?.[0] ?? null} teslimEt={teslimEt} yalnizIs={depoda} {...(hedefAdim === undefined ? {} : { isAdresi: terminalAdresi(r.uretimEmriId, hedefAdim, r.id) })} />}
+      {depoda && !c.lotSecenekleri && <div className="tc-stok-eylem"><IsEmriniAc r={r} basladi={c.anaEylem === 'ise-git'} ikincil /></div>}
       {c.kartSatirlari && <KartSatirlari r={r} satirlar={c.kartSatirlari} kalan={c.kartKalani} />}
       {c.stok && <StokAyrintisi c={c.stok} />}
       <BaskaIstasyonlar satirlar={digerleri} />
@@ -276,17 +299,14 @@ function SonucKarti({ okunan, sec, kapat, salt = false, ust = null, sepette = fa
             {stokCevabi.bakiyeler[0] && <span>· {stokCevabi.bakiyeler.map((b) => b.konumKod).slice(0, 2).join(', ')}{stokCevabi.bakiyeler.length > 2 ? ` +${stokCevabi.bakiyeler.length - 2}` : ''}</span>}
           </p>
         )}
-        {malzeme?.kartliYolda && (
-          <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">
-            {malzeme.kartliYolda.map((y) => `${birimliMiktar(y.miktar, malzeme.malzeme.birim)} ${y.etiket ?? y.teslimNo} kartıyla size yolda`).join('; ')}. Onu kartı okutarak teslim alın.
-          </p>
-        )}
+        {malzeme?.kartliYolda && <KartliYolda c={malzeme} />}
         {refakat && refakat.durum !== 'iptal' && (
           <KartMalzemeAkisi r={refakat} satirlar={kart.satirlar} salt={salt} gelenVar={kart.gelenler.length > 0}
             gelenEylemi={lotSecenekleri ? null : <KartlaGelenler key={okunan.kod} gelenler={kart.gelenler} refakat={refakat} />} bekleyenEylemi={<KartRotasi r={refakat} />} />
         )}
         {!salt && refakat && lotSecenekleri && <LotSecenekleri s={lotSecenekleri} r={refakat} gelen={malzeme?.gelenler?.[0] ?? null} teslimEt={teslimEt} />}
         {refakat && refakat.durum !== 'iptal' && <KartEmirOzeti uretimEmriId={refakat.uretimEmriId} etiket={refakat.etiket} adetli />}
+        {malzeme && <FasonIsleri isler={okutulanFasonIsleri(malzeme)} salt={salt} kod={okunan.kod} />}
         {!salt && ust}
         {kabulde.length > 0 && (
           <p className="tc-stok-bilgi tc-stok-bilgi-uyari">

@@ -1,4 +1,4 @@
-.tc-ie-sayi { display: grid; justify-items: end; gap: var(--b-1); }
+.tc-ie-adim-sayisi { display: grid; justify-items: end; gap: var(--b-1); }
 
 .tc-ie-kaynaklar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); white-space: normal; }
 .tc-ie-kaynak-bos { color: var(--muted); }

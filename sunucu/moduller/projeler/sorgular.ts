@@ -132,10 +132,11 @@ export function siparisProjeBaglari(db: Db, siparisIdler: readonly number[]): Pr
 
 export interface KilitliProje {
   firma_id: number | null; firma_kodu: string | null; siparis_id: number | null; butce_tutari: string | null; butce_para_birimi: string | null; durum: string;
+  kod: string; kategori: ProjeKategorisi;
 }
 export async function projeFirmasi(db: Db, id: number): Promise<KilitliProje | null> {
   return db.tek<KilitliProje>(
-    'SELECT firma_id, firma_kodu, siparis_id, butce_tutari, butce_para_birimi, durum FROM projeler_proje WHERE id = $1 FOR UPDATE', [id],
+    'SELECT firma_id, firma_kodu, siparis_id, butce_tutari, butce_para_birimi, durum, kod, kategori FROM projeler_proje WHERE id = $1 FOR UPDATE', [id],
   );
 }
 
@@ -160,6 +161,17 @@ export async function projeEkle(
   );
   if (satir === null) throw new Error('Proje eklenemedi');
   return satir.id;
+}
+
+// Aynı anda iki talep açılırsa ikincisi ilkinin yazmasını bekler ve satır dönmez; proje bir kez açılır.
+export function genelProjeEkle(db: Db, g: { kod: string; ad: string; kategori: ProjeKategorisi }, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `INSERT INTO projeler_proje (kod, ad, kategori, olusturan_id) VALUES ($1, $2, $3, $4) ON CONFLICT (kod) DO NOTHING RETURNING id`,
+    [g.kod, g.ad, g.kategori, kisiId]);
+}
+export function projeyiYenidenAc(db: Db, id: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE projeler_proje SET durum = 'aktif', guncelleyen_id = $2, guncelleme = now(), surum = surum + 1 WHERE id = $1 AND durum <> 'aktif' RETURNING id`, [id, kisiId]);
 }
 
 // Sürüm tutmazsa satır dönmez; çağıran surumluGuncelle ile 404/409 ayırır. 3244 b: bitiş elle değişirse sipariş termini bağı kopar.

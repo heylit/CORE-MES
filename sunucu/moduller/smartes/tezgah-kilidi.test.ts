@@ -10,7 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ADIM_BASLAMIS, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc, KAYIT_ANI_ILERI } from '../uretim-emirleri/disari.ts';
+import { ADIM_BASLAMIS, hataliKarariVer, smartesHataliKaydi, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc, KAYIT_ANI_ILERI } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { HAREKET_ILETILERI, listeKayitlari, tezgahBirakmaAni, type RedKaydi, type TezgahSatiri } from './kurallar.ts';
@@ -242,6 +242,79 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       const bitti = await adim(y);
       assert.deepEqual([bitti.durum, bitti.saglam, bitti.bitis?.getTime(), bitti.baslama.getTime()], ['tamam', 7, bBit, ilk.baslama.getTime()]);
       assert.deepEqual([await saglam(y), (await izler(y)).length, await hareketler(b)], [7, 1, ['baslat:yazildi', 'bitir:yazildi']]);
+    });
+
+    test('5439: parçası ayrılan işteyken eski numarayla açılan satır biten adımı açmaz, doğru numarayı söyler; sayım iki işe yazılmaz', async () => {
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TKH', 'ORN neden', 900) ON CONFLICT DO NOTHING");
+      const [a, bas] = [yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      const h = await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 2, aciklama: null }, 1));
+      const bitis = simdi;
+      await oku([st(k, y, a, 3, bas, bitis)]);
+      assert.deepEqual([(await adim(y)).durum, (await adim(y)).emir], ['tamam', 'bitti']);
+      const b = yeniId();
+      await oku([st(k, y, b, 1, simdi)]);
+      await reddedilir(y, b, `Bu adımın kalan parçası ${h.hedefEmir.emirNo} numaralı işte; SmartES’te o iş emrini açıp orada sayın.`);
+      assert.equal((await adim(y)).emir, 'bitti');
+      // Parça hurda olunca ayrılan iş kapanır: yeni satır bugünkü gibi adımı açar (fazladan üretim kaybolmaz).
+      const yonetici = await yon();
+      await vt().tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+      const c = yeniId();
+      await oku([st(k, y, c, 1, simdi)]);
+      assert.deepEqual([(await adim(y)).durum, await saglam(y)], ['calisiyor', 5], 'bekleyen satırın parçası da yazılır');
+      await oku([st(k, y, c, 1, simdi)]);
+      assert.equal(await saglam(y), 5, 'yeniden okunan satır ikinci kez sayılmaz');
+    });
+
+    test('5439: işin kendi eksiği varken eski numarayla açılan satır biten adımı açar; parça ayrılmış olsa da sayı kaybolmaz', async () => {
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TKH', 'ORN neden', 900) ON CONFLICT DO NOTHING");
+      const [a, bas] = [yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 1, aciklama: null }, 1));
+      await oku([st(k, y, a, 3, bas, simdi)]);
+      assert.deepEqual([(await adim(y)).durum, await saglam(y)], ['tamam', 3]);
+      await oku([st(k, y, yeniId(), 1, simdi)]);
+      assert.deepEqual([(await adim(y)).durum, await saglam(y)], ['calisiyor', 4]);
+    });
+
+    test('5439: eski numarayla sayılıp reddedilen parça kendi numarasında sayıldıktan sonra ana emre yazılmaz', async () => {
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TKH', 'ORN neden', 900) ON CONFLICT DO NOTHING");
+      const [a, bas] = [yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      const h1 = await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 1, aciklama: null }, 1));
+      const h2 = await vt().tx((db) => smartesHataliKaydi(db, yoneticiId, y.emirId, { isEmriId: y.adim, hurdaNedeniKodu: 'ORN-TKH', adet: 1, aciklama: null }, 2));
+      const bitis = simdi;
+      await oku([st(k, y, a, 3, bas, bitis)]);
+      const yonetici = await yon();
+      await vt().tx((db) => hataliKarariVer(db, yonetici, h1.kayitId, { karar: 'rework', not: null, ncrKimlik: null }));
+      // Operatör eski numarayı seçer, 1 sayar; CORE reddeder ve doğru numarayı söyler.
+      const b = yeniId(); const bBas = simdi;
+      await oku([st(k, y, b, 1, bBas)]);
+      const bBit = simdi;
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      // İletiye uyar: aynı parça kendi işinde sayılır ve biter.
+      const kol = h1.hedefEmir.id;
+      await sahip().sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', saglam_adet = 1, bitis = now(), baslama = COALESCE(baslama, now()) WHERE uretim_emri_id = $1 AND durum <> 'tamam'", [kol]);
+      await sahip().sorgu("UPDATE uretim_emri SET durum = 'bitti', saglam_adet = 1, bitis = now(), baslama = COALESCE(baslama, now()) WHERE id = $1", [kol]);
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      assert.equal(await saglam(y), 3);
+      await vt().tx((db) => hataliKarariVer(db, yonetici, h2.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      await oku([st(k, y, b, 1, bBas, bBit)]);
+      const c = yeniId();
+      await oku([st(k, y, c, 0, simdi)]);
+      await oku([st(k, y, c, 0, simdi)]);
+      assert.equal(await saglam(y), 3, 'kolda sayılan parça ana emirde ikinci kez sayılmaz');
+      assert.notEqual((await adim(y)).emir, 'basladi');
     });
 
     test('A1: bitiş, yeni satır ve adedi tek okumada gelir; satır kimliği ters sırada da olsa sonuç aynıdır', async () => {

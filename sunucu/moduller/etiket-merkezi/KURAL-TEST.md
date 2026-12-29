@@ -47,6 +47,7 @@
 | Kalite durumu stoktan (`disari.ts kaliteEtiketleri`); olmayan, lotsuz, boş satır eksikte; lot şablonu basmaz; deftere `kalite-durum` olarak bakiye satırı; `oku` olmayan 403 | `EM-U19` |
 | EM-23: sevk koli etiketi Sevkiyat kaleminden; koli başına bir etiket (n/N); koli içi adet elle, yoksa kalemin adedi; QR kalemin emri (`UE:`), emirsizde yok | `kurallar.test.ts` EM-7, `EM-U20`, `EtiketMerkezi.test.tsx` |
 | EM-23 ek (5313): müşteri sipariş no emrin siparişinden, revizyon emre seçilenden, lot sevkin kendi çıkışından (çıkmamışsa sevke uygun lotlardan); kayıt yoksa alan ve başlığı basılmaz, çok lotta "Birden çok lot"; QR değişmez; en uzun değer kesilmez | `EM-U46`, `serit.test.ts` 5313, `stok/urun-sevki.test.ts` 5313, `stok/kurallar.test.ts` 5313 |
+| EM-23 ek (5323): sevk kolisinde müşteri, kalemin ya da varış noktasının firması; ikisi de yoksa (araca konmamış sevk) emrin siparişindeki müşteri; siparişsiz emirde boş; seçerek basmanın listesi aynı adı gösterir | `EM-U47`, `liste.test.ts` |
 | EM-24: koli sayısı yalnız sevk kolisinde (başka türde 400); kayıt x koli x adet sınırı; deftere kalem bir kez | `EM-U20` |
 | EM-25: piktogram yazıcıda kutu komutuyla basılır (ZPL `^GB`, PPLB `LO`; bit eşlem yok); ters yazı ZPL `^FR`, PPLB `R`; önizleme aynı biçimleri çizer | `kurallar.test.ts` EM-25, `piktogram.test.ts`, `etiket-piktogramlari.test.ts`, `EtiketMerkezi.test.tsx` |
 | EM-26: koşullu öğe (`kosul`) alanı boşsa basılmaz; tanınmayan piktogram değeri basılmaz | `kurallar.test.ts` EM-26 |

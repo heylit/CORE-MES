@@ -1,18 +1,9 @@
 import { Link } from 'react-router-dom';
-import type { Malzeme360Cevabi, PartiSatiri, StokGrubu } from '#paylasilan/sozlesme/malzeme-izi.ts';
-import { Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import type { Malzeme360Cevabi, PartiSatiri } from '#paylasilan/sozlesme/malzeme-izi.ts';
+import { Kart, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { STOK_GRUBU } from '../stok-gruplari.ts';
 import { birimli } from './sayilar.ts';
-
-// Stok'un değer grupları (228 a); ad ve ton ekranda tek yerde.
-const GRUP: Readonly<Record<StokGrubu, { ad: string; ton: RozetTonu }>> = {
-  kullanilabilir: { ad: 'Depoda', ton: 'tamam' },
-  kalite: { ad: 'Kalite bekleyen / red', ton: 'uyari' },
-  fason: { ad: 'Fasonda', ton: 'bilgi' },
-  yolda: { ad: 'Yolda', ton: 'bilgi' },
-  hurda: { ad: 'Hurda', ton: 'hata' },
-  diger: { ad: 'Üretimde ve diğer', ton: 'pasif' },
-};
 
 const zaman = (z: string): string => new Date(z).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -23,7 +14,7 @@ export function ToplaminHali({ stok, birim }: { stok: NonNullable<Malzeme360Ceva
     <div className="tc-ms-hal">
       <span className="tc-ms-not">{stok.gruplar.some((g) => g.grup === 'hurda') ? 'Toplamın hâli (hurda dahil)' : 'Toplamın hâli'}</span>
       <ul aria-label="Toplamın hâli">
-        {stok.gruplar.map((g) => <li key={g.grup}><Rozet ton={GRUP[g.grup].ton}>{`${GRUP[g.grup].ad} ${birimli(g.miktar, birim)}`}</Rozet></li>)}
+        {stok.gruplar.map((g) => <li key={g.grup}><Rozet ton={STOK_GRUBU[g.grup].ton}>{`${STOK_GRUBU[g.grup].ad} ${birimli(g.miktar, birim)}`}</Rozet></li>)}
       </ul>
     </div>
   );

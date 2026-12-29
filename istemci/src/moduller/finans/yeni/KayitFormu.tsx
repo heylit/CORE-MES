@@ -323,7 +323,7 @@ function SiparisAlanlari({ d, dg, V }: GovdeOzellikleri) {
           const deger = s.id === null ? firmaSevkiDegeri(s.kalemId!) : String(s.id);
           return (
             <option key={deger} value={deger} disabled={fat !== null}>
-              {`${kisaTarih(s.tarih)}${s.belgeNo ? ' · ' + s.belgeNo : ''}${kalemi(s)} · ${s.id === null ? 'Firma aldı' : SEVK[s.durum] ?? s.durum}${fat ? ' · Faturalandı' + (fat.belgeNo ? ` (${fat.belgeNo})` : '') : ''}`}
+              {`${kisaTarih(s.tarih)}${s.belgeNo ? ' · ' + s.belgeNo : ''}${kalemi(s)} · ${s.id === null ? (s.bizimArac === true ? 'Bizim araç' : 'Firma aldı') : SEVK[s.durum] ?? s.durum}${fat ? ' · Faturalandı' + (fat.belgeNo ? ` (${fat.belgeNo})` : '') : ''}`}
             </option>
           );
         })}

@@ -41,6 +41,7 @@ import {
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS, urunKalemiFarki,
 } from './kurallar.ts';
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
+import { gelmisAlmaIsleriniKapat } from './alma-isi.ts';
 import { gonderimleKapsananAlimlar } from './emirsiz-fason.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import { satisSatirlariniKilitle } from './fazla-sevk.ts';
@@ -571,7 +572,7 @@ export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdes
   const ilk = await sorgu.isGetir(db, id);
   if (!ilk || ilk.iptalEdildi) throw bulunamadi('İş bulunamadı ya da iptal edilmiş.');
   const ilkDurak = await sorgu.isinSonOnayliDuragi(db, id);
-  if (ilkDurak) await sorgu.planKilitle(db, ilkDurak.tarih);
+  const plan = ilkDurak ? await sorgu.planKilitle(db, ilkDurak.tarih) : null;
   // Plandan sonra iş kilitlenir; iş ve durak kilit altında yeniden okunur. Aynı işi aynı anda tamamlayan ikinci istek "zaten tamamlandı"
   // görür, ürün sevki stoğa ikinci kez yansımaz.
   const onceki = await sorgu.isKilitle(db, id);
@@ -598,7 +599,10 @@ export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdes
   const uyarilar = await urunSevkiBildir(db, { satirlar: await sorgu.islerinUrunSatirlari(db, [id]), onceki: onceki.durum as IsDurumu, yeni: yeni.durum as IsDurumu, kisiId });
   if (teslimDegisti) await kontrolIsTeslimi(db, id, yeni.durum === 'tamamlandi', kisiId, gunluk);
   if (yeni.durum !== onceki.durum && (yeni.durum === 'yolda' || yeni.durum === 'tamamlandi')) uyarilar.push(...await donmusFasonUyarilari(db, id));
-  return uyarili({ is: isCevabi(yeni) }, uyarilar);
+  if (yeni.durum !== 'havuzda') return uyarili({ is: isCevabi(yeni) }, uyarilar);
+  const alma = await gelmisAlmaIsleriniKapat(db, [{ is: yeni, plan }]);
+  if (alma.kapanan.size === 0) return uyarili({ is: isCevabi(yeni) }, [...uyarilar, ...alma.uyarilar]);
+  return uyarili({ is: isCevabi((await sorgu.isGetir(db, id))!), kapandi: true }, [...uyarilar, ...alma.uyarilar]);
 }
 async function donmusFasonUyarilari(db: Db, isId: number): Promise<string[]> {
   const gidisler = await sorgu.isinFasonGidisleri(db, isId);
@@ -715,7 +719,7 @@ export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<voi
 export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Promise<void> {
   const h = await fasonHareketiOzeti(db, olay.hareketId);
   if (h?.yon === 'donus') {
-    await sorgu.fasonKalemleriniKapat(db, h.isEmriId, olay.kisiId, 'gonderilen');
+    await sorgu.fasonKalemleriniKapat(db, h.isEmriId, olay.kisiId, 'donus');
     return;
   }
   if (h === null || h.yon !== 'gidis' || h.adet <= 0) return;
@@ -810,7 +814,7 @@ export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
     if (a.siparisSatiriId !== undefined && eskiIstekiler.has(a.firmaId)) continue;
     const alan = alimAlanlari(a);
     const gidisBekleyenId = alan.isEmriId === null || a.siparisSatiriId === undefined ? null
-      : await fasonAlimininGidisi(db, { isEmriId: alan.isEmriId, firmaId: a.firmaId, tasima: a.tasima ?? 'biz', kisiId: olay.kisiId });
+      : await fasonAlimininGidisi(db, { isEmriId: alan.isEmriId, firmaId: a.firmaId });
     await sorgu.bekleyenEkle(db, {
       kaynak: 'alim', yon: 'gelis', uretimEmriId: alan.uretimEmriId, fasonHareketId: null, talepId: olay.talepId, firmaId: a.firmaId, malzemeNo: alan.malzemeNo,
       adet: alan.adet, istenenTarih: a.istenenTarih, isId: null, isEmriId: alan.isEmriId, siparisSatiriId: a.siparisSatiriId ?? null, gidisBekleyenId,
@@ -932,14 +936,15 @@ export interface GunVerisi {
 
 const aracOnayi = (v: GunVerisi, aracId: number): string | null => v.seferler.get(aracId)?.onaylandi ?? null;
 export const aracOnayli = (v: GunVerisi, aracId: number): boolean => aracOnayi(v, aracId) !== null;
-// Son seferin bütün işlerinin sonucu girildi: araç dönmüştür, yeni sefere çıkabilir.
+// Son seferin bütün işlerinin sonucu girildi: araç dönmüştür, yeni sefere çıkabilir. Sonucu girilip iptal edilen iş rotada yoktur; tek iş oysa
+// araç yine dönmüştür.
 export const aracDondu = (v: GunVerisi, aracId: number): boolean => {
   const isler = v.rotalar.filter((r) => r.aracId === aracId).flatMap((r) => r.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : [])));
-  return (v.seferler.get(aracId)?.yolaCikis ?? null) !== null && isler.length > 0 && isler.every((id) => v.sonuclar.some((s) => s.aracId === aracId && s.isId === id));
+  return (v.seferler.get(aracId)?.yolaCikis ?? null) !== null && v.sonuclar.some((s) => s.aracId === aracId) && isler.every((id) => v.sonuclar.some((s) => s.aracId === aracId && s.isId === id));
 };
 // Araçta götürülemeyen iş havuza döner; durağı onaylı araçta geçmiş olarak kalır ve iş yeniden araç bekler.
 const birakilanIsler = (v: GunVerisi, aracId: number): Set<number> => new Set(v.sonuclar.filter((s) => s.aracId === aracId && s.sonuc === 'yapilamadi').map((s) => s.isId));
-const aractakiIsler = (v: GunVerisi, aracId: number): number[] => {
+export const aractakiIsler = (v: GunVerisi, aracId: number): number[] => {
   const birakilan = birakilanIsler(v, aracId);
   return v.rotalar.filter((r) => r.aracId === aracId).flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o || birakilan.has(o.isId) ? [] : [o.isId])));
 };
@@ -1261,6 +1266,13 @@ export function durakSaatleri(rotalar: readonly PlanRotasi[]): { aracId: number;
 }
 // Onay aracındır: aracId verilirse yalnız o araç, verilmezse işi olan bütün onaysız araçlar onaylanır. Öteki araçlara dokunulmaz.
 export async function onayla(db: Db, tarih: string, surum: number, kaynak: HaritaKaynagi, kisiId: number | null = null, aracId: number | null = null): Promise<GunPlaniCevabi> {
+  const uyarilar = await onayYaz(db, tarih, surum, kaynak, kisiId, aracId);
+  return uyarili(await gunPlani(db, tarih, kaynak), uyarilar);
+}
+// yenile: onayı aynı işlemde açılmış aracın ilk onayı ve o onaydaki işleri (aracla-gonderim.ts); onlara yazılmaz, yalnız eklenen iş onaylanır.
+export async function onayYaz(
+  db: Db, tarih: string, surum: number, kaynak: HaritaKaynagi, kisiId: number | null, aracId: number | null, yenile: { ilk: sorgu.IlkOnay; eskiIsler: readonly number[] } | null = null,
+): Promise<string[]> {
   const plan = await sorgu.planKilitle(db, tarih);
   if (!plan) throw bulunamadi('Bu gün için plan yok.');
   if (!surumGuncel(plan.surum, surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
@@ -1277,12 +1289,11 @@ export async function onayla(db: Db, tarih: string, surum: number, kaynak: Harit
   // Satırlar sıra numarası boşluksuz olacak biçimde yeniden yazılır; saatler bu sıraya göredir.
   await sorgu.planRotalariniYaz(db, plan.id, tarih, v.rotalar);
   await sorgu.tahminiSaatleriYaz(db, plan.id, saatler);
-  await sorgu.onayYaz(db, plan.id, hedef, kisiId);
-  const yola = await sorgu.araclardakiIslerinDurumu(db, plan.id, hedef, 'yolda', kisiId);
+  await sorgu.onayYaz(db, plan.id, hedef, kisiId, yenile?.ilk ?? null);
+  const yola = await sorgu.araclardakiIslerinDurumu(db, plan.id, hedef, 'yolda', kisiId, yenile?.eskiIsler);
   await sorgu.urunFirmalariniYaz(db, yola);
   const satirlar = kisiId === null ? await sorgu.islerinUrunSatirlari(db, yola) : await onaydaTetikleVeDenetle(db, kisiId, yola);
-  const uyarilar = await urunSevkiBildir(db, { satirlar, onceki: 'planlandi', yeni: 'yolda', kisiId });
-  return uyarili(await gunPlani(db, tarih, kaynak), uyarilar);
+  return urunSevkiBildir(db, { satirlar, onceki: 'planlandi', yeni: 'yolda', kisiId });
 }
 
 // Kişili onayda ürün stoğu yalnız depo çıkışında oynar (3348-2 a): tetiklenemeyen (hazır olmayan) ürünlü iş eski yoldan onayda
@@ -1316,6 +1327,7 @@ export async function onayiKaldir(db: Db, tarih: string, surum: number, kaynak: 
   const satirlar = await sorgu.islerinUrunSatirlari(db, donen);
   await onayKalkincaTetikGeriAl(db, donen);
   const uyarilar = await urunSevkiBildir(db, { satirlar, onceki: 'yolda', yeni: 'planlandi', kisiId });
+  uyarilar.push(...(await gelmisAlmaIsleriniKapat(db, (await sorgu.isleriKilitle(db, donen)).map((is) => ({ is, plan })))).uyarilar);
   return uyarili(await gunPlani(db, tarih, kaynak), uyarilar);
 }
 

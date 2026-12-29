@@ -8,6 +8,7 @@ import {
 import { serbestYiginMi, yiginAnahtari } from '#paylasilan/sayim-yigini.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { GoturulenPenceresi, goturulenSorusu } from './GoturulenOnayi.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem } from './ortak.tsx';
 import {
   aktarimKodlari, eksikMiktar, gozuBirak, miktarDegistir, okutmaUygula, okutulmayanlar, SAYIM_BASI, sayimGovdesi,
@@ -44,6 +45,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
   const [cozuluyor, setCozuluyor] = useState(false);
   const [aktarim, setAktarim] = useState<string | null>(null);
   const [kayitOnayi, setKayitOnayi] = useState(false);
+  const [goturulen, setGoturulen] = useState<string | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [degisen, setDegisen] = useState<number | null>(null);
   const sonSatir = useRef<SonSatir | null>(null);
@@ -102,15 +104,19 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
 
   const okutulmayan = durum.gozler.reduce((t, g) => t + okutulmayanlar(g).length, 0);
   const eksik = durum.gozler.reduce((t, g) => t + eksikMiktar(g).length, 0);
-  const kaydet = async () => {
+  const kaydet = async (goturulenOnayi = false) => {
     setKayitOnayi(false);
+    setGoturulen(null);
     setKaydediliyor(true);
     let onayaGiden = 0;
     const kalan = [...durum.gozler];
+    // Onay yalnız sorulan göz içindir; sonraki gözde götürülen parça varsa yeniden sorulur.
+    let onayli = goturulenOnayi;
     try {
       while (kalan.length > 0) {
         const g = kalan[0]!;
-        onayaGiden += (await korumaliPost<SayimCevabi>('/stok/sayim', sayimGovdesi(g))).onayaGiden;
+        onayaGiden += (await korumaliPost<SayimCevabi>('/stok/sayim', { ...sayimGovdesi(g), ...(onayli ? { goturulenOnayi: true } : {}) })).onayaGiden;
+        onayli = false;
         kalan.shift();
       }
       bildir('tamam', `Sayım kaydedildi: ${durum.gozler.length} göz.`);
@@ -120,6 +126,8 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
       // Kaydedilen gözler listeden çıkar; hata veren göz ve sonrası yeniden gönderilebilir.
       setDurum({ gozler: kalan, acik: kalan.some((g) => g.konumId === durum.acik) ? durum.acik : null });
       setDegisen(gozDegistiMi(hata) ? kalan[0]?.konumId ?? null : null);
+      const soru = goturulenSorusu(hata);
+      if (soru !== null) { setGoturulen(`Göz ${kalan[0]?.kod ?? ''}: ${soru}`); return; }
       bildir('hata', `Göz ${kalan[0]?.kod ?? ''}: ${hataMetni(hata)}`);
     } finally {
       setKaydediliyor(false);
@@ -252,6 +260,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
         <p>Sayılan gözlerde sistemde olup okutulmayan {okutulmayan} satır var. Kaydedince bunlar 0 sayılır; {onayaGidenFark} onaya gider.</p>
         <p className="tc-stok-not">Komut kartından Evet ya da Vazgeç de okutulabilir.</p>
       </OnayPenceresi>
+      <GoturulenPenceresi soru={goturulen} yukleniyor={kaydediliyor} onayla={() => void kaydet(true)} vazgec={() => { setGoturulen(null); }} />
     </section>
   );
 }

@@ -191,12 +191,14 @@ test.describe('A1 Operatör', () => {
 
     // Görünen bölümler birbirinin üstüne çıkmaz: şerit, iş kimliği, Şimdi şeridi ve sayaç.
     const altAlta = async (page: Page) => {
-      const kutular = await page.evaluate(() => ['.tc-ay1-sira', '.tc-ie-bant', '.tc-ay1-simdi', '.tc-ie-sayac', '.tc-ie-eylemler']
+      const olc = () => page.evaluate(() => ['.tc-ay1-sira', '.tc-ie-bant', '.tc-ay1-simdi', '.tc-ie-sayac', '.tc-ie-eylemler']
         .map((s) => document.querySelector(s)?.getBoundingClientRect())
         .filter((b): b is DOMRect => !!b && b.height > 0)
         .map((b) => [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] as const));
-      // 4152: genişte görevsiz Şimdi yuvası boştur (numune planı üstte); en az şerit ya da iş kartı ve sayaç ölçülür.
-      expect(kutular.length, JSON.stringify(kutular)).toBeGreaterThanOrEqual(2);
+      // 4152: genişte görevsiz Şimdi yuvası boştur (numune planı üstte); en az şerit ya da iş kartı ve sayaç ölçülür. Sayaç kabuktan
+      // sonra çizilir, yavaş makinede ilk ölçüye yetişmez.
+      await expect.poll(async () => (await olc()).length).toBeGreaterThanOrEqual(2);
+      const kutular = await olc();
       for (let i = 0; i < kutular.length; i++) {
         for (let j = i + 1; j < kutular.length; j++) {
           const [a, b] = [kutular[i]!, kutular[j]!];

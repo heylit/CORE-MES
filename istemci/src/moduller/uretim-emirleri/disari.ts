@@ -15,13 +15,16 @@ export { STATU as ADIM_STATUSU } from './adim-durumu.ts';
 // Rota akışı (3136 a): emrin adımları yan yana, bu adım ve toplam gidişat; Üretim Terminali ve refakat kartı okutması aynı parçayı çizer.
 export { RotaAkisi, type RotaAkisiAdimi } from './RotaAkisi.tsx';
 // Liste ve emir ayrıntısı (3003 a): Reçete ve Rota açma penceresini ve emrin işlemlerini parametre olarak verip bu adreslerde çizer.
-export { UretimEmirleri, type EmirAcmaYuvasi } from './UretimEmirleri.tsx';
+export { UretimEmirleri, type EmirAcmaYuvasi, type YeniEmirIstegi } from './UretimEmirleri.tsx';
 export { EmirAyrintisi } from './EmirAyrintisi.tsx';
+// Yeni emir ve emre bağlı işlerin (rework, telafi, ek adım) tek penceresine Reçete ve Rota kendi formlarını yuva olarak verir.
+export { AltDugmeler, hataliAlanaGit, type IsAcmaYuvalari } from './is-acma/ortak.tsx';
 export { parcaRevMetni } from './gorunum.ts';
 // Alternatif kartla değişen bileşenin notu (3437); Reçete ve Rota emrin malzeme tablosunda aynı metni çizer.
 export { IkameNotu } from './IkameNotu.tsx';
 // Başka modülün köprüsünden emre yazılınca (iptal, plana al, bölme) liste ve ayrıntı bu önekle yeniden okunur; yoksa 30 sn eski kalır.
 export const URETIM_EMIRLERI_ONBELLEGI = anahtarlar.hepsi;
+export const BEKLEYEN_ISLER_ONBELLEGI = anahtarlar.bekleyenIsler;
 // 3155: refakat kartı okutulunca emrin özeti (Malzeme · Teslim paneli okutma sonucu).
 export { KartEmirOzeti, useEmirAdimlari, useEmirParcaAdi } from './KartEmirOzeti.tsx';
 // Adım tablosu (3581): Reçete ve Rota emrin adım satırlarını (alt emir, ek adım, plan saati) verir, tabloyu bu modül çizer.

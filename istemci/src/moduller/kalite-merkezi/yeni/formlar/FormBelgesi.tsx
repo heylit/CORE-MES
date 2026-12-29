@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { KodCozCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
-import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { Belge, Imza, kutu } from '../Belge.tsx';
 import { trd } from '../bicim.ts';
@@ -12,6 +11,8 @@ import type { FormKaydi } from '../tipler.ts';
 import type { KmVerisi } from '../veri.ts';
 import { BOS_FORMLAR, type BosEk } from './bos-formlar.ts';
 import { alanAnahtari, dslCoz, formSonucu, LISTE_YANITLARI, type DslBolumu } from './dsl.ts';
+import { eskiDurumEtiketiMi, formdakiLot, formdaYazilan } from './durum-etiketi.ts';
+import { lotuCoz } from './lot-okuma.ts';
 import type { ListedekiForm } from './sablonlar.ts';
 
 type Ayar = Pick<KmVerisi, 'ayarlar'>;
@@ -104,15 +105,27 @@ export function BolumBaskisi({ b, si, kayit, yanitlar = LISTE_YANITLARI }: { b: 
   );
 }
 
+// Eski ürün durum etiketinde seçim büyük harfli damga olarak basılmaz: parça bugün başka durumda olabilir.
+function EskiEtiketNotu({ r }: { r: Partial<FormKaydi> }) {
+  return (
+    <>
+      <p><b>Formda yazılan: {formdaYazilan(r) ?? 'boş'}</b></p>
+      <p>Eski kayıt, parçaya yapıştırılmaz. Güncel durum için Stok&apos;a bakın.</p>
+    </>
+  );
+}
+
 // Uygulamanın formRecordHTML'i: etiket formu tek kart, öteki formlar başlık, bölümler ve imza; tasarım dili olmayan eski kayıt soru-cevap.
 export function FormKaydiBelgesi({ veri, r, yurur }: { veri: Ayar; r: Partial<FormKaydi>; yurur?: string }) {
   const kod = r.kod ?? '';
   const dsl = typeof r.dsl === 'string' ? r.dsl : '';
+  const eskiEtiket = eskiDurumEtiketiMi(r);
   if (!dsl) {
     const cevaplar = (r.cevaplar ?? {}) as Record<string, unknown>;
     return (
       <Belge>
         <FormBasi veri={veri} kod={kod} ad={r.ad ?? ''} rev={r.rev} />
+        {eskiEtiket && <EskiEtiketNotu r={r} />}
         <table><tbody><tr><th>Tarih</th><td>{trd(r.tarih)}</td><th>Dolduran</th><td>{r.dolduran ?? ''}</td></tr></tbody></table>
         <table><tbody>{Object.entries(cevaplar).map(([k, v]) => <tr key={k}><th>{k}</th><td>{Array.isArray(v) ? v.join(', ') : String(v ?? '')}</td></tr>)}</tbody></table>
         <p>{typeof r.aciklama === 'string' ? r.aciklama : ''}</p>
@@ -128,7 +141,7 @@ export function FormKaydiBelgesi({ veri, r, yurur }: { veri: Ayar; r: Partial<Fo
       <Belge>
         <div className="tagp">
           <div className="tag-h"><b>{veri.ayarlar.firma || 'FİRMA ADI'}</b><span>{kod} rev {r.rev || '00'}</span></div>
-          <div className="tag-st">{durum}</div>
+          {eskiEtiket ? <EskiEtiketNotu r={r} /> : <div className="tag-st">{durum}</div>}
           <table>
             <tbody>
               {alanlar.map(([e, v], i) => <tr key={`${e}-${i}`}><th>{e}</th><td>{v === undefined || v === null ? '' : String(v)}</td></tr>)}
@@ -143,10 +156,12 @@ export function FormKaydiBelgesi({ veri, r, yurur }: { veri: Ayar; r: Partial<Fo
   return (
     <Belge>
       <FormBasi veri={veri} kod={kod} ad={r.ad ?? ''} rev={r.rev} yurur={yurur} />
+      {eskiEtiket && <EskiEtiketNotu r={r} />}
       <table>
         <tbody>
           <tr><th>Tarih</th><td>{trd(r.tarih)}</td><th>Dolduran</th><td>{r.dolduran ?? ''}</td><th>Alan / bölüm</th><td>{typeof r.bolum === 'string' ? r.bolum : ''}</td></tr>
-          <tr><th>Sonuç</th><td colSpan={2}><b>{typeof r.sonuc === 'string' ? r.sonuc : ''}</b></td><th>Onay durumu</th><td colSpan={2}>{r.durum ?? ''}</td></tr>
+          {eskiEtiket ? <tr><th>Onay durumu</th><td colSpan={5}>{r.durum ?? ''}</td></tr>
+            : <tr><th>Sonuç</th><td colSpan={2}><b>{typeof r.sonuc === 'string' ? r.sonuc : ''}</b></td><th>Onay durumu</th><td colSpan={2}>{r.durum ?? ''}</td></tr>}
         </tbody>
       </table>
       {bolumler.map((b, si) => <BolumBaskisi key={si} b={b} si={si} kayit={icerik} />)}
@@ -233,29 +248,17 @@ export function BosModulFormu({ veri, form }: { veri: Ayar; form: ListedekiForm 
 }
 
 // 1288, 1548: ürün durum etiketi (etiket formu, KF-19) Etiket Merkezi'nden basılır; durum stoktaki lot satırından okunur (1286 a),
-// formdaki seçim kalite kaydı olarak kalır. Formdaki lot stokta lot okutması gibi (`LOT:`, paylasilan/kod-sozlugu.ts) çözülür, satırları Etiket Merkezi'nde açılır; her baskı deftere yazılır.
-export const etiketLotu = (r: FormKaydi): string | null => {
-  if (r.etiket !== true || typeof r.dsl !== 'string') return null;
-  const veri = (r as KayitIcerigi).veri ?? {};
-  for (const [si, b] of dslCoz(r.dsl).entries()) {
-    for (const [ai, a] of b.alanlar.entries()) {
-      const v = veri[alanAnahtari(si, ai)];
-      if (/^lot/i.test(a.etiket) && typeof v === 'string' && v.trim() !== '') return v.trim();
-    }
-  }
-  return null;
-};
-
+// formdaki seçim kalite kaydı olarak kalır. Lotun satırları Etiket Merkezi'nde açılır; her baskı deftere yazılır.
 export function EtiketMerkezindeBas({ r }: { r: FormKaydi }) {
   const islemler = useOturum().data?.islemler ?? [];
   const git = useNavigate();
   const { bildir } = useBildirim();
   const [okunuyor, setOkunuyor] = useState(false);
-  const lot = etiketLotu(r);
+  const lot = r.etiket === true || eskiDurumEtiketiMi(r) ? formdakiLot(r) : null;
   if (lot === null || !islemler.includes('sayfa.etiket-merkezi')) return null;
   const bas = () => {
     setOkunuyor(true);
-    void api.get<KodCozCevabi>(`/stok/kod-coz?kod=${encodeURIComponent(`LOT:${lot}`)}`).then((c) => {
+    void lotuCoz(lot).then((c) => {
       const idler = c.tur === 'lot' ? c.bakiyeler.map((b) => b.id) : [];
       if (idler.length === 0) bildir('bilgi', `${lot} stokta yok; ürün durum etiketi stoktaki lot için basılır.`);
       else void git(`/etiket-merkezi?tur=kalite-durum&id=${idler.slice(0, 200).join(',')}`);

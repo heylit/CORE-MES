@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
+import { gecisleriOku } from '../../../ekran-testleri/benzetim/denetci/kurallar/k23-parca-gecisi.ts';
 import { aileleriKarsilastir } from './gece-karsilastirma.ts';
 import { bulguMetni, durumUreticiOrtami, elleSenaryo, ISLEMLER, senaryoUret, type Senaryo } from './durum-uretici-ortak.test.ts';
 
@@ -48,7 +49,13 @@ describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
   // 5202: stok doğruyken gece karşılaştırması hiçbir ara durumda fark vermez, hesaplanamadı da demez. Fazla sayım geri alınana dek gerçekten farktır.
   const alarmlar: string[] = [];
   let bakilan = 0;
+  // ADR 0036 madde 4: hiçbir sıra parçayı izinsiz hâle geçirmez; hesap gece denetiminin (K23) hesabıdır.
+  const izinsiz = new Map<number, string>();
+  let gecisSayisi = 0;
   const u = durumUreticiOrtami(`stok_durum_uretici_${ortamdan('TOHUM') || '0'}`, async ({ kokler, islem, fazla }) => {
+    const gecisler = await gecisleriOku(u.ortam.o().vt);
+    gecisSayisi = gecisler.length;
+    for (const g of gecisler) if (g.fazla > 0n && !izinsiz.has(g.hareket.id)) izinsiz.set(g.hareket.id, `${islem}: hareket ${String(g.hareket.id)}, ${g.islem}, ${g.kalite.join(' iken ')}, ${g.yer.join(' iken ')}${g.ters ? ', geri dönüş' : ''}`);
     if (fazla) return;
     for (const x of await u.ortam.o().vt.okumaTx((db) => aileleriKarsilastir(db, kokler))) {
       bakilan += 1;
@@ -64,6 +71,7 @@ describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
   for (const [i, { senaryo, yumusak }] of siralar.entries()) test(`sıra ${i + 1}, tohum ${senaryo.tohum}`, async (c) => {
     let s = senaryo;
     alarmlar.splice(0);
+    const onceki = new Set(izinsiz.keys());
     let r = await u.kos(s);
     const tam = r;
     for (const [ad, y] of Object.entries(tam.sayac)) if (y.denendi > 0) denenen.add(ad);
@@ -72,11 +80,14 @@ describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
     const ek = `tohum ${s.tohum} ${JSON.stringify(s.kurulum)}\n${r.iz.join('\n')}`;
     assert.equal(r.bulgu, null, ek);
     if (!elleKosu) assert.deepEqual(alarmlar, [], `gece karşılaştırması boş alarm verdi\n${ek}`);
+    const yeniIzinsiz = [...izinsiz].filter(([id]) => !onceki.has(id)).map(([, x]) => x);
+    if (!elleKosu) assert.deepEqual(yeniIzinsiz, [], `parça izinsiz hâle geçti; geçiş doğruysa stok/parca-gecisi-kurallar.ts tablosuna kutusu, parca-gecisi.test.ts'e denemesi eklenir\n${ek}`);
+    else for (const x of yeniIzinsiz) c.diagnostic(`izinsiz geçiş: ${x}`);
     if (yumusak) assert.deepEqual(tam.yumusak.map(bulguMetni), yumusak, ek);
     else for (const y of tam.yumusak) c.diagnostic(`yumuşak: ${bulguMetni(y)}`);
   });
   if (!elleKosu) test('nöbet her işlem türünü en az bir kez uygular', () => {
     assert.deepEqual([...new Set<string>(ISLEMLER)].filter((ad) => !denenen.has(ad)), []);
-    assert.ok(bakilan > 0);
+    assert.ok(bakilan > 0 && gecisSayisi > 0);
   });
 });

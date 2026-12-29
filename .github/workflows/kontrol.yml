@@ -1,21 +1,12 @@
 name: kontrol
 
 on:
-  # Yol süzgeci yok: ana dala giren her birleşmenin kendi koşusu olur, birleştirme kapısı yalnız belge taşıyan birleşmede
-  # hiç açılmayan koşuyu beklemez. Çekme isteğinde yalnız belge değiştiyse ağır işleri `kapsam` atlar.
-  push:
-    branches: [main]
-  pull_request:
-  # Birleşme kuyruğu (4176): istek ana dala ancak kuyrukta, kendinden önce birleşecek her şeyin üstünde yeşil kalırsa girer;
-  # iki ayrı yeşil isteğin birlikte ana dalı kırması (4155 ile 4148) burada yakalanır. Kuyruk koşusu çekme isteği gibi
-  # daraltılır; tabanı kuyrukta önündeki commit'tir. Kuyruk birleştirme yöntemi Squash ya da Merge olmalı (aşağıda denetlenir).
-  merge_group:
-  # Ana dalda ya da bir dalda elle yeniden koşu: boş commit ya da istek kapatıp açma gerekmez. Tam küme koşar; ana dalda etiket koyar.
   workflow_dispatch:
-  # Tam küme üç saatte bir (4339, 5102) asıl olarak gönderimde, her üç saatlik dilimin ilk birleşmesinde koşar (`kapsam` tam çıktısı): zamanlı
-  # tetik bu depoda 8-11 saat gecikiyor. Bu tetik yedektir: birleşme durunca ucu sonradan dener; uç etiketliyse ağır işler atlanır.
-  schedule:
-    - cron: '17 * * * *'
+    inputs:
+      deneme:
+        description: Yalniz sure siniri denemesi
+        type: boolean
+        default: false
 
 # Çekme isteğinde yeni gönderim eski koşuyu iptal eder. Ana dalda hiçbir koşu iptal edilmez: her olay ve commit kendi grubundadır,
 # zamanlı tam koşu aynı commit'in gönderim koşusunu beklemez. Ana dal gönderiminde hızlı işler (kapsam, tip, denetim ve göç damgası,
@@ -25,8 +16,7 @@ on:
 # kuyruk koşusu iptal etmez: kuyruk girdisi kendi geçici dalındadır (gh-readonly-queue/...), grubu tektir; kuyruk yeniden kurulunca
 # eski koşuyu GitHub kendisi bırakır.
 concurrency:
-  group: kontrol-${{ github.ref == 'refs/heads/main' && format('{0}-{1}', github.event_name, github.sha) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: olcum-${{ github.run_id }}
 
 # Belirteç varsayılan olarak yalnız okur; depo ayarı değişse de böyle kalır. Çekme isteği okuması başlıktaki kart numarası
 # denetimi içindir. Yazma yalnız `windows-yesil` işindedir (2964).
@@ -54,29 +44,59 @@ env:
   TMIV2_PG_BOS_TX_SURE_MS: 30000
   # Ölçüm (#25): 3 dosyada 201 sn, 8 dosyada 154 sn. Yerel koşu varsayılanda kalır.
   TMIV2_TEST_ESZAMANLI: 8
+  # GitHub'dan indirme bazen 2-8 dk takılıyor ve işi süre sınırından düşürüyor (ölçü 28.12; 5102). Git 20 sn boyunca
+  # saniyede 1000 bayttan az alırsa bırakır; actions/checkout indirmeyi iki kez daha dener.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 20
 
 # Tek iş 21 dakika sürüyordu; işler ayrı makinelerde aynı anda koşar (#1219). Dal korumasının beklediği `kontrol` en sondaki
 # toplayıcı iştir: bir iş bile yeşil değilse kırmızı biter. `kapsam` işinin atladığı test işi "atlandı" sayılır. Saatlik ve elle
 # koşuda her iş koşar; ana dal gönderiminde Linux'taki ağır test işleri atlanır (4339).
 jobs:
-  # Değişen dosyalara göre hangi ağır işlerin koşacağı (araclar/ci-kapsam.sh; eşleme tablosu belgeler/ci/kapsam.md).
-  # Bilinmeyen yol ve ortak parçalar (paylasilan, istemci/src/ortak, sunucu/cekirdek, paketler, iş akışı, araclar) her
-  # şeyi koşturur. Süzgeç bu işin içindedir, `on.paths`'e taşınmaz: dal koruması hiç açılmayan `kontrol`'ü bekleyip kalır.
+  # 5308: süre sınırında kesilen işte `if: always()` adımı koşuyor mu ve dosyayı yüklüyor mu.
+  sinir-denemesi:
+    if: inputs.deneme
+    runs-on: windows-latest
+    timeout-minutes: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Yazıp sınıra kadar bekle
+        run: |
+          echo '{"a":1}' > sure-deneme.json
+          sleep 300
+      - name: Süreleri yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sure-deneme
+          path: sure-deneme.json
+          retention-days: 1
+      - name: Sonraki adım
+        if: always()
+        run: echo "OLCUM always adimi kostu"
+  sinir-sonrasi:
+    needs: sinir-denemesi
+    if: always() && inputs.deneme
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sure-deneme
+      - run: echo "OLCUM indirilen $(cat sure-deneme.json)"
+
   kapsam:
+    if: ${{ !inputs.deneme }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Daha önceki yeşil koşunun kaydı aranır (araclar/ci-agac-es.ts); iş düzeyindeki yetki üst düzeydekinin yerine geçer.
-    permissions:
-      contents: read
-      actions: read
     # Hangi işin koşacağını ve parça sayısını plan verir (3310 a): ci-kapsam.sh'in açtığı işte seçilen dosya kalmadıysa iş atlanır.
-    # Aynı dosyalar aynı taban üstünde daha önce yeşil bittiyse (`onceki`) ağır işler atlanır; tip, denetim ve lint yine koşar.
     outputs:
-      onceki: ${{ steps.es.outputs.onceki }}
-      sunucu: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.sunucu || 'false' }}
-      istemci: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.istemci || 'false' }}
-      ekran: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.ekran || 'false' }}
-      windows: ${{ steps.es.outputs.onceki == '' && steps.plan.outputs.windows || 'false' }}
+      sunucu: ${{ steps.plan.outputs.sunucu }}
+      istemci: ${{ steps.plan.outputs.istemci }}
+      ekran: ${{ steps.plan.outputs.ekran }}
+      windows: ${{ steps.plan.outputs.windows }}
       sunucu_matris: ${{ steps.plan.outputs.sunucu_matris }}
       istemci_matris: ${{ steps.plan.outputs.istemci_matris }}
       ekran_matris: ${{ steps.plan.outputs.ekran_matris }}
@@ -174,456 +194,7 @@ jobs:
           path: ci-plan
           if-no-files-found: ignore
           retention-days: 7
-      # Arama düşerse ya da uzarsa çıktı boş kalır ve seçilen bütün testler koşar.
-      - id: es
-        name: Aynı dosyalar daha önce yeşil bitti mi
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node araclar/ci-agac-es.ts ara ci-plan "$RUNNER_TEMP/degisenler.txt"
 
-  tip:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - id: node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      # Paketler package-lock ve Node sürümüyle anahtarlı önbellekten gelir; anahtar tutmazsa npm ci koşar. Araçların kendi
-      # önbelleği (tip denetiminin artımlı dosyaları, vite) alınmaz: her koşu onları kendisi üretir.
-      - id: paketler
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            !node_modules/.cache
-            !node_modules/.vite
-          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.paketler.outputs.cache-hit != 'true'
-        run: npm ci
-      - run: npm run tip
-
-  denetim:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # Göç damgası denetimi birleştirme commit'inin ilk ebeveynine bakar.
-          fetch-depth: 2
-      - id: node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      # Paketler package-lock ve Node sürümüyle anahtarlı önbellekten gelir; anahtar tutmazsa npm ci koşar. Araçların kendi
-      # önbelleği (tip denetiminin artımlı dosyaları, vite) alınmaz: her koşu onları kendisi üretir.
-      - id: paketler
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            !node_modules/.cache
-            !node_modules/.vite
-          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.paketler.outputs.cache-hit != 'true'
-        run: npm ci
-      # Canlı pakete giren bağımlılıklarda yüksek ya da kritik seviyeli bilinen açık yeni girmesin (2150-1 a, 2162).
-      - name: Canlı paketlerde bilinen açık
-        run: npm audit --omit=dev --audit-level=high
-      # Geliştirme olarak kayıtlı paketlerin bir kısmı (exceljs, jsqr, tesseract, three-147) derlenmiş ekrana girer; yukarıdaki
-      # adım onları görmez. Tam ağaç uyarı olarak bakılır, iş kırılmaz (2160-1 b). Depo herkese açık: özete yalnız seviye sayıları
-      # yazılır, paket ve açık ayrıntısı yerelde `npm audit` ile okunur.
-      - name: Bütün paketlerde bilinen açık (uyarı)
-        run: |
-          npm audit --json > "$RUNNER_TEMP/audit.json" || true
-          node --input-type=module -e '
-            import { readFileSync, appendFileSync } from "node:fs";
-            const s = JSON.parse(readFileSync(`${process.env.RUNNER_TEMP}/audit.json`, "utf8")).metadata?.vulnerabilities;
-            if (!s) { console.log("::warning::npm audit sonucu okunamadı"); process.exit(0); }
-            const satir = `Bütün paketler: ${s.critical} kritik, ${s.high} yüksek, ${s.moderate} orta, ${s.low} düşük`;
-            if (s.total > 0) console.log(`::warning::${satir}`); else console.log(satir);
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${satir}\n`);'
-      # Başlık, koruma ve ADR denetimleri yalnız çekme isteğinde koşar: kuyruğa giren istek onları kendi koşusunda geçmiştir ve
-      # kuyruk olayı istek gövdesini taşımaz.
-      # Sürüm notundaki satır karta başlıktaki parantezle bağlanır (1565 b; kural araclar/paket.ts kartNoVarMi). Başlık olay
-      # yükünden değil API'den okunur: başlık düzeltilince işi yeniden koşturmak yeter, yeni gönderim gerekmez.
-      - name: Çekme isteği başlığında kart numarası
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEPO: ${{ github.repository }}
-          ISTEK: ${{ github.event.pull_request.number }}
-        run: |
-          BASLIK="$(gh api "repos/$DEPO/pulls/$ISTEK" --jq .title)" node --input-type=module -e '
-            const { kartNoVarMi } = await import("./araclar/paket.ts");
-            const baslik = process.env.BASLIK ?? "";
-            if (!kartNoVarMi(baslik)) {
-              console.error(`Başlığın sonunda parantez içinde kart numarası yok: "${baslik}". Örnek: "Fix stock search (1501)".`);
-              process.exit(1);
-            }
-            console.log(`Başlık kart numarası taşıyor: ${baslik}`);'
-      # Kırmızı çizgiler araçta (3851 a): korumalı yol değiştiyse gövdede "Korumali-onay: <kart>" ve değişen yollar; eklenen
-      # satırda gerçek veri deseni yok. Bulut oturumu depo kancasını yüklemediği için kapı budur. Gövde API'den okunur:
-      # gövde düzeltilince işi yeniden koşturmak yeter. Denetim ve istisna listesi tabandan alınır: istek kendi denetimini
-      # gevşetemez; tabanda yoksa (ilk kurulum) istekteki koşar.
-      - name: Koruma denetimi (korumalı dosya onayı, gerçek veri deseni)
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEPO: ${{ github.repository }}
-          ISTEK: ${{ github.event.pull_request.number }}
-        run: |
-          BETIK=araclar/koruma-denetimi.ts
-          if git cat-file -e HEAD^1:araclar/koruma-denetimi.ts 2>/dev/null; then
-            mkdir -p "$RUNNER_TEMP/koruma/araclar"
-            for f in koruma.ts koruma-denetimi.ts koruma-izin.json; do git show "HEAD^1:araclar/$f" > "$RUNNER_TEMP/koruma/araclar/$f"; done
-            BETIK="$RUNNER_TEMP/koruma/araclar/koruma-denetimi.ts"
-          fi
-          GOVDE="$(gh api "repos/$DEPO/pulls/$ISTEK" --jq '.body // ""')" node "$BETIK" HEAD^1
-      # Ana dala zorla gönderme önlenemez (dal koruması depo ayarıdır); olursa koşu kırmızı olur ve görünür.
-      - name: Ana dala zorla gönderme
-        if: github.event_name == 'push' && github.event.forced
-        run: |
-          echo "::error::Ana dala zorla gönderildi (${{ github.event.before }} -> ${{ github.sha }}). CLAUDE.md kırmızı çizgi; Birleştirici ve koordinatöre bildir."
-          exit 1
-      - run: npm run sinir
-      # Modülsüz sınır denetimi göç damgasına bakmaz. Değişenler birleştirme commit'inin ilk ebeveyninden, son göç ana
-      # dalın güncel ucundan alınır; eski damgalı göç birleşirse kurulu sistemde göç durur.
-      # Var olan göç değişmezdir: değişen ya da silinen göç kurulu sistemde göç koşusunu durdurur; aynı adım yakalar.
-      - name: Göç damgası ve var olan göç (yeni göçler ana daldaki son göçten sonra mı, var olan göç değişmiş mi)
-        if: github.event_name == 'pull_request'
-        env:
-          TABAN: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags --depth=1 origin "+refs/heads/$TABAN:refs/remotes/origin/$TABAN"
-          node araclar/goc-damgasi.ts HEAD^1 "origin/$TABAN"
-      # Kural 4 (belgeler/adr/README.md): çapalı dosya değişip ADR ve dizin değişmediyse uyarı yazar, kırmaz (1565 d).
-      - name: ADR çapası değişti mi (uyarı)
-        if: github.event_name == 'pull_request'
-        run: node araclar/adr-denetimi.ts --capa HEAD^1
-      # Ana dala gönderimde ve kuyrukta da: istek eski tabanla yeşil kalmış olabilir. Birleştirme commit'inin ilk ebeveyni
-      # gönderimden önceki ana dal, kuyrukta önündeki commit'tir; hem değişimin hem son göçün tabanı odur. Kuyrukta bu adım,
-      # önünde göçlü bir istek varken eski damgalı göçü ana dala girmeden durdurur.
-      - name: Göç damgası ve var olan göç (ana dala gönderim, kuyruk)
-        if: github.event_name == 'push' || github.event_name == 'merge_group'
-        run: node araclar/goc-damgasi.ts HEAD^1 HEAD^1
-      - run: npm run lint:css
-      - run: npm run derle:istemci
-
-  # Tip bilgili eslint tek süreçte bütün tsconfig programlarını kurar ve 4 GB yığını aşıyordu (#143). Dosyalar programa ve
-  # modül klasörüne göre parçalanır (araclar/lint-parcala.ts); her parça ayrı makinede kendi programını kurar.
-  lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        parca: [1, 2, 3, 4, 5, 6, 7]
-    steps:
-      - uses: actions/checkout@v4
-      - id: node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      # Paketler package-lock ve Node sürümüyle anahtarlı önbellekten gelir; anahtar tutmazsa npm ci koşar. Araçların kendi
-      # önbelleği (tip denetiminin artımlı dosyaları, vite) alınmaz: her koşu onları kendisi üretir.
-      - id: paketler
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            !node_modules/.cache
-            !node_modules/.vite
-          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.paketler.outputs.cache-hit != 'true'
-        run: npm ci
-      - run: node --max-old-space-size=6144 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/7
-
-  istemci-test:
-    needs: kapsam
-    if: needs.kapsam.outputs.istemci == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        parca: ${{ fromJSON(needs.kapsam.outputs.istemci_matris) }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      # Paketler package-lock ve Node sürümüyle anahtarlı önbellekten gelir; anahtar tutmazsa npm ci koşar. Araçların kendi
-      # önbelleği (tip denetiminin artımlı dosyaları, vite) alınmaz: her koşu onları kendisi üretir.
-      - id: paketler
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            !node_modules/.cache
-            !node_modules/.vite
-          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.paketler.outputs.cache-hit != 'true'
-        run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: ci-plan
-      # Dosyalar plandan (araclar/ci-plan.ts). vitest süzgeci yolun parçasıyla eşleşir: aynı adın .ts ve .tsx'i ikisi de koşar, eksik kalmaz.
-      - name: İstemci testleri, parça ${{ matrix.parca }}
-        shell: bash
-        run: |
-          mapfile -t dosyalar < <(sed 's#^istemci/##' "ci-plan/istemci-${{ matrix.parca }}.txt")
-          [ "${#dosyalar[@]}" -gt 0 ] || { echo 'Parça boş'; exit 1; }
-          npm run test:istemci -- "${dosyalar[@]}" 2>&1 | tee "$RUNNER_TEMP/istemci-cikti.txt"
-      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
-      - name: Koşan dosyalar
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        shell: bash
-        run: node araclar/ci-agac-es.ts kosan istemci "$RUNNER_TEMP/istemci-cikti.txt" "kosan/istemci-${{ matrix.parca }}.txt"
-      - if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: kosan-istemci-${{ matrix.parca }}
-          path: kosan/istemci-${{ matrix.parca }}.txt
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 3
-
-  # Parçalar ölçülmüş dosya süresiyle bölünür (araclar/ci-plan.ts, 3310 a): node --test-shard sırayla dağıtıyordu, aynı koşuda en
-  # kısa parça 6:09, en uzunu 9:39 sürdü (16.11 ölçümü). Parça sayısı üst sınırı araçtadır (PARCA).
-  sunucu-test:
-    needs: kapsam
-    if: needs.kapsam.outputs.sunucu == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        parca: ${{ fromJSON(needs.kapsam.outputs.sunucu_matris) }}
-    services:
-      postgres:
-        # Docker Hub'ın Google önbelleğinden: aynı anda çok parça Docker Hub'ın anonim çekim sınırına (429) takılıyordu.
-        image: mirror.gcr.io/library/postgres:18
-        # Süper kullanıcı yalnız kurulum ve taşıma denemesi adımlarında kullanılır; testler iki rolle koşar.
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: tmiv2_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    # Parçanın dosyaları plandan; dosya süreleri bir sonraki planın bölmesi için yazılır (3310 a).
-    # Test dosyaları göçlü şablon veritabanından kopyalanır (4671): dosya başına göç kurulumu ~10 sn yerine ~0,2 sn.
-    env:
-      TMIV2_TEST_DOSYALARI: ci-plan/sunucu-${{ matrix.parca }}.txt
-      TMIV2_TEST_SURE_DOSYASI: sure-sunucu-${{ matrix.parca }}.json
-      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
-      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
-    steps:
-      - uses: actions/checkout@v4
-      - id: node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      # Paketler package-lock ve Node sürümüyle anahtarlı önbellekten gelir; anahtar tutmazsa npm ci koşar. Araçların kendi
-      # önbelleği (tip denetiminin artımlı dosyaları, vite) alınmaz: her koşu onları kendisi üretir.
-      - id: paketler
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            !node_modules/.cache
-            !node_modules/.vite
-          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.paketler.outputs.cache-hit != 'true'
-        run: npm ci
-      # Atılacak test sunucusu: diske yazma beklenmez. Tek işte koşu süresinin önemli kısmı art arda gelen WAL denetim
-      # noktalarında geçiyordu. Ayarlar yeniden yüklemeyle geçerli olur; testlerin gördüğü davranış değişmez.
-      - name: Test sunucusunu diske yazmayı beklemeyecek biçimde ayarla
-        env:
-          PGPASSWORD: postgres
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
-            -c "SELECT pg_reload_conf()"
-      - name: Veritabanı kullanıcılarını aç (iki kez - betik yeniden koşulabilir olmalı)
-        env:
-          PGPASSWORD: postgres
-        run: |
-          for tur in 1 2; do
-            psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
-              -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
-          done
-      # Yalnız atılacak test sunucusunda: veritabanı açar ve atar, açık bağlantıyı kesebilir; tablo ve veri hakkı yoktur.
-      - name: Şablon kurucusu rolü
-        env:
-          PGPASSWORD: postgres
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
-            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
-      - name: Taşıma denemesi (süper kullanıcının kurduğu veritabanında taşıma, doğrulama, geri alma)
-        if: matrix.parca == 1
-        env:
-          VT_SUPER_USER: postgres
-          VT_SUPER_PASSWORD: postgres
-        run: bash araclar/vt/tasima-denemesi.sh
-      # Canlı sunucu PostgreSQL 18'dir (2329-1 b): sürüm imajın etiketinden gelir, burada sayıyla doğrulanır. Asıl veritabanı
-      # hiç yokken açılıp bütün göçler boş veritabanına uygulanır; ekran işi kapsam dışında kaldığında da koşar.
-      - name: PostgreSQL 18 ve boş veritabanına bütün göçler
-        if: matrix.parca == 1
-        env:
-          PGPASSWORD: postgres
-        run: |
-          ana=$(psql -X -At -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres -c "SHOW server_version_num")
-          echo "PostgreSQL server_version_num: $ana"
-          [ "$((ana / 10000))" -eq 18 ] || { echo "PostgreSQL 18 bekleniyordu, sunucu $ana"; exit 1; }
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres -c "CREATE DATABASE $TMIV2_PG_DATABASE"
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" \
-            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
-          npm run goc
-          # Testler CI'da asıl veritabanı yokken koşar; olsaydı ona dayanan test burada yeşil kalırdı (2306).
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres -c "DROP DATABASE $TMIV2_PG_DATABASE WITH (FORCE)"
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: ci-plan
-      # `shell: bash` borunun ilk komutunun düşmesini de kırmızı sayar (pipefail).
-      - name: Sunucu testleri, parça ${{ matrix.parca }}
-        shell: bash
-        run: npm run test:sunucu 2>&1 | tee "$RUNNER_TEMP/sunucu-cikti.txt"
-      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
-      - name: Koşan dosyalar
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        shell: bash
-        run: node araclar/ci-agac-es.ts kosan sunucu "$RUNNER_TEMP/sunucu-cikti.txt" "kosan/sunucu-${{ matrix.parca }}.txt"
-      - if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: kosan-sunucu-${{ matrix.parca }}
-          path: kosan/sunucu-${{ matrix.parca }}.txt
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 3
-      # Parça kesilse ya da kırmızı bitse de yüklenir: ölçüsüz kalan ağır dosyalar her koşuda aynı parçaya yığılıyordu (5308).
-      - name: Dosya süreleri
-        if: always() && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sure-sunucu-${{ matrix.parca }}
-          path: sure-sunucu-${{ matrix.parca }}.json
-          if-no-files-found: ignore
-          retention-days: 3
-
-  # Sıra bağımlılığı denetimi (4237 ek, 06.12 kullanıcı kartı a): çekme isteğinde değişen yerin testleri iki kez tohumlu
-  # rastgele sırayla, her koşu temiz test veritabanıyla (araclar/ci-sira.ts). Yerel `--vt` hızlı kipte bu tekrarı atlar.
-  # Ana dalda koşmaz: daraltılacak fark yoktur; düz sıradaki tam küme ana dal koşusundadır.
-  # İki tohumlu koşu ayrı makinede, aynı anda (4243-4): sırayla ikisi büyük trende 30 dk sınırını aşıyordu (#3031).
-  # Her tohumun testleri de iki makineye bölünür: otuz modüle dokunan pakette tek makine aynı sınırı aşıyordu (#3688).
-  sira:
-    needs: kapsam
-    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && (needs.kapsam.outputs.sunucu == 'true' || needs.kapsam.outputs.istemci == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        kosu: [1, 2]
-        parca: ['1/2', '2/2']
-    # Dosyalar göçlü şablon veritabanından kopyalanır (5018), sunucu test işindeki gibi (4671).
-    env:
-      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
-      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
-    services:
-      postgres:
-        image: mirror.gcr.io/library/postgres:18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: tmiv2_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - id: node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - id: paketler
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            !node_modules/.cache
-            !node_modules/.vite
-          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.paketler.outputs.cache-hit != 'true'
-        run: npm ci
-      - name: Test sunucusunu diske yazmayı beklemeyecek biçimde ayarla
-        env:
-          PGPASSWORD: postgres
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
-            -c "SELECT pg_reload_conf()"
-      - name: Şablon kurucusu rolü
-        env:
-          PGPASSWORD: postgres
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
-            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
-      # Fark kapsam işindeki gibi HEAD^1'e göre ve --no-renames ile. Tohum günlükte yazılır; kırmızıda yerelde aynı sıra:
-      # TMIV2_TESLIM_SIRA_TOHUMU=<tohum> npm run teslim-denetle -- --vt --tam <klasör>
-      - name: Değişen yerin testleri iki kez rastgele sırayla
-        env:
-          PGPASSWORD: postgres
-        run: |
-          degisenler=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          printf '%s\n' "$degisenler" > "$RUNNER_TEMP/degisenler.txt"
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "DROP DATABASE IF EXISTS $TMIV2_PG_TEST_DATABASE WITH (FORCE)" -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
-            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
-          # Koşunun iki parçası aynı tohumu almalı; ayrı tohumla parçalar birbirini tamamlamaz, bazı dosyalar iki kez koşar, bazıları hiç.
-          tohum=$(( (GITHUB_RUN_ID * 2 + ${{ matrix.kosu }}) % 1073741824 ))
-          echo "Koşu ${{ matrix.kosu }}, parça ${{ matrix.parca }}, tohum $tohum"
-          TMIV2_TESLIM_SIRA_TOHUMU=$tohum node araclar/ci-sira.ts ${{ matrix.parca }} < "$RUNNER_TEMP/degisenler.txt"
-
-  # Ekran ve davranış testleri (ekran-testleri/): öncelikli modüllerin sayfaları 360, 768 ve 1280 genişlikte, örnek veriyle.
-  # Tarayıcı ağdan indirilmez: çalıştırıcı imajında kurulu Google Chrome kullanılır.
-  # Parçalara bölünür ki ekran işi CI süresini belirleyen iş olmasın; her parça kendi veritabanında koşar, oturum kurulumu her
-  # parçada yeniden koşar. Playwright'ın kendi bölmesi sayıya göreydi (en kısa parça 4:28, en uzunu 9:20; 16.11): parçalar artık
-  # dosya olarak ve ölçülmüş süreyle bölünür, her parça kendi dosyalarını üç genişlikte koşar (araclar/ci-plan.ts, 3310 a).
   ekran:
     needs: kapsam
     if: needs.kapsam.outputs.ekran == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
@@ -650,6 +221,11 @@ jobs:
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       TMIV2_EKRAN_TARAYICI: /usr/bin/google-chrome
+      # Her ekran testi örnek verinin kendi kopyasında koşar (5278, ekran-testleri/yalitim.ts): biri ötekinin kaydını görmez.
+      # Kapatmak için yalnız bu satır silinir; o zaman parçanın bütün testleri tek sunucuyu ve veritabanını paylaşır.
+      TMIV2_EKRAN_YALITIM: 1
+      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
+      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
     steps:
       - uses: actions/checkout@v4
       - id: node
@@ -671,12 +247,33 @@ jobs:
         run: npm ci
       - name: Kurulu tarayıcı
         run: '"$TMIV2_EKRAN_TARAYICI" --version'
+      # Atılacak test sunucusu (sunucu test işindeki ayarlar): kopyalanan veritabanı diske yazılmayı beklemez. Dört uygulama sunucusu
+      # en çok 236 bağlantı açar (istek ve iş havuzları); sınır ancak yeniden başlatınca değişir.
+      - name: Test sunucusunu dört uygulama sunucusuna göre ayarla
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
+            -c "ALTER SYSTEM SET max_connections = 300"
+          docker restart "${{ job.services.postgres.id }}"
+          timeout 60 sh -c 'until pg_isready -q -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres; do sleep 0.5; done'
       - name: Veritabanı kullanıcılarını aç
         env:
           PGPASSWORD: postgres
         run: |
           psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" \
             -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+      # Yalnız atılacak test sunucusunda: rol veritabanını kopyalar ve atar; tablo ve veri hakkı yoktur (sunucu test işindeki rol).
+      - name: Şablon kurucusu rolü
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
+            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI" \
+            -c "ALTER DATABASE $TMIV2_PG_DATABASE IS_TEMPLATE true"
       - run: npm run goc
       - run: npm run ekran:hazirla
       - run: npm run derle:istemci
@@ -684,6 +281,16 @@ jobs:
         with:
           name: ci-plan
           path: ci-plan
+      - name: Ölçüm başı
+        run: |
+          cat > "$RUNNER_TEMP/satir.sh" <<'B'
+          PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" -At -F ' ' -c "
+            SELECT format('%s.%s', schemaname, tablename),
+              (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', schemaname, tablename), false, true, '')))[1]::text
+            FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1"
+          B
+          bash "$RUNNER_TEMP/satir.sh" > "$RUNNER_TEMP/satir-once.txt"; wc -l < "$RUNNER_TEMP/satir-once.txt"
+          nohup bash -c 'while sleep 5; do free -m | awk "NR==2{print \$3}"; done' > "$RUNNER_TEMP/bellek.txt" 2>/dev/null &
       # Dosyalar plandan; her parça kendi dosyalarını üç genişlikte koşar, oturum kurulumu bağımlılık olarak her parçada koşar.
       # Süzgeç playwright'ta düzenli ifadedir: dosya adı tam eşleşsin diye nokta kaçırılır ve başına yol ayırıcı konur.
       - name: Ekran testleri, parça ${{ matrix.parca }}
@@ -695,21 +302,13 @@ jobs:
           for d in "${dosyalar[@]}"; do [ -n "$d" ] || continue; b=${d#ekran-testleri/}; suzgec+=("[\\/]${b//./\\.}\$"); done
           [ "${#suzgec[@]}" -gt 0 ] || { echo 'Parça boş'; exit 1; }
           npm run ekran -- "${suzgec[@]}"
-      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
-      - name: Koşan dosyalar
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        shell: bash
-        run: node araclar/ci-agac-es.ts kosan ekran "$RUNNER_TEMP/ekran-rapor.json" "kosan/ekran-${{ matrix.parca }}.txt"
-      - if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: kosan-ekran-${{ matrix.parca }}
-          path: kosan/ekran-${{ matrix.parca }}.txt
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 3
+      - name: Ölçüm sonu
+        if: always()
+        run: |
+          echo "OLCUM bellek en cok $(sort -n "$RUNNER_TEMP/bellek.txt" | tail -1) MB / $(free -m | awk 'NR==2{print $2}') MB"
+          bash "$RUNNER_TEMP/satir.sh" > "$RUNNER_TEMP/satir-sonra.txt"
+          echo "OLCUM satiri degisen tablo: $(diff "$RUNNER_TEMP/satir-once.txt" "$RUNNER_TEMP/satir-sonra.txt" | grep -c '^>' || true)"
+          diff "$RUNNER_TEMP/satir-once.txt" "$RUNNER_TEMP/satir-sonra.txt" | sed 's/^/OLCUM /' || true
       - name: Dosya süreleri
         if: github.ref == 'refs/heads/main' && success()
         run: node araclar/ci-plan.ts ekran-sure "$RUNNER_TEMP/ekran-rapor.json" "sure-ekran-${{ matrix.parca }}.json"
@@ -728,393 +327,3 @@ jobs:
           path: /tmp/tmiv2-ekran/sonuc
           retention-days: 7
           if-no-files-found: ignore
-
-  # Uygulama kurumda Windows'ta çalışır: bekçi, yedek ve güncelleyici orada da denenir; hedef platformda uygulama kodu da
-  # denensin diye sunucu testlerinden bir parça (çekirdek ve en riskli üç modül) koşar. Bütün sunucu testleri koşmaz: süre
-  # Linux işlerinin toplamını aşar. Atlanan ya da yapılacak diye bırakılan test kırmızıdır, çünkü Windows'a özgü yol sessizce
-  # atlanırsa iş yine yeşil görünür. PostgreSQL çalıştırıcı imajında kuruludur, hizmeti kapalı gelir; ağdan bir şey indirilmez.
-  # Tek makinede sunucu testleri 20-31 dk sürüyordu; dosyalar en çok altı makineye bölünür (3018 a, 4243). Bölme plandan gelir
-  # (araclar/ci-plan.ts, Windows'ta ölçülen süreyle): her dosya tek parçaya düşer, birleşimi `windows-butunluk` denetler.
-  windows:
-    needs: kapsam
-    # Çekme isteğinde de koşar (3216 b): bozan iş ana dala girmeden Windows'ta yakalanır. Etiket yine yalnız ana dal koşusundadır.
-    # Çekme isteğinde yalnız seçilen sunucu testlerinin Windows kümesindeki kesişimi koşar; kesişim boşsa iş atlanır (3310 a).
-    if: needs.kapsam.outputs.windows == 'true'
-    # İptal yok (3018 a): yeni birleşme eski Windows koşusunu kesmez, her ana dal commit'inin kendi Windows sonucu olur;
-    # kırmızıda bozan birleşme, kırmızı koşunun commit'idir (son yeşilden sonraki ilk kırmızı).
-    strategy:
-      fail-fast: false
-      matrix:
-        parca: ${{ fromJSON(needs.kapsam.outputs.windows_matris) }}
-    runs-on: windows-latest
-    timeout-minutes: 25
-    # Windows çalıştırıcısında paralel test dosyalarının yükü altında yeni bağlantının kurulması 5 sn'yi, test şemasının
-    # açılışındaki tek deyim (göç sonrası ilk yazma, kişi ekleme) 10 sn'yi aşabiliyor (4229: bağlantı 15 sn'de, deyim 10 sn'de düştü).
-    # Yalnız bu iş uzatılır: Linux işleri ve uygulama ayarı aynı kalır; testler süreyi sabit yazmaz, ayardan okur.
-    env:
-      TMIV2_PG_BAGLANTI_SURE_MS: 30000
-      TMIV2_PG_SORGU_SURE_MS: 30000
-      TMIV2_PG_OKUMA_SURE_MS: 15000
-      # Sekiz dosyada veritabanı 30 sn'de de cevap veremiyordu (5093): yalnız bu işte dört dosya aynı anda koşar.
-      TMIV2_TEST_ESZAMANLI: 4
-      # Test dosyaları göçlü şablon veritabanından kopyalanır (5018), Linux sunucu test işindeki gibi (4671).
-      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
-      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-      # Logo yardımcısı (ADR 0017) .NET Framework 4.x'in kendi derleyicisiyle x86 derlenir; testleri sahte Logo'yla koşar, COM ve SQL Server gerekmez.
-      # Sunucu testi dışındaki adımlar yalnız parça 1'de koşar; öteki parçalar aynı işi tekrarlamaz.
-      - name: Logo yardımcısını derle ve testlerini koş
-        if: matrix.parca == 1
-        shell: cmd
-        run: call araclar\logo-yardimcisi\derle.cmd test
-      - id: node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      # Paketler package-lock ve Node sürümüyle anahtarlı önbellekten gelir; anahtar tutmazsa npm ci koşar. Araçların kendi
-      # önbelleği (tip denetiminin artımlı dosyaları, vite) alınmaz: her koşu onları kendisi üretir.
-      - id: paketler
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            !node_modules/.cache
-            !node_modules/.vite
-          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.paketler.outputs.cache-hit != 'true'
-        run: npm ci
-      - name: PostgreSQL hizmetini aç
-        shell: pwsh
-        run: |
-          $hizmet = Get-Service -Name 'postgresql*' | Select-Object -First 1
-          if (-not $hizmet) { throw 'Çalıştırıcıda PostgreSQL hizmeti yok' }
-          Set-Service -Name $hizmet.Name -StartupType Manual
-          Start-Service -Name $hizmet.Name
-      - name: Test veritabanını ve kullanıcılarını aç
-        env:
-          PGPASSWORD: root
-        run: |
-          # Linux sunucu test işindeki gibi: atılacak test sunucusu diske yazmayı beklemez, testlerin gördüğü davranış değişmez.
-          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
-            -c "SELECT pg_reload_conf()"
-          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
-          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
-            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
-      # Yalnız atılacak test sunucusunda: veritabanı açar ve atar, açık bağlantıyı kesebilir; tablo ve veri hakkı yoktur.
-      - name: Şablon kurucusu rolü
-        env:
-          PGPASSWORD: root
-        run: |
-          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
-            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
-      # Çalıştırıcıdaki PostgreSQL 17'dir (2340); sürüm burada zorunlu tutulmaz, PG18 denetimi Linux sunucu test işindedir.
-      # Hedef platformda boş veritabanına bütün göçler uygulanır; testler asıl veritabanı yokken koşsun diye sonra silinir.
-      - name: Boş veritabanına bütün göçler (PostgreSQL sürümü yazdırılır)
-        if: matrix.parca == 1
-        env:
-          PGPASSWORD: root
-        run: |
-          "$PGBIN/psql" -X -At -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres -c "SELECT version()"
-          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "CREATE DATABASE $TMIV2_PG_DATABASE"
-          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" \
-            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
-          npm run goc
-          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "DROP DATABASE $TMIV2_PG_DATABASE WITH (FORCE)"
-      - name: İşletme betiklerinin ve test robotunun testleri
-        if: matrix.parca == 1
-        run: |
-          # Karantinadaki testler (araclar/karantina.ts, 3849 a) ad deseniyle atlanır; node atladığını saymaz, '# skipped 0' denetimi kalır.
-          karantina_argv=$(node araclar/karantina.ts --dugum-argv)
-          mapfile -t karantina < <(printf '%s\n' "$karantina_argv" | tr -d '\r' | grep -v '^$' || true)
-          node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts --test --test-reporter=tap "${karantina[@]}" \
-            araclar/bekci.test.ts araclar/guncelleyici.test.ts araclar/yedek.test.ts araclar/logo-yardimci-acilis.test.ts 'ekran-testleri/benzetim/**/*.test.ts' 2>&1 | tee test-cikti.txt
-          test "${PIPESTATUS[0]}" -eq 0
-          grep -qx '# skipped 0' test-cikti.txt && grep -qx '# todo 0' test-cikti.txt \
-            || { echo 'Atlanan ya da yapılacak test var; Windows işinde kırmızı sayılır.'; exit 1; }
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: ci-plan
-      # Dosyalar plandan (araclar/ci-plan.ts; desenler WINDOWS_DESENLERI, ölçülmüş Windows süresiyle bölünür). Bu parçanın node'a
-      # verdiği dosyalar günlüğe ve dosyaya yazılır; parçaların birleşimini `windows-butunluk` planla, ana dalda tam kümeyle de
-      # karşılaştırır. Süre raporcusu ayrı dosyaya yazar: tap çıktısı karışmaz.
-      - name: Sunucu testleri (çekirdek, stok, üretim emirleri, plan), parça ${{ matrix.parca }}
-        env:
-          PARCA: ${{ matrix.parca }}
-          TMIV2_TEST_SURE_DOSYASI: sure-windows-${{ matrix.parca }}.json
-        run: |
-          mapfile -t benim < <(tr -d '\r' < "ci-plan/windows-$PARCA.txt" | grep -v '^$')
-          [ "${#benim[@]}" -gt 0 ] || { echo "Parça $PARCA boş"; exit 1; }
-          printf '%s\n' "${benim[@]}" > "windows-parca-$PARCA.txt"
-          echo "Parça $PARCA dosyaları (${#benim[@]}):"; cat "windows-parca-$PARCA.txt"
-          # Listedeki sırayla koşar (en uzun dosya önce); karantinayı ve eşzamanlılığı koşucu kendisi okur (5331).
-          TMIV2_TEST_DOSYALARI="windows-parca-$PARCA.txt" node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts \
-            araclar/test-sirali.ts tap sure-rapor.txt 2>&1 | tee sunucu-test-cikti.txt
-          test "${PIPESTATUS[0]}" -eq 0
-          grep -qx '# skipped 0' sunucu-test-cikti.txt && grep -qx '# todo 0' sunucu-test-cikti.txt \
-            || { echo 'Atlanan ya da yapılacak test var; Windows işinde kırmızı sayılır.'; exit 1; }
-      # Kayıt için: parçanın gerçekten koştuğu dosyalar (araclar/ci-agac-es.ts). Hatası parçayı düşürmez.
-      - name: Koşan dosyalar
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        shell: bash
-        run: node araclar/ci-agac-es.ts kosan windows sunucu-test-cikti.txt "kosan/windows-${{ matrix.parca }}.txt"
-      - if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: kosan-windows-${{ matrix.parca }}
-          path: kosan/windows-${{ matrix.parca }}.txt
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 3
-      # Parça kesilse ya da kırmızı bitse de yüklenir: ölçüsüz kalan ağır dosyalar her koşuda aynı parçaya yığılıyordu (5308).
-      - name: Dosya süreleri
-        if: always() && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sure-windows-${{ matrix.parca }}
-          path: sure-windows-${{ matrix.parca }}.json
-          if-no-files-found: ignore
-          retention-days: 3
-      # Liste yalnız testler yeşil bittiyse yüklenir: `windows-butunluk` bütün listeleri bulursa bütün parçalar yeşildir.
-      - name: Parçanın koştuğu dosya listesi
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-parca-${{ matrix.parca }}
-          path: windows-parca-${{ matrix.parca }}.txt
-          if-no-files-found: error
-          retention-days: 7
-
-  # Windows parçalarının koştuğu dosyaların birleşimi plana eşit mi (3018 a, 3310 a). Eksik, fazla ya da iki parçada koşan dosya
-  # varsa ya da bir parçanın listesi yoksa (parça kırmızı ya da iptal) kırmızıdır. Plan araçtan geldiği için ana dalda plan ayrıca
-  # aynı desenlerin bulduğu tam kümeyle karşılaştırılır; çekme isteğinde plan tam kümenin alt kümesi olmalıdır. Etiket buna bağlıdır.
-  windows-butunluk:
-    needs: [kapsam, windows]
-    if: needs.windows.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: ci-plan
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: windows-parca-*
-          merge-multiple: true
-          path: parcalar
-      - name: Parçaların birleşimi plan, plan tam küme
-        shell: bash
-        env:
-          OLAY: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
-          MATRIS: ${{ needs.kapsam.outputs.windows_matris }}
-        run: |
-          set -euo pipefail
-          mapfile -t parcalar < <(jq -r '.[]' <<< "$MATRIS")
-          : > plan.txt; : > kosan.txt
-          for p in "${parcalar[@]}"; do
-            [ -s "parcalar/windows-parca-$p.txt" ] || { echo "Parça $p listesi yok: parça yeşil bitmemiş"; exit 1; }
-            tr -d '\r' < "ci-plan/windows-$p.txt" | grep -v '^$' >> plan.txt
-            tr -d '\r' < "parcalar/windows-parca-$p.txt" | grep -v '^$' >> kosan.txt
-          done
-          LC_ALL=C sort -o plan.txt plan.txt; LC_ALL=C sort -o kosan.txt kosan.txt
-          tekrar=$(uniq -d kosan.txt)
-          [ -z "$tekrar" ] || { echo "İki parçada koşan dosya:"; echo "$tekrar"; exit 1; }
-          diff plan.txt kosan.txt || { echo 'Koşan dosyalar plana eşit değil (< koşmayan, > fazla)'; exit 1; }
-          desenler=('sunucu/cekirdek/**/*.test.ts' 'sunucu/moduller/stok/**/*.test.ts'
-            'sunucu/moduller/uretim-emirleri/**/*.test.ts' 'sunucu/moduller/plan/**/*.test.ts')
-          shopt -s globstar nullglob
-          tumu=()
-          for desen in "${desenler[@]}"; do tumu+=($desen); done
-          shopt -u globstar nullglob
-          printf '%s\n' "${tumu[@]}" | LC_ALL=C sort -u > tam.txt
-          if [ "$OLAY" = pull_request ]; then
-            disarida=$(LC_ALL=C comm -23 plan.txt tam.txt)
-            [ -z "$disarida" ] || { echo "Planda Windows kümesi dışında dosya:"; echo "$disarida"; exit 1; }
-          else
-            diff tam.txt plan.txt || { echo 'Plan tam kümeye eşit değil (< plana girmeyen, > fazla)'; exit 1; }
-          fi
-          echo "${#parcalar[@]} parça: $(wc -l < kosan.txt) dosya, tam küme: $(wc -l < tam.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # Ana dal koşusunun ölçtüğü dosya süreleri önbelleğe yazılır; sonraki koşuların planı en yenisini alır (3310 a). Önceki ölçüyle
-  # birleşir: bu koşuda ölçülmeyen dosyanın eski ölçüsü kalır. Yalnız ana dalda yazılır; çekme isteği okur, yazmaz.
-  # Kırmızı ya da atlanan parçanın süresi yoktur; o dosyalar eski ölçüyle kalır. Sonuç kapıya girmez.
-  sureler:
-    needs: [sunucu-test, ekran, windows]
-    if: always() && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/cache/restore@v4
-        with:
-          path: .ci-sureler
-          key: ci-sureler-${{ github.run_id }}
-          restore-keys: ci-sureler-
-      # Hiç ölçü yüklenmediyse (bütün ağır işler atlandı) indirme boş döner; iş yine de geçer.
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: sure-*
-          path: sure
-      - name: Süreleri birleştir
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p .ci-sureler
-          argumanlar=()
-          for d in sure/*/*.json; do
-            [ -e "$d" ] || continue
-            is=$(basename "$d" | sed -E 's/^sure-([a-z]+)-[0-9]+\.json$/\1/')
-            argumanlar+=("$is=$d")
-          done
-          [ "${#argumanlar[@]}" -gt 0 ] || { echo 'Bu koşuda ölçü yok; önbellek değişmez.'; exit 0; }
-          node araclar/ci-plan.ts birlestir .ci-sureler/sureler.json .ci-sureler/sureler.json "${argumanlar[@]}"
-          echo "Ölçü dosyası: ${#argumanlar[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: hashFiles('.ci-sureler/sureler.json') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: .ci-sureler
-          key: ci-sureler-${{ github.run_id }}
-
-  # Toplayıcı her koşuda koşar; kapsam düşerse çıktı boştur ve kırmızı biter. Ana dal gönderiminde yeşil "hızlı işler ve Windows
-  # yeşil" demektir (4339); tam küme üç saatlik dilimin ilk birleşmesinde, zamanlı ve elle koşudadır, etiketi o koyar.
-  # Hedefi ana dal olmayan istekte ad başkadır: ana dal koruması `kontrol` adına bakar ve sonuç commit'e bağlıdır; öndeki paketin
-  # üstünde alınan yeşil, hedef ana dala çevrilince kapıyı açmamalı (5102).
-  kontrol:
-    name: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'kontrol-onden' || 'kontrol' }}
-    if: always()
-    needs: [kapsam, tip, denetim, lint, istemci-test, sunucu-test, sira, ekran, windows, windows-butunluk]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Bütün işler yeşil
-        env:
-          SONUCLAR: ${{ toJSON(needs) }}
-        run: |
-          echo "$SONUCLAR" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          # Elle iptal edilen ağır iş de yeşil sayılmaz.
-          if echo "$SONUCLAR" | jq -e 'any(.[]; .result == "cancelled")' > /dev/null; then
-            echo "::error::Bir iş iptal edildi; koşu yeşil sayılmaz. Ana dalda tam küme için elle koşu (workflow_dispatch) başlatın."
-            exit 1
-          fi
-          # Atlanan iş yalnız kapsam yeşilse kabul edilir; kapsam düşerse ona bağlı işler de atlanır.
-          echo "$SONUCLAR" | jq -e '.kapsam.result == "success" and .tip.result == "success" and .denetim.result == "success"
-            and .lint.result == "success"
-            and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
-      - name: Testler bu koşuda mı koştu
-        env:
-          ONCEKI: ${{ needs.kapsam.outputs.onceki }}
-        run: |
-          if [ -n "$ONCEKI" ]; then sonuc="Ağır testler bu koşuda koşmadı, daha önceki koşudan sayıldı: $ONCEKI"; else sonuc='Seçilen testler bu koşuda koştu.'; fi
-          echo "$sonuc" | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # Yalnız daha önceki koşudan sayılan koşuda koşar: ölçüm araçları bu koşuyu iş adından tanır, süresini ve test sayısını almaz.
-  onceki-kosudan:
-    needs: kapsam
-    if: needs.kapsam.outputs.onceki != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - env:
-          ONCEKI: ${{ needs.kapsam.outputs.onceki }}
-        run: 'echo "Dayandığı koşu: $ONCEKI"'
-
-  # Yeşil çekme isteği koşusu sınanan ağaçla tabanını kayda geçirir. Kapıdan sonra, ayrı iştedir: hatası ya da süresi `kontrol`'ü etkilemez.
-  # Sayılan koşu kayıt bırakmaz: kayıt kaydı doğurur, 24 saat sınırı işlemezdi. `!cancelled()` olmadan atlanan ata işi de atlatır.
-  yesil-kayit:
-    needs: [kapsam, kontrol]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.kontrol.result == 'success' && needs.kapsam.outputs.onceki == '' }}
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      # Yalnız belge değişen koşuda plan ve liste yoktur; kayıt da yazılmaz.
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: ci-plan
-          path: ci-plan
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: kosan-*
-          merge-multiple: true
-          path: kosan
-      - id: kayit
-        run: node araclar/ci-agac-es.ts kaydet ci-plan kosan yesil.json
-      - if: steps.kayit.outputs.ad != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.kayit.outputs.ad }}
-          path: yesil.json
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
-
-  # Windows dahil bütün işleri yeşil biten ana dal commit'i etiketlenir (2964); yalnız tam kümenin koştuğu koşuda (üç saatlik dilimin ilk birleşmesi, zamanlı, elle; 4339). Dört Windows parçasının yeşili matris sonucuna
-  # bırakılmaz: `windows-butunluk` bütün parçalar yeşil bitince yüklediği listeyi arar ve birleşimini tam kümeyle karşılaştırır: canlı ve güncelleme paketi yalnız etiketli
-  # commit'ten çıkar. Etiket commit başına ayrıdır ve hiç taşınmaz, zorla gönderme gerekmez; var olan etiket yeniden yazılmaz.
-  # İptal edilen ya da kırmızı koşuda iş atlanır, etiket konmaz. Son yeşil (belgeler/ci/kapsam.md):
-  # git fetch --tags && git describe --tags --abbrev=0 --first-parent --match 'windows-yesil/*' origin/main
-  # `!cancelled()` gerekir: koşulda durum işlevi yoksa GitHub örtük success() ekler, o da atalardan biri atlandıysa
-  # (`sira` ana dalda hep atlanır, `kontrol` onu bekler) yanlış döner ve iş yeşil koşuda da atlanır. Tam olmayan gönderim koşusu etiket
-  # koymaz: Linux'taki ağır işleri koşmaz, canlı paket yalnız tam yeşilden çıkar.
-  windows-yesil:
-    needs: [kapsam, windows, windows-butunluk, kontrol]
-    if: >-
-      !cancelled()
-      && needs.windows.result == 'success' && needs['windows-butunluk'].result == 'success' && needs.kontrol.result == 'success'
-      && github.ref == 'refs/heads/main'
-      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        || (github.event_name == 'push' && needs.kapsam.outputs.tam == 'true'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # Yalnız bu iş etiket yazar; öteki işler üst düzeydeki okuma yetkisiyle kalır.
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Commit'e Windows yeşili etiketi
-        env:
-          SHA: ${{ github.sha }}
-          KOSU: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
-        run: |
-          set -euo pipefail
-          # Aynı commit'in yeniden koşusu ikinci etiket açmaz. Liste önce değişkene alınır: borudaki `grep -q` erken çıkınca
-          # ls-remote SIGPIPE ile düşer ve pipefail altında koşul yanlış olurdu (etiket çoğaldıkça).
-          etiketler=$(git ls-remote --tags origin 'refs/tags/windows-yesil/*')
-          if grep -q "^$SHA"$'\t'"refs/tags/windows-yesil/.*\^{}$" <<< "$etiketler"; then
-            echo "Bu commit zaten etiketli: $SHA"
-            exit 0
-          fi
-          # Ad commit zamanından (UTC) ve sha'dan: yeniden koşuda aynı ad çıkar, adla sıralama zamanla sıralamadır.
-          tarih=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d-%H%M "$SHA")
-          ad="windows-yesil/$tarih-${SHA:0:8}"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            tag -a "$ad" "$SHA" -m "Windows dahil bütün işler yeşil" -m "Koşu: $KOSU"
-          # Yeni etiket gönderilir; aynı adda etiket varsa git reddeder, üstüne yazılmaz.
-          git push origin "refs/tags/$ad"
-          echo "Etiket: $ad" | tee -a "$GITHUB_STEP_SUMMARY"

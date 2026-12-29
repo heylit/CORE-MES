@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
 import { KURUL_KIPLERI } from './hatali-kurul-sabitleri.ts';
+import { reworkIsi, reworkOnerisi } from './rework-onerisi.ts';
 import { HATALI_KARARLARI, KALITE_KARARLARI, hataliKaydiSemasi } from './uretim-emirleri.ts';
 
 // Kalite Merkezi değiştirilmeden çerçevede çalışır; kayıtları kendi biçimindedir ve TMI'de yorumlanmaz: olduğu gibi saklanır,
@@ -44,7 +46,15 @@ export const kmDegisiklikCevabi = z.object({ surum: z.number().int().nonnegative
 // Beklenen sürüm zorunludur: istemcinin gördüğü kayıt sürümü, kaydı yok (ya da silinmiş) biliyorsa null. Arada başkası
 // yazdıysa ya da sildiyse yazma 409 alır, üzerine yazılmaz. Sürüm genel sayaçtandır (bigint), satır sürümü değildir.
 const beklenen = { surum: kayitSurumu.nullable() };
-export const kmYazGovdesi = z.object({ govde, ...beklenen });
+// 5385: açık uygunsuzlukta hangi parçaların etkilendiği. anahtar, sunucunun sorduğu satırınkidir; boş bırakılan satır gönderilmez.
+const etkilenenParca = z.object({
+  anahtar: z.string().min(1).max(300),
+  miktar: z.string().trim().regex(/^\d{1,11}(\.\d{1,3})?$/, 'Miktar en çok üç ondalıklı bir sayı olmalı (örnek: 12.5).'),
+});
+export const kmYazGovdesi = z.object({
+  govde, ...beklenen,
+  etkilenenParcalar: z.array(etkilenenParca).min(1).max(1000).refine((l) => new Set(l.map((x) => x.anahtar)).size === l.length, 'Her satır bir kez verilir.').optional(),
+});
 export const kmSilGovdesi = z.object(beklenen);
 // Onay ucu: NCR kapanışı karantinadaki partiyi serbest bırakıyorsa ve partinin önceki konumu bilinmiyorsa hedef konum burada gelir.
 // 320 a: kapanan NCR'nin parti başına serbest bıraktığı miktar; kalan red ve yerinde kalır. 5380: bırakılacak her partinin miktarı bildirilir.
@@ -56,13 +66,27 @@ export const kmOnaylaGovdesi = kmYazGovdesi.extend({
   karantinaHedefKonumId: z.number().int().positive().nullish(),
   serbestMiktarlar: z.array(serbestMiktar).max(500).refine((l) => new Set(l.map((m) => m.partiId)).size === l.length, 'Her parti bir kez verilir.').optional(),
 });
-// Kapanışta serbest bırakılabilecek partiler ve red miktarları (kullanılabilir: yoldaki teslime ayrılan düşülmüş). 4997: redin sayımda bulunan bölümü.
-const karantinaPartisi = z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable() });
+// Kapanışta serbest bırakılabilecek partiler. redMiktar: en çok bırakılabilecek (yoldaki teslime ayrılan ve başka kararla kırmızı olan düşülmüş; 5383).
+// 4997: redin sayımda bulunan bölümü. onerilen: hazır yazılacak adet, redMiktar değilse. notlar: lotta kalacak ya da yeniden karar bekleyecek parça.
+const karantinaPartisi = z.object({
+  partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable(), onerilen: z.string().optional(), notlar: z.array(z.string()).optional(),
+});
 export const kmKarantinaPartileriCevabi = z.object({ partiler: z.array(karantinaPartisi) });
-// 5380: bırakılacak bir partinin miktarı bildirilmediyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi miktarları yazınca
-// aynı istek `serbestMiktarlar` ile yinelenir.
-export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi).min(1) });
+// 5380: bırakılacak bir partinin miktarı bildirilmediyse ya da pencere açıkken değiştiyse kapanış yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi
+// miktarları yazınca aynı istek `serbestMiktarlar` ile yinelenir. Liste boşsa bırakılacak parça kalmamıştır.
+export const kmKarantinaSorusu = z.object({ karantinaPartileri: z.array(karantinaPartisi) });
 export type KmKarantinaSorusu = z.output<typeof kmKarantinaSorusu>;
+// 5385: lotta farklı durumda parça varsa kayıt yazılmaz, 409 ONAY_GEREKLI bu ayrıntıyla döner; kişi adetleri yazınca aynı istek `etkilenenParcalar`
+// ile yinelenir. miktar: seçilecek adet; onceki: kaydın daha önce ayırdığı ve saydığı. hal: kirmizi için stok değişmez, yalnız kayda sayılır; yolda ve
+// kendi (bu kayıtla ayrılmış) seçilemez. aciklama: lot (birden çoksa), yer ve kırmızının nedeni.
+export const KM_ETKILENEN_HALLERI = ['serbest', 'sartli', 'karar_bekliyor', 'kirmizi', 'yolda', 'hatali', 'kendi'] as const;
+export const kmEtkilenenSorusu = z.object({
+  etkilenenParcalar: z.object({
+    lotlar: z.array(z.string()), miktar: z.string(), onceki: z.string().nullable(), birim: z.string(),
+    satirlar: z.array(z.object({ anahtar: z.string(), parca: z.string(), hal: z.enum(KM_ETKILENEN_HALLERI), aciklama: z.string(), enCok: z.string(), birim: z.string() })),
+  }),
+});
+export type KmEtkilenenSorusu = z.output<typeof kmEtkilenenSorusu>;
 export type KmKarantinaPartileriCevabi = z.output<typeof kmKarantinaPartileriCevabi>;
 // Serbest bırakılacak konum seçimi: karantina, hurda, fason ve yolda dışındaki aktif konumlar.
 export const kmKarantinaKonumlariCevabi = z.object({ konumlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() })) });
@@ -71,9 +95,13 @@ export type KmOnayReddiAlani = 'onay';
 // Onaylı formun onayını geri alma: beklenen sürüm zorunludur (form o sürümde onaylı olmalı).
 export const kmOnayGeriAlGovdesi = z.object({ surum: kayitSurumu });
 export type KmOnayGeriAlGovdesi = z.input<typeof kmOnayGeriAlGovdesi>;
+// Denetim bulgusunun DÖF'ünü kapatma: içerik gönderilmez, kapanan `surum`daki kayıttır.
+export const kmDofKapatGovdesi = z.object({ surum: kayitSurumu, not: z.string().trim().min(1).max(1000).nullable() });
+export type KmDofKapatGovdesi = z.output<typeof kmDofKapatGovdesi>;
 export const kmSurumCevabi = z.object({ surum: z.number().int().nonnegative() });
-// Kapanan NCR partiyi serbest bırakamadıysa nedeni tek satır döner; kapanış yine yazılmıştır.
-export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional() });
+// uyari: kapanan NCR partiyi serbest bırakamadıysa nedeni; açık NCR kaydedilince stokta istenen ayrılmadıysa nedeni (5399). bilgi: istenen
+// ayrıldıysa ne ayrıldığı. İkisi tek satırdır; kayıt yazılmıştır.
+export const kmOnaylaCevabi = kmSurumCevabi.extend({ uyari: z.string().optional(), bilgi: z.string().optional() });
 export type KmOnaylaCevabi = z.infer<typeof kmOnaylaCevabi>;
 
 // Yedekten geri yükleme parça parça gelir (gövde sınırı 1 MB). İlk parçanın cevabı geri yüklemenin başladığı sürümü verir;
@@ -244,6 +272,8 @@ export const kmHataliKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
   // 4694: formdaki kaydedilmemiş inceleme kararla aynı işlemde yazılır; kısa yoldan (terminal) verilen kararda yoktur.
   inceleme: kmHataliIncelemeGovdesi.optional(),
+  // 5453: yalnız rework'te; kalitenin planlamaya önerdiği iş.
+  onerilenIs: reworkIsi.optional(),
   // 4877: kararın yazılacağı adet; verilmezse kaydın tamamı. beklenenAdet ekranda görülen adettir, kayıttaki farklıysa hiçbir şey yazılmaz.
   adet: z.number().int().positive('Adet 1 ya da daha büyük olmalı.').max(2147483647).optional(),
   beklenenAdet: z.number().int().positive().max(2147483647).optional(),
@@ -253,6 +283,8 @@ export const kmHataliKararCevabi = z.object({
   kayit: hataliKaydiSemasi, uyari: z.string().nullable(),
   // 4877: Durdur ve Uyar'da karar ve uygunsuzluk kaydı son imzayla yazılır; o zamana dek numara yoktur.
   ncrNo: z.string().nullable(),
+  // 5453: rework planlama onayına düştü; karar ve uygunsuzluk kaydı onayda yazılır.
+  oneri: reworkOnerisi.nullable().optional(),
   kurul: z.object({ id: z.number().int().positive(), bekleyenler: z.array(z.string()) }).nullable(),
   kalan: z.object({ kayitId: z.number().int().positive(), adet: z.number().int().positive() }).nullable().optional(),
 });
@@ -260,6 +292,7 @@ export const kmHataliKararCevabi = z.object({
 export const kmHataliSatiri = hataliKaydiSemasi.extend({ inceleniyor: z.boolean().optional() });
 export const kmHataliBekleyenCevabi = z.object({ kayitlar: z.array(kmHataliSatiri) });
 const kmBenzerHata = z.object({ kayit: z.number().int(), adet: z.number().int(), sonZaman: zamanSemasi.nullable() });
+const kmSecenek = z.object({ id: z.number().int().positive(), ad: z.string() });
 export const kmHataliIncelemeCevabi = z.object({
   kayit: hataliKaydiSemasi,
   // Aynı lottan kalan sağlamların bugünkü lotu ve adedi; eski akışta ya da adet bilinmezse null (uydurulmaz).
@@ -274,6 +307,9 @@ export const kmHataliIncelemeCevabi = z.object({
     kisiAd: z.string().nullable(), zaman: zamanSemasi,
   })),
   ncrNo: z.string().nullable(),
+  // 5453: kaydın bütün rework önerileri, eskiden yeniye; seçenekler yalnız karar verilmemişken dolar.
+  oneriler: z.array(reworkOnerisi).optional(),
+  reworkSecenekleri: z.object({ sablonlar: z.array(kmSecenek), operasyonlar: z.array(kmSecenek) }).nullable().optional(),
   // 4877: majör ve kritikte imzalar sürerken ne olacağı, karar başına (ayar).
   kurulKipleri: z.record(z.enum(HATALI_KARARLARI), z.enum(KURUL_KIPLERI)),
 });
@@ -342,6 +378,8 @@ export const kmGirisKaydi = z.object({
   partiId: z.number().int(),
   partiEtiketi: z.string().nullable(),
   sertifikaVar: z.boolean(),
+  // 5472: reddedilip kabulü kalkmış parça yeniden girildiyse önceki kabulün bilgisi; yalnız kontrolü verilmemiş satırda. Eski sunucu göndermez.
+  yenidenGiris: z.string().nullable().optional(),
   tedarikciAdi: z.string().nullable(),
   siparisNo: z.string().nullable(),
   miktar: ondalikMetinSemasi,
@@ -422,6 +460,8 @@ export const kmFasonGkkSatiri = z.object({
   sonZaman: zamanSemasi,
   malKabulNo: z.string().nullable(),
   gkkAdimi: z.boolean(),
+  // 5455: dönen parçanın hangi operasyondan çıktığı.
+  parcaHali: fasonParcaHaliSemasi.optional(),
 });
 export type KmFasonGkkSatiri = z.output<typeof kmFasonGkkSatiri>;
 // 3809: kaynağında muayene görevi: fason adımı firmaya gitmiş, muayene adımı onaylanmamış.
@@ -457,7 +497,7 @@ export const kmFasonGkkKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Not en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
 }).strict().refine((g) => g.serbest + g.sartli + g.red > 0, { message: 'Karar adedi sıfırdan büyük olmalı.', path: ['serbest'] });
 export type KmFasonGkkKararGovdesi = z.input<typeof kmFasonGkkKararGovdesi>;
-export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean() });
+export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean(), acikKaldi: z.string().nullable() });
 export type KmFasonGkkKararCevabi = z.output<typeof kmFasonGkkKararCevabi>;
 // 4477: emir sayfasında fason adımının GKK özeti: karar bekleyen, serbest, şartlı, red adet ve son kararın kişisi ve zamanı. Adet başına
 // miktar bulunamazsa adetler null (uydurulmaz).

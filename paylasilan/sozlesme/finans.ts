@@ -655,13 +655,13 @@ export const satisSiparisiSemasi = z.object({
 export const satisSiparisleriCevabi = z.object({ siparisler: z.array(satisSiparisiSemasi) });
 export type SatisSiparisi = z.output<typeof satisSiparisiSemasi>;
 export type SatisSiparisleriCevabi = z.output<typeof satisSiparisleriCevabi>;
-// 302 a: satış faturasına bağlanabilecek sevkler (siparişin iptal edilmemiş teslimat işleri; durum Sevkiyat'ın iş durumudur). 4720: firmanın
-// depodan aldığı üründe id null, kalemId ve adet doludur.
+// 302 a: satış faturasına bağlanabilecek sevkler (siparişin iptal edilmemiş teslimat işleri; durum Sevkiyat'ın iş durumudur). 4720: araç planı
+// olmadan depodan çıkan üründe id null, kalemId ve adet doludur; bizimArac: firma almadı, bizim araçla gitti (5416).
 export const satisSevkleriSorgusu = z.object({ siparisId: z.coerce.number<number>().int().positive().max(2147483647) });
 export const satisSevkiSemasi = z.object({
   id: z.number().int().nullable(), kalemId: z.number().int().nullable(), tarih: tarihSemasi, belgeNo: z.string().nullable(), durum: z.string(), adet: numerik.nullable(),
   // 4935: aynı irsaliyeyle giden iki sevk kalemiyle ayırt edilir.
-  malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  malzemeAd: z.string().nullable(), birim: z.string().nullable(), bizimArac: z.boolean().optional(),
 });
 export const satisSevkleriCevabi = z.object({ sevkler: z.array(satisSevkiSemasi) });
 export type SatisSevki = z.output<typeof satisSevkiSemasi>;

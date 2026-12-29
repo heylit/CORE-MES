@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { acikFasonSaglami, adimaGiren, emirdenGiren, emrinFasonYolu, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { katilacakKollar } from './katilacak-kollar.ts';
 import { adimOnculleri, adimTuketimi, fasonMu, grupla, kontrolAdimiMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -46,9 +47,9 @@ export function adimBagi(hepsi: readonly Adim[], adim: Adim): GirisBagi {
 export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | null = null): Promise<GirisEmri[]> {
   const kimlikler: number[] = [];
   if (yalniz === null) for (const durum of ACIK_EMIR_DURUMLARI) kimlikler.push(...(await s.emirleriGetir(db, durum, false)).map((e) => e.id));
-  const kapanista = new Set((await s.acikKapanislar(db, null)).map((k) => k.uretimEmriId));
+  const kapanista = new Set(await s.kapanisiAcikEmirler(db));
   const emirler = (await s.ustEmirlerBul(db, yalniz === null ? [...new Set([...kimlikler, ...kapanista])] : [...yalniz])).filter((e) => !e.ustKayit && !e.arsiv);
-  const hepsi = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
+  const hepsi = await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirler.map((e) => e.id)), (i) => i.uretimEmriId);
   const emrin = grupla(hepsi, (i) => i.uretimEmriId);
   const sayaclar = new Map((await s.adimSayaclariGetir(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x]));
   const hareketler = grupla(await s.fasonHareketleriGetir(db, hepsi.filter(fasonMu).map((i) => i.id)), (h) => h.isEmriId);

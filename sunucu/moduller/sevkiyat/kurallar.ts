@@ -182,11 +182,12 @@ export function rotalariTamamla(rotalar: readonly PlanRotasiGirdisi[], isler: re
 }
 
 // 5104 Araca ver: işin bu günün aracına girmesini engelleyen neden; engel yoksa null.
-export function aracaVermeEngeli(is: { durum: string; tarih: string; iptalEdildi: boolean } | null, tarih: string): string | null {
+// ileriden: depodan araçla gönderim ileri günün onaysız aracındaki yükü bugüne alır (5416); Sevkiyat ekranı önce aracından aldırır.
+export function aracaVermeEngeli(is: { durum: string; tarih: string; iptalEdildi: boolean } | null, tarih: string, ileriden = false): string | null {
   if (is === null || is.iptalEdildi) return 'İş bulunamadı ya da iptal edilmiş; listeyi yenileyin.';
   if (is.durum === 'yolda') return 'Bu işin aracı onaylı; önce aracın onayını kaldırın.';
   if (is.durum === 'tamamlandi') return 'Bu iş tamamlanmış; araca verilmez.';
-  if (is.durum === 'planlandi' && is.tarih > tarih) return 'Bu iş ileri bir günün aracında; önce o günün aracından alın.';
+  if (!ileriden && is.durum === 'planlandi' && is.tarih > tarih) return 'Bu iş ileri bir günün aracında; önce o günün aracından alın.';
   return null;
 }
 // Çözücü yer bulamadığında iş, aracın aynı noktaya son uğradığı yere, yoksa sonuna girer.
@@ -463,6 +464,19 @@ export function isIptalIhlali(kalemler: readonly { kaynak: string; depoZamani: s
 export const faturaliIsIhlali = (faturaNolari: readonly string[]): string | null =>
   (faturaNolari.length === 0 ? null : `Sevk işi faturalandı (${faturaNolari.join(', ')}); önce faturayı iptal edin ya da iade kesin.`);
 
+// 5416: kalem işinden yalnız onaysız ve faturasız işte ayrılır; onaylı araçtaki yükü planın onayı kalkmadan kimse alamaz.
+export const ARAC_ONAYLI_AYRILMAZ = 'Araç onaylı; firma alacaksa önce planın onayını kaldırın.';
+export const KALEM_ISI_DEGISTI = 'İş bu sırada değişti; yeniden açıp deneyin.';
+export const KALEM_ISI_IPTAL = 'Bu kalemin sevkiyat işi iptal edildi; listeyi yenileyin.';
+export const ALMA_ISI_DEGISTI = 'Bu malın alma işi bu sırada araca verildi; kabulü yeniden kaydedin.';
+export const almaIsiOnayli = (aracAd: string | null): string => `Araç bu malı almaya gidecek görünüyor${aracAd === null ? '' : ` (${aracAd})`}. Sevkiyata haber verin, plandan çıkarsın.`;
+export const almaIsiKapanmadi = (neden: string): string => `Mal kabul edildi ama alma işi açık kaldı: ${neden}`;
+// 5477: kalemi seçilerek kabul edilen mal kalemin depo işlemidir, seçilmeden kabul edilen siparişinin ya da adımının kabulünden okunur.
+export const malGeldiMi = (depoZamani: string | null, kabul: { tamam: boolean } | undefined): boolean => depoZamani !== null || kabul?.tamam === true;
+export const gelmisAlmaIsi = (firmaAd: string | null): string => `Malı gelmiş alma işi kapandı, yeniden araca verilmez${firmaAd === null ? '' : `: ${firmaAd}`}.`;
+export const istenAyirmaIhlali = (is: { durum: string }, faturaNolari: readonly string[]): string | null =>
+  (is.durum === 'yolda' ? ARAC_ONAYLI_AYRILMAZ : is.durum === 'tamamlandi' ? DUZENLENEMEZ_IS : faturaliIsIhlali(faturaNolari));
+
 // 4726: biten emrin sağlamından, depodan çıkmış ve bekleyen ürün kalemlerinin dışında kalan yük; yoksa null.
 export function kalanSevk(saglam: string, kalemler: readonly { adet: string | null }[]): string | null {
   const kalan = kalemler.reduce((t, k) => t - (k.adet === null ? 0n : binde(k.adet) ?? 0n), binde(saglam) ?? 0n);
@@ -697,11 +711,11 @@ export const fasonAdayiHazir = (g: { siradaki: boolean; gonderilebilir: number; 
 export const FASON_GIDISI_ACIK = 'Bu fason adımının gidişi zaten bırakılmış; listeyi yenileyin.';
 // 4699: gidecek adedi olan fason adımının yeri ve bırakma anahtarı. kalem: hareketi yazılmamış açık gidiş kalemi; yoksa adım adaydır ve
 // gidişi adım anahtarıyla açılır. Firması seçilmemiş adım bırakılmaz (gidiş firmasız yazılmaz).
-export function gidisYeri(f: { isEmriId: number; firmaId: number | null }, kalem: { id: number; asama: TumIsAsamasi } | null): { asama: 'birakilir' | 'depoda' | 'sevkiyatta' | 'firma-yok'; birak: string | null } {
+export function gidisYeri(f: { isEmriId: number; firmaId: number | null }, kalem: { id: number; asama: TumIsAsamasi; gonderilebilir: boolean } | null): { asama: 'birakilir' | 'depoda' | 'sevkiyatta' | 'firma-yok'; birak: string | null } {
   if (f.firmaId === null) return { asama: 'firma-yok', birak: null };
   if (kalem === null) return { asama: 'birakilir', birak: `fason:${String(f.isEmriId)}` };
   if (kalem.asama === 'hazir') return { asama: 'birakilir', birak: `kalem:${String(kalem.id)}` };
-  return { asama: kalem.asama === 'depoda' ? 'depoda' : 'sevkiyatta', birak: null };
+  return { asama: kalem.gonderilebilir ? 'depoda' : 'sevkiyatta', birak: null };
 }
 export const adayListede = (hazirTarihi: string | null, bitis: string): boolean => hazirTarihi === null || hazirTarihi <= bitis;
 export function emirIlerlemesi(tamam: number, toplam: number, siradakiOp: number | null): string | null {
@@ -730,6 +744,34 @@ export function depoIhlali(k: { yon: KalemYonu; asama: TumIsAsamasi }, is: 'ciki
   if ((k.yon === 'gidis') !== (is === 'cikis')) return is === 'cikis' ? 'Geliş kalemi çıkış yapmaz; mal kabulle girer.' : 'Gidiş kalemi kabul edilmez; son çıkışı yapılır.';
   if (k.asama !== 'depoda') return KALEM_DEPODA_DEGIL;
   return null;
+}
+// 5416: depo, bırakılmış ve çıkabilir (hazır ya da erken bırakılmış) gidişi araç planını beklemeden gönderir. Elle açılan iş yalnız depoya düşünce
+// çıkar. Gidişi Üretim akışından yazılmış fason parçası firmada sayılır; çıkışı geri alınmışsa yine depodadır.
+export interface GonderimKalemi { yon: KalemYonu; asama: TumIsAsamasi; elle: boolean; hareketli: boolean; cikisGeriAlindi: boolean }
+export function depodanGonderilebilir(k: GonderimKalemi): boolean {
+  if (k.yon !== 'gidis') return false;
+  if (k.asama === 'depoda') return true;
+  return (k.asama === 'havuzda' || k.asama === 'planlandi' || k.asama === 'yolda') && !k.elle && (!k.hareketli || k.cikisGeriAlindi);
+}
+export const ELLE_BURADAN_GITMEZ = 'Elle açılan iş bu pencereden gönderilmez; Depo sevk listesinden çıkışını yapın.';
+export const ARAC_ONAYLI_DEGISMEZ = 'Kalem onaylı araçta; aracı ve şoförü değiştirmek için önce Sevkiyat planından onayı kaldırın.';
+export const PLANDA_SOFOR_VAR = 'Kalemin aracında şoför seçili; şoförü Sevkiyat planından değiştirin.';
+export const ARACI_FIRMA_SECMEZ = 'Araç ve şoför yalnız "Bizim araç" gönderimde seçilir.';
+export const ARAC_SECME_YETKISI = 'Araç ve şoför seçmek için sevkiyat planlama yetkisi gerekir.';
+export const GUN_TOPLU_ONAYLI = 'Bu günün onayı bütün araçlara birlikte verilmiş; araca yük eklenmez.';
+export const ARACLA_YETKISI = 'Aracı onaylayıp göndermek için sevkiyat planı yazma ve onaylama yetkisi gerekir.';
+export const HARITADA_YERI_YOK = 'Firmanın haritada yeri yok; araçla gönderilemez.';
+export const NOKTASI_PASIF = 'İşin haritadaki yeri pasif; araçla gönderilemez.';
+export const YOLDAKI_ARAC = 'Araç yola çıkmış; yük eklenmez. Dönünce yeni seferi açılır.';
+export const BASKA_ARACTA_ONAYLI = (arac: string): string => `Kalem onaylı araçta (${arac}); önce onun onayını kaldırın.`;
+export const ZATEN_ARAC_BEKLIYOR = 'Bu kalem zaten araç bekliyor; listeyi yenileyin.';
+export const PLANA_BIZ_KALIR = 'Araç planına yalnız "Bizim araç" bırakılır.';
+// Çıkmamış gidişin neyi, kimden beklediği; firma alıyorsa beklenen yoktur. haritada: iş açılmamış kalemin firmasının haritada yeri var.
+export function aracBeklemesi(k: { tasima: Tasima | null; is: { tarih: string; durum: IsDurumu; aracAd: string | null; soforVar: boolean } | null; haritada: boolean }): string | null {
+  if (k.tasima !== 'biz') return null;
+  if (k.is?.durum === 'yolda') return 'Onaylı araca yüklenecek.';
+  if (k.is?.durum === 'planlandi') return `Araç onayı bekliyor: ${k.is.aracAd ?? 'araç'}${k.is.soforVar ? '' : ', şoför seçilmedi'} (${k.is.tarih.split('-').reverse().join('.')}). Beklenen: sevkiyat.`;
+  return k.is === null && !k.haritada ? 'Araca verilemiyor: firmanın haritada yeri yok. Beklenen: sevkiyat.' : 'Araca verilmesi bekleniyor. Beklenen: sevkiyat.';
 }
 // Depo çıkışının geri alınması (943 a, teslim geri almanın yerine): yalnız gidiş; dönüşü kabul edilmişse geri alınmaz.
 export function depoGeriAlIhlali(k: { yon: KalemYonu; depoTamam: boolean }, donusKabulu: boolean): string | null {

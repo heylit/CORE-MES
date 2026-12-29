@@ -127,7 +127,7 @@
 .tc-atolye-kart-ust > div { flex: 1; min-width: 0; }
 .tc-atolye-kart-kod { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); min-width: 0; }
 .tc-atolye-kart-ust h3 { font-size: var(--yazi-l); font-weight: 800; overflow-wrap: anywhere; }
-.tc-atolye-ust-baslik { font-size: var(--yazi-xs); letter-spacing: var(--harf-aralik-10); text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-atolye-ust-baslik { font-size: var(--yazi-xs); letter-spacing: var(--harf-aralik-10); text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere; }
 .tc-atolye-kart-ayrinti { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding-top: var(--b-3); border-top: 1px solid var(--edge); min-width: 0; }
 .tc-atolye-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--b-1) var(--b-3); margin: 0; font-size: var(--yazi-s); }
 .tc-atolye-dl dt { color: var(--muted); font-weight: 700; }
@@ -272,6 +272,7 @@
 .tc-plan-gecis .tc-plan-simge-vurgu { fill: var(--on-sig); }
 .tc-plan-duzen .tc-plan-gecis { cursor: move; }
 .tc-plan-rota { fill: none; stroke: var(--hazard); stroke-width: var(--nokta); stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.tc-plan-isaret { fill: none; stroke: var(--hazard); stroke-width: var(--b-1); stroke-linejoin: round; pointer-events: none; }
 .tc-plan-duzen .tc-plan-istasyon, .tc-plan-duzen .tc-plan-raf, .tc-plan-duzen .tc-plan-alan, .tc-plan-duzen .tc-plan-duvar, .tc-plan-duzen .tc-plan-giris { cursor: move; }
 .tc-atolye-sahne-plan .tc-plan-istasyon, .tc-atolye-sahne-plan .tc-plan-raf, .tc-atolye-sahne-plan .tc-plan-alan { cursor: pointer; }
 .tc-plan-secili polygon, .tc-plan-secili .tc-plan-alan-dolgu, .tc-plan-secili circle { stroke: var(--hazard); stroke-width: var(--b-1); }
@@ -747,3 +748,53 @@
 .tc-atolye-agac-metin { display: grid; min-width: 0; }
 .tc-atolye-agac-yer { display: flex; align-items: center; gap: var(--b-1); font-family: var(--font-mono); font-size: var(--yazi-s); color: var(--muted); }
 .tc-atolye-agac-yer svg { flex: none; inline-size: var(--yazi-m); block-size: var(--yazi-m); }
+
+/* Bütün raflar (5454): raflar yan yana, göz boyu hepsinde aynı; dolu göz boyalı, boş göz yalnız çerçeve. */
+.tc-atolye-toplu { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-atolye-toplu-ozet { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-4); }
+.tc-atolye-toplu-ozet p { margin: 0; }
+.tc-atolye-toplu-anahtar { display: flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-atolye-toplu-anahtar i { width: var(--b-4); height: var(--b-3); margin-inline-start: var(--b-2); border: 1px solid var(--edge2); border-radius: 2px; }
+.tc-atolye-toplu-anahtar i[data-dolu] { background: var(--run); border-color: var(--run); }
+.tc-atolye-toplu-anahtar i[data-bilinmez] { border-style: dashed; background: var(--edge); }
+/* Dokununca açılan kart altta durur: son raflar da kartın üstüne kayabilsin. */
+.tc-atolye-toplu[data-dokunma] { padding-block-end: 50dvh; }
+.tc-atolye-depo-paneli-sol { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); min-width: 0; }
+.tc-atolye-toplu-bolum { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-atolye-toplu-bolum > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-atolye-toplu-bolum h3 { margin: 0; font-size: var(--yazi-m); font-weight: 800; }
+.tc-atolye-toplu-raflar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); margin: 0; padding: 0; list-style: none; }
+.tc-atolye-toplu-raf {
+  display: grid; gap: var(--b-1); min-width: 128px; max-width: 100%; padding: 0 var(--b-2) var(--b-2); border: 1px solid var(--edge2); border-radius: var(--yari-2);
+  background: var(--panel-solid); cursor: pointer; overflow-x: auto; scroll-margin-block: var(--b-2);
+}
+.tc-atolye-toplu-raf[data-bakilan] { border-color: var(--hazard); box-shadow: inset 0 0 0 1px var(--hazard); }
+.tc-atolye-toplu-raf[data-pasif] { opacity: var(--saydam-75); border-style: dashed; }
+.tc-atolye-toplu-bas {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); min-height: var(--dugme-boy); padding: 0; border: 0; background: none; color: var(--ink);
+  font: inherit; font-size: var(--yazi-s); text-align: start; cursor: pointer; white-space: nowrap;
+}
+.tc-atolye-toplu-bas b { font-size: var(--yazi-m); }
+.tc-atolye-toplu-bas span { color: var(--muted); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
+.tc-atolye-toplu-bas:focus-visible { outline: 2px solid var(--hazard); outline-offset: -2px; }
+.tc-atolye-toplu-cizim { display: block; box-sizing: content-box; border-bottom: 3px solid var(--edge2); }
+.tc-atolye-toplu-cizim rect { fill: transparent; stroke: var(--edge2); pointer-events: all; }
+.tc-atolye-toplu-cizim rect:not([data-dolu]) { fill: var(--edge); stroke-dasharray: 3 2; }
+.tc-atolye-toplu-cizim rect[data-dolu="true"] { fill: var(--run); stroke: var(--run); }
+.tc-atolye-toplu-cizim rect[data-secili] { stroke: var(--ink); stroke-width: 2.5; }
+
+.tc-atolye-ic {
+  position: fixed; left: var(--tc-atolye-ic-x, 0); top: var(--tc-atolye-ic-y, 0); z-index: var(--z-katman); display: grid; gap: var(--b-2); width: 320px; max-width: calc(100vw - var(--b-4));
+  padding: var(--b-3); border: 1px solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); box-shadow: var(--shadow); color: var(--ink); font-size: var(--yazi-s); pointer-events: none;
+}
+.tc-atolye-ic[data-dokunma] { left: var(--b-2); right: var(--b-2); top: auto; bottom: var(--b-2); width: auto; margin-inline: auto; max-width: 480px; max-height: 50dvh; overflow-y: auto; pointer-events: auto; }
+.tc-atolye-ic header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--b-2); }
+.tc-atolye-ic header > div { display: grid; min-width: 0; }
+.tc-atolye-ic header b { font-size: var(--yazi-l); }
+.tc-atolye-ic header span, .tc-atolye-ic small, .tc-atolye-ic p, .tc-atolye-ic footer { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-atolye-ic p { margin: 0; }
+.tc-atolye-ic ul { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-atolye-ic li { display: flex; justify-content: space-between; gap: var(--b-3); padding-top: var(--b-1); border-top: 1px solid var(--edge); }
+.tc-atolye-ic li > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.tc-atolye-ic li > span:last-child { flex: none; justify-items: end; font-variant-numeric: tabular-nums; }
+.tc-atolye-ic footer { display: flex; align-items: center; gap: var(--b-1); }

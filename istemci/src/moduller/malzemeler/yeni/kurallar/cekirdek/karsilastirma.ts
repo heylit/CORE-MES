@@ -5,6 +5,7 @@ import { onayDurum } from './onay.ts';
 import { dimsStr } from './turler.ts';
 import { isNum, kgFmt, perM2Fmt, perMFmt } from './yardimcilar.ts';
 import type { TurTaslagi } from './turler.ts';
+import { tedarikSecimi } from '../tedarik-tipi.ts';
 
 // Karşılaştırma satırı: [bölüm, alan, değer metni].
 export type KarsilastirmaSatiri = [string, string, string];
@@ -44,6 +45,7 @@ export function flatItem__0(d: TurTaslagi, metric?: boolean): KarsilastirmaSatir
         ((d.extra || []) as EkOzellik[]).filter(e => e.ad).forEach(e => P('Ek özellikler', e.ad!, e.v + (e.u ? ' ' + e.u : '')));
         const cm = d.com || {};
         P('Ticari', 'Tedarikçi', cm.ted);
+        P('Ticari', 'Tedarik tipi', tedarikSecimi(d.g?.tedarik).join(', '));
         P('Ticari', 'Stok birimi', s.birim);
         P('Ticari', 'Sertifikalar', (cm.sertifika || []).join(', '));
         P('Ticari', 'Notlar', cm.not);

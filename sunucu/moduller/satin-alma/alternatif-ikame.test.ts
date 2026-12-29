@@ -18,7 +18,7 @@ import { emirTedarikDurumlari } from './disari.ts';
 import { ILETILER, alternatifSiparisReddi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -117,6 +117,7 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_alternatif_ikame');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     // 4477: "diğer" girişte GKK kartı karantinaya girer; bu dosya GKK'yı sınamaz, açtığı kartlar GKK'sız olsun.
     await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
@@ -162,8 +163,8 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
 
   // Emre bağlı talep, sınır içindeki alternatifle (d 52) onaylanır; alternatifin kartı ONAYDA açılır. l, alternatif kartı ayırır (aynı l aynı kart).
   async function onayli(emirId: number | null, l: number, miktar = '10'): Promise<{ t: Talep; q: string; kartNo: number }> {
-    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar }] })).json() as Talebim;
-    if (emirId !== null) await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, emirId]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar }] })).json() as Talebim;
+    if (emirId !== null) await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2, proje_id = NULL, genel_proje = false WHERE id = $1', [a.id, emirId]);
     const d = await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' });
     assert.equal(d.statusCode, 200, d.body);
     const t1 = d.json() as Talep;
@@ -389,8 +390,8 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
 
     // Alternatif yalnız emirde seçilirse istenen kartla verilmiş siparişe not uydurulmaz.
     const e2 = await emir(5, [[1, ana, '2']]);
-    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10' }] })).json() as Talebim;
-    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e2.id]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10' }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2, proje_id = NULL, genel_proje = false WHERE id = $1', [a.id, e2.id]);
     const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
     const q = teklif([{ kalemId: t1.kalemler[0]!.id, birimFiyat: '12' }]);
     const t2 = (await kaydet({ ...govde(t1), teklifler: [q] })).json() as Talep;
@@ -424,8 +425,8 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     assert.equal(set.statusCode, 200, set.body);
     const setId = (set.json() as { id: number }).id;
     const e = await emir(5, [[1, ana, '2']]);
-    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10', alternatifKartlari: [setId] }] })).json() as Talebim;
-    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e.id]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10', alternatifKartlari: [setId] }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2, proje_id = NULL, genel_proje = false WHERE id = $1', [a.id, e.id]);
     const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
     const q = teklif([{ kalemId: t1.kalemler[0]!.id, birimFiyat: '12', alternatif: { kalite: null, durum: null, yuzey: null, olcu: { d: 52, l: 3600 }, kartId: setId } }]);
     const t2 = await kaydet({ ...govde(t1), teklifler: [q] });
@@ -462,8 +463,8 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     const setId = (set.json() as { id: number }).id;
     const e = await emir(5, [[1, ana, '2']]);
     if (musterili) await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [e.id, siparisSatiri]);
-    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10', alternatifKartlari: [setId] }] })).json() as Talebim;
-    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e.id]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10', alternatifKartlari: [setId] }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2, proje_id = NULL, genel_proje = false WHERE id = $1', [a.id, e.id]);
     const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
     const q = teklif([{ kalemId: t1.kalemler[0]!.id, birimFiyat: '12', alternatif: { kalite: null, durum: null, yuzey: null, olcu: { d: 52, l: 3700 + (++sira) }, kartId: setId } }]);
     const t2 = await kaydet({ ...govde(t1), teklifler: [q] });
@@ -521,8 +522,8 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
 
   test('4104 (Test2 T2): aynı kaleme kartlı ve kartsız iki teklif; sipariş kartsızdan verilirse iz boş, ikame ve sipariş satırı tek', async () => {
     const e = await emir(5, [[1, ana, '2']]);
-    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10' }] })).json() as Talebim;
-    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e.id]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10' }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2, proje_id = NULL, genel_proje = false WHERE id = $1', [a.id, e.id]);
     const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
     const fiyat = { kalemId: t1.kalemler[0]!.id, birimFiyat: '12', alternatif: { kalite: null, durum: null, yuzey: null, olcu: { d: 52, l: 3500 } } };
     const [kartli, kartsiz] = [teklif([fiyat]), teklif([fiyat])];

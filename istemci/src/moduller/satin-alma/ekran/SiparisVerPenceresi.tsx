@@ -8,8 +8,9 @@ import { awardOrders, payHesabi, supName } from '../merkez/calc.ts';
 import {
   beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, teslimYontemiYazildi, type Baslik, type Kosul, type Pay, type Taslak,
 } from '../merkez/siparis-satirlari.ts';
+import { masrafUyarilari } from '../merkez/teklif-sutunlari.ts';
 import { siparisEmriAyari } from '../merkez/siparis-emri.ts';
-import { sekilElleYazildi } from '../merkez/teslim-sekli.ts';
+import { sekilElleYazildi, teslimYontemiEtiketi } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisVerKapat } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiAc, belgeEpostasiVar, belgePenceresiAc, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { siparisAc } from '../merkez/ui.ts';
@@ -77,7 +78,7 @@ function firmaBilgisi(r: PurchaseRequest, h: Baslik): FirmaBilgisi {
 }
 const belgeKalemi = (f: FirmaBilgisi, p: Pay): { net: number | null; miktar: number | null } => {
   const h = payHesabi(f.q, p.itemId, p.qty, p.price);
-  return { net: h && h.birim * (1 - f.iskonto / 100), miktar: h && h.miktar };
+  return { net: h && h.net * (1 - f.iskonto / 100), miktar: h && h.miktar };
 };
 const net = (f: FirmaBilgisi, p: Pay): number | null => { const k = belgeKalemi(f, p); return k.net === null || k.miktar === null ? null : siparisSatirTutari(k.net, k.miktar); };
 // Kutudaki fiyat tabandır (kademeli kalemde değişmez); geçerli kademe ve en az miktar altında yazar.
@@ -315,7 +316,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
       <Bolum baslik="Teslimat">
         <Girdi etiket="Teslim yeri" maxLength={200} value={h.teslimYeri} placeholder={ayar?.teslimYeri || 'Örn. ORN fabrika ambarı'}
           onChange={(e) => baslikYaz(h, 'teslimYeri', e.target.value)} />
-        <Secim etiket="Teslim yöntemi" value={r.teslimYontemi ?? 'firma_getirir'}
+        <Secim etiket={teslimYontemiEtiketi(r)} value={r.teslimYontemi ?? 'firma_getirir'}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
           onChange={(e) => { yontemYaz(e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />
         <Girdi etiket="Teslim şekli" maxLength={40} className={dk('teslimSekli')} value={f.teslimSekli} placeholder="Örn. DAP" disabled={!!h.yeni}
@@ -356,6 +357,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
         </>
       )}
       {t.yenilendi && <p className="sa-sv-onay" role="status"><Rozet ton="uyari">talep değişti</Rozet> Girdikleriniz korundu; satırları gözden geçirin.</p>}
+      {masrafUyarilari(r).map((m) => <p key={m} className="sa-sv-onay" role="status"><Rozet ton="uyari">Nakliye ve masraf</Rozet> {m}</p>)}
       <div className="sa-sv-dugmeler">
         <span className="sa-sv-ozet">Onaylı <b className="num">{oz.onayliTutar === null ? '–' : money(oz.onayliTutar, 'TRY', 0)}</b> · Bu sipariş <b className="num">{oz.yeniTutar === null ? '–' : money(oz.yeniTutar, 'TRY', 0)}</b> <small>TL, KDV hariç{baskasinaVar ? ', başkasına ödenen masraf dahil' : ''}</small></span>
         <Dugme tur="ikincil" onClick={siparisVerKapat}>Vazgeç</Dugme>

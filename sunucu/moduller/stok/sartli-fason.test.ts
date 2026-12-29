@@ -101,7 +101,8 @@ describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (ger
     const a = await uretilen({ firma: f }, 1, 1, { karar_bekliyor: 1, red: 1 });
     const b = await uretilen({ firma: f, ist: a.ist, parti: a.parti }, 1, 2);
     assert.deepEqual(await istasyonda(a), { serbest: 5, sartli: 7.5, karar_bekliyor: 2.5, red: 2.5 });
-    assert.equal((await gonder(a, 4))[0], 2, 'karar bekleyen ve red gitmez, B\'nin şartlısı alınmaz');
+    assert.equal((await gidis(a, 4)).durum, 409, 'karar bekleyen ve red gitmez, B\'nin şartlısı alınmaz');
+    assert.equal((await gonder(a, 2))[0], 0);
     assert.deepEqual([await istasyonda(a), await yerde(a, { firma: f })], [{ serbest: 2.5, sartli: 5, karar_bekliyor: 2.5, red: 2.5 }, { serbest: 2.5, sartli: 2.5 }]);
     assert.equal((await gonder(b, 3))[0], 0);
     await olur(donus(a, 2));
@@ -178,11 +179,12 @@ describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (ger
     await denge();
   });
 
-  test('T10: girdisiz rotada karar bekleyen ve red parça bugünkü gibi kalitesiyle gider', async () => {
+  test('T10: girdisiz rotada karar bekleyen ve red parça gitmez', async () => {
     const f = await firma();
     const e = await uretilen({ rota: 'girdisiz', firma: f }, 1, 1, { karar_bekliyor: 1, red: 1 });
-    assert.equal((await gonder(e, 4))[0], 0);
-    assert.deepEqual(await yerde(e, { firma: f }, e.parti), { serbest: 1, sartli: 1, karar_bekliyor: 1, red: 1 });
+    assert.equal((await gidis(e, 4)).durum, 409);
+    assert.equal((await gonder(e, 2))[0], 0);
+    assert.deepEqual([await yerde(e, { firma: f }, e.parti), await istasyonda(e)], [{ serbest: 1, sartli: 1 }, { karar_bekliyor: 1, red: 1 }]);
     await denge();
   });
 

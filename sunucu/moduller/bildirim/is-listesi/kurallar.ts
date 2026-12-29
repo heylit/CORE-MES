@@ -27,6 +27,8 @@ const kademeIsi = (kaynak: KademeKaynagi, kayit: string): string => (KADEME_ISI[
 
 // Aynı işi anlatan türler adıyla yazılır; burada olmayan tür gruplanmaz (yolu ortak olan ayrı işler birleşmesin).
 const TUR_ISI: Readonly<Record<string, KimlikKurali>> = {
+  'satin-alma.planlama-onayi-bekliyor': kayitla('satin-alma.planlama-onayi'),
+  'satin-alma.hatirlatma-planlama-onayi': kayitla('satin-alma.planlama-onayi'),
   'satin-alma.talep-onay-bekliyor': satinAlmaOnayi,
   'satin-alma.hatirlatma-taslak-bekliyor': kayitla('satin-alma.talep-onayi'),
   'satin-alma.hatirlatma-onay-bekliyor': kayitla('satin-alma.karar-onayi'),

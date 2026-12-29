@@ -14,7 +14,7 @@ import { kablola } from '../../kablolama.ts';
 import { BELGE_ILETILERI } from './belge-pdf.ts';
 import { gecisVarMi, ILETILER } from './kurallar.ts';
 import { ONAYLI_TEKLIF_ILETILERI as ILETI } from './onayli-teklif-kurallar.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 5270: onaylı kararda, siparişte ve iptalde kalemler ve kararın teklifleri talep kaydında salt okunurdur.
 const PAROLA = 'dogru-parola-1';
@@ -76,7 +76,7 @@ describe('satin-alma onaylı kararın teklifi 5270 (gerçek PostgreSQL)', () => 
     const [k1, k2, k3] = kalemler.map((x) => x.id) as [string, string, string];
     const [a, b, d] = [teklif(firmaA, 'ORN A', [[k1, '10'], [k2, '5']]), teklif(firmaB, 'ORN B', [[k1, '12'], [k2, '4']]), teklif(firmaC, 'ORN C', [[k1, '14'], [k2, '9']])];
     const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', {
-      id: randomUUID(), baslik: 'ORN talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'degerlendirme',
+      id: randomUUID(), baslik: 'ORN talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'degerlendirme',
       iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
     } as unknown as TalepGovdesi));
     const onayda = tamam<Talep>(await kaydet(t, {
@@ -104,6 +104,7 @@ describe('satin-alma onaylı kararın teklifi 5270 (gerçek PostgreSQL)', () => 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_onayli_teklif');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

@@ -12,7 +12,8 @@ import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.t
 // Sayım: "Ab" adımı başlatıp bir sağlam sayar, "A!" bunun, "A!2" iki sağlamın reddini bekler, "Ao" ilk parçayı onaylar; "+1", "-1" sağlam, "+1h" hurda sayımı, "h" hatalı ayırma,
 // "H", "K", "R" ona hurda, kabul, rework kararı (rework kolu da sayılır), "|" bitiş, "<" bitişi geri alma, "=2" son adımı (OP 40) iki sağlamla bitirir. "~" ile bağlı işler
 // aynı anda yapılır. "A20:3" OP 20'yi üç sağlamla açıp bitirir, "A/1" A'dan OP 40'ta katılacak bir adetlik kol ayırır (sıradaki harf olur), "Y" ayarı
-// Durdur'a çevirir.
+// Durdur'a çevirir, "N" yeni istasyondan bir parçayı başka işin eksisi olarak düşer. "Ads", "Adh" biten işin son sağlam ya da hurda sayımını düzeltmeyle siler, "AI" partiyi iptal eder, "C" yeni istasyondaki hammaddeyi
+// bir parça eksik sayar (fark onay bekler), "V" farkı onaylar, "P" o hammaddenin bir parçasını başka işe ayırır.
 const ROTALAR = {
   dallı: [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 20, dal: 'A', oncul: [10] }, { op: 25, dal: 'B', oncul: [], ikinci: '2' }, { op: 30, oncul: [20, 25] }],
   öncüllü: [{ op: 10, oncul: [], ham: '5' }, { op: 20, oncul: [10] }, { op: 30, oncul: [20] }],
@@ -25,8 +26,10 @@ type Yer = readonly [eski: number, yeni: number, depo: number];
 // eksik: sonda yeni istasyonda açık kalan eksi (adet). dort: rotada OP 40 da vardır. kol: B, OP 30'da ayrılıp OP 40'ta katılan koldur; adedi budur.
 // ilk: iş OP 20'den önce bölünür. ayri: her partinin yeni istasyonu ayrıdır; yer, istasyonların toplamıdır. lotlu: her partinin parçası kendi
 // lotundadır. karsilikli: toplamı sıfır olan artı ile eksi ayrı istasyonda ya da ayrı lotta kalır. birim: parçanın ağırlığı (verilmezse 5 kg).
-// elle: işe elle verilen hammadde (kg); o kadar parça stokta hiç görünmez.
-export interface YoldaSirasi { ad: string; partiler: number[]; dort?: true; kol?: number; ilk?: true; ayri?: true; lotlu?: true; karsilikli?: true; birim?: string; elle?: string; sira: string; ara?: readonly Yer[]; son?: Yer; eksik?: number; uyari?: RegExp; yazilmaz?: 'makine' | 'durdur' }
+// elle: işe elle verilen hammadde (kg); o kadar parça stokta hiç görünmez. ham: yeni istasyonda baştan duran serbest hammadde (parça); hamAra ve hamSon onun
+// "?" anlarındaki ve sondaki değişimidir (5309); hamLotlu: her parçası ayrı lottadır, sonda her lot baştaki kadardır. kalan: sonda kapalı işin ayrılanında duran parça. hamAyrili: düzeltmenin
+// döndürdüğü hammadde kapalı işe ayrılı kalabilir (düz rotada kalır), bakılmaz.
+export interface YoldaSirasi { ad: string; partiler: number[]; dort?: true; kol?: number; ilk?: true; ayri?: true; lotlu?: true; karsilikli?: true; birim?: string; elle?: string; ham?: number; hamLotlu?: true; hamAra?: readonly number[]; hamSon?: number; kalan?: number; hamAyrili?: true; sira: string; ara?: readonly Yer[]; son?: Yer; eksik?: number; uyari?: RegExp; yazilmaz?: 'makine' | 'durdur' }
 
 const IKI = { partiler: [2, 2] };
 const TEK = { partiler: [3] };
@@ -86,7 +89,7 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde.teslim;
   };
-  const kos = async ({ partiler, dort, kol, ilk, ayri, lotlu, sira, yazilmaz, birim = '5', elle }: YoldaSirasi) => {
+  const kos = async ({ partiler, dort, kol, ilk, ayri, lotlu, sira, yazilmaz, birim = '5', elle, ham = 0, hamLotlu }: YoldaSirasi) => {
     // Kesirli ağırlıkta bindelik yuvarlama adet sayılmaz.
     const agirlik = (n: number): string => (Number(birim) * n).toFixed(3), hane = birim === '5' ? 3 : 2;
     const adet = partiler.reduce((a, b) => a + b, 0);
@@ -121,6 +124,12 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
         await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 'serbest', $5, now())", [k.ham, k.konum, lotu.get(e), statu, agirlik(partiler[i]!)]);
       }
     }
+    for (let i = 0; i < (hamLotlu === true ? ham : Math.min(ham, 1)); i += 1) {
+      const lot = hamLotlu !== true ? null : (await t.o().sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no) VALUES ($1, $2, 'ORN-HAM-' || $3::text) RETURNING id", [k.ham, t.yonetici(), `${String(k.id)}-${String(i)}`]))!.id;
+      await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, NULL, 'serbest', $4, now())", [k.ham, yeniler[0]!.konum, lot, agirlik(hamLotlu === true ? 1 : ham)]);
+    }
+    const hamAra: number[] = [];
+    const hamFarki = async (): Promise<number> => (await t.o().sahip.tek<{ m: number }>('SELECT round(COALESCE(sum(miktar), 0) / $2::numeric - $3::int, $4::int)::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL', [k.ham, birim, ham, hane]))!.m;
     const yolda: { id: number; surum: number; emir: number; adet: number; miktar: string }[] = [], hatalilar = new Map<number, Ayrilan>(), depoda = new Set<number>(), ara: Yer[] = [];
     const yolla = async (emir: number, n: number, kaynak: number, hedef: { konumId: number } | { istasyonId: number }, kim?: 'operator') => {
       // Kesirli ağırlıkta yuvarlaması işlerin ayrılanında durur: ayrılanın hepsi gider.
@@ -157,7 +166,7 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
       await gonderildi(`/stok/teslimler/${String(g.id)}/teslim-al`, { surum: g.surum, alinan: miktar });
     }
     const yap = async (adim: string): Promise<void> => {
-      if (adim === '?') { ara.push(await yer()); return; }
+      if (adim === '?') { ara.push(await yer()); hamAra.push(await hamFarki()); return; }
       if (adim === 'L') { for (const g of yolda.splice(0)) await al(g); return; }
       if (adim === 'L1') { const g = yolda.shift()!; await al(g, 1); if (g.adet > 1) yolda.push(await yolla(g.emir, g.adet - 1, k.konum, { istasyonId: yeniYer(g.emir).istasyon })); return; }
       if (adim === 'X') { for (const g of yolda.splice(0)) await gonderildi(`/stok/teslimler/${String(g.id)}/iptal-et`, { surum: g.surum }); return; }
@@ -165,6 +174,29 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
       if (adim === 'F' || adim === 'E') {
         await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', $4, now())", [k.ham, depo, statu, birim]);
         if (adim === 'E') await t.o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, $4)', [k.ham, statu, (await t.kur({ adimlar: ROTALAR.düz.map((a) => ({ ...a })), adet: 1, stok: '5' })).id, birim]);
+        return;
+      }
+      if (adim === 'N') {
+        const satir = await t.o().sahip.tek<{ id: number }>('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND konum_id = $3 AND parti_id IS NULL', [k.ham, statu, yeniler[0]!.konum]);
+        if (satir !== null) await eksilt('stok_bakiye', satir.id);
+        else await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', $4, now())", [k.ham, yeniler[0]!.konum, statu, -Number(birim)]);
+        return;
+      }
+      if (adim === 'P') {
+        await t.o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, $3)', [k.ham, (await t.kur({ adimlar: ROTALAR.düz.map((a) => ({ ...a })), adet: 1, stok: '5' })).id, birim]);
+        return;
+      }
+      if (adim === 'C') {
+        const satirlar = (await t.o().sahip.sorgu<{ partiId: number | null; statuId: number | null; m: number }>("SELECT parti_id AS \"partiId\", statu_id AS \"statuId\", miktar::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2", [k.ham, yeniler[0]!.konum]))
+          .map(({ m, ...x }) => ({ ...x, malzemeId: k.ham, kaliteDurumu: 'serbest', beklenenMiktar: m.toFixed(3), sayilanMiktar: (x.statuId === null ? m - Number(birim) : m).toFixed(3) }));
+        const c = await t.istek<{ onayaGiden: number }>('yonetici', 'POST', '/stok/sayim', { konumId: yeniler[0]!.konum, satirlar });
+        assert.deepEqual([c.durum, c.govde.onayaGiden], [200, 1], JSON.stringify(c.govde));
+        return;
+      }
+      if (adim === 'V') {
+        // Sayan onaylayamaz.
+        const f = (await t.o().sahip.tek<{ id: number; surum: number }>("UPDATE stok_sayim_farki SET sayan_kisi_id = (SELECT min(id) FROM kisi WHERE id <> $1) WHERE durum = 'bekliyor' RETURNING id, surum", [t.yonetici()]))!;
+        assert.equal((await t.istek('yonetici', 'POST', `/stok/sayim-farklari/${String(f.id)}/onayla`, { surum: f.surum })).durum, 200);
         return;
       }
       if (adim === 'Y') { await t.o().sahip.sorgu(AYAR_AC, [MALZEME_YOK, '"durdur"', t.yonetici()]); return; }
@@ -182,6 +214,16 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
         await eksilt('stok_rezerve', (await t.o().sahip.tek<{ id: number }>('SELECT id FROM stok_rezerve WHERE malzeme_id = $1 AND statu_id IS NOT NULL AND uretim_emri_id = $2', [k.ikinci, e]))!.id, 2);
       }
       else if (is === '|') await t.bitir(e);
+      else if (is === 'dh' || is === 'ds') {
+        const sayim = (await t.o().sahip.tek<{ id: number }>('SELECT max(id) AS id FROM uretim_sayimi WHERE emir_id = $1 AND tur::text = $2 AND adet = 1', [e, is === 'dh' ? 'hurda' : 'saglam']))!.id;
+        const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(e)}/elle-duzeltme`, { sayimId: sayim, adet: 0, hurdaNedeniId: null, neden: 'ORN düzeltme' });
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      }
+      else if (is === 'I') {
+        const { surum } = (await t.o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [e]))!;
+        const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(e)}/iptal`, { surum });
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      }
       else if (is === '<') {
         const ie = (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [e]))!.id;
         const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(e)}/is-emirleri/${String(ie)}/bitisi-geri-al`);
@@ -209,15 +251,21 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
     const ayrilan = (await t.o().sahip.tek<{ m: number }>('SELECT round(COALESCE(sum(miktar), 0) / $4::numeric, $5::int)::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND statu_id = $2 AND uretim_emri_id = ANY($3::int[])', [k.ham, statu, isler, birim, hane]))!.m;
     const sonraki = await t.o().sahip.sorgu('SELECT statu_id, miktar FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id <> $2 AND miktar <> 0', [k.ham, statu]);
     const yonler = await t.o().sahip.sorgu('SELECT DISTINCT sign(miktar) AS yon FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2', [k.ham, statu]);
-    return { ara, son: await yer(), ayrilan, ikinci, sonraki, karsilikli: yonler.length > 1, kabulUyarilari: [...new Set(t.uyarilar.splice(0).flatMap((u) => u.split(/(?<=\.) (?=OP |Önceki )/)).filter((u) => u.includes('düşülmedi')))] };
+    const kapaliyaHam = await t.o().sahip.sorgu('SELECT uretim_emri_id AS emir, miktar FROM stok_rezerve WHERE malzeme_id = $1 AND statu_id IS NULL AND uretim_emri_id = ANY($2::int[]) AND miktar <> 0', [k.ham, [k.id, ...isler]]);
+    const hamLotlari = await t.o().sahip.sorgu<{ m: number }>('SELECT (miktar / $2::numeric)::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL AND miktar <> 0', [k.ham, birim]);
+    return { hamLotlari: hamLotlari.map((x) => x.m), hamAra, hamSon: await hamFarki(), kapaliyaHam, ara, son: await yer(), ayrilan, ikinci, sonraki, karsilikli: yonler.length > 1, kabulUyarilari: [...new Set(t.uyarilar.splice(0).flatMap((u) => u.split(/(?<=\.) (?=OP |Önceki )/)).filter((u) => u.includes('düşülmedi')))] };
   };
   for (const s of siralar) test(`${rota}: ${s.ad}`, async () => {
-    const { ara, son, ayrilan, ikinci, sonraki, karsilikli, kabulUyarilari } = await kos(s);
+    const { hamLotlari, hamAra, hamSon, kapaliyaHam, ara, son, ayrilan, ikinci, sonraki, karsilikli, kabulUyarilari } = await kos(s);
     if (s.ara !== undefined) assert.deepEqual(ara, s.ara, 'arada parçanın yeri (eski istasyon, yeni istasyon, depo)');
     const eksik = s.eksik ?? 0;
     assert.deepEqual(son, s.son ?? [0, eksik === 0 ? 0 : -eksik, 0], 'sonunda parça kalmaz; eksi yalnız olmayan parça içindir');
     assert.equal(karsilikli, s.karsilikli === true, 'artı ve eksi satır yan yana durmaz');
-    assert.equal(ayrilan, 0, 'işe ayrılı parça kalmaz');
+    if (s.hamAra !== undefined) assert.deepEqual(hamAra, s.hamAra, 'arada hammaddenin değişimi');
+    assert.equal(hamSon, s.hamSon ?? 0, 'sonunda hammaddenin değişimi');
+    if (s.hamLotlu === true) assert.deepEqual(hamLotlari, Array.from({ length: s.ham! }, () => 1), 'dönen hammadde çıktığı lota döner');
+    if (s.ham !== undefined && s.hamAyrili !== true) assert.deepEqual(kapaliyaHam, [], 'dönen hammadde kapalı işe ayrılı kalmaz');
+    assert.equal(ayrilan, s.kalan ?? 0, 'işe ayrılı parça kalmaz');
     const ikinciler = ikinci.map((x) => x.m);
     if (s.karsilikli === true) assert.equal(ikinciler.reduce((a, b) => a + b, 0), 0, 'öteki dalın parçası toplamda kalmaz');
     else assert.deepEqual(ikinciler, rota === 'dallı' && eksik > 0 ? [-2 * eksik] : [], 'öteki dalın parçası kalmaz');

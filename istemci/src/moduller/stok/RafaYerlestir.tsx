@@ -52,8 +52,8 @@ export function RafaYerlestirPenceresi({ bakiyeId, kapat, uretimeVer }: { bakiye
           <div className="tc-stok-form">
             <dl className="tc-stok-okunan-liste">
               <div><dt>Lot</dt><dd className="tc-stok-mono">{d.lotNo ?? '—'}</dd></div>
-              <div><dt>Nereden</dt><dd className="tc-stok-mono">{d.konumKod}</dd></div>
-              <div><dt>Kabulde</dt><dd>{miktarMetni(d.miktar)}{d.birim ? ` ${d.birim}` : ''}</dd></div>
+              <div><dt>Nereden</dt><dd className={d.birakanIstasyon === undefined ? 'tc-stok-mono' : undefined}>{d.birakanIstasyon ?? d.konumKod}</dd></div>
+              <div><dt>{d.birakanIstasyon === undefined ? 'Kabulde' : 'Miktar'}</dt><dd>{miktarMetni(d.miktar)}{d.birim ? ` ${d.birim}` : ''}</dd></div>
               <div><dt>Kalite</dt><dd><Rozet ton={KALITE[d.kaliteDurumu].ton}>{KALITE[d.kaliteDurumu].etiket}</Rozet></dd></div>
             </dl>
             {d.engel !== null ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{d.engel}</p> : <>

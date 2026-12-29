@@ -17,7 +17,7 @@ const KOD = 'Malzeme kodu';
 const digeriAc = async (page: Page) => { await page.getByRole('button', { name: 'Diğer', exact: true }).click(); await expect(page.getByRole('dialog', { name: 'Liste ayarları' })).toBeVisible(); };
 const TELEFONDA_KART = 'telefonda liste karttır; başlık ve sütun yoktur';
 
-test('telefonda kart listesi: ad, kod ve stok iki satırda; satır malzeme sayfasını açar; %130 yazıda da taşmaz (4715)', async ({ page, ag, ac }, bilgi) => {
+test('telefonda kart listesi: ad üstte, stok kodun yanında, sığmayan miktar altında; satır malzeme sayfasını açar; %130 yazıda da taşmaz (4715)', async ({ page, ag, ac }, bilgi) => {
   test.skip(bilgi.project.name !== 'g360', 'telefon görünümü');
   await ac('/malzemeler');
   const k = page.locator(kap);
@@ -33,10 +33,12 @@ test('telefonda kart listesi: ad, kod ve stok iki satırda; satır malzeme sayfa
     const kutu = (tr: HTMLElement, s: string) => tr.querySelector<HTMLElement>(`td[data-sutun="${s}"]`)!.getBoundingClientRect();
     return satirlar.map((tr) => {
       const [ad, kod, stok] = [kutu(tr, 'ad'), kutu(tr, 'malzeme'), kutu(tr, 'stok')];
-      return { adUstte: ad.bottom <= kod.top + 1, yanYana: Math.abs(stok.top + stok.height / 2 - kod.top - kod.height / 2) <= 6 && kod.right <= stok.left + 1, tasma: tr.scrollWidth - tr.clientWidth };
+      const yanYana = Math.abs(stok.top + stok.height / 2 - kod.top - kod.height / 2) <= 6 && kod.right <= stok.left + 1;
+      const satirda = kod.width + stok.width <= tr.clientWidth;
+      return { adUstte: ad.bottom <= kod.top + 1, stokYeri: yanYana || (!satirda && stok.top >= kod.bottom - 1), tasma: tr.scrollWidth - tr.clientWidth };
     });
   });
-  for (const s of await olc()) expect(s).toEqual({ adUstte: true, yanYana: true, tasma: 0 });
+  for (const s of await olc()) expect(s).toEqual({ adUstte: true, stokYeri: true, tasma: 0 });
   await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
   for (const s of await olc()) expect(s.tasma, '%130 yazıda kart taşmaz').toBe(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
@@ -58,6 +60,13 @@ test('tablet ve masaüstünde tablo; Malzeme kodu sütunu yana kayarken yerinde,
   if (kayar > 0) expect(Math.abs(((await malzeme.boundingBox())?.x ?? -999) - once), 'Malzeme başlığı yerinde').toBeLessThanOrEqual(1);
   const tasan = await k.evaluate((el) => [...el.querySelectorAll('tbody td[data-sutun="malzeme"]')].filter((td) => td.scrollWidth > td.clientWidth).length);
   expect(tasan, 'Malzeme hücresi içeriğini taşırmaz').toBe(0);
+  // 5457: eldeki ve boştaki miktar adın yanında, kaydırmadan görünür (ölçüm yana kaydırma geri alınarak).
+  const gorunen = await k.evaluate((el) => {
+    el.scrollLeft = 0;
+    const sag = el.getBoundingClientRect().right;
+    return ['stok', 'bosta'].map((s) => el.querySelector(`tbody td[data-sutun="${s}"]`)!.getBoundingClientRect().right <= sag);
+  });
+  expect(gorunen, 'Elde ve Boşta kaydırmadan görünür').toEqual([true, true]);
   // 3934: Grupla seçimi seçili metni kesmez.
   await digeriAc(page);
   const grupla = await page.getByRole('combobox', { name: 'Grupla' }).evaluate((el: HTMLSelectElement) => {

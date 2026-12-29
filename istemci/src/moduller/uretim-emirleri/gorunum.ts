@@ -3,7 +3,7 @@ import type {
   ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, IlerlemeEsasi, IzlemeEmri, KayitOlayi, UretimKaydi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { EMIR_DURUMU, emirDurumuGosterimi, type DurumGosterimi, type KapanisSonucu } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { EMIR_DURUMU, emirDurumuGosterimi, kararOlayiMi, type DurumGosterimi, type KapanisSonucu } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 
 // Ad ve ton tek sözlükten (1389 a); bu modül ve başka ekranlar aynı adı yazar.
@@ -14,6 +14,7 @@ export const ADIMLI_OKUMA_ISLEMLERI: typeof SUNUCUDAKI_LISTE = ['sayfa.uretim-em
 export const OLAY_ETIKETI: Record<KayitOlayi, string> = {
   ayar: 'Hazırlık başladı', baslat: 'Başlatıldı', bitir: 'Bitirildi', duraklat: 'Duraklatıldı', durdur: 'Durduruldu', devam: 'Devam edildi',
   hurda: 'Hurda', duzeltme: 'Düzeltme', kalite_onay: 'Kalite kararı (onay)', kalite_red: 'Kalite kararı (red)',
+  kalite_ayirma: 'Sınır dışı ölçüm: kaliteye ayrıldı',
 };
 
 // Zaman sunucudan ISO metni gelir; yoksa null kalır (tabloda "yok" yazılır).
@@ -34,7 +35,7 @@ export function farkMetni(adet: number, saglamAdet: number | null): string | nul
   return fark < 0 ? `Emir adedinden ${-fark} eksik` : `Emir adedinden ${fark} fazla`;
 }
 
-export type KapanisSonucuAlani = { kapanisSonucu?: KapanisSonucu | null };
+export type KapanisSonucuAlani = { kapanisSonucu?: KapanisSonucu | null } & Pick<IzlemeEmri, 'bekleyenHatali'>;
 
 // Başlamış emirde canlı çalışma durumu adın ikinci parçasıdır ("Başladı · Duraklı"); canlı bilgi yoksa yalnız "Başladı".
 // Birleşen parti iptal değildir: adedi birleştiği emre geçmiştir (sunucu onu iptal kapanışıyla yazar).
@@ -44,7 +45,7 @@ const AYRILAN_KOL = { hurda: { etiket: 'Hurda', ton: 'hata' }, red: { etiket: 'R
 export const durumGosterimi = (emir: Pick<Emir, 'durum' | 'canli'> & KapanisSonucuAlani & BirlesmeAlani): DurumGosterimi =>
   (emir.birlestigiEmir?.ayrilan ? AYRILAN_KOL[emir.birlestigiEmir.ayrilan] : emir.birlestigiEmir
     ? { etiket: `Birleşti: ${emir.birlestigiEmir.emirNo}`, ton: 'pasif' }
-    : emirDurumuGosterimi({ durum: emir.durum, kapanisSonucu: emir.kapanisSonucu ?? null, calisma: emir.canli?.calisma ?? null }));
+    : emirDurumuGosterimi({ durum: emir.durum, kapanisSonucu: emir.kapanisSonucu ?? null, bekleyenHatali: emir.bekleyenHatali, calisma: emir.canli?.calisma ?? null }));
 
 // Emrin durum rozetleri. Parçası kalmayan emrin yapacağı iş yoktur: "Başladı" yerine bunu yazar, operatörün durdurması yanında kalır. Yalnız bir
 // dalı kesilen emir sürer: işaret asıl durumun önüne eklenir.
@@ -80,16 +81,16 @@ export function saglamSayisi(emir: Pick<Emir, 'durum' | 'canli' | 'saglamAdet'>)
 type BitenUrun = NonNullable<IzlemeEmri['bitenUrun']>;
 export const bitenUrun = (emir: Pick<IzlemeEmri, 'bitenUrun'>): BitenUrun => emir.bitenUrun ?? { adet: null, opNo: null };
 
-// Defterde tek "Adet" sütunu: bitişte kapanış adedi, hurdada +N, düzeltmede işaretli fark.
+// Defterde tek "Adet" sütunu: bitişte kapanış adedi, hurdada +N, düzeltmede işaretli fark, kaliteye ayrılanda parça sayısı.
 export function kayitAdedi(k: Pick<UretimKaydi, 'olay' | 'saglamAdet' | 'adet'>): string | number | null {
   if (k.olay === 'bitir') return k.saglamAdet;
   if (k.adet === null || k.adet === undefined) return null;
-  return k.adet > 0 ? `+${k.adet}` : String(k.adet);
+  return k.adet > 0 && k.olay !== 'kalite_ayirma' ? `+${k.adet}` : String(k.adet);
 }
 
 // Kalite kararında kişi kararı verendir; kararı veren tutulmadan önceki satırda bilinmez.
 export const kayitKisisi = (k: Pick<UretimKaydi, 'olay' | 'kisi' | 'kararVeren'>): string =>
-  k.olay === 'kalite_onay' || k.olay === 'kalite_red' ? (k.kararVeren?.ad ?? '—') : k.kisi.ad;
+  kararOlayiMi(k.olay) ? (k.kararVeren?.ad ?? '—') : k.kisi.ad;
 
 export const kayitNedeni = (k: Pick<UretimKaydi, 'durusNedeni' | 'hurdaNedeni'>): string | null =>
   k.durusNedeni?.ad ?? k.hurdaNedeni?.ad ?? null;
@@ -137,3 +138,6 @@ const gunYaz = (gun: string, ek: Intl.DateTimeFormatOptions = {}): string =>
   new Date(`${gun}T00:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC', ...ek });
 export const gunMetni = (gun: string): string => gunYaz(gun);
 export const gunAdliMetni = (gun: string): string => gunYaz(gun, { weekday: 'long' });
+// "6 / 6"; sonradan gelen varsa "6 + 1 = 7".
+export const adimAdedi = (a: { yapilan: number; hedef: number; sonradan?: number | undefined }): string =>
+  (a.sonradan === undefined ? `${String(a.yapilan)} / ${String(a.hedef)}` : `${String(a.yapilan)} + ${String(a.sonradan)} = ${String(a.yapilan + a.sonradan)}`);

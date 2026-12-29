@@ -10,14 +10,13 @@ import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
-import { EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, reddiBildirimi, tmiRetMetni, devralEngelleri, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
+import { EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, reddiBildirimi, tmiRetMetni, devralEngelleri, type BitisNotu, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
 import { MakineDevralPenceresi, devralMetni, smartesIsiMi } from '../MakineDevralPenceresi.tsx';
 import { KuralGecisiPenceresi } from '../KuralGecisiPenceresi.tsx';
 import { CagriBandi } from './ayarlar/index.tsx';
 import { adreseTasi } from './adresler.ts';
 import { GONDER_PARAMETRESI, TOPLU_PARAMETRESI } from './hazirlik/toplu.ts';
 import { MalKabulPaneli } from './hazirlik/MalKabulPaneli.tsx';
-import { YuklePaneli } from './hazirlik/YuklePaneli.tsx';
 import { ArkonCizimOrtami } from './cizim/ortam.tsx';
 import { ayarlariOku, ILK_AYARLAR, type ArkonAyarlari } from './cekirdek/ayarlar.ts';
 import { mobilMi, TASARIM_GENISLIGI, TASARIM_YUKSEKLIGI } from './cekirdek/olcek.ts';
@@ -47,9 +46,19 @@ export function ArkonAyriSayfa({ sayfa }: { sayfa: TasinanSayfa }) {
     return <section className="tc-ay-icerik" aria-label="Mal kabul" data-sayfa="mal-kabul"><MalKabulPaneli /></section>;
   }
   if (sayfa === 'operator' && islemler !== undefined && yalnizYukle(islemler)) {
-    return <section className="tc-ay-icerik" aria-label="Yükleme" data-sayfa="yukle"><YuklePaneli /></section>;
+    return <YuklemeSayfasi />;
   }
   return <ArkonYeniEkrani sabitSayfa={sayfa} />;
+}
+
+// Terminalin düzeni sayfanın görünür boyuna oturur; ölçüyü Arkon'un öteki sayfaları gibi kök verir.
+const YuklePaneli = lazy(async () => ({ default: (await import('./operator/index.tsx')).YuklePaneli }));
+function YuklemeSayfasi() {
+  const [kok, kokYaz] = useState<HTMLDivElement | null>(null);
+  useEkranAlani(kok, false);
+  return <div className="tc-ay" ref={kokYaz}><section className="tc-ay-icerik" aria-label="Yükleme" data-sayfa="yukle">
+    <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><YuklePaneli /></Suspense>
+  </section></div>;
 }
 
 // 2039 a: Arkon rolü olmayan depo kullanıcısı terminalde yalnız mal kabulü görür; Arkon'un kişi kaydı (/arkon/ben) istenmez, çünkü
@@ -107,6 +116,9 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
     }
   }, [kaldir]);
 
+  const bitisDinleyici = useRef<((not: BitisNotu) => boolean) | null>(null);
+  const bitisNotuDinle = useCallback((f: ((not: BitisNotu) => boolean) | null) => { bitisDinleyici.current = f; }, []);
+
   // Makine başka işte doluyken reddedilen başlatmalar sırayla sorulur (çerçevedeki gibi).
   const [devralmalar, devralmalarYaz] = useState<MakineDoluRedi[]>([]);
   // 4213-2: "Sorarak geç" engeline takılan başlatmalar sırayla gerekçe penceresinde sorulur.
@@ -134,6 +146,7 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
         if (retler.size > RET_BILDIRIMI_SINIRI && eski !== undefined) retler.delete(eski);
       },
       uyari: (ileti) => bildirRef.current('bilgi', `CORE: ${ileti}`),
+      bitisNotu: (not) => { if (bitisDinleyici.current?.(not) !== true) bildirRef.current('bilgi', `CORE: ${not.ileti}`); },
       makineDolu: (red) => devralmalarYaz((l) => [...l, red]),
       kuralGecisi: (red) => gecislerYaz((l) => [...l, red]),
       saltOkunur: () => saltOkunurRef.current,
@@ -163,6 +176,7 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
       gecisler={gecisler}
       siradakiGecisiKapat={() => gecislerYaz((l) => l.slice(1))}
       tmiRetiniUstlen={tmiRetiniUstlen}
+      bitisNotuDinle={bitisNotuDinle}
     />
   );
 }
@@ -180,10 +194,11 @@ interface AcikEkranOzellikleri {
   gecisler: readonly KuralGecisiRedi[];
   siradakiGecisiKapat: () => void;
   tmiRetiniUstlen: (ileti: string) => void;
+  bitisNotuDinle: ArkonBaglami['bitisNotuDinle'];
 }
 
 function AcikEkran({
-  depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme, onizlemeYaz, devralmalar, siradakiniKapat, gecisler, siradakiGecisiKapat, tmiRetiniUstlen,
+  depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme, onizlemeYaz, devralmalar, siradakiniKapat, gecisler, siradakiGecisiKapat, tmiRetiniUstlen, bitisNotuDinle,
 }: AcikEkranOzellikleri) {
   const parametreler = useParams();
   const adres = sabitSayfa ?? parametreler.sayfa;
@@ -274,9 +289,9 @@ function AcikEkran({
       git: (s: string, k?: string) => { void gezin(sayfaAdresi(s, k)); },
       tmiyeGit: (h: TmiHedefi) => { const yol = TMI_HEDEFLERI[h]; if (yol !== undefined) void gezin(yol); },
       onizle: (paketId: string) => onizlemeYaz(paketId),
-      tmiRetiniUstlen,
+      tmiRetiniUstlen, bitisNotuDinle,
     };
-  }, [depo, kisi, ayarlar, ayarlariYenile, saltOkunur, gezin, onizlemeYaz, maddeler, islemler, tmiRetiniUstlen]);
+  }, [depo, kisi, ayarlar, ayarlariYenile, saltOkunur, gezin, onizlemeYaz, maddeler, islemler, tmiRetiniUstlen, bitisNotuDinle]);
   const [kok, kokYaz] = useState<HTMLDivElement | null>(null);
   // Terminal dokunmatiktir: küçültülürse dokunma hedefi 44 pikselin altına iner; yalnız yüksekliği alana oturur. Dar düzeni de
   // pencere genişliğine bakar (705 b): 1024 tablette menü açıkken alan 900'ün altına düşse de geniş düzen kalır.

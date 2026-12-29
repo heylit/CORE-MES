@@ -6,6 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AdimliEmirAyrintisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -143,9 +144,40 @@ describe('UE-TUR parti türü (gerçek PostgreSQL)', () => {
     assert.equal(red.durum, 409, JSON.stringify(red.govde));
     assert.equal(red.govde.mesaj, TUR_PROJESIZ);
     assert.equal((await ayrinti(id)).adet, 10);
-    const izinli = await bol(id, { adet: 2, surum: e.surum, emirTuru: 'rework' });
+    const izinli = await bol(id, { adet: 2, surum: e.surum, emirTuru: 'bakim_deneme' });
     assert.equal(izinli.durum, 200, JSON.stringify(izinli.govde));
-    assert.equal(await turu(izinli.govde.altEmirId), 'rework');
+    assert.equal(await turu(izinli.govde.altEmirId), 'bakim_deneme');
+  });
+
+  test('5453: "Rework" türünde emir açılmaz, partiye ve açık emre verilmez; hiçbiri kayda girmez', async () => {
+    const k = kullanicilar.get('planlama_proje')!;
+    const say = async () => Number((await o().sahip.tek<{ n: string }>('SELECT count(*) AS n FROM uretim_emri'))?.n);
+    const id = await ac();
+    const once = await say();
+    await assert.rejects(o().vt.tx((db) => uretimEmriAc(db, k, {
+      emirTuru: 'rework', malzemeNo: urunNo, adet: 2, teslim: null, oncelik: 3, kaynakRotaRevizyonId: rev, isEmirleri: [{ ...adim, operasyonTipiId: tipId }],
+    })), (h: Error) => h.message === REWORK_TURU_KAPALI);
+    const parti = await bol(id, { adet: 2, surum: (await ayrinti(id)).surum, emirTuru: 'rework' });
+    assert.deepEqual([parti.durum, parti.govde.mesaj], [409, REWORK_TURU_KAPALI]);
+    assert.equal(await say(), once);
+    const altId = (await bol(id, { adet: 2, surum: (await ayrinti(id)).surum })).govde.altEmirId;
+    const degisen = await degistir('planlama_proje', altId, { emirTuru: 'rework', surum: (await ayrinti(altId)).surum });
+    assert.deepEqual([degisen.durum, degisen.govde.mesaj], [409, REWORK_TURU_KAPALI]);
+    assert.equal(await turu(altId), 'seri');
+    assert.deepEqual(await kayitlar(altId), []);
+  });
+
+  test('5453: eskiden açılmış "Rework" emri okunur, partileri türünü korur, türü başkasına çevrilir', async () => {
+    const id = await ac(false);
+    await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [id]);
+    const p = await bol(id, { adet: 2, surum: (await ayrinti(id)).surum, emirTuru: 'rework' });
+    assert.equal(p.durum, 200, JSON.stringify(p.govde));
+    assert.deepEqual([await turu(p.govde.altEmirId), await turu(p.govde.ikinciId)], ['rework', 'rework']);
+    const ayni = await degistir('planlama_proje', p.govde.altEmirId, { emirTuru: 'rework', surum: (await ayrinti(p.govde.altEmirId)).surum });
+    assert.equal(ayni.durum, 200, JSON.stringify(ayni.govde));
+    const stok = await degistir('planlama_proje', p.govde.altEmirId, { emirTuru: 'stok', surum: ayni.govde.emir.surum });
+    assert.equal(stok.durum, 200, JSON.stringify(stok.govde));
+    assert.equal(await turu(p.govde.altEmirId), 'stok');
   });
 
   test('izinli: bölündükten sonra partinin türü değişir; her değişiklik eski, yeni ve kişiyle kayda girer, ana emir değişmez', async () => {

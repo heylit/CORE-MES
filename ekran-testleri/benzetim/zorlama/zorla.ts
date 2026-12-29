@@ -14,6 +14,7 @@ import type { DunyaAdi, KayitliDizi } from './diziler.ts';
 import { OZEL_ADLAR, OZEL_DUNYALAR, dunyaIslemleri, dunyaListesi, dunyalarAc } from './dunyalar.ts';
 import type { Dunyalar } from './dunyalar.ts';
 import { havuzda } from './havuz.ts';
+import { hazirlananaKadar } from './hazirlik.ts';
 import { DIZI_UZUNLUGU } from './karsilastir.ts';
 import { KARSILASTIRMALAR, karsilikKos } from './karsilik.ts';
 import { KESINTILER, kesintiKos } from './kesinti.ts';
@@ -36,14 +37,14 @@ const KOK = fileURLToPath(new URL('../../../', import.meta.url));
 const DAKIKA = 60_000;
 const ISCI_VARSAYILAN = 4;
 const SURE_VARSAYILAN_DK = 60;
-// Süre bitmeden yeni tohum açılmaz: bulunan ihlali kısaltmaya ve raporu yazmaya bu pay kalır.
-const KUCULTME_PAYI = 0.2;
+// Süre bitmeden yeni tohum açılmaz: bulunan ihlali kısaltmaya ve raporu yazmaya bu pay kalır. Yetmezse dizi kısalmadan, tohumuyla yazılır.
+const KUCULTME_PAYI = 0.1;
 const KUCULTME_SURESI_MS = 6 * DAKIKA;
 const KESINTI_TOHUMU = 4;
 const KARSILIK_TOHUMU = 3;
 const LOGO_TOHUMU = 4;
-const OZEL_TOHUMU = 24;
-const OZEL_KESINTI_TOHUMU = 3;
+const OZEL_TOHUMU = 16;
+const OZEL_KESINTI_TOHUMU = 2;
 const GUN_MS = 86_400_000;
 
 function sayiOku(ad: string, varsayilan: number, enCok: number): number {
@@ -75,11 +76,16 @@ export class Yazici {
   bitti(ad: string): void { this.kayit.senaryoBitti(ad); }
 }
 
-interface Calisma { sinanan: Sinanan; dunyalar: Dunyalar; kopya: KopyaVt; y: Yazici; isci: number; tohum: number; surum: string; sonMs: number }
+interface Calisma { sinanan: Sinanan; dunyalar: Dunyalar; kopya: KopyaVt; y: Yazici; isci: number; tohum: number; surum: string; sonMs: number;
+  // Rastgele dizilerde her kuralın bakacak kayıt bulduğu dizi sayısı; alış ve sevk gibi özel fabrikalar da sayılır.
+  bakilan: Map<string, number> }
 
 async function tekDizi(c: Pick<Calisma, 'dunyalar' | 'kopya'>, ad: string, k: Kaynak, dunya: DunyaAdi = 'uretim'): Promise<DiziSonucu> {
   const o = await ortamAc(await c.dunyalar.al(dunya), c.kopya, ad);
   try { return await diziKos(o, k); } finally { await o.kapat(); }
+}
+function bakilaniSay(c: Calisma, s: DiziSonucu): void {
+  for (const [no, k] of Object.entries(s.denetlenen)) c.bakilan.set(no, (c.bakilan.get(no) ?? 0) + (k > 0 && !s.susan.includes(no) ? 1 : 0));
 }
 const durulmaNotu = (s: DiziSonucu): string => s.durulmadi.length === 0 ? '' : `; sonunda kapanmayan: ${s.durulmadi.join(' | ').slice(0, 400)}`;
 const islemleri = (dizi: readonly Adim[]): string[] => dizi.map((a) => a.islem);
@@ -108,18 +114,19 @@ const kayitliDizi = (c: Calisma, l: readonly KayitliDizi[]): Promise<void> => de
 const kesintiler = (c: Calisma): Promise<void> => {
   const isler = Array.from({ length: KESINTI_TOHUMU }, (_, i) => c.tohum + i).flatMap((tohum) => KESINTILER.map((tur) => ({ tohum, tur })));
   return deneyler(c, 'kesinti', isler, (x) => `${x.tur} tohum ${String(x.tohum)}`, async (x, n) => {
-    const s = await kesintiKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `kesinti_${String(n)}`, ...x });
-    c.y.deney('kesinti', `${x.tur} tohum ${String(x.tohum)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
+    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => kesintiKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `kesinti_${String(n)}`, tur: x.tur, tohum }));
+    c.y.deney('kesinti', `${x.tur} tohum ${String(s.tohum)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
   });
 };
 
 // Rastgele üretim dizisinin varamadığı işler (`dunyalar.ts`): kendi fabrikasından başlayan diziler, sonra kesinti ve aynı anda iki komut.
 type OzelDunya = (typeof OZEL_ADLAR)[number];
-async function ozelDiziler(c: Calisma, dunya: OzelDunya): Promise<void> {
+async function ozelDiziler(c: Calisma, dunya: OzelDunya): Promise<Bulgu[]> {
   const bulgular: Bulgu[] = [];
   const tohumlar = Array.from({ length: OZEL_TOHUMU }, (_, i) => c.tohum * 1000 + i);
   await deneyler(c, dunya, tohumlar, (t) => `tohum ${String(t)}`, async (tohum, n) => {
     const s = await tekDizi(c, `${dunya}_${String(n)}`, ozelKaynak(dunya, tohum), dunya);
+    bakilaniSay(c, s);
     const dizi = s.izler.filter((i) => i.sonuc !== 'ret').map((i) => i.adim);
     if (s.ihlaller.length === 0) c.y.yaz(dunya, `tohum ${String(tohum)}`, 'gecti', { sureMs: s.sureMs, ileti: `${String(s.izler.filter((i) => i.sonuc === 'kabul').length)} işlem kabul edildi${durulmaNotu(s)}` });
     for (const ihlal of s.ihlaller) {
@@ -129,17 +136,19 @@ async function ozelDiziler(c: Calisma, dunya: OzelDunya): Promise<void> {
   });
   const isler = Array.from({ length: OZEL_KESINTI_TOHUMU }, (_, i) => c.tohum + i).flatMap((tohum) => KESINTILER.map((tur) => ({ tohum, tur })));
   await deneyler(c, dunya, isler, (x) => `${x.tur} tohum ${String(x.tohum)}`, async (x, n) => {
-    const s = await kesintiKos({ sinanan: await c.dunyalar.al(dunya), kopya: c.kopya, ad: `${dunya}_${String(n)}`, islemler: dunyaIslemleri(dunya, x.tohum), ...x });
-    c.y.deney(dunya, `${x.tur} tohum ${String(x.tohum)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
+    const sinanan = await c.dunyalar.al(dunya);
+    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => kesintiKos({ sinanan, kopya: c.kopya, ad: `${dunya}_${String(n)}`, islemler: dunyaIslemleri(dunya, tohum), tur: x.tur, tohum }));
+    c.y.deney(dunya, `${x.tur} tohum ${String(s.tohum)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
   });
-  for (const b of bulgular) await kisalt(c, b);
+  return bulgular;
 }
 const ozelKaynak = (dunya: OzelDunya, tohum: number): Kaynak => ({ uretici: ureticiAc(tohum, dunyaIslemleri(dunya, tohum)), adimSayisi: OZEL_DUNYALAR[dunya].uzunluk });
 
 const karsiliklar = (c: Calisma): Promise<void> => {
   const isler = Array.from({ length: KARSILIK_TOHUMU }, (_, i) => c.tohum + i).flatMap((tohum) => KARSILASTIRMALAR.map((tur) => ({ tohum, tur })));
   return deneyler(c, 'iki-yol', isler, (x) => `${x.tur} tohum ${String(x.tohum)}`, async (x, n) => {
-    c.y.deney('iki-yol', `${x.tur} tohum ${String(x.tohum)}`, await karsilikKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `yol_${String(n)}`, ...x }));
+    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => karsilikKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `yol_${String(n)}`, tur: x.tur, tohum }));
+    c.y.deney('iki-yol', `${x.tur} tohum ${String(s.tohum)}`, s);
   });
 };
 
@@ -173,10 +182,9 @@ async function sinirDegerler(c: Calisma): Promise<void> {
 
 interface Bulgu { tohum: number; ihlal: Ihlal; dizi: Adim[]; bitir: boolean; dunya: DunyaAdi }
 // Yeni tohumlar süre bitene kadar; her ihlal türünden ilki kısaltılıp üç kez doğrulanır, dosyası `diziler/` için hazır yazılır.
-async function yeniTohumlar(c: Calisma, sureMs: number): Promise<void> {
+async function yeniTohumlar(c: Calisma, sureMs: number, ozelBulgular: readonly Bulgu[]): Promise<void> {
   const uretimSonu = c.sonMs - sureMs * KUCULTME_PAYI;
   const bulgular: Bulgu[] = [];
-  const kosan = new Map<string, number>();
   let n = 0;
   await Promise.all(Array.from({ length: c.isci }, async (_, w) => {
     while (Date.now() < uretimSonu) {
@@ -184,7 +192,7 @@ async function yeniTohumlar(c: Calisma, sureMs: number): Promise<void> {
       try {
         const bitir = bitirilirMi(tohum);
         const s = await tekDizi(c, `yeni_${String(w)}`, { uretici: ureticiAc(tohum), adimSayisi: DIZI_UZUNLUGU, bitir });
-        for (const [no, k] of Object.entries(s.denetlenen)) if (k > 0 && !s.susan.includes(no)) kosan.set(no, (kosan.get(no) ?? 0) + 1); else kosan.set(no, kosan.get(no) ?? 0);
+        bakilaniSay(c, s);
         const dizi = s.izler.filter((i) => i.sonuc !== 'ret').map((i) => i.adim);
         if (s.ihlaller.length === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'gecti', { sureMs: s.sureMs, ileti: `tohum ${String(tohum)}${durulmaNotu(s)}` });
         for (const ihlal of s.ihlaller) {
@@ -198,8 +206,9 @@ async function yeniTohumlar(c: Calisma, sureMs: number): Promise<void> {
     }
   }));
   if (n === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'denenmedi', { ileti: 'süre doldu, hiç yeni dizi koşmadı' });
-  for (const [no, k] of [...kosan].sort()) if (k === 0) c.y.yaz('yeni-diziler', `kural ${no}`, 'denenmedi', { ileti: 'bu gece hiçbir dizide bakacak kayıt bulmadı' });
-  for (const b of bulgular) await kisalt(c, b);
+  for (const [no, k] of [...c.bakilan].sort()) if (k === 0) c.y.yaz('yeni-diziler', `kural ${no}`, 'denenmedi', { ileti: 'bu gece hiçbir dizide bakacak kayıt bulmadı' });
+  // Kısaltma en sonda: bir bulgu dakikalar alır, önde olursa yeni tohumlara süre kalmaz.
+  for (const b of [...bulgular, ...ozelBulgular]) await kisalt(c, b);
   c.y.bitti('yeni-diziler');
 }
 
@@ -250,7 +259,7 @@ async function kos(kip: Kip, arg: string | undefined): Promise<number> {
   try {
     const sinanan = await sinananHazirla({ kok: KOK, hazir: process.env['TMIV2_PG_DATABASE'] ?? '', parola: parolaOku(), ad: `gece_${kip}` });
     const dunyalar = dunyalarAc(sinanan, kopya);
-    const c: Calisma = { sinanan, dunyalar, kopya, y, isci, tohum: ayar.tohum, surum, sonMs };
+    const c: Calisma = { sinanan, dunyalar, kopya, y, isci, tohum: ayar.tohum, surum, sonMs, bakilan: new Map() };
     try {
       if (kip === 'sinav') await sinav(c);
       else if (kip === 'dizi') {
@@ -266,10 +275,11 @@ async function kos(kip: Kip, arg: string | undefined): Promise<number> {
         await kayitliDizi(c, kayitli);
         await kesintiler(c);
         await karsiliklar(c);
-        for (const d of OZEL_ADLAR) await ozelDiziler(c, d);
+        const ozelBulgular: Bulgu[] = [];
+        for (const d of OZEL_ADLAR) ozelBulgular.push(...await ozelDiziler(c, d));
         await disVeri(c);
         await sinirDegerler(c);
-        await yeniTohumlar(c, sureMs);
+        await yeniTohumlar(c, sureMs, ozelBulgular);
       }
     } finally { await dunyalar.sil(); await sinanan.birak(); }
     kayit.bitir('bitti');

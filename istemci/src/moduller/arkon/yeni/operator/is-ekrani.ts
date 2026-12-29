@@ -20,11 +20,13 @@ const DEVAM: ReadonlySet<GorevEylemi> = new Set<GorevEylemi>(['resume', 'restart
 const BOS = { sik: [], bitir: null, siradaki: null, toplu: false, duzelt: false, fazla: false };
 // Büyük tuşun yazısı yapılacak işi söyler; hazırlıktaki iş de aynı tuşla başlar.
 const YAZI: Partial<Record<GorevEylemi, string>> = { start: 'İşi Başlat', resume: DEVAM_ET, restart: DEVAM_ET, next: 'Sıradaki işi aç' };
-const yazili = (d: DurumDugmesi): DurumDugmesi => ({ ...d, ...(DEVAM.has(d.eylem) ? { simge: 'play' as const } : {}), etiket: YAZI[d.eylem] ?? d.etiket });
 
-export function isEkraniDuzeni(durum: string, s: Parameters<typeof tekTusDuzeni>[1] & { eksikAdet: number; smartesIs?: boolean }): IsEkraniDuzeni {
+// gelen: bitmiş operasyona sonradan gelen parçanın işi; çalışan için yeni iş değil, süren işin devamıdır (5439).
+export function isEkraniDuzeni(durum: string, s: Parameters<typeof tekTusDuzeni>[1] & { eksikAdet: number; smartesIs?: boolean; gelen?: boolean }): IsEkraniDuzeni {
   // Üretimi SmartES'ten gelen işte terminalden kayıt yazılmaz; büyük tuşun yerinde nedeni durur.
   if (s.smartesIs) return { buyuk: { tur: 'bilgi' }, ...BOS };
+  const yazili = (d: DurumDugmesi): DurumDugmesi => ({
+    ...d, ...(DEVAM.has(d.eylem) ? { simge: 'play' as const } : {}), etiket: s.gelen && d.eylem === 'start' ? DEVAM_ET : YAZI[d.eylem] ?? d.etiket });
   const t = tekTusDuzeni(durum, { ...s, cagri: true });
   const durumlar = t.alt.flatMap((x) => (x.tur === 'durum' ? [x.d] : []));
   const bul = (e: GorevEylemi): DurumDugmesi | null => durumlar.find((d) => d.eylem === e) ?? null;
@@ -69,3 +71,6 @@ export function parcaSuresi(sn: number): string {
   const s = Math.max(0, Math.round(sn)), iki = (n: number) => String(n).padStart(2, '0');
   return s >= 3600 ? `${String(Math.floor(s / 3600))}:${iki(Math.floor(s / 60) % 60)}:${iki(s % 60)}` : `${String(Math.floor(s / 60))}:${iki(s % 60)}`;
 }
+
+// Üç ve daha çok haneli adetler büyük sayının yanında birbirine değer: alt satıra iner. Yer yoksa yazı hane sayısına göre küçülür (5: on bin ve üstü).
+export const uzunSayi = (degerler: readonly string[]): 3 | 4 | 5 | undefined => { const n = Math.max(0, ...degerler.map((d) => d.replace(/\D/g, '').length)); return n > 4 ? 5 : n > 3 ? 4 : n > 2 ? 3 : undefined; };

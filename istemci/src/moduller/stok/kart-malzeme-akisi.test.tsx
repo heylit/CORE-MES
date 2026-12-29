@@ -28,9 +28,9 @@ const cevap = (x: Partial<Extract<OkutCozCevabi, { tur: 'malzeme' }>> = {}): Oku
   tur: 'malzeme', malzeme: { id: 901, kod: 'HM-1', ad: 'Deneme mil', birim: 'adet' }, parti: { id: 40, etiket: 'LT-000040', uretimEmriId: null },
   yerler: [], refakat: KART, kartSatirlari: [satir({})], anaEylem: 'teslim-et', ...x,
 });
-const kutu = (buradakiIstasyonId: number | null, depoKonumlari: TeslimKutusuCevabi['depoKonumlari'] = []): TeslimKutusuCevabi => ({
+const kutu = (buradakiIstasyonId: number | null, sonAdimYerleri: TeslimKutusuCevabi['sonAdimYerleri'] = []): TeslimKutusuCevabi => ({
   gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: buradakiIstasyonId === null ? [] : [buradakiIstasyonId === 3 ? T1 : F2], hedefIstasyonlar: [T1, F2],
-  depoKonumlari, araAlanlar: [], buradakiIstasyonId, harita: null, zemin: null,
+  depoKonumlari: [], sonAdimYerleri, araAlanlar: [], buradakiIstasyonId, harita: null, zemin: null,
 });
 const cikan = (x: Partial<IstasyonSepetiSatiri>): IstasyonSepetiSatiri => ({
   malzemeId: 901, kod: 'HM-1', ad: 'Deneme mil', partiId: 40, partiEtiketi: 'LT-000040', statuId: null, miktar: '10', yolda: '0', uretimEmriId: 1,
@@ -77,17 +77,17 @@ describe('Kartla malzeme akışı (3162 a)', () => {
     expect(within(screen.getByRole('list', { name: 'Malzeme nerede' })).getByRole('listitem').textContent).toMatch(/tamamı yolda/);
   });
 
-  it('son adım sunucunun sonrakiYok değerinden okunur; depo yeri yalnız depo listesinden, Depoya teslim et', async () => {
+  it('son adım sunucunun sonrakiYok değerinden okunur; yer yalnız son adımın listesinden', async () => {
     const istekler = sunucuKur(OPERATOR, { ...AKIS,
-      'GET /stok/teslim-kutusu': () => json(200, kutu(3, [{ id: 901, kod: 'MD-1', ad: 'Mamul deposu' }, { id: 902, kod: 'SVK', ad: 'Sevk alanı' }])),
+      'GET /stok/teslim-kutusu': () => json(200, kutu(3, [{ konumId: 90, tur: 'sevkiyat', kod: 'ORN-SVK', ad: 'Sevkiyat alanı', yer: 'ORN-B1 L2-M3' }, { konumId: 5, tur: 'raf', kod: 'KABUL', ad: 'Mal kabul alanı', yer: null }])),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'son-adim' })] })),
       'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN, acilanKartlar: [] }),
     });
     ciz(cevap());
     expect(await cumle()).toMatch(/rotanın son adımı bitti/);
-    fireEvent.change(await screen.findByLabelText('Depo yeri'), { target: { value: '902' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Depoya teslim et' }));
-    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kaynak: { istasyonId: 3 }, hedef: { konumId: 902 } }));
+    fireEvent.change(await screen.findByLabelText('Teslim yeri'), { target: { value: 'k:5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Teslim et: Depo rafa koysun' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kaynak: { istasyonId: 3 }, hedef: { konumId: 5 }, birak: true }));
   });
 
   it('sonraki adım fasonsa düğme yok, fason adımı ve parçanın nerede bekleyeceği söylenir (4565, 5031); başka yerden gelen girdi gönderilmez (2920 a)', async () => {
@@ -96,7 +96,7 @@ describe('Kartla malzeme akışı (3162 a)', () => {
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama' } })] })),
     });
     ciz(cevap());
-    await waitFor(async () => expect(await cumle()).toMatch(/Sıradaki: OP 30 Kaplama, fason\. Parçayı istasyonda bırakın; depo alacak\./));
+    await waitFor(async () => expect(await cumle()).toMatch(/Sıradaki: OP 30 Kaplama, fason\. Parçayı istasyonun çıkış alanına bırakın; depo alacak\./));
     expect(within(await blok()).queryByRole('button')).toBeNull();
     cleanup();
     sunucuKur(OPERATOR, { ...AKIS,

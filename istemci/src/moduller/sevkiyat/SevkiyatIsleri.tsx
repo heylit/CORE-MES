@@ -24,7 +24,7 @@ import { HaritaVeAraclar, type PanelSecimi } from './HaritaVeAraclar.tsx';
 import { IsAyrintisi } from './IsAyrintisi.tsx';
 import {
   adayMi, adimAdi, bitti, cipSayisi, cipte, durumRozeti, geciktiMi, guneAlGovdesi, gunAdi, gunNotu, gunu, ilgiliNo, isBasligi, isleriSirala, isTuru, KAYNAK, kilogramMetni, malsizMi, miktarOlcu,
-  noktasiz, paletMetni, parcaAdi, saatAraligi, serbestKapaliNedeni, tasimaAdi, tasimaSecilir, yeriIsaretlenecek, YER_ADI, YON_ADLARI, YON_SIMGESI, type GunCipi,
+  noktasiz, paletMetni, parcaAdi, parcaStatusu, saatAraligi, serbestKapaliNedeni, tasimaAdi, tasimaSecilir, yeriIsaretlenecek, YER_ADI, YON_ADLARI, YON_SIMGESI, type GunCipi,
 } from './isler.ts';
 import { listeRozeti, useEksikListeler } from './kontrol-listesi.ts';
 import { DONEMLER, donemAraligi, uzunTarih, type Donem } from './donem.ts';
@@ -238,8 +238,8 @@ export function SevkiyatIsleri() {
   const tumSutunlar: Sutun<SevkiyatIsi>[] = [
     { anahtar: 'firma', baslik: 'İş', sabit: 'sol', sirala: true, csv: (r) => r.firmaAd ?? isTuru(r), suzgecMetni: (r) => r.firmaAd ?? 'Firma yok',
       hucre: (r) => <span className="tc-si-iki tc-si-sar">{r.firmaAd === null ? <span className="tc-si-soluk">Firma yok</span> : <b>{r.firmaAd}</b>}<small className="tc-si-tur"><Simge ad={YON_SIMGESI[r.yon]} boyut="k" />{isTuru(r)}</small></span> },
-    { anahtar: 'malzeme', baslik: 'Malzeme', kartta: true, sirala: true, csv: (r) => [parcaAdi(r), r.malzemeAd === null ? null : r.aciklama, miktarOlcu(r)].filter(Boolean).join(' · '), suzgecMetni: (r) => [parcaAdi(r), r.malzemeAd === null ? null : r.aciklama].filter(Boolean).join(' · '),
-      hucre: (r) => <span className="tc-si-iki tc-si-sar"><span>{parcaAdi(r)}</span>{miktarOlcu(r) !== null && <small>{miktarOlcu(r)}</small>}{r.satisSatirId != null && r.fazla !== undefined && <FazlaRozeti ozet={r.fazla} hedef={{ satisSatirId: r.satisSatirId }} ad={parcaAdi(r)} />}</span> },
+    { anahtar: 'malzeme', baslik: 'Malzeme', kartta: true, sirala: true, csv: (r) => [parcaAdi(r), parcaStatusu(r), r.malzemeAd === null ? null : r.aciklama, miktarOlcu(r)].filter(Boolean).join(' · '), suzgecMetni: (r) => [parcaAdi(r), r.malzemeAd === null ? null : r.aciklama].filter(Boolean).join(' · '),
+      hucre: (r) => <span className="tc-si-iki tc-si-sar"><span>{parcaAdi(r)}</span>{parcaStatusu(r) !== null && <small>{parcaStatusu(r)}</small>}{miktarOlcu(r) !== null && <small>{miktarOlcu(r)}</small>}{r.satisSatirId != null && r.fazla !== undefined && <FazlaRozeti ozet={r.fazla} hedef={{ satisSatirId: r.satisSatirId }} ad={parcaAdi(r)} />}</span> },
     { anahtar: 'durum', baslik: 'Araç ve durum', kirilmaz: true, sirala: true, kartta: true, csv: (r) => [durumRozeti(r).ad, r.arac?.ad, r.arac?.sofor].filter(Boolean).join(' · '),
       hucre: (r) => {
         const z = durumRozeti(r), e = listeEksigi(r);

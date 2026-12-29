@@ -20,7 +20,7 @@ describe('Malzeme 360: Gidecek (gerçek PostgreSQL)', () => {
     const { isEmriIdleri } = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rota}/emre-kopyala`, { projeId: durum().denemeProjeId, adet, teslim: null });
     return (await vt().tek<{ id: number; no: string }>('SELECT u.id, u.emir_no AS no FROM uretim_emri u JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = u.id WHERE i.id = $1', [isEmriIdleri[0]]))!;
   }
-  const basla = (id: number, gun: string) => vt().sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = $2 WHERE id = $1", [id, `${gun}T09:00:00+03:00`]);
+  const basla = (id: number, gun: string) => vt().sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = $2 WHERE id = $1", [id, `${gun}T00:30:00+03:00`]);
   const bakiye = (malzeme: number, miktar: string) => vt().sorgu(
     "INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) SELECT $1, id, $2, now() FROM stok_konum WHERE kod = 'KABUL'", [malzeme, miktar]);
   const ayir = (malzeme: number, emir: number, miktar: string, statu: number | null = null) => vt().sorgu(

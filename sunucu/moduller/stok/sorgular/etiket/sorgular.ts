@@ -76,17 +76,26 @@ export const kartlarinYoldakileri = async (db: Db, lotIdler: readonly number[]):
       WHERE p.refakat_partisi_id = ANY($1::int[]) AND t.durum = 'yolda' GROUP BY 1`, [[...lotIdler]])).map((x) => [x.lotId, x.teslimId]));
 // 5346: lottan ayrılan hatalıların kayıtları. Hatalı, ayrıldığı lota yazılır; o lot numarası değişerek ya da elle birleşerek kapandıysa
 // parçanın girdisi bugünkü lottadır, bu yüzden birleşerek gelen bütün üst lotlar da okunur. Kararı ve iptali çağıran kayıttan okur: karar
-// lotsuz yazıldıysa hatalı lotu kararsız ve açık kalır, kısmi kararda eski lot kapanır. Kaydına bağlı olmayan eski lotun payı bilinmez, gelmez; kendi stoğu olan hatalı lotun payı üst lotta değildir.
-export const lotlarinHatalilari = (db: Db, lotIdler: readonly number[]): Promise<{ lotId: number; hataliKaydiId: number }[]> =>
-  lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `WITH RECURSIVE z(id, ata) AS (
+// lotsuz yazıldıysa hatalı lotu kararsız ve açık kalır, kısmi kararda eski lot kapanır. Kaydına bağlı olmayan eski lotun payı bilinmez, gelmez.
+// Payı kendine ayrılan hatalı lotun partisi vardır; tükense de payı üst lotta aranmaz.
+const LOTTAN_AYRILAN_HATALILAR = `WITH RECURSIVE z(id, ata) AS (
        SELECT id, id FROM stok_refakat_partisi WHERE id = ANY($1::int[])
-       UNION SELECT z.id, s.ust_refakat_partisi_id FROM z JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = z.ata AND s.tur = 'birlesme')
-     SELECT DISTINCT z.id::int AS "lotId", c.hatali_kaydi_id::int AS "hataliKaydiId" FROM z
-       JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.ata AND s.tur = 'karantina'
-       JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
-      WHERE c.hatali_kaydi_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.refakat_partisi_id = c.id AND b.miktar > 0) ORDER BY 1, 2`, [[...lotIdler]]);
+       UNION SELECT z.id, s.ust_refakat_partisi_id FROM z JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = z.ata AND s.tur = 'birlesme'),
+     hatali AS (
+       SELECT DISTINCT z.id::int AS "lotId", c.id, c.hatali_kaydi_id::int AS "hataliKaydiId", c.lot_no AS "hataliLotNo" FROM z
+         JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.ata AND s.tur = 'karantina'
+         JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
+        WHERE c.hatali_kaydi_id IS NOT NULL)`;
+export const lotlarinHatalilari = (db: Db, lotIdler: readonly number[]): Promise<{ lotId: number; hataliKaydiId: number; hataliLotNo: string }[]> =>
+  lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `${LOTTAN_AYRILAN_HATALILAR} SELECT DISTINCT h."lotId", h."hataliKaydiId", h."hataliLotNo" FROM hatali h
+      WHERE NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = h.id) ORDER BY 1, 2`, [[...lotIdler]]);
+// Hatalısı kendi payıyla karar bekleyen lotlar: kendi stoğu bittiyse nedeni budur.
+export const hatalisiPayiylaDuranLotlar = async (db: Db, lotIdler: readonly number[]): Promise<Set<number>> =>
+  new Set((lotIdler.length === 0 ? [] : await db.sorgu<{ id: number }>(
+    `${LOTTAN_AYRILAN_HATALILAR} SELECT DISTINCT h."lotId" AS id FROM hatali h
+       JOIN stok_parti p ON p.refakat_partisi_id = h.id JOIN stok_bakiye b ON b.parti_id = p.id
+      WHERE b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor'`, [[...lotIdler]])).map((x) => x.id));
 export const lotlarinHataliKayitlari = async (db: Db, lotIdler: readonly number[]): Promise<Map<number, number>> =>
   new Map((lotIdler.length === 0 ? [] : await db.sorgu<{ id: number; kayit: number }>(
     'SELECT id, hatali_kaydi_id::int AS kayit FROM stok_refakat_partisi WHERE id = ANY($1::int[]) AND hatali_kaydi_id IS NOT NULL', [[...lotIdler]])).map((x) => [x.id, x.kayit]));

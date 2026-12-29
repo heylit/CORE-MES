@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
+import { TEK_KATEGORI, kategoriGeldi } from './kategori-test-ortak.ts';
 
 // 4439: Yeni talep formu tek çerçevede tek tablo gibi; kalem seçimi satırın hücresinde, "Adıyla yazın" arama listesinin altında,
 // kalemin ikincil alanları satırın altındaki ayrıntıda.
@@ -29,6 +30,7 @@ function kur(duzenlenen: Talebim | null = null) {
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) { aramalar.push(yol); return json(200, KARTLAR); }
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol.startsWith('/satin-alma-cizim') || yol.startsWith('/cizim')) return json(200, { cizimler: [] });
     if (yol === '/satin-alma-talepleri/hizli-ac') { gonderilen.push(JSON.parse(String(istek?.body))); return json(409, { kod: 'CAKISMA', mesaj: 'ORN reddedildi.' }); }
@@ -76,6 +78,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
     fireEvent.change(within(kalem(1)).getByLabelText('Kalem adı'), { target: { value: 'ORN özel parça' } });
     fireEvent.change(within(kalem(1)).getByLabelText('Birim'), { target: { value: 'adet' } });
     fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '2' } });
+    await kategoriGeldi();
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ malzemeNo: null, ad: 'ORN özel parça', birim: 'adet', miktar: '2' });
@@ -130,9 +133,9 @@ describe('4439 Yeni talep formu tek tablo', () => {
     expect(within(kalem(1)).getByText('Yazdığınız adla gider.')).toBeTruthy();
   });
 
-  it('4848: uygulanacak parçada seçilmeden bırakılan metin talebe eklenmediğini söyler', () => {
+  it('4848: uygulanacak parçada seçilmeden bırakılan metin talebe eklenmediğini söyler', async () => {
     kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
+    fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
     const parca = within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme' });
     fireEvent.change(parca, { target: { value: 'ORN mil' } });
     fireEvent.blur(parca);
@@ -141,8 +144,8 @@ describe('4439 Yeni talep formu tek tablo', () => {
 
   it('5123: hizmette uygulanacak malzeme ayrıntı açılmadan kalem satırında; seçilen gövdeye girer, malzeme talebinde yok', async () => {
     const { container, gonderilen } = kur();
-    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
-    expect(container.querySelector('.tc-kt-baslik')!.textContent).toMatch(/^#Hizmet \*Uygulanacak malzemeMiktar/);
+    fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
+    expect(container.querySelector('.tc-kt-baslik')!.textContent).toMatch(/^#Hizmet koduHizmet adı \*Uygulanacak malzemeMiktar/);
     const parca = within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme' });
     fireEvent.focus(parca);
     fireEvent.click(await screen.findByRole('option', { name: /ORN-MLZ-0007/ }));

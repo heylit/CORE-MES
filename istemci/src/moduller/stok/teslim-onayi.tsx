@@ -11,7 +11,7 @@ import type { KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol, type KalanSatir } from './kontrol.tsx';
 import { onayIpucu, ONCE_MALZEME } from './kutu-okutma-kurallar.ts';
 import { kodCoz, useKutuOkutmasi, useOkutmaSirasi, useSerit, type Serit, type SiraKarari } from './kutu-okutma.tsx';
-import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
+import { hataliAdi, hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { adetGirdisi } from './parca-adedi.ts';
 import { SayiKutusu } from './SayiKutusu.tsx';
 import { teslimAlIsi } from './sepet-satirlari.tsx';
@@ -134,7 +134,7 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
   const satir = (x: KontrolIsi, kilitli: boolean, satirSayisi: number) => {
     const t = teslimler.map((y) => teslimi(y.id)!).find((y) => anahtari(y) === x.anahtar);
     if (!t) return { sayi: null, alt: null };
-    const ad = t.malzemeAd ?? t.no, girdi = girdisi(t);
+    const ad = hataliAdi(t) ?? t.malzemeAd ?? t.no, girdi = girdisi(t);
     const redde = red?.id === t.id ? red : null;
     const kapali = kilitli || redde !== null;
     return {
@@ -192,7 +192,7 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
     if (karar.tur === 'yolda-yok') return { ton: 'hata', metin: `Listeye girmedi. ${karar.ileti ?? 'Bu istasyona yolda böyle bir teslim yok.'}` };
     const kutuda = kontrol.satirlar();
     const yeni = karar.teslimler.filter((t) => !kutuda.some((x) => x.anahtar === anahtari(t)));
-    const ad = [...new Set((yeni.length === 0 ? karar.teslimler : yeni).map((t) => t.malzemeAd ?? t.no))].join(', ');
+    const ad = [...new Set((yeni.length === 0 ? karar.teslimler : yeni).map((t) => hataliAdi(t) ?? t.malzemeAd ?? t.no))].join(', ');
     if (yeni.length === 0) return { ton: 'uyari', metin: `${ad} zaten listede; sayısı değişmedi.` };
     const eklenen = { ...karar, teslimler: yeni }, idler = new Set(yeni.map((t) => t.id));
     // Listeden çıkarılıp yeniden okutulan teslim iki kez durmasın.

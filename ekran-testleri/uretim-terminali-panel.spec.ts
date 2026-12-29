@@ -1,4 +1,4 @@
-import { expect, test, yazi130 } from './ortak.ts';
+import { binenYazilar, expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4870 T3b: genişte sağda açık duran panel İşim'i daraltır, örtmez; yatay telefonda içerik solda, eylemler sağdadır.
@@ -9,12 +9,12 @@ const paket = {
   target: 30, cycle: 30, due: '2026-12-31', priority: 'normal', material: '', note: '', files: [], primary: null, plan: PLAN, samp: [{ id: 'n1', when: 'every', n: 5, who: ['op'], items: [1, 2] }], steps: [],
   tmi: { emirId: 9907, isEmriId: 99700, opNo: 10 }, seq: 1, status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 };
-async function calisan(page: Page, ek: object = {}, state = 'running'): Promise<void> {
+async function calisan(page: Page, ek: object = {}, state = 'running', adet = { good: 4, scrap: 0 }): Promise<void> {
   const id = `ekran-panel-${test.info().testId}-${String(Date.now())}`;
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1, govde: { ...paket, id, ...ek } }] } }));
   await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1,
-    govde: { id, no: paket.no, state, good: state === 'running' ? 4 : 0, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }) : r.fulfill({ json: { surum: 2 } })));
+    govde: { id, no: paket.no, state, good: state === 'running' ? adet.good : 0, scrap: adet.scrap, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }) : r.fulfill({ json: { surum: 2 } })));
   await page.route('**/api/arkon/kayitlar/*/ekle', (r) => r.fulfill({ json: { eklenen: 1 } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
@@ -28,6 +28,32 @@ const gorunmeyen = (page: Page, secici: string) => page.locator(secici).evaluate
   return tam ? [] : [(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40)];
 }));
 const TUSLAR = '.tc-ie-eylemler button, .tc-ie-sayi > b, .tc-ay1-simdi button, .tc-ay1-ritim button';
+
+test.describe('çok haneli adet', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  for (const [iyi, hatali, hedef] of [[100, 10, 300], [1000, 100, 1250], [1200, 120, 5000], [12000, 1150, 45000]] as const) for (const buyuk of [false, true]) test(`hedef ${String(hedef)}: iyi, hatalı, kalan ve toplam birbirine binmez${buyuk ? '; %130 yazıda da' : ''}`, async ({ page, ac }, bilgi) => {
+    if (buyuk) await yazi130(page);
+    await calisan(page, { target: hedef, tmi: { ...paket.tmi, hatali } }, 'running', { good: iyi, scrap: hatali });
+    await ac('/uretim-terminali');
+    await expect(page.locator('.tc-ie-sayi > b')).toHaveText(iyi.toLocaleString('tr-TR'), { timeout: 20_000 });
+    await expect(page.locator('.tc-ie-adetler dd').first()).toHaveText(hatali.toLocaleString('tr-TR'));
+    await expect(page.locator('.tc-ie-adetler')).toContainText((hedef + hatali).toLocaleString('tr-TR'));
+    // "Geri al" çıkınca da yer kalır.
+    await page.locator('.tc-ie-ana button').first().click();
+    await expect(page.locator('.tc-ie-geri')).toBeVisible();
+    const boylar: readonly (readonly [number, number])[] = bilgi.project.name === 'g1280' ? [[1280, 800], [1280, 1000], [1280, 720], [1366, 768], [1366, 700], [1280, 768], [1180, 820], [985, 740], [985, 615]] : [[page.viewportSize()!.width, page.viewportSize()!.height]];
+    for (const [width, height] of boylar) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(500);
+      const ad = `${String(width)}x${String(height)}`;
+      expect.soft(await binenYazilar(page, '.tc-ie-sayac', '.tc-ie-sayi > b, .tc-ie-adetler dt, .tc-ie-adetler dd, .tc-ie-geri > *'), ad).toEqual([]);
+      // Değmemek yetmez: iki sayının arası boşluk olarak görünür.
+      const aralar = await page.locator('.tc-ie-adetler dd').evaluateAll((l) => { const k = l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }); return k.slice(1).map((x, i) => Math.round(x.left - k[i]!.right)); });
+      expect.soft(Math.min(...aralar), `${ad} ara ${aralar.join(' ')}`).toBeGreaterThanOrEqual(12);
+      expect.soft(await gorunmeyen(page, '.tc-ie-sayi > b, .tc-ie-adetler dd, .tc-ie-ana button'), ad).toEqual([]);
+    }
+  });
+});
 
 test.describe('sağdaki panel', () => {
   test.use({ hesap: 'ornek.operator1' });
@@ -85,7 +111,7 @@ test.describe('sağdaki panel', () => {
     await calisan(page, {}, 'queued');
     const madde = (id: number, ad: string) => ({ id, sira: id, ad, aciklama: null, asama: 'on_hazirlik', zorunlu: true, kontrol: null, tamam: false, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null });
     await page.route('**/api/adimli-emirler/9907/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
-    await page.route('**/api/uretim-emirleri/9907', (r) => r.fulfill({ json: { adimlar: [madde(1, 'ORN aparatı bağla'), madde(2, 'ORN ikinci madde')] } }));
+    await page.route('**/api/uretim-emirleri/9907*', (r) => r.fulfill({ json: { adimlar: [madde(1, 'ORN aparatı bağla'), madde(2, 'ORN ikinci madde')] } }));
     await ac('/uretim-terminali');
     const gorev = page.locator('.tc-ie-sol .tc-ay1-gorev');
     await expect(gorev.getByText('ORN aparatı bağla')).toBeVisible({ timeout: 20_000 });

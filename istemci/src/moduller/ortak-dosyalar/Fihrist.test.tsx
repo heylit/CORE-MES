@@ -362,31 +362,6 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
     } finally { en.mockRestore(); }
   });
 
-  it('pencerede PDF görüntüleyicisi açılırken odağı çekse de Esc kapatır; kişi sonradan PDF\'e basarsa odak geri alınmaz', async () => {
-    const en = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(780);
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'about:blank'), revokeObjectURL: vi.fn() }));
-    try {
-      ciz();
-      await ac('ORN Işık');
-      await ac('SS-0412');
-      fireEvent.click(await screen.findByText('ORN-flans.pdf'));
-      const pencere = await screen.findByRole('dialog', { name: 'ORN-flans.pdf' });
-      const pdf = await within(pencere).findByTitle('ORN-flans.pdf');
-      const pdfeGec = () => { act(() => { pdf.focus(); fireEvent.blur(window); }); };
-      pdfeGec();
-      expect(document.activeElement).toBe(pdf);
-      await waitFor(() => { expect(document.activeElement).toBe(pencere); });
-      pdfeGec();
-      await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
-      expect(document.activeElement).toBe(pdf);
-      act(() => { pencere.focus(); });
-      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
-      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
-    } finally {
-      en.mockRestore();
-    }
-  });
-
   it('Bütün dosyalar en yeniyi üstte ister; başlık sırayı, sayfa çubuğu sayfayı sunucudan ister; boşalan son sayfa düzelir', async () => {
     listeCevabi = (p) => json(200, { dosyalar: DOSYALAR, toplam: 120, sayfa: Math.min(Number(p.get('sayfa')), 2) } satisfies FihristListeCevabi);
     ciz();

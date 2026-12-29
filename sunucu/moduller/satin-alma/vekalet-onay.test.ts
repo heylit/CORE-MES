@@ -14,7 +14,7 @@ import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER, SIPARIS_RET_ONEKI } from './kurallar.ts';
 import { onayKarari } from '../../test-ortak.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4421 D4 (4415 a): onay yollarında vekalet. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır (2020-2099).
 const PAROLA = 'dogru-parola-1';
@@ -75,7 +75,7 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
   // Onaydaki talep: açan `acan` (varsayılan talep), karar satın almanın. K1 10 x 10, K2 4 x 5 (120 TL).
   async function onayda(acan = 'talep'): Promise<{ t: Talep; k1: string; k2: string; a: string }> {
     const g = {
-      id: randomUUID(), baslik: 'ORN vekalet talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN vekalet talebi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -102,6 +102,7 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_vekalet');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });

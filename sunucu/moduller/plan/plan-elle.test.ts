@@ -7,7 +7,7 @@ import { gunduzde } from './plan-saat.test.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
-  const { c, vt, istek, tamam, mamulAc, yeniAdim, govdeye, ayrinti, taslakAc, kaydet, komut, yururlugeAlinmisRota, isEmirleriAc, planOku, yer, tg, taslaktaOner, isEmriKomutu, tamGunMerkezi, durum } = planTestOrtami();
+  const { ortamAl, c, vt, istek, tamam, mamulAc, yeniAdim, govdeye, ayrinti, taslakAc, kaydet, komut, yururlugeAlinmisRota, isEmirleriAc, planOku, yer, tg, taslaktaOner, isEmriKomutu, tamGunMerkezi, durum } = planTestOrtami();
   // PL-ONAY: canlıya yalnız onaydaki taslak alınır; sahibi (varsayılan planlamacı) gönderir, onaydaki sürüm döner. Zaten onaydaysa yeniden
   // gönderilmez.
   const gonder = async (id: number, surum: number, sahip = c.planlama) => {
@@ -155,6 +155,18 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
     await assert.rejects(parcaEkle(0), /plan_yerlesim_parcasi_adet/);
     await parcaEkle(1);
     await vt().tx((db) => db.sorgu('DELETE FROM plan_yerlesim_parcasi WHERE is_emri_id = $1 AND parca_no = 3', [op10]));
+
+    // 5445: canlıya alınan plan payı makineden alınca oradaki duruş biter.
+    const durus = (await ortamAl().sahip.tek<{ id: number }>(`INSERT INTO uretim_emirleri_pay_durusu (uretim_emri_id, is_emri_id, istasyon_id, makine_id, durus_nedeni_id, kisi_id, baslangic)
+      SELECT i.uretim_emri_id, i.id, $2, $3, (SELECT min(id) FROM durus_nedeni), (SELECT min(id) FROM kisi), now() FROM uretim_emirleri_is_emri i WHERE i.id = $1 RETURNING id`, [op10!, istC, c2]))!.id;
+    const acikMi = async () => (await ortamAl().sahip.tek<{ acik: boolean }>('SELECT bitis IS NULL AS acik FROM uretim_emirleri_pay_durusu WHERE id = $1', [durus]))!.acik;
+    const canliyaAl = async (kuyruklar: unknown[]) => {
+      const t = await planOku((await yaz(kuyruklar)).json<{ taslak: number }>().taslak);
+      await tamam(c.planlama, 'POST', `/plan/senaryolar/${t.taslak!.id}/canliya-al`, { surum: await gonder(t.taslak!.id, t.taslak!.surum), cakismalariKabul: true });
+      return acikMi();
+    };
+    assert.equal(await canliyaAl(bolunmus(3, 7)), true, 'yalnız adet değişti');
+    assert.equal(await canliyaAl([{ kaynak: { tur: 'makine', id: c1 }, baslangic, isler: [isi(op10!)] }]), false, 'bölme kalktı');
   });
 
   // B-2482-13: çalışmadan gelen motor bölmesinin payları parça olarak yazılır ve motorBolmesi taşır; elle bölme sayılmaz.

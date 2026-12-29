@@ -6,7 +6,7 @@ import type { AracaVerGovdesi, GunPlaniCevabi, IsTuru } from '#paylasilan/sozles
 import { aracAcikOlmali } from './arac-bagi.ts';
 import { aracaKoy, aracaVermeEngeli, araDonusleriTemizle, type PlanRotasiGirdisi } from './kurallar.ts';
 import { planaAl } from './plana-al.ts';
-import { aracDondu, aracOnayli, coz, cozucuIsNo, DONMUS_ARAC, ONAYLI_ARAC, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, atlananAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
+import { aracDondu, aracOnayli, aractakiIsler, coz, cozucuIsNo, DONMUS_ARAC, ONAYLI_ARAC, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, atlananAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import type { Yazan } from './tum-isler.ts';
 
@@ -27,9 +27,18 @@ export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: Araca
     for (const id of c.isIdleri) secilen.add(id);
     uyarilar = c.uyarilar ?? [];
   }
+  const yerlesemeyen = await isleriYerlestir(db, plan, govde, secilen, kaynak);
+  const cevap = await gunPlani(db, tarih, kaynak);
+  return { ...cevap, yerlesemeyen, ...(uyarilar.length > 0 ? { uyarilar } : {}) };
+}
+// Kilitli planın aracına işleri yerleştirir; secilen, govde.isIdleri ile bu komutta açılan işlerdir. ileriden: aracaVermeEngeli.
+export async function isleriYerlestir(
+  db: Db, plan: sorgu.PlanSatiri, govde: Pick<AracaVerGovdesi, 'isIdleri' | 'aracId' | 'amac'>, secilen: ReadonlySet<number>, kaynak: HaritaKaynagi, ileriden = false,
+): Promise<GunPlaniCevabi['yerlesemeyen']> {
+  const { tarih } = plan;
   // Kimlik sırasıyla kilitlenir: aynı işleri ters sırada isteyen iki komut birbirini kilitlemez.
   for (const id of [...govde.isIdleri].sort((a, b) => a - b)) {
-    const engel = aracaVermeEngeli(await sorgu.isKilitle(db, id), tarih);
+    const engel = aracaVermeEngeli(await sorgu.isKilitle(db, id), tarih, ileriden);
     if (engel !== null) throw cakisma(engel);
   }
   await sorgu.isleriBaskaGundenAl(db, plan.id, govde.isIdleri);
@@ -55,21 +64,22 @@ export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: Araca
   await sorgu.planRotalariniYaz(db, plan.id, tarih, rotalar.filter((r) => r.ogeler.length > 0 || r.kilitli));
   await isDurumlariniPlanaEsitle(db, plan);
   await sorgu.planSurumunuArtir(db, plan.id, govde.amac);
-  const cevap = await gunPlani(db, tarih, kaynak);
-  return { ...cevap, yerlesemeyen: govde.aracId === null ? c?.yerlesemeyen ?? [] : [], ...(uyarilar.length > 0 ? { uyarilar } : {}) };
+  return govde.aracId === null ? c?.yerlesemeyen ?? [] : [];
 }
 
 // Araçlarda duran işlere ve sıralarına dokunmadan seçilenleri en uygun yere koyar. Günün seçilmeyen havuz işleri hesaba girmez.
 // Araç seçildiyse öteki araçlar kapalıdır ve işin sabit aracı kişinin seçimini bozmaz.
-async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: AracaVerGovdesi, kaynak: HaritaKaynagi): Promise<{ rotalar: PlanRotasiGirdisi[]; yerlesemeyen: { isId: number; neden: string }[] } | null> {
+async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Pick<AracaVerGovdesi, 'aracId' | 'amac'>, kaynak: HaritaKaynagi): Promise<{ rotalar: PlanRotasiGirdisi[]; yerlesemeyen: { isId: number; neden: string }[] } | null> {
   const paket = v.fabrika === null ? null : await kaynak();
   if (paket === null) return null;
-  const rotadaki = new Set(v.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));
-  const isler = v.isler.filter((i) => rotadaki.has(i.id) || secilen.has(i.id)).map((i) => (govde.aracId !== null && secilen.has(i.id) ? { ...i, sabitAracId: null } : i));
+  // Teslim edilemeyip dönen iş eski durağında yazılıdır ama araçta değildir; seçilmeden başka araca girmez.
+  const rotadaki = new Set(v.rotalar.flatMap((r) => aractakiIsler(v, r.aracId)));
+  const girer = (i: { id: number }): boolean => rotadaki.has(i.id) || secilen.has(i.id);
+  const isler = v.isler.filter(girer).map((i) => (govde.aracId !== null && secilen.has(i.id) ? { ...i, sabitAracId: null } : i));
   const kilitliler = new Set(v.rotalar.filter((r) => r.kilitli).map((r) => r.aracId));
   const atlanan = govde.aracId === null ? atlananAraclar(v) : { idler: [], nedeni: (neden: string) => neden };
   const kapali = v.araclar.map((a) => a.id).filter((id) => aracOnayli(v, id) || (govde.aracId === null ? kilitliler.has(id) || atlanan.idler.includes(id) : id !== govde.aracId));
-  const [sonuc] = await coz(paket, { ...v, isler }, [govde.amac], 'yerlestir', kapali);
+  const [sonuc] = await coz(paket, { ...v, isler, kapali: [...v.kapali, ...v.isler.filter((i) => !girer(i))] }, [govde.amac], 'yerlestir', kapali);
   if (sonuc === undefined) throw new Error('Rota çözücüsü sonuç vermedi.');
   const cozulen = new Map(sonuc.rotalar.map((r): [number, PlanRotasiGirdisi['ogeler']] => [Number(r.arac), r.duraklar.map((d) => (d.is === null ? { araDonus: true } : { isId: cozucuIsNo(d.is), alis: d.alis }))]));
   const eski = new Map(v.rotalar.map((r) => [r.aracId, r]));

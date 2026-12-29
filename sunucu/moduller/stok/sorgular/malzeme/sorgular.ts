@@ -65,6 +65,10 @@ export const kartStoklari = (db: Db, idler: readonly number[]): Promise<MalzemeS
      (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = m.id) AS "kritikSeviye", t.konumlar AS "konumSayisi",
      ${KONUM_ETIKETLERI('m.id')} AS konumlar, ${TABLO_ALANLARI('m.id')}
    FROM unnest($1::int[]) WITH ORDINALITY AS m(id, sira) CROSS JOIN LATERAL ${KART_TOPLAMI_SQL('m.id')} t ORDER BY m.sira`, [idler]);
+// Uzun listede sayfa başına okunur: konum etiketi ve son hareket istenmez.
+export const kartToplamlari = (db: Db, idler: readonly number[]): Promise<{ malzemeId: number; toplam: string; serbest: string }[]> => db.sorgu(
+  `SELECT m.id AS "malzemeId", t.toplam::text AS toplam, t.serbest::text AS serbest
+   FROM unnest($1::int[]) AS m(id) CROSS JOIN LATERAL ${KART_TOPLAMI_SQL('m.id')} t`, [idler]);
 export const malzemeStoku = async (db: Db, malzemeId: number): Promise<MalzemeStokHam | null> => (await kartStoklari(db, [malzemeId]))[0] ?? null;
 export interface AyarHam {
   kritikSeviye: string | null; varsayilanAmbalajTur: 'kasa' | 'koli' | 'palet' | 'bidon' | 'makara' | null; varsayilanAmbalajOlcu: string | null;
@@ -110,7 +114,7 @@ export const belgeNoVarMi = async (db: Db, tablo: BelgeTablosu, no: string): Pro
 // ---- Mal kabul ------------------------------------------------------------------------------------------------------------------
 // 1246: GKK satırı, giriş hareketi karantinaya karar bekliyor yazılmış satırdır (satın alma, "diğer", müşteri iadesi; fason dönüşü mal kabul girişi değildir).
 // 4731: firmadayken kararı düşen parça kendi lotuyla dönerse karar eski yerinde verilir, GKK satırı olmaz.
-const GKK_SATIRI = `EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id = s.hareket_id AND h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul'
+export const GKK_SATIRI = `EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id = s.hareket_id AND h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul'
   AND h.hedef_kalite_durumu = 'karar_bekliyor'
   AND NOT EXISTS (SELECT 1 FROM stok_hareketi c WHERE c.id = s.fason_cikis_hareket_id AND c.parti_id IS NOT DISTINCT FROM h.parti_id))`;
 export interface GirisKontroluHam {
@@ -129,6 +133,10 @@ export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null):
       AND ($1::int[] IS NOT NULL OR EXISTS (SELECT 1 FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
             WHERE b.parti_id = s.parti_id AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0))
     ORDER BY m.zaman, s.id`, [idler]);
+// 5383: lotların, düzeltilmemiş mal kabul belgelerindeki GKK satırları.
+export const lotlarinGkkSatirlari = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; satirId: number }[]> => db.sorgu(
+  `SELECT s.parti_id AS "partiId", s.id AS "satirId" FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+    WHERE s.parti_id = ANY($1::int[]) AND ${GKK_SATIRI} AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id) ORDER BY s.id`, [[...partiIdler]]);
 // 4890: satın alınıp gelmiş, giriş kontrolünde karar bekleyen miktar, malzeme ve parça revizyonu başına. Lotun bakiyesi bir kez sayılır (aynı lota iki kabul
 // yazılabilir); tür süzgeci satın alınmayan girişi (iade) dışarıda tutar.
 const KABULDE_BEKLER = (turler: string): string => `EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
@@ -199,9 +207,10 @@ export const emirlerinSerbestHareketleri = (db: Db, emirIdler: readonly number[]
    SELECT emir AS "emirId", malzeme AS "malzemeId", COALESCE(sum(miktar) FILTER (WHERE girer), 0) - COALESCE(sum(miktar) FILTER (WHERE cikar), 0) AS net,
           COALESCE(sum(miktar) FILTER (WHERE girer AND giris_kaynagi = 'uretim'), 0) AS uretim, COALESCE(sum(miktar) FILTER (WHERE cikar AND hedef_turu IN ('fason', 'yolda')), 0) AS fasona
      FROM y GROUP BY 1, 2`, [emirIdler, malzemeIdler]);
-export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null }): Promise<number> =>
-  (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
-    [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null]))!.id;
+export type Getiren = Pick<MalKabulHam, 'getiren' | 'getirenAracId' | 'getirenSoforKisiId'>;
+export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null; getiren?: Getiren }): Promise<number> =>
+  (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id, getiren, getiren_arac_id, getiren_sofor_kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id',
+    [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null, b.getiren?.getiren ?? null, b.getiren?.getirenAracId ?? null, b.getiren?.getirenSoforKisiId ?? null]))!.id;
 export const malKabulBul = (db: Db, id: number, kilit = false): Promise<MalKabulHam | null> =>
   db.tek(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = $1${kilit ? ' FOR UPDATE OF m' : ''}`, [id]);
 export const satirinMalKabulu = async (db: Db, satirId: number): Promise<number | null> =>

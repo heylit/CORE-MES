@@ -6,7 +6,7 @@
 import type { Award, PurchaseRequest, RequestItem, SimScenario } from "./tipler.ts";
 import { OPEN } from "./constants.ts";
 import { S, V, saveRequest } from "./store.ts";
-import { basamakFiyati, evaluate, itemCost, miktarSayisi, optimalSplit, supName, payText, type EvalRow, type Evaluation } from "./calc.ts";
+import { kalemCarpani, kalemTermini, teklifTermini, basamakFiyati, evaluate, itemCost, miktarSayisi, optimalSplit, supName, payText, type EvalRow, type Evaluation } from "./calc.ts";
 import { BELIRSIZ_MIKTAR } from "../../../ortak/veri/miktar.ts";
 import { $, $$, addDays, clamp, clone, dayDiff, esc, fmtDate, money, nf0, numIn, parseNum, pct, sum, todayStr, uid, kokIcinde, type FormEl } from "./util.ts";
 import { empty, render } from "./views.ts";
@@ -43,7 +43,7 @@ interface Offer { x: EvalRow; u: number; lead: number | null }
 /** Kalem için fiyat vermiş uygun teklifler: birim net maliyet (TL, iskonto ve vade sonrası) ve termin */
 function offers(ev: Evaluation, it: RequestItem): Offer[] {
   return ev.elig
-    .map((x) => ({ x, u: itemCost(x, it), lead: parseNum(x.q.leadDays) }))
+    .map((x) => ({ x, u: itemCost(x, it), lead: kalemTermini(x.q, it.id) }))
     .filter((o): o is Offer => o.u !== null);
 }
 const cheapest = (os: Offer[]): Offer | undefined => [...os].sort((a, b) => a.u - b.u)[0];
@@ -146,9 +146,9 @@ function kpiOf(r: PurchaseRequest, ev: Evaluation, alloc: Alloc): SimKpi {
     const lines = (r.items ?? []).map((it) => ({ it, qty: alloc[it.id]?.[x.q.id] ?? 0 })).filter((l) => l.qty > 0);
     if (!lines.length) continue;
     // Kademeli fiyat (2975): paylaştırılan miktarın basamağı (ve en az miktarı) geçerlidir, talebin tamamınınki değil.
-    const goods = sum(lines.map((l) => (basamakFiyati(x.q, l.it.id, l.qty)?.line ?? 0) * x.c.unitFactorTRY));
+    const goods = sum(lines.map((l) => (basamakFiyati(x.q, l.it.id, l.qty)?.line ?? 0) * kalemCarpani(x.c, l.it.id)));
     const extras = (x.c.ship + x.c.other) * x.c.rate * x.c.factor; // sipariş başına tam masraf
-    const lead = parseNum(x.q.leadDays);
+    const lead = teklifTermini(x.q, lines.map((l) => l.it.id));
     const late = r.needDate && lead !== null ? Math.max(0, dayDiff(r.needDate, addDays(today, lead))) || null : null;
     groups.push({ x, goods, extras, lead, late, lines });
   }
@@ -230,7 +230,7 @@ export function tabSim(r: PurchaseRequest): string {
     <section class="panel"><div class="panel-h"><h2>Senaryolar</h2><span class="sub">Dağılımları kaydedip yan yana karşılaştırın</span><span class="spacer"></span><button class="btn sm primary" data-act="sim-save">Bu dağılımı senaryo olarak kaydet</button></div><div id="sim-scn"></div></section>
     <section class="panel"><div class="panel-h"><h2>Teslimat birikimi</h2><span class="sub">Mal bedelinin günlere göre ne kadarı elinize geçer${r.needDate ? `; ihtiyaç tarihi ${fmtDate(r.needDate)}` : ""}</span></div><div class="panel-b"><div id="sim-chart" class="chart" data-sa-y="23"></div></div></section>
     <section class="panel"><div class="panel-h"><h2>Miktar dağılımı</h2><span class="sub">Bir tedarikçinin payını artırınca fark en pahalı tedarikçiden düşülür; azaltınca en ucuza verilir.</span></div>
-      <div class="tw"><table class="simt"><thead><tr><th class="rl">Kalem</th>${cols.map((x) => `<th><span class="sn">${esc(supName(x.q))}</span><span class="sub">${parseNum(x.q.leadDays) ?? "?"} gün termin, ${esc(payText(x.q))}${x.c.ship + x.c.other > 0 ? `, +${money((x.c.ship + x.c.other) * x.c.rate, "TRY", 0)} nakliye` : ""}</span></th>`).join("")}</tr></thead><tbody>
+      <div class="tw"><table class="simt"><thead><tr><th class="rl">Kalem</th>${cols.map((x) => `<th><span class="sn">${esc(supName(x.q))}</span><span class="sub">${teklifTermini(x.q) ?? "?"} gün termin, ${esc(payText(x.q))}${x.c.ship + x.c.other > 0 ? `, +${money((x.c.ship + x.c.other) * x.c.rate, "TRY", 0)} nakliye` : ""}</span></th>`).join("")}</tr></thead><tbody>
       ${items.map((it) => `<tr><td class="rl"><b>${esc(it.name)}</b><span class="sub">${numIn(qtyOf(it))} ${esc(it.unit)}</span><span class="sub" data-sneed="${it.id}"></span>${itemBalHTML(ev, st, it)}</td>
         ${cols.map((x) => { const u = itemCost(x, it); if (u === null) return '<td class="off"><span class="faint small">teklif yok</span></td>';
           const v = st.alloc[it.id]?.[x.q.id] ?? 0;
@@ -257,7 +257,7 @@ function current(): { r: PurchaseRequest; ev: Evaluation; st: SimState } | null 
 function birimHTML(x: EvalRow, it: RequestItem, qty: number): string | null {
   const l = basamakFiyati(x.q, it.id, qty);
   if (!l) return null;
-  const u = money(l.unit * x.c.unitFactorTRY);
+  const u = money(l.unit * kalemCarpani(x.c, it.id));
   return l.alinan !== undefined && qty > 0 ? `${u}, en az ${numIn(l.alinan)} ${esc(it.unit)}` : u;
 }
 

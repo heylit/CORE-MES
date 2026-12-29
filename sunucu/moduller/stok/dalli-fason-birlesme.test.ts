@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { statuTasi } from './servis/uretim.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
@@ -94,6 +95,28 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[], []], [[10, 45]]]);
     assert.equal(await gidis(x, 6), 0);
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[[10, 30]], [[20, 12]]], [[10, 15]]]);
+  });
+  test('5444: bir dalın gitmemiş kırmızısı dönüş yerinde dururken ürün yalnız dönen parçalardan çıkar', async () => {
+    await t.karantinaAc();
+    const x = await kurSay(9, 9, { kontrol: 'karantina' });
+    const satir = (await o().sahip.tek<{ p: number | null; h: number; k: number }>(
+      "SELECT parti_id AS p, statu_id AS h, (SELECT id FROM stok_konum WHERE tur = 'karantina' AND aktif ORDER BY id LIMIT 1) AS k FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0", [x.k.ham]))!;
+    await t.tx((db) => statuTasi(db, t.yonetici(), {
+      malzemeId: x.k.ham, partiId: satir.p, kaynakKonumId: x.k.konum, hedefKonumId: satir.k, kaynakStatuId: satir.h, hedefStatuId: satir.h, kaynakKalite: 'serbest', hedefKalite: 'red', miktar: 15000n,
+      aciklama: 'ORN', uretimEmriId: x.k.id }));
+    assert.equal(await gidis(x, 6), 0);
+    await donusYazildi(await urunIle(x), 6);
+    assert.deepEqual([await kaliteler(x.k.ham), await kaliteler(x.k.ikinci), await kaliteler((await urunIle(x)).k.ham)], [{ red: 15 }, { serbest: 6 }, { karar_bekliyor: 6 }]);
+  });
+  test('5432: bir dalın eksiği kırmızı parçadansa da ret dalın iletisidir', async () => {
+    const x = await kurSay();
+    const satir = (await o().sahip.tek<{ p: number | null; h: number }>('SELECT parti_id AS p, statu_id AS h FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0', [x.k.ham]))!;
+    await t.tx((db) => kaliteDegistir(db, t.yonetici(), {
+      malzemeId: x.k.ham, konumId: x.k.konum, partiId: satir.p, statuId: satir.h, kaynak: 'serbest', hedef: 'red', miktar: 15000n, uretimEmriId: x.k.id, aciklama: 'ORN' }));
+    const c = await gidisYaz(x, 9);
+    assert.deepEqual([c.durum, c.govde.ayrinti], [409, { hazirAdet: 6 }]);
+    assert.match(c.govde.mesaj ?? '', /9 adet için her dalın parçası gerekir\. OP 10: stokta 6 adetlik parça var/);
+    assert.equal(await gidis(x, 6), 0);
   });
   test('4985: bitmiş işin artanı aynı istasyonda dururken birleştirmeye yalnız işin kendi parçası gider', async () => {
     const x = await isKur({ adimlar: ROTA, fasonOp: 30, stok: '75' });
@@ -204,6 +227,34 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     await donusYazildi(u, 4);
     await denkMi(x.k, 0, kart);
     await bitti(x);
+  });
+  test('5444: iki dal aynı yarı mamul kartını çıkarır, firmadaki parçanın 3 adedi şartlı; dönüşte her dal kendi parçasını harcar', async () => {
+    const x = await isKur({ adimlar: ROTA, fasonOp: 30 });
+    const kart = await ciktiKarti(x, [10, 20]);
+    await say(x.k.id, 9, 0, 10); await say(x.k.id, 9, 0, 20);
+    await gidis(x, 9);
+    const satir = (await o().sahip.tek<{ p: number | null; k: number }>('SELECT b.parti_id AS p, b.konum_id AS k FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND k.firma_id = $2 AND b.miktar > 0', [kart, x.firma]))!;
+    await t.tx((db) => kaliteDegistir(db, t.yonetici(), {
+      malzemeId: kart, konumId: satir.k, partiId: satir.p, statuId: null, kaynak: 'serbest', hedef: 'sartli', miktar: 3000n, uretimEmriId: x.k.id, aciklama: 'ORN' }));
+    await donusYazildi(await urunIle(x), 9);
+    await denkMi(x.k, 0, kart);
+    await bitti(x);
+  });
+  test('5444: iki dalın aynı kartından firmaya gitmemiş sağlam parça dönüş yerinde durursa kalır; ikinci dal dönenin şartlısını harcar', async () => {
+    const x = await isKur({ adimlar: ROTA, fasonOp: 30 });
+    const kart = await ciktiKarti(x, [10, 20]);
+    await say(x.k.id, 9, 0, 10); await say(x.k.id, 9, 0, 20);
+    await gidis(x, 4);
+    // Gitmeyen 10 parçanın bir istasyondaki 5'i mal kabuldedir.
+    await o().sahip.sorgu("UPDATE stok_bakiye SET konum_id = (SELECT id FROM stok_konum WHERE kod LIKE '%KABUL' ORDER BY id LIMIT 1) WHERE malzeme_id = $1 AND konum_id = $2 AND miktar <> 0", [kart, x.k.konum]);
+    const satir = (await o().sahip.tek<{ p: number | null; k: number }>('SELECT b.parti_id AS p, b.konum_id AS k FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND k.firma_id = $2 AND b.miktar > 0', [kart, x.firma]))!;
+    await t.tx((db) => kaliteDegistir(db, t.yonetici(), {
+      malzemeId: kart, konumId: satir.k, partiId: satir.p, statuId: null, kaynak: 'serbest', hedef: 'sartli', miktar: 3000n, uretimEmriId: x.k.id, aciklama: 'ORN' }));
+    const once = await kaliteler(kart);
+    assert.deepEqual(once, { sartli: 3, serbest: 15 });
+    await donusYazildi(await urunIle(x), 4);
+    assert.deepEqual(await kaliteler(kart), { serbest: 10 });
+    assert.deepEqual(await firmada({ ...x, k: { ...x.k, ham: kart } }), []);
   });
   test('K7: üç dal', async () => {
     const x = await isKur({ adimlar: [...ROTA.slice(0, 2).map((a) => ({ ...a, ayriIstasyon: false })), { op: 25, dal: 'C', oncul: [], ikinci: '0.5' }, { op: 30, oncul: [10, 20, 25] }], fasonOp: 30 });
@@ -483,7 +534,7 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     // İkinci işin parçaları birincinin kartlarına ve istasyonlarına taşınır: iki iş aynı yerde aynı kartla durur.
     const parca = (z: FasonIsi) => o().sahip.sorgu<{ m: number; k: number; s: number }>('SELECT malzeme_id AS m, konum_id AS k, statu_id AS s FROM stok_bakiye WHERE malzeme_id = ANY($1::int[]) AND miktar <> 0 ORDER BY malzeme_id', [[z.k.ham, z.k.ikinci]]);
     const [px, py] = [await parca(x), await parca(y)];
-    await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
     for (const [i, b] of py.entries()) {
       const a = px[i]!;
       const n = i === 0 ? 45 : 18;
@@ -492,7 +543,7 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
       await o().sahip.sorgu('UPDATE stok_hareketi SET malzeme_id = $2, hedef_statu_id = $3, kaynak_konum_id = $4, hedef_konum_id = $4 WHERE malzeme_id = $1', [b.m, a.m, a.s, a.k]);
       await o().sahip.sorgu('UPDATE stok_rezerve SET malzeme_id = $2, statu_id = $3 WHERE malzeme_id = $1', [b.m, a.m, a.s]);
     }
-    await o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+    await o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
     assert.equal(await gidis(x, 9), 0);
     assert.deepEqual([await firmadakiler(x), await toplam(x.k.ham), await toplam(x.k.ikinci)], [[[[10, 45]], [[20, 18]]], 90, 36]);
     // Birincinin eksiği ikincinin parçasından tamamlanmaz.

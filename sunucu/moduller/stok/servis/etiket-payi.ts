@@ -21,14 +21,14 @@ async function yerindeCikanlarla(db: Db, etiketler: readonly AcikEtiketPayi[]): 
   const katildigi = await emirlerinKatildigi(db, emirler);
   const kok = (id: number): number => katildigi.get(id)?.emirId ?? id;
   const anahtar = (x: { konumId: number; malzemeId: number; partiId: number | null; statuId: number | null }) => [x.konumId, x.malzemeId, x.partiId, x.statuId].join(':');
-  const kalan = new Map<number, string>();
+  const kalan = new Map<number, Pick<AcikEtiketPayi, 'acik' | 'bekleyen'>>();
   for (const satir of new Set(aciklar.map(anahtar))) {
     const l = aciklar.filter((e) => anahtar(e) === satir).sort((a, b) => a.etiketId - b.etiketId)
       .map((e) => ({ etiketId: e.etiketId, emirId: kok(e.uretimEmriId), an: e.an, acik: binde(e.acik) }));
-    const c = hareketler.filter((x) => anahtar(x) === satir).map((x) => ({ emirId: x.emirId === null ? null : kok(x.emirId), an: x.an, miktar: binde(x.miktar), karsi: x.karsi, donus: x.donus }));
-    for (const e of yerindeCikanlariDus(l, c)) kalan.set(e.etiketId, bindenMetin(e.acik));
+    const c = hareketler.filter((x) => anahtar(x) === satir).map((x) => ({ emirId: x.emirId === null ? null : kok(x.emirId), an: x.an, miktar: binde(x.miktar), karsi: x.karsi, donus: x.donus, kararaCikti: x.kararaCikti }));
+    for (const e of yerindeCikanlariDus(l, c)) kalan.set(e.etiketId, { acik: bindenMetin(e.acik), ...(e.bekleyen > 0n ? { bekleyen: bindenMetin(e.bekleyen) } : {}) });
   }
-  return etiketler.map((e) => ({ ...e, acik: kalan.get(e.etiketId) ?? e.acik }));
+  return etiketler.map((e) => ({ ...e, ...kalan.get(e.etiketId) }));
 }
 
 export const satirinAcikEtiketleri = async (db: Db, a: sorgular.UretimEtiketiAnahtari, kollar: readonly number[]): Promise<AcikEtiketPayi[]> =>

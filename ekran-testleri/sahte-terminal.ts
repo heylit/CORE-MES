@@ -48,12 +48,13 @@ export async function sahteTerminal(page: Page, ek: object = {}, hal: SahteHal =
     return r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } });
   });
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
+  await page.route('**/api/stok/hatali-parcalar/teslim-bekleyenler*', (r) => r.fulfill({ json: { hataliParcalar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route(`**/api/adimli-emirler/${String(EMIR)}/adim-durumu/terminal`, (r) => r.fulfill({ json: { emirId: EMIR, adimlar: [] } }));
   await page.route(`**/api/adimli-emirler/${String(EMIR)}/hazirlik`, (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route(`**/api/adimli-emirler/${String(EMIR)}/is-emirleri/*/giren-siniri`, (r) => r.fulfill({ json: { giren: null, sayilan: 0, kesin: false } }));
-  await page.route(`**/api/uretim-emirleri/${String(EMIR)}`, (r) => r.fulfill({ json: { adimlar: maddeler } }));
-  for (const n of digerleri.keys()) await page.route(new RegExp(`/api/(adimli-emirler|uretim-emirleri)/${String(EMIR + n + 1)}(/hazirlik)?$`), (r) => r.fulfill({ json: { adimlar: [], maddeler: [], muafiyetler: [], isEmirleri: [] } }));
+  await page.route(`**/api/uretim-emirleri/${String(EMIR)}*`, (r) => r.fulfill({ json: { adimlar: maddeler } }));
+  for (const n of digerleri.keys()) await page.route(new RegExp(`/api/(adimli-emirler|uretim-emirleri)/${String(EMIR + n + 1)}(/hazirlik)?(\\?.*)?$`), (r) => r.fulfill({ json: { adimlar: [], maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route(/\/api\/stok\/(teslim-kutusu|teslimler)/, (r) => {
     const yol = new URL(r.request().url()).pathname.replace('/api/stok/', '');
     if (r.request().method() === 'GET') {

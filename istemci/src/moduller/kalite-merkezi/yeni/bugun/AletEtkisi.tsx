@@ -12,8 +12,8 @@ import { olculenMetni, olculenTonu } from './olcum-kurallari.ts';
 export const ALET_ETKILERI_ANAHTARI = ['kalite-merkezi', 'alet-etkileri'] as const;
 const YOKLAMA_MS = 15_000;
 
-export const useAletEtkileri = () => useQuery({
-  queryKey: ALET_ETKILERI_ANAHTARI, queryFn: () => api.get<KmAletEtkileriCevabi>('/kalite-merkezi/alet-etkileri'), refetchInterval: YOKLAMA_MS,
+export const useAletEtkileri = (aralik = YOKLAMA_MS) => useQuery({
+  queryKey: ALET_ETKILERI_ANAHTARI, queryFn: () => api.get<KmAletEtkileriCevabi>('/kalite-merkezi/alet-etkileri'), refetchInterval: aralik,
 });
 
 export const aletMetni = (e: Pick<KmAletEtkisi, 'aletNo' | 'aletTuru'>): string => `${e.aletTuru} ${e.aletNo}`.trim();

@@ -3,6 +3,7 @@ import type { CalismaDurumu, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim
 import { durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { emirlerinHazirliklari } from './hazirlik.ts';
 import { hazirlikMaddeTanimlari } from './hazirlik-maddeleri.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { fasonOzeti } from './is-emri-servis.ts';
 import { adimOnculleri, adimTuketimi, baslatilabilirAdimlar, calismaDurumu, fasonMu, grupla } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -35,10 +36,12 @@ export interface TakipAdimOkumasi {
 export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, TakipAdimOkumasi[]>> {
   const idler = [...new Set(emirIdleri)];
   if (idler.length === 0) return new Map();
-  const satirlar = (await s.adimDurumlariGetir(db, idler)).filter((a) => a.durum !== 'iptal');
+  const satirlar = (await gorunenIsEmirleri(db, await s.adimDurumlariGetir(db, idler), (a) => a.emirId)).filter((a) => a.durum !== 'iptal');
   const hareketler = grupla(await s.fasonHareketleriGetir(db, satirlar.filter(fasonMu).map((a) => a.id)), (h) => h.isEmriId);
   const bekletmeler = new Map((await emirBeklemeleri(db, idler)).map((b) => [b.uretimEmriId, b.ad]));
-  const durusNedeni = new Map((await s.sonOlaylariGetir(db, idler)).flatMap((o) => (o.olay === 'durdur' && o.durusNedeniId !== null ? [[o.emirId, o.durusNedeniId] as const] : [])));
+  // Neden adımın kendi duruşundandır: aynı emrin iki adımı birlikte açıkken biri durabilir ya da ikisi farklı nedenle durabilir.
+  const duranlar = satirlar.filter((a) => a.durum === 'calisiyor' && calismaDurumu(a.sonOlay) === 'durdu').map((a) => a.id);
+  const durusNedeni = new Map((await s.adimDurusNedenleri(db, duranlar)).map((d) => [d.isEmriId, d.durusNedeniId]));
   const nedenler = new Map(durusNedeni.size === 0 ? [] : (await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n]));
   const hazirlikDuruslari = await hazirligiDuranAdimlar(db, satirlar.filter((a) => a.durum === 'bekliyor').map((a) => a.id));
   const simdi = Date.parse(await s.anAl(db));
@@ -50,7 +53,7 @@ export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Prom
       const fason = fasonMu(a);
       const f = fason ? fasonOzeti(hareketler.get(a.id) ?? []) : null;
       const calisma = a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null;
-      const neden = calisma === 'durdu' ? nedenler.get(durusNedeni.get(emirId) ?? 0) : undefined;
+      const neden = calisma === 'durdu' ? nedenler.get(durusNedeni.get(a.id) ?? 0) : undefined;
       return {
         isEmriId: a.id, emirId, sira: a.sira, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId, makineId: a.makineId, fason,
         durum: a.durum as TakipAdimOkumasi['durum'], calisma,

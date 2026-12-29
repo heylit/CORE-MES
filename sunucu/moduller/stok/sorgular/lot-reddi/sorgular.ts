@@ -1,9 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
+import { LOT_REDDI, LOT_REDDI_KALKTI } from '../../red-paylari-kurallar.ts';
 import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
-// Kalite istasyonunun lot reddi (564 6 a, 4823). Reddin hareketi ve kalkışı açıklamanın bu başlığından tanınır; ikisi de yalnız buradan yazılır.
-export const LOT_REDDI = 'Lot reddi';
-export const LOT_REDDI_KALKTI = 'Lot reddi kalktı';
+export { LOT_REDDI, LOT_REDDI_KALKTI };
 
 // Emirlerin konumdaki serbest parçası, malzeme, parti ve statü başına (en eski giriş önce). Emrin partisindeki parça bakiyenin kendisidir;
 // emirsiz partidekini (satın alma lotu ya da partisiz) emrin hareketleri ve yoldaki teslimi verir. İkisi de satırın yoldaki teslimlerden kalanını

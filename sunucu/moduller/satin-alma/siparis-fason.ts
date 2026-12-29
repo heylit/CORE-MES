@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import type { AcilisCevabi, SiparisFasonu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { acikFasonAdimlari, fasondaAdet, fasonGidisFazlalari, fasonHareketleriGetir, fasonOzeti, fasonYoluOku, isEmriOzetleri, type FasonHareketiSatiri } from '../uretim-emirleri/disari.ts';
+import { acikFasonAdimlari, fasondaAdet, fasonGidisFazlalari, fasonHareketleriGetir, fasonOzeti, fasonParcaHalleri, fasonYoluOku, isEmriOzetleri, type FasonHareketiSatiri } from '../uretim-emirleri/disari.ts';
 import { fasonSeferleri } from './kurallar.ts';
 import { fasonSiparisAdimlariOku, type FasonSiparisAdimi } from './sorgular.ts';
 
@@ -44,6 +45,14 @@ async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Promise<Adi
       return [id, { hareketler: h, cikislar: c, acik: acikMi, giden, donen, hurda, depoda, firmada: acikMi ? kalan : 0, donmeyen: acikMi ? 0 : kalan }];
     })),
   };
+}
+
+// 5455: hizmete giden parçanın statüsü ve durumu; gidişi yazılıp depodan çıkmamış adet firmada sayılmaz.
+export async function hizmetParcaHalleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, FasonParcaHali>> {
+  const emirler = [...new Set([...(await isEmriOzetleri(db, isEmriIdleri)).values()].map((o) => o.uretimEmriId))];
+  const depoda = new Map<number, number>();
+  for (const c of cikisCozucu === null || emirler.length === 0 ? [] : await cikisCozucu(db, emirler)) depoda.set(c.isEmriId, (depoda.get(c.isEmriId) ?? 0) + c.depoda);
+  return fasonParcaHalleri(db, isEmriIdleri, depoda);
 }
 
 const siparisAnahtari = (a: Pick<FasonSiparisAdimi, 'talepId' | 'teklifId'>): string => `${a.talepId}:${a.teklifId}`;

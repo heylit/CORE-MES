@@ -1,4 +1,4 @@
-import { evaluate, itemCost, payText, supplierStats, terminTarihi, validity, vsLast, type EvalRow } from './calc.ts';
+import { kalemVadeleri, teklifTermini, evaluate, itemCost, payText, supplierStats, terminTarihi, validity, vsLast, type EvalRow } from './calc.ts';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 import { fmtDate, isNum, money, parseNum } from './util.ts';
 import { teklifFirmasi } from './teklif-listesi.ts';
@@ -47,12 +47,12 @@ const TANIMLAR: readonly Tanim[] = [
     } },
   { anahtar: 'odeme', ad: 'Vade', aciklama: 'vade ve avans', fiyat: false, yon: 'cok',
     // Uzun vade ve az avans alıcı lehinedir: avanssız vade günü kadar puan, avans oranı kadar eksi.
-    hucre: (x) => ({ metin: payText(x.q), deger: (parseNum(x.q.payDays) ?? 0) * (1 - Math.min(100, parseNum(x.q.advancePct) ?? 0) / 100), enIyi: false }) },
+    hucre: (x) => ({ metin: payText(x.q), deger: (kalemVadeleri(x.q).at(-1) ?? 0) * (1 - Math.min(100, parseNum(x.q.advancePct) ?? 0) / 100), enIyi: false }) },
   // 4451: teslim süresi ve tarihi ayrı satırdır; tarih bugün sipariş verilirse süreden çıkar, en iyi işareti süre satırındadır.
   { anahtar: 'termin', ad: 'Teslim süresi', fiyat: false, yon: 'az',
-    hucre: (x) => { const g = parseNum(x.q.leadDays); return { metin: isNum(g) ? `${String(g)} gün` : '–', deger: isNum(g) ? g : null, enIyi: false }; } },
+    hucre: (x) => { const g = teklifTermini(x.q); return { metin: isNum(g) ? `${String(g)} gün` : '–', deger: isNum(g) ? g : null, enIyi: false }; } },
   { anahtar: 'teslim-tarihi', ad: 'Teslim tarihi', aciklama: 'bugün sipariş verilirse', fiyat: false,
-    hucre: (x, _r, bugun) => { const g = parseNum(x.q.leadDays); const t = isNum(g) ? terminTarihi(bugun, g) : ''; return { metin: t ? fmtDate(t) : '–', enIyi: false }; } },
+    hucre: (x, _r, bugun) => { const g = teklifTermini(x.q); const t = isNum(g) ? terminTarihi(bugun, g) : ''; return { metin: t ? fmtDate(t) : '–', enIyi: false }; } },
   { anahtar: 'teslim-sekli', ad: 'Teslim şekli', fiyat: false, hucre: (x) => ({ metin: x.q.deliveryTerm?.trim() || '–', enIyi: false }) },
   { anahtar: 'garanti', ad: 'Garanti', fiyat: false, yon: 'cok',
     hucre: (x) => { const g = parseNum(x.q.warrantyMonths); return { metin: isNum(g) && g > 0 ? `${String(g)} ay` : '–', deger: isNum(g) && g > 0 ? g : null, enIyi: false }; } },
@@ -67,13 +67,14 @@ const TANIMLAR: readonly Tanim[] = [
   { anahtar: 'not', ad: 'Not', fiyat: false, hucre: (x) => ({ metin: x.q.note?.trim() || '–', enIyi: false }) },
 ];
 
-/** Satırlar tanım sırasıyla; fiyat görmeyende tutar satırları yoktur. Teklifi olmayan tedarikçinin hücresi null. */
-export function teklifSartlari(r: PurchaseRequest, firmaIdleri: readonly string[], fiyatGorur: boolean, bugun: string): SartSatiri[] {
+const firmaninTeklifi = (r: PurchaseRequest) => (firmaId: string): Quote | null => (r.quotes ?? []).find((q) => q.source !== 'siparis' && teklifFirmasi(q) === firmaId) ?? null;
+/** Satırlar tanım sırasıyla; fiyat görmeyende tutar satırları yoktur. Teklifi olmayan tedarikçinin hücresi null. Aynı firmanın iki teklifi
+ *  iki sütunsa `teklifi`, sütun anahtarından teklifi bulur. */
+export function teklifSartlari(r: PurchaseRequest, firmaIdleri: readonly string[], fiyatGorur: boolean, bugun: string, teklifi: (anahtar: string) => Quote | null = firmaninTeklifi(r)): SartSatiri[] {
   const ev = evaluate(r);
-  const teklifler = (r.quotes ?? []).filter((q: Quote) => q.source !== 'siparis');
   const satirlar: Record<string, EvalRow | null> = {};
   for (const f of firmaIdleri) {
-    const q = teklifler.find((x) => teklifFirmasi(x) === f);
+    const q = teklifi(f);
     satirlar[f] = q ? ev.all.find((x) => x.q.id === q.id) ?? null : null;
   }
   return TANIMLAR.filter((t) => fiyatGorur || !t.fiyat).map((t) => {

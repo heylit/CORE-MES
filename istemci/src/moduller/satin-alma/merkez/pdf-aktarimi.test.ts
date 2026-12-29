@@ -3,9 +3,9 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { PdfEkraniBaglami } from '../pdf-teklif/ekran.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, digerAyrintilariAc, dugmesi, ekranliBagla, etiketli, girisDugmesi, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, acikPencere, alan, bas, dugmesi, ekranliBagla, firmaIslemi, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 
-// 3404: PDF ekranı burada açılmaz; teklif tablosunun aktarımı ve kayıtta PDF'in teklife eklenmesi ölçülür.
+// 3404: PDF ekranı burada açılmaz; okunanın aktarımı ve kayıtta PDF'in teklife eklenmesi ölçülür.
 const acilan: PdfEkraniBaglami[] = [];
 vi.mock('../pdf-teklif/ekran.ts', () => ({ pdfOkuAc: (b: PdfEkraniBaglami) => { acilan.push(b); } }));
 
@@ -29,14 +29,15 @@ const acilis: AcilisCevabi = {
 
 afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; acilan.length = 0; });
 
-describe('3404: PDF tekliften teklif tablosunun girişine (4442)', () => {
-  it('aktarım tabloya taslak yazar, sunucuya gitmez; kayıttan sonra PDF teklife eklenir', async () => {
+describe('3404: PDF tekliften koşullar penceresine', () => {
+  it('aktarım pencereye taslak yazar, sunucuya gitmez; kayıttan sonra PDF teklife eklenir', async () => {
     const istekler: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => {
       istekler.push(`${i?.method ?? 'GET'} ${adres}`);
       // Talep kaydı yavaş döner: PDF eki ancak kayıt bittikten sonra gönderilmeli (teklif sunucuda yoksa bağ 404 olur).
       if (i?.method === 'POST' && !adres.includes('ek-bagla')) { await new Promise((bitti) => { setTimeout(bitti, 40); }); istekler.push(`BITTI ${adres}`); }
-      return new Response(JSON.stringify(acilis), { status: 200, headers: { 'content-type': 'application/json' } });
+      const yazilan = i?.method === 'POST' && /\/kaydet$/.test(adres) ? { ...talep, ...(JSON.parse(String(i.body)) as object), surum: 2 } : acilis;
+      return new Response(JSON.stringify(yazilan), { status: 200, headers: { 'content-type': 'application/json' } });
     }));
     Element.prototype.scrollIntoView = () => {};
     window.scrollTo = () => {};
@@ -48,11 +49,8 @@ describe('3404: PDF tekliften teklif tablosunun girişine (4442)', () => {
     talebiAc(talep.id);
     await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
     sekme(kok, 'quotes')!.click();
-    // 4451: giriş tedarikçinin kendi düğmesiyle açılır; PDF'ten okuma o tedarikçinin sütununa yazar.
-    await vi.waitFor(() => expect(girisDugmesi(kok, 'ORN Kartlı Firma')).not.toBeNull());
-    bas(girisDugmesi(kok, 'ORN Kartlı Firma')!);
-    await vi.waitFor(() => expect(dugmesi(kok, "PDF'ten oku")).not.toBeNull());
-    bas(dugmesi(kok, "PDF'ten oku")!);
+    await vi.waitFor(() => expect(dugmesi(kok, 'ORN Kartlı Firma işlemleri')).not.toBeNull());
+    firmaIslemi(kok, 'ORN Kartlı Firma', 'PDF’ten oku');
     expect(acilan).toHaveLength(1);
     const k1 = talep.kalemler[0]!.id;
     acilan[0]!.aktar({
@@ -61,14 +59,16 @@ describe('3404: PDF tekliften teklif tablosunun girişine (4442)', () => {
     });
     const once = istekler.length;
     expect(acilan[0]!.firmalar.map((f) => f.id)).toEqual(['41']);
-    await vi.waitFor(() => expect(etiketli(kok, 'ORN kalem 1: ORN Kartlı Firma birim fiyat')!.value).toMatch(/^4,85/));
-    digerAyrintilariAc(kok);
-    await vi.waitFor(() => expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye fiyata dahil')).not.toBeNull());
-    expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye fiyata dahil')!.checked).toBe(false);
-    expect(etiketli(kok, 'ORN Kartlı Firma: Nakliye bedeli')!.value).toMatch(/^45/);
-    expect(etiketli(kok, 'ORN Kartlı Firma: Para birimi')!.value).toBe('EUR');
+    // Okunan değerler koşullar penceresinde kişinin kontrolüne gelir; kaydedilene kadar sunucuya gitmez.
+    await vi.waitFor(() => expect(alan(acikPencere()!, 'ORN kalem 1')?.value).toMatch(/^4,85/));
+    const p = acikPencere()!;
+    expect(p.textContent).toContain('PDF’ten okunan değerler');
+    expect(alan(p, 'Nakliye fiyata dahil')!.checked).toBe(false);
+    expect(alan(p, 'Nakliye (EUR)')!.value).toMatch(/^45/);
+    expect(alan(p, 'Para birimi')!.value).toBe('EUR');
+    expect([alan(p, 'Termin (gün)')!.value, alan(p, 'Vade (gün)')!.value, alan(p, 'ORN kalem 2')!.value]).toEqual(['28', '60', '']);
     expect(istekler.slice(once).filter((y) => !y.startsWith('GET'))).toEqual([]);
-    bas(dugmesi(kok, 'Teklifi kaydet')!);
+    bas(dugmesi(p, 'Kaydet')!);
     await vi.waitFor(() => expect(istekler.some((y) => /^POST .*\/teklifler\/[^/]+\/ek-bagla$/.test(y))).toBe(true));
     const kayitBitti = istekler.findIndex((y) => y.startsWith('BITTI') && y.includes('/satin-alma-talepleri/'));
     const ek = istekler.findIndex((y) => y.includes('ek-bagla'));

@@ -9,7 +9,7 @@ import type { SayfaTanimi } from '#paylasilan/sayfa-tanimi.ts';
 import { useSorarakCik } from '../rota/ayrilma-uyarisi.tsx';
 import type { CerceveSayaclari } from '../rota/cerceve-iletisi.ts';
 import { CerceveSayacBaglami, type CerceveSayacYazici } from '../rota/cerceve-sayaclari.ts';
-import { IKINCI_MENU_TANIMLARI, acikIkinciMenu, menuMaddeleri, type IkinciMenu as IkinciMenuTanimi } from '../rota/ikinci-menu.ts';
+import { kapaliMaddeleriSuz, IKINCI_MENU_TANIMLARI, acikIkinciMenu, menuMaddeleri, type IkinciMenu as IkinciMenuTanimi } from '../rota/ikinci-menu.ts';
 import { gecmisiSil, sonYerler, useGezinmeGecmisi } from '../rota/gezinme-gecmisi.ts';
 import { gorunenHizliIsler, type HizliIs } from '../rota/hizli-isler.ts';
 import { IS_AKISLARI, gorunenAkislar, type GorunenAkis, type IsAkisi } from '../rota/is-akislari.ts';
@@ -130,17 +130,6 @@ const SERITSIZ: readonly UstSerit[] = [];
 const OLAYSIZ: readonly HizliIs[] = [];
 const GENEL_KOMUTSUZ: readonly Komut[] = [];
 const SAYFA_KOMUTSUZ: readonly SayfaKomutu[] = [];
-
-// Kapalı maddeler düşer; maddesi kalmayan grup da düşer (menünün kendisi sayfayla birlikte kalkar).
-function kapaliMaddeleriSuz(menuler: readonly IkinciMenuTanimi[], kapali: readonly string[]): readonly IkinciMenuTanimi[] {
-  if (kapali.length === 0) return menuler;
-  return menuler.map((m) => ({
-    ...m,
-    gruplar: m.gruplar
-      .map((g) => ({ ...g, maddeler: g.maddeler.filter((md) => !yolKapaliMi(md.yol, kapali)) }))
-      .filter((g) => g.maddeler.length > 0),
-  }));
-}
 
 // Logo da ana sayfaya gider ama düğme olduğu anlaşılmıyor; ana sayfa her menüde ilk maddedir.
 // Simgeli şeritte (tablet, daraltılmış menü) grup başlığının adı görünmez; başlık bu simgeyle çizilir, adı ipucudur.

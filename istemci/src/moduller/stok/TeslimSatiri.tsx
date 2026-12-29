@@ -3,7 +3,7 @@ import type { Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { Rozet, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { TESLIM_DURUMU, zamanMetni } from './gorunum.ts';
 import { adetMetni } from './parca-adedi.ts';
-import { KaliteRozeti } from './ortak.tsx';
+import { hataliAdi, KaliteRozeti } from './ortak.tsx';
 import { useAraStok } from './statu.ts';
 import { AraStokRozeti, StatuGosterimi } from './ara-stok.tsx';
 
@@ -26,7 +26,7 @@ export function TeslimSatiri({ t, children, sade = false, gelen = false }: { t: 
     return (
       <li className="tc-stok-is tc-stok-teslim-satir">
         <div>
-          <strong>{t.malzemeAd ?? `Malzeme #${t.malzemeId}`} · {adetMetni(t.miktar, t)}</strong>
+          <strong>{hataliAdi(t) ?? t.malzemeAd ?? `Malzeme #${t.malzemeId}`} · {adetMetni(t.miktar, t)}</strong>
           <span>{ucMetni(t.kaynak)} → {ucMetni(t.hedef)} · <StatuGosterimi statuId={t.statuId} /> <KaliteRozeti durum={t.kaliteDurumu} /></span>
           <span className="tc-stok-mono">{t.no} · {t.gonderenAd ?? '—'} · {zamanMetni(t.gonderim)}</span>
           {t.aliciAd && <span>Alıcı: {t.aliciAd}</span>}
@@ -39,7 +39,7 @@ export function TeslimSatiri({ t, children, sade = false, gelen = false }: { t: 
       </li>
     );
   }
-  const ad = t.malzemeAd ?? `Malzeme #${t.malzemeId}`;
+  const ad = hataliAdi(t) ?? t.malzemeAd ?? `Malzeme #${t.malzemeId}`;
   // 4489: kartta tek ana bilgi (ne, kac, nereye, durum) ve tek eylem; geri kalani Ayrinti altinda.
   const ayrinti = (
     <>

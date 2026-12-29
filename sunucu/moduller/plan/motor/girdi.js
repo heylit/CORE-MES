@@ -1260,6 +1260,12 @@ function stKur(S, ek = [], gevset = true) {
     if (kalan != null) D.opAdet = Object.assign({}, D.opAdet, { [id]: kalan });
   }
   hedefsizAyarsiz(st);
+  /* 5388: plandan çıkarılan emirler (emir -> birlikte çıktığı en üstteki emir) ve onların başlamış adımları (durdurulan dahil; engine.js cikarildiMi) */
+  const disarida = cikarmaOku(S), cikan = D.siparisler.filter(s => disarida(String(s.id)));
+  if (cikan.length) {
+    st.cikarilan = Object.fromEntries(cikan.map(s => [String(s.id), cikarmaAilesi(S, String(s.id), disarida)]));
+    st.cikanKalan = Object.fromEntries(Object.entries(S.gercek || {}).filter(([, a]) => a && a.S != null).map(([id]) => [id.split('~')[0], 1]));
+  }
   /* 3488 c: planlamacının elle bölmesi (çalışmanın elleBol'u: işlem -> [{ adet, m }]); motor derlemede payları ondan kurar (engine elleBolCoz) */
   if (S.elleBol && typeof S.elleBol === 'object' && !Array.isArray(S.elleBol) && Object.keys(S.elleBol).length) st.elleBol = clone(S.elleBol);
   const adimEk = S.w && S.w.adimEk && typeof S.w.adimEk === 'object' ? S.w.adimEk : {};
@@ -1282,6 +1288,7 @@ function stKur(S, ek = [], gevset = true) {
   kaynakKipiUygula(st, gevset ? kaynakKipleri(S, eskiKapali) : null);
   /* 4744: ek adım bir iştir, arıza değil: arıza kısıtı kapalıyken de tezgâhı tutar ve ardılını bekletir. */
   for (const e of S.ekAdimlar || []) {
+    if (cikanEkAdim(st, e)) continue;
     st.down.push({ id: 'ek-' + e.anahtar, m: e.m, from: e.from, to: e.to, neden: 'ek adım' });
     for (const id of e.ardil || []) {
       const b = st.adimBekle && st.adimBekle[id];
@@ -1321,6 +1328,56 @@ function eskiKisiYerleri(st) {
     g.paylar = y;
   }
 }
+/* 5388 (kullanıcı kararı a): planlamacının plandan çıkardığı emir (w.cikarilan: emir -> 'disarida' | 'iceride') kendisi geri koyana kadar
+   dağıtıma girmez. Emrin hâli kendi işaretinden, yoksa en yakın işaretli üst emrinden okunur; üst bağı bölünen partide sunucunun emir
+   kaydından (cikarmaEki.ust), alt emirde siparişin ust'undan, düğümde kimliktendir. Kural sayfayla ve taslak komutlarıyla aynıdır
+   (paylasilan/plan-cikarilan.ts; motor modül ithal edemediği için burada, plandan-cikar.test.ts eşitliği denetler). */
+/** @param {any} S @returns {(id: string) => string | null} */
+function cikarmaUstu(S) {
+  const ust = (S.cikarmaEki && S.cikarmaEki.ust) || {}, sip = new Map(((S.D && S.D.siparisler) || []).map(s => [String(s.id), s]));
+  return id => { if (id.includes('/')) return id.split('/')[0]; const s = sip.get(id); return Object.hasOwn(ust, id) ? String(ust[id]) : s && s.ust != null && s.ust !== '' ? String(s.ust) : id.includes('-Y') ? id.split('-Y')[0] : null; };
+}
+/** @param {any} S @param {(id: string) => string | null} [hazirUst] @returns {(id: string) => boolean} */
+function cikarmaOku(S, hazirUst) {
+  const c = S.w && S.w.cikarilan;
+  if (!c || typeof c !== 'object' || Array.isArray(c) || !Object.keys(c).length) return () => false;
+  const ustu = hazirUst || cikarmaUstu(S);
+  return id => {
+    const gorulen = new Set();
+    for (let x = id; x != null && !gorulen.has(x); x = ustu(x)) { gorulen.add(x); const h = Object.hasOwn(c, x) ? c[x] : null; if (h === 'disarida') return true; if (h === 'iceride') return false; }
+    return false;
+  };
+}
+/** @param {any} S @param {string} id @param {(id: string) => boolean} disarida */
+function cikarmaAilesi(S, id, disarida) {
+  const ustu = cikarmaUstu(S), gorulen = new Set([id]);
+  let kok = id;
+  for (let x = ustu(id); x != null && !gorulen.has(x) && disarida(x); x = ustu(x)) { gorulen.add(x); kok = x; }
+  return kok;
+}
+/* Çıkarma işaretinin okuma eki ve tazelenmesi. Ek saklanmaz (motor-ayari-kurallar.ts), her okumada yeniden kurulur: ust, açık emirlerin üst
+   zinciri; katilan, kolun parçalarını bekleyen üst emir; yerinde, başladığı S.gercek'ten görülmeyen ama yerinde kalan adımlar (kilidi duran
+   biten adım, gönderilmiş fason). Biten, iptal
+   edilen ya da listeden kalkan emrin işareti düşer (yeniden açılırsa işaretsiz başlar); ondan okunan açık alt emirlerin hâli kendilerine yazılır. */
+/** @param {any} S @param {any} b */
+function cikarmaTazele(S, b) {
+  const ust = {}, katilan = {}, yerinde = {}, acik = (S.D.siparisler || []).filter(s => !s.iptal && !b.siparis[s.id]).map(s => String(s.id));
+  for (const id of acik) for (let x = id; b.ust[x] != null && ust[x] == null; x = b.ust[x]) ust[x] = b.ust[x];
+  for (const id of acik) if (b.kol[id] && b.kol[id].sonraUst != null) katilan[id] = b.kol[id].sonraUst;
+  for (const id in S.locks || {}) if (b.adim[id.split('~')[0]]) yerinde[id.split('~')[0]] = 1;
+  for (const id in b.fasonGidis || {}) yerinde[id] = 1;
+  delete S.cikarmaEki;
+  const c = S.w && S.w.cikarilan, once = cikarmaOku({ ...S, cikarmaEki: { ust } }), acikta = new Set(acik);
+  if (Object.keys(ust).length || Object.keys(yerinde).length) S.cikarmaEki = { ust, katilan, yerinde };
+  if (!c || typeof c !== 'object' || !Object.keys(c).some(id => !acikta.has(id))) return;
+  const eski = new Map(acik.map(id => [id, once(id)]));
+  S.w = { ...S.w, cikarilan: Object.fromEntries(Object.entries(c).filter(([id]) => acikta.has(id))) };
+  const ustu = cikarmaUstu(S), derin = id => { let n = 0; for (let x = ust[id]; x != null && n < 100; x = ust[x]) n++; return n; };
+  for (const id of acik.slice().sort((x, y) => derin(x) - derin(y))) if (cikarmaOku(S, ustu)(id) !== eski.get(id)) S.w.cikarilan[id] = eski.get(id) ? 'disarida' : 'iceride';
+  if (!Object.keys(S.w.cikarilan).length) delete S.w.cikarilan;
+}
+/** @param {any} st @param {any} e */
+const cikanEkAdim = (st, e) => !e.suruyor && !!st.cikarilan && Object.hasOwn(st.cikarilan, String(e.sip));
 function ayarciYok(D) {
   return duzenleri(D).every(y => { const v = new Set((y.vardiyalar || []).map(x => x.id)); return !(D.personel || []).some(p => p.ayar && v.has(kisiVardiyasi(y === D ? null : y, p))); });
 }
@@ -1472,7 +1529,11 @@ function ekAdimUygula(S, ekler, calisanlar, opOf, cx, now, eski) {
   const calisan = new Map((Array.isArray(calisanlar) ? calisanlar : []).map(c => [c.anahtar, c]));
   const suren = m => Math.max(now, ...Object.entries(S.gercek || {}).filter(([, a]) => a && String(a.m) === m && a.S != null && a.C == null).map(([id]) => (P[id] ? +P[id].C : now)));
   const bitisi = a => { const e = satirlar.find(x => x.anahtar === a), r = P[opOf[a]]; return e ? e.to : r && isFinite(+r.C) ? +r.C : now; };
-  const koy = (e, from, to) => { if (isFinite(from) && isFinite(to) && to > from) satirlar.push({ anahtar: e.anahtar, m: e.m, sureDk: e.sureDk, from, to, baslik: e.baslik, ardil: (e.ardillar || []).map(a => opOf[a]).filter(Boolean) }); };
+  /* 5388: ek adım emriyle birlikte plandan çıkar; sahada süreni kalır */
+  const isEmri = new Map(Object.entries(opOf).map(([a, id]) => [a.slice(0, a.lastIndexOf('|')), id.slice(0, id.lastIndexOf('.')).split('-Y')[0]]));
+  const sahibi = e => { const komsu = [...(e.ardillar || []), ...(e.onculler || [])].map(a => opOf[a]).find(Boolean), sip = komsu ? komsu.slice(0, komsu.lastIndexOf('.')) : isEmri.get(e.anahtar.slice(0, e.anahtar.lastIndexOf('|')));
+    return { ...(sip ? { sip } : {}), ...(calisan.has(e.anahtar) ? { suruyor: 1 } : {}) }; };
+  const koy = (e, from, to) => { if (isFinite(from) && isFinite(to) && to > from) satirlar.push({ anahtar: e.anahtar, m: e.m, sureDk: e.sureDk, from, to, baslik: e.baslik, ardil: (e.ardillar || []).map(a => opOf[a]).filter(Boolean), ...sahibi(e) }); };
   const sabit = e => {
     const c = calisan.get(e.anahtar), M = cx.M[e.m];
     if (c) { const S0 = tmiSaat(S.D, c.baslangic); return { from: S0 == null ? now : Math.min(S0, now), to: adv(M.sw, now, Math.max(1, +c.kalanVerimliDk || 0) / 60) }; }
@@ -1514,7 +1575,8 @@ function girdiKur(calisma, kayit, kaynak, bugun) {
   karar1650Goc(S);
   const kn = kaynak && kaynak.durum ? kaynak : null;
   /* biten iş motorun girdisinden düşer, sayfanın stOf'u gibi (zz31): sunucunun iş emri durumu, okunamadıysa kayıttaki kopyası */
-  const stBitenle = () => bitenUygula(stTamKur(S), tmiBitenler((kn && kn.durum.emirler) || k, S.D, kn ? kn.durum : k));
+  const bitenler = () => tmiBitenler((kn && kn.durum.emirler) || k, S.D, kn ? kn.durum : k);
+  const stBitenle = (b = bitenler()) => bitenUygula(stTamKur(S), b);
   if (kn) {
     if (kaynakBirlestir(S.D, k, kn, bugun).length) S.dataVer = (+S.dataVer || 0) + 1;
     if (otoArizaGerekli(S, kn.durum.machines) && otoArizaUygula(S, kn.durum.machines, compile(stBitenle()))) S.dataVer = (+S.dataVer || 0) + 1;
@@ -1530,7 +1592,9 @@ function girdiKur(calisma, kayit, kaynak, bugun) {
       if (kn.ek.ekAdimlar.length && ekAdimUygula(S, kn.ek.ekAdimlar, kn.durum.calisanAdimlar, tmiIslemler(sunucuKaydi(k, kn.durum, S.D, bugun), S.D), compile(stBitenle()), tmiSaat(S.D, Date.now()), eski)) S.dataVer = (+S.dataVer || 0) + 1;
     }
   }
-  return { S, st: stBitenle() };
+  const b = bitenler();
+  if (kn && kn.durum.emirler && Array.isArray(kn.durum.emirler.orders)) cikarmaTazele(S, b);
+  return { S, st: stBitenle(b) };
 }
 
 /* 657 a: kayıt yoksa yeni Planlama sayfası boş çalışmayı sunucuya kurdurur. Değerler çerçevenin yeniCalisma'sıyla aynıdır (a-durum.js ve

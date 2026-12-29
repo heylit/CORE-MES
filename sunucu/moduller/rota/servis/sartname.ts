@@ -11,7 +11,7 @@ import { adimliEmirAyrintisi } from '../../uretim-emirleri/disari.ts';
 import type { IsEmriKopyalandiOlayi } from '../../uretim-emirleri/disari.ts';
 import { adimDegerleriDenetle, cozulmusDegerler, ekAdimSartnameIhlali, eksikZorunlular, kapsamUyarMi, sartnameSablonuDenetle, yayinEksigi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
-import { SARTNAME_YOK, adimSabitleri, cevap, fasonAdimMi, komutIcinAl, revizyonuAl, sartnameBaglami, surumAyrintilari, yururlukteSurum } from './ortak.ts';
+import { SARTNAME_YOK, adimSabitleri, cevap, fasonAdimMi, komutIcinAl, operasyonTipleri, revizyonuAl, sartnameBaglami, surumAyrintilari, yururlukteSurum } from './ortak.ts';
 import { gecerliTalimat } from './okuma.ts';
 
 async function sartnameOzetleri(db: Db, satirlar: readonly s.SartnameSatiri[]): Promise<SartnameOzeti[]> {
@@ -29,6 +29,17 @@ export async function sartnameListesi(db: Db): Promise<SartnamelerCevabi> {
     kategoriler: await s.kategoriler(db),
     standartlar: await s.standartlar(db),
     sartnameler: await sartnameOzetleri(db, await s.sartnameleriOku(db, null)),
+  };
+}
+
+// Kalitenin rework önerirken seçebileceği işler: tekrar işleme kategorisinin yürürlükteki şartnameleri ve kullanımdaki operasyonlar.
+// Yetki denetlemez: kaliteci rota okuyamasa da kendi kararının seçeneklerini görür.
+const TEKRAR_KATEGORISI = 'TKR';
+export async function reworkSecenekleri(db: Db): Promise<{ sablonlar: { id: number; ad: string }[]; operasyonlar: { id: number; ad: string }[] }> {
+  const tekrar = (await s.kategoriler(db)).find((k) => k.kod === TEKRAR_KATEGORISI)?.id;
+  return {
+    sablonlar: (await s.sartnameleriOku(db, null)).filter((x) => x.kategoriId === tekrar && x.aktif && x.yururlukteSurumNo !== null).map((x) => ({ id: x.id, ad: `${x.kod} ${x.ad}` })),
+    operasyonlar: (await operasyonTipleri(db)).filter((t) => t.aktif).map((t) => ({ id: t.id, ad: `${t.kisaltma ?? t.kod} ${t.ad}` })),
   };
 }
 

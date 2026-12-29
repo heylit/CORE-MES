@@ -46,24 +46,24 @@ export function Arsiv({ yetki }: EkranOzellikleri) {
   const kartlar = liste.data.kartlar.filter((k) => suzgec === 'hepsi' || izDurumu(k) === suzgec);
   const seciliKart = liste.data.kartlar.find((k) => k.kimlik === secili) ?? null;
   return (
-    <div className="tc-ar" data-acik={seciliKart !== null}>
-      <section className="tc-ar-liste" aria-label="Arşivdeki kartlar">
-        <p className="tc-ar-not">Katalogdan silinen kartlar burada durur. Bağları görünür; bağı olmayan kart kalıcı silinebilir ya da kataloğa geri getirilebilir.</p>
-        <div className="tc-ar-suzgec" role="group" aria-label="Süzgeç">
+    <div className="tc-kart-arsivi" data-acik={seciliKart !== null}>
+      <section className="tc-kart-arsivi-liste" aria-label="Arşivdeki kartlar">
+        <p className="tc-kart-arsivi-not">Katalogdan silinen kartlar burada durur. Bağları görünür; bağı olmayan kart kalıcı silinebilir ya da kataloğa geri getirilebilir.</p>
+        <div className="tc-kart-arsivi-suzgec" role="group" aria-label="Süzgeç">
           {SUZGECLER.map((s) => (
             <Dugme key={s.anahtar} tur={suzgec === s.anahtar ? 'birincil' : 'ikincil'} aria-pressed={suzgec === s.anahtar} onClick={() => suzgecYaz(s.anahtar)}>
               {s.ad}
             </Dugme>
           ))}
         </div>
-        <small className="tc-ar-sayac">{kartlar.length} kart</small>
-        {kartlar.length === 0 ? <p className="tc-ar-bos">Bu süzgeçte kart yok.</p> : (
-          <ul className="tc-ar-kartlar">
+        <small className="tc-kart-arsivi-sayac">{kartlar.length} kart</small>
+        {kartlar.length === 0 ? <p className="tc-kart-arsivi-bos">Bu süzgeçte kart yok.</p> : (
+          <ul className="tc-kart-arsivi-kartlar">
             {kartlar.map((k) => (
               <li key={k.kimlik}>
-                <button type="button" className="tc-ar-kart" data-tur={k.tur} aria-current={k.kimlik === secili} onClick={() => seciliYaz(k.kimlik)}>
-                  <span className="tc-ar-kart-metin">
-                    <b className="tc-ar-kod">{k.stokKodu}</b>
+                <button type="button" className="tc-kart-arsivi-kart" data-tur={k.tur} aria-current={k.kimlik === secili} onClick={() => seciliYaz(k.kimlik)}>
+                  <span className="tc-kart-arsivi-kart-metin">
+                    <b className="tc-kart-arsivi-kod">{k.stokKodu}</b>
                     <span>{k.ad ?? 'Adsız kart'} · {turAdi(k.tur)}</span>
                   </span>
                   <IzRozeti kart={k} />
@@ -73,9 +73,9 @@ export function Arsiv({ yetki }: EkranOzellikleri) {
           </ul>
         )}
       </section>
-      <section className="tc-ar-ayrinti" aria-label="Kartın bağları">
+      <section className="tc-kart-arsivi-ayrinti" aria-label="Kartın bağları">
         {seciliKart === null
-          ? <p className="tc-ar-bos">Bağlarını görmek için soldan bir kart seçin.</p>
+          ? <p className="tc-kart-arsivi-bos">Bağlarını görmek için soldan bir kart seçin.</p>
           : <Ayrinti key={seciliKart.kimlik} kimlik={seciliKart.kimlik} onayci={yetki.onayla} kapat={() => seciliYaz(null)} />}
       </section>
     </div>
@@ -101,19 +101,19 @@ function Ayrinti({ kimlik, onayci, kapat }: { kimlik: string; onayci: boolean; k
     onError: (e) => bildir('hata', hataIletisi(e, 'Geri getirilemedi')),
   });
   return (
-    <div className="tc-ar-govde">
-      <Dugme className="tc-ar-don" simge="chev-left" onClick={kapat}>Listeye dön</Dugme>
-      <header className="tc-ar-baslik">
-        <h3 className="tc-ar-kod">{kart.stokKodu}</h3>
+    <div className="tc-kart-arsivi-govde">
+      <Dugme className="tc-kart-arsivi-don" simge="chev-left" onClick={kapat}>Listeye dön</Dugme>
+      <header className="tc-kart-arsivi-baslik">
+        <h3 className="tc-kart-arsivi-kod">{kart.stokKodu}</h3>
         <IzRozeti kart={kart} />
       </header>
-      <dl className="tc-ar-bilgi">
+      <dl className="tc-kart-arsivi-bilgi">
         <div><dt>Ad</dt><dd>{kart.ad ?? 'Adsız kart'}</dd></div>
         <div><dt>Tür</dt><dd>{turAdi(kart.tur)}</dd></div>
         <div><dt>Silen</dt><dd>{kart.silen?.ad ?? 'Bilinmiyor'}</dd></div>
         <div><dt>Silinme</dt><dd>{zamanMetni(kart.silinme)}</dd></div>
       </dl>
-      <p className="tc-ar-ozet" data-durum={kart.logoyaGitti ? 'kesin' : d}>{ozet}</p>
+      <p className="tc-kart-arsivi-ozet" data-durum={kart.logoyaGitti ? 'kesin' : d}>{ozet}</p>
       <IzTablosu baslik="Kesin bağlar (veritabanı)" izler={izler?.filter((i) => i.tur === 'kesin') ?? null} bos="Veritabanında bu karta bağlı kayıt yok." />
       <IzTablosu
         baslik="Olası izler (kayıt içinde kartın kodu geçiyor; kesin değildir)"
@@ -121,11 +121,11 @@ function Ayrinti({ kimlik, onayci, kapat }: { kimlik: string; onayci: boolean; k
         bos="Kayıtların içinde kartın kodu bulunmadı."
       />
       {onayci ? (
-        <div className="tc-ar-eylem">
+        <div className="tc-kart-arsivi-eylem">
           <Dugme tur="birincil" simge="rotate" yukleniyor={geriGetir.isPending} onClick={geri}>Kataloğa geri getir</Dugme>
           <Dugme tur="tehlike" simge="trash" disabled={d !== 'bagsiz' || kart.logoyaGitti} onClick={() => silAcikYaz(true)}>Kalıcı sil</Dugme>
         </div>
-      ) : <p className="tc-ar-not">Geri getirme ve kalıcı silme onay yetkisi isteyen işlemlerdir.</p>}
+      ) : <p className="tc-kart-arsivi-not">Geri getirme ve kalıcı silme onay yetkisi isteyen işlemlerdir.</p>}
       {silAcik && <KaliciSilPenceresi kart={kart} kapat={() => silAcikYaz(false)} silindi={kapat} />}
     </div>
   );
@@ -140,10 +140,10 @@ const IZ_SUTUNLARI: readonly Sutun<Iz>[] = [
 
 function IzTablosu({ baslik, izler, bos }: { baslik: string; izler: readonly Iz[] | null; bos: string }) {
   return (
-    <div className="tc-ar-izler">
+    <div className="tc-kart-arsivi-izler">
       <h4>{baslik}</h4>
       {izler === null
-        ? <p className="tc-ar-bos">Bağ sayımı bağlı değil.</p>
+        ? <p className="tc-kart-arsivi-bos">Bağ sayımı bağlı değil.</p>
         : <Tablo etiket={baslik} sutunlar={IZ_SUTUNLARI} satirlar={izler} satirAnahtari={(i) => `${i.modul}|${i.kayit}`} bosMesaj={bos} />}
     </div>
   );
@@ -176,7 +176,7 @@ function KaliciSilPenceresi({ kart, kapat, silindi }: { kart: ArsivKarti; kapat:
       )}
     >
       <form id="arsiv-kalici-sil" onSubmit={gonder}>
-        <p className="tc-ar-not">Kart veritabanından kalıcı olarak kaldırılır, geri getirilemez. Kartın eski hali değişiklik geçmişinde kalır.</p>
+        <p className="tc-kart-arsivi-not">Kart veritabanından kalıcı olarak kaldırılır, geri getirilemez. Kartın eski hali değişiklik geçmişinde kalır.</p>
         <Girdi etiket="Onaylamak için stok kodunu yazın" value={kod} maxLength={64} autoComplete="off" onChange={(o) => kodYaz(o.target.value)} />
       </form>
     </Pencere>

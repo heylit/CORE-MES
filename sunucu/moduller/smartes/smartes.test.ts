@@ -14,6 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { KAYNAK_BOS } from '../istasyonlar/disari.ts';
 import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
+import { eskiAcikIste } from './eski-acik/sorgular.ts';
 import { smartesEmirDurumlariCevabi, type SmartesGidenIzlemeCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, SURE_PARAMETRELERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
@@ -1038,6 +1039,14 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       sahte.cagrilar.length = 0;
       assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
       assert.equal(sahte.cagrilar.filter((c) => c.metot.startsWith('WorkOrdersCreateUpdate') && c.parametreler['ErpID'] === String(ilk)).length, 0);
+      // 5424: kişinin seçtiği eski iş adlar tutmayınca nedenini yazar; adlar tutunca yeniden seçilince gider.
+      const giden = () => ortam!.sahip.tek<{ durum: string; hata: string | null }>('SELECT durum, son_hata AS hata FROM smartes_giden WHERE is_emri_id = $1', [ilk]);
+      assert.equal((await giden())?.durum, 'gonderildi');
+      await ortam!.sahip.sorgu('INSERT INTO smartes_eski_acik (is_emri_id, istendi) VALUES ($1, now())', [ilk]);
+      await gonderimTuru(vt(), turOrtami());
+      assert.equal((await giden())?.durum, 'hata');
+      assert.ok((await giden())?.hata);
+      await vt().tx((db) => eskiAcikIste(db, [ilk!], new Date(simdi)));
       if (projeAdlari !== undefined) sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = projeAdlari;
       sahte.cagrilar.length = 0;
       assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
@@ -1287,7 +1296,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
 
   test('4531 D1: adımı değiştiren üretim emri olayları gönderim tetiğine bağlı; emir açılınca ve iptal edilince tur 5 sn sonra çalışır', async () => {
     const baglar = uretimEmirleriBaglari().filter((b) => b.ad.endsWith('-> SmartES gönderim tetiği'));
-    assert.deepEqual(baglar.map((b) => b.ad.split(' -> ')[0]), ['adım yeniden açıldı', 'iş emirleri değişti', 'emir açıldı', 'emir iptal', 'emir bitti', 'adım bitti']);
+    assert.deepEqual(baglar.map((b) => b.ad.split(' -> ')[0]), ['adım yeniden açıldı', 'iş emirleri değişti', 'emir açıldı', 'emir iptal', 'emir bitti', 'adım bitti', 'emir bekletmesi değişti']);
     assert.ok(baglar.every((b) => !b.eksik));
     // Bağlar kurulur (test uygulaması kablolamayı kurmaz); dinleyici yalnız işaret koyar.
     for (const b of baglar) b.kur();
@@ -1722,6 +1731,8 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
   });
 
   test('borç 405: istekten sonra sonuç yazılamazsa sonraki tur sonucu isteği yinelemeden yazar; son durum kesintisiz turla aynıdır', async () => {
+    // Önceki testlerin iptal ettiği, sahte serviste olmayan işlerin kapanışı beklemeye girer; sayıları bu turlara karışmaz.
+    await gonderimTuru(vt(), turOrtami());
     const { uretimEmriId, ilk } = await emirKur();
     let kes = false;
     const kesintili = txSarmali((is) => {

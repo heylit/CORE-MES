@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { EmirCevabi, KararSatiri, OlayListeCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import type { EmirCevabi, KararSatiri, OlayListeCevabi, StokEtkisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { acikFormSinavi, baskasiYazarkenKaydet, cakismaSunucusu } from '../../../ortak/veri/cakisma-test-ortak.ts';
@@ -183,6 +183,64 @@ describe('ECO detay', () => {
     expect(await goster(satirlar[3]!)).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Yetkimdeki önerileri onayla (2)' }));
     expect(within(await screen.findByRole('dialog')).getByText(UYARI)).toBeTruthy();
+  });
+
+  const ETKI: StokEtkisi = { birim: 'adet', toplam: '10', ayrilmayan: [{ parca: null, miktar: '10' }], yolda: '0', iadeBekliyor: false, silinen: false, uygunsuzluklar: [], baskaKayitlar: [] };
+  const NCR = { kimlik: 'ncr-degisiklik-32', no: 'NCR-2026-0012', acik: true, sonuc: null, tutuyor: true, ayrilan: '10', birakilan: '0', baskaLot: null };
+
+  it('5411: stok kararının uygunsuzluğu kararın altındadır; numara yalnız Kalite Merkezi\'ni açabilene bağlantıdır', async () => {
+    const karar: KararSatiri = { ...KARAR_MRB, verilenKod: 'hurda', veren: kisi, stokEtkisi: { ...ETKI, ayrilmayan: [], uygunsuzluklar: [NCR] } };
+    for (const gorur of [true, false]) {
+      sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI, karar] }, gorur ? { ...YONETICI, islemler: [...HEPSI, 'kalite-merkezi.oku'] } : YONETICI);
+      ac();
+      const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
+      expect(await within(tablo).findByText('10 adet ayrıldı')).toBeTruthy();
+      expect(within(tablo).getByText('Açık')).toBeTruthy();
+      if (gorur) await waitFor(() => { expect(within(tablo).getByRole('link', { name: 'NCR-2026-0012' }).getAttribute('href')).toBe('/kalite-merkezi/uygunsuzluklar?ac=ncr-degisiklik-32'); });
+      else { expect(within(tablo).getByText('NCR-2026-0012')).toBeTruthy(); expect(within(tablo).queryByRole('link', { name: 'NCR-2026-0012' })).toBeNull(); }
+      cleanup();
+    }
+  });
+
+  it('5411: eski sunucunun cevabında stok etkisi yoksa sayfa açılır ve "ayrıldı" demez', async () => {
+    sunucuKur({ ...EMIR, durum: 'karar', kararlar: [{ ...KARAR_MRB, verilenKod: 'hurda', veren: kisi }] });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
+    expect(within(tablo).queryByText(/ayrıl|işlenmedi/)).toBeNull();
+  });
+
+  it('5411: hurda ve bekletme penceresi lota ne olacağını önceden söyler; lotu bekletmek imza istemez ama sorar', async () => {
+    const istekler = sunucuKur({ ...EMIR, durum: 'karar', kararlar: [{ ...KARAR_MRB, stokEtkisi: ETKI }] });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
+    fireEvent.click(await within(tablo).findByRole('button', { name: 'Karar ver' }));
+    let pencere = await screen.findByRole('dialog', { name: 'Uygunsuzluk kararı: Parti #77' });
+    expect(within(pencere).getByText('İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta 10 adet var.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    fireEvent.change(within(tablo).getByLabelText('Parti #77 kararı'), { target: { value: 'beklet' } });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Karar ver' }));
+    pencere = await screen.findByRole('dialog', { name: 'Uygunsuzluk kararı: Parti #77' });
+    expect(within(pencere).getByText('Lot ayrılır ve uygunsuzluk açılır. Lotta 10 adet var.')).toBeTruthy();
+    expect(within(pencere).queryByText('Uygunsuzluk kararını onaylıyorum')).toBeNull();
+    expect(komutlar(istekler)).toHaveLength(0);
+    expect(within(pencere).getByLabelText('Açıklama').getAttribute('maxlength')).toBe('900');
+    fireEvent.change(within(pencere).getByLabelText('Açıklama'), { target: { value: 'ORN önce ölçülecek' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Karantinada beklet' }));
+    await waitFor(() => { expect(komutlar(istekler)).toHaveLength(1); });
+    expect(komutlar(istekler)[0]).toMatchObject({ yol: '/degisiklik-yonetimi/emirler/7/mrb-karar', govde: { kararId: 32, kod: 'beklet', aciklama: 'ORN önce ölçülecek' } });
+  });
+
+  it('5411: açık bağlı uygunsuzluk kapatmayı durdurmaz, pencere söyler', async () => {
+    const istekler = sunucuKur({
+      ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }], kararlar: [{ ...KARAR_MRB, verilenKod: 'hurda', veren: kisi, stokEtkisi: { ...ETKI, uygunsuzluklar: [NCR] } }],
+    });
+    ac();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' }))[0]!);
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByText('1 bağlı uygunsuzluk açık. Değişiklik emrini kapatmak onları kapatmaz.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve kapat' }));
+    await waitFor(() => { expect(komutlar(istekler)).toHaveLength(1); });
   });
 
   it('sapma referansı yazılmadan sapma kararı açılmaz; erteleme imzasız gider', async () => {
