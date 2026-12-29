@@ -189,6 +189,8 @@
 .tc-ay1-tus[data-tur="hurda"] { border-color: var(--stop); color: var(--ink); }
 .tc-ay1-tus:disabled { opacity: var(--saydam-50); cursor: not-allowed; }
 .tc-ay1-toplu { display: grid; gap: var(--b-2); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2); min-width: 0; }
+.tc-ay1-toplu-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-ay1-toplu-ust small { margin-inline-start: auto; }
 .tc-ay1-toplu-alan small { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: normal; }
 .tc-ay1-toplu-satir { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); }
 .tc-ay1-toplu-alan { display: grid; gap: var(--b-1); flex: 1 1 var(--dokunma-x24); min-width: 0; }

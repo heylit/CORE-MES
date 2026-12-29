@@ -227,6 +227,9 @@ for (const [cok, toplu] of [[300, 100], [1250, 1000]] as const) for (const buyuk
     await bas(tus(page, 'Kabulü başlat'));
     await okunur(`0 / ${yazi(cok)}`);
     await bas(tus(page, 'Toplu giriş'));
+    // 5621: başlığın simgesi adın yanındadır.
+    const [simge, ad] = await Promise.all(['.tc-simge', '.tc-ay1-ust-yazi'].map(async (x) => (await page.locator(`.tc-ay1-toplu-ust > ${x}`).boundingBox())!));
+    expect(Math.abs(simge!.y + simge!.height / 2 - ad!.y - ad!.height / 2)).toBeLessThanOrEqual(3);
     await page.getByRole('textbox', { name: 'Toplu kabul' }).fill(String(toplu));
     await tus(page, 'Kaydet').click();
     await bas(tus(page, 'Kabul +1'));

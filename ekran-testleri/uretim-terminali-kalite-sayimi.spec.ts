@@ -41,7 +41,7 @@ test.describe('kaliteci', () => {
 
 test.describe('karar yetkisi olmayan operatör', () => {
   test.use({ hesap: 'ornek.operator1' });
-  for (const [en, boy] of [[1280, 1000], [360, 780]] as const) {
+  for (const [en, boy] of [[1280, 1000], [768, 1024], [360, 780]] as const) {
     test(`${String(en)}: lot kararı ve kabul adedi yok; sayım yetkisiyle sağlam yazar`, async ({ page, ac }, bilgi) => {
       await page.setViewportSize({ width: en, height: boy });
       // Sentetik iş sunucuda yoktur: gerçek uç sayımı reddeder, ekran da az sonra sayıyı geri alır.
@@ -52,6 +52,14 @@ test.describe('karar yetkisi olmayan operatör', () => {
       await expect(lot.getByLabel('Kabul edilen adet')).toHaveCount(0);
       await expect(lot.getByRole('button')).toHaveCount(0);
       const sayim = page.getByRole('region', { name: 'Sayım' });
+      // 5621: her kartın başlığında simge adın yanındadır, sayı yazısı sağdadır; bitişmez. Stil kuralı silinirse düşer.
+      for (const kart of ['Gelen numuneler', 'Lot kararı', 'Sayım']) {
+        const [simge, ad, sayi] = await Promise.all(['.tc-simge', '.tc-ay1-ust-yazi', 'small'].map(async (x) => (await page.getByRole('region', { name: kart }).locator(`.tc-ay1-toplu-ust > ${x}`).boundingBox())!));
+        const orta = (k: { y: number; height: number }) => k.y + k.height / 2;
+        expect(Math.abs(orta(simge!) - orta(ad!)), kart).toBeLessThanOrEqual(3);
+        expect(Math.abs(orta(sayi!) - orta(ad!)), kart).toBeLessThanOrEqual(3);
+        expect(sayi!.x - (ad!.x + ad!.width), kart).toBeGreaterThanOrEqual(8);
+      }
       await sayim.getByLabel('Sağlam adet').fill('4');
       await sayim.getByRole('button', { name: 'Sağlam yaz' }).click();
       await expect(sayim.getByText('26 parça yazılmadı')).toBeVisible();
