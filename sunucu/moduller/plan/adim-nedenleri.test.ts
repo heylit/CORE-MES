@@ -202,7 +202,7 @@ describe('adımın kendi nedeni dört yerde aynı (5525)', { timeout: 280_000 },
       } catch { continue; } // Rota onayı pasif kaynağı kabul etmez.
       const suresiz = rast(8) === 0;
       if (suresiz) await w.suresiz(id);
-      isler.push({ is: id, motorYerOnerir: (tek?.tur === 'kisi' && (tek.v === null || ana.tanim.endsWith('pasif'))) || (suresiz && ana.tanim.startsWith('el')), tanim: `${ana.tanim}${tek === null ? '' : ` seçili ${tek.tur}`}${alternatif ? ` | ${oteki.tanim}` : ''}${suresiz ? ' süresiz' : ''}` });
+      isler.push({ is: id, motorYerOnerir: (tek?.tur === 'kisi' && (tek.v === null || ana.tanim.endsWith('pasif'))), tanim: `${ana.tanim}${tek === null ? '' : ` seçili ${tek.tur}`}${alternatif ? ` | ${oteki.tanim}` : ''}${suresiz ? ' süresiz' : ''}` });
     }
     const n = await w.oku();
     const hatalar: string[] = [];
