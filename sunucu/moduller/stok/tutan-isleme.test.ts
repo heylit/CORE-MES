@@ -158,24 +158,45 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
     () => hareket(10, null, S(konum)), () => tut('a', 4, S(konum), R(konum)), () => kapanis('a', 'birakmayan'), () => tut('a', 2, S(konum), R(konum)),
   ], ['red@bir 2 [a:acik]', 'red@bir 4 [a:birakmayan]']));
 
-  test('ürün hammaddeden önce işlenmişse taşınan tutma girişin yerinde bilinmiyor olarak açılır', async () => {
+  test('kayıt başladıktan sonra öğrenilen eski giriş: taşınan tutma girişin yerinde bilinmiyor olarak açılır', async () => {
     await hareket(10, null, S(konum));
     await tut('a', 4, S(konum), R(konum));
+    const girisId = await tx(async (db) => {
+      const cikis = await hareketYaz(db, kart, 4, R(konum), null);
+      const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
+      await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4' });
+      return giris;
+    });
     await hareket(1, null, S(ikinci), urun);
     await tx(async (db) => {
       const h = await hareketYaz(db, urun, 1, S(ikinci), R(ikinci));
       await tutmaHareketiniYaz(db, { tur: 'uygunsuzluk', kayit: 'u', hareketId: h, kisiId: yonetici });
     });
+    // Ürünün kaydı kendi tutmasından başlamış ve giriş işlenmeden kalmış gibi: kaynak sonradan işlenir.
+    await o().sahip.sorgu("INSERT INTO stok_tutan_islenen (malzeme_id, hareket_id) SELECT malzeme_id, id FROM stok_hareketi WHERE malzeme_id = $1 AND id > $2", [urun, girisId]);
+    await o().sahip.sorgu("INSERT INTO stok_tutan_dilim (malzeme_id, konum_id, kalite_durumu, miktar, tutanlar) VALUES ($1, $2, 'red', 1, $3::jsonb)", [urun, ikinci, JSON.stringify([{ tur: 'uygunsuzluk', kayit: 'u', hukum: null, kaldirildi: false }])]);
+    assert.equal((await isle(urun)).gecKalanTasima, 1);
+    assert.deepEqual(await dilimler(urun), ['red@iki 1 [u:acik]', 'red@iki 2 ? [a:acik]']);
+  });
+
+  // Risk G1: ürünün kaydı dönüşümden sonraki bir tutmayla başlasa da sonuç, hangi malzemenin önce işlendiğine bağlı değildir.
+  for (const once of ['hammadde', 'urun'] as const) test(`dönüşümden sonra ürün ayrıca tutulur, önce ${once} işlenir: sonuç aynı`, async () => {
+    await hareket(10, null, S(konum));
+    await tut('a', 4, S(konum), R(konum));
     await tx(async (db) => {
       const cikis = await hareketYaz(db, kart, 4, R(konum), null);
       const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
       await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4' });
     });
+    await hareket(2, R(ikinci), R(konum), urun);
+    await hareket(1, null, S(ikinci), urun);
+    await tx(async (db) => {
+      const h = await hareketYaz(db, urun, 1, S(ikinci), R(ikinci));
+      await tutmaHareketiniYaz(db, { tur: 'uygunsuzluk', kayit: 'u', hareketId: h, kisiId: yonetici });
+    });
+    if (once === 'hammadde') await isle();
     await isle(urun);
-    assert.deepEqual(await dilimler(urun), ['red@iki 1 [u:acik]'], 'hammadde işlenmeden taşınan bilinmez');
-    await isle();
-    assert.equal((await isle(urun)).gecKalanTasima, 1);
-    assert.deepEqual(await dilimler(urun), ['red@iki 1 [u:acik]', 'red@iki 2 ? [a:acik]']);
+    assert.deepEqual(await dilimler(urun), ['red@bir 2 [a:acik]', 'red@iki 1 [u:acik]']);
   });
 
   test('olay yazımı hata verirse stok işlemi sürer', async () => {

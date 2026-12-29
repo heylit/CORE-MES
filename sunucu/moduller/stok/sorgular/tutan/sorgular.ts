@@ -89,3 +89,11 @@ export const islendiYaz = async (db: Db, malzemeId: number, hareketIdler: readon
   await db.sorgu('INSERT INTO stok_tutan_islenen (malzeme_id, hareket_id) SELECT $1, x FROM unnest($2::bigint[]) AS x ON CONFLICT DO NOTHING', [malzemeId, [...hareketIdler]]);
   await db.sorgu('INSERT INTO stok_tutan_islenen (malzeme_id, olay_id) SELECT $1, x FROM unnest($2::bigint[]) AS x ON CONFLICT DO NOTHING', [malzemeId, [...olayIdler]]);
 };
+// Malzemenin kaydının bugüne dek işlenmiş en eski hareketi; ondan eski hareket, kayıt başladıktan sonra öğrenilmiş geçmiştir.
+export const ilkIslenen = async (db: Db, malzemeId: number): Promise<number | null> =>
+  (await db.tek<{ id: number | null }>('SELECT min(hareket_id)::int AS id FROM stok_tutan_islenen WHERE malzeme_id = $1 AND hareket_id IS NOT NULL', [malzemeId]))?.id ?? null;
+// Bu malzemenin girişlerine dönüşen, çıkışı daha işlenmemiş başka malzemeler: tutmaları önce onlardan taşınmalıdır.
+export const islenmemisKaynaklar = async (db: Db, malzemeId: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT DISTINCT c.malzeme_id AS id FROM stok_tutan_donusum x JOIN stok_hareketi g ON g.id = x.giris_hareket_id JOIN stok_hareketi c ON c.id = x.cikis_hareket_id
+    WHERE g.malzeme_id = $1 AND c.malzeme_id <> $1 AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = c.id)
+    ORDER BY 1`, [malzemeId])).map((x) => x.id);

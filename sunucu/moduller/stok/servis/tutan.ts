@@ -34,15 +34,24 @@ const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBi
 
 // Malzemenin işlenmemiş hareketlerini ve kapanışlarını dilimlere uygular. Bakiye kilitlemez; aynı malzemeyi başka işlem işliyorsa bu tur atlanır.
 // Kapanış, yazıldığı andaki son hareketten sonra işlenir: sonuç, işlemenin ne sıklıkta koştuğuna bağlı kalmaz.
-export async function dilimleriIsle(db: Db, malzemeId: number): Promise<IslemeOzeti> {
+export async function dilimleriIsle(db: Db, malzemeId: number, yolda: ReadonlySet<number> = new Set()): Promise<IslemeOzeti> {
   if (!(await islemKilidiDene(db, 'stok_tutan', malzemeId))) return { ...BOS, atlandi: true };
+  // Tutma, dönüşen malzemeden ürüne taşınır: önce kaynak malzemeler işlenir. Kaynak işlenemediyse bu malzeme de bu tur beklenir; yoksa sonuç
+  // hangi malzemenin önce işlendiğine bağlı kalırdı.
+  for (const kaynak of await sorgular.islenmemisKaynaklar(db, malzemeId)) {
+    if (yolda.has(kaynak)) continue;
+    if ((await dilimleriIsle(db, kaynak, new Set([...yolda, malzemeId]))).atlandi) return { ...BOS, atlandi: true };
+  }
   const ilk = await sorgular.baslangic(db, malzemeId);
   if (ilk === null) return BOS;
-  const hareketler = await sorgular.islenmemisHareketler(db, malzemeId, ilk);
-  const idler = hareketler.map((h) => h.id);
+  // Kayıt başladıktan sonra öğrenilen daha eski hareket bugünkü dilimlere uygulanmaz: işlenmiş sayılır, o günlerden taşınan tutma "bilinmiyor" açılır.
+  const eskiBaslangic = await sorgular.ilkIslenen(db, malzemeId);
+  const hepsi = await sorgular.islenmemisHareketler(db, malzemeId, ilk);
+  const hareketler = hepsi.filter((h) => eskiBaslangic === null || h.id >= eskiBaslangic);
+  const idler = hepsi.map((h) => h.id);
   const olaylar = await sorgular.hareketOlaylari(db, idler);
   const cikisDonusumleri = await sorgular.donusumler(db, idler);
-  const gelenler = await sorgular.bekleyenTasinanlar(db, malzemeId);
+  const gelenler = (await sorgular.bekleyenTasinanlar(db, malzemeId)).map((g) => ({ ...g, gec: g.gec || (eskiBaslangic !== null && g.girisHareketId < eskiBaslangic) }));
   const eski = await sorgular.dilimler(db, malzemeId);
   const olusma = new Map(eski.map((d) => [d.id, d.olusma]));
   let dilimler: Dilim[] = eski.map((d) => ({
