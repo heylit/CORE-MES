@@ -185,6 +185,17 @@ export function kaliteninVarsayilanStandardi(l: readonly string[], c: Sinif | un
     const g = c?.grades.find(x => x.kod === kod);
     return varsayilanStandart(l, g ? anaNorm(g, tercih) : undefined, tercih);
 }
+// Yalnız levha, sac ve bandı kapsar; kimyasal listede önde durduğu için forma bakılmadan çubuğa da önerilirdi.
+const YALNIZ_LEVHA: readonly string[] = ['ASTM B209', 'ASTM B265', 'ASTM A240/A240M'];
+// Levha standardı, onu mekanik listesinde taşımayan forma önerilmez; formun mekanik standardı bileşimi de veriyorsa (kimyasal listedeyse) o önerilir.
+export function varsayilanKimyasalStandart(c: Sinif | undefined, kod: string | null | undefined, form: string | null | undefined, tercih: Standart | null): string {
+    const l = kimyasalStandartlari(c);
+    const s = kaliteninVarsayilanStandardi(l, c, kod, tercih);
+    const formunkiler = mekanikStandartlari(c, form);
+    if (!mekanikFormaBagli(c, form) || !YALNIZ_LEVHA.includes(s) || formunkiler.includes(s)) return s;
+    const m = kaliteninVarsayilanStandardi(formunkiler, c, kod, tercih);
+    return l.includes(m) ? m : s;
+}
 export const STANDART_SECENEKLERI = ['kimstd', 'mekstd'] as const;
 export const standartSecenegiMi = (k: string): boolean => (STANDART_SECENEKLERI as readonly string[]).includes(k);
 // Ayar ekranındaki form satırları: form grubu ve kapsadığı formlar.
