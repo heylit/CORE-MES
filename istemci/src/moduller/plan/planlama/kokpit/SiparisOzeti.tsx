@@ -20,11 +20,15 @@ export interface SiparisOzetiOzellikleri {
   m: KokpitModeli; p: OkunanPlan | null;
   // Seçili kart; başka karta geçince açık adım ve seçenekler kapanır.
   kart: SiraKarti; kapat: () => void;
+  // Verilirse dar ekranda özet yalnız başlığıyla durur, "Özeti aç" ile açılır; geniş ekranda etkisi yoktur.
+  yan?: { acik: boolean; ac: (acik: boolean) => void } | null;
   zaman: (t: number) => string;
   mesgul: boolean;
   // Yazamayan kişide null: plan değiştiren düğmeler çıkmaz.
   planla: ((k: SiraKarti) => void) | null;
   yenidenPlanla: ((k: SiraKarti) => void) | null;
+  // Siparişi plan sırasının başına alır. zaten: elle sırada ilk; yazamayan kişide ve planı olmayanda null.
+  enOne?: { zaten: boolean; yap: () => void } | null;
   // 5388: siparişin çıkarılabilen emirlerini plandan çıkarır; yazamayan kişide ve turda null.
   cikar?: { emirler: ReadonlySet<string>; yap: (emirler: readonly string[]) => void } | null;
   hamle: HamleOzellikleri['uygula']; surum: number | null;
@@ -75,7 +79,7 @@ const durumYazisi = (k: SiraKarti): string => {
   return kisaGecikme(g);
 };
 
-export function SiparisOzeti({ m, p, kart: k, kapat, zaman, mesgul, planla, yenidenPlanla, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: SiparisOzetiOzellikleri) {
+export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, planla, yenidenPlanla, enOne = null, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: SiparisOzetiOzellikleri) {
   const emirKuyrugu = useEmirKisa();
   // Elle yerleştirilen adım (3488 a); başka karta geçince ya da başka iş seçilince düşer.
   const [elle, setElle] = useState<string | null>(null);
@@ -98,11 +102,13 @@ export function SiparisOzeti({ m, p, kart: k, kapat, zaman, mesgul, planla, yeni
   const eksik = k.adim - k.yerlesen;
   const cikma = k.durum === 'plansiz' ? cikarilma(k.emirler) : null, cikacak = k.emirler.filter((e) => cikar?.emirler.has(e.id) === true).map((e) => e.id);
   const cikarDugmesi = cikar !== null && cikacak.length > 0 && <Dugme simge="minus" disabled={mesgul} title={CIKAR_NOTU} data-ld-cikar="" onClick={() => { cikar.yap(cikacak); }}>Plandan çıkar</Dugme>;
+  const enOneDugmesi = enOne !== null && <Dugme simge="up" disabled={mesgul || enOne.zaten} title={enOne.zaten ? 'Sırada zaten ilk' : 'Plan sırasının başına geçer; öteki işlerin saatleri kayabilir. Geri al ile alınır'} onClick={enOne.yap}>En öne al</Dugme>;
   return (
-    <aside className="tc-pyq-ayrinti tc-pyq-ozet-pano" aria-label={`${ad} özeti`} data-ozet-kart={k.kok} data-d={k.durum}>
+    <aside className="tc-pyq-ayrinti tc-pyq-ozet-pano" aria-label={`${ad} özeti`} data-ozet-kart={k.kok} data-d={k.durum} data-daralt={yan !== null && !yan.acik ? '' : undefined}>
       <header className="tc-pyq-ozet-bas">
         <b className="tc-pyq-mono" title={ad}>{k.siparis ? ad : emirKuyrugu(ad)}</b>
         <Rozet ton={TON[k.durum]} gorunum="cizgi">{durumYazisi(k)}</Rozet>
+        {yan && <button type="button" className="tc-pyq-kucuk tc-pyq-ozet-ac" aria-expanded={yan.acik} onClick={() => { yan.ac(!yan.acik); }}>{yan.acik ? 'Küçült' : 'Özeti aç'}</button>}
         <button type="button" className="tc-pyq-simge-dugme" aria-label="Özeti kapat" title="Kapat" onClick={kapat}><Simge ad="x" /></button>
       </header>
       <div className="tc-pyq-ozet-bilgi">
@@ -121,9 +127,10 @@ export function SiparisOzeti({ m, p, kart: k, kapat, zaman, mesgul, planla, yeni
               : eksik > 0 && k.yerlesen > 0
               ? <p role="status" data-kismi=""><b>{String(eksik)} adımın planda yeri yok; {String(k.yerlesen)} adım planda.</b><small>Planla eksik adımlara yer bulur; bu siparişin planda olan adımları da yeniden dizilebilir; öteki siparişlerin sırası korunur, saatleri kayabilir. Geri al ile alınır.</small></p>
               : <p role="status"><b>{bekleyen > 1 ? `${String(bekleyen)} emrin planda yeri yok.` : 'Planda yeri yok.'}</b><small>Sistem tezgâhları ve saatleri seçer; sonucu burada görürsünüz. Canlıya almadan atölye görmez; Geri al ile alınır.</small></p>}
-            {(planla !== null || cikarDugmesi !== false) && (
+            {(planla !== null || enOneDugmesi !== false || cikarDugmesi !== false) && (
               <div className="tc-pyq-ld-eylem">
                 {planla && <Dugme tur={satirBirincil ? 'birincil' : 'ikincil'} simge="play" disabled={mesgul} yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); planla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                {enOneDugmesi}
                 {cikarDugmesi}
               </div>
             )}
@@ -132,9 +139,10 @@ export function SiparisOzeti({ m, p, kart: k, kapat, zaman, mesgul, planla, yeni
           <div className="tc-pyq-yol-govde" data-tur={sonuc.tur}>
             <p role="status"><b>{sonuc.baslik}</b>{sonuc.neden !== null && <small>Neden: {sonuc.neden}</small>}</p>
             {sonuc.emir && hamle && !secenekAcik && <Dugme tur={satirBirincil ? 'birincil' : 'ikincil'} simge="route" onClick={() => { setSecenekAcik(true); }}>Seçenekleri göster</Dugme>}
-            {(yenidenPlanla !== null || cikarDugmesi !== false) && (
+            {(yenidenPlanla !== null || enOneDugmesi !== false || cikarDugmesi !== false) && (
               <div className="tc-pyq-ld-eylem">
                 {yenidenPlanla && <Dugme simge="play" disabled={mesgul} title="Sistem bu siparişin işlerini yeniden dizer; başlamış ve kilitli iş yerinde kalır" yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); yenidenPlanla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                {enOneDugmesi}
                 {cikarDugmesi}
               </div>
             )}

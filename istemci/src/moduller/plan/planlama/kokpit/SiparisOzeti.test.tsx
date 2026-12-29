@@ -33,6 +33,19 @@ function yarimKur(neden: Record<string, unknown>) {
   return { m, p, kartlar: siraKartlari(m), eksik };
 }
 
+describe('özette En öne al (5518)', () => {
+  it('sırada zaten ilkse kapalıdır ve nedenini yazar; değilse basınca bir kez çalışır', () => {
+    const x = kur(), yap = vi.fn();
+    ciz(x, '3', { enOne: { zaten: true, yap } });
+    const d = (): HTMLButtonElement => screen.getByRole('button', { name: 'En öne al' });
+    expect([d().disabled, d().title]).toEqual([true, 'Sırada zaten ilk']);
+    cleanup();
+    ciz(x, '3', { enOne: { zaten: false, yap } });
+    fireEvent.click(d());
+    expect(yap).toHaveBeenCalledTimes(1);
+  });
+});
+
 // 3488 a, c: yerleşmeyen adım elle yerleştirilir ya da bölünür. Önizleme uydurmadır: adım verilen saatte başlar, 5 saat sürer.
 describe('yerleşmeyen adımı elle yerleştirme (3488)', () => {
   function elleKur(ek: Partial<Parameters<typeof SiparisOzeti>[0]> = {}) {

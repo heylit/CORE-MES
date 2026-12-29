@@ -532,7 +532,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
       {acik && (<div className="tc-pyq-ps-icerik" id="tc-pyq-ps-icerik">
       {birakIpucu !== null && <ImlecIpucu>{birakIpucu}</ImlecIpucu>}
       {bos && (
-        <p className="tc-pyq-ps-bos" role="status">Arama ya da süzgeçle eşleşen emir yok.
+        <p className="tc-pyq-ps-bos" role="status">Arama ya da süzgeçle eşleşen {tercih.bakis === 'siparis' ? 'sipariş' : 'emir'} yok.
           {suzgeciTemizle && <button type="button" className="tc-pyq-kucuk" onClick={suzgeciTemizle}><Simge ad="x" boyut="k" />Aramayı ve süzgeci temizle</button>}
         </p>
       )}

@@ -902,16 +902,24 @@
 @media (max-width: 1099px) {
   .tc-pyq-ozet-pano { box-shadow: inset var(--kayma) 0 0 var(--serit-renk, transparent), var(--shadow); }
   /* Seçili işin bilgi kartı özetin üstüne binerdi; aynı bilgi özettedir. Kart gövdeye çizilir, özetin içinde değildir. */
-  body:has(.tc-pyq-ozet-pano) > .tc-pyq-pano:is([data-kip="kart"], [data-kip="kenar"]) { display: none; }
+  body:has(.tc-pyq-ozet-pano:not([data-daralt])) > .tc-pyq-pano:is([data-kip="kart"], [data-kip="kenar"]) { display: none; }
+  /* Açılınca araç çubuğu daralıp satırlar kaymasın; özet en çok ekranın alt yarısını tutsun ki Canlıya al ve çizelgenin üstü açık kalsın. */
+  .tc-pyq-govde:has(> .tc-pyq-ozet-pano) { --panel-payi: var(--b-2); }
+  .tc-pyq-ayrinti.tc-pyq-ozet-pano { max-height: var(--ekran-boy-50); }
+  .tc-pyq-ozet-pano[data-daralt] > :not(.tc-pyq-ozet-bas) { display: none; }
+  /* Kart ile kapalı başlık üst üste gelmesin: kart durdukça özeti kartın düğmesi açar. */
+  body:has(> .tc-pyq-pano[data-kip="kart"]) .tc-pyq-ozet-pano[data-daralt] { display: none; }
 }
 @media (min-width: 1100px) {
+  .tc-pyq-ozet-ac, .tc-pyq-pano-ozet { display: none; }
   .tc-pyq-govde[data-ozet] { --panel-payi: var(--b-2); }
   .tc-pyq-govde[data-ozet] > .tc-pyq-ayrinti { position: sticky; top: var(--b-2); right: auto; bottom: auto; z-index: auto; width: auto; }
   .tc-pyq-govde[data-ozet] > .tc-pyq-ayrinti:not(.tc-pyq-ozet-pano) { box-shadow: none; }
 }
 .tc-pyq-ayrinti > .tc-pyq-ozet-bas { position: sticky; top: calc(var(--b-3) * -1); z-index: 1; justify-content: flex-start; align-items: center; margin: calc(var(--b-3) * -1) 0 calc(var(--b-2) * -1); padding: var(--b-2) 0 var(--b-1); background: var(--panel-solid); }
 .tc-pyq-ozet-bas > b { min-width: 0; overflow-wrap: anywhere; }
-.tc-pyq-ozet-bas > .tc-pyq-simge-dugme { margin-left: auto; }
+.tc-pyq-ozet-bas > .tc-pyq-simge-dugme, .tc-pyq-ozet-bas > .tc-pyq-ozet-ac { margin-left: auto; }
+.tc-pyq-ozet-ac + .tc-pyq-simge-dugme { margin-left: 0; }
 .tc-pyq-ozet-bilgi { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; font-variant-numeric: tabular-nums; }
 .tc-pyq-ozet-bilgi > small { color: var(--muted); font-size: var(--yazi-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-pyq-ozet-bilgi dd { min-width: 0; overflow-wrap: anywhere; }
@@ -1051,6 +1059,9 @@
   border-radius: var(--yari-tam); background: color-mix(in oklab, var(--muted) 45%, transparent); pointer-events: none;
 }
 .tc-pyq-agac-bos { position: sticky; left: var(--bas-en); display: inline-flex; align-items: center; height: 100%; padding: 0 var(--b-2); color: var(--muted); font-size: var(--yazi-xs); font-style: italic; pointer-events: none; }
+button.tc-pyq-agac-bos { min-height: var(--dokunma); border: 0; background: transparent; font-family: inherit; pointer-events: auto; cursor: pointer; }
+button.tc-pyq-agac-bos:hover { color: var(--ink); text-decoration: underline; }
+button.tc-pyq-agac-bos:focus-visible { outline: var(--cizgi) solid var(--ink); outline-offset: calc(var(--cizgi) * -1); }
 @media (prefers-reduced-motion: reduce) { .tc-pyq-agac-ac .tc-simge { transition: none; } }
 
 /* 3533: Emirler ve Tezgâhlar gözünün sol bölmesi sütunlu tablodur. Bölme eni (--bas-en) ve sütun şablonu (--sutunlar) tahtanın değişkenidir. */
@@ -1445,7 +1456,10 @@
     position: fixed; left: var(--b-4); right: var(--b-4); bottom: var(--alt-cubuk); z-index: var(--z-ust); display: flex; width: auto; max-height: var(--ekran-boy-70); overflow: auto;
     border-radius: var(--yari-2) var(--yari-2) 0 0;
   }
-  .tc-pyq-pano[data-kip="sayfa"]:has(~ .tc-pyq-ayrinti) { display: none; }
+  .tc-pyq-pano[data-kip="sayfa"]:has(~ .tc-pyq-ayrinti:not([data-daralt])) { display: none; }
+  /* Kapalı özet başlığı listenin üstünde akışta durur; alttaki adım sayfasıyla çakışmaz. */
+  .tc-pyq-ayrinti.tc-pyq-ozet-pano[data-daralt] { position: static; order: -1; flex: none; box-shadow: inset var(--kayma) 0 0 var(--serit-renk, transparent); }
+  .tc-pyq-govde:has(> .tc-pyq-ozet-pano[data-daralt]) { padding-bottom: 0; }
   /* Sayfa listenin üstüne biner: sayfa kadar alt boşluk seçili satırın sayfanın üstüne kaydırılabilmesini sağlar. */
   .tc-pyq-sayfa-bosluk { display: block; height: var(--sayfa-boy, 0); }
   .tc-pyq-pano[data-kip="sayfa"][data-kart] { max-width: none; padding: var(--b-1) var(--b-3); }

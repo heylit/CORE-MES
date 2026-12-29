@@ -1035,7 +1035,6 @@ describe('Kokpit', () => {
         />
       </Yuvali></BildirimSaglayici></MemoryRouter>,
     );
-    expect(document.querySelector('[data-adim-bekle], [data-adim-ek]')).toBeNull();
     bakisSec('Siparişler');
     const kart = document.querySelector<HTMLElement>('[data-ozet-kart]')!;
     expect([...kart.querySelectorAll('[data-adim-bekle]')].map((y) => [y.getAttribute('data-adim-bekle'), y.textContent])).toEqual([['2.40', `bekliyor: malzeme yok, ${saatYaz(c.D, 9000)}'e kadar`]]);
