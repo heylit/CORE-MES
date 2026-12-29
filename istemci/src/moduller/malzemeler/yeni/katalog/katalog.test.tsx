@@ -1016,6 +1016,16 @@ describe('4350: tek satırlı katalog', () => {
     expect(within(hucre('HM-TEK-00002', 'malzeme')).queryByText('Değişiklik talebi')).toBeNull();
   });
 
+  test('eskiden kaydedilmiş sütun sırasında Yerlilik, Müşteri parça no\'nun yanında açılır', async () => {
+    localStorage.setItem('tmi:tablo:duzen:malzeme-katalogu', JSON.stringify({ sira: ['malzeme', 'musteri', 'ad', 'onay'], genislik: {}, sabit: {} }));
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('YM-TEK-00001');
+    const l = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim() ?? '');
+    const yer = l.findIndex((x) => x.startsWith('Müşteri parça no'));
+    expect([yer >= 0, l[yer + 1]?.startsWith('Yerlilik')]).toEqual([true, true]);
+  });
+
   test('uzun ad tek satırda kesilir, tamamı ipucunda; kodlar kesilmez', async () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
