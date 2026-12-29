@@ -379,6 +379,8 @@ export interface AltPartiSatiri {
   birlesmeOpNo: number | null;
   // 5069: adedi parça olan kol; üst emrin mamul adediyle toplanmaz.
   parcaKolu: boolean; parcaEmirId: number | null;
+  // Kolun kendi adımları: birleşmesiz kolun almadığı paralel dalın adımını üst emir kol için de yapar (5532).
+  opNolari: number[];
 }
 
 // Verilen emirlerin bütün alt partileri (torunlar dahil); bölme ağacı derinlik sınırsızdır.
@@ -390,7 +392,8 @@ export function altPartilerGetir(db: Db, idler: readonly number[]): Promise<AltP
        UNION
        SELECT e.id, e.ust_emir_id, e.bolunme_sira, e.adet, e.durum, e.birlesme_op_no, e.parca_emir_id FROM uretim_emri e JOIN agac a ON e.ust_emir_id = a.id
      )
-     SELECT id, ust_emir_id AS "ustEmirId", bolunme_sira AS "bolunmeSira", adet, durum, birlesme_op_no AS "birlesmeOpNo", parca_emir_id IS NOT NULL AS "parcaKolu", parca_emir_id AS "parcaEmirId" FROM agac ORDER BY id`,
+     SELECT id, ust_emir_id AS "ustEmirId", bolunme_sira AS "bolunmeSira", adet, durum, birlesme_op_no AS "birlesmeOpNo", parca_emir_id IS NOT NULL AS "parcaKolu", parca_emir_id AS "parcaEmirId",
+       ARRAY(SELECT i.op_no FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = agac.id AND i.tur = 'rota') AS "opNolari" FROM agac ORDER BY id`,
     [[...idler]],
   );
 }
