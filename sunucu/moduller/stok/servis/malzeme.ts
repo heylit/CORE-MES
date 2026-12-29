@@ -17,6 +17,7 @@ import { binde, bindenMetin, cikisOnerisi, partiEtiketi, serbestteMi, statuArama
 import * as sorgular from '../sorgular.ts';
 import { zeminDurumu } from './depo.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, sktBugun } from './ortak.ts';
+import { firmadakiHamlar } from './firmadaki-ham.ts';
 import { refakatPartileriCevir, kartlarinCiktiVeSevkleri } from './refakat.ts';
 import { statuler, bekleyenEmirler, rezerveListesi } from './uretim.ts';
 
@@ -26,9 +27,9 @@ import { statuler, bekleyenEmirler, rezerveListesi } from './uretim.ts';
 async function rezerveToplamlari(db: Db, malzemeIdler: number[], yalnizStatusuz = false): Promise<Map<number, bigint>> {
   const satirlar = malzemeIdler.length === 0 ? [] : (await sorgular.rezerveler(db, malzemeIdler)).filter((r) => !yalnizStatusuz || r.statuId === null);
   const durumlar = await emirDurumlari(db, satirlar.map((r) => r.uretimEmriId));
-  const firmada = new Map((await sorgular.firmadakiHamlar(db, [...new Set(satirlar.filter((r) => r.statuId === null).map((r) => r.malzemeId))])).map((f) => [`${String(f.malzemeId)}:${String(f.uretimEmriId)}`, binde(f.miktar)]));
+  const firmada = await firmadakiHamlar(db, satirlar.filter((r) => r.statuId === null).map((r) => r.malzemeId));
   const depodan = (r: (typeof satirlar)[number]): bigint => {
-    const kalan = binde(r.miktar) - (r.statuId === null ? firmada.get(`${String(r.malzemeId)}:${String(r.uretimEmriId)}`) ?? 0n : 0n);
+    const kalan = binde(r.miktar) - (r.statuId === null ? firmada.isin(r.malzemeId, r.uretimEmriId) : 0n);
     return kalan > 0n ? kalan : 0n;
   };
   const t = new Map<number, bigint>();

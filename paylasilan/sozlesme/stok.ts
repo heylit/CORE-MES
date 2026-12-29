@@ -912,8 +912,10 @@ export const depoGonderimBilgisi = z.object({
     alir: z.boolean(), siralar: z.array(z.array(z.object({ istasyonda: z.boolean(), adet: z.number().int() }))), yerler: z.array(z.object({ yer: z.string(), adet: z.number().int(), birakan: z.string().nullable() })),
   }).nullable(),
   // 5464: ilk operasyonu fason olan işte parçanın yerine giden malzemeler, `adet` kadar gidiş için. yer null: işe elle verilmiş malzeme.
+  // yeten: malzemesi boşta olan adet. kirmizi, bekleyen: en az bir adetlik gidemeyen malzeme; eksiği o açıklıyorsa gönderim yazılmaz (5432).
   malzemeler: z.array(z.object({
     malzemeId: z.number().int(), ad: z.string().nullable(), birim: z.string().nullable(), adet: z.number().int(), miktar: ondalikMetinSemasi,
+    yeten: z.number().int(), kirmizi: ondalikMetinSemasi, bekleyen: ondalikMetinSemasi,
     yerler: z.array(z.object({ yer: z.string().nullable(), parti: z.string().nullable(), miktar: ondalikMetinSemasi })),
   })).optional(),
 });

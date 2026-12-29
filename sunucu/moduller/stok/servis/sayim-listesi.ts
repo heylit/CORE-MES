@@ -8,6 +8,7 @@ import { projeSecenekleri } from '../../projeler/disari.ts';
 import { emirlerinProjeleri, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { firmadakiHamlar } from './firmadaki-ham.ts';
 
 const birlesik = (l: readonly (string | null | undefined)[]): string | null => [...new Set(l.filter((x): x is string => !!x))].join(', ') || null;
 
@@ -20,8 +21,8 @@ export async function sayimListesi(db: Db, k: Kullanici): Promise<SayimListesiCe
   const nolar = [...new Set(bakiyeler.map((b) => b.malzemeId))];
   const ozellikler = await malzemeOzellikleri(db, nolar);
   // Ayrılanının hepsi fason firmasında duran iş raftaki satırda yazmaz (5464).
-  const firmada = new Map((await sorgular.firmadakiHamlar(db, nolar)).map((f) => [`${String(f.malzemeId)}:${String(f.uretimEmriId)}`, binde(f.miktar)]));
-  const ayrilan = (await sorgular.rezerveler(db, nolar)).filter((r) => r.statuId !== null || binde(r.miktar) > (firmada.get(`${String(r.malzemeId)}:${String(r.uretimEmriId)}`) ?? 0n));
+  const firmada = await firmadakiHamlar(db, nolar);
+  const ayrilan = (await sorgular.rezerveler(db, nolar)).filter((r) => r.statuId !== null || binde(r.miktar) > firmada.isin(r.malzemeId, r.uretimEmriId));
   const emirler = await uretimEmriOzetleri(db, ayrilan.map((r) => r.uretimEmriId));
   const acik = ayrilan.filter((r) => { const e = emirler.get(r.uretimEmriId); return e !== undefined && !e.arsiv && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum); });
   const parcalar = await malzemeOzetleri(db, acik.flatMap((r) => emirler.get(r.uretimEmriId)!.malzemeNo ?? []));

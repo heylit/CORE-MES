@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { FASON_DONUSU_ONEKI } from '../fason-gkk/sorgular.ts';
 import { HATALI_PAYI_DEGIL_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 import { EMIRLI_AKIS_SQL, FASON_GIDIS_DUZELTMESI, FASON_GONDERIMI } from '../uretim/sorgular.ts';
 
@@ -40,3 +41,11 @@ export const konumdakiHam = (db: Db, malzemeId: number, konumId: number): Promis
   `SELECT b.konum_id AS "konumId", k.kod AS "konumKod", b.parti_id::int AS "partiId", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
     WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.statu_id IS NULL AND b.miktar > 0 AND b.${KULLANILABILIR_SQL} ORDER BY array_position(ARRAY['serbest', 'sartli'], b.kalite_durumu), b.ilk_giris, b.id`,
   [malzemeId, konumId]);
+
+export const FASON_AKTARIMI = 'Fason aktarımı';
+// Fason dönüşünün ve firmadan firmaya aktarımın düştüğü ham madde; hareketi iş emri kimliği taşımadığı için elle verilenle aynı görünür.
+export const fasonDonusundeDusen = async (db: Db, emirler: readonly number[], malzemeId: number): Promise<string> => (await db.tek<{ miktar: string }>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS miktar FROM stok_hareketi h
+    WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.kaynak_statu_id IS NULL AND h.is_emri_id IS NULL
+      AND (h.aciklama LIKE '${FASON_DONUSU_ONEKI}%' OR h.aciklama LIKE '${FASON_AKTARIMI} · emir %')
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [[...emirler], malzemeId]))!.miktar;

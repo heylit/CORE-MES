@@ -42,9 +42,7 @@ export async function dusulecekSatirlar(db: Db, g: Istek & { yalnizOku?: true })
       parti: b.partiId === null ? null : partiEtiketi(b, emirNoDe(nolar, b.uretimEmriId)), kendi: p.sira < 2, serbest: binde(p.serbest),
     }];
   });
-  // Firmadaki malzeme de toplamdadır; fabrikadakinden alınabilecek ondan sonra kalandır.
-  const firmada = await firmadakiHam(db, g.malzemeId, emirler);
-  return fasonMalzemeSirasi(adaylar, g.miktar, await kullanilabilirStatu(db, g.malzemeId, null, g.uretimEmriId, g.miktar + firmada) - firmada, sktBugun());
+  return fasonMalzemeSirasi(adaylar, g.miktar, await kullanilabilirStatu(db, g.malzemeId, null, g.uretimEmriId, g.miktar), sktBugun());
 }
 
 // Düşecek satırlar ve bulunmayan kısım. Cevap yoksa ya da kişinin gördüğü satırlar değiştiyse soru listeye yazılır; çağıran soruyu işlemin

@@ -53,7 +53,7 @@ export function teslimEngeli(b: Pick<DepoGonderimBilgisi, 'teslim'>, alinacak: n
 
 // 5464: ilk operasyonu fason olan işte yazılan adetle firmaya geçecek malzeme ve alınacağı yerler. Sunucu gönderilebilecek adedin hepsini
 // sırasıyla verir; azaltılan adet baştan alır.
-export interface GidecekMalzeme { malzemeId: number; ad: string | null; birim: string | null; miktar: number; yerler: { yer: string | null; parti: string | null; miktar: number }[]; eksik: number }
+export interface GidecekMalzeme { malzemeId: number; ad: string | null; birim: string | null; miktar: number; yerler: { yer: string | null; parti: string | null; miktar: number }[]; kirmizi: number; bekleyen: number; yok: number }
 const binde = (m: string): number => Math.round(Number(m) * 1000);
 export function gidecekMalzemeler(b: Pick<DepoGonderimBilgisi, 'malzemeler'>, cikacak: number | null): GidecekMalzeme[] {
   return (b.malzemeler ?? []).map((m) => {
@@ -64,8 +64,15 @@ export function gidecekMalzemeler(b: Pick<DepoGonderimBilgisi, 'malzemeler'>, ci
       kalan -= alinan;
       return alinan > 0 ? [{ yer: y.yer, parti: y.parti, miktar: alinan / 1000 }] : [];
     });
-    return { malzemeId: m.malzemeId, ad: m.ad, birim: m.birim, miktar: miktar / 1000, yerler, eksik: kalan / 1000 };
+    const kirmizi = Math.min(kalan, binde(m.kirmizi)), bekleyen = Math.min(kalan - kirmizi, binde(m.bekleyen));
+    return { malzemeId: m.malzemeId, ad: m.ad, birim: m.birim, miktar: miktar / 1000, yerler, kirmizi: kirmizi / 1000, bekleyen: bekleyen / 1000, yok: (kalan - kirmizi - bekleyen) / 1000 };
   });
+}
+// Adedi belirleyen malzemenin eksiği kırmızı ya da kararını bekleyen malzemeyse sunucu gönderimi yazmaz; gidebilecek adet. Yazacaksa null.
+export function enCokGidecek(b: Pick<DepoGonderimBilgisi, 'malzemeler'>, cikacak: number | null): number | null {
+  const m = b.malzemeler ?? [];
+  const adet = cikacak ?? m[0]?.adet ?? 0, hazir = Math.min(...m.map((x) => x.yeten));
+  return m.length > 0 && hazir < adet && m.some((x) => x.yeten === hazir && binde(x.kirmizi) + binde(x.bekleyen) > 0) ? hazir : null;
 }
 
 // kalan: yazılan adetten sonra kalemde kalan, birimiyle; hepsi çıkıyorsa null.

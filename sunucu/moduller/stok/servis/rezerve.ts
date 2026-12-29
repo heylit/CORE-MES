@@ -42,6 +42,7 @@ import { sahibininEmirleri, sahibininIsineVer } from './musteri-mali.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
+import { firmadakiHamlar } from './firmadaki-ham.ts';
 import { hamBekleyenler } from './verilen.ts';
 import { bakiyeDegistir, hareket, icAkista, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
 import { type KaynakSatiri, kapaliIsSiniri } from './kapali-is.ts';
@@ -70,10 +71,12 @@ export async function kalanAyrilan(db: Db, malzemeId: number, statuId: number, u
   return (await kullanilabilirRezervler(db, [{ malzemeId, statuId, uretimEmriId, miktar: bindenMetin(m) }])).reduce((t, r) => t + binde(r.miktar), 0n);
 }
 // Emrin bu statüden (null: serbest stoktan) kullanabileceği: toplamdan başka açık emirlere ayrılan düşülür. Emir verilmezse bütün ayrılan
-// düşülür.
+// düşülür. İşlerin firmadaki ham maddesi ne kullanılabilir ne de raftaki hakları azaltır (5464).
 export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint): Promise<bigint> {
-  const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId));
-  const digerleri = [...await acikRezerveler(db, malzemeId, statuId)].filter(([emir]) => emir !== uretimEmriId);
+  const firmada = await firmadakiHamlar(db, statuId === null ? [malzemeId] : []);
+  const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId)) - firmada.toplam(malzemeId);
+  const digerleri = [...await acikRezerveler(db, malzemeId, statuId)].filter(([emir]) => emir !== uretimEmriId)
+    .map(([emir, m]): [number, bigint] => { const f = firmada.isin(malzemeId, emir); return [emir, m > f ? m - f : 0n]; });
   const sinir = rezerveSiniri(toplam, digerleri.reduce((t, [, m]) => t + m, 0n), istenen);
   if (sinir >= istenen || digerleri.length === 0) return sinir;
   if (statuId === null) {
@@ -324,8 +327,7 @@ export async function rezerveKaldir(db: Db, kisiId: number, g: RezerveKaldirKomu
     if (mevcut <= 0n) throw bulunamadi('Bu emre ayrılmış malzeme yok.');
     const miktar = g.miktar === undefined ? mevcut : binde(g.miktar);
     if (miktar > mevcut) throw dogrulama(`Bu emre ayrılan ${bindenMetin(mevcut)}; daha fazlası kaldırılamaz.`, 'miktar');
-    const emirler = statuId === null ? [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)] : [];
-    const firmada = emirler.length === 0 ? 0n : (await sorgular.firmadakiHamlar(db, [malzemeId])).filter((x) => emirler.includes(x.uretimEmriId)).reduce((t, x) => t + binde(x.miktar), 0n);
+    const firmada = (await firmadakiHamlar(db, statuId === null ? [malzemeId] : [])).isin(malzemeId, uretimEmriId);
     if (mevcut - miktar < firmada) throw cakisma(FIRMADAKI_AYRILAN(bindenMetin(firmada < mevcut ? firmada : mevcut)));
     await sorgular.rezerveAzalt(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(miktar) });
     await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId, uretimEmriId, tur: 'kaldir', miktar: bindenMetin(miktar), neden: g.neden, kisiId });

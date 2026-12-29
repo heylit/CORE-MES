@@ -45,11 +45,11 @@ describe('Fasona gönder bölümü', () => {
   });
 
   it('5464: malzemesi eksik gönderim yazıldı denir, eksik malzeme uyarı olarak çıkar', async () => {
-    sunucuKur(FASONCU, { ...siradaki(FASON), 'POST /adimli-emirler/3/is-emirleri/31/fason-gidis': () => json(200, { hareketId: 1, uyari: 'EM-3 OP 10: 3 adedin malzemesi stokta yok.' }) });
+    sunucuKur(FASONCU, { ...siradaki(FASON), 'POST /adimli-emirler/3/is-emirleri/31/fason-gidis': () => json(200, { hareketId: 1, uyari: 'EM-3 OP 10: 3 adedin malzemesi boşta yok.' }) });
     ac(ekran, '/');
     await screen.findByLabelText(/Gönderilen adet/);
     fireEvent.click(screen.getByRole('button', { name: 'Fasona gönder' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('EM-3 OP 10: 3 adedin malzemesi stokta yok.');
+    expect((await screen.findByRole('alert')).textContent).toBe('EM-3 OP 10: 3 adedin malzemesi boşta yok.');
     expect(screen.getByRole('status').textContent).toBe('EM-3: 7 adet fasona gönderildi.');
   });
 

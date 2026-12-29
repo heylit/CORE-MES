@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { DepoGonderimBilgisi } from '#paylasilan/sozlesme/stok.ts';
 import { AraclaGonderPenceresi } from './AraclaGonder.tsx';
 import { useFasonGonder, type FasonGonderimi } from './FasonGonder.tsx';
-import { gidecekMalzemeler, istasyondanAlinacak, teslimEngeli } from './gonderim.ts';
+import { enCokGidecek, gidecekMalzemeler, istasyondanAlinacak, teslimEngeli } from './gonderim.ts';
 import { useIslem } from './ortak.tsx';
 import { DEPOCU, acEkran, json, ornekGonderim, sunucuKur } from './test-ortak.tsx';
 
@@ -65,19 +65,30 @@ describe('teslim al ve gönder', () => {
     expect(x.yazilan()).toEqual([{ birak: 'fason:9', gorulenIsId: null, tasima: 'firma', eylem: 'gonder', adet: 5 }]);
   });
   it('ilk operasyonu fason işte gidecek malzeme, miktarı ve yeri yazar; adet azalınca baştan alınır, eksik söylenir', async () => {
-    const malzemeler = [{ malzemeId: 4, ad: 'ORN-HM', birim: 'kg', adet: 9, miktar: '45', yerler: [{ yer: null, parti: null, miktar: '5' }, { yer: 'A-01', parti: 'L-1', miktar: '15' }, { yer: 'A-02', parti: null, miktar: '10' }] }];
+    const malzemeler = [{ malzemeId: 4, ad: 'ORN-HM', birim: 'kg', adet: 9, miktar: '45', yeten: 6, kirmizi: '0', bekleyen: '0', yerler: [{ yer: null, parti: null, miktar: '5' }, { yer: 'A-01', parti: 'L-1', miktar: '15' }, { yer: 'A-02', parti: null, miktar: '10' }] }];
     const x = await pencereAc({ teslim: null, malzemeler });
     expect(x.p.textContent).toContain('Henüz gönderilmeyen 7 adet.');
     const satir = () => within(x.p).getAllByRole('listitem').map((l) => l.textContent);
     expect(x.dugmeler()).toEqual(['Gönder']);
     x.yaz('7');
-    expect(satir()).toEqual(['ORN-HM 35 kg: işe verilmiş 5 kg, A-01 (L-1) 15 kg, A-02 10 kg, 5 kg yok']);
+    expect(satir()).toEqual(['ORN-HM 35 kg: işe verilmiş 5 kg, A-01 (L-1) 15 kg, A-02 10 kg5 kg boşta yok']);
     expect(x.p.textContent).toContain('Eksik malzemeyle de gönderebilirsiniz');
     x.yaz('3');
     expect(satir()).toEqual(['ORN-HM 15 kg: işe verilmiş 5 kg, A-01 (L-1) 10 kg']);
     expect(x.p.textContent).not.toContain('Eksik');
     expect(gidecekMalzemeler({}, 3)).toEqual([]);
     expect(gidecekMalzemeler({ malzemeler: [{ ...malzemeler[0]!, miktar: '2.997' }] }, 4)[0]!.miktar).toBe(1.332);
+  });
+  it('eksiği kırmızı ya da kararını bekleyen malzemeyse nedeni ve gidebilecek adedi yazar; yalnız adedi belirleyen malzemeye bakar', async () => {
+    const m = (ek: object) => ({ malzemeId: 4, ad: 'ORN-HM', birim: 'kg', adet: 9, miktar: '45', yeten: 6, kirmizi: '0', bekleyen: '0', yerler: [1, 2, 3, 4].map((n) => ({ yer: `A-0${String(n)}`, parti: null, miktar: '7.5' })), ...ek });
+    const x = await pencereAc({ teslim: null, malzemeler: [m({ kirmizi: '2', bekleyen: '2' })] });
+    for (const y of ['2 kg kırmızı, 2 kg kararını bekliyor, 1 kg boşta yok', 'En çok 6 adet gönderilebilir.', 'A-04 7,5 kg']) expect(x.p.textContent).toContain(y);
+    expect(within(x.p).getByText('1 yer daha göster').closest('details')!.open).toBe(false);
+    expect(x.p.textContent).not.toContain('Eksik malzemeyle');
+    x.yaz('6');
+    expect(x.p.textContent).not.toMatch(/kırmızı|gönderilebilir/i);
+    const kirmizi = m({ kirmizi: '10' });
+    expect([enCokGidecek({ malzemeler: [kirmizi] }, 7), enCokGidecek({ malzemeler: [kirmizi, m({ yeten: 4 })] }, 7), enCokGidecek({ malzemeler: [kirmizi, m({ yeten: 9 })] }, null), enCokGidecek({}, 3)]).toEqual([6, null, 6, null]);
   });
   it('istasyondaki yerlerin en çok üçü yazılır, kalanı sayıyla', async () => {
     const x = await pencereAc({ teslim: { ...TESLIM, yerler: [1, 2, 3, 4, 5, 6].map((n) => ({ yer: `ORN Torna ${String(n)}`, adet: n, birakan: null })) } });

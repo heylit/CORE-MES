@@ -12,7 +12,7 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar, useCikisListesi, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useAraclaGonderim } from './AraclaSecim.tsx';
-import { ADET_KILIDI_MS, aracindaKalir, gidecekMalzemeler, gonderimEngeli, gonderimUyarilari, hazirAdet, ilkSecim, istasyondanAlinacak, planaBirakilir, secilenArac, teslimEngeli, type GonderimSecimi } from './gonderim.ts';
+import { ADET_KILIDI_MS, aracindaKalir, enCokGidecek, gidecekMalzemeler, gonderimEngeli, gonderimUyarilari, hazirAdet, ilkSecim, istasyondanAlinacak, planaBirakilir, secilenArac, teslimEngeli, type GonderimSecimi } from './gonderim.ts';
 import { MalzemeNotu } from './MalzemeNotu.tsx';
 import { TeslimNotu } from './TeslimNotu.tsx';
 import { KimGoturuyor } from './KimGoturuyor.tsx';
@@ -90,6 +90,8 @@ function miktarIpucu(g: FasonGonderimi, kalan: number | null, isli: boolean, mal
   return `${g.erken ? 'Erken bırakılan' : malzemeGider ? 'Henüz gönderilmeyen' : 'Üretilip henüz gönderilmeyen'} ${String(enCok ?? 0)} adet. Azaltabilirsiniz.`;
 }
 
+// Küçük ekranda kişi düğmeye inmişken gelen ret görünmezse gönderildi sanılır.
+const gorunureKaydir = (e: HTMLElement | null): void => { e?.scrollIntoView?.({ block: 'nearest' }); };
 function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -208,9 +210,9 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
           <Girdi etiket={siparis ? miktarEtiketi('Gidecek miktar', birim) : 'Gidecek adet'} inputMode={siparis ? 'decimal' : 'numeric'} value={metin} onChange={(e) => { setMetin(e.target.value); setInen(null); aracla.reddiKaldir(); }} required={enCok !== null}
             ipucu={miktarIpucu(g, kalan, bilgi.data?.is != null, (bilgi.data?.malzemeler ?? []).length > 0)} hata={miktarHatasi ?? undefined} />
         )}
-        {inen !== null && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{inen.neden} Adet {metin} yapıldı; yeniden gönderin.</p>}
         {b?.teslim != null && alinacak > 0 && (alinamaz === null ? <TeslimNotu teslim={b.teslim} alinacak={alinacak} /> : <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{alinamaz}</p>)}
-        {b !== undefined && miktarHatasi === null && <MalzemeNotu malzemeler={gidecekMalzemeler(b, cikacak)} />}
+        {b !== undefined && miktarHatasi === null && <MalzemeNotu malzemeler={gidecekMalzemeler(b, cikacak)} enCok={enCokGidecek(b, cikacak)} />}
+        {inen !== null && <p ref={gorunureKaydir} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{inen.neden} Adet {metin} yapıldı; yeniden gönderin.</p>}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
         {g.emirsiz === true && <p className="tc-stok-bilgi">Üretim emri olmayan gönderim bölünmez; hepsi birlikte çıkar.</p>}
         {eskidi ? (

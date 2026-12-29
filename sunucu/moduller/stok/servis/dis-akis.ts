@@ -1436,7 +1436,7 @@ async function fasonAktarimiYansit(
   const malzemeId = emir.malzemeNo;
   const yari = await isinParcasi(db, uretimEmriId, malzemeId, isEmriId);
   const kaynaklar = await firmaKonumlari(db, firmaId);
-  const aciklama = `Fason aktarımı · emir ${emir.emirNo}`;
+  const aciklama = `${sorgular.FASON_AKTARIMI} · emir ${emir.emirNo}`;
   if (saglam > 0) {
     const hedef = await firmaKonumuBul(db, hedefFirmaId, 'yolda');
     const miktar = BigInt(saglam) * 1000n;
@@ -1722,7 +1722,11 @@ export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzel
   if (b.hamlar === null) return;
   const neden = `${sorgular.FASON_GONDERIMI} · emir ${b.emirNo} · gidis ${String(olay.gidisHareketId)}`;
   for (const p of b.hamlar) await gidisinAyirdiginiBirak(db, { malzemeId: p.malzemeId, uretimEmriId: olay.uretimEmriId, neden, kisiId: olay.kisiId });
-  if (hamYerleri.size > 0) olay.uyarilar.push(malzemesiDondu(olay.adet, (await sorgular.konumKodlari(db, [...hamYerleri])).map((k) => k.kod)));
+  if (hamYerleri.size === 0) return;
+  // Eksik malzemeyle gitmiş gidişte dönen miktar azalan adedin malzemesinden azdır: adet değil miktar yazılır.
+  const kartlar = await malzemeOzetleri(db, b.hamlar.map((p) => p.malzemeId));
+  const donen = b.hamlar.map((p) => ({ k: kartlar.get(p.malzemeId), miktar: donusler.filter((x) => x.lotlar[0]?.malzemeId === p.malzemeId).reduce((t, x) => t + x.miktar, 0n) })).filter((x) => x.miktar > 0n);
+  olay.uyarilar.push(malzemesiDondu(donen.map((x) => ({ ad: x.k?.kod ?? x.k?.ad ?? '', miktar: `${bindenMetin(x.miktar)} ${x.k?.birim ?? ''}`.trim() })), (await sorgular.konumKodlari(db, [...hamYerleri])).map((k) => k.kod)));
 }
 export async function gidisHedefi(db: Db, olay: Pick<FasonGidisiDuzeltildiOlayi, 'hedefKonumId' | 'oncekiIsEmriId'>): Promise<number> {
   if (olay.hedefKonumId !== null) {

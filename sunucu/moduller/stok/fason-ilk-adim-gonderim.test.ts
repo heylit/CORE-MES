@@ -70,7 +70,7 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
     assert.equal(await bosta(), 100, 'firmadaki ayırma depodakini düşürmez');
     const c = await duzelt(x, 5);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.match((c.govde.uyarilar ?? []).join(' '), /4 adedin malzemesi geldiği yere döndü \(EP-RAF/);
+    assert.match((c.govde.uyarilar ?? []).join(' '), /Geldiği yere dönen malzeme: .* 20 kg \(EP-RAF/);
     assert.equal(await firmada(x), 25);
     assert.equal(await t.ayrilan(x), 25);
     assert.equal((await t.o().sahip.tek<{ m: number }>('SELECT miktar::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [x.k.ham, raf]))!.m, 120);
@@ -92,7 +92,7 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
 
   test('stok 30: 6 adetlik gider, eksik söylenir; dönüşte kalan 3 adedinki sorulur', async () => {
     const { x, raf, kod } = await depoluIs({}, '30');
-    assert.match(await gonder(x, 9) ?? '', /3 adedin malzemesi stokta yok \(.*15 kg\)/);
+    assert.match(await gonder(x, 9) ?? '', /3 adedin malzemesi boşta yok \(.*15 kg\)/);
     assert.equal(await firmada(x), 30);
     await t.koy(x.k.ham, raf, '20', { partiId: await t.partiAc(x) });
     assert.deepEqual(t.kisaca(await t.sorulur(x, 9)), [['15', '0', [[kod, 'serbest', '15']]]]);
@@ -118,7 +118,7 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
 
   test('malzeme yok: gönderim yazılır, eksik söylenir; dönüş yazılır', async () => {
     const { x } = await depoluIs({}, '0');
-    assert.match(await gonder(x, 9) ?? '', /9 adedin malzemesi stokta yok/);
+    assert.match(await gonder(x, 9) ?? '', /9 adedin malzemesi boşta yok/);
     assert.equal(await firmada(x), 0);
     await t.don(x, 9);
     await biter(x);
@@ -127,9 +127,13 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
   test('kırmızı ve kararını bekleyen gitmez; gönderilebilecek adet söylenir', async () => {
     const { x, raf } = await depoluIs({}, '30');
     await t.koy(x.k.ham, raf, '10', { kalite: 'red', partiId: await t.partiAc(x) });
+    await t.koy(x.k.ham, raf, '3', { kalite: 'karar_bekliyor', partiId: await t.partiAc(x) });
+    // Pencere, sunucunun reddini önceden bilir; bir adede (5 kg) yetmeyen bekleyen malzeme sayılmaz.
+    const p = (await t.istek('yonetici', 'GET', `/stok/depo-gonderim?birak=fason:${String(x.isEmriId)}`) as { govde: { malzemeler: { yeten: number; kirmizi: string; bekleyen: string }[] } }).govde.malzemeler;
+    assert.deepEqual(p.map((m) => [m.yeten, Number(m.kirmizi), Number(m.bekleyen)]), [[6, 10, 0]]);
     const c = await t.gidisYaz(x, 9);
     assert.equal(c.durum, 409, JSON.stringify(c.govde));
-    assert.match(c.govde.mesaj ?? '', /6 adet gönderilebilir.*2 adetlik malzeme kırmızı, 1 adetlik malzeme stokta yok/);
+    assert.match(c.govde.mesaj ?? '', /6 adet gönderilebilir.*2 adetlik malzeme kırmızı, 1 adetlik malzeme boşta yok/);
     assert.deepEqual(c.govde.ayrinti, { hazirAdet: 6 });
     assert.equal(await firmada(x), 0);
     assert.equal(await gonder(x, 6), undefined);
@@ -140,7 +144,7 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
     const { x } = await depoluIs({}, '60');
     const y = await t.isKur({ stok: '0' });
     await t.o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 40)', [x.k.ham, y.k.id]);
-    assert.match(await gonder(x, 9) ?? '', /5 adedin malzemesi stokta yok/);
+    assert.match(await gonder(x, 9) ?? '', /5 adedin malzemesi boşta yok/);
     assert.equal(await firmada(x), 20);
   });
 
@@ -168,7 +172,7 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
   test('iki malzemeli ilk adım: ikisi de gider, az yeten adedi belirler', async () => {
     const x = await t.isKur({ fasonOp: 10, ikinciOp: 10 });
     await t.o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 10 WHERE malzeme_id = $1', [x.k.ikinci]);
-    assert.match(await gonder(x, 9) ?? '', /4 adedin malzemesi stokta yok \([^;]*8 /);
+    assert.match(await gonder(x, 9) ?? '', /4 adedin malzemesi boşta yok \([^;]*8 /);
     assert.deepEqual([await firmada(x), await firmada(x, x.k.ikinci)], [25, 10]);
     await t.don(x, 5);
     assert.deepEqual([await firmada(x), await firmada(x, x.k.ikinci)], [0, 0]);
@@ -177,15 +181,29 @@ describe('ilk operasyonu fason iş: malzeme gönderimle firmaya geçer', () => {
     assert.equal(await t.toplam(x.k.ikinci), 0);
   });
 
-  test('ikinci malzemenin elle verileni ayrıca gitmez, dönüşte bir kez düşer', async () => {
-    const x = await t.isKur({ fasonOp: 10, ikinciOp: 10 });
-    await t.verildi(x.k, '4', x.k.id, x.k.ikinci);
-    assert.equal(await gonder(x, 4), undefined);
-    assert.equal(await gonder(x, 5), undefined);
-    assert.equal(await firmada(x, x.k.ikinci), 14);
-    for (const n of [3, 6]) await t.don(x, n);
-    assert.equal(await t.toplam(x.k.ikinci), 0);
-    await biter(x);
+  // Artı gidiş, eksi dönüş; elle: ikinci malzemenin (adet başı 2) önceden elle verileni, giderken en sona kalır.
+  for (const { sira, elle } of [{ sira: [4, -4, 5, -5], elle: 0 }, { sira: [4, -3, 5, -6], elle: 0 }, { sira: [3, -3, 3, -3, 3, -3], elle: 0 }, { sira: [4, 5, -3, -6], elle: 4 }, { sira: [4, -3, 5, -6], elle: 4 }, { sira: [8, -8, 1, -1], elle: 4 }]) {
+    test(`iki malzeme, sıra ${sira.join(', ')}, elle verilen ${String(elle)}: ikinci malzeme de adedi kadar gider, bir kez düşer`, async () => {
+      const x = await t.isKur({ fasonOp: 10, ikinciOp: 10, stok: '100' });
+      if (elle > 0) await t.verildi(x.k, String(elle), x.k.id, x.k.ikinci);
+      let giden = 0, donen = 0;
+      const stoktan = (n: number): number => Math.min(n * 2, 18 - elle);
+      for (const n of sira) {
+        if (n > 0) { assert.equal(await gonder(x, n), undefined); giden += n; }
+        else { assert.deepEqual(await t.don(x, -n), []); donen -= n; }
+        assert.deepEqual([await firmada(x), await firmada(x, x.k.ikinci)], [(giden - donen) * 5, stoktan(giden) - stoktan(donen)], `adım ${String(n)}`);
+      }
+      assert.equal(await t.toplam(x.k.ikinci), 0);
+    });
+  }
+  test('eksik gitmiş gidiş azaltılınca yalnız fazlası döner; ileti dönen miktarı yazar', async () => {
+    const { x } = await depoluIs({}, '30');
+    await gonder(x, 9);
+    const b = await duzelt(x, 7);
+    assert.deepEqual([b.durum, (b.govde.uyarilar ?? []).filter((u) => u.includes('dönen malzeme')), await firmada(x)], [200, [], 30], JSON.stringify(b.govde));
+    const c = await duzelt(x, 4);
+    assert.match((c.govde.uyarilar ?? []).join(' '), /Geldiği yere dönen malzeme: .* 10 kg \(EP-RAF/);
+    assert.equal(await firmada(x), 20);
   });
 
   test('hasarlı dönen: malzemelerin hepsi firmadan düşer', async () => {

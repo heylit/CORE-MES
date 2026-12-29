@@ -63,7 +63,7 @@ describe('ilk operasyonu fason iş: giden malzemenin lotu ve geri yolları', () 
   test('depodan gönderilirken yetmeyen malzeme söylenir, olan kadarı gider', async () => {
     const x = await t.isKur({ fasonOp: 10, stok: '30' });
     const c = tamam(await istek('yonetici', 'POST', '/stok/depo-gonderim', { birak: `fason:${String(x.isEmriId)}`, tasima: 'firma', eylem: 'gonder', adet: 9 }));
-    assert.match((c.uyarilar ?? []).join(' '), /3 adedin malzemesi stokta yok/);
+    assert.match((c.uyarilar ?? []).join(' '), /3 adedin malzemesi boşta yok/);
     assert.deepEqual(await lotlar(x), [['firma', 30]]);
   });
 

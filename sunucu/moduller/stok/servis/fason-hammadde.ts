@@ -10,7 +10,7 @@ import {
 import * as sorgular from '../sorgular.ts';
 import { adimBilgisi } from './adim-plani.ts';
 import type { YariParca } from './dis-akis.ts';
-import { type ElleStogu, elleHavuzunuOnceKilitle, elleSarfi, elleyiStogaGecir, fasonaElleVerilen, sayimIhtiyaci } from './elle-payi.ts';
+import { birimi, type ElleStogu, elleHavuzunuOnceKilitle, elleSarfi, elleyiStogaGecir, fasonaElleVerilen, sayimIhtiyaci } from './elle-payi.ts';
 import { basindanAl, dusulecekSatirlar, firmadakiHam, firmayaTasi } from './fason-malzemesi.ts';
 import { korumali } from './ortak.ts';
 import { acikRezerveler } from './rezerve.ts';
@@ -39,7 +39,8 @@ interface HamGonderimi { uretimEmriId: number; isEmriId: number; adet: number }
 interface Kalem { p: YariParca; gereken: (n: number) => bigint; elle: ElleStogu | null; elleden: bigint; satirlar: FasonMalzemeSatiri[]; olan: bigint; yeten: number }
 
 async function gereken(db: Db, g: HamGonderimi, p: YariParca, oncekiAdet: bigint, tasinanMi: boolean): Promise<Kalem['gereken']> {
-  const { elle } = tasinanMi ? { elle: 0n } : await elleSarfi(db, g.uretimEmriId, p.malzemeId);
+  // Önceki dönüşte düşen malzeme o dönüşündür, elle verilmiş sayılmaz.
+  const elle = tasinanMi ? 0n : (await elleSarfi(db, g.uretimEmriId, p.malzemeId)).elle - binde(await sorgular.fasonDonusundeDusen(db, await birimi(db, g.uretimEmriId), p.malzemeId));
   const ihtiyac = elle <= 0n ? undefined : (await sayimIhtiyaci(db, g.uretimEmriId)).get(p.malzemeId);
   if (ihtiyac === undefined) return (n) => adetMiktari(BigInt(n) * 1000n, p.birim, 1, oncekiAdet);
   const stoktan = (toplam: bigint): bigint => enAz(adetMiktari(toplam, p.birim), sifirdan(ihtiyac - elle));
@@ -64,13 +65,23 @@ async function kalemleriOku(db: Db, g: HamGonderimi & { oncekiAdet: bigint; kayn
   }
   return kalemler;
 }
+// Gidemeyen (kırmızı, kararını bekleyen) malzeme; bir adede yetmeyeni sayılmaz.
+async function gidemeyen(db: Db, p: YariParca, emirler: readonly number[]): Promise<Record<'red' | 'bekleyen', { miktar: string; adet: number }>> {
+  const kotu = await sorgular.gidemeyenHam(db, p.malzemeId, emirler);
+  const say = (m: string): { miktar: string; adet: number } => { const adet = Number(tamAdetSayisi(binde(m), p.birim)); return { miktar: adet > 0 ? m : '0', adet }; };
+  return { red: say(kotu.red), bekleyen: say(kotu.bekleyen) };
+}
 // Gönderim penceresinin yazdığı: adet kadar gidişte hangi malzemeden ne kadar, nereden gider.
 export async function gidecekMalzemeler(db: Db, g: Pick<HamGonderimi, 'uretimEmriId' | 'isEmriId' | 'adet'>, hamlar: readonly YariParca[]): Promise<NonNullable<DepoGonderimBilgisi['malzemeler']>> {
   const { giden } = await fasonFirmadaki(db, g.isEmriId);
   const kalemler = await kalemleriOku(db, { ...g, oncekiAdet: BigInt(giden) * 1000n, yalnizOku: true }, hamlar);
   const kartlar = await malzemeOzetleri(db, hamlar.map((p) => p.malzemeId));
+  const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
+  const kotu = new Map<number, Awaited<ReturnType<typeof gidemeyen>>>();
+  for (const k of kalemler) kotu.set(k.p.malzemeId, await gidemeyen(db, k.p, emirler));
   return kalemler.map((k) => ({
     malzemeId: k.p.malzemeId, ad: kartlar.get(k.p.malzemeId)?.kod ?? kartlar.get(k.p.malzemeId)?.ad ?? null, birim: kartlar.get(k.p.malzemeId)?.birim ?? null, adet: g.adet, miktar: bindenMetin(k.gereken(g.adet)),
+    yeten: k.yeten, kirmizi: kotu.get(k.p.malzemeId)!.red.miktar, bekleyen: kotu.get(k.p.malzemeId)!.bekleyen.miktar,
     yerler: [...(k.elleden > 0n ? [{ yer: null, parti: null, miktar: bindenMetin(k.elleden) }] : []), ...k.satirlar.map((s) => ({ yer: s.konum, parti: s.parti, miktar: bindenMetin(s.miktar) }))],
   }));
 }
@@ -90,9 +101,8 @@ export async function hammaddeyiGonder(db: Db, olay: FasonHareketiOlayi, g: HamG
   const kartlar = await malzemeOzetleri(db, hamlar.map((p) => p.malzemeId));
   const ad = (no: number): string => kartlar.get(no)?.kod ?? kartlar.get(no)?.ad ?? '';
   for (const k of kalemler.filter((x) => x.yeten === hazir && hazir < g.adet)) {
-    const kotu = await sorgular.gidemeyenHam(db, k.p.malzemeId, emirler);
-    const parca = (m: string): number => Number(tamAdetSayisi(binde(m), k.p.birim));
-    const ret = kotuMalzemeGitmez({ ad: ad(k.p.malzemeId), adet: g.adet, hazir, red: parca(kotu.red), bekleyen: parca(kotu.bekleyen) });
+    const kotu = await gidemeyen(db, k.p, emirler);
+    const ret = kotuMalzemeGitmez({ ad: ad(k.p.malzemeId), adet: g.adet, hazir, red: kotu.red.adet, bekleyen: kotu.bekleyen.adet });
     if (ret !== null) throw cakisma(olay.sevkKalemiId === null ? ret : `${g.emirNo} OP ${String(g.opNo)}: ${ret}`, { hazirAdet: hazir });
   }
   const eksikler: { ad: string; miktar: string }[] = [];

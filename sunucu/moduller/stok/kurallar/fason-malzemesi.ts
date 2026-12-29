@@ -74,13 +74,13 @@ export function yetenAdet(adet: number, gereken: (n: number) => bigint, olan: bi
   return alt;
 }
 export const gonderilenMalzemeYok = (g: { emirNo: string; opNo: number; adet: number; kalemler: readonly { ad: string; miktar: string }[] }): string =>
-  `${g.emirNo} OP ${String(g.opNo)}: ${String(g.adet)} adedin malzemesi stokta yok (${g.kalemler.map((k) => `${k.ad}: ${k.miktar}`).join('; ')}). Gönderim yazıldı; malzemesi dönüşte sorulur.`;
+  `${g.emirNo} OP ${String(g.opNo)}: ${String(g.adet)} adedin malzemesi boşta yok (${g.kalemler.map((k) => `${k.ad}: ${k.miktar}`).join('; ')}). Gönderim yazıldı; malzemesi dönüşte sorulur.`;
 // Kırmızı ve kararını bekleyen malzeme parça gibidir (5432): eksiği o açıklıyorsa gönderim yazılmaz.
 export function kotuMalzemeGitmez(g: { ad: string; adet: number; hazir: number; red: number; bekleyen: number }): string | null {
   const eksik = g.adet - g.hazir;
   if (eksik <= 0 || g.red + g.bekleyen <= 0) return null;
   const red = Math.min(g.red, eksik), bekleyen = Math.min(g.bekleyen, eksik - red);
-  const nedenler = ([[red, 'kırmızı'], [bekleyen, 'kararını bekliyor'], [eksik - red - bekleyen, 'stokta yok']] as const).filter(([n]) => n > 0);
+  const nedenler = ([[red, 'kırmızı'], [bekleyen, 'kararını bekliyor'], [eksik - red - bekleyen, 'boşta yok']] as const).filter(([n]) => n > 0);
   return `Gönderilemedi: ${g.hazir > 0 ? `${String(g.hazir)} adet gönderilebilir` : 'gönderilebilecek malzeme yok'}. ${g.ad}: ${nedenler.map(([n, neden]) => `${String(n)} adetlik malzeme ${neden}`).join(', ')}.`;
 }
 // Gidişi azalan malzeme son alındığı yerden başlayarak geri konur; önceki düzeltmelerin geri koyduğu da son alınandan düşülür.
@@ -96,5 +96,5 @@ export function hamDonusYerleri<T extends { partiId: number | null; giden: strin
     return [{ kaynak, miktar: m }];
   });
 }
-export const malzemesiDondu = (adet: number, yerler: readonly string[]): string => `${String(adet)} adedin malzemesi geldiği yere döndü (${yerler.join(', ')}).`;
+export const malzemesiDondu = (kalemler: readonly { ad: string; miktar: string }[], yerler: readonly string[]): string => `Geldiği yere dönen malzeme: ${kalemler.map((k) => `${k.ad} ${k.miktar}`.trim()).join('; ')} (${yerler.join(', ')}).`;
 export const FIRMADAKI_AYRILAN = (firmada: string): string => `Ayrılanın ${firmada} kadarı fason firmasında bu iş için duruyor; o kısım kaldırılamaz.`;
