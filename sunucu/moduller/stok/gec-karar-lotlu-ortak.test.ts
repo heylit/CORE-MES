@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { test } from 'node:test';
 import { DALLI, DUZ, gecKararOrtami, ONCULLU } from './gec-karar-ortak.test.ts';
 
-describe('stok: ana iş ilerledikten sonra gelen karar, lot akışı açık (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
-  const t = gecKararOrtami('stok_gec_karar_lotlu', true);
+// Öncüllü rota ayrı dosyada koşar; böylece her dosya süre sınırının içinde kalır.
+export function lotluGecKararDenemeleri(sema: string, kume: 'duz-dalli' | 'onculu'): void {
+  const t = gecKararOrtami(sema, true);
   const lotlari = async (emir: number): Promise<number> => (await t.o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL', [emir]))!.n;
 
-  for (const r of [DUZ, ONCULLU]) {
+  for (const r of [kume === 'onculu' ? ONCULLU : DUZ]) {
     for (const op of [10, 30]) for (const k of ['kabul', 'sartli_kabul'] as const) test(`${r.ad} rota, OP ${String(op)} hatalısı, iş bitince ${k}: parça kararın kalitesiyle ürün olur`, async () => {
       const x = await t.isAc(r, op === 10 ? 'terminal' : 'ret');
       for (const p of [10, 20].filter((q) => q < op)) await t.say(x.id, p, 9);
@@ -63,6 +64,7 @@ describe('stok: ana iş ilerledikten sonra gelen karar, lot akışı açık (ger
     });
   }
 
+  if (kume === 'onculu') return;
   test('bir parti sayılırken öteki partinin kararı: ikisi de geçer', async () => {
     const x = await t.isAc(DUZ, 'ret');
     const [a, b] = await t.hataliylaBitir(x.id, 4, 2, 3);
@@ -99,4 +101,4 @@ describe('stok: ana iş ilerledikten sonra gelen karar, lot akışı açık (ger
     await t.karar(a!, 'sartli_kabul');
     await t.bitti(x, { serbest: 7, sartli: 2 });
   });
-});
+}
