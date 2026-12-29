@@ -26,10 +26,11 @@ import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
 import { azalaninHurdasiniDus } from './donen-hurda.ts';
 import {
-  type DonenSayimi,
   donenAilesiniKilitle,
   donenParcayiAl,
+  type DonenSayimi,
   oncekiHaller,
+  otekiSonAdimlarinSaglami,
 } from './donen-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { oncekiKararUyarilari } from './girdi-uyarisi.ts';
@@ -212,7 +213,10 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   // 4335: üste birleşmiş kolun dönüşü (kolun partisinde) üstün son adımında alınır; geri alma ve azalış onu da görür.
   const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
   const donen: DonenSayimi = { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, aciklama, emirler, onceki: fark > 0n ? onceki : onceki - fark };
-  if (bilgi?.sonAdim === true) await donenAilesiniKilitle(db, emirler);
+  if (bilgi?.sonAdim === true) {
+    await donenAilesiniKilitle(db, emirler);
+    if (g.isEmriId !== null) donen.onceki += await otekiSonAdimlarinSaglami(db, g.uretimEmriId, parca?.isEmriId ?? g.isEmriId);
+  }
   const { girisler, kusur } = fark > 0n && g.isEmriId !== null && bilgi?.sonAdim === true && parca === undefined
     ? await urunHalleri(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir })
     : { girisler: [{ kalite, miktar: fark, ek: '' }], kusur: { bekleyen: 0n, red: 0n } };

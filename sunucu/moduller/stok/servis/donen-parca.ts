@@ -9,7 +9,7 @@ import * as sorgular from '../sorgular.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
 import { depoIstasyonlari } from './rafa.ts';
-import { adimBilgileri, oncekiSayilan, statuCevir } from './uretim.ts';
+import { type AdimBilgisi, adimBilgileri, oncekiSayilan, statuCevir } from './uretim.ts';
 
 // 3871 a, 5231: girdisiz rotada fasondan dönen parça zaten stoktadır; son adımın sayımı onu yeni ürün olarak yazmaz, yoksa stok iki kez sayılır.
 // Kaç adedin yeni olmadığını yer değil toplam söyler: elle girilen ve dönen eksi sayılan (sayilmamis). Parça yolda ya da bulunamıyorsa da yeni
@@ -33,7 +33,17 @@ export async function donenAilesiniKilitle(db: Db, emirler: readonly number[]): 
 // (kararda hatalı adım); o adımdan geçmiş parça hurdanın değildir. Hatalı ayrılan parça o adımda sayılmamıştır, kararı verilince ayrıca eklenmez.
 // duzeltme: ailenin düşmemiş hurdaları boşa çıkan parçayı sırayla alır; biri ötekini harcanmış saydırmaz.
 export interface HurdaGozu { isEmriId: number; fark: bigint; gecilen: number; duzeltme: boolean }
-// Ailenin üyeleri ile son adımları. dondu: kendi adıyla fasondan parça döndürmüş; ötekiler üst işin parçasını kullanır. saglam: son adımın sağlam, karar bekleyen ve red toplamı.
+// Son operasyonda hepsi hatalı ayrılan parçanın tekrarı da son adımdır: işin mamulü ikisinde birden sayılmış olabilir (5509).
+const sonAdimlari = (bilgiler: ReadonlyMap<number, AdimBilgisi>, emirId: number): number[] =>
+  [...bilgiler].filter(([, b]) => b.uretimEmriId === emirId && b.sonAdim && !b.zincirDisi).map(([id]) => id);
+export async function otekiSonAdimlarinSaglami(db: Db, emirId: number, isEmriId: number): Promise<bigint> {
+  let toplam = 0n;
+  for (const id of sonAdimlari(await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [emirId])).get(emirId) ?? []), emirId)) {
+    if (id !== isEmriId) toplam += await oncekiSayilan(db, emirId, id, 'saglam', 0n);
+  }
+  return toplam;
+}
+// Ailenin üyeleri ile son adımları (birden çoksa sonIsEmriId en sonuncusudur). dondu: kendi adıyla fasondan parça döndürmüş; ötekiler üst işin parçasını kullanır. saglam: son adımın sağlam, karar bekleyen ve red toplamı.
 export interface DonenUyesi { id: number; sonIsEmriId: number | null; saglam: bigint; dondu: boolean }
 export interface DonenHavuzu { sayilmamis: bigint; aile: EmirAilesi; uyeler: DonenUyesi[]; fireler: sorgular.UrunFiresi[] }
 // Ailenin sayılmamış dönen parçasından işe düşen; iş fasondan dönmüş ürünle yürümüyorsa null (eski kural).
@@ -53,7 +63,7 @@ export async function donenHavuzu(db: Db, d: Pick<DonenSayimi, 'malzemeId' | 'ur
   const okunan: DonenUyesi[] = [];
   for (const id of uyeler) {
     const kendi = [...adimlar].filter(([, b]) => b.uretimEmriId === id);
-    const son = kendi.find(([, b]) => b.sonAdim && !b.zincirDisi)?.[0];
+    const sonlar = sonAdimlari(adimlar, id);
     const gecilen = gecilenOp === undefined ? undefined : kendi.find(([, b]) => b.opNo === gecilenOp)?.[0];
     const x = akis.find((y) => y.uretimEmriId === id);
     const girisler = binde(await sorgular.sayimGirisleri(db, d.malzemeId, [id]));
@@ -62,7 +72,8 @@ export async function donenHavuzu(db: Db, d: Pick<DonenSayimi, 'malzemeId' | 'ur
     const saglami = async (adim: number): Promise<bigint> => oncekiSayilan(db, id, adim, 'saglam', 0n);
     const kabul = kabuller.filter((k) => adimlar.get(k.kaliteIsEmriId)?.uretimEmriId === id);
     const okunanSaglam = async (): Promise<bigint> => {
-      let toplami = son === undefined ? 0n : await saglami(son);
+      let toplami = 0n;
+      for (const son of sonlar) toplami += await saglami(son);
       for (const k of kabul) toplami += await saglami(k.kaliteIsEmriId);
       return toplami;
     };
@@ -70,15 +81,19 @@ export async function donenHavuzu(db: Db, d: Pick<DonenSayimi, 'malzemeId' | 'ur
     const eldeki = binde(x?.eldeki ?? '0') - topla((f) => f.tur === 'sayim');
     const digerFire = enAz(topla((f) => f.tur !== 'sayim'), art(eldeki - art(saglam - girisler)));
     const elle = enAz(digerFire, topla((f) => f.tur === 'elle'));
-    const hurdasi = async (adim: number): Promise<bigint> =>
-      hurda?.duzeltme === true ? 0n : art(await oncekiSayilan(db, id, adim, 'hurda', adim === hurda?.isEmriId ? hurda.fark : 0n) - topla((f) => f.tur === 'sayim' && f.isEmriId === adim) - elle);
-    const sonda = saglam + (son === undefined ? 0n : await hurdasi(son));
-    const gecen = gecilen === undefined || gecilen === son ? 0n : await saglami(gecilen) + await hurdasi(gecilen);
+    const hurdasi = async (idler: readonly number[]): Promise<bigint> => {
+      if (hurda?.duzeltme === true) return 0n;
+      let sayilan = 0n;
+      for (const adim of idler) sayilan += await oncekiSayilan(db, id, adim, 'hurda', adim === hurda?.isEmriId ? hurda.fark : 0n);
+      return art(sayilan - topla((f) => f.tur === 'sayim' && f.isEmriId !== null && idler.includes(f.isEmriId)) - elle);
+    };
+    const sonda = saglam + await hurdasi(sonlar);
+    const gecen = gecilen === undefined || sonlar.includes(gecilen) ? 0n : await saglami(gecilen) + await hurdasi([gecilen]);
     paylar.push({
       id, ustleri: aile.ustleri(id), katildigi: katildigi.get(id)?.emirId ?? null, eldeki: eldeki - digerFire, usttenAlinan: binde(x?.usttenAlinan ?? '0'),
       sayilan: art((sonda > gecen ? sonda : gecen) - girisler),
     });
-    okunan.push({ id, sonIsEmriId: son ?? kabul[0]?.hataliIsEmriId ?? null, saglam, dondu: x?.dondu ?? false });
+    okunan.push({ id, sonIsEmriId: sonlar.at(-1) ?? kabul[0]?.hataliIsEmriId ?? null, saglam, dondu: x?.dondu ?? false });
   }
   return { sayilmamis: sayilmamisDonen(d.uretimEmriId, paylar), aile, uyeler: okunan, fireler };
 }
