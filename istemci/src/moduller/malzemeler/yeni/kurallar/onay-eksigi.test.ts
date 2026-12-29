@@ -22,10 +22,16 @@ describe('ayarda zorunlu işaretlenen alan', () => {
     expect(onayEksikleri(kart(b, 'mamul', { ad: 'ORN pompa', rev: '  ', musteri: 'ORN-1' }), b)).toEqual([{ no: 1, ad: 'Revizyon' }]);
   });
 
-  test('alanın kendi zorunluluğu bölümü de durdurur; ayar kapatmışsa ikisi de aranmaz', () => {
+  test('alanın kendi zorunluluğu bölümü durdurur, onay eksiği sayılmaz; ayar kapatmışsa aranmaz', () => {
     const y = (k: Record<string, unknown>) => { const x = baglam(k); const d = kart(x, 'yarimamul', { ad: 'ORN flanş' }); return [stepOk(1, d, x), onayEksikleri(d, x).map((e) => e.ad)]; };
-    expect(y({})).toEqual([false, ['Parça tipi']]);
+    expect(y({})).toEqual([false, []]);
     expect(y({ yarimamul: { zorunlu: { tip: false } } })).toEqual([true, []]);
+  });
+
+  test('kartın türüne göre gösterilmeyen alan eksik sayılmaz', () => {
+    const x = baglam({ sarf: { zorunlu: { cap: true } } });
+    const tel = (tur: string) => onayEksikleri(kart(x, 'sarf', { kat: 'kaynak', tur, sinif: 'ORN-1' }), x).map((e) => e.ad);
+    expect([tel('TIG çubuğu'), tel('Koruyucu gaz')]).toEqual([['Çap'], []]);
   });
 
   test('hammaddede yoktur', () => { expect(onayEksikleri(newDraft(b), b)).toEqual([]); });
