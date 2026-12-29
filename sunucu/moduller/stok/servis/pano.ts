@@ -114,7 +114,7 @@ async function eksikEmirSayisi(db: Db): Promise<number> {
     const ihtiyac = ihtiyacToplami(satirlar.map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
     const verilen = new Map(verilenler.filter((v) => v.emirId === id).map((v) => [v.malzemeId, binde(v.miktar)]));
     const ozet = await onbellekliOzetler(db, [...ihtiyac.keys()], onbellek);
-    if ((await kalanIhtiyacPlani(db, ihtiyac, verilen, ozet, onbellek)).bilesenler.some((b) => binde(b.eksik) > 0n)) n += 1;
+    if ((await kalanIhtiyacPlani(db, ihtiyac, verilen, ozet, onbellek, id)).bilesenler.some((b) => binde(b.eksik) > 0n)) n += 1;
   }
   return n;
 }
@@ -155,11 +155,12 @@ function hurdaAyriDeger(l: readonly { malzemeId: number; toplam: string; hurda: 
 }
 
 // Müşterinin malı hiçbir zaman bizim olmadı: değere, fiyatsız kart sayısına ve geçmiş ayların değerine girmez (5459).
-async function musterininMaliniAyir<T extends { malzemeId: number; toplam: string }>(db: Db, l: readonly T[]): Promise<{ kendi: T[]; musteriKarti: number }> {
+async function musterininMaliniAyir<T extends { malzemeId: number; toplam: string; sahipli?: boolean }>(db: Db, l: readonly T[]): Promise<{ kendi: T[]; musteriKarti: number }> {
   const musterinin = await musterininKartlari(db, l.map((x) => x.malzemeId));
+  const onun = (x: T): boolean => x.sahipli === true || musterinin.has(x.malzemeId);
   return {
-    kendi: l.filter((x) => !musterinin.has(x.malzemeId)),
-    musteriKarti: new Set(l.filter((x) => musterinin.has(x.malzemeId) && binde(x.toplam) > 0n).map((x) => x.malzemeId)).size,
+    kendi: l.filter((x) => !onun(x)),
+    musteriKarti: new Set(l.filter((x) => onun(x) && binde(x.toplam) > 0n).map((x) => x.malzemeId)).size,
   };
 }
 
@@ -167,7 +168,7 @@ export async function stokDegeriOku(db: Db, islemler: readonly string[], yontem:
   if (!islemler.includes('finans.oku')) {
     return { degerGorunur: false, yontem, stokDegeri: null, fiyatsizKart: 0, musteriKarti: 0, ayri: { kalite: null, hurda: null, fason: null, yolda: null, diger: null, toplam: null } };
   }
-  const { kendi: gruplar, musteriKarti } = await musterininMaliniAyir(db, await sorgular.degerGrubuMalzemeToplamlari(db));
+  const { kendi: gruplar, musteriKarti } = await musterininMaliniAyir(db, await sorgular.degerlenecekToplamlar(db));
   const [f] = await degerlemeFiyatlari(db, yontem, gruplar.map((g) => g.malzemeId), [{ son: null, gun: null }]);
   const grup = (g: (typeof gruplar)[number]['grup']) => stokDegeri(gruplar.filter((x) => x.grup === g), g === 'hurda' ? f!.talas : f!.fiyat);
   const d = Object.fromEntries(DEGER_GRUPLARI.map((g) => [g, grup(g)])) as Record<(typeof DEGER_GRUPLARI)[number], ReturnType<typeof stokDegeri>>;
@@ -181,7 +182,7 @@ export async function stokDegeriOku(db: Db, islemler: readonly string[], yontem:
 }
 
 // Çıkışların anındaki son alış fiyatı (TRY; stok değerinin son alış yöntemiyle aynı hesap): her çıkışa fiyatı ya da null.
-async function cikisSonAlislari(db: Db, cikislar: readonly { malzemeId: number; zaman: string; miktar: string }[]): Promise<{ miktar: string; fiyat: string | null }[]> {
+async function cikisSonAlislari(db: Db, cikislar: readonly { malzemeId: number; zaman: string; miktar: string; sahipli: boolean }[]): Promise<{ miktar: string; fiyat: string | null }[]> {
   if (cikislar.length === 0) return [];
   const zamanlar = [...new Set(cikislar.map((c) => c.zaman))];
   const olaylar = await sorgular.degerlemeAlisOlaylari(db, [...new Set(cikislar.map((c) => c.malzemeId))]);
@@ -189,7 +190,7 @@ async function cikisSonAlislari(db: Db, cikislar: readonly { malzemeId: number; 
   const kesimler = alisFiyatlari(olaylar.map((o) => ({ ...o, fiyat: fiyat.get(o.malKabulSatirId) ?? null })), zamanlar);
   // Müşterinin malına bedel ödenmedi: çıkışı bilinmeyen değil, sıfır tutardır; karta fiyat yazılmış olsa da.
   const musterinin = await musterininKartlari(db, cikislar.map((c) => c.malzemeId));
-  return cikislar.map((c) => ({ miktar: c.miktar, fiyat: musterinin.has(c.malzemeId) ? '0' : kesimler[zamanlar.indexOf(c.zaman)]?.get(c.malzemeId)?.sonAlis ?? null }));
+  return cikislar.map((c) => ({ miktar: c.miktar, fiyat: c.sahipli || musterinin.has(c.malzemeId) ? '0' : kesimler[zamanlar.indexOf(c.zaman)]?.get(c.malzemeId)?.sonAlis ?? null }));
 }
 
 // 2623 a, 2594 b: ayın ('GGGG-AA') emirsiz genel kullanım çıkışlarının tutarı (TL), finansın genel gider "diğer" bileşenine. Fiyat
@@ -204,25 +205,30 @@ export async function emirsizCikisTutari(db: Db, ay: string): Promise<{ tutar: n
 // 2727-1 (2613-3 a): emir ve malzeme başına net sarf (emirlerinNetSarfi ile aynı çift ve miktar) ve tutarı: geri alınmamış her çıkışın
 // miktarı x çıkış anındaki son alış (TL kuruşlu metin). Çiftte son alışı bilinmeyen çıkış varsa tutar null. 2739-2 (2733 a): ilkZaman
 // çiftin geri alınmamış ilk sarf ya da fire çıkışının anı (proje siparişi emirlere bu sırayla dağılır); böyle çıkış yoksa null.
+// 5459: müşterinin lotundan harcanan `musteriMiktari`ndadır; miktar, tutar ve ilkZaman yalnız bizimkidir.
 // Yetki denetlemez.
-export async function emirSarfSonAlisTutarlari(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; miktar: string; tutar: string | null; ilkZaman: string | null }[]> {
+export interface EmirSarfTutari { emirId: number; malzemeId: number; miktar: string; tutar: string | null; ilkZaman: string | null; musteriMiktari: string | null }
+export async function emirSarfSonAlisTutarlari(db: Db, emirIdler: readonly number[]): Promise<EmirSarfTutari[]> {
   if (emirIdler.length === 0) return [];
   const idler = [...new Set(emirIdler)];
   const [netler, cikislar] = [await sorgular.emirlerinNetSarfi(db, idler), await sorgular.emirlerinSarfCikislari(db, idler)];
   const fiyatli = await cikisSonAlislari(db, cikislar);
   const anahtar = (emirId: number, malzemeId: number) => `${emirId}|${malzemeId}`;
   // Çıkışlar zaman sırasıyla gelir: çiftin ilk satırı ilk çıkışıdır.
+  const musterinin = new Map<string, bigint>();
   const ciftler = new Map<string, { ilkZaman: string; satirlar: { miktar: string; fiyat: string | null }[] }>();
   for (const [i, c] of cikislar.entries()) {
     const k = anahtar(c.emirId, c.malzemeId);
+    if (c.sahipli) { musterinin.set(k, (musterinin.get(k) ?? 0n) + binde(c.miktar)); continue; }
     const v = ciftler.get(k) ?? { ilkZaman: c.zaman, satirlar: [] };
     v.satirlar.push(fiyatli[i]!);
     ciftler.set(k, v);
   }
   return netler.map((n) => {
-    const c = ciftler.get(anahtar(n.emirId, n.malzemeId));
+    const k = anahtar(n.emirId, n.malzemeId), c = ciftler.get(k), onun = musterinin.get(k);
     const t = cikisTutari(c?.satirlar ?? []);
-    return { emirId: n.emirId, malzemeId: n.malzemeId, miktar: n.miktar, tutar: t.fiyatsizCikis > 0 ? null : t.tutar, ilkZaman: c?.ilkZaman ?? null };
+    return { emirId: n.emirId, malzemeId: n.malzemeId, miktar: onun === undefined ? n.miktar : bindenMetin(binde(n.miktar) - onun), tutar: t.fiyatsizCikis > 0 ? null : t.tutar, ilkZaman: c?.ilkZaman ?? null,
+      musteriMiktari: onun === undefined ? null : bindenMetin(onun) };
   });
 }
 

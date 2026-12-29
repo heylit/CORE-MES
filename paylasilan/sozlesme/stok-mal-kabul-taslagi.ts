@@ -16,6 +16,8 @@ export const malKabulTaslakFormu = z.object({
   irsaliyeTarihi: z.string().max(10).optional(),
   // 4892: müşteri iadesinde seçilen müşteri; öteki türlerde ve eski taslakta yoktur.
   musteri: z.object({ id: z.number().int().positive(), ad: z.string().max(300) }).nullable().optional(),
+  // 5459: "Kimin malzemesi" seçimi (null: bizim); kişi dokunmadıysa ve eski taslakta yoktur.
+  sahip: z.object({ id: z.number().int().positive(), ad: z.string().max(300).nullable() }).nullable().optional(),
   // 5416: "Kim getirdi?" seçimi; kişi dokunmadıysa ve eski taslakta yoktur.
   getiren: z.object({ kim: TASIMA.nullable(), aracId: z.number().int().positive().nullable(), soforKisiId: z.number().int().positive().nullable() }).optional(),
   satirlar: z.array(z.record(z.string(), z.unknown())).max(TASLAK_AZAMI_SATIR),

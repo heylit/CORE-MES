@@ -5,7 +5,7 @@ import { emirlerinKatildigi } from '../../uretim-emirleri/disari.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
-export interface FirmadakiHamlar { isin: (malzemeId: number, uretimEmriId: number) => bigint; toplam: (malzemeId: number) => bigint }
+export interface FirmadakiHamlar { isin: (malzemeId: number, uretimEmriId: number) => bigint; toplam: (malzemeId: number) => bigint; sahibinin: (malzemeId: number, firmaId: number) => bigint }
 export async function firmadakiHamlar(db: Db, malzemeIdler: readonly number[]): Promise<FirmadakiHamlar> {
   const satirlar = await sorgular.firmadakiHamlar(db, [...new Set(malzemeIdler)]);
   const katildigi = await emirlerinKatildigi(db, satirlar.map((s) => s.uretimEmriId));
@@ -13,5 +13,6 @@ export async function firmadakiHamlar(db: Db, malzemeIdler: readonly number[]): 
   return {
     isin: (m, e) => topla((s) => s.malzemeId === m && (katildigi.get(s.uretimEmriId)?.emirId ?? s.uretimEmriId) === e),
     toplam: (m) => topla((s) => s.malzemeId === m),
+    sahibinin: (m, f) => topla((s) => s.malzemeId === m && s.sahip === f),
   };
 }

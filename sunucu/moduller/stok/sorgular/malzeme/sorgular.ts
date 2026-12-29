@@ -6,7 +6,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KALITE, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu, type DisaridakiSatiri } from '../../kurallar.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { KART_TOPLAMI_SQL, KRITIKLER_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, SERBEST_YER_SQL, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
+import { KART_TOPLAMI_SQL, KRITIKLER_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, SERBEST_YER_SQL, icinde, malzemeKaynagi, musterininLotu } from '../ortak/sorgular.ts';
 import type { MalKabulHam } from '../depo/sorgular.ts';
 import type { IadeNedeni, KonumTuru, MalzemeSiralamaAlani } from '#paylasilan/sozlesme/stok.ts';
 
@@ -144,12 +144,12 @@ const KABULDE_BEKLER = (turler: string): string => `EXISTS (SELECT 1 FROM stok_m
                      AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id))`;
 export const girisKontroluBekleyenToplamlari = (
   db: Db, malzemeIdler: readonly number[], turler: readonly string[],
-): Promise<{ malzemeId: number; revizyon: string | null; bekleyen: string }[]> => db.sorgu(
-  `SELECT b.malzeme_id AS "malzemeId", p.parca_revizyonu AS revizyon, sum(b.miktar)::text AS bekleyen
+): Promise<{ malzemeId: number; partiId: number | null; revizyon: string | null; bekleyen: string }[]> => db.sorgu(
+  `SELECT b.malzeme_id AS "malzemeId", b.parti_id::int AS "partiId", p.parca_revizyonu AS revizyon, sum(b.miktar)::text AS bekleyen
      FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
     WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.statu_id IS NULL AND b.miktar > 0
       AND ${KABULDE_BEKLER('$2::text[]')}
-    GROUP BY b.malzeme_id, p.parca_revizyonu`, [malzemeIdler, turler]);
+    GROUP BY b.malzeme_id, b.parti_id, p.parca_revizyonu`, [malzemeIdler, turler]);
 // 4889: işlerin fasonda, fasona yoldaki ve fasondan dönüp karantinada duran hâlsiz malzemesinin yer ve lot başına neti (kurallar disaridakiMalzeme).
 // Sahibi hareketin emri, yoksa lotun emridir. Karantinalar tek yerdir (konumId 0); oraya yalnız dışarıdan ya da fason adımının mal kabulüyle gelen
 // yazılır, içeride ayrılan yazılmaz. Müşteriye sevkin yoldaki adımları girmez. Geri alınan hareket ile geri alması birlikte dışarıdadır.
@@ -304,14 +304,18 @@ export const stokluMalzemeToplamlari = (db: Db): Promise<{ malzemeId: number; to
 // Değer grubu (228 a), sırayla: hurda ve fason konumu; yolda ya da sevkiyat konumu; karantina konumu ya da kalitesi kullanılamaz;
 // raf, kabul, zemindeki statüsüz bakiye kullanılabilir; geri kalanı (istasyon, üretim çıkışı, ara alan, statülü yarı ürün) diğer.
 // malzemeIdler verilirse yalnız o kartlar okunur (Malzeme 360 tek kart ister); verilmezse bütün kartlar.
-export const degerGrubuMalzemeToplamlari = (db: Db, malzemeIdler: readonly number[] | null = null): Promise<{ malzemeId: number; grup: DegerGrubu; toplam: string }[]> =>
-  db.sorgu(`SELECT b.malzeme_id AS "malzemeId",
-              CASE WHEN k.tur IN ('hurda', 'fason') THEN k.tur WHEN k.tur IN ('yolda', 'sevkiyat') THEN 'yolda'
+const DEGER_GRUBU_SQL = `CASE WHEN k.tur IN ('hurda', 'fason') THEN k.tur WHEN k.tur IN ('yolda', 'sevkiyat') THEN 'yolda'
                    WHEN k.tur = 'karantina' OR NOT b.${KULLANILABILIR_SQL} THEN 'kalite'
-                   WHEN k.tur = ANY($1::text[]) AND b.statu_id IS NULL THEN 'kullanilabilir' ELSE 'diger' END AS grup,
-              sum(b.miktar)::text AS toplam
+                   WHEN k.tur = ANY($1::text[]) AND b.statu_id IS NULL THEN 'kullanilabilir' ELSE 'diger' END`;
+export const degerGrubuMalzemeToplamlari = (db: Db, malzemeIdler: readonly number[] | null = null): Promise<{ malzemeId: number; grup: DegerGrubu; toplam: string }[]> =>
+  db.sorgu(`SELECT b.malzeme_id AS "malzemeId", ${DEGER_GRUBU_SQL} AS grup, sum(b.miktar)::text AS toplam
               FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE ($2::int[] IS NULL OR b.malzeme_id = ANY($2::int[]))
               GROUP BY 1, 2 ORDER BY 1, 2`, [KULLANILABILIR_KONUM_TURLERI, malzemeIdler === null ? null : [...malzemeIdler]]);
+// Değerlenen toplamlar: müşterinin lotunda duran ayrı satırdır (sahipli), değere girmez (5459).
+export const degerlenecekToplamlar = (db: Db): Promise<{ malzemeId: number; grup: DegerGrubu; sahipli: boolean; toplam: string }[]> =>
+  db.sorgu(`SELECT b.malzeme_id AS "malzemeId", ${DEGER_GRUBU_SQL} AS grup, s.parti_id IS NOT NULL AS sahipli, sum(b.miktar)::text AS toplam
+              FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti_sahibi s ON s.parti_id = b.parti_id
+              GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [KULLANILABILIR_KONUM_TURLERI]);
 // Ay sonu (içinde bulunulan ay için bugün) malzeme toplamları, hurda konumu ayrı (1382 d: hurda talaş fiyatıyla): bugünkü bakiyeden
 // ay sonundan sonraki hareketlerin net etkisi düşülür. Hareket hedef konumuna ekler, kaynak konumundan düşer; hurdaya ya da hurdadan
 // taşıma iki ayrı satırı değiştirir. `son` ayın bittiği an (içinde bulunulan ayda null), `gun` ayın son günü (içinde bulunulan ayda
@@ -323,11 +327,14 @@ export const aySonuMalzemeToplamlari = (db: Db, ay: number): Promise<AySonuTopla
   `WITH aylar AS (
      SELECT a::date AS ay, CASE WHEN a < date_trunc('month', now()) THEN a + interval '1 month' END AS son
      FROM generate_series(date_trunc('month', now()) - make_interval(months => $1::int - 1), date_trunc('month', now()), interval '1 month') AS a),
-   simdi AS (SELECT b.malzeme_id, k.tur = 'hurda' AS hurda, sum(b.miktar) AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id GROUP BY 1, 2),
+   simdi AS (SELECT b.malzeme_id, k.tur = 'hurda' AS hurda, sum(b.miktar) AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+     WHERE NOT ${musterininLotu('b.parti_id')} GROUP BY 1, 2),
    etki AS (
      SELECT h.zaman, h.malzeme_id, k.tur = 'hurda' AS hurda, h.miktar AS d FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
+     WHERE NOT ${musterininLotu('COALESCE(h.hedef_parti_id, h.parti_id)')}
      UNION ALL
-     SELECT h.zaman, h.malzeme_id, k.tur = 'hurda', -h.miktar FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id),
+     SELECT h.zaman, h.malzeme_id, k.tur = 'hurda', -h.miktar FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+     WHERE NOT ${musterininLotu('h.parti_id')}),
    aylik AS (
      SELECT date_trunc('month', e.zaman) AS kova, e.malzeme_id, e.hurda, sum(e.d) AS n FROM etki e
      WHERE e.zaman >= (SELECT min(son) FROM aylar) GROUP BY 1, 2, 3),
@@ -350,7 +357,7 @@ export const degerlemeAlisOlaylari = (db: Db, malzemeIdler: readonly number[]): 
      SELECT h.id, h.malzeme_id, h.zaman, h.tur, h.giris_kaynagi, h.geri_alinan_id, h.miktar,
        COALESCE(sum(CASE WHEN h.hedef_konum_id IS NULL THEN 0 ELSE h.miktar END - CASE WHEN h.kaynak_konum_id IS NULL THEN 0 ELSE h.miktar END)
          OVER (PARTITION BY h.malzeme_id ORDER BY h.zaman, h.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS once
-     FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]))
+     FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]) AND NOT ${musterininLotu('h.parti_id')})
    SELECT h.malzeme_id AS "malzemeId", ${zamanMetni('h.zaman')} AS zaman, h.miktar::text AS miktar, h.once::text AS once,
      ks.id::int AS "malKabulSatirId", h.tur = 'geri_alma' AS geri
    FROM h JOIN stok_mal_kabul_satiri ks ON ks.hareket_id = CASE WHEN h.tur = 'geri_alma' THEN h.geri_alinan_id ELSE h.id END
@@ -453,8 +460,8 @@ export const aylikTuketim = (db: Db, basAy: string, bitAy: string, malzemeIdler:
   [basAy, bitAy, malzemeIdler === null ? null : [...malzemeIdler]]);
 // 2623 a, 2709 c: ayın (tesis saat dilimi) geri alınmamış emirsiz genel kullanım çıkışları ve sayım eksikleri. Geri alma aylikTuketim'deki gibi çıkışın kendi
 // ayından düşer; geri alma bütün miktarı çevirdiğinden geri alınan çıkış hiç sayılmaz.
-export const emirsizCikislar = (db: Db, ay: string): Promise<{ malzemeId: number; zaman: string; miktar: string }[]> => db.sorgu(
-  `SELECT a.malzeme_id AS "malzemeId", ${zamanMetni('a.zaman')} AS zaman, a.miktar::text AS miktar
+export const emirsizCikislar = (db: Db, ay: string): Promise<{ malzemeId: number; zaman: string; miktar: string; sahipli: boolean }[]> => db.sorgu(
+  `SELECT a.malzeme_id AS "malzemeId", ${zamanMetni('a.zaman')} AS zaman, a.miktar::text AS miktar, ${musterininLotu('a.parti_id')} AS sahipli
    FROM stok_hareketi a
    WHERE ((a.tur = 'cikis' AND a.cikis_nedeni = ANY($2::text[])) OR a.tur = 'sayim_eksik') AND a.uretim_emri_id IS NULL
      AND a.zaman >= ($1 || '-01')::timestamp AT TIME ZONE '${TESIS_SAAT_DILIMI}'

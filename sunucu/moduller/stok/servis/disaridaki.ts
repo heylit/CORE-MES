@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { musterininKartlari } from '../../malzemeler/disari.ts';
 import { emirDurumlari, emirlerinKatildigi, emirMalzemeleri } from '../../uretim-emirleri/disari.ts';
 import { SATIN_ALINAN_KABULLER, binde, bindenMetin, disaridakiMalzeme, revizyonUyusmuyor } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -54,4 +55,39 @@ export async function girisKontroluBekleyenleri(db: Db, malzemeIdler: readonly n
     miktarlar.set(s.malzemeId, [...miktarlar.get(s.malzemeId) ?? [], { revizyon: s.revizyon, miktar: binde(s.bekleyen) }]);
   }
   return yururluktekiler(miktarlar, yururlukte);
+}
+
+// 5459: yukarıdaki sayıların içinden müşterilerin lotlarında olan, kart ve müşteri başına. İhtiyaç hesabı bunu yalnız o müşterinin işine verir.
+// Bütün miktarı müşterinin olan kart girmez: orada stoğu kart söyler. disarida, kabuldeBekleyenHaric okumasının karşılığıdır.
+export interface MusteriArzi { malzemeId: number; firmaId: number; serbest: string; disarida: string; bekleyen: string }
+export async function musteriArzlari(db: Db, malzemeIdler: readonly number[], secenek: { kabuldeBekleyenHaric?: boolean; yururlukte?: YururlukteOkuru } = {}): Promise<MusteriArzi[]> {
+  const hepsi = await sorgular.kartlarinMusteriLotlari(db, malzemeIdler);
+  if (hepsi.length === 0) return [];
+  const kartinin = await musterininKartlari(db, [...new Set(hepsi.map((x) => x.malzemeId))]);
+  const lotlar = hepsi.filter((x) => !kartinin.has(x.malzemeId));
+  if (lotlar.length === 0) return [];
+  const nolar = [...new Set(lotlar.map((x) => x.malzemeId))];
+  const dis = await sorgular.disaridakiNetler(db, nolar, SATIN_ALINAN_KABULLER);
+  const bek = await sorgular.girisKontroluBekleyenToplamlari(db, nolar, SATIN_ALINAN_KABULLER);
+  const isler = await acikIsler(db, dis.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])));
+  const grupla = (l: readonly { malzemeId: number; revizyon: string | null; miktar: string }[]): Map<number, { revizyon: string | null; miktar: bigint }[]> => {
+    const m = new Map<number, { revizyon: string | null; miktar: bigint }[]>();
+    for (const x of l) m.set(x.malzemeId, [...m.get(x.malzemeId) ?? [], { revizyon: x.revizyon, miktar: binde(x.miktar) }]);
+    return m;
+  };
+  const sonuc: MusteriArzi[] = [];
+  for (const firmaId of [...new Set(lotlar.map((x) => x.sahip))].sort((a, b) => a - b)) {
+    const onun = lotlar.filter((x) => x.sahip === firmaId), partiler = new Set(onun.map((x) => x.partiId));
+    const oku = (m: ReadonlyMap<number, readonly { revizyon: string | null; miktar: bigint }[]>) => yururluktekiler(m, secenek.yururlukte);
+    const [serbest, disarida, bekleyen] = [
+      await oku(grupla(onun.map((x) => ({ ...x, miktar: x.serbest })))),
+      await oku(disaridakiMalzeme(dis.filter((x) => x.partiId !== null && partiler.has(x.partiId)), (id) => isler.get(id) ?? null, secenek.kabuldeBekleyenHaric === true)),
+      await oku(grupla(bek.filter((x) => x.partiId !== null && partiler.has(x.partiId)).map((x) => ({ ...x, miktar: x.bekleyen })))),
+    ];
+    for (const malzemeId of nolar) {
+      const x = { malzemeId, firmaId, serbest: serbest.get(malzemeId) ?? '0', disarida: disarida.get(malzemeId) ?? '0', bekleyen: bekleyen.get(malzemeId) ?? '0' };
+      if ([x.serbest, x.disarida, x.bekleyen].some((m) => Number(m) > 0)) sonuc.push(x);
+    }
+  }
+  return sonuc;
 }
