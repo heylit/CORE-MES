@@ -106,7 +106,7 @@ async function kapasiteOku(
   const parcalar: { bas: number; bit: number; takvimler: Awaited<ReturnType<typeof calismaTakvimleri>> }[] = [];
   if (hepsi.length > 0) {
     for (const p of takvimParcalari(tesisGunu(simdi), tesisGunu(aylar.at(-1)!.bit - 1), AZAMI_TAKVIM_GUNU)) {
-      parcalar.push({ bas: tesisGunBasi(p.baslangic), bit: tesisGunBasi(gunEkle(p.bitis, 1)), takvimler: await calismaTakvimleri(db, hepsi, p) });
+      parcalar.push({ bas: tesisGunBasi(p.baslangic), bit: tesisGunBasi(gunEkle(p.bitis, 1)), takvimler: await calismaTakvimleri(db, hepsi, p, false, true) });
     }
   }
   const bos = aylar.map(() => null);
