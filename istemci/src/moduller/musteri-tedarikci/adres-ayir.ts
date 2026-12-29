@@ -4,12 +4,15 @@ const ILLER = ('Adana Adıyaman Afyonkarahisar Ağrı Amasya Ankara Antalya Artv
   + 'Manisa Kahramanmaraş Mardin Muğla Muş Nevşehir Niğde Ordu Rize Sakarya Samsun Siirt Sinop Sivas Tekirdağ Tokat Trabzon Tunceli Şanlıurfa Uşak Van Yozgat Zonguldak Aksaray Bayburt '
   + 'Karaman Kırıkkale Batman Şırnak Bartın Ardahan Iğdır Yalova Karabük Kilis Osmaniye Düzce').split(' ');
 // Belgede il büyük harfle ve noktasız I ile de yazılır (ISTANBUL).
-const sade = (m: string): string => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
-const SONDAKI_AYRAC = /[\s,/-]+$/;
+const sade = (m: string): string => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/â/g, 'a');
+const SONDAKI_AYRAC = /[\s,;(/-]+$/, BASTAKI_AYRAC = /^[\s,;)/-]+/;
 const birlestir = (...parcalar: string[]): string => parcalar.filter((x) => x !== '').join(' ').replace(SONDAKI_AYRAC, '');
 
 const SON_SOZCUK = /\p{L}+$/u;
-const ilBul = (m: string): string => { const son = sade(SON_SOZCUK.exec(m)?.[0] ?? ''); return ILLER.find((x) => sade(x) === son) ?? ''; };
+const ilBul = (m: string): string => { const son = sade(SON_SOZCUK.exec(m)?.[0] ?? ''); return ILLER.find((x) => sade(x) === (son === 'afyon' ? 'afyonkarahisar' : son)) ?? ''; };
+// Sokak adresinin parçası olan sözcükler: bunları taşıyan ad ilçe değildir, bunlardan sonra tek sözcük kalıyorsa ilçedir.
+const YER = '(?:^|\\s)(?:mah|mahalle|mahallesi|sok|sk|sokak|sokaği|cad|cd|cadde|caddesi|bulv|blv|bulvar|bulvari|osb|sanayi|sitesi|bölgesi|mevkii|köyü)';
+const YERDEN_SONRA = new RegExp(`${YER}\\.?\\s+(\\p{L}+)$`, 'u'), YER_VAR = new RegExp(`${YER}(?![\\p{L}])`, 'u');
 // E-posta imzasında adresin ardından gelir.
 const TELEFON = /(?<!\p{L})(?:tel|telefon|gsm|cep|faks|fax)[\s.:]*[+(\d][\d\s()+./-]*$/iu;
 
@@ -17,8 +20,8 @@ export interface AyrilanAdres { adres: string; ilce: string; il: string; postaKo
 
 // Beş hane "No: 12345", "Ada 12345" ardında, sokak adının önünde, başka sayıya bitişikse ya da bulunan ilin plakasıyla başlamıyorsa posta kodu değildir.
 function postaKoduYeri(m: string): number {
-  const il = ilBul(m.replace(/[\s,/-]*\d{5}$/, '')), plaka = il === '' ? '' : String(ILLER.indexOf(il) + 1).padStart(2, '0');
-  const adaylar = [...m.matchAll(/(?<![\d./-])\d{5}(?![\d/-])/g)].filter((x) => x[0].startsWith(plaka) && !/(^|[^\p{L}])(no|ada|parsel|pafta)\s*[.:]?\s*$/iu.test(m.slice(0, x.index)) && !/^\.?\s*(sok|sk|cad|cd|bulv|blv)/i.test(m.slice(x.index + 5)));
+  const il = ilBul(m.replace(/[\s,(/-]*\d{5}\)?$/, '')), plaka = il === '' ? '' : String(ILLER.indexOf(il) + 1).padStart(2, '0');
+  const adaylar = [...m.matchAll(/(?<![\d./]|(?<!TR)-)\d{5}(?![\d/-])/g)].filter((x) => x[0].startsWith(plaka) && !/(^|[^\p{L}])(no|ada|parsel|pafta)\s*[.:]?\s*$/iu.test(m.slice(0, x.index)) && !/^\.?\s*(sok|sk|cad|cd|bulv|blv)/i.test(m.slice(x.index + 5)));
   return adaylar.at(-1)?.index ?? -1;
 }
 
@@ -31,14 +34,17 @@ export function adresiAyir(metin: string): AyrilanAdres {
   if (telefon !== '') { const a = adresiAyir(tam.slice(0, tam.length - telefon.length)); return { ...a, adres: birlestir(a.adres, telefon) }; }
   const m = tam.replace(/[\s,/-]*\b(türkiye|turkey)\.?$/iu, '').replace(/[\s,/-]*TÜRKİYE\.?$/u, '').replace(/[\s,/-]+TR$/u, '').replace(SONDAKI_AYRAC, '');
   const yer = postaKoduYeri(m), postaKodu = yer < 0 ? '' : m.slice(yer, yer + 5);
-  const on = yer < 0 ? m : m.slice(0, yer).trim(), ard = yer < 0 ? '' : m.slice(yer + 5).trim();
+  const on = yer < 0 ? m : m.slice(0, yer).replace(/(?<!\p{L})TR-$/u, '').replace(SONDAKI_AYRAC, ''), ard = yer < 0 ? '' : m.slice(yer + 5).replace(BASTAKI_AYRAC, '');
   // Posta kodu en sondaysa il onun önündedir.
   const kuyruk = ard === '' ? on.replace(SONDAKI_AYRAC, '') : ard;
   const son = SON_SOZCUK.exec(kuyruk)?.[0] ?? '', il = ilBul(kuyruk);
   if (il === '') return { adres: birlestir(on, ard), ilce: '', il: '', postaKodu };
   const once = kuyruk.slice(0, kuyruk.length - son.length), egik = /\/\s*$/.test(once), govde = once.replace(SONDAKI_AYRAC, '');
+  // Uzunluk değişmediği için sade metindeki yer asıl metinde de aynıdır.
+  const sonra = (egik ? YERDEN_SONRA.exec(sade(govde))?.[1] : undefined) ?? '', yerdenSonra = YER_VAR.test(sonra) ? '' : govde.slice(govde.length - sonra.length);
+  if (yerdenSonra !== '') return { adres: birlestir(ard === '' ? '' : on, govde.slice(0, govde.length - sonra.length)), ilce: yerdenSonra, il, postaKodu };
   if (ard !== '') {
-    const ilceMi = /^\p{L}+$/u.test(govde) || (egik && /^\p{L}+( \p{L}+){1,2}$/u.test(govde));
+    const ilceMi = !YER_VAR.test(sade(govde)) && (/^\p{L}+$/u.test(govde) || (egik && /^\p{L}+( \p{L}+){1,2}$/u.test(govde)));
     return { adres: ilceMi ? birlestir(on) : birlestir(on, govde), ilce: ilceMi ? govde : '', il, postaKodu };
   }
   // "No: 5 Nilüfer/Bursa": eğik çizginin önünde rakam ya da noktalamadan sonra tek sözcük ilçedir; birden çoksa nereden başladığı bilinmez.
