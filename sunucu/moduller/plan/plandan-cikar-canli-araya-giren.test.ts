@@ -143,7 +143,9 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir ve araya giren de
     const ops = (await calismaOku()).calisma.plan!.ops;
     const uygula = async (kim: string) => tamam<{ durum: string }>(kim, 'POST', '/plan/taslagim/uygula', { taslakSurumu: (await taslagim(kim)).taslak!.surum });
     const isaret = async () => ((await calismaOku()).calisma['w'] as Record<string, unknown>)['cikarilan'];
-    await tasi(`${b.k}.20`, ops[`${b.k}.20`]!.m, ops[`${b.k}.20`]!.S + 72);
+    // Vardiyalar haftanın gününe göre değişir; tam bir hafta sonrası her gün ve saatte aynı vardiyaya düşer, yer kaymaz.
+    const HAFTA = 7 * 24;
+    await tasi(`${b.k}.20`, ops[`${b.k}.20`]!.m, ops[`${b.k}.20`]!.S + HAFTA);
     await cikar([a.k], c.planlama2);
     assert.equal((await uygula(c.planlama2)).durum, 'uygulandi');
     assert.equal((await fark()).gonderme!.secim, false);
@@ -151,7 +153,7 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir ve araya giren de
     assert.equal((await uygula(c.planlama)).durum, 'uygulandi');
     const sonra = (await calismaOku()).calisma.plan!.ops;
     assert.deepEqual([await isaret(), sonra[`${b.k}.20`]!.S, Object.keys(sonra).filter((k) => k.startsWith(`${a.k}.`) || k.startsWith(`${d.k}.`))],
-      [{ [a.k]: 'disarida', [d.k]: 'disarida' }, ops[`${b.k}.20`]!.S + 72, []]);
+      [{ [a.k]: 'disarida', [d.k]: 'disarida' }, ops[`${b.k}.20`]!.S + HAFTA, []]);
 
     await tasi(`${b.k}.10`, ops[`${b.k}.10`]!.m, ops[`${b.k}.10`]!.S + 24);
     await cikar([b.k], c.planlama2);
