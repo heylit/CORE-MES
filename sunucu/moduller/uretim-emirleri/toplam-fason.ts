@@ -2,7 +2,7 @@ import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { HucreTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
-import type { UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import type { UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { firmaOzetleri, type DefterEki } from '../musteri-tedarikci/disari.ts';
 import { elleZamanlari } from './elle-hareket-kurallar.ts';
@@ -18,7 +18,8 @@ import {
 
 // 4770 D3: fason operasyonunun giden ve dönen toplamı. Gidiş ve azaltması bugünkü fason yollarından, dönüş mal kabulden yazılır; mal kabul
 // stoğundur, çağıran verir. Yetkiyi yazan yol kendisi sorar.
-export interface FasonDonusu { emirId: number; isEmriId: number; opNo: number; saglam: number; hasarli: number; an: string; siparisSatirId: number | null }
+type MalzemeCevaplari = UretimGirisiKontrolGirdisi['operasyonlar'][number]['malzemeler'];
+export interface FasonDonusu { emirId: number; isEmriId: number; opNo: number; saglam: number; hasarli: number; an: string; siparisSatirId: number | null; malzemeler: MalzemeCevaplari }
 export interface FasonBaglari {
   // Dönüşü mal kabulle yazar; kişiye söylenecekleri döner.
   donusYaz: (g: FasonDonusu) => Promise<string[]>;
@@ -28,7 +29,7 @@ export interface FasonBaglari {
   denetimEki: DefterEki;
 }
 // firmasiz: kişi firmayı bilerek boş geçti.
-export interface FasonDegisimi { emirId: number; isEmriId: number; opNo: number; fark: Record<HucreTuru, number>; siparisSatirId: number | null; hedefKonumId: number | null; firma: { firmaId: number; fasonIsaretle: boolean } | null; firmasiz: boolean }
+export interface FasonDegisimi { emirId: number; isEmriId: number; opNo: number; fark: Record<HucreTuru, number>; siparisSatirId: number | null; malzemeler: MalzemeCevaplari; hedefKonumId: number | null; firma: { firmaId: number; fasonIsaretle: boolean } | null; firmasiz: boolean }
 export interface DusulenGidis { kisiId: number; zaman: string; eski: number; yeni: number }
 
 export async function gideniAzalt(db: Db, kullanici: Kullanici, d: FasonDegisimi, neden: string, bag: FasonBaglari): Promise<{ dusulen: DusulenGidis[]; uyarilar: string[] }> {
@@ -46,6 +47,8 @@ export async function gideniAzalt(db: Db, kullanici: Kullanici, d: FasonDegisimi
     dusulen.push({ kisiId: h.kisiId, zaman: h.zaman, eski: y.eski, yeni: y.yeni });
     uyarilar.push(...r.uyarilar);
   }
+  // İlk operasyonun malzemesi geldiği yerlere döner; neresi olduğunu düzeltmenin kendisi söyler (5464).
+  if (oncekiIsEmriId === null && d.hedefKonumId === null) return { dusulen, uyarilar };
   return { dusulen, uyarilar: [`${String(azalis)} parça ${await bag.donulenYer({ oncekiIsEmriId, hedefKonumId: d.hedefKonumId })} konumuna döner.`, ...uyarilar] };
 }
 
@@ -68,7 +71,7 @@ export async function fasonArtir(
   const hareketler = (await s.fasonHareketleriGetir(db, [d.isEmriId])).map((h) => ({ gun: tesisGunu(Date.parse(h.zaman)), giren: h.yon === 'gidis' ? h.adet : -(h.adet + (h.hurdaAdet ?? 0)) }));
   const yazilabilir = gundeFirmada(hareketler, tesisGunu(Date.parse(an)));
   if (saglam + Math.max(0, hurda) > yazilabilir) throw dogrulama(donusErken(yazilabilir), 'tarih');
-  uyarilar.push(...await bag.donusYaz({ emirId: d.emirId, isEmriId: d.isEmriId, opNo: d.opNo, saglam, hasarli: Math.max(0, hurda), an, siparisSatirId: d.siparisSatirId }));
+  uyarilar.push(...await bag.donusYaz({ emirId: d.emirId, isEmriId: d.isEmriId, opNo: d.opNo, saglam, hasarli: Math.max(0, hurda), an, siparisSatirId: d.siparisSatirId, malzemeler: d.malzemeler }));
   uyarilar.push(TOPLAM_DONUS_KALICI);
   if (once.yol.malKabul !== 'adet-hasar') return { uyarilar: [...uyarilar, kalitedeBekler(d.opNo)], acikKaldi: null };
   return { uyarilar, acikKaldi: kapansin && saglam + Math.max(0, hurda) === firmada ? await kapat(db, kullanici, d) : null };
@@ -105,10 +108,10 @@ async function gonder(db: Db, kullanici: Kullanici, d: FasonDegisimi, an: string
     const onceki = oncekiAdim(hepsi, isEmri)?.opNo;
     throw cakisma(gidenSiniri(durum.gonderilebilir - durum.gonderilen), onceki === undefined ? undefined : { artmasiGerekenOp: onceki });
   }
-  const { tasinamayan } = await fasonGidisiKaydet(db, kisiId, d.emirId, d.isEmriId, d.fark.giden, null, undefined, undefined, { an, geriyeDonuk, firmasiz: d.firmasiz });
+  const { tasinamayan, uyari } = await fasonGidisiKaydet(db, kisiId, d.emirId, d.isEmriId, d.fark.giden, null, undefined, undefined, { an, geriyeDonuk, firmasiz: d.firmasiz });
   if ((tasinamayan ?? 0) > 0) throw cakisma(gidenBulunamadi(tasinamayan!));
   const eklenen = (await s.isEmirleriGetir(db, [d.emirId])).filter((a) => !hepsi.some((x) => x.id === a.id));
-  return [...eklenen.map((a) => kontrolEklenir(a.opNo, a.ad)), ...(isEmri.fasonFirmasiz ? [TOPLAM_FIRMASIZ] : geriyeDonuk ? [] : [TOPLAM_SEVKIYAT])];
+  return [...(uyari === undefined ? [] : [uyari]), ...eklenen.map((a) => kontrolEklenir(a.opNo, a.ad)), ...(isEmri.fasonFirmasiz ? [TOPLAM_FIRMASIZ] : geriyeDonuk ? [] : [TOPLAM_SEVKIYAT])];
 }
 
 // Kapanışın reddi dönüşü düşürmez: parça geldi, operasyon açık kalır ve nedeni yazar.

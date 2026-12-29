@@ -2,9 +2,10 @@ import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emrinBirlesmisKollari } from '../uretim-emirleri/disari.ts';
-import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim, tamAdetSayisi } from './kurallar.ts';
+import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim, refakatEtiketi, tamAdetSayisi } from './kurallar.ts';
 import type { AkisDuzeltBilgisi } from './kurallar.ts';
 import { devirNedeni } from './fason-devri-kurallar.ts';
+import { emirNoDe, emirNoHaritasi } from './servis/ortak.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
 import * as adimOkumasi from './servis/adim-okumasi.ts';
 import { geriAlinmazKapanislar } from './servis/geri-alma-engeli.ts';
@@ -13,7 +14,7 @@ import * as servis from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 import * as s from './sorgular/uretim-akisi/sorgular.ts';
 import { uretimAkisiStokKayitlari } from './sorgular/uretim-akisi/sorgular.ts';
-import type { StokAkisKaynakSatiri, StokAkisKonumu } from './sorgular/uretim-akisi/sorgular.ts';
+import type { AkisBaslatmaAnahtari, KartAkisKaynakSatiri, StokAkisKaynakSatiri, StokAkisKonumu } from './sorgular/uretim-akisi/sorgular.ts';
 
 export { akisGonderilecek } from './servis/uretim.ts';
 export type { StokAkisKaynakSatiri, StokAkisKonumu, StokAkisTuru } from './sorgular/uretim-akisi/sorgular.ts';
@@ -27,7 +28,9 @@ export interface StokAkisSatiri extends StokAkisKaynakSatiri {
 export type { AkisDuzeltBilgisi } from './kurallar.ts';
 
 // Teslimin taşıması transferdir; hareket satırında tür durum sütunundadır.
+// Genel akışta olmayan satır (akisDisi) akıştan düzeltilmez: komut da onu akışta saymaz.
 function satirDuzeltmesi(s: StokAkisKaynakSatiri, kapanislar: ReadonlySet<number>): AkisDuzeltBilgisi | null {
+  if (s.akisDisi) return null;
   return akisDuzeltBilgisi({
     hareketId: s.hareketId, teslimId: s.teslimId, teslimDurumu: s.teslimDurumu,
     hareketTuru: s.tur === 'hareket' ? s.durum : s.hareketId !== null ? 'transfer' : null,
@@ -68,6 +71,33 @@ export async function stokAkisKayitlari(db: Db, p: UretimAkisiPenceresi): Promis
       duzelt: satirDuzeltmesi(s, kapanislar),
     };
   });
+}
+
+// 5425: listedeki satırların refakat kartı numarası; kart bulunamayan satır cevapta yoktur. sayimlar: kartı sayımda yazılı satırlar.
+export interface AkisKartNo { id: number; no: string }
+export async function akisKartNolari(db: Db, g: {
+  baslatmalar: readonly AkisBaslatmaAnahtari[]; hareketler: readonly number[]; teslimler: readonly number[]; kartIdleri: readonly number[];
+  devirler?: { birakmalar: readonly number[]; olaylar: readonly number[] };
+}): Promise<{ baslatma: Map<string, AkisKartNo>; hareket: Map<number, AkisKartNo>; teslim: Map<number, AkisKartNo>; devir: Map<string, AkisKartNo>; kart: Map<number, AkisKartNo> }> {
+  const baslatmalar = await s.baslatmaKartlari(db, g.baslatmalar);
+  const hareketler = await s.hareketKartlari(db, g.hareketler);
+  const teslimler = await s.teslimKartlari(db, g.teslimler);
+  const devirler = await s.devirKartlari(db, g.devirler?.birakmalar ?? [], g.devirler?.olaylar ?? []);
+  const kartlar = await s.kartNolari(db, [...baslatmalar, ...hareketler, ...teslimler, ...devirler].flatMap((x) => x.kartId ?? []).concat(g.kartIdleri));
+  const nolar = await emirNoHaritasi(db, kartlar.map((k) => k.uretimEmriId));
+  const kart = new Map(kartlar.map((k) => [k.id, { id: k.id, no: k.lotNo ?? refakatEtiketi(emirNoDe(nolar, k.uretimEmriId), k.uretimEmriId, k.sira) }]));
+  const bagla = <A>(l: readonly { id: A; kartId: number | null }[]): Map<A, AkisKartNo> =>
+    new Map(l.flatMap((x) => { const k = x.kartId === null ? undefined : kart.get(x.kartId); return k === undefined ? [] : [[x.id, k] as const]; }));
+  return { baslatma: bagla(baslatmalar), hareket: bagla(hareketler), teslim: bagla(teslimler), devir: bagla(devirler), kart };
+}
+
+// 5425: refakat kartlarının doğumu, birleşmesi ve iptali ile teslim itirazları; kart yalnız numarasıyla.
+export type KartAkisSatiri = Omit<KartAkisKaynakSatiri, 'kartId' | 'digerKartId'> & { kart: AkisKartNo | null; digerKart: AkisKartNo | null };
+export async function kartAkisSatirlari(db: Db, p: UretimAkisiPenceresi): Promise<KartAkisSatiri[]> {
+  const satirlar = await s.kartAkisKayitlari(db, p);
+  const { kart } = await akisKartNolari(db, { baslatmalar: [], hareketler: [], teslimler: [], kartIdleri: satirlar.flatMap((x) => [x.kartId, x.digerKartId].filter((k) => k !== null)) });
+  const no = (id: number | null): AkisKartNo | null => (id === null ? null : kart.get(id) ?? null);
+  return satirlar.map(({ kartId, digerKartId, ...x }) => ({ ...x, kart: no(kartId), digerKart: no(digerKartId) }));
 }
 
 // ---- 4248 G5: adım düzeyinde Giren/Nereden/Nereye ---------------------------------------------------------------------------

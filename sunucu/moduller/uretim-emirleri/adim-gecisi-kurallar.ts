@@ -446,9 +446,11 @@ export class AdimGecisi {
     });
     this.donustur(o.dugum, kalan, sira, (k) => k.kaynak[0]?.[0]?.katman ?? null);
   }
+  // İlk adımın hurdası ham maddeden çıkar, sayılmış parça yerinde kalır.
   private hurda(o: Olay): void {
     const d = o.dugum;
-    const gelen = d.onculler.length === 0 ? 0 : Math.min(o.adet, this.gelen(d));
+    if (d.onculler.length === 0) return;
+    const gelen = Math.min(o.adet, this.gelen(d));
     const cikar = (n: number, ileriden: boolean): void => {
       if (n > 0) for (const x of this.uret(d, o.kart, n, (kaynak) => katmanKur({ dugum: d, kart: o.kart, bekler: [], red: [], birlikte: [], kaynak }), ileriden)) koy(d.hurda, x.katman, x.adet);
     };
@@ -456,7 +458,7 @@ export class AdimGecisi {
     // Gelenden fazlası adımın kendi saydığından çıkar.
     const kendinden = al(d.duran, o.adet - gelen, this.almaSirasi(o.kart));
     for (const x of kendinden) koy(d.kendiHurda, x.katman, x.adet);
-    if (d.onculler.length > 0) cikar(o.adet - gelen - toplam(kendinden), true);
+    cikar(o.adet - gelen - toplam(kendinden), true);
   }
   // Hurdası geri alınan parçalar: adımın kendi saydığı ve gelenden çıkan. Hangi parçanın hurda olduğu bilinmez: dönen, varsa reddedilmiş ya da bekleyendir.
   private hurdadanDonen(o: Olay): { kendi: Oyek[]; gelen: Oyek[] } {
@@ -521,10 +523,21 @@ export class AdimGecisi {
   // Son satırın adımda bıraktığı (azaltmada adımdan aldığı) parçalar; satır o adımın sağlam ya da bekleyen sayımı değilse boştur.
   sonSayim(isEmriId: number): SayilanParca[] {
     const son = this.olaylar.at(-1);
-    return son?.dugum.id !== isEmriId ? [] : son.sonuc.map(sayilanParca);
+    if (son?.dugum.id !== isEmriId) return [];
+    if (son.tur !== 'say' || son.adet === Math.abs(this.satirlar.at(-1)!.adet)) return son.sonuc.map(sayilanParca);
+    // Sonraki adım önceden sayılmışsa satırın parçası ilerlemiş, orada kararını da almıştır: bugünkü hâli, satırsız hesaba eklediğidir.
+    const satirsiz = this.sonSatirsiz(), once = satirsiz.sayilmisi(satirsiz.dugumler[this.dugumler.indexOf(son.dugum)]!), sonra = this.sayilmisi(son.dugum);
+    return HALLER.flatMap((hal) => [false, true].map((fazla) => {
+      const adedi = (l: readonly SayilanParca[]): number => toplam(l.filter((x) => x.hal === hal && x.fazla === fazla));
+      return { hal, fazla, adet: adedi(sonra) - adedi(once) };
+    })).filter((x) => x.adet > 1e-9);
   }
-  // Rotanın sonundaki adımda duranlar.
-  sondakiler(isEmriId: number): SayilanParca[] { return this.adimin(isEmriId).flatMap((d) => d.duran.map(sayilanParca)); }
+  // Adımda sayılmış parçalar, bu adımdaki bugünkü hâlleriyle: orada duran da ileri geçmiş olan da. Birden çok dala giden adımın parçası dal başına tutulur, biri okunur.
+  sayilanlar(isEmriId: number): SayilanParca[] { return this.adimin(isEmriId).slice(0, 1).flatMap((d) => this.sayilmisi(d)); }
+  private sayilmisi(d: Dugum): SayilanParca[] {
+    const icindeki = (k: Katman, adet: number): SayilanParca[] => (k.dugum === d ? [sayilanParca({ katman: k, adet })] : k.kaynak.flat().flatMap((b) => icindeki(b.katman, b.birim * adet)));
+    return [d.duran, d.kolda, ...sonrakiler(d).flatMap((x) => [x.duran, x.kolda, x.hurda, x.kendiHurda])].flat().flatMap((o) => icindeki(o.katman, o.adet));
+  }
   // Son satır yazılmadan önceki hesap.
   sonSatirsiz(): AdimGecisi { return new AdimGecisi(this.tanim, this.satirlar.slice(0, -1)); }
   // İşlenmeyi bekleyen azaltma adımınsa, ondan dönen parçalar: döndükleri adım (hurdada adımın kendisi de olur) ve oradaki bugünkü hâlleri. Bir kez okunur.

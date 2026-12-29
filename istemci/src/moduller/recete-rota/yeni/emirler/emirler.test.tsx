@@ -1187,6 +1187,25 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     expect(within(b).queryByText(/kalem eksik/)).toBeNull();
   });
 
+  it('5459: eksik kalem müşteriden bekleniyorsa bunu yazar; satın alınacak kalem yoksa talep düğmesi çıkmaz', async () => {
+    const cevap = (ikinci: boolean) => () => {
+      const a = satir('100', { satinAlma: { asama: 'musteriden', no: null, talepDurumu: null, termin: null } });
+      const l = ikinci ? [a, { ...satir('50', { satinAlma: null }), malzemeNo: 13, kod: 'HM-0002' }] : [a];
+      return json(200, { stokGorunur: true, satinAlmaGorunur: true, emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: l, yanUrun: [], eksikler: l, uyarilar: [] }] });
+    };
+    sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(false) } });
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    expect((await within(b).findByText(/1 kalem eksik/)).textContent).toContain('(müşteriden beklenen)');
+    expect(within(b).getAllByText(/^Müşteriden beklenen/).length).toBeGreaterThan(0);
+    expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
+    cleanup();
+    sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true) } });
+    rrAc(EMIR_LISTESI);
+    const c = await emirAc();
+    expect(await within(c).findByRole('button', { name: 'Satın alma talebi aç' })).toBeTruthy();
+  });
+
   it('kısmen kapsanmışta düğme kalır ve taslağa yalnız talebi olmayan kalem gelir (izinli)', async () => {
     sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': talepliCevap(false) } });
     rrAc(EMIR_LISTESI);

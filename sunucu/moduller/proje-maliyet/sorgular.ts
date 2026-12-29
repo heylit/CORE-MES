@@ -53,11 +53,11 @@ export async function malzemeDefterYaz(db: Db, projeId: number, kayitlar: readon
   for (const k of kayitlar) {
     if (k.uretimEmriId === undefined) continue;
     const satir = await db.tek<{ id: string }>(
-      `INSERT INTO proje_maliyet_malzeme_defteri (proje_id, uretim_emri_id, plan, gercek, adet, saglam)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO proje_maliyet_malzeme_defteri (proje_id, uretim_emri_id, plan, gercek, adet, saglam, musteri_malzemesi)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT ON CONSTRAINT proje_maliyet_malzeme_defteri_emir_tekil DO NOTHING
        RETURNING id::text`,
-      [projeId, k.uretimEmriId, JSON.stringify(k.plan), JSON.stringify(k.gercek), k.adet, k.saglam],
+      [projeId, k.uretimEmriId, JSON.stringify(k.plan), JSON.stringify(k.gercek), k.adet, k.saglam, k.musteriMalzemesi ?? false],
     );
     if (satir !== null) yazilan += 1;
   }

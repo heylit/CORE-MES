@@ -164,6 +164,20 @@ describe('parça geçişleri: üretim, fason, sevk, depo', () => {
       await t.fasonKarari(x, { serbest: 4, red: 2 });
       await yolla(`/kalite-merkezi/giris/fason/${String(x.isEmriId)}/karar`, { sartli: 3 });
     });
+    test('ilk operasyonu fason işin malzemesi gidişle firmaya geçer, dönüşte orada düşer; stokta yoksa firmada açılır', async () => {
+      for (const stok of ['45', '0']) {
+        const x = await isKur({ fasonOp: 10, stok });
+        await gidis(x, 9);
+        await yolla('/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: x.k.ham, miktar: '9', siparisSatirId: await t.hizmetSiparisi(x.firma), fasonIsi: { isEmriId: x.isEmriId } }] });
+      }
+    });
+    test('firması seçilmeden gidip dönen ilk operasyonun stokta olmayan malzemesi firmasız yerde açılır', async () => {
+      const x = await isKur({ fasonOp: 10, stok: '0' });
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = NULL, fason_firmasiz = true WHERE id = $1', [x.isEmriId]);
+      await yolla('/stok/uretim-girisi-tablosu/kaydet', {
+        operasyonlar: [{ isEmriId: x.isEmriId, giden: { eski: null, yeni: 9 }, saglam: { eski: null, yeni: 9 }, firmasiz: true }], operatorId: null, tarih: null, neden: null, hurdaNedeniId: null, onaylanan: [],
+      });
+    });
     test('gidişin sevkiyat işi tamamlanır, geri alınır, sonra düzeltilir', async () => {
       const x = await isKur();
       await say(x.k.id, 9);

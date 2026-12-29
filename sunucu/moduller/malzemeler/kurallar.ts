@@ -3,6 +3,7 @@ import { GKK_OLMAYAN_TURLER, KATALOG_ONAY_DURUMLARI, KATALOG_TURLERI, LOGO_KART_
 import { KATEGORI_AGACI_TURLERI, TABAN_HAMMADDE_AILELERI } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type { KategoriAgaciDugumu, KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type { HizmetYonu, KartKullanimAyrintisi, KatalogKartDurumu, KatalogOnayDurumu, KatalogTuru, LogoEksik } from '#paylasilan/sozlesme/malzemeler.ts';
+import { musteriMalzemesiMi, yalnizMusteriMalzemesiMi } from '#paylasilan/tedarik-tipi.ts';
 import { KULLANIM_ORNEK_SAYISI, type MalzemeKartiKullanimOkumasi } from '#paylasilan/malzeme-karti-kullanimi.ts';
 
 /* ---------------- Malzeme Kataloğu (prototip) kartları: MKK-1..MKK-15 ---------------- */
@@ -467,6 +468,53 @@ export function kartTedarikciFirmaId(kayit: Nesne): number | null {
   const id = nesneMi(com) ? kartTedarikciKimligi(com) : null;
   return typeof id === 'number' ? id : null;
 }
+// Müşteri malzemesinin sahibi (`g.sahipId`): Müşteriler ve Tedarikçiler'deki müşteri firmanın kimliği (5459).
+export function kartSahipKimligi(g: unknown): number | null | 'gecersiz' {
+  const id = nesneMi(g) ? g['sahipId'] : null;
+  if (id === undefined || id === null || id === '') return null;
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : 'gecersiz';
+}
+const kartG = (kayit: Nesne | null): Nesne => (kayit !== null && nesneMi(kayit['g']) ? kayit['g'] : {});
+const talepYenisi = (kayit: Nesne): Nesne | null => {
+  const talep = kayit['talep'];
+  return nesneMi(talep) && nesneMi(talep['yeni']) ? talep['yeni'] : null;
+};
+// Sahip yalnız müşteri malzemesi seçiliyken anlamlıdır; seçim kalkınca sütun boşalır.
+export function kartSahipFirmaId(kayit: Nesne): number | null {
+  const g = kartG(kayit);
+  const id = musteriMalzemesiMi(g['tedarik']) ? kartSahipKimligi(g) : null;
+  return typeof id === 'number' ? id : null;
+}
+// Kartın bütün miktarının sahibi; kartta kendi malımız da olabiliyorsa ya da sahibi yazılmamışsa null.
+export function kartinTekSahibi(k: { tedarik: unknown; sahipFirmaId: number | null }): number | null {
+  return yalnizMusteriMalzemesiMi(k.tedarik) ? k.sahipFirmaId : null;
+}
+export const SAHIP_NEDENI_EN_AZ = 5;
+export interface SahipDenetimi { firmaId: number | null; tekSahip: number | null; tekSahipDegisti: boolean; ilkYazim: boolean; neden: string }
+// Kartın kendisi ve bekleyen talebin önerdiği kart ayrı ayrı denetlenir: geçersiz sahip onaylayana hiç gitmemeli. Sahibi yazılmadan önce
+// seçilmiş kart (5459 ilk dilim) sahipsiz yeniden kaydedilebilir; yeni seçimde sahip istenir. Taslak eksik kalabilir.
+export function kartSahipDenetimleri(kayitli: Nesne | null, kayit: Nesne, tur: string, durum: string): SahipDenetimi[] | { alan: string; mesaj: string } {
+  const yeni = talepYenisi(kayit);
+  const eskiG = kartG(kayitli);
+  const eski = kayitli === null ? null : kartinTekSahibi({ tedarik: eskiG['tedarik'], sahipFirmaId: kartSahipFirmaId(kayitli) });
+  const eskiSahipsiz = yalnizMusteriMalzemesiMi(eskiG['tedarik']) && eski === null;
+  const sonuc: SahipDenetimi[] = [];
+  for (const k of [kayit, ...(yeni === null ? [] : [yeni])]) {
+    const g = kartG(k);
+    if (kartSahipKimligi(g) === 'gecersiz') return { alan: 'kayit.g.sahipId', mesaj: 'Malzemenin sahibi geçersiz; müşteriyi yeniden seçin.' };
+    if (musteriMalzemesiMi(g['tedarik']) && !MUSTERI_MALZEMESI_TURLERI.has(tur)) return { alan: 'kayit.g.tedarik', mesaj: 'Bu malzeme türünde müşteri malzemesi seçilmez.' };
+    const firmaId = kartSahipFirmaId(k);
+    const yalniz = yalnizMusteriMalzemesiMi(g['tedarik']);
+    if (yalniz && firmaId === null && durum !== 'taslak' && !eskiSahipsiz) {
+      return { alan: 'kayit.g.sahipId', mesaj: 'Müşteri malzemesinin kimin olduğu yazılmadı; müşteriyi seçin.' };
+    }
+    const tekSahip = yalniz ? firmaId : null;
+    const neden = typeof g['sahipNedeni'] === 'string' ? g['sahipNedeni'].trim() : '';
+    sonuc.push({ firmaId, tekSahip, tekSahipDegisti: kayitli !== null && tekSahip !== eski, ilkYazim: eskiSahipsiz && tekSahip !== null, neden });
+  }
+  return sonuc;
+}
+const MUSTERI_MALZEMESI_TURLERI: ReadonlySet<string> = new Set(['hammadde', 'sarf', 'yarimamul', 'mamul']);
 // 885 a: demirbaş kartı ölçü aletini Kalibrasyon'daki numarasıyla anar (`g.aletNo`). Kart ve bekleyen talebin önerdiği kart aynı
 // denetimden geçer (tedarikçi bağıyla aynı). Dönüş: kırpılmış numara ya da biçim hatası; boş alan yok sayılır.
 function kartAletNosu(g: unknown): string | null | 'gecersiz' {
@@ -678,7 +726,7 @@ export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null 
   }
   if (tur === 'sarf') {
     if (!varMi(g['kat'])) return null;
-    const imza = JSON.stringify(Object.keys(g).filter((k) => !['depoYeri', 'marka', 'tedarik', 'urunKodu'].includes(k)).sort()
+    const imza = JSON.stringify(Object.keys(g).filter((k) => !['depoYeri', 'marka', 'sahipId', 'sahipNedeni', 'tedarik', 'urunKodu'].includes(k)).sort()
       .map((k) => [k, Array.isArray(g[k]) ? [...(g[k] as unknown[])].sort() : nm(g[k])]));
     return `SF|${String(g['kat'])}|${imza}`;
   }

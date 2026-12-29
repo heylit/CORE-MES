@@ -59,7 +59,7 @@ export function StokDegeriKarti() {
       <select className="tc-alan-kutu" aria-label="Değerleme yöntemi" value={yontem} onChange={(e) => setYontem(e.target.value as DegerlemeYontemi)}>
         {YONTEMLER.map((y) => <option key={y} value={y}>{YONTEM_ADI[y]}</option>)}
       </select>
-      {!q.isPlaceholderData && <small>Yalnız kullanılabilir{d.fiyatsizKart ? ` · ${d.fiyatsizKart} kartın fiyatı yok` : ''}</small>}
+      {!q.isPlaceholderData && <small>Yalnız kullanılabilir{d.fiyatsizKart ? ` · ${d.fiyatsizKart} kartın fiyatı yok` : ''}{d.musteriKarti ? ` · ${d.musteriKarti} kart müşterinin malı, değere girmez` : ''}</small>}
       {!q.isPlaceholderData && <small>{AYRI_DEGERLER.map(([k, ad]) => `${ad} ${d.ayri[k] === null ? '—' : paraMetni(d.ayri[k])}`).join(' · ')}</small>}
     </div>
   );

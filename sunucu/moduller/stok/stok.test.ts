@@ -1553,7 +1553,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     // Varsayılan güncel kg; değer finans rakamıdır (#680): depo uca ulaşır, değeri görmez.
     assert.equal((await mudur<StokDegeriCevabi>('GET', '/stok/deger')).govde.yontem, 'guncel_kg');
     const depocu = await depo<StokDegeriCevabi>('GET', '/stok/deger?yontem=son_alis');
-    assert.deepEqual(depocu.govde, { degerGorunur: false, yontem: 'son_alis', stokDegeri: null, fiyatsizKart: 0,
+    assert.deepEqual(depocu.govde, { degerGorunur: false, yontem: 'son_alis', stokDegeri: null, fiyatsizKart: 0, musteriKarti: 0,
       ayri: { kalite: null, hurda: null, fason: null, yolda: null, diger: null, toplam: null } });
     assert.equal((await mudur('GET', '/stok/deger?yontem=fifo')).durum, 400);
   });

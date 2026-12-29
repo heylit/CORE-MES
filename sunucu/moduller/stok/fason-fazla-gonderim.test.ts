@@ -185,9 +185,8 @@ for (const bolum of [0, 1]) describe(`stok: onayla fazla gönderilen parça baş
     await say(x.k.id, 9);
     // Ana işin partisindeki bitmiş ürünü aynı istasyonda durur.
     const urun = (await o().sahip.tek<{ m: number }>('SELECT malzeme_no AS m FROM uretim_emri WHERE id = $1', [x.k.id]))!.m;
-    await o().sahip.sorgu(
-      `WITH p AS (INSERT INTO stok_parti (malzeme_id, acan_kisi_id, uretim_emri_id, lot_no) VALUES ($1, $2, $3, 'ORN-URUN') RETURNING id)
-       INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) SELECT $1, $4, id, 'serbest', 9, now() FROM p`, [urun, t.yonetici(), x.k.id, x.k.konum]);
+    const giris = await t.istek('yonetici', 'POST', '/stok/uretim-girisi', { uretimEmriId: x.k.id, malzemeId: urun, miktar: '9', konumId: x.k.konum });
+    assert.equal(giris.durum, 200, JSON.stringify(giris.govde));
     // [firmada mı, ana işin partisi mi, miktar]
     const satirlar = async (): Promise<[boolean, boolean, number][]> => (await o().sahip.sorgu<{ f: boolean; a: boolean; m: number }>(
       `SELECT k.firma_id IS NOT NULL AS f, p.uretim_emri_id = $2 AS a, b.miktar::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id

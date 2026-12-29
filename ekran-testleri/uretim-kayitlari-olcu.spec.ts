@@ -43,9 +43,9 @@ test('Kayıtlar: uzun parça ve operasyon adında Süre sabit İşlem sütununun
   if (en >= 1024) {
     const sure = await kutu(hucre('Süre'));
     expect(sure.x + sure.width, 'Süre sütunu İşlem\'den önce biter').toBeLessThanOrEqual((await kutu(hucre('İşlem'))).x);
-    return;
   }
-  for (const olcu of [page.viewportSize()!, ikinciOlcu(page)!]) {
+  // 1024'te menü açıkken tabloya kalan yer 768'deki kadardır: Düzelt orada da Zaman'ın yanındadır.
+  for (const olcu of en >= 1024 ? [{ width: 1024, height: 768 }] : [page.viewportSize()!, ikinciOlcu(page)!]) {
     await page.setViewportSize(olcu);
     const kap = await kutu(page.locator('.tc-tablo-kap'));
     // Yana kaydırınca da Zaman ve Düzelt yerinde kalır, birbirini örtmez.

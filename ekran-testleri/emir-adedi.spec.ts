@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 4474: başlamamış emrin adedi. İşlemler > Adedi değiştir penceresi; sonuç (ihtiyaç) gelir, Kaydet ekranda ve tıklanır; kayıttan sonra
-// emir sayfası yeni adedi, Kayıt defteri "Adet değişti" satırını gösterir. 360, 768 ve 1280 genişlikte yatay taşma yok.
+// emir sayfası yeni adedi, Kayıtlar "Emir adedi değişti" satırını gösterir. 360, 768 ve 1280 genişlikte yatay taşma yok.
 // Test kendi Stoğa üretim emrini API'den açar (40 adet); örnek veriye başka yazmaz.
 interface Rotalar { rotalar: { id: number; standart: boolean }[]; revizyonlar: { id: number; rotaId: number; durum: string }[] }
 // saat-serbest: teslim yalnız ileride olsun diye bugünden sayılır; test sonucu tarihe bağlı değil.
@@ -51,8 +51,8 @@ test('adedi değiştir: pencere taşmaz, kayıt emir sayfasında ve kayıt defte
 
   await ac(`/uretim-emirleri/${String(id)}?sekme=kayitlar`);
   await expect(ana.locator('.tc-emir-serit > div').filter({ hasText: 'Adet' }).locator('dd')).toHaveText('25');
-  const defter = ana.getByRole('table', { name: 'Kayıt defteri' });
-  await expect(defter.getByText('Adet değişti')).toBeVisible();
+  const defter = ana.getByRole('table', { name: 'Üretim kayıtları' });
+  await expect(defter.getByText('Emir adedi değişti')).toBeVisible();
   await expect(defter.getByText('40 → 25')).toBeVisible();
   await expect(defter.getByText('ORN deneme')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

@@ -38,6 +38,7 @@ import {
 import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
 import { izEkle } from './iz.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
+import { musteriDegisimiKorumali } from './musteri-degisimi.ts';
 import { bagliBitisiYansit, emreBagliSatirlar, emreBagliSatirlarOku } from './siparis-baglari.ts';
 import { projeAcildiBildir, projeDegistiBildir } from './proje-olaylari.ts';
 import * as sorgular from './sorgular.ts';
@@ -196,11 +197,12 @@ export async function projeDuzenle(db: Db, kisiId: number, id: number, g: ProjeG
     ad: g.ad, firmaId: g.firmaId, firmaKodu, baslangic: g.baslangic, bitis: g.bitis, aciklama: g.aciklama, durum: g.durum,
     ...butce(maliyetGorur, g.butceTutari, g.butceParaBirimi, { butceTutari: mevcut.butce_tutari, butceParaBirimi: mevcut.butce_para_birimi }),
   };
-  await kisitKorumali(KISITLAR, () => surumluGuncelle({
+  const yaz = () => kisitKorumali(KISITLAR, () => surumluGuncelle({
     guncelle: () => sorgular.projeGuncelle(db, id, alan, g.surum, kisiId),
     varMi: () => sorgular.projeVarMi(db, id),
     bulunamadiIletisi: PROJE_YOK,
   }));
+  await (g.firmaId === mevcut.firma_id ? yaz() : musteriDegisimiKorumali(db, yaz));
   // Kapanışın sonucudur: kişinin göremediği görev de iptal olur (açık bırakılsa da listelerden düşerdi), sayısı ekranda yazılır.
   if (tamamlaniyor) for (const x of acikGorevler) await gorevIptalUygula(db, kisiId, x.id, x.surum, g.acikGorevIptalGerekcesi ?? '');
   // Serbest statü ayarından bağımsızdır: kayıt sistemin yazdığı izdir, kişi ve zaman sunucudan.

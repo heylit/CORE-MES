@@ -144,10 +144,10 @@ export function hucreyiAc(kok: ParentNode, kalem: string, firma: string): void {
   bas(b);
 }
 export const acikPencere = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1) ?? null;
-/** Etiketiyle (label) form alanı. */
+/** Adıyla form alanı: aria-label varsa odur (kalem tablosunun kutuları), yoksa etiketi (label). */
 export const alan = <T extends HTMLElement = HTMLInputElement>(kok: ParentNode, etiket: string): T | null => {
-  const l = [...kok.querySelectorAll('label')].find((x) => x.textContent?.replace(/[\s*]+$/, '').startsWith(etiket));
-  return (l?.htmlFor ? document.getElementById(l.htmlFor) : l?.querySelector('input,select,textarea') ?? null) as T | null;
+  const kutusu = (l: HTMLLabelElement) => (l.htmlFor ? document.getElementById(l.htmlFor) : l.querySelector<HTMLElement>('input,select,textarea'));
+  return ([...kok.querySelectorAll('label')].map((l) => ({ kutu: kutusu(l), ad: kutusu(l)?.getAttribute('aria-label') ?? l.textContent?.replace(/[\s*]+$/, '') ?? '' })).find((x) => x.ad.startsWith(etiket))?.kutu ?? null) as T | null;
 };
 /** Seçim çubuğu, gerekçesi ve gönderme düğmesi. */
 export const secimCubugu = (kok: ParentNode) => kok.querySelector<HTMLElement>('.tk-cubuk[aria-label="Seçim ve onay"]');

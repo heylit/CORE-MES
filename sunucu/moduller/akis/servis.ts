@@ -148,7 +148,8 @@ function adimSureOzeti(
 
 export async function emirAkisiOku(db: Db, id: number): Promise<EmirAkisiCevabi> {
   const { girdi, emir, hareketler } = await akisGirdisi(db, id, null);
-  return { emir, ...emirAkisi(girdi), konumHareketleri: await konumHareketleri(db, hareketler) };
+  const akis = emirAkisi(girdi);
+  return { emir, ...akis, toplam: listeOzeti(akis).dagilim, konumHareketleri: await konumHareketleri(db, hareketler) };
 }
 
 // Parçayı izle (2224): hareketler konumlarıyla aynen geçer; istasyon konumunun adı istasyonlardan okunur.

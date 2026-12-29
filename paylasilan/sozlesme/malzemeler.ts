@@ -149,6 +149,9 @@ export type KatalogKartiRotasiCevabi = z.infer<typeof katalogKartiRotasiCevabi>;
 export const firmaSecenekleriSorgusu = z.object({ ara: z.string().trim().min(2).max(80) });
 export const firmaSecenekleriCevabi = z.object({ firmalar: z.array(z.object({ id: z.number().int(), ad: z.string(), kod: z.string().nullable() })) });
 export type FirmaSecenekleriCevabi = z.output<typeof firmaSecenekleriCevabi>;
+// Müşteri malzemesinin sahibi olabilecek firmalar: aktif müşteriler ve bir kartta sahip olarak duranlar (5459).
+export const malzemeMusterileriCevabi = z.object({ musteriler: z.array(z.object({ id: z.number().int(), ad: z.string(), kod: z.string().nullable() })) });
+export type MalzemeMusterileriCevabi = z.output<typeof malzemeMusterileriCevabi>;
 // 885 a: demirbaş kartının ölçü aleti Kalibrasyon'dan seçilir; vade ve durum oradan okunur (kart yalnız numarayı tutar).
 export const olcuAletiSecenekleriCevabi = z.object({
   aletler: z.array(z.object({

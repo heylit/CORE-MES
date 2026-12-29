@@ -8,6 +8,7 @@ import { acikEmirKimlikleri, bolunmeAileleri, emriStoktanOnceKilitle, emirlerinA
 import { ADIMA_VERILEN_TURLER, adimaVerilen, binde, bindenMetin, bolunenVerilenler, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istegeKalan, istegiAdiminMi, istekAcilisDurumu, malzemeAdimlari, malzemeEngeli, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { istekSirasiAl } from './baska-istek.ts';
+import { firmadakiHamlar } from './firmadaki-ham.ts';
 import { belgeNo } from './ortak.ts';
 import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 import { emirlerinParcaBirimleri, type ParcaBirimi } from './uretim.ts';
@@ -42,6 +43,7 @@ async function malzemeAdimiOku(db: Db, emirler: readonly AcikEmirKimligi[], teda
   const teslimler = await sorgular.emirlerinTeslimAlinani(db, okunan);
   // 5028: istasyondan çekilen de verilendir; ağaçta paylaştırılmış gelir, burada yeniden dağıtılmaz.
   const cekilenler = new Map((await ihtiyacaVerilen(db, okunan)).map((v) => [`${String(v.emirId)}|${String(v.malzemeId)}`, v]));
+  const firmada = await firmadakiHamlar(db, [...ihtiyaclar.values()].flatMap((l) => l.map((x) => x.malzemeNo)));
   const istekler = (await sorgular.emirIstekleri(db, okunan)).filter((i) => ACIK_ISTEK.includes(i.durum));
   const yoldaki = new Map((await sorgular.yoldaTeslimleri(db, istekler.map((i) => i.istekId))).map((t) => [t.istekId, t]));
   const fisler = new Map((await sorgular.emirlerinSonRezerveFisi(db, ids)).map((f) => [f.emirId, f.belgeNo]));
@@ -65,7 +67,9 @@ async function malzemeAdimiOku(db: Db, emirler: readonly AcikEmirKimligi[], teda
   const teslimi = (emirId: number, malzemeId: number): bigint => binde(teslimler.find((t) => t.emirId === emirId && t.malzemeId === malzemeId)?.miktar ?? '0');
   const cekileni = (emirId: number, malzemeId: number): { miktar: bigint; gercek: bigint } => {
     const v = cekilenler.get(`${String(emirId)}|${String(malzemeId)}`);
-    return { miktar: binde(v?.miktar ?? '0'), gercek: binde(v?.miktar ?? '0') - binde(v?.kapanan ?? '0') };
+    // Gönderimle firmaya geçen ham madde işe verilmiştir, dönüşte sarfa yazılır; depo ikinci kez vermez (5464).
+    const miktar = binde(v?.miktar ?? '0') + firmada.isin(malzemeId, emirId);
+    return { miktar, gercek: miktar - binde(v?.kapanan ?? '0') };
   };
   const istenen = (emirId: number, malzemeId: number): bigint =>
     istekler.filter((i) => i.uretimEmriId === emirId && i.malzemeId === malzemeId).reduce((t, i) => { const m = acikMiktar(i); return t + m.yolda + m.kalan; }, 0n);

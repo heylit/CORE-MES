@@ -136,8 +136,8 @@ test.describe('Sevkiyat · Hafta', () => {
   });
 
   // 5467: gün satırları sayfanın sonuna kadar iner ama sayfa kaymaz; şeride boş yer kalmaz. Kur satırı sayfayı kısaltır, ağda sabitlenir.
-  // 820'de satırın ortası şeridin sağında kalır; örtülen yalnız günün adıdır.
-  for (const [en, boy] of [[768, 1024], [820, 988]] as const) {
+  // 820'de satırın ortası şeridin sağında kalır; örtülen yalnız günün adıdır. 1040'ta son satırın yalnız alt kenarı örtülür.
+  for (const [en, boy] of [[768, 1024], [820, 988], [768, 1040]] as const) {
     test(`${String(en)}x${String(boy)}: sayfa kaymasa da her gün satırı widget şeridinin altından çıkarılabilir`, async ({ page, ac: git }, bilgi) => {
       test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
       await page.setViewportSize({ width: en, height: boy });
@@ -155,8 +155,8 @@ test.describe('Sevkiyat · Hafta', () => {
       await expect(main).toHaveAttribute('data-widget-altligi');
       await main.evaluate((m) => { m.scrollTo(0, m.scrollHeight); });
       const altta = () => satirlar.evaluateAll((l) => l.filter((d) => {
-        const r = d.getBoundingClientRect();
-        return document.elementFromPoint(r.left + r.width / 4, r.top + r.height / 2)?.closest('.tc-wg-serit') !== null;
+        const r = d.getBoundingClientRect(), s = document.querySelector('.tc-wg-serit')?.getBoundingClientRect();
+        return s !== undefined && r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top;
       }).map((d) => d.textContent));
       await expect.poll(altta).toEqual([]);
       // Yer aranırken eklenen boşluk kalkar; kaydırırken aranmaz, yoksa süren kaydırma kesilir.
@@ -190,7 +190,7 @@ test.describe('Sevkiyat · Hafta', () => {
   test('gün satırı açılıp sayfa uzayınca şerit payı kaydırmayı beklemeden eklenir', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
     // Bu boyda kapalı satırların altında şeride yer vardır; pay ancak satır açılınca gerekir.
-    await page.setViewportSize({ width: 800, height: 1040 });
+    await page.setViewportSize({ width: 800, height: 1064 });
     await page.route('**/api/finans/oran-ozeti', (r) => r.fulfill({ json: { bugun: '2026-01-07', kurlar: [], faizler: [], sonGiris: null } }));
     await ac(page, git);
     const satirlar = page.locator('.tc-hf-gun > summary');

@@ -13,6 +13,7 @@ export {
   adimCozumuHazirlayiciKaydet,
   adimGirdiPayi,
   adimPlaniKur,
+  oncekiParcalilar,
   adimStatusu,
   adimStatusuCozucusuKaydet,
   adimTasinani,

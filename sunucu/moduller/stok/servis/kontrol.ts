@@ -14,10 +14,11 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { kalemiStoktanGeriAl, kalemiStoktanKarsila, stokKontroluKalemleri, type StokKontroluKalemi } from '../../satin-alma/disari.ts';
 import { siparisDepoCikislari } from '../../sevkiyat/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
-import { hammaddeStokOlculeri, malzemeOzetleri, type HammaddeStokOlcusu } from '../../malzemeler/disari.ts';
+import { hammaddeStokOlculeri, malzemeOzetleri, musteriKartlari, type HammaddeStokOlcusu } from '../../malzemeler/disari.ts';
 import { adaySirala, artikOlcusu, artikPayi, karsilanan, olcuEslestir, parcaIcinStok, type OlcuIstegi } from '../olcu-kurallar.ts';
 import { ayirmaGeriAcilisi, ayirmaPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { firmayaVerilmeyenler, isteKullanilmayanlar } from './musteri-mali.ts';
 
 const olculuMu = (f: string): f is OlculuForm => (OLCULU_FORMLAR as readonly string[]).includes(f);
 const sayiNesnesi = (o: Readonly<Record<string, unknown>>): Record<string, number> =>
@@ -38,7 +39,7 @@ async function ayrilanOku(db: Db): Promise<Ayrilan> {
   return a;
 }
 
-export async function olcuyleAra(db: Db, s: z.output<typeof olcuAramaSorgusu>, onbellek?: Map<string, HammaddeStokOlcusu[]>, ayrilanHazir?: Ayrilan): Promise<OlcuAramaCevabi> {
+export async function olcuyleAra(db: Db, s: z.output<typeof olcuAramaSorgusu>, onbellek?: Map<string, HammaddeStokOlcusu[]>, ayrilanHazir?: Ayrilan, haric?: ReadonlySet<number>): Promise<OlcuAramaCevabi> {
   const olcu: Partial<Record<OlcuAnahtari, number>> = {};
   for (const k of OLCU_ANAHTARLARI) if (s[k] !== undefined) olcu[k] = s[k];
   const f = FORM_OLCULERI[s.form];
@@ -48,8 +49,9 @@ export async function olcuyleAra(db: Db, s: z.output<typeof olcuAramaSorgusu>, o
     form: s.form, olcu, parcaBoyu: s.parcaBoyu ?? null, parcaEni: s.parcaEni ?? null, adet: s.adet ?? null,
     pay: { tur: s.pay, deger: s.payDeger, enAzMm: s.payEnAzMm }, kesmeMm: s.kesmeMm,
   };
-  const butun = onbellek?.get(s.form) ?? await hammaddeStokOlculeri(db, [s.form]);
-  onbellek?.set(s.form, butun);
+  const formunKartlari = onbellek?.get(s.form) ?? await hammaddeStokOlculeri(db, [s.form]);
+  onbellek?.set(s.form, formunKartlari);
+  const butun = haric === undefined || haric.size === 0 ? formunKartlari : formunKartlari.filter((k) => !haric.has(k.malzemeNo));
   const kaliteler = [...new Set(butun.flatMap((k) => (k.kalite === null ? [] : [k.kalite])))].sort((x, y) => x.localeCompare(y, 'tr'));
   const kartlar = s.kalite === undefined ? butun : butun.filter((k) => k.kalite === s.kalite);
   const olcusuzKart = kartlar.filter((k) => !kesitTamMi(s.form, k.olcu)).length;
@@ -161,7 +163,7 @@ function ihtiyacDurumu(karsilanan: number | null, gereken: number): IhtiyacDurum
 }
 interface Baglam {
   kartlar: Map<number, HammaddeStokOlcusu>; onbellek: Map<string, HammaddeStokOlcusu[]>; ozetler: Awaited<ReturnType<typeof malzemeOzetleri>>;
-  stoklar: Map<number, sorgular.KullanilabilirStokHam>; ayrilan: Ayrilan;
+  stoklar: Map<number, sorgular.KullanilabilirStokHam>; ayrilan: Ayrilan; sahipler: Map<number, number>;
 }
 async function baglamKur(db: Db, nolar: number[]): Promise<Baglam> {
   const hepsi = await hammaddeStokOlculeri(db, OLCULU_FORMLAR);
@@ -169,7 +171,7 @@ async function baglamKur(db: Db, nolar: number[]): Promise<Baglam> {
   const stoklar = new Map((await sorgular.kullanilabilirStoklar(db, nolar)).map((x) => [x.malzemeId, x]));
   return {
     kartlar: new Map(hepsi.map((k) => [k.malzemeNo, k])), onbellek: new Map(OLCULU_FORMLAR.map((f) => [f, hepsi.filter((k) => k.form === f)])),
-    ozetler, stoklar, ayrilan: await ayrilanOku(db),
+    ozetler, stoklar, ayrilan: await ayrilanOku(db), sahipler: await musteriKartlari(db),
   };
 }
 // Kalemin değerlendirmesi ve karşılamada kullanılacak kaynaklar (sıra: en uygun aday önce).
@@ -184,13 +186,14 @@ async function kalemiDegerlendir(db: Db, k: StokKontroluKalemi, b: Baglam): Prom
   const kart = b.kartlar.get(k.malzemeNo);
   const ozet = b.ozetler.get(k.malzemeNo);
   const gereken = Number(k.miktar);
+  const haric = await isteKullanilmayanlar(db, b.sahipler, k.uretimEmriId);
   const temel = {
     kaynak: 'satin-alma' as const, talepId: k.talepId, talepNo: k.talepNo, baslik: k.baslik, kalemId: k.kalemId, ad: k.ad, malzemeNo: k.malzemeNo,
     kod: ozet?.kod ?? String(k.malzemeNo), miktar: k.miktar, birim: k.birim, uretimEmriId: k.uretimEmriId, ihtiyacTarihi: k.ihtiyacTarihi,
     engel: k.engel,
   };
   if (kart === undefined || !olculuMu(kart.form) || !kesitTamMi(kart.form, kart.olcu)) {
-    const st = b.stoklar.get(k.malzemeNo);
+    const st = haric.has(k.malzemeNo) ? undefined : b.stoklar.get(k.malzemeNo);
     const birimTutar = ayniBirim(ozet?.birim ?? null, k.birim);
     const eldeki = Math.max(0, Number(st?.miktar ?? 0) - (b.ayrilan.stok.get(k.malzemeNo) ?? 0));
     const karsilanan = birimTutar ? Math.min(gereken, eldeki) : null;
@@ -215,7 +218,7 @@ async function kalemiDegerlendir(db: Db, k: StokKontroluKalemi, b: Baglam): Prom
     ...(adetli && boy !== undefined ? { parcaBoyu: boy } : {}),
     ...(adetli && en !== undefined ? { parcaEni: en } : {}),
   };
-  const r = await olcuyleAra(db, sorgu, b.onbellek, b.ayrilan);
+  const r = await olcuyleAra(db, sorgu, b.onbellek, b.ayrilan, haric);
   const icinde = r.adaylar.filter((a) => a.durum !== 'pay-disi');
   let karsilanan: number | null = null;
   let kaynaklar: Degerlendirme['kaynaklar'] = [];
@@ -339,12 +342,13 @@ export async function ayirmaIptal(db: Db, kul: Kullanici, id: number, g: z.outpu
 // Depo bir isteği kendi nedeniyle iptal ettiyse o kaleme yeniden istek açılmaz. Sipariş onaylı değilse (onay geri alındı, iptal,
 // kapandı) ya da kalem stoktan çıktıysa açık istek iptal olur.
 export interface SiparisAyirmaKalemi { id: number; malzemeNo: number; ad: string; miktar: string; birim: string | null; stoktan: boolean; cikan: number; artti?: boolean | undefined }
-export interface SiparisAyirmaGirdisi { siparisId: number; siparisNo: string; onayli: boolean; kalemler: readonly SiparisAyirmaKalemi[] }
+export interface SiparisAyirmaGirdisi { siparisId: number; siparisNo: string; firmaId: number; onayli: boolean; kalemler: readonly SiparisAyirmaKalemi[] }
 export const SIPARIS_AYIRMA_NEDENI = {
   kapandi: 'Sipariş artık onaylı değil (onay geri alındı, iptal ya da kapandı).',
   yolDegisti: 'Sipariş kalemi artık stoktan karşılanmıyor.',
   miktarDegisti: 'Sipariş kaleminin miktarı azaldı; istek kalan kadar yeniden açıldı.',
   miktarArtti: 'Sipariş kaleminin miktarı arttı; istek yeni kalanla yeniden açıldı.',
+  baskaMusteri: 'Malzeme başka müşterinin; bu siparişe ayrılmaz.',
   cikisGeriAlindi: 'Depo çıkışı geri alındı; teslim edilen miktar geri döndü.',
 } as const;
 const SISTEM_NEDENLERI: readonly string[] = Object.values(SIPARIS_AYIRMA_NEDENI);
@@ -352,13 +356,15 @@ const acikMi = (r: sorgular.AyirmaIstegiHam) => r.durum === 'bekliyor' || r.duru
 export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: SiparisAyirmaGirdisi): Promise<void> {
   await sorgular.ayirmaKilidi(db);
   const hepsi = await sorgular.siparisAyirmalari(db, g.siparisId);
-  const kalemler = new Map((g.onayli ? g.kalemler.filter((k) => k.stoktan) : []).map((k) => [k.id, k]));
+  const stoktanlar = g.onayli ? g.kalemler.filter((k) => k.stoktan) : [];
+  const baskasinin = await firmayaVerilmeyenler(db, stoktanlar.map((k) => k.malzemeNo), g.firmaId, true);
+  const kalemler = new Map(stoktanlar.filter((k) => !baskasinin.has(k.malzemeNo)).map((k) => [k.id, k]));
   const iptal = async (r: sorgular.AyirmaIstegiHam, neden: string) => {
     if ((await sorgular.ayirmaIstegiIptal(db, r.id, neden, false, kisiId)) === null) throw new Error('Ayırma isteği yazılamadı.');
   };
   const acilacak: { k: SiparisAyirmaKalemi; miktar: number; acik?: sorgular.AyirmaIstegiHam }[] = [];
   for (const r of hepsi) {
-    if (acikMi(r) && (r.siparisSatiriId === null || !kalemler.has(r.siparisSatiriId))) await iptal(r, g.onayli ? SIPARIS_AYIRMA_NEDENI.yolDegisti : SIPARIS_AYIRMA_NEDENI.kapandi);
+    if (acikMi(r) && (r.siparisSatiriId === null || !kalemler.has(r.siparisSatiriId))) await iptal(r, !g.onayli ? SIPARIS_AYIRMA_NEDENI.kapandi : baskasinin.has(r.malzemeId) ? SIPARIS_AYIRMA_NEDENI.baskaMusteri : SIPARIS_AYIRMA_NEDENI.yolDegisti);
   }
   for (const k of kalemler.values()) {
     const ait = hepsi.filter((r) => r.siparisSatiriId === k.id);

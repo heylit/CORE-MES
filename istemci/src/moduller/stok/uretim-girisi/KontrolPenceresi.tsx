@@ -4,7 +4,7 @@ import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.t
 import { TOPLAM_TURLERI } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKaydetCevabi, UretimGirisiKaydetGirdisi, UretimGirisiKontrolCevabi, UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Bant, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, FasonMalzemesiSorulari, Girdi, IsaretKutusu, malzemeAnahtari, malzemeCevabi, MalzemeSecimiNedeni, Pencere, secilmemisMalzeme, Secim, useBildirim, type FasonMalzemeKararlari } from '../../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../../ortak/arayuz/durum.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
@@ -42,6 +42,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const [denendi, denendiYaz] = useState(false);
   const [secilen, secilenYaz] = useState<Readonly<Record<number, Secilen>>>({});
   const [firmalar, firmalarYaz] = useState<Readonly<Record<number, SorulanFirma>>>({});
+  const [malzemeler, malzemelerYaz] = useState<Readonly<Record<number, SorulanMalzemeler>>>({});
   // "Beklemeden bitir" işaretli operasyonlar; kutu her açılışta boştur. Deneme reddedilse de işaret kaldırılabilsin diye satırıyla durur.
   const [beklemeden, beklemedenYaz] = useState<Readonly<Record<number, Bekleyen>>>({});
   const yetki = useYetki();
@@ -61,7 +62,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
 
   const secenekler = useQuery({ queryKey: anahtarlar.liste('uretim-girisi-secenekleri', {}), queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler') });
   const govde: UretimGirisiKontrolGirdisi = {
-    operasyonlar: taslakGovdesi(taslak, new Set(Object.keys(beklemeden).map(Number))).map((o) => ({ ...o, ...secimGovdesi(secilen[o.isEmriId]), ...firmaGovdesi(firmalar[o.isEmriId]) })), operatorId: artis ? kimlik(ureten) : null, tarih: !gunlu || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
+    operasyonlar: taslakGovdesi(taslak, new Set(Object.keys(beklemeden).map(Number))).map((o) => ({ ...o, ...secimGovdesi(secilen[o.isEmriId]), ...firmaGovdesi(firmalar[o.isEmriId]), ...malzemeGovdesi(malzemeler[o.isEmriId]) })), operatorId: artis ? kimlik(ureten) : null, tarih: !gunlu || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
   };
   const denenir = !eksik.ureten && !eksik.hurda && !eksik.tarih;
   // Anahtarı stoktan ayrıdır: kayıttan sonra stok yenilenirken deneme bir daha koşmasın.
@@ -81,10 +82,13 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   // Ret, kişinin seçmesi gerekeni söylüyorsa hata değil sorudur; seçilen alan sonraki denemelerde de değiştirilebilsin diye durur.
   const sorulan = ayrinti?.secim;
   const secimler: { secim: YerliSecim; deger: KonumSecimi | null }[] = [...Object.values(secilen).flatMap((x) => [x.siparis, x.yer, x.telafi]).filter((x) => x !== undefined).filter((x) => taslak[x.secim.isEmriId] !== undefined && !ayniSecim(x.secim, sorulan)),
-    ...(sorulan === undefined || sorulan.tur === 'firma' ? [] : [{ secim: sorulan, deger: null }])];
+    ...(sorulan === undefined || sorulan.tur === 'firma' || sorulan.tur === 'malzeme' ? [] : [{ secim: sorulan, deger: null }])];
   // Seçilen firma onay beklerken ya da sunucu siparişi yeniden okurken soru yinelenir; seçim yerinde kalır.
   const firmaSorulari = Object.values(sorulan?.tur === 'firma' ? { ...firmalar, [sorulan.isEmriId]: { secim: sorulan, deger: firmalar[sorulan.isEmriId]?.deger } } : firmalar)
     .filter((x) => taslak[x.secim.isEmriId] !== undefined).sort((a, b) => a.secim.isEmriId - b.secim.isEmriId);
+  // Sorulmayan malzemenin cevabı durur; yeniden sorulan (stok araya girip değişti) yeni yerleriyle, seçilmemiş gelir.
+  const malzemeSorulari = Object.values(sorulan?.tur === 'malzeme' ? { ...malzemeler, [sorulan.isEmriId]: malzemeyiEkle(malzemeler[sorulan.isEmriId], sorulan.kalem) } : malzemeler)
+    .filter((x) => taslak[x.kalem.isEmriId] !== undefined).sort((a, b) => a.kalem.isEmriId - b.kalem.isEmriId);
   const sec = (secim: YerliSecim, deger: KonumSecimi | null): void => {
     secilenYaz((e) => { const { [secim.tur]: _, ...oteki } = e[secim.isEmriId] ?? {}; return { ...e, [secim.isEmriId]: deger === null ? oteki : { ...oteki, [secim.tur]: { secim, deger } } }; });
   };
@@ -118,6 +122,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const hazirDegil = denenir && (k === undefined || kontrol.isFetching);
   return (
     <Pencere acik kapat={kapat} tur="yan" baslik="Kontrol et ve kaydet" alt={<>
+      <MalzemeSecimiNedeni sayi={denenir ? malzemeSorulari.reduce((t, x) => t + secilmemisMalzeme([x.kalem], x.kararlar), 0) : 0} />
       <Dugme onClick={kapat}>Tabloya dön</Dugme>
       <Dugme tur="birincil" simge="check" disabled={hazirDegil} yukleniyor={kaydet.isPending} onClick={bas}>{(k?.engeller.length ?? 0) > 0 ? 'Uyarılarla kaydet' : 'Hepsini kaydet'}</Dugme>
     </>}>
@@ -139,6 +144,10 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
               </div>
             );
           })}
+          {malzemeSorulari.map((x) => (
+            <FasonMalzemesiSorulari key={`malzeme${String(x.kalem.isEmriId)}`} kalemler={[x.kalem]} kararlar={x.kararlar} yenilenen={x.yenilenen}
+              sec={(anahtar, karar) => { malzemelerYaz((e) => ({ ...e, [x.kalem.isEmriId]: { ...x, kararlar: { ...x.kararlar, [anahtar]: karar }, yenilenen: new Set([...x.yenilenen].filter((a) => a !== anahtar)) } })); }} />
+          ))}
           {secimler.map(({ secim, deger }) => <EksikSecim key={`${secim.tur}${String(secim.isEmriId)}`} secim={secim} deger={deger} adim={taslak[secim.isEmriId]!} sec={(y) => { sec(secim, y); }} />)}
           <Secim etiket={nedenli ? 'Neden' : 'Neden (isteğe bağlı)'} required={nedenli} value={neden} onChange={(o) => { nedenYaz(o.target.value); }} secenekler={NEDENLER} bosSecenek="Seçin" {...hata(eksik.neden)} />
           {neden === DIGER && <Girdi etiket="Açıklama" required maxLength={EN_COK_NEDEN} value={aciklama} onChange={(o) => { aciklamaYaz(o.target.value); }} {...hata(eksik.aciklama, 'Yazın.')} />}
@@ -170,10 +179,26 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
 
 type Bekleyen = UretimGirisiKontrolCevabi['bekleyen'][number];
 type FirmaSecimi = Extract<UretimGirisiSecimi, { tur: 'firma' }>;
-type YerliSecim = Exclude<UretimGirisiSecimi, FirmaSecimi>;
+type MalzemeSecimi = Extract<UretimGirisiSecimi, { tur: 'malzeme' }>;
+type YerliSecim = Exclude<UretimGirisiSecimi, FirmaSecimi | MalzemeSecimi>;
 const BELLI_DEGIL = 'belli-degil';
 // deger undefined: kişi henüz seçmedi, siparişin kayıtlı tedarikçisi önerilebilir. BELLI_DEGIL: kişi firmayı boş geçti.
 interface SorulanFirma { secim: FirmaSecimi; deger: FasonFirmaSecimi | typeof BELLI_DEGIL | null | undefined }
+interface SorulanMalzemeler { kalem: MalzemeSecimi['kalem']; kararlar: FasonMalzemeKararlari; yenilenen: ReadonlySet<string> }
+// Yeniden sorulan malzeme yerinde yenilenir: sırası değişse kişinin ikinci dokunuşu öteki malzemeyi cevaplardı.
+const malzemeyiEkle = (eski: SorulanMalzemeler | undefined, kalem: MalzemeSecimi['kalem']): SorulanMalzemeler => {
+  const yeni = new Map(kalem.malzemeler.map((m) => [malzemeAnahtari(kalem, m), m]));
+  const eskiler = eski?.kalem.malzemeler ?? [], onceki = new Set(eskiler.map((m) => malzemeAnahtari(kalem, m)));
+  return {
+    kalem: { ...kalem, malzemeler: [...eskiler.map((m) => yeni.get(malzemeAnahtari(kalem, m)) ?? m), ...[...yeni].filter(([a]) => !onceki.has(a)).map(([, m]) => m)] },
+    kararlar: Object.fromEntries(Object.entries(eski?.kararlar ?? {}).filter(([a]) => !yeni.has(a))),
+    yenilenen: new Set([...eski?.yenilenen ?? [], ...[...yeni.keys()].filter((a) => eski?.kararlar[a] !== undefined)]),
+  };
+};
+const malzemeGovdesi = (x: SorulanMalzemeler | undefined): Pick<UretimGirisiKontrolGirdisi['operasyonlar'][number], 'malzemeler'> => {
+  const l = (x?.kalem.malzemeler ?? []).flatMap((m) => { const karar = x!.kararlar[malzemeAnahtari(x!.kalem, m)]; return karar === undefined ? [] : [malzemeCevabi(m, karar)]; });
+  return l.length === 0 ? {} : { malzemeler: l };
+};
 type Secilen = Partial<Record<YerliSecim['tur'], { secim: YerliSecim; deger: KonumSecimi }>>;
 // İşaretsiz firma, "Fason olarak işaretle ve kullan" onayı verilmeden gönderilmez; eksik olan firma değil onaydır, alanın altında yazar.
 const onayEksigi = (f: SorulanFirma['deger']): string | null => (f == null || f === BELLI_DEGIL ? null : fasonFirmaHatasi(1, f));

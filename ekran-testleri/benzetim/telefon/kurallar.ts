@@ -12,6 +12,8 @@ export function sayfaKusurlari(yer: string, o: Olcum, gorunmeyen: readonly strin
     ...o.ustUste.map((x) => b('ust-uste', x, `düğmeler üst üste: ${x}`)),
     ...o.asili.map((x) => b('asili', x, `sabit düğme alanın üstünde asılı: ${x}`)),
     ...gorunmeyen.map((x) => b('gorunmez', x, `kaydırmadan görünmüyor: ${x}`)),
+    // Kaydırınca açılan öğe kusur değildir; sayısı raporda durur ki artışı görülsün.
+    ...(o.seritAltinda > 0 ? [{ anahtar: `serit|${yer}`, tur: 'sari' as const, ileti: `widget şeridi ${String(o.seritAltinda)} öğenin üstünde, kaydırınca açılıyor` }] : []),
   ];
 }
 

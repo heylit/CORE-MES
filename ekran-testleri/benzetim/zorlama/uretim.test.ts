@@ -24,6 +24,8 @@ import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
 import { denemeler, sinavTohumlari } from './sinav.ts';
 import { sunucuOrtami } from './sunucu.ts';
 import { yazmaUclari } from './uc-listesi.ts';
+import { uretimFabrikasi } from './dunyalar.ts';
+import { bitirilirMi } from './kosucu.ts';
 import { tohumunIslemleri, ureticiAc } from './uretici.ts';
 
 const KOK = fileURLToPath(new URL('../../../', import.meta.url));
@@ -57,6 +59,11 @@ describe('Zorlama üreticisi', () => {
     assert.ok(tohumunIslemleri(3).some((i) => i.elle === true));
     assert.ok(tohumunIslemleri(4).every((i) => i.elle !== true) && tohumunIslemleri(4).some((i) => i.susturur !== undefined));
     assert.ok(tohumunIslemleri(5).every((i) => i.susturur === undefined));
+  });
+
+  test('on iki ardışık tohum, işlem kümesi, sona götürme ve üretim lotu akışının her karışımını bir kez verir', () => {
+    const karisim = Array.from({ length: 12 }, (_, i) => `${String((139001 + i) % 3)} ${String(bitirilirMi(139001 + i))} ${uretimFabrikasi(139001 + i)}`);
+    assert.equal(new Set(karisim).size, 12);
   });
 
   test('sağlam sayım, işlenenden kalanı aşmaz', () => {

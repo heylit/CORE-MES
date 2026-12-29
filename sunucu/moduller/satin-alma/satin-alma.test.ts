@@ -3262,6 +3262,14 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       assert.deepEqual(d.satirlar.filter((x) => x.kaliteKodu.startsWith('DENEME-')).map((x) => [x.kaliteKodu, x.form, x.tutar]),
         [['DENEME-MK', 'cubuk', '900.00'], ['DENEME-MK', null, null]]);
       assert.equal(await stokDegeri(c.sa), null);
+      // 5459: müşterinin çubuğu bizim stoğumuz değildir; değere, ayrı gruplara ve fiyatsız sayısına girmez.
+      const sahibi = (nolar: number[], firma: string | null) => ortam!.sahip.sorgu(
+        `UPDATE malzeme_katalog_karti SET sahip_firma_id = CASE WHEN $2::text IS NOT NULL THEN (SELECT min(id) FROM musteri_tedarikci_firma) END,
+           kayit = CASE WHEN $2::text IS NOT NULL THEN jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') ELSE kayit - 'g' END WHERE no = ANY($1::int[])`, [nolar, firma]);
+      await sahibi([cubuk, fiyatsiz], 'var');
+      const m2 = (await stokDegeri(c.mudur))!;
+      assert.deepEqual([m2.kgFiyatiyla, m2.kgFiyatsizKalem, m2.ayriToplam.kgFiyatiyla], [null, 1, null]);
+      await sahibi([cubuk, fiyatsiz], null);
     } finally {
       servis.stokMiktariCozucusuKaydet(null);
     }

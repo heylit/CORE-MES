@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { fasonGidisiDuzeltildiBildir } from './emir-olaylari.ts';
 import type { FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';
-import { fasonBaglami, fasonKarnesiniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { fasonBaglami, fasonKarnesiniYaz, gonderimiKaldi, ustuOnceKilitle } from './is-emri-servis.ts';
 import { FASON_TERS_DIS_ISLEM, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonMu, fasonTersIhlali } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -44,6 +44,7 @@ export async function fasonGidisDuzelt(
     hedefKonumId: g.hedefKonumId ?? null, gidisIslemi: (await s.fasonHareketiIslemi(db, hareketId)) ?? '', gidisZamani: h.zaman, eksiOnay: g.eksiOnay === true, kisiId: kullanici.id, uyarilar: [],
   };
   await fasonGidisiDuzeltildiBildir(db, olay);
+  if (!gonderimiKaldi(await s.fasonHareketleriGetir(db, [isEmriId]))) await s.fasonIsEmriniBaslamamisYap(db, isEmriId);
   await s.emirSurumunuArtir(db, emirId);
   await fasonKarnesiniYaz(db, isEmri);
   if (olay.kalemCikmis === true) {

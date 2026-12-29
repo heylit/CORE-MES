@@ -453,7 +453,8 @@ export function uretimYeriYaz(db: Db, id: number, y: UretimYeriYazisi): Promise<
   return db.tek(
     `UPDATE uretim_emirleri_is_emri i SET makine_id = $2, kisi_id = $3, fason_firma_id = $4, istasyon_id = $5, ayar_suresi_dk = $6,
             birim_sure_dk = $7, termin_gun = $8, fason_firmasiz = false, surum = surum + 1
-      WHERE i.id = $1 AND i.durum = 'bekliyor' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id)
+      WHERE i.id = $1 AND i.durum = 'bekliyor' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id
+              GROUP BY f.yon HAVING sum(f.adet + COALESCE(f.hurda_adet, 0)) <> 0)
       RETURNING i.id`,
     [id, y.makineId, y.kisiId, y.fasonFirmaId, y.istasyonId, y.ayarSuresiDk, y.birimSureDk, y.terminGun],
   );
@@ -516,6 +517,14 @@ export function isEmriBaslat(db: Db, id: number, an: string): Promise<unknown> {
   return db.sorgu(
     `UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2::timestamptz, surum = surum + 1 WHERE id = $1 AND durum = 'bekliyor'`,
     [id, an],
+  );
+}
+
+// Gidişi sıfıra düzeltilen fason adımda hiçbir parça gitmemiş demektir: adım yeniden başlamamış sayılır (5464).
+export function fasonIsEmriniBaslamamisYap(db: Db, id: number): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL, surum = surum + 1 WHERE id = $1 AND durum = 'calisiyor'`,
+    [id],
   );
 }
 

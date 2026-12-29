@@ -8,7 +8,7 @@ import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PriceTie
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
 import { memo, S, settings, type SiparisFasonOzeti } from "./store.ts";
 import { digerParcalar } from "./aile.ts";
-import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate } from "./util.ts";
+import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate, money } from "./util.ts";
 import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import { teklifVadeleri, vadeAraligi } from "#paylasilan/teklif-kosulu.ts";
 import { belirsizMiktarVar, miktarGirdisi } from "../../../ortak/veri/miktar.ts";
@@ -494,8 +494,9 @@ export interface EvalRow {
   fill: number; scorePV: number; s: Record<CritKey, number | null>; parts: Record<CritKey, number>; score: number;
   late: number | null; suspended: boolean;
 }
-export interface PlanGroup { x: EvalRow; items: RequestItem[]; goods: number; extras: number; late: number | null }
-export interface Plan { ok: boolean; assign: Record<string, string>; goods: number; extras: number; total: number; groups: PlanGroup[] }
+/** goods, extras ve total vade düşülmüş (bugünkü) tutardır, seçenekleri kıyaslar; odenecek vade düşülmeden ödenecek TL'dir, KDV hariç; baskasina onun siparişte olmayan, başkasına ödenen kısmıdır. */
+export interface PlanGroup { x: EvalRow; items: RequestItem[]; goods: number; extras: number; odenecek: number; baskasina: number; late: number | null }
+export interface Plan { ok: boolean; assign: Record<string, string>; goods: number; extras: number; total: number; odenecek: number; baskasina: number; groups: PlanGroup[] }
 export interface Split { plan: Plan; total: number; used: string[]; best: EvalRow | null; bestTotal: number | null; saving: number | null; suggested: boolean }
 export interface Evaluation { all: EvalRow[]; elig: EvalRow[]; ranking: EvalRow[]; bestUnit: Record<string, { u: number; qid: string }>; w: Weights; split: Split | null; set: Settings }
 
@@ -509,6 +510,13 @@ export const kalemCarpani = (c: Pick<QuoteCalc, "lines" | "unitFactorTRY">, kale
 export function itemCost(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.unit * kalemCarpani(x.c, it.id) : null; }
 /** Kalemin tutarı: en az miktar alınacaksa birim × miktar değil, alınan miktarın tutarı. */
 export function itemLineCost(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.line * kalemCarpani(x.c, it.id) : null; }
+/** Kalemin vade düşülmeden ödenecek tutarı: TL, iskontolu, KDV hariç. Onay sınırı bu tutara bakar. */
+export function odenecekTutar(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.line * x.c.unitTRY : null; }
+/** Vadeli alımda ikincil tutar: ödenecek paranın faizle bugüne indirilmiş karşılığı. Fark yoksa null. */
+export const vadeDusulmus = (odenecek: number, bugunku: number, yaz: (tl: number) => string = (tl) => money(tl, "TRY", 0)): string | null => (Math.abs(odenecek - bugunku) < 0.5 ? null : `peşin değeri ${yaz(bugunku)}`);
+/** Ödenecek tutarın yanındaki açıklama: siparişte olmayan kısım ve vadeli alımın peşin değeri. */
+export const odenecekNotlari = (p: Pick<Plan, "odenecek" | "total" | "baskasina">, yaz: (tl: number) => string = (tl) => money(tl, "TRY", 0)): string[] =>
+  [p.baskasina >= 0.5 ? `başkasına ödenen ${yaz(p.baskasina)} dahil` : null, vadeDusulmus(p.odenecek, p.total, yaz)].filter((x) => x !== null);
 const extrasPV = (x: EvalRow): number => (x.c.ship + x.c.other) * x.c.rate * x.c.factor;
 
 export function planCost(req: PurchaseRequest, rows: EvalRow[], assign: Record<string, string>): Plan {
@@ -520,13 +528,13 @@ export function planCost(req: PurchaseRequest, rows: EvalRow[], assign: Record<s
     const amt = x ? itemLineCost(x, it) : null;
     if (!x || amt === null || !qid) { ok = false; continue; }
     goods += amt;
-    const g = (by[qid] ??= { x, items: [], goods: 0, extras: 0, late: null });
-    g.items.push(it); g.goods += amt;
+    const g = (by[qid] ??= { x, items: [], goods: 0, extras: 0, odenecek: 0, baskasina: 0, late: null });
+    g.items.push(it); g.goods += amt; g.odenecek += odenecekTutar(x, it) ?? 0;
   }
   const groups = Object.values(by);
-  for (const g of groups) { g.extras = extrasPV(g.x); g.late = g.x.late ?? lateBy(req, g.x.q); }
+  for (const g of groups) { g.extras = extrasPV(g.x); g.odenecek += (g.x.c.ship + g.x.c.other) * g.x.c.rate; g.baskasina = g.x.c.third * g.x.c.rate; g.late = g.x.late ?? lateBy(req, g.x.q); }
   const extras = sum(groups.map((g) => g.extras));
-  return { ok, assign, goods, extras, total: goods + extras, groups };
+  return { ok, assign, goods, extras, total: goods + extras, odenecek: sum(groups.map((g) => g.odenecek)), baskasina: sum(groups.map((g) => g.baskasina)), groups };
 }
 
 /**
@@ -725,13 +733,7 @@ export function awardTotals(r: PurchaseRequest): AwardTotals | null {
   const ev = evaluate(r);
   if (a.mode === "split" && a.splits) {
     const plan = planCost(r, ev.all, a.splits);
-    let totalTRY = 0;
-    const sups = new Set<string>();
-    for (const g of plan.groups) {
-      totalTRY += sum(g.items.map((it) => g.x.c.lines[it.id]!.line)) * g.x.c.unitTRY + (g.x.c.ship + g.x.c.other) * g.x.c.rate;
-      sups.add(g.x.q.supplierId);
-    }
-    return { totalTRY, pvTRY: plan.total, ev, suppliers: [...sups], plan };
+    return { totalTRY: plan.odenecek, pvTRY: plan.total, ev, suppliers: [...new Set(plan.groups.map((g) => g.x.q.supplierId))], plan };
   }
   const x = ev.all.find((x) => x.q.id === a.quoteId);
   return x ? { totalTRY: x.c.totalTRY, pvTRY: x.c.pvTRY, ev, x, suppliers: [x.q.supplierId] } : null;

@@ -15,7 +15,7 @@ import * as sorgular from './sorgular.ts';
 // K9 öteki işin ayrılanı, K10 haksız kabul, K11 reddedilen işlemin izi. Veriler uydurmadır.
 
 export interface Kurulum {
-  kanal: 'ret' | 'terminal'; rota: 'duz' | 'dalli' | 'derin'; aralik: 10 | 100; adet: number; bir: '5' | '1.6666';
+  kanal: 'ret' | 'terminal'; rota: 'duz' | 'onde' | 'cift' | 'dalli' | 'derin'; aralik: 10 | 100; adet: number; bir: '5' | '1.6666';
   elle: 'yok' | 'kismi' | 'hepsi'; bosta: number; fason: boolean; komsu: boolean;
 }
 export const ISLEMLER = [
@@ -42,13 +42,16 @@ export function zarAt(tohum: number): (n: number) => number {
 }
 
 // kapali: bilinen hataları tetikleyen işlemler; arkalarındaki hatalar görünsün diye üretilmez.
-export function senaryoUret(tohum: number, g: { kapali?: readonly string[]; boy?: number } = {}): Senaryo {
+const malzemesiOnde = (r: Kurulum['rota']): boolean => r === 'onde' || r === 'cift';
+// rota verilirse tohumun seçtiğinin yerine geçer; onde ve cift (5470): malzeme ikinci ya da üçüncü operasyonda yazılı,
+// öndekiler malzemesiz.
+export function senaryoUret(tohum: number, g: { kapali?: readonly string[]; boy?: number; rota?: Kurulum['rota'] } = {}): Senaryo {
   const zar = zarAt(tohum);
   const sec = <T>(l: readonly T[]): T => l[zar(l.length)]!;
-  const rota = sec(['duz', 'duz', 'dalli', 'derin'] as const);
+  const secilen = sec(['duz', 'duz', 'dalli', 'derin'] as const), rota = g.rota ?? secilen;
   const kurulum: Kurulum = {
     kanal: sec(['ret', 'terminal'] as const), rota, aralik: sec([10, 100] as const), adet: sec([1, 4, 6, 9, 9]), bir: (g.kapali ?? []).includes('kesir') ? '5' : sec(['5', '5', '1.6666'] as const),
-    elle: sec(['yok', 'yok', 'kismi', 'hepsi'] as const), bosta: sec([0, 0, 40]), fason: rota !== 'dalli' && zar(3) === 0, komsu: zar(3) === 0,
+    elle: sec(['yok', 'yok', 'kismi', 'hepsi'] as const), bosta: sec([0, 0, 40]), fason: rota !== 'dalli' && !malzemesiOnde(rota) && zar(3) === 0, komsu: zar(3) === 0,
   };
   const secenek = ISLEMLER.filter((i) => !(g.kapali ?? []).includes(i));
   const boy = g.boy ?? 6 + zar(14);
@@ -71,6 +74,8 @@ function rotaKur(k: Kurulum): RotaTanimi {
   const o = (i: number): number => i * k.aralik;
   const fasonOp = k.fason ? o(2) : null;
   const adimlar: DalAdimi[] = k.rota === 'duz' ? [{ op: o(1), ham: k.bir }, { op: o(2) }, { op: o(3) }]
+    : k.rota === 'onde' ? [{ op: o(1) }, { op: o(2), ham: k.bir }, { op: o(3) }]
+    : k.rota === 'cift' ? [{ op: o(1) }, { op: o(2) }, { op: o(3), ham: k.bir }]
     : k.rota === 'dalli' ? [{ op: o(1), dal: 'A', oncul: [], ham: k.bir }, { op: o(3), dal: 'B', oncul: [], ikinci: '2' }, { op: o(5), oncul: [o(1), o(3)] }]
       : [{ op: o(1), dal: 'A', oncul: [], ham: k.bir }, { op: o(2), dal: 'A', oncul: [o(1)] }, { op: o(3), dal: 'B', oncul: [], ikinci: '2' }, { op: o(5), oncul: [o(2), o(3)] }, { op: o(6), oncul: [o(5)] }];
   return { adimlar, oncul: new Map(adimlar.map((a, i) => [a.op, a.oncul ?? (i === 0 ? [] : [adimlar[i - 1]!.op])])), fasonOp };
@@ -124,7 +129,8 @@ export function durumUreticiOrtami(ad: string, gozcu?: (g: { kokler: number[]; i
     const kur = { adet: g.adet, birAdet: g.bir, stok: String(konan), adimlar: rota.adimlar };
     const x: FasonIsi = rota.fasonOp === null ? { k: await t.kur(kur), firma: 0, isEmriId: 0 } : await t.isKur({ ...kur, fasonOp: rota.fasonOp });
     const k: Dizi = x.k;
-    if (g.rota !== 'duz') await sorgu('UPDATE stok_bakiye SET miktar = $2 WHERE malzeme_id = $1', [k.ikinci, ikinciKonan]);
+    const tekHat = g.rota === 'duz' || malzemesiOnde(g.rota);
+    if (!tekHat) await sorgu('UPDATE stok_bakiye SET miktar = $2 WHERE malzeme_id = $1', [k.ikinci, ikinciKonan]);
     const kokler = [k.id];
     if (g.komsu) kokler.push(await komsuAc(k, komsuAdet, rota, x.firma));
     if (elleKg > 0) await t.verildi(k, String(elleKg));
@@ -193,7 +199,7 @@ export function durumUreticiOrtami(ad: string, gozcu?: (g: { kokler: number[]; i
     };
     // Adımda birleşecek kol varken adım bitmez; düz rotada hatalı parçanın kolu sıradaki adıma kayar.
     const biter = (e: MEmir, a: MAdim): boolean => a.durum === 'calisiyor' && kalan(e, a) <= 0
-      && (!bekleyenKol(e, a.asil, true) || (a.tip === 'rota' && g.rota === 'duz' && !g.fason && ardil(a.asil) !== null && !bekleyenKol(e, a.asil)));
+      && (!bekleyenKol(e, a.asil, true) || (a.tip === 'rota' && tekHat && !g.fason && ardil(a.asil) !== null && !bekleyenKol(e, a.asil)));
     const fasonBiter = (e: MEmir, a: MAdim): boolean => a.fason && hazir(e, a) && a.donen > 0 && a.donen === a.giden && kalan(e, a) === 0 && !bekleyenKol(e, a.asil, true);
     // Bütün parçası rework'te hurda olan tekrar adımı boş kalır; açılıp kapatılır ki kolun parçası ilerlesin.
     // Kalanı partilere dağıtılan adım da boş kalır: işin tek parçasını katılan kol getirmiştir (kart 5192).
@@ -211,6 +217,8 @@ export function durumUreticiOrtami(ad: string, gozcu?: (g: { kokler: number[]; i
       }
       return n;
     };
+    // Malzemenin girdiği adımın önündeki malzemesiz adımda yalnız hurda hammadde yer.
+    const onundekiler = (ilkOp: number): number[] => (malzemesiOnde(g.rota) ? rota.adimlar.map((a) => a.op).filter((op) => op < ilkOp) : []);
     const uretilen = (kok: number, op: number): number => hepsi().reduce((n, [e, a]) => (e.kok === kok && a.asil === op && (a.tip === 'rota' || a.tip === 'tekrar') ? n + a.saglam + a.kabul : n), 0);
     const ardil = (op: number): number | null => [...rota.oncul].find(([, p]) => p.includes(op))?.[0] ?? null;
     // Hammaddenin hâlleri birleşmeye kadardır: birleşen adımda malzeme mamule girer, sonrası mamulün hâlidir.
@@ -239,22 +247,23 @@ export function durumUreticiOrtami(ad: string, gozcu?: (g: { kokler: number[]; i
         if (/Emir durdu: bütün parça hurda/.test(y) && /hurda/.test(islem)) continue;
         ((YUMUSAK_ILETI.test(y) && !/eksiye düştü/.test(y)) || islem === 'bitir tekrar' ? yumusak : bozul)('K2', sade(y), y);
       }
-      for (const [malzeme, ilkOp, birim, konulan] of [[k.ham, rota.adimlar[0]!.op, bir, konan], ...(g.rota === 'duz' ? [] : [[k.ikinci, 3 * g.aralik, 2, ikinciKonan] as const])] as const) {
-        const ops = zincir(ilkOp);
+      for (const [malzeme, ilkOp, birim, konulan] of [[k.ham, rota.adimlar.find((a) => a.ham !== undefined)!.op, bir, konan], ...(tekHat ? [] : [[k.ikinci, 3 * g.aralik, 2, ikinciKonan] as const])] as const) {
+        const ops = zincir(ilkOp), onde = onundekiler(ilkOp);
+        const cekilen = (kok: number): number => coz(kok, ilkOp) + onde.reduce((n, op) => n + coz(kok, op) - uretilen(kok, op), 0);
         const satir = await sorgu<{ s: number | null; m: number; eksi: number }>(
           `SELECT split_part(s.kaynak_adim, '-o', 2)::int AS s, sum(b.miktar)::float8 AS m, COALESCE(sum(b.miktar) FILTER (WHERE b.miktar < 0), 0)::float8 AS eksi
              FROM stok_bakiye b LEFT JOIN recete_rota_statu s ON s.id = b.statu_id WHERE b.malzeme_id = $1 AND b.miktar <> 0 GROUP BY 1`, [malzeme]);
         const olan = new Map(satir.map((r) => [r.s, r]));
         const elle = malzeme === k.ham ? elleKg : 0;
         const bekle = (hal: number | null): number => {
-          if (hal === null) return konulan - elle - kokler.reduce((n, kok) => n + Math.min(coz(kok, ilkOp) * birim, Math.max(coz(kok, ilkOp), kokAdet.get(kok)!) * birim - (malzeme === k.ham ? kokElle(kok) : 0)), 0);
+          if (hal === null) return konulan - elle - kokler.reduce((n, kok) => n + Math.min(cekilen(kok) * birim, Math.max(cekilen(kok), kokAdet.get(kok)!) * birim - (malzeme === k.ham ? kokElle(kok) : 0)), 0);
           return kokler.reduce((n, kok) => n + (uretilen(kok, hal) - coz(kok, ardil(hal)!)) * birim, 0);
         };
         const fazlaOp = fazla ? hepsi().find(([, a]) => a.ie === fazla!.ie)![1].asil : null;
         let serbestten = false;
         for (const hal of [null, ...ops.slice(0, -1)]) {
-          const b = hal === null ? konulan - elle - kokler.reduce((n, kok) => n + Math.max(coz(kok, ilkOp) * birim - (malzeme === k.ham ? kokElle(kok) : 0), 0), 0) : bekle(hal), o = olan.get(hal)?.m ?? 0, eksi = olan.get(hal)?.eksi ?? 0;
-          const izinli = fazla && (hal === null ? ops[0] === fazlaOp : ardil(hal) === fazlaOp) ? birim : 0;
+          const b = hal === null ? konulan - elle - kokler.reduce((n, kok) => n + Math.max(cekilen(kok) * birim - (malzeme === k.ham ? kokElle(kok) : 0), 0), 0) : bekle(hal), o = olan.get(hal)?.m ?? 0, eksi = olan.get(hal)?.eksi ?? 0;
+          const izinli = fazla && (hal === null ? ops[0] === fazlaOp || onde.includes(fazlaOp!) : ardil(hal) === fazlaOp) ? birim : 0;
           if (eksi < -izinli - 0.0005) bozul('K1', `eksi ${hal === null ? 'hammadde' : 'ara'}`, `OP ${String(hal)} hâlinde eksi ${eksi}`);
           const alt = hal === null ? bekle(null) - (elle > 0 ? izinli : 0) : elle > 0 ? b - elle : b, d = o < alt ? o - alt : o > b ? o - b : 0;
           // Girdisi kalmamış fazla hurda, boşta hammadde varsa ondan düşer (STK-U3 sırası); ara hâldeki parçalar yerinde kalır.

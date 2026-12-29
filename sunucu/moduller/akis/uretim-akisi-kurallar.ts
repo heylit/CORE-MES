@@ -8,8 +8,8 @@ import {
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { kararOlayiMi } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { BEKLEME_NEDENI_ADLARI, GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimStatusu, HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 
@@ -18,7 +18,7 @@ import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 
 export type KaynakTuru =
   | 'baslat' | 'bitir' | 'duraklat' | 'durdur' | 'devam' | 'ayar'
-  | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'kalite_ayirma' | 'ret';
+  | 'saglam' | 'hurda' | 'duzeltme' | 'karar_bekliyor' | 'bekleyen_azaltma' | 'kalite_onay' | 'kalite_red' | 'kalite_ayirma' | 'ret';
 
 export interface AdliKimlik { id: number; ad: string }
 
@@ -37,7 +37,9 @@ export interface AkisKaynagi {
   ureten: AdliKimlik | null;
   adet: number | null;
   kaynak: string | null;
-  baslangic: string | null;
+  // 5425: karar bekleyen sayımda kararı hâlâ verilmemiş ve sonradan azaltılmış adet.
+  bekleyen?: number;
+  azaltilan?: number;
   // 4276: çalışan adımın başlama anı; yoksa boş.
   adimBaslama?: string | null;
   // 4276: saatsiz elle sayım.
@@ -59,7 +61,7 @@ export interface SahiplikIletileri { smartes: string; terminal: string }
 const ISLEM_ADLARI: Readonly<Record<Exclude<KaynakTuru, 'ret'>, string>> = {
   baslat: 'Başlatıldı', bitir: 'Çalışma', duraklat: 'Duraklatıldı', durdur: 'Durduruldu', devam: 'Devam edildi', ayar: 'Ayar',
   saglam: 'Sağlam sayım', hurda: 'Hurda', duzeltme: 'Sayım düzeltmesi', kalite_onay: 'Kalite onayı', kalite_red: 'Kalite reddi',
-  kalite_ayirma: 'Kaliteye ayrıldı',
+  kalite_ayirma: 'Kaliteye ayrıldı', karar_bekliyor: 'Karar bekliyor', bekleyen_azaltma: 'Bekleyen sayım azaltıldı',
 };
 
 // Reddedilen komutun adı yolundan: ilk eşleşen parça (yol kalıbıdır, kimlik taşımaz). Tanınmayan komut genel adla görünür.
@@ -126,6 +128,14 @@ function retDegerleri(g: RetGirilen | null) {
   return { baslangic, bitis, sureDk: sureDakika(baslangic, bitis), saglam: g?.saglam ?? null, hurda: g?.hurda ?? null };
 }
 
+function bekleyenNotu(adet: number, bekleyen: number, azaltilan: number): string {
+  if (azaltilan >= adet) return `${String(adet)} adet, tamamı azaltıldı`;
+  return [
+    `${String(adet)} adet`, azaltilan > 0 ? `${String(azaltilan)} adedi azaltıldı` : null,
+    bekleyen <= 0 ? 'kararı verildi' : bekleyen < adet ? `${String(bekleyen)} adedi bekliyor` : null,
+  ].filter((x) => x !== null).join(', ');
+}
+
 export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimAkisiSatiri {
   const ortak = {
     id: k.id, zaman: k.zaman, emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
@@ -144,31 +154,38 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   const tur = k.tur === 'ret' ? 'saglam' : k.tur;
   const bitis = tur === 'bitir' ? k.zaman : null;
   // 4276: süren adımın öteki satırları (duraklatma, devam, sayım) adımın başlama anını gösterir; başlatma satırı aralık dışında kalsa da.
-  const baslangic = tur === 'bitir' ? k.baslangic : tur === 'baslat' ? k.zaman : k.adimBaslama ?? null;
+  // Bitirmenin başlangıcı ve satır süreleri adımın bütün olaylarından sonradan yazılır (kayit-sureleri.ts).
+  const baslangic = tur === 'bitir' ? null : tur === 'baslat' ? k.zaman : k.adimBaslama ?? null;
   const saglamTuru = tur === 'saglam' || tur === 'duzeltme' || tur === 'kalite_onay' || tur === 'kalite_ayirma' || tur === 'bitir';
   const hurdaTuru = tur === 'hurda' || tur === 'kalite_red';
   const gecmis = k.kaynak === 'gecmis';
   const notr = k.notrNedeni != null && (tur === 'saglam' || tur === 'hurda');
   const geriAlindi = tur === 'bitir' && k.bitisGeriAlindi === true;
-  const nedenler = [gecmis ? 'Geçmiş giriş' : null, k.nedenAdi, k.yedekKisiNotu ?? null, notr ? `Nötrlendi: ${k.notrNedeni ?? ''}` : null, geriAlindi ? 'Bitiş geri alındı' : null]
+  // Karar bekleyen adet sayı sütununda durmaz: karar kendi sayımını (sağlam ya da hurda) yazar, burada da dursa iki kez sayılırdı.
+  const bekleyen = tur === 'karar_bekliyor' ? k.bekleyen ?? 0 : 0;
+  const kararNotu = k.adet === null ? null
+    : tur === 'bekleyen_azaltma' ? `${String(-k.adet)} adet`
+      : tur === 'karar_bekliyor' ? bekleyenNotu(k.adet, bekleyen, k.azaltilan ?? 0) : null;
+  const nedenler = [kararNotu, gecmis ? 'Geçmiş giriş' : null, k.nedenAdi, k.yedekKisiNotu ?? null, notr ? `Nötrlendi: ${k.notrNedeni ?? ''}` : null, geriAlindi ? 'Bitiş geri alındı' : null]
     .filter((x): x is string => x !== null && x !== '');
   return {
     ...ortak,
     asama: kararOlayiMi(tur) ? 'kalite' : 'uretim',
-    islem: ISLEM_ADLARI[tur],
-    baslangic, bitis, sureDk: sureDakika(baslangic, bitis),
+    islem: tur === 'karar_bekliyor' && bekleyen <= 0 ? 'Karar bekleyen sayım' : ISLEM_ADLARI[tur],
+    baslangic, bitis, sureDk: null,
     saglam: saglamTuru ? k.adet : null,
     hurda: hurdaTuru ? k.adet : null,
     // Nötrlenen satır silinmez: eski adedi ve kaydıyla kalır, sonucu "Geri alındı" olur.
-    sonuc: notr || geriAlindi ? 'geri_alindi' : 'yazildi', sahip: null,
+    sonuc: notr || geriAlindi ? 'geri_alindi' : bekleyen > 0 ? 'bekliyor' : 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
     ...(k.saatsiz === true ? { saatsiz: true as const } : {}),
+    ...(bekleyen > 0 ? { bekleyenAdet: bekleyen } : {}),
   };
 }
 
 // ---- 4248 G1: Emir, Hazırlık, Fason ve Kapanış satırları (üretim emirleri modülünün defterleri) -----------------------------------
 export type AsamaTuru =
-  | 'emir_acildi' | 'emir_iptal'
+  | 'emir_acildi' | 'emir_iptal' | 'emir_katildi' | 'emir_bekletildi' | 'emir_devam' | 'emir_adedi'
   | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
   | 'fason_gidis' | 'fason_donus' | 'fason_gidis_duzeltme'
   | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
@@ -198,7 +215,8 @@ export interface AsamaAkisKaynagi {
 }
 
 const ASAMA_ISLEMLERI: Readonly<Record<AsamaTuru, readonly [UretimAkisiAsamasi, string]>> = {
-  emir_acildi: ['emir', 'Emir açıldı'], emir_iptal: ['emir', 'Emir iptal edildi'],
+  emir_acildi: ['emir', 'Emir açıldı'], emir_iptal: ['emir', 'Emir iptal edildi'], emir_katildi: ['emir', 'Başka emre katıldı'],
+  emir_bekletildi: ['emir', 'Emir bekletildi'], emir_devam: ['emir', 'Bekletme kaldırıldı'], emir_adedi: ['emir', 'Emir adedi değişti'],
   hazirlik_onay: ['hazirlik', 'Hazırlık onaylandı'], hazirlik_eksik: ['hazirlik', 'Hazırlık eksik işaretlendi'],
   hazirlik_kaldir: ['hazirlik', 'Hazırlık onayı kaldırıldı'],
   fason_gidis: ['fason', 'Fasona gönderildi'], fason_donus: ['fason', 'Fasondan döndü'], fason_gidis_duzeltme: ['fason', 'Fason gidiş düzeltmesi'],
@@ -238,6 +256,7 @@ const KAPANIS_MADDE_ADI: Readonly<Record<KapanisMaddesi, string>> = {
 };
 const hazirlikMaddeAdi = (kod: string): string =>
   (HAZIRLIK_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? (OPERASYONA_OZGU_MADDE_ADI as Readonly<Record<string, { ad: string }>>)[kod]?.ad ?? kod;
+const beklemeNedeniAdi = (kod: string): string => (BEKLEME_NEDENI_ADLARI as Readonly<Record<string, string>>)[kod] ?? kod;
 const kapanisMaddeAdi = (kod: string): string => (KAPANIS_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? kod;
 
 export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
@@ -245,8 +264,8 @@ export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
   const fasonYeri: UretimAkisiYerSecimi | null = k.tur === 'fason_gidis' || k.tur === 'fason_donus' || k.tur === 'fason_gidis_duzeltme'
     ? { tur: 'fason', ad: k.firma?.ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId: k.firma?.id ?? null, rota: false, islem: null }
     : null;
-  const adet = adetNedende(k.tur) && k.adet !== null ? `${String(k.adet)} adet` : null;
-  const madde = k.madde === null ? null : k.tur.startsWith('kapanis_') ? kapanisMaddeAdi(k.madde) : hazirlikMaddeAdi(k.madde);
+  const adet = k.tur === 'emir_adedi' ? `${String(k.hurda ?? '')} → ${String(k.adet ?? '')} adet` : adetNedende(k.tur) && k.adet !== null ? `${String(k.adet)} adet` : null;
+  const madde = k.madde === null ? null : k.tur === 'emir_bekletildi' || k.tur === 'emir_devam' ? beklemeNedeniAdi(k.madde) : k.tur.startsWith('kapanis_') ? kapanisMaddeAdi(k.madde) : hazirlikMaddeAdi(k.madde);
   const kritik = k.kritik === true ? 'Kritik' : null;
   const balon = k.balon == null ? null : `${String(k.balon)} balon`;
   const nedenler = [kritik, adet, balon, madde, k.nedenAdi ?? null, gerekceMetni(k)].filter((x): x is string => x != null && x !== '');
@@ -264,6 +283,138 @@ export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
     nereye: k.tur === 'fason_gidis' ? fasonYeri : null,
   };
 }
+
+// ---- 5425: işe katılma ve emrin öteki defterleri ---------------------------------------------------------------------------------
+export interface KatilimAkisKaynagi {
+  id: string; tur: 'katildi' | 'ayrildi' | 'ara_verdi'; giris: string; zaman: string;
+  emir: { id: number; no: string }; parca: { no: string; ad: string } | null; adim: { id: number; opNo: number; ad: string } | null;
+  istasyon: AdliKimlik | null; ureten: AdliKimlik | null;
+}
+const KATILIM_ISLEMI: Readonly<Record<KatilimAkisKaynagi['tur'], string>> = { katildi: 'İşe katıldı', ayrildi: 'İşten ayrıldı', ara_verdi: 'Çalışmasına ara verdi' };
+// Kişinin ayrılması operasyonu bitirmez: başlangıç ve bitiş boş kalır, yalnız kişinin çalıştığı süre yazılır.
+export function katilimAkisSatiri(k: KatilimAkisKaynagi): UretimAkisiSatiri {
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: KATILIM_ISLEMI[k.tur], emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: k.tur === 'katildi' ? null : sureDakika(k.giris, k.zaman), ...(k.tur === 'katildi' ? {} : { sureTuru: 'katilim' as const }),
+    saglam: null, hurda: null, kaynak: null, sonuc: 'yazildi', sahip: null, neden: null, giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+export type EkHareketTuru =
+  | 'hazirlik_durdu' | 'hazirlik_durus_bitti' | 'oncelik' | 'termin_uygula' | 'termin_yoksay' | 'bitis_geri' | 'uretim_yeri' | 'statu_yaz' | 'statu_kaldir' | 'sira_disi'
+  | 'kartsiz_istek' | 'kartsiz_izin' | 'kartsiz_ret' | 'kartsiz_kullanildi' | 'muafiyet' | 'fason_aktarim' | 'fason_fazla' | 'fason_fazla_kabul' | 'ikame' | 'bolundu'
+  | 'kol_katildi' | 'hatali_geri' | 'hatali_geri_alindi';
+export interface EkHareketKaynagi {
+  id: string; tur: EkHareketTuru; zaman: string;
+  emir: { id: number; no: string }; parca: { no: string; ad: string } | null; adim: { id: number; opNo: number; ad: string } | null;
+  makine: AdliKimlik | null; istasyon: AdliKimlik | null; ureten: AdliKimlik | null;
+  adet: number | null; hurda: number | null; eski: string | null; yeni: string | null; gerekce: string | null; nedenAdi: string | null;
+  eskiFirma: AdliKimlik | null; yeniFirma: AdliKimlik | null; eskiKisi: AdliKimlik | null; anaMalzeme: string | null; alternatifMalzeme: string | null;
+  bagliEmir: { id: number; no: string } | null; baslangic: string | null;
+}
+// Elle yazılan statünün, yer ve izin kararının aşaması Emir'dir: Üretim ve Fason satırı refakat görünümünde operasyonu başlatır.
+const EK_HAREKETLER: Readonly<Record<EkHareketTuru, readonly [UretimAkisiAsamasi, string]>> = {
+  hazirlik_durdu: ['hazirlik', 'Hazırlık durdu'], hazirlik_durus_bitti: ['hazirlik', 'Hazırlık duruşu bitti'], muafiyet: ['hazirlik', 'Hazırlık maddesi muaf tutuldu'],
+  oncelik: ['emir', 'Öncelik değişti'], termin_uygula: ['emir', 'Termin değişti'], termin_yoksay: ['emir', 'Termin değişikliği uygulanmadı'], bitis_geri: ['emir', 'Bitiş geri alındı'],
+  uretim_yeri: ['emir', 'Üretim yeri değişti'], statu_yaz: ['emir', 'Statü elle yazıldı'], statu_kaldir: ['emir', 'Elle statü kaldırıldı'], sira_disi: ['emir', 'Sıra dışı başlatıldı'],
+  kartsiz_istek: ['emir', 'Kartsız başlatma istendi'], kartsiz_izin: ['emir', 'Kartsız başlatmaya izin verildi'], kartsiz_ret: ['emir', 'Kartsız başlatma reddedildi'],
+  kartsiz_kullanildi: ['emir', 'Kartsız başlatıldı'], bolundu: ['emir', 'Alt emir açıldı'], kol_katildi: ['emir', 'Alt emir katıldı'],
+  fason_aktarim: ['fason', 'Başka firmaya aktarıldı'], fason_fazla: ['fason', 'Fasondan fazla döndü'], fason_fazla_kabul: ['fason', 'Fazla dönüş kabul edildi'],
+  ikame: ['malzeme', 'Yerine başka malzeme seçildi'], hatali_geri: ['kalite', 'Hatalı parça ayrıldı'], hatali_geri_alindi: ['kalite', 'Hatalı parça ayırma geri alındı'],
+};
+// Statü adları ekrandaki adlarla aynıdır (Adım durumu ekranı).
+const STATU_ADI: Readonly<Record<AdimStatusu, string>> = {
+  bitti: 'Bitti', iptal: 'İptal', uretimde: 'Üretimde', duraklatildi: 'Duraklatıldı', durdu: 'Durdu', fasonda: 'Fasonda', beklemede: 'Beklemede', program: 'Program hazır değil',
+  cizim: 'Çizim revizyonu bekleniyor', yayin: 'Terminale gönderilmedi', makine: 'Makine hazır değil', talep: 'Talep bekliyor', siparis: 'Sipariş bekliyor', malzeme: 'Malzeme bekliyor',
+  firma: 'Fason firma bekleniyor', bekleme: 'Bekleme sürüyor', baslayabilir: 'Başlayabilir', onceki: 'Önceki adımı bekliyor', diger: 'Diğer',
+};
+const statuAdi = (kod: string): string => (STATU_ADI as Readonly<Record<string, string>>)[kod] ?? kod;
+
+// Eski yer kaydın kendisindedir; yeni yer fason firmasıdır, yoksa adım atölyededir ya da firması henüz seçilmemiştir (kayıt ayırmaz).
+function yerDegisimi(k: EkHareketKaynagi): string {
+  const gun = (x: string | null): string => (x === null ? 'süresiz' : `${x} gün`);
+  if (k.eskiFirma !== null && k.yeniFirma !== null && k.eskiFirma.id === k.yeniFirma.id) return `${k.yeniFirma.ad}, termin ${gun(k.eski)} → ${gun(k.yeni)}`;
+  return `${(k.eskiFirma ?? k.makine ?? k.eskiKisi ?? k.istasyon)?.ad ?? 'Yer seçilmemiş'} → ${k.yeniFirma?.ad ?? 'fason firması yok'}`;
+}
+function ekAyrintisi(k: EkHareketKaynagi): string | null {
+  const adet = k.adet === null ? null : `${String(k.adet)} adet`;
+  switch (k.tur) {
+    case 'oncelik': return `${k.eski ?? ''} → ${k.yeni ?? ''}`;
+    case 'termin_uygula': return `${k.eski ?? 'terminsiz'} → ${k.yeni ?? ''}`;
+    case 'termin_yoksay': return `Yeni termin ${k.yeni ?? ''}, emir ${k.eski ?? 'terminsiz'} kaldı`;
+    case 'bitis_geri': return `${String(k.adet ?? 0)} sağlamla bitmişti`;
+    case 'uretim_yeri': return yerDegisimi(k);
+    case 'statu_yaz': return k.yeni === null ? null : statuAdi(k.yeni);
+    case 'sira_disi': return `OP ${k.yeni ?? ''} tamamlanmadan, ${String(k.adet ?? 0)} parça hazırken`;
+    case 'muafiyet': return k.yeni === null ? null : hazirlikMaddeAdi(k.yeni);
+    case 'fason_fazla': return `Firmada ${k.eski ?? ''}, dönen ${k.yeni ?? ''}, fazla ${String(k.adet ?? '')}`;
+    case 'ikame': return `${k.anaMalzeme ?? ''} yerine ${k.alternatifMalzeme ?? ''}`;
+    case 'fason_fazla_kabul': case 'bolundu': case 'kol_katildi': case 'hatali_geri': case 'hatali_geri_alindi': return adet;
+    case 'hazirlik_durdu': case 'hazirlik_durus_bitti': case 'statu_kaldir': case 'kartsiz_istek': case 'kartsiz_izin': case 'kartsiz_ret': case 'kartsiz_kullanildi': case 'fason_aktarim': return null;
+  }
+}
+export function ekHareketSatiri(k: EkHareketKaynagi): UretimAkisiSatiri {
+  const [asama, islem] = EK_HAREKETLER[k.tur];
+  const aktarim = k.tur === 'fason_aktarim';
+  const firmaYeri = (f: AdliKimlik | null): UretimAkisiYerSecimi =>
+    ({ tur: 'fason', ad: f?.ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId: f?.id ?? null, rota: false, islem: null });
+  const duzen = k.tur === 'uretim_yeri';
+  const nedenler = [ekAyrintisi(k), k.nedenAdi, k.gerekce].filter((x): x is string => x !== null && x !== '');
+  return {
+    id: k.id, zaman: k.zaman, asama, islem, emir: k.emir, parca: k.parca, adim: k.adim,
+    // Yer değişiminde kaydın makinesi ve istasyonu bırakılan yerdir; satırın yeri sanılmasın diye yalnız ayrıntıda yazar.
+    makine: duzen ? null : k.makine, istasyon: duzen ? null : k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null,
+    sureDk: k.baslangic === null ? null : sureDakika(k.baslangic, k.zaman), ...(k.baslangic === null ? {} : { sureTuru: 'duraklama' as const }),
+    // Aktarım, firmadan dönüşün yerine geçer: gelen sağlam ve hurda adımın adedidir.
+    saglam: aktarim ? k.adet : null, hurda: aktarim ? k.hurda : null, kaynak: null,
+    sonuc: k.tur === 'hatali_geri' ? 'geri_alindi' : k.tur === 'kartsiz_ret' ? 'reddedildi' : 'yazildi', sahip: null,
+    neden: nedenler.length === 0 ? null : nedenler.join(' · '), giren: null,
+    nereden: aktarim ? firmaYeri(k.eskiFirma) : null, cikan: null, nereye: aktarim ? firmaYeri(k.yeniFirma) : null,
+    ...(k.bagliEmir === null ? {} : { bagliEmir: k.bagliEmir }),
+  };
+}
+
+// ---- 5425: refakat kartı, teslim itirazı, sevk ve uygunsuzluk -----------------------------------------------------------------------
+export interface EmirKaydi {
+  id: string; zaman: string; emir: { id: number; no: string }; parca: { no: string; ad: string } | null; adim: { id: number; opNo: number; ad: string } | null;
+  ureten: AdliKimlik | null;
+}
+interface KartNo { id: number; no: string }
+export type KartAkisKaynagi = EmirKaydi & { tur: 'kart_acildi' | 'kart_ayrildi' | 'kart_birlesti' | 'kart_iptal' | 'teslim_itiraz'; adet: number | null; kart: KartNo | null; digerKart: KartNo | null; ayrilma: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework' | 'devir' | null; neden: string | null };
+export type SevkAkisKaynagi = EmirKaydi & { tur: 'sevke_hazir' | 'sevkten_cikarildi' | 'teslim_edildi' | 'firma_aldi'; adet: string | null; belgeNo: string | null };
+export type UygunsuzlukAkisKaynagi = EmirKaydi & { tur: 'uygunsuzluk_acildi' | 'uygunsuzluk_karari' | 'uygunsuzluk_kapandi'; no: string; karar: string | null; gerekce: string | null };
+const emirKaydi = (k: EmirKaydi, asama: UretimAkisiAsamasi, islem: string, nedenler: readonly (string | null)[]): UretimAkisiSatiri => {
+  const dolu = nedenler.filter((x): x is string => x !== null && x !== '');
+  return {
+    id: k.id, zaman: k.zaman, asama, islem, emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: null, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null, sonuc: 'yazildi', sahip: null,
+    neden: dolu.length === 0 ? null : dolu.join(' · '), giren: null, nereden: null, cikan: null, nereye: null,
+  };
+};
+const adetMetni = (adet: number | string | null): string | null => (adet === null ? null : `${String(adet).replace('.', ',')} adet`);
+const KART_ISLEMI: Readonly<Record<Exclude<KartAkisKaynagi['tur'], 'teslim_itiraz'>, string>> = {
+  kart_acildi: 'Refakat kartı açıldı', kart_ayrildi: 'Refakat kartı ayrıldı', kart_birlesti: 'Refakat kartı birleşti', kart_iptal: 'Refakat kartı iptal edildi',
+};
+const AYRILMA_NEDENI: Readonly<Record<NonNullable<KartAkisKaynagi['ayrilma']>, string>> = {
+  bolme: 'bölündü', birlesme: 'birleştirildi', karantina: 'kaliteye ayrıldı', hurda: 'hurdaya ayrıldı', rework: 'yeniden işlemeye ayrıldı', devir: 'devredildi',
+};
+export function kartAkisSatiri(k: KartAkisKaynagi): UretimAkisiSatiri {
+  if (k.tur === 'teslim_itiraz') return emirKaydi(k, 'malzeme', 'Teslime itiraz edildi', [k.neden]);
+  const diger = k.digerKart === null ? null : k.tur === 'kart_birlesti' ? `${k.digerKart.no} kartına` : `${k.digerKart.no} kartından`;
+  const satir = emirKaydi(k, 'emir', KART_ISLEMI[k.tur], [adetMetni(k.adet), diger, k.tur === 'kart_ayrildi' && k.ayrilma !== null ? AYRILMA_NEDENI[k.ayrilma] : null]);
+  return k.kart === null ? satir : { ...satir, kart: k.kart };
+}
+const SEVK_ISLEMI: Readonly<Record<SevkAkisKaynagi['tur'], string>> = {
+  sevke_hazir: 'Sevke hazır', sevkten_cikarildi: 'Sevk listesinden çıkarıldı', teslim_edildi: 'Teslim edildi', firma_aldi: 'Firma teslim aldı',
+};
+// Sevk emrin sonundadır: aşaması Stok'tur. Belge no'ya emir numarası yazılmışsa yinelenmez.
+export const sevkAkisSatiri = (k: SevkAkisKaynagi): UretimAkisiSatiri =>
+  emirKaydi(k, 'stok', SEVK_ISLEMI[k.tur], [adetMetni(k.adet), k.belgeNo === null || k.belgeNo === k.emir.no ? null : `Belge ${k.belgeNo}`]);
+const UYGUNSUZLUK_ISLEMI: Readonly<Record<UygunsuzlukAkisKaynagi['tur'], string>> = {
+  uygunsuzluk_acildi: 'Uygunsuzluk açıldı', uygunsuzluk_karari: 'Uygunsuzluk kararı', uygunsuzluk_kapandi: 'Uygunsuzluk kapandı',
+};
+export const uygunsuzlukAkisSatiri = (k: UygunsuzlukAkisKaynagi): UretimAkisiSatiri => emirKaydi(k, 'kalite', UYGUNSUZLUK_ISLEMI[k.tur], [k.no, k.karar, k.gerekce]);
 
 // ---- 4248 G4: CORE'a yazılamayan terminal kaydı (Arkon yansıması) ---------------------------------------------------------------
 export interface YansimaAkisKaynagi {
@@ -460,6 +611,8 @@ export interface StokAkisKaynagi {
   statuDegisti: boolean;
   geriAlindi: boolean;
   neden: string | null;
+  // 5425: emrin harcadığı lotun mal kabulü; miktar emrin payı değil lotun tamamıdır.
+  lotunTamami?: boolean;
   // 4500 D2: emre bağlı değil (üretim yeri hareketi); satırda açılabilen düzeltme (kapanış kilidi eklenmiş).
   emirsiz: boolean;
   duzelt: UretimAkisiStokDuzeltmesi | null;
@@ -521,7 +674,7 @@ export function stokAkisSatiri(k: StokAkisKaynagi): UretimAkisiSatiri {
     id: k.id, zaman: k.zaman, asama: k.tur === 'hareket' ? 'stok' : fason ? 'fason' : 'malzeme', islem: stokIslemi(k),
     emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: istek ? k.istasyon : null, ureten: k.ureten,
     baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null,
-    sonuc: stokSonucu(k), sahip: null, neden: k.neden,
+    sonuc: stokSonucu(k), sahip: null, neden: k.lotunTamami === true ? ['Lotun tamamı', k.neden].filter((x) => x !== null).join(' · ') : k.neden,
     giren: { malzemeId: k.malzeme.id, ad: k.malzeme.ad, miktar, birim: k.malzeme.birim },
     nereden: istek ? (istasyonYeri(k.kaynakIstasyon) ?? DEPO_YERI) : konumYeri(k.kaynak),
     cikan: cikanAdet(k),

@@ -58,6 +58,7 @@ import {
   istekAcilisDurumu,
   kolEksisiUstten,
   oranliAdet,
+  hurdaninGirdisi,
   reddenAlinabilir,
   statuAkisi,
   stoklanirMi,
@@ -153,12 +154,10 @@ export async function elleVerilenleriOku(db: Db, uretimEmriIdler: readonly numbe
   for (const [id, b] of bilgiler) {
     const a = adetler.get(id);
     const saglam = BigInt((a?.saglam ?? 0) + (kararlar.get(id)?.kararBekliyor ?? 0) + (kararlar.get(id)?.red ?? 0)) * 1000n;
-    for (const [i, g] of b.girdiler.entries()) {
-      const anahtar = `${b.uretimEmriId}:${g.malzemeNo}`;
-      // Hurda yalnız taşınanı (ilk adımın ilk girdisi) çeker.
-      const hurda = i === 0 && b.oncekiOpNolari.length === 0 ? adetMiktari(BigInt(a?.hurda ?? 0) * 1000n, g.miktar) : 0n;
-      sayilan.set(anahtar, (sayilan.get(anahtar) ?? 0n) + adetMiktari(saglam, g.miktar, g.bolen) + hurda);
-    }
+    const ekle = (malzemeNo: number, miktar: bigint): void => { const anahtar = `${b.uretimEmriId}:${malzemeNo}`; sayilan.set(anahtar, (sayilan.get(anahtar) ?? 0n) + miktar); };
+    for (const g of b.girdiler) ekle(g.malzemeNo, adetMiktari(saglam, g.miktar, g.bolen));
+    const h = hurdaninGirdisi(b);
+    if (h !== null) ekle(h.malzemeNo, adetMiktari(BigInt(a?.hurda ?? 0) * 1000n, h.miktar, h.bolen));
   }
   const oku = (uretimEmriId: number, malzemeId: number): (ElleVerilen & { akis: HavuzAkisi[] }) | undefined => {
     const akis = akislar.get(`${uretimEmriId}:${malzemeId}`);

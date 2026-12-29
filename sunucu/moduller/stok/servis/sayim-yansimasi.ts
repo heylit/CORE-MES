@@ -16,6 +16,8 @@ import {
   binde,
   bindenMetin,
   gkkBekleyenDonusEngeli,
+  oncesiStoksuz,
+  parcaninHammaddesi,
   sayimArtisPlani,
   sayimAzalisPlani,
 } from '../kurallar.ts';
@@ -48,6 +50,7 @@ import {
 import { azalanGirisSatirlari } from './azalis-kalitesi.ts';
 import { emirOzeti } from './adim-okumasi.ts';
 import { kararKabulleri, uretimAdiminiGeriAl, uretimAdiminiYaz } from './adim-yazimi.ts';
+import { ondenGelenKusur } from './bas-operasyon.ts';
 import { artanPayiGecir } from './emir-kapanisi.ts';
 import {
   hatalininAdimi,
@@ -129,6 +132,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     : parca !== undefined ? await oncekiSayilan(db, parcaEmri, parca.isEmriId, 'saglam', 0n)
     : g.stokOncesi !== undefined ? binde(g.stokOncesi) + (fark < 0n ? fark : 0n)
     : await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', fark);
+  const sinir = g.stokFarki === undefined ? null : { once: onceki, sayimli: g.ayrilanDurdurmaz !== true };
   // Dallı kolda parça üst emirden gelir: plan kolun aynı adımından kurulur, elle verilenle açıklanan eksik orada bilinir (mirastaKabulEdilen).
   const kolunki = bilgi === null || parcaEmri === g.uretimEmriId || bilgi.onculOpNolari === null ? null : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi);
   const plan = bilgi === null ? null : await adimPlaniKur(db, kolunki?.uretimEmriId ?? parcaEmri, malzemeId, statuId, kolunki ?? bilgi, fark > 0n ? fark : -fark, onceki);
@@ -137,11 +141,13 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
     await korumali(async () => {
       if (fark > 0n) {
-        await uretimAdiminiYaz(db, y, plan, z);
+        const ondenGelen = bilgi === null || g.isEmriId === null ? null : await ondenGelenKusur(db, bilgi, plan, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir });
+        await uretimAdiminiYaz(db, { ...y, ondenGelen }, plan, z);
         await sayilincaGidisEksisiniKapat(db, z, { kisiId: g.kisiId, urunNo: malzemeId, konumId, aciklama });
         return;
       }
-      const azaltmaDonusu = await azaltmadaDonenler(db, g), donen = azaltmaDonusu === undefined ? {} : { azaltmaDonusu };
+      const ham = bilgi !== null && parca === undefined && oncesiStoksuz(bilgi) ? parcaninHammaddesi(plan) : undefined;
+      const azaltmaDonusu = await azaltmadaDonenler(db, g, ham && { malzemeId: ham.malzemeId, adet: -fark, miktar: ham.miktar }), donen = azaltmaDonusu === undefined ? {} : { azaltmaDonusu };
       await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => {
         const hurda: HurdaYansimasi = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
         // Hatalı parçanın döndüğü adımda hurdanın yeri toplamdan bulunmuştur (reworkHurdalariniYerlestir); ikinci kez taşınmaz.
@@ -208,7 +214,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const donen: DonenSayimi = { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, aciklama, emirler, onceki: fark > 0n ? onceki : onceki - fark };
   if (bilgi?.sonAdim === true) await donenAilesiniKilitle(db, emirler);
   const { girisler, kusur } = fark > 0n && g.isEmriId !== null && bilgi?.sonAdim === true && parca === undefined
-    ? await urunHalleri(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir: g.stokFarki === undefined ? null : { once: onceki, sayimli: g.ayrilanDurdurmaz !== true } })
+    ? await urunHalleri(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir })
     : { girisler: [{ kalite, miktar: fark, ek: '' }], kusur: { bekleyen: 0n, red: 0n } };
   const azaldi = fark < 0n && bilgi?.sonAdim === true && parca === undefined;
   const kendiGirisi = async (): Promise<bigint> => (azaldi ? binde(await sorgular.sayimGirisleri(db, malzemeId, emirler)) : 0n);

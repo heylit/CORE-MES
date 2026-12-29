@@ -1274,13 +1274,14 @@ const adimliUclar = [
     yol: '/adimli-emirler/:id/is-emirleri/:isEmriId/fason-gidis',
     yetki: 'uretim-emirleri.fason',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: isEmriParametresi,
     govde: fasonGidisGovdesi,
     cevap: fasonHareketiCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
       const firma = govde.firmaId === undefined ? undefined : { firmaId: govde.firmaId, fasonIsaretle: govde.fasonIsaretle === true, ek: denetimEki };
-      const { hareketId, tasinamayan } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet, govde.engelOnayi, firma);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), hareketId, tasinamayan };
+      const { hareketId, tasinamayan, uyari } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet, govde.engelOnayi, firma);
+      return { emir: await isEmri.adimliGorunum(db, parametre.id), hareketId, tasinamayan, ...(uyari === undefined ? {} : { uyari }) };
     },
   }),
   // 4669: adımın bir kısmı fasona (kol + fason tek işlemde). Servis bölme ve fason yetkisini birlikte ya da plan canlıya almayı ister;
