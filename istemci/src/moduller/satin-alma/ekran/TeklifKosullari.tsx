@@ -155,7 +155,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
   ];
   const sonuc = hesap.yok === null && hesap.plan ? { sonuc: money(hesap.plan.odenecek, 'TRY', 0), not: [`${String(hesap.sayisi)}/${String(r.items.length)} kalem`, 'KDV hariç', ...odenecekNotlari(hesap.plan)].join(' · ') } : { sonuc: '–', not: hesap.yok ?? 'kur yazınca hesaplanır' };
   // Para birimi o günün işidir, kopyalanmaz; kişinin seçtiği teslimat türü de korunur.
-  const sonuAl = () => { if (son) degis({ leadDays: numIn(son.leadDays), payDays: numIn(son.payDays || 0), ...(dokunulan.has('deliveryTerm') || !son.deliveryTerm ? {} : { deliveryTerm: son.deliveryTerm }) }); };
+  const sonuAl = () => { if (son) degis({ ...(son.leadDays === null ? {} : { leadDays: numIn(son.leadDays) }), payDays: numIn(son.payDays || 0), ...(dokunulan.has('deliveryTerm') || !son.deliveryTerm ? {} : { deliveryTerm: son.deliveryTerm }) }); };
   return (
     <Pencere acik tur="yan" formlu kapat={kapat} baslik={yeni ? 'Teklif gir' : 'Teklif koşulları'} altBaslik={[sutun.ad, r.no].filter(Boolean).join(' · ')} simge="lira" degisti={JSON.stringify([m, satir, dahil, uygun]) !== ilkHal}>
       <OzetliForm ozet={{ baslik: 'Ödenecek tutar', ...sonuc, satirlar }} gonder={() => { void kaydet(); }} vazgec={kapat} suruyor={suruyor} kapali={kilit !== null} onPaste={yapistir}>
