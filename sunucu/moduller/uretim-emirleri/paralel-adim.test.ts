@@ -250,6 +250,25 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
     assert.deepEqual(await siraDisiKayitlari(id), beklenen, 'başlamış adıma katılım ilk başlatma değildir');
   });
 
+  // 5530: önceki adım ayrılan adet kadar saymadan kalan iş başlayabilir; hazır adet eksiye düşmez.
+  for (const { sayilan, hazir } of [{ sayilan: 0, hazir: 0 }, { sayilan: 2, hazir: 0 }, { sayilan: 5, hazir: 1 }]) {
+    test(`5530: OP 20'de 4 parça kola ayrıldı, OP 10'da ${String(sayilan)} sayıldı: OP 20 başlar, hazır adet ${String(hazir)}`, async () => {
+      const [a, b, c] = [await makineliIstasyon(), await makineliIstasyon(), await makineliIstasyon()];
+      const { id, adimlar: [ie1, ie2] } = await ac([adim(1, a.makine), adim(2, b.makine), adim(3, c.makine)]) as { id: number; adimlar: [number, number, number] };
+      await tx((db) => emirBaslat(db, op(), id));
+      if (sayilan > 0) {
+        await sayim(id, 1, ie1);
+        await ilkParcaOnay(id);
+        await sayim(id, sayilan - 1, ie1);
+      }
+      const { surum } = (await tx((db) => acikEmir(db, id)))!;
+      const bolme = await istek('planlama_proje', 'POST', `/adimli-emirler/${String(id)}/bol`, { adimSira: 2, adet: 4, birlesmeOpNo: 30, surum });
+      assert.equal(bolme.durum, 200, JSON.stringify(bolme.govde));
+      await tx((db) => emirBaslat(db, op(), id, undefined, undefined, ie2));
+      assert.deepEqual((await siraDisiKayitlari(id)).map((k) => [k['is_emri_id'], k['oncul_turu'], k['hazir_adet'], k['oncul_sayilan']]), [[ie2, 'bekleyen', hazir, sayilan]]);
+    });
+  }
+
   test('bekleyen adım sıra dışı uyarıyla başlar; aynı kişi iki adımda katılımlıdır; adım verilen komut çalışmayan adımda reddedilir', async () => {
     const a = await makineliIstasyon();
     const b = await makineliIstasyon();

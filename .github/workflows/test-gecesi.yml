@@ -2,6 +2,7 @@ name: test-gecesi
 
 # Test robotu (ADR 0019, kart 4861) her gece ana dalda, boş veritabanı ve örnek veriyle bütün rollerin işini baştan sona yapar.
 # Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet, zorlama, plan karşılaştırması.
+# Sonu "-lot" olan turlar aynı denemeyi "Üretim lotu akışı" ayarı açıkken koşar (5506); ötekiler ayar kapalıyken koşmayı sürdürür.
 # Main'e giren her paketten sonra yalnız kısa tur (altı tıklama senaryosu) koşar; ikisi de elle, tur seçilerek başlatılabilir.
 # Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
 on:
@@ -17,7 +18,7 @@ on:
         description: 'Hangi tur koşsun'
         type: choice
         default: hepsi
-        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi, plan-esitligi]
+        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi, plan-esitligi, robot-lot, tiklama-lot, hata-yapan-insan-lot, zorlama-lot]
       gun:
         description: 'Kaç iş günü koşsun (1-22)'
         default: '3'
@@ -71,7 +72,11 @@ jobs:
               {"ad": "telefon", "komut": "npx playwright test -c ekran-testleri/benzetim/telefon --grep uzun --trace off", "rapor": "--bos-kural-serbest", "haber": true},
               {"ad": "zorlama", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts", "rapor": "--bos-kural-serbest", "haber": true},
               {"ad": "zorlama-sinavi", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts sinav", "rapor": "--bos-kural-serbest", "haber": true},
-              {"ad": "plan-esitligi", "komut": "node ekran-testleri/benzetim/plan-esitligi.ts", "rapor": "--bos-kural-serbest", "haber": true}
+              {"ad": "plan-esitligi", "komut": "node ekran-testleri/benzetim/plan-esitligi.ts", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "robot-lot", "komut": "TMIV2_ROBOT_LOT_AKISI=1 npm run robot", "haber": true},
+              {"ad": "tiklama-lot", "komut": "TMIV2_ROBOT_LOT_AKISI=1 npx playwright test -c ekran-testleri/benzetim/tiklama kosu.tiklama.ts --trace off", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "hata-yapan-insan-lot", "komut": "TMIV2_ROBOT_LOT_AKISI=1 npx playwright test -c ekran-testleri/benzetim/tiklama kosu.hata --trace off", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "zorlama-lot", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts lot", "rapor": "--bos-kural-serbest", "haber": true}
             ]
         run: |
           [ "$TUR" = kisa ] && TUR=tiklama

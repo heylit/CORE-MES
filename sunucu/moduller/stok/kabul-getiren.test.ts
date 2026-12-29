@@ -200,28 +200,33 @@ describe('kim getirdi ve alma işinin kapanması (gerçek PostgreSQL)', () => {
   });
 
   test('27: planı değiştiren ile kabul eden aynı anda: ikisi sırayla yazılır, boş durak ve sahipsiz iş kalmaz', async () => {
-    const komutlar: ((gun: string, is: number, surum: number) => Promise<Cevap>)[] = [
-      (gun) => planKomutu(gun, 'onayla'),
-      (gun, is, surum) => istek('yonetici', 'POST', `/sevkiyat/planlar/${gun}/araca-ver`, { anahtarlar: [], isIdleri: [is], aracId: arac2, amac: 'sure', surum }),
-      (_gun, is) => istek('yonetici', 'POST', `/sevkiyat/isler/${String(is)}/iptal-et`),
+    // Kabul önce yazılırsa öteki komut değişmiş planı ya da kapanmış işi duyar; sonra yazılırsa ikisi de geçer. sonKalir: onaylanan araçta iş durur.
+    const komutlar: { ad: string; gonder: (gun: string, is: number, surum: number) => Promise<Cevap>; gecKalan: [number, RegExp]; sonKalir: boolean }[] = [
+      { ad: 'onayla', gonder: (gun) => planKomutu(gun, 'onayla'), gecKalan: [409, /Plan bu arada değiştirildi/], sonKalir: true },
+      {
+        ad: 'araca ver', gecKalan: [409, /Plan bu arada değiştirildi/], sonKalir: false,
+        gonder: (gun, is, surum) => istek('yonetici', 'POST', `/sevkiyat/planlar/${gun}/araca-ver`, { anahtarlar: [], isIdleri: [is], aracId: arac2, amac: 'sure', surum }),
+      },
+      { ad: 'iptal et', gonder: (_gun, is) => istek('yonetici', 'POST', `/sevkiyat/isler/${String(is)}/iptal-et`), gecKalan: [404, /zaten iptal edilmiş/], sonKalir: false },
     ];
-    for (const [i, komut] of komutlar.entries()) {
-      const a = await donus(5), gun = yeniGun(), is = await plana(a.kalemId, gun);
-      await o().sahip.sorgu('UPDATE sevkiyat_plan_araci SET sofor_kisi_id = $1 WHERE plan_id = (SELECT id FROM sevkiyat_plani WHERE tarih = $2)', [sofor, gun]);
-      const surum = (await planOku(gun)).surum!;
-      let bekleyen: Promise<[Cevap<MalKabulCevabi & Hata>, Cevap]> | undefined;
-      await o().sahip.tx(async (db) => {
-        const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid FROM sevkiyat_isi WHERE id = $1 FOR UPDATE', [is]))!;
-        bekleyen = Promise.all([kabul([satir(a, 5)]), komut(gun, is, surum)]);
-        await kilitteBekleyenler(o().sahip, pid, 2);
-      });
-      const [k, p] = await bekleyen!, not = `${String(i)} ${JSON.stringify([k.govde, p.govde]).slice(0, 400)}`;
-      assert.equal(k.durum, 200, not);
-      assert.ok(p.durum === 200 || p.durum === 409, not);
-      assert.equal(await a.yuk.giden(), 0, not);
-      const son = await isi(is);
-      assert.equal(son.iptal, !(await duraklar(gun)).includes(is) && !(await duraklar(gun, arac2)).includes(is), not);
-      assert.equal(await bosIs(), 0, not);
+    for (const { ad, gonder: komut, gecKalan, sonKalir } of komutlar) {
+      for (const kabulOnce of [true, false]) {
+        const a = await donus(5), gun = yeniGun(), is = await plana(a.kalemId, gun);
+        await o().sahip.sorgu('UPDATE sevkiyat_plan_araci SET sofor_kisi_id = $1 WHERE plan_id = (SELECT id FROM sevkiyat_plani WHERE tarih = $2)', [sofor, gun]);
+        const surum = (await planOku(gun)).surum!;
+        const kabulEt = (): Promise<Cevap> => kabul([satir(a, 5)]), planaYaz = () => komut(gun, is, surum), bekleyen: Promise<Cevap>[] = [];
+        // İkinci istek birincisi kilitte beklerken yollanır; hangisinin önce yazılacağı makinenin hızına kalmaz.
+        await o().sahip.tx(async (db) => {
+          const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid FROM sevkiyat_plani WHERE tarih = $1 FOR UPDATE', [gun]))!;
+          for (const [i, yolla] of (kabulOnce ? [kabulEt, planaYaz] : [planaYaz, kabulEt]).entries()) { bekleyen.push(yolla()); await kilitteBekleyenler(o().sahip, pid, i + 1); }
+        });
+        const [ilk, son] = await Promise.all(bekleyen), not = `${ad}, ${kabulOnce ? 'kabul' : 'plan'} önce: ${JSON.stringify([ilk!.govde, son!.govde]).slice(0, 400)}`;
+        assert.equal(ilk!.durum, 200, not);
+        if (kabulOnce) red(son!, ...gecKalan); else assert.equal(son!.durum, 200, not);
+        assert.equal(await a.yuk.giden(), 0, not);
+        const kalir = sonKalir && !kabulOnce;
+        assert.deepEqual([(await isi(is)).iptal, (await duraklar(gun)).includes(is), (await duraklar(gun, arac2)).includes(is), await bosIs()], [!kalir, kalir, false, 0], not);
+      }
     }
   });
 

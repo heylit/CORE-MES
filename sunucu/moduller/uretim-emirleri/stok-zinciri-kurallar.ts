@@ -11,9 +11,10 @@ export interface ZincirAdimSatiri {
 }
 // hataliAdimId: kol açılmadan ayrılmış hatalı parçanın kalite adımında ve tekrar adımında, parçanın hatalı bulunduğu adım.
 // asilId: rework ya da tekrar adımından bölünen partide (5103), adımın kopyası olduğu üst emir adımı; kendisi asılsa null.
-// miras: adım bu emirde değil, kimliği verilen üst emirde yapılmıştır.
+// miras: adım bu emirde değil, kimliği verilen üst emirde yapılmıştır. tekrari: dal başında kalan hatalı adımın yerine geçen tekrar adımı;
+// sonraki adımlar ona bağlıdır.
 export interface StokZinciriAdimi {
-  opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[]; miras?: number;
+  opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[]; miras?: number; tekrari?: number;
 }
 type Dugum = Pick<ZincirAdimSatiri, 'id' | 'emirId' | 'sira' | 'opNo' | 'operasyonTipiId' | 'dal' | 'adetCarpani' | 'kontrolDisi' | 'hatali' | 'kabul' | 'girdiler' | 'hataliAdimId' | 'asilId'> & { onculler: readonly number[] | null; miras: boolean };
 
@@ -116,8 +117,9 @@ export function stokZinciri(satirlar: readonly ZincirAdimSatiri[], bakilan?: num
     && (y.id === bakilan || (x.id !== bakilan && x.hatali && !y.hatali) || (x.id !== bakilan && x.miras && !y.miras && !y.hatali))));
   // Tekrar adımı, yerine geçtiği hatalı adımın öncülünü devralır; ikisi birden listede kalırsa parçayı ilki taşır görünür. Dal başındaki hatalı
   // adım kendi girdisini taşır, kalır.
-  const yerineGecilen = new Set(secilen.filter((x) => !x.hatali && x.hataliAdimId !== null).map((x) => x.hataliAdimId));
+  const yerineGecilen = new Map(secilen.filter((x) => !x.hatali && x.hataliAdimId !== null).map((x) => [x.hataliAdimId, x.opNo]));
   return secilen.filter((x) => x.id === bakilan || !yerineGecilen.has(x.id) || (gorunenOnculler(zincir, x)?.length ?? 0) === 0).map((x) => ({
     opNo: x.opNo, dal: x.dal, adetCarpani: x.adetCarpani, onculOpNolari: gorunenOnculler(zincir, x)?.map((o) => o.opNo) ?? null, girdiler: x.girdiler, ...(x.miras ? { miras: x.emirId } : {}),
+    ...(yerineGecilen.has(x.id) ? { tekrari: yerineGecilen.get(x.id)! } : {}),
   }));
 }

@@ -19,7 +19,7 @@ test.beforeEach(async ({ browser }) => {
 test.afterEach(async () => { await sayfa.context().close(); });
 
 const ciz = (govde: string) => sayfa.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}button{height:48px;width:120px}</style>${govde}`);
-const TEMIZ = { tasma: 0, ustUste: [], asili: [], kucuk: 0 };
+const TEMIZ = { tasma: 0, ustUste: [], asili: [], seritAltinda: 0, kucuk: 0 };
 
 test('düzgün sayfa temizdir; sayfanın, ana içeriğin ve açık pencerenin taşması ayrı ayrı yakalanır', async () => {
   await ciz('<main class="tc-kabuk-icerik"><button>Kaydet</button></main>');
@@ -47,6 +47,33 @@ test('üst üste düğme, asılı düğme ve küçük hedef yakalanır; görünm
   assert.deepEqual((await olc(sayfa)).asili, []);
   await ciz('<button style="height:20px">Küçük</button>');
   assert.equal((await olc(sayfa)).kucuk, 1);
+});
+
+test('widget şeridi yalnız kaydırınca da altından çıkmayan alanda kusurdur; öteki sabit düğmede kaydırmaya bakılmaz', async () => {
+  const serit = (sinif: string) => `<div class="${sinif}" style="position:fixed;left:16px;bottom:16px"><button>Şeridi taşı</button><button>Aç</button></div>`;
+  const alan = '<input aria-label="Miktar" style="display:block;height:48px;width:300px">';
+  const bos = (boy: number) => `<div style="height:${String(boy)}px"></div>`;
+  const ana = (ic: string, kayar: boolean) => `<main class="tc-kabuk-icerik" style="height:740px;overflow:${kayar ? 'auto' : 'hidden'}">${ic}</main>`;
+  const olculen = async (govde: string) => { await ciz(govde); const o = await olc(sayfa); return o.seritAltinda === 0 ? o.asili : [...o.asili, o.seritAltinda]; };
+  // Alan her durumda açılışta şeridin altındadır (676-724).
+  assert.deepEqual(await olculen(ana(bos(676) + alan + bos(400), true) + serit('tc-wg-serit')), [1], 'sayfa kayar, alan çıkar');
+  assert.deepEqual(await olculen(ana(bos(676) + alan, false) + serit('tc-wg-serit')), ['Widget şeridi > Miktar'], 'sayfa kaymaz');
+  assert.deepEqual(await olculen(ana(bos(676) + alan + bos(20), true) + serit('tc-wg-serit')), ['Widget şeridi > Miktar'], 'alan sayfanın sonunda, şeride yer bırakılmamış');
+  const yapiskan = '<div style="position:sticky;bottom:16px"><button>Kaydet</button></div>';
+  assert.deepEqual(await olculen(ana(bos(1100) + yapiskan + bos(400), true) + serit('tc-wg-serit')), ['Widget şeridi > Kaydet'], 'alta yapışan düğme kaydırınca da yerinde kalır');
+  const kutu = (son: number) => ana(`<div id="kutu" style="height:740px;overflow:auto">${bos(676)}${alan}${bos(son)}</div>`, false) + serit('tc-wg-serit');
+  assert.deepEqual(await olculen(kutu(400)), [1], 'yalnız içteki kap kayar');
+  assert.deepEqual(await olculen(kutu(20)), ['Widget şeridi > Miktar'], 'içteki kabın sonunda yer yok');
+  const gizli = `<div style="height:740px;overflow:hidden">${bos(676)}${alan}${bos(400)}</div>`;
+  assert.deepEqual(await olculen(ana(bos(676) + alan + bos(400), false) + serit('tc-wg-serit')), ['Widget şeridi > Miktar'], 'ana alan taşanı gizler, kişi kaydıramaz');
+  assert.deepEqual(await olculen(ana(gizli, true) + serit('tc-wg-serit')), ['Widget şeridi > Miktar'], 'iç kutu taşanı gizler');
+  assert.deepEqual(await olculen(`<style>body{height:740px;overflow:hidden}</style>${bos(676)}${alan}${bos(400)}${serit('tc-wg-serit')}`), ['Widget şeridi > Miktar'], 'gövde taşanı gizler');
+  assert.deepEqual(await olculen(`${bos(676)}${alan}${bos(400)}${serit('tc-wg-serit')}`), [1], 'gövde kayar');
+  await ciz(kutu(400));
+  await sayfa.evaluate(() => { document.querySelector('#kutu')!.scrollTop = 8; });
+  await olc(sayfa);
+  assert.equal(await sayfa.evaluate(() => document.querySelector('#kutu')!.scrollTop), 8, 'ölçüm sayfayı bulduğu yerde bırakır');
+  assert.deepEqual(await olculen(ana(bos(676) + alan + bos(400), true) + serit('baska')), ['Şeridi taşı > Miktar', 'Aç > Miktar'], 'öteki sabit düğme');
 });
 
 test('yapışık sütunun altına kayan düğme yalnız kap kaymıyorsa üst üste sayılır', async () => {

@@ -16,7 +16,7 @@ export async function urunHalleri(
 ): Promise<{ girisler: UrunGirisi[]; kusur: GirdiKusuru }> {
   const gecis = await adimGecisi(db, g.uretimEmriId);
   if (gecis === null) return { girisler: [{ kalite: g.kalite, miktar: g.fark, ek: '' }], kusur: { bekleyen: 0n, red: 0n } };
-  const yansiyan = (h: AdimGecisi, n: bigint) => yansiyanKusurlu(h.sondakiler(g.isEmriId), Number(n) / 1000);
+  const yansiyan = (h: AdimGecisi, n: bigint) => yansiyanKusurlu(h.sayilanlar(g.isEmriId), Number(n) / 1000);
   const once = g.sinir === null ? { bekleyen: 0, red: 0 } : yansiyan(g.sinir.sayimli ? gecis.sonSatirsiz() : gecis, g.sinir.once);
   const sonra = g.sinir === null ? yansiyanKusurlu(gecis.sonSayim(g.isEmriId), Number(g.fark) / 1000) : yansiyan(gecis, g.sinir.once + g.fark);
   const artan = (hal: 'bekleyen' | 'red'): bigint => adetten(Math.max(0, sonra[hal] - once[hal]));

@@ -60,6 +60,10 @@ describe('5369 eksik bilgi türe göre', () => {
     ['hammadde', ['tedarikçi']], ['ticari_mal', ['tedarikçi']], ['sarf', ['tedarikçi', 'marka']],
     ['mamul', ['teknik resim no', 'net ağırlık']], ['yarimamul', ['teknik resim no', 'net ağırlık']], ['demirbas', []], ['hizmet', []],
   ])('%s: %j', (tur, beklenen) => { expect(eksikAlanlar(kart(tur)).map((e) => e.ad)).toEqual(beklenen); });
+  test('5459: yalnız müşterinin gönderdiği malzemede tedarikçi eksik sayılmaz, birlikte seçilende sayılır', () => {
+    const adlar = (tedarik: unknown) => eksikAlanlar(kart('hammadde', {}, { tedarik })).map((e) => e.ad);
+    expect([adlar(['Müşteri malzemesi']), adlar(['Satın alma', 'Müşteri malzemesi'])]).toEqual([[], ['tedarikçi']]);
+  });
   test('dolu alan ve sıfır eksik sayılmaz, yalnız boşluk eksiktir', () => {
     expect(eksikAlanlar(kart('sarf', { ted: '  ' }, { marka: 'ORN' })).map((e) => e.ad)).toEqual(['tedarikçi']);
     expect(eksikAlanlar(kart('mamul', {}, { resim: 'ORN-1', net: 0 }))).toEqual([]);

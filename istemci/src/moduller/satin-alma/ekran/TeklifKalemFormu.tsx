@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTelefon } from '../../../ortak/arayuz/telefon.ts';
 import { Bant, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge } from '../../../ortak/arayuz/index.ts';
-import { evaluate, itemCost, itemLineCost, kaydedilecekKur, kiyaslanamaz, kurIstenir, kurVar, oncekiAlislar, otomatikKur } from '../merkez/calc.ts';
+import { evaluate, itemCost, itemLineCost, kaydedilecekKur, kiyaslanamaz, kurIstenir, kurVar, odenecekTutar, oncekiAlislar, otomatikKur, vadeDusulmus } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
 import { backend, settings } from '../merkez/store.ts';
 import { teklifleriKaydet } from '../merkez/teklif-kaydi.ts';
@@ -48,7 +48,8 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
     const x = ev.all.find((z) => z.q.id === (s.anahtar === sutun.anahtar ? taslakQ.id : s.q?.id)), u = x && kurVar(r, x.q) ? itemCost(x, kalem) : null;
     return x && u !== null ? [{ s, x, u }] : [];
   }).sort((a, b) => a.u - b.u);
-  const yer = sirali.findIndex((x) => x.s.anahtar === sutun.anahtar), bu = sirali[yer], enPahali = Math.max(...sirali.map((x) => x.u), 1);
+  const yer = sirali.findIndex((x) => x.s.anahtar === sutun.anahtar), bu = sirali[yer], odenecek = bu ? odenecekTutar(bu.x, kalem) : null, enPahali = Math.max(...sirali.map((x) => x.u), 1);
+  const tutarYok = !gecerli ? 'hatalı kutu düzelince hesaplanır' : n.prices[kalem.id] !== undefined && !kurVar(r, taslakQ) ? 'kur yazınca hesaplanır' : 'fiyat yazınca hesaplanır';
   const kiyassiz = sonAlis ? kiyaslanamaz(kalem, sonAlis) : null, sapma = fiyatSapmasi(bu ? birimTL(bu.x, kalem.id) : null, sonAlis && kiyassiz === null ? sonAlis.unitTRY : null);
   const yaz = async (sonra: 'kapat' | 'sec' | 'geri' | 'ileri') => {
     if (suruyor) return;
@@ -75,7 +76,7 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
   return (
     <Pencere acik kapat={kapat} baslik={`${kalem.name} · ${sutun.ad}`}
       alt={okunur ? <Dugme tur="birincil" onClick={kapat}>Kapat</Dugme> : <>{!telefon && <Dugme onClick={kapat}>Vazgeç</Dugme>}{!secili && <Dugme simge="check" disabled={suruyor} onClick={() => { void yaz('sec'); }}>Kaydet ve seç</Dugme>}<Dugme tur="birincil" yukleniyor={suruyor} onClick={() => { void yaz('kapat'); }}>Kaydet</Dugme></>}>
-      <form className="tk-kf" onSubmit={(e) => { e.preventDefault(); void yaz('kapat'); }}>
+      <form className="tk-kf tk-kf-kalem" onSubmit={(e) => { e.preventDefault(); void yaz('kapat'); }}>
         <div className="tk-kf-gez">
           <Dugme simge="chev-left" disabled={sira <= 0 || suruyor} onClick={() => { void yaz('geri'); }}>{degisti && !okunur ? 'Kaydet, önceki' : 'Önceki kalem'}</Dugme>
           <small>{`${String(sira + 1)}/${String(items.length)}`}</small>
@@ -87,29 +88,31 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
           Bu fiyat talebin eski hâline verildi. Yeni fiyatı yazın ya da tedarikçi onayladıysa eski fiyatı geçerli sayın.</Bant>}
         <div className="tk-kf-kutular">
           <span><small>Miktar</small><b>{`${numIn(kalem.qty)} ${kalem.unit}`}</b></span>
-          <span><small>Son alış</small><b>{sonAlis ? money(sonAlis.unitTRY) : 'yok'}</b>{sonAlis && <small>{`${fmtDate(sonAlis.date)} · ${sonAlis.supplier}`}</small>}{kiyassiz !== null && <small data-uyari="">{`Karşılaştırılamaz: ${kiyassiz}`}</small>}</span>
-          <span data-ana=""><small>Bu teklifte tutar</small><b>{bu ? money(itemLineCost(bu.x, kalem), 'TRY', 0) : '–'}</b><small>{bu ? 'iskonto ve vade dahil' : 'fiyat yazınca hesaplanır'}</small></span>
+          <span><small>Son alış</small><b>{sonAlis ? money(sonAlis.unitTRY) : 'yok'}</b>{sonAlis && <small title={sonAlis.supplier}>{`${fmtDate(sonAlis.date)} · ${sonAlis.supplier}`}</small>}{kiyassiz !== null && <small data-uyari="">{`Karşılaştırılamaz: ${kiyassiz}`}</small>}</span>
+          <span data-ana=""><small>Bu teklifte tutar</small><b>{odenecek === null ? '–' : money(odenecek, 'TRY', 0)}</b><small>{odenecek === null ? tutarYok : ['KDV hariç', vadeDusulmus(odenecek, itemLineCost(bu!.x, kalem) ?? odenecek)].filter(Boolean).join('; ')}</small></span>
         </div>
-        <div className="tk-kf-alanlar">
-          {yeni && <Secim etiket="Para birimi" disabled={durur} value={para.currency} secenekler={CURRENCIES.map((x) => ({ deger: x, baslik: x }))} onChange={(e) => { paraYaz({ currency: e.target.value as Currency, kur: '' }); }} />}
-          {yeni && para.currency !== 'TRY' && <Girdi etiket={`Teklif günü kuru (1 ${para.currency})`} inputMode="decimal" value={para.kur} readOnly={durur} required={kurIstenir(para.currency, null, set, teklifGunu)}
-            placeholder={otomatik === null ? undefined : `boşsa ${nfx.format(otomatik)}`} onChange={(e) => { paraYaz({ ...para, kur: e.target.value }); }} />}
-          {alan('fiyat', `Birim fiyat (${n.currency})`, { autoFocus: !okunur, required: true, ...(sapma === null ? {} : { ipucu: sapma }) })}
-          {alan('isk', ALAN_ADI.isk)}
-          {alan('lead', ALAN_ADI.lead, gun(c.leadDays, 'genel: yok'))}
-          <TerminTarihi baz={teklifGunu} gun={y.lead} okunur={durur} yaz={(lead) => { yYaz({ ...y, lead }); }} />
-          {alan('pay', ALAN_ADI.pay, { ...gun(c.payDays || 0, ''), ipucu: yeni ? '0 ya da boş: peşin' : '0: peşin, boş: teklifin geneli' })}
-          <Secim etiket={ALAN_ADI.term} disabled={durur} value={y.term} onChange={(e) => { yYaz({ ...y, term: e.target.value }); }}
-            secenekler={[{ deger: '', baslik: `${yeni ? '' : 'Genel: '}${c.deliveryTerm || 'belirtilmedi'}` }, ...[...new Set([...(y.term ? [y.term] : []), ...DELIVERY])].filter((x) => x !== c.deliveryTerm).map((x) => ({ deger: x, baslik: x }))]} />
-          {alan('min', `En az miktar (${kalem.unit})`)}
-          {!yeni && !okunur && items.length > 1 && <div data-tam=""><IsaretKutusu etiket={`Termin, vade ve teslimat türünü ${sutun.ad} teklifinin bütün kalemlerine uygula`} checked={hepsine} disabled={suruyor} onChange={(e) => { hepsineYaz(e.target.checked); }} />
-            {hepsine && <small>{ezilen ? `${String(ezilen)} kalemin değeri değişir.` : 'Değeri değişen başka kalem yok.'}</small>}</div>}
+        <div className="tk-kf-iki">
+          <div className="tk-kf-alanlar">
+            {yeni && <Secim etiket="Para birimi" disabled={durur} value={para.currency} secenekler={CURRENCIES.map((x) => ({ deger: x, baslik: x }))} onChange={(e) => { paraYaz({ currency: e.target.value as Currency, kur: '' }); }} />}
+            {yeni && para.currency !== 'TRY' && <Girdi etiket={`Teklif günü kuru (1 ${para.currency})`} inputMode="decimal" value={para.kur} readOnly={durur} required={kurIstenir(para.currency, null, set, teklifGunu)}
+              placeholder={otomatik === null ? undefined : `boşsa ${nfx.format(otomatik)}`} onChange={(e) => { paraYaz({ ...para, kur: e.target.value }); }} />}
+            {alan('fiyat', `Birim fiyat (${n.currency})`, { autoFocus: !okunur, required: true, ...(sapma === null ? {} : { ipucu: sapma }) })}
+            {alan('isk', ALAN_ADI.isk)}
+            {alan('lead', ALAN_ADI.lead, gun(c.leadDays, 'genel: yok'))}
+            <TerminTarihi baz={teklifGunu} gun={y.lead} okunur={durur} yaz={(lead) => { yYaz({ ...y, lead }); }} />
+            {alan('pay', ALAN_ADI.pay, { ...gun(c.payDays || 0, ''), ipucu: yeni ? '0 ya da boş: peşin' : '0: peşin, boş: teklifin geneli' })}
+            <Secim etiket={ALAN_ADI.term} disabled={durur} value={y.term} onChange={(e) => { yYaz({ ...y, term: e.target.value }); }}
+              secenekler={[{ deger: '', baslik: `${yeni ? '' : 'Genel: '}${c.deliveryTerm || 'belirtilmedi'}` }, ...[...new Set([...(y.term ? [y.term] : []), ...DELIVERY])].filter((x) => x !== c.deliveryTerm).map((x) => ({ deger: x, baslik: x }))]} />
+            {alan('min', `En az miktar (${kalem.unit})`)}
+            {!yeni && !okunur && items.length > 1 && <div data-tam=""><IsaretKutusu etiket={`Termin, vade ve teslimat türünü bu teklifin bütün kalemlerine uygula`} checked={hepsine} disabled={suruyor} onChange={(e) => { hepsineYaz(e.target.checked); }} />
+              {hepsine && <small>{ezilen ? `${String(ezilen)} kalemin değeri değişir.` : 'Değeri değişen başka kalem yok.'}</small>}</div>}
+          </div>
+          {sirali.length > 0 && <section className="tk-kf-sira" aria-label="Bu kalemin teklifleri">
+            <h3>Bu kalemin teklifleri{bu && sirali.length > 1 ? <Rozet ton={yer === 0 ? 'tamam' : 'bilgi'}>{yer === 0 ? 'En uygun' : `${String(yer + 1)}. sırada`}</Rozet> : null}</h3>
+            <ul>{sirali.map((x) => <li key={x.s.anahtar} data-bu={x.s.anahtar === sutun.anahtar ? '' : undefined}><span>{x.s.anahtar === sutun.anahtar && <Simge ad="edit" boyut="k" />}<span title={x.s.ad}>{x.s.ad}</span></span><meter min={0} max={enPahali} value={x.u} aria-label={`${x.s.ad} birim maliyet`} /><b>{money(x.u)}</b></li>)}</ul>
+            <small>Birim TL; iskonto ve vade düşülmüş, KDV hariç.</small>
+          </section>}
         </div>
-        {sirali.length > 0 && <section className="tk-kf-sira" aria-label="Bu kalemin teklifleri">
-          <h3>Bu kalemin teklifleri{bu && sirali.length > 1 ? <Rozet ton={yer === 0 ? 'tamam' : 'bilgi'}>{yer === 0 ? 'En uygun' : `${String(yer + 1)}. sırada`}</Rozet> : null}</h3>
-          <ul>{sirali.map((x) => <li key={x.s.anahtar} data-bu={x.s.anahtar === sutun.anahtar ? '' : undefined}><span>{x.s.anahtar === sutun.anahtar && <Simge ad="edit" boyut="k" />}{x.s.ad}</span><meter min={0} max={enPahali} value={x.u} aria-label={`${x.s.ad} birim maliyet`} /><b>{money(x.u)}</b></li>)}</ul>
-          <small>Birim maliyet: TL, iskonto ve vade dahil.</small>
-        </section>}
         <button type="submit" hidden />
       </form>
     </Pencere>

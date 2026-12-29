@@ -9,6 +9,7 @@ import type { KartTuru } from '../senaryolar/uretim.ts';
 // Emirler bilerek ortaktır: aynı ürün, aynı istasyon ve aynı lot olmadan "başkasının parçası kullanıldı" hatası ortaya çıkamaz.
 const PLANLAMA: Hesap = 'ornek.planlama';
 const MUDUR: Hesap = 'ornek.mudur';
+const YONETICI: Hesap = 'ornek.yonetici';
 const KALITE: Hesap = 'ornek.kalite';
 const DEPO: Hesap = 'ornek.depo';
 const OPERATORLER: readonly Hesap[] = ['ornek.operator1', 'ornek.operator2'];
@@ -164,17 +165,18 @@ export async function yeniIsleriPlanla(i: Istemci, isler: readonly { emirId: num
 }
 
 // Her iki lotun yarısı torna istasyonuna teslim edilir; kalan depoda kalır ve onu dizi kendisi getirir. İlk iki emrin refakat kartı açıktır.
-async function terminaleHazirla(c: Cagir, emirler: readonly number[], hammaddeNo: number, tornaId: number): Promise<void> {
+// Üretim lotu akışı açıkken malzeme emre verilir: iş ancak kendisine verilen malzemeyle kendi lotunu açar, refakat kartı kullanılmaz.
+async function terminaleHazirla(c: Cagir, emirler: readonly number[], hammaddeNo: number, tornaId: number, acikAkis: boolean): Promise<void> {
   const bakiyeler = liste(await c(DEPO, 'GET', `/api/stok/malzemeler/${String(hammaddeNo)}`), 'bakiyeler').filter((b) => Number(alan(b, 'miktar')) > 0);
   for (const [i, b] of bakiyeler.entries()) {
+    const uretimEmriId = emirler[i];
     const miktar = String((Number(alan(b, 'miktar')) / PARCA_BASI / 2) * PARCA_BASI);
     const t = await c(DEPO, 'POST', '/api/stok/teslimler/gonder', {
-      malzemeId: hammaddeNo, miktar, partiId: sayi(b, 'partiId'), statuId: null, kaynak: { konumId: sayi(b, 'konumId') }, hedef: { istasyonId: tornaId }, uretimEmriId: null,
+      malzemeId: hammaddeNo, miktar, partiId: sayi(b, 'partiId'), statuId: null, kaynak: { konumId: sayi(b, 'konumId') }, hedef: { istasyonId: tornaId }, uretimEmriId: acikAkis ? uretimEmriId ?? null : null,
       kartOnayi: true, not: null, kaynakKimligi: `bnz-zorla-hazirlik-${String(i)}`,
     });
     await c(MUDUR, 'POST', `/api/stok/teslimler/${String(sayi(t, 'teslim', 'id'))}/teslim-al`, { surum: sayi(t, 'teslim', 'surum'), alinan: miktar });
-    const uretimEmriId = emirler[i];
-    if (uretimEmriId !== undefined) await c(DEPO, 'POST', '/api/stok/refakat-partileri/ac', { uretimEmriId, partiId: sayi(b, 'partiId') });
+    if (uretimEmriId !== undefined && !acikAkis) await c(DEPO, 'POST', '/api/stok/refakat-partileri/ac', { uretimEmriId, partiId: sayi(b, 'partiId') });
   }
 }
 
@@ -190,8 +192,9 @@ async function paketleriYayinla(c: Cagir, emirler: readonly number[]): Promise<v
   }
 }
 
-export async function dunyaKur(i: Istemci): Promise<{ emirler: number[] }> {
+export async function dunyaKur(i: Istemci, a: { acikAkis?: true } = {}): Promise<{ emirler: number[] }> {
   const c = cagirici(i);
+  if (a.acikAkis) await c(YONETICI, 'POST', '/api/ayarlar/stok.uretim-lotu-akisi/degistir', { deger: true });
   const bugun = tesisGunu(Date.now());
   for (const n of [1, 2]) await c(PLANLAMA, 'POST', '/api/musteri-tedarikci/firmalar/ekle', { ad: `BNZ zorlama fasoncusu ${String(n)}`, tur: 'tedarikci', fason: true });
   const mamulNo = await kartAc(c, 'mamul');
@@ -201,7 +204,7 @@ export async function dunyaKur(i: Istemci): Promise<{ emirler: number[] }> {
   const { emirler, firmaId } = await emirleriAc(c, mamulNo, revId, bugun);
   await hammaddeAl(c, hammaddeNo);
   await planiKur(c, emirler, makineler);
-  await terminaleHazirla(c, emirler, hammaddeNo, istasyonIdleri[0] ?? 0);
+  await terminaleHazirla(c, emirler, hammaddeNo, istasyonIdleri[0] ?? 0, a.acikAkis === true);
   await paketleriYayinla(c, emirler);
   // Teslim noktası olmadan sevkiyat işi açılamaz.
   await c(DEPO, 'POST', '/api/sevkiyat/noktalar/ekle', { ad: 'BNZ zorlama noktası', tur: 'musteri', enlem: 39.95, boylam: 32.85, adres: null, durakSuresiDakika: 15, firmaId });

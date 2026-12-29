@@ -49,14 +49,14 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
        VALUES ($1, 'ticari_mal', 'ORN-', $2, 'aktif', $3, $4, $4) RETURNING no`,
       [`ornss-${sayac}`, sayac, JSON.stringify({ id: `ornss-${sayac}`, com: { ad: 'Deneme ticari', birim } }), yoneticiId]))!.no;
   };
-  async function giris(m: number, miktar: string): Promise<void> {
+  async function giris(m: number, miktar: string, partiId: number | null = null): Promise<void> {
     await o().vt.tx(async (db: Db) => {
       await db.sorgu(
         `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $4) RETURNING id),
-           h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, hedef_konum_id, miktar, kisi_id, giris_kaynagi)
-                 VALUES (now(), 'giris', $1, $2, $3, $4, 'mal_kabul') RETURNING id)
-         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [m, raf, miktar, yoneticiId]);
-      await bakiyeDegistir(db, { malzemeId: m, konumId: raf, partiId: null, kaliteDurumu: 'serbest', fark: binde(miktar) });
+           h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, hedef_konum_id, miktar, kisi_id, giris_kaynagi, parti_id, parti_secimi)
+                 VALUES (now(), 'giris', $1, $2, $3, $4, 'mal_kabul', $5::int, CASE WHEN $5::int IS NOT NULL THEN 'giris' END) RETURNING id)
+         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [m, raf, miktar, yoneticiId, partiId]);
+      await bakiyeDegistir(db, { malzemeId: m, konumId: raf, partiId, kaliteDurumu: 'serbest', fark: binde(miktar) });
     });
   }
   const stok = async (m: number): Promise<number> =>
@@ -277,5 +277,57 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     const b = await o().sahip.sorgu<{ statu: number | null; miktar: string }>(
       'SELECT statu_id AS statu, miktar::text AS miktar FROM stok_bakiye WHERE malzeme_id = $1 ORDER BY statu_id NULLS FIRST', [m]);
     assert.deepEqual(b.map((x) => [x.statu, Number(x.miktar)]), [[null, -2], [statu, 5]], 'statülü 5 yerinde kalır, statüsüz 2 - 4 = -2');
+  });
+
+  // 5459: bütün miktarı başka müşterinin olan kart bu müşterinin siparişinden çıkmaz; kendi siparişinden çıkar.
+  const sahibi = (m: number, firma: number | null) => o().sahip.sorgu(
+    `UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') WHERE no = $1`, [m, firma]);
+  const baskaFirma = async (): Promise<number> => {
+    sayac += 1;
+    return tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`Deneme Öteki ${String(sayac)}`, yoneticiId]);
+  };
+  test('5459: başka müşterinin malı: istek açılmaz, çıkış reddedilir, iz kalmaz; malın sahibinin siparişinden çıkar', async () => {
+    const [onun, bunun] = [await malzeme(), await malzeme()];
+    for (const m of [onun, bunun]) await giris(m, '10');
+    await sahibi(onun, await baskaFirma());
+    await sahibi(bunun, firmaId);
+    const s = await siparis(onun, 4);
+    assert.deepEqual(await istekler(s.satir), [], 'başka müşterinin malına ayırma isteği açılmaz');
+    const kalem = await depoya(s.satir);
+    const r = await cikis(kalem, 4);
+    assert.equal(r.durum, 409, JSON.stringify(r.govde));
+    assert.match(r.govde.mesaj, /başka müşterinin malzemesi/);
+    assert.ok(!r.govde.mesaj.includes('Deneme Öteki'), 'müşterinin adı yazılmaz');
+    assert.deepEqual([await stok(onun), await sevkCikisi(onun)], [10, 0]);
+    const k = await siparis(bunun, 4);
+    assert.deepEqual((await istekler(k.satir)).map((x) => x.durum), ['bekliyor']);
+    assert.equal((await cikis(await depoya(k.satir), 4)).durum, 200);
+    assert.deepEqual([await stok(bunun), await sevkCikisi(bunun)], [6, 4]);
+  });
+  test('5459: başka müşterinin malzemesinden yapılmış parça satılırken çıkış yazılır ve söylenir', async () => {
+    const [urun, ham] = [await malzeme(), await malzeme()];
+    await giris(ham, '5');
+    const im = await tek("INSERT INTO is_merkezi (kod, ad) VALUES ('ORN-SM', 'ORN merkez') RETURNING id");
+    const ist = await tek("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('ORN-SI', 'ORN istasyon', $1) RETURNING id", [im]);
+    const emir = await tek("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no) VALUES ('ORN-P', 'Deneme parça', 5, $1, $2, $3) RETURNING id", [ist, yoneticiId, urun]);
+    const parti = await tek("INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id) VALUES ($1, 'ORN-L-5459', $2, $3) RETURNING id", [urun, emir, yoneticiId]);
+    await giris(urun, '5', parti);
+    const sarf = await istek<Hata>('POST', '/stok/cikis', { malzemeId: ham, konumId: raf, partiId: null, miktar: '5', cikisNedeni: 'uretime_sarf', uretimEmriId: emir });
+    assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
+    for (const [sahip, beklenen] of [[await baskaFirma(), true], [firmaId, false]] as const) {
+      await sahibi(ham, sahip);
+      const c = await cikis(await depoya((await siparis(urun, 2)).satir), 2);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.equal((c.govde.uyarilar ?? []).some((u) => /başka müşterinin gönderdiği malzemeden yapıldı/.test(u)), beklenen, JSON.stringify(c.govde.uyarilar));
+    }
+  });
+  test('5459: istek açıldıktan sonra kart başka müşterinin olursa çıkış yine reddedilir', async () => {
+    const m = await malzeme();
+    await giris(m, '10');
+    const s = await siparis(m, 4);
+    const kalem = await depoya(s.satir);
+    await sahibi(m, await baskaFirma());
+    assert.equal((await cikis(kalem, 4)).durum, 409);
+    assert.equal(await stok(m), 10);
   });
 });

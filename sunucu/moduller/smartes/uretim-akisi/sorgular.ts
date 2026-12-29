@@ -23,12 +23,13 @@ export interface SmartesAkisSatiri extends UretimAkisiImleci {
 
 // 4276: üretim akışı kolu: pencere ($1 bas dahil, $2 bit hariç), imleçten sonrası ($3 an, $4 kimlik), en yeni $5 satır; sıra kolda ve
 // birleşimde aynı (an, kimlik metni bayt sırasıyla, azalan). Kalıp uretim-emirleri AKIS_KOLU ile aynıdır (akış parti testleri ikisini de sınar).
+// $6 emir kapsamıdır (5425): kayıt emri değil adımı bildiği için emrin adımlarıyla süzülür; adımsız emirde satır gelmez.
 const AKIS_KOLU = (an: string, kimlik: string): string =>
-  `${an} IS NOT NULL AND ($1::timestamptz IS NULL OR ${an} >= $1::timestamptz) AND ($2::timestamptz IS NULL OR ${an} < $2::timestamptz)
+  `${an} IS NOT NULL AND ($6::int[] IS NULL OR g.is_emri_id = ANY($6::int[])) AND ($1::timestamptz IS NULL OR ${an} >= $1::timestamptz) AND ($2::timestamptz IS NULL OR ${an} < $2::timestamptz)
    AND ($3::timestamptz IS NULL OR ${an} < $3::timestamptz OR (${an} = $3::timestamptz AND (${kimlik}) COLLATE "C" < $4::text))
    ORDER BY ${an} DESC, (${kimlik}) COLLATE "C" DESC LIMIT $5`;
 const AKIS_IMLEC_ANI = (an: string): string => `to_char(${an} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
-const akisParametreleri = (p: UretimAkisiPenceresi): unknown[] => [p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir];
+const akisParametreleri = (p: UretimAkisiPenceresi): unknown[] => [p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir, p.emir == null ? null : [...p.emir.isEmriIdleri]];
 // Hareketin kimliği (smartes_id, sira) metindir; sira sabit genişlikte (sözlük sırası sayı sırası).
 const KIMLIK = "h.smartes_id::text || ':' || lpad(h.sira::text, 10, '0')";
 

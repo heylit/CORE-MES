@@ -55,8 +55,8 @@ describe('stok kuralları (saf)', () => {
   test('5007: ret yazısı işi, operasyonu, sırayı ve yapabileni söyler', () => {
     const yol = { emirNo: 'ORN-1', opNo: 20, dusurulecekOplar: [30, 20], yer: 'akis' as const, kapanisKilitli: false, roller: ['Üretim müdürü'] };
     const yazi = (ek: object, parca = true) => sayilmisTeslimEngeli({ miktar: '3', parca, birim: parca ? null : 'kg', yol: { ...yol, ...ek } });
-    assert.equal(yazi({}), 'Bu teslimin 3 parçası ORN-1 OP 20 sayımında. Üretim akışında "Düzelt" ile önce OP 30, sonra OP 20 sayımını düşürün (yapabilenler: Üretim müdürü), sonra teslimi geri alın.');
-    assert.equal(yazi({ yer: 'terminal', dusurulecekOplar: [20], roller: [] }, false), 'Bu teslimden 3 kg ORN-1 OP 20 sayımında. Önce sayımı düşürün: terminalden ya da Üretim akışında "Düzelt" ile, sonra teslimi geri alın.');
+    assert.equal(yazi({}), 'Bu teslimin 3 parçası ORN-1 OP 20 sayımında. Kayıtlar sayfasında "Düzelt" ile önce OP 30, sonra OP 20 sayımını düşürün (yapabilenler: Üretim müdürü), sonra teslimi geri alın.');
+    assert.equal(yazi({ yer: 'terminal', dusurulecekOplar: [20], roller: [] }, false), 'Bu teslimden 3 kg ORN-1 OP 20 sayımında. Önce sayımı düşürün: terminalden ya da Kayıtlar sayfasında "Düzelt" ile, sonra teslimi geri alın.');
     assert.equal(yazi({ yer: 'smartes', dusurulecekOplar: [20] }), "Bu teslimin 3 parçası ORN-1 OP 20 sayımında. Önce OP 20 sayımı SmartES'te düşürülür, sonra teslimi geri alın.");
     assert.match(yazi({ yer: 'gecmis' }), /önce o giriş geri alınır, sonra teslimi geri alın/);
     assert.match(eksiKapanisiEngeli('Teslim TS-1 eksiyi kapattı', yol), /ORN-1 OP 20 sayımı yanlışsa: .*sonra teslimi geri alın\.$/);

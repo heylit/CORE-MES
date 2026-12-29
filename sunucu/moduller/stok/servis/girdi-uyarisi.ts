@@ -28,6 +28,7 @@ import {
   dalliTasima,
   tasinanStatusu,
 } from './adim-plani.ts';
+import { girdiMaliUyarisi } from './musteri-mali.ts';
 import { acikRezerveler } from './rezerve.ts';
 import {
   adimParcasininEmirleri,
@@ -41,7 +42,9 @@ import {
 // hiç tanımlı değilse (taşınan da yok) sayım yalnız son adımda ürün girer; tanımlı girdi hiçbir yerde serbest değilse sarf yazılamaz.
 // stokYok: yalnız stok eksikliği sorulur (sayımda; girdisiz uyarısı başlatmada bir kez söylenir).
 export async function uretimGirdiUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: number | null; istasyonId: number; stokYok?: boolean }): Promise<string | null> {
-  const uyarilar = [await girdiStokUyarisi(db, g), await kaliteUyarisi(db, g)].filter((x): x is string => x !== null);
+  const uyarilar = [
+    await girdiStokUyarisi(db, g), await kaliteUyarisi(db, g), g.stokYok === true ? null : await girdiMaliUyarisi(db, g.uretimEmriId, g.isEmriId),
+  ].filter((x): x is string => x !== null);
   return uyarilar.length === 0 ? null : uyarilar.join(' ');
 }
 // 135: red ve karar bekleyen parça üretimde durmaz, operatör her sayımda görür. Adımın parçası (numunedeki gibi) istasyonda red ya da
@@ -59,9 +62,9 @@ async function kaliteUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: number
   ];
   return parcalar.length === 0 || !(await operatorUyarisiAcik(db, 'istasyonda-red')) ? null : `Bu istasyonda ${parcalar.join(' ve ')} parça var; bu parçadan yapılan ürün de aynı durumu alır. Kalite kararını bekleyin.`;
 }
-// Sayılan parça önceki adımın kararını bekliyor ya da orada reddedilmiş (5401); adet, kusur: binde.
-export const oncekiKararUyarilari = async (db: Db, adet: bigint, kusur: GirdiKusuru): Promise<string[]> =>
-  (kusur.bekleyen + kusur.red > 0n && await operatorUyarisiAcik(db, 'istasyonda-red') ? oncekiKararIletileri(adet, kusur) : []);
+// Sayılan parça önceki adımın kararını bekliyor, orada reddedilmiş (5401) ya da reddedilmiş bir parçanın ham maddesinden sayılmış (5487); hepsi binde.
+export const oncekiKararUyarilari = async (db: Db, adet: bigint, kusur: GirdiKusuru, kirmizidan = 0n): Promise<string[]> =>
+  (kusur.bekleyen + kusur.red + kirmizidan > 0n && await operatorUyarisiAcik(db, 'istasyonda-red') ? oncekiKararIletileri(adet, kusur, kirmizidan) : []);
 // Adımın bir adetlik girdisi istasyondan beklenmiyor: elle verilen karşılıyor.
 export const birAdetElleVerildi = (bilgi: AdimBilgisi, malzemeId: number, v: ElleVerilen | undefined): boolean => {
   const birAdet = bilgi.girdiler.filter((x) => x.malzemeNo === malzemeId).reduce((t, x) => t + adetMiktari(1000n, x.miktar), 0n);

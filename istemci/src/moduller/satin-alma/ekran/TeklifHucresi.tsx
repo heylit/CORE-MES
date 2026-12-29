@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Simge } from '../../../ortak/arayuz/index.ts';
 import { secilemezAlternatif } from '../merkez/alternatif.ts';
-import { basamakFiyati, itemLineCost, kiyaslanamaz, kurVar, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
+import { basamakFiyati, itemLineCost, kiyaslanamaz, kurVar, odenecekTutar, vadeDusulmus, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
 import { birimTL, fiyatSapmasi, kalemGecikmesi, type TeklifSutunu } from '../merkez/teklif-sutunlari.ts';
 import { gecerliKosul, istenmedi } from '../merkez/teklif-yazimi.ts';
 import type { Currency, PurchaseRequest, Quote, RequestItem } from '../merkez/tipler.ts';
@@ -12,6 +12,11 @@ export const yuzdeMetni = (n: number) => `${n > 0 ? '+' : '−'}%${Math.min(Math
 export interface HedefPara { birim: Currency; kur: number }
 export const hedefTutar = (tl: number, h: HedefPara) => money(tl / h.kur, h.birim, 0);
 
+/** Esas sayı ödenecek tutardır; öneri vadeyi de saydığından vade düşülmüş karşılığı ipucunda yazar. */
+function Tutar({ x, it, hedef }: { x: EvalRow; it: RequestItem; hedef: HedefPara }) {
+  const o = odenecekTutar(x, it) ?? 0, v = vadeDusulmus(o, itemLineCost(x, it) ?? o, (tl) => hedefTutar(tl, hedef));
+  return <small className="tk-tutar" title={`Ödenecek tutar, KDV hariç${v ? `; ${v}` : ''}`}>{hedefTutar(o, hedef)}</small>;
+}
 function KosulSatiri({ q, id, gecikme }: { q: Quote; id: string; gecikme: number | null }) {
   const k = gecerliKosul(q, id), baska = k.term !== '' && k.term !== q.deliveryTerm;
   const aciklama = [k.lead === null ? 'Teslim süresi yok' : `Teslim ${String(k.lead)} gün`, k.pay ? `${String(k.pay)} gün vade` : 'peşin', k.term || 'teslimat türü yok', k.disc ? `satır iskontosu %${numIn(k.disc)}` : '', gecikme === null ? '' : `bugün sipariş verilirse ihtiyaç tarihini ${String(gecikme)} gün geçer`].filter(Boolean).join(', ');
@@ -53,10 +58,10 @@ export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, one
   const sonTL = son && son.unitTRY > 0 && kiyaslanamaz(it, son) === null && !notlar.some((n) => n.ad === 'Alternatif') ? son.unitTRY : null, fark = net !== null && sonTL !== null ? ((net - sonTL) / sonTL) * 100 : null;
   const sapma = fiyatSapmasi(net, sonTL);
   if (sapma !== null) notlar.unshift({ ad: 'Fiyatı kontrol edin', aciklama: sapma });
-  const gecerli = basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat, tutar = itemLineCost(x, it);
+  const gecerli = basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat;
   const govde = <>{ad}
     <span className="tk-ust"><b>{money(gecerli, q.currency)}</b>{fark !== null && Math.abs(fark) >= 0.5 && <small title="Son alışa göre" data-artis={fark > 0 ? '' : undefined}>{yuzdeMetni(fark)}</small>}</span>
-    <small className="tk-tutar">{kurlu && tutar !== null ? hedefTutar(tutar, hedef) : 'kur yok'}</small>
+    {kurlu ? <Tutar x={x} it={it} hedef={hedef} /> : <small className="tk-tutar">kur yok</small>}
     <KosulSatiri q={q} id={it.id} gecikme={gecikme} />
     {notlar.length > 0 && <small className="tk-etiketler">{notlar.map((n) => <span key={n.ad} title={n.aciklama}>{n.ad}</span>)}</small>}</>;
   const isaret = secili ? '' : undefined, oneriIsareti = oneri ? '' : undefined;
@@ -73,9 +78,9 @@ export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, one
 
 /** Aynı talepten ayrılmış parçanın hücresi: yalnız okunur. */
 export function GidenHucre({ q, x, it, hedef, fiyatGorur, secili, kurlu }: { q: Quote | null; x: EvalRow | undefined; it: RequestItem; hedef: HedefPara; fiyatGorur: boolean; secili: boolean; kurlu: boolean }) {
-  const fiyat = q?.prices[it.id], tutar = x ? itemLineCost(x, it) : null;
+  const fiyat = q?.prices[it.id];
   if (!q || (fiyatGorur && fiyat === undefined)) return <span className="tk-hucre tk-duz tk-bos"><span>teklif yok</span></span>;
   return <span className="tk-hucre tk-duz" data-giden-secili={secili ? '' : undefined}>
-    {fiyatGorur && fiyat !== undefined ? <><span className="tk-ust"><b>{money(basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat, q.currency)}</b>{secili && <span className="tk-secili"><Simge ad="check" /></span>}</span><small>{kurlu && tutar !== null ? hedefTutar(tutar, hedef) : 'kur yok'}</small></> : <span>Teklif verdi</span>}
+    {fiyatGorur && fiyat !== undefined ? <><span className="tk-ust"><b>{money(basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat, q.currency)}</b>{secili && <span className="tk-secili"><Simge ad="check" /></span>}</span>{kurlu && x ? <Tutar x={x} it={it} hedef={hedef} /> : <small>kur yok</small>}</> : <span>Teklif verdi</span>}
     <KosulSatiri q={q} id={it.id} gecikme={null} /></span>;
 }

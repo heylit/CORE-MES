@@ -2,6 +2,7 @@ import type { GelecekSatiri } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import type { BakiyeSatiri, MalzemeAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { AdimliEmirOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ilerlemeyeGirer } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
+import { yalnizMusteriMalzemesiMi } from '../kurallar/tedarik-tipi.ts';
 import type { KartKaydi } from '../tipler.ts';
 
 // Kart sayfasındaki sayıların tek tanımı: üstteki sayı, Genel ve sekme aynı işlevden okur.
@@ -78,12 +79,13 @@ export function neredeOzeti(bakiyeler: readonly BakiyeSatiri[]): NeredeOzeti {
 export interface EksikAlan { ad: string; bolum: string }
 export function eksikAlanlar(x: Pick<KartKaydi, 'tur' | 'com' | 'g'>): EksikAlan[] {
   const g = x.g as Readonly<Record<string, unknown>> | undefined;
-  const tedarikci: [unknown, EksikAlan] = [x.com.ted, { ad: 'tedarikçi', bolum: 'Ticari' }];
+  // Yalnız müşterinin gönderdiği malzemenin tedarikçisi olmaz.
+  const tedarikci: [unknown, EksikAlan][] = yalnizMusteriMalzemesiMi(g?.['tedarik']) ? [] : [[x.com.ted, { ad: 'tedarikçi', bolum: 'Ticari' }]];
   const uretilen = (agirlikBolumu: string): [unknown, EksikAlan][] => [
     [g?.['resim'], { ad: 'teknik resim no', bolum: 'Tanım' }], [g?.['net'], { ad: 'net ağırlık', bolum: agirlikBolumu }],
   ];
   const alanlar: Partial<Record<string, [unknown, EksikAlan][]>> = {
-    hammadde: [tedarikci], ticari_mal: [tedarikci], sarf: [tedarikci, [g?.['marka'], { ad: 'marka', bolum: 'Ticari' }]],
+    hammadde: tedarikci, ticari_mal: tedarikci, sarf: [...tedarikci, [g?.['marka'], { ad: 'marka', bolum: 'Ticari' }]],
     mamul: uretilen('Ambalaj ve uygunluk'), yarimamul: uretilen('Ölçü ve kalite'),
   };
   return (alanlar[x.tur ?? ''] ?? []).filter(([d]) => d === undefined || d === null || String(d).trim() === '').map(([, a]) => a);

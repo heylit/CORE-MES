@@ -7,7 +7,7 @@ import {
   emrinBirlesmisKollari,
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
-import type { DonenHaller, UrunGirisi } from '../gecen-karar-kurallar.ts';
+import type { DonenHaller, GirdiKusuru, UrunGirisi } from '../gecen-karar-kurallar.ts';
 import { binde, iptalKartIletisi, refakatSayimEngeli } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import { bugunkuLot } from './uretim-lotu.ts';
@@ -161,6 +161,8 @@ export interface UretimYazimi {
   uyarilar?: Set<string>;
   // Adımın düştüğü lotsuz ara parçaların kartları (4748): emrin açık eksisi bunlarla kapanabilir.
   lotsuzDusen?: Set<number>;
+  // 5487: sayılanın, parçası stokta görünmeyen önceki adımlarda bekleyen ve reddedilmiş adedi (bas-operasyon.ts).
+  ondenGelen?: GirdiKusuru | null;
   // Yazılan ürün girişinin hâlleri: üst işe yalnız serbest giren ayrılır.
   girisler?: UrunGirisi[];
   // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.
@@ -172,7 +174,10 @@ export interface UretimYazimi {
   tasinanStokta?: true;
   // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
   donenler?: readonly DonenParca[];
+  // 5464: ilk operasyonu fason olan işin dönüşünde ham madde seçilmiş satırlardan düşer; elle verilen, satırlar seçilirken sayılmıştır.
+  girdiSatirlari?: ReadonlyMap<number, readonly GirdiSatiri[]>;
 }
+export interface GirdiSatiri { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 // İş 558, 562: girdi yalnız bu istasyondan düşülür (kartın partileri önce); depo, kabul (fason dönüşü dahil) ve başka istasyon
 // aranmaz. Yetmeyen varsa sayım yazılmaz (kart 3340).
 // 4248 STK-UA6 (4218 ek 2 a): önceki adımın parçası (tasinan) istasyondan sonra aynı emrin akıştan bırakıldığı ara alanlardan da düşülür;

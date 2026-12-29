@@ -7,7 +7,8 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BaskaIsPenceresi, baskaIsOnayla, SoranSatirlar } from './BaskaIsOnayi.tsx';
-import { belirsizMiktarVar, CIKIS_NEDENI, CIKIS_NEDENLERI, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
+import { elleNedenler, MusteriMali, nedenGovdesi, useMusteriMallari, type ElleNeden } from './MusteriMali.tsx';
+import { belirsizMiktarVar, CIKIS_NEDENI, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { EmirSecici } from './EmirSecici.tsx';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
@@ -46,18 +47,21 @@ function MalzemeEkle() {
   );
 }
 
-function StoktanDusPenceresi({ kapat }: { kapat: () => void }) {
+// Bütün satırlar tek nedenle düşer: iade yalnız sepette bizim malımız yokken seçilir.
+function StoktanDusPenceresi({ satirlar, kapat }: { satirlar: readonly SepetSatiri[]; kapat: () => void }) {
   const yonlendir = useNavigate();
-  const [neden, setNeden] = useState<StoktanDusGovdesi['cikisNedeni']>('uretime_sarf');
+  const [neden, setNeden] = useState<ElleNeden>('uretime_sarf');
   const [emir, setEmir] = useState('');
   const [aciklama, setAciklama] = useState('');
+  const mallar = useMusteriMallari();
+  const iade = satirlar.length > 0 && satirlar.every((x) => mallar.has(x.malzemeId));
   const cikis = useStokKomutu((g: StoktanDusGovdesi) => korumaliPost<FisCevabi>('/stok/sepet/stoktan-dus', g).then((c) => { kapat(); void yonlendir(`/stok/fisler/${c.fis.id}`); return c; }), 'Stoktan düşüldü; fiş yazıldı.');
   return (
     <Pencere acik kapat={kapat} baslik="Stoktan düş" tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={cikis.komut.isPending} disabled={neden === 'uretime_sarf' && !emir}
-        onClick={() => cikis.komut.mutate({ cikisNedeni: neden, ...(emir ? { uretimEmriId: Number(emir) } : {}), aciklama })}>Stoktan düş</Dugme>}>
+        onClick={() => cikis.komut.mutate({ aciklama, ...nedenGovdesi(neden, aciklama), ...(neden === 'uretime_sarf' && emir ? { uretimEmriId: Number(emir) } : {}) })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
-        <Secim etiket="Çıkış nedeni" value={neden} onChange={(e) => setNeden(e.target.value as StoktanDusGovdesi['cikisNedeni'])} secenekler={CIKIS_NEDENLERI.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
+        <Secim etiket="Çıkış nedeni" value={neden} onChange={(e) => setNeden(e.target.value as ElleNeden)} secenekler={elleNedenler(iade)} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} zorunlu />}
         <Girdi etiket="Not" value={aciklama} onChange={(e) => setAciklama(e.target.value)} />
         <p className="tc-stok-not">Bütün satırlar tek işlemde düşülür; biri karşılanamazsa hiçbiri yazılmaz.</p>
@@ -104,6 +108,7 @@ export function DepoSepeti() {
                 <strong>{x.malzemeAd ?? `Kart ${x.malzemeId}`} · {miktarMetni(x.miktar)}</strong>
                 <span className="tc-stok-mono">{x.kaynakKonumKod ?? 'En eski giriş'}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}{x.refakat ? ` · kart ${x.refakat.etiket}` : ''}</span>
                 <span>{x.hedef ? `Hedef: ${x.hedef.ad ?? x.hedef.kod}` : 'Hedef yok; Teslim et bu satırı göndermez'}</span>
+                <MusteriMali malzemeId={x.malzemeId} />
                 {Number(x.miktar) > Number(x.mevcut) && <Rozet ton="hata">Yetersiz stok</Rozet>}
                 <KartFazlasi s={x} fazlalar={fazlalar} />
               </div>
@@ -184,7 +189,7 @@ export function Sepet({ gomulu = false }: { gomulu?: boolean } = {}) {
     aciklama,
   });
   const sutunlar: Sutun<SepetSatiri>[] = [
-    { anahtar: 'm', baslik: 'Malzeme', hucre: (x) => <span className="tc-stok-ad"><strong>{x.malzemeAd ?? `Kart ${x.malzemeId}`}</strong><span className="tc-stok-mono">{x.malzemeKod ?? ''}</span></span> },
+    { anahtar: 'm', baslik: 'Malzeme', hucre: (x) => <span className="tc-stok-ad"><strong>{x.malzemeAd ?? `Kart ${x.malzemeId}`}</strong><span className="tc-stok-mono">{x.malzemeKod ?? ''}</span><MusteriMali malzemeId={x.malzemeId} /></span> },
     { anahtar: 'k', baslik: 'Nereden', hucre: (x) => (x.kaynakKonumKod ? <span className="tc-stok-mono">{x.kaynakKonumKod}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span> : 'En eski giriş') },
     { anahtar: 'q', baslik: 'Miktar', hucre: (x) => <><MiktarHucresi s={x} />{Number(x.miktar) > Number(x.mevcut) && <Rozet ton="hata">Yetersiz stok</Rozet>}</> },
     { anahtar: 'h', baslik: 'Nereye', hucre: (x) => <KonumSecici elleHedef etiket={`Nereye ${x.malzemeAd ?? x.malzemeId}`} deger={hedefler[x.id] ?? null} degistir={(k) => satirHedefi(x.id, k)}
@@ -237,7 +242,7 @@ export function Sepet({ gomulu = false }: { gomulu?: boolean } = {}) {
           ))}
         </ul>
       </Kart>
-      {dus && <StoktanDusPenceresi kapat={() => setDus(false)} />}
+      {dus && <StoktanDusPenceresi satirlar={satirlar} kapat={() => setDus(false)} />}
       {sil.onayPenceresi}{tasi.onayPenceresi}
     </section>
   );

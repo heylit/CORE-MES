@@ -13,6 +13,7 @@ import { binde, bindenMetin, cikisOnerisi, partiEtiketi, rotaSirala, ISTEK_GECIS
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam } from '../sorgular.ts';
 import { hataliyiKoru } from './hatali-koruma.ts';
+import { emirsizSevkDenetle, sahibininIsineVer } from './musteri-mali.ts';
 import { dusumDenetle, eksiKaliteDenetle } from './hareket.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, elleHedefKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { emriKapananIstekMi, ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
@@ -55,6 +56,7 @@ export async function toplamaAc(db: Db, k: Kullanici, g: ToplamaAcKomutu): Promi
     if (x.kaynakIstasyonId !== null) throw cakisma(`${x.no}: ${ISTASYON_ISTEGI}`);
     const engel = istekListeEngeli(x);
     if (engel) throw cakisma(engel);
+    if (x.uretimEmriId !== null) await sahibininIsineVer(db, x.malzemeId, x.uretimEmriId);
     istekler.push(x);
   }
   // 4620 D2: lotlu istek (emre bağlı HM/YM, emir akışta) depoda hazırlanır, lot liste bitince doğar; eski akış istekleriyle karışmaz.
@@ -77,6 +79,7 @@ export async function toplamaAc(db: Db, k: Kullanici, g: ToplamaAcKomutu): Promi
     if (!(await malzemeOzeti(db, x.malzemeId))) throw dogrulama('Malzeme kartı bulunamadı.', `kalemler.${i}.malzemeId`);
     istenen.set(x.malzemeId, binde(x.miktar));
   }
+  if (hedef === null) await emirsizSevkDenetle(db, [...istenen.keys()]);
   for (const x of istekler) istenen.set(x.malzemeId, (istenen.get(x.malzemeId) ?? 0n) + binde(x.miktar));
   const plan: { malzemeId: number; konumId: number; partiId: number | null; miktar: string }[] = [];
   const kalemler: { malzemeId: number; istenen: string; eksik: string }[] = [];
@@ -165,7 +168,10 @@ export async function adimTopla(db: Db, k: IstekKisisi, toplamaId: number, adimI
     await hataliyiKoru(db, { malzemeId: a.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: null, kaliteDurumu: 'serbest' }, binde(miktar), 'alınamaz', hedef?.konumId ?? null);
     await eksiKaliteDenetle(db, a, b?.miktar ?? '0', miktar, hedef === null ? 'cikis' : 'gonderme');
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
-    if (hedef === null) await rezerveyiAsmasin(db, a.malzemeId, null, null, binde(miktar));
+    if (hedef === null) {
+      await emirsizSevkDenetle(db, [a.malzemeId]);
+      await rezerveyiAsmasin(db, a.malzemeId, null, null, binde(miktar));
+    }
     const ortak = { malzemeId: a.malzemeId, miktar, kisiId, partiId: a.partiId, partiSecimi: a.partiId === null ? null : 'en_eski' as const, kaynakKonumId: a.konumId, onayliEksi, aciklama: `Toplama ${t.no}` };
     const h = await sorgular.hareketYaz(db, hedef === null
       ? hareket({ ...ortak, tur: 'cikis', cikisNedeni: 'sevk' })

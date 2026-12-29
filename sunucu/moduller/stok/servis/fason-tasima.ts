@@ -92,12 +92,15 @@ export async function duruslar(db: Db, f: Pick<FasonIsi, 'isEmriId' | 'uretimEmr
   return sonuc;
 }
 export interface Kaynak extends Durus { kalan: number; hepsi: boolean }
+export async function gonderilebilirAdet(db: Db, f: FasonIsi): Promise<number> {
+  const g = (await fasonGonderimleri(db, [f])).get(f.isEmriId);
+  return g === undefined ? 0 : Math.max(0, g.gonderilebilir - g.gonderilen);
+}
 // Taşınabilecek adet, üretilip firmaya gitmemiş adedin alanda olmayan kadarıdır; ortak satırda sahipsiz duran parça onu aşırmaz.
-export async function kaynaklariOku(db: Db, f: FasonIsi): Promise<{ kaynaklar: Kaynak[]; alanda: number }> {
+export async function kaynaklariOku(db: Db, f: FasonIsi): Promise<{ kaynaklar: Kaynak[]; alanda: number; gidecek: number }> {
   const sevkiyat = await sorgular.sevkiyatKonumlari(db);
   const alanlar = sevkiyat.filter((a) => a.alanId !== null).map((a) => a.id);
-  const g = (await fasonGonderimleri(db, [f])).get(f.isEmriId);
-  const gidecek = g === undefined ? 0 : Math.max(0, g.gonderilebilir - g.gonderilen);
+  const gidecek = await gonderilebilirAdet(db, f);
   const adedi = (d: Durus): number => Number(tamAdetSayisi(d.lotlar.reduce((t, l) => t + l.miktar, 0n), d.birim, 1));
   const duran = await duruslar(db, f, await alanPaylari(db));
   const ayni = (a: Durus, b: Durus): boolean => a.malzemeId === b.malzemeId && a.statuId === b.statuId;
@@ -110,7 +113,7 @@ export async function kaynaklariOku(db: Db, f: FasonIsi): Promise<{ kaynaklar: K
   }
   // Birleştirmede bir adet her daldan bir parçadır; alandaki adet en az gelen dalınkidir.
   const parcalar = duran.filter((d, i) => duran.findIndex((x) => ayni(x, d)) === i);
-  return { kaynaklar, alanda: parcalar.length === 0 ? 0 : Math.min(gidecek, ...parcalar.map(alandaki)) };
+  return { kaynaklar, alanda: parcalar.length === 0 ? 0 : Math.min(gidecek, ...parcalar.map(alandaki)), gidecek };
 }
 // Sevkiyat alanındaki satırların fasona gidecek kısmı: gönderimin orada bulacağı parça ve fasonu kalkmış, geri alınmayı bekleyen.
 export async function alandakiFasonlar(db: Db, konumId: number, satirlar: readonly BakiyeHam[]): Promise<NonNullable<KonumAyrintiCevabi['fasonlar']>> {

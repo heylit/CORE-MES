@@ -17,7 +17,7 @@ export default senaryo({
     const [op10, op20, op30] = e.isler as [IsEmri, IsEmri, IsEmri];
     const neden = await a.hurdaNedeni();
     await a.tamamla(e, op10, 3);
-    await a.teslimAl(OPERATOR, await a.parcaGonder(e, op10, op20, 3));
+    await a.teslimAl(OPERATOR, ...await a.parcaGonder(e, op10, op20, 3));
     await a.baslat(e, op20);
     await a.say(op20, 1);
     const ilk = await a.hatali(e, op20, 2, neden);
@@ -43,7 +43,7 @@ export default senaryo({
     await a.tamamla(r2.emir, r2.tekrar, 1);
     await cikti(3);
 
-    await a.teslimAl(OPERATOR, await a.parcaGonder(e, op20, op30, 3));
+    await a.teslimAl(OPERATOR, ...await a.parcaGonder(e, op20, op30, 3));
     await a.tamamla(e, op30, 3);
     await a.sayilar(DEPO, 'Z3: OP 30 ve depo 3, hurda 0, açık rework yok', '4735: 1 + 1 + 1 = 3', { op30: 3, depoda: 3, hurda: 0, acik: 0, atolyede: 0 }, async () => {
       const mamul = await a.oku(DEPO, `/api/stok/malzemeler/${String(p.mamulNo)}`);

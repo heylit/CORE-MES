@@ -44,6 +44,7 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
       // 4000: gönderim yazıldı ama istasyonda parça yoksa stok taşınmadı; depocu uyarılır.
       if ((c.tasinamayan ?? 0) > 0) setHata(tasinamayanUyarisi(f.emirNo, c.tasinamayan!));
       else setTamam(`${f.emirNo}: ${g.adet} adet fasona gönderildi.`);
+      if (c.uyari !== undefined) setHata(c.uyari);
       setKimlik(yeniIstekKimligi());
       void istemci.invalidateQueries({ queryKey: anahtarlar.siradakiFason(f.uretimEmriId) });
     },

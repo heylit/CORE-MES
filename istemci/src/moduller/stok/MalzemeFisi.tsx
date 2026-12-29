@@ -17,7 +17,7 @@ const satirSutunlari = (ambar: boolean): Sutun<MalzemeFisiSatiri>[] => [
   ...(ambar ? [{ anahtar: 'ambar', baslik: 'Ambar', mono: true, hucre: (s: MalzemeFisiSatiri) => `${s.kaynakAmbarNo ?? '—'} → ${s.hedefAmbarNo ?? '—'}` }] : []),
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (s) => <strong>{miktarMetni(s.miktar)}</strong> },
   { anahtar: 'birim', baslik: 'Birim', hucre: (s) => s.birim ?? <Rozet ton="hata">Birim yok</Rozet> },
-  { anahtar: 'aciklama', baslik: 'Açıklama', kes: true, hucre: (s) => s.aciklama ?? '—' },
+  { anahtar: 'aciklama', baslik: 'Açıklama', kes: true, hucre: (s) => (s.musteriMali ? <Rozet ton="bilgi">Müşterinin malı, Logo'ya gitmez</Rozet> : s.aciklama ?? '—') },
 ];
 
 // Fişin Logo durumu Logo modülündedir; ekran gösterir. Gönder yalnız elle türde bekleyen ya da hatalı fişte görünür (295 a).

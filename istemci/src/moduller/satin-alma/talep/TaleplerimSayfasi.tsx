@@ -106,7 +106,7 @@ export function TaleplerimSayfasi() {
   ];
   // Talepler alınamadı ve gösterecek başka satır da yoksa boş tablo ile süzgeçler çizilmez; nedeni bantta yazar.
   const gosterilecekYok = alinamayanKaynaklar(kaynaklar).some((k) => k.anahtar === 'talep')
-    && (onTalepler.data?.onTalepler ?? []).length === 0 && (bekleyenler.data?.belgeler ?? []).length === 0;
+    && (onTalepler.data?.onTalepler ?? []).length === 0 && (onTalepler.data?.musteridenBeklenenler ?? []).length === 0 && (bekleyenler.data?.belgeler ?? []).length === 0;
   const logoKayitNo = Number(adres.get('logo') ?? '');
   if (okur && Number.isSafeInteger(logoKayitNo) && logoKayitNo > 0) {
     return (
@@ -124,7 +124,7 @@ export function TaleplerimSayfasi() {
           ek: <LogoSenkronDugmesi tur="satin-alma-talebi" turIster={yazar} tazeleniyor={talepler.isFetching} yenilendi={listeyiTazele} tabloda={() => { durumYaz('logo-eksik'); }} />,
         } : {})} />
       <EksikKaynaklar kaynaklar={kaynaklar} {...(gosterilecekYok ? {} : { etkisi: 'Liste eksiktir.' })} />
-      {gosterilecekYok ? null : <TalepListesi talepler={liste} eski={eski} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
+      {gosterilecekYok ? null : <TalepListesi talepler={liste} eski={eski} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} musteriden={onTalepGorur ? onTalepler.data?.musteridenBeklenenler ?? [] : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
         durum={durum} durumYaz={durumYaz}
         logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz((eski) => { const y = new URLSearchParams(eski); y.set('logo', String(b.logoKayitNo)); return y; }); }, tazele: listeyiTazele } : null}
         sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />}

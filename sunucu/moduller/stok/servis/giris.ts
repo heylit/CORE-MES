@@ -26,6 +26,7 @@ import { bagsizSatirlar, miktarOnaylandi, olagandisiMiktarlar } from '../olagand
 import { asimOnaylandi, kabulAsimiIletisi, kabulAsimlari, lotAnahtari, sadeMiktar, type DuzeltilenKabul, type KabulTeslimi } from '../kabul-asimi-kurallar.ts';
 import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import * as sorgular from '../sorgular.ts';
+import { malzemeSorusu, malzemeyiSor, type SorulacakIs } from './fason-malzemesi.ts';
 import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
 import { emirsizDonusBagi, emirsizDonusuYaz, firmadakiPaylar, type DonusBagi } from './emirsiz-fason.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
@@ -43,6 +44,7 @@ import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } fr
 import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
+import { donenMalUyarisi, girdiMaliUyarisi } from './musteri-mali.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -62,6 +64,7 @@ async function malKabulSatirlariniYaz(
   const kabul = satirlar.some((s) => binde(s.miktar) !== 0n) ? await malKabulAlani(db) : null;
   const idler: number[] = [];
   const donusler: FasonDonusleri = new Map();
+  const malzemeIsleri: SorulacakIs[] = [];
   await fasonDonusleriniKilitle(db, satirlar);
   // Kalitesi karışık fason dönüşü (4731) kalite başına bir satıra bölünür; alan adı gövdedeki satırındır.
   const sirada: { s: MalKabulKomutu['satirlar'][number]; alan: string; satir: number; pay: KaliteDurumu | null }[] = satirlar.map((s, i) => ({ s, alan: `satirlar.${String(i)}`, satir: i, pay: donusKaliteleri.get(i) ?? null }));
@@ -131,10 +134,12 @@ async function malKabulSatirlariniYaz(
       // 4298 (D4 f): doğrudan sevkte giriş ve sonraki firmaya çıkış aynı işlemdedir; hedef girişten önce denetlenir.
       const dogrudan = s.fasonIsi.dogrudanSevk === true ? await dogrudanSevkHedefiniDenetle(db, Number(s.fasonIsi.isEmriId), alan) : null;
       const onceki = donusler.get(Number(s.fasonIsi.isEmriId));
+      const soru = malzemeSorusu(s.fasonIsi.malzemeler);
       const giren = await korumali(() => fasonIsindenDonus(db, kisiId, {
         isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }),
-        ...(dogrudan === null ? {} : { dogrudanSevk: true }), ...(onceki === undefined ? {} : { onceki }), ...(donus === undefined ? {} : { tam: donus }),
+        ...(dogrudan === null ? {} : { dogrudanSevk: true }), ...(onceki === undefined ? {} : { onceki }), ...(donus === undefined ? {} : { tam: donus }), soru,
       }));
+      malzemeIsleri.push({ satir, isEmriId: Number(s.fasonIsi.isEmriId), adet: giren.pay.islenen + (s.fasonIsi.hasarAdet ?? 0), soru });
       const toplam = fasonDonusuEkle(donusler, satir, s.fasonIsi, { firmada: giren.firmada, girilen: Number(binde(s.miktar) / 1000n), pay: giren.pay });
       // Belgede aynı işin önceki satırı firmadakini bitirdi: bu satır stok yazmaz, adedi fazla olarak sorulur.
       if (giren.hareketId === null) {
@@ -143,6 +148,9 @@ async function malKabulSatirlariniYaz(
       }
       const hareketId = giren.hareketId;
       uyarilar.push(...giren.uyarilar);
+      // Dönüş, operasyonun malzemesini de düşürür: sayımdaki gibi yazılır, başka müşterinin malıysa söylenir.
+      const girdiMali = isOzeti === null ? null : await girdiMaliUyarisi(db, isOzeti.uretimEmriId, Number(s.fasonIsi.isEmriId));
+      if (girdiMali !== null && !uyarilar.includes(girdiMali)) uyarilar.push(girdiMali);
       if (dogrudan !== null && giren.saglam > 0n) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.saglam, konumId }));
       // 4828: sipariş birimindeki karşılığı bilinmeyen dönüş yine yazılır (parça geldi) ama siparişe bağlanmaz; satır bağ bekleyenlere düşer.
       // Yazılan sipariş miktarı girilen adedindir; işlenmeyen kısmı teslime girmez.
@@ -195,6 +203,8 @@ async function malKabulSatirlariniYaz(
     if (gkkEngeli) throw dogrulama(gkkEngeli, `${alan}.konumId`);
     const hedefKonumId = await hedefRafiDenetle(db, s.hedefKonumId, gkk, `${alan}.hedefKonumId`) ?? (secilenYer?.raf === true ? Number(s.konumId) : null);
     const kalite: KaliteDurumu = gkk ? 'karar_bekliyor' : donusKalitesi;
+    const maldan = fason === null ? null : await donenMalUyarisi(db, fason.malzemeId, malzemeId);
+    if (maldan !== null && !uyarilar.includes(maldan)) uyarilar.push(maldan);
     if (kararli) uyarilar.push(`${fasonKaliteUyarisi(o.ad ?? o.kod ?? '', miktar, donusKalitesi, gkk)}${donusBagi === null ? ` ${ELLE_DONUS_ETIKETE_BAKIN}` : ''}`);
     if (oncekiKabul !== null) uyarilar.push(yenidenGirisUyarisi(o.ad ?? o.kod ?? '', oncekiKabul.neden, secilenYer));
     let parti: number | null = partiId ?? null;
@@ -251,7 +261,9 @@ async function malKabulSatirlariniYaz(
       siparisNo: ss?.siparisNo ?? null, siparisMiktari: ss?.miktar ?? null, siparisBirimi: ss?.birim ?? null });
     idler.push(yazilan.id, ...(yazilan.fasonCikisHareketId === null ? [] : [yazilan.fasonCikisHareketId]));
   }
-  return { idler, fasonFazlalari: await fasonFazlalariniSonuclandir(db, kisiId, donusler) };
+  const fasonFazlalari = await fasonFazlalariniSonuclandir(db, kisiId, donusler);
+  uyarilar.push(...await malzemeyiSor(db, malzemeIsleri));
+  return { idler, fasonFazlalari };
 }
 // 4820: satırlar yazıldıktan sonra, aynı işlemde denetlenir: teslimIsle sipariş talebini kilitlediğinden okunan net teslim eşzamanlı öteki
 // kabulü de içerir, birim dönüşümü ikinci kez hesaplanmaz. Onay yoksa işlem geri sarılır, hiçbir şey yazılmaz. Dönen: onaylanan aşımlar.

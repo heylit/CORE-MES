@@ -1,0 +1,15 @@
+{
+  "tohum": 139,
+  "surum": "fd3234938",
+  "kart": "5479",
+  "kural": "K4",
+  "yer": "emir 1, OP 10, HM-BNZ-00001",
+  "bitir": false,
+  "ayniAnda": false,
+  "dunya": "acik",
+  "sinar": null,
+  "dizi": [
+    { "islem": "baslat", "secim": [190, 456, 32, 433] },
+    { "islem": "hurda-erken", "secim": [26, 198, 981, 372] }
+  ]
+}

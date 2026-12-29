@@ -612,6 +612,7 @@ test('PM-51 (2613 2/2): gerçekleşen tutar emrin siparişinden, yoksa projenink
   const b = (malzemeNo: number): MalzemeBileseni => ({ malzemeNo, brut: 2, tryBirimFiyati: 100, hammadde: false, kgBasina: null, tryTalasKgFiyati: null });
   const bilesen = gercekBilesenFiyatlari([b(1), b(4), b(9)], t, 7);
   assert.equal(malzemePlani([bilesen[0]!], 1, null).tutar, 240, 'emre çıkan miktar x sipariş fiyatı');
+  assert.deepEqual(gercekBilesenFiyatlari([1, 4, 9].map((no) => ({ ...b(no), musteriMalzemesi: true as const })), t, 7).map((x) => x.tryTutar), [0, 0, 0], '5459: müşterinin malı siparişli ya da fiyatsız olsa da sıfırdır');
   assert.deepEqual(bilesen.map(bilesenTutariBilinmiyor), [false, true, true], 'okunmayan çift de bilinmiyor; liste fiyatı kullanılmaz');
 });
 

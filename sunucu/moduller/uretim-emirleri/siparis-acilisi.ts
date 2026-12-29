@@ -10,6 +10,7 @@ import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { projeKoduIleBul, projeSecenekleri, projeyeSiparisEkle, siparisinProjeleri, siparistenProjeAc } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisKilitliAyrinti } from '../siparisler/disari.ts';
 import type { SiparisDurumOlayi, SiparisOnaylandiOlayi } from '../siparisler/disari.ts';
+import { musteriDegisimiKorumali } from './emir-musterisi.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { rotaBekleyenEmirAc, takvimPartilerineDagit } from './is-emri-servis.ts';
 import * as s from './sorgular.ts';
@@ -220,7 +221,7 @@ async function ac(
   }
   const acikAdet = new Map((yeniAdet.size === 0 ? [] : await s.satirlarinGelirAdetleri(db, [...yeniAdet.keys()])).map((x) => [x.satirId, Number(x.adet)]));
   for (const b of esle.bagla) {
-    await s.kalemeBagla(db, b.emirId, { satirId: b.parti.kalemId, partiId: b.parti.partiId, adet: b.parti.adet, teslim: b.parti.teslim });
+    await musteriDegisimiKorumali(db, () => s.kalemeBagla(db, b.emirId, { satirId: b.parti.kalemId, partiId: b.parti.partiId, adet: b.parti.adet, teslim: b.parti.teslim }));
     const [e] = await s.siparisEmirleriKilitle(db, [b.emirId]);
     await takvimeDagit(db, kullanici, b.emirId, b.parti, e?.rotaBekliyor ?? false, uyarilar);
   }

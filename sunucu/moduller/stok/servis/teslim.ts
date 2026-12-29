@@ -38,6 +38,7 @@ import {
 import type { IstekGecisi } from '../kurallar.ts';
 import { baskaIsAyrintisi } from '#paylasilan/sozlesme/stok.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotu, kaliteLotuEngeli, KURUL_SECENEGI, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { elleCikisDenetle, sahibininIsineVer } from './musteri-mali.ts';
 import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
@@ -443,6 +444,7 @@ export async function stoktanDus(db: Db, kisiId: number, g: StoktanDusKomutu): P
   const emir = g.uretimEmriId ?? null;
   await sarfEmriDenetle(db, kisiId, emir === null ? null : Number(emir));
   await elleVerilebilirMi(db, emir === null ? null : Number(emir), g.cikisNedeni);
+  await elleCikisDenetle(db, ayirmalar.map((a) => a.malzemeId), emir === null ? null : Number(emir), g.cikisNedeni);
   return korumali(async () => {
     const hareketler: number[] = [];
     for (const a of ayirmalar) {
@@ -957,7 +959,10 @@ export async function genelIstekAc(db: Db, k: Kullanici, g: IstekAcGovdesi): Pro
   }
   const uretimEmriId = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId);
   await emriStoktanOnceKilitle(db, uretimEmriId);
-  if (uretimEmriId !== null) await istenebilirEmir(db, uretimEmriId);
+  if (uretimEmriId !== null) {
+    await istenebilirEmir(db, uretimEmriId);
+    await sahibininIsineVer(db, malzemeId, uretimEmriId);
+  }
   // Soru 96 a: istasyondan istenen istek depo stoğuna bakmaz, açık açılır; o istasyonun yetkilisi karşılar. Kaynak istasyon kapsam dışı olabilir.
   const kaynakIstasyonId = g.kaynakIstasyonId === undefined || g.kaynakIstasyonId === null ? null : Number(g.kaynakIstasyonId);
   if (kaynakIstasyonId !== null) {
@@ -2136,7 +2141,7 @@ export async function teslimItiraz(db: Db, k: Kullanici, id: number, g: ItirazGo
   return teslimOku(db, id);
 }
 
-export const BASKA_YERE_AKIS_DEGIL = 'Yalnız Üretim akışından yapılmış taşıma başka yere taşınır.';
+export const BASKA_YERE_AKIS_DEGIL = 'Yalnız Kayıtlar sayfasından yapılmış taşıma başka yere taşınır.';
 export const BASKA_YERE_KAPALI = 'Taşıma kapanmamış ya da geri alınmış; başka yere taşınmaz.';
 // 4401 D3: Üretim akışından yanlış yere bırakılan parça tek işlemde doğru yere. Taşıma Stok Merkezi'nin elle geri alma kuralıyla
 // (1388 a) geri alınır, aynı parça aynı kaynaktan, aynı adımla yeni hedefe yeniden gönderilir; biri reddedilirse hiçbiri yazılmaz.

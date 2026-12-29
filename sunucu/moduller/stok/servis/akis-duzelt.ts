@@ -13,6 +13,7 @@ import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { kararAlaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
+import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { hataliyiKoru } from './hatali-koruma.ts';
 import { dusumDenetle, geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
@@ -23,7 +24,7 @@ import { istegiYenidenDene, teslimGonder, teslimIptal } from './uretim.ts';
 // 4500 D3: üretim akışından stok hareketi ve yoldaki teslim düzeltmesi. Hiçbir kayıt silinmez: eski hareket ters çevrilir (tersCevir,
 // geri_alinan_id tekil: eş zamanlı ikinci düzeltme 409), doğrusu aynı malzeme, parti, statü, kalite, emir ve adımla aynı işlemde yazılır
 // (U1, U2). Teslimin taşıması yeniden teslim olarak (bırakılmış) yazılır: emir ve parti bağı teslimde kalır (4401 D3 ile aynı yol).
-export const AKIS_DUZELT_AKISTA_DEGIL = 'Bu hareket üretim akışında görünmüyor; Stok Merkezi\'nden düzeltin.';
+export const AKIS_DUZELT_AKISTA_DEGIL = 'Bu hareket üretim emirlerinin Kayıtlar sayfasında görünmüyor; Stok Merkezi\'nden düzeltin.';
 export const AKIS_DUZELT_EYLEM_YOK = 'Bu satırda bu düzeltme yapılamaz.';
 export const AKIS_DUZELT_AYNI_YER = 'Zaten bu yerde.';
 export const AKIS_DUZELT_CIKTIGI_YER = 'Bu yer taşımanın öteki ucu; Geri al yeter.';
@@ -122,7 +123,8 @@ async function dogrusunuYaz(db: Db, kisiId: number, h: HareketHam, isEmriId: num
 
 export async function akisHareketiDuzelt(db: Db, k: Kullanici, hareketId: number, g: AkisDuzeltGovdesi): Promise<HareketCevabi> {
   const b = await hareketBaglami(db, hareketId);
-  return elleGeriAlmayla(db, k.id, b.isEmriId === null ? [b.h] : [], () => baglamiDuzelt(db, k, b, g));
+  await geriDonenLotuKilitle(db, [b.h]);
+  return geriDoneniAyir(db, k.id, [b.h], await elleGeriAlmayla(db, k.id, b.isEmriId === null ? [b.h] : [], () => baglamiDuzelt(db, k, b, g)));
 }
 async function baglamiDuzelt(db: Db, k: Kullanici, { h, bilgi, teslimId, isEmriId }: Baglam, g: AkisDuzeltGovdesi): Promise<HareketCevabi> {
   eylemDenetle(bilgi, g.eylem);

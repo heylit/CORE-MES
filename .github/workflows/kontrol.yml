@@ -44,9 +44,10 @@ env:
   TMIV2_PG_BOS_TX_SURE_MS: 30000
   # Ölçüm (#25): 3 dosyada 201 sn, 8 dosyada 154 sn. Yerel koşu varsayılanda kalır.
   TMIV2_TEST_ESZAMANLI: 8
-  # GitHub'dan indirme bazen 2-8 dk takılıyor ve işi süre sınırından düşürüyor (ölçü 28.12; 5102). Git 20 sn boyunca
-  # saniyede 1000 bayttan az alırsa bırakır; actions/checkout indirmeyi iki kez daha dener.
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  # GitHub'dan indirme bazen saniyede 90-220 KB'a düşüyor, 2-10 dk sürüp işi süre sınırından düşürüyor; aynı anda öteki işler
+  # 7 sn'de indiriyor (ölçü 29.12; 5102). Git 20 sn boyunca saniyede 500 KB'tan az alırsa bırakır; actions/checkout indirmeyi yeni
+  # bağlantıyla iki kez daha dener.
+  GIT_HTTP_LOW_SPEED_LIMIT: 500000
   GIT_HTTP_LOW_SPEED_TIME: 20
 
 # Tek iş 21 dakika sürüyordu; işler ayrı makinelerde aynı anda koşar (#1219). Dal korumasının beklediği `kontrol` en sondaki

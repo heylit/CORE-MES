@@ -357,7 +357,7 @@ export const durumEmirlerSemasi = z.object({
 // 4675, 4897: malzemenin maliyeti Finans'ta girilmemişse Satın Alma kg fiyatından (kaynak 'satin-alma'), o da yoksa son alıştan gelir (kaynak
 // 'son-alis', alisGunu teslim günü); sürüm Finans kaydınındır, kaydı yoksa null.
 export const durumMalzemeMaliyeti = z.object({
-  birimMaliyet: z.string(), paraBirimi: z.string(), surum: z.number().int().min(1).nullable(), kaynak: z.enum(['finans', 'satin-alma', 'son-alis']).optional(),
+  birimMaliyet: z.string(), paraBirimi: z.string(), surum: z.number().int().min(1).nullable(), kaynak: z.enum(['finans', 'satin-alma', 'son-alis', 'musteri']).optional(),
   alisGunu: z.string().optional(),
 });
 export const durumMaliyetGirdisi = z.object({ birimMaliyet: z.string(), paraBirimi: z.string(), surum: z.number().int().min(1) });
@@ -454,8 +454,8 @@ export const fasonTahminCevabi = z.object({ gunler: z.array(z.number().nonnegati
 export const malzemeIhtiyaciSorgusu = z.object({ emir: z.coerce.number<number>().int().positive().optional() });
 const ihtiyacKarti = { malzemeNo: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable() };
 // 3175: rezerve emre ayrılmış miktar (ayrılan yoksa 0; stok okuma yoksa ya da tek emir okunmuyorsa null). satinAlma malzemenin bu emir için en ileri satın alma
-// aşaması: sipariş (no, termin), talep (no, talep durumu) ya da ön talep (no yok); yoksa ya da satın alma okuması yoksa null. Fiyat ve tedarikçi yok.
-export const EMIR_SATIN_ALMA_ASAMALARI = ['on_talep', 'talep', 'siparis'] as const;
+// aşaması: sipariş (no, termin), talep (no, talep durumu) ya da ön talep (no yok), müşterinin göndereceği malzemede musteriden; yoksa ya da satın alma okuması yoksa null. Fiyat ve tedarikçi yok.
+export const EMIR_SATIN_ALMA_ASAMALARI = ['musteriden', 'on_talep', 'talep', 'siparis'] as const;
 export const ihtiyacSatinAlmaSemasi = z.object({
   asama: z.enum(EMIR_SATIN_ALMA_ASAMALARI), no: z.string().nullable(), talepDurumu: z.enum(GORUNEN_TALEP_DURUMLARI).nullable(), termin: z.string().nullable(),
 });

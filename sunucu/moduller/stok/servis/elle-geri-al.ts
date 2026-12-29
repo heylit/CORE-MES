@@ -3,11 +3,11 @@ import { cakisma } from '#cekirdek/hata.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, emirDurumlari, emirlerinIsEmriIdleri, emirlerinKatildigi, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
 import { ellePayiKullanildi, elleSayimdaKullanildi, partilerdeKalan, payToplami, type Parti } from '../elle-payi-kurallar.ts';
-import { binde } from '../kurallar.ts';
+import { binde, hurdaninGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { birimi, birimPaylariOku, bolunendenCek, elleGeriAlmaKilidi, ellePayiniGeriCek, firesizIhtiyac, havuzDurumu, kullanilan, tamBolunenler, zinciriKur } from './elle-payi.ts';
 import { elleKullanimlari } from './elle-sayimi.ts';
-import { adimBilgileri } from './uretim.ts';
+import { type AdimBilgisi, adimBilgileri } from './uretim.ts';
 
 const enCok = (l: readonly bigint[]): bigint => l.reduce((t, x) => (x > t ? x : t), 0n);
 
@@ -109,17 +109,19 @@ async function birakilacak(db: Db, g: Sarf): Promise<Pick<Kullanan, 'birakilacak
   return { birakilacak: [{ ham: true, kullanilan: kalan }], partilerde, dagitilmis: true };
 }
 // Malzemeyi kullanıp partilere geçmeyen parça, bin katıyla mamul adedi: hurda, red ve karar bekleyen. Hammaddenin girdiği ilk adımda ve malzemenin
-// girdiği adımdan sonra yazılan sayılır; girdiği adımda önceden parça varsa malzemeyi hurda değil yalnız geçen (red dahil) çeker.
+// girdiği adımdan sonra yazılan sayılır; girdiği adımda önceden parça varsa malzemeyi hurda değil yalnız geçen (red dahil) çeker. Malzemenin
+// önündeki malzemesiz adımın yalnız hurdası malzemeden düşmüştür.
 async function kullananKayip(db: Db, g: Sarf): Promise<bigint> {
   const bilgiler = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, await birimi(db, g.uretimEmriId))).get(g.uretimEmriId) ?? []);
   const giren = [...bilgiler.values()].find((b) => b.girdiler.some((x) => x.malzemeNo === g.malzemeId));
   if (giren === undefined) return 0n;
-  const kullananlar = [...bilgiler].filter(([, b]) => b === giren || b.oncekiOpNolari.includes(giren.opNo));
+  const onde = (b: AdimBilgisi): boolean => b !== giren && b.girdiler.length === 0 && hurdaninGirdisi(b)?.malzemeNo === g.malzemeId;
+  const kullananlar = [...bilgiler].filter(([, b]) => b === giren || onde(b) || b.oncekiOpNolari.includes(giren.opNo));
   const adetler = await aralikAdetleri(db, 'is_emri', kullananlar.map(([id]) => id), '-infinity', 'infinity');
   const kararlar = (await adimKararSayaclari(db, [g.uretimEmriId])).get(g.uretimEmriId) ?? [];
   return kullananlar.reduce((t, [id, b]) => {
     const k = kararlar.find((x) => x.isEmriId === id);
-    const adet = (b === giren && b.oncekiOpNolari.length > 0 ? 0 : adetler.get(id)?.hurda ?? 0) + (k?.red ?? 0) + (k?.kararBekliyor ?? 0);
+    const adet = (b === giren && hurdaninGirdisi(b) === null ? 0 : adetler.get(id)?.hurda ?? 0) + (onde(b) ? 0 : (k?.red ?? 0) + (k?.kararBekliyor ?? 0));
     return t + BigInt(adet) * 1000n / BigInt(b.emirAdimlari.find((a) => a.opNo === b.opNo)?.adetCarpani ?? 1);
   }, 0n);
 }

@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { Dilim, SiralamaIstegi } from '#cekirdek/liste.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
@@ -158,6 +159,10 @@ export const bekleyeniKirmiziPartiler = async (db: Db, malzemeId: number, statuI
 // Lotların dolu satırları, her yerde, kimlik sırasıyla.
 export const partiSatirlariniKilitle = (db: Db, partiIdler: readonly number[]): Promise<unknown[]> => db.sorgu(
   'SELECT b.id FROM stok_bakiye b WHERE b.parti_id = ANY($1::bigint[]) AND b.miktar <> 0 ORDER BY b.id FOR UPDATE OF b', [partiIdler]);
+// Hepsi çıkmış lotun kilitlenecek satırı yoktur: uygunsuzluğun kaydı ile çıkışın geri alınması bu kilitte sıraya girer.
+export const uygunsuzlukLotuKilidi = async (db: Db, partiIdler: readonly number[]): Promise<void> => {
+  for (const id of [...new Set(partiIdler)].sort((a, b) => a - b)) await islemKilidiAl(db, 'stok_uygunsuzluk_lotu', id);
+};
 // Lotların kararı beklemiş ya da kırmızı olmuş parçasının hareketlerinde adı geçen emirler ve lotların kendi emri.
 export const partilerinKararEmirleri = async (db: Db, partiIdler: readonly number[]): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(

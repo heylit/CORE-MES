@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type {
-  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, RezerveFisiOzeti, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
+  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonAktarimGovdesi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, RezerveFisiOzeti, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
   AcilirBolum, Bant, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
@@ -255,7 +255,7 @@ function FasonAktarimi({ isEmriId, sonrakiFirma }: { isEmriId: number; sonrakiFi
   const [saglam, setSaglam] = useState('');
   const [hurda, setHurda] = useState('0');
   const [onay, setOnay] = useState(false);
-  const { komut } = useStokKomutu(() => korumaliPost('/stok/fason-aktarimi', { isEmriId, saglamAdet: Number(saglam), hurdaAdet: Number(hurda || '0') }), 'Aktarım kaydedildi.', () => { setSaglam(''); setOnay(false); });
+  const { komut, soruBekliyor, onayPenceresi } = useStokKomutu((g: Pick<FasonAktarimGovdesi, 'malzemeler'>) => korumaliPost<{ uyarilar?: string[] }>('/stok/fason-aktarimi', { isEmriId, saglamAdet: Number(saglam), hurdaAdet: Number(hurda || '0'), ...g }), 'Aktarım kaydedildi.', () => { setSaglam(''); setOnay(false); });
   const gecerli = saglam !== '' && Number.isInteger(Number(saglam)) && Number(saglam) >= 0;
   const hedef = sonrakiFirma || 'sonraki firma';
   // Alan dış mal kabul formunun içindedir: Enter formu göndermesin, aktarım onayını açsın.
@@ -272,9 +272,10 @@ function FasonAktarimi({ isEmriId, sonrakiFirma }: { isEmriId: number; sonrakiFi
       <div className="tc-stok-sag">
         <Dugme tur="birincil" simge="check" onClick={() => setOnay(true)} disabled={!gecerli}>Aktarımı kaydet</Dugme>
       </div>
-      <OnayPenceresi acik={onay} baslik="Aktarımı kaydet" onayMetni="Kaydet" yukleniyor={komut.isPending} onayla={() => komut.mutate({})} vazgec={() => setOnay(false)}>
+      <OnayPenceresi acik={onay && !soruBekliyor} baslik="Aktarımı kaydet" onayMetni="Kaydet" yukleniyor={komut.isPending} onayla={() => komut.mutate({})} vazgec={() => setOnay(false)}>
         <p>{saglam} sağlam, {hurda || '0'} hurda adet <strong>{hedef}</strong> firmasına aktarılacak. Kayıt geri alınmaz.</p>
       </OnayPenceresi>
+      {onayPenceresi}
     </fieldset>
   );
 }

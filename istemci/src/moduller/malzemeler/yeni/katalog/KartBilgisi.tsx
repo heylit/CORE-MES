@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Dugme, KayitIziHucresi, useLogoRozetleri } from '../../../../ortak/arayuz/index.ts';
 import { Foy } from '../ortak/Foy.tsx';
 import { KartKesiti } from '../olcu-modeli/OlcuModeli.tsx';
+import { KiminMalzemesi } from '../ortak/musteri-mali.tsx';
 import { ResimAlani } from '../ortak/ResimAlani.tsx';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
@@ -89,6 +90,7 @@ export function KartBilgisi({
           {yetki.yaz && yetki.onayla && <Dugme onClick={() => birlestir([kart.kimlik, ...ayni.map((r) => kimlikOf(r.x))])}>Birleştir…</Dugme>}
         </p>
       )}
+      <KiminMalzemesi x={x} />
       <TalepPaneli x={x} yetki={yetki} b={b} mesgul={mesgul} islem={(i, n) => talepIslemi(x, i, n)} />
       {canli}
       <div className="tc-ms-kunye">

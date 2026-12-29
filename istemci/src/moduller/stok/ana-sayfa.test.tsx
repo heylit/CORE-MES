@@ -54,12 +54,12 @@ describe('Rol panosu kartları', () => {
   it('Şirket özeti: stok değeri yalnız kullanılabilir stoktan (228 a, denetim #36) güncel kg fiyatıyla (1382 d) tam TL ve fiyatsız kart sayısı, kritik ile eksi toplamı', async () => {
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/panel': () => json(200, PANEL),
-      'GET /stok/deger': () => json(200, { ...DEGER, stokDegeri: '987654.40', fiyatsizKart: 2 } satisfies StokDegeriCevabi),
+      'GET /stok/deger': () => json(200, { ...DEGER, stokDegeri: '987654.40', fiyatsizKart: 2, musteriKarti: 1 } satisfies StokDegeriCevabi),
     });
     panoyuAc(YONETIM_KARTLARI);
     await screen.findByText('987.654');
     expect(kart('Stok değeri').textContent).not.toContain('1.234.568');
-    expect(kart('Stok değeri').textContent).toContain('Yalnız kullanılabilir · TL, güncel kg fiyatıyla · 2 kartın fiyatı yok');
+    expect(kart('Stok değeri').textContent).toContain('Yalnız kullanılabilir · TL, güncel kg fiyatıyla · 2 kartın fiyatı yok · 1 kart müşterinin malı, değere girmez');
     expect(kart('Kritik ya da eksi stok').textContent).toContain('3');
     expect(kart('Kritik ya da eksi stok').getAttribute('href')).toBe('/stok/malzemeler?durum=kritik');
     expect(istekler.filter((i) => i.yol === '/stok/panel')).toHaveLength(1);

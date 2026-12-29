@@ -14,6 +14,7 @@ import { artanDokumuOku, dokumunEksileri } from './artan-defteri.ts';
 import { verilecekArtanlar } from './artan-kapisi.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
+import { artaniSahibininIsineVer } from './musteri-mali.ts';
 import { emirNoDe, emirNoHaritasi, korumali, siraliKilitle } from './ortak.ts';
 import { artanPayiniDevret } from './pay.ts';
 import { emrinStatuPayi } from './rezerv-emri.ts';
@@ -100,6 +101,7 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     if (eski === undefined || yeni === undefined) throw bulunamadi('Üretim emri bulunamadı.');
     const engel = artanDevirEngeli(eski, yeni);
     if (engel !== null) throw cakisma(engel);
+    await artaniSahibininIsineVer(db, eskiEmirId, uretimEmriId);
     if (!await rotasindaMi(db, uretimEmriId, yeni.malzemeNo!, yer.statuId)) throw cakisma(`${yeni.emirNo} bu operasyondan çıkan parçayı beklemiyor.`);
     await siraliKilitle(db, yer);
     await sorgular.rezerveKilidi(db, yer.malzemeId);

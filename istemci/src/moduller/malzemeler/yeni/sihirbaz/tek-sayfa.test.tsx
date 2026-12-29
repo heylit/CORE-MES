@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { YAZAN, bolumAc, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
-beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
+beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const genel = (tur: string, g: Record<string, unknown>, ek: Record<string, unknown> = {}) => ({
@@ -12,6 +12,7 @@ const genel = (tur: string, g: Record<string, unknown>, ek: Record<string, unkno
 async function kartiAc(kayit: Record<string, unknown>, malzemeAyari: Record<string, unknown> = {}): Promise<void> {
   sunucuKur(YAZAN, {
     'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, malzeme: { ...ORNEK_AYAR.malzeme, ...malzemeAyari } }),
+    'GET /malzeme-musterileri': () => json(200, { musteriler: [{ id: 41, ad: 'ORN Müşteri A', kod: 'ORNA' }, { id: 42, ad: 'ORN Müşteri B', kod: null }] }),
     'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [...ORNEK_KARTLAR.satirlar, { kimlik: 'mdz1', no: 100, kayit, surum: 3 }], toplam: 4 }),
   });
   yeniEkranAc('/malzemeler/yeni?kart=mdz1');
@@ -131,6 +132,81 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
     expect(secili(kutu())).toEqual(['Üretim', 'Müşteri malzemesi']);
     fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
     expect(secili(kutu())).toEqual(['Müşteri malzemesi']);
+  });
+
+  describe('müşteri malzemesinin sahibi', () => {
+    const MUSTERI = 'Müşteri malzemesi';
+    const sahip = () => screen.queryByRole('button', { name: /^Müşteri( \*)?$/ }) as HTMLButtonElement | null;
+    const sahipSec = (ad: RegExp) => {
+      fireEvent.click(sahip()!);
+      fireEvent.click(within(screen.getByRole('listbox', { name: /^Müşteri/ })).getByRole('option', { name: ad }));
+    };
+    const EKSIK = 'Kimin malzemesi: müşteriyi seçin.';
+    const neden = () => screen.queryByLabelText(/Sahibi neden değişti/);
+    const listeli = () => waitFor(() => { expect(sahip()!.disabled).toBe(false); });
+
+    test('alan yalnız Müşteri malzemesi seçiliyken çıkar; etkisini yazar, birlikte seçilince bizim sayıldığını söyler', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: 'Üretim' }));
+      bolumAc(/Ticari bilgiler/);
+      expect(sahip()).toBeNull();
+      fireEvent.click(within(kutu()).getByRole('button', { name: MUSTERI }));
+      expect(screen.getByText('Kimin malzemesi')).toBeTruthy();
+      expect(screen.getByText(/bütün miktar bizim sayılır/)).toBeTruthy();
+      fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
+      expect(screen.getByRole('button', { name: 'Müşteri *' })).toBeTruthy();
+      expect(screen.getByText('Kimin malzemesi *')).toBeTruthy();
+      expect(screen.getByText(/satın alınmaz, maliyette sıfırdır/)).toBeTruthy();
+    });
+
+    test('kayıtlı sahip değişince neden sorulur, geri alınca sorulmaz; ilk yazımda sorulmaz', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI], sahipId: 41 }));
+      bolumAc(/Ticari bilgiler/);
+      await listeli();
+      expect([sahip()!.textContent?.trim(), neden()]).toEqual(['ORN Müşteri A (ORNA)', null]);
+      sahipSec(/Müşteri B/);
+      fireEvent.change(neden()!, { target: { value: 'Yanlış yazılmış' } });
+      sahipSec(/Müşteri A/);
+      expect(neden()).toBeNull();
+      sahipSec(/Müşteri B/);
+      expect((neden() as HTMLInputElement).value).toBe('');
+      cleanup();
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI] }));
+      bolumAc(/Ticari bilgiler/);
+      await listeli();
+      sahipSec(/Müşteri B/);
+      expect(neden()).toBeNull();
+    });
+
+    test('müşteri boşken eksik alt çubukta ve listede yazar, Kaydet göndermez; seçilince ya da birlikte seçilince kalkar', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: 'Üretim' }));
+      bolumAc(/Ticari bilgiler/);
+      await waitFor(() => { expect(screen.getAllByText('Zorunlu bölümler tamam.').length).toBeGreaterThan(0); });
+      fireEvent.click(within(kutu()).getByRole('button', { name: MUSTERI }));
+      expect(screen.queryByText(EKSIK)).toBeNull();
+      fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
+      expect(within(screen.getByRole('region', { name: 'Eksikler' })).getByText(new RegExp(EKSIK))).toBeTruthy();
+      expect(screen.queryByText('Zorunlu bölümler tamam.')).toBeNull();
+      const istek = vi.mocked(fetch).mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
+      expect(await screen.findByText(EKSIK, { selector: '.tc-bildirim-mesaj' })).toBeTruthy();
+      expect(vi.mocked(fetch).mock.calls.slice(istek).filter(([, x]) => (x?.method ?? 'GET') !== 'GET')).toEqual([]);
+      await waitFor(() => { expect(document.activeElement).toBe(sahip()); });
+      await listeli();
+      sahipSec(/Müşteri A/);
+      expect(screen.queryByRole('region', { name: 'Eksikler' })).toBeNull();
+    });
+
+    test('sahibi yazılmadan önce böyle kaydedilmiş kart eksik sayılmaz', async () => {
+      await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: [MUSTERI] }));
+      expect(screen.queryByText(new RegExp(EKSIK))).toBeNull();
+    });
+
+    test('hammaddede de müşteri istenir', async () => {
+      await kartiAc({ ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN çubuk'), onay: { durum: 'taslak' } });
+      bolumAc(/Ticari/);
+      fireEvent.click(within(kutu()).getByRole('button', { name: MUSTERI }));
+      expect(screen.getAllByText(new RegExp(EKSIK)).length).toBeGreaterThan(0);
+    });
   });
 
   test('onaylı kartta seçip vazgeçince değişiklik talebi oluşmaz', async () => {

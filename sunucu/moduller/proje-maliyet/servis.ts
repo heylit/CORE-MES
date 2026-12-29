@@ -146,14 +146,16 @@ async function malzemeKayitlari(
     const bitti = isleri.every((i) => i.durum === 'tamam');
     const planB = planBilesenleri(emirId);
     const plan = planB === null ? null : tutar('plan', planB, ilk.adet, netKg);
-    const gercek = tutar('gercek', gercekBilesenFiyatlari(bilesenler(sarflar.get(emirId) ?? []), ciftTutarlari, emirId), ilk.adet, netKg, gercekTalasAdedi(bitti, ilk.adet, ilk.saglam, son.saglam));
+    const gercekB = gercekBilesenFiyatlari(bilesenler(sarflar.get(emirId) ?? []), ciftTutarlari, emirId);
+    const gercek = tutar('gercek', gercekB, ilk.adet, netKg, gercekTalasAdedi(bitti, ilk.adet, ilk.saglam, son.saglam));
+    const musteriMalzemesi = [...(planB ?? []), ...gercekB].some((b) => b.musteriMalzemesi === true);
     const kayitlari = isleri.flatMap((i) => kayitBul.get(i.isEmriId) ?? []);
     const planlar = kayitlari.flatMap((k) => (k.planTarihi === null ? [] : [k.planTarihi])).sort();
     const gercekler = kayitlari.flatMap((k) => (k.gercekTarihi === null ? [] : [k.gercekTarihi])).sort();
     sonuc.push({
       isEmri: null, uretimEmriId: emirId, ucretler: {}, bitti, adet: ilk.adet, saglam: son.saglam,
       planTarihi: planlar.at(-1) ?? null, gercekTarihi: gercekler.at(-1) ?? null,
-      plan: { malzeme: plan }, gercek: { malzeme: gercek },
+      plan: { malzeme: plan }, gercek: { malzeme: gercek }, musteriMalzemesi,
     });
   }
   for (const no of new Set([...fiyatsizMiktar.plan.keys(), ...fiyatsizMiktar.gercek.keys()])) {
@@ -183,7 +185,9 @@ async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: re
       const fiyat = fiyatlar.get(b.malzemeNo);
       return {
         malzemeNo: b.malzemeNo, brut: b.miktar, tryBirimFiyati: sayi(fiyat?.tryBirimFiyati), hammadde: (bilgi?.kaliteKodu ?? null) !== null,
-        kgBasina: stokBirimiBasinaKg(bilgi?.stokBirimi ?? null, bilgi?.birimKg ?? null), tryTalasKgFiyati: sayi(fiyat?.kg?.tryTalasKgFiyati),
+        kgBasina: stokBirimiBasinaKg(bilgi?.stokBirimi ?? null, bilgi?.birimKg ?? null),
+        // Müşterinin malının talaşı bize gelir yazmaz; ağırlığı hesapta kalır ki öteki kütüklerin talaşı doğru bulunsun.
+        ...(fiyat?.kaynak === 'musteri' ? { tryTalasKgFiyati: 0, musteriMalzemesi: true } : { tryTalasKgFiyati: sayi(fiyat?.kg?.tryTalasKgFiyati) }),
       };
     });
   const netKg = (emirId: number): number | null => {

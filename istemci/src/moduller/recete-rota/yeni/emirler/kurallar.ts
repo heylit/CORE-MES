@@ -438,10 +438,12 @@ export const bugun = (simdi: Date = new Date()): string => isoGun(simdi);
 // Eksik kalemin talebi ya da siparişi açıksa kapsanmıştır; ön talep kapsamaz. Satın alma okuması yoksa sunucu durumu göndermez (null):
 // kapsandığı bilinemez, kalem kapsanmamış sayılır ve düğme eskisi gibi kalır.
 export const talepKapsadiMi = (e: Pick<MalzemeIhtiyaciSatiri, 'satinAlma'>): boolean => e.satinAlma?.asama === 'talep' || e.satinAlma?.asama === 'siparis';
+// Müşterinin göndereceği malzeme satın alınmaz; talep taslağına girmez, "kapsandı" da sayılmaz: malzeme hâlâ eksiktir.
+export const musteridenMi = (e: Pick<MalzemeIhtiyaciSatiri, 'satinAlma'>): boolean => e.satinAlma?.asama === 'musteriden';
 export function emirTalepTaslagi(emirNo: string, eksikler: readonly MalzemeIhtiyaciSatiri[], gerekenGun: string | null): PlanOnTalep[] {
   return eksikler.flatMap((e) => {
     const adet = Number(e.alinacak);
-    if (!(adet > EPS) || talepKapsadiMi(e)) return [];
+    if (!(adet > EPS) || talepKapsadiMi(e) || musteridenMi(e)) return [];
     return [{
       kaynak: 'plan' as const, malzeme: { no: e.malzemeNo, kod: e.kod ?? '', ad: e.ad ?? '' }, miktar: adet, birim: e.birim ?? '', gerekenTarih: gerekenGun,
       emirler: [emirNo], stokBilinmiyor: false, hesap: { eksik: adet, siparis: 0, talep: 0, yoksayilan: 0 },

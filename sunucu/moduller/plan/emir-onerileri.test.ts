@@ -157,6 +157,22 @@ describe('talepte emir önerisi (5442, gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.yonetici, 'GET', `/satin-alma-talepleri/emir-onerileri?emir=${String(ana)}`)).statusCode, 404, 'ana işe talep bağlanmaz');
   });
 
+  test('5459: müşterinin malzemesi satın alma önerisi olmaz, kart kodu uyarıda söylenir; gelince uyarı kalkar; birlikte seçilen kart önerilmeye devam eder', async () => {
+    const musteri = (await sahip().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'Deneme Müşteri', 'musteri', min(id) FROM kisi RETURNING id"))!.id;
+    const ham = await kartAc('hammadde');
+    const emir = await emirAc(ham, 6);
+    const sec = (tedarik: string[]) => sahip().sorgu(
+      "UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', jsonb_build_object('tedarik', $3::jsonb)) WHERE no = $1", [ham, musteri, JSON.stringify(tedarik)]);
+    await sec(['Satın alma', 'Müşteri malzemesi']);
+    const birlikte = await hesap(emir);
+    assert.deepEqual([birlikte.satirlar.map((x) => [x.malzeme.no, x.miktar]), birlikte.uyarilar], [[[ham, 60]], []]);
+    await sec(['Müşteri malzemesi']);
+    const musterinin = await hesap(emir);
+    assert.deepEqual([musterinin.satirlar, musterinin.uyarilar], [[], [`${birlikte.satirlar[0]!.malzeme.kod} müşterinin göndereceği malzeme; satın alınmaz.`]]);
+    await giris(ham, '60');
+    assert.deepEqual((await hesap(emir)).uyarilar, []);
+  });
+
   test('19, 24, 25 (T4b): iki operasyon tek satır; plandaki emrin günü ilk başlangıcı, olmayanınki boş; kartsız kalem sayılır', async () => {
     const ham = await kartAc('hammadde');
     const emir = await emirAc(ham, 5, 2);

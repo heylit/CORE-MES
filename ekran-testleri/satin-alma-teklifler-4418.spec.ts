@@ -117,8 +117,8 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: { ...acilis(TALEPLER), talepler } }));
     await tedarikciIslemi(page, 'ORN Çelik Ticaret', 'Teklif gir');
     const kosullar = page.getByRole('dialog', { name: 'ORN Çelik Ticaret: yeni teklif' });
-    await kosullar.getByRole('textbox', { name: 'ORN-MIL-Ø40' }).fill('412,5');
-    await kosullar.getByRole('textbox', { name: 'ORN-LAMA-20x5' }).fill('96');
+    await kosullar.getByRole('textbox', { name: 'ORN-MIL-Ø40: birim fiyat' }).fill('412,5');
+    await kosullar.getByRole('textbox', { name: 'ORN-LAMA-20x5: birim fiyat' }).fill('96');
     await tasmaYok(page);
     await kosullar.getByRole('button', { name: 'Kaydet', exact: true }).click();
     await expect(kosullar).toHaveCount(0);

@@ -62,6 +62,10 @@ export const logoEsliDepoMiktarlari = (db: Db, malzemeId: number) => sorgular.lo
 // yolda (sevkiyat dahil) ve diger (üretimde, ara alan, statülü yarı ürün). Fiyatı çağıran uygular; yetki denetlemez.
 export type { DegerGrubu } from './kurallar.ts';
 // malzemeIdler verilirse yalnız o kartların satırları döner (tek kartı soran ekran bütün stoğu okumasın).
+// 5459: malzeme kartının sahibi değişmeden önce malzemeler sorar (bağ kablolamada).
+import { sayimMaliUyarisi } from './servis/musteri-mali.ts';
+export { kartSahibiEngeli, musterisiDegisirken } from './servis/musteri-mali.ts';
+const maliyla = (sonuc: { uyari: string | null }, mal: string | null): { uyari: string | null } => (mal === null ? sonuc : { uyari: [sonuc.uyari, mal].filter(Boolean).join(' ') });
 export const degerGrubuToplamlari = (db: Db, malzemeIdler: readonly number[] | null = null) => sorgular.degerGrubuMalzemeToplamlari(db, malzemeIdler);
 // 2623 a, 2594 b: finansın genel gider çözücüsü (stokCikisiCozucusu). Ayın emre bağlı olmayan genel kullanım çıkışları (diğer, numune,
 // emirsiz fire) ve sayım eksikleri (2709 c) x çıkış anındaki son alış fiyatı, TL kuruşlu; çıkış yoksa 0. 2710 b: son alışı bilinmeyen
@@ -396,7 +400,7 @@ export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimas
     const dusulen = await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
     const sonuc = await donenAyrilansiz(db, dusulen, () => servis.uretimSayimiYansit(db, g));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
-    return sonuc;
+    return maliyla(sonuc, await sayimMaliUyarisi(db, g, 'saglam'));
   }));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
@@ -475,7 +479,7 @@ export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi)
     if (g.isEmriId === null) return sonuc;
     await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
-    return sonuc;
+    return maliyla(sonuc, await sayimMaliUyarisi(db, g, 'hurda'));
   }));
 // Emrin istasyondan teslim edilen miktarı (yoldaki ve alınan); istasyondan hiç teslim olmadıysa null.
 // Arkon'dan operatörün gönderdiği numune (karar 115 a, 125 a): teslim kaydı; engel değildir, yazılamazsa neden döner.
@@ -531,6 +535,9 @@ export const acikKaydinKirmizisiCozucusu = (c: servis.AcikKaydinKirmizisiCozucus
 // hareketleri oraya yazılır. Bağı kablolama kurar.
 export const karantinaSahibiCozucusu = (c: servis.KarantinaSahibiCozucusu | null): void => servis.karantinaSahibiCozucusuKaydet(c);
 export const karantinaDefteriYazicisi = (y: servis.KarantinaDefteriYazicisi | null): void => servis.karantinaDefteriYazicisiKaydet(y);
+// 5488: elle geri alınan çıkışla dönen malzeme, lotunun açık uygunsuzluğuna burada katılır (bağ kablolamada).
+export const geriDonenAyiricisi = (a: servis.GeriDonenAyirici | null): void => servis.geriDonenAyiriciKaydet(a);
+export { donenMetni, girdigiHal, type GeriDonen, type GeriDonenNotu } from './geri-donen-kurallar.ts';
 // 4592: Depo işleri "Rafa yerleştir" satırının GKK açıklaması Kalite Merkezi'nin özetinden (kablolamadaki bağ).
 export const rafaGkkOzetiCozucusu = (cozucu: servis.RafaGkkOzetiCozucusu | null): void => servis.rafaGkkOzetiCozucusuKaydet(cozucu);
 // Ters yöndeki haberlerin karşılığı: uretim-emirleri ve sevkiyat stoğu ithal edemez; bağı sunucu/kablolama.ts kurar. Olay komutla
@@ -560,7 +567,7 @@ export async function emreMalzemeCiktiMi(db: Db, emirId: number, malzemeIdleri: 
 export const emirBittiYansit = (db: Db, olay: Ilk<typeof servis.emirBittiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBittiYansit(db, olay));
 export const ayirmayiGeriVer = (db: Db, olay: Ilk<typeof servis.ayirmayiGeriVer>): ReturnType<typeof servis.ayirmayiGeriVer> => akistan(db, 'emir', () => servis.ayirmayiGeriVer(db, olay));
 export const emirIptalYansit = (db: Db, olay: Ilk<typeof servis.emirIptalYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirIptalYansit(db, olay));
-export const fasonHareketiYansit = (db: Db, olay: Ilk<typeof servis.fasonHareketiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonHareketiYansit(db, olay));
+export const fasonHareketiYansit = (db: Db, olay: Ilk<typeof servis.fasonHareketiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonHareketiniTeslimleYansit(db, olay));
 export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonSevkiYansit(db, olay));
 // 4410: gidiş düzeltmesinin stok reddi iletileri (düzelten modülün testleri ve ekranı aynı metni bekler).
 // 4708: siparişin fason sekmesi (kablolama): dönüş kaydının mal kabul numarası; yetki denetlemez.
@@ -829,8 +836,10 @@ export {
   adimYerOzetleri,
   akisGonderilecek,
   akisHedefKonumlari,
+  akisKartNolari,
   akisKonumlariOku,
   istasyonKonumuOku,
+  kartAkisSatirlari,
   stokAkisKayitlari,
 } from './uretim-akisi.ts';
 export type {
@@ -838,6 +847,7 @@ export type {
   AdimGirdisi,
   AdimYerOzeti,
   AkisDuzeltBilgisi,
+  KartAkisSatiri,
   StokAkisKonumu,
   StokAkisSatiri,
   StokAkisTuru,
