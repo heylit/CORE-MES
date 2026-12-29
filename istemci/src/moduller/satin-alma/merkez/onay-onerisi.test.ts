@@ -32,6 +32,8 @@ const donen = (ek: Partial<PurchaseRequest> = {}, k: Partial<Award> = {}) => tal
 const kur = (...l: PurchaseRequest[]) => { taslagiBirak(); S.requests = Object.fromEntries(l.map((r) => [r.id, r])); bump(); return l[0]!; };
 const sec = (r: PurchaseRequest, k1: string | null, k2: string | null) => { for (const [id, q] of [['k1', k1], ['k2', k2]] as const) { const eski = taslak(r).atama[id]; if (q !== null && eski !== q) kalemiSec(r, id, q); if (q === null && eski) kalemiSec(r, id, eski); } };
 const ileti = vi.fn();
+/** İşareti çıkmayan önerinin görünümü. */
+const ONERI = { id: 'o1', ad: 'ORN Onaylayan', gerekce: 'ORN termin', atama: {}, dusen: [] };
 
 beforeEach(() => {
   S.materials = {}; S.suppliers = Object.fromEntries(['f1', 'f2', 'f3'].map((id) => [id, { id, name: `ORN ${id}` } as Supplier]));
@@ -65,16 +67,22 @@ describe('açık öneri', () => {
     expect(onaylayaninOnerisi(kur(ikinci))).toMatchObject({ ad: 'ORN İkinci', atama: { k2: 'qb' } });
   });
 
+  it('gerekçede "onaya gönderildi" yazsa da öneri görünür; yalnız programın gönderim satırları kapatır', () => {
+    const satirla = (...l: string[]) => onaylayaninOnerisi(kur(donen({ log: [hareket(50, GONDERILDI), ...l.map((t, i) => hareket(101 + i, t))] })));
+    expect(satirla('Öneriyle geri gönderildi: ORN yanlış onaya gönderildi.', 'Reddedildi: Talep yeniden onaya gönderildi', 'Sipariş SP-1 değişikliği onaya gönderildi: miktar')?.atama).toEqual({ k1: 'qc' });
+    for (const t of [GONDERILDI, 'Kalem bazlı karar: ORN f1, ORN f3, 2.600 ₺. Onaya gönderildi.', 'Kalan 1 kalem ORN-1-2 talebine ayrıldı; 1 kalem onaya gönderildi.', 'Talep yeniden onaya gönderildi']) expect(satirla(t), t).toBeNull();
+  });
+
   it('eski kayıt bütün kalemleri taşır: karardakiyle aynı olan öneri sayılmaz, farksız kayıtta yalnız gerekçe kalır (e, E3)', () => {
     const eski = (atama: Record<string, string>) => kur(donen({}, { approvals: [ret(talep(), {}, { oneri: { atama, gerekce: 'ORN eski' } })] }));
     expect(onaylayaninOnerisi(eski({ k1: 'qc', k2: 'qa' }))!.atama).toEqual({ k1: 'qc' });
-    expect(onaylayaninOnerisi(eski({ k1: 'qa', k2: 'qa' }))).toMatchObject({ gerekce: 'ORN eski', atama: {}, dusen: [] });
+    expect(onaylayaninOnerisi(eski({ k1: 'qa', k2: 'qa' }))).toEqual({ ...ONERI, gerekce: 'ORN eski' });
   });
 
   it('(d) silinen, seçilemez olan teklif ve bölünen kalem işaretlenmez, nedeni yazılır', () => {
-    expect(onaylayaninOnerisi(kur(donen({ quotes: [A, B] })))).toMatchObject({ atama: {}, dusen: ['ORN k1: teklif silindi'] });
-    expect(onaylayaninOnerisi(kur(donen({ quotes: [A, B, { ...C, compliant: false }] })))).toMatchObject({ atama: {}, dusen: ['ORN k1: teknik şartlara uygun değil'] });
-    expect(onaylayaninOnerisi(kur(donen({ items: [kalem('k1a'), kalem('k2')] })))).toMatchObject({ atama: {}, dusen: ['1 kalem öneriden sonra bölündü ya da silindi'] });
+    expect(onaylayaninOnerisi(kur(donen({ quotes: [A, B] })))).toEqual({ ...ONERI, dusen: ['ORN k1: teklif silindi'] });
+    expect(onaylayaninOnerisi(kur(donen({ quotes: [A, B, { ...C, compliant: false }] })))).toEqual({ ...ONERI, dusen: ['ORN k1: teknik şartlara uygun değil'] });
+    expect(onaylayaninOnerisi(kur(donen({ items: [kalem('k1a'), kalem('k2')] })))).toEqual({ ...ONERI, dusen: ['1 kalem öneriden sonra bölündü ya da silindi'] });
   });
 });
 
@@ -105,7 +113,30 @@ describe('ayrılan parça (o)', () => {
   it('eski kayıtta dönen karar bilinmediğinden parçada yalnız gerekçe görünür', () => {
     const g = gonderilmis();
     g.award!.approvals![0]!.oneri = { atama: { k1: 'qc', k2: 'qb' }, gerekce: 'ORN eski' };
-    expect(onaylayaninOnerisi(kur(parca(), g))).toMatchObject({ gerekce: 'ORN eski', atama: {}, dusen: [] });
+    expect(onaylayaninOnerisi(kur(parca(), g))).toEqual({ ...ONERI, gerekce: 'ORN eski' });
+  });
+});
+
+describe('ayrılan parçada aynı firmanın birden çok teklifi', () => {
+  // Sunucu parçaya yalnız ayrılan kaleme fiyat veren teklifleri kopyalar; sıra kayar.
+  const f2 = (id: string, prices: Record<string, number>, ek: Partial<Quote> = {}) => teklif(id, 'f2', prices, ek);
+  const parcada = (anadaki: Quote[], onerilen: string, kopya: Quote[], eski = false) => {
+    const o = ret({ items: talep().items, quotes: [A, ...anadaki] }, { k2: onerilen });
+    if (eski) delete o.oneri!.kosullar;
+    const ana = talep({ quotes: [A, ...anadaki], status: 'approval', items: [kalem('k1')], award: karar([o]), log: [hareket(300, 'Kalan 1 kalem ORN-1-2 talebine ayrıldı; 1 kalem onaya gönderildi.')] });
+    return onaylayaninOnerisi(kur(talep({ id: 't2', createdAt: 300, items: [kalem('k2')], quotes: [teklif('ya', 'f1', { k2: 100 }), ...kopya], ayrilma: { ayrildigi: { id: 't1', no: 'ORN-1' }, ayrilanlar: [] } }), ana));
+  };
+  const Q1 = f2('q1', { k1: 90 }), Q2 = f2('q2', { k2: 105 }), Q3 = f2('q3', { k2: 160 });
+  it('sıra kaysa da o kaleme fiyat veren, birden çoksa öneri günündeki fiyatı tutan teklif işaretlenir', () => {
+    expect(parcada([Q1, Q2], 'q2', [f2('y2', { k2: 105 })])).toEqual({ ...ONERI, atama: { k2: 'y2' } });
+    expect(parcada([Q1, Q2, Q3], 'q3', [f2('y2', { k2: 105 }), f2('y3', { k2: 160 })])).toEqual({ ...ONERI, atama: { k2: 'y3' } });
+    // Fiyatı parçada düzeltilmişse de bu kaleme fiyat veren tek teklif odur.
+    expect(parcada([Q1, Q2], 'q2', [f2('y1', { k3: 90 }), f2('y2', { k2: 106 })])).toEqual({ ...ONERI, atama: { k2: 'y2' } });
+  });
+  it('ayırt edilemeyen, para birimi tutmayan ya da kopyası olmayan teklifte işaret çıkmaz, nedeni yazar', () => {
+    expect(parcada([Q1, Q2, Q3], 'q3', [f2('y2', { k2: 105 }), f2('y3', { k2: 105 })])).toEqual({ ...ONERI, dusen: ['ORN k2: firmanın hangi teklifi olduğu anlaşılamadı'] });
+    expect(parcada([Q2], 'q2', [f2('y2', { k2: 105 }, { currency: 'USD', fxRate: 10 })])).toEqual({ ...ONERI, dusen: ['ORN k2: teklif silindi'] });
+    expect(parcada([Q2], 'q2', [])).toEqual({ ...ONERI, dusen: ['ORN k2: teklif silindi'] });
   });
 });
 
@@ -134,6 +165,13 @@ describe('gerekçe kimden istenir (s)', () => {
     expect(degisen({ advancePct: 20 })).toBe(true);
     expect(degisen({ minQty: { k1: 12 } })).toBe(true);
     expect(degisen({ prices: { k1: 129, k2: 95 } })).toBe(false);
+  });
+  it('dönen karardaki teklif artık seçilemiyorsa o kalemin ölçüsü sistemin önerisidir', () => {
+    const D = teklif('qd', 'f2', { k2: 110 });
+    const r = kur(donen({ quotes: [A, { ...B, prices: { k1: 110, k2: 200 }, compliant: false }, C, D] }, { mode: 'split', quoteId: null, splits: { k1: 'qa', k2: 'qb' }, reason: 'ORN B daha hızlı' }));
+    sec(r, 'qc', 'qd');
+    gerekceyiYaz(r, 'ORN stokta');
+    expect(gonderim(r)).toMatchObject({ tutar: 2700, gerekceIster: true });
   });
   it('(r) yalnız kuru değişen teklifte istenmez; kaydında o günün koşulu olmayan eski öneride istenir', () => {
     const usd = (kur1: number) => ({ ...C, currency: 'USD' as const, fxRate: kur1, prices: { k1: 13, k2: 9.5 }, shipping: 30 });
