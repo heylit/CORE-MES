@@ -64,6 +64,11 @@ test('widget şeridi yalnız kaydırınca da altından çıkmayan alanda kusurdu
   const kutu = (son: number) => ana(`<div id="kutu" style="height:740px;overflow:auto">${bos(676)}${alan}${bos(son)}</div>`, false) + serit('tc-wg-serit');
   assert.deepEqual(await olculen(kutu(400)), [1], 'yalnız içteki kap kayar');
   assert.deepEqual(await olculen(kutu(20)), ['Widget şeridi > Miktar'], 'içteki kabın sonunda yer yok');
+  const gizli = `<div style="height:740px;overflow:hidden">${bos(676)}${alan}${bos(400)}</div>`;
+  assert.deepEqual(await olculen(ana(bos(676) + alan + bos(400), false) + serit('tc-wg-serit')), ['Widget şeridi > Miktar'], 'ana alan taşanı gizler, kişi kaydıramaz');
+  assert.deepEqual(await olculen(ana(gizli, true) + serit('tc-wg-serit')), ['Widget şeridi > Miktar'], 'iç kutu taşanı gizler');
+  assert.deepEqual(await olculen(`<style>body{height:740px;overflow:hidden}</style>${bos(676)}${alan}${bos(400)}${serit('tc-wg-serit')}`), ['Widget şeridi > Miktar'], 'gövde taşanı gizler');
+  assert.deepEqual(await olculen(`${bos(676)}${alan}${bos(400)}${serit('tc-wg-serit')}`), [1], 'gövde kayar');
   await ciz(kutu(400));
   await sayfa.evaluate(() => { document.querySelector('#kutu')!.scrollTop = 8; });
   await olc(sayfa);

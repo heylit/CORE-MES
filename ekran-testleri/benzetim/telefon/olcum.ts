@@ -82,6 +82,10 @@ export function olc(sayfa: Page): Promise<Olcum> {
       const kaplar: [Element, number, number][] = [];
       for (let k = e.parentElement; k !== null; k = k.parentElement) kaplar.push([k, k.scrollLeft, k.scrollTop]);
       e.scrollIntoView({ block: 'center', behavior: 'instant' });
+      // scrollIntoView taşanı gizleyen kabı da kaydırır; kişi onu kaydıramaz, eski yerine alınır. Gövdenin gizlemesi sayfanındır.
+      const gizler = (k: Element, yon: 'overflowX' | 'overflowY'): boolean =>
+        (k === document.scrollingElement ? [k, document.body] : [k]).some((x) => getComputedStyle(x)[yon] === 'hidden');
+      for (const [k, x, y] of kaplar) k.scrollTo({ left: gizler(k, 'overflowX') ? x : k.scrollLeft, top: gizler(k, 'overflowY') ? y : k.scrollTop, behavior: 'instant' });
       await dinsin();
       const ortulu = !e.isConnected || kesisim(kutu(e), kutu(serit));
       for (const [k, x, y] of kaplar) k.scrollTo({ left: x, top: y, behavior: 'instant' });
