@@ -124,6 +124,29 @@ describe('uygunsuzluk ile lot ve numune reddi (gerçek PostgreSQL)', { timeout: 
       assert.deepEqual(await stok(x), { ham: [32, 0, 0], islenen: [2, 0, 6] });
     }
   });
+  test('kayıt 3 parça tutarken kabul: yalnız o 3 kayda döner, lotun geri kalanı kırmızı bekler; ikinci açık kaydın saymış olması dönmeyi durdurmaz', async () => {
+    for (const lotlu of IKI_AYAR) for (const ikinci of [false, true]) {
+      const ad = `${String(lotlu)} ${String(ikinci)}`, x = await kur(lotlu), k = kimlik(), g = { lot: x.lt.no, miktar: 3 }, { surum } = await ac(k, g, { sec: t.isli(3) });
+      await ret(x, 8);
+      const k2 = kimlik(), g2 = { lot: x.lt.no }, s2 = ikinci ? (await ac(k2, g2)).surum : 0;
+      assert.deepEqual(await kabul(x, 8), { serbest: '0', uyari: LOT_REDDI_NCR_LOT }, ad);
+      assert.deepEqual(await islenen(x), [0, 0, 8], ad);
+      await kapandi(k, g, surum, BIRAK);
+      if (ikinci) { assert.deepEqual(await islenen(x), [0, 0, 8], ad); await kapandi(k2, g2, s2, BIRAK); }
+      assert.deepEqual(await islenen(x), [3, 0, 5], ad);
+    }
+  });
+  test('"Hurda" kaydı başka nedenle kırmızı parçayı saydıysa lotun kabulü eksilmez', async () => {
+    for (const lotlu of IKI_AYAR) {
+      const x = await kur(lotlu), k = kimlik(), g = { lot: x.lt.no, miktar: 3 }, kisi = await kisiId();
+      await t.tx((db) => kaliteDegistir(db, kisi, { malzemeId: x.hm, konumId: x.a.ist.konum, partiId: x.ul.parti, statuId: t.statu.get(10)!, kaynak: 'serbest', hedef: 'red', miktar: 3000n, uretimEmriId: null, aciklama: 'ORN' }));
+      const { surum } = await ac(k, g, { sec: kirmizidan(3) });
+      await kapandi(k, g, surum, HURDA);
+      assert.equal(await ret(x, 8), '5', String(lotlu));
+      assert.deepEqual(await kabul(x, 5), { serbest: '5', uyari: null }, String(lotlu));
+      assert.deepEqual(await islenen(x), [5, 0, 3], String(lotlu));
+    }
+  });
   test('uygunsuzluğun tuttuğu parçadan yalnız serbest ayrılan ve yolda olmayan, yalnız bu işin parçası reddedilir', async () => {
     for (const lotlu of IKI_AYAR) for (const hal of ['bekleyen', 'yolda', 'öteki iş']) {
       const ad = `${String(lotlu)} ${hal}`, x = await kur(lotlu, hal === 'öteki iş' ? 10 : 0), g = { lot: x.lt.no };
