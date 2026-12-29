@@ -2684,6 +2684,26 @@ export function planYokDamgala(depo: ArkonDeposu, govde: unknown, onceki: unknow
   };
 }
 
+// 5560: gönderimin anı sunucudan damgalanır (`gonderimAt`). Yalnız bu yazımın eklediği satıra yazılır: önceki belgede olan satır kayıtlı
+// damgasıyla kalır, damgasız eski satır damgasız kalır (yoksa eski gönderimler ilk kayıtta bugünün saatini alırdı). İstemcinin yazdığı sayılmaz.
+export function gonderimDamgala(depo: ArkonDeposu, govde: unknown, onceki: unknown, simdi: number): unknown {
+  const gecmis = alanOku(govde, 'history');
+  if (depo !== 'pkgs' || !kayitMi(govde) || !Array.isArray(gecmis)) return govde;
+  const eskiler = alanOku(onceki, 'history');
+  const eskiListe = Array.isArray(eskiler) ? eskiler : [];
+  const yayin = yeniYayinMi(depo, govde, onceki);
+  return {
+    ...govde,
+    history: gecmis.map((satir) => {
+      if (!kayitMi(satir)) return satir;
+      const { gonderimAt: _istemci, ...oz } = satir;
+      const eski = eskiListe.find((e) => kanonik(alanOku(e, 'v')) === kanonik(satir['v']) && kanonik(alanOku(e, 'at')) === kanonik(satir['at']));
+      const an = eski !== undefined ? alanOku(eski, 'gonderimAt') : yayin && kanonik(satir['v']) === kanonik(govde['version']) ? simdi : undefined;
+      return typeof an === 'number' ? { ...oz, gonderimAt: an } : _istemci === undefined ? satir : oz;
+    }),
+  };
+}
+
 // Kararından önce damgasız kalan kararda taban bilinmez: sayılan bütün sağlam ilk parçadan sonra sayılır.
 export const yenidenIlkParcaTabani = (paket: unknown): number => {
   const cnt = alanOku(alanOku(paket, 'fpRe'), 'cnt');

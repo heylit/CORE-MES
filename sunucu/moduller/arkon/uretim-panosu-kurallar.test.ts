@@ -7,7 +7,7 @@ import { PANO_MAKINE_DURUMLARI, uretimPanosuCevabi } from '#paylasilan/sozlesme/
 import { panoOzeti } from '#paylasilan/uretim-hedefi.ts';
 import { acilanPaketler, terminaldeMi } from './kurallar.ts';
 import {
-  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isPaketDurumu, isSirasi, istasyonDikkati, kaydinYeri, makineDikkati, makineDurumu, plansizDurusTopla, sapmaBolumuKur, siradakiPlanliDurus,
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, gonderimOzeti, hazirlikSay, isDikkati, isPaketDurumu, isSirasi, istasyonDikkati, kaydinYeri, makineDikkati, makineDurumu, plansizDurusTopla, sapmaBolumuKur, siradakiPlanliDurus,
   type DurumGirdisi, type PanoYerleri,
 } from './uretim-panosu-kurallar.ts';
 
@@ -278,4 +278,40 @@ test('5363: elle onay yalnız hiç gönderilmemiş paketi açar; geri çekilmiş
   assert.deepEqual([null, taslak, cekilmis].map((p) => [terminaldeMi([p], false), terminaldeMi([p], true)]), [[false, true], [false, true], [false, false]]);
   // Geri çekilmiş bütünün kayıtsız payı terminalde yeni taslaktır.
   assert.equal(terminaldeMi(acilanPaketler(cekilmis, new Map(), [1, 2]), true), true);
+});
+
+describe('5560: işin gönderim özeti', () => {
+  type Kayit = Parameters<typeof gonderimOzeti>[0] & object;
+  const k = (o: Partial<Kayit> = {}): Kayit => ({ durum: 'published', surum: 1, yayinAni: 1000, sonGonderim: { v: 1, at: 1000, by: 'ORN A', gonderimAt: 2000 }, ...o });
+  const taslak = k({ durum: 'draft', surum: 0, yayinAni: null, sonGonderim: null });
+  const cekilmis = k({ durum: 'draft' });
+  const iso = (n: number) => new Date(n).toISOString();
+  const oz = (butun: Kayit | null, paylar: (Kayit | null)[] = [], canli: number[] = [], onayli = false) => {
+    const g = gonderimOzeti(butun, new Map(paylar.flatMap((p, i) => (p === null ? [] : [[i + 1, p] as const]))), canli, onayli);
+    return [`${String(g.giden)}/${String(g.toplam)}`, g.an, g.kisi, g.gonderilmedenAcik];
+  };
+  test('an ve kişi son gönderim satırından; geri çekilince boş, eski ya da bozuk geçmişte kişi uydurulmaz', () => {
+    assert.deepEqual(oz(k()), ['1/1', iso(2000), 'ORN A', false]);
+    assert.deepEqual(oz(cekilmis), ['0/1', null, null, false]);
+    assert.deepEqual(oz(null), ['0/1', null, null, false]);
+    assert.deepEqual(oz(k({ sonGonderim: { v: 1, at: 1000, by: 'ORN A' } })), ['1/1', iso(1000), 'ORN A', false]);
+    for (const sonGonderim of [null, 'x', { v: 7, by: 'ORN B', gonderimAt: 9 }]) assert.deepEqual(oz(k({ sonGonderim })), ['1/1', iso(1000), null, false]);
+    assert.deepEqual(oz(k({ yayinAni: 9e99, sonGonderim: null })), ['1/1', null, null, false]);
+  });
+  test('bölünmüş iş: payları terminalin açtığı gibi sayar; eksik payda an yazılmaz, hepsi gidince en yenisi yazılır', () => {
+    const yeni = k({ sonGonderim: { v: 1, by: 'ORN B', gonderimAt: 5000 } });
+    assert.deepEqual(oz(null, [k(), null], [1, 2]), ['1/2', null, null, false]);
+    assert.deepEqual(oz(taslak, [k(), yeni], [1, 2]), ['2/2', iso(5000), 'ORN B', false]);
+    // Bütün gönderilmiş: kaydı olmayan pay onunla açılır; geri çekilen pay kapalıdır.
+    assert.deepEqual(oz(k(), [], [1, 2, 3]), ['3/3', iso(2000), 'ORN A', false]);
+    assert.deepEqual(oz(k(), [cekilmis], [1, 2]), ['1/2', null, null, false]);
+    // Biten pay gönderilmiştir; bölmeden çıkmış payın kaydı okunmaz.
+    assert.deepEqual(oz(null, [k({ durum: 'done' }), k(), taslak], [1, 2, 3]), ['2/3', null, null, false]);
+    assert.deepEqual(oz(null, [k(), k(), yeni], [1, 2]), ['2/2', iso(2000), 'ORN A', false]);
+  });
+  test('elle onay yalnız hiç gönderilmemiş paketi açar; geri çekilmiş iş açık sayılmaz', () => {
+    assert.deepEqual([oz(null, [], [], true), oz(taslak, [], [], true), oz(cekilmis, [], [], true), oz(k(), [], [], true)].map((x) => x[3]), [true, true, false, false]);
+    assert.deepEqual(oz(null, [k(), null], [1, 2], true), ['1/2', null, null, true]);
+    assert.deepEqual(oz(null, [k(), cekilmis], [1, 2], true), ['1/2', null, null, false]);
+  });
 });

@@ -31,6 +31,12 @@
 .tc-up-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .tc-up-kume { display: flex; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 .tc-up-kume select { inline-size: auto; }
+/* Bu genişlikte araçlar tek satıra sığsın: düğmenin adı ipucunda, sayısı üstünde; seçimin adı yalnız ekran okuyucuda. */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .tc-up-uzun { display: none; }
+  .tc-up-kume { position: relative; }
+  .tc-up-kume > span { position: absolute; clip-path: inset(50%); }
+}
 .tc-up-ad { display: grid; line-height: 1.25; }
 .tc-up-ad small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-up-ad i { display: inline-block; min-inline-size: var(--b-4); color: var(--muted); font-style: normal; }
@@ -58,6 +64,12 @@
 :is(.tc-up-hedef, .tc-up-cagri, .tc-up-cubuklu, .tc-up-hazirlik) small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-up-hazirlik small[data-ton='hold'] { color: var(--hold); }
 .tc-up-hazirlik small[data-ton='stop'] { color: var(--stop); }
+.tc-up-gonderme { display: inline-grid; justify-items: start; max-inline-size: 18ch; overflow-wrap: anywhere; white-space: normal; font-variant-numeric: tabular-nums; }
+.tc-up-gonderme small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-up [data-kip='kart'] .tc-up-gonderme { justify-items: end; max-inline-size: 100%; text-align: end; }
+.tc-up-kir { display: inline-grid; max-inline-size: 16ch; min-inline-size: 0; overflow-wrap: anywhere; white-space: normal; }
+.tc-up-kir .tc-up-mono { white-space: normal; }
+.tc-up [data-kip='kart'] .tc-up-kir { max-inline-size: 100%; }
 /* Toplu seçim: kutu satırın adının önündedir, tablo yana kayınca adla birlikte yerinde kalır. */
 .tc-up-secilen { display: flex; align-items: center; gap: var(--b-1); min-width: 0; }
 .tc-up-secilen-ad { display: grid; min-width: 0; }
