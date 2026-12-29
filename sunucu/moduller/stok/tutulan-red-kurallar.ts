@@ -65,3 +65,12 @@ export function oteKaydinSaydigi(sayilan: readonly OtekininSaydigi[], cekilen: r
     return miktar > 0n ? [{ hareketId: x.hareketId, partiId: x.partiId, statuId: x.statuId, miktar }] : [];
   });
 }
+
+// 5571: satırın lot reddinden kalkabilecek parçası. baska: başka nedenle kırmızı; içindeki kapanmış hurda (ayrilan) çıkarılır, onun ve redden sayılanın bugün
+// duranı (hurda) bir kez düşülür.
+export const buYerin = (l: readonly (PartiStatu & { miktar: bigint })[], yer: PartiStatu): bigint =>
+  l.filter((x) => x.partiId === yer.partiId && x.statuId === yer.statuId).reduce((t, x) => t + x.miktar, 0n);
+export function kalkabilen(s: { reddin: string; duran: string; baska: string }, ayrilan: bigint, hurda: bigint): bigint {
+  const oteki = binde(s.baska) - ayrilan, artan = binde(s.duran) - (oteki > 0n ? oteki : 0n) - hurda, reddin = binde(s.reddin);
+  return artan <= 0n ? 0n : reddin < artan ? reddin : artan;
+}

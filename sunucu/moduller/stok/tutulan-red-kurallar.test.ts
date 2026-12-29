@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { LotPayi } from './red-paylari-kurallar.ts';
-import { type CekilmisPay, duranHurda, geriVerilecekPaylar, oteKaydinSaydigi, tutulanSatirlar } from './tutulan-red-kurallar.ts';
+import { buYerin, type CekilmisPay, duranHurda, geriVerilecekPaylar, kalkabilen, oteKaydinSaydigi, tutulanSatirlar } from './tutulan-red-kurallar.ts';
 
 const YER = { partiId: 1, statuId: 10 };
 const x = (hareketId: number, miktar: number, yer: { partiId: number; statuId: number | null } = YER) => ({ hareketId, miktar: BigInt(miktar), ...yer });
@@ -32,6 +32,18 @@ describe('5383, 5565: uygunsuzluğun tuttuğu parçanın reddi (saf)', () => {
     assert.deepEqual(al([say('a', 5, 5)], [cekilmis('a', 6)], [], [cekilmis('a', 2)]), [[5, 3]], 'kapanışta tutulup duran, sayılandandır');
     assert.deepEqual(al([say('a', 5, 3)], [cekilmis('a', 6)], [], [cekilmis('a', 3), cekilmis('b', 9)]), []);
     assert.deepEqual(al([say(null, 5, 3), say('b', 6, 2)], [cekilmis('a', 6)], [], []), [], 'lot reddiyle sayılan ayrı okunur; çekilmemiş kayıttan tutulmaz');
+  });
+  test('5571: lot reddinden kalkabilen: duran kırmızıdan öteki nedenler ve duran hurda bir kez düşülür, reddin kalanını aşmaz', () => {
+    const al = (reddin: number, duran: number, baska: number, ayrilan: number, hurda: number): number => Number(kalkabilen({ reddin: String(reddin), duran: String(duran), baska: String(baska) }, BigInt(ayrilan) * 1000n, BigInt(hurda) * 1000n)) / 1000;
+    assert.equal(al(5, 8, 3, 3, 3), 5);
+    assert.equal(al(5, 5, 3, 3, 0), 5, 'hurdalar çıktı');
+    assert.equal(al(5, 4, 3, 3, 0), 4, 'reddedilenden de çıktı');
+    assert.equal(al(6, 6, 2, 2, 3), 3, 'ayrılan ve sayılan hurda, 2 çıkış');
+    assert.equal(al(3, 4, 5, 3, 0), 2, 'öteki neden çıkışla azalmaz');
+    assert.equal(al(9, 8, -2, 0, 0), 8);
+    assert.equal(al(5, 2, 3, 0, 0), 0);
+    const l = [{ partiId: 1, statuId: 10, miktar: 3000n }, { partiId: 1, statuId: 20, miktar: 2000n }, { partiId: 2, statuId: 10, miktar: 1000n }, { partiId: 1, statuId: 10, miktar: -500n }];
+    assert.equal(buYerin(l, { partiId: 1, statuId: 10 }), 2500n, 'başka operasyonun ve başka lotun hurdası bu satırdan sayılmaz');
   });
   const pay = (miktar: number, uretimEmriId: number | null, yer = YER): LotPayi =>
     ({ tur: 'uygunsuzluk', sahip: 'k', onceki: 'serbest', neden: null, konumId: 5, miktar: BigInt(miktar), uretimEmriId, ...yer });
