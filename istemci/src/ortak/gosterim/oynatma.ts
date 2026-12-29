@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Seslendirici } from './ses.ts';
-import { bas, dokun, dosyaKoy, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
+import { bas, dokun, dosyaKoy, ekranDisindaMi, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -185,11 +185,16 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
             halYaz('kart');
             await bekle(KART_MS);
           }
-          hedef.current = await bul(adim.hedef, false, 'yoksa' in adim ? adim.yoksa : undefined);
+          const yeri = await bul(adim.hedef, false, 'yoksa' in adim ? adim.yoksa : undefined);
+          hedef.current = yeri;
           halYaz('adim');
           ses.cumle(adim.metin);
           const okuma = okumaSuresi(adim), tam = adimSuresi(adim);
-          await bekle(okuma * ONCE_PAYI, (g) => { oranYaz(Math.min(ONCE_PAYI, g / tam)); });
+          await bekle(okuma * ONCE_PAYI, (g) => {
+            oranYaz(Math.min(ONCE_PAYI, g / tam));
+            // Önceki dokunuşla açılan yer kendisi yumuşak kayar ve hedefi ekranın dışına götürebilir.
+            if (ekranDisindaMi(yeri)) goster(yeri);
+          });
           await sozBitsin();
           await yap(adim, false);
           await bekle(adim.eylem === undefined ? okuma * (1 - ONCE_PAYI) : SONRA_MS);

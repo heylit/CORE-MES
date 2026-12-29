@@ -80,13 +80,16 @@ function yapisikSutundanCikar(e: HTMLElement): void {
   if (tasan > 0 && kutu !== null) kutu.scrollLeft -= tasan + PAY;
 }
 
+export function ekranDisindaMi(e: HTMLElement): boolean {
+  const k = e.getBoundingClientRect(), ekran = e.ownerDocument.defaultView;
+  return ekran !== null && (k.top < 0 || k.left < 0 || k.bottom > ekran.innerHeight || k.right > ekran.innerWidth);
+}
+
 // Ekranın ya da kendi kaydırma kutusunun dışında kalan, yapışık bir kutunun altında duran hedef ortaya kaydırılır.
 export function goster(e: HTMLElement): void {
   const k = e.getBoundingClientRect();
-  const ekran = e.ownerDocument.defaultView;
   const [ortaX, ortaY] = [k.x + k.width / 2, k.y + k.height / 2];
-  const disarida = ekran !== null && (k.top < 0 || k.left < 0 || k.bottom > ekran.innerHeight || k.right > ekran.innerWidth);
-  const ortulu = disarida || ([[ortaX, k.top + 1], [ortaX, k.bottom - 1], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const).some(([x, y]) => {
+  const ortulu = ekranDisindaMi(e) || ([[ortaX, k.top + 1], [ortaX, k.bottom - 1], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const).some(([x, y]) => {
     const ust = e.ownerDocument.elementFromPoint(x, y);
     return ust !== null && !e.contains(ust) && !ust.contains(e);
   });
