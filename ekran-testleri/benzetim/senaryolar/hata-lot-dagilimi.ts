@@ -14,15 +14,14 @@ export default senaryo({
     const p = await a.parca(ist);
     const e = await a.emirAc(p, ist, 10);
     const lotlar = [await a.malzemeGelsin(p.hammaddeNo, 6), await a.malzemeGelsin(p.hammaddeNo, 4)] as const;
-    await a.malzemeVer(e, lotlar[0], 6);
-    await a.malzemeVer(e, lotlar[1], 4);
+    const istasyonda = [await a.malzemeVer(e, lotlar[0], 6), await a.malzemeVer(e, lotlar[1], 4)] as const;
     const op10 = e.isler[0] as IsEmri;
     const neden = await a.hurdaNedeni();
     const yer = `IST-${String(op10.ist.id)}`;
     const lotta = async (): Promise<Record<string, number>> => {
       const l = await a.durumlar(p.hammaddeNo, yer);
       const net = (partiId: number, islenmis: boolean): number => l.filter((x) => x.partiId === partiId && (x.statuId !== null) === islenmis).reduce((n, x) => n + x.adet, 0);
-      const [x, y] = lotlar.map((s) => s.partiId) as [number, number];
+      const [x, y] = istasyonda;
       return { hamA: net(x, false), hamB: net(y, false), saglam: net(x, true) + net(y, true), saglamA: net(x, true), saglamB: net(y, true), eksi: l.filter((s) => s.adet < 0).length };
     };
 

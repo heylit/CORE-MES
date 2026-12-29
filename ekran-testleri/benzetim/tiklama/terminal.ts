@@ -7,7 +7,8 @@ const SAYIM = /\/api\/arkon\/kayitlar\/counts\/ekle$/;
 const OLAY = /\/api\/arkon\/kayitlar\/events\/ekle$/;
 const TESLIM = /\/api\/stok\/teslimler\/gonder$/;
 const HATALI = /\/hatali[^/]*(\/ekle)?$/;
-const TESLIM_ALMA = /\/api\/stok\/teslimler\/\d+\/teslim-al$/;
+const ALMA = /\/api\/stok\/(teslimler\/\d+\/teslim-al|teslim-kutusu\/sepet\/cek)$/;
+const SEPETTE_YOK = /sepetinde yok/;
 
 // Hedef dolunca aynı işi büyük tuş yapar.
 export const BITIR = /^(İşi bitir|Hedef doldu, işi bitir|Parça kalmadı, işi bitir)/;
@@ -17,6 +18,7 @@ const OLCME_SURESI = 3_000;
 const kacir = (metin: string): string => metin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const makineDolu = (red: unknown): boolean => alan(red, 'makineDolu') !== undefined;
+const lotSorusu = (red: unknown): boolean => JSON.stringify(red ?? null).includes('"neden":"lot-secilmeli"');
 
 const sayiBul = (metin: string, desen: RegExp, ne: string): number => {
   const m = desen.exec(metin)?.[1];
@@ -30,8 +32,18 @@ export function sayfadakiAdet(metin: string, etiket: string): number | null {
   return sayiBul(metin, new RegExp(`${etiket}\\s*(-?[\\d.,]*\\d)`), etiket);
 }
 
+// "Hangi lotla?" cevaplanır; gösterilen lotlar döner.
+async function lotSec(pencere: Locator, lot?: string): Promise<string[]> {
+  const lotlar = pencere.getByRole('group', { name: 'Bu istasyondaki lotlar' }).getByRole('button');
+  const gosterilen = await lotlar.allInnerTexts();
+  await tikla('Lot', lot === undefined ? lotlar : lotlar.filter({ hasText: lot }));
+  return gosterilen;
+}
+
 export class Terminal {
   readonly sayfa: Page;
+  // "Hangi lotla?" penceresinin gösterdiği lotlar, soruldukça.
+  readonly sorulanLotlar: string[][] = [];
   constructor(sayfa: Page) { this.sayfa = sayfa; }
 
   async ac(): Promise<void> {
@@ -93,7 +105,8 @@ export class Terminal {
   }
 
   // Uyarı penceresi çıkarsa operatör geçer (engel varsayılanı "Uyarıyla geç"); geçilen uyarının metni döner.
-  async baslat(): Promise<string[]> {
+  // Aynı malzemeden birden çok lot varsa ekran hangisiyle başlanacağını sorar; `lot` verilmezse ilki seçilir.
+  async baslat(lot?: string): Promise<string[]> {
     const uyarilar: string[] = [];
     const cevap = await yazmayiBekle('İşi Başlat', this.sayfa, OLAY, async () => {
       await tikla('İşi Başlat', dugme(this.sayfa, /^(İşi Başlat|Devam et|Yeniden Başlat)/i));
@@ -103,6 +116,7 @@ export class Terminal {
         if (await pencere.count() === 0) break;
         const metin = (await pencere.last().innerText()).replace(/\s+/g, ' ');
         if (/^Makine dolu/.test(metin)) break;
+        if (/^Hangi lotla\?/.test(metin)) { this.sorulanLotlar.push(await lotSec(pencere.last(), lot)); continue; }
         if (!await varsaTikla(pencere.last().getByRole('button', { name: /başlat$|Okudum|geç$/i }).last())) throw new EskimisSenaryo(`Başlatma penceresi tanınmadı: ${metin.slice(0, 200)}`);
         uyarilar.push(metin);
       }
@@ -180,19 +194,37 @@ export class Terminal {
   }
 
   // Hatalı parça sayım kuyruğundan geçmez, kaliteye ayrılır; bir giriş bir hatalı kaydıdır.
-  async hataliGir(adet: number, saglam = 0): Promise<void> {
+  // İşte birden çok lot varsa ekran hatalının hangisinden olduğunu sorar; operatör `lot`u seçer.
+  async hataliGir(adet: number, saglam = 0, lot?: string): Promise<void> {
     const p = await this.topluAc();
     if (saglam > 0) await yaz('Sağlam', p.getByLabel('Toplu sağlam'), String(saglam));
     await yaz('Hatalı', p.getByLabel('Toplu hatalı'), String(adet));
     await this.hataliNedeniSec(p);
-    await yazmayiBekle('Hatalı kaydı', this.sayfa, HATALI, () => tikla('Kaydet', dugme(p, 'Kaydet')));
+    let soruldu = false;
+    await yazmayiBekle('Hatalı kaydı', this.sayfa, HATALI, () => tikla('Kaydet', dugme(p, 'Kaydet')), (red) => (soruldu = lot !== undefined && lotSorusu(red)));
+    if (soruldu && lot !== undefined) {
+      const soru = await bekleGorunsun('Hatalı parça hangi lottan?', this.sayfa.getByRole('dialog').filter({ hasText: 'Hatalı parça hangi lottan?' }));
+      await tikla(lot, soru.getByRole('button', { name: new RegExp(`${kacir(lot)}(?![\\w-])`) }).or(soru.getByRole('radio', { name: new RegExp(`${kacir(lot)}(?![\\w-])`) })));
+      await yazmayiBekle('Kaliteye ayır', this.sayfa, HATALI, () => tikla('Kaliteye ayır', dugme(soru, 'Kaliteye ayır')));
+    }
     await pencereleriKapat(this.sayfa);
   }
 
+  // Teslim et açılır, bakılır, kapatılır.
+  async teslimEtBak(): Promise<number | null> {
+    const adet = await this.verilecek();
+    await this.malzemeKapat();
+    return adet;
+  }
+
   // Bekleyen parçanın hepsi teslim edilir. Sayım verilecek adede birkaç saniyede düşer; operatör kutudaki adedi görmeden basmaz. Teslim yeri döner.
+  // İşin parçası birden çok lottaysa ekran satırları ayrı gösterir; hepsi tek onayla gider.
   async teslimEt(adet: number): Promise<string> {
     await sayiyiBekle('Teslim et: burada', adet, () => this.verilecek());
-    await tikla('Teslim et', dugme(await this.teslimEtSayfasi(), /^Teslim et: /));
+    const satirlar = dugme(await this.teslimEtSayfasi(), /^Teslim et: /);
+    await bekleGorunsun('Teslim et', satirlar);
+    if (await satirlar.filter({ visible: true }).count() > 1) { await this.lotlariTeslimEt(adet); return ''; }
+    await tikla('Teslim et', satirlar);
     const p = await bekleGorunsun('Teslim ediyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musun?' }));
     await sayiyiBekle('Teslim edilen adet', String(adet), () => p.getByRole('textbox').first().inputValue(), BULMA_SURESI);
     const yer = await this.ad('Teslim yeri', dugme(p, /^Teslim yeri: /));
@@ -201,14 +233,41 @@ export class Terminal {
     return yer.replace(/^Teslim yeri: /, '');
   }
 
+  // `beklenen` lotların adetleri ya da yalnız toplamıdır.
+  async lotlariTeslimEt(beklenen: number | readonly number[]): Promise<void> {
+    const topla = (l: readonly number[]): number => l.reduce((a, b) => a + b, 0);
+    await sayiyiBekle('Teslim et: burada', typeof beklenen === 'number' ? beklenen : topla(beklenen), () => this.verilecek());
+    await tikla('Sonraki istasyona teslim et', dugme(await this.teslimEtSayfasi(), /^Sonraki istasyona teslim et/));
+    const p = await bekleGorunsun('Teslim ediyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musun?' }));
+    await sayiyiBekle('Teslim edilen lotların adedi', typeof beklenen === 'number' ? beklenen : [...beklenen].sort((a, b) => a - b), async () => {
+      const kutular = await p.getByRole('textbox').all();
+      const adetler = (await Promise.all(kutular.map((k) => k.inputValue()))).map(Number);
+      return typeof beklenen === 'number' ? topla(adetler) : adetler.sort((a, b) => a - b);
+    }, BULMA_SURESI);
+    await yazmayiBekle('Teslim et ve etiket bas', this.sayfa, TESLIM, () => tikla('Teslim et ve etiket bas', dugme(p, /^Teslim et ve etiket bas/)));
+    await sayiyiBekle('Teslimden sonra burada', 0, () => this.verilecek());
+    await this.malzemeKapat();
+  }
+
+  // Açık duran ekran gelen teslimi kendi yenilenmesiyle (dakikada bir) gösterir; operatör sayfayı yenilemez.
+  async teslimGelsin(): Promise<void> {
+    await sayiyiBekle('Açık ekranda gelen teslim', true, async () => /geldi/.test(await this.adim('al').innerText()));
+  }
+
   // Alınacak tek teslim varsa adım doğrudan onayını sorar; birden çoksa ya da liste henüz okunmadıysa sayfa açılır, satırından alınır.
-  async teslimAl(): Promise<void> {
+  // Parça ekran okuduktan sonra yola çıktıysa sunucu eski satırı geri çevirir ve ekran listeyi yeniler; operatör bir kez daha dener.
+  async teslimAl(yeniden = false): Promise<void> {
+    let eskidi = false;
     await tikla('Teslim al adımı', this.adim('al'));
     const onay = this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musun?' }), satir = dugme(this.sayfalar(), /^Teslim al: /);
     await bekleGorunsun('Teslim al onayı ya da satırı', onay.or(satir));
     if (await onay.count() === 0) await tikla('Teslim al', satir);
-    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, () => teslimiOnayla(this.sayfa));
-    await this.malzemeKapat();
+    await yazmayiBekle('Teslim al', this.sayfa, ALMA, () => teslimiOnayla(this.sayfa), (red) => (eskidi = !yeniden && SEPETTE_YOK.test(String(alan(red, 'mesaj')))));
+    if (!eskidi) { await this.malzemeKapat(); return; }
+    console.log('TERMINAL · Teslim al · ekran eski listeyi gösteriyordu, ret geldi; operatör yeniden denedi');
+    await pencereleriKapat(this.sayfa);
+    await tikla('Üretim adımı', this.adim('uretim'));
+    await this.teslimAl(true);
   }
 
   async bitir(): Promise<void> {
@@ -268,20 +327,42 @@ export class KontrolTerminali {
     const alDugmesi = this.sayfa.getByRole('button', { name: AL_DUGMESI });
     const al = this.sayfa.getByRole('dialog').getByRole('listitem').filter({ hasText: parcaAdi }).getByRole('button', { name: AL_DUGMESI });
     await bekleGorunsun('Teslim al (Bana gelen)', al.first());
-    let toplam = 0;
-    for (let tur = 0; tur < 5 && await al.count() > 0; tur += 1) {
+    const pencere = this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musun?' });
+    // Liste, parça gönderenin istasyonundayken okunduysa sunucu eski satırı geri çevirir; pencere onu nedeniyle tutar, liste yenilenir ve operatör yeniden alır.
+    const satirlar = pencere.getByRole('listitem'), eskiyen = satirlar.filter({ hasText: 'Artık bu listede değil' });
+    const adedi = async (l: Locator): Promise<number> => (await l.locator('.tc-stok-kontrol-kac').allTextContents()).reduce((n, adet) => n + sayiBul(adet, /([\d.,]+)/, 'Teslim al adedi'), 0);
+    let toplam = 0, geriCevrilen = 0;
+    for (let tur = 0; tur < 5 && (geriCevrilen > 0 || await al.count() > 0); tur += 1) {
+      if (geriCevrilen > 0) await bekleGorunsun('Yenilenen listede gelen parça', al.first());
       const bekleyen = await alDugmesi.count();
-      await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => {
+      let alinan = 0;
+      await yazmayiBekle('Teslim al', this.sayfa, ALMA, async () => {
         await tikla('Teslim al', al.first());
-        const pencere = await bekleGorunsun('Teslim alıyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musun?' }));
-        for (const adet of await pencere.locator('.tc-stok-kontrol-kac').allTextContents()) toplam += sayiBul(adet, /([\d.,]+)/, 'Teslim al adedi');
+        await bekleGorunsun('Teslim alıyor musun? penceresi', pencere);
+        alinan = await adedi(satirlar);
         await teslimiOnayla(this.sayfa);
-      });
+      }, (red) => SEPETTE_YOK.test(String(alan(red, 'mesaj'))));
+      await pencere.waitFor({ state: 'hidden', timeout: 3_000 }).catch(() => undefined);
+      const kalan = await adedi(eskiyen);
+      toplam += alinan - kalan;
+      geriCevrilen = kalan > 0 ? kalan : Math.max(0, geriCevrilen - alinan);
+      if (kalan > 0) {
+        await tikla('Kapat', dugme(pencere, 'Kapat').last());
+        console.log('KONTROL · Teslim al · ekran eski listeyi gösteriyordu, ret geldi; operatör yeniden denedi');
+        continue;
+      }
       // Alınan kart listeden düşmeden ikinci teslim alınmaz; yoksa aynı kart bir daha alınır.
       for (let n = 0; n < 50 && await alDugmesi.count() >= bekleyen; n += 1) await this.sayfa.waitForTimeout(200);
     }
     await pencereleriKapat(this.sayfa);
     return toplam;
+  }
+
+  async emreGec(emirNo: string): Promise<void> {
+    if (await this.sayfa.getByText(emirNo, { exact: true }).filter({ visible: true }).count() > 0) return;
+    await listedenSec(this.sayfa, emirNo, [emirNo]);
+    await varsaTikla(dugme(this.sayfa, /Bu işe geç/));
+    await pencereleriKapat(this.sayfa);
   }
 
   async baslat(): Promise<void> {
@@ -291,6 +372,8 @@ export class KontrolTerminali {
       for (let n = 0; n < 4; n += 1) {
         await this.sayfa.waitForTimeout(700);
         if (await pencere.count() === 0) break;
+        const metin = (await pencere.last().innerText()).replace(/\s+/g, ' ');
+        if (/^Hangi lotla\?/.test(metin)) { await lotSec(pencere.last()); continue; }
         if (!await varsaTikla(pencere.last().getByRole('button', { name: /başlat$|Okudum|geç$/i }).last())) break;
       }
     });

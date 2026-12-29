@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { yazmaUcuMu } from './harita-uclari.ts';
 import type { HaritaUcu } from './harita-uclari.ts';
+import { LOTLU_KOSU, lotSayilari } from './lot-akisi.ts';
+import type { LotSayisi } from './lot-akisi.ts';
 import { denenenUclar, kapsamaHesapla } from './kapsama.ts';
 import type { AdimSatiri, KosuOzeti } from './sozlesme.ts';
 
@@ -20,9 +22,16 @@ const KOD = /^[ÖZLY]\d+/;
 const YERLESIM_KODU = 'Y15';
 const dosyaAdi = (kod: string): string => kod.replace('Ö', 'O').toLowerCase();
 
-// Koşu adı türü söyler; tıklayan turlar aynı adla yazdığından hangisi olduğu senaryonun durduğu klasörden bulunur.
+// Lotlu koşu kendi adıyla sayılır: ayarın kapalı olduğu aynı turun geceleriyle karışmaz.
 export function turAdi(o: Pick<KosuOzeti, 'kosuId' | 'senaryolar'>): string {
+  return o.kosuId.startsWith(LOTLU_KOSU) ? `${ayarsizAd({ ...o, kosuId: o.kosuId.slice(LOTLU_KOSU.length) })}-lot` : ayarsizAd(o);
+}
+
+const KLASORLER = ['tiklama', 'tiklama-lot'];
+// Koşu adı türü söyler; tıklayan turlar aynı adla yazdığından hangisi olduğu senaryonun durduğu klasörden bulunur.
+function ayarsizAd(o: Pick<KosuOzeti, 'kosuId' | 'senaryolar'>): string {
   if (o.kosuId.endsWith('-zorlama-sinav')) return 'zorlama-sinavi';
+  if (o.kosuId.endsWith('-zorlama-lot')) return 'zorlama-lot';
   if (o.kosuId.includes('-zorlama-')) return 'zorlama';
   if (o.kosuId.startsWith('telefon-')) return 'telefon';
   if (o.kosuId.endsWith('-plan-esitligi')) return 'plan-esitligi';
@@ -31,7 +40,7 @@ export function turAdi(o: Pick<KosuOzeti, 'kosuId' | 'senaryolar'>): string {
   if (!o.kosuId.startsWith('tiklama-')) return 'robot';
   const kodlar = o.senaryolar.map((s) => KOD.exec(s)?.[0] ?? '');
   if (kodlar.length > 0 && kodlar.every((k) => k === YERLESIM_KODU)) return 'yerlesim';
-  return kodlar.every((k) => existsSync(new URL(`./tiklama/senaryolar/${dosyaAdi(k)}.ts`, import.meta.url))) ? 'tiklama' : 'hata-yapan-insan';
+  return kodlar.every((k) => KLASORLER.some((d) => existsSync(new URL(`./${d}/senaryolar/${dosyaAdi(k)}.ts`, import.meta.url)))) ? 'tiklama' : 'hata-yapan-insan';
 }
 
 const BILINEN = /^bilinen hata, kart (\d+)/;
@@ -54,6 +63,8 @@ export interface TurOzeti {
   senaryolar: Record<string, SenaryoSonucu> | null;
   // Ekili hata sınavı: yakalanan ve ekilen.
   sinav: [number, number] | null;
+  // Üretim lotuyla yürüyen iş ve dizi, sayılanların içinde. Yalnız lotlu turda vardır; ayardan değil kayıttan okunur.
+  lot?: { is: LotSayisi | null; dizi: LotSayisi | null };
 }
 
 export function turOzeti(o: KosuOzeti, adimlar: readonly AdimSatiri[], karar: string, bosKural: (a: AdimSatiri) => boolean = () => false): TurOzeti {
@@ -70,7 +81,9 @@ export function turOzeti(o: KosuOzeti, adimlar: readonly AdimSatiri[], karar: st
   }
   const senaryolar: Record<string, SenaryoSonucu> = {};
   for (const a of adimlar) {
-    const kod = KOD.exec(a.senaryo)?.[0];
+    const senaryoKodu = KOD.exec(a.senaryo)?.[0];
+    // Kısa turun senaryosu lotla ayrıca koşar; biri ötekinin sonucunu örtmesin.
+    const kod = senaryoKodu === undefined || !tur.endsWith('-lot') || senaryoKodu.startsWith('L') ? senaryoKodu : `${senaryoKodu}-lot`;
     const sonuc = a.sonuc === 'dustu' || a.sonuc === 'denenmedi' ? tipi(a) : 'gecti';
     if (kod !== undefined && kotuluk(sonuc) < kotuluk(senaryolar[kod] ?? 'gecti') + (senaryolar[kod] === undefined ? 1 : 0)) senaryolar[kod] = sonuc;
   }
@@ -78,9 +91,11 @@ export function turOzeti(o: KosuOzeti, adimlar: readonly AdimSatiri[], karar: st
   const ekili = adimlar.filter((a) => a.senaryo === 'sinav' && /^B\d+ /.test(a.adim) && a.sonuc !== 'denenmedi');
   const hepsi = [...satirlar.values()].sort(satirSirasi);
   const { 'ara-sira': araSira, ...sayac } = o.sayac;
+  const lot = lotSayilari(adimlar);
   return {
     s: BICIM, tur, surum: o.taban, karar, sayac: { ...sayac, araSira }, satirlar: hepsi.slice(0, SATIR_SINIRI), fazla: Math.max(0, hepsi.length - SATIR_SINIRI),
     senaryolar: Object.keys(senaryolar).length === 0 ? null : senaryolar, sinav: ekili.length === 0 ? null : [ekili.filter((a) => a.sonuc === 'gecti').length, ekili.length],
+    ...(lot === null ? {} : { lot }),
   };
 }
 

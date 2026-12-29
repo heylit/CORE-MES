@@ -41,6 +41,18 @@ describe('tur özeti', () => {
       ['robot', 'telefon', 'zorlama', 'zorlama-sinavi', 'plan-esitligi', 'tiklama']);
   });
 
+  it('lotlu tur kendi adıyla ve kendi senaryo sonuçlarıyla yazılır; ayarın kapalı olduğu turun yerine geçmez', () => {
+    const ad = (kosuId: string, senaryolar: string[] = []): string => turAdi({ kosuId, senaryolar });
+    assert.equal(ad('lot-tiklama-x-t1', ['L1', 'L2', 'Z6']), 'tiklama-lot');
+    assert.equal(ad('lot-tiklama-x-t1', ['Z20', 'Y8']), 'hata-yapan-insan-lot');
+    assert.deepEqual(['lot-2026-12-24T20-15-07-586Z-t6', '20261226-zorlama-lot'].map((x) => ad(x)), ['robot-lot', 'zorlama-lot']);
+    const adimlar: Adim[] = [['L1', 'Say', 'gecti'], ['Z6', 'Fason', 'dustu', 'x']];
+    const o = ozet('lot-tiklama-y-t1', adimlar, ['L1', 'Z6']);
+    assert.deepEqual([o.senaryolar, o.lot], [{ L1: 'gecti', 'Z6-lot': 'dustu' }, undefined]);
+    const lotlu = turOzeti(kosu('lot-tiklama-z-t1', ['L1']).ozet, [...adimlar.map((a) => satir(a)), { ...satir(['lot-akisi', 'üretim lotuyla yürüyen iş', 'gecti']), gelen: '8 / 11 iş' }], 'kaldi');
+    assert.deepEqual(lotlu.lot, { is: [8, 11], dizi: null });
+  });
+
   it('satırın türü iletiden çıkar; senaryonun sonucu en kötü adımıdır', () => {
     const o = ozet('tiklama-x-t1', [
       ['Ö1', 'Teslim', 'gecti'], ['Z1', 'Say', 'gecti'], ['Z1', 'Kalem 1 kartı', 'denenmedi', 'senaryo eskimiş: düğme yok'], ['Z1', 'Kalem 1 kartı', 'denenmedi', 'senaryo eskimiş: düğme yok'],

@@ -14,13 +14,13 @@ export default senaryo({
     const A = await a.emirAc(p, ist, 4);
     const B = await a.emirAc(p, ist, 3);
     const lotA = await a.malzemeGelsin(p.hammaddeNo, 4);
-    await a.malzemeVer(A, lotA);
+    const istasyonda = await a.malzemeVer(A, lotA);
     const [opA, opB] = [A.isler[0], B.isler[0]] as [IsEmri, IsEmri];
     const oku = async (): Promise<Record<string, number | null>> => {
       const l = await a.durumlar(p.hammaddeNo, `IST-${String(opA.ist.id)}`);
       const ham = l.filter((x) => x.statuId === null);
       return {
-        lotA: ham.filter((x) => x.partiId === lotA.partiId).reduce((n, x) => n + x.adet, 0), eksi: ham.filter((x) => x.adet < 0).reduce((n, x) => n + x.adet, 0),
+        lotA: ham.filter((x) => x.partiId === istasyonda).reduce((n, x) => n + x.adet, 0), eksi: ham.filter((x) => x.adet < 0).reduce((n, x) => n + x.adet, 0),
         ham: ham.reduce((n, x) => n + x.adet, 0), A: (await a.sayim(A, opA.id)).saglam ?? 0, B: (await a.sayim(B, opB.id)).saglam ?? 0,
       };
     };
