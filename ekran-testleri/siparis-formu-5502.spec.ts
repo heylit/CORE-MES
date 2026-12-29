@@ -50,6 +50,19 @@ test.describe('5502 sipariş formu', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
 
+  test('özetin altından satır görünmez; elle yazılan ödeme koşulu kutusunda kesilmez', async ({ page, ac }) => {
+    await boyla(page);
+    await ac(`/siparisler/${String(await taslak(page, 5))}/duzenle`);
+    await miktar(page, 3).focus();
+    const bosluk = () => page.locator('.tc-ozf-ozet').evaluate((e) => Math.round(e.closest('main')!.getBoundingClientRect().bottom - e.getBoundingClientRect().bottom));
+    await expect.poll(bosluk).toBe(0);
+    if (page.viewportSize()!.width === 360) return;
+    const metin = page.getByLabel('Ödeme koşulu metni');
+    await expect(metin).toHaveValue('30 gün vadeli');
+    const kesik = await metin.evaluate((e) => [e, e.closest('.tc-alan')!.querySelector('.tc-alan-etiket')!].filter((x) => x.scrollWidth > x.clientWidth).length);
+    expect(kesik).toBe(0);
+  });
+
   test('klavyeyle: hazır termin, kalemden kaleme Enter, Ctrl+Enter kaydeder; yazılanla gider', async ({ page, ac }) => {
     const id = await taslak(page, 1);
     await ac(`/siparisler/${String(id)}/duzenle`);
