@@ -45,9 +45,19 @@ export const tdUyarisi = (d: TdDurumu | null | undefined): string | null => {
 
 const firmaEtiketi = (s: Supplier) => `${s.name}${pasifEki(s)}${s.status === 'suspended' ? ' (askıda)' : ''}`;
 
+interface Ozellikler { acik: boolean; kapat: () => void; talep?: PurchaseRequest }
+
+// Pencere sayfada durur ve form belleği kapanınca silinmez; her açılışta form yeniden kurulur. Önceki seçim kalsa
+// sonraki kayıt o tedarikçiyi de yazar, son cevap tarihini değiştirirdi (5617).
+export function YeniRfqPenceresi(o: Ozellikler) {
+  const [acilis, acilisYaz] = useState({ no: 0, acik: o.acik });
+  if (acilis.acik !== o.acik) acilisYaz({ no: acilis.no + (o.acik ? 1 : 0), acik: o.acik });
+  return <RfqFormu key={acilis.no} {...o} />;
+}
+
 // 4442: `talep` verilince pencere o talebe tedarikçi ekler (teklif tablosunun "Tedarikçi ekle"si): talep seçimi yok, teklif istenmiş
 // firmalar listede yok, kayıttan sonra sayfa değişmez.
-export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat: () => void; talep?: PurchaseRequest }) {
+function RfqFormu({ acik, kapat, talep }: Ozellikler) {
   const form = useForm<Degerler, string>({
     ilk: { talep: talep?.id ?? '', sonTarih: addDays(todayStr(), 3), tedarikciler: [], kalemler: {} },
     dogrula: (d): Record<string, string> => ({

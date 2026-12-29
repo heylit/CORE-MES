@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -170,6 +171,48 @@ describe('Tedarikçi ekle (4442)', () => {
     await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3), { f3: ['k1'] }); });
     await vi.waitFor(() => { expect(kapat).toHaveBeenCalled(); });
     expect(git).not.toHaveBeenCalled();
+  });
+
+  // 5617: önceki seçim pencerede kalırsa ikinci kayıt ilk tedarikçinin son cevap tarihini de değiştirirdi.
+  it('kapanan pencere boş açılır: ikinci kayıt yalnız yeni tedarikçiyi yazar; vazgeçilen seçim ve uyarı da kalmaz', async () => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1, unit: 'adet' }] as PurchaseRequest['items'], rfqs: [] });
+    S.suppliers['f3'] = { id: 'f3', name: 'ORN Üç', categories: [] } as unknown as Supplier;
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    const Sayfa = () => { const [acik, acikYaz] = useState(false); return <><button type="button" onClick={() => { acikYaz(true); }}>Aç</button><YeniRfqPenceresi acik={acik} kapat={() => { acikYaz(false); }} talep={S.requests['b']} /></>; };
+    render(<QueryClientProvider client={istemci}><MemoryRouter><Sayfa /></MemoryRouter></QueryClientProvider>);
+    const yeniden = async () => { fireEvent.click(screen.getByText('Aç')); return screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' }); };
+    const kapandi = () => vi.waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    const tarih = (p: HTMLElement) => within(p).getByLabelText(/Son cevap tarihi/, { selector: 'input' }) as HTMLInputElement;
+    const bos = (p: HTMLElement) => {
+      expect(tarih(p).value).toBe(addDays(todayStr(), 3));
+      expect(within(p).queryAllByRole('button', { name: / kaldır$/ })).toEqual([]);
+      expect(ozetNotu(p)).not.toContain('Gönderilmedi');
+    };
+
+    let p = await yeniden();
+    tedarikciSec(p, 'ORN Üç');
+    fireEvent.change(tarih(p), { target: { value: addDays(todayStr(), 9) } });
+    gonder(p);
+    await kapandi();
+    expect(kaydet).toHaveBeenLastCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 9), { f3: ['k1'] });
+
+    p = await yeniden();
+    bos(p);
+    tedarikciSec(p, 'ORN İki');
+    gonder(p);
+    await kapandi();
+    expect(kaydet).toHaveBeenLastCalledWith(S.requests['b'], ['f2'], addDays(todayStr(), 3), { f2: ['k1'] });
+    expect(kaydet).toHaveBeenCalledTimes(2);
+
+    // Eksik gönderimden sonra vazgeçilen pencere de uyarısız açılır.
+    p = await yeniden();
+    gonder(p);
+    await vi.waitFor(() => { expect(ozetNotu(p)).toContain('Gönderilmedi'); });
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await kapandi();
+    bos(await yeniden());
   });
 });
 
