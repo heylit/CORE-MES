@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { TaslakAyarlari, TaslakCatismaKaynagi, TaslakCatismasi, TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { donemSecici, duzenleri, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
 import { ESKI_BEKLEYEN } from './degisiklik-defteri-kurallar.ts';
@@ -16,8 +17,10 @@ type Nesne = Record<string, unknown>;
 // 3282 1d-2: yeniden dizme komutu. Planı sunucu hesaplar ve yazar (Risk 1d-2 K1); onceki, planın hesaplandığı yerdir: dizme imzası
 // (dizImzasi), önceki komut sayısı (K4) ve ortak çalışmanın veri sürümü. İmza ya da sıra tutmuyorsa plan bayattır, uygulanmaz. Yalnız veri
 // sürümü tutmuyorsa (saha olayı, başlayan iş) plan yazılır ama güncel sayılmaz (K4a). Yalnız son dizme planı taşır.
+// gorulen (5519): planı düşen dizmenin işlerin yerine yaptığı fark; sonraki komutlar oynatılırken kişinin o an gördüğü plandan hesaplanır.
+// Fark taşıyan satırda onceki.imza, dizme imzasının özetidir (boyut).
 // kilit (3538 b): dizmenin kilidini kaydırdığı işler (kilitKaydi); plan düşünce de kalır, sonraki dizmenin imzası kaymış kilitle hesaplandı.
-export interface DizKomutu { tur: 'diz'; isler: string[]; plan: Nesne | null; onceki: { imza: string; n: number; dataVer: number }; kilit?: KilitKaydi }
+export interface DizKomutu { tur: 'diz'; isler: string[]; plan: Nesne | null; onceki: { imza: string; n: number; dataVer: number }; kilit?: KilitKaydi; gorulen?: GorulenFark }
 export type SatirKomutu = TaslakKomutu | DizKomutu;
 const nesne = (x: unknown): x is Nesne => typeof x === 'object' && x !== null && !Array.isArray(x);
 const kopya = <T>(x: T): T => structuredClone(x);
@@ -881,7 +884,8 @@ export function komutAdi(k: SatirKomutu, deger: unknown = null): string {
 // Taşıma ve plana alma hesapları motorun takvimiyle dışarıda yapılır (tasima.ts, plana-al.ts); kural saf kalsın diye verilir.
 export interface TaslakHesaplari { tasima: Parameters<typeof isTasi>[3]; planaAlma: Parameters<typeof planaAl>[3] }
 // eksen: kapasite komutunun girildiği andaki planın başlangıç günü; saatleri ona göredir (Risk 2a-1 K1).
-export interface TaslakSatiri { komut: SatirKomutu; ne: string; t: number; eksen?: string | null; bitis0?: number }
+// dizilmemis (5519): satır yazılırken son dizmenin planı görünmüyordu (geri alınmıştı ya da bayattı); oynatmada da ortak çalışmanın planından hesaplanır.
+export interface TaslakSatiri { komut: SatirKomutu; ne: string; t: number; eksen?: string | null; bitis0?: number; dizilmemis?: true }
 export const kapasiteKomutuMu = (k: SatirKomutu): boolean => KAPASITE_KOMUTLARI.has(k.tur);
 export const eksenOf = (c: unknown): string | null => imza(c).eksen ?? null;
 export const EKSEN_DEGISTI = 'Planın başlangıç günü değişti; saat ve günler başka güne düşer. Değişikliği geri alıp yeniden girin.';
@@ -916,25 +920,99 @@ export const DIZ_ESKI_VERI = 'dizmeden sonra veri değişti, plan güncel sayıl
 // Dizme yalnız hesaplandığı yerde (aynı imza, aynı sıra) uygulanır.
 // Kapasite komutu girildiği eksenden başka bir eksene oynatılmaz: göreli saat başka güne düşerdi (Risk 2a-1 K1). Ekseni yazılmamış satır
 // denetlenmez.
-export function oynat(c: unknown, l: readonly { komut: SatirKomutu; eksen?: string | null; bitis0?: number }[], kisi: KomutKisisi, h: TaslakHesaplari): { deger: unknown; hatalar: (string | null)[]; uyarilar: (string | null)[] } {
-  let deger = c;
+export function oynat(c: unknown, l: readonly { komut: SatirKomutu; eksen?: string | null; bitis0?: number; dizilmemis?: true }[], kisi: KomutKisisi, h: TaslakHesaplari): Oynatma {
+  let deger = c, gorulen: GorulenPlan | null = null;
+  let kapsanan: string[] = [];
   const tabanDataVer = dataVerOf(c);
   const eksen = eksenOf(c);
   const uyarilar: (string | null)[] = l.map(() => null);
   const hatalar = l.map((s, i) => {
     const k = s.komut;
-    const r: KomutSonucu | { deger: unknown; degisti: boolean } = kapasiteKomutuMu(k) && s.eksen !== undefined && s.eksen !== eksen ? { hata: { tur: 'cakisma' as const, ileti: EKSEN_DEGISTI } }
-      : k.tur !== 'diz' ? komutUygula(deger, k, kisi, h, s.bitis0, true)
-      // Planı düşmüş (sonraki dizmenin örttüğü) dizme yalnız kaydırdığı kilitleri yazar (3538 b); bayatlığı sorulmaz.
-      : k.plan === null ? dizKilidiniAl(deger, k)
+    const gorunen = s.dizilmemis ? gorulenOf(c) : gorulen, ortulen = s.dizilmemis ? [] : kapsanan;
+    if (k.tur === 'diz' && k.plan === null) {
+      // Planı düşmüş (sonraki dizmenin örttüğü) dizme yalnız kaydırdığı kilitleri yazar (3538 b); bayatlığı sorulmaz. Hesaplandığı yer
+      // duruyorsa sonraki komutlar onun planını görür, sonraki dizme onun kapsadığı bekleyenleri de kapsar.
+      if (k.gorulen !== undefined && k.onceki.n === i && k.onceki.imza === ozet(dizImzasi(deger, c))) {
+        gorulen = gorulenAl(gorunen ?? gorulenOf(deger), k.gorulen);
+        kapsanan = [...ortulen, ...kapsananlar(deger, k.isler)];
+      }
+      deger = dizKilidiniAl(deger, k).deger;
+      return null;
+    }
+    const r: KomutSonucu = kapasiteKomutuMu(k) && s.eksen !== undefined && s.eksen !== eksen ? { hata: { tur: 'cakisma' as const, ileti: EKSEN_DEGISTI } }
+      : k.tur !== 'diz' ? gorulendeUygula(deger, gorunen, k, kisi, h, s.bitis0, true)
       : k.onceki.n !== i || k.onceki.imza !== dizImzasi(deger, c) ? { hata: { tur: 'cakisma' as const, ileti: DIZ_BAYAT } }
-        : dizUygula(deger, k, kisi, tabanDataVer);
+        : dizUygula(bekleyensiz(deger, ortulen), k, kisi, tabanDataVer);
     if ('hata' in r) return r.hata.ileti;
     deger = r.deger;
-    if ('uyari' in r && typeof r.uyari === 'string') uyarilar[i] = r.uyari;
+    if (k.tur === 'diz') { gorulen = null; kapsanan = []; }
+    if (r.uyari !== undefined) uyarilar[i] = r.uyari;
     return null;
   });
-  return { deger, hatalar, uyarilar };
+  const son = l.findLastIndex((s) => s.komut.tur === 'diz'), sonDizme = l[son]?.komut;
+  return { deger, hatalar, uyarilar, gorulen, dizilmemis: sonDizme?.tur === 'diz' && (sonDizme.plan === null || hatalar[son] !== null) };
+}
+
+// 5519: komut kişinin gördüğü (son dizmenin) plandan hesaplanmıştır; o dizmenin planı sonradan düşünce komut dizilmemiş plandan yeniden
+// hesaplanıyor, kilidi başka saate yazılıyor ve sonraki dizme bayatlıyordu. Düşen planın yalnız işlerin yerine yaptığı fark saklanır.
+export interface GorulenPlan { ops: Nesne; fail: unknown[] }
+// ops: işin değişen alanları; plandan kalkan iş null, kalkan alan null. fail yalnız değiştiyse yazılır.
+export interface GorulenFark { ops: Record<string, Nesne | null>; fail?: unknown[] }
+export interface Oynatma { deger: unknown; hatalar: (string | null)[]; uyarilar: (string | null)[]; gorulen: GorulenPlan | null; dizilmemis: boolean }
+// dizilmemis: taslakta dizme var ama sonuncunun planı görünümde değil; bundan sonra yazılan satır bu işareti taşır.
+const ozet = (x: string): string => createHash('sha256').update(x).digest('hex');
+// Komut hesabına girmeyen, yalnız gösterilen alanlar.
+const GOSTERIM_ALANLARI = new Set(['why', 'sl', 'famHit', 'su', 'Su', 'run']);
+const gorulenOf = (deger: unknown): GorulenPlan => {
+  const p = nesne(deger) && nesne(deger.plan) ? deger.plan : {};
+  return { ops: nesne(p.ops) ? p.ops : {}, fail: Array.isArray(p.fail) ? p.fail : [] };
+};
+const esit = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+function gorulenFarki(once: GorulenPlan, sonra: GorulenPlan): GorulenFark {
+  const ops: GorulenFark['ops'] = {};
+  for (const id of new Set([...Object.keys(once.ops), ...Object.keys(sonra.ops)])) {
+    const a = once.ops[id], b = sonra.ops[id];
+    if (!nesne(b)) { if (nesne(a)) ops[id] = null; continue; }
+    const a1 = nesne(a) ? a : {};
+    const fark = Object.fromEntries([...new Set([...Object.keys(a1), ...Object.keys(b)])].filter((x) => !GOSTERIM_ALANLARI.has(x) && !esit(a1[x] ?? null, b[x] ?? null)).map((x) => [x, b[x] ?? null]));
+    if (Object.keys(fark).length > 0) ops[id] = fark;
+  }
+  return { ops, ...(esit(once.fail, sonra.fail) ? {} : { fail: sonra.fail }) };
+}
+function gorulenAl(g: GorulenPlan, f: GorulenFark): GorulenPlan {
+  const ops = { ...g.ops };
+  for (const [id, x] of Object.entries(f.ops)) {
+    if (x === null) { delete ops[id]; continue; }
+    const once = ops[id];
+    ops[id] = { ...(nesne(once) ? once : {}), ...x };
+  }
+  return { ops, fail: f.fail ?? g.fail };
+}
+// Hesap kişinin gördüğü planla yapılır, dönen değerin planı görünümünkidir.
+const gorulenle = (deger: unknown, g: GorulenPlan | null): unknown => (g === null || !nesne(deger) || !nesne(deger.plan) ? deger : { ...deger, plan: { ...deger.plan, ...g } });
+function gorulendeUygula(deger: unknown, g: GorulenPlan | null, k: TaslakKomutu, kisi: KomutKisisi, h: TaslakHesaplari, kayitliBitis?: number, oynatma = false): KomutSonucu {
+  if (g === null || !nesne(deger)) return komutUygula(deger, k, kisi, h, kayitliBitis, oynatma);
+  const r = komutUygula(gorulenle(deger, g), k, kisi, h, kayitliBitis, oynatma);
+  if ('hata' in r) return r;
+  return { ...r, deger: r.degisti ? { ...r.deger, plan: deger.plan } : deger };
+}
+const bekleyenler = (deger: unknown): unknown[] => (nesne(deger) && Array.isArray(deger.bekleyen) ? deger.bekleyen : []);
+const kapsar = (isler: readonly string[], b: unknown): boolean => isler.includes('*') || (nesne(b) && Array.isArray(b.isler) && b.isler.every((x) => isler.includes(String(x))));
+const kapsananlar = (deger: unknown, isler: readonly string[]): string[] => bekleyenler(deger).flatMap((b) => (nesne(b) && typeof b.id === 'string' && kapsar(isler, b) ? [b.id] : []));
+const bekleyensiz = (deger: unknown, idler: readonly string[]): unknown =>
+  (idler.length === 0 || !nesne(deger) ? deger : { ...deger, bekleyen: bekleyenler(deger).filter((b) => !(nesne(b) && typeof b.id === 'string' && idler.includes(b.id))) });
+
+// Yalnız son dizme planı taşır (boyut). Yeni dizmeden önceki satırlar: geçerli dizmenin planı düşer, yerine farkı kalır; bayatın farkı yazılmaz.
+export function planiDusur(c: unknown, l: readonly TaslakSatiri[], kisi: KomutKisisi, h: TaslakHesaplari): TaslakSatiri[] {
+  return l.map((s, i) => {
+    const k = s.komut;
+    if (k.tur !== 'diz' || k.plan === null) return s;
+    const o = oynat(c, l.slice(0, i), kisi, h), imzasi = dizImzasi(o.deger, c);
+    const { gorulen: _, ...sade } = k;
+    if (k.onceki.n !== i || k.onceki.imza !== imzasi) return { ...s, komut: { ...sade, plan: null } };
+    const gorulen = gorulenFarki(s.dizilmemis ? gorulenOf(c) : o.gorulen ?? gorulenOf(o.deger), gorulenOf({ plan: k.plan }));
+    return { ...s, komut: { ...sade, plan: null, onceki: { ...k.onceki, imza: ozet(imzasi) }, gorulen } };
+  });
 }
 
 // Dizme imzası: işlerin yeri ortak çalışmadan (başkasının yeniden dizmesi), kilit, yön, plan ayarı ve elle girilen kapasite görünümden
@@ -984,7 +1062,7 @@ export function dizUygula(deger: unknown, k: DizKomutu, kisi: KomutKisisi, taban
   const eski = nesne(deger.plan) ? deger.plan : null;
   if (eski === null) return { hata: { tur: 'cakisma', ileti: 'Önce plan kurulmalı.' } };
   const hepsi = k.isler.includes('*');
-  const kalan = (Array.isArray(deger.bekleyen) ? deger.bekleyen : []).filter((b) => !(hepsi || (nesne(b) && Array.isArray(b.isler) && b.isler.every((x) => k.isler.includes(String(x))))));
+  const kalan = bekleyenler(deger).filter((b) => !kapsar(k.isler, b));
   const onceki = typeof deger.dataVer === 'number' ? deger.dataVer : 0;
   const dataVer = onceki + 1;
   // Dizmeden sonra giren veri (imzaya girmeyen saha yazmaları) planda yoktur: plan güncel işaretlenmez, sayfa yeniden dizmeyi önerir.

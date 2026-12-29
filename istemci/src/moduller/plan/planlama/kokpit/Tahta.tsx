@@ -212,7 +212,7 @@ interface Hedef { satir: string; S: number; gecerli: boolean }
 const BOS_KUME: ReadonlySet<string> = new Set();
 // kayan: itilen ya da çekilen işin kayma süresi; yeni: o işin önizlemedeki yeri (iş oraya akar); geciken: yeni bitişi emrin terminini ilk kez aşan
 // işler ve emir numaraları (3531).
-interface Etki { anahtar: string; gecerli: boolean; ileti: string | null; kayan: Record<string, number>; yeni: Record<string, { S: number; C: number }>; geciken: { isler: ReadonlySet<string>; emirler: readonly { no: string; termin: number }[] } }
+interface Etki { anahtar: string; gecerli: boolean; ileti: string | null; oturan: { S: number; C: number } | null; kayan: Record<string, number>; yeni: Record<string, { S: number; C: number }>; geciken: { isler: ReadonlySet<string>; emirler: readonly { no: string; termin: number }[] } }
 
 // Tablodaki emir no: yer varsa tam, daralınca ön ek, sonra ara parçalar gider; ayırt eden parçalar kalır (KisaNo). Tam no ipucundadır.
 function EmirNo({ no }: { no: string }): ReactNode {
@@ -645,12 +645,17 @@ export function Tahta(o: TahtaOzellikleri) {
         if (etkiSon.current !== anahtar || !oz) return;
         const kayan: Record<string, number> = {}, yeni: Record<string, { S: number; C: number }> = {};
         for (const y of oz.isler) if (y.tur !== 'tasinan' && y.tezgah === y.eskiTezgah && Math.abs(y.S - y.eskiS) > 0.01) { kayan[y.isId] = y.S - y.eskiS; yeni[y.isId] = { S: y.S, C: y.C }; }
-        setEtki({ anahtar, gecerli: oz.gecerli, ileti: oz.ileti, kayan, yeni, geciken: gecikenler(oz.isler, m.isler, emir) });
+        const kendi = oz.gecerli ? oz.isler.find((y) => y.tur === 'tasinan' && y.isId === tasinanId) : undefined;
+        setEtki({ anahtar, gecerli: oz.gecerli, ileti: oz.ileti, oturan: kendi ? { S: kendi.S, C: kendi.C } : null, kayan, yeni, geciken: gecikenler(oz.isler, m.isler, emir) });
       });
     }, ETKI_BEKLE);
     return () => { clearTimeout(t); };
   }, [etkiAnahtari]);
   const etkiNe = etki && etki.anahtar === etkiAnahtari ? etki : null;
+  // Öncül, duruş ya da vardiya yüzünden iş bırakılan saate değil sonrasına oturabilir: yazılan saat sunucunun yerleştireceği saattir. Toplu
+  // kaydırmada önizleme tek işindir, orada imlecin saati kalır.
+  const oturan = tasinanId && !(coklu.size > 1 && coklu.has(tasinanId)) ? etkiNe?.oturan ?? null : null;
+  const yazilanS = hedef ? oturan?.S ?? hedef.S : 0;
 
   useEffect(() => {
     const tus = (ev: KeyboardEvent): void => {
@@ -1655,7 +1660,7 @@ export function Tahta(o: TahtaOzellikleri) {
               )}
               {tasinanIs && hedef?.satir === r.kimlik && (
                 <span className="tc-pyq-hayalet" data-gecersiz={hedef.gecerli && etkiNe?.gecerli !== false ? undefined : ''} title={etkiNe?.gecerli === false ? etkiNe.ileti ?? undefined : undefined} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, Math.max((tasinanIs.C - tasinanIs.S) * px, OKUNUR_EN)); }}>
-                  <span>{!hedef.gecerli || etkiNe?.gecerli === false ? 'buraya olmaz' : `${zaman(hedef.S).slice(6)} · ${hedef.S === tasinanIs.S ? 'yerinde' : `${hedef.S > tasinanIs.S ? '+' : '−'}${sureYaz(hedef.S - tasinanIs.S)}`}${etkiNe && Object.keys(etkiNe.kayan).length > 0 ? ` · ${String(Object.keys(etkiNe.kayan).length)} iş kayar` : ''}`}</span>
+                  <span>{!hedef.gecerli || etkiNe?.gecerli === false ? 'buraya olmaz' : `${zaman(yazilanS).slice(6)} · ${Math.abs(yazilanS - tasinanIs.S) < 0.01 ? 'yerinde' : `${yazilanS > tasinanIs.S ? '+' : '−'}${sureYaz(yazilanS - tasinanIs.S)}`}${etkiNe && Object.keys(etkiNe.kayan).length > 0 ? ` · ${String(Object.keys(etkiNe.kayan).length)} iş kayar` : ''}`}</span>
                   {!hedef.gecerli ? <small className="tc-pyq-hayalet-neden">Bu adımı yapmaz</small> : etkiNe?.gecerli === false && etkiNe.ileti ? <small className="tc-pyq-hayalet-neden">{etkiNe.ileti}</small> : null}
                 </span>
               )}
@@ -1749,7 +1754,7 @@ export function Tahta(o: TahtaOzellikleri) {
           <span role="status">{`${onayCumlesi(
             emirKuyrugu(emir.get(tasinanIs.job)?.no ?? tasinanIs.job),
             goz !== 'T' || hedef.satir === satirKimligi(tasinanIs) ? (tasinanIs.fason ? 'Fason' : tezgahKodu.get(tasinanIs.m) ?? tasinanIs.m) : tezgahKodu.get(hedef.satir) ?? hedef.satir,
-            zaman(hedef.S).slice(6), hedef.S - tasinanIs.S,
+            zaman(yazilanS).slice(6), yazilanS - tasinanIs.S,
           )}${etkiNe?.gecerli !== false ? etkiCumlesi(etkiNe, zaman, m.simdi) : ''}`}</span>
           <Dugme onClick={vazgec}>Vazgeç</Dugme>
           <Dugme tur="birincil" simge="check" disabled={etkiNe?.gecerli === false} onClick={uygula} autoFocus>Uygula</Dugme>
@@ -1766,7 +1771,7 @@ export function Tahta(o: TahtaOzellikleri) {
         const sunucu = etkiNe !== null && etkiNe.gecerli;
         const etki = sunucu ? etkiCumlesi(etkiNe, zaman, m.simdi).replace(/^ · /, '') : tahminCumlesi(tahmin);
         const neden = !hedef.gecerli ? 'Bu tezgâh adımın uygun tezgâhı değil.' : etkiNe?.gecerli === false ? etkiNe.ileti ?? 'Sunucu bu yere bırakmayı kabul etmez.' : null;
-        return createPortal(<AdimPanosu kip="surukle" m={m} e={e} x={x} zaman={zaman} sayim={o.adimSayim?.[x.id]} hedef={{ tezgah, S: hedef.S, tahmin, etki, dogrulandi: sunucu, neden }} />, document.body);
+        return createPortal(<AdimPanosu kip="surukle" m={m} e={e} x={x} zaman={zaman} sayim={o.adimSayim?.[x.id]} hedef={{ tezgah, S: yazilanS, tahmin: oturan ? { ...tahmin, yeniS: oturan.S, yeniC: oturan.C } : tahmin, etki, dogrulandi: sunucu, neden }} />, document.body);
       })()}
       {birlesOnay && birlesOnayi && (
         <>
