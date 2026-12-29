@@ -24,17 +24,17 @@ describe('hatalı lot ile uygunsuzluk birlikte', () => {
     kabul: 'A/hm1/-/serbest=9 A/hm1/10/serbest=1', sartli_kabul: 'A/hm1/-/serbest=9 A/hm1/10/sartli=1', hurda: 'A/hm1/-/serbest=9', rework: 'A/hm1/-/serbest=10', red: 'A/hm1/-/red=1 A/hm1/-/serbest=9',
   };
   type Adim = 'lotla aç' | 'emirle aç' | 'hatalı' | 'karar' | 'kapat';
-  // Hatalı lotu ayrılmadan açılan uygunsuzluk kapanınca, karardan önceyse hatalı parçayı sormaz: dönen parça kırmızıdır, yeni uygunsuzlukla çıkar.
+  // Uygunsuzluk karardan önce kapanırsa hatalı parçayı sormaz; parça kararla dönünce kapanışın kararını alır (5620).
   // Lotun ilk numarasıyla ya da işle açılan kayıt ayrılmış lotu da kapsar; kararla dönen parça ona katılır (5504).
   const donenle = (k: Karar): number => (k === 'hurda' || k === 'red' ? 9 : 10);
-  const SIRALAR: { adimlar: Adim[]; sorulan: (k: Karar) => number; sonradan?: boolean }[] = [
+  const SIRALAR: { adimlar: Adim[]; sorulan: (k: Karar) => number }[] = [
     { adimlar: ['lotla aç', 'hatalı', 'karar', 'kapat'], sorulan: donenle },
-    { adimlar: ['lotla aç', 'hatalı', 'kapat', 'karar'], sorulan: () => 9, sonradan: true },
+    { adimlar: ['lotla aç', 'hatalı', 'kapat', 'karar'], sorulan: () => 9 },
     { adimlar: ['hatalı', 'lotla aç', 'karar', 'kapat'], sorulan: donenle },
     { adimlar: ['hatalı', 'emirle aç', 'karar', 'kapat'], sorulan: donenle },
     { adimlar: ['hatalı', 'emirle aç', 'kapat', 'karar'], sorulan: () => 9 },
   ];
-  for (const { adimlar, sorulan, sonradan } of SIRALAR) {
+  for (const { adimlar, sorulan } of SIRALAR) {
     for (const k of Object.keys(SON) as Karar[]) test(`${adimlar.join(', ')}: ${k}`, async () => {
       const x = await kur({ adet: 10, statulu: true });
       await basla(x.e, x.lot.id);
@@ -48,10 +48,6 @@ describe('hatalı lot ile uygunsuzluk birlikte', () => {
       }
       assert.equal(Object.values(sonuc!.sorulan).reduce((t, m) => t + Number(m), 0), sorulan(k));
       assert.equal(sonuc!.sorulan[hLot!.lotNo], undefined, 'hatalı lotu sorulmaz');
-      if (sonradan === true && k !== 'red') {
-        assert.notEqual(await stok(x), SON[k]);
-        assert.deepEqual(Object.values((await kapat(await ac({ lot: `${x.lot.lotNo}-A`, emir: '' }))).sorulan), ['9']);
-      }
       assert.equal(await stok(x), SON[k]);
       await defterTutar(x);
     });
