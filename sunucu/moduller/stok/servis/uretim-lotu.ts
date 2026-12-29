@@ -10,6 +10,7 @@ import { besleyenIsler, bilesenIkameleri, bolunmeAilesi, emirAdimlari, emirDurum
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { payKalemleri } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec, planaSayilirMi } from '../kurallar.ts';
+import { UYGUNSUZLUK_KAPANDI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { besleyeninPartisiMi, uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
@@ -22,7 +23,7 @@ import { artanIstekleriniUzlastir } from './artan-istegi.ts';
 import { dusumDenetle } from './hareket.ts';
 import { kalemAnahtari, yerAdetleri } from '../hatali-pay-kurallar.ts';
 import { cikisDenetle, payiTamamla } from './hatali-farki.ts';
-import { adimdakiParcaPayi, duranPay, kaynakSatirlari, payAyir, payBol, payGeriKoy, payReddet, payiLotaTasi, payiYereTasi, type DonenPay } from './hatali-pay.ts';
+import { adimdakiParcaPayi, duranPay, kapanmisUygunsuzlugunuBirak, kaynakSatirlari, payAyir, payBol, payGeriKoy, payReddet, payiLotaTasi, payiYereTasi, type DonenPay } from './hatali-pay.ts';
 import { hatalisizLotOlsun } from './hatali-koruma.ts';
 import { acikHataliTeslimleriKapat, hataliyiYenidenYolla } from './kaliteye-teslim.ts';
 import { donenPayiAyir, donenPayinLotunuKilitle } from './geri-donen.ts';
@@ -887,7 +888,8 @@ export async function sayilanPayiGetir(db: Db, kisiId: number, k: { id: number; 
 async function kaynagaDon(db: Db, kisiId: number, k: RefakatPartisiHam, { kararli, sartliKabul = false, istasyonId = null }: { kararli: boolean; sartliKabul?: boolean; istasyonId?: number | null }): Promise<{ donen: DonenPay[]; uyari: string | null; katildi: boolean }> {
   const kaynak = await ustLotuKilitle(db, k.id);
   if (kaynak === null) return { donen: [], uyari: null, katildi: false };
-  const donen = await payGeriKoy(db, kisiId, k.id, kaynak, istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId));
+  const donen = await kapanmisUygunsuzlugunuBirak(db, kisiId, await payGeriKoy(db, kisiId, k.id, kaynak, istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId)),
+    { uretimEmriId: kaynak.uretimEmriId, hedef: sartliKabul ? 'sartli' : 'serbest', aciklama: `Kalite kararı · ${kaynak.lotNo}${UYGUNSUZLUK_KAPANDI}` });
   return { donen, ...await donenPayiAyir(db, kisiId, { lotNo: kaynak.lotNo, uretimEmriId: kaynak.uretimEmriId, ayrildi: k.kayitZamani, kararli, sartliKabul }, donen) };
 }
 

@@ -8,6 +8,7 @@ import { kaliteDegistir } from './hareket.ts';
 import { partiRevizyonu, siraliKilitle } from './ortak.ts';
 import { adimGirdiPayi, degismeyenParca, reworktekiParcaPayi } from './uretim.ts';
 import { lotaDevret, lotPartisiSagla } from './uretim-lotu.ts';
+import { lotlarinRedPaylari } from './uygunsuzluk-karari.ts';
 
 // 5349: hatalı parça ayrılınca girdi payı kaynak lottan -H'nin kendi partisine geçer ve orada karar bekler. Kararda ve geri almada pay önce
 // kaynağına, ayrıldığı yere ve kaliteye döner; ardından düşüm hiç ayrılmamış gibi işler, hammadde iki kez düşemez.
@@ -145,6 +146,27 @@ export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kayna
     else donen.push({ malzemeId: t.malzemeId, statuId: t.statuId, miktar: t.miktar, partiId, konumId: t.hedefKonumId, kalite: t.hedefKalite });
   }
   return donen;
+}
+
+// 5620: hatalı parça ayrılırken onu tutan uygunsuzluk, parça kararını beklerken bırakan kararla kapanmış olabilir. Kapanış yalnız lotta duranı bırakır;
+// ayrılan pay dönünce kırmızılığının nedeni kalmamıştır, kararın hâliyle bırakılır. Açık ya da bırakmayan kararla kapanmış kaydın ve başka nedenle kırmızının parçası kalır.
+// Kapanışta lotta bırakılmamış parça varsa ayrılan da onlarla kalır; yeni uygunsuzlukla sorulur.
+export async function kapanmisUygunsuzlugunuBirak(db: Db, kisiId: number, donen: readonly DonenPay[], g: { uretimEmriId: number; hedef: 'serbest' | 'sartli'; aciklama: string }): Promise<DonenPay[]> {
+  const kirmizilar = donen.filter((d) => d.kalite === 'red');
+  if (kirmizilar.length === 0) return [...donen];
+  const redler = await lotlarinRedPaylari(db, kirmizilar.map((d) => d.partiId)), sonuc: DonenPay[] = donen.filter((d) => d.kalite !== 'red');
+  for (const d of kirmizilar) {
+    const { paylar, birakan } = redler.get(d.partiId)!;
+    const kapanmis = paylar.filter((p) => p.tur === 'uygunsuzluk' && p.onceki !== 'karar_bekliyor' && p.turetilen === undefined && p.konumId === d.konumId && p.statuId === d.statuId && p.sahip !== null && birakan?.has(p.sahip) === true)
+      .reduce((t, p) => t + p.miktar, 0n);
+    const miktar = kapanmis > d.miktar ? 0n : kapanmis;
+    if (miktar > 0n) {
+      await kaliteDegistir(db, kisiId, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId, kaynak: 'red', hedef: g.hedef, miktar, uretimEmriId: g.uretimEmriId, aciklama: g.aciklama });
+      sonuc.push({ ...d, miktar, kalite: g.hedef });
+    }
+    if (miktar < d.miktar) sonuc.push({ ...d, miktar: d.miktar - miktar });
+  }
+  return sonuc;
 }
 
 // Red: parça -H'de kalır, serbest görünmez.

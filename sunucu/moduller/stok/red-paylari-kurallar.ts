@@ -18,6 +18,8 @@ export const LOT_REDDI = 'Lot reddi';
 export const LOT_REDDI_KALKTI = 'Lot reddi kalktı';
 // Hatalı ayrılan parçanın kararıyla kalkan ret; karar parçayı aynı işlemde sayar.
 export const KARARLA_KALKTI = `${LOT_REDDI_KALKTI} · hatalı parça kararı`;
+// Kararını beklerken uygunsuzluğu kapanmış parçanın bırakılması (5620); hareketin sonunda yazar.
+export const UYGUNSUZLUK_KAPANDI = ' · uygunsuzluk kapandı';
 // Kırmızı malzemeden sayılan parça kırmızı girer; kararı bekleniyorsa sayımın hareketi sonunda bunu söyler.
 export const KARARINI_BEKLER = ' · kararını bekler';
 // Kırmızı parçaya verilen şartlı kabul (5574): parça kırmızı kalır, uygunsuzluk kapanınca şartlı olur. Kararın hareketi sonunda bunu söyler.
