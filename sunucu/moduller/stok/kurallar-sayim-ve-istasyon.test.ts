@@ -444,6 +444,10 @@ describe('5578: istasyona gelen ve oradan giden parça', () => {
     assert.deepEqual(say(don(10, 20), tasi(2, 1, 6), git(2, 4, 40)), { 2: [6, 0] }, 'kabulden giden hiç gelmemişti');
   });
 
+  test('iki rafa kalkmış parçadan biri gönderilince yalnız onun yeri kapanır', () => {
+    assert.deepEqual(say(...ilkTur, tasi(1, 3, 4), tasi(1, 4, 4), git(4, 4, 40)), { 2: [6, 0], 3: [0, 4], 4: [0, 0] });
+  });
+
   test('operasyonu bilinmeyen gidiş hiçbir şeyi kapatmaz', () => {
     assert.deepEqual(say(...ilkTur, git(1, 10, null)), { 2: [10, 0] });
   });
