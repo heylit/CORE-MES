@@ -34,9 +34,10 @@ const cubuk = () => screen.getByRole('region', { name: 'Seçim ve onay' });
 const kosul = (ad: string): string[] => { const t = document.querySelector('table[aria-label="Diğer teklif koşulları"]')!; return [...[...t.querySelectorAll('tbody tr')].find((x) => x.querySelector('th,td')?.textContent === ad)!.querySelectorAll('th,td')].slice(1).map((x) => x.textContent ?? ''); };
 
 describe('kutular', () => {
-  it('fiyat teklifin para biriminde; tutar TL ve vadeli teklifte bugünkü değeriyle; termin ve vade kutuda, son alış yoksa yüzde yok', () => {
+  it('fiyat teklifin para biriminde; tutar vade düşülmeden ödenecek TL, bugünkü değeri ipucunda; termin ve vade kutuda, son alış yoksa yüzde yok', () => {
     ac(ikili({ quotes: [eur('q1', 'f1', { k1: 10 }, { payDays: 60 }), teklif('q2', 'f2', { k1: 380 })] }), 'alici', {}, KURLAR);
-    expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/^10,00 €785 ₺10 g· 60 g vade/);
+    expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/^10,00 €800 ₺10 g· 60 g vade/);
+    expect(kutu('ORN-K1', 'ORN Bir')!.querySelector('.tk-tutar')!.getAttribute('title')).toBe('Ödenecek tutar, KDV hariç; vade düşülünce 785 ₺');
     expect(kutu('ORN-K1', 'ORN İki')!.textContent).toMatch(/^380,00 ₺760 ₺10 g· peşin/);
     expect(satir('ORN-K1').textContent).toContain('alış yok');
   });
