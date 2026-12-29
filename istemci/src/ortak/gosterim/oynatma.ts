@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Seslendirici } from './ses.ts';
-import { bas, dokun, dosyaKoy, enterBas, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
+import { bas, bildirimiKapat, dokun, dosyaKoy, enterBas, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -201,7 +201,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
           });
           await sozBitsin();
           await yap(adim, false);
-          await bekle(adim.eylem === undefined ? okuma * (1 - ONCE_PAYI) : SONRA_MS);
+          await bekle(adim.eylem === undefined ? okuma * (1 - ONCE_PAYI) : SONRA_MS, () => { if (hedef.current !== null) bildirimiKapat(hedef.current); });
           await sozBitsin();
           oranYaz(1);
         }

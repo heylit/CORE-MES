@@ -121,6 +121,19 @@ it('ortada bildirimin altında kalan hedef üst yapışık şeridin hemen altın
   expect(kaydirmalar).toHaveLength(kez);
 });
 
+it('sayfa kaymıyorsa hedefin üstündeki bildirim çarpısından kapatılır; hata bildirimi kalır', () => {
+  ciz('<button id="hedef">Onayla</button><div class="tc-bildirim"><b>Kaydedildi</b><button class="tc-bildirim-kapat">x</button></div><div class="tc-bildirim tc-bildirim-hata"><b>Olmadı</b><button class="tc-bildirim-kapat">x</button></div>');
+  Element.prototype.scrollIntoView = () => undefined;
+  const kapanan: number[] = [];
+  const kutular = [...document.querySelectorAll('.tc-bildirim')];
+  kutular.forEach((k, i) => { k.querySelector('button')!.addEventListener('click', () => { kapanan.push(i); }); });
+  for (const k of [kutular[1]!, kutular[0]!]) {
+    document.elementFromPoint = () => k.querySelector('b');
+    goster(document.querySelector<HTMLElement>('#hedef')!);
+  }
+  expect(kapanan).toEqual([0]);
+});
+
 it('açılır listeden yazısıyla seçer; ekran değişikliği duyar, beklenti seçili yazıya bakar', () => {
   ciz('<label>Göz<select><option value="">Göz seçin</option><option value="31">ORN-DEP · ORN-A-01</option></select></label>');
   const gelen: string[] = [];
