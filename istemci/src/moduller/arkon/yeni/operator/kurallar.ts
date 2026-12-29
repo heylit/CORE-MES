@@ -1046,11 +1046,16 @@ export function oncekiLotKararlari(sonuc: unknown): LotKarari[] {
   const l = sonuc && typeof sonuc === 'object' ? (sonuc as { oncekiLotKararlari?: unknown }).oncekiLotKararlari : undefined;
   return Array.isArray(l) ? l.filter(lotKarariMi) : [];
 }
-// Reddedilen lotun yeniden sunulacak adedi ve o adedin planı sunucudan gelir. Paket ekrandaki retten eskiyse (yenisi yolda) null: eski adetle karar verilmez.
-export function yenidenSunumOku(pkg: { tmi?: unknown } | null | undefined, kayitli: LotKarari | null): { onceki: string; N: number; aql: unknown } | null {
-  const y = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as { yenidenSunum?: { onceki?: unknown; N?: unknown; aql?: unknown } }).yenidenSunum : undefined;
-  if (!y || kayitli?.kayit?.karar !== 'Ret' || y.onceki !== kayitli.kayit.no || typeof y.N !== 'number') return null;
-  return { onceki: kayitli.kayit.no, N: y.N, aql: y.aql };
+// Reddedilen lotun yeniden sunulacak adedi ve o adedin planı sunucudan gelir. Paket ekrandaki karardan eskiyse (yenisi yolda) null: eski adetle karar verilmez.
+// kabulden (5572): lot kabul edilmiş ama parçası stokta kırmızı kalmıştır; kalkacak, yeniden kabulle bırakılacak adet, engel açık uygunsuzluğun iletisidir.
+export interface YenidenSunum { onceki: string; N: number; aql: unknown; kabulden?: { kalkacak: number; engel: string | null } }
+export function yenidenSunumOku(pkg: { tmi?: unknown } | null | undefined, kayitli: LotKarari | null): YenidenSunum | null {
+  const y = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as { yenidenSunum?: { onceki?: unknown; N?: unknown; aql?: unknown; kabulden?: { kalkacak?: unknown; engel?: unknown } } }).yenidenSunum : undefined;
+  if (!y || !kayitli?.kayit || y.onceki !== kayitli.kayit.no || typeof y.N !== 'number') return null;
+  const temel = { onceki: kayitli.kayit.no, N: y.N, aql: y.aql };
+  if (kayitli.kayit.karar === 'Ret') return temel;
+  const k = y.kabulden;
+  return k && typeof k.kalkacak === 'number' ? { ...temel, kabulden: { kalkacak: k.kalkacak, engel: typeof k.engel === 'string' ? k.engel : null } } : null;
 }
 
 // 4718: kalite istasyonunda sayaç yoktur; adıma sağlam yazılacak adet, işin henüz sağlam ya da hatalı yazılmamış kalanıdır. Sunucunun
