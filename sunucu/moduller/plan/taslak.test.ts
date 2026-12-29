@@ -276,6 +276,35 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('TS-19 (5518): canlı plandaki sabitlemeyi çözmek plan.kilitle ister (komutta ve Uygula\'da), kendi sabitlediğini herkes çözer; ortakKilitli çözüleni göstermez', async () => {
+    const kilitli = await islemliKisi('cozen', ['plan.oku', 'plan.yaz', 'plan.kilitle']);
+    const op = (S: number, job: string) => ({ m: 'T1', S, C: S + 1, job });
+    const kayit = { plan: { dataVer: 0, ops: { 'ORN-E.10': op(9000, 'ORN-E'), 'ORN-F.10': op(9004, 'ORN-F') } }, locks: { 'ORN-E.10': { m: 'T1', S: 9000 } }, D: { ...calisma.D, siparisler: [{ id: 'ORN-E' }, { id: 'ORN-F' }] } };
+    const eskiDeger = JSON.stringify(await ortak());
+    await vt().sorgu('DELETE FROM plan_taslagi', []);
+    await vt().sorgu(`UPDATE plan_planlama_kaydi SET deger = deger || $2::jsonb WHERE anahtar = $1`, [PLANLAMA_ANAHTARI, JSON.stringify(kayit)]);
+    try {
+      const coz = { tur: 'sabitleme-coz', isId: 'ORN-E.10' };
+      assert.deepEqual((await istek<TaslakCevabi>(b, 'GET', '/plan/taslagim')).ortakKilitli, ['ORN-E.10']);
+      await istek(b, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: coz }, 409);
+      await istek(b, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: { ...coz, ortak: true } }, 403);
+      await istek(kilitli, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: coz }, 409);
+      const t = await istek<TaslakCevabi>(kilitli, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: { ...coz, ortak: true } });
+      assert.deepEqual([t.calisma?.['locks'], t.ortakKilitli, t.taslak?.satirlar.map((x) => [x.ne, x.hata])], [{}, undefined, [['ORN-E.10 sabitlemesi çözüldü', null]]]);
+      const okunan = await istek<TaslakCevabi>(kilitli, 'GET', '/plan/taslagim');
+      assert.deepEqual([okunan.calisma?.['locks'], okunan.ortakKilitli], [{}, undefined], 'komutun cevabı okumayla aynı');
+      await vt().sorgu(`DELETE FROM rol_islemi WHERE islem = 'plan.kilitle' AND rol_id = (SELECT id FROM rol WHERE kod = 'test_cozen')`, []);
+      await istek(kilitli, 'POST', '/plan/taslagim/uygula', { taslakSurumu: t.taslak!.surum }, 403);
+      assert.deepEqual(await ortak(), { ...JSON.parse(eskiDeger), ...kayit }, 'ortak çalışma değişmedi');
+      await vt().sorgu(`INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'plan.kilitle' FROM rol WHERE kod = 'test_cozen'`, []);
+      await istek(kilitli, 'POST', '/plan/taslagim/uygula', { taslakSurumu: t.taslak!.surum });
+      assert.deepEqual((await ortak() as { locks: unknown }).locks, {}, 'yetkili uygulayınca canlıdan kalkar');
+    } finally {
+      await vt().sorgu('DELETE FROM plan_taslagi', []);
+      await vt().sorgu(`UPDATE plan_planlama_kaydi SET deger = $2::jsonb WHERE anahtar = $1`, [PLANLAMA_ANAHTARI, eskiDeger]);
+    }
+  });
+
   test('TS-17 (3600): başlamış işi dizmek plan.baslamis-diz ister (plan.kilitle yetmez; komutta ve Uygula\'da); yönetici yazar, işaret görünümde, Geri al alır, ortak çalışma değişmez', async () => {
     const kilitli = await islemliKisi('kilitleyen2', ['plan.oku', 'plan.yaz', 'plan.kilitle']);
     const kayit = { plan: { dataVer: 0, ops: { 'ORN-E.10': { m: 'T1', S: 8, job: 'ORN-E' }, 'ORN-E.20': { m: 'T1', S: 12, job: 'ORN-E', act: 1 } } }, locks: {}, w: {}, D: { ...calisma.D, siparisler: [{ id: 'ORN-E' }] } };
