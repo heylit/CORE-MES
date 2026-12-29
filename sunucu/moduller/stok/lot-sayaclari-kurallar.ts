@@ -18,6 +18,7 @@ const SAYIM_BASLIKLARI = ['Üretim sayımı', 'Hurda sayımı'];
 const PROGRAM_BASLIKLARI = [
   'Fason gönderimi', 'Fason dönüşü', 'Elle verilen stoğa alındı', 'Kalite kararından sonra', 'Kalite kararı', 'Lot reddi kalktı', 'Lota bağlama', 'Numune dönüşü', 'Numune reddi', 'Numune', 'Hatalı parça kaliteye',
   'SmartES açılış devri', 'SmartES bağı koptu', 'Toplama', 'Teslim', 'İtiraz iadesi', 'İş malzemesi alındı', 'İş malzemesi', 'Bırakan geri aldı', 'Açılış sayımı', 'Önceki istasyonun sepetinden çekildi', 'Düzeltme',
+  'Fason aktarımı', 'Fason parçası ham maddeye çevrildi', 'Malzemesi yazılmamış fason işinin parçası', 'Akıştan düzeltildi', 'Devreye alma', 'Uygunsuzluk', 'İstek', 'Depo hazırladı', 'Okutarak alındı', 'Kartla alındı',
 ];
 const basliyor = (aciklama: string, baslik: string): boolean => aciklama.startsWith(baslik) && !/^\p{L}/u.test(aciklama.slice(baslik.length));
 export function aciklamaBasligi(aciklama: string | null): string {

@@ -21,8 +21,8 @@ describe('5522 lot takibi sayaçlarının kuralları', () => {
     ], ['hammadde', 'oteki', 'islenmis', 'kartsiz-sayim', 'kartsiz-sayim', 'elle', 'eksiden', 'oteki', 'oteki']);
   });
   test('tanınmayan açıklama gösterilmez: elle yazılmış ad ekrana çıkmaz', () => {
-    assert.deepEqual(['Kalite kararından sonra · L1', 'Kalite kararı · L1', 'Teslim T-12 · alınmadan', 'Teslimat Örnek Kişi', 'Örnek Firma için', null].map(aciklamaBasligi),
-      ['Kalite kararından sonra', 'Kalite kararı', 'Teslim', 'Başka açıklama', 'Başka açıklama', 'Açıklaması yok']);
+    assert.deepEqual(['Kalite kararından sonra · L1', 'Kalite kararı · L1', 'Teslim T-12 · alınmadan', 'Teslimat Örnek Kişi', 'Örnek Firma için', null, 'Akıştan düzeltildi: neden'].map(aciklamaBasligi),
+      ['Kalite kararından sonra', 'Kalite kararı', 'Teslim', 'Başka açıklama', 'Başka açıklama', 'Açıklaması yok', 'Akıştan düzeltildi']);
   });
   test('neden başına iş ve hareket; öteki onda biri geçince uyarır, numaralar yirmide kesilir', () => {
     const is = (kokId: number, ek: Partial<LotsuzIs> = {}): LotsuzIs => ({ ...HAREKET, kokId, adet: 2, ...ek });
