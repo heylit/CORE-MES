@@ -237,12 +237,26 @@ test('Kokpit 5518: "Planda göster" Tablo ve Kanban\'da da işi ekrana getirir; 
   await kokpit.locator('[data-kg-kip="gantt"]').click();
   await kapi.click();
   await pencere.getByRole('region', { name: 'Taşıdıklarınız' }).getByRole('button').first().click();
-  await expect(kokpit.locator('[data-ozet-kart]')).toBeAttached();
+  const ozet = kokpit.locator('[data-ozet-kart]');
+  await expect(ozet).toBeAttached();
   await geri.click();
+  // Dar ekranda kapalı özet başlığı pencere açıkken satırları örtmez; pencere kapanınca döner: numara tek satır, rozet ve düğme taşmaz.
+  if (bilgi.project.name === 'g768') await expect(ozet).toBeHidden();
   const canliyaAl = pencere.getByRole('button', { name: 'Canlıya al', exact: true });
   await expect(canliyaAl).toBeEnabled();
   await canliyaAl.click({ trial: true });
   await page.screenshot({ path: `/tmp/tmiv2-ekran/5518-goster-don-${bilgi.project.name}.png` });
+  if (bilgi.project.name !== 'g768') return;
+  await pencere.getByRole('button', { name: 'Kapat' }).click();
+  await kokpit.locator('[data-kg-bakis="emir"]').click();
+  await expect(ozet).toHaveAttribute('data-daralt', '');
+  await expect(ozet).toBeVisible();
+  const olcu = await ozet.locator('header').evaluate((b) => {
+    const ad = b.querySelector('b') as HTMLElement, satir = Number.parseFloat(getComputedStyle(ad).lineHeight) || Number.parseFloat(getComputedStyle(ad).fontSize) * 1.6;
+    return { adSatiri: Math.round(ad.getBoundingClientRect().height / satir), kesik: ad.scrollWidth > ad.clientWidth, tasan: [...b.children].slice(1).filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent) };
+  });
+  expect(olcu).toEqual({ adSatiri: 1, kesik: false, tasan: [] });
+  await page.screenshot({ path: '/tmp/tmiv2-ekran/5518-ozet-basligi.png' });
 });
 
 test('Kokpit 5518: satıra basınca iş tahtada seçilir ve listeye dönülür; Geçmiş ve Geri yazılan notu silmez', async ({ page, ac }) => {

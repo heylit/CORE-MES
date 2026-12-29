@@ -907,8 +907,16 @@
   .tc-pyq-govde:has(> .tc-pyq-ozet-pano) { --panel-payi: var(--b-2); }
   .tc-pyq-ayrinti.tc-pyq-ozet-pano { max-height: var(--ekran-boy-50); }
   .tc-pyq-ozet-pano[data-daralt] > :not(.tc-pyq-ozet-bas) { display: none; }
+  /* Kapalı başlıkta numara tek satırda kalır; sığmazsa yalnız o kısalır. */
+  .tc-pyq-ozet-pano[data-daralt] > .tc-pyq-ozet-bas > :not(b) { flex: none; }
+  .tc-pyq-ozet-pano[data-daralt] > .tc-pyq-ozet-bas > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Kart ile kapalı başlık üst üste gelmesin: kart durdukça özeti kartın düğmesi açar. */
   body:has(> .tc-pyq-pano[data-kip="kart"]) .tc-pyq-ozet-pano[data-daralt] { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .tc-pyq-ayrinti.tc-pyq-ozet-pano[data-daralt] { width: max-content; max-width: calc(100% - var(--b-4) * 2); }
+  /* Canlıya al penceresinin satır düğmelerini örterdi; pencere kapanınca ya da iş tahtada gösterilince geri gelir. */
+  body:has(.ypn):not(:has(.ypn-serit)) .tc-pyq-ozet-pano[data-daralt] { display: none; }
 }
 @media (min-width: 1100px) {
   .tc-pyq-ozet-ac, .tc-pyq-pano-ozet { display: none; }
