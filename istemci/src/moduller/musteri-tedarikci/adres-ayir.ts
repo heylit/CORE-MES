@@ -14,7 +14,9 @@ const ilBul = (m: string): string => { const son = sade(SON_SOZCUK.exec(m)?.[0] 
 const YER = '(?:^|\\s)(?:mah|mahalle|mahallesi|sok|sk|sokak|sokaği|cad|cd|cadde|caddesi|bulv|blv|bulvar|bulvari|osb|sanayi|sitesi|bölgesi|mevkii|köyü)';
 const YERDEN_SONRA = new RegExp(`${YER}\\.?\\s+(\\p{L}+)$`, 'u'), YER_VAR = new RegExp(`${YER}(?![\\p{L}])`, 'u');
 // E-posta imzasında adresin ardından gelir.
-const TELEFON = /(?<!\p{L})(?:tel|telefon|gsm|cep|faks|fax)[\s.:]*[+(\d][\d\s()+./-]*$/iu;
+const IMZA = /(?<!\p{L})(?:(?:tel|telefon|gsm|cep|faks|fax)[\s.:]*[+(\d][\d\s()+./-]*|(?:vergi|vkn)[^\d]{0,30}\d{10,11}|(?:(?:e-?posta|e-?mail|mail)[\s.:]*)?[^\s@]{1,80}@[^\s@]{1,80}|www\.\S+)$/iu;
+
+const EN_UZUN = 1000;
 
 export interface AyrilanAdres { adres: string; ilce: string; il: string; postaKodu: string }
 
@@ -30,8 +32,11 @@ function postaKoduYeri(m: string): number {
  * ilçe yalnız "ilçe/il" yazımında ya da posta kodu ile il arasındaki tek sözcükse alınır.
  */
 export function adresiAyir(metin: string): AyrilanAdres {
-  const tam = metin.replace(/\s+/g, ' ').trim(), telefon = TELEFON.exec(tam)?.[0] ?? '';
-  if (telefon !== '') { const a = adresiAyir(tam.slice(0, tam.length - telefon.length)); return { ...a, adres: birlestir(a.adres, telefon) }; }
+  const tam = metin.replace(/\s+/g, ' ').trim();
+  // Bu kadar uzun metin tek adres değildir; ayırmak hem yanlış hem yavaş olurdu.
+  if (tam.length > EN_UZUN) return { adres: tam, ilce: '', il: '', postaKodu: '' };
+  const imza = IMZA.exec(tam)?.[0] ?? '';
+  if (imza !== '') { const a = adresiAyir(tam.slice(0, tam.length - imza.length)); return { ...a, adres: birlestir(a.adres, imza) }; }
   const m = tam.replace(/[\s,/-]*\b(türkiye|turkey)\.?$/iu, '').replace(/[\s,/-]*TÜRKİYE\.?$/u, '').replace(/[\s,/-]+TR$/u, '').replace(SONDAKI_AYRAC, '');
   const yer = postaKoduYeri(m), postaKodu = yer < 0 ? '' : m.slice(yer, yer + 5);
   const on = yer < 0 ? m : m.slice(0, yer).replace(/(?<!\p{L})TR-$/u, '').replace(SONDAKI_AYRAC, ''), ard = yer < 0 ? '' : m.slice(yer + 5).replace(BASTAKI_AYRAC, '');
