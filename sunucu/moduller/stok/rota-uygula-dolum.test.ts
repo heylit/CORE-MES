@@ -61,6 +61,14 @@ describe('5540: takılı emirlerin dolumu dolu tabloda (gerçek PostgreSQL)', { 
     await say(katilmis.id, 9);
     await say(await kolAyir(katilmis.id, 2, 3), 3);
     await guncelle(katilmis);
+    // Emir OP 20'yi de bitirmiştir; süren OP 30 kendi 6 parçasından fazlasını, kolunkini de tüketmiştir.
+    const katilmisIleri = await kur();
+    await say(katilmisIleri.id, 9);
+    await say(await kolAyir(katilmisIleri.id, 2, 3), 3);
+    await say(katilmisIleri.id, 6);
+    await basla(katilmisIleri.id);
+    await sayimYaz(katilmisIleri.id, 7);
+    await guncelle(katilmisIleri);
     const katilmisTemiz = await kur();
     await say(katilmisTemiz.id, 9);
     await say(await kolAyir(katilmisTemiz.id, 2, 3), 3);
@@ -88,11 +96,15 @@ describe('5540: takılı emirlerin dolumu dolu tabloda (gerçek PostgreSQL)', { 
     const BOS = { 10: null, 20: null, 30: null }, DOLU = { ...BOS, 10: 'A' };
     for (const [ad, id, beklenen] of [
       ['temiz', temiz.id, BOS], ['durmuş', durmus.id, DOLU], ['ilerlemiş', ilerlemis.id, DOLU], ['sayımı azaltılmış', azaltilmis.id, DOLU], ['kollu', kollu.id, DOLU],
-      ['dağıtılmış', dagitilmis.id, DOLU], ['kolu katılmış', katilmis.id, { ...DOLU, 20: 'A' }], ['kolu katılmış temiz', katilmisTemiz.id, BOS], ['iki hâle bölünmüş', bolunmus.id, BOS], ['bitmiş', bitmis.id, BOS], ['SmartES', smartes.id, BOS],
+      ['dağıtılmış', dagitilmis.id, DOLU], ['kolu katılmış', katilmis.id, { ...DOLU, 20: 'A' }], ['kolu katılmış, sonraki adımı süren', katilmisIleri.id, { ...BOS, 20: 'A' }], ['kolu katılmış temiz', katilmisTemiz.id, BOS], ['iki hâle bölünmüş', bolunmus.id, BOS], ['bitmiş', bitmis.id, BOS], ['SmartES', smartes.id, BOS],
     ] as [string, number, Record<string, string | null>][]) assert.deepEqual(await adimRevizyonlari(id), beklenen, ad);
 
     for (const k of [temiz, durmus]) { await sonunaKadar(k.id, 9); await denkMi(k); assert.equal(await t.urunStogu(k.id), 9); }
     for (const k of [katilmis, katilmisTemiz]) { await say(k.id, 6); await sonunaKadar(k.id, 9); await denkMi(k); assert.equal(await t.urunStogu(k.id), 9); }
+    await sayimYaz(katilmisIleri.id, 1);
+    await bitir(katilmisIleri.id);
+    await denkMi(katilmisIleri);
+    assert.equal(await t.urunStogu(katilmisIleri.id), 9);
     await sonunaKadar(kol, 3);
     await say(kollu.id, 6);
     await sonunaKadar(kollu.id, 9);
