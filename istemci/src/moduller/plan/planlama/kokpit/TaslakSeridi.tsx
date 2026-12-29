@@ -36,13 +36,18 @@ export interface TaslakSeridiOzellikleri {
 }
 export function seritVarMi(o: Pick<TaslakSeridiOzellikleri, 'sira' | 'sonuc' | 'uyarilar' | 'kapali'>): boolean {
   const { sira } = o;
-  return o.kapali !== null || sira.hareketler.length > 0 || sira.bekletilen.length > 0 || sira.hesapBasi !== null || sira.hesapHatasi !== null || (sira.son !== null && (sira.son.tur !== 'tamam' || o.sonuc !== null)) || o.uyarilar.length > 0;
+  return o.kapali !== null || sira.geriAliniyor > 0 || sira.ileriAliniyor > 0 || sira.hareketler.length > 0 || sira.bekletilen.length > 0 || sira.hesapBasi !== null || sira.hesapHatasi !== null || (sira.son !== null && (sira.son.tur !== 'tamam' || o.sonuc !== null)) || o.uyarilar.length > 0;
 }
 export function TaslakSeridi({ sira, m, zaman, sonuc, yer, uyarilar, kapali, geriAl, yenidenHesapla, yenile, kapat }: TaslakSeridiOzellikleri) {
   const bekliyor = sira.hesapBasi !== null || (sira.hesapHatasi === null && (sira.hareketler.length > 0 || sira.bekletilen.length > 0));
   const sn = useGecenSaniye(bekliyor);
   const geri = geriAl !== null && <Dugme simge="back" onClick={geriAl}>Geri al</Dugme>, { son } = sira;
   if (son?.tur === 'bilinmiyor') return <Serit ton="hata" durum="bilinmiyor"><p role="alert"><Simge ad="alert" boyut="k" />{SONUC_BILINMIYOR}</p><Dugme simge="rotate" onClick={yenile}>Yeniden oku</Dugme></Serit>;
+  // Düğmesizdir: yeniden basmak bir önceki değişikliği de geri alırdı.
+  if (sira.geriAliniyor > 0 || sira.ileriAliniyor > 0) {
+    const n = sira.geriAliniyor > 0 ? sira.geriAliniyor : sira.ileriAliniyor, [tek, cok] = sira.geriAliniyor > 0 ? ['Geri alınıyor', 'geri alınıyor'] : ['Yeniden yazılıyor', 'yeniden yazılıyor'];
+    return <Serit durum="geri"><p><Simge ad="clock" boyut="k" /><span role="status">{n > 1 ? `${String(n)} değişiklik ${cok}` : tek}</span></p></Serit>;
+  }
   if (son?.tur === 'red') return (
     <Serit ton="hata" durum="red">
       <p role="alert"><Simge ad="alert" boyut="k" /><span><b>{son.tasima ? `${son.ad} eski yerine döndü.` : `${son.ad} kaldırılmadı.`}</b> {son.neden}{son.dusen > 0 ? ` Ardından yaptığınız ${String(son.dusen)} değişiklik de yazılmadı.` : ''}</span></p>

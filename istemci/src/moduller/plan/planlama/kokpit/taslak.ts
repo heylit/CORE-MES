@@ -75,7 +75,7 @@ export interface TaslakYazici {
   // Okla taşıma: son basıştan sonra tek komut; liste boşsa bekleyen düşer.
   beklet: (anahtar: string, l: readonly Hareket[], basili?: () => boolean) => void;
   bekletileniGonder: () => void;
-  sira: Pick<SiraDurumu, 'hareketler' | 'bekletilen' | 'gonderilmemis' | 'hesapBasi' | 'hesapHatasi'> & { son: SiraSonu | null };
+  sira: Pick<SiraDurumu, 'hareketler' | 'bekletilen' | 'gonderilmemis' | 'geriAliniyor' | 'ileriAliniyor' | 'hesapBasi' | 'hesapHatasi'> & { son: SiraSonu | null };
   sonKapat: () => void;
   diz: () => Promise<boolean>;
   dizIsler: (isler: readonly string[]) => Promise<boolean>;
@@ -144,7 +144,7 @@ export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u
   useEffect(() => { if (yazabilir) void s.sira.yenile(); }, [yazabilir, s]);
   return useMemo(() => ({
     ...s.isler, cevap: d.cevap, hata: d.hata, mesgul: d.yaziliyor || d.hesapBasi !== null || d.bekletilen.length > 0, diziliyor: d.hesapBasi !== null, ileriAdim: d.ileriAdim,
-    sira: { hareketler: d.hareketler, bekletilen: d.bekletilen, gonderilmemis: d.gonderilmemis, hesapBasi: d.hesapBasi, hesapHatasi: d.hesapHatasi, son: d.son },
+    sira: { hareketler: d.hareketler, bekletilen: d.bekletilen, gonderilmemis: d.gonderilmemis, geriAliniyor: d.geriAliniyor, ileriAliniyor: d.ileriAliniyor, hesapBasi: d.hesapBasi, hesapHatasi: d.hesapHatasi, son: d.son },
   }), [s, d]);
 }
 

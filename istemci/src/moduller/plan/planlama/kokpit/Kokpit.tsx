@@ -514,7 +514,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // --- geri ---
   // Geri taslağın son değişikliğini (ve ardından gelen dizmeyi) alır; plan yeniden dizilir. İleri (3365) geri alınanı taslağa yeniden yazar.
   // Sıraya girer: yazılmamış taşıma varsa o düşer, hesap sürerken de basılır.
-  const adim = tOzet.n + (taslak?.sira.gonderilmemis ?? 0), ileriAdim = taslak?.ileriAdim ?? 0;
+  const adim = Math.max(0, tOzet.n + (taslak?.sira.gonderilmemis ?? 0) - (taslak?.sira.geriAliniyor ?? 0)), ileriAdim = taslak?.ileriAdim ?? 0;
   const geri = useCallback((): boolean => {
     if (!taslak || diziliyor || salt || adim === 0) return false;
     void taslak.geriAl();

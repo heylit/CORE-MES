@@ -28,7 +28,7 @@ describe('taşımanın sonucu iki modelden okunur', () => {
 
 describe('şerit', () => {
   const m = model([is('A.10', 14), is('B.10', 11)]);
-  const bos: TaslakSeridiOzellikleri['sira'] = { hareketler: [], bekletilen: [], gonderilmemis: 0, hesapBasi: null, hesapHatasi: null, son: null };
+  const bos: TaslakSeridiOzellikleri['sira'] = { hareketler: [], bekletilen: [], gonderilmemis: 0, geriAliniyor: 0, ileriAliniyor: 0, hesapBasi: null, hesapHatasi: null, son: null };
   const oz = (ek: Partial<TaslakSeridiOzellikleri> & { s?: Partial<TaslakSeridiOzellikleri['sira']> } = {}): TaslakSeridiOzellikleri => {
     const { s, ...kalan } = ek;
     return { sira: { ...bos, ...s }, m, zaman: (t) => `S${String(t)}`, sonuc: null, yer: null, uyarilar: [], kapali: null, geriAl: vi.fn(), yenidenHesapla: vi.fn(), yenile: vi.fn(), kapat: vi.fn(), ...kalan };
@@ -42,6 +42,12 @@ describe('şerit', () => {
     act(() => { vi.advanceTimersByTime(4000); }); expect(yazi()).toContain('4 sn');
     act(() => { vi.advanceTimersByTime(12_000); }); expect(yazi()).toContain('Hesap uzun sürüyor. Taşımanız taslakta kayıtlı.');
     fireEvent.click(screen.getByRole('button', { name: 'Geri al' })); expect(o.geriAl).toHaveBeenCalledTimes(1);
+  });
+  it('Geri al ve İleri cevabı beklenirken yazar, düğme yoktur', () => {
+    const { rerender } = render(<TaslakSeridi {...oz({ s: { geriAliniyor: 1 } })} />);
+    expect(seritVarMi(oz({ s: { geriAliniyor: 1 } }))).toBe(true); expect(yazi()).toBe('Geri alınıyor'); expect(screen.queryByRole('button')).toBeNull();
+    rerender(<TaslakSeridi {...oz({ s: { geriAliniyor: 2 } })} />); expect(yazi()).toBe('2 değişiklik geri alınıyor');
+    rerender(<TaslakSeridi {...oz({ s: { ileriAliniyor: 1 } })} />); expect(yazi()).toBe('Yeniden yazılıyor');
   });
   it('birden çok taşıma sayıyla yazılır', () => { render(<TaslakSeridi {...oz({ s: { hareketler: [h('A.10')], bekletilen: [h('B.10')] } })} />); expect(yazi()).toContain('2 taşıma: Saatler'); });
   it('sonuç: yeri ve saati, tutmayan yerin nedeni, geç kalan', () => {

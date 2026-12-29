@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { TUM_PLAN_NOTU } from './iyimser.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../../../ortak/rota/kaydedilmemis-is.ts';
 import { api, ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { PLANLAMA_ISLEMI } from '../../planlama-menusu.ts';
 import { ACILIS_OLCEGI, BOS_SECIM, type PlanlamaEkranOzellikleri, type PlanlamaSecimi } from '../gorunumler.ts';
@@ -1777,9 +1778,12 @@ describe('Kokpit', () => {
     surukle('3.10', 600);
     expect(is('3.10').style.getPropertyValue('--x')).not.toBe(x1);
     expect(serit()?.textContent).toContain('2 taşıma: Saatler hesaplanıyor');
+    // Yazılmamış taşıma varken sayfadan ayrılınca sorulur.
+    expect(kirliAdlar()).toContain('Taşınan işler');
     await waitFor(() => { expect(komutlar()).toHaveLength(1); });
     reddet();
     await waitFor(() => { expect(serit()?.dataset['tasima']).toBe('red'); });
+    expect(kirliAdlar()).not.toContain('Taşınan işler');
     expect(serit()?.textContent).toMatch(/eski yerine döndü\. Makine uygun değil\. Ardından yaptığınız 1 değişiklik de yazılmadı\./);
     expect(is('3.10').style.getPropertyValue('--x')).toBe(x0);
     expect(komutlar()).toHaveLength(1);

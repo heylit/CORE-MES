@@ -155,6 +155,23 @@ test('Kokpit 5518 hemen: sırada bekleyen taşıma Geri al ile düşer, yenileyi
   expect(s.satirlar.filter((x) => x.komut.tur !== 'diz').map((x) => x.komut['isId'])).toEqual(['D.a1']);
 });
 
+test('Kokpit 5518 hemen: Geri al cevabı gecikirken şerit "Geri alınıyor" yazar, düğmesi yoktur ve sayı düşer; cevap gelince iş eski yerinde', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', '360: tahta yok');
+  const s = await sunucu(page, true), { kokpit, tahta } = await ac5518(page, ac), serit = page.locator('[data-tasima]'), kapi = acKapi();
+  await onune(page, tahta, 'D.a1', 'B.a1');
+  await expect(serit).toHaveAttribute('data-tasima', 'sonuc');
+  s.geriKancasi = () => kapi.bekle;
+  await serit.getByRole('button', { name: 'Geri al' }).click();
+  await expect(serit).toHaveText('Geri alınıyor');
+  await expect(serit.getByRole('button')).toHaveCount(0);
+  await expect(kokpit.locator('.tc-pyq-geri-dugme')).toHaveCount(0);
+  await resim(page, 'geri', bilgi.project.name);
+  kapi.ac();
+  await expect(serit).toHaveCount(0);
+  expect(await sirasi(tahta, 'M1')).toEqual(['A.a1', 'B.a1', 'C.a1']);
+  expect(s.satirlar).toEqual([]);
+});
+
 test('Kokpit 5518 hemen: kanbanda art arda ok tek komut ve tek Geri al, odak kartta kalır; telefonda tabloda ↑ ↓ aynıdır', async ({ page, ac }, bilgi) => {
   const s = await sunucu(page, true), telefon = bilgi.project.name === 'g360', serit = page.locator('[data-tasima]');
   await page.clock.setSystemTime(new Date('2026-10-19T10:00:00+03:00'));

@@ -19,7 +19,7 @@ export function sahteTaslak(dataVer: number, ozet: Record<string, unknown> = { w
     tasi: vi.fn((h: Hareket) => { yazilan.push(h.komut); return Promise.resolve(true); }),
     // Okla bekletme sahtede beklemez: son basışın komutu hemen yazılmış sayılır.
     beklet: vi.fn((_: string, l: readonly Hareket[]) => { yazilan.push(...l.map((h) => h.komut)); }), bekletileniGonder: vi.fn(), sonKapat: vi.fn(),
-    sira: { hareketler: [], bekletilen: [], gonderilmemis: 0, hesapBasi: null, hesapHatasi: null, son: null },
+    sira: { hareketler: [], bekletilen: [], gonderilmemis: 0, geriAliniyor: 0, ileriAliniyor: 0, hesapBasi: null, hesapHatasi: null, son: null },
   };
   return { t, yazilan };
 }

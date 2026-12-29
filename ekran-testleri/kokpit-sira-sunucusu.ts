@@ -54,7 +54,7 @@ type Kanca<T> = ((x: T, r: Route) => Promise<boolean> | boolean) | null;
 export async function sunucu(page: Page, dizmeli = false) {
   const s = {
     surum: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null; uyari?: string }[], komutlar: [] as Komut[], onizleme: 0, hesap: 0,
-    komutKancasi: null as Kanca<Komut>, hesapKancasi: null as Kanca<number>, termin: {} as Record<string, string>,
+    komutKancasi: null as Kanca<Komut>, hesapKancasi: null as Kanca<number>, geriKancasi: null as (() => Promise<void>) | null, termin: {} as Record<string, string>,
     // Hesabın bir işi istenen yere koyamadığı hâl: işin dizilince aldığı başlangıç.
     kayan: {} as Record<string, number>,
   };
@@ -74,7 +74,7 @@ export async function sunucu(page: Page, dizmeli = false) {
   });
   await page.route('**/api/plan/taslagim', (r) => json(r, cevap()));
   await page.route('**/api/plan/taslagim/komut', async (r) => { const k = (r.request().postDataJSON() as { komut: Komut }).komut; s.komutlar.push(k); if (await s.komutKancasi?.(k, r)) return; yaz(k, `${k.tur} ${String(k['isId'] ?? '')}`); return json(r, cevap()); });
-  await page.route('**/api/plan/taslagim/geri-al', (r) => { if (!dizmeli) while (s.satirlar.at(-1)?.komut.tur === 'diz') s.satirlar.pop(); s.satirlar.pop(); s.surum += 1; return json(r, cevap()); });
+  await page.route('**/api/plan/taslagim/geri-al', async (r) => { await s.geriKancasi?.(); if (!dizmeli) while (s.satirlar.at(-1)?.komut.tur === 'diz') s.satirlar.pop(); s.satirlar.pop(); s.surum += 1; return json(r, cevap()); });
   await page.route('**/api/plan/taslagim/diz', (r) => { yaz({ tur: 'diz', isler: ['*'] }, 'Plan yeniden dizildi'); return json(r, cevap()); });
   await page.route('**/api/plan/taslagim/degerlendirme', async (r) => { s.hesap += 1; if (await s.hesapKancasi?.(s.hesap, r)) return; await json(r, { is: DEGER }); });
   await page.route(`**/api/plan/planlama-degerlendirmesi/${DEGER}`, (r) => json(r, { durum: 'bitti', cevap: { calismaSurumu: 1, dataVer: 3, baslangic: '2026-10-19', simdi: 10, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: plan(tam().ops) } } }));

@@ -164,6 +164,38 @@ describe('YazmaSirasi (5518 hemen taşıma)', () => {
     expect(k.d()).toMatchObject({ hesapHatasi: null, hareketler: [], son: { tur: 'tamam' } });
   });
 
+  it('dizmenin cevabı kaybolup dizme yazılmışsa yeniden hesaplanmaz', async () => {
+    void k.git(tasi('A', 5)); await tik();
+    k.s.dizHatasi = new AgHatasi(null); k.s.satirlar.push({ komut: { tur: 'diz' } }); k.s.surum++;
+    await k.hesapBitir();
+    expect(k.d().son).toMatchObject({ tur: 'tamam' });
+    expect(k.olay.filter((x) => x.startsWith('hesap'))).toHaveLength(1); expect(k.hesaplar).toHaveLength(0);
+  });
+
+  it('yazma sürerken dışarıdan istenen okuma yazmanın cevabını ezmez', async () => {
+    const oku = k.sira.yenile();
+    const p = k.git(tasi('A', 5));
+    await oku; await tik(); await k.hesapBitir(); await p;
+    expect(k.d().cevap?.taslak?.satirlar).toHaveLength(2);
+    let coz: (() => void) | null = null;
+    const eski = k.d().cevap!, u = (k.sira as unknown as { u: SiraUcu }).u;
+    u.oku = () => new Promise((t) => { coz = () => { t(eski); }; });
+    const gec = k.sira.yenile();
+    void k.git(tasi('B', 6)); await Promise.resolve();
+    coz!(); await gec; await tik();
+    expect(k.d().cevap?.taslak?.satirlar.map((x) => (x.komut as { isId?: string }).isId)).toContain('B');
+  });
+
+  it('Geri al ve İleri, cevabı gelene kadar sayılır', async () => {
+    void k.git(tasi('A', 5)); await tik(); await k.hesapBitir();
+    void k.sira.geriAl();
+    expect(k.d()).toMatchObject({ geriAliniyor: 1, ileriAliniyor: 0 });
+    await tik(); expect(k.d().geriAliniyor).toBe(0);
+    void k.sira.ileriAl();
+    expect(k.d()).toMatchObject({ geriAliniyor: 0, ileriAliniyor: 1 });
+    await tik(); expect(k.d().ileriAliniyor).toBe(0);
+  });
+
   it('dizme isteyen, hesap düşünce başarısız cevabı alır', async () => {
     void k.git(tasi('A', 5)); await tik(); await k.hesapBitir(hata(503, 'x'));
     const y = k.sira.diz(); await tik(); await k.hesapBitir(hata(503, 'x'));

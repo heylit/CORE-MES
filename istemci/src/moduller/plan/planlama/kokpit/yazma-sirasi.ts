@@ -40,6 +40,9 @@ export interface SiraDurumu {
   hesapHatasi: string | null;
   // Taslağa daha yazılmamış değişiklik sayısı (okla bekletilen dahil).
   gonderilmemis: number;
+  // Cevabı beklenen Geri al ve İleri sayısı: iş o ana kadar eski yerinde çizilidir, kişi bastığını şeritten görür.
+  geriAliniyor: number;
+  ileriAliniyor: number;
   // Saati daha hesaplanmamış taşımalar, yazılış sırasıyla.
   hareketler: readonly Hareket[];
   // Okla taşıma: son basıştan sonra tek komut olarak gidecek (birlikte seçili işlerde iş başına bir komut).
@@ -107,6 +110,7 @@ export class YazmaSirasi {
     return {
       cevap: this.cevap, hata: this.okumaHatasi, yaziliyor: this.yaziliyor || this.kuyruk.length > 0,
       hesapBasi: this.hesapBasi, hesapHatasi: this.hesapHatasi, gonderilmemis: kuyrukta.filter((x) => x.tur === 'komut').length + (this.bekletilen?.l.length ?? 0),
+      geriAliniyor: kuyrukta.filter((x) => x.tur === 'geri').length, ileriAliniyor: kuyrukta.filter((x) => x.tur === 'ileri' || (x.tur === 'komut' && x.ileriden === true)).length,
       hareketler: [...this.bekleyenler, ...kuyrukta.flatMap((x) => (x.tur === 'komut' && x.hareket !== null ? [x.hareket] : []))],
       bekletilen: this.bekletilen?.l ?? [], son: this.son, ileriAdim: this.ileriSayisi(),
     };
