@@ -137,6 +137,7 @@ const ZODSUZ = [
   'tezgah-katalogu',
   'toplu',
   'uretim-hedefi',
+  'urun-kapasitesi',
   'uygulama',
   'uygunluk-belgesi',
   'vardiya-donemi',
