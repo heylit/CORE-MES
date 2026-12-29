@@ -2057,10 +2057,11 @@ async function kaleminCikislari(db: Db, kalemId: number): Promise<{ hareketler: 
 // Depo çıkışının geri alınması (teslim geri almanın yerine): ürün hareketleri ters çevrilir, fason parçası Yolda'ya döner (gidiş kaydı
 // emirde kalır; yeniden çıkışta fasona geçer). Kalem yeniden depoda bekler.
 export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: number): Promise<DepoCikisCevabi> {
-  // 5495: çıkan lotun emirleri de satış satırından ve kalemden önce kilitlenir; gönderim önce bütün emirleri alır.
+  await urunEmriniKilitle(db, kalemId);
+  // 5495: çıkan lotun emirleri de satış satırından ve kalemden önce kilitlenir. Ürünün emri onlardan önce alınır: lotun kilidi aynı emri
+  // paylaşımlı alır, sonradan tek başına istenirse eşzamanlı iki geri alma birbirini bekler.
   const once = (await kaleminCikislari(db, kalemId))?.hareketler ?? [];
   await geriDonenLotuKilitle(db, once);
-  await urunEmriniKilitle(db, kalemId);
   await kalemlerinSatirlariniKilitle(db, [kalemId]);
   const k = await depoCikisiniGeriAl(db, kalemId);
   // Soru 186 a, 4720: fatura kaleme (firma aldıysa) ya da işine bağlıdır. Kalem kilitliyken, stoktan önce bakılır: aynı anda kesilen fatura görülür.
