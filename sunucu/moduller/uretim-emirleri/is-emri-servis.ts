@@ -4008,18 +4008,36 @@ async function parcasiKalmadi(db: Db, emirId: number, hepsi: readonly IsEmriSati
   return kayip > 0 && kayip >= (await adimaGiren(db, emirId, hepsi, adim, undefined, okunan?.giren) ?? kayip);
 }
 // 5166: hatalı parçanın kolunda işlenecek parça kalmadıysa bekleyen adımları kalkar; kol, hurda kararındaki gibi parçasız kapanır, üst iş onu
-// beklemez ve boş tekrar adımı için malzeme istenmez. Kola katılacak başka kol varsa adımlar onun parçası için kalır.
-export async function parcasizKoluKes(db: Db, emirId: number, adimId: number): Promise<void> {
-  if ((await hataliKolKararlari(db, [emirId])).length === 0) return;
+// beklemez ve boş tekrar adımı için malzeme istenmez. Kola katılacak başka kol varsa adımlar onun parçası için kalır. Adım verilmezse biten son
+// adıma bakılır (5602: kalite kararından ve kolun içine sağlamsız katılan partiden sonra). Kendi parçası olan iş kapanmaz, durur (4 a).
+export async function parcasizKoluKes(db: Db, emirId: number, adimId?: number): Promise<boolean> {
+  if ((await hataliKolKararlari(db, [emirId])).length === 0) return false;
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
-  const adim = hepsi.find((i) => i.id === adimId);
+  const adim = adimId === undefined ? hepsi.filter((i) => i.durum === 'tamam').sort((x, y) => y.sira - x.sira)[0] : hepsi.find((i) => i.id === adimId);
   const kalan = hepsi.filter((i) => i.durum !== 'tamam');
-  if (adim === undefined || kalan.length === 0 || kalan.some((i) => i.durum !== 'bekliyor') || !(await parcasiKalmadi(db, emirId, hepsi, adim))) return;
-  if ((await birlesecekKollar(db, emirId)).length > 0 || (await besleyenOplar(db, emirId)).some((op) => kalan.some((i) => i.opNo === op))) return;
+  if (adim === undefined || kalan.length === 0 || kalan.some((i) => i.durum !== 'bekliyor') || !(await parcasiKalmadi(db, emirId, hepsi, adim))) return false;
+  if ((await birlesecekKollar(db, emirId)).length > 0 || (await besleyenOplar(db, emirId)).some((op) => kalan.some((i) => i.opNo === op))) return false;
+  if (adimId === undefined) {
+    // Kalite kararı fason siparişi yüzünden reddedilmez: siparişli adımı olan kol, sipariş kapatılana kadar bugünkü gibi açık kalır.
+    if ((await acikFasonSiparisleri(db, kalan.filter(fasonMu).map((i) => i.id))).size > 0) return false;
+    await yapilmayacakAdimlariKapat(db, kalan);
+    return true;
+  }
   // İkinci hatalının tekrar adımı kaydının bağlı olduğu adımdır, silinemez: işleyecek parçası olmadığı için sayımsız biter.
   const kayitli = new Set((await s.tekrarlarinAsillari(db, kalan.map((i) => i.id))).map((a) => a.isEmriId));
   const an = kayitli.size === 0 ? '' : await s.anAl(db);
   for (const i of kalan) { if (kayitli.has(i.id)) await s.bosAdimiBitir(db, i.id, an); else await bekleyeniSil(db, i.id); }
+  return true;
+}
+// Kolun içine sağlamsız katılan parti kolun beklediği son parçaysa kol da kapanır; üst zinciri komut kilitlemiştir (ustuOnceKilitle).
+async function parcasizUstuKapat(db: Db, emirId: number, kisiId: number): Promise<void> {
+  if (!(await parcasizKoluKes(db, emirId))) return;
+  const e = await s.ustEmirBul(db, emirId);
+  if (e === null || (await kolSonuysaKatil(db, e, kisiId))) return;
+  const saglamAdet = [...await s.isEmirleriGetir(db, [emirId])].sort((x, y) => y.sira - x.sira)[0]?.saglamAdet ?? 0;
+  await s.fasonlaBitir(db, emirId, saglamAdet, await s.anAl(db));
+  await emirBittiBildir(db, { uretimEmriId: emirId, saglamAdet, kisiId });
+  await ustKaydiKapat(db, emirId);
 }
 const acikKolBirlesmeleri = async (db: Db, emirId: number): Promise<number[]> => (await birlesecekKollar(db, emirId)).map((p) => p.birlesmeOpNo);
 
@@ -4082,6 +4100,7 @@ export async function kolSonuysaKatil(db: Db, e: Pick<UstEmirSatiri, 'id' | 'ust
   await s.adetEkle(db, e.ustEmirId, e.parcaEmirId === null ? e.adet : 0);
   await s.kolKatildi(db, e.id, e.ustEmirId);
   await emirBirlestiBildir(db, { uretimEmriId: e.id, hedefEmirId: e.ustEmirId, kisiId });
+  await parcasizUstuKapat(db, e.ustEmirId, kisiId);
   return true;
 }
 
