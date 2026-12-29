@@ -132,7 +132,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
         <i>{i + 1}</i>
         <span className="tk-tg-ad"><b>{it.name}</b><small>{[`${numIn(it.qty)} ${it.unit}`, alis ? `son alış ${money(alis.unitTRY)} (${fmtDate(alis.date)})` : null, kiyassiz === null ? null : `karşılaştırılamaz: ${kiyassiz}`].filter((z) => z !== null).join(' · ')}</small>{uyari !== null && <small data-uyari="">{uyari}</small>}</span>
         {satirKutusu(it.id, it.name, 'fiyat', 'Birim fiyat', { placeholder: '0,00', autoFocus: it.id === ilkKalem && kilit === null })}
-        <span className="tk-tg-tutar"><b>{tutar === undefined ? '–' : money(tutar, m.currency)}</b>{f && <span className="tc-of-fark" data-yon={yonu(f.pct)} title="Son alışa göre"><b>{yuzde(f.pct)}</b></span>}</span>
+        <span className="tk-tg-tutar"><b>{tutar === undefined ? '–' : money(tutar, m.currency)}</b>{f && <span className="tc-ozf-fark" data-yon={yonu(f.pct)} title="Son alışa göre"><b>{yuzde(f.pct)}</b></span>}</span>
         <button type="button" className="tk-tg-ac" aria-expanded={acik} aria-label={`${it.name}: ${kosullu ? 'kendi koşulu' : 'genel koşul'}`} data-dolu={kosullu ? '' : undefined} onClick={() => { kendiYaz({ ...kendi, [it.id]: !acik }); acilanYaz(acik ? null : it.id); }}><span>{kosullu ? <>Kendi<span className="tk-tg-uzun"> koşulu</span></> : <><span className="tk-tg-uzun">Genel </span>koşul</>}</span><Simge ad="chev-down" boyut="k" /></button>
         {acik && <div className="tk-tg-kendi">
           {satirKutusu(it.id, it.name, 'lead', 'Termin (gün)', { ...genelGun(m.leadDays), autoFocus: acilan === it.id })}
@@ -167,7 +167,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
           <ol className="tk-tg-kalemler" data-git="fiyat">{r.items.map(kalemSatiri)}</ol>
         </FormKarti>}
         <FormKarti simge="calendar" baslik={fiyatli ? 'Genel koşullar' : 'Koşullar'} not={`${fiyatli ? 'Kendi koşulu olmayan kalemler için. ' : ''}Termin teklif tarihinden sayılır.`}
-          eylem={son ? <button type="button" className="tc-of-doldur" disabled={suruyor} onClick={sonuAl}><Simge ad="clock" boyut="k" /><span>Son teklifteki koşullar<small>{[fmtDate(son.date), son.leadDays === null ? 'termin yok' : `${String(son.leadDays)} gün termin`, son.payDays ? `${String(son.payDays)} gün vade` : 'peşin'].join(' · ')}</small></span></button> : undefined}>
+          eylem={son ? <button type="button" className="tc-ozf-doldur" disabled={suruyor} onClick={sonuAl}><Simge ad="clock" boyut="k" /><span>Son teklifteki koşullar<small>{[fmtDate(son.date), son.leadDays === null ? 'termin yok' : `${String(son.leadDays)} gün termin`, son.payDays ? `${String(son.payDays)} gün vade` : 'peşin'].join(' · ')}</small></span></button> : undefined}>
           <div className="tk-tg-kosullar">
             <div data-git="termin" data-sutun-sonrasi=""><HizliGirdi etiket="Termin" birim="gün" deger={m.leadDays} okunur={suruyor} hazir={TERMINLER} hata={bozuk('leadDays') ? 'Sayı yazın.' : undefined} {...kendiNotu(kendiKosulundaKalan(c, 'lead'), 'termininde')} yaz={(leadDays) => { degis({ leadDays }); }} /></div>
             <div data-git="vade"><HizliGirdi etiket="Vade" birim="gün" deger={m.payDays} okunur={suruyor} hazir={VADELER} hata={bozuk('payDays') ? 'Sayı yazın.' : undefined} {...kendiNotu(kendiKosulundaKalan(c, 'pay'), 'vadesinde')} yaz={(payDays) => { degis({ payDays }); }} /></div>

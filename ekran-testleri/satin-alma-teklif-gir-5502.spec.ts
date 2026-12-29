@@ -9,7 +9,7 @@ const FIRMA = 'ORN Rulman Ltd.', CUBUK = 'ORN 1.2379 Ø40 çubuk';
 const pencere = (page: Page) => page.getByRole('dialog', { name: /^Teklif gir/ });
 const fiyatlar = (page: Page) => pencere(page).getByRole('textbox', { name: /: birim fiyat$/ });
 const kaydet = (page: Page) => pencere(page).getByRole('button', { name: /^Kaydet/ });
-const alanlar = (page: Page) => pencere(page).locator('.tc-of-ana');
+const alanlar = (page: Page) => pencere(page).locator('.tc-ozf-ana');
 // Kutusuna ya da ekrana sığmayan yazı: pencere kendi içinde kırptığı için belge ölçüsü bunu göstermez.
 const kesilenler = (page: Page) => pencere(page).evaluate((p) => [...p.querySelectorAll<HTMLElement>('input, select, button, b, small, span, h2, h3')].filter((e) => {
   const k = e.getBoundingClientRect();
