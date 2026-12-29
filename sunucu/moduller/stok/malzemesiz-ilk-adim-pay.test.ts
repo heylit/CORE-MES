@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { malzemesizIlkAdimOrtami, ROTALAR, type Is } from './malzemesiz-ilk-adim-ortak.test.ts';
+import { malzemesizIlkAdimOrtami, ONCULLU, ROTALAR, type Is } from './malzemesiz-ilk-adim-ortak.test.ts';
 import { elleVerilenleriOku } from './servis/uretim-hazirligi.ts';
 
 // Elle verilen malzemenin payı: önünde malzemesiz operasyon olan iş, eşiyle aynı payları geçirir ve aynı miktarı geri verdirir.
@@ -18,7 +18,7 @@ describe('stok: önünde malzemesiz operasyon olan işte elle verilenin payı (g
   const bekleyen = async (id: number): Promise<number> =>
     (await t.o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [id]))!.n;
 
-  for (const rota of ROTALAR) {
+  for (const rota of [...ROTALAR, ONCULLU]) {
     const giren = rota.adimlar.find((a) => a.ham !== undefined)!.op, ilk = oplar(rota)[0]!, sonda = giren === 30;
     const ac = async (es: boolean, elle: string | undefined, stok = '45'): Promise<{ x: Is; h: number | null }> => {
       const x = await t.isAc(rota, stok, es);

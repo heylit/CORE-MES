@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { malzemesizIlkAdimOrtami, ROTALAR, type Is, type Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
+import { malzemesizIlkAdimOrtami, ONCULLU, ROTALAR, type Is, type Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 
 describe('stok: önünde malzemesiz operasyon olan işte ham malzeme bir kez düşer (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
   const t = malzemesizIlkAdimOrtami('stok_malzemesiz_ilk_adim');
@@ -24,7 +24,7 @@ describe('stok: önünde malzemesiz operasyon olan işte ham malzeme bir kez dü
       await eslesir(rota, '100', oplar(rota).map((op) => (y: Is) => sayAdim(y, op, [op <= m ? 8 : 7], op < m ? 0 : op === m ? 1 : 0)));
     }));
   }
-  for (const rota of ROTALAR) test(`${rota.ad}: stok yetmezse tablo durur, terminal eksiği bir kat yazar`, async () => {
+  for (const rota of [...ROTALAR, ONCULLU]) test(`${rota.ad}: stok yetmezse tablo durur, terminal eksiği bir kat yazar`, async () => {
     const m = malzemeliOp(rota);
     const x = await t.isAc(rota, '40', false);
     for (const op of oplar(rota).filter((p) => p < m)) await sayAdim(x, op, [9]);
@@ -42,8 +42,8 @@ describe('stok: önünde malzemesiz operasyon olan işte ham malzeme bir kez dü
     await eslesir(rota, '100', [(y) => sayAdim(y, 5, [9]), (y) => sayAdim(y, 10, [9]), (y) => sayAdim(y, 20, [6]), (y) => duzelt(y, 20, -2), (y) => duzelt(y, 10, -2), (y) => sayAdim(y, 30, [4])]);
   });
   // 5443: her hurda ve sağlam ayrı yuvarlanır (0,0175 x 9 = 0,158); öndeki operasyonun hurdası da malzemeden düştüğü için eksik onunla birlikte ölçülür.
-  for (const kanal of ['ret', 'terminal'] as const) test(`küsuratlı birim, önde hurda: stok tam yetiyor, sayım durmaz (${kanal})`, () => kanalda(kanal, async () => {
-    const rota: Rota = { ad: 'küsuratlı', adimlar: [{ op: 10 }, { op: 20, ham: '0.0175' }, { op: 30 }], malzemesiz: [10] };
+  for (const oncullu of [false, true]) for (const kanal of ['ret', 'terminal'] as const) test(`${oncullu ? 'öncüllü, ' : ''}küsuratlı birim, önde hurda: stok tam yetiyor, sayım durmaz (${kanal})`, () => kanalda(kanal, async () => {
+    const rota: Rota = { ad: 'küsuratlı', adimlar: (oncullu ? ONCULLU : ROTALAR[1]!).adimlar.map((a) => (a.op === 20 ? { ...a, ham: '0.0175' } : a)), malzemesiz: [10] };
     const x = await t.isAc(rota, '0.158', false);
     t.uyarilar.splice(0);
     await sayAdim(x, 10, [4, 3], 2);

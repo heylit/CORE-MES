@@ -29,6 +29,7 @@ import {
   hurdaDahaCok,
   hurdaliIhtiyac,
   hurdaninGirdisi,
+  onuMalzemesiz,
   hurdayiCevir,
   isMalzemesiYeterli,
   istasyondanBeklenen,
@@ -682,12 +683,34 @@ describe('parçayı adıma getiren önceki adımlar (5470)', () => {
     assert.deepEqual(p([20, 10, 20], [false, false, true]), [20]);
   });
   test('hurda: parçanın başladığı adımda ilk girdiyi, önündeki malzemesiz adımda işin ham maddesini çeker', () => {
-    const h = (g: Partial<Parameters<typeof hurdaninGirdisi<string>>[0]>) => hurdaninGirdisi<string>({ oncekiOpNolari: [], oncekiParcali: [], girdiler: [], tasinan: 'ham', onculOpNolari: null, zincirDisi: false, ...g });
-    assert.equal(h({ girdiler: ['ham', 'yan'] }), 'ham');
-    assert.equal(h({}), 'ham');
-    assert.equal(h({ oncekiOpNolari: [5], oncekiParcali: [false], girdiler: ['ham'] }), 'ham');
-    assert.equal(h({ oncekiOpNolari: [10], oncekiParcali: [true], girdiler: ['yan'] }), null);
-    assert.equal(h({ onculOpNolari: [] }), null, 'dallı işte bugünkü kural');
+    const ham = { malzemeNo: 1, miktar: '5' }, yan = { malzemeNo: 2, miktar: '1' };
+    const h = (g: Partial<Parameters<typeof hurdaninGirdisi>[0]>) => hurdaninGirdisi({ opNo: 10, emirAdimlari: [], oncekiOpNolari: [], oncekiParcali: [], girdiler: [], tasinan: ham, onculOpNolari: null, zincirDisi: false, ...g });
+    assert.equal(h({ girdiler: [ham, yan] }), ham);
+    assert.equal(h({}), ham);
+    assert.equal(h({ oncekiOpNolari: [5], oncekiParcali: [false], girdiler: [ham] }), ham);
+    assert.equal(h({ oncekiOpNolari: [10], oncekiParcali: [true], girdiler: [yan] }), null);
     assert.equal(h({ zincirDisi: true }), null, 'sonradan eklenen kalite ve rework adımı');
+  });
+});
+describe('dallı işte parçanın başladığı adım (5483)', () => {
+  const ham = { malzemeNo: 1, miktar: '6' };
+  const a = (opNo: number, dal: string | null, oncul: number[], g: Partial<ZincirAdimi> = {}): ZincirAdimi => ({ opNo, dal, onculOpNolari: oncul, girdiler: [], ...g });
+  const zincir = [a(10, 'A', []), a(15, 'A', [10]), a(20, 'A', [15], { girdiler: [ham] }), a(25, 'A', [20]), a(30, 'B', []), a(40, null, [25, 30])];
+  const yeri = (z: ZincirAdimi[], opNo: number) => ({ opNo, emirAdimlari: z, onculOpNolari: z.find((x) => x.opNo === opNo)!.onculOpNolari, oncekiOpNolari: [], oncekiParcali: [], girdiler: z.find((x) => x.opNo === opNo)!.girdiler, tasinan: ham, zincirDisi: false });
+  test('önünde yalnız malzemesiz adım olan malzemeli adım dal başıdır; ondan sonrası öncülünden alır', () => {
+    assert.deepEqual([15, 20, 25, 40].map((o) => tasimaKaynagi(zincir, o)), [{ tur: 'ilk', girdi: null }, { tur: 'ilk', girdi: ham }, { tur: 'oncul', opNo: 20 }, { tur: 'birlesme', opNolari: [25, 30] }]);
+    assert.deepEqual([10, 15, 20, 25, 30, 40].map((o) => onuMalzemesiz(yeri(zincir, o))), [false, true, true, false, false, false]);
+  });
+  test('çıktı kartı olan malzemesiz adımda parça başlar', () => {
+    const z = zincir.map((x) => (x.opNo === 10 ? { ...x, ciktili: true } : x));
+    assert.deepEqual([15, 20].map((o) => tasimaKaynagi(z, o)), [{ tur: 'oncul', opNo: 10 }, { tur: 'oncul', opNo: 15 }]);
+    assert.equal(hurdaninGirdisi(yeri(z, 10)), null);
+  });
+  test('öndeki hurda dalın malzemesini kendi adediyle çeker; dal malzeme girmeden birleşiyor ya da ayrılıyorsa bilinmez', () => {
+    assert.deepEqual([10, 15, 20, 25, 30].map((o) => hurdaninGirdisi(yeri(zincir, o))), [ham, ham, ham, null, null]);
+    const carpanli = zincir.map((x) => (x.opNo === 20 ? { ...x, adetCarpani: 2, girdiler: [{ ...ham, bolen: 2 }] } : x));
+    assert.deepEqual(hurdaninGirdisi(yeri(carpanli, 10)), { malzemeNo: 1, miktar: '12.0000', bolen: 2 });
+    const ayrilan = [a(10, null, []), a(20, null, [10], { girdiler: [ham] }), a(30, null, [10], { girdiler: [ham] }), a(40, null, [20, 30])];
+    assert.equal(hurdaninGirdisi(yeri(ayrilan, 10)), null);
   });
 });

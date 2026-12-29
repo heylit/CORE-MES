@@ -46,7 +46,7 @@ import {
   ihtiyacToplami,
   istekListeEngeli,
   kalanSarf,
-  parcaOncekileri,
+  onuMalzemesiz,
   sarfKapanisEngeli,
   stoklanirMi,
   tamamlamaEngeli,
@@ -375,10 +375,10 @@ export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; ko
   const neden = `Kola ayrıldı: ${nolar.get(olay.uretimEmriId) ?? olay.uretimEmriId} -> ${nolar.get(olay.kolEmirId) ?? olay.kolEmirId}`;
   for (const k of kalemler.values()) await ayrilaniDevret(db, { ...k, kaynakId: olay.uretimEmriId, hedefId: olay.kolEmirId, neden, payNedeni: olay.hatali === true ? 'hatali' : 'bol', kisiId: olay.kisiId });
 }
-// Önünde yalnız malzemesiz adım olan, malzemesi yazılı ilk adım; böyle adım yoksa null. Dallı işte öncekilerin hepsi parça taşır, bulunmaz.
+// Önünde yalnız malzemesiz adım olan, malzemesi yazılı ilk adım; böyle adım yoksa null.
 async function malzemesininAdimi(db: Db, uretimEmriId: number): Promise<number | null> {
   const bilgiler = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? []);
-  return [...bilgiler].filter(([, b]) => b.girdiler.length > 0 && b.oncekiOpNolari.length > 0 && parcaOncekileri(b).length === 0).sort(([, a], [, b]) => a.opNo - b.opNo)[0]?.[0] ?? null;
+  return [...bilgiler].filter(([, b]) => b.girdiler.length > 0 && onuMalzemesiz(b)).sort(([, a], [, b]) => a.opNo - b.opNo)[0]?.[0] ?? null;
 }
 // Kaynak emirde o kadar yoksa olan geçer; geçen döner. Sıraya sokan kilit çağırandadır.
 export async function ayrilaniDevret(

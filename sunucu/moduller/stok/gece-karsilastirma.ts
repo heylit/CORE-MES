@@ -6,7 +6,7 @@ import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { aileKayitlari, karsilastirilacakKokler, type AileAdimi, type AileEmri, type AileHatalisi } from '../uretim-emirleri/disari.ts';
 import { adimAsillari, adimToplamlari, aileFarklari, gerekenleriTopla, hesapEngeli, type AileFarki, type StokYeri } from './gece-karsilastirma-kurallar.ts';
-import { binde, bindenMetin, stoklanirMi } from './kurallar.ts';
+import { binde, bindenMetin, parcaliAdim, stoklanirMi } from './kurallar.ts';
 import { adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu, oncekiParcalilar, type AdimBilgisi } from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -54,7 +54,9 @@ async function aileyiKarsilastir(db: Db, aile: Aile): Promise<AileSonucu> {
       sonAdim: oncekiler === null ? rota.at(-1) === adim : ![...onculler.values()].some((o) => o?.includes(op)),
     };
     const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: urunId, opNo: op, uretimEmriId: kokId });
-    const plan = await adimPlaniKur(db, adim.emirId, urunId, statuId, bilgi, t.saglam);
+    // Malzemesiz dal başının sağlamı stok yazmaz.
+    const plan = await adimPlaniKur(db, adim.emirId, urunId, statuId, bilgi, t.saglam)
+      ?? (oncekiler === null || bilgi.sonAdim || parcaliAdim(bilgi.emirAdimlari, op) ? null : { sarflar: [], cevirme: null, giris: null });
     if (plan === null) return sonuc('girdisiz');
     planlar.push({ opNo: op, toplam: t, plan, gelenler: (await adimaGelenParcalar(db, urunId, bilgi, adim.emirId, statuId)).parcalar });
   }

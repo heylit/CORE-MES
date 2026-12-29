@@ -157,7 +157,7 @@ export async function elleVerilenleriOku(db: Db, uretimEmriIdler: readonly numbe
     const ekle = (malzemeNo: number, miktar: bigint): void => { const anahtar = `${b.uretimEmriId}:${malzemeNo}`; sayilan.set(anahtar, (sayilan.get(anahtar) ?? 0n) + miktar); };
     for (const g of b.girdiler) ekle(g.malzemeNo, adetMiktari(saglam, g.miktar, g.bolen));
     const h = hurdaninGirdisi(b);
-    if (h !== null) ekle(h.malzemeNo, adetMiktari(BigInt(a?.hurda ?? 0) * 1000n, h.miktar));
+    if (h !== null) ekle(h.malzemeNo, adetMiktari(BigInt(a?.hurda ?? 0) * 1000n, h.miktar, h.bolen));
   }
   const oku = (uretimEmriId: number, malzemeId: number): (ElleVerilen & { akis: HavuzAkisi[] }) | undefined => {
     const akis = akislar.get(`${uretimEmriId}:${malzemeId}`);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { aileleriKarsilastir } from './gece-karsilastirma.ts';
-import { malzemesizIlkAdimOrtami, ROTALAR, type Is, type Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
+import { malzemesizIlkAdimOrtami, ONCULLU, ROTALAR, type Is, type Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 import { adimCiktisiCozucusuKaydet } from './servis.ts';
 
 describe('stok: önünde malzemesiz operasyon olan işin bölünmesi, hurdası ve eski kaydı (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
@@ -50,7 +50,7 @@ describe('stok: önünde malzemesiz operasyon olan işin bölünmesi, hurdası v
   });
 
   // Stoğun kalanı başka işe ayrılıdır: kol, ham malzemeyi yalnız kendi payının ayrılanıyla alabilir. Eş işte payı bölmede geçer.
-  for (const kanal of ['ret', 'terminal'] as const) for (const rota of [EKLI, IKINCIDE]) test(`${rota.ad}: ham malzeme işe ayrılmışken öndeki operasyondan kol ayrılır (${kanal})`, async () => {
+  for (const kanal of ['ret', 'terminal'] as const) for (const rota of [EKLI, IKINCIDE, ONCULLU]) test(`${rota.ad}: ham malzeme işe ayrılmışken öndeki operasyondan kol ayrılır (${kanal})`, async () => {
     const x = await t.isAc(rota, '100', false), baska = await t.isAc(rota, '0', false);
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 45), ($1, $3, 55)', [x.ham, x.id, baska.id]);
     const kol = await t.kolAyir(x.id, 1, 4);
@@ -118,7 +118,7 @@ describe('stok: önünde malzemesiz operasyon olan işin bölünmesi, hurdası v
        INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, (SELECT max(id) FROM stok_hareket_fisi) FROM h`, [x.id, op, x.ham]);
     await db.sorgu('UPDATE stok_bakiye SET miktar = miktar - 45 WHERE malzeme_id = $1 AND statu_id IS NULL', [x.ham]);
   });
-  for (const rota of [EKLI, IKINCIDE]) test(`${rota.ad}: eski sürümde iki kat düşmüş iş; azaltma parça başına bir kat verir, gece farkı görür`, async () => {
+  for (const rota of [EKLI, IKINCIDE, ONCULLU]) test(`${rota.ad}: eski sürümde iki kat düşmüş iş; azaltma parça başına bir kat verir, gece farkı görür`, async () => {
     const m = malzemeliOp(rota);
     const [x, es] = await eslesir(rota, '145', oplar(rota).filter((op) => op <= m).map((op) => (y: Is) => sayAdim(y, op, [9])));
     const bak = async (y: Is) => (await o().vt.okumaTx((db) => aileleriKarsilastir(db, [y.id])))[0]!;

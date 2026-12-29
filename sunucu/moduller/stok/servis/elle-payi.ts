@@ -8,11 +8,11 @@ import {
   adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, istekiAdimlar, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
 import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, tamBolunur, type EllePayi } from '../elle-payi-kurallar.ts';
-import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, hurdaninGirdisi, ihtiyacToplami, parcaOncekileri } from '../kurallar.ts';
+import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, hurdaninGirdisi, ihtiyacToplami, onuMalzemesiz, parcaOncekileri } from '../kurallar.ts';
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirOzeti } from './adim-okumasi.ts';
-import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu, reworkYerleri } from './uretim.ts';
+import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, dalliTasima, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu, reworkYerleri } from './uretim.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 
 // ---- 4235 (2522 a): doğrusal rotada elle verilen taşınanın havuz hesabı ---------------------------------------------------------------
@@ -127,7 +127,20 @@ async function tekrardaCekilecek(db: Db, uretimEmriId: number): Promise<Map<numb
     // 5085: hatalı parçanın kolunda tekrar adımı malzemesini taşır, ihtiyacı zaten kolundur.
     for (const g of b.girdiler.filter((x) => !yazili!.some((y) => y.malzemeNo === x.malzemeNo && y.opNo === b.opNo))) sonuc.set(g.malzemeNo, (sonuc.get(g.malzemeNo) ?? 0n) + adetMiktari(adet, g.miktar, g.bolen));
   }
+  await ondenBolunenin(db, uretimEmriId, bilgiler, sonuc);
   return sonuc;
+}
+// Malzemesiz dal başından bölünen partinin malzemesi de üst işin adımındadır; o adımı sonradan alan parti ihtiyacını kendi taşır.
+async function ondenBolunenin(db: Db, uretimEmriId: number, bilgiler: ReadonlyMap<number, AdimBilgisi>, sonuc: Map<number, bigint>): Promise<void> {
+  const emir = await emirOzeti(db, uretimEmriId);
+  if (emir === null || emir.malzemeNo === null || emir.ustEmirId === null) return;
+  const asil = [...bilgiler].filter(([, b]) => b.onculOpNolari !== null && !b.zincirDisi);
+  const ilk = asil.find(([, b]) => b.emirAdimlari.find((a) => asil.some(([, x]) => x.opNo === a.opNo))?.opNo === b.opNo);
+  if (ilk === undefined) return;
+  const onde = (await dalliTasima(db, emir.malzemeNo, ilk[1], uretimEmriId))?.ondeki ?? null;
+  if (onde === null || (await firesizIhtiyac(db, uretimEmriId)).has(onde.malzemeNo)) return;
+  const adet = await uretilecek(db, uretimEmriId) * BigInt(await adimdakiAdet(db, ilk[0], 1));
+  sonuc.set(onde.malzemeNo, (sonuc.get(onde.malzemeNo) ?? 0n) + adetMiktari(adet, onde.miktar, onde.bolen));
 }
 async function tekrarFarki(db: Db, uretimEmriId: number): Promise<Map<number, bigint>> {
   const fark = await tekrardaCekilecek(db, uretimEmriId);
@@ -527,7 +540,7 @@ async function hamDurumu(db: Db, uretimEmriId: number, malzemeId: number, yalniz
     const s = sayimlar.get(b.opNo);
     for (const g of b.girdiler) if (g.malzemeNo === malzemeId) sayilan += adetMiktari(s?.saglam ?? 0n, g.miktar, g.bolen);
     const h = hurdaninGirdisi(b);
-    if (h?.malzemeNo === malzemeId) sayilan += adetMiktari(s?.hurda ?? 0n, h.miktar);
+    if (h?.malzemeNo === malzemeId) sayilan += adetMiktari(s?.hurda ?? 0n, h.miktar, h.bolen);
   }
   const { cekilen } = havuzAkisi((await sorgular.emrinHavuzAkisi(db, birim, malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) })), null);
   const fark = await tekrarFarki(db, uretimEmriId);
@@ -538,8 +551,8 @@ async function hamDurumu(db: Db, uretimEmriId: number, malzemeId: number, yalniz
 export async function ondenGecenPay(db: Db, ustEmirId: number, kolEmirId: number, opNolari: readonly number[]): Promise<Map<number, bigint>> {
   const sonuc = new Map<number, bigint>();
   for (const b of (await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [kolEmirId])).get(kolEmirId) ?? [])).values()) {
-    const m = b.tasinan?.malzemeNo;
-    if (m === undefined || b.onculOpNolari !== null || parcaOncekileri(b).length > 0 || !opNolari.includes(b.opNo) || !b.girdiler.some((x) => x.malzemeNo === m)) continue;
+    const dalli = b.onculOpNolari !== null, m = dalli ? b.girdiler[0]?.malzemeNo : b.tasinan?.malzemeNo;
+    if (m === undefined || (dalli ? !onuMalzemesiz(b) : parcaOncekileri(b).length > 0) || !opNolari.includes(b.opNo) || !b.girdiler.some((x) => x.malzemeNo === m)) continue;
     await elleHavuzuKilidi(db, [ustEmirId, kolEmirId]);
     sonuc.set(m, hamKullanilmayan(await hamDurumu(db, kolEmirId, m, false)));
   }

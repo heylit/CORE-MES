@@ -130,7 +130,7 @@ export async function adimaGelenParcalar(
     return { dalli: true, parcalar: dalli.gelenler.map((p) => ({ malzemeId: p.malzemeId, miktar: p.miktar, bolen: p.bolen, statuler: p.miras === undefined ? [p.statuId, null] : [p.statuId], oran: p.oran, tasinan: true, miras: p.miras })) };
   }
   if (dalli !== null) {
-    const p = dalli.gelenler[0], t = dalli.tasinan;
+    const p = dalli.gelenler[0], t = dalli.tasinan ?? dalli.ondeki;
     // Taşınanın miktarı adımın adediyledir (oran içinde); oran ayrıca verilirse iki kez uygulanır.
     return { dalli: true, parcalar: t === null ? [] : [{ malzemeId: t.malzemeNo, miktar: t.miktar, bolen: t.bolen, statuler: [p?.statuId ?? null, null, statuId], ...(p ? { miras: p.miras } : {}), tasinan: dalli.kaynak.tur === 'oncul' }] };
   }

@@ -16,10 +16,13 @@ import {
   type ReceteGirdisi,
   type TasimaKaynagi,
   type UretimAdimPlani,
+  type ZincirAdimi,
   adetMiktari,
   dalliAdimPlani,
   gelenOrani,
   oranliGirdi,
+  ondekiHurdaGirdisi,
+  parcaliAdim,
   parcaMirasi,
   parcaOncekileri,
   tasimaKaynagi,
@@ -87,7 +90,7 @@ export async function adimBilgisi(db: Db, isEmriId: number): Promise<AdimBilgisi
     b = await adimUretimBilgisi(db, isEmriId);
     if (b !== null) adimOkumasi.hesabaYaz(db, new Map([[isEmriId, b]]));
   }
-  return b === null ? null : bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId), await oncekiParcalilar(db, b));
+  return b === null ? null : bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId), await oncekiParcalilar(db, b), await ciktiliDalBaslari(db, b));
 }
 // adimBilgisi'nin toplu biçimi (1868): iş emri sayısından bağımsız dört okuma.
 export async function adimBilgileri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimBilgisi>> {
@@ -95,13 +98,13 @@ export async function adimBilgileri(db: Db, isEmriIdleri: readonly number[]): Pr
   // Hesabın belleğinden gelen de baştan okunan gibi kimlik sırasındadır.
   for (const id of adimOkumasi.hesaptaMi(db) ? [...isEmriIdleri].sort((x, y) => x - y) : isEmriIdleri) {
     const b = adimOkumasi.okunanAdim(db, id);
-    if (b !== undefined) okunan.set(id, bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId), await oncekiParcalilar(db, b)));
+    if (b !== undefined) okunan.set(id, bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId), await oncekiParcalilar(db, b), await ciktiliDalBaslari(db, b)));
   }
   if (okunan.size > 0 && okunan.size === new Set(isEmriIdleri).size) return okunan;
   const ham = await adimUretimBilgileri(db, isEmriIdleri.filter((id) => !okunan.has(id)));
   adimOkumasi.hesabaYaz(db, ham);
   const dugumler = await emirlerinDugumleri(db, [...new Set([...ham.values()].map((b) => b.uretimEmriId))], true);
-  for (const [id, b] of ham) okunan.set(id, bolenliBilgi(b, dugumler.get(b.uretimEmriId) ?? new Map(), await oncekiParcalilar(db, b)));
+  for (const [id, b] of ham) okunan.set(id, bolenliBilgi(b, dugumler.get(b.uretimEmriId) ?? new Map(), await oncekiParcalilar(db, b), await ciktiliDalBaslari(db, b)));
   return new Map([...okunan].sort(([a], [b]) => a - b));
 }
 // Dallı emirde taşınan öncülden okunur, önceki listesi olduğu gibi kalır. Çıktı kartı yalnız baştaki malzemesiz adımlarda sorulur.
@@ -117,12 +120,25 @@ export async function oncekiParcalilar(db: Db, b: OncekiBilgisi): Promise<boolea
   }
   return sonuc;
 }
-function bolenliBilgi(b: NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>, dugumler: Awaited<ReturnType<typeof emirDugumleri>>, oncekiParcali: boolean[]): AdimBilgisi {
+// Dallı işte malzemesiz dal başlarından çıktı kartı olanlar (ZincirAdimi.ciktili). Malzemesi ilk operasyonunda olan dalda çıktı sorulmaz.
+async function ciktiliDalBaslari(db: Db, b: Pick<NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>, 'uretimEmriId' | 'emirAdimlari'>): Promise<Set<number>> {
+  const ciktililar = new Set<number>(), zincir: ZincirAdimi[] = [...b.emirAdimlari];
+  for (const [i, a] of b.emirAdimlari.entries()) {
+    // Yan dala ana hattın parçası geçmez: öncülün parçalı olması yetmez.
+    if (a.onculOpNolari === null || parcaliAdim(zincir, a.opNo)) continue;
+    const malzemeNo = adimCiktisi === null ? null : (await adimOkumasi.emirOzeti(db, b.uretimEmriId))?.malzemeNo ?? null;
+    if (malzemeNo === null || await adimCiktisi!(db, { malzemeNo, opNo: a.opNo, uretimEmriId: b.uretimEmriId }) === null) continue;
+    ciktililar.add(a.opNo);
+    zincir[i] = { ...a, ciktili: true };
+  }
+  return ciktililar;
+}
+function bolenliBilgi(b: NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>, dugumler: Awaited<ReturnType<typeof emirDugumleri>>, oncekiParcali: boolean[], ciktililar: ReadonlySet<number>): AdimBilgisi {
   const bolenli = (opNo: number, carpan: number | null, girdiler: readonly { malzemeNo: number; miktar: string }[]): ReceteGirdisi[] => {
     const bolen = Math.round((carpan ?? 1) / Number(dugumler.get(opNo)?.birimCarpani ?? 1));
     return girdiler.map((g) => (bolen > 1 ? { ...g, bolen } : { ...g }));
   };
-  const emirAdimlari = b.emirAdimlari.map((a) => ({ ...a, girdiler: bolenli(a.opNo, a.adetCarpani, a.girdiler) }));
+  const emirAdimlari = b.emirAdimlari.map((a) => ({ ...a, girdiler: bolenli(a.opNo, a.adetCarpani, a.girdiler), ...(ciktililar.has(a.opNo) ? { ciktili: true as const } : {}) }));
   const kendi = b.emirAdimlari.find((a) => a.opNo === b.opNo);
   return { ...b, oncekiParcali, emirAdimlari, girdiler: bolenli(b.opNo, kendi?.adetCarpani ?? null, b.girdiler) };
 }
@@ -148,7 +164,7 @@ export interface GelenParca { opNo: number; malzemeId: number; statuId: number |
 // 5348: adıma gelen parçanın geride bulunabileceği hâller, en yakını önce. Çıktı ya da girdi statüsüzdür (null) ve parçanın yolu orada başlar.
 // Statü satırı açılmamış adım listede yoktur: o hâlde stok olamaz.
 export interface GelenYolu { malzemeId: number; miktar: bigint; haller: (number | null)[] }
-interface DalliTasima { kaynak: TasimaKaynagi; tasinan: ReceteGirdisi | null; gelenler: GelenParca[]; yollar: (adet: bigint) => Promise<GelenYolu[]> }
+interface DalliTasima { kaynak: TasimaKaynagi; tasinan: ReceteGirdisi | null; gelenler: GelenParca[]; yollar: (adet: bigint) => Promise<GelenYolu[]>; ondeki: ReceteGirdisi | null }
 export async function dalliTasima(
   db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number,
 ): Promise<DalliTasima | null> {
@@ -213,7 +229,13 @@ export async function dalliTasima(
     }
     return sonuc;
   };
-  return { kaynak, tasinan: await tasinanOf(bilgi.opNo), gelenler, yollar };
+  return { kaynak, tasinan: await tasinanOf(bilgi.opNo), gelenler, yollar, ondeki: ondekiHurdaGirdisi(zincir, bilgi.opNo) ?? await usttekiOndeki(db, malzemeNo, bilgi, uretimEmriId, zincir) };
+}
+// Malzemesiz dal başından bölünen kolda malzemeli adım yoktur (kapanan kolda da kalmaz): parçanın malzemesi üst işin aynı adımından okunur.
+async function usttekiOndeki(db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number, zincir: readonly ZincirAdimi[]): Promise<ReceteGirdisi | null> {
+  const ustId = parcaliAdim(zincir, bilgi.opNo) ? null : (await adimOkumasi.emirOzeti(db, uretimEmriId))?.ustEmirId ?? null;
+  const ustteki = ustId === null ? bilgi : await emrindekiKarsiligi(db, ustId, bilgi);
+  return ustteki === bilgi ? null : (await dalliTasima(db, malzemeNo, ustteki, ustId!))?.ondeki ?? null;
 }
 // 5348: adet kadar parçayı bu adıma getiren yollar; ilk adımda ve parça taşımayan adımda boş.
 export async function adimGelenYollari(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<GelenYolu[]> {
@@ -238,8 +260,9 @@ export async function adimPlaniKur(
   const sayim = { uretimEmriId, opNo: bilgi.opNo, onceki, adet };
   const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
   if (dalli !== null) {
-    if (dalli.tasinan === null && dalli.gelenler.length === 0) return null;
     const cikti = bilgi.sonAdim || adimCiktisi === null ? null : await adimCiktisi(db, { malzemeNo, opNo: bilgi.opNo, uretimEmriId });
+    // Malzemesi yazılmamış adımın çıktı kartı yine stoğa girer; sonraki adım onu arar.
+    if (dalli.tasinan === null && dalli.gelenler.length === 0 && cikti === null) return null;
     const tasinan = dalli.tasinan ?? { malzemeNo, miktar: '1' };
     const plan = dalliAdimPlani({
       adet, sonAdim: bilgi.sonAdim, statuId, cikti, girdiler: bilgi.girdiler, tasinan, gelenler: dalli.gelenler, kaynak: dalli.kaynak.tur, onceki,

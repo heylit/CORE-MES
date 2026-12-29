@@ -3,7 +3,7 @@ import { cakisma } from '#cekirdek/hata.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, emirDurumlari, emirlerinIsEmriIdleri, emirlerinKatildigi, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
 import { ellePayiKullanildi, elleSayimdaKullanildi, partilerdeKalan, payToplami, type Parti } from '../elle-payi-kurallar.ts';
-import { binde, hurdaninGirdisi, parcaOncekileri } from '../kurallar.ts';
+import { binde, hurdaninGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { birimi, birimPaylariOku, bolunendenCek, elleGeriAlmaKilidi, ellePayiniGeriCek, firesizIhtiyac, havuzDurumu, kullanilan, tamBolunenler, zinciriKur } from './elle-payi.ts';
 import { elleKullanimlari } from './elle-sayimi.ts';
@@ -121,7 +121,7 @@ async function kullananKayip(db: Db, g: Sarf): Promise<bigint> {
   const kararlar = (await adimKararSayaclari(db, [g.uretimEmriId])).get(g.uretimEmriId) ?? [];
   return kullananlar.reduce((t, [id, b]) => {
     const k = kararlar.find((x) => x.isEmriId === id);
-    const adet = (b === giren && parcaOncekileri(b).length > 0 ? 0 : adetler.get(id)?.hurda ?? 0) + (onde(b) ? 0 : (k?.red ?? 0) + (k?.kararBekliyor ?? 0));
+    const adet = (b === giren && hurdaninGirdisi(b) === null ? 0 : adetler.get(id)?.hurda ?? 0) + (onde(b) ? 0 : (k?.red ?? 0) + (k?.kararBekliyor ?? 0));
     return t + BigInt(adet) * 1000n / BigInt(b.emirAdimlari.find((a) => a.opNo === b.opNo)?.adetCarpani ?? 1);
   }, 0n);
 }

@@ -12,6 +12,7 @@ describe('stok: önünde malzemesiz operasyon olan işte fason ve lot (gerçek P
   const ISLER: Kur[] = [
     { ad: 'başa ek operasyon', adimlar: [{ op: 10, ham: '5' }, { op: 20 }, { op: 30 }], on: [5, 10], ek: true },
     { ad: 'malzeme fasondan önceki ikinci operasyonda', adimlar: [{ op: 5 }, { op: 10, ham: '5' }, { op: 20 }, { op: 30 }], on: [5, 10] },
+    { ad: 'öncüllü, malzeme fasondan önceki ikinci operasyonda', adimlar: [{ op: 5, oncul: [] }, { op: 10, ham: '5', oncul: [5] }, { op: 20, oncul: [10] }, { op: 30, oncul: [20] }], on: [5, 10] },
   ];
   const DUZ: Kur = { ad: 'düz', adimlar: [{ op: 10, ham: '5' }, { op: 20 }, { op: 30 }], on: [10] };
   const kur = async (g: Kur, stok: string): Promise<FasonIsi> => {

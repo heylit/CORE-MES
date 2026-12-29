@@ -10,6 +10,8 @@ export const ROTALAR: Rota[] = [
   { ad: 'malzeme ikinci operasyonda', adimlar: [{ op: 10 }, { op: 20, ham: '5' }, { op: 30 }], malzemesiz: [10] },
   { ad: 'malzeme son operasyonda', adimlar: [{ op: 10 }, { op: 20 }, { op: 30, ham: '5' }], malzemesiz: [10, 20] },
 ];
+// 5483: aynı kural öncüllü rotada.
+export const ONCULLU: Rota = { ad: 'öncüllü, malzeme ikinci operasyonda', malzemesiz: [10], adimlar: [{ op: 10, oncul: [] }, { op: 20, ham: '5', oncul: [10] }, { op: 30, oncul: [20] }] };
 export type Is = Dizi & { rota: Rota; es: boolean };
 // İşin başına, planlamanın ekranındaki uçtan, malzemesiz ek operasyon koyar.
 export const ekKoyucu = ({ o, istek, surum }: Pick<ReturnType<typeof hataliElleOrtami>, 'o' | 'istek' | 'surum'>) => async (id: number, opNo = 5, oncekiOpNo: number | null = null): Promise<void> => {
@@ -24,7 +26,8 @@ export function malzemesizIlkAdimOrtami(ad: string) {
   const { o, istek } = t;
   const ekKoy = ekKoyucu(t);
   const isAc = async (rota: Rota, stok: string, es: boolean, ekSonra = false): Promise<Is> => {
-    const x = await t.kur({ adimlar: es ? rota.adimlar.filter((a) => !rota.malzemesiz.includes(a.op)) : rota.adimlar, stok });
+    const esAdimlari = (): DalAdimi[] => rota.adimlar.filter((a) => !rota.malzemesiz.includes(a.op)).map((a) => (a.oncul === undefined ? a : { ...a, oncul: a.oncul.filter((p) => !rota.malzemesiz.includes(p)) }));
+    const x = await t.kur({ adimlar: es ? esAdimlari() : rota.adimlar, stok });
     if (!es && !ekSonra && rota.ek !== undefined) await ekKoy(x.id, rota.ek);
     return { ...x, rota, es };
   };
