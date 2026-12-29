@@ -90,9 +90,7 @@ describe('adımın kendi nedeni dört yerde aynı (5525)', { timeout: 280_000 },
       assert.deepEqual(n(iyi.is), YERLESIR, ad);
       assert.deepEqual(n(merkezKapali.is), dortYerde({ kod: 'is-merkezi-kapali', metin: `${kapali.ad} iş merkezinde açık vardiya yok.`, hedef: { tur: 'is-merkezi', id: kapali.id, ad: kapali.ad } }), ad);
       assert.deepEqual(n(baska.is), dortYerde({ kod: 'kisi-vardiyasiz', metin: `${baska.ad} için seçilen vardiya ${acik.ad} iş merkezinde açık değil.`, hedef: K(baska) }), ad);
-      // Motor vardiyasız kişiye de yer önerir; canlı plan onu kabul etmez (K10).
-      const beklenen = { kod: 'kisi-vardiyasiz', metin: `${vardiyasiz.ad} kişisinin vardiyası seçilmedi.`, hedef: K(vardiyasiz) };
-      assert.deepEqual(n(vardiyasiz.is), { motor: null, plan: beklenen, liste: null, yeni: beklenen }, ad);
+      assert.deepEqual(n(vardiyasiz.is), dortYerde({ kod: 'kisi-vardiyasiz', metin: `${vardiyasiz.ad} kişisinin vardiyası seçilmedi.`, hedef: K(vardiyasiz) }), ad);
       assert.deepEqual(n(pasif.is), dortYerde({ kod: 'kisi-pasif', metin: `${pasif.ad} kullanımda değil.`, hedef: K(pasif) }), ad);
     }
   });

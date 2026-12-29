@@ -1514,9 +1514,13 @@ function ekAdimEksigi(b: Baglam, i: Is): YerlesmemeNedeni {
   return ekAdimAdaylari(b, i).length === 0 ? YETKI_DISI : ekAdimKaynaksiz;
 }
 
-// Kaynağı seçilmiş ama motora gidemeyen ek adım: seçilen kaynak kullanımda değildir ya da kullanıcıya kapalıdır.
+// Kaynağı seçilmiş ama motora gidemeyen ek adım: seçilen kaynak kullanımda değildir, vardiyasızdır ya da kullanıcıya kapalıdır.
 function seciliKaynakEksigi(b: Baglam, i: Is): YerlesmemeNedeni {
   const secili = i.kaynak === null ? i.rotaKaynaklari : [i.kaynak];
+  const vardiyasi = vardiyasiOlanKisiler(b);
+  const vardiyasiz = secili.find((k) => { const v = b.kaynaklar.get(kaynakAnahtari(k)); return k.tur === 'kisi' && v?.aktif === true && !vardiyasi.has(k.id); });
+  const kisi = vardiyasiz === undefined ? null : kaynakHedefi(b, vardiyasiz);
+  if (kisi !== null) return kisiVardiyasiz(kisi);
   if (secili.some((k) => b.kaynaklar.get(kaynakAnahtari(k))?.aktif === true)) return YETKI_DISI;
   const h = kaynakHedefi(b, secili[0]!);
   return h === null ? NEDEN_OLCULEMEDI : kaynakPasif(h);
@@ -2541,6 +2545,19 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         idler.push(i.is.id);
         yazilan += 1;
       }
+      // 5600 (168 b, 2511 a): vardiyası seçilmemiş kişinin çalışma zamanı yoktur; işi, vardiyası tanımsız tezgâhınki gibi yazımı durdurmaz: eski
+      // yeri kalkar, iş ve ona bağlı ardılları nedeniyle döner, öteki işler yazılır.
+      const vardiyasizlar = planMotoru === null ? new Map<number, YerlesmemeNedeni>() : vardiyasizKisiIsleri(b, kuyruklar.flatMap(({ q, isler }) =>
+        isler.filter((i) => tasinacak.has(i.is.id)).map((i) => ({ is: i.is, kaynak: q.kaynak }))));
+      if (vardiyasizlar.size > 0) {
+        await s.yerlesimleriSil(db, id, [...vardiyasizlar.keys()]);
+        for (const isId of vardiyasizlar.keys()) {
+          tasinacak.delete(isId);
+          idler.push(isId);
+          const n = hepsi.findIndex((y) => y.isEmriId === isId);
+          if (n >= 0) { hepsi.splice(n, 1); yerler.splice(n, 1); }
+        }
+      }
       // 3734-2: çalışan bölünmüş işin başlamamış payları önizlemedeki saatine taşınır; çalışan ya da sayımı olan pay yerinde kalır. Kuyruğun
       // öteki işleri yeni yerin etrafına dizilir. Bir pay yerleşemezse (önizleme yok, yerinde kalan işle çakışma) ya da sayım bilinmiyorsa iş bütünüyle eski yerinde kalır.
       const calisanBolunmus = [...parcaNolari.keys()].filter((isId) => b.isler.get(isId)?.durum === 'basladi');
@@ -2629,7 +2646,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
           if (!sinirdanOnce(dk(b, onizleme) + KAYMA_ESIGI_DK, y.baslangic)) return [];
           return [{ emirNo: is.emirNo, opNo: is.opNo, parca: null, onizleme: onizleme.toISOString(), yeni: tarih(b, y.baslangic).toISOString() }];
         });
-      const atlandi = (i: (typeof kuyruklar)[number]['isler'][number]) => !tasinacak.has(i.is.id) && !sabitYer.has(i.is.id) && !(i.x.parca && idler.includes(i.is.id));
+      const atlandi = (i: (typeof kuyruklar)[number]['isler'][number]) => !tasinacak.has(i.is.id) && !vardiyasizlar.has(i.is.id) && !sabitYer.has(i.is.id) && !(i.x.parca && idler.includes(i.is.id));
       // ADR 0018: sunucu motoru kayıtlıyken saatler ondandır ve Motor A önermez. Parça ve kişi kaynağı motorun cevabında yok: o istek
       // bugünkü yoldan gider (UYUM-BORCU).
       if (planMotoru !== null && parcaNolari.size === 0 && g.kuyruklar.every((q) => q.kaynak.tur === 'makine')) {
@@ -2930,13 +2947,41 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
       const bildirilen = new Set((yerlesmeyen ?? []).map((x) => `${x.emirNo}|${String(x.opNo)}`));
       const hedefsizler = sonuc.yerlesen.map(({ i }) => i.is).filter((is) => hedefsizMi(is) && !bildirilen.has(`${is.emirNo}|${String(is.opNo)}`));
       if (hedefsizler.length > 0) yerlesmeyen = [...yerlesmeyen ?? [], ...hedefsizler.map((is) => ({ emirNo: is.emirNo, opNo: is.opNo, ...nedenAlanlari(hedefYok(is.hedefiSifirlayanOp)) }))];
+      if (vardiyasizlar.size > 0) {
+        yerlesmeyen = [...yerlesmeyen ?? [], ...[...vardiyasizlar].map(([isId, neden]) => { const i = b.isler.get(isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(yazilacakNeden(b, isId, neden)) }; })];
+        motorNedenleri = new Map([...motorNedenleri, ...vardiyasizlar]);
+      }
       await yazilmayanlariOku();
-      return kayit(`Reçete ve Rota kuyrukları yazıldı (${g.kuyruklar.length} kaynak, ${yazilan} iş)`, [...new Set(idler)]);
+      const yersiz = vardiyasizlar.size > 0 ? `; ${String(vardiyasizlar.size)} iş yerleşmedi` : '';
+      return kayit(`Reçete ve Rota kuyrukları yazıldı (${g.kuyruklar.length} kaynak, ${yazilan} iş${yersiz})`, [...new Set(idler)]);
     }, ortak);
     taslak = { id, surum };
   }
   if (taslak === null) throw dogrulama('Yazılacak kuyruk yok.', 'kuyruklar');
   return { cevap: { taslak: taslak.id, canli: false, yazilan, atlanan, ...(motorFarki === undefined ? {} : { motorFarki }), ...(yerlesmeyen?.length ? { yerlesmeyen } : {}), ...(itilen.length > 0 ? { itilen } : {}), ...(yakinsamadi === undefined ? {} : { yakinsamadi }) }, ekMesai, cikmayan, yazilmayanlar };
+}
+// Vardiyası seçilmemiş kişinin kuyruğundaki işler ve bu yazımda onları bekleyen işler (emirdeki ardıllar, bağlı partiler), nedenleriyle.
+function vardiyasizKisiIsleri(b: Baglam, isler: readonly { is: Is; kaynak: Kaynak }[]): Map<number, YerlesmemeNedeni> {
+  const sonuc = new Map<number, YerlesmemeNedeni>();
+  // Motorun ölçüsü. Kişinin kendi takvimi ölçü olamaz: vardiyası olan ama iş merkezi kapalı ya da istasyonu olmayan kişide de boştur.
+  const vardiyasiOlan = vardiyasiOlanKisiler(b);
+  for (const { is, kaynak } of isler) {
+    if (kaynak.tur !== 'kisi' || vardiyasiOlan.has(kaynak.id)) continue;
+    const h = kaynakHedefi(b, kaynak);
+    sonuc.set(is.id, hedefsizMi(is) ? hedefYok(is.hedefiSifirlayanOp) : h === null ? NEDEN_OLCULEMEDI : kisiVardiyasiz(h));
+  }
+  if (sonuc.size === 0) return sonuc;
+  const baglar = partiBaglariOf(b);
+  for (let onceki = -1; onceki !== sonuc.size;) {
+    onceki = sonuc.size;
+    for (const { is } of isler) {
+      if (sonuc.has(is.id)) continue;
+      const once = icOnculler(b.isler, is).find((o) => sonuc.has(o.is.id));
+      if (once !== undefined) sonuc.set(is.id, yerlesmeme('oncul', `Önceki adım (OP ${String(once.is.opNo)}) yerleşmedi.`));
+      else if ((baglar.get(is.id) ?? []).some((o) => sonuc.has(o))) sonuc.set(is.id, BAGLI_PARTI);
+    }
+  }
+  return sonuc;
 }
 type YazilmayanSatiri = NonNullable<CanliyaAlOnizlemesiCevabi['yazilmayanlar']>[number];
 // 5525: yazımdan sonra taslakta yeri olmayan işler, kökleriyle. emirler: bu yazımın emirleri; iş merkezi kısıtlı kullanıcıya yalnız onlar
@@ -3159,8 +3204,10 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
     // Terminal insanlı istasyonda aynı anda birden çok el işi açar (1891 teyit-2 a), paralel dizilen işler başlatılabilir.
     const istasyonIsi = i.kaynak === null || i.kaynak.tur !== 'kisi';
     const vardiyalilar = adayKisiler.filter((id) => vardiyasiOlan.has(id));
-    // 1959 a: insanlı istasyonda vardiyası olmayan kişi aday değildir (yedek aday da değil); hiçbiri vardiyalı değilse iş nedeniyle yerleşmez.
-    const kisiId = makineId !== null ? null : istasyonIsi ? vardiyalilar[0] ?? null : kisisi(i.kaynak) ?? kisisi(y?.kaynak) ?? adayKisiler[0] ?? null;
+    // 1959 a: vardiyası olmayan kişi aday değildir (yedek aday da değil); hiçbiri vardiyalı değilse iş nedeniyle yerleşmez. 5600: adımda
+    // adıyla seçilmiş kişi de böyledir; plan ona yer yazamaz, motor önerseydi ardılı da olmayan bir bitişe dizilirdi.
+    const vardiyali = (id: number | null) => (id !== null && vardiyasiOlan.has(id) ? id : null);
+    const kisiId = makineId !== null ? null : istasyonIsi ? vardiyalilar[0] ?? null : vardiyali(kisisi(i.kaynak)) ?? vardiyali(kisisi(y?.kaynak)) ?? vardiyalilar[0] ?? null;
     const ekAdim = (b.isler.get(i.id)?.tur ?? 'rota') !== 'rota';
     if (ekAdim && !y && makineId === null && kisiId === null && !i.parcalar?.length && i.elleSira == null) {
       const is = b.isler.get(i.id)!, l = ekAdimAdaylari(b, is);
@@ -3178,8 +3225,7 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
     }
     if (kisiId !== null) {
       kisiKuyrugu.set(kisiId, [...(kisiKuyrugu.get(kisiId) ?? []), { isId: i.id }]);
-      const adaylar = istasyonIsi ? vardiyalilar : adayKisiler;
-      if (adaylar.length > 0) kisiAdaylari.set(i.id, [...new Set([kisiId, ...adaylar])]);
+      if (vardiyalilar.length > 0) kisiAdaylari.set(i.id, [...new Set([kisiId, ...vardiyalilar])]);
       continue;
     }
     const insanliNeden = insanliMakineNedeni(makineId!);

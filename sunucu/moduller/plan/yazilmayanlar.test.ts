@@ -101,12 +101,15 @@ describe('canlıya alma yazılmayan işleri kökleriyle söyler (5525)', { timeo
     const pasifMakine = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: 'YZ-P2', ad: 'Pasif tezgâh 2', istasyonId: istasyonA })).id;
     await sahip().sorgu('UPDATE makine SET aktif = false WHERE id = $1', [pasifMakine]);
     const pasifKisi = (await sahip().tek<{ id: number }>("INSERT INTO kisi (ad, aktif) VALUES ('Pasif çalışan', false) RETURNING id"))!.id;
+    const vardiyali = (await sahip().tek<{ id: number }>("INSERT INTO kisi (ad) VALUES ('Vardiyalı çalışan') RETURNING id"))!.id;
+    await sahip().sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) SELECT $1, min(vardiya_id) FROM vardiya_matrisi WHERE is_merkezi_id = $2', [vardiyali, merkezId]);
     const birim_sure_dk = 2, YETKI = 'Adımın kaynakları görebildiğiniz kaynaklar dışında.';
     // neden: herkesin gördüğü, kisitli: iş merkezi kısıtlı kullanıcının gördüğü; null yerleşir.
     const haller = [
       { rework: { istasyon_id: istasyonA, birim_sure_dk, makine_id: pasifMakine }, neden: 'Pasif tezgâh 2 makinesi kullanımda değil.', kisitli: 'Pasif tezgâh 2 makinesi kullanımda değil.' },
       { rework: { istasyon_id: istasyonA, birim_sure_dk, kisi_id: pasifKisi }, neden: 'Pasif çalışan kullanımda değil.', kisitli: YETKI },
-      { rework: { istasyon_id: istasyonA, birim_sure_dk, kisi_id: operatorId }, neden: null, kisitli: YETKI },
+      { rework: { istasyon_id: istasyonA, birim_sure_dk, kisi_id: operatorId }, neden: 'Deneme operator kişisinin vardiyası seçilmedi.', kisitli: YETKI },
+      { rework: { istasyon_id: istasyonA, birim_sure_dk, kisi_id: vardiyali }, neden: null, kisitli: YETKI },
       { rework: { istasyon_id: istasyonA, birim_sure_dk }, neden: null, kisitli: null },
     ];
     const isler: { rework: number; tekrar: number }[] = [], emirler: number[] = [];
