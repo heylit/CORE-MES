@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useYaziIzi } from '../../ortak/arayuz/index.ts';
 import { useKaydedilmemis, usePanelDuyurusu } from './kaydedilmemis.tsx';
 
@@ -13,13 +14,17 @@ export function PanelKorumasi({ ad, ekran, children }: { ad: string; ekran?: str
   // Ekran yazılanı kendisi de değiştirir (Vazgeç, yeniden okuma) ve bu sarmalayıcı yeniden çizilmez: her basıştan önce ve sonra bakılır.
   useEffect(() => {
     const once = () => { bak(); };
+    const tiklandi = () => { flushSync(() => { bak(); }); };
     const sonra = () => { setTimeout(() => { if (kutu.current !== null) bak(); }, 0); };
     document.addEventListener('pointerdown', once, true);
     document.addEventListener('keydown', once, true);
+    // Çıkılınca kaydedip kapanan hücre basış ile tıklama arasında kalkar; tıklanan yer ondan sonraki hâle göre sorar.
+    document.addEventListener('click', tiklandi, true);
     document.addEventListener('click', sonra);
     return () => {
       document.removeEventListener('pointerdown', once, true);
       document.removeEventListener('keydown', once, true);
+      document.removeEventListener('click', tiklandi, true);
       document.removeEventListener('click', sonra);
     };
   }, [bak]);

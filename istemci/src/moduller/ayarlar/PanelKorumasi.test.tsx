@@ -38,6 +38,13 @@ function BastanCizen() {
   );
 }
 
+// Çıkılınca kaydedip kapanan hücre (Talep kategorileri tablosu).
+function Hucre() {
+  const [taslak, taslakYaz] = useState<string | null>('ilk');
+  if (taslak === null) return <span>Kaydedildi</span>;
+  return <input aria-label="Hücre" value={taslak} onChange={(o) => { taslakYaz(o.target.value); }} onBlur={() => { void api.post('/deneme', { taslak }); taslakYaz(null); }} />;
+}
+
 function KendiDuyuran() {
   const [deger, degerYaz] = useState('');
   useKaydedilmemis('Kendi adı', deger !== '');
@@ -172,6 +179,20 @@ describe('Konunun içindeki modül formu', () => {
     await bas('Ayarları kaydet');
     await bas('Ara');
     expect(soru()).toBeNull();
+  });
+
+  it('çıkılınca kaydedip kapanan hücreyi, aynı tıklamayla başka yere gidilirken sormaz', async () => {
+    kur(<Hucre />);
+    await yaz('Hücre', 'yeni');
+    const ara = screen.getByRole('button', { name: 'Ara' });
+    // Tarayıcının sırası: basış, odağın çıkması, tıklama; aralarında zaman geçmez.
+    fireEvent.pointerDown(ara);
+    act(() => { ara.focus(); });
+    fireEvent.click(ara);
+    expect(soru()).toBeNull();
+    expect(screen.getByText('Gidildi')).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await bekle();
   });
 
   it('yazılanı kendisi duyuran ekranı ikinci kez duyurmaz', async () => {

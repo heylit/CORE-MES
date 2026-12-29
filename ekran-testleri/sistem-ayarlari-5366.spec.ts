@@ -75,6 +75,20 @@ test('modülün kendi formunda yazılan değer: arama ve bölüm değişimi sora
   expect(ag.yazmalar).toEqual([]);
 });
 
+test('seçilince kaydedilen tablo hücresi: aynı tıklamayla başka bölüme geçilirken sorulmaz', async ({ page, ac }) => {
+  test.skip(dar(page), 'dar ekranda bölüm listesi konunun yanında durmaz');
+  let kayit = 0;
+  await page.route('**/api/satin-alma-kategorileri/*/kaydet', async (r) => { kayit += 1; await r.fulfill({ response: await page.request.get('/api/satin-alma-kategorileri') }); });
+  await ac('/ayarlar?bolum=satin-alma&konu=talep-kategorileri');
+  await page.getByRole('table', { name: 'Talep kategorileri' }).getByRole('button', { name: /1\. onay/ }).first().click();
+  const secim = page.getByRole('combobox', { name: /1\. onay/ });
+  await secim.selectOption({ label: await secim.inputValue() === 'İster' ? 'İstemez' : 'İster' });
+  await bolumListesi(page).getByText('Satış', { exact: true }).click();
+  await expect(bolumBasligi(page, 'Satış')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' })).toHaveCount(0);
+  await expect.poll(() => kayit).toBe(1);
+});
+
 test('bölüm seçimi adrestedir: geri ve ileri tuşu, yenileme aynı yere getirir', async ({ page, ag, ac }) => {
   await ac('/ayarlar');
   await expect(bolumListesi(page)).toBeVisible();
