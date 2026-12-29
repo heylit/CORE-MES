@@ -71,7 +71,7 @@ function SonucBandi({ sonuc }: { sonuc: SmartesSayilariAlCevabi }) {
     ...(sonuc.hata === null ? [] : [`${tarihSaatMetni(sonuc.okunan)} anına kadar okundu, sonrası okunamadı: ${sonuc.hata}`]),
   ];
   const ton = sonuc.hata !== null || sonuc.yazilamayan > 0 ? 'uyari' : sonuc.onayda + sonuc.bekleyen > 0 ? 'bilgi' : 'tamam';
-  return <Bant ton={ton} rol="status"><ul className="tc-si-sonuc">{satirlar.map((m) => <li key={m}>{m}</li>)}</ul></Bant>;
+  return <Bant ton={ton} rol="status"><ul className="tc-smartes-sonuc">{satirlar.map((m) => <li key={m}>{m}</li>)}</ul></Bant>;
 }
 
 export function SayilarPenceresi({ emirId, kapat }: { emirId: number; kapat: () => void }) {
@@ -107,13 +107,13 @@ export function SayilarPenceresi({ emirId, kapat }: { emirId: number; kapat: () 
       {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
         : c === undefined ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'SmartES sayıları okunamadı.')} yenile={() => { void sorgu.refetch(); }} />
           : (
-            <div className="tc-si">
+            <div className="tc-smartes-ic">
               {c.okunamadi !== null && <Bant ton="uyari" rol="note">SmartES okunamadı: {c.okunamadi}</Bant>}
               {alir && c.alinmaz !== null && c.alinmaz !== c.okunamadi && <Bant ton="bilgi" rol="note">Sayılar alınamaz: {c.alinmaz}.</Bant>}
               {al.isPending && okunan !== null && <Bant ton="bilgi" rol="status">{tarihSaatMetni(okunan)} anına kadar okundu, sürüyor.</Bant>}
               {al.isError && <Bant ton="hata">{hataIletisi(al.error, 'Sayılar alınamadı.')}</Bant>}
               {al.data !== undefined && !al.isPending && <SonucBandi sonuc={al.data} />}
-              {c.okunamadi === null && <p className="tc-si-adim">SmartES'ten {tarihSaatMetni(new Date(sorgu.dataUpdatedAt).toISOString())} okundu.{alir && c.alinmaz === null && ' Emrin bütün adımlarının yalnız CORE\'a yazılmamış adedi alınır; yeniden almak iki kez yazmaz.'}</p>}
+              {c.okunamadi === null && <p className="tc-smartes-not">SmartES'ten {tarihSaatMetni(new Date(sorgu.dataUpdatedAt).toISOString())} okundu.{alir && c.alinmaz === null && ' Emrin bütün adımlarının yalnız CORE\'a yazılmamış adedi alınır; yeniden almak iki kez yazmaz.'}</p>}
               <Tablo etiket="SmartES üretim sayıları" sutunlar={adimlar.some((a) => notu(a) !== '') ? [...SUTUNLAR, NOT_SUTUNU] : SUTUNLAR} satirlar={adimlar} satirAnahtari={(a) => a.isEmriId} />
             </div>
           )}
