@@ -14,7 +14,7 @@ const formAc = async (page: Page, ac: (yol: string) => Promise<unknown>) => {
 };
 // Adlar "Örnek" ile başlar: listede örnek firmalardan sonra gelir, onları ilk sayfadan itmez.
 const firmaAc = async (page: Page, ad: string) => {
-  const c = await page.request.post(`${ADRES}/api/musteri-tedarikci/firmalar/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: { ad, tur: 'musteri', benzerOnay: true } });
+  const c = await page.request.post(`${ADRES}/api/musteri-tedarikci/firmalar/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: { ad, tur: 'musteri' } });
   expect(c.status(), await c.text()).toBe(200);
   return (await c.json() as { firma: { id: number } }).firma.id;
 };
