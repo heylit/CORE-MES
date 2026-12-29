@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
-import { SARTLI_GELDI } from '../../gecen-karar-kurallar.ts';
+import { ONCEKI_KARARI_BEKLER, SARTLI_GELDI } from '../../gecen-karar-kurallar.ts';
 import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type AlanGecisi, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, HATALI_PAYI_DEGIL_SQL, HATALI_PAYI_SQL, HATALI_TESLIMI_DEGIL_SQL, KULLANILABILIR_SQL, TAKIM_YERI_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
@@ -179,11 +179,14 @@ export const sayimGirisleri = async (db: Db, malzemeId: number, emirler: readonl
   `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
     WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler]))!.m;
-// 5533: aynı girişlerin toplamı ve şartlı kabul edilmiş parçadan gelen kadarı; kararını beklerken girmiş olan dahil.
-export const sayimGirisKaliteleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ toplam: string; sartli: string }> => (await db.tek<{ toplam: string; sartli: string }>(
-  `SELECT COALESCE(sum(h.miktar), 0)::text AS toplam, COALESCE(sum(h.miktar) FILTER (WHERE h.hedef_kalite_durumu = 'sartli' OR h.aciklama LIKE $3), 0)::text AS sartli FROM stok_hareketi h
+// 5533: aynı girişlerin toplamı ve şartlı kabul edilmiş parçadan gelen kadarı; kararını beklerken girmiş olan dahil. bekleyenden: önceki adımın kararını
+// bekleyen parçadan şartlı gelen, kendiBekleyen: sayımının kendisi karar beklerken şartlı gelen.
+export interface GirisKaliteleri { toplam: string; sartli: string; bekleyenden: string; kendiBekleyen: string }
+export const sayimGirisKaliteleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<GirisKaliteleri> => (await db.tek<GirisKaliteleri>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS toplam, COALESCE(sum(h.miktar) FILTER (WHERE h.hedef_kalite_durumu = 'sartli' OR h.aciklama LIKE $3), 0)::text AS sartli,
+          COALESCE(sum(h.miktar) FILTER (WHERE h.aciklama LIKE $4), 0)::text AS bekleyenden, COALESCE(sum(h.miktar) FILTER (WHERE h.aciklama LIKE $5), 0)::text AS "kendiBekleyen" FROM stok_hareketi h
     WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
-      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler, `%${SARTLI_GELDI}%`]))!;
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler, `%${SARTLI_GELDI}%`, `%${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, `%${SARTLI_GELDI}`]))!;
 // 5538: işin, kararını bekleyen parçaya giren ve ondan çıkan hareketleri, eskiden yeniye.
 export const bekleyenHareketleri = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{
   nStatu: number | null; nKalite: KaliteDurumu | null; hStatu: number | null; hKalite: KaliteDurumu | null; miktar: string; sartliGeldi: boolean; giris: boolean;

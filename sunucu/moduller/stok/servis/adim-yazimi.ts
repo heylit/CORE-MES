@@ -519,6 +519,7 @@ async function kararlarinPayi(db: Db, y: UretimYazimi, { bekleyen, borclar }: Ka
 export async function uretimAdiminiGeriAl(db: Db, yazim: UretimYazimi, plan: UretimAdimPlani, z: ElleZinciri | null = null, azalis: Azalis | null = null, kararlar: KararBorclari = { adet: 0n, bekleyen: 0n, borclar: [] }, kabuller: KararKabulleri = kararsiz): Promise<Map<number, bigint>> {
   const gelenler = new Map<number, bigint>();
   const y: UretimYazimi = { ...yazim, ...(yazim.azaltmaDonusu === undefined ? {} : { donenHali: yazim.azaltmaDonusu.hali }), ...(azalis === null || plan.cevirme === null ? {} : { azalma: { azalis: { ...azalis, istenen: plan.cevirme.miktar } } }) };
+  const oncekiUrun = plan.giris === null ? null : await sorgular.sayimGirisKaliteleri(db, plan.giris.malzemeId ?? y.malzemeId, [y.uretimEmriId]);
   if (plan.giris !== null) {
     const malzemeId = plan.giris.malzemeId ?? y.malzemeId;
     const statuId = plan.giris.statuId ?? null;
@@ -530,10 +531,11 @@ export async function uretimAdiminiGeriAl(db: Db, yazim: UretimYazimi, plan: Ure
       const edilen = await sorgular.konumdanTeslimEdilen(db, y.konumId, y.uretimEmriId);
       throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
     }
-    for (const x of p.geriAlinacaklar) {
-      y.azaltmaDonusu?.alindi(x.kaliteDurumu, x.miktar);
-      await uretimGirisiniDus(db, y.kisiId, { malzemeId, konumId: y.konumId, uretimEmriId: y.uretimEmriId, ...x, aciklama: y.aciklama });
-    }
+    for (const x of p.geriAlinacaklar) y.azaltmaDonusu?.alindi(x.kaliteDurumu, x.miktar);
+    // Önceki adımda bekleyecek parça dönmüyorsa dönen sağlamdır; karar bekleyen ürünün şartlı gelmişi üründe kalır.
+    const sartliSonda = p.geriAlinacaklar.some((x) => x.kaliteDurumu === 'karar_bekliyor')
+      && plan.sarflar.every((s) => s.tasinan !== true || (y.donenHali?.({ malzemeId: s.malzemeId, statuId: s.statuId })?.bekleyen ?? 0) === 0);
+    for (const x of p.geriAlinacaklar) await uretimGirisiniDus(db, y.kisiId, { malzemeId, konumId: y.konumId, uretimEmriId: y.uretimEmriId, ...x, aciklama: y.aciklama, sartliSonda });
     if (araGiris(plan.giris)) await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: -plan.giris.miktar });
   }
   if (plan.giris !== null) {
@@ -541,8 +543,12 @@ export async function uretimAdiminiGeriAl(db: Db, yazim: UretimYazimi, plan: Ure
     y.sartliDonen = async (malzemeId, cikislar, miktar) => {
       const s = plan.sarflar.find((x) => x.tasinan === true && x.malzemeId === malzemeId && cikislar.every((h) => h.statuId === x.statuId));
       if (s === undefined) return null;
-      const urun = await sorgular.sayimGirisKaliteleri(db, urunId, [y.uretimEmriId]), toplam = (l: readonly { miktar: string }[]): bigint => l.reduce((t, x) => t + binde(x.miktar), 0n);
-      return sartliDonen(miktar, { cekilen: toplam(cikislar), sartli: toplam(cikislar.filter((h) => h.kaliteDurumu === 'sartli')), urun: binde(urun.toplam), sartliUrun: binde(urun.sartli) }, { giris, miktar: s.miktar, oran: s.oran });
+      const urun = await sorgular.sayimGirisKaliteleri(db, urunId, [y.uretimEmriId]);
+      const toplam = (kalite?: KaliteDurumu): bigint => cikislar.reduce((t, h) => (kalite === undefined || h.kaliteDurumu === kalite ? t + binde(h.miktar) : t), 0n);
+      const sartli = toplam('sartli'), kendi = binde(oncekiUrun!.kendiBekleyen) - sartli;
+      return sartliDonen(miktar, {
+        cekilen: toplam(), sartli, bekleyen: toplam('karar_bekliyor'), urun: binde(urun.toplam), sartliUrun: binde(urun.sartli), sartliGelen: binde(oncekiUrun!.bekleyenden) + (kendi > 0n ? kendi : 0n),
+      }, { giris, miktar: s.miktar, oran: s.oran });
     };
   }
   const tam = plan.cevirme;
