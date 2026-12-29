@@ -244,7 +244,9 @@ export type YukSirasi = 'cok' | 'az' | null;
 export const sonrakiYukSirasi = (y: YukSirasi): YukSirasi => (y === null ? 'cok' : y === 'cok' ? 'az' : null);
 export function yukeGore(k: KaynakGorunumu, y: YukSirasi): readonly string[] {
   if (y === null) return k.sira;
-  return [...k.sira].sort((a, b) => { const p = k.satirlar.get(a)!.yuk, q = k.satirlar.get(b)!.yuk; return p === null || q === null ? Number(p === null) - Number(q === null) : y === 'cok' ? q - p : p - q; });
+  // İstasyonlar yerinde kalır, yük yalnız kendi istasyonunun içinde dizer.
+  const grup = (id: string) => k.satirlar.get(id)!.grup, yer = new Map([...new Set(k.sira.map(grup))].map((g, i) => [g, i]));
+  return [...k.sira].sort((a, b) => { const ara = yer.get(grup(a))! - yer.get(grup(b))!; if (ara !== 0) return ara; const p = k.satirlar.get(a)!.yuk, q = k.satirlar.get(b)!.yuk; return p === null || q === null ? Number(p === null) - Number(q === null) : y === 'cok' ? q - p : p - q; });
 }
 export const KAYNAK_CSV_BASLIKLARI = ['İstasyon', 'Makine / kişi', 'Açıklama', 'Şu an', '7 gün yük', 'İş'] as const;
 export const kaynakCsv = (k: KaynakGorunumu): (string | number | null)[][] => k.sira.map((id) => {

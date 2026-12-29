@@ -463,6 +463,7 @@
   display: flex; flex-direction: column; justify-content: center; flex: 0 0 auto; min-height: var(--dokunma); max-width: calc(var(--b-6) * 6); padding: var(--b-1) var(--b-2);
   border: var(--cizgi-ince) dashed var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-xs); text-align: left; cursor: pointer;
 }
+.tc-pyq-fis > b { flex: none; white-space: nowrap; }
 .tc-pyq-fis span, .tc-pyq-fis small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 /* small tarayıcıda bir boy küçülür (10 px); termin satırı okunur kalsın diye fişin yazı boyunda (4132 d). */
 .tc-pyq-fis small { font-size: var(--yazi-xs); }
@@ -907,16 +908,18 @@
   .tc-pyq-govde:has(> .tc-pyq-ozet-pano) { --panel-payi: var(--b-2); }
   .tc-pyq-ayrinti.tc-pyq-ozet-pano { max-height: var(--ekran-boy-50); }
   .tc-pyq-ozet-pano[data-daralt] > :not(.tc-pyq-ozet-bas) { display: none; }
-  /* Kapalı başlıkta numara tek satırda kalır; sığmazsa yalnız o kısalır. */
-  .tc-pyq-ozet-pano[data-daralt] > .tc-pyq-ozet-bas > :not(b) { flex: none; }
-  .tc-pyq-ozet-pano[data-daralt] > .tc-pyq-ozet-bas > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Başlıkta numara tek satırda kalır; sığmazsa yalnız o kısalır. */
+  .tc-pyq-ozet-pano > .tc-pyq-ozet-bas > :not(b) { flex: none; }
+  .tc-pyq-ozet-pano > .tc-pyq-ozet-bas > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Kart ile kapalı başlık üst üste gelmesin: kart durdukça özeti kartın düğmesi açar. */
   body:has(> .tc-pyq-pano[data-kip="kart"]) .tc-pyq-ozet-pano[data-daralt] { display: none; }
 }
 @media (min-width: 768px) and (max-width: 1099px) {
+  /* Açıkken de sipariş numarası, gecikme ve iki düğme tek satıra sığar. */
+  .tc-pyq-ayrinti.tc-pyq-ozet-pano { width: calc(var(--kuyruk-genis) + var(--b-6) * 2); }
   .tc-pyq-ayrinti.tc-pyq-ozet-pano[data-daralt] { width: max-content; max-width: calc(100% - var(--b-4) * 2); }
   /* Canlıya al penceresinin satır düğmelerini örterdi; pencere kapanınca ya da iş tahtada gösterilince geri gelir. */
-  body:has(.ypn):not(:has(.ypn-serit)) .tc-pyq-ozet-pano[data-daralt] { display: none; }
+  body:has(.ypn):not(:has(.ypn-serit)) .tc-pyq-ozet-pano { display: none; }
 }
 @media (min-width: 1100px) {
   .tc-pyq-ozet-ac, .tc-pyq-pano-ozet { display: none; }

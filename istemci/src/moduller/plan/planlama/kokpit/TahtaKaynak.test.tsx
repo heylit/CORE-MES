@@ -88,6 +88,10 @@ describe('Tahta: makine ve kişi satırları (5518)', () => {
     expect(yukeGore(k, null)).toEqual(['a', 'b', 'c']);
     expect(yukeGore(k, 'cok')).toEqual(['c', 'b', 'a']);
     expect(yukeGore(k, 'az')).toEqual(['b', 'c', 'a']);
+    // En yüklü satır ikinci istasyondadır; istasyonu yine ikinci kalır.
+    const iki: KaynakGorunumu = { ...k, sira: ['a', 'd', 'b', 'e'], satirlar: new Map([...k.satirlar, ['d', satir('D', 0.6, { grup: 'Örnek İki' })], ['e', satir('E', 0.9, { grup: 'Örnek İki' })]]) };
+    expect(yukeGore(iki, 'cok')).toEqual(['b', 'a', 'e', 'd']);
+    expect(yukeGore(iki, 'az')).toEqual(['b', 'a', 'd', 'e']);
     expect(kaynakCsv(k)).toEqual([['Örnek İstasyon', 'A', '', 'Boşta', null, 1], ['Örnek İstasyon', 'B', '', 'Boşta', '%20', 1], ['Örnek İstasyon', 'C', '', null, '%50 toplam', 3]]);
   });
 });

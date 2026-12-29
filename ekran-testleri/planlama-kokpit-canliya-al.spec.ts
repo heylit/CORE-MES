@@ -251,12 +251,22 @@ test('Kokpit 5518: "Planda göster" Tablo ve Kanban\'da da işi ekrana getirir; 
   await kokpit.locator('[data-kg-bakis="emir"]').click();
   await expect(ozet).toHaveAttribute('data-daralt', '');
   await expect(ozet).toBeVisible();
-  const olcu = await ozet.locator('header').evaluate((b) => {
+  const olcek = () => ozet.locator('header').evaluate((b) => {
     const ad = b.querySelector('b') as HTMLElement, satir = Number.parseFloat(getComputedStyle(ad).lineHeight) || Number.parseFloat(getComputedStyle(ad).fontSize) * 1.6;
     return { adSatiri: Math.round(ad.getBoundingClientRect().height / satir), kesik: ad.scrollWidth > ad.clientWidth, tasan: [...b.children].slice(1).filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent) };
   });
-  expect(olcu).toEqual({ adSatiri: 1, kesik: false, tasan: [] });
+  expect(await olcek()).toEqual({ adSatiri: 1, kesik: false, tasan: [] });
   await page.screenshot({ path: '/tmp/tmiv2-ekran/5518-ozet-basligi.png' });
+  // Açık özet de aynı düzendedir ve pencere açılınca onun üstünde kalmaz.
+  await ozet.getByRole('button', { name: 'Özeti aç' }).click();
+  await expect(ozet).not.toHaveAttribute('data-daralt');
+  expect(await olcek()).toEqual({ adSatiri: 1, kesik: false, tasan: [] });
+  await page.screenshot({ path: '/tmp/tmiv2-ekran/5518-ozet-acik.png' });
+  await kapi.click();
+  await expect(pencere).toBeVisible();
+  await expect(ozet).toBeHidden();
+  await pencere.getByRole('button', { name: 'Kapat' }).click();
+  await expect(ozet).toBeVisible();
 });
 
 test('Kokpit 5518: satıra basınca iş tahtada seçilir ve listeye dönülür; Geçmiş ve Geri yazılan notu silmez', async ({ page, ac }) => {
