@@ -22,6 +22,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import {
   acikUrunSevkliEmirler,
+  alimKabulDenetimi,
   depoBekleyenleri,
   depoCikisiYaz,
   depoCikisiniGeriAl,
@@ -1889,7 +1890,7 @@ export async function sevkiyatinDepoSatirlari(db: Db): Promise<DepoSevkSatiri[]>
     malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.ad ?? null, birim: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.birim ?? null,
     adet: k.adet, kabulAdet: k.kabulAdet,
     firmaId: k.firmaId, firmaAd: k.firmaId === null ? k.yerMetni : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
-    siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), neden: k.neden, ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}), ...hali(k.isEmriId),
+    siparisSatirId: k.siparisSatiriId, ...(k.siparisSatirlari.length === 0 ? {} : { siparisSatirIdleri: k.siparisSatirlari }), ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), neden: k.neden, ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}), ...hali(k.isEmriId),
   }));
 }
 
@@ -2106,15 +2107,25 @@ export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: num
   return { kalemId, hareketIdler, ...(uyarilar.length > 0 ? { uyarilar } : {}) };
 }
 
+const SIPARISSIZ_ARTMAZ = 'Belgeyi iptal edip sipariş satırından yeniden alın.';
+// eskiSiparissiz: düzeltilen belgenin kalem başına siparişsiz kabulü. Kalem siparişsiz kabulde kapandığından belgede tek satır taşır.
 // Mal kabul satırının sevkiyat kalemi (944, 957 a): yalnız geliş; fason dönüşünde aynı fason adımı, alımda aynı sipariş satırı.
 // miktar: kalemin kabul edilen adedi, stoğa işlenendir; girilenden az olabilir (4827).
-export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu['satirlar'][number], alan: string, malKabulSatirId: number, miktar = binde(s.miktar)): Promise<void> {
+export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu['satirlar'][number], alan: string, malKabulSatirId: number, miktar = binde(s.miktar), eskiSiparissiz: ReadonlyMap<number, bigint> = new Map()): Promise<void> {
   if (s.sevkKalemiId === undefined) return;
   const k = await depoKalemiAl(db, Number(s.sevkKalemiId), 'kabul');
   if (k.kaynak === 'fason-donus' && (s.fasonIsi === undefined || Number(s.fasonIsi.isEmriId) !== k.isEmriId)) {
     throw dogrulama('Bu kalem bir fason dönüşüdür; satır aynı fason işine bağlanır.', `${alan}.sevkKalemiId`);
   }
-  if (k.kaynak === 'alim' && k.siparisSatiriId !== null && (s.siparisSatirId === undefined || Number(s.siparisSatirId) !== k.siparisSatiriId)) {
+  // 5588: aynı mal bir kez sipariş satırından, bir kez kalemden girmesin. Eskiden siparişsiz yazılmış belge düzeltmede azaltılabilir, artırılamaz.
+  const alim = await alimKabulDenetimi(db, k.kalemId, s.siparisSatirId === undefined ? null : Number(s.siparisSatirId));
+  if (alim !== null) {
+    const hak = s.siparisSatirId === undefined ? eskiSiparissiz.get(k.kalemId) : undefined;
+    if (hak === undefined || hak < miktar) throw dogrulama(hak === undefined ? alim.engel : `${alim.engel} ${SIPARISSIZ_ARTMAZ}`, `${alan}.sevkKalemiId`, { alan: `${alan}.sevkKalemiId`, siparisSatirIdleri: alim.siparisSatirlari });
+  }
+  // Siparişsiz malzeme alımına yukarıda bakıldı; fasonunki burada reddedilir.
+  const bakildi = s.siparisSatirId === undefined && k.isEmriId === null && k.talepId !== null;
+  if (k.kaynak === 'alim' && k.siparisSatiriId !== null && !bakildi && (s.siparisSatirId === undefined || Number(s.siparisSatirId) !== k.siparisSatiriId)) {
     throw dogrulama('Bu kalem başka bir sipariş satırının alımıdır.', `${alan}.sevkKalemiId`);
   }
   await depoKabuluYaz(db, kisiId, k.kalemId, bindenMetin(miktar), malKabulSatirId, s.siparisSatirId === undefined ? undefined : Number(s.siparisSatirId));
