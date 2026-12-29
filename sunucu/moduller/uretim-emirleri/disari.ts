@@ -1152,6 +1152,11 @@ export { isEmriDugumleri } from './sorgular.ts';
 export type { IsEmriDugumu } from './sorgular.ts';
 // 1558 a: emrin açıldığı patlamış rota; Reçete ve Rota alt düğümün donmuş revizyonunu bununla bulur. Tek katmanlı emirde null; yetki denetlemez.
 export { emrinPatlatmasi } from './sorgular.ts';
+// 5528: plan, emrin alt düğümünü donmuş revizyonuyla dizer; toplu okuma. Tek katmanlı emir haritada yoktur; yetki denetlemez.
+export async function emirlerinPatlatmalari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
+  if (emirIdleri.length === 0) return new Map();
+  return new Map((await emirlerinPatlatmalariOku(db, emirIdleri)).map((x) => [x.emirId, x.patlatmaId]));
+}
 // CNC kurulum (266 a): açık iş emirleri; yetki denetlemez, çağıran korur.
 export { acikIsEmirleri, acikIsEmri } from './sorgular.ts';
 export type { AcikIsEmri } from './sorgular.ts';
@@ -1787,6 +1792,7 @@ export async function makinelerdekiIsler(db: Db, makineIdleri: readonly number[]
 import {
   isEmriMaddeleri as isEmriMaddeleriOku,
   isEmriOperasyonlari as isEmriOperasyonlariOku,
+  emirlerinPatlatmalari as emirlerinPatlatmalariOku,
   notAnahtari as talimatKunyesiOku,
 } from './sorgular.ts';
 export async function isEmriTalimatKunyesi(db: Db, isEmriId: number): Promise<{ malzemeNo: number; opNo: number; operasyonId: number | null; surum: number } | null> {
@@ -1805,6 +1811,13 @@ export async function isEmriOperasyonKimlikleri(db: Db, isEmriIdleri: readonly n
   const tekil = [...new Set(isEmriIdleri)];
   if (tekil.length === 0) return new Map();
   return new Map((await isEmriOperasyonlariOku(db, tekil)).map((r) => [r.isEmriId, r.operasyonId]));
+}
+
+// Statü çözümü için adımın rota bağı: operasyon kimliği, sayılmış parçasının revizyonu (boş: emrin revizyonu) ve emirdeki sırası.
+export async function isEmriRotaBaglari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { operasyonId: number | null; statuRevizyonId: number | null; sira: number }>> {
+  const tekil = [...new Set(isEmriIdleri)];
+  if (tekil.length === 0) return new Map();
+  return new Map((await isEmriOperasyonlariOku(db, tekil)).map(({ isEmriId, ...bag }) => [isEmriId, bag]));
 }
 
 // 3272: sipariş onayında proje ve emir. Olay dinleyicileri ve çözücü kaydı kablolama.ts'tedir; rota bekleyen emirleri rota modülü okur.

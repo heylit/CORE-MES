@@ -261,7 +261,7 @@ describe('2634: önizlemenin ara hâl kartı stok sayımıyla aynı (gerçek Pos
     assert.deepEqual(await statuAdimi(30), { k: `${String(urun)}-o20`, r: revB }, 'emrin OP 30 tesviyesi rotanın OP 20 statüsünü yazar');
     assert.equal(await statuAdimi(40), null, 'son adım statü açmaz (rotanın OP 30 son adım)');
     assert.equal(await o().vt.tx((db) => adimCiktisi(db, { malzemeNo: urun, opNo: 20, uretimEmriId: em.e })), null);
-    assert.deepEqual(await o().vt.tx((db) => emirAdimininRotaNumarasi(db, { malzemeNo: urun, opNo: 20, uretimEmriId: em.e })), { tur: 'rota', opNo: 10 });
+    assert.deepEqual(await o().vt.tx((db) => emirAdimininRotaNumarasi(db, { malzemeNo: urun, opNo: 20, uretimEmriId: em.e })), { tur: 'rota', opNo: 10, revizyonId: revB });
     // Sayım: 1 sağlam emrin OP 20'sinde; parça frezeleme statüsüne geçer, tesviyenin statüsüne geçmez.
     const op20 = await stoktakiKart({ ...em, ie }, urun, 20, hm);
     assert.equal(op20.kart, hm, 'frezeleme ilk girdiyi taşır');

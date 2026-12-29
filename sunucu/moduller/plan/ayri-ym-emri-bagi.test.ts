@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { emirRotalariniAyir } from './emir-rotasi-kurallar.ts';
 import { planGirdisi } from './plan-girdisi.ts';
 import { motorYukle } from './plan-motoru.ts';
 
@@ -67,6 +68,18 @@ describe('plan girdisi: ayrı açılan YM emri tüketen adıma montaj bağıyla 
     const cx = derle(r);
     assert.ok(bekler(cx, '8.10', '9.20'));
     assert.ok(bekler(cx, '7.20', '8.20'));
+  });
+
+  test('5528: iki emir de eski revizyondan: bağ emirlerin kendi rotasında kurulur, tüketen adım alt emrin kendi son adımını bekler', () => {
+    const d = durum([ANA, ALT]), eski = (id: string, itemId: string, steps: unknown[]) => ({ id, itemId, status: 'eski', data: { steps } });
+    // Yürürlükte ana ürünün tüketen adımı yoktur; alt ürünün eski rotası bir adım uzundur.
+    const s = planGirdisi({ calisma: calisma(D0), kayit: KAYIT, bugun: '2026-10-19', kaynak: { ek: null, durum: emirRotalariniAyir({
+      ...d, routes: { ...d.routes, 50: { steps: [adim('50', 10)] } },
+      routeRevs: [...d.routeRevs, eski('11', '50', d.routes[50].steps), eski('12', '60', [adim('60', 10), adim('60', 20), adim('60', 30)])],
+      emirler: { ...d.emirler, orders: d.emirler.orders.map((o) => ({ ...o, rev: o.id === '7' ? '11' : '12' })) },
+    } as unknown as Parameters<typeof emirRotalariniAyir>[0]) } }) as unknown as Sonuc;
+    assert.deepEqual([sip(s, '7').urun, sip(s, '8').urun, sip(s, '8').ust, sip(s, '8').ustAdim], ['50~11', '60~12', '7', '20']);
+    assert.ok(bekler(derle(s), '7.20', '8.30'));
   });
 
   test('T15, T18: beslemesi olmayan emir bağsız, kendi termininde', () => {

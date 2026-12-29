@@ -27,6 +27,10 @@ export interface RotaAdimi extends ExtraAlanlar {
   bekleme?: number;
   // 4381 a: fason adımının dönüş günü (rotadaki termin günü; girdi.betik sFasonGun).
   fasonGun?: number;
+  // 5528: eski rotalı emrin kaydında aynı operasyonun ürünün yürürlükteki rotasındaki anahtarı; orada yoksa alan yoktur.
+  asilK?: string;
+  // 5528: aynı kayıtta adımın o revizyondaki op numarası.
+  opNo?: number;
 }
 
 export interface Urun extends ExtraAlanlar {
@@ -34,6 +38,22 @@ export interface Urun extends ExtraAlanlar {
   ad?: string;
   rota?: RotaAdimi[];
   bilesenler?: { urun: string; miktar: number; adim: string }[];
+  // 5528: kayıt ürün değil, eski rota revizyonundan açılmış emrin rotasıdır (kimliği "<ürün>~<revizyon>"); asil ürünün kendisidir. Listeler bu
+  // kaydı göstermez, ürüne göre toplayan hesap siparişi asıl ürüne yazar.
+  asil?: string;
+}
+
+export const gercekUrunler = (D: { urunler: readonly Urun[] }): Urun[] => D.urunler.filter((u) => u.asil === undefined);
+// Siparişin ürün kimliği -> asıl ürün; bilinmeyen kimlik kendisidir.
+export function asilUrunu(D: { urunler: readonly Urun[] }): (id: string) => string {
+  const m = new Map(D.urunler.flatMap((u) => (u.asil === undefined ? [] : [[u.id, u.asil] as const])));
+  return (id) => m.get(id) ?? id;
+}
+// "Süre değişti" olayının ürünün bu adımına karşılık gelen adımı: ürünün kendi siparişinde aynı anahtar, eski rotalı emrinde aynı operasyon;
+// o revizyonda operasyon yoksa null (motorun kuralı, engine.js 'sure' olayı).
+export function sureAdimi(D: { urunler: readonly Urun[] }, urun: string, k: string): (id: string) => string | null {
+  const m = new Map(D.urunler.flatMap((u) => { const a = u.asil === urun ? u.rota?.find((o) => o.asilK === k)?.k : undefined; return a === undefined ? [] : [[u.id, a] as const]; }));
+  return (id) => (id === urun ? k : m.get(id) ?? null);
 }
 
 // Sipariş planın emridir (Üretim emri ya da elle açılan iş). Termin ve serbest "YYYY-AA-GG SS:DD"; yoksa null (sıfır uydurulmaz).

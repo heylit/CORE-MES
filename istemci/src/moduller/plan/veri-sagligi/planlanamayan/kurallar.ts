@@ -26,7 +26,7 @@ export const KONTROL_ADLARI: Readonly<Record<PlanlanamamaNedeni, string>> = {
   malzeme: 'Malzeme ufukta',
   oncul: 'Önceki adım',
   ufuk: 'Ufuk ve kapasite',
-  'rotada-yok': 'Adım yürürlükteki rotada',
+  'rotada-yok': 'Adım emrin rotasında',
   bolunmus: 'Bölünmüş iş',
   'elle-sirali': 'Elle sıralı iş',
   'ek-adaysiz': 'Ek adımın tezgâhı',

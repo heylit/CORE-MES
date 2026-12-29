@@ -4673,14 +4673,16 @@ export async function disOperasyonlar(db: Db): Promise<DisOperasyonlarCevabi> {
       const kalan = fasonKalani(x.adet, x.gonderilen, x.donen, x.hurda);
       const belge = emirBelgesi.get(x.isEmriId);
       const siparisSatiri = satirlar.get(x.isEmriId);
+      // 3257 a: siparişe girilen teslim tarihi esastır, yoksa adımın termin günü; plan da böyle okur.
+      const termin = siparisSatiri?.termin ?? x.termin;
       return {
-        ...x, teslimYeri: yol.dogrudanSonrakiFirmaya ? (sonrakiFirmaId === null ? 'Sonraki firma' : (sonrakiFirmalar.get(sonrakiFirmaId)?.ad ?? 'Sonraki firma')) : 'TMI', kaynaktaMuayene: kontrolTuru === 'kaynakta',
+        ...x, termin, teslimYeri: yol.dogrudanSonrakiFirmaya ? (sonrakiFirmaId === null ? 'Sonraki firma' : (sonrakiFirmalar.get(sonrakiFirmaId)?.ad ?? 'Sonraki firma')) : 'TMI', kaynaktaMuayene: kontrolTuru === 'kaynakta',
         gerceklesenGidis: ilkGidis, firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
         planlananGidis: plan.get(x.isEmriId)?.gidis ?? null, siparisSatirId: siparisSatiri?.id ?? null,
         siparis: siparisSatiri === undefined ? null : { id: siparisSatiri.siparisId, no: siparisSatiri.siparisNo },
         fasonKonumId: x.firmaId === null ? null : (kutular.get(x.firmaId) ?? null),
-        gecikmeGun: gecikmeGunu(x.termin, x.ilkDonus, gun), gecikmeSonDonus: sonDonusGecikmesi(x.termin, x.sonDonus, kalan, gun),
-        gecikmeAgirlikli: agirlikliGecikme(x.termin, donusler, kalan, gun), sirada: gonderim.get(x.isEmriId)?.siradaki ?? false,
+        gecikmeGun: gecikmeGunu(termin, x.ilkDonus, gun), gecikmeSonDonus: sonDonusGecikmesi(termin, x.sonDonus, kalan, gun),
+        gecikmeAgirlikli: agirlikliGecikme(termin, donusler, kalan, gun), sirada: gonderim.get(x.isEmriId)?.siradaki ?? false,
         dieId: belge?.id ?? null, dieNo: belge?.no ?? null, durum: belge?.durum ?? null,
         ...((h) => (h === undefined ? {} : { parcaHali: h }))(haller.get(x.isEmriId)),
       };

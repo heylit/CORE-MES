@@ -55,6 +55,9 @@ describe('talepte emir önerisi (5442, gerçek PostgreSQL)', () => {
     const t = await talepAc(ham, '30', emir);
     const sonra = await satir(emir, ham);
     assert.deepEqual([sonra.miktar, sonra.acik.map((x) => [x.tur, x.no, x.miktar])], [50, [['talep', t.no, 30]]]);
+    // Emir sayfası kısmi talepte de "talep açık" der ve bütün eksiği yazar; kalanı yalnız bu öneri bilir.
+    const kismi = (await tamam<MalzemeIhtiyaciCevabi>(c.yonetici, 'GET', `/recete-rota/malzeme-ihtiyaci?emir=${String(emir)}`)).emirler[0]!.eksikler.find((h) => h.malzemeNo === ham)!;
+    assert.deepEqual([kismi.alinacak, kismi.satinAlma?.asama, kismi.satinAlma?.no], ['80', 'talep', t.no]);
     await sahip().sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'ORN' WHERE id = $1", [t.id]);
     assert.equal(await miktar(emir, ham), 80);
   });

@@ -397,7 +397,11 @@ export async function emreUygula(db: Db, kullanici: Kullanici, emirId: number) {
   const rota = await revizyonGetir(db, yid);
   const ret = emreKopyalanabilirMi({ durum: r.durum, adimSayisi: rota?.adimlar.length ?? 0 });
   if (ret || !rota) throw gecersiz(ret ?? 'Rota bulunamadı.');
-  const { degisenler } = await isEmirleriniYenile(db, kullanici, emirId, { kaynakRotaRevizyonId: yid, isEmirleri: await isEmriGirdileri(db, r.malzemeId, rota) });
+  const eskiRota = async (revizyonId: number) => {
+    const eski = await revizyonGetir(db, revizyonId);
+    return eski === null ? [] : isEmriGirdileri(db, r.malzemeId, eski);
+  };
+  const { degisenler } = await isEmirleriniYenile(db, kullanici, emirId, { kaynakRotaRevizyonId: yid, isEmirleri: await isEmriGirdileri(db, r.malzemeId, rota), eskiRota });
   // Yenilenen (başlamamış) iş emirleri yeni revizyonun şartnamelerini alır; değiştirilmeyen parti (kaynak revizyonu eski kalır) dokunulmaz.
   const sonra = await adimliEmirAyrintisi(db, emirId);
   if (sonra.kaynakRotaRevizyonId === yid) {

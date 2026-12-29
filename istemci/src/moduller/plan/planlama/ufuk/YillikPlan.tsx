@@ -6,7 +6,7 @@ import {
   type IsiHucresi, type IsiSatiri, type IsiSecimi, type IsiSutunu, type IsiUstDurumu,
 } from '../ortak/isi/index.ts';
 import { Sihirbaz, SonKart, type SihirbazAlani, type SihirbazDegeri, type SihirbazTanimi } from '../ortak/sade/index.ts';
-import type { PlanlamaCalismasi } from '../tipler.ts';
+import { gercekUrunler, type PlanlamaCalismasi } from '../tipler.ts';
 import { grupAdlari, type Adlar } from '../motor/ozet/veri.ts';
 import {
   HS_DURUM, TALEP_GECMIS_ENAZ, YL_ACIL, bedelsizGruplar, darbogazlar, kullanilabilirlik, planUretimi, yillikAyarOku, yillikAyarYaz, yillikAylar,
@@ -451,7 +451,7 @@ function AileAyrintisi({ f, b, calisma }: { f: string; b: Bitti; calisma: Planla
   const [acik, acikYaz] = useState(false);
   const l = b.sonuc.aile[f] ?? [];
   const birik = Math.max(0, ...l.map((x) => x.B)); const stok = Math.max(0, ...l.map((x) => x.I));
-  const etiket = `${f} · ${calisma.D.urunler.filter((u) => b.v.urunAile[u.id] === f).map((u) => u.id).join(', ')} · yıllık ${sayi(l.reduce((a, x) => a + x.d, 0), 0)} adet`
+  const etiket = `${f} · ${gercekUrunler(calisma.D).filter((u) => b.v.urunAile[u.id] === f).map((u) => u.id).join(', ')} · yıllık ${sayi(l.reduce((a, x) => a + x.d, 0), 0)} adet`
     + `${birik > 0.5 ? ` · en çok ${sayi(birik, 0)} adet geride` : ''}${stok > 0.5 ? ` · en çok ${sayi(stok, 0)} adet önceden` : ''}`;
   type Satir = (typeof l)[number] & { t: number };
   const sutun: Sutun<Satir>[] = [

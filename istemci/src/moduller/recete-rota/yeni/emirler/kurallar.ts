@@ -1,5 +1,5 @@
 import type { DurumEmirleri, DurumRotaAdimi, MalzemeIhtiyaciSatiri } from '#paylasilan/sozlesme/recete-rota.ts';
-import type { PlanOnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { EmirOnerileriCevabi, PlanOnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { EMIR_DURUMU, emirDurumuGosterimi, type DurumGosterimi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
@@ -432,18 +432,48 @@ export function isGunuEkle(gun: string, kac: number, tatiller: readonly string[]
 }
 export const bugun = (simdi: Date = new Date()): string => isoGun(simdi);
 
-// Emrin eksiklerinden Taleplerim'in yeni talep taslağı (Termin takibinin "Talep aç"ı gibi). Talebi ya da siparişi olan kalem yeniden
-// istenmez; ön talepte kalan ya da hiç istenmemiş kalem eksik miktarla gelir. Gereken gün planın ilk başlangıcıdır; emir planda
+// Emrin eksiklerinden Taleplerim'in yeni talep taslağı (Termin takibinin "Talep aç"ı gibi). Kalem, açık talep ve siparişten kalan
+// miktarla gelir; kalanı olmayan gelmez. Gereken gün planın ilk başlangıcıdır; emir planda
 // değilse boştur, teslim ya da sipariş termini gereken gün sayılmaz (4702).
-// Eksik kalemin talebi ya da siparişi açıksa kapsanmıştır; ön talep kapsamaz. Satın alma okuması yoksa sunucu durumu göndermez (null):
-// kapsandığı bilinemez, kalem kapsanmamış sayılır ve düğme eskisi gibi kalır.
-export const talepKapsadiMi = (e: Pick<MalzemeIhtiyaciSatiri, 'satinAlma'>): boolean => e.satinAlma?.asama === 'talep' || e.satinAlma?.asama === 'siparis';
+// Satın alma okuması yoksa sunucu durumu göndermez (null): açık talep bilinemez, kalem istenmemiş sayılır.
+export const talepAcikMi = (e: Pick<MalzemeIhtiyaciSatiri, 'satinAlma'>): boolean => e.satinAlma?.asama === 'talep' || e.satinAlma?.asama === 'siparis';
 // Müşterinin göndereceği malzeme satın alınmaz; talep taslağına girmez, "kapsandı" da sayılmaz: malzeme hâlâ eksiktir.
 export const musteridenMi = (e: Pick<MalzemeIhtiyaciSatiri, 'satinAlma'>): boolean => e.satinAlma?.asama === 'musteriden';
-export function emirTalepTaslagi(emirNo: string, eksikler: readonly MalzemeIhtiyaciSatiri[], gerekenGun: string | null): PlanOnTalep[] {
-  return eksikler.flatMap((e) => {
-    const adet = Number(e.alinacak);
-    if (!(adet > EPS) || talepKapsadiMi(e) || musteridenMi(e)) return [];
+
+// 5442: eksik kalemden daha ne kadar isteneceği. Açık talep ya da sipariş eksiğin bir kısmı olabilir; kalanı satın almanın emir önerisi hesaplar,
+// burada ikinci hesap yapılmaz. Kalan bilinmiyorsa miktar yazılmaz, kişi talep formunda bakar.
+export type EksikKalani =
+  | { tur: 'kalan'; miktar: number; istenen: number }
+  | { tur: 'kapsandi'; neden: string }
+  | { tur: 'belirsiz' }
+  | { tur: 'alinmaz' };
+type Onerilen = Extract<EmirOnerileriCevabi['malzeme'], { durum: 'hesaplandi' }>['satirlar'][number];
+const ALIM_ADI: Record<Onerilen['acik'][number]['tur'], string> = { talep: 'talep', siparis: 'sipariş', kalite: 'girişte kalite kararı bekliyor' };
+const acikAlimMetni = (e: MalzemeIhtiyaciSatiri): string => `${e.satinAlma?.asama === 'siparis' ? 'sipariş' : 'talep'} ${e.satinAlma?.no ?? ''}`.trim();
+const kapsamaNedeni = (e: MalzemeIhtiyaciSatiri, s: Onerilen): string => {
+  if (talepAcikMi(e)) return acikAlimMetni(e);
+  if (s.acik.length > 0) return s.acik.map((a) => `${ALIM_ADI[a.tur]} ${a.no}`).join(', ');
+  return s.baskaEmir > 0 ? 'başka emre bağlı alım' : s.anaIs > 0 ? 'ana işe bağlı alım' : 'alınacağı kalmadı';
+};
+// `oneri`: talep açamayan kişide sorulmaz (sorulmadi); okunamadıysa ya da sunucu hesaplayamadıysa kalan bilinmez.
+export function eksikKalani(e: MalzemeIhtiyaciSatiri, oneri: EmirOnerileriCevabi['malzeme'] | 'sorulmadi' | 'okunamadi'): EksikKalani {
+  if (musteridenMi(e)) return { tur: 'alinmaz' };
+  if (typeof oneri === 'string' || oneri.durum !== 'hesaplandi') {
+    if (!talepAcikMi(e)) return { tur: 'kalan', miktar: Number(e.alinacak), istenen: 0 };
+    return oneri === 'sorulmadi' ? { tur: 'kapsandi', neden: acikAlimMetni(e) } : { tur: 'belirsiz' };
+  }
+  const s = oneri.satirlar.find((x) => x.malzeme.no === e.malzemeNo);
+  // Emrin ihtiyacında olup öneride olmayan kart müşterinin göndereceğidir.
+  if (s === undefined) return { tur: 'alinmaz' };
+  if (!(s.miktar > EPS)) return { tur: 'kapsandi', neden: kapsamaNedeni(e, s) };
+  // Başka birimle verilmiş alım çevrilmez: ne kadarını karşıladığı bilinmez.
+  if (s.baskaBirim.length > 0) return { tur: 'belirsiz' };
+  return { tur: 'kalan', miktar: s.miktar, istenen: s.acik.reduce((t, a) => t + a.miktar, 0) };
+}
+export function emirTalepTaslagi(emirNo: string, eksikler: readonly { satir: MalzemeIhtiyaciSatiri; kalan: EksikKalani }[], gerekenGun: string | null): PlanOnTalep[] {
+  return eksikler.flatMap(({ satir: e, kalan }) => {
+    if (kalan.tur !== 'kalan' || !(kalan.miktar > EPS)) return [];
+    const adet = kalan.miktar;
     return [{
       kaynak: 'plan' as const, malzeme: { no: e.malzemeNo, kod: e.kod ?? '', ad: e.ad ?? '' }, miktar: adet, birim: e.birim ?? '', gerekenTarih: gerekenGun,
       emirler: [emirNo], stokBilinmiyor: false, hesap: { eksik: adet, siparis: 0, talep: 0, yoksayilan: 0 },

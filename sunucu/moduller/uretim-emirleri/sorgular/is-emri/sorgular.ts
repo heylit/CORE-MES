@@ -225,6 +225,10 @@ export interface IsEmriYazisi {
   dugum?: { ad: string; malzemeNo: number; kaynakOpNo: number; birimCarpani: string } | null;
   // Rota adımının operasyon kimliği (3250-2); verilen kimlik korunur, verilmezse tetikleyici adımdan çözer.
   operasyonId?: number | null;
+  // Kopyalanan adımın parçası asıl adımın sayıldığı revizyonun hâlindedir; yalnız kopyada verilir.
+  statuRevizyonId?: number | null;
+  // Değerlerin geldiği revizyon; yalnız kopyada verilir.
+  degerRevizyonId?: number | null;
 }
 
 const IS_EMRI_DEGERLERI = (y: IsEmriYazisi) => [
@@ -236,11 +240,11 @@ export async function isEmriEkle(db: Db, emirId: number, y: IsEmriYazisi): Promi
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, makine_id, kisi_id, fason_firma_id, istasyon_id,
        ayar_suresi_dk, birim_sure_dk, termin_gun, bagimlilik, devir_adedi, fire_payi_yuzde, makine_kullanimi, en_kucuk_parca, yeniden_ayar,
-       talimat_surumu, fason_firmasiz, tur, ek_aciklama, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, kontrol_disi, fason_turu, bekleme_dk, donus_kontrolu, kontrol_bekleme_gun)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26::numeric, $27, $28, $29, $30, $31, $32, $33::numeric, $34, $35) RETURNING id`,
+       talimat_surumu, fason_firmasiz, tur, ek_aciklama, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, kontrol_disi, fason_turu, bekleme_dk, donus_kontrolu, kontrol_bekleme_gun, statu_revizyonu_id, deger_revizyonu_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26::numeric, $27, $28, $29, $30, $31, $32, $33::numeric, $34, $35, $36, $37) RETURNING id`,
     [emirId, ...IS_EMRI_DEGERLERI(y), y.tur ?? 'rota', y.ekAciklama ?? null,
       y.dugum?.ad ?? null, y.dugum?.malzemeNo ?? null, y.dugum?.kaynakOpNo ?? null, y.dugum?.birimCarpani ?? null, y.operasyonId ?? null, y.kontrolTuru ?? 'gkk', y.muayeneSuresiSaat ?? null, y.cevrimdeParca ?? 1, y.kontrolDisi ?? false, y.fasonTuru ?? null, y.beklemeDk ?? null,
-      y.donusKontrolu ?? null, y.kontrolBeklemeGun ?? null],
+      y.donusKontrolu ?? null, y.kontrolBeklemeGun ?? null, y.statuRevizyonId ?? null, y.degerRevizyonId ?? null],
   );
   if (satir === null) throw new Error('İş emri eklenemedi.');
   return satir.id;
@@ -285,7 +289,7 @@ export async function bekleyenIsEmriniGuncelle(db: Db, id: number, y: IsEmriYazi
             birim_sure_dk = $11, termin_gun = $12, bagimlilik = $13, devir_adedi = $14, fire_payi_yuzde = $15, makine_kullanimi = $16,
             en_kucuk_parca = $17, yeniden_ayar = $18, talimat_surumu = $19, fason_firmasiz = $20 AND fason_firma_id IS NULL,
             operasyon_id = coalesce($21, operasyon_id), kontrol_turu = $22, muayene_suresi_saat = $23, cevrimde_parca = $24, kontrol_disi = $25, fason_turu = $26, bekleme_dk = $27::numeric,
-            donus_kontrolu = $28, kontrol_bekleme_gun = $29, surum = surum + 1
+            donus_kontrolu = $28, kontrol_bekleme_gun = $29, deger_revizyonu_id = NULL, surum = surum + 1
       WHERE id = $1 AND durum = 'bekliyor'`,
     [id, ...IS_EMRI_DEGERLERI(y), y.operasyonId ?? null, y.kontrolTuru ?? 'gkk', y.muayeneSuresiSaat ?? null, y.cevrimdeParca ?? 1, y.kontrolDisi ?? false, y.fasonTuru ?? null, y.beklemeDk ?? null,
       y.donusKontrolu ?? null, y.kontrolBeklemeGun ?? null],
