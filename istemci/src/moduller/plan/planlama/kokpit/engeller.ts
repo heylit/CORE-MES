@@ -1,15 +1,18 @@
 import type { Islem } from '#paylasilan/islemler.ts';
+import type { PlanlanamamaNedeni } from '#paylasilan/sozlesme/planlanamama-sabitleri.ts';
+import { gecis, gecisAdresi } from '../../veri-sagligi/planlanamayan/kurallar.ts';
 import { zamanTanisiParcalari, type Derleme, type OkunanPlan, type ZamanTanisi } from '../motor/kurallar.ts';
+import type { AdimNedeniKaydi, AdimNedenleri } from './adim-nedenleri.ts';
 import { sureYaz, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 
 // Engeller paneli (3457-1 A): son planda yerleşmeyen adımlar, ufka taşan işler, plana hiç girmeyen siparişler ve motorun uyarıları; nedene
 // göre gruplu. Her satır üç şey söyler: ne oldu, neden, ne yapmalı; düzeltme yeri varsa düğme olur. Zincirleme düşen adım ayrı satır
 // olmaz, kök adımın satırında "sonraki N adım bunu bekliyor" diye sayılır. Saf: yalnız plan kaydını ve modeli okur.
-export type EngelTuru = ZamanTanisi['alt'] | 'aday' | 'cikarildi' | 'ufuk' | 'siparis' | 'termin' | 'uyari';
-export const ENGEL_SIRASI: readonly EngelTuru[] = ['sure', 'dolu', 'vardiya', 'kisi', 'ayarci', 'hazirlik', 'malzeme', 'aday', 'cikarildi', 'ufuk', 'siparis', 'bilinmiyor', 'termin', 'uyari'];
+export type EngelTuru = ZamanTanisi['alt'] | 'suresiz' | 'aday' | 'kapali' | 'cikarildi' | 'ufuk' | 'siparis' | 'termin' | 'uyari';
+export const ENGEL_SIRASI: readonly EngelTuru[] = ['suresiz', 'sure', 'dolu', 'vardiya', 'kisi', 'ayarci', 'hazirlik', 'malzeme', 'aday', 'kapali', 'cikarildi', 'ufuk', 'siparis', 'bilinmiyor', 'termin', 'uyari'];
 export const ENGEL_ADI: Readonly<Record<EngelTuru, string>> = {
-  sure: 'Süre sığmıyor', dolu: 'Tezgâh dolu', vardiya: 'Vardiya yok', kisi: 'Yetkin kişi yok', ayarci: 'Ayarcı yok', hazirlik: 'Hazırlık sığmıyor',
-  malzeme: 'Malzeme yok', aday: 'Uygun tezgâh yok', cikarildi: 'Plandan çıkarılan emri bekliyor', ufuk: 'Planlama süresine sığmıyor', siparis: 'Planda rotası yok', bilinmiyor: 'Nedeni ölçülemedi',
+  suresiz: 'Süresi girilmemiş', sure: 'Süre sığmıyor', dolu: 'Tezgâh dolu', vardiya: 'Vardiya yok', kisi: 'Yetkin kişi yok', ayarci: 'Ayarcı yok', hazirlik: 'Hazırlık sığmıyor',
+  malzeme: 'Malzeme yok', aday: 'Uygun makine ya da kişi yok', kapali: 'Yerleşmedi', cikarildi: 'Plandan çıkarılan emri bekliyor', ufuk: 'Planlama süresine sığmıyor', siparis: 'Planda rotası yok', bilinmiyor: 'Nedeni ölçülemedi',
   termin: 'Termin planlama süresinin dışında', uyari: 'Uyarı',
 };
 
@@ -29,8 +32,8 @@ const PLANLANAMAYAN: DuzeltmeYeri = { tur: 'adres', baslik: 'Planlanamayan emirl
 const MOTOR: DuzeltmeYeri = { tur: 'adres', baslik: 'Motor ayarlarını aç', sayfa: 'Motor ayarları', yol: '/plan/ayarlar?yer=motor', islem: 'plan.planlama-oku' };
 const MESAI: DuzeltmeYeri = { tur: 'kapasite', baslik: 'Ek mesai aç' };
 export const DUZELTME_YERLERI: Readonly<Record<EngelTuru, readonly DuzeltmeYeri[]>> = {
-  sure: [SURELER, VARDIYA], dolu: [MESAI], vardiya: [VARDIYA], kisi: [PERSONEL], ayarci: [PERSONEL], hazirlik: [SURELER], malzeme: [STOK],
-  aday: [ISTASYONLAR], cikarildi: [], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANAMAYAN], termin: [MOTOR], uyari: [],
+  suresiz: [SURELER], sure: [SURELER, VARDIYA], dolu: [MESAI], vardiya: [VARDIYA], kisi: [PERSONEL], ayarci: [PERSONEL], hazirlik: [SURELER], malzeme: [STOK],
+  aday: [ISTASYONLAR], kapali: [PLANLANAMAYAN], cikarildi: [], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANAMAYAN], termin: [MOTOR], uyari: [],
 };
 const UYARI_YERI: Readonly<Record<string, readonly DuzeltmeYeri[]>> = { malzeme: [STOK], takim: [APARAT], ikincil: [APARAT], 'Ayarcı': [PERSONEL] };
 const UYARI_ONERISI: Readonly<Record<string, string>> = {
@@ -43,7 +46,7 @@ const UYARI_ONERISI: Readonly<Record<string, string>> = {
 
 // Grubun tonu: hata plana girmeyen iş, uyarı planda olup eksik kalan, bilgi motorun uyarısı.
 export const ENGEL_TONU: Readonly<Record<EngelTuru, 'hata' | 'uyari' | 'bilgi'>> = {
-  sure: 'hata', dolu: 'hata', vardiya: 'hata', kisi: 'hata', ayarci: 'hata', hazirlik: 'hata', malzeme: 'hata', aday: 'hata', siparis: 'hata', bilinmiyor: 'hata',
+  suresiz: 'hata', sure: 'hata', dolu: 'hata', vardiya: 'hata', kisi: 'hata', ayarci: 'hata', hazirlik: 'hata', malzeme: 'hata', aday: 'hata', kapali: 'hata', siparis: 'hata', bilinmiyor: 'hata',
   cikarildi: 'uyari', ufuk: 'uyari', termin: 'uyari', uyari: 'bilgi',
 };
 export interface Engel {
@@ -58,12 +61,30 @@ export interface Engel {
   neYapmali: string;
   duzelt: readonly DuzeltmeYeri[];
 }
+// Sunucunun ölçtüğü kendi eksiği: grup koddan, düzeltme yeri nedenin hedefindendir.
+const KENDI_TURU: Partial<Record<PlanlanamamaNedeni, EngelTuru>> = {
+  'sure-bos': 'suresiz', 'kisi-vardiyasiz': 'vardiya', 'takvim-yok': 'vardiya', 'is-merkezi-kapali': 'vardiya', 'yetkin-kisi-yok': 'kisi', 'kisi-pasif': 'kisi',
+  'istasyon-yok': 'kapali', 'yetki-disi': 'kapali', 'rotada-yok': 'kapali', 'emir-beklemede': 'kapali',
+};
+const KENDI_ONERISI: Partial<Record<PlanlanamamaNedeni, string>> = {
+  'sure-bos': 'Adımın işlem süresini girin.', 'kisi-vardiyasiz': 'Kişiye iş merkezinde açık bir vardiya seçin.', 'takvim-yok': 'Tezgâha vardiya verin.',
+  'is-merkezi-kapali': 'İş merkezinin haftalık düzeninde vardiya açın.', 'yetkin-kisi-yok': 'İstasyona yetkin kişi tanımlayın.', 'kisi-pasif': 'Kişiyi kullanıma alın ya da adıma başka kişi seçin.',
+  'makine-pasif': 'Makineyi kullanıma alın ya da adıma başka makine seçin.', 'makine-yok': 'İstasyona aktif makine ekleyin.', 'istasyon-pasif': 'İstasyonu kullanıma alın ya da adımın istasyonunu değiştirin.',
+  'istasyon-yok': 'Adıma istasyon ya da kaynak seçin.', 'yetki-disi': 'Kaynağın sorumlusuna başvurun.', 'rotada-yok': 'Emrin rotasını kontrol edin.', 'emir-beklemede': 'Emrin bekletmesini kaldırın.',
+};
+function kendiNedeni(n: AdimNedeniKaydi): Pick<Engel, 'tur' | 'neden' | 'neYapmali' | 'duzelt'> {
+  const g = gecis(n.nedenKodu, n.hedef);
+  return {
+    tur: KENDI_TURU[n.nedenKodu] ?? 'aday', neden: n.neden, neYapmali: KENDI_ONERISI[n.nedenKodu] ?? 'Planı ve verisini kontrol edin.',
+    duzelt: g === null ? [] : [{ tur: 'adres', baslik: g.baslik, sayfa: g.baslik, yol: gecisAdresi(g, null), islem: g.islem }],
+  };
+}
 export interface EngelGrubu { tur: EngelTuru; ad: string; engeller: Engel[] }
 
 const buyukHarf = (s: string): string => (s ? s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1) : s);
 const cumle = (s: string): string => { const b = buyukHarf(s.trim()); return /[.!?]$/.test(b) ? b : `${b}.`; };
 
-export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufukSonu: number, zaman: (t: number) => string): EngelGrubu[] {
+export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufukSonu: number, zaman: (t: number) => string, nedenler: AdimNedenleri = new Map()): EngelGrubu[] {
   if (p === null) return [];
   const l: Engel[] = [];
   const emir = new Map(m.emirler.map((e) => [e.id, e]));
@@ -83,7 +104,7 @@ export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufu
     let x = id;
     for (let i = 0; i < 1000; i++) {
       const n = p.failNeden?.[x];
-      if (n?.kod !== 'oncul' || !n.oncul || n.oncul === x || cikarildi(n.oncul)) return x;
+      if (nedenler.has(x) || n?.kod !== 'oncul' || !n.oncul || n.oncul === x || cikarildi(n.oncul)) return x;
       if (!fail.has(n.oncul)) return n.oncul;
       x = n.oncul;
     }
@@ -103,7 +124,9 @@ export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufu
     const j = jobOf(id), e = j === null ? undefined : emir.get(j);
     const n = p.failNeden?.[id];
     const ortak = { anahtar: `adim:${id}`, emir: j, baslik: adimBasligi(e, id), neOldu: `Adım plana girmedi${bekliyor(id)}.` };
-    if (n?.tani) {
+    const kendi = nedenler.get(id);
+    if (kendi !== undefined) l.push({ ...ortak, ...kendiNedeni(kendi) });
+    else if (n?.tani) {
       const t = zamanTanisiParcalari(n.tani);
       // Düğme Stok'a gider: öneri de oradan başlar (satın alma talebi plan modülünün dışındadır).
       const oneri = n.tani.alt === 'malzeme' ? 'Stokta eksik malzemeye bakın; satın alma talebini Satın Alma\'dan açın.' : t.oneri;

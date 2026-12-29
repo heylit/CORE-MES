@@ -206,9 +206,10 @@ export const planlanabilirlikCevabi = z.object({
   })),
 });
 // GET /plan/adim-nedenleri: kendi eksiği (süre, istasyon, kaynak, vardiya) yüzünden plana giremeyen açık adımlar. Motor çalışmaz; önceki
-// adım, malzeme ya da dolu tezgâh yüzünden bekleyen adım burada yoktur. kaynakTuru: adımı kişi mi makine mi yapar.
+// adım, malzeme ya da dolu tezgâh yüzünden bekleyen adım burada yoktur. kaynakTuru: adımı kişi mi makine mi yapar. motorOpNo: adımın Kokpit
+// planındaki op numarası (rota yeniden numaralandıysa emirdekinden ayrıdır); planda karşılığı yoksa null.
 export const adimNedenleriCevabi = z.object({
-  adimlar: z.array(z.object({ uretimEmriId: KIMLIK, emirNo: z.string(), opNo: z.number().int(), kaynakTuru: z.enum(['kisi', 'makine']), ...planlanamama })),
+  adimlar: z.array(z.object({ uretimEmriId: KIMLIK, emirNo: z.string(), opNo: z.number().int(), motorOpNo: z.number().int().nullable(), kaynakTuru: z.enum(['kisi', 'makine']), ...planlanamama })),
 });
 export type AdimNedenleriCevabi = z.infer<typeof adimNedenleriCevabi>;
 // GET /plan/planlanabilirlik/rotalar: yürürlükteki rotası olan ürünlerin bütün adımları, emre bağlı kontroller olmadan.

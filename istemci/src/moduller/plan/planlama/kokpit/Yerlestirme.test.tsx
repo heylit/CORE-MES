@@ -4,6 +4,8 @@ import * as gonder from '../motor/atolye/gonder.ts';
 import * as planaAl from './plana-al.ts';
 import type { KokpitEmri, KokpitIsi, KokpitModeli } from './kurallar.ts';
 import { OdakPaneli } from './OdakPaneli.tsx';
+import { MemoryRouter } from 'react-router-dom';
+import { AdimNedenleriSaglayici, type AdimNedeniKaydi } from './adim-nedenleri.ts';
 import { EmirAdimlari, SiraSeridi } from './Yerlestirme.tsx';
 import { siraKartlari } from './yerlestirme.ts';
 
@@ -221,6 +223,16 @@ describe('Kokpit emirler ve operasyonlar (3297)', () => {
     expect(new Set(oz.mock.calls.map((x) => x[0].tezgah))).toEqual(new Set(cok.slice(0, 6)));
   });
 
+  it('5525: boş yer bulunamayan adımın altında sunucunun ölçtüğü neden yazar', async () => {
+    vi.spyOn(planaAl, 'planaAlOnizle').mockResolvedValue(null);
+    const n: AdimNedeniKaydi = { uretimEmriId: 2, emirNo: 'ORN-2', opNo: 10, motorOpNo: 10, kaynakTuru: 'makine', neden: 'ORN-Torna iş merkezinde açık vardiya yok.', nedenKodu: 'is-merkezi-kapali', hedef: null };
+    render(<MemoryRouter><AdimNedenleriSaglayici.Provider value={{ nedenler: new Map([['2.10', n]]), acabilir: () => true }}>
+      <EmirAdimlari m={M} kart={kart('2')} zaman={zaman} uygula={vi.fn()} surum={4} adimAc={vi.fn()} plan={{ fail: ['2.10'], failNeden: { '2.10': { kod: 'zaman' } } }} />
+    </AdimNedenleriSaglayici.Provider></MemoryRouter>);
+    await screen.findByText(/uygun boş yer bulunamadı/);
+    expect(document.querySelector('[data-yerlesmeme-nedeni="2.10"]')?.textContent).toBe('Son planlamada yerleşmedi: ORN-Torna iş merkezinde açık vardiya yok');
+  });
+
   it('önizleme okunamazsa boş yer bulunamadı yazılır, toplu düğme kapalı kalır', async () => {
     vi.spyOn(planaAl, 'planaAlOnizle').mockResolvedValue(null);
     render(<EmirAdimlari m={M} kart={kart('2')} zaman={zaman} uygula={vi.fn()} surum={4} adimAc={vi.fn()} />);
@@ -389,6 +401,24 @@ describe('Kokpit operasyon tablosu (3318 a)', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Operasyon görünümü' })).getByRole('button', { name: 'Akış' }));
     expect(bolum().querySelector('[data-adim="2.30"]')?.textContent).toContain('Uygun kaynak yok');
     expect(bolum().querySelector('[data-adim="2.20"]')?.textContent).toContain('Fason · sistem yerleştirir');
+  });
+
+  it('5525: sunucunun nedeni tabloda ayrı satırda, akışta adımın yanında; yeri olmayan ama adayı olan adımda da yazar', () => {
+    onizlemeKur();
+    const n = (id: string, ek: Partial<AdimNedeniKaydi>): [string, AdimNedeniKaydi] => [id, { uretimEmriId: 2, emirNo: 'ORN-2', opNo: 10, motorOpNo: 10, kaynakTuru: 'makine', neden: `Neden ${id}.`, nedenKodu: 'makine-yok', hedef: null, ...ek }];
+    const e = { ...YENI, adimlar: YENI.adimlar.map((a) => (a.id === '2.30' ? { ...a, adaylar: [] } : a)) }, m = { ...M, emirler: [e] };
+    render(<MemoryRouter><AdimNedenleriSaglayici.Provider value={{ nedenler: new Map([n('2.30', {}), n('2.10', { nedenKodu: 'is-merkezi-kapali' })]), acabilir: (i) => i === 'sayfa.istasyonlar' }}>
+      <EmirAdimlari m={m} kart={siraKartlari(m)[0]!} zaman={zaman} uygula={vi.fn()} surum={4} adimAc={vi.fn()} saatGirdisi={girdi} />
+    </AdimNedenleriSaglayici.Provider></MemoryRouter>);
+    const tezgah = within(satir('2.30')).getByRole<HTMLSelectElement>('combobox', { name: 'Freze tezgâhı' });
+    expect([...tezgah.options].map((o) => o.textContent)).toEqual(['Uygun makine yok']);
+    const not = (id: string) => bolum().querySelector(`[data-satir-nedeni="${id}"]`);
+    expect([not('2.30')?.querySelector('small')?.textContent, not('2.30')?.querySelector('a')?.getAttribute('href')]).toEqual(['Neden 2.30.', '/istasyonlar']);
+    expect([not('2.10')?.textContent, not('2.20')]).toEqual(['Neden 2.10.', null]);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Operasyon görünümü' })).getByRole('button', { name: 'Akış' }));
+    expect(bolum().querySelector('[data-adim="2.30"]')?.textContent).toContain('Uygun makine yok');
+    expect(bolum().querySelector('[data-adim-nedeni="2.30"]')?.closest('button')).toBeNull();
+    expect(bolum().querySelector('[data-adim-nedeni="2.30"] a')).toBeTruthy();
   });
 
   it('akış görünümünde seçilen tezgâh kutuda yazar', async () => {
@@ -856,6 +886,15 @@ describe('yarım planlı emir (klasik düzen)', () => {
     expect(screen.queryByRole('button', { name: 'İleriye yerleştir' })).toBeNull();
     await waitFor(() => { expect(durum).toHaveBeenLastCalledWith(null); });
     expect(oz).not.toHaveBeenCalled();
+  });
+
+  it('5525: eksik adımda motorun genel cümlesi yerine sunucunun ölçtüğü neden yazar', () => {
+    onizlemeKur();
+    const n: AdimNedeniKaydi = { uretimEmriId: 3, emirNo: 'ORN-3', opNo: 20, motorOpNo: 20, kaynakTuru: 'makine', neden: 'Adımın işlem süresi girilmemiş.', nedenKodu: 'sure-bos', hedef: null };
+    render(<MemoryRouter><AdimNedenleriSaglayici.Provider value={{ nedenler: new Map([['3.20', n]]), acabilir: () => true }}>
+      <EmirAdimlari m={MY} kart={siraKartlari(MY).find((x) => x.kok === '3')!} zaman={zaman} uygula={vi.fn()} surum={4} adimAc={vi.fn()} plan={{ fail: ['3.20'], failNeden: { '3.20': { kod: 'zaman' } } }} />
+    </AdimNedenleriSaglayici.Provider></MemoryRouter>);
+    expect(document.querySelector('[data-emir-neden="kismi"]')?.textContent).toContain('2. Freze: Adımın işlem süresi girilmemiş. Yoldaki');
   });
 });
 

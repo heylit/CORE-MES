@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
-import type { AdimNedenleriCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { AdimNedenleriCevabi, MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { planMotoruCozucusu, sunucuPlanCozucusu } from './disari.ts';
@@ -55,6 +55,39 @@ describe('adımın kendi nedeni: sıra ve kapsam (5525)', { timeout: 280_000 }, 
     assert.deepEqual(n(rotasiz), dortYerde(PASIF(m2)));
     assert.deepEqual(n(pasifSuresiz), dortYerde({ kod: 'istasyon-pasif', metin: `${i2.ad} istasyonu pasif.`, hedef: I(i2) }));
     assert.deepEqual(n(elIsi), dortYerde(kapaliNedeni(kapali)));
+  });
+
+  test('K14: rota yeniden numaralandıysa adım Kokpit planındaki numarasını da taşır; rotada olmayan adımda o numara boştur', async () => {
+    const m = await w.merkez(false), i = await w.istasyon(m.id); await w.makine(i.id);
+    const [ayni, ayrisan, rotasiz] = [await w.is({ tur: 'istasyon', id: i.id }), await w.is({ tur: 'istasyon', id: i.id }), await w.is({ tur: 'istasyon', id: i.id })];
+    const kimlik = (await w.sahip().tek<{ k: number }>('SELECT operasyon_id AS k FROM uretim_emirleri_is_emri WHERE id = $1', [ayrisan]))!.k;
+    await sql('UPDATE uretim_emirleri_is_emri SET op_no = 77 WHERE id = ANY ($1)', [[ayrisan, rotasiz]]);
+    // Tetikleyici numarayla birlikte kimliği de değiştirir; gerçek hâlde kimlik kalır.
+    await sql('UPDATE uretim_emirleri_is_emri SET operasyon_id = $2 WHERE id = $1', [ayrisan, kimlik]);
+    await sql('UPDATE uretim_emirleri_is_emri SET operasyon_id = NULL WHERE id = $1', [rotasiz]);
+    const { adimlar } = await o.tamam<AdimNedenleriCevabi>(o.c.planlama, 'GET', '/plan/adim-nedenleri');
+    const numara = async (id: number) => { const { e } = (await w.sahip().tek<{ e: number }>('SELECT uretim_emri_id AS e FROM uretim_emirleri_is_emri WHERE id = $1', [id]))!; const a = adimlar.find((x) => x.uretimEmriId === e)!; return [a.opNo, a.motorOpNo]; };
+    assert.deepEqual([await numara(ayni), await numara(ayrisan), await numara(rotasiz)], [[10, 10], [77, 10], [77, null]]);
+  });
+
+  test('5595: elle yapılan adımın süresi boşsa motor ne ona ne ardılına yer önerir; elle yerleştirilmişse ardılı onun bitişini bekler', async () => {
+    const m = await w.merkez(true), el = await w.istasyon(m.id, true), k = await w.kisi([el.id], 'merkezde');
+    const S = { kod: 'sure-bos', metin: `Adımın ${el.ad} istasyonundaki işlem süresi girilmemiş.`, hedef: I(el) };
+    for (const kaynak of [{ tur: 'istasyon', id: el.id }, { tur: 'kisi', id: k.id }] as const) {
+      const i = await w.istasyon(m.id), t = await w.makine(i.id);
+      const [ilk, son] = await o.isEmirleriAc([o.yeniAdim({ kaynak, birimSureDk: 20 }), o.yeniAdim({ kaynak: { tur: 'makine', id: t.id }, birimSureDk: 2, bilesenler: [] })]);
+      const yer = async (id: number) => (await o.tamam<MotorYerlesimiCevabi>(o.c.planlama, 'GET', '/plan/motor-yerlesimi')).yerlesimler.find((y) => y.isEmriId === id);
+      const sureli = await yer(son!);
+      assert.ok(sureli !== undefined && (await yer(ilk!))!.bitis <= sureli.baslangic, kaynak.tur);
+      await w.suresiz(ilk!);
+      const n = await w.oku();
+      assert.deepEqual([n(ilk!).motor, n(son!).motor?.kod], [S, 'oncul'], kaynak.tur);
+      assert.deepEqual([await yer(ilk!), await yer(son!)], [undefined, undefined], kaynak.tur);
+      const bitis = ileriAn(3, 12);
+      await sql('INSERT INTO plan_yerlesimi (is_emri_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, $3, $4, $5)', [ilk, k.id, ileriAn(3, 9), bitis, o.durum().yoneticiId]);
+      const sonra = await yer(son!);
+      assert.ok(sonra !== undefined && Date.parse(sonra.baslangic) >= Date.parse(new Date(bitis).toISOString()), `${kaynak.tur}: ${JSON.stringify(sonra)}`);
+    }
   });
 
   test('T15: insanlı istasyonda makinesi seçili adım, makineyi adıyla ve istasyondaki kişi eksiğini söyler', async () => {

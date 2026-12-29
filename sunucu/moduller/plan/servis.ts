@@ -3468,7 +3468,7 @@ export function adimNedenleri(db: Db, k: Kullanici): Promise<AdimNedenleriCevabi
         const neden = kendiNedeni(b, i);
         if (neden === null) return [];
         const kisi = i.kaynak?.tur === 'kisi' || (i.kaynak === null && i.istasyonId != null && b.nedenOlcusu.istasyonlar.get(i.istasyonId)?.insanli === true);
-        return [{ uretimEmriId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, kaynakTuru: kisi ? 'kisi' as const : 'makine' as const, ...nedenAlanlari(gorunurNeden(b, neden)) }];
+        return [{ uretimEmriId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, motorOpNo: rotasindaYok(b, i) ? null : b.motorNo.get(i.id) ?? i.opNo, kaynakTuru: kisi ? 'kisi' as const : 'makine' as const, ...nedenAlanlari(gorunurNeden(b, neden)) }];
       }),
     };
   });

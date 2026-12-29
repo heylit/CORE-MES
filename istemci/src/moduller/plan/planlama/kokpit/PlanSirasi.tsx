@@ -14,6 +14,8 @@ import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { malzemeKisaNotu, malzemeNotu, type EmirMalzemeleri } from './malzeme.ts';
 import { SUREN_TASIMA, cikarilma, plansizAdi, sureYaz, type EmirDurumu, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 import { kalanBoyYaz, useKalanBoy } from './kalan-boy.ts';
+import { AdimNedeni } from './AdimNedeni.tsx';
+import { kaynaksizYazisi, useAdimNedenleri } from './adim-nedenleri.ts';
 import { KAYNAK_ADI, adimSatirlari, kaynakBaslangici, type AdimSatiri } from './plan-sirasi-adim.ts';
 import {
   YON_YAZISI, basaAl, elleSira, emirBaslangici, elleSirayiKaldir, emirTasi, kartTasi, planYonuYazisi, satirYonu, secimEmirleri, secimKartlari, secimOzeti,
@@ -730,7 +732,9 @@ function kaynakSec(m: AdimModeli, e: KokpitEmri, a: AdimSatiri, kaynak: string, 
 }
 // Adımın makine ya da kişi seçicisi (4288); emir satırında `cok` ise hangi adım olduğu yanında yazar (4361 D4).
 function KaynakSecici({ a, cok, sec, kilitli }: { a: AdimSatiri; cok: boolean; sec: ((kaynak: string) => void) | null; kilitli: boolean }) {
-  if (a.tur === 'fason' || a.tur === 'yok') return <span className="tc-pyq-ps-kaynak-yazi">{KAYNAK_ADI[a.tur]}</span>;
+  const { nedenler } = useAdimNedenleri();
+  if (a.tur === 'yok') return <span className="tc-pyq-ps-kaynak-yazi">{kaynaksizYazisi(nedenler.get(a.id))}<AdimNedeni id={a.id} /></span>;
+  if (a.tur === 'fason') return <span className="tc-pyq-ps-kaynak-yazi">{KAYNAK_ADI.fason}</span>;
   if (a.paylar.length > 0) return <span className="tc-pyq-ps-kaynak-yazi" title={a.kaynakNedeni ?? undefined}>{a.paylar.map((p) => `${p.adet === null ? '' : `${String(p.adet)} · `}${p.kaynak}`).join(' + ')}</span>;
   return (
     <label className="tc-pyq-ps-kaynak">

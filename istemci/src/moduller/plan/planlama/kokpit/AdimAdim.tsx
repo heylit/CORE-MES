@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import { planaAlOnizle, type PlanaAlOnizlemesi } from './plana-al.ts';
-import { KAYNAKSIZ, adimSecimleri, baslamaSaatleri, bugunBasi, fasonAdimiMi, fasonMu, kaynaksizMi, sureYaz, tasimaSaati, type AdimSecimi, type KokpitEmri, type KokpitModeli, type TurAdayi } from './kurallar.ts';
+import { adimSecimleri, baslamaSaatleri, bugunBasi, fasonAdimiMi, fasonMu, kaynaksizMi, sureYaz, tasimaSaati, type AdimSecimi, type KokpitEmri, type KokpitModeli, type TurAdayi } from './kurallar.ts';
+import { AdimNedeni } from './AdimNedeni.tsx';
+import { kaynaksizYazisi, useAdimNedenleri } from './adim-nedenleri.ts';
 import { bitisYazisi } from './tablo.ts';
 
 // Plansız emrin adım adım plana alınması (3229 a): her adımın karşısında rotadaki tezgâhları ve başlama saati. Seçilmeyeni sistem doldurur;
@@ -19,6 +21,7 @@ type Sonuc = { tezgah: string; oz: PlanaAlOnizlemesi } | 'okunamadi' | null;
 export function AdimAdim({ m, e, zaman, uygula, surum, bekle = false }: AdimAdimOzellikleri) {
   const [sec, setSec] = useState<Record<string, AdimSecimi>>({});
   const [sonuc, setSonuc] = useState<Sonuc>(null);
+  const { nedenler } = useAdimNedenleri();
   const ilk = e.adimlar[0];
   const saatler = useMemo(() => baslamaSaatleri(m), [m]);
   const ilkSaat = tasimaSaati(ilk ? sec[ilk.id]?.baslangic ?? m.simdi : m.simdi, m.simdi);
@@ -68,7 +71,7 @@ export function AdimAdim({ m, e, zaman, uygula, surum, bekle = false }: AdimAdim
           return (
             <li key={a.id} data-adim={a.id}>
               <b>{k + 1}. {a.ad}{y && <small>{sureYaz(y.C - y.S)}</small>}</b>
-              {fason ? <small>Fason adım; sistem yerleştirir.</small> : kaynaksizMi(a) ? <small data-kaynaksiz={a.id}>{KAYNAKSIZ}; adım yerleşmez.</small> : (
+              {fason ? <small>Fason adım; sistem yerleştirir.</small> : kaynaksizMi(a) ? <><small data-kaynaksiz={a.id}>{kaynaksizYazisi(nedenler.get(a.id))}{nedenler.has(a.id) ? '' : '; adım yerleşmez.'}</small><AdimNedeni id={a.id} /></> : (
                 <>
                   <span className="tc-pyq-aa-cipler" role="group" aria-label={`${String(k + 1)}. adımın tezgâhı`}>
                     <button type="button" aria-pressed={s.tezgah === undefined} onClick={() => { degistir(a.id, { tezgah: undefined }); }}>Sistem seçsin</button>

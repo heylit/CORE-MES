@@ -6,6 +6,7 @@ import { ornekCalisma } from '../motor/ornek.ts';
 import { SiparisOzeti, satirBirincilIster } from './SiparisOzeti.tsx';
 import { eksikNedeni, modelKur } from './kurallar.ts';
 import { siraKartlari } from './yerlestirme.ts';
+import { AdimNedenleriSaglayici, type AdimNedeniKaydi } from './adim-nedenleri.ts';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -151,6 +152,15 @@ describe('yerleşmeyen adımı elle yerleştirme (3488)', () => {
 });
 
 describe('yarım planlı emir', () => {
+  it('5525: yeri olmayan adımda sunucunun ölçtüğü neden motorun genel cümlesinin yerine geçer', () => {
+    const x = yarimKur({ kod: 'aday' });
+    const n: AdimNedeniKaydi = { uretimEmriId: 3, emirNo: 'ORN-3', opNo: 20, motorOpNo: 20, kaynakTuru: 'makine', neden: 'Adımın işlem süresi girilmemiş.', nedenKodu: 'sure-bos', hedef: null };
+    render(
+      <AdimNedenleriSaglayici.Provider value={{ nedenler: new Map([[x.eksik, n]]), acabilir: () => true }}>
+        <SiparisOzeti m={x.m} p={x.p} kart={x.kartlar.find((k) => k.kok === '3')!} kapat={vi.fn()} zaman={zaman} mesgul={false} planla={vi.fn()} yenidenPlanla={vi.fn()} hamle={null} surum={4} satirBirincil adimSec={vi.fn()} seciliIs={null} />
+      </AdimNedenleriSaglayici.Provider>);
+    expect(document.querySelector(`[data-yeri-yok="${x.eksik}"]`)?.textContent).toBe('yeri yok: Adımın işlem süresi girilmemiş');
+  });
   it('başlık "N / M planda" der; özet kaç adımın eksik olduğunu ve nedenini yazar; Planla eksik adımlar için çağrılır', () => {
     const x = yarimKur({ kod: 'aday' });
     const k = x.kartlar.find((y) => y.kok === '3');
