@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
-import { istasyonLotKarari } from './disari.ts';
+import { istasyonLotKarari, yenidenSunulanLotuKabulEt } from './disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
-import { LOT_REDDI_NCR } from './servis/lot-reddi.ts';
 import { uygunsuzlukKarariOrtami } from './uygunsuzluk-karari-ortak.test.ts';
 
 // 5398: uygunsuz malzemeden yapılmış parçanın kararı, uçtan uca. U numaraları kabul satırlarıdır. Gösterim [serbest, bekleyen, kırmızı].
@@ -238,8 +237,11 @@ describe('5398: uygunsuz malzemeden yapılmış parça (gerçek PostgreSQL)', { 
       assert.deepEqual([reddedilen, await kalite(e.parti)], ['10', [30, 0, 10]], 'yan malzemesi uygunsuz sayılmış 5 de reddedilir');
       const { kayitId } = await t.olur(t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(e.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 10 }));
       const sonuc = await o().vt.tx((db) => hataliKarariVer(db, y, kayitId, { karar: 'kabul', not: 'ORN not', ncrKimlik: null }));
-      assert.deepEqual([sonuc.uyari, await kalite(e.parti)], [LOT_REDDI_NCR, [35, 0, 5]], 'yan malzemesi uygunsuz 5, o uygunsuzluğu bekler');
+      assert.equal(sonuc.uyari ?? null, null);
       await tamir(c);
+      // Sayılmış 5 parçanın reddini, uygunsuzluk hiç olmadığında da, hatalı parça kararı değil lotun yeniden kabulü kaldırır.
+      assert.deepEqual(await kalite(e.parti), [35, 0, 5]);
+      await o().vt.tx((db) => yenidenSunulanLotuKabulEt(db, { uretimEmriId: e.id, isEmriId, istasyonId: yer.freze.id, kisiId: y.id, adet: '10', lotNo: 'ORN-LOT-2', redler: ['ORN-LOT'] }));
       assert.deepEqual(await kalite(e.parti), [40, 0, 0]);
     });
     test('U12: iki uygunsuzluğun parçasını ilk kapanan bırakmaz, ikincisi sorar', async () => {
