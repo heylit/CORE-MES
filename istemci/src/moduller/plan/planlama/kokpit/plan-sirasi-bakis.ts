@@ -1,6 +1,6 @@
 import { fasonMu, type EmirDurumu, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { acikSaat, YUK_SAATI, type IsSatiri } from './is-gorunumu.ts';
-import { suAn, type SuAn } from './tablo.ts';
+import { SU_AN_ADI, suAn, type SuAn } from './tablo.ts';
 import type { SiraliKart, SiraSatiri } from './plan-sirasi.ts';
 
 // 4568: Plan sırasının bakışları (Üretim emirleri, Siparişler, İstasyonlar) ve kipleri (Tablo, Kanban). Saf kurallar: satırlar Plan sırası
@@ -226,7 +226,7 @@ export function grupSayimi(l: readonly Istasyon[], isli = true): string {
 export const grupSayisi = (l: KokpitModeli['tezgahlar']): number => new Set(l.map((t) => t.grup ?? t.id)).size;
 
 // Gantt satırları: aynı kuyruklar tahtada. otekiler: kişinin öteki istasyonlarındaki el tezgâhları. uyarilar iş kimliğiyledir.
-export interface KaynakSatiri { ad: string; alt: string; kisi: boolean; otekiler: readonly string[]; not: string | null }
+export interface KaynakSatiri { ad: string; alt: string; kisi: boolean; otekiler: readonly string[]; not: string | null; grup: string; suan: SuAn | null; yuk: number | null; sayi: number }
 export interface KaynakGorunumu { sira: readonly string[]; satirlar: ReadonlyMap<string, KaynakSatiri>; uyarilar: ReadonlyMap<string, string> }
 export function kaynakGorunumu(l: readonly Istasyon[]): KaynakGorunumu {
   const kisinin = new Map<string, string[]>();
@@ -235,7 +235,19 @@ export function kaynakGorunumu(l: readonly Istasyon[]): KaynakGorunumu {
     const t = s.kaynak?.tezgah;
     if (t == null) return [];
     const id = elKisisi(t);
-    return [[t, { ad: s.ad, alt: s.alt ?? '', kisi: id !== null, otekiler: id === null ? [] : kisinin.get(id)!.filter((x) => x !== t), not: id === null && s.kaynak!.not !== null ? `Bakan: ${s.kaynak!.not}` : s.kaynak!.not }]];
+    return [[t, { ad: s.ad, alt: s.alt ?? '', kisi: id !== null, otekiler: id === null ? [] : kisinin.get(id)!.filter((x) => x !== t), not: id === null && s.kaynak!.not !== null ? `Bakan: ${s.kaynak!.not}` : s.kaynak!.not, grup: s.kaynak!.grupAdi, suan: s.kaynak!.suan, yuk: s.kaynak!.yuk, sayi: s.isler.length }]];
   }));
   return { sira: [...satirlar.keys()], satirlar, uyarilar: new Map(l.flatMap((s) => s.isler.flatMap((x) => (x.uyari ? [[x.isId, x.uyari] as const] : [])))) };
 }
+// Yük sütununun başlığı: plan düzeni, çok yüklü önce, az yüklü önce. Yükü hesaplanamayan iki yönde de sondadır.
+export type YukSirasi = 'cok' | 'az' | null;
+export const sonrakiYukSirasi = (y: YukSirasi): YukSirasi => (y === null ? 'cok' : y === 'cok' ? 'az' : null);
+export function yukeGore(k: KaynakGorunumu, y: YukSirasi): readonly string[] {
+  if (y === null) return k.sira;
+  return [...k.sira].sort((a, b) => { const p = k.satirlar.get(a)!.yuk, q = k.satirlar.get(b)!.yuk; return p === null || q === null ? Number(p === null) - Number(q === null) : y === 'cok' ? q - p : p - q; });
+}
+export const KAYNAK_CSV_BASLIKLARI = ['İstasyon', 'Makine / kişi', 'Açıklama', 'Şu an', '7 gün yük', 'İş'] as const;
+export const kaynakCsv = (k: KaynakGorunumu): (string | number | null)[][] => k.sira.map((id) => {
+  const s = k.satirlar.get(id)!;
+  return [s.grup, s.ad, s.alt, s.suan === null ? null : SU_AN_ADI[s.suan], s.yuk === null ? null : `%${String(Math.round(s.yuk * 100))}${s.otekiler.length > 0 ? ' toplam' : ''}`, s.sayi];
+});

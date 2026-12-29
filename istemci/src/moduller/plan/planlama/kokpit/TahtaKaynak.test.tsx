@@ -1,11 +1,11 @@
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { saatiSabitle } from '../test-saati.ts';
 import { isSatirlari } from './is-gorunumu.ts';
 import { modelKur, type KokpitIsi, type KokpitOlcegi } from './kurallar.ts';
-import { kaynakGorunumu, kaynaklar, type PlanKisisi } from './plan-sirasi-bakis.ts';
+import { kaynakCsv, kaynakGorunumu, kaynaklar, yukeGore, type KaynakGorunumu, type PlanKisisi } from './plan-sirasi-bakis.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 import { useTablo } from './Tablo.tsx';
 import { Tahta } from './Tahta.tsx';
@@ -64,5 +64,30 @@ describe('Tahta: makine ve kişi satırları (5518)', () => {
     expect(uyaran()).toEqual([[expect.stringMatching(/\.20$/), true], [expect.stringMatching(/\.30$/), true]]);
     rerender(<Deneme olcek="3" />);
     expect(uyaran()).toContainEqual(['küme', true]);
+  });
+
+  it('Yük başlığı satırları istasyonun içinde yüke göre dizer: çok, az, plan düzeni; istasyon başlıkları yerinde kalır', () => {
+    const { container } = render(<Deneme olcek="G" />);
+    const adlar = () => kunyeler(container).map((x) => x[0]), baslik = () => container.querySelector('.tc-pyq-eksen [data-sutun="yuk"]')!, dugme = () => baslik().querySelector('button')!;
+    const ilk = adlar();
+    expect(baslik().getAttribute('aria-sort')).toBe('none');
+    fireEvent.click(dugme());
+    expect(baslik().getAttribute('aria-sort')).toBe('descending');
+    expect(adlar()).toEqual(['ORN Bir', 'Örnek Dik İşlem 1', 'Örnek CNC Torna 1', 'Örnek CNC Torna 2', 'ORN Bir']);
+    fireEvent.click(dugme());
+    expect(baslik().getAttribute('aria-sort')).toBe('ascending');
+    expect(adlar()).toEqual(ilk);
+    fireEvent.click(dugme());
+    expect(baslik().getAttribute('aria-sort')).toBe('none');
+    expect(adlar()).toEqual(ilk);
+  });
+
+  it('yükü hesaplanamayan iki yönde de sondadır; CSV istasyonu, durumu, yükü ve iş sayısını yazar', () => {
+    const satir = (ad: string, yuk: number | null, ek = {}) => ({ ad, alt: '', kisi: false, otekiler: [], not: null, grup: 'Örnek İstasyon', suan: 'bosta' as const, yuk, sayi: 1, ...ek });
+    const k: KaynakGorunumu = { sira: ['a', 'b', 'c'], uyarilar: new Map(), satirlar: new Map([['a', satir('A', null)], ['b', satir('B', 0.2)], ['c', satir('C', 0.5, { suan: null, otekiler: ['x'], sayi: 3 })]]) };
+    expect(yukeGore(k, null)).toEqual(['a', 'b', 'c']);
+    expect(yukeGore(k, 'cok')).toEqual(['c', 'b', 'a']);
+    expect(yukeGore(k, 'az')).toEqual(['b', 'c', 'a']);
+    expect(kaynakCsv(k)).toEqual([['Örnek İstasyon', 'A', '', 'Boşta', null, 1], ['Örnek İstasyon', 'B', '', 'Boşta', '%20', 1], ['Örnek İstasyon', 'C', '', null, '%50 toplam', 3]]);
   });
 });

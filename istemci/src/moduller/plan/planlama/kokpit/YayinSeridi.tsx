@@ -99,6 +99,8 @@ export interface YayinSeridiOzellikleri {
   // Planı güncelle şu an plan şeridinde duruyor; ekranda ikincisi çizilmez (3504 b).
   ustteGuncelle: boolean;
   goster: (x: YayinSatiri) => void;
+  // Listeye dönüldü: Kokpit'te gösterilen işin işareti ve açık özeti kapanır.
+  listede?: () => void;
   // Değişen işlerin emirleri tahtada ve listelerde işaretlenir; null işareti kaldırır.
   yak: (emirNolari: readonly string[] | null) => void;
   yaziliyorYaz: (v: boolean) => void;
@@ -201,7 +203,7 @@ export function YayinSeridi(x: YayinSeridiOzellikleri) {
   // Satıra basınca liste yukarıda kalır, ince satır ekranın üstüne oturur ve Kokpit'e yer açılır; iş yine de aşağıdaysa tahta kendisi kaydırır.
   const ince = useRef<HTMLDivElement>(null);
   useEffect(() => { if (gosterilen !== null) ince.current?.scrollIntoView?.({ block: 'start' }); }, [gosterilen]);
-  const listeyeDon = (): void => { kok.current?.scrollIntoView?.({ block: 'start' }); kok.current?.focus({ preventScroll: true }); setGosterilen(null); };
+  const listeyeDon = (): void => { kok.current?.scrollIntoView?.({ block: 'start' }); kok.current?.focus({ preventScroll: true }); setGosterilen(null); x.listede?.(); };
 
   const canliyaAlir = o.yetki.planCanliyaAl;
   const son = o.depo.planSurumu?.sonCanliyaAlma ?? null;
