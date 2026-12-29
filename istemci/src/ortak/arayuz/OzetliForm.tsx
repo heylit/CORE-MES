@@ -27,7 +27,10 @@ export interface FormOzeti { baslik: string; sonuc: string; not?: string; ek?: R
 
 const satirDurumu = (x: FormOzetSatiri): string => (x.yon !== undefined ? 'bilgi' : x.deger === null ? (x.zorunlu ? 'eksik' : 'bos') : x.varsayilan ? 'varsayilan' : 'tamam');
 
-export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = false, kaydetAdi = 'Kaydet', hataNo = 0, onPaste, children }: {
+// Alan kapalı bölümdeyse bölüm açılır; kapalı bölümdeki kutu odak almaz.
+const gitAlana = (alan: HTMLElement | null | undefined): void => { alan?.closest('details')?.setAttribute('open', ''); alan?.focus(); };
+
+export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = false, kaydetAdi = 'Kaydet', ekDugme, hataNo = 0, onPaste, children }: {
   ozet: FormOzeti;
   gonder: () => void;
   vazgec: () => void;
@@ -35,6 +38,8 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
   // Kaydedilemez; nedeni formun üstünde yazar.
   kapali?: boolean;
   kaydetAdi?: string;
+  // Kaydet ile Vazgeç arasındaki ikinci kayıt yolu ("Kaydet, yenisini aç").
+  ekDugme?: ReactNode;
   // Her başarısız denemede artar: ilk hatalı kutuya gidilir.
   hataNo?: number;
   onPaste?: ClipboardEventHandler<HTMLFormElement>;
@@ -50,6 +55,10 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
     ana?.setAttribute('inert', '');
     return () => { ana?.removeAttribute('inert'); if (form?.isConnected && odak.current instanceof HTMLElement && !form.contains(document.activeElement)) odak.current.focus({ preventScroll: true }); };
   }, [suruyor]);
+  // Kapalı bölümdeki hatalı kutu odak alamaz; kişi bölümü kapatmış olsa da açılır.
+  useLayoutEffect(() => {
+    if (hataNo > 0) for (const a of kok.current?.querySelectorAll('[aria-invalid="true"]') ?? []) a.closest('details')?.setAttribute('open', '');
+  }, [hataNo]);
   useHataOdagi(hataNo, kok);
   return (
     <form ref={kok} className="tc-ozf" noValidate onSubmit={(o) => { o.preventDefault(); if (suruyor || kapali) return; odak.current = document.activeElement; gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
@@ -61,7 +70,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
           const durum = satirDurumu(x);
           return (
             <li key={x.ad} data-durum={durum} data-yon={x.yon}>
-              <button type="button" tabIndex={-1} onClick={(o) => { o.currentTarget.form?.querySelector<HTMLElement>(`[data-git="${x.git ?? ''}"] :is(input, select, textarea, button)`)?.focus(); }}>
+              <button type="button" tabIndex={-1} onClick={(o) => { gitAlana(o.currentTarget.form?.querySelector<HTMLElement>(`[data-git="${x.git ?? ''}"] :is(input, select, textarea, button)`)); }}>
                 <i>{durum === 'tamam' && <Simge ad="check" boyut="k" />}</i>
                 <span>{x.ad}{durum === 'varsayilan' && <small>{typeof x.varsayilan === 'string' ? x.varsayilan : 'varsayılan'}</small>}</span>
                 <b>{x.deger ?? (durum === 'eksik' ? 'eksik' : '–')}</b>
@@ -71,6 +80,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
         })}</ul>
         <div className="tc-ozf-dugmeler">
           <Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={suruyor} disabled={kapali} title="Ctrl+Enter de kaydeder">{eksik > 0 ? `${kaydetAdi} (${String(eksik)} eksik)` : kaydetAdi}</Dugme>
+          {ekDugme}
           <Dugme onClick={vazgec}>Vazgeç</Dugme>
         </div>
       </aside>

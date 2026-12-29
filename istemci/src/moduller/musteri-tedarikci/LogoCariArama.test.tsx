@@ -94,6 +94,16 @@ describe('Logo\'dan cari (2118)', () => {
     expect([ekle?.yol, ekle?.govde]).toMatchObject(['/musteri-tedarikci/firmalar/ekle', { kod: null, tur: 'musteri', ad: 'Deneme Logo Cari' }]);
   });
 
+  it('5502: form Logo bilgisiyle dolduysa Esc sormadan kapatmaz', async () => {
+    sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
+    const kapat = vi.fn();
+    ciz(<FirmaFormu ilkAd="Deneme" kapat={kapat} kaydedildi={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 }));
+    fireEvent.keyDown(screen.getByLabelText(/^Firma adı/), { key: 'Escape' });
+    expect(kapat).not.toHaveBeenCalled();
+    expect(await screen.findByRole('dialog', { name: /[Kk]aydedilmemiş|[Kk]aydedilmedi/ })).toBeTruthy();
+  });
+
   it('elle yazılan bilgi, Logo\'da boş olan alanla silinmez', async () => {
     const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
     ciz(<FirmaFormu kapat={() => undefined} kaydedildi={vi.fn()} />);
