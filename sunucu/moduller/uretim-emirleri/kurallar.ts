@@ -1411,7 +1411,7 @@ export const BIRLESME_GELMEDI = 'Bu adımda birleşecek parti henüz gelmedi; ad
 export const KOL_ONCEKI_BITMEDI = 'Kol, üst emirde bölündüğü adımdan önceki adım bitmeden başlamaz.';
 
 export type IsEmriTuru = 'rota' | 'rework' | 'tamir' | 'ek';
-interface PartiAdimi { sira: number; opNo: number; durum: IsEmriDurumu; tur?: IsEmriTuru; id?: number; onculler?: readonly { id: number }[] | null; adetCarpani?: number | null }
+interface PartiAdimi { sira: number; opNo: number; durum: IsEmriDurumu; tur?: IsEmriTuru; id?: number; onculler?: readonly { id: number }[] | null; adetCarpani?: number | null; muayene?: MuayeneTanimi | null }
 
 export interface BolmeDurumu {
   durum: EmirDurumu;
@@ -1527,12 +1527,13 @@ export function ardiliBasladi(adimlar: readonly { id?: number; sira: number; dur
 
 // Soru 121 a (UE-PB1, UE-PB3'ün yerine): bölünen adım çalışıyor olabilir, yalnız orada henüz üretilmemiş adet bölünür; bitmiş adımdan
 // bölünmez, sonraki adımlar başlamamış olmalı. Önceki adımların bitmesi gerekmez. Planlı birleşme adımı bölünen adımdan sonra gelir (UE-PB8).
-export function bolmeIhlali(d: BolmeDurumu, adimSira: number, adet: number, birlesmeOpNo: number | null = null): string | null {
+// muayeneReti: bizdeki muayenede kabul edilenle sonraki adım başlamış olabilir; ret, karar bekleyen parçadan ayrılır ve o adıma sonra katılır.
+export function bolmeIhlali(d: BolmeDurumu, adimSira: number, adet: number, birlesmeOpNo: number | null = null, muayeneReti = false): string | null {
   const acik = acikEmirIhlali(d.durum, d.arsiv);
   if (acik !== null) return acik;
   const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
   if (bolunen === undefined) return BOLME_ADIM_YOK;
-  if (bolunen.durum === 'tamam' || ardiliBasladi(d.isEmirleri, adimSira)) return BOLME_BASLAMIS;
+  if (bolunen.durum === 'tamam' || (!muayeneReti && ardiliBasladi(d.isEmirleri, adimSira))) return BOLME_BASLAMIS;
   if (birlesmeOpNo !== null && !d.isEmirleri.some((i) => i.opNo === birlesmeOpNo && i.sira > adimSira)) return BOLME_BIRLESME_ADIMI;
   const elde = eldekiAdet(d, adimSira);
   if (!Number.isInteger(adet) || adet < 1 || adet >= elde) return BOLME_ADET;
@@ -1731,6 +1732,8 @@ export const ROTASIZ_ADIM_BASLAMIS = 'Yalnız başlamamış adım düzenlenir ya
 export const IS_EMRI_SIPARISE_BAGLI = 'Bu iş emri bir satın alma siparişine bağlı; önce siparişteki iş emri bağını kaldırın.';
 export const IS_EMRI_STOK_HAREKETLI = 'Bu iş emrinin stok hareketi var, silinemez.';
 export const IS_EMRI_SMARTESE_BAGLI = "SmartES'teki iş emrine bağlı adım silinmez; SmartES adedi bu adıma yazılır.";
+// Randevu ve karar satırları geri alınsa da silinmez (değişmez kayıt); adım bu yüzden emirden çıkmaz, çıkışı söylenir.
+export const IS_EMRI_MUAYENE_KAYITLI = 'Bu kaynağında muayene adımında randevu ya da karar kaydı var, adım emirden çıkarılamaz. Adımı rotada bırakın ya da emri şimdiki adımlarıyla bitirin.';
 export const IS_EMRI_MALIYETI_DONDURULMUS = 'Bu iş emrinin maliyeti projede dondurulmuş, silinemez.';
 export const IS_EMRI_BAGLI_KAYIT = 'Bu iş emrine başka bir kayıt bağlı; önce o bağı kaldırın.';
 
@@ -3405,7 +3408,7 @@ export function hataliIhlali(d: BolmeDurumu, adimSira: number, adet: number, rot
   const adim = d.isEmirleri.find((i) => i.sira === adimSira);
   if (adim === undefined) return BOLME_ADIM_YOK;
   if (adim.durum !== 'calisiyor') return ADIM_ACIK_DEGIL;
-  if (ardiliBasladi(d.isEmirleri, adimSira)) return HATALI_AYRILAMAZ;
+  if (!(bizdeMuayeneMi(adim) && hataliYolu(d, adimSira, adet) === 'kol') && ardiliBasladi(d.isEmirleri, adimSira)) return HATALI_AYRILAMAZ;
   const elde = eldekiParca(d, adimSira, d.kolIcin);
   if (!Number.isInteger(adet) || adet < 1 || adet > elde - Math.max(d.bolunenIslenen ?? 0, 0)) return HATALI_ADET;
   if ((d.kolIcin ?? 0) > 0 && adet > hataliPayi(d, adimSira)) return hataliPayIletisi(hataliPayi(d, adimSira));

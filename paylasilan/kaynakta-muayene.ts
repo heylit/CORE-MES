@@ -45,15 +45,15 @@ export const BIZDE_MUAYENE_TERMINALDE = 'Kaynağında muayene, karar Kalite Merk
 // Muayenenin listedeki durumu; Kalite Merkezi listesi, Kalite işleri ve Ana sayfa sayacı aynı işlevi okur.
 export const MUAYENE_DURUM_ADLARI = {
   'karar-verildi': 'Karar verildi', 'karar-bekliyor': 'Karar bekliyor', 'randevu-yok': 'Randevu alınmadı', 'haber-geldi': 'Haber günü geldi',
-  randevulu: 'Randevulu', 'randevu-gecti': 'Randevu geçti', kismen: 'Kısmen karar verildi',
+  randevulu: 'Randevulu', 'randevu-gecti': 'Randevu geçti', kismen: 'Kısmen karar verildi', 'parca-bekleniyor': 'Parça bekleniyor',
 } as const;
 export type MuayeneDurumu = keyof typeof MUAYENE_DURUM_ADLARI;
 export interface MuayeneDurumGirdisi { bitti: boolean; bekleyen: number; yapan: MuayeneYapan; kararVar: boolean; haberTarihi: string | null; randevuGunu: string | null }
 export function muayeneDurumu(m: MuayeneDurumGirdisi, bugun: string): MuayeneDurumu {
   if (m.bitti) return 'karar-verildi';
   if (m.randevuGunu !== null) return m.randevuGunu < bugun ? 'randevu-gecti' : 'randevulu';
-  if (m.yapan === 'kalite' && m.bekleyen > 0) return 'karar-bekliyor';
-  if (m.haberTarihi !== null && m.haberTarihi <= bugun && m.yapan !== 'kalite') return 'haber-geldi';
+  if (m.yapan === 'kalite') return m.bekleyen > 0 ? 'karar-bekliyor' : 'parca-bekleniyor';
+  if (m.haberTarihi !== null && m.haberTarihi <= bugun) return 'haber-geldi';
   return m.kararVar ? 'kismen' : 'randevu-yok';
 }
 // Bugün iş isteyen satır: haber günü gelen, randevusu bugün ya da geçmiş olan, bizim kalitenin kararını bekleyen.

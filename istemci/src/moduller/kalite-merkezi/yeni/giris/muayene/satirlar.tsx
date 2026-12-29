@@ -23,7 +23,7 @@ export const isAdi = (m: MuayeneSatiri, gun: string): string => (siradakiIs(m, g
 export const parcaGecMi = (m: MuayeneSatiri): boolean => m.bekleyen === 0 && m.planlanan !== null && m.randevu?.an != null && m.planlanan > randevuGunu(m.randevu.an);
 
 const DURUM_TONU: Readonly<Record<MuayeneDurumu, RozetTonu>> = {
-  'karar-verildi': 'tamam', 'karar-bekliyor': 'uyari', 'randevu-yok': 'bilgi', 'haber-geldi': 'uyari', randevulu: 'bilgi', 'randevu-gecti': 'hata', kismen: 'bilgi',
+  'karar-verildi': 'tamam', 'karar-bekliyor': 'uyari', 'randevu-yok': 'bilgi', 'haber-geldi': 'uyari', randevulu: 'bilgi', 'randevu-gecti': 'hata', kismen: 'bilgi', 'parca-bekleniyor': 'pasif',
 };
 export function MuayeneDurumRozeti({ m }: { m: MuayeneSatiri }) {
   const d = satirinDurumu(m, bugun());
@@ -31,6 +31,9 @@ export function MuayeneDurumRozeti({ m }: { m: MuayeneSatiri }) {
 }
 export const yerMetni = (m: Pick<MuayeneSatiri, 'yer' | 'yerAdi'>): string => [MUAYENE_YERI_ADLARI[m.yer], m.yerAdi].filter(Boolean).join(', ');
 export const planMetni = (m: MuayeneSatiri): string => (m.planlanan === null ? 'Planda yeri yok' : trd(m.planlanan));
+// Karar yazılacak parça gelmeden bizim kalitenin yapacağı iş yoktur.
+const parcaBekliyorMu = (m: MuayeneSatiri): boolean => m.bekleyen === 0 && siradakiIs(m, bugun()) === 'karar';
+const verilenMetni = (m: MuayeneSatiri): string | null => (m.kararSayisi === 0 ? null : `${[m.kabul > 0 && `${String(m.kabul)} kabul`, m.red > 0 && `${String(m.red)} ret`].filter(Boolean).join(', ')} verildi`);
 const haberMetni = (m: MuayeneSatiri): string | null => (m.haberTarihi === null || m.yapan === 'kalite' ? null : `haber: ${trd(m.haberTarihi)}`);
 
 const iki = (ust: string, alt: string | null) => <span className="tc-km-gkk-hucre"><b>{ust}</b>{alt !== null && <small>{alt}</small>}</span>;
@@ -64,6 +67,7 @@ export const MUAYENE_SUTUNLARI: Sutun<MuayeneListeSatiri>[] = [
           {m.randevu?.an && <b>{randevuMetni(m.randevu.an)}</b>}
           {m.randevu !== null && <small>{m.randevu.gelecek}</small>}
           {parcaGecMi(m) ? <small className="tc-km-mua-gec">{PARCA_GEC}</small> : <MuayeneDurumRozeti m={m} />}
+          {verilenMetni(m) !== null && <small>{verilenMetni(m)}</small>}
         </span>
       );
     },
@@ -71,7 +75,7 @@ export const MUAYENE_SUTUNLARI: Sutun<MuayeneListeSatiri>[] = [
 ];
 export const muayeneIslemi = (ac: (s: MuayeneListeSatiri) => void): Sutun<MuayeneListeSatiri> => ({
   anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false,
-  hucre: (s) => <Dugme tur="birincil" onClick={(e) => { e.stopPropagation(); ac(s); }}>{s.tur === 'e' ? 'Muayene' : isAdi(s.m, bugun())}</Dugme>,
+  hucre: (s) => <Dugme tur={s.tur === 'm' && parcaBekliyorMu(s.m) ? 'ikincil' : 'birincil'} onClick={(e) => { e.stopPropagation(); ac(s); }}>{s.tur === 'e' ? 'Muayene' : isAdi(s.m, bugun())}</Dugme>,
 });
 
 export const YAPILAN_MUAYENE_SUTUNLARI: Sutun<MuayeneYapilanSatiri>[] = [

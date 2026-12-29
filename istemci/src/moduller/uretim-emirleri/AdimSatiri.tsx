@@ -61,7 +61,7 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): Adim
     const engel = is ? degisimEngeli(is) : null;
     const menu: MenuOgesi[] = is && yerYazar ? [{
       anahtar: 'yer', simge: 'truck' as const, sec: () => { seciliYaz(is); },
-      baslik: is.fasonFirmasiz === true ? 'Fason firma seç' : fasonMu(is) ? 'Nerede yapılır: değiştir' : 'Fasona al',
+      baslik: is.fasonFirmasiz === true ? 'Fason firma seç' : fasonMu(is) || is.muayene != null ? 'Nerede yapılır: değiştir' : 'Fasona al',
       pasif: engel !== null, pasifNedeni: engel ?? undefined,
     }] : [];
     if (is) menu.push(...bitisiGeriAl(is, durum.data));

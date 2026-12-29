@@ -79,7 +79,8 @@ function Randevu({ a, kapat, gec }: { a: MuayeneAyrintisi } & Ortak) {
   const iptalKomutu = useMuayeneKomutu(m.isEmriId);
   const degisti = (Object.keys(ilk) as (keyof typeof ilk)[]).some((k) => r[k] !== ilk[k]);
   const gecis = useKapatmaSorusu(degisti, () => { gec('karar'); });
-  const sonSira = a.randevular.at(-1)?.sira ?? 0;
+  // Formun açıldığı randevu: arada başkası yazdıysa ayrıntı yenilenir ama ikinci basış onun randevusunun üstüne yazmaz.
+  const [sonSira] = useState(a.randevular.at(-1)?.sira ?? 0);
   const al = (k: keyof typeof ilk) => (e: { target: { value: string } }) => { rYaz((x) => ({ ...x, [k]: e.target.value })); };
   const eksik = {
     cagri: r.cagri === '' ? 'Çağrı tarihini yazın.' : undefined,
@@ -142,7 +143,7 @@ function Karar({ a, kapat, gec, bitti }: { a: MuayeneAyrintisi; bitti: PanelAkis
   const oturumAdi = useOturum().data?.ad ?? '';
   const m = a.satir;
   const disaridan = m.yapan !== 'kalite';
-  const [g, gYaz] = useState({ kabul: '', red: '', neden: '', kisi: disaridan ? '' : oturumAdi, kurulus: disaridan ? m.randevu?.gelecek ?? '' : '', tarih: bugun(), not: '' });
+  const [g, gYaz] = useState({ kabul: '', red: '', neden: '', kisi: disaridan ? '' : oturumAdi, kurulus: '', tarih: bugun(), not: '' });
   const [geri, geriYaz] = useState<MuayeneKararSatiri | null>(null);
   // Sıradaki iş belli olana kadar düğme kapalı kalır.
   const [sirada, siradaYaz] = useState(false);

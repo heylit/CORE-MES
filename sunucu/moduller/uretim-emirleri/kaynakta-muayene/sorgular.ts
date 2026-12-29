@@ -48,8 +48,12 @@ export const randevuYaz = (db: Db, r: Omit<RandevuKaydi, 'zaman'>): Promise<unkn
   [r.isEmriId, r.sira, r.hal, r.cagri, r.an, r.gelecek, r.aciklama, r.kisiId]);
 
 // Açık emirlerin bitmemiş, tanımlı muayene adımları. Firmadaki ilk kararla biter, parçası bitene kadar burada durur; bittiğini çağıran süzer.
+// Hatalı parçanın kararı beklenen işte muayene edilecek parça yoktur: parça hurda da olabilir. Karar yeniden işle olunca listeye girer.
 export const acikMuayeneler = (db: Db): Promise<{ id: number; uretimEmriId: number }[]> => db.sorgu(
   `SELECT i.id, i.uretim_emri_id AS "uretimEmriId" FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-    WHERE i.muayene_yeri IS NOT NULL AND NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND (i.durum IN ('bekliyor', 'calisiyor') OR (i.muayene_yeri = 'firmada' AND i.durum = 'tamam')) ORDER BY i.uretim_emri_id, i.sira`);
+    WHERE i.muayene_yeri IS NOT NULL AND NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND (i.durum IN ('bekliyor', 'calisiyor') OR (i.muayene_yeri = 'firmada' AND i.durum = 'tamam'))
+      AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri k JOIN uretim_emirleri_hatali_kaydi h ON h.kalite_is_emri_id = k.id
+                       WHERE k.uretim_emri_id = i.uretim_emri_id AND k.sira < i.sira AND h.karar IS NULL AND h.iptal_zamani IS NULL)
+    ORDER BY i.uretim_emri_id, i.sira`);
 export const adimlarinEmirleri = (db: Db, isEmriIdleri: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> => (isEmriIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
   'SELECT id, uretim_emri_id AS "uretimEmriId" FROM uretim_emirleri_is_emri WHERE id = ANY($1::int[])', [[...isEmriIdleri]]));

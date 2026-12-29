@@ -137,6 +137,7 @@ import {
   IKAME_CAKISMA,
   IS_EMRI_BAGLI_KAYIT,
   IS_EMRI_MALIYETI_DONDURULMUS,
+  IS_EMRI_MUAYENE_KAYITLI,
   IS_EMRI_SIPARISE_BAGLI,
   IS_EMRI_SMARTESE_BAGLI,
   IS_EMRI_STOK_HAREKETLI,
@@ -586,6 +587,7 @@ async function listeIsaretsiz(db: Db, isEmriId: number): Promise<void> {
 const BAGLI_IS_EMRI = {
   satin_alma_siparis_satiri_is_emri: IS_EMRI_SIPARISE_BAGLI, stok_hareketi_is_emri_id_fkey: IS_EMRI_STOK_HAREKETLI,
   proje_maliyet_defteri_is_emri: IS_EMRI_MALIYETI_DONDURULMUS, uretim_emri_smartes_salt_okunur: IS_EMRI_SMARTESE_BAGLI,
+  uretim_emirleri_muayene_onayi_is_emri: IS_EMRI_MUAYENE_KAYITLI, uretim_emirleri_muayene_randevusu_is_emri: IS_EMRI_MUAYENE_KAYITLI,
 };
 export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   await listeIsaretsiz(db, id);
@@ -2139,9 +2141,12 @@ async function muayeneAsimlari(db: Db, emirId: number): Promise<Map<number, { op
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const muayeneler = hepsi.filter(bizdeMuayeneMi);
   const aciklar = muayeneler.length === 0 ? new Map<number, AdimAcigi>() : await adimAciklari(db, hepsi, muayeneler);
+  // Ret edilen parça kendi koluna ayrılınca adımın tüketiminden de girişinden de düşer; kişiye söylenen sayı onu da kapsar.
+  const kararlar = muayeneler.length === 0 ? [] : (await muayeneKararlari(db, muayeneler.map((m) => m.id))).filter((k) => k.geriNeden === null);
   return new Map(muayeneler.flatMap((m) => {
     const a = aciklar.get(m.id);
-    return a === undefined ? [] : [[m.id, { opNo: m.opNo, kararli: a.tuketim, asim: Math.max(0, a.tuketim - a.giren) }] as const];
+    const kararli = kararlar.filter((k) => k.isEmriId === m.id).reduce((t, k) => t + k.saglam + k.red, 0);
+    return a === undefined ? [] : [[m.id, { opNo: m.opNo, kararli: Math.max(kararli, a.tuketim), asim: Math.max(0, a.tuketim - a.giren) }] as const];
   }));
 }
 export async function fasonaGidenleKoru<T>(db: Db, emirId: number, yaz: () => Promise<T>): Promise<T> {
@@ -3075,7 +3080,8 @@ export async function kilitliEmriBol(
   const durum = await bolmeDurumu(db, e, kendi, g.adimSira);
   const parca = acilanParcaKolu(e, kendi, { adimSira: g.adimSira, birlesmeOpNo, hatali: g.hatali === true, kolIcin: durum.kolIcin });
   // Parça sayan hatalı kolun (5069) sınırını çağıran denetler (hataliIhlali); bölme kuralı mamul adedi ister.
-  const ihlal = parca?.emirId === id && g.hatali === true ? null : bolmeIhlali(durum, g.adimSira, g.adet, birlesmeOpNo);
+  const ihlal = parca?.emirId === id && g.hatali === true ? null
+    : bolmeIhlali(durum, g.adimSira, g.adet, birlesmeOpNo, g.hatali === true && kendi.some((i) => i.sira === g.adimSira && bizdeMuayeneMi(i)));
   if (ihlal === BOLME_ADET || ihlal === BOLME_URETILMIS) throw dogrulama(ihlal, 'adet');
   if (ihlal === BOLME_BIRLESME_ADIMI) throw dogrulama(ihlal, 'birlesmeOpNo');
   if (ihlal !== null) throw cakisma(ihlal);

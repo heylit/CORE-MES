@@ -5,7 +5,7 @@ import type { KmGirisBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.
 import type { MuayeneAyrintisi, MuayeneSatiri } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
 import type { TamMuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+import { isEmirleriniYenile, type IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import type { Cevap } from './elle-payi-ortak.test.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 
@@ -313,5 +313,51 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     ret(await t.gidisYaz(y, 6), 409, /./);
     assert.equal(await t.gidis(y, 5), 0);
     assert.deepEqual([await firmada(x), await firmada(y)], [{ red: 1, serbest: 7 }, { serbest: 5 }]);
+  });
+
+  test('F15: kısmi kararlı muayenede rota yeniden uygulanır: karar tanımıyla kalır, iş kaldığı yerden biter; randevu kaydı olan adım çıkarılmaz, çıkışı söylenir', async () => {
+    const { x, m } = await hazirla();
+    const { rev } = (await o().sahip.tek<{ rev: number }>('SELECT kaynak_rota_revizyonu_id AS rev FROM uretim_emri WHERE id = $1', [x.k.id]))!;
+    const { firma, makine, tip } = (await o().sahip.tek<{ firma: number; makine: number; tip: number }>(
+      `SELECT max(fason_firma_id) AS firma, max(makine_id) FILTER (WHERE op_no = 40) AS makine, max(operasyon_tipi_id) FILTER (WHERE op_no = 40) AS tip
+       FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1`, [x.k.id]))!;
+    const ic = {
+      sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine' as const, id: makine }, ayarSuresiDk: '10', birimSureDk: '1.5', terminGun: null,
+      bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [],
+    } satisfies IsEmriGirdisi;
+    const dista = { ayarSuresiDk: null, birimSureDk: null, terminGun: 4 } as const;
+    const rota = (muayeneli: boolean): IsEmriGirdisi[] => [
+      ic, { ...ic, ...dista, sira: 2, opNo: 20, ad: 'Adım 2', kaynak: { tur: 'fason', id: firma } },
+      ...(muayeneli ? [{ ...ic, ...dista, sira: 3, opNo: 30, ad: 'Adım 3', kaynak: null, kontrolDisi: true, operasyonTipiId: kym, muayene: tanim({ haberGun: 9 }) }] : []),
+      { ...ic, sira: muayeneli ? 4 : 3, opNo: 40, ad: 'Adım 4' },
+    ];
+    const uygula = (muayeneli: boolean): Promise<{ degisenler: string[] }> => t.tx((db) => isEmirleriniYenile(db, t.kim('yonetici'), x.k.id, { kaynakRotaRevizyonId: rev, isEmirleri: rota(muayeneli) }));
+    const cikmaz = async (): Promise<void> => {
+      const once = await adimlar(x);
+      await assert.rejects(uygula(false), (h: Error) => h.message.startsWith('Bu kaynağında muayene adımında randevu ya da karar kaydı var, adım emirden çıkarılamaz. Adımı rotada bırakın'));
+      assert.equal(await adimlar(x), once);
+    };
+    // İptal edilen randevu tanımı bağlamaz ama kaydı durur.
+    const gun = tesisGunu(Date.now()); // saat-serbest: sunucu da aynı gerçek günü okur
+    tamam(await istek('yonetici', 'POST', `/kaynakta-muayeneler/${m}/randevu`, { sonSira: 0, cagri: gun, an: `${gun}T23:30:00+03:00`, gelecek: 'ORN kişi', aciklama: null }));
+    tamam(await istek('yonetici', 'POST', `/kaynakta-muayeneler/${m}/randevu/iptal`, { sonSira: 1, neden: 'ORN ertelendi' }));
+    await cikmaz();
+    await t.gidis(x, 5);
+    tamam(await karar(m, 5, 0));
+    await uygula(true);
+    assert.equal((await ayrinti(m)).kararlar.length, 1);
+    const haber = (await o().sahip.tek<{ n: number }>('SELECT muayene_haber_gun AS n FROM uretim_emirleri_is_emri WHERE id = $1', [m]))!.n;
+    assert.equal(haber, 3, 'karar verildiği tanımla kalır');
+    // Kararla başlayan muayene rotadan çıksa da işte kalır.
+    assert.deepEqual((await uygula(false)).degisenler, ['Başlamış ya da bitmiş iş emirleri korundu']);
+    assert.match(await adimlar(x), /20:.* 30:.* 40:/);
+    await t.gidis(x, 8);
+    tamam(await karar(m, 8, 0));
+    tamam(await donus(x, 13));
+    assert.match(await adimlar(x), /30:tamam:13/);
+    assert.equal(await t.tamamla(x), 200);
+    await t.istasyonaAl(x);
+    await t.say(x.k.id, 13, 0, 40);
+    assert.equal(await emir(x), 'bitti');
   });
 });
