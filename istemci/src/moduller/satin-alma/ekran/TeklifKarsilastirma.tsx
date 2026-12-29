@@ -64,6 +64,12 @@ const BOS = <span aria-hidden="true" />;
 // Kutularda zaten yazan koşullar alttaki tabloda yinelenmez.
 /** Geniş ekranda tek satıra sığan gerekçenin en çok harfi. */
 const TEK_SATIR = 120;
+/** Uzun söz kısaltılmış gelir, basınca açılır: karar satırları ekrandan çıkmasın. */
+function UzunSoz({ metin }: { metin: string }) {
+  const [acik, acikYaz] = useState(false);
+  if (metin.length <= TEK_SATIR) return <>{`“${metin}”`}</>;
+  return <>{`“${acik ? metin : `${metin.slice(0, TEK_SATIR).trimEnd()}…`}” `}<button type="button" className="tk-bag" aria-expanded={acik} onClick={() => { acikYaz(!acik); }}>{acik ? 'Kısalt' : 'Tamamını oku'}</button></>;
+}
 /** 1280 genişlikte kaydırmadan görünen tedarikçi sütunu. */
 const SIGAN = 4;
 const KUTUDAKI_SARTLAR = ['termin', 'odeme', 'teslim-sekli', 'teslim-tarihi'];
@@ -95,7 +101,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const [sorulan, sorulanYaz] = useState<readonly string[] | null>(null);
   const [bolAcik, bolYaz] = useState(false), [tekAcik, tekYaz] = useState(false), [gerekceAcik, gerekceAcikYaz] = useState(false);
   const [hedefSecili, hedefYaz] = useState<Currency>(tabloOturumu.hedef);
-  const tabloKolu = useRef<TabloKolu>(null), kipBasligi = useRef<HTMLHeadingElement>(null), kipte = oneriKipi !== undefined;
+  const tabloKolu = useRef<TabloKolu>(null), kipBasligi = useRef<HTMLHeadingElement>(null), kok = useRef<HTMLDivElement>(null), kipte = oneriKipi !== undefined;
   // Kip değişince tabloda ne yapılacağını söyleyen başlık okunur.
   useEffect(() => { if (kipte) kipBasligi.current?.focus(); }, [kipte]);
   useEffect(() => { if (girilecek !== null) kosulYaz({ sutun: girilecek, okunan: null }); }, [girilecek]);
@@ -256,10 +262,10 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const gerekcesi = gerekce !== '' && <p className="tk-not tk-gerekce" data-kisa={uzunGerekce && !gerekceAcik ? '' : undefined}><span><b>{gerekceyiAyir(gerekce).onaylayanlar.length === 0 ? 'Satın almanın gerekçesi:' : 'Gerekçe:'}</b> {gerekce}</span>
     {uzunGerekce && <button type="button" className="tk-bag" aria-expanded={gerekceAcik} onClick={() => { gerekceAcikYaz(!gerekceAcik); }}>{gerekceAcik ? 'Kısalt' : 'Tamamını oku'}</button>}</p>;
   return (
-    <div className="tk" data-rol={rol} data-gorunum={gorunum} data-oneriyor={kipte ? '' : undefined}>
+    <div className="tk" ref={kok} tabIndex={-1} data-rol={rol} data-gorunum={gorunum} data-oneriyor={kipte ? '' : undefined}>
       {karsiOneri && <div className="tk-donus"><Bant ton="uyari" baslik={!karsi.length ? `${karsiOneri.ad} gerekçesiyle geri gönderdi` : alinacak.length ? `${karsiOneri.ad} ${String(karsi.length)} kalemde başka teklif seçti` : `${karsiOneri.ad} önerisi seçildi`}
-        eylem={<>{alinacak.length > 0 && <Dugme tur="birincil" simge="check" onClick={() => { topluSec(r, karsiOneri.atama); }}>Seçimlerini al</Dugme>}<Dugme onClick={() => { onaylayaninOnerisiniGizle(karsiOneri.id); }}>Kapat</Dugme></>}>
-        {[`“${karsiOneri.gerekce}”`, alinacak.length ? `Sizin seçiminiz değişmedi; tek tek almak için “${karsiOneri.ad} seçti” yazan teklifin dairesine basın.` : '', karsiOneri.dusen.length ? `İşaretlenemeyen öneri: ${karsiOneri.dusen.join('; ')}.` : ''].filter(Boolean).join(' ')}</Bant></div>}
+        eylem={<>{alinacak.length > 0 && <Dugme tur="birincil" simge="check" onClick={() => { topluSec(r, karsiOneri.atama); }}>Seçimlerini al</Dugme>}<Dugme onClick={() => { kok.current?.focus({ preventScroll: true }); onaylayaninOnerisiniGizle(karsiOneri.id); }}>Kapat</Dugme></>}>
+        <UzunSoz metin={karsiOneri.gerekce} />{' '}{[alinacak.length ? `Sizin seçiminiz değişmedi; tek tek almak için “${karsiOneri.ad} seçti” yazan teklifin dairesine basın.` : '', karsiOneri.dusen.length ? `İşaretlenemeyen öneri: ${karsiOneri.dusen.join('; ')}.` : ''].filter(Boolean).join(' ')}</Bant></div>}
       {alici && gecerliTeklif > 0 && gecerliTeklif < set.minQuotes && <p className="tk-not" role="note">{`${String(gecerliTeklif)} geçerli teklif var; en az ${String(set.minQuotes)} önerilir.`}</p>}
       {telefon && gerekcesi}
       {telefon ? masraflar.map((m) => <Bant key={m} ton="uyari">{m}</Bant>)
