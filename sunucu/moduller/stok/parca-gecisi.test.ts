@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
-import type { FasonMalzemeKalemi, KaliteDurumu, KonumAyrintiCevabi, SayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, KonumAyrintiCevabi, SayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { kuraliKos } from '../../../ekran-testleri/benzetim/denetci/kural.ts';
@@ -164,18 +164,11 @@ describe('parça geçişleri: üretim, fason, sevk, depo', () => {
       await t.fasonKarari(x, { serbest: 4, red: 2 });
       await yolla(`/kalite-merkezi/giris/fason/${String(x.isEmriId)}/karar`, { sartli: 3 });
     });
-    test('ilk operasyonu fason işin malzemesi dönüşte düşer; stokta yoksa firmada açılır', async () => {
+    test('ilk operasyonu fason işin malzemesi gidişle firmaya geçer, dönüşte orada düşer; stokta yoksa firmada açılır', async () => {
       for (const stok of ['45', '0']) {
         const x = await isKur({ fasonOp: 10, stok });
         await gidis(x, 9);
-        const govde = async () => ({ tur: 'satin_alma', satirlar: [{ malzemeId: x.k.ham, miktar: '9', siparisSatirId, fasonIsi: { isEmriId: x.isEmriId, ...(malzemeler === undefined ? {} : { malzemeler }) } }] });
-        const siparisSatirId = await t.hizmetSiparisi(x.firma);
-        let malzemeler: object[] | undefined;
-        if (stok !== '0') {
-          const c = await istek<{ ayrinti: { fasonMalzemesi: FasonMalzemeKalemi[] } }>('yonetici', 'POST', '/stok/mal-kabul', await govde());
-          malzemeler = c.govde.ayrinti.fasonMalzemesi[0]!.malzemeler.map((m) => ({ malzemeId: m.malzemeId, karar: 'dussun', satirlar: m.satirlar.map(({ konumId, partiId, kaliteDurumu, miktar }) => ({ konumId, partiId, kaliteDurumu, miktar })) }));
-        }
-        await yolla('/stok/mal-kabul', await govde());
+        await yolla('/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: x.k.ham, miktar: '9', siparisSatirId: await t.hizmetSiparisi(x.firma), fasonIsi: { isEmriId: x.isEmriId } }] });
       }
     });
     test('firması seçilmeden gidip dönen ilk operasyonun stokta olmayan malzemesi firmasız yerde açılır', async () => {
