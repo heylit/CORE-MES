@@ -310,7 +310,9 @@ async function kaynaktaKalan(db: Db, t: Gelen, kardesler: readonly number[]): Pr
   const net = alisla ? await gruptaBirakilan(db, yer, partiler, aile) : (await lotlarinBirakilani(db, yer, aile)).get(t.partiId) ?? 0n;
   if (net <= 0n) return [];
   let toplam = 0n;
-  for (const p of partiler) toplam += alinacak.find((x) => x.partiId === p)?.miktar ?? await duran(p);
+  // Öteki lotlar kilitsiz okunur: teslimin kilit sırasında yoklar, sonradan kilitlemek aynı alıştan alan işleri birbirine kilitler.
+  const kilitsiz = partiler.length > alinacak.length ? await kaynaktakiLotlar(db, t) : new Map<number, bigint>();
+  for (const p of partiler) toplam += alinacak.find((x) => x.partiId === p)?.miktar ?? kilitsiz.get(p) ?? 0n;
   const bos = toplam - await otekilerinBirakilani(db, { ...yer, partiler });
   let kalan = bos < net ? bos : net;
   return alinacak.flatMap((x) => {
@@ -319,6 +321,16 @@ async function kaynaktaKalan(db: Db, t: Gelen, kardesler: readonly number[]): Pr
     kalan -= miktar;
     return [{ partiId: x.partiId, miktar }];
   });
+}
+// Teslimin kaynağında lot başına duran serbest miktar, yolda ayrılanı düşülmüş; kilit almaz.
+async function kaynaktakiLotlar(db: Db, t: Gelen): Promise<Map<number, bigint>> {
+  const lotlar = new Map<number, bigint>();
+  const ekle = (x: { partiId: number | null; statuId: number | null; kaliteDurumu: string }, miktar: bigint): void => {
+    if (x.partiId !== null && x.statuId === t.statuId && x.kaliteDurumu === 'serbest') lotlar.set(x.partiId, (lotlar.get(x.partiId) ?? 0n) + miktar);
+  };
+  for (const b of await sorgular.malzemeBakiyeleri(db, t.malzemeId)) if (b.konumId === t.kaynakKonumId) ekle(b, binde(b.miktar));
+  for (const y of await sorgular.konumlardakiYoldaAyrilanlar(db, t.malzemeId, [t.kaynakKonumId])) ekle(y, -binde(y.miktar));
+  return lotlar;
 }
 // Eksiyi, gönderilen lotla birlikte kapatabilecek lotlar: aynı alıştan doğmuş, işin (katılmış kollarla) kendi numaralı lotları.
 export async function kardesLotlar(db: Db, t: Gelen): Promise<number[]> {

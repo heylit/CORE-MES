@@ -86,4 +86,34 @@ describe('geri dönen lotun bölünmesi (gerçek PostgreSQL)', { timeout: 300_00
     await ver(a, 3, 1);
     assert.deepEqual([await depodakiler(hm, kaynak.konum), await stok(hm, a, kaynak)], [[4, 3, 2], [37, 1, 2]]);
   });
+  // Dört iş tek alış lotundan alıp döndürmüştür; dördünün teslimi aynı anda alınır. Hiçbiri ötekinin lotunu kilitlemez.
+  test('aynı alış lotundan alan işlerin teslimleri aynı anda alınınca birbirini kilitlemez', async () => {
+    await akis(true);
+    const kilitlenme = async () => (await t.o().vt.tek<{ d: number }>('SELECT deadlocks::int AS d FROM pg_stat_database WHERE datname = current_database()'))!.d;
+    const isinLotu = async (hm: number, konum: number, e: Emir) => (await t.o().vt.tek<{ p: number }>(
+      `SELECT b.parti_id::int AS p FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+        WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.statu_id IS NULL AND b.miktar >= 5 AND r.uretim_emri_id = $3`, [hm, konum, e.id]))!.p;
+    const ilk = await kilitlenme();
+    for (let tur = 0; tur < 4; tur += 1) {
+      await t.yeniFreze();
+      const depo = t.yer.depo, a = await t.emirAc(9, { hamYeri: depo }), hm = t.yer.hm, isler = [a];
+      for (let i = 0; i < 3; i += 1) isler.push(await t.emirAc(9, { parti: a.parti }));
+      const git = (e: Emir, m: number, partiId: number, nereden: number, nereye: number) => t.gonder(e, m, { statuId: null, partiId, kaynak: { konumId: nereden }, hedef: { konumId: nereye } });
+      const teslimler = [];
+      for (const e of isler) {
+        await t.basla(e.id);
+        await t.alindi(await git(e, 5, a.parti, depo.konum, e.ist.konum), 5);
+        await t.alindi(await git(e, 5, await isinLotu(hm, e.ist.konum, e), e.ist.konum, depo.konum), 5);
+        await t.say(e.id, 4);
+      }
+      for (const e of isler) teslimler.push(await git(e, 3, await isinLotu(hm, depo.konum, e), depo.konum, e.ist.konum));
+      const cevaplar = await Promise.all(teslimler.map((x) => t.istek('alan', 'POST', `/stok/teslimler/${String(x.id)}/teslim-al`, { surum: x.surum, alinan: '1' })));
+      assert.deepEqual(cevaplar.map((c) => c.durum), [200, 200, 200, 200]);
+      const [d] = await stok(hm, a, depo);
+      assert.deepEqual([d, ...await Promise.all(isler.map(async (e) => (await stok(hm, e, depo)).slice(1)))], [20, [1, 4], [1, 4], [1, 4], [1, 4]]);
+    }
+    // Sunucu sayacı en geç bir saniyede yazar.
+    await new Promise((r) => { setTimeout(r, 1500); });
+    assert.equal(await kilitlenme() - ilk, 0);
+  });
 });
