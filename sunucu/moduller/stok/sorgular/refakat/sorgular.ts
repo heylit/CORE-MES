@@ -259,11 +259,24 @@ export const refakatBaslatmaYaz = (db: Db, g: {
     [g.uretimEmriId, g.isEmriId, g.refakatPartisiId, g.gerekce, g.kisiId, g.istasyonId, g.an, g.kaynak],
   );
 // 4706: iş emrinin başlatıldığı kartların partileri. Numaralı lotta yalnız kendi partileri (4753): ayrıldığı mal kabul lotunun kalanı lotun değildir.
-export const baslatmaPartileri = async (db: Db, isEmriId: number): Promise<number[]> =>
-  (await db.sorgu<{ id: number }>(
-    `WITH kart AS (SELECT DISTINCT refakat_partisi_id AS id FROM stok_refakat_baslatma WHERE is_emri_id = $1 AND refakat_partisi_id IS NOT NULL)
-     SELECT r.parti_id::int AS id FROM stok_refakat_partisi r JOIN kart ON kart.id = r.id WHERE r.parti_id IS NOT NULL AND r.lot_no IS NULL
-     UNION SELECT p.id::int FROM stok_parti p JOIN kart ON kart.id = p.refakat_partisi_id`, [isEmriId])).map((x) => x.id);
+// okutuldu: kartı kişi okuttu ya da kaynağı yazılmamış eski kayıttır.
+export const baslatmaPartileri = (db: Db, isEmriId: number): Promise<{ id: number; okutuldu: boolean }[]> =>
+  db.sorgu<{ id: number; okutuldu: boolean }>(
+    `WITH kart AS (SELECT refakat_partisi_id AS id, bool_or(kaynak IS DISTINCT FROM 'sistem') AS okutuldu FROM stok_refakat_baslatma WHERE is_emri_id = $1 AND refakat_partisi_id IS NOT NULL GROUP BY 1)
+     SELECT r.parti_id::int AS id, kart.okutuldu FROM stok_refakat_partisi r JOIN kart ON kart.id = r.id WHERE r.parti_id IS NOT NULL AND r.lot_no IS NULL
+     UNION SELECT p.id::int, kart.okutuldu FROM stok_parti p JOIN kart ON kart.id = p.refakat_partisi_id`, [isEmriId]);
+// Emirlere verilmiş kartlardan, işlenmemiş malzemesi bu konumda duran ama hiçbiri kullanılabilir olmayanlar.
+export const uygunsuzMalzemeliKartlar = (
+  db: Db, g: { emirler: readonly number[]; konumId: number; malzemeIdler: readonly number[] },
+): Promise<{ id: number; uretimLotNo: string | null; malzemeId: number; red: boolean; bekleyen: boolean }[]> =>
+  db.sorgu(
+    `WITH kart AS (SELECT id, parti_id, lot_no FROM stok_refakat_partisi WHERE uretim_emri_id = ANY($1) AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL),
+          lot AS (SELECT id, lot_no, parti_id FROM kart WHERE lot_no IS NULL AND parti_id IS NOT NULL
+                  UNION SELECT kart.id, kart.lot_no, p.id FROM stok_parti p JOIN kart ON kart.id = p.refakat_partisi_id)
+     SELECT lot.id::int, lot.lot_no AS "uretimLotNo", b.malzeme_id::int AS "malzemeId", bool_or(b.kalite_durumu = 'red') AS red, bool_or(b.kalite_durumu = 'karar_bekliyor') AS bekleyen
+       FROM lot JOIN stok_bakiye b ON b.parti_id = lot.parti_id
+      WHERE b.konum_id = $2 AND b.malzeme_id = ANY($3) AND b.statu_id IS NULL AND b.miktar > 0
+      GROUP BY 1, 2, 3 HAVING bool_and(b.kalite_durumu IN ('red', 'karar_bekliyor')) ORDER BY 1`, [g.emirler, g.konumId, g.malzemeIdler]);
 // Kartın kendi partisi (üretim lotunun malzemesi ya da kartla sayılmış parça) bu konumda duran kartlar.
 export const konumdakiPartiliKartlar = async (db: Db, kartIdler: readonly number[], konumId: number): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(

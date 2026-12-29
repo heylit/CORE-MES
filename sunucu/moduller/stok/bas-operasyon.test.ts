@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import { basOperasyonOrtami } from './bas-operasyon-ortak.test.ts';
 import { ONCEKI_KARARI_BEKLER } from './gecen-karar-kurallar.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { partiKaliteDurumuYap } from './disari.ts';
 
 const GECMIS = ['4 adet sonraki adıma geçmişti; orada kırmızıya alındı.'];
 const BULUNAMADI = '4 adet stokta bulunamadı: sevk edilmiş, başka işte kullanılmış ya da stoktan düşülmüş olabilir. Lotu kontrol edin.';
@@ -12,7 +13,7 @@ const ON_ALTI_DORT = '10+16 10?4';
 
 describe('5487 malzemesiz operasyondan sonra başlayan parçanın kararı (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
   const t = basOperasyonOrtami('stok_basop');
-  const { ac, defter, halde, ham, hamHali, op20, urunu, yurut } = t;
+  const { ac, defter, halde, ham, hamHali, hamKalsin, op20, urunu, yurut } = t;
   // Hareketinde neden beklediği yazan miktar.
   const nedenli = async (e: Emir): Promise<number> => (await t.o().vt.tek<{ m: number }>(
     "SELECT COALESCE(sum(miktar), 0)::float AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND tur = 'transfer' AND right(aciklama, length($2)) = $2", [e.id, ONCEKI_KARARI_BEKLER]))!.m;
@@ -49,6 +50,18 @@ describe('5487 malzemesiz operasyondan sonra başlayan parçanın kararı (gerç
       await yurut(b, '30+20');
       assert.deepEqual(await urunu(b), [16, 0, 4]);
     } finally { await t.ayarla('uretim-emirleri.fazla-sayim-stogu', null); }
+    await defter();
+  });
+
+  test('K1: yan malzemesi kırmızı olduğu için kırmızı girse de bekleyenin nedeni yazılır; ham maddesi yetmeyip eksiden sayılanınki de', async () => {
+    const yan = await t.kart('hammadde'), e = await ac(), { id } = await t.kisi('yonetici');
+    await t.o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) SELECT id, $2, 1 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [e.id, yan]);
+    await t.olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: yan, miktar: '10', konumId: t.yer.freze.konum }] }));
+    const partiId = await t.ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [yan]);
+    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef: 'red', aciklama: 'ORN' }));
+    await hamKalsin(e, 3);
+    await yurut(e, '10?4 20+4');
+    assert.deepEqual([await op20(), await ham(), await nedenli(e)], [[0, 0, 4], [-1, 0, 0], 4]);
     await defter();
   });
 

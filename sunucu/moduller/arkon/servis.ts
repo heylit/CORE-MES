@@ -1785,7 +1785,8 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
       const uyariyla = async (c: Promise<{ uyari: string | null }>) => { ek.uyari = uyariBirlestir(ek.uyari, (await c).uyari); };
       // 744 a: iş emri paketinde TMI kilidi adımındır ve rotadaki seçimle; emir paketinde emrin ilk sağlamıdır (eski davranış).
       const ilkParca = adimKimligi === null ? undefined : await adimIlkParcaGereksinimi(db, onbellek, adimKimligi, adim?.istasyonId ?? null);
-      const secenek = { isEmriId: adimli, ...payMakineleri, ...(ilkParca === undefined ? {} : { ilkParca }) };
+      const bulan = komut.kartSistemden === true ? { kartSistemden: true } : {};
+      const secenek = { isEmriId: adimli, ...payMakineleri, ...bulan, ...(ilkParca === undefined ? {} : { ilkParca }) };
       if (komut.kararBekliyor === 0 || !bekleyen.success) {
         if (!saglam.success) return { sonuc: 'reddedildi', neden: saglam.error.issues[0]?.message ?? 'Sayım geçersiz.' };
         is = () => kayitAniyla(db, kayitAni, (an) => uyariyla(emirSayim(db, kullanici, emir.id, saglam.data, { an, ...secenek })));
@@ -1793,7 +1794,7 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
       }
       is = () => kayitAniyla(db, kayitAni, async (an) => {
         if (saglam.success) await uyariyla(emirSayim(db, kullanici, emir.id, saglam.data, { an, ...secenek }));
-        await uyariyla(emirSayim(db, kullanici, emir.id, bekleyen.data, { kararBekliyor: true, an, isEmriId: adimli, ...payMakineleri }));
+        await uyariyla(emirSayim(db, kullanici, emir.id, bekleyen.data, { kararBekliyor: true, an, isEmriId: adimli, ...payMakineleri, ...bulan }));
       });
       break;
     }
@@ -1820,7 +1821,7 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
       });
       if (!govde.success) return { sonuc: 'reddedildi', neden: govde.error.issues[0]?.message ?? 'Sayım geçersiz.' };
       // 647 a: adıma girenden fazla hurda sayımı da uyarır.
-      is = async () => { ek.uyari = uyariBirlestir(ek.uyari, (await kayitAniyla(db, kayitAni, (an) => emirSayim(db, kullanici, emir.id, govde.data, { an, isEmriId: adimli, ...payMakineleri }))).uyari); };
+      is = async () => { ek.uyari = uyariBirlestir(ek.uyari, (await kayitAniyla(db, kayitAni, (an) => emirSayim(db, kullanici, emir.id, govde.data, { an, isEmriId: adimli, ...payMakineleri, ...(komut.kartSistemden === true ? { kartSistemden: true } : {}) }))).uyari); };
       break;
     }
   }

@@ -17,6 +17,7 @@ import { emirAilesi } from './kol-emri.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import { eksiYerleriniKilitle } from './eksi-kapat.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
+import { kullanilabilirMi, kullanilabilirOnce } from '../alis-sirasi-kurallar.ts';
 import { buradakiArtanNotu } from './artan-kapisi.ts';
 import { aileSiniri, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi } from './rezerv-emri.ts';
 import { hesapKapsaminda } from './adim-okumasi.ts';
@@ -37,7 +38,7 @@ import {
   redBolunur,
   tasinanEkKonumlari,
 } from './uretim-hazirligi.ts';
-import { type DonenParca, STOK_AZALDI, type UretimYazimi, kartOnce } from './yazim-tipleri.ts';
+import { type DonenParca, STOK_AZALDI, type UretimYazimi, kartOnce, soylenenPartiler } from './yazim-tipleri.ts';
 
 export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, tasinan = false, mirastan: MirasKabulu = kabulYok, varis: readonly ParcaHali[] = []): Promise<SecilenGirdi[]> {
   const donenler = y.donenler?.filter((x) => x.malzemeId === malzemeId && x.statuId === statuId) ?? [];
@@ -205,7 +206,13 @@ export async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, 
   }
   // Okutulan lotun emre ayrılmamış kalanı öne alınmaz: kart emrin payını söyler, bitmiş işin artığı öteki lottaki kendi parçanın yerine geçmez (4980).
   const kendisi = sirali.some((a) => a.ortak !== true);
-  return kartOnce(sirali, y.kart, undefined, (a) => kendisi && a.ortak === true);
+  const alinis = kartOnce(sirali, y.kart, undefined, (a) => kendisi && a.ortak === true);
+  // Hatalı ayrılmış parçanın kararında üstün lotundan alınan, kararı verilen parçanın kendisidir.
+  if (y.kart?.ustLotu === true || alinis.every((a) => kullanilabilirMi(a.kaliteDurumu))) return alinis;
+  return kullanilabilirOnce(alinis, {
+    uretimEmriId: y.uretimEmriId, katilanlar: await emrinBirlesmisKollari(db, y.uretimEmriId), hamMadde: statuId === null,
+    ...soylenenPartiler(y.kart), isinNeti: (k) => ek.yalnizEmrinBiraktigi.has(k),
+  });
 }
 // 5076: öncülün istasyonunda duran parçanın emre ayrılmış kısmı kendi payıdır; başka işin eksisi yalnız kalanın hakkını azaltır (girdiSec). hak:
 // emrin statüdeki payından başka yerlerde kendi payı sayılmamış olanı; emrin eksiye düşerek saydığı parça hâlâ burada durur ama bir daha sayılmaz.
