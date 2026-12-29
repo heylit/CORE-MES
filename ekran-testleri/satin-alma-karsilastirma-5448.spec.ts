@@ -420,6 +420,9 @@ test.describe('5448 karşılaştırma: onaylayan', () => {
     await expect(page.getByRole('button', { name: new RegExp(`^${MIL}: .* seç`), pressed: true })).toHaveAccessibleName(`${MIL}: ORN Takım Sanayi seç, Sizin seçiminiz`);
     await expect(oneri).toContainText('1 kalemde başka teklif seçtiniz');
     expect(await gorunur(page, oneri), 'öneri çubuğu ekranda').toBe(true);
+    // Satın almanın bırakılan seçimi, sistemin önerisi de o kutudaysa bile kendi (yeşil) çerçevesiyle durur.
+    const cerceve = (secici: string) => page.locator(secici).first().evaluate((e) => { const c = getComputedStyle(e); return `${c.borderTopStyle} ${c.borderTopColor}`; });
+    expect(await cerceve('.tk-kutu[data-eski][data-oneri]')).toBe(`solid ${(await cerceve('.tk-kutu[data-secili]:not([data-onaylayanin])')).split(' ').slice(1).join(' ')}`);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await geriGonder.click();
     if (telefon) await page.getByRole('dialog').getByRole('button', { name: 'Satın almaya geri gönder' }).click();
